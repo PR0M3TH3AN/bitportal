@@ -1,0 +1,88 @@
+// The visitor's HUD the same in every world, in the page that keeps the screen (/shell/): the Arcade, which says it
+// is a "quiet" world (a game), is drawn as the Grove is, with the title card, the bar with Home and Join, and the
+// sheet's "Keep this tab on your bar" (the owner, 2026-11-30: "all worlds should have the same HUD").
+//
+// What is real: this checkout's build of the site, the Arcade's and the Grove's own builds from the kit's
+// repository (NSWP, at the release the site is on), a real Chrome. Made up: the relays (this script, which answers
+// "that is all"), and BitLogin (a blank page: nobody signs in). Nothing reaches the network.
+//
+//   npm run build && npm run trial -- trials/same-hud.mjs     (NSWP: a checkout of the kit with its sites built)
+import { existsSync, readFileSync } from "node:fs";
+import { dirname, extname, join, normalize } from "node:path";
+import { fileURLToPath } from "node:url";
+
+const NSWP = process.env.NSWP ?? `${process.env.HOME}/Documents/GitHub/Nostr-Spatial-Web-Protocol--NSWP-`;
+const pw = await import(`${NSWP}/node_modules/playwright-core/index.mjs`);
+
+const PORTAL = "https://portal.bitblocks.network";
+const DIST = join(dirname(fileURLToPath(import.meta.url)), "..", "dist");
+const WORLDS = { "https://arcade.bitblocks.network": join(NSWP, "sites", "arcade", "dist"), "https://grove.bitblocks.network": join(NSWP, "sites", "grove", "dist") };
+const TYPES = { ".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8", ".json": "application/json", ".css": "text/css", ".png": "image/png", ".svg": "image/svg+xml", ".glb": "model/gltf-binary", ".ogg": "audio/ogg", ".webp": "image/webp", ".wav": "audio/wav", ".mp3": "audio/mpeg", ".woff2": "font/woff2", ".jpg": "image/jpeg", ".wasm": "application/wasm" };
+if (!existsSync(join(DIST, "shell", "index.html"))) throw new Error("Build first: npm run build");
+for (const [at, dir] of Object.entries(WORLDS)) if (!existsSync(join(dir, "index.html"))) throw new Error(`No build of ${at} in ${dir}: npm run build in the kit's checkout`);
+
+const results = {};
+const fail = [];
+const check = (name, ok, got) => {
+  results[name] = ok ? "ok" : { failed: got ?? null };
+  if (!ok) fail.push(name);
+  console.log(`${ok ? "ok  " : "FAIL"} ${name}${ok ? "" : ` ${JSON.stringify(got ?? null).slice(0, 600)}`}`);
+};
+const serve = (route, dir, path) => {
+  const on = normalize(join(dir, path.endsWith("/") ? `${path}index.html` : path));
+  if (!on.startsWith(dir) || !existsSync(on)) return route.fulfill({ status: 404, contentType: "text/plain", body: "not here" });
+  return route.fulfill({ status: 200, contentType: TYPES[extname(on)] ?? "application/octet-stream", body: readFileSync(on) });
+};
+
+const browser = await pw.chromium.launch({ channel: "chrome", headless: true, args: ["--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist"] });
+/** What the visitor sees over one world, the menu closed and then open: read from the screen, by role and words. */
+const look = async (world, title) => {
+  const ctx = await browser.newContext({ ignoreHTTPSErrors: true, viewport: { width: 1280, height: 800 } });
+  await ctx.routeWebSocket(/^wss?:\/\//, (ws) => ws.onMessage((m) => { let msg; try { msg = JSON.parse(String(m)); } catch { return; } if (msg[0] === "REQ") ws.send(JSON.stringify(["EOSE", msg[1]])); if (msg[0] === "EVENT") ws.send(JSON.stringify(["OK", msg[1]?.id, true, ""])); }));
+  const elsewhere = new Set();
+  await ctx.route("**/*", (route) => {
+    const url = new URL(route.request().url());
+    if (url.protocol === "data:" || url.protocol === "blob:") return route.continue();
+    if (url.origin === PORTAL) return serve(route, DIST, url.pathname);
+    if (WORLDS[url.origin]) return serve(route, WORLDS[url.origin], url.pathname);
+    if (url.origin === "https://bitlogin.network") return route.fulfill({ status: 200, contentType: "text/html", body: "<!doctype html><title>stand-in</title>" });
+    elsewhere.add(url.origin);
+    return route.abort();
+  });
+  const page = await ctx.newPage();
+  const errors = [];
+  page.on("pageerror", (e) => errors.push(String(e).slice(0, 200)));
+  const until = async (ask, ms = 15000) => { const end = Date.now() + ms; for (;;) { const got = await Promise.resolve().then(ask).catch(() => null); if (got || Date.now() > end) return got; await page.waitForTimeout(150); } };
+  await page.goto(`${PORTAL}/shell/#to=${encodeURIComponent(`${world}/`)}`, { timeout: 60000 });
+  const hud = page.locator(".shell-menu");
+  await until(() => page.evaluate(() => (window.__bitportalShell?.below?.world?.sections.length ?? 0) > 3), 90000);
+  await page.waitForTimeout(2000);
+  const level = await page.evaluate(() => window.__bitportalShell.below.world?.level);
+  const titleCard = !!(await until(() => hud.getByText(title, { exact: true }).first().isVisible(), 10000));
+  const home = !!(await until(() => hud.getByRole("button", { name: /^Home/ }).first().isVisible(), 10000));
+  const join = !!(await until(() => hud.getByRole("button", { name: /^Join/ }).first().isVisible(), 10000));
+  // The sheet, by a real press on Menu.
+  const menu = hud.getByRole("button", { name: /^Menu/ }).first();
+  const box = await menu.boundingBox();
+  if (box) await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+  const pinRow = !!(await until(() => hud.getByRole("button", { name: /Keep this tab on your bar/ }).first().isVisible(), 10000));
+  const tabs = (await hud.locator('[role="tab"]:visible').allInnerTexts()).map((t) => t.replace(/\s+/g, " ").trim()).filter(Boolean);
+  await ctx.close();
+  return { level, titleCard, home, join, pinRow, tabs, elsewhere: [...elsewhere], errors };
+};
+try {
+  const grove = await look("https://grove.bitblocks.network", "The Grove");
+  const arcade = await look("https://arcade.bitblocks.network", "The Arcade");
+  check("the Arcade says it is quiet, and the Grove full (so this tries what it means to)", arcade.level === "quiet" && grove.level === "full", { arcade: arcade.level, grove: grove.level });
+  for (const [name, w] of [["the Grove", grove], ["the Arcade", arcade]]) {
+    check(`${name}: the title card`, w.titleCard, w);
+    check(`${name}: the bar, with Home and Join`, w.home && w.join, w);
+    check(`${name}: the sheet's "Keep this tab on your bar"`, w.pinRow, w);
+    check(`${name}: nothing asked of anywhere else`, w.elsewhere.length === 0, w.elsewhere);
+  }
+  check("the Arcade's tabs are the Grove's, in the same order, with its own among them", arcade.tabs.filter((t) => grove.tabs.includes(t)).join("|") === grove.tabs.filter((t) => !/^Room chat|^Private messages|^My public feed/.test(t)).filter((t) => arcade.tabs.includes(t)).join("|") && ["Scores", "Achievements"].every((t) => arcade.tabs.includes(t)), { arcade: arcade.tabs, grove: grove.tabs });
+} finally {
+  await browser.close();
+}
+console.log(JSON.stringify({ passed: Object.keys(results).length - fail.length, failed: fail }, null, 1));
+process.exit(fail.length ? 1 : 0);
