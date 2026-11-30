@@ -28,4 +28,9 @@ describe("the water over a door", () => {
     expect(types).toContain("export declare function ripplePortal(window: THREE.Object3D, at: THREE.Vector3, strength?: number): void;");
     expect(types).toContain('surface?: "water" | "glass";');
   });
+  it("ripples where someone else went through, within 1.5 m of a door's water", async () => {
+    const room = await read("src/walk/main.ts");
+    expect(room).toContain("presence.onGone((_who, at) => {");
+    expect(room).toContain("if (nearest.distanceTo(at) <= 1.5) ripplePortal(w, at);");
+  });
 });

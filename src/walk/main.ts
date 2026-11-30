@@ -1503,6 +1503,19 @@ async function start(): Promise<void> {
   const arrivalPlaces = () => (arrivedAt ? entryPlaces({ position: [arrivedAt.x, 0, arrivedAt.z], yaw: arrivedAt.yaw }, ENTRY_PLACES_ROOMS) : []);
   hooks.entryPlaces = () => arrivalPlaces().map((p) => ({ at: [p.position[0], p.position[2]], ok: Math.hypot(p.position[0], p.position[2]) <= RADIUS }));
   const presence = createPresence({ scene, camera, rig, renderer, controllers, arrival: () => (arrivedAt ? { places: arrivalPlaces(), canStand: (x: number, z: number) => Math.hypot(x, z) <= RADIUS, moving: stillMoving } : null), items: carriedItems, itemsRule: () => "allowed", itemScripts: { url: "/item-box/" }, sounds, theme: () => ({ accent: controls.theme.accent, motion: controls.theme.motion }), labelColor: INK, look: () => (myLook ? inlineLook(myLook) : undefined), identity: () => roomIdentity, onChange: () => refreshRoom() });
+  // Someone else going through a door: its water ripples where they went, from the place they last sent, within
+  // 1.5 m of its window (the kit's presence `onGone`, as its own worlds do). Never for someone blocked or not drawn.
+  presence.onGone((_who, at) => {
+    if (!at) return;
+    for (const d of doors) {
+      const w = d.water;
+      w.geometry.computeBoundingBox();
+      const box = w.geometry.boundingBox!;
+      const local = w.worldToLocal(at.clone());
+      const nearest = w.localToWorld(new THREE.Vector3(THREE.MathUtils.clamp(local.x, box.min.x, box.max.x), THREE.MathUtils.clamp(local.y, box.min.y, box.max.y), 0));
+      if (nearest.distanceTo(at) <= 1.5) ripplePortal(w, at);
+    }
+  });
   // And they can see it too: their own figure stands to one side, as others will see it.
   // It is drawn again whenever they change it, which they do from the menu, standing here (you.ts).
   let mirror: Figure | null = null;
