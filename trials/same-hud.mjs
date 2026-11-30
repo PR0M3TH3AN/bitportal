@@ -1,6 +1,8 @@
 // The visitor's HUD the same in every world, in the page that keeps the screen (/shell/): the Arcade, which says it
 // is a "quiet" world (a game), is drawn as the Grove is, with the title card, the bar with Home and Join, and the
-// sheet's "Keep this tab on your bar" (the owner, 2026-11-30: "all worlds should have the same HUD").
+// sheet's "Keep this tab on your bar" (the owner, 2026-11-30: "all worlds should have the same HUD"). A page of this
+// site's own keeps the level it says: through a door of the Grove's, the Airlock, which says "quiet" on purpose, is
+// still one small mark, with no bar.
 //
 // What is real: this checkout's build of the site, the Arcade's and the Grove's own builds from the kit's
 // repository (NSWP, at the release the site is on), a real Chrome. Made up: the relays (this script, which answers
@@ -16,7 +18,9 @@ const pw = await import(`${NSWP}/node_modules/playwright-core/index.mjs`);
 
 const PORTAL = "https://portal.bitblocks.network";
 const DIST = join(dirname(fileURLToPath(import.meta.url)), "..", "dist");
-const WORLDS = { "https://arcade.bitblocks.network": join(NSWP, "sites", "arcade", "dist"), "https://grove.bitblocks.network": join(NSWP, "sites", "grove", "dist") };
+// The worlds, from the kit's own builds: the two compared, and the two the Grove's doors lead to (the Airlock asks
+// a world for its manifest before it lets anyone through).
+const WORLDS = Object.fromEntries(["arcade", "grove", "gallery", "observatory"].map((n) => [`https://${n}.bitblocks.network`, join(NSWP, "sites", n, "dist")]));
 const TYPES = { ".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8", ".json": "application/json", ".css": "text/css", ".png": "image/png", ".svg": "image/svg+xml", ".glb": "model/gltf-binary", ".ogg": "audio/ogg", ".webp": "image/webp", ".wav": "audio/wav", ".mp3": "audio/mpeg", ".woff2": "font/woff2", ".jpg": "image/jpeg", ".wasm": "application/wasm" };
 if (!existsSync(join(DIST, "shell", "index.html"))) throw new Error("Build first: npm run build");
 for (const [at, dir] of Object.entries(WORLDS)) if (!existsSync(join(dir, "index.html"))) throw new Error(`No build of ${at} in ${dir}: npm run build in the kit's checkout`);
@@ -36,7 +40,7 @@ const serve = (route, dir, path) => {
 
 const browser = await pw.chromium.launch({ channel: "chrome", headless: true, args: ["--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist"] });
 /** What the visitor sees over one world, the menu closed and then open: read from the screen, by role and words. */
-const look = async (world, title) => {
+const look = async (world, title, throughDoor = false) => {
   const ctx = await browser.newContext({ ignoreHTTPSErrors: true, viewport: { width: 1280, height: 800 } });
   await ctx.routeWebSocket(/^wss?:\/\//, (ws) => ws.onMessage((m) => { let msg; try { msg = JSON.parse(String(m)); } catch { return; } if (msg[0] === "REQ") ws.send(JSON.stringify(["EOSE", msg[1]])); if (msg[0] === "EVENT") ws.send(JSON.stringify(["OK", msg[1]?.id, true, ""])); }));
   const elsewhere = new Set();
@@ -67,11 +71,26 @@ const look = async (world, title) => {
   if (box) await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
   const pinRow = !!(await until(() => hud.getByRole("button", { name: /Keep this tab on your bar/ }).first().isVisible(), 10000));
   const tabs = (await hud.locator('[role="tab"]:visible').allInnerTexts()).map((t) => t.replace(/\s+/g, " ").trim()).filter(Boolean);
+  // From the Grove, through one of its doors to the Airlock, a page of this site's own that says "quiet" on purpose:
+  // over it the menu stays one small mark, with no bar.
+  let airlock = null;
+  if (throughDoor) {
+    const pressIt = async (loc) => { await loc.first().waitFor({ state: "visible", timeout: 20000 }); await page.waitForTimeout(400); const b = await loc.first().boundingBox(); await page.mouse.click(b.x + b.width / 2, b.y + b.height / 2); await page.waitForTimeout(400); };
+    const door = hud.locator("button:visible").filter({ hasText: /^The (Gallery|Observatory)$/ }).first();
+    await until(() => door.isVisible(), 20000);
+    await pressIt(door);
+    await pressIt(hud.getByRole("button", { name: "Travel here" }));
+    await until(() => page.frames().some((f) => new URL(f.url()).pathname.startsWith("/go/")) && page.evaluate(() => window.__bitportalShell.below.world?.title === "The Airlock"), 45000);
+    await page.waitForTimeout(1500);
+    airlock = await page.evaluate(() => { const b = window.__bitportalShell.below; return { own: b.origin === location.origin, title: b.world?.title ?? null, level: b.world?.level ?? null }; });
+    airlock.home = await hud.getByRole("button", { name: /^Home/ }).first().isVisible().catch(() => false);
+    airlock.sheet = await hud.getByRole("button", { name: "Close", exact: true }).isVisible().catch(() => false);
+  }
   await ctx.close();
-  return { level, titleCard, home, join, pinRow, tabs, elsewhere: [...elsewhere], errors };
+  return { level, titleCard, home, join, pinRow, tabs, airlock, elsewhere: [...elsewhere], errors };
 };
 try {
-  const grove = await look("https://grove.bitblocks.network", "The Grove");
+  const grove = await look("https://grove.bitblocks.network", "The Grove", true);
   const arcade = await look("https://arcade.bitblocks.network", "The Arcade");
   check("the Arcade says it is quiet, and the Grove full (so this tries what it means to)", arcade.level === "quiet" && grove.level === "full", { arcade: arcade.level, grove: grove.level });
   for (const [name, w] of [["the Grove", grove], ["the Arcade", arcade]]) {
@@ -80,6 +99,9 @@ try {
     check(`${name}: the sheet's "Keep this tab on your bar"`, w.pinRow, w);
     check(`${name}: nothing asked of anywhere else`, w.elsewhere.length === 0, w.elsewhere);
   }
+  const a = grove.airlock;
+  check("through a door of the Grove's, the Airlock: a page of this site's own that says quiet", a?.own === true && a?.title === "The Airlock" && a?.level === "quiet", a);
+  check("over the Airlock the menu stays one small mark: no bar with Home, the sheet down", a?.home === false && a?.sheet === false, a);
   check("the Arcade's tabs are the Grove's, in the same order, with its own among them", arcade.tabs.filter((t) => grove.tabs.includes(t)).join("|") === grove.tabs.filter((t) => !/^Room chat|^Private messages|^My public feed/.test(t)).filter((t) => arcade.tabs.includes(t)).join("|") && ["Scores", "Achievements"].every((t) => arcade.tabs.includes(t)), { arcade: arcade.tabs, grove: grove.tabs });
 } finally {
   await browser.close();
