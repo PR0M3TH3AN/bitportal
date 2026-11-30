@@ -192,6 +192,8 @@ const RADIUS = ROOM_RADIUS;
 /** A door's name plate: as wide as it looked from the middle of the room when the walls were 8 m off, so a larger room doesn't make it smaller to read. Narrower than the kit's spacing, so two never touch. */
 const PLATE_W = 1.7 * (ROOM_RADIUS / 8);
 const USED_A_DOOR = "bitportal:used-a-door";
+/** What the phone did, kept over the room's reload after it: "signed" or "made". */
+const PHONE_SAID = "bitportal:phone-said";
 /** How long a visitor who walked into a door sees its ripple go out before they go: a moment, under the kit's 2.5 s. */
 const WALKED_RIPPLE_MS = 450;
 /** BitLogin's words where something is done only on its own page (its docs/vr-way.md; the kit's `OWN_PAGE_WORDS`). */
@@ -563,6 +565,18 @@ async function start(): Promise<void> {
       /* no pass yet: they are a guest with no name in the room, as before */
     }
   };
+  /** Said where the sign-in address holds someone here for less than BitPortal asks: after a phone, most often. */
+  const sayNeedsAllow = (): void => {
+    let phone: string | null = null;
+    try {
+      phone = sessionStorage.getItem(PHONE_SAID);
+      sessionStorage.removeItem(PHONE_SAID);
+    } catch {
+      /* said generally */
+    }
+    const how = phone === "made" ? "Your phone made your account and signed you in." : phone === "signed" ? "Your phone signed you in." : `You are signed in at ${signInHost()}.`;
+    controls.say(`${how} BitPortal asks for more than a world does: press Sign in here to see what, and allow it.`);
+  };
   void readSignedIn().then(async (who) => {
     // By the name they chose for themselves: never a string of hex.
     const sayWho = () => {
@@ -576,7 +590,10 @@ async function start(): Promise<void> {
     if (!who) {
       // Nobody signed in: this browser's guest account, where BitLogin made one, has its bag here.
       guestKey = await readGuest();
-      if (!guestKey) return;
+      if (!guestKey) {
+        if (needsAllow()) sayNeedsAllow();
+        return;
+      }
       homeNotes.setWho(guestKey);
       refreshFollowing();
       controls.setTarget("");
@@ -1681,7 +1698,16 @@ async function start(): Promise<void> {
     void said.done.then((signedIn) => {
       if (signedIn) return readAgain();
       // The phone signed this device in as a site, without BitPortal's own set: one more Allow, here, gives the rest.
-      if (needsAllow()) return controls.say(`Your phone ${create ? "made your account and signed you in" : "signed you in"}. BitPortal asks for more than a world does: press Sign in here to see what, and allow it.`);
+      // The room is read again first, so the guest it was is gone from You (an account now, made or signed in), and
+      // says so once it is back.
+      if (needsAllow()) {
+        try {
+          sessionStorage.setItem(PHONE_SAID, create ? "made" : "signed");
+        } catch {
+          /* said generally once it is back */
+        }
+        return readAgain();
+      }
       controls.say(create ? `No account was made from a phone: the page at ${signInHost()} was closed first. Press Create an account using Phone to try again.` : `Nobody was signed in from a phone: the page at ${signInHost()} was closed first. Press Sign In using Phone to try again.`);
     });
   };
@@ -1736,6 +1762,7 @@ async function start(): Promise<void> {
     canPhone: canSignInFromPhone,
     phoneCreate: () => void phoneSignInHere(true),
     canCreate: canCreateFromPhone,
+    needsAllow,
     // Their own profile, as this browser read it from their signed kind 0: the card a world shows them, here too.
     // A guest's is the kit's name for it, the same in every world.
     card: () => {

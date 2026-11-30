@@ -32,7 +32,7 @@ describe("signing in from a phone, in a headset", () => {
     expect(room).toContain("started = create ? createFromPhone() : signInFromPhone();");
     expect(room).toContain("phoneCreate: () => void phoneSignInHere(true),");
     expect(room).toContain("canCreate: canCreateFromPhone,");
-    expect(room).toContain('Your phone ${create ? "made your account and signed you in" : "signed you in"}. BitPortal asks for more than a world does');
+    expect(room).toContain('sessionStorage.setItem(PHONE_SAID, create ? "made" : "signed");');
   });
   it("reads the room again once someone is signed in, and says so where nobody was", async () => {
     const room = await read("src/walk/main.ts");
@@ -48,6 +48,17 @@ describe("signing in from a phone, in a headset", () => {
     const session = await read("src/shared/session.ts");
     expect(session).toContain("return made?.state().needsMore === true;");
     const room = await read("src/walk/main.ts");
-    expect(room).toContain("if (needsAllow()) return controls.say(`Your phone ${create ? \"made your account and signed you in\" : \"signed you in\"}. BitPortal asks for more than a world does: press Sign in here to see what, and allow it.`);");
+    expect(room).toContain("if (needsAllow()) {");
+    expect(room).toContain("return readAgain();");
+    expect(room).toContain('const how = phone === "made" ? "Your phone made your account and signed you in." : phone === "signed" ? "Your phone signed you in." : `You are signed in at ${signInHost()}.`;');
+    expect(room).toContain("if (needsAllow()) sayNeedsAllow();");
+  });
+  it("shows no guest once the phone signed in or made the account, and no Secure: Sign in here is the way on", async () => {
+    const room = await read("src/walk/main.ts");
+    // Read again after the phone: the guest it was is gone, since BitLogin's client then says nobody's guest.
+    expect(room).toContain("guestKey = await readGuest();\n      if (!guestKey) {");
+    expect(room).toContain("    needsAllow,");
+    const you = await read("src/walk/you.ts");
+    expect(you).toContain(': o.needsAllow?.()\n          ? ` You are signed in at ${signInHost()}, but BitPortal hasn\'t been allowed what it asks for yet.');
   });
 });
