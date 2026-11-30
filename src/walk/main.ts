@@ -28,7 +28,7 @@ import { ARRIVED_JOINED, ARRIVED_MOVING, ARRIVED_SETTINGS } from "../shared/trav
 import { enterShell, goFrom, linksLeaveWhole } from "../shared/shell.js";
 import { loadBlockedEverywhere, loadPendingBlocks } from "../shared/blocked.js";
 import { createDoorOffers, createHome, type Alloy, type DoorOffers } from "nswp-sdk/home";
-import { askClientForSignIn, clientSignsInAt, onClientSignIn, addBagControls, addCameraControls, addPanelControls, addRoomControls, createItems, addItemControls, type ItemControls, createDragLook, lookScale, onDeskChange, visitorFov, viewScale, createFps, type Fps, addSoundControls, createSounds, addJump, arriveWith, resumeFullscreen, currentSettings, currentForm, createFloorMarks, DOOR_REACH, createStepPace, createStroll, RUN, KEY_TURN, WALK_SPEED, TAP_REACH, addViewControls, createConsole, createPanels, type Panels, createCrossing, createFigure, createPortalWindow, ripplePortal, createWorldSigner, useWorldSigner, addVrWayControls, createPresence, createStay, createXrInput, panoramaTexture, textSprite, type Figure, type XrConsole, type XrInput, type ClientPanelMode, outOfVr } from "nswp-sdk/three";
+import { askClientForSignIn, clientSignsInAt, onClientSignIn, addBagControls, addCameraControls, addPanelControls, addRoomControls, createItems, addItemControls, type ItemControls, createDragLook, lookScale, onDeskChange, visitorFov, viewScale, createFps, type Fps, addSoundControls, createSounds, addJump, arriveWith, resumeFullscreen, currentSettings, currentForm, createFloorMarks, DOOR_REACH, createStepPace, createStroll, RUN, KEY_TURN, WALK_SPEED, TAP_REACH, addViewControls, createConsole, createPanels, type Panels, createCrossing, createFigure, createPortalWindow, ripplePortal, createWorldSigner, useWorldSigner, addVrWayControls, createPresence, createStay, createXrInput, panoramaTexture, textSprite, type Figure, type XrConsole, type XrInput, type ClientPanelMode, outOfVr, type VrAsideWhy } from "nswp-sdk/three";
 import { goesAsGuest, inlineLook, loadLook, lookOf, type KeptLook } from "../shared/look.js";
 import { readWhoDoor, tabStore } from "../shared/who.js";
 import { addYou, type You } from "./you.js";
@@ -50,7 +50,7 @@ import { homeMessages } from "../shared/messages.js";
 import { homeFollows } from "../shared/people.js";
 import { homePersonLines } from "../shared/person-lines.js";
 import { countedFor, fetchRatings, followsOf, giveRating, keepFollows, ratingMark, ratingWords, talliesFor } from "../shared/ratings.js";
-import { canSignInFromPhone, canCreateFromPhone, createFromPhone, holdsReserved, proposeToPerson, quietGuestPass, secureAccount, signInFromPhone, needsAllow, quietGuestSigner, quietSigner, quietVault, readGuest, readSignedIn, signIn, signInAddress, signInHost, signOut, switchAccount, tipPerson, usePanel } from "../shared/session.js";
+import { signInWindow, canSignInFromPhone, canCreateFromPhone, createFromPhone, holdsReserved, proposeToPerson, quietGuestPass, secureAccount, signInFromPhone, needsAllow, quietGuestSigner, quietSigner, quietVault, readGuest, readSignedIn, signIn, signInAddress, signInHost, signOut, switchAccount, tipPerson, usePanel } from "../shared/session.js";
 import { createHomeNotes } from "./notes.js";
 import { issueGuestPass, issuePass } from "../shared/pass.js";
 import { fetchProfiles, label, profileOf } from "../shared/profiles.js";
@@ -518,7 +518,7 @@ async function start(): Promise<void> {
    */
   hooks.propose = (note: { kind: number; content: string; tags: string[][] }) => proposeHere(note);
   const proposeHere = async (note: { kind: number; content: string; tags: string[][] }): Promise<NostrEvent | null> => {
-    if (!vrSigner.vr.includes("post")) return proposeToPerson(note);
+    if (!vrSigner.vr.includes("post")) return carefulHere("allow", () => proposeToPerson(note));
     // Only BitLogin's "do this on my own page" sends it there: "Nothing was done." after a No is a no.
     let refused = false;
     const stop = vrSigner.onRefusedWords((words) => (refused ||= words.endsWith(OWN_PAGE)));
@@ -528,7 +528,7 @@ async function start(): Promise<void> {
     } finally {
       stop();
     }
-    return proposeToPerson(note);
+    return carefulHere("allow", () => proposeToPerson(note));
   };
   const homeNotes = createHomeNotes({
     signerFor: (pubkey) => (isGuest(pubkey) ? quietGuestSigner(pubkey) : quietSigner(pubkey)),
@@ -1666,14 +1666,59 @@ async function start(): Promise<void> {
         if (!askClientForSignIn(mode as ClientPanelMode)) finish({ up: false, allowed: false });
       }),
   });
-  /** Neither a window nor a panel can be seen from inside a headset: said, in place of a press that does nothing. */
-  const windowed = (): boolean => {
-    if (!renderer.xr.isPresenting) return true;
-    controls.say(panelHere() ? `${signInHost()} has to ask you this itself, and that can't be seen from inside a headset. Leave VR for a moment to do it.` : `Signing in is done in a window at ${signInHost()}. Leave VR for a moment to do it.`);
-    return false;
+  /**
+   * In a headset, nothing of BitLogin's can be seen: the press takes them out of VR for a moment, in the same press
+   * (the kit's `outOfVr`, as the phone rows do), and "Back into VR" is offered once BitLogin's screen has gone.
+   * `run` starts what is asked and says when it is over; the screen it shows is up at once (`shown`) unless said.
+   */
+  const asideFor = <T,>(why: VrAsideWhy, run: () => { shown: boolean; done: Promise<T> }): Promise<T> => {
+    let started: { shown: boolean; done: Promise<T> } | null = null;
+    outOfVr(
+      controls,
+      () => {
+        started = run();
+        return { shown: started.shown, gone: started.done.then(() => undefined, () => undefined) };
+      },
+      why,
+    );
+    return (started as unknown as { done: Promise<T> }).done;
   };
+  /** The panel, once it has gone: for a page of their own (account, files, purchases) shown out of VR. */
+  const panelGone = (): Promise<void> =>
+    new Promise((done) => {
+      const stop = onClientSignIn((open) => {
+        if (open) return;
+        stop();
+        done();
+      });
+    });
+  /** A page of their own, BitLogin's panel over the room: out of VR first in a headset, as the kit's identity rows do. */
+  const ownPageHere = (mode: "account" | "files" | "library", why: VrAsideWhy): void => {
+    const show = (): boolean => askClientForSignIn(mode);
+    if (!renderer.xr.isPresenting) {
+      if (!show()) controls.say(`${signInHost()} couldn't be shown here just now.`);
+      return;
+    }
+    void asideFor(why, () => {
+      const shown = show();
+      if (!shown) controls.say(`${signInHost()} couldn't be shown here just now.`);
+      return { shown, done: shown ? panelGone() : Promise.resolve() };
+    });
+  };
+  /**
+   * BitLogin's careful asks (a note to the person, a tip), on its own page: in a headset, out of VR first, so its
+   * panel (or its window, where there is no panel) can be seen. The panel, not a window: BitLogin shows its page only
+   * once its signer has answered, after the press, and a browser would block a window opened then.
+   */
+  const carefulHere = <T,>(why: VrAsideWhy, ask: () => Promise<T>): Promise<T> =>
+    renderer.xr.isPresenting ? asideFor(why, () => ({ shown: true, done: ask() })) : ask();
   const signInHere = async (): Promise<void> => {
-    if (!windowed()) return;
+    // In a headset: BitLogin's window, out of VR in this press, and "Back into VR" once it has gone.
+    if (renderer.xr.isPresenting) {
+      const signedIn = await asideFor("sign-in", () => signInWindow("ask") ?? { shown: false, done: Promise.resolve(false) });
+      if (signedIn) return readAgain();
+      return void controls.say(`You weren't signed in: the window at ${signInHost()} was closed before you allowed BitPortal, or your browser didn't let it open. Press Sign in to try again.`);
+    }
     const here = panelHere();
     if (await signIn()) return readAgain();
     // A panel that never came up is said by the menu itself, with what to do next.
@@ -1715,8 +1760,9 @@ async function start(): Promise<void> {
   // where one does, else by the room itself at BitPortal's own address (own-panel.ts); never a window, which can't
   // see the guest. Once secured, the room is read again: they are an account now, by the same key.
   const secureHere = async (): Promise<void> => {
-    if (!windowed()) return;
-    const said = await secureAccount({ offered: ownPanelOffered, show: (mode) => showOwnPanel(mode) });
+    // Never a window, even in a headset: a window can't see the guest (BitLogin G6). Out of VR, the panel instead.
+    const secure = () => secureAccount({ offered: ownPanelOffered, show: (mode) => showOwnPanel(mode) });
+    const said = renderer.xr.isPresenting ? await asideFor("secure", () => ({ shown: true, done: secure() })) : await secure();
     if (said === "secured") return readAgain();
     if (said === "no-panel") controls.say(SECURE_ELSEWHERE);
   };
@@ -1725,7 +1771,11 @@ async function start(): Promise<void> {
     readAgain();
   };
   const beSomeoneElse = async (): Promise<void> => {
-    if (!windowed()) return;
+    if (renderer.xr.isPresenting) {
+      const changed = await asideFor("sign-in", () => signInWindow("switch") ?? { shown: false, done: Promise.resolve(false) });
+      if (changed) return readAgain();
+      return void controls.say(`Nothing changed: the window at ${signInHost()} was closed, or your browser didn't let it open.`);
+    }
     const here = panelHere();
     if (await switchAccount()) return readAgain();
     if (here && !panelHere()) return;
@@ -1740,15 +1790,9 @@ async function start(): Promise<void> {
     signOut: () => void signOutHere(),
     another: () => void beSomeoneElse(),
     canAccount: panelHere,
-    account: () => {
-      if (windowed() && !askClientForSignIn("account")) controls.say(`${signInHost()} couldn't be shown here just now.`);
-    },
-    files: () => {
-      if (windowed() && !askClientForSignIn("files")) controls.say(`${signInHost()} couldn't be shown here just now.`);
-    },
-    library: () => {
-      if (windowed() && !askClientForSignIn("library")) controls.say(`${signInHost()} couldn't be shown here just now.`);
-    },
+    account: () => ownPageHere("account", "wallet"),
+    files: () => ownPageHere("files", "files"),
+    library: () => ownPageHere("library", "wallet"),
     look: () => myLook,
     onLook: (kept: KeptLook | null) => {
       myLook = kept;
@@ -1843,7 +1887,7 @@ async function start(): Promise<void> {
   about.onChange(() => refreshRoom());
   let followingTab: ReturnType<typeof addRoomControls>["following"];
   let messagingTab: ReturnType<typeof addRoomControls>["messaging"];
-  ({ refresh: refreshRoom, travelling, following: followingTab, messaging: messagingTab } = addRoomControls(controls, presence, { onState: (s) => (state.room = s), arrived, panels, sounds, sharedMusic: INSTANCE.sharedMusic !== false, notes: homeNotes, tip: tipPerson, tipsWorld: false, noteRelays: settings.relays, follows, messages, about, presenting: () => renderer.xr.isPresenting }));
+  ({ refresh: refreshRoom, travelling, following: followingTab, messaging: messagingTab } = addRoomControls(controls, presence, { onState: (s) => (state.room = s), arrived, panels, sounds, sharedMusic: INSTANCE.sharedMusic !== false, notes: homeNotes, tip: (o) => carefulHere("wallet", () => tipPerson(o)), tipsWorld: false, noteRelays: settings.relays, follows, messages, about, presenting: () => renderer.xr.isPresenting }));
   startBag = (guest) => void startGuestBag({ bag: carried.bag, guest, items: STARTER_ITEMS, say: (text) => controls.say(text) }).then(() => baggingTab.refresh());
   refreshFollowing = () => {
     followingTab.refresh();

@@ -23,13 +23,13 @@ describe("the VR way in the room", () => {
   });
   it("puts a note through BitLogin's question in VR where posts were chosen, to its page where it refused, and a no stays a no", async () => {
     const room = await read("src/walk/main.ts");
-    expect(room).toContain('if (!vrSigner.vr.includes("post")) return proposeToPerson(note);');
+    expect(room).toContain('if (!vrSigner.vr.includes("post")) return carefulHere("allow", () => proposeToPerson(note));');
     expect(room).toContain("if (signed || !refused) return signed;");
     expect(room).toContain("const stop = vrSigner.onRefusedWords((words) => (refused ||= words.endsWith(OWN_PAGE)));");
     expect(room).toContain("propose: (note) => (isGuest() ? Promise.resolve(null) : proposeHere(note)),");
   });
   it("leaves a tip on BitLogin's own page, VR way or not (BitLogin docs/vr-way.md)", async () => {
     const room = await read("src/walk/main.ts");
-    expect(room).toContain("tip: tipPerson,");
+    expect(room).toContain('tip: (o) => carefulHere("wallet", () => tipPerson(o)),');
   });
 });
