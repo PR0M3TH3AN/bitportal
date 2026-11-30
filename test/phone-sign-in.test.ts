@@ -32,7 +32,15 @@ describe("signing in from a phone, in a headset", () => {
     // Out of VR in the same press, by the kit's own way, with whether the window really opened and when it has gone.
     expect(room).toContain('return { shown: !!started?.opened, gone: started ? started.done.then(() => {}) : Promise.resolve() };');
     expect(room).toContain('"sign-in",');
-    expect(room).toContain("void said.done.then((signedIn) => (signedIn ? readAgain() :");
+    expect(room).toContain("void said.done.then((signedIn) => {");
+    expect(room).toContain("if (signedIn) return readAgain();");
+    expect(room).toContain("Nobody was signed in from a phone");
     expect(room).toContain("phoneSignIn: () => void phoneSignInHere(),");
+  });
+  it("says plainly what to do where the phone signed this device in as a site, without BitPortal's set", async () => {
+    const session = await read("src/shared/session.ts");
+    expect(session).toContain("return made?.state().needsMore === true;");
+    const room = await read("src/walk/main.ts");
+    expect(room).toContain("if (needsAllow()) return controls.say(`Your phone signed you in. BitPortal asks for more than a world does: press Sign in here to see what, and allow it.`);");
   });
 });

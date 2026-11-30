@@ -637,6 +637,15 @@ export function signInFromPhone(): { opened: boolean; done: Promise<boolean> } |
 }
 
 /**
+ * Whether the sign-in address holds someone here for less than BitPortal asks (BitLogin's `needsMore`): what a phone
+ * pairing gives, which signs a device in as a site and never carries an application's set (BitLogin
+ * docs/pair-a-headset.md, P1). BitPortal then sees nobody until they press Sign in here and allow the rest.
+ */
+export function needsAllow(): boolean {
+  return made?.state().needsMore === true;
+}
+
+/**
  * Put a note of a careful kind to the visitor themselves, on BitLogin's own page: its panel where this page is
  * shown inside the page that keeps the screen, its window otherwise. Call it from their press, on a page that is
  * already watching (`watchSignIn`). Resolves with the note, signed by them and checked by BitLogin's client to be

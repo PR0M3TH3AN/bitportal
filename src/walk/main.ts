@@ -50,7 +50,7 @@ import { homeMessages } from "../shared/messages.js";
 import { homeFollows } from "../shared/people.js";
 import { homePersonLines } from "../shared/person-lines.js";
 import { countedFor, fetchRatings, followsOf, giveRating, keepFollows, ratingMark, ratingWords, talliesFor } from "../shared/ratings.js";
-import { canSignInFromPhone, holdsReserved, proposeToPerson, quietGuestPass, secureAccount, signInFromPhone, quietGuestSigner, quietSigner, quietVault, readGuest, readSignedIn, signIn, signInAddress, signInHost, signOut, switchAccount, tipPerson, usePanel } from "../shared/session.js";
+import { canSignInFromPhone, holdsReserved, proposeToPerson, quietGuestPass, secureAccount, signInFromPhone, needsAllow, quietGuestSigner, quietSigner, quietVault, readGuest, readSignedIn, signIn, signInAddress, signInHost, signOut, switchAccount, tipPerson, usePanel } from "../shared/session.js";
 import { createHomeNotes } from "./notes.js";
 import { issueGuestPass, issuePass } from "../shared/pass.js";
 import { fetchProfiles, label, profileOf } from "../shared/profiles.js";
@@ -1605,7 +1605,12 @@ async function start(): Promise<void> {
     );
     const said = started as ReturnType<typeof signInFromPhone>;
     if (!said) return void controls.say(`${signInHost()} can't sign you in from a phone just now.`);
-    void said.done.then((signedIn) => (signedIn ? readAgain() : controls.say(`Nobody was signed in from a phone: the page at ${signInHost()} was closed first. Press Sign In using Phone to try again.`)));
+    void said.done.then((signedIn) => {
+      if (signedIn) return readAgain();
+      // The phone signed this device in as a site, without BitPortal's own set: one more Allow, here, gives the rest.
+      if (needsAllow()) return controls.say(`Your phone signed you in. BitPortal asks for more than a world does: press Sign in here to see what, and allow it.`);
+      controls.say(`Nobody was signed in from a phone: the page at ${signInHost()} was closed first. Press Sign In using Phone to try again.`);
+    });
   };
   // "Secure this account", for the guest: BitLogin's panel, over the room. Drawn by the page that keeps the screen
   // where one does, else by the room itself at BitPortal's own address (own-panel.ts); never a window, which can't
