@@ -1,4 +1,5 @@
 import { type NostrEvent, type Pose, type Look, type LookModel } from "@nswp/core";
+import type { DevicesOut } from "./devices-out.js";
 export interface Member {
     /** Session public key: a throwaway, new each visit. */
     pubkey: string;
@@ -12,6 +13,12 @@ export interface Member {
      * (`guestName` of that key, where the pass gives no name). Left out for anyone else.
      */
     guestAccount?: true;
+    /**
+     * The device key that made their pass, where a headset's own key made it with a grant from their phone
+     * (`VerifiedPass.device`, protocol/10-identity.md, "A device's own key"). They are still `identity`. Left out
+     * where the identity signed the pass itself.
+     */
+    device?: string;
     /** A proven member's own name, or the short form of their key. A guest is "Guest" and four digits. */
     name: string;
     /** Where a proven member's picture is, as their pass says. Never there for a guest. */
@@ -67,12 +74,20 @@ export interface JoinOptions {
     /**
      * Who you are, if you chose to go by name: the pass your own client signed
      * and the session key it names, usually from `arrival.identity()`. It is
-     * checked here, and shown to each member directly, never to a relay.
+     * checked here, and shown to each member directly, never to a relay. Where a headset's own key made the pass,
+     * `device` is the grant behind it (protocol/10-identity.md, "A device's own key"), said just before it.
      */
     identity?: {
         pass: NostrEvent;
         sessionKey: string;
+        device?: NostrEvent;
     };
+    /**
+     * Where each identity's list of devices signed out is read (protocol/10-identity.md, "Signing a device out"):
+     * a member whose pass a headset's own key made is checked against what is known, and their list is asked for,
+     * at most once a day. Left out, only the grant's own expiry stops a device. The kit's own rooms read it.
+     */
+    devicesOut?: DevicesOut;
     /**
      * Your look note (kind 37301), signed by your own key, where it names a model of your own: handed to each member
      * directly, never to a relay, so nobody has to ask one for it (NSWP-06, the `avatar` message). Only sent when you
@@ -195,6 +210,7 @@ export declare class RoomSession {
     readonly namedOnly: boolean;
     /** Whether guest accounts may be in this room (`JoinOptions.takesGuests`). */
     private readonly takesGuests;
+    private readonly devicesOut;
     /** Where the world is by invitation, who may be in its rooms; null where it isn't. */
     private invited;
     /** In a room that shows only named people: the members shown, by session key, and what arrived for each before. */
@@ -224,6 +240,8 @@ export declare class RoomSession {
     private readonly joinedAtOf;
     /** This visitor's own pass, as it is said to the others, and when it stops. */
     private pass;
+    /** The grant behind it, as it is said to the others, where a headset's own key made the pass. */
+    private grant;
     /** This visitor's own look note, as it is handed to each member: only where it is their pass's key's. */
     private avatar;
     /** The item this visitor says they are holding, by its coordinate, or "". */
@@ -304,6 +322,17 @@ export declare class RoomSession {
     private checkPass;
     /** A pass that has run out leaves a guest behind. */
     private expire;
+    /**
+     * Ask for the list of devices this member's identity signed out, at most once a day (`DevicesOut.ask`). Where it
+     * names their device from after its grant was made, their pass no longer counts: they are let go in a room that
+     * shows only named people, and a guest anywhere else, and their pass isn't read again this visit.
+     */
+    private askDevicesOut;
+    /**
+     * A member has said the grant behind their pass (`device:`, NSWP-06): kept to check their pass with. A new one
+     * has the pass they showed checked again with it, the next time they say it. Only the pass says who they are.
+     */
+    private takeGrant;
     /**
      * Tell one member how you look and, if you came by name, who you are. The
      * channel drops what it can't deliver at once, so each is said a few times

@@ -1,4 +1,5 @@
 import { type OwnerListChange, type Receipt, type NostrEvent, type Message, type SealedMessage, type SignerMore } from "@nswp/core";
+import { type VrConfirm, type VrFile, type VrPart, type VrWallet } from "@nswp/core";
 /** "none": the visitor has no client here that offers one. "locked": there is one, and it hasn't been unlocked for this world. */
 export type SignerState = "none" | "locked" | "unlocked";
 export interface WorldSigner {
@@ -28,6 +29,75 @@ export interface WorldSigner {
      * the same in every world of the family, and may do less (no wallet, no messages; protocol/10-identity.md).
      */
     readonly guest: boolean | null;
+    /**
+     * Whether it holds only a device key, the identity's own key staying on their phone (protocol/10-identity.md,
+     * "A device's own key"): true while unlocked so. Its passes come with a grant (`passWithGrant`), and it refuses
+     * anything else the identity signs: the visitor is told "do this from your phone".
+     */
+    readonly device: boolean;
+    /**
+     * The VR way (BitLogin's docs/vr-way.md): the parts of BitLogin this world may draw in VR, as the visitor chose at
+     * the pairing (`["wallet", "files", "buy", "post", "lists"]`), or none. Where a part is here, a careful ask of
+     * that part comes back as a question to draw (`confirming`) and not as BitLogin's own page.
+     */
+    readonly vr: readonly VrPart[];
+    /**
+     * A careful question BitLogin put to be drawn in VR, in its own words and amounts, and when it was shown (ms), or
+     * null. Draw exactly its words, and answer with `confirm`. It goes after a minute, unanswered.
+     */
+    readonly confirming: (VrConfirm & {
+        shown: number;
+    }) | null;
+    /**
+     * Answer the question that is up, from the visitor's press: yes (with the one file pressed, for a pick) or no. A
+     * yes sooner than 0.9 s after it was shown, or anything after a minute, is not sent: false. What was asked then
+     * finishes as BitLogin's answer says.
+     */
+    confirm(yes: boolean, file?: string): boolean;
+    /** The VR way off for this world, at once, from the visitor's press. On again only at a pairing, on their phone. */
+    vrOff(): void;
+    /**
+     * BitLogin's words where it said no and said why, in the VR way ("Do this on BitLogin's own page.", "Add sats,
+     * then ask again."), as they come. Returns how to stop being told.
+     */
+    onRefusedWords(fn: (words: string) => void): () => void;
+    /**
+     * The VR way's wallet (BitLogin's docs/vr-way.md, "What the frame answers"), where the visitor chose it: what it
+     * holds; an invoice to receive `sats` by, and its claim once paid (`claimed`); paying an invoice and taking a
+     * token, each put to them first as a question (`confirming`). Null where the wallet isn't theirs to draw here,
+     * where it said no (its words come to `onRefusedWords`), or where nothing came back in time.
+     */
+    walletState(): Promise<VrWallet | null>;
+    walletReceive(sats: number, mint?: string): Promise<{
+        invoice: string;
+        quote: string;
+        sats: number;
+    } | null>;
+    walletClaim(quote: string): Promise<VrWallet | null>;
+    walletSend(invoice: string): Promise<{
+        preimage: string | null;
+    } | null>;
+    walletTake(token: string): Promise<VrWallet | null>;
+    /**
+     * The VR way's files: the visitor's files as BitLogin lists them, one opened, and one saved into this world's own
+     * folder there (put to them first as a question). Null as for the wallet.
+     */
+    filesList(): Promise<VrFile[] | null>;
+    fileOpen(file: string): Promise<{
+        name: string;
+        type: string;
+        bytes: Uint8Array;
+    } | null>;
+    fileSave(file: {
+        name: string;
+        type?: string;
+        bytes: Uint8Array | ArrayBuffer;
+        private?: boolean;
+    }): Promise<{
+        name: string;
+        size: number;
+        private: boolean;
+    } | null>;
     /** The visitor's client, as a host to name in words, or null. */
     readonly host: string | null;
     /**
@@ -70,6 +140,15 @@ export interface WorldSigner {
      * once, and this says whether they are signed in now. Closed without pairing, they are as they were.
      */
     signInFromPhone(): {
+        opened: boolean;
+        done: Promise<boolean>;
+    };
+    /**
+     * Make an account from the visitor's phone, for the guest a headset is using (BitLogin's "Create an account using
+     * Phone"): its page `<sign-in address>/headset/#create`, as `signInFromPhone`. The guest becomes an account with the
+     * same key and everything it has. `done` says whether they are signed in now, and no longer a guest.
+     */
+    createFromPhone(): {
         opened: boolean;
         done: Promise<boolean>;
     };
@@ -206,6 +285,15 @@ export interface WorldSigner {
      * that makes none, or what came back isn't a pass by the key it holds, for this site and that session.
      */
     pass(session: string): Promise<NostrEvent | null>;
+    /**
+     * The same, with the grant behind the pass where the signer's own device key made it (protocol/10-identity.md,
+     * "A device's own key"): the two travel together, in the arrival context and in a room. Null as for `pass`, and
+     * where the grant doesn't check out for this site.
+     */
+    passWithGrant(session: string): Promise<{
+        pass: NostrEvent;
+        device?: NostrEvent;
+    } | null>;
     /**
      * Ask for something to be kept for this world, in a slot (protocol/12-saves.md). What comes back is a signed
      * save that only the visitor can read: this page sends it to their relays. Null if it is locked, or it

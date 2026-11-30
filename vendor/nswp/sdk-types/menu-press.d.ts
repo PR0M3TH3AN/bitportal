@@ -19,7 +19,10 @@ export interface PressOptions {
     section(): string;
     setSection(id: string): void;
 }
-/** A row that takes a file: from the headset's own storage, which only a flat page can offer, out of VR a moment. */
+/**
+ * A row that takes a file: from the visitor's BitLogin Files, drawn in VR, where they chose BitLogin inside VR for
+ * files (ui/vr-way.ts); otherwise from the headset's own storage, which only a flat page can offer, out of VR a moment.
+ */
 export declare function pickFile(controls: Controls, item: {
     id: string;
     accept?: readonly string[];

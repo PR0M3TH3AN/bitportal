@@ -57,6 +57,16 @@ export interface VerifyPassOptions {
     /** The session key the pass must speak for: the key the member is using. */
     session?: string;
     now?: number;
+    /**
+     * The device grant that came with the pass (kind 27305, "A device's own key"), where one did: then the pass is
+     * believed as the identity's that signed the grant, made by its device key, or not at all.
+     */
+    device?: unknown;
+    /**
+     * The identity's devices signed out (`parseDevicesOut`, kind 37312): each device key, with the time before which its
+     * grants are refused. Read from that identity's own list; left out where none was had.
+     */
+    devicesOut?: ReadonlyMap<string, number>;
 }
 export interface VerifiedPass {
     /** The identity behind the session key. */
@@ -75,6 +85,55 @@ export interface VerifiedPass {
      * address made for a visitor nobody was signed in as, not yet secured. The same key in every world of its family.
      */
     guest: boolean;
+    /**
+     * The device key that made the pass, where a device grant came with it (`VerifyPassOptions.device`): the headset's
+     * own key, which speaks for `pubkey` because the identity's grant says so. "" for a pass the identity signed itself.
+     */
+    device: string;
 }
 /** Check a pass. Nothing about it is believed until this says so. */
 export declare function verifyRoomPass(event: unknown, opts: VerifyPassOptions): Result<VerifiedPass>;
+/** A device grant (protocol/10-identity.md, "A device's own key"): the identity says a device key may make passes. */
+export declare const DEVICE_GRANT_KIND = 27305;
+/** The identity's list of devices signed out: replaceable, under the `d` below. */
+export declare const DEVICES_OUT_KIND = 37312;
+export declare const DEVICES_OUT_D = "nswp-devices-out";
+export declare const DEVICE_LIMITS: {
+    /** The longest a grant may last: as BitLogin's own grants. */
+    readonly maxTtlSec: number;
+    /** What a device is called, as the phone showed it. */
+    readonly labelChars: 64;
+    /** The most devices one list of devices signed out names; more are passed over. */
+    readonly listed: 200;
+    /** A grant as JSON, as it travels between the members of a room (`device:`, NSWP-06). */
+    readonly chars: 2000;
+};
+/** Whether a grant's `nswp:origin` covers a reader's origin: the very origin, or a family it is in. */
+export declare function deviceOriginCovers(granted: string, reader: string): boolean;
+export interface DeviceGrantInput {
+    /** The device's public key: the headset's own, never the identity key. */
+    device: string;
+    /** The site's address (its origin is used), or a family as `https://*.domain`. */
+    origin: string;
+    /** What the device is called, as the phone shows it. Cleaned; left out when nothing is left. */
+    label?: string;
+    createdAt?: number;
+    ttlSec?: number;
+}
+/** A device grant, ready for the identity key to sign (on the person's phone). */
+export declare function buildDeviceGrant(input: DeviceGrantInput): EventTemplate;
+export interface DevicesOutInput {
+    /** Each device signed out, with the time before which its grants are refused (now, for one signed out now). */
+    devices: {
+        device: string;
+        before: number;
+    }[];
+    createdAt?: number;
+}
+/** The identity's list of devices signed out, ready for the identity key to sign. It replaces the one before. */
+export declare function buildDevicesOut(input: DevicesOutInput): EventTemplate;
+/**
+ * Read an identity's list of devices signed out: each device key, with the time before which its grants are refused.
+ * Only the identity's own list counts; an entry that can't be read is passed over, with a warning.
+ */
+export declare function parseDevicesOut(event: unknown, identity: string): Result<Map<string, number>>;

@@ -45,13 +45,17 @@ export declare function seekPass(): Promise<void>;
  * one that remembers this world says so just after the page loads, and a room joined before that would be
  * joined as a guest. Signed in with no pass for that key, the signer is asked for one, and waited on briefly.
  */
-export declare function byName(identity: {
+export declare function byName(identity: Identity | undefined): Promise<Identity | undefined>;
+type Identity = {
     pass: NostrEvent;
     sessionKey: string;
-} | undefined): Promise<{
-    pass: NostrEvent;
-    sessionKey: string;
-} | undefined>;
+    device?: NostrEvent;
+};
+/**
+ * Whose a pass handed to a room is: the key that signed it, or, where a headset's own key made it and the grant
+ * behind it holds for this site, the identity that signed the grant (protocol/10-identity.md, "A device's own key").
+ */
+export declare function identityKey(identity: Identity): string;
 /** The words for who a visitor is here, for a world that draws this itself. */
 export declare function identityWords(): {
     signedIn: boolean;
@@ -152,3 +156,4 @@ export declare function libraryAction(controls: Controls, opts?: {
  * comes back, as signing in does.
  */
 export declare function figureAction(controls: Controls, leaving?: Leaving): UiAction;
+export {};
