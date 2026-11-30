@@ -4059,7 +4059,6 @@ function createBag(opts) {
   let known = null;
   let looking = null;
   let progress = null;
-  let offered = null;
   const look = async (who) => {
     const kept = readKept(who);
     const onNewer = (later) => {
@@ -4108,7 +4107,7 @@ function createBag(opts) {
     const who = opts.me();
     const it = title || "It";
     const item = itemCoordinate3(itemIn2);
-    if (!who) return { ok: false, why: "signed-out", said: "Sign in to keep a bag." };
+    if (!who) return { ok: false, why: "signed-out", said: "No bag is kept on this visit: nothing here holds a key of yours." };
     if (!opts.hand) return { ok: false, why: "read-only", said: "Your bag is changed at your home, not from here." };
     if (!item) return { ok: false, why: "refused", said: "That isn't an item." };
     if (!opts.hand.ready()) return { ok: false, why: "not-allowed", said: "This place hasn't been let change your bag." };
@@ -4118,12 +4117,8 @@ function createBag(opts) {
     if (!at.bag) {
       if (!at.answered) return { ok: false, why: "unreachable", said: "No relay could be reached to find your bag, so nothing was changed. Try again in a moment." };
       if (!adding) return { ok: false, why: "already", said: `${it} isn't in your bag.` };
-      if (!offered || offered.item !== item || now() - offered.at > 12e4) {
-        offered = { item, at: now() };
-        return { ok: false, why: "no-bag", said: "No bag of yours was found. If you have none yet, press again to start one." };
-      }
+      if (!at.none) return { ok: false, why: "unreachable", said: "Too few of your relays answered to be sure you have no bag yet, so nothing was changed. Try again in a moment." };
     }
-    offered = null;
     const has = bagIn(at.bag).includes(item);
     if (adding === has) return { ok: true, why: "already", said: adding ? `${it} is already in your bag.` : `${it} isn't in your bag.` };
     const made = changeBag(at.bag, { ...adding ? { add: item } : { remove: item }, now: now() / 1e3, fromNothing: at.bag === null });
@@ -4143,7 +4138,7 @@ function createBag(opts) {
   let starting = null;
   const start = async (itemsIn) => {
     const who = opts.me();
-    if (!who) return { ok: false, why: "signed-out", said: "Sign in to keep a bag." };
+    if (!who) return { ok: false, why: "signed-out", said: "No bag is kept on this visit: nothing here holds a key of yours." };
     if (!opts.hand) return { ok: false, why: "read-only", said: "Your bag is changed at your home, not from here." };
     if (!opts.hand.ready()) return { ok: false, why: "not-allowed", said: "This place hasn't been let change your bag." };
     const items = [...new Set(itemsIn.map((i) => itemCoordinate3(i)).filter(Boolean))].slice(0, BAG_LIMITS.items);
@@ -4367,13 +4362,14 @@ function addBagControls(controls, opts) {
       icon: "save",
       note: () => {
         const here = rule === "play" ? "Items are part of play here: what people hold can reach you." : rule === "allowed" ? "Items work here." : "Nothing carried is drawn or works in this place.";
-        if (!me) return "Sign in to keep a bag.";
+        if (!me) return "No bag is kept on this visit.";
         if (has === null) {
           if (looked && !lookingNow) return "Your bag couldn't be looked for just now.";
           const far = bag.looking();
           if (far) return far.asked < far.of ? `Still looking: ${far.asked} of your ${far.of} relays asked.` : "Still looking: waiting for your slowest relays.";
           return "Looking for your bag.";
         }
+        if (!showsItems()) return `Items are off for you, so nothing of anyone's is fetched, drawn or run, and each thing is shown by its first letter.${has.length ? ` ${has.length === 1 ? "1 thing" : `${has.length} things`} in your bag.` : ""}`;
         if (has.length === 0) return `Your bag is empty. ${bag.canChange() ? offers().length ? "Take one of the things offered here, or put an item in by its address." : "Put an item in by its address: copy it from the place that keeps the item." : "Things are put in it at your home."} ${here}`;
         return `${has.length === 1 ? "1 thing" : `${has.length} things`} in your bag. Anyone can see what is in it. ${here}`;
       },
@@ -4401,6 +4397,17 @@ function addBagControls(controls, opts) {
       }
     });
     if (!me) return;
+    const itemsOn = () => add({
+      id: "bag-items-on",
+      icon: "check",
+      tone: "primary",
+      label: "Turn items on",
+      act: () => {
+        setShowsItems(true);
+        say("Items are on: drawn, and working where a place lets them, here and in the next world.");
+        refresh();
+      }
+    });
     const housekeeping = () => {
       add({
         id: "bag-items",
@@ -4417,6 +4424,7 @@ function addBagControls(controls, opts) {
       });
     };
     if (has === null) {
+      if (!showsItems()) itemsOn();
       housekeeping();
       if (!looked) {
         looked = true;
@@ -4451,6 +4459,7 @@ function addBagControls(controls, opts) {
         refresh();
       }
     });
+    if (!showsItems()) itemsOn();
     const firstOfTheirs = shown2.length;
     if (chosen && has.includes(chosen)) {
       const item = chosen;
@@ -4464,17 +4473,6 @@ function addBagControls(controls, opts) {
           label: `Can't be held here: ${opts.place?.() || "this place"} doesn't have items`,
           act: () => say("Each place says whether things can be carried in it. Most let them; this one has turned them off.")
         });
-      } else if (!showsItems()) {
-        add({
-          id: "bag-turn-on",
-          icon: "check",
-          tone: "primary",
-          label: `Turn items on, to hold ${titleOf(item)}`,
-          act: () => {
-            setShowsItems(true);
-            refresh();
-          }
-        });
       } else {
         add({
           id: "bag-hold",
@@ -4483,6 +4481,8 @@ function addBagControls(controls, opts) {
           // An item that does things of its own runs its maker's code, shut away: the second press is their yes.
           label: asking === item ? `Let it run, and hold ${titleOf(item)}` : `Hold ${titleOf(item)}`,
           act: async () => {
+            const wasOff = !showsItems();
+            if (wasOff) setShowsItems(true);
             taking = item;
             putAway = false;
             refresh();
@@ -4494,7 +4494,7 @@ function addBagControls(controls, opts) {
             }
             taking = "";
             asking = !done.ok && /Press Hold again/.test(done.said) ? item : "";
-            say(done.said);
+            say(wasOff ? `Items are on for you again, here and in the next world. ${done.said}` : done.said);
             refresh();
           }
         });
@@ -4543,7 +4543,7 @@ function addBagControls(controls, opts) {
           on: () => chosen === item,
           // In the bag (and in hand, which is in the bag): the bag in its corner.
           mark: "bag",
-          label: () => `${titleOf(item)}${opts.holding() === item ? ", in your hand" : ""}`,
+          label: () => `${titleOf(item)}${opts.holding() === item ? ", in your hand" : ""}${showsItems() ? "" : ": shown by its letter while items are off"}`,
           short: () => titleOf(item),
           act: choose(item)
         })
@@ -4561,7 +4561,7 @@ function addBagControls(controls, opts) {
           on: () => chosen === item,
           // Not theirs yet: greyed, and still theirs to choose and take.
           faint: () => true,
-          label: () => `${titleOf(item)}, offered here, not in your bag`,
+          label: () => `${titleOf(item)}, offered here, not in your bag${showsItems() ? "" : ": shown by its letter while items are off"}`,
           short: () => titleOf(item),
           act: choose(item)
         })

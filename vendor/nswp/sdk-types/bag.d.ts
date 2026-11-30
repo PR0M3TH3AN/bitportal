@@ -7,7 +7,8 @@
  *
  * A bag is one note that is replaced whole, like a follow list. So it is changed the way a follow list is
  * (people.ts): from the newest that can be found now, one item at a time, with everything else kept; nothing is
- * changed when no relay could be reached; and a first bag is written only on a second press.
+ * changed when no relay could be reached; and a first bag is written in the same press, only where there is surely
+ * none yet (enough of their relays answered and none has one, nor this device), as `start` does.
  *
  * The `hand` is whatever can have the bag signed. Reading a bag needs none: a bag is public.
  */

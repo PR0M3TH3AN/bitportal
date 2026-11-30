@@ -9,6 +9,7 @@
 import * as THREE from "three";
 import { type EntryPlace } from "@nswp/core";
 import { type Figure, type FigureStyle } from "./figure.js";
+import { docentStance } from "./docent.js";
 import { type JoinOptions, type Member, type RoomSession } from "./room.js";
 import { type Items } from "./items.js";
 import { type Play, type PlayOptions } from "./play.js";
@@ -109,6 +110,13 @@ export interface PresenceOptions {
     /** Draw other people in this world's own way (spec §4.2, "What a world may change"). */
     figureStyle?: FigureStyle;
     /**
+     * What other people are drawn as, where they wear no model of their own (docs/plans/docent-figure.md): the Docent,
+     * the kit's standard figure, in each one's look's colours; or `"simple"`, the figure made of a look's parts
+     * (figure.ts). Left out, the Docent. A world with a `figureStyle.material` of its own, or one that dresses everyone
+     * itself (`dress: "own"`), and any page where the Docent's file can't be had, draws the simple figure.
+     */
+    figure?: "docent" | "simple";
+    /**
      * What this world draws of people's own models (protocol/05-looks.md, "A model of your own"): its manifest's
      * `avatar`, as `parseManifest` reads it. Asked each time it matters. Left out, or with no `vrm` or `glb` in its
      * `formats`, everyone is drawn as their simple look, as before; with `dress: "own"`, too, since the world dresses
@@ -144,6 +152,12 @@ export interface AvatarInfo {
     audioLevel: number;
     /** How they are being drawn. */
     look: Member["look"];
+    /** What their figure is: the Docent, or the simple figure (while the Docent's file is coming, or where it can't be had). */
+    figure: "docent" | "simple";
+    /** Steps their Docent has taken here: for tests. */
+    steps: number;
+    /** How their Docent stands now (`docentStance`): for tests. Null for the simple figure. */
+    stance: ReturnType<typeof docentStance>;
     /** True until their pass has checked out. */
     guest: boolean;
     /** The identity key behind them, if proven. */

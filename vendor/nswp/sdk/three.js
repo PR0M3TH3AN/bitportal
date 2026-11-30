@@ -2,6 +2,7 @@ import {
   CASUAL_COMFORT,
   CHAMBER_ORDER,
   DEFAULT_COMFORT,
+  DOCENT_LIMITS,
   DOOR_REACH,
   DOOR_SPACING,
   GATE_TIMES,
@@ -36,6 +37,7 @@ import {
   createChamber,
   createConsole,
   createCrossing,
+  createDocent,
   createDoorRatings,
   createFigure,
   createFloorMarks,
@@ -100,7 +102,7 @@ import {
   worldSaves,
   worldSigner,
   youCard
-} from "./shared-GDWWBER7.js";
+} from "./shared-Q4753G3H.js";
 import {
   addDoorControls,
   vouchedWords
@@ -177,7 +179,7 @@ import {
   scriptAllowed,
   setShowsItems,
   showsItems
-} from "./shared-MRMJPQUN.js";
+} from "./shared-5AYBVWVN.js";
 import {
   askOwn,
   askWell,
@@ -215,6 +217,7 @@ export {
   CHAMBER_ORDER,
   CUES,
   DEFAULT_COMFORT,
+  DOCENT_LIMITS,
   DOOR_REACH,
   DOOR_SPACING,
   DOUBLE_TAP,
@@ -283,6 +286,7 @@ export {
   createConsole,
   createControls,
   createCrossing,
+  createDocent,
   createDoorRatings,
   createDragLook,
   createFigure,
