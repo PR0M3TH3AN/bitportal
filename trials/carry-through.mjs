@@ -4,7 +4,7 @@
 // "user pinned items traveling across worlds seamlessly. Same for items in hand".
 //
 //   - A fresh guest: the room starts their bag with the starter items (BitPortal PR 275 made that possible).
-//   - Menu, Bag, Dart blaster, Hold: in hand. Bag, "Keep this tab on your bar": Bag is on the bar.
+//   - Menu, Bag, Dart blaster (one press), and the yes to its script: in hand. Bag, "Keep this tab on your bar": Bag is on the bar.
 //   - Travel, Every door, The Arcade, Travel here; the Airlock's Continue. In the Arcade the guest is named, the
 //     dart blaster is in hand by the world's own word (a world takes up what a door says only where it is in the
 //     visitor's own bag), and Bag is on the bar, in the shell's bar and in what the world was told.
@@ -155,7 +155,7 @@ try {
   const bag = [...kept.values()].find((e) => e.kind === core.BAG_KIND && e.pubkey === GUEST);
   check("the bag reached the relays as BitLogin signed it, marked for this site", !!bag && bag.tags.some((t) => t[0] === "nswp:world" && t[1] === PORTAL) && bag.tags.some((t) => t[0] === "a" && t[1] === COORD), bag ? bag.tags : null);
 
-  // ---- From the menu closed: Menu, Bag, Dart blaster, Hold. Every press is the mouse at a place on the screen.
+  // ---- From the menu closed: Menu, Bag, Dart blaster (one press), its script let run. Every press is the mouse at a place on the screen.
   const hud = page.locator(".shell-menu");
   const press = async (locator) => {
     await locator.first().waitFor({ state: "visible", timeout: 40000 });
@@ -191,9 +191,8 @@ try {
   const tile = hud.getByRole("button", { name: /^Dart blaster/ }).first();
   check("the dart blaster is in the guest's bag, by its own name", !!(await until(() => tile.isVisible(), 30000)), (await hud.locator("button:visible").allInnerTexts()).map((t) => t.replace(/\s+/g, " ").trim()).slice(0, 30));
   await press(tile);
-  const hold = hud.getByRole("button", { name: /^Hold Dart blaster/ }).first();
-  check("chosen, it offers Hold", !!(await until(() => hold.isVisible(), 15000)), (await hud.locator("button:visible").allInnerTexts()).map((t) => t.replace(/\s+/g, " ").trim()).slice(0, 30));
-  await press(hold);
+  // One press on the thing takes it in hand (the kit's one press, NSWP PR 706). A thing with a script of its own is
+  // asked about first, and nothing is held until the yes.
   // A thing with a script of its own is asked about first: the second press is the yes.
   const letIt = hud.getByRole("button", { name: /^Let it run, and hold Dart blaster/ }).first();
   if (await until(() => letIt.isVisible(), 5000)) await press(letIt);
