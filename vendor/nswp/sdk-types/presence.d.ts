@@ -254,6 +254,14 @@ export interface Presence {
         distance: number;
         pan: number;
     } | null;
+    /**
+     * Be told when someone has gone from the room (their goodbye, or they dropped out), and where they last were in
+     * the world: their head, from the place they last sent, or null where none was heard in the last 3 s, so a stale
+     * place is never taken for where they went, and null while the others aren't drawn (`setHidden`). Not for anyone
+     * the visitor blocked, nor for everyone at once when the visitor leaves the room themselves. Returns how to stop
+     * being told.
+     */
+    onGone(fn: (pubkey: string, at: THREE.Vector3 | null) => void): () => void;
     /** Press whoever's picture the ray is on, as choosing them from the People list does. True if someone was. */
     pressAt(raycaster: THREE.Raycaster): boolean;
     /** What pressing a picture does. The room's controls set it. */
