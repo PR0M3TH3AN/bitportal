@@ -375,7 +375,7 @@ describe("over a page of this site's own, what the page fills is labelled as thi
 
   it("is used only where the browser says the page is of this site's own origin, exactly", async () => {
     const menu = await read("src/shell/menu.ts");
-    expect(menu).toContain("view: { value: () => asksFirst(below.origin === location.origin && below.world ? asOurOwn(below.port.view(), below.world.title || location.host) : below.port.view()) },");
+    expect(menu).toContain("view: { value: () => asksFirst(below.origin === location.origin && below.world ? asOurOwn(below.port.view(), below.world.title || location.host) : below.port.view(), asksTrusted(below.origin, location.origin)) },");
     expect(menu.split("asOurOwn(").length - 1).toBe(1);
   });
 });
