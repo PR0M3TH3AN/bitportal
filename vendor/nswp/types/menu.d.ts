@@ -221,6 +221,8 @@ export interface MenuState {
 export interface MenuWorld {
     title: string;
     level: "full" | "quiet" | "hidden";
+    /** A round is being played: the bar and the title step aside until it ends (protocol/02-doors.md). */
+    playing?: true;
     corner?: "top-left" | "top-right" | "bottom-left" | "bottom-right";
     /** False while the world has taken every key. */
     keys: boolean;

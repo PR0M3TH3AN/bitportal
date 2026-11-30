@@ -102,7 +102,7 @@ import {
   worldSaves,
   worldSigner,
   youCard
-} from "./shared-74TSI664.js";
+} from "./shared-S3XF2G27.js";
 import {
   addDoorControls,
   vouchedWords
@@ -122,7 +122,7 @@ import {
   createSounds,
   saveFile
 } from "./shared-IST3OA7V.js";
-import "./shared-RN4M3MIB.js";
+import "./shared-AHPLOL6L.js";
 import {
   DOUBLE_TAP,
   DRAG_LOOK,
@@ -158,7 +158,7 @@ import {
   strideOf,
   visitorFov,
   watchFov
-} from "./shared-NP2DXEOP.js";
+} from "./shared-GRUW3ZSJ.js";
 import {
   PICTURE_LIMITS,
   createControls,
@@ -166,7 +166,7 @@ import {
   onPicturesChange,
   setShowsPictures,
   showsPictures
-} from "./shared-YLJ7GUNA.js";
+} from "./shared-77AA37LN.js";
 import {
   FROM_YOUR_PHONE,
   ITEM_BUDGET,
@@ -179,7 +179,7 @@ import {
   scriptAllowed,
   setShowsItems,
   showsItems
-} from "./shared-ZY4FEXJ6.js";
+} from "./shared-UCXNZBLT.js";
 import {
   askOwn,
   askWell,

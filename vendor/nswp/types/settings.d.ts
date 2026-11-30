@@ -82,6 +82,14 @@ export interface TravelSettings {
      */
     pins?: string[];
     /**
+     * Which things from their bag they keep on their bar, by their coordinates, in the order they pinned them:
+     * `PINNED_ITEMS_MOST` at most (the owner, 2026-11-30: "user pinned items traveling across worlds seamlessly"). One
+     * press on one there holds it, and a press on the one held puts it away. A thing a world doesn't allow is drawn
+     * dimmed there, not dropped. Only they pin, as with tabs; and a thing is held from the bar only as it would be
+     * from their Bag: where it is in their own bag, by the next world's rule (protocol/17-items.md).
+     */
+    pinnedItems?: string[];
+    /**
      * What was in their hand, so that it is in their hand in the next world too; or `""`, when they put it away
      * themselves. A link can say this falsely, so a world acts on it only as far as is safe whoever wrote the
      * link: the thing is taken in hand only if it is in the visitor's own bag, as they signed it, and its logic
@@ -91,6 +99,8 @@ export interface TravelSettings {
 }
 /** The most tabs of the menu a visitor may keep on their bar. */
 export declare const PINS_MOST = 4;
+/** The most things from their bag a visitor may keep on their bar. */
+export declare const PINNED_ITEMS_MOST = 6;
 /** The slowest and fastest the view may be set to turn, and the narrowest and widest it may be set to see. */
 export declare const LOOK_RANGE: readonly [0.25, 3];
 export declare const FOV_RANGE: readonly [50, 110];
