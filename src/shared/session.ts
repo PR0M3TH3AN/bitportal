@@ -220,6 +220,12 @@ interface SignInClient {
    * so (`["nswp:guest", "1"]`). Throws where refused. Left out by a client too old to have it.
    */
   roomPass?(session: string): Promise<NostrEvent>;
+  /**
+   * Sign in from the person's phone, for a headset (BitLogin docs/pair-a-headset.md, Way 1): BitLogin's own /headset/
+   * page in a window, opened in the visitor's press, out of immersive VR. `opened`: whether the window really opened.
+   * `done`: true once it has closed and someone is signed in here. Left out by a client too old to have it.
+   */
+  signInFromPhone?(): { opened: boolean; done: Promise<boolean> };
   /** Remove its frame and stop listening. */
   destroy(): void;
 }
@@ -603,6 +609,30 @@ export async function switchAccount(): Promise<boolean> {
     return await ask(c, "switch");
   } catch {
     return false;
+  }
+}
+
+/**
+ * Whether this page's sign-in address can sign this device in from the person's phone (a client that has it).
+ */
+export function canSignInFromPhone(): boolean {
+  return typeof made?.signInFromPhone === "function";
+}
+
+/**
+ * Sign this device in from the person's phone ("Sign In using Phone", the owner's words), for a headset where nothing
+ * can be typed: BitLogin's own /headset/ page in a window, where its code, QR and the number to match are shown, never
+ * on this site. Call it in their press, out of immersive VR: the window is opened at once, so nothing is awaited first.
+ * Only where nobody is signed in here, or it is a guest. `opened`: whether the window opened; `done`: true once
+ * someone is signed in. Null where this page's sign-in address can't.
+ */
+export function signInFromPhone(): { opened: boolean; done: Promise<boolean> } | null {
+  if (!made?.signInFromPhone) return null;
+  try {
+    const p = made.signInFromPhone();
+    return { opened: p.opened, done: p.done.catch(() => false) };
+  } catch {
+    return null;
   }
 }
 

@@ -1,11 +1,11 @@
 import { v as O } from "./bitlogin-shared-Cj9s0_W_.js";
-import { y as z, z as D, A as Y, n as H, r as N, B as Q, l as X, c as Z, C as ee, D as U, E as W, b as G, f as te, U as K, F as ne, G as ie } from "./bitlogin-shared-BkXi7a9G.js";
+import { y as z, z as D, A as Y, n as H, r as N, B as Q, l as X, c as Z, C as ee, D as U, E as W, b as G, f as te, U as K, F as ne, G as re } from "./bitlogin-shared-BkXi7a9G.js";
 class h extends Error {
   constructor(s) {
     super(`BitLogin refused to ${s}. The application may not be allowed to, or the user may have signed out.`), this.name = "BitLoginRefused";
   }
 }
-const re = (o, s) => !!o && s.sign.every((a) => o.sign.includes(a)) && s.read.every((a) => o.read.includes(a)) && s.appData.every((a) => o.appData.includes(a) || o.appData.includes("*")) && s.proofs.every((a) => o.proofs.includes(a)) && s.peers.every((a) => o.peers.includes(a)), se = 3e3;
+const ie = (o, s) => !!o && s.sign.every((a) => o.sign.includes(a)) && s.read.every((a) => o.read.includes(a)) && s.appData.every((a) => o.appData.includes(a) || o.appData.includes("*")) && s.proofs.every((a) => o.proofs.includes(a)) && s.peers.every((a) => o.peers.includes(a)), se = 3e3;
 function ce(o) {
   const s = z(o.at);
   if (!s) throw new Error("`at` must be the sign-in address's origin, such as https://bitlogin.network");
@@ -19,20 +19,20 @@ function ce(o) {
   const b = /* @__PURE__ */ new Map(), T = () => Array.from(crypto.getRandomValues(new Uint8Array(12)), (e) => e.toString(16).padStart(2, "0")).join(""), V = (e) => {
     const t = e.unlocked === !0 && typeof e.pubkey == "string";
     typeof e.taken == "boolean" && (E = e.taken), v !== void 0 && typeof e.familyTaken == "boolean" && (m = e.familyTaken);
-    const n = t ? D(e.permissions) ?? void 0 : void 0, i = t && re(n, a);
+    const n = t ? D(e.permissions) ?? void 0 : void 0, r = t && ie(n, a);
     w = { unlocked: t, ...t ? { pubkey: e.pubkey } : {} };
-    const r = {
-      signedIn: i,
-      ...i ? { pubkey: e.pubkey } : {},
-      ...i && typeof e.name == "string" ? { name: e.name } : {},
-      ...i && typeof e.until == "number" ? { until: e.until } : {},
-      ...t && !i ? { needsMore: !0 } : {},
+    const i = {
+      signedIn: r,
+      ...r ? { pubkey: e.pubkey } : {},
+      ...r && typeof e.name == "string" ? { name: e.name } : {},
+      ...r && typeof e.until == "number" ? { until: e.until } : {},
+      ...t && !r ? { needsMore: !0 } : {},
       ...E !== void 0 ? { canAsk: E } : {},
       ...m !== void 0 ? { familyTaken: m } : {},
       // A guest is who they are here, for what a guest may do: not this application's set.
       ...t && e.guest === !0 ? { guest: !0, pubkey: e.pubkey } : {}
-    }, y = JSON.stringify(r) !== JSON.stringify(c);
-    if (c = r, y) for (const g of f) g(c);
+    }, y = JSON.stringify(i) !== JSON.stringify(c);
+    if (c = i, y) for (const g of f) g(c);
   }, C = (e) => {
     if (e.source !== u.contentWindow || e.origin !== s) return;
     const t = e.data;
@@ -41,14 +41,14 @@ function ce(o) {
     if (t.t === "state" && V(t), typeof t.id != "string") return;
     const n = b.get(t.id);
     if (n) return n(t);
-    const i = l.get(t.id);
-    i && (l.delete(t.id), clearTimeout(i.timer), i.resolve(t));
+    const r = l.get(t.id);
+    r && (l.delete(t.id), clearTimeout(r.timer), r.resolve(t));
   }, k = (e) => u.contentWindow?.postMessage({ nswp: U, v: W, ...e }, s), p = (e) => new Promise((t, n) => {
     if (B) return n(new Error("This BitLogin client was destroyed."));
-    const i = T(), r = setTimeout(() => {
-      l.delete(i), n(new Error("BitLogin's signer did not answer."));
+    const r = T(), i = setTimeout(() => {
+      l.delete(r), n(new Error("BitLogin's signer did not answer."));
     }, F);
-    l.set(i, { resolve: t, reject: n, timer: r }), M.then(() => k({ ...e, id: i }));
+    l.set(r, { resolve: t, reject: n, timer: i }), M.then(() => k({ ...e, id: r }));
   });
   let x = () => {
   };
@@ -79,23 +79,23 @@ function ce(o) {
       await d();
       const e = window.open(`${s}/connect/`, "bitlogin-connect", "popup,width=480,height=760");
       return e ? new Promise((t) => {
-        const n = j((r) => r.signedIn ? (clearInterval(i), t(!0), !0) : !1), i = setInterval(() => {
-          e.closed && (clearInterval(i), p({ t: "state" }).catch(() => {
+        const n = j((i) => i.signedIn ? (clearInterval(r), t(!0), !0) : !1), r = setInterval(() => {
+          e.closed && (clearInterval(r), p({ t: "state" }).catch(() => {
           }).then(() => {
             n(), t(c.signedIn);
           }));
         }, 400);
       }) : !1;
     },
-    async signInFromPhone() {
-      await d();
+    signInFromPhone() {
       const e = window.open(`${s}/headset/`, "bitlogin-headset", "popup");
-      return e ? new Promise((t) => {
-        const n = setInterval(() => {
-          e.closed && (clearInterval(n), p({ t: "state" }).catch(() => {
-          }).then(() => t(c.signedIn)));
+      return e ? (d().catch(() => {
+      }), { opened: !0, done: new Promise((n) => {
+        const r = setInterval(() => {
+          e.closed && (clearInterval(r), p({ t: "state" }).catch(() => {
+          }).then(() => n(c.signedIn)));
         }, 400);
-      }) : !1;
+      }) }) : { opened: !1, done: Promise.resolve(!1) };
     },
     async switchAccount() {
       await d();
@@ -120,20 +120,20 @@ function ce(o) {
       const t = T();
       let n = () => {
       };
-      const i = new Promise((r) => {
+      const r = new Promise((i) => {
         n = (y) => {
-          b.delete(t), r(y);
+          b.delete(t), i(y);
         };
       });
-      return b.set(t, (r) => {
-        if (r.t === "pairing" && typeof r.code == "string" && typeof r.url == "string" && r.url.startsWith(`${s}/pair/#`) && typeof r.expires == "number") {
-          e({ code: r.code, url: r.url, expires: r.expires, ...typeof r.number == "number" ? { number: r.number } : {} });
+      return b.set(t, (i) => {
+        if (i.t === "pairing" && typeof i.code == "string" && typeof i.url == "string" && i.url.startsWith(`${s}/pair/#`) && typeof i.expires == "number") {
+          e({ code: i.code, url: i.url, expires: i.expires, ...typeof i.number == "number" ? { number: i.number } : {} });
           return;
         }
-        if (r.t === "paired") return n(!0);
-        if (r.t === "pairing-expired" || r.t === "refused") return n(!1);
+        if (i.t === "paired") return n(!0);
+        if (i.t === "pairing-expired" || i.t === "refused") return n(!1);
       }), d().then(() => k({ t: "pair", id: t })).catch(() => n(!1)), {
-        done: i,
+        done: r,
         cancel() {
           b.has(t) && (k({ t: "pairCancel", id: t }), n(!1));
         }
@@ -141,34 +141,34 @@ function ce(o) {
     },
     async propose(e, t) {
       if (!ee.includes(e.kind)) return null;
-      const n = await I({ t: "propose", event: { kind: e.kind, content: e.content, tags: e.tags } }, t), i = n?.event;
-      if (n?.t !== "signed" || !O(i)) return null;
-      const r = (y) => JSON.stringify(y.filter((g) => g[0] !== ne));
-      return i.pubkey !== w.pubkey || i.kind !== e.kind || i.content !== e.content || r(i.tags) !== r(e.tags) ? null : i;
+      const n = await I({ t: "propose", event: { kind: e.kind, content: e.content, tags: e.tags } }, t), r = n?.event;
+      if (n?.t !== "signed" || !O(r)) return null;
+      const i = (y) => JSON.stringify(y.filter((g) => g[0] !== ne));
+      return r.pubkey !== w.pubkey || r.kind !== e.kind || r.content !== e.content || i(r.tags) !== i(e.tags) ? null : r;
     },
     async pay(e, t) {
       const n = Z(e);
       if (!n) return null;
-      const i = await I({ t: "pay", invoice: n }, t);
-      return i?.t !== "paid" ? null : typeof i.preimage == "string" && /^[0-9a-f]{64}$/u.test(i.preimage) ? { preimage: i.preimage } : {};
+      const r = await I({ t: "pay", invoice: n }, t);
+      return r?.t !== "paid" ? null : typeof r.preimage == "string" && /^[0-9a-f]{64}$/u.test(r.preimage) ? { preimage: r.preimage } : {};
     },
     async tip(e, t) {
       const n = X(e.sats);
       if (!n || e.to !== void 0 && !/^[0-9a-f]{64}$/u.test(e.to)) return null;
-      const i = await I({ t: "tip", sats: n, ...e.to ? { to: e.to } : {} }, t);
-      return i?.t !== "paid" ? null : typeof i.preimage == "string" && /^[0-9a-f]{64}$/u.test(i.preimage) ? { preimage: i.preimage } : {};
+      const r = await I({ t: "tip", sats: n, ...e.to ? { to: e.to } : {} }, t);
+      return r?.t !== "paid" ? null : typeof r.preimage == "string" && /^[0-9a-f]{64}$/u.test(r.preimage) ? { preimage: r.preimage } : {};
     },
     async buy(e, t) {
       const n = G(e);
       if (!n || !Q(s)) return null;
-      const i = await I({ t: "buy", listing: n }, t), r = i?.t === "bought" ? $(i.receipt) : null;
-      return N(r, { buyer: w.pubkey ?? "", listing: n, now: Date.now() / 1e3 }) ? { receipt: r.event, ...typeof i.delivery == "string" ? { delivery: i.delivery } : {} } : null;
+      const r = await I({ t: "buy", listing: n }, t), i = r?.t === "bought" ? $(r.receipt) : null;
+      return N(i, { buyer: w.pubkey ?? "", listing: n, now: Date.now() / 1e3 }) ? { receipt: i.event, ...typeof r.delivery == "string" ? { delivery: r.delivery } : {} } : null;
     },
     async have(e) {
       const t = G(e);
       if (!t) return null;
-      const n = await p({ t: "have", listing: t }).catch(() => null), i = n?.t === "receipt" ? $(n.receipt) : null;
-      return N(i, { buyer: w.pubkey ?? "", listing: t, now: Date.now() / 1e3 }) ? i.event : null;
+      const n = await p({ t: "have", listing: t }).catch(() => null), r = n?.t === "receipt" ? $(n.receipt) : null;
+      return N(r, { buyer: w.pubkey ?? "", listing: t, now: Date.now() / 1e3 }) ? r.event : null;
     },
     async getPublicKey() {
       if (!c.signedIn || !c.pubkey) throw new h("say who is signed in");
@@ -193,14 +193,14 @@ function ce(o) {
   async function I(e, t) {
     if (!w.unlocked) return null;
     await d();
-    const n = T(), i = (S) => new Promise((P) => {
+    const n = T(), r = (S) => new Promise((P) => {
       const q = setTimeout(() => {
         l.delete(n), P(null);
       }, S);
       l.set(n, { resolve: P, reject: () => P(null), timer: q });
-    }), r = i(8e3);
-    if (k({ ...e, id: n }), (await r)?.t !== "asking") return null;
-    const y = i(ie + 1e4);
+    }), i = r(8e3);
+    if (k({ ...e, id: n }), (await i)?.t !== "asking") return null;
+    const y = r(re + 1e4);
     let g = !1;
     try {
       g = await t?.show?.() === !0;
