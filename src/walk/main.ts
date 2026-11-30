@@ -28,7 +28,7 @@ import { ARRIVED_JOINED, ARRIVED_MOVING, ARRIVED_SETTINGS } from "../shared/trav
 import { enterShell, goFrom, linksLeaveWhole } from "../shared/shell.js";
 import { loadBlockedEverywhere, loadPendingBlocks } from "../shared/blocked.js";
 import { createDoorOffers, createHome, type Alloy, type DoorOffers } from "nswp-sdk/home";
-import { askClientForSignIn, clientSignsInAt, onClientSignIn, addBagControls, addCameraControls, addPanelControls, addRoomControls, createItems, addItemControls, type ItemControls, createDragLook, lookScale, onDeskChange, visitorFov, viewScale, createFps, type Fps, addSoundControls, createSounds, addJump, arriveWith, resumeFullscreen, currentSettings, currentForm, createFloorMarks, DOOR_REACH, createStepPace, createStroll, RUN, KEY_TURN, WALK_SPEED, TAP_REACH, addViewControls, createConsole, createPanels, type Panels, createCrossing, createFigure, createPortalWindow, ripplePortal, createWorldSigner, useWorldSigner, addVrWayControls, createPresence, createStay, createXrInput, panoramaTexture, textSprite, type Figure, type XrConsole, type XrInput, type ClientPanelMode, outOfVr, type VrAsideWhy } from "nswp-sdk/three";
+import { askClientForSignIn, clientSignsInAt, onClientSignIn, addBagControls, addCameraControls, addPanelControls, addRoomControls, createItems, addItemControls, type ItemControls, createDragLook, lookScale, onDeskChange, visitorFov, viewScale, createFps, type Fps, addSoundControls, createSounds, addJump, arriveWith, resumeFullscreen, currentSettings, currentForm, createFloorMarks, DOOR_REACH, createStepPace, createStroll, RUN, KEY_TURN, WALK_SPEED, TAP_REACH, addViewControls, createConsole, createPanels, type Panels, createCrossing, createFigure, createPortalWindow, ripplePortal, createWorldSigner, useWorldSigner, addVrWayControls, createPresence, createStay, createXrInput, panoramaTexture, textSprite, type Figure, type XrConsole, type XrInput, type ClientPanelMode, outOfVr, OWN_PAGE_WORDS, type VrAsideWhy } from "nswp-sdk/three";
 import { goesAsGuest, inlineLook, loadLook, lookOf, type KeptLook } from "../shared/look.js";
 import { readWhoDoor, tabStore } from "../shared/who.js";
 import { addYou, type You } from "./you.js";
@@ -196,8 +196,6 @@ const USED_A_DOOR = "bitportal:used-a-door";
 const PHONE_SAID = "bitportal:phone-said";
 /** How long a visitor who walked into a door sees its ripple go out before they go: a moment, under the kit's 2.5 s. */
 const WALKED_RIPPLE_MS = 450;
-/** BitLogin's words where something is done only on its own page (its docs/vr-way.md; the kit's `OWN_PAGE_WORDS`). */
-const OWN_PAGE = "Do this on BitLogin's own page.";
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
 
 function hostParts(url: string): { prefix: string; domain: string } {
@@ -521,7 +519,7 @@ async function start(): Promise<void> {
     if (!vrSigner.vr.includes("post")) return carefulHere("allow", () => proposeToPerson(note));
     // Only BitLogin's "do this on my own page" sends it there: "Nothing was done." after a No is a no.
     let refused = false;
-    const stop = vrSigner.onRefusedWords((words) => (refused ||= words.endsWith(OWN_PAGE)));
+    const stop = vrSigner.onRefusedWords((words) => (refused ||= words.endsWith(OWN_PAGE_WORDS)));
     try {
       const signed = await vrSigner.propose(note);
       if (signed || !refused) return signed;

@@ -168,6 +168,8 @@ try {
   } else {
     results["Be someone else (shown only to someone signed in): not tried, nobody is"] = "ok";
   }
+  const refusedTabs = consoleLines.filter((l) => /will not be in a client's/.test(l));
+  check("no tab of the room is refused by the menu above", refusedTabs.length === 0, refusedTabs);
   check("nothing went wrong on the page", errors.length === 0, errors);
   check("nothing was asked of anywhere else", elsewhere.size === 0, [...elsewhere]);
   console.log("console, last lines:\n" + consoleLines.slice(-12).join("\n"));
