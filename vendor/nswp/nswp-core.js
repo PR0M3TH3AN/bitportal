@@ -9,7 +9,7 @@ var SCHEMAS = {
   arrival: "nswp/arrival/0.3"
 };
 var WELL_KNOWN_PATH = "/.well-known/nswp.json";
-var KIT_VERSION = "0.98.0";
+var KIT_VERSION = "0.99.0";
 function parseKitVersion(v) {
   const m = typeof v === "string" ? /^(\d{1,4})\.(\d{1,4})\.(\d{1,4})$/.exec(v) : null;
   return m ? [Number(m[1]), Number(m[2]), Number(m[3])] : null;
@@ -5875,6 +5875,10 @@ function decodeArrival(value) {
       out.sessionKey = json.sessionKey;
     } else c.warn("invalid_pass", "pass", "Ignoring a pass that doesn't come with the session key it names.");
   }
+  if (json.device !== void 0) {
+    if (out.pass && hasEventShape(json.device) && json.device.pubkey !== out.pass.pubkey) out.device = json.device;
+    else c.warn("invalid_device", "device", "Ignoring a device grant that doesn't come with a pass it could be for.");
+  }
   if (json.immersive !== void 0 && json.immersive !== false) {
     if (json.immersive === true) out.immersive = true;
     else c.warn("invalid_immersive", "immersive", "Ignoring an immersive hint that isn't true or false.");
@@ -7055,6 +7059,122 @@ function checkEntryPlaces(entryPoints, opts = {}) {
   return issues;
 }
 
+// packages/core/src/files.ts
+var FILE_LIMITS = {
+  /** The most a file passed this way may hold: 25 MB. */
+  bytes: 25 * 1024 * 1024,
+  /** The most characters in its name. */
+  name: 120
+};
+var hidden = (c) => c < 32 || c >= 127 && c <= 159 || c >= 8203 && c <= 8207 || c >= 8232 && c <= 8238 || c >= 8288 && c <= 8297 || c === 65279;
+function cleanFileName(input) {
+  if (typeof input !== "string") return "";
+  const tidy = Array.from(input.slice(0, 2e3), (ch) => hidden(ch.codePointAt(0) ?? 0) || ch === "/" || ch === "\\" ? " " : ch).join("").split(" ").filter(Boolean).join(" ");
+  const cut = [...tidy].slice(0, FILE_LIMITS.name).join("").trim();
+  return cut === "." || cut === ".." ? "" : cut;
+}
+function cleanFileType(input) {
+  const type = typeof input === "string" ? input.trim().toLowerCase() : "";
+  return type.length <= 100 && /^[a-z0-9][a-z0-9!#$&^_.+-]*\/[a-z0-9][a-z0-9!#$&^_.+-]*$/.test(type) ? type : "application/octet-stream";
+}
+function cleanFileBytes(input) {
+  const bytes = input instanceof Uint8Array ? input : input instanceof ArrayBuffer ? new Uint8Array(input) : null;
+  return bytes && bytes.length > 0 && bytes.length <= FILE_LIMITS.bytes ? bytes : null;
+}
+function cleanFileUrl(input) {
+  if (typeof input !== "string" || input.length > 500) return "";
+  try {
+    const u = new URL(input);
+    return u.protocol === "https:" && !u.username && !u.password && !u.search && !u.hash && /\/[0-9a-f]{64}(\.[a-z0-9]{1,10})?$/.test(u.pathname) ? u.href : "";
+  } catch {
+    return "";
+  }
+}
+function fileUrlNames(url, bytes) {
+  const clean3 = cleanFileUrl(url);
+  const named = /\/([0-9a-f]{64})(\.[a-z0-9]{1,10})?$/.exec(clean3 ? new URL(clean3).pathname : "")?.[1];
+  return !!named && named === bytesToHex(sha256(bytes));
+}
+
+// packages/core/src/vr-way.ts
+var VR_PARTS = ["wallet", "files", "buy", "post", "lists"];
+function cleanVr(input) {
+  if (!Array.isArray(input)) return [];
+  return VR_PARTS.filter((part) => input.includes(part));
+}
+var VR_CONFIRM = {
+  /** The press that says yes can't be made sooner than this after the question is shown. */
+  guardMs: 900,
+  /** Nor later than this: the signer takes no answer after a minute. */
+  withinMs: 6e4,
+  /** The most lines of words one question carries; more are left off. */
+  lines: 40,
+  /** The most files a pick offers; more are left off. */
+  files: 200,
+  /** One line of BitLogin's words. */
+  lineChars: 300
+};
+var VR_CONFIRM_WHATS = ["pay", "take", "save", "buy", "have", "pick", "sign", "list"];
+var vrSats = (v) => Number.isSafeInteger(v) && v >= 0 ? v : void 0;
+var vrLine = (v, chars = VR_CONFIRM.lineChars) => cleanLine(v, chars) || void 0;
+var VR_FILE_ID = /^[A-Za-z0-9_-]{1,80}$/;
+function cleanVrFile(input) {
+  if (!input || typeof input !== "object") return null;
+  const f = input;
+  const name = cleanFileName(f.name);
+  const size = vrSats(f.size);
+  if (typeof f.id !== "string" || !VR_FILE_ID.test(f.id) || !name || size === void 0) return null;
+  return { id: f.id, name, size, type: cleanFileType(f.type), private: f.private !== false, folder: cleanLine(f.folder, 120) };
+}
+function readVrConfirm(d) {
+  if (typeof d.confirm !== "string" || !/^[0-9a-f]{24}$/.test(d.confirm) || !VR_CONFIRM_WHATS.includes(d.what)) return null;
+  const out = { confirm: d.confirm, what: d.what };
+  for (const k of ["title", "warning", "mint", "name", "seller", "service"]) {
+    const v = vrLine(d[k]);
+    if (v) out[k] = v;
+  }
+  if (isHex64(d.sellerKey)) out.sellerKey = d.sellerKey;
+  for (const k of ["sats", "fee", "total", "size", "lasts"]) {
+    const v = vrSats(d[k]);
+    if (v !== void 0) out[k] = v;
+  }
+  if (typeof d.starting === "boolean") out.starting = d.starting;
+  if (typeof d.private === "boolean") out.private = d.private;
+  if (Array.isArray(d.words)) {
+    const words = d.words.slice(0, VR_CONFIRM.lines).map((w) => vrLine(w)).filter((w) => !!w);
+    if (words.length) out.words = words;
+  }
+  if (Array.isArray(d.lines)) {
+    const lines = d.lines.slice(0, VR_CONFIRM.lines).flatMap((l) => {
+      if (!l || typeof l !== "object") return [];
+      const r = l;
+      const role = vrLine(r.role, 40);
+      const amount = vrSats(r.sats);
+      if (!role || amount === void 0) return [];
+      const label = vrLine(r.label, 120);
+      return [{ role, sats: amount, paid: r.paid === true, ...label ? { label } : {} }];
+    });
+    if (lines.length) out.lines = lines;
+  }
+  if (Array.isArray(d.files)) out.files = d.files.slice(0, VR_CONFIRM.files).map(cleanVrFile).filter((f) => !!f);
+  if (out.what === "pick" && !out.files?.length) return null;
+  return out;
+}
+var VR_WALLET_MINTS = 20;
+var VR_TOKEN = /^cashu[AB][A-Za-z0-9_\-=+/]{10,20000}$/;
+function readVrWallet(d) {
+  const balance = vrSats(d.balance);
+  if (balance === void 0 || !Array.isArray(d.mints)) return null;
+  const mints = d.mints.slice(0, VR_WALLET_MINTS).flatMap((m) => {
+    if (!m || typeof m !== "object") return [];
+    const r = m;
+    const mint = vrLine(r.mint, 300);
+    const sats = vrSats(r.sats);
+    return mint && sats !== void 0 ? [{ mint, sats }] : [];
+  });
+  return { balance, mints, ...typeof d.claimed === "boolean" ? { claimed: d.claimed } : {} };
+}
+
 // packages/core/src/pass.ts
 var PASS_LIMITS = {
   defaultTtlSec: 4 * 3600,
@@ -7155,7 +7275,125 @@ function verifyRoomPass(event, opts) {
   const told = getTags(event, "about")[0]?.[1] ?? "";
   const about = cleanAbout(told);
   if (told !== about) c.warn("about_cleaned", "tags.about", "What they wrote about themselves was tidied or cut short before being shown.");
-  return c.result({ pubkey: event.pubkey, session: session ?? "", name, picture, about, expiresAt, id: event.id, guest: getTags(event, "nswp:guest")[0]?.[1] === "1" });
+  let pubkey = event.pubkey;
+  let device = "";
+  let until = expiresAt;
+  if (opts.device !== void 0) {
+    const granted = checkDeviceGrant(opts.device, { origin: expectedOrigin, now, maker: event.pubkey, devicesOut: opts.devicesOut }, c);
+    if (granted) {
+      pubkey = granted.identity;
+      device = event.pubkey;
+      until = Math.min(expiresAt, granted.until);
+      if (session === granted.identity) c.error("invalid_session", "tags.nswp:session", "A pass can't name the identity key as its own session key.");
+    }
+  }
+  return c.result({ pubkey, session: session ?? "", name, picture, about, expiresAt: until, id: event.id, guest: getTags(event, "nswp:guest")[0]?.[1] === "1", device });
+}
+var DEVICE_GRANT_KIND = 27305;
+var DEVICES_OUT_KIND = 37312;
+var DEVICES_OUT_D = "nswp-devices-out";
+var DEVICE_LIMITS = {
+  /** The longest a grant may last: as BitLogin's own grants. */
+  maxTtlSec: 30 * 86400,
+  /** What a device is called, as the phone showed it. */
+  labelChars: 64,
+  /** The most devices one list of devices signed out names; more are passed over. */
+  listed: 200,
+  /** A grant as JSON, as it travels between the members of a room (`device:`, NSWP-06). */
+  chars: 2e3
+};
+var FAMILY = /^https:\/\/\*\.([a-z0-9-]+(\.[a-z0-9-]+)+)$/;
+function deviceOriginCovers(granted, reader) {
+  if (granted === reader) return true;
+  const family = FAMILY.exec(granted)?.[1];
+  if (!family) return false;
+  try {
+    const u = new URL(reader);
+    return u.protocol === "https:" && (u.hostname === family || u.hostname.endsWith(`.${family}`));
+  } catch {
+    return false;
+  }
+}
+function buildDeviceGrant(input) {
+  const created = input.createdAt ?? nowSeconds();
+  const ttl = Math.max(60, Math.min(input.ttlSec ?? DEVICE_LIMITS.maxTtlSec, DEVICE_LIMITS.maxTtlSec));
+  const origin = FAMILY.test(input.origin) ? input.origin : new URL(input.origin).origin;
+  const tags = [
+    ["nswp:device", input.device],
+    ["nswp:origin", origin],
+    ["expiration", String(created + ttl)]
+  ];
+  const label = input.label ? [...cleanName(input.label)].slice(0, DEVICE_LIMITS.labelChars).join("").trim() : "";
+  if (label) tags.push(["nswp:label", label]);
+  return { kind: DEVICE_GRANT_KIND, created_at: created, tags, content: "" };
+}
+function checkDeviceGrant(grant, at, c) {
+  if (!verifyEvent(grant)) {
+    c.error("bad_device_grant", "device", "The device grant is not a validly signed Nostr event.");
+    return null;
+  }
+  if (grant.kind !== DEVICE_GRANT_KIND) {
+    c.error("bad_device_grant", "device.kind", `A device grant is kind ${DEVICE_GRANT_KIND}.`);
+    return null;
+  }
+  const one = (name) => {
+    const t = getTags(grant, name);
+    return t.length === 1 && t[0][1] ? t[0][1] : void 0;
+  };
+  const device = one("nswp:device");
+  const origin = one("nswp:origin");
+  const exp = one("expiration");
+  if (device === void 0 || origin === void 0 || exp === void 0 || !/^\d+$/.test(exp)) {
+    c.error("bad_device_grant", "device.tags", "A device grant has exactly one nswp:device, nswp:origin and expiration.");
+    return null;
+  }
+  let ok = true;
+  const fail = (code, path, words) => {
+    c.error(code, path, words);
+    ok = false;
+  };
+  if (!isHex64(device) || device === grant.pubkey) fail("bad_device_grant", "device.tags.nswp:device", "The device key must be 64 lowercase hex characters, and not the identity key.");
+  else if (device !== at.maker) fail("device_mismatch", "device.tags.nswp:device", "The pass was made by a key the grant doesn't name.");
+  if (!deviceOriginCovers(origin, at.origin)) fail("device_origin_mismatch", "device.tags.nswp:origin", "The device grant is for another site.");
+  const expiresAt = Number(exp);
+  if (expiresAt <= at.now) fail("device_grant_expired", "device.tags.expiration", "The device grant has expired.");
+  if (expiresAt - grant.created_at > DEVICE_LIMITS.maxTtlSec) fail("device_ttl_too_long", "device.tags.expiration", `A device grant may last at most ${DEVICE_LIMITS.maxTtlSec / 86400} days.`);
+  if (grant.created_at > at.now + PASS_LIMITS.skewSec) fail("device_grant_in_future", "device.created_at", "The device grant is dated in the future.");
+  const before = at.devicesOut?.get(device);
+  if (before !== void 0 && grant.created_at < before) fail("device_signed_out", "device", "The identity has signed this device out.");
+  return ok ? { identity: grant.pubkey, until: expiresAt } : null;
+}
+function buildDevicesOut(input) {
+  return { kind: DEVICES_OUT_KIND, created_at: input.createdAt ?? nowSeconds(), tags: [["d", DEVICES_OUT_D], ...input.devices.map((d) => ["nswp:device", d.device, String(d.before)])], content: "" };
+}
+function parseDevicesOut(event, identity) {
+  const c = new Collector();
+  const out = /* @__PURE__ */ new Map();
+  if (!verifyEvent(event)) {
+    c.error("bad_signature", "", "The list is not a validly signed Nostr event.");
+    return c.result(out);
+  }
+  if (event.kind !== DEVICES_OUT_KIND) c.error("wrong_kind", "kind", `Expected kind ${DEVICES_OUT_KIND}.`);
+  if (event.pubkey !== identity) c.error("not_theirs", "pubkey", "Only the identity's own list says which of its devices are signed out.");
+  const d = getTags(event, "d");
+  if (d.length !== 1 || d[0][1] !== DEVICES_OUT_D) c.error("wrong_d", "tags.d", `Expected one d tag, "${DEVICES_OUT_D}".`);
+  let bad = false;
+  let over = false;
+  for (const t of getTags(event, "nswp:device")) {
+    const [, key, before] = t;
+    if (!key || !isHex64(key) || !before || !/^\d+$/.test(before) || !Number.isSafeInteger(Number(before))) {
+      bad = true;
+      continue;
+    }
+    if (!out.has(key) && out.size >= DEVICE_LIMITS.listed) {
+      over = true;
+      continue;
+    }
+    out.set(key, Math.max(out.get(key) ?? 0, Number(before)));
+  }
+  if (bad) c.warn("entry_ignored", "tags.nswp:device", "An entry that isn't a device key and a time was passed over.");
+  if (over) c.warn("too_many", "tags.nswp:device", `Only the first ${DEVICE_LIMITS.listed} devices are read.`);
+  return c.result(out);
 }
 
 // packages/core/src/save.ts
@@ -7575,43 +7813,6 @@ function provesPayment(invoice, preimage) {
   return !!hash && bytesToHex(sha256(hexToBytes(preimage))) === hash;
 }
 
-// packages/core/src/files.ts
-var FILE_LIMITS = {
-  /** The most a file passed this way may hold: 25 MB. */
-  bytes: 25 * 1024 * 1024,
-  /** The most characters in its name. */
-  name: 120
-};
-var hidden = (c) => c < 32 || c >= 127 && c <= 159 || c >= 8203 && c <= 8207 || c >= 8232 && c <= 8238 || c >= 8288 && c <= 8297 || c === 65279;
-function cleanFileName(input) {
-  if (typeof input !== "string") return "";
-  const tidy = Array.from(input.slice(0, 2e3), (ch) => hidden(ch.codePointAt(0) ?? 0) || ch === "/" || ch === "\\" ? " " : ch).join("").split(" ").filter(Boolean).join(" ");
-  const cut = [...tidy].slice(0, FILE_LIMITS.name).join("").trim();
-  return cut === "." || cut === ".." ? "" : cut;
-}
-function cleanFileType(input) {
-  const type = typeof input === "string" ? input.trim().toLowerCase() : "";
-  return type.length <= 100 && /^[a-z0-9][a-z0-9!#$&^_.+-]*\/[a-z0-9][a-z0-9!#$&^_.+-]*$/.test(type) ? type : "application/octet-stream";
-}
-function cleanFileBytes(input) {
-  const bytes = input instanceof Uint8Array ? input : input instanceof ArrayBuffer ? new Uint8Array(input) : null;
-  return bytes && bytes.length > 0 && bytes.length <= FILE_LIMITS.bytes ? bytes : null;
-}
-function cleanFileUrl(input) {
-  if (typeof input !== "string" || input.length > 500) return "";
-  try {
-    const u = new URL(input);
-    return u.protocol === "https:" && !u.username && !u.password && !u.search && !u.hash && /\/[0-9a-f]{64}(\.[a-z0-9]{1,10})?$/.test(u.pathname) ? u.href : "";
-  } catch {
-    return "";
-  }
-}
-function fileUrlNames(url, bytes) {
-  const clean3 = cleanFileUrl(url);
-  const named = /\/([0-9a-f]{64})(\.[a-z0-9]{1,10})?$/.exec(clean3 ? new URL(clean3).pathname : "")?.[1];
-  return !!named && named === bytesToHex(sha256(bytes));
-}
-
 // packages/core/src/signing.ts
 var SIGNER_PROTOCOL = "nswp-signer";
 var SIGNER_VERSION = 1;
@@ -7756,6 +7957,7 @@ function readSignerRequest(data) {
 function cleanFamily(value) {
   return typeof value === "string" && value.length <= 260 && /^https:\/\/\*\.[a-z0-9-]+(\.[a-z0-9-]+)+$/.test(value) ? value : "";
 }
+var REFUSED_WORDS = 160;
 function readSignerReply(data) {
   const d = wrapped(data);
   if (!d) return null;
@@ -7782,11 +7984,25 @@ function readSignerReply(data) {
       // doesn't know the word, which is "not offered".
       ...typeof d.familyTaken === "boolean" ? { familyTaken: d.familyTaken } : {},
       // Whether who it is unlocked as is a guest account it made (`guest`, asked with `want`), not yet secured.
-      ...pubkey && d.unlocked && typeof d.guest === "boolean" ? { guest: d.guest } : {}
+      ...pubkey && d.unlocked && typeof d.guest === "boolean" ? { guest: d.guest } : {},
+      // Whether it holds only a device key, the identity's key staying on their phone (NSWP-10, "A device's own key").
+      ...pubkey && d.unlocked && d.device === true ? { device: true } : {},
+      // The VR way: the parts of BitLogin the kit may draw in VR, where the visitor chose it at the pairing.
+      ...pubkey && d.unlocked && cleanVr(d.vr).length ? { vr: cleanVr(d.vr) } : {}
     };
   }
   if (typeof d.id !== "string" || !ID.test(d.id)) return null;
-  if (d.t === "refused") return { t: "refused", id: d.id };
+  if (d.t === "wallet-state") {
+    const wallet = readVrWallet(d);
+    return wallet ? { t: "wallet-state", id: d.id, ...wallet } : null;
+  }
+  if (d.t === "invoice" && cleanInvoice(d.invoice) && typeof d.quote === "string" && d.quote.length > 0 && d.quote.length <= 200 && Number.isSafeInteger(d.sats) && d.sats > 0) return { t: "invoice", id: d.id, invoice: cleanInvoice(d.invoice), quote: d.quote, sats: d.sats };
+  if (d.t === "files" && Array.isArray(d.files)) return { t: "files", id: d.id, files: d.files.slice(0, VR_CONFIRM.files * 10).map(cleanVrFile).filter((f) => !!f) };
+  if (d.t === "confirm") {
+    const asked = readVrConfirm(d);
+    return asked ? { t: "confirm", id: d.id, ...asked } : null;
+  }
+  if (d.t === "refused") return { t: "refused", id: d.id, ...cleanLine(d.words, REFUSED_WORDS) ? { words: cleanLine(d.words, REFUSED_WORDS) } : {} };
   if (d.t === "asking") return { t: "asking", id: d.id };
   if (d.t === "wallet" && cleanWalletUri(d.uri)) return { t: "wallet", id: d.id, uri: cleanWalletUri(d.uri) };
   if (d.t === "paid") return { t: "paid", id: d.id, ...isHex64(d.preimage) ? { preimage: d.preimage } : {} };
@@ -7800,7 +8016,7 @@ function readSignerReply(data) {
     return { t: "file-saved", id: d.id, name: cleanFileName(d.name), size: d.size, private: kept, ...!kept && cleanFileUrl(d.url) ? { url: cleanFileUrl(d.url) } : {} };
   }
   if (d.t === "file" && cleanFileName(d.name) && cleanFileBytes(d.bytes)) return { t: "file", id: d.id, name: cleanFileName(d.name), type: cleanFileType(d.type), bytes: cleanFileBytes(d.bytes), ...cleanFileUrl(d.url) ? { url: cleanFileUrl(d.url) } : {} };
-  if (d.t === "signed" && d.event && typeof d.event === "object") return { t: "signed", id: d.id, event: d.event };
+  if (d.t === "signed" && d.event && typeof d.event === "object") return { t: "signed", id: d.id, event: d.event, ...hasEventShape(d.device) ? { device: d.device } : {} };
   if (d.t === "found" && isHex64(d.d)) return { t: "found", id: d.id, d: d.d };
   if (d.t === "sealed" && d.message && typeof d.message === "object" && Array.isArray(d.seals) && d.seals.length === 2) return { t: "sealed", id: d.id, message: d.message, seals: d.seals };
   if (d.t === "message" && cleanRead(d.message)) return { t: "message", id: d.id, message: cleanRead(d.message) };
@@ -9176,6 +9392,227 @@ function resolveList(events, q) {
   return r?.ok ? { list: r.value, id: newest.id, futureDated } : { list: null, id: null, futureDated };
 }
 
+// packages/core/src/qr.ts
+var ECC_PER_BLOCK = [0, 10, 16, 26, 18, 24, 16, 18, 22, 22, 26, 30, 22, 22, 24, 24, 28, 28, 26, 26, 26, 26, 28, 28, 28, 28, 28, 28, 28, 28, 28, 28, 28, 28, 28, 28, 28, 28, 28, 28, 28];
+var BLOCKS = [0, 1, 1, 1, 2, 2, 4, 4, 4, 5, 5, 5, 8, 9, 9, 10, 10, 11, 13, 14, 16, 17, 17, 18, 20, 21, 23, 25, 26, 28, 29, 31, 33, 35, 37, 38, 40, 43, 45, 47, 49];
+var LEVEL_M = 0;
+var QR_MOST_BYTES = 2331;
+var rawModules = (ver) => {
+  let n = (16 * ver + 128) * ver + 64;
+  if (ver >= 2) {
+    const align = Math.floor(ver / 7) + 2;
+    n -= (25 * align - 10) * align - 55;
+    if (ver >= 7) n -= 36;
+  }
+  return n;
+};
+var dataCodewords = (ver) => Math.floor(rawModules(ver) / 8) - ECC_PER_BLOCK[ver] * BLOCKS[ver];
+var gfMul = (x, y) => {
+  let z = 0;
+  for (let i = 7; i >= 0; i--) {
+    z = z << 1 ^ (z >>> 7) * 285;
+    z ^= (y >>> i & 1) * x;
+  }
+  return z & 255;
+};
+var rsDivisor = (degree) => {
+  const out = new Array(degree).fill(0);
+  out[degree - 1] = 1;
+  let root = 1;
+  for (let i = 0; i < degree; i++) {
+    for (let j = 0; j < degree; j++) {
+      out[j] = gfMul(out[j], root);
+      if (j + 1 < degree) out[j] ^= out[j + 1];
+    }
+    root = gfMul(root, 2);
+  }
+  return out;
+};
+var rsRemainder = (data, divisor) => {
+  const out = new Array(divisor.length).fill(0);
+  for (const b of data) {
+    const factor = b ^ out.shift();
+    out.push(0);
+    divisor.forEach((coef, i) => out[i] ^= gfMul(coef, factor));
+  }
+  return out;
+};
+var alignAt = (ver) => {
+  if (ver === 1) return [];
+  const n = Math.floor(ver / 7) + 2;
+  const step = Math.floor((ver * 8 + n * 3 + 5) / (n * 4 - 4)) * 2;
+  const out = [6];
+  for (let i = 0, pos = ver * 4 + 10; i < n - 1; i++, pos -= step) out.splice(1, 0, pos);
+  return out;
+};
+function qrModules(text2, opts = {}) {
+  const bytes = new TextEncoder().encode(text2);
+  let ver = 1;
+  for (; ver <= 40; ver++) if (4 + (ver < 10 ? 8 : 16) + bytes.length * 8 <= dataCodewords(ver) * 8) break;
+  if (ver > 40) throw new Error("Too much for one QR code.");
+  const size = ver * 4 + 17;
+  const capacity = dataCodewords(ver) * 8;
+  const bits = [];
+  const put = (value, n) => {
+    for (let i2 = n - 1; i2 >= 0; i2--) bits.push(value >>> i2 & 1);
+  };
+  put(4, 4);
+  put(bytes.length, ver < 10 ? 8 : 16);
+  for (const b of bytes) put(b, 8);
+  put(0, Math.min(4, capacity - bits.length));
+  put(0, (8 - bits.length % 8) % 8);
+  for (let pad = 236; bits.length < capacity; pad ^= 236 ^ 17) put(pad, 8);
+  const data = [];
+  for (let i2 = 0; i2 < bits.length; i2 += 8) data.push(bits.slice(i2, i2 + 8).reduce((a, b) => a << 1 | b, 0));
+  const blocks = BLOCKS[ver];
+  const eccLen = ECC_PER_BLOCK[ver];
+  const raw = Math.floor(rawModules(ver) / 8);
+  const shortBlocks = blocks - raw % blocks;
+  const shortLen = Math.floor(raw / blocks);
+  const divisor = rsDivisor(eccLen);
+  const parts = [];
+  for (let i2 = 0, k = 0; i2 < blocks; i2++) {
+    const dat = data.slice(k, k + shortLen - eccLen + (i2 < shortBlocks ? 0 : 1));
+    k += dat.length;
+    const ecc = rsRemainder(dat, divisor);
+    if (i2 < shortBlocks) dat.push(0);
+    parts.push([...dat, ...ecc]);
+  }
+  const codewords = [];
+  for (let i2 = 0; i2 < parts[0].length; i2++) {
+    parts.forEach((part, j) => {
+      if (i2 !== shortLen - eccLen || j >= shortBlocks) codewords.push(part[i2]);
+    });
+  }
+  const dark = Array.from({ length: size }, () => new Array(size).fill(false));
+  const fixed = Array.from({ length: size }, () => new Array(size).fill(false));
+  const set = (x, y, on) => {
+    dark[y][x] = on;
+    fixed[y][x] = true;
+  };
+  for (let i2 = 0; i2 < size; i2++) {
+    set(6, i2, i2 % 2 === 0);
+    set(i2, 6, i2 % 2 === 0);
+  }
+  for (const [cx, cy] of [[3, 3], [size - 4, 3], [3, size - 4]]) {
+    for (let dy = -4; dy <= 4; dy++) {
+      for (let dx = -4; dx <= 4; dx++) {
+        const d = Math.max(Math.abs(dx), Math.abs(dy));
+        const x = cx + dx;
+        const y = cy + dy;
+        if (x >= 0 && x < size && y >= 0 && y < size) set(x, y, d !== 2 && d !== 4);
+      }
+    }
+  }
+  const align = alignAt(ver);
+  align.forEach(
+    (ay, i2) => align.forEach((ax, j) => {
+      if (i2 === 0 && j === 0 || i2 === 0 && j === align.length - 1 || i2 === align.length - 1 && j === 0) return;
+      for (let dy = -2; dy <= 2; dy++) for (let dx = -2; dx <= 2; dx++) set(ax + dx, ay + dy, Math.max(Math.abs(dx), Math.abs(dy)) !== 1);
+    })
+  );
+  const format = (mask) => {
+    const d = LEVEL_M << 3 | mask;
+    let rem = d;
+    for (let i2 = 0; i2 < 10; i2++) rem = rem << 1 ^ (rem >>> 9) * 1335;
+    const f = (d << 10 | rem) ^ 21522;
+    const bit = (i2) => (f >>> i2 & 1) === 1;
+    for (let i2 = 0; i2 <= 5; i2++) set(8, i2, bit(i2));
+    set(8, 7, bit(6));
+    set(8, 8, bit(7));
+    set(7, 8, bit(8));
+    for (let i2 = 9; i2 < 15; i2++) set(14 - i2, 8, bit(i2));
+    for (let i2 = 0; i2 < 8; i2++) set(size - 1 - i2, 8, bit(i2));
+    for (let i2 = 8; i2 < 15; i2++) set(8, size - 15 + i2, bit(i2));
+    set(8, size - 8, true);
+  };
+  format(0);
+  if (ver >= 7) {
+    let rem = ver;
+    for (let i2 = 0; i2 < 12; i2++) rem = rem << 1 ^ (rem >>> 11) * 7973;
+    const v = ver << 12 | rem;
+    for (let i2 = 0; i2 < 18; i2++) {
+      const on = (v >>> i2 & 1) === 1;
+      const a = size - 11 + i2 % 3;
+      const b = Math.floor(i2 / 3);
+      set(a, b, on);
+      set(b, a, on);
+    }
+  }
+  let i = 0;
+  for (let right = size - 1; right >= 1; right -= 2) {
+    if (right === 6) right = 5;
+    for (let vert = 0; vert < size; vert++) {
+      for (let j = 0; j < 2; j++) {
+        const x = right - j;
+        const y = (right + 1 & 2) === 0 ? size - 1 - vert : vert;
+        if (!fixed[y][x] && i < codewords.length * 8) {
+          dark[y][x] = (codewords[i >>> 3] >>> 7 - (i & 7) & 1) === 1;
+          i++;
+        }
+      }
+    }
+  }
+  const masked = (mask) => {
+    const out = dark.map((row) => [...row]);
+    for (let y = 0; y < size; y++) {
+      for (let x = 0; x < size; x++) {
+        if (fixed[y][x]) continue;
+        const flip = [(x + y) % 2 === 0, y % 2 === 0, x % 3 === 0, (x + y) % 3 === 0, (Math.floor(x / 3) + Math.floor(y / 2)) % 2 === 0, x * y % 2 + x * y % 3 === 0, (x * y % 2 + x * y % 3) % 2 === 0, ((x + y) % 2 + x * y % 3) % 2 === 0][mask];
+        if (flip) out[y][x] = !out[y][x];
+      }
+    }
+    return out;
+  };
+  const withFormat = (mask) => {
+    const m = masked(mask);
+    const keep = dark.map((row) => [...row]);
+    format(mask);
+    const out = m.map((row, y) => row.map((v, x) => fixed[y][x] ? dark[y][x] : v));
+    for (let y = 0; y < size; y++) dark[y] = keep[y];
+    return out;
+  };
+  if (opts.mask !== void 0) return withFormat(opts.mask);
+  let best = withFormat(0);
+  let bestScore = penalty(best);
+  for (let mask = 1; mask < 8; mask++) {
+    const m = withFormat(mask);
+    const score = penalty(m);
+    if (score < bestScore) {
+      best = m;
+      bestScore = score;
+    }
+  }
+  return best;
+}
+function penalty(m) {
+  const size = m.length;
+  let score = 0;
+  const line3 = (get) => {
+    let run = 1;
+    for (let i = 1; i <= size; i++) {
+      if (i < size && get(i) === get(i - 1)) run++;
+      else {
+        if (run >= 5) score += run - 2;
+        run = 1;
+      }
+    }
+    for (let i = 0; i + 7 <= size; i++) {
+      if (get(i) && !get(i + 1) && get(i + 2) && get(i + 3) && get(i + 4) && !get(i + 5) && get(i + 6)) {
+        const lightBefore = [1, 2, 3, 4].every((k) => i - k < 0 || !get(i - k));
+        const lightAfter = [1, 2, 3, 4].every((k) => i + 6 + k >= size || !get(i + 6 + k));
+        if (lightBefore || lightAfter) score += 40;
+      }
+    }
+  };
+  for (let y = 0; y < size; y++) line3((x) => m[y][x]);
+  for (let x = 0; x < size; x++) line3((y) => m[y][x]);
+  for (let y = 0; y + 1 < size; y++) for (let x = 0; x + 1 < size; x++) if (m[y][x] === m[y][x + 1] && m[y][x] === m[y + 1][x] && m[y][x] === m[y + 1][x + 1]) score += 3;
+  const darkCount = m.reduce((n, row) => n + row.filter(Boolean).length, 0);
+  score += Math.floor(Math.abs(darkCount * 20 - size * size * 10) / (size * size)) * 10;
+  return score;
+}
+
 // packages/core/src/bridge.ts
 var BRIDGE_GRANT_KIND = 27302;
 var BRIDGE_LIMITS = {
@@ -9589,6 +10026,10 @@ export {
   DEFAULT_RELAYS,
   DELETION_KIND,
   DELIVERY_LIMIT,
+  DEVICES_OUT_D,
+  DEVICES_OUT_KIND,
+  DEVICE_GRANT_KIND,
+  DEVICE_LIMITS,
   DISCOVERY,
   DISCOVERY_RELAYS,
   DOOR_OFFERS,
@@ -9684,10 +10125,12 @@ export {
   PREVIEW_LIMITS,
   PREVIEW_TYPES,
   PROPOSE_KINDS,
+  QR_MOST_BYTES,
   RATING_KIND,
   RATING_LIMITS,
   RECEIPT_ISSUERS,
   RECEIPT_KIND,
+  REFUSED_WORDS,
   RELAY_DISCOVERY_KIND,
   RELAY_LIST_KIND,
   RELAY_PICK,
@@ -9717,6 +10160,11 @@ export {
   TINT_PALETTE,
   TIP_LIMITS,
   VERSION,
+  VR_CONFIRM,
+  VR_CONFIRM_WHATS,
+  VR_PARTS,
+  VR_TOKEN,
+  VR_WALLET_MINTS,
   WELL_KNOWN_PATH,
   WORLD_GRANT_LIMITS,
   WORLD_KIND,
@@ -9739,6 +10187,8 @@ export {
   buildAvatarEvent,
   buildBridgeGrant,
   buildBridgeSignal,
+  buildDeviceGrant,
+  buildDevicesOut,
   buildDid,
   buildEntryAssertion,
   buildHello,
@@ -9808,6 +10258,8 @@ export {
   cleanStars,
   cleanTints,
   cleanTip,
+  cleanVr,
+  cleanVrFile,
   cleanWalletUri,
   cleanWorldOrigin,
   coordinate,
@@ -9819,6 +10271,7 @@ export {
   decodeNaddr,
   decodeNpub,
   decodeSettings,
+  deviceOriginCovers,
   doorFor,
   doorPictureOwed,
   encodeArrival,
@@ -9916,6 +10369,7 @@ export {
   parseAvatarEvent,
   parseBridgeControl,
   parseCoordinate,
+  parseDevicesOut,
   parseDid,
   parseFileHostList,
   parseHit,
@@ -9942,6 +10396,7 @@ export {
   priceWords,
   provesPayment,
   publishEvent,
+  qrModules,
   queryRelays,
   randomNonce,
   rankScores,
@@ -9962,6 +10417,8 @@ export {
   readShares,
   readSignerReply,
   readSignerRequest,
+  readVrConfirm,
+  readVrWallet,
   relayScore,
   reportedSettings,
   resolveList,

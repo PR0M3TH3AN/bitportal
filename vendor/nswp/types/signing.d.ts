@@ -13,6 +13,7 @@
  * Nothing here signs anything, and nothing here is a secret.
  */
 import type { EventTemplate, NostrEvent } from "./event.js";
+import { type VrConfirm, type VrFile, type VrPart, type VrWallet } from "./vr-way.js";
 import { type Message, type SealedMessage } from "./message.js";
 export declare const SIGNER_PROTOCOL = "nswp-signer";
 export declare const SIGNER_VERSION = 1;
@@ -310,6 +311,62 @@ export type SignerRequest = {
     change: "allow" | "unallow" | "block" | "unblock";
     key: string;
     none?: true;
+}
+/**
+ * The VR way (vr-way.ts): the visitor's press on a question the signer put as a `confirm`, by that question's own
+ * id. `file` is the one file pressed, for a pick. What it did is the answer to this.
+ */
+ | {
+    t: "confirmed";
+    id: string;
+    confirm: string;
+    yes: boolean;
+    file?: string;
+}
+/** The VR way off for this world, at once, from the visitor's press in it. On again only at a pairing. */
+ | {
+    t: "vrOff";
+    id: string;
+}
+/**
+ * The VR way's wallet and files (vr-way.ts; BitLogin's docs/vr-way.md, "What the frame answers"), for the kit to
+ * draw: the wallet's state, an invoice to receive by and its claim, and the visitor's files. Sending, taking a
+ * token and saving a file come back as a `confirm` first.
+ */
+ | {
+    t: "walletState";
+    id: string;
+} | {
+    t: "walletReceive";
+    id: string;
+    sats: number;
+    mint?: string;
+} | {
+    t: "walletClaim";
+    id: string;
+    quote: string;
+} | {
+    t: "walletSend";
+    id: string;
+    invoice: string;
+} | {
+    t: "walletTake";
+    id: string;
+    token: string;
+} | {
+    t: "filesList";
+    id: string;
+} | {
+    t: "fileOpen";
+    id: string;
+    file: string;
+} | {
+    t: "fileSave";
+    id: string;
+    name: string;
+    type: string;
+    bytes: Uint8Array;
+    private: boolean;
 };
 /**
  * The careful kinds a world may put to its visitor, to be signed at their own press on the sign-in address's page:
@@ -355,10 +412,13 @@ export type SignerReply = {
     offers?: SignerMore[];
     familyTaken?: boolean;
     guest?: boolean;
+    device?: boolean;
+    vr?: VrPart[];
 } | {
     t: "signed";
     id: string;
     event: NostrEvent;
+    device?: NostrEvent;
 }
 /** Answers `find`: the `d` of this world's save in that slot. */
  | {
@@ -448,9 +508,39 @@ export type SignerReply = {
  | {
     t: "none";
     id: string;
-} | {
+}
+/**
+ * It said no. Never why, except where it may say in `words` what to do instead: a signer holding only a device key
+ * (NSWP-10, "A device's own key": "Do this from your phone"), and the VR way ("Do this on BitLogin's own page.").
+ */
+ | {
     t: "refused";
     id: string;
+    words?: string;
+}
+/** The VR way: a careful ask put to the kit to draw, in BitLogin's own words and amounts (vr-way.ts), answered by `confirmed`. */
+ | ({
+    t: "confirm";
+    id: string;
+} & VrConfirm)
+/** The VR way: what the wallet holds (`walletState`, and `walletClaim` with `claimed`). */
+ | ({
+    t: "wallet-state";
+    id: string;
+} & VrWallet)
+/** The VR way: an invoice for the visitor's own wallet to be paid by, and its quote to claim it with. */
+ | {
+    t: "invoice";
+    id: string;
+    invoice: string;
+    quote: string;
+    sats: number;
+}
+/** The VR way: the visitor's files, as BitLogin lists them. */
+ | {
+    t: "files";
+    id: string;
+    files: VrFile[];
 };
 export declare const signerMessage: <T extends SignerRequest | SignerReply>(message: T) => T & {
     nswp: string;
@@ -458,6 +548,8 @@ export declare const signerMessage: <T extends SignerRequest | SignerReply>(mess
 };
 /** Read what a world sent the signer. Null for anything else. The event is checked later, by `prepareForWorld`. */
 export declare function readSignerRequest(data: unknown): SignerRequest | null;
+/** The most a refusal's `words` may say: one line. */
+export declare const REFUSED_WORDS = 160;
 export declare function readSignerReply(data: unknown): SignerReply | null;
 export declare const HANDOFF_PROTOCOL = "nswp-handoff";
 export type HandoffMessage = 

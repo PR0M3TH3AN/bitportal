@@ -4,6 +4,34 @@ import {
   reportSettings
 } from "./shared-6DADGTYQ.js";
 
+// packages/sdk/src/save-file.ts
+function download(blob, name) {
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = name;
+  link.rel = "noopener";
+  document.body.append(link);
+  link.click();
+  link.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 3e4);
+}
+function saveFile(blob, name) {
+  if (handUp(blob)) return true;
+  download(blob, name);
+  return false;
+}
+var keptAt = null;
+function setKeptElsewhere(to) {
+  keptAt = to;
+}
+function keepsElsewhere() {
+  return keptAt?.here() === true;
+}
+function keepElsewhere(blob, name) {
+  return keepsElsewhere() ? keptAt.keep(blob, name).catch(() => false) : Promise.resolve(false);
+}
+
 // packages/sdk/src/sound-store.ts
 var CUES = [
   "step",
@@ -1243,25 +1271,12 @@ function addSoundControls(controls, sounds, opts = {}) {
   return { refresh };
 }
 
-// packages/sdk/src/save-file.ts
-function download(blob, name) {
-  const url = URL.createObjectURL(blob);
-  const link = document.createElement("a");
-  link.href = url;
-  link.download = name;
-  link.rel = "noopener";
-  document.body.append(link);
-  link.click();
-  link.remove();
-  setTimeout(() => URL.revokeObjectURL(url), 3e4);
-}
-function saveFile(blob, name) {
-  if (handUp(blob)) return true;
-  download(blob, name);
-  return false;
-}
-
 export {
+  download,
+  saveFile,
+  setKeptElsewhere,
+  keepsElsewhere,
+  keepElsewhere,
   CUES,
   STRIDE,
   LEVEL_WORDS,
@@ -1273,7 +1288,5 @@ export {
   musicFade,
   fileStore,
   createSounds,
-  addSoundControls,
-  download,
-  saveFile
+  addSoundControls
 };

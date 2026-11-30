@@ -29,6 +29,11 @@ export interface Arrival {
     /** The secret half of the session key the pass names, as 64 hex characters. A throwaway, made for this trip. */
     sessionKey?: string;
     /**
+     * The device grant behind the pass (protocol/10-identity.md, "A device's own key"), where the pass was made by a
+     * headset's own key: the identity saying that device key may make passes here. Present only with `pass`.
+     */
+    device?: NostrEvent;
+    /**
      * The visitor left a headset session to make this trip. A world offers the
      * way back into one before anything else (protocol/02-doors.md). It says
      * what they were doing, not who they are.

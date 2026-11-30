@@ -15,6 +15,7 @@ export { addressesFor, fetchByHash, fetchByHashSaying, fileHosts, filesAnywhere,
 export type { Arrival, PortalDestination } from "@nswp/core";
 export { currentForm, startingForm, type Form } from "./form.js";
 export { room, RoomSession, type JoinOptions, type Member, type RoomStatus } from "./room.js";
+export { createDevicesOut, devicesOut, DEVICES_OUT_EVERY_MS, type DevicesOut, type DevicesOutOptions } from "./devices-out.js";
 export type { Pose, Transform } from "@nswp/core";
 export { guestName } from "@nswp/core";
 export { dropBrought, somethingBrought, takeBrought, watchBrought, type Brought } from "./bring.js";
@@ -54,7 +55,9 @@ export declare const arrival: {
      * (protocol/10-identity.md): their public key, the name on their pass, and
      * the pass and session key to hand to a room. Checked against this site and
      * the clock each time; undefined for a guest, and once the pass has run out.
-     * The world never sees their own key, only this throwaway one.
+     * The world never sees their own key, only this throwaway one. Where a headset's own key made the pass,
+     * `device` is the grant behind it (protocol/10-identity.md, "A device's own key"), to hand to a room with it,
+     * and `pubkey` is still the identity's.
      */
     identity(): {
         pubkey: string;
@@ -63,13 +66,14 @@ export declare const arrival: {
         about?: string;
         pass: NostrEvent;
         sessionKey: string;
+        device?: NostrEvent;
     } | undefined;
     /**
      * Keep a pass made for this site after arriving: the one the visitor's signer made when they signed in here
-     * (protocol/10-identity.md, "A pass from the signer"). It is checked as an arrival's is, and kept the same way,
-     * for this tab. False if it doesn't check out.
+     * (protocol/10-identity.md, "A pass from the signer"), with the grant behind it where a headset's own key made it.
+     * It is checked as an arrival's is, and kept the same way, for this tab. False if it doesn't check out.
      */
-    keepIdentity(pass: NostrEvent, sessionKey: string): boolean;
+    keepIdentity(pass: NostrEvent, sessionKey: string, device?: NostrEvent): boolean;
     /** The Airlock this visitor came from, for this tab's session only. */
     /**
      * Whether this world is where the visitor starts: their own client brought
