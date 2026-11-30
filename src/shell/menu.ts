@@ -106,9 +106,12 @@ export function asksRaiser(now: () => number = () => Date.now()): () => boolean 
  * drawn whatever level a world says, so a "quiet" world (a game, the Arcade) is drawn "full" here. A world that says
  * "hidden" stays hidden. What a world does with its own keys is its own: its digits stay with it, as the kit's end
  * in the world decides by its own level.
+ *
+ * It is for worlds. A page of this site's own (`ours`: the origin the browser reported for it is this page's,
+ * exactly) keeps the level it says: the Airlock says "quiet" on purpose, and is one small mark over its panel.
  */
-export function sameHud<V extends { presence: string }>(view: V): V {
-  return view.presence === "hidden" || view.presence === "full" ? view : { ...view, presence: "full" };
+export function sameHud<V extends { presence: string }>(view: V, ours = false): V {
+  return ours || view.presence === "hidden" || view.presence === "full" ? view : { ...view, presence: "full" };
 }
 /** The view with BitLogin's question first among the tabs, where there is one and it is trusted (`asksTrusted`). */
 export function asksFirst<V extends { sections: readonly { id: string }[] }>(view: V, trusted = true): V {
@@ -221,7 +224,7 @@ export function startMenu(o: ShellMenuOptions): ShellMenu {
   // Over a page of this site's own, what the page fills is labelled as this site's own (own-labels.ts). Whether it
   // is, is the origin the browser reported for the page, compared exactly.
   const port = Object.create(below.port, {
-    view: { value: () => sameHud(asksFirst(below.origin === location.origin && below.world ? asOurOwn(below.port.view(), below.world.title || location.host) : below.port.view(), asksTrusted(below.origin, location.origin))) },
+    view: { value: () => sameHud(asksFirst(below.origin === location.origin && below.world ? asOurOwn(below.port.view(), below.world.title || location.host) : below.port.view(), asksTrusted(below.origin, location.origin)), below.origin === location.origin) },
   }) as typeof below.port;
   const menu = mountMenu(port, { parent: place });
   sheetOpen = () => menu.open;
