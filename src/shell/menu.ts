@@ -18,7 +18,7 @@
 import { addDeskControls, addSoundControls, arriveWith, askDeskMoving, changeSettings, chatSwitch, createSounds, deskMovingSwitch, helpWords, modelsSwitch, mountMenu, picturesSwitch, portBelow, signInRows, watchEscape, type MenuBelow, type Sounds, type TravelSettings } from "nswp-sdk/menu";
 import { createControls } from "nswp-sdk/ui";
 import { goesAsGuest } from "../shared/look.js";
-import { knownGuest, knownSignedIn } from "../shared/session.js";
+import { familyOf, knownGuest, knownSignedIn } from "../shared/session.js";
 import { INTENSE_KEY } from "../shared/prefs.js";
 import { loadSettings } from "../shared/settings.js";
 import { addShellBag } from "./bag.js";
@@ -72,6 +72,42 @@ export interface ShellMenu {
    */
   aside(): void;
   readonly below: MenuBelow;
+}
+
+/** BitLogin's question in the VR way: the kit's `VR_ASKS_TAB`, as a page below describes it. */
+const ASKS_TAB = "bl-asks";
+/**
+ * Whether a page below may have its "BitLogin asks" taken as BitLogin's question: only this site's own pages and its
+ * family's (the same registrable domain, by the kit's reading of an address, `familyOf`), since BitLogin gives the
+ * VR way to a family or a site it knows and nobody else. Anywhere else `bl-asks` is a world's tab like any other: it
+ * is never put first and never raises the sheet, or a stranger's page could pop the menu with its own words in it.
+ */
+export function asksTrusted(origin: string | null | undefined, here: string): boolean {
+  if (!origin) return false;
+  if (origin === here) return true;
+  const ours = familyOf(here);
+  return ours !== null && familyOf(origin) === ours;
+}
+/** The least time between two raisings of the sheet for a question: a family page that misbehaves can't hold it up. */
+export const ASKS_GAP_MS = 5000;
+/** Whether the sheet may be raised for a question now: at most once in `ASKS_GAP_MS`. */
+export function asksRaiser(now: () => number = () => Date.now()): () => boolean {
+  let last = -Infinity;
+  return () => {
+    const t = now();
+    if (t - last < ASKS_GAP_MS) return false;
+    last = t;
+    return true;
+  };
+}
+/** The view with BitLogin's question first among the tabs, where there is one and it is trusted (`asksTrusted`). */
+export function asksFirst<V extends { sections: readonly { id: string }[] }>(view: V, trusted = true): V {
+  if (!trusted) return view;
+  const i = view.sections.findIndex((s) => s.id === ASKS_TAB);
+  if (i <= 0) return view;
+  const sections = [...view.sections];
+  const [asks] = sections.splice(i, 1);
+  return { ...view, sections: [asks!, ...sections] };
 }
 
 export function startMenu(o: ShellMenuOptions): ShellMenu {
@@ -175,7 +211,7 @@ export function startMenu(o: ShellMenuOptions): ShellMenu {
   // Over a page of this site's own, what the page fills is labelled as this site's own (own-labels.ts). Whether it
   // is, is the origin the browser reported for the page, compared exactly.
   const port = Object.create(below.port, {
-    view: { value: () => (below.origin === location.origin && below.world ? asOurOwn(below.port.view(), below.world.title || location.host) : below.port.view()) },
+    view: { value: () => asksFirst(below.origin === location.origin && below.world ? asOurOwn(below.port.view(), below.world.title || location.host) : below.port.view(), asksTrusted(below.origin, location.origin)) },
   }) as typeof below.port;
   const menu = mountMenu(port, { parent: place });
   sheetOpen = () => menu.open;
@@ -193,6 +229,40 @@ export function startMenu(o: ShellMenuOptions): ShellMenu {
   };
   below.onChange(show);
   show();
+
+  // A question from BitLogin (the VR way's "BitLogin asks", `bl-asks`) is never missed: it lapses in a minute. As it
+  // arrives the sheet comes up on it, from down or from whatever tab it was on, and it is drawn first (`asksFirst`).
+  // Answered or lapsed, the sheet goes back as it was: down, or on the tab it was on.
+  /** Undefined: no question in hand. Null: the sheet was down. Else the tab it was on. */
+  let beforeAsks: string | null | undefined;
+  const tabNow = (): string | null => {
+    // The sheet's chosen tab, by its words (an icon may come before them). The chat panel has tabs of its own, so
+    // every chosen tab is read, and the one that is a tab of the sheet is taken.
+    const root = menu.element.shadowRoot ?? menu.element;
+    const chosen = [...root.querySelectorAll('[role="tab"][aria-selected="true"]')].map((t) => t.textContent?.trim() ?? "");
+    const sections = port.view().sections;
+    for (const words of chosen) {
+      const tab = sections.find((s) => s.label && (words === s.label || words.endsWith(s.label)));
+      if (tab) return tab.id;
+    }
+    return null;
+  };
+  const mayRaise = asksRaiser();
+  const watchAsks = (): void => {
+    const asking = asksTrusted(below.origin, location.origin) && !!below.world?.sections.some((s) => s.id === ASKS_TAB);
+    if (asking && beforeAsks === undefined) {
+      // Not again within a few seconds: the question is still drawn first, and the next change looks again.
+      if (!mayRaise()) return;
+      beforeAsks = menu.open ? tabNow() : null;
+      menu.setOpen(true, ASKS_TAB);
+    } else if (!asking && beforeAsks !== undefined) {
+      const back = beforeAsks;
+      beforeAsks = undefined;
+      if (back === null) menu.setOpen(false);
+      else if (menu.open) menu.setOpen(true, back);
+    }
+  };
+  below.onChange(watchAsks);
 
   // Escape, while this page fills the screen, is held where the browser lets it: Escape then brings the menu, and
   // Escape again leaves fullscreen (the kit's rule, in the kit's menu). Elsewhere it is the browser's, as before.
