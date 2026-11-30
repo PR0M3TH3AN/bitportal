@@ -1,5 +1,5 @@
 import { l as w } from "./bitlogin-shared-DRleEHG1.js";
-import { w as S } from "./bitlogin-shared-CaT7YDVQ.js";
+import { w as S } from "./bitlogin-shared-C1J4SFeT.js";
 const T = !0, P = "Signing in a headset from your phone is paused while we make it safe. Sign in on the headset with the sign-in window instead.";
 function I() {
   throw Object.assign(new Error(P), { code: "paused" });

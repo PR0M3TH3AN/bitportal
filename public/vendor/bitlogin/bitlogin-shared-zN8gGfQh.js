@@ -15,24 +15,24 @@ class y {
     this.worker = new Worker(n, { type: "module" }), this.worker.addEventListener("message", (t) => {
       const r = t.data;
       if (!r || typeof r != "object") return;
-      const s = r;
-      if (s.notify === "nip46-auth-url" && typeof s.url == "string") {
-        this.onNotification?.(s);
+      const i = r;
+      if (i.notify === "nip46-auth-url" && typeof i.url == "string") {
+        this.onNotification?.(i);
         return;
       }
-      if (s.notify === "ecash-sealed") {
-        const l = s.id;
-        typeof l == "string" && this.sealed.get(l)?.();
+      if (i.notify === "ecash-sealed") {
+        const s = i.id;
+        typeof s == "string" && this.sealed.get(s)?.();
         return;
       }
       if (typeof r.id != "string") return;
-      const i = this.pending.get(r.id);
-      if (i)
-        if (this.pending.delete(r.id), clearTimeout(i.timer), r.ok)
-          i.resolve(r.result);
+      const l = this.pending.get(r.id);
+      if (l)
+        if (this.pending.delete(r.id), clearTimeout(l.timer), r.ok)
+          l.resolve(r.result);
         else {
-          const l = new Error(r.error);
-          l.name = r.errorName ?? "Error", typeof r.errorCode == "string" && (l.code = r.errorCode), i.reject(l);
+          const s = new Error(r.error);
+          s.name = r.errorName ?? "Error", typeof r.errorCode == "string" && (s.code = r.errorCode), l.reject(s);
         }
     });
     const a = (t) => () => this.failAll(t);
@@ -57,27 +57,27 @@ class y {
       return p.has(e) ? this.send(e, n, a) : (this.inFlight.clear(), this.send(e, n, a));
     const t = `${e}:${JSON.stringify(n ?? null)}`, r = this.inFlight.get(t);
     if (r) return r;
-    const s = this.send(e, n, a);
-    this.inFlight.set(t, s);
-    const i = () => this.inFlight.delete(t);
-    return s.then(i, i), s;
+    const i = this.send(e, n, a);
+    this.inFlight.set(t, i);
+    const l = () => this.inFlight.delete(t);
+    return i.then(l, l), i;
   }
   send(e, n, a, t) {
     if (this.dead)
       return Promise.reject(new Error(this.deadReason));
     const r = `${Date.now().toString(36)}-${(this.counter++).toString(36)}`;
     t && this.sealed.set(r, t);
-    const s = new Promise((l, o) => {
+    const i = new Promise((s, o) => {
       const u = setTimeout(() => {
         this.pending.delete(r), o(new Error(`BitLogin's ${e} call timed out.`));
       }, a);
-      this.pending.set(r, { resolve: l, reject: o, timer: u });
+      this.pending.set(r, { resolve: s, reject: o, timer: u });
       const h = { id: r, action: e, payload: n };
       this.worker.postMessage(h);
     });
-    if (!t) return s;
-    const i = () => this.sealed.delete(r);
-    return s.then(i, i), s;
+    if (!t) return i;
+    const l = () => this.sealed.delete(r);
+    return i.then(l, l), i;
   }
   configure(e) {
     return this.call("configure", e);
@@ -520,8 +520,8 @@ async function v(c = {}) {
     async beginHandoff() {
       return (await e.handoffBegin()).recipientPublicKey;
     },
-    async exportHandoff(t, r, s, i, l, o) {
-      return await a(), e.handoffExport({ recipientPublicKey: t, ...r ? { app: r } : {}, ...s ? { site: s } : {}, ...i ? { remember: !0 } : {}, ...l ? { family: l } : {}, ...o?.length ? { more: [...o] } : {} });
+    async exportHandoff(t, r, i, l, s, o) {
+      return await a(), e.handoffExport({ recipientPublicKey: t, ...r ? { app: r } : {}, ...i ? { site: i } : {}, ...l ? { remember: !0 } : {}, ...s ? { family: s } : {}, ...o?.length ? { more: [...o] } : {} });
     },
     async lockStatus() {
       return e.lockStatus();
@@ -540,8 +540,8 @@ async function v(c = {}) {
       async find(t, r) {
         return await a(), e.guestListFind({ subject: t, scope: r });
       },
-      async sign(t, r, s, i) {
-        return await a(), (await e.guestListSign({ subject: t, scope: r, people: s, ...i !== void 0 ? { replaces: i } : {} })).event;
+      async sign(t, r, i, l) {
+        return await a(), (await e.guestListSign({ subject: t, scope: r, people: i, ...l !== void 0 ? { replaces: l } : {} })).event;
       }
     },
     pay: {
@@ -583,8 +583,8 @@ async function v(c = {}) {
       async save(t) {
         return await a(), e.driveSave(t);
       },
-      async auth(t, r, s) {
-        return await a(), (await e.blossomAuth({ verb: t, server: r, sha256: s })).token;
+      async auth(t, r, i) {
+        return await a(), (await e.blossomAuth({ verb: t, server: r, sha256: i })).token;
       },
       async servers(t) {
         return await a(), e.blossomServers(t === !0);
@@ -619,17 +619,17 @@ async function v(c = {}) {
         async draw(t, r) {
           return await a(), (await e.ecashDraw(t, r)).state;
         },
-        async reserve(t, r, s) {
-          return await a(), e.ecashReserve(t, r, s);
+        async reserve(t, r, i) {
+          return await a(), e.ecashReserve(t, r, i);
         },
         async forward(t, r) {
           return await a(), (await e.ecashForward(t, r)).state;
         },
-        async blinded(t, r, s) {
-          return await a(), (await e.ecashBlinded(t, r, s)).blinded;
+        async blinded(t, r, i) {
+          return await a(), (await e.ecashBlinded(t, r, i)).blinded;
         },
-        async unblind(t, r, s) {
-          return await a(), (await e.ecashUnblind(t, r, s)).proofs;
+        async unblind(t, r, i) {
+          return await a(), (await e.ecashUnblind(t, r, i)).proofs;
         },
         async trialOutput(t, r) {
           return await a(), (await e.ecashTrialOutput(t, r)).output;
@@ -672,21 +672,21 @@ async function v(c = {}) {
     async worldReach(t) {
       return e.worldReach({ relays: t });
     },
-    async worldScore(t, r, s, i = {}) {
-      return e.worldScore({ world: t, board: r, score: s, ...i.title ? { title: i.title } : {}, ...i.format === "time" ? { format: "time" } : {} });
+    async worldScore(t, r, i, l = {}) {
+      return e.worldScore({ world: t, board: r, score: i, ...l.title ? { title: l.title } : {}, ...l.format === "time" ? { format: "time" } : {} });
     },
-    async worldAchieve(t, r, s) {
-      return e.worldAchieve({ world: t, achievement: r, title: s });
+    async worldAchieve(t, r, i) {
+      return e.worldAchieve({ world: t, achievement: r, title: i });
     },
     async acceptHandoff(t) {
       const r = await e.handoffAccept(t);
       return n = r.identity ?? r.everydayPublicKey, { pubkey: n, ...r.deviceGrant ? { deviceGrant: r.deviceGrant, devicePubkey: r.everydayPublicKey } : {}, ...r.vr ? { vr: !0 } : {}, ...r.app ? { app: r.app } : {}, ...r.site ? { site: r.site } : {}, ...r.profile ? { profile: r.profile } : {}, ...r.remember ? { remember: !0 } : {}, ...r.family ? { family: r.family } : {}, ...r.more?.length ? { more: r.more } : {} };
     },
-    async appEncrypt(t, r, s = "nip44") {
-      return (await e.appEncrypt({ peerPublicKey: t, text: r, scheme: s })).text;
+    async appEncrypt(t, r, i = "nip44") {
+      return (await e.appEncrypt({ peerPublicKey: t, text: r, scheme: i })).text;
     },
-    async appDecrypt(t, r, s = "nip44") {
-      return (await e.appDecrypt({ peerPublicKey: t, text: r, scheme: s })).text;
+    async appDecrypt(t, r, i = "nip44") {
+      return (await e.appDecrypt({ peerPublicKey: t, text: r, scheme: i })).text;
     },
     async appDecryptEvent(t) {
       return (await e.appDecryptEvent({ event: t })).text;
@@ -697,26 +697,26 @@ async function v(c = {}) {
     async keepSignerGrant(t) {
       return (await e.signerKeep(t)).kept;
     },
-    async restoreSignerGrant(t, r, s) {
-      const i = await e.signerRestore({ site: t, ...r ? { family: r } : {}, ...s ? { guest: !0 } : {} });
-      return !i.restored || !i.everydayPublicKey || typeof i.until != "number" ? null : (n = i.identity ?? i.everydayPublicKey, {
+    async restoreSignerGrant(t, r, i, l) {
+      const s = await e.signerRestore({ site: t, ...r ? { family: r } : {}, ...i ? { guest: !0 } : {}, ...l ? { asApplication: !0 } : {} });
+      return !s.restored || !s.everydayPublicKey || typeof s.until != "number" ? null : (n = s.identity ?? s.everydayPublicKey, {
         pubkey: n,
-        ...i.deviceGrant ? { deviceGrant: i.deviceGrant, devicePubkey: i.everydayPublicKey } : {},
-        ...i.vr ? { vr: !0 } : {},
-        until: i.until,
-        ...i.name ? { name: i.name } : {},
-        ...i.profile ? { profile: i.profile } : {},
-        signed: i.signed ?? [],
-        ...i.signedPass ? { signedPass: i.signedPass } : {},
-        ...i.check ? { check: i.check } : {},
-        ...i.family ? { family: i.family } : {},
-        ...i.more?.length ? { more: i.more } : {},
-        ...i.permissions ? { permissions: i.permissions, signedSensitive: i.signedSensitive ?? [] } : {},
-        ...i.guest ? { guest: !0 } : {}
+        ...s.deviceGrant ? { deviceGrant: s.deviceGrant, devicePubkey: s.everydayPublicKey } : {},
+        ...s.vr ? { vr: !0 } : {},
+        until: s.until,
+        ...s.name ? { name: s.name } : {},
+        ...s.profile ? { profile: s.profile } : {},
+        signed: s.signed ?? [],
+        ...s.signedPass ? { signedPass: s.signedPass } : {},
+        ...s.check ? { check: s.check } : {},
+        ...s.family ? { family: s.family } : {},
+        ...s.more?.length ? { more: s.more } : {},
+        ...s.permissions ? { permissions: s.permissions, signedSensitive: s.signedSensitive ?? [] } : {},
+        ...s.guest ? { guest: !0 } : {}
       });
     },
-    async touchSignerGrant(t, r, s, i) {
-      await e.signerTouch({ site: t, signed: r, ...s ? { signedSensitive: s } : {}, ...i ? { signedPass: i } : {} });
+    async touchSignerGrant(t, r, i, l) {
+      await e.signerTouch({ site: t, signed: r, ...i ? { signedSensitive: i } : {}, ...l ? { signedPass: l } : {} });
     },
     async holdReceipts(t, r) {
       await e.signerHold({ site: t, receipts: r });
@@ -724,8 +724,8 @@ async function v(c = {}) {
     async heldReceipts(t) {
       return (await e.signerHeld(t)).receipts;
     },
-    async forgetSignerGrant(t) {
-      await e.signerForget({ site: t });
+    async forgetSignerGrant(t, r) {
+      await e.signerForget({ site: t, ...r ? { family: r } : {} });
     },
     async guestStatus(t) {
       return (await e.guestStatus(t)).pubkey ?? null;
@@ -740,8 +740,8 @@ async function v(c = {}) {
     async pairCancel() {
       await e.pairCancel();
     },
-    async headsetBegin(t, r, s, i) {
-      return e.headsetBegin(t, r, s, i);
+    async headsetBegin(t, r, i, l) {
+      return e.headsetBegin(t, r, i, l);
     },
     async headsetSend(t) {
       await e.headsetSend(t);
@@ -778,8 +778,8 @@ async function v(c = {}) {
     async vrProposeCheck(t) {
       await e.vrProposeCheck(t);
     },
-    async vrDelete(t, r, s) {
-      return e.vrDelete(t, r, s === !0);
+    async vrDelete(t, r, i) {
+      return e.vrDelete(t, r, i === !0);
     },
     async vrPayments() {
       return await a(), (await e.vrPayments()).payments;
@@ -790,8 +790,8 @@ async function v(c = {}) {
     async signOutDevice(t) {
       return await a(), e.devicesOut(t);
     },
-    async pairAnswer(t, r, s, i) {
-      return await a(), e.pairAnswer(t, r, s, i);
+    async pairAnswer(t, r, i, l) {
+      return await a(), e.pairAnswer(t, r, i, l);
     },
     async logout() {
       await e.logout(), n = null;
