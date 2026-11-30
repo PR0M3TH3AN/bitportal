@@ -1,9 +1,9 @@
-import { e as M, E as U, p as B, R as K, a as c, i as S } from "./bitlogin-shared-CDSZpiZ4.js";
-import { r as I, v as O } from "./bitlogin-shared-Cj9s0_W_.js";
-import { W as F } from "./bitlogin-shared-C99Ztz6J.js";
-import { c as Ne } from "./bitlogin-shared-C99Ztz6J.js";
+import { e as M, E as U, p as B, R as K, a as c, i as S } from "./bitlogin-shared-BdhMVOH7.js";
+import { k as I, v as F } from "./bitlogin-shared-DRleEHG1.js";
+import { W as O } from "./bitlogin-shared-bONjZGpV.js";
+import { c as Pe } from "./bitlogin-shared-bONjZGpV.js";
 import { r as D } from "./bitlogin-shared-CjWz8W3w.js";
-import { b as $, c as q, e as Q, d as W, a as H, f as _, p as V } from "./bitlogin-shared-D6Hzbnis.js";
+import { b as $, c as q, e as Q, d as W, a as H, f as _, p as V } from "./bitlogin-shared-BGnuXweJ.js";
 import { readCachedSession as z } from "./bitlogin-session.js";
 const j = 6, R = 64;
 function v(n = j) {
@@ -15,7 +15,7 @@ function v(n = j) {
     throw new Error(`Passphrase of ${n} words provides only ~${s.toFixed(1)} bits; must exceed ${R}.`);
   return { kind: "passphrase", secret: t.join(" "), entropyBits: s };
 }
-function Y(n, e) {
+function G(n, e) {
   return {
     getPublicKey: () => n.getPublicKey(),
     signEvent: (t) => n.signEvent(t),
@@ -35,10 +35,10 @@ function Y(n, e) {
     _bitlogin: !0
   };
 }
-const G = "BitLogin: no identity is unlocked yet. Add <bitlogin-auth> to the page and let the user sign in, or call it programmatically before invoking window.nostr.";
+const Y = "BitLogin: no identity is unlocked yet. Add <bitlogin-auth> to the page and let the user sign in, or call it programmatically before invoking window.nostr.";
 function u(n) {
   return n.catch((e) => {
-    throw e.message.includes("No identity is unlocked") ? new Error(G) : e;
+    throw e.message.includes("No identity is unlocked") ? new Error(Y) : e;
   });
 }
 function $e(n, e) {
@@ -489,7 +489,7 @@ function ee(n) {
       localStorage.removeItem(A);
     } catch {
     }
-    w = import("./bitlogin-shared-rBIJuiTA.js").then((e) => (e.init({
+    w = import("./bitlogin-shared-B81IRLL7.js").then((e) => (e.init({
       appName: n,
       filters: ["nwc"],
       showBalance: !1,
@@ -600,10 +600,10 @@ function oe(n) {
       return "no answer";
   }
 }
-const N = 140;
-function P(n) {
+const P = 140;
+function N(n) {
   const e = n.replace(/[\u0000-\u001f\u007f-\u009f\u2028\u2029]+/gu, " ").replace(/\s+/gu, " ").trim();
-  return e.length > N ? `${e.slice(0, N - 1)}…` : e;
+  return e.length > P ? `${e.slice(0, P - 1)}…` : e;
 }
 function ae(n, e) {
   const t = [], s = [
@@ -613,10 +613,10 @@ function ae(n, e) {
   for (const [i, o, a] of s)
     if (!(o === "current" || o === "unreachable"))
       if (a && !a.ok) {
-        const l = P(a.message);
+        const l = N(a.message);
         t.push(`Refused the ${i} copy${l ? `: ${l}` : " without giving a reason"}`);
       } else a?.ok && o === "missing" && t.push(`Said it accepted the ${i} copy, but does not return it`);
-  return t.length === 0 && n.error && (n.credential === "unreachable" || n.recovery === "unreachable") && t.push(`No answer: ${P(n.error)}`), [...new Set(t)];
+  return t.length === 0 && n.error && (n.credential === "unreachable" || n.recovery === "unreachable") && t.push(`No answer: ${N(n.error)}`), [...new Set(t)];
 }
 function le(n) {
   return [
@@ -696,7 +696,7 @@ class de {
       tags: e.tags ?? [],
       created_at: e.created_at ?? Math.floor(Date.now() / 1e3)
     }, s = await p(this.provider.signEvent(t), "signEvent", this.timeoutMs);
-    if (!O(s))
+    if (!F(s))
       throw new Error("The extension returned an event that does not verify.");
     if (this.knownPublicKey && s.pubkey !== this.knownPublicKey)
       throw new Error("The extension signed with a different identity than this session's.");
@@ -818,6 +818,8 @@ class x extends HTMLElement {
   importKey = "";
   /** The family whose guest account this sign-up secures (docs/guest-accounts.md G6), or "". */
   guestFamily = "";
+  /** The sign-up under way is for a headset's guest, from the phrase it sealed to this phone. */
+  pairedGuest = !1;
   importPreviewNpub = "";
   /** The user ticked that they read how an imported key is kept (on relays, encrypted) before going on. */
   importAck = !1;
@@ -933,13 +935,13 @@ class x extends HTMLElement {
   constructor() {
     super(), this.root = this.attachShadow({ mode: "open" });
     const e = new CSSStyleSheet();
-    e.replaceSync(J), this.root.adoptedStyleSheets = [e], this.worker = new F(), this.worker.onNotification = (t) => {
+    e.replaceSync(J), this.root.adoptedStyleSheets = [e], this.worker = new O(), this.worker.onNotification = (t) => {
       t.notify === "nip46-auth-url" && (this.bunkerAuthUrl = t.url, this.render());
     };
   }
   connectedCallback() {
     const e = Z(this);
-    if (this.vaultRelayUrls = e.vaultRelayUrls ?? [], this.discoveryRelayUrls = e.discoveryRelayUrls ?? [], this.worker.configure({ vaultRelayUrls: this.vaultRelayUrls, discoveryRelayUrls: this.discoveryRelayUrls }).then(() => this.tryRestoreSession()), this.root.addEventListener("click", (t) => this.onClick(t)), this.root.addEventListener("submit", (t) => this.onSubmit(t)), this.root.addEventListener("change", (t) => void this.onFileChange(t)), this.root.addEventListener("input", (t) => this.keepGeneratedPassword(t)), this.lockWatch = setInterval(() => void this.noticeLocked(), 3e4), this.render(), this.installedProvider = Y(this, () => this.vaultRelayUrls), !window.nostr)
+    if (this.vaultRelayUrls = e.vaultRelayUrls ?? [], this.discoveryRelayUrls = e.discoveryRelayUrls ?? [], this.worker.configure({ vaultRelayUrls: this.vaultRelayUrls, discoveryRelayUrls: this.discoveryRelayUrls }).then(() => this.tryRestoreSession()), this.root.addEventListener("click", (t) => this.onClick(t)), this.root.addEventListener("submit", (t) => this.onSubmit(t)), this.root.addEventListener("change", (t) => void this.onFileChange(t)), this.root.addEventListener("input", (t) => this.keepGeneratedPassword(t)), this.lockWatch = setInterval(() => void this.noticeLocked(), 3e4), this.render(), this.installedProvider = G(this, () => this.vaultRelayUrls), !window.nostr)
       try {
         window.nostr = this.installedProvider;
       } catch {
@@ -994,8 +996,16 @@ class x extends HTMLElement {
    * name, a generated password and the recovery phrase, made from the guest's own phrase, so the account keeps the
    * key every world already knows. For BitLogin's own panel only: the worker refuses where no guest is kept.
    */
+  /**
+   * Secure a headset's guest on this phone ("Create an account using Phone"): the same sign-up, made from the phrase
+   * the headset sealed to this phone, which the worker kept. For BitLogin's own /pair page only: the worker refuses
+   * where no such phrase is waiting.
+   */
+  securePaired() {
+    this.pairedGuest = !0, this.guestFamily = "", this.importKey = "", this.errorMessage = "", this.goto("create-name");
+  }
   secureGuest(e) {
-    this.guestFamily = e, this.importKey = "", this.errorMessage = "", this.goto("create-name");
+    this.pairedGuest = !1, this.guestFamily = e, this.importKey = "", this.errorMessage = "", this.goto("create-name");
   }
   async logout() {
     if (this.altSigner) {
@@ -1826,9 +1836,10 @@ class x extends HTMLElement {
       loginName: this.loginName,
       password: e,
       importKey: this.importKey || void 0,
-      ...this.guestFamily && !this.importKey ? { fromGuest: this.guestFamily } : {}
+      ...this.guestFamily && !this.importKey ? { fromGuest: this.guestFamily } : {},
+      ...this.pairedGuest && !this.guestFamily && !this.importKey ? { fromPaired: !0 } : {}
     });
-    this.guestFamily = "", this.importKey = "", this.importPreviewNpub = "", this.importAck = !1, this.registeredByImport = t.imported, this.phraseRebuildsIdentity = t.everydayKeyDerived, this.recoveryPhrase = t.recoveryPhrase;
+    this.guestFamily = "", this.pairedGuest = !1, this.importKey = "", this.importPreviewNpub = "", this.importAck = !1, this.registeredByImport = t.imported, this.phraseRebuildsIdentity = t.everydayKeyDerived, this.recoveryPhrase = t.recoveryPhrase;
     const s = this.recoveryPhrase.split(" "), i = C(s.length, 3);
     this.confirmSlots = i.map((o) => ({ index: o, value: "" })), this.session = { publicKey: t.everydayPublicKey, npub: c(t.everydayPublicKey), accountId: t.accountId, method: "bitlogin" }, this.busy = !1, this.goto("confirm-phrase"), this.worker.publishProfileAndRelayLists({
       name: this.loginName,
@@ -2045,7 +2056,8 @@ class x extends HTMLElement {
   async tryRestoreSession() {
     try {
       const e = await this.worker.restoreSession();
-      if (this.lock = await this.worker.lockStatus().catch(() => null), this.refreshAccounts(), e.locked) return this.goto("unlock");
+      if (this.lock = await this.worker.lockStatus().catch(() => null), this.refreshAccounts(), this.session) return;
+      if (e.locked) return this.goto("unlock");
       if (!e.restored || !e.everydayPublicKey) return;
       this.session = {
         publicKey: e.everydayPublicKey,
@@ -2553,7 +2565,7 @@ class x extends HTMLElement {
       }
       case "create-name":
         return `
-          ${this.renderScreenHead(this.guestFamily ? "Secure this account" : this.importKey ? "Set up your login" : "Create your BitLogin")}
+          ${this.renderScreenHead(this.guestFamily || this.pairedGuest ? "Secure this account" : this.importKey ? "Set up your login" : "Create your BitLogin")}
           <p class="sub">${this.importKey ? "Choose a login name for your imported identity. It's a convenience, not a secret." : "Choose a login name. It's a convenience, not a secret (it contributes no security)."}</p>
           ${this.renderError()}
           <form data-form="create-name">
@@ -2955,8 +2967,8 @@ window.bitlogin = {
 };
 export {
   x as BitLoginAuthElement,
-  F as WorkerClient,
-  Ne as createHeadlessSigner,
+  O as WorkerClient,
+  Pe as createHeadlessSigner,
   $e as createNip07Provider,
   z as readCachedSession
 };

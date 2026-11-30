@@ -67,11 +67,11 @@ class y {
       return Promise.reject(new Error(this.deadReason));
     const r = `${Date.now().toString(36)}-${(this.counter++).toString(36)}`;
     t && this.sealed.set(r, t);
-    const s = new Promise((l, c) => {
+    const s = new Promise((l, o) => {
       const u = setTimeout(() => {
-        this.pending.delete(r), c(new Error(`BitLogin's ${e} call timed out.`));
+        this.pending.delete(r), o(new Error(`BitLogin's ${e} call timed out.`));
       }, a);
-      this.pending.set(r, { resolve: l, reject: c, timer: u });
+      this.pending.set(r, { resolve: l, reject: o, timer: u });
       const h = { id: r, action: e, payload: n };
       this.worker.postMessage(h);
     });
@@ -244,11 +244,41 @@ class y {
   pairCancel() {
     return this.call("pairCancel", {});
   }
-  headsetBegin(e, n, a) {
-    return this.call("headsetBegin", { site: e, device: n, to: a });
+  headsetBegin(e, n, a, t) {
+    return this.call("headsetBegin", { site: e, device: n, to: a, ...t ? { create: !0 } : {} });
+  }
+  headsetSend(e) {
+    return this.call("headsetSend", { sealed: e });
+  }
+  guestSeal(e) {
+    return this.call("guestSeal", { to: e });
+  }
+  pairPick(e, n) {
+    return this.call("pairPick", { offer: e, number: n });
   }
   headsetPoll() {
     return this.call("headsetPoll", {});
+  }
+  vrNotice(e) {
+    return this.call("vrNotice", { paid: e });
+  }
+  vrNoticeShown(e) {
+    return this.call("vrNotice", { shown: e });
+  }
+  vrProposeCheck(e) {
+    return this.call("vrProposeCheck", { event: e });
+  }
+  vrDelete(e, n, a) {
+    return this.call("vrDelete", { ids: e, reason: n, ...a ? { dry: !0 } : {} });
+  }
+  vrPayments() {
+    return this.call("vrPayments", {});
+  }
+  vrOff() {
+    return this.call("vrOff", {});
+  }
+  devicesOut(e) {
+    return this.call("devicesOut", { deviceKey: e });
   }
   headsetCancel() {
     return this.call("headsetCancel", {});
@@ -262,8 +292,8 @@ class y {
   pairEnd(e) {
     return this.call("pairEnd", { offer: e });
   }
-  pairAnswer(e, n, a) {
-    return this.call("pairAnswer", { offer: e, number: n, ...a ? { family: a } : {} });
+  pairAnswer(e, n, a, t) {
+    return this.call("pairAnswer", { offer: e, number: n, ...a ? { family: a } : {}, ...t ? { vr: !0 } : {} });
   }
   signerTouch(e) {
     return this.call("signerTouch", e);
@@ -440,11 +470,13 @@ class y {
   }
 }
 const w = "BitLogin: no session is unlocked. Call restore() first, or have the user sign in once via <bitlogin-auth>.";
-async function g(o = {}) {
+async function v(c = {}) {
   const e = new y();
   await e.configure({
-    vaultRelayUrls: o.vaultRelays ?? [],
-    discoveryRelayUrls: o.discoveryRelays ?? []
+    vaultRelayUrls: c.vaultRelays ?? [],
+    discoveryRelayUrls: c.discoveryRelays ?? [],
+    ...c.deviceKeys === !0 ? { deviceKeys: !0 } : {},
+    ...c.vrWay === !0 ? { vrWay: !0 } : {}
   });
   let n = null;
   const a = async () => {
@@ -488,8 +520,8 @@ async function g(o = {}) {
     async beginHandoff() {
       return (await e.handoffBegin()).recipientPublicKey;
     },
-    async exportHandoff(t, r, s, i, l, c) {
-      return await a(), e.handoffExport({ recipientPublicKey: t, ...r ? { app: r } : {}, ...s ? { site: s } : {}, ...i ? { remember: !0 } : {}, ...l ? { family: l } : {}, ...c?.length ? { more: [...c] } : {} });
+    async exportHandoff(t, r, s, i, l, o) {
+      return await a(), e.handoffExport({ recipientPublicKey: t, ...r ? { app: r } : {}, ...s ? { site: s } : {}, ...i ? { remember: !0 } : {}, ...l ? { family: l } : {}, ...o?.length ? { more: [...o] } : {} });
     },
     async lockStatus() {
       return e.lockStatus();
@@ -648,7 +680,7 @@ async function g(o = {}) {
     },
     async acceptHandoff(t) {
       const r = await e.handoffAccept(t);
-      return n = r.everydayPublicKey, { pubkey: n, ...r.app ? { app: r.app } : {}, ...r.site ? { site: r.site } : {}, ...r.profile ? { profile: r.profile } : {}, ...r.remember ? { remember: !0 } : {}, ...r.family ? { family: r.family } : {}, ...r.more?.length ? { more: r.more } : {} };
+      return n = r.identity ?? r.everydayPublicKey, { pubkey: n, ...r.deviceGrant ? { deviceGrant: r.deviceGrant, devicePubkey: r.everydayPublicKey } : {}, ...r.vr ? { vr: !0 } : {}, ...r.app ? { app: r.app } : {}, ...r.site ? { site: r.site } : {}, ...r.profile ? { profile: r.profile } : {}, ...r.remember ? { remember: !0 } : {}, ...r.family ? { family: r.family } : {}, ...r.more?.length ? { more: r.more } : {} };
     },
     async appEncrypt(t, r, s = "nip44") {
       return (await e.appEncrypt({ peerPublicKey: t, text: r, scheme: s })).text;
@@ -667,8 +699,10 @@ async function g(o = {}) {
     },
     async restoreSignerGrant(t, r, s) {
       const i = await e.signerRestore({ site: t, ...r ? { family: r } : {}, ...s ? { guest: !0 } : {} });
-      return !i.restored || !i.everydayPublicKey || typeof i.until != "number" ? null : (n = i.everydayPublicKey, {
+      return !i.restored || !i.everydayPublicKey || typeof i.until != "number" ? null : (n = i.identity ?? i.everydayPublicKey, {
         pubkey: n,
+        ...i.deviceGrant ? { deviceGrant: i.deviceGrant, devicePubkey: i.everydayPublicKey } : {},
+        ...i.vr ? { vr: !0 } : {},
         until: i.until,
         ...i.name ? { name: i.name } : {},
         ...i.profile ? { profile: i.profile } : {},
@@ -706,8 +740,17 @@ async function g(o = {}) {
     async pairCancel() {
       await e.pairCancel();
     },
-    async headsetBegin(t, r, s) {
-      return e.headsetBegin(t, r, s);
+    async headsetBegin(t, r, s, i) {
+      return e.headsetBegin(t, r, s, i);
+    },
+    async headsetSend(t) {
+      await e.headsetSend(t);
+    },
+    async sealGuest(t) {
+      return (await e.guestSeal(t)).sealed;
+    },
+    async pairPick(t, r) {
+      await e.pairPick(t, r);
     },
     async headsetPoll() {
       return e.headsetPoll();
@@ -715,17 +758,40 @@ async function g(o = {}) {
     async headsetCancel() {
       await e.headsetCancel();
     },
+    // Found, numbered and ended with nobody signed in too: a guest is secured from a phone that has no account yet.
+    // The answer itself needs the account (the worker's own rule).
     async pairFind(t) {
-      return await a(), (await e.pairFind(t)).offers;
+      return (await e.pairFind(t)).offers;
     },
     async pairFound(t) {
-      return await a(), (await e.pairFound(t)).number;
+      return (await e.pairFound(t)).number;
     },
     async pairEnd(t) {
-      await a(), await e.pairEnd(t);
+      await e.pairEnd(t);
     },
-    async pairAnswer(t, r, s) {
-      return await a(), e.pairAnswer(t, r, s);
+    async vrNotice(t) {
+      return e.vrNotice(t);
+    },
+    async vrNoticeShown(t) {
+      return e.vrNoticeShown(t);
+    },
+    async vrProposeCheck(t) {
+      await e.vrProposeCheck(t);
+    },
+    async vrDelete(t, r, s) {
+      return e.vrDelete(t, r, s === !0);
+    },
+    async vrPayments() {
+      return await a(), (await e.vrPayments()).payments;
+    },
+    async vrOff() {
+      await e.vrOff();
+    },
+    async signOutDevice(t) {
+      return await a(), e.devicesOut(t);
+    },
+    async pairAnswer(t, r, s, i) {
+      return await a(), e.pairAnswer(t, r, s, i);
     },
     async logout() {
       await e.logout(), n = null;
@@ -737,5 +803,5 @@ async function g(o = {}) {
 }
 export {
   y as W,
-  g as c
+  v as c
 };
