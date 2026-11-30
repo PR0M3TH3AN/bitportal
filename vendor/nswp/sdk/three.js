@@ -14,6 +14,7 @@ import {
   PANEL_LOOKS,
   PORTAL_WATER,
   TAP_MS,
+  VR_WAY_TABS,
   addAchievementControls,
   addBagControls,
   addCameraControls,
@@ -26,6 +27,7 @@ import {
   addRoomControls,
   addScoreControls,
   addViewControls,
+  addVrWayControls,
   byName,
   canRecord,
   capturePanorama,
@@ -86,6 +88,7 @@ import {
   takeSelfie,
   textSprite,
   turnVisitor,
+  useWorldSigner,
   viewScale,
   watchFresh,
   whenWindowGone,
@@ -96,7 +99,7 @@ import {
   worldSaves,
   worldSigner,
   youCard
-} from "./shared-OIXY5DZZ.js";
+} from "./shared-FR6AN4H3.js";
 import {
   addDoorControls,
   vouchedWords
@@ -241,6 +244,7 @@ export {
   TAP_REACH,
   TILT_LIMIT,
   TOP_SPEED,
+  VR_WAY_TABS,
   WALK_SPEED,
   addAchievementControls,
   addBagControls,
@@ -257,6 +261,7 @@ export {
   addScoreControls,
   addSoundControls,
   addViewControls,
+  addVrWayControls,
   allowScript,
   arriveWith,
   arrivedSettings,
@@ -378,6 +383,7 @@ export {
   textSprite,
   toPcm16,
   turnVisitor,
+  useWorldSigner,
   usedForm,
   viewScale,
   visitorFov,

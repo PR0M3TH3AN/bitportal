@@ -3537,16 +3537,57 @@ function unansweredWords(signer) {
   const copy = signer.copy ? ` On this development server its copy is at ${signer.copy}: open that address once in a tab, so your browser accepts its certificate, then reload this page.` : " Press this again to ask once more, or reload the page.";
   return `This world asked ${host} for your sign-in and got no answer. It may be unreachable from here, or your browser may have kept it out.${copy} Nothing is wrong with your sign-in.`;
 }
-var shared = null;
-function worldSigner() {
-  if (shared) return shared;
-  const signer = shared = createWorldSigner({ under: arrival.signer(), airlock: portal.airlockFor() });
-  signer.onChange(() => {
+var signerNow = null;
+var signerMadeHere = false;
+var signerChangeFns = /* @__PURE__ */ new Set();
+var signerWordFns = /* @__PURE__ */ new Set();
+var signerUnhook = null;
+var attachSigner = (signer) => {
+  signerUnhook?.();
+  const offChange = signer.onChange(() => {
     if (signer.state !== "unlocked") seekAfter = 0;
     void seekPass();
+    for (const fn of [...signerChangeFns]) fn();
   });
+  const offWords = typeof signer.onRefusedWords === "function" ? signer.onRefusedWords((words) => {
+    for (const fn of [...signerWordFns]) fn(words);
+  }) : () => {
+  };
+  signerUnhook = () => {
+    offChange();
+    offWords();
+  };
+};
+var signerInUse = () => {
+  if (signerNow) return signerNow;
+  signerNow = createWorldSigner({ under: arrival.signer(), airlock: portal.airlockFor() });
+  signerMadeHere = true;
+  attachSigner(signerNow);
   if (typeof document !== "undefined" && signerNamed()) setInterval(() => void seekPass(), 6e4);
-  return signer;
+  return signerNow;
+};
+var signerFace = new Proxy({}, {
+  get(_, key) {
+    if (key === "onChange") return (fn) => (signerChangeFns.add(fn), () => void signerChangeFns.delete(fn));
+    if (key === "onRefusedWords") return (fn) => (signerWordFns.add(fn), () => void signerWordFns.delete(fn));
+    const signer = signerInUse();
+    const value = signer[key];
+    return typeof value === "function" ? value.bind(signer) : value;
+  }
+});
+function worldSigner() {
+  signerInUse();
+  return signerFace;
+}
+function useWorldSigner(signer) {
+  if (signer === signerNow) return;
+  const before = signerNow;
+  const wasMadeHere = signerMadeHere;
+  signerNow = signer;
+  signerMadeHere = false;
+  attachSigner(signer);
+  if (before && wasMadeHere) before.dispose();
+  if (before) for (const fn of [...signerChangeFns]) fn();
 }
 var kept = null;
 function worldSaves() {
@@ -5003,6 +5044,17 @@ function vrFilesActions(controls) {
       act: () => load()
     }
   ];
+}
+
+// packages/sdk/src/ui/vr-way-controls.ts
+var VR_WAY_TABS = 3;
+function addVrWayControls(controls, opts = {}) {
+  controls.addSection(vrWaySection());
+  const rows = vrWayActions(controls, opts.presenting ? { presenting: opts.presenting } : {});
+  controls.add(...opts.section && opts.section !== "you" ? rows.map((r) => r.section === "you" ? { ...r, section: opts.section } : r) : rows);
+  controls.addSection(vrWalletSection());
+  controls.addSection(vrFilesSection());
+  controls.add(...vrWalletActions(controls), ...vrFilesActions(controls));
 }
 
 // packages/sdk/src/presence.ts
@@ -13314,11 +13366,7 @@ async function addViewControls(controls, d) {
     const leaving = async (to) => ({ ...await d.leaving?.(to), xrSession: d.renderer.xr.getSession() });
     controls.addSection(identitySection());
     controls.add(figureAction(controls, leaving), identityAction(controls, leaving), signerAction(controls, { presenting: () => d.renderer.xr.isPresenting }), accountAction(controls, { presenting: () => d.renderer.xr.isPresenting }), filesAction(controls, { presenting: () => d.renderer.xr.isPresenting }), libraryAction(controls, { presenting: () => d.renderer.xr.isPresenting }));
-    controls.addSection(vrWaySection());
-    controls.add(...vrWayActions(controls, { presenting: () => d.renderer.xr.isPresenting }));
-    controls.addSection(vrWalletSection());
-    controls.addSection(vrFilesSection());
-    controls.add(...vrWalletActions(controls), ...vrFilesActions(controls));
+    addVrWayControls(controls, { presenting: () => d.renderer.xr.isPresenting });
   }
   document.addEventListener("fullscreenchange", () => controls.setTarget(""));
   controls.addSection({
@@ -13355,6 +13403,7 @@ export {
   identitySection,
   identityAction,
   worldSigner,
+  useWorldSigner,
   worldSaves,
   worldGate,
   worldPeople,
@@ -13363,6 +13412,8 @@ export {
   createConsole,
   watchFresh,
   freshAction,
+  VR_WAY_TABS,
+  addVrWayControls,
   SKY_GLSL,
   createAlloy,
   MeshBuilder,
