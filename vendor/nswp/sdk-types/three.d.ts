@@ -52,12 +52,45 @@ export interface PortalWindowOptions {
      * window. `Infinity` gives a true window at every distance.
      */
     reach?: number;
+    /**
+     * What the window's surface is (the owner, 2026-11-30: "a water like shader over the 360 photo ... almost like a
+     * stargate"). `"water"`, the default: what is behind is bent by slow ripples, with a faint shimmer and a soft glow
+     * at the edge, calm until touched (`ripplePortal`). `"glass"`: the window as it always was, still and clear.
+     */
+    surface?: "water" | "glass";
+    /**
+     * What the texture is. `"pano"`, the default: a 360 panorama, seen as through a doorway. `"flat"`: a flat picture
+     * or a door's own art, laid across the window as it is, for a world with no panorama.
+     */
+    picture?: "pano" | "flat";
+    /**
+     * Whether things may move, asked as it is drawn: the kit's own Motion setting (`controls.theme.motion`). Off, the
+     * surface is still and a ripple is a brief brightening where it touched. Left out, the browser's own
+     * reduced-motion preference.
+     */
+    motion?: () => boolean;
 }
+/** How many ripples a window holds at once, and how long each takes to spread and fade, in seconds. */
+export declare const PORTAL_WATER: {
+    readonly ripples: 8;
+    readonly rippleS: 2.5;
+};
+/**
+ * A ripple on a portal window, from the point nearest `at` (a point in the world): rings that spread from there and
+ * fade over `PORTAL_WATER.rippleS`. `strength` scales them (1 for someone walking through). Under reduced motion it
+ * is a brief brightening where it touched. Nothing happens on a window of glass, or a mesh that isn't a window.
+ */
+export declare function ripplePortal(window: THREE.Object3D, at: THREE.Vector3, strength?: number): void;
 /**
  * A window into a panorama: the mesh shows the part of the destination that
  * lies behind it from where the viewer stands, so the view shifts as they
  * move, like looking through a doorway. The mesh's local -Z is "into" the
- * destination and lines up with the centre of the panorama.
+ * destination and lines up with the centre of the panorama. Its surface is
+ * water unless asked for glass (`surface`), and a flat picture can be shown
+ * instead of a panorama (`picture`).
+ *
+ * One material and one pass; its time is kept by the mesh itself as it is
+ * drawn, so no world has to tick it.
  */
 export declare function createPortalWindow(geometry: THREE.BufferGeometry, pano: THREE.Texture, opts?: PortalWindowOptions): THREE.Mesh;
 export declare function addViewControls(controls: Controls, d: {
