@@ -152,6 +152,7 @@ function portBelow(frame, opts) {
     const { filesAnywhere: _notSaid, holding: _saidAtAPress, ...rest } = cleanMenuSettings(opts.settings ? opts.settings() : currentSettings());
     return rest;
   };
+  let heldAsTheyLeft = void 0;
   const watchers = /* @__PURE__ */ new Set();
   const viewers = /* @__PURE__ */ new Set();
   const sayers = /* @__PURE__ */ new Set();
@@ -319,7 +320,9 @@ function portBelow(frame, opts) {
       if (speaks) {
         const settings = settingsNow();
         saidSettings = JSON.stringify(settings);
-        say({ has: true, v: menuVersionOf(data), settings });
+        const held = heldAsTheyLeft;
+        heldAsTheyLeft = void 0;
+        say({ has: true, v: menuVersionOf(data), settings: held === void 0 ? settings : { ...settings, holding: held } });
         saidCovers = "";
         if (coversTimer) clearTimeout(coversTimer);
         sayCovers();
@@ -337,6 +340,7 @@ function portBelow(frame, opts) {
       if (world && text && text === worldText) return;
       worldText = text;
       world = word.world;
+      heldAsTheyLeft = cleanMenuSettings(opts.settings ? opts.settings() : currentSettings()).holding;
       const still = new Set(world.sections.flatMap((s) => [...s.rows.map((r) => r.id), ...s.card ? [`${MENU_CARD_PICTURE}${s.id}`] : []]));
       for (const key of [...pictures.keys()]) if (!still.has(key)) pictures.delete(key);
       return changed();

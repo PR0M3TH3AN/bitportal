@@ -53,6 +53,12 @@ export interface BaggingOptions {
 export declare const HELD_KEY = "nswp:holding";
 export interface Bagging {
     refresh(): void;
+    /**
+     * What stays here when they go through a door: the thing in their hand where it isn't in their bag, which the
+     * next world wouldn't take up (a link is anyone's to write, so a world takes up only a thing in the visitor's own
+     * bag: protocol/17-items.md). A line to say as they go, or null where nothing is left behind.
+     */
+    leftBehind(): string | null;
 }
 /** An item in what someone typed or pasted: its coordinate, or its `naddr`. "" for anything else. */
 export declare function itemIn(text: unknown): string;
