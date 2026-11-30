@@ -14,6 +14,7 @@
  */
 import * as THREE from "three";
 import { type Layout, type PortalDestination } from "@nswp/core";
+import { type PortalWindowOptions } from "./three.js";
 import { type DoorOffers } from "./door-offers.js";
 import type { Offer } from "@nswp/core";
 export interface PortalGateOptions {
@@ -61,8 +62,12 @@ export interface PortalGate {
     offers: DoorOffers;
     /** Say what the place offers, when it is learned or changes: the core's `worldOffers`. */
     setOffers(offers: readonly Offer[]): void;
-    /** Show a preview of the destination through the portal (spec §5.8). Returns the window, for a world that needs to hide it while it photographs itself. */
-    showThrough(pano: THREE.Texture): THREE.Mesh;
+    /**
+     * Show a preview of the destination through the portal (spec §5.8), on a surface of water unless asked otherwise
+     * (`PortalWindowOptions`: `surface`, `picture`, `motion`). Returns the window, for a world that needs to hide it
+     * while it photographs itself, or ripple it where someone crosses (`ripplePortal`).
+     */
+    showThrough(pano: THREE.Texture, opts?: Pick<PortalWindowOptions, "surface" | "picture" | "motion">): THREE.Mesh;
     update(t: number, dt: number): void;
 }
 /** The doorway's modelled frame, built once and shared by every doorway. Draw it in alloy (alloy.ts). */

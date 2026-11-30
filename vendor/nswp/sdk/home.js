@@ -8,7 +8,7 @@ import {
   createAlloy,
   createPortalWindow,
   textSprite
-} from "./shared-7IVY5D5R.js";
+} from "./shared-ANAN35K4.js";
 import {
   OFFER_ICONS
 } from "./shared-JVRYLDWO.js";
@@ -1116,8 +1116,8 @@ ${itemsWords(items)}` : ""}`, textColor, 2.2);
       rating = next;
       setLabel(said);
     },
-    showThrough(pano) {
-      const through = createPortalWindow(plane, pano, { mask: archMaskTexture() });
+    showThrough(pano, opts2 = {}) {
+      const through = createPortalWindow(plane, pano, { ...opts2, mask: archMaskTexture() });
       through.position.z = 4e-3;
       target.add(through);
       return through;

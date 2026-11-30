@@ -28,7 +28,7 @@ import { ARRIVED_JOINED, ARRIVED_MOVING, ARRIVED_SETTINGS } from "../shared/trav
 import { enterShell, goFrom, linksLeaveWhole } from "../shared/shell.js";
 import { loadBlockedEverywhere, loadPendingBlocks } from "../shared/blocked.js";
 import { createDoorOffers, createHome, type Alloy, type DoorOffers } from "nswp-sdk/home";
-import { askClientForSignIn, clientSignsInAt, onClientSignIn, addBagControls, addCameraControls, addPanelControls, addRoomControls, createItems, addItemControls, type ItemControls, createDragLook, lookScale, onDeskChange, visitorFov, viewScale, createFps, type Fps, addSoundControls, createSounds, addJump, arriveWith, resumeFullscreen, currentSettings, currentForm, createFloorMarks, DOOR_REACH, createStepPace, createStroll, RUN, KEY_TURN, WALK_SPEED, TAP_REACH, addViewControls, createConsole, createPanels, type Panels, createCrossing, createFigure, createPortalWindow, createPresence, createStay, createXrInput, panoramaTexture, textSprite, type Figure, type XrConsole, type XrInput, type ClientPanelMode, outOfVr } from "nswp-sdk/three";
+import { askClientForSignIn, clientSignsInAt, onClientSignIn, addBagControls, addCameraControls, addPanelControls, addRoomControls, createItems, addItemControls, type ItemControls, createDragLook, lookScale, onDeskChange, visitorFov, viewScale, createFps, type Fps, addSoundControls, createSounds, addJump, arriveWith, resumeFullscreen, currentSettings, currentForm, createFloorMarks, DOOR_REACH, createStepPace, createStroll, RUN, KEY_TURN, WALK_SPEED, TAP_REACH, addViewControls, createConsole, createPanels, type Panels, createCrossing, createFigure, createPortalWindow, ripplePortal, createPresence, createStay, createXrInput, panoramaTexture, textSprite, type Figure, type XrConsole, type XrInput, type ClientPanelMode, outOfVr } from "nswp-sdk/three";
 import { goesAsGuest, inlineLook, loadLook, lookOf, type KeptLook } from "../shared/look.js";
 import { readWhoDoor, tabStore } from "../shared/who.js";
 import { addYou, type You } from "./you.js";
@@ -77,6 +77,8 @@ interface Door {
   wall: Wall;
   group: THREE.Group;
   view: THREE.Mesh;
+  /** The water over the door's view (the kit's portal window): its 360, its flat picture, or its own art. */
+  water: THREE.Mesh;
   frame: THREE.Mesh;
   /** The frame's own metal: it brightens when the door is pointed at. */
   metal: Alloy;
@@ -188,6 +190,8 @@ const RADIUS = ROOM_RADIUS;
 /** A door's name plate: as wide as it looked from the middle of the room when the walls were 8 m off, so a larger room doesn't make it smaller to read. Narrower than the kit's spacing, so two never touch. */
 const PLATE_W = 1.7 * (ROOM_RADIUS / 8);
 const USED_A_DOOR = "bitportal:used-a-door";
+/** How long a visitor who walked into a door sees its ripple go out before they go: a moment, under the kit's 2.5 s. */
+const WALKED_RIPPLE_MS = 450;
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
 
 function hostParts(url: string): { prefix: string; domain: string } {
@@ -773,16 +777,32 @@ async function start(): Promise<void> {
       return;
     }
     if (!doors.includes(door)) return;
-    if (decision.preview.type === "pano") {
-      const through = createPortalWindow(doorGeo, panoramaTexture(image), { mask: archMask });
-      through.position.z = 0.004;
-      door.view.add(through);
-    } else {
+    if (decision.preview.type === "pano") setWater(door, panoramaTexture(image), "pano");
+    else {
       const material = door.view.material as THREE.MeshBasicMaterial;
       material.map = flatViewTexture(image);
       material.needsUpdate = true;
+      setWater(door, material.map, "flat");
     }
     state.previews = ((state.previews as number | undefined) ?? 0) + 1;
+  };
+
+  /**
+   * The kit's water over a door (the owner, 2026-11-30: "a water like shader over the 360 photo ... almost like a
+   * stargate"): over its 360 where it has one, else over its flat picture or its own art, so every door has it. Still
+   * where the visitor turned Motion off. A new picture puts the old water away.
+   */
+  const waterOver = (map: THREE.Texture, picture: "pano" | "flat"): THREE.Mesh => {
+    const water = createPortalWindow(doorGeo, map, { mask: archMask, picture, motion: () => controls.theme.motion });
+    water.position.z = 0.004;
+    return water;
+  };
+  const setWater = (door: Door, map: THREE.Texture, picture: "pano" | "flat") => {
+    const old = door.water;
+    door.water = waterOver(map, picture);
+    door.view.add(door.water);
+    door.view.remove(old);
+    (old.material as THREE.Material).dispose();
   };
 
   const makeDoor = (entry: Entry, why: string, wall: Wall, slot: number): Door => {
@@ -790,6 +810,8 @@ async function start(): Promise<void> {
     place(group, slot);
     const view = new THREE.Mesh(doorGeo, new THREE.MeshBasicMaterial({ map: viewTexture(entry.id), transparent: true, alphaTest: 0.5 }));
     view.position.y = DOOR_H / 2;
+    const water = waterOver((view.material as THREE.MeshBasicMaterial).map!, "flat");
+    view.add(water);
     const { frame, metal } = doorFrame(ACCENT);
     const plate = new THREE.Mesh(plateGeo, new THREE.MeshBasicMaterial({ map: plateTexture(entry, device, ratingMark(tallies.get(entry.id))), transparent: true }));
     plate.position.set(0, DOOR_H + 0.74 + plateH / 2, 0);
@@ -812,7 +834,7 @@ async function start(): Promise<void> {
     const offers = offered ? createDoorOffers(offered, { color: ACCENT, textColor: INK }) : null;
     if (offers) group.add(offers.group);
     walls[wall].add(group);
-    const door: Door = { entry, why, wall, group, view, frame, metal, plate, offers, info, hover: 0, keep: button, shown: 0 };
+    const door: Door = { entry, why, wall, group, view, water, frame, metal, plate, offers, info, hover: 0, keep: button, shown: 0 };
     for (const mesh of offers?.targets ?? []) clickables.push({ mesh, door, tile: offers!.offerOf(mesh)!, say: "", act: () => {} });
     clickables.push({ mesh: view, door, say: "", act: () => void visit(door) });
     clickables.push({
@@ -1055,9 +1077,14 @@ async function start(): Promise<void> {
    * them first, with where the door leads over it. Walked into, there is nothing to bring up: they are already going
    * through it, so they go. Either way the Airlock is next, and it is what checks.
    */
-  const visit = (door: Door, how: "chosen" | "walked" = "chosen") => visitEntry(door.entry, how);
+  const visit = (door: Door, how: "chosen" | "walked" = "chosen") => {
+    if (leaving) return;
+    // The water ripples from where they go through: from their own point, the moment that sends them on.
+    ripplePortal(door.water, camera.getWorldPosition(new THREE.Vector3()));
+    return visitEntry(door.entry, how, true);
+  };
   /** To a world, whether its door is on a wall or only on the list. */
-  const visitEntry = async (entry: Entry, how: "chosen" | "walked" = "chosen") => {
+  const visitEntry = async (entry: Entry, how: "chosen" | "walked" = "chosen", rippled = false) => {
     if (leaving) return;
     leaving = true;
     state.leaving = entry.id;
@@ -1074,6 +1101,8 @@ async function start(): Promise<void> {
     const to = hostParts(w.url);
     sounds.play("cross");
     if (how === "chosen") await crossing.leave({ title: w.title, address: `${to.prefix}${to.domain}` });
+    // Walked into, nothing comes up round them: a moment, so the ripple they made is seen going out before they go.
+    else if (rippled && controls.theme.motion) await new Promise((done) => setTimeout(done, WALKED_RIPPLE_MS));
     document.body.classList.add("leaving");
     const naddr = encodeNaddr({ kind: WORLD_KIND, pubkey: entry.event.pubkey, identifier: w.d, relays: settings.relays.slice(0, 2) });
     // Left from a headset: say so, and the world at the other end offers the way back into one first.

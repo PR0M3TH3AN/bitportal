@@ -12,6 +12,7 @@ import {
   LIBRARY_LIMITS,
   PANEL_LIMITS,
   PANEL_LOOKS,
+  PORTAL_WATER,
   TAP_MS,
   addAchievementControls,
   addBagControls,
@@ -74,6 +75,7 @@ import {
   readPad,
   readProfile,
   recordClip,
+  ripplePortal,
   runInBox,
   seekPass,
   signerAction,
@@ -94,7 +96,7 @@ import {
   worldSaves,
   worldSigner,
   youCard
-} from "./shared-7IVY5D5R.js";
+} from "./shared-ANAN35K4.js";
 import {
   addDoorControls,
   vouchedWords
@@ -232,6 +234,7 @@ export {
   PATH_MOST,
   PICTURE_LIMITS,
   PITCH_LIMIT,
+  PORTAL_WATER,
   RUN,
   SPRINT,
   TAP_MS,
@@ -352,6 +355,7 @@ export {
   relaysWell,
   reportSettings,
   resumeFullscreen,
+  ripplePortal,
   runInBox,
   saveFile,
   scriptAllowed,
