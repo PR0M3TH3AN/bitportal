@@ -492,6 +492,8 @@ async function start(): Promise<void> {
   let signedInKey: string | null = null;
   /** This browser's guest account (BitLogin's), where nobody is signed in: its bag is its own. Nothing else is the guest's. */
   let guestKey: string | null = null;
+  /** Whether it is known yet who this visitor is here: someone signed in, this browser's guest, or nobody. */
+  let whoKnown = false;
   facts.named = () => !!signedInKey && !goesAsGuest();
   // Who they are in their own room: signed in is signed in here too (NSWP-10). A pass for this site is signed the
   // way the Airlock signs one for a world, with the name and picture from their own profile, so the people they
@@ -588,7 +590,9 @@ async function start(): Promise<void> {
     if (!who) {
       // Nobody signed in: this browser's guest account, where BitLogin made one, has its bag here.
       guestKey = await readGuest();
+      whoKnown = true;
       if (!guestKey) {
+        refreshFollowing();
         if (needsAllow()) sayNeedsAllow();
         return;
       }
@@ -602,6 +606,8 @@ async function start(): Promise<void> {
       setInterval(() => void nameGuest(guest), 3 * 3600 * 1000);
       return;
     }
+    whoKnown = true;
+    refreshFollowing();
     await fetchProfiles([who.pubkey], settings.relays);
     sayWho();
     controls.setTarget("");
@@ -1855,7 +1861,12 @@ async function start(): Promise<void> {
   // Whose bag: who is signed in, or, where nobody is, this browser's guest account (BitLogin's), whose bag is its own.
   const bagKey = (): string | null => (signedInKey ? (goesAsGuest() ? null : signedInKey) : guestKey);
   const carried = homeBag({ me: bagKey, guest: () => !signedInKey && !!guestKey, relays: settings.relays, signerFor: quietSigner, guestSignerFor: quietGuestSigner, say: (text) => controls.say(text), presenting: () => renderer.xr.isPresenting });
-  const baggingTab = addBagControls(controls, {
+  // Until it is known who they are, the Bag says it is looking, and not that no bag is kept: a guest's key is on
+  // its way from BitLogin, and the kit's words for a visit with no key are for a visit that has none.
+  const bagControls = Object.create(controls, {
+    addSection: { value: (sec: Parameters<typeof controls.addSection>[0]) => controls.addSection(sec.id === "bag" && typeof sec.note === "function" ? { ...sec, note: ((said: () => string) => () => (whoKnown ? said() : "Looking for your bag."))(sec.note) } : sec) },
+  }) as typeof controls;
+  const baggingTab = addBagControls(bagControls, {
     bag: carried.bag,
     // A bag shows the things in it, each drawn from its own model (NSWP-17), and what is held is drawn from the
     // same one: fetched from wherever its maker keeps it, and checked against the hash its description gives.

@@ -56,7 +56,7 @@ describe("signing in from a phone, in a headset", () => {
   it("shows no guest once the phone signed in or made the account, and no Secure: Sign in here is the way on", async () => {
     const room = await read("src/walk/main.ts");
     // Read again after the phone: the guest it was is gone, since BitLogin's client then says nobody's guest.
-    expect(room).toContain("guestKey = await readGuest();\n      if (!guestKey) {");
+    expect(room).toContain("guestKey = await readGuest();\n      whoKnown = true;\n      if (!guestKey) {");
     expect(room).toContain("    needsAllow,");
     const you = await read("src/walk/you.ts");
     expect(you).toContain(': o.needsAllow?.()\n          ? ` You are signed in at ${signInHost()}, but BitPortal hasn\'t been allowed what it asks for yet.');
