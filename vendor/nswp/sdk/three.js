@@ -94,7 +94,7 @@ import {
   worldSaves,
   worldSigner,
   youCard
-} from "./shared-J7FS7QGO.js";
+} from "./shared-KTZEZPTN.js";
 import {
   addDoorControls,
   vouchedWords
@@ -113,8 +113,8 @@ import {
   addSoundControls,
   createSounds,
   saveFile
-} from "./shared-LW5OWPBZ.js";
-import "./shared-5GG3CYRU.js";
+} from "./shared-2V2RNMD7.js";
+import "./shared-RN4M3MIB.js";
 import {
   DOUBLE_TAP,
   DRAG_LOOK,
@@ -150,7 +150,7 @@ import {
   strideOf,
   visitorFov,
   watchFov
-} from "./shared-JM5U66XR.js";
+} from "./shared-NP2DXEOP.js";
 import {
   PICTURE_LIMITS,
   createControls,
@@ -158,7 +158,7 @@ import {
   onPicturesChange,
   setShowsPictures,
   showsPictures
-} from "./shared-BUBQWMZ2.js";
+} from "./shared-YLJ7GUNA.js";
 import {
   ITEM_BUDGET,
   allowScript,
@@ -169,7 +169,7 @@ import {
   scriptAllowed,
   setShowsItems,
   showsItems
-} from "./shared-IRRU7GKP.js";
+} from "./shared-PCVDANQC.js";
 import {
   askOwn,
   askWell,
@@ -185,7 +185,7 @@ import {
   fullscreenWaiting,
   prefersFullscreen,
   resumeFullscreen
-} from "./shared-4HKQFA2T.js";
+} from "./shared-7NUHTZKJ.js";
 import {
   arriveWith,
   arrivedSettings,
@@ -200,7 +200,7 @@ import {
   reportSettings,
   startingForm,
   usedForm
-} from "./shared-3QMBUCPV.js";
+} from "./shared-6DADGTYQ.js";
 import "./shared-QLSLERQ3.js";
 export {
   CASUAL_COMFORT,

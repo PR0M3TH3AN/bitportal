@@ -15,7 +15,9 @@ export interface MessagingHand {
 export interface MessagingOptions {
     hand: MessagingHand;
     profiles: Profiles;
+    /** No longer used: a conversation is in the panel the room's chat is in, in a headset too. Kept so callers needn't change. */
     panels?: Panels | null;
+    /** No longer used, as `panels`. */
     presenting?: () => boolean;
     /** How often new messages are looked for while this place has been let, in milliseconds. 0 for never. */
     everyMs?: number;
