@@ -84,6 +84,19 @@ describe("what a signer hands back is checked before it is used", () => {
     await expect(checkedSigner(pubkey, adding([SITE_MARK, HERE], [SITE_MARK, HERE]), HERE).signEvent(note)).rejects.toThrow(/changed the event/);
     await expect(checkedSigner(pubkey, adding([SITE_MARK, HERE, "more"]), HERE).signEvent(note)).rejects.toThrow(/changed the event/);
   });
+  it("allows the mark under its other name, as BitLogin writes it for a guest's bag: once, naming this site", async () => {
+    const signed = await checkedSigner(pubkey, adding(["nswp:world", HERE]), HERE).signEvent(note);
+    expect(signed.tags).toEqual([["nswp:world", HERE]]);
+    await expect(checkedSigner(pubkey, adding(["nswp:world", "https://elsewhere.example"]), HERE).signEvent(note)).rejects.toThrow(/changed the event/);
+    await expect(checkedSigner(pubkey, adding(["nswp:world", HERE], [SITE_MARK, HERE]), HERE).signEvent(note)).rejects.toThrow(/changed the event/);
+    await expect(checkedSigner(pubkey, adding(["nswp:world", HERE])).signEvent(note)).rejects.toThrow(/changed the event/);
+  });
+  it("keeps a world grant's own nswp:world as asked, beside the signer's mark", async () => {
+    const grant = { ...note, tags: [["nswp:world", "https://grove.example"]] };
+    const signed = await checkedSigner(pubkey, { signEvent: async (t) => finalizeEvent({ ...t, tags: [...t.tags, [SITE_MARK, HERE]] }, secret) }, HERE).signEvent(grant);
+    expect(signed.tags).toEqual([["nswp:world", "https://grove.example"], [SITE_MARK, HERE]]);
+    await expect(checkedSigner(pubkey, { signEvent: async (t) => finalizeEvent({ ...t, tags: [] }, secret) }, HERE).signEvent(grant)).rejects.toThrow(/changed the event/);
+  });
   it("refuses any other tag a signer adds, with the mark or without it", async () => {
     await expect(checkedSigner(pubkey, adding(["p", pubkey]), HERE).signEvent(note)).rejects.toThrow(/changed the event/);
     await expect(checkedSigner(pubkey, adding(["p", pubkey], [SITE_MARK, HERE]), HERE).signEvent(note)).rejects.toThrow(/changed the event/);

@@ -10,7 +10,7 @@
  * `window.nostr`. The signer is NIP-07 shaped. Its results are checked here
  * before use.
  */
-import { BAG_KIND, checkDestination, cleanName, cleanTip, FOLLOWS_KIND, isHex64, MESSAGE_RELAYS_KIND, RATING_KIND, SEAL_KIND, toLocal, verifyEvent, WRAP_KIND, type EventTemplate, type NostrEvent } from "@nswp/core";
+import { BAG_KIND, checkDestination, cleanName, cleanTip, FOLLOWS_KIND, isHex64, MESSAGE_RELAYS_KIND, RATING_KIND, SEAL_KIND, SITE_MARKS, toLocal, verifyEvent, WRAP_KIND, type EventTemplate, type NostrEvent } from "@nswp/core";
 // Relays are asked and sent to with a backup behind them (NIP-66): the kit tries relays that monitors found working when none of these answers.
 import { queryBacked as queryRelays } from "nswp-sdk/ui";
 import { INSTANCE } from "./instance.js";
@@ -46,9 +46,11 @@ export const SITE_MARK = "bitlogin:site";
 /**
  * Wraps a signer so every signature is verified before it is used, and what was signed is what was asked.
  *
- * `site` is this page's own address, where the signer is BitLogin's for an application: that signer adds one tag
- * of its own to what it signs, saying which site asked. It is allowed for only as exactly that, once, naming this
- * site. Anything else the signer changed is a refusal.
+ * `site` is this page's own address, where the signer is BitLogin's: that signer adds one tag of its own to what it
+ * signs, saying which site asked. It is allowed for only as exactly that, once, naming this site, under either of
+ * the mark's names (the kit's `SITE_MARKS`): BitLogin writes `bitlogin:site` for an application with its set, and
+ * `nswp:world` where it signs as for a world, which is how it signs a guest's bag. Anything else the signer changed
+ * is a refusal, and a mark the note itself asked for (a world grant's `nswp:world`) is kept as asked.
  */
 export function checkedSigner(pubkey: string, raw: { signEvent(e: EventTemplate): Promise<unknown> }, site?: string): Signer {
   return {
@@ -57,15 +59,20 @@ export function checkedSigner(pubkey: string, raw: { signEvent(e: EventTemplate)
       const signed = await raw.signEvent({ kind: template.kind, created_at: template.created_at, tags: template.tags, content: template.content });
       if (!verifyEvent(signed)) throw new SessionError("bad_signature", "The signer returned an event that doesn't verify.");
       if (signed.pubkey !== pubkey) throw new SessionError("wrong_identity", "The signer signed as a different identity than the one signed in.");
-      const marks = site ? signed.tags.filter((t) => t[0] === SITE_MARK) : [];
-      const marked = marks.length === 0 || (marks.length === 1 && marks[0]!.length === 2 && marks[0]![1] === site);
-      const tags = site ? signed.tags.filter((t) => t[0] !== SITE_MARK) : signed.tags;
-      if (!marked || signed.kind !== template.kind || signed.created_at !== template.created_at || signed.content !== template.content || JSON.stringify(tags) !== JSON.stringify(template.tags)) {
+      if (signed.kind !== template.kind || signed.created_at !== template.created_at || signed.content !== template.content || !asAsked(signed.tags, template.tags, site)) {
         throw new SessionError("event_altered", "The signer changed the event before signing it.");
       }
       return signed;
     },
   };
+}
+
+/** Whether `signed` is `asked` exactly, or with one mark of the signer's added that names `site` and nothing else. */
+function asAsked(signed: string[][], asked: readonly string[][], site?: string): boolean {
+  const same = (tags: string[][]): boolean => JSON.stringify(tags) === JSON.stringify(asked);
+  if (same(signed)) return true;
+  if (!site || signed.length !== asked.length + 1) return false;
+  return signed.some((t, i) => SITE_MARKS.includes(t[0] ?? "") && t.length === 2 && t[1] === site && same(signed.filter((_, j) => j !== i)));
 }
 
 /** Passes and grants: the kinds BitLogin signs only for the address they are reserved to (its §SW9.3, "Reserved"). */
