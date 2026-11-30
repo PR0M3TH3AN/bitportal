@@ -485,6 +485,33 @@ export function watchSignIn(onChange: (session: Session | null, error?: SessionE
  * from their own press, on a page that is already watching (`watchSignIn`): a browser opens a window only for a
  * press. Resolves true once they allowed it, false if they closed the window, said no, or it was blocked.
  */
+/**
+ * BitLogin's sign-in window, never its panel: for a headset, where the press takes them out of VR (the kit's
+ * `outOfVr`) and a panel drawn over the page would first have to load. The window is opened here, in the press,
+ * empty and by BitLogin's own name for it; BitLogin's client then puts its page in that same window, after the
+ * moment it takes to introduce itself, which a browser would no longer count as the press. `shown`: whether the
+ * window opened. `done`: true once someone is signed in here with BitPortal's set (for "switch": signed in at all).
+ * Null where nothing is ready to ask.
+ */
+export function signInWindow(mode: "ask" | "switch" = "ask"): { shown: boolean; done: Promise<boolean> } | null {
+  const c = made;
+  if (!c) return null;
+  let opened: Window | null = null;
+  try {
+    opened = window.open("", "bitlogin-connect", "popup,width=480,height=760");
+  } catch {
+    opened = null;
+  }
+  const asked = mode === "switch" && c.switchAccount ? c.switchAccount() : c.signIn();
+  const done = asked
+    .then(() => {
+      const state = c.state();
+      return mode === "switch" ? state.signedIn : state.signedIn && !state.needsMore;
+    })
+    .catch(() => false);
+  return { shown: !!opened, done };
+}
+
 export async function signIn(): Promise<boolean> {
   const c = made ?? (await signInClient());
   if (!c) return false;

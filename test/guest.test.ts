@@ -177,7 +177,9 @@ describe("\"Secure this account\", in BitLogin's panel and never a window", () =
     expect(session).toContain('const shown = panel?.offered() ? panel.ask("secure") : own?.offered() ? own.show("secure") : null;');
     expect(session).toContain('if (!shown) return "no-panel";');
     const room = await read("src/walk/main.ts");
-    expect(room).toContain("const said = await secureAccount({ offered: ownPanelOffered, show: (mode) => showOwnPanel(mode) });");
+    expect(room).toContain("const secure = () => secureAccount({ offered: ownPanelOffered, show: (mode) => showOwnPanel(mode) });");
+    // In a headset, out of VR first, and still the panel: a window can't see the guest.
+    expect(room).toContain('const said = renderer.xr.isPresenting ? await asideFor("secure", () => ({ shown: true, done: secure() })) : await secure();');
     expect(room).toContain('if (said === "secured") return readAgain();');
     expect(room).toContain('if (said === "no-panel") controls.say(SECURE_ELSEWHERE);');
   });
