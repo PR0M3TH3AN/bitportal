@@ -4292,6 +4292,49 @@ function addBagControls(controls, opts) {
     if (opts.allowed && !opts.allowed() && opts.ask) return say(opts.ask(() => void now()));
     void now();
   };
+  const holdIt = async (item) => {
+    const wasOff = !showsItems();
+    if (wasOff) setShowsItems(true);
+    taking = item;
+    putAway = false;
+    refresh();
+    let done;
+    try {
+      done = await opts.hold(item, bag.tints(item));
+    } catch {
+      done = { ok: false, said: "That couldn't be taken in hand just now." };
+    }
+    taking = "";
+    asking = !done.ok && /Press Hold again/.test(done.said) ? item : "";
+    return { ok: done.ok, said: wasOff ? `Items are on for you again, here and in the next world. ${done.said}` : done.said };
+  };
+  const bagIt = async (item, me) => {
+    if (!me) return "It isn't kept: no bag is kept on this visit.";
+    if (!bag.canChange()) return "Your bag isn't changed from here: it is kept by your own client.";
+    if (opts.allowed && !opts.allowed() && opts.ask) {
+      say(opts.ask(() => void bag.add(item, titleOf(item)).then((done) => (say(done.said), refresh()))));
+      return null;
+    }
+    return (await bag.add(item, titleOf(item))).said;
+  };
+  const pressThing = (item) => async () => {
+    chosen = item;
+    if (taking === item) return say("It is on its way: its files are being fetched and checked.");
+    if (opts.holding() === item) {
+      putAway = true;
+      say((await opts.hold("")).said);
+      return refresh();
+    }
+    if (opts.rule() === "none") {
+      refresh();
+      return say(`Can't be held here: ${opts.place?.() || "this place"} doesn't have items.`);
+    }
+    const me = opts.me();
+    const inBag = !!me && (bag.items() ?? []).includes(item);
+    const [held, bagged] = await Promise.all([holdIt(item), inBag ? Promise.resolve(null) : bagIt(item, me)]);
+    say(bagged ? `${held.said} ${bagged}` : held.said);
+    refresh();
+  };
   const fromCopy = async () => {
     let text = "";
     const keyboard = opts.presenting?.() ? opts.keyboard?.() ?? null : null;
@@ -4351,7 +4394,7 @@ function addBagControls(controls, opts) {
     const has = me ? bag.items() : null;
     const rule = opts.rule();
     if (has && cameHolding) void carryOn(has);
-    const offers = () => has && bag.canChange() ? [...new Set((opts.offered?.() ?? []).map((i) => itemCoordinate4(i)).filter((i) => i && !has.includes(i)))].slice(0, 12) : [];
+    const offers = () => [...new Set((opts.offered?.() ?? []).map((i) => itemCoordinate4(i)).filter((i) => i && !(has ?? []).includes(i)))].slice(0, 12);
     const add = (...actions) => {
       for (const a of actions) shown2.push(a.id);
       controls.add(...actions.map((a) => ({ section: "bag", ...a })));
@@ -4396,7 +4439,30 @@ function addBagControls(controls, opts) {
         };
       }
     });
-    if (!me) return;
+    const offerTiles = (offered) => {
+      for (const item of offered) if (!items.known(item)) void items.describe(item).then((found) => found && soon());
+      add(
+        ...offered.map(
+          (item) => ({
+            id: `bag-offer-${item.split(":")[1].slice(0, 8)}-${item.split(":")[2]}`.slice(0, 60),
+            kind: "tile",
+            icon: "save",
+            picture: still(item),
+            on: () => chosen === item,
+            // Not theirs yet: greyed, and still theirs to take with a press.
+            faint: () => opts.holding() !== item,
+            label: () => `${titleOf(item)}${opts.holding() === item ? ", in your hand" : ""}, offered here, not in your bag${showsItems() ? "" : ": shown by its letter while items are off"}`,
+            short: () => titleOf(item),
+            act: pressThing(item)
+          })
+        )
+      );
+    };
+    if (!me) {
+      cardActs = [];
+      offerTiles(offers());
+      return;
+    }
     const itemsOn = () => add({
       id: "bag-items-on",
       icon: "check",
@@ -4481,20 +4547,7 @@ function addBagControls(controls, opts) {
           // An item that does things of its own runs its maker's code, shut away: the second press is their yes.
           label: asking === item ? `Let it run, and hold ${titleOf(item)}` : `Hold ${titleOf(item)}`,
           act: async () => {
-            const wasOff = !showsItems();
-            if (wasOff) setShowsItems(true);
-            taking = item;
-            putAway = false;
-            refresh();
-            let done;
-            try {
-              done = await opts.hold(item, bag.tints(item));
-            } catch {
-              done = { ok: false, said: "That couldn't be taken in hand just now." };
-            }
-            taking = "";
-            asking = !done.ok && /Press Hold again/.test(done.said) ? item : "";
-            say(wasOff ? `Items are on for you again, here and in the next world. ${done.said}` : done.said);
+            say((await holdIt(item)).said);
             refresh();
           }
         });
@@ -4522,17 +4575,13 @@ function addBagControls(controls, opts) {
       if (bag.canChange()) add({ id: "bag-remove", icon: "close", label: `Take ${titleOf(item)} out of my bag`, act: () => change(item, false) });
     } else if (chosen && offers().includes(chosen)) {
       const item = chosen;
-      add({ id: "bag-take", icon: "save", tone: "primary", label: `Put ${titleOf(item)} in my bag`, act: () => change(item, true) });
+      if (holding === item) add(away());
+      else if (bag.canChange()) add({ id: "bag-take", icon: "save", tone: "primary", label: `Put ${titleOf(item)} in my bag`, act: () => change(item, true) });
     }
     cardActs = shown2.slice(firstOfTheirs);
     if (holding && holding !== chosen) add(away());
     const listed = has.slice(0, pages * PAGE);
     for (const item of listed) if (!items.known(item)) void items.describe(item).then((found) => found && soon());
-    const choose = (item) => () => {
-      chosen = chosen === item ? null : item;
-      asking = "";
-      refresh();
-    };
     add(
       ...listed.map(
         (item) => ({
@@ -4545,28 +4594,11 @@ function addBagControls(controls, opts) {
           mark: "bag",
           label: () => `${titleOf(item)}${opts.holding() === item ? ", in your hand" : ""}${showsItems() ? "" : ": shown by its letter while items are off"}`,
           short: () => titleOf(item),
-          act: choose(item)
+          act: pressThing(item)
         })
       )
     );
-    const offered = offers();
-    for (const item of offered) if (!items.known(item)) void items.describe(item).then((found) => found && soon());
-    add(
-      ...offered.map(
-        (item) => ({
-          id: `bag-offer-${item.split(":")[1].slice(0, 8)}-${item.split(":")[2]}`.slice(0, 60),
-          kind: "tile",
-          icon: "save",
-          picture: still(item),
-          on: () => chosen === item,
-          // Not theirs yet: greyed, and still theirs to choose and take.
-          faint: () => true,
-          label: () => `${titleOf(item)}, offered here, not in your bag${showsItems() ? "" : ": shown by its letter while items are off"}`,
-          short: () => titleOf(item),
-          act: choose(item)
-        })
-      )
-    );
+    offerTiles(offers());
     if (has.length > listed.length) {
       add({
         id: "bag-more",
