@@ -8,6 +8,7 @@
 //
 //   - BitLogin stands in here as it answered on the live site: a guest of the family, unlocked, at once; asked to
 //     sign, it signs with the guest's key and adds `["nswp:world", "https://portal.bitblocks.network"]`.
+//   - Until the guest's key has come (late, here), the Bag says it is looking, and never that no bag is kept.
 //   - The room starts the guest's bag with the starter items, by itself, and says so.
 //   - Menu, Bag, Dart blaster, Hold (and the second press that lets its script run): in hand. Close: still in hand.
 //
@@ -61,7 +62,8 @@ addEventListener("message", async (e) => {
   if (e.origin !== SITE || !d || d.nswp !== "nswp-signer") return;
   if (d.t === "state") return say(state(d.id));
   if (d.t === "want") {
-    if (d.guest) { wanted = true; return say(state(d.id, { familyTaken: true, guestTaken: true })); }
+    // The guest's key comes a while after the room is up, as it can on a slow line: the Bag waits for it.
+    if (d.guest) { await new Promise((r) => setTimeout(r, 1500)); wanted = true; return say(state(d.id, { familyTaken: true, guestTaken: true })); }
     return say(state(d.id, { taken: true }));
   }
   if (d.t === "sign" && wanted && d.event && d.event.kind === 37308) {
@@ -136,12 +138,16 @@ try {
   await until(() => room()?.evaluate(() => window.__bitportalTest?.state?.ready === true), 90000);
   await room().evaluate(() => { window.__said = []; window.__bitportalTest.controls.onSay((t) => window.__said.push(t)); });
   const saidNow = () => room().evaluate(() => window.__said.slice());
+  // What the Bag says of itself from the moment the room is up, read as it changes.
+  await room().evaluate(() => { window.__notes = []; setInterval(() => { const n = window.__bitportalTest.controls.view().sections.find((s) => s.id === "bag")?.note ?? ""; if (window.__notes.at(-1) !== n) window.__notes.push(n); }, 100); });
   check("the room is inside the page that keeps the screen", new URL(page.url()).pathname.startsWith("/shell/"), page.url());
 
   // ---- The guest's bag, started by the room, unasked.
   const started = await until(async () => (await saidNow()).find((t) => /^Your bag is started/.test(t)), 30000);
   check("the room starts a new guest's bag with the starter items, and says so", started === "Your bag is started, with 6 things in it. Anyone can see what is in it.", { said: await saidNow(), signed: signed.length });
   check("nothing says it couldn't be signed", !(await saidNow()).some((t) => /couldn't be signed/.test(t)), await saidNow());
+  const notes = await room().evaluate(() => window.__notes.slice());
+  check("while the guest's key is on its way, the Bag says it is looking, never that no bag is kept", notes[0] === "Looking for your bag." && !notes.some((n) => /^No bag is kept|^Sign in to keep a bag/.test(n)), notes);
   const bag = [...kept.values()].find((e) => e.kind === core.BAG_KIND && e.pubkey === GUEST);
   check("the bag reached the relays as BitLogin signed it, marked for this site", !!bag && bag.tags.some((t) => t[0] === "nswp:world" && t[1] === PORTAL) && bag.tags.some((t) => t[0] === "a" && t[1] === COORD), bag ? bag.tags : null);
 
