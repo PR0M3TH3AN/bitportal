@@ -77,6 +77,11 @@ export interface YouOptions {
   phoneCreate?(): void;
   canCreate?(): boolean;
   /**
+   * Whether the sign-in address holds someone here for less than BitPortal asks (`needsMore`): after a phone signed
+   * this device in, or made its account. Nobody here yet, and no guest either: Sign in here is the way on.
+   */
+  needsAllow?(): boolean;
+  /**
    * Who they are signed in as, as the card every world shows at the head of You: their picture, name and key
    * (the kit's `UiCard`). Null for a guest, or someone going about as one.
    */
@@ -102,7 +107,11 @@ export function addYou(o: YouOptions): You {
       const guest = o.guest?.() ?? null;
       // A guest is told who they are first, in BitLogin's words (its docs/guest-accounts.md G8), and that signing in
       // to an account of their own is still there.
-      const who = guest ? ` ${guestNote()} You are ${guestName(guest)} here. Signing in to an account of your own, at ${signInHost()}, is still under You.` : signingIn();
+      const who = guest
+        ? ` ${guestNote()} You are ${guestName(guest)} here. Signing in to an account of your own, at ${signInHost()}, is still under You.`
+        : o.needsAllow?.()
+          ? ` You are signed in at ${signInHost()}, but BitPortal hasn't been allowed what it asks for yet. "Sign in, at ${signInHost()}" shows you what that is.`
+          : signingIn();
       return `How you look is kept here, by ${location.host}, and is the same in every world you go to.${who}${o.door ? ` When you are done, Back takes you to ${o.door.host || "the world you came from"}.` : ""}`;
     },
   });
