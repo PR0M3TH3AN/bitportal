@@ -24,13 +24,13 @@ import {
   musicToHear,
   nextLevel,
   saveFile
-} from "./shared-LW5OWPBZ.js";
+} from "./shared-2V2RNMD7.js";
 import {
   ICONS,
   MARK,
   SHEET_LOOK,
   paintMark
-} from "./shared-5GG3CYRU.js";
+} from "./shared-RN4M3MIB.js";
 import {
   RUN,
   addDeskControls,
@@ -44,10 +44,9 @@ import {
   setAimScale,
   showsModels,
   watchFov
-} from "./shared-JM5U66XR.js";
+} from "./shared-NP2DXEOP.js";
 import {
   FEED_LIMITS,
-  ago,
   createHeldButton,
   loadPicture,
   onChatChange,
@@ -56,7 +55,7 @@ import {
   showsChat,
   showsPictures,
   wrapWords
-} from "./shared-BUBQWMZ2.js";
+} from "./shared-YLJ7GUNA.js";
 import {
   ITEM_BUDGET,
   addBagControls,
@@ -72,7 +71,7 @@ import {
   scriptAllowed,
   setFilesAnywhere,
   showsItems
-} from "./shared-IRRU7GKP.js";
+} from "./shared-PCVDANQC.js";
 import {
   askOwn,
   askWell,
@@ -85,7 +84,7 @@ import {
 import {
   fullscreenAction,
   holdFullscreen
-} from "./shared-4HKQFA2T.js";
+} from "./shared-7NUHTZKJ.js";
 import {
   arrivedSettings,
   askClientForSignIn,
@@ -100,10 +99,10 @@ import {
   savesWait,
   screenNotHere,
   sent
-} from "./shared-3QMBUCPV.js";
+} from "./shared-6DADGTYQ.js";
 
 // packages/sdk/src/three.ts
-import * as THREE23 from "three";
+import * as THREE22 from "three";
 
 // packages/sdk/src/turn.ts
 import * as THREE from "three";
@@ -120,413 +119,8 @@ function turnVisitor(rig, camera, degrees) {
 // packages/sdk/src/console.ts
 import * as THREE3 from "three";
 
-// packages/sdk/src/console-drawing.ts
-var CONSOLE_W = 1024;
-var CONSOLE_H = 640;
-var W = CONSOLE_W;
-var H = CONSOLE_H;
-var TAB_MIN = 52;
-var BUTTON_WITH_LINES = 72;
-function tabLayout(count2) {
-  const n = Math.max(1, count2);
-  const room2 = H - 150;
-  if (room2 / n >= TAB_MIN) return { cols: 1, rows: n, tabH: Math.min(88, room2 / n), colW: 236, left: 284 };
-  const rows = Math.ceil(n / 2);
-  return { cols: 2, rows, tabH: Math.min(88, room2 / rows), colW: 168, left: 384 };
-}
-function pageLines(heights, room2) {
-  const pages = [];
-  let page = [];
-  let used = 0;
-  heights.forEach((h, i) => {
-    if (page.length && used + h > room2) {
-      pages.push(page);
-      page = [];
-      used = 0;
-    }
-    page.push(i);
-    used += h;
-  });
-  if (page.length) pages.push(page);
-  return pages;
-}
-function strokeIcon(g, name, x, y, size) {
-  if (!name) return;
-  g.save();
-  g.translate(x, y);
-  g.scale(size / 24, size / 24);
-  g.lineWidth = 1.7;
-  g.lineCap = "round";
-  g.lineJoin = "round";
-  g.stroke(new Path2D(ICONS[name]));
-  g.restore();
-}
-function fit(g, text, max) {
-  if (g.measureText(text).width <= max) return text;
-  let t = text;
-  while (t.length > 1 && g.measureText(`${t}\u2026`).width > max) t = t.slice(0, -1);
-  return `${t.trimEnd()}\u2026`;
-}
-function wrap(g, text, max, lines) {
-  const out = [];
-  let line = "";
-  for (const word of text.split(/\s+/)) {
-    const next = line ? `${line} ${word}` : word;
-    if (g.measureText(next).width <= max || !line) line = next;
-    else {
-      out.push(line);
-      line = word;
-    }
-  }
-  if (line) out.push(line);
-  if (out.length > lines) {
-    out.length = lines;
-    out[lines - 1] = fit(g, `${out[lines - 1]} \u2026`, max);
-  }
-  return out.map((line2) => fit(g, line2, max));
-}
-var SANS = 'system-ui, "Segoe UI", Roboto, sans-serif';
-var MONO = 'ui-monospace, "SF Mono", Menlo, Consolas, monospace';
-function createConsoleDrawing(controls, opts) {
-  const g = opts.context ?? opts.canvas.getContext("2d");
-  const shown = opts.shown ?? (() => true);
-  let section = "";
-  let aimed = null;
-  let regions = [];
-  let painted = "";
-  let noteNow = "";
-  let linePage = 0;
-  let linePages = 1;
-  let linesFor = "";
-  const faces = /* @__PURE__ */ new Map();
-  const faceOf = (address) => {
-    if (!faces.has(address)) {
-      faces.set(address, null);
-      void loadPicture(address).then((drawn2) => {
-        if (!drawn2) return;
-        faces.set(address, drawn2);
-        painted = "";
-        if (shown()) paint();
-      });
-    }
-    return faces.get(address) ?? null;
-  };
-  const paint = () => {
-    const view = controls.view();
-    const t = view.theme;
-    if (!view.sections.some((s) => s.id === section)) section = view.sections[0]?.id ?? "";
-    const loads = view.loading ? { words: view.loading.words, much: view.loading.fraction === null ? null : Math.floor(view.loading.fraction * 100) } : null;
-    const lit = opts.plain ? null : aimed;
-    const signature = JSON.stringify([view.title, view.address, loads, view.sections, section, lit, t, linePage]);
-    if (signature === painted) return false;
-    painted = signature;
-    const A = rgb(t.accent);
-    const I = rgb(t.ink);
-    const k = Math.min(1.2, t.scale);
-    regions = [];
-    g.clearRect(0, 0, W, H);
-    g.beginPath();
-    g.roundRect(4, 4, W - 8, H - 8, [56, 56, 18, 18]);
-    g.fillStyle = `rgba(${rgb(t.glass)}, 0.86)`;
-    g.fill();
-    g.lineWidth = 3;
-    g.strokeStyle = `rgba(${A}, 0.55)`;
-    g.stroke();
-    const top = g.createLinearGradient(80, 0, W - 80, 0);
-    top.addColorStop(0, `rgba(${A}, 0)`);
-    top.addColorStop(0.5, `rgba(${A}, 1)`);
-    top.addColorStop(1, `rgba(${A}, 0)`);
-    g.fillStyle = top;
-    g.fillRect(80, 4, W - 160, 4);
-    const mark = g.createLinearGradient(0, 30, 0, 96);
-    mark.addColorStop(0, `rgba(${A}, 0.95)`);
-    mark.addColorStop(1, `rgba(${A}, 0.25)`);
-    g.fillStyle = mark;
-    g.beginPath();
-    g.roundRect(40, 30, 44, 60, [22, 22, 4, 4]);
-    g.fill();
-    g.fillStyle = t.ink;
-    g.fillRect(32, 94, 60, 4);
-    g.textAlign = "left";
-    g.textBaseline = "alphabetic";
-    g.font = `650 ${Math.round(38 * k)}px ${SANS}`;
-    g.fillText(fit(g, view.title, W - 300), 112, 62);
-    g.font = `400 ${Math.round(24 * k)}px ${MONO}`;
-    g.fillStyle = `rgba(${I}, 0.66)`;
-    g.fillText(fit(g, view.address, loads ? (W - 300) / 2 - 16 : W - 300), 112, 96);
-    if (loads) {
-      g.font = `500 ${Math.round(24 * k)}px ${SANS}`;
-      g.fillStyle = `rgb(${A})`;
-      g.textAlign = "right";
-      const said = `${loads.words || "Still loading"}${loads.much === null ? "" : `  ${loads.much}%`}`;
-      g.fillText(fit(g, said, (W - 300) / 2 - 16), W - 172, 96);
-      g.textAlign = "left";
-    }
-    const button = (r, draw2) => {
-      regions.push(r);
-      draw2(lit === r.id);
-    };
-    button({ id: "close", x: W - 150, y: 26, w: 116, h: 72, label: "Close", lit: { fill: t.ink, fillAlpha: 0.13, stroke: t.ink, strokeAlpha: 0.9, line: 2, corners: [16, 16, 16, 16] } }, (hot) => {
-      g.beginPath();
-      g.roundRect(W - 150, 26, 116, 72, 16);
-      g.fillStyle = hot ? `rgba(${I}, 0.18)` : `rgba(${I}, 0.05)`;
-      g.fill();
-      g.lineWidth = 2;
-      g.strokeStyle = `rgba(${I}, ${hot ? 0.9 : 0.3})`;
-      g.stroke();
-      g.strokeStyle = t.ink;
-      strokeIcon(g, "exit", W - 150 + 38, 26 + 16, 40);
-    });
-    g.fillStyle = `rgba(${A}, 0.22)`;
-    g.fillRect(28, 122, W - 56, 2);
-    if (loads) {
-      g.fillStyle = `rgba(${A}, ${loads.much === null ? 0.45 : 1})`;
-      g.fillRect(28, 121, (W - 56) * (loads.much === null ? 1 : loads.much / 100), 4);
-    }
-    const tabs = tabLayout(view.sections.length);
-    const tabIcon = Math.min(36, tabs.tabH - 18);
-    view.sections.forEach((s, i) => {
-      const c = tabs.cols === 2 ? Math.floor(i / tabs.rows) : 0;
-      const x = 24 + c * (tabs.colW + 8);
-      const y = 134 + (tabs.cols === 2 ? i % tabs.rows : i) * tabs.tabH;
-      const h = tabs.tabH - 8;
-      const on = s.id === section;
-      button({ id: `tab:${s.id}`, x, y, w: tabs.colW, h, label: s.label, lit: on ? null : { fill: t.accent, fillAlpha: 0.08, stroke: t.accent, strokeAlpha: 0, line: 0, corners: [6, 18, 18, 6] } }, (hot) => {
-        if (on || hot) {
-          g.beginPath();
-          g.roundRect(x, y, tabs.colW, h, [6, 18, 18, 6]);
-          g.fillStyle = `rgba(${A}, ${on ? 0.16 : 0.08})`;
-          g.fill();
-        }
-        if (on) {
-          g.fillStyle = t.accent;
-          g.fillRect(x, y, 5, h);
-        }
-        g.strokeStyle = g.fillStyle = on ? t.accent : hot ? t.ink : `rgba(${I}, 0.72)`;
-        strokeIcon(g, s.icon, x + 16, y + h / 2 - tabIcon / 2, tabIcon);
-        g.font = `${on ? 650 : 500} ${Math.round((tabs.cols === 2 ? 22 : 30) * k)}px ${SANS}`;
-        g.textBaseline = "middle";
-        g.fillText(fit(g, s.label, tabs.colW - tabIcon - 34), x + tabIcon + 26, y + h / 2 + 2);
-        g.textBaseline = "alphabetic";
-      });
-    });
-    const current = view.sections.find((s) => s.id === section);
-    const items = (current?.items ?? []).filter((item) => item.kind !== "line" && item.kind !== "slider");
-    const lines = (current?.items ?? []).filter((item) => item.kind === "line");
-    noteNow = current?.note ?? "";
-    g.font = `400 ${Math.round(24 * k)}px ${SANS}`;
-    const left = tabs.left;
-    const areaW = W - left - 30;
-    const noteLines = noteNow ? wrap(g, noteNow, areaW - 16, 4) : [];
-    const noteH = noteLines.length ? noteLines.length * 32 + 20 : 0;
-    const card = current?.card ?? null;
-    const cardH = card ? card.text ? 162 : 104 : 0;
-    if (card) {
-      const y = 138;
-      g.beginPath();
-      g.roundRect(left, y, areaW, cardH - 12, [22, 22, 8, 8]);
-      g.fillStyle = `rgba(${A}, 0.08)`;
-      g.fill();
-      g.lineWidth = 2;
-      g.strokeStyle = `rgba(${A}, 0.5)`;
-      g.stroke();
-      const face = card.picture ? faceOf(card.picture) : null;
-      const cx = left + 58;
-      const cy = y + 50;
-      g.save();
-      g.beginPath();
-      g.arc(cx, cy, 36, 0, Math.PI * 2);
-      g.closePath();
-      g.fillStyle = card.color || `rgba(${I}, 0.25)`;
-      g.fill();
-      if (face) {
-        g.clip();
-        g.drawImage(face, cx - 36, cy - 36, 72, 72);
-      } else {
-        g.fillStyle = t.glass;
-        g.font = `700 ${Math.round(40 * k)}px ${SANS}`;
-        g.textAlign = "center";
-        g.textBaseline = "middle";
-        g.fillText([...card.title][0]?.toUpperCase() ?? "", cx, cy + 2);
-        g.textAlign = "left";
-        g.textBaseline = "alphabetic";
-      }
-      g.restore();
-      const tx = left + 116;
-      g.font = `650 ${Math.round(32 * k)}px ${SANS}`;
-      g.fillStyle = t.ink;
-      const name = fit(g, card.title, areaW - 300);
-      g.fillText(name, tx, y + 43);
-      if (card.tag) {
-        const nameW = g.measureText(name).width;
-        g.font = `500 ${Math.round(21 * k)}px ${SANS}`;
-        const tagW = g.measureText(card.tag).width + 26;
-        g.beginPath();
-        g.roundRect(tx + nameW + 16, y + 17, tagW, 34, 17);
-        g.lineWidth = 2;
-        g.strokeStyle = card.proven ? `rgba(${A}, 0.9)` : `rgba(${I}, 0.35)`;
-        g.stroke();
-        g.fillStyle = card.proven ? t.accent : `rgba(${I}, 0.8)`;
-        g.fillText(card.tag, tx + nameW + 29, y + 41);
-      }
-      g.font = `400 ${Math.round(22 * k)}px ${card.copy ? MONO : SANS}`;
-      g.fillStyle = `rgba(${I}, 0.7)`;
-      g.fillText(fit(g, [card.sub, ...card.now].join("   "), areaW - 140), tx, y + 78);
-      if (card.text) {
-        g.fillStyle = `rgba(${A}, 0.7)`;
-        g.fillRect(left + 20, y + 96, 3, 48);
-        g.font = `400 ${Math.round(22 * k)}px ${SANS}`;
-        g.fillStyle = `rgba(${I}, 0.9)`;
-        wrap(g, card.text, areaW - 60, 2).forEach((line, i) => g.fillText(line, left + 34, y + 114 + i * 26));
-      }
-    }
-    const lineSize = Math.round(22 * k);
-    const lineTextW = areaW - 44;
-    g.font = `400 ${lineSize}px ${SANS}`;
-    const laid = lines.map((item) => wrap(g, item.label, lineTextW, 99));
-    const lineHs = laid.map((l) => l.length * (lineSize + 4) + 4);
-    const contentTop = 138 + cardH;
-    const contentRoom = H - 14 - noteH - (noteH ? 10 : 0) - contentTop;
-    const columns = (n) => n <= 2 && items.some((item) => item.label.length > 24) ? 1 : n > 8 ? 3 : 2;
-    const grid = (n, withLines) => {
-      let cols2 = columns(n);
-      if (withLines && n <= 3 && n > items.length && cols2 < n) cols2 = n;
-      const rows = n ? Math.ceil(n / cols2) : 0;
-      const free = contentRoom - (rows - 1) * 12;
-      const cellH2 = !rows ? 0 : withLines && lines.length ? Math.min(BUTTON_WITH_LINES, free / rows) : Math.min(96, free / rows);
-      return { cols: cols2, rows, cellH: Math.max(0, cellH2), height: rows ? rows * (cellH2 + 12) : 0 };
-    };
-    const forLines = lines.length > 0;
-    let cells = items.length;
-    let layout = grid(cells, forLines);
-    let pages = [lines.map((_, i) => i)];
-    if (forLines) {
-      const room2 = contentRoom - layout.height - 4;
-      if (lineHs.reduce((a, h) => a + h, 0) > room2) {
-        cells = items.length + 1;
-        layout = grid(cells, true);
-        pages = pageLines(lineHs, contentRoom - layout.height - 4);
-      }
-    }
-    const key = `${section}|${card?.title ?? ""}|${lines.map((l) => l.label).join("|")}`;
-    if (key !== linesFor) {
-      linesFor = key;
-      linePage = 0;
-    }
-    linePages = pages.length;
-    if (linePage >= linePages) linePage = 0;
-    const { cols, cellH } = layout;
-    const evenW = (areaW - (cols - 1) * 14) / cols;
-    const PAGER_W = 150;
-    const shared2 = !!(linePages > 1 && layout.rows === 1 && items.length);
-    const itemW = shared2 ? (areaW - PAGER_W - items.length * 14) / items.length : evenW;
-    const cellAt = (i) => shared2 ? { x: left + i * (itemW + 14), y: contentTop, w: i < items.length ? itemW : PAGER_W } : { x: left + i % cols * (evenW + 14), y: contentTop + Math.floor(i / cols) * (cellH + 12), w: evenW };
-    const pager = linePages > 1 ? { id: "", label: `Page ${linePage + 1} of ${linePages}`, icon: "turn", on: null, tone: "normal", key: "", short: "", kind: "button", color: "", mark: null, faint: false } : null;
-    [...items, ...pager ? [pager] : []].forEach((item, i) => {
-      const { x, y, w: cellW } = cellAt(i);
-      const tone = item.tone === "warn" ? rgb(t.warn) : A;
-      const toneHex = item.tone === "warn" ? t.warn : t.accent;
-      const litLook = { fill: toneHex, fillAlpha: item.tone === "primary" || item.on ? 0.17 : 0.26, stroke: toneHex, strokeAlpha: 1, line: 4, corners: [18, 18, 6, 6] };
-      button({ id: item === pager ? "lines-more" : `act:${item.id}`, x, y, w: cellW, h: cellH, label: item.label, lit: litLook }, (hot) => {
-        g.beginPath();
-        g.roundRect(x, y, cellW, cellH, [18, 18, 6, 6]);
-        g.fillStyle = hot ? `rgba(${tone}, 0.3)` : item.tone === "primary" || item.on ? `rgba(${tone}, 0.16)` : `rgba(${I}, 0.05)`;
-        g.fill();
-        g.lineWidth = hot ? 4 : 2;
-        g.strokeStyle = hot || item.on ? `rgba(${tone}, 1)` : `rgba(${tone}, 0.4)`;
-        g.stroke();
-        g.fillStyle = item.on ? `rgb(${tone})` : `rgba(${I}, 0.22)`;
-        g.fillRect(x + 14, y + cellH - 7, cellW - 28, 3);
-        g.strokeStyle = g.fillStyle = item.tone === "warn" ? t.warn : item.on ? t.accent : t.ink;
-        const iconSize = Math.max(0, Math.min(40, cellH - 30));
-        if (item.kind === "swatch") {
-          const ink = g.fillStyle;
-          g.fillStyle = item.color;
-          g.beginPath();
-          g.roundRect(x + 20, y + (cellH - iconSize) / 2 - 4, iconSize * 0.78, iconSize, [iconSize * 0.39, iconSize * 0.39, 4, 4]);
-          g.fill();
-          g.fillStyle = ink;
-        } else if (item.kind === "tile") {
-          const picture = item.picture?.();
-          const side = Math.min(cellH - 12, iconSize * 1.5);
-          const was = g.globalAlpha;
-          if (item.faint) g.globalAlpha = was * 0.45;
-          if (picture) g.drawImage(picture, x + 10, y + (cellH - side) / 2 - 2, side, side);
-          else strokeIcon(g, item.icon, x + 18, y + (cellH - iconSize) / 2 - 2, iconSize);
-          g.globalAlpha = was;
-          if (item.mark) {
-            const ink = g.strokeStyle;
-            g.strokeStyle = t.accent;
-            strokeIcon(g, item.mark, x + 10 + side - 22, y + (cellH - side) / 2, 22);
-            g.strokeStyle = ink;
-          }
-        } else strokeIcon(g, item.icon, x + 18, y + (cellH - iconSize) / 2 - 2, iconSize);
-        const size = Math.round((cols === 3 || cellW < 240 ? 23 : 28) * k);
-        g.font = `600 ${size}px ${SANS}`;
-        g.textBaseline = "middle";
-        const words = wrap(g, item.label, cellW - iconSize - 44, cellH >= size * 2 + 12 ? 2 : 1);
-        words.forEach((line, n) => g.fillText(line, x + iconSize + 30, y + cellH / 2 - 2 + (n - (words.length - 1) / 2) * (size + 3)));
-        g.textBaseline = "alphabetic";
-      });
-    });
-    if (lines.length) {
-      let y = contentTop + layout.height + 4;
-      for (const i of pages[linePage] ?? []) {
-        const item = lines[i];
-        g.strokeStyle = g.fillStyle = item.on ? t.accent : `rgba(${I}, 0.4)`;
-        strokeIcon(g, item.icon, left + 4, y + 2, Math.min(28, lineSize + 6));
-        g.fillStyle = item.on ? t.ink : `rgba(${I}, 0.6)`;
-        g.font = `${item.on ? 500 : 400} ${lineSize}px ${SANS}`;
-        laid[i].forEach((line, n) => g.fillText(line, left + 40, y + lineSize + n * (lineSize + 4)));
-        y += lineHs[i];
-      }
-    }
-    if (noteLines.length) {
-      const y = H - noteH - 14;
-      g.fillStyle = `rgba(${A}, 0.7)`;
-      g.fillRect(left, y, 3, noteH - 8);
-      g.font = `400 ${Math.round(24 * k)}px ${SANS}`;
-      g.fillStyle = `rgba(${I}, 0.82)`;
-      noteLines.forEach((line, i) => g.fillText(line, left + 16, y + 24 + i * 32));
-    }
-    opts.painted?.(t);
-    return true;
-  };
-  return {
-    get section() {
-      return section;
-    },
-    set section(next) {
-      section = next;
-    },
-    get aimed() {
-      return aimed;
-    },
-    set aimed(next) {
-      aimed = next;
-    },
-    get regions() {
-      return regions;
-    },
-    get linePage() {
-      return linePage;
-    },
-    get linePages() {
-      return linePages;
-    },
-    turnPage() {
-      linePage = (linePage + 1) % Math.max(1, linePages);
-    },
-    paint,
-    again() {
-      painted = "";
-    }
-  };
-}
-
 // packages/sdk/src/console-sheet.ts
 import * as THREE2 from "three";
-import { MENU_LIMITS, menuFileKind } from "@nswp/core";
 
 // packages/sdk/src/menu-drawing.ts
 var S = SHEET_LOOK.text.size;
@@ -618,13 +212,13 @@ function layRows(o, s, scale, inner) {
     const r = run;
     run = null;
     if (r.kind === "swatch") {
-      const W6 = SHEET_LOOK.swatch;
+      const W3 = SHEET_LOOK.swatch;
       const pad = SHEET_LOOK.swatches.pad;
-      const per = Math.max(1, Math.floor((inner - pad[1] * 2 + SHEET_LOOK.swatches.gap[1]) / (W6.width + SHEET_LOOK.swatches.gap[1])));
-      const each = W6.arch[1] + W6.gap + Math.max(0, W6.sill[1] + W6.sillAt) + W6.gap + W6.text * S * scale * LH;
+      const per = Math.max(1, Math.floor((inner - pad[1] * 2 + SHEET_LOOK.swatches.gap[1]) / (W3.width + SHEET_LOOK.swatches.gap[1])));
+      const each = W3.arch[1] + W3.gap + Math.max(0, W3.sill[1] + W3.sillAt) + W3.gap + W3.text * S * scale * LH;
       const rows = Math.ceil(r.items.length / per);
       const box = full({ id: `swatches:${r.items[0].id}`, kind: "swatches", h: pad[0] + rows * each + (rows - 1) * SHEET_LOOK.swatches.gap[0] + pad[2] });
-      r.items.forEach((item, i) => boxes.push({ id: `act:${item.id}`, kind: "swatch", item, x: box.x + pad[1] + i % per * (W6.width + SHEET_LOOK.swatches.gap[1]), y: box.y + pad[0] + Math.floor(i / per) * (each + SHEET_LOOK.swatches.gap[0]), w: W6.width, h: each, lines: [item.label] }));
+      r.items.forEach((item, i) => boxes.push({ id: `act:${item.id}`, kind: "swatch", item, x: box.x + pad[1] + i % per * (W3.width + SHEET_LOOK.swatches.gap[1]), y: box.y + pad[0] + Math.floor(i / per) * (each + SHEET_LOOK.swatches.gap[0]), w: W3.width, h: each, lines: [item.label] }));
     } else {
       const T = SHEET_LOOK.tile;
       const min = two ? SHEET_LOOK.tiles.min : SHEET_LOOK.tiles.narrowMin;
@@ -1130,16 +724,16 @@ function drawBox(g, view, b, o, p) {
       return;
     }
     case "swatch": {
-      const W6 = SHEET_LOOK.swatch;
+      const W3 = SHEET_LOOK.swatch;
       const item = b.item;
       if (o.hollow === b.id) return;
       const color = item.color || "#888888";
-      const ax = b.x + (W6.width - W6.arch[0]) / 2;
+      const ax = b.x + (W3.width - W3.arch[0]) / 2;
       const ay = b.y - (hot ? 2 : 0);
-      const fill = g.createLinearGradient(0, ay, 0, ay + W6.arch[1]);
+      const fill = g.createLinearGradient(0, ay, 0, ay + W3.arch[1]);
       fill.addColorStop(0, color);
       fill.addColorStop(1, `${color}4d`);
-      box(ax, ay, W6.arch[0], W6.arch[1], [W6.corners[0], W6.corners[0], W6.corners[1], W6.corners[1]]);
+      box(ax, ay, W3.arch[0], W3.arch[1], [W3.corners[0], W3.corners[0], W3.corners[1], W3.corners[1]]);
       g.fillStyle = fill;
       g.fill();
       g.strokeStyle = color;
@@ -1151,10 +745,10 @@ function drawBox(g, view, b, o, p) {
         g.stroke();
         g.restore();
       } else g.stroke();
-      g.fillStyle = item.on ? color : ink(W6.sillInk);
-      g.fillRect(b.x + (W6.width - W6.sill[0]) / 2, b.y + W6.arch[1] + W6.gap + W6.sillAt, W6.sill[0], W6.sill[1]);
+      g.fillStyle = item.on ? color : ink(W3.sillInk);
+      g.fillRect(b.x + (W3.width - W3.sill[0]) / 2, b.y + W3.arch[1] + W3.gap + W3.sillAt, W3.sill[0], W3.sill[1]);
       g.textAlign = "center";
-      textAt(item.label, b.x + W6.width / 2, b.y + W6.arch[1] + W6.gap + Math.max(0, W6.sill[1] + W6.sillAt) + W6.gap, font(scale, W6.text), item.on ? ink(1) : ink(W6.ink), false);
+      textAt(item.label, b.x + W3.width / 2, b.y + W3.arch[1] + W3.gap + Math.max(0, W3.sill[1] + W3.sillAt) + W3.gap, font(scale, W3.text), item.on ? ink(1) : ink(W3.ink), false);
       g.textAlign = "left";
       return;
     }
@@ -1461,7 +1055,7 @@ function createMenuDrawing(controls, opts = {}) {
   return d;
 }
 var CHAT_LOOK = { width: 340, header: { pad: [9, 8, 8, 14], tab: 30, gap: 8 }, list: { pad: [10, 14], gap: 7 }, form: { pad: 8, gap: 6, box: 16 * 1.35 + 16 + 2 }, corners: [14, 6, 6, 14], edge: 2 };
-var ago2 = (at) => {
+var ago = (at) => {
   const s = Math.max(0, (Date.now() - at) / 1e3);
   if (s < 60) return "just now";
   if (s < 3600) return `${Math.floor(s / 60)} min ago`;
@@ -1476,22 +1070,22 @@ function layChat(view, side, o) {
   const m = o.measure;
   const C = CHAT_LOOK;
   const width = C.width;
-  const H6 = C.header;
-  const headH = H6.pad[0] + H6.tab + H6.pad[2] + 1;
+  const H3 = C.header;
+  const headH = H3.pad[0] + H3.tab + H3.pad[2] + 1;
   const sides = chatSides(view);
   const tabs = [];
   const bold = font(scale, 1, 650);
   const names = { room: view.chat.unread && side !== "room" ? `Room chat: ${view.chat.unread} new` : "Room chat", letters: view.letters.title, feed: "My public feed" };
-  let tx = 1 + H6.pad[3];
+  let tx = 1 + H3.pad[3];
   if (sides.length > 1) {
     for (const s of sides) {
       const w = 20 + m(names[s], bold);
-      tabs.push({ id: `chat-tab:${s}`, kind: "tab", x: tx, y: H6.pad[0], w, h: H6.tab, lines: [names[s]] });
+      tabs.push({ id: `chat-tab:${s}`, kind: "tab", x: tx, y: H3.pad[0], w, h: H3.tab, lines: [names[s]] });
       tx += w + 4;
     }
   }
   const title = side === "feed" ? view.feed.title : side === "letters" ? view.letters.title : view.chat.title;
-  const close = { id: "chat-close", kind: "close", x: width - 2 - H6.pad[1] - 30, y: H6.pad[0], w: 30, h: 30 };
+  const close = { id: "chat-close", kind: "close", x: width - 2 - H3.pad[1] - 30, y: H3.pad[0], w: 30, h: 30 };
   const inner = width - 2 - 2 * C.list.pad[1];
   const small = font(scale, 0.9);
   const lead = side !== "room" ? wrapWords2(m, side === "feed" ? view.feed.lead : view.letters.lead, small, width - 2 - 28).filter(Boolean) : [];
@@ -1509,7 +1103,7 @@ function layChat(view, side, o) {
   const listTop = feed ? formY + formH + saidH : headH + leadH;
   const listBottom = feed ? o.height - 1 : formY - saidH;
   const LHpx = S * scale * LH;
-  const raw = side === "room" ? view.chat.lines.map((l) => ({ who: l.note ? "" : l.who, text: l.text, small: "", mine: l.mine, note: l.note, color: l.color, faint: false })) : side === "feed" ? [...view.feed.posts].map((p) => ({ who: "", text: p.text, small: p.state === "sending" ? "Sending\u2026" : p.state === "failed" ? "Not sent" : p.state === "removing" ? "Taking it back\u2026" : ago2(p.at), mine: true, note: false, color: "", faint: p.state !== "out" })) : view.letters.lines.map((l) => ({ who: l.mine ? "" : l.who, text: l.text, small: l.state === "sending" ? "Sending\u2026" : l.state === "failed" ? "Not sent" : ago2(l.at), mine: l.mine, note: false, color: "", faint: l.state === "sending" }));
+  const raw = side === "room" ? view.chat.lines.map((l) => ({ who: l.note ? "" : l.who, text: l.text, small: "", mine: l.mine, note: l.note, color: l.color, faint: false })) : side === "feed" ? [...view.feed.posts].map((p) => ({ who: "", text: p.text, small: p.state === "sending" ? "Sending\u2026" : p.state === "failed" ? "Not sent" : p.state === "removing" ? "Taking it back\u2026" : ago(p.at), mine: true, note: false, color: "", faint: p.state !== "out" })) : view.letters.lines.map((l) => ({ who: l.mine ? "" : l.who, text: l.text, small: l.state === "sending" ? "Sending\u2026" : l.state === "failed" ? "Not sent" : ago(l.at), mine: l.mine, note: false, color: "", faint: l.state === "sending" }));
   const laid = raw.map((r) => {
     const f = r.note ? font(scale, 0.93) : font(scale);
     const nameW = r.who ? m(r.who, bold) + 0.45 * S * scale : 0;
@@ -1571,8 +1165,8 @@ function drawChat(g, view, L, o) {
   g.stroke();
   g.fillStyle = acc(1);
   g.fillRect(L.width - C.edge, C.corners[1], C.edge, L.height - C.corners[1] - C.corners[2]);
-  const H6 = C.header;
-  const headH = H6.pad[0] + H6.tab + H6.pad[2];
+  const H3 = C.header;
+  const headH = H3.pad[0] + H3.tab + H3.pad[2];
   const bold = font(scale, 1, 650);
   if (L.tabs.length) {
     for (const t of L.tabs) {
@@ -1595,7 +1189,7 @@ function drawChat(g, view, L, o) {
     g.textBaseline = "middle";
     g.font = bold;
     g.fillStyle = ink(1);
-    g.fillText(L.title, 1 + H6.pad[3], H6.pad[0] + H6.tab / 2);
+    g.fillText(L.title, 1 + H3.pad[3], H3.pad[0] + H3.tab / 2);
   }
   if (o.hot === L.close.id) {
     box(L.close.x, L.close.y, L.close.w, L.close.h, 8);
@@ -1669,6 +1263,9 @@ function chatAt(L, x, y) {
   return null;
 }
 
+// packages/sdk/src/menu-press.ts
+import { MENU_LIMITS, menuFileKind } from "@nswp/core";
+
 // packages/sdk/src/ui/vr-aside.ts
 var VR_ASIDE = ["sign-in", "secure", "wallet", "files", "buy", "allow", "file"];
 var hosts = /* @__PURE__ */ new WeakMap();
@@ -1726,6 +1323,80 @@ function whenScreenGone(panel) {
     };
     setTimeout(() => addEventListener("focus", back), 300);
   });
+}
+
+// packages/sdk/src/menu-press.ts
+function pickFile(controls, item) {
+  const accept = item.accept ?? [];
+  outOfVr(
+    controls,
+    () => {
+      const picker = document.createElement("input");
+      picker.type = "file";
+      picker.accept = accept.map((k) => `${k}/*`).join(",");
+      picker.hidden = true;
+      const done = () => picker.remove();
+      picker.addEventListener("cancel", done);
+      picker.addEventListener("change", () => {
+        const file = picker.files?.[0];
+        done();
+        if (!file) return;
+        const kind = menuFileKind(file.type);
+        if (!kind || !accept.includes(kind)) return controls.say("That kind of file can't go here.");
+        if (file.size > MENU_LIMITS.file) return controls.say("That file is too large to hand over: 64 MB at most.");
+        if (file.size < 1) return controls.say("That file is empty.");
+        controls.run(item.id, void 0, file);
+      });
+      document.body.append(picker);
+      picker.click();
+      return { shown: true, gone: whenScreenGone(false) };
+    },
+    "file"
+  );
+}
+function pressMenu(controls, d, id, o) {
+  const view = controls.view();
+  if (id.startsWith("bar:")) {
+    const key = id.slice(4);
+    if (key.startsWith("tab:")) {
+      if (o.section() === key.slice(4)) return "close";
+      o.setSection(key.slice(4));
+    } else if (key.startsWith("act:")) controls.run(key.slice(4));
+    return;
+  }
+  if (id === "close") return "close";
+  if (id.startsWith("tab:")) return o.setSection(id.slice(4));
+  if (id === "tabs-left" || id === "tabs-right") {
+    d.tabsScroll = Math.max(0, d.tabsScroll + (id === "tabs-left" ? -240 : 240));
+    return;
+  }
+  if (id === "pin") {
+    const here = view.sections.find((x) => x.id === o.section());
+    if (here) controls.setPinned(here.id, !here.pinned);
+    return;
+  }
+  if (!id.startsWith("act:")) return;
+  const item = view.sections.flatMap((x) => x.items).find((i) => i.id === id.slice(4));
+  if (item?.kind === "copy") {
+    const words = item.copy ?? "";
+    void (navigator.clipboard?.writeText(words) ?? Promise.reject(new Error("no clipboard"))).then(
+      () => controls.say("Copied."),
+      () => controls.say(words)
+    );
+  } else if (item?.kind === "field" && o.ask) {
+    void o.ask({ title: `${item.label}: what you type goes to ${view.title}.`, maxLength: MENU_LIMITS.field }).then((text) => {
+      if (text?.trim()) controls.run(item.id, text);
+    });
+  } else if (item?.kind === "slider" && item.slider) {
+    const L = d.sheetLayout;
+    const b = L ? boxAt(L, id, d.rowsScroll) : null;
+    if (b && o.at) {
+      const track = sliderTrack(b, item.slider.text?.() ?? "", o.measure, view.theme.scale || 1);
+      const at = Math.max(0, Math.min(1, (o.at.x - track.left) / Math.max(1, track.wide)));
+      controls.run(item.id, String(Math.round(at * item.slider.max())));
+    }
+  } else if (item?.kind === "file") pickFile(controls, item);
+  else controls.run(id.slice(4));
 }
 
 // packages/sdk/src/console-sheet.ts
@@ -1898,34 +1569,6 @@ function createSheetMenu(controls, opts) {
       if (trouble) controls.say(trouble);
     });
   };
-  const pickFile = (item) => {
-    const accept = item.accept ?? [];
-    outOfVr(
-      controls,
-      () => {
-        const picker = document.createElement("input");
-        picker.type = "file";
-        picker.accept = accept.map((k) => `${k}/*`).join(",");
-        picker.hidden = true;
-        const done = () => picker.remove();
-        picker.addEventListener("cancel", done);
-        picker.addEventListener("change", () => {
-          const file = picker.files?.[0];
-          done();
-          if (!file) return;
-          const kind = menuFileKind(file.type);
-          if (!kind || !accept.includes(kind)) return controls.say("That kind of file can't go here.");
-          if (file.size > MENU_LIMITS.file) return controls.say("That file is too large to hand over: 64 MB at most.");
-          if (file.size < 1) return controls.say("That file is empty.");
-          controls.run(item.id, void 0, file);
-        });
-        document.body.append(picker);
-        picker.click();
-        return { shown: true, gone: whenScreenGone(false) };
-      },
-      "file"
-    );
-  };
   const s = {
     root,
     get section() {
@@ -2003,55 +1646,23 @@ function createSheetMenu(controls, opts) {
     },
     press(hit) {
       const d = drawing();
-      const view = controls.view();
-      if (hit.startsWith("bar:")) {
-        const id2 = hit.slice(4);
-        if (id2.startsWith("tab:")) {
-          if (s.section === id2.slice(4)) return "close";
-          s.section = id2.slice(4);
-        } else if (id2.startsWith("act:")) controls.run(id2.slice(4));
-        s.paint(mount);
-        return;
-      }
       if (hit.startsWith("chat:")) {
-        const id2 = hit.slice(5);
-        if (id2.startsWith("chat-tab:")) chatSide = id2.slice(9);
-        else if (id2 === "chat-close") chatSide = null;
-        else if (id2 === "chat-write") writeInChat();
+        const id = hit.slice(5);
+        if (id.startsWith("chat-tab:")) chatSide = id.slice(9);
+        else if (id === "chat-close") chatSide = null;
+        else if (id === "chat-write") writeInChat();
         if (chatSide === "feed") controls.feed.opened();
         s.paint(mount);
         return;
       }
-      const id = hit.startsWith("sheet:") ? hit.slice(6) : hit;
-      if (id === "close") return "close";
-      if (id.startsWith("tab:")) s.section = id.slice(4);
-      else if (id === "tabs-left" || id === "tabs-right") d.tabsScroll += id === "tabs-left" ? -240 : 240;
-      else if (id === "pin") {
-        const here = view.sections.find((x) => x.id === s.section);
-        if (here) controls.setPinned(here.id, !here.pinned);
-      } else if (id.startsWith("act:")) {
-        const item = view.sections.flatMap((x) => x.items).find((i) => i.id === id.slice(4));
-        if (item?.kind === "copy") {
-          const words = item.copy ?? "";
-          void (navigator.clipboard?.writeText(words) ?? Promise.reject(new Error("no clipboard"))).then(
-            () => controls.say("Copied."),
-            () => controls.say(words)
-          );
-        } else if (item?.kind === "field" && opts.ask) {
-          void opts.ask({ title: `${item.label}: what you type goes to ${view.title}.`, maxLength: MENU_LIMITS.field }).then((text) => {
-            if (text?.trim()) controls.run(item.id, text);
-          });
-        } else if (item?.kind === "slider" && item.slider) {
-          const L = d.sheetLayout;
-          const b = L ? boxAt(L, id, d.rowsScroll) : null;
-          if (b) {
-            const track = sliderTrack(b, item.slider.text?.() ?? "", measure, view.theme.scale || 1);
-            const at = Math.max(0, Math.min(1, (lastPoint.x - track.left) / Math.max(1, track.wide)));
-            controls.run(item.id, String(Math.round(at * item.slider.max())));
-          }
-        } else if (item?.kind === "file") pickFile(item);
-        else controls.run(id.slice(4));
-      }
+      const said = pressMenu(controls, d, hit.startsWith("sheet:") ? hit.slice(6) : hit, {
+        at: lastPoint,
+        ...opts.ask ? { ask: opts.ask } : {},
+        measure,
+        section: () => s.section,
+        setSection: (id) => s.section = id
+      });
+      if (said === "close") return "close";
       s.paint(mount);
     },
     update(dt, session, next, presence) {
@@ -2169,60 +1780,15 @@ function createSheetMenu(controls, opts) {
   return s;
 }
 
-// packages/sdk/src/ui/sheet-asked.ts
-var sheetAsked = () => {
-  try {
-    return new URLSearchParams(globalThis.location?.search ?? "").get("menu") === "sheet";
-  } catch {
-    return false;
-  }
-};
-
 // packages/sdk/src/console.ts
-var W2 = CONSOLE_W;
-var H2 = CONSOLE_H;
 var MENU_ORDER2 = 30;
-var FLOAT_W = 0.84;
-var WRIST_W = 0.36;
-var ASPECT = H2 / W2;
-function holoMaterial(map) {
-  return new THREE3.ShaderMaterial({
-    transparent: true,
-    depthTest: false,
-    side: THREE3.DoubleSide,
-    uniforms: { map: { value: map }, uOpen: { value: 1 }, uTime: { value: 0 }, uAccent: { value: new THREE3.Color() }, uLines: { value: 1 } },
-    vertexShader: "varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }",
-    fragmentShader: `uniform sampler2D map; uniform float uOpen; uniform float uTime; uniform vec3 uAccent; uniform float uLines; varying vec2 vUv;
-      void main(){
-        if (vUv.y > uOpen) discard;
-        vec4 c = texture2D(map, vUv);
-        float lines = 1.0 - uLines * 0.05 * (0.5 + 0.5 * sin(vUv.y * 420.0 - uTime * 1.2));
-        float lead = (1.0 - step(0.999, uOpen)) * smoothstep(0.03, 0.0, uOpen - vUv.y);
-        gl_FragColor = vec4(c.rgb * lines + uAccent * lead, max(c.a, lead * 0.9));
-        #include <colorspace_fragment>
-      }`
-  });
-}
 function createConsole(controls, opts) {
   const group = new THREE3.Group();
   group.name = "nswp-console";
   group.visible = false;
-  const sm = opts.sheet ?? sheetAsked() ? createSheetMenu(controls, { menuOrder: MENU_ORDER2, motion: () => controls.theme.motion, shown: () => group.visible, ...opts.ask ? { ask: opts.ask } : {}, open: () => setOpen(true, "floating") }) : null;
-  if (sm) {
-    sm.root.visible = false;
-    group.add(sm.root);
-  }
-  const canvas = document.createElement("canvas");
-  canvas.width = W2;
-  canvas.height = H2;
-  const texture = new THREE3.CanvasTexture(canvas);
-  texture.colorSpace = THREE3.SRGBColorSpace;
-  texture.anisotropy = 4;
-  const material = holoMaterial(texture);
-  const panel = new THREE3.Mesh(new THREE3.PlaneGeometry(1, ASPECT), material);
-  panel.renderOrder = MENU_ORDER2;
-  panel.visible = false;
-  group.add(panel);
+  const sm = createSheetMenu(controls, { menuOrder: MENU_ORDER2, motion: () => controls.theme.motion, shown: () => group.visible, ...opts.ask ? { ask: opts.ask } : {}, open: () => setOpen(true, "floating") });
+  sm.root.visible = false;
+  group.add(sm.root);
   const openerCanvas = document.createElement("canvas");
   openerCanvas.width = 256;
   openerCanvas.height = 300;
@@ -2231,25 +1797,15 @@ function createConsole(controls, opts) {
   const opener = new THREE3.Mesh(new THREE3.PlaneGeometry(0.15, 0.15 * 300 / 256), new THREE3.MeshBasicMaterial({ map: openerTexture, transparent: true, depthTest: false }));
   opener.renderOrder = MENU_ORDER2;
   group.add(opener);
-  const d = createConsoleDrawing(controls, {
-    canvas,
-    shown: () => group.visible,
-    painted: (t) => {
-      texture.needsUpdate = true;
-      material.uniforms.uAccent.value.set(t.accent);
-      material.uniforms.uLines.value = t.motion ? 1 : 0;
-    }
-  });
-  const paint = () => void d.paint();
   let open = false;
   let mount = "floating";
   let unfold = 1;
-  let clock = 0;
   let sinceRead = 0;
   let placed = false;
   let settling = false;
   let wristFor = 0;
   let wristAway = 0;
+  let openerAimed = false;
   const paintOpener = (hot) => {
     const t = controls.theme;
     const c = openerCanvas.getContext("2d");
@@ -2279,8 +1835,7 @@ function createConsole(controls, opts) {
   const toHand = new THREE3.Vector3();
   controls.onSignal((name) => {
     if (!name.startsWith("show:") || !opts.renderer.xr.isPresenting) return;
-    d.section = name.slice(5);
-    if (sm) sm.section = name.slice(5);
+    sm.section = name.slice(5);
     setOpen(true, "floating");
   });
   const setOpen = (next, where = "floating") => {
@@ -2289,24 +1844,16 @@ function createConsole(controls, opts) {
     open = next;
     mount = where;
     placed = false;
-    d.aimed = null;
+    openerAimed = false;
     unfold = controls.theme.motion && next ? 0 : 1;
-    panel.visible = next && !sm;
-    if (sm) {
-      sm.root.visible = next;
-      sm.aim(null);
-    }
+    sm.root.visible = next;
+    sm.aim(null);
     opener.visible = !next;
-    if (next) {
-      d.again();
-      if (sm) sm.paint(where);
-      else paint();
-    }
+    if (next) sm.paint(where);
   };
   const stop = controls.subscribe(() => {
-    d.again();
-    if (sm && open) sm.paint(mount);
-    paintOpener(d.aimed === "open");
+    if (open) sm.paint(mount);
+    paintOpener(openerAimed);
   });
   void stop;
   paintOpener(false);
@@ -2316,53 +1863,32 @@ function createConsole(controls, opts) {
       return open;
     },
     get scrolling() {
-      return !!sm && open && sm.holding;
+      return open && sm.holding;
     },
-    ...sm ? { sheet: { whereIs: (label) => sm.whereIs(label), get state() {
-      return sm.state;
-    } } } : {},
+    sheet: {
+      whereIs: (label) => sm.whereIs(label),
+      get state() {
+        return sm.state;
+      }
+    },
     setOpen: (next) => setOpen(next, "floating"),
     pick(raycaster) {
       if (!group.visible) return null;
       if (!open) return opener.visible && raycaster.intersectObject(opener, false).length ? "open" : null;
-      if (sm) return sm.pick(raycaster);
-      const hit = raycaster.intersectObject(panel, false)[0];
-      if (!hit?.uv) return null;
-      const x = hit.uv.x * W2;
-      const y = (1 - hit.uv.y) * H2;
-      return d.regions.find((r) => x >= r.x && x <= r.x + r.w && y >= r.y && y <= r.y + r.h)?.id ?? "pane";
+      return sm.pick(raycaster);
     },
     aim(hit) {
-      if (sm && open) return sm.aim(hit);
-      const next = hit === "pane" ? null : hit;
-      if (next === d.aimed) return;
-      d.aimed = next;
-      if (open) paint();
-      else paintOpener(d.aimed === "open");
+      if (open) return sm.aim(hit);
+      const next = hit === "open";
+      if (next === openerAimed) return;
+      openerAimed = next;
+      paintOpener(openerAimed);
     },
     press(hit) {
       if (hit === "open") return setOpen(true, "floating");
-      if (sm && open) {
-        if (hit === "pane") return;
-        if (sm.press(hit) === "close") setOpen(false, mount);
-        sinceRead = 1;
-        return;
-      }
-      if (hit === "close") return setOpen(false, mount);
-      if (hit.startsWith("tab:")) {
-        d.section = hit.slice(4);
-        paint();
-        return;
-      }
-      if (hit === "lines-more") {
-        d.turnPage();
-        paint();
-        return;
-      }
-      if (hit.startsWith("act:")) {
-        controls.run(hit.slice(4));
-        sinceRead = 1;
-      }
+      if (!open || hit === "pane") return;
+      if (sm.press(hit) === "close") setOpen(false, mount);
+      sinceRead = 1;
     },
     update(dt, camera, presenting) {
       if (!presenting) {
@@ -2372,7 +1898,6 @@ function createConsole(controls, opts) {
         }
         return;
       }
-      clock += dt;
       camera.getWorldPosition(head);
       camera.getWorldDirection(facing2);
       const t = controls.theme;
@@ -2399,7 +1924,6 @@ function createConsole(controls, opts) {
         if (!placed) group.position.copy(want);
         else group.position.lerp(want, Math.min(1, dt * 14));
         placed = true;
-        panel.scale.setScalar(WRIST_W);
         group.lookAt(head);
       } else {
         const reach = open ? 1.05 : 0.75;
@@ -2417,11 +1941,10 @@ function createConsole(controls, opts) {
             if (group.position.distanceTo(want) < 0.02) settling = false;
           }
         }
-        panel.scale.setScalar(FLOAT_W);
         group.rotation.set(0, Math.atan2(head.x - group.position.x, head.z - group.position.z), 0);
       }
       group.visible = true;
-      if (open && sm) {
+      if (open) {
         unfold = Math.min(1, unfold + dt * 4.5);
         sm.root.scale.set(1, t.motion ? 0.2 + 0.8 * (1 - (1 - unfold) ** 2) : 1, 1);
         sm.update(dt, opts.renderer.xr.getSession(), mount, presence);
@@ -2429,38 +1952,14 @@ function createConsole(controls, opts) {
           sinceRead = 0;
           sm.paint(mount);
         }
-      } else if (open) {
-        unfold = Math.min(1, unfold + dt * 4.5);
-        material.uniforms.uOpen.value = unfold;
-        material.uniforms.uTime.value = t.motion ? clock : 0;
-        if ((sinceRead += dt) > 0.3) {
-          sinceRead = 0;
-          paint();
-        }
       } else {
         opener.visible = presence === "full" || presence === "quiet" && !tracked;
-        opener.scale.setScalar((presence === "quiet" ? 0.7 : 1) * (d.aimed === "open" ? 1.1 : 1));
+        opener.scale.setScalar((presence === "quiet" ? 0.7 : 1) * (openerAimed ? 1.1 : 1));
       }
     },
     describe() {
-      if (sm) {
-        const said = sm.describe();
-        return { showing: group.visible, open, mount, section: open ? said.section : "", sections: open ? said.sections : [], buttons: open ? said.buttons : opener.visible ? ["Menu"] : [], lines: open ? said.lines : [], linesPage: { page: open ? 1 : 0, pages: open ? 1 : 0 }, note: open ? said.note : "", card: open ? said.card : "" };
-      }
-      const view = controls.view();
-      const current = view.sections.find((s) => s.id === d.section) ?? view.sections[0];
-      return {
-        showing: group.visible,
-        open,
-        mount,
-        section: open ? current?.id ?? "" : "",
-        sections: open ? view.sections.map((s) => s.label) : [],
-        buttons: open ? [...current?.items.filter((i) => i.kind !== "line" && i.kind !== "slider").map((i) => i.label) ?? [], ...d.linePages > 1 ? [`Page ${d.linePage + 1} of ${d.linePages}`] : []] : opener.visible ? ["Menu"] : [],
-        lines: open ? current?.items.filter((i) => i.kind === "line").map((i) => i.label) ?? [] : [],
-        linesPage: { page: open ? d.linePage + 1 : 0, pages: open ? d.linePages : 0 },
-        note: open ? current?.note ?? "" : "",
-        card: open ? current?.card?.title ?? "" : ""
-      };
+      const said = sm.describe();
+      return { showing: group.visible, open, mount, section: open ? said.section : "", sections: open ? said.sections : [], buttons: open ? said.buttons : opener.visible ? ["Menu"] : [], lines: open ? said.lines : [], linesPage: { page: open ? 1 : 0, pages: open ? 1 : 0 }, note: open ? said.note : "", card: open ? said.card : "" };
     },
     pressLabelled(label) {
       if (!open) {
@@ -2468,18 +1967,11 @@ function createConsole(controls, opts) {
         con.press("open");
         return true;
       }
-      if (sm) {
-        if (label === "Close") {
-          setOpen(false, mount);
-          return true;
-        }
-        return sm.pressLabelled(label);
+      if (label === "Close") {
+        setOpen(false, mount);
+        return true;
       }
-      paint();
-      const region = d.regions.find((r) => r.label === label);
-      if (!region) return false;
-      con.press(region.id);
-      return true;
+      return sm.pressLabelled(label);
     }
   };
   return con;
@@ -4448,9 +3940,9 @@ function createWorldSigner(opts) {
       if (state !== "unlocked" || !frame || !more.includes("messages") || !isHex644(to) || !words) return Promise.resolve(null);
       return askAbout({ t: "seal", id: `m${++n}`, to, text: words }, (reply) => reply.t === "sealed" && isSealAsked(reply, { pubkey, to, text: words }) ? { message: reply.message, seals: reply.seals } : null);
     },
-    unwrap(wrap2) {
-      if (state !== "unlocked" || !frame || !more.includes("messages") || !looksLikeWrap(wrap2, pubkey ?? "")) return Promise.resolve(null);
-      return askAbout({ t: "unwrap", id: `m${++n}`, event: wrap2 }, (reply) => reply.t === "message" && (reply.message.from === pubkey || reply.message.to.includes(pubkey ?? "")) ? reply.message : null);
+    unwrap(wrap) {
+      if (state !== "unlocked" || !frame || !more.includes("messages") || !looksLikeWrap(wrap, pubkey ?? "")) return Promise.resolve(null);
+      return askAbout({ t: "unwrap", id: `m${++n}`, event: wrap }, (reply) => reply.t === "message" && (reply.message.from === pubkey || reply.message.to.includes(pubkey ?? "")) ? reply.message : null);
     },
     reach(relays) {
       if (state !== "unlocked" || !frame || !more.includes("messages")) return Promise.resolve(null);
@@ -5166,35 +4658,35 @@ function nearest(color, palette) {
   return best.clone();
 }
 function buildHead(b, look, main, accent, omit) {
-  let fit2;
+  let fit;
   const shade = (row) => ({ color: main, shade: 0.85 + row * 0.1 });
   switch (look.head) {
     case "square":
       b.box([0.24, 0.24, 0.24], [0, 0, 0], { color: main, bevel: 0.03, panel: { margin: 0.045, depth: 0.012, faces: "x+ x- z+ y+" } });
-      fit2 = { front: 0.12, top: 0.12, half: 0.085 };
+      fit = { front: 0.12, top: 0.12, half: 0.085 };
       break;
     case "tall":
       b.lathe([[5e-4, -0.14], [0.09, -0.13], [0.115, -0.02], [0.105, 0.14], [0.06, 0.2], [5e-4, 0.21]], [0, 0, 0], 6, shade);
-      fit2 = { front: 0.098, top: 0.21, half: 0.058 };
+      fit = { front: 0.098, top: 0.21, half: 0.058 };
       break;
     case "wedge":
       b.lathe([[5e-4, -0.12], [0.17, -0.1], [0.18, 0.09], [5e-4, 0.12]], [0, 0, 0], 3, shade, { turn: Math.PI / 2 });
-      fit2 = { front: 0.088, top: 0.12, half: 0.11 };
+      fit = { front: 0.088, top: 0.12, half: 0.11 };
       break;
     case "flat":
       b.lathe([[5e-4, -0.085], [0.15, -0.06], [0.165, 0.03], [0.09, 0.085], [5e-4, 0.09]], [0, 0, 0], 10, shade);
-      fit2 = { front: 0.152, top: 0.09, half: 0.09 };
+      fit = { front: 0.152, top: 0.09, half: 0.09 };
       break;
     case "faceted":
       b.lathe([[5e-4, -0.15], [0.1, -0.07], [0.14, 0.03], [0.08, 0.13], [5e-4, 0.165]], [0, 0, 0], 5, (row) => ({ color: main, shade: 0.8 + row * 0.16 }), { turn: Math.PI / 10 });
-      fit2 = { front: 0.108, top: 0.165, half: 0.064 };
+      fit = { front: 0.108, top: 0.165, half: 0.064 };
       break;
     default:
       b.lathe([[5e-4, -0.135], [0.07, -0.125], [0.118, -0.05], [0.13, 0.02], [0.112, 0.085], [0.06, 0.128], [5e-4, 0.14]], [0, 0, 0], 8, shade, { turn: Math.PI / 8 });
-      fit2 = { front: 0.122, top: 0.14, half: 0.075 };
+      fit = { front: 0.122, top: 0.14, half: 0.075 };
   }
   b.lathe([[0.06, -0.135], [0.075, -0.125]], [0, 0, 0], 8, () => ({ glow: 0.8 }), { turn: Math.PI / 8 });
-  const { front, half } = fit2;
+  const { front, half } = fit;
   const tallFace = look.face === "tee" || look.face === "wide";
   b.box([half * 2 + 0.03, tallFace ? 0.13 : 0.085, 0.03], [0, tallFace ? 0 : 0.02, -(front - 6e-3)], { color: DARK, bevel: 8e-3 });
   const z = -(front + 95e-4);
@@ -5222,11 +4714,11 @@ function buildHead(b, look, main, accent, omit) {
       lit(half * 1.9, 0.04, 0, 0.02);
   }
   if (omit.has("accessory")) return;
-  const t = fit2.top;
+  const t = fit.top;
   switch (look.accessory) {
     case "antenna":
-      b.lathe([[0.012, t - 0.03], [6e-3, t + 0.2]], [fit2.half * 0.8, 0, 0.02], 4, () => ({ color: accent }));
-      b.box([0.024, 0.024, 0.024], [fit2.half * 0.8, t + 0.21, 0.02], { glow: 1 });
+      b.lathe([[0.012, t - 0.03], [6e-3, t + 0.2]], [fit.half * 0.8, 0, 0.02], 4, () => ({ color: accent }));
+      b.box([0.024, 0.024, 0.024], [fit.half * 0.8, t + 0.21, 0.02], { glow: 1 });
       break;
     case "halo":
       b.lathe([[0.13, t + 0.08], [0.165, t + 0.08], [0.165, t + 0.098], [0.13, t + 0.098], [0.13, t + 0.08]], [0, 0, 0], 12, () => ({ glow: 1 }));
@@ -5240,8 +4732,8 @@ function buildHead(b, look, main, accent, omit) {
       break;
     case "fins":
       for (const side of [-1, 1]) {
-        b.box([0.016, 0.13, 0.1], [side * (fit2.half + 0.068), 0.035, 0.02], { color: accent, bevel: 5e-3 });
-        b.box([8e-3, 0.11, 0.012], [side * (fit2.half + 0.078), 0.035, 0.066], { glow: 1 });
+        b.box([0.016, 0.13, 0.1], [side * (fit.half + 0.068), 0.035, 0.02], { color: accent, bevel: 5e-3 });
+        b.box([8e-3, 0.11, 0.012], [side * (fit.half + 0.078), 0.035, 0.066], { glow: 1 });
       }
       break;
   }
@@ -7827,8 +7319,8 @@ function createPresence(d) {
 }
 
 // packages/sdk/src/room-controls.ts
-import * as THREE13 from "three";
-import { CHAT_LIMITS, cleanLightningAddress, DEFAULT_RELAYS as DEFAULT_RELAYS7, guestName, DELETION_KIND, encodeNpub as encodeNpub3, shortNpub as shortNpub6, verifyEvent as verifyEvent6 } from "@nswp/core";
+import * as THREE12 from "three";
+import { cleanLightningAddress, DEFAULT_RELAYS as DEFAULT_RELAYS7, guestName, DELETION_KIND, encodeNpub as encodeNpub3, shortNpub as shortNpub6, verifyEvent as verifyEvent6 } from "@nswp/core";
 
 // packages/sdk/src/messages.ts
 import { DEFAULT_RELAYS as DEFAULT_RELAYS6, isHex64 as isHex645, looksLikeWrap as looksLikeWrap2, MESSAGE_RELAYS_KIND, publishEvent as publishEvent4, queryRelays as queryRelays5, readMessageRelays, readRelayList, RELAY_LIST_KIND, WRAP_KIND, wrapSeal, writtenWith } from "@nswp/core";
@@ -7923,9 +7415,9 @@ function createMessages(opts) {
     if (hand.pubkey() !== me) return;
     if (got) learnFrom(got.relays, now());
     const wraps = (got?.events ?? []).filter((e) => !tried.has(e.id) && looksLikeWrap2(e, me)).slice(0, MOST2);
-    for (const wrap2 of wraps) {
-      tried.add(wrap2.id);
-      const message = await hand.open(wrap2).catch(() => null);
+    for (const wrap of wraps) {
+      tried.add(wrap.id);
+      const message = await hand.open(wrap).catch(() => null);
       if (hand.pubkey() !== me) return;
       if (!message || read.has(message.id)) continue;
       read.set(message.id, message);
@@ -8036,12 +7528,7 @@ function createMessages(opts) {
 }
 
 // packages/sdk/src/messaging.ts
-import { shortNpub as shortNpub5, MESSAGE_LIMITS } from "@nswp/core";
-import * as THREE12 from "three";
-var W3 = 768;
-var H3 = 900;
-var LEAD = 130;
-var WRITE = 100;
+import { shortNpub as shortNpub5 } from "@nswp/core";
 function addMessagingControls(controls, opts) {
   const { hand, profiles } = opts;
   const m = hand.messages;
@@ -8052,121 +7539,6 @@ function addMessagingControls(controls, opts) {
   let fetching = false;
   const nameOf = (pubkey) => profiles.get(pubkey)?.name || shortNpub5(pubkey);
   const say = (text) => controls.say(text);
-  const inHeadset = () => !!opts.presenting?.() && !!opts.panels && !sheetAsked();
-  let panel = null;
-  const closePanel = () => {
-    const was = panel;
-    panel = null;
-    was?.texture.dispose();
-    was?.panel.close();
-  };
-  const drawPanel = () => {
-    if (!panel) return;
-    const view = controls.letters.view();
-    if (!view.ready) return closePanel();
-    const stamp2 = `${view.version}:${Math.floor(Date.now() / 6e4)}:${view.title}`;
-    if (stamp2 === panel.drawn) return;
-    panel.drawn = stamp2;
-    const t = controls.theme;
-    const g = panel.canvas.getContext("2d");
-    g.fillStyle = t.glass;
-    g.fillRect(0, 0, W3, H3);
-    g.textBaseline = "middle";
-    g.textAlign = "left";
-    const measure = (text) => g.measureText(text).width;
-    g.fillStyle = t.ink;
-    g.globalAlpha = 0.72;
-    g.font = "27px system-ui, sans-serif";
-    wrapWords(view.lead, measure, W3 - 56, 3).forEach((row, r) => g.fillText(row, 28, 26 + r * 33));
-    g.globalAlpha = 1;
-    const top = H3 - WRITE;
-    g.strokeStyle = t.accent;
-    g.lineWidth = 3;
-    g.fillStyle = `rgba(${rgb(t.accent)}, 0.16)`;
-    g.beginPath();
-    g.roundRect(20, top + 8, W3 - 40, WRITE - 24, 22);
-    g.fill();
-    g.stroke();
-    g.font = "600 34px system-ui, sans-serif";
-    g.fillStyle = t.ink;
-    g.textAlign = "center";
-    g.fillText(wrapWords(`Write to ${view.with}`, measure, W3 - 80, 1)[0] ?? "Write", W3 / 2, top + 8 + (WRITE - 24) / 2);
-    g.textAlign = "left";
-    const ROW = 40;
-    const nowSec = Math.floor(Date.now() / 1e3);
-    let y = top - 12;
-    if (view.said) {
-      g.font = "italic 28px system-ui, sans-serif";
-      g.fillStyle = t.warn;
-      const rows = wrapWords(view.said, measure, W3 - 56, 2);
-      y -= rows.length * ROW;
-      rows.forEach((row, r) => g.fillText(row, 28, y + ROW * (r + 0.5)));
-    }
-    if (!view.lines.length) {
-      g.font = "italic 30px system-ui, sans-serif";
-      g.fillStyle = t.ink;
-      g.globalAlpha = 0.7;
-      wrapWords(`Nothing yet. What you write here is for ${view.with} alone.`, measure, W3 - 56, 3).forEach((row, r) => g.fillText(row, 28, LEAD + ROW * (r + 0.5)));
-      g.globalAlpha = 1;
-    }
-    for (let i = view.lines.length - 1; i >= 0; i--) {
-      const line = view.lines[i];
-      g.font = "32px system-ui, sans-serif";
-      const rows = line.text.split("\n").flatMap((part) => wrapWords(part, measure, W3 - 56, 6)).slice(0, 8);
-      const tall = (rows.length + 1) * ROW + 10;
-      if (y - tall < LEAD) break;
-      y -= tall;
-      g.font = "600 26px system-ui, sans-serif";
-      g.fillStyle = line.mine ? t.accent : t.ink;
-      g.globalAlpha = line.state === "failed" ? 1 : 0.75;
-      if (line.state === "failed") g.fillStyle = t.warn;
-      g.fillText(`${line.mine ? "You" : line.who}  \xB7  ${line.state === "sending" ? "Sending\u2026" : line.state === "failed" ? "Not sent" : ago(line.at, nowSec)}`, 28, y + ROW * 0.5);
-      g.font = "32px system-ui, sans-serif";
-      g.fillStyle = t.ink;
-      g.globalAlpha = line.state === "sending" ? 0.6 : 1;
-      rows.forEach((row, r) => g.fillText(row, 28, y + ROW * (r + 1.5)));
-      g.globalAlpha = 1;
-    }
-    panel.texture.needsUpdate = true;
-    controls.letters.seen();
-  };
-  const openPanel = () => {
-    if (!opts.panels || panel) return;
-    const canvas = document.createElement("canvas");
-    canvas.width = W3;
-    canvas.height = H3;
-    const texture = new THREE12.CanvasTexture(canvas);
-    texture.colorSpace = THREE12.SRGBColorSpace;
-    try {
-      const made2 = opts.panels.open(
-        {
-          kind: "custom",
-          title: controls.letters.view().title,
-          texture,
-          aspect: W3 / H3,
-          onPress: (_x, y) => {
-            if (y < (H3 - WRITE) / H3 || !opts.panels) return;
-            const view = controls.letters.view();
-            void opts.panels.keyboard.ask({ title: `Write to ${view.with}. Only they can read it. Done sends it.`, maxLength: MESSAGE_LIMITS.chars, multiline: true }).then((text) => {
-              const trouble = text ? controls.letters.send(text) : null;
-              if (trouble) say(trouble);
-            });
-          },
-          onClose: () => {
-            if (panel?.texture === texture) panel = null;
-            texture.dispose();
-          }
-        },
-        { id: "private-messages", keep: false, place: { width: 0.46 }, pin: [-0.46, -0.04, -0.8] }
-      );
-      panel = { panel: made2, canvas, texture, drawn: "" };
-      drawPanel();
-    } catch (err) {
-      texture.dispose();
-      say(err instanceof Error ? err.message.replace(/^nswp-sdk: /, "") : "The conversation couldn't be opened.");
-    }
-  };
-  controls.subscribe(drawPanel);
   const open = (pubkey) => {
     withWhom = pubkey;
     void profiles.fetch([pubkey]);
@@ -8176,10 +7548,7 @@ function addMessagingControls(controls, opts) {
       send: (text) => m.send(pubkey, text, profiles.get(pubkey)?.name ?? ""),
       seen: () => m.seen(pubkey)
     });
-    if (inHeadset()) {
-      closePanel();
-      openPanel();
-    } else controls.signal("open:letters");
+    controls.signal("open:letters");
     refresh();
   };
   const write = (pubkey) => {
@@ -8199,7 +7568,6 @@ function addMessagingControls(controls, opts) {
       withWhom = null;
       requests = false;
       controls.letters.detach();
-      closePanel();
     }
     const allowed = !!me && hand.allowed();
     if (allowed && m.state() === "off" && !fetching) {
@@ -8376,7 +7744,7 @@ function addRoomControls(controls, presence, opts = {}) {
         pubkey: signedInHere,
         ready: () => worldSigner().more.includes("messages"),
         seal: (to, text) => worldSigner().seal(to, text),
-        open: (wrap2) => worldSigner().unwrap(wrap2),
+        open: (wrap) => worldSigner().unwrap(wrap),
         reach: (relays) => worldSigner().reach(relays)
       },
       known: (pubkey) => !!follows().people.follows()?.includes(pubkey),
@@ -8513,8 +7881,8 @@ function addRoomControls(controls, presence, opts = {}) {
     watching.set(m.pubkey, w);
     const show = () => {
       if (w.panel || watching.get(m.pubkey) !== w || !video.videoWidth || !video.videoHeight) return;
-      w.texture = new THREE13.VideoTexture(video);
-      w.texture.colorSpace = THREE13.SRGBColorSpace;
+      w.texture = new THREE12.VideoTexture(video);
+      w.texture.colorSpace = THREE12.SRGBColorSpace;
       w.panel = opts.panels.open(
         { kind: "custom", title: `${m.name}'s screen`, texture: w.texture, aspect: video.videoWidth / video.videoHeight, onClose: () => stopWatching(m.pubkey, true) },
         { keep: false }
@@ -8791,118 +8159,6 @@ function addRoomControls(controls, presence, opts = {}) {
   let thinRelays = false;
   const relaysWords = (s) => `Only ${s.relayCount} of ${s.relays.length} room relays answered here; people may not find you.`;
   let chatStops = [];
-  const CHAT_W = 768;
-  const CHAT_H = 900;
-  const WRITE_H = 132;
-  let chatPanel = null;
-  const drawChatPanel = () => {
-    if (!chatPanel) return;
-    const view = controls.chat.view();
-    if (view.version === chatPanel.drawn) return;
-    chatPanel.drawn = view.version;
-    const t = controls.theme;
-    const g = chatPanel.canvas.getContext("2d");
-    g.fillStyle = t.glass;
-    g.fillRect(0, 0, CHAT_W, CHAT_H);
-    g.textBaseline = "middle";
-    const ROW = 46;
-    const measure = (text) => g.measureText(text).width;
-    let y = CHAT_H - WRITE_H - 18;
-    for (let i = view.lines.length - 1; i >= 0; i--) {
-      const line = view.lines[i];
-      const lead = line.note ? "" : `${line.mine ? "You" : line.who}:`;
-      g.font = line.note ? "italic 32px system-ui, sans-serif" : "34px system-ui, sans-serif";
-      const rows = wrapWords(lead ? `${lead} ${line.text}` : line.text, measure, CHAT_W - 56, 6);
-      y -= rows.length * ROW;
-      if (y < 12) break;
-      rows.forEach((row, r) => {
-        const at = y + ROW * (r + 0.5);
-        let x = 28;
-        let rest = row;
-        if (r === 0 && lead && row.startsWith(lead)) {
-          g.font = "600 34px system-ui, sans-serif";
-          g.fillStyle = line.mine ? t.ink : line.color || t.accent;
-          g.globalAlpha = line.mine ? 0.62 : 1;
-          g.fillText(lead, x, at);
-          x += measure(lead);
-          rest = row.slice(lead.length);
-          g.font = "34px system-ui, sans-serif";
-        }
-        g.globalAlpha = line.note ? 0.62 : 1;
-        g.fillStyle = t.ink;
-        g.fillText(rest, x, at);
-      });
-      g.globalAlpha = 1;
-      y -= 10;
-    }
-    if (!view.lines.length) {
-      g.font = "32px system-ui, sans-serif";
-      g.fillStyle = t.ink;
-      g.globalAlpha = 0.7;
-      wrapWords("Nobody has written anything yet. What is written here goes to the people in this room, and is kept nowhere.", measure, CHAT_W - 80, 6).forEach((row, r) => g.fillText(row, 40, 200 + r * ROW));
-      g.globalAlpha = 1;
-    }
-    g.strokeStyle = t.accent;
-    g.lineWidth = 3;
-    g.fillStyle = `rgba(${rgb(t.accent)}, 0.16)`;
-    g.beginPath();
-    g.roundRect(20, CHAT_H - WRITE_H + 12, CHAT_W - 40, WRITE_H - 32, 22);
-    g.fill();
-    g.stroke();
-    g.font = "600 36px system-ui, sans-serif";
-    g.fillStyle = t.ink;
-    g.textAlign = "center";
-    g.fillText("Write to the room", CHAT_W / 2, CHAT_H - WRITE_H / 2 - 4);
-    g.textAlign = "left";
-    chatPanel.texture.needsUpdate = true;
-    controls.chat.seen();
-  };
-  const closeChatPanel = () => {
-    const was = chatPanel;
-    chatPanel = null;
-    was?.texture.dispose();
-    was?.panel.close();
-  };
-  const writeInHeadset = () => {
-    if (!opts.panels || !controls.chat.view().ready) return;
-    void opts.panels.keyboard.ask({ title: "Write to the room. Done sends it.", maxLength: CHAT_LIMITS.chars }).then((text) => {
-      const trouble = text ? controls.chat.send(text) : null;
-      if (trouble) tell(trouble);
-    });
-  };
-  const openChatPanel = () => {
-    if (!opts.panels || chatPanel || !controls.chat.view().ready) return;
-    const canvas = document.createElement("canvas");
-    canvas.width = CHAT_W;
-    canvas.height = CHAT_H;
-    const texture = new THREE13.CanvasTexture(canvas);
-    texture.colorSpace = THREE13.SRGBColorSpace;
-    try {
-      const panel = opts.panels.open(
-        {
-          kind: "custom",
-          title: controls.chat.view().title,
-          texture,
-          aspect: CHAT_W / CHAT_H,
-          onPress: (_x, y) => {
-            if (y > 1 - WRITE_H / CHAT_H) writeInHeadset();
-          },
-          onClose: () => {
-            if (chatPanel?.texture === texture) chatPanel = null;
-            texture.dispose();
-          }
-        },
-        // To one side of where they are looking, an arm's reach away, and pinned: it comes with them until they unpin it.
-        { id: "room-chat", keep: false, place: { width: 0.46 }, pin: [-0.46, -0.04, -0.8] }
-      );
-      chatPanel = { panel, canvas, texture, drawn: -1 };
-      drawChatPanel();
-    } catch (err) {
-      texture.dispose();
-      tell(err instanceof Error ? err.message.replace(/^nswp-sdk: /, "") : "The chat panel couldn't be opened.");
-    }
-  };
-  controls.subscribe(drawChatPanel);
   const tendChat = () => {
     const s = presence.session;
     if (s === chatFor) return;
@@ -8912,7 +8168,6 @@ function addRoomControls(controls, presence, opts = {}) {
     unreachedAt.clear();
     thinRelays = false;
     controls.chat.detach();
-    closeChatPanel();
     if (!s) return;
     controls.chat.attach(
       (text) => {
@@ -8960,10 +8215,7 @@ function addRoomControls(controls, presence, opts = {}) {
     }, RELAYS_SETTLE_MS);
     chatStops.push(() => clearTimeout(relaysLook));
   };
-  onChatChange(() => {
-    if (!showsChat()) closeChatPanel();
-    refresh();
-  });
+  onChatChange(() => refresh());
   const notes = opts.notes ?? {
     ready: () => worldSigner().state === "unlocked",
     sign: (n) => worldSigner().sign(n),
@@ -9019,129 +8271,14 @@ function addRoomControls(controls, presence, opts = {}) {
     return got.events.filter((e) => e.pubkey === key && e.kind === 1 && !e.tags.some((t) => t[0] === "e")).map((e) => ({ id: e.id, text: e.content, at: e.created_at }));
   };
   let feedFor = null;
-  const FEED_LEAD = 150;
-  let feedPanel = null;
-  const closeFeedPanel = () => {
-    const was = feedPanel;
-    feedPanel = null;
-    was?.texture.dispose();
-    was?.panel.close();
-  };
   const tendFeed = () => {
     const key = notes.ready() ? notes.pubkey?.() ?? "" : null;
     if (key === feedFor) return;
     feedFor = key;
-    if (key === null) {
-      controls.feed.detach();
-      return closeFeedPanel();
-    }
+    if (key === null) return controls.feed.detach();
     controls.feed.attach({ who: () => notes.who?.() || (key ? shortNpub6(key) : "you"), marked: opts.notes ? opts.notes.marked?.() ?? "" : location.host, send: postNote, load: loadPosts, ...notes.propose ? { remove: removeNote } : {} });
   };
-  const drawFeedPanel = () => {
-    if (!feedPanel) return;
-    const view = controls.feed.view();
-    const stamp2 = `${view.version}:${Math.floor(Date.now() / 6e4)}:${view.lead}`;
-    if (stamp2 === feedPanel.drawn) return;
-    feedPanel.drawn = stamp2;
-    const t = controls.theme;
-    const g = feedPanel.canvas.getContext("2d");
-    g.fillStyle = t.glass;
-    g.fillRect(0, 0, CHAT_W, CHAT_H);
-    g.textBaseline = "middle";
-    g.textAlign = "left";
-    const ROW = 44;
-    const measure = (text) => g.measureText(text).width;
-    g.font = "30px system-ui, sans-serif";
-    g.fillStyle = t.ink;
-    g.globalAlpha = 0.72;
-    g.font = "27px system-ui, sans-serif";
-    wrapWords(view.lead, measure, CHAT_W - 56, 4).forEach((row, r) => g.fillText(row, 28, 24 + r * 33));
-    g.globalAlpha = 1;
-    g.strokeStyle = t.accent;
-    g.lineWidth = 3;
-    g.fillStyle = `rgba(${rgb(t.accent)}, 0.16)`;
-    g.beginPath();
-    g.roundRect(20, FEED_LEAD, CHAT_W - 40, WRITE_H - 32, 22);
-    g.fill();
-    g.stroke();
-    g.font = "600 36px system-ui, sans-serif";
-    g.fillStyle = t.ink;
-    g.textAlign = "center";
-    g.fillText("Send out a post", CHAT_W / 2, FEED_LEAD + (WRITE_H - 32) / 2);
-    g.textAlign = "left";
-    let y = FEED_LEAD + WRITE_H;
-    const say = (text) => {
-      g.font = "italic 30px system-ui, sans-serif";
-      g.globalAlpha = 0.7;
-      wrapWords(text, measure, CHAT_W - 56, 3).forEach((row, r) => g.fillText(row, 28, y + ROW * (r + 0.5)));
-      g.globalAlpha = 1;
-      y += ROW * 2;
-    };
-    if (view.said) say(view.said);
-    if (!view.posts.length) say(view.loading ? "Fetching your posts\u2026" : "Nothing here yet. What you send out appears here, and on Nostr for anyone to read.");
-    const nowSec = Math.floor(Date.now() / 1e3);
-    for (const post of view.posts) {
-      g.font = "33px system-ui, sans-serif";
-      const rows = wrapWords(post.text, measure, CHAT_W - 56, 5);
-      if (y + (rows.length + 1) * ROW > CHAT_H - 10) break;
-      g.fillStyle = t.ink;
-      g.globalAlpha = post.state === "sending" ? 0.6 : 1;
-      rows.forEach((row, r) => g.fillText(row, 28, y + ROW * (r + 0.5)));
-      y += rows.length * ROW;
-      g.font = "26px system-ui, sans-serif";
-      g.fillStyle = post.state === "failed" ? t.warn : t.ink;
-      g.globalAlpha = post.state === "failed" ? 1 : 0.55;
-      g.fillText(post.state === "sending" ? "Sending\u2026" : post.state === "failed" ? "Not sent" : post.state === "removing" ? "Deleting\u2026" : ago(post.at, nowSec), 28, y + 20);
-      g.globalAlpha = 0.14;
-      g.fillStyle = t.ink;
-      g.fillRect(28, y + ROW + 4, CHAT_W - 56, 2);
-      g.globalAlpha = 1;
-      y += ROW + 16;
-    }
-    feedPanel.texture.needsUpdate = true;
-  };
-  const openFeedPanel = () => {
-    if (!opts.panels || feedPanel || !controls.feed.view().ready) return;
-    const canvas = document.createElement("canvas");
-    canvas.width = CHAT_W;
-    canvas.height = CHAT_H;
-    const texture = new THREE13.CanvasTexture(canvas);
-    texture.colorSpace = THREE13.SRGBColorSpace;
-    try {
-      const panel = opts.panels.open(
-        {
-          kind: "custom",
-          title: controls.feed.view().title,
-          texture,
-          aspect: CHAT_W / CHAT_H,
-          onPress: (_x, y) => {
-            if (y < FEED_LEAD / CHAT_H || y > (FEED_LEAD + WRITE_H) / CHAT_H || !opts.panels) return;
-            void opts.panels.keyboard.ask({ title: "Write a post. Done sends it out, for anyone to read.", maxLength: CHAT_LIMITS.chars }).then((text) => {
-              const trouble = text ? controls.feed.send(text) : null;
-              if (trouble) tell(trouble);
-            });
-          },
-          onClose: () => {
-            if (feedPanel?.texture === texture) feedPanel = null;
-            texture.dispose();
-          }
-        },
-        // On the other side from the room's chat, so both can be up.
-        { id: "my-feed", keep: false, place: { width: 0.46 }, pin: [0.46, -0.04, -0.8] }
-      );
-      feedPanel = { panel, canvas, texture, drawn: "" };
-      controls.feed.opened();
-      drawFeedPanel();
-    } catch (err) {
-      texture.dispose();
-      tell(err instanceof Error ? err.message.replace(/^nswp-sdk: /, "") : "Your feed couldn't be opened.");
-    }
-  };
-  controls.subscribe(drawFeedPanel);
-  const openFeed = () => {
-    if (presence.presenting && opts.panels && !sheetAsked()) return feedPanel ? closeFeedPanel() : openFeedPanel();
-    controls.signal("toggle:feed");
-  };
+  const openFeed = () => controls.signal("toggle:feed");
   notes.onChange?.(() => {
     tendFeed();
     if (notes.ready() && wantsFeed) {
@@ -9196,7 +8333,6 @@ function addRoomControls(controls, presence, opts = {}) {
       on: () => controls.chat.view().unread > 0,
       hidden: () => !presence.session || !showsChat(),
       act: () => {
-        if (presence.presenting && opts.panels && !sheetAsked()) return chatPanel ? closeChatPanel() : openChatPanel();
         controls.signal("toggle:chat");
       }
     },
@@ -9411,7 +8547,7 @@ function addRoomControls(controls, presence, opts = {}) {
 }
 
 // packages/sdk/src/input.ts
-import * as THREE15 from "three";
+import * as THREE14 from "three";
 
 // packages/sdk/src/actions.ts
 var NO_PAD = { stick: [0, 0], from: "none", trigger: 0, squeeze: 0, primary: false, secondary: false, press: false };
@@ -9576,7 +8712,7 @@ var Locomotion = class {
 };
 
 // packages/sdk/src/held-hands.ts
-import * as THREE14 from "three";
+import * as THREE13 from "three";
 import { GLTFLoader as GLTFLoader3 } from "three/examples/jsm/loaders/GLTFLoader.js";
 function wantsHeldHands(profiles) {
   return !!profiles && profiles.some((p) => /^(meta-quest-|oculus-touch)/.test(p));
@@ -9590,9 +8726,9 @@ function thumbOn(b) {
   return "up";
 }
 function rimMaterial(o) {
-  const m = new THREE14.MeshPhongMaterial({ color: o.color, transparent: true, opacity: o.opacity, depthWrite: false, shininess: 60, specular: 3359829, vertexColors: !!o.vertexAlpha, side: THREE14.FrontSide });
+  const m = new THREE13.MeshPhongMaterial({ color: o.color, transparent: true, opacity: o.opacity, depthWrite: false, shininess: 60, specular: 3359829, vertexColors: !!o.vertexAlpha, side: THREE13.FrontSide });
   m.onBeforeCompile = (s) => {
-    s.uniforms.rimColor = { value: new THREE14.Color(o.rim) };
+    s.uniforms.rimColor = { value: new THREE13.Color(o.rim) };
     s.uniforms.rimPower = { value: o.rimPower };
     s.fragmentShader = s.fragmentShader.replace("#include <common>", "#include <common>\nuniform vec3 rimColor;\nuniform float rimPower;").replace(
       "#include <opaque_fragment>",
@@ -9625,15 +8761,15 @@ function heldHand(at, side, finish) {
   return got;
 }
 function build(ctl, hand, finish) {
-  const group = new THREE14.Group();
+  const group = new THREE13.Group();
   group.name = "nswp-held-hand";
   group.add(ctl.scene, hand.scene);
-  const edges = new THREE14.LineBasicMaterial({ color: 10479871, transparent: true, opacity: 0.55 });
+  const edges = new THREE13.LineBasicMaterial({ color: 10479871, transparent: true, opacity: 0.55 });
   ctl.scene.traverse((o) => {
     const mesh = o;
     if (!mesh.isMesh) return;
     mesh.material = rimMaterial({ color: 13163762, rim: 15268863, opacity: 0.16, rimPower: 3 });
-    mesh.add(new THREE14.LineSegments(new THREE14.EdgesGeometry(mesh.geometry, 35), edges));
+    mesh.add(new THREE13.LineSegments(new THREE13.EdgesGeometry(mesh.geometry, 35), edges));
   });
   hand.scene.traverse((o) => {
     const mesh = o;
@@ -9648,7 +8784,7 @@ function build(ctl, hand, finish) {
   hand.scene.traverse((o) => {
     if (o.isMesh) o.renderOrder += 1;
   });
-  const mixer = new THREE14.AnimationMixer(hand.scene);
+  const mixer = new THREE13.AnimationMixer(hand.scene);
   const actions = {};
   for (const clip of hand.animations) {
     const a = mixer.clipAction(clip);
@@ -9838,25 +8974,25 @@ function drawnLast(root) {
 }
 function controllerModel(accent) {
   const b = new MeshBuilder().at();
-  b.tone = new THREE15.Color(1712684);
+  b.tone = new THREE14.Color(1712684);
   b.light = accent.clone();
-  const lean = new THREE15.Matrix4().makeRotationX(THREE15.MathUtils.degToRad(-52)).setPosition(0, -0.012, 0.022);
+  const lean = new THREE14.Matrix4().makeRotationX(THREE14.MathUtils.degToRad(-52)).setPosition(0, -0.012, 0.022);
   b.place(lean);
   b.lathe([[5e-4, -0.07], [0.014, -0.068], [0.018, -0.02], [0.017, 0.03], [0.012, 0.046], [5e-4, 0.048]], [0, 0, 0], 6, (row) => row === 1 ? { glow: 0.5 } : { shade: 0.9 + row % 2 * 0.2 });
-  b.place(new THREE15.Matrix4());
+  b.place(new THREE14.Matrix4());
   b.box([0.03, 0.022, 0.07], [0, 4e-3, -0.045], { bevel: 6e-3, shade: 1.05 });
   b.box([0.018, 0.012, 4e-3], [0, 4e-3, -0.082], { glow: 1 });
-  b.place(new THREE15.Matrix4().makeRotationX(THREE15.MathUtils.degToRad(64)).setPosition(0, 0.012, -0.04));
+  b.place(new THREE14.Matrix4().makeRotationX(THREE14.MathUtils.degToRad(64)).setPosition(0, 0.012, -0.04));
   b.lathe([[0.046, -4e-3], [0.052, 0], [0.046, 4e-3], [0.041, 0]], [0, 0, 0], 12, (row) => row === 1 ? { glow: 0.7 } : { shade: 0.85 });
   const metal = createAlloy(accent, { gloss: 0.6 });
-  const group = new THREE15.Group();
+  const group = new THREE14.Group();
   group.add(b.build(metal));
-  const light = () => new THREE15.MeshBasicMaterial({ color: accent.clone().multiplyScalar(0.2) });
-  const trigger = new THREE15.Mesh(new THREE15.BoxGeometry(0.012, 0.02, 0.014), light());
+  const light = () => new THREE14.MeshBasicMaterial({ color: accent.clone().multiplyScalar(0.2) });
+  const trigger = new THREE14.Mesh(new THREE14.BoxGeometry(0.012, 0.02, 0.014), light());
   trigger.position.set(0, -0.016, -0.036);
-  const squeeze = new THREE15.Mesh(new THREE15.BoxGeometry(8e-3, 0.03, 0.012), light());
+  const squeeze = new THREE14.Mesh(new THREE14.BoxGeometry(8e-3, 0.03, 0.012), light());
   squeeze.position.set(0, -0.034, 0.018);
-  squeeze.rotation.x = THREE15.MathUtils.degToRad(-52);
+  squeeze.rotation.x = THREE14.MathUtils.degToRad(-52);
   group.add(trigger, squeeze);
   unpointable(group);
   drawnLast(group);
@@ -9866,7 +9002,7 @@ var VIGNETTE_VERT = `varying float vFar; void main(){ vFar = length(position.xy)
 var VIGNETTE_FRAG = `uniform float uAmount; varying float vFar; void main(){ gl_FragColor = vec4(0.0, 0.0, 0.0, smoothstep(0.24, 0.42, vFar) * uAmount); }`;
 function createXrInput(opts) {
   const { renderer, rig, camera } = opts;
-  const accent = new THREE15.Color(opts.accent ?? 16758364);
+  const accent = new THREE14.Color(opts.accent ?? 16758364);
   const keeper = keepComfort({
     ...opts.controls ? { controls: opts.controls } : {},
     ...opts.arrivedIntense ? { arrivedIntense: true } : {},
@@ -9921,16 +9057,16 @@ function createXrInput(opts) {
   });
   const kindOf = (s) => !s.source ? "none" : s.source.hand ? "hand" : "controller";
   const handOf = (s) => s.source?.handedness === "left" || s.source?.handedness === "right" ? s.source.handedness : "none";
-  const jointShape = new THREE15.OctahedronGeometry(1, 1);
-  const jointDark = new THREE15.MeshBasicMaterial({ color: 2568767 });
-  const jointLit = new THREE15.MeshBasicMaterial({ color: accent });
+  const jointShape = new THREE14.OctahedronGeometry(1, 1);
+  const jointDark = new THREE14.MeshBasicMaterial({ color: 2568767 });
+  const jointLit = new THREE14.MeshBasicMaterial({ color: accent });
   const dressHand = (hand) => {
     for (const joint of hand.children) {
       if (joint.userData.nswpJoint) continue;
       joint.userData.nswpJoint = true;
       const name = String(joint.jointName ?? "");
       const tip = name.endsWith("-tip");
-      const mesh = new THREE15.Mesh(jointShape, tip ? jointLit : jointDark);
+      const mesh = new THREE14.Mesh(jointShape, tip ? jointLit : jointDark);
       const radius = joint.jointRadius;
       mesh.scale.setScalar(Math.min(0.02, Math.max(5e-3, (radius ?? 8e-3) * (tip ? 0.9 : 0.75))));
       unpointable(mesh);
@@ -9938,9 +9074,9 @@ function createXrInput(opts) {
       joint.add(mesh);
     }
   };
-  const vignette = new THREE15.Mesh(
-    new THREE15.RingGeometry(0.12, 3, 48, 4),
-    new THREE15.ShaderMaterial({ uniforms: { uAmount: { value: 0 } }, vertexShader: VIGNETTE_VERT, fragmentShader: VIGNETTE_FRAG, transparent: true, depthTest: false, depthWrite: false })
+  const vignette = new THREE14.Mesh(
+    new THREE14.RingGeometry(0.12, 3, 48, 4),
+    new THREE14.ShaderMaterial({ uniforms: { uAmount: { value: 0 } }, vertexShader: VIGNETTE_VERT, fragmentShader: VIGNETTE_FRAG, transparent: true, depthTest: false, depthWrite: false })
   );
   vignette.position.z = -0.4;
   vignette.renderOrder = 999;
@@ -9949,9 +9085,9 @@ function createXrInput(opts) {
   unpointable(vignette);
   camera.add(vignette);
   let narrow = 0;
-  const sheet = new THREE15.Mesh(
-    new THREE15.PlaneGeometry(4, 4),
-    new THREE15.MeshBasicMaterial({ color: 0, transparent: true, opacity: 0, depthTest: false, depthWrite: false })
+  const sheet = new THREE14.Mesh(
+    new THREE14.PlaneGeometry(4, 4),
+    new THREE14.MeshBasicMaterial({ color: 0, transparent: true, opacity: 0, depthTest: false, depthWrite: false })
   );
   sheet.position.z = -0.3;
   sheet.renderOrder = 1e3;
@@ -10000,8 +9136,8 @@ function createXrInput(opts) {
     } catch {
     }
   };
-  const headAt = new THREE15.Vector3();
-  const ahead = new THREE15.Vector3();
+  const headAt = new THREE14.Vector3();
+  const ahead = new THREE14.Vector3();
   const canStand = opts.canStand ?? (() => true);
   const walk = (right, forward) => {
     camera.getWorldPosition(headAt);
@@ -10018,12 +9154,12 @@ function createXrInput(opts) {
   const things = /* @__PURE__ */ new Map();
   const held = /* @__PURE__ */ new Map();
   const returning = [];
-  const box = new THREE15.Box3();
-  const ball = new THREE15.Sphere();
-  const handAt = new THREE15.Vector3();
-  const raycaster = new THREE15.Raycaster();
-  const turnOnly = new THREE15.Matrix4();
-  const HOLD_AT = new THREE15.Vector3(0, 0, -0.06);
+  const box = new THREE14.Box3();
+  const ball = new THREE14.Sphere();
+  const handAt = new THREE14.Vector3();
+  const raycaster = new THREE14.Raycaster();
+  const turnOnly = new THREE14.Matrix4();
+  const HOLD_AT = new THREE14.Vector3(0, 0, -0.06);
   const FAR_REACH = 6;
   const isHeld = (object) => [...held.values()].some((h) => h.thing.object === object);
   const grab = (slot, by) => {
@@ -10212,10 +9348,10 @@ function createXrInput(opts) {
 }
 
 // packages/sdk/src/panels.ts
-import * as THREE18 from "three";
+import * as THREE17 from "three";
 
 // packages/sdk/src/keyboard.ts
-import * as THREE16 from "three";
+import * as THREE15 from "three";
 
 // packages/sdk/src/panel-store.ts
 var PANEL_LOOKS = [
@@ -10376,24 +9512,24 @@ function libraryPage(items, page, perPage) {
 }
 
 // packages/sdk/src/keyboard.ts
-var W4 = 1024;
+var W = 1024;
 var SHOW = 300;
 var KEYS = 520;
 var LIVE_STRIP = 92;
 var WIDTH = 0.8;
 function createKeyboard(o) {
-  const accent = `#${new THREE16.Color(o.accent ?? 16758364).getHexString()}`;
+  const accent = `#${new THREE15.Color(o.accent ?? 16758364).getHexString()}`;
   const ink = o.textColor ?? "#eef5fb";
   const canvas = document.createElement("canvas");
-  canvas.width = W4;
+  canvas.width = W;
   canvas.height = SHOW + KEYS;
   const g = canvas.getContext("2d");
-  const texture = new THREE16.CanvasTexture(canvas);
-  texture.colorSpace = THREE16.SRGBColorSpace;
+  const texture = new THREE15.CanvasTexture(canvas);
+  texture.colorSpace = THREE15.SRGBColorSpace;
   texture.anisotropy = 8;
-  const board = new THREE16.Mesh(new THREE16.PlaneGeometry(WIDTH, WIDTH * canvas.height / W4), new THREE16.MeshBasicMaterial({ map: texture, toneMapped: false, transparent: true }));
+  const board = new THREE15.Mesh(new THREE15.PlaneGeometry(WIDTH, WIDTH * canvas.height / W), new THREE15.MeshBasicMaterial({ map: texture, toneMapped: false, transparent: true }));
   board.name = "keyboard";
-  const group = new THREE16.Group();
+  const group = new THREE15.Group();
   group.name = "keyboard";
   group.add(board);
   group.visible = false;
@@ -10420,25 +9556,25 @@ function createKeyboard(o) {
   };
   const paint = () => {
     stale = false;
-    g.clearRect(0, 0, W4, canvas.height);
+    g.clearRect(0, 0, W, canvas.height);
     const top = live ? SHOW - LIVE_STRIP : 0;
     g.fillStyle = "rgba(10, 16, 24, 0.94)";
     g.beginPath();
-    g.roundRect(0, top, W4, SHOW - 16 - top, 26);
+    g.roundRect(0, top, W, SHOW - 16 - top, 26);
     g.fill();
     g.textBaseline = "top";
     g.fillStyle = accent;
     g.font = "bold 30px system-ui, sans-serif";
-    if (live) g.fillText(notice || (live.keys.ctrl ? `${title}. Ctrl is on for the next key.` : title), 36, top + 22, W4 - 72);
+    if (live) g.fillText(notice || (live.keys.ctrl ? `${title}. Ctrl is on for the next key.` : title), 36, top + 22, W - 72);
     else {
-      g.fillText(notice || title, 36, 24, W4 - 72);
+      g.fillText(notice || title, 36, 24, W - 72);
       g.fillStyle = ink;
       g.font = "40px system-ui, sans-serif";
-      const lines = wrapText(`${entry.value}\u258F`, W4 - 72, (s) => g.measureText(s).width, 400);
+      const lines = wrapText(`${entry.value}\u258F`, W - 72, (s) => g.measureText(s).width, 400);
       lines.slice(-4).forEach((line, i) => g.fillText(line, 36, 76 + i * 50));
     }
     for (const k of keys) {
-      const [x, y, w, h] = [k.x * W4, SHOW + k.y * KEYS, k.width * W4, k.height * KEYS];
+      const [x, y, w, h] = [k.x * W, SHOW + k.y * KEYS, k.width * W, k.height * KEYS];
       const shift = live ? live.keys.shift : entry.shift;
       const on = aimed === k.id || k.kind === "shift" && shift !== "off" || k.kind === "ctrl" && !!live?.keys.ctrl || k.kind === "mic" && voice.state !== "idle";
       g.fillStyle = on ? accent : k.kind === "char" || k.kind === "space" ? "#162231" : k.kind === "done" ? "#24384c" : "#0e1722";
@@ -10513,9 +9649,9 @@ function createKeyboard(o) {
     field.focus();
   };
   const unheard = voice.subscribe(() => done || live ? lay() : void 0);
-  const at = new THREE16.Vector3();
-  const facing2 = new THREE16.Vector3();
-  const local2 = new THREE16.Vector3();
+  const at = new THREE15.Vector3();
+  const facing2 = new THREE15.Vector3();
+  const local2 = new THREE15.Vector3();
   const putUp = (under = false) => {
     o.camera.getWorldPosition(at);
     o.camera.getWorldDirection(facing2);
@@ -10617,7 +9753,7 @@ function createKeyboard(o) {
     pointOf(hit) {
       const k = hit.startsWith("kb:") ? keys.find((x) => x.id === hit.slice(3)) : null;
       if (!k || !done && !live) return null;
-      const height = WIDTH * canvas.height / W4;
+      const height = WIDTH * canvas.height / W;
       const v = (SHOW + (k.y + k.height / 2) * KEYS) / canvas.height;
       local2.set((k.x + k.width / 2 - 0.5) * WIDTH, (0.5 - v) * height, 0);
       group.updateMatrixWorld(true);
@@ -10642,7 +9778,7 @@ function createKeyboard(o) {
 }
 
 // packages/sdk/src/library.ts
-import * as THREE17 from "three";
+import * as THREE16 from "three";
 async function thumbnail(file, kind) {
   const draw2 = (source, w, h) => {
     if (!w || !h) return "";
@@ -10680,15 +9816,15 @@ async function thumbnail(file, kind) {
     return "";
   }
 }
-var W5 = 1024;
-var H4 = 768;
+var W2 = 1024;
+var H = 768;
 var COLS = 4;
 var ROWS = 2;
 var TOP2 = 96;
 var FOOT = 104;
 var WIDTH2 = 1.1;
 function createLibrary(o) {
-  const accent = `#${new THREE17.Color(o.accent ?? 16758364).getHexString()}`;
+  const accent = `#${new THREE16.Color(o.accent ?? 16758364).getHexString()}`;
   const ink = o.textColor ?? "#eef5fb";
   let items = [];
   if (o.keep) {
@@ -10707,15 +9843,15 @@ function createLibrary(o) {
     }
   };
   const canvas = document.createElement("canvas");
-  canvas.width = W5;
-  canvas.height = H4;
+  canvas.width = W2;
+  canvas.height = H;
   const g = canvas.getContext("2d");
-  const texture = new THREE17.CanvasTexture(canvas);
-  texture.colorSpace = THREE17.SRGBColorSpace;
+  const texture = new THREE16.CanvasTexture(canvas);
+  texture.colorSpace = THREE16.SRGBColorSpace;
   texture.anisotropy = 8;
-  const board = new THREE17.Mesh(new THREE17.PlaneGeometry(WIDTH2, WIDTH2 * H4 / W5), new THREE17.MeshBasicMaterial({ map: texture, toneMapped: false }));
+  const board = new THREE16.Mesh(new THREE16.PlaneGeometry(WIDTH2, WIDTH2 * H / W2), new THREE16.MeshBasicMaterial({ map: texture, toneMapped: false }));
   board.name = "library";
-  const group = new THREE17.Group();
+  const group = new THREE16.Group();
   group.name = "library";
   group.add(board);
   group.visible = false;
@@ -10743,14 +9879,14 @@ function createLibrary(o) {
     const shown = libraryPage(items, page, COLS * ROWS);
     page = shown.page;
     g.fillStyle = "#0a1018";
-    g.fillRect(0, 0, W5, H4);
+    g.fillRect(0, 0, W2, H);
     g.fillStyle = "#101a26";
-    g.fillRect(0, 0, W5, TOP2);
+    g.fillRect(0, 0, W2, TOP2);
     g.fillStyle = ink;
     g.textBaseline = "middle";
     g.textAlign = "left";
     g.font = "bold 40px system-ui, sans-serif";
-    g.fillText(removing ? "Select one to remove it" : "Your pictures and video", 36, TOP2 / 2 + 2, W5 - 200);
+    g.fillText(removing ? "Select one to remove it" : "Your pictures and video", 36, TOP2 / 2 + 2, W2 - 200);
     const button = (id, label, x, y, w, h, on = false) => {
       regions.push({ id, x, y, w, h });
       const lit = aimed === id || on;
@@ -10764,20 +9900,20 @@ function createLibrary(o) {
       g.fillText(label, x + w / 2, y + h / 2 + 2, w - 16);
       g.textAlign = "left";
     };
-    button("close", "Close", W5 - 164, 18, 140, TOP2 - 36);
+    button("close", "Close", W2 - 164, 18, 140, TOP2 - 36);
     if (shown.items.length === 0) {
       g.fillStyle = ink;
       g.globalAlpha = 0.8;
       g.font = "34px system-ui, sans-serif";
       g.textAlign = "center";
-      g.fillText("Nothing here yet.", W5 / 2, H4 / 2 - 40);
-      g.fillText("Hang a picture or video on a flat screen,", W5 / 2, H4 / 2 + 10);
-      g.fillText("or take a picture with the camera.", W5 / 2, H4 / 2 + 56);
+      g.fillText("Nothing here yet.", W2 / 2, H / 2 - 40);
+      g.fillText("Hang a picture or video on a flat screen,", W2 / 2, H / 2 + 10);
+      g.fillText("or take a picture with the camera.", W2 / 2, H / 2 + 56);
       g.textAlign = "left";
       g.globalAlpha = 1;
     }
-    const cellW = (W5 - 48) / COLS;
-    const cellH = (H4 - TOP2 - FOOT - 24) / ROWS;
+    const cellW = (W2 - 48) / COLS;
+    const cellH = (H - TOP2 - FOOT - 24) / ROWS;
     shown.items.forEach((item, i) => {
       const [x, y] = [24 + i % COLS * cellW + 10, TOP2 + 12 + Math.floor(i / COLS) * cellH + 8];
       const [w, h] = [cellW - 20, cellH - 16];
@@ -10812,7 +9948,7 @@ function createLibrary(o) {
       g.font = "26px system-ui, sans-serif";
       g.fillText(item.title || (item.kind === "video" ? "A video" : "A picture"), x + 12, y + h - 26, w - 24);
     });
-    const fy = H4 - FOOT + 14;
+    const fy = H - FOOT + 14;
     if (shown.pages > 1) {
       button("prev", "Earlier", 24, fy, 170, FOOT - 28);
       button("next", "Later", 206, fy, 170, FOOT - 28);
@@ -10820,11 +9956,11 @@ function createLibrary(o) {
       g.font = "28px system-ui, sans-serif";
       g.fillText(`${shown.page + 1} of ${shown.pages}`, 400, fy + (FOOT - 28) / 2 + 2);
     }
-    if (items.length) button("removing", removing ? "Stop removing" : "Remove one", W5 - 300, fy, 276, FOOT - 28, removing);
+    if (items.length) button("removing", removing ? "Stop removing" : "Remove one", W2 - 300, fy, 276, FOOT - 28, removing);
     texture.needsUpdate = true;
   };
-  const at = new THREE17.Vector3();
-  const facing2 = new THREE17.Vector3();
+  const at = new THREE16.Vector3();
+  const facing2 = new THREE16.Vector3();
   const api = {
     group,
     list: () => items,
@@ -10869,7 +10005,7 @@ function createLibrary(o) {
       if (!group.visible) return null;
       const hit = raycaster.intersectObject(board, false)[0];
       if (!hit?.uv) return null;
-      const [x, y] = [hit.uv.x * W5, (1 - hit.uv.y) * H4];
+      const [x, y] = [hit.uv.x * W2, (1 - hit.uv.y) * H];
       const r = regions.find((q) => x >= q.x && x <= q.x + q.w && y >= q.y && y <= q.y + q.h);
       return `lib:${r?.id ?? ""}`;
     },
@@ -10896,9 +10032,9 @@ function createLibrary(o) {
     pointOf(hit) {
       const r = hit.startsWith("lib:") ? regions.find((q) => q.id === hit.slice(4)) : null;
       if (!r || !group.visible) return null;
-      const height = WIDTH2 * H4 / W5;
+      const height = WIDTH2 * H / W2;
       group.updateMatrixWorld(true);
-      return board.localToWorld(new THREE17.Vector3(((r.x + r.w / 2) / W5 - 0.5) * WIDTH2, (0.5 - (r.y + r.h / 2) / H4) * height, 0));
+      return board.localToWorld(new THREE16.Vector3(((r.x + r.w / 2) / W2 - 0.5) * WIDTH2, (0.5 - (r.y + r.h / 2) / H) * height, 0));
     },
     info: () => ({ showing: group.visible, page, pages: libraryPage(items, page, COLS * ROWS).pages, removing, cells: regions.map((r) => r.id) }),
     update() {
@@ -10924,27 +10060,27 @@ function canvasTexture(width, height, draw2) {
   canvas.width = width;
   canvas.height = height;
   draw2(canvas.getContext("2d"), width, height);
-  const texture = new THREE18.CanvasTexture(canvas);
-  texture.colorSpace = THREE18.SRGBColorSpace;
+  const texture = new THREE17.CanvasTexture(canvas);
+  texture.colorSpace = THREE17.SRGBColorSpace;
   texture.anisotropy = 8;
   return texture;
 }
 function noteTexture(source, ink) {
-  const W6 = 1024;
+  const W3 = 1024;
   const pad = 56;
   const measure = document.createElement("canvas").getContext("2d");
   measure.font = "40px system-ui, sans-serif";
-  const lines = wrapText(source.text, W6 - pad * 2, (s) => measure.measureText(s).width);
-  const H6 = Math.round(Math.min(2048, Math.max(360, pad * 2 + lines.length * 56 + 12)));
-  const texture = canvasTexture(W6, H6, (g) => {
+  const lines = wrapText(source.text, W3 - pad * 2, (s) => measure.measureText(s).width);
+  const H3 = Math.round(Math.min(2048, Math.max(360, pad * 2 + lines.length * 56 + 12)));
+  const texture = canvasTexture(W3, H3, (g) => {
     g.fillStyle = "#0a1018";
-    g.fillRect(0, 0, W6, H6);
+    g.fillRect(0, 0, W3, H3);
     g.fillStyle = ink;
     g.textBaseline = "top";
     g.font = "40px system-ui, sans-serif";
     lines.forEach((line, i) => g.fillText(line, pad, pad + i * 56));
   });
-  return { texture, aspect: W6 / H6 };
+  return { texture, aspect: W3 / H3 };
 }
 function glyphTexture(glyph, ink) {
   return canvasTexture(128, 128, (g) => {
@@ -11011,9 +10147,9 @@ function barTexture(title, ink) {
   });
 }
 function createPanels(o) {
-  const accent = new THREE18.Color(o.accent ?? 16758364);
+  const accent = new THREE17.Color(o.accent ?? 16758364);
   const ink = o.textColor ?? "#eef5fb";
-  const root = new THREE18.Group();
+  const root = new THREE17.Group();
   root.name = "panels";
   o.scene.add(root);
   const live = /* @__PURE__ */ new Map();
@@ -11022,13 +10158,13 @@ function createPanels(o) {
   const glyph = (g) => glyphs.get(g) ?? (glyphs.set(g, glyphTexture(g, ink)), glyphs.get(g));
   const frameShape = (() => {
     const b = new MeshBuilder().at();
-    b.tone = new THREE18.Color(1186340);
+    b.tone = new THREE17.Color(1186340);
     b.light = accent.clone();
     b.box([1, 1, 0.022], [0, 0, 0], { bevel: 8e-3 });
     return b.geometry();
   })();
-  const head = new THREE18.Vector3();
-  const at = new THREE18.Vector3();
+  const head = new THREE17.Vector3();
+  const at = new THREE17.Vector3();
   const headV3 = () => {
     o.camera.getWorldPosition(head);
     return [head.x, head.y, head.z];
@@ -11117,10 +10253,10 @@ function createPanels(o) {
   };
   const presenting = () => !!o.session?.();
   let follow = null;
-  const anchorAt = new THREE18.Vector3();
-  const anchorTurn = new THREE18.Quaternion();
-  const offset = new THREE18.Vector3();
-  const UP = new THREE18.Vector3(0, 1, 0);
+  const anchorAt = new THREE17.Vector3();
+  const anchorTurn = new THREE17.Quaternion();
+  const offset = new THREE17.Vector3();
+  const UP = new THREE17.Vector3(0, 1, 0);
   const anchor = (dt) => {
     o.camera.getWorldPosition(anchorAt);
     if (!presenting()) {
@@ -11161,20 +10297,20 @@ function createPanels(o) {
     save();
     if (p.source.kind === "custom") p.source.onClose?.();
   };
-  const flat = (texture, w = 1, h = 1) => new THREE18.Mesh(new THREE18.PlaneGeometry(w, h), new THREE18.MeshBasicMaterial({ map: texture, color: texture ? 16777215 : 659480, toneMapped: false }));
+  const flat = (texture, w = 1, h = 1) => new THREE17.Mesh(new THREE17.PlaneGeometry(w, h), new THREE17.MeshBasicMaterial({ map: texture, color: texture ? 16777215 : 659480, toneMapped: false }));
   const open = (content, opts = {}) => {
     const source = content.kind === "custom" ? content : cleanSource(content);
     if (!source) throw new Error("nswp-sdk: a panel needs something to show (a note with words, or a picture or video with an address).");
     if (live.size >= PANEL_LIMITS.count && !(opts.id && live.has(opts.id))) throw new Error(`nswp-sdk: ${PANEL_LIMITS.count} panels are open. Put one away first.`);
     const id = opts.id ?? newId();
     live.get(id)?.close();
-    const group = new THREE18.Group();
+    const group = new THREE17.Group();
     group.name = `panel:${id}`;
     const body = flat(null);
     body.name = `${id}:body`;
     const bar = flat(barTexture(source.title || (source.kind === "note" ? "Note" : source.kind === "picture" ? "Picture" : source.kind === "video" ? "Video" : ""), ink), 1, BAR);
     bar.name = `${id}:bar`;
-    const frame = new THREE18.Mesh(frameShape, metal);
+    const frame = new THREE17.Mesh(frameShape, metal);
     frame.name = "frame";
     frame.raycast = () => {
     };
@@ -11228,7 +10364,7 @@ function createPanels(o) {
         save();
       },
       place() {
-        const e = new THREE18.Euler().setFromQuaternion(group.quaternion, "YXZ");
+        const e = new THREE17.Euler().setFromQuaternion(group.quaternion, "YXZ");
         const round = (n) => Math.round(n * 1e3) / 1e3;
         return { position: group.position.toArray().map(round), yaw: round((e.y / DEG % 360 + 360) % 360), pitch: round(e.x / DEG), width: round(p.width) };
       },
@@ -11266,8 +10402,8 @@ function createPanels(o) {
           const image = new Image();
           image.onload = () => {
             if (!live.has(id)) return;
-            const texture = new THREE18.Texture(image);
-            texture.colorSpace = THREE18.SRGBColorSpace;
+            const texture = new THREE17.Texture(image);
+            texture.colorSpace = THREE17.SRGBColorSpace;
             texture.needsUpdate = true;
             show(texture, image.naturalWidth / Math.max(1, image.naturalHeight));
           };
@@ -11280,8 +10416,8 @@ function createPanels(o) {
           p.video = video;
           video.addEventListener("loadedmetadata", () => {
             if (!live.has(id) || !video.videoWidth) return;
-            const texture = new THREE18.VideoTexture(video);
-            texture.colorSpace = THREE18.SRGBColorSpace;
+            const texture = new THREE17.VideoTexture(video);
+            texture.colorSpace = THREE17.SRGBColorSpace;
             show(texture, video.videoWidth / video.videoHeight);
           });
           const mark = () => {
@@ -11348,9 +10484,9 @@ function createPanels(o) {
   const tint = (hit, on) => {
     const found = hit ? find(hit) : null;
     const mesh = found?.[0].buttons.get(found[1]);
-    if (mesh) mesh.material.color.copy(on || found[1] === "pin" && found[0].pinAt ? accent : new THREE18.Color(16777215));
+    if (mesh) mesh.material.color.copy(on || found[1] === "pin" && found[0].pinAt ? accent : new THREE17.Color(16777215));
   };
-  const lit = (p) => p.buttons.get("pin").material.color.copy(p.pinAt ? accent : new THREE18.Color(16777215));
+  const lit = (p) => p.buttons.get("pin").material.color.copy(p.pinAt ? accent : new THREE17.Color(16777215));
   const api = {
     open,
     async openFile(file) {
@@ -11485,12 +10621,12 @@ function askForNote(done) {
   dialog.setAttribute("aria-label", "Write a note");
   Object.assign(dialog.style, { width: "min(92vw, 520px)", padding: "20px", border: "1px solid #2a3a4a", borderRadius: "14px", background: "#0a1018", color: "#eef5fb", font: "16px/1.5 system-ui, sans-serif" });
   const field = (el, label) => {
-    const wrap2 = document.createElement("label");
-    wrap2.textContent = label;
-    Object.assign(wrap2.style, { display: "grid", gap: "6px", marginBottom: "14px" });
+    const wrap = document.createElement("label");
+    wrap.textContent = label;
+    Object.assign(wrap.style, { display: "grid", gap: "6px", marginBottom: "14px" });
     Object.assign(el.style, { font: "inherit", padding: "10px", color: "inherit", background: "#101a26", border: "1px solid #2a3a4a", borderRadius: "8px" });
-    wrap2.append(el);
-    return wrap2;
+    wrap.append(el);
+    return wrap;
   };
   const title = document.createElement("input");
   title.maxLength = PANEL_LIMITS.titleChars;
@@ -11583,14 +10719,14 @@ function addPanelControls(controls, panels, o) {
 }
 
 // packages/sdk/src/floor-mark.ts
-import * as THREE19 from "three";
+import * as THREE18 from "three";
 var MOST3 = 140;
 var TURNS = 16;
 function createFloorMarks(accent, opts = {}) {
   const y = opts.height ?? 0.02;
-  const group = new THREE19.Group();
+  const group = new THREE18.Group();
   group.name = "floor-marks";
-  const paint = (opacity) => new THREE19.MeshBasicMaterial({ color: accent, transparent: true, opacity, depthTest: false, depthWrite: false });
+  const paint = (opacity) => new THREE18.MeshBasicMaterial({ color: accent, transparent: true, opacity, depthTest: false, depthWrite: false });
   const flat = (o) => {
     o.rotation.x = -Math.PI / 2;
     o.renderOrder = 5;
@@ -11600,19 +10736,19 @@ function createFloorMarks(accent, opts = {}) {
     group.add(o);
     return o;
   };
-  const ring = flat(new THREE19.Mesh(new THREE19.RingGeometry(0.26, 0.34, 48), paint(0.85)));
-  const dot = flat(new THREE19.Mesh(new THREE19.CircleGeometry(0.14, 28), paint(0.95)));
-  const halo = flat(new THREE19.Mesh(new THREE19.RingGeometry(0.26, 0.3, 48), paint(0.7)));
-  const line = flat(new THREE19.InstancedMesh(new THREE19.CircleGeometry(0.07, 14), paint(0.8), MOST3));
+  const ring = flat(new THREE18.Mesh(new THREE18.RingGeometry(0.26, 0.34, 48), paint(0.85)));
+  const dot = flat(new THREE18.Mesh(new THREE18.CircleGeometry(0.14, 28), paint(0.95)));
+  const halo = flat(new THREE18.Mesh(new THREE18.RingGeometry(0.26, 0.3, 48), paint(0.7)));
+  const line = flat(new THREE18.InstancedMesh(new THREE18.CircleGeometry(0.07, 14), paint(0.8), MOST3));
   line.rotation.x = 0;
   line.frustumCulled = false;
-  const knots = flat(new THREE19.InstancedMesh(new THREE19.RingGeometry(0.1, 0.15, 24), paint(0.85), TURNS));
+  const knots = flat(new THREE18.InstancedMesh(new THREE18.RingGeometry(0.1, 0.15, 24), paint(0.85), TURNS));
   knots.rotation.x = 0;
   knots.frustumCulled = false;
-  const place = new THREE19.Matrix4();
-  const lie = new THREE19.Quaternion().setFromEuler(new THREE19.Euler(-Math.PI / 2, 0, 0));
-  const at = new THREE19.Vector3();
-  const one = new THREE19.Vector3(1, 1, 1);
+  const place = new THREE18.Matrix4();
+  const lie = new THREE18.Quaternion().setFromEuler(new THREE18.Euler(-Math.PI / 2, 0, 0));
+  const at = new THREE18.Vector3();
+  const one = new THREE18.Vector3(1, 1, 1);
   let shown = { ring: null, dot: null, dots: 0, turns: 0 };
   return {
     group,
@@ -12008,7 +11144,7 @@ function addScoreControls(controls, opts) {
 }
 
 // packages/sdk/src/item-preview.ts
-import * as THREE20 from "three";
+import * as THREE19 from "three";
 var KEPT = 36;
 function createItemPreviews(o) {
   const size = o.size ?? 256;
@@ -12020,19 +11156,19 @@ function createItemPreviews(o) {
     if (stage !== void 0) return stage;
     if (typeof document === "undefined") return stage = null;
     try {
-      const renderer = new THREE20.WebGLRenderer({ alpha: true, antialias: true, powerPreference: "low-power" });
+      const renderer = new THREE19.WebGLRenderer({ alpha: true, antialias: true, powerPreference: "low-power" });
       renderer.setPixelRatio(1);
       renderer.setSize(size, size, false);
       renderer.setClearColor(0, 0);
-      const scene = new THREE20.Scene();
-      scene.add(new THREE20.HemisphereLight(16777215, 2699837, 1.7));
-      const key = new THREE20.DirectionalLight(16777215, 2.4);
+      const scene = new THREE19.Scene();
+      scene.add(new THREE19.HemisphereLight(16777215, 2699837, 1.7));
+      const key = new THREE19.DirectionalLight(16777215, 2.4);
       key.position.set(1.6, 2.6, 2.2);
-      const rim = new THREE20.DirectionalLight(12572927, 1.3);
+      const rim = new THREE19.DirectionalLight(12572927, 1.3);
       rim.position.set(-2, 1.2, -2.4);
-      const pivot = new THREE20.Group();
+      const pivot = new THREE19.Group();
       scene.add(key, rim, pivot);
-      const camera = new THREE20.PerspectiveCamera(28, 1, 0.01, 50);
+      const camera = new THREE19.PerspectiveCamera(28, 1, 0.01, 50);
       return stage = { renderer, scene, camera, pivot };
     } catch {
       return stage = null;
@@ -12045,7 +11181,7 @@ function createItemPreviews(o) {
     s.pivot.add(made2.object);
     made2.object.position.copy(made2.middle).multiplyScalar(-1);
     s.pivot.rotation.set(0, angle, 0);
-    const away = made2.radius / Math.sin(THREE20.MathUtils.degToRad(s.camera.fov / 2)) * 1.08;
+    const away = made2.radius / Math.sin(THREE19.MathUtils.degToRad(s.camera.fov / 2)) * 1.08;
     s.camera.position.set(0, away * 0.3, away * 0.95);
     s.camera.lookAt(0, 0, 0);
     s.camera.near = Math.max(5e-3, away - made2.radius * 2);
@@ -12084,8 +11220,8 @@ function createItemPreviews(o) {
           else solids++;
         });
         if (frames > 0 && solids === 0) return void again(key);
-        const box = new THREE20.Box3().setFromObject(object);
-        const ball = box.getBoundingSphere(new THREE20.Sphere());
+        const box = new THREE19.Box3().setFromObject(object);
+        const ball = box.getBoundingSphere(new THREE19.Sphere());
         if (!Number.isFinite(ball.radius) || ball.radius <= 0) return void ready.delete(key);
         ready.set(key, { object, middle: ball.center.clone(), radius: ball.radius, still: null, live: null });
         for (const fn of watchers) fn();
@@ -12663,9 +11799,9 @@ function addAchievementControls(controls, opts) {
 }
 
 // packages/sdk/src/chamber.ts
-import * as THREE21 from "three";
+import * as THREE20 from "three";
 var R = 1.8;
-var H5 = 2.8;
+var H2 = 2.8;
 var BAYS = 10;
 var DOOR_W = 1.04;
 var DOOR_H = 2.2;
@@ -12688,16 +11824,16 @@ function signTexture(lines, color) {
     const y = rows.length === 1 ? 192 : rows.length === 2 ? 138 + i * 118 : 92 + i * 100;
     g.fillText(line, 512, y, 944);
   });
-  const texture = new THREE21.CanvasTexture(canvas);
-  texture.colorSpace = THREE21.SRGBColorSpace;
+  const texture = new THREE20.CanvasTexture(canvas);
+  texture.colorSpace = THREE20.SRGBColorSpace;
   return texture;
 }
 function createChamber(accent, opts = {}) {
-  const light = new THREE21.Color(accent);
+  const light = new THREE20.Color(accent);
   const metal = createAlloy(light, { gloss: 0.5, speed: 0.9 });
   const builder = () => {
     const b = new MeshBuilder().at();
-    b.tone = new THREE21.Color(1317668);
+    b.tone = new THREE20.Color(1317668);
     b.light = light.clone();
     return b;
   };
@@ -12709,13 +11845,13 @@ function createChamber(accent, opts = {}) {
   const wallShape = builder();
   for (let i = 1; i < BAYS; i++) {
     const a = i * 2 * Math.PI / BAYS;
-    wallShape.at([Math.sin(a) * reach, 0, -Math.cos(a) * reach], -THREE21.MathUtils.radToDeg(a));
-    wallShape.box([bay, H5, 0.12], [0, H5 / 2, 0], { bevel: 0.02, shade: i % 2 ? 1 : 0.86, panel: { margin: 0.12, depth: 0.02, faces: "z+ z-" } });
-    for (const x of [-bay * 0.26, bay * 0.26]) for (const z of [0.062, -0.062]) wallShape.line([x, 0.3, z], [x, H5 - 0.3, z], 0.03, [0, 0, Math.sign(z)], { flow: i });
+    wallShape.at([Math.sin(a) * reach, 0, -Math.cos(a) * reach], -THREE20.MathUtils.radToDeg(a));
+    wallShape.box([bay, H2, 0.12], [0, H2 / 2, 0], { bevel: 0.02, shade: i % 2 ? 1 : 0.86, panel: { margin: 0.12, depth: 0.02, faces: "z+ z-" } });
+    for (const x of [-bay * 0.26, bay * 0.26]) for (const z of [0.062, -0.062]) wallShape.line([x, 0.3, z], [x, H2 - 0.3, z], 0.03, [0, 0, Math.sign(z)], { flow: i });
   }
   wallShape.at([0, 0, -reach]);
-  for (const side of [-1, 1]) wallShape.box([(bay - DOOR_W) / 2, H5, 0.16], [side * (bay + DOOR_W) / 4, H5 / 2, 0], { bevel: 0.02 });
-  wallShape.box([DOOR_W, H5 - DOOR_H, 0.16], [0, DOOR_H + (H5 - DOOR_H) / 2, 0], { bevel: 0.02 });
+  for (const side of [-1, 1]) wallShape.box([(bay - DOOR_W) / 2, H2, 0.16], [side * (bay + DOOR_W) / 4, H2 / 2, 0], { bevel: 0.02 });
+  wallShape.box([DOOR_W, H2 - DOOR_H, 0.16], [0, DOOR_H + (H2 - DOOR_H) / 2, 0], { bevel: 0.02 });
   wallShape.line([-DOOR_W / 2, DOOR_H - 0.012, 0.082], [DOOR_W / 2, DOOR_H - 0.012, 0.082], 0.024, [0, 0, 1]);
   const walls = wallShape.build(metal);
   const lidShape = builder();
@@ -12729,31 +11865,31 @@ function createChamber(accent, opts = {}) {
     leaf.position.set(side * DOOR_W / 2, 0, -reach);
     return leaf;
   });
-  const sign = new THREE21.Mesh(new THREE21.PlaneGeometry(DOOR_W * 0.94, DOOR_W * 0.94 * (384 / 1024)), new THREE21.MeshBasicMaterial({ transparent: true }));
-  sign.position.set(0, DOOR_H + (H5 - DOOR_H) / 2, -reach + 0.085);
-  const rising = new THREE21.Group();
+  const sign = new THREE20.Mesh(new THREE20.PlaneGeometry(DOOR_W * 0.94, DOOR_W * 0.94 * (384 / 1024)), new THREE20.MeshBasicMaterial({ transparent: true }));
+  sign.position.set(0, DOOR_H + (H2 - DOOR_H) / 2, -reach + 0.085);
+  const rising = new THREE20.Group();
   rising.add(walls, ...leaves, sign);
-  const clear = new THREE21.Mesh(new THREE21.BufferGeometry().setAttribute("position", new THREE21.BufferAttribute(new Float32Array(9), 3)), new THREE21.MeshBasicMaterial({ colorWrite: false, depthWrite: false, depthTest: false }));
+  const clear = new THREE20.Mesh(new THREE20.BufferGeometry().setAttribute("position", new THREE20.BufferAttribute(new Float32Array(9), 3)), new THREE20.MeshBasicMaterial({ colorWrite: false, depthWrite: false, depthTest: false }));
   clear.frustumCulled = false;
   clear.renderOrder = CHAMBER_ORDER;
   clear.onBeforeRender = (renderer) => renderer.clearDepth();
   for (const part of [floor, walls, lid, ...leaves]) part.renderOrder = CHAMBER_ORDER + 1;
   sign.renderOrder = CHAMBER_ORDER + 1.3;
-  const depthOnly = (depth, o) => new THREE21.ShaderMaterial({ vertexShader: "void main() { gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }", fragmentShader: `void main() { gl_FragDepth = ${depth}; gl_FragColor = vec4(0.0); }`, colorWrite: false, depthTest: true, depthFunc: THREE21.AlwaysDepth, depthWrite: true, side: THREE21.DoubleSide, ...o });
+  const depthOnly = (depth, o) => new THREE20.ShaderMaterial({ vertexShader: "void main() { gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }", fragmentShader: `void main() { gl_FragDepth = ${depth}; gl_FragColor = vec4(0.0); }`, colorWrite: false, depthTest: true, depthFunc: THREE20.AlwaysDepth, depthWrite: true, side: THREE20.DoubleSide, ...o });
   const nearest2 = depthOnly("0.0", {});
   const farthest = depthOnly("1.0", { transparent: true });
-  const real = new THREE21.MeshBasicMaterial({ colorWrite: false, transparent: true, side: THREE21.DoubleSide });
+  const real = new THREE20.MeshBasicMaterial({ colorWrite: false, transparent: true, side: THREE20.DoubleSide });
   const shutOut = [];
   for (const part of [floor, walls, lid, ...leaves]) {
     for (const [material, order] of [[nearest2, SHUT_ORDER], [farthest, CHAMBER_ORDER + 1.1], [real, CHAMBER_ORDER + 1.2]]) {
-      const pass = new THREE21.Mesh(part.geometry, material);
+      const pass = new THREE20.Mesh(part.geometry, material);
       pass.renderOrder = order;
       pass.frustumCulled = false;
       part.add(pass);
       shutOut.push(pass);
     }
   }
-  const group = new THREE21.Group();
+  const group = new THREE20.Group();
   group.add(clear, floor, rising, lid);
   let door = 0;
   let presence = 1;
@@ -12764,7 +11900,7 @@ function createChamber(accent, opts = {}) {
     floor.scale.setScalar(Math.max(1e-3, Math.min(1, presence * 1.6)));
     floor.visible = presence > 2e-3;
     clear.visible = presence > 2e-3;
-    lid.position.y = H5 + (1 - up) * 3.5;
+    lid.position.y = H2 + (1 - up) * 3.5;
     lid.visible = presence > 0.5;
     const open = door * door * (3 - 2 * door);
     for (const leaf of leaves) leaf.scale.x = Math.max(0.02, 1 - open);
@@ -12820,8 +11956,8 @@ function createCrossing(o) {
   let hold;
   let shut = null;
   const moves = () => o.motion?.() ?? true;
-  const at = new THREE21.Vector3();
-  const facing2 = new THREE21.Vector3();
+  const at = new THREE20.Vector3();
+  const facing2 = new THREE20.Vector3();
   const place = () => {
     chamber?.dispose();
     const made2 = createChamber(o.accent, o.textColor ? { textColor: o.textColor } : {});
@@ -12924,16 +12060,16 @@ function createCrossing(o) {
 }
 
 // packages/sdk/src/camera.ts
-import * as THREE22 from "three";
+import * as THREE21 from "three";
 function draw(renderer, scene, camera, opts) {
   const width = Math.round(opts.width ?? 1920);
   const height = Math.round(opts.height ?? 1080);
   const hidden = (opts.hide ?? []).filter((o) => o.visible);
   const xrWasEnabled = renderer.xr.enabled;
   const previousTarget = renderer.getRenderTarget();
-  const target = new THREE22.WebGLRenderTarget(width, height, { samples: 4 });
-  target.texture.colorSpace = THREE22.SRGBColorSpace;
-  const eye = new THREE22.PerspectiveCamera(camera.fov, width / height, camera.near, camera.far);
+  const target = new THREE21.WebGLRenderTarget(width, height, { samples: 4 });
+  target.texture.colorSpace = THREE21.SRGBColorSpace;
+  const eye = new THREE21.PerspectiveCamera(camera.fov, width / height, camera.near, camera.far);
   camera.updateWorldMatrix(true, false);
   camera.matrixWorld.decompose(eye.position, eye.quaternion, eye.scale);
   eye.updateMatrixWorld(true);
@@ -12971,17 +12107,17 @@ async function takePicture(renderer, scene, camera, opts = {}) {
 }
 async function takeSelfie(renderer, scene, head, look, opts = {}) {
   head.updateWorldMatrix(true, false);
-  const at = new THREE22.Vector3();
-  const facing2 = new THREE22.Quaternion();
-  head.matrixWorld.decompose(at, facing2, new THREE22.Vector3());
-  const ahead = new THREE22.Vector3(0, 0, -1).applyQuaternion(facing2).setY(0);
+  const at = new THREE21.Vector3();
+  const facing2 = new THREE21.Quaternion();
+  head.matrixWorld.decompose(at, facing2, new THREE21.Vector3());
+  const ahead = new THREE21.Vector3(0, 0, -1).applyQuaternion(facing2).setY(0);
   if (ahead.lengthSq() < 1e-6) ahead.set(0, 0, -1);
   ahead.normalize();
   const figure = createFigure(look);
   figure.group.position.copy(at);
   figure.group.rotation.y = Math.atan2(-ahead.x, -ahead.z);
   scene.add(figure.group);
-  const eye = new THREE22.PerspectiveCamera(58, 1, 0.05, head.far);
+  const eye = new THREE21.PerspectiveCamera(58, 1, 0.05, head.far);
   eye.position.copy(at).addScaledVector(ahead, opts.reach ?? 1.7);
   eye.position.y = at.y + 0.08;
   eye.lookAt(at.x, at.y - 0.22, at.z);
@@ -13137,8 +12273,8 @@ async function capturePanorama(renderer, scene, position, opts = {}) {
   const previousTarget = renderer.getRenderTarget();
   const autoClearWas = renderer.autoClear;
   const fog = scene.fog;
-  const faceTarget = new THREE23.WebGLRenderTarget(Math.min(2048, width / 2), Math.min(2048, width / 2), { type: THREE23.HalfFloatType });
-  const faceCamera = new THREE23.PerspectiveCamera(90, 1, 0.05, 700);
+  const faceTarget = new THREE22.WebGLRenderTarget(Math.min(2048, width / 2), Math.min(2048, width / 2), { type: THREE22.HalfFloatType });
+  const faceCamera = new THREE22.PerspectiveCamera(90, 1, 0.05, 700);
   faceCamera.position.copy(position);
   let painter = null;
   try {
@@ -13148,7 +12284,7 @@ async function capturePanorama(renderer, scene, position, opts = {}) {
     painter = paintPanorama(renderer, width);
     PANORAMA_VIEWS.forEach((view, i) => {
       faceCamera.up.fromArray(view.up);
-      faceCamera.lookAt(position.clone().add(new THREE23.Vector3().fromArray(view.forward)));
+      faceCamera.lookAt(position.clone().add(new THREE22.Vector3().fromArray(view.forward)));
       faceCamera.updateMatrixWorld(true);
       renderer.autoClear = true;
       renderer.setRenderTarget(faceTarget);
@@ -13167,24 +12303,24 @@ async function capturePanorama(renderer, scene, position, opts = {}) {
   }
 }
 function panoramaTexture(image) {
-  const texture = new THREE23.Texture(image);
-  texture.colorSpace = THREE23.SRGBColorSpace;
-  texture.wrapS = THREE23.RepeatWrapping;
+  const texture = new THREE22.Texture(image);
+  texture.colorSpace = THREE22.SRGBColorSpace;
+  texture.wrapS = THREE22.RepeatWrapping;
   texture.generateMipmaps = false;
-  texture.minFilter = THREE23.LinearFilter;
-  texture.magFilter = THREE23.LinearFilter;
+  texture.minFilter = THREE22.LinearFilter;
+  texture.magFilter = THREE22.LinearFilter;
   texture.needsUpdate = true;
   return texture;
 }
 function createPortalWindow(geometry, pano, opts = {}) {
   const reach = opts.reach ?? 1.5;
-  const material = new THREE23.ShaderMaterial({
+  const material = new THREE22.ShaderMaterial({
     uniforms: {
       pano: { value: pano },
       mask: { value: opts.mask ?? null },
       useMask: { value: opts.mask ? 1 : 0 },
-      toLocal: { value: new THREE23.Matrix3() },
-      center: { value: new THREE23.Vector3() },
+      toLocal: { value: new THREE22.Matrix3() },
+      center: { value: new THREE22.Vector3() },
       reach: { value: Number.isFinite(reach) ? reach : 0 }
     },
     vertexShader: `varying vec3 vWorld; varying vec2 vUv;
@@ -13204,10 +12340,10 @@ function createPortalWindow(geometry, pano, opts = {}) {
         gl_FragColor = vec4(texture2D(pano, vec2(lon / 6.283185307179586 + 0.5, lat / 3.141592653589793 + 0.5)).rgb, 1.0);
         #include <colorspace_fragment>
       }`,
-    side: THREE23.DoubleSide
+    side: THREE22.DoubleSide
   });
-  const mesh = new THREE23.Mesh(geometry, material);
-  const rotation = new THREE23.Matrix4();
+  const mesh = new THREE22.Mesh(geometry, material);
+  const rotation = new THREE22.Matrix4();
   mesh.onBeforeRender = () => {
     rotation.extractRotation(mesh.matrixWorld);
     material.uniforms.toLocal.value.setFromMatrix4(rotation).invert();

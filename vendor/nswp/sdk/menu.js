@@ -2,15 +2,15 @@ import {
   addSoundControls,
   createSounds,
   download
-} from "./shared-LW5OWPBZ.js";
+} from "./shared-2V2RNMD7.js";
 import {
   mountMenu,
   portHere,
   sheetOf
-} from "./shared-ESHN3MYC.js";
+} from "./shared-K67BIICT.js";
 import {
   ICONS
-} from "./shared-5GG3CYRU.js";
+} from "./shared-RN4M3MIB.js";
 import {
   helpWords
 } from "./shared-EGXGKKYY.js";
@@ -22,20 +22,20 @@ import {
   deskMovingSwitch,
   modelsSwitch,
   picturesSwitch
-} from "./shared-JM5U66XR.js";
+} from "./shared-NP2DXEOP.js";
 import {
   STANDARD_TABS,
   standardTab
-} from "./shared-BUBQWMZ2.js";
+} from "./shared-YLJ7GUNA.js";
 import {
   fullscreenAction,
   watchEscape
-} from "./shared-4HKQFA2T.js";
+} from "./shared-7NUHTZKJ.js";
 import {
   arriveWith,
   changeSettings,
   currentSettings
-} from "./shared-3QMBUCPV.js";
+} from "./shared-6DADGTYQ.js";
 import "./shared-QLSLERQ3.js";
 
 // packages/sdk/src/ui/port-below.ts
