@@ -211,9 +211,16 @@ export function startMenu(o: ShellMenuOptions): ShellMenu {
   /** Undefined: no question in hand. Null: the sheet was down. Else the tab it was on. */
   let beforeAsks: string | null | undefined;
   const tabNow = (): string | null => {
+    // The sheet's chosen tab, by its words (an icon may come before them). The chat panel has tabs of its own, so
+    // every chosen tab is read, and the one that is a tab of the sheet is taken.
     const root = menu.element.shadowRoot ?? menu.element;
-    const label = root.querySelector('[role="tab"][aria-selected="true"]')?.textContent?.trim() ?? "";
-    return port.view().sections.find((s) => s.label === label)?.id ?? null;
+    const chosen = [...root.querySelectorAll('[role="tab"][aria-selected="true"]')].map((t) => t.textContent?.trim() ?? "");
+    const sections = port.view().sections;
+    for (const words of chosen) {
+      const tab = sections.find((s) => s.label && (words === s.label || words.endsWith(s.label)));
+      if (tab) return tab.id;
+    }
+    return null;
   };
   const watchAsks = (): void => {
     const asking = !!below.world?.sections.some((s) => s.id === ASKS_TAB);
