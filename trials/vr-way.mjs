@@ -97,7 +97,7 @@ try {
   const errors = [];
   page.on("pageerror", (e) => errors.push(String(e).slice(0, 200)));
   const dropped = [];
-  page.on("console", (m) => { if (/drop/i.test(m.text())) dropped.push(m.text().slice(0, 200)); });
+  page.on("console", (m) => { if (/drop|will not be in a client's/i.test(m.text())) dropped.push(m.text().slice(0, 200)); });
   const until = async (ask, ms = 15000) => { const end = Date.now() + ms; for (;;) { const got = await Promise.resolve().then(ask).catch(() => null); if (got || Date.now() > end) return got; await page.waitForTimeout(150); } };
   await page.goto(`${PORTAL}/walk/`, { timeout: 60000 });
   const room = () => page.frames().find((f) => new URL(f.url()).pathname.startsWith("/walk/")) ?? page.mainFrame();
@@ -111,23 +111,56 @@ try {
   const you = await until(async () => { const s = await section("you"); return s?.items.includes("Use BitLogin inside VR: on") ? s : null; }, 20000);
   check("the second frame hears the VR way: You says Use BitLogin inside VR: on", !!you, await section("you"));
   check("the kit's own Create an account using Phone is not added", !(await room().evaluate(() => window.__bitportalTest.controls.has("create-from-phone"))), null);
-  const wallet = await until(async () => { const s = await section("bitlogin-wallet"); return s?.card?.title === "1,200 sats" ? s : null; }, 10000);
-  check("the Wallet tab shows what it holds", !!wallet, await section("bitlogin-wallet"));
-  const files = await until(async () => { const s = await section("bitlogin-files"); return s?.items.some((l) => l.startsWith("notes.txt")) ? s : null; }, 10000);
-  check("the Files tab lists the files", !!files, await section("bitlogin-files"));
+  const wallet = await until(async () => { const s = await section("bl-wallet"); return s?.card?.title === "1,200 sats" ? s : null; }, 10000);
+  check("the Wallet tab shows what it holds", !!wallet, await section("bl-wallet"));
+  const files = await until(async () => { const s = await section("bl-files"); return s?.items.some((l) => l.startsWith("notes.txt")) ? s : null; }, 10000);
+  check("the Files tab lists the files", !!files, await section("bl-files"));
   const shownTabs = (await view()).filter((s) => s.items.length > 0 || s.card);
   check("within the kit's limit of tabs, with the VR way's", shownTabs.length <= 16 && !dropped.length, { tabs: shownTabs.map((s) => s.id), dropped });
 
+  // ---- Above, in the page that keeps the screen (/shell/), on a flat screen: the kit sends up only "BitLogin asks",
+  // and never the VR way's Wallet and Files (the client's own Wallet and Files rows are its own).
+  const inShell = new URL(page.url()).pathname.startsWith("/shell/");
+  check("the room is inside the page that keeps the screen", inShell, page.url());
+  const shellTabs = async () => {
+    // The sheet opened once, by its Menu button, and read as it stands after that: pressing Menu again would close it.
+    const open = await page.locator(".shell-menu").getByRole("button", { name: "Close", exact: true }).isVisible().catch(() => false);
+    if (!open) { await page.locator(".shell-menu").getByRole("button", { name: /^Menu/ }).first().click({ timeout: 3000 }).catch(() => {}); await page.waitForTimeout(400); }
+    return page.locator(".shell-menu [role=\"tab\"]:visible").allInnerTexts().then((t) => t.map((x) => x.replace(/\s+/g, " ").trim()));
+  };
+  const tabsBefore = await shellTabs();
+  check("the shell's menu has no VR Wallet or Files tab", !tabsBefore.some((t) => /^(Wallet|Files)$/.test(t)), tabsBefore);
   // ---- A note, put to the person: BitLogin's question on its own tab, and No is a no.
   await room().evaluate(() => { window.__proposed = window.__bitportalTest.propose({ kind: 5, content: "", tags: [["e", "cd".repeat(32)]] }).then((r) => ({ done: true, signed: !!r })); });
-  const q = await until(async () => { const s = await section("bitlogin-asks"); return s?.card ? s : null; }, 8000);
+  const q = await until(async () => { const s = await section("bl-asks"); return s?.card ? s : null; }, 8000);
   check("a note comes back as BitLogin's question, on BitLogin asks", q?.card?.tag === "BitLogin asks", q ?? (await view()).map((s) => s.id));
-  await room().evaluate(() => window.__bitportalTest.controls.run("bitlogin-asks-no"));
+  const tabsAsking = await until(async () => { const t = await shellTabs(); return t.includes("BitLogin asks") ? t : null; }, 6000);
+  check("the question arrives in the shell's menu, as BitLogin asks", !!tabsAsking, tabsAsking ?? (await shellTabs()));
+  results["(seen) where the shell draws BitLogin asks among the tabs"] = { at: tabsAsking ? tabsAsking.indexOf("BitLogin asks") + 1 : null, of: tabsAsking?.length ?? null };
+  const chosenAbove = () => page.locator('.shell-menu [role="tab"][aria-selected="true"]:visible').first().innerText({ timeout: 1500 }).then((t) => t.trim()).catch(() => "");
+  results["(seen) the tab the shell's sheet is on when the question comes"] = await chosenAbove();
+  // Answered there, by real presses: its tab, then No (the kit's press guard is 0.9 s).
+  // As the shell-menu trial reaches a tab the bar has scrolled away: a real press on the chosen tab, then arrows.
+  if ((await chosenAbove()) !== "BitLogin asks") {
+    const sel = page.locator('.shell-menu [role="tab"][aria-selected="true"]:visible').first();
+    const sb = await sel.boundingBox().catch(() => null);
+    if (sb) await page.mouse.click(sb.x + sb.width / 2, sb.y + sb.height / 2);
+    for (let n = 0; n < 24 && (await chosenAbove()) !== "BitLogin asks"; n++) {
+      await page.keyboard.press("ArrowRight");
+      await page.waitForTimeout(120);
+    }
+  }
+  await page.waitForTimeout(1200);
+  const noAbove = page.locator(".shell-menu").getByRole("button", { name: /^(No|Don't pay)$/ }).first();
+  const noBox = (await until(() => noAbove.isVisible(), 3000)) ? await noAbove.boundingBox() : null;
+  if (noBox) await page.mouse.click(noBox.x + noBox.width / 2, noBox.y + noBox.height / 2);
+  else await room().evaluate(() => window.__bitportalTest.controls.run("bitlogin-asks-no"));
+  check("and is answered there, by a real press on No in the shell's menu", !!noBox, { tabs: await shellTabs() });
   const no = await until(() => asked.find((a) => a.t === "confirmed"), 5000);
   check("No answers it", no?.yes === false, asked);
   const outcome = await until(() => room().evaluate(() => window.__proposed), 8000);
   check("and a no stays a no: nothing signed, nothing waits", outcome?.done === true && outcome.signed === false, outcome);
-  check("the question's tab goes once answered", (await section("bitlogin-asks")) === null, await section("bitlogin-asks"));
+  check("the question's tab goes once answered", (await section("bl-asks")) === null, await section("bl-asks"));
 
   // ---- Where BitLogin says it is done on its own page (today, once BitPortal's set is allowed): there after all.
   const signerFrame = page.frames().find((f) => f.url().startsWith(`${SIGN_IN}/signer/`));
@@ -144,7 +177,7 @@ try {
   await room().evaluate(() => window.__bitportalTest.controls.run("vr-way"));
   await until(() => asked.find((a) => a.t === "vrOff"), 5000);
   check("Use BitLogin inside VR: on, pressed, tells the signer vrOff", asked.some((a) => a.t === "vrOff"), asked);
-  const gone = await until(async () => { const v = await view(); return !v.some((s) => s.id === "bitlogin-wallet" || s.id === "bitlogin-files") && !v.find((s) => s.id === "you")?.items.includes("Use BitLogin inside VR: on") ? v : null; }, 5000);
+  const gone = await until(async () => { const v = await view(); return !v.some((s) => s.id === "bl-wallet" || s.id === "bl-files") && !v.find((s) => s.id === "you")?.items.includes("Use BitLogin inside VR: on") ? v : null; }, 5000);
   check("and the tabs go", !!gone, (await view()).map((s) => s.id));
   check("nothing went wrong on the page", errors.length === 0, errors);
   check("nothing was asked of anywhere else", elsewhere.size === 0, [...elsewhere]);

@@ -10,6 +10,7 @@ import {
   JUMP_HEIGHT,
   JUMP_SPEED,
   LIBRARY_LIMITS,
+  OWN_PAGE_WORDS,
   PANEL_LIMITS,
   PANEL_LOOKS,
   PORTAL_WATER,
@@ -99,7 +100,7 @@ import {
   worldSaves,
   worldSigner,
   youCard
-} from "./shared-FR6AN4H3.js";
+} from "./shared-GDWWBER7.js";
 import {
   addDoorControls,
   vouchedWords
@@ -232,6 +233,7 @@ export {
   LIBRARY_LIMITS,
   LOOK_SPEED,
   LOOK_STEPS,
+  OWN_PAGE_WORDS,
   PANEL_LIMITS,
   PANEL_LOOKS,
   PATH_MOST,

@@ -1,6 +1,6 @@
 import type { Controls, UiAction, UiSection } from "./model.js";
-export declare const VR_WALLET_TAB = "bitlogin-wallet";
-export declare const VR_FILES_TAB = "bitlogin-files";
+export declare const VR_WALLET_TAB = "bl-wallet";
+export declare const VR_FILES_TAB = "bl-files";
 /** How often a claim is asked while an invoice waits to be paid, and for how long. */
 export declare const VR_RECEIVE: {
     readonly everyMs: 3000;

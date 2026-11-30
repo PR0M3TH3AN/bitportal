@@ -140,8 +140,14 @@ var CLIENTS = [
   ...MENU_VISITOR_TABS.filter((t) => t !== "following" && t !== "messages"),
   // The kit's one-time questions on how a visitor moves. At a desk each is asked by whoever draws the console,
   // which above a world is the client; in a headset the world draws the console, and asks there.
-  ...KIT_QUESTION_TABS
+  ...KIT_QUESTION_TABS,
+  // The VR way's Wallet and Files (ui/vr-wallet.ts, `VR_WALLET_TAB`, `VR_FILES_TAB`): the visitor's own, as the
+  // client's own Wallet and Files are, and never a world's to send up, from a world or from a page of the client's.
+  // In a headset the world draws its own menu, and they are in it there.
+  "bl-wallet",
+  "bl-files"
 ];
+var ASKS_FIRST = "bl-asks";
 var VISITORS_ROWS = ["back", "home", "go-home", "doors", "list"];
 var COLOR = /^#[0-9a-f]{6}$/;
 var EVERY_MS = 125;
@@ -185,7 +191,7 @@ function describeWorld(view, state = {}, help = "", own = false) {
     state,
     target: view.target ? [view.target, ...view.detail].slice(0, 6) : [],
     loading: view.loading,
-    sections: view.sections.filter((s) => !leftOut.includes(s.id)).map((s) => ({
+    sections: [...view.sections].sort((a, b) => Number(b.id === ASKS_FIRST) - Number(a.id === ASKS_FIRST)).filter((s) => !leftOut.includes(s.id)).map((s) => ({
       id: s.id,
       label: s.label,
       ...s.icon ? { icon: s.icon } : {},

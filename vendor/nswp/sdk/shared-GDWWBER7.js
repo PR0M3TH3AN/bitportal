@@ -1605,7 +1605,7 @@ function addFollowingControls(controls, opts) {
 
 // packages/sdk/src/ui/vr-way.ts
 import { VR_CONFIRM } from "@nswp/core";
-var VR_ASKS_TAB = "bitlogin-asks";
+var VR_ASKS_TAB = "bl-asks";
 var OWN_PAGE_WORDS = "Do this on BitLogin's own page.";
 function vrHas(part) {
   return worldSigner().vr.includes(part);
@@ -3741,7 +3741,7 @@ function filesAction(controls, opts = {}) {
     // Where they chose BitLogin inside VR for files, their files are a tab here (ui/vr-wallet.ts), panel or not.
     hidden: () => !signer.panel && !signer.vr.includes("files"),
     act: () => {
-      if (signer.vr.includes("files")) return controls.signal("show:bitlogin-files");
+      if (signer.vr.includes("files")) return controls.signal("show:bl-files");
       const host = signer.host ?? "your sign-in address";
       const shown = outOfVr(controls, () => ({ shown: askClientForSignIn("files"), gone: whenScreenGone(true) }), "files").shown;
       if (!shown && !opts.presenting?.()) controls.say(`${host} couldn't be shown here just now.`);
@@ -4751,8 +4751,8 @@ function freshAction(controls, opts = {}) {
 
 // packages/sdk/src/ui/vr-wallet.ts
 import { qrModules } from "@nswp/core";
-var VR_WALLET_TAB = "bitlogin-wallet";
-var VR_FILES_TAB = "bitlogin-files";
+var VR_WALLET_TAB = "bl-wallet";
+var VR_FILES_TAB = "bl-files";
 var VR_RECEIVE = { everyMs: 3e3, forMs: 10 * 6e4 };
 var satsSaid = (n) => `${n.toLocaleString("en")} ${n === 1 ? "sat" : "sats"}`;
 var sizeSaid = (n) => n < 1024 ? `${n} bytes` : n < 1024 * 1024 ? `${Math.round(n / 1024)} KB` : `${(n / 1024 / 1024).toFixed(1)} MB`;
@@ -13386,6 +13386,7 @@ export {
   createProfiles,
   keyIn,
   addFollowingControls,
+  OWN_PAGE_WORDS,
   GATE_TIMES,
   createPaidGate,
   addGateControls,
