@@ -21,11 +21,18 @@ describe("signing in from a phone, in a headset", () => {
     const you = await read("src/walk/you.ts");
     expect(you).toContain('{ id: "identity-phone", section: "you", icon: "you", tone: "primary", label: "Sign In using Phone", short: "Phone", hidden: () => !(o.phoneSignIn && o.canPhone?.() && o.presenting?.() && !o.signedInAs()), act: () => o.phoneSignIn?.() },');
   });
-  it("has a place for making an account from the phone, hidden until it is given", async () => {
+  it("offers making an account from the phone beside it, to a guest in a headset, where the sign-in address can", async () => {
     const you = await read("src/walk/you.ts");
-    expect(you).toContain('label: "Create an account using Phone", short: "New", hidden: () => !(o.phoneCreate && o.canPhone?.() && o.presenting?.() && !o.signedInAs())');
+    expect(you).toContain('label: "Create an account using Phone", short: "New", hidden: () => !(o.phoneCreate && o.canCreate?.() && o.presenting?.() && !o.signedInAs() && !!o.guest?.())');
+    const session = await read("src/shared/session.ts");
+    expect(session).toContain("if (!made?.createFromPhone) return null;");
+    expect(session).toContain('return typeof made?.createFromPhone === "function";');
     const room = await read("src/walk/main.ts");
-    expect(room).not.toContain("phoneCreate:");
+    // In the press that leaves VR, as signing in from the phone is.
+    expect(room).toContain("started = create ? createFromPhone() : signInFromPhone();");
+    expect(room).toContain("phoneCreate: () => void phoneSignInHere(true),");
+    expect(room).toContain("canCreate: canCreateFromPhone,");
+    expect(room).toContain('Your phone ${create ? "made your account and signed you in" : "signed you in"}. BitPortal asks for more than a world does');
   });
   it("reads the room again once someone is signed in, and says so where nobody was", async () => {
     const room = await read("src/walk/main.ts");
@@ -41,6 +48,6 @@ describe("signing in from a phone, in a headset", () => {
     const session = await read("src/shared/session.ts");
     expect(session).toContain("return made?.state().needsMore === true;");
     const room = await read("src/walk/main.ts");
-    expect(room).toContain("if (needsAllow()) return controls.say(`Your phone signed you in. BitPortal asks for more than a world does: press Sign in here to see what, and allow it.`);");
+    expect(room).toContain("if (needsAllow()) return controls.say(`Your phone ${create ? \"made your account and signed you in\" : \"signed you in\"}. BitPortal asks for more than a world does: press Sign in here to see what, and allow it.`);");
   });
 });

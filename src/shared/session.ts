@@ -226,6 +226,12 @@ interface SignInClient {
    * `done`: true once it has closed and someone is signed in here. Left out by a client too old to have it.
    */
   signInFromPhone?(): { opened: boolean; done: Promise<boolean> };
+  /**
+   * Make an account from the person's phone, for the guest this device is ("Create an account using Phone"):
+   * BitLogin's /headset/#create page, as `signInFromPhone`. `done`: true once an account, no guest, is signed in here.
+   * Left out by a client too old to have it.
+   */
+  createFromPhone?(): { opened: boolean; done: Promise<boolean> };
   /** Remove its frame and stop listening. */
   destroy(): void;
 }
@@ -643,6 +649,26 @@ export function signInFromPhone(): { opened: boolean; done: Promise<boolean> } |
  */
 export function needsAllow(): boolean {
   return made?.state().needsMore === true;
+}
+
+/** Whether this page's sign-in address can make an account from the person's phone (a client that has it). */
+export function canCreateFromPhone(): boolean {
+  return typeof made?.createFromPhone === "function";
+}
+
+/**
+ * Make an account from the person's phone, for the guest this device is ("Create an account using Phone", the owner's
+ * words): BitLogin's own /headset/#create page in a window, as `signInFromPhone`. Call it in their press, out of
+ * immersive VR. Null where this page's sign-in address can't.
+ */
+export function createFromPhone(): { opened: boolean; done: Promise<boolean> } | null {
+  if (!made?.createFromPhone) return null;
+  try {
+    const p = made.createFromPhone();
+    return { opened: p.opened, done: p.done.catch(() => false) };
+  } catch {
+    return null;
+  }
 }
 
 /**

@@ -50,7 +50,7 @@ import { homeMessages } from "../shared/messages.js";
 import { homeFollows } from "../shared/people.js";
 import { homePersonLines } from "../shared/person-lines.js";
 import { countedFor, fetchRatings, followsOf, giveRating, keepFollows, ratingMark, ratingWords, talliesFor } from "../shared/ratings.js";
-import { canSignInFromPhone, holdsReserved, proposeToPerson, quietGuestPass, secureAccount, signInFromPhone, needsAllow, quietGuestSigner, quietSigner, quietVault, readGuest, readSignedIn, signIn, signInAddress, signInHost, signOut, switchAccount, tipPerson, usePanel } from "../shared/session.js";
+import { canSignInFromPhone, canCreateFromPhone, createFromPhone, holdsReserved, proposeToPerson, quietGuestPass, secureAccount, signInFromPhone, needsAllow, quietGuestSigner, quietSigner, quietVault, readGuest, readSignedIn, signIn, signInAddress, signInHost, signOut, switchAccount, tipPerson, usePanel } from "../shared/session.js";
 import { createHomeNotes } from "./notes.js";
 import { issueGuestPass, issuePass } from "../shared/pass.js";
 import { fetchProfiles, label, profileOf } from "../shared/profiles.js";
@@ -1635,23 +1635,23 @@ async function start(): Promise<void> {
   // "Sign In using Phone", in a headset, for nobody signed in or a guest: BitLogin's own /headset/ page, where its
   // code, QR and the number to match are shown, never on this site. Once someone is signed in, the room is read again.
   // In a headset, out of VR for a moment in the same press (the kit's `outOfVr`), then "Back into VR".
-  const phoneSignInHere = (): void => {
+  const phoneSignInHere = (create = false): void => {
     let started: ReturnType<typeof signInFromPhone> = null;
     outOfVr(
       controls,
       () => {
-        started = signInFromPhone();
+        started = create ? createFromPhone() : signInFromPhone();
         return { shown: !!started?.opened, gone: started ? started.done.then(() => {}) : Promise.resolve() };
       },
       "sign-in",
     );
     const said = started as ReturnType<typeof signInFromPhone>;
-    if (!said) return void controls.say(`${signInHost()} can't sign you in from a phone just now.`);
+    if (!said) return void controls.say(create ? `${signInHost()} can't make an account from a phone just now.` : `${signInHost()} can't sign you in from a phone just now.`);
     void said.done.then((signedIn) => {
       if (signedIn) return readAgain();
       // The phone signed this device in as a site, without BitPortal's own set: one more Allow, here, gives the rest.
-      if (needsAllow()) return controls.say(`Your phone signed you in. BitPortal asks for more than a world does: press Sign in here to see what, and allow it.`);
-      controls.say(`Nobody was signed in from a phone: the page at ${signInHost()} was closed first. Press Sign In using Phone to try again.`);
+      if (needsAllow()) return controls.say(`Your phone ${create ? "made your account and signed you in" : "signed you in"}. BitPortal asks for more than a world does: press Sign in here to see what, and allow it.`);
+      controls.say(create ? `No account was made from a phone: the page at ${signInHost()} was closed first. Press Create an account using Phone to try again.` : `Nobody was signed in from a phone: the page at ${signInHost()} was closed first. Press Sign In using Phone to try again.`);
     });
   };
   // "Secure this account", for the guest: BitLogin's panel, over the room. Drawn by the page that keeps the screen
@@ -1703,6 +1703,8 @@ async function start(): Promise<void> {
     presenting: () => renderer.xr.isPresenting,
     phoneSignIn: () => void phoneSignInHere(),
     canPhone: canSignInFromPhone,
+    phoneCreate: () => void phoneSignInHere(true),
+    canCreate: canCreateFromPhone,
     // Their own profile, as this browser read it from their signed kind 0: the card a world shows them, here too.
     // A guest's is the kit's name for it, the same in every world.
     card: () => {
