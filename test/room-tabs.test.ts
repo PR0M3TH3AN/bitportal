@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { MENU_LIMITS } from "@nswp/core";
+import { VR_WAY_TABS } from "nswp-sdk/three";
 
 /**
  * A place says at most `MENU_LIMITS.sections` tabs to the menu above it (twelve to kit 0.93.0, sixteen from 0.94.0,
@@ -18,6 +19,9 @@ describe("the room's tabs fit the menu above it", () => {
   const ROOM_TABS = ["travel", "you", "figure", "room", "people", "bag", "camera", "panels", "view", "moving", "sound", "rate", "doors"];
   it("are within the kit's limit, whatever it is, with a guest's or an account's Bag and Rate", () => {
     expect(ROOM_TABS.length).toBeLessThanOrEqual(MENU_LIMITS.sections);
+  });
+  it("leave room for the VR way's three, at worst, within the limit", () => {
+    expect(ROOM_TABS.length + VR_WAY_TABS).toBeLessThanOrEqual(MENU_LIMITS.sections);
   });
   it("lists every door on Doors, its own tab, and opens it for 'Every door, as a list'", async () => {
     const room = await read("src/walk/main.ts");

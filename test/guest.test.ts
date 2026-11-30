@@ -99,7 +99,7 @@ describe("a guest is themselves in the room (the owner: \"the same guest in ever
   it("posts as itself, signed by the guest's own signer, and is put no deletion it can't reach", async () => {
     const room = await read("src/walk/main.ts");
     expect(room).toContain("signerFor: (pubkey) => (isGuest(pubkey) ? quietGuestSigner(pubkey) : quietSigner(pubkey)),");
-    expect(room).toContain("propose: (note) => (isGuest() ? Promise.resolve(null) : proposeToPerson(note)),");
+    expect(room).toContain("propose: (note) => (isGuest() ? Promise.resolve(null) : proposeHere(note)),");
     expect(room).toContain("homeNotes.setWho(guestKey);");
   });
   it("is told to secure the account first where a lasting account is needed, with the press right there", async () => {
