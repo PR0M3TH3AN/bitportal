@@ -28,7 +28,7 @@ import { ARRIVED_JOINED, ARRIVED_MOVING, ARRIVED_SETTINGS } from "../shared/trav
 import { enterShell, goFrom, linksLeaveWhole } from "../shared/shell.js";
 import { loadBlockedEverywhere, loadPendingBlocks } from "../shared/blocked.js";
 import { createDoorOffers, createHome, type Alloy, type DoorOffers } from "nswp-sdk/home";
-import { askClientForSignIn, clientSignsInAt, onClientSignIn, addBagControls, addCameraControls, addPanelControls, addRoomControls, createItems, addItemControls, type ItemControls, createDragLook, lookScale, onDeskChange, visitorFov, viewScale, createFps, type Fps, addSoundControls, createSounds, addJump, arriveWith, resumeFullscreen, currentSettings, currentForm, createFloorMarks, DOOR_REACH, createStepPace, createStroll, RUN, KEY_TURN, WALK_SPEED, TAP_REACH, addViewControls, createConsole, createPanels, type Panels, createCrossing, createFigure, createPortalWindow, ripplePortal, createPresence, createStay, createXrInput, panoramaTexture, textSprite, type Figure, type XrConsole, type XrInput, type ClientPanelMode, outOfVr } from "nswp-sdk/three";
+import { askClientForSignIn, clientSignsInAt, onClientSignIn, addBagControls, addCameraControls, addPanelControls, addRoomControls, createItems, addItemControls, type ItemControls, createDragLook, lookScale, onDeskChange, visitorFov, viewScale, createFps, type Fps, addSoundControls, createSounds, addJump, arriveWith, resumeFullscreen, currentSettings, currentForm, createFloorMarks, DOOR_REACH, createStepPace, createStroll, RUN, KEY_TURN, WALK_SPEED, TAP_REACH, addViewControls, createConsole, createPanels, type Panels, createCrossing, createFigure, createPortalWindow, ripplePortal, createWorldSigner, useWorldSigner, addVrWayControls, createPresence, createStay, createXrInput, panoramaTexture, textSprite, type Figure, type XrConsole, type XrInput, type ClientPanelMode, outOfVr } from "nswp-sdk/three";
 import { goesAsGuest, inlineLook, loadLook, lookOf, type KeptLook } from "../shared/look.js";
 import { readWhoDoor, tabStore } from "../shared/who.js";
 import { addYou, type You } from "./you.js";
@@ -111,6 +111,8 @@ interface Clickable {
 }
 
 interface TestHooks {
+  /** Put a note to the person, as the room does (`proposeHere`): for the VR way's trial. */
+  propose?: (note: { kind: number; content: string; tags: string[][] }) => Promise<NostrEvent | null>;
   marks?: () => { ring: [number, number] | null; dot: [number, number] | null; dots: number; turns: number };
   /** The way they are walking: each spot still ahead. */
   path?: () => number[][];
@@ -192,6 +194,8 @@ const PLATE_W = 1.7 * (ROOM_RADIUS / 8);
 const USED_A_DOOR = "bitportal:used-a-door";
 /** How long a visitor who walked into a door sees its ripple go out before they go: a moment, under the kit's 2.5 s. */
 const WALKED_RIPPLE_MS = 450;
+/** BitLogin's words where something is done only on its own page (its docs/vr-way.md; the kit's `OWN_PAGE_WORDS`). */
+const OWN_PAGE = "Do this on BitLogin's own page.";
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
 
 function hostParts(url: string): { prefix: string; domain: string } {
@@ -497,12 +501,39 @@ async function start(): Promise<void> {
   // A guest (BitLogin's guest account, where nobody is signed in) posts as themselves, signed by its own signer, under
   // the kit's name for it. Deleting a post is put to the person on BitLogin's own page, which a guest can't reach yet.
   const isGuest = (pubkey?: string | null): boolean => !signedInKey && !!guestKey && (pubkey === undefined || pubkey === guestKey);
+  // BitLogin inside VR, "the VR way" (the owner: "Yes, build it"; BitLogin's shape (a), two frames). BitPortal's own
+  // client keeps its set and never has the VR way; this second frame is the kit's world signer on the sign-in
+  // address, where BitPortal is a plain family site, as any world is. The kit's VR tabs read it (`useWorldSigner`),
+  // each shown only where the visitor chose that part at a pairing, on their phone. It names nobody here: who is
+  // signed in is still BitPortal's own client's to say.
+  const signInBase = signInAddress().replace(/\/?$/, "/");
+  const vrSigner = createWorldSigner({ at: { signer: new URL("signer/", signInBase).href, window: new URL("connect/", signInBase).href } });
+  useWorldSigner(vrSigner);
+  /**
+   * Put a note to the person: drawn in the room as BitLogin's question where they chose posts inside VR, else on
+   * BitLogin's own page. Where BitLogin refused it in VR, with its words ("Do this on BitLogin's own page."), it goes
+   * to the page after all; a plain no stays a no.
+   */
+  hooks.propose = (note: { kind: number; content: string; tags: string[][] }) => proposeHere(note);
+  const proposeHere = async (note: { kind: number; content: string; tags: string[][] }): Promise<NostrEvent | null> => {
+    if (!vrSigner.vr.includes("post")) return proposeToPerson(note);
+    // Only BitLogin's "do this on my own page" sends it there: "Nothing was done." after a No is a no.
+    let refused = false;
+    const stop = vrSigner.onRefusedWords((words) => (refused ||= words.endsWith(OWN_PAGE)));
+    try {
+      const signed = await vrSigner.propose(note);
+      if (signed || !refused) return signed;
+    } finally {
+      stop();
+    }
+    return proposeToPerson(note);
+  };
   const homeNotes = createHomeNotes({
     signerFor: (pubkey) => (isGuest(pubkey) ? quietGuestSigner(pubkey) : quietSigner(pubkey)),
     asGuest: goesAsGuest,
     nameOf: (pubkey) => (isGuest(pubkey) ? guestName(pubkey) : profileOf(pubkey)?.name || (pubkey === signedInKey ? signedInAs : "") || null),
     marked: () => location.host,
-    propose: (note) => (isGuest() ? Promise.resolve(null) : proposeToPerson(note)),
+    propose: (note) => (isGuest() ? Promise.resolve(null) : proposeHere(note)),
     host: signInHost,
   });
   hooks.notes = homeNotes;
@@ -1714,6 +1745,10 @@ async function start(): Promise<void> {
       return { title: signedInAs || shortNpub(signedInKey), tag: "Signed in", proven: true, sub: shortNpub(signedInKey), copy: encodeNpub(signedInKey), text: mine?.about ?? "", picture: mine?.picture ?? "", color: "", now: [] };
     },
   });
+  // The VR way's tabs ("BitLogin asks", Wallet, Files) and its rows under You. The room's own "Create an account
+  // using Phone" stays: it reads the room again once the account is made, and says what BitPortal still asks.
+  addVrWayControls(controls, { presenting: () => renderer.xr.isPresenting });
+  controls.remove("create-from-phone");
   hooks.you = you;
   state.whoDoor = whoDoor?.host ?? null;
   // Brought here by the Airlock from a world where they were in the room: it says so once, on this site only.

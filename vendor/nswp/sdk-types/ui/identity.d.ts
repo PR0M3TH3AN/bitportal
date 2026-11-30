@@ -82,8 +82,20 @@ export type Leaving = (to: {
 export declare function identityAction(controls: Controls, leaving?: Leaving): UiAction;
 /** What to say when a signer that was named didn't answer: what happened, and the one thing likely to help. */
 export declare function unansweredWords(signer: WorldSigner): string;
-/** This page's one signer, from the visitor's own client (signer.ts). "none" when they came through no client. */
+/** This page's one signer, from the visitor's own client (signer.ts), or the one a place handed over. "none" when there is neither. */
 export declare function worldSigner(): WorldSigner;
+/**
+ * Hand the kit's menu this page's signer outright: for a place that is no world a client sent someone to, and so has
+ * no signer named in an arrival or beside an Airlock (BitPortal's own room), which made one itself with
+ * `createWorldSigner({ at })`. Everything that asks `worldSigner()` then uses it: the VR way's screens
+ * (`addVrWayControls`), saves, people and the rest. It doesn't make a signer "named" (`signerNamed`): the place's
+ * own sign-in stays its own.
+ *
+ * Call it before the controls are made. Called after, it is still safe: every part already made holds the kit's one
+ * signerFace of the signer, which is this one from then on, with its listeners moved across and told of the change. A
+ * signer the kit had made for itself is disposed; one handed over before is left to whoever made it.
+ */
+export declare function useWorldSigner(signer: WorldSigner): void;
 /**
  * This world's saves (saves.ts, protocol/12-saves.md): on this device for anyone, and with their account for a
  * visitor who is signed in here. One for the page, using the page's one signer.
