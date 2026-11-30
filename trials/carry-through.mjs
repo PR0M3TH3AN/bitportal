@@ -7,7 +7,8 @@
 //   - Menu, Bag, Dart blaster (one press), and the yes to its script: in hand. Bag, "Keep this tab on your bar": Bag is on the bar.
 //   - Travel, Every door, The Arcade, Travel here; the Airlock's Continue. In the Arcade the guest is named, the
 //     dart blaster is in hand by the world's own word (a world takes up what a door says only where it is in the
-//     visitor's own bag), and Bag is on the bar, in the shell's bar and in what the world was told.
+//     visitor's own bag), and Bag is on the bar, in the shell's bar and in what the world was told. What is held
+//     is said to it by the link the Airlock built (with its script's mark); the shell's first word says nothing of it.
 //   - Travel, The Grove (the Arcade's own door); the Airlock. The same in the Grove.
 //   - Home, on the bar: in the room, still in hand, and Bag still on the bar.
 //
@@ -136,6 +137,17 @@ try {
     if (!on.startsWith(DIST) || !existsSync(on)) return route.fulfill({ status: 404, contentType: "text/plain", body: "not here" });
     return route.fulfill({ status: 200, contentType: TYPES[extname(on)] ?? "application/octet-stream", body: readFileSync(on) });
   });
+  // In each world's page: what its link said was in hand, as it loaded, and what the shell said in its first word
+  // (the kit's client end says what is held there, NSWP PR 708), with when each was heard.
+  await ctx.addInitScript(() => {
+    if (!/^https:\/\/(arcade|grove)\.bitblocks\.network$/.test(location.origin)) return;
+    window.__heard = [{ from: "link", at: performance.now(), said: location.href }];
+    addEventListener("message", (e) => {
+      const d = e.data;
+      if (e.source !== parent || !d || d.nswp !== "menu") return;
+      window.__heard.push({ from: "shell", at: performance.now(), said: JSON.stringify(d) });
+    });
+  });
   const page = await ctx.newPage();
   const errors = [];
   page.on("pageerror", (e) => errors.push(String(e).slice(0, 200)));
@@ -233,6 +245,12 @@ try {
     const v = there ?? (await view());
     check(`in ${title}: named, as this browser's guest`, v.origin === origin && v.named === true, v);
     check(`in ${title}: the dart blaster in hand, by the world's own word`, v.holding === COORD && (await own(origin))?.holding === COORD, { said: v.holding, own: await own(origin) });
+    // Who says it: the link the Airlock built, as the page loads (base64 JSON in #nswp=). The shell's first word says
+    // nothing of what is held (its settings leave it out), so the two can't disagree.
+    const heard = await page.frames().find((f) => f.url().startsWith(`${origin}/`))?.evaluate(() => window.__heard).catch(() => null);
+    const linkSaid = (() => { try { const h = new URL(heard.find((x) => x.from === "link").said).hash; return JSON.parse(atob(new URLSearchParams(h.slice(1)).get("nswp").replace(/-/g, "+").replace(/_/g, "/"))).settings?.holding ?? null; } catch { return null; } })();
+    const shellSaid = (heard ?? []).filter((x) => x.from === "shell").map((x) => { try { return JSON.parse(x.said).settings?.holding; } catch { return undefined; } }).filter((x) => x !== undefined);
+    check(`in ${title}: the Airlock's link says it, with its script's mark, as the page loads; the shell's words say nothing else`, linkSaid?.item === COORD && /^[0-9a-f]{64}$/.test(linkSaid?.script ?? "") && shellSaid.every((h) => (h?.item ?? h) === COORD), { link: linkSaid, shell: shellSaid });
     check(`in ${title}: Bag still kept on the bar, in the shell's bar and in what the world was told`, v.pins?.some((p) => p.id === "bag") && !!(await own(origin))?.pins.includes("bag"), { shell: v.pins, own: await own(origin) });
   };
   await arrived("https://arcade.bitblocks.network", "the Arcade");
