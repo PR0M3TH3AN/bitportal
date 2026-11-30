@@ -19,7 +19,7 @@ import { addDeskControls, addSoundControls, arriveWith, askDeskMoving, changeSet
 import { createControls } from "nswp-sdk/ui";
 import { goesAsGuest } from "../shared/look.js";
 import { familyOf, knownGuest, knownSignedIn } from "../shared/session.js";
-import { INTENSE_KEY } from "../shared/prefs.js";
+import { INTENSE_KEY, PINNED_ITEMS_KEY } from "../shared/prefs.js";
 import { loadSettings } from "../shared/settings.js";
 import { addShellBag } from "./bag.js";
 import { framedPictures, type FramedPictures } from "./bag-pictures.js";
@@ -102,16 +102,15 @@ export function asksRaiser(now: () => number = () => Date.now()): () => boolean 
 }
 /**
  * The visitor's HUD the same in every world (the owner, 2026-11-30: "all worlds should have the same HUD with user
- * pinned items traveling across worlds seamlessly"): the title card, the bar and "Keep this tab on your bar" are
- * drawn whatever level a world says, so a "quiet" world (a game, the Arcade) is drawn "full" here. A world that says
- * "hidden" stays hidden. What a world does with its own keys is its own: its digits stay with it, as the kit's end
- * in the world decides by its own level.
+ * pinned items traveling across worlds seamlessly"). The kit draws that itself now (NSWP PR 711): a world that says
+ * "quiet" is drawn "full", with the title card, the bar and "Keep this tab on your bar", and is drawn quiet only
+ * while a round is being played there (`playing`); "hidden" stays hidden. So a world's view is drawn as the kit gives it.
  *
- * It is for worlds. A page of this site's own (`ours`: the origin the browser reported for it is this page's,
- * exactly) keeps the level it says: the Airlock says "quiet" on purpose, and is one small mark over its panel.
+ * A page of this site's own (`ours`: the origin the browser reported for it is this page's, exactly) is drawn at the
+ * level it chose (`level`): the Airlock says "quiet" on purpose, and is one small mark over its panel.
  */
-export function sameHud<V extends { presence: string }>(view: V, ours = false): V {
-  return ours || view.presence === "hidden" || view.presence === "full" ? view : { ...view, presence: "full" };
+export function sameHud<V extends { presence: string; level?: string }>(view: V, ours = false): V {
+  return ours && view.level && view.level !== view.presence ? { ...view, presence: view.level } : view;
 }
 /** The view with BitLogin's question first among the tabs, where there is one and it is trusted (`asksTrusted`). */
 export function asksFirst<V extends { sections: readonly { id: string }[] }>(view: V, trusted = true): V {
@@ -207,6 +206,18 @@ export function startMenu(o: ShellMenuOptions): ShellMenu {
     return known ? (goesAsGuest() ? null : known) : knownGuest();
   };
   addShellBag({ controls, below, signedIn: bagKey, relays: loadSettings().relays, previews: pictures });
+  // The things kept on their bar are changed in the room's own Bag, a page of this site's own, which keeps them where
+  // this page reads them: the browser says when, and the Bag here is told, so its bar has them at once.
+  addEventListener("storage", (e: StorageEvent) => {
+    if (e.key !== PINNED_ITEMS_KEY || e.storageArea !== storage()) return;
+    let list: unknown = [];
+    try {
+      list = JSON.parse(e.newValue ?? "[]");
+    } catch {
+      return;
+    }
+    if (Array.isArray(list)) changeSettings({ pinnedItems: list });
+  });
 
   // Sound: the volumes, the switch for a place's hum where the world says it has one, and the visitor's own music,
   // chosen and played by this page, so it doesn't stop at a door. Kept under the names the room keeps them by: one

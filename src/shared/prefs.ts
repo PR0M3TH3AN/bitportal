@@ -37,6 +37,8 @@ const SOUND_KEY = "bitportal:sound";
 const UI_KEY = "nswp:ui";
 /** The tabs of the menu they keep on their bar, as the kit keeps them here. */
 const PINS_KEY = "nswp:ui:pins";
+/** The things in their bag they keep on their bar, as the kit's Bag keeps them here (NSWP PR 710, `pinnedItems`). */
+export const PINNED_ITEMS_KEY = "nswp:bag:pinned";
 /** What they last held here, as the kit keeps it (its `HELD_KEY`): an item, its colours and its script's mark, or "" for put away. */
 export const HELD_KEY = "nswp:holding";
 
@@ -131,6 +133,8 @@ export function keptSettings(store: Reader | null): TravelSettings {
   return cleanSettings({
     ...(held === "" || (held && typeof held === "object") ? { holding: held } : {}),
     ...(Array.isArray(pins) ? { pins } : {}),
+    // And the things they keep there: said once they have chosen, as the tabs are; cleaned by the core.
+    ...(Array.isArray(json(store?.getItem(PINNED_ITEMS_KEY) ?? null)) ? { pinnedItems: json(store?.getItem(PINNED_ITEMS_KEY) ?? null) } : {}),
     ...(sound && typeof sound === "object" ? { sound } : {}),
     ...(typeof ui.scale === "number" ? { text: ui.scale } : {}),
     ...(typeof ui.motion === "boolean" ? { motion: ui.motion } : {}),

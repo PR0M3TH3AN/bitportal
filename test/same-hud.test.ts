@@ -2,22 +2,21 @@ import { describe, expect, it } from "vitest";
 import { sameHud } from "../src/shell/menu.js";
 
 describe("the visitor's HUD is the same in every world", () => {
-  it("draws a quiet world full: the title card, the bar and the pin row", () => {
-    const view = { presence: "quiet", sections: [{ id: "play" }] };
-    expect(sameHud(view)).toEqual({ presence: "full", sections: [{ id: "play" }] });
-    expect(view.presence).toBe("quiet");
-  });
-  it("leaves a full world as it is, and a hidden one hidden", () => {
-    const full = { presence: "full" };
-    expect(sameHud(full)).toBe(full);
-    const hidden = { presence: "hidden" };
+  it("draws a world as the kit gives it: quiet drawn full, quiet while a round is played, hidden hidden", () => {
+    const calm = { presence: "full", level: "quiet", playing: false };
+    expect(sameHud(calm)).toBe(calm);
+    const round = { presence: "quiet", level: "quiet", playing: true };
+    expect(sameHud(round)).toBe(round);
+    const hidden = { presence: "hidden", level: "hidden", playing: false };
     expect(sameHud(hidden)).toBe(hidden);
   });
-  it("leaves a page of this site's own at the level it says: the Airlock's quiet stays quiet", () => {
-    const airlock = { presence: "quiet", sections: [{ id: "travel" }] };
-    expect(sameHud(airlock, true)).toBe(airlock);
-    expect(sameHud({ presence: "hidden" }, true).presence).toBe("hidden");
-    expect(sameHud({ presence: "quiet" }, false).presence).toBe("full");
+  it("draws a page of this site's own at the level it chose: the Airlock's quiet stays one small mark", () => {
+    const airlock = { presence: "full", level: "quiet", playing: false, sections: [] };
+    expect(sameHud(airlock, true)).toEqual({ ...airlock, presence: "quiet" });
+    expect(airlock.presence).toBe("full");
+    const room = { presence: "full", level: "full", playing: false };
+    expect(sameHud(room, true)).toBe(room);
+    expect(sameHud({ presence: "hidden", level: "hidden" }, true).presence).toBe("hidden");
   });
   it("is what the shell's menu draws from, told whether the page is this site's own", async () => {
     const { readFileSync } = (await import(/* @vite-ignore */ ["node", "fs"].join(":"))) as { readFileSync(path: URL, encoding: string): string };

@@ -428,7 +428,7 @@ async function start(): Promise<void> {
   // look, their bag at home, their doors): the page above takes those from its own origin and from nowhere else.
   // Opened as a page of its own, or where the page above has no menu, the room draws its own as it always has.
   // What the room says of the things every place has and only it can run. Filled in further down, as each starts.
-  const facts: { named?: () => boolean; presenting?: () => boolean; room?: () => { joined: boolean; mic: boolean }; hum?: () => boolean } = {};
+  const facts: { named?: () => boolean; presenting?: () => boolean; room?: () => { joined: boolean; mic: boolean }; hum?: () => boolean; holding?: () => string } = {};
   // The visitor's own music, playing in the page above: the room's own steps back while it does. It may be said
   // before the room's sounds are made, so it is kept until they are.
   let ownMusicAbove = false;
@@ -445,7 +445,9 @@ async function start(): Promise<void> {
       named: facts.named?.() ?? false,
       // Signing in here is the room's own rows under You, which it says with its other tabs.
       signIn: "none",
-      holding: "",
+      // What is in their hand here, truly: the page above draws the bar's things kept there by it, and a press on the
+      // one held puts it away (NSWP PR 710).
+      holding: facts.holding?.() ?? "",
       hum: facts.hum?.() ?? false,
     }),
   });
@@ -1555,6 +1557,8 @@ async function start(): Promise<void> {
   const arrivalPlaces = () => (arrivedAt ? entryPlaces({ position: [arrivedAt.x, 0, arrivedAt.z], yaw: arrivedAt.yaw }, ENTRY_PLACES_ROOMS) : []);
   hooks.entryPlaces = () => arrivalPlaces().map((p) => ({ at: [p.position[0], p.position[2]], ok: Math.hypot(p.position[0], p.position[2]) <= RADIUS }));
   const presence = createPresence({ scene, camera, rig, renderer, controllers, arrival: () => (arrivedAt ? { places: arrivalPlaces(), canStand: (x: number, z: number) => Math.hypot(x, z) <= RADIUS, moving: stillMoving } : null), items: carriedItems, itemsRule: () => "allowed", itemScripts: { url: "/item-box/" }, sounds, theme: () => ({ accent: controls.theme.accent, motion: controls.theme.motion }), labelColor: INK, look: () => (myLook ? inlineLook(myLook) : undefined), identity: () => roomIdentity, onChange: () => refreshRoom() });
+  // What is in their hand, as the room says it upward: only once there is a presence to ask.
+  facts.holding = () => presence.holding || "";
   // Someone else going through a door: its water ripples where they went, from the place they last sent, within
   // 1.5 m of its window (the kit's presence `onGone`, as its own worlds do). Never for someone blocked or not drawn.
   presence.onGone((_who, at) => {
