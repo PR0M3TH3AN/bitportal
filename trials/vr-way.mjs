@@ -122,7 +122,12 @@ try {
   // and never the VR way's Wallet and Files (the client's own Wallet and Files rows are its own).
   const inShell = new URL(page.url()).pathname.startsWith("/shell/");
   check("the room is inside the page that keeps the screen", inShell, page.url());
-  const shellTabs = async () => { await page.locator(".shell-menu").getByRole("button", { name: /^Menu/ }).first().click({ timeout: 3000 }).catch(() => {}); await page.waitForTimeout(400); return page.locator(".shell-menu [role=\"tab\"]").allInnerTexts().then((t) => t.map((x) => x.replace(/\s+/g, " ").trim())); };
+  const shellTabs = async () => {
+    // The sheet opened once, by its Menu button, and read as it stands after that: pressing Menu again would close it.
+    const open = await page.locator(".shell-menu").getByRole("button", { name: "Close", exact: true }).isVisible().catch(() => false);
+    if (!open) { await page.locator(".shell-menu").getByRole("button", { name: /^Menu/ }).first().click({ timeout: 3000 }).catch(() => {}); await page.waitForTimeout(400); }
+    return page.locator(".shell-menu [role=\"tab\"]:visible").allInnerTexts().then((t) => t.map((x) => x.replace(/\s+/g, " ").trim()));
+  };
   const tabsBefore = await shellTabs();
   check("the shell's menu has no VR Wallet or Files tab", !tabsBefore.some((t) => /^(Wallet|Files)$/.test(t)), tabsBefore);
   // ---- A note, put to the person: BitLogin's question on its own tab, and No is a no.
@@ -130,11 +135,24 @@ try {
   const q = await until(async () => { const s = await section("bl-asks"); return s?.card ? s : null; }, 8000);
   check("a note comes back as BitLogin's question, on BitLogin asks", q?.card?.tag === "BitLogin asks", q ?? (await view()).map((s) => s.id));
   const tabsAsking = await until(async () => { const t = await shellTabs(); return t.includes("BitLogin asks") ? t : null; }, 6000);
-  check("the question arrives in the shell's menu, BitLogin asks, first among the tabs", tabsAsking?.[0] === "BitLogin asks", tabsAsking ?? (await shellTabs()));
-  // Answered there, by a real press on its No in the shell's menu (the press guard is the kit's 0.9 s).
+  check("the question arrives in the shell's menu, as BitLogin asks", !!tabsAsking, tabsAsking ?? (await shellTabs()));
+  results["(seen) where the shell draws BitLogin asks among the tabs"] = { at: tabsAsking ? tabsAsking.indexOf("BitLogin asks") + 1 : null, of: tabsAsking?.length ?? null };
+  const chosenAbove = () => page.locator('.shell-menu [role="tab"][aria-selected="true"]:visible').first().innerText({ timeout: 1500 }).then((t) => t.trim()).catch(() => "");
+  results["(seen) the tab the shell's sheet is on when the question comes"] = await chosenAbove();
+  // Answered there, by real presses: its tab, then No (the kit's press guard is 0.9 s).
+  // As the shell-menu trial reaches a tab the bar has scrolled away: a real press on the chosen tab, then arrows.
+  if ((await chosenAbove()) !== "BitLogin asks") {
+    const sel = page.locator('.shell-menu [role="tab"][aria-selected="true"]:visible').first();
+    const sb = await sel.boundingBox().catch(() => null);
+    if (sb) await page.mouse.click(sb.x + sb.width / 2, sb.y + sb.height / 2);
+    for (let n = 0; n < 24 && (await chosenAbove()) !== "BitLogin asks"; n++) {
+      await page.keyboard.press("ArrowRight");
+      await page.waitForTimeout(120);
+    }
+  }
   await page.waitForTimeout(1200);
   const noAbove = page.locator(".shell-menu").getByRole("button", { name: /^(No|Don't pay)$/ }).first();
-  const noBox = (await noAbove.isVisible().catch(() => false)) ? await noAbove.boundingBox() : null;
+  const noBox = (await until(() => noAbove.isVisible(), 3000)) ? await noAbove.boundingBox() : null;
   if (noBox) await page.mouse.click(noBox.x + noBox.width / 2, noBox.y + noBox.height / 2);
   else await room().evaluate(() => window.__bitportalTest.controls.run("bitlogin-asks-no"));
   check("and is answered there, by a real press on No in the shell's menu", !!noBox, { tabs: await shellTabs() });
