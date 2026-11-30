@@ -15,7 +15,7 @@ import { type VrConfirm, type VrPart } from "@nswp/core";
 import type { Controls, UiAction, UiSection } from "./model.js";
 import { type Opened, type VrAsideWhy } from "./vr-aside.js";
 /** The tab a question is drawn in, there only while one is up. */
-export declare const VR_ASKS_TAB = "bitlogin-asks";
+export declare const VR_ASKS_TAB = "bl-asks";
 /** What BitLogin says where something is done only on its own page. */
 export declare const OWN_PAGE_WORDS = "Do this on BitLogin's own page.";
 /** Whether this world may draw that part of BitLogin in VR, as the visitor chose. */
