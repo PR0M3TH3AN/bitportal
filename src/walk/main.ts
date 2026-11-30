@@ -111,6 +111,8 @@ interface Clickable {
 }
 
 interface TestHooks {
+  /** Put a note to the person, as the room does (`proposeHere`): for the VR way's trial. */
+  propose?: (note: { kind: number; content: string; tags: string[][] }) => Promise<NostrEvent | null>;
   marks?: () => { ring: [number, number] | null; dot: [number, number] | null; dots: number; turns: number };
   /** The way they are walking: each spot still ahead. */
   path?: () => number[][];
@@ -192,6 +194,8 @@ const PLATE_W = 1.7 * (ROOM_RADIUS / 8);
 const USED_A_DOOR = "bitportal:used-a-door";
 /** How long a visitor who walked into a door sees its ripple go out before they go: a moment, under the kit's 2.5 s. */
 const WALKED_RIPPLE_MS = 450;
+/** BitLogin's words where something is done only on its own page (its docs/vr-way.md; the kit's `OWN_PAGE_WORDS`). */
+const OWN_PAGE = "Do this on BitLogin's own page.";
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
 
 function hostParts(url: string): { prefix: string; domain: string } {
@@ -510,10 +514,12 @@ async function start(): Promise<void> {
    * BitLogin's own page. Where BitLogin refused it in VR, with its words ("Do this on BitLogin's own page."), it goes
    * to the page after all; a plain no stays a no.
    */
+  hooks.propose = (note: { kind: number; content: string; tags: string[][] }) => proposeHere(note);
   const proposeHere = async (note: { kind: number; content: string; tags: string[][] }): Promise<NostrEvent | null> => {
     if (!vrSigner.vr.includes("post")) return proposeToPerson(note);
+    // Only BitLogin's "do this on my own page" sends it there: "Nothing was done." after a No is a no.
     let refused = false;
-    const stop = vrSigner.onRefusedWords(() => (refused = true));
+    const stop = vrSigner.onRefusedWords((words) => (refused ||= words.endsWith(OWN_PAGE)));
     try {
       const signed = await vrSigner.propose(note);
       if (signed || !refused) return signed;

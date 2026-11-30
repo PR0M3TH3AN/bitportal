@@ -25,6 +25,7 @@ describe("the VR way in the room", () => {
     const room = await read("src/walk/main.ts");
     expect(room).toContain('if (!vrSigner.vr.includes("post")) return proposeToPerson(note);');
     expect(room).toContain("if (signed || !refused) return signed;");
+    expect(room).toContain("const stop = vrSigner.onRefusedWords((words) => (refused ||= words.endsWith(OWN_PAGE)));");
     expect(room).toContain("propose: (note) => (isGuest() ? Promise.resolve(null) : proposeHere(note)),");
   });
   it("leaves a tip on BitLogin's own page, VR way or not (BitLogin docs/vr-way.md)", async () => {
