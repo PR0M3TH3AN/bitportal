@@ -91,6 +91,21 @@ describe("what a signer hands back is checked before it is used", () => {
     await expect(checkedSigner(pubkey, adding(["nswp:world", HERE], [SITE_MARK, HERE]), HERE).signEvent(note)).rejects.toThrow(/changed the event/);
     await expect(checkedSigner(pubkey, adding(["nswp:world", HERE])).signEvent(note)).rejects.toThrow(/changed the event/);
   });
+  it("refuses, under either name: two marks, a mark naming another site, a mark with more in it", async () => {
+    await expect(checkedSigner(pubkey, adding(["nswp:world", HERE], ["nswp:world", HERE]), HERE).signEvent(note)).rejects.toThrow(/changed the event/);
+    await expect(checkedSigner(pubkey, adding([SITE_MARK, HERE], ["nswp:world", HERE]), HERE).signEvent(note)).rejects.toThrow(/changed the event/);
+    await expect(checkedSigner(pubkey, adding(["nswp:world", "https://elsewhere.example"]), HERE).signEvent(note)).rejects.toThrow(/changed the event/);
+    await expect(checkedSigner(pubkey, adding(["nswp:world", HERE, "more"]), HERE).signEvent(note)).rejects.toThrow(/changed the event/);
+  });
+  it("refuses a mark of neither name, even one naming this site", async () => {
+    for (const name of ["bitlogin:world", "nswp:site", "site", "r"]) {
+      await expect(checkedSigner(pubkey, adding([name, HERE]), HERE).signEvent(note)).rejects.toThrow(/changed the event/);
+    }
+  });
+  it("refuses any other tag added beside a mark of either name", async () => {
+    await expect(checkedSigner(pubkey, adding(["p", pubkey], ["nswp:world", HERE]), HERE).signEvent(note)).rejects.toThrow(/changed the event/);
+    await expect(checkedSigner(pubkey, adding(["nswp:world", HERE], ["t", "more"]), HERE).signEvent(note)).rejects.toThrow(/changed the event/);
+  });
   it("keeps a world grant's own nswp:world as asked, beside the signer's mark", async () => {
     const grant = { ...note, tags: [["nswp:world", "https://grove.example"]] };
     const signed = await checkedSigner(pubkey, { signEvent: async (t) => finalizeEvent({ ...t, tags: [...t.tags, [SITE_MARK, HERE]] }, secret) }, HERE).signEvent(grant);
