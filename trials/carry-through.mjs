@@ -10,7 +10,9 @@
 //     visitor's own bag), and Bag is on the bar, in the shell's bar and in what the world was told. What is held
 //     is said to it by the link the Airlock built (with its script's mark); the shell's first word says nothing of it.
 //   - Travel, The Grove (the Arcade's own door); the Airlock. The same in the Grove.
-//   - Home, on the bar: in the room, still in hand, and Bag still on the bar.
+//   - The dart blaster kept on the bar too, from its card ("Keep this on your bar", NSWP PR 710): on the shell's bar in
+//     the room, the Arcade and the Grove, where one press on it puts it away and one more takes it in hand again.
+//   - Home, on the bar: in the room, still in hand, and Bag and the dart blaster still on the bar.
 //
 // What is real: this checkout's build of the site, the kit in it, the kit's own builds of the Arcade and the Grove,
 // the starter items' own signed descriptions and files from the kit's repository, a real Chrome. Made up: BitLogin's
@@ -214,6 +216,23 @@ try {
   check("the sheet closes", !!(await until(async () => !(await sheetOpen()), 8000)), null);
   await wait(1500);
   check("and it is still in hand", (await held()) === COORD, await held());
+  // The dart blaster kept on the bar, from its card in the Bag (NSWP PR 710): "Keep this on your bar".
+  for (let n = 0; n < 3 && !(await sheetOpen()); n++) { await press(hud.getByRole("button", { name: /^Menu/ })); await until(sheetOpen, 12000); }
+  await press(hud.getByRole("button", { name: /^Keep this on your bar/ }).first());
+  const keptKey = hud.getByRole("button", { name: /kept on your bar/ }).first();
+  check("the dart blaster is kept on the shell's bar, in the room", !!(await until(() => keptKey.isVisible(), 10000)), await page.evaluate(() => window.__bitportalShell.below.port.view().hotbar.map((h) => h.id)));
+  await press(hud.getByRole("button", { name: "Close", exact: true }));
+  await until(async () => !(await sheetOpen()), 8000);
+  /** One press on the thing kept on the bar puts away the one held, and another takes it up again: read by `isHeld`. */
+  const barPresses = async (where, isHeld) => {
+    await press(keptKey);
+    const away = await until(async () => (await isHeld()) === false, 20000);
+    await press(keptKey);
+    const back = await until(async () => (await isHeld()) === true, 40000);
+    check(`${where}: one press on the dart blaster on the bar puts it away, and one more takes it in hand again`, away === true && back === true, { away, back });
+  };
+  check("the room tells the shell truly what is in hand", !!(await until(() => page.evaluate((c) => window.__bitportalShell.below.world?.state.holding === c, COORD), 8000)), await page.evaluate(() => window.__bitportalShell.below.world?.state.holding));
+  await barPresses("in the room", async () => (await held()) === COORD);
 
   // ---- Through doors, with it in hand and Bag kept on the bar.
   const openSheet = async () => { for (let n = 0; n < 3 && !(await sheetOpen()); n++) { await press(hud.getByRole("button", { name: /^Menu/ })); await until(sheetOpen, 12000); } };
@@ -238,6 +257,8 @@ try {
   const gof = await until(() => page.frames().find((f) => f.url().includes("/go/")), 20000);
   /** A press on something in a frame: the mouse at the middle of its box on the page. */
   const pressThere = async (loc) => { await loc.first().waitFor({ state: "visible", timeout: 30000 }); await wait(400); const b = await loc.first().boundingBox(); await page.mouse.click(b.x + b.width / 2, b.y + b.height / 2); await wait(400); };
+  const going = gof ? await gof.locator("#going-as").innerText({ timeout: 15000 }).catch(() => "") : "";
+  check("the Airlock says what goes with them: what they hold and keep on their bar, and not \"nothing of yours\"", going.includes("What you hold and keep on your bar goes with you.") && !/nothing of yours/i.test(going), going);
   if (gof) await pressThere(gof.getByRole("button", { name: /^Continue to/ }).or(gof.getByRole("link", { name: /^Continue to/ })));
   const own = (origin) => page.frames().find((f) => f.url().startsWith(`${origin}/`))?.evaluate(() => ({ holding: window.__nswpTest?.state?.holding ?? null, pins: (window.__nswpTest?.controls?.view?.().pins ?? []).map((p) => p.id) })).catch(() => null);
   const arrived = async (origin, title) => {
@@ -251,6 +272,8 @@ try {
     const linkSaid = (() => { try { const h = new URL(heard.find((x) => x.from === "link").said).hash; return JSON.parse(atob(new URLSearchParams(h.slice(1)).get("nswp").replace(/-/g, "+").replace(/_/g, "/"))).settings?.holding ?? null; } catch { return null; } })();
     const shellSaid = (heard ?? []).filter((x) => x.from === "shell").map((x) => { try { return JSON.parse(x.said).settings?.holding; } catch { return undefined; } }).filter((x) => x !== undefined);
     check(`in ${title}: the Airlock's link says it, with its script's mark, as the page loads; the shell's words say nothing else`, linkSaid?.item === COORD && /^[0-9a-f]{64}$/.test(linkSaid?.script ?? "") && shellSaid.every((h) => (h?.item ?? h) === COORD), { link: linkSaid, shell: shellSaid });
+    check(`in ${title}: the dart blaster still kept on the shell's bar`, !!(await until(() => keptKey.isVisible(), 15000)), await page.evaluate(() => window.__bitportalShell.below.port.view().hotbar.map((h) => h.id)));
+    await barPresses(`in ${title}`, async () => (await view()).holding === COORD && (await own(origin))?.holding === COORD ? true : (await view()).holding === "" || (await view()).holding === null ? false : null);
     check(`in ${title}: Bag still kept on the bar, in the shell's bar and in what the world was told`, v.pins?.some((p) => p.id === "bag") && !!(await own(origin))?.pins.includes("bag"), { shell: v.pins, own: await own(origin) });
   };
   await arrived("https://arcade.bitblocks.network", "the Arcade");
@@ -267,6 +290,7 @@ try {
   const home = await until(async () => { const r = room(); if (!r || (await view()).origin !== PORTAL) return null; return (await r.evaluate(() => window.__bitportalTest?.state?.ready === true && window.__bitportalTest.state.holding)) === COORD; }, 60000);
   check("home again, by the bar's Home: the dart blaster still in hand", home === true, { origin: (await view()).origin, holding: await room()?.evaluate(() => window.__bitportalTest?.state?.holding).catch(() => null) });
   check("and Bag still on the bar", (await view()).pins?.some((p) => p.id === "bag"), await view());
+  check("and the dart blaster still kept on the bar", !!(await until(() => keptKey.isVisible(), 15000)), null);
   check("nothing was asked of anywhere else", elsewhere.size === 0, [...elsewhere]);
   check("no page errors", errors.length === 0, errors);
 } finally {

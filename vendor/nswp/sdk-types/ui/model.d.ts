@@ -59,6 +59,11 @@ export interface UiAction {
     /** Put it in the row of things always at hand. Keep that row to six. */
     hotbar?: boolean;
     /**
+     * A thing the visitor keeps on their bar themselves (a thing from their bag: `pinnedItems`): on the bar after the
+     * place's own six, its picture its key, and not a row in its tab. Only the visitor's own Bag adds these.
+     */
+    kept?: boolean;
+    /**
      * Put it at the front of that row, ahead of what is always there: for what the visitor is doing right now with
      * the thing in their hand. So it is never one of those left off a narrow screen, and its key is 1 or 2.
      */
@@ -176,6 +181,8 @@ export interface UiItemView {
     faint: boolean;
     /** A tile's picture, asked for as it is drawn. Not part of what is written out as text. */
     picture?: () => CanvasImageSource | null;
+    /** A thing the visitor keeps on their bar themselves (`UiAction.kept`): drawn there as its picture. */
+    kept?: true;
     /**
      * Whose row it is, where it isn't the menu's own: the name of the world in the frame, for a row that world
      * described to a client drawing the menu above it. Such rows stand below the client's own in a tab both fill,
@@ -215,13 +222,19 @@ export interface UiPinView {
  * How much of the screen the controls take. A world with an interface of its
  * own leads, and these controls stay out of its way (spec §21.3).
  *
- * - "full": the whole HUD, and in a headset the Menu button and the wrist.
- * - "quiet": one small mark in a corner, which opens everything else. Where the
- *   visit started by touch, the bar as well: a touch screen has no keyboard to
- *   keep for play. In a headset, the wrist; the Menu button only where no hand
- *   is tracked.
+ * - "full": the whole HUD (the title card, the bar with the visitor's pins), and in a headset the Menu button and
+ *   the wrist.
+ * - "quiet": the same HUD, in every world (the owner, 2026-11-30: "all worlds should have the same HUD"); the
+ *   keyboard is the world's (the bar's number keys, the menu's key and the chat's are off: the summons still brings
+ *   the menu up), and the world picks the corner of the mark shown while a round is being played.
  * - "hidden": nothing until the world opens it. For a world that draws these
  *   actions in menus of its own, or for a moment that shouldn't be interrupted.
+ *
+ * While a round is being played (`setPlaying`), the bar and the title step aside, in any but "hidden": one small mark
+ * in the world's corner opens everything else, and a line says the bar comes back when the round ends. Where the
+ * visit started by touch the bar stays, as there is no keyboard to keep for play; in a headset, the wrist stays, and
+ * the Menu button only where no hand is tracked. `presence` and a view's `presence` say how it is drawn; `level`,
+ * what the world chose.
  */
 export type Presence = "full" | "quiet" | "hidden";
 export type Corner = "top-left" | "top-right" | "bottom-left" | "bottom-right";
@@ -250,7 +263,12 @@ export interface UiView {
     detail: string[];
     /** Still loading, though the visitor is in: a line in the HUD and the headset console. Null when it isn't. */
     loading: UiLoading | null;
+    /** How it is drawn now: "hidden", "quiet" while a round is being played, else "full". */
     presence: Presence;
+    /** What the world chose (`setPresence`). */
+    level: Presence;
+    /** A round is being played (`setPlaying`). */
+    playing: boolean;
     corner: Corner;
     keys: UiKeys;
     sections: UiSectionView[];
@@ -296,9 +314,15 @@ export interface Controls {
     run(id: string, typed?: string, file?: Blob): boolean;
     /** Change the look. `keep` also remembers it as this visitor's choice, for this site. */
     setTheme(patch: Partial<UiTheme>, keep?: boolean): void;
+    /** How the controls are drawn now (see `Presence`): what the world chose, and whether a round is being played. */
     readonly presence: Presence;
-    /** How much of the screen the controls take. A world can change it as it goes: quiet during play, full in a lobby. */
+    /** How much of the screen the controls take. A world can change it as it goes. */
     setPresence(presence: Presence): void;
+    /**
+     * A round is being played, or is over: while it is, the bar and the title step aside (see `Presence`), and are back
+     * the moment it ends. For the length of a round only, never a whole visit.
+     */
+    setPlaying(on: boolean): void;
     /** Which corner the quiet mark sits in. */
     setCorner(corner: Corner): void;
     /** Which keys the HUD answers to. */

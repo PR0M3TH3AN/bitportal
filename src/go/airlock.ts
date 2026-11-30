@@ -597,7 +597,7 @@ async function render(): Promise<void> {
   const NOTES: Record<GoMode, string> = {
     name: "This site, and the people in any room you join there, will learn your public key, together with your IP address in a room. The pass that proves it lasts four hours and can't be taken back.",
     look: "Your look lets people here recognise you from other worlds. Nobody is told who you are.",
-    plain: "Nothing of yours goes with you. You are a different figure every visit.",
+    plain: "Neither your look nor your name goes with you: you are a different figure every visit. What you hold, and what you keep on your bar, still go with you.",
   };
   const SIGN_IN_THERE = `To be known by name there, sign in at the world itself: under You, choose Sign in, and a window from ${signInHost} asks you once. Until then nobody there is told who you are.`;
   const note = el(
@@ -618,7 +618,7 @@ async function render(): Promise<void> {
           el("legend", {}, "Go as"),
           who && !signsThere ? option("name", `Yourself, by name: ${who.name ?? label(who.pubkey)}${testKey ? " (testing: a throwaway identity)" : ""}${verified ? "" : " (only for verified worlds)"}`, canName) : "",
           mine ? option("look", who && !signsThere ? "A guest, wearing your look" : "Wearing your look") : "",
-          option("plain", "Plain: nothing of yours goes with you"),
+          option("plain", "Plain: no look and no name"),
           note,
           el("p", { class: "small" }, el("a", { href: "/look/" }, mine ? "Change your look" : "Make a look"), ...(who || signsThere ? [] : [". To go by name, ", el("a", { href: "/account/?back=history" }, "sign in first"), "."])),
           signsThere ? el("p", { class: "small", id: "sign-in-there" }, SIGN_IN_THERE) : "",
@@ -809,11 +809,13 @@ async function render(): Promise<void> {
   const sayGoing = () => {
     if (!a.nswpAware) return void (going.textContent = "This site hasn't adopted the protocol, so nothing about you goes with you.");
     const how = mine || who ? chosen() : "plain";
-    const as = how === "name" && who ? `by name, as ${who.name ?? label(who.pubkey)}` : how === "look" ? "as a guest, wearing your look" : "as a guest, with nothing of yours";
+    const as = how === "name" && who ? `by name, as ${who.name ?? label(who.pubkey)}` : how === "look" ? "as a guest, wearing your look" : "as a guest, with no look and no name";
     const room = stayBox ? (stayBox.checked ? `, staying in the room${micBox?.checked ? " with your microphone on" : ""}` : ", leaving the room you were in") : "";
     // Where they sign in at the world itself, "as a guest" would read as "you aren't signed in": say what is so.
-    const there = signsThere ? (how === "look" ? "wearing your look" : "with nothing of yours") : as;
-    going.textContent = signsThere ? `Going ${there}${room}. Signing in is done there, with ${signInHost}.` : `Going ${as}${room}.`;
+    // Who they are is all "plain" leaves behind: what they hold and keep on their bar goes with them, and is said so.
+    const there = signsThere ? (how === "look" ? "wearing your look" : "with no look and no name") : as;
+    const things = " What you hold and keep on your bar goes with you.";
+    going.textContent = signsThere ? `Going ${there}${room}. Signing in is done there, with ${signInHost}.${things}` : `Going ${as}${room}.${things}`;
   };
   sayGoing();
   body.addEventListener("change", sayGoing);

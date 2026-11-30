@@ -3,12 +3,12 @@ import {
 } from "./shared-EGXGKKYY.js";
 import {
   visitorsOwnRow
-} from "./shared-NP2DXEOP.js";
+} from "./shared-GRUW3ZSJ.js";
 import {
   KIT_QUESTION_TABS,
   SUMMON_KEY,
   loadPicture
-} from "./shared-YLJ7GUNA.js";
+} from "./shared-77AA37LN.js";
 import {
   changeSettings,
   currentSettings,
@@ -184,7 +184,8 @@ function describeWorld(view, state = {}, help = "", own = false) {
   const about = help.trim().length <= MENU_LIMITS.note ? help.trim() : "";
   return {
     title: view.title.slice(0, MENU_LIMITS.title),
-    level: view.presence,
+    level: view.level,
+    ...view.playing ? { playing: true } : {},
     corner: view.corner,
     // A world that has taken every key says so, and the client leaves the digits alone.
     keys: view.keys.hotbar || view.keys.menu !== null,

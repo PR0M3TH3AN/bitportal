@@ -4235,7 +4235,7 @@ function createBag(opts) {
 }
 
 // packages/sdk/src/bagging.ts
-import { cleanSettings, decodeNaddr, ITEM_KIND as ITEM_KIND2, itemCoordinate as itemCoordinate4, TINT_PALETTE } from "@nswp/core";
+import { cleanSettings, decodeNaddr, ITEM_KIND as ITEM_KIND2, itemCoordinate as itemCoordinate4, PINNED_ITEMS_MOST, TINT_PALETTE } from "@nswp/core";
 var HELD_KEY = "nswp:holding";
 function keptHolding() {
   try {
@@ -4243,6 +4243,21 @@ function keptHolding() {
     return kept ? cleanSettings({ holding: JSON.parse(kept) }).holding : void 0;
   } catch {
     return void 0;
+  }
+}
+var PINNED_KEY = "nswp:bag:pinned";
+function keptPinned() {
+  try {
+    const kept = globalThis.localStorage?.getItem(PINNED_KEY);
+    return kept ? cleanSettings({ pinnedItems: JSON.parse(kept) }).pinnedItems ?? null : null;
+  } catch {
+    return null;
+  }
+}
+function keepPinned(list) {
+  try {
+    globalThis.localStorage?.setItem(PINNED_KEY, JSON.stringify(list));
+  } catch {
   }
 }
 function keepHolding(held) {
@@ -4354,6 +4369,25 @@ function addBagControls(controls, opts) {
     change(item, true);
   };
   let cardActs = [];
+  let pinned = (() => {
+    const came = arrivedSettings().pinnedItems;
+    if (came) keepPinned(came);
+    return came ? [...came] : keptPinned();
+  })();
+  const setPinned = (list) => {
+    pinned = list.slice(0, PINNED_ITEMS_MOST);
+    keepPinned(pinned);
+  };
+  reportSettings(
+    "pinnedItems",
+    () => pinned ? { pinnedItems: pinned } : {},
+    // Their own client says what they keep there now: taken as their own press would be.
+    (said) => {
+      if (!said.pinnedItems) return;
+      setPinned(said.pinnedItems);
+      refresh();
+    }
+  );
   let putAway = false;
   let cameHolding = (() => {
     const came = arrivedSettings().holding ?? keptHolding();
@@ -4399,6 +4433,20 @@ function addBagControls(controls, opts) {
       for (const a of actions) shown2.push(a.id);
       controls.add(...actions.map((a) => ({ section: "bag", ...a })));
     };
+    for (const item of pinned ?? []) {
+      if (!items.known(item)) void items.describe(item).then((found) => found && soon());
+      add({
+        id: `bag-kept-${item.split(":")[1].slice(0, 8)}-${item.split(":")[2]}`.slice(0, 60),
+        kept: true,
+        icon: "save",
+        picture: still(item),
+        on: () => opts.holding() === item,
+        faint: () => opts.rule() === "none",
+        label: () => `${titleOf(item)}${opts.holding() === item ? ", in your hand: press to put it away" : ""}, kept on your bar`,
+        short: () => titleOf(item),
+        act: pressThing(item)
+      });
+    }
     controls.addSection({
       id: "bag",
       label: "Bag",
@@ -4572,6 +4620,22 @@ function addBagControls(controls, opts) {
           }
         });
       }
+      const onBar = (pinned ?? []).includes(item);
+      const barFull = !onBar && (pinned ?? []).length >= PINNED_ITEMS_MOST;
+      add({
+        id: "bag-keep",
+        icon: "check",
+        on: () => onBar,
+        label: onBar ? "On your bar. Take it off" : barFull ? "Your bar is full" : "Keep this on your bar",
+        short: "Bar",
+        act: () => {
+          if (onBar) setPinned((pinned ?? []).filter((i) => i !== item));
+          else if (barFull) return say(`Take a thing off your bar to keep ${titleOf(item)} on it: ${PINNED_ITEMS_MOST} at most.`);
+          else setPinned([...pinned ?? [], item]);
+          say(onBar ? `${titleOf(item)} is off your bar.` : `${titleOf(item)} is on your bar, in every world: one press there holds it.`);
+          refresh();
+        }
+      });
       if (bag.canChange()) add({ id: "bag-remove", icon: "close", label: `Take ${titleOf(item)} out of my bag`, act: () => change(item, false) });
     } else if (chosen && offers().includes(chosen)) {
       const item = chosen;

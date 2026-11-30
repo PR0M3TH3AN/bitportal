@@ -7,10 +7,10 @@ import {
   mountMenu,
   portHere,
   sheetOf
-} from "./shared-K67BIICT.js";
+} from "./shared-PUXBGIWG.js";
 import {
   ICONS
-} from "./shared-RN4M3MIB.js";
+} from "./shared-AHPLOL6L.js";
 import {
   helpWords
 } from "./shared-EGXGKKYY.js";
@@ -22,11 +22,11 @@ import {
   deskMovingSwitch,
   modelsSwitch,
   picturesSwitch
-} from "./shared-NP2DXEOP.js";
+} from "./shared-GRUW3ZSJ.js";
 import {
   STANDARD_TABS,
   standardTab
-} from "./shared-YLJ7GUNA.js";
+} from "./shared-77AA37LN.js";
 import {
   fullscreenAction,
   watchEscape
@@ -115,7 +115,7 @@ function mergeView(base, world, from) {
   }
   ;
   const shown = [...sections.map((s, i) => ({ s, i })).sort((a, b) => order(a.s.id) - order(b.s.id) || a.i - b.i).map((x) => x.s), ...own];
-  const bar = [...base.hotbar, ...onBar].slice(0, BAR_MOST);
+  const bar = [...[...base.hotbar.filter((i) => !i.kept), ...onBar].slice(0, BAR_MOST), ...base.hotbar.filter((i) => i.kept)];
   const keyOf = new Map(bar.map((item, i) => [item.id, String(i + 1)]));
   for (const s of shown) s.items = s.items.map((item) => ({ ...item, key: keyOf.get(item.id) ?? "" }));
   return {
@@ -125,7 +125,10 @@ function mergeView(base, world, from) {
     target: world.target[0] ?? "",
     detail: world.target.slice(1),
     loading: world.loading,
-    presence: world.level,
+    // Drawn as every world is (spec §21.3): hidden where it chose that, quiet while a round is played, else full.
+    presence: world.level === "hidden" ? "hidden" : world.playing ? "quiet" : "full",
+    level: world.level,
+    playing: world.playing === true,
     corner: world.corner ?? base.corner,
     keys: world.keys ? base.keys : { menu: null, hotbar: false, chat: null },
     sections: shown,
@@ -467,7 +470,7 @@ function portBelow(frame, opts) {
     onSignal: (fn) => controls.onSignal(fn),
     setPinned: (tab, pinned) => controls.setPinned(tab, pinned),
     get presence() {
-      return speaks && world ? world.level : controls.presence;
+      return speaks && world ? world.level === "hidden" ? "hidden" : world.playing ? "quiet" : "full" : controls.presence;
     },
     get theme() {
       return controls.theme;

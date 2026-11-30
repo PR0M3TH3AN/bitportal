@@ -103,7 +103,7 @@ describe("the panel is always above the menu", () => {
 describe("how they move at a desk is one choice, in the room and over every world", () => {
   it("is kept by the shell's menu under the name the room keeps it by, and read from there by the one settings reader", async () => {
     const menu = await read("src/shell/menu.ts");
-    expect(menu).toContain('import { INTENSE_KEY } from "../shared/prefs.js";');
+    expect(menu).toContain('import { INTENSE_KEY, PINNED_ITEMS_KEY } from "../shared/prefs.js";');
     expect(menu).toContain("controls.add(deskMovingSwitch(controls, { presenting, keep: INTENSE_KEY }));");
     expect(menu).toContain("askDeskMoving(controls, { presenting, keep: INTENSE_KEY });");
     expect(menu.split("deskMovingSwitch(").length - 1).toBe(1);

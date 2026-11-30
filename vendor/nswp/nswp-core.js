@@ -5586,6 +5586,7 @@ function changeBag(newest, change) {
 
 // packages/core/src/settings.ts
 var PINS_MOST = 4;
+var PINNED_ITEMS_MOST = 6;
 var PIN_NAME = /^[a-z][a-z0-9-]{0,11}$/;
 var LOOK_RANGE = [0.25, 3];
 var FOV_RANGE = [50, 110];
@@ -5626,6 +5627,7 @@ function cleanSettings(input) {
   if (typeof s.items === "boolean") out.items = s.items;
   if (s.filesAnywhere === false) out.filesAnywhere = false;
   if (Array.isArray(s.pins)) out.pins = [...new Set(s.pins.filter((name) => typeof name === "string" && PIN_NAME.test(name)))].slice(0, PINS_MOST);
+  if (Array.isArray(s.pinnedItems)) out.pinnedItems = [...new Set(s.pinnedItems.map((i) => itemCoordinate(i)).filter((i) => i && i.length <= 160))].slice(0, PINNED_ITEMS_MOST);
   if (s.holding === "") out.holding = "";
   else if (s.holding && typeof s.holding === "object" && !Array.isArray(s.holding)) {
     const from = s.holding;
@@ -5660,6 +5662,10 @@ function encodeSettings(settings) {
   if (!hasSettings(clean3)) return "";
   const text2 = toBase64Url(JSON.stringify(clean3));
   if (text2.length <= SETTINGS_LINK_LIMIT) return text2;
+  if (clean3.pinnedItems) {
+    const { pinnedItems: _things, ...rest } = clean3;
+    return encodeSettings(rest);
+  }
   if (clean3.pins) {
     const { pins: _left, ...rest } = clean3;
     return encodeSettings(rest);
@@ -8238,6 +8244,7 @@ function cleanMenuWorld(input, opts = {}) {
     sections: []
   };
   if (CORNERS.includes(input.corner)) world.corner = input.corner;
+  if (input.playing === true) world.playing = true;
   if (Array.isArray(input.target)) {
     const lines = input.target.slice(0, 6).map((t) => line2(t, MENU_LIMITS.label));
     if (lines[0]) world.target = lines.filter((t) => !!t);
@@ -10118,6 +10125,7 @@ export {
   PASS_LIMITS,
   PERF_TIERS,
   PERSON_SHAPE,
+  PINNED_ITEMS_MOST,
   PINS_MOST,
   PLAY_LIMITS,
   POSE,

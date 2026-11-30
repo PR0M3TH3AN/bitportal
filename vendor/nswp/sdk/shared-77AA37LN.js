@@ -581,6 +581,8 @@ function createControls(opts) {
   let detail = [];
   let loading = null;
   let presence = PRESENCES.includes(opts.presence) ? opts.presence : "full";
+  let playing = false;
+  const drawnAs = () => presence === "hidden" ? "hidden" : playing ? "quiet" : "full";
   let corner = CORNERS.includes(opts.corner) ? opts.corner : "top-left";
   let keys = cleanKeys({ menu: "m", hotbar: true, chat: "t" }, opts.keys);
   let claimed = false;
@@ -626,7 +628,13 @@ function createControls(opts) {
       changed();
     },
     get presence() {
-      return presence;
+      return drawnAs();
+    },
+    setPlaying(on) {
+      if (on === playing) return;
+      playing = on;
+      if (on && presence !== "hidden") for (const fn of sayers) fn("Playing: the bar comes back when the round ends.");
+      changed();
     },
     setPresence(next) {
       if (!PRESENCES.includes(next) || next === presence) return;
@@ -694,14 +702,15 @@ function createControls(opts) {
     view() {
       const showing = inOrder(actions.filter((a) => !a.hidden?.()));
       const pressable = showing.filter((a) => a.kind !== "line" && a.kind !== "slider");
-      const bar = [...pressable.filter((a) => a.hotbar && a.lead), ...pressable.filter((a) => a.hotbar && !a.lead)].slice(0, 6);
+      const own = pressable.filter((a) => !a.kept);
+      const bar = [...[...own.filter((a) => a.hotbar && a.lead), ...own.filter((a) => a.hotbar && !a.lead)].slice(0, 6), ...pressable.filter((a) => a.kept).slice(0, 6)];
       const item = (a) => {
         const slot = bar.indexOf(a);
-        return { id: a.id, label: read(a.label), icon: (typeof a.icon === "function" ? a.icon() : a.icon) ?? null, on: a.on ? a.on() : null, tone: a.tone ?? "normal", key: slot === -1 ? "" : String(slot + 1), short: read(a.short) || read(a.label), kind: a.kind ?? "button", ...a.kind === "copy" ? { copy: read(a.copy) } : {}, ...a.kind === "file" ? { accept: a.accept ?? [] } : {}, ...a.kind === "slider" && a.slider ? { slider: a.slider } : {}, color: read(a.color), ...a.picture ? { picture: a.picture } : {}, mark: (typeof a.mark === "function" ? a.mark() : a.mark) ?? null, faint: a.faint?.() === true };
+        return { id: a.id, label: read(a.label), icon: (typeof a.icon === "function" ? a.icon() : a.icon) ?? null, on: a.on ? a.on() : null, tone: a.tone ?? "normal", key: slot === -1 ? "" : String(slot + 1), short: read(a.short) || read(a.label), kind: a.kind ?? "button", ...a.kind === "copy" ? { copy: read(a.copy) } : {}, ...a.kind === "file" ? { accept: a.accept ?? [] } : {}, ...a.kind === "slider" && a.slider ? { slider: a.slider } : {}, color: read(a.color), ...a.picture ? { picture: a.picture } : {}, mark: (typeof a.mark === "function" ? a.mark() : a.mark) ?? null, faint: a.faint?.() === true, ...a.kept ? { kept: true } : {} };
       };
       const known = new Set(sections.map((s) => s.id));
-      const extra = [...new Set(showing.map((a) => a.section ?? "travel").filter((id) => !known.has(id)))].map((id) => ({ id, label: id }));
-      const shown3 = [...sections, ...extra].map((s) => ({ id: s.id, label: s.label, icon: s.icon ?? null, note: read(s.note), card: s.card?.() ?? null, items: showing.filter((a) => (a.section ?? "travel") === s.id).map(item), pinned: (pins ?? []).includes(s.id) })).filter((s) => s.items.length > 0 || s.note || s.card);
+      const extra = [...new Set(showing.filter((a) => !a.kept).map((a) => a.section ?? "travel").filter((id) => !known.has(id)))].map((id) => ({ id, label: id }));
+      const shown3 = [...sections, ...extra].map((s) => ({ id: s.id, label: s.label, icon: s.icon ?? null, note: read(s.note), card: s.card?.() ?? null, items: showing.filter((a) => !a.kept && (a.section ?? "travel") === s.id).map(item), pinned: (pins ?? []).includes(s.id) })).filter((s) => s.items.length > 0 || s.note || s.card);
       return {
         title: opts.title,
         address: opts.address ?? "",
@@ -718,9 +727,12 @@ function createControls(opts) {
         }),
         pinsFull: (pins ?? []).length >= PINS_MOST,
         theme,
-        presence,
+        presence: drawnAs(),
+        level: presence,
+        playing,
         corner,
-        keys: claimed ? { menu: null, hotbar: false, chat: null } : keys,
+        // Claimed, or a quiet world's: the keyboard is the world's (the summons is the visitor's still).
+        keys: claimed || presence === "quiet" ? { menu: null, hotbar: false, chat: null } : keys,
         chat: chat.view(),
         feed: feed.view(),
         letters: letters.view()
