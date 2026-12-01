@@ -24,6 +24,7 @@
 import { existsSync, readFileSync } from "node:fs";
 import { dirname, extname, join, normalize } from "node:path";
 import { fileURLToPath } from "node:url";
+import { servedFrom, TYPES } from "./served.mjs";
 
 const NSWP = process.env.NSWP ?? `${process.env.HOME}/Documents/GitHub/Nostr-Spatial-Web-Protocol--NSWP-`;
 const pw = await import(`${NSWP}/node_modules/playwright-core/index.mjs`);
@@ -34,8 +35,10 @@ const PORTAL = "https://portal.bitblocks.network";
 const WORLDS = Object.fromEntries(["arcade", "grove", "gallery", "tour", "observatory", "workshop", "library"].map((n) => [`https://${n}.bitblocks.network`, join(NSWP, "sites", n, "dist")]));
 const SIGN_IN = "https://bitlogin.network";
 const DIST = join(dirname(fileURLToPath(import.meta.url)), "..", "dist");
-const TYPES = { ".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8", ".json": "application/json", ".css": "text/css", ".png": "image/png", ".svg": "image/svg+xml", ".glb": "model/gltf-binary", ".ogg": "audio/ogg", ".webp": "image/webp", ".wav": "audio/wav", ".mp3": "audio/mpeg", ".woff2": "font/woff2", ".jpg": "image/jpeg", ".wasm": "application/wasm" };
 if (!existsSync(join(DIST, "walk", "index.html"))) throw new Error("Build first: npm run build");
+// Each build served with the headers its own host sends (trials/served.mjs).
+const portal = servedFrom(DIST);
+const worlds = Object.fromEntries(Object.entries(WORLDS).map(([at, dir]) => [at, servedFrom(dir)]));
 
 const results = {};
 const fail = [];
@@ -127,17 +130,13 @@ try {
       return existsSync(on) ? route.fulfill({ status: 200, contentType: TYPES[extname(on)] ?? "application/octet-stream", headers: { "access-control-allow-origin": "*" }, body: readFileSync(on) }) : route.fulfill({ status: 404, headers: { "access-control-allow-origin": "*" }, body: "" });
     }
     if (WORLDS[url.origin]) {
-      const on = normalize(join(WORLDS[url.origin], url.pathname.endsWith("/") ? `${url.pathname}index.html` : url.pathname));
-      if (!on.startsWith(WORLDS[url.origin]) || !existsSync(on)) return route.fulfill({ status: 404, contentType: "text/plain", body: "not here" });
-      return route.fulfill({ status: 200, contentType: TYPES[extname(on)] ?? "application/octet-stream", body: readFileSync(on) });
+      return worlds[url.origin](route, url.pathname);
     }
     if (url.origin !== PORTAL) {
       elsewhere.add(url.origin);
       return route.abort();
     }
-    const on = normalize(join(DIST, url.pathname.endsWith("/") ? `${url.pathname}index.html` : url.pathname));
-    if (!on.startsWith(DIST) || !existsSync(on)) return route.fulfill({ status: 404, contentType: "text/plain", body: "not here" });
-    return route.fulfill({ status: 200, contentType: TYPES[extname(on)] ?? "application/octet-stream", body: readFileSync(on) });
+    return portal(route, url.pathname);
   });
   // In each world's page: what its link said was in hand, as it loaded, and what the shell said in its first word
   // (the kit's client end says what is held there, NSWP PR 708), with when each was heard.

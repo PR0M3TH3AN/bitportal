@@ -21,6 +21,7 @@
 import { existsSync, readFileSync } from "node:fs";
 import { dirname, extname, join, normalize } from "node:path";
 import { fileURLToPath } from "node:url";
+import { servedFrom, TYPES } from "./served.mjs";
 
 const NSWP = process.env.NSWP ?? `${process.env.HOME}/Documents/GitHub/Nostr-Spatial-Web-Protocol--NSWP-`;
 const pw = await import(`${NSWP}/node_modules/playwright-core/index.mjs`);
@@ -29,8 +30,9 @@ const core = await import(`${NSWP}/packages/core/dist/index.js`);
 const PORTAL = "https://portal.bitblocks.network";
 const SIGN_IN = "https://bitlogin.network";
 const DIST = join(dirname(fileURLToPath(import.meta.url)), "..", "dist");
-const TYPES = { ".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8", ".json": "application/json", ".css": "text/css", ".png": "image/png", ".svg": "image/svg+xml", ".glb": "model/gltf-binary", ".ogg": "audio/ogg", ".webp": "image/webp", ".wav": "audio/wav", ".mp3": "audio/mpeg", ".woff2": "font/woff2", ".jpg": "image/jpeg", ".wasm": "application/wasm" };
 if (!existsSync(join(DIST, "walk", "index.html"))) throw new Error("Build first: npm run build");
+// Served with the headers the live site sends (trials/served.mjs).
+const portal = servedFrom(DIST);
 
 const results = {};
 const fail = [];
@@ -124,9 +126,7 @@ try {
       elsewhere.add(url.origin);
       return route.abort();
     }
-    const on = normalize(join(DIST, url.pathname.endsWith("/") ? `${url.pathname}index.html` : url.pathname));
-    if (!on.startsWith(DIST) || !existsSync(on)) return route.fulfill({ status: 404, contentType: "text/plain", body: "not here" });
-    return route.fulfill({ status: 200, contentType: TYPES[extname(on)] ?? "application/octet-stream", body: readFileSync(on) });
+    return portal(route, url.pathname);
   });
   const page = await ctx.newPage();
   const errors = [];
@@ -141,6 +141,14 @@ try {
   // What the Bag says of itself from the moment the room is up, read as it changes.
   await room().evaluate(() => { window.__notes = []; setInterval(() => { const n = window.__bitportalTest.controls.view().sections.find((s) => s.id === "bag")?.note ?? ""; if (window.__notes.at(-1) !== n) window.__notes.push(n); }, 100); });
   check("the room is inside the page that keeps the screen", new URL(page.url()).pathname.startsWith("/shell/"), page.url());
+  // The room is under the content rules the live site sends (trials/served.mjs): a model's own pictures, read from
+  // a blob: address as three's loader does in Chromium, are let through, and an address no rule names is refused.
+  const reads = await room().evaluate(async () => {
+    const tryFetch = (u) => fetch(u).then(() => "read", () => "refused");
+    const blob = URL.createObjectURL(new Blob(["x"]));
+    return { blob: await tryFetch(blob), data: await tryFetch("data:text/plain,x") };
+  });
+  check("the room is under its live rules: a model's pictures from blob: are read, and data: is refused", reads.blob === "read" && reads.data === "refused", reads);
 
   // ---- The guest's bag, started by the room, unasked.
   const started = await until(async () => (await saidNow()).find((t) => /^Your bag is started/.test(t)), 30000);
