@@ -9,7 +9,7 @@ var SCHEMAS = {
   arrival: "nswp/arrival/0.3"
 };
 var WELL_KNOWN_PATH = "/.well-known/nswp.json";
-var KIT_VERSION = "0.104.0";
+var KIT_VERSION = "0.105.0";
 function parseKitVersion(v) {
   const m = typeof v === "string" ? /^(\d{1,4})\.(\d{1,4})\.(\d{1,4})$/.exec(v) : null;
   return m ? [Number(m[1]), Number(m[2]), Number(m[3])] : null;
@@ -8519,10 +8519,19 @@ var ITEM_LIMITS = {
   /** How many of its colours a holder may choose. */
   tints: 4,
   /** The longest a trail behind a thing sent out may be, in seconds of its flight. */
-  trail: 0.6
+  trail: 0.6,
+  /**
+   * How it is held (`grip`, `carry`, `muzzle`; protocol/17-items.md, "Where it is held from"): at most two grips, a
+   * point at most this far outside its box, and a grip's palm and fingers at least this many degrees apart.
+   */
+  grips: 2,
+  gripReach: 0.1,
+  gripApart: 30
 };
 var HEX2 = /^#[0-9a-f]{6}$/;
 var PLAIN = /^[a-z][a-z0-9-]{0,23}$/;
+var ITEM_CLOSES = ["wrap", "pinch", "flat"];
+var ITEM_CARRIES = ["side", "level", "front", "aimed", "shoulder"];
 var ITEM_BEHAVIORS = ["holdable", "sittable", "touchable", "readable", "wearable"];
 var canBeWorn = (item) => item.behaviors.includes("wearable") && item.fits.includes("head");
 var HAT_BUDGET = {
@@ -8579,6 +8588,61 @@ function readAim(t) {
   const zoom = Number(t?.[2]);
   return at && at.every((x) => Math.abs(x) <= ITEM_LIMITS.metres) && zoom > 0 && zoom <= 1 ? { at, zoom } : null;
 }
+function itemBox(item) {
+  const min = [Infinity, Infinity, Infinity];
+  const max = [-Infinity, -Infinity, -Infinity];
+  for (const c of item.colliders) {
+    const half = c.shape === "box" ? [c.size[0] / 2, c.size[1] / 2, c.size[2] / 2] : c.shape === "sphere" ? [c.radius, c.radius, c.radius] : [c.radius, c.height / 2, c.radius];
+    for (let i = 0; i < 3; i++) {
+      min[i] = Math.min(min[i], c.centre[i] - half[i]);
+      max[i] = Math.max(max[i], c.centre[i] + half[i]);
+    }
+  }
+  if (!Number.isFinite(min[0])) {
+    const [w, h, d] = item.size;
+    return { min: [-w / 2, 0, -d / 2], max: [w / 2, h, d / 2] };
+  }
+  return { min, max };
+}
+var itemPoint = (point) => Array.isArray(point) && point.length === 3 && point.every((x) => typeof x === "number" && Number.isFinite(x) && Math.abs(x) <= ITEM_LIMITS.metres);
+var nearItemBox = (p, box) => p.every((x, i) => x >= box.min[i] - ITEM_LIMITS.gripReach - 1e-9 && x <= box.max[i] + ITEM_LIMITS.gripReach + 1e-9);
+var gripLength = (way) => Math.hypot(way[0], way[1], way[2]);
+var gripsApart = (a, b) => {
+  const la = gripLength(a);
+  const lb = gripLength(b);
+  if (la < 1e-6 || lb < 1e-6) return false;
+  const cos = (a[0] * b[0] + a[1] * b[1] + a[2] * b[2]) / (la * lb);
+  return Math.abs(cos) <= Math.cos(ITEM_LIMITS.gripApart * Math.PI / 180) + 1e-9;
+};
+function gripOk(g, box) {
+  return itemPoint(g.at) && itemPoint(g.palm) && itemPoint(g.fingers) && nearItemBox(g.at, box) && gripsApart(g.palm, g.fingers) && (g.closed === void 0 || typeof g.closed === "number" && g.closed >= 0 && g.closed <= 1) && (g.trigger === void 0 || itemPoint(g.trigger) && nearItemBox(g.trigger, box));
+}
+function gripTag(g) {
+  return ["grip", said(g.at), said(g.palm), said(g.fingers), g.close, ...g.closed === void 0 ? [] : [`closed=${said([g.closed])}`], ...g.trigger === void 0 ? [] : [`trigger=${said(g.trigger)}`]];
+}
+function readGrip(t, box) {
+  const at = numbers(t[1], 3);
+  const palm = numbers(t[2], 3);
+  const fingers = numbers(t[3], 3);
+  if (!at || !palm || !fingers) return null;
+  const grip = { at, palm, fingers, close: ITEM_CLOSES.includes(t[4] ?? "") ? t[4] : "wrap" };
+  for (const word of t.slice(5)) {
+    const eq = word.indexOf("=");
+    const key = eq > 0 ? word.slice(0, eq) : word;
+    const value = eq > 0 ? word.slice(eq + 1) : "";
+    if (key === "closed") {
+      const n = numbers(value, 1)?.[0];
+      if (n === void 0) return null;
+      grip.closed = n;
+    } else if (key === "trigger") {
+      const p = numbers(value, 3);
+      if (!p) return null;
+      grip.trigger = p;
+    }
+  }
+  return gripOk(grip, box) ? grip : null;
+}
+var mainGripFirst = (grips) => grips.length === 2 && grips[0].at[0] < grips[1].at[0] ? [grips[1], grips[0]] : grips;
 var SEND_MOMENTS = ["lands", "drops", "strikes", "tells"];
 function readSend(t) {
   const model = t[3] === "glb" ? cleanFile(t[2], t[4]) : null;
@@ -8664,6 +8728,15 @@ function buildItem(o) {
     if (!t || !PLAIN.test(t.slot) || !label || !HEX2.test(t.color)) return null;
     tags.push(["tint", t.slot, label, t.color]);
   }
+  if (o.grips !== void 0 || o.carry !== void 0 || o.muzzle !== void 0) {
+    const box = itemBox({ size: o.size, colliders: o.colliders ?? [] });
+    if (o.grips !== void 0 && (!Array.isArray(o.grips) || o.grips.length < 1 || o.grips.length > ITEM_LIMITS.grips || !o.grips.every((g) => g && ITEM_CLOSES.includes(g.close) && gripOk(g, box)))) return null;
+    if (o.carry !== void 0 && !ITEM_CARRIES.includes(o.carry)) return null;
+    if (o.muzzle !== void 0 && !(itemPoint(o.muzzle) && nearItemBox(o.muzzle, box) && (o.sends?.length ?? 0) > 0)) return null;
+    for (const g of o.grips ?? []) tags.push(gripTag(g));
+    if (o.carry) tags.push(["carry", o.carry]);
+    if (o.muzzle) tags.push(["muzzle", said(o.muzzle)]);
+  }
   const license = cleanLine(o.license ?? "", 40);
   if (license) tags.push(["license", license]);
   tags.push(["alt", `Item: ${title}`]);
@@ -8686,6 +8759,14 @@ function parseItem(event) {
   }
   const behaviors = ITEM_BEHAVIORS.filter((b) => getTags(event, "behavior").some((t) => t[1] === b));
   const fitsTag = tag("fits")?.slice(1) ?? [];
+  const colliders = getTags(event, "collider").slice(0, ITEM_LIMITS.colliders).map(readCollider).filter((c) => c !== null);
+  const sends = getTags(event, "sends").slice(0, ITEM_LIMITS.sends).map(readSend).filter((s) => s !== null);
+  const box = itemBox({ size, colliders });
+  const grips = mainGripFirst(
+    getTags(event, "grip").slice(0, ITEM_LIMITS.grips).map((t) => readGrip(t, box)).filter((g) => g !== null)
+  );
+  const carryWord = tag("carry")?.[1];
+  const muzzle = numbers(tag("muzzle")?.[1], 3);
   return {
     maker: event.pubkey,
     id: `${ITEM_KIND}:${event.pubkey}:${d}`,
@@ -8695,7 +8776,7 @@ function parseItem(event) {
     model,
     thumb: th ? cleanFile(th[1], th[2]) : null,
     size,
-    colliders: getTags(event, "collider").slice(0, ITEM_LIMITS.colliders).map(readCollider).filter((c) => c !== null),
+    colliders,
     clips,
     behaviors,
     fits: ITEM_FITS.filter((f) => fitsTag.includes(f)),
@@ -8707,7 +8788,7 @@ function parseItem(event) {
     sounds: Object.fromEntries(
       getTags(event, "sound").slice(0, ITEM_LIMITS.sounds).map((t) => [t[1], cleanFile(t[2], t[3])]).filter((s) => typeof s[0] === "string" && PLAIN.test(s[0]) && s[1] !== null)
     ),
-    sends: getTags(event, "sends").slice(0, ITEM_LIMITS.sends).map(readSend).filter((s) => s !== null),
+    sends,
     effects: getTags(event, "effect").slice(0, ITEM_LIMITS.sends).map((t) => {
       const take = -Number(t[3]);
       return typeof t[1] === "string" && PLAIN.test(t[1]) && t[2] === "health" && Number.isInteger(take) && take >= 1 && take <= 5 ? { of: t[1], state: "health", take } : null;
@@ -8717,6 +8798,9 @@ function parseItem(event) {
     ),
     aim: readAim(tag("aim")),
     tints: getTags(event, "tint").slice(0, ITEM_LIMITS.tints).map((t) => ({ slot: t[1] ?? "", label: cleanLine(t[2], ITEM_LIMITS.label), color: t[3] ?? "" })).filter((t, i, all) => PLAIN.test(t.slot) && t.label !== "" && HEX2.test(t.color) && all.findIndex((x) => x.slot === t.slot) === i),
+    grips,
+    carry: ITEM_CARRIES.includes(carryWord ?? "") ? carryWord : null,
+    muzzle: muzzle && itemPoint(muzzle) && nearItemBox(muzzle, box) && sends.length > 0 ? muzzle : null,
     license: cleanLine(tag("license")?.[1], 40),
     at: Number.isInteger(event.created_at) ? event.created_at : 0
   };
@@ -10220,6 +10304,8 @@ export {
   ITEM_BEHAVIORS,
   ITEM_BOX_CSP,
   ITEM_BOX_HTML,
+  ITEM_CARRIES,
+  ITEM_CLOSES,
   ITEM_EVENTS,
   ITEM_FITS,
   ITEM_KIND,
@@ -10493,6 +10579,7 @@ export {
   isSealAsked,
   isWhatWasAsked,
   isWssUrl,
+  itemBox,
   itemBoxCsp,
   itemCoordinate,
   itemsWords,

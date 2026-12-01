@@ -22,6 +22,7 @@ import * as THREE from "three";
 import { type HandsClosed, type Look, type PlayerSize } from "@nswp/core";
 import { type ArmShape, type LegShape, type Torso } from "./docent-walk.js";
 import type { Figure } from "./figure.js";
+import type { HowHeld } from "./held.js";
 /**
  * How many Docents move fully at once, and how far off each level of detail starts, in metres: the nearest first.
  * Under `lod1` the finest; to `lod2` the middle one; beyond, or past the first `rigs`, the plainest, its limbs set
@@ -133,6 +134,25 @@ export interface DocentFigure extends Figure {
         amount: number;
     }>;
     /**
+     * Hold a thing in its palm (docs/backlog/how-things-are-held.md, the kit's turn, piece A), by how it is held
+     * (`howHeld`), or put it down with null. The thing goes in the right palm by the main grip: where the palm goes on
+     * it, the way the palm faces and the way the fingers run; a second grip is the left hand's. The hand closes round
+     * it by the artist's clip for the grip (`trigger` for a grip with one), unless its visitor's said `hands` press
+     * something else. At a desk the arm carries it as `carry` says, bent by the two-bone solve; with that hand
+     * tracked it is where the hand grips: a thing `aimed` pointing along the visitor's ray (`DOCENT_RAY_IN_GRIP`),
+     * anything else hanging upright from the palm. It stays its own size whatever size the Docent is drawn to.
+     *
+     * By level of detail: the nearest two hold it in the palm, the fingers closed round it and a second hand on its
+     * grip; the far one (level 2) holds it in the palm, its limbs set a few times a second, with no finger pose and
+     * the second hand left at its side; one gliding keeps it where its hand was last posed.
+     */
+    hold(thing: THREE.Object3D | null, how?: HowHeld | null): void;
+    /** What it holds and how, or null. */
+    readonly held: {
+        thing: THREE.Object3D;
+        how: HowHeld;
+    } | null;
+    /**
      * The floor its visitor sits over, in the world, while their size says they are seated (docs/plans/docent-figure.md,
      * phase 2, slice 4): where its feet go and where the small seat under it stands. Null for its own: as low as its
      * shins put its feet.
@@ -231,6 +251,20 @@ export declare function docentPlan(distances: readonly number[], limits?: {
  */
 export declare function createDocent(look: Look | string, options?: DocentOptions): DocentFigure;
 /**
+ * Where what a Docent holds is, for tests and trials: the way its front points; how far its up is from the world's, and its front from the way
+ * the body faces, flat, in degrees; how high its lowest point is over the floor under its eyes, and the right palm
+ * from its main grip, in metres; and how far the left palm is from a second grip, or null where it has none.
+ */
+export interface DocentHeldStance {
+    /** The way its front (its -Z) points, in the world. */
+    front: [number, number, number];
+    tilt: number;
+    facing: number;
+    lowest: number;
+    palmOff: number;
+    support: number | null;
+}
+/**
  * How a Docent stands now, for tests and trials: each knee's bend from straight and each upper arm's angle from
  * level (-90 hanging straight down, 0 held out level), in degrees; how far its hips are from over the middle of its
  * feet, and how far its lower sole is above the floor under its eyes (`head.y` less the standing eye height), in
@@ -256,6 +290,7 @@ export declare function docentStance(figure: DocentFigure): {
         hips: number;
         feet: number;
     };
+    held: DocentHeldStance | null;
 } | null;
 /** Whether a figure is a Docent. */
 export declare function isDocent(figure: Figure): figure is DocentFigure;
