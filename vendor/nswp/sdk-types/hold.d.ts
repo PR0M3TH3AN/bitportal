@@ -28,3 +28,18 @@ export declare function mayHold(described: Item | null, o: {
     ok: false;
     said: string;
 };
+/**
+ * Whether a thing may be worn on the head here (protocol/17-items.md, "Worn things"), and the words for it where it
+ * may not: a world that draws no items draws no hats, and a guest wears one only where the world and the hat's maker
+ * let guests. A hat runs nothing of its own, so there is nothing to ask about.
+ */
+export declare function mayWear(described: Item | null, o: {
+    rule: string;
+    guest?: boolean;
+    guestItems?: boolean;
+}): {
+    ok: true;
+} | {
+    ok: false;
+    said: string;
+};

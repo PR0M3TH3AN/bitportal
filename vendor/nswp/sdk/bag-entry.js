@@ -5,8 +5,9 @@ import {
   createItemStore,
   itemIn,
   mayHold,
+  mayWear,
   scriptAllowed
-} from "./shared-UCXNZBLT.js";
+} from "./shared-6NDAB2HV.js";
 import "./shared-IW6AXJ33.js";
 import "./shared-7NUHTZKJ.js";
 import "./shared-6DADGTYQ.js";
@@ -18,5 +19,6 @@ export {
   createItemStore,
   itemIn,
   mayHold,
+  mayWear,
   scriptAllowed
 };

@@ -62,15 +62,43 @@ export interface DocentFigure extends Figure {
     /**
      * Where something worn on the head hangs, as a held thing hangs at a hand (docs/backlog/hats.md): on the file's
      * `headTop`, -Z forward and +Y up, so a hat's file sits on it as it is, the middle of its base at the origin.
-     * Empty for now: the look's accessory is the file's own, beside it.
+     * What `wear` puts on goes here; the look's accessory is the file's own, beside it.
      */
     readonly headSocket: THREE.Object3D;
+    /**
+     * Put a hat on (protocol/17-items.md, "Worn things"), in place of the look's own accessory, or take it off with
+     * null and the accessory is back. Its `idle` clip loops, unless `still` says they want no motion: then it stands
+     * as its file has it. A far Docent (level 2) draws no hat, as it draws no accessory.
+     */
+    wear(hat: THREE.Object3D | null, o?: {
+        clips?: readonly THREE.AnimationClip[];
+        idle?: string;
+        still?: () => boolean;
+    }): void;
+    /** The hat it wears, or null. */
+    readonly worn: THREE.Object3D | null;
     readonly options: DocentOptions;
     /**
      * Stand, walk and look from where the head is now, `dt` seconds on. `level` is the level of detail to draw, 0 the
      * finest; `moves` how much of it to work out (`docentPlan`).
      */
     step(dt: number, level?: 0 | 1 | 2, moves?: DocentMoves): void;
+    /**
+     * What its eye shows: a picture already in dots (24 by 24: their profile picture, `loadPictureDots`), or null for
+     * the face from the artist's set their mark chooses.
+     */
+    setFace(picture: HTMLCanvasElement | null): void;
+    /**
+     * What its chest shows: their banner already in dots (36 by 24), their mark small in its corner; or null for their
+     * mark, large.
+     */
+    setChest(banner: HTMLCanvasElement | null): void;
+    /** What it shows now, for tests: a picture or the face its mark chooses; a banner or its mark; a hat, its look's accessory or nothing on its head. */
+    readonly showing: {
+        face: "picture" | "set";
+        chest: "banner" | "mark" | "designation";
+        head: "hat" | "accessory" | "none";
+    };
     /** Steps taken: for tests. */
     readonly steps: number;
 }

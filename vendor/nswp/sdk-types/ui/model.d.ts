@@ -183,6 +183,8 @@ export interface UiItemView {
     picture?: () => CanvasImageSource | null;
     /** A thing the visitor keeps on their bar themselves (`UiAction.kept`): drawn there as its picture. */
     kept?: true;
+    /** It leads the bar (`UiAction.lead`): what is in the visitor's hand does on a press. */
+    lead?: true;
     /**
      * Whose row it is, where it isn't the menu's own: the name of the world in the frame, for a row that world
      * described to a client drawing the menu above it. Such rows stand below the client's own in a tab both fill,

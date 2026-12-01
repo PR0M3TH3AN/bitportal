@@ -3,7 +3,7 @@ import {
   setShowsPictures,
   showsChat,
   showsPictures
-} from "./shared-77AA37LN.js";
+} from "./shared-NAPM2ZDK.js";
 import {
   arrivedSettings,
   clientPanelOpen,

@@ -59,3 +59,12 @@ export declare function createChatGate(limits?: {
 }): ChatGate;
 /** How long a line stays over someone's head, in seconds: longer for more words, within reason. */
 export declare function bubbleSeconds(text: string): number;
+/** How long an emoji written alone in the room shows on the writer's face, in milliseconds (the Docent's eye). */
+export declare const FACE_EMOJI_MS = 5000;
+/**
+ * The emoji in a line that is nothing else, in order, each kept whole (joined sequences, skin tones, flags and the
+ * keycaps' and symbols' emoji forms); or null where the line has anything else in it, more than eight, or none. An
+ * emoji is a pictograph drawn as an emoji (not one shown as text, like a plain "©"), a flag, or a keycap. Spaces
+ * between them are allowed.
+ */
+export declare function emojiOnly(text: unknown): string[] | null;
