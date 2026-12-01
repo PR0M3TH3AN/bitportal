@@ -1,11 +1,3 @@
-/**
- * Other people in a room, for a world drawn with Three.js: their figures, their names and pictures, what they
- * write, what they hold, and their voices from where they stand (spec §9.4, §9.8). It sends the visitor's own
- * pose, and keeps personal space.
- *
- * Everything here that isn't drawing is the same for a world made with another engine: `drawn()` gives such a
- * world each person as plain shapes and pictures to draw for itself (engine-people.ts), from this one copy.
- */
 import * as THREE from "three";
 import { type EntryPlace } from "@nswp/core";
 import { type Figure, type FigureStyle } from "./figure.js";
@@ -57,10 +49,18 @@ export interface PresenceOptions {
         xr: {
             readonly isPresenting: boolean;
             getSession(): XRSession | null;
+            getControllerGrip?(i: number): THREE.Object3D;
+            getFrame?(): XRFrame | null;
+            getReferenceSpace?(): XRReferenceSpace | null;
         };
     };
-    /** XR controller target-ray spaces, as from `renderer.xr.getController(i)`. */
+    /** XR controller target-ray spaces, as from `renderer.xr.getController(i)`: where each hand points, for aiming. */
     controllers: THREE.Object3D[];
+    /**
+     * Where each hand grips, as from `renderer.xr.getControllerGrip(i)` (WebXR's grip space): what the room is told of
+     * a hand, and what a visitor's reach is read from. Left out, the renderer's own, put beside the controllers.
+     */
+    grips?: THREE.Object3D[];
     /** CSS colour for name labels. */
     labelColor?: string;
     /**
