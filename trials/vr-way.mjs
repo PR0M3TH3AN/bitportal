@@ -125,7 +125,14 @@ try {
   const shellTabs = async () => {
     // The sheet opened once, by its Menu button, and read as it stands after that: pressing Menu again would close it.
     const open = await page.locator(".shell-menu").getByRole("button", { name: "Close", exact: true }).isVisible().catch(() => false);
-    if (!open) { await page.locator(".shell-menu").getByRole("button", { name: /^Menu/ }).first().click({ timeout: 3000 }).catch(() => {}); await page.waitForTimeout(400); }
+    // Pressed where it is drawn, as a visitor's mouse does. Not by a locator's click: that first waits for the
+    // button to hold still over two frames, and while the room's scene is still loading under software drawing a
+    // frame can take long enough that the wait outlasted its 3 s, no press was made, and the sheet read as empty.
+    if (!open) {
+      const box = await page.locator(".shell-menu").getByRole("button", { name: /^Menu/ }).first().boundingBox({ timeout: 5000 }).catch(() => null);
+      if (box) await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+      await until(async () => (await page.locator('.shell-menu [role="tab"]:visible').count()) > 0, 5000);
+    }
     return page.locator(".shell-menu [role=\"tab\"]:visible").allInnerTexts().then((t) => t.map((x) => x.replace(/\s+/g, " ").trim()));
   };
   const tabsBefore = await shellTabs();
@@ -143,7 +150,8 @@ try {
   // Answered there, by a real press on its No (the kit's press guard is 0.9 s).
   await page.waitForTimeout(1200);
   const noAbove = page.locator(".shell-menu").getByRole("button", { name: /^(No|Don't pay)$/ }).first();
-  const noBox = (await until(() => noAbove.isVisible(), 3000)) ? await noAbove.boundingBox() : null;
+  // Up to 8 s: drawn at once on a quiet machine, but a busy one has taken more than 3 s to draw it.
+  const noBox = (await until(() => noAbove.isVisible(), 8000)) ? await noAbove.boundingBox() : null;
   if (noBox) await page.mouse.click(noBox.x + noBox.width / 2, noBox.y + noBox.height / 2);
   else await room().evaluate(() => window.__bitportalTest.controls.run("bitlogin-asks-no"));
   check("and is answered there, by a real press on No in the shell's menu", !!noBox, { tabs: await shellTabs() });
