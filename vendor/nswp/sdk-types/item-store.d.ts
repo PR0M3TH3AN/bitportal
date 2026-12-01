@@ -100,6 +100,11 @@ export interface ItemStore {
      */
     onChange(fn: (coordinate: string) => void): () => void;
 }
+/** How an item that wasn't found is asked for again on its own: after `ms`, then twice that, `times` in all. */
+export declare const ITEM_ASK_AGAIN: {
+    readonly ms: 5000;
+    readonly times: 2;
+};
 /** At most how long a model waits for the device's keep, where files are kept, before it is fetched anyway. */
 export declare const KEPT_FILE_GRACE_MS = 1500;
 /** Count what a loaded model holds, and say whether it is within what may be drawn. */

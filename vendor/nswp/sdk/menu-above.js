@@ -177,9 +177,12 @@ var cardOf = (card) => ({
   ...card.now.length ? { now: card.now } : {},
   ...card.acts?.length ? { acts: card.acts } : {}
 });
+function leftOutAbove(own) {
+  return own ? CLIENTS.filter((id) => !MENU_VISITOR_TABS.includes(id)) : CLIENTS;
+}
 function describeWorld(view, state = {}, help = "", own = false) {
   const onBar = new Set(view.hotbar.map((i) => i.id));
-  const leftOut = own ? CLIENTS.filter((id) => !MENU_VISITOR_TABS.includes(id)) : CLIENTS;
+  const leftOut = leftOutAbove(own);
   const kits = (id) => visitorsOwnRow(id) || own && id.startsWith("look-");
   const about = help.trim().length <= MENU_LIMITS.note ? help.trim() : "";
   return {
@@ -254,8 +257,9 @@ function portAbove(controls, opts = {}) {
   };
   const picturesOf = (view) => {
     if (!open) return;
+    const leftOut = leftOutAbove(opts.own === true);
     for (const s of view.sections) {
-      if (CLIENTS.includes(s.id)) continue;
+      if (leftOut.includes(s.id)) continue;
       if (s.card?.picture) want(`${MENU_CARD_PICTURE}${s.id}`, s.card.picture);
       for (const i of s.items) if (i.picture && named.has(i.id)) want(i.id, i.picture());
     }
@@ -492,5 +496,6 @@ export {
   describeWorld,
   helpWords,
   keepMenu,
+  leftOutAbove,
   portAbove
 };

@@ -109,6 +109,12 @@ export interface MenuAboveOptions {
     picture?: (from: CanvasImageSource | string) => Promise<unknown>;
 }
 /**
+ * The tabs a page never says upward, in words or pictures: the client's own. A page of its client's own origin
+ * (`own`) says the visitor's own tabs as well. One rule for both, so that a tab said in words has its pictures said
+ * too (the live portal, 0.103.0: the room's Bag was said up and its pictures never were, so every tile was a letter).
+ */
+export declare function leftOutAbove(own: boolean): readonly string[];
+/**
  * What a world says of itself, from what its own menu would have drawn. Only the tabs that are the world's to fill
  * are in it: nothing of the visitor's own tabs is ever said upward.
  */
