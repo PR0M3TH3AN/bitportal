@@ -4168,6 +4168,7 @@ function pageItemKeep() {
   }
   return pageKeep;
 }
+var ITEM_ASK_AGAIN = { ms: 5e3, times: 2 };
 var AGAIN_MS = 4e3;
 var KEPT_FILE_GRACE_MS = 1500;
 async function keptFileHash(bytes) {
@@ -4243,7 +4244,18 @@ function createItemStore(opts = {}) {
     }
     refused.clear();
   });
-  return {
+  const again = /* @__PURE__ */ new Map();
+  const askAgain = (coordinate) => {
+    const n = (again.get(coordinate) ?? 0) + 1;
+    if (n > ITEM_ASK_AGAIN.times) return;
+    again.set(coordinate, n);
+    setTimeout(() => {
+      if (settled.get(coordinate) || !showsItems()) return;
+      void self.describe(coordinate).then((found) => found && changed(coordinate));
+    }, ITEM_ASK_AGAIN.ms * n);
+  };
+  let self;
+  return self = {
     describe(coordinateIn) {
       const coordinate = itemCoordinate2(coordinateIn);
       if (!coordinate) return Promise.resolve(null);
@@ -4285,7 +4297,10 @@ function createItemStore(opts = {}) {
           return item;
         })().then((item) => {
           if (!settled.has(coordinate)) settled.set(coordinate, item);
-          if (!item) described.delete(coordinate);
+          if (!item) {
+            described.delete(coordinate);
+            askAgain(coordinate);
+          } else again.delete(coordinate);
           return item;
         });
         described.set(coordinate, found);

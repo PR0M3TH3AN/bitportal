@@ -9,7 +9,7 @@ var SCHEMAS = {
   arrival: "nswp/arrival/0.3"
 };
 var WELL_KNOWN_PATH = "/.well-known/nswp.json";
-var KIT_VERSION = "0.103.0";
+var KIT_VERSION = "0.103.1";
 function parseKitVersion(v) {
   const m = typeof v === "string" ? /^(\d{1,4})\.(\d{1,4})\.(\d{1,4})$/.exec(v) : null;
   return m ? [Number(m[1]), Number(m[2]), Number(m[3])] : null;
@@ -6353,6 +6353,7 @@ function pickRelays(o) {
   }
   return { relays: [...own, ...added], own: own.length, added };
 }
+var RELAY_ANSWER_MS = 1500;
 async function queryRelays(relays, filter, timeoutMs = 4e3, o = {}) {
   const byId = /* @__PURE__ */ new Map();
   const status = {};
@@ -6372,14 +6373,24 @@ async function queryRelays(relays, filter, timeoutMs = 4e3, o = {}) {
           }
           resolve();
         };
-        const timer = setTimeout(() => done("timeout"), timeoutMs);
+        let timer = setTimeout(() => done("timeout"), timeoutMs);
+        const started = Date.now();
         try {
           ws = new WebSocket(url);
         } catch (e) {
           done(`error: ${e instanceof Error ? e.message : String(e)}`);
           return;
         }
-        ws.onopen = () => ws.send(JSON.stringify(["REQ", subId, filter]));
+        ws.onopen = () => {
+          if (status[url]) return;
+          ws.send(JSON.stringify(["REQ", subId, filter]));
+          const left = timeoutMs - (Date.now() - started);
+          const fair = Math.min(timeoutMs, RELAY_ANSWER_MS);
+          if (left < fair) {
+            clearTimeout(timer);
+            timer = setTimeout(() => done("timeout"), fair);
+          }
+        };
         ws.onerror = () => done("error: connection failed");
         ws.onclose = () => done("closed");
         ws.onmessage = (msg) => {
@@ -10256,6 +10267,7 @@ export {
   RECEIPT_ISSUERS,
   RECEIPT_KIND,
   REFUSED_WORDS,
+  RELAY_ANSWER_MS,
   RELAY_DISCOVERY_KIND,
   RELAY_LIST_KIND,
   RELAY_PICK,

@@ -104,7 +104,7 @@ import {
   worldSaves,
   worldSigner,
   youCard
-} from "./shared-DUAZTWOL.js";
+} from "./shared-AE3KXY6F.js";
 import {
   addDoorControls,
   vouchedWords
@@ -182,7 +182,7 @@ import {
   scriptAllowed,
   setShowsItems,
   showsItems
-} from "./shared-H6UTVEUG.js";
+} from "./shared-73SJKHDD.js";
 import {
   askOwn,
   askWell,
