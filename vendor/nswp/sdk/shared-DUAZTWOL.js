@@ -18,16 +18,21 @@ import {
   MUSIC_DUCK,
   MUSIC_RANGE,
   STRIDE,
+  drawnAtOwnSize,
   fileStore,
   keepElsewhere,
+  keepSize,
   keepsElsewhere,
+  keptSize,
   levelStep,
   musicFade,
   musicToHear,
   nextLevel,
+  onOwnSizeChange,
   saveFile,
-  setKeptElsewhere
-} from "./shared-IST3OA7V.js";
+  setKeptElsewhere,
+  sizeSwitch
+} from "./shared-HDC3AHIF.js";
 import {
   ICONS,
   MARK,
@@ -79,7 +84,7 @@ import {
   setFilesAnywhere,
   showsItems,
   tellRefused
-} from "./shared-6NDAB2HV.js";
+} from "./shared-H6UTVEUG.js";
 import {
   askOwn,
   askWell,
@@ -88,7 +93,7 @@ import {
   relayBackup,
   relaysOf,
   sendWell
-} from "./shared-IW6AXJ33.js";
+} from "./shared-IDHRIH3X.js";
 import {
   fullscreenAction,
   holdFullscreen
@@ -6110,6 +6115,7 @@ function emojiDots(emoji) {
 // packages/sdk/src/docent.ts
 var DOCENT_LIMITS = { rigs: 16, lod1: 4, lod2: 12, glide: 30, farHz: 5 };
 var DOCENT_STANDING_EYES = 1.6;
+var DOCENT_EASE = 0.02;
 var DOCENT_NECK_SHARE = 0.3;
 var DOCENT_TURN_AT = 45 * Math.PI / 180;
 var DOCENT_JUMP = 1.5;
@@ -6123,6 +6129,44 @@ var DOCENT_LIMBS = {
     { side: -1, up: "rightUpperArm", low: "rightLowerArm", end: "rightHand" }
   ]
 };
+var DOCENT_RANGES = {
+  upper_arm: { kmin: 0.8, kmax: 1.25, moves: ["<side>LowerArm", "<side>UpperArmSlide"] },
+  forearm: { kmin: 0.8, kmax: 1.341, moves: ["<side>Hand", "<side>LowerArmSlide"] },
+  thigh: { kmin: 0.78, kmax: 1.294, moves: ["<side>LowerLeg", "<side>UpperLegSlide"] },
+  shin: { kmin: 0.78, kmax: 1.22, moves: ["<side>Foot", "<side>LowerLegSlide"] }
+};
+var DOCENT_BODY_SCALE = [0.92, 1.075];
+function docentRanges(extras) {
+  const limbs = extras?.bitportal?.limbs;
+  const one = (name) => {
+    const r = limbs?.[name];
+    const ok = r && typeof r.kmin === "number" && typeof r.kmax === "number" && r.kmin > 0 && r.kmin <= 1 && r.kmax >= 1 && r.kmax < 3 && Array.isArray(r.moves) && r.moves.length === 2 && r.moves.every((m) => typeof m === "string" && /^<side>[A-Za-z]+$/.test(m));
+    return ok ? { kmin: r.kmin, kmax: r.kmax, moves: r.moves } : DOCENT_RANGES[name];
+  };
+  return { upper_arm: one("upper_arm"), forearm: one("forearm"), thigh: one("thigh"), shin: one("shin") };
+}
+function docentFit(file, size) {
+  const fitWithin = (k, r) => Math.min(r.kmax, Math.max(r.kmin, k));
+  const share = (want, a, ra, b, rb) => {
+    const k = 1 + want / (a + b);
+    let ka = fitWithin(k, ra);
+    let kb = fitWithin(k, rb);
+    const left = want - (ka - 1) * a - (kb - 1) * b;
+    if (Math.abs(left) > 1e-9) {
+      if (ka === fitWithin(ka + left / a, ra)) kb = fitWithin(kb + left / b, rb);
+      else ka = fitWithin(ka + left / a, ra);
+    }
+    return [ka, kb];
+  };
+  const eye = Number.isFinite(size.eye) && size.eye > 0 ? size.eye : file.eyes;
+  const [thigh, shin] = share((eye - file.eyes) / WALK_STANDING, file.legs.thigh, file.ranges.thigh, file.legs.shin, file.ranges.shin);
+  const legsEye = file.eyes + ((thigh - 1) * file.legs.thigh + (shin - 1) * file.legs.shin) * WALK_STANDING;
+  const body = Math.min(DOCENT_BODY_SCALE[1], Math.max(DOCENT_BODY_SCALE[0], eye / legsEye));
+  const built = file.arms.upper + file.arms.fore;
+  const reach = Number.isFinite(size.reach) && size.reach > 0 ? size.reach : built * body;
+  const [upperArm, forearm] = share(reach / body - built, file.arms.upper, file.ranges.upper_arm, file.arms.fore, file.ranges.forearm);
+  return { legs: { thigh, shin }, upperArm, forearm, body, eye: legsEye * body, reach: (upperArm * file.arms.upper + forearm * file.arms.fore) * body };
+}
 var docentLoader = null;
 var docentFiles = /* @__PURE__ */ new Map();
 var docentLoaded = /* @__PURE__ */ new Map();
@@ -6134,7 +6178,7 @@ function docentFile(at) {
   const base = docentFolder(at);
   let got = docentFiles.get(base);
   if (!got) {
-    got = (docentLoader ??= new GLTFLoader()).loadAsync(`${base}docent.glb`).then((gltf) => measureDocent(gltf.scene, gltf.animations)).catch(() => null).then((file) => {
+    got = (docentLoader ??= new GLTFLoader()).loadAsync(`${base}docent.glb`).then((gltf) => measureDocent(gltf.scene, gltf.animations, gltf.userData)).catch(() => null).then((file) => {
       docentLoaded.set(base, file);
       return file;
     });
@@ -6182,10 +6226,13 @@ function docentTorso(model) {
   const fronts = pts.filter((p) => p.y >= lo && p.y <= hi).map((p) => p.z).sort((a, b) => b - a);
   return { halfX, minY: lo, maxY: hi, halfZ: fronts[Math.min(fronts.length - 1, Math.floor(fronts.length * 0.02))] };
 }
-function measureDocent(scene, clips) {
+function measureDocent(scene, clips, extras) {
   const names = [...DOCENT_LIMBS.legs, ...DOCENT_LIMBS.arms].flatMap((l) => [l.up, l.low, l.end]);
   names.push("hips", "spine", "neck", "head");
   if (names.some((n) => !scene.getObjectByName(n))) return null;
+  const hipsBone = scene.getObjectByName("hips");
+  if (typeof hipsBone.userData.nswpRestY === "number") hipsBone.position.y = hipsBone.userData.nswpRestY;
+  else hipsBone.userData.nswpRestY = hipsBone.position.y;
   scene.updateMatrixWorld(true);
   const at = (name) => scene.worldToLocal(scene.getObjectByName(name).getWorldPosition(new THREE11.Vector3()));
   const hipY = at("leftUpperLeg").y;
@@ -6211,7 +6258,7 @@ function measureDocent(scene, clips) {
     halfZ: Math.max(0.12, Math.abs(shoulder.x) * 0.62)
   };
   const eye = scene.getObjectByName("eye") ? at("eye") : at("head");
-  return { scene, clips, legs, arms, torso, ankleY, eyes: eye.y, eyeZ: Math.max(0, eye.z) };
+  return { scene, clips, legs, arms, torso, ankleY, eyes: eye.y, eyeZ: Math.max(0, eye.z), ranges: docentRanges(extras) };
 }
 function docentPlan(distances, limits = DOCENT_LIMITS) {
   const order = distances.map((d, i) => [d, i]).sort((a, b) => a[0] - b[0]);
@@ -6293,12 +6340,29 @@ function makeDocentBody(file, look) {
   });
   const legs = { ...file.legs };
   const arms = { ...file.arms };
+  const hipsBone = bone("hips");
+  const hipsRest = hipsBone.position.y;
+  const rests = /* @__PURE__ */ new Map();
+  const moved = (r) => ["left", "right"].flatMap((side) => r.moves.map((m) => model.getObjectByName(m.replace("<side>", side))).filter((o) => !!o));
+  for (const r of Object.values(file.ranges)) for (const o of moved(r)) rests.set(o, o.position.clone());
   return {
     model,
     file,
     limbs,
     legs,
     arms,
+    fit(f) {
+      const set = (r, k) => {
+        for (const o of moved(r)) o.position.copy(rests.get(o)).multiplyScalar(k);
+      };
+      set(file.ranges.thigh, f?.legs.thigh ?? 1);
+      set(file.ranges.shin, f?.legs.shin ?? 1);
+      set(file.ranges.upper_arm, f?.upperArm ?? 1);
+      set(file.ranges.forearm, f?.forearm ?? 1);
+      hipsBone.position.y = hipsRest + (f ? ((f.legs.thigh - 1) * file.legs.thigh + (f.legs.shin - 1) * file.legs.shin) * WALK_STANDING : 0);
+      model.scale.setScalar(f?.body ?? 1);
+      model.updateMatrixWorld(true);
+    },
     // A segment's length is how far its next joint sits along it: the translation phase 2 sets.
     measure() {
       legs.thigh = limbs.legs[0].low.position.length();
@@ -6353,6 +6417,27 @@ function createDocent(look, options = {}) {
   const walkedAt = new THREE11.Vector3();
   let disposed = false;
   const materials = [];
+  let sized = null;
+  let fitted = null;
+  let scale = 1;
+  let easingTo = null;
+  const refit = () => {
+    fitted = sized && body ? docentFit(body.file, sized) : null;
+    scale = fitted?.body ?? 1;
+    body?.fit(fitted);
+  };
+  const worldLegs = { thigh: 0, shin: 0, hipWidth: 0, lift: 0 };
+  const worldArms = { upper: 0, fore: 0, shoulderWidth: 0, shoulderHeight: 0 };
+  const toWorld = (b) => {
+    worldLegs.thigh = b.legs.thigh * scale;
+    worldLegs.shin = b.legs.shin * scale;
+    worldLegs.hipWidth = b.legs.hipWidth * scale;
+    worldLegs.lift = b.legs.lift * scale;
+    worldArms.upper = b.arms.upper * scale;
+    worldArms.fore = b.arms.fore * scale;
+    worldArms.shoulderWidth = b.arms.shoulderWidth * scale;
+    worldArms.shoulderHeight = b.arms.shoulderHeight * scale;
+  };
   let hat = null;
   let hatMoves = null;
   let hatStill = () => false;
@@ -6395,6 +6480,7 @@ function createDocent(look, options = {}) {
     body = makeDocentBody(file, wearing);
     (body.model.getObjectByName("headTop") ?? body.head).add(headSocket);
     showWorn(drawnAt);
+    if (sized) refit();
     holder.add(body.model);
     materials.push(...body.materials);
     figure.metal = body.materials.find((m) => m.name === "body") ?? body.materials[0];
@@ -6404,7 +6490,7 @@ function createDocent(look, options = {}) {
   };
   const now = docentFileNow(options.at);
   const ready = now !== void 0 ? Promise.resolve(now !== null) : docentFile(options.at).then(dress);
-  const local2 = (v, at, rise) => docVec(v).sub(at).setY(v.y - rise).applyAxisAngle(THREE11.Object3D.DEFAULT_UP, -heading);
+  const local2 = (v, at, rise) => docVec(v).sub(at).setY(v.y - rise).applyAxisAngle(THREE11.Object3D.DEFAULT_UP, -heading).divideScalar(scale);
   const step = (dt, level = 0, moves = "full") => {
     const b = body;
     if (!b) return;
@@ -6413,7 +6499,15 @@ function createDocent(look, options = {}) {
     drawnAt = level;
     showWorn(level);
     if (hatMoves && level < 2 && !hatStill()) hatMoves.update(dt);
+    if (easingTo && sized) {
+      const by = DOCENT_EASE * dt;
+      const toward = (from, to) => from + Math.max(-by, Math.min(by, to - from));
+      sized = { eye: toward(sized.eye, easingTo.eye), reach: toward(sized.reach, easingTo.reach), sitting: easingTo.sitting };
+      if (sized.eye === easingTo.eye && sized.reach === easingTo.reach) easingTo = null;
+      refit();
+    }
     b.measure();
+    toWorld(b);
     headEuler.setFromQuaternion(head.quaternion, "YXZ");
     const want = headEuler.y + Math.PI;
     const turned = wrapTurn(want - heading);
@@ -6426,9 +6520,10 @@ function createDocent(look, options = {}) {
       if (Math.abs(turned) < 0.08) turning = false;
     }
     heading = wrapTurn(heading);
-    const at = new THREE11.Vector3(head.position.x - Math.sin(heading) * file.eyeZ, head.position.y - DOCENT_STANDING_EYES, head.position.z - Math.cos(heading) * file.eyeZ);
+    const eyes = sized ? sized.eye : DOCENT_STANDING_EYES;
+    const at = new THREE11.Vector3(head.position.x - Math.sin(heading) * file.eyeZ * scale, head.position.y - eyes, head.position.z - Math.cos(heading) * file.eyeZ * scale);
     if (!walker || Math.hypot(at.x - walkedAt.x, at.z - walkedAt.z) > DOCENT_JUMP) {
-      walker = new Walker({ x: at.x, z: at.z }, heading, b.legs);
+      walker = new Walker({ x: at.x, z: at.z }, heading, worldLegs);
       walkedAt.copy(at);
     }
     if (!posed) moves = "full";
@@ -6467,7 +6562,7 @@ function createDocent(look, options = {}) {
       aimBone(m.low, m.lowRest, model.localToWorld(foot.clone()));
       m.end.quaternion.copy(docentTurnOf(m.low, docQ).invert()).multiply(docentTurnOf(model));
     });
-    const swung = walker.arms(b.arms);
+    const swung = walker.arms(worldArms);
     swung.forEach((a, i) => {
       const m = b.limbs.arms.find((x) => x.side === (i === 0 ? -1 : 1));
       const tracked = hands[m.side === 1 ? 0 : 1];
@@ -6516,6 +6611,23 @@ function createDocent(look, options = {}) {
       return walker?.steps ?? 0;
     },
     step,
+    setSize(next, o = {}) {
+      if (o.ease && next) {
+        sized ??= { eye: DOCENT_STANDING_EYES, reach: body ? body.file.arms.upper + body.file.arms.fore : 0.5, sitting: false };
+        easingTo = { ...next };
+        refit();
+        return;
+      }
+      easingTo = null;
+      sized = next ? { ...next } : null;
+      refit();
+    },
+    get size() {
+      return sized;
+    },
+    get fit() {
+      return fitted;
+    },
     wear(next, o = {}) {
       if (hat === next) return;
       hatMoves?.stopAllAction();
@@ -6586,12 +6698,42 @@ function docentStance(figure) {
   };
   const feet = at("rightFoot").add(at("leftFoot")).multiplyScalar(0.5);
   const hips = at("hips");
-  const floor = figure.group.localToWorld(figure.head.position.clone()).y - DOCENT_STANDING_EYES;
+  const floor = figure.group.localToWorld(figure.head.position.clone()).y - (figure.size?.eye ?? DOCENT_STANDING_EYES);
+  const eye = model.getObjectByName("eye") ?? model.getObjectByName("head");
   return {
     knees: [knee("right"), knee("left")],
     arms: [arm("right"), arm("left")],
     hipsOff: Math.round(Math.hypot(hips.x - feet.x, hips.z - feet.z) * 1e3) / 1e3,
-    feetUp: Math.round((Math.min(at("rightFoot").y, at("leftFoot").y) - (Number(model.userData.ankleY) || 0) - floor) * 1e3) / 1e3
+    feetUp: Math.round((Math.min(at("rightFoot").y, at("leftFoot").y) - (Number(model.userData.ankleY) || 0) * model.scale.y - floor) * 1e3) / 1e3,
+    // How high its eye is above that floor: its own height, as drawn.
+    eye: Math.round((docentPlaceOf(eye).y - floor) * 1e3) / 1e3,
+    // How far each of its wrists is from the tracked hand it reaches for, [left, right]: null where none is tracked.
+    handsOff: ["left", "right"].map((side, i) => {
+      const h = figure.hands[i];
+      return h.visible ? Math.round(figure.group.localToWorld(h.position.clone()).distanceTo(at(`${side}Hand`)) * 1e3) / 1e3 : null;
+    }),
+    // Each hand's angle off its forearm, [left, right], in degrees: how far its fingers run from the line of the
+    // forearm. Measured in the world, so a hand turned by the body's own turn twice over would show here.
+    handAngle: ["left", "right"].map((side, i) => {
+      const hand = model.getObjectByName(`${side}Hand`);
+      const fingers = new THREE11.Vector3(i === 0 ? 1 : -1, 0, 0).applyQuaternion(docentTurnOf(hand, new THREE11.Quaternion()));
+      return deg(fingers.angleTo(at(`${side}Hand`).sub(at(`${side}LowerArm`))));
+    }),
+    // How far its body is turned from where its head faces, in degrees: the neck takes a turn up to 45° before the
+    // body follows.
+    bodyOffHead: (() => {
+      const body = new THREE11.Vector3(0, 0, 1).applyQuaternion(docentTurnOf(model, new THREE11.Quaternion())).setY(0);
+      const look = new THREE11.Vector3(0, 0, -1).applyQuaternion(figure.head.getWorldQuaternion(new THREE11.Quaternion())).setY(0);
+      return body.lengthSq() && look.lengthSq() ? deg(body.angleTo(look)) : 0;
+    })(),
+    // For each tracked hand: how far it is from its shoulder, and how long the arm is as drawn, in metres.
+    reaching: ["left", "right"].flatMap((side, i) => {
+      const h = figure.hands[i];
+      if (!h.visible) return [];
+      const shoulder = at(`${side}UpperArm`);
+      const r = (n) => Math.round(n * 1e3) / 1e3;
+      return [{ to: r(figure.group.localToWorld(h.position.clone()).distanceTo(shoulder)), arm: r(shoulder.distanceTo(at(`${side}LowerArm`)) + at(`${side}LowerArm`).distanceTo(at(`${side}Hand`))) }];
+    })
   };
 }
 function isDocent(figure) {
@@ -7805,6 +7947,148 @@ function createPlay(o) {
   };
 }
 
+// packages/sdk/src/size-reader.ts
+var SIZE_READING = {
+  /** Upright and steady enough to count. */
+  pitch: 25,
+  roll: 15,
+  steady: 0.1,
+  /** How long the eye's samples are kept, and how many a second are kept. */
+  windowSeconds: 60,
+  perSecond: 10,
+  /** The first reading, after so many seconds of samples. */
+  firstSeconds: 5,
+  /** The percentiles read. */
+  eyeAt: 0.9,
+  reachAt: 0.95,
+  /** A person's reach is about this share of their eye height (0.33 of their height, their eye 0.936 of it). */
+  proportion: 0.353,
+  /** A reach over this share of the eye height is someone seated. */
+  seated: 0.42,
+  /**
+   * Where a shoulder is, from the eye: down and to the side, as shares of the eye height. As the Docent's own sit at
+   * the eye height worlds stand people at (0.36 m down and 0.28 m out of 1.6), so that the reach read is the arm its
+   * Docent needs: measured from the shoulders of a person it would be wider, and a Docent's hand held all the way
+   * out fell short of the visitor's (the trial, 2026-11-30: 7 to 13 cm).
+   */
+  shoulderDown: 0.23,
+  shoulderOut: 0.17,
+  /** From where the hand is held back to the wrist, in metres: none, as the Docent puts its wrist where the hand is held. */
+  wrist: 0,
+  /** A change smaller than this is not said, and none oftener than this. */
+  changeMetres: 0.03,
+  changeSeconds: 5
+};
+var sizeSteps = () => {
+  const bins = /* @__PURE__ */ new Map();
+  let count2 = 0;
+  return {
+    add(v) {
+      const b = Math.round(v * 100);
+      bins.set(b, (bins.get(b) ?? 0) + 1);
+      count2++;
+    },
+    remove(v) {
+      const b = Math.round(v * 100);
+      const n = (bins.get(b) ?? 0) - 1;
+      if (n > 0) bins.set(b, n);
+      else bins.delete(b);
+      count2--;
+    },
+    get count() {
+      return count2;
+    },
+    at(share) {
+      if (!count2) return null;
+      const want = Math.ceil(count2 * share);
+      let seen = 0;
+      for (const b of [...bins.keys()].sort((x, y) => x - y)) {
+        seen += bins.get(b);
+        if (seen >= want) return b / 100;
+      }
+      return null;
+    }
+  };
+};
+function createSizeReader(from = null) {
+  const R2 = SIZE_READING;
+  const eyes = sizeSteps();
+  const kept2 = [];
+  const reaches = sizeSteps();
+  let clock = 0;
+  let since = 0;
+  let lastEye = null;
+  let counted = 0;
+  let said = from;
+  let saidAt = -Infinity;
+  const fns = /* @__PURE__ */ new Set();
+  const tilt = (q) => {
+    const [x, y, z, w] = q;
+    const upX = 2 * (x * y - w * z);
+    const upY = 1 - 2 * (x * x + z * z);
+    const upZ = 2 * (y * z + w * x);
+    const deg = (a) => Math.abs(a) * 180 / Math.PI;
+    return { pitch: deg(Math.atan2(upZ, upY)), roll: deg(Math.atan2(upX, upY)) };
+  };
+  const leftOf = (q) => {
+    const [x, y, z, w] = q;
+    const lx = -(1 - 2 * (y * y + z * z));
+    const lz = -(2 * (x * z - w * y));
+    const n = Math.hypot(lx, lz) || 1;
+    return [lx / n, lz / n];
+  };
+  const reading = () => {
+    if (counted < R2.firstSeconds) return null;
+    const standing = eyes.at(R2.eyeAt);
+    if (standing === null) return null;
+    const read = reaches.count >= R2.perSecond * 3 ? reaches.at(R2.reachAt) : null;
+    const reach = Math.max(R2.proportion * standing, read ?? 0);
+    if (read !== null && read > R2.seated * standing) return { eye: Math.round(read / R2.proportion * 100) / 100, reach: Math.round(read * 100) / 100, sitting: true };
+    return { eye: Math.round(standing * 100) / 100, reach: Math.round(reach * 100) / 100, sitting: false };
+  };
+  return {
+    sample(eye, head, turn2, hands, dt) {
+      clock += dt;
+      since += dt;
+      if (since < 1 / R2.perSecond - 1e-6) return;
+      const step = since;
+      since = 0;
+      const { pitch, roll } = tilt(turn2);
+      const rising = lastEye === null ? 0 : Math.abs(eye - lastEye) / step;
+      lastEye = eye;
+      if (Number.isFinite(eye) && eye > 0 && pitch <= R2.pitch && roll <= R2.roll && rising < R2.steady) {
+        eyes.add(eye);
+        kept2.push({ at: clock, eye });
+        counted += step;
+      }
+      while (kept2.length && kept2[0].at < clock - R2.windowSeconds) eyes.remove(kept2.shift().eye);
+      const standing = eyes.at(R2.eyeAt) ?? eye;
+      const [lx, lz] = leftOf(turn2);
+      hands.forEach((hand, i) => {
+        if (!hand) return;
+        const side = i === 0 ? 1 : -1;
+        const shoulder = [head[0] + lx * side * R2.shoulderOut * standing, head[1] - R2.shoulderDown * standing, head[2] + lz * side * R2.shoulderOut * standing];
+        const d = Math.hypot(hand[0] - shoulder[0], hand[1] - shoulder[1], hand[2] - shoulder[2]) - R2.wrist;
+        if (d > 0.1 && d < 1.2) reaches.add(d);
+      });
+      const now = reading();
+      if (!now) return;
+      const differs = !said || Math.abs(now.eye - said.eye) > R2.changeMetres || Math.abs(now.reach - said.reach) > R2.changeMetres || now.sitting !== said.sitting;
+      if (!differs || clock - saidAt < R2.changeSeconds) return;
+      said = now;
+      saidAt = clock;
+      for (const fn of [...fns]) fn(now);
+    },
+    get size() {
+      return said;
+    },
+    onChange(fn) {
+      fns.add(fn);
+      return () => void fns.delete(fn);
+    }
+  };
+}
+
 // packages/sdk/src/look-models.ts
 import { AVATAR_KIND, decodeNaddr, DEFAULT_RELAYS as DEFAULT_RELAYS5, glbJson, LOOK_BUDGET, LOOK_MODELS_AT_ONCE, LOOK_NOTE_LIMIT, verifyEvent as verifyEvent5, lookFacing, readGlb as readGlb2, withoutRequired } from "@nswp/core";
 import * as THREE15 from "three";
@@ -7968,6 +8252,7 @@ function chooseLooks(people, world, shows, most = LOOK_MODELS_AT_ONCE) {
 // packages/sdk/src/presence.ts
 import { LOOK_HEIGHT, lookHeight, markGrid as markGrid3 } from "@nswp/core";
 var ARRIVING_SECONDS = 6;
+var SIZE_EASE_AFTER_MS = 2e3;
 var STANDING_EYES = 1.6;
 function markSprite(mark) {
   const canvas = document.createElement("canvas");
@@ -8365,6 +8650,7 @@ function createPresence(d) {
       material.transparent = true;
       return { material, opacity };
     });
+    if (isDocent(figure) && a.member.size) figure.setSize(a.member.size);
     if (a.worn) putOnHat(a);
   };
   const wantsDocent = () => (d.figure ?? "docent") === "docent" && !d.figureStyle?.material && worldLooks()?.dress !== "own";
@@ -8558,7 +8844,7 @@ function createPresence(d) {
     const label = textSprite(member.name, labelColor, 0.5);
     label.position.set(0, 0.42, 0);
     d.scene.add(root);
-    const a = { member, root, label, target: null, placed: false };
+    const a = { member, root, label, target: null, placed: false, madeAt: performance.now() };
     dress(a, member.look);
     showPicture(a);
     if (member.wearing) void showWorn(a, member.wearing);
@@ -8695,6 +8981,40 @@ function createPresence(d) {
     o.getWorldQuaternion(q);
     return { position: [v.x, v.y, v.z], quaternion: [q.x, q.y, q.z, q.w] };
   };
+  drawnAtOwnSize();
+  let sizeReader = null;
+  let sizeToldRoom = null;
+  const saySize = (size) => {
+    sizeToldRoom = size;
+    session?.setSize(size);
+  };
+  const sizeHead = new THREE16.Vector3();
+  const sizeTurn = new THREE16.Quaternion();
+  const sizeFloor = new THREE16.Vector3();
+  const tendSize = (dt) => {
+    if (!d.renderer.xr.isPresenting || !drawnAtOwnSize()) {
+      sizeReader = null;
+      if (sizeToldRoom) saySize(null);
+      return;
+    }
+    if (!sizeReader) {
+      const reader = sizeReader = createSizeReader(keptSize());
+      reader.onChange((size) => {
+        if (sizeReader !== reader) return;
+        keepSize(size);
+        saySize(size);
+      });
+      if (reader.size) saySize(reader.size);
+    }
+    d.camera.getWorldPosition(sizeHead);
+    d.camera.getWorldQuaternion(sizeTurn);
+    d.rig.getWorldPosition(sizeFloor);
+    const sizeHand = (c) => c?.visible ? c.getWorldPosition(v).toArray() : null;
+    sizeReader.sample(sizeHead.y - sizeFloor.y, sizeHead.toArray(), sizeTurn.toArray(), [sizeHand(d.controllers[0]), sizeHand(d.controllers[1])], dt);
+  };
+  onOwnSizeChange(() => {
+    if (!drawnAtOwnSize() && sizeToldRoom) saySize(null);
+  });
   const ownPose = () => {
     const pose = { head: worldTransform(d.camera) };
     if (d.renderer.xr.isPresenting) {
@@ -8792,6 +9112,12 @@ function createPresence(d) {
       changed();
     });
     if (myHat) s.setWearing(myHat.item, myHat.tints);
+    s.on("size", (m, size) => {
+      const a = avatars.get(m.pubkey);
+      if (a && isDocent(a.figure)) a.figure.setSize(size, { ease: performance.now() - (a.madeAt ?? 0) > SIZE_EASE_AFTER_MS });
+      changed();
+    });
+    if (sizeToldRoom) s.setSize(sizeToldRoom);
     s.on("play", (m, said) => said.startsWith("tint:") ? heardTints(avatars.get(m.pubkey), said) : play?.heard(m.pubkey, said));
     sayTints();
     s.on("look", (m, look2) => {
@@ -9060,8 +9386,13 @@ function createPresence(d) {
         ...pictures && me?.banner ? { banner: me.banner } : {},
         ...me?.face ? { face: me.face } : {},
         // Their hat, as the others see it: a copy for the picture, its own clip at rest.
-        ...hat ? { wearing: hat.item, hat: () => hat.model.clone(true) } : {}
+        ...hat ? { wearing: hat.item, hat: () => hat.model.clone(true) } : {},
+        // Their size, as the others see it.
+        ...sizeToldRoom ? { size: sizeToldRoom } : {}
       };
+    },
+    get sizeRead() {
+      return sizeReader?.size ?? null;
     },
     selfLook() {
       if (session) return session.self.look;
@@ -9223,6 +9554,7 @@ function createPresence(d) {
       tendArrival();
       tendMusic(dt);
       placeMine(dt);
+      tendSize(dt);
       const k = 1 - Math.exp(-dt * 14);
       d.camera.getWorldPosition(v);
       const docents = [];
@@ -9304,6 +9636,9 @@ function createPresence(d) {
           // What they say they wear, and whether a hat is drawn on their head: for tests.
           wearing: a.wornSaid?.item || null,
           hatDrawn: !!a.worn && isDocent(a.figure) && a.figure.worn === a.worn.model && a.worn.model.visible,
+          // The size they said, and the size their Docent is drawn at now (eased toward it): for tests.
+          size: a.member.size ?? null,
+          drawnSize: isDocent(a.figure) ? a.figure.size : null,
           wearTints: a.wornSaid?.tints ?? null,
           // The colours its tinted parts are drawn in, by slot.
           hatColours: a.worn ? hatColours(a.worn.model) : null,
@@ -9952,6 +10287,7 @@ function addRoomControls(controls, presence, opts = {}) {
     controls.signal("show:people");
   });
   controls.add(picturesSwitch(controls));
+  controls.add(...sizeSwitch(controls));
   if (presence.drawsModels())
     controls.add(modelsSwitch(controls));
   controls.add({
@@ -13278,7 +13614,9 @@ function createItemPreviews(o) {
     },
     onChange(fn) {
       watchers.add(fn);
-    }
+    },
+    // Tried five times, a while apart, and never drawn.
+    gaveUp: (item, tints) => (tries.get(keyOf(item, tints)) ?? 0) > 5
   };
 }
 
@@ -14143,6 +14481,7 @@ async function takeSelfie(renderer, scene, head, look, opts = {}) {
     const me = opts.docent;
     const hat = me.hat?.() ?? null;
     if (hat) docent.wear(hat, { still: () => true });
+    if (me.size) docent.setSize(me.size);
     for (let i = 0; i < 3; i++) docent.step(1 / 60, 0);
     const [face, banner] = await Promise.all([me.picture ? loadPictureDots(me.picture, 24, 24) : null, me.banner ? loadPictureDots(me.banner, 36, 24) : null]);
     docent.setFace((me.face ? emojiDots(me.face) : null) ?? face);

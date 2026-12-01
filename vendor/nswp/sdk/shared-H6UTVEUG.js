@@ -2,7 +2,7 @@ import {
   askOwn,
   askWell,
   sendWell
-} from "./shared-IW6AXJ33.js";
+} from "./shared-IDHRIH3X.js";
 import {
   resumeFullscreen
 } from "./shared-7NUHTZKJ.js";
@@ -29,11 +29,175 @@ function refusedWords(otherwise) {
   return onDevice ? wordsFromSigner || FROM_YOUR_PHONE : otherwise;
 }
 
-// packages/sdk/src/item-store.ts
-import { DEFAULT_RELAYS as DEFAULT_RELAYS3, ITEM_KIND, itemCoordinate as itemCoordinate2, MODEL_BUDGET, parseItem, queryRelays as queryRelays3, readGlb, SCRIPT_LIMITS, verifyEvent as verifyEvent2 } from "@nswp/core";
+// packages/sdk/src/item-keep.ts
+import { ITEM_KIND, parseItem, verifyEvent } from "@nswp/core";
+var ITEM_KEEP_LIMITS = { notes: 600, stills: 400, files: 32e6 };
+function noteFor(coordinate, note) {
+  if (!note || typeof note !== "object" || !verifyEvent(note)) return false;
+  const e = note;
+  const [, maker, ...rest] = coordinate.split(":");
+  if (e.kind !== ITEM_KIND || e.pubkey !== maker) return false;
+  return parseItem(e)?.id === coordinate && e.tags.some((t) => t[0] === "d" && t[1] === rest.join(":"));
+}
+var keepInMemory = () => {
+  const stores = { notes: /* @__PURE__ */ new Map(), stills: /* @__PURE__ */ new Map(), files: /* @__PURE__ */ new Map() };
+  return {
+    get: async (store, key) => stores[store].get(key) ?? null,
+    put: async (store, entry) => void stores[store].set(entry.key, entry),
+    remove: async (store, keys) => keys.forEach((k) => stores[store].delete(k)),
+    list: async (store) => [...stores[store].values()].map(({ key, used, size }) => ({ key, used, size })),
+    count: async (store) => stores[store].size,
+    clear: async () => Object.values(stores).forEach((m) => m.clear())
+  };
+};
+var ITEM_KEEP_DB = "nswp-items";
+var ITEM_KEEP_FLAGS = { stills: "nswp-items:stills", files: "nswp-items:files" };
+var ITEM_KEEP_USE = "use";
+var ITEM_KEEP_FILE_TOUCH_MS = 10 * 6e4;
+var ITEM_KEEP_STORES = ["notes", "stills", "files"];
+var keepAsked = (req) => new Promise((ok, no) => (req.onsuccess = () => ok(req.result), req.onerror = () => no(req.error)));
+async function keepInIndexedDb(factory) {
+  if (!factory) return null;
+  let db;
+  try {
+    db = await new Promise((ok, no) => {
+      const req = factory.open(ITEM_KEEP_DB, 2);
+      req.onupgradeneeded = () => {
+        for (const name of ITEM_KEEP_STORES) {
+          const store = req.result.objectStoreNames.contains(name) ? req.transaction.objectStore(name) : req.result.createObjectStore(name, { keyPath: "key" });
+          if (!store.indexNames.contains(ITEM_KEEP_USE)) store.createIndex(ITEM_KEEP_USE, ["used", "size"]);
+        }
+      };
+      req.onsuccess = () => ok(req.result);
+      req.onerror = () => no(req.error);
+      req.onblocked = () => no(new Error("blocked"));
+    });
+  } catch {
+    return null;
+  }
+  const tx = (store, mode) => db.transaction(store, mode);
+  return {
+    get: async (store, key) => await keepAsked(tx(store, "readonly").objectStore(store).get(key)) ?? null,
+    put: async (store, entry) => void await keepAsked(tx(store, "readwrite").objectStore(store).put(entry)),
+    remove: async (store, keys) => {
+      const t = tx(store, "readwrite");
+      await Promise.all(keys.map((k) => keepAsked(t.objectStore(store).delete(k))));
+    },
+    // By the index's keys alone: no picture or file is read to be listed.
+    list: (store) => new Promise((ok, no) => {
+      const all = [];
+      const req = tx(store, "readonly").objectStore(store).index(ITEM_KEEP_USE).openKeyCursor();
+      req.onerror = () => no(req.error);
+      req.onsuccess = () => {
+        const at = req.result;
+        if (!at) return ok(all);
+        const [used, size] = at.key;
+        all.push({ key: at.primaryKey, used, size });
+        at.continue();
+      };
+    }),
+    count: async (store) => await keepAsked(tx(store, "readonly").objectStore(store).count()),
+    clear: async () => {
+      const t = tx(ITEM_KEEP_STORES, "readwrite");
+      await Promise.all(ITEM_KEEP_STORES.map((s) => keepAsked(t.objectStore(s).clear())));
+    }
+  };
+}
+function createItemKeep(o = {}) {
+  const allowed = o.allowed ?? (() => true);
+  const now = o.now ?? (() => Date.now());
+  const ready = o.memory ? Promise.resolve(keepInMemory()) : keepInIndexedDb(globalThis.indexedDB).catch(() => null);
+  const use = async (fn, otherwise) => {
+    if (!allowed()) return otherwise;
+    const b = await ready;
+    if (!b) return otherwise;
+    try {
+      return await fn(b);
+    } catch {
+      return otherwise;
+    }
+  };
+  const trim = async (b, store) => {
+    if (store !== "files" && await b.count(store) <= ITEM_KEEP_LIMITS[store]) return;
+    const all = (await b.list(store)).sort((x, y) => x.used - y.used);
+    const most = ITEM_KEEP_LIMITS[store];
+    const gone = [];
+    if (store === "files") {
+      let total = all.reduce((n, e) => n + e.size, 0);
+      for (const e of all) {
+        if (total <= most) break;
+        gone.push(e.key);
+        total -= e.size;
+      }
+    } else for (const e of all.slice(0, Math.max(0, all.length - most))) gone.push(e.key);
+    if (gone.length) await b.remove(store, gone);
+  };
+  const read = (store, key) => use(async (b) => {
+    const e = await b.get(store, key);
+    if (!e) return null;
+    if (store !== "files" || now() - e.used > ITEM_KEEP_FILE_TOUCH_MS) void b.put(store, { ...e, used: now() }).catch(() => {
+    });
+    return e.value;
+  }, null);
+  const write = (store, key, value, size) => use(async (b) => {
+    await b.put(store, { key, value, used: now(), size });
+    await trim(b, store);
+    return true;
+  }, false);
+  const flags = { stills: o.memory ? false : null, files: o.memory ? false : null };
+  const keptFlag = (store, to) => {
+    if (to !== void 0) flags[store] = to;
+    if (o.memory) return flags[store] === true;
+    const key = ITEM_KEEP_FLAGS[store];
+    try {
+      if (to === true) globalThis.localStorage?.setItem(key, "1");
+      else if (to === false) globalThis.localStorage?.removeItem(key);
+      else flags[store] ??= globalThis.localStorage ? globalThis.localStorage.getItem(key) === "1" : true;
+    } catch {
+      flags[store] ??= true;
+    }
+    return flags[store] !== false;
+  };
+  const stillKey = (model, tints) => `${model}|${Object.entries(tints ?? {}).sort(([a], [b]) => a < b ? -1 : 1).map(([slot, color]) => `${slot}=${color}`).join(",")}`;
+  return {
+    async note(coordinate) {
+      const kept = await read("notes", coordinate);
+      return noteFor(coordinate, kept) ? kept : null;
+    },
+    async keepNote(coordinate, note) {
+      if (note === null) return void await use((b) => b.remove("notes", [coordinate]), void 0);
+      if (!noteFor(coordinate, note)) return;
+      await write("notes", coordinate, note, 1);
+    },
+    async still(model, tints) {
+      const kept = await read("stills", stillKey(model, tints));
+      return typeof Blob !== "undefined" && kept instanceof Blob ? kept : null;
+    },
+    async keepStill(model, tints, picture) {
+      if (await write("stills", stillKey(model, tints), picture, 1)) keptFlag("stills", true);
+    },
+    mayHaveStills: () => allowed() && keptFlag("stills"),
+    async file(sha2562) {
+      const kept = await read("files", sha2562);
+      return kept instanceof Uint8Array ? kept : kept instanceof ArrayBuffer ? new Uint8Array(kept) : null;
+    },
+    async keepFile(sha2562, bytes) {
+      if (bytes.length > ITEM_KEEP_LIMITS.files) return;
+      if (await write("files", sha2562, bytes, bytes.length)) keptFlag("files", true);
+    },
+    mayHaveFiles: () => allowed() && keptFlag("files"),
+    async clear() {
+      keptFlag("stills", false);
+      keptFlag("files", false);
+      const b = await ready;
+      await b?.clear().catch(() => {
+      });
+    }
+  };
+}
 
-// packages/sdk/src/file-hosts.ts
-import { DEFAULT_RELAYS, FILE_HOST_LIST_KIND, FILE_HOSTS, fileAt, onFileHost, parseFileHostList } from "@nswp/core";
+// packages/sdk/src/item-store.ts
+import { DEFAULT_RELAYS as DEFAULT_RELAYS3, ITEM_KIND as ITEM_KIND2, itemCoordinate as itemCoordinate2, MODEL_BUDGET, parseItem as parseItem2, queryRelays as queryRelays3, readGlb, SCRIPT_LIMITS, verifyEvent as verifyEvent3 } from "@nswp/core";
 
 // node_modules/@noble/hashes/_u64.js
 var fromNumH = (n) => n / 2 ** 32 | 0;
@@ -481,6 +645,7 @@ var sha256 = /* @__PURE__ */ createHasher(
 );
 
 // packages/sdk/src/file-hosts.ts
+import { DEFAULT_RELAYS, FILE_HOST_LIST_KIND, FILE_HOSTS, fileAt, onFileHost, parseFileHostList } from "@nswp/core";
 var ANYWHERE_KEY = "nswp:files-anywhere";
 var watchers = /* @__PURE__ */ new Set();
 var anywhere = null;
@@ -2332,10 +2497,12 @@ import {
   buildTints,
   buildWear,
   parseWear,
+  buildSize,
+  parseSize,
   AVATAR_KIND,
   LOOK_NOTE_LIMIT,
   readLookModel,
-  verifyEvent
+  verifyEvent as verifyEvent2
 } from "@nswp/core";
 var PLAY_WORD = /^(shot|hit|did|st|tint):/;
 var PLAY_SAID = { burst: 40, perSecond: 30 };
@@ -2375,8 +2542,9 @@ var hexToBytes3 = (hex) => {
 };
 var AVATAR_EVERY_MS = 3e3;
 var FACE_EVERY_MS = 2e3;
+var SIZE_EVERY_MS = 1e3;
 function modelOf(note, author) {
-  if (!verifyEvent(note) || note.kind !== AVATAR_KIND || note.pubkey !== author) return void 0;
+  if (!verifyEvent2(note) || note.kind !== AVATAR_KIND || note.pubkey !== author) return void 0;
   return readLookModel(note) ?? void 0;
 }
 function modelFrom(text, author) {
@@ -2436,6 +2604,7 @@ var RoomSession = class {
     recording: /* @__PURE__ */ new Set(),
     holding: /* @__PURE__ */ new Set(),
     wearing: /* @__PURE__ */ new Set(),
+    size: /* @__PURE__ */ new Set(),
     face: /* @__PURE__ */ new Set(),
     play: /* @__PURE__ */ new Set(),
     screen: /* @__PURE__ */ new Set(),
@@ -2472,6 +2641,8 @@ var RoomSession = class {
   face = "";
   /** What this visitor wears on their head, as it is said ("wear:…"), or "" for nothing said yet. */
   worn = "";
+  /** This visitor's size, as it is said ("size:…"), or "" for nothing said yet. */
+  sized = "";
   /** The colours this visitor chose for what they hold, as they are said ("tint:…"), or "". */
   tints = "";
   passUntil = 0;
@@ -2838,6 +3009,17 @@ var RoomSession = class {
             else delete peer.member.face;
             this.emit("face", peer.member, emoji);
           }
+        } else if (e.data.startsWith("size:")) {
+          const said = parseSize(e.data);
+          const now = Date.now();
+          const was = peer.member.size;
+          const same = said === "" ? !was : !!said && !!was && said.eye === was.eye && said.reach === was.reach && said.sitting === was.sitting;
+          if (said !== null && !same && now - (peer.sizeAt ?? -SIZE_EVERY_MS) >= SIZE_EVERY_MS) {
+            peer.sizeAt = now;
+            if (said) peer.member.size = said;
+            else delete peer.member.size;
+            this.emit("size", peer.member, said || null);
+          }
         } else if (e.data.startsWith("wear:")) {
           const worn = parseWear(e.data);
           const was = peer.member.wearing;
@@ -3033,7 +3215,7 @@ var RoomSession = class {
    * over the first seconds.
    */
   introduce(ch) {
-    if (!this.look && !this.pass && !this.held && !this.face && !this.worn) return;
+    if (!this.look && !this.pass && !this.held && !this.face && !this.worn && !this.sized) return;
     const avatar = this.pass ? this.avatar : null;
     let left = 4;
     const say = () => {
@@ -3047,6 +3229,7 @@ var RoomSession = class {
         if (this.held && this.tints) ch.send(this.tints);
         if (this.face) ch.send(`face:${this.face}`);
         if (this.worn && this.worn !== "wear:") ch.send(this.worn);
+        if (this.sized && this.sized !== "size:") ch.send(this.sized);
       } catch {
       }
       if (--left > 0) setTimeout(say, 1500);
@@ -3286,6 +3469,25 @@ var RoomSession = class {
         } catch {
         }
       }
+      if (--left > 0) setTimeout(say, 700);
+    };
+    say();
+  }
+  /**
+   * Say this visitor's size, or null for none (docs/plans/docent-figure.md, phase 2): their standing eye height, their
+   * reach and whether they are seated, and nothing else. Said a few times, and to anyone who comes in later.
+   */
+  setSize(size) {
+    const next = buildSize(size);
+    if (next === this.sized || next === "size:" && !this.sized) return;
+    this.sized = next;
+    const said = parseSize(next);
+    if (said) this.self.size = said;
+    else delete this.self.size;
+    let left = 3;
+    const say = () => {
+      if (this.closed || this.sized !== next) return;
+      this.tellAll(next);
       if (--left > 0) setTimeout(say, 700);
     };
     say();
@@ -3920,7 +4122,9 @@ function showFallback(dest) {
 var ITEM_BUDGET = {
   ...MODEL_BUDGET,
   /** The most one of an item's sounds may weigh, in bytes. */
-  sound: 15e4
+  sound: 15e4,
+  /** The most an item's own small picture (`thumb`) may weigh, in bytes: shown only until its model is drawn. */
+  thumb: 2e5
 };
 var ITEMS_KEY = "nswp:items";
 var watchers2 = /* @__PURE__ */ new Set();
@@ -3955,7 +4159,25 @@ function onItemsChange(fn) {
   watchers2.add(fn);
   return () => void watchers2.delete(fn);
 }
+var pageKeep = null;
+function pageItemKeep() {
+  if (!pageKeep) {
+    pageKeep = createItemKeep({ allowed: () => showsItems() });
+    onItemsChange(() => void (!showsItems() && pageKeep?.clear()));
+    if (!showsItems()) void pageKeep.clear();
+  }
+  return pageKeep;
+}
 var AGAIN_MS = 4e3;
+var KEPT_FILE_GRACE_MS = 1500;
+async function keptFileHash(bytes) {
+  try {
+    const subtle = globalThis.crypto?.subtle;
+    if (subtle) return bytesToHex(new Uint8Array(await subtle.digest("SHA-256", bytes)));
+  } catch {
+  }
+  return bytesToHex(sha256(bytes));
+}
 function createItemStore(opts = {}) {
   const query = opts.query ?? queryRelays3;
   const now = opts.now ?? (() => Date.now());
@@ -3964,12 +4186,41 @@ function createItemStore(opts = {}) {
   const refused = /* @__PURE__ */ new Set();
   const described = /* @__PURE__ */ new Map();
   const settled = /* @__PURE__ */ new Map();
+  const keep3 = opts.keep === void 0 ? pageItemKeep() : opts.keep;
+  const newest = /* @__PURE__ */ new Map();
+  const changes = /* @__PURE__ */ new Set();
+  const changed = (coordinate) => {
+    for (const fn of [...changes]) {
+      try {
+        fn(coordinate);
+      } catch {
+      }
+    }
+  };
+  const take = (coordinate, note, fromKeep = false) => {
+    if (!noteFor(coordinate, note)) return false;
+    const had = newest.get(coordinate);
+    if (had && (note.created_at < had.created_at || note.created_at === had.created_at && note.id >= had.id)) return false;
+    const item = parseItem2(note);
+    if (!item || item.id !== coordinate) return false;
+    newest.set(coordinate, note);
+    settled.set(coordinate, item);
+    if (!fromKeep) void keep3?.keepNote(coordinate, note);
+    return true;
+  };
   const files = /* @__PURE__ */ new Map();
   const models = /* @__PURE__ */ new Map();
   const forgetSoon = (kept, key, asked) => {
     setTimeout(() => {
       if (kept.get(key) === asked) kept.delete(key);
     }, AGAIN_MS);
+  };
+  const keptFile = async (sha, most) => {
+    if (!keep3 || !showsItems() || !keep3.mayHaveFiles()) return null;
+    let late;
+    const bytes = await Promise.race([keep3.file(sha).catch(() => null), new Promise((ok) => late = setTimeout(() => ok(null), KEPT_FILE_GRACE_MS))]);
+    clearTimeout(late);
+    return bytes && bytes.length <= most && await keptFileHash(bytes) === sha ? bytes : null;
   };
   const file = (named, most) => {
     let got = files.get(named.sha256);
@@ -3999,12 +4250,41 @@ function createItemStore(opts = {}) {
       let found = described.get(coordinate);
       if (!found) {
         const [, maker, ...rest] = coordinate.split(":");
-        found = askWell({ kinds: [ITEM_KIND], authors: [maker], "#d": [rest.join(":")], limit: 4 }, { own: [], usual: opts.relays ?? DEFAULT_RELAYS3, query, timeoutMs: 4e3, now }).then((got) => {
-          const newest = got.events.filter((e) => e.kind === ITEM_KIND && e.pubkey === maker && verifyEvent2(e)).sort((a, b) => b.created_at - a.created_at)[0];
-          const item = newest ? parseItem(newest) : null;
-          return item && item.id === coordinate ? item : null;
-        }).catch(() => null).then((item) => {
-          settled.set(coordinate, item);
+        const usual = opts.relays ?? DEFAULT_RELAYS3;
+        found = (async () => {
+          let answered = false;
+          let first = () => {
+          };
+          const firstCame = new Promise((ok) => first = ok);
+          const heard = (e, fromKeep = false) => {
+            if (!take(coordinate, e, fromKeep)) return;
+            if (answered) changed(coordinate);
+            answered = true;
+            first(settled.get(coordinate) ?? null);
+          };
+          const kept = keep3 && showsItems() ? keep3.note(coordinate).then((note) => !!note && (heard(note, true), true), () => false) : Promise.resolve(false);
+          const asking = Promise.all([
+            // The first valid note is taken the moment it comes; the rest are heard out for a newer one.
+            askWell({ kinds: [ITEM_KIND2], authors: [maker], "#d": [rest.join(":")], limit: 4 }, { own: [], usual, query, timeoutMs: 4e3, now, onEvent: (e) => heard(e) }),
+            // A kept note its maker has since deleted (kind 5 naming it) is dropped: asked only where one was kept.
+            kept.then((was) => was ? askWell({ kinds: [5], authors: [maker], "#a": [coordinate], limit: 4 }, { own: [], usual, query, timeoutMs: 4e3, now }).catch(() => null) : null)
+          ]).then(([got, deletions]) => {
+            for (const e of got.events) heard(e);
+            const note = newest.get(coordinate);
+            const gone = note && (deletions?.events ?? []).some((d) => d.kind === 5 && d.pubkey === maker && verifyEvent3(d) && d.created_at >= note.created_at && d.tags.some((t) => t[0] === "a" && t[1] === coordinate));
+            if (gone) {
+              newest.delete(coordinate);
+              settled.set(coordinate, null);
+              void keep3?.keepNote(coordinate, null);
+              changed(coordinate);
+            }
+            return settled.get(coordinate) ?? null;
+          }).catch(() => settled.get(coordinate) ?? null);
+          const item = await Promise.race([firstCame, asking]);
+          answered = true;
+          return item;
+        })().then((item) => {
+          if (!settled.has(coordinate)) settled.set(coordinate, item);
           if (!item) described.delete(coordinate);
           return item;
         });
@@ -4013,14 +4293,23 @@ function createItemStore(opts = {}) {
       return found;
     },
     known: (coordinate) => settled.get(itemCoordinate2(coordinate)) ?? null,
+    onChange(fn) {
+      changes.add(fn);
+      return () => void changes.delete(fn);
+    },
     modelBytes(named) {
       if (!showsItems()) return Promise.resolve(null);
       let got = models.get(named.model.sha256);
       if (!got) {
-        const asking = file(named.model, ITEM_BUDGET.bytes).then((bytes) => {
+        const sha = named.model.sha256;
+        const asking = keptFile(sha, ITEM_BUDGET.bytes).then(async (kept) => {
+          const bytes = kept ?? await file(named.model, ITEM_BUDGET.bytes);
           const read = bytes ? readGlb(bytes) : null;
-          if (!bytes && !refused.has(named.model.sha256)) forgetSoon(models, named.model.sha256, asking);
-          return bytes && read?.ok ? { bytes, count: read.count } : null;
+          if (!bytes && !refused.has(sha)) forgetSoon(models, sha, asking);
+          if (!bytes || !read?.ok) return null;
+          if (!kept) void keep3?.keepFile(sha, bytes).catch(() => {
+          });
+          return { bytes, count: read.count };
         });
         got = asking;
         models.set(named.model.sha256, got);
@@ -4030,6 +4319,9 @@ function createItemStore(opts = {}) {
     async sound(item, name) {
       const named = item.sounds[name];
       return named && showsItems() ? file(named, ITEM_BUDGET.sound) : null;
+    },
+    async thumb(item) {
+      return item.thumb && showsItems() ? file(item.thumb, ITEM_BUDGET.thumb) : null;
     },
     elsewhere: (item) => [item.model, item.script].some((f) => !!f && refused.has(f.sha256)),
     async script(item) {
@@ -4090,7 +4382,7 @@ function mayWear(described, o) {
 }
 
 // packages/sdk/src/bag.ts
-import { BAG_KIND, BAG_LIMITS, bagIn, bagTints, changeBag, tintBag, DEFAULT_RELAYS as DEFAULT_RELAYS4, itemCoordinate as itemCoordinate3, newestBag, publishEvent, queryRelays as queryRelays4, RELAY_PICK, SITE_MARKS, verifyEvent as verifyEvent3 } from "@nswp/core";
+import { BAG_KIND, BAG_LIMITS, bagIn, bagTints, changeBag, tintBag, DEFAULT_RELAYS as DEFAULT_RELAYS4, itemCoordinate as itemCoordinate3, newestBag, publishEvent, queryRelays as queryRelays4, RELAY_PICK, SITE_MARKS, verifyEvent as verifyEvent4 } from "@nswp/core";
 var FRESH_MS = 6e4;
 function createBag(opts) {
   const now = opts.now ?? (() => Date.now());
@@ -4113,7 +4405,7 @@ function createBag(opts) {
   const readKept = (who) => {
     try {
       const kept = JSON.parse(store?.getItem(keyFor(who)) ?? "null");
-      return verifyEvent3(kept) && kept.kind === BAG_KIND && kept.pubkey === who ? kept : null;
+      return verifyEvent4(kept) && kept.kind === BAG_KIND && kept.pubkey === who ? kept : null;
     } catch {
       return null;
     }
@@ -4145,7 +4437,7 @@ function createBag(opts) {
   const look = async (who) => {
     const kept = readKept(who);
     const onNewer = (later) => {
-      const newer = newestBag(later.events.filter((e) => verifyEvent3(e)), who);
+      const newer = newestBag(later.events.filter((e) => verifyEvent4(e)), who);
       if (!newer || !known || known.who !== who || known.bag && newer.created_at <= known.bag.created_at) return;
       keep3(newer);
       known = { ...known, bag: newer, answered: true };
@@ -4159,7 +4451,7 @@ function createBag(opts) {
     const got = await askOwn({ kinds: [BAG_KIND], authors: [who], limit: 4 }, who, { usual: usual(), mine: { kept }, query, publish, timeoutMs: 4e3, now, onNewer, onWave }).catch(() => null).finally(() => progress = null);
     const answered = !!got && got.state !== "unreached";
     const own2 = got?.own ?? [];
-    const found = newestBag((got?.events ?? []).filter((e) => verifyEvent3(e)), who);
+    const found = newestBag((got?.events ?? []).filter((e) => verifyEvent4(e)), who);
     const bag = found && kept ? kept.created_at > found.created_at ? kept : found : found ?? kept;
     if (kept && bag === kept && (unsent(who) === kept.id || answered && (!found || found.id !== kept.id)))
       void sendWell(kept, { own: own2, usual: usual(), publish, query, now }).then((sent) => markSent(kept, sent.took)).catch(() => null);
@@ -4206,7 +4498,7 @@ function createBag(opts) {
     if (adding === has) return { ok: true, why: "already", said: adding ? `${it} is already in your bag.` : `${it} isn't in your bag.` };
     const made = changeBag(at.bag, { ...adding ? { add: item } : { remove: item }, now: now() / 1e3, fromNothing: at.bag === null });
     const signed = made ? await opts.hand.sign(made).catch(() => null) : null;
-    const same = signed && verifyEvent3(signed) && signed.pubkey === who && signed.kind === BAG_KIND && JSON.stringify(signed.tags.filter((t) => !SITE_MARKS.includes(t[0] ?? ""))) === JSON.stringify(made.tags);
+    const same = signed && verifyEvent4(signed) && signed.pubkey === who && signed.kind === BAG_KIND && JSON.stringify(signed.tags.filter((t) => !SITE_MARKS.includes(t[0] ?? ""))) === JSON.stringify(made.tags);
     if (!signed || !same) return { ok: false, why: "refused", said: signed ? "It couldn't be signed. Your bag is as it was." : refusedWords("It couldn't be signed. Your bag is as it was.") };
     keep3(signed);
     known = { who, bag: signed, answered: true, own: at.own, at: now() };
@@ -4236,7 +4528,7 @@ function createBag(opts) {
     if (!made) return { ok: false, why: "refused", said: "There was nothing to put in your bag." };
     made = { ...made, created_at: Math.floor(now() / 1e3) };
     const signed = await opts.hand.sign(made).catch(() => null);
-    const same = signed && verifyEvent3(signed) && signed.pubkey === who && signed.kind === BAG_KIND && JSON.stringify(signed.tags.filter((t) => !SITE_MARKS.includes(t[0] ?? ""))) === JSON.stringify(made.tags);
+    const same = signed && verifyEvent4(signed) && signed.pubkey === who && signed.kind === BAG_KIND && JSON.stringify(signed.tags.filter((t) => !SITE_MARKS.includes(t[0] ?? ""))) === JSON.stringify(made.tags);
     if (!signed || !same) return { ok: false, why: "refused", said: signed ? "It couldn't be signed. No bag was started." : refusedWords("It couldn't be signed. No bag was started.") };
     keep3(signed);
     known = { who, bag: signed, answered: true, own: at.own, at: now() };
@@ -4264,7 +4556,7 @@ function createBag(opts) {
     const at = known && known.who === who ? known : null;
     const made = at?.bag ? tintBag(at.bag, { item, tints: keptTints()[item] ?? {}, now: now() / 1e3 }) : null;
     const signed = made ? await opts.hand.sign(made).catch(() => null) : null;
-    const same = signed && verifyEvent3(signed) && signed.pubkey === who && signed.kind === BAG_KIND && JSON.stringify(signed.tags.filter((t) => !SITE_MARKS.includes(t[0] ?? ""))) === JSON.stringify(made.tags);
+    const same = signed && verifyEvent4(signed) && signed.pubkey === who && signed.kind === BAG_KIND && JSON.stringify(signed.tags.filter((t) => !SITE_MARKS.includes(t[0] ?? ""))) === JSON.stringify(made.tags);
     if (!signed || !same) return;
     keep3(signed);
     known = { who, bag: signed, answered: true, own: at?.own ?? [], at: now() };
@@ -4317,8 +4609,123 @@ function createBag(opts) {
   };
 }
 
+// packages/sdk/src/kept-stills.ts
+var KEPT_STILL_GRACE_MS = 1500;
+var KEPT_THUMB_MS = 2e4;
+var KEPT_STILL_WRITE_MS = 300;
+var keptStillIdle = (fn) => {
+  const g = globalThis;
+  if (g.requestIdleCallback) g.requestIdleCallback(fn, { timeout: KEPT_STILL_WRITE_MS });
+  else setTimeout(fn, KEPT_STILL_WRITE_MS);
+};
+var keptStillDecode = (size) => async (picture) => {
+  if (typeof document === "undefined" || typeof createImageBitmap === "undefined") return null;
+  try {
+    const bitmap = await createImageBitmap(picture);
+    const canvas = document.createElement("canvas");
+    canvas.width = canvas.height = size;
+    const scale = Math.min(size / bitmap.width, size / bitmap.height);
+    const w = bitmap.width * scale;
+    const h = bitmap.height * scale;
+    canvas.getContext("2d")?.drawImage(bitmap, (size - w) / 2, (size - h) / 2, w, h);
+    bitmap.close();
+    return canvas;
+  } catch {
+    return null;
+  }
+};
+var keptStillEncode = (still) => new Promise((done) => {
+  try {
+    still.toBlob((blob) => done(blob), "image/webp", 0.9);
+  } catch {
+    done(null);
+  }
+});
+function keptStills(inner, o = {}) {
+  const keep3 = o.keep === void 0 ? pageItemKeep() : o.keep;
+  const grace = o.graceMs ?? KEPT_STILL_GRACE_MS;
+  const now = () => typeof performance === "undefined" ? Date.now() : performance.now();
+  const idle = o.idle ?? keptStillIdle;
+  const decode = o.decode ?? keptStillDecode(o.size ?? 256);
+  const encode = o.encode ?? keptStillEncode;
+  const watchers3 = /* @__PURE__ */ new Set();
+  const tell = () => {
+    for (const fn of [...watchers3]) fn();
+  };
+  const kept = /* @__PURE__ */ new Map();
+  const looking = /* @__PURE__ */ new Map();
+  const keeping = /* @__PURE__ */ new Set();
+  const thumbs = /* @__PURE__ */ new Map();
+  const thumbSince = /* @__PURE__ */ new Map();
+  const thumbMs = o.thumbMs ?? KEPT_THUMB_MS;
+  const keyOf = (item, tints) => `${item.model.sha256}|${Object.entries(tints ?? {}).sort(([a], [b]) => a < b ? -1 : 1).map(([slot, color]) => `${slot}=${color}`).join(",")}`;
+  const thumbOf = (item, tints, key) => {
+    const named = item.thumb;
+    if (!named || !o.thumb) return null;
+    if (o.refused?.(item) || inner.gaveUp?.(item, tints)) return null;
+    let since = thumbSince.get(key);
+    if (since === void 0) {
+      thumbSince.set(key, since = now());
+      setTimeout(tell, thumbMs + 1);
+    }
+    if (now() - since > thumbMs) return null;
+    if (thumbs.has(named.sha256)) return thumbs.get(named.sha256) ?? null;
+    thumbs.set(named.sha256, null);
+    void o.thumb(item).then((bytes) => bytes ? decode(new Blob([bytes])) : null).then((canvas) => {
+      if (!canvas) return;
+      thumbs.set(named.sha256, canvas);
+      tell();
+    }).catch(() => {
+    });
+    return null;
+  };
+  const keepDrawn = (key, item, tints, picture) => {
+    if (!keep3 || keeping.has(key)) return;
+    keeping.add(key);
+    kept.set(key, picture);
+    idle(
+      () => void encode(picture).then((blob) => blob ? keep3.keepStill(item.model.sha256, tints ?? {}, blob) : void 0).catch(() => {
+      })
+    );
+  };
+  const still = (item, tints) => {
+    if (!showsItems()) return null;
+    const key = keyOf(item, tints);
+    const had = kept.get(key);
+    if (had) return had;
+    if (keep3 && had === void 0 && keep3.mayHaveStills() && !(looking.has(key) && now() - looking.get(key) > grace)) {
+      if (!looking.has(key)) {
+        looking.set(key, now());
+        if (grace > 0) setTimeout(() => looking.has(key) && tell(), grace + 1);
+        void keep3.still(item.model.sha256, tints ?? {}).then((blob) => blob ? decode(blob) : null).catch(() => null).then((canvas) => {
+          looking.delete(key);
+          if (kept.get(key)) return;
+          kept.set(key, canvas);
+          if (canvas || !keeping.has(key)) tell();
+        });
+      }
+      return thumbOf(item, tints, key);
+    }
+    const drawn = inner.still(item, tints);
+    if (drawn) {
+      keepDrawn(key, item, tints, drawn);
+      return drawn;
+    }
+    return thumbOf(item, tints, key);
+  };
+  return {
+    still,
+    // The chosen thing turns, drawn from its model; until it can be, it is shown still, as kept.
+    turning: (item, tints, moving) => showsItems() ? inner.turning(item, tints, moving) ?? still(item, tints) : null,
+    onChange(fn) {
+      watchers3.add(fn);
+      inner.onChange(fn);
+    }
+  };
+}
+
 // packages/sdk/src/bagging.ts
-import { canBeWorn as canBeWorn2, cleanSettings, decodeNaddr, ITEM_KIND as ITEM_KIND2, itemCoordinate as itemCoordinate4, PINNED_ITEMS_MOST, TINT_PALETTE } from "@nswp/core";
+import { canBeWorn as canBeWorn2, cleanSettings, decodeNaddr, ITEM_KIND as ITEM_KIND3, itemCoordinate as itemCoordinate4, PINNED_ITEMS_MOST, TINT_PALETTE } from "@nswp/core";
 var HELD_KEY = "nswp:holding";
 function keptHolding() {
   try {
@@ -4373,7 +4780,7 @@ function itemIn(text) {
   if (!address) return "";
   try {
     const to = decodeNaddr(address);
-    return to.kind === ITEM_KIND2 ? itemCoordinate4(`${ITEM_KIND2}:${to.pubkey}:${to.identifier}`) : "";
+    return to.kind === ITEM_KIND3 ? itemCoordinate4(`${ITEM_KIND3}:${to.pubkey}:${to.identifier}`) : "";
   } catch {
     return "";
   }
@@ -4389,7 +4796,7 @@ function addBagControls(controls, opts) {
   let asking = "";
   let taking = "";
   const say = (text) => controls.say(text);
-  const previews = opts.previews ?? null;
+  const previews = opts.previews ? keptStills(opts.previews, { ...opts.keep !== void 0 ? { keep: opts.keep } : {}, ...items.thumb ? { thumb: (item) => items.thumb(item) } : {}, ...items.elsewhere ? { refused: (item) => items.elsewhere({ model: item.model, script: null }) } : {} }) : null;
   const still = (item) => () => {
     const described = items.known(item);
     return described && previews && showsItems() ? previews.still(described, bag.tints(item)) : null;
@@ -4869,6 +5276,7 @@ function addBagControls(controls, opts) {
   };
   bag.onChange(soon);
   onItemsChange(soon);
+  items.onChange?.(() => soon());
   previews?.onChange(soon);
   const notInBag = (item) => {
     const has = opts.me() ? bag.items() : null;
@@ -4975,16 +5383,20 @@ export {
   FROM_YOUR_PHONE,
   tellRefused,
   refusedWords,
+  ITEM_KEEP_LIMITS,
+  createItemKeep,
   ITEM_BUDGET,
   showsItems,
   setShowsItems,
   onItemsChange,
+  pageItemKeep,
   createItemStore,
   scriptAllowed,
   allowScript,
   mayHold,
   mayWear,
   createBag,
+  keptStills,
   itemIn,
   addBagControls
 };

@@ -148,7 +148,15 @@ export interface QueryResult {
     /** Per relay: "eose", "timeout", or an error message. */
     relays: Record<string, string>;
 }
-export declare function queryRelays(relays: string[], filter: Filter, timeoutMs?: number): Promise<QueryResult>;
+/**
+ * Ask relays for what a filter matches, and wait for each to say it has sent everything (or for `timeoutMs`). Each
+ * event is checked as it comes; `onEvent`, where given, is handed each new one at once, so a caller that can act on
+ * the first answer doesn't wait for the slowest relay (bag-timing: a Bag tile waited 1.8 s for its note, which the
+ * fastest relay had sent in 0.25).
+ */
+export declare function queryRelays(relays: string[], filter: Filter, timeoutMs?: number, o?: {
+    onEvent?: (event: NostrEvent) => void;
+}): Promise<QueryResult>;
 /** For addressable events: keep only the newest event per (pubkey, kind, d). */
 export declare function latestAddressable(events: NostrEvent[]): NostrEvent[];
 export interface PublishResult {

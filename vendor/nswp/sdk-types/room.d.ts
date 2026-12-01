@@ -1,4 +1,4 @@
-import { type NostrEvent, type Pose, type Look, type LookModel } from "@nswp/core";
+import { type NostrEvent, type Pose, type Look, type PlayerSize, type LookModel } from "@nswp/core";
 import type { DevicesOut } from "./devices-out.js";
 export interface Member {
     /** Session public key: a throwaway, new each visit. */
@@ -50,6 +50,12 @@ export interface Member {
         item: string;
         tints: Record<string, string>;
     };
+    /**
+     * Their size as their headset read it (the room word `size`, docs/plans/docent-figure.md, phase 2): their standing
+     * eye height and reach in metres, and whether they are seated. Left out for none: a flat screen, or "Drawn at my own
+     * size" off. Each viewer fits its figure to it within what that figure can draw.
+     */
+    size?: PlayerSize;
     /**
      * They joined after this visitor did: their joining hello was signed after this visitor joined. Such a person is
      * the one arriving, and steps aside themselves if they find themselves inside this visitor (protocol/01-worlds.md,
@@ -152,6 +158,8 @@ interface Events {
         item: string;
         tints: Record<string, string>;
     }) => void;
+    /** A member said their size, or that they have none now: the size, or null. */
+    size: (member: Member, size: PlayerSize | null) => void;
     /** A member set the emoji on their face (`face`), or cleared it: the emoji, or "". */
     face: (member: Member, emoji: string) => void;
     /** A member said something of an item in play (protocol/17-items.md): a thing sent out, a hit, a sound, their state. */
@@ -269,6 +277,8 @@ export declare class RoomSession {
     private face;
     /** What this visitor wears on their head, as it is said ("wear:…"), or "" for nothing said yet. */
     private worn;
+    /** This visitor's size, as it is said ("size:…"), or "" for nothing said yet. */
+    private sized;
     /** The colours this visitor chose for what they hold, as they are said ("tint:…"), or "". */
     private tints;
     private passUntil;
@@ -415,6 +425,11 @@ export declare class RoomSession {
      * coordinate and nothing else: each fetches and checks the item for themselves, or draws nothing.
      */
     setHolding(item: string): void;
+    /**
+     * Say this visitor's size, or null for none (docs/plans/docent-figure.md, phase 2): their standing eye height, their
+     * reach and whether they are seated, and nothing else. Said a few times, and to anyone who comes in later.
+     */
+    setSize(size: PlayerSize | null): void;
     /**
      * Say what this visitor wears on their head, and in which colours, or "" for nothing (protocol/17-items.md, "Worn
      * things"). The others are told its coordinate and its colours and nothing else: each fetches and checks the hat

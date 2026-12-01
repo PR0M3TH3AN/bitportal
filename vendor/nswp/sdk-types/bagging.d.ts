@@ -1,4 +1,5 @@
 import type { Bag } from "./bag.js";
+import type { ItemKeep } from "./item-keep.js";
 import type { ItemPreviews } from "./item-preview.js";
 import { type ItemStore } from "./item-store.js";
 import type { Items } from "./items.js";
@@ -10,7 +11,7 @@ export interface BaggingOptions {
      * What looks items up. Their descriptions are all that is needed; where it can also give a model (items.ts),
      * each thing is shown as itself, drawn from that model. Without, each is shown by its first letter.
      */
-    items: Pick<ItemStore, "known" | "describe"> & Partial<Pick<Items, "model" | "elsewhere">>;
+    items: Pick<ItemStore, "known" | "describe"> & Partial<Pick<ItemStore, "onChange" | "thumb">> & Partial<Pick<Items, "model" | "elsewhere">>;
     /**
      * What draws each thing's picture. Left out or `null`, each is shown by its first letter, and the Bag works the
      * same. Drawing a thing from its model needs the renderer, which this file doesn't load: a world gets its
@@ -18,6 +19,11 @@ export interface BaggingOptions {
      * renderer passes its own here if it wants them.
      */
     previews?: ItemPreviews | null;
+    /**
+     * What the device keeps of the pictures, by each model's hash and its tints (kept-stills.ts): a kept one is shown
+     * before anything is fetched or drawn. Left out, the page's own; null keeps nothing.
+     */
+    keep?: ItemKeep | null;
     /** Whether things may move for this visitor: off, the chosen thing is shown still. Left out, as the menu's own setting says. */
     motion?: () => boolean;
     /** What this place is called, for saying where a thing can't be held. */

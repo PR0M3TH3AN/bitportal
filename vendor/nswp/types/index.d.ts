@@ -45,5 +45,6 @@ export { qrModules, QR_MOST_BYTES } from "./qr.js";
 export * from "./bridge.js";
 export * from "./local.js";
 export * from "./settings.js";
+export * from "./size.js";
 export * from "./fresh.js";
 export declare const VERSION = "0.1.0";

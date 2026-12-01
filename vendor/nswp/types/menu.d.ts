@@ -302,9 +302,11 @@ export type MenuSettings = TravelSettings;
 export declare function cleanMenuSettings(input: unknown): MenuSettings;
 /**
  * The settings a world may report back, by name: comfort and layout, and nothing else. A world's report can never
- * turn a privacy switch on, or change who the visitor is, what they hold or what they see of other people.
+ * turn a privacy switch on, or change who the visitor is, what they hold or what they see of other people. And their
+ * size (`size`), which only a headset reads, and so only the world they wear it in: their own client keeps it for
+ * the next world. "Drawn at my own size" (`ownSize`) is taken from a report only as off.
  */
-export declare const MENU_REPORTED: readonly ["headset", "intense", "turn", "hand", "narrow", "fade", "look", "fov", "wrist", "sound", "motion", "text", "tabs", "pins"];
+export declare const MENU_REPORTED: readonly ["headset", "intense", "turn", "hand", "narrow", "fade", "look", "fov", "wrist", "sound", "motion", "text", "tabs", "pins", "size"];
 /** What a client takes from the settings a world reported: the ones named in `MENU_REPORTED`, cleaned. Never throws. */
 export declare function reportedSettings(input: unknown): TravelSettings;
 /**

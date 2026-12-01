@@ -9,7 +9,7 @@ var SCHEMAS = {
   arrival: "nswp/arrival/0.3"
 };
 var WELL_KNOWN_PATH = "/.well-known/nswp.json";
-var KIT_VERSION = "0.102.0";
+var KIT_VERSION = "0.103.0";
 function parseKitVersion(v) {
   const m = typeof v === "string" ? /^(\d{1,4})\.(\d{1,4})\.(\d{1,4})$/.exec(v) : null;
   return m ? [Number(m[1]), Number(m[2]), Number(m[3])] : null;
@@ -5604,6 +5604,26 @@ function changeBag(newest, change) {
   };
 }
 
+// packages/core/src/size.ts
+var SIZE_LIMITS = { eye: [0.5, 2.5], reach: [0.2, 1.2] };
+function cleanPlayerSize(input) {
+  if (!input || typeof input !== "object" || Array.isArray(input)) return null;
+  const { eye, reach, sitting } = input;
+  const within2 = (n, [lo, hi]) => typeof n === "number" && Number.isFinite(n) && n >= lo && n <= hi;
+  if (!within2(eye, SIZE_LIMITS.eye) || !within2(reach, SIZE_LIMITS.reach)) return null;
+  return { eye: Math.round(eye * 100) / 100, reach: Math.round(reach * 100) / 100, sitting: sitting === true };
+}
+function buildSize(size) {
+  const s = size ? cleanPlayerSize(size) : null;
+  return s ? `size:${s.eye.toFixed(2)},${s.reach.toFixed(2)},${s.sitting ? 1 : 0}` : "size:";
+}
+function parseSize(text2) {
+  if (typeof text2 !== "string" || !text2.startsWith("size:") || text2.length > 40) return null;
+  if (text2 === "size:") return "";
+  const m = /^size:(\d\.\d\d),(\d\.\d\d),([01])$/.exec(text2);
+  return m ? cleanPlayerSize({ eye: Number(m[1]), reach: Number(m[2]), sitting: m[3] === "1" }) : null;
+}
+
 // packages/core/src/settings.ts
 var PINS_MOST = 4;
 var PINNED_ITEMS_MOST = 6;
@@ -5670,6 +5690,12 @@ function cleanSettings(input) {
       out.holding = typeof script === "string" && /^[0-9a-f]{64}$/.test(script) ? { ...held, script } : held;
     }
   }
+  if (s.size === "") out.size = "";
+  else {
+    const size = cleanPlayerSize(s.size);
+    if (size) out.size = size;
+  }
+  if (typeof s.ownSize === "boolean") out.ownSize = s.ownSize;
   if (s.wearing === "") out.wearing = "";
   else {
     const worn = thingThrough(s.wearing);
@@ -5689,7 +5715,8 @@ var fromBase64Url = (text2) => {
   return new TextDecoder().decode(Uint8Array.from(bin, (c) => c.charCodeAt(0)));
 };
 function encodeSettings(settings) {
-  const clean3 = cleanSettings(settings);
+  const { size: _body, ...kept } = cleanSettings(settings);
+  const clean3 = kept;
   if (!hasSettings(clean3)) return "";
   const text2 = toBase64Url(JSON.stringify(clean3));
   if (text2.length <= SETTINGS_LINK_LIMIT) return text2;
@@ -5714,7 +5741,8 @@ function encodeSettings(settings) {
 function decodeSettings(text2) {
   if (typeof text2 !== "string" || !text2 || text2.length > SETTINGS_LINK_LIMIT || !/^[A-Za-z0-9_-]+$/.test(text2)) return {};
   try {
-    return cleanSettings(JSON.parse(fromBase64Url(text2)));
+    const { size: _body, ...said2 } = cleanSettings(JSON.parse(fromBase64Url(text2)));
+    return said2;
   } catch {
     return {};
   }
@@ -6325,7 +6353,7 @@ function pickRelays(o) {
   }
   return { relays: [...own, ...added], own: own.length, added };
 }
-async function queryRelays(relays, filter, timeoutMs = 4e3) {
+async function queryRelays(relays, filter, timeoutMs = 4e3, o = {}) {
   const byId = /* @__PURE__ */ new Map();
   const status = {};
   await Promise.all(
@@ -6362,8 +6390,16 @@ async function queryRelays(relays, filter, timeoutMs = 4e3) {
             return;
           }
           if (!Array.isArray(data) || data[1] !== subId) return;
-          if (data[0] === "EVENT" && verifyEvent(data[2])) byId.set(data[2].id, data[2]);
-          else if (data[0] === "EOSE") done("eose");
+          if (data[0] === "EVENT" && verifyEvent(data[2])) {
+            const fresh = !byId.has(data[2].id);
+            byId.set(data[2].id, data[2]);
+            if (fresh && o.onEvent) {
+              try {
+                o.onEvent(data[2]);
+              } catch {
+              }
+            }
+          } else if (data[0] === "EOSE") done("eose");
           else if (data[0] === "CLOSED") done(`closed: ${String(data[2] ?? "")}`);
         };
       })
@@ -8362,11 +8398,12 @@ function menuBytes(world) {
 function cleanMenuSettings(input) {
   return cleanSettings(input);
 }
-var MENU_REPORTED = ["headset", "intense", "turn", "hand", "narrow", "fade", "look", "fov", "wrist", "sound", "motion", "text", "tabs", "pins"];
+var MENU_REPORTED = ["headset", "intense", "turn", "hand", "narrow", "fade", "look", "fov", "wrist", "sound", "motion", "text", "tabs", "pins", "size"];
 function reportedSettings(input) {
   const clean3 = cleanSettings(input);
   const out = {};
   for (const name of MENU_REPORTED) if (clean3[name] !== void 0) out[name] = clean3[name];
+  if (clean3.ownSize === false) out.ownSize = false;
   return out;
 }
 var pixels = (n) => typeof n === "number" && Number.isInteger(n) && n >= 0 && n <= MENU_LIMITS.covers;
@@ -10244,6 +10281,7 @@ export {
   SIGNER_VERSION,
   SIGN_LIMITS,
   SITE_MARKS,
+  SIZE_LIMITS,
   STATUSES,
   TINT_PALETTE,
   TIP_LIMITS,
@@ -10292,6 +10330,7 @@ export {
   buildScore,
   buildShot,
   buildSignal,
+  buildSize,
   buildState,
   buildTints,
   buildWayUrl,
@@ -10336,6 +10375,7 @@ export {
   cleanName,
   cleanOrigin,
   cleanPicture,
+  cleanPlayerSize,
   cleanRead,
   cleanRelayUrl,
   cleanRoot,
@@ -10474,6 +10514,7 @@ export {
   parseSay,
   parseScore,
   parseShot,
+  parseSize,
   parseSpeechControl,
   parseState,
   parseTints,

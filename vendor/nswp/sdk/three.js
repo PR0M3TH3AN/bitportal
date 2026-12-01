@@ -104,7 +104,7 @@ import {
   worldSaves,
   worldSigner,
   youCard
-} from "./shared-2SD5WD7J.js";
+} from "./shared-DUAZTWOL.js";
 import {
   addDoorControls,
   vouchedWords
@@ -123,7 +123,7 @@ import {
   addSoundControls,
   createSounds,
   saveFile
-} from "./shared-IST3OA7V.js";
+} from "./shared-HDC3AHIF.js";
 import "./shared-46FLWNJI.js";
 import {
   DOUBLE_TAP,
@@ -182,7 +182,7 @@ import {
   scriptAllowed,
   setShowsItems,
   showsItems
-} from "./shared-6NDAB2HV.js";
+} from "./shared-H6UTVEUG.js";
 import {
   askOwn,
   askWell,
@@ -193,7 +193,7 @@ import {
   relayBackup,
   relaysWell,
   sendWell
-} from "./shared-IW6AXJ33.js";
+} from "./shared-IDHRIH3X.js";
 import {
   fullscreenWaiting,
   prefersFullscreen,

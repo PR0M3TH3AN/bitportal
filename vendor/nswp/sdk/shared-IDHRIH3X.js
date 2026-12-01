@@ -66,7 +66,7 @@ async function sendWell(event, o) {
 async function askWell(filter, o) {
   const now = o.now ?? (() => Date.now());
   const asked = relaysWell(o, now()).relays;
-  return queryBacked(asked, filter, o.timeoutMs ?? 4e3, { ...o.query ? { query: o.query } : {}, now });
+  return queryBacked(asked, filter, o.timeoutMs ?? 4e3, { ...o.query ? { query: o.query } : {}, now, ...o.onEvent ? { onEvent: o.onEvent } : {} });
 }
 var LIST_KEY = "nswp:relays:list";
 var MENDED_KEY = "nswp:relays:mended";
@@ -274,12 +274,13 @@ var maySendBackUp = (relays, o) => backup && relays.length > 0 && (o.publish ? !
 async function queryBacked(relays, filter, timeoutMs = 4e3, o = {}) {
   const query = o.query ?? queryRelays;
   const now = o.now ?? (() => Date.now());
-  const got = await query(relays, filter, timeoutMs);
+  const each = o.onEvent ? { onEvent: o.onEvent } : {};
+  const got = await query(relays, filter, timeoutMs, each);
   learnFrom(got.relays, now());
   if (!mayAskBackUp(relays, o) || Object.values(got.relays).some((said) => said === "eose")) return got;
   const more = (await foundRelays({ not: relays, ...o })).open.slice(0, BACKUP_AT_ONCE);
   if (!more.length) return got;
-  const again = await query(more, filter, timeoutMs).catch(() => null);
+  const again = await query(more, filter, timeoutMs, each).catch(() => null);
   if (!again) return got;
   learnFrom(again.relays, now());
   const byId = new Map([...got.events, ...again.events].map((e) => [e.id, e]));

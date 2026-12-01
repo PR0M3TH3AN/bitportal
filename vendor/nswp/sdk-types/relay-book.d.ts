@@ -58,6 +58,7 @@ export declare function askWell(filter: Filter, o: {
     query?: typeof queryRelays;
     timeoutMs?: number;
     now?: () => number;
+    onEvent?: (event: NostrEvent) => void;
 }): Promise<QueryResult>;
 /** What a look for a person's own note found: the notes, and whether there is none or it couldn't be looked for. */
 export interface AskedOwn {
@@ -132,6 +133,7 @@ export declare function foundRelays(o?: {
 export declare function queryBacked(relays: string[], filter: Filter, timeoutMs?: number, o?: {
     query?: typeof queryRelays;
     now?: () => number;
+    onEvent?: (event: NostrEvent) => void;
 }): Promise<QueryResult>;
 /**
  * Send something to relays, and where none of them takes it, to a few that monitors have found working. The same
