@@ -11,7 +11,7 @@
  * everyone in the room sees a light on the recorder's figure (spec §9).
  */
 import * as THREE from "three";
-import type { Look } from "@nswp/core";
+import type { Look, PlayerSize } from "@nswp/core";
 import type { Controls } from "./ui/model.js";
 import { saveFile } from "./save-file.js";
 export { saveFile };
@@ -39,6 +39,8 @@ export interface SelfDocent {
     /** The hat they wear, by its coordinate, and a copy of it to put on for the picture. */
     wearing?: string;
     hat?: () => THREE.Object3D | null;
+    /** Their size, where their headset read it: their Docent is drawn at it, as others see it. */
+    size?: PlayerSize;
 }
 export interface SelfieOptions extends PictureOptions {
     /** How far in front of the visitor the camera is held, in metres. Default 1.7. */

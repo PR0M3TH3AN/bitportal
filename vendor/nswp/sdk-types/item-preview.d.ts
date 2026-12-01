@@ -17,6 +17,8 @@ export interface ItemPreviews {
     turning(item: Item, tints?: Record<string, string>, moving?: boolean): HTMLCanvasElement | null;
     /** Be told when a picture that wasn't ready is. */
     onChange(fn: () => void): void;
+    /** Whether drawing this one has been given up on: its model never came, or never could be drawn. Left out, never. */
+    gaveUp?(item: Item, tints?: Record<string, string>): boolean;
 }
 export interface ItemPreviewsOptions {
     /** What gives an item's model: fetched, checked and counted (items.ts). A plain marker where that failed. */

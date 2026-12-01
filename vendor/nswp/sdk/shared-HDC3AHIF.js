@@ -360,6 +360,97 @@ function songRefusal(file, have) {
   return null;
 }
 
+// packages/sdk/src/own-size.ts
+var SIZE_KEY = "nswp:size";
+var OWN_SIZE_KEY = "nswp:own-size";
+var OWN_SIZE_TOLD = "Others are told your eye height, your reach, and whether you are seated, so that your Docent is your size.";
+var ownSizeOn = null;
+var ownSizeKept;
+var ownSizeWatchers = /* @__PURE__ */ new Set();
+var ownSizeTell = () => {
+  for (const fn of [...ownSizeWatchers]) fn();
+};
+var ownSizeStore = (key, value) => {
+  try {
+    if (value === null) globalThis.localStorage?.removeItem(key);
+    else globalThis.localStorage?.setItem(key, value);
+  } catch {
+  }
+};
+var ownSizeStored = (key) => {
+  try {
+    return globalThis.localStorage?.getItem(key) ?? null;
+  } catch {
+    return null;
+  }
+};
+function drawnAtOwnSize() {
+  if (ownSizeOn !== null) return ownSizeOn;
+  const came = arrivedSettings().ownSize;
+  ownSizeOn = came ?? ownSizeStored(OWN_SIZE_KEY) !== "off";
+  if (came !== void 0) ownSizeStore(OWN_SIZE_KEY, came ? null : "off");
+  reportSettings(
+    "ownSize",
+    () => ownSizeOn === false ? { ownSize: false } : {},
+    (said) => void (typeof said.ownSize === "boolean" && said.ownSize !== ownSizeOn && setDrawnAtOwnSize(said.ownSize))
+  );
+  reportSettings(
+    "size",
+    () => ownSizeOn === false ? { size: "" } : keptSize() ? { size: keptSize() } : {},
+    // Their own client says their size: from a reading in the world before, or another of its pages.
+    (said) => {
+      if (said.size === "") return void keepSize(null);
+      if (said.size && ownSizeOn !== false) keepSize(said.size);
+    }
+  );
+  return ownSizeOn;
+}
+function setDrawnAtOwnSize(on) {
+  drawnAtOwnSize();
+  ownSizeOn = on;
+  ownSizeStore(OWN_SIZE_KEY, on ? null : "off");
+  if (!on) keepSize(null);
+  ownSizeTell();
+}
+function keptSize() {
+  if (!drawnAtOwnSize()) return null;
+  if (ownSizeKept !== void 0) return ownSizeKept;
+  const came = arrivedSettings().size;
+  if (came && typeof came === "object") return ownSizeKept = came;
+  try {
+    const kept = JSON.parse(ownSizeStored(SIZE_KEY) ?? "null");
+    ownSizeKept = kept && typeof kept.eye === "number" && typeof kept.reach === "number" ? { eye: kept.eye, reach: kept.reach, sitting: kept.sitting === true } : null;
+  } catch {
+    ownSizeKept = null;
+  }
+  return ownSizeKept;
+}
+function keepSize(next) {
+  ownSizeKept = next;
+  ownSizeStore(SIZE_KEY, next ? JSON.stringify(next) : null);
+  ownSizeTell();
+}
+function onOwnSizeChange(fn) {
+  ownSizeWatchers.add(fn);
+  return () => void ownSizeWatchers.delete(fn);
+}
+var sizeSwitch = (controls) => [
+  {
+    id: "look-size",
+    section: "look",
+    icon: "you",
+    on: () => drawnAtOwnSize(),
+    label: () => drawnAtOwnSize() ? "Drawn at my own size: on" : "Drawn at my own size: off, the standard Docent",
+    short: "My size",
+    act: () => {
+      setDrawnAtOwnSize(!drawnAtOwnSize());
+      controls.say(drawnAtOwnSize() ? `In a headset your Docent is drawn at your size. ${OWN_SIZE_TOLD}` : "Your size is not measured or told to anyone, here or in the next world: others see the standard Docent.");
+    }
+  },
+  { id: "look-size-told", section: "look", kind: "line", icon: "you", on: () => drawnAtOwnSize(), label: OWN_SIZE_TOLD, act: () => {
+  } }
+];
+
 // packages/sdk/src/file-store.ts
 var DB = "nswp-panels";
 function files() {
@@ -1286,6 +1377,13 @@ export {
   MUSIC_DUCK,
   musicToHear,
   musicFade,
+  OWN_SIZE_TOLD,
+  drawnAtOwnSize,
+  setDrawnAtOwnSize,
+  keptSize,
+  keepSize,
+  onOwnSizeChange,
+  sizeSwitch,
   fileStore,
   createSounds,
   addSoundControls

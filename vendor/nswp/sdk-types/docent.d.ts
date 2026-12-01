@@ -19,7 +19,7 @@
  * reach.
  */
 import * as THREE from "three";
-import { type Look } from "@nswp/core";
+import { type Look, type PlayerSize } from "@nswp/core";
 import { type ArmShape, type LegShape, type Torso } from "./docent-walk.js";
 import type { Figure } from "./figure.js";
 /**
@@ -93,6 +93,19 @@ export interface DocentFigure extends Figure {
      * mark, large.
      */
     setChest(banner: HTMLCanvasElement | null): void;
+    /**
+     * Draw it to a visitor's size (docs/plans/docent-figure.md, phase 2), or at its own with null: its legs from the
+     * eye height, the rest as the whole body, its arms from the reach, each within the file's ranges (`docentFit`).
+     * Its feet go `eye` below its head, on the floor its visitor stands on. With `ease`, it grows or shrinks to the
+     * size at 2 cm a second at most (from the standard Docent, where it had none), never at a jump: a room's word.
+     */
+    setSize(size: PlayerSize | null, o?: {
+        ease?: boolean;
+    }): void;
+    /** The size it is drawn to, or null for its own. */
+    readonly size: PlayerSize | null;
+    /** How that size is drawn (`docentFit`), or null: for tests. */
+    readonly fit: DocentFit | null;
     /** What it shows now, for tests: a picture or the face its mark chooses; a banner or its mark; a hat, its look's accessory or nothing on its head. */
     readonly showing: {
         face: "picture" | "set";
@@ -113,7 +126,42 @@ interface DocentFile {
     ankleY: number;
     eyes: number;
     eyeZ: number;
+    /** How far each limb segment may be lengthened or shortened, as a factor of what it is (`extras.bitportal.limbs`). */
+    ranges: DocentRanges;
 }
+/** Each segment's range, and the two bones a change to it moves (`<side>` for "left" or "right"). */
+export interface DocentRange {
+    kmin: number;
+    kmax: number;
+    moves: readonly string[];
+}
+export interface DocentRanges {
+    upper_arm: DocentRange;
+    forearm: DocentRange;
+    thigh: DocentRange;
+    shin: DocentRange;
+}
+/** How far past its limbs' ranges the whole body is scaled, either way (the orchestrator, on the artist's advice). */
+export declare const DOCENT_BODY_SCALE: readonly [0.92, 1.075];
+/** How a Docent is drawn to a size: each segment's factor, and the whole body's. */
+export interface DocentFit {
+    legs: {
+        thigh: number;
+        shin: number;
+    };
+    upperArm: number;
+    forearm: number;
+    body: number;
+    /** The eye height and the reach it comes to, drawn: short of what was asked only past every range. */
+    eye: number;
+    reach: number;
+}
+/**
+ * Fit the Docent to a size, by the artist's rule (docs/plans/docent-figure.md, phase 2): the legs from the eye, the
+ * remainder as the whole body, then the arms from the reach. Two segments share a factor until one reaches the end
+ * of its range, and the other carries on alone. Worked out from the file's own lengths and ranges, never constants.
+ */
+export declare function docentFit(file: Pick<DocentFile, "eyes" | "legs" | "arms" | "ranges">, size: Pick<PlayerSize, "eye" | "reach">): DocentFit;
 /**
  * The Docent's file from `at`, fetched once for every figure on the page and measured. Null where it couldn't be
  * had or isn't the Docent: then the kit's simple figure is drawn instead.
@@ -122,7 +170,7 @@ export declare function docentFile(at?: string): Promise<DocentFile | null>;
 /** The file from `at` if it has already arrived (null if it couldn't be had), or undefined while it hasn't. */
 export declare function docentFileNow(at?: string): DocentFile | null | undefined;
 /** For tests: hand in a file as if it had been fetched from `at`. */
-export declare function setDocentFile(scene: THREE.Object3D, clips: THREE.AnimationClip[], at?: string): DocentFile | null;
+export declare function setDocentFile(scene: THREE.Object3D, clips: THREE.AnimationClip[], at?: string, extras?: unknown): DocentFile | null;
 /** For tests: forget every file. */
 export declare function resetDocentFiles(): void;
 /**
@@ -154,6 +202,14 @@ export declare function docentStance(figure: DocentFigure): {
     arms: [number, number];
     hipsOff: number;
     feetUp: number;
+    eye: number;
+    handsOff: [number | null, number | null];
+    reaching: {
+        to: number;
+        arm: number;
+    }[];
+    handAngle: [number, number];
+    bodyOffHead: number;
 } | null;
 /** Whether a figure is a Docent. */
 export declare function isDocent(figure: Figure): figure is DocentFigure;

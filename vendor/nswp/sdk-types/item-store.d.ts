@@ -17,6 +17,7 @@
  * (`showsItems`).
  */
 import { queryRelays, type GlbCount, type Item } from "@nswp/core";
+import { type ItemKeep } from "./item-keep.js";
 /** The most an item's files may be: its models (the core's `MODEL_BUDGET`, the same for every engine), and a sound. */
 export declare const ITEM_BUDGET: {
     readonly bytes: 2000000;
@@ -26,6 +27,8 @@ export declare const ITEM_BUDGET: {
     readonly texture: 1024;
     /** The most one of an item's sounds may weigh, in bytes. */
     readonly sound: 150000;
+    /** The most an item's own small picture (`thumb`) may weigh, in bytes: shown only until its model is drawn. */
+    readonly thumb: 200000;
 };
 /**
  * Whether this visitor has items drawn, and run, at all. Theirs to set; on unless they turned it off, here or
@@ -38,6 +41,7 @@ export declare function setShowsItems(on: boolean): void;
 /** For tests: forget what was read, so the next look reads it afresh. */
 export declare function forgetItemsSwitch(): void;
 export declare function onItemsChange(fn: () => void): () => void;
+export declare function pageItemKeep(): ItemKeep;
 export interface ItemStoreOptions {
     relays?: string[];
     query?: typeof queryRelays;
@@ -49,6 +53,11 @@ export interface ItemStoreOptions {
      */
     viewer?: () => string | null;
     now?: () => number;
+    /**
+     * What the device keeps of items (item-keep.ts): a kept note shows an item at once, while the relays are asked
+     * again for a newer one. Left out, the page's own; null keeps nothing.
+     */
+    keep?: ItemKeep | null;
 }
 /** A model file and its box: an item's own, or one of the things it sends out. */
 export interface ModelNamed {
@@ -73,6 +82,11 @@ export interface ItemStore {
     } | null>;
     /** One of an item's own sounds, as its bytes: fetched and checked against its hash. Null if there is none, or it failed. */
     sound(item: Item, name: string): Promise<Uint8Array | null>;
+    /**
+     * An item's own small picture (`thumb`), as its bytes: fetched and checked against its hash, within
+     * `ITEM_BUDGET.thumb`. Null if it has none, it failed, or items are off. Shown only until its model is drawn.
+     */
+    thumb(item: Item): Promise<Uint8Array | null>;
     /** An item's script, as its text: fetched and checked against its hash. Null if it has none, or it failed. */
     script(item: Item): Promise<string | null>;
     /**
@@ -80,6 +94,13 @@ export interface ItemStore {
      * what its card says, beside its marker.
      */
     elsewhere(item: Pick<Item, "model" | "script">): boolean;
+    /**
+     * Be told when what is known of an item changes after it was described: a newer note came, or its maker deleted
+     * it. Returns how to stop.
+     */
+    onChange(fn: (coordinate: string) => void): () => void;
 }
+/** At most how long a model waits for the device's keep, where files are kept, before it is fetched anyway. */
+export declare const KEPT_FILE_GRACE_MS = 1500;
 /** Count what a loaded model holds, and say whether it is within what may be drawn. */
 export declare function createItemStore(opts?: ItemStoreOptions): ItemStore;

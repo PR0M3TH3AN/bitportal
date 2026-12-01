@@ -13,6 +13,7 @@ import { docentStance } from "./docent.js";
 import { type JoinOptions, type Member, type RoomSession } from "./room.js";
 import { type Items } from "./items.js";
 import { type Play, type PlayOptions } from "./play.js";
+import type { PlayerSize } from "@nswp/core";
 import type { ItemBoxOptions } from "./item-box.js";
 import { type LookModels, type LookRefusal } from "./look-models.js";
 import { type NostrEvent } from "@nswp/core";
@@ -288,7 +289,13 @@ export interface Presence {
         face?: string;
         wearing?: string;
         hat?: () => THREE.Object3D | null;
+        size?: PlayerSize;
     } | null;
+    /**
+     * This visitor's size as their headset has read it so far (docs/plans/docent-figure.md, phase 2), or what it began
+     * from; null at a desk, before a reading, or with "Drawn at my own size" off.
+     */
+    readonly sizeRead: PlayerSize | null;
     /** How this visitor looks to the others: for a selfie, or a mirror. */
     selfLook(): Member["look"] | string;
     /** Show for a few seconds where one member is: a column of light over their head. */

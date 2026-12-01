@@ -1,3 +1,4 @@
+import { type PlayerSize } from "./size.js";
 /**
  * What a visitor had in their hand as they left a world (protocol/17-items.md): which item, in which colours,
  * and the mark of its own logic if that was running for them.
@@ -112,6 +113,14 @@ export interface TravelSettings {
      * where the next world draws items and lets them wear it.
      */
     wearing?: WornThrough | "";
+    /**
+     * Their size, as a headset read it (`PlayerSize`), so that their Docent is their size in the next world from the
+     * first moment; or `""` when they turned "Drawn at my own size" off. It is a measurement of their body, so it is
+     * never on a link and never taken from one: only their own client says it to the next world, in its first word.
+     */
+    size?: PlayerSize | "";
+    /** Whether they are drawn at their own size in a headset ("Drawn at my own size"). Left out, they are. */
+    ownSize?: boolean;
 }
 /** The most tabs of the menu a visitor may keep on their bar. */
 export declare const PINS_MOST = 4;
