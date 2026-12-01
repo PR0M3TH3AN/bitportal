@@ -12,6 +12,7 @@
 import { existsSync, readFileSync } from "node:fs";
 import { dirname, extname, join, normalize } from "node:path";
 import { fileURLToPath } from "node:url";
+import { servedFrom } from "./served.mjs";
 
 const NSWP = process.env.NSWP ?? `${process.env.HOME}/Documents/GitHub/Nostr-Spatial-Web-Protocol--NSWP-`;
 const pw = await import(`${NSWP}/node_modules/playwright-core/index.mjs`);
@@ -21,7 +22,6 @@ const DIST = join(dirname(fileURLToPath(import.meta.url)), "..", "dist");
 // The worlds, from the kit's own builds: the two compared, and the two the Grove's doors lead to (the Airlock asks
 // a world for its manifest before it lets anyone through).
 const WORLDS = Object.fromEntries(["arcade", "grove", "gallery", "observatory"].map((n) => [`https://${n}.bitblocks.network`, join(NSWP, "sites", n, "dist")]));
-const TYPES = { ".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8", ".json": "application/json", ".css": "text/css", ".png": "image/png", ".svg": "image/svg+xml", ".glb": "model/gltf-binary", ".ogg": "audio/ogg", ".webp": "image/webp", ".wav": "audio/wav", ".mp3": "audio/mpeg", ".woff2": "font/woff2", ".jpg": "image/jpeg", ".wasm": "application/wasm" };
 if (!existsSync(join(DIST, "shell", "index.html"))) throw new Error("Build first: npm run build");
 for (const [at, dir] of Object.entries(WORLDS)) if (!existsSync(join(dir, "index.html"))) throw new Error(`No build of ${at} in ${dir}: npm run build in the kit's checkout`);
 
@@ -32,10 +32,11 @@ const check = (name, ok, got) => {
   if (!ok) fail.push(name);
   console.log(`${ok ? "ok  " : "FAIL"} ${name}${ok ? "" : ` ${JSON.stringify(got ?? null).slice(0, 600)}`}`);
 };
+// Each build served with the headers its own host sends (trials/served.mjs).
+const builds = new Map();
 const serve = (route, dir, path) => {
-  const on = normalize(join(dir, path.endsWith("/") ? `${path}index.html` : path));
-  if (!on.startsWith(dir) || !existsSync(on)) return route.fulfill({ status: 404, contentType: "text/plain", body: "not here" });
-  return route.fulfill({ status: 200, contentType: TYPES[extname(on)] ?? "application/octet-stream", body: readFileSync(on) });
+  if (!builds.has(dir)) builds.set(dir, servedFrom(dir));
+  return builds.get(dir)(route, path);
 };
 
 const browser = await pw.chromium.launch({ channel: "chrome", headless: true, args: ["--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist"] });
