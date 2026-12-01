@@ -150,7 +150,8 @@ try {
   // Answered there, by a real press on its No (the kit's press guard is 0.9 s).
   await page.waitForTimeout(1200);
   const noAbove = page.locator(".shell-menu").getByRole("button", { name: /^(No|Don't pay)$/ }).first();
-  const noBox = (await until(() => noAbove.isVisible(), 3000)) ? await noAbove.boundingBox() : null;
+  // Up to 8 s: drawn at once on a quiet machine, but a busy one has taken more than 3 s to draw it.
+  const noBox = (await until(() => noAbove.isVisible(), 8000)) ? await noAbove.boundingBox() : null;
   if (noBox) await page.mouse.click(noBox.x + noBox.width / 2, noBox.y + noBox.height / 2);
   else await room().evaluate(() => window.__bitportalTest.controls.run("bitlogin-asks-no"));
   check("and is answered there, by a real press on No in the shell's menu", !!noBox, { tabs: await shellTabs() });
