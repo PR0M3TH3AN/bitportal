@@ -18,6 +18,13 @@ export declare const ITEM_LIMITS: {
     readonly tints: 4;
     /** The longest a trail behind a thing sent out may be, in seconds of its flight. */
     readonly trail: 0.6;
+    /**
+     * How it is held (`grip`, `carry`, `muzzle`; protocol/17-items.md, "Where it is held from"): at most two grips, a
+     * point at most this far outside its box, and a grip's palm and fingers at least this many degrees apart.
+     */
+    readonly grips: 2;
+    readonly gripReach: 0.1;
+    readonly gripApart: 30;
 };
 /** A colour, as it is written: "#rrggbb". */
 export declare const HEX: RegExp;
@@ -70,6 +77,30 @@ export interface ItemEffect {
 export interface ItemAim {
     at: [number, number, number];
     zoom: number;
+}
+/** How a hand closes on a grip (the artist's hands): round a handle, thumb to finger, or flat under it. A closed list. */
+export declare const ITEM_CLOSES: readonly ["wrap", "pinch", "flat"];
+export type ItemClose = (typeof ITEM_CLOSES)[number];
+/**
+ * How a thing is carried when nothing is being done with it: hanging in one hand, upright and steady before the
+ * body, in both hands before the chest, brought up along its `aim`, or at the shoulder. A closed list; a body that
+ * can't draw `shoulder` yet draws it as `side`.
+ */
+export declare const ITEM_CARRIES: readonly ["side", "level", "front", "aimed", "shoulder"];
+export type ItemCarry = (typeof ITEM_CARRIES)[number];
+/**
+ * Where a hand takes an item (`grip`), in its own space as it is drawn (metres from the middle of its base, its
+ * front toward -z): where the middle of the palm goes, the way the palm faces (out of it, toward the thing), the way
+ * the fingers run, and how the hand closes. Optional: how far it closes (0 open to 1 closed, where its fingers meet
+ * the thing), and where the index lies along a frame to pull a trigger.
+ */
+export interface ItemGrip {
+    at: [number, number, number];
+    palm: [number, number, number];
+    fingers: [number, number, number];
+    close: ItemClose;
+    closed?: number;
+    trigger?: [number, number, number];
 }
 /** What its two presses are called, for the buttons a visitor is shown: "Fire", "Reload". */
 export interface ItemDoes {
@@ -162,6 +193,11 @@ export interface ItemInput {
     does?: ItemDoes;
     tints?: ItemTint[];
     aim?: ItemAim;
+    /** Where a hand takes it: one grip, or two (the one further toward -x is the left hand's). */
+    grips?: ItemGrip[];
+    carry?: ItemCarry;
+    /** Where what it sends leaves it: a point, only on an item that `sends` something. */
+    muzzle?: [number, number, number];
     license?: string;
 }
 export interface Item extends Required<Pick<ItemInput, "d" | "title" | "model" | "size">> {
@@ -185,10 +221,23 @@ export interface Item extends Required<Pick<ItemInput, "d" | "title" | "model" |
     does: ItemDoes;
     tints: ItemTint[];
     aim: ItemAim | null;
+    /** Where a hand takes it, the main hand's first: none where it doesn't say, and its holder works it out. */
+    grips: ItemGrip[];
+    /** How it is carried, or null where it doesn't say, or says a way this reader doesn't know. */
+    carry: ItemCarry | null;
+    muzzle: [number, number, number] | null;
     license: string;
     /** When its maker last described it, in seconds. */
     at: number;
 }
+/**
+ * An item's box in its own space: from its colliders, else its size about the middle of its base. What its grips
+ * and muzzle are held within.
+ */
+export declare function itemBox(item: Pick<Item, "size" | "colliders">): {
+    min: [number, number, number];
+    max: [number, number, number];
+};
 /**
  * An item's description, ready to be signed by its maker. Null if anything in it couldn't be used: a name that
  * isn't one, no title, a file that isn't an `https` address with a hash, or a size out of bounds.

@@ -6,6 +6,8 @@ import {
   DOOR_REACH,
   DOOR_SPACING,
   GATE_TIMES,
+  HELD_CLOSED,
+  HELD_ONE_HAND,
   INTENSE_COMFORT,
   JUMP_GRAVITY,
   JUMP_HEIGHT,
@@ -66,7 +68,9 @@ import {
   figureAction,
   fitToSize,
   freshAction,
+  heldBox,
   hereAs,
+  howHeld,
   identityAction,
   identityHost,
   identitySection,
@@ -104,7 +108,7 @@ import {
   worldSaves,
   worldSigner,
   youCard
-} from "./shared-DLCUTEG2.js";
+} from "./shared-LAQ7OI4J.js";
 import {
   addDoorControls,
   vouchedWords
@@ -229,6 +233,8 @@ export {
   FOV_STEPS,
   FROM_YOUR_PHONE,
   GATE_TIMES,
+  HELD_CLOSED,
+  HELD_ONE_HAND,
   INTENSE_COMFORT,
   ITEM_BUDGET,
   JUMP_GRAVITY,
@@ -333,8 +339,10 @@ export {
   foundRelays,
   freshAction,
   fullscreenWaiting,
+  heldBox,
   heldKey,
   hereAs,
+  howHeld,
   identityAction,
   identityHost,
   identitySection,
