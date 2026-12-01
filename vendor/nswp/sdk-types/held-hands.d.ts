@@ -24,12 +24,42 @@ export interface HeldModel {
     readonly group: THREE.Group;
     /** Move them as the controller is held now. */
     pose(pad: PadLike | null | undefined): void;
+    /**
+     * The hand's palm node (the artist's `palm`: -Y out of the palm, -Z the way the fingers run), where a held thing
+     * goes by its grip; null where the hand's file has none.
+     */
+    readonly palm: THREE.Object3D | null;
+    /**
+     * Hold a thing (protocol/17-items.md, "Where it is held from"), or put it down with null. While one is held the
+     * controller isn't drawn, and the hand closes round the thing by the artist's clip for its grip (`hand-<pose>-<side>`,
+     * at how far the grip closes), over `hold`, in place of the trigger, grip and thumb clips. A hand whose file has no
+     * such clip closes by `fingers-squeezed` as far.
+     */
+    hold(grip: {
+        pose: "wrap" | "pinch" | "flat" | "trigger";
+        amount: number;
+    } | null): void;
+    /** What it holds by, for tests: the clip and how far, or null. */
+    readonly holding: {
+        pose: string;
+        amount: number;
+        clip: boolean;
+    } | null;
 }
 /** Which control the thumb is on, from the xr-standard buttons: A/X lower, B/Y upper, the stick, the thumb rest, or none. */
 export declare function thumbOn(b: PadLike["buttons"]): "lower" | "upper" | "stick" | "rest" | "up";
+type Loaded = {
+    scene: THREE.Group;
+    animations: THREE.AnimationClip[];
+};
 /**
  * The held hand and controller for `side`, from the world's `at` (where it serves the kit's hand files, for example
  * "/hands/kit/"). `finish` is given each mesh as it is made, so the kit draws it as it draws a hand (last, and not
  * aimed at). Null where the files couldn't be had: the kit's own drawing is kept then.
  */
 export declare function heldHand(at: string, side: HeldSide, finish: (root: THREE.Object3D) => void): Promise<HeldModel | null>;
+/** The held hand and controller from their files: exported for tests. */
+export declare function buildHeldHand(ctl: Loaded, hand: Loaded, side: HeldSide, finish: (root: THREE.Object3D) => void): HeldModel;
+/** The held hand on a grip, where one is drawn there. */
+export declare function heldModelOn(grip: THREE.Object3D | null): HeldModel | null;
+export {};

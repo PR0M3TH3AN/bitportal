@@ -22,7 +22,7 @@ import * as THREE from "three";
 import { type HandsClosed, type Look, type PlayerSize } from "@nswp/core";
 import { type ArmShape, type LegShape, type Torso } from "./docent-walk.js";
 import type { Figure } from "./figure.js";
-import type { HowHeld } from "./held.js";
+import { type HowHeld } from "./held.js";
 /**
  * How many Docents move fully at once, and how far off each level of detail starts, in metres: the nearest first.
  * Under `lod1` the finest; to `lod2` the middle one; beyond, or past the first `rigs`, the plainest, its limbs set

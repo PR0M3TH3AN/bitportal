@@ -56,7 +56,11 @@ export interface PlayOptions {
     itemsMuted?(pubkey: string): boolean;
     /** Say something of an item in play to the room. */
     tell(said: string): void;
-    /** Where a thing leaves from when this visitor sends one out, and which way. Left out, from beside their view, to where it looks. */
+    /**
+     * Where a thing is aimed from and toward when this visitor sends one out. Left out, from beside their view, to where
+     * it looks. Either way it leaves from the muzzle of what they hold where that is drawn in the scene, toward the same
+     * point.
+     */
     aim?: () => {
         from: THREE.Vector3;
         to: THREE.Vector3;
