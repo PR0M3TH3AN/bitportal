@@ -169,8 +169,11 @@ describe("where a visitor signs in to BitPortal itself (owner's decision, 2026-1
     expect(build.split("frame-src").length - 1).toBe(3);
     expect(build.split("frame-src").slice(1).map((after) => after.startsWith(" 'self' ${[...shellWorlds, signInOrigin]") || after.startsWith(' ${[...frames, signInOrigin].join(" ")}`') || after.startsWith(" 'none';"))).toEqual([true, true, true]);
     expect(build.split("frame-src 'none'").length - 1).toBe(1);
-    expect(build).toContain(`const rulesFor = ({ frames = [], framedBy = "'none'" } = {}) =>`);
-    expect(build).toContain("const csp = rulesFor();");
+    expect(build).toContain(`const rulesFor = ({ frames = [], framedBy = "'none'", models = false } = {}) =>`);
+    expect(build).toContain("const csp = rulesFor({ models: true });");
+    // A page that draws a model may read the pictures inside it from a blob: address it made itself (three's loader
+    // in Chromium): that is all `models` adds, and it adds no address to reach.
+    expect(build).toContain('`connect-src \'self\'${models ? " blob:" : ""} https: wss:`');
     expect(build).toContain(`"script-src 'self'"`);
     expect(build).not.toContain("wasm-unsafe-eval");
     // Every page but four is under those rules, and each path is under one set of rules only.
@@ -185,7 +188,7 @@ describe("where a visitor signs in to BitPortal itself (owner's decision, 2026-1
     // room's own, which frames the kit's locked item box (below).
     expect(build.split("rulesFor(").length - 1).toBe(4);
     expect(build).toContain(`const cspFramed = rulesFor({ framedBy: "'self'" });`);
-    expect(build).toContain(`const cspRoom = rulesFor({ frames: ["'self'"], framedBy: "'self'" });`);
+    expect(build).toContain(`const cspRoom = rulesFor({ frames: ["'self'"], framedBy: "'self'", models: true });`);
     expect(build).toContain(`const cspShell = rulesFor({ frames: ["'self'", ...shellWorlds] });`);
     // Its rules are written out a second time, whole, and the build stops if the two differ: the page draws the
     // visitor's menu over other people's worlds and frames the sign-in address's panel, so none of these words may

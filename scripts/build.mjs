@@ -150,7 +150,7 @@ const signInOrigin = new URL(named).origin;
  */
 const shellWorlds = JSON.parse(readFileSync(join(root, "src/shared/shell-worlds.json"), "utf8"));
 if (!Array.isArray(shellWorlds) || shellWorlds.some((o) => typeof o !== "string" || new URL(o).origin !== o || !o.startsWith("https://"))) throw new Error("src/shared/shell-worlds.json must be a list of https origins, each written as an origin and nothing more.");
-const rulesFor = ({ frames = [], framedBy = "'none'" } = {}) =>
+const rulesFor = ({ frames = [], framedBy = "'none'", models = false } = {}) =>
   [
     "default-src 'self'",
     // No page of BitPortal runs WebAssembly or takes a password: signing in is done at the sign-in address.
@@ -161,16 +161,22 @@ const rulesFor = ({ frames = [], framedBy = "'none'" } = {}) =>
     "font-src 'self'",
     "img-src 'self' data: blob:",
     "media-src 'self' blob: mediastream:",
-    "connect-src 'self' https: wss:",
+    // A page that draws a model reads the pictures packed inside it by `fetch(blob:)` in Chromium (three's model
+    // loader). A blob: address is made by the page's own script from bytes it already holds, so this opens no new
+    // place to reach: without it, other people's figures are not drawn at all, only what they hold (2026-12-01).
+    `connect-src 'self'${models ? " blob:" : ""} https: wss:`,
     "base-uri 'none'",
     "form-action 'none'",
     `frame-ancestors ${framedBy}`,
   ].join("; ");
-const csp = rulesFor();
+// The lobby, the look (the visitor's own figure) and the account's booth draw 3D scenes; the pages under the same
+// rules that draw none (the landing, start, starter, publish) are given the same, as one set of rules for all.
+const csp = rulesFor({ models: true });
 const cspFramed = rulesFor({ framedBy: "'self'" });
+// The Airlock (`/go/`) draws no model, and is left as it was.
 // The room alone frames a page of this site: the kit's locked box, where what an item does of its own runs, with
 // nothing to reach (`ITEM_BOX_CSP`). Nothing else of BitPortal's is ever framed by it.
-const cspRoom = rulesFor({ frames: ["'self'"], framedBy: "'self'" });
+const cspRoom = rulesFor({ frames: ["'self'"], framedBy: "'self'", models: true });
 const cspShell = rulesFor({ frames: ["'self'", ...shellWorlds] });
 // The page that keeps the screen is trusted by name by the sign-in address, and draws the visitor's menu over other
 // people's worlds. Its rules are written out here a second time, word for word, and the build stops if what
