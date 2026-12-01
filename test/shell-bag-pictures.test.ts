@@ -173,6 +173,23 @@ describe("the shell's side: a frame only while there is something to draw", () =
     expect(p.still(other)).toBeNull();
   });
 
+  it("gives the chosen thing only a picture already drawn, and never makes a frame for it", () => {
+    const p = framedPictures({ open: () => true, presenting: () => false });
+    // Nothing drawn yet: nothing given, nothing asked, no frame (the kit shows a kept still, or the first letter).
+    expect(p.turning(item())).toBeNull();
+    expect(frames.length).toBe(0);
+    // Its tile asks; once that has come, the chosen thing has the same picture.
+    p.still(item());
+    frames[0]!.on.load!();
+    hear!({ source: frames[0]!.contentWindow, origin: "https://portal.example", data: picture(pictureId(item())) });
+    expect(p.turning(item())).not.toBeNull();
+    expect(p.turning(item())).toBe(p.still(item()));
+    // In other colours, not drawn: nothing, and nothing asked.
+    const said = frames[0]!.contentWindow.said.length;
+    expect(p.turning(item(), { body: "#ff0000" })).toBeNull();
+    expect(frames[0]!.contentWindow.said.length).toBe(said);
+    expect(frames.length).toBe(1);
+  });
   it("asks for only so many at a time", () => {
     const p = framedPictures({ open: () => true, presenting: () => false });
     for (let n = 0; n < PICTURES_ASKED + 10; n++) p.still(item({ id: `37303:${"cd".repeat(32)}:thing-${n}` }));
@@ -191,7 +208,7 @@ describe("how the two pages are written", () => {
     expect(side).not.toMatch(/postMessage\([^)]*"\*"/);
     expect(side).toContain("made.hidden = true;");
     // Stills only: the chosen thing is the same still.
-    expect(side).toContain("turning: (item, tints) => still(item, tints),");
+    expect(side).toContain("turning: (item, tints) => drawn.get(pictureId(item, tints)) ?? null,");
     const bag = await read("src/shell/bag.ts");
     expect(bag).toContain("previews: o.previews ?? null,");
     const menu = await read("src/shell/menu.ts");

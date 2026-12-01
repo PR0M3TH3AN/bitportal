@@ -223,11 +223,10 @@ const visit = async ({ signedIn, named, has = true, refuseFrame = false, wrongMo
   await v.page.screenshot({ path: join(SHOTS, "shell-bag.png") });
   const holding = () => v.shell(() => window.__bitportalShell.below.world?.state.holding ?? "");
   check("nothing is in hand to begin with, by the world's word", (await holding()) === "");
-  // Chosen, then Hold: a thing that does things of its own is asked about first, here, and nothing is held.
-  const hold = v.hud.getByRole("button", { name: /^Hold/ }).first();
-  await v.pressUntil(tile, () => hold.isVisible());
+  // One press on the thing takes it up (the kit's one press, NSWP PR 706): a thing that does things of its own is
+  // asked about first, here, and nothing is held.
   const letIt = v.hud.getByRole("button", { name: /^Let it run, and hold/ }).first();
-  const askedFirst = await v.pressUntil(hold, () => letIt.isVisible());
+  const askedFirst = await v.pressUntil(tile, () => letIt.isVisible());
   check("a thing with logic of its own is asked about first, in this page's Bag, and nothing is held yet", askedFirst && (await holding()) === "", (await v.hud.locator("button:visible").allInnerTexts()).map((t) => t.replace(/\s+/g, " ").trim()).filter((t) => /hold|run|blaster/i.test(t)));
   await v.page.screenshot({ path: join(SHOTS, "shell-bag-asked.png") });
   const scriptsBefore = (await v.world().evaluate(() => window.__told.filter((w) => w.settings?.holding).map((w) => w.settings.holding))).length;
@@ -282,8 +281,8 @@ const visit = async ({ signedIn, named, has = true, refuseFrame = false, wrongMo
   check("with the page that draws the things refused, it was asked for and nothing came of it", v.ofPictures().some((r) => r.url === `${BASE}/shell/pictures/`) && byIt === 0, { askedForThePage: v.ofPictures().filter((r) => r.url === `${BASE}/shell/pictures/`).length, askedByIt: byIt });
   check("and the thing is shown by its letter", /^letters "D/.test(await v.shownAs(tile)), { shownAs: await v.shownAs(tile) });
   check("and no model was fetched by anybody", !v.reqs.some((r) => r.url.endsWith(".glb") && r.from.startsWith(BASE)));
-  const hold = v.hud.getByRole("button", { name: /^Hold/ }).first();
-  check("and it can still be chosen: the Bag works without its pictures", await v.pressUntil(tile, () => hold.isVisible()));
+  const letIt = v.hud.getByRole("button", { name: /^Let it run, and hold/ }).first();
+  check("and it can still be taken up: the Bag works without its pictures", await v.pressUntil(tile, () => letIt.isVisible()));
   check("no page error", v.faults.filter((f) => !/pictures/.test(f)).length === 0, v.faults);
   await v.ctx.close();
 }

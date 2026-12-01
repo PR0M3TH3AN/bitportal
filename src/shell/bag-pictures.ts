@@ -16,7 +16,8 @@
  *   canvas and never read.
  * - **Where a thing can't be drawn** (no frame, no WebGL, a model that fails the kit's checks, items off) nothing
  *   comes up, and the kit shows the thing's first letters, as it does with no pictures at all.
- * - **Stills only.** The chosen thing is shown by the same still, not turning.
+ * - **Stills only.** The chosen thing is shown by the same still, not turning, and only once it is drawn: the
+ *   chosen thing never asks for a picture of its own (its tile does), so it never makes a frame by itself.
  */
 import type { Item } from "@nswp/core";
 import type { ItemPreviews } from "nswp-sdk/bag";
@@ -113,8 +114,11 @@ export function framedPictures(o: FramedPicturesOptions): FramedPictures {
 
   return {
     still,
-    // The chosen thing, large: the same still. Turning is not drawn here.
-    turning: (item, tints) => still(item, tints),
+    // The chosen thing, large: the same still, only where it is already drawn. It never asks for one, so a chosen
+    // thing whose still the kit keeps on the device (its `keptStills`, NSWP PR 736) makes no frame: the kit shows
+    // the kept one where this gives null. Its tile asks for it here otherwise, and the card shows its first letter
+    // until it comes. Turning is not drawn here.
+    turning: (item, tints) => drawn.get(pictureId(item, tints)) ?? null,
     onChange(fn) {
       watchers.add(fn);
     },
