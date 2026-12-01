@@ -19,7 +19,7 @@
  * reach.
  */
 import * as THREE from "three";
-import { type Look, type PlayerSize } from "@nswp/core";
+import { type HandsClosed, type Look, type PlayerSize } from "@nswp/core";
 import { type ArmShape, type LegShape, type Torso } from "./docent-walk.js";
 import type { Figure } from "./figure.js";
 /**
@@ -50,6 +50,19 @@ export interface DocentOptions {
     /** Their pass checked out, so the mark they wear is their identity key's. Never set on anyone's say-so. */
     proven?: boolean;
 }
+/** The artist's hand clips (`hand-<pose>-<side>`, each from open at 0 s to closed at 1 s; the fingers only). */
+export type DocentHandPose = "relaxed" | "wrap" | "pinch" | "point" | "trigger" | "flat";
+/**
+ * What a hand does for how closed it is said to be (`hands`, in tenths up to 0.9, so 0.9 is fully closed), and
+ * whether it holds a thing whose first press is a trigger.
+ */
+export declare function docentHandPose(c: {
+    trigger: number;
+    squeeze: number;
+}, holdsTrigger?: boolean): {
+    pose: DocentHandPose;
+    amount: number;
+};
 /** How a Docent moves this frame: fully, its limbs set a few times a second, or gliding without a step. */
 export type DocentMoves = "full" | "far" | "glide";
 export interface DocentFigure extends Figure {
@@ -104,6 +117,32 @@ export interface DocentFigure extends Figure {
     }): void;
     /** The size it is drawn to, or null for its own. */
     readonly size: PlayerSize | null;
+    /**
+     * Close its hands as its visitor's are (the room word `hands`, docs/plans/docent-figure.md, phase 2, slice 3), or
+     * open them at rest with null. Each hand takes the artist's clip for what it is doing, sampled at how far: holding
+     * a thing whose first press is a trigger in that hand (`trigger`), `hand-trigger` at the trigger; the squeeze with
+     * no trigger, `hand-point` at the squeeze; both, `hand-wrap` at the squeeze; the trigger alone, `hand-pinch` at the
+     * trigger; neither, `hand-relaxed`. It closes toward that over a few frames, never at a jump.
+     */
+    setHands(hands: HandsClosed | null, o?: {
+        trigger?: "left" | "right" | null;
+    }): void;
+    /** What each hand is doing and how far, as it closes toward it: for tests. */
+    readonly closing: Record<"left" | "right", {
+        pose: DocentHandPose;
+        amount: number;
+    }>;
+    /**
+     * The floor its visitor sits over, in the world, while their size says they are seated (docs/plans/docent-figure.md,
+     * phase 2, slice 4): where its feet go and where the small seat under it stands. Null for its own: as low as its
+     * shins put its feet.
+     */
+    setFloor(y: number | null): void;
+    /**
+     * The small seat it sits on while seated with no seat of the world's under it (`seatUnder`): a plain low pedestal in
+     * its look's glow colour, from the floor to its hips, gone when it stands. Shown or not, for tests and engines.
+     */
+    readonly seatUnder: THREE.Object3D;
     /** How that size is drawn (`docentFit`), or null: for tests. */
     readonly fit: DocentFit | null;
     /** What it shows now, for tests: a picture or the face its mark chooses; a banner or its mark; a hat, its look's accessory or nothing on its head. */
@@ -210,6 +249,13 @@ export declare function docentStance(figure: DocentFigure): {
     }[];
     handAngle: [number, number];
     bodyOffHead: number;
+    seat: {
+        shown: boolean;
+        top: number;
+        bottom: number;
+        hips: number;
+        feet: number;
+    };
 } | null;
 /** Whether a figure is a Docent. */
 export declare function isDocent(figure: Figure): figure is DocentFigure;

@@ -9,7 +9,7 @@ var SCHEMAS = {
   arrival: "nswp/arrival/0.3"
 };
 var WELL_KNOWN_PATH = "/.well-known/nswp.json";
-var KIT_VERSION = "0.103.1";
+var KIT_VERSION = "0.104.0";
 function parseKitVersion(v) {
   const m = typeof v === "string" ? /^(\d{1,4})\.(\d{1,4})\.(\d{1,4})$/.exec(v) : null;
   return m ? [Number(m[1]), Number(m[2]), Number(m[3])] : null;
@@ -10120,6 +10120,32 @@ function setLocalMap(map) {
   loading = map ? Promise.resolve(map) : void 0;
 }
 
+// packages/core/src/hands.ts
+var HANDS_OPEN = { left: { trigger: 0, squeeze: 0 }, right: { trigger: 0, squeeze: 0 } };
+var handStep = (v) => typeof v === "number" && Number.isFinite(v) ? Math.min(9, Math.max(0, Math.round(v * 10))) : 0;
+function cleanHands(input) {
+  const side = (h) => {
+    const o2 = h && typeof h === "object" ? h : {};
+    return { trigger: handStep(o2.trigger) / 10, squeeze: handStep(o2.squeeze) / 10 };
+  };
+  const o = input && typeof input === "object" ? input : {};
+  return { left: side(o.left), right: side(o.right) };
+}
+function buildHands(hands) {
+  const h = cleanHands(hands ?? HANDS_OPEN);
+  return `hands:${[h.left.trigger, h.left.squeeze, h.right.trigger, h.right.squeeze].map((v) => Math.round(v * 10)).join("")}`;
+}
+function parseHands(text2) {
+  if (typeof text2 !== "string") return null;
+  const m = /^hands:([0-9])([0-9])([0-9])([0-9])$/.exec(text2);
+  if (!m) return null;
+  const [lt, ls, rt, rs] = m.slice(1).map((d) => Number(d) / 10);
+  return { left: { trigger: lt, squeeze: ls }, right: { trigger: rt, squeeze: rs } };
+}
+function handsClosedAny(h) {
+  return [h.left.trigger, h.left.squeeze, h.right.trigger, h.right.squeeze].some((v) => v > 0);
+}
+
 // packages/core/src/fresh.ts
 function servedFresh(cacheControl) {
   if (typeof cacheControl !== "string" || !cacheControl.trim()) return false;
@@ -10182,6 +10208,7 @@ export {
   FRESH_HEADER,
   GRAVITY,
   HANDOFF_PROTOCOL,
+  HANDS_OPEN,
   HAT_BUDGET,
   HEALTH,
   HEX2 as HEX,
@@ -10329,6 +10356,7 @@ export {
   buildDevicesOut,
   buildDid,
   buildEntryAssertion,
+  buildHands,
   buildHello,
   buildHit,
   buildItem,
@@ -10372,6 +10400,7 @@ export {
   cleanFileName,
   cleanFileType,
   cleanFileUrl,
+  cleanHands,
   cleanInvoice,
   cleanItemsRule,
   cleanKeys,
@@ -10444,6 +10473,7 @@ export {
   guestColor,
   guestName,
   handoffMessage,
+  handsClosedAny,
   hasEventShape,
   hasSettings,
   invoicePaymentHash,
@@ -10515,6 +10545,7 @@ export {
   parseDevicesOut,
   parseDid,
   parseFileHostList,
+  parseHands,
   parseHit,
   parseItem,
   parseKitVersion,

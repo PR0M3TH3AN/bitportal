@@ -1,4 +1,4 @@
-import { type NostrEvent, type Pose, type Look, type PlayerSize, type LookModel } from "@nswp/core";
+import { type NostrEvent, type Pose, type Look, type HandsClosed, type PlayerSize, type LookModel } from "@nswp/core";
 import type { DevicesOut } from "./devices-out.js";
 export interface Member {
     /** Session public key: a throwaway, new each visit. */
@@ -56,6 +56,11 @@ export interface Member {
      * size" off. Each viewer fits its figure to it within what that figure can draw.
      */
     size?: PlayerSize;
+    /**
+     * How closed their hands are, as their headset read them (the room word `hands`, docs/plans/docent-figure.md,
+     * phase 2, slice 3): left out while both are open.
+     */
+    hands?: HandsClosed;
     /**
      * They joined after this visitor did: their joining hello was signed after this visitor joined. Such a person is
      * the one arriving, and steps aside themselves if they find themselves inside this visitor (protocol/01-worlds.md,
@@ -160,6 +165,8 @@ interface Events {
     }) => void;
     /** A member said their size, or that they have none now: the size, or null. */
     size: (member: Member, size: PlayerSize | null) => void;
+    /** A member's hands closed or opened (`hands`): how closed each is now. */
+    hands: (member: Member, hands: HandsClosed) => void;
     /** A member set the emoji on their face (`face`), or cleared it: the emoji, or "". */
     face: (member: Member, emoji: string) => void;
     /** A member said something of an item in play (protocol/17-items.md): a thing sent out, a hit, a sound, their state. */
@@ -217,6 +224,15 @@ export declare const NAMED_WAIT_MS = 7000;
  * visit as a rule; a member who sends new ones faster is heard this often and no more.
  */
 export declare const AVATAR_EVERY_MS = 3000;
+/**
+ * How closed a visitor's hands are is said on a change, no oftener than this (ten times a second), and again this
+ * often while either is closed at all, as a channel doesn't retry; both open is said once more, this long after. A
+ * receiver takes a change twice as often at most.
+ */
+export declare const HANDS_SAID: {
+    readonly everyMs: 100;
+    readonly againMs: 2000;
+};
 export declare class RoomSession {
     readonly self: Member;
     /** The room's name. For the default room it changes as a full lobby sends this visitor on: "lobby", "lobby-2", … */
@@ -279,6 +295,12 @@ export declare class RoomSession {
     private worn;
     /** This visitor's size, as it is said ("size:…"), or "" for nothing said yet. */
     private sized;
+    /** How closed this visitor's hands are: as last said ("hands:…", or "" for nothing yet), as wanted, and when. */
+    private handsSaid;
+    private handsWant;
+    private handsSaidAt;
+    private handsSoon;
+    private handsAgain;
     /** The colours this visitor chose for what they hold, as they are said ("tint:…"), or "". */
     private tints;
     private passUntil;
@@ -430,6 +452,13 @@ export declare class RoomSession {
      * reach and whether they are seated, and nothing else. Said a few times, and to anyone who comes in later.
      */
     setSize(size: PlayerSize | null): void;
+    /**
+     * Say how closed this visitor's hands are, or null for none tracked (docs/plans/docent-figure.md, phase 2, slice
+     * 3): four numbers in tenths and nothing else. Said on a change, ten times a second at most, again every 2 seconds
+     * while either is closed, and to anyone who comes in later.
+     */
+    setHands(hands: HandsClosed | null): void;
+    private sayHands;
     /**
      * Say what this visitor wears on their head, and in which colours, or "" for nothing (protocol/17-items.md, "Worn
      * things"). The others are told its coordinate and its colours and nothing else: each fetches and checks the hat

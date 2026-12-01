@@ -243,16 +243,20 @@ function portAbove(controls, opts = {}) {
   }
   let named = /* @__PURE__ */ new Map();
   const makePicture = opts.picture ?? bitmapOf;
-  const made = /* @__PURE__ */ new Map();
+  const said = /* @__PURE__ */ new Map();
+  const making = /* @__PURE__ */ new Map();
   const want = (key, from) => {
-    if (!from || made.get(key) === from) return;
-    made.set(key, from);
+    if (!from || said.get(key) === from || making.get(key) === from) return;
+    making.set(key, from);
+    const done = () => void (making.get(key) === from && making.delete(key));
     void makePicture(from).then(
       (picture) => {
-        if (picture && has && open && made.get(key) === from) above.say({ picture, id: key });
+        done();
+        if (!picture || !has || !open || making.has(key)) return;
+        above.say({ picture, id: key });
+        said.set(key, from);
       },
-      () => {
-      }
+      done
     );
   };
   const picturesOf = (view) => {
@@ -278,15 +282,15 @@ function portAbove(controls, opts = {}) {
       lastAt = performance.now();
       named = rowsOf(world);
       above.say({ world });
+      const cards = new Set(world.sections.filter((s) => s.card).map((s) => `${MENU_CARD_PICTURE}${s.id}`));
+      for (const key of [...said.keys()]) if (!named.has(key) && !cards.has(key)) said.delete(key);
     }
     picturesOf(view);
     reportBack();
   };
   const changed = () => {
     if (!has || waiting) return;
-    const wait = EVERY_MS - (performance.now() - lastAt);
-    if (wait <= 0) describe();
-    else waiting = setTimeout(describe, wait);
+    waiting = setTimeout(describe, Math.max(0, EVERY_MS - (performance.now() - lastAt)));
   };
   let presenting = false;
   let reported = "";
@@ -394,7 +398,8 @@ function portAbove(controls, opts = {}) {
     if (word.what === "open") {
       if (word.open === open) return;
       open = word.open;
-      made.clear();
+      said.clear();
+      making.clear();
       controls.signal(open ? "menuOpen" : "menuClose");
       if (open) changed();
       return;

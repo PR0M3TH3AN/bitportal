@@ -2499,6 +2499,9 @@ import {
   parseWear,
   buildSize,
   parseSize,
+  buildHands,
+  handsClosedAny,
+  parseHands,
   AVATAR_KIND,
   LOOK_NOTE_LIMIT,
   readLookModel,
@@ -2543,6 +2546,7 @@ var hexToBytes3 = (hex) => {
 var AVATAR_EVERY_MS = 3e3;
 var FACE_EVERY_MS = 2e3;
 var SIZE_EVERY_MS = 1e3;
+var HANDS_SAID = { everyMs: 100, againMs: 2e3 };
 function modelOf(note, author) {
   if (!verifyEvent2(note) || note.kind !== AVATAR_KIND || note.pubkey !== author) return void 0;
   return readLookModel(note) ?? void 0;
@@ -2605,6 +2609,7 @@ var RoomSession = class {
     holding: /* @__PURE__ */ new Set(),
     wearing: /* @__PURE__ */ new Set(),
     size: /* @__PURE__ */ new Set(),
+    hands: /* @__PURE__ */ new Set(),
     face: /* @__PURE__ */ new Set(),
     play: /* @__PURE__ */ new Set(),
     screen: /* @__PURE__ */ new Set(),
@@ -2643,6 +2648,12 @@ var RoomSession = class {
   worn = "";
   /** This visitor's size, as it is said ("size:…"), or "" for nothing said yet. */
   sized = "";
+  /** How closed this visitor's hands are: as last said ("hands:…", or "" for nothing yet), as wanted, and when. */
+  handsSaid = "";
+  handsWant = "";
+  handsSaidAt = 0;
+  handsSoon;
+  handsAgain;
   /** The colours this visitor chose for what they hold, as they are said ("tint:…"), or "". */
   tints = "";
   passUntil = 0;
@@ -3020,6 +3031,16 @@ var RoomSession = class {
             else delete peer.member.size;
             this.emit("size", peer.member, said || null);
           }
+        } else if (e.data.startsWith("hands:")) {
+          const said = parseHands(e.data);
+          const now = Date.now();
+          const was = buildHands(peer.member.hands ?? null);
+          if (said && e.data !== was && now - (peer.handsAt ?? -HANDS_SAID.everyMs) >= HANDS_SAID.everyMs / 2) {
+            peer.handsAt = now;
+            if (handsClosedAny(said)) peer.member.hands = said;
+            else delete peer.member.hands;
+            this.emit("hands", peer.member, said);
+          }
         } else if (e.data.startsWith("wear:")) {
           const worn = parseWear(e.data);
           const was = peer.member.wearing;
@@ -3215,7 +3236,7 @@ var RoomSession = class {
    * over the first seconds.
    */
   introduce(ch) {
-    if (!this.look && !this.pass && !this.held && !this.face && !this.worn && !this.sized) return;
+    if (!this.look && !this.pass && !this.held && !this.face && !this.worn && !this.sized && !this.handsSaid) return;
     const avatar = this.pass ? this.avatar : null;
     let left = 4;
     const say = () => {
@@ -3230,6 +3251,7 @@ var RoomSession = class {
         if (this.face) ch.send(`face:${this.face}`);
         if (this.worn && this.worn !== "wear:") ch.send(this.worn);
         if (this.sized && this.sized !== "size:") ch.send(this.sized);
+        if (this.handsSaid && this.handsSaid !== "hands:0000") ch.send(this.handsSaid);
       } catch {
       }
       if (--left > 0) setTimeout(say, 1500);
@@ -3493,6 +3515,36 @@ var RoomSession = class {
     say();
   }
   /**
+   * Say how closed this visitor's hands are, or null for none tracked (docs/plans/docent-figure.md, phase 2, slice
+   * 3): four numbers in tenths and nothing else. Said on a change, ten times a second at most, again every 2 seconds
+   * while either is closed, and to anyone who comes in later.
+   */
+  setHands(hands) {
+    const next = buildHands(hands);
+    this.handsWant = next;
+    const said = parseHands(next);
+    if (handsClosedAny(said)) this.self.hands = said;
+    else delete this.self.hands;
+    this.sayHands();
+  }
+  sayHands() {
+    if (this.closed || this.handsWant === this.handsSaid || this.handsWant === "hands:0000" && !this.handsSaid) return;
+    const wait = HANDS_SAID.everyMs - (Date.now() - this.handsSaidAt);
+    if (wait > 0) {
+      this.handsSoon ??= setTimeout(() => {
+        this.handsSoon = void 0;
+        this.sayHands();
+      }, wait);
+      return;
+    }
+    this.handsSaid = this.handsWant;
+    this.handsSaidAt = Date.now();
+    this.tellAll(this.handsSaid);
+    clearInterval(this.handsAgain);
+    clearTimeout(this.handsAgain);
+    this.handsAgain = this.handsSaid === "hands:0000" ? setTimeout(() => this.handsSaid === "hands:0000" && this.tellAll(this.handsSaid), HANDS_SAID.againMs) : setInterval(() => this.tellAll(this.handsSaid), HANDS_SAID.againMs);
+  }
+  /**
    * Say what this visitor wears on their head, and in which colours, or "" for nothing (protocol/17-items.md, "Worn
    * things"). The others are told its coordinate and its colours and nothing else: each fetches and checks the hat
    * for themselves, or draws none.
@@ -3739,6 +3791,8 @@ var RoomSession = class {
     clearInterval(this.watchTimer);
     clearInterval(this.tuneTimer);
     clearInterval(this.hearTimer);
+    clearInterval(this.handsAgain);
+    clearTimeout(this.handsSoon);
     for (const t of this.timers) clearInterval(t);
     removeEventListener("pagehide", this.onPageHide);
     for (const pubkey of [...this.peers.keys()]) this.drop(pubkey, true);
