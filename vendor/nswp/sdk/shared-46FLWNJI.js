@@ -1,7 +1,7 @@
 import {
   DEFAULT_THEME,
   rgb
-} from "./shared-77AA37LN.js";
+} from "./shared-NAPM2ZDK.js";
 
 // packages/sdk/src/ui/icons.ts
 var ICONS = {

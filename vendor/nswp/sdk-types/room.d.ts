@@ -23,6 +23,8 @@ export interface Member {
     name: string;
     /** Where a proven member's picture is, as their pass says. Never there for a guest. */
     picture?: string;
+    /** Where a proven member's banner is, as their pass says (the Docent's chest). Never there for a guest. */
+    banner?: string;
     /** What a proven member wrote about themselves, as their pass says. Their own words. Never there for a guest. */
     about?: string;
     color: number;
@@ -38,6 +40,16 @@ export interface Member {
     recording: boolean;
     /** The item they say they are holding, by its coordinate (protocol/17-items.md). Left out when they hold nothing. */
     holding?: string;
+    /** The emoji they show on their face until they change it (`/face`, the room word `face`). Left out for none. */
+    face?: string;
+    /**
+     * The hat they say they wear on their head, by its coordinate, and the colours they chose for it (the room word
+     * `wear`, protocol/17-items.md, "Worn things"). Left out when they wear none.
+     */
+    wearing?: {
+        item: string;
+        tints: Record<string, string>;
+    };
     /**
      * They joined after this visitor did: their joining hello was signed after this visitor joined. Such a person is
      * the one arriving, and steps aside themselves if they find themselves inside this visitor (protocol/01-worlds.md,
@@ -135,6 +147,13 @@ interface Events {
     recording: (member: Member, on: boolean) => void;
     /** A member took an item in hand, or put it away: its coordinate, or "". */
     holding: (member: Member, item: string) => void;
+    /** A member put a hat on, changed its colours, or took it off: its coordinate ("" for none) and its colours. */
+    wearing: (member: Member, worn: {
+        item: string;
+        tints: Record<string, string>;
+    }) => void;
+    /** A member set the emoji on their face (`face`), or cleared it: the emoji, or "". */
+    face: (member: Member, emoji: string) => void;
     /** A member said something of an item in play (protocol/17-items.md): a thing sent out, a hit, a sound, their state. */
     play: (member: Member, said: string) => void;
     audio: (member: Member, stream: MediaStream) => void;
@@ -246,6 +265,10 @@ export declare class RoomSession {
     private avatar;
     /** The item this visitor says they are holding, by its coordinate, or "". */
     private held;
+    /** The emoji this visitor shows on their face until they change it, or "". */
+    private face;
+    /** What this visitor wears on their head, as it is said ("wear:…"), or "" for nothing said yet. */
+    private worn;
     /** The colours this visitor chose for what they hold, as they are said ("tint:…"), or "". */
     private tints;
     private passUntil;
@@ -392,6 +415,17 @@ export declare class RoomSession {
      * coordinate and nothing else: each fetches and checks the item for themselves, or draws nothing.
      */
     setHolding(item: string): void;
+    /**
+     * Say what this visitor wears on their head, and in which colours, or "" for nothing (protocol/17-items.md, "Worn
+     * things"). The others are told its coordinate and its colours and nothing else: each fetches and checks the hat
+     * for themselves, or draws none.
+     */
+    setWearing(item: string, tints?: Record<string, string>): void;
+    /**
+     * Show an emoji on this visitor's face until they change it (the chat's `/face`), or "" to clear it. The others are
+     * told the emoji and nothing else, now and as anyone comes in later. Anything that isn't one emoji is "".
+     */
+    setFace(emoji: string): void;
     /**
      * Say something of an item in play to everyone: a thing sent out, a hit, a sound, this visitor's state
      * (`buildShot`, `buildHit`, `buildDid`, `buildState` in the core). Anything that isn't one of those is not sent.

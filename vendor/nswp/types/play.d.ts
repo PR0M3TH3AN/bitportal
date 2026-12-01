@@ -85,6 +85,18 @@ export declare function buildTints(chosen: Record<string, string>): string;
 /** Read them. Null for anything that isn't that; an empty choice is "as its maker made it". */
 export declare function parseTints(text: unknown): Record<string, string> | null;
 /**
+ * What someone wears on their head, as they say it to a room (protocol/17-items.md, "Worn things"): the hat's
+ * coordinate and the colours they chose for it, as a held thing's are said: "wear:37303:<maker>:party
+ * tint:cone=ff5fa2,pom=ffe14d". "wear:" alone is wearing nothing. Everyone who hears it fetches and checks the hat
+ * for themselves, or draws none.
+ */
+export declare function buildWear(item: string, tints?: Record<string, string>): string;
+/** Read it: the hat ("" for none) and its colours. Null for anything that isn't that. */
+export declare function parseWear(text: unknown): {
+    item: string;
+    tints: Record<string, string>;
+} | null;
+/**
  * The state a world keeps of a person, where it keeps none of its own: health. It is theirs to say, as a hit is.
  * A world with a game of its own defines what it likes; this is what a place that only allows items has.
  */

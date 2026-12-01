@@ -9,7 +9,7 @@ var SCHEMAS = {
   arrival: "nswp/arrival/0.3"
 };
 var WELL_KNOWN_PATH = "/.well-known/nswp.json";
-var KIT_VERSION = "0.101.0";
+var KIT_VERSION = "0.102.0";
 function parseKitVersion(v) {
   const m = typeof v === "string" ? /^(\d{1,4})\.(\d{1,4})\.(\d{1,4})$/.exec(v) : null;
   return m ? [Number(m[1]), Number(m[2]), Number(m[3])] : null;
@@ -4901,6 +4901,26 @@ function createChatGate(limits = CHAT_LIMITS) {
 function bubbleSeconds(text2) {
   return Math.min(12, 4 + [...text2].length * 0.06);
 }
+var FACE_EMOJI_MS = 5e3;
+var FACE_EMOJI_MOST = 8;
+function emojiOnly(text2) {
+  if (typeof text2 !== "string") return null;
+  const line3 = text2.trim();
+  if (!line3 || line3.length > 200) return null;
+  const Seg = Intl.Segmenter;
+  const parts = Seg ? [...new Seg(void 0, { granularity: "grapheme" }).segment(line3)].map((s) => s.segment) : [...line3];
+  const out = [];
+  for (const part of parts) {
+    if (/^\s+$/u.test(part)) continue;
+    const pictograph = /\p{Extended_Pictographic}/u.test(part) && (/\p{Emoji_Presentation}/u.test(part) || part.includes("\uFE0F") || part.includes("\u200D") || /\p{Emoji_Modifier}/u.test(part));
+    const flag = /^\p{Regional_Indicator}{2}$/u.test(part);
+    const keycap = /^[0-9#*]️?⃣$/u.test(part);
+    if (!pictograph && !flag && !keycap) return null;
+    out.push(part);
+    if (out.length > FACE_EMOJI_MOST) return null;
+  }
+  return out.length ? out : null;
+}
 
 // packages/core/src/rating.ts
 var RATING_KIND = 37305;
@@ -5594,6 +5614,20 @@ var SETTINGS_LINK_LIMIT = 900;
 var TINT_SLOT = /^[a-z][a-z0-9-]{0,15}$/;
 var TINT_COLOR = /^#[0-9a-f]{6}$/;
 var level = (v) => typeof v === "number" && Number.isFinite(v) ? Math.round(Math.min(1, Math.max(0, v)) * 100) / 100 : void 0;
+function thingThrough(said2) {
+  if (!said2 || typeof said2 !== "object" || Array.isArray(said2)) return null;
+  const from = said2;
+  const item = itemCoordinate(from.item);
+  if (!item || item.length > 160) return null;
+  const out = { item };
+  if (from.tints && typeof from.tints === "object" && !Array.isArray(from.tints)) {
+    const tints = Object.fromEntries(
+      Object.entries(from.tints).filter((pair) => TINT_SLOT.test(pair[0]) && typeof pair[1] === "string" && TINT_COLOR.test(pair[1].toLowerCase())).slice(0, 6).map(([slot, color]) => [slot, color.toLowerCase()])
+    );
+    if (Object.keys(tints).length) out.tints = tints;
+  }
+  return out;
+}
 function cleanSettings(input) {
   const out = {};
   if (!input || typeof input !== "object" || Array.isArray(input)) return out;
@@ -5629,20 +5663,17 @@ function cleanSettings(input) {
   if (Array.isArray(s.pins)) out.pins = [...new Set(s.pins.filter((name) => typeof name === "string" && PIN_NAME.test(name)))].slice(0, PINS_MOST);
   if (Array.isArray(s.pinnedItems)) out.pinnedItems = [...new Set(s.pinnedItems.map((i) => itemCoordinate(i)).filter((i) => i && i.length <= 160))].slice(0, PINNED_ITEMS_MOST);
   if (s.holding === "") out.holding = "";
-  else if (s.holding && typeof s.holding === "object" && !Array.isArray(s.holding)) {
-    const from = s.holding;
-    const item = itemCoordinate(from.item);
-    if (item && item.length <= 160) {
-      const held = { item };
-      if (from.tints && typeof from.tints === "object" && !Array.isArray(from.tints)) {
-        const tints = Object.fromEntries(
-          Object.entries(from.tints).filter((pair) => TINT_SLOT.test(pair[0]) && typeof pair[1] === "string" && TINT_COLOR.test(pair[1].toLowerCase())).slice(0, 6).map(([slot, color]) => [slot, color.toLowerCase()])
-        );
-        if (Object.keys(tints).length) held.tints = tints;
-      }
-      if (typeof from.script === "string" && /^[0-9a-f]{64}$/.test(from.script)) held.script = from.script;
-      out.holding = held;
+  else {
+    const held = thingThrough(s.holding);
+    if (held) {
+      const script = s.holding.script;
+      out.holding = typeof script === "string" && /^[0-9a-f]{64}$/.test(script) ? { ...held, script } : held;
     }
+  }
+  if (s.wearing === "") out.wearing = "";
+  else {
+    const worn = thingThrough(s.wearing);
+    if (worn) out.wearing = worn;
   }
   return out;
 }
@@ -5672,6 +5703,10 @@ function encodeSettings(settings) {
   }
   if (clean3.holding !== void 0) {
     const { holding: _put, ...rest } = clean3;
+    return encodeSettings(rest);
+  }
+  if (clean3.wearing !== void 0) {
+    const { wearing: _off, ...rest } = clean3;
     return encodeSettings(rest);
   }
   return "";
@@ -7225,6 +7260,8 @@ function buildRoomPass(input) {
   if (name) tags.push(["name", name]);
   const picture = cleanPicture(input.picture);
   if (picture) tags.push(["picture", picture]);
+  const banner = cleanPicture(input.banner);
+  if (banner) tags.push(["banner", banner]);
   const about = cleanAbout(input.about);
   if (about) tags.push(["about", about]);
   return { kind: ROOM_PASS_KIND, created_at: created, tags, content: "" };
@@ -7278,6 +7315,9 @@ function verifyRoomPass(event, opts) {
   const shown = getTags(event, "picture")[0]?.[1] ?? "";
   const picture = cleanPicture(shown);
   if (shown && !picture) c.warn("picture_ignored", "tags.picture", "The picture's address isn't one that can be fetched, so none is shown.");
+  const hung = getTags(event, "banner")[0]?.[1] ?? "";
+  const banner = cleanPicture(hung);
+  if (hung && !banner) c.warn("banner_ignored", "tags.banner", "The banner's address isn't one that can be fetched, so none is shown.");
   const told = getTags(event, "about")[0]?.[1] ?? "";
   const about = cleanAbout(told);
   if (told !== about) c.warn("about_cleaned", "tags.about", "What they wrote about themselves was tidied or cut short before being shown.");
@@ -7293,7 +7333,7 @@ function verifyRoomPass(event, opts) {
       if (session === granted.identity) c.error("invalid_session", "tags.nswp:session", "A pass can't name the identity key as its own session key.");
     }
   }
-  return c.result({ pubkey, session: session ?? "", name, picture, about, expiresAt: until, id: event.id, guest: getTags(event, "nswp:guest")[0]?.[1] === "1", device });
+  return c.result({ pubkey, session: session ?? "", name, picture, banner, about, expiresAt: until, id: event.id, guest: getTags(event, "nswp:guest")[0]?.[1] === "1", device });
 }
 var DEVICE_GRANT_KIND = 27305;
 var DEVICES_OUT_KIND = 37312;
@@ -8067,6 +8107,8 @@ var MENU_LIMITS = {
   bytes: 65536,
   /** Tabs of its own a world may add. */
   ownTabs: 2,
+  /** Rows in `hand`: what is in the visitor's hand does on its first and second press. */
+  hand: 2,
   /** Characters in words shown for a moment. */
   say: 200,
   /** Characters of text a `copy` row carries. */
@@ -8227,6 +8269,8 @@ function readState(raw) {
     hum: s.hum === true
   };
 }
+var MENU_HAND_REFUSED = { icons: ["home", "menu"], words: ["home"] };
+var handPassesFor = (row) => !!row.icon && MENU_HAND_REFUSED.icons.includes(row.icon) || [row.label, row.short ?? ""].some((text2) => MENU_HAND_REFUSED.words.some((word) => new RegExp(`(^|[^\\p{L}\\p{N}])${word}($|[^\\p{L}\\p{N}])`, "iu").test(text2)));
 function tabOf(name, o) {
   if (MENU_WORLD_TABS.includes(name)) return "world";
   if (MENU_VISITOR_TABS.includes(name)) return o.own || o.also?.includes(name) ? "visitor" : null;
@@ -8296,6 +8340,14 @@ function cleanMenuWorld(input, opts = {}) {
     }
     world.sections.push(section);
   }
+  const hand = (Array.isArray(input.hand) && world.state.holding ? input.hand.slice(0, MENU_LIMITS.hand) : []).flatMap((r) => {
+    const row = readRow(r, false, false, opts);
+    if (!row || row.kind !== "button" || rows.has(row.id) || handPassesFor(row)) return [];
+    rows.add(row.id);
+    delete row.bar;
+    return [row];
+  });
+  if (hand.length) world.hand = hand;
   return menuBytes(world) > MENU_LIMITS.bytes ? null : world;
 }
 function menuBytes(world) {
@@ -8424,6 +8476,16 @@ var ITEM_LIMITS = {
 var HEX2 = /^#[0-9a-f]{6}$/;
 var PLAIN = /^[a-z][a-z0-9-]{0,23}$/;
 var ITEM_BEHAVIORS = ["holdable", "sittable", "touchable", "readable", "wearable"];
+var canBeWorn = (item) => item.behaviors.includes("wearable") && item.fits.includes("head");
+var HAT_BUDGET = {
+  bytes: 1e5,
+  triangles: 800,
+  meshes: 8,
+  materials: ITEM_LIMITS.tints,
+  texture: 0,
+  joints: 0,
+  morphs: 0
+};
 var ITEM_FITS = ["place", "head", "back", "hand-left", "hand-right", "side"];
 var ITEM_MOMENTS = ["idle", "touch", "held", "move", "use"];
 var NAME3 = /^[a-z0-9][a-z0-9-]{0,63}$/;
@@ -8775,6 +8837,21 @@ function parseTints(text2) {
     out[slot] = `#${color}`;
   }
   return out;
+}
+function buildWear(item, tints = {}) {
+  const coordinate2 = itemCoordinate(item);
+  if (!coordinate2) return "wear:";
+  const chosen = buildTints(tints);
+  return chosen === "tint:" ? `wear:${coordinate2}` : `wear:${coordinate2} ${chosen}`;
+}
+function parseWear(text2) {
+  if (typeof text2 !== "string" || !text2.startsWith("wear:") || text2.length > 300) return null;
+  const [said2, colours, ...more] = text2.slice(5).split(" ");
+  if (more.length) return null;
+  const item = itemCoordinate(said2);
+  if (said2 && !item) return null;
+  const tints = colours === void 0 ? {} : parseTints(colours);
+  return tints && (item || !colours) ? { item, tints } : null;
 }
 var HEALTH = {
   /** How much someone has when nothing has reached them. */
@@ -10046,6 +10123,7 @@ export {
   ENTRY_PLACES_LEAST,
   ENTRY_PLACES_ROOMS,
   ENTRY_RING,
+  FACE_EMOJI_MS,
   FILE_HOSTS,
   FILE_HOST_LIMITS,
   FILE_HOST_LIST_KIND,
@@ -10056,6 +10134,7 @@ export {
   FRESH_HEADER,
   GRAVITY,
   HANDOFF_PROTOCOL,
+  HAT_BUDGET,
   HEALTH,
   HEX2 as HEX,
   HOME_CAPABILITY,
@@ -10097,6 +10176,7 @@ export {
   LOOK_RANGE,
   MENU_CARD_PICTURE,
   MENU_FILE_KINDS,
+  MENU_HAND_REFUSED,
   MENU_KEYS,
   MENU_LIMITS,
   MENU_MAKING_MS,
@@ -10215,9 +10295,11 @@ export {
   buildState,
   buildTints,
   buildWayUrl,
+  buildWear,
   buildWorldEvent,
   buildWorldGrant,
   builtMark,
+  canBeWorn,
   categoryWords,
   changeBag,
   changeFollows,
@@ -10282,6 +10364,7 @@ export {
   deviceOriginCovers,
   doorFor,
   doorPictureOwed,
+  emojiOnly,
   encodeArrival,
   encodeLook,
   encodeNaddr,
@@ -10394,6 +10477,7 @@ export {
   parseSpeechControl,
   parseState,
   parseTints,
+  parseWear,
   parseWorldEvent,
   pickDiscovered,
   pickEntryPlace,

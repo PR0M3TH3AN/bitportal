@@ -3,12 +3,12 @@ import {
 } from "./shared-EGXGKKYY.js";
 import {
   visitorsOwnRow
-} from "./shared-GRUW3ZSJ.js";
+} from "./shared-PDSQRHLN.js";
 import {
   KIT_QUESTION_TABS,
   SUMMON_KEY,
   loadPicture
-} from "./shared-77AA37LN.js";
+} from "./shared-NAPM2ZDK.js";
 import {
   changeSettings,
   currentSettings,
@@ -202,11 +202,21 @@ function describeWorld(view, state = {}, help = "", own = false) {
       // client's own rows, which it draws itself inside this tab.
       // Not the visitor's own rows, and not a bar that is moved along: no word of these carries one.
       rows: s.items.filter((i) => !(s.id === "travel" && !own && VISITORS_ROWS.includes(i.id)) && !kits(i.id) && i.kind !== "slider").map((i) => rowOf(i, onBar.has(i.id)))
-    })).filter((s) => s.rows.length > 0 || s.card || s.id === "help" && about)
+    })).filter((s) => s.rows.length > 0 || s.card || s.id === "help" && about),
+    // What is in the visitor's hand does on a press ("Fire", "Reload"): the keys that lead the world's own bar. They
+    // stand in the Bag, the visitor's own tab, which is never said upward: so they go up as rows of no tab, and lead
+    // the client's bar as they lead the world's (core `MenuWorld.hand`). None on a touch screen, where the world
+    // draws them under the thumb.
+    ...(() => {
+      const hand = view.hotbar.filter((i) => i.lead && i.kind === "button").slice(0, MENU_LIMITS.hand);
+      return hand.length ? { hand: hand.map((i) => rowOf(i, false)) } : {};
+    })()
   };
 }
 var nameless = (file) => typeof file.name === "string" ? file.slice(0, file.size, file.type) : file;
-var rowsOf = (world) => new Map(world.sections.flatMap((s) => s.rows.map((r) => [r.id, { kind: r.kind, accept: r.accept ?? [] }])));
+var rowsOf = (world) => new Map(
+  [...world.sections.flatMap((s) => s.rows), ...world.hand ?? []].map((r) => [r.id, { kind: r.kind, accept: r.accept ?? [] }])
+);
 function portAbove(controls, opts = {}) {
   const above = opts.above ?? { framed, sinceHere, say: sayToClient, hear: hearClientMenu };
   const keys = opts.keys ?? (typeof window === "undefined" ? null : window);

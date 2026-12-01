@@ -18,5 +18,12 @@ export declare function onPicturesChange(cb: () => void): () => void;
  * visitor has pictures turned off. Asked for once for each address.
  */
 export declare function loadPicture(address: unknown): Promise<HTMLCanvasElement | null>;
+/**
+ * Someone's picture as a screen of lit dots would show it: cropped from its middle to fill `width` by `height`, one
+ * pixel to a dot (a profile picture on the Docent's face, 24 by 24; a banner on its chest, 36 by 24). The same
+ * fetch, under the same rules, as `loadPicture`: only an https address, nothing of the visitor's sent, its type and
+ * size checked, and nothing for a visitor who turned pictures off. Asked for once for each address and size.
+ */
+export declare function loadPictureDots(address: unknown, width: number, height: number): Promise<HTMLCanvasElement | null>;
 /** For tests: forget what was loaded and what was chosen. */
 export declare function resetPictures(): void;

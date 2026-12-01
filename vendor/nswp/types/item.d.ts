@@ -82,6 +82,27 @@ export interface ItemDoes {
  */
 export declare const ITEM_BEHAVIORS: readonly ["holdable", "sittable", "touchable", "readable", "wearable"];
 export type ItemBehavior = (typeof ITEM_BEHAVIORS)[number];
+/**
+ * A hat: an item whose `behavior` is `wearable` and which `fits` the `head` (protocol/17-items.md, "Worn things").
+ * Worn one at a time, at the Docent's head, in place of its look's own accessory.
+ */
+export declare const canBeWorn: (item: Pick<Item, "behaviors" | "fits">) => boolean;
+/**
+ * What a worn thing's model may have: far less than a held thing's, since everyone in a crowd wears one, and it is
+ * on every head someone sees. From the artist's twelve hats (5 to 24 KB, 48 to 570 triangles, two or three
+ * materials, no pictures): about four times the largest. A material to a colour its wearer may choose
+ * (`ITEM_LIMITS.tints`), no picture, no skeleton and no morphs. A hat over this is not worn, and is never drawn
+ * made simpler: a plain line says why.
+ */
+export declare const HAT_BUDGET: {
+    readonly bytes: 100000;
+    readonly triangles: 800;
+    readonly meshes: 8;
+    readonly materials: 4;
+    readonly texture: 0;
+    readonly joints: 0;
+    readonly morphs: 0;
+};
 /** Where an item may go: placed in a room, or on one of a person's attachment points. */
 export declare const ITEM_FITS: readonly ["place", "head", "back", "hand-left", "hand-right", "side"];
 export type ItemFit = (typeof ITEM_FITS)[number];

@@ -36,6 +36,8 @@ export declare const MENU_LIMITS: {
     readonly bytes: 65536;
     /** Tabs of its own a world may add. */
     readonly ownTabs: 2;
+    /** Rows in `hand`: what is in the visitor's hand does on its first and second press. */
+    readonly hand: 2;
     /** Characters in words shown for a moment. */
     readonly say: 200;
     /** Characters of text a `copy` row carries. */
@@ -234,6 +236,13 @@ export interface MenuWorld {
         words: string;
     } | null;
     sections: MenuSection[];
+    /**
+     * What the thing in the visitor's hand does now, its first and second press ("Fire", "Reload"; protocol/17-items.md,
+     * "Pressing it"): buttons, two at most, which lead the client's bar as they lead the world's own. They are rows of
+     * no tab, since the Bag they stand in is the visitor's own and no world fills it. Pressed by id, as any row is.
+     * Left out while nothing in hand does anything, and on a touch screen, where the world draws them under the thumb.
+     */
+    hand?: MenuRow[];
 }
 export interface MenuReadOptions {
     /**
@@ -261,6 +270,15 @@ export declare function menuFileName(name: unknown): string | undefined;
  * one of `MENU_SAVE_TYPES`, or null.
  */
 export declare function menuSaveType(type: unknown): MenuSaveType | null;
+/**
+ * What a row of `hand` may never carry: the icons of a client's own keys (its Home, and its menu's mark) and the
+ * word "home". A world's two rows lead the client's bar, ahead of the client's own keys, so none of them may look
+ * like one. A client also refuses one that carries its own name or the icon or words of any key of its own.
+ */
+export declare const MENU_HAND_REFUSED: {
+    readonly icons: readonly ["home", "menu"];
+    readonly words: readonly ["home"];
+};
 /**
  * A world's description as a client keeps it: everything unknown, over a limit or not the world's to say left
  * out. Null if it isn't a description at all, or is over the limit on its size once read. Never throws.

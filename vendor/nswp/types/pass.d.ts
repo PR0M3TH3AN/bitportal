@@ -44,6 +44,8 @@ export interface RoomPassInput {
     name?: string;
     /** Where their picture is: the one in their Nostr profile. Left out unless it is an https address. */
     picture?: string;
+    /** Where their banner is: the one in their Nostr profile. By the rules of `picture`. */
+    banner?: string;
     /** A few words about themselves, from their Nostr profile. Cleaned and cut short; left out when nothing is left. */
     about?: string;
     createdAt?: number;
@@ -76,6 +78,8 @@ export interface VerifiedPass {
     name: string;
     /** Where their picture is, or "" for none. It is theirs because their own key signed it; what is there is not checked. */
     picture: string;
+    /** Where their banner is, or "" for none: by the rules of `picture`, and shown on the Docent's chest. */
+    banner: string;
     /** What they wrote about themselves, cleaned, or "" for none. Their own words, not a fact. */
     about: string;
     expiresAt: number;

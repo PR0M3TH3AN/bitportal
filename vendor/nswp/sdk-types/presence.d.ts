@@ -117,6 +117,13 @@ export interface PresenceOptions {
      */
     figure?: "docent" | "simple";
     /**
+     * Whether people's pictures are shown on the Docents' faces and chests here: their profile picture on the eye, their
+     * banner on the chest. Left out, they are, for a visitor who sees pictures at all; false, every face is the one
+     * their mark chooses and every chest their mark, for everyone here. The visitor's own switch still turns pictures off
+     * for them anywhere.
+     */
+    pictures?: boolean;
+    /**
      * What this world draws of people's own models (protocol/05-looks.md, "A model of your own"): its manifest's
      * `avatar`, as `parseManifest` reads it. Asked each time it matters. Left out, or with no `vrm` or `glb` in its
      * `formats`, everyone is drawn as their simple look, as before; with `dress: "own"`, too, since the world dresses
@@ -158,6 +165,13 @@ export interface AvatarInfo {
     steps: number;
     /** How their Docent stands now (`docentStance`): for tests. Null for the simple figure. */
     stance: ReturnType<typeof docentStance>;
+    /** What their Docent's screens show now (`DocentFigure.showing`): for tests. Null for the simple figure. */
+    screens: {
+        face: "picture" | "set";
+        chest: "banner" | "mark" | "designation";
+    } | null;
+    /** The emoji their Docent's eye shows now (written alone in the room, or set with `/face`), or "": for tests. */
+    faceEmoji: string;
     /** True until their pass has checked out. */
     guest: boolean;
     /** The identity key behind them, if proven. */
@@ -228,6 +242,18 @@ export interface Presence {
     setTints(tints: Record<string, string>): void;
     /** The colours chosen for what is in hand now. */
     readonly tints: Record<string, string>;
+    /** The hat this visitor wears on their head, by its coordinate, or "". */
+    readonly wearing: string;
+    /**
+     * Put a hat on, in the colours they chose for it, or take it off with "" (protocol/17-items.md, "Worn things").
+     * One at a time: another takes the place of the one worn. The same hat again only recolours it. It is drawn on
+     * their Docent for the others, in place of their look's accessory, and said to the room. Refused, with a few words
+     * why, where the world has no items, the thing isn't a hat, or its file is over a hat's limits.
+     */
+    setWearing(item: string, tints?: Record<string, string>): Promise<{
+        ok: boolean;
+        said: string;
+    }>;
     /**
      * Items in play (play.ts): what the item in hand does on a press, the things sent out, and how this visitor is.
      * Null in a world that draws no items.
@@ -251,6 +277,18 @@ export interface Presence {
     isItemsMuted(pubkey: string): boolean;
     /** What this world does with items: "none", "allowed" or "play". */
     readonly itemsRule: string;
+    /**
+     * How this visitor's own Docent shows them to the others, for a selfie or a mirror: their picture and banner as their
+     * pass says (in a room), and the emoji they set on their face. Null where this world draws people as the simple
+     * figure, or the Docent's file couldn't be had.
+     */
+    selfDocent(): {
+        picture?: string;
+        banner?: string;
+        face?: string;
+        wearing?: string;
+        hat?: () => THREE.Object3D | null;
+    } | null;
     /** How this visitor looks to the others: for a selfie, or a mirror. */
     selfLook(): Member["look"] | string;
     /** Show for a few seconds where one member is: a column of light over their head. */

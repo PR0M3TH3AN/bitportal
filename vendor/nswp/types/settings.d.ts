@@ -10,6 +10,16 @@ export interface HeldThrough {
     /** The SHA-256 of the item's script, if it was running: they had been told about it, and let it. */
     script?: string;
 }
+/**
+ * What a visitor wore on their head as they left a world (protocol/17-items.md, "Worn things"): which hat, and in
+ * which colours. A hat runs no logic of its own, so there is nothing more to say of it.
+ */
+export interface WornThrough {
+    /** The hat's address: `37303:<its maker>:<its name>`. */
+    item: string;
+    /** The colours they chose for it, by slot. */
+    tints?: Record<string, string>;
+}
 /** What goes with a visitor. Every part is optional: what isn't said is the next world's to decide. */
 export interface TravelSettings {
     /** Their volumes, each from 0 to 1, and whether everything is off. */
@@ -96,6 +106,12 @@ export interface TravelSettings {
      * runs unasked only if it is the very script the link names. Anything else is as if nothing had been said.
      */
     holding?: HeldThrough | "";
+    /**
+     * What they wore on their head, so that they wear it in the next world too; or `""`, when they took it off
+     * themselves. Taken up as `holding` is, and only as far: worn only if it is in their own bag, as they signed it,
+     * where the next world draws items and lets them wear it.
+     */
+    wearing?: WornThrough | "";
 }
 /** The most tabs of the menu a visitor may keep on their bar. */
 export declare const PINS_MOST = 4;

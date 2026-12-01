@@ -31,9 +31,23 @@ export interface PictureOptions {
  * held only for the one drawing: its own frames go on as the file is made.
  */
 export declare function takePicture(renderer: THREE.WebGLRenderer, scene: THREE.Scene, camera: THREE.PerspectiveCamera, opts?: PictureOptions): Promise<Blob>;
+/** The visitor as their own Docent shows them (`Presence.selfDocent`): their picture, banner and `/face` emoji, where they have them. */
+export interface SelfDocent {
+    picture?: string;
+    banner?: string;
+    face?: string;
+    /** The hat they wear, by its coordinate, and a copy of it to put on for the picture. */
+    wearing?: string;
+    hat?: () => THREE.Object3D | null;
+}
 export interface SelfieOptions extends PictureOptions {
     /** How far in front of the visitor the camera is held, in metres. Default 1.7. */
     reach?: number;
+    /**
+     * Draw them as their Docent, as the others in the world see them: its eye their picture (or the emoji they set),
+     * its chest their banner. Left out, or where the Docent's file can't be had, the simple figure of their look.
+     */
+    docent?: SelfDocent | null;
 }
 /**
  * A picture of the visitor, from a camera held out in front of them and
@@ -75,6 +89,8 @@ export interface CameraOptions {
      * figure of their own for this visit.
      */
     look?: () => Look | string;
+    /** How their own Docent shows them, for selfies, where this world draws people as the Docent (`Presence.selfDocent`); null for the simple figure. */
+    docent?: () => SelfDocent | null;
     /** Tell the room a clip is being recorded, and when it stops. Usually `presence.setRecording`. */
     recording?: (on: boolean) => void;
     /** Things in the scene to leave out of every picture: the headset console, a pointer. */

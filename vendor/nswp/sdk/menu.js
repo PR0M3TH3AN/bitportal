@@ -7,10 +7,10 @@ import {
   mountMenu,
   portHere,
   sheetOf
-} from "./shared-PUXBGIWG.js";
+} from "./shared-KV2TIFCF.js";
 import {
   ICONS
-} from "./shared-AHPLOL6L.js";
+} from "./shared-46FLWNJI.js";
 import {
   helpWords
 } from "./shared-EGXGKKYY.js";
@@ -22,11 +22,11 @@ import {
   deskMovingSwitch,
   modelsSwitch,
   picturesSwitch
-} from "./shared-GRUW3ZSJ.js";
+} from "./shared-PDSQRHLN.js";
 import {
   STANDARD_TABS,
   standardTab
-} from "./shared-77AA37LN.js";
+} from "./shared-NAPM2ZDK.js";
 import {
   fullscreenAction,
   watchEscape
@@ -114,8 +114,17 @@ function mergeView(base, world, from) {
     else own.push(section);
   }
   ;
+  const ownKeys = base.hotbar.filter((i) => !i.kept);
+  const ownIcons = new Set(ownKeys.flatMap((i) => i.icon ? [i.icon] : []));
+  const ownWords = [base.title, ...ownKeys.flatMap((i) => [i.label, i.short])].map((w) => w.trim()).filter((w) => w.length >= 2);
+  const says = (text, word) => new RegExp(`(^|[^\\p{L}\\p{N}])${word.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}($|[^\\p{L}\\p{N}])`, "iu").test(text);
+  const passesForOwn = (row) => !!row.icon && ownIcons.has(row.icon) || [row.label, row.short ?? ""].some((text) => ownWords.some((word) => says(text, word)));
+  const hand = (world.hand ?? []).filter((row) => !passesForOwn(row)).map((row) => itemOf(row, from.pictures?.get(row.id), world.title || from.address));
+  sections.find((s) => s.id === "bag")?.items.unshift(...hand);
   const shown = [...sections.map((s, i) => ({ s, i })).sort((a, b) => order(a.s.id) - order(b.s.id) || a.i - b.i).map((x) => x.s), ...own];
-  const bar = [...[...base.hotbar.filter((i) => !i.kept), ...onBar].slice(0, BAR_MOST), ...base.hotbar.filter((i) => i.kept)];
+  const placeKeys = base.hotbar.filter((i) => !i.kept);
+  const room = Math.max(0, BAR_MOST - hand.length - placeKeys.length);
+  const bar = [...hand, ...placeKeys, ...onBar.slice(0, room), ...base.hotbar.filter((i) => i.kept)];
   const keyOf = new Map(bar.map((item, i) => [item.id, String(i + 1)]));
   for (const s of shown) s.items = s.items.map((item) => ({ ...item, key: keyOf.get(item.id) ?? "" }));
   return {
@@ -410,7 +419,7 @@ function portBelow(frame, opts) {
     if (!world || !id.startsWith(WORLDS)) return null;
     const rowId = id.slice(WORLDS.length);
     for (const s of world.sections) for (const row of s.rows) if (row.id === rowId) return row;
-    return null;
+    return world.hand?.find((row) => row.id === rowId) ?? null;
   };
   const host = () => {
     try {

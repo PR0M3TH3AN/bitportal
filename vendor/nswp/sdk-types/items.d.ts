@@ -18,7 +18,7 @@
  * Fetching a model tells the place that keeps it the visitor's address, as fetching a picture does. A visitor
  * who would rather not has one switch for all items (`showsItems`).
  */
-import { type Item } from "@nswp/core";
+import { type GlbCount, type Item } from "@nswp/core";
 import * as THREE from "three";
 import { type ItemStore, type ItemStoreOptions } from "./item-store.js";
 export { forgetItemsSwitch, ITEM_BUDGET, onItemsChange, setShowsItems, showsItems } from "./item-store.js";
@@ -35,7 +35,24 @@ export interface Items extends ItemStore {
     clips(item: Item): THREE.AnimationClip[];
     /** Something to draw for one of the things an item sends out: checked and counted like its model, or a marker. */
     sent(item: Item, name: string, tints?: Record<string, string>): Promise<THREE.Object3D>;
+    /**
+     * A hat as it is worn (protocol/17-items.md, "Worn things"): its own model, read against the hat's limits
+     * (`HAT_BUDGET`) and left exactly as its maker placed it, its origin on the wearer's head, with its clips. Where it
+     * can't be worn, a plain line says why: a hat is never drawn as a marker, nor made simpler.
+     */
+    worn(item: Item, tints?: Record<string, string>): Promise<Worn>;
 }
+/** A hat ready to wear, or why it isn't. */
+export type Worn = {
+    ok: true;
+    model: THREE.Object3D;
+    clips: THREE.AnimationClip[];
+} | {
+    ok: false;
+    said: string;
+};
+/** Why a hat's file is over the hat's limits, in a few plain words: "1,200 triangles of 800 at most". */
+export declare function overHatLimits(bytes: number, count: GlbCount): string;
 /**
  * Colour the parts of a drawn item that its holder may choose (protocol/17-items.md, "A holder's own colours"):
  * every material named `tint:<slot>` takes the colour chosen for that tint, or the one its maker gave it. A part

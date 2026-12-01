@@ -27,7 +27,11 @@ export declare const WORLDS = "world:";
  *   are the world's to say.
  * - A tab every place has keeps the client's name and icon for it, and the client's rows come first in it.
  * - A tab of the world's own stands after every other, and carries the world's name.
- * - The bar is the client's keys, then the world's while there is room; the visitor's pinned tabs follow.
+ * - The bar: what is in the visitor's hand does first (`hand`, "Fire" and "Reload"), since it is what they are
+ *   doing; then the client's own keys (Home); then the world's keys while there are fewer than six in all; then the
+ *   things the visitor keeps there (`kept`). When it is full, the world's keys are what is left off, last first.
+ *   Nothing in the hand, of the client's or kept is left off: the bar scrolls past the screen's edge instead. The
+ *   visitor's pinned tabs follow.
  * - The look is the visitor's own. A world's colour doesn't tint the menu.
  */
 export declare function mergeView(base: UiView, world: MenuWorld | null, from: {

@@ -14,6 +14,7 @@ import {
   OWN_PAGE_WORDS,
   PANEL_LIMITS,
   PANEL_LOOKS,
+  PERSON_FACES,
   PORTAL_WATER,
   TAP_MS,
   VR_WAY_TABS,
@@ -75,6 +76,7 @@ import {
   onHereAs,
   ordinal,
   outOfVr,
+  overHatLimits,
   paintHealth,
   panoramaTexture,
   readPad,
@@ -102,7 +104,7 @@ import {
   worldSaves,
   worldSigner,
   youCard
-} from "./shared-S3XF2G27.js";
+} from "./shared-2SD5WD7J.js";
 import {
   addDoorControls,
   vouchedWords
@@ -122,7 +124,7 @@ import {
   createSounds,
   saveFile
 } from "./shared-IST3OA7V.js";
-import "./shared-AHPLOL6L.js";
+import "./shared-46FLWNJI.js";
 import {
   DOUBLE_TAP,
   DRAG_LOOK,
@@ -158,15 +160,16 @@ import {
   strideOf,
   visitorFov,
   watchFov
-} from "./shared-GRUW3ZSJ.js";
+} from "./shared-PDSQRHLN.js";
 import {
   PICTURE_LIMITS,
   createControls,
   loadPicture,
+  loadPictureDots,
   onPicturesChange,
   setShowsPictures,
   showsPictures
-} from "./shared-77AA37LN.js";
+} from "./shared-NAPM2ZDK.js";
 import {
   FROM_YOUR_PHONE,
   ITEM_BUDGET,
@@ -179,7 +182,7 @@ import {
   scriptAllowed,
   setShowsItems,
   showsItems
-} from "./shared-UCXNZBLT.js";
+} from "./shared-6NDAB2HV.js";
 import {
   askOwn,
   askWell,
@@ -240,6 +243,7 @@ export {
   PANEL_LIMITS,
   PANEL_LOOKS,
   PATH_MOST,
+  PERSON_FACES,
   PICTURE_LIMITS,
   PITCH_LIMIT,
   PORTAL_WATER,
@@ -341,6 +345,7 @@ export {
   learnFrom,
   levelled,
   loadPicture,
+  loadPictureDots,
   lookAfter,
   lookScale,
   mayHold,
@@ -351,6 +356,7 @@ export {
   onPicturesChange,
   ordinal,
   outOfVr,
+  overHatLimits,
   paintHealth,
   panoramaTexture,
   prefersFullscreen,

@@ -2303,6 +2303,7 @@ import {
   buildSignal,
   CHAT_LIMITS,
   createChatGate,
+  emojiOnly,
   parseSay,
   ROOM_RELAYS,
   getPublicKey,
@@ -2328,6 +2329,9 @@ import {
   verifyRoomPass,
   createRate,
   itemCoordinate,
+  buildTints,
+  buildWear,
+  parseWear,
   AVATAR_KIND,
   LOOK_NOTE_LIMIT,
   readLookModel,
@@ -2370,6 +2374,7 @@ var hexToBytes3 = (hex) => {
   return Uint8Array.from(hex.match(/../g).map((b) => parseInt(b, 16)));
 };
 var AVATAR_EVERY_MS = 3e3;
+var FACE_EVERY_MS = 2e3;
 function modelOf(note, author) {
   if (!verifyEvent(note) || note.kind !== AVATAR_KIND || note.pubkey !== author) return void 0;
   return readLookModel(note) ?? void 0;
@@ -2430,6 +2435,8 @@ var RoomSession = class {
     identity: /* @__PURE__ */ new Set(),
     recording: /* @__PURE__ */ new Set(),
     holding: /* @__PURE__ */ new Set(),
+    wearing: /* @__PURE__ */ new Set(),
+    face: /* @__PURE__ */ new Set(),
     play: /* @__PURE__ */ new Set(),
     screen: /* @__PURE__ */ new Set(),
     video: /* @__PURE__ */ new Set(),
@@ -2461,6 +2468,10 @@ var RoomSession = class {
   avatar = null;
   /** The item this visitor says they are holding, by its coordinate, or "". */
   held = "";
+  /** The emoji this visitor shows on their face until they change it, or "". */
+  face = "";
+  /** What this visitor wears on their head, as it is said ("wear:…"), or "" for nothing said yet. */
+  worn = "";
   /** The colours this visitor chose for what they hold, as they are said ("tint:…"), or "". */
   tints = "";
   passUntil = 0;
@@ -2514,7 +2525,7 @@ var RoomSession = class {
     const mine = opts.look ? decodeLook(opts.look) : null;
     this.look = mine?.ok ? opts.look : null;
     this.self = { pubkey, guest: true, name: guestName(pubkey), color: guestColor(pubkey), look: generatedLook(pubkey), recording: false };
-    if (proven) Object.assign(this.self, { guest: false, identity: proven.pubkey, name: proven.name || (proven.guest ? guestName(proven.pubkey) : shortNpub(proven.pubkey)), ...proven.guest ? { guestAccount: true } : {}, ...proven.picture ? { picture: proven.picture } : {}, ...proven.about ? { about: proven.about } : {} });
+    if (proven) Object.assign(this.self, { guest: false, identity: proven.pubkey, name: proven.name || (proven.guest ? guestName(proven.pubkey) : shortNpub(proven.pubkey)), ...proven.guest ? { guestAccount: true } : {}, ...proven.picture ? { picture: proven.picture } : {}, ...proven.banner ? { banner: proven.banner } : {}, ...proven.about ? { about: proven.about } : {} });
     this.self.look = seenLook(this.self, mine?.ok ? mine.value : void 0);
     if (proven && opts.avatar) {
       const text = JSON.stringify(opts.avatar);
@@ -2818,7 +2829,24 @@ var RoomSession = class {
           }
         } else if (e.data.startsWith("id:")) this.checkPass(peer, e.data.slice(3));
         else if (e.data.startsWith("device:")) this.takeGrant(peer, e.data.slice(7));
-        else if (e.data.startsWith("hold:")) {
+        else if (e.data.startsWith("face:")) {
+          const emoji = emojiOnly(e.data.slice(5))?.[0] ?? "";
+          const now = Date.now();
+          if ((peer.member.face ?? "") !== emoji && now - (peer.faceAt ?? -FACE_EVERY_MS) >= FACE_EVERY_MS) {
+            peer.faceAt = now;
+            if (emoji) peer.member.face = emoji;
+            else delete peer.member.face;
+            this.emit("face", peer.member, emoji);
+          }
+        } else if (e.data.startsWith("wear:")) {
+          const worn = parseWear(e.data);
+          const was = peer.member.wearing;
+          if (worn && (worn.item !== (was?.item ?? "") || buildTints(worn.tints) !== buildTints(was?.tints ?? {}))) {
+            if (worn.item) peer.member.wearing = worn;
+            else delete peer.member.wearing;
+            this.emit("wearing", peer.member, worn);
+          }
+        } else if (e.data.startsWith("hold:")) {
           const item = itemCoordinate(e.data.slice(5));
           if ((peer.member.holding ?? "") !== item) {
             if (item) peer.member.holding = item;
@@ -2906,6 +2934,8 @@ var RoomSession = class {
     }
     if (checked.value.picture) peer.member.picture = checked.value.picture;
     else delete peer.member.picture;
+    if (checked.value.banner) peer.member.banner = checked.value.banner;
+    else delete peer.member.banner;
     if (checked.value.about) peer.member.about = checked.value.about;
     else delete peer.member.about;
     this.emit("identity", peer.member);
@@ -2923,6 +2953,7 @@ var RoomSession = class {
       delete peer.shown;
       delete peer.member.identity;
       delete peer.member.picture;
+      delete peer.member.banner;
       delete peer.member.about;
       delete peer.member.guestAccount;
       delete peer.member.device;
@@ -2934,6 +2965,7 @@ var RoomSession = class {
       this.pass = null;
       delete this.self.identity;
       delete this.self.picture;
+      delete this.self.banner;
       delete this.self.about;
       delete this.self.model;
       delete this.self.guestAccount;
@@ -2962,6 +2994,7 @@ var RoomSession = class {
       delete peer.passUntil;
       delete peer.member.identity;
       delete peer.member.picture;
+      delete peer.member.banner;
       delete peer.member.about;
       delete peer.member.guestAccount;
       delete peer.member.device;
@@ -3000,7 +3033,7 @@ var RoomSession = class {
    * over the first seconds.
    */
   introduce(ch) {
-    if (!this.look && !this.pass && !this.held) return;
+    if (!this.look && !this.pass && !this.held && !this.face && !this.worn) return;
     const avatar = this.pass ? this.avatar : null;
     let left = 4;
     const say = () => {
@@ -3012,6 +3045,8 @@ var RoomSession = class {
         if (avatar) ch.send(`avatar:${avatar}`);
         if (this.held) ch.send(`hold:${this.held}`);
         if (this.held && this.tints) ch.send(this.tints);
+        if (this.face) ch.send(`face:${this.face}`);
+        if (this.worn && this.worn !== "wear:") ch.send(this.worn);
       } catch {
       }
       if (--left > 0) setTimeout(say, 1500);
@@ -3251,6 +3286,44 @@ var RoomSession = class {
         } catch {
         }
       }
+      if (--left > 0) setTimeout(say, 700);
+    };
+    say();
+  }
+  /**
+   * Say what this visitor wears on their head, and in which colours, or "" for nothing (protocol/17-items.md, "Worn
+   * things"). The others are told its coordinate and its colours and nothing else: each fetches and checks the hat
+   * for themselves, or draws none.
+   */
+  setWearing(item, tints = {}) {
+    const next = buildWear(item, tints);
+    if (next === this.worn || next === "wear:" && !this.worn) return;
+    this.worn = next;
+    const said = parseWear(next);
+    if (said?.item) this.self.wearing = said;
+    else delete this.self.wearing;
+    let left = 3;
+    const say = () => {
+      if (this.closed || this.worn !== next) return;
+      this.tellAll(next);
+      if (--left > 0) setTimeout(say, 700);
+    };
+    say();
+  }
+  /**
+   * Show an emoji on this visitor's face until they change it (the chat's `/face`), or "" to clear it. The others are
+   * told the emoji and nothing else, now and as anyone comes in later. Anything that isn't one emoji is "".
+   */
+  setFace(emoji) {
+    const next = emojiOnly(emoji)?.[0] ?? "";
+    if (next === this.face) return;
+    this.face = next;
+    if (next) this.self.face = next;
+    else delete this.self.face;
+    let left = 3;
+    const say = () => {
+      if (this.closed || this.face !== next) return;
+      this.tellAll(`face:${next}`);
       if (--left > 0) setTimeout(say, 700);
     };
     say();
@@ -3972,7 +4045,7 @@ function createItemStore(opts = {}) {
 }
 
 // packages/sdk/src/hold.ts
-import { cleanItemsRule } from "@nswp/core";
+import { canBeWorn, cleanItemsRule } from "@nswp/core";
 var SCRIPT_KEPT = "nswp:item-scripts";
 function scriptAllowed(sha2562) {
   try {
@@ -4003,6 +4076,16 @@ function mayHold(described, o) {
     }
     allowScript(described.script.sha256);
   }
+  return { ok: true };
+}
+function mayWear(described, o) {
+  if (cleanItemsRule(o.rule) === "none") return { ok: false, said: "Nothing carried is drawn or worn in this place." };
+  if (!showsItems()) return { ok: false, said: "You have items turned off. Turn them on to wear one." };
+  if (!described) return { ok: false, said: "That item's description couldn't be found." };
+  if (!canBeWorn(described)) return { ok: false, said: `${described.title} isn't something to wear.` };
+  if (o.guest && o.guestItems === false) return { ok: false, said: "Guests can't use items in this world. Secure your account to use them here." };
+  if (o.guest && !described.guests) return { ok: false, said: `${described.title} isn't for guests. Secure your account to use it.` };
+  if (described.use === "granted") return { ok: false, said: `${described.title} has to be granted by its maker, which can't be checked here yet.` };
   return { ok: true };
 }
 
@@ -4235,7 +4318,7 @@ function createBag(opts) {
 }
 
 // packages/sdk/src/bagging.ts
-import { cleanSettings, decodeNaddr, ITEM_KIND as ITEM_KIND2, itemCoordinate as itemCoordinate4, PINNED_ITEMS_MOST, TINT_PALETTE } from "@nswp/core";
+import { canBeWorn as canBeWorn2, cleanSettings, decodeNaddr, ITEM_KIND as ITEM_KIND2, itemCoordinate as itemCoordinate4, PINNED_ITEMS_MOST, TINT_PALETTE } from "@nswp/core";
 var HELD_KEY = "nswp:holding";
 function keptHolding() {
   try {
@@ -4243,6 +4326,21 @@ function keptHolding() {
     return kept ? cleanSettings({ holding: JSON.parse(kept) }).holding : void 0;
   } catch {
     return void 0;
+  }
+}
+var WORN_KEY = "nswp:wearing";
+function keptWearing() {
+  try {
+    const kept = globalThis.localStorage?.getItem(WORN_KEY);
+    return kept ? cleanSettings({ wearing: JSON.parse(kept) }).wearing : void 0;
+  } catch {
+    return void 0;
+  }
+}
+function keepWearing(worn) {
+  try {
+    globalThis.localStorage?.setItem(WORN_KEY, JSON.stringify(worn));
+  } catch {
   }
 }
 var PINNED_KEY = "nswp:bag:pinned";
@@ -4297,6 +4395,12 @@ function addBagControls(controls, opts) {
     return described && previews && showsItems() ? previews.still(described, bag.tints(item)) : null;
   };
   const titleOf = (item) => items.known(item)?.title ?? item.split(":")[2] ?? "an item";
+  const wearing = () => opts.wearing?.() ?? "";
+  const isHat = (item) => {
+    const described = items.known(item);
+    return !!opts.wear && !!described && canBeWorn2(described);
+  };
+  const inUse = (item) => opts.holding() === item || !!item && wearing() === item;
   const change = (item, adding) => {
     const now = async () => {
       const done = await (adding ? bag.add(item, titleOf(item)) : bag.remove(item, titleOf(item)));
@@ -4323,6 +4427,26 @@ function addBagControls(controls, opts) {
     asking = !done.ok && /Press Hold again/.test(done.said) ? item : "";
     return { ok: done.ok, said: wasOff ? `Items are on for you again, here and in the next world. ${done.said}` : done.said };
   };
+  const wearIt = async (item) => {
+    const wasOff = !showsItems();
+    if (wasOff) setShowsItems(true);
+    puttingOn = item;
+    tookOff = false;
+    refresh();
+    let done;
+    try {
+      done = await opts.wear(item, bag.tints(item));
+    } catch {
+      done = { ok: false, said: "That couldn't be put on just now." };
+    }
+    puttingOn = "";
+    return { ok: done.ok, said: wasOff ? `Items are on for you again, here and in the next world. ${done.said}` : done.said };
+  };
+  const takeOffNow = async () => {
+    tookOff = true;
+    say((await opts.wear("")).said);
+    refresh();
+  };
   const bagIt = async (item, me) => {
     if (!me) return "It isn't kept: no bag is kept on this visit.";
     if (!bag.canChange()) return "Your bag isn't changed from here: it is kept by your own client.";
@@ -4334,7 +4458,8 @@ function addBagControls(controls, opts) {
   };
   const pressThing = (item) => async () => {
     chosen = item;
-    if (taking === item) return say("It is on its way: its files are being fetched and checked.");
+    if (taking === item || puttingOn === item) return say("It is on its way: its files are being fetched and checked.");
+    if (opts.wear && wearing() === item) return takeOffNow();
     if (opts.holding() === item) {
       putAway = true;
       say((await opts.hold("")).said);
@@ -4346,8 +4471,9 @@ function addBagControls(controls, opts) {
     }
     const me = opts.me();
     const inBag = !!me && (bag.items() ?? []).includes(item);
-    const [held, bagged] = await Promise.all([holdIt(item), inBag ? Promise.resolve(null) : bagIt(item, me)]);
-    say(bagged ? `${held.said} ${bagged}` : held.said);
+    if (opts.wear && !items.known(item)) await items.describe(item);
+    const [done, bagged] = await Promise.all([isHat(item) ? wearIt(item) : holdIt(item), inBag ? Promise.resolve(null) : bagIt(item, me)]);
+    say(bagged ? `${done.said} ${bagged}` : done.said);
     refresh();
   };
   const fromCopy = async () => {
@@ -4389,6 +4515,29 @@ function addBagControls(controls, opts) {
     }
   );
   let putAway = false;
+  let tookOff = false;
+  let puttingOn = "";
+  let cameWearing = (() => {
+    const came = arrivedSettings().wearing ?? keptWearing();
+    return came && typeof came === "object" ? came : null;
+  })();
+  const wearOn = async (has) => {
+    const came = cameWearing;
+    cameWearing = null;
+    if (!came || !opts.wear || wearing() || opts.rule() === "none" || !showsItems() || !has.includes(came.item)) return;
+    const described = await items.describe(came.item);
+    if (!described || !canBeWorn2(described) || wearing()) return;
+    puttingOn = came.item;
+    refresh();
+    let done = { ok: false, said: "" };
+    try {
+      done = await opts.wear(came.item, came.tints ?? bag.tints(came.item));
+    } catch {
+    }
+    puttingOn = "";
+    if (done.ok) say(`${described.title} is still on your head.`);
+    refresh();
+  };
   let cameHolding = (() => {
     const came = arrivedSettings().holding ?? keptHolding();
     return came && typeof came === "object" ? came : null;
@@ -4412,10 +4561,14 @@ function addBagControls(controls, opts) {
     refresh();
   };
   let drawnHolding = "";
+  let drawnWearing = "";
   const refresh = () => {
     drawnHolding = opts.holding();
+    drawnWearing = wearing();
     const held = heldNow();
     if (held !== void 0) keepHolding(held);
+    const wornThrough = wornNow();
+    if (wornThrough !== void 0 && opts.wear) keepWearing(wornThrough);
     for (const id of shown2) controls.remove(id);
     shown2 = [];
     const me = opts.me();
@@ -4428,6 +4581,7 @@ function addBagControls(controls, opts) {
     const has = me ? bag.items() : null;
     const rule = opts.rule();
     if (has && cameHolding) void carryOn(has);
+    if (has && cameWearing) void wearOn(has);
     const offers = () => [...new Set((opts.offered?.() ?? []).map((i) => itemCoordinate4(i)).filter((i) => i && !(has ?? []).includes(i)))].slice(0, 12);
     const add = (...actions) => {
       for (const a of actions) shown2.push(a.id);
@@ -4440,9 +4594,9 @@ function addBagControls(controls, opts) {
         kept: true,
         icon: "save",
         picture: still(item),
-        on: () => opts.holding() === item,
+        on: () => inUse(item),
         faint: () => opts.rule() === "none",
-        label: () => `${titleOf(item)}${opts.holding() === item ? ", in your hand: press to put it away" : ""}, kept on your bar`,
+        label: () => `${titleOf(item)}${opts.holding() === item ? ", in your hand: press to put it away" : wearing() === item ? ", on your head: press to take it off" : ""}, kept on your bar`,
         short: () => titleOf(item),
         act: pressThing(item)
       });
@@ -4470,7 +4624,7 @@ function addBagControls(controls, opts) {
         const tints = bag.tints(item.id);
         return {
           title: item.title,
-          tag: opts.holding() === item.id ? "In your hand" : has?.includes(item.id) ? "In your bag" : "Offered here",
+          tag: opts.holding() === item.id ? "In your hand" : wearing() === item.id ? "On your head" : has?.includes(item.id) ? "In your bag" : "Offered here",
           proven: false,
           sub: `Made by ${item.maker.slice(0, 8)}\u2026`,
           copy: item.id,
@@ -4498,8 +4652,8 @@ function addBagControls(controls, opts) {
             picture: still(item),
             on: () => chosen === item,
             // Not theirs yet: greyed, and still theirs to take with a press.
-            faint: () => opts.holding() !== item,
-            label: () => `${titleOf(item)}${opts.holding() === item ? ", in your hand" : ""}, offered here, not in your bag${showsItems() ? "" : ": shown by its letter while items are off"}`,
+            faint: () => !inUse(item),
+            label: () => `${titleOf(item)}${opts.holding() === item ? ", in your hand" : wearing() === item ? ", on your head" : ""}, offered here, not in your bag${showsItems() ? "" : ": shown by its letter while items are off"}`,
             short: () => titleOf(item),
             act: pressThing(item)
           })
@@ -4532,6 +4686,7 @@ function addBagControls(controls, opts) {
         act: () => {
           setShowsItems(!showsItems());
           if (!showsItems() && opts.holding()) void opts.hold("");
+          if (!showsItems() && wearing()) void opts.wear?.("");
           say(showsItems() ? "Items are drawn, here and in the next world that allows them." : "No item is fetched, drawn or run for you, here or in the next world.");
           refresh();
         }
@@ -4573,11 +4728,34 @@ function addBagControls(controls, opts) {
         refresh();
       }
     });
+    const worn = wearing();
+    const takeOff = () => ({
+      id: "bag-off",
+      icon: "close",
+      tone: chosen === worn ? "primary" : "normal",
+      label: `Take ${titleOf(worn)} off`,
+      short: "Off",
+      act: () => takeOffNow()
+    });
     if (!showsItems()) itemsOn();
     const firstOfTheirs = shown2.length;
     if (chosen && has.includes(chosen)) {
       const item = chosen;
-      if (taking === item)
+      if (puttingOn === item) add({ id: "bag-taking", icon: "check", label: `Putting ${titleOf(item)} on\u2026`, act: () => say("It is on its way: its files are being fetched and checked.") });
+      else if (worn === item) add(takeOff());
+      else if (isHat(item) && rule !== "none")
+        add({
+          id: "bag-wear",
+          icon: "check",
+          tone: "primary",
+          label: `Wear ${titleOf(item)}`,
+          short: "Wear",
+          act: async () => {
+            say((await wearIt(item)).said);
+            refresh();
+          }
+        });
+      else if (taking === item)
         add({ id: "bag-taking", icon: "check", label: `Taking ${titleOf(item)} in hand\u2026`, act: () => say("It is on its way: its files are being fetched and checked.") });
       else if (holding === item) add(away());
       else if (rule === "none") {
@@ -4640,10 +4818,12 @@ function addBagControls(controls, opts) {
     } else if (chosen && offers().includes(chosen)) {
       const item = chosen;
       if (holding === item) add(away());
+      else if (worn === item) add(takeOff());
       else if (bag.canChange()) add({ id: "bag-take", icon: "save", tone: "primary", label: `Put ${titleOf(item)} in my bag`, act: () => change(item, true) });
     }
     cardActs = shown2.slice(firstOfTheirs);
     if (holding && holding !== chosen) add(away());
+    if (worn && worn !== chosen) add(takeOff());
     const listed = has.slice(0, pages * PAGE);
     for (const item of listed) if (!items.known(item)) void items.describe(item).then((found) => found && soon());
     add(
@@ -4656,7 +4836,7 @@ function addBagControls(controls, opts) {
           on: () => chosen === item,
           // In the bag (and in hand, which is in the bag): the bag in its corner.
           mark: "bag",
-          label: () => `${titleOf(item)}${opts.holding() === item ? ", in your hand" : ""}${showsItems() ? "" : ": shown by its letter while items are off"}`,
+          label: () => `${titleOf(item)}${opts.holding() === item ? ", in your hand" : wearing() === item ? ", on your head" : ""}${showsItems() ? "" : ": shown by its letter while items are off"}`,
           short: () => titleOf(item),
           act: pressThing(item)
         })
@@ -4702,6 +4882,39 @@ function addBagControls(controls, opts) {
     const tints = bag.tints(item);
     return { item, ...Object.keys(tints).length ? { tints } : {}, ...script && scriptAllowed(script) ? { script } : {} };
   };
+  const wornNow = () => {
+    const item = wearing();
+    if (!item) return tookOff ? "" : void 0;
+    if (notInBag(item)) return void 0;
+    const tints = bag.tints(item);
+    return { item, ...Object.keys(tints).length ? { tints } : {} };
+  };
+  if (opts.wear)
+    reportSettings(
+      "wearing",
+      () => {
+        const worn = wornNow();
+        return worn === void 0 ? {} : { wearing: worn };
+      },
+      // Their own client says what is on their head now: acted on exactly as a link's word is, and no further.
+      (said) => {
+        const next = said.wearing;
+        if (next === void 0) return;
+        void (async () => {
+          if (next === "") {
+            if (!wearing()) return;
+            tookOff = true;
+            await opts.wear("").catch(() => {
+            });
+            return refresh();
+          }
+          if (wearing() === next.item) return;
+          tookOff = false;
+          cameWearing = next;
+          refresh();
+        })();
+      }
+    );
   reportSettings(
     "holding",
     () => {
@@ -4735,14 +4948,16 @@ function addBagControls(controls, opts) {
   );
   refresh();
   const watch = setInterval(() => {
-    if (!taking && opts.holding() !== drawnHolding) refresh();
+    if (!taking && opts.holding() !== drawnHolding || !puttingOn && wearing() !== drawnWearing) refresh();
   }, 400);
   watch.unref?.();
   return {
     refresh,
     leftBehind() {
-      const item = opts.holding();
-      return item && notInBag(item) ? `${titleOf(item)} stays here: it isn't in your bag, so it isn't carried through a door.` : null;
+      const left = [opts.holding(), wearing()].filter((item) => item && notInBag(item));
+      if (!left.length) return null;
+      const names = left.map(titleOf).join(" and ");
+      return `${names} ${left.length > 1 ? "stay" : "stays"} here: ${left.length > 1 ? "they aren't" : "it isn't"} in your bag, so ${left.length > 1 ? "they aren't" : "it isn't"} carried through a door.`;
     }
   };
 }
@@ -4768,6 +4983,7 @@ export {
   scriptAllowed,
   allowScript,
   mayHold,
+  mayWear,
   createBag,
   itemIn,
   addBagControls
