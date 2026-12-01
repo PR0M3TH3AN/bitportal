@@ -84,6 +84,8 @@ export interface PresenceOptions {
     solid?: PlayOptions["solid"];
     /** Be told when something an item sent out sticks to a shape of this world: what that means is the world's rule. */
     onStruck?: PlayOptions["onStruck"];
+    /** Be told of every thing sent that comes to rest, on anything, and where on a person (`Landed`). */
+    onLanded?: PlayOptions["onLanded"];
     /** The world's own colour and whether things may move for the visitor, for what is drawn of how they are. */
     theme?: PlayOptions["theme"];
     /**

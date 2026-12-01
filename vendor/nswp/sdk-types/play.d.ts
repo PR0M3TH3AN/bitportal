@@ -37,7 +37,59 @@ export interface PlayPerson {
     /** The item they say they hold, by its coordinate, and what is drawn for it. */
     holding: string;
     held: THREE.Object3D | null;
+    /** Which way their head is turned, where known: for where on them a thing struck (`Landed.part`). */
+    turn?: THREE.Quaternion;
 }
+/**
+ * A thing sent come to rest, as a world's page is told (`PlayOptions.onLanded`, `play.on("landed")`;
+ * docs/plans/games-with-items.md, 2): whose and what (`by`, the item's coordinate, the thing's name and id), where,
+ * and on what: `"world"`, a person's key, or a world's own body. `part`: `head` where it passed within a ball the
+ * size of that person's head (`HEAD_BALL`), else `body`; null on the world. `how`: `flown`, worked out by this page
+ * from its flight; `said`, a person saying it reached them (or this visitor, on their own page). A person's say-so is
+ * final for whether they were reached; a world that keeps score counts only `said` for people.
+ */
+export interface Landed {
+    by: string;
+    item: string;
+    name: string;
+    id: number;
+    at: [number, number, number];
+    on: string;
+    object: THREE.Object3D | null;
+    part: "head" | "body" | null;
+    how: "flown" | "said";
+}
+/**
+ * A world's own body (an NPC, an agent's figure) holding an item (`play.bodyHolds`; docs/plans/games-with-items.md, 4),
+ * run by each page itself: its id (what `Landed.by` and `Landed.on` name it by), its head (where its eyes are and which
+ * way it looks: for where it stands, and where on it a thing struck), and what is drawn of the item in its hand, which
+ * the world draws (`DocentFigure.hold`): for its muzzle and its clips. `eye` is how high its eyes stand above its feet
+ * (1.5 m left out), so things reach it as they would a person of that height.
+ */
+export interface PlayBody {
+    id: string;
+    head: THREE.Object3D;
+    held: THREE.Object3D | null;
+    eye?: number;
+}
+/**
+ * Where a person's head is, for `Landed.part`: a ball this big about it, its middle so far behind and above their eyes,
+ * turned with their head (docs/plans/games-with-items.md, 2: "a head is where the head is").
+ */
+export declare const HEAD_BALL: {
+    readonly radius: 0.14;
+    readonly back: 0.06;
+    readonly up: 0.04;
+};
+/**
+ * How near a thing's flight must have passed a person for their saying it reached them to be taken: within this many
+ * metres of their shape, at any moment of its flight up to this many seconds on from now. Poses come about fifteen
+ * times a second and pages disagree by a frame or two, so it is wide.
+ */
+export declare const HIT_MARGIN: {
+    readonly metres: 1;
+    readonly seconds: 0.5;
+};
 export interface PlayOptions {
     scene: THREE.Scene;
     camera: THREE.PerspectiveCamera;
@@ -74,6 +126,14 @@ export interface PlayOptions {
         by: string;
         name: string;
     }) => void;
+    /** Be told of every thing sent that comes to rest, by anyone, on anything (`Landed`). `onStruck` is kept beside it. */
+    onLanded?: (landed: Landed) => void;
+    /**
+     * How many things are flown or left lying at once, everyone's together, where a world wants more than the default
+     * (`PLAY_LIMITS.flown`, 48: safe on a headset in a full room), up to `PLAY_LIMITS.flownTop` (192). No one sender has
+     * more than `PLAY_LIMITS.flownEach` (12) either way.
+     */
+    flownMost?: number;
     /** Be told when this visitor's state changes, or what their item shows. */
     onChange?: () => void;
     /** Whether they are in a headset now: there, a thing goes where the hand points, and no ring is drawn. */
@@ -124,6 +184,39 @@ export interface Play {
     /** A member left: what was theirs goes with them. */
     left(pubkey: string): void;
     update(dt: number): void;
+    /** Be told of every thing sent that comes to rest (`Landed`), as `onLanded` is; returns a way to stop. */
+    on(event: "landed", fn: (landed: Landed) => void): () => void;
+    /**
+     * A world's own body takes an item in hand, or puts it away with null (`PlayBody`): no script is run for it, ever (an
+     * item's script runs only for the visitor carrying it); it fires by the item's note (`sendFor`). Each page runs the
+     * world's bodies itself, so nothing of them is said to the room.
+     */
+    bodyHolds(body: PlayBody, item: Item | null): void;
+    /**
+     * A world's body sends one of what its item sends (the first, or `name`) toward `at`: from the muzzle on what is drawn
+     * in its hand, flying by the item's note, counting its rounds and any supply the world gave it (`supply` with its id),
+     * and playing the moments its note ties to sounds and clips. False where it isn't sent: none loaded, reloading, too
+     * soon, or none carried.
+     */
+    sendFor(id: string, o: {
+        at: THREE.Vector3;
+        name?: string;
+    }): boolean;
+    /**
+     * A world's say over how many of a thing this visitor carries beyond what is loaded (docs/plans/games-with-items.md,
+     * 3): `carried`, and the most they may carry; null for no end of them, as an item has unless a world says. Kept in
+     * this page only: nothing in the item, the bag or the room. Where its note says how many it holds (`rounds`), a
+     * reload draws on what is carried, and with none carried a dry one can't reload; where it doesn't, each one sent
+     * takes one, and with none it isn't sent. Either way its script is told `empty`.
+     */
+    supply(name: string, o: {
+        carried: number;
+        most: number;
+    } | null, body?: string): void;
+    /** So many more carried (a pack picked up), up to the most; nothing where no supply was said. For a body, by its id. */
+    refill(name: string, n: number, body?: string): void;
+    /** How many things a member of the room has sent out since this page began: for a world that counts what it gave. */
+    sentBy(pubkey: string): number;
     /** For tests: what is in the air, stuck and lying, and what has happened. */
     info(): PlayInfo;
     /** Everything there is to draw this frame, as plain numbers: for a world drawn by another engine (`deferred`). */
@@ -166,6 +259,31 @@ export interface PlayInfo {
         value: number;
         full: number;
     }>;
+    /** The last things to come to rest, as a world was told (`Landed`, without the object), newest last. */
+    landings: (Omit<Landed, "object"> & {
+        object: string | null;
+    })[];
+    /** What a world gives this visitor of each thing (`supply`): carried, and the most. */
+    supply: Record<string, {
+        carried: number;
+        most: number;
+    }>;
+    /** A world's own bodies and what each holds: its item, how many are loaded, and whether it is reloading. */
+    bodies: {
+        id: string;
+        item: string;
+        left: number | null;
+        reloading: boolean;
+    }[];
+    /**
+     * People saying a thing reached them: taken; not taken because nothing flew near them (`HIT_MARGIN`); and not taken
+     * because their word came after the thing was gone and forgotten (10 s on).
+     */
+    hits: {
+        kept: number;
+        dropped: number;
+        late: number;
+    };
 }
 /** What there is to draw, with nothing of any renderer in it. Distances are metres; a turn is x, y, z, w. */
 export interface PlaySnapshot {

@@ -5742,10 +5742,18 @@ function inPalette(look, palette) {
   };
   return { ...look, color: near(look.color), accent: near(look.accent), light: near(look.light) };
 }
+var plainPicture = null;
+function docentPlainPicture() {
+  if (!plainPicture) {
+    plainPicture = new THREE9.DataTexture(new Uint8Array([255, 255, 255, 255]), 1, 1);
+    plainPicture.needsUpdate = true;
+  }
+  return plainPicture;
+}
 function paintedBody(body, paint) {
   const f = DOCENT_FINISHES[paint.finish];
   const m = new THREE9.MeshPhysicalMaterial({
-    map: body.map,
+    map: body.map ?? docentPlainPicture(),
     metalnessMap: body.metalnessMap,
     roughnessMap: body.roughnessMap,
     aoMap: body.aoMap,
@@ -6138,6 +6146,7 @@ function ledPanel(material, dots, faceU = 1, rim = null) {
     ledRimOn: { value: rim ? 1 : 0 }
   };
   material.userData.led = u;
+  material.map ??= docentPlainPicture();
   material.onBeforeCompile = (s) => {
     Object.assign(s.uniforms, u);
     s.fragmentShader = s.fragmentShader.replace(
@@ -7587,6 +7596,8 @@ function runInBox(script, on, opts = {}) {
 }
 
 // packages/sdk/src/play.ts
+var HEAD_BALL = { radius: 0.14, back: 0.06, up: 0.04 };
+var HIT_MARGIN = { metres: 1, seconds: 0.5 };
 function drawn(width, height, paint) {
   if (typeof document === "undefined") {
     const blank = new THREE17.Sprite(new THREE17.SpriteMaterial({ transparent: true, depthTest: false, depthWrite: false }));
@@ -7911,11 +7922,16 @@ function createPlay(o) {
     position.needsUpdate = true;
     color.needsUpdate = true;
   };
+  const goneThings = /* @__PURE__ */ new Map();
   const gone = (thing) => {
     dropTrail(thing);
     thing.object.removeFromParent();
     const at = things.indexOf(thing);
     if (at >= 0) things.splice(at, 1);
+    if (!thing.agreed) {
+      goneThings.set(`${thing.by}:${thing.shot.id}`, { thing, at: clock });
+      for (const [key, g] of goneThings) if (goneThings.size > 64 || clock - g.at > 10) goneThings.delete(key);
+    }
   };
   const launch = async (by, item2, shot) => {
     const send = item2.sends.find((s) => s.name === shot.name);
@@ -7931,7 +7947,11 @@ function createPlay(o) {
     object.add(inner);
     object.position.fromArray(shot.from);
     o.scene.add(object);
-    while (things.length >= PLAY_LIMITS.flown) gone(things[0]);
+    const fromSender = things.filter((t) => t.by === by);
+    if (fromSender.length >= PLAY_LIMITS.flownEach) gone(fromSender[0]);
+    const worldCeiling = typeof o.flownMost === "number" && Number.isFinite(o.flownMost) ? Math.floor(o.flownMost) : PLAY_LIMITS.flown;
+    const ceiling = Math.max(1, Math.min(PLAY_LIMITS.flownTop, worldCeiling));
+    while (things.length >= ceiling) gone(things[0]);
     const trailSeconds = send.trail ?? 0;
     const trailColor = tints[send.name] ?? item2.tints.find((t) => t.slot === send.name)?.color ?? "#ffffff";
     const thing = { by, shot, send, item: item2, object, t: 0, state: "flying", on: "", agreeBy: null, agreed: false, until: 0, fall: 0, floor: 0, trail: trailSeconds > 0 ? makeTrail(trailColor) : null, trailSeconds, landedAt: null, tints, steps: [], stepNo: 0, late: null, ref: "", flooredAt: false };
@@ -7955,12 +7975,44 @@ function createPlay(o) {
     return { feet: new THREE17.Vector3(head.x, floor, head.z), height: THREE17.MathUtils.clamp(head.y - floor + 0.12, 0.6, 2.4) };
   };
   const shapeOf = (p) => ({ feet: new THREE17.Vector3(p.head.x, p.head.y - 1.5, p.head.z), height: 1.62 });
+  const landedFns = /* @__PURE__ */ new Set();
+  const landings = [];
+  const hitsSeen = { kept: 0, dropped: 0, late: 0 };
+  const toldLanded = (came) => {
+    landings.push({ ...came, object: came.object ? `${came.object.type}:${came.object.name}` : null });
+    if (landings.length > 16) landings.shift();
+    o.onLanded?.(came);
+    for (const fn of landedFns) fn(came);
+  };
+  const headMiddle = (eyes, turn2) => eyes.clone().add(new THREE17.Vector3(0, HEAD_BALL.up, HEAD_BALL.back).applyQuaternion(turn2 ?? new THREE17.Quaternion()));
+  const partOf = (thing, middle) => {
+    const at = thing.landedAt ?? thing.t;
+    for (let t = Math.max(0, at - 0.25); t <= at + 0.1; t += 1 / 240) {
+      if (v.fromArray(shotAt(thing.shot, t)).distanceTo(middle) <= HEAD_BALL.radius) return "head";
+    }
+    return "body";
+  };
+  const passedNear = (thing, person) => {
+    const shape = shapeOf(person);
+    const lo = shape.feet.y + PERSON_SHAPE.radius;
+    const hi = Math.max(lo, shape.feet.y + shape.height - PERSON_SHAPE.radius);
+    const most = PERSON_SHAPE.radius + HIT_MARGIN.metres;
+    const end = Math.min(PLAY_LIMITS.life, thing.t + HIT_MARGIN.seconds);
+    for (let t = 0; t <= end; t += 1 / 60) {
+      const [x, y, z] = shotAt(thing.shot, t);
+      const dy = y < lo ? lo - y : y > hi ? y - hi : 0;
+      if (Math.hypot(x - shape.feet.x, dy, z - shape.feet.z) <= most) return true;
+    }
+    return false;
+  };
   const reached = (thing, at) => {
     const me = self();
     taken++;
     const effect = thing.item.effects.find((e) => e.of === thing.shot.name && e.state === "health");
     const said = buildHit({ by: thing.by, id: thing.shot.id, at: [at.x - me.feet.x, at.y - me.feet.y, at.z - me.feet.z] });
     if (said) o.tell(said);
+    thing.landedAt ??= thing.t;
+    toldLanded({ by: thing.by, item: thing.item.id, name: thing.shot.name, id: thing.shot.id, at: at.toArray(), on: o.me() ?? "", object: null, part: partOf(thing, headMiddle(o.camera.getWorldPosition(new THREE17.Vector3()), o.camera.getWorldQuaternion(new THREE17.Quaternion()))), how: "said" });
     hear(thing.item, thing.send.strikes, null);
     if (effect && clock >= own.downUntil) {
       own.value = struck(own.value, effect.take);
@@ -7986,6 +8038,7 @@ function createPlay(o) {
       thing.ref = late.ref;
       stick(thing, late.point, null, "world");
       hear(thing.item, thing.send.lands, late.point);
+      toldLanded({ by: thing.by, item: thing.item.id, name: thing.shot.name, id: thing.shot.id, at: late.point.toArray(), on: "world", object: null, part: null, how: "flown" });
       return;
     }
     if (!o.deferred && length > 1e-6) {
@@ -7998,10 +8051,13 @@ function createPlay(o) {
           stick(thing, hit.point, hit.object, "world");
           hear(thing.item, thing.send.lands, hit.point);
           o.onStruck?.({ object: hit.object, point: hit.point.clone(), by: thing.by, name: thing.shot.name });
+          toldLanded({ by: thing.by, item: thing.item.id, name: thing.shot.name, id: thing.shot.id, at: hit.point.toArray(), on: "world", object: hit.object, part: null, how: "flown" });
         };
       }
     }
     const me = o.me();
+    const reach = length + PERSON_SHAPE.radius;
+    const beyond = (x, z) => (x - a.x) ** 2 + (z - a.z) ** 2 > reach * reach;
     if (me && thing.by !== me && !muted(thing.by)) {
       const mine = self();
       const t = meetsPerson(a.toArray(), b.toArray(), mine.feet.toArray(), mine.height, PERSON_SHAPE.radius);
@@ -8011,7 +8067,7 @@ function createPlay(o) {
       }
     }
     for (const p of o.people()) {
-      if (p.pubkey === thing.by) continue;
+      if (p.pubkey === thing.by || beyond(p.head.x, p.head.z)) continue;
       const shape = shapeOf(p);
       const t = meetsPerson(a.toArray(), b.toArray(), shape.feet.toArray(), shape.height, PERSON_SHAPE.radius);
       if (t !== null && t < first) {
@@ -8019,6 +8075,27 @@ function createPlay(o) {
         done = () => {
           stick(thing, a.clone().addScaledVector(step, t), p.body, p.pubkey);
           thing.agreeBy = thing.t + PLAY_LIMITS.agree;
+        };
+      }
+    }
+    for (const shape of bodies.size ? bodyShapes() : []) {
+      if (shape.id === thing.by || beyond(shape.feet.x, shape.feet.z)) continue;
+      const t = meetsPerson(a.toArray(), b.toArray(), shape.feet.toArray(), shape.height, PERSON_SHAPE.radius);
+      if (t !== null && t < first) {
+        first = t;
+        done = () => {
+          const at = a.clone().addScaledVector(step, t);
+          stick(thing, at, shape.body.head, shape.id);
+          thing.agreed = true;
+          hear(thing.item, thing.send.strikes, at);
+          toldLanded({ by: thing.by, item: thing.item.id, name: thing.shot.name, id: thing.shot.id, at: at.toArray(), on: shape.id, object: shape.body.head, part: partOf(thing, headMiddle(bodyAt(shape.body), shape.body.head.getWorldQuaternion(new THREE17.Quaternion()))), how: "flown" });
+          if (thing.by === o.me()) {
+            hear(thing.item, thing.send.tells, null);
+            landed++;
+            mark.visible = true;
+            markUntil = clock + 0.22;
+            o.onChange?.();
+          }
         };
       }
     }
@@ -8041,7 +8118,24 @@ function createPlay(o) {
   let words = "";
   let wordsSprite = null;
   let holdingNo = 0;
-  const showWords = (text) => {
+  const loads = /* @__PURE__ */ new Map();
+  const supplies = /* @__PURE__ */ new Map();
+  const sentCount = /* @__PURE__ */ new Map();
+  const countSent = (who) => void sentCount.set(who, (sentCount.get(who) ?? 0) + 1);
+  let scriptWords = "";
+  const countWords = () => {
+    if (!item) return "";
+    const r = item.rounds[0];
+    const heldLoad = r ? loads.get(r.of) : void 0;
+    const stock = supplies.get(r?.of ?? item.sends[0]?.name ?? "");
+    const more = stock ? ` \xB7 ${stock.carried}` : "";
+    if (!r || !heldLoad) return stock ? `${stock.carried}` : "";
+    return (heldLoad.until ? "Reloading" : `${heldLoad.left} / ${r.count}`) + more;
+  };
+  const paintWords = () => showWords(scriptWords, true);
+  const showWords = (text, fromKit = false) => {
+    if (!fromKit) scriptWords = text;
+    text = [countWords(), scriptWords].filter((t) => t).join(" \xB7 ");
     words = text;
     if (wordsSprite) {
       repaint(wordsSprite, (g, cw, ch) => {
@@ -8082,6 +8176,9 @@ function createPlay(o) {
     }
     const muzzle = muzzleNow();
     if (muzzle) from = muzzle;
+    return { from, dir: wayTo(from, to, lift, spread) };
+  };
+  const wayTo = (from, to, lift, spread) => {
     const dir = to.clone().sub(from).normalize();
     if (lift) dir.applyAxisAngle(new THREE17.Vector3().crossVectors(dir, new THREE17.Vector3(0, 1, 0)).normalize(), lift);
     if (spread > 0) {
@@ -8093,21 +8190,23 @@ function createPlay(o) {
       const round = Math.random() * Math.PI * 2;
       dir.applyAxisAngle(over, off * Math.cos(round)).applyAxisAngle(across, off * Math.sin(round)).normalize();
     }
-    return { from, dir };
+    return dir;
   };
-  const muzzleNow = () => {
-    if (!item || !model) return null;
-    let top = model;
+  const muzzleNow = () => muzzleOn(item, model);
+  const muzzleOn = (thing, drawn2) => {
+    if (!thing || !drawn2) return null;
+    let top = drawn2;
     while (top.parent) top = top.parent;
     if (top !== o.scene) return null;
-    const at = howHeld2(item).muzzle;
+    const at = howHeld2(thing).muzzle;
     if (!at) return null;
-    model.updateWorldMatrix(true, false);
-    return model.localToWorld(new THREE17.Vector3(...at));
+    drawn2.updateWorldMatrix(true, false);
+    return drawn2.localToWorld(new THREE17.Vector3(...at));
   };
   const asked = (ask) => {
     if (!item || !active()) return;
     if (ask.ask === "show") return showWords(ask.text);
+    if (ask.ask === "reload") return void reloadSoon();
     if (ask.ask === "play") {
       if (!item.sounds[ask.name]) return;
       hear(item, ask.name, null);
@@ -8121,16 +8220,142 @@ function createPlay(o) {
       if (said2 && o.me()) o.tell(said2);
       return;
     }
-    if (ask.ask !== "send" || !item.sends.some((s) => s.name === ask.name)) return;
-    const { from, dir } = aim(ask.lift, ask.spread);
-    const shot = { id: nextId++, name: ask.name, from: from.toArray(), velocity: dir.multiplyScalar(ask.speed).toArray(), stick: ask.stick };
+    const sends = ask.ask === "send" ? item.sends.find((s) => s.name === ask.name) : void 0;
+    if (ask.ask !== "send" || !sends) return;
+    const r = item.rounds.find((x) => x.of === ask.name);
+    const heldLoad = r ? loads.get(r.of) : void 0;
+    if (r && heldLoad) {
+      if (heldLoad.until) return;
+      if (heldLoad.left <= 0) {
+        box?.tell("empty");
+        moment("empty");
+        return void reloadSoon();
+      }
+      if (r.every !== void 0 && clock - heldLoad.lastAt < r.every) return;
+    }
+    const stock = !r ? supplies.get(ask.name) : void 0;
+    if (stock && stock.carried <= 0) {
+      box?.tell("empty");
+      moment("empty");
+      return;
+    }
+    const { from, dir } = aim(sends.lift ?? ask.lift, sends.spread ?? ask.spread);
+    const shot = { id: nextId++, name: ask.name, from: from.toArray(), velocity: dir.multiplyScalar(sends.speed ?? ask.speed).toArray(), stick: sends.stick ?? ask.stick };
     const said = buildShot(shot);
     const read = said ? parseShot(said) : null;
     if (!said || !read) return;
     sent2++;
     void launch(o.me() ?? "", item, read);
     if (o.me()) o.tell(said);
+    moment("use");
+    countSent(o.me() ?? "");
+    if (stock) {
+      stock.carried -= 1;
+      paintWords();
+    }
+    if (r && heldLoad) {
+      heldLoad.left -= 1;
+      heldLoad.lastAt = clock;
+      box?.tell("sent", heldLoad.left);
+      countClip(heldLoad.left);
+      paintWords();
+      if (heldLoad.left <= 0) reloadSoon();
+    }
   };
+  const moment = (name) => {
+    if (!item) return;
+    const sound = item.plays[name];
+    if (sound && item.sounds[sound]) {
+      hear(item, sound, null);
+      const didWord = buildDid({ kind: "sound", name: sound });
+      if (didWord && o.me()) o.tell(didWord);
+    }
+    const clip = item.clips[name];
+    if (clip) {
+      animate(item, model, clip);
+      const didWord = buildDid({ kind: "clip", name: clip });
+      if (didWord && o.me()) o.tell(didWord);
+    }
+  };
+  const countClip = (left) => {
+    const countClipName = item?.clips.rounds;
+    if (!item || !countClipName) return;
+    const clip = countClipName.replace("#", String(left));
+    animate(item, model, clip);
+    const didWord = buildDid({ kind: "clip", name: clip });
+    if (didWord && o.me()) o.tell(didWord);
+  };
+  const reloadSoon = () => {
+    if (!item) return;
+    for (const r of item.rounds) {
+      const heldLoad = loads.get(r.of);
+      if (!heldLoad || heldLoad.until || heldLoad.left >= r.count) continue;
+      const stock = supplies.get(r.of);
+      if (stock && stock.carried <= 0) continue;
+      heldLoad.taking = stock ? Math.min(r.count - heldLoad.left, stock.carried) : r.count - heldLoad.left;
+      if (stock) stock.carried -= heldLoad.taking;
+      heldLoad.until = clock + (r.reload ?? 1);
+      box?.tell("reloading");
+      moment("reload");
+      countClip(r.count);
+      paintWords();
+      return;
+    }
+  };
+  const tendLoads = () => {
+    if (!item) return;
+    for (const r of item.rounds) {
+      const heldLoad = loads.get(r.of);
+      if (!heldLoad?.until || clock < heldLoad.until) continue;
+      heldLoad.until = 0;
+      heldLoad.left = Math.min(r.count, heldLoad.left + heldLoad.taking);
+      heldLoad.taking = 0;
+      box?.tell("reloaded");
+      moment("reloaded");
+      paintWords();
+    }
+  };
+  const bodies = /* @__PURE__ */ new Map();
+  const bodySupplies = /* @__PURE__ */ new Map();
+  const bodyAt = (b) => b.head.getWorldPosition(new THREE17.Vector3());
+  const bodyMoment = (e, name) => {
+    const sound = e.item.plays[name];
+    if (sound && e.item.sounds[sound]) hear(e.item, sound, bodyAt(e.body));
+    const clip = e.item.clips[name];
+    if (clip) animate(e.item, e.body.held, clip, e.body.id);
+  };
+  const bodyCountClip = (e, left) => {
+    const named = e.item.clips.rounds;
+    if (named) animate(e.item, e.body.held, named.replace("#", String(left)), e.body.id);
+  };
+  const bodyReload = (e) => {
+    const r = e.item.rounds[0];
+    const load = e.load;
+    if (!r || !load || load.until || load.left >= r.count) return;
+    const stock = bodySupplies.get(e.body.id)?.get(r.of);
+    if (stock && stock.carried <= 0) return;
+    load.taking = stock ? Math.min(r.count - load.left, stock.carried) : r.count - load.left;
+    if (stock) stock.carried -= load.taking;
+    load.until = clock + (r.reload ?? 1);
+    bodyMoment(e, "reload");
+    bodyCountClip(e, r.count);
+  };
+  const tendBodies = () => {
+    for (const e of bodies.values()) {
+      const load = e.load;
+      if (!load?.until || clock < load.until) continue;
+      load.left = Math.min(e.item.rounds[0].count, load.left + load.taking);
+      load.taking = 0;
+      load.until = 0;
+      bodyMoment(e, "reloaded");
+    }
+  };
+  let bodiesShaped = null;
+  const bodyShapes = () => bodiesShaped ??= [...bodies.values()].map(({ body }) => {
+    const eyes = bodyAt(body);
+    const eye2 = body.eye ?? 1.5;
+    return { id: body.id, body, feet: new THREE17.Vector3(eyes.x, eyes.y - eye2, eyes.z), height: eye2 + 0.12 };
+  });
   const refreshOwn = () => {
     cross.visible = !!item && !!box && !!item.does.use && active() && !isPresenting() && !o.sighting?.();
   };
@@ -8138,6 +8363,7 @@ function createPlay(o) {
   return {
     async held(next, drawnFor) {
       const no = ++holdingNo;
+      if (item && item !== next) moment("away");
       if (box) {
         box.tell("away");
         const old = box;
@@ -8152,6 +8378,9 @@ function createPlay(o) {
       scriptState = "none";
       stoppedBecause = "";
       words = "";
+      scriptWords = "";
+      loads.clear();
+      for (const r of next?.rounds ?? []) loads.set(r.of, { left: r.count, until: 0, lastAt: -1e9, taking: 0 });
       refreshOwn();
       o.onChange?.();
       if (!next || !drawnFor || !active()) return;
@@ -8164,6 +8393,8 @@ function createPlay(o) {
       }
       for (const s of next.sends) void o.items.sent(next, s.name);
       for (const name of Object.keys(next.sounds)) void soundOf(next, name);
+      moment("held");
+      if (next.rounds.length) paintWords();
       if (!next.script || !o.scripts || !scriptAllowed(next.script.sha256)) return;
       const text = await o.items.script(next);
       if (!text || no !== holdingNo) return;
@@ -8195,7 +8426,9 @@ function createPlay(o) {
     },
     second() {
       pointed = null;
-      if (active()) box?.tell("second");
+      if (!active()) return;
+      box?.tell("second");
+      if (box && item?.rounds.length) reloadSoon();
     },
     get does() {
       return item && box && (item.does.use || item.does.second) ? { use: item.does.use ?? "", second: item.does.second ?? "" } : null;
@@ -8230,14 +8463,26 @@ function createPlay(o) {
       }
       const hit = parseHit(said);
       if (hit) {
-        const thing = things.find((t) => t.by === hit.by && t.shot.id === hit.id);
-        if (!thing || thing.agreed || thing.state === "falling" || thing.state === "lying") return;
+        const here = things.find((t) => t.by === hit.by && t.shot.id === hit.id);
+        const thing = here ?? goneThings.get(`${hit.by}:${hit.id}`)?.thing;
+        if (thing?.agreed) return;
+        if (!thing) {
+          hitsSeen.late++;
+          return;
+        }
+        const fell = !here || thing.state === "falling" || thing.state === "lying";
+        if (!passedNear(thing, person)) {
+          hitsSeen.dropped++;
+          return;
+        }
+        hitsSeen.kept++;
         thing.agreed = true;
         const feet = shapeOf(person).feet;
         const at = new THREE17.Vector3(feet.x + hit.at[0], feet.y + hit.at[1], feet.z + hit.at[2]);
-        if (thing.on !== from) stick(thing, at, person.body, from);
+        if (!fell && thing.on !== from) stick(thing, at, person.body, from);
         thing.agreeBy = null;
         hear(thing.item, thing.send.strikes, at);
+        toldLanded({ by: thing.by, item: thing.item.id, name: thing.shot.name, id: thing.shot.id, at: at.toArray(), on: from, object: person.body, part: partOf(thing, headMiddle(person.head, person.turn)), how: "said" });
         if (hit.by === o.me()) {
           hear(thing.item, thing.send.tells, null);
           landed++;
@@ -8260,6 +8505,7 @@ function createPlay(o) {
       }
       if (shot) {
         heardShots.set(`${from}:${shot.id}`, clock);
+        countSent(from);
         if (heardShots.size > 256) {
           for (const [key, at] of heardShots) if (clock - at > 10) heardShots.delete(key);
         }
@@ -8293,7 +8539,10 @@ function createPlay(o) {
       const dt = at === null || lastAt === null ? frame : Math.min(1, Math.max(0, (at - lastAt) / 1e3));
       lastAt = at;
       clock += dt;
+      bodiesShaped = null;
       for (const mixer of mixers.values()) mixer.update(dt);
+      tendLoads();
+      tendBodies();
       if (mark.visible && clock > markUntil) mark.visible = false;
       refreshOwn();
       if (own.downUntil) {
@@ -8369,7 +8618,7 @@ function createPlay(o) {
           drawTrail(thing);
           if (thing.agreeBy !== null && thing.t > thing.agreeBy) drop(thing);
           else if (thing.t > thing.until) drop(thing);
-          else if (thing.on !== "world" && !o.people().some((p) => p.pubkey === thing.on)) gone(thing);
+          else if (thing.on !== "world" && !bodies.has(thing.on) && !o.people().some((p) => p.pubkey === thing.on)) gone(thing);
         } else if (thing.state === "falling") {
           thing.t += dt;
           drawTrail(thing);
@@ -8459,6 +8708,8 @@ function createPlay(o) {
         stuck: count2("stuck"),
         falling: count2("falling") + count2("lying"),
         things: things.map((t) => ({ by: t.by, id: t.shot.id, state: t.state, on: t.on, onto: `${t.object.parent?.type ?? ""}:${t.object.parent?.name ?? ""}`, at: t.object.getWorldPosition(new THREE17.Vector3()).toArray().map((n) => Math.round(n * 100) / 100), from: t.shot.from.map((n) => Math.round(n * 1e3) / 1e3) })),
+        // What it has left of each thing it holds a count of, whether it is reloading (seconds left), by the kit's clock.
+        loads: Object.fromEntries([...loads].map(([name, l]) => [name, { left: l.left, reloading: l.until ? Math.max(0, Math.round((l.until - clock) * 100) / 100) : 0 }])),
         // Where what they hold sends things from now, in the world: its muzzle on its model as drawn.
         muzzle: muzzleNow()?.toArray().map((n) => Math.round(n * 1e3) / 1e3) ?? null,
         sent: sent2,
@@ -8469,8 +8720,81 @@ function createPlay(o) {
         script: scriptState,
         stoppedBecause,
         marked: mark.visible,
-        bars: Object.fromEntries([...bars].map(([who, b]) => [who, { value: b.value, full: b.full }]))
+        bars: Object.fromEntries([...bars].map(([who, b]) => [who, { value: b.value, full: b.full }])),
+        landings: landings.map((l) => ({ ...l })),
+        supply: Object.fromEntries([...supplies].map(([name, c]) => [name, { ...c }])),
+        bodies: [...bodies.values()].map((e) => ({ id: e.body.id, item: e.item.id, left: e.load ? e.load.left : null, reloading: !!e.load?.until })),
+        hits: { ...hitsSeen }
       };
+    },
+    on(_event, fn) {
+      landedFns.add(fn);
+      return () => void landedFns.delete(fn);
+    },
+    supply(name, given, body) {
+      const kept2 = body === void 0 ? supplies : bodySupplies.get(body) ?? bodySupplies.set(body, /* @__PURE__ */ new Map()).get(body);
+      if (!given) kept2.delete(name);
+      else {
+        const most = Math.max(0, Math.floor(given.most));
+        kept2.set(name, { most, carried: Math.max(0, Math.min(most, Math.floor(given.carried))) });
+      }
+      paintWords();
+    },
+    refill(name, n, body) {
+      const stock = (body === void 0 ? supplies : bodySupplies.get(body))?.get(name);
+      if (!stock || !(n > 0)) return;
+      stock.carried = Math.min(stock.most, stock.carried + Math.floor(n));
+      paintWords();
+    },
+    sentBy(pubkey) {
+      return sentCount.get(pubkey) ?? 0;
+    },
+    bodyHolds(body, holding) {
+      bodiesShaped = null;
+      if (!holding) return void bodies.delete(body.id);
+      const r = holding.rounds[0];
+      const e = { body, item: holding, load: r ? { left: r.count, until: 0, lastAt: -1e9, taking: 0 } : null };
+      bodies.set(body.id, e);
+      for (const s of holding.sends) void o.items.sent(holding, s.name);
+      bodyMoment(e, "held");
+    },
+    sendFor(id, { at, name }) {
+      const e = bodies.get(id);
+      if (!e || !active()) return false;
+      const send = name ? e.item.sends.find((x) => x.name === name) : e.item.sends[0];
+      if (!send) return false;
+      const r = e.item.rounds.find((x) => x.of === send.name);
+      const load = r ? e.load : null;
+      if (r && load) {
+        if (load.until) return false;
+        if (load.left <= 0) {
+          bodyMoment(e, "empty");
+          bodyReload(e);
+          return false;
+        }
+        if (r.every !== void 0 && clock - load.lastAt < r.every) return false;
+      }
+      const stock = !r ? bodySupplies.get(id)?.get(send.name) : void 0;
+      if (stock && stock.carried <= 0) {
+        bodyMoment(e, "empty");
+        return false;
+      }
+      const from = muzzleOn(e.item, e.body.held) ?? bodyAt(e.body);
+      const dir = wayTo(from, at, send.lift ?? 0, send.spread ?? 0);
+      const said = buildShot({ id: nextId++, name: send.name, from: from.toArray(), velocity: dir.multiplyScalar(send.speed ?? 12).toArray(), stick: send.stick ?? 3 });
+      const read = said ? parseShot(said) : null;
+      if (!read) return false;
+      void launch(id, e.item, read);
+      countSent(id);
+      bodyMoment(e, "use");
+      if (stock) stock.carried -= 1;
+      if (r && load) {
+        load.left -= 1;
+        load.lastAt = clock;
+        bodyCountClip(e, load.left);
+        if (load.left <= 0) bodyReload(e);
+      }
+      return true;
     },
     dispose() {
       box?.stop();
@@ -9109,7 +9433,7 @@ function createPresence(d) {
     },
     ...d.deferredPlay ? { deferred: true } : {},
     me: () => session?.self.pubkey ?? null,
-    people: () => [...avatars.values()].filter((a) => a.target && a.root.visible).map((a) => ({ pubkey: a.member.pubkey, head: a.head.getWorldPosition(new THREE19.Vector3()), body: a.torso, over: a.head, root: a.root, holding: a.heldItem ?? "", held: a.held ?? null })),
+    people: () => [...avatars.values()].filter((a) => a.target && a.root.visible).map((a) => ({ pubkey: a.member.pubkey, head: a.head.getWorldPosition(new THREE19.Vector3()), turn: a.head.getWorldQuaternion(new THREE19.Quaternion()), body: a.torso, over: a.head, root: a.root, holding: a.heldItem ?? "", held: a.held ?? null })),
     itemsMuted: (pubkey) => itemMutes.has(pubkey),
     tell: (said) => session?.tellPlay(said),
     tintsOf: (pubkey) => pubkey === null ? mineTints : avatars.get(pubkey)?.tints ?? {},
@@ -9126,6 +9450,7 @@ function createPresence(d) {
     },
     ...d.solid ? { solid: d.solid } : {},
     ...d.onStruck ? { onStruck: d.onStruck } : {},
+    ...d.onLanded ? { onLanded: d.onLanded } : {},
     onChange: () => changed()
   }) : null;
   const closeHandsOf = (a) => {

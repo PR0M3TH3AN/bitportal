@@ -14,8 +14,14 @@ export declare const PLAY_LIMITS: {
     /** How many things one person may send out: a burst, and then so many a second. */
     readonly burst: 8;
     readonly perSecond: 6;
-    /** How many of anyone's things are flown or left lying at once. The oldest go first. */
+    /**
+     * How many of anyone's things are flown or left lying at once, by default: safe on a headset in a full room. The
+     * oldest go first. A world may raise it by its own code, to `flownTop` at most; and no one sender, a visitor or a
+     * world's own body, has more than `flownEach` of them at once.
+     */
     readonly flown: 48;
+    readonly flownEach: 12;
+    readonly flownTop: 192;
     /** How long a hit may wait for the person hit to say so, in seconds, before the thing drops off them. */
     readonly agree: 0.6;
     /** The most an item's own words may be: its counter. */
@@ -161,10 +167,19 @@ export declare const ITEM_ASKS: {
         readonly burst: 8;
         readonly perSecond: 8;
     };
+    /** Begin a reload, where its note says how many it holds (`rounds`): the kit keeps the count. */
+    readonly reload: {
+        readonly burst: 2;
+        readonly perSecond: 2;
+    };
 };
 export type ItemAsk = keyof typeof ITEM_ASKS;
-/** What an item's script is told of: its own item, and the passing of time. Nothing of the visitor or the world. */
-export declare const ITEM_EVENTS: readonly ["held", "away", "use", "second", "tick"];
+/**
+ * What an item's script is told of: its own item, and the passing of time. Nothing of the visitor or the world.
+ * Where its note says how many it holds (`rounds`), the kit keeps the count and tells it: `sent` (with how many are
+ * left), `empty` (one was asked for with none left), `reloading` and `reloaded`.
+ */
+export declare const ITEM_EVENTS: readonly ["held", "away", "use", "second", "tick", "sent", "empty", "reloading", "reloaded"];
 export type ItemEvent = (typeof ITEM_EVENTS)[number];
 /** The longest an item's script may be, in bytes, and how long it may go without answering before it is stopped. */
 export declare const SCRIPT_LIMITS: {
@@ -189,4 +204,6 @@ export declare function cleanAsk(name: unknown, args: unknown): {
 } | {
     ask: "show";
     text: string;
+} | {
+    ask: "reload";
 } | null;
