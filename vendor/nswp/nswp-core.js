@@ -9,7 +9,7 @@ var SCHEMAS = {
   arrival: "nswp/arrival/0.3"
 };
 var WELL_KNOWN_PATH = "/.well-known/nswp.json";
-var KIT_VERSION = "0.105.0";
+var KIT_VERSION = "0.106.0";
 function parseKitVersion(v) {
   const m = typeof v === "string" ? /^(\d{1,4})\.(\d{1,4})\.(\d{1,4})$/.exec(v) : null;
   return m ? [Number(m[1]), Number(m[2]), Number(m[3])] : null;
@@ -8806,6 +8806,54 @@ function parseItem(event) {
   };
 }
 
+// packages/core/src/held.ts
+var HELD_ONE_HAND = 0.35;
+var HELD_CLOSED = { wrap: 0.6, trigger: 0.48, cupped: 0.5, pinch: 1, flat: 1 };
+var HANG_ABOVE = 0.05;
+var heldMm = (n) => Math.round(n * 1e3) / 1e3;
+var closedOf = (g) => g.closed ?? (g.trigger ? HELD_CLOSED.trigger : HELD_CLOSED[g.close]);
+function howHeld(item) {
+  const { min, max } = itemBox(item);
+  const cx = (min[0] + max[0]) / 2;
+  const cz = (min[2] + max[2]) / 2;
+  const width = max[0] - min[0];
+  const height = max[1] - min[1];
+  const length = max[2] - min[2];
+  const sends = (item.sends?.length ?? 0) > 0;
+  const saidMuzzle = sends ? item.muzzle ?? null : null;
+  const muzzle = sends ? saidMuzzle ?? [heldMm(cx), heldMm(min[1] + height * 0.7), heldMm(min[2])] : null;
+  const saidGrips = (item.grips ?? []).slice(0, 2);
+  if (saidGrips.length) {
+    const grips = saidGrips.map((g) => ({ ...g, closed: closedOf(g) }));
+    const carry = item.carry ?? (item.aim ? "aimed" : grips.length === 2 ? "front" : "side");
+    return { grips, carry, muzzle, guessed: !item.carry || sends && !saidMuzzle };
+  }
+  if (item.aim) {
+    const long = length > 0.45;
+    const gz = long ? cz + length / 2 - length * 0.3 : cz + length / 2 - Math.min(0.06, length * 0.2);
+    const main = {
+      at: [heldMm(cx), heldMm(min[1] + height * 0.25), heldMm(gz)],
+      palm: [-1, 0, 0],
+      fingers: [0, -0.35, -1],
+      close: "wrap",
+      closed: HELD_CLOSED.trigger,
+      trigger: [heldMm(cx), heldMm(min[1] + height * 0.45), heldMm(gz - Math.min(0.07, length * 0.2))]
+    };
+    const support = long ? { at: [heldMm(cx), heldMm(min[1] + height * 0.3), heldMm(gz - Math.min(0.3, length * 0.35))], palm: [0, 1, 0], fingers: [1, 0.25, 0], close: "flat", closed: HELD_CLOSED.cupped } : { at: [heldMm(cx), heldMm(min[1] - 0.01), heldMm(gz - 5e-3)], palm: [0, 1, 0], fingers: [1, 0.25, 0], close: "flat", closed: HELD_CLOSED.cupped };
+    return { grips: [main, support], carry: item.carry ?? "aimed", muzzle, guessed: true };
+  }
+  if (Math.max(width, length) > HELD_ONE_HAND) {
+    const under = (x) => ({ at: [heldMm(x), heldMm(min[1]), heldMm(cz + length * 0.3)], palm: [0, 1, 0], fingers: [0, 0, -1], close: "flat", closed: HELD_CLOSED.flat });
+    return { grips: [under(cx + width * 0.32), under(cx - width * 0.32)], carry: item.carry ?? "front", muzzle, guessed: true };
+  }
+  return {
+    grips: [{ at: [heldMm(cx), heldMm(max[1] + HANG_ABOVE), heldMm(cz)], palm: [-1, 0, 0], fingers: [0, -1, 0], close: "wrap", closed: HELD_CLOSED.wrap }],
+    carry: item.carry ?? "side",
+    muzzle,
+    guessed: true
+  };
+}
+
 // packages/core/src/file-hosts.ts
 var FILE_HOST_LIST_KIND = 10063;
 var FILE_HOSTS = ["https://grove.bitblocks.network/items/"];
@@ -10295,6 +10343,8 @@ export {
   HANDS_OPEN,
   HAT_BUDGET,
   HEALTH,
+  HELD_CLOSED,
+  HELD_ONE_HAND,
   HEX2 as HEX,
   HOME_CAPABILITY,
   HOME_LAYOUT_KIND,
@@ -10562,6 +10612,7 @@ export {
   handsClosedAny,
   hasEventShape,
   hasSettings,
+  howHeld,
   invoicePaymentHash,
   isAchievementAsked,
   isFollowAsked,

@@ -263,6 +263,25 @@ export interface Presence {
     /** Which hand holds the item in a headset: the index of its controller, or -1 at a desk or with nothing held. */
     readonly holdingHand: number;
     /**
+     * What they hold in their own hand in a headset, for tests: what it is, the palm it is in, how far its grip's point is from that
+     * palm, how far its front is from the holding hand's ray and its up from the world's (degrees), how the kit's held
+     * hand closes round it and whether its controller is drawn (null where no held hand is). Null at a desk or with
+     * nothing held.
+     */
+    readonly ownHeld: {
+        item: string;
+        palm: string;
+        gripOff: number;
+        offRay: number;
+        tilt: number;
+        hand: {
+            pose: string;
+            amount: number;
+            clip: boolean;
+        } | null;
+        controllerShown: boolean | null;
+    } | null;
+    /**
      * How what they hold sways as they walk, across and up, as shares of how far off it is drawn: for another
      * engine to add to where it draws the thing. Nought and nought while they stand, aim along it, or want no motion.
      */

@@ -68,7 +68,6 @@ import {
   figureAction,
   fitToSize,
   freshAction,
-  heldBox,
   hereAs,
   howHeld,
   identityAction,
@@ -108,7 +107,7 @@ import {
   worldSaves,
   worldSigner,
   youCard
-} from "./shared-LAQ7OI4J.js";
+} from "./shared-EHDY2L7D.js";
 import {
   addDoorControls,
   vouchedWords
@@ -339,7 +338,6 @@ export {
   foundRelays,
   freshAction,
   fullscreenWaiting,
-  heldBox,
   heldKey,
   hereAs,
   howHeld,
