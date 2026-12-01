@@ -6,7 +6,7 @@ export declare const ITEM_LIMITS: {
     readonly metres: 4;
     /** How many shapes its hit box may be made of, and how many moments may have an animation. */
     readonly colliders: 8;
-    readonly clips: 8;
+    readonly clips: 16;
     /** The longest an address may be. */
     readonly url: 300;
     /** How many sounds of its own it may name, and how many things it may send out. */
@@ -57,6 +57,27 @@ export interface ItemSend {
      * flew, in the colour of the tint that has the thing's own name, where there is one.
      */
     trail?: number;
+    /**
+     * How it flies, where the item says (docs/plans/games-with-items.md, 1): metres a second, up to
+     * `PLAY_LIMITS.speed`; seconds it stays stuck, up to `PLAY_LIMITS.stick`; how far its aim may be thrown off at
+     * random, in radians either way, up to `PLAY_LIMITS.spread`; and how far it is sent above the aim, in radians,
+     * -0.5 to 0.5. Where said, these are what it flies by, whatever the item's script asks.
+     */
+    speed?: number;
+    stick?: number;
+    spread?: number;
+    lift?: number;
+}
+/**
+ * How many of a thing it sends an item holds, and how it is loaded (`rounds`): 1 to 99 of it; a reload of so many
+ * seconds (0.1 to 10), and at least so many seconds between one sent and the next (0.05 to 5). Where an item says
+ * it, the kit keeps the count, whatever its script counts.
+ */
+export interface ItemRounds {
+    of: string;
+    count: number;
+    reload?: number;
+    every?: number;
 }
 /**
  * What one of an item's things asks of a person it reaches. It is words, never code: "take 1 from their health".
@@ -137,9 +158,32 @@ export declare const HAT_BUDGET: {
 /** Where an item may go: placed in a room, or on one of a person's attachment points. */
 export declare const ITEM_FITS: readonly ["place", "head", "back", "hand-left", "hand-right", "side"];
 export type ItemFit = (typeof ITEM_FITS)[number];
-/** The moments an item may have an animation for. */
-export declare const ITEM_MOMENTS: readonly ["idle", "touch", "held", "move", "use"];
+/**
+ * The moments an item may have an animation for (`clip`) and a sound for (`plays`). `reload`: a reload begins;
+ * `reloaded`: it ends; `empty`: one is asked for with none left; `away`: it is put away. `rounds` is the clip for a
+ * count, `#` in its name standing for how many are left (`pose#`): for a clip only.
+ */
+export declare const ITEM_MOMENTS: readonly ["idle", "touch", "held", "move", "use", "reload", "reloaded", "empty", "away", "rounds"];
 export type ItemMoment = (typeof ITEM_MOMENTS)[number];
+/** The moments a sound may go with: every one but a count's. */
+export type ItemSoundMoment = Exclude<ItemMoment, "rounds">;
+/** What `rounds` may say. */
+export declare const ROUNDS_LIMITS: {
+    readonly count: 99;
+    readonly reload: readonly [0.1, 10];
+    readonly every: readonly [0.05, 5];
+};
+/**
+ * How a thing sent may fly, where its item says: each within what anything may, `PLAY_LIMITS`' speed, stick and
+ * spread (said again here, so that this file reads nothing of play's; a test holds them the same), and a lift of
+ * -0.5 to 0.5 radians.
+ */
+export declare const SEND_FLIGHT_LIMITS: {
+    readonly speed: 40;
+    readonly stick: 10;
+    readonly spread: 0.1;
+    readonly lift: 0.5;
+};
 export type ItemCollider = {
     shape: "box";
     centre: [number, number, number];
@@ -189,6 +233,10 @@ export interface ItemInput {
     /** Its own sounds, by name. Each is a small file, fetched and checked like its model. */
     sounds?: Record<string, ItemFile>;
     sends?: ItemSend[];
+    /** How many of a thing it sends it holds, and how it is loaded: at most one for each. */
+    rounds?: ItemRounds[];
+    /** Which of its own sounds goes with which moment, for whoever draws it without its script. */
+    plays?: Partial<Record<ItemSoundMoment, string>>;
     effects?: ItemEffect[];
     does?: ItemDoes;
     tints?: ItemTint[];
@@ -217,6 +265,8 @@ export interface Item extends Required<Pick<ItemInput, "d" | "title" | "model" |
     script: ItemFile | null;
     sounds: Record<string, ItemFile>;
     sends: ItemSend[];
+    rounds: ItemRounds[];
+    plays: Partial<Record<ItemSoundMoment, string>>;
     effects: ItemEffect[];
     does: ItemDoes;
     tints: ItemTint[];

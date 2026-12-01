@@ -9,7 +9,7 @@ var SCHEMAS = {
   arrival: "nswp/arrival/0.3"
 };
 var WELL_KNOWN_PATH = "/.well-known/nswp.json";
-var KIT_VERSION = "0.106.0";
+var KIT_VERSION = "0.107.0";
 function parseKitVersion(v) {
   const m = typeof v === "string" ? /^(\d{1,4})\.(\d{1,4})\.(\d{1,4})$/.exec(v) : null;
   return m ? [Number(m[1]), Number(m[2]), Number(m[3])] : null;
@@ -8508,7 +8508,7 @@ var ITEM_LIMITS = {
   metres: 4,
   /** How many shapes its hit box may be made of, and how many moments may have an animation. */
   colliders: 8,
-  clips: 8,
+  clips: 16,
   /** The longest an address may be. */
   url: 300,
   /** How many sounds of its own it may name, and how many things it may send out. */
@@ -8544,9 +8544,17 @@ var HAT_BUDGET = {
   morphs: 0
 };
 var ITEM_FITS = ["place", "head", "back", "hand-left", "hand-right", "side"];
-var ITEM_MOMENTS = ["idle", "touch", "held", "move", "use"];
+var ITEM_MOMENTS = ["idle", "touch", "held", "move", "use", "reload", "reloaded", "empty", "away", "rounds"];
+var ROUNDS_LIMITS = { count: 99, reload: [0.1, 10], every: [0.05, 5] };
+var SEND_FLIGHT_LIMITS = { speed: 40, stick: 10, spread: 0.1, lift: 0.5 };
+var flightOk = (key, n) => typeof n === "number" && Number.isFinite(n) && (key === "speed" ? n > 0 && n <= SEND_FLIGHT_LIMITS.speed : key === "lift" ? Math.abs(n) <= SEND_FLIGHT_LIMITS.lift : n >= 0 && n <= SEND_FLIGHT_LIMITS[key]);
+var FLIGHT_KEYS = ["speed", "stick", "spread", "lift"];
+var roundsInRange = (n, [lo, hi]) => typeof n === "number" && Number.isFinite(n) && n >= lo && n <= hi;
+var roundsOk = (r) => Number.isInteger(r.count) && r.count >= 1 && r.count <= ROUNDS_LIMITS.count && (r.reload === void 0 || roundsInRange(r.reload, ROUNDS_LIMITS.reload)) && (r.every === void 0 || roundsInRange(r.every, ROUNDS_LIMITS.every));
 var NAME3 = /^[a-z0-9][a-z0-9-]{0,63}$/;
 var CLIP = /^[\w .-]{1,64}$/;
+var ROUNDS_CLIP = /^[\w .-]{0,63}#[\w .-]{0,63}$/;
+var clipOk = (moment, name) => moment === "rounds" ? ROUNDS_CLIP.test(name) && name.length <= 64 : CLIP.test(name);
 function cleanFile(url, sha2562) {
   if (typeof url !== "string" || url.length > ITEM_LIMITS.url || !isHex64(sha2562)) return null;
   try {
@@ -8656,6 +8664,8 @@ function readSend(t) {
       const seconds = Number(sound);
       if (seconds > 0 && seconds <= ITEM_LIMITS.trail) send.trail = seconds;
     }
+    const key = FLIGHT_KEYS.find((k) => k === moment);
+    if (key && sound !== void 0 && sound !== "" && flightOk(key, Number(sound))) send[key] = Number(sound);
   }
   return send;
 }
@@ -8684,7 +8694,7 @@ function buildItem(o) {
   for (const moment of ITEM_MOMENTS) {
     const clip = o.clips?.[moment];
     if (clip === void 0) continue;
-    if (!CLIP.test(clip)) return null;
+    if (!clipOk(moment, clip)) return null;
     tags.push(["clip", moment, clip]);
   }
   for (const b of ITEM_BEHAVIORS) if (o.behaviors?.includes(b)) tags.push(["behavior", b]);
@@ -8708,7 +8718,22 @@ function buildItem(o) {
     const when = SEND_MOMENTS.filter((m) => s[m] !== void 0);
     if (when.some((m) => !PLAIN.test(s[m]))) return null;
     if (s.trail !== void 0 && !(typeof s.trail === "number" && s.trail > 0 && s.trail <= ITEM_LIMITS.trail)) return null;
-    tags.push(["sends", s.name, model2.url, "glb", model2.sha256, said(s.size), ...when.map((m) => `${m}=${s[m]}`), ...s.trail === void 0 ? [] : [`trail=${said([s.trail])}`]]);
+    if (FLIGHT_KEYS.some((k) => s[k] !== void 0 && !flightOk(k, s[k]))) return null;
+    tags.push(["sends", s.name, model2.url, "glb", model2.sha256, said(s.size), ...when.map((m) => `${m}=${s[m]}`), ...s.trail === void 0 ? [] : [`trail=${said([s.trail])}`], ...FLIGHT_KEYS.filter((k) => s[k] !== void 0).map((k) => `${k}=${said([s[k]])}`)]);
+  }
+  const sentNames = new Set((o.sends ?? []).map((x) => x.name));
+  const roundsOf = /* @__PURE__ */ new Set();
+  for (const r of o.rounds ?? []) {
+    if (!r || !sentNames.has(r.of) || roundsOf.has(r.of) || !roundsOk(r)) return null;
+    roundsOf.add(r.of);
+    tags.push(["rounds", r.of, String(r.count), ...r.reload === void 0 ? [] : [`reload=${said([r.reload])}`], ...r.every === void 0 ? [] : [`every=${said([r.every])}`]]);
+  }
+  for (const moment of ITEM_MOMENTS) {
+    if (moment === "rounds") continue;
+    const sound = o.plays?.[moment];
+    if (sound === void 0) continue;
+    if (!PLAIN.test(sound) || !o.sounds?.[sound]) return null;
+    tags.push(["plays", moment, sound]);
   }
   for (const e of (o.effects ?? []).slice(0, ITEM_LIMITS.sends)) {
     if (!e || !PLAIN.test(e.of) || e.state !== "health" || !Number.isInteger(e.take) || e.take < 1 || e.take > 5) return null;
@@ -8755,12 +8780,29 @@ function parseItem(event) {
   const sc = tag("script");
   const clips = {};
   for (const t of getTags(event, "clip").slice(0, ITEM_LIMITS.clips)) {
-    if (ITEM_MOMENTS.includes(t[1] ?? "") && CLIP.test(t[2] ?? "")) clips[t[1]] = t[2];
+    if (ITEM_MOMENTS.includes(t[1] ?? "") && clipOk(t[1], t[2] ?? "")) clips[t[1]] = t[2];
   }
   const behaviors = ITEM_BEHAVIORS.filter((b) => getTags(event, "behavior").some((t) => t[1] === b));
   const fitsTag = tag("fits")?.slice(1) ?? [];
   const colliders = getTags(event, "collider").slice(0, ITEM_LIMITS.colliders).map(readCollider).filter((c) => c !== null);
   const sends = getTags(event, "sends").slice(0, ITEM_LIMITS.sends).map(readSend).filter((s) => s !== null);
+  const itemSounds = Object.fromEntries(
+    getTags(event, "sound").slice(0, ITEM_LIMITS.sounds).map((t) => [t[1], cleanFile(t[2], t[3])]).filter((s) => typeof s[0] === "string" && PLAIN.test(s[0]) && s[1] !== null)
+  );
+  const rounds = [];
+  for (const t of getTags(event, "rounds").slice(0, ITEM_LIMITS.sends)) {
+    const r = { of: t[1] ?? "", count: Number(t[2]) };
+    for (const word of t.slice(3)) {
+      const [key, value] = word.split("=");
+      if (key === "reload" || key === "every") r[key] = Number(value);
+    }
+    if (sends.some((x) => x.name === r.of) && !rounds.some((x) => x.of === r.of) && roundsOk(r)) rounds.push(r);
+  }
+  const plays = {};
+  for (const t of getTags(event, "plays").slice(0, ITEM_MOMENTS.length)) {
+    const moment = t[1];
+    if (ITEM_MOMENTS.includes(moment) && moment !== "rounds" && typeof t[2] === "string" && itemSounds[t[2]] && !plays[moment]) plays[moment] = t[2];
+  }
   const box = itemBox({ size, colliders });
   const grips = mainGripFirst(
     getTags(event, "grip").slice(0, ITEM_LIMITS.grips).map((t) => readGrip(t, box)).filter((g) => g !== null)
@@ -8785,10 +8827,10 @@ function parseItem(event) {
     guests: tag("guests")?.[1] !== "no",
     // Named, and run by nothing yet: where it runs, and what it may ask for, is protocol/17-items.md.
     script: sc ? cleanFile(sc[1], sc[2]) : null,
-    sounds: Object.fromEntries(
-      getTags(event, "sound").slice(0, ITEM_LIMITS.sounds).map((t) => [t[1], cleanFile(t[2], t[3])]).filter((s) => typeof s[0] === "string" && PLAIN.test(s[0]) && s[1] !== null)
-    ),
+    sounds: itemSounds,
     sends,
+    rounds,
+    plays,
     effects: getTags(event, "effect").slice(0, ITEM_LIMITS.sends).map((t) => {
       const take = -Number(t[3]);
       return typeof t[1] === "string" && PLAIN.test(t[1]) && t[2] === "health" && Number.isInteger(take) && take >= 1 && take <= 5 ? { of: t[1], state: "health", take } : null;
@@ -8923,8 +8965,14 @@ var PLAY_LIMITS = {
   /** How many things one person may send out: a burst, and then so many a second. */
   burst: 8,
   perSecond: 6,
-  /** How many of anyone's things are flown or left lying at once. The oldest go first. */
+  /**
+   * How many of anyone's things are flown or left lying at once, by default: safe on a headset in a full room. The
+   * oldest go first. A world may raise it by its own code, to `flownTop` at most; and no one sender, a visitor or a
+   * world's own body, has more than `flownEach` of them at once.
+   */
   flown: 48,
+  flownEach: 12,
+  flownTop: 192,
   /** How long a hit may wait for the person hit to say so, in seconds, before the thing drops off them. */
   agree: 0.6,
   /** The most an item's own words may be: its counter. */
@@ -9085,9 +9133,11 @@ var ITEM_ASKS = {
   /** Send out one of the things it has described. */
   send: { burst: PLAY_LIMITS.burst, perSecond: PLAY_LIMITS.perSecond },
   /** Show its own words: a counter. */
-  show: { burst: 8, perSecond: 8 }
+  show: { burst: 8, perSecond: 8 },
+  /** Begin a reload, where its note says how many it holds (`rounds`): the kit keeps the count. */
+  reload: { burst: 2, perSecond: 2 }
 };
-var ITEM_EVENTS = ["held", "away", "use", "second", "tick"];
+var ITEM_EVENTS = ["held", "away", "use", "second", "tick", "sent", "empty", "reloading", "reloaded"];
 var SCRIPT_LIMITS = { bytes: 64e3, silentMs: 3e3 };
 function createRate(burst, perSecond) {
   let have = burst;
@@ -9104,6 +9154,7 @@ function createRate(burst, perSecond) {
 }
 function cleanAsk(name, args) {
   const a = Array.isArray(args) ? args : [];
+  if (name === "reload") return { ask: "reload" };
   if (name === "play") return typeof a[0] === "string" && NAME4.test(a[0]) ? { ask: "play", name: a[0] } : null;
   if (name === "clip") return typeof a[0] === "string" && CLIP2.test(a[0]) ? { ask: "clip", name: a[0] } : null;
   if (name === "show") {
@@ -9141,6 +9192,7 @@ const item = Object.freeze({
   clip(name) { __ask("clip", [String(name)]); },
   send(name, how) { __ask("send", [String(name), { speed: Number(how && how.speed), stick: Number(how && how.stick), lift: Number(how && how.lift), spread: Number(how && how.spread) }]); },
   show(text) { __ask("show", [String(text)]); },
+  reload() { __ask("reload", []); },
   after(ms, fn) { if (typeof fn === "function" && __timers.length < 32) __timers.push({ at: __now + Math.max(0, Number(ms) || 0), fn }); },
 });
 const __run = (fn, arg) => { try { fn(arg); } catch (err) { postMessage({ t: "error", text: String(err).slice(0, 200) }); } };
@@ -10439,6 +10491,7 @@ export {
   ROOM_RELAYS,
   ROOM_SIGNAL_KIND,
   ROOM_TEMPLATES,
+  ROUNDS_LIMITS,
   SAVE_KIND,
   SAVE_LIMITS,
   SAVE_SLOT,
@@ -10447,6 +10500,7 @@ export {
   SCORE_LIMITS,
   SCRIPT_LIMITS,
   SEAL_KIND,
+  SEND_FLIGHT_LIMITS,
   SETTINGS_LINK_LIMIT,
   SHARE_CLIENT,
   SHARE_LIMITS,

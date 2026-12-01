@@ -47,6 +47,13 @@ export declare function docentPaint(look: Look): DocentPaint;
 /** A look with each of its three colours the nearest of a world's palette (`FigureStyle.palette`), as `#rrggbb`. */
 export declare function inPalette(look: Look, palette: readonly THREE.ColorRepresentation[]): Look;
 /**
+ * One white dot, for a Docent material whose own picture wasn't had (a page's rules refused it: in Chromium, three's
+ * loader fetches a model's pictures through `blob:` addresses, which `connect-src` must let). Its paint and its
+ * panels are read from where on its picture each point is, not from the picture, so with this in its place it is
+ * drawn all the same. Without it, those shaders failed and the Docent wasn't drawn at all.
+ */
+export declare function docentPlainPicture(): THREE.DataTexture;
+/**
  * A new `body` material in this paint, from the model's own. Every Docent's is the same program with its own
  * colours, so another person in the room compiles nothing.
  */
