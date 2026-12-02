@@ -42,6 +42,8 @@ export interface XrConsole {
     press(hit: string): void;
     /** Call every frame. `presenting` is whether a headset session is running. */
     update(dt: number, camera: THREE.Camera, presenting: boolean): void;
+    /** What the kit is saying in the headset just now, low in view (said-line.ts), or "". For tests. */
+    readonly saying: string;
     /** What it shows right now, in words. For tests. */
     describe(): {
         showing: boolean;

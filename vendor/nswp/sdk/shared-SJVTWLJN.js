@@ -4,7 +4,7 @@ import {
   SHEET_LOOK,
   alpha,
   lengths
-} from "./shared-JCNNE3KG.js";
+} from "./shared-P62UFYTM.js";
 import {
   SUMMON_KEY,
   ago,
@@ -12,7 +12,7 @@ import {
   loadPicture,
   rgb,
   sayStays
-} from "./shared-QTBP2FKK.js";
+} from "./shared-UEFSDRQC.js";
 import {
   escapeDoes,
   escapeHeld,
