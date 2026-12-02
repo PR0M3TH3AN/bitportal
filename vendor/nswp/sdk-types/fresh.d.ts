@@ -1,27 +1,3 @@
-/**
- * Noticing that the world a visitor is in has been updated since they opened it.
- *
- * A browser that asks before using a kept copy (core/fresh.ts) gets the latest
- * world every time a page is loaded. It does nothing for a page that is
- * already open: a tab left for an hour, or one a browser brought back whole
- * when the visitor pressed Back, goes on running what it loaded. So the page
- * asks, itself: has what I was made from changed?
- *
- * It asks about the page and its own script, and nothing else, with the
- * question a browser asks when it checks a copy (a HEAD request to its own
- * site). The answer is a mark the host puts on each file, which changes when
- * the file does. No mark, no answer: on a host that gives none, this does
- * nothing.
- *
- * What it does about it is as gentle as it can be. A visitor coming back to
- * the tab, who isn't in the middle of anything, is given the latest there and
- * then: the page loads again, and puts them back where they stood. Anyone
- * else (in a room, in a headset, writing something) is told, and reloads when
- * they choose.
- *
- *   const fresh = watchFresh({ busy: () => inARoom(), onStale: () => controls.say("…") });
- *   // fresh.stale, fresh.reload()
- */
 export interface Fresh {
     /** The site has been updated since this page was loaded. */
     readonly stale: boolean;

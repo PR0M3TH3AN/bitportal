@@ -4,8 +4,11 @@ import {
   sendWell
 } from "./shared-IDHRIH3X.js";
 import {
+  leavingOnPurpose
+} from "./shared-BH2M6AY3.js";
+import {
   resumeFullscreen
-} from "./shared-7NUHTZKJ.js";
+} from "./shared-JHKGWR2H.js";
 import {
   arriveAs,
   arriveWith,
@@ -4034,7 +4037,9 @@ var portal = {
     }
     const airlock = portal.airlockFor(opts);
     if (airlock) {
-      location.assign(await toLocal(buildAirlockUrl(airlock, dest, carried(opts, immersive))));
+      const to = await toLocal(buildAirlockUrl(airlock, dest, carried(opts, immersive)));
+      leavingOnPurpose();
+      location.assign(to);
       return;
     }
     showFallback(dest);
@@ -4054,7 +4059,9 @@ var portal = {
       } catch {
       }
     }
-    location.assign(await toLocal(buildWayUrl(airlock, carried(opts, immersive))));
+    const way = await toLocal(buildWayUrl(airlock, carried(opts, immersive)));
+    leavingOnPurpose();
+    location.assign(way);
     return true;
   },
   /**
@@ -4108,7 +4115,9 @@ var portal = {
       } catch {
       }
     }
-    location.assign(await toLocal(buildAirlockUrl(airlock, here, { ...carried(opts, immersive), who: what === "look" ? "look" : true })));
+    const to = await toLocal(buildAirlockUrl(airlock, here, { ...carried(opts, immersive), who: what === "look" ? "look" : true }));
+    leavingOnPurpose();
+    location.assign(to);
     return true;
   },
   /**
@@ -4127,7 +4136,9 @@ var portal = {
       } catch {
       }
     }
-    location.assign(await toLocal(buildWayUrl(airlock, { ...carried(opts, immersive), doors: true })));
+    const doors = await toLocal(buildWayUrl(airlock, { ...carried(opts, immersive), doors: true }));
+    leavingOnPurpose();
+    location.assign(doors);
     return true;
   }
 };
@@ -4163,7 +4174,10 @@ function showFallback(dest) {
   go.disabled = !chk?.ok;
   cancel.onclick = () => host.remove();
   go.onclick = () => {
-    if (chk?.ok) void toLocal(buildArrivalUrl(chk.value.url, dest.entryPoint ? { entry: dest.entryPoint } : {})).then((to) => location.assign(to));
+    if (chk?.ok) void toLocal(buildArrivalUrl(chk.value.url, dest.entryPoint ? { entry: dest.entryPoint } : {})).then((to) => {
+      leavingOnPurpose();
+      location.assign(to);
+    });
   };
   row.append(cancel, go);
   card.append(h, where, row);

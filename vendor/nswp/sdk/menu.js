@@ -12,10 +12,10 @@ import {
   mountMenu,
   portHere,
   sheetOf
-} from "./shared-V6XYIJAR.js";
+} from "./shared-6GBVXMIT.js";
 import {
   ICONS
-} from "./shared-QJLQGGQ7.js";
+} from "./shared-GQLGPUTE.js";
 import {
   helpWords
 } from "./shared-EGXGKKYY.js";
@@ -27,15 +27,15 @@ import {
   deskMovingSwitch,
   modelsSwitch,
   picturesSwitch
-} from "./shared-CSA4JHXZ.js";
+} from "./shared-XQRUFTMQ.js";
 import {
   STANDARD_TABS,
   standardTab
-} from "./shared-WGJAXLE3.js";
+} from "./shared-UUDCHS4A.js";
 import {
   fullscreenAction,
   watchEscape
-} from "./shared-7NUHTZKJ.js";
+} from "./shared-JHKGWR2H.js";
 import {
   arriveWith,
   changeSettings,

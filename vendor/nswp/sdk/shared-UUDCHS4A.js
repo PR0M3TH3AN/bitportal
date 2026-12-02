@@ -180,6 +180,10 @@ import { CHOOSE_KEYS, isMeaning, MEANINGS, meaningsOfKey } from "@nswp/core";
 var CLICKED_MEANINGS = ["use", "interact", "take", "let-go", "fire", "strike", "choose"];
 var MEAN_REACH = 2;
 var MEANT_THINGS_MOST = 200;
+var ctrlCrouching = /* @__PURE__ */ new Set();
+var isCtrl = (code) => code === "ControlLeft" || code === "ControlRight";
+var crouchOnCtrl = () => ctrlCrouching.size > 0;
+var plainPress = (e) => !e.metaKey && !e.altKey && (!e.ctrlKey || crouchOnCtrl());
 function createMeansHub(o) {
   const sets = /* @__PURE__ */ new Set();
   const meant = () => [...new Set([...sets].flatMap((s) => s.said.map((m) => m.meaning)))];
@@ -208,12 +212,13 @@ function createMeansHub(o) {
     return way === "intense" || way === "casual" ? way : null;
   };
   const onDown = (e) => {
-    if (e.repeat || e.ctrlKey || e.metaKey || e.altKey || e.code === "Escape" || o.quiet(e)) return;
+    if (e.repeat || e.ctrlKey && !isCtrl(e.code) && !crouchOnCtrl() || e.metaKey || e.altKey || e.code === "Escape" || o.quiet(e)) return;
     const way = keyWay();
     if (!way) return;
     const gives = meaningsOfKey(e.code, way, meant());
     if (!gives.length) return;
     down.set(e.code, gives);
+    if (isCtrl(e.code) && gives.includes("crouch")) ctrlCrouching.add(down);
     for (const m of gives) {
       if (m === "choose") tell(m, CHOOSE_KEYS.indexOf(e.code) + 1);
       else tell(m, true);
@@ -223,7 +228,9 @@ function createMeansHub(o) {
     const gave = down.get(e.code);
     if (!gave) return;
     down.delete(e.code);
-    for (const m of gave) if (MEANINGS[m] === "hold" || MEANINGS[m] === "release") tell(m, false);
+    if (![...down].some(([code, ms]) => isCtrl(code) && ms.includes("crouch"))) ctrlCrouching.delete(down);
+    const still = new Set([...down.values()].flat());
+    for (const m of gave) if ((MEANINGS[m] === "hold" || MEANINGS[m] === "release") && !still.has(m)) tell(m, false);
   };
   const letAllUp = () => {
     for (const [code] of down) onUp({ code });
@@ -272,6 +279,10 @@ function createMeansHub(o) {
           }
         }
       return out;
+    },
+    give(meaning, value) {
+      if (!isMeaning(meaning) || typeof value !== "boolean" && !Number.isFinite(value)) return;
+      tell(meaning, value);
     },
     meanOn(meaning, thing) {
       if (!isMeaning(meaning) || !CLICKED_MEANINGS.includes(meaning)) return;
@@ -334,6 +345,8 @@ function createOffers(host, now = () => Date.now()) {
   const said = /* @__PURE__ */ new Set();
   const declined = /* @__PURE__ */ new Set();
   let next = 1;
+  const padsTaken = /* @__PURE__ */ new Set();
+  const tellPad = () => host.setPad?.(padsTaken.size > 0);
   let timer = null;
   let stopWatching = null;
   const ids = (e) => ({ show: `${OFFER_ROW}${e.n}-show`, notNow: `${OFFER_ROW}${e.n}-not-now` });
@@ -352,6 +365,10 @@ function createOffers(host, now = () => Date.now()) {
     host.remove(id.show);
     host.remove(id.notNow);
     if (e.kind) declined.delete(e.kind);
+    if (e.kind === "pad") {
+      padsTaken.add(e.n);
+      tellPad();
+    }
     answer(e, true);
     settle(e);
   };
@@ -420,6 +437,7 @@ ${e.o.says}`;
         host.remove(id.show);
         host.remove(id.notNow);
         if (e.taken === null) answer(e, false);
+        if (padsTaken.delete(e.n)) tellPad();
         settle(e);
       }
     };
@@ -826,6 +844,11 @@ function cleanLoading(state) {
   const fraction = typeof f === "number" && Number.isFinite(f) ? Math.min(1, Math.max(0, f)) : null;
   return { fraction, words };
 }
+var hubs = /* @__PURE__ */ new WeakMap();
+function padMeanings(controls) {
+  return hubs.get(controls) ?? { give: () => {
+  }, meant: () => [] };
+}
 function createControls(opts) {
   const sections = STANDARD.map((s) => ({ ...s }));
   for (const s of opts.sections ?? []) addSection(s);
@@ -898,6 +921,7 @@ function createControls(opts) {
   let loading = null;
   let presence = PRESENCES.includes(opts.presence) ? opts.presence : "full";
   let playing = false;
+  let padUp = false;
   const drawnAs = () => presence === "hidden" ? "hidden" : playing ? "quiet" : "full";
   let corner = CORNERS.includes(opts.corner) ? opts.corner : "top-left";
   let keys = cleanKeys({ menu: "m", hotbar: true, chat: "t" }, opts.keys);
@@ -1047,6 +1071,7 @@ function createControls(opts) {
         presence: drawnAs(),
         level: presence,
         playing,
+        pad: padUp,
         corner,
         // Claimed, or a quiet world's: the keyboard is the world's (the summons is the visitor's still).
         keys: claimed || presence === "quiet" ? { menu: null, hotbar: false, chat: null } : keys,
@@ -1067,7 +1092,8 @@ function createControls(opts) {
         run: (id) => controls.run(id),
         moving: () => movingAs,
         showing: () => controls.view().sections.map((x) => x.id),
-        subscribe: (fn) => controls.subscribe(fn)
+        subscribe: (fn) => controls.subscribe(fn),
+        setPad: (on) => controls.setPad(on)
       });
       return offers(o);
     },
@@ -1076,6 +1102,14 @@ function createControls(opts) {
     },
     meantThings() {
       return meansHub.things();
+    },
+    setPad(on) {
+      if (on === padUp) return;
+      padUp = on;
+      changed();
+    },
+    get pad() {
+      return padUp;
     },
     meanOn(meaning, thing) {
       meansHub.meanOn(meaning, thing);
@@ -1151,6 +1185,7 @@ function createControls(opts) {
       theme = resolveTheme(opts.theme, visitor);
     } }
   );
+  hubs.set(controls, meansHub);
   return controls;
 }
 
@@ -1216,6 +1251,7 @@ export {
   CLICKED_MEANINGS,
   MEAN_REACH,
   MEANT_THINGS_MOST,
+  plainPress,
   OFFER_WORDS,
   OFFER_ROW,
   CHAT_KEY,
@@ -1229,6 +1265,7 @@ export {
   STANDARD_TABS,
   standardTab,
   sayStays,
+  padMeanings,
   createControls,
   SUMMON_KEY,
   SUMMON_HOLD,

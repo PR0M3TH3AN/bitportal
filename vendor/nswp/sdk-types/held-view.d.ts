@@ -31,6 +31,13 @@ export interface ViewHold {
  * sight in the middle does, its grip off the foot of the view (D178, measured in the playground's yard).
  */
 export declare const HELD_HOLD: ViewHold;
+/**
+ * Held with a touch screen's stick and buttons up, the phone upright (docs/plans/intent-in-every-mode.md, section 5;
+ * step 6's pictures, 2026-12-02): low and right of the middle, its grip off the foot of the view, no more than 0.38 of
+ * the view's height, and across 0.59, not the plan's 0.6, the most that keeps 8 px clear of Fire on a phone 390 wide.
+ * On its side a phone is held as at a desk (`HELD_HOLD`).
+ */
+export declare const HELD_HOLD_TOUCH: ViewHold;
 /** A thing's size as it is held: metres across (its box's x), base to top (y), and front to back (z). */
 export interface HeldSize {
     wide: number;

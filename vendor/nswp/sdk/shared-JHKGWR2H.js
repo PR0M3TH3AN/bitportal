@@ -108,6 +108,7 @@ function fullscreenAction(controls, presenting) {
 }
 var keyboard = () => typeof navigator === "undefined" ? void 0 : navigator.keyboard;
 var holding = false;
+var keysHeldNow = [];
 var leaving = false;
 var watching = false;
 var leftByBrowser = /* @__PURE__ */ new Set();
@@ -115,31 +116,74 @@ function onBrowserLeftFullscreen(fn) {
   leftByBrowser.add(fn);
   return () => void leftByBrowser.delete(fn);
 }
-function watchEscape() {
-  if (watching || typeof document === "undefined") return;
-  watching = true;
-  let wasFilled = !!document.fullscreenElement;
-  const onChange = () => {
-    const filled = !!document.fullscreenElement;
-    if (filled) {
-      holding = false;
-      try {
-        const asked = keyboard()?.lock?.(["Escape"]);
-        if (asked) void asked.then(() => holding = !!document.fullscreenElement, () => holding = false);
-      } catch {
-      }
-    } else {
-      holding = false;
+var keysWanted = /* @__PURE__ */ new Map();
+var keysLockCall = 0;
+var keysLocked = false;
+var keysLockListening = false;
+function relockKeys() {
+  if (typeof document === "undefined") return;
+  const filled = !!document.fullscreenElement;
+  const keys = filled ? [.../* @__PURE__ */ new Set([...watching ? ["Escape"] : [], ...[...keysWanted.values()].flat()])] : [];
+  const call = ++keysLockCall;
+  holding = false;
+  keysHeldNow = [];
+  if (!keys.length) {
+    if (keysLocked) {
       try {
         keyboard()?.unlock?.();
       } catch {
       }
+    }
+    keysLocked = false;
+    return;
+  }
+  try {
+    const p = keyboard()?.lock?.(keys);
+    if (!p) return;
+    keysLocked = true;
+    void p.then(
+      () => {
+        if (call !== keysLockCall || !document.fullscreenElement) return;
+        keysHeldNow = keys;
+        holding = keys.includes("Escape");
+      },
+      () => {
+        if (call === keysLockCall) keysLocked = false;
+      }
+    );
+  } catch {
+  }
+}
+var listenForKeysLock = () => {
+  if (keysLockListening || typeof document === "undefined") return;
+  keysLockListening = true;
+  document.addEventListener("fullscreenchange", relockKeys);
+};
+function holdKeys(keys) {
+  const id = /* @__PURE__ */ Symbol("held");
+  keysWanted.set(id, [...keys]);
+  listenForKeysLock();
+  relockKeys();
+  return () => {
+    if (keysWanted.delete(id)) relockKeys();
+  };
+}
+var canHoldKeys = () => typeof keyboard()?.lock === "function";
+function watchEscape() {
+  if (watching || typeof document === "undefined") return;
+  watching = true;
+  listenForKeysLock();
+  let wasFilled = !!document.fullscreenElement;
+  const onChange = () => {
+    const filled = !!document.fullscreenElement;
+    if (!filled) {
       if (wasFilled && !leaving) for (const fn of [...leftByBrowser]) fn();
       leaving = false;
     }
     wasFilled = filled;
   };
   document.addEventListener("fullscreenchange", onChange);
+  relockKeys();
 }
 var escapeHeld = () => holding && typeof document !== "undefined" && !!document.fullscreenElement;
 function escapeDoes(state) {
@@ -184,6 +228,8 @@ export {
   fullscreenWaiting,
   fullscreenAction,
   onBrowserLeftFullscreen,
+  holdKeys,
+  canHoldKeys,
   watchEscape,
   escapeHeld,
   escapeDoes,

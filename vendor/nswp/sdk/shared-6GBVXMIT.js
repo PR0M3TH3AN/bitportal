@@ -4,22 +4,23 @@ import {
   SHEET_LOOK,
   alpha,
   lengths
-} from "./shared-QJLQGGQ7.js";
+} from "./shared-GQLGPUTE.js";
 import {
   SUMMON_KEY,
   ago,
   createHoldWatch,
   loadPicture,
+  plainPress,
   rgb,
   sayStays
-} from "./shared-WGJAXLE3.js";
+} from "./shared-UUDCHS4A.js";
 import {
   escapeDoes,
   escapeHeld,
   fullscreenButton,
   leaveFullscreen,
   onBrowserLeftFullscreen
-} from "./shared-7NUHTZKJ.js";
+} from "./shared-JHKGWR2H.js";
 import {
   onClientSignIn,
   setMenuPlace,
@@ -423,6 +424,7 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
 :host([data-presence="quiet"]) .quiet { display: grid; }
 /* Quiet where the visitor plays by touch keeps the bar: there is no keyboard to keep for play, and nothing else to press for what it carries. */
 :host([data-presence="quiet"][data-bar]) .bar { display: flex; }
+:host([data-pad]) .bar { display: none !important; }
 :host([data-presence="quiet"]) :is(.id, .menu, .bar, .target, .corner),
 :host([data-presence="hidden"]) :is(.id, .menu, .bar, .target, .corner, .says, .loading) { display: none; }
 :host([data-corner="top-left"]) .quiet { top: max(12px, env(safe-area-inset-top)); left: max(12px, env(safe-area-inset-left)); }
@@ -432,6 +434,8 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
 /* With no hotbar under it, the sheet opens in the middle of the bottom edge, clear of the corners. */
 :host(:not([data-bar])) .sheet { bottom: max(72px, env(safe-area-inset-bottom)); }
 :host(:not([data-bar])) .says { bottom: max(72px, env(safe-area-inset-bottom)); }
+/* A touch screen's stick and buttons up (touch-pad.ts): what is said stands over the stick, left of the buttons. */
+:host([data-pad]) .says { bottom: calc(max(18px, env(safe-area-inset-bottom)) + 160px); max-width: min(calc(100vw - 150px), 360px); }
 /* Keys the world has switched off aren't advertised. */
 :host(.no-hotbar-keys) :is(.key .num, .row kbd) { display: none; }
 
@@ -538,7 +542,7 @@ function mountMenu(port, opts = {}) {
   const title = el("b");
   const address = el("span", { class: "mono" });
   const id = el("div", { class: "id glass" }, el("span", { class: "mark", "aria-hidden": "true" }), el("div", {}, title, address));
-  const barShown = (presence) => presence === "full" || presence === "quiet" && startingForm() === "touch";
+  const barShown = (presence, pad = false) => !pad && (presence === "full" || presence === "quiet" && startingForm() === "touch");
   const hint = () => el("span", { class: "hint", "aria-hidden": "true" }, "Menu, M");
   const menu = el("button", { class: "menu glass", type: "button", "aria-label": "Menu", "aria-haspopup": "dialog", "aria-expanded": "false" }, el("span", { class: "mark", "aria-hidden": "true" }), hint());
   const quiet = el("button", { class: "quiet glass", type: "button", "aria-label": "Menu", "aria-haspopup": "dialog", "aria-expanded": "false" }, el("span", { class: "mark", "aria-hidden": "true" }), hint());
@@ -1299,7 +1303,8 @@ function mountMenu(port, opts = {}) {
     host.style.setProperty("--s", String(t.scale));
     host.classList.toggle("moving", t.motion);
     host.dataset.presence = view.presence;
-    host.toggleAttribute("data-bar", barShown(view.presence));
+    host.toggleAttribute("data-bar", barShown(view.presence, view.pad));
+    host.toggleAttribute("data-pad", view.pad);
     host.dataset.corner = view.corner;
     host.classList.toggle("no-menu-key", view.keys.menu === null);
     host.classList.toggle("no-hotbar-keys", !view.keys.hotbar);
@@ -1343,7 +1348,7 @@ function mountMenu(port, opts = {}) {
     if (now === drawn) return;
     drawn = now;
     const here = view.sections.find((s) => s.id === section);
-    pinIt.hidden = !here || !barShown(view.presence);
+    pinIt.hidden = !here || !barShown(view.presence, view.pad);
     pinIt.setAttribute("aria-pressed", String(!!here?.pinned));
     pinIt.disabled = !here?.pinned && view.pinsFull;
     pinWords.textContent = here?.pinned ? "On your bar. Take it off" : view.pinsFull ? "Your bar is full" : "Keep this tab on your bar";
@@ -1660,7 +1665,7 @@ function mountMenu(port, opts = {}) {
     if (pin) openPin(pin.id);
   };
   const onKey = (e) => {
-    if (host.hidden || e.ctrlKey || e.metaKey || e.altKey) return;
+    if (host.hidden || !plainPress(e)) return;
     const at = e.composedPath()[0];
     if (at && (at.tagName === "INPUT" || at.tagName === "TEXTAREA" || at.isContentEditable)) return;
     if (e.key === "Escape" && !chatOnly) {
@@ -1713,7 +1718,7 @@ function mountMenu(port, opts = {}) {
   };
   addEventListener("keydown", onTabKey, true);
   const onSummonKey = (e) => {
-    if (chatOnly || e.code !== SUMMON_KEY || host.hidden || e.ctrlKey || e.metaKey || e.altKey) return;
+    if (chatOnly || e.code !== SUMMON_KEY || host.hidden || !plainPress(e)) return;
     const at = e.composedPath()[0];
     if (at && (at.tagName === "INPUT" || at.tagName === "TEXTAREA" || at.isContentEditable)) return;
     e.preventDefault();
@@ -1721,7 +1726,7 @@ function mountMenu(port, opts = {}) {
     if (!e.repeat) setOpen(!open);
   };
   const swallow = (e) => {
-    if (!chatOnly && e.code === SUMMON_KEY && !host.hidden && !e.ctrlKey && !e.metaKey && !e.altKey) e.stopImmediatePropagation();
+    if (!chatOnly && e.code === SUMMON_KEY && !host.hidden && plainPress(e)) e.stopImmediatePropagation();
   };
   const hold = createHoldWatch({
     onHeld: () => {
@@ -1786,7 +1791,7 @@ function mountMenu(port, opts = {}) {
       return [id, menu, quiet, bar, target, loadingLine, sheet, ...chatState === "open" ? [chat] : []].map((e) => e.getBoundingClientRect()).filter((r) => r.width > 0 && r.height > 0).map((r) => ({ x: Math.round(r.x), y: Math.round(r.y), width: Math.round(r.width), height: Math.round(r.height) }));
     },
     cover() {
-      if (host.hidden || !barShown(controls.presence)) return { top: 0, bottom: 0, left: 0, right: 0 };
+      if (host.hidden || !barShown(controls.presence, controls.view().pad)) return { top: 0, bottom: 0, left: 0, right: 0 };
       const low = bar.getBoundingClientRect();
       const high = id.getBoundingClientRect();
       return { top: Math.round(high.bottom), bottom: Math.round(innerHeight - low.top), left: 0, right: 0 };

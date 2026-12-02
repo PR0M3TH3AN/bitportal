@@ -1,9 +1,10 @@
 import {
+  plainPress,
   setShowsChat,
   setShowsPictures,
   showsChat,
   showsPictures
-} from "./shared-WGJAXLE3.js";
+} from "./shared-UUDCHS4A.js";
 import {
   arrivedSettings,
   clientPanelOpen,
@@ -490,7 +491,7 @@ function createFps(o) {
       if (e.code.startsWith("Arrow")) e.preventDefault();
       return;
     }
-    if (e.code === "KeyF" && !e.repeat && !e.ctrlKey && !e.metaKey && !e.altKey) o.onUse();
+    if (e.code === "KeyF" && !e.repeat && plainPress(e)) o.onUse();
   };
   const onKeyUp = (e) => {
     const which = heldKey(e.code);
