@@ -16,6 +16,7 @@
  * It is loaded after the frame has been sent on its way, so a place is never slower to come up for it.
  */
 import { addDeskControls, addSoundControls, arriveWith, askDeskMoving, changeSettings, chatSwitch, createSounds, deskMovingSwitch, helpWords, modelsSwitch, mountMenu, picturesSwitch, portBelow, signInRows, watchEscape, type MenuBelow, type Sounds, type TravelSettings } from "nswp-sdk/menu";
+import { keepOpen, leavingOnPurpose } from "nswp-sdk/keep-open";
 import { createControls } from "nswp-sdk/ui";
 import { goesAsGuest } from "../shared/look.js";
 import { familyOf, knownGuest, knownSignedIn } from "../shared/session.js";
@@ -71,6 +72,8 @@ export interface ShellMenu {
    * the panel is on You or beside a line that says so.
    */
   aside(): void;
+  /** This page is going by a way out of its own: the browser isn't to ask first, though a round is being played. */
+  leaving(): void;
   readonly below: MenuBelow;
 }
 
@@ -292,6 +295,22 @@ export function startMenu(o: ShellMenuOptions): ShellMenu {
   // Escape again leaves fullscreen (the kit's rule, in the kit's menu). Elsewhere it is the browser's, as before.
   watchEscape();
 
+  // A game a slip of the fingers can't close (NSWP docs/plans/keys-held-while-playing.md, section 5; the owner's word
+  // on the plan, 2026-12-02). The browser asks before leaving, and holds keys, only for the top page: under this page
+  // a world can't do either, so this page does it on the world's own word that a round is being played
+  // (`MenuWorld.playing`), with the kit's own code. While it is: leaving this page is asked about (the browser's own
+  // "Leave site?"), never through this page's own ways out; in this page's full screen at a desk the game's keys are
+  // held (`GAME_KEYS`), so Ctrl+W there is only W; and Ctrl with a game key is refused where this page hears it, never
+  // in a box being typed in. Where the browser can't hold keys, the kit's one line, once. A world is given nothing
+  // new: nothing is added to its frame's `allow`.
+  // At a desk is this page's own way of playing, and not in a headset: a headset's session is the world's, in its
+  // frame, so only the world's own report says it is on.
+  const atDesk = (): boolean => (controls.moving() === "intense" || controls.moving() === "casual") && !presenting();
+  const played = (): boolean => below.world?.playing === true;
+  const kept = keepOpen({ playing: played, keysInUse: () => atDesk() && played(), atDesk, say: (words) => controls.say(words) });
+  controls.onMoving(() => kept.check());
+  below.onChange(() => kept.check());
+
   // Who has the keys (the plan, 17.2). While the sheet and the panel are down, the frame has them. The kit hands
   // them back after a press on the bar and as the sheet closes; these are the ways left for this page to come to
   // have them when it shouldn't.
@@ -315,7 +334,7 @@ export function startMenu(o: ShellMenuOptions): ShellMenu {
   });
 
   // For trials, as the room has (`__bitportalTest`): what this page holds, to be read and never pressed through.
-  (window as unknown as { __bitportalShell?: unknown }).__bitportalShell = { below, sounds, controls, pictures };
+  (window as unknown as { __bitportalShell?: unknown }).__bitportalShell = { below, sounds, controls, pictures, kept };
 
   return {
     get open() {
@@ -333,6 +352,7 @@ export function startMenu(o: ShellMenuOptions): ShellMenu {
       asideFor = menu.open ? "you" : asideFor;
       menu.setOpen(false);
     },
+    leaving: () => leavingOnPurpose(),
     panelClosed: () => {
       const at = asideFor;
       asideFor = null;
