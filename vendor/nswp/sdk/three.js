@@ -22,6 +22,8 @@ import {
   PORTAL_WATER,
   TAP_MS,
   VR_WAY_TABS,
+  WORLD_BODIES_MOST,
+  WORLD_PART_STOPPED,
   addAchievementControls,
   addBagControls,
   addCameraControls,
@@ -107,10 +109,11 @@ import {
   worldGate,
   worldPeople,
   worldPersonLines,
+  worldPlay,
   worldSaves,
   worldSigner,
   youCard
-} from "./shared-5XBAFPCJ.js";
+} from "./shared-UDQWJU5T.js";
 import {
   addDoorControls,
   vouchedWords
@@ -130,7 +133,7 @@ import {
   createSounds,
   saveFile
 } from "./shared-HDC3AHIF.js";
-import "./shared-P62UFYTM.js";
+import "./shared-QJLQGGQ7.js";
 import {
   DOUBLE_TAP,
   DRAG_LOOK,
@@ -166,8 +169,12 @@ import {
   strideOf,
   visitorFov,
   watchFov
-} from "./shared-WGHUVZMN.js";
+} from "./shared-CSA4JHXZ.js";
 import {
+  CLICKED_MEANINGS,
+  MEANT_THINGS_MOST,
+  MEAN_REACH,
+  OFFER_WORDS,
   PICTURE_LIMITS,
   createControls,
   loadPicture,
@@ -175,7 +182,7 @@ import {
   onPicturesChange,
   setShowsPictures,
   showsPictures
-} from "./shared-UEFSDRQC.js";
+} from "./shared-WGJAXLE3.js";
 import {
   FROM_YOUR_PHONE,
   ITEM_BUDGET,
@@ -224,6 +231,7 @@ import "./shared-QLSLERQ3.js";
 export {
   CASUAL_COMFORT,
   CHAMBER_ORDER,
+  CLICKED_MEANINGS,
   CUES,
   DEFAULT_COMFORT,
   DOCENT_LIMITS,
@@ -249,6 +257,9 @@ export {
   LIBRARY_LIMITS,
   LOOK_SPEED,
   LOOK_STEPS,
+  MEANT_THINGS_MOST,
+  MEAN_REACH,
+  OFFER_WORDS,
   OWN_PAGE_WORDS,
   PANEL_LIMITS,
   PANEL_LOOKS,
@@ -265,6 +276,8 @@ export {
   TOP_SPEED,
   VR_WAY_TABS,
   WALK_SPEED,
+  WORLD_BODIES_MOST,
+  WORLD_PART_STOPPED,
   addAchievementControls,
   addBagControls,
   addCameraControls,
@@ -420,6 +433,7 @@ export {
   worldGate,
   worldPeople,
   worldPersonLines,
+  worldPlay,
   worldSaves,
   worldSigner,
   youCard

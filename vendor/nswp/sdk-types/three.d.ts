@@ -20,7 +20,8 @@ import type { GoOptions } from "./index.js";
 export { createPresence, speechSprite, textSprite, type AvatarInfo, type Presence, type PresenceOptions } from "./presence.js";
 export { addRoomControls, type RoomFollows, type RoomNotes, type Travelling } from "./room-controls.js";
 export { addDoorControls, vouchedWords, type DoorControls, type DoorControlsOptions, type MenuDoor } from "./door-controls.js";
-export { type Means, type MeaningSaid, type MeantValue } from "./means.js";
+export { CLICKED_MEANINGS, MEAN_REACH, MEANT_THINGS_MOST, type Means, type MeaningSaid, type MeantThing, type MeantValue } from "./means.js";
+export { OFFER_WORDS, type PlaceOffer, type PlaceOffered } from "./offer.js";
 export { createControls, type Controls, type ControlsCover, type ControlsMoving, type ControlsOptions } from "./ui/model.js";
 export interface CaptureOptions {
     /** Width of the panorama in pixels; the height is half of it. Default 2048, at most 4096. */
@@ -128,7 +129,8 @@ export { PERSON_FACES } from "./docent-screens.js";
 export { howHeld, HELD_CLOSED, HELD_ONE_HAND, type HowHeld, type HeldCarry, type HeldClose, type HeldGrip } from "./held.js";
 export { HELD_HOLD, type HeldCover, type ViewHold } from "./held-view.js";
 export { createXrInput, type GrabOptions, type XrInput, type XrInputInfo, type XrInputOptions } from "./input.js";
-export { createFrameGuard, FRAME_GUARD_SAYS, type FrameGuard } from "./frame-guard.js";
+export { createFrameGuard, FRAME_GUARD_SAYS, WORLD_PART_STOPPED, type FrameGuard } from "./frame-guard.js";
+export { worldPlay, WORLD_BODIES_MOST, type WorldBody, type WorldLanded, type WorldPlay } from "./world-play.js";
 export { CASUAL_COMFORT, DEFAULT_COMFORT, INTENSE_COMFORT, isIntense, readPad, type Comfort, type PadState } from "./actions.js";
 export { addPanelControls, createPanels, type Panel, type PanelContent, type PanelInfo, type Panels, type PanelsOptions } from "./panels.js";
 export { LIBRARY_LIMITS, PANEL_LIMITS, PANEL_LOOKS, type LibraryItem, type PanelLook, type PanelPlace, type PanelRecord, type PanelSource } from "./panel-store.js";
@@ -159,7 +161,7 @@ export { FROM_YOUR_PHONE, refusedWords } from "./refused.js";
 export { itemIn, type Bagging, type BaggingOptions } from "./bagging.js";
 export { addBagControls } from "./bag-pictures.js";
 export { createItemPreviews, type ItemPreviews, type ItemPreviewsOptions } from "./item-preview.js";
-export { allowScript, createPlay, mayHold, paintHealth, scriptAllowed, type Play, type PlayInfo, type PlayOptions, type PlayPerson, type PlaySnapshot } from "./play.js";
+export { allowScript, createPlay, mayHold, paintHealth, scriptAllowed, type Landed, type Play, type PlayBody, type PlayInfo, type PlayOptions, type PlayPerson, type PlaySnapshot } from "./play.js";
 export { runInBox, type BoxAsk, type BoxRun, type ItemBoxOptions } from "./item-box.js";
 export { addItemControls, TAP_MS, type ItemControls, type ItemControlsOptions } from "./item-controls.js";
 export { createDoorRatings, type DoorRatings, type DoorRatingsOptions } from "./door-ratings.js";
