@@ -277,12 +277,18 @@ export interface PlayInfo {
     }[];
     /**
      * People saying a thing reached them: taken; not taken because nothing flew near them (`HIT_MARGIN`); and not taken
-     * because their word came after the thing was gone and forgotten (10 s on).
+     * because their word came after the thing was gone and forgotten (10 s on). And every other way a word that a
+     * thing reached them goes untaken: said again (each is said twice: `again`), this page not in play (`away`), the
+     * sayer muted here (`muted`), or not among the people this page knows just then (`unknown`).
      */
     hits: {
         kept: number;
         dropped: number;
         late: number;
+        again: number;
+        away: number;
+        muted: number;
+        unknown: number;
     };
 }
 /** What there is to draw, with nothing of any renderer in it. Distances are metres; a turn is x, y, z, w. */

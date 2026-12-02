@@ -13,6 +13,7 @@
  * adding to this list. Nothing about either renderer has to change.
  */
 import { type MenuFileKind } from "@nswp/core";
+import { type Means, type MeaningSaid } from "../means.js";
 import { type ChatView, type UiChat } from "./chat.js";
 import { type FeedView, type UiFeed } from "./feed.js";
 import { type LettersView, type UiLetters } from "./letters.js";
@@ -287,6 +288,16 @@ export interface UiView {
     /** A private conversation with one person (ui/letters.ts). */
     letters: LettersView;
 }
+/** How the visitor is playing (`Controls.moving`): the four ways of playing, a headset's first. */
+export type ControlsMoving = "headset" | "intense" | "casual" | "touch";
+export declare const CONTROLS_MOVING: readonly ControlsMoving[];
+/** How much of the view the visitor's menu covers at each edge, in the page's pixels (`Controls.cover`). */
+export interface ControlsCover {
+    top: number;
+    bottom: number;
+    left: number;
+    right: number;
+}
 export interface Controls {
     readonly theme: UiTheme;
     add(...actions: UiAction[]): void;
@@ -354,6 +365,33 @@ export interface Controls {
      */
     signal(name: string): void;
     onSignal(fn: (name: string) => void): () => void;
+    /**
+     * How much of the view the visitor's menu covers at each edge, in the page's pixels, whoever draws it: the bar and
+     * the marks that are always there (`KeptMenu.cover`), never what comes and goes. Zeros where no menu is drawn, or
+     * while it is hidden (in a headset). The same four are on the page's root as CSS variables, kept current:
+     * `--nswp-cover-top`, `-bottom`, `-left`, `-right`, so a world's own words can keep clear with no script.
+     */
+    cover(): ControlsCover;
+    /** Be told when what the menu covers changes (the `cover` event): measured as the bars change, never each frame. */
+    onCover(fn: (cover: ControlsCover) => void): () => void;
+    /** Say what the menu covers now: for whoever keeps the menu (`keepMenu`), not a world. */
+    setCover(cover: ControlsCover): void;
+    /**
+     * How the visitor is playing now (docs/plans/intent-in-every-mode.md, section 6): in a headset, at a desk the
+     * intense way (the mouse is the view) or the casual way, or by touch. For a world to lay out for how they play.
+     * Theirs, and read on their own page only: nothing of it is said to a room.
+     */
+    moving(): ControlsMoving;
+    /** Be told when how the visitor plays changes. */
+    onMoving(fn: (moving: ControlsMoving) => void): () => void;
+    /** Say how the visitor plays now: for whoever reads their input (the world's page), not a world's own code. */
+    setMoving(moving: ControlsMoving): void;
+    /**
+     * Say what a player can mean here (docs/plans/intent-in-every-mode.md): meanings from one list (core `MEANINGS`),
+     * each in words of the world's own, heard from every way of playing by the one table, and from code by `mean`.
+     * Never a key. Put away with `done`.
+     */
+    means(list: readonly MeaningSaid[]): Means;
     /** What the people in the room write to each other (ui/chat.ts). The room fills it; every renderer draws it. */
     readonly chat: UiChat;
     /** The visitor's own public posts (ui/feed.ts). The room fills it once something signs for them; every renderer draws it. */

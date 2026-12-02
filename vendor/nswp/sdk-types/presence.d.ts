@@ -2,6 +2,7 @@ import * as THREE from "three";
 import { type EntryPlace } from "@nswp/core";
 import { type Figure, type FigureStyle } from "./figure.js";
 import { docentStance } from "./docent.js";
+import { type HeldCover, type ViewHold } from "./held-view.js";
 import { type JoinOptions, type Member, type RoomSession } from "./room.js";
 import { type Items } from "./items.js";
 import { type Play, type PlayOptions } from "./play.js";
@@ -78,6 +79,13 @@ export interface PresenceOptions {
      * served. Left out, items are shapes here and do nothing of their own.
      */
     itemScripts?: boolean | ItemBoxOptions;
+    /**
+     * What a held thing keeps clear of on a flat screen, in the page's pixels: the bar and, on a touch screen, the thumb
+     * buttons (held-view.ts). Asked as it is placed. Left out, nothing.
+     */
+    heldClearOf?: () => HeldCover[];
+    /** For a trial trying holds: one in place of the kit's (`HELD_HOLD`), or null for the kit's. */
+    heldHold?: () => ViewHold | null;
     /** The world's sounds: an item's own sounds are played through them, at the visitor's own volume. */
     sounds?: PlayOptions["sounds"];
     /** Whether a shape of this world is solid to things items send out. Left out, every mesh that can be seen is. */
@@ -288,6 +296,16 @@ export interface Presence {
      * engine to add to where it draws the thing. Nought and nought while they stand, aim along it, or want no motion.
      */
     readonly heldBob: [number, number];
+    /**
+     * Where what they hold shows on a flat screen, in the page's pixels (its box's corners projected), or null with
+     * nothing in hand or in a headset: for a trial to see it is clear of what is pressed.
+     */
+    heldOnView(): {
+        x: number;
+        y: number;
+        w: number;
+        h: number;
+    } | null;
     /**
      * Aim along the sight of what is in hand, at a desk, or stop: it is brought up to the eye, and they see as much
      * narrower as the item asks (never narrower than a little under half). Nothing happens for an item with no sight.

@@ -20,7 +20,8 @@ import type { GoOptions } from "./index.js";
 export { createPresence, speechSprite, textSprite, type AvatarInfo, type Presence, type PresenceOptions } from "./presence.js";
 export { addRoomControls, type RoomFollows, type RoomNotes, type Travelling } from "./room-controls.js";
 export { addDoorControls, vouchedWords, type DoorControls, type DoorControlsOptions, type MenuDoor } from "./door-controls.js";
-export { createControls, type Controls, type ControlsOptions } from "./ui/model.js";
+export { type Means, type MeaningSaid, type MeantValue } from "./means.js";
+export { createControls, type Controls, type ControlsCover, type ControlsMoving, type ControlsOptions } from "./ui/model.js";
 export interface CaptureOptions {
     /** Width of the panorama in pixels; the height is half of it. Default 2048, at most 4096. */
     width?: number;
@@ -125,6 +126,7 @@ export { createFigure, type Figure, type FigureFacts, type FigureStyle } from ".
 export { createDocent, DOCENT_LIMITS, type DocentDesignation, type DocentFigure, type DocentMoves, type DocentOptions } from "./docent.js";
 export { PERSON_FACES } from "./docent-screens.js";
 export { howHeld, HELD_CLOSED, HELD_ONE_HAND, type HowHeld, type HeldCarry, type HeldClose, type HeldGrip } from "./held.js";
+export { HELD_HOLD, type HeldCover, type ViewHold } from "./held-view.js";
 export { createXrInput, type GrabOptions, type XrInput, type XrInputInfo, type XrInputOptions } from "./input.js";
 export { CASUAL_COMFORT, DEFAULT_COMFORT, INTENSE_COMFORT, isIntense, readPad, type Comfort, type PadState } from "./actions.js";
 export { addPanelControls, createPanels, type Panel, type PanelContent, type PanelInfo, type Panels, type PanelsOptions } from "./panels.js";

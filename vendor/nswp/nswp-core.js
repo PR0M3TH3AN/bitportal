@@ -9,7 +9,7 @@ var SCHEMAS = {
   arrival: "nswp/arrival/0.3"
 };
 var WELL_KNOWN_PATH = "/.well-known/nswp.json";
-var KIT_VERSION = "0.107.0";
+var KIT_VERSION = "0.108.0";
 function parseKitVersion(v) {
   const m = typeof v === "string" ? /^(\d{1,4})\.(\d{1,4})\.(\d{1,4})$/.exec(v) : null;
   return m ? [Number(m[1]), Number(m[2]), Number(m[3])] : null;
@@ -10344,6 +10344,131 @@ function servedFresh(cacheControl) {
 }
 var FRESH_HEADER = "no-cache";
 
+// packages/core/src/meanings.ts
+var MEANING_KINDS = ["press", "hold", "amount", "direction", "pointing", "hand-motion", "release"];
+var MEANINGS = {
+  aim: "pointing",
+  use: "press",
+  second: "press",
+  fire: "hold",
+  take: "press",
+  "let-go": "press",
+  throw: "release",
+  strike: "hand-motion",
+  block: "hold",
+  reload: "press",
+  swap: "press",
+  interact: "press",
+  jump: "press",
+  crouch: "hold",
+  run: "hold",
+  sight: "hold",
+  steer: "amount",
+  speed: "amount",
+  brake: "amount",
+  pitch: "amount",
+  roll: "amount",
+  choose: "press",
+  place: "amount"
+};
+var isMeaning = (word) => typeof word === "string" && Object.hasOwn(MEANINGS, word);
+var PLAYING_WAYS = ["headset", "intense", "casual", "touch"];
+var MEANING_TABLE = {
+  headset: {
+    aim: { say: "Point your hand" },
+    use: { say: "Trigger", pad: "trigger" },
+    interact: { say: "Trigger", pad: "trigger" },
+    fire: { say: "Trigger", pad: "trigger", hold: true },
+    take: { say: "Grip", pad: "squeeze" },
+    "let-go": { say: "Open your hand" },
+    throw: { say: "Swing and open your hand", hold: true },
+    // Not bound: B and Y are the kit's menu, and which button is the holding hand's second press is the owner's
+    // (the plan's section 2). Until he says, a headset's second press is on the console.
+    second: null,
+    reload: null,
+    crouch: { say: "Crouch down", hold: true },
+    jump: { say: "A or X", pad: "primary" },
+    run: { say: "Press the stick in", pad: "press", hold: true },
+    sight: { say: "Raise it to your eye", hold: true },
+    choose: { say: "Point and pull the trigger", pad: "trigger" },
+    place: { say: "Walk there" }
+  },
+  intense: {
+    aim: { say: "The mouse" },
+    use: { say: "F", code: "KeyF" },
+    interact: { say: "F", code: "KeyF" },
+    take: { say: "F", code: "KeyF" },
+    "let-go": { say: "G", code: "KeyG" },
+    fire: { say: "Left mouse", mouse: 0, hold: true },
+    second: { say: "R", code: "KeyR" },
+    reload: { say: "R", code: "KeyR" },
+    sight: { say: "Right mouse", mouse: 2, hold: true },
+    throw: { say: "Hold F, let go", code: "KeyF", hold: true },
+    strike: { say: "Left mouse", mouse: 0 },
+    block: { say: "Right mouse, held", mouse: 2, hold: true },
+    // Held by default; "toggle" is the visitor's to choose in their settings (the orchestrator, 2026-12-01).
+    crouch: { say: "C", code: "KeyC", hold: true },
+    jump: { say: "Space", code: "Space" },
+    run: { say: "Shift", code: "ShiftLeft", hold: true },
+    // The number row is the bar's (1 to 6) unless a place means `choose`; then 1 to 9 choose.
+    choose: { say: "1 to 9", code: "Digit1" },
+    swap: { say: "Q", code: "KeyQ" }
+  },
+  casual: {
+    aim: { say: "Click what you mean" },
+    use: { say: "Click" },
+    interact: { say: "Click" },
+    take: { say: "Click" },
+    "let-go": { say: "Click" },
+    fire: { say: "Click a target" },
+    second: { say: "R", code: "KeyR" },
+    reload: { say: "R", code: "KeyR" },
+    throw: { say: "Drag" },
+    strike: { say: "Click a target" },
+    crouch: { say: "C", code: "KeyC", hold: true },
+    jump: { say: "Space", code: "Space" },
+    run: { say: "Shift", code: "ShiftLeft", hold: true },
+    choose: { say: "Click" }
+  },
+  touch: {
+    aim: { say: "Drag to look: the sight is in the middle" },
+    use: { say: "Tap" },
+    interact: { say: "Tap" },
+    take: { say: "Tap" },
+    "let-go": { say: "Tap" },
+    fire: { say: "The Fire button, or tap a target", hold: true },
+    second: { say: "The Reload button" },
+    reload: { say: "The Reload button" },
+    throw: { say: "Swipe" },
+    strike: { say: "The Fire button" },
+    crouch: { say: "The Crouch button" },
+    jump: { say: "The Jump button" },
+    run: { say: "Push the stick right out", hold: true },
+    choose: { say: "Tap" }
+  }
+};
+var CHOOSE_KEYS = ["Digit1", "Digit2", "Digit3", "Digit4", "Digit5", "Digit6", "Digit7", "Digit8", "Digit9"];
+function meaningBindings(way, mine = {}) {
+  const out = { ...MEANING_TABLE[way] };
+  for (const [name, b] of Object.entries(mine ?? {})) {
+    if (!isMeaning(name)) continue;
+    if (b === null) out[name] = null;
+    else if (b && typeof b === "object" && typeof b.say === "string" && b.say.length <= 40) out[name] = b;
+  }
+  return out;
+}
+function meaningsOfKey(code, way, wanted, mine = {}) {
+  const table = meaningBindings(way, mine);
+  return wanted.filter((m) => {
+    const b = table[m];
+    if (!b?.code) return false;
+    return m === "choose" ? CHOOSE_KEYS.includes(code) : b.code === code;
+  });
+}
+function meaningSaid(meaning, way, mine = {}) {
+  return meaningBindings(way, mine)[meaning]?.say ?? null;
+}
+
 // packages/core/src/index.ts
 var VERSION = "0.1.0";
 export {
@@ -10362,6 +10487,7 @@ export {
   CAPABILITIES,
   CATEGORIES,
   CHAT_LIMITS,
+  CHOOSE_KEYS,
   COMFORT,
   CURATION_SET_KIND,
   Collector,
@@ -10437,6 +10563,9 @@ export {
   LOOK_NOTE_LIMIT,
   LOOK_PARTS,
   LOOK_RANGE,
+  MEANINGS,
+  MEANING_KINDS,
+  MEANING_TABLE,
   MENU_CARD_PICTURE,
   MENU_FILE_KINDS,
   MENU_HAND_REFUSED,
@@ -10470,6 +10599,7 @@ export {
   PERSON_SHAPE,
   PINNED_ITEMS_MOST,
   PINS_MOST,
+  PLAYING_WAYS,
   PLAY_LIMITS,
   POSE,
   POSE_BYTES,
@@ -10675,6 +10805,7 @@ export {
   isHttpsUrl,
   isListSubject,
   isLocalHost,
+  isMeaning,
   isOwnerListAsked,
   isPlainObject,
   isPose,
@@ -10706,6 +10837,9 @@ export {
   mapToLocal,
   markFor,
   markGrid,
+  meaningBindings,
+  meaningSaid,
+  meaningsOfKey,
   measureGlb,
   meetsPerson,
   menuBytes,
