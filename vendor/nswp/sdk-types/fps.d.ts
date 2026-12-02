@@ -100,6 +100,8 @@ export interface FpsOptions {
     onUse(): void;
     /** Walking pace, in metres a second. */
     speed?: number;
+    /** Crouched now (crouch.ts): walking goes at `CROUCH_PACE` of a walk, with no run. */
+    crouched?(): boolean;
     /** They walked into something. */
     onBlocked?(): void;
     /** Start in it: their own client says they were moving this way where they came from. */

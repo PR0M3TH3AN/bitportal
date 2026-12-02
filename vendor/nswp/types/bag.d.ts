@@ -53,3 +53,25 @@ export declare function changeBag(newest: Pick<NostrEvent, "kind" | "created_at"
     now: number;
     fromNothing?: boolean;
 }): EventTemplate | null;
+/** Why a signer said no to adding one thing, where it says: the bag is full, couldn't be read, the item isn't one it may add, or too many asks. */
+export declare const BAG_ADD_REFUSALS: readonly ["full", "unread", "item", "slow"];
+export type BagAddRefusal = (typeof BAG_ADD_REFUSALS)[number];
+/** The most entries of a world's `items_offered` that are read. */
+export declare const ITEMS_OFFERED_MOST = 60;
+/**
+ * What a signer gave back for an added item is the visitor's bag with that item in it: a bag (kind 37308, `d` bag),
+ * signed by their key, naming the item. A world never publishes or trusts an answer without this.
+ */
+export declare function isBagAdded(event: unknown, o: {
+    pubkey: string | null;
+    item: string;
+}): event is NostrEvent;
+/** One entry of `items_offered`: an item's coordinate, or an `naddr` naming one (its relays kept for the signer). "" otherwise. */
+export declare function offeredItem(input: unknown): string;
+/** The item an entry of `items_offered` names, by its coordinate. "" for one that names none. */
+export declare function offeredCoordinate(entry: string): string;
+/**
+ * What a world offers to put in its visitors' bags, from its manifest (or its world.json): `items_offered`, each an
+ * item's coordinate or an `naddr` naming one, the first `ITEMS_OFFERED_MOST` read, each once. Empty where it says none.
+ */
+export declare function itemsOffered(manifest: unknown): string[];

@@ -1,35 +1,3 @@
-/**
- * Walking to a spot on a flat screen.
- *
- * A tap or a click on the floor used to be a jump of up to five metres, which
- * is how a headset moves (a slide there turns stomachs) and is wrong for a
- * phone or a desk: the room lurches, and a visitor loses where they were. So
- * on a flat screen a tap is a walk, at the pace the keys walk, to a spot no
- * further than a few metres away.
- *
- * **A path, clicked out.** A tap while they are already walking doesn't start
- * again from their feet: it adds a stretch to the way they are going, from
- * where the last tap ended. So a visitor taps out a path as they walk it,
- * round a corner or between things, and the line on the floor is that path.
- *
- * **They face the way they walk.** While a walk is on, the view turns to
- * look along the stretch being walked, at an easy rate (`face`). Tapping
- * ahead is then always tapping where they are looking.
- *
- * Two taps close together are a run, straight to that spot, whatever was
- * planned: the way to change one's mind, and the only way to run for a
- * visitor with no keys to hold. Each tap after that keeps them running until
- * they arrive somewhere.
- *
- *   const stroll = createStroll({ where: () => [head.x, head.z], canStand, move: (dx, dz) => { rig.position.x += dx; rig.position.z += dz; } });
- *   // a tap on the floor, outside a headset:
- *   stroll.tap(spot.x, spot.z);
- *   // every frame:
- *   stroll.update(dt);
- *   if (stroll.going && !dragging) rig.rotation.y = stroll.face(rig.rotation.y, dt);
- *   // a key was pressed, a door was taken, a headset session began:
- *   stroll.stop();
- */
 /** Metres a second: the pace the keys walk at, and so the pace a tap walks at. */
 export declare const WALK_SPEED = 2.4;
 /** How much faster a run is than a walk, however it is asked for: Shift, two taps, or a stick pressed in. */
@@ -189,6 +157,8 @@ export declare function createStroll(o: {
     move(dx: number, dz: number): void;
     /** Metres a second. */
     speed?: number;
+    /** Crouched now (crouch.ts): the walk goes at `CROUCH_PACE` of a walk, and a run stops. */
+    crouched?: () => boolean;
     /** How far one press reaches, in metres. `TAP_REACH` when left out. */
     reach?: number;
     /** Called when something in the way stopped the walk short. */

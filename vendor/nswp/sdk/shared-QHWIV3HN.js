@@ -3,12 +3,13 @@ import {
   askClientForScreen,
   clientHoldsScreen,
   clientScreenFilled,
+  clientScreenSettled,
   currentForm,
   framed,
   meetClient,
   onClientScreen,
   reportSettings
-} from "./shared-6DADGTYQ.js";
+} from "./shared-ORHL62UP.js";
 
 // packages/sdk/src/ui/fullscreen.ts
 var resumed = false;
@@ -28,6 +29,19 @@ var held = false;
 var holdFullscreen = (on) => {
   held = on;
 };
+var mayFillHere = null;
+function pageMayFill() {
+  if (typeof document === "undefined") return false;
+  if (framed() && (clientHoldsScreen() || !clientScreenSettled())) return false;
+  if (mayFillHere === null) {
+    try {
+      mayFillHere = !!document.fullscreenEnabled;
+    } catch {
+      mayFillHere = false;
+    }
+  }
+  return mayFillHere;
+}
 function resumeFullscreen(presenting = () => false) {
   if (resumed || typeof document === "undefined") return;
   resumed = true;
@@ -42,7 +56,7 @@ function resumeFullscreen(presenting = () => false) {
   reportSettings("screen", () => ({ full: prefers }));
   meetClient();
   const mayAsk = framed();
-  waiting = prefers && (document.fullscreenEnabled && !document.fullscreenElement || mayAsk);
+  waiting = prefers && (mayAsk || pageMayFill() && !document.fullscreenElement);
   if (!waiting) return;
   const presses = ["keydown", "pointerdown", "pointerup", "touchend"];
   const stop = () => {
@@ -58,7 +72,7 @@ function resumeFullscreen(presenting = () => false) {
   const onPress = (e) => {
     if (e.code === "Escape" || held || presenting() || document.fullscreenElement) return;
     if (clientHoldsScreen()) return void (clientScreenFilled() ? stop() : askClientForScreen(true));
-    if (!document.fullscreenEnabled) return;
+    if (!pageMayFill()) return;
     void document.documentElement.requestFullscreen().then(stop, () => {
     });
   };
@@ -67,7 +81,7 @@ function resumeFullscreen(presenting = () => false) {
   onChange();
 }
 var isFilled = () => clientHoldsScreen() ? clientScreenFilled() : !!document.fullscreenElement;
-var canFill = () => clientHoldsScreen() || document.fullscreenEnabled;
+var canFill = () => clientHoldsScreen() || pageMayFill();
 var fullscreenWaiting = () => waiting && canFill() && !isFilled();
 function fullscreenAction(controls, presenting) {
   resumeFullscreen(presenting);

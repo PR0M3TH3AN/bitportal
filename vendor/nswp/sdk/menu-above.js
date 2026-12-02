@@ -3,14 +3,14 @@ import {
 } from "./shared-EGXGKKYY.js";
 import {
   visitorsOwnRow
-} from "./shared-XQRUFTMQ.js";
+} from "./shared-OW5FLKAT.js";
 import {
   KIT_QUESTION_TABS,
   OFFER_ROW,
   SUMMON_KEY,
   loadPicture,
   plainPress
-} from "./shared-UUDCHS4A.js";
+} from "./shared-XU6PSVYW.js";
 import {
   changeSettings,
   currentSettings,
@@ -20,7 +20,7 @@ import {
   setSaver,
   sinceHere,
   speakMenu
-} from "./shared-6DADGTYQ.js";
+} from "./shared-ORHL62UP.js";
 import "./shared-QLSLERQ3.js";
 
 // packages/sdk/src/menu-above.ts

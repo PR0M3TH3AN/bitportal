@@ -5,8 +5,8 @@ import {
 import {
   canHoldKeys,
   holdKeys
-} from "./shared-JHKGWR2H.js";
-import "./shared-6DADGTYQ.js";
+} from "./shared-QHWIV3HN.js";
+import "./shared-ORHL62UP.js";
 import "./shared-QLSLERQ3.js";
 
 // packages/sdk/src/keep-open.ts
@@ -40,6 +40,18 @@ var typing = (e) => {
   return !!at && (at.tagName === "INPUT" || at.tagName === "TEXTAREA" || at.tagName === "SELECT" || at.isContentEditable === true);
 };
 var isGameKey = (code) => GAME_KEYS.includes(code);
+var refusable = (e) => (e.ctrlKey || e.metaKey) && !e.altKey && isGameKey(e.code) && !typing(e);
+function refuseShortcuts(o) {
+  const refuse = (e) => {
+    if (refusable(e) && o.keysInUse()) e.preventDefault();
+  };
+  if (typeof addEventListener === "function") addEventListener("keydown", refuse, true);
+  return {
+    stop() {
+      if (typeof removeEventListener === "function") removeEventListener("keydown", refuse, true);
+    }
+  };
+}
 function keepOpen(o) {
   let giveBack = null;
   let stopped = false;
@@ -50,8 +62,7 @@ function keepOpen(o) {
     e.returnValue = "";
   };
   const refuse = (e) => {
-    if (stopped || !(e.ctrlKey || e.metaKey) || e.altKey || !isGameKey(e.code) || typing(e) || !o.keysInUse()) return;
-    e.preventDefault();
+    if (!stopped && refusable(e) && o.keysInUse()) e.preventDefault();
   };
   const sayOnce = (e) => {
     if (said || stopped || !o.say || canHoldKeys() || e.code !== "ControlLeft" && e.code !== "ControlRight") return;
@@ -96,5 +107,6 @@ export {
   CANT_HOLD_KEYS,
   GAME_KEYS,
   keepOpen,
-  leavingOnPurpose
+  leavingOnPurpose,
+  refuseShortcuts
 };

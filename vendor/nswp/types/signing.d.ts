@@ -15,6 +15,7 @@
 import type { EventTemplate, NostrEvent } from "./event.js";
 import { type VrConfirm, type VrFile, type VrPart, type VrWallet } from "./vr-way.js";
 import { type Message, type SealedMessage } from "./message.js";
+import { type BagAddRefusal } from "./bag.js";
 export declare const SIGNER_PROTOCOL = "nswp-signer";
 export declare const SIGNER_VERSION = 1;
 export declare const SIGN_LIMITS: {
@@ -224,6 +225,17 @@ export type SignerRequest = {
     title: string;
 }
 /**
+ * Put one thing this world offers in my visitor's bag (BitLogin's `bagAdd`, docs/bag-add.md): the item's coordinate,
+ * and the bag as the world found it, weighed only as a newer bag than any relay gave. The signer finds the newest
+ * bag, puts the item last, keeps everything else and signs. Never a removal, never more than one item.
+ */
+ | {
+    t: "bagAdd";
+    id: string;
+    item: string;
+    bag?: NostrEvent;
+}
+/**
  * Put this to the person themselves (protocol/10-identity.md, "Asking the person"): a note of a careful kind,
  * which the signer never signs on a world's word. The sign-in address shows it to them in words, on a page of
  * its own, and it is signed only at their press there.
@@ -386,8 +398,10 @@ export declare function cleanWalletUri(input: unknown): string;
  *
  * - "follows": follow and unfollow people for them, one at a time (the `follow` message).
  * - "messages": send private messages as them, and read the ones sent to them (`seal`, `unwrap`, `reach`).
+ * - "items": put things this world offers in their bag, one at a time (`bagAdd`; BitLogin's words: "Let this world
+ *   put things it offers in your bag."). A guest's signer adds without asking.
  */
-export declare const SIGNER_MORE: readonly ["follows", "messages"];
+export declare const SIGNER_MORE: readonly ["follows", "messages", "items"];
 export type SignerMore = (typeof SIGNER_MORE)[number];
 /** What was asked for or allowed, as it may be used: only names on the list, each once. */
 export declare function cleanMore(input: unknown): SignerMore[];
@@ -517,6 +531,17 @@ export type SignerReply = {
     t: "refused";
     id: string;
     words?: string;
+    why?: BagAddRefusal;
+}
+/**
+ * Answers `bagAdd`: the visitor's bag with the item in it, signed, for the world to publish; `had` where it was in
+ * it already, and this is their bag as it is.
+ */
+ | {
+    t: "bagAdded";
+    id: string;
+    event: NostrEvent;
+    had?: true;
 }
 /** The VR way: a careful ask put to the kit to draw, in BitLogin's own words and amounts (vr-way.ts), answered by `confirmed`. */
  | ({

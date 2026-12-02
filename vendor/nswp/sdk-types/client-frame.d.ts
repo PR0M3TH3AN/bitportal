@@ -69,6 +69,14 @@ export interface MenuPlace {
 export declare function setMenuPlace(fn: (() => MenuPlace | null) | null): void;
 /** Whether the page above this one has said it holds the screen. False for a world opened as a page of its own. */
 export declare const clientHoldsScreen: () => boolean;
+/** How long a framed page waits for the page above to say anything of the screen before taking it to say nothing. */
+export declare const SCREEN_WAIT_MS = 2000;
+/**
+ * Whether the page above has had its say about the screen: it has spoken, or it has stayed silent for
+ * `SCREEN_WAIT_MS` since this page began to listen (a page above that isn't a client). False before, and for a world
+ * opened as a page of its own (there is no page above).
+ */
+export declare const clientScreenSettled: () => boolean;
 /** Whether it has the screen filled just now. */
 export declare const clientScreenFilled: () => boolean;
 /** Be told when either changes. */
