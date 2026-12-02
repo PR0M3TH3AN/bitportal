@@ -93,6 +93,9 @@ const giveUp = (): void => {
   } catch {
     /* it goes all the same */
   }
+  // This page's own way out: not asked about, though a world below had said a round was being played.
+  // (Before the menu has loaded, nothing is being played, and nothing is asked.)
+  shellMenu?.leaving();
   location.assign(to);
 };
 const await_ = (to: string): void => {
