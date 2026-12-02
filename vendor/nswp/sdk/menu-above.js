@@ -3,13 +3,14 @@ import {
 } from "./shared-EGXGKKYY.js";
 import {
   visitorsOwnRow
-} from "./shared-CSA4JHXZ.js";
+} from "./shared-XQRUFTMQ.js";
 import {
   KIT_QUESTION_TABS,
   OFFER_ROW,
   SUMMON_KEY,
-  loadPicture
-} from "./shared-WGJAXLE3.js";
+  loadPicture,
+  plainPress
+} from "./shared-UUDCHS4A.js";
 import {
   changeSettings,
   currentSettings,
@@ -446,7 +447,7 @@ function portAbove(controls, opts = {}) {
     return !!at && (at.tagName === "INPUT" || at.tagName === "TEXTAREA" || at.isContentEditable === true);
   };
   const onKey = (e) => {
-    if (!has || e.ctrlKey || e.metaKey || e.altKey || typing(e)) return;
+    if (!has || !plainPress(e) || typing(e)) return;
     if (e.code === SUMMON_KEY) {
       e.preventDefault();
       e.stopImmediatePropagation();
@@ -460,7 +461,7 @@ function portAbove(controls, opts = {}) {
     if (view.keys.hotbar && view.presence === "full" && MENU_KEYS.includes(e.key) && /^[1-9]$/.test(e.key)) tell(e.key);
   };
   const swallow = (e) => {
-    if (has && e.code === SUMMON_KEY && !e.ctrlKey && !e.metaKey && !e.altKey) e.stopImmediatePropagation();
+    if (has && e.code === SUMMON_KEY && plainPress(e)) e.stopImmediatePropagation();
   };
   const listening = { capture: true };
   keys?.addEventListener("keydown", onKey, listening);

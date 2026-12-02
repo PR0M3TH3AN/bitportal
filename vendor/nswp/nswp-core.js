@@ -9,7 +9,7 @@ var SCHEMAS = {
   arrival: "nswp/arrival/0.3"
 };
 var WELL_KNOWN_PATH = "/.well-known/nswp.json";
-var KIT_VERSION = "0.111.0";
+var KIT_VERSION = "0.112.0";
 function parseKitVersion(v) {
   const m = typeof v === "string" ? /^(\d{1,4})\.(\d{1,4})\.(\d{1,4})$/.exec(v) : null;
   return m ? [Number(m[1]), Number(m[2]), Number(m[3])] : null;
@@ -10407,7 +10407,7 @@ var MEANING_TABLE = {
     strike: { say: "Left mouse", mouse: 0 },
     block: { say: "Right mouse, held", mouse: 2, hold: true },
     // Held by default; "toggle" is the visitor's to choose in their settings (the orchestrator, 2026-12-01).
-    crouch: { say: "C", code: "KeyC", hold: true },
+    crouch: { say: "Ctrl or C", code: "ControlLeft", also: ["KeyC", "ControlRight"], hold: true },
     jump: { say: "Space", code: "Space" },
     run: { say: "Shift", code: "ShiftLeft", hold: true },
     // The number row is the bar's (1 to 6) unless a place means `choose`; then 1 to 9 choose.
@@ -10425,7 +10425,7 @@ var MEANING_TABLE = {
     reload: { say: "R", code: "KeyR" },
     throw: { say: "Drag" },
     strike: { say: "Click a target" },
-    crouch: { say: "C", code: "KeyC", hold: true },
+    crouch: { say: "Ctrl or C", code: "ControlLeft", also: ["KeyC", "ControlRight"], hold: true },
     jump: { say: "Space", code: "Space" },
     run: { say: "Shift", code: "ShiftLeft", hold: true },
     choose: { say: "Click" }
@@ -10462,7 +10462,8 @@ function meaningsOfKey(code, way, wanted, mine = {}) {
   return wanted.filter((m) => {
     const b = table[m];
     if (!b?.code) return false;
-    return m === "choose" ? CHOOSE_KEYS.includes(code) : b.code === code;
+    if (m === "choose") return CHOOSE_KEYS.includes(code);
+    return b.code === code || Array.isArray(b.also) && b.also.includes(code);
   });
 }
 function meaningSaid(meaning, way, mine = {}) {

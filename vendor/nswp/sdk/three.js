@@ -9,6 +9,7 @@ import {
   GATE_TIMES,
   HELD_CLOSED,
   HELD_HOLD,
+  HELD_HOLD_TOUCH,
   HELD_ONE_HAND,
   INTENSE_COMFORT,
   JUMP_GRAVITY,
@@ -16,10 +17,13 @@ import {
   JUMP_SPEED,
   LIBRARY_LIMITS,
   OWN_PAGE_WORDS,
+  PAD_SIZES,
   PANEL_LIMITS,
   PANEL_LOOKS,
   PERSON_FACES,
   PORTAL_WATER,
+  RUN_PAST,
+  STICK_REST,
   TAP_MS,
   VR_WAY_TABS,
   WORLD_BODIES_MOST,
@@ -64,6 +68,7 @@ import {
   createProfiles,
   createSaves,
   createScores,
+  createTouchPad,
   createWorldSigner,
   createXrInput,
   doorArcStep,
@@ -113,7 +118,7 @@ import {
   worldSaves,
   worldSigner,
   youCard
-} from "./shared-UDQWJU5T.js";
+} from "./shared-KZ2ECS6A.js";
 import {
   addDoorControls,
   vouchedWords
@@ -133,7 +138,7 @@ import {
   createSounds,
   saveFile
 } from "./shared-HDC3AHIF.js";
-import "./shared-QJLQGGQ7.js";
+import "./shared-GQLGPUTE.js";
 import {
   DOUBLE_TAP,
   DRAG_LOOK,
@@ -169,7 +174,7 @@ import {
   strideOf,
   visitorFov,
   watchFov
-} from "./shared-CSA4JHXZ.js";
+} from "./shared-XQRUFTMQ.js";
 import {
   CLICKED_MEANINGS,
   MEANT_THINGS_MOST,
@@ -180,9 +185,10 @@ import {
   loadPicture,
   loadPictureDots,
   onPicturesChange,
+  padMeanings,
   setShowsPictures,
   showsPictures
-} from "./shared-WGJAXLE3.js";
+} from "./shared-UUDCHS4A.js";
 import {
   FROM_YOUR_PHONE,
   ITEM_BUDGET,
@@ -195,7 +201,7 @@ import {
   scriptAllowed,
   setShowsItems,
   showsItems
-} from "./shared-ECSA24PB.js";
+} from "./shared-X2P4NXKB.js";
 import {
   askOwn,
   askWell,
@@ -207,11 +213,12 @@ import {
   relaysWell,
   sendWell
 } from "./shared-IDHRIH3X.js";
+import "./shared-BH2M6AY3.js";
 import {
   fullscreenWaiting,
   prefersFullscreen,
   resumeFullscreen
-} from "./shared-7NUHTZKJ.js";
+} from "./shared-JHKGWR2H.js";
 import {
   arriveWith,
   arrivedSettings,
@@ -246,6 +253,7 @@ export {
   GATE_TIMES,
   HELD_CLOSED,
   HELD_HOLD,
+  HELD_HOLD_TOUCH,
   HELD_ONE_HAND,
   INTENSE_COMFORT,
   ITEM_BUDGET,
@@ -261,6 +269,7 @@ export {
   MEAN_REACH,
   OFFER_WORDS,
   OWN_PAGE_WORDS,
+  PAD_SIZES,
   PANEL_LIMITS,
   PANEL_LOOKS,
   PATH_MOST,
@@ -269,7 +278,9 @@ export {
   PITCH_LIMIT,
   PORTAL_WATER,
   RUN,
+  RUN_PAST,
   SPRINT,
+  STICK_REST,
   TAP_MS,
   TAP_REACH,
   TILT_LIMIT,
@@ -339,6 +350,7 @@ export {
   createStay,
   createStepPace,
   createStroll,
+  createTouchPad,
   createVoice,
   createWorldSigner,
   createXrInput,
@@ -382,6 +394,7 @@ export {
   ordinal,
   outOfVr,
   overHatLimits,
+  padMeanings,
   paintHealth,
   panoramaTexture,
   prefersFullscreen,

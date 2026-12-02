@@ -273,6 +273,8 @@ export interface UiView {
     level: Presence;
     /** A round is being played (`setPlaying`). */
     playing: boolean;
+    /** A touch screen's stick and buttons are up (`setPad`): the bar steps aside while they are. */
+    pad: boolean;
     corner: Corner;
     keys: UiKeys;
     sections: UiSectionView[];
@@ -337,6 +339,14 @@ export interface Controls {
      * the moment it ends. For the length of a round only, never a whole visit.
      */
     setPlaying(on: boolean): void;
+    /**
+     * A touch screen's stick and buttons are up, or put away (touch-pad.ts): set by the offer when a place's pad is
+     * taken and when it is put away. While they are up the bar steps aside, upright and on its side alike (the owner,
+     * 2026-12-02); the rest stays.
+     */
+    setPad(on: boolean): void;
+    /** Whether a touch screen's stick and buttons are up. */
+    readonly pad: boolean;
     /** Which corner the quiet mark sits in. */
     setCorner(corner: Corner): void;
     /** Which keys the HUD answers to. */
@@ -460,5 +470,14 @@ export declare function cleanLoading(state: {
     fraction?: unknown;
     words?: unknown;
 } | null | undefined): UiLoading | null;
+/**
+ * For the kit's own touch pad, which the page makes (touch-pad.ts): which meanings some world means now, for which
+ * buttons to show, and a button's meaning given as a key gives it. Not on `Controls`: a world has `means.mean` and its
+ * own list, and nothing else needs these.
+ */
+export declare function padMeanings(controls: Controls): {
+    give(meaning: Meaning, value: boolean | number): void;
+    meant(): Meaning[];
+};
 export declare function createControls(opts: ControlsOptions): Controls;
 export { DEFAULT_THEME };

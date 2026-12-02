@@ -45,6 +45,14 @@ export declare const MEAN_REACH = 2;
  * of them: a few hundred is a lot, and a world with more names them a room at a time, with a `means` for each.
  */
 export declare const MEANT_THINGS_MOST = 200;
+/** Whether crouch is held on a Ctrl key just now, somewhere on this page. */
+export declare const crouchOnCtrl: () => boolean;
+/**
+ * Whether a key press is plain for the kit's own keys: no Alt or Meta, and no Ctrl unless the Ctrl held is crouch.
+ * Every key of the kit's that refused Ctrl asks this instead, so crouched on Ctrl a player does what they could
+ * crouched on C.
+ */
+export declare const plainPress: (e: Pick<KeyboardEvent, "ctrlKey" | "metaKey" | "altKey">) => boolean;
 /** A thing a click or a tap means something on, now: the first meaning said for it, in the world's order. */
 export interface MeantThing {
     meaning: Meaning;
@@ -72,6 +80,8 @@ interface Hub {
     things(): MeantThing[];
     /** A click or a tap on a thing: its meaning is told to whoever said it of that thing, with the thing. */
     meanOn(meaning: Meaning, thing: unknown): void;
+    /** A meaning given by a way of playing's own input that isn't a key (a touch pad's button): as a key gives it. */
+    give(meaning: Meaning, value: MeantValue): void;
 }
 /**
  * The controls' one keeper of meanings. `way` is how the visitor plays now; `pauseBar` stops and starts the bar's

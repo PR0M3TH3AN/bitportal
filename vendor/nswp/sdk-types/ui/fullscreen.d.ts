@@ -31,6 +31,16 @@ export declare function fullscreenAction(controls: Controls, presenting: () => b
 /** Be told when the browser itself took the visitor out of fullscreen (its own Escape): the menu comes up then. */
 export declare function onBrowserLeftFullscreen(fn: () => void): () => void;
 /**
+ * Hold these keys for the page whenever it fills the screen, where the browser lets it (Chromium's Keyboard Lock),
+ * beside Escape where the kit watches it. Returns what gives them back. Kit-internal: keep-open.ts asks for a game's
+ * keys with it.
+ */
+export declare function holdKeys(keys: readonly string[]): () => void;
+/** The keys this page holds just now (fullscreen, and the browser let it). */
+export declare const keysHeld: () => readonly string[];
+/** Whether this browser offers to hold keys at all (Chromium's do; Firefox and Safari don't). */
+export declare const canHoldKeys: () => boolean;
+/**
  * Hold Escape whenever this page fills the screen, where the browser lets it; and say when the browser took the
  * screen back by itself. Called once, by the control; idempotent.
  */

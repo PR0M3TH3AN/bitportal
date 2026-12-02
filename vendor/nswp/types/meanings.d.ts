@@ -53,6 +53,8 @@ export interface MeaningBinding {
     mouse?: 0 | 2;
     pad?: "trigger" | "squeeze" | "primary" | "secondary" | "press";
     hold?: boolean;
+    /** Other keys that give it too, beside `code` (crouch: C and the right Ctrl, beside the left). */
+    also?: readonly string[];
 }
 /**
  * The one table: each meaning's input in each way. `null` is "not bound": said on purpose, so nothing takes it.

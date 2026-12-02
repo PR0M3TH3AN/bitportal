@@ -71,6 +71,8 @@ const built = await build({
     // it is off (src/shell/settings-off.ts says why).
     "shell-first-settings": join(root, shellMenu ? "src/shell/settings.ts" : "src/shell/settings-off.ts"),
     "nswp-sdk/bag": join(root, "vendor/nswp/sdk/bag-entry.js"),
+    // Keeping a game open (ask before leaving, the game's keys held in full screen): the shell's half of the keys plan.
+    "nswp-sdk/keep-open": join(root, "vendor/nswp/sdk/keep-open.js"),
   },
 });
 

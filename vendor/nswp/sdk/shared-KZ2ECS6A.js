@@ -38,7 +38,7 @@ import {
   MARK,
   SHEET_LOOK,
   paintMark
-} from "./shared-QJLQGGQ7.js";
+} from "./shared-GQLGPUTE.js";
 import {
   RUN,
   addDeskControls,
@@ -52,7 +52,7 @@ import {
   setAimScale,
   showsModels,
   watchFov
-} from "./shared-CSA4JHXZ.js";
+} from "./shared-XQRUFTMQ.js";
 import {
   FEED_LIMITS,
   createHeldButton,
@@ -60,12 +60,13 @@ import {
   loadPictureDots,
   onChatChange,
   onPicturesChange,
+  plainPress,
   rgb,
   sayStays,
   showsChat,
   showsPictures,
   wrapWords
-} from "./shared-WGJAXLE3.js";
+} from "./shared-UUDCHS4A.js";
 import {
   ITEM_BUDGET,
   addBagControls,
@@ -85,7 +86,7 @@ import {
   setFilesAnywhere,
   showsItems,
   tellRefused
-} from "./shared-ECSA24PB.js";
+} from "./shared-X2P4NXKB.js";
 import {
   askOwn,
   askWell,
@@ -96,9 +97,12 @@ import {
   sendWell
 } from "./shared-IDHRIH3X.js";
 import {
+  leavingOnPurpose
+} from "./shared-BH2M6AY3.js";
+import {
   fullscreenAction,
   holdFullscreen
-} from "./shared-7NUHTZKJ.js";
+} from "./shared-JHKGWR2H.js";
 import {
   arrivedSettings,
   askClientForSignIn,
@@ -4840,6 +4844,7 @@ function reloadAfresh() {
   const go = () => {
     if (gone) return;
     gone = true;
+    leavingOnPurpose();
     location.reload();
   };
   try {
@@ -7481,6 +7486,14 @@ var HELD_HOLD = {
   depth: 0.38,
   widest: 0.3,
   tallest: 0.62,
+  turn: [0.05, 0.07, 0.02]
+};
+var HELD_HOLD_TOUCH = {
+  across: 0.59,
+  down: 0.9,
+  depth: 0.38,
+  widest: 0.42,
+  tallest: 0.38,
   turn: [0.05, 0.07, 0.02]
 };
 var heldSize = (size) => ({ wide: size[0] ?? 0.2, tall: size[1] ?? 0.3, long: size[2] ?? 0.2 });
@@ -12182,6 +12195,196 @@ function addRoomControls(controls, presence, opts = {}) {
   };
 }
 
+// packages/sdk/src/touch-pad.ts
+var RUN_PAST = 0.85;
+var STICK_REST = 0.18;
+var PAD_SIZES = { ring: 120, knob: 52, fire: 78, small: 54, gap: 12, edge: 18, foot: 18 };
+var CSS = `
+  .stick, button { position: absolute; pointer-events: auto; touch-action: none; -webkit-tap-highlight-color: transparent; user-select: none; -webkit-user-select: none; }
+  .stick { left: max(${PAD_SIZES.edge}px, env(safe-area-inset-left)); bottom: calc(max(${PAD_SIZES.foot}px, env(safe-area-inset-bottom)) + 8px); width: ${PAD_SIZES.ring}px; height: ${PAD_SIZES.ring}px; border-radius: 50%;
+    border: 2px solid rgba(var(--accent-rgb), 0.6); background: rgba(var(--glass-rgb), 0.35); box-sizing: border-box; }
+  .knob { position: absolute; left: 50%; top: 50%; width: ${PAD_SIZES.knob}px; height: ${PAD_SIZES.knob}px; margin: -${PAD_SIZES.knob / 2}px 0 0 -${PAD_SIZES.knob / 2}px; border-radius: 50%;
+    background: rgba(var(--accent-rgb), 0.35); border: 2px solid var(--accent); box-sizing: border-box; pointer-events: none; }
+  button { border-radius: 50%; border: 2px solid var(--accent); color: var(--ink); background: rgba(var(--glass-rgb), 0.55); box-sizing: border-box;
+    font: 650 15px system-ui, "Segoe UI", Roboto, sans-serif; text-shadow: 0 1px 2px rgba(0, 0, 0, 0.7); display: flex; align-items: center; justify-content: center; padding: 0;
+    backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px); }
+  button.down { background: rgba(var(--accent-rgb), 0.45); }
+  button:focus-visible { outline: 3px solid var(--ink); outline-offset: 2px; }
+  .fire { width: ${PAD_SIZES.fire}px; height: ${PAD_SIZES.fire}px; background: rgba(var(--accent-rgb), 0.28); }
+  .reload, .crouch { width: ${PAD_SIZES.small}px; height: ${PAD_SIZES.small}px; font-size: 12px; }
+  .sight { position: absolute; left: 50%; top: 50%; width: 34px; height: 34px; margin: -17px 0 0 -17px; border-radius: 50%;
+    border: 2px solid var(--ink); box-shadow: 0 0 0 2px rgba(0, 0, 0, 0.45); box-sizing: border-box; pointer-events: none; }
+  [hidden] { display: none !important; }
+`;
+function createTouchPad(o) {
+  const empty = { show() {
+  }, stick: { x: 0, y: 0, run: false }, up: false, info: () => ({ up: false, upright: true, parts: [] }), dispose() {
+  } };
+  if (typeof document === "undefined" || typeof document.createElement !== "function") return empty;
+  const host = document.createElement("div");
+  host.setAttribute("data-nswp", "touch-pad");
+  host.style.cssText = "position:fixed;inset:0;z-index:2147483001;pointer-events:none;display:none";
+  const root = host.attachShadow({ mode: "open" });
+  try {
+    const sheet = new CSSStyleSheet();
+    sheet.replaceSync(CSS);
+    root.adoptedStyleSheets = [sheet];
+  } catch {
+    const style = document.createElement("style");
+    style.textContent = CSS;
+    root.appendChild(style);
+  }
+  const parts = document.createElement("div");
+  parts.innerHTML = `<div class="sight" part="sight"></div><div class="stick" part="stick" role="slider" aria-label="Walk"><div class="knob"></div></div><button class="fire" type="button"></button><button class="reload" type="button"></button><button class="crouch" type="button"></button>`;
+  root.append(...parts.childNodes);
+  const sightEl = root.querySelector(".sight");
+  const stickEl = root.querySelector(".stick");
+  const knob = root.querySelector(".knob");
+  const fire = root.querySelector(".fire");
+  const reload = root.querySelector(".reload");
+  const crouch = root.querySelector(".crouch");
+  const stick = { x: 0, y: 0, run: false };
+  let touching = null;
+  const moveStick = (e) => {
+    const r = stickEl.getBoundingClientRect();
+    const reach = r.width / 2;
+    let dx = (e.clientX - (r.left + reach)) / reach;
+    let dy = (e.clientY - (r.top + reach)) / reach;
+    const far = Math.hypot(dx, dy);
+    if (far > 1) dx /= far, dy /= far;
+    const out = Math.min(1, far);
+    knob.style.transform = `translate(${dx * reach * 0.6}px, ${dy * reach * 0.6}px)`;
+    if (out < STICK_REST) {
+      stick.x = stick.y = 0;
+      stick.run = false;
+      return;
+    }
+    stick.x = dx;
+    stick.y = -dy;
+    stick.run = out >= RUN_PAST;
+  };
+  const letGo = () => {
+    touching = null;
+    stick.x = stick.y = 0;
+    stick.run = false;
+    knob.style.transform = "";
+  };
+  stickEl.addEventListener("pointerdown", (e) => {
+    e.preventDefault();
+    e.stopPropagation();
+    touching = e.pointerId;
+    try {
+      stickEl.setPointerCapture(e.pointerId);
+    } catch {
+    }
+    moveStick(e);
+  });
+  stickEl.addEventListener("pointermove", (e) => {
+    if (e.pointerId === touching) moveStick(e);
+  });
+  for (const end of ["pointerup", "pointercancel", "lostpointercapture"]) stickEl.addEventListener(end, (e) => e.pointerId === touching && letGo());
+  const press2 = (button, down, up) => {
+    let held = false;
+    button.addEventListener("pointerdown", (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      button.classList.add("down");
+      held = true;
+      down();
+    });
+    for (const end of ["pointerup", "pointercancel", "pointerleave"])
+      button.addEventListener(end, () => {
+        button.classList.remove("down");
+        if (held) up?.();
+        held = false;
+      });
+    button.addEventListener("click", (e) => {
+      if (e.detail === 0) down(), up?.();
+    });
+    button.addEventListener("contextmenu", (e) => e.preventDefault());
+  };
+  press2(fire, () => o.fire(true), () => o.fire(false));
+  press2(reload, () => o.reload());
+  press2(crouch, () => o.crouch(true), () => o.crouch(false));
+  const layOut = () => {
+    const upright = innerHeight >= innerWidth;
+    const { fire: F, small: S2, gap: G, edge: E, foot: B } = PAD_SIZES;
+    const at = (b, right, bottom) => {
+      b.style.right = `calc(max(${E}px, env(safe-area-inset-right)) + ${right}px)`;
+      b.style.bottom = `calc(max(${B}px, env(safe-area-inset-bottom)) + ${bottom}px)`;
+    };
+    const inset = (F - S2) / 2;
+    if (upright) {
+      at(crouch, inset, 0);
+      at(fire, 0, S2 + G);
+      at(reload, inset, S2 + G + F + G);
+    } else {
+      at(crouch, inset, 0);
+      at(reload, inset, S2 + G);
+      at(fire, 0, 2 * (S2 + G));
+    }
+    return upright;
+  };
+  const onResize = () => void (shown && layOut());
+  addEventListener("resize", onResize);
+  let shown = false;
+  let attached = false;
+  const label = (b, words) => {
+    b.textContent = words;
+    b.hidden = !words;
+    b.setAttribute("aria-label", words);
+  };
+  return {
+    show(buttons, theme) {
+      if (!buttons) {
+        host.style.display = "none";
+        shown = false;
+        letGo();
+        return;
+      }
+      if (!attached) {
+        document.body.appendChild(host);
+        attached = true;
+      }
+      host.style.setProperty("--ink", theme.ink);
+      host.style.setProperty("--accent", theme.accent);
+      host.style.setProperty("--accent-rgb", rgb(theme.accent));
+      host.style.setProperty("--glass-rgb", rgb(theme.glass));
+      label(fire, buttons.fire);
+      label(reload, buttons.reload);
+      label(crouch, buttons.crouch);
+      sightEl.hidden = !buttons.fire;
+      layOut();
+      host.style.display = "block";
+      shown = true;
+    },
+    get stick() {
+      return stick;
+    },
+    get up() {
+      return shown;
+    },
+    info() {
+      if (!shown) return { up: false, upright: innerHeight >= innerWidth, parts: [] };
+      const box = (part, el) => {
+        const r = el.getBoundingClientRect();
+        return { part, label: el.textContent ?? "", x: Math.round(r.x), y: Math.round(r.y), w: Math.round(r.width), h: Math.round(r.height) };
+      };
+      return {
+        up: true,
+        upright: innerHeight >= innerWidth,
+        parts: [box("stick", stickEl), ...[["fire", fire], ["reload", reload], ["crouch", crouch]].filter(([, b]) => !b.hidden).map(([p, b]) => box(p, b))]
+      };
+    },
+    dispose() {
+      removeEventListener("resize", onResize);
+      host.remove();
+      attached = false;
+      shown = false;
+    }
+  };
+}
+
 // packages/sdk/src/input.ts
 import * as THREE22 from "three";
 
@@ -14733,7 +14936,7 @@ function addJump(controls, o) {
     const keys = controls.view().keys;
     return keys.menu === null && !keys.hotbar;
   };
-  const ours = (e) => e.code === "Space" && !e.ctrlKey && !e.metaKey && !e.altKey && !typing(e) && !o.hud?.open && !o.presenting() && !o.busy?.() && !claimed();
+  const ours = (e) => e.code === "Space" && plainPress(e) && !typing(e) && !o.hud?.open && !o.presenting() && !o.busy?.() && !claimed();
   const onKey = (e) => {
     if (!ours(e)) return;
     e.preventDefault();
@@ -15245,10 +15448,16 @@ function addItemControls(controls, o) {
   const does = () => o.play()?.does ?? null;
   const touch = () => currentForm() === "touch";
   const thumbs = createThumbPresses({ use: () => o.play()?.use(), second: () => o.play()?.second() });
+  const touchHint = (use) => controls.pad ? `${use} is by your right thumb, and goes where the ring in the middle is. The stick walks; drag to look round.` : `${use} is by your ${thumbSide()} thumb, and goes where the ring in the middle is. Tap to walk; drag to look round.`;
+  let padSaid = controls.pad;
   const refresh = () => {
     const now = does();
     const onTouch = touch();
-    thumbs.show(now && onTouch && !menuOpen && !o.presenting?.() ? now : null, thumbSide(), controls.theme);
+    thumbs.show(now && onTouch && !menuOpen && !o.presenting?.() && !controls.pad ? now : null, thumbSide(), controls.theme);
+    if (controls.pad !== padSaid) {
+      padSaid = controls.pad;
+      if (now?.use && onTouch && !o.presenting?.()) controls.say(touchHint(now.use));
+    }
     const key = now ? `${now.use}|${now.second}|${onTouch}` : "";
     if (key === shown) return;
     const taken = !shown.startsWith(`${now?.use ?? ""}|${now?.second ?? ""}|`) || !shown;
@@ -15259,7 +15468,7 @@ function addItemControls(controls, o) {
     if (now.use) controls.add({ id: "item-use", section: "bag", icon: "check", tone: "primary", hotbar: !onTouch, lead: !onTouch, label: now.use, short: now.use, act: () => o.play()?.use() });
     if (now.second) controls.add({ id: "item-second", section: "bag", icon: "turn", hotbar: !onTouch, lead: !onTouch, label: now.second, short: now.second, act: () => o.play()?.second() });
     if (now.use && taken) {
-      if (onTouch) controls.say(`${now.use} is by your ${thumbSide()} thumb, and goes where the ring in the middle is. Tap to walk; drag to look round.`);
+      if (onTouch) controls.say(touchHint(now.use));
       else controls.say(`Click where you want to ${now.use.toLowerCase()}. Hold a press to walk.`);
     }
   };
@@ -15303,7 +15512,7 @@ function addItemControls(controls, o) {
     if (!document.pointerLockElement) sight(false);
   };
   const onKey = (e) => {
-    if (e.code === desk.second?.code && !e.repeat && !e.ctrlKey && !e.metaKey && !e.altKey && !typing(e) && does()?.second) o.play()?.second();
+    if (e.code === desk.second?.code && !e.repeat && plainPress(e) && !typing(e) && does()?.second) o.play()?.second();
   };
   o.dom?.addEventListener("mousedown", onDown);
   o.dom?.addEventListener("contextmenu", onMenu);
@@ -16506,6 +16715,7 @@ export {
   DOCENT_LIMITS,
   createDocent,
   HELD_HOLD,
+  HELD_HOLD_TOUCH,
   overHatLimits,
   withinBudget,
   fitToSize,
@@ -16519,6 +16729,10 @@ export {
   createMessages,
   addMessagingControls,
   addRoomControls,
+  RUN_PAST,
+  STICK_REST,
+  PAD_SIZES,
+  createTouchPad,
   readPad,
   DEFAULT_COMFORT,
   CASUAL_COMFORT,
