@@ -72,8 +72,17 @@ export interface XrInputOptions {
     pace?: {
         take(metres: number): boolean;
     };
-    /** The menu button (B or Y) went down. */
+    /** The menu button went down: B or Y on a hand that holds nothing (with nothing held, either hand's). */
     onMenu?: () => void;
+    /**
+     * The slot of the hand that holds an item now (`presence.holdingHand`), or -1: its B or Y is the item's second
+     * press (`onSecond`), and the menu is on the free hand's (the owner, 2026-12-01). Left out, nothing is held.
+     */
+    holding?: () => number;
+    /** B or Y went down on the hand that holds an item: its second press (Reload). */
+    onSecond?: (slot: number) => void;
+    /** Whether the console is open: then B or Y on either hand closes it, as the menu, and reloads nothing. */
+    menuOpen?: () => boolean;
     /**
      * The menu button (B or Y) has been held for a moment: the visitor is summoning their controls, which no world
      * may refuse (ui/summon.ts). Open the console: `() => xrConsole.setOpen(true)`.

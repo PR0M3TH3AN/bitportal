@@ -60,8 +60,9 @@ export interface MeaningBinding {
  *
  * Checked against what the kit already takes: WASD and the arrows walk, Shift runs, Space jumps, M is the menu, T
  * the chat, 1 to 6 the bar, Escape the menu on an intense desk; R an item's second press; the mouse's buttons an
- * item's use and sight while the view is the mouse's. In a headset, A and X jump, B and Y are the menu (held, the
- * summons), the trigger of the hand that holds a thing uses it, and the other hand's trigger selects.
+ * item's use and sight while the view is the mouse's. In a headset, A and X jump; B and Y are the menu (held, the
+ * summons), except the holding hand's while it holds something with a second press, which is that press; the trigger
+ * of the hand that holds a thing uses it, and the other hand's trigger selects.
  */
 export declare const MEANING_TABLE: Readonly<Record<PlayingWay, Readonly<Partial<Record<Meaning, MeaningBinding | null>>>>>;
 /** A key code that stands for every key of the number row, from 1 to 9: a `choose` is said by which. */

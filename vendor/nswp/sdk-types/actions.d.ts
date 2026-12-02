@@ -88,8 +88,13 @@ export interface Intent {
     stepFrom: number[];
     /** Slots whose stick is held forward now: they are choosing where to step. */
     aiming: number[];
-    /** The menu button went down. */
+    /** The menu button went down: B or Y on a hand that holds nothing (or either hand, with nothing held). */
     menu: boolean;
+    /**
+     * Slots whose B or Y went down while that hand holds something: the item's second press (Reload). The owner,
+     * 2026-12-01: "B or Y". The menu is then on the free hand's B or Y.
+     */
+    second: number[];
     /** The jump button (A or X) went down. */
     jump: boolean;
     /** The menu button has been held for a moment: the visitor is summoning their controls (ui/summon.ts). */
@@ -125,10 +130,18 @@ export declare class Locomotion {
     private readonly turned;
     private readonly forward;
     private readonly backward;
-    private menuDown;
+    /** Each controller's B or Y as it was last frame: a press is its going down, read for each hand by itself. */
+    private readonly secondaryWas;
+    /** The hand whose B or Y went down as the menu and is still held: that one press is the summons, held. */
+    private menuHand;
     private jumpDown;
     private readonly heldMenu;
     /** Running, once the moving stick is pressed in, until that stick comes back to rest. */
     private running;
-    frame(dt: number, pads: HeldPad[], comfort: Comfort): Intent;
+    /**
+     * `holding` is the slot of the hand that holds something now, or -1: its B or Y is the item's second press. Left
+     * out, or -1 (nothing held, or the console open, where it still closes the console), B or Y on either hand is the
+     * menu, as it always was.
+     */
+    frame(dt: number, pads: HeldPad[], comfort: Comfort, holding?: number): Intent;
 }

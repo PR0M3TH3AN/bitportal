@@ -12075,13 +12075,21 @@ var Locomotion = class {
   turned = /* @__PURE__ */ new Set();
   forward = /* @__PURE__ */ new Set();
   backward = /* @__PURE__ */ new Set();
-  menuDown = false;
+  /** Each controller's B or Y as it was last frame: a press is its going down, read for each hand by itself. */
+  secondaryWas = /* @__PURE__ */ new Map();
+  /** The hand whose B or Y went down as the menu and is still held: that one press is the summons, held. */
+  menuHand = null;
   jumpDown = false;
   heldMenu = createHeldButton();
   /** Running, once the moving stick is pressed in, until that stick comes back to rest. */
   running = false;
-  frame(dt, pads, comfort) {
-    const intent = { turn: 0, walk: [0, 0], stepFrom: [], aiming: [], menu: false, jump: false, summon: false, running: false, narrow: 0 };
+  /**
+   * `holding` is the slot of the hand that holds something now, or -1: its B or Y is the item's second press. Left
+   * out, or -1 (nothing held, or the console open, where it still closes the console), B or Y on either hand is the
+   * menu, as it always was.
+   */
+  frame(dt, pads, comfort, holding = -1) {
+    const intent = { turn: 0, walk: [0, 0], stepFrom: [], aiming: [], menu: false, second: [], jump: false, summon: false, running: false, narrow: 0 };
     let pushed = false;
     const roles = stickRoles(pads, comfort.moveHand);
     const seen = /* @__PURE__ */ new Set();
@@ -12129,10 +12137,21 @@ var Locomotion = class {
     for (const set of [this.turned, this.forward, this.backward]) for (const i of set) if (!seen.has(i) || !roles.has(i)) set.delete(i);
     if (!pushed) this.running = false;
     intent.running = this.running;
-    const menu = pads.some((p) => p.pad.secondary);
-    intent.menu = menu && !this.menuDown;
-    this.menuDown = menu;
-    intent.summon = this.heldMenu(menu, dt);
+    for (const p of pads) {
+      const now = p.pad.secondary;
+      const was = this.secondaryWas.get(p.index) ?? false;
+      this.secondaryWas.set(p.index, now);
+      if (!now || was) continue;
+      if (p.index === holding) intent.second.push(p.index);
+      else {
+        intent.menu = true;
+        this.menuHand ??= p.index;
+      }
+    }
+    for (const i of [...this.secondaryWas.keys()]) if (!seen.has(i)) this.secondaryWas.delete(i);
+    const menuHeld = this.menuHand !== null && pads.some((p) => p.index === this.menuHand && p.pad.secondary);
+    if (!menuHeld) this.menuHand = null;
+    intent.summon = this.heldMenu(menuHeld, dt);
     const jump = pads.some((p) => p.pad.primary);
     intent.jump = jump && !this.jumpDown;
     this.jumpDown = jump;
@@ -12601,7 +12620,8 @@ function createXrInput(opts) {
     } else {
       const read_ = read();
       const pads = opts.sticksTaken?.() ? read_.map((p) => ({ ...p, pad: { ...p.pad, stick: [0, 0] } })) : read_;
-      const intent = loco.frame(dt, pads, keeper.comfort);
+      const holdingNow = opts.menuOpen?.() ? -1 : opts.holding?.() ?? -1;
+      const intent = loco.frame(dt, pads, keeper.comfort, holdingNow);
       if (intent.turn !== 0) {
         turnVisitor(rig, camera, intent.turn);
         if (keeper.comfort.turn === "steps") {
@@ -12619,6 +12639,10 @@ function createXrInput(opts) {
         pulse(slot, 0.35, 20);
       }
       if (intent.menu) opts.onMenu?.();
+      for (const slot of intent.second) {
+        opts.onSecond?.(slot);
+        pulse(slot, 0.3, 20);
+      }
       if (intent.jump) opts.onJump?.();
       if (intent.summon) opts.onSummon?.();
       aiming = intent.aiming;

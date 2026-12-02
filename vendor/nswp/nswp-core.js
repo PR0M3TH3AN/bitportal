@@ -9,7 +9,7 @@ var SCHEMAS = {
   arrival: "nswp/arrival/0.3"
 };
 var WELL_KNOWN_PATH = "/.well-known/nswp.json";
-var KIT_VERSION = "0.108.0";
+var KIT_VERSION = "0.109.0";
 function parseKitVersion(v) {
   const m = typeof v === "string" ? /^(\d{1,4})\.(\d{1,4})\.(\d{1,4})$/.exec(v) : null;
   return m ? [Number(m[1]), Number(m[2]), Number(m[3])] : null;
@@ -10382,10 +10382,10 @@ var MEANING_TABLE = {
     take: { say: "Grip", pad: "squeeze" },
     "let-go": { say: "Open your hand" },
     throw: { say: "Swing and open your hand", hold: true },
-    // Not bound: B and Y are the kit's menu, and which button is the holding hand's second press is the owner's
-    // (the plan's section 2). Until he says, a headset's second press is on the console.
-    second: null,
-    reload: null,
+    // B or Y on the hand that holds it (the owner, 2026-12-01: "B or Y"), while what it holds has a second press;
+    // the menu is then the free hand's B or Y. With nothing held, or the console open, B or Y is the menu.
+    second: { say: "B or Y on the hand that holds it", pad: "secondary" },
+    reload: { say: "B or Y on the hand that holds it", pad: "secondary" },
     crouch: { say: "Crouch down", hold: true },
     jump: { say: "A or X", pad: "primary" },
     run: { say: "Press the stick in", pad: "press", hold: true },
