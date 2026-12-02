@@ -78,6 +78,11 @@ export interface Manifest {
     relays: string[];
     /** The version of the kit the site was built with, when it says. Its own word, and only ever something to tell someone. */
     kit?: string;
+    /**
+     * What this site's worlds offer to put in a visitor's bag (`items_offered`; BitLogin's `bagAdd`): each an item's
+     * coordinate or an `naddr` naming one, at most `ITEMS_OFFERED_MOST`. A signer adds only what this file lists.
+     */
+    itemsOffered?: string[];
 }
 export declare function wellKnownUrl(urlOrOrigin: string): string;
 /** Validate a parsed manifest. Pass `byteLength` when you have the raw body. */

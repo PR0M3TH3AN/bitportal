@@ -12,7 +12,8 @@
  *
  * The `hand` is whatever can have the bag signed. Reading a bag needs none: a bag is public.
  */
-import { publishEvent, queryRelays, type NostrEvent } from "@nswp/core";
+import { publishEvent, queryRelays, type BagAddRefusal, type NostrEvent } from "@nswp/core";
+import type { BagAdded } from "./signer.js";
 export interface BagHand {
     /** Whether a change can be signed now, with nothing more asked of the visitor. */
     ready(): boolean;
@@ -29,6 +30,14 @@ export interface BagOptions {
     me(): string | null;
     /** What signs a change, where this place can: a visitor's own client. Left out, the bag can only be read. */
     hand?: BagHand | null;
+    /**
+     * Where this place has no hand but may add one thing it offers (a world with no client: BitLogin's `bagAdd`,
+     * `signer.bagAdd`): asked with the item and the bag this page found, and its answer published here. Never a
+     * removal, never colours: `canChange()` stays false, and `canAdd()` says yes.
+     */
+    addOne?: ((item: string, bag: NostrEvent | null) => Promise<BagAdded>) | null;
+    /** Whether `addOne` may be used now (not while a client above writes the bag). Left out, whenever it is given. */
+    mayAdd?: () => boolean;
     relays?: string[];
     storage?: Pick<Storage, "getItem" | "setItem" | "removeItem"> | null;
     now?: () => number;
@@ -54,6 +63,8 @@ export interface Bag {
     load(fresh?: boolean): Promise<string[] | null>;
     /** Whether this place can change it at all. */
     canChange(): boolean;
+    /** Whether this place can put a thing in it: it can change it, or add one thing it offers (`addOne`). */
+    canAdd(): boolean;
     add(item: string, title?: string): Promise<BagResult>;
     remove(item: string, title?: string): Promise<BagResult>;
     /**
@@ -75,4 +86,6 @@ export interface Bag {
     setTints(item: string, tints: Record<string, string>): void;
     onChange(fn: () => void): () => void;
 }
+/** What a world can truthfully say for each of a signer's reasons not to add a thing (BitLogin's docs/bag-add.md). */
+export declare const ADD_REFUSED: Record<BagAddRefusal, string>;
 export declare function createBag(opts: BagOptions): Bag;

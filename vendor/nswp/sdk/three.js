@@ -1,4 +1,5 @@
 import {
+  BAG_ADD_WAIT_MS,
   CASUAL_COMFORT,
   CHAMBER_ORDER,
   DEFAULT_COMFORT,
@@ -86,6 +87,7 @@ import {
   identityWords,
   isIntense,
   keyIn,
+  offerItemFor,
   onHereAs,
   ordinal,
   outOfVr,
@@ -111,6 +113,7 @@ import {
   watchFresh,
   whenWindowGone,
   withinBudget,
+  worldBagAdd,
   worldGate,
   worldPeople,
   worldPersonLines,
@@ -118,7 +121,7 @@ import {
   worldSaves,
   worldSigner,
   youCard
-} from "./shared-KZ2ECS6A.js";
+} from "./shared-MBQZQCMU.js";
 import {
   addDoorControls,
   vouchedWords
@@ -137,9 +140,12 @@ import {
   addSoundControls,
   createSounds,
   saveFile
-} from "./shared-HDC3AHIF.js";
-import "./shared-GQLGPUTE.js";
+} from "./shared-LPILDX6C.js";
+import "./shared-KMAEOSAU.js";
 import {
+  CROUCH_DROP,
+  CROUCH_EASE_S,
+  CROUCH_PACE,
   DOUBLE_TAP,
   DRAG_LOOK,
   FACE_RATE,
@@ -157,6 +163,7 @@ import {
   TOP_SPEED,
   WALK_SPEED,
   addDeskControls,
+  createCrouch,
   createDragLook,
   createFps,
   createStepPace,
@@ -174,7 +181,7 @@ import {
   strideOf,
   visitorFov,
   watchFov
-} from "./shared-XQRUFTMQ.js";
+} from "./shared-OW5FLKAT.js";
 import {
   CLICKED_MEANINGS,
   MEANT_THINGS_MOST,
@@ -188,8 +195,9 @@ import {
   padMeanings,
   setShowsPictures,
   showsPictures
-} from "./shared-UUDCHS4A.js";
+} from "./shared-XU6PSVYW.js";
 import {
+  ADD_REFUSED,
   FROM_YOUR_PHONE,
   ITEM_BUDGET,
   allowScript,
@@ -201,7 +209,7 @@ import {
   scriptAllowed,
   setShowsItems,
   showsItems
-} from "./shared-X2P4NXKB.js";
+} from "./shared-A4XHVPL7.js";
 import {
   askOwn,
   askWell,
@@ -218,7 +226,7 @@ import {
   fullscreenWaiting,
   prefersFullscreen,
   resumeFullscreen
-} from "./shared-JHKGWR2H.js";
+} from "./shared-QHWIV3HN.js";
 import {
   arriveWith,
   arrivedSettings,
@@ -233,12 +241,17 @@ import {
   reportSettings,
   startingForm,
   usedForm
-} from "./shared-6DADGTYQ.js";
+} from "./shared-ORHL62UP.js";
 import "./shared-QLSLERQ3.js";
 export {
+  ADD_REFUSED,
+  BAG_ADD_WAIT_MS,
   CASUAL_COMFORT,
   CHAMBER_ORDER,
   CLICKED_MEANINGS,
+  CROUCH_DROP,
+  CROUCH_EASE_S,
+  CROUCH_PACE,
   CUES,
   DEFAULT_COMFORT,
   DOCENT_LIMITS,
@@ -324,6 +337,7 @@ export {
   createConsole,
   createControls,
   createCrossing,
+  createCrouch,
   createDocent,
   createDoorRatings,
   createDragLook,
@@ -386,6 +400,7 @@ export {
   lookAfter,
   lookScale,
   mayHold,
+  offerItemFor,
   onClientSignIn,
   onDeskChange,
   onHereAs,
@@ -443,6 +458,7 @@ export {
   watchFresh,
   whenWindowGone,
   withinBudget,
+  worldBagAdd,
   worldGate,
   worldPeople,
   worldPersonLines,

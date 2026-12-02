@@ -8,7 +8,7 @@ import {
 } from "./shared-BH2M6AY3.js";
 import {
   resumeFullscreen
-} from "./shared-JHKGWR2H.js";
+} from "./shared-QHWIV3HN.js";
 import {
   arriveAs,
   arriveWith,
@@ -17,7 +17,7 @@ import {
   currentForm,
   currentSettings,
   reportSettings
-} from "./shared-6DADGTYQ.js";
+} from "./shared-ORHL62UP.js";
 
 // packages/sdk/src/refused.ts
 var FROM_YOUR_PHONE = "Do this from your phone.";
@@ -4467,6 +4467,12 @@ function mayWear(described, o) {
 // packages/sdk/src/bag.ts
 import { BAG_KIND, BAG_LIMITS, bagIn, bagTints, changeBag, tintBag, DEFAULT_RELAYS as DEFAULT_RELAYS4, itemCoordinate as itemCoordinate3, newestBag, publishEvent, queryRelays as queryRelays4, RELAY_PICK, SITE_MARKS, verifyEvent as verifyEvent4 } from "@nswp/core";
 var FRESH_MS = 6e4;
+var ADD_REFUSED = {
+  item: "This can't be added.",
+  unread: "Your bag couldn't be read. Try again.",
+  full: "Your bag is full.",
+  slow: "Try again later."
+};
 function createBag(opts) {
   const now = opts.now ?? (() => Date.now());
   const query = opts.query ?? queryRelays4;
@@ -4566,6 +4572,7 @@ function createBag(opts) {
     const it = title || "It";
     const item = itemCoordinate3(itemIn2);
     if (!who) return { ok: false, why: "signed-out", said: "No bag is kept on this visit: nothing here holds a key of yours." };
+    if (!opts.hand && adding && opts.addOne && (opts.mayAdd?.() ?? true) && item) return addOffered(who, item, it);
     if (!opts.hand) return { ok: false, why: "read-only", said: "Your bag is changed at your home, not from here." };
     if (!item) return { ok: false, why: "refused", said: "That isn't an item." };
     if (!opts.hand.ready()) return { ok: false, why: "not-allowed", said: "This place hasn't been let change your bag." };
@@ -4590,6 +4597,23 @@ function createBag(opts) {
     markSent(signed, sent?.took ?? 0);
     if (!sent || sent.took === 0) return { ok: false, why: "not-sent", said: "Signed, but no relay took it. It is kept on this device and will be sent again." };
     const done = adding ? `${it} is in your bag. Anyone can see what is in it.` : `${it} is out of your bag.`;
+    if (sent.took < RELAY_PICK.took) return { ok: true, said: `${done} Only ${sent.took === 1 ? "1 relay has" : `${sent.took} relays have`} it so far; it is sent again the next time your bag is looked at.` };
+    return { ok: true, said: done };
+  };
+  const addOffered = async (who, item, it) => {
+    await load().catch(() => null);
+    const found = known && known.who === who ? known.bag : null;
+    const got = await opts.addOne(item, found).catch(() => ({ refused: null }));
+    if ("refused" in got) return { ok: false, why: "refused", said: got.refused ? ADD_REFUSED[got.refused] : "It wasn't put in your bag. Your bag is as it was." };
+    if (got.event.pubkey !== who) return { ok: false, why: "refused", said: "It wasn't put in your bag. Your bag is as it was." };
+    keep3(got.event);
+    known = { who, bag: got.event, answered: true, own: known?.own ?? [], at: now() };
+    changed();
+    if (got.had) return { ok: true, why: "already", said: `${it} is already in your bag.` };
+    const sent = await sendWell(got.event, { own: known.own, usual: usual(), publish, query, now }).catch(() => null);
+    markSent(got.event, sent?.took ?? 0);
+    if (!sent || sent.took === 0) return { ok: false, why: "not-sent", said: "Signed, but no relay took it. It is kept on this device and will be sent again." };
+    const done = `${it} is in your bag. Anyone can see what is in it.`;
     if (sent.took < RELAY_PICK.took) return { ok: true, said: `${done} Only ${sent.took === 1 ? "1 relay has" : `${sent.took} relays have`} it so far; it is sent again the next time your bag is looked at.` };
     return { ok: true, said: done };
   };
@@ -4671,6 +4695,7 @@ function createBag(opts) {
     looking: () => progress,
     load,
     canChange: () => !!opts.hand,
+    canAdd: () => !!opts.hand || !!opts.addOne && (opts.mayAdd?.() ?? true),
     add: (item, title = "") => change(item, true, title),
     remove: (item, title = "") => change(item, false, title),
     start(items) {
@@ -4897,7 +4922,7 @@ function addBagControls(controls, opts) {
       say(done.said);
       refresh();
     };
-    if (!bag.canChange()) return say("Your bag is changed at your home, not from here.");
+    if (!(adding ? bag.canAdd() : bag.canChange())) return say("Your bag is changed at your home, not from here.");
     if (opts.allowed && !opts.allowed() && opts.ask) return say(opts.ask(() => void now()));
     void now();
   };
@@ -4939,7 +4964,7 @@ function addBagControls(controls, opts) {
   };
   const bagIt = async (item, me) => {
     if (!me) return "It isn't kept: no bag is kept on this visit.";
-    if (!bag.canChange()) return "Your bag isn't changed from here: it is kept by your own client.";
+    if (!bag.canAdd()) return "Your bag isn't changed from here: it is kept by your own client.";
     if (opts.allowed && !opts.allowed() && opts.ask) {
       say(opts.ask(() => void bag.add(item, titleOf(item)).then((done) => (say(done.said), refresh()))));
       return null;
@@ -5105,7 +5130,7 @@ function addBagControls(controls, opts) {
           return "Looking for your bag.";
         }
         if (!showsItems()) return `Items are off for you, so nothing of anyone's is fetched, drawn or run, and each thing is shown by its first letter.${has.length ? ` ${has.length === 1 ? "1 thing" : `${has.length} things`} in your bag.` : ""}`;
-        if (has.length === 0) return `Your bag is empty. ${bag.canChange() ? offers().length ? "Take one of the things offered here, or put an item in by its address." : "Put an item in by its address: copy it from the place that keeps the item." : "Things are put in it at your home."} ${here}`;
+        if (has.length === 0) return `Your bag is empty. ${bag.canChange() ? offers().length ? "Take one of the things offered here, or put an item in by its address." : "Put an item in by its address: copy it from the place that keeps the item." : bag.canAdd() && offers().length ? "Take one of the things offered here." : "Things are put in it at your home."} ${here}`;
         return `${has.length === 1 ? "1 thing" : `${has.length} things`} in your bag. Anyone can see what is in it. ${here}`;
       },
       card: () => {
@@ -5309,7 +5334,7 @@ function addBagControls(controls, opts) {
       const item = chosen;
       if (holding === item) add(away());
       else if (worn === item) add(takeOff());
-      else if (bag.canChange()) add({ id: "bag-take", icon: "save", tone: "primary", label: `Put ${titleOf(item)} in my bag`, act: () => change(item, true) });
+      else if (bag.canAdd()) add({ id: "bag-take", icon: "save", tone: "primary", label: `Put ${titleOf(item)} in my bag`, act: () => change(item, true) });
     }
     cardActs = shown2.slice(firstOfTheirs);
     if (holding && holding !== chosen) add(away());
@@ -5444,6 +5469,7 @@ function addBagControls(controls, opts) {
   watch.unref?.();
   return {
     refresh,
+    press: (item) => pressThing(item)(),
     leftBehind() {
       const left = [opts.holding(), wearing()].filter((item) => item && notInBag(item));
       if (!left.length) return null;
@@ -5478,6 +5504,7 @@ export {
   allowScript,
   mayHold,
   mayWear,
+  ADD_REFUSED,
   createBag,
   keptStills,
   itemIn,

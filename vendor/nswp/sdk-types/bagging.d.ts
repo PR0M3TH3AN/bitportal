@@ -77,6 +77,12 @@ export interface Bagging {
      * bag: protocol/17-items.md). A line to say as they go, or null where nothing is left behind.
      */
     leftBehind(): string | null;
+    /**
+     * One press on a thing, as on its tile: the thing held is put away, a thing in their bag is held, a thing offered
+     * here is held and put in their bag in the same press where this page can. For a thing in the world a scene offers
+     * (`kit.offerItem`).
+     */
+    press(item: string): Promise<void>;
 }
 /** An item in what someone typed or pasted: its coordinate, or its `naddr`. "" for anything else. */
 export declare function itemIn(text: unknown): string;

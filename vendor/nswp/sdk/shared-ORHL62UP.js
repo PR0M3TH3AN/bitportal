@@ -31,6 +31,8 @@ var screenNotHere = (by = framedBy()) => {
 };
 var holds = false;
 var filled = false;
+var screenSpoken = false;
+var metAt = null;
 var menuSpoken = 0;
 var saidHereAt = null;
 var menuHearer = null;
@@ -46,6 +48,9 @@ function setMenuPlace(fn) {
   menuPlace = fn;
 }
 var clientHoldsScreen = () => holds;
+var SCREEN_WAIT_MS = 2e3;
+var clientScreenSettled = () => screenSpoken || metAt !== null && screenClock() - metAt >= SCREEN_WAIT_MS;
+var screenClock = () => typeof performance !== "undefined" ? performance.now() : Date.now();
 var clientScreenFilled = () => holds && filled;
 function onClientScreen(fn) {
   watchers.add(fn);
@@ -102,6 +107,7 @@ var secureOrigin = (address) => {
 function meetClient() {
   if (met || !framed()) return;
   met = true;
+  metAt = screenClock();
   addEventListener("message", (e) => {
     if (e.source !== window.parent) return;
     const said = e.data;
@@ -125,6 +131,7 @@ function meetClient() {
     }
     if (said.nswp !== "screen" || typeof said.holds !== "boolean") return;
     const was = `${holds}${filled}${signInAt}`;
+    screenSpoken = true;
     holds = said.holds;
     filled = said.filled === true;
     if (said.signIn !== void 0 && !panelFailed) signInAt = secureOrigin(said.signIn);
@@ -253,6 +260,7 @@ export {
   screenNotHere,
   setMenuPlace,
   clientHoldsScreen,
+  clientScreenSettled,
   clientScreenFilled,
   onClientScreen,
   speakMenu,

@@ -1,10 +1,11 @@
 import {
+  heldMeaning,
   plainPress,
   setShowsChat,
   setShowsPictures,
   showsChat,
   showsPictures
-} from "./shared-UUDCHS4A.js";
+} from "./shared-XU6PSVYW.js";
 import {
   arrivedSettings,
   clientPanelOpen,
@@ -12,7 +13,7 @@ import {
   onClientSignIn,
   reportSettings,
   startingForm
-} from "./shared-6DADGTYQ.js";
+} from "./shared-ORHL62UP.js";
 
 // packages/sdk/src/desk.ts
 import { FOV_RANGE, LOOK_RANGE } from "@nswp/core";
@@ -125,6 +126,30 @@ function watchFov(camera, o = {}) {
   onDeskChange(apply);
   apply();
   return apply;
+}
+
+// packages/sdk/src/crouch.ts
+var CROUCH_DROP = 0.45;
+var CROUCH_PACE = 0.5;
+var CROUCH_EASE_S = 0.15;
+var smooth = (x) => x * x * (3 - 2 * x);
+function createCrouch(controls) {
+  let down = false;
+  let along = 0;
+  return {
+    update(dt, notInHeadset) {
+      down = notInHeadset && heldMeaning(controls, "crouch");
+      const step = Math.max(0, Number.isFinite(dt) ? dt : 0) / CROUCH_EASE_S;
+      along = down ? Math.min(1, along + step) : Math.max(0, along - step);
+      return CROUCH_DROP * smooth(along);
+    },
+    get down() {
+      return down;
+    },
+    get drop() {
+      return CROUCH_DROP * smooth(along);
+    }
+  };
 }
 
 // packages/sdk/src/stroll.ts
@@ -279,7 +304,9 @@ function createStroll(o) {
       const dz = next[1] - z;
       const far = Math.hypot(dx, dz);
       aim(x, z, next[0], next[1]);
-      const step = Math.min(far, speed * (running ? RUN : 1) * Math.min(Math.max(dt, 0), 0.1));
+      const crouched = o.crouched?.() ?? false;
+      if (crouched) running = false;
+      const step = Math.min(far, speed * (crouched ? CROUCH_PACE : running ? RUN : 1) * Math.min(Math.max(dt, 0), 0.1));
       const arrived = () => {
         path.shift();
         if (path.length === 0) halt();
@@ -506,6 +533,14 @@ function createFps(o) {
   addEventListener("keydown", onKey);
   addEventListener("keyup", onKeyUp);
   addEventListener("blur", onBlur);
+  const onFocus = (e) => {
+    const t = e.composedPath?.()[0] ?? e.target;
+    if (!t || !(t.isContentEditable || t.tagName === "INPUT" || t.tagName === "TEXTAREA" || t.tagName === "SELECT")) return;
+    if (!looking()) return;
+    for (const k of Object.keys(held)) held[k] = false;
+    letGo();
+  };
+  document.addEventListener("focusin", onFocus);
   const stopPanel = onClientSignIn((up) => {
     if (!up) return;
     for (const k of Object.keys(held)) held[k] = false;
@@ -596,7 +631,8 @@ function createFps(o) {
       }
       o.dom.style.cursor = aiming ? "none" : "";
       if (o.hud?.open) return true;
-      const [dx, dz] = strideOf(held, o.rig.rotation.y, o.speed ?? 2.4, dt);
+      const crouched = o.crouched?.() ?? false;
+      const [dx, dz] = strideOf(crouched ? { ...held, sprint: false } : held, o.rig.rotation.y, (o.speed ?? 2.4) * (crouched ? CROUCH_PACE : 1), dt);
       if (!dx && !dz) return true;
       o.camera.getWorldPosition(at);
       if (o.canStand(at.x + dx, at.z + dz)) {
@@ -621,6 +657,7 @@ function createFps(o) {
       removeEventListener("keydown", onKey);
       removeEventListener("keyup", onKeyUp);
       removeEventListener("blur", onBlur);
+      document.removeEventListener("focusin", onFocus);
     }
   };
 }
@@ -823,6 +860,10 @@ export {
   showsModels,
   onModelsChange,
   mayAskHowTheyMove,
+  CROUCH_DROP,
+  CROUCH_PACE,
+  CROUCH_EASE_S,
+  createCrouch,
   WALK_SPEED,
   RUN,
   KEY_TURN,

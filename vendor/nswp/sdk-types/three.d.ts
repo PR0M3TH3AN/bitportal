@@ -129,6 +129,7 @@ export { PERSON_FACES } from "./docent-screens.js";
 export { howHeld, HELD_CLOSED, HELD_ONE_HAND, type HowHeld, type HeldCarry, type HeldClose, type HeldGrip } from "./held.js";
 export { HELD_HOLD, HELD_HOLD_TOUCH, type HeldCover, type ViewHold } from "./held-view.js";
 export { createTouchPad, PAD_SIZES, RUN_PAST, STICK_REST, type PadButtons, type TouchPad } from "./touch-pad.js";
+export { createCrouch, CROUCH_DROP, CROUCH_EASE_S, CROUCH_PACE, type Crouch } from "./crouch.js";
 export { padMeanings } from "./ui/model.js";
 export { createXrInput, type GrabOptions, type XrInput, type XrInputInfo, type XrInputOptions } from "./input.js";
 export { createFrameGuard, FRAME_GUARD_SAYS, WORLD_PART_STOPPED, type FrameGuard } from "./frame-guard.js";
@@ -158,7 +159,8 @@ export { foundRelays, publishBacked, queryBacked, relayBackup } from "./relay-bo
 export { createScores, type ScoreHand, type Scores, type ScoresOptions } from "./scores.js";
 export { addScoreControls, type Scoring, type ScoringOptions } from "./scoring.js";
 export { createItems, fitToSize, ITEM_BUDGET, onItemsChange, overHatLimits, setShowsItems, showsItems, withinBudget, type Items, type ItemsOptions, type Worn } from "./items.js";
-export { createBag, type Bag, type BagHand, type BagOptions, type BagResult } from "./bag.js";
+export { ADD_REFUSED, createBag, type Bag, type BagHand, type BagOptions, type BagResult } from "./bag.js";
+export { offerItemFor, worldBagAdd, type WorldBagAdd } from "./bag-add.js";
 export { FROM_YOUR_PHONE, refusedWords } from "./refused.js";
 export { itemIn, type Bagging, type BaggingOptions } from "./bagging.js";
 export { addBagControls } from "./bag-pictures.js";
@@ -176,7 +178,7 @@ export { addFollowingControls, keyIn, type Following, type FollowingHand, type F
 export { createProfiles, readProfile, type Profile, type Profiles } from "./profiles.js";
 export { createPeople, type FollowHand, type FollowResult, type FollowWhy, type People, type PeopleOptions } from "./people.js";
 export { askOwn, askWell, learnFrom, relaysWell, sendWell, type AskedOwn, type SentWell } from "./relay-book.js";
-export { createWorldSigner, type SignerState, type WorldSigner } from "./signer.js";
+export { BAG_ADD_WAIT_MS, createWorldSigner, type BagAdded, type SignerState, type WorldSigner } from "./signer.js";
 export { askClientForSignIn, clientPanelOpen, clientSignsInAt, onClientSignIn, type ClientPanelMode } from "./client-frame.js";
 export { currentForm, deviceForms, formFor, startingForm, usedForm, type DeviceForms, type Form } from "./form.js";
 export { createFps, heldKey, lookAfter, strideOf, LOOK_SPEED, PITCH_LIMIT, SPRINT, type Fps, type FpsOptions, type Held } from "./fps.js";

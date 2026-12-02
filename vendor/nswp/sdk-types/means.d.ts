@@ -82,6 +82,8 @@ interface Hub {
     meanOn(meaning: Meaning, thing: unknown): void;
     /** A meaning given by a way of playing's own input that isn't a key (a touch pad's button): as a key gives it. */
     give(meaning: Meaning, value: MeantValue): void;
+    /** Whether a hold is held now, for any world that means it: by a key, a pad's button or a world's own code. */
+    held(meaning: Meaning): boolean;
 }
 /**
  * The controls' one keeper of meanings. `way` is how the visitor plays now; `pauseBar` stops and starts the bar's

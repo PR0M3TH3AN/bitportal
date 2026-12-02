@@ -479,5 +479,10 @@ export declare function padMeanings(controls: Controls): {
     give(meaning: Meaning, value: boolean | number): void;
     meant(): Meaning[];
 };
+/**
+ * Whether a hold is held now, for any world here that means it (crouch, for the kit's own view: crouch.ts). Not on
+ * `Controls`: a world asks its own `means.is`.
+ */
+export declare function heldMeaning(controls: Controls, meaning: Meaning): boolean;
 export declare function createControls(opts: ControlsOptions): Controls;
 export { DEFAULT_THEME };

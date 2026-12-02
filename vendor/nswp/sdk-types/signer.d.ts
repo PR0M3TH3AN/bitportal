@@ -1,4 +1,4 @@
-import { type OwnerListChange, type Receipt, type NostrEvent, type Message, type SealedMessage, type SignerMore } from "@nswp/core";
+import { type BagAddRefusal, type OwnerListChange, type Receipt, type NostrEvent, type Message, type SealedMessage, type SignerMore } from "@nswp/core";
 import { type VrConfirm, type VrFile, type VrPart, type VrWallet } from "@nswp/core";
 /** "none": the visitor has no client here that offers one. "locked": there is one, and it hasn't been unlocked for this world. */
 export type SignerState = "none" | "locked" | "unlocked";
@@ -366,6 +366,13 @@ export interface WorldSigner {
      * as for `score`.
      */
     achieve(world: string, achievement: string, title: string): Promise<NostrEvent | null>;
+    /**
+     * Put one thing this world offers in the visitor's bag (BitLogin's `bagAdd`, its docs/bag-add.md): an account that
+     * let this world `items`, or a guest. The signer finds the newest bag, puts the item last and signs; what comes back
+     * is their bag, checked here (`isBagAdded`), for this page to publish. `bag` is the bag this page found, weighed only
+     * as newer than any relay's. Only an item this world's own file offers (`items_offered`) is added.
+     */
+    bagAdd(item: string, bag?: NostrEvent | null): Promise<BagAdded>;
     /** Be told when its state changes. Returns how to stop. */
     onChange(fn: () => void): () => void;
     /**
@@ -396,5 +403,14 @@ export interface WorldSignerOptions {
     /** This page's query string, for tests (`signer=test` asks the client's window for a throwaway identity). */
     search?: string;
 }
+/** How long a world waits for an added item: the signer looks for the newest bag on several relays first. */
+export declare const BAG_ADD_WAIT_MS = 20000;
+/** What came of asking to put one thing in the bag: their bag, signed, to publish (`had`: it was there already); or a refusal, with why where it says. */
+export type BagAdded = {
+    event: NostrEvent;
+    had: boolean;
+} | {
+    refused: BagAddRefusal | null;
+};
 /** A signer for this page, from the visitor's client. With no client, or off a browser, one that is always "none". */
 export declare function createWorldSigner(opts: WorldSignerOptions): WorldSigner;

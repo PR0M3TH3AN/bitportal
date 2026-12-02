@@ -25,5 +25,14 @@ export interface KeepOpen {
     /** Stop: nothing is asked, held or refused any more. */
     stop(): void;
 }
+/**
+ * Only the refusing part of `keepOpen`, for a world's page under a client: there the client's page asks before
+ * leaving and holds the keys (the browser does both only for the top page), but a press while the world's frame has
+ * the focus reaches the world's page, and Ctrl+R there would reload the client. The same rule: Ctrl (or Cmd) with
+ * one of `GAME_KEYS` while `keysInUse()`, never in a box being typed in. Returns what stops it.
+ */
+export declare function refuseShortcuts(o: Pick<KeepOpenOptions, "keysInUse">): {
+    stop(): void;
+};
 /** Keep the page open while a game is played: ask before leaving, hold the keys in full screen, refuse what it may. */
 export declare function keepOpen(o: KeepOpenOptions): KeepOpen;

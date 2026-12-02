@@ -1,7 +1,7 @@
 import {
   arrivedSettings,
   reportSettings
-} from "./shared-6DADGTYQ.js";
+} from "./shared-ORHL62UP.js";
 
 // packages/sdk/src/ui/theme.ts
 var DEFAULT_THEME = { accent: "#ffb65c", ink: "#eef5fb", glass: "#0a1018", warn: "#ff7566", motion: true, scale: 1, wrist: "left" };
@@ -266,6 +266,13 @@ function createMeansHub(o) {
   };
   return {
     meant,
+    held(meaning) {
+      for (const s of sets) {
+        const v = s.held.get(meaning);
+        if (v !== void 0 && v !== false && v !== 0) return true;
+      }
+      return false;
+    },
     things() {
       const out = [];
       const seen = /* @__PURE__ */ new Set();
@@ -849,6 +856,9 @@ function padMeanings(controls) {
   return hubs.get(controls) ?? { give: () => {
   }, meant: () => [] };
 }
+function heldMeaning(controls, meaning) {
+  return hubs.get(controls)?.held(meaning) ?? false;
+}
 function createControls(opts) {
   const sections = STANDARD.map((s) => ({ ...s }));
   for (const s of opts.sections ?? []) addSection(s);
@@ -1266,6 +1276,7 @@ export {
   standardTab,
   sayStays,
   padMeanings,
+  heldMeaning,
   createControls,
   SUMMON_KEY,
   SUMMON_HOLD,
