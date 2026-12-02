@@ -108,7 +108,7 @@ import {
   worldSaves,
   worldSigner,
   youCard
-} from "./shared-URJ3DEAA.js";
+} from "./shared-XOATOVVH.js";
 import {
   addDoorControls,
   vouchedWords
