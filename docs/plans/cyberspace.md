@@ -6,8 +6,8 @@ decided the same day (NSWP `docs/backlog/a-feed-of-doors.md`, "the owner's answe
 visitor's room; the lists they follow, then worlds announced by people they follow, then the newest; strangers' worlds
 only where their own site vouches; a stranger's door picture held until asked for.
 
-**State:** a plan, for the orchestrator. Nothing is built from it until the questions at the end are answered. No kind,
-tag or room word is taken here.
+**State:** answered by the orchestrator, 2026-12-02 (below, "Answered"); built in the order written. No kind, tag or
+room word is taken here.
 
 ## The short answer
 
@@ -19,7 +19,7 @@ tag or room word is taken here.
 - **Search** runs on the device, over announced worlds already fetched by the same broad question the lobby asks
   (`kinds: [37300]`, at most a few hundred). **What is typed is never sent anywhere**: not to a relay's search
   (NIP-50), and not as a hashtag filter (`#t`), since either would tell a relay what the visitor looks for.
-- **The feed's three sorts** ("Hash tags", "Friends saves", "User raiting") are BitFeed recipes, as the lobby's
+- **The feed's three sorts** ("Hash tags", "Friends saves", "User rating"; the owner wrote "User raiting"; the sign spells it "rating") are BitFeed recipes, as the lobby's
   shelves already are. **"Friends saves" can't mean what it says today**: a saved door is kept on the device, and its
   copy with the profile is sealed to the visitor's own key, so nobody else can ever see it. Today it can be *what
   people you follow have made public about a world*: their lists, their ratings, and the worlds they announced. A real
@@ -45,8 +45,7 @@ lists too, by their title and their curator's name where known, so a search can 
   worker can read it), refreshed when older than an hour, and bounded so it can't grow.
 
 A search is then a filter and a ranking of that pool in the worker. Strangers' worlds in it follow the feed's rule
-(section 2): shown only where their own site vouches, the rest behind "Show worlds no list names" (the setting the
-lobby already has, `showUnlisted`).
+(section 2): left out unless the visitor turns on "Include worlds from strangers" on the panel (answered, below).
 
 **What stays on the device.** What is typed, what was found, what was walked past. Nothing of it is sent, kept with the
 profile or told to a world. The last few searches are kept on the device only so the panel can offer them again, and
@@ -82,7 +81,7 @@ there ("Here because …"), as the lobby's shelves do.
 - **Friends saves** (see below for what it can mean). A world scores by how many people they follow have shown it in
   public: it is in a list one of them published (`CURATION_SET_KIND`), one of them rated it well (`RATING_KIND`, four
   or more), or one of them announced it. "Here because Ana lists it", "… because 3 people you follow rated it".
-- **User raiting.** The kit's tallies (`createDoorRatings`; BitPortal's own `talliesFor` in `src/shared/ratings.ts`),
+- **User rating.** The kit's tallies (`createDoorRatings`; BitPortal's own `talliesFor` in `src/shared/ratings.ts`),
   counted as the room counts them: the visitor, the people they follow, and the curators whose lists are on show. Never
   everyone's: keys cost nothing. A world nobody counted has rated sits after those someone has, by the order of the
   stretch it is in. Relays are asked by world, never by person, as now.
@@ -187,19 +186,27 @@ the crossing, the spawn at the foot of the way in.
 
 Something works after the first: a visitor walks into Cyberspace, types, and walks down the doors it found.
 
-## The questions
+## Answered
 
-For the orchestrator, and through it the owner where it is theirs:
+By the orchestrator, 2026-12-02, with the plan and the mock put to the owner:
 
-1. **The place:** a second scene of `/walk/` (recommended), or a page of its own with a new rule (the owner's word)?
-2. **"Friends saves":** is it all right for the sort to count what the people they follow made public (lists, ratings,
-   announcements) and say so on each door, until a public save exists? And does the owner want a public save at all
-   (a kind to give, a new ask at sign-in, off by default)?
-3. **Strangers in search:** a stranger's world is shown only where its own site vouches. Checking that fetches the
-   site's manifest, which shows the visitor's address to that site as a picture would. Recommended: check only as a
-   door comes within a few doors' walk, keep the answer a day (`src/shared/verify.ts` does so today), and hold the
-   door's picture until asked, as decided.
-4. **The pool's size:** 500 announcements kept on the device, refreshed hourly: enough? (The lobby asks 200.)
+1. **Where: a second scene of `/walk/`,** loaded only on the way in. No content rule change, nothing new under the
+   shell.
+2. **"Friends":** public signals until a public save exists: a person they follow listed it, rated it four or more, or
+   announced it. Whether to have a public save at all is the owner's, put to him. Nothing is built for it.
+3. **Strangers: no stranger's manifest is fetched just because a door comes near.** That would show the visitor's
+   address to a site they never chose, the same reason a stranger's picture is held.
+   - By default the arms show only worlds from their lists, their follows and the curator's list, which need no check.
+   - Strangers' worlds, vouched or not, are behind one switch on the panel, **"Include worlds from strangers"**, off by
+     default and remembered on the device.
+   - With it on, a stranger's vouch is checked as its door comes within a few doors' walk, and kept a day. An unvouched
+     one says so on its card.
+   - Search results follow the same switch.
+4. **The pool:** 500, refreshed hourly, to start. The first PR measures how long a search takes over it on a phone, and
+   says so.
+5. **The sign spells "User rating".** The owner's words in the backlog stay as he wrote them.
+6. **The kit's halls** are the builder's `createDoorHall`, with a feeder that hands pages, `next` as the cursor.
+   BitPortal's sources are shaped so they can be handed to it later.
 
 ## It must not
 
