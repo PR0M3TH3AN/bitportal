@@ -27,6 +27,7 @@ import * as THREE from "three";
 import { type Comfort, type Handedness, type PadState } from "./actions.js";
 import { MOVE_QUESTION } from "./comfort-controls.js";
 import { type HandThrow } from "./throw.js";
+import { type Strike } from "./swing.js";
 export { MOVE_QUESTION };
 import type { Controls } from "./ui/model.js";
 export interface GrabOptions {
@@ -45,6 +46,15 @@ export interface GrabOptions {
     onGrab?: (slot: number) => void;
     /** Let go, and how it was thrown (`handThrow`): nought from a still hand. A world's own game may fly it itself. */
     onRelease?: (slot: number, thrown: HandThrow) => void;
+    /**
+     * While held, its swing meeting a shape of the world is a strike (swing.ts): told what it met, where, and how hard
+     * (its speed there), at least `STRIKE_LEAST` and one strike on one thing per `STRIKE_AGAIN`. No help. Default false.
+     */
+    strikes?: boolean;
+    onStrike?: (slot: number, met: THREE.Object3D, strike: Strike) => void;
+    /** While held, being held across the front of the body is a block (`isBlocking`): told as it begins and ends. */
+    blocks?: boolean;
+    onBlock?: (slot: number, on: boolean) => void;
 }
 export interface XrInputOptions {
     renderer: THREE.WebGLRenderer;
@@ -155,6 +165,14 @@ export interface XrInput {
         slot: number;
         thrown: HandThrow;
     } | null;
+    /** The last strike, by which hand, on what (its name) and how hard: for a trial. Null before any. */
+    readonly lastStrike: {
+        slot: number;
+        met: string;
+        strike: Strike;
+    } | null;
+    /** The hands holding something across the front of the body now (`blocks`), by slot. */
+    readonly blocking: number[];
     info(): XrInputInfo;
     dispose(): void;
 }

@@ -1,0 +1,56 @@
+/**
+ * What the kit says (`controls.say`), in a headset: one line, low in view, for a few seconds. At a desk and on a
+ * phone the flat controls show what is said in their strip; in a headset that page isn't drawn, so until this, "In
+ * your hand.", "Put away.", a refusal's reason and the like were a sound at most (the orchestrator, 2026-12-01: every
+ * flat function is in VR).
+ *
+ * As the desk's strip: one line at a time, the newest in place of the last, gone after as long as the strip keeps it
+ * (`sayStays`: 4.2 seconds for a short line, a little more for each letter past sixty, ten at most), so the same
+ * words are up as long in both ways. Not a thing to read while moving: it stays where it came up, and follows only
+ * once the visitor has turned or walked well away.
+ *
+ * Where: low in front of the eyes, `SAID_LINE.ahead` out and `below` down (about 24 degrees under the line of sight),
+ * just above the console's Menu button while the menu is put away, and under the open menu's bar: below what is
+ * aimed at, which is mostly ahead. It can't be pointed at or pressed: it is never picked.
+ *
+ * The console owns it (console.ts), so every world with the kit's console has it, with nothing for the world to do.
+ */
+import * as THREE from "three";
+import { type Controls } from "./ui/model.js";
+export declare const SAID_LINE: {
+    /** How far ahead of the eyes, and how far below them, in metres. */
+    readonly ahead: 0.8;
+    readonly below: 0.36;
+    /** How wide, in metres, and in the canvas's own pixels (the menu's words come out a little larger than the sheet's). */
+    readonly wide: 0.36;
+    readonly px: 360;
+    /** The most rows a long line wraps to; past that it ends in "…". */
+    readonly rows: 3;
+    /** Seconds to come up, and to go. */
+    readonly fadeIn: 0.15;
+    readonly fadeOut: 0.3;
+    /** How far, in metres, where it would be now is from where it is before it moves there. */
+    readonly settle: 0.35;
+    /** Drawn after the menu (30) and before the hands (40). */
+    readonly order: 35;
+};
+export interface SaidLine {
+    object: THREE.Mesh;
+    /** The words up now, or "" (for tests). */
+    readonly showing: string;
+    /**
+     * Each frame, with the eyes, the way they face (level part used), and the object it hangs in (the console's group),
+     * or with `presenting` false to put it away.
+     */
+    update(dt: number, head: THREE.Vector3, facing: THREE.Vector3, parent: THREE.Object3D, presenting: boolean, beside?: SaidBeside | null): void;
+}
+/**
+ * Where the line goes while the menu is open, so it is never over it: a point by the menu, the line's top there and
+ * hanging down from it (`up` false: under the open menu's bar), or its bottom there (`up` true: over the menu on the
+ * wrist, where the hand is under it). The line is as big in view there as it is low in front of the eyes.
+ */
+export interface SaidBeside {
+    at: THREE.Vector3;
+    up: boolean;
+}
+export declare function createSaidLine(controls: Controls): SaidLine;

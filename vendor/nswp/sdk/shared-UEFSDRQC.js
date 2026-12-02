@@ -175,6 +175,113 @@ function loadPictureDots(address, width, height) {
   return asked;
 }
 
+// packages/sdk/src/means.ts
+import { CHOOSE_KEYS, isMeaning, MEANINGS, meaningsOfKey } from "@nswp/core";
+function createMeansHub(o) {
+  const sets = /* @__PURE__ */ new Set();
+  const meant = () => [...new Set([...sets].flatMap((s) => s.said.map((m) => m.meaning)))];
+  const tell = (meaning, value) => {
+    for (const s of [...sets]) {
+      if (!s.said.some((m) => m.meaning === meaning)) continue;
+      const kind = MEANINGS[meaning];
+      if (kind === "hold" || kind === "amount") {
+        if (s.held.get(meaning) === value || !s.held.has(meaning) && (value === false || value === 0)) continue;
+        if (value === false || value === 0) s.held.delete(meaning);
+        else s.held.set(meaning, value);
+      }
+      for (const fn of [...s.fns.get(meaning) ?? []]) {
+        try {
+          fn(value);
+        } catch {
+        }
+      }
+    }
+  };
+  let listening = false;
+  let barPaused = false;
+  const down = /* @__PURE__ */ new Map();
+  const keyWay = () => {
+    const way = o.way();
+    return way === "intense" || way === "casual" ? way : null;
+  };
+  const onDown = (e) => {
+    if (e.repeat || e.ctrlKey || e.metaKey || e.altKey || e.code === "Escape" || o.quiet(e)) return;
+    const way = keyWay();
+    if (!way) return;
+    const gives = meaningsOfKey(e.code, way, meant());
+    if (!gives.length) return;
+    down.set(e.code, gives);
+    for (const m of gives) {
+      if (m === "choose") tell(m, CHOOSE_KEYS.indexOf(e.code) + 1);
+      else tell(m, true);
+    }
+  };
+  const onUp = (e) => {
+    const gave = down.get(e.code);
+    if (!gave) return;
+    down.delete(e.code);
+    for (const m of gave) if (MEANINGS[m] === "hold" || MEANINGS[m] === "release") tell(m, false);
+  };
+  const letAllUp = () => {
+    for (const [code] of down) onUp({ code });
+  };
+  const tend = () => {
+    const want = sets.size > 0 && typeof addEventListener === "function";
+    if (want && !listening) {
+      addEventListener("keydown", onDown);
+      addEventListener("keyup", onUp);
+      addEventListener("blur", letAllUp);
+      listening = true;
+    } else if (!want && listening) {
+      letAllUp();
+      removeEventListener("keydown", onDown);
+      removeEventListener("keyup", onUp);
+      removeEventListener("blur", letAllUp);
+      listening = false;
+    }
+    const choosing = meant().includes("choose");
+    if (choosing !== barPaused) {
+      barPaused = choosing;
+      o.pauseBar(choosing);
+    }
+  };
+  return {
+    meant,
+    means(list) {
+      const said = (Array.isArray(list) ? list : []).filter((m) => m && isMeaning(m.meaning)).map((m) => ({ meaning: m.meaning, ...typeof m.says === "string" && m.says ? { says: m.says.slice(0, 60) } : {} }));
+      const set = { said, fns: /* @__PURE__ */ new Map(), held: /* @__PURE__ */ new Map() };
+      sets.add(set);
+      tend();
+      let gone = false;
+      return {
+        said,
+        on(meaning, fn) {
+          if (!isMeaning(meaning) || gone) return () => {
+          };
+          let fns = set.fns.get(meaning);
+          if (!fns) set.fns.set(meaning, fns = /* @__PURE__ */ new Set());
+          fns.add(fn);
+          return () => void fns.delete(fn);
+        },
+        is(meaning) {
+          return set.held.has(meaning);
+        },
+        mean(meaning, value = true) {
+          if (gone || !isMeaning(meaning) || typeof value !== "boolean" && !Number.isFinite(value)) return;
+          tell(meaning, value);
+        },
+        done() {
+          if (gone) return;
+          for (const [m] of set.held) for (const fn of [...set.fns.get(m) ?? []]) fn(MEANINGS[m] === "amount" ? 0 : false);
+          gone = true;
+          sets.delete(set);
+          tend();
+        }
+      };
+    }
+  };
+}
+
 // packages/sdk/src/ui/chat.ts
 import { CHAT_LIMITS, cleanChat } from "@nswp/core";
 var CHAT_KEY = "nswp:chat";
@@ -411,113 +518,6 @@ function ago(at, nowSec) {
   const days = Math.floor(s / 86400);
   if (days < 30) return days === 1 ? "1 day ago" : `${days} days ago`;
   return new Date(at * 1e3).toISOString().slice(0, 10);
-}
-
-// packages/sdk/src/means.ts
-import { CHOOSE_KEYS, isMeaning, MEANINGS, meaningsOfKey } from "@nswp/core";
-function createMeansHub(o) {
-  const sets = /* @__PURE__ */ new Set();
-  const meant = () => [...new Set([...sets].flatMap((s) => s.said.map((m) => m.meaning)))];
-  const tell = (meaning, value) => {
-    for (const s of [...sets]) {
-      if (!s.said.some((m) => m.meaning === meaning)) continue;
-      const kind = MEANINGS[meaning];
-      if (kind === "hold" || kind === "amount") {
-        if (s.held.get(meaning) === value || !s.held.has(meaning) && (value === false || value === 0)) continue;
-        if (value === false || value === 0) s.held.delete(meaning);
-        else s.held.set(meaning, value);
-      }
-      for (const fn of [...s.fns.get(meaning) ?? []]) {
-        try {
-          fn(value);
-        } catch {
-        }
-      }
-    }
-  };
-  let listening = false;
-  let barPaused = false;
-  const down = /* @__PURE__ */ new Map();
-  const keyWay = () => {
-    const way = o.way();
-    return way === "intense" || way === "casual" ? way : null;
-  };
-  const onDown = (e) => {
-    if (e.repeat || e.ctrlKey || e.metaKey || e.altKey || e.code === "Escape" || o.quiet(e)) return;
-    const way = keyWay();
-    if (!way) return;
-    const gives = meaningsOfKey(e.code, way, meant());
-    if (!gives.length) return;
-    down.set(e.code, gives);
-    for (const m of gives) {
-      if (m === "choose") tell(m, CHOOSE_KEYS.indexOf(e.code) + 1);
-      else tell(m, true);
-    }
-  };
-  const onUp = (e) => {
-    const gave = down.get(e.code);
-    if (!gave) return;
-    down.delete(e.code);
-    for (const m of gave) if (MEANINGS[m] === "hold" || MEANINGS[m] === "release") tell(m, false);
-  };
-  const letAllUp = () => {
-    for (const [code] of down) onUp({ code });
-  };
-  const tend = () => {
-    const want = sets.size > 0 && typeof addEventListener === "function";
-    if (want && !listening) {
-      addEventListener("keydown", onDown);
-      addEventListener("keyup", onUp);
-      addEventListener("blur", letAllUp);
-      listening = true;
-    } else if (!want && listening) {
-      letAllUp();
-      removeEventListener("keydown", onDown);
-      removeEventListener("keyup", onUp);
-      removeEventListener("blur", letAllUp);
-      listening = false;
-    }
-    const choosing = meant().includes("choose");
-    if (choosing !== barPaused) {
-      barPaused = choosing;
-      o.pauseBar(choosing);
-    }
-  };
-  return {
-    meant,
-    means(list) {
-      const said = (Array.isArray(list) ? list : []).filter((m) => m && isMeaning(m.meaning)).map((m) => ({ meaning: m.meaning, ...typeof m.says === "string" && m.says ? { says: m.says.slice(0, 60) } : {} }));
-      const set = { said, fns: /* @__PURE__ */ new Map(), held: /* @__PURE__ */ new Map() };
-      sets.add(set);
-      tend();
-      let gone = false;
-      return {
-        said,
-        on(meaning, fn) {
-          if (!isMeaning(meaning) || gone) return () => {
-          };
-          let fns = set.fns.get(meaning);
-          if (!fns) set.fns.set(meaning, fns = /* @__PURE__ */ new Set());
-          fns.add(fn);
-          return () => void fns.delete(fn);
-        },
-        is(meaning) {
-          return set.held.has(meaning);
-        },
-        mean(meaning, value = true) {
-          if (gone || !isMeaning(meaning) || typeof value !== "boolean" && !Number.isFinite(value)) return;
-          tell(meaning, value);
-        },
-        done() {
-          if (gone) return;
-          for (const [m] of set.held) for (const fn of [...set.fns.get(m) ?? []]) fn(MEANINGS[m] === "amount" ? 0 : false);
-          gone = true;
-          sets.delete(set);
-          tend();
-        }
-      };
-    }
-  };
 }
 
 // packages/sdk/src/ui/model.ts

@@ -38,7 +38,7 @@ import {
   MARK,
   SHEET_LOOK,
   paintMark
-} from "./shared-JCNNE3KG.js";
+} from "./shared-P62UFYTM.js";
 import {
   RUN,
   addDeskControls,
@@ -52,7 +52,7 @@ import {
   setAimScale,
   showsModels,
   watchFov
-} from "./shared-O7VTDG6L.js";
+} from "./shared-WGHUVZMN.js";
 import {
   FEED_LIMITS,
   createHeldButton,
@@ -61,10 +61,11 @@ import {
   onChatChange,
   onPicturesChange,
   rgb,
+  sayStays,
   showsChat,
   showsPictures,
   wrapWords
-} from "./shared-QTBP2FKK.js";
+} from "./shared-UEFSDRQC.js";
 import {
   ITEM_BUDGET,
   addBagControls,
@@ -115,7 +116,7 @@ import {
 } from "./shared-6DADGTYQ.js";
 
 // packages/sdk/src/three.ts
-import * as THREE29 from "three";
+import * as THREE30 from "three";
 
 // packages/sdk/src/turn.ts
 import * as THREE from "three";
@@ -130,7 +131,7 @@ function turnVisitor(rig, camera, degrees) {
 }
 
 // packages/sdk/src/console.ts
-import * as THREE3 from "three";
+import * as THREE4 from "three";
 
 // packages/sdk/src/console-sheet.ts
 import * as THREE2 from "three";
@@ -4248,10 +4249,194 @@ function createSheetMenu(controls, opts) {
   return s;
 }
 
+// packages/sdk/src/said-line.ts
+import * as THREE3 from "three";
+var SAID_LINE = {
+  /** How far ahead of the eyes, and how far below them, in metres. */
+  ahead: 0.8,
+  below: 0.36,
+  /** How wide, in metres, and in the canvas's own pixels (the menu's words come out a little larger than the sheet's). */
+  wide: 0.36,
+  px: 360,
+  /** The most rows a long line wraps to; past that it ends in "…". */
+  rows: 3,
+  /** Seconds to come up, and to go. */
+  fadeIn: 0.15,
+  fadeOut: 0.3,
+  /** How far, in metres, where it would be now is from where it is before it moves there. */
+  settle: 0.35,
+  /** Drawn after the menu (30) and before the hands (40). */
+  order: 35
+};
+var SHARP = 2;
+var PAD = [10, 14];
+var TEXT = 15;
+var LINE = TEXT * SHEET_LOOK.text.line;
+function createSaidLine(controls) {
+  const canvas = document.createElement("canvas");
+  canvas.width = SAID_LINE.px * SHARP;
+  canvas.height = Math.ceil((PAD[0] * 2 + LINE * SAID_LINE.rows) * SHARP);
+  const texture = new THREE3.CanvasTexture(canvas);
+  texture.colorSpace = THREE3.SRGBColorSpace;
+  const material = new THREE3.MeshBasicMaterial({
+    map: texture,
+    transparent: true,
+    depthTest: false,
+    opacity: 0
+  });
+  const tall = SAID_LINE.wide * canvas.height / canvas.width;
+  const object = new THREE3.Mesh(
+    new THREE3.PlaneGeometry(SAID_LINE.wide, tall),
+    material
+  );
+  object.name = "nswp-said";
+  object.renderOrder = SAID_LINE.order;
+  object.visible = false;
+  object.raycast = () => {
+  };
+  let words = "";
+  let painted = 1;
+  let since = 0;
+  let until = 0;
+  const now = () => performance.now() / 1e3;
+  let placed = false;
+  let settling = false;
+  const at = new THREE3.Vector3();
+  const want = new THREE3.Vector3();
+  const local2 = new THREE3.Vector3();
+  const turn2 = new THREE3.Quaternion();
+  const parentTurn = new THREE3.Quaternion();
+  const up = new THREE3.Vector3(0, 1, 0);
+  const paint = () => {
+    const t = controls.theme;
+    const c = canvas.getContext("2d");
+    c.setTransform(SHARP, 0, 0, SHARP, 0, 0);
+    c.clearRect(0, 0, SAID_LINE.px, canvas.height / SHARP);
+    c.font = `500 ${TEXT}px ${SHEET_LOOK.text.family}`;
+    const room2 = SAID_LINE.px - 2 * PAD[1] - 4;
+    const rows = [];
+    let line = "";
+    for (const word of words.replace(/\s+/g, " ").trim().split(" ")) {
+      const next = line ? `${line} ${word}` : word;
+      if (!line || c.measureText(next).width <= room2) line = next;
+      else {
+        rows.push(line);
+        line = word;
+      }
+    }
+    if (line) rows.push(line);
+    if (rows.length > SAID_LINE.rows) {
+      rows.length = SAID_LINE.rows;
+      let last = rows[SAID_LINE.rows - 1];
+      while (last && c.measureText(`${last}\u2026`).width > room2)
+        last = last.slice(0, -1);
+      rows[SAID_LINE.rows - 1] = `${last.trimEnd()}\u2026`;
+    }
+    const widest = Math.max(...rows.map((r) => c.measureText(r).width));
+    const w = Math.min(SAID_LINE.px, widest + 2 * PAD[1] + 4);
+    const h = PAD[0] * 2 + rows.length * LINE;
+    painted = h / (canvas.height / SHARP);
+    const x = (SAID_LINE.px - w) / 2;
+    c.beginPath();
+    c.roundRect(x, 1, w, h - 2, 10);
+    c.globalAlpha = 0.9;
+    c.fillStyle = t.glass;
+    c.fill();
+    c.globalAlpha = 1;
+    c.lineWidth = 1.5;
+    c.strokeStyle = t.accent;
+    c.globalAlpha = 0.55;
+    c.stroke();
+    c.globalAlpha = 1;
+    c.fillStyle = t.accent;
+    c.fillRect(x + 1, 10, 3, h - 20);
+    c.fillStyle = t.ink;
+    c.textBaseline = "middle";
+    rows.forEach(
+      (r, i) => c.fillText(r, x + PAD[1] + 4, PAD[0] + LINE * (i + 0.5))
+    );
+    texture.needsUpdate = true;
+  };
+  controls.onSay((text) => {
+    const next = String(text ?? "").trim();
+    if (!next) return;
+    if (!words) placed = false;
+    if (!words || next !== words) since = now();
+    words = next;
+    until = now() + sayStays(next) / 1e3;
+    paint();
+  });
+  return {
+    object,
+    get showing() {
+      return words;
+    },
+    update(dt, head, facing2, parent, presenting, beside) {
+      if (!presenting || !words) {
+        object.visible = false;
+        material.opacity = 0;
+        if (!presenting) words = "";
+        return;
+      }
+      const t = now();
+      const left = until - t;
+      const age = t - since;
+      if (left <= 0) {
+        words = "";
+        object.visible = false;
+        material.opacity = 0;
+        return;
+      }
+      let size = 1;
+      if (beside) {
+        size = Math.max(
+          0.5,
+          Math.hypot(beside.at.x - head.x, beside.at.z - head.z) / SAID_LINE.ahead
+        );
+        at.copy(beside.at);
+        if (beside.up) at.y += painted * tall * size;
+        placed = false;
+      } else {
+        const flat = Math.hypot(facing2.x, facing2.z) || 1;
+        want.set(
+          head.x + facing2.x / flat * SAID_LINE.ahead,
+          head.y - SAID_LINE.below,
+          head.z + facing2.z / flat * SAID_LINE.ahead
+        );
+        if (!placed) {
+          at.copy(want);
+          placed = true;
+          settling = false;
+        } else {
+          if (at.distanceTo(want) > SAID_LINE.settle) settling = true;
+          if (settling) {
+            at.lerp(want, Math.min(1, dt * 6));
+            if (at.distanceTo(want) < 0.02) settling = false;
+          }
+        }
+      }
+      turn2.setFromAxisAngle(up, Math.atan2(head.x - at.x, head.z - at.z));
+      parent.updateWorldMatrix(true, false);
+      local2.copy(at).addScaledVector(up, -tall / 2 * size);
+      object.scale.setScalar(size);
+      parent.worldToLocal(local2);
+      object.position.copy(local2);
+      parent.getWorldQuaternion(parentTurn);
+      object.quaternion.copy(parentTurn.invert().multiply(turn2));
+      const motion = controls.theme.motion;
+      material.opacity = Math.min(
+        motion ? Math.min(1, age / SAID_LINE.fadeIn) : 1,
+        Math.min(1, left / SAID_LINE.fadeOut)
+      );
+      object.visible = true;
+    }
+  };
+}
+
 // packages/sdk/src/console.ts
 var MENU_ORDER2 = 30;
 function createConsole(controls, opts) {
-  const group = new THREE3.Group();
+  const group = new THREE4.Group();
   group.name = "nswp-console";
   group.visible = false;
   const sm = createSheetMenu(controls, { menuOrder: MENU_ORDER2, motion: () => controls.theme.motion, shown: () => group.visible, ...opts.ask ? { ask: opts.ask } : {}, open: () => setOpen(true, "floating") });
@@ -4260,11 +4445,24 @@ function createConsole(controls, opts) {
   const openerCanvas = document.createElement("canvas");
   openerCanvas.width = 256;
   openerCanvas.height = 300;
-  const openerTexture = new THREE3.CanvasTexture(openerCanvas);
-  openerTexture.colorSpace = THREE3.SRGBColorSpace;
-  const opener = new THREE3.Mesh(new THREE3.PlaneGeometry(0.15, 0.15 * 300 / 256), new THREE3.MeshBasicMaterial({ map: openerTexture, transparent: true, depthTest: false }));
+  const openerTexture = new THREE4.CanvasTexture(openerCanvas);
+  openerTexture.colorSpace = THREE4.SRGBColorSpace;
+  const opener = new THREE4.Mesh(new THREE4.PlaneGeometry(0.15, 0.15 * 300 / 256), new THREE4.MeshBasicMaterial({ map: openerTexture, transparent: true, depthTest: false }));
   opener.renderOrder = MENU_ORDER2;
   group.add(opener);
+  const said = createSaidLine(controls);
+  group.add(said.object);
+  const menuBox = new THREE4.Box3();
+  const beside = { at: new THREE4.Vector3(), up: false };
+  const besideMenu = () => {
+    if (!open || !said.showing) return null;
+    menuBox.setFromObject(sm.root);
+    if (menuBox.isEmpty()) return null;
+    beside.up = mount === "wrist";
+    beside.at.set(group.position.x, beside.up ? menuBox.max.y + 0.02 : menuBox.min.y - 0.02, group.position.z).lerp(head, 0.03);
+    beside.at.y = beside.up ? menuBox.max.y + 0.02 : menuBox.min.y - 0.02;
+    return beside;
+  };
   let open = false;
   let mount = "floating";
   let unfold = 1;
@@ -4296,11 +4494,11 @@ function createConsole(controls, opts) {
     opts.rig.add(grip);
     return info;
   });
-  const head = new THREE3.Vector3();
-  const facing2 = new THREE3.Vector3();
-  const want = new THREE3.Vector3();
-  const hand = new THREE3.Vector3();
-  const toHand = new THREE3.Vector3();
+  const head = new THREE4.Vector3();
+  const facing2 = new THREE4.Vector3();
+  const want = new THREE4.Vector3();
+  const hand = new THREE4.Vector3();
+  const toHand = new THREE4.Vector3();
   controls.onSignal((name) => {
     if (!name.startsWith("show:") || !opts.renderer.xr.isPresenting) return;
     sm.section = name.slice(5);
@@ -4329,6 +4527,9 @@ function createConsole(controls, opts) {
     group,
     get open() {
       return open;
+    },
+    get saying() {
+      return said.showing;
     },
     get scrolling() {
       return open && sm.holding;
@@ -4360,6 +4561,7 @@ function createConsole(controls, opts) {
     },
     update(dt, camera, presenting) {
       if (!presenting) {
+        said.update(dt, head, facing2, group, false);
         if (group.visible) {
           group.visible = false;
           setOpen(false);
@@ -4412,6 +4614,7 @@ function createConsole(controls, opts) {
         group.rotation.set(0, Math.atan2(head.x - group.position.x, head.z - group.position.z), 0);
       }
       group.visible = true;
+      said.update(dt, head, facing2, group, true, besideMenu());
       if (open) {
         unfold = Math.min(1, unfold + dt * 4.5);
         sm.root.scale.set(1, t.motion ? 0.2 + 0.8 * (1 - (1 - unfold) ** 2) : 1, 1);
@@ -4426,8 +4629,8 @@ function createConsole(controls, opts) {
       }
     },
     describe() {
-      const said = sm.describe();
-      return { showing: group.visible, open, mount, section: open ? said.section : "", sections: open ? said.sections : [], buttons: open ? said.buttons : opener.visible ? ["Menu"] : [], lines: open ? said.lines : [], linesPage: { page: open ? 1 : 0, pages: open ? 1 : 0 }, note: open ? said.note : "", card: open ? said.card : "" };
+      const said2 = sm.describe();
+      return { showing: group.visible, open, mount, section: open ? said2.section : "", sections: open ? said2.sections : [], buttons: open ? said2.buttons : opener.visible ? ["Menu"] : [], lines: open ? said2.lines : [], linesPage: { page: open ? 1 : 0, pages: open ? 1 : 0 }, note: open ? said2.note : "", card: open ? said2.card : "" };
     },
     pressLabelled(label) {
       if (!open) {
@@ -4446,7 +4649,7 @@ function createConsole(controls, opts) {
 }
 
 // packages/sdk/src/panorama.ts
-import * as THREE4 from "three";
+import * as THREE5 from "three";
 var PANORAMA_VIEWS = [
   { forward: [0, 0, -1], up: [0, 1, 0] },
   { forward: [1, 0, 0], up: [0, 1, 0] },
@@ -4458,10 +4661,10 @@ var PANORAMA_VIEWS = [
 var panoramaWidth = (asked) => Math.min(4096, Math.max(256, Math.round((asked ?? 2048) / 2) * 2));
 function paintPanorama(renderer, width) {
   const height = width / 2;
-  const flatTarget = new THREE4.WebGLRenderTarget(width, height);
-  flatTarget.texture.colorSpace = THREE4.SRGBColorSpace;
-  const material = new THREE4.ShaderMaterial({
-    uniforms: { face: { value: null }, forward: { value: new THREE4.Vector3() }, up: { value: new THREE4.Vector3() }, right: { value: new THREE4.Vector3() } },
+  const flatTarget = new THREE5.WebGLRenderTarget(width, height);
+  flatTarget.texture.colorSpace = THREE5.SRGBColorSpace;
+  const material = new THREE5.ShaderMaterial({
+    uniforms: { face: { value: null }, forward: { value: new THREE5.Vector3() }, up: { value: new THREE5.Vector3() }, right: { value: new THREE5.Vector3() } },
     vertexShader: "varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }",
     fragmentShader: `uniform sampler2D face; uniform vec3 forward; uniform vec3 up; uniform vec3 right; varying vec2 vUv;
       void main(){
@@ -4478,10 +4681,10 @@ function paintPanorama(renderer, width) {
     depthTest: false,
     depthWrite: false
   });
-  const quad = new THREE4.Mesh(new THREE4.PlaneGeometry(2, 2), material);
-  const quadScene = new THREE4.Scene();
+  const quad = new THREE5.Mesh(new THREE5.PlaneGeometry(2, 2), material);
+  const quadScene = new THREE5.Scene();
   quadScene.add(quad);
-  const quadCamera = new THREE4.OrthographicCamera(-1, 1, 1, -1, 0, 1);
+  const quadCamera = new THREE5.OrthographicCamera(-1, 1, 1, -1, 0, 1);
   renderer.setRenderTarget(flatTarget);
   renderer.autoClear = true;
   renderer.clear();
@@ -5065,7 +5268,7 @@ function addVrWayControls(controls, opts = {}) {
 }
 
 // packages/sdk/src/own-grips.ts
-import * as THREE5 from "three";
+import * as THREE6 from "three";
 var HAND_READING = { pinchClosed: 0.015, pinchOpen: 0.06, curlOpen: 0.95, curlClosed: 0.5 };
 var fingerJoints = (finger) => [`${finger}-metacarpal`, `${finger}-phalanx-proximal`, `${finger}-phalanx-intermediate`, `${finger}-phalanx-distal`, `${finger}-tip`];
 function handClosedOf(frame, hand, space) {
@@ -5078,7 +5281,7 @@ function handClosedOf(frame, hand, space) {
       pose = void 0;
     }
     const p = pose?.transform.position;
-    return p ? new THREE5.Vector3(p.x, p.y, p.z) : null;
+    return p ? new THREE6.Vector3(p.x, p.y, p.z) : null;
   };
   const R2 = HAND_READING;
   const share = (v, open, closed) => Math.min(1, Math.max(0, (open - v) / (open - closed)));
@@ -5101,7 +5304,7 @@ function createOwnGrips(o) {
   const slots = o.controllers.map((ray, i) => {
     const grip = o.grips?.[i] ?? o.renderer.xr.getControllerGrip?.(i) ?? ray;
     if (grip !== ray && !grip.parent) (ray.parent ?? o.rig).add(grip);
-    const held = new THREE5.Object3D();
+    const held = new THREE6.Object3D();
     held.name = "nswp-hand-grip";
     held.matrixAutoUpdate = false;
     held.visible = false;
@@ -5162,15 +5365,15 @@ function createOwnGrips(o) {
 }
 
 // packages/sdk/src/presence.ts
-import * as THREE19 from "three";
+import * as THREE20 from "three";
 import { bubbleSeconds, canBeWorn as canBeWorn2, emojiOnly as emojiOnly2, FACE_EMOJI_MS, buildTints, cleanItemsRule as cleanItemsRule2, cleanTints, ENTRY_CLEAR, itemCoordinate, parseTints, pickEntryPlace, decodeLook, spawnOffset } from "@nswp/core";
 
 // packages/sdk/src/figure.ts
-import * as THREE8 from "three";
+import * as THREE9 from "three";
 import { generatedLook, markGrid } from "@nswp/core";
 
 // packages/sdk/src/alloy.ts
-import * as THREE6 from "three";
+import * as THREE7 from "three";
 var SKY_GLSL = `
 vec3 skyGlow(vec3 d, vec3 accent, vec3 ground){
   float h = clamp(d.y, -1.0, 1.0);
@@ -5181,10 +5384,10 @@ vec3 skyGlow(vec3 d, vec3 accent, vec3 ground){
   return base + accent * (band * 0.4 + line * 0.9);
 }`;
 function createAlloy(accent, opts = {}) {
-  const material = new THREE6.ShaderMaterial({
+  const material = new THREE7.ShaderMaterial({
     uniforms: {
-      uAccent: { value: new THREE6.Color(accent) },
-      uGround: { value: new THREE6.Color(opts.ground ?? 263947) },
+      uAccent: { value: new THREE7.Color(accent) },
+      uGround: { value: new THREE7.Color(opts.ground ?? 263947) },
       uTime: { value: 0 },
       uAim: { value: 0 },
       uGloss: { value: opts.gloss ?? 0.5 },
@@ -5260,35 +5463,35 @@ function createAlloy(accent, opts = {}) {
 }
 
 // packages/sdk/src/mesh.ts
-import * as THREE7 from "three";
-var va = new THREE7.Vector3();
-var vb = new THREE7.Vector3();
-var vc = new THREE7.Vector3();
-var vd = new THREE7.Vector3();
-var e1 = new THREE7.Vector3();
-var e2 = new THREE7.Vector3();
-var nn = new THREE7.Vector3();
-var hint = new THREE7.Vector3();
-var col = new THREE7.Color();
+import * as THREE8 from "three";
+var va = new THREE8.Vector3();
+var vb = new THREE8.Vector3();
+var vc = new THREE8.Vector3();
+var vd = new THREE8.Vector3();
+var e1 = new THREE8.Vector3();
+var e2 = new THREE8.Vector3();
+var nn = new THREE8.Vector3();
+var hint = new THREE8.Vector3();
+var col = new THREE8.Color();
 var MeshBuilder = class {
   positions = [];
   normals = [];
   tones = [];
   glows = [];
   flows = [];
-  matrix = new THREE7.Matrix4();
-  rotation = new THREE7.Matrix3();
+  matrix = new THREE8.Matrix4();
+  rotation = new THREE8.Matrix3();
   /** The colour faces take when they don't say. */
-  tone = new THREE7.Color(791837);
+  tone = new THREE8.Color(791837);
   /** The colour of this piece's lights, for a material that reads plain vertex colours (see `geometry`). */
-  light = new THREE7.Color(16777215);
+  light = new THREE8.Color(16777215);
   colors = [];
   get triangles() {
     return this.positions.length / 9;
   }
   /** Place and turn everything added from now on: a position, and degrees about the vertical. */
   at(position = [0, 0, 0], degrees = 0, scale = 1) {
-    this.matrix.makeRotationY(THREE7.MathUtils.degToRad(degrees)).scale(vc.set(scale, scale, scale)).setPosition(position[0], position[1], position[2]);
+    this.matrix.makeRotationY(THREE8.MathUtils.degToRad(degrees)).scale(vc.set(scale, scale, scale)).setPosition(position[0], position[1], position[2]);
     this.rotation.setFromMatrix4(this.matrix);
     return this;
   }
@@ -5333,9 +5536,9 @@ var MeshBuilder = class {
   }
   /** A face with a panel pressed into it. Corners in order round the face; `out` is which way it faces. */
   panel(corners2, out, o, paint = {}) {
-    const [a, b, c, d] = corners2.map((p) => new THREE7.Vector3(...p));
-    const n = new THREE7.Vector3(...out).normalize();
-    const mid = new THREE7.Vector3().add(a).add(b).add(c).add(d).multiplyScalar(0.25);
+    const [a, b, c, d] = corners2.map((p) => new THREE8.Vector3(...p));
+    const n = new THREE8.Vector3(...out).normalize();
+    const mid = new THREE8.Vector3().add(a).add(b).add(c).add(d).multiplyScalar(0.25);
     const inner = [a, b, c, d].map((p, i, all2) => {
       const next = all2[(i + 1) % 4];
       const prev = all2[(i + 3) % 4];
@@ -5426,7 +5629,7 @@ var MeshBuilder = class {
     if (o.loop || o.caps === false) return;
     for (const [k, dir] of [[0, -1], [frames.length - 1, 1]]) {
       const f = frames[k];
-      const tangent = new THREE7.Vector3(...f.x).cross(new THREE7.Vector3(...f.y)).multiplyScalar(dir);
+      const tangent = new THREE8.Vector3(...f.x).cross(new THREE8.Vector3(...f.y)).multiplyScalar(dir);
       for (let i = 1; i < profile.length - 1; i++) this.tri(at(k, 0), at(k, i), at(k, i + 1), paint(-1), [tangent.x, tangent.y, tangent.z]);
     }
   }
@@ -5457,12 +5660,12 @@ var MeshBuilder = class {
   }
   /** A thin lit line lying just proud of a surface: from a to b, `width` wide, on a face that points `out`. */
   line(a, b, width, out, paint = {}) {
-    const n = new THREE7.Vector3(...out).normalize();
-    const along = new THREE7.Vector3(b[0] - a[0], b[1] - a[1], b[2] - a[2]);
+    const n = new THREE8.Vector3(...out).normalize();
+    const along = new THREE8.Vector3(b[0] - a[0], b[1] - a[1], b[2] - a[2]);
     const side = along.clone().cross(n).setLength(width / 2);
     const lift = n.clone().multiplyScalar(4e-3);
-    const A = new THREE7.Vector3(...a).add(lift);
-    const B = new THREE7.Vector3(...b).add(lift);
+    const A = new THREE8.Vector3(...a).add(lift);
+    const B = new THREE8.Vector3(...b).add(lift);
     const len = along.length();
     this.quad(
       [A.x - side.x, A.y - side.y, A.z - side.z],
@@ -5475,24 +5678,24 @@ var MeshBuilder = class {
   }
   /** Everything added, as one geometry. */
   geometry() {
-    const g = new THREE7.BufferGeometry();
-    g.setAttribute("position", new THREE7.Float32BufferAttribute(this.positions, 3));
-    g.setAttribute("normal", new THREE7.Float32BufferAttribute(this.normals, 3));
-    g.setAttribute("tone", new THREE7.Float32BufferAttribute(this.tones, 3));
-    g.setAttribute("glow", new THREE7.Float32BufferAttribute(this.glows, 1));
-    g.setAttribute("flow", new THREE7.Float32BufferAttribute(this.flows, 1));
-    g.setAttribute("color", new THREE7.Float32BufferAttribute(this.colors, 3));
+    const g = new THREE8.BufferGeometry();
+    g.setAttribute("position", new THREE8.Float32BufferAttribute(this.positions, 3));
+    g.setAttribute("normal", new THREE8.Float32BufferAttribute(this.normals, 3));
+    g.setAttribute("tone", new THREE8.Float32BufferAttribute(this.tones, 3));
+    g.setAttribute("glow", new THREE8.Float32BufferAttribute(this.glows, 1));
+    g.setAttribute("flow", new THREE8.Float32BufferAttribute(this.flows, 1));
+    g.setAttribute("color", new THREE8.Float32BufferAttribute(this.colors, 3));
     g.computeBoundingSphere();
     return g;
   }
   /** Everything added, as one mesh in this material (see alloy.ts). */
   build(material) {
-    return new THREE7.Mesh(this.geometry(), material);
+    return new THREE8.Mesh(this.geometry(), material);
   }
 };
 
 // packages/sdk/src/figure.ts
-var DARK = new THREE8.Color(659221);
+var DARK = new THREE9.Color(659221);
 var DEPTH = 0.4;
 function nearest(color, palette) {
   let best = palette[0];
@@ -5665,9 +5868,9 @@ function buildBody(b, look, main, accent, omit, proven = false) {
 function createFigure(look, style = {}, facts = {}) {
   const wearing = typeof look === "string" ? generatedLook(look) : look;
   const omit = new Set(style.omit ?? []);
-  let [main, accent, light] = [new THREE8.Color(wearing.color), new THREE8.Color(wearing.accent), new THREE8.Color(wearing.light)];
+  let [main, accent, light] = [new THREE9.Color(wearing.color), new THREE9.Color(wearing.accent), new THREE9.Color(wearing.light)];
   if (style.palette?.length) {
-    const palette = style.palette.map((c) => new THREE8.Color(c));
+    const palette = style.palette.map((c) => new THREE9.Color(c));
     [main, accent, light] = [nearest(main, palette), nearest(accent, palette), nearest(light, palette)];
   }
   const depth = style.material ? 1 : DEPTH;
@@ -5686,14 +5889,14 @@ function createFigure(look, style = {}, facts = {}) {
   handShape.lathe([[5e-4, -0.06], [0.04, 0], [5e-4, 0.06]], [0, 0, 0], 4, () => ({ glow: 0.75 }));
   const metal = style.material ? style.material(light, wearing) : createAlloy(light, { gloss: wearing.finish === "matte" ? 0.25 : wearing.finish === "gloss" ? 0.85 : 0.7, sheen: wearing.finish === "sheen" ? 0.45 : 0 });
   const geometries = [headShape.geometry(), bodyShape.geometry(), handShape.geometry()];
-  const head = new THREE8.Group();
-  head.add(new THREE8.Mesh(geometries[0], metal));
-  const torso = new THREE8.Mesh(geometries[1], metal);
+  const head = new THREE9.Group();
+  head.add(new THREE9.Mesh(geometries[0], metal));
+  const torso = new THREE9.Mesh(geometries[1], metal);
   torso.position.y = -0.45;
-  const hands = [new THREE8.Mesh(geometries[2], metal), new THREE8.Mesh(geometries[2], metal)];
+  const hands = [new THREE9.Mesh(geometries[2], metal), new THREE9.Mesh(geometries[2], metal)];
   hands[0].position.set(-0.28, -0.5, -0.12);
   hands[1].position.set(0.28, -0.5, -0.12);
-  const group = new THREE8.Group();
+  const group = new THREE9.Group();
   group.add(head, torso, ...hands);
   return {
     group,
@@ -5713,25 +5916,25 @@ function createFigure(look, style = {}, facts = {}) {
 }
 
 // packages/sdk/src/docent.ts
-import * as THREE13 from "three";
+import * as THREE14 from "three";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { clone as cloneSkinned } from "three/examples/jsm/utils/SkeletonUtils.js";
 import { emojiOnly, generatedLook as generatedLook2 } from "@nswp/core";
 
 // packages/sdk/src/docent-paint.ts
-import * as THREE9 from "three";
+import * as THREE10 from "three";
 var DOCENT_FINISHES = {
   matte: { metalness: 0, roughness: 0.78, clearcoat: 0, clearcoatRoughness: 0.5, sheen: 0 },
   gloss: { metalness: 0, roughness: 0.28, clearcoat: 1, clearcoatRoughness: 0.04, sheen: 0 },
   sheen: { metalness: 0, roughness: 0.5, clearcoat: 0, clearcoatRoughness: 0.5, sheen: 1 }
 };
 function docentPaint(look) {
-  return { shell: new THREE9.Color(look.color), trim: new THREE9.Color(look.accent), glow: new THREE9.Color(look.light), finish: Object.hasOwn(DOCENT_FINISHES, look.finish) ? look.finish : "gloss" };
+  return { shell: new THREE10.Color(look.color), trim: new THREE10.Color(look.accent), glow: new THREE10.Color(look.light), finish: Object.hasOwn(DOCENT_FINISHES, look.finish) ? look.finish : "gloss" };
 }
 function inPalette(look, palette) {
-  const colours = palette.map((c) => new THREE9.Color(c));
+  const colours = palette.map((c) => new THREE10.Color(c));
   const near = (hex) => {
-    const c = new THREE9.Color(hex);
+    const c = new THREE10.Color(hex);
     let best = colours[0] ?? c;
     let far = Infinity;
     for (const p of colours) {
@@ -5745,20 +5948,20 @@ function inPalette(look, palette) {
 var plainPicture = null;
 function docentPlainPicture() {
   if (!plainPicture) {
-    plainPicture = new THREE9.DataTexture(new Uint8Array([255, 255, 255, 255]), 1, 1);
+    plainPicture = new THREE10.DataTexture(new Uint8Array([255, 255, 255, 255]), 1, 1);
     plainPicture.needsUpdate = true;
   }
   return plainPicture;
 }
 function paintedBody(body, paint) {
   const f = DOCENT_FINISHES[paint.finish];
-  const m = new THREE9.MeshPhysicalMaterial({
+  const m = new THREE10.MeshPhysicalMaterial({
     map: body.map ?? docentPlainPicture(),
     metalnessMap: body.metalnessMap,
     roughnessMap: body.roughnessMap,
     aoMap: body.aoMap,
     normalMap: body.normalMap,
-    emissive: new THREE9.Color(16777215),
+    emissive: new THREE10.Color(16777215),
     emissiveMap: body.emissiveMap,
     metalness: 1,
     roughness: 1,
@@ -5767,7 +5970,7 @@ function paintedBody(body, paint) {
     // A soft fabric-like sheen in a pale of the shell's own colour.
     sheen: f.sheen,
     sheenRoughness: 0.35,
-    sheenColor: paint.shell.clone().lerp(new THREE9.Color(16777215), 0.5)
+    sheenColor: paint.shell.clone().lerp(new THREE10.Color(16777215), 0.5)
   });
   m.name = "body";
   const u = {
@@ -5794,7 +5997,7 @@ else diffuseColor.rgb = pGlow * 0.3;`
 }
 
 // packages/sdk/src/docent-walk.ts
-import * as THREE10 from "three";
+import * as THREE11 from "three";
 var NECK = { turn: 80, up: 45, down: 60 };
 var WALK_STANDING = 0.995;
 var WALK_BOB = 0.018;
@@ -6002,9 +6205,9 @@ var Walker = class {
 };
 var LIMB_DEG = Math.PI / 180;
 var MOST_BEND = 150 * LIMB_DEG;
-var limbA = new THREE10.Vector3();
-var limbB = new THREE10.Vector3();
-var limbC = new THREE10.Vector3();
+var limbA = new THREE11.Vector3();
+var limbB = new THREE11.Vector3();
+var limbC = new THREE11.Vector3();
 function limbAtLength(from, p, length) {
   limbA.subVectors(p, from);
   if (limbA.lengthSq() < 1e-12) limbA.set(0, -1, 0);
@@ -6043,14 +6246,14 @@ function limbHinge(root, mid, end, lower, bendsToward) {
   const down = limbC.subVectors(end, mid);
   if (down.lengthSq() < 1e-12) return;
   down.normalize();
-  let bend = Math.acos(THREE10.MathUtils.clamp(up.dot(down), -1, 1));
-  const across = new THREE10.Vector3().subVectors(end, root);
-  const fromRoot = new THREE10.Vector3().subVectors(mid, root);
+  let bend = Math.acos(THREE11.MathUtils.clamp(up.dot(down), -1, 1));
+  const across = new THREE11.Vector3().subVectors(end, root);
+  const fromRoot = new THREE11.Vector3().subVectors(mid, root);
   const off = fromRoot.clone().sub(across.clone().multiplyScalar(fromRoot.dot(across) / Math.max(1e-9, across.lengthSq())));
   const wrongWay = off.lengthSq() > 1e-6 && off.dot(bendsToward) < 0;
   if (!wrongWay && bend <= MOST_BEND) return;
   if (bend > MOST_BEND) bend = MOST_BEND;
-  const axis = new THREE10.Vector3().crossVectors(up, bendsToward);
+  const axis = new THREE11.Vector3().crossVectors(up, bendsToward);
   if (axis.lengthSq() < 1e-9) axis.set(1, 0, 0);
   axis.normalize();
   end.copy(mid).addScaledVector(up.clone().applyAxisAngle(axis, -bend), lower);
@@ -6063,7 +6266,7 @@ function limitArm(side, shoulder, elbow, hand, upper, fore, torso) {
     if (!reElbow(shoulder, elbow, hand, upper, fore, pushed) || insideTorso(elbow, torso, 0.02)) elbow.copy(pushed);
   }
   limbAtLength(shoulder, elbow, upper);
-  const bendsToward = new THREE10.Vector3(side * 0.6, -0.4, -0.7).normalize();
+  const bendsToward = new THREE11.Vector3(side * 0.6, -0.4, -0.7).normalize();
   for (let n = 0; n < 3; n++) {
     if (outOfTorsoAt(hand, side, torso)) {
       const before = elbow.clone();
@@ -6074,63 +6277,63 @@ function limitArm(side, shoulder, elbow, hand, upper, fore, torso) {
   }
 }
 function limitLeg(side, hip, knee, foot, thigh, shin) {
-  const d = new THREE10.Vector3().subVectors(knee, hip);
+  const d = new THREE11.Vector3().subVectors(knee, hip);
   if (d.lengthSq() > 1e-12) {
     d.normalize();
     const forward = Math.atan2(d.z, -d.y);
     const out = Math.atan2(d.x * side, -d.y);
-    const f = THREE10.MathUtils.clamp(forward, -40 * LIMB_DEG, 125 * LIMB_DEG);
-    const o = THREE10.MathUtils.clamp(out, -20 * LIMB_DEG, 50 * LIMB_DEG);
-    if (f !== forward || o !== out) knee.copy(hip).addScaledVector(new THREE10.Vector3(Math.tan(o) * side, -1, Math.tan(f)).normalize(), thigh);
+    const f = THREE11.MathUtils.clamp(forward, -40 * LIMB_DEG, 125 * LIMB_DEG);
+    const o = THREE11.MathUtils.clamp(out, -20 * LIMB_DEG, 50 * LIMB_DEG);
+    if (f !== forward || o !== out) knee.copy(hip).addScaledVector(new THREE11.Vector3(Math.tan(o) * side, -1, Math.tan(f)).normalize(), thigh);
   }
   limbAtLength(hip, knee, thigh);
-  limbHinge(hip, knee, foot, shin, new THREE10.Vector3(0, 0, 1));
+  limbHinge(hip, knee, foot, shin, new THREE11.Vector3(0, 0, 1));
   limbAtLength(knee, foot, shin);
 }
 
 // packages/sdk/src/held.ts
-import * as THREE11 from "three";
+import * as THREE12 from "three";
 import { howHeld, HELD_CLOSED, HELD_ONE_HAND } from "@nswp/core";
 function heldTurn(grip) {
-  const p = new THREE11.Vector3(...grip.palm).normalize();
-  const f = new THREE11.Vector3(...grip.fingers).projectOnPlane(p);
+  const p = new THREE12.Vector3(...grip.palm).normalize();
+  const f = new THREE12.Vector3(...grip.fingers).projectOnPlane(p);
   if (f.lengthSq() < 1e-9) f.set(0, 0, -1).projectOnPlane(p);
   f.normalize();
-  const nodeInThing = new THREE11.Matrix4().makeBasis(p.clone().cross(f), p.clone().negate(), f.clone().negate());
-  return new THREE11.Quaternion().setFromRotationMatrix(nodeInThing).invert();
+  const nodeInThing = new THREE12.Matrix4().makeBasis(p.clone().cross(f), p.clone().negate(), f.clone().negate());
+  return new THREE12.Quaternion().setFromRotationMatrix(nodeInThing).invert();
 }
 function mirroredGrip(grip) {
   const flip = (way) => [-way[0], way[1], way[2]];
   return { ...grip, at: flip(grip.at), palm: flip(grip.palm), fingers: flip(grip.fingers), ...grip.trigger ? { trigger: flip(grip.trigger) } : {} };
 }
-var inPalmQ = new THREE11.Quaternion();
-var inPalmP = new THREE11.Vector3();
-var inPalmS = new THREE11.Vector3();
+var inPalmQ = new THREE12.Quaternion();
+var inPalmP = new THREE12.Vector3();
+var inPalmS = new THREE12.Vector3();
 function heldInPalm(thing, palm, grip, o = {}) {
   palm.updateWorldMatrix(true, false);
   palm.matrixWorld.decompose(inPalmP, inPalmQ, inPalmS);
   let turn2 = inPalmQ.clone().multiply(heldTurn(grip));
   if (o.along && o.along.lengthSq() > 1e-9) {
-    const front = new THREE11.Vector3(0, 0, -1).applyQuaternion(turn2);
-    turn2 = new THREE11.Quaternion().setFromUnitVectors(front, o.along.clone().normalize()).multiply(turn2);
+    const front = new THREE12.Vector3(0, 0, -1).applyQuaternion(turn2);
+    turn2 = new THREE12.Quaternion().setFromUnitVectors(front, o.along.clone().normalize()).multiply(turn2);
   } else if (o.facing && Math.hypot(o.facing.x, o.facing.z) > 1e-6) {
-    turn2 = new THREE11.Quaternion().setFromAxisAngle(new THREE11.Vector3(0, 1, 0), Math.atan2(-o.facing.x, -o.facing.z));
+    turn2 = new THREE12.Quaternion().setFromAxisAngle(new THREE12.Vector3(0, 1, 0), Math.atan2(-o.facing.x, -o.facing.z));
   }
-  const at = inPalmP.clone().sub(new THREE11.Vector3(...grip.at).applyQuaternion(turn2));
+  const at = inPalmP.clone().sub(new THREE12.Vector3(...grip.at).applyQuaternion(turn2));
   thing.quaternion.copy(inPalmQ.clone().invert().multiply(turn2));
   thing.position.copy(palm.worldToLocal(at));
   thing.scale.set(1 / inPalmS.x, 1 / inPalmS.y, 1 / inPalmS.z);
 }
 function palmOnGrip(side) {
-  const palm = new THREE11.Group();
+  const palm = new THREE12.Group();
   palm.name = "nswp-palm-on-grip";
   const s = side === "right" ? 1 : -1;
-  palm.quaternion.setFromRotationMatrix(new THREE11.Matrix4().makeBasis(new THREE11.Vector3(0, 0, s), new THREE11.Vector3(s, 0, 0), new THREE11.Vector3(0, 1, 0)));
+  palm.quaternion.setFromRotationMatrix(new THREE12.Matrix4().makeBasis(new THREE12.Vector3(0, 0, s), new THREE12.Vector3(s, 0, 0), new THREE12.Vector3(0, 1, 0)));
   return palm;
 }
 
 // packages/sdk/src/docent-screens.ts
-import * as THREE12 from "three";
+import * as THREE13 from "three";
 import { markGrid as markGrid2 } from "@nswp/core";
 var PERSON_FACES = ["idle", "smile", "happy", "curious", "thoughtful", "wink", "ok", "star"];
 var EYE_DOTS = [24, 24];
@@ -6138,11 +6341,11 @@ var CHEST_DOTS = [36, 24];
 function ledPanel(material, dots, faceU = 1, rim = null) {
   const u = {
     ledAtlas: { value: null },
-    ledGrid: { value: new THREE12.Vector2(dots[0], dots[1]) },
+    ledGrid: { value: new THREE13.Vector2(dots[0], dots[1]) },
     ledCols: { value: 1 },
     ledTile: { value: 0 },
     ledFaceU: { value: faceU },
-    ledRim: { value: rim ? rim.clone() : new THREE12.Color(0, 0, 0) },
+    ledRim: { value: rim ? rim.clone() : new THREE13.Color(0, 0, 0) },
     ledRimOn: { value: rim ? 1 : 0 }
   };
   material.userData.led = u;
@@ -6189,10 +6392,10 @@ if (fuv.x <= 1.0) {
   };
 }
 function dotsTexture(canvas) {
-  const t = new THREE12.CanvasTexture(canvas);
-  t.magFilter = t.minFilter = THREE12.NearestFilter;
+  const t = new THREE13.CanvasTexture(canvas);
+  t.magFilter = t.minFilter = THREE13.NearestFilter;
   t.generateMipmaps = false;
-  t.colorSpace = THREE12.SRGBColorSpace;
+  t.colorSpace = THREE13.SRGBColorSpace;
   t.flipY = false;
   return t;
 }
@@ -6229,13 +6432,13 @@ function faceAtlas(at) {
   if (!got) {
     got = Promise.all([
       fetch(`${at}docent-faces.json`, { credentials: "omit" }).then((r) => r.ok ? r.json() : null),
-      new THREE12.TextureLoader().loadAsync(`${at}docent-faces.png`)
+      new THREE13.TextureLoader().loadAsync(`${at}docent-faces.png`)
     ]).then(([data, texture]) => {
       const faces = data?.faces;
       if (!faces) return null;
-      texture.magFilter = texture.minFilter = THREE12.NearestFilter;
+      texture.magFilter = texture.minFilter = THREE13.NearestFilter;
       texture.generateMipmaps = false;
-      texture.colorSpace = THREE12.SRGBColorSpace;
+      texture.colorSpace = THREE13.SRGBColorSpace;
       texture.flipY = false;
       const first = Object.fromEntries(Object.entries(faces).flatMap(([name, f]) => typeof f.tiles?.[0] === "number" ? [[name, f.tiles[0]]] : []));
       return { texture, columns: data.columns ?? 16, first };
@@ -6279,11 +6482,11 @@ var DOCENT_SEAT = { radius: 0.17, belowHips: 0.06, feetForward: 0.9 };
 var DOCENT_AIMED_AT = { out: 0.1, down: 0.4, before: 0.08 };
 var DOCENT_HANG_FORWARD = 0.05;
 var DOCENT_HANG_PLUMB = 0.7;
-var DOCENT_DOWN = new THREE13.Vector3(0, -1, 0);
+var DOCENT_DOWN = new THREE14.Vector3(0, -1, 0);
 var DOCENT_HANG_DOWN = Math.cos(Math.PI / 6);
-var DOCENT_TURNED_ROUND = new THREE13.Quaternion().setFromAxisAngle(new THREE13.Vector3(0, 1, 0), Math.PI);
+var DOCENT_TURNED_ROUND = new THREE14.Quaternion().setFromAxisAngle(new THREE14.Vector3(0, 1, 0), Math.PI);
 var DOCENT_RAY_IN_GRIP = [-0.1219, -0.7018, -0.7018];
-var DOCENT_RAY_IN_PALM = new THREE13.Vector3(DOCENT_RAY_IN_GRIP[2], DOCENT_RAY_IN_GRIP[0], DOCENT_RAY_IN_GRIP[1]).normalize();
+var DOCENT_RAY_IN_PALM = new THREE14.Vector3(DOCENT_RAY_IN_GRIP[2], DOCENT_RAY_IN_GRIP[0], DOCENT_RAY_IN_GRIP[1]).normalize();
 var DOCENT_JUMP = 1.5;
 var DOCENT_LIMBS = {
   legs: [
@@ -6373,7 +6576,7 @@ function docentTorso(model) {
   const si = geo.attributes.skinIndex;
   const sw = geo.attributes.skinWeight;
   if (!torsoBones.size || !si || !sw) return null;
-  const toModel = new THREE13.Matrix4().copy(model.matrixWorld).invert().multiply(skinned.matrixWorld).multiply(skinned.bindMatrix);
+  const toModel = new THREE14.Matrix4().copy(model.matrixWorld).invert().multiply(skinned.matrixWorld).multiply(skinned.bindMatrix);
   const pts = [];
   for (let i = 0; i < pos.count; i++) {
     let best = -1;
@@ -6383,7 +6586,7 @@ function docentTorso(model) {
         w = sw.getComponent(i, k);
         best = si.getComponent(i, k);
       }
-    if (torsoBones.has(best)) pts.push(new THREE13.Vector3().fromBufferAttribute(pos, i).applyMatrix4(toModel));
+    if (torsoBones.has(best)) pts.push(new THREE14.Vector3().fromBufferAttribute(pos, i).applyMatrix4(toModel));
   }
   if (pts.length < 20) return null;
   const halfX = Math.max(...pts.map((p) => Math.abs(p.x)));
@@ -6400,7 +6603,7 @@ function measureDocent(scene, clips, extras) {
   if (typeof hipsBone.userData.nswpRestY === "number") hipsBone.position.y = hipsBone.userData.nswpRestY;
   else hipsBone.userData.nswpRestY = hipsBone.position.y;
   scene.updateMatrixWorld(true);
-  const at = (name) => scene.worldToLocal(scene.getObjectByName(name).getWorldPosition(new THREE13.Vector3()));
+  const at = (name) => scene.worldToLocal(scene.getObjectByName(name).getWorldPosition(new THREE14.Vector3()));
   const hipY = at("leftUpperLeg").y;
   const ankleY = at("leftFoot").y;
   const thigh = at("leftUpperLeg").distanceTo(at("leftLowerLeg"));
@@ -6438,44 +6641,44 @@ function docentPlan(distances, limits = DOCENT_LIMITS) {
   }
   return plan;
 }
-var docQ = new THREE13.Quaternion();
-var docP = new THREE13.Vector3();
-var docD = new THREE13.Vector3();
-var headEuler = new THREE13.Euler();
+var docQ = new THREE14.Quaternion();
+var docP = new THREE14.Vector3();
+var docD = new THREE14.Vector3();
+var headEuler = new THREE14.Euler();
 var wrapTurn = (a) => Math.atan2(Math.sin(a), Math.cos(a));
-var docVec = (v) => new THREE13.Vector3(v.x, v.y, v.z);
-var docS = new THREE13.Vector3();
-var docentPlaceOf = (o, v = new THREE13.Vector3()) => v.setFromMatrixPosition(o.matrixWorld);
-var docentTurnOf = (o, q = new THREE13.Quaternion()) => (o.matrixWorld.decompose(docP, q, docS), q);
+var docVec = (v) => new THREE14.Vector3(v.x, v.y, v.z);
+var docS = new THREE14.Vector3();
+var docentPlaceOf = (o, v = new THREE14.Vector3()) => v.setFromMatrixPosition(o.matrixWorld);
+var docentTurnOf = (o, q = new THREE14.Quaternion()) => (o.matrixWorld.decompose(docP, q, docS), q);
 function aimBone(bone, rest, target) {
-  docD.subVectors(target, docentPlaceOf(bone, new THREE13.Vector3()));
+  docD.subVectors(target, docentPlaceOf(bone, new THREE14.Vector3()));
   if (docD.lengthSq() < 1e-10) return;
   docD.normalize().applyQuaternion(docentTurnOf(bone.parent, docQ).invert());
   bone.quaternion.setFromUnitVectors(rest, docD);
   bone.updateMatrixWorld(true);
 }
-var heldWay = (way) => new THREE13.Vector3(-way[0], way[1], -way[2]).normalize();
+var heldWay = (way) => new THREE14.Vector3(-way[0], way[1], -way[2]).normalize();
 var hangsAtSide = (how) => how.carry === "side" || how.carry === "shoulder";
 function carriedGrip(side, grip, inPalm, shoulder, b, model, scale, socket) {
   if (side === 1) {
     socket.updateWorldMatrix(false, true);
-    const toModel = docentTurnOf(model, new THREE13.Quaternion()).invert();
-    const way = (wayIn) => new THREE13.Vector3(...wayIn).transformDirection(inPalm.thing.matrixWorld).applyQuaternion(toModel);
-    return { at: model.worldToLocal(inPalm.thing.localToWorld(new THREE13.Vector3(...grip.at))), fingers: way(grip.fingers), palm: way(grip.palm) };
+    const toModel = docentTurnOf(model, new THREE14.Quaternion()).invert();
+    const way = (wayIn) => new THREE14.Vector3(...wayIn).transformDirection(inPalm.thing.matrixWorld).applyQuaternion(toModel);
+    return { at: model.worldToLocal(inPalm.thing.localToWorld(new THREE14.Vector3(...grip.at))), fingers: way(grip.fingers), palm: way(grip.palm) };
   }
   const fingers = heldWay(grip.fingers);
   const palm = heldWay(grip.palm);
   const { upper } = b.arms;
   if (inPalm.how.carry === "front") {
     const depth = (inPalm.box.max.z - inPalm.box.min.z) / scale;
-    const place = new THREE13.Vector3(0, shoulder.y - upper - 0.06, b.file.torso.halfZ + 0.04 + depth * 0.25);
-    return { at: place.add(new THREE13.Vector3(-grip.at[0], grip.at[1], -grip.at[2]).divideScalar(scale)), fingers, palm };
+    const place = new THREE14.Vector3(0, shoulder.y - upper - 0.06, b.file.torso.halfZ + 0.04 + depth * 0.25);
+    return { at: place.add(new THREE14.Vector3(-grip.at[0], grip.at[1], -grip.at[2]).divideScalar(scale)), fingers, palm };
   }
-  return { at: new THREE13.Vector3(shoulder.x * DOCENT_AIMED_AT.out, shoulder.y - upper * DOCENT_AIMED_AT.down, b.file.torso.halfZ + DOCENT_AIMED_AT.before), fingers, palm };
+  return { at: new THREE14.Vector3(shoulder.x * DOCENT_AIMED_AT.out, shoulder.y - upper * DOCENT_AIMED_AT.down, b.file.torso.halfZ + DOCENT_AIMED_AT.before), fingers, palm };
 }
-var DOCENT_UNSEEN = new THREE13.MeshBasicMaterial({ visible: false });
+var DOCENT_UNSEEN = new THREE14.MeshBasicMaterial({ visible: false });
 var docentPlace = () => {
-  const m = new THREE13.Mesh(new THREE13.BufferGeometry(), DOCENT_UNSEEN);
+  const m = new THREE14.Mesh(new THREE14.BufferGeometry(), DOCENT_UNSEEN);
   m.userData.nswpNoHit = true;
   return m;
 };
@@ -6517,7 +6720,7 @@ function makeDocentBody(file, look) {
       });
     }
   }
-  const fingerWant = new THREE13.Quaternion();
+  const fingerWant = new THREE14.Quaternion();
   const closeHand = (side, pose, amount, k) => {
     const tracks = fingerTracks[side]?.[pose] ?? fingerTracks[side]?.relaxed ?? [];
     for (const t of tracks) {
@@ -6540,7 +6743,7 @@ function makeDocentBody(file, look) {
   for (const [side, name] of [[1, "leftPalm"], [-1, "rightPalm"]]) {
     let node = model.getObjectByName(name);
     if (!node) {
-      node = new THREE13.Group();
+      node = new THREE14.Group();
       node.name = name;
       node.position.set(side * palms[side].along, -palms[side].out, 0);
       node.rotation.y = -side * Math.PI / 2;
@@ -6597,7 +6800,7 @@ function makeDocentBody(file, look) {
     accessory,
     materials: [...own.values()],
     // Its eye, a face in its ring that glows the look's light; its chest, 36 by 24 dots.
-    eye: own.get("eye") ? ledPanel(own.get("eye"), EYE_DOTS, 0.75, new THREE13.Color(look.light)) : null,
+    eye: own.get("eye") ? ledPanel(own.get("eye"), EYE_DOTS, 0.75, new THREE14.Color(look.light)) : null,
     chest: own.get("screen") ? ledPanel(own.get("screen"), CHEST_DOTS) : null,
     // At rest a left hand's fingers run along +x and a right hand's along -x, the palms down.
     turnHand(side, fingers, palm) {
@@ -6605,10 +6808,10 @@ function makeDocentBody(file, look) {
       const p = palm.clone().sub(f.clone().multiplyScalar(palm.dot(f)));
       if (p.lengthSq() < 1e-9) return;
       p.normalize();
-      const restX = new THREE13.Vector3(side, 0, 0);
-      const rest = new THREE13.Matrix4().makeBasis(restX, new THREE13.Vector3(0, -1, 0), restX.clone().cross(new THREE13.Vector3(0, -1, 0)));
-      const want = new THREE13.Matrix4().makeBasis(f, p, f.clone().cross(p));
-      const inModel = new THREE13.Quaternion().setFromRotationMatrix(want.multiply(rest.transpose()));
+      const restX = new THREE14.Vector3(side, 0, 0);
+      const rest = new THREE14.Matrix4().makeBasis(restX, new THREE14.Vector3(0, -1, 0), restX.clone().cross(new THREE14.Vector3(0, -1, 0)));
+      const want = new THREE14.Matrix4().makeBasis(f, p, f.clone().cross(p));
+      const inModel = new THREE14.Quaternion().setFromRotationMatrix(want.multiply(rest.transpose()));
       const h = hands[side];
       const world = docentTurnOf(model).multiply(inModel);
       h.quaternion.copy(docentTurnOf(h.parent).invert().multiply(world));
@@ -6618,14 +6821,14 @@ function makeDocentBody(file, look) {
 }
 function createDocent(look, options = {}) {
   const wearing = typeof look === "string" ? generatedLook2(look) : look;
-  const group = new THREE13.Group();
-  const head = new THREE13.Group();
+  const group = new THREE14.Group();
+  const head = new THREE14.Group();
   const torso = docentPlace();
   const hands = [docentPlace(), docentPlace()];
   hands.forEach((h) => h.visible = false);
-  const holder = new THREE13.Group();
+  const holder = new THREE14.Group();
   holder.userData.nswpNoHit = true;
-  const headSocket = new THREE13.Group();
+  const headSocket = new THREE14.Group();
   headSocket.name = "head-socket";
   group.add(head, torso, ...hands, holder);
   let body = null;
@@ -6634,12 +6837,12 @@ function createDocent(look, options = {}) {
   let turning = false;
   let wait = 0;
   let posed = false;
-  const walkedAt = new THREE13.Vector3();
+  const walkedAt = new THREE14.Vector3();
   let disposed = false;
   const materials = [];
   let sized = null;
   let floorSaid = null;
-  const seatUnder = new THREE13.Mesh(new THREE13.CylinderGeometry(DOCENT_SEAT.radius, DOCENT_SEAT.radius * 1.15, 1, 24), new THREE13.MeshStandardMaterial({ color: new THREE13.Color(wearing.light), emissive: new THREE13.Color(wearing.light), emissiveIntensity: 0.25, roughness: 0.6 }));
+  const seatUnder = new THREE14.Mesh(new THREE14.CylinderGeometry(DOCENT_SEAT.radius, DOCENT_SEAT.radius * 1.15, 1, 24), new THREE14.MeshStandardMaterial({ color: new THREE14.Color(wearing.light), emissive: new THREE14.Color(wearing.light), emissiveIntensity: 0.25, roughness: 0.6 }));
   seatUnder.name = "seat-under";
   seatUnder.userData.nswpNoHit = true;
   seatUnder.visible = false;
@@ -6654,7 +6857,7 @@ function createDocent(look, options = {}) {
     heldSocket.position.copy(inPalm.at).applyQuaternion(turnedBy).negate().divideScalar(scale);
     heldSocket.scale.setScalar(1 / scale);
   };
-  const heldSocket = new THREE13.Group();
+  const heldSocket = new THREE14.Group();
   heldSocket.name = "held-socket";
   heldSocket.userData.nswpNoHit = true;
   let fitted = null;
@@ -6730,7 +6933,7 @@ function createDocent(look, options = {}) {
   };
   const now = docentFileNow(options.at);
   const ready = now !== void 0 ? Promise.resolve(now !== null) : docentFile(options.at).then(dress);
-  const local2 = (v, at, rise) => docVec(v).sub(at).setY(v.y - rise).applyAxisAngle(THREE13.Object3D.DEFAULT_UP, -heading).divideScalar(scale);
+  const local2 = (v, at, rise) => docVec(v).sub(at).setY(v.y - rise).applyAxisAngle(THREE14.Object3D.DEFAULT_UP, -heading).divideScalar(scale);
   const step = (dt, level = 0, moves = "full") => {
     const b = body;
     if (!b) return;
@@ -6761,7 +6964,7 @@ function createDocent(look, options = {}) {
     }
     heading = wrapTurn(heading);
     const eyes = sized ? sized.eye : DOCENT_STANDING_EYES;
-    const at = new THREE13.Vector3(head.position.x - Math.sin(heading) * file.eyeZ * scale, head.position.y - eyes, head.position.z - Math.cos(heading) * file.eyeZ * scale);
+    const at = new THREE14.Vector3(head.position.x - Math.sin(heading) * file.eyeZ * scale, head.position.y - eyes, head.position.z - Math.cos(heading) * file.eyeZ * scale);
     if (!walker || Math.hypot(at.x - walkedAt.x, at.z - walkedAt.z) > DOCENT_JUMP) {
       walker = new Walker({ x: at.x, z: at.z }, heading, worldLegs);
       walkedAt.copy(at);
@@ -6791,8 +6994,8 @@ function createDocent(look, options = {}) {
     model.rotation.set(0, heading, 0);
     b.spine.rotation.x = seated ? 0 : pose.lean;
     model.updateWorldMatrix(true, true);
-    const ground = new THREE13.Vector3(at.x, 0, at.z);
-    const lift = new THREE13.Vector3(0, file.ankleY, 0);
+    const ground = new THREE14.Vector3(at.x, 0, at.z);
+    const lift = new THREE14.Vector3(0, file.ankleY, 0);
     const jointAt = (o) => model.worldToLocal(docentPlaceOf(o));
     seatUnder.visible = seated;
     if (seated) {
@@ -6803,7 +7006,7 @@ function createDocent(look, options = {}) {
       const floorLocal = (floor - at.y) / scale;
       b.limbs.legs.forEach((m) => {
         const hip = jointAt(m.up);
-        const foot = new THREE13.Vector3(hip.x, Math.min(hip.y - 0.05, floorLocal + file.ankleY), hip.z + b.legs.thigh * DOCENT_SEAT.feetForward);
+        const foot = new THREE14.Vector3(hip.x, Math.min(hip.y - 0.05, floorLocal + file.ankleY), hip.z + b.legs.thigh * DOCENT_SEAT.feetForward);
         const solved = twoBone(hip, foot, b.legs.thigh, b.legs.shin, { x: 0, y: 1, z: 1 });
         aimBone(m.up, m.upRest, model.localToWorld(docVec(solved.mid)));
         aimBone(m.low, m.lowRest, model.localToWorld(docVec(solved.end)));
@@ -6811,7 +7014,7 @@ function createDocent(look, options = {}) {
       });
       const tall = Math.max(0.05, seatTop - floor);
       seatUnder.scale.set(scale, tall, scale);
-      seatUnder.position.copy(group.worldToLocal(new THREE13.Vector3(hipsWorld.x, floor + tall / 2, hipsWorld.z)));
+      seatUnder.position.copy(group.worldToLocal(new THREE14.Vector3(hipsWorld.x, floor + tall / 2, hipsWorld.z)));
       seatUnder.rotation.set(0, heading, 0);
     } else pose.legs.forEach((l, i) => {
       const m = b.limbs.legs.find((x) => x.side === (i === 0 ? -1 : 1));
@@ -6844,9 +7047,9 @@ function createDocent(look, options = {}) {
         hand = docVec(solved.end);
         gripped = { fingers: palmTo.fingers, palm: palmTo.palm };
       } else if (tracked.visible) {
-        const toModel = docentTurnOf(model, new THREE13.Quaternion()).invert().multiply(docentTurnOf(group)).multiply(tracked.quaternion);
-        const fingers = new THREE13.Vector3(0, -1, 0).applyQuaternion(toModel);
-        const palm = new THREE13.Vector3(m.side, 0, 0).applyQuaternion(toModel);
+        const toModel = docentTurnOf(model, new THREE14.Quaternion()).invert().multiply(docentTurnOf(group)).multiply(tracked.quaternion);
+        const fingers = new THREE14.Vector3(0, -1, 0).applyQuaternion(toModel);
+        const palm = new THREE14.Vector3(m.side, 0, 0).applyQuaternion(toModel);
         gripped = { fingers, palm };
         const reach = b.palms[m.side];
         const to = model.worldToLocal(group.localToWorld(tracked.position.clone())).addScaledVector(fingers, -reach.along).addScaledVector(palm, -reach.out);
@@ -6875,14 +7078,14 @@ function createDocent(look, options = {}) {
       else if (hangsPalm && hangsFingers) {
         const fingers = hangsFingers.dot(DOCENT_DOWN) > DOCENT_HANG_DOWN ? hand.clone().sub(elbow).normalize().lerp(hangsFingers, DOCENT_HANG_PLUMB) : hangsFingers;
         b.turnHand(m.side, fingers, hangsPalm);
-      } else b.turnHand(m.side, hand.clone().sub(elbow), new THREE13.Vector3(-m.side, 0, -0.35));
+      } else b.turnHand(m.side, hand.clone().sub(elbow), new THREE14.Vector3(-m.side, 0, -0.35));
     });
     if (inPalm && hands[1].visible && inPalm.how.carry !== "aimed") {
       const palm = b.palmNodes[-1];
       palm.updateWorldMatrix(true, false);
-      const upright = docentTurnOf(model, new THREE13.Quaternion()).multiply(DOCENT_TURNED_ROUND);
+      const upright = docentTurnOf(model, new THREE14.Quaternion()).multiply(DOCENT_TURNED_ROUND);
       const place = docentPlaceOf(palm).sub(inPalm.at.clone().applyQuaternion(upright));
-      heldSocket.quaternion.copy(docentTurnOf(palm, new THREE13.Quaternion()).invert().multiply(upright));
+      heldSocket.quaternion.copy(docentTurnOf(palm, new THREE14.Quaternion()).invert().multiply(upright));
       heldSocket.position.copy(palm.worldToLocal(place));
       heldSocket.updateMatrixWorld(true);
     }
@@ -6900,8 +7103,8 @@ function createDocent(look, options = {}) {
       closing[name] = handPose;
       if (level < 2) b.closeHand(side, handPose.pose, handPose.amount, closeBy);
     }
-    const yaw = THREE13.MathUtils.clamp(wrapTurn(want - heading), -NECK.turn * Math.PI / 180, NECK.turn * Math.PI / 180);
-    const pitch = THREE13.MathUtils.clamp(headEuler.x, -NECK.down * Math.PI / 180, NECK.up * Math.PI / 180);
+    const yaw = THREE14.MathUtils.clamp(wrapTurn(want - heading), -NECK.turn * Math.PI / 180, NECK.turn * Math.PI / 180);
+    const pitch = THREE14.MathUtils.clamp(headEuler.x, -NECK.down * Math.PI / 180, NECK.up * Math.PI / 180);
     b.neck.rotation.set(-pitch * DOCENT_NECK_SHARE, yaw * DOCENT_NECK_SHARE, 0);
     b.head.rotation.set(-pitch * (1 - DOCENT_NECK_SHARE), yaw * (1 - DOCENT_NECK_SHARE), 0);
   };
@@ -6947,12 +7150,12 @@ function createDocent(look, options = {}) {
       thing.quaternion.identity();
       thing.scale.setScalar(1);
       thing.updateMatrixWorld(true);
-      const box = new THREE13.Box3().setFromObject(thing);
+      const box = new THREE14.Box3().setFromObject(thing);
       const turn2 = heldTurn(how.grips[0]);
-      const front = new THREE13.Vector3(0, 0, -1).applyQuaternion(turn2);
-      const aimTurn = new THREE13.Quaternion().setFromUnitVectors(front, DOCENT_RAY_IN_PALM).multiply(turn2);
+      const front = new THREE14.Vector3(0, 0, -1).applyQuaternion(turn2);
+      const aimTurn = new THREE14.Quaternion().setFromUnitVectors(front, DOCENT_RAY_IN_PALM).multiply(turn2);
       heldSocket.add(thing);
-      inPalm = { thing, how, box, at: new THREE13.Vector3(...how.grips[0].at), turn: turn2, aimTurn };
+      inPalm = { thing, how, box, at: new THREE14.Vector3(...how.grips[0].at), turn: turn2, aimTurn };
       socketBy(turn2);
     },
     get held() {
@@ -6986,7 +7189,7 @@ function createDocent(look, options = {}) {
         hatStill = o.still ?? (() => false);
         const idle = o.clips?.find((c) => c.name === (o.idle ?? "idle"));
         if (idle) {
-          hatMoves = new THREE13.AnimationMixer(next);
+          hatMoves = new THREE14.AnimationMixer(next);
           hatMoves.clipAction(idle).play();
         }
       }
@@ -7041,7 +7244,7 @@ function docentStance(figure) {
   };
   const arm = (side) => {
     const d = at(`${side}LowerArm`).sub(at(`${side}UpperArm`)).normalize();
-    return deg(Math.asin(THREE13.MathUtils.clamp(d.y, -1, 1)));
+    return deg(Math.asin(THREE14.MathUtils.clamp(d.y, -1, 1)));
   };
   const feet = at("rightFoot").add(at("leftFoot")).multiplyScalar(0.5);
   const hips = at("hips");
@@ -7065,20 +7268,20 @@ function docentStance(figure) {
     // forearm. Measured in the world, so a hand turned by the body's own turn twice over would show here.
     handAngle: ["left", "right"].map((side, i) => {
       const hand = model.getObjectByName(`${side}Hand`);
-      const fingers = new THREE13.Vector3(i === 0 ? 1 : -1, 0, 0).applyQuaternion(docentTurnOf(hand, new THREE13.Quaternion()));
+      const fingers = new THREE14.Vector3(i === 0 ? 1 : -1, 0, 0).applyQuaternion(docentTurnOf(hand, new THREE14.Quaternion()));
       return deg(fingers.angleTo(at(`${side}Hand`).sub(at(`${side}LowerArm`))));
     }),
     // How far its body is turned from where its head faces, in degrees: the neck takes a turn up to 45° before the
     // body follows.
     bodyOffHead: (() => {
-      const body = new THREE13.Vector3(0, 0, 1).applyQuaternion(docentTurnOf(model, new THREE13.Quaternion())).setY(0);
-      const look = new THREE13.Vector3(0, 0, -1).applyQuaternion(figure.head.getWorldQuaternion(new THREE13.Quaternion())).setY(0);
+      const body = new THREE14.Vector3(0, 0, 1).applyQuaternion(docentTurnOf(model, new THREE14.Quaternion())).setY(0);
+      const look = new THREE14.Vector3(0, 0, -1).applyQuaternion(figure.head.getWorldQuaternion(new THREE14.Quaternion())).setY(0);
       return body.lengthSq() && look.lengthSq() ? deg(body.angleTo(look)) : 0;
     })(),
     // The seat under it, while seated: whether it shows, and the world heights of its top and its foot, of its hips
     // (between the two hip joints) and of its lower sole.
     seat: (() => {
-      const box = new THREE13.Box3().setFromObject(figure.seatUnder);
+      const box = new THREE14.Box3().setFromObject(figure.seatUnder);
       const r = (n) => Math.round(n * 1e3) / 1e3;
       const hipJoints = at("leftUpperLeg").add(at("rightUpperLeg")).multiplyScalar(0.5);
       return { shown: figure.seatUnder.visible, top: r(box.max.y), bottom: r(box.min.y), hips: r(hipJoints.y), feet: r(Math.min(at("rightFoot").y, at("leftFoot").y) - (Number(model.userData.ankleY) || 0) * model.scale.y) };
@@ -7088,18 +7291,18 @@ function docentStance(figure) {
       if (!h) return null;
       const r = (n) => Math.round(n * 1e3) / 1e3;
       h.thing.updateWorldMatrix(true, true);
-      const turn2 = h.thing.getWorldQuaternion(new THREE13.Quaternion());
-      const up = new THREE13.Vector3(0, 1, 0).applyQuaternion(turn2);
-      const front = new THREE13.Vector3(0, 0, -1).applyQuaternion(turn2).setY(0);
-      const body = new THREE13.Vector3(0, 0, 1).applyQuaternion(docentTurnOf(model, new THREE13.Quaternion())).setY(0);
-      const gripAt = (i) => h.thing.localToWorld(new THREE13.Vector3(...h.how.grips[i].at));
+      const turn2 = h.thing.getWorldQuaternion(new THREE14.Quaternion());
+      const up = new THREE14.Vector3(0, 1, 0).applyQuaternion(turn2);
+      const front = new THREE14.Vector3(0, 0, -1).applyQuaternion(turn2).setY(0);
+      const body = new THREE14.Vector3(0, 0, 1).applyQuaternion(docentTurnOf(model, new THREE14.Quaternion())).setY(0);
+      const gripAt = (i) => h.thing.localToWorld(new THREE14.Vector3(...h.how.grips[i].at));
       const second = h.how.grips[1] ? gripAt(1).distanceTo(at("leftPalm")) : null;
-      const ahead = new THREE13.Vector3(0, 0, -1).applyQuaternion(turn2);
+      const ahead = new THREE14.Vector3(0, 0, -1).applyQuaternion(turn2);
       return {
         front: [r(ahead.x), r(ahead.y), r(ahead.z)],
-        tilt: deg(up.angleTo(new THREE13.Vector3(0, 1, 0))),
+        tilt: deg(up.angleTo(new THREE14.Vector3(0, 1, 0))),
         facing: front.lengthSq() && body.lengthSq() ? deg(front.angleTo(body)) : 0,
-        lowest: r(new THREE13.Box3().setFromObject(h.thing).min.y - floor),
+        lowest: r(new THREE14.Box3().setFromObject(h.thing).min.y - floor),
         palmOff: r(gripAt(0).distanceTo(at("rightPalm"))),
         support: second === null ? null : r(second)
       };
@@ -7119,7 +7322,7 @@ function isDocent(figure) {
 }
 
 // packages/sdk/src/held-hands.ts
-import * as THREE14 from "three";
+import * as THREE15 from "three";
 import { GLTFLoader as GLTFLoader2 } from "three/examples/jsm/loaders/GLTFLoader.js";
 function wantsHeldHands(profiles) {
   return !!profiles && profiles.some((p) => /^(meta-quest-|oculus-touch)/.test(p));
@@ -7133,9 +7336,9 @@ function thumbOn(b) {
   return "up";
 }
 function rimMaterial(o) {
-  const m = new THREE14.MeshPhongMaterial({ color: o.color, transparent: true, opacity: o.opacity, depthWrite: false, shininess: 60, specular: 3359829, vertexColors: !!o.vertexAlpha, side: THREE14.FrontSide });
+  const m = new THREE15.MeshPhongMaterial({ color: o.color, transparent: true, opacity: o.opacity, depthWrite: false, shininess: 60, specular: 3359829, vertexColors: !!o.vertexAlpha, side: THREE15.FrontSide });
   m.onBeforeCompile = (s) => {
-    s.uniforms.rimColor = { value: new THREE14.Color(o.rim) };
+    s.uniforms.rimColor = { value: new THREE15.Color(o.rim) };
     s.uniforms.rimPower = { value: o.rimPower };
     s.fragmentShader = s.fragmentShader.replace("#include <common>", "#include <common>\nuniform vec3 rimColor;\nuniform float rimPower;").replace(
       "#include <opaque_fragment>",
@@ -7168,15 +7371,15 @@ function heldHand(at, side, finish) {
   return got;
 }
 function buildHeldHand(ctl, hand, side, finish) {
-  const group = new THREE14.Group();
+  const group = new THREE15.Group();
   group.name = "nswp-held-hand";
   group.add(ctl.scene, hand.scene);
-  const edges = new THREE14.LineBasicMaterial({ color: 10479871, transparent: true, opacity: 0.55 });
+  const edges = new THREE15.LineBasicMaterial({ color: 10479871, transparent: true, opacity: 0.55 });
   ctl.scene.traverse((o) => {
     const mesh = o;
     if (!mesh.isMesh) return;
     mesh.material = rimMaterial({ color: 13163762, rim: 15268863, opacity: 0.16, rimPower: 3 });
-    mesh.add(new THREE14.LineSegments(new THREE14.EdgesGeometry(mesh.geometry, 35), edges));
+    mesh.add(new THREE15.LineSegments(new THREE15.EdgesGeometry(mesh.geometry, 35), edges));
   });
   hand.scene.traverse((o) => {
     const mesh = o;
@@ -7191,7 +7394,7 @@ function buildHeldHand(ctl, hand, side, finish) {
   hand.scene.traverse((o) => {
     if (o.isMesh) o.renderOrder += 1;
   });
-  const mixer = new THREE14.AnimationMixer(hand.scene);
+  const mixer = new THREE15.AnimationMixer(hand.scene);
   const actions = {};
   for (const clip of hand.animations) {
     const a = mixer.clipAction(clip);
@@ -7333,7 +7536,7 @@ function clearOf(view, hold, size, covers) {
 }
 
 // packages/sdk/src/gone.ts
-import * as THREE15 from "three";
+import * as THREE16 from "three";
 var GONE_FRESH_MS = 3e3;
 function goneFrom(s, o) {
   const lastHeard = /* @__PURE__ */ new Map();
@@ -7342,7 +7545,7 @@ function goneFrom(s, o) {
     if (heard) {
       heard.at.fromArray(pose.head.position);
       heard.t = Date.now();
-    } else lastHeard.set(m.pubkey, { at: new THREE15.Vector3().fromArray(pose.head.position), t: Date.now() });
+    } else lastHeard.set(m.pubkey, { at: new THREE16.Vector3().fromArray(pose.head.position), t: Date.now() });
   });
   s.on("leave", (m) => {
     const heard = lastHeard.get(m.pubkey);
@@ -7403,7 +7606,7 @@ function storeBlocked(list, storage = local()) {
 
 // packages/sdk/src/items.ts
 import { canBeWorn, HAT_BUDGET, readGlb, tintSlot } from "@nswp/core";
-import * as THREE16 from "three";
+import * as THREE17 from "three";
 import { GLTFLoader as GLTFLoader3 } from "three/examples/jsm/loaders/GLTFLoader.js";
 function overHatLimits(bytes, count2) {
   const over = [];
@@ -7470,13 +7673,13 @@ function withinBudget(root) {
   return ok && meshes > 0 && meshes <= ITEM_BUDGET.meshes && triangles <= ITEM_BUDGET.triangles && materials.size <= ITEM_BUDGET.materials;
 }
 function fitToSize(root, size) {
-  const box = new THREE16.Box3().setFromObject(root);
-  const has = box.getSize(new THREE16.Vector3());
+  const box = new THREE17.Box3().setFromObject(root);
+  const has = box.getSize(new THREE17.Vector3());
   const scale = Math.min(size[0] / (has.x || 1), size[1] / (has.y || 1), size[2] / (has.z || 1));
-  const holder = new THREE16.Group();
+  const holder = new THREE17.Group();
   root.scale.multiplyScalar(Number.isFinite(scale) && scale > 0 ? scale : 1);
-  const fitted = new THREE16.Box3().setFromObject(root);
-  const centre = fitted.getCenter(new THREE16.Vector3());
+  const fitted = new THREE17.Box3().setFromObject(root);
+  const centre = fitted.getCenter(new THREE17.Vector3());
   root.position.x -= centre.x;
   root.position.z -= centre.z;
   root.position.y -= fitted.min.y;
@@ -7489,9 +7692,9 @@ function createItems(opts = {}) {
   const clipsOf = /* @__PURE__ */ new Map();
   const marker = (item) => {
     const [w, h, d] = item.size;
-    const box = new THREE16.Mesh(new THREE16.BoxGeometry(w, h, d), new THREE16.MeshBasicMaterial({ color: 10135476, wireframe: true }));
+    const box = new THREE17.Mesh(new THREE17.BoxGeometry(w, h, d), new THREE17.MeshBasicMaterial({ color: 10135476, wireframe: true }));
     box.position.y = h / 2;
-    const holder = new THREE16.Group();
+    const holder = new THREE17.Group();
     holder.add(box);
     return holder;
   };
@@ -7595,7 +7798,7 @@ import {
   shotAt,
   struck
 } from "@nswp/core";
-import * as THREE17 from "three";
+import * as THREE18 from "three";
 
 // packages/sdk/src/item-box.ts
 import { cleanAsk, createRate, ITEM_ASKS } from "@nswp/core";
@@ -7664,7 +7867,7 @@ var HEAD_BALL = { radius: 0.14, back: 0.06, up: 0.04 };
 var HIT_MARGIN = { metres: 1, seconds: 0.5 };
 function drawn(width, height, paint) {
   if (typeof document === "undefined") {
-    const blank = new THREE17.Sprite(new THREE17.SpriteMaterial({ transparent: true, depthTest: false, depthWrite: false }));
+    const blank = new THREE18.Sprite(new THREE18.SpriteMaterial({ transparent: true, depthTest: false, depthWrite: false }));
     blank.userData.nswpNoHit = true;
     return blank;
   }
@@ -7673,9 +7876,9 @@ function drawn(width, height, paint) {
   canvas.height = height;
   const g = canvas.getContext("2d");
   if (g) paint(g);
-  const map = new THREE17.CanvasTexture(canvas);
-  map.colorSpace = THREE17.SRGBColorSpace;
-  const sprite = new THREE17.Sprite(new THREE17.SpriteMaterial({ map, transparent: true, depthTest: false, depthWrite: false }));
+  const map = new THREE18.CanvasTexture(canvas);
+  map.colorSpace = THREE18.SRGBColorSpace;
+  const sprite = new THREE18.Sprite(new THREE18.SpriteMaterial({ map, transparent: true, depthTest: false, depthWrite: false }));
   sprite.renderOrder = 999;
   sprite.userData.nswpNoHit = true;
   return sprite;
@@ -7757,9 +7960,9 @@ function createPlay(o) {
   const blinking = /* @__PURE__ */ new Set();
   const mixers = /* @__PURE__ */ new Map();
   const soundsOf = /* @__PURE__ */ new Map();
-  const ray = new THREE17.Raycaster();
-  const v = new THREE17.Vector3();
-  const w = new THREE17.Vector3();
+  const ray = new THREE18.Raycaster();
+  const v = new THREE18.Vector3();
+  const w = new THREE18.Vector3();
   let clock = 0;
   let lastAt = null;
   let sent2 = 0;
@@ -7768,7 +7971,7 @@ function createPlay(o) {
   let nextId = Math.floor(Math.random() * 1e3);
   const active = () => cleanItemsRule(o.rule()) !== "none" && showsItems();
   const muted = (pubkey) => cleanItemsRule(o.rule()) === "allowed" && !!o.itemsMuted?.(pubkey);
-  const hud = new THREE17.Group();
+  const hud = new THREE18.Group();
   hud.userData.nswpNoHit = true;
   if (!o.deferred) o.camera.add(hud);
   const cross = drawn(64, 64, (g) => {
@@ -7824,7 +8027,7 @@ function createPlay(o) {
       y += tall;
     }
   });
-  if (glitch.material.map) glitch.material.map.wrapT = THREE17.RepeatWrapping;
+  if (glitch.material.map) glitch.material.map.wrapT = THREE18.RepeatWrapping;
   glitch.position.set(0, 0, -0.58);
   glitch.renderOrder = 998;
   glitch.visible = false;
@@ -7870,8 +8073,8 @@ function createPlay(o) {
       o.camera.getWorldPosition(v);
       const to = w.copy(at).sub(v);
       const distance = to.length();
-      const right = new THREE17.Vector3(1, 0, 0).applyQuaternion(o.camera.getWorldQuaternion(new THREE17.Quaternion()));
-      const pan = distance < 0.01 ? 0 : THREE17.MathUtils.clamp(to.normalize().dot(right), -1, 1) * Math.min(1, distance / 1.5);
+      const right = new THREE18.Vector3(1, 0, 0).applyQuaternion(o.camera.getWorldQuaternion(new THREE18.Quaternion()));
+      const pan = distance < 0.01 ? 0 : THREE18.MathUtils.clamp(to.normalize().dot(right), -1, 1) * Math.min(1, distance / 1.5);
       o.sounds.playForeign(sound, { distance, pan });
     });
   };
@@ -7884,7 +8087,7 @@ function createPlay(o) {
     if (!clip) return;
     let mixer = mixers.get(model2);
     if (!mixer) {
-      mixer = new THREE17.AnimationMixer(model2);
+      mixer = new THREE18.AnimationMixer(model2);
       mixers.set(model2, mixer);
     }
     const action = mixer.clipAction(clip);
@@ -7895,7 +8098,7 @@ function createPlay(o) {
       poses.set(model2, action);
     }
     action.reset();
-    action.setLoop(THREE17.LoopOnce, 1);
+    action.setLoop(THREE18.LoopOnce, 1);
     action.clampWhenFinished = pose;
     action.play();
   };
@@ -7910,7 +8113,7 @@ function createPlay(o) {
       const mesh = node;
       if (mesh.isMesh && mesh.geometry) {
         const material = Array.isArray(mesh.material) ? mesh.material[0] : mesh.material;
-        const shape = material && material.side !== THREE17.BackSide && !(material.transparent && material.opacity < 0.35) && material.blending !== THREE17.AdditiveBlending;
+        const shape = material && material.side !== THREE18.BackSide && !(material.transparent && material.opacity < 0.35) && material.blending !== THREE18.AdditiveBlending;
         if (shape && (o.solid ? o.solid(mesh) : true)) found.push(mesh);
       }
       for (const child of node.children) walk(child);
@@ -7920,31 +8123,31 @@ function createPlay(o) {
     return solids;
   };
   const floorUnder = (at) => {
-    ray.set(w.set(at.x, at.y + 0.05, at.z), new THREE17.Vector3(0, -1, 0));
+    ray.set(w.set(at.x, at.y + 0.05, at.z), new THREE18.Vector3(0, -1, 0));
     ray.far = 60;
     const hit = ray.intersectObjects(worldShapes(), false)[0];
-    return hit ? hit.point.y : o.rig.getWorldPosition(new THREE17.Vector3()).y;
+    return hit ? hit.point.y : o.rig.getWorldPosition(new THREE18.Vector3()).y;
   };
   const drop = (thing) => {
     if (thing.state === "falling" || thing.state === "lying") return;
     o.scene.attach(thing.object);
     thing.state = "falling";
     thing.fall = 0;
-    thing.floor = o.deferred ? o.rig.getWorldPosition(new THREE17.Vector3()).y : floorUnder(thing.object.getWorldPosition(new THREE17.Vector3()));
+    thing.floor = o.deferred ? o.rig.getWorldPosition(new THREE18.Vector3()).y : floorUnder(thing.object.getWorldPosition(new THREE18.Vector3()));
   };
   const TRAIL_STEPS = 14;
   const TRAIL_WIDTH = 0.026;
   const makeTrail = (color) => {
-    const geometry = new THREE17.BufferGeometry();
-    geometry.setAttribute("position", new THREE17.BufferAttribute(new Float32Array((TRAIL_STEPS + 1) * 6), 3));
-    geometry.setAttribute("color", new THREE17.BufferAttribute(new Float32Array((TRAIL_STEPS + 1) * 6), 3));
+    const geometry = new THREE18.BufferGeometry();
+    geometry.setAttribute("position", new THREE18.BufferAttribute(new Float32Array((TRAIL_STEPS + 1) * 6), 3));
+    geometry.setAttribute("color", new THREE18.BufferAttribute(new Float32Array((TRAIL_STEPS + 1) * 6), 3));
     const index = [];
     for (let i = 0; i < TRAIL_STEPS; i++) index.push(i * 2, i * 2 + 1, i * 2 + 2, i * 2 + 1, i * 2 + 3, i * 2 + 2);
     geometry.setIndex(index);
-    const mesh = new THREE17.Mesh(geometry, new THREE17.MeshBasicMaterial({ vertexColors: true, transparent: true, blending: THREE17.AdditiveBlending, depthWrite: false, side: THREE17.DoubleSide, toneMapped: false }));
+    const mesh = new THREE18.Mesh(geometry, new THREE18.MeshBasicMaterial({ vertexColors: true, transparent: true, blending: THREE18.AdditiveBlending, depthWrite: false, side: THREE18.DoubleSide, toneMapped: false }));
     mesh.frustumCulled = false;
     mesh.userData.nswpNoHit = true;
-    mesh.userData.base = new THREE17.Color(color);
+    mesh.userData.base = new THREE18.Color(color);
     o.scene.add(mesh);
     return mesh;
   };
@@ -7955,7 +8158,7 @@ function createPlay(o) {
     thing.trail.material.dispose();
     thing.trail = null;
   };
-  const eye = new THREE17.Vector3();
+  const eye = new THREE18.Vector3();
   const drawTrail = (thing) => {
     const mesh = thing.trail;
     if (!mesh) return;
@@ -7968,9 +8171,9 @@ function createPlay(o) {
     const color = mesh.geometry.getAttribute("color");
     const base = mesh.userData.base;
     const left = Math.min(1, (head - tail) / thing.trailSeconds);
-    const p = new THREE17.Vector3();
-    const q = new THREE17.Vector3();
-    const side = new THREE17.Vector3();
+    const p = new THREE18.Vector3();
+    const q = new THREE18.Vector3();
+    const side = new THREE18.Vector3();
     for (let i = 0; i <= TRAIL_STEPS; i++) {
       const f = i / TRAIL_STEPS;
       const t = head - (head - tail) * f;
@@ -8006,7 +8209,7 @@ function createPlay(o) {
     const inner = await o.items.sent(item2, shot.name, tints);
     if (!active()) return void pending.delete(`${by}:${shot.id}`);
     inner.position.y -= send.size[1] / 2;
-    const object = new THREE17.Group();
+    const object = new THREE18.Group();
     object.userData.nswpNoHit = true;
     object.add(inner);
     object.position.fromArray(shot.from);
@@ -8026,7 +8229,7 @@ function createPlay(o) {
   };
   const stick = (thing, at, onto, on) => {
     thing.object.position.copy(at);
-    const going2 = new THREE17.Vector3(thing.shot.velocity[0], thing.shot.velocity[1] - GRAVITY * thing.t, thing.shot.velocity[2]);
+    const going2 = new THREE18.Vector3(thing.shot.velocity[0], thing.shot.velocity[1] - GRAVITY * thing.t, thing.shot.velocity[2]);
     if (going2.lengthSq() > 1e-6) thing.object.lookAt(w.copy(at).add(going2));
     if (onto) onto.attach(thing.object);
     thing.state = "stuck";
@@ -8034,11 +8237,11 @@ function createPlay(o) {
     thing.until = thing.t + thing.shot.stick;
   };
   const self = () => {
-    const head = o.camera.getWorldPosition(new THREE17.Vector3());
-    const floor = o.rig.getWorldPosition(new THREE17.Vector3()).y;
-    return { feet: new THREE17.Vector3(head.x, floor, head.z), height: THREE17.MathUtils.clamp(head.y - floor + 0.12, 0.6, 2.4) };
+    const head = o.camera.getWorldPosition(new THREE18.Vector3());
+    const floor = o.rig.getWorldPosition(new THREE18.Vector3()).y;
+    return { feet: new THREE18.Vector3(head.x, floor, head.z), height: THREE18.MathUtils.clamp(head.y - floor + 0.12, 0.6, 2.4) };
   };
-  const shapeOf = (p) => ({ feet: new THREE17.Vector3(p.head.x, p.head.y - 1.5, p.head.z), height: 1.62 });
+  const shapeOf = (p) => ({ feet: new THREE18.Vector3(p.head.x, p.head.y - 1.5, p.head.z), height: 1.62 });
   const landedFns = /* @__PURE__ */ new Set();
   const landings = [];
   const hitsSeen = { kept: 0, dropped: 0, late: 0, again: 0, away: 0, muted: 0, unknown: 0 };
@@ -8048,7 +8251,7 @@ function createPlay(o) {
     o.onLanded?.(came);
     for (const fn of landedFns) fn(came);
   };
-  const headMiddle = (eyes, turn2) => eyes.clone().add(new THREE17.Vector3(0, HEAD_BALL.up, HEAD_BALL.back).applyQuaternion(turn2 ?? new THREE17.Quaternion()));
+  const headMiddle = (eyes, turn2) => eyes.clone().add(new THREE18.Vector3(0, HEAD_BALL.up, HEAD_BALL.back).applyQuaternion(turn2 ?? new THREE18.Quaternion()));
   const partOf = (thing, middle) => {
     const at = thing.landedAt ?? thing.t;
     for (let t = Math.max(0, at - 0.25); t <= at + 0.1; t += 1 / 240) {
@@ -8076,7 +8279,7 @@ function createPlay(o) {
     const said = buildHit({ by: thing.by, id: thing.shot.id, at: [at.x - me.feet.x, at.y - me.feet.y, at.z - me.feet.z] });
     if (said) o.tell(said);
     thing.landedAt ??= thing.t;
-    toldLanded({ by: thing.by, item: thing.item.id, name: thing.shot.name, id: thing.shot.id, at: at.toArray(), on: o.me() ?? "", object: null, part: partOf(thing, headMiddle(o.camera.getWorldPosition(new THREE17.Vector3()), o.camera.getWorldQuaternion(new THREE17.Quaternion()))), how: "said" });
+    toldLanded({ by: thing.by, item: thing.item.id, name: thing.shot.name, id: thing.shot.id, at: at.toArray(), on: o.me() ?? "", object: null, part: partOf(thing, headMiddle(o.camera.getWorldPosition(new THREE18.Vector3()), o.camera.getWorldQuaternion(new THREE18.Quaternion()))), how: "said" });
     hear(thing.item, thing.send.strikes, null);
     if (effect && clock >= own.downUntil) {
       own.value = struck(own.value, effect.take);
@@ -8089,8 +8292,8 @@ function createPlay(o) {
     gone(thing);
   };
   const fly = (thing, dt) => {
-    const a = new THREE17.Vector3().fromArray(shotAt(thing.shot, thing.t));
-    const b = new THREE17.Vector3().fromArray(shotAt(thing.shot, thing.t + dt));
+    const a = new THREE18.Vector3().fromArray(shotAt(thing.shot, thing.t));
+    const b = new THREE18.Vector3().fromArray(shotAt(thing.shot, thing.t + dt));
     const step = b.clone().sub(a);
     const length = step.length();
     let first = 1.0001;
@@ -8152,7 +8355,7 @@ function createPlay(o) {
           stick(thing, at, shape.body.head, shape.id);
           thing.agreed = true;
           hear(thing.item, thing.send.strikes, at);
-          toldLanded({ by: thing.by, item: thing.item.id, name: thing.shot.name, id: thing.shot.id, at: at.toArray(), on: shape.id, object: shape.body.head, part: partOf(thing, headMiddle(bodyAt(shape.body), shape.body.head.getWorldQuaternion(new THREE17.Quaternion()))), how: "flown" });
+          toldLanded({ by: thing.by, item: thing.item.id, name: thing.shot.name, id: thing.shot.id, at: at.toArray(), on: shape.id, object: shape.body.head, part: partOf(thing, headMiddle(bodyAt(shape.body), shape.body.head.getWorldQuaternion(new THREE18.Quaternion()))), how: "flown" });
           if (thing.by === o.me()) {
             hear(thing.item, thing.send.tells, null);
             landed++;
@@ -8170,7 +8373,7 @@ function createPlay(o) {
       return done();
     }
     thing.object.position.copy(b);
-    const going2 = new THREE17.Vector3(thing.shot.velocity[0], thing.shot.velocity[1] - GRAVITY * thing.t, thing.shot.velocity[2]);
+    const going2 = new THREE18.Vector3(thing.shot.velocity[0], thing.shot.velocity[1] - GRAVITY * thing.t, thing.shot.velocity[2]);
     thing.object.lookAt(w.copy(b).add(going2));
     if (thing.t > PLAY_LIMITS.life) gone(thing);
   };
@@ -8228,15 +8431,15 @@ function createPlay(o) {
     pointed = null;
     if (said) ({ from, to } = said);
     else if (tapped || o.sighting?.()) {
-      const q = o.camera.getWorldQuaternion(new THREE17.Quaternion());
-      const eye2 = o.camera.getWorldPosition(new THREE17.Vector3());
-      from = eye2.clone().add(new THREE17.Vector3(tapped ? 0.14 : 0, tapped ? -0.12 : -0.05, -0.35).applyQuaternion(q));
-      to = tapped ?? eye2.clone().add(new THREE17.Vector3(0, 0, -18).applyQuaternion(q));
+      const q = o.camera.getWorldQuaternion(new THREE18.Quaternion());
+      const eye2 = o.camera.getWorldPosition(new THREE18.Vector3());
+      from = eye2.clone().add(new THREE18.Vector3(tapped ? 0.14 : 0, tapped ? -0.12 : -0.05, -0.35).applyQuaternion(q));
+      to = tapped ?? eye2.clone().add(new THREE18.Vector3(0, 0, -18).applyQuaternion(q));
     } else {
-      const q = o.camera.getWorldQuaternion(new THREE17.Quaternion());
-      const eye2 = o.camera.getWorldPosition(new THREE17.Vector3());
-      from = eye2.clone().add(new THREE17.Vector3(0.14, -0.12, -0.35).applyQuaternion(q));
-      to = eye2.clone().add(new THREE17.Vector3(0, 0, -18).applyQuaternion(q));
+      const q = o.camera.getWorldQuaternion(new THREE18.Quaternion());
+      const eye2 = o.camera.getWorldPosition(new THREE18.Vector3());
+      from = eye2.clone().add(new THREE18.Vector3(0.14, -0.12, -0.35).applyQuaternion(q));
+      to = eye2.clone().add(new THREE18.Vector3(0, 0, -18).applyQuaternion(q));
     }
     const muzzle = muzzleNow();
     if (muzzle) from = muzzle;
@@ -8244,12 +8447,12 @@ function createPlay(o) {
   };
   const wayTo = (from, to, lift, spread) => {
     const dir = to.clone().sub(from).normalize();
-    if (lift) dir.applyAxisAngle(new THREE17.Vector3().crossVectors(dir, new THREE17.Vector3(0, 1, 0)).normalize(), lift);
+    if (lift) dir.applyAxisAngle(new THREE18.Vector3().crossVectors(dir, new THREE18.Vector3(0, 1, 0)).normalize(), lift);
     if (spread > 0) {
-      const across = new THREE17.Vector3().crossVectors(dir, new THREE17.Vector3(0, 1, 0));
+      const across = new THREE18.Vector3().crossVectors(dir, new THREE18.Vector3(0, 1, 0));
       if (across.lengthSq() < 1e-6) across.set(1, 0, 0);
       across.normalize();
-      const over = new THREE17.Vector3().crossVectors(across, dir).normalize();
+      const over = new THREE18.Vector3().crossVectors(across, dir).normalize();
       const off = spread * Math.sqrt(Math.random());
       const round = Math.random() * Math.PI * 2;
       dir.applyAxisAngle(over, off * Math.cos(round)).applyAxisAngle(across, off * Math.sin(round)).normalize();
@@ -8265,7 +8468,7 @@ function createPlay(o) {
     const at = howHeld2(thing).muzzle;
     if (!at) return null;
     drawn2.updateWorldMatrix(true, false);
-    return drawn2.localToWorld(new THREE17.Vector3(...at));
+    return drawn2.localToWorld(new THREE18.Vector3(...at));
   };
   const asked = (ask) => {
     if (!item || !active()) return;
@@ -8381,7 +8584,7 @@ function createPlay(o) {
   };
   const bodies = /* @__PURE__ */ new Map();
   const bodySupplies = /* @__PURE__ */ new Map();
-  const bodyAt = (b) => b.head.getWorldPosition(new THREE17.Vector3());
+  const bodyAt = (b) => b.head.getWorldPosition(new THREE18.Vector3());
   const bodyMoment = (e, name) => {
     const sound = e.item.plays[name];
     if (sound && e.item.sounds[sound]) hear(e.item, sound, bodyAt(e.body));
@@ -8418,7 +8621,7 @@ function createPlay(o) {
   const bodyShapes = () => bodiesShaped ??= [...bodies.values()].map(({ body }) => {
     const eyes = bodyAt(body);
     const eye2 = body.eye ?? 1.5;
-    return { id: body.id, body, feet: new THREE17.Vector3(eyes.x, eyes.y - eye2, eyes.z), height: eye2 + 0.12 };
+    return { id: body.id, body, feet: new THREE18.Vector3(eyes.x, eyes.y - eye2, eyes.z), height: eye2 + 0.12 };
   });
   const refreshOwn = () => {
     cross.visible = !!item && !!box && !!item.does.use && active() && !isPresenting() && !o.sighting?.();
@@ -8552,7 +8755,7 @@ function createPlay(o) {
         hitsSeen.kept++;
         thing.agreed = true;
         const feet = shapeOf(person).feet;
-        const at = new THREE17.Vector3(feet.x + hit.at[0], feet.y + hit.at[1], feet.z + hit.at[2]);
+        const at = new THREE18.Vector3(feet.x + hit.at[0], feet.y + hit.at[1], feet.z + hit.at[2]);
         if (!fell && thing.on !== from) stick(thing, at, person.body, from);
         thing.agreeBy = null;
         hear(thing.item, thing.send.strikes, at);
@@ -8637,7 +8840,7 @@ function createPlay(o) {
       const on = active();
       const down = own.downUntil > 0;
       if (wordsSprite) wordsSprite.visible = !o.sighting?.();
-      const tall = Math.tan(THREE17.MathUtils.degToRad(o.camera.fov / 2));
+      const tall = Math.tan(THREE18.MathUtils.degToRad(o.camera.fov / 2));
       const wide = tall * o.camera.aspect;
       ownBar.position.set(0, isPresenting() ? -0.3 : -tall * (o.camera.aspect < 1 ? 0.5 : 0.66), -1);
       const scale = Math.min(0.3, wide * 0.62);
@@ -8715,8 +8918,8 @@ function createPlay(o) {
     snapshot() {
       const clips = clipsSaid;
       clipsSaid = [];
-      const q = new THREE17.Quaternion();
-      const at = new THREE17.Vector3();
+      const q = new THREE18.Quaternion();
+      const at = new THREE18.Vector3();
       const three = (x) => [x.x, x.y, x.z];
       return {
         things: things.map((t) => {
@@ -8767,7 +8970,7 @@ function createPlay(o) {
       const tested = thing?.steps.find((s) => s.n === step);
       if (!thing || !tested || thing.state !== "flying" || thing.late || !point.every((x) => Number.isFinite(x))) return;
       const f = Number.isFinite(fraction) ? Math.min(1, Math.max(0, fraction)) : 0;
-      thing.late = { t: tested.t0 + (tested.t1 - tested.t0) * f, point: new THREE17.Vector3().fromArray(point), ref: String(ref).slice(0, 120) };
+      thing.late = { t: tested.t0 + (tested.t1 - tested.t0) * f, point: new THREE18.Vector3().fromArray(point), ref: String(ref).slice(0, 120) };
     },
     floored(key, y) {
       const thing = things.find((t) => `${t.by}:${t.shot.id}` === key);
@@ -8781,7 +8984,7 @@ function createPlay(o) {
         flying: count2("flying"),
         stuck: count2("stuck"),
         falling: count2("falling") + count2("lying"),
-        things: things.map((t) => ({ by: t.by, id: t.shot.id, state: t.state, on: t.on, onto: `${t.object.parent?.type ?? ""}:${t.object.parent?.name ?? ""}`, at: t.object.getWorldPosition(new THREE17.Vector3()).toArray().map((n) => Math.round(n * 100) / 100), from: t.shot.from.map((n) => Math.round(n * 1e3) / 1e3) })),
+        things: things.map((t) => ({ by: t.by, id: t.shot.id, state: t.state, on: t.on, onto: `${t.object.parent?.type ?? ""}:${t.object.parent?.name ?? ""}`, at: t.object.getWorldPosition(new THREE18.Vector3()).toArray().map((n) => Math.round(n * 100) / 100), from: t.shot.from.map((n) => Math.round(n * 1e3) / 1e3) })),
         // What it has left of each thing it holds a count of, whether it is reloading (seconds left), by the kit's clock.
         loads: Object.fromEntries([...loads].map(([name, l]) => [name, { left: l.left, reloading: l.until ? Math.max(0, Math.round((l.until - clock) * 100) / 100) : 0 }])),
         // Where what they hold sends things from now, in the world: its muzzle on its model as drawn.
@@ -9040,7 +9243,7 @@ function createSizeReader(from = null) {
 
 // packages/sdk/src/look-models.ts
 import { AVATAR_KIND, decodeNaddr, DEFAULT_RELAYS as DEFAULT_RELAYS5, glbJson, LOOK_BUDGET, LOOK_MODELS_AT_ONCE, LOOK_NOTE_LIMIT, verifyEvent as verifyEvent5, lookFacing, readGlb as readGlb2, withoutRequired } from "@nswp/core";
-import * as THREE18 from "three";
+import * as THREE19 from "three";
 import { GLTFLoader as GLTFLoader4 } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { clone } from "three/examples/jsm/utils/SkeletonUtils.js";
 function lookBudget(world) {
@@ -9143,15 +9346,15 @@ function createLookModels(opts = {}) {
       if (!root) return null;
       const copy = clone(root);
       copy.updateMatrixWorld(true);
-      const box = new THREE18.Box3().setFromObject(copy);
+      const box = new THREE19.Box3().setFromObject(copy);
       const tall = box.max.y - box.min.y;
-      const holder = new THREE18.Group();
+      const holder = new THREE19.Group();
       if (!(tall > 0) || !Number.isFinite(tall)) return null;
       const scale = model.height / tall;
       copy.scale.multiplyScalar(scale);
       copy.updateMatrixWorld(true);
-      const fitted = new THREE18.Box3().setFromObject(copy);
-      const centre = fitted.getCenter(new THREE18.Vector3());
+      const fitted = new THREE19.Box3().setFromObject(copy);
+      const centre = fitted.getCenter(new THREE19.Vector3());
       copy.position.x -= centre.x;
       copy.position.z -= centre.z;
       copy.position.y -= fitted.min.y;
@@ -9213,9 +9416,9 @@ function markSprite(mark) {
   g.fill();
   g.fillStyle = "#ffffff";
   markGrid3(mark).forEach((row, y) => row.forEach((on, x) => on && g.fillRect(9 + x * 9.5, 9 + y * 9.5, 8, 8)));
-  const map = new THREE19.CanvasTexture(canvas);
-  map.colorSpace = THREE19.SRGBColorSpace;
-  const sprite = new THREE19.Sprite(new THREE19.SpriteMaterial({ map, depthWrite: false }));
+  const map = new THREE20.CanvasTexture(canvas);
+  map.colorSpace = THREE20.SRGBColorSpace;
+  const sprite = new THREE20.Sprite(new THREE20.SpriteMaterial({ map, depthWrite: false }));
   sprite.scale.set(0.11, 0.11, 1);
   return sprite;
 }
@@ -9240,25 +9443,25 @@ function textSprite(text, color, width) {
     g.font = i === 0 ? "bold 56px system-ui, sans-serif" : "44px system-ui, sans-serif";
     g.fillText(line, 40, 32 + i * 72, canvas.width - 80);
   });
-  const tex = new THREE19.CanvasTexture(canvas);
-  tex.colorSpace = THREE19.SRGBColorSpace;
-  const sprite = new THREE19.Sprite(new THREE19.SpriteMaterial({ map: tex, depthWrite: false }));
+  const tex = new THREE20.CanvasTexture(canvas);
+  tex.colorSpace = THREE20.SRGBColorSpace;
+  const sprite = new THREE20.Sprite(new THREE20.SpriteMaterial({ map: tex, depthWrite: false }));
   sprite.scale.set(width, width * canvas.height / canvas.width, 1);
   return sprite;
 }
 function speechSprite(text, width = 0.8) {
   const FULL = 768;
-  const PAD = 30;
-  const LINE = 54;
+  const PAD2 = 30;
+  const LINE2 = 54;
   const TAIL = 22;
   const canvas = document.createElement("canvas");
   const g = canvas.getContext("2d");
   const font2 = "500 42px system-ui, sans-serif";
   g.font = font2;
-  const rows = wrapWords(text, (t) => g.measureText(t).width, FULL - PAD * 2, 5);
-  const wide = Math.ceil(Math.max(80, ...rows.map((r) => g.measureText(r).width))) + PAD * 2;
+  const rows = wrapWords(text, (t) => g.measureText(t).width, FULL - PAD2 * 2, 5);
+  const wide = Math.ceil(Math.max(80, ...rows.map((r) => g.measureText(r).width))) + PAD2 * 2;
   canvas.width = Math.min(FULL, wide);
-  canvas.height = rows.length * LINE + PAD * 1.4 + TAIL;
+  canvas.height = rows.length * LINE2 + PAD2 * 1.4 + TAIL;
   const h = canvas.height - TAIL;
   g.fillStyle = "rgba(246,248,251,0.95)";
   g.beginPath();
@@ -9270,10 +9473,10 @@ function speechSprite(text, width = 0.8) {
   g.fillStyle = "#141a22";
   g.font = font2;
   g.textBaseline = "middle";
-  rows.forEach((row, i) => g.fillText(row, PAD, PAD * 0.7 + LINE * (i + 0.5), canvas.width - PAD * 2));
-  const tex = new THREE19.CanvasTexture(canvas);
-  tex.colorSpace = THREE19.SRGBColorSpace;
-  const sprite = new THREE19.Sprite(new THREE19.SpriteMaterial({ map: tex, depthWrite: false, transparent: true }));
+  rows.forEach((row, i) => g.fillText(row, PAD2, PAD2 * 0.7 + LINE2 * (i + 0.5), canvas.width - PAD2 * 2));
+  const tex = new THREE20.CanvasTexture(canvas);
+  tex.colorSpace = THREE20.SRGBColorSpace;
+  const sprite = new THREE20.Sprite(new THREE20.SpriteMaterial({ map: tex, depthWrite: false, transparent: true }));
   const metres = width / FULL;
   sprite.scale.set(canvas.width * metres, canvas.height * metres, 1);
   sprite.center.set(0.5, 0);
@@ -9289,7 +9492,7 @@ function createPresence(d) {
   if (!d.worldRules) onPageRules(takeRules);
   const labelColor = d.labelColor ?? "#ffffff";
   const changed = () => d.onChange?.();
-  const listener = new THREE19.AudioListener();
+  const listener = new THREE20.AudioListener();
   d.camera.add(listener);
   const ownGrips = createOwnGrips({ renderer: d.renderer, controllers: d.controllers, rig: d.rig, ...d.grips ? { grips: d.grips } : {} });
   const gripOf = (side) => ownGrips.of(side);
@@ -9306,10 +9509,10 @@ function createPresence(d) {
   let clock = 0;
   const tendArrival = () => {
     if (!arriving) return;
-    const head = d.camera.getWorldPosition(new THREE19.Vector3());
+    const head = d.camera.getWorldPosition(new THREE20.Vector3());
     if (clock > arriving.until || Math.hypot(head.x - arriving.from.x, head.z - arriving.from.z) > ENTRY_CLEAR) return void (arriving = null);
     const others = [...avatars.values()].filter((a) => a.target && !a.member.joinedAfterYou).map((a) => {
-      const h = a.head.getWorldPosition(new THREE19.Vector3());
+      const h = a.head.getWorldPosition(new THREE20.Vector3());
       return [h.x, h.z];
     });
     if (!others.some(([x, z]) => Math.hypot(x - head.x, z - head.z) < ENTRY_CLEAR)) return;
@@ -9339,9 +9542,9 @@ function createPresence(d) {
       fade.addColorStop(1, "rgba(255,255,255,0)");
       g.fillStyle = fade;
       g.fillRect(0, 0, 64, 64);
-      dot = new THREE19.CanvasTexture(canvas);
+      dot = new THREE20.CanvasTexture(canvas);
     }
-    return new THREE19.Sprite(new THREE19.SpriteMaterial({ map: dot, color, transparent: true, depthWrite: false }));
+    return new THREE20.Sprite(new THREE20.SpriteMaterial({ map: dot, color, transparent: true, depthWrite: false }));
   };
   const showRecording = (a, on) => {
     if (on && !a.light) {
@@ -9384,8 +9587,8 @@ function createPresence(d) {
   let sightWant = false;
   let sightK = 0;
   let fovBase = null;
-  const hip = new THREE19.Vector3();
-  const up = new THREE19.Vector3();
+  const hip = new THREE20.Vector3();
+  const up = new THREE20.Vector3();
   const endSight = () => {
     sightWant = false;
     sightK = 0;
@@ -9397,9 +9600,9 @@ function createPresence(d) {
     setAimScale(1);
   };
   const bob = { x: 0, y: 0 };
-  const walked = { at: new THREE19.Vector3(), has: false, far: 0, k: 0 };
+  const walked = { at: new THREE20.Vector3(), has: false, far: 0, k: 0 };
   const sway = (dt, still) => {
-    const at = d.rig.getWorldPosition(new THREE19.Vector3());
+    const at = d.rig.getWorldPosition(new THREE20.Vector3());
     const moved = walked.has ? Math.hypot(at.x - walked.at.x, at.z - walked.at.z) : 0;
     walked.at.copy(at);
     walked.has = true;
@@ -9439,7 +9642,7 @@ function createPresence(d) {
       heldHand2?.hold({ pose: handGrip.trigger ? "trigger" : handGrip.close, amount: handGrip.closed });
       ownHeld = { palm, model: heldHand2 };
     }
-    const points = new THREE19.Vector3(0, 0, -1).applyQuaternion(ray.getWorldQuaternion(new THREE19.Quaternion()));
+    const points = new THREE20.Vector3(0, 0, -1).applyQuaternion(ray.getWorldQuaternion(new THREE20.Quaternion()));
     heldInPalm(thing, palm, handGrip, how.carry === "aimed" ? { along: points } : { facing: points });
     return true;
   };
@@ -9462,7 +9665,7 @@ function createPresence(d) {
         mineModel.position.lerpVectors(hip, up, sightK);
         if (sightK > 2e-3 || fovBase !== null) {
           fovBase ??= d.camera.fov;
-          const share = THREE19.MathUtils.lerp(1, Math.max(0.45, aim.zoom), sightK);
+          const share = THREE20.MathUtils.lerp(1, Math.max(0.45, aim.zoom), sightK);
           d.camera.fov = fovBase * share;
           d.camera.updateProjectionMatrix();
           setAimScale(share);
@@ -9508,7 +9711,7 @@ function createPresence(d) {
     // Everyone in the room this page has placed, unless the crossing hides them all: by what is so of them, never
     // by whether their figure is drawn this frame. A figure blinks while its person is out (play.ts), and a
     // person left out of this list at that moment had every hit they said in it dropped unheard.
-    people: () => [...avatars.values()].filter((a) => a.target && a.placed && !hiddenAll).map((a) => ({ pubkey: a.member.pubkey, head: a.head.getWorldPosition(new THREE19.Vector3()), turn: a.head.getWorldQuaternion(new THREE19.Quaternion()), body: a.torso, over: a.head, root: a.root, holding: a.heldItem ?? "", held: a.held ?? null })),
+    people: () => [...avatars.values()].filter((a) => a.target && a.placed && !hiddenAll).map((a) => ({ pubkey: a.member.pubkey, head: a.head.getWorldPosition(new THREE20.Vector3()), turn: a.head.getWorldQuaternion(new THREE20.Quaternion()), body: a.torso, over: a.head, root: a.root, holding: a.heldItem ?? "", held: a.held ?? null })),
     itemsMuted: (pubkey) => itemMutes.has(pubkey),
     tell: (said) => session?.tellPlay(said),
     tintsOf: (pubkey) => pubkey === null ? mineTints : avatars.get(pubkey)?.tints ?? {},
@@ -9520,8 +9723,8 @@ function createPresence(d) {
       const i = hand();
       const c = i >= 0 ? d.controllers[i] : null;
       if (!c) return null;
-      const from = c.getWorldPosition(new THREE19.Vector3());
-      return { from, to: from.clone().add(new THREE19.Vector3(0, 0, -18).applyQuaternion(c.getWorldQuaternion(new THREE19.Quaternion()))) };
+      const from = c.getWorldPosition(new THREE20.Vector3());
+      return { from, to: from.clone().add(new THREE20.Vector3(0, 0, -18).applyQuaternion(c.getWorldQuaternion(new THREE20.Quaternion()))) };
     },
     ...d.solid ? { solid: d.solid } : {},
     ...d.onStruck ? { onStruck: d.onStruck } : {},
@@ -9752,9 +9955,9 @@ function createPresence(d) {
     if (!from) return void dress(a, a.member.look);
     void loadPicture(from).then((canvas) => {
       if (!canvas || a.pictureFrom !== from || !avatars.has(a.member.pubkey)) return;
-      const map = new THREE19.CanvasTexture(canvas);
-      map.colorSpace = THREE19.SRGBColorSpace;
-      const sprite = new THREE19.Sprite(new THREE19.SpriteMaterial({ map, depthWrite: false }));
+      const map = new THREE20.CanvasTexture(canvas);
+      map.colorSpace = THREE20.SRGBColorSpace;
+      const sprite = new THREE20.Sprite(new THREE20.SpriteMaterial({ map, depthWrite: false }));
       sprite.scale.set(0.2, 0.2, 1);
       sprite.position.set(0, 0.63, 0);
       sprite.userData.person = a.member.pubkey;
@@ -9853,7 +10056,7 @@ function createPresence(d) {
     }
   };
   const makeAvatar = (member) => {
-    const root = new THREE19.Group();
+    const root = new THREE20.Group();
     root.visible = false;
     root.userData.nswpNoHit = true;
     const label = textSprite(member.name, labelColor, 0.5);
@@ -9881,7 +10084,7 @@ function createPresence(d) {
     el.srcObject = stream;
     void el.play().catch(() => {
     });
-    const pa = new THREE19.PositionalAudio(listener);
+    const pa = new THREE20.PositionalAudio(listener);
     pa.setMediaStreamSource(stream);
     pa.setRefDistance(MUSIC_RANGE);
     pa.setVolume(0);
@@ -9909,8 +10112,8 @@ function createPresence(d) {
     return Math.sqrt(buf.reduce((sum, x) => sum + x * x, 0) / buf.length);
   };
   const levelBuf = new Float32Array(512);
-  const headAt = new THREE19.Vector3();
-  const theirs = new THREE19.Vector3();
+  const headAt = new THREE20.Vector3();
+  const theirs = new THREE20.Vector3();
   const tendMusic = (dt) => {
     if (!session) return;
     d.camera.getWorldPosition(headAt);
@@ -9958,7 +10161,7 @@ function createPresence(d) {
     el.srcObject = stream;
     void el.play().catch(() => {
     });
-    const pa = new THREE19.PositionalAudio(listener);
+    const pa = new THREE20.PositionalAudio(listener);
     pa.setMediaStreamSource(stream);
     pa.setRefDistance(1.5);
     pa.setRolloffFactor(1.2);
@@ -9989,8 +10192,8 @@ function createPresence(d) {
     a.docentMark?.material.dispose();
     a.figure.dispose();
   };
-  const v = new THREE19.Vector3();
-  const q = new THREE19.Quaternion();
+  const v = new THREE20.Vector3();
+  const q = new THREE20.Quaternion();
   const worldTransform = (o) => {
     o.getWorldPosition(v);
     o.getWorldQuaternion(q);
@@ -10003,9 +10206,9 @@ function createPresence(d) {
     sizeToldRoom = size;
     session?.setSize(size);
   };
-  const sizeHead = new THREE19.Vector3();
-  const sizeTurn = new THREE19.Quaternion();
-  const sizeFloor = new THREE19.Vector3();
+  const sizeHead = new THREE20.Vector3();
+  const sizeTurn = new THREE20.Quaternion();
+  const sizeFloor = new THREE20.Vector3();
   const tendSize = (dt) => {
     if (!d.renderer.xr.isPresenting || !drawnAtOwnSize()) {
       sizeReader = null;
@@ -10104,7 +10307,7 @@ function createPresence(d) {
       offsetApplied = true;
       const at = d.arrival?.() ?? null;
       if (at && at.places.length) {
-        arriving = { until: clock + ARRIVING_SECONDS, from: d.camera.getWorldPosition(new THREE19.Vector3()), places: at.places, ...at.jump ? { jump: at.jump } : {}, ...at.canStand ? { canStand: at.canStand } : {}, ...at.moving ? { moving: at.moving } : {} };
+        arriving = { until: clock + ARRIVING_SECONDS, from: d.camera.getWorldPosition(new THREE20.Vector3()), places: at.places, ...at.jump ? { jump: at.jump } : {}, ...at.canStand ? { canStand: at.canStand } : {}, ...at.moving ? { moving: at.moving } : {} };
       } else {
         const off = spawnOffset(s.self.pubkey);
         (at?.jump ?? ((fn) => fn()))(() => {
@@ -10217,9 +10420,9 @@ function createPresence(d) {
     sendTimer = setInterval(() => s.sendPose(ownPose()), SEND_EVERY_MS);
     changed();
   };
-  const tp = new THREE19.Vector3();
-  const tq = new THREE19.Quaternion();
-  const euler = new THREE19.Euler();
+  const tp = new THREE20.Vector3();
+  const tq = new THREE20.Quaternion();
+  const euler = new THREE20.Euler();
   const apply = (o, t, k) => {
     o.position.lerp(tp.set(...t.position), k);
     o.quaternion.slerp(tq.set(...t.quaternion), k);
@@ -10381,7 +10584,7 @@ function createPresence(d) {
       mineModel.updateMatrixWorld(true);
       const xs = [];
       const ys = [];
-      const p = new THREE19.Vector3();
+      const p = new THREE20.Vector3();
       mineModel.traverse((o) => {
         const mesh = o;
         const at = mesh.isMesh && mesh.visible ? mesh.geometry?.getAttribute("position") : void 0;
@@ -10411,12 +10614,12 @@ function createPresence(d) {
       const handGrip = handed === "left" ? mirroredGrip(how.grips[0]) : how.grips[0];
       mineModel.updateWorldMatrix(true, false);
       const controller = ownHeld.model?.group.children[0] ?? null;
-      const gripOff = mineModel.localToWorld(new THREE19.Vector3(...handGrip.at)).distanceTo(ownHeld.palm.getWorldPosition(new THREE19.Vector3()));
-      const turn2 = mineModel.getWorldQuaternion(new THREE19.Quaternion());
-      const front = new THREE19.Vector3(0, 0, -1).applyQuaternion(turn2);
-      const heldUp = new THREE19.Vector3(0, 1, 0).applyQuaternion(turn2);
-      const ray = new THREE19.Vector3(0, 0, -1).applyQuaternion(d.controllers[i].getWorldQuaternion(new THREE19.Quaternion()));
-      return { item: mine, palm: ownHeld.palm.name, gripOff: r(gripOff), offRay: Math.round(front.angleTo(ray) * 1800 / Math.PI) / 10, tilt: Math.round(heldUp.angleTo(new THREE19.Vector3(0, 1, 0)) * 1800 / Math.PI) / 10, hand: ownHeld.model?.holding ?? null, controllerShown: ownHeld.model ? !!controller?.visible : null };
+      const gripOff = mineModel.localToWorld(new THREE20.Vector3(...handGrip.at)).distanceTo(ownHeld.palm.getWorldPosition(new THREE20.Vector3()));
+      const turn2 = mineModel.getWorldQuaternion(new THREE20.Quaternion());
+      const front = new THREE20.Vector3(0, 0, -1).applyQuaternion(turn2);
+      const heldUp = new THREE20.Vector3(0, 1, 0).applyQuaternion(turn2);
+      const ray = new THREE20.Vector3(0, 0, -1).applyQuaternion(d.controllers[i].getWorldQuaternion(new THREE20.Quaternion()));
+      return { item: mine, palm: ownHeld.palm.name, gripOff: r(gripOff), offRay: Math.round(front.angleTo(ray) * 1800 / Math.PI) / 10, tilt: Math.round(heldUp.angleTo(new THREE20.Vector3(0, 1, 0)) * 1800 / Math.PI) / 10, hand: ownHeld.model?.holding ?? null, controllerShown: ownHeld.model ? !!controller?.visible : null };
     },
     setSighting(on) {
       sightWant = on && !!mine && !d.renderer.xr.isPresenting;
@@ -10469,11 +10672,11 @@ function createPresence(d) {
       const a = avatars.get(pubkey);
       if (!a?.target) return null;
       d.camera.getWorldPosition(v);
-      const to = new THREE19.Vector3().fromArray(a.target.head.position).sub(v);
+      const to = new THREE20.Vector3().fromArray(a.target.head.position).sub(v);
       const distance = to.length();
       if (distance < 1e-3) return { distance: 0, pan: 0 };
-      const right = new THREE19.Vector3(1, 0, 0).applyQuaternion(d.camera.getWorldQuaternion(q));
-      const pan = THREE19.MathUtils.clamp(to.normalize().dot(right), -1, 1) * Math.min(1, distance / 1.5);
+      const right = new THREE20.Vector3(1, 0, 0).applyQuaternion(d.camera.getWorldQuaternion(q));
+      const pan = THREE20.MathUtils.clamp(to.normalize().dot(right), -1, 1) * Math.min(1, distance / 1.5);
       return { distance: Math.round(distance * 100) / 100, pan: Math.round(pan * 100) / 100 };
     },
     onGone(fn) {
@@ -10624,7 +10827,7 @@ function createPresence(d) {
       const docents = [];
       for (const a of avatars.values()) {
         if (!a.target) continue;
-        const near = THREE19.MathUtils.clamp((a.head.position.distanceTo(v) - FADE_END) / (FADE_START - FADE_END), 0, 1);
+        const near = THREE20.MathUtils.clamp((a.head.position.distanceTo(v) - FADE_END) / (FADE_START - FADE_END), 0, 1);
         for (const m of a.materials) m.material.opacity = m.opacity * near;
         a.near = near;
         a.materials[0].material.tick?.(performance.now() / 1e3);
@@ -10660,7 +10863,7 @@ function createPresence(d) {
         if (isDocent(a.figure) && !a.model && a.root.visible) {
           const size = a.member.size;
           if (size && !size.sitting) a.stoodOn = a.head.position.y - size.eye;
-          a.figure.setFloor(size?.sitting ? a.stoodOn ?? d.rig.getWorldPosition(new THREE19.Vector3()).y : null);
+          a.figure.setFloor(size?.sitting ? a.stoodOn ?? d.rig.getWorldPosition(new THREE20.Vector3()).y : null);
           docents.push({ a, far: a.head.position.distanceTo(v) });
         }
       }
@@ -10738,7 +10941,7 @@ function createPresence(d) {
 }
 
 // packages/sdk/src/room-controls.ts
-import * as THREE20 from "three";
+import * as THREE21 from "three";
 import { emojiOnly as emojiOnly3, cleanLightningAddress, DEFAULT_RELAYS as DEFAULT_RELAYS7, guestName, DELETION_KIND, encodeNpub as encodeNpub3, shortNpub as shortNpub6, verifyEvent as verifyEvent6 } from "@nswp/core";
 
 // packages/sdk/src/messages.ts
@@ -11300,8 +11503,8 @@ function addRoomControls(controls, presence, opts = {}) {
     watching.set(m.pubkey, w);
     const show = () => {
       if (w.panel || watching.get(m.pubkey) !== w || !video.videoWidth || !video.videoHeight) return;
-      w.texture = new THREE20.VideoTexture(video);
-      w.texture.colorSpace = THREE20.SRGBColorSpace;
+      w.texture = new THREE21.VideoTexture(video);
+      w.texture.colorSpace = THREE21.SRGBColorSpace;
       w.panel = opts.panels.open(
         { kind: "custom", title: `${m.name}'s screen`, texture: w.texture, aspect: video.videoWidth / video.videoHeight, onClose: () => stopWatching(m.pubkey, true) },
         { keep: false }
@@ -11977,7 +12180,7 @@ function addRoomControls(controls, presence, opts = {}) {
 }
 
 // packages/sdk/src/input.ts
-import * as THREE21 from "three";
+import * as THREE22 from "three";
 
 // packages/sdk/src/actions.ts
 var NO_PAD = { stick: [0, 0], from: "none", trigger: 0, squeeze: 0, primary: false, secondary: false, press: false };
@@ -12325,6 +12528,50 @@ function handThrow(samples) {
   return { velocity, spin, speed };
 }
 
+// packages/sdk/src/swing.ts
+var STRIKE_LEAST = 1;
+var STRIKE_AGAIN = 0.3;
+var BLOCK_ACROSS = Math.PI / 6;
+var BLOCK_AHEAD = { least: 0.1, most: 0.7 };
+var BLOCK_BELOW = { least: 0.05, most: 0.9 };
+function isBlocking(eyes, facing2, middle, length) {
+  const fl = Math.hypot(facing2[0], facing2[2]);
+  const ll = Math.hypot(length[0], length[1], length[2]);
+  if (fl < 1e-6 || ll < 1e-6) return false;
+  const ahead = [facing2[0] / fl, 0, facing2[2] / fl];
+  const across = [-ahead[2], 0, ahead[0]];
+  const d = [middle[0] - eyes[0], middle[1] - eyes[1], middle[2] - eyes[2]];
+  const front = d[0] * ahead[0] + d[2] * ahead[2];
+  const below = -d[1];
+  if (front < BLOCK_AHEAD.least || front > BLOCK_AHEAD.most || below < BLOCK_BELOW.least || below > BLOCK_BELOW.most) return false;
+  const cos = Math.abs((length[0] * across[0] + length[2] * across[2]) / ll);
+  return Math.acos(Math.min(1, cos)) <= BLOCK_ACROSS;
+}
+function strikeOf(from, to, dt, hit) {
+  if (!(dt > 1e-4)) return null;
+  const velocity = [(to[0] - from[0]) / dt, (to[1] - from[1]) / dt, (to[2] - from[2]) / dt];
+  const speed = Math.hypot(...velocity);
+  if (!Number.isFinite(speed) || speed < STRIKE_LEAST) return null;
+  return { at: [hit[0], hit[1], hit[2]], speed, velocity };
+}
+
+// packages/sdk/src/frame-guard.ts
+var FRAME_GUARD_SAYS = 20;
+function createFrameGuard(what, say = (w, e) => console.error(w, e)) {
+  const said = /* @__PURE__ */ new Set();
+  return (part, fn) => {
+    try {
+      fn();
+    } catch (error) {
+      const key = `${part}
+${error instanceof Error ? `${error.name}: ${error.message}` : String(error)}`;
+      if (said.has(key) || said.size >= FRAME_GUARD_SAYS) return;
+      said.add(key);
+      say(`[nswp] ${what}: "${part}" failed, and is left out of this frame (said once; the rest goes on):`, error);
+    }
+  };
+}
+
 // packages/sdk/src/input.ts
 var unpointable = (root) => root.traverse((o) => void (o.raycast = () => {
 }));
@@ -12339,25 +12586,25 @@ function drawnLast(root) {
 }
 function controllerModel(accent) {
   const b = new MeshBuilder().at();
-  b.tone = new THREE21.Color(1712684);
+  b.tone = new THREE22.Color(1712684);
   b.light = accent.clone();
-  const lean = new THREE21.Matrix4().makeRotationX(THREE21.MathUtils.degToRad(-52)).setPosition(0, -0.012, 0.022);
+  const lean = new THREE22.Matrix4().makeRotationX(THREE22.MathUtils.degToRad(-52)).setPosition(0, -0.012, 0.022);
   b.place(lean);
   b.lathe([[5e-4, -0.07], [0.014, -0.068], [0.018, -0.02], [0.017, 0.03], [0.012, 0.046], [5e-4, 0.048]], [0, 0, 0], 6, (row) => row === 1 ? { glow: 0.5 } : { shade: 0.9 + row % 2 * 0.2 });
-  b.place(new THREE21.Matrix4());
+  b.place(new THREE22.Matrix4());
   b.box([0.03, 0.022, 0.07], [0, 4e-3, -0.045], { bevel: 6e-3, shade: 1.05 });
   b.box([0.018, 0.012, 4e-3], [0, 4e-3, -0.082], { glow: 1 });
-  b.place(new THREE21.Matrix4().makeRotationX(THREE21.MathUtils.degToRad(64)).setPosition(0, 0.012, -0.04));
+  b.place(new THREE22.Matrix4().makeRotationX(THREE22.MathUtils.degToRad(64)).setPosition(0, 0.012, -0.04));
   b.lathe([[0.046, -4e-3], [0.052, 0], [0.046, 4e-3], [0.041, 0]], [0, 0, 0], 12, (row) => row === 1 ? { glow: 0.7 } : { shade: 0.85 });
   const metal = createAlloy(accent, { gloss: 0.6 });
-  const group = new THREE21.Group();
+  const group = new THREE22.Group();
   group.add(b.build(metal));
-  const light = () => new THREE21.MeshBasicMaterial({ color: accent.clone().multiplyScalar(0.2) });
-  const trigger = new THREE21.Mesh(new THREE21.BoxGeometry(0.012, 0.02, 0.014), light());
+  const light = () => new THREE22.MeshBasicMaterial({ color: accent.clone().multiplyScalar(0.2) });
+  const trigger = new THREE22.Mesh(new THREE22.BoxGeometry(0.012, 0.02, 0.014), light());
   trigger.position.set(0, -0.016, -0.036);
-  const squeeze = new THREE21.Mesh(new THREE21.BoxGeometry(8e-3, 0.03, 0.012), light());
+  const squeeze = new THREE22.Mesh(new THREE22.BoxGeometry(8e-3, 0.03, 0.012), light());
   squeeze.position.set(0, -0.034, 0.018);
-  squeeze.rotation.x = THREE21.MathUtils.degToRad(-52);
+  squeeze.rotation.x = THREE22.MathUtils.degToRad(-52);
   group.add(trigger, squeeze);
   unpointable(group);
   drawnLast(group);
@@ -12367,7 +12614,7 @@ var VIGNETTE_VERT = `varying float vFar; void main(){ vFar = length(position.xy)
 var VIGNETTE_FRAG = `uniform float uAmount; varying float vFar; void main(){ gl_FragColor = vec4(0.0, 0.0, 0.0, smoothstep(0.24, 0.42, vFar) * uAmount); }`;
 function createXrInput(opts) {
   const { renderer, rig, camera } = opts;
-  const accent = new THREE21.Color(opts.accent ?? 16758364);
+  const accent = new THREE22.Color(opts.accent ?? 16758364);
   const keeper = keepComfort({
     ...opts.controls ? { controls: opts.controls } : {},
     ...opts.arrivedIntense ? { arrivedIntense: true } : {},
@@ -12422,16 +12669,16 @@ function createXrInput(opts) {
   });
   const kindOf = (s) => !s.source ? "none" : s.source.hand ? "hand" : "controller";
   const handOf = (s) => s.source?.handedness === "left" || s.source?.handedness === "right" ? s.source.handedness : "none";
-  const jointShape = new THREE21.OctahedronGeometry(1, 1);
-  const jointDark = new THREE21.MeshBasicMaterial({ color: 2568767 });
-  const jointLit = new THREE21.MeshBasicMaterial({ color: accent });
+  const jointShape = new THREE22.OctahedronGeometry(1, 1);
+  const jointDark = new THREE22.MeshBasicMaterial({ color: 2568767 });
+  const jointLit = new THREE22.MeshBasicMaterial({ color: accent });
   const dressHand = (hand) => {
     for (const joint of hand.children) {
       if (joint.userData.nswpJoint) continue;
       joint.userData.nswpJoint = true;
       const name = String(joint.jointName ?? "");
       const tip = name.endsWith("-tip");
-      const mesh = new THREE21.Mesh(jointShape, tip ? jointLit : jointDark);
+      const mesh = new THREE22.Mesh(jointShape, tip ? jointLit : jointDark);
       const radius = joint.jointRadius;
       mesh.scale.setScalar(Math.min(0.02, Math.max(5e-3, (radius ?? 8e-3) * (tip ? 0.9 : 0.75))));
       unpointable(mesh);
@@ -12439,9 +12686,9 @@ function createXrInput(opts) {
       joint.add(mesh);
     }
   };
-  const vignette = new THREE21.Mesh(
-    new THREE21.RingGeometry(0.12, 3, 48, 4),
-    new THREE21.ShaderMaterial({ uniforms: { uAmount: { value: 0 } }, vertexShader: VIGNETTE_VERT, fragmentShader: VIGNETTE_FRAG, transparent: true, depthTest: false, depthWrite: false })
+  const vignette = new THREE22.Mesh(
+    new THREE22.RingGeometry(0.12, 3, 48, 4),
+    new THREE22.ShaderMaterial({ uniforms: { uAmount: { value: 0 } }, vertexShader: VIGNETTE_VERT, fragmentShader: VIGNETTE_FRAG, transparent: true, depthTest: false, depthWrite: false })
   );
   vignette.position.z = -0.4;
   vignette.renderOrder = 999;
@@ -12450,9 +12697,9 @@ function createXrInput(opts) {
   unpointable(vignette);
   camera.add(vignette);
   let narrow = 0;
-  const sheet = new THREE21.Mesh(
-    new THREE21.PlaneGeometry(4, 4),
-    new THREE21.MeshBasicMaterial({ color: 0, transparent: true, opacity: 0, depthTest: false, depthWrite: false })
+  const sheet = new THREE22.Mesh(
+    new THREE22.PlaneGeometry(4, 4),
+    new THREE22.MeshBasicMaterial({ color: 0, transparent: true, opacity: 0, depthTest: false, depthWrite: false })
   );
   sheet.position.z = -0.3;
   sheet.renderOrder = 1e3;
@@ -12501,8 +12748,8 @@ function createXrInput(opts) {
     } catch {
     }
   };
-  const headAt = new THREE21.Vector3();
-  const ahead = new THREE21.Vector3();
+  const headAt = new THREE22.Vector3();
+  const ahead = new THREE22.Vector3();
   const canStand = opts.canStand ?? (() => true);
   const walk = (right, forward) => {
     camera.getWorldPosition(headAt);
@@ -12523,14 +12770,48 @@ function createXrInput(opts) {
   const handSamples = /* @__PURE__ */ new Map();
   let lastThrow = null;
   const flying = [];
-  const spun = new THREE21.Quaternion();
-  const spinAxis = new THREE21.Vector3();
-  const box = new THREE21.Box3();
-  const ball = new THREE21.Sphere();
-  const handAt = new THREE21.Vector3();
-  const raycaster = new THREE21.Raycaster();
-  const turnOnly = new THREE21.Matrix4();
-  const HOLD_AT = new THREE21.Vector3(0, 0, -0.06);
+  const spun = new THREE22.Quaternion();
+  const spinAxis = new THREE22.Vector3();
+  const swingWas = /* @__PURE__ */ new Map();
+  const struckAt = /* @__PURE__ */ new WeakMap();
+  let lastStrike = null;
+  const blockingNow = /* @__PURE__ */ new Set();
+  const swingRay = new THREE22.Raycaster();
+  let solids = [];
+  let solidsAt = -Infinity;
+  const solidShapes = () => {
+    if (handClock - solidsAt < 1.5) return solids;
+    solidsAt = handClock;
+    const found = [];
+    const walk2 = (node) => {
+      if (node === opts.rig || !node.visible || node.userData.nswpNoHit) return;
+      if (node.isMesh && !node.isSkinnedMesh) found.push(node);
+      for (const child of node.children) walk2(child);
+    };
+    walk2(opts.scene);
+    solids = found;
+    return solids;
+  };
+  const within = (o, inside) => {
+    for (let n = o; n; n = n.parent) if (n === inside) return true;
+    return false;
+  };
+  const lengthOf = (object) => {
+    const mesh = object;
+    const size = new THREE22.Vector3(1, 0, 0);
+    if (mesh.isMesh && mesh.geometry) {
+      mesh.geometry.boundingBox ?? mesh.geometry.computeBoundingBox();
+      mesh.geometry.boundingBox?.getSize(size);
+    }
+    const axis = size.x >= size.y && size.x >= size.z ? new THREE22.Vector3(1, 0, 0) : size.y >= size.z ? new THREE22.Vector3(0, 1, 0) : new THREE22.Vector3(0, 0, 1);
+    return axis.applyQuaternion(object.getWorldQuaternion(new THREE22.Quaternion()));
+  };
+  const box = new THREE22.Box3();
+  const ball = new THREE22.Sphere();
+  const handAt = new THREE22.Vector3();
+  const raycaster = new THREE22.Raycaster();
+  const turnOnly = new THREE22.Matrix4();
+  const HOLD_AT = new THREE22.Vector3(0, 0, -0.06);
   const FAR_REACH = 6;
   const isHeld = (object) => [...held.values()].some((h) => h.thing.object === object);
   const grab = (slot, by) => {
@@ -12583,12 +12864,14 @@ function createXrInput(opts) {
     held.delete(slot);
     const thrown = handThrow(handSamples.get(slot) ?? []);
     handSamples.delete(slot);
+    swingWas.delete(slot);
+    if (blockingNow.delete(slot)) h.thing.onBlock?.(slot, false);
     lastThrow = { slot, thrown };
     const object = h.thing.object;
     const parent = h.thing.release === "throw" ? opts.scene : h.home.parent ?? opts.scene;
     parent.attach(object);
     if (h.thing.release === "return") returning.push({ object, from: object.position.clone(), fromQ: object.quaternion.clone(), to: h.home.position, toQ: h.home.quaternion, t: 0 });
-    else if (h.thing.release === "throw") flying.push({ object, velocity: new THREE21.Vector3(...thrown.velocity), spin: new THREE21.Vector3(...thrown.spin), floor: opts.rig.getWorldPosition(new THREE21.Vector3()).y, t: 0 });
+    else if (h.thing.release === "throw") flying.push({ object, velocity: new THREE22.Vector3(...thrown.velocity), spin: new THREE22.Vector3(...thrown.spin), floor: opts.rig.getWorldPosition(new THREE22.Vector3()).y, t: 0 });
     pulse(slot, 0.25, 20);
     h.thing.onRelease?.(slot, thrown);
   }
@@ -12606,115 +12889,166 @@ function createXrInput(opts) {
   });
   let aiming = [];
   const read = () => slots.flatMap((s, index) => kindOf(s) === "controller" && s.source?.gamepad ? [{ index, hand: handOf(s), pad: readPad(s.source.gamepad) }] : []);
+  const guardFrame = createFrameGuard("headset input");
   const update = (dt) => {
-    const presenting = renderer.xr.isPresenting;
-    if (!presenting) {
-      aiming = [];
-      narrow = 0;
-      vignette.visible = false;
-      for (const fn of jumps.splice(0)) fn();
-      fading = null;
-      dark = 0;
-      sheet.visible = false;
-      for (const slot of [...held.keys()]) release(slot);
-    } else {
-      const read_ = read();
-      const pads = opts.sticksTaken?.() ? read_.map((p) => ({ ...p, pad: { ...p.pad, stick: [0, 0] } })) : read_;
-      const holdingNow = opts.menuOpen?.() ? -1 : opts.holding?.() ?? -1;
-      const intent = loco.frame(dt, pads, keeper.comfort, holdingNow);
-      if (intent.turn !== 0) {
-        turnVisitor(rig, camera, intent.turn);
-        if (keeper.comfort.turn === "steps") {
-          for (const p of pads) if (Math.abs(p.pad.stick[0]) > 0.5) pulse(p.index, 0.2, 12);
+    guardFrame("getting about and the menu", () => {
+      const presenting = renderer.xr.isPresenting;
+      if (!presenting) {
+        aiming = [];
+        narrow = 0;
+        vignette.visible = false;
+        for (const fn of jumps.splice(0)) fn();
+        fading = null;
+        dark = 0;
+        sheet.visible = false;
+        for (const slot of [...held.keys()]) release(slot);
+      } else {
+        const read_ = read();
+        const pads = opts.sticksTaken?.() ? read_.map((p) => ({ ...p, pad: { ...p.pad, stick: [0, 0] } })) : read_;
+        const holdingNow = opts.menuOpen?.() ? -1 : opts.holding?.() ?? -1;
+        const intent = loco.frame(dt, pads, keeper.comfort, holdingNow);
+        if (intent.turn !== 0) {
+          turnVisitor(rig, camera, intent.turn);
+          if (keeper.comfort.turn === "steps") {
+            for (const p of pads) if (Math.abs(p.pad.stick[0]) > 0.5) pulse(p.index, 0.2, 12);
+          }
         }
-      }
-      const stepped = keeper.comfort.move === "steps";
-      if ((intent.walk[0] !== 0 || intent.walk[1] !== 0) && (!stepped || !opts.pace || opts.pace.take(Math.hypot(intent.walk[0], intent.walk[1])))) {
-        const [x, z] = intent.walk;
-        if (stepped) jump(() => walk(x, z));
-        else walk(x, z);
-      }
-      for (const slot of intent.stepFrom) {
-        opts.stepFrom?.(slot);
-        pulse(slot, 0.35, 20);
-      }
-      if (intent.menu) opts.onMenu?.();
-      for (const slot of intent.second) {
-        opts.onSecond?.(slot);
-        pulse(slot, 0.3, 20);
-      }
-      if (intent.jump) opts.onJump?.();
-      if (intent.summon) opts.onSummon?.();
-      aiming = intent.aiming;
-      narrow += (intent.narrow - narrow) * Math.min(1, dt * (intent.narrow > narrow ? 12 : 3));
-      vignette.material.uniforms.uAmount.value = narrow * 0.85;
-      vignette.visible = narrow > 0.01;
-      tendFade(dt);
-      slots.forEach((s, i) => {
-        const kind = kindOf(s);
-        if (s.held) {
-          s.held.group.visible = kind === "controller";
-          if (s.held.group.visible) s.held.pose(s.source?.gamepad);
+        const stepped = keeper.comfort.move === "steps";
+        if ((intent.walk[0] !== 0 || intent.walk[1] !== 0) && (!stepped || !opts.pace || opts.pace.take(Math.hypot(intent.walk[0], intent.walk[1])))) {
+          const [x, z] = intent.walk;
+          if (stepped) jump(() => walk(x, z));
+          else walk(x, z);
         }
-        if (s.model) {
-          s.model.group.visible = kind === "controller" && !s.held;
-          const pad = pads.find((p) => p.index === i)?.pad ?? NO_PAD;
-          s.model.trigger.material.color.copy(accent).multiplyScalar(0.2 + 0.8 * pad.trigger);
-          s.model.squeeze.material.color.copy(accent).multiplyScalar(0.2 + 0.8 * pad.squeeze);
+        for (const slot of intent.stepFrom) {
+          opts.stepFrom?.(slot);
+          pulse(slot, 0.35, 20);
         }
-        if (opts.models !== false && kind === "hand") dressHand(s.hand);
-        s.hand.visible = opts.models !== false && kind === "hand";
-      });
-    }
+        if (intent.menu) opts.onMenu?.();
+        for (const slot of intent.second) {
+          opts.onSecond?.(slot);
+          pulse(slot, 0.3, 20);
+        }
+        if (intent.jump) opts.onJump?.();
+        if (intent.summon) opts.onSummon?.();
+        aiming = intent.aiming;
+        narrow += (intent.narrow - narrow) * Math.min(1, dt * (intent.narrow > narrow ? 12 : 3));
+        vignette.material.uniforms.uAmount.value = narrow * 0.85;
+        vignette.visible = narrow > 0.01;
+        tendFade(dt);
+        slots.forEach((s, i) => {
+          const kind = kindOf(s);
+          if (s.held) {
+            s.held.group.visible = kind === "controller";
+            if (s.held.group.visible) s.held.pose(s.source?.gamepad);
+          }
+          if (s.model) {
+            s.model.group.visible = kind === "controller" && !s.held;
+            const pad = pads.find((p) => p.index === i)?.pad ?? NO_PAD;
+            s.model.trigger.material.color.copy(accent).multiplyScalar(0.2 + 0.8 * pad.trigger);
+            s.model.squeeze.material.color.copy(accent).multiplyScalar(0.2 + 0.8 * pad.squeeze);
+          }
+          if (opts.models !== false && kind === "hand") dressHand(s.hand);
+          s.hand.visible = opts.models !== false && kind === "hand";
+        });
+      }
+    });
     handClock = typeof performance === "undefined" ? handClock + dt : performance.now() / 1e3;
-    for (const [slot] of held) {
-      const s = slots[slot];
-      if (!s) continue;
-      const hand = s.grip.visible ? s.grip : s.ray;
-      const at = hand.getWorldPosition(new THREE21.Vector3());
-      const turn2 = hand.getWorldQuaternion(new THREE21.Quaternion());
-      const kept2 = handSamples.get(slot) ?? [];
-      kept2.push({ t: handClock, at: [at.x, at.y, at.z], turn: [turn2.x, turn2.y, turn2.z, turn2.w] });
-      while (kept2.length > HAND_SAMPLES_KEPT || kept2.length > 2 && handClock - kept2[0].t > THROW_WINDOW * 2) kept2.shift();
-      handSamples.set(slot, kept2);
-    }
-    for (let i = flying.length - 1; i >= 0; i--) {
-      const f = flying[i];
-      f.t += dt;
-      f.velocity.y -= 9.8 * dt;
-      const at = f.object.position;
-      const nextX = at.x + f.velocity.x * dt;
-      const nextZ = at.z + f.velocity.z * dt;
-      if (!canStand(nextX, nextZ)) f.velocity.x = f.velocity.z = 0;
-      at.x += f.velocity.x * dt;
-      at.y += f.velocity.y * dt;
-      at.z += f.velocity.z * dt;
-      const rate = f.spin.length();
-      if (rate > 1e-6) f.object.quaternion.premultiply(spun.setFromAxisAngle(spinAxis.copy(f.spin).divideScalar(rate), rate * dt));
-      box.setFromObject(f.object);
-      if (box.min.y <= f.floor) {
-        at.y += f.floor - box.min.y;
-        flying.splice(i, 1);
-      } else if (f.t > 10) flying.splice(i, 1);
-    }
-    for (const h of held.values()) {
-      if (!h.pull) continue;
-      h.pull.t = Math.min(1, h.pull.t + dt / 0.18);
-      h.thing.object.position.lerpVectors(h.pull.from, HOLD_AT, 1 - (1 - h.pull.t) ** 3);
-      if (h.pull.t === 1) delete h.pull;
-    }
-    for (let i = returning.length - 1; i >= 0; i--) {
-      const r = returning[i];
-      r.t = Math.min(1, r.t + dt / 0.35);
-      const k = 1 - (1 - r.t) ** 3;
-      r.object.position.lerpVectors(r.from, r.to, k);
-      r.object.quaternion.slerpQuaternions(r.fromQ, r.toQ, k);
-      if (r.t === 1) returning.splice(i, 1);
-    }
+    guardFrame("hands for a throw", () => {
+      for (const [slot] of held) {
+        const s = slots[slot];
+        if (!s) continue;
+        const hand = s.grip.visible ? s.grip : s.ray;
+        const at = hand.getWorldPosition(new THREE22.Vector3());
+        const turn2 = hand.getWorldQuaternion(new THREE22.Quaternion());
+        const kept2 = handSamples.get(slot) ?? [];
+        kept2.push({ t: handClock, at: [at.x, at.y, at.z], turn: [turn2.x, turn2.y, turn2.z, turn2.w] });
+        while (kept2.length > HAND_SAMPLES_KEPT || kept2.length > 2 && handClock - kept2[0].t > THROW_WINDOW * 2) kept2.shift();
+        handSamples.set(slot, kept2);
+      }
+    });
+    guardFrame("strikes and blocks", () => {
+      for (const [slot, h] of held) {
+        const thing = h.thing;
+        if (!thing.strikes && !thing.blocks) continue;
+        box.setFromObject(thing.object).getBoundingSphere(ball);
+        if (thing.strikes) {
+          const was = swingWas.get(slot);
+          swingWas.set(slot, { at: ball.center.clone(), t: handClock });
+          const step = was ? ball.center.clone().sub(was.at) : null;
+          const far = step?.length() ?? 0;
+          if (was && step && far > 1e-4) {
+            swingRay.set(was.at, step.divideScalar(far));
+            swingRay.far = far + ball.radius;
+            const hit = swingRay.intersectObjects(solidShapes(), false).find((x) => !within(x.object, thing.object));
+            const last = hit ? struckAt.get(hit.object) ?? -Infinity : 0;
+            const strike = hit && handClock - last >= STRIKE_AGAIN ? strikeOf(was.at.toArray(), ball.center.toArray(), handClock - was.t, hit.point.toArray()) : null;
+            if (hit && strike) {
+              struckAt.set(hit.object, handClock);
+              lastStrike = { slot, met: hit.object.name, strike };
+              pulse(slot, Math.min(1, 0.3 + strike.speed / 8), 30);
+              thing.onStrike?.(slot, hit.object, strike);
+            }
+          }
+        }
+        if (thing.blocks) {
+          const eyes = camera.getWorldPosition(new THREE22.Vector3());
+          const facing2 = new THREE22.Vector3(0, 0, -1).applyQuaternion(camera.getWorldQuaternion(new THREE22.Quaternion()));
+          const on = isBlocking(eyes.toArray(), facing2.toArray(), ball.center.toArray(), lengthOf(thing.object).toArray());
+          if (on !== blockingNow.has(slot)) {
+            if (on) blockingNow.add(slot);
+            else blockingNow.delete(slot);
+            thing.onBlock?.(slot, on);
+          }
+        }
+      }
+    });
+    guardFrame("things thrown", () => {
+      for (let i = flying.length - 1; i >= 0; i--) {
+        const f = flying[i];
+        f.t += dt;
+        f.velocity.y -= 9.8 * dt;
+        const at = f.object.position;
+        const nextX = at.x + f.velocity.x * dt;
+        const nextZ = at.z + f.velocity.z * dt;
+        if (!canStand(nextX, nextZ)) f.velocity.x = f.velocity.z = 0;
+        at.x += f.velocity.x * dt;
+        at.y += f.velocity.y * dt;
+        at.z += f.velocity.z * dt;
+        const rate = f.spin.length();
+        if (rate > 1e-6) f.object.quaternion.premultiply(spun.setFromAxisAngle(spinAxis.copy(f.spin).divideScalar(rate), rate * dt));
+        box.setFromObject(f.object);
+        if (box.min.y <= f.floor) {
+          at.y += f.floor - box.min.y;
+          flying.splice(i, 1);
+        } else if (f.t > 10) flying.splice(i, 1);
+      }
+    });
+    guardFrame("things carried", () => {
+      for (const h of held.values()) {
+        if (!h.pull) continue;
+        h.pull.t = Math.min(1, h.pull.t + dt / 0.18);
+        h.thing.object.position.lerpVectors(h.pull.from, HOLD_AT, 1 - (1 - h.pull.t) ** 3);
+        if (h.pull.t === 1) delete h.pull;
+      }
+      for (let i = returning.length - 1; i >= 0; i--) {
+        const r = returning[i];
+        r.t = Math.min(1, r.t + dt / 0.35);
+        const k = 1 - (1 - r.t) ** 3;
+        r.object.position.lerpVectors(r.from, r.to, k);
+        r.object.quaternion.slerpQuaternions(r.fromQ, r.toQ, k);
+        if (r.t === 1) returning.splice(i, 1);
+      }
+    });
   };
   return {
     get lastThrow() {
       return lastThrow;
+    },
+    get lastStrike() {
+      return lastStrike;
+    },
+    get blocking() {
+      return [...blockingNow];
     },
     get comfort() {
       return keeper.comfort;
@@ -12726,7 +13060,7 @@ function createXrInput(opts) {
     update,
     jump,
     grabbable(object, o = {}) {
-      things.set(object, { object, reach: o.reach ?? 0.1, far: o.far ?? true, pull: o.pull ?? true, release: o.release ?? "stay", ...o.onGrab ? { onGrab: o.onGrab } : {}, ...o.onRelease ? { onRelease: o.onRelease } : {} });
+      things.set(object, { object, reach: o.reach ?? 0.1, far: o.far ?? true, pull: o.pull ?? true, release: o.release ?? "stay", ...o.onGrab ? { onGrab: o.onGrab } : {}, ...o.onRelease ? { onRelease: o.onRelease } : {}, ...o.strikes ? { strikes: true } : {}, ...o.onStrike ? { onStrike: o.onStrike } : {}, ...o.blocks ? { blocks: true } : {}, ...o.onBlock ? { onBlock: o.onBlock } : {} });
       return () => {
         for (const [slot, h] of held) if (h.thing.object === object) release(slot);
         things.delete(object);
@@ -12765,10 +13099,10 @@ function createXrInput(opts) {
 }
 
 // packages/sdk/src/panels.ts
-import * as THREE24 from "three";
+import * as THREE25 from "three";
 
 // packages/sdk/src/keyboard.ts
-import * as THREE22 from "three";
+import * as THREE23 from "three";
 
 // packages/sdk/src/panel-store.ts
 var PANEL_LOOKS = [
@@ -12935,18 +13269,18 @@ var KEYS = 520;
 var LIVE_STRIP = 92;
 var WIDTH = 0.8;
 function createKeyboard(o) {
-  const accent = `#${new THREE22.Color(o.accent ?? 16758364).getHexString()}`;
+  const accent = `#${new THREE23.Color(o.accent ?? 16758364).getHexString()}`;
   const ink = o.textColor ?? "#eef5fb";
   const canvas = document.createElement("canvas");
   canvas.width = W;
   canvas.height = SHOW + KEYS;
   const g = canvas.getContext("2d");
-  const texture = new THREE22.CanvasTexture(canvas);
-  texture.colorSpace = THREE22.SRGBColorSpace;
+  const texture = new THREE23.CanvasTexture(canvas);
+  texture.colorSpace = THREE23.SRGBColorSpace;
   texture.anisotropy = 8;
-  const board = new THREE22.Mesh(new THREE22.PlaneGeometry(WIDTH, WIDTH * canvas.height / W), new THREE22.MeshBasicMaterial({ map: texture, toneMapped: false, transparent: true }));
+  const board = new THREE23.Mesh(new THREE23.PlaneGeometry(WIDTH, WIDTH * canvas.height / W), new THREE23.MeshBasicMaterial({ map: texture, toneMapped: false, transparent: true }));
   board.name = "keyboard";
-  const group = new THREE22.Group();
+  const group = new THREE23.Group();
   group.name = "keyboard";
   group.add(board);
   group.visible = false;
@@ -13066,9 +13400,9 @@ function createKeyboard(o) {
     field.focus();
   };
   const unheard = voice.subscribe(() => done || live ? lay() : void 0);
-  const at = new THREE22.Vector3();
-  const facing2 = new THREE22.Vector3();
-  const local2 = new THREE22.Vector3();
+  const at = new THREE23.Vector3();
+  const facing2 = new THREE23.Vector3();
+  const local2 = new THREE23.Vector3();
   const putUp = (under = false) => {
     o.camera.getWorldPosition(at);
     o.camera.getWorldDirection(facing2);
@@ -13195,7 +13529,7 @@ function createKeyboard(o) {
 }
 
 // packages/sdk/src/library.ts
-import * as THREE23 from "three";
+import * as THREE24 from "three";
 async function thumbnail(file, kind) {
   const draw2 = (source, w, h) => {
     if (!w || !h) return "";
@@ -13241,7 +13575,7 @@ var TOP2 = 96;
 var FOOT = 104;
 var WIDTH2 = 1.1;
 function createLibrary(o) {
-  const accent = `#${new THREE23.Color(o.accent ?? 16758364).getHexString()}`;
+  const accent = `#${new THREE24.Color(o.accent ?? 16758364).getHexString()}`;
   const ink = o.textColor ?? "#eef5fb";
   let items = [];
   if (o.keep) {
@@ -13263,12 +13597,12 @@ function createLibrary(o) {
   canvas.width = W2;
   canvas.height = H;
   const g = canvas.getContext("2d");
-  const texture = new THREE23.CanvasTexture(canvas);
-  texture.colorSpace = THREE23.SRGBColorSpace;
+  const texture = new THREE24.CanvasTexture(canvas);
+  texture.colorSpace = THREE24.SRGBColorSpace;
   texture.anisotropy = 8;
-  const board = new THREE23.Mesh(new THREE23.PlaneGeometry(WIDTH2, WIDTH2 * H / W2), new THREE23.MeshBasicMaterial({ map: texture, toneMapped: false }));
+  const board = new THREE24.Mesh(new THREE24.PlaneGeometry(WIDTH2, WIDTH2 * H / W2), new THREE24.MeshBasicMaterial({ map: texture, toneMapped: false }));
   board.name = "library";
-  const group = new THREE23.Group();
+  const group = new THREE24.Group();
   group.name = "library";
   group.add(board);
   group.visible = false;
@@ -13376,8 +13710,8 @@ function createLibrary(o) {
     if (items.length) button("removing", removing ? "Stop removing" : "Remove one", W2 - 300, fy, 276, FOOT - 28, removing);
     texture.needsUpdate = true;
   };
-  const at = new THREE23.Vector3();
-  const facing2 = new THREE23.Vector3();
+  const at = new THREE24.Vector3();
+  const facing2 = new THREE24.Vector3();
   const api = {
     group,
     list: () => items,
@@ -13451,7 +13785,7 @@ function createLibrary(o) {
       if (!r || !group.visible) return null;
       const height = WIDTH2 * H / W2;
       group.updateMatrixWorld(true);
-      return board.localToWorld(new THREE23.Vector3(((r.x + r.w / 2) / W2 - 0.5) * WIDTH2, (0.5 - (r.y + r.h / 2) / H) * height, 0));
+      return board.localToWorld(new THREE24.Vector3(((r.x + r.w / 2) / W2 - 0.5) * WIDTH2, (0.5 - (r.y + r.h / 2) / H) * height, 0));
     },
     info: () => ({ showing: group.visible, page, pages: libraryPage(items, page, COLS * ROWS).pages, removing, cells: regions.map((r) => r.id) }),
     update() {
@@ -13477,8 +13811,8 @@ function canvasTexture(width, height, draw2) {
   canvas.width = width;
   canvas.height = height;
   draw2(canvas.getContext("2d"), width, height);
-  const texture = new THREE24.CanvasTexture(canvas);
-  texture.colorSpace = THREE24.SRGBColorSpace;
+  const texture = new THREE25.CanvasTexture(canvas);
+  texture.colorSpace = THREE25.SRGBColorSpace;
   texture.anisotropy = 8;
   return texture;
 }
@@ -13564,9 +13898,9 @@ function barTexture(title, ink) {
   });
 }
 function createPanels(o) {
-  const accent = new THREE24.Color(o.accent ?? 16758364);
+  const accent = new THREE25.Color(o.accent ?? 16758364);
   const ink = o.textColor ?? "#eef5fb";
-  const root = new THREE24.Group();
+  const root = new THREE25.Group();
   root.name = "panels";
   o.scene.add(root);
   const live = /* @__PURE__ */ new Map();
@@ -13575,13 +13909,13 @@ function createPanels(o) {
   const glyph = (g) => glyphs.get(g) ?? (glyphs.set(g, glyphTexture(g, ink)), glyphs.get(g));
   const frameShape = (() => {
     const b = new MeshBuilder().at();
-    b.tone = new THREE24.Color(1186340);
+    b.tone = new THREE25.Color(1186340);
     b.light = accent.clone();
     b.box([1, 1, 0.022], [0, 0, 0], { bevel: 8e-3 });
     return b.geometry();
   })();
-  const head = new THREE24.Vector3();
-  const at = new THREE24.Vector3();
+  const head = new THREE25.Vector3();
+  const at = new THREE25.Vector3();
   const headV3 = () => {
     o.camera.getWorldPosition(head);
     return [head.x, head.y, head.z];
@@ -13670,10 +14004,10 @@ function createPanels(o) {
   };
   const presenting = () => !!o.session?.();
   let follow = null;
-  const anchorAt = new THREE24.Vector3();
-  const anchorTurn = new THREE24.Quaternion();
-  const offset = new THREE24.Vector3();
-  const UP = new THREE24.Vector3(0, 1, 0);
+  const anchorAt = new THREE25.Vector3();
+  const anchorTurn = new THREE25.Quaternion();
+  const offset = new THREE25.Vector3();
+  const UP = new THREE25.Vector3(0, 1, 0);
   const anchor = (dt) => {
     o.camera.getWorldPosition(anchorAt);
     if (!presenting()) {
@@ -13714,20 +14048,20 @@ function createPanels(o) {
     save();
     if (p.source.kind === "custom") p.source.onClose?.();
   };
-  const flat = (texture, w = 1, h = 1) => new THREE24.Mesh(new THREE24.PlaneGeometry(w, h), new THREE24.MeshBasicMaterial({ map: texture, color: texture ? 16777215 : 659480, toneMapped: false }));
+  const flat = (texture, w = 1, h = 1) => new THREE25.Mesh(new THREE25.PlaneGeometry(w, h), new THREE25.MeshBasicMaterial({ map: texture, color: texture ? 16777215 : 659480, toneMapped: false }));
   const open = (content, opts = {}) => {
     const source = content.kind === "custom" ? content : cleanSource(content);
     if (!source) throw new Error("nswp-sdk: a panel needs something to show (a note with words, or a picture or video with an address).");
     if (live.size >= PANEL_LIMITS.count && !(opts.id && live.has(opts.id))) throw new Error(`nswp-sdk: ${PANEL_LIMITS.count} panels are open. Put one away first.`);
     const id = opts.id ?? newId();
     live.get(id)?.close();
-    const group = new THREE24.Group();
+    const group = new THREE25.Group();
     group.name = `panel:${id}`;
     const body = flat(null);
     body.name = `${id}:body`;
     const bar = flat(barTexture(source.title || (source.kind === "note" ? "Note" : source.kind === "picture" ? "Picture" : source.kind === "video" ? "Video" : ""), ink), 1, BAR);
     bar.name = `${id}:bar`;
-    const frame = new THREE24.Mesh(frameShape, metal);
+    const frame = new THREE25.Mesh(frameShape, metal);
     frame.name = "frame";
     frame.raycast = () => {
     };
@@ -13781,7 +14115,7 @@ function createPanels(o) {
         save();
       },
       place() {
-        const e = new THREE24.Euler().setFromQuaternion(group.quaternion, "YXZ");
+        const e = new THREE25.Euler().setFromQuaternion(group.quaternion, "YXZ");
         const round = (n) => Math.round(n * 1e3) / 1e3;
         return { position: group.position.toArray().map(round), yaw: round((e.y / DEG % 360 + 360) % 360), pitch: round(e.x / DEG), width: round(p.width) };
       },
@@ -13819,8 +14153,8 @@ function createPanels(o) {
           const image = new Image();
           image.onload = () => {
             if (!live.has(id)) return;
-            const texture = new THREE24.Texture(image);
-            texture.colorSpace = THREE24.SRGBColorSpace;
+            const texture = new THREE25.Texture(image);
+            texture.colorSpace = THREE25.SRGBColorSpace;
             texture.needsUpdate = true;
             show(texture, image.naturalWidth / Math.max(1, image.naturalHeight));
           };
@@ -13833,8 +14167,8 @@ function createPanels(o) {
           p.video = video;
           video.addEventListener("loadedmetadata", () => {
             if (!live.has(id) || !video.videoWidth) return;
-            const texture = new THREE24.VideoTexture(video);
-            texture.colorSpace = THREE24.SRGBColorSpace;
+            const texture = new THREE25.VideoTexture(video);
+            texture.colorSpace = THREE25.SRGBColorSpace;
             show(texture, video.videoWidth / video.videoHeight);
           });
           const mark = () => {
@@ -13901,9 +14235,9 @@ function createPanels(o) {
   const tint = (hit, on) => {
     const found = hit ? find(hit) : null;
     const mesh = found?.[0].buttons.get(found[1]);
-    if (mesh) mesh.material.color.copy(on || found[1] === "pin" && found[0].pinAt ? accent : new THREE24.Color(16777215));
+    if (mesh) mesh.material.color.copy(on || found[1] === "pin" && found[0].pinAt ? accent : new THREE25.Color(16777215));
   };
-  const lit = (p) => p.buttons.get("pin").material.color.copy(p.pinAt ? accent : new THREE24.Color(16777215));
+  const lit = (p) => p.buttons.get("pin").material.color.copy(p.pinAt ? accent : new THREE25.Color(16777215));
   const api = {
     open,
     async openFile(file) {
@@ -14136,14 +14470,14 @@ function addPanelControls(controls, panels, o) {
 }
 
 // packages/sdk/src/floor-mark.ts
-import * as THREE25 from "three";
+import * as THREE26 from "three";
 var MOST3 = 140;
 var TURNS = 16;
 function createFloorMarks(accent, opts = {}) {
   const y = opts.height ?? 0.02;
-  const group = new THREE25.Group();
+  const group = new THREE26.Group();
   group.name = "floor-marks";
-  const paint = (opacity) => new THREE25.MeshBasicMaterial({ color: accent, transparent: true, opacity, depthTest: false, depthWrite: false });
+  const paint = (opacity) => new THREE26.MeshBasicMaterial({ color: accent, transparent: true, opacity, depthTest: false, depthWrite: false });
   const flat = (o) => {
     o.rotation.x = -Math.PI / 2;
     o.renderOrder = 5;
@@ -14153,19 +14487,19 @@ function createFloorMarks(accent, opts = {}) {
     group.add(o);
     return o;
   };
-  const ring = flat(new THREE25.Mesh(new THREE25.RingGeometry(0.26, 0.34, 48), paint(0.85)));
-  const dot = flat(new THREE25.Mesh(new THREE25.CircleGeometry(0.14, 28), paint(0.95)));
-  const halo = flat(new THREE25.Mesh(new THREE25.RingGeometry(0.26, 0.3, 48), paint(0.7)));
-  const line = flat(new THREE25.InstancedMesh(new THREE25.CircleGeometry(0.07, 14), paint(0.8), MOST3));
+  const ring = flat(new THREE26.Mesh(new THREE26.RingGeometry(0.26, 0.34, 48), paint(0.85)));
+  const dot = flat(new THREE26.Mesh(new THREE26.CircleGeometry(0.14, 28), paint(0.95)));
+  const halo = flat(new THREE26.Mesh(new THREE26.RingGeometry(0.26, 0.3, 48), paint(0.7)));
+  const line = flat(new THREE26.InstancedMesh(new THREE26.CircleGeometry(0.07, 14), paint(0.8), MOST3));
   line.rotation.x = 0;
   line.frustumCulled = false;
-  const knots = flat(new THREE25.InstancedMesh(new THREE25.RingGeometry(0.1, 0.15, 24), paint(0.85), TURNS));
+  const knots = flat(new THREE26.InstancedMesh(new THREE26.RingGeometry(0.1, 0.15, 24), paint(0.85), TURNS));
   knots.rotation.x = 0;
   knots.frustumCulled = false;
-  const place = new THREE25.Matrix4();
-  const lie = new THREE25.Quaternion().setFromEuler(new THREE25.Euler(-Math.PI / 2, 0, 0));
-  const at = new THREE25.Vector3();
-  const one = new THREE25.Vector3(1, 1, 1);
+  const place = new THREE26.Matrix4();
+  const lie = new THREE26.Quaternion().setFromEuler(new THREE26.Euler(-Math.PI / 2, 0, 0));
+  const at = new THREE26.Vector3();
+  const one = new THREE26.Vector3(1, 1, 1);
   let shown = { ring: null, dot: null, dots: 0, turns: 0 };
   return {
     group,
@@ -14561,7 +14895,7 @@ function addScoreControls(controls, opts) {
 }
 
 // packages/sdk/src/item-preview.ts
-import * as THREE26 from "three";
+import * as THREE27 from "three";
 var KEPT = 36;
 function createItemPreviews(o) {
   const size = o.size ?? 256;
@@ -14573,19 +14907,19 @@ function createItemPreviews(o) {
     if (stage !== void 0) return stage;
     if (typeof document === "undefined") return stage = null;
     try {
-      const renderer = new THREE26.WebGLRenderer({ alpha: true, antialias: true, powerPreference: "low-power" });
+      const renderer = new THREE27.WebGLRenderer({ alpha: true, antialias: true, powerPreference: "low-power" });
       renderer.setPixelRatio(1);
       renderer.setSize(size, size, false);
       renderer.setClearColor(0, 0);
-      const scene = new THREE26.Scene();
-      scene.add(new THREE26.HemisphereLight(16777215, 2699837, 1.7));
-      const key = new THREE26.DirectionalLight(16777215, 2.4);
+      const scene = new THREE27.Scene();
+      scene.add(new THREE27.HemisphereLight(16777215, 2699837, 1.7));
+      const key = new THREE27.DirectionalLight(16777215, 2.4);
       key.position.set(1.6, 2.6, 2.2);
-      const rim = new THREE26.DirectionalLight(12572927, 1.3);
+      const rim = new THREE27.DirectionalLight(12572927, 1.3);
       rim.position.set(-2, 1.2, -2.4);
-      const pivot = new THREE26.Group();
+      const pivot = new THREE27.Group();
       scene.add(key, rim, pivot);
-      const camera = new THREE26.PerspectiveCamera(28, 1, 0.01, 50);
+      const camera = new THREE27.PerspectiveCamera(28, 1, 0.01, 50);
       return stage = { renderer, scene, camera, pivot };
     } catch {
       return stage = null;
@@ -14598,7 +14932,7 @@ function createItemPreviews(o) {
     s.pivot.add(made2.object);
     made2.object.position.copy(made2.middle).multiplyScalar(-1);
     s.pivot.rotation.set(0, angle, 0);
-    const away = made2.radius / Math.sin(THREE26.MathUtils.degToRad(s.camera.fov / 2)) * 1.08;
+    const away = made2.radius / Math.sin(THREE27.MathUtils.degToRad(s.camera.fov / 2)) * 1.08;
     s.camera.position.set(0, away * 0.3, away * 0.95);
     s.camera.lookAt(0, 0, 0);
     s.camera.near = Math.max(5e-3, away - made2.radius * 2);
@@ -14637,8 +14971,8 @@ function createItemPreviews(o) {
           else solids++;
         });
         if (frames > 0 && solids === 0) return void again(key);
-        const box = new THREE26.Box3().setFromObject(object);
-        const ball = box.getBoundingSphere(new THREE26.Sphere());
+        const box = new THREE27.Box3().setFromObject(object);
+        const ball = box.getBoundingSphere(new THREE27.Sphere());
         if (!Number.isFinite(ball.radius) || ball.radius <= 0) return void ready.delete(key);
         ready.set(key, { object, middle: ball.center.clone(), radius: ball.radius, still: null, live: null });
         for (const fn of watchers) fn();
@@ -15222,7 +15556,7 @@ function addAchievementControls(controls, opts) {
 }
 
 // packages/sdk/src/chamber.ts
-import * as THREE27 from "three";
+import * as THREE28 from "three";
 var R = 1.8;
 var H2 = 2.8;
 var BAYS = 10;
@@ -15247,16 +15581,16 @@ function signTexture(lines, color) {
     const y = rows.length === 1 ? 192 : rows.length === 2 ? 138 + i * 118 : 92 + i * 100;
     g.fillText(line, 512, y, 944);
   });
-  const texture = new THREE27.CanvasTexture(canvas);
-  texture.colorSpace = THREE27.SRGBColorSpace;
+  const texture = new THREE28.CanvasTexture(canvas);
+  texture.colorSpace = THREE28.SRGBColorSpace;
   return texture;
 }
 function createChamber(accent, opts = {}) {
-  const light = new THREE27.Color(accent);
+  const light = new THREE28.Color(accent);
   const metal = createAlloy(light, { gloss: 0.5, speed: 0.9 });
   const builder = () => {
     const b = new MeshBuilder().at();
-    b.tone = new THREE27.Color(1317668);
+    b.tone = new THREE28.Color(1317668);
     b.light = light.clone();
     return b;
   };
@@ -15268,7 +15602,7 @@ function createChamber(accent, opts = {}) {
   const wallShape = builder();
   for (let i = 1; i < BAYS; i++) {
     const a = i * 2 * Math.PI / BAYS;
-    wallShape.at([Math.sin(a) * reach, 0, -Math.cos(a) * reach], -THREE27.MathUtils.radToDeg(a));
+    wallShape.at([Math.sin(a) * reach, 0, -Math.cos(a) * reach], -THREE28.MathUtils.radToDeg(a));
     wallShape.box([bay, H2, 0.12], [0, H2 / 2, 0], { bevel: 0.02, shade: i % 2 ? 1 : 0.86, panel: { margin: 0.12, depth: 0.02, faces: "z+ z-" } });
     for (const x of [-bay * 0.26, bay * 0.26]) for (const z of [0.062, -0.062]) wallShape.line([x, 0.3, z], [x, H2 - 0.3, z], 0.03, [0, 0, Math.sign(z)], { flow: i });
   }
@@ -15288,31 +15622,31 @@ function createChamber(accent, opts = {}) {
     leaf.position.set(side * DOOR_W / 2, 0, -reach);
     return leaf;
   });
-  const sign = new THREE27.Mesh(new THREE27.PlaneGeometry(DOOR_W * 0.94, DOOR_W * 0.94 * (384 / 1024)), new THREE27.MeshBasicMaterial({ transparent: true }));
+  const sign = new THREE28.Mesh(new THREE28.PlaneGeometry(DOOR_W * 0.94, DOOR_W * 0.94 * (384 / 1024)), new THREE28.MeshBasicMaterial({ transparent: true }));
   sign.position.set(0, DOOR_H + (H2 - DOOR_H) / 2, -reach + 0.085);
-  const rising = new THREE27.Group();
+  const rising = new THREE28.Group();
   rising.add(walls, ...leaves, sign);
-  const clear = new THREE27.Mesh(new THREE27.BufferGeometry().setAttribute("position", new THREE27.BufferAttribute(new Float32Array(9), 3)), new THREE27.MeshBasicMaterial({ colorWrite: false, depthWrite: false, depthTest: false }));
+  const clear = new THREE28.Mesh(new THREE28.BufferGeometry().setAttribute("position", new THREE28.BufferAttribute(new Float32Array(9), 3)), new THREE28.MeshBasicMaterial({ colorWrite: false, depthWrite: false, depthTest: false }));
   clear.frustumCulled = false;
   clear.renderOrder = CHAMBER_ORDER;
   clear.onBeforeRender = (renderer) => renderer.clearDepth();
   for (const part of [floor, walls, lid, ...leaves]) part.renderOrder = CHAMBER_ORDER + 1;
   sign.renderOrder = CHAMBER_ORDER + 1.3;
-  const depthOnly = (depth, o) => new THREE27.ShaderMaterial({ vertexShader: "void main() { gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }", fragmentShader: `void main() { gl_FragDepth = ${depth}; gl_FragColor = vec4(0.0); }`, colorWrite: false, depthTest: true, depthFunc: THREE27.AlwaysDepth, depthWrite: true, side: THREE27.DoubleSide, ...o });
+  const depthOnly = (depth, o) => new THREE28.ShaderMaterial({ vertexShader: "void main() { gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }", fragmentShader: `void main() { gl_FragDepth = ${depth}; gl_FragColor = vec4(0.0); }`, colorWrite: false, depthTest: true, depthFunc: THREE28.AlwaysDepth, depthWrite: true, side: THREE28.DoubleSide, ...o });
   const nearest2 = depthOnly("0.0", {});
   const farthest = depthOnly("1.0", { transparent: true });
-  const real = new THREE27.MeshBasicMaterial({ colorWrite: false, transparent: true, side: THREE27.DoubleSide });
+  const real = new THREE28.MeshBasicMaterial({ colorWrite: false, transparent: true, side: THREE28.DoubleSide });
   const shutOut = [];
   for (const part of [floor, walls, lid, ...leaves]) {
     for (const [material, order] of [[nearest2, SHUT_ORDER], [farthest, CHAMBER_ORDER + 1.1], [real, CHAMBER_ORDER + 1.2]]) {
-      const pass = new THREE27.Mesh(part.geometry, material);
+      const pass = new THREE28.Mesh(part.geometry, material);
       pass.renderOrder = order;
       pass.frustumCulled = false;
       part.add(pass);
       shutOut.push(pass);
     }
   }
-  const group = new THREE27.Group();
+  const group = new THREE28.Group();
   group.add(clear, floor, rising, lid);
   let door = 0;
   let presence = 1;
@@ -15379,8 +15713,8 @@ function createCrossing(o) {
   let hold;
   let shut = null;
   const moves = () => o.motion?.() ?? true;
-  const at = new THREE27.Vector3();
-  const facing2 = new THREE27.Vector3();
+  const at = new THREE28.Vector3();
+  const facing2 = new THREE28.Vector3();
   const place = () => {
     chamber?.dispose();
     const made2 = createChamber(o.accent, o.textColor ? { textColor: o.textColor } : {});
@@ -15483,16 +15817,16 @@ function createCrossing(o) {
 }
 
 // packages/sdk/src/camera.ts
-import * as THREE28 from "three";
+import * as THREE29 from "three";
 function draw(renderer, scene, camera, opts) {
   const width = Math.round(opts.width ?? 1920);
   const height = Math.round(opts.height ?? 1080);
   const hidden = (opts.hide ?? []).filter((o) => o.visible);
   const xrWasEnabled = renderer.xr.enabled;
   const previousTarget = renderer.getRenderTarget();
-  const target = new THREE28.WebGLRenderTarget(width, height, { samples: 4 });
-  target.texture.colorSpace = THREE28.SRGBColorSpace;
-  const eye = new THREE28.PerspectiveCamera(camera.fov, width / height, camera.near, camera.far);
+  const target = new THREE29.WebGLRenderTarget(width, height, { samples: 4 });
+  target.texture.colorSpace = THREE29.SRGBColorSpace;
+  const eye = new THREE29.PerspectiveCamera(camera.fov, width / height, camera.near, camera.far);
   camera.updateWorldMatrix(true, false);
   camera.matrixWorld.decompose(eye.position, eye.quaternion, eye.scale);
   eye.updateMatrixWorld(true);
@@ -15530,17 +15864,17 @@ async function takePicture(renderer, scene, camera, opts = {}) {
 }
 async function takeSelfie(renderer, scene, head, look, opts = {}) {
   head.updateWorldMatrix(true, false);
-  const at = new THREE28.Vector3();
-  const facing2 = new THREE28.Quaternion();
-  head.matrixWorld.decompose(at, facing2, new THREE28.Vector3());
-  const ahead = new THREE28.Vector3(0, 0, -1).applyQuaternion(facing2).setY(0);
+  const at = new THREE29.Vector3();
+  const facing2 = new THREE29.Quaternion();
+  head.matrixWorld.decompose(at, facing2, new THREE29.Vector3());
+  const ahead = new THREE29.Vector3(0, 0, -1).applyQuaternion(facing2).setY(0);
   if (ahead.lengthSq() < 1e-6) ahead.set(0, 0, -1);
   ahead.normalize();
   const docent = opts.docent && await docentFile() ? createDocent(look) : null;
   let figure;
   if (docent) {
     docent.head.position.copy(at);
-    docent.head.quaternion.setFromEuler(new THREE28.Euler(0, Math.atan2(-ahead.x, -ahead.z), 0, "YXZ"));
+    docent.head.quaternion.setFromEuler(new THREE29.Euler(0, Math.atan2(-ahead.x, -ahead.z), 0, "YXZ"));
     const me = opts.docent;
     const hat = me.hat?.() ?? null;
     if (hat) docent.wear(hat, { still: () => true });
@@ -15557,7 +15891,7 @@ async function takeSelfie(renderer, scene, head, look, opts = {}) {
     figure = simple;
   }
   scene.add(figure.group);
-  const eye = new THREE28.PerspectiveCamera(58, 1, 0.05, head.far);
+  const eye = new THREE29.PerspectiveCamera(58, 1, 0.05, head.far);
   eye.position.copy(at).addScaledVector(ahead, opts.reach ?? 1.7);
   eye.position.y = at.y + 0.08;
   eye.lookAt(at.x, at.y - 0.22, at.z);
@@ -15723,8 +16057,8 @@ async function capturePanorama(renderer, scene, position, opts = {}) {
   const previousTarget = renderer.getRenderTarget();
   const autoClearWas = renderer.autoClear;
   const fog = scene.fog;
-  const faceTarget = new THREE29.WebGLRenderTarget(Math.min(2048, width / 2), Math.min(2048, width / 2), { type: THREE29.HalfFloatType });
-  const faceCamera = new THREE29.PerspectiveCamera(90, 1, 0.05, 700);
+  const faceTarget = new THREE30.WebGLRenderTarget(Math.min(2048, width / 2), Math.min(2048, width / 2), { type: THREE30.HalfFloatType });
+  const faceCamera = new THREE30.PerspectiveCamera(90, 1, 0.05, 700);
   faceCamera.position.copy(position);
   let painter = null;
   try {
@@ -15734,7 +16068,7 @@ async function capturePanorama(renderer, scene, position, opts = {}) {
     painter = paintPanorama(renderer, width);
     PANORAMA_VIEWS.forEach((view, i) => {
       faceCamera.up.fromArray(view.up);
-      faceCamera.lookAt(position.clone().add(new THREE29.Vector3().fromArray(view.forward)));
+      faceCamera.lookAt(position.clone().add(new THREE30.Vector3().fromArray(view.forward)));
       faceCamera.updateMatrixWorld(true);
       renderer.autoClear = true;
       renderer.setRenderTarget(faceTarget);
@@ -15753,12 +16087,12 @@ async function capturePanorama(renderer, scene, position, opts = {}) {
   }
 }
 function panoramaTexture(image) {
-  const texture = new THREE29.Texture(image);
-  texture.colorSpace = THREE29.SRGBColorSpace;
-  texture.wrapS = THREE29.RepeatWrapping;
+  const texture = new THREE30.Texture(image);
+  texture.colorSpace = THREE30.SRGBColorSpace;
+  texture.wrapS = THREE30.RepeatWrapping;
   texture.generateMipmaps = false;
-  texture.minFilter = THREE29.LinearFilter;
-  texture.magFilter = THREE29.LinearFilter;
+  texture.minFilter = THREE30.LinearFilter;
+  texture.magFilter = THREE30.LinearFilter;
   texture.needsUpdate = true;
   return texture;
 }
@@ -15770,8 +16104,8 @@ function ripplePortal(window2, at, strength = 1) {
   window2.updateWorldMatrix(true, false);
   const local2 = window2.worldToLocal(at.clone());
   const { min, max } = hold.box;
-  const u = THREE29.MathUtils.clamp((local2.x - min.x) / Math.max(1e-6, max.x - min.x), 0, 1);
-  const v = THREE29.MathUtils.clamp((local2.y - min.y) / Math.max(1e-6, max.y - min.y), 0, 1);
+  const u = THREE30.MathUtils.clamp((local2.x - min.x) / Math.max(1e-6, max.x - min.x), 0, 1);
+  const v = THREE30.MathUtils.clamp((local2.y - min.y) / Math.max(1e-6, max.y - min.y), 0, 1);
   const slots = hold.material.uniforms.ripples.value;
   slots[hold.next % PORTAL_WATER.ripples].set(u, v, hold.clock(), Math.max(0, Math.min(3, strength)));
   hold.next++;
@@ -15790,13 +16124,13 @@ function createPortalWindow(geometry, pano, opts = {}) {
     }
   };
   const motion = opts.motion ?? (() => !reduced());
-  const material = new THREE29.ShaderMaterial({
+  const material = new THREE30.ShaderMaterial({
     uniforms: {
       pano: { value: pano },
       mask: { value: opts.mask ?? null },
       useMask: { value: opts.mask ? 1 : 0 },
-      toLocal: { value: new THREE29.Matrix3() },
-      center: { value: new THREE29.Vector3() },
+      toLocal: { value: new THREE30.Matrix3() },
+      center: { value: new THREE30.Vector3() },
       reach: { value: Number.isFinite(reach) ? reach : 0 },
       flatPicture: { value: opts.picture === "flat" ? 1 : 0 },
       water: { value: water ? 1 : 0 },
@@ -15805,7 +16139,7 @@ function createPortalWindow(geometry, pano, opts = {}) {
       aspect: { value: aspect },
       rippleS: { value: PORTAL_WATER.rippleS },
       rippling: { value: 0 },
-      ripples: { value: Array.from({ length: PORTAL_WATER.ripples }, () => new THREE29.Vector4(0, 0, -1e4, 0)) }
+      ripples: { value: Array.from({ length: PORTAL_WATER.ripples }, () => new THREE30.Vector4(0, 0, -1e4, 0)) }
     },
     vertexShader: `varying vec3 vWorld; varying vec2 vUv;
       void main(){ vUv = uv; vec4 w = modelMatrix * vec4(position, 1.0); vWorld = w.xyz; gl_Position = projectionMatrix * viewMatrix * w; }`,
@@ -15877,10 +16211,10 @@ function createPortalWindow(geometry, pano, opts = {}) {
         gl_FragColor = vec4(colour, 1.0);
         #include <colorspace_fragment>
       }`,
-    side: THREE29.DoubleSide
+    side: THREE30.DoubleSide
   });
-  const mesh = new THREE29.Mesh(geometry, material);
-  const rotation = new THREE29.Matrix4();
+  const mesh = new THREE30.Mesh(geometry, material);
+  const rotation = new THREE30.Matrix4();
   const born = performance.now();
   const clock = () => (performance.now() - born) / 1e3;
   waters.set(mesh, { material, clock, box, next: 0 });
@@ -16095,6 +16429,8 @@ export {
   CASUAL_COMFORT,
   INTENSE_COMFORT,
   isIntense,
+  FRAME_GUARD_SAYS,
+  createFrameGuard,
   createXrInput,
   PANEL_LOOKS,
   PANEL_LIMITS,
