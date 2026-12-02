@@ -7,7 +7,7 @@
  * vendoring, so it can't be silently left out. (`nswp-sdk/bag` was, for a kit version: the release vendored without
  * it, and nothing said so.)
  */
-export const SDK_TAKEN = ["./three", "./home", "./ui", "./terminal", "./menu", "./menu-above", "./bag"];
+export const SDK_TAKEN = ["./three", "./home", "./ui", "./terminal", "./menu", "./menu-above", "./bag", "./keep-open"];
 export const SDK_LEFT = {
   // A world's own way in (portals, arrival). BitPortal isn't a world: what it uses of that comes with the others.
   ".": "the world's own entry, which this site doesn't use by itself",

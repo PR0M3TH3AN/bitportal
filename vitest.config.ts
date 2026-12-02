@@ -14,6 +14,7 @@ export default defineConfig({
       "nswp-sdk/menu": at("./vendor/nswp/sdk/menu.js"),
       "nswp-sdk/menu-above": at("./vendor/nswp/sdk/menu-above.js"),
       "nswp-sdk/bag": at("./vendor/nswp/sdk/bag-entry.js"),
+      "nswp-sdk/keep-open": at("./vendor/nswp/sdk/keep-open.js"),
       // BitGate's readers, vendored for the operator's shadow comparison (scripts/shadow/); nothing BitPortal ships uses them.
       "@bitgate/core": at("./vendor/bitgate/core.js"),
       "@bitgate/nostr": at("./vendor/bitgate/nostr.js"),
