@@ -12,8 +12,9 @@
  * Adding a button, a section, or a whole new kind of control later means
  * adding to this list. Nothing about either renderer has to change.
  */
-import { type MenuFileKind } from "@nswp/core";
-import { type Means, type MeaningSaid } from "../means.js";
+import { type MenuFileKind, type Meaning } from "@nswp/core";
+import { type Means, type MeaningSaid, type MeantThing } from "../means.js";
+import { type PlaceOffer, type PlaceOffered } from "../offer.js";
 import { type ChatView, type UiChat } from "./chat.js";
 import { type FeedView, type UiFeed } from "./feed.js";
 import { type LettersView, type UiLetters } from "./letters.js";
@@ -392,6 +393,19 @@ export interface Controls {
      * Never a key. Put away with `done`.
      */
     means(list: readonly MeaningSaid[]): Means;
+    /**
+     * The place offers more than walking about, and the visitor takes it or not (offer.ts): a stick and buttons on a
+     * touch screen (`pad`), the intense way at a casual desk (`intense`). One line of the world's own (`says`) is said
+     * once a visit; the rows are the kit's. Nothing is offered in a headset. Put away with `done` as the place is left.
+     */
+    offer(o: PlaceOffer): PlaceOffered;
+    /**
+     * The things a click or a tap means something on now (`MeaningSaid.things`), for whoever draws the place: on a
+     * casual desk and a phone, a press on one is `meanOn` its meaning, on it.
+     */
+    meantThings(): MeantThing[];
+    /** A click or a tap on a thing a world said a meaning of: the world is told it, with the thing. */
+    meanOn(meaning: Meaning, thing: unknown): void;
     /** What the people in the room write to each other (ui/chat.ts). The room fills it; every renderer draws it. */
     readonly chat: UiChat;
     /** The visitor's own public posts (ui/feed.ts). The room fills it once something signs for them; every renderer draws it. */

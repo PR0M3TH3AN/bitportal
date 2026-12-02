@@ -38,7 +38,7 @@ import {
   MARK,
   SHEET_LOOK,
   paintMark
-} from "./shared-P62UFYTM.js";
+} from "./shared-QJLQGGQ7.js";
 import {
   RUN,
   addDeskControls,
@@ -52,7 +52,7 @@ import {
   setAimScale,
   showsModels,
   watchFov
-} from "./shared-WGHUVZMN.js";
+} from "./shared-CSA4JHXZ.js";
 import {
   FEED_LIMITS,
   createHeldButton,
@@ -65,7 +65,7 @@ import {
   showsChat,
   showsPictures,
   wrapWords
-} from "./shared-UEFSDRQC.js";
+} from "./shared-WGJAXLE3.js";
 import {
   ITEM_BUDGET,
   addBagControls,
@@ -4059,7 +4059,8 @@ function createSheetMenu(controls, opts) {
       d.hollow = forward ? d.aimed : null;
       d.barHollow = forward ? d.barAimed : null;
       const before = [d.sheet.width, d.sheet.height, d.bar.width, d.bar.height].join();
-      if (d.paint()) {
+      const repainted = d.paint();
+      if (repainted) {
         upload(sheet, d.sheet);
         if (d.barLayout?.keys.length) upload(bar, d.bar);
         void before;
@@ -4071,6 +4072,8 @@ function createSheetMenu(controls, opts) {
         pieceFor = wantPiece;
         lift = 0;
         piece.visible = !!wantPiece && makePiece(wantPiece);
+      } else if (wantPiece && repainted) {
+        piece.visible = makePiece(wantPiece);
       }
     },
     pick(raycaster) {
@@ -12556,6 +12559,7 @@ function strikeOf(from, to, dt, hit) {
 }
 
 // packages/sdk/src/frame-guard.ts
+var WORLD_PART_STOPPED = "Part of this world stopped working. The menu and the way out still work.";
 var FRAME_GUARD_SAYS = 20;
 function createFrameGuard(what, say = (w, e) => console.error(w, e)) {
   const said = /* @__PURE__ */ new Set();
@@ -13094,6 +13098,97 @@ function createXrInput(opts) {
         s.model.metal.dispose();
       }
       jointShape.dispose();
+    }
+  };
+}
+
+// packages/sdk/src/world-play.ts
+var WORLD_BODIES_MOST = 32;
+var PERSON_KEY = /^[0-9a-f]{64}$/i;
+function worldPlay(play, o) {
+  const get = () => typeof play === "function" ? play() : play;
+  const fns = /* @__PURE__ */ new Set();
+  const holding = /* @__PURE__ */ new Map();
+  const places = /* @__PURE__ */ new Set();
+  const calls = /* @__PURE__ */ new Map();
+  const bodies = /* @__PURE__ */ new Set();
+  let warned = false;
+  const hear = (l) => {
+    const onBody = bodies.has(l.on);
+    const kind = l.on === "world" ? "world" : onBody ? "body" : "person";
+    if (kind === "person" && l.how !== "said") return;
+    const me = o.me?.() ?? null;
+    const mine = !bodies.has(l.by) && (l.by === "" || me !== null && l.by === me);
+    const out = { by: l.by, mine, item: l.item, name: l.name, id: l.id, at: [l.at[0], l.at[1], l.at[2]], on: kind, who: kind === "world" ? null : l.on, object: kind === "person" ? null : l.object, part: kind === "world" ? null : l.part, how: l.how };
+    for (const fn of [...fns]) {
+      try {
+        fn(out);
+      } catch (error) {
+        console.error("[nswp] play: a world's onLanded threw:", error);
+      }
+    }
+  };
+  if (typeof play === "function") o.listen?.(hear);
+  else play.on("landed", hear);
+  return {
+    onLanded(fn) {
+      fns.add(fn);
+      return () => void fns.delete(fn);
+    },
+    supply(name, s, body) {
+      get()?.supply(name, s, body);
+    },
+    refill(name, n, body) {
+      get()?.refill(name, n, body);
+    },
+    sentBy(key) {
+      return get()?.sentBy(key) ?? 0;
+    },
+    async bodyHolds(body, item) {
+      const p = get();
+      if (!p || !body || typeof body.id !== "string" || !body.id) return null;
+      if (PERSON_KEY.test(body.id)) {
+        if (!warned) {
+          warned = true;
+          console.warn(`[nswp] play: a body's id may not look like a person's key (64 hex characters): "${body.id.slice(0, 12)}\u2026" was refused.`);
+        }
+        return null;
+      }
+      const id = body.id;
+      bodies.add(id);
+      const n = (calls.get(id) ?? 0) + 1;
+      calls.set(id, n);
+      const newest = () => calls.get(id) === n;
+      const at = { id, head: body.head, ...body.eye ? { eye: body.eye } : {} };
+      if (!item) {
+        p.bodyHolds({ ...at, held: null }, null);
+        holding.get(id)?.removeFromParent();
+        holding.delete(id);
+        places.delete(id);
+        return null;
+      }
+      if (!places.has(id)) {
+        if (places.size >= WORLD_BODIES_MOST) return null;
+        places.add(id);
+      }
+      const refused = () => {
+        if (newest() && !holding.has(id)) places.delete(id);
+        return null;
+      };
+      const described = await o.items.describe(item).catch(() => null);
+      if (!newest()) return null;
+      if (!described) return refused();
+      const model = await o.items.model(described).catch(() => null);
+      if (!newest()) return null;
+      if (!model) return refused();
+      holding.get(id)?.removeFromParent();
+      body.hand.add(model);
+      holding.set(id, model);
+      p.bodyHolds({ ...at, held: model }, described);
+      return model;
+    },
+    sendFor(id, s) {
+      return get()?.sendFor(id, s) ?? false;
     }
   };
 }
@@ -16429,9 +16524,12 @@ export {
   CASUAL_COMFORT,
   INTENSE_COMFORT,
   isIntense,
+  WORLD_PART_STOPPED,
   FRAME_GUARD_SAYS,
   createFrameGuard,
   createXrInput,
+  WORLD_BODIES_MOST,
+  worldPlay,
   PANEL_LOOKS,
   PANEL_LIMITS,
   LIBRARY_LIMITS,

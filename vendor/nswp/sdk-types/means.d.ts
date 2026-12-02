@@ -10,6 +10,10 @@
  *   means.mean("fire", true);      // the same as the press, said by code: an agent's, a world's
  *   means.done();                  // put away as the place is left
  *
+ *   // On a casual desk and a phone a click or a tap on a thing means it, on that thing (`things`): far off, the
+ *   // visitor walks there first. A world says which things; the kit tells it which one.
+ *   controls.means([{ meaning: "take", says: "Take the ball", things: [ball] }]).on("take", (_, thing) => …);
+ *
  * Keys are heard only while a meaning that takes them is meant, never while the visitor writes or their menu is up,
  * and Escape is never one. The number row is the bar's (1 to 6) unless `choose` is meant; then it chooses, and the
  * bar's keys wait until it isn't.
@@ -21,11 +25,36 @@ export type MeantValue = boolean | number;
 export interface MeaningSaid {
     meaning: Meaning;
     says?: string;
+    /**
+     * The things in the world it is meant on, where a click or a tap is how it is given (a casual desk, a phone): a
+     * press on one of them means it, and its listener is told which. A world's own objects; the kit only compares them.
+     * At most `MEANT_THINGS_MOST` for each meaning said: past it, the rest give nothing, and the console says so once.
+     */
+    things?: readonly unknown[];
+}
+/** The meanings given by a click or a tap on a thing (the table's "Click" on a casual desk, "Tap" on a phone). */
+export declare const CLICKED_MEANINGS: readonly Meaning[];
+/**
+ * How near a thing must be, in metres along the floor, for a click or a tap on it to mean it at once: further off,
+ * the visitor walks there first (a step or two short of it), and it is meant if they got there. `fire` reaches
+ * anything in view.
+ */
+export declare const MEAN_REACH = 2;
+/**
+ * The most things one meaning may be said of (`MeaningSaid.things`). Every pointer move over the place looks at each
+ * of them: a few hundred is a lot, and a world with more names them a room at a time, with a `means` for each.
+ */
+export declare const MEANT_THINGS_MOST = 200;
+/** A thing a click or a tap means something on, now: the first meaning said for it, in the world's order. */
+export interface MeantThing {
+    meaning: Meaning;
+    says?: string;
+    thing: unknown;
 }
 /** The meanings a world said, while they apply. */
 export interface Means {
     /** Be told of a meaning: what it is told (`MeantValue`). Returns how to stop. */
-    on(meaning: Meaning, fn: (value: MeantValue) => void): () => void;
+    on(meaning: Meaning, fn: (value: MeantValue, thing?: unknown) => void): () => void;
     /** A hold's state now (pressed down and not let up), or an amount's being other than nought. */
     is(meaning: Meaning): boolean;
     /** Mean it from code, as a press does: a world's own, an agent's. A hold is `true` then `false`. */
@@ -39,6 +68,10 @@ interface Hub {
     means(list: readonly MeaningSaid[]): Means;
     /** Every meaning meant now, by any world's means. */
     meant(): Meaning[];
+    /** Every thing a click or a tap means something on now, each once. */
+    things(): MeantThing[];
+    /** A click or a tap on a thing: its meaning is told to whoever said it of that thing, with the thing. */
+    meanOn(meaning: Meaning, thing: unknown): void;
 }
 /**
  * The controls' one keeper of meanings. `way` is how the visitor plays now; `pauseBar` stops and starts the bar's

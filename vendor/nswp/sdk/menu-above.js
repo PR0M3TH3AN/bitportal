@@ -3,12 +3,13 @@ import {
 } from "./shared-EGXGKKYY.js";
 import {
   visitorsOwnRow
-} from "./shared-WGHUVZMN.js";
+} from "./shared-CSA4JHXZ.js";
 import {
   KIT_QUESTION_TABS,
+  OFFER_ROW,
   SUMMON_KEY,
   loadPicture
-} from "./shared-UEFSDRQC.js";
+} from "./shared-WGJAXLE3.js";
 import {
   changeSettings,
   currentSettings,
@@ -233,14 +234,14 @@ function describeWorld(view, state = {}, help = "", own = false) {
       // Not the way home, and not a switch that changes one of the visitor's travelling settings: those are the
       // client's own rows, which it draws itself inside this tab.
       // Not the visitor's own rows, and not a bar that is moved along: no word of these carries one.
-      rows: s.items.filter((i) => !(s.id === "travel" && !own && VISITORS_ROWS.includes(i.id)) && !kits(i.id) && i.kind !== "slider").map((i) => rowOf(i, onBar.has(i.id)))
+      rows: s.items.filter((i) => !(s.id === "travel" && !own && VISITORS_ROWS.includes(i.id)) && !kits(i.id) && i.kind !== "slider").map((i) => rowOf(i, onBar.has(i.id) && !i.id.startsWith(OFFER_ROW)))
     })).filter((s) => s.rows.length > 0 || s.card || s.id === "help" && about),
     // What is in the visitor's hand does on a press ("Fire", "Reload"): the keys that lead the world's own bar. They
     // stand in the Bag, the visitor's own tab, which is never said upward: so they go up as rows of no tab, and lead
     // the client's bar as they lead the world's (core `MenuWorld.hand`). None on a touch screen, where the world
     // draws them under the thumb.
     ...(() => {
-      const hand = view.hotbar.filter((i) => i.lead && i.kind === "button").slice(0, MENU_LIMITS.hand);
+      const hand = view.hotbar.filter((i) => i.lead && i.kind === "button" && !i.id.startsWith(OFFER_ROW)).slice(0, MENU_LIMITS.hand);
       return hand.length ? { hand: hand.map((i) => rowOf(i, false)) } : {};
     })()
   };

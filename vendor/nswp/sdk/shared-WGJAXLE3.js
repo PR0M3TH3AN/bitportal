@@ -177,6 +177,9 @@ function loadPictureDots(address, width, height) {
 
 // packages/sdk/src/means.ts
 import { CHOOSE_KEYS, isMeaning, MEANINGS, meaningsOfKey } from "@nswp/core";
+var CLICKED_MEANINGS = ["use", "interact", "take", "let-go", "fire", "strike", "choose"];
+var MEAN_REACH = 2;
+var MEANT_THINGS_MOST = 200;
 function createMeansHub(o) {
   const sets = /* @__PURE__ */ new Set();
   const meant = () => [...new Set([...sets].flatMap((s) => s.said.map((m) => m.meaning)))];
@@ -245,10 +248,47 @@ function createMeansHub(o) {
       o.pauseBar(choosing);
     }
   };
+  let saidTooMany = false;
+  const thingsOf = (m) => {
+    const all = [...m.things ?? []];
+    if (all.length > MEANT_THINGS_MOST && !saidTooMany) {
+      saidTooMany = true;
+      console.warn(`[nswp] means: "${m.meaning}" was said of ${all.length} things; the first ${MEANT_THINGS_MOST} are taken, and a click on the rest gives nothing.`);
+    }
+    return all.slice(0, MEANT_THINGS_MOST);
+  };
   return {
     meant,
+    things() {
+      const out = [];
+      const seen = /* @__PURE__ */ new Set();
+      for (const s of sets)
+        for (const m of s.said) {
+          if (!m.things || !CLICKED_MEANINGS.includes(m.meaning)) continue;
+          for (const thing of m.things) {
+            if (thing == null || seen.has(thing)) continue;
+            seen.add(thing);
+            out.push({ meaning: m.meaning, ...m.says ? { says: m.says } : {}, thing });
+          }
+        }
+      return out;
+    },
+    meanOn(meaning, thing) {
+      if (!isMeaning(meaning) || !CLICKED_MEANINGS.includes(meaning)) return;
+      for (const s of [...sets]) {
+        if (!s.said.some((m) => m.meaning === meaning && m.things?.includes(thing))) continue;
+        const values = MEANINGS[meaning] === "hold" ? [true, false] : [true];
+        for (const value of values)
+          for (const fn of [...s.fns.get(meaning) ?? []]) {
+            try {
+              fn(value, thing);
+            } catch {
+            }
+          }
+      }
+    },
     means(list) {
-      const said = (Array.isArray(list) ? list : []).filter((m) => m && isMeaning(m.meaning)).map((m) => ({ meaning: m.meaning, ...typeof m.says === "string" && m.says ? { says: m.says.slice(0, 60) } : {} }));
+      const said = (Array.isArray(list) ? list : []).filter((m) => m && isMeaning(m.meaning)).map((m) => ({ meaning: m.meaning, ...typeof m.says === "string" && m.says ? { says: m.says.slice(0, 60) } : {}, ...Array.isArray(m.things) && m.things.length ? { things: thingsOf(m) } : {} }));
       const set = { said, fns: /* @__PURE__ */ new Map(), held: /* @__PURE__ */ new Map() };
       sets.add(set);
       tend();
@@ -279,6 +319,125 @@ function createMeansHub(o) {
         }
       };
     }
+  };
+}
+
+// packages/sdk/src/offer.ts
+var OFFER_WORDS = { pad: "Show game controls", padShort: "Controls", intense: "Play the intense way", notNow: "Not now" };
+var wordsOf = (kind) => kind === "pad" ? { label: OFFER_WORDS.pad, short: OFFER_WORDS.padShort } : { label: OFFER_WORDS.intense, short: OFFER_WORDS.intense };
+var OFFER_ROW = "offer-";
+var OFFER_WAITS_MS = 2e3;
+var OFFER_AFTER_TABS = ["how-you-move-desk", "how-you-move", "bl-asks"];
+function createOffers(host, now = () => Date.now()) {
+  const startedAt = now();
+  const queue = [];
+  const said = /* @__PURE__ */ new Set();
+  const declined = /* @__PURE__ */ new Set();
+  let next = 1;
+  let timer = null;
+  let stopWatching = null;
+  const ids = (e) => ({ show: `${OFFER_ROW}${e.n}-show`, notNow: `${OFFER_ROW}${e.n}-not-now` });
+  const answer = (e, taken) => {
+    e.taken = taken;
+    for (const fn of [...e.fns]) {
+      try {
+        fn(taken);
+      } catch {
+      }
+    }
+  };
+  const take = (e) => {
+    if (e.kind === "intense" && host.moving() === "casual" && !host.run("fps")) return;
+    const id = ids(e);
+    host.remove(id.show);
+    host.remove(id.notNow);
+    if (e.kind) declined.delete(e.kind);
+    answer(e, true);
+    settle(e);
+  };
+  const askRow = (e) => host.add({ id: ids(e).show, section: "moving", icon: "play", label: wordsOf(e.kind ?? "pad").label, act: () => take(e) });
+  const decline = (e) => {
+    host.remove(ids(e).notNow);
+    askRow(e);
+    if (e.kind) declined.add(e.kind);
+    answer(e, false);
+    settle(e);
+  };
+  const settle = (e) => {
+    const i = queue.indexOf(e);
+    if (i >= 0 && (e.gone || e.taken !== null)) queue.splice(i, 1);
+    tend();
+  };
+  const show = (e) => {
+    e.up = true;
+    const id = ids(e);
+    const words = wordsOf(e.kind);
+    host.add(
+      // In Moving, and leading the bar where the kit draws the menu (menu-above.ts never says it upward as the bar's).
+      { id: id.show, section: "moving", icon: "play", tone: "primary", hotbar: true, lead: true, label: words.label, short: words.short, act: () => take(e) },
+      { id: id.notNow, section: "moving", icon: "close", label: OFFER_WORDS.notNow, act: () => decline(e) }
+    );
+    const key = `${e.kind}
+${e.o.says}`;
+    if (!said.has(key)) {
+      said.add(key);
+      host.say(e.o.says);
+    }
+  };
+  const askingFirst = () => now() - startedAt < OFFER_WAITS_MS || host.showing().some((t) => OFFER_AFTER_TABS.includes(t));
+  const tend = () => {
+    const first = queue[0];
+    if (first && !first.up && !askingFirst()) show(first);
+    const waiting = queue.length > 0 && !queue[0].up;
+    if (waiting && !stopWatching) stopWatching = host.subscribe(() => tend());
+    if (!waiting && stopWatching) {
+      stopWatching();
+      stopWatching = null;
+    }
+    if (waiting && !timer && now() - startedAt < OFFER_WAITS_MS) {
+      timer = setTimeout(() => {
+        timer = null;
+        tend();
+      }, OFFER_WAITS_MS - (now() - startedAt) + 10);
+    }
+  };
+  return (o) => {
+    const e = { n: next++, o: { ...o, says: String(o?.says ?? "").slice(0, 200) }, kind: null, taken: null, up: false, gone: false, fns: /* @__PURE__ */ new Set() };
+    const way = host.moving();
+    e.kind = way === "touch" && o?.pad ? "pad" : way === "casual" && o?.intense ? "intense" : null;
+    const made = {
+      get taken() {
+        return e.taken;
+      },
+      onAnswer(fn) {
+        e.fns.add(fn);
+        return () => void e.fns.delete(fn);
+      },
+      done() {
+        if (e.gone) return;
+        e.gone = true;
+        const id = ids(e);
+        host.remove(id.show);
+        host.remove(id.notNow);
+        if (e.taken === null) answer(e, false);
+        settle(e);
+      }
+    };
+    if (!e.kind) {
+      const taken = way === "intense" && !!o?.intense;
+      queueMicrotask(() => !e.gone && answer(e, taken));
+      e.taken = taken;
+      return made;
+    }
+    if (declined.has(e.kind)) {
+      askRow(e);
+      e.taken = false;
+      queueMicrotask(() => !e.gone && answer(e, false));
+      return made;
+    }
+    queue.push(e);
+    tend();
+    return made;
   };
 }
 
@@ -762,6 +921,7 @@ function createControls(opts) {
     if (i === -1) sections.push({ ...s });
     else sections[i] = { ...sections[i], ...s };
   }
+  let offers = null;
   const controls = {
     get theme() {
       return theme;
@@ -899,8 +1059,26 @@ function createControls(opts) {
       listeners.add(fn);
       return () => listeners.delete(fn);
     },
+    offer(o) {
+      offers ??= createOffers({
+        add: (...a) => controls.add(...a),
+        remove: (id) => controls.remove(id),
+        say: (text) => controls.say(text),
+        run: (id) => controls.run(id),
+        moving: () => movingAs,
+        showing: () => controls.view().sections.map((x) => x.id),
+        subscribe: (fn) => controls.subscribe(fn)
+      });
+      return offers(o);
+    },
     means(list) {
       return meansHub.means(list);
+    },
+    meantThings() {
+      return meansHub.things();
+    },
+    meanOn(meaning, thing) {
+      meansHub.meanOn(meaning, thing);
     },
     signal(name) {
       if (name === "menuOpen") menuUp = true;
@@ -1035,6 +1213,11 @@ export {
   onPicturesChange,
   loadPicture,
   loadPictureDots,
+  CLICKED_MEANINGS,
+  MEAN_REACH,
+  MEANT_THINGS_MOST,
+  OFFER_WORDS,
+  OFFER_ROW,
   CHAT_KEY,
   showsChat,
   setShowsChat,

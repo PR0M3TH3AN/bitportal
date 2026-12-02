@@ -169,9 +169,11 @@ npm run check:live -- https://your-world.example/
 ```
 
 It ends with `Verified world.` when the site's own file vouches for the key
-that announced it. Before the site is up, or before it is announced, it ends
-with `Problems found.` and says which: that is expected, not a mistake. Try it on the starter world to see what good looks like:
-`npm run check:live -- https://starter.bitblocks.network/`.
+that announced it. Before the site is up, it ends with `Problems found.` and
+says which. Once it is up and before it is announced, it ends with
+`Reachable, but not verified.`, since nothing has announced it yet. Both are
+expected, not mistakes. Try it on the starter world to see what good looks
+like: `npm run check:live -- https://starter.bitblocks.network/`.
 
 ### 6. Announce it
 
@@ -186,7 +188,8 @@ relays it would send to, and stops. Sending is a separate, deliberate step,
 `npm run announce -- --yes`, which **publishes to public relays, for good**:
 a published note can be replaced by a newer one, never taken back. Nothing in
 `announce` checks that the world is online, so be sure first: `check:live`
-on its address ends with `Verified world.` once it is up. An agent asks its
+on its address ends with `Reachable, but not verified.` once it is up. It
+says `Verified world.` only after the first announcement. An agent asks its
 person before running it, saying what will be sent and where.
 
 After changing `world.json` or `home.json`: sign, check, upload, announce
@@ -210,6 +213,9 @@ door only where its announcement says so.
 | What every world owes a visitor | [protocol/09-what-a-world-owes.md](https://github.com/PR0M3TH3AN/Nostr-Spatial-Web-Protocol--NSWP-/blob/main/protocol/09-what-a-world-owes.md) |
 | What is required, what comes ready-made, what you may replace | [docs/integrating.md](https://github.com/PR0M3TH3AN/Nostr-Spatial-Web-Protocol--NSWP-/blob/main/docs/integrating.md) |
 | The menu and controls every world shares | [docs/controls-kit.md](https://github.com/PR0M3TH3AN/Nostr-Spatial-Web-Protocol--NSWP-/blob/main/docs/controls-kit.md) |
+| A world played the same in a headset, at a desk and on a phone | [docs/controls-in-every-mode.md](https://github.com/PR0M3TH3AN/Nostr-Spatial-Web-Protocol--NSWP-/blob/main/docs/controls-in-every-mode.md) |
+| Making an item visitors carry from world to world | [docs/making-an-item.md](https://github.com/PR0M3TH3AN/Nostr-Spatial-Web-Protocol--NSWP-/blob/main/docs/making-an-item.md) |
+| A game with the items visitors carry | [docs/a-game-with-items.md](https://github.com/PR0M3TH3AN/Nostr-Spatial-Web-Protocol--NSWP-/blob/main/docs/a-game-with-items.md) |
 | Running worlds on your own machine, phone and headset | [docs/local-server.md](https://github.com/PR0M3TH3AN/Nostr-Spatial-Web-Protocol--NSWP-/blob/main/docs/local-server.md) |
 | Keeping a world up to date with the kit | [docs/keeping-up.md](https://github.com/PR0M3TH3AN/Nostr-Spatial-Web-Protocol--NSWP-/blob/main/docs/keeping-up.md) |
 | Why it is built this way | [spec.md](https://github.com/PR0M3TH3AN/Nostr-Spatial-Web-Protocol--NSWP-/blob/main/spec.md) |

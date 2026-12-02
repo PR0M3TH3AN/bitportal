@@ -1,7 +1,7 @@
 import {
   DEFAULT_THEME,
   rgb
-} from "./shared-UEFSDRQC.js";
+} from "./shared-WGJAXLE3.js";
 
 // packages/sdk/src/ui/icons.ts
 var ICONS = {
