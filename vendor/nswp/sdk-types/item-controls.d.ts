@@ -16,7 +16,8 @@
  *   is still how they walk. So an item that reloads on a press when it is empty is reloaded by a click.
  * - **At a desk in the intense way of moving,** the mouse button is the first press, since the pointer is the
  *   view's there, and the other mouse button, held, aims along the item's sight where it has one. R is the second
- *   press, in either way of moving.
+ *   press, in either way of moving. Which buttons and which key are the one table's (core `MEANING_TABLE`), as
+ *   every world's are.
  * - **In a headset,** the trigger of the hand that holds it is the first press (`trigger`, which the world calls
  *   from its own handling of a trigger, after anything of its console that the hand was pointing at).
  *

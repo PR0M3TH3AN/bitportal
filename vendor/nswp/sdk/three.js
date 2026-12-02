@@ -7,6 +7,7 @@ import {
   DOOR_SPACING,
   GATE_TIMES,
   HELD_CLOSED,
+  HELD_HOLD,
   HELD_ONE_HAND,
   INTENSE_COMFORT,
   JUMP_GRAVITY,
@@ -107,7 +108,7 @@ import {
   worldSaves,
   worldSigner,
   youCard
-} from "./shared-JBBTBH3D.js";
+} from "./shared-URJ3DEAA.js";
 import {
   addDoorControls,
   vouchedWords
@@ -127,7 +128,7 @@ import {
   createSounds,
   saveFile
 } from "./shared-HDC3AHIF.js";
-import "./shared-46FLWNJI.js";
+import "./shared-JCNNE3KG.js";
 import {
   DOUBLE_TAP,
   DRAG_LOOK,
@@ -163,7 +164,7 @@ import {
   strideOf,
   visitorFov,
   watchFov
-} from "./shared-PDSQRHLN.js";
+} from "./shared-O7VTDG6L.js";
 import {
   PICTURE_LIMITS,
   createControls,
@@ -172,7 +173,7 @@ import {
   onPicturesChange,
   setShowsPictures,
   showsPictures
-} from "./shared-NAPM2ZDK.js";
+} from "./shared-QTBP2FKK.js";
 import {
   FROM_YOUR_PHONE,
   ITEM_BUDGET,
@@ -233,6 +234,7 @@ export {
   FROM_YOUR_PHONE,
   GATE_TIMES,
   HELD_CLOSED,
+  HELD_HOLD,
   HELD_ONE_HAND,
   INTENSE_COMFORT,
   ITEM_BUDGET,

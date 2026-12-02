@@ -3,7 +3,8 @@
  * a HUD on a flat screen. The headset console that draws the same list is
  * `createConsole` in `nswp-sdk/three`.
  */
-export { createControls, type Controls, type ControlsOptions, type UiAction, type UiCard, type UiSection, type UiView, type UiItemView, type UiSectionView, type Presence, type Corner, type UiKeys } from "./ui/model.js";
+export { type Means, type MeaningSaid, type MeantValue } from "./means.js";
+export { createControls, type Controls, type ControlsCover, type ControlsMoving, type ControlsOptions, type UiAction, type UiCard, type UiSection, type UiView, type UiItemView, type UiSectionView, type Presence, type Corner, type UiKeys } from "./ui/model.js";
 export { mountHud, mountMenu, type Hud } from "./ui/hud.js";
 export { signInHere } from "./ui/sign-in-here.js";
 export { portHere, type WorldPort } from "./ui/port.js";

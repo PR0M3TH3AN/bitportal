@@ -26,6 +26,7 @@
 import * as THREE from "three";
 import { type Comfort, type Handedness, type PadState } from "./actions.js";
 import { MOVE_QUESTION } from "./comfort-controls.js";
+import { type HandThrow } from "./throw.js";
 export { MOVE_QUESTION };
 import type { Controls } from "./ui/model.js";
 export interface GrabOptions {
@@ -35,10 +36,15 @@ export interface GrabOptions {
     far?: boolean;
     /** Taken from a distance, does it come to the hand? False keeps it at arm's length and moves it from there: right for something large. Default true. */
     pull?: boolean;
-    /** When let go: stay where it is put, or go back to where it was. Default "stay". */
-    release?: "stay" | "return";
+    /**
+     * When let go: stay where it is put, go back to where it was, or fly as thrown: with the hand's own speed and way
+     * over its last tenth of a second, turning as the wrist turned, and falling, until it comes to rest on the floor
+     * (throw.ts; no help at all). Default "stay".
+     */
+    release?: "stay" | "return" | "throw";
     onGrab?: (slot: number) => void;
-    onRelease?: (slot: number) => void;
+    /** Let go, and how it was thrown (`handThrow`): nought from a still hand. A world's own game may fly it itself. */
+    onRelease?: (slot: number, thrown: HandThrow) => void;
 }
 export interface XrInputOptions {
     renderer: THREE.WebGLRenderer;
@@ -135,6 +141,11 @@ export interface XrInput {
     claimed(slot: number): boolean;
     /** A short buzz in the hand, where the controller can. Strength 0 to 1, length in milliseconds. */
     pulse(slot: number, strength?: number, ms?: number): void;
+    /** The last thing let go, and how it was thrown: for a trial, and a world that wants to know. Null before any. */
+    readonly lastThrow: {
+        slot: number;
+        thrown: HandThrow;
+    } | null;
     info(): XrInputInfo;
     dispose(): void;
 }

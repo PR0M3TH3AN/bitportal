@@ -3,12 +3,12 @@ import {
 } from "./shared-EGXGKKYY.js";
 import {
   visitorsOwnRow
-} from "./shared-PDSQRHLN.js";
+} from "./shared-O7VTDG6L.js";
 import {
   KIT_QUESTION_TABS,
   SUMMON_KEY,
   loadPicture
-} from "./shared-NAPM2ZDK.js";
+} from "./shared-QTBP2FKK.js";
 import {
   changeSettings,
   currentSettings,
@@ -72,12 +72,40 @@ function keepMenu(controls, above, mount) {
     );
     return ownComing;
   };
-  const stopView = controls.subscribe(chatIfNeeded);
+  let coverSoon = null;
+  const coverNow = () => {
+    const none = { top: 0, bottom: 0, left: 0, right: 0 };
+    if (hidden) return none;
+    const by = own ?? above.menu;
+    try {
+      return typeof by?.cover === "function" ? by.cover() : none;
+    } catch {
+      return none;
+    }
+  };
+  const tellCover = () => {
+    if (gone || coverSoon) return;
+    coverSoon = setTimeout(() => {
+      coverSoon = null;
+      if (!gone) controls.setCover(coverNow());
+    }, 60);
+  };
+  const onWindow = () => tellCover();
+  if (typeof addEventListener === "function") addEventListener("resize", onWindow);
+  const viewport = typeof visualViewport === "undefined" ? null : visualViewport;
+  viewport?.addEventListener("resize", onWindow);
+  const stopView = controls.subscribe(() => {
+    chatIfNeeded();
+    tellCover();
+  });
   const stopSignals = controls.onSignal((name) => {
     if ((name === "chatOpen" || name === "feedOpen") && above.has && above.menu.open) above.menu.setOpen(false);
   });
-  const stopChange = above.onChange(() => void settle());
-  const ready = above.ready.then(() => settle());
+  const stopChange = above.onChange(() => {
+    void settle().then(tellCover);
+    tellCover();
+  });
+  const ready = above.ready.then(() => settle()).then(() => tellCover());
   return {
     get open() {
       return own ? own.open : above.menu.open;
@@ -90,11 +118,9 @@ function keepMenu(controls, above, mount) {
       hidden = next;
       own?.setHidden(next);
       chatPane?.setHidden(next);
+      tellCover();
     },
-    cover() {
-      if (hidden) return { top: 0, bottom: 0, left: 0, right: 0 };
-      return own ? own.cover() : above.menu.cover();
-    },
+    cover: coverNow,
     bounds() {
       if (hidden) return [];
       return own ? own.bounds() : [...above.menu.bounds(), ...chatPane ? chatPane.bounds() : []];
@@ -108,6 +134,9 @@ function keepMenu(controls, above, mount) {
     ready,
     remove() {
       gone = true;
+      if (coverSoon) clearTimeout(coverSoon);
+      if (typeof removeEventListener === "function") removeEventListener("resize", onWindow);
+      viewport?.removeEventListener("resize", onWindow);
       stopView();
       stopSignals();
       stopChange();

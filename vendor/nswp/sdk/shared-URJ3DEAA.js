@@ -38,7 +38,7 @@ import {
   MARK,
   SHEET_LOOK,
   paintMark
-} from "./shared-46FLWNJI.js";
+} from "./shared-JCNNE3KG.js";
 import {
   RUN,
   addDeskControls,
@@ -52,7 +52,7 @@ import {
   setAimScale,
   showsModels,
   watchFov
-} from "./shared-PDSQRHLN.js";
+} from "./shared-O7VTDG6L.js";
 import {
   FEED_LIMITS,
   createHeldButton,
@@ -64,7 +64,7 @@ import {
   showsChat,
   showsPictures,
   wrapWords
-} from "./shared-NAPM2ZDK.js";
+} from "./shared-QTBP2FKK.js";
 import {
   ITEM_BUDGET,
   addBagControls,
@@ -7268,6 +7268,70 @@ function heldModelOn(grip) {
   return group?.userData.nswpHeldModel ?? null;
 }
 
+// packages/sdk/src/held-view.ts
+var HELD_HOLD = {
+  across: 0.72,
+  down: 0.9,
+  depth: 0.38,
+  widest: 0.3,
+  tallest: 0.62,
+  turn: [0.05, 0.07, 0.02]
+};
+var heldSize = (size) => ({ wide: size[0] ?? 0.2, tall: size[1] ?? 0.3, long: size[2] ?? 0.2 });
+function shownSize(size, turn2) {
+  const [rx, ry, rz] = turn2.map(Math.abs);
+  const wide = size.wide * Math.cos(ry) + size.long * Math.sin(ry) + size.tall * Math.sin(rz);
+  const tall = size.tall * Math.cos(rz) * Math.cos(rx) + size.wide * Math.sin(rz) + size.long * Math.sin(rx);
+  return { wide, tall };
+}
+var nearEnd = (size, turn2) => size.long / 2 * Math.cos(turn2[1] ?? 0) * Math.cos(turn2[0] ?? 0);
+function placeInView(view, hold, size) {
+  const half = Math.tan(view.fov * Math.PI / 360);
+  const shown = shownSize(size, hold.turn);
+  const back = nearEnd(size, hold.turn);
+  const depth = Math.max(hold.depth, back + shown.wide / (2 * half * view.aspect * hold.widest), back + shown.tall / (2 * half * hold.tallest));
+  return { x: (2 * hold.across - 1) * depth * half * view.aspect, y: (1 - 2 * hold.down) * depth * half, z: -depth, depth };
+}
+function heldBox(view, hold, size) {
+  const half = Math.tan(view.fov * Math.PI / 360);
+  const at = placeInView(view, hold, size);
+  const shown = shownSize(size, hold.turn);
+  const near = Math.max(0.05, at.depth - nearEnd(size, hold.turn));
+  const w = shown.wide / (2 * near * half * view.aspect);
+  const h = shown.tall / (2 * near * half);
+  return { left: hold.across - w / 2, top: hold.down - h / 2, right: hold.across + w / 2, foot: hold.down + h / 2 };
+}
+var HELD_CLEAR = 8;
+function clearOf(view, hold, size, covers) {
+  const { width, height } = view;
+  const near = covers.filter((c) => c.w > 0 && c.h > 0 && c.y < height && c.x < width && c.x + c.w > 0);
+  if (!near.length || width <= 0 || height <= 0) return hold;
+  const box = (h) => {
+    const b2 = heldBox(view, h, size);
+    return { left: b2.left * width, top: b2.top * height, right: b2.right * width, foot: Math.min(b2.foot * height, height) };
+  };
+  const meets = (h) => {
+    const b2 = box(h);
+    return near.filter((c) => c.x < b2.right + HELD_CLEAR && c.x + c.w > b2.left - HELD_CLEAR && c.y < b2.foot + HELD_CLEAR && c.y + c.h > b2.top - HELD_CLEAR);
+  };
+  let inTheWay = meets(hold);
+  if (!inTheWay.length) return hold;
+  const b = box(hold);
+  const past = Math.max(...inTheWay.map((c) => c.x + c.w)) + HELD_CLEAR - b.left;
+  if (b.right + past <= width) {
+    const moved = { ...hold, across: hold.across + past / width };
+    if (!meets(moved).length) return moved;
+  }
+  let up = hold;
+  for (let i = 0; i < 4 && inTheWay.length; i++) {
+    const top = Math.min(...inTheWay.map((c) => c.y));
+    const lift = box(up).foot - (top - HELD_CLEAR);
+    up = { ...up, down: up.down - lift / height };
+    inTheWay = meets(up);
+  }
+  return up;
+}
+
 // packages/sdk/src/gone.ts
 import * as THREE15 from "three";
 var GONE_FRESH_MS = 3e3;
@@ -7977,7 +8041,7 @@ function createPlay(o) {
   const shapeOf = (p) => ({ feet: new THREE17.Vector3(p.head.x, p.head.y - 1.5, p.head.z), height: 1.62 });
   const landedFns = /* @__PURE__ */ new Set();
   const landings = [];
-  const hitsSeen = { kept: 0, dropped: 0, late: 0 };
+  const hitsSeen = { kept: 0, dropped: 0, late: 0, again: 0, away: 0, muted: 0, unknown: 0 };
   const toldLanded = (came) => {
     landings.push({ ...came, object: came.object ? `${came.object.type}:${came.object.name}` : null });
     if (landings.length > 16) landings.shift();
@@ -8440,9 +8504,16 @@ function createPlay(o) {
       return { value: own.value, full: own.full };
     },
     heard(from, said) {
-      if (!active() || muted(from)) return;
+      const hitWord = said.startsWith("hit:");
+      if (!active() || muted(from)) {
+        if (hitWord) hitsSeen[active() ? "muted" : "away"]++;
+        return;
+      }
       const person = o.people().find((p) => p.pubkey === from);
-      if (!person) return;
+      if (!person) {
+        if (hitWord) hitsSeen.unknown++;
+        return;
+      }
       const state = parseState(said);
       if (state) {
         let shown = bars.get(from);
@@ -8465,7 +8536,10 @@ function createPlay(o) {
       if (hit) {
         const here = things.find((t) => t.by === hit.by && t.shot.id === hit.id);
         const thing = here ?? goneThings.get(`${hit.by}:${hit.id}`)?.thing;
-        if (thing?.agreed) return;
+        if (thing?.agreed) {
+          hitsSeen.again++;
+          return;
+        }
         if (!thing) {
           hitsSeen.late++;
           return;
@@ -9375,14 +9449,12 @@ function createPresence(d) {
     if (!mineModel) return;
     const described = mine ? d.items?.known(mine) ?? null : null;
     if (now < 0) {
-      const size = described?.size ?? [0.2, 0.3, 0.2];
-      const acts = !!described?.does.use;
-      const tall1 = Math.tan(THREE19.MathUtils.degToRad((fovBase ?? d.camera.fov) / 2));
-      const narrow = d.camera.aspect < 1;
-      const far = THREE19.MathUtils.clamp(size[1] / (2 * tall1 * (narrow ? 0.24 : acts ? 0.4 : 0.3)), 0.4, 0.95);
-      const tall = tall1 * far;
-      const wide = tall * d.camera.aspect;
-      hip.set(narrow ? wide * 0.5 : Math.min(wide * 0.6, wide - size[0] * 0.6), narrow ? -tall * 0.56 : -tall * 0.99, -far);
+      const size = heldSize(described?.size ?? [0.2, 0.3, 0.2]);
+      const view = { fov: fovBase ?? d.camera.fov, aspect: d.camera.aspect, width: typeof innerWidth === "number" ? innerWidth : 0, height: typeof innerHeight === "number" ? innerHeight : 0 };
+      const hold = clearOf(view, d.heldHold?.() ?? HELD_HOLD, size, d.heldClearOf?.() ?? []);
+      const at = placeInView(view, hold, size);
+      const far = at.depth;
+      hip.set(at.x, at.y - size.tall / 2, at.z);
       const aim = described?.aim ?? null;
       sightK += ((sightWant && aim ? 1 : 0) - sightK) * (dt > 0 ? Math.min(1, dt * 14) : 1);
       if (aim) {
@@ -9399,7 +9471,7 @@ function createPresence(d) {
       } else mineModel.position.copy(hip);
       mineModel.position.x += bob.x * far;
       mineModel.position.y += bob.y * far;
-      mineModel.rotation.set(0, acts ? 0.1 * (1 - sightK) : 0, 0);
+      mineModel.rotation.set(hold.turn[0] * (1 - sightK), hold.turn[1] * (1 - sightK), hold.turn[2] * (1 - sightK));
     }
     if (now >= 0) {
       if (now !== inHand) endSight();
@@ -9433,7 +9505,10 @@ function createPresence(d) {
     },
     ...d.deferredPlay ? { deferred: true } : {},
     me: () => session?.self.pubkey ?? null,
-    people: () => [...avatars.values()].filter((a) => a.target && a.root.visible).map((a) => ({ pubkey: a.member.pubkey, head: a.head.getWorldPosition(new THREE19.Vector3()), turn: a.head.getWorldQuaternion(new THREE19.Quaternion()), body: a.torso, over: a.head, root: a.root, holding: a.heldItem ?? "", held: a.held ?? null })),
+    // Everyone in the room this page has placed, unless the crossing hides them all: by what is so of them, never
+    // by whether their figure is drawn this frame. A figure blinks while its person is out (play.ts), and a
+    // person left out of this list at that moment had every hit they said in it dropped unheard.
+    people: () => [...avatars.values()].filter((a) => a.target && a.placed && !hiddenAll).map((a) => ({ pubkey: a.member.pubkey, head: a.head.getWorldPosition(new THREE19.Vector3()), turn: a.head.getWorldQuaternion(new THREE19.Quaternion()), body: a.torso, over: a.head, root: a.root, holding: a.heldItem ?? "", held: a.held ?? null })),
     itemsMuted: (pubkey) => itemMutes.has(pubkey),
     tell: (said) => session?.tellPlay(said),
     tintsOf: (pubkey) => pubkey === null ? mineTints : avatars.get(pubkey)?.tints ?? {},
@@ -10299,6 +10374,29 @@ function createPresence(d) {
     },
     get heldBob() {
       return [bob.x, bob.y];
+    },
+    heldOnView() {
+      if (!mineModel || hand() >= 0 || typeof innerWidth !== "number") return null;
+      d.camera.updateMatrixWorld(true);
+      mineModel.updateMatrixWorld(true);
+      const xs = [];
+      const ys = [];
+      const p = new THREE19.Vector3();
+      mineModel.traverse((o) => {
+        const mesh = o;
+        const at = mesh.isMesh && mesh.visible ? mesh.geometry?.getAttribute("position") : void 0;
+        if (!at) return;
+        const every = Math.max(1, Math.floor(at.count / 2e3));
+        for (let i = 0; i < at.count; i += every) {
+          p.fromBufferAttribute(at, i).applyMatrix4(mesh.matrixWorld).project(d.camera);
+          xs.push((p.x + 1) / 2 * innerWidth);
+          ys.push((1 - p.y) / 2 * innerHeight);
+        }
+      });
+      if (!xs.length) return null;
+      const x = Math.min(...xs);
+      const y = Math.min(...ys);
+      return { x: Math.round(x), y: Math.round(y), w: Math.round(Math.max(...xs) - x), h: Math.round(Math.max(...ys) - y) };
     },
     get holdingHand() {
       return mine ? hand() : -1;
@@ -12174,6 +12272,40 @@ function keepComfort(o) {
   };
 }
 
+// packages/sdk/src/throw.ts
+import { SEND_FLIGHT_LIMITS } from "@nswp/core";
+var THROW_WINDOW = 0.1;
+var THROW_MOST = SEND_FLIGHT_LIMITS.speed;
+var SPIN_MOST = 40;
+var HAND_SAMPLES_KEPT = 16;
+function handThrow(samples) {
+  const still = { velocity: [0, 0, 0], spin: [0, 0, 0], speed: 0 };
+  const last = samples[samples.length - 1];
+  if (!last || samples.length < 2) return still;
+  const first = samples.find((s) => last.t - s.t <= THROW_WINDOW + 1e-9 && s !== last) ?? samples[samples.length - 2];
+  const dt = last.t - first.t;
+  if (!(dt > 1e-4)) return still;
+  let velocity = [(last.at[0] - first.at[0]) / dt, (last.at[1] - first.at[1]) / dt, (last.at[2] - first.at[2]) / dt];
+  let speed = Math.hypot(...velocity);
+  if (!Number.isFinite(speed)) return still;
+  if (speed > THROW_MOST) {
+    velocity = velocity.map((v) => v * THROW_MOST / speed);
+    speed = THROW_MOST;
+  }
+  const [ax, ay, az, aw] = first.turn;
+  const [bx, by, bz, bw] = last.turn;
+  let x = bw * -ax + bx * aw + by * -az - bz * -ay;
+  let y = bw * -ay - bx * -az + by * aw + bz * -ax;
+  let z = bw * -az + bx * -ay - by * -ax + bz * aw;
+  let w = bw * aw - bx * -ax - by * -ay - bz * -az;
+  if (w < 0) [x, y, z, w] = [-x, -y, -z, -w];
+  const sin = Math.hypot(x, y, z);
+  const angle = 2 * Math.atan2(sin, w);
+  const rate = Math.min(SPIN_MOST, angle / dt);
+  const spin = sin > 1e-9 && Number.isFinite(rate) ? [x / sin * rate, y / sin * rate, z / sin * rate] : [0, 0, 0];
+  return { velocity, spin, speed };
+}
+
 // packages/sdk/src/input.ts
 var unpointable = (root) => root.traverse((o) => void (o.raycast = () => {
 }));
@@ -12368,6 +12500,12 @@ function createXrInput(opts) {
   const things = /* @__PURE__ */ new Map();
   const held = /* @__PURE__ */ new Map();
   const returning = [];
+  let handClock = 0;
+  const handSamples = /* @__PURE__ */ new Map();
+  let lastThrow = null;
+  const flying = [];
+  const spun = new THREE21.Quaternion();
+  const spinAxis = new THREE21.Vector3();
   const box = new THREE21.Box3();
   const ball = new THREE21.Sphere();
   const handAt = new THREE21.Vector3();
@@ -12409,6 +12547,9 @@ function createXrInput(opts) {
     const object = best.object;
     const coming = returning.findIndex((r) => r.object === object);
     if (coming >= 0) returning.splice(coming, 1);
+    const inAir = flying.findIndex((f) => f.object === object);
+    if (inAir >= 0) flying.splice(inAir, 1);
+    handSamples.set(slot, []);
     const home = { parent: object.parent, position: object.position.clone(), quaternion: object.quaternion.clone() };
     const hand = s.grip.visible ? s.grip : s.ray;
     hand.attach(object);
@@ -12421,12 +12562,16 @@ function createXrInput(opts) {
     const h = held.get(slot);
     if (!h) return;
     held.delete(slot);
+    const thrown = handThrow(handSamples.get(slot) ?? []);
+    handSamples.delete(slot);
+    lastThrow = { slot, thrown };
     const object = h.thing.object;
-    const parent = h.home.parent ?? opts.scene;
+    const parent = h.thing.release === "throw" ? opts.scene : h.home.parent ?? opts.scene;
     parent.attach(object);
     if (h.thing.release === "return") returning.push({ object, from: object.position.clone(), fromQ: object.quaternion.clone(), to: h.home.position, toQ: h.home.quaternion, t: 0 });
+    else if (h.thing.release === "throw") flying.push({ object, velocity: new THREE21.Vector3(...thrown.velocity), spin: new THREE21.Vector3(...thrown.spin), floor: opts.rig.getWorldPosition(new THREE21.Vector3()).y, t: 0 });
     pulse(slot, 0.25, 20);
-    h.thing.onRelease?.(slot);
+    h.thing.onRelease?.(slot, thrown);
   }
   slots.forEach((s, i) => {
     listen(s.ray, "squeezestart", (() => void grab(i, "squeeze")));
@@ -12497,6 +12642,37 @@ function createXrInput(opts) {
         s.hand.visible = opts.models !== false && kind === "hand";
       });
     }
+    handClock += dt;
+    for (const [slot] of held) {
+      const s = slots[slot];
+      if (!s) continue;
+      const hand = s.grip.visible ? s.grip : s.ray;
+      const at = hand.getWorldPosition(new THREE21.Vector3());
+      const turn2 = hand.getWorldQuaternion(new THREE21.Quaternion());
+      const kept2 = handSamples.get(slot) ?? [];
+      kept2.push({ t: handClock, at: [at.x, at.y, at.z], turn: [turn2.x, turn2.y, turn2.z, turn2.w] });
+      while (kept2.length > HAND_SAMPLES_KEPT || kept2.length > 2 && handClock - kept2[0].t > THROW_WINDOW * 2) kept2.shift();
+      handSamples.set(slot, kept2);
+    }
+    for (let i = flying.length - 1; i >= 0; i--) {
+      const f = flying[i];
+      f.t += dt;
+      f.velocity.y -= 9.8 * dt;
+      const at = f.object.position;
+      const nextX = at.x + f.velocity.x * dt;
+      const nextZ = at.z + f.velocity.z * dt;
+      if (!canStand(nextX, nextZ)) f.velocity.x = f.velocity.z = 0;
+      at.x += f.velocity.x * dt;
+      at.y += f.velocity.y * dt;
+      at.z += f.velocity.z * dt;
+      const rate = f.spin.length();
+      if (rate > 1e-6) f.object.quaternion.premultiply(spun.setFromAxisAngle(spinAxis.copy(f.spin).divideScalar(rate), rate * dt));
+      box.setFromObject(f.object);
+      if (box.min.y <= f.floor) {
+        at.y += f.floor - box.min.y;
+        flying.splice(i, 1);
+      } else if (f.t > 10) flying.splice(i, 1);
+    }
     for (const h of held.values()) {
       if (!h.pull) continue;
       h.pull.t = Math.min(1, h.pull.t + dt / 0.18);
@@ -12513,6 +12689,9 @@ function createXrInput(opts) {
     }
   };
   return {
+    get lastThrow() {
+      return lastThrow;
+    },
     get comfort() {
       return keeper.comfort;
     },
@@ -14483,6 +14662,9 @@ function addBagControls2(controls, opts) {
   return addBagControls(controls, { ...opts, previews });
 }
 
+// packages/sdk/src/item-controls.ts
+import { meaningBindings } from "@nswp/core";
+
 // packages/sdk/src/thumb-presses.ts
 var THUMBS_KEY = "nswp:thumbs";
 var THUMB_FIRST = 78;
@@ -14655,10 +14837,11 @@ function addItemControls(controls, o) {
     sighting = on;
     o.sight?.(on);
   };
+  const desk = meaningBindings("intense");
   const onDown = (e) => {
     if (!document.pointerLockElement || !does()) return;
-    if (e.button === 0 && does()?.use) o.play()?.use();
-    else if (e.button === 2) sight(!sighting);
+    if (e.button === desk.fire?.mouse && does()?.use) o.play()?.use();
+    else if (e.button === desk.sight?.mouse) sight(!sighting);
   };
   const onMenu = (e) => {
     if (document.pointerLockElement && does()) e.preventDefault();
@@ -14667,7 +14850,7 @@ function addItemControls(controls, o) {
     if (!document.pointerLockElement) sight(false);
   };
   const onKey = (e) => {
-    if (e.code === "KeyR" && !e.repeat && !e.ctrlKey && !e.metaKey && !e.altKey && !typing(e) && does()?.second) o.play()?.second();
+    if (e.code === desk.second?.code && !e.repeat && !e.ctrlKey && !e.metaKey && !e.altKey && !typing(e) && does()?.second) o.play()?.second();
   };
   o.dom?.addEventListener("mousedown", onDown);
   o.dom?.addEventListener("contextmenu", onMenu);
@@ -15869,6 +16052,7 @@ export {
   PERSON_FACES,
   DOCENT_LIMITS,
   createDocent,
+  HELD_HOLD,
   overHatLimits,
   withinBudget,
   fitToSize,

@@ -49,4 +49,5 @@ export * from "./settings.js";
 export * from "./size.js";
 export * from "./hands.js";
 export * from "./fresh.js";
+export * from "./meanings.js";
 export declare const VERSION = "0.1.0";

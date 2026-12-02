@@ -413,6 +413,113 @@ function ago(at, nowSec) {
   return new Date(at * 1e3).toISOString().slice(0, 10);
 }
 
+// packages/sdk/src/means.ts
+import { CHOOSE_KEYS, isMeaning, MEANINGS, meaningsOfKey } from "@nswp/core";
+function createMeansHub(o) {
+  const sets = /* @__PURE__ */ new Set();
+  const meant = () => [...new Set([...sets].flatMap((s) => s.said.map((m) => m.meaning)))];
+  const tell = (meaning, value) => {
+    for (const s of [...sets]) {
+      if (!s.said.some((m) => m.meaning === meaning)) continue;
+      const kind = MEANINGS[meaning];
+      if (kind === "hold" || kind === "amount") {
+        if (s.held.get(meaning) === value || !s.held.has(meaning) && (value === false || value === 0)) continue;
+        if (value === false || value === 0) s.held.delete(meaning);
+        else s.held.set(meaning, value);
+      }
+      for (const fn of [...s.fns.get(meaning) ?? []]) {
+        try {
+          fn(value);
+        } catch {
+        }
+      }
+    }
+  };
+  let listening = false;
+  let barPaused = false;
+  const down = /* @__PURE__ */ new Map();
+  const keyWay = () => {
+    const way = o.way();
+    return way === "intense" || way === "casual" ? way : null;
+  };
+  const onDown = (e) => {
+    if (e.repeat || e.ctrlKey || e.metaKey || e.altKey || e.code === "Escape" || o.quiet(e)) return;
+    const way = keyWay();
+    if (!way) return;
+    const gives = meaningsOfKey(e.code, way, meant());
+    if (!gives.length) return;
+    down.set(e.code, gives);
+    for (const m of gives) {
+      if (m === "choose") tell(m, CHOOSE_KEYS.indexOf(e.code) + 1);
+      else tell(m, true);
+    }
+  };
+  const onUp = (e) => {
+    const gave = down.get(e.code);
+    if (!gave) return;
+    down.delete(e.code);
+    for (const m of gave) if (MEANINGS[m] === "hold" || MEANINGS[m] === "release") tell(m, false);
+  };
+  const letAllUp = () => {
+    for (const [code] of down) onUp({ code });
+  };
+  const tend = () => {
+    const want = sets.size > 0 && typeof addEventListener === "function";
+    if (want && !listening) {
+      addEventListener("keydown", onDown);
+      addEventListener("keyup", onUp);
+      addEventListener("blur", letAllUp);
+      listening = true;
+    } else if (!want && listening) {
+      letAllUp();
+      removeEventListener("keydown", onDown);
+      removeEventListener("keyup", onUp);
+      removeEventListener("blur", letAllUp);
+      listening = false;
+    }
+    const choosing = meant().includes("choose");
+    if (choosing !== barPaused) {
+      barPaused = choosing;
+      o.pauseBar(choosing);
+    }
+  };
+  return {
+    meant,
+    means(list) {
+      const said = (Array.isArray(list) ? list : []).filter((m) => m && isMeaning(m.meaning)).map((m) => ({ meaning: m.meaning, ...typeof m.says === "string" && m.says ? { says: m.says.slice(0, 60) } : {} }));
+      const set = { said, fns: /* @__PURE__ */ new Map(), held: /* @__PURE__ */ new Map() };
+      sets.add(set);
+      tend();
+      let gone = false;
+      return {
+        said,
+        on(meaning, fn) {
+          if (!isMeaning(meaning) || gone) return () => {
+          };
+          let fns = set.fns.get(meaning);
+          if (!fns) set.fns.set(meaning, fns = /* @__PURE__ */ new Set());
+          fns.add(fn);
+          return () => void fns.delete(fn);
+        },
+        is(meaning) {
+          return set.held.has(meaning);
+        },
+        mean(meaning, value = true) {
+          if (gone || !isMeaning(meaning) || typeof value !== "boolean" && !Number.isFinite(value)) return;
+          tell(meaning, value);
+        },
+        done() {
+          if (gone) return;
+          for (const [m] of set.held) for (const fn of [...set.fns.get(m) ?? []]) fn(MEANINGS[m] === "amount" ? 0 : false);
+          gone = true;
+          sets.delete(set);
+          tend();
+        }
+      };
+    }
+  };
+}
+
 // packages/sdk/src/ui/model.ts
 import { cleanMenuWorld, cleanSettings, PINS_MOST } from "@nswp/core";
 
@@ -483,6 +590,7 @@ function createUiLetters(changed, now = () => Date.now()) {
 
 // packages/sdk/src/ui/model.ts
 var KIT_QUESTION_TABS = ["how-you-move-desk", "how-you-move"];
+var CONTROLS_MOVING = ["headset", "intense", "casual", "touch"];
 var PRESENCES = ["full", "quiet", "hidden"];
 var CORNERS = ["top-left", "top-right", "bottom-left", "bottom-right"];
 function cleanKeys(now, k) {
@@ -566,6 +674,30 @@ function createControls(opts) {
   const listeners = /* @__PURE__ */ new Set();
   const sayers = /* @__PURE__ */ new Set();
   const signals = /* @__PURE__ */ new Set();
+  let covered = { top: 0, bottom: 0, left: 0, right: 0 };
+  let movingAs = "casual";
+  let barKeysBefore = null;
+  let menuUp = false;
+  const typingIn = (e) => {
+    const t = e?.composedPath?.()[0] ?? e?.target;
+    return !!t && (t.isContentEditable || t.tagName === "INPUT" || t.tagName === "TEXTAREA" || t.tagName === "SELECT");
+  };
+  const meansHub = createMeansHub({
+    way: () => movingAs,
+    quiet: (e) => menuUp || typingIn(e),
+    pauseBar: (paused) => {
+      if (paused) {
+        barKeysBefore = keys.hotbar;
+        keys = cleanKeys(keys, { hotbar: false });
+      } else {
+        keys = cleanKeys(keys, { hotbar: barKeysBefore ?? keys.hotbar });
+        barKeysBefore = null;
+      }
+      changed();
+    }
+  });
+  const movingFns = /* @__PURE__ */ new Set();
+  const coverFns = /* @__PURE__ */ new Set();
   let visitor = loadVisitorTheme();
   const came = arrivedSettings();
   const brought = { ...came.text !== void 0 ? { scale: came.text } : {}, ...came.motion !== void 0 ? { motion: came.motion } : {}, ...came.wrist !== void 0 ? { wrist: came.wrist } : {} };
@@ -767,7 +899,12 @@ function createControls(opts) {
       listeners.add(fn);
       return () => listeners.delete(fn);
     },
+    means(list) {
+      return meansHub.means(list);
+    },
     signal(name) {
+      if (name === "menuOpen") menuUp = true;
+      else if (name === "menuClose") menuUp = false;
       for (const fn of signals) {
         try {
           fn(name);
@@ -778,6 +915,34 @@ function createControls(opts) {
     onSignal(fn) {
       signals.add(fn);
       return () => signals.delete(fn);
+    },
+    cover() {
+      return { ...covered };
+    },
+    onCover(fn) {
+      coverFns.add(fn);
+      return () => coverFns.delete(fn);
+    },
+    moving() {
+      return movingAs;
+    },
+    onMoving(fn) {
+      movingFns.add(fn);
+      return () => movingFns.delete(fn);
+    },
+    setMoving(next) {
+      if (!CONTROLS_MOVING.includes(next) || next === movingAs) return;
+      movingAs = next;
+      for (const fn of movingFns) fn(movingAs);
+    },
+    setCover(next) {
+      const was = covered;
+      const px = (n) => typeof n === "number" && Number.isFinite(n) ? Math.max(0, Math.round(n)) : 0;
+      covered = { top: px(next?.top), bottom: px(next?.bottom), left: px(next?.left), right: px(next?.right) };
+      if (covered.top === was.top && covered.bottom === was.bottom && covered.left === was.left && covered.right === was.right) return;
+      const root = typeof document === "undefined" ? null : document.documentElement;
+      if (root?.style) for (const edge of ["top", "bottom", "left", "right"]) root.style.setProperty(`--nswp-cover-${edge}`, `${covered[edge]}px`);
+      for (const fn of coverFns) fn({ ...covered });
     },
     onSay(fn) {
       sayers.add(fn);
