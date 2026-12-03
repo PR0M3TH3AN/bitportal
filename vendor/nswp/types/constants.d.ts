@@ -19,7 +19,7 @@ export declare const WELL_KNOWN_PATH = "/.well-known/nswp.json";
  * client can tell how old a world's controls are without loading the world
  * (protocol/01-worlds.md, "Which kit a world was built with").
  */
-export declare const KIT_VERSION = "0.119.0";
+export declare const KIT_VERSION = "0.120.0";
 /** A version as three numbers, or null for anything that isn't one. */
 export declare function parseKitVersion(v: unknown): [number, number, number] | null;
 /**
@@ -57,6 +57,14 @@ export type Audience = (typeof AUDIENCES)[number];
  * saying `none`.
  */
 export declare const ITEM_RULES: readonly ["none", "allowed", "play"];
+/**
+ * Whether things are sold in worlds (docs/plans/selling-a-paid-item-and-skin.md; stage 2 of
+ * docs/plans/selling-in-its-final-form.md, pretend sats). While false, nothing is: a thing whose own note says it is for
+ * sale is shown, held and worn as any thing is, with no price and no "Buy", in the Three.js kit, the engine script and
+ * Godot alike. Only a trial on this machine's own address may hand a world selling, against a sandbox. Turned on only at
+ * the owner's word, and not before a world sells only through a platform its client names (the plan says so).
+ */
+export declare const SELLING_OPEN = false;
 export type ItemsRule = (typeof ITEM_RULES)[number];
 /**
  * A world's rule for items, as it may be used. Nothing said is `allowed`. A word that isn't on the list is `none`:

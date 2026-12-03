@@ -17,12 +17,19 @@ import { type ItemLists } from "@nswp/core";
 import type { Bag } from "./bag.js";
 import type { ItemKeep } from "./item-keep.js";
 import type { ItemPreviews } from "./item-preview.js";
+import { type Selling } from "./selling.js";
 import { type ItemStore } from "./item-store.js";
 import type { Items } from "./items.js";
 import type { Keyboard } from "./keyboard.js";
 import type { Controls } from "./ui/model.js";
 export interface BaggingOptions {
     bag: Bag;
+    /**
+     * Things for sale through a platform (selling.ts; docs/plans/selling-a-paid-item-and-skin.md): what each is to this
+     * visitor (free, theirs, for sale, not known yet), and buying one. A paid thing that isn't theirs is shown with its
+     * price and "Buy", and can't be held or worn. Left out, every thing is as it always was.
+     */
+    selling?: Selling;
     /**
      * What looks items up. Their descriptions are all that is needed; where it can also give a model (items.ts),
      * each thing is shown as itself, drawn from that model. Without, each is shown by its first letter.
@@ -112,6 +119,8 @@ export interface Bagging {
     hats(): {
         item: string;
         title: string;
+        price?: string;
+        bought?: true;
     }[];
     /**
      * Of these hats offered to everyone (a client's own, by coordinate: ours from `sites/items/hats.json`), the ones that
@@ -121,7 +130,17 @@ export interface Bagging {
     hatsOffered(items: readonly string[]): {
         item: string;
         title: string;
+        price?: string;
+        bought?: true;
     }[];
+    /**
+     * Buy a thing for sale (selling.ts), on the visitor's sign-in address's own panel: what to say. Where this page sells
+     * nothing (no `selling`, or the kit's SELLING_OPEN false), it buys nothing and says so.
+     */
+    buy(item: string): Promise<{
+        ok: boolean;
+        said: string;
+    }>;
     /**
      * Put a hat on, as its Wear in the bag does (in the colours they chose for it, switching their items on where they
      * were off), or take the one worn off with "". One not in their bag yet is put in it in the same press, where this

@@ -9,7 +9,7 @@ var SCHEMAS = {
   arrival: "nswp/arrival/0.3"
 };
 var WELL_KNOWN_PATH = "/.well-known/nswp.json";
-var KIT_VERSION = "0.119.0";
+var KIT_VERSION = "0.120.0";
 function parseKitVersion(v) {
   const m = typeof v === "string" ? /^(\d{1,4})\.(\d{1,4})\.(\d{1,4})$/.exec(v) : null;
   return m ? [Number(m[1]), Number(m[2]), Number(m[3])] : null;
@@ -40,6 +40,7 @@ var CAPABILITIES = [
 ];
 var AUDIENCES = ["kids", "general", "adult"];
 var ITEM_RULES = ["none", "allowed", "play"];
+var SELLING_OPEN = false;
 function cleanItemsRule(rule) {
   if (rule === void 0 || rule === null) return "allowed";
   return typeof rule === "string" && ITEM_RULES.includes(rule) ? rule : "none";
@@ -1046,8 +1047,8 @@ function FpLegendre(Fp, n) {
   const powered = F.pow(n, p1mod2);
   const yes = F.eql(powered, F.ONE);
   const zero = F.eql(powered, F.ZERO);
-  const no4 = F.eql(powered, F.neg(F.ONE));
-  if (!yes && !zero && !no4)
+  const no6 = F.eql(powered, F.neg(F.ONE));
+  if (!yes && !zero && !no6)
     throw new Error("invalid Legendre symbol result");
   return yes ? 1 : zero ? 0 : -1;
 }
@@ -4398,37 +4399,37 @@ function readPlatforms(tags) {
   return out;
 }
 function readShares(tags, seller) {
-  const no4 = (why) => ({ ok: false, why });
-  if (!Array.isArray(tags)) return no4("not-a-share");
+  const no6 = (why) => ({ ok: false, why });
+  if (!Array.isArray(tags)) return no6("not-a-share");
   const mine = tags.filter((t) => Array.isArray(t) && t[0] === SHARE_TAG);
   if (mine.length === 0) return { ok: true, shares: [] };
-  if (!isHex64(seller)) return no4("no-seller");
-  if (mine.length > SHARE_LIMITS.most) return no4("too-many");
+  if (!isHex64(seller)) return no6("no-seller");
+  if (mine.length > SHARE_LIMITS.most) return no6("too-many");
   const shares = [];
   for (const t of mine) {
     const [, to, parts, label] = t;
-    if (t.length < 3 || t.length > 4) return no4("not-a-share");
-    if (to !== SHARE_CLIENT && to !== SHARE_PLACE && !isHex64(to)) return no4("not-a-share");
-    if (typeof parts !== "string" || !/^[1-9][0-9]{0,4}$/.test(parts) || Number(parts) > SHARE_LIMITS.whole) return no4("not-a-share");
+    if (t.length < 3 || t.length > 4) return no6("not-a-share");
+    if (to !== SHARE_CLIENT && to !== SHARE_PLACE && !isHex64(to)) return no6("not-a-share");
+    if (typeof parts !== "string" || !/^[1-9][0-9]{0,4}$/.test(parts) || Number(parts) > SHARE_LIMITS.whole) return no6("not-a-share");
     const word = label === void 0 ? to === SHARE_CLIENT ? "client" : to === SHARE_PLACE ? "place" : to === seller ? "seller" : "share" : cleanShareLabel(label);
-    if (!word) return no4("not-a-share");
-    if (shares.some((s) => s.to === to)) return no4("twice");
+    if (!word) return no6("not-a-share");
+    if (shares.some((s) => s.to === to)) return no6("twice");
     shares.push({ to, parts: Number(parts), label: word });
   }
-  if (!shares.some((s) => s.to === seller)) return no4("no-seller");
-  if (shares.reduce((sum, s) => sum + s.parts, 0) !== SHARE_LIMITS.whole) return no4("not-whole");
+  if (!shares.some((s) => s.to === seller)) return no6("no-seller");
+  if (shares.reduce((sum, s) => sum + s.parts, 0) !== SHARE_LIMITS.whole) return no6("not-whole");
   return { ok: true, shares };
 }
 function splitPrice(price, shares, seller, o = {}) {
-  const no4 = (why) => ({ ok: false, why });
+  const no6 = (why) => ({ ok: false, why });
   const charge = o.charge ?? 0;
-  if (typeof price !== "number" || !Number.isSafeInteger(price) || price < 1 || !Number.isSafeInteger(price * SHARE_LIMITS.whole)) return no4("not-a-price");
-  if (!Number.isSafeInteger(charge) || charge < 0) return no4("not-a-price");
-  if (!isHex64(seller)) return no4("no-seller");
-  if (shares.length > 0 && !shares.some((s) => s.to === seller)) return no4("no-seller");
-  if (o.author !== void 0 && !isHex64(o.author)) return no4("no-author");
+  if (typeof price !== "number" || !Number.isSafeInteger(price) || price < 1 || !Number.isSafeInteger(price * SHARE_LIMITS.whole)) return no6("not-a-price");
+  if (!Number.isSafeInteger(charge) || charge < 0) return no6("not-a-price");
+  if (!isHex64(seller)) return no6("no-seller");
+  if (shares.length > 0 && !shares.some((s) => s.to === seller)) return no6("no-seller");
+  if (o.author !== void 0 && !isHex64(o.author)) return no6("no-author");
   const author = o.author ?? seller;
-  if (author !== seller && !shares.some((s) => s.to === author)) return no4("no-author");
+  if (author !== seller && !shares.some((s) => s.to === author)) return no6("no-author");
   const client = isHex64(o.client) && o.client !== seller && o.client !== author ? o.client : null;
   const place = isHex64(o.place) && o.place !== seller && o.place !== author && o.place !== o.buyer ? o.place : null;
   const paid = /* @__PURE__ */ new Map();
@@ -4452,7 +4453,7 @@ function splitPrice(price, shares, seller, o = {}) {
   parts.sort((a, b) => a.sats - b.sats || (a.to < b.to ? -1 : 1));
   const sellerPart = author === seller ? { sats: left, label: authorLabel } : paid.get(seller);
   parts.push({ to: seller, sats: sellerPart.sats, label: sellerPart.label, seller: true });
-  if (parts.some((p) => p.sats < SHARE_LIMITS.least)) return no4("too-small");
+  if (parts.some((p) => p.sats < SHARE_LIMITS.least)) return no6("too-small");
   return { ok: true, parts };
 }
 
@@ -4511,6 +4512,45 @@ function readListing(event, coordinate2, o = {}) {
   const name = cleanListingName(only(e.tags, "title")?.[1]) || cleanListingName(words.title) || cleanListingName(words.name) || cleanListingName(d[1]);
   const said2 = only(e.tags, "nswp:for")?.[1] ?? "";
   return { ok: true, listing: { coordinate: wanted, seller: e.pubkey, name, sats, term, for: /^3730[0-9]:[0-9a-f]{64}:[^\s]{1,200}$/.test(said2) ? said2 : "", issuer } };
+}
+function readThingForSale(event, coordinate2, o = {}) {
+  const no6 = (why) => ({ ok: false, why });
+  const wanted = cleanThingSold(coordinate2);
+  const e = event;
+  if (!wanted || !e || typeof e !== "object" || typeof e.content !== "string" || e.content.length > 64e3) return no6("not-a-listing");
+  if (!Array.isArray(e.tags) || !e.tags.every((t) => Array.isArray(t) && t.every((x) => typeof x === "string"))) return no6("not-a-listing");
+  const [kind, maker, d] = [Number(wanted.slice(0, 5)), wanted.slice(6, 70), wanted.slice(71)];
+  if (e.kind !== kind) return no6("not-a-listing");
+  if (e.pubkey !== maker) return no6("other-seller");
+  let signed = false;
+  try {
+    signed = verifyEvent({ ...e, tags: e.tags.map((t) => [...t]) });
+  } catch {
+    signed = false;
+  }
+  if (!signed) return no6("not-signed");
+  if (only(e.tags, "d")?.[1] !== d) return no6("other-listing");
+  if (only(e.tags, "br:status")?.[1] !== "active" || only(e.tags, "br:delivery")?.[1] !== DELIVERY) return no6("not-for-sale");
+  const price = only(e.tags, "price");
+  if (!price || price[2] !== "SAT" || !/^[1-9][0-9]{0,11}$/.test(price[1] ?? "")) return no6("not-a-listing");
+  const terms = e.tags.filter((t) => t[0] === "nswp:term");
+  if (terms.length > 1 || terms.length === 1 && (terms[0].length !== 2 || !/^[1-9][0-9]{0,9}$/.test(terms[0][1] ?? ""))) return no6("not-a-listing");
+  const issuer = (o.issuers ?? RECEIPT_ISSUERS).find((i) => i.service === only(e.tags, "br:unlock-service")?.[1] && i.pubkey === only(e.tags, "br:unlock-service-pubkey")?.[1]);
+  if (!issuer) return no6("unknown-service");
+  const platforms = readPlatforms(e.tags);
+  const platform = o.platform !== void 0 ? platforms.includes(o.platform) ? o.platform : "" : platforms[0] ?? "";
+  if (!platform) return no6("no-platform");
+  const shares = readShares(e.tags, platform);
+  if (!shares.ok || !shares.shares.some((x) => x.to === maker)) return no6("shares");
+  let words = {};
+  try {
+    const parsed = JSON.parse(e.content || "{}");
+    if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) words = parsed;
+  } catch {
+    words = {};
+  }
+  const name = cleanListingName(only(e.tags, "title")?.[1]) || cleanListingName(words.title) || cleanListingName(words.name) || cleanListingName(d);
+  return { ok: true, thing: { coordinate: wanted, maker, platform, platforms, name, sats: Number(price[1]), term: terms.length ? Number(terms[0][1]) : null, shares: shares.shares, issuer, eventId: typeof e.id === "string" ? e.id : "" } };
 }
 function termWords(term) {
   if (term === null || !Number.isSafeInteger(term) || term < 1) return "once";
@@ -8170,6 +8210,125 @@ function provesPayment(invoice, preimage) {
   return !!hash && bytesToHex(sha256(hexToBytes(preimage))) === hash;
 }
 
+// packages/core/src/cancelled.ts
+var CANCELLED_KIND = 30078;
+var CANCELLED_NAME = "bitunlock:cancelled:v1";
+var CANCELLED_ROUTE = "/v1/cancelled";
+var CANCELLED_SPLIT_CODE = "cancelled_list_split";
+var CANCELLED_LIMITS = { chars: 4e5, entries: 8e3 };
+function cancelledMark(fulfillment) {
+  if (typeof fulfillment !== "string" || !fulfillment || fulfillment.length > 300) return "";
+  return bytesToHex(sha256(utf8ToBytes(`${CANCELLED_NAME}:${fulfillment}`))).slice(0, 32);
+}
+var MARK2 = /^[0-9a-f]{32}$/;
+function cleanMark(input) {
+  return typeof input === "string" && MARK2.test(input) ? input : "";
+}
+var no4 = (why) => ({ ok: false, why });
+var second = (v) => typeof v === "number" && Number.isSafeInteger(v) && v > 0;
+function readCancelled(event, o = {}) {
+  const e = event;
+  if (!e || typeof e !== "object" || e.kind !== CANCELLED_KIND || typeof e.content !== "string" || !Array.isArray(e.tags) || !isHex64(e.pubkey) || !second(e.created_at)) return no4("not-a-list");
+  if (e.content.length > CANCELLED_LIMITS.chars) return no4("too-big");
+  const issuer = (o.issuers ?? RECEIPT_ISSUERS).find((i) => i.pubkey === e.pubkey);
+  if (!issuer) return no4("unknown-issuer");
+  const names = e.tags.filter((t) => Array.isArray(t) && t[0] === "d");
+  const name = names.length === 1 ? names[0][1] : void 0;
+  const part = name === CANCELLED_NAME ? null : typeof name === "string" && /^bitunlock:cancelled:v1:[0-9a-f]$/.test(name) ? name.slice(-1) : void 0;
+  if (part === void 0) return no4("not-a-list");
+  let signed = false;
+  try {
+    signed = verifyEvent({ ...e, tags: e.tags.map((t) => [...t]) });
+  } catch {
+    signed = false;
+  }
+  if (!signed) return no4("not-signed");
+  let d;
+  try {
+    const parsed = JSON.parse(e.content);
+    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) return no4("not-a-list");
+    d = parsed;
+  } catch {
+    return no4("not-a-list");
+  }
+  const { issuedAt, validUntil, cancelled } = d;
+  if (d.v !== 1 || !second(issuedAt) || !second(validUntil) || validUntil <= issuedAt || !Array.isArray(cancelled)) return no4("not-a-list");
+  if (cancelled.length > CANCELLED_LIMITS.entries) return no4("too-big");
+  const marks = /* @__PURE__ */ new Map();
+  for (const entry of cancelled) {
+    if (!Array.isArray(entry) || entry.length < 1 || entry.length > 2) return no4("not-a-list");
+    const mark = cleanMark(entry[0]);
+    const ends = entry.length === 2 ? entry[1] : null;
+    if (!mark || ends !== null && !second(ends) || part !== null && mark[0] !== part) return no4("not-a-list");
+    const had = marks.get(mark);
+    marks.set(mark, had === null || ends === null ? null : had === void 0 ? ends : Math.max(had, ends));
+  }
+  return { ok: true, list: { issuer, part, signedAt: e.created_at, issuedAt, validUntil, marks, event: e } };
+}
+function cancelledAnswer(list, mark, now) {
+  const m = cleanMark(mark);
+  if (!list || !m || list.part !== null && m[0] !== list.part) return "unknown";
+  const ends = list.marks.get(m);
+  if (ends !== void 0 && (ends === null || ends > now)) return "cancelled";
+  return now < list.validUntil ? "clear" : "unknown";
+}
+
+// packages/core/src/proof.ts
+var PROOF_NAME = "bitunlock:proof:v1";
+var PROOF_LIMITS = { chars: 180 };
+var END = /^[1-9][0-9]{0,15}$/;
+var SIG = /^[0-9a-f]{128}$/;
+function readEnd(text2) {
+  if (text2 === "never") return "never";
+  if (!END.test(text2)) return null;
+  const n = Number(text2);
+  return Number.isSafeInteger(n) ? n : null;
+}
+function proofMessage(thing, holder, ends, mark) {
+  if (!cleanThingSold(thing) || !isHex64(holder) || !cleanMark(mark)) return "";
+  if (ends !== null && (!Number.isSafeInteger(ends) || ends < 1)) return "";
+  return [PROOF_NAME, thing, holder, ends === null ? "never" : String(ends), mark].join("\n");
+}
+function parseProofWord(word) {
+  if (typeof word !== "string" || word.length > PROOF_LIMITS.chars) return null;
+  const first = word.indexOf(".");
+  const second2 = first < 0 ? -1 : word.indexOf(".", first + 1);
+  if (second2 < 0) return null;
+  const end = readEnd(word.slice(0, first));
+  const mark = word.slice(first + 1, second2);
+  const signature = word.slice(second2 + 1);
+  if (end === null || !cleanMark(mark) || !SIG.test(signature)) return null;
+  return { ends: end === "never" ? null : end, mark, signature };
+}
+function signProof(o) {
+  const message = proofMessage(o.thing, o.holder, o.ends, o.mark);
+  if (!message) return "";
+  const sig = bytesToHex(schnorr.sign(sha256(utf8ToBytes(message)), o.secretKey, o.auxRand));
+  return `${o.ends === null ? "never" : o.ends}.${o.mark}.${sig}`;
+}
+var no5 = (why) => ({ ok: false, why });
+function readProof(word, o) {
+  const parts = parseProofWord(word);
+  if (!parts) return no5("not-a-proof");
+  const message = proofMessage(o.thing, o.holder, parts.ends, parts.mark);
+  if (!message) return no5("not-a-proof");
+  const hash = sha256(utf8ToBytes(message));
+  const sig = hexToBytes(parts.signature);
+  const issuer = (o.issuers ?? RECEIPT_ISSUERS).find((i) => {
+    try {
+      return schnorr.verify(sig, hash, hexToBytes(i.pubkey));
+    } catch {
+      return false;
+    }
+  });
+  if (!issuer) return no5("not-signed");
+  if (parts.ends !== null && o.now >= parts.ends) return no5("run-out");
+  const listed = o.cancelled(parts.mark, issuer.pubkey);
+  if (listed === "cancelled") return no5("cancelled");
+  if (listed !== "clear") return no5("no-list");
+  return { ok: true, proof: { thing: o.thing, holder: o.holder, ends: parts.ends, mark: parts.mark, issuer } };
+}
+
 // packages/core/src/signing.ts
 var SIGNER_PROTOCOL = "nswp-signer";
 var SIGNER_VERSION = 1;
@@ -8305,7 +8464,8 @@ function readSignerRequest(data) {
   if (d.t === "pay" && cleanInvoice(d.invoice)) return { t: "pay", id: d.id, invoice: cleanInvoice(d.invoice) };
   if (d.t === "file-pick") return { t: "file-pick", id: d.id };
   if (d.t === "tip" && cleanTip(d.sats) !== null && (d.to === void 0 || isHex64(d.to))) return { t: "tip", id: d.id, sats: cleanTip(d.sats), ...isHex64(d.to) ? { to: d.to } : {} };
-  if ((d.t === "buy" || d.t === "have") && cleanListing(d.listing)) return { t: d.t, id: d.id, listing: cleanListing(d.listing) };
+  const listing = d.t === "buy" || d.t === "have" ? cleanListing(d.listing) || cleanThingSold(d.listing) : "";
+  if ((d.t === "buy" || d.t === "have") && listing) return { t: d.t, id: d.id, listing };
   if (d.t === "file-save" && cleanFileName(d.name) && cleanFileBytes(d.bytes)) return { t: "file-save", id: d.id, name: cleanFileName(d.name), type: cleanFileType(d.type), bytes: cleanFileBytes(d.bytes), private: d.private !== false };
   if (d.t === "follow" && (d.list === null || d.list && typeof d.list === "object") && isHex64(d.add) !== isHex64(d.remove)) {
     return { t: "follow", id: d.id, list: d.list, ...isHex64(d.add) ? { add: d.add } : { remove: d.remove } };
@@ -8368,7 +8528,8 @@ function readSignerReply(data) {
   if (d.t === "none") return { t: "none", id: d.id };
   if ((d.t === "bought" || d.t === "receipt") && d.receipt && typeof d.receipt === "object") {
     const delivery = d.t === "bought" && typeof d.delivery === "string" && d.delivery.length > 0 && d.delivery.length <= DELIVERY_LIMIT ? d.delivery : void 0;
-    return d.t === "bought" ? { t: "bought", id: d.id, receipt: d.receipt, ...delivery !== void 0 ? { delivery } : {} } : { t: "receipt", id: d.id, receipt: d.receipt };
+    const proof = parseProofWord(d.proof) ? { proof: d.proof } : {};
+    return d.t === "bought" ? { t: "bought", id: d.id, receipt: d.receipt, ...delivery !== void 0 ? { delivery } : {}, ...proof } : { t: "receipt", id: d.id, receipt: d.receipt, ...proof };
   }
   if (d.t === "file-saved" && cleanFileName(d.name) && typeof d.size === "number" && Number.isSafeInteger(d.size) && d.size >= 0) {
     const kept = d.private !== false;
@@ -9711,14 +9872,14 @@ var ITEM_BOX_HTML = `<!doctype html>
 `;
 
 // packages/core/src/stamp.ts
-var MARK2 = /<meta name="nswp-built" content="[^"]*">\n?/i;
+var MARK3 = /<meta name="nswp-built" content="[^"]*">\n?/i;
 function builtMark(kit, rules) {
   return `${kit} ${bytesToHex(sha256(new TextEncoder().encode(JSON.stringify(rules ?? null)))).slice(0, 16)}`;
 }
 function stampPage(html, kit, rules) {
   const meta = `<meta name="nswp-built" content="${builtMark(kit, rules).replace(/[^\w. -]/g, "")}">
 `;
-  const bare = html.replace(MARK2, "");
+  const bare = html.replace(MARK3, "");
   const at = bare.search(/<\/head>/i);
   return at < 0 ? `${bare}${bare.endsWith("\n") ? "" : "\n"}${meta}` : `${bare.slice(0, at)}${meta}${bare.slice(at)}`;
 }
@@ -10919,6 +11080,11 @@ export {
   BRIDGE_LIMITS,
   BRIDGE_WORLD_GRANT_KIND,
   BUILTIN_ITEMS,
+  CANCELLED_KIND,
+  CANCELLED_LIMITS,
+  CANCELLED_NAME,
+  CANCELLED_ROUTE,
+  CANCELLED_SPLIT_CODE,
   CAPABILITIES,
   CATEGORIES,
   CHAT_LIMITS,
@@ -11047,6 +11213,8 @@ export {
   POSE_BYTES,
   PREVIEW_LIMITS,
   PREVIEW_TYPES,
+  PROOF_LIMITS,
+  PROOF_NAME,
   PROPOSE_KINDS,
   QR_MOST_BYTES,
   RATING_KIND,
@@ -11072,6 +11240,7 @@ export {
   SCORE_LIMITS,
   SCRIPT_LIMITS,
   SEAL_KIND,
+  SELLING_OPEN,
   SEND_FLIGHT_LIMITS,
   SETTINGS_LINK_LIMIT,
   SHARE_CLIENT,
@@ -11145,6 +11314,8 @@ export {
   buildWorldGrant,
   builtMark,
   canBeWorn,
+  cancelledAnswer,
+  cancelledMark,
   categoryWords,
   changeBag,
   changeFollows,
@@ -11178,6 +11349,7 @@ export {
   cleanListing,
   cleanListingName,
   cleanLocalMap,
+  cleanMark,
   cleanMenuSettings,
   cleanMenuWorld,
   cleanMessage,
@@ -11340,6 +11512,7 @@ export {
   parseListEvent,
   parseManifest,
   parsePortal,
+  parseProofWord,
   parseRating,
   parseSay,
   parseScore,
@@ -11357,6 +11530,7 @@ export {
   prepareForWorld,
   previewOnWorldOrigin,
   priceWords,
+  proofMessage,
   provesPayment,
   publishEvent,
   qrModules,
@@ -11364,6 +11538,7 @@ export {
   randomNonce,
   rankScores,
   readBrought,
+  readCancelled,
   readGlb,
   readHandoffMessage,
   readListing,
@@ -11374,6 +11549,7 @@ export {
   readMessageRelays,
   readOwnerList,
   readPlatforms,
+  readProof,
   readReceipt,
   readRelayFinding,
   readRelayList,
@@ -11381,6 +11557,7 @@ export {
   readShares,
   readSignerReply,
   readSignerRequest,
+  readThingForSale,
   readVrConfirm,
   readVrWallet,
   relayScore,
@@ -11402,6 +11579,7 @@ export {
   shotAt,
   shouldInitiate,
   signClass,
+  signProof,
   signerAddresses,
   signerAt,
   signerMessage,

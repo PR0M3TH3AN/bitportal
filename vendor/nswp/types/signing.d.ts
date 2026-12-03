@@ -504,19 +504,23 @@ export type SignerReply = {
 }
 /**
  * Answers `buy`, once it is bought: the receipt, whole and as the selling service signed it, and what the
- * purchase released where the listing releases something (a key for a sealed world), as text.
+ * purchase released where the listing releases something (a key for a sealed world), as text. And the receipt's
+ * `proof`, where the service signed one (`<end>.<mark>.<signature>`, protocol/10-identity.md, "A proof's form"):
+ * what others are shown beside the thing, never the receipt.
  */
  | {
     t: "bought";
     id: string;
     receipt: NostrEvent;
     delivery?: string;
+    proof?: string;
 }
-/** Answers `have`: the visitor's receipt for that listing. */
+/** Answers `have`: the visitor's receipt for that listing, and its `proof` where there is one. */
  | {
     t: "receipt";
     id: string;
     receipt: NostrEvent;
+    proof?: string;
 }
 /** Answers `have`: they hold none that this world may be told of. */
  | {

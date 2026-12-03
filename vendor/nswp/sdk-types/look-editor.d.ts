@@ -51,10 +51,16 @@ export interface LookEditorOptions {
 }
 /** The hats a visitor may put on from "Your look" (`LookEditorOptions.hats`). */
 export interface LookHats {
-    /** The hats in their bag that can be worn here, by coordinate and name (the Bag's `hats()`). */
+    /**
+     * The hats in their bag that can be worn here, by coordinate and name (the Bag's `hats()`). A hat for sale that isn't
+     * theirs has its `price` in words: it is tried on the preview, and bought before it is worn (`buy`). A paid hat that
+     * is theirs is `bought`.
+     */
     list: readonly {
         item: string;
         title: string;
+        price?: string;
+        bought?: boolean;
     }[];
     /**
      * Hats offered to everyone that aren't in their bag yet (the Bag's `hatsOffered(ours)`), listed after theirs (marked
@@ -63,9 +69,16 @@ export interface LookHats {
     offered?: readonly {
         item: string;
         title: string;
+        price?: string;
+        bought?: boolean;
     }[];
     /** The one they wear now, by coordinate, or "". */
     wearing: string;
+    /**
+     * Whether they show others what they bought (`showsBought`, decision 14). False: a `bought` hat is said to be seen by
+     * nobody but them, wherever it is named here. Left out, they do.
+     */
+    showsBought?: boolean;
     /** Put one on (and in their bag, where it is an offered one), or take it off with "" (the Bag's `wear`): what to say. */
     wear(item: string): Promise<{
         ok: boolean;
@@ -73,6 +86,13 @@ export interface LookHats {
     }>;
     /** A copy of the hat they wear now, drawn on the preview and on the body beside the menu, or null. */
     model?(): THREE.Object3D | null;
+    /** Buy a hat for sale, on their sign-in address's own panel (the Bag's `buy`): what to say. */
+    buy?(item: string): Promise<{
+        ok: boolean;
+        said: string;
+    }>;
+    /** A copy of any hat, for trying one on the preview before it is theirs (the item store's model of it). */
+    modelOf?(item: string): Promise<THREE.Object3D | null>;
 }
 /**
  * Their whole body beside the headset's menu while "Your look" is open there (docs/plans/docent-figure.md, phase 3,

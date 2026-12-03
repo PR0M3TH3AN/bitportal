@@ -16,7 +16,7 @@
  * item is drawn as its marker. A visitor who would rather nothing were fetched has one switch for all items
  * (`showsItems`).
  */
-import { queryRelays, type GlbCount, type Item, type ItemInput } from "@nswp/core";
+import { queryRelays, type GlbCount, type Item, type ItemInput, type NostrEvent } from "@nswp/core";
 import { type ItemKeep } from "./item-keep.js";
 /** The most an item's files may be: its models (the core's `MODEL_BUDGET`, the same for every engine), and a sound. */
 export declare const ITEM_BUDGET: {
@@ -81,6 +81,11 @@ export interface ItemStore {
     describe(coordinate: string): Promise<Item | null>;
     /** What is known of one already, with nothing asked. */
     known(coordinate: string): Item | null;
+    /**
+     * The signed note an item was read from, the newest taken, with nothing asked: for what the item's own note says
+     * beside its words (that it is for sale through a platform, `readThingForSale`). Null for one not taken yet, or tried.
+     */
+    note(coordinate: string): NostrEvent | null;
     /**
      * A model's bytes, once: fetched, checked against its hash, read and counted. Null where any of that fails, or
      * the visitor has items turned off: whatever draws the world then draws a plain marker of the thing's size.

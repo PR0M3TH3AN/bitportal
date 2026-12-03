@@ -88,7 +88,7 @@ import {
   setFilesAnywhere,
   showsItems,
   tellRefused
-} from "./shared-F4PPNXGU.js";
+} from "./shared-G7RF3OJ4.js";
 import {
   askOwn,
   askWell,
@@ -3888,7 +3888,7 @@ function createSaves(opts = {}) {
 }
 
 // packages/sdk/src/signer.ts
-import { checkDestination, isBagAdded, itemCoordinate, isListSubject, isOwnerListAsked as isOwnerListAsked2, isAchievementAsked, cleanFileBytes, cleanFileName, cleanFileType, cleanInvoice, cleanListing as cleanListing2, cleanMessage, cleanTip, readReceipt as readReceipt2, fileUrlNames, cleanMore, cleanWalletUri, PROPOSE_KINDS, provesPayment, cleanOrigin, cleanSlot as cleanSlot2, fitsInSave as fitsInSave2, isFollowAsked as isFollowAsked2, isHex64 as isHex644, isReachAsked, isScoreAsked, isSealAsked, looksLikeWrap, isWhatWasAsked, looksLikeSave, readSignerReply, signerAddresses, signerAt, signerMessage, toLocal, verifyEvent as verifyEvent4, verifyRoomPass, WORLD_TAG } from "@nswp/core";
+import { checkDestination, isBagAdded, itemCoordinate, isListSubject, isOwnerListAsked as isOwnerListAsked2, isAchievementAsked, cleanFileBytes, cleanFileName, cleanFileType, cleanInvoice, cleanListing as cleanListing2, cleanThingSold, cleanMessage, cleanTip, readReceipt as readReceipt2, fileUrlNames, cleanMore, cleanWalletUri, PROPOSE_KINDS, provesPayment, cleanOrigin, cleanSlot as cleanSlot2, fitsInSave as fitsInSave2, isFollowAsked as isFollowAsked2, isHex64 as isHex644, isReachAsked, isScoreAsked, isSealAsked, looksLikeWrap, isWhatWasAsked, looksLikeSave, readSignerReply, signerAddresses, signerAt, signerMessage, toLocal, verifyEvent as verifyEvent4, verifyRoomPass, WORLD_TAG } from "@nswp/core";
 import { VR_CONFIRM as VR_CONFIRM2, VR_TOKEN } from "@nswp/core";
 var BAG_ADD_WAIT_MS = 2e4;
 var NONE = {
@@ -4418,21 +4418,21 @@ function createWorldSigner(opts) {
       return putToThem({ t: "tip", id: `t${++n}`, sats, ...o.to ? { to: o.to } : {} }, (reply) => reply.t === "paid" ? true : null).then((paid) => paid === true);
     },
     buy(listing) {
-      const asked = cleanListing2(listing);
+      const asked = cleanListing2(listing) || cleanThingSold(listing);
       if (state !== "unlocked" || !frame || !asked) return Promise.resolve(null);
       return putToThem({ t: "buy", id: `b${++n}`, listing: asked }, (reply) => {
         if (reply.t !== "bought") return null;
         const checked = readReceipt2(reply.receipt, { listing: asked, buyer: pubkey ?? "" });
-        return checked.ok ? { ...checked.receipt, event: reply.receipt, delivery: reply.delivery ?? null } : null;
+        return checked.ok ? { ...checked.receipt, event: reply.receipt, delivery: reply.delivery ?? null, proof: reply.proof ?? null } : null;
       });
     },
     have(listing) {
-      const asked = cleanListing2(listing);
+      const asked = cleanListing2(listing) || cleanThingSold(listing);
       if (state !== "unlocked" || !frame || !asked) return Promise.resolve(null);
       return askAbout({ t: "have", id: `h${++n}`, listing: asked }, (reply) => {
         if (reply.t !== "receipt") return null;
         const checked = readReceipt2(reply.receipt, { listing: asked, buyer: pubkey ?? "" });
-        return checked.ok ? { ...checked.receipt, event: reply.receipt } : null;
+        return checked.ok ? { ...checked.receipt, event: reply.receipt, proof: reply.proof ?? null } : null;
       });
     },
     pay(invoice) {
@@ -10438,6 +10438,19 @@ function createPresence(d) {
   let mineTints = {};
   let myHat = null;
   let wearTurn = Promise.resolve();
+  const told = (item) => {
+    const paid = item ? d.ownPaid?.(item) : null;
+    if (!paid) return item;
+    return paid.proof && d.showsBought?.() !== false ? item : "";
+  };
+  const sayProofs = () => {
+    const proofs = [];
+    for (const item of [mine, myHat?.item ?? ""]) {
+      const paid = item ? d.ownPaid?.(item) : null;
+      if (paid?.proof && told(item)) proofs.push(paid.proof);
+    }
+    session?.setProofs(proofs);
+  };
   const heardTints = (a, said) => {
     const described = a?.heldItem ? d.items?.known(a.heldItem) : null;
     const tints = parseTints(said);
@@ -10633,6 +10646,7 @@ function createPresence(d) {
     if (!item || !d.items || itemsRule() === "none" || !showsItems() || !allows(item)) return;
     const described = await d.items.describe(item);
     if (!described || a.heldItem !== item || !canBeHeld(described) || described.use === "granted") return;
+    if (d.paid && !d.paid.shows(a.member, item)) return;
     if (a.member.guestAccount && (rulesNow().guestItems === false || !described.guests)) return;
     const model = await d.items.model(described, a.tints);
     if (a.heldItem !== item) return;
@@ -10686,6 +10700,7 @@ function createPresence(d) {
     if (!item || !d.items || itemsRule() === "none" || !showsItems() || !allows(item)) return;
     const described = await d.items.describe(item);
     if (!described || a.wornSaid !== said || !canBeWorn2(described) || described.use === "granted") return;
+    if (d.paid && !d.paid.shows(a.member, item)) return;
     if (a.member.guestAccount && (rulesNow().guestItems === false || !described.guests)) return;
     const got = await d.items.worn(described, cleanTints(described, said.tints));
     if (!got.ok || a.wornSaid !== said || !avatars.has(a.member.pubkey)) return;
@@ -10693,6 +10708,15 @@ function createPresence(d) {
     putOnHat(a);
     changed();
   };
+  const regatePaid = (a) => {
+    if (!a || !d.paid) return;
+    if (a.heldItem && d.paid.paid(a.heldItem) && d.paid.shows(a.member, a.heldItem) !== !!a.held) void showHeld(a, a.heldItem);
+    const worn = a.wornSaid;
+    if (worn?.item && d.paid.paid(worn.item) && d.paid.shows(a.member, worn.item) !== !!a.worn) void showWorn(a, worn);
+  };
+  d.paid?.onChange(() => {
+    for (const a of avatars.values()) regatePaid(a);
+  });
   const dress = (a, look) => {
     const was = a.figure;
     const docent = wantsDocent() ? docentFileNow() : null;
@@ -11216,12 +11240,14 @@ function createPresence(d) {
       void showHeld(avatars.get(m.pubkey), item);
       changed();
     });
-    if (mine) s.setHolding(mine);
+    if (mine) s.setHolding(told(mine));
+    sayProofs();
     s.on("wearing", (m, worn) => {
       void showWorn(avatars.get(m.pubkey), worn.item ? worn : void 0);
       changed();
     });
-    if (myHat) s.setWearing(myHat.item, myHat.tints);
+    if (myHat) s.setWearing(told(myHat.item), myHat.tints);
+    sayProofs();
     s.on("size", (m, size) => {
       const a = avatars.get(m.pubkey);
       if (a && isDocent(a.figure)) a.figure.setSize(size, { ease: performance.now() - (a.madeAt ?? 0) > SIZE_EASE_AFTER_MS });
@@ -11229,6 +11255,7 @@ function createPresence(d) {
     });
     if (sizeToldRoom) s.setSize(sizeToldRoom);
     s.on("hands", (m) => closeHandsOf(avatars.get(m.pubkey)));
+    s.on("proofs", (m) => regatePaid(avatars.get(m.pubkey)));
     s.on("play", (m, said) => said.startsWith("tint:") ? heardTints(avatars.get(m.pubkey), said) : play?.heard(m.pubkey, said));
     sayTints();
     s.on("look", (m, look2) => {
@@ -11248,6 +11275,7 @@ function createPresence(d) {
         a.label = label;
         dress(a, m.look);
         showPicture(a);
+        regatePaid(a);
       }
       changed();
     });
@@ -11402,6 +11430,7 @@ function createPresence(d) {
           endSight();
           void play?.held(null, null);
           session?.setHolding("");
+          sayProofs();
         };
         if (!item) {
           const had = !!mine;
@@ -11419,7 +11448,8 @@ function createPresence(d) {
         mine = item;
         mineModel = model;
         placeMine();
-        session?.setHolding(item);
+        session?.setHolding(told(item));
+        sayProofs();
         sayTints();
         await play?.held(described, model);
         return { ok: true, said: isTryingItem(item) ? `You are trying ${described.title}. It isn't published: only you see it, on this machine.` : `You are holding ${described.title}. People here can see it.` };
@@ -11438,6 +11468,7 @@ function createPresence(d) {
           const had = myHat;
           myHat = null;
           session?.setWearing("");
+          sayProofs();
           return { ok: true, said: had ? `${had.title} is off.` : "You are wearing nothing on your head." };
         }
         if (!d.items) return { ok: false, said: "Nothing carried is drawn or worn in this place." };
@@ -11449,18 +11480,24 @@ function createPresence(d) {
         if (myHat?.item === item) {
           myHat.tints = chosen;
           applyTints(myHat.model, described, chosen);
-          session?.setWearing(item, chosen);
+          session?.setWearing(told(item), chosen);
           return { ok: true, said: `${described.title}: its colours are changed.` };
         }
         const got = await d.items.worn(described, chosen);
         if (!got.ok) return got;
         myHat = { item, tints: chosen, model: got.model, clips: got.clips, idle: described.clips.idle ?? "idle", title: described.title };
-        session?.setWearing(item, chosen);
+        session?.setWearing(told(item), chosen);
+        sayProofs();
         return { ok: true, said: wantsDocent() ? `You are wearing ${described.title}. People here see it on your head.` : `You are wearing ${described.title}. This place draws people without hats, so it shows in the next world that draws them.` };
       };
       const result = wearTurn.then(turn2, turn2);
       wearTurn = result.then(() => changed(), () => changed());
       return result;
+    },
+    retellPaid() {
+      session?.setHolding(told(mine));
+      if (myHat) session?.setWearing(told(myHat.item), myHat.tints);
+      sayProofs();
     },
     get play() {
       return play;
@@ -11801,6 +11838,9 @@ function createPresence(d) {
           // What they say they wear, and whether a hat is drawn on their head: for tests.
           wearing: a.wornSaid?.item || null,
           hatDrawn: !!a.worn && isDocent(a.figure) && a.figure.worn === a.worn.model && a.worn.model.visible,
+          // How many proofs they showed beside paid things, and whether what they wear may be drawn on them: for tests.
+          proofs: a.member.proofs?.length ?? 0,
+          wornShown: a.wornSaid?.item && d.paid ? { paid: d.paid.paid(a.wornSaid.item), shows: d.paid.shows(a.member, a.wornSaid.item) } : null,
           // The size they said, and the size their Docent is drawn at now (eased toward it): for tests.
           size: a.member.size ?? null,
           drawnSize: isDocent(a.figure) ? a.figure.size : null,
@@ -13321,7 +13361,7 @@ function addLookEditor(controls, opts) {
   const early = setTimeout(askDocent, LOOK_DOCENT_EARLY_MS);
   controls.onSignal((name) => {
     if (name === "menuOpen") menuUp = true, clearTimeout(early), askDocent();
-    else if (name === "menuClose") menuUp = false;
+    else if (name === "menuClose") menuUp = false, tryingHat = "";
   });
   let draft = null;
   let choosing = null;
@@ -13336,16 +13376,42 @@ function addLookEditor(controls, opts) {
     const v = part === "eye" ? cleanEye(look.eye) || "picture" : cleanChest(look.chest) || "banner";
     return SCREEN_WORDS[v] ?? v;
   };
+  let tryingHat = "";
+  const tryModels = /* @__PURE__ */ new Map();
+  const tryModel = (item) => {
+    if (!tryModels.has(item)) {
+      tryModels.set(item, null);
+      void opts.hats?.()?.modelOf?.(item).then((m) => void tryModels.set(item, m), () => void 0);
+    }
+    return tryModels.get(item) ?? null;
+  };
   const wornHat = () => {
     const h = opts.hats?.();
+    if (tryingHat) return { item: tryingHat, model: () => tryModel(tryingHat) };
     return h?.wearing ? { item: h.wearing, model: () => h.model?.() ?? null } : void 0;
   };
-  const hatName = (h) => h.wearing ? [...h.list, ...h.offered ?? []].find((x) => x.item === h.wearing)?.title ?? "a hat" : "None";
+  const unseen = (h, x) => !!x?.bought && h?.showsBought === false;
+  const hatName = (h) => {
+    const all = [...h.list, ...h.offered ?? []];
+    if (tryingHat) return `${all.find((x) => x.item === tryingHat)?.title ?? "a hat"}, trying it on`;
+    const worn = all.find((x) => x.item === h.wearing);
+    return h.wearing ? `${worn?.title ?? "a hat"}${unseen(h, worn) ? ", only you see it" : ""}` : "None";
+  };
   const wearHat = async (item) => {
     const h = opts.hats?.();
     if (!h) return;
-    const done = await h.wear(h.wearing === item ? "" : item);
-    controls.say(done.said);
+    const forSale = [...h.list, ...h.offered ?? []].find((x) => x.item === item && x.price);
+    if (forSale) {
+      tryingHat = tryingHat === item ? "" : item;
+      controls.say(tryingHat ? `Trying ${forSale.title} on: only you see it. Buy it to wear it, ${forSale.price}.` : `${forSale.title} is off your preview.`);
+      refresh();
+      return;
+    }
+    tryingHat = "";
+    const putOn = h.wearing === item ? "" : item;
+    const done = await h.wear(putOn);
+    const hat = [...h.list, ...h.offered ?? []].find((x) => x.item === putOn);
+    controls.say(done.ok && unseen(h, hat) ? `${done.said} Only you see it: "Show what I bought" is off, in your Bag.` : done.said);
     refresh();
   };
   const hatChoices = () => {
@@ -13354,11 +13420,36 @@ function addLookEditor(controls, opts) {
     const offered = (h?.offered ?? []).filter((x) => !list.some((y) => y.item === x.item));
     if (!list.length && !offered.length) return [{ id: "your-look-hat-empty", kind: "line", icon: "you", label: "No hat in your bag can be worn here.", act: () => {
     } }];
+    const named = (x) => x.price ? `${x.title} \xB7 ${x.price}` : unseen(h, x) ? `${x.title} \xB7 only you see it` : x.title;
+    const isOn = (item) => tryingHat === item || !tryingHat && opts.hats?.()?.wearing === item;
+    const trying = [...list, ...offered].find((x) => x.item === tryingHat && x.price);
     return [
-      ...list.map((x, i) => ({ id: `your-look-hat-${i}`, icon: "you", label: x.title, on: () => opts.hats?.()?.wearing === x.item, act: () => void wearHat(x.item) })),
+      ...list.map((x, i) => ({ id: `your-look-hat-${i}`, icon: "you", label: named(x), on: () => isOn(x.item), act: () => void wearHat(x.item) })),
       // Offered to everyone, not theirs yet: faint, and one press puts it on and in their bag.
-      ...offered.map((x, i) => ({ id: `your-look-hat-offered-${i}`, icon: "you", label: x.title, faint: () => true, on: () => opts.hats?.()?.wearing === x.item, act: () => void wearHat(x.item) })),
-      { id: "your-look-hat-none", icon: "close", label: "No hat", on: () => !opts.hats?.()?.wearing, act: () => void wearHat("") }
+      ...offered.map((x, i) => ({ id: `your-look-hat-offered-${i}`, icon: "you", label: named(x), faint: () => true, on: () => isOn(x.item), act: () => void wearHat(x.item) })),
+      { id: "your-look-hat-none", icon: "close", label: "No hat", on: () => !tryingHat && !opts.hats?.()?.wearing, act: () => void wearHat("") },
+      // Where they don't show what they bought and have a paid hat: why nobody sees it on them, and where to change it.
+      ...[...list, ...offered].some((x) => unseen(h, x)) ? [{ id: "your-look-hat-unseen", kind: "line", icon: "you", label: '"Show what I bought" is off: nobody here sees a paid hat on you. Turn it on in your Bag.', act: () => {
+      } }] : [],
+      // Trying one on: buying it is the next press, on their sign-in address's own panel, and then it is worn.
+      ...trying && h?.buy ? [
+        {
+          id: "your-look-hat-buy",
+          icon: "save",
+          tone: "primary",
+          label: `Buy ${trying.title} \xB7 ${trying.price}`,
+          act: async () => {
+            const item = trying.item;
+            controls.say(`Buying ${trying.title}: your sign-in address shows the price and who gets what.`);
+            const done = await h.buy(item);
+            if (!done.ok) return void (controls.say(done.said), refresh());
+            tryingHat = "";
+            const worn = await (opts.hats?.() ?? h).wear(item);
+            controls.say(worn.ok ? `${done.said} You're wearing it.` : done.said);
+            refresh();
+          }
+        }
+      ] : []
     ];
   };
   const change = (patch) => {
@@ -13406,7 +13497,7 @@ function addLookEditor(controls, opts) {
       { id: "your-look-back", icon: "turn", label: "Back", hidden: () => !changed(), act: () => (draft = null, refresh()) }
     ];
     if (choosing) {
-      add(...choosing === "hat" ? hatChoices() : choices(choosing), { id: "your-look-done", icon: "list", label: "Done", act: () => (choosing = null, refresh()) }, ...keepRows);
+      add(...choosing === "hat" ? hatChoices() : choices(choosing), { id: "your-look-done", icon: "list", label: "Done", act: () => (choosing = null, tryingHat = "", refresh()) }, ...keepRows);
       return;
     }
     const parts = PARTS.map(([part, name]) => ({ id: `your-look-part-${part}`, icon: part === "eye" || part === "chest" ? "you" : "look", label: () => `${name}: ${valueWords(part, now())}`, act: () => (choosing = part, refresh()) }));
