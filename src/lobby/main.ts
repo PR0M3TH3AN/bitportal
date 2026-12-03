@@ -32,7 +32,7 @@ import { checkHome, homeOf, loadHome, storeHome, type HomeChoice } from "../shar
 import { cleanRelays, loadSettings, saveSettings, type Settings } from "../shared/settings.js";
 import { FOV_CHOICES, loadPrefs, LOOK_CHOICES, storePrefs } from "../shared/prefs.js";
 import { plainShelf, type Candidate, type Shelf } from "../shared/shelves.js";
-import { accessFor, accessQueries, listTroubles, throughAccess, type AccessSnapshot } from "../shared/access.js";
+import { accessFor, accessQueries, keepAccess, listTroubles, loadKeptAccess, throughAccess, type AccessSnapshot } from "../shared/access.js";
 import { cachedVerification, verifyWorld, type VerificationResult } from "../shared/verify.js";
 import { VERSION } from "../shared/version.js";
 import type { FeedRequest, FeedResponse } from "./feed-worker.js";
@@ -62,8 +62,8 @@ let saved: SavedPlace[] = loadSaved();
 let followed: FollowedList[] = loadFollowed();
 /** What relays have sent this visit. */
 let relayEvents: unknown[] = [];
-/** The operators' block lists as relays last gave them this visit (src/shared/access.ts). */
-let accessEvents: unknown[] = [];
+/** The operators' lists, as this device keeps them (`bitportal:access`) and as relays last gave them (src/shared/access.ts). */
+let accessEvents: unknown[] = loadKeptAccess();
 /** What the operators' lists say now: the shipped set, their allow lists, and their block lists. */
 const access = (): AccessSnapshot => accessFor([...relayEvents, ...loadOperatorLists(), ...accessEvents]);
 /** The hashtags the visitor likes and doesn't. Kept in this browser. */
@@ -1162,7 +1162,8 @@ async function refresh(): Promise<void> {
     // And the operators' own lists, by name: their allow lists and their block lists.
     Promise.all(accessQueries().map((f) => queryRelays(settings.relays, f as Parameters<typeof queryRelays>[1], 4000).then((r) => r.events).catch(() => []))),
   ]);
-  accessEvents = lists.flat();
+  // Kept for the next visit: a blocked world doesn't come back while relays are slow.
+  accessEvents = keepAccess(lists.flat());
   const fresher = refreshSaved(saved, known.events);
   if (fresher !== saved) {
     saved = fresher;

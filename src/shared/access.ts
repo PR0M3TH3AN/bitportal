@@ -86,3 +86,63 @@ export async function throughAccess<T extends { id: string }>(items: readonly T[
   const byId = new Map(items.map((item) => [item.id, item]));
   return result.items.flatMap((x) => (byId.has(x.candidate.id) ? [byId.get(x.candidate.id)!] : []));
 }
+
+// ---------------------------------------------------------------- kept on the device
+
+/**
+ * Where the operators' lists are kept between visits (the orchestrator's name and rules, 2026-12-02), so a world they
+ * blocked doesn't come back while relays are slow. Only the signed list events themselves are kept, never what was
+ * made of them; they are checked again each time they are read (`accessFor` verifies every one); a newer copy
+ * replaces a kept one; and nothing is kept that isn't one of the current root's lists, by its own name.
+ */
+export const ACCESS_KEY = "bitportal:access";
+const GOVERNANCE_KIND = 30078;
+const CURATION_KIND = 30004;
+const SCOPES = ["user-allow", "user-deny", "address-allow", "address-deny"] as const;
+
+/** Whether an event is one of the current root's lists, by its own name: a block or allow list, or an allow list's set. */
+function isRootList(e: unknown, root: readonly string[]): e is NostrEvent {
+  if (!e || typeof e !== "object") return false;
+  const ev = e as NostrEvent;
+  if (!root.includes(ev.pubkey) || !Array.isArray(ev.tags)) return false;
+  const d = getTagValue(ev, "d");
+  if (ev.kind === GOVERNANCE_KIND) return SCOPES.some((s) => d === `${ACCESS_NAMESPACE}:governance:${s}:v1`);
+  if (ev.kind === CURATION_KIND) return d === INSTANCE.allowList || `${ev.kind}:${ev.pubkey}:${d}` === STARTER_SET;
+  return false;
+}
+const slot = (e: NostrEvent) => `${e.kind}:${e.pubkey}:${getTagValue(e, "d") ?? ""}`;
+
+/** The lists this device keeps: signed by the root, under their own names, each checked again. Empty where none are. */
+export function loadKeptAccess(storage: Pick<Storage, "getItem"> | null = safeStorage(), root: readonly string[] = accessRoot()): NostrEvent[] {
+  try {
+    const raw = JSON.parse(storage?.getItem(ACCESS_KEY) ?? "[]") as unknown;
+    return Array.isArray(raw) ? raw.filter((e): e is NostrEvent => isRootList(e, root) && verifyEvent(e as NostrEvent)) : [];
+  } catch {
+    return [];
+  }
+}
+
+/** Keep what relays gave beside what is kept: the newest good copy of each list, the root's alone. Returns what is kept. */
+export function keepAccess(events: readonly unknown[], storage: Pick<Storage, "getItem" | "setItem"> | null = safeStorage(), root: readonly string[] = accessRoot()): NostrEvent[] {
+  const newest = new Map<string, NostrEvent>();
+  for (const e of [...loadKeptAccess(storage, root), ...events]) {
+    if (!isRootList(e, root) || !verifyEvent(e)) continue;
+    const had = newest.get(slot(e));
+    if (!had || e.created_at > had.created_at || (e.created_at === had.created_at && e.id < had.id)) newest.set(slot(e), e);
+  }
+  const kept = [...newest.values()];
+  try {
+    storage?.setItem(ACCESS_KEY, JSON.stringify(kept));
+  } catch {
+    /* kept for this visit only */
+  }
+  return kept;
+}
+
+function safeStorage(): Storage | null {
+  try {
+    return localStorage;
+  } catch {
+    return null;
+  }
+}
