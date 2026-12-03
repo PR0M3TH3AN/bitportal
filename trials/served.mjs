@@ -21,11 +21,20 @@ export function rulesOf(dir) {
   return (path) => Object.assign({}, ...kept.filter((rule) => rule.fits.test(path)).map((rule) => rule.headers));
 }
 
+/** The build's own rewrites (a path served from another file), as its host follows them. */
+function rewritesOf(dir) {
+  const written = join(dir, "vercel.json");
+  return (JSON.parse(readFileSync(written, "utf8")).rewrites ?? []).map((r) => ({ fits: new RegExp(`^${r.source}$`), to: r.destination }));
+}
+
 /** A handler that answers a request for `path` from `dir`, with that build's headers (and any `extra`). */
 export function servedFrom(dir) {
   const rules = rulesOf(dir);
+  const rewrites = rewritesOf(dir);
   return (route, path, extra = {}) => {
-    const on = normalize(join(dir, path.endsWith("/") ? `${path}index.html` : path));
+    // Headers by the address asked for; the file by where the build's rewrite sends it, as the host does.
+    const file = rewrites.find((r) => r.fits.test(path))?.to ?? path;
+    const on = normalize(join(dir, file.endsWith("/") ? `${file}index.html` : file));
     if (!on.startsWith(dir) || !existsSync(on)) return route.fulfill({ status: 404, contentType: "text/plain", body: "not here" });
     return route.fulfill({ status: 200, contentType: TYPES[extname(on)] ?? "application/octet-stream", headers: { ...rules(path), ...extra }, body: readFileSync(on) });
   };

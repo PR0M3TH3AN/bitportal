@@ -224,6 +224,9 @@ writeFileSync(
       trailingSlash: true,
       // BitPortal's first address sends visitors on to the one it lives at now.
       redirects: [{ source: "/(.*)", has: [{ type: "host", value: "bitportal.vercel.app" }], destination: "https://portal.bitblocks.network/$1", permanent: false }],
+      // Cyberspace has an address of its own: the room's page, which opens straight into it there. It is a page under
+      // /walk/, so the rules for /walk/ are its rules, and nothing else about what it may reach changes.
+      rewrites: [{ source: "/walk/cyberspace/?", destination: "/walk/index.html" }],
       headers: [
         // One set of rules for each path, and no path under two: where two rules set the same header a browser
         // holds a page to both, and the page that frames worlds would be held to the rule that frames none.

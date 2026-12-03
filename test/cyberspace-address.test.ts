@@ -1,0 +1,44 @@
+import { describe, expect, it } from "vitest";
+import { showsInShell } from "../src/shared/shell.js";
+
+// Cyberspace's own address (NSWP docs/backlog/enter-cyberspace.md; approved by the orchestrator, 2026-12-02):
+// `/walk/cyberspace/`, a route of the room's own page under the room's own rules. trials/cyberspace-address.mjs holds
+// it with real presses.
+const read = async (path: string): Promise<string> => {
+  const { readFileSync } = (await import(/* @vite-ignore */ ["node", "fs"].join(":"))) as { readFileSync(path: URL, encoding: string): string };
+  return readFileSync(new URL(`../${path}`, import.meta.url), "utf8");
+};
+
+describe("Cyberspace's own address", () => {
+  it("is the landing page's way in: Enter Cyberspace", async () => {
+    const landing = await read("src/landing/index.html");
+    expect(landing).toContain('<a id="walk-in" class="button primary" href="/walk/cyberspace/">Enter Cyberspace</a>');
+    expect(landing).not.toContain(">Walk in<");
+  });
+
+  it("is a page the page that keeps the screen may show, as any page under /walk/ is", () => {
+    expect(showsInShell("/walk/cyberspace/", "https://portal.bitblocks.network")).toBe(true);
+  });
+
+  it("opens straight into Cyberspace, titled so from the start, the room never drawn first", async () => {
+    const room = await read("src/walk/main.ts");
+    expect(room).toContain('const startsInCyberspace = /^\\/walk\\/cyberspace\\/?$/.test(location.pathname) || location.hash.replace(/^#/, "").split("&").includes("cyberspace");');
+    expect(room).toContain('if (startsInCyberspace) {\n    renderer.domElement.style.visibility = "hidden";');
+    expect(room).toContain('title: startsInCyberspace ? "Cyberspace" : "Your room"');
+  });
+
+  it("follows the place in the address, and says where it is in the kit's own word", async () => {
+    const room = await read("src/walk/main.ts");
+    expect(room).toContain('history.replaceState(history.state, "", `/walk/cyberspace/${location.search}`);');
+    expect(room).toContain('history.replaceState(history.state, "", `/walk/${location.search}`);');
+    expect(room.split("hereAgain();").length - 1).toBe(2);
+    const shell = await read("src/shared/shell.ts");
+    expect(shell).toContain('say({ nswp: "here", at: at.slice(0, 300), menu: MENU_VERSION });');
+  });
+
+  it("offers Home: their own home where they have one, else the room", async () => {
+    const room = await read("src/walk/main.ts");
+    expect(room).toContain('const hasOwnHome = () => controls.has("go-home");');
+    expect(room).toContain('controls.add({ id: "cyberspace-home", section: "travel", icon: "home", hotbar: true, label: "Home: your room", short: "Home", hidden: () => !cyber || hasOwnHome(), act: () => leaveCyber() });');
+  });
+});
