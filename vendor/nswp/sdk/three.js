@@ -137,7 +137,7 @@ import {
   worldSaves,
   worldSigner,
   youCard
-} from "./shared-WSJNWEE3.js";
+} from "./shared-2MQMYCMB.js";
 import {
   addDoorControls,
   vouchedWords

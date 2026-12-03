@@ -9,7 +9,7 @@ var SCHEMAS = {
   arrival: "nswp/arrival/0.3"
 };
 var WELL_KNOWN_PATH = "/.well-known/nswp.json";
-var KIT_VERSION = "0.118.0";
+var KIT_VERSION = "0.119.0";
 function parseKitVersion(v) {
   const m = typeof v === "string" ? /^(\d{1,4})\.(\d{1,4})\.(\d{1,4})$/.exec(v) : null;
   return m ? [Number(m[1]), Number(m[2]), Number(m[3])] : null;
@@ -4278,14 +4278,18 @@ function cleanOrigin(input) {
 
 // packages/core/src/receipt.ts
 var RECEIPT_KIND = 30078;
-var RECEIPT_NAME = "bitunlock:entitlement:v1";
-var RECEIPT_FORM = { schemaVersion: 1, protocolVersion: "seller-unlock-service-v1" };
+var RECEIPT_FORMS = { 1: "bitunlock:entitlement:v1", 2: "bitunlock:entitlement:v2" };
+var RECEIPT_PROTOCOL = "seller-unlock-service-v1";
 var RECEIPT_ISSUERS = Object.freeze([
   Object.freeze({ name: "BitUnlock", service: "https://api.bitunlock.network", pubkey: "66be61cf5b8d286391f7b1a72ffa7c799ec2dc49eff0830c40df1cc964e6787d" })
 ]);
 function cleanListing(input) {
   if (typeof input !== "string" || input.length > 400) return "";
   return /^30078:[0-9a-f]{64}:[^:\r\n][^\r\n]{0,255}$/.test(input) ? input : "";
+}
+function cleanThingSold(input) {
+  if (typeof input !== "string" || input.length > 400) return "";
+  return /^3[0-9]{4}:[0-9a-f]{64}:[^:\r\n][^\r\n]{0,255}$/.test(input) ? input : "";
 }
 function listingSeller(listing) {
   return cleanListing(listing).slice(6, 70);
@@ -4312,13 +4316,46 @@ function readReceipt(event, expect = {}) {
   } catch {
     return no("not-a-receipt");
   }
-  if (d.schemaVersion !== RECEIPT_FORM.schemaVersion || d.protocolVersion !== RECEIPT_FORM.protocolVersion || d.status !== "active") return no("not-a-receipt");
-  const listing = cleanListing(d.productCoordinate);
+  const form = d.schemaVersion === 1 ? 1 : d.schemaVersion === 2 ? 2 : 0;
+  if (!form || d.protocolVersion !== RECEIPT_PROTOCOL || d.status !== "active") return no("not-a-receipt");
+  const throughPlatform = form === 2 && (d.makerPubkey !== void 0 || d.platformTerms !== void 0);
+  const listing = throughPlatform ? cleanThingSold(d.productCoordinate) : cleanListing(d.productCoordinate);
   const issuedAt = d.issuedAt;
-  if (!listing || !isHex64(d.buyerPubkey) || !isHex64(d.sellerPubkey) || !text(d.fulfillmentId) || typeof issuedAt !== "number" || !Number.isSafeInteger(issuedAt) || issuedAt < 1) return no("not-a-receipt");
-  if (d.sellerPubkey !== listingSeller(listing)) return no("not-a-receipt");
+  const holder = form === 1 ? d.buyerPubkey : d.holderPubkey;
+  if (!listing || !isHex64(holder) || !isHex64(d.sellerPubkey) || !text(d.fulfillmentId) || typeof issuedAt !== "number" || !Number.isSafeInteger(issuedAt) || issuedAt < 1) return no("not-a-receipt");
+  let acquired = "bought";
+  let paidBy = null;
+  let maker = null;
+  let platformTerms = null;
+  let giftFrom = null;
+  let grantedBy = null;
+  if (form === 2) {
+    const marks = d.shareMarks;
+    if (!Array.isArray(marks) || marks.length > 64 || !marks.every(isHex64) || new Set(marks).size !== marks.length) return no("not-a-receipt");
+    const orderId = typeof d.orderId === "string" ? d.orderId : "";
+    if (d.acquired === "bought") {
+      if (d.paidBy !== "lightning" && d.paidBy !== "ecash" || !orderId.startsWith("order_") || marks.length < 1 || d.grantedBy !== void 0) return no("not-a-receipt");
+      paidBy = d.paidBy;
+      const hashes = d.paymentHashes;
+      if (paidBy === "lightning" ? !Array.isArray(hashes) || hashes.length < 1 || hashes.length > 8 || !hashes.every(isHex64) : hashes !== void 0) return no("not-a-receipt");
+      if (d.giftFrom !== void 0) {
+        if (!isHex64(d.giftFrom)) return no("not-a-receipt");
+        giftFrom = d.giftFrom;
+      }
+    } else if (d.acquired === "granted") {
+      if (!isHex64(d.grantedBy) || !orderId.startsWith("grant_") || marks.length !== 0 || d.paidBy !== void 0 || d.paymentHashes !== void 0 || d.giftFrom !== void 0 || d.feeRate !== void 0) return no("not-a-receipt");
+      acquired = "granted";
+      grantedBy = d.grantedBy;
+    } else return no("not-a-receipt");
+    if (d.makerPubkey !== void 0 || d.platformTerms !== void 0) {
+      if (!isHex64(d.makerPubkey) || !isHex64(d.platformTerms)) return no("not-a-receipt");
+      maker = d.makerPubkey;
+      platformTerms = d.platformTerms;
+    }
+  }
+  if (listing.split(":")[1] !== (maker ?? d.sellerPubkey)) return no("not-a-receipt");
   const names = e.tags.filter((t) => t[0] === "d");
-  if (names.length !== 1 || names[0][1] !== `${RECEIPT_NAME}:${d.fulfillmentId}`) return no("not-a-receipt");
+  if (names.length !== 1 || names[0][1] !== `${RECEIPT_FORMS[form]}:${d.fulfillmentId}`) return no("not-a-receipt");
   let expiresAt = null;
   const policy = d.accessPolicy;
   if (policy !== void 0 && policy !== "perpetual-v1") {
@@ -4327,9 +4364,9 @@ function readReceipt(event, expect = {}) {
     expiresAt = term.expiresAt;
   }
   if (expect.listing !== void 0 && listing !== expect.listing) return no("other-listing");
-  if (expect.buyer !== void 0 && d.buyerPubkey !== expect.buyer) return no("other-buyer");
+  if (expect.buyer !== void 0 && holder !== expect.buyer) return no("other-buyer");
   if (expiresAt !== null && (expect.now ?? Math.floor(Date.now() / 1e3)) >= expiresAt) return no("run-out");
-  return { ok: true, receipt: { issuer, listing, buyer: d.buyerPubkey, seller: d.sellerPubkey, issuedAt, expiresAt, fulfillment: d.fulfillmentId } };
+  return { ok: true, receipt: { issuer, listing, buyer: holder, seller: d.sellerPubkey, issuedAt, expiresAt, fulfillment: d.fulfillmentId, form, acquired, paidBy, maker, platformTerms, giftFrom, grantedBy } };
 }
 function cleanLightningAddress(input) {
   if (typeof input !== "string" || input.length > 200) return "";
@@ -4344,12 +4381,21 @@ function cleanTip(input) {
 // packages/core/src/shares.ts
 var SHARE_TAG = "nswp:share";
 var SHARE_CLIENT = "client";
+var SHARE_PLACE = "place";
+var SHARE_WORDS = { platform: "platform", maker: "maker", shop: "shop" };
+var PLATFORM_TAG = "nswp:platform";
 var SHARE_LIMITS = { most: 4, whole: 1e4, least: 10, label: 32 };
 function cleanShareLabel(input) {
   if (typeof input !== "string") return "";
   const text2 = input.trim();
   if (!text2 || text2.length > SHARE_LIMITS.label || /[\u0000-\u001f\u007f-\u009f\u200b-\u200f\u2028-\u202f\u2060-\u206f\ufeff]/.test(text2)) return "";
   return text2;
+}
+function readPlatforms(tags) {
+  if (!Array.isArray(tags)) return [];
+  const out = [];
+  for (const t of tags) if (Array.isArray(t) && t.length === 2 && t[0] === PLATFORM_TAG && isHex64(t[1]) && !out.includes(t[1])) out.push(t[1]);
+  return out;
 }
 function readShares(tags, seller) {
   const no4 = (why) => ({ ok: false, why });
@@ -4362,9 +4408,9 @@ function readShares(tags, seller) {
   for (const t of mine) {
     const [, to, parts, label] = t;
     if (t.length < 3 || t.length > 4) return no4("not-a-share");
-    if (to !== SHARE_CLIENT && !isHex64(to)) return no4("not-a-share");
+    if (to !== SHARE_CLIENT && to !== SHARE_PLACE && !isHex64(to)) return no4("not-a-share");
     if (typeof parts !== "string" || !/^[1-9][0-9]{0,4}$/.test(parts) || Number(parts) > SHARE_LIMITS.whole) return no4("not-a-share");
-    const word = label === void 0 ? to === SHARE_CLIENT ? "client" : to === seller ? "seller" : "share" : cleanShareLabel(label);
+    const word = label === void 0 ? to === SHARE_CLIENT ? "client" : to === SHARE_PLACE ? "place" : to === seller ? "seller" : "share" : cleanShareLabel(label);
     if (!word) return no4("not-a-share");
     if (shares.some((s) => s.to === to)) return no4("twice");
     shares.push({ to, parts: Number(parts), label: word });
@@ -4380,22 +4426,32 @@ function splitPrice(price, shares, seller, o = {}) {
   if (!Number.isSafeInteger(charge) || charge < 0) return no4("not-a-price");
   if (!isHex64(seller)) return no4("no-seller");
   if (shares.length > 0 && !shares.some((s) => s.to === seller)) return no4("no-seller");
-  const client = isHex64(o.client) && o.client !== seller ? o.client : null;
-  const others = /* @__PURE__ */ new Map();
+  if (o.author !== void 0 && !isHex64(o.author)) return no4("no-author");
+  const author = o.author ?? seller;
+  if (author !== seller && !shares.some((s) => s.to === author)) return no4("no-author");
+  const client = isHex64(o.client) && o.client !== seller && o.client !== author ? o.client : null;
+  const place = isHex64(o.place) && o.place !== seller && o.place !== author && o.place !== o.buyer ? o.place : null;
+  const paid = /* @__PURE__ */ new Map();
   for (const s of shares) {
-    if (s.to === seller) continue;
-    const to = s.to === SHARE_CLIENT ? client : s.to;
+    if (s.to === author) continue;
+    const to = s.to === SHARE_CLIENT ? client : s.to === SHARE_PLACE ? place : s.to;
     if (!to) continue;
     const sats = Math.floor(price * s.parts / SHARE_LIMITS.whole);
-    const had = others.get(to);
-    others.set(to, had ? { sats: had.sats + sats, label: had.label } : { sats, label: s.label });
+    const had = paid.get(to);
+    paid.set(to, had ? { sats: had.sats + sats, label: had.label } : { sats, label: s.label });
   }
-  const given = [...others.values()].reduce((sum, p) => sum + p.sats, 0);
-  const left = price - given - charge;
-  const label = shares.find((s) => s.to === seller)?.label ?? "seller";
-  const parts = [...others].map(([to, p]) => ({ to, sats: p.sats, label: p.label, seller: false }));
+  const given = [...paid.values()].reduce((sum, p) => sum + p.sats, 0);
+  const left = price - given - (author === seller ? charge : 0);
+  const authorLabel = shares.find((s) => s.to === author)?.label ?? "seller";
+  if (author !== seller) {
+    const own = paid.get(seller) ?? { sats: 0, label: "seller" };
+    paid.set(seller, { sats: own.sats - charge, label: own.label });
+    paid.set(author, { sats: left, label: authorLabel });
+  }
+  const parts = [...paid].filter(([to]) => to !== seller).map(([to, p]) => ({ to, sats: p.sats, label: p.label, seller: false }));
   parts.sort((a, b) => a.sats - b.sats || (a.to < b.to ? -1 : 1));
-  parts.push({ to: seller, sats: left, label, seller: true });
+  const sellerPart = author === seller ? { sats: left, label: authorLabel } : paid.get(seller);
+  parts.push({ to: seller, sats: sellerPart.sats, label: sellerPart.label, seller: true });
   if (parts.some((p) => p.sats < SHARE_LIMITS.least)) return no4("too-small");
   return { ok: true, parts };
 }
@@ -4965,6 +5021,49 @@ function itemListsIssue(input) {
   return null;
 }
 
+// packages/core/src/stock.ts
+var STOCK_TAG = "stock";
+var entryOf2 = (input) => {
+  if (typeof input !== "string") return "";
+  if (/^[0-9a-f]{64}$/.test(input)) return input;
+  const m = /^(3[0-9]{4}):([0-9a-f]{64}):([^\s:]{1,200})$/.exec(input);
+  return m ? input : "";
+};
+function cleanStock(world) {
+  const said2 = world && typeof world === "object" ? world.stock : void 0;
+  if (said2 === void 0) return { skipped: 0, over: 0 };
+  const list = Array.isArray(said2) ? said2 : [];
+  const stock = [];
+  let skipped = 0;
+  for (const e of list.slice(0, ITEMS_LISTED_MOST)) {
+    const entry = entryOf2(e);
+    if (!entry) skipped++;
+    else if (!stock.includes(entry)) stock.push(entry);
+  }
+  return { stock, skipped, over: Math.max(0, list.length - ITEMS_LISTED_MOST) };
+}
+function stocks(world, thing) {
+  if (typeof thing !== "string" || !entryOf2(thing) || /^[0-9a-f]{64}$/.test(thing)) return false;
+  const { stock } = cleanStock(world);
+  if (!stock) return false;
+  const maker = thing.split(":")[1];
+  if (!stock.includes(thing) && !stock.includes(maker)) return false;
+  if (thing.startsWith(`${ITEM_KIND}:`)) return itemAllowed(world, thing);
+  return true;
+}
+function stockIssue(input) {
+  const said2 = input ?? {};
+  if (said2.stock === void 0) return null;
+  if (!Array.isArray(said2.stock)) return `"stock" must be a list of things' coordinates (<kind>:<maker>:<name>) and makers' keys (64 lowercase hex).`;
+  if (said2.stock.length > ITEMS_LISTED_MOST) return `"stock" names ${said2.stock.length}; a world may stock at most ${ITEMS_LISTED_MOST}. A maker's key names everything they sell at once.`;
+  const { stock = [], skipped } = cleanStock(said2);
+  if (skipped) return `${skipped} entr${skipped === 1 ? "y" : "ies"} in "stock" ${skipped === 1 ? "isn't" : "aren't"} a thing's coordinate (<kind>:<maker>:<name>) or a maker's key (64 lowercase hex).`;
+  if (cleanItemsRule(said2.items) === "none" && stock.some((e) => e.startsWith(`${ITEM_KIND}:`))) return `it stocks items, and its "items" rule is "none". A world can't stock what it refuses.`;
+  const refused = stock.filter((e) => e.startsWith(`${ITEM_KIND}:`) && !itemAllowed(said2, e));
+  if (refused.length) return `it stocks ${refused.join(", ")}, which its own "items" rule or lists refuse. A world can't stock what it refuses.`;
+  return null;
+}
+
 // packages/core/src/world.ts
 function audienceOf(w) {
   if (w.audience === "adult") return "adult";
@@ -5002,6 +5101,7 @@ function buildWorldEvent(w) {
   if (w.items) tags.push(["items", w.items]);
   for (const e of w.items_only ?? []) tags.push(["items-only", e]);
   for (const e of w.items_refused ?? []) tags.push(["items-refused", e]);
+  for (const e of w.stock ?? []) tags.push([STOCK_TAG, e]);
   if (w.status) tags.push(["status", w.status]);
   if (w.manifest) tags.push(["manifest", w.manifest]);
   for (const p of w.coCreators ?? []) tags.push(["p", p, "", "co-creator"]);
@@ -5175,6 +5275,10 @@ function parseWorldEvent(input, opts = {}) {
   const itemLists = cleanItemLists(listed);
   if (itemLists.skipped) c.warn("items_list_entry_skipped", "tags.items-only", `${itemLists.skipped} entr${itemLists.skipped === 1 ? "y" : "ies"} in its lists of items ${itemLists.skipped === 1 ? "isn't" : "aren't"} an item's coordinate or a maker's key; skipped.`);
   if (itemLists.over) c.warn("items_list_too_long", "tags.items-only", `Its lists of items name more than ${ITEMS_LISTED_MOST} each; the ${itemLists.over} past that are left out.`);
+  const stockSaid = getTags({ tags }, STOCK_TAG);
+  const stocked = stockSaid.length ? cleanStock({ stock: stockSaid.map((t) => t[1] ?? "") }) : { skipped: 0, over: 0 };
+  if (stocked.skipped) c.warn("stock_entry_skipped", "tags.stock", `${stocked.skipped} entr${stocked.skipped === 1 ? "y" : "ies"} in what it stocks ${stocked.skipped === 1 ? "isn't" : "aren't"} a thing's coordinate or a maker's key; skipped.`);
+  if (stocked.over) c.warn("stock_too_long", "tags.stock", `It stocks more than ${ITEMS_LISTED_MOST}; the ${stocked.over} past that are left out.`);
   if (audience === "adult" && contentWarning === void 0) c.warn("adult_without_warning", "tags.audience", "An adult world should also carry a content-warning, which other clients read.");
   if (audience === "kids" && contentWarning !== void 0) c.warn("kids_with_warning", "tags.audience", "A world for kids carries a content warning. One of the two is wrong.");
   const manifest = single(c, tags, "manifest", false);
@@ -5231,6 +5335,7 @@ function parseWorldEvent(input, opts = {}) {
   if (items) world.items = items;
   if (itemLists.lists.items_only) world.items_only = itemLists.lists.items_only;
   if (itemLists.lists.items_refused) world.items_refused = itemLists.lists.items_refused;
+  if (stocked.stock?.length) world.stock = stocked.stock;
   if (manifest) world.manifest = manifest;
   if (access.length) world.access = access;
   if (invitation.length) world.byInvitation = true;
@@ -10935,6 +11040,7 @@ export {
   PERSON_SHAPE,
   PINNED_ITEMS_MOST,
   PINS_MOST,
+  PLATFORM_TAG,
   PLAYING_WAYS,
   PLAY_LIMITS,
   POSE,
@@ -10970,7 +11076,9 @@ export {
   SETTINGS_LINK_LIMIT,
   SHARE_CLIENT,
   SHARE_LIMITS,
+  SHARE_PLACE,
   SHARE_TAG,
+  SHARE_WORDS,
   SIGNER_MORE,
   SIGNER_PROTOCOL,
   SIGNER_VERSION,
@@ -10978,6 +11086,7 @@ export {
   SITE_MARKS,
   SIZE_LIMITS,
   STATUSES,
+  STOCK_TAG,
   TINT_PALETTE,
   TIP_LIMITS,
   TRYING_MAKER,
@@ -11087,6 +11196,8 @@ export {
   cleanSlot,
   cleanSpeechText,
   cleanStars,
+  cleanStock,
+  cleanThingSold,
   cleanTints,
   cleanTip,
   cleanVr,
@@ -11262,6 +11373,7 @@ export {
   readMessage,
   readMessageRelays,
   readOwnerList,
+  readPlatforms,
   readReceipt,
   readRelayFinding,
   readRelayList,
@@ -11296,6 +11408,8 @@ export {
   spawnOffset,
   splitPrice,
   stampPage,
+  stockIssue,
+  stocks,
   stripArrivalParam,
   struck,
   tallyMark,

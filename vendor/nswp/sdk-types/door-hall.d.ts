@@ -135,9 +135,13 @@ export interface DoorHall {
     /** Take it all away. */
     dispose(): void;
 }
-/** How the hall's pictures stand, for tests and trials: drawn and kept, and the hashes asked for (fetched) so far. */
+/**
+ * How the hall's pictures stand, for tests and trials: kept, kept with no doorway showing them (`idle`), and on their
+ * way now (`coming`: being fetched, checked and decoded), so that a test can wait for them rather than for a while.
+ */
 export declare function hallPicturesInfo(): {
     kept: number;
     idle: number;
+    coming: number;
 };
 export declare function createDoorHall(o: DoorHallOptions): DoorHall;

@@ -48,6 +48,11 @@ export interface WorldInput {
     items_only?: string[];
     /** Every item works here but these: each an item's coordinate or a maker's key. At most `ITEMS_LISTED_MOST`. */
     items_refused?: string[];
+    /**
+     * The paid things it sells as a shop (stock.ts): each a thing's coordinate or a maker's key. At most
+     * `ITEMS_LISTED_MOST`. Its own list, apart from `items_only`.
+     */
+    stock?: string[];
     status?: string;
     /** Only when the manifest is not at the well-known path (it then can't verify). */
     manifest?: string;
@@ -97,6 +102,8 @@ export interface World {
     items_only?: string[];
     /** Every item works there but these (`["items-refused", …]`). Left out where it named none. */
     items_refused?: string[];
+    /** The paid things it sells as a shop (`["stock", …]`, stock.ts). Left out where it named none. */
+    stock?: string[];
     status: string;
     manifest?: string;
     coCreators: string[];

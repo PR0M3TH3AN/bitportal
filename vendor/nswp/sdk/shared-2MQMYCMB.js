@@ -13667,7 +13667,7 @@ var PAGE_MOST = 60;
 var kept2 = /* @__PURE__ */ new Map();
 var coming = /* @__PURE__ */ new Map();
 function hallPicturesInfo() {
-  return { kept: kept2.size, idle: [...kept2.values()].filter((k) => k.users === 0).length };
+  return { kept: kept2.size, idle: [...kept2.values()].filter((k) => k.users === 0).length, coming: coming.size };
 }
 var takePicture = (sha) => {
   const k = kept2.get(sha);
