@@ -187,6 +187,34 @@ the crossing, the spawn at the foot of the way in.
 
 Something works after the first: a visitor walks into Cyberspace, types, and walks down the doors it found.
 
+## Long sessions
+
+The owner, 2026-12-02: "the cyberspace world get stuttering after a while", "desktop and like 2 min".
+`trials/cyberspace-soak.mjs` stays in Cyberspace walking the halls and counts, each minute, what could grow: frame
+times, the renderer's geometries and textures, the heap after a collection, relay sockets and live subscriptions
+(counted at the relays' end), timers, intervals, listeners, blob URLs, canvases made and where, texture uploads by size
+and by time, and the halls' doors and pictures. It also profiles the main thread over the second minute. It runs at a
+desk, a phone and a made-up headset, with relays that answer slowly, as real ones do. Run it before each release.
+
+What it found first (desk, 3 to 6 minutes, the live build 02043ec, main and this branch):
+
+- **Nothing grows.** Geometries and textures stay level, as do the heap (about 30 MB), timers, intervals,
+  listeners and blob URLs. The relays get about 12 REQs in the first minute and none after, with no socket or
+  subscription left open. Halls are made on arriving, and not again while walking.
+- **The main thread is 91 to 93% idle.** No long task comes after arriving.
+- **The hitches are texture uploads, in the kit's hall (`createDoorHall`, kit 0.115.0).** A doorway's picture is a
+  2048x1024 panorama, uploaded as an image the browser decodes again inside the upload: 60 to 350 ms on the main
+  thread each, 9 to 16 times a minute while walking. The hall drops a picture's texture as soon as its door leaves
+  the nearest few, so walking back and forth fetches, hashes, decodes and uploads the same picture again and again.
+  This is the builder's to fix: decode with `createImageBitmap`, keep a few textures by their hash, and size a
+  doorway's picture to what a doorway shows. Two checks in the trial hold it, and fail until the fix lands.
+- **Canvas churn, also the kit's:** every doorway a hall stands builds its name and its offer tiles afresh, 140 to
+  1,160 canvases a minute. They are disposed properly, so this is garbage, not a leak.
+- **BitPortal's own, fixed:**
+  - The menu's "Your look" items hashed the look again each time the menu was drawn, which while walking is each
+    time the door pointed at changes. `lookOf` now keeps what a seed generates.
+  - Cyberspace's per-frame loops now make nothing new.
+
 ## Answered
 
 By the orchestrator, 2026-12-02, with the plan and the mock put to the owner:
