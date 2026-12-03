@@ -27,8 +27,8 @@ import { queryBacked as queryRelays } from "nswp-sdk/ui";
 import { ARRIVED_JOINED, ARRIVED_MOVING, ARRIVED_SETTINGS } from "../shared/travel.js";
 import { enterShell, goFrom, linksLeaveWhole } from "../shared/shell.js";
 import { loadBlockedEverywhere, loadPendingBlocks } from "../shared/blocked.js";
-import { createDoorOffers, createHome, type Alloy, type DoorOffers } from "nswp-sdk/home";
-import { askClientForSignIn, clientSignsInAt, onClientSignIn, addBagControls, addCameraControls, addPanelControls, addRoomControls, createItems, addItemControls, type ItemControls, createDragLook, lookScale, onDeskChange, visitorFov, viewScale, createFps, type Fps, addSoundControls, createSounds, addJump, arriveWith, resumeFullscreen, currentSettings, currentForm, createFloorMarks, DOOR_REACH, createStepPace, createStroll, RUN, KEY_TURN, WALK_SPEED, TAP_REACH, addViewControls, createConsole, createPanels, type Panels, createCrossing, createFigure, createPortalWindow, ripplePortal, createWorldSigner, useWorldSigner, addVrWayControls, createPresence, createStay, createXrInput, panoramaTexture, textSprite, type Figure, type XrConsole, type XrInput, type ClientPanelMode, outOfVr, OWN_PAGE_WORDS, type VrAsideWhy } from "nswp-sdk/three";
+import { createDoorOffers, createHome, type Alloy, type DoorOffers, type PortalGate } from "nswp-sdk/home";
+import { askClientForSignIn, clientSignsInAt, onClientSignIn, addBagControls, addCameraControls, addPanelControls, addRoomControls, createItems, addItemControls, type ItemControls, createDragLook, lookScale, onDeskChange, visitorFov, viewScale, createFps, type Fps, addSoundControls, createSounds, addJump, arriveWith, resumeFullscreen, currentSettings, currentForm, createFloorMarks, DOOR_REACH, createStepPace, createStroll, RUN, KEY_TURN, WALK_SPEED, TAP_REACH, addViewControls, createConsole, createPanels, type Panels, createCrossing, createFigure, createPortalWindow, ripplePortal, createWorldSigner, useWorldSigner, addVrWayControls, createPresence, createStay, createXrInput, panoramaTexture, textSprite, type Figure, type XrConsole, type XrInput, type ClientPanelMode, outOfVr, OWN_PAGE_WORDS, type VrAsideWhy, type HallDoor } from "nswp-sdk/three";
 import { goesAsGuest, inlineLook, loadLook, lookOf, type KeptLook } from "../shared/look.js";
 import { readWhoDoor, tabStore } from "../shared/who.js";
 import { addYou, type You } from "./you.js";
@@ -58,14 +58,14 @@ import { startSync } from "../shared/sync-run.js";
 import { createJumpList } from "../shared/jump.js";
 import { addComputers, type Computers } from "./computers.js";
 import { doorOffers, plateMarks } from "../shared/plate.js";
-import { decidePreview, loadPreview } from "../shared/preview.js";
+import { decidePreview, loadPreview, pickPreview } from "../shared/preview.js";
 import { loadRoom } from "../shared/room.js";
 import { addSaved, isSaved, loadSaved, readLeft, refreshSaved, rememberLeft, removeSaved, restoreSaved, savedEntries, storeSaved, WALL_DOORS, type SavedPlace } from "../shared/saved.js";
 import { morePlace, ROOM_RADIUS, wallPlace } from "../shared/wall.js";
 import { followedAuthors, loadFollowed, refreshFollowed, storeFollowed } from "../shared/lists.js";
 import { loadSettings } from "../shared/settings.js";
 import type { Candidate } from "../shared/shelves.js";
-import { cachedVerification, verifyWorld } from "../shared/verify.js";
+import { cachedVerification } from "../shared/verify.js";
 import { rankFeed, type FeedSort } from "../shared/feed.js";
 import { loadTastes } from "../shared/tastes.js";
 import { loadPool, POOL_FILTER, poolStale, search as searchWorlds, storePool, tidyPool } from "../shared/cyberspace.js";
@@ -75,6 +75,8 @@ import type { FeedRequest, FeedResponse } from "../lobby/feed-worker.js";
 
 type Wall = "yours" | "suggested";
 
+/** What Save, Remove and a rating need of a door: its place, and whether it is on the visitor's own wall. */
+type AtDoor = Pick<Door, "entry" | "wall">;
 interface Door {
   entry: Entry;
   why: string;
@@ -176,6 +178,8 @@ interface TestHooks {
   /** Cyberspace, while the visitor is in it: what its panel says and what its arm shows. */
   cyberspace?: () => unknown;
   cyberspaceBench?: (size: number, query: string) => number;
+  renderInfo?: () => { calls: number; triangles: number; geometries: number; textures: number };
+  coverOf?: (name: string) => number | null;
   /** Turn the visitor to face this way, in degrees. For tests. */
   face?: (degrees: number) => void;
   device?: unknown;
@@ -429,10 +433,8 @@ async function start(): Promise<void> {
     /* the room keeps what it had */
   }
   // What the place is called, on the title card and before every line it says: "Your room", and "Cyberspace" while
-  // the visitor is there. The kit reads it from what it was made with each time it draws (it has no way to rename a
-  // place yet): trials/cyberspace.mjs holds that the card says "Cyberspace" inside.
-  const placeNamed = { title: "Your room", address: location.host, theme: { accent: room.layout.room.accent } };
-  const controls = createControls(placeNamed);
+  // the visitor is there (`controls.setTitle`).
+  const controls = createControls({ title: "Your room", address: location.host, theme: { accent: room.layout.room.accent } });
   // The visitor's menu. In the page that keeps the screen, that page draws it, over the room as over every world:
   // the room asks whether it does (`portAbove`), and if so draws none, says upward what it fills, and takes presses
   // back. It is a page of that page's own origin, so it says the visitor's own tabs too (who they are, how they
@@ -634,15 +636,16 @@ async function start(): Promise<void> {
     if (took.length) controls.say("Settings from your profile have arrived. They are used from your next door.");
   });
   /** The door the visitor is standing at, or null. */
-  let atDoor: Door | null = null;
+  /** The door they are standing at: one of the room's, or a doorway of one of Cyberspace's halls (its place, and whether it is theirs). */
+  let atDoor: AtDoor | null = null;
   /** What the people this visitor has reason to trust thought of each world, by its coordinate (ratings.ts). */
   let tallies = new Map<string, Tally>();
   /** Give the door they stand at a rating: set once the walls are built. */
-  let rateDoor: (door: Door, stars: number) => Promise<void> = async () => {};
+  let rateDoor: (door: AtDoor, stars: number) => Promise<void> = async () => {};
   /** Ask relays what people thought of the places on show, and draw it: set once the walls are built. */
   let refreshRatings: () => Promise<void> = async () => {};
   /** Save or remove a door: set once the walls are built (`toggle`). */
-  let keepDoor: (door: Door) => Promise<void> = async () => {};
+  let keepDoor: (door: AtDoor) => Promise<void> = async () => {};
   /** Open the list of every door: set once there is a list to open. */
   let openList = () => {};
   /** Show a world's maker in Following, and draw Following again: set once the room's controls are there. */
@@ -874,14 +877,9 @@ async function start(): Promise<void> {
     (old.material as THREE.Material).dispose();
   };
 
-  /** Where a door stands when it isn't on one of the room's walls: Cyberspace's corridors (src/walk/cyberspace.ts). */
-  type Spot = { parent: THREE.Object3D; x: number; z: number; rotationY: number };
-  const makeDoor = (entry: Entry, why: string, wall: Wall, slot: number, spot?: Spot): Door => {
+  const makeDoor = (entry: Entry, why: string, wall: Wall, slot: number): Door => {
     const group = new THREE.Group();
-    if (spot) {
-      group.position.set(spot.x, 0, spot.z);
-      group.rotation.y = spot.rotationY;
-    } else place(group, slot);
+    place(group, slot);
     const view = new THREE.Mesh(doorGeo, new THREE.MeshBasicMaterial({ map: viewTexture(entry.id), transparent: true, alphaTest: 0.5 }));
     view.position.y = DOOR_H / 2;
     const water = waterOver((view.material as THREE.MeshBasicMaterial).map!, "flat");
@@ -907,7 +905,7 @@ async function start(): Promise<void> {
     const offered = doorOffers(entry);
     const offers = offered ? createDoorOffers(offered, { color: ACCENT, textColor: INK }) : null;
     if (offers) group.add(offers.group);
-    (spot?.parent ?? walls[wall]).add(group);
+    walls[wall].add(group);
     const door: Door = { entry, why, wall, group, view, water, frame, metal, plate, offers, info, hover: 0, keep: button, shown: 0 };
     for (const mesh of offers?.targets ?? []) clickables.push({ mesh, door, tile: offers!.offerOf(mesh)!, say: "", act: () => {} });
     clickables.push({ mesh: view, door, say: "", act: () => void visit(door) });
@@ -1019,7 +1017,7 @@ async function start(): Promise<void> {
     state.doorCount = doors.length;
     state.listed = listed.length;
     // The walls were laid out again, which takes every door off the list: Cyberspace stands its own back up.
-    cyber?.reattach();
+    cyber?.savedChanged();
     state.yours = mine.length;
     state.suggested = ordered.length;
     state.previews = 0;
@@ -1075,7 +1073,7 @@ async function start(): Promise<void> {
   const fillDoorMenu = () => doorMenu.refresh();
   openList = () => (renderer.xr.isPresenting ? everyDoor?.open() : hud.setOpen(true, "doors"));
 
-  const toggle = async (door: Door) => {
+  const toggle = async (door: AtDoor) => {
     const title = door.entry.world.title;
     if (door.wall === "yours") {
       const removed = saved.find((x) => x.id === door.entry.id);
@@ -2219,6 +2217,41 @@ async function start(): Promise<void> {
     return { stretches: curator ? [{ title: `Picked by ${curator.title}`, entries: entriesOf(curator.ids) }] : [], hint: "Save a door and it is kept here" };
   };
   const cyberClicks: Clickable[] = [];
+  /** Each standing doorway of Cyberspace's halls, as something to press: kept while the room's walls are laid out again. */
+  const gateClicks = new Map<PortalGate, Clickable>();
+  /** What was pointed at this frame, for a hall doorway's glow. */
+  let pointedNow: THREE.Object3D | null = null;
+  // The signed lists this copy shows, by their coordinate: what a hall's door hands the kit as "Listed by …".
+  const listEvents = (): Map<string, NostrEvent> => {
+    const out = new Map<string, NostrEvent>();
+    for (const e of [(bundleJson as unknown as StarterBundle).set, ...followed.map((f) => f.event), ...catalog.operatorLists]) {
+      const d = e.tags.find((t) => t[0] === "d")?.[1] ?? "";
+      const at = `${e.kind}:${e.pubkey}:${d}`;
+      const had = out.get(at);
+      if (!had || e.created_at > had.created_at) out.set(at, e);
+    }
+    return out;
+  };
+  /**
+   * A door as the kit's hall takes it: where it leads, its name, why it is here, and what is signed about it (its own
+   * announcement, and a list on show here that names it), for the kit to check and draw. Its 360° picture loads as the
+   * visitor nears it only where BitPortal keeps a copy and the world reached them through something they chose; a
+   * stranger's, or one only its own site has, waits for "See where it leads".
+   */
+  const hallDoorOf = (entry: Entry, why: string, stranger: boolean): HallDoor => {
+    const naddr = encodeNaddr({ kind: WORLD_KIND, pubkey: entry.event.pubkey, identifier: entry.world.d, relays: settings.relays.slice(0, 2) });
+    const preview = pickPreview(entry.world);
+    let picture: HallDoor["picture"];
+    let pictureNow = false;
+    if (preview?.type === "pano") {
+      const decision = decidePreview(entry.world, { chosen: !stranger, asked: false, doorOpen: false });
+      picture = { url: decision.show === "now" ? decision.url : preview.url, sha256: preview.sha256 };
+      pictureNow = decision.show === "now" && !stranger;
+    }
+    const list = catalog.lists.find((l) => l.ids.includes(entry.id));
+    const listedBy = list ? listEvents().get(list.id) : undefined;
+    return { destination: { naddr, url: entry.world.url }, label: entry.world.title, ...(why ? { why } : {}), ...(picture ? { picture } : {}), pictureNow, announcement: entry.event, ...(listedBy ? { listedBy } : {}) };
+  };
   const roomThings = (): (THREE.Object3D | null)[] => [walls.yours, walls.suggested, furniture.group, doorway, mirror?.group ?? null, mirrorSign];
   let roomLook: { fog: THREE.Scene["fog"]; background: THREE.Scene["background"] } | null = null;
   let cyberGoing = false;
@@ -2237,44 +2270,42 @@ async function start(): Promise<void> {
       }
       for (const o of roomThings()) if (o) o.visible = false;
       roomLook = { fog: scene.fog, background: scene.background };
-      placeNamed.title = "Cyberspace";
+      controls.setTitle("Cyberspace");
       scene.fog = new THREE.Fog(0x03050a, 30, 150);
       scene.background = new THREE.Color(0x03050a);
-      cyber = createCyberspace<Door>({
+      cyber = createCyberspace({
         scene,
         camera,
-        makeDoor: (entry, why, isMine, at) => {
-          const door = makeDoor(entry, why, isMine ? "yours" : "suggested", 0, at);
-          doors.push(door);
-          return door;
+        controls,
+        hallDoor: (entry, why, stranger) => hallDoorOf(entry, why, stranger),
+        addGate: (gate, entry) => {
+          const to = hostParts(entry.world.url);
+          const made: Clickable = { mesh: gate.target, say: `${entry.world.title}, at ${to.prefix}${to.domain}`, act: () => void visitEntry(entry, "chosen") };
+          gateClicks.set(gate, made);
+          standing.push(made);
+          clickables.push(made);
         },
-        dropDoors: (gone) => {
-          doors = doors.filter((d) => !gone.includes(d));
-          clickables = clickables.filter((c) => !c.door || !gone.includes(c.door));
-          for (const d of gone) {
-            d.group.parent?.remove(d.group);
-            emptyWall(d.group);
-          }
+        dropGate: (gate) => {
+          const made = gateClicks.get(gate);
+          if (!made) return;
+          gateClicks.delete(gate);
+          if (standing.includes(made)) standing.splice(standing.indexOf(made), 1);
+          clickables = clickables.filter((x) => x !== made);
         },
+        travel: (entry, how) => void visitEntry(entry, how),
+        pointedMesh: () => pointedNow,
+        device: () => (renderer.xr.isPresenting ? "headset" : currentForm() === "touch" ? "phone" : "desk"),
+        motion: () => controls.theme.motion,
+        ratings: { me: () => signedInKey, counted: () => countedFor(curators(), keptFollows(signedInKey)), relays: settings.relays },
         addClickable: (c) => {
           const made: Clickable = { mesh: c.mesh, say: c.say, act: c.act };
           standing.push(made);
           clickables.push(made);
           cyberClicks.push(made);
         },
-        showPicture: (d) => void attachPreview(d),
-        vouch: async (d) => {
-          const result = await verifyWorld(d.entry.id, d.entry.world).catch(() => null);
-          const material = d.plate.material as THREE.MeshBasicMaterial;
-          material.map?.dispose();
-          material.map = plateTexture(d.entry, device, ratingMark(tallies.get(d.entry.id)));
-          material.needsUpdate = true;
-          return result?.state === "verified";
-        },
         worlds: cyberWorlds,
         feed: cyberFeed,
         saved: cyberSaved,
-        isSaved: (id) => isSaved(saved, id),
         say,
         ask: (title, value) => panels!.keyboard.ask({ title, value, maxLength: 80 }),
         presenting: () => renderer.xr.isPresenting,
@@ -2313,7 +2344,7 @@ async function start(): Promise<void> {
     was.dispose();
     for (const o of roomThings()) if (o) o.visible = true;
     if (mirrorSign) mirrorSign.visible = !!myLook;
-    placeNamed.title = "Your room";
+    controls.setTitle("Your room");
     if (roomLook) {
       scene.fog = roomLook.fog;
       scene.background = roomLook.background;
@@ -2335,7 +2366,30 @@ async function start(): Promise<void> {
     short: () => (cyber ? "Room" : "Cyberspace"),
     act: () => (cyber ? leaveCyber() : void enterCyber()),
   });
-  hooks.cyberspace = () => (cyber ? { inside: true, ...cyber.state } : { inside: false });
+  hooks.cyberspace = () => (cyber ? { inside: true, ...cyber.state, halls: cyber.halls(), doorsAt: cyber.doorsAt() } : { inside: false });
+  // For trials: what drawing a frame costs now (the kit's hall trial reads the same numbers).
+  hooks.renderInfo = () => ({ calls: renderer.info.render.calls, triangles: renderer.info.render.triangles, geometries: renderer.info.memory.geometries, textures: renderer.info.memory.textures });
+  // For trials: how much of the view a named thing covers, 0 to 1, from the corners of the box round it.
+  hooks.coverOf = (name) => {
+    const object = scene.getObjectByName(name);
+    if (!object) return null;
+    const box = new THREE.Box3().setFromObject(object);
+    let x0 = 1;
+    let x1 = -1;
+    let y0 = 1;
+    let y1 = -1;
+    for (const x of [box.min.x, box.max.x]) for (const y of [box.min.y, box.max.y]) for (const z of [box.min.z, box.max.z]) {
+      const p = new THREE.Vector3(x, y, z).project(camera);
+      if (p.z > 1) continue;
+      x0 = Math.min(x0, p.x);
+      x1 = Math.max(x1, p.x);
+      y0 = Math.min(y0, p.y);
+      y1 = Math.max(y1, p.y);
+    }
+    const w = Math.max(0, Math.min(1, x1) - Math.max(-1, x0));
+    const h = Math.max(0, Math.min(1, y1) - Math.max(-1, y0));
+    return (w * h) / 4;
+  };
   // For trials: how long one search takes over a pool of `size` worlds (the worlds here, copied), in ms, the middle of five.
   hooks.cyberspaceBench = (size, query) => {
     const base = catalog.entries;
@@ -2481,7 +2535,10 @@ async function start(): Promise<void> {
       going = fps!.enabled ? null : stroll.path;
     }
     camera.getWorldPosition(headNow);
-    if (cyber) cyber.update(headNow);
+    if (cyber) {
+      pointedNow = pointed?.mesh ?? null;
+      cyber.update(dt, headNow);
+    }
     else if (state.ready && walkedIntoDoorway(headNow)) void enterCyber();
     marks.update({ hover, from: [headNow.x, headNow.z], path: going, t });
     if (aimed) pointed = clickables.find((c) => c.door?.entry.id === aimed && c.mesh === c.door.view) ?? pointed;
@@ -2525,9 +2582,12 @@ async function start(): Promise<void> {
         nearest = d;
       }
     }
-    if (nearest !== atDoor) {
-      atDoor = nearest;
-      state.atDoor = nearest?.entry.id ?? null;
+    // In Cyberspace the doorways are the halls': the nearest within a few steps is what the bar's Save is about.
+    const nearHall = cyber?.nearDoor(eyeAt) ?? null;
+    const standingAt: AtDoor | null = cyber ? (nearHall ? { entry: nearHall, wall: isSaved(saved, nearHall.id) ? "yours" : "suggested" } : null) : nearest;
+    if (standingAt?.entry.id !== atDoor?.entry.id || standingAt?.wall !== atDoor?.wall) {
+      atDoor = standingAt;
+      state.atDoor = standingAt?.entry.id ?? null;
     }
     for (const d of doors) {
       const offered = d === atDoor || (renderer.xr.isPresenting && d.hover > 0.5) || pointed?.mesh === d.keep;

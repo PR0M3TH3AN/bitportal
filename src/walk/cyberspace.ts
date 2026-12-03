@@ -4,43 +4,38 @@
  *
  * Two corridors cross on a grid floor. The visitor arrives on a round platform at the foot of the way in, near the
  * crossing, where the search panel stands. The arm beyond the panel holds what a search found. The arm to its left
- * is the visitor's Saved Doors. The arm to its right is the Feed, sorted by "Hash tags", "Friends saves"
- * or "User rating", each a BitFeed recipe (src/shared/feed.ts). The way in leads back to the room.
+ * is the visitor's Saved Doors. The arm to its right is the Feed, sorted by "Hash tags", "Friends saves" or
+ * "User rating", each a BitFeed recipe (src/shared/feed.ts). The way in leads back to the room.
  *
- * This file draws the place and answers its panel. Everything a door is and does is the room's own, handed in: the
- * door itself, going through it by the Airlock, saving it, its picture. What is typed, found or walked past is never
- * sent anywhere (src/shared/cyberspace.ts says how the search is done).
+ * Each arm is the kit's own hall of doors (`createDoorHall`, `look: "neon"`), fed a page at a time from what is here
+ * (`pagesOf`): it goes on for as far as the visitor walks, and costs the same however far that is. The kit draws each
+ * door and says, from what it checked itself, what another world is: its tiles and kind from its signed announcement,
+ * "Listed by …" from a signed list naming it. This file gives a door only its name, why it is here, and where it
+ * leads (`followHall` tells the room's page which doors stand, for walking into, pointing at and the Airlock).
  *
- * Until the kit's hall of doors is out (`createDoorHall`), the search arm is a fixed stretch: the first page of what
- * was found (`pagesOf`), as the hall will take it.
+ * What is typed, found or walked past is never sent anywhere (src/shared/cyberspace.ts says how the search is done).
  */
 import * as THREE from "three";
+import { createDoorHall, followHall, type DoorHall, type FollowedHall, type HallDevice, type HallDoor, type HallPage } from "nswp-sdk/three";
+import type { Controls } from "nswp-sdk/ui";
+import type { PortalGate } from "nswp-sdk/home";
 import type { Entry } from "../shared/catalog.js";
 import { commonTopics } from "../shared/find.js";
-import { pagesOf, PAGE_DOORS, search, setStrangers, strangersOn, type Searched } from "../shared/cyberspace.js";
+import { pagesOf, search, setStrangers, strangersOn, type Searched } from "../shared/cyberspace.js";
 import { FEED_SORTS, type FeedSort } from "../shared/feed.js";
 
 /** Where Cyberspace is, far from the room, so the two are never seen together. */
 export const ORIGIN = new THREE.Vector3(0, 0, 600);
-/** Half a corridor's width, to the doors on either side. */
+/** Half the crossing's width: where each hall begins. */
 const HALF = 2.6;
-/** How far past the doors' line a visitor may step: into a doorway, which is how one is chosen on foot. */
-const INTO = 1.0;
-/** Between neighbouring doors along a side. */
-const GAP = 2.4;
-/** The first door's distance from the crossing. */
-const FIRST = 4.5;
-const SEARCH_END = -(FIRST + (PAGE_DOORS / 2) * GAP + 1.6);
+/** Where each arm's hall begins, from the middle of the crossing: just past its lit ring. */
+const HALL_FROM = 3.6;
 const WAY_IN_END = 15;
-/** The Feed arm's far end: a page of doors, as the search arm. */
-const FEED_END = FIRST + (PAGE_DOORS / 2) * GAP + 1.6;
-/** The Saved Doors arm's far end, the other way. */
-const SAVED_END = -FEED_END;
 /** Where the visitor arrives: on the platform at the foot of the way in, facing the crossing. */
-const SPAWN = new THREE.Vector3(0, 0, 8);
+const SPAWN = new THREE.Vector3(0, 0, 9);
 const WAY_BACK_AT = 13.5;
-/** A stranger's site is asked whether it vouches only when its door is this near: a few doors' walk. */
-const VOUCH_NEAR = 3 * GAP;
+/** How near a doorway they must stand for the bar's Save to be about it: about four steps, as in the room. */
+const KEEP_NEAR = 3.4;
 
 const CYAN = "#2ee6ff";
 const MAGENTA = "#ff3df2";
@@ -48,26 +43,36 @@ const LIME = "#7dff9a";
 const DIM = "#5a7a98";
 const INK = "#e8f6ff";
 
-export interface CyberDoor {
-  entry: Entry;
-  why: string;
-  group: THREE.Group;
-  view: THREE.Mesh;
-}
+/** The three arms, and the menu section that lists each one's standing doors. */
+type Arm = "search" | "feed" | "saved";
+const ARMS: Record<Arm, { section: string; color: string; at: [number, number]; turn: number }> = {
+  // The search arm runs on beyond the panel (−z); the Feed to its right (+x); Saved Doors to its left (−x). A hall
+  // runs along its own −Z, so each is turned to run down its arm.
+  search: { section: "Search results", color: CYAN, at: [0, -HALL_FROM], turn: 0 },
+  feed: { section: "Feed", color: MAGENTA, at: [HALL_FROM, 0], turn: -Math.PI / 2 },
+  saved: { section: "Saved Doors", color: LIME, at: [-HALL_FROM, 0], turn: Math.PI / 2 },
+};
 
-export interface CyberspaceDeps<D extends CyberDoor> {
+export interface CyberspaceDeps {
   scene: THREE.Scene;
   camera: THREE.Camera;
-  /** A door of the room's kind, stood where it is told and added to the room's doors. */
-  makeDoor(entry: Entry, why: string, saved: boolean, at: { parent: THREE.Object3D; x: number; z: number; rotationY: number }): D;
-  /** Take doors away again, from the room's list too. */
-  dropDoors(doors: D[]): void;
-  /** Something to point at and select, as the room's own are. */
-  addClickable(c: { mesh: THREE.Mesh; say: string; act(): void }): void;
-  /** Show a door's picture, where one may be shown without asking: only for a door of the visitor's own lists and follows. */
-  showPicture(door: D): void;
-  /** Ask a stranger's site whether it vouches for its announcement (kept a day), and draw its plate again. */
-  vouch(door: D): Promise<boolean>;
+  controls: Controls;
+  /** A door as the kit's hall takes it: where it leads, its name, why it is here, its picture, and what is signed about it. */
+  hallDoor(entry: Entry, why: string, stranger: boolean): HallDoor;
+  /** A doorway of a hall came: the room's page takes it for walking into and pointing at, as `entry`. */
+  addGate(gate: PortalGate, entry: Entry): void;
+  /** A doorway went (told before the hall disposes it). */
+  dropGate(gate: PortalGate): void;
+  /** Go through a door: the room's own way, by the Airlock. */
+  travel(entry: Entry, how: "chosen" | "walked"): void;
+  /** What is pointed at now, for a doorway's glow. */
+  pointedMesh(): THREE.Object3D | null;
+  /** How the visitor plays, for how many doors stand at once. */
+  device(): HallDevice;
+  /** Whether things may move for this visitor (their Motion). */
+  motion(): boolean;
+  /** What people thought of each place: the visitor, and the people they follow. */
+  ratings: { me(): string | null; counted(): readonly string[] | null; relays: string[] };
   /**
    * What the Saved Doors arm holds, in stretches, in order: their saved places in their wall's order, then each list
    * they follow. Where they have saved nothing and follow no list, the curator's list, with `hint` saying how to save.
@@ -80,11 +85,12 @@ export interface CyberspaceDeps<D extends CyberDoor> {
    * `listedOnly` where this copy shows only the worlds its operator lists: then there are no strangers' to include.
    */
   worlds(): { known: Entry[]; strangers: Entry[]; listedOnly: boolean };
-  isSaved(id: string): boolean;
   say(words: string): void;
   /** In a headset: the kit's keyboard, in the scene. Null if they gave up. */
   ask(title: string, value: string): Promise<string | null>;
   presenting(): boolean;
+  /** Something to point at and select, as the room's own are. */
+  addClickable(c: { mesh: THREE.Mesh; say: string; act(): void }): void;
   /** Back to the room. */
   leave(): void;
 }
@@ -93,26 +99,45 @@ export interface Cyberspace {
   readonly group: THREE.Group;
   /** Where to stand on arriving, and which way to face (radians about y). */
   readonly spawn: { x: number; z: number; facing: number };
-  /** Where a visitor may stand. */
+  /** Where a visitor may stand: the crossing, the way in, and each hall's corridor as far as it goes for now. */
   canStand(x: number, z: number): boolean;
-  /** A place to walk to, brought inside the corridors. */
+  /** A place to walk to, brought inside. */
   inside(x: number, z: number): [number, number];
-  /** Every frame, with where the eyes are. */
-  update(eye: THREE.Vector3): void;
-  /** The room's doors and clickables were laid out again: put this place's back. */
-  reattach(): void;
-  /** For trials: what the panel says and what the arm shows. */
-  readonly state: { query: string; topic: string; strangers: boolean; found: number; shown: string[]; took: number; searched: number; pool: number; sort: FeedSort; feed: string[]; feedWhy: string[]; saved: string[]; savedStretches: string[]; savedHint: string };
+  /** Every frame, with how long since the last and where the eyes are. */
+  update(dt: number, eye: THREE.Vector3): void;
+  /** The place of the doorway nearest the visitor, within a few steps: what the bar's Save is about. */
+  nearDoor(eye: THREE.Vector3): Entry | null;
+  /** Their saved places changed: Saved Doors is laid out again. */
+  savedChanged(): void;
+  /** For trials: what the panel says and what each arm holds. */
+  readonly state: {
+    query: string;
+    topic: string;
+    strangers: boolean;
+    found: number;
+    shown: string[];
+    took: number;
+    searched: number;
+    pool: number;
+    sort: FeedSort;
+    feed: string[];
+    feedWhy: string[];
+    saved: string[];
+    savedStretches: string[];
+    savedHint: string;
+    standing: Record<Arm, number>;
+  };
+  /** The halls, for trials: how each one stands. */
+  halls(): Record<Arm, ReturnType<DoorHall["info"]> | null>;
+  /** For trials: each standing doorway, where it stands and which way it faces (x, z in the world). */
+  doorsAt(): { arm: Arm; title: string; x: number; z: number; fx: number; fz: number }[];
   search(): Promise<void>;
   /** Rank the Feed again: what it weighs has changed (a friend's list arrived, a rating). */
   refreshFeed(): Promise<void>;
   dispose(): void;
 }
 
-/**
- * A sign is drawn from the front only (three's own `FrontSide`). From behind there is nothing: never its words
- * backwards, and never a pane between the visitor and what is beyond it, however close they stand.
- */
+/** A sign, drawn from its front: from behind there is nothing, so no words backwards and nothing in the view. */
 const card = (lines: string[], color: string, w = 768, h = 160, size = 56): THREE.Mesh => {
   const c = document.createElement("canvas");
   c.width = w;
@@ -141,38 +166,24 @@ const ring = (r: number, color: string, y = 0.02): THREE.Line => {
   return lineOf(pts, color);
 };
 
-export function createCyberspace<D extends CyberDoor>(deps: CyberspaceDeps<D>): Cyberspace {
+export function createCyberspace(deps: CyberspaceDeps): Cyberspace {
   const group = new THREE.Group();
   group.name = "cyberspace";
   group.position.copy(ORIGIN);
   deps.scene.add(group);
 
-  // ---- The floor and the corridors' edges.
-  const grid = new THREE.GridHelper(240, 120, 0x2a9ad8, 0x1d5a88);
+  // ---- The floor, the crossing and the way in. The arms are the halls' own.
+  const grid = new THREE.GridHelper(400, 200, 0x2a9ad8, 0x1d5a88);
   (grid.material as THREE.Material).transparent = true;
   (grid.material as THREE.Material).opacity = 0.8;
   grid.position.y = 0.01;
   group.add(grid);
-  const edge = (from: [number, number], to: [number, number], color: string) => group.add(lineOf([[from[0], 0.03, from[1]], [to[0], 0.03, to[1]]], color, 0.85));
-  for (const s of [-1, 1]) {
-    edge([s * (HALF - 0.6), -HALF], [s * (HALF - 0.6), SEARCH_END], CYAN);
-    edge([s * (HALF - 0.6), HALF], [s * (HALF - 0.6), WAY_IN_END], DIM);
-    edge([-HALF, s * (HALF - 0.6)], [SAVED_END, s * (HALF - 0.6)], LIME);
-    edge([HALF, s * (HALF - 0.6)], [FEED_END, s * (HALF - 0.6)], MAGENTA);
-  }
+  for (const s of [-1, 1]) group.add(lineOf([[s * (HALF - 0.6), 0.03, HALF], [s * (HALF - 0.6), 0.03, WAY_IN_END]], DIM, 0.85));
   group.add(ring(3.2, CYAN), ring(3.4, CYAN, 0.03));
   const pad = new THREE.Group();
   pad.position.set(SPAWN.x, 0, SPAWN.z);
   pad.add(ring(1.3, "#ffb65c", 0.05), ring(1.05, "#ffb65c", 0.05));
   group.add(pad);
-  // The search arm's far end, and the two arms still to come: each closed by a lit bar, saying what it will be.
-  const bar = (x1: number, z1: number, x2: number, z2: number, color: string) => {
-    for (const y of [0.4, 1.2, 2.0]) group.add(lineOf([[x1, y, z1], [x2, y, z2]], color, 0.9));
-  };
-  bar(-HALF, SEARCH_END, HALF, SEARCH_END, CYAN);
-  bar(SAVED_END, -HALF, SAVED_END, HALF, LIME);
-  bar(FEED_END, -HALF, FEED_END, HALF, MAGENTA);
-
   const sign = (lines: string[], color: string, x: number, y: number, z: number, rotationY: number, name: string) => {
     const m = card(lines, color, 900, lines.length > 1 ? 230 : 140, 64);
     m.position.set(x, y, z);
@@ -181,7 +192,7 @@ export function createCyberspace<D extends CyberDoor>(deps: CyberspaceDeps<D>): 
     group.add(m);
     return m;
   };
-  sign(["Search results"], CYAN, 0, 3.7, -3.4, 0, "cyberspace-sign-search");
+  sign(["Search results"], CYAN, 0, 4.0, -HALL_FROM + 0.4, 0, "cyberspace-sign-search");
   sign(["Back to your room"], DIM, 0, 3.4, WAY_BACK_AT - 0.2, Math.PI, "cyberspace-sign-back");
 
   // ---- The way back: a lit doorway at the end of the way in.
@@ -200,26 +211,44 @@ export function createCyberspace<D extends CyberDoor>(deps: CyberspaceDeps<D>): 
   back.add(backHit);
   group.add(back);
 
-  // ---- The panel, at the crossing, facing the way in.
-  const state = { query: "", topic: "", strangers: strangersOn(), found: 0, shown: [] as string[], took: 0, searched: 0, pool: 0, sort: "tags" as FeedSort, feed: [] as string[], feedWhy: [] as string[], saved: [] as string[], savedStretches: [] as string[], savedHint: "" };
+  // ---- The panel, at the crossing. It has two faces, back to back, each reading the right way: whoever comes to the
+  // crossing, from the way in or from an arm, finds one to use. It stands to the right of the way in and low enough
+  // that, walking up the middle on a phone held upright, it is beside the view and never filling it.
+  const state = {
+    query: "",
+    topic: "",
+    strangers: strangersOn(),
+    found: 0,
+    shown: [] as string[],
+    took: 0,
+    searched: 0,
+    pool: 0,
+    sort: "tags" as FeedSort,
+    feed: [] as string[],
+    feedWhy: [] as string[],
+    saved: [] as string[],
+    savedStretches: [] as string[],
+    savedHint: "",
+    standing: { search: 0, feed: 0, saved: 0 } as Record<Arm, number>,
+  };
   let typing = false;
   // On a copy that shows only its operator's listed worlds, there are no strangers' to include, and the switch says so.
   let listedOnly = deps.worlds().listedOnly;
   let status = "Type to search, or walk on: every world there is to show is this way.";
   const PW = 1024;
   const PH = 640;
+  const PANEL_W = 2.4;
+  const PANEL_H = PANEL_W * (PH / PW);
+  const PANEL_Y = 1.45;
   const canvas = document.createElement("canvas");
   canvas.width = PW;
   canvas.height = PH;
   const map = new THREE.CanvasTexture(canvas);
   map.colorSpace = THREE.SRGBColorSpace;
   const panel = new THREE.Group();
-  panel.position.set(1.6, 0, 1.2);
-  panel.rotation.y = -0.35;
-  const board = new THREE.Mesh(new THREE.PlaneGeometry(3.2, 2.0), new THREE.MeshBasicMaterial({ map, transparent: true, fog: false }));
-  board.position.y = 1.75;
-  board.name = "cyberspace-panel";
-  panel.add(board, lineOf([[0, 0, 0], [0, 0.75, 0]], CYAN));
+  panel.position.set(2.0, 0, 1.6);
+  panel.rotation.y = -0.6;
+  panel.add(lineOf([[0, 0, 0], [0, PANEL_Y - PANEL_H / 2, 0]], CYAN));
   group.add(panel);
   // The parts of the panel that are pressed, as pixels of the canvas: x, y, w, h.
   const parts = {
@@ -229,16 +258,29 @@ export function createCyberspace<D extends CyberDoor>(deps: CyberspaceDeps<D>): 
     clear: [704, 330, 280, 110],
     strangers: [40, 490, 944, 100],
   } as const;
-  const hits: THREE.Mesh[] = [];
-  const hitOf = (name: keyof typeof parts) => {
-    const [x, y, w, h] = parts[name];
-    const mesh = new THREE.Mesh(new THREE.PlaneGeometry((w / PW) * 3.2, (h / PH) * 2.0), new THREE.MeshBasicMaterial({ transparent: true, opacity: 0, depthWrite: false }));
-    mesh.position.set(((x + w / 2) / PW - 0.5) * 3.2, 1.75 + (0.5 - (y + h / 2) / PH) * 2.0, 0.01);
-    mesh.name = `cyberspace-${name}`;
-    panel.add(mesh);
-    hits.push(mesh);
-    return mesh;
+  type Part = keyof typeof parts;
+  /** One face of the panel: its picture, and a target for each part, named as the part (the back's with "-back"). */
+  const face = (turn: number, suffix: string): Record<Part, THREE.Mesh> => {
+    const side = new THREE.Group();
+    side.rotation.y = turn;
+    const board = new THREE.Mesh(new THREE.PlaneGeometry(PANEL_W, PANEL_H), new THREE.MeshBasicMaterial({ map, transparent: true, fog: false }));
+    board.position.set(0, PANEL_Y, 0.005);
+    board.name = `cyberspace-panel${suffix}`;
+    side.add(board);
+    const out = {} as Record<Part, THREE.Mesh>;
+    for (const name of Object.keys(parts) as Part[]) {
+      const [x, y, w, h] = parts[name];
+      const mesh = new THREE.Mesh(new THREE.PlaneGeometry((w / PW) * PANEL_W, (h / PH) * PANEL_H), new THREE.MeshBasicMaterial({ transparent: true, opacity: 0, depthWrite: false }));
+      mesh.position.set(((x + w / 2) / PW - 0.5) * PANEL_W, PANEL_Y + (0.5 - (y + h / 2) / PH) * PANEL_H, 0.015);
+      mesh.name = `cyberspace-${name}${suffix}`;
+      side.add(mesh);
+      out[name] = mesh;
+    }
+    panel.add(side);
+    return out;
   };
+  const front = face(0, "");
+  const behind = face(Math.PI, "-back");
   const draw = () => {
     const x = canvas.getContext("2d")!;
     x.clearRect(0, 0, PW, PH);
@@ -339,27 +381,67 @@ export function createCyberspace<D extends CyberDoor>(deps: CyberspaceDeps<D>): 
     input.focus({ preventScroll: true });
   };
 
-  // ---- The search arm: a fixed stretch of the first page of what was found.
-  let shown: D[] = [];
-  const arm = new THREE.Group();
-  group.add(arm);
-  let found: Searched[] = [];
-  const checked = new Set<string>();
-  const stand = async () => {
-    deps.dropDoors(shown);
-    for (const d of shown) arm.remove(d.group);
-    shown = [];
-    const page = await pagesOf(found).next(null);
-    page.doors.forEach((s, i) => {
-      const side = i % 2 === 0 ? -1 : 1;
-      const z = -(FIRST + Math.floor(i / 2) * GAP);
-      const door = deps.makeDoor(s.entry, s.why, deps.isSaved(s.entry.id), { parent: arm, x: side * HALF, z, rotationY: side < 0 ? Math.PI / 2 : -Math.PI / 2 });
-      shown.push(door);
-      // A stranger's picture is held until they ask: only their own lists' and follows' doors show one.
-      if (!s.stranger) deps.showPicture(door);
-    });
-    state.shown = shown.map((d) => d.entry.world.title);
+  // ---- The halls. Each arm is one, fed a page at a time from what is here. When what feeds it changes (a search, a
+  // sort, a door saved), it is made again from its first page.
+  const halls: Record<Arm, { hall: DoorHall; followed: FollowedHall; entries: Map<string, Entry>; gates: Set<PortalGate> } | null> = { search: null, feed: null, saved: null };
+  const keyOf = (d: Pick<HallDoor, "destination">) => d.destination.naddr ?? d.destination.url ?? "";
+  const entryOf = (arm: Arm, gate: PortalGate): Entry | null => {
+    const h = halls[arm];
+    const door = h?.hall.doorOf(gate);
+    return door ? (h!.entries.get(keyOf(door)) ?? null) : null;
   };
+  const putHall = (arm: Arm, rows: { entry: Entry; why: string; stranger?: boolean }[], onPage?: (doors: readonly HallDoor[]) => void) => {
+    const old = halls[arm];
+    if (old) {
+      old.followed.stop();
+      for (const g of old.gates) deps.dropGate(g);
+      old.hall.dispose();
+      halls[arm] = null;
+    }
+    const doors = rows.map((r) => ({ door: deps.hallDoor(r.entry, r.why, r.stranger === true), entry: r.entry }));
+    const entries = new Map(doors.map((d) => [keyOf(d.door), d.entry]));
+    const pages = pagesOf(doors.map((d) => d.door));
+    const hall = createDoorHall({
+      feed: (cursor): Promise<HallPage> => pages.next(cursor),
+      device: deps.device,
+      look: "neon",
+      color: ARMS[arm].color,
+      textColor: INK,
+      motion: deps.motion,
+    });
+    hall.group.position.set(ARMS[arm].at[0], 0, ARMS[arm].at[1]);
+    hall.group.rotation.y = ARMS[arm].turn;
+    hall.group.name = `cyberspace-hall-${arm}`;
+    group.add(hall.group);
+    const gates = new Set<PortalGate>();
+    const made = { hall, followed: null as unknown as FollowedHall, entries, gates };
+    halls[arm] = made;
+    made.followed = followHall(hall, {
+      add: (g) => {
+        gates.add(g);
+        const entry = entryOf(arm, g);
+        if (entry) deps.addGate(g, entry);
+        state.standing[arm] = gates.size;
+      },
+      drop: (g) => {
+        gates.delete(g);
+        deps.dropGate(g);
+        state.standing[arm] = gates.size;
+      },
+      travel: (g) => {
+        const entry = entryOf(arm, g);
+        if (entry) deps.travel(entry, "chosen");
+      },
+      controls: deps.controls,
+      section: ARMS[arm].section,
+      ratings: deps.ratings,
+    });
+    if (onPage) hall.onPage(onPage);
+    return hall;
+  };
+
+  // ---- The search arm: what was found, nearest first.
+  let found: Searched[] = [];
   const runSearch = async () => {
     const { known, strangers, listedOnly: only } = deps.worlds();
     listedOnly = only;
@@ -369,17 +451,22 @@ export function createCyberspace<D extends CyberDoor>(deps: CyberspaceDeps<D>): 
     state.took = performance.now() - t0;
     state.searched++;
     state.found = found.length;
-    const more = found.length - Math.min(found.length, PAGE_DOORS);
     status =
       found.length === 0
         ? state.query || state.topic
           ? `Nothing found${state.strangers || listedOnly ? "" : " among your own. Strangers' worlds are off"}.`
           : "No worlds to show yet."
-        : `${found.length} found. Walk on: they are beyond this panel${more ? `, the first ${PAGE_DOORS}` : ""}.`;
+        : `${found.length} found. Walk on: they are beyond this panel.`;
     draw();
     // What was found is said on the panel, and only there.
-    await stand();
+    state.shown = [];
+    putHall(
+      "search",
+      found.map((s) => ({ entry: s.entry, why: s.why, stranger: s.stranger })),
+      (doors) => (state.shown = [...state.shown, ...doors.map((d) => d.label)]),
+    );
   };
+
   // ---- The Feed arm: every world there is to show, in the sort chosen on its board, each door saying why.
   const FW = 1024;
   const FH = 420;
@@ -389,12 +476,12 @@ export function createCyberspace<D extends CyberDoor>(deps: CyberspaceDeps<D>): 
   const feedMap = new THREE.CanvasTexture(feedCanvas);
   feedMap.colorSpace = THREE.SRGBColorSpace;
   const feedBoard = new THREE.Group();
-  feedBoard.position.set(FIRST - 1.6, 0, 0);
+  feedBoard.position.set(HALL_FROM - 0.6, 0, 0);
   feedBoard.rotation.y = -Math.PI / 2;
   const FBW = 3.6;
   const FBH = FBW * (FH / FW);
   const feedFace = new THREE.Mesh(new THREE.PlaneGeometry(FBW, FBH), new THREE.MeshBasicMaterial({ map: feedMap, transparent: true, fog: false }));
-  feedFace.position.y = 3.0;
+  feedFace.position.y = 3.6;
   feedFace.name = "cyberspace-feed-board";
   feedBoard.add(feedFace);
   group.add(feedBoard);
@@ -434,32 +521,22 @@ export function createCyberspace<D extends CyberDoor>(deps: CyberspaceDeps<D>): 
     });
     feedMap.needsUpdate = true;
   };
-  let fed: D[] = [];
-  const feedArm = new THREE.Group();
-  group.add(feedArm);
   let feedRun = 0;
   const standFeed = async () => {
     const run = ++feedRun;
     const ranked = await deps.feed(state.sort);
     if (run !== feedRun) return;
-    deps.dropDoors(fed);
-    for (const d of fed) feedArm.remove(d.group);
-    fed = [];
-    const page = await pagesOf(ranked).next(null);
-    page.doors.forEach((r, i) => {
-      const side = i % 2 === 0 ? -1 : 1;
-      const x = FIRST + Math.floor(i / 2) * GAP;
-      const door = deps.makeDoor(r.entry, r.why, deps.isSaved(r.entry.id), { parent: feedArm, x, z: side * HALF, rotationY: side < 0 ? 0 : Math.PI });
-      fed.push(door);
-      deps.showPicture(door);
+    state.feed = [];
+    state.feedWhy = [];
+    putHall("feed", ranked, (doors) => {
+      state.feed = [...state.feed, ...doors.map((d) => d.label)];
+      state.feedWhy = [...state.feedWhy, ...doors.map((d) => d.why ?? "")];
     });
-    state.feed = fed.map((d) => d.entry.world.title);
-    state.feedWhy = fed.map((d) => d.why);
   };
   const sortHits = FEED_SORTS.map((d, i) => {
     const [bx, by, bw, bh] = sortAt(i);
     const mesh = new THREE.Mesh(new THREE.PlaneGeometry((bw / FW) * FBW, (bh / FH) * FBH), new THREE.MeshBasicMaterial({ transparent: true, opacity: 0, depthWrite: false }));
-    mesh.position.set(((bx + bw / 2) / FW - 0.5) * FBW, 3.0 + (0.5 - (by + bh / 2) / FH) * FBH, 0.01);
+    mesh.position.set(((bx + bw / 2) / FW - 0.5) * FBW, 3.6 + (0.5 - (by + bh / 2) / FH) * FBH, 0.01);
     mesh.name = `cyberspace-feed-${d.id}`;
     feedBoard.add(mesh);
     return {
@@ -473,8 +550,8 @@ export function createCyberspace<D extends CyberDoor>(deps: CyberspaceDeps<D>): 
     };
   });
 
-  // ---- The Saved Doors arm: their own, in their own order, then the lists they follow; each stretch named over its
-  // first door. A guest's are what this device holds; with none, the curator's list, and how to save one.
+  // ---- The Saved Doors arm: their own, in their own order, then the lists they follow, each door saying which. A
+  // guest's are what this device holds; with none, the curator's list, and how to save one.
   const SW = 1024;
   const SH = 300;
   const savedCanvas = document.createElement("canvas");
@@ -483,7 +560,7 @@ export function createCyberspace<D extends CyberDoor>(deps: CyberspaceDeps<D>): 
   const savedMap = new THREE.CanvasTexture(savedCanvas);
   savedMap.colorSpace = THREE.SRGBColorSpace;
   const savedBoard = new THREE.Mesh(new THREE.PlaneGeometry(3.6, 3.6 * (SH / SW)), new THREE.MeshBasicMaterial({ map: savedMap, transparent: true, fog: false }));
-  savedBoard.position.set(-(FIRST - 1.6), 3.0, 0);
+  savedBoard.position.set(-(HALL_FROM - 0.6), 3.6, 0);
   savedBoard.rotation.y = Math.PI / 2;
   savedBoard.name = "cyberspace-saved-board";
   group.add(savedBoard);
@@ -506,58 +583,22 @@ export function createCyberspace<D extends CyberDoor>(deps: CyberspaceDeps<D>): 
     x.fillText("Kept on this device", 44, 230);
     savedMap.needsUpdate = true;
   };
-  let kept: D[] = [];
-  const savedArm = new THREE.Group();
-  group.add(savedArm);
-  /** The stretches' names: made afresh each time the arm is laid out, and put away with it. */
-  const clearLabels = () => {
-    for (const label of [...savedArm.children]) {
-      savedArm.remove(label);
-      label.traverse((o) => {
-        const m = (o as THREE.Mesh).material as THREE.MeshBasicMaterial;
-        m.map?.dispose();
-        m.dispose();
-      });
-      (label as THREE.Mesh).geometry.dispose();
-    }
-  };
-  const standSaved = async () => {
-    deps.dropDoors(kept);
-    kept = [];
-    clearLabels();
+  const standSaved = () => {
     const { stretches, hint } = deps.saved();
     drawSaved(hint);
-    const rows = stretches.flatMap((st) => st.entries.map((entry, i) => ({ entry, stretch: i === 0 ? st.title : "" })));
-    const page = await pagesOf(rows).next(null);
-    const named: string[] = [];
-    page.doors.forEach((r, i) => {
-      const side = i % 2 === 0 ? -1 : 1;
-      const x = -(FIRST + Math.floor(i / 2) * GAP);
-      const door = deps.makeDoor(r.entry, "", deps.isSaved(r.entry.id), { parent: savedArm, x, z: side * HALF, rotationY: side < 0 ? 0 : Math.PI });
-      kept.push(door);
-      deps.showPicture(door);
-      if (r.stretch) {
-        // The stretch's name, over its first door.
-        const label = card([r.stretch], LIME, 900, 120, 56);
-        label.scale.setScalar(0.55);
-        label.position.set(x, 4.15, side * (HALF - 0.05));
-        label.rotation.y = side < 0 ? 0 : Math.PI;
-        savedArm.add(label);
-        named.push(r.stretch);
-      }
-    });
-    state.saved = kept.map((d) => d.entry.world.title);
-    state.savedStretches = named;
+    // Which stretch each door is of, as its line: "One of your saved places", "On <list>".
+    const rows = stretches.flatMap((st) => st.entries.map((entry) => ({ entry, why: st.title })));
+    state.saved = [];
+    state.savedStretches = [...new Set(stretches.filter((st) => st.entries.length).map((st) => st.title))];
     state.savedHint = hint;
+    putHall("saved", rows, (doors) => (state.saved = [...state.saved, ...doors.map((d) => d.label)]));
   };
 
   const tags = () => commonTopics([...deps.worlds().known, ...(state.strangers ? deps.worlds().strangers : [])].map((e) => e.world), 8);
-
-  const clickables: { mesh: THREE.Mesh; say: string; act(): void }[] = [
-    { mesh: hitOf("box"), say: "Type what to search for", act: () => void type() },
-    { mesh: hitOf("search"), say: "Search", act: () => void runSearch() },
-    {
-      mesh: hitOf("topic"),
+  const panelActs: Record<Part, { say: string; act(): void }> = {
+    box: { say: "Type what to search for", act: () => void type() },
+    search: { say: "Search", act: () => void runSearch() },
+    topic: {
       say: "Only worlds with a hashtag: press again for the next",
       act: () => {
         const list = tags();
@@ -566,8 +607,7 @@ export function createCyberspace<D extends CyberDoor>(deps: CyberspaceDeps<D>): 
         void runSearch();
       },
     },
-    {
-      mesh: hitOf("clear"),
+    clear: {
       say: "Clear the search",
       act: () => {
         state.query = "";
@@ -576,8 +616,7 @@ export function createCyberspace<D extends CyberDoor>(deps: CyberspaceDeps<D>): 
         void runSearch();
       },
     },
-    {
-      mesh: hitOf("strangers"),
+    strangers: {
       say: "Include worlds from strangers, or leave them out",
       act: () => {
         if (listedOnly) return deps.say("This copy of BitPortal shows only the worlds its operator lists.\nThere are no strangers' worlds to include here.");
@@ -587,84 +626,98 @@ export function createCyberspace<D extends CyberDoor>(deps: CyberspaceDeps<D>): 
         void runSearch();
       },
     },
-    { mesh: backHit, say: "Back to your room", act: () => deps.leave() },
-    ...sortHits,
-  ];
-  // The panel's parts are pressed as the room's own things are, and stay so while the room's walls are laid out again.
-  for (const c of clickables) deps.addClickable(c);
-  /** The room laid its doors out again, which takes these off its list: stand them up again. */
-  const reattach = () => {
-    void stand();
-    void standFeed();
-    void standSaved();
   };
+  // Both faces of the panel do the same.
+  for (const side of [front, behind]) for (const name of Object.keys(parts) as Part[]) deps.addClickable({ mesh: side[name], ...panelActs[name] });
+  deps.addClickable({ mesh: backHit, say: "Back to your room", act: () => deps.leave() });
+  for (const c of sortHits) deps.addClickable(c);
 
   draw();
   drawFeed();
   void runSearch();
   void standFeed();
-  void standSaved();
+  standSaved();
 
-  // ---- Where a visitor may stand: the two corridors and the crossing.
+  // ---- Where a visitor may stand: the crossing and the way in, and each hall's corridor as far as it goes for now.
   const local = new THREE.Vector3();
-  const rects = (pad: number): [number, number, number, number][] => [
-    // x from, x to, z from, z to: the search arm with the crossing, the way in, and the two arms still to come.
-    [-HALF - pad, HALF + pad, SEARCH_END, HALF + pad],
-    [-HALF - pad, HALF + pad, -HALF - pad, WAY_IN_END],
-    [SAVED_END, FEED_END, -HALF - pad, HALF + pad],
+  const rects: [number, number, number, number][] = [
+    // x from, x to, z from, z to, around the middle of the crossing.
+    [-HALF - 1, HALF + 1, -HALF - 1, HALF + 1],
+    [-HALF, HALF, -HALF, WAY_IN_END],
   ];
-  const within = (x: number, z: number, pad: number) => {
+  const inRects = (x: number, z: number) => {
     const lx = x - ORIGIN.x;
     const lz = z - ORIGIN.z;
-    return rects(pad).some(([x0, x1, z0, z1]) => lx >= x0 && lx <= x1 && lz >= z0 && lz <= z1);
+    return rects.some(([x0, x1, z0, z1]) => lx >= x0 && lx <= x1 && lz >= z0 && lz <= z1);
   };
+  const canStand = (x: number, z: number) => inRects(x, z) || (Object.values(halls).some((h) => h?.hall.canStand(x, z)) ?? false);
+  const gatesNow = (): { gate: PortalGate; arm: Arm }[] => (Object.keys(halls) as Arm[]).flatMap((arm) => [...(halls[arm]?.gates ?? [])].map((gate) => ({ gate, arm })));
   return {
     group,
     spawn: { x: ORIGIN.x + SPAWN.x, z: ORIGIN.z + SPAWN.z, facing: 0 },
-    canStand: (x, z) => within(x, z, INTO),
+    canStand,
     inside: (x, z) => {
-      if (within(x, z, -0.6)) return [x, z];
-      let best: [number, number] = [ORIGIN.x + SPAWN.x, ORIGIN.z + SPAWN.z];
-      let far = Infinity;
-      for (const [x0, x1, z0, z1] of rects(-0.6)) {
-        const cx = ORIGIN.x + THREE.MathUtils.clamp(x - ORIGIN.x, x0, x1);
-        const cz = ORIGIN.z + THREE.MathUtils.clamp(z - ORIGIN.z, z0, z1);
-        const d = Math.hypot(cx - x, cz - z);
-        if (d < far) {
-          far = d;
-          best = [cx, cz];
-        }
+      if (canStand(x, z)) return [x, z];
+      // Along the line from the middle of the crossing to where they pressed, as far as they may stand.
+      let best: [number, number] = [ORIGIN.x, ORIGIN.z];
+      for (let i = 1; i <= 40; i++) {
+        const t = i / 40;
+        const px = ORIGIN.x + (x - ORIGIN.x) * t;
+        const pz = ORIGIN.z + (z - ORIGIN.z) * t;
+        if (!canStand(px, pz)) break;
+        best = [px, pz];
       }
       return best;
     },
-    update: (eye) => {
-      // A stranger's door, near: its site is asked whether it vouches for it, once, and the answer kept a day.
-      for (const d of shown) {
-        if (checked.has(d.entry.id) || !found.find((s) => s.entry.id === d.entry.id)?.stranger) continue;
-        d.group.getWorldPosition(local);
-        if (Math.hypot(local.x - eye.x, local.z - eye.z) > VOUCH_NEAR) continue;
-        checked.add(d.entry.id);
-        void deps.vouch(d).then((ok) => {
-          d.why = ok ? "From someone you don't follow. Its site vouches for it" : "From someone you don't follow. Its site doesn't vouch for it";
-        });
+    update: (dt, eye) => {
+      const pointed = deps.pointedMesh();
+      for (const h of Object.values(halls)) h?.hall.update(dt, eye);
+      for (const { gate, arm } of gatesNow()) {
+        gate.aimed = pointed === gate.target ? 1 : 0;
+        // Walked into a doorway: through it, as a door is chosen on foot.
+        gate.group.worldToLocal(local.copy(eye));
+        if (Math.abs(local.x) < 0.55 && Math.abs(local.z) < 0.25 && local.y < 2.6) {
+          const entry = entryOf(arm, gate);
+          if (entry) deps.travel(entry, "walked");
+        }
       }
       // Walked into the way back: back to the room.
       back.worldToLocal(local.copy(eye));
       if (Math.abs(local.x) < 0.65 && Math.abs(local.z) < 0.25) deps.leave();
     },
-    reattach,
+    nearDoor: (eye) => {
+      let near: Entry | null = null;
+      let far = KEEP_NEAR;
+      for (const { gate, arm } of gatesNow()) {
+        gate.group.getWorldPosition(local);
+        const d = Math.hypot(local.x - eye.x, local.z - eye.z);
+        if (d < far) {
+          far = d;
+          near = entryOf(arm, gate);
+        }
+      }
+      return near;
+    },
+    savedChanged: standSaved,
     state,
+    doorsAt: () =>
+      gatesNow().map(({ gate, arm }) => {
+        const at = gate.group.getWorldPosition(new THREE.Vector3());
+        const facing = new THREE.Vector3(0, 0, 1).applyQuaternion(gate.group.getWorldQuaternion(new THREE.Quaternion()));
+        return { arm, title: entryOf(arm, gate)?.world.title ?? "", x: at.x, z: at.z, fx: facing.x, fz: facing.z };
+      }),
+    halls: () => ({ search: halls.search?.hall.info() ?? null, feed: halls.feed?.hall.info() ?? null, saved: halls.saved?.hall.info() ?? null }),
     search: runSearch,
     refreshFeed: standFeed,
     dispose: () => {
-      // The doors are the room's: taken away by the room, before anything of this place is put away.
-      deps.dropDoors([...shown, ...fed, ...kept]);
-      for (const d of shown) arm.remove(d.group);
-      for (const d of fed) feedArm.remove(d.group);
-      clearLabels();
-      shown = [];
-      fed = [];
-      kept = [];
+      for (const arm of Object.keys(halls) as Arm[]) {
+        const h = halls[arm];
+        if (!h) continue;
+        h.followed.stop();
+        for (const g of h.gates) deps.dropGate(g);
+        h.hall.dispose();
+        halls[arm] = null;
+      }
       input.remove();
       deps.scene.remove(group);
       group.traverse((o) => {

@@ -28,6 +28,8 @@ const PORTAL = "https://portal.bitblocks.network";
 const DIST = join(dirname(fileURLToPath(import.meta.url)), "..", "dist");
 if (!existsSync(join(DIST, "walk", "index.html"))) throw new Error("Build first: npm run build");
 const portal = servedFrom(DIST);
+// Pictures from the trial, for the pull request: never committed.
+const SHOTS = process.env.SHOTS ?? "/tmp";
 const innerWidthOf = 1280;
 
 const results = {};
@@ -138,7 +140,8 @@ try {
   check("the doorway in the room, pressed, leads into Cyberspace", pressedDoorway && !!inside, { pressedDoorway, inside: await cyber() });
   const browsing = await until(async () => { const c = await cyber(); return c?.found > 0 ? c : null; }, 20000);
   seen["with nothing typed"] = browsing ? { found: browsing.found, shown: browsing.shown.length, pool: browsing.pool } : null;
-  check("with nothing typed, the arm shows worlds to walk to, a fixed stretch of at most 12", !!browsing && browsing.shown.length > 0 && browsing.shown.length <= 12, browsing);
+  const standingSearch = await until(async () => { const c = await cyber(); return c?.halls?.search?.gates ? c : null; }, 10000);
+  check("with nothing typed, the search arm is the kit's hall of every world there is to show, at most 24 doorways standing at a desk", !!standingSearch && standingSearch.shown.length === standingSearch.found && standingSearch.halls.search.gates > 0 && standingSearch.halls.search.gates <= 24, standingSearch && { shown: standingSearch.shown.length, found: standingSearch.found, hall: standingSearch.halls.search });
   // This copy shows only the worlds its operator lists (src/shared/instance.ts): what is searched is those.
   seen["the worlds searched on this copy"] = browsing?.pool ?? null;
 
@@ -199,20 +202,26 @@ try {
   await ev(() => window.__bitportalTest.teleport(-1.5, 600));
   const fedTags = await until(async () => { const c = await cyber(); return c?.feed?.length ? c : null; }, 10000);
   seen["the Feed, by hash tags"] = fedTags ? fedTags.feed.map((t, i) => `${t}${fedTags.feedWhy[i] ? ` (${fedTags.feedWhy[i]})` : ""}`) : null;
-  check("the Feed arm shows the listed worlds, a page of 12, sorted by hash tags to begin with", !!fedTags && fedTags.sort === "tags" && fedTags.feed.length === 12, fedTags);
+  check("the Feed arm is a hall of the listed worlds, sorted by hash tags to begin with", !!fedTags && fedTags.sort === "tags" && fedTags.feed.length === 13, fedTags && { sort: fedTags.sort, feed: fedTags.feed.length });
   check("by hash tags, a world tagged #game (liked) comes first and says why", !!fedTags && ["The Arcade", "Moon Rider"].includes(fedTags.feed[0]) && fedTags.feedWhy[0] === "Here because it is tagged #game, which you like.", fedTags && { first: fedTags.feed[0], why: fedTags.feedWhy[0] });
   await turnTo("cyberspace-feed-board");
   await press("cyberspace-feed-rating");
-  const byRating = await until(async () => { const c = await cyber(); return c?.sort === "rating" ? c : null; }, 8000);
-  check("User rating on the Feed's board, pressed, sorts it so", !!byRating && byRating.feed.length === 12, byRating && { sort: byRating.sort, feed: byRating.feed.slice(0, 3) });
+  const byRating = await until(async () => { const c = await cyber(); return c?.sort === "rating" && c.feed.length === 13 ? c : null; }, 8000);
+  check("User rating on the Feed's board, pressed, makes the Feed's hall again in that sort", !!byRating, (await cyber())?.sort);
   await press("cyberspace-feed-friends");
-  const byFriends = await until(async () => { const c = await cyber(); return c?.sort === "friends" ? c : null; }, 8000);
+  const byFriends = await until(async () => { const c = await cyber(); return c?.sort === "friends" && c.feed.length === 13 ? c : null; }, 8000);
   // A guest follows nobody: no door gives a friend as its reason.
   check("Friends saves, pressed: a guest follows nobody, so no door gives a friend as its reason", !!byFriends && byFriends.feedWhy.every((w) => !/follow/.test(w)), byFriends && byFriends.feedWhy);
 
   // ---- Save, from a door in the Feed: a real press on the bar's Save, with words for here.
+  // Where to stand at a hall's doorway: a step and a half in front of it (a stand-in move to where walking would take them).
+  const standAt = async (arm, title) => {
+    const d = await until(async () => (await cyber())?.doorsAt?.find((x) => x.arm === arm && x.title === title) ?? null, 8000);
+    if (d) await ev(([x, z]) => window.__bitportalTest.teleport(x, z), [d.x + d.fx * 1.5, d.z + d.fz * 1.5]);
+    return !!d;
+  };
   const firstDoor = await ev(() => { const c = window.__bitportalTest.cyberspace(); return c.feed[0]; });
-  await ev(() => window.__bitportalTest.teleport(4.5, 600 - 1.2));
+  await standAt("feed", firstDoor);
   await page.waitForTimeout(800);
   const saveKey = page.locator(".shell-menu").getByRole("button", { name: /^Save/ }).first();
   const saveBox = (await until(() => saveKey.isVisible(), 6000)) ? await saveKey.boundingBox() : null;
@@ -233,7 +242,7 @@ try {
   const keptNow = await until(async () => { const c = await cyber(); return c?.saved?.[0] === firstDoor ? c : null; }, 8000);
   check("Saved Doors then shows the place saved, first, as their own", !!keptNow && keptNow.savedStretches[0] === "Your saved places" && keptNow.savedHint === "" && keptNow.saved.length === 1, keptNow && { saved: keptNow.saved, stretches: keptNow.savedStretches, hint: keptNow.savedHint });
   // Remove, pressed on the bar at that door in Saved Doors: it goes, and the curator's list is back.
-  await ev(() => window.__bitportalTest.teleport(-4.5, 600 - 1.2));
+  await standAt("saved", firstDoor);
   await page.waitForTimeout(800);
   const removeKey = page.locator(".shell-menu").getByRole("button", { name: /^Remove/ }).first();
   const removeBox = (await until(() => removeKey.isVisible(), 6000)) ? await removeKey.boundingBox() : null;
@@ -256,6 +265,47 @@ try {
   check("on a copy that shows only its operator's list, the pool's broad question isn't asked", pools.filter((f) => f.limit === 500).length === 0, pools.slice(0, 3));
 
 
+  // ---- The panel from behind: its other face reads the right way and does the same (a real press on its Search).
+  await ev(() => window.__bitportalTest.teleport(0.6, 600 - 0.6));
+  await turnTo("cyberspace-panel-back");
+  const searchedBefore2 = (await cyber())?.searched ?? 0;
+  await press("cyberspace-search-back");
+  const fromBehind = await until(async () => { const c = await cyber(); return c && c.searched > searchedBefore2 ? c : null; }, 6000);
+  check("the panel works from behind too: its other face, pressed, searches", !!fromBehind, { before: searchedBefore2, after: (await cyber())?.searched });
+
+  // ---- What it costs: at the spawn, then each hall walked to its end (stand-in moves, two metres at a time, the
+  // hall updating as it goes), and at the spawn again. On this copy each hall has 13 doors, so each ends soon.
+  const cost = () => ev(() => window.__bitportalTest.renderInfo());
+  await ev(() => window.__bitportalTest.teleport(0, 609));
+  await page.waitForTimeout(1500);
+  const atSpawn = await cost();
+  // Twice round: walk each hall to its end and come back. The first time round, every door of a hall this short has
+  // stood and nearby pictures have loaded; the second time round must cost what the first did, or something is kept.
+  const circuit = async () => {
+    const walked = {};
+    for (const [arm, dx, dz] of [["search", 0, -1], ["feed", 1, 0], ["saved", -1, 0]]) {
+      let most = { calls: 0, triangles: 0, geometries: 0, textures: 0 };
+      let ended = null;
+      for (let m = 4; m <= 60; m += 2) {
+        await ev(([x, z]) => window.__bitportalTest.teleport(x, z), [dx * m, 600 + dz * m]);
+        await page.waitForTimeout(120);
+        const c = await cost();
+        most = Object.fromEntries(Object.keys(most).map((k) => [k, Math.max(most[k], c[k])]));
+        const h = (await cyber())?.halls?.[arm];
+        if (h?.state === "done") ended = { m, says: h.says, gates: h.gates };
+      }
+      walked[arm] = { most, ended };
+    }
+    await ev(() => window.__bitportalTest.teleport(0, 609));
+    await page.waitForTimeout(1500);
+    return { walked, back: await cost() };
+  };
+  const first = await circuit();
+  const second = await circuit();
+  seen["costs at a desk"] = { atSpawn, first, second };
+  check("each hall, walked to its end, ends in the kit's lit arch: That's all for now", ["search", "feed", "saved"].every((a) => first.walked[a].ended?.says === "That's all for now"), first.walked);
+  check("twice round every hall and back, the second costs what the first did: nothing is kept that should go", second.back.geometries <= first.back.geometries + 4 && second.back.textures <= first.back.textures + 4, { first: first.back, second: second.back });
+
   // ---- Back to the room, by the way back: a real press.
   await ev(() => window.__bitportalTest.teleport(0, 600 + 11));
   await turnTo("cyberspace-way-back");
@@ -264,6 +314,105 @@ try {
   const place = await ev(() => window.__bitportalTest.state.place);
   check("the way back, pressed, is the room again", !!home && place === "room", { cyber: await cyber(), place });
   check("no page errors", errors.length === 0, errors);
+
+  // ---- A phone held upright, and a made-up headset: each in a context of its own, the relays saying nothing.
+  const open = async (options, path) => {
+    const c = await browser.newContext({ ignoreHTTPSErrors: true, ...options });
+    await c.routeWebSocket(/^wss?:\/\//, (ws) => ws.onMessage((raw) => { let m; try { m = JSON.parse(String(raw)); } catch { return; } if (m[0] === "REQ") ws.send(JSON.stringify(["EOSE", m[1]])); if (m[0] === "EVENT") ws.send(JSON.stringify(["OK", m[1]?.id, true, ""])); }));
+    await c.route("**/*", (route) => {
+      const url = new URL(route.request().url());
+      if (url.protocol === "data:" || url.protocol === "blob:") return route.continue();
+      if (url.origin === "https://bitlogin.network") return route.fulfill({ status: 200, contentType: "text/html", body: "<!doctype html><title>stand-in</title>" });
+      if (url.origin !== PORTAL) return route.abort();
+      return portal(route, url.pathname);
+    });
+    const p = await c.newPage();
+    const errs = [];
+    p.on("pageerror", (e) => errs.push(String(e).slice(0, 200)));
+    await p.goto(`${PORTAL}${path}`, { timeout: 120000 });
+    const r = () => p.frames().find((f) => { try { return new URL(f.url()).pathname.startsWith("/walk/"); } catch { return false; } }) ?? p.mainFrame();
+    const wait = async (ask, ms = 15000) => { const end = Date.now() + ms; for (;;) { const got = await Promise.resolve().then(ask).catch(() => null); if (got || Date.now() > end) return got; await p.waitForTimeout(150); } };
+    await wait(() => r().evaluate(() => window.__bitportalTest?.state?.ready === true && window.__bitportalTest.crossing?.() === "none"), 120000);
+    const e = (fn, a) => r().evaluate(fn, a);
+    const face = async (name) => {
+      for (let i = 0; i < 10; i++) {
+        await e((n) => { const h = window.__bitportalTest; const at = h.thing?.(n)?.world; const [x, z] = h.where(); if (at) h.face?.((Math.atan2(-(at[0] - x), -(at[2] - z)) * 180) / Math.PI); }, name);
+        await p.waitForTimeout(500);
+        const on = await e((n) => window.__bitportalTest.screenOf?.(n) ?? null, name);
+        if (on && on[0] > 0 && on[1] > 0 && on[0] < (options.viewport?.width ?? 1280) && on[1] < (options.viewport?.height ?? 800)) return on;
+      }
+      return null;
+    };
+    return { c, p, errs, e, wait, face, cyber: () => e(() => window.__bitportalTest.cyberspace?.() ?? null) };
+  };
+
+  // A phone held upright: in by a real tap on the doorway; how much of the view the panel covers on arriving and after
+  // one tap on the floor ahead; the halls standing as many doors as a phone may.
+  {
+    const phone = await open({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 1 }, "/walk/");
+    // A tap on the doorway; again if the room was still settling from its arrival (it can turn the visitor as it does).
+    let inside = null;
+    let at = null;
+    for (let i = 0; i < 3 && !inside; i++) {
+      at = await phone.face("cyberspace-doorway-press");
+      if (at) await phone.p.touchscreen.tap(at[0], at[1]);
+      inside = await phone.wait(async () => ((await phone.cyber())?.inside ? await phone.cyber() : null), 10000);
+    }
+    check("phone: a real tap on the doorway leads into Cyberspace", !!inside, { at, inside });
+    await phone.p.waitForTimeout(2500);
+    const arriving = await phone.e(() => window.__bitportalTest.coverOf("cyberspace-panel"));
+    await phone.p.screenshot({ path: `${SHOTS}/cyberspace-phone-arriving.png` }).catch(() => {});
+    // One tap on the floor ahead, as a visitor's first step.
+    await phone.p.touchscreen.tap(195, 640);
+    await phone.p.waitForTimeout(3500);
+    const stepped = await phone.e(() => window.__bitportalTest.coverOf("cyberspace-panel"));
+    const where = await phone.e(() => window.__bitportalTest.where());
+    await phone.p.screenshot({ path: `${SHOTS}/cyberspace-phone-first-step.png` }).catch(() => {});
+    seen["phone: share of the view the panel covers"] = { arriving, stepped, where };
+    check("phone: the panel is beside the view, never filling it: under a third of it on arriving and after a first step", arriving !== null && stepped !== null && arriving < 0.34 && stepped < 0.34, { arriving, stepped, where });
+    const halls = (await phone.cyber())?.halls;
+    check("phone: each hall stands at most 16 doorways, as the kit allows a phone", !!halls && ["search", "feed", "saved"].every((a) => halls[a] && halls[a].gates > 0 && halls[a].gates <= 16 && halls[a].pictures <= 4), halls);
+    check("phone: no page errors", phone.errs.length === 0, phone.errs);
+    await phone.c.close();
+  }
+
+  // A made-up headset (the room's `?xr=emulate`): in by a real press on the doorway, then into VR by a real press on
+  // Enter VR; the halls stand as many doors as a headset may, and show at most four pictures.
+  {
+    const vr = await open({ viewport: { width: 1280, height: 800 } }, "/walk/?xr=emulate");
+    // As at a desk: to the doorway, until the room shows it pointed at, and pressed. Again if the room was still
+    // settling from its arrival (it can turn the visitor as it does).
+    let inside = null;
+    for (let i = 0; i < 3 && !inside; i++) {
+      const at = await vr.face("cyberspace-doorway-press");
+      if (at) {
+        await vr.p.mouse.move(at[0], at[1], { steps: 3 });
+        await vr.wait(() => vr.e(() => !!window.__bitportalTest.state.pointed), 5000);
+        await vr.p.mouse.down();
+        await vr.p.mouse.up();
+      }
+      inside = await vr.wait(async () => ((await vr.cyber())?.inside ? await vr.cyber() : null), 10000);
+    }
+    const pressEnter = async () => {
+      for (const f of [vr.p.mainFrame(), ...vr.p.frames()]) {
+        const b = f.getByRole("button", { name: /Enter VR/ }).first();
+        if (await b.isVisible().catch(() => false)) { const box = await b.boundingBox(); if (box) { await vr.p.mouse.click(box.x + box.width / 2, box.y + box.height / 2); return true; } }
+        const offer = f.locator("#nswp-enter-vr");
+        if (await offer.isVisible().catch(() => false)) { const box = await offer.boundingBox(); if (box) { await vr.p.mouse.click(box.x + box.width / 2, box.y + box.height / 2); return true; } }
+      }
+      return false;
+    };
+    await vr.e(() => window.__bitportalTest.hud?.setOpen?.(true, "view"));
+    const pressed = await vr.wait(() => pressEnter(), 10000);
+    const presenting = await vr.wait(() => vr.e(() => window.__bitportalTest.state.xr === "presenting"), 30000);
+    // The halls stand again for a headset's counts: in the made-up headset a frame comes slowly, so this may take a while.
+    const halls = (await vr.wait(async () => { const h = (await vr.cyber())?.halls; return h && ["search", "feed", "saved"].every((a) => h[a]?.gates > 0) ? h : null; }, 20000)) ?? (await vr.cyber())?.halls;
+    seen["headset: halls"] = halls;
+    check("headset: in Cyberspace, a real press on Enter VR starts a session in the made-up headset", !!inside && !!pressed && !!presenting, { inside: !!inside, pressed, presenting });
+    check("headset: each hall stands at most 16 doorways and shows at most four pictures", !!halls && ["search", "feed", "saved"].every((a) => halls[a] && halls[a].gates > 0 && halls[a].gates <= 16 && halls[a].pictures <= 4), halls);
+    check("headset: no page errors", vr.errs.length === 0, vr.errs);
+    await vr.c.close();
+  }
 } finally {
   await browser.close();
 }
