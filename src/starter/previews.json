@@ -46,5 +46,29 @@
     "mime": "image/webp",
     "bytes": 97234,
     "world": "The Starter Home"
+  },
+  "0b1d6670c8273a2ddf3c8a77e7aa2208108009ecd61afd1d310cea3cee72654f": {
+    "file": "0b1d6670c8273a2ddf3c8a77e7aa2208108009ecd61afd1d310cea3cee72654f.webp",
+    "mime": "image/webp",
+    "bytes": 8044,
+    "world": "A-Frame: Hello, World!"
+  },
+  "532236952da18819e54a809a014d12d913eb12fe0bceffd3dc48750a2071a98b": {
+    "file": "532236952da18819e54a809a014d12d913eb12fe0bceffd3dc48750a2071a98b.webp",
+    "mime": "image/webp",
+    "bytes": 70886,
+    "world": "three.js: roller coaster"
+  },
+  "b59fb0484afb160cf3b0d5f2d9fff7e56d2148e5a50877fab9b0b48f2bbf52fd": {
+    "file": "b59fb0484afb160cf3b0d5f2d9fff7e56d2148e5a50877fab9b0b48f2bbf52fd.webp",
+    "mime": "image/webp",
+    "bytes": 42660,
+    "world": "Moon Rider"
+  },
+  "04384a7213b2287c9f0c53b24946b509a6ede02ea7dad28062d1580ee6615806": {
+    "file": "04384a7213b2287c9f0c53b24946b509a6ede02ea7dad28062d1580ee6615806.webp",
+    "mime": "image/webp",
+    "bytes": 76954,
+    "world": "Immersive Web sample: VR session"
   }
 }

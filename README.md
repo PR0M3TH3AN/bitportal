@@ -446,6 +446,18 @@ curator (the same key) and always shown as "listed by", never as verified: the
 bundle names them in `listings`, because the key that signs the set also
 announces the nine worlds as their own.
 
+Every door must show a 360° picture (NSWP-04), the four listings' too. BitPortal
+takes each from the site's own scene, where a visitor arrives, by script, and
+hosts it in `public/previews/`, named by its SHA-256. It writes the picture into
+the listing's `previews` in `src/starter/listings.json`. Each site's licence is
+recorded in `scripts/licences/starter-listings.md`. To take them again, or a new
+listing's (`$NSWP` is an NSWP checkout at a pinned commit, with its packages
+installed):
+
+```bash
+NSWP=<NSWP> sh scripts/heavy.sh node scripts/capture-panos.mjs [<d> ...]
+```
+
 Nothing in this repo reads a key. Changing the set takes two steps, with the
 owner's signing between them (NSWP's `scripts/sign-as.mjs`, the kit's
 `nswp sign-world` and `nswp sign-list`). Edit `src/starter/listings.json`, then:

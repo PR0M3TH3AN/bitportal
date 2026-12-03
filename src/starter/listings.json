@@ -40,7 +40,16 @@
       "languages": [
         "en"
       ],
-      "audience": "general"
+      "audience": "general",
+      "previews": [
+        {
+          "url": "https://portal.bitblocks.network/previews/0b1d6670c8273a2ddf3c8a77e7aa2208108009ecd61afd1d310cea3cee72654f.webp",
+          "type": "pano",
+          "sha256": "0b1d6670c8273a2ddf3c8a77e7aa2208108009ecd61afd1d310cea3cee72654f",
+          "width": 2048,
+          "height": 1024
+        }
+      ]
     },
     {
       "d": "immersive-web-vr-session",
@@ -65,7 +74,16 @@
       "languages": [
         "en"
       ],
-      "audience": "general"
+      "audience": "general",
+      "previews": [
+        {
+          "url": "https://portal.bitblocks.network/previews/04384a7213b2287c9f0c53b24946b509a6ede02ea7dad28062d1580ee6615806.webp",
+          "type": "pano",
+          "sha256": "04384a7213b2287c9f0c53b24946b509a6ede02ea7dad28062d1580ee6615806",
+          "width": 2048,
+          "height": 1024
+        }
+      ]
     },
     {
       "d": "threejs-roller-coaster",
@@ -90,7 +108,16 @@
       "languages": [
         "en"
       ],
-      "audience": "general"
+      "audience": "general",
+      "previews": [
+        {
+          "url": "https://portal.bitblocks.network/previews/532236952da18819e54a809a014d12d913eb12fe0bceffd3dc48750a2071a98b.webp",
+          "type": "pano",
+          "sha256": "532236952da18819e54a809a014d12d913eb12fe0bceffd3dc48750a2071a98b",
+          "width": 2048,
+          "height": 1024
+        }
+      ]
     },
     {
       "d": "moon-rider",
@@ -111,7 +138,16 @@
       "languages": [
         "en"
       ],
-      "audience": "general"
+      "audience": "general",
+      "previews": [
+        {
+          "url": "https://portal.bitblocks.network/previews/b59fb0484afb160cf3b0d5f2d9fff7e56d2148e5a50877fab9b0b48f2bbf52fd.webp",
+          "type": "pano",
+          "sha256": "b59fb0484afb160cf3b0d5f2d9fff7e56d2148e5a50877fab9b0b48f2bbf52fd",
+          "width": 2048,
+          "height": 1024
+        }
+      ]
     }
   ]
 }
