@@ -243,10 +243,13 @@ export interface WorldSigner {
      * really signed by a selling service the kit knows, for this listing,
      * and theirs. `delivery` is what the purchase released, where the
      * listing releases something. Something already held costs nothing.
+     * `proof` is what others are shown beside a paid thing held or worn,
+     * where the service signed one: never the receipt.
      */
     buy(listing: string): Promise<(Receipt & {
         event: NostrEvent;
         delivery: string | null;
+        proof: string | null;
     }) | null>;
     /**
      * Whether the visitor already holds this listing, with no question put
@@ -256,9 +259,11 @@ export interface WorldSigner {
      * their sign-in address has next been shown here; `buy` then brings it
      * back and charges nothing. Checked here like any receipt. It can't say
      * whether the receipt was taken back: only the selling service can.
+     * `proof` as for `buy`.
      */
     have(listing: string): Promise<(Receipt & {
         event: NostrEvent;
+        proof: string | null;
     }) | null>;
     /**
      * Whether `unlock()` shows a panel in the visitor's client rather than a

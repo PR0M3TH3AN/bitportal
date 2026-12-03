@@ -51,6 +51,13 @@ export interface Member {
         tints: Record<string, string>;
     };
     /**
+     * The proofs they show beside a paid thing held or worn (the room word `proof`; protocol/10-identity.md, "A proof's
+     * form"), as said: `<end>.<mark>.<signature>`, the newest two (one held, one worn). Only their form is checked here:
+     * whoever draws the thing checks each against the thing, their checked pass and the cancelled list, or draws nothing.
+     * Left out where they have shown none.
+     */
+    proofs?: readonly string[];
+    /**
      * Their size as their headset read it (the room word `size`, docs/plans/docent-figure.md, phase 2): their standing
      * eye height and reach in metres, and whether they are seated. Left out for none: a flat screen, or "Drawn at my own
      * size" off. Each viewer fits its figure to it within what that figure can draw.
@@ -169,6 +176,8 @@ interface Events {
     hands: (member: Member, hands: HandsClosed) => void;
     /** A member set the emoji on their face (`face`), or cleared it: the emoji, or "". */
     face: (member: Member, emoji: string) => void;
+    /** A member showed a proof beside a paid thing (`proof`): their newest two, as `member.proofs`. */
+    proofs: (member: Member, proofs: readonly string[]) => void;
     /** A member said something of an item in play (protocol/17-items.md): a thing sent out, a hit, a sound, their state. */
     play: (member: Member, said: string) => void;
     audio: (member: Member, stream: MediaStream) => void;
@@ -224,6 +233,15 @@ export declare const NAMED_WAIT_MS = 7000;
  * visit as a rule; a member who sends new ones faster is heard this often and no more.
  */
 export declare const AVATAR_EVERY_MS = 3000;
+/**
+ * Proofs taken from one member (the room word `proof`): the newest two are kept (one held, one worn), two new ones are
+ * taken at once, as a person arrives holding one paid thing and wearing another, then one every two seconds.
+ */
+export declare const PROOFS_SAID: {
+    readonly kept: 2;
+    readonly burst: 2;
+    readonly everyMs: 2000;
+};
 /**
  * How closed a visitor's hands are is said on a change, no oftener than this (ten times a second), and again this
  * often while either is closed at all, as a channel doesn't retry; both open is said once more, this long after. A
@@ -293,6 +311,8 @@ export declare class RoomSession {
     private face;
     /** What this visitor wears on their head, as it is said ("wear:…"), or "" for nothing said yet. */
     private worn;
+    /** The proofs this visitor shows beside paid things held or worn, as said ("proof:…"): two at most. */
+    private proofs;
     /** This visitor's size, as it is said ("size:…"), or "" for nothing said yet. */
     private sized;
     /** How closed this visitor's hands are: as last said ("hands:…", or "" for nothing yet), as wanted, and when. */
@@ -465,6 +485,14 @@ export declare class RoomSession {
      * for themselves, or draws none.
      */
     setWearing(item: string, tints?: Record<string, string>): void;
+    /**
+     * Show the proofs beside the paid things this visitor holds or wears, or none (protocol/10-identity.md, "A proof's
+     * form"): `<end>.<mark>.<signature>` each, as the service signed it; two at most, one held and one worn. The others
+     * are told nothing more: each checks a proof against the thing, the pass and the cancelled list, or draws the thing
+     * on nobody. Said a few times when one is new, and to anyone who comes in later; never otherwise. Anything not in a
+     * proof's form is never said.
+     */
+    setProofs(proofs: readonly string[]): void;
     /**
      * Show an emoji on this visitor's face until they change it (the chat's `/face`), or "" to clear it. The others are
      * told the emoji and nothing else, now and as anyone comes in later. Anything that isn't one emoji is "".

@@ -10,6 +10,7 @@ import type { PlayerSize } from "@nswp/core";
 import type { ItemBoxOptions } from "./item-box.js";
 import { type LookModels, type LookRefusal } from "./look-models.js";
 import { type NostrEvent } from "@nswp/core";
+import type { PaidShown } from "./paid-shown.js";
 export interface PresenceOptions {
     /**
      * Where the visitor arrived, for stepping them aside if they join and find themselves inside someone (protocol/
@@ -80,6 +81,22 @@ export interface PresenceOptions {
      * does nothing, and its holder is told "Not allowed here" on it. Left out, every item its rule allows.
      */
     itemLists?: () => ItemLists;
+    /**
+     * Paid things others hold or wear (`createPaidShown`; protocol/10-identity.md, "A paid thing held or worn shows its
+     * proof"): one is drawn on a member only beside a proof that checks out, and they are seen holding or wearing
+     * nothing otherwise. Left out, every thing is drawn as always, as while selling is closed.
+     */
+    paid?: PaidShown;
+    /**
+     * This visitor's own paid things: for a thing, null where it is free, or the proof they show beside it (null where
+     * none has come yet). A paid thing is said to the room only with its proof, and only where they show what they
+     * bought (`showsBought`). Left out, every thing is said as always.
+     */
+    ownPaid?: (item: string) => {
+        proof: string | null;
+    } | null;
+    /** Whether this visitor shows others what they bought (decision 14). Asked each time; left out, they do. */
+    showsBought?: () => boolean;
     /**
      * Whether an item's own logic runs in this world, in its locked box (item-box.ts), and where the box's page is
      * served. Left out, items are shapes here and do nothing of their own.
@@ -279,6 +296,11 @@ export interface Presence {
         ok: boolean;
         said: string;
     }>;
+    /**
+     * Say again what this visitor holds and wears, and the proofs beside paid things: when a proof comes, or they turn
+     * showing what they bought on or off (`ownPaid`, `showsBought`).
+     */
+    retellPaid(): void;
     /**
      * Items in play (play.ts): what the item in hand does on a press, the things sent out, and how this visitor is.
      * Null in a world that draws no items.

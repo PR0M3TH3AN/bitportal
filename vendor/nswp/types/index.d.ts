@@ -18,6 +18,8 @@ export * from "./signing.js";
 export * from "./invoice.js";
 export * from "./files.js";
 export * from "./receipt.js";
+export * from "./cancelled.js";
+export * from "./proof.js";
 export * from "./listing.js";
 export * from "./menu.js";
 export * from "./owner-lists.js";

@@ -2508,6 +2508,7 @@ import {
   buildTints,
   buildWear,
   parseWear,
+  parseProofWord,
   buildSize,
   parseSize,
   buildHands,
@@ -2556,6 +2557,7 @@ var hexToBytes3 = (hex) => {
 };
 var AVATAR_EVERY_MS = 3e3;
 var FACE_EVERY_MS = 2e3;
+var PROOFS_SAID = { kept: 2, burst: 2, everyMs: 2e3 };
 var SIZE_EVERY_MS = 1e3;
 var HANDS_SAID = { everyMs: 100, againMs: 2e3 };
 function modelOf(note, author) {
@@ -2622,6 +2624,7 @@ var RoomSession = class {
     size: /* @__PURE__ */ new Set(),
     hands: /* @__PURE__ */ new Set(),
     face: /* @__PURE__ */ new Set(),
+    proofs: /* @__PURE__ */ new Set(),
     play: /* @__PURE__ */ new Set(),
     screen: /* @__PURE__ */ new Set(),
     video: /* @__PURE__ */ new Set(),
@@ -2657,6 +2660,8 @@ var RoomSession = class {
   face = "";
   /** What this visitor wears on their head, as it is said ("wear:…"), or "" for nothing said yet. */
   worn = "";
+  /** The proofs this visitor shows beside paid things held or worn, as said ("proof:…"): two at most. */
+  proofs = [];
   /** This visitor's size, as it is said ("size:…"), or "" for nothing said yet. */
   sized = "";
   /** How closed this visitor's hands are: as last said ("hands:…", or "" for nothing yet), as wanted, and when. */
@@ -3060,6 +3065,21 @@ var RoomSession = class {
             else delete peer.member.wearing;
             this.emit("wearing", peer.member, worn);
           }
+        } else if (e.data.startsWith("proof:")) {
+          const word = e.data.slice(6);
+          const had = peer.member.proofs ?? [];
+          if (!had.includes(word) && parseProofWord(word)) {
+            const now = Date.now();
+            const gate = peer.proofsLeft ??= { left: PROOFS_SAID.burst, at: now };
+            const steps = Math.floor((now - gate.at) / PROOFS_SAID.everyMs);
+            gate.left = Math.min(PROOFS_SAID.burst, gate.left + steps);
+            gate.at = gate.left === PROOFS_SAID.burst ? now : gate.at + steps * PROOFS_SAID.everyMs;
+            if (gate.left > 0) {
+              gate.left--;
+              peer.member.proofs = [word, ...had].slice(0, PROOFS_SAID.kept);
+              this.emit("proofs", peer.member, peer.member.proofs);
+            }
+          }
         } else if (e.data.startsWith("hold:")) {
           const named = itemCoordinate(e.data.slice(5));
           const item = isTryingItem(named) ? "" : named;
@@ -3238,9 +3258,9 @@ var RoomSession = class {
       return;
     }
     peer.grant = event;
-    const shown2 = peer.shown;
+    const shown3 = peer.shown;
     peer.shown = void 0;
-    if (shown2) this.checkPass(peer, shown2);
+    if (shown3) this.checkPass(peer, shown3);
   }
   /**
    * Tell one member how you look and, if you came by name, who you are. The
@@ -3248,7 +3268,7 @@ var RoomSession = class {
    * over the first seconds.
    */
   introduce(ch) {
-    if (!this.look && !this.pass && !this.held && !this.face && !this.worn && !this.sized && !this.handsSaid) return;
+    if (!this.look && !this.pass && !this.held && !this.face && !this.worn && !this.sized && !this.handsSaid && !this.proofs.length) return;
     const avatar = this.pass ? this.avatar : null;
     let left = 4;
     const say = () => {
@@ -3262,6 +3282,7 @@ var RoomSession = class {
         if (this.held && this.tints) ch.send(this.tints);
         if (this.face) ch.send(`face:${this.face}`);
         if (this.worn && this.worn !== "wear:") ch.send(this.worn);
+        for (const proof of this.proofs) ch.send(`proof:${proof}`);
         if (this.sized && this.sized !== "size:") ch.send(this.sized);
         if (this.handsSaid && this.handsSaid !== "hands:0000") ch.send(this.handsSaid);
       } catch {
@@ -3573,6 +3594,29 @@ var RoomSession = class {
     const say = () => {
       if (this.closed || this.worn !== next) return;
       this.tellAll(next);
+      if (--left > 0) setTimeout(say, 700);
+    };
+    say();
+  }
+  /**
+   * Show the proofs beside the paid things this visitor holds or wears, or none (protocol/10-identity.md, "A proof's
+   * form"): `<end>.<mark>.<signature>` each, as the service signed it; two at most, one held and one worn. The others
+   * are told nothing more: each checks a proof against the thing, the pass and the cancelled list, or draws the thing
+   * on nobody. Said a few times when one is new, and to anyone who comes in later; never otherwise. Anything not in a
+   * proof's form is never said.
+   */
+  setProofs(proofs) {
+    const next = [...new Set(proofs.filter((p) => parseProofWord(p)))].slice(0, PROOFS_SAID.kept);
+    const fresh = next.filter((p) => !this.proofs.includes(p));
+    if (!fresh.length && next.length === this.proofs.length) return;
+    this.proofs = next;
+    if (next.length) this.self.proofs = next;
+    else delete this.self.proofs;
+    if (!fresh.length) return;
+    let left = 3;
+    const say = () => {
+      if (this.closed) return;
+      for (const proof of fresh) if (this.proofs.includes(proof)) this.tellAll(`proof:${proof}`);
       if (--left > 0) setTimeout(say, 700);
     };
     say();
@@ -4411,6 +4455,10 @@ function createItemStore(opts = {}) {
       const coordinate = itemCoordinate2(coordinateIn);
       return isTryingItem2(coordinate) ? tried.get(coordinate) ?? null : settled.get(coordinate) ?? null;
     },
+    note: (coordinateIn) => {
+      const coordinate = itemCoordinate2(coordinateIn);
+      return isTryingItem2(coordinate) ? null : newest.get(coordinate) ?? null;
+    },
     trying: () => [...tried.values()],
     onChange(fn) {
       changes.add(fn);
@@ -4524,9 +4572,9 @@ function createBag(opts) {
       return null;
     }
   })();
-  const watchers3 = /* @__PURE__ */ new Set();
+  const watchers4 = /* @__PURE__ */ new Set();
   const changed = () => {
-    for (const fn of watchers3) fn();
+    for (const fn of watchers4) fn();
   };
   const keyFor = (who) => `nswp:bag:${who}`;
   const readKept = (who) => {
@@ -4749,8 +4797,8 @@ function createBag(opts) {
       return run;
     },
     onChange(fn) {
-      watchers3.add(fn);
-      return () => void watchers3.delete(fn);
+      watchers4.add(fn);
+      return () => void watchers4.delete(fn);
     }
   };
 }
@@ -4794,9 +4842,9 @@ function keptStills(inner, o = {}) {
   const idle = o.idle ?? keptStillIdle;
   const decode = o.decode ?? keptStillDecode(o.size ?? 256);
   const encode = o.encode ?? keptStillEncode;
-  const watchers3 = /* @__PURE__ */ new Set();
+  const watchers4 = /* @__PURE__ */ new Set();
   const tell = () => {
-    for (const fn of [...watchers3]) fn();
+    for (const fn of [...watchers4]) fn();
   };
   const kept = /* @__PURE__ */ new Map();
   const looking = /* @__PURE__ */ new Map();
@@ -4864,10 +4912,128 @@ function keptStills(inner, o = {}) {
     // The chosen thing turns, drawn from its model; until it can be, it is shown still, as kept.
     turning: (item, tints, moving) => showsItems() ? inner.turning(item, tints, moving) ?? still(item, tints) : null,
     onChange(fn) {
-      watchers3.add(fn);
+      watchers4.add(fn);
       inner.onChange(fn);
     }
   };
+}
+
+// packages/sdk/src/selling.ts
+import { readReceipt, readThingForSale, SELLING_OPEN } from "@nswp/core";
+function salePrice(thing) {
+  const sats = `${thing.sats.toLocaleString("en-US")} sat${thing.sats === 1 ? "" : "s"}`;
+  if (thing.term === null) return sats;
+  const days = thing.term / 86400;
+  return Number.isInteger(days) ? `${sats} for ${days} day${days === 1 ? "" : "s"}` : `${sats} for ${Math.round(thing.term / 3600)} hours`;
+}
+function createSelling(o) {
+  const open = o.open ?? SELLING_OPEN;
+  const now = o.now ?? (() => Math.floor(Date.now() / 1e3));
+  const answered = /* @__PURE__ */ new Map();
+  const asking = /* @__PURE__ */ new Set();
+  const listeners = /* @__PURE__ */ new Set();
+  const changed = () => {
+    for (const fn of [...listeners]) {
+      try {
+        fn();
+      } catch {
+      }
+    }
+  };
+  const forSale = (thing) => {
+    if (!open) return null;
+    const note = o.note(thing);
+    if (!note) return null;
+    const read = readThingForSale(note, thing, { ...o.issuers ? { issuers: o.issuers } : {}, ...o.platform ? { platform: o.platform } : {} });
+    return read.ok ? read.thing : null;
+  };
+  const check = (thing, event) => {
+    const me = o.me();
+    if (!event || !me) return null;
+    const r = readReceipt(event, { listing: thing, buyer: me, now: now(), ...o.issuers ? { issuers: o.issuers } : {} });
+    return r.ok ? { until: r.receipt.expiresAt } : null;
+  };
+  const key = (thing) => `${o.me() ?? ""} ${thing}`;
+  const ask = (thing) => {
+    const signer = o.signer();
+    const k = key(thing);
+    if (!signer || !o.me() || answered.has(k) || asking.has(k)) return;
+    asking.add(k);
+    void signer.have(thing).then((r) => answered.set(k, r ? { event: r.event, proof: r.proof ?? null } : null), () => answered.set(k, null)).finally(() => {
+      asking.delete(k);
+      changed();
+    });
+  };
+  return {
+    answer(thing) {
+      const sale = forSale(thing);
+      if (!sale) return { is: "free" };
+      const k = key(thing);
+      if (!answered.has(k)) {
+        ask(thing);
+        return { is: "not-known", thing: sale };
+      }
+      const got = answered.get(k) ?? null;
+      const held = check(thing, got?.event ?? null);
+      return held && got ? { is: "yours", thing: sale, until: held.until, receipt: got.event, proof: got.proof } : { is: "for-sale", thing: sale };
+    },
+    own(thing) {
+      const a = this.answer(thing);
+      if (a.is === "free") return null;
+      return { proof: a.is === "yours" ? a.proof : null };
+    },
+    async buy(thing) {
+      const sale = forSale(thing);
+      if (!sale) return { ok: false, said: "That isn't for sale." };
+      const signer = o.signer();
+      if (!signer || !o.me()) return { ok: false, said: "Sign in to buy it: what you buy goes with you to every world." };
+      const got = await signer.buy(thing).catch(() => null);
+      const held = check(thing, got?.event ?? null);
+      if (!got || !held) return { ok: false, said: `Not bought: nothing was charged for ${sale.name}.` };
+      answered.set(key(thing), { event: got.event, proof: got.proof ?? null });
+      changed();
+      return { ok: true, said: `${sale.name} is yours, in every world.` };
+    },
+    onChange(fn) {
+      listeners.add(fn);
+      return () => void listeners.delete(fn);
+    }
+  };
+}
+
+// packages/sdk/src/shows-bought.ts
+var KEY2 = "nswp:shows-bought";
+var watchers3 = /* @__PURE__ */ new Set();
+var shown2 = null;
+function showsBought() {
+  if (shown2 !== null) return shown2;
+  let kept = null;
+  try {
+    kept = globalThis.localStorage?.getItem(KEY2) ?? null;
+  } catch {
+  }
+  shown2 = kept !== "off";
+  return shown2;
+}
+function setShowsBought(on) {
+  showsBought();
+  if (shown2 === on) return;
+  shown2 = on;
+  try {
+    if (on) globalThis.localStorage?.removeItem(KEY2);
+    else globalThis.localStorage?.setItem(KEY2, "off");
+  } catch {
+  }
+  for (const fn of [...watchers3]) {
+    try {
+      fn();
+    } catch {
+    }
+  }
+}
+function onBoughtChange(fn) {
+  watchers3.add(fn);
+  return () => void watchers3.delete(fn);
 }
 
 // packages/sdk/src/bagging.ts
@@ -4932,11 +5098,12 @@ function itemIn(text) {
     return "";
   }
 }
+var forSaleWords = (sale) => sale.is === "for-sale" || sale.is === "not-known" ? `: for sale, ${salePrice(sale.thing)}` : sale.is === "yours" ? showsBought() ? ", yours" : ", yours, only you see it" : "";
 function addBagControls(controls, opts) {
   const allowedHere = (item) => opts.rule() === "none" || itemAllowed2({ items: opts.rule(), ...opts.itemLists?.() }, item);
   const refusedHere = (item) => allowedHere(item) ? "" : `: ${ITEM_REFUSED_WORDS2}`;
   const { bag, items } = opts;
-  let shown2 = [];
+  let shown3 = [];
   let chosen = null;
   let pages = 1;
   let wasMe = null;
@@ -4967,7 +5134,19 @@ function addBagControls(controls, opts) {
     if (opts.allowed && !opts.allowed() && opts.ask) return say(opts.ask(() => void now()));
     void now();
   };
+  const saleOf = (item) => opts.selling?.answer(item) ?? { is: "free" };
+  const priced = (item) => {
+    const sale = saleOf(item);
+    if (sale.is === "yours") return { bought: true };
+    return sale.is === "for-sale" || sale.is === "not-known" ? { price: salePrice(sale.thing) } : {};
+  };
+  const notTheirs = (item) => {
+    const sale = saleOf(item);
+    return sale.is === "for-sale" || sale.is === "not-known" ? `${sale.thing.name} is for sale, ${salePrice(sale.thing)}. Buy it to hold it or wear it: then it's yours, in every world.` : null;
+  };
   const holdIt = async (item) => {
+    const locked = notTheirs(item);
+    if (locked) return { ok: false, said: locked };
     const wasOff = !showsItems();
     if (wasOff) setShowsItems(true);
     taking = item;
@@ -4984,6 +5163,8 @@ function addBagControls(controls, opts) {
     return { ok: done.ok, said: wasOff ? `Items are on for you again, here and in the next world. ${done.said}` : done.said };
   };
   const wearIt = async (item) => {
+    const locked = notTheirs(item);
+    if (locked) return { ok: false, said: locked };
     const wasOff = !showsItems();
     if (wasOff) setShowsItems(true);
     puttingOn = item;
@@ -5129,8 +5310,8 @@ function addBagControls(controls, opts) {
     if (held !== void 0) keepHolding(held);
     const wornThrough = wornNow();
     if (wornThrough !== void 0 && opts.wear) keepWearing(wornThrough);
-    for (const id of shown2) controls.remove(id);
-    shown2 = [];
+    for (const id of shown3) controls.remove(id);
+    shown3 = [];
     const me = opts.me();
     if (me !== wasMe) {
       wasMe = me;
@@ -5144,7 +5325,7 @@ function addBagControls(controls, opts) {
     if (has && cameWearing) void wearOn(has);
     const offers = () => [...new Set((opts.offered?.() ?? []).map((i) => itemCoordinate4(i)).filter((i) => i && !(has ?? []).includes(i)))].slice(0, 12);
     const add = (...actions) => {
-      for (const a of actions) shown2.push(a.id);
+      for (const a of actions) shown3.push(a.id);
       controls.add(...actions.map((a) => ({ section: "bag", ...a })));
     };
     for (const item of pinned ?? []) {
@@ -5268,6 +5449,19 @@ function addBagControls(controls, opts) {
           refresh();
         }
       });
+      if (opts.selling)
+        add({
+          id: "bag-shows-bought",
+          icon: "check",
+          on: () => showsBought(),
+          label: () => showsBought() ? "Show what I bought: on. People see the paid things I hold or wear" : "Show what I bought: off. Nobody sees me holding or wearing a paid thing",
+          short: "Show bought",
+          act: () => {
+            setShowsBought(!showsBought());
+            say(showsBought() ? "People here see the paid things you hold or wear." : "Nobody sees you holding or wearing a paid thing. You still see it.");
+            refresh();
+          }
+        });
     };
     if (has === null) {
       if (!showsItems()) itemsOn();
@@ -5315,10 +5509,30 @@ function addBagControls(controls, opts) {
       act: () => takeOffNow()
     });
     if (!showsItems()) itemsOn();
-    const firstOfTheirs = shown2.length;
+    const firstOfTheirs = shown3.length;
     if (chosen && has.includes(chosen)) {
       const item = chosen;
-      if (puttingOn === item) add({ id: "bag-taking", icon: "check", label: `Putting ${titleOf(item)} on\u2026`, act: () => say("It is on its way: its files are being fetched and checked.") });
+      const sale = saleOf(item);
+      if (sale.is === "yours")
+        add({ id: "bag-yours", kind: "line", icon: "check", label: `You have this${sale.until === null ? "" : `, until ${new Date(sale.until * 1e3).toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric" })}`}${showsBought() ? "" : `. Only you see it held or worn: "Show what I bought" is off`}`, act: () => {
+        } });
+      if (sale.is === "for-sale" || sale.is === "not-known") {
+        const buying = sale.is === "not-known";
+        add({
+          id: "bag-buy",
+          icon: "save",
+          tone: "primary",
+          label: buying ? `${sale.thing.name}: for sale, ${salePrice(sale.thing)}. Checking whether you have it\u2026` : `Buy ${sale.thing.name} \xB7 ${salePrice(sale.thing)}`,
+          short: "Buy",
+          act: async () => {
+            if (buying) return say("Checking whether you have it already: a moment.");
+            say(`Buying ${sale.thing.name}: your sign-in address shows the price and who gets what.`);
+            const done = await opts.selling.buy(item);
+            say(done.said);
+            refresh();
+          }
+        });
+      } else if (puttingOn === item) add({ id: "bag-taking", icon: "check", label: `Putting ${titleOf(item)} on\u2026`, act: () => say("It is on its way: its files are being fetched and checked.") });
       else if (worn === item) add(takeOff());
       else if (isHat(item) && rule !== "none")
         add({
@@ -5400,7 +5614,7 @@ function addBagControls(controls, opts) {
       else if (worn === item) add(takeOff());
       else if (bag.canAdd()) add({ id: "bag-take", icon: "save", tone: "primary", label: `Put ${titleOf(item)} in my bag`, act: () => change(item, true) });
     }
-    cardActs = shown2.slice(firstOfTheirs);
+    cardActs = shown3.slice(firstOfTheirs);
     if (holding && holding !== chosen) add(away());
     if (worn && worn !== chosen) add(takeOff());
     const listed = has.slice(0, pages * PAGE);
@@ -5416,7 +5630,7 @@ function addBagControls(controls, opts) {
           // In the bag (and in hand, which is in the bag): the bag in its corner. One this place refuses: dimmed, and said.
           mark: "bag",
           faint: () => !allowedHere(item),
-          label: () => `${titleOf(item)}${opts.holding() === item ? ", in your hand" : wearing() === item ? ", on your head" : ""}${showsItems() ? "" : ": shown by its letter while items are off"}${refusedHere(item)}`,
+          label: () => `${titleOf(item)}${opts.holding() === item ? ", in your hand" : wearing() === item ? ", on your head" : ""}${forSaleWords(saleOf(item))}${showsItems() ? "" : ": shown by its letter while items are off"}${refusedHere(item)}`,
           short: () => titleOf(item),
           act: pressThing(item)
         })
@@ -5449,6 +5663,7 @@ function addBagControls(controls, opts) {
     });
   };
   bag.onChange(soon);
+  opts.selling?.onChange(soon);
   onItemsChange(soon);
   items.onChange?.(() => soon());
   previews?.onChange(soon);
@@ -5544,7 +5759,7 @@ function addBagControls(controls, opts) {
           void items.describe(item);
           continue;
         }
-        if (isHat(item) && allowedHere(item)) out.push({ item, title: titleOf(item) });
+        if (isHat(item) && allowedHere(item)) out.push({ item, title: titleOf(item), ...priced(item) });
       }
       return out;
     },
@@ -5558,9 +5773,15 @@ function addBagControls(controls, opts) {
           void items.describe(item);
           continue;
         }
-        if (isHat(item) && allowedHere(item)) out.push({ item, title: titleOf(item) });
+        if (isHat(item) && allowedHere(item)) out.push({ item, title: titleOf(item), ...priced(item) });
       }
       return out;
+    },
+    async buy(item) {
+      if (!opts.selling) return { ok: false, said: "Nothing is sold here." };
+      const done = await opts.selling.buy(item);
+      refresh();
+      return done;
     },
     async wear(item) {
       if (!opts.wear) return { ok: false, said: "Nothing is worn on the head in this place." };
@@ -5581,6 +5802,184 @@ function addBagControls(controls, opts) {
       if (!left.length) return null;
       const names = left.map(titleOf).join(" and ");
       return `${names} ${left.length > 1 ? "stay" : "stays"} here: ${left.length > 1 ? "they aren't" : "it isn't"} in your bag, so ${left.length > 1 ? "they aren't" : "it isn't"} carried through a door.`;
+    }
+  };
+}
+
+// packages/sdk/src/cancelled.ts
+import { CANCELLED_ROUTE, CANCELLED_SPLIT_CODE, cancelledAnswer, cleanMark, readCancelled, RECEIPT_ISSUERS } from "@nswp/core";
+var CANCELLED_RETRY_SEC = 300;
+var CANCELLED_FRESH_SECONDS = 3600;
+async function fetchCancelled(issuer, part = null) {
+  if (typeof fetch !== "function") return null;
+  if (part !== null && !/^[0-9a-f]$/.test(part)) return null;
+  const ctl = new AbortController();
+  const timer = setTimeout(() => ctl.abort(), 6e3);
+  try {
+    const res = await fetch(`${issuer.service}${CANCELLED_ROUTE}${part === null ? "" : `/${part}`}`, { credentials: "omit", cache: "no-store", redirect: "error", referrerPolicy: "no-referrer", signal: ctl.signal });
+    if (res.status === 409 && part === null) {
+      const said = await res.json().catch(() => null);
+      return said?.error?.code === CANCELLED_SPLIT_CODE ? CANCELLED_SPLIT_CODE : null;
+    }
+    return res.ok ? await res.json() : null;
+  } catch {
+    return null;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+function createCancelled(o = {}) {
+  const issuers = o.issuers ?? RECEIPT_ISSUERS;
+  const source = o.source ?? fetchCancelled;
+  const now = o.now ?? (() => Math.floor(Date.now() / 1e3));
+  const kept = /* @__PURE__ */ new Map();
+  const nextTry = /* @__PURE__ */ new Map();
+  const fetching = /* @__PURE__ */ new Map();
+  const split = /* @__PURE__ */ new Set();
+  const listeners = /* @__PURE__ */ new Set();
+  const changed = () => {
+    for (const fn of [...listeners]) {
+      try {
+        fn();
+      } catch {
+      }
+    }
+  };
+  const said = (mark, issuer, at) => {
+    const copies = [kept.get(`${issuer} *`), kept.get(`${issuer} ${mark[0]}`)].filter((c) => !!c);
+    const answers = copies.map((c) => cancelledAnswer(c, mark, at));
+    const issued = copies.length ? Math.max(...copies.map((c) => c.issuedAt)) : null;
+    return { said: answers.includes("cancelled") ? "cancelled" : answers.includes("clear") ? "clear" : "unknown", issued };
+  };
+  const take = (event) => {
+    const read = readCancelled(event, { issuers });
+    if (!read.ok) return false;
+    const k = `${read.list.issuer.pubkey} ${read.list.part ?? "*"}`;
+    const had = kept.get(k);
+    if (had && had.signedAt >= read.list.signedAt) return false;
+    kept.set(k, read.list);
+    return true;
+  };
+  const fetchOne = (issuer, part) => {
+    const key = `${issuer.pubkey} ${part ?? "*"}`;
+    const under = fetching.get(key);
+    if (under) return under;
+    if (now() < (nextTry.get(key) ?? 0)) return Promise.resolve();
+    nextTry.set(key, now() + CANCELLED_RETRY_SEC);
+    const going = (async () => {
+      let got = null;
+      try {
+        got = await source(issuer, part);
+      } catch {
+        got = null;
+      }
+      if (part === null && got === CANCELLED_SPLIT_CODE) return "split";
+      let any = false;
+      for (const copy of Array.isArray(got) ? got.slice(0, 16) : [got]) any = take(copy) || any;
+      if (part !== null && !any) split.delete(issuer.pubkey);
+      if (any) changed();
+    })().finally(() => fetching.delete(key));
+    fetching.set(key, going);
+    return going;
+  };
+  const refresh = async (key, mark) => {
+    const issuer = issuers.find((i) => i.pubkey === key);
+    if (!issuer) return;
+    const m = mark === void 0 ? "" : cleanMark(mark);
+    if (!split.has(key)) {
+      if (await fetchOne(issuer, null) !== "split") return;
+      split.add(key);
+    }
+    if (m) await fetchOne(issuer, m[0]);
+  };
+  return {
+    answer(mark, issuer) {
+      const m = cleanMark(mark);
+      if (!m || !issuers.some((i) => i.pubkey === issuer)) return "unknown";
+      const at = now();
+      const known = said(m, issuer, at);
+      if (known.said !== "cancelled" && (known.said === "unknown" || known.issued === null || at - known.issued >= CANCELLED_FRESH_SECONDS)) void refresh(issuer, m);
+      return known.said;
+    },
+    take(event) {
+      const took = take(event);
+      if (took) changed();
+      return took;
+    },
+    refresh,
+    onChange(fn) {
+      listeners.add(fn);
+      return () => void listeners.delete(fn);
+    }
+  };
+}
+
+// packages/sdk/src/paid-shown.ts
+import { readProof, readThingForSale as readThingForSale2, SELLING_OPEN as SELLING_OPEN2 } from "@nswp/core";
+var CHECKED_MOST = 512;
+function createPaidShown(o) {
+  const open = o.open ?? SELLING_OPEN2;
+  const now = o.now ?? (() => Math.floor(Date.now() / 1e3));
+  const issuers = o.issuers;
+  const checked = /* @__PURE__ */ new Map();
+  const listeners = /* @__PURE__ */ new Set();
+  let wake;
+  let wakeAt = Infinity;
+  const changed = () => {
+    for (const fn of [...listeners]) {
+      try {
+        fn();
+      } catch {
+      }
+    }
+  };
+  o.cancelled.onChange(changed);
+  const wakeBy = (ends) => {
+    if (ends >= wakeAt) return;
+    wakeAt = ends;
+    clearTimeout(wake);
+    wake = setTimeout(() => {
+      wakeAt = Infinity;
+      changed();
+    }, Math.max(0, Math.min(2147e6, (ends - now()) * 1e3 + 50)));
+  };
+  const paid = (thing) => {
+    if (!open) return false;
+    const note = o.note(thing);
+    if (!note) return false;
+    return readThingForSale2(note, thing, { ...issuers ? { issuers } : {}, ...o.platform ? { platform: o.platform } : {} }).ok;
+  };
+  const signed = (word, thing, holder) => {
+    const k = `${holder}
+${thing}
+${word}`;
+    if (checked.has(k)) return checked.get(k);
+    const read = readProof(word, { thing, holder, now: 0, cancelled: () => "clear", ...issuers ? { issuers } : {} });
+    const got = read.ok ? { ends: read.proof.ends, mark: read.proof.mark, issuer: read.proof.issuer.pubkey } : null;
+    if (checked.size >= CHECKED_MOST) checked.delete(checked.keys().next().value);
+    checked.set(k, got);
+    return got;
+  };
+  return {
+    paid,
+    shows(member, thing) {
+      if (!paid(thing)) return true;
+      const holder = member.identity;
+      if (!holder) return false;
+      const at = now();
+      for (const word of member.proofs ?? []) {
+        const proof = signed(word, thing, holder);
+        if (!proof || proof.ends !== null && at >= proof.ends) continue;
+        if (o.cancelled.answer(proof.mark, proof.issuer) !== "clear") continue;
+        if (proof.ends !== null) wakeBy(proof.ends);
+        wakeBy(at + CANCELLED_FRESH_SECONDS);
+        return true;
+      }
+      return false;
+    },
+    onChange(fn) {
+      listeners.add(fn);
+      return () => void listeners.delete(fn);
     }
   };
 }
@@ -5613,7 +6012,17 @@ export {
   ADD_REFUSED,
   createBag,
   keptStills,
+  salePrice,
+  createSelling,
+  showsBought,
+  setShowsBought,
+  onBoughtChange,
   TRYING_WORDS,
   itemIn,
-  addBagControls
+  addBagControls,
+  CANCELLED_RETRY_SEC,
+  CANCELLED_FRESH_SECONDS,
+  fetchCancelled,
+  createCancelled,
+  createPaidShown
 };
