@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import type { AccessSnapshot } from "bitfeed/access";
 import bundle from "../src/starter/starter-set.json";
 import { buildCatalog, type StarterBundle } from "../src/shared/catalog.js";
 import { detectTier, deviceFit } from "../src/shared/device.js";
@@ -117,38 +118,42 @@ describe("settings", () => {
 });
 
 describe("ranking with the vendored BitFeed", () => {
+  // Worlds by a key the operators' lists (src/shared/access.ts) count as theirs: every shelf runs those lists.
+  const OP = "ab".repeat(32);
+  const at = (n: string) => `37300:${OP}:${n}`;
+  const ACCESS: AccessSnapshot = { v: 1, namespace: "bitportal", operators: [OP], people: { allow: [], deny: [] }, addresses: { allow: [], deny: [] }, lists: [], hash: "test" };
   const now = 1_800_000_000;
   const day = 86400;
   const cands: Candidate[] = [
-    { id: "first", createdAt: now - 40 * day, rank: 0, total: 4, fits: true, intensity: "low" },
-    { id: "second", createdAt: now - 30 * day, rank: 1, total: 4, fits: true, intensity: null },
-    { id: "ride", createdAt: now - 1 * day, rank: 2, total: 4, fits: true, intensity: "high" },
-    { id: "headset-only", createdAt: now - 2 * day, rank: 3, total: 4, fits: false, intensity: "low" },
+    { id: at("first"), createdAt: now - 40 * day, rank: 0, total: 4, fits: true, intensity: "low" },
+    { id: at("second"), createdAt: now - 30 * day, rank: 1, total: 4, fits: true, intensity: null },
+    { id: at("ride"), createdAt: now - 1 * day, rank: 2, total: 4, fits: true, intensity: "high" },
+    { id: at("headset-only"), createdAt: now - 2 * day, rank: 3, total: 4, fits: false, intensity: "low" },
   ];
 
   it("composes every shelf and explains each item", async () => {
-    const shelves = await rankShelves(cands, now, "2026-11-17");
+    const shelves = await rankShelves(cands, now, "2026-11-17", [], ACCESS);
     expect(shelves.map((s) => s.id)).toEqual(["start", "gentle", "new"]);
     const start = shelves[0]!;
     expect(start.items.length).toBe(4);
-    expect(start.items[0]!.id).toBe("first"); // curator order dominates
+    expect(start.items[0]!.id).toBe(at("first")); // curator order dominates
     expect(start.items[0]!.why).toMatch(/^Here because .+\.$/);
   });
 
   it("keeps intense and ill-fitting worlds off the gentle shelf", async () => {
-    const gentle = (await rankShelves(cands, now, "2026-11-17"))[1]!;
-    expect(gentle.items.map((i) => i.id).sort()).toEqual(["first", "second"]);
-    expect(gentle.items[0]!.id).toBe("first");
+    const gentle = (await rankShelves(cands, now, "2026-11-17", [], ACCESS))[1]!;
+    expect(gentle.items.map((i) => i.id).sort()).toEqual([at("first"), at("second")].sort());
+    expect(gentle.items[0]!.id).toBe(at("first"));
   });
 
   it("orders the newest shelf by date and respects its limit", async () => {
-    const newest = (await rankShelves([...cands, { id: "old", createdAt: now - 300 * day, rank: 4, total: 5, fits: true, intensity: null }], now, "2026-11-17"))[2]!;
-    expect(newest.items.map((i) => i.id)).toEqual(["ride", "headset-only", "second", "first"]);
+    const newest = (await rankShelves([...cands, { id: at("old"), createdAt: now - 300 * day, rank: 4, total: 5, fits: true, intensity: null }], now, "2026-11-17", [], ACCESS))[2]!;
+    expect(newest.items.map((i) => i.id)).toEqual(["ride", "headset-only", "second", "first"].map(at));
   });
 
   it("is reproducible for the same day", async () => {
-    const a = await rankShelves(cands, now, "2026-11-17");
-    const b = await rankShelves(cands, now, "2026-11-17");
+    const a = await rankShelves(cands, now, "2026-11-17", [], ACCESS);
+    const b = await rankShelves(cands, now, "2026-11-17", [], ACCESS);
     expect(a).toEqual(b);
   });
 });
@@ -507,7 +512,10 @@ describe("who a world is for, on the Announce page", () => {
 
 describe("ranking by the hashtags a visitor likes", () => {
   const now = 1_800_000_000;
-  const world = (id: string, rank: number, topics: string[], taste: number, tasteWhy = ""): Candidate => ({ id, createdAt: now - 86400, rank, total: 8, fits: true, intensity: "low", topics, taste, tasteWhy });
+  const OP = "ab".repeat(32);
+  const at = (n: string) => `37300:${OP}:${n}`;
+  const ACCESS: AccessSnapshot = { v: 1, namespace: "bitportal", operators: [OP], people: { allow: [], deny: [] }, addresses: { allow: [], deny: [] }, lists: [], hash: "test" };
+  const world = (id: string, rank: number, topics: string[], taste: number, tasteWhy = ""): Candidate => ({ id: at(id), createdAt: now - 86400, rank, total: 8, fits: true, intensity: "low", topics, taste, tasteWhy });
   // The lists put them in this order. The visitor likes #art and has said less #game.
   const cands = [
     world("arcade", 0, ["game"], 0),
@@ -518,28 +526,28 @@ describe("ranking by the hashtags a visitor likes", () => {
   ];
 
   it("lifts a world with a hashtag they like, sinks one they don't, and says why", async () => {
-    const start = (await rankShelves(cands, now, "2026-11-17", ["art"]))[0]!;
+    const start = (await rankShelves(cands, now, "2026-11-17", ["art"], ACCESS))[0]!;
     const order = start.items.map((i) => i.id);
     // First on the lists, and now behind what it stood ahead of. It sinks; it isn't removed.
-    expect(order.indexOf("gallery")).toBeLessThan(order.indexOf("arcade"));
-    expect(order.indexOf("grove")).toBeLessThan(order.indexOf("arcade"));
-    expect(order).toContain("arcade");
-    expect(start.items.find((i) => i.id === "gallery")!.why).toMatch(/#art, which you asked for more of/);
-    expect(start.items.find((i) => i.id === "arcade")!.why).not.toMatch(/asked for/);
+    expect(order.indexOf(at("gallery"))).toBeLessThan(order.indexOf(at("arcade")));
+    expect(order.indexOf(at("grove"))).toBeLessThan(order.indexOf(at("arcade")));
+    expect(order).toContain(at("arcade"));
+    expect(start.items.find((i) => i.id === at("gallery"))!.why).toMatch(/#art, which you asked for more of/);
+    expect(start.items.find((i) => i.id === at("arcade"))!.why).not.toMatch(/asked for/);
   });
 
   it("gives each hashtag they like a shelf of its own, with only the worlds that carry it", async () => {
-    const shelves = await rankShelves(cands, now, "2026-11-17", ["art", "nothing-has-this"]);
+    const shelves = await rankShelves(cands, now, "2026-11-17", ["art", "nothing-has-this"], ACCESS);
     const art = shelves.find((s) => s.id === "tag-art")!;
     expect(art.title).toBe("#art");
-    expect(art.items.map((i) => i.id)).toEqual(["gallery"]);
+    expect(art.items.map((i) => i.id)).toEqual([at("gallery")]);
     expect(shelves.find((s) => s.id === "tag-nothing-has-this")!.items).toEqual([]);
   });
 
   it("changes nothing for a visitor with no tastes", async () => {
     const plain = cands.map((c) => ({ ...c, taste: 0.5, tasteWhy: "" }));
-    const withNone = (await rankShelves(plain, now, "2026-11-17"))[0]!.items.map((i) => i.id);
-    expect(withNone[0]).toBe("arcade"); // the lists' own first choice
-    expect((await rankShelves(plain, now, "2026-11-17")).some((s) => s.id.startsWith("tag-"))).toBe(false);
+    const withNone = (await rankShelves(plain, now, "2026-11-17", [], ACCESS))[0]!.items.map((i) => i.id);
+    expect(withNone[0]).toBe(at("arcade")); // the lists' own first choice
+    expect((await rankShelves(plain, now, "2026-11-17", [], ACCESS)).some((s) => s.id.startsWith("tag-"))).toBe(false);
   });
 });

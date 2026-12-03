@@ -14,6 +14,8 @@
  * What is asked of relays for this is asked by world, never by person (src/shared/ratings.ts says why).
  */
 import { createBitFeed, createRegistry, providers, type BitFeedCandidate, type Recipe } from "bitfeed";
+import { accessEnforce, registerAccessProviders, withAccess, type AccessSnapshot } from "bitfeed/access";
+import { INSTANCE } from "./instance.js";
 import { parseRating, verifyEvent, type NostrEvent, type Tally } from "@nswp/core";
 
 /** A world in the Feed, with what the sorts weigh. */
@@ -132,18 +134,18 @@ export function weigh(c: FeedCandidate, s: FeedSignals): Weighed {
 }
 
 const meta = (c: BitFeedCandidate) => (c.metadata ?? {}) as unknown as Weighed;
-const registry = providers
-  .registerStandardProviders(createRegistry())
+// The operators' lists are a stage of BitFeed's own (`access.lists`, src/shared/access.ts), enforced in every sort.
+const registry = registerAccessProviders(providers.registerStandardProviders(createRegistry()))
   .registerScorer("cyberspace.hashtags", { id: "cyberspace.hashtags", async score(c) { const m = meta(c).tags; return { score: m.score, reason: m.why }; } })
   .registerScorer("cyberspace.friends", { id: "cyberspace.friends", async score(c) { const m = meta(c).friends; return { score: m.score, reason: m.why }; } })
   .registerScorer("cyberspace.rating", { id: "cyberspace.rating", async score(c) { const m = meta(c).rating; return { score: m.score, reason: m.why }; } });
-const engine = createBitFeed({ registry });
+const engine = createBitFeed({ registry, enforce: accessEnforce({ allowOnly: INSTANCE.allowListOnly }) });
 
 /** The Feed in one sort: every world, best first, each with why it is there ("Here because …", or ""). */
-export async function rankFeed(candidates: readonly FeedCandidate[], sort: FeedSort, signals: FeedSignals, now: number): Promise<{ id: string; why: string }[]> {
+export async function rankFeed(candidates: readonly FeedCandidate[], sort: FeedSort, signals: FeedSignals, now: number, access: AccessSnapshot): Promise<{ id: string; why: string }[]> {
   const def = FEED_SORTS.find((d) => d.id === sort) ?? FEED_SORTS[0]!;
   const input = candidates.map((c) => ({ id: c.id, value: c.id, metadata: weigh(c, signals) as unknown as Record<string, unknown> }));
-  const result = await engine.compose({ recipe: def.recipe, candidates: input, context: { now } });
+  const result = await engine.compose({ recipe: def.recipe, candidates: input, context: withAccess({ now }, access) });
   // Each door's reason is its sort's own words for it, where it has any; how new a world is only breaks ties, and a
   // sort with nothing to say about a world gives no reason at all (the engine would name the scorer instead).
   return result.items.map((item) => {

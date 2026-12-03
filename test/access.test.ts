@@ -1,0 +1,105 @@
+import { describe, expect, it } from "vitest";
+import { finalizeEvent, getPublicKey, getTagValue, type NostrEvent } from "@nswp/core";
+import { resolveAccess } from "bitfeed/access";
+import { verifyEvent } from "@nswp/core";
+import bundleJson from "../src/starter/starter-set.json";
+import { buildCatalog, type StarterBundle } from "../src/shared/catalog.js";
+import { accessFor, accessRoot, listTroubles, STARTER_SET, throughAccess } from "../src/shared/access.js";
+import { rankShelves } from "../src/shared/rank.js";
+import { rankFeed } from "../src/shared/feed.js";
+import { INSTANCE } from "../src/shared/instance.js";
+
+// BitFeed 0.2.0's access lists, applied (src/shared/access.ts; the orchestrator's brief of 2026-12-02).
+const bundle = bundleJson as unknown as StarterBundle;
+const read = async (path: string): Promise<string> => {
+  const { readFileSync } = (await import(/* @vite-ignore */ ["node", "fs"].join(":"))) as { readFileSync(path: URL, encoding: string): string };
+  return readFileSync(new URL(`../${path}`, import.meta.url), "utf8");
+};
+
+describe("the operators' lists, as BitFeed resolves them", () => {
+  it("are said by the operators and the starter set's signer, read from INSTANCE", () => {
+    expect(accessRoot()).toEqual([...new Set([...INSTANCE.operators, bundle.curator])]);
+    expect(STARTER_SET).toBe(`30004:${bundle.curator}:${getTagValue(bundle.set, "d")}`);
+  });
+
+  it("allow exactly what the catalogue allows today, for the shipped bundle (parity)", () => {
+    const catalog = buildCatalog(bundle, [], {});
+    const allowed = [...catalog.allowed].sort();
+    expect(allowed.length).toBeGreaterThan(0);
+    expect(accessFor([]).addresses.allow).toEqual(allowed);
+  });
+
+  it("tell the operator what didn't read, and nobody else is shown it", () => {
+    const troubles = listTroubles(accessFor([]));
+    // No block list has been published yet: each root key's four governance lists are not found.
+    expect(troubles.filter((l) => l.status === "not_found" && /^(user|address)-(allow|deny)$/.test(l.list)).length).toBe(accessRoot().length * 4);
+    // The shipped starter set reads.
+    expect(accessFor([]).lists.find((l) => l.list === "curation-set" && l.d === getTagValue(bundle.set, "d"))?.status).toBe("ok");
+  });
+});
+
+describe("a world an operator blocks is never shown", () => {
+  // A throwaway operator and their worlds; one of them on their block list.
+  const OP_SK = new Uint8Array(32).fill(7);
+  const OP = getPublicKey(OP_SK);
+  const T = 1_800_000_000;
+  const at = (d: string) => `37300:${OP}:${d}`;
+  const blockList = finalizeEvent({ kind: 30078, created_at: T, content: "", tags: [["d", "bitportal:governance:address-deny:v1"], ["a", at("bad")]] }, OP_SK);
+  const access = resolveAccess({ events: [blockList], operators: [OP], namespace: "bitportal", verify: (e) => verifyEvent(e as NostrEvent), now: T + 60 });
+
+  it("resolves the block list", () => {
+    expect(access.addresses.deny).toEqual([at("bad")]);
+    expect(access.lists.find((l) => l.list === "address-deny")?.status).toBe("ok");
+  });
+
+  it("on the lobby's shelves", async () => {
+    const cands = ["good", "bad", "fine"].map((d, i) => ({ id: at(d), createdAt: T - i, rank: i, total: 3, fits: true, intensity: "low" }));
+    const shelves = await rankShelves(cands, T, "2026-12-02", [], access);
+    for (const shelf of shelves) expect(shelf.items.map((x) => x.id)).not.toContain(at("bad"));
+    expect(shelves[0]!.items.map((x) => x.id).sort()).toEqual([at("fine"), at("good")].sort());
+  });
+
+  it("in Cyberspace's Feed, in every sort", async () => {
+    const cands = ["good", "bad", "fine"].map((d) => ({ id: at(d), createdAt: T, topics: [], url: `https://${d}.example/`, pubkey: OP }));
+    const none = { like: [], dislike: [], savedTopics: [], follows: [], lists: [], ratings: [], tallies: new Map() };
+    for (const sort of ["tags", "friends", "rating"] as const) {
+      const rows = await rankFeed(cands, sort, none, T, access);
+      expect(rows.map((r) => r.id).sort()).toEqual([at("fine"), at("good")].sort());
+    }
+  });
+
+  it("in Cyberspace's search results and the plain list, which keep their own order", async () => {
+    const rows = ["fine", "bad", "good"].map((d) => ({ id: at(d) }));
+    expect((await throughAccess(rows, access)).map((r) => r.id)).toEqual([at("fine"), at("good")]);
+  });
+
+  it("among strangers' worlds too, where only blocks apply", async () => {
+    const stranger = getPublicKey(new Uint8Array(32).fill(9));
+    const theirs = ["x", "y"].map((d) => ({ id: `37300:${stranger}:${d}` }));
+    const withBlock = resolveAccess({ events: [finalizeEvent({ kind: 30078, created_at: T, content: "", tags: [["d", "bitportal:governance:address-deny:v1"], ["a", theirs[1]!.id]] }, OP_SK)], operators: [OP], namespace: "bitportal", verify: (e) => verifyEvent(e as NostrEvent), now: T + 60 });
+    // Not on any list, so the copy's own allow-only rule would leave them out; for strangers only the blocks apply.
+    expect((await throughAccess(theirs, withBlock, { blocksOnly: true })).map((r) => r.id)).toEqual([theirs[0]!.id]);
+  });
+});
+
+describe("BitFeed, taken by its release", () => {
+  it("by version and commit, each file checked against the release's own record", async () => {
+    const vendor = await read("scripts/vendor.mjs");
+    expect(vendor).toContain("const version = process.env.BITFEED_VERSION;");
+    expect(vendor).toContain('if (!version) throw new Error("set BITFEED_VERSION to the release to take (e.g. 0.2.0)");');
+    expect(vendor).toContain("if (upstream.commit !== src.commit) throw new Error(");
+    expect(vendor).toContain('if (sum !== upstream.files?.[name]?.sha256) throw new Error(');
+    const recorded = JSON.parse(await read("vendor/integrity.json")).packages.bitfeed;
+    expect(recorded.version).toBe("0.2.0");
+    expect(recorded.source.commit).toBe("c02d12bdd5338a74b43ebd34d8b763b5a8500f82");
+    expect(recorded.files["bitfeed.js"]).toBe("6d053a83c4edb9abe82fa14b1029b626a222d97612cd060835f35b7e81b1b4e1");
+    expect(recorded.files["bitfeed-access.js"]).toBe("0fd2ae5efd5e7c3a84bdd34443c7ccf0564732d7601e22969c20aa0bceeb0ff8");
+  });
+
+  it("with one engine: the access lists import the very bitfeed.js the alias names", async () => {
+    expect(await read("vendor/bitfeed/bitfeed-access.js")).toContain('from "./bitfeed.js"');
+    const build = await read("scripts/build.mjs");
+    expect(build).toContain('"bitfeed/access": join(root, "vendor/bitfeed/bitfeed-access.js"),');
+    expect(build).toContain('bitfeed: join(root, "vendor/bitfeed/bitfeed.js"),');
+  });
+});

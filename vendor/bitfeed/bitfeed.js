@@ -1,4 +1,4 @@
-/* BitFeed 0.1.0 — headless, application-defined feed composition.
+/* BitFeed 0.2.0 — headless, application-defined feed composition.
  * Single-file browser build of @bitfeed/core. MIT license.
  * https://github.com/PR0M3TH3AN/bitfeed */
 var __create = Object.create;
@@ -73,13 +73,14 @@ var require_canonicalize = __commonJS({
 });
 
 // ../core/src/version.ts
-var ENGINE_VERSION = "0.3.0";
+var ENGINE_VERSION = "0.4.0";
 var RECIPE_SPEC = "bitfeed/1";
 
 // ../core/src/types.ts
 var BITFEED_STAGES = [
   "source",
   "normalize",
+  "enforce",
   "setops",
   "enrich",
   "signal",
@@ -1544,6 +1545,7 @@ var BitFeed = class {
   defaultLimit;
   overfetch;
   clock;
+  enforce;
   constructor(options) {
     this.registry = options.registry;
     this.cache = options.cache ?? new NullCache();
@@ -1551,6 +1553,46 @@ var BitFeed = class {
     this.defaultLimit = options.defaultLimit ?? 50;
     this.overfetch = Math.max(1, options.overfetch ?? 3);
     this.clock = options.now ?? (() => Math.floor(Date.now() / 1e3));
+    this.enforce = options.enforce === void 0 ? void 0 : {
+      ...options.enforce.filters !== void 0 ? { filters: options.enforce.filters.map((entry) => ({ ...entry })) } : {},
+      ...options.enforce.policy !== void 0 ? { policy: { ...options.enforce.policy } } : {}
+    };
+  }
+  /**
+   * Resolves the enforced stages against the registry, refusing when one is
+   * not registered: an enforced rule that silently did not run would be the
+   * one failure enforcement exists to prevent. Resolved per composition, as
+   * recipe providers are, since the registry may change between runs.
+   */
+  enforcedStages() {
+    if (this.enforce === void 0) return void 0;
+    const filters = (this.enforce.filters ?? []).map((entry) => {
+      const filter = this.registry.getFilter(entry.provider);
+      if (filter === void 0) {
+        throw new BitFeedError(
+          "enforce-missing",
+          `Enforced filter "${entry.provider}" is not registered; refusing to compose without it.`
+        );
+      }
+      return { entry, filter };
+    });
+    let policy;
+    if (this.enforce.policy !== void 0) {
+      const entry = this.enforce.policy;
+      const provider = this.registry.getPolicy(entry.provider);
+      if (provider === void 0) {
+        throw new BitFeedError(
+          "enforce-missing",
+          `Enforced policy "${entry.provider}" is not registered; refusing to compose without it.`
+        );
+      }
+      policy = { entry, policy: provider };
+    }
+    const names = [
+      ...filters.map(({ entry }) => `filter:${entry.provider}`),
+      ...policy !== void 0 ? [`policy:${policy.entry.provider}`] : []
+    ];
+    return { filters, ...policy !== void 0 ? { policy } : {}, names };
   }
   /** The cache adapter this engine was built with (§72). Providers may share it. */
   get cacheAdapter() {
@@ -1571,6 +1613,7 @@ var BitFeed = class {
     const parsed = isParsed(request.recipe) ? request.recipe : parseRecipe(request.recipe);
     const { recipe } = parsed;
     const resolution = this.registry.assertSatisfies(parsed);
+    const enforced = this.enforcedStages();
     const warnings = [];
     const stages = [];
     const collectDiagnostics = request.diagnostics === true;
@@ -1614,6 +1657,38 @@ var BitFeed = class {
       });
       return result;
     };
+    const vetted = /* @__PURE__ */ new WeakSet();
+    const vet = async (candidate) => {
+      if (enforced === void 0) return { keep: true };
+      for (const { entry, filter } of enforced.filters) {
+        let keep;
+        try {
+          keep = await filter.evaluate(candidate, context, entry.params ?? {}) === true;
+        } catch (error) {
+          warnings.push(
+            `Enforced filter "${entry.provider}" failed for ${candidate.id}; it was left out: ${describeError(error)}`
+          );
+          return { keep: false };
+        }
+        if (!keep) return { keep: false };
+      }
+      let decision;
+      if (enforced.policy !== void 0) {
+        const { entry, policy } = enforced.policy;
+        try {
+          decision = await policy.decide(candidate, context, entry.params ?? {});
+        } catch (error) {
+          warnings.push(
+            `Enforced policy "${entry.provider}" failed for ${candidate.id}; it was left out: ${describeError(error)}`
+          );
+          return { keep: false };
+        }
+        if (decision?.effect === "deny") return { keep: false, decision };
+      }
+      vetted.add(candidate);
+      return { keep: true, ...decision !== void 0 ? { decision } : {} };
+    };
+    let enforcedOut = 0;
     const pool = /* @__PURE__ */ new Map();
     const lanes = /* @__PURE__ */ new Map();
     const laneStats = {};
@@ -1714,6 +1789,32 @@ var BitFeed = class {
       laneStats[lane] = stat;
     }
     const candidateCount = pool.size;
+    if (enforced !== void 0) {
+      await track(
+        "enforce",
+        pool.size,
+        async () => {
+          const verdicts = await Promise.all(
+            [...pool.values()].map(async (working) => ({ working, vetting: await vet(working.candidate) }))
+          );
+          const dropped = /* @__PURE__ */ new Set();
+          for (const { working, vetting } of verdicts) {
+            if (!vetting.keep) {
+              dropped.add(working.candidate.id);
+              pool.delete(working.candidate.id);
+            } else if (vetting.decision !== void 0) {
+              working.enforcedPolicy = vetting.decision;
+            }
+          }
+          if (dropped.size > 0) {
+            enforcedOut += dropped.size;
+            for (const [lane, ids] of lanes) lanes.set(lane, ids.filter((id) => !dropped.has(id)));
+          }
+          return pool.size;
+        },
+        (out) => ({ out, notes: enforced.names.join(", ") })
+      );
+    }
     let workingLanes = lanes;
     if (recipe.setOps !== void 0 && recipe.setOps.length > 0) {
       workingLanes = await track(
@@ -1940,6 +2041,16 @@ var BitFeed = class {
                 label: working.policy.label ?? "policy downrank"
               });
             }
+            if (working.enforcedPolicy?.effect === "downrank") {
+              const modifier = clamp01(working.enforcedPolicy.modifier ?? 1);
+              const penalty = total * modifier - total;
+              total *= modifier;
+              reasons.push({
+                provider: enforced?.policy?.entry.provider ?? "policy",
+                contribution: penalty,
+                label: working.enforcedPolicy.label ?? "policy downrank"
+              });
+            }
             working.score = total;
             working.reasons = reasons;
           })
@@ -2019,6 +2130,10 @@ var BitFeed = class {
         );
         for (const [slot, candidate] of filled) {
           if (!slots.includes(slot)) continue;
+          if (!(await vet(candidate)).keep) {
+            enforcedOut += 1;
+            continue;
+          }
           placements.push({
             slot,
             provider: entry.provider,
@@ -2055,6 +2170,14 @@ var BitFeed = class {
         },
         (result) => ({ out: result.length, provider: entry.provider })
       );
+    }
+    if (enforced !== void 0) {
+      const checked = [];
+      for (const item of items) {
+        if (vetted.has(item.candidate) || (await vet(item.candidate)).keep) checked.push(item);
+        else enforcedOut += 1;
+      }
+      items = checked;
     }
     for (const item of items) {
       if (item.placement !== void 0 && item.placement.type !== "organic") continue;
@@ -2101,7 +2224,8 @@ var BitFeed = class {
         candidateCount,
         eligibleCount,
         returned: items.length,
-        providers: resolution.satisfied
+        providers: resolution.satisfied,
+        ...enforced !== void 0 ? { enforced: enforced.names, enforcedOut } : {}
       },
       ...diagnostics !== void 0 ? { diagnostics } : {}
     };
@@ -2220,14 +2344,13 @@ __export(providers_exports, {
 });
 
 // ../core/src/providers/fields.ts
+var NOT_FIELDS = /* @__PURE__ */ new Set(["__proto__", "constructor", "prototype"]);
 function readPath(source, path) {
-  let current = source;
-  for (const segment of path) {
-    if (current === null || current === void 0) return void 0;
-    if (typeof current !== "object") return void 0;
-    current = current[segment];
-  }
-  return current;
+  return path.reduce((current, segment) => {
+    if (current === null || current === void 0 || typeof current !== "object") return void 0;
+    if (NOT_FIELDS.has(segment)) return void 0;
+    return Reflect.get(current, segment);
+  }, source);
 }
 function readField(candidate, field) {
   if (field.length === 0) return void 0;

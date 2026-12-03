@@ -78,6 +78,8 @@ export interface CyberspaceDeps {
    * they follow. Where they have saved nothing and follow no list, the curator's list, with `hint` saying how to save.
    */
   saved(): { stretches: { title: string; entries: Entry[] }[]; hint: string };
+  /** What the operators' lists let through of what a search found, in the same order (src/shared/access.ts). */
+  allowed(rows: Searched[]): Promise<Searched[]>;
   /** The Feed, in one of its sorts: each world with why it is there. */
   feed(sort: FeedSort): Promise<{ entry: Entry; why: string }[]>;
   /**
@@ -447,8 +449,10 @@ export function createCyberspace(deps: CyberspaceDeps): Cyberspace {
     listedOnly = only;
     state.pool = known.length + strangers.length;
     const t0 = performance.now();
-    found = search({ query: state.query, topic: state.topic, known, strangers, includeStrangers: state.strangers && !listedOnly });
+    const matched = search({ query: state.query, topic: state.topic, known, strangers, includeStrangers: state.strangers && !listedOnly });
     state.took = performance.now() - t0;
+    // Through the operators' lists, keeping the search's order: what they block is never found here.
+    found = await deps.allowed(matched);
     state.searched++;
     state.found = found.length;
     status =

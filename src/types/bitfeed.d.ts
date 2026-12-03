@@ -48,7 +48,11 @@ export interface ComposeResult<T = unknown> {
   items: BitFeedItem<T>[];
 }
 export function createRegistry(): Registry;
-export function createBitFeed(opts: { registry: Registry }): {
+/** Stages every composition runs, whatever its recipe says: a recipe can't drop them (BitFeed 0.2.0, `enforce`). */
+export interface Enforce {
+  filters?: { provider: string; params?: Record<string, unknown> }[];
+}
+export function createBitFeed(opts: { registry: Registry; enforce?: Enforce }): {
   compose<T>(req: { recipe: Recipe; candidates: BitFeedCandidate<T>[]; context?: BitFeedContext; limit?: number }): Promise<ComposeResult<T>>;
 };
 export function explanationRows(item: BitFeedItem): ExplanationRow[];

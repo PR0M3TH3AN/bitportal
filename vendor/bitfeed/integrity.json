@@ -1,0 +1,48 @@
+{
+  "name": "bitfeed",
+  "version": "0.2.0",
+  "engineVersion": "0.4.0",
+  "commit": "c02d12bdd5338a74b43ebd34d8b763b5a8500f82",
+  "files": {
+    "bitfeed.js": {
+      "bytes": 96628,
+      "sha256": "6d053a83c4edb9abe82fa14b1029b626a222d97612cd060835f35b7e81b1b4e1",
+      "sri": "sha384-bLWqI4e5fMk7ryP4sSp6JmwEVHt+UudFhTV23i/ZqVHwhoqL5J/Ld48FPIlpUvPB"
+    },
+    "bitfeed.js.map": {
+      "bytes": 266793,
+      "sha256": "2f8d90eca54e406db74fe9c983064fee8435c781e279e2b81115f448bcf206c0",
+      "sri": "sha384-fQyvOyYLJFxGJjZQtLIJsIp1u1iYnIQ8bRpKnqMekSmKIQ22r12BuhCzfOqZMxcW"
+    },
+    "bitfeed.min.js": {
+      "bytes": 49857,
+      "sha256": "88a45ddf176b24cd0cc89a5ee5966327d8c16826ef29e1ff8c8247b3e7f8ac63",
+      "sri": "sha384-VH8Tki79krZAlsIAA83j13Tt6VaRQfngLx/piGWifZaTNjVPiK/RN7j91XyeCORG"
+    },
+    "bitfeed.min.js.map": {
+      "bytes": 271324,
+      "sha256": "ecc3b7cf995949b33bd88ba295d4381ea737fff9f5475ec05cfbcefb68f87165",
+      "sri": "sha384-LXFiFc5LHVJvU1bcuaqTiDVDtQtyrg3OKL2kU5HGO7VWazFQgJKhoUA5lGR9fkNq"
+    },
+    "bitfeed-access.js": {
+      "bytes": 17549,
+      "sha256": "0fd2ae5efd5e7c3a84bdd34443c7ccf0564732d7601e22969c20aa0bceeb0ff8",
+      "sri": "sha384-t6cg5RsH7fqe8sW3GaSZaFKk4JP45T7s0Y7XM6evAw7D8CcY4iRnTacCBXzfzwkK"
+    },
+    "bitfeed-access.js.map": {
+      "bytes": 49080,
+      "sha256": "1bef66bbebe2f2ec4c0c2b1bca9984491d2923d40fb89dbf2c9672b9d3e60fee",
+      "sri": "sha384-2z5Zo3zmyIvqwteZbIzULBMOPhPqa+ksRsD9sFsl/6RQDkKaVZ4gHNG7fQ6QWZdA"
+    },
+    "bitfeed-access.min.js": {
+      "bytes": 9974,
+      "sha256": "ad65bd608668c65241e82f21b20b33f83188cdeb6708e48a4a0ba4f06511abf3",
+      "sri": "sha384-j/IXQPEz5lsFWFXlQ2PrBMXM7utV25Y2GbJ9Kc5NHWzNUCghD/35gOx2lYsBLxLp"
+    },
+    "bitfeed-access.min.js.map": {
+      "bytes": 50454,
+      "sha256": "ad3869aeed18bf910aba5d33afcfcc784b11d060097a898ce0e7bad46e1528c8",
+      "sri": "sha384-7IZXpH/OP/OxAQjU9dgazUCXnyOZ71j26Dbf33/6rqPSQ38VdJnVs521C7Y/FOQE"
+    }
+  }
+}

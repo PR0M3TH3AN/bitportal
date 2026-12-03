@@ -4,13 +4,16 @@
  * Pure: no DOM, no network, so it runs in a worker and in tests alike.
  */
 import { createBitFeed, createRegistry, ENGINE_VERSION, explanationRows, providers, type BitFeedCandidate } from "bitfeed";
+import { accessEnforce, registerAccessProviders, withAccess, type AccessSnapshot } from "bitfeed/access";
+import { INSTANCE } from "./instance.js";
 import { shelfDefs, whySentence, type Candidate, type Shelf } from "./shelves.js";
 
 export { ENGINE_VERSION };
 
 const meta = (c: BitFeedCandidate) => (c.metadata ?? {}) as unknown as Candidate;
 
-const registry = providers.registerStandardProviders(createRegistry());
+// The operators' lists are a stage of BitFeed's own (`access.lists`, src/shared/access.ts), on the same registry.
+const registry = registerAccessProviders(providers.registerStandardProviders(createRegistry()));
 registry
   .registerScorer("bitportal.curatorOrder", {
     id: "bitportal.curatorOrder",
@@ -61,13 +64,15 @@ registry
     },
   });
 
-const feed = createBitFeed({ registry });
+// Every shelf runs the operators' lists, whatever its recipe says: what they block is never on one, and on a copy that
+// shows only its operators' list, nothing else is.
+const feed = createBitFeed({ registry, enforce: accessEnforce({ allowOnly: INSTANCE.allowListOnly }) });
 
-export async function rankShelves(candidates: Candidate[], now: number, daySeed: string, liked: readonly string[] = []): Promise<Shelf[]> {
+export async function rankShelves(candidates: Candidate[], now: number, daySeed: string, liked: readonly string[], access: AccessSnapshot): Promise<Shelf[]> {
   const input = candidates.map((c) => ({ id: c.id, value: c.id, metadata: c as unknown as Record<string, unknown> }));
   const shelves: Shelf[] = [];
   for (const def of shelfDefs(daySeed, liked)) {
-    const result = await feed.compose({ recipe: def.recipe, candidates: input, context: { now }, ...(def.limit ? { limit: def.limit } : {}) });
+    const result = await feed.compose({ recipe: def.recipe, candidates: input, context: withAccess({ now }, access), ...(def.limit ? { limit: def.limit } : {}) });
     shelves.push({
       id: def.id,
       title: def.title,

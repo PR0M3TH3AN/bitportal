@@ -6,6 +6,7 @@ export default defineConfig({
   resolve: {
     alias: {
       "@nswp/core": at("./vendor/nswp/nswp-core.js"),
+      "bitfeed/access": at("./vendor/bitfeed/bitfeed-access.js"),
       bitfeed: at("./vendor/bitfeed/bitfeed.js"),
       "nswp-sdk/three": at("./vendor/nswp/sdk/three.js"),
       "nswp-sdk/home": at("./vendor/nswp/sdk/home.js"),
