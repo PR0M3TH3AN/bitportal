@@ -28,7 +28,7 @@ import { ARRIVED_JOINED, ARRIVED_MOVING, ARRIVED_SETTINGS } from "../shared/trav
 import { enterShell, goFrom, hereAgain, linksLeaveWhole } from "../shared/shell.js";
 import { loadBlockedEverywhere, loadPendingBlocks } from "../shared/blocked.js";
 import { createDoorOffers, createHome, type Alloy, type DoorOffers, type PortalGate } from "nswp-sdk/home";
-import { askClientForSignIn, clientSignsInAt, onClientSignIn, addBagControls, addCameraControls, addPanelControls, addRoomControls, createItems, addItemControls, type ItemControls, createDragLook, lookScale, onDeskChange, visitorFov, viewScale, createFps, type Fps, addSoundControls, createSounds, addJump, arriveWith, resumeFullscreen, currentSettings, currentForm, createFloorMarks, DOOR_REACH, createStepPace, createStroll, RUN, KEY_TURN, WALK_SPEED, TAP_REACH, addViewControls, createConsole, createPanels, type Panels, createCrossing, createFigure, createPortalWindow, ripplePortal, createWorldSigner, useWorldSigner, addVrWayControls, createPresence, createStay, createXrInput, panoramaTexture, textSprite, type Figure, type XrConsole, type XrInput, type ClientPanelMode, outOfVr, OWN_PAGE_WORDS, type VrAsideWhy, type HallDoor } from "nswp-sdk/three";
+import { askClientForSignIn, clientSignsInAt, onClientSignIn, addBagControls, addCameraControls, addPanelControls, addRoomControls, createItems, addItemControls, type ItemControls, createDragLook, lookScale, onDeskChange, visitorFov, viewScale, createFps, type Fps, addSoundControls, createSounds, addJump, arriveWith, resumeFullscreen, currentSettings, currentForm, createFloorMarks, DOOR_REACH, createStepPace, createStroll, RUN, KEY_TURN, WALK_SPEED, TAP_REACH, addViewControls, createConsole, createPanels, type Panels, createCrossing, createFigure, createDocent, createPortalWindow, ripplePortal, createWorldSigner, useWorldSigner, addVrWayControls, createPresence, createStay, createXrInput, panoramaTexture, textSprite, type Figure, type XrConsole, type XrInput, type ClientPanelMode, outOfVr, OWN_PAGE_WORDS, type VrAsideWhy, type HallDoor } from "nswp-sdk/three";
 import { goesAsGuest, inlineLook, loadLook, lookOf, type KeptLook } from "../shared/look.js";
 import { readWhoDoor, tabStore } from "../shared/who.js";
 import { addYou, type You } from "./you.js";
@@ -126,6 +126,8 @@ interface TestHooks {
   everyDoor?: DoorList;
   /** Who the visitor is and how they look. */
   you?: You;
+  /** Whether this page can draw a Docent: one made and let go, its body from /docent/kit/. */
+  docentDraws?: () => Promise<boolean>;
   jump?: { jump(): boolean; readonly height: number; readonly airborne: boolean };
   /** Game controls on a desk: the mouse looks, keys walk. */
   fps?: Fps;
@@ -2138,6 +2140,15 @@ async function start(): Promise<void> {
     if (d) void visit(d);
   };
   hooks.roomInfo = () => presence.info();
+  // For trials: whether this page can draw a Docent, everyone's body where they wear no model of their own (kit
+  // 0.116.0). One is made, in the kit's own look for a made-up key, and let go: its body comes only once the file at
+  // /docent/kit/ has, and where it can't be had the room draws everyone as a plain stand-in.
+  hooks.docentDraws = async () => {
+    const docent = createDocent(lookOf({ seed: "g000000000000000000000000", choices: {} }));
+    const ready = await docent.ready.catch(() => false);
+    docent.dispose();
+    return ready;
+  };
   // What is in their hand, pressed: on the bar, by a tap or the mouse and R at a desk, by the trigger in a headset.
   itemControls = addItemControls(controls, { play: () => presence.play, holdingHand: () => presence.holdingHand, dom: renderer.domElement, sight: (on) => presence.setSighting(on), presenting: () => renderer.xr.isPresenting });
   hooks.thumbs = () => itemControls?.thumbs() ?? null;

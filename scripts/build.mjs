@@ -107,6 +107,9 @@ cpSync(join(root, "vendor/nswp/sounds"), join(out, "sounds/kit"), { recursive: t
 // And its held hands, for a headset's controllers (`createXrInput({ handsAt: "/hands/kit/" })`), with their licence
 // and where they came from, as each reference world serves them.
 cpSync(join(root, "vendor/nswp/hands"), join(out, "hands/kit"), { recursive: true });
+// And the Docent, everyone's body where they wear no model of their own (kit 0.116.0): the kit loads it from the page's
+// own /docent/kit/ (docent.glb, and the faces its eye shows). Without it everyone is a plain stand-in.
+cpSync(join(root, "vendor/nswp/docent"), join(out, "docent/kit"), { recursive: true });
 // The front page is the way in, and only that (landing-01, the owner's "keeping users on the landing is not
 // necessary"). The lobby has a page of its own: every door as a list, search, lists, Settings, announcing a world.
 cpSync(join(root, "src/landing/index.html"), join(out, "index.html"));

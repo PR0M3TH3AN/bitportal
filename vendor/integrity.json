@@ -12,6 +12,10 @@
       "files": {
         "LICENSE": "bc40ab40278d23777e57ea2872fbaf64663e1c7d6faf4f5ca31e8f4686351b15",
         "THIRD-PARTY-NOTICES.md": "b57049889d0e38733d33f6f07558c1c9b8ba8d0548f9cde2fae287c0c2349b40",
+        "docent/PROVENANCE.md": "cba9118debe3c4fd55dd6c7d634c088b8f2554a152f0b3e978711e893875bdc0",
+        "docent/docent-faces.json": "db455337e756d22c94f6458f06add0b12493e7276cdf5e037aa31d8aebf49fda",
+        "docent/docent-faces.png": "2df251c16a9169ad85872ab3f7f03d6de7e7270f00348c0195293f83ea6eb908",
+        "docent/docent.glb": "d4084757b5c87b3ae6ae73f002e2f9fe19e54a851bbe224bae2c1910096f5456",
         "docs/start.md": "c43ad0bc95611ce4973fed155be77e8ef31fd91f92c6e85b576d9bcacf11c8f4",
         "hands/LICENSE-webxr-input-profiles.md": "0ef0c87e8ffdd0681f332dc3b39f284dee2166d1f853fabc3853884fe81a6f30",
         "hands/PROVENANCE.md": "bf2b99da7cac4904a51d2858b418efa2c9b87111936e619c398bb04d923a8603",
