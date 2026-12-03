@@ -16,7 +16,7 @@
  * item is drawn as its marker. A visitor who would rather nothing were fetched has one switch for all items
  * (`showsItems`).
  */
-import { queryRelays, type GlbCount, type Item } from "@nswp/core";
+import { queryRelays, type GlbCount, type Item, type ItemInput } from "@nswp/core";
 import { type ItemKeep } from "./item-keep.js";
 /** The most an item's files may be: its models (the core's `MODEL_BUDGET`, the same for every engine), and a sound. */
 export declare const ITEM_BUDGET: {
@@ -58,6 +58,15 @@ export interface ItemStoreOptions {
      * again for a newer one. Left out, the page's own; null keeps nothing.
      */
     keep?: ItemKeep | null;
+    /**
+     * Unsigned descriptions to try on the builder's own machine (docs/backlog/items-made-by-strangers.md): each an
+     * item under `TRYING_MAKER`, its files fetched and checked by hash like any other's. Taken only where the page's
+     * host is one `isTryingHost` takes (the kit's own local serving), and ignored anywhere else; one with an error
+     * (`itemProblems`) is left out. Never asked of a relay, never kept, and never said to a room.
+     */
+    trying?: readonly ItemInput[];
+    /** The page's host, for `trying`. For tests; left out, the page's own. */
+    host?: () => string;
 }
 /** A model file and its box: an item's own, or one of the things it sends out. */
 export interface ModelNamed {
@@ -99,6 +108,8 @@ export interface ItemStore {
      * it. Returns how to stop.
      */
     onChange(fn: (coordinate: string) => void): () => void;
+    /** The unsigned items being tried here (`trying`), in the order given: empty anywhere but the builder's own machine. */
+    trying(): Item[];
 }
 /** How an item that wasn't found is asked for again on its own: after `ms`, then twice that, `times` in all. */
 export declare const ITEM_ASK_AGAIN: {

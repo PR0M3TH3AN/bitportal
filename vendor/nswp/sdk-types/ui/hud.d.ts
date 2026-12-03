@@ -4,6 +4,11 @@ export interface Hud {
     /** The element on the page. */
     element: HTMLElement;
     readonly open: boolean;
+    /**
+     * The tab the menu shows while it is up, or "" while it is down. Each change of it with the menu up is signalled as
+     * `menuTab`: a client's port tells the world in its frame which tab is in sight (port-below.ts).
+     */
+    readonly tab: string;
     /** Bring the menu up or put it away. `at` names the section to bring it up on. */
     setOpen(open: boolean, at?: string): void;
     /** Whether the chat panel is open to write in. */

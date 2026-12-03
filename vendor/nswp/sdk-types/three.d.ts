@@ -178,7 +178,7 @@ export { createItems, fitToSize, ITEM_BUDGET, onItemsChange, overHatLimits, setS
 export { ADD_REFUSED, createBag, type Bag, type BagHand, type BagOptions, type BagResult } from "./bag.js";
 export { offerItemFor, worldBagAdd, type WorldBagAdd } from "./bag-add.js";
 export { FROM_YOUR_PHONE, refusedWords } from "./refused.js";
-export { itemIn, type Bagging, type BaggingOptions } from "./bagging.js";
+export { itemIn, TRYING_WORDS, type Bagging, type BaggingOptions } from "./bagging.js";
 export { addBagControls } from "./bag-pictures.js";
 export { createItemPreviews, type ItemPreviews, type ItemPreviewsOptions } from "./item-preview.js";
 export { allowScript, createPlay, mayHold, paintHealth, scriptAllowed, type Landed, type Play, type PlayBody, type PlayInfo, type PlayOptions, type PlayPerson, type PlaySnapshot } from "./play.js";

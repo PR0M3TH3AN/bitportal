@@ -1,4 +1,5 @@
 import { type EventTemplate, type NostrEvent } from "./event.js";
+import type { Issue } from "./result.js";
 export declare const ITEM_LIMITS: {
     readonly title: 60;
     readonly summary: 280;
@@ -287,6 +288,30 @@ export interface Item extends Required<Pick<ItemInput, "d" | "title" | "model" |
 export declare function itemBox(item: Pick<Item, "size" | "colliders">): {
     min: [number, number, number];
     max: [number, number, number];
+};
+/**
+ * The maker an unsigned item is tried under on the builder's own machine (docs/backlog/items-made-by-strangers.md):
+ * no key's public half, so nothing signed by anyone is ever this one's. A reader takes an item under it only from
+ * its own page's list (`createItems({ trying })`, on a host `isTryingHost` takes), never from a relay or another
+ * person, and never says it to a room.
+ */
+export declare const TRYING_MAKER: string;
+/** Whether a coordinate is an item tried unsigned (`TRYING_MAKER`'s): something only its builder sees. */
+export declare const isTryingItem: (coordinate: string) => boolean;
+/**
+ * An unsigned description as a reader takes it, under `TRYING_MAKER`: for trying it on the builder's own machine.
+ * Null where `itemProblems` finds an error. It is no signed item, and nothing here makes it one.
+ */
+export declare function tryingItem(input: unknown): Item | null;
+/**
+ * Everything wrong with an item's description, word by word, in words for its maker (protocol/17-items.md). `errors`
+ * are what stop it being signed at all: `buildItem` is null exactly where there is one. `warnings` are what a reader
+ * would leave out alone and the rest kept: an unknown behaviour, more sounds than it may have, words cut to fit. It
+ * never throws, whatever it is given.
+ */
+export declare function itemProblems(input: unknown): {
+    errors: Issue[];
+    warnings: Issue[];
 };
 /**
  * An item's description, ready to be signed by its maker. Null if anything in it couldn't be used: a name that

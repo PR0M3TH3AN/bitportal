@@ -109,6 +109,12 @@ export type MenuKey = (typeof MENU_KEYS)[number];
  */
 export declare const MENU_CARD_PICTURE = "card:";
 /**
+ * How many pictures a second a world sends of a turning card (`turning` on a card: "Your look"'s preview, a thing that
+ * turns), and only while its tab is the one the client's menu shows (`{ open: true, tab }`). Under the eight a second
+ * a client takes for one thing: enough to see it turn and a change show, a bitmap of 256 pixels at most each time.
+ */
+export declare const MENU_TURNING_HZ = 5;
+/**
  * What kind of row it is. `copy` and `field` are done by the client itself, since the word of a press is not a
  * press in the world's page: `copy` carries text the client writes to the clipboard, and `field` is typed into.
  *
@@ -169,6 +175,12 @@ export interface MenuCard {
     now?: string[];
     /** Which of the tab's rows are about this card, by id. */
     acts?: string[];
+    /**
+     * A card about a thing that turns or changes as it is looked at ("Your look"'s preview): its picture comes alone
+     * as `card:<tab>`, several a second (`MENU_TURNING_HZ`) while its tab is the one shown, and is drawn large, as a
+     * thing and not a face.
+     */
+    turning?: true;
     picture?: unknown;
 }
 export interface MenuSection {
@@ -355,6 +367,7 @@ export type MenuWordDown = {
 } | {
     what: "open";
     open: boolean;
+    tab?: string;
 } | {
     what: "go";
     go: "home";

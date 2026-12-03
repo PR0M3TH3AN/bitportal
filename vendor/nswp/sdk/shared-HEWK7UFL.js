@@ -88,7 +88,7 @@ import {
   setFilesAnywhere,
   showsItems,
   tellRefused
-} from "./shared-T752DPZ3.js";
+} from "./shared-37UN2IQS.js";
 import {
   askOwn,
   askWell,
@@ -6515,7 +6515,7 @@ function createOwnGrips(o) {
 
 // packages/sdk/src/presence.ts
 import * as THREE23 from "three";
-import { bubbleSeconds, canBeWorn as canBeWorn2, docentScreens, emojiOnly as emojiOnly2, FACE_EMOJI_MS, buildTints, cleanItemsRule as cleanItemsRule2, itemAllowed as itemAllowed2, cleanTints, ENTRY_CLEAR, itemCoordinate as itemCoordinate2, parseTints, pickEntryPlace, decodeLook, spawnOffset } from "@nswp/core";
+import { bubbleSeconds, canBeWorn as canBeWorn2, docentScreens, emojiOnly as emojiOnly2, FACE_EMOJI_MS, buildTints, cleanItemsRule as cleanItemsRule2, itemAllowed as itemAllowed2, cleanTints, ENTRY_CLEAR, itemCoordinate as itemCoordinate2, isTryingItem, parseTints, pickEntryPlace, decodeLook, spawnOffset } from "@nswp/core";
 
 // packages/sdk/src/figure.ts
 import * as THREE11 from "three";
@@ -10446,7 +10446,7 @@ function createPresence(d) {
     if (described && a.held) applyTints(a.held, described, a.tints);
   };
   const sayTints = () => {
-    if (mine) session?.tellPlay(buildTints(mineTints));
+    if (mine && !isTryingItem(mine)) session?.tellPlay(buildTints(mineTints));
   };
   const askedScript = { sha: "" };
   const itemMutes = /* @__PURE__ */ new Set();
@@ -10587,7 +10587,8 @@ function createPresence(d) {
     // person left out of this list at that moment had every hit they said in it dropped unheard.
     people: () => [...avatars.values()].filter((a) => a.target && a.placed && !hiddenAll).map((a) => ({ pubkey: a.member.pubkey, head: a.head.getWorldPosition(new THREE23.Vector3()), turn: a.head.getWorldQuaternion(new THREE23.Quaternion()), body: a.torso, over: a.head, root: a.root, holding: a.heldItem ?? "", held: a.held ?? null })),
     itemsMuted: (pubkey) => itemMutes.has(pubkey),
-    tell: (said) => session?.tellPlay(said),
+    // Nothing an unsigned item tried here does is said to the room: only its builder sees it (TRYING_MAKER).
+    tell: (said) => void (!isTryingItem(mine) && session?.tellPlay(said)),
     tintsOf: (pubkey) => pubkey === null ? mineTints : avatars.get(pubkey)?.tints ?? {},
     presenting: () => d.renderer.xr.isPresenting,
     sighting: () => d.sighting ? d.sighting() : sightK > 0.5,
@@ -11421,7 +11422,7 @@ function createPresence(d) {
         session?.setHolding(item);
         sayTints();
         await play?.held(described, model);
-        return { ok: true, said: `You are holding ${described.title}. People here can see it.` };
+        return { ok: true, said: isTryingItem(item) ? `You are trying ${described.title}. It isn't published: only you see it, on this machine.` : `You are holding ${described.title}. People here can see it.` };
       };
       const result = holdTurn.then(turn2, turn2);
       holdTurn = result.then(() => changed(), () => changed());

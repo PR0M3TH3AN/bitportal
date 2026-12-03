@@ -60,6 +60,12 @@ export interface Fetched {
 /** `fetchByHash`, saying whether something wrong came. */
 export declare function fetchByHashSaying(sha256: string, hint: string, opts?: FetchByHashOptions): Promise<Fetched>;
 /**
+ * A file's bytes at one address only, taken only if they have this hash and are no more than `most`: for a file the
+ * page itself serves, such as an unsigned item tried on the builder's own machine (item-store.ts, `trying`), which
+ * is on no file host of anyone's. Nowhere else is asked.
+ */
+export declare function fetchAtByHash(sha256: string, url: string, opts?: Pick<FetchByHashOptions, "most" | "fetchBytes">): Promise<Fetched>;
+/**
  * A file's bytes, by its hash: asked for only where the viewer's own list allows (`addressesFor`), one address at a
  * time, and taken only if they have that hash and are no more than `most`. Null where none had it.
  */

@@ -137,7 +137,7 @@ import {
   worldSaves,
   worldSigner,
   youCard
-} from "./shared-MQXN5ZJP.js";
+} from "./shared-HEWK7UFL.js";
 import {
   addDoorControls,
   vouchedWords
@@ -216,6 +216,7 @@ import {
   ADD_REFUSED,
   FROM_YOUR_PHONE,
   ITEM_BUDGET,
+  TRYING_WORDS,
   allowScript,
   createBag,
   itemIn,
@@ -225,7 +226,7 @@ import {
   scriptAllowed,
   setShowsItems,
   showsItems
-} from "./shared-T752DPZ3.js";
+} from "./shared-37UN2IQS.js";
 import {
   askOwn,
   askWell,
@@ -323,6 +324,7 @@ export {
   TAP_REACH,
   TILT_LIMIT,
   TOP_SPEED,
+  TRYING_WORDS,
   VR_WAY_TABS,
   WALK_SPEED,
   WORLD_BODIES_MOST,
