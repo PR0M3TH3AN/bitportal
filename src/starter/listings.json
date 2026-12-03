@@ -57,8 +57,7 @@
       "url": "https://immersive-web.github.io/webxr-samples/immersive-vr-session.html",
       "summary": "A minimal sample from the Immersive Web working group that starts a basic VR session.",
       "modes": [
-        "immersive-vr",
-        "inline-3d"
+        "immersive-vr"
       ],
       "capabilities": [
         "webxr"

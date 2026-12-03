@@ -17,5 +17,11 @@ so none says `"listing": "deny"`; `make-starter-set` is to be run again, and the
 | `immersive-web-vr-session` | The Immersive Web Working Group's "Immersive VR Session" sample | MIT ([LICENSE.md](https://github.com/immersive-web/webxr-samples/blob/main/LICENSE.md)) | Copyright 2018 The Immersive Web Community Group |
 | `moon-rider` | Moon Rider, moonrider.xyz | MIT ([LICENSE](https://github.com/supermedium/moonrider/blob/master/LICENSE)), the whole repository with its images and models | Copyright © 2018 Supermedium |
 
+The Immersive Web sample draws nothing to the page outside a headset session ("The scene is not rendered to the
+page"), so its picture isn't taken from its live page. The script loads the sample's own `Scene`, `Renderer` and
+assets from its site and builds its scene exactly as the page's source does (`space.gltf` and the Milky Way sky). It
+draws the six views from where a visitor's head starts, the origin of the session's `local` space. Its listing claims
+only `immersive-vr`, since the page has no inline view.
+
 Moon Rider's songs, and their cover art, come from elsewhere when a visitor chooses one; the picture is taken at its
 menu, before any song, so none is in it.
