@@ -120,7 +120,7 @@ describe("the operators' lists, kept on the device (bitportal:access)", () => {
     const { keepAccess, ACCESS_KEY } = await import("../src/shared/access.js");
     const { kept, storage } = store();
     const mine = deny(T, [W("a")]);
-    keepAccess([mine, deny(T, [W("b")], OTHER_SK), deny(T, [W("c")], ROOT_SK, "bitportal/settings"), { kind: 1, pubkey: ROOT }], storage, [ROOT]);
+    keepAccess([mine, deny(T, [W("b")], OTHER_SK), deny(T, [W("c")], ROOT_SK, "bitportal/settings"), { kind: 1, pubkey: ROOT }], storage, [ROOT], T + 60);
     const stored = JSON.parse(kept.get(ACCESS_KEY)!);
     // The events alone: not a snapshot of what was made of them.
     expect(Array.isArray(stored)).toBe(true);
@@ -130,23 +130,37 @@ describe("the operators' lists, kept on the device (bitportal:access)", () => {
   it("a newer copy replaces a kept one", async () => {
     const { keepAccess, loadKeptAccess } = await import("../src/shared/access.js");
     const { storage } = store();
-    keepAccess([deny(T, [W("a")])], storage, [ROOT]);
+    keepAccess([deny(T, [W("a")])], storage, [ROOT], T + 60);
     const newer = deny(T + 10, [W("a"), W("b")]);
-    keepAccess([newer], storage, [ROOT]);
-    keepAccess([deny(T + 5, [W("x")])], storage, [ROOT]);
+    keepAccess([newer], storage, [ROOT], T + 60);
+    keepAccess([deny(T + 5, [W("x")])], storage, [ROOT], T + 60);
     expect(loadKeptAccess(storage, [ROOT]).map((e) => e.id)).toEqual([newer.id]);
   });
 
   it("is checked again when it is read: a kept copy that was changed is dropped, and so is one not from the current root", async () => {
     const { keepAccess, loadKeptAccess, ACCESS_KEY } = await import("../src/shared/access.js");
     const { kept, storage } = store();
-    keepAccess([deny(T, [W("a")])], storage, [ROOT]);
+    keepAccess([deny(T, [W("a")])], storage, [ROOT], T + 60);
     const tampered = JSON.parse(kept.get(ACCESS_KEY)!);
     tampered[0].tags.push(["a", W("z")]);
     kept.set(ACCESS_KEY, JSON.stringify(tampered));
     expect(loadKeptAccess(storage, [ROOT])).toEqual([]);
-    keepAccess([deny(T, [W("a")])], storage, [ROOT]);
+    keepAccess([deny(T, [W("a")])], storage, [ROOT], T + 60);
     // The root changed: what an earlier root said is not read.
     expect(loadKeptAccess(storage, [getPublicKey(OTHER_SK)])).toEqual([]);
+  });
+
+  it("doesn't keep a copy dated more than ten minutes ahead, so it can't push out the good current one", async () => {
+    const { keepAccess, loadKeptAccess, KEPT_AHEAD_MOST } = await import("../src/shared/access.js");
+    expect(KEPT_AHEAD_MOST).toBe(600);
+    const { storage } = store();
+    const good = deny(T, [W("a")]);
+    keepAccess([good], storage, [ROOT], T);
+    keepAccess([deny(T + KEPT_AHEAD_MOST + 1, [])], storage, [ROOT], T);
+    expect(loadKeptAccess(storage, [ROOT]).map((e) => e.id)).toEqual([good.id]);
+    // Up to ten minutes ahead is a clock's ordinary drift: that one is kept, as the newest.
+    const near = deny(T + KEPT_AHEAD_MOST, [W("a"), W("b")]);
+    keepAccess([near], storage, [ROOT], T);
+    expect(loadKeptAccess(storage, [ROOT]).map((e) => e.id)).toEqual([near.id]);
   });
 });
