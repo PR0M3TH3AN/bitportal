@@ -3,14 +3,14 @@ import {
 } from "./shared-EGXGKKYY.js";
 import {
   visitorsOwnRow
-} from "./shared-OW5FLKAT.js";
+} from "./shared-4N3Q73XN.js";
 import {
   KIT_QUESTION_TABS,
   OFFER_ROW,
   SUMMON_KEY,
   loadPicture,
   plainPress
-} from "./shared-XU6PSVYW.js";
+} from "./shared-CU6LZAUQ.js";
 import {
   changeSettings,
   currentSettings,

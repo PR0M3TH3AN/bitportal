@@ -29,7 +29,7 @@ export interface MenuDoor {
      * `listed` (on a list, not vouched for), or `unknown` (nobody looked: a door in a world doesn't ask). Only a page
      * that checked may say either of the first two.
      */
-    vouched: "verified" | "listed" | "unknown";
+    vouched: "verified" | "listed" | "unknown" | "unchecked" | "not-verified";
     /** Whose list it is on, for a door `listed`. */
     listedBy?: string | null;
     /** What it offers (the core's `worldOffers`), or null where its maker has said nothing for themselves. */

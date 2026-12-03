@@ -8,6 +8,10 @@ import {
   DOOR_SPACING,
   FRAME_GUARD_SAYS,
   GATE_TIMES,
+  HALL_DOORS_MOST,
+  HALL_PICTURES_MOST,
+  HALL_SECTION,
+  HALL_WORDS,
   HELD_CLOSED,
   HELD_HOLD,
   HELD_HOLD_TOUCH,
@@ -24,6 +28,7 @@ import {
   PERSON_FACES,
   PORTAL_WATER,
   RUN_PAST,
+  SITE_CHECK_KEPT_MS,
   STICK_REST,
   TAP_MS,
   VR_WAY_TABS,
@@ -45,11 +50,13 @@ import {
   byName,
   canRecord,
   capturePanorama,
+  checkHallDoor,
   createAchievements,
   createChamber,
   createConsole,
   createCrossing,
   createDocent,
+  createDoorHall,
   createDoorRatings,
   createFigure,
   createFloorMarks,
@@ -78,6 +85,7 @@ import {
   doorsTooClose,
   figureAction,
   fitToSize,
+  followHall,
   freshAction,
   hereAs,
   howHeld,
@@ -121,11 +129,11 @@ import {
   worldSaves,
   worldSigner,
   youCard
-} from "./shared-MBQZQCMU.js";
+} from "./shared-CAH6T6TD.js";
 import {
   addDoorControls,
   vouchedWords
-} from "./shared-JVRYLDWO.js";
+} from "./shared-OVTRXCLD.js";
 import {
   browserVoice,
   computerVoice,
@@ -141,7 +149,7 @@ import {
   createSounds,
   saveFile
 } from "./shared-LPILDX6C.js";
-import "./shared-KMAEOSAU.js";
+import "./shared-OOEBNTJJ.js";
 import {
   CROUCH_DROP,
   CROUCH_EASE_S,
@@ -181,7 +189,7 @@ import {
   strideOf,
   visitorFov,
   watchFov
-} from "./shared-OW5FLKAT.js";
+} from "./shared-4N3Q73XN.js";
 import {
   CLICKED_MEANINGS,
   MEANT_THINGS_MOST,
@@ -195,7 +203,7 @@ import {
   padMeanings,
   setShowsPictures,
   showsPictures
-} from "./shared-XU6PSVYW.js";
+} from "./shared-CU6LZAUQ.js";
 import {
   ADD_REFUSED,
   FROM_YOUR_PHONE,
@@ -264,6 +272,10 @@ export {
   FRAME_GUARD_SAYS,
   FROM_YOUR_PHONE,
   GATE_TIMES,
+  HALL_DOORS_MOST,
+  HALL_PICTURES_MOST,
+  HALL_SECTION,
+  HALL_WORDS,
   HELD_CLOSED,
   HELD_HOLD,
   HELD_HOLD_TOUCH,
@@ -292,6 +304,7 @@ export {
   PORTAL_WATER,
   RUN,
   RUN_PAST,
+  SITE_CHECK_KEPT_MS,
   SPRINT,
   STICK_REST,
   TAP_MS,
@@ -328,6 +341,7 @@ export {
   byName,
   canRecord,
   capturePanorama,
+  checkHallDoor,
   clientPanelOpen,
   clientSignsInAt,
   computerVoice,
@@ -339,6 +353,7 @@ export {
   createCrossing,
   createCrouch,
   createDocent,
+  createDoorHall,
   createDoorRatings,
   createDragLook,
   createFigure,
@@ -379,6 +394,7 @@ export {
   dragTurn,
   figureAction,
   fitToSize,
+  followHall,
   formFor,
   foundRelays,
   freshAction,

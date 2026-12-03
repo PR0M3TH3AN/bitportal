@@ -54,6 +54,8 @@ var OFFER_LINE_ICONS = {
 function vouchedWords(door) {
   if (door.vouched === "verified") return "Verified for this site";
   if (door.vouched === "listed") return door.listedBy ? `Listed by ${door.listedBy}, not verified` : "Listed, not verified";
+  if (door.vouched === "unchecked") return "Not checked";
+  if (door.vouched === "not-verified") return "Not verified for this site";
   return "";
 }
 function addDoorControls(controls, opts) {
