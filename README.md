@@ -42,12 +42,13 @@ lobby or a world would need to agree with it on is in
 - **Your doors.** Save a door and it is yours: first on the list, on your own
   wall in the room, and one press away from any page under **Your doors**.
   Saved places are kept on this device and are never published.
-- **Your look** is how other people see you when you share a room: a figure
-  built from a few parts and colours, with a mark that is yours. It is kept on
-  this device, and changed in the game: "Change how you look" in the room's
-  menu, or any world's (the landing and the lobby have no button for it since 2026-12-02, the
-  owner: "That should be something the user can only do in game"). The page
-  before each world asks whether to go as yourself or plain.
+- **Your look** is how other people see you when you share a room: your
+  Docent's colours, finish and what is on top, what its eye and chest show,
+  and a mark that is yours. It is kept on this device, and changed in the
+  game: "Your look" in the room's menu, which any world's "Change how you look"
+  leads to (the landing and the lobby have no button for it since 2026-12-02,
+  the owner: "That should be something the user can only do in game"). The
+  page before each world asks whether to go as yourself or plain.
 - **The room** (`/walk/`) is where you start when you would rather stand
   somewhere than read a list, on a screen or in a VR headset. Your doors are
   on the wall ahead, each in a place it keeps. Suggested doors are on the wall
@@ -268,13 +269,27 @@ or send you anywhere by name.
 
 ### Your look, changed in your room
 
-"Change how you look" is in the room's menu under "You", and opens "Your
-look": every colour and part, each stepping through its list, and "Surprise
-me". Your own figure stands in the room and changes as you do. It is the
-same menu on a phone, at a desk and on a headset's wrist. The page at
-`/look/` still does the same with a colour picker, for now: the landing and the
-lobby no longer link to it (the account page and the Airlock still offer "Make
-a look" there), and it retires once "Your look" is in the kit's game menu.
+"Your look" is a tab of the room's menu, and "Change how you look" under
+"You" opens it. It is the kit's own editor (`addLookEditor`, the Docent's
+phase 3, slice 8), with BitPortal's store: your Docent's shell, trim and
+glow, its finish, what is on top, and what its eye and chest show. A change
+shows at once on your own body, drawn there and nowhere else (you never see
+yourself standing in the room), and nothing is kept until "Keep this look";
+"Back" puts it as it was. "Stop wearing a look" goes plain. In a headset your
+whole body stands beside the menu, at your own size, while the tab is open.
+
+"Hat" lists the hats in your bag and ours, offered to everyone (the twelve
+our key signed: horns, a TV aerial, bubbles, a party hat and the rest); one
+press puts one on, and an offered one into your bag too. A hat is worn, not
+kept in the look.
+
+Inside the page that keeps the screen (where a desk and a phone see the room),
+"Your look" has its rows and keeps your look, but its card doesn't show your
+body yet: the kit draws that picture only in the room's own menu, and is to
+send it up (as a card's picture) next. In a headset the room's own menu is
+used, and your body is there. The account page's and the Airlock's "Make a
+look" lead to `/walk/#look`, the room with "Your look" open; the old page at
+`/look/` only sends you there.
 
 Every world's menu has "Change how you look" too. It brings you here by the
 crossing's room, with the menu already open on your look, and "Back" (the

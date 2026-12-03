@@ -5,7 +5,8 @@
 //     sheet shows it);
 //   - the shell's colour, chosen by its row and a swatch: nothing is kept until "Keep this look"; then it is kept on
 //     this device (`bitportal:look`), and after a reload it is still the look;
-//   - "Hat": the party hat in their bag (a stand-in, below), one press puts it on and the preview wears it;
+//   - "Hat": the crown in their bag (a stand-in, below) and our own party hat offered to everyone (the real one, signed
+//     by the official key and published, NSWP 957); one press on the offered one puts it on;
 //   - no page errors.
 // In a made-up Quest 3 (the room's `?xr=emulate`), into VR by a real press on Enter VR, the "Your look" tab pointed at
 // and pressed with the trigger: their Docent stands beside the menu, and a colour chosen shows on it at once. The rows
@@ -13,10 +14,12 @@
 // itself.
 //
 // Made up: BitLogin (a stand-in signer: this browser's guest, with a key this script makes and forgets), the relays
-// (this script), and the hat: the party hat as NSWP's sites/items/hats.json describes it (at the release commit
-// HATS_AT), signed here with a throwaway key, never the publisher's, its model read from NSWP's git objects at that
-// commit (NSWP_REPO), never from anyone's working files. The guest's bag already holds it and the dart blaster. Real:
-// this checkout's build under its built rules, and the kit in it. Nothing reaches the network.
+// (this script), and the crown: as NSWP's sites/items/hats.json describes it (at HATS_AT), signed here with a throwaway
+// key, never the publisher's; the guest's bag already holds it and the dart blaster. The party hat is real: its event as
+// the official key signed and published it (NSWP's sites/items/party.event.json, at REAL_AT), served by this script's
+// relay as a real one would. Every file is read from NSWP's git objects at those commits (NSWP_REPO), never from
+// anyone's working files. Real: this checkout's build under its built rules, and the kit in it. Nothing reaches the
+// network.
 //
 //   npm run build && npm run trial -- trials/your-look.mjs
 import { execFileSync } from "node:child_process";
@@ -28,6 +31,7 @@ import { servedFrom, TYPES } from "./served.mjs";
 const NSWP = process.env.NSWP ?? `${process.env.HOME}/Documents/GitHub/Nostr-Spatial-Web-Protocol--NSWP-`;
 const NSWP_REPO = process.env.NSWP_REPO ?? `${process.env.HOME}/Documents/GitHub/Nostr-Spatial-Web-Protocol--NSWP-`;
 const HATS_AT = process.env.HATS_AT ?? "2af35da";
+const REAL_AT = process.env.REAL_AT ?? "9055fab";
 const pw = await import(`${NSWP}/node_modules/playwright-core/index.mjs`);
 const core = await import(`${NSWP}/packages/core/dist/index.js`);
 const PORTAL = "https://portal.bitblocks.network";
@@ -45,17 +49,23 @@ const check = (name, ok, got) => {
   if (!ok) fail.push(name);
   console.log(`${ok ? "ok  " : "FAIL"} ${name}${ok ? "" : ` ${JSON.stringify(got ?? null).slice(0, 700)}`}`);
 };
-const git = (path, encoding) => execFileSync("git", ["-C", NSWP_REPO, "show", `${HATS_AT}:${path}`], { encoding, maxBuffer: 1 << 26 });
+const git = (path, encoding, at = HATS_AT) => execFileSync("git", ["-C", NSWP_REPO, "show", `${at}:${path}`], { encoding, maxBuffer: 1 << 26 });
 
 // ---- The guest, the dart blaster, and the stand-in party hat in their bag.
 const key = crypto.getRandomValues(new Uint8Array(32));
 const GUEST = core.getPublicKey(key);
 const BLASTER = JSON.parse(readFileSync(join(NSWP, "sites", "items", "dart-blaster.event.json"), "utf8"));
 const COORD = `${BLASTER.kind}:${BLASTER.pubkey}:dart-blaster`;
-const party = JSON.parse(git("sites/items/hats.json", "utf8")).find((h) => h.d === "party");
-const PARTY_GLB = git(`sites/items/models/${party.model.sha256}.glb`);
-const HAT_EVENT = core.finalizeEvent(core.buildItem({ ...party, now: Math.floor(Date.now() / 1000) }), crypto.getRandomValues(new Uint8Array(32)));
-const HAT = `37303:${HAT_EVENT.pubkey}:party`;
+const hatsJson = JSON.parse(git("sites/items/hats.json", "utf8"));
+const crown = hatsJson.find((h) => h.d === "crown");
+const party = hatsJson.find((h) => h.d === "party");
+const MODELS = new Map([crown, party].map((h) => [`${h.model.sha256}.glb`, git(`sites/items/models/${h.model.sha256}.glb`)]));
+const HAT_EVENT = core.finalizeEvent(core.buildItem({ ...crown, now: Math.floor(Date.now() / 1000) }), crypto.getRandomValues(new Uint8Array(32)));
+const HAT = `37303:${HAT_EVENT.pubkey}:crown`;
+const REAL_PARTY = JSON.parse(git("sites/items/party.event.json", "utf8", REAL_AT));
+const OURS = "546f9f791aba0984777051d93605b66e87ce0dc88fb0053fbe8475eec19aa00c";
+const REAL_HAT = `37303:${OURS}:party`;
+if (REAL_PARTY.pubkey !== OURS || !core.verifyEvent(REAL_PARTY)) throw new Error("The real party hat isn't the official key's signed event");
 const BAG = core.finalizeEvent({ kind: core.BAG_KIND, created_at: Math.floor(Date.now() / 1000) - 60, content: "", tags: [["d", core.BAG_D], ["a", COORD], ["a", HAT]] }, key);
 const TEAL = "#1e6b6b";
 
@@ -91,7 +101,7 @@ const open = async (options) => {
       }
       if (m[0] !== "REQ") return;
       for (const f of m.slice(2))
-        for (const e of [BLASTER, HAT_EVENT, ...kept.values()]) {
+        for (const e of [BLASTER, HAT_EVENT, REAL_PARTY, ...kept.values()]) {
           if (f.kinds && !f.kinds.includes(e.kind)) continue;
           if (f.authors && !f.authors.includes(e.pubkey)) continue;
           if (f["#d"] && !f["#d"].includes(e.tags.find((t) => t[0] === "d")?.[1])) continue;
@@ -108,7 +118,7 @@ const open = async (options) => {
     if (url.origin === "https://grove.bitblocks.network" && url.pathname.startsWith("/items/")) {
       const cors = { "access-control-allow-origin": "*" };
       const name = url.pathname.slice("/items/".length);
-      if (name === `${party.model.sha256}.glb`) return route.fulfill({ status: 200, contentType: "model/gltf-binary", headers: cors, body: PARTY_GLB });
+      if (MODELS.has(name)) return route.fulfill({ status: 200, contentType: "model/gltf-binary", headers: cors, body: MODELS.get(name) });
       const on = join(NSWP, "sites", "items", "models", name.replace(/[^0-9a-f.a-z]/g, ""));
       return existsSync(on) ? route.fulfill({ status: 200, contentType: TYPES[extname(on)] ?? "application/octet-stream", headers: cors, body: readFileSync(on) }) : route.fulfill({ status: 404, headers: cors, body: "" });
     }
@@ -151,10 +161,10 @@ const pressOn = (page, wait, tap) => async (locator) => {
 };
 
 try {
-  // At a desk, the room's own page (/walk/), its own menu; on a phone, the room inside the page that keeps the screen
-  // (/shell/), as a phone enters it, its menu drawn by that page.
+  // At a desk opened at /walk/, and on a phone at /shell/: either way the room is inside the page that keeps the
+  // screen, which draws its menu (a desk at /walk/ is sent there too).
   for (const phone of [false, true]) {
-    const where = phone ? "phone, in the shell" : "desk, in the room's own page";
+    const where = phone ? "phone, in the shell" : "desk, in the shell (opened at /walk/)";
     const v = await open(phone ? { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 1 } : { viewport: { width: 1280, height: 800 } });
     const { page, wait, until, ev } = v;
     const press = pressOn(page, wait, phone);
@@ -198,15 +208,19 @@ try {
     await until(() => v.room()?.evaluate(() => window.__bitportalTest?.state?.ready === true), 90000);
     const after = await until(async () => { const i = await info(); return i?.kept?.choices?.color === TEAL ? i : null; }, 20000);
     check(`${where}: after a reload, the look is still the one kept`, !!after, await info());
-    // The Hat row: the party hat in their bag, on at one press, worn by the preview.
+    // The Hat row: the crown in their bag, and our own party hat offered to everyone. One press on the offered one puts
+    // it on (and in their bag); the crown, then, takes its place.
     await openLook();
     await press(hud.getByRole("button", { name: /^Hat/ }));
-    const listed = await rows();
+    const listed = await until(async () => { const r = await rows(); return r.some((t) => /Party hat/i.test(t)) && r.some((t) => /Crown/i.test(t)) ? r : null; }, 30000) ?? (await rows());
     await press(hud.getByRole("button", { name: /Party hat/i }));
-    const on = await until(async () => { const i = await info(); return i?.wearing === HAT && (inShell || i.preview.hat === HAT) ? i : null; }, 30000);
-    check(`${where}: "Hat" lists the party hat in their bag; one press puts it on${inShell ? "" : ", and the preview wears it"}`, listed.some((t) => /Party hat/i.test(t)) && !!on, { listed: listed.slice(0, 20), info: await info() });
+    const onReal = await until(async () => { const i = await info(); return i?.wearing === REAL_HAT ? i : null; }, 30000);
+    check(`${where}: "Hat" lists the crown in their bag and our own party hat offered to everyone; one press puts the party hat on`, listed.some((t) => /Crown/i.test(t)) && listed.some((t) => /Party hat/i.test(t)) && !!onReal, { listed: listed.slice(0, 24), info: await info() });
+    await press(hud.getByRole("button", { name: /Crown/i }));
+    const on = await until(async () => { const i = await info(); return i?.wearing === HAT ? i : null; }, 30000);
+    check(`${where}: and the crown from their bag, pressed, takes its place`, !!on, await info());
     await page.screenshot({ path: join(SHOTS, `your-look-${where}-hat.png`) }).catch(() => {});
-    check(`${where}: a hat is worn, not kept in the look`, !JSON.stringify(JSON.parse((await kept()) ?? "{}")).includes(HAT), await kept());
+    check(`${where}: a hat is worn, not kept in the look`, !/37303:/.test((await kept()) ?? ""), await kept());
     check(`${where}: no page errors`, v.errors.length === 0, v.errors);
     await v.ctx.close();
   }
