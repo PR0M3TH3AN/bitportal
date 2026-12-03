@@ -2197,6 +2197,21 @@ async function start(): Promise<void> {
     friendLists = got.events;
     await cyber.refreshFeed();
   };
+  // Saved Doors: their saved places in their wall's order, then each list they follow that this copy shows. A guest's
+  // are what this device holds, as anyone's are; with none, the curator's list, and how to save a door.
+  const cyberSaved = (): { stretches: { title: string; entries: Entry[] }[]; hint: string } => {
+    const byId = new Map(catalog.entries.map((e) => [e.id, e]));
+    const entriesOf = (ids: string[]) => ids.flatMap((id) => (byId.has(id) ? [byId.get(id)!] : []));
+    const mine = savedEntries(saved, catalog);
+    const followedLists = catalog.lists.filter((l) => !l.starter && !l.operator);
+    const stretches = [
+      ...(mine.length ? [{ title: "Your saved places", entries: mine }] : []),
+      ...followedLists.map((l) => ({ title: `${l.title}, a list you follow`, entries: entriesOf(l.ids) })).filter((st) => st.entries.length),
+    ];
+    if (stretches.length) return { stretches, hint: "" };
+    const curator = catalog.lists.find((l) => l.starter) ?? catalog.lists[0];
+    return { stretches: curator ? [{ title: `Picked by ${curator.title}`, entries: entriesOf(curator.ids) }] : [], hint: "Save a door and it is kept here" };
+  };
   const cyberClicks: Clickable[] = [];
   const roomThings = (): (THREE.Object3D | null)[] => [walls.yours, walls.suggested, furniture.group, doorway, mirror?.group ?? null, mirrorSign];
   let roomLook: { fog: THREE.Scene["fog"]; background: THREE.Scene["background"] } | null = null;
@@ -2252,6 +2267,7 @@ async function start(): Promise<void> {
         },
         worlds: cyberWorlds,
         feed: cyberFeed,
+        saved: cyberSaved,
         isSaved: (id) => isSaved(saved, id),
         say,
         ask: (title, value) => panels!.keyboard.ask({ title, value, maxLength: 80 }),
