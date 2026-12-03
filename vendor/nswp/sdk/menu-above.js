@@ -24,7 +24,7 @@ import {
 import "./shared-QLSLERQ3.js";
 
 // packages/sdk/src/menu-above.ts
-import { LEAVE_MS, MENU_CARD_PICTURE, MENU_KEYS, reportedSettings, MENU_LIMITS, MENU_MAKING_MS, MENU_SAVE_MS, menuSaveType, MENU_VERSION, MENU_VISITOR_TABS, MENU_WAIT_MS, readMenuWordDown } from "@nswp/core";
+import { LEAVE_MS, MENU_CARD_PICTURE, MENU_KEYS, MENU_TURNING_HZ, reportedSettings, MENU_LIMITS, MENU_MAKING_MS, MENU_SAVE_MS, menuSaveType, MENU_VERSION, MENU_VISITOR_TABS, MENU_WAIT_MS, readMenuWordDown } from "@nswp/core";
 
 // packages/sdk/src/menu-keeper.ts
 function keepMenu(controls, above, mount) {
@@ -206,7 +206,10 @@ var cardOf = (card) => ({
   ...card.text ? { text: card.text.slice(0, MENU_LIMITS.note) } : {},
   ...COLOR.test(card.color) ? { color: card.color } : {},
   ...card.now.length ? { now: card.now } : {},
-  ...card.acts?.length ? { acts: card.acts } : {}
+  ...card.acts?.length ? { acts: card.acts } : {},
+  // A card the world's own menu draws again and again ("Your look"'s preview): its pictures follow alone, several a
+  // second, while its tab is the one shown above (`MENU_TURNING_HZ`).
+  ...card.draw ? { turning: true } : {}
 });
 function leftOutAbove(own) {
   return own ? CLIENTS.filter((id) => !MENU_VISITOR_TABS.includes(id)) : CLIENTS;
@@ -363,6 +366,8 @@ function portAbove(controls, opts = {}) {
     has = next;
     last = "";
     open = false;
+    tabAbove = null;
+    turnStop();
     covers = null;
     if (has) describe();
     else {
@@ -401,6 +406,36 @@ function portAbove(controls, opts = {}) {
       return true;
     }
   });
+  let tabAbove = null;
+  let turning = null;
+  let turnMaking = false;
+  const turnStop = () => {
+    if (turning) clearInterval(turning);
+    turning = null;
+  };
+  const turnOnce = () => {
+    if (!has || !open || !tabAbove || turnMaking) return;
+    if (leftOutAbove(opts.own === true).includes(tabAbove)) return;
+    const card = controls.view().sections.find((s) => s.id === tabAbove)?.card;
+    const now = card?.draw?.();
+    if (!now) return;
+    const tab = tabAbove;
+    turnMaking = true;
+    void makePicture(now).then(
+      (picture) => {
+        turnMaking = false;
+        if (!picture || !has || !open || tabAbove !== tab) return;
+        above.say({ picture, id: `${MENU_CARD_PICTURE}${tab}` });
+        picture.close?.();
+      },
+      () => turnMaking = false
+    );
+  };
+  const turnFor = () => {
+    if (!has || !open || !tabAbove) return turnStop();
+    if (!turning) turning = setInterval(turnOnce, Math.round(1e3 / MENU_TURNING_HZ));
+    turnOnce();
+  };
   let leaving = null;
   let open = false;
   let covers = null;
@@ -427,11 +462,13 @@ function portAbove(controls, opts = {}) {
       return void controls.run(word.press, word.field);
     }
     if (word.what === "open") {
-      if (word.open === open) return;
+      tabAbove = word.open ? word.tab ?? null : null;
+      if (word.open === open) return void turnFor();
       open = word.open;
       said.clear();
       making.clear();
       controls.signal(open ? "menuOpen" : "menuClose");
+      turnFor();
       if (open) changed();
       return;
     }
@@ -514,6 +551,7 @@ function portAbove(controls, opts = {}) {
       if (giveUp) clearTimeout(giveUp);
       if (waiting) clearTimeout(waiting);
       clearInterval(tick);
+      turnStop();
       if (leaving) clearTimeout(leaving);
       stopView();
       stopAsking();

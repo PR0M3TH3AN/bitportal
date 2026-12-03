@@ -133,6 +133,7 @@ export interface MenuBelow {
             left?: number;
             right?: number;
         };
+        readonly tab?: string;
     } | null): void;
     /** The visitor's own Home was pressed: the world is told, and they are taken home within `LEAVE_MS` whatever it does. */
     leave(): void;

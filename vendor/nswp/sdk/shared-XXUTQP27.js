@@ -670,6 +670,7 @@ function mountMenu(port, opts = {}) {
   (opts.parent ?? document.body).append(host);
   let open = false;
   let section = "";
+  let toldTab = "";
   let chose = false;
   let drawn = "";
   const marks = /* @__PURE__ */ new WeakMap();
@@ -1342,6 +1343,10 @@ function mountMenu(port, opts = {}) {
       }
     }
     if (!view.sections.some((s) => s.id === section)) section = view.sections[0]?.id ?? "";
+    if (open && section !== toldTab) {
+      toldTab = section;
+      controls.signal("menuTab");
+    } else if (!open) toldTab = "";
     const inSight = open ? view.sections.find((s) => s.id === section) : void 0;
     const pictured = inSight ? [inSight.card?.face ? markOf(inSight.card.face) : 0, ...inSight.items.map((i) => i.picture ? markOf(i.picture()) : 0)] : [];
     const now = JSON.stringify([view.hotbar, view.pins, view.pinsFull, view.sections, section, open, view.presence, pictured]);
@@ -1775,6 +1780,9 @@ function mountMenu(port, opts = {}) {
   draw();
   const hud = {
     element: host,
+    get tab() {
+      return open ? section : "";
+    },
     get open() {
       return open;
     },

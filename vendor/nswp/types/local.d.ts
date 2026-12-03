@@ -36,6 +36,16 @@ export type LocalMap = ReadonlyMap<string, string>;
  */
 export declare function isLocalHost(hostname: string): boolean;
 /**
+ * Whether a page's host is one the kit's own local serving uses, and nothing more: where something only for the
+ * builder may happen, such as an unsigned item tried before it is published (`TRYING_MAKER`;
+ * docs/backlog/items-made-by-strangers.md). Exactly `localhost`, `127.0.0.1`, `::1`, a name under `.localhost` or
+ * `.test` (both reserved, never a public site), and a private network address of the kinds
+ * `scripts/serve-local.mjs --lan --https` serves on (scripts/lan-address.mjs: 192.168/16, 10/8, 172.16/12), so a
+ * headset on the same network can try it against a build there. Not the rest of 127/8 or a link-local address, as
+ * `isLocalHost` takes them, and never a public name or address.
+ */
+export declare function isTryingHost(hostname: string): boolean;
+/**
  * A map as a server gave it, with everything doubtful left out: each real
  * address must be an https origin, and each local copy an http or https
  * origin on a host that is local. So a map can only ever lead to this machine

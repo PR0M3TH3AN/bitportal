@@ -12,7 +12,7 @@ import {
   mountMenu,
   portHere,
   sheetOf
-} from "./shared-RUADPENS.js";
+} from "./shared-XXUTQP27.js";
 import {
   ICONS
 } from "./shared-OOEBNTJJ.js";
@@ -66,7 +66,7 @@ var itemOf = (row, sent, from) => ({
   faint: row.faint === true,
   ...(sent ?? row.picture) !== void 0 ? { picture: () => sent ?? row.picture } : {}
 });
-var cardOf = (card, sent) => ({
+var cardOf = (card, sent, latest) => ({
   title: card.title,
   tag: card.tag ?? "",
   // Only ever so for a page of the client's own: the core's reader drops it from any other world.
@@ -78,7 +78,9 @@ var cardOf = (card, sent) => ({
   picture: "",
   color: card.color ?? "",
   now: card.now ?? [],
-  ...(sent ?? card.picture) !== void 0 ? { face: sent ?? card.picture } : {},
+  // A turning card is a thing, drawn large and again each frame from the newest picture the world sent of it (several
+  // a second, while its tab is shown): nothing in the menu is laid out again for each one.
+  ...card.turning && latest ? { draw: () => latest() ?? null } : (sent ?? card.picture) !== void 0 ? { face: sent ?? card.picture } : {},
   ...card.acts ? { acts: card.acts.map((id) => `${WORLDS}${id}`) } : {}
 });
 function mergeView(base, world, from) {
@@ -95,7 +97,8 @@ function mergeView(base, world, from) {
     const whose = world.title || from.address;
     const items = said.rows.map((row) => itemOf(row, from.pictures?.get(row.id), standard ? whose : void 0));
     for (const [i, row] of said.rows.entries()) if (row.bar) onBar.push(items[i]);
-    const card = said.card ? cardOf(said.card, from.pictures?.get(`${MENU_CARD_PICTURE}${said.id}`)) : null;
+    const cardKey = `${MENU_CARD_PICTURE}${said.id}`;
+    const card = said.card ? cardOf(said.card, from.pictures?.get(cardKey), () => from.pictures?.get(cardKey)) : null;
     const there = sections.find((s) => s.id === said.id);
     if (there) {
       there.items.push(...items);
@@ -197,6 +200,7 @@ function portBelow(frame, opts) {
   const pictures = /* @__PURE__ */ new Map();
   let menu = null;
   let open = false;
+  const tabNow = () => open && menu?.tab ? { tab: menu.tab } : {};
   let saidSettings = "";
   let leaving = null;
   const changed = () => {
@@ -343,7 +347,7 @@ function portBelow(frame, opts) {
         saidCovers = "";
         if (coversTimer) clearTimeout(coversTimer);
         sayCovers();
-        if (open) say({ open: true });
+        if (open) say({ open: true, ...tabNow() });
         sayPlaying();
       }
       return changed();
@@ -402,7 +406,13 @@ function portBelow(frame, opts) {
     if (word.what === "picture" && world) {
       const there = world.sections.some((s) => s.card && `${MENU_CARD_PICTURE}${s.id}` === word.id || s.rows.some((r) => r.id === word.id));
       if (!there) return;
+      const before = pictures.get(word.id);
       pictures.set(word.id, word.picture);
+      const turning = world.sections.some((s) => s.card?.turning && `${MENU_CARD_PICTURE}${s.id}` === word.id);
+      if (turning) {
+        if (before && before !== word.picture) before.close?.();
+        return;
+      }
       changed();
     }
   };
@@ -474,10 +484,11 @@ function portBelow(frame, opts) {
     },
     signal(name) {
       controls.signal(name);
+      if (name === "menuTab") return void (open && say({ open: true, ...tabNow() }));
       if (name !== "menuOpen" && name !== "menuClose") return;
       open = name === "menuOpen";
       showKnows(open);
-      say({ open });
+      say(open ? { open, ...tabNow() } : { open });
       coversMayHaveChanged();
       if (!open) frame.focus();
     },

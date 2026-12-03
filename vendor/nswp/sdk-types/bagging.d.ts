@@ -27,7 +27,7 @@ export interface BaggingOptions {
      * What looks items up. Their descriptions are all that is needed; where it can also give a model (items.ts),
      * each thing is shown as itself, drawn from that model. Without, each is shown by its first letter.
      */
-    items: Pick<ItemStore, "known" | "describe"> & Partial<Pick<ItemStore, "onChange" | "thumb">> & Partial<Pick<Items, "model" | "elsewhere">>;
+    items: Pick<ItemStore, "known" | "describe"> & Partial<Pick<ItemStore, "onChange" | "thumb" | "trying">> & Partial<Pick<Items, "model" | "elsewhere">>;
     /**
      * What draws each thing's picture. Left out or `null`, each is shown by its first letter, and the Bag works the
      * same. Drawing a thing from its model needs the renderer, which this file doesn't load: a world gets its
@@ -132,6 +132,8 @@ export interface Bagging {
         said: string;
     }>;
 }
+/** What a tried item says of itself in the Bag (`createItems({ trying })`): plainly, that nobody else sees it. */
+export declare const TRYING_WORDS = "Not published: seen only by you, on this machine.";
 /** An item in what someone typed or pasted: its coordinate, or its `naddr`. "" for anything else. */
 export declare function itemIn(text: unknown): string;
 export declare function addBagControls(controls: Controls, opts: BaggingOptions): Bagging;

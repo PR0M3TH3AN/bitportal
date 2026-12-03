@@ -9,7 +9,7 @@ var SCHEMAS = {
   arrival: "nswp/arrival/0.3"
 };
 var WELL_KNOWN_PATH = "/.well-known/nswp.json";
-var KIT_VERSION = "0.116.0";
+var KIT_VERSION = "0.117.0";
 function parseKitVersion(v) {
   const m = typeof v === "string" ? /^(\d{1,4})\.(\d{1,4})\.(\d{1,4})$/.exec(v) : null;
   return m ? [Number(m[1]), Number(m[2]), Number(m[3])] : null;
@@ -8347,6 +8347,7 @@ var MENU_VISITOR_TABS = ["you", "figure", "bag", "wallet", "files", "following",
 var MENU_WORLD_TABS = ["travel", "room", "people", "camera", "panels", "view", "scores", "achievements", "guests", "sound", "help", "moving"];
 var MENU_KEYS = ["summon", "escape", "menu", "1", "2", "3", "4", "5", "6", "7", "8", "9"];
 var MENU_CARD_PICTURE = "card:";
+var MENU_TURNING_HZ = 5;
 var MENU_ROW_KINDS = ["button", "swatch", "tile", "line", "copy", "field", "file", "save"];
 var MENU_FILE_KINDS = ["image", "video"];
 var MENU_SAVE_TYPES = ["image/jpeg", "image/png", "image/webp", "video/webm", "video/mp4"];
@@ -8457,6 +8458,7 @@ function readCard(raw, o) {
     const acts = raw.acts.slice(0, 8).flatMap((a) => id(a) ?? []);
     if (acts.length) card.acts = acts;
   }
+  if (raw.turning === true) card.turning = true;
   if (raw.picture !== void 0 && o.picture?.(raw.picture)) card.picture = raw.picture;
   return card;
 }
@@ -8588,7 +8590,7 @@ function cleanCovers(input) {
   return { top, bottom, left, right, ...sheet.width > 0 && sheet.height > 0 ? { sheet: { x: sheet.x, y: sheet.y, width: sheet.width, height: sheet.height } } : {} };
 }
 var isMenu = (data) => isObject(data) && data.nswp === "menu";
-var DOWN_ONLY = ["has", "v", "press", "field", "file", "open", "go", "sign", "playing", "covers"];
+var DOWN_ONLY = ["has", "v", "press", "field", "file", "open", "tab", "go", "sign", "playing", "covers"];
 var UP_ONLY = ["world", "key", "say", "picture", "save", "id", "making", "show"];
 var hasAny = (data, names) => names.some((n) => data[n] !== void 0);
 function readMenuWordDown(data) {
@@ -8614,7 +8616,10 @@ function readMenuWordDown(data) {
     if (typeof data.field !== "string" || data.field.length > MENU_LIMITS.field * 4 || UNSEEN_BUT_LINES.test(data.field) || count(data.field) > MENU_LIMITS.field) return null;
     return { what: "press", press, field: data.field };
   }
-  if (typeof data.open === "boolean") return { what: "open", open: data.open };
+  if (typeof data.open === "boolean") {
+    const tab = data.open && data.tab !== void 0 ? id(data.tab) : null;
+    return { what: "open", open: data.open, ...tab ? { tab } : {} };
+  }
   if (data.go === "home") return { what: "go", go: "home" };
   if (data.sign === "out") return { what: "sign", sign: "out" };
   if (typeof data.playing === "boolean") return { what: "playing", playing: data.playing };
@@ -8830,7 +8835,159 @@ function readSend(t) {
   }
   return send;
 }
+var TRYING_MAKER = "0".repeat(64);
+var isTryingItem = (coordinate2) => coordinate2.startsWith(`${ITEM_KIND}:${TRYING_MAKER}:`);
+function tryingItem(input) {
+  if (itemProblems(input).errors.length) return null;
+  const made = buildItem({ ...input, now: 0 });
+  return made ? parseItem({ ...made, pubkey: TRYING_MAKER, id: "0".repeat(64), sig: "0".repeat(128) }) : null;
+}
+function fileProblem(file) {
+  if (!file || typeof file !== "object") return "must be { url, sha256 }: where the file is, and its SHA-256";
+  const { url, sha256: sha2562 } = file;
+  if (typeof url !== "string" || !url) return "has no url";
+  if (url.length > ITEM_LIMITS.url) return `has a url longer than ${ITEM_LIMITS.url} characters`;
+  let u;
+  try {
+    u = new URL(url);
+  } catch {
+    return `has a url that isn't an address (${JSON.stringify(url.slice(0, 60))})`;
+  }
+  if (u.protocol !== "https:") return "must be at an https address, so that any world can fetch it";
+  if (u.username || u.password) return "has a name or password in its url";
+  if (!isHex64(sha2562)) return "needs its sha256: 64 lower-case hex characters, the hash of the file's bytes";
+  return null;
+}
+var isPoint = (p) => itemPoint(p);
+var isSize = (v) => Array.isArray(v) && v.length === 3 && v.every((x) => typeof x === "number" && within(x));
+var isObject2 = (v) => !!v && typeof v === "object" && !Array.isArray(v);
+var SIDES = `three numbers, width, height and depth in metres, each more than 0 and at most ${ITEM_LIMITS.metres}`;
+function itemProblems(input) {
+  const errors = [];
+  const warnings = [];
+  const bad = (path, code, message) => void errors.push({ code, path, message: `${path} ${message}` });
+  const warn = (path, code, message) => void warnings.push({ code, path, message: `${path} ${message}` });
+  if (!isObject2(input)) return bad("item", "not-an-item", "must be an object: { d, title, model, size, \u2026 }"), { errors, warnings };
+  const o = input;
+  const cut = (path, text2, chars) => {
+    if (typeof text2 === "string" && cleanLine(text2, chars) !== text2.replace(/\s+/g, " ").trim()) warn(path, "cut", `is cut to ${chars} characters, one line, nothing unseen`);
+  };
+  const list = (path, v, most) => {
+    if (v === void 0) return [];
+    if (!Array.isArray(v)) return bad(path, "not-a-list", "must be a list"), [];
+    if (v.length > most) warn(path, "too-many", `has ${v.length}, and only the first ${most} are read`);
+    return v.slice(0, most);
+  };
+  const object = (path, v) => {
+    if (v === void 0) return {};
+    if (!isObject2(v)) return bad(path, "not-an-object", "must be an object"), {};
+    return v;
+  };
+  if (typeof o.d !== "string" || !NAME3.test(o.d)) bad("d", "name", "is its name among its maker's items: lower-case letters, digits and hyphens, at most 64, starting with a letter or digit");
+  if (!cleanLine(o.title, ITEM_LIMITS.title)) bad("title", "title", "is what it is called, and it has none");
+  else cut("title", o.title, ITEM_LIMITS.title);
+  if (o.summary !== void 0 && typeof o.summary !== "string") warn("summary", "not-words", "isn't words, and is left out");
+  else cut("summary", o.summary, ITEM_LIMITS.summary);
+  const modelWhy = fileProblem(o.model);
+  if (modelWhy) bad("model", "file", modelWhy);
+  if (o.thumb !== void 0) {
+    const why = fileProblem(o.thumb);
+    if (why) bad("thumb", "file", why);
+  }
+  const sized = isSize(o.size);
+  if (!sized) bad("size", "size", `is its box: ${SIDES}`);
+  list("colliders", o.colliders, ITEM_LIMITS.colliders).forEach((c, i) => {
+    const at = `colliders[${i}]`;
+    const ok = isObject2(c) && isPoint(c.centre) && (c.shape === "box" ? isSize(c.size) : c.shape === "sphere" ? typeof c.radius === "number" && within(c.radius) : c.shape === "capsule" && typeof c.radius === "number" && within(c.radius) && typeof c.height === "number" && within(c.height));
+    if (!ok) bad(at, "collider", `must be a box (centre, size), a sphere (centre, radius) or a capsule (centre, radius, height), every number in metres within ${ITEM_LIMITS.metres}`);
+  });
+  const clips = object("clips", o.clips);
+  for (const [moment, clip] of Object.entries(clips)) {
+    if (!ITEM_MOMENTS.includes(moment)) warn(`clips.${moment}`, "unknown", `isn't a moment (${ITEM_MOMENTS.join(", ")}), and is left out`);
+    else if (typeof clip !== "string" || !clipOk(moment, clip)) bad(`clips.${moment}`, "clip", moment === "rounds" ? "names an animation with one # for how many are left, at most 64 characters" : "names an animation in its model: letters, digits, spaces, dots, hyphens and _, at most 64");
+  }
+  for (const [path, v, known] of [
+    ["behaviors", o.behaviors, ITEM_BEHAVIORS],
+    ["fits", o.fits, ITEM_FITS]
+  ]) {
+    list(path, v, Infinity).forEach((b, i) => {
+      if (!known.includes(b)) warn(`${path}[${i}]`, "unknown", `${JSON.stringify(b)} isn't one a reader knows (${known.join(", ")}), and is left out`);
+    });
+  }
+  if (o.use !== void 0 && o.use !== "anyone" && o.use !== "granted") warn("use", "unknown", "is anyone or granted; anything else is read as anyone");
+  if (o.guests !== void 0 && typeof o.guests !== "boolean") warn("guests", "unknown", "is false, or left out; anything else is read as left out");
+  if (o.script !== void 0) {
+    const why = fileProblem(o.script);
+    if (why) bad("script", "file", why);
+  }
+  const soundsGiven = object("sounds", o.sounds);
+  const soundNames = Object.keys(soundsGiven);
+  if (soundNames.length > ITEM_LIMITS.sounds) warn("sounds", "too-many", `has ${soundNames.length}, and only the first ${ITEM_LIMITS.sounds} are read`);
+  for (const name of soundNames.slice(0, ITEM_LIMITS.sounds)) {
+    if (!PLAIN.test(name)) bad(`sounds.${name}`, "plain-name", "is named by a short plain word: a lower-case letter, then letters, digits and hyphens, at most 24");
+    const why = fileProblem(soundsGiven[name]);
+    if (why) bad(`sounds.${name}`, "file", why);
+  }
+  const sendsGiven = list("sends", o.sends, ITEM_LIMITS.sends);
+  sendsGiven.forEach((x, i) => {
+    const at = `sends[${i}]`;
+    if (!isObject2(x)) return bad(at, "send", "must be { name, model, size, \u2026 }");
+    if (typeof x.name !== "string" || !PLAIN.test(x.name)) bad(`${at}.name`, "plain-name", "is a short plain word: a lower-case letter, then letters, digits and hyphens, at most 24");
+    const why = fileProblem(x.model);
+    if (why) bad(`${at}.model`, "file", why);
+    if (!isSize(x.size)) bad(`${at}.size`, "size", `is its box: ${SIDES}`);
+    for (const m of SEND_MOMENTS) if (x[m] !== void 0 && (typeof x[m] !== "string" || !PLAIN.test(x[m]))) bad(`${at}.${m}`, "plain-name", "names one of its own sounds by its plain word");
+    if (x.trail !== void 0 && !(typeof x.trail === "number" && x.trail > 0 && x.trail <= ITEM_LIMITS.trail)) bad(`${at}.trail`, "range", `is seconds of its flight, more than 0 and at most ${ITEM_LIMITS.trail}`);
+    for (const k of FLIGHT_KEYS) if (x[k] !== void 0 && !flightOk(k, x[k])) bad(`${at}.${k}`, "range", k === "speed" ? `is metres a second, more than 0 and at most ${SEND_FLIGHT_LIMITS.speed}` : k === "lift" ? `is radians, from -${SEND_FLIGHT_LIMITS.lift} to ${SEND_FLIGHT_LIMITS.lift}` : `is from 0 to ${SEND_FLIGHT_LIMITS[k]}`);
+  });
+  const sentNames = new Set(Array.isArray(o.sends) ? o.sends.map((x) => isObject2(x) ? x.name : void 0) : []);
+  const roundsOf = /* @__PURE__ */ new Set();
+  list("rounds", o.rounds, Infinity).forEach((r, i) => {
+    const at = `rounds[${i}]`;
+    if (!isObject2(r)) return bad(at, "rounds", "must be { of, count, reload?, every? }");
+    if (!sentNames.has(r.of)) bad(`${at}.of`, "rounds-of", "names one of the things it sends (sends[].name)");
+    else if (roundsOf.has(r.of)) bad(`${at}.of`, "rounds-twice", "says rounds for a thing it already has rounds for: one each at most");
+    roundsOf.add(r.of);
+    if (!roundsOk(r)) bad(at, "range", `holds 1 to ${ROUNDS_LIMITS.count}, with a reload of ${ROUNDS_LIMITS.reload[0]} to ${ROUNDS_LIMITS.reload[1]} s and at least ${ROUNDS_LIMITS.every[0]} to ${ROUNDS_LIMITS.every[1]} s between two`);
+  });
+  const plays = object("plays", o.plays);
+  for (const [moment, sound] of Object.entries(plays)) {
+    if (moment === "rounds" || !ITEM_MOMENTS.includes(moment)) {
+      warn(`plays.${moment}`, "unknown", "isn't a moment a sound goes with, and is left out");
+      continue;
+    }
+    if (typeof sound !== "string" || !PLAIN.test(sound) || !isObject2(soundsGiven) || soundsGiven[sound] === void 0) bad(`plays.${moment}`, "sound", "names one of its own sounds (sounds) by its plain word");
+  }
+  list("effects", o.effects, ITEM_LIMITS.sends).forEach((e, i) => {
+    if (!isObject2(e) || typeof e.of !== "string" || !PLAIN.test(e.of) || e.state !== "health" || !Number.isInteger(e.take) || e.take < 1 || e.take > 5) bad(`effects[${i}]`, "effect", 'is { of: a thing it sends, state: "health", take: 1 to 5 }');
+  });
+  const does = object("does", o.does);
+  for (const press of ["use", "second"]) cut(`does.${press}`, does[press], ITEM_LIMITS.label);
+  if (o.aim !== void 0) {
+    const a = o.aim;
+    if (!isObject2(a) || !isPoint(a.at) || typeof a.zoom !== "number" || !(a.zoom > 0 && a.zoom <= 1)) bad("aim", "aim", `is { at: a point within ${ITEM_LIMITS.metres} m, zoom: more than 0 and at most 1 }`);
+  }
+  list("tints", o.tints, ITEM_LIMITS.tints).forEach((t, i) => {
+    if (!isObject2(t) || typeof t.slot !== "string" || !PLAIN.test(t.slot) || !cleanLine(t.label, ITEM_LIMITS.label) || typeof t.color !== "string" || !HEX2.test(t.color)) bad(`tints[${i}]`, "tint", 'is { slot: a plain word, label: a few words, color: "#rrggbb" }');
+  });
+  if (o.grips !== void 0 || o.carry !== void 0 || o.muzzle !== void 0) {
+    const colliders = Array.isArray(o.colliders) ? o.colliders : [];
+    const box = sized && !errors.some((e) => e.path.startsWith("colliders")) ? itemBox({ size: o.size, colliders: colliders.slice(0, ITEM_LIMITS.colliders) }) : null;
+    if (o.grips !== void 0) {
+      if (!Array.isArray(o.grips) || o.grips.length < 1 || o.grips.length > ITEM_LIMITS.grips) bad("grips", "grips", `is one grip, or two`);
+      else
+        o.grips.forEach((g, i) => {
+          if (!isObject2(g) || !ITEM_CLOSES.includes(g.close) || !box || !gripOk(g, box)) bad(`grips[${i}]`, "grip", `is { at, palm, fingers, close: ${ITEM_CLOSES.join(" | ")} }, at most ${ITEM_LIMITS.gripReach} m outside its box, its palm and fingers at least ${ITEM_LIMITS.gripApart}\xB0 apart`);
+        });
+    }
+    if (o.carry !== void 0 && !ITEM_CARRIES.includes(o.carry)) bad("carry", "carry", `is one of ${ITEM_CARRIES.join(", ")}`);
+    if (o.muzzle !== void 0 && !(isPoint(o.muzzle) && box && nearItemBox(o.muzzle, box) && sendsGiven.length > 0)) bad("muzzle", "muzzle", `is a point at most ${ITEM_LIMITS.gripReach} m outside its box, on an item that sends something`);
+  }
+  cut("license", o.license, 40);
+  return { errors, warnings };
+}
 function buildItem(o) {
+  if (itemProblems(o).errors.length) return null;
   const title = cleanLine(o.title, ITEM_LIMITS.title);
   const model = cleanFile(o.model?.url, o.model?.sha256);
   if (typeof o.d !== "string" || !NAME3.test(o.d) || !title || !model || !Array.isArray(o.size) || o.size.length !== 3 || !o.size.every(within)) return null;
@@ -10392,6 +10549,16 @@ function isLocalHost(hostname) {
   if ([a, b, Number(m[3]), Number(m[4])].some((n) => n > 255)) return false;
   return a === 127 || a === 10 || a === 172 && b >= 16 && b <= 31 || a === 192 && b === 168 || a === 169 && b === 254;
 }
+function isTryingHost(hostname) {
+  const h = hostname.toLowerCase().replace(/^\[|\]$/g, "");
+  if (h === "localhost" || h === "127.0.0.1" || h === "::1") return true;
+  if (/^[a-z0-9-]+(\.[a-z0-9-]+)*\.(localhost|test)$/.test(h)) return true;
+  const m = /^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/.exec(h);
+  if (!m) return false;
+  const [a, b, c, d] = [Number(m[1]), Number(m[2]), Number(m[3]), Number(m[4])];
+  if ([a, b, c, d].some((n) => n > 255) || m.slice(1).some((p) => p.length > 1 && p.startsWith("0"))) return false;
+  return a === 192 && b === 168 || a === 10 || a === 172 && b >= 16 && b <= 31;
+}
 function originOf(text2, most = 300) {
   if (typeof text2 !== "string" || text2.length > most) return null;
   try {
@@ -10746,6 +10913,7 @@ export {
   MENU_SAVE_TYPES,
   MENU_SHOW_KEEP_MS,
   MENU_SIGN_IN,
+  MENU_TURNING_HZ,
   MENU_VERSION,
   MENU_VISITOR_TABS,
   MENU_WAIT_MS,
@@ -10812,6 +10980,7 @@ export {
   STATUSES,
   TINT_PALETTE,
   TIP_LIMITS,
+  TRYING_MAKER,
   VERSION,
   VR_CONFIRM,
   VR_CONFIRM_WHATS,
@@ -10986,6 +11155,8 @@ export {
   isReachAsked,
   isScoreAsked,
   isSealAsked,
+  isTryingHost,
+  isTryingItem,
   isWhatWasAsked,
   isWssUrl,
   itemAllowed,
@@ -10993,6 +11164,7 @@ export {
   itemBoxCsp,
   itemCoordinate,
   itemListsIssue,
+  itemProblems,
   itemsOffered,
   itemsWords,
   kitAge,
@@ -11134,6 +11306,7 @@ export {
   tintSlot,
   toHex,
   toLocal,
+  tryingItem,
   unpackPose,
   verifyBridgeGrant,
   verifyEntryAssertion,
