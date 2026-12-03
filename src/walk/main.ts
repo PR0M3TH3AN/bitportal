@@ -49,7 +49,7 @@ import { homeBag, STARTER_ITEMS, startGuestBag } from "../shared/bag.js";
 import { homeMessages } from "../shared/messages.js";
 import { homeFollows } from "../shared/people.js";
 import { homePersonLines } from "../shared/person-lines.js";
-import { countedFor, fetchRatings, followsOf, giveRating, keepFollows, ratingMark, ratingWords, talliesFor } from "../shared/ratings.js";
+import { countedFor, fetchRatings, followsOf, giveRating, keepFollows, keptFollows, ratingMark, ratingWords, talliesFor } from "../shared/ratings.js";
 import { signInWindow, canSignInFromPhone, canCreateFromPhone, createFromPhone, holdsReserved, proposeToPerson, quietGuestPass, secureAccount, signInFromPhone, needsAllow, quietGuestSigner, quietSigner, quietVault, readGuest, readSignedIn, signIn, signInAddress, signInHost, signOut, switchAccount, tipPerson, usePanel } from "../shared/session.js";
 import { createHomeNotes } from "./notes.js";
 import { issueGuestPass, issuePass } from "../shared/pass.js";
@@ -60,12 +60,14 @@ import { addComputers, type Computers } from "./computers.js";
 import { doorOffers, plateMarks } from "../shared/plate.js";
 import { decidePreview, loadPreview } from "../shared/preview.js";
 import { loadRoom } from "../shared/room.js";
-import { addSaved, loadSaved, readLeft, refreshSaved, rememberLeft, removeSaved, restoreSaved, savedEntries, storeSaved, WALL_DOORS, type SavedPlace } from "../shared/saved.js";
+import { addSaved, isSaved, loadSaved, readLeft, refreshSaved, rememberLeft, removeSaved, restoreSaved, savedEntries, storeSaved, WALL_DOORS, type SavedPlace } from "../shared/saved.js";
 import { morePlace, ROOM_RADIUS, wallPlace } from "../shared/wall.js";
 import { followedAuthors, loadFollowed, refreshFollowed, storeFollowed } from "../shared/lists.js";
 import { loadSettings } from "../shared/settings.js";
 import type { Candidate } from "../shared/shelves.js";
-import { cachedVerification } from "../shared/verify.js";
+import { cachedVerification, verifyWorld } from "../shared/verify.js";
+import { loadPool, POOL_FILTER, poolStale, search as searchWorlds, storePool, tidyPool } from "../shared/cyberspace.js";
+import type { Cyberspace } from "./cyberspace.js";
 import { VERSION } from "../shared/version.js";
 import type { FeedRequest, FeedResponse } from "../lobby/feed-worker.js";
 
@@ -169,6 +171,9 @@ interface TestHooks {
   itemUse?: () => void;
   itemSecond?: () => void;
   teleport(x: number, z: number): void;
+  /** Cyberspace, while the visitor is in it: what its panel says and what its arm shows. */
+  cyberspace?: () => unknown;
+  cyberspaceBench?: (size: number, query: string) => number;
   /** Turn the visitor to face this way, in degrees. For tests. */
   face?: (degrees: number) => void;
   device?: unknown;
@@ -794,6 +799,10 @@ async function start(): Promise<void> {
   scene.add(walls.yours, walls.suggested);
   let doors: Door[] = [];
   let clickables: Clickable[] = [];
+  /** What can be pressed that isn't a wall's: kept when the walls are laid out again (the way into Cyberspace, its panel). */
+  const standing: Clickable[] = [];
+  /** Cyberspace, while the visitor is in it (src/walk/cyberspace.ts): loaded only on the way in. */
+  let cyber: Cyberspace | null = null;
   /** Every door this copy shows, the visitor's own first: what the list in the room reads. */
   let listed: { entry: Entry; saved: boolean }[] = [];
   let everyDoor: DoorList | null = null;
@@ -859,9 +868,14 @@ async function start(): Promise<void> {
     (old.material as THREE.Material).dispose();
   };
 
-  const makeDoor = (entry: Entry, why: string, wall: Wall, slot: number): Door => {
+  /** Where a door stands when it isn't on one of the room's walls: Cyberspace's corridors (src/walk/cyberspace.ts). */
+  type Spot = { parent: THREE.Object3D; x: number; z: number; rotationY: number };
+  const makeDoor = (entry: Entry, why: string, wall: Wall, slot: number, spot?: Spot): Door => {
     const group = new THREE.Group();
-    place(group, slot);
+    if (spot) {
+      group.position.set(spot.x, 0, spot.z);
+      group.rotation.y = spot.rotationY;
+    } else place(group, slot);
     const view = new THREE.Mesh(doorGeo, new THREE.MeshBasicMaterial({ map: viewTexture(entry.id), transparent: true, alphaTest: 0.5 }));
     view.position.y = DOOR_H / 2;
     const water = waterOver((view.material as THREE.MeshBasicMaterial).map!, "flat");
@@ -887,7 +901,7 @@ async function start(): Promise<void> {
     const offered = doorOffers(entry);
     const offers = offered ? createDoorOffers(offered, { color: ACCENT, textColor: INK }) : null;
     if (offers) group.add(offers.group);
-    walls[wall].add(group);
+    (spot?.parent ?? walls[wall]).add(group);
     const door: Door = { entry, why, wall, group, view, water, frame, metal, plate, offers, info, hover: 0, keep: button, shown: 0 };
     for (const mesh of offers?.targets ?? []) clickables.push({ mesh, door, tile: offers!.offerOf(mesh)!, say: "", act: () => {} });
     clickables.push({ mesh: view, door, say: "", act: () => void visit(door) });
@@ -945,7 +959,7 @@ async function start(): Promise<void> {
     emptyWall(walls.yours);
     emptyWall(walls.suggested);
     doors = [];
-    clickables = [];
+    clickables = [...standing];
 
     // Your wall: every saved place has a place of its own (see saved.ts).
     const slotOf = new Map(saved.map((x) => [x.id, x.slot]));
@@ -998,6 +1012,8 @@ async function start(): Promise<void> {
     fillDoorMenu();
     state.doorCount = doors.length;
     state.listed = listed.length;
+    // The walls were laid out again, which takes every door off the list: Cyberspace stands its own back up.
+    cyber?.reattach();
     state.yours = mine.length;
     state.suggested = ordered.length;
     state.previews = 0;
@@ -1194,6 +1210,15 @@ async function start(): Promise<void> {
   const floorPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
   const spot = new THREE.Vector3();
   const headNow = new THREE.Vector3();
+  // Where the visitor may stand: the round room, or Cyberspace's corridors while they are in it.
+  const standable = (x: number, z: number): boolean => (cyber ? cyber.canStand(x, z) : Math.hypot(x, z) <= RADIUS + 1.5);
+  /** A place to walk to, brought inside: never outside the room, or out of Cyberspace's corridors. */
+  const aimIn = (x: number, z: number): [number, number] => {
+    if (cyber) return cyber.inside(x, z);
+    const out = Math.hypot(x, z);
+    const limit = RADIUS - 1.2;
+    return out > limit ? [(x * limit) / out, (z * limit) / out] : [x, z];
+  };
   const floorSpot = (): THREE.Vector3 | null => {
     if (!raycaster.ray.intersectPlane(floorPlane, spot)) return null;
     camera.getWorldPosition(headNow);
@@ -1207,10 +1232,8 @@ async function start(): Promise<void> {
       dx *= most / far;
       dz *= most / far;
     }
-    spot.set(headNow.x + dx, 0, headNow.z + dz);
-    const out = Math.hypot(spot.x, spot.z);
-    const limit = RADIUS - 1.2;
-    if (out > limit) spot.multiplyScalar(limit / out);
+    const [sx, sz] = aimIn(headNow.x + dx, headNow.z + dz);
+    spot.set(sx, 0, sz);
     return spot;
   };
   // A step in a headset lands at once, and the next waits as long as running there would have taken (the kit's
@@ -1223,7 +1246,7 @@ async function start(): Promise<void> {
       camera.getWorldPosition(headNow);
       return [headNow.x, headNow.z];
     },
-    canStand: (x, z) => Math.hypot(x, z) <= RADIUS + 1.5,
+    canStand: (x, z) => standable(x, z),
     move: (dx, dz) => {
       rig.position.x += dx;
       rig.position.z += dz;
@@ -1245,14 +1268,8 @@ async function start(): Promise<void> {
     if (!raycaster.ray.intersectPlane(floorPlane, pressed)) return null;
     camera.getWorldPosition(headNow);
     if (Math.hypot(pressed.x - headNow.x, pressed.z - headNow.z) < 0.3) return null;
-    let [x, z] = stroll.reach(pressed.x, pressed.z);
-    const out = Math.hypot(x, z);
-    const limit = RADIUS - 1.2;
-    if (out > limit) {
-      x *= limit / out;
-      z *= limit / out;
-    }
-    return [x, z];
+    const [x, z] = stroll.reach(pressed.x, pressed.z);
+    return aimIn(x, z);
   };
   const stepToFloor = () => {
     // On a flat screen it is always a walk, on a phone as at a desk, with motion on or off: the walk the keys make.
@@ -1394,7 +1411,7 @@ async function start(): Promise<void> {
     rig,
     controls,
     hud,
-    canStand: (x, z) => Math.hypot(x, z) <= RADIUS + 1.5,
+    canStand: (x, z) => standable(x, z),
     presenting: () => renderer.xr.isPresenting,
     // Use what the middle of the view points at: a door, a button, a panel.
     onUse: () => {
@@ -1493,7 +1510,7 @@ async function start(): Promise<void> {
     handsAt: "/hands/kit/",
     pace,
     // Walking smoothly reaches as far as walking with the keys does: into a doorway, which is how one is chosen on foot.
-    canStand: (x, z) => crossing.allows(x, z) && Math.hypot(x, z) <= RADIUS + 1.5,
+    canStand: (x, z) => crossing.allows(x, z) && standable(x, z),
     stepFrom: (i) => {
       if (!aimFrom(controllers[i]!)) stepToFloor();
     },
@@ -1937,6 +1954,15 @@ async function start(): Promise<void> {
     stepVec.set(strafe, 0, -forward).normalize().multiplyScalar(pace * dt).applyAxisAngle(THREE.Object3D.DEFAULT_UP, rig.rotation.y);
     rig.position.x += stepVec.x;
     rig.position.z += stepVec.z;
+    if (cyber) {
+      // In Cyberspace the corridors are the floor: a step out of them isn't taken.
+      if (!cyber.canStand(rig.position.x, rig.position.z)) {
+        rig.position.x -= stepVec.x;
+        rig.position.z -= stepVec.z;
+        if (stepVec.lengthSq() > 0) sounds.bump();
+      }
+      return;
+    }
     const limit = RADIUS + 1.5;
     const dist = Math.hypot(rig.position.x, rig.position.z);
     if (dist > limit) {
@@ -2086,6 +2112,182 @@ async function start(): Promise<void> {
   };
   hooks.face = (degrees) => (rig.rotation.y = THREE.MathUtils.degToRad(degrees));
 
+  // ---- Cyberspace (docs/plans/cyberspace.md): search, the feed and the visitor's saved doors, as a crossroads off
+  // the room, through a doorway of its own. A second scene of this page, loaded only on the way in: it has
+  // everything the room has (their saved doors, follows, the signer, the menu), and nothing new is reached or allowed.
+  const doorway = new THREE.Group();
+  doorway.name = "cyberspace-doorway";
+  doorway.position.set(5.6, 0, 1.2);
+  doorway.rotation.y = -Math.PI / 2 + 0.35;
+  {
+    const arch: THREE.Vector3[] = [new THREE.Vector3(-0.85, 0, 0), new THREE.Vector3(-0.85, 1.9, 0)];
+    for (let i = 0; i <= 24; i++) {
+      const a = Math.PI - (i / 24) * Math.PI;
+      arch.push(new THREE.Vector3(Math.cos(a) * 0.85, 1.9 + Math.sin(a) * 0.85, 0));
+    }
+    arch.push(new THREE.Vector3(0.85, 0, 0));
+    for (const [color, inset] of [[0x2ee6ff, 0], [0xff3df2, 0.12]] as const) {
+      const pts = arch.map((p) => new THREE.Vector3(p.x === 0 ? 0 : p.x - Math.sign(p.x) * inset, Math.max(0, p.y - (p.y > 1.9 ? inset : 0)), 0));
+      doorway.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints(pts), new THREE.LineBasicMaterial({ color })));
+    }
+    const glow = new THREE.Mesh(new THREE.PlaneGeometry(1.7, 2.75), new THREE.MeshBasicMaterial({ color: 0x2ee6ff, transparent: true, opacity: 0.1, side: THREE.DoubleSide }));
+    glow.position.y = 1.375;
+    glow.name = "cyberspace-doorway-press";
+    doorway.add(glow);
+    const words = textSprite("Cyberspace\nSearch, the feed, your saved doors", INK, 2.2);
+    words.position.set(0, 3.25, 0);
+    doorway.add(words);
+    scene.add(doorway);
+    standing.push({ mesh: glow, say: "Cyberspace: search, the feed, your saved doors", act: () => void enterCyber() });
+  }
+  const atDoorway = new THREE.Vector3();
+  /** Walked into the doorway: in, as a door is chosen on foot. */
+  const walkedIntoDoorway = (head: THREE.Vector3): boolean => {
+    doorway.worldToLocal(atDoorway.copy(head));
+    return Math.abs(atDoorway.x) < 0.7 && Math.abs(atDoorway.z) < 0.25;
+  };
+  let cyberPool: NostrEvent[] = [];
+  let poolCatalog: Catalog | null = null;
+  /** What there is to search: their own (saved, their lists, the curator's, the people they follow) and strangers'. */
+  const cyberWorlds = (): { known: Entry[]; strangers: Entry[]; listedOnly: boolean } => {
+    // A copy that shows only what its operator lists shows nothing else here either: not a stranger's world, and not
+    // one of someone they follow that no list here names (src/shared/instance.ts, `allowListOnly`).
+    if (catalog.policy.allowListOnly) {
+      const own = new Map<string, Entry>();
+      for (const e of [...savedEntries(saved, catalog), ...catalog.entries]) if (!own.has(e.id) && catalog.permits(e.id, e.world)) own.set(e.id, e);
+      return { known: [...own.values()], strangers: [], listedOnly: true };
+    }
+    poolCatalog ??= makeCatalog(cyberPool);
+    const follows = new Set(keptFollows(signedInKey));
+    const known = new Map<string, Entry>();
+    for (const e of [...savedEntries(saved, catalog), ...catalog.entries, ...poolCatalog.entries, ...poolCatalog.unlisted.filter((u) => follows.has(u.event.pubkey))]) if (!known.has(e.id)) known.set(e.id, e);
+    return { known: [...known.values()], strangers: poolCatalog.unlisted.filter((u) => !known.has(u.id)), listedOnly: false };
+  };
+  const cyberClicks: Clickable[] = [];
+  const roomThings = (): (THREE.Object3D | null)[] => [walls.yours, walls.suggested, furniture.group, doorway, mirror?.group ?? null, mirrorSign];
+  let roomLook: { fog: THREE.Scene["fog"]; background: THREE.Scene["background"] } | null = null;
+  let cyberGoing = false;
+  const enterCyber = async () => {
+    if (cyber || cyberGoing || leaving) return;
+    cyberGoing = true;
+    try {
+      const { createCyberspace } = await import("./cyberspace.js");
+      const kept = await loadPool();
+      cyberPool = kept.events;
+      poolCatalog = null;
+      // Where they walk in Cyberspace, and what they walk past, is told to nobody: not even the people in the room.
+      if (travelling().joined) {
+        presence.leave();
+        say("You've left the room's company while you're in Cyberspace.\nNobody sees where you walk there.");
+      }
+      for (const o of roomThings()) if (o) o.visible = false;
+      roomLook = { fog: scene.fog, background: scene.background };
+      scene.fog = new THREE.Fog(0x03050a, 30, 150);
+      scene.background = new THREE.Color(0x03050a);
+      cyber = createCyberspace<Door>({
+        scene,
+        camera,
+        makeDoor: (entry, why, isMine, at) => {
+          const door = makeDoor(entry, why, isMine ? "yours" : "suggested", 0, at);
+          doors.push(door);
+          return door;
+        },
+        dropDoors: (gone) => {
+          doors = doors.filter((d) => !gone.includes(d));
+          clickables = clickables.filter((c) => !c.door || !gone.includes(c.door));
+          for (const d of gone) {
+            d.group.parent?.remove(d.group);
+            emptyWall(d.group);
+          }
+        },
+        addClickable: (c) => {
+          const made: Clickable = { mesh: c.mesh, say: c.say, act: c.act };
+          standing.push(made);
+          clickables.push(made);
+          cyberClicks.push(made);
+        },
+        showPicture: (d) => void attachPreview(d),
+        vouch: async (d) => {
+          const result = await verifyWorld(d.entry.id, d.entry.world).catch(() => null);
+          const material = d.plate.material as THREE.MeshBasicMaterial;
+          material.map?.dispose();
+          material.map = plateTexture(d.entry, device, ratingMark(tallies.get(d.entry.id)));
+          material.needsUpdate = true;
+          return result?.state === "verified";
+        },
+        worlds: cyberWorlds,
+        isSaved: (id) => isSaved(saved, id),
+        say,
+        ask: (title, value) => panels!.keyboard.ask({ title, value, maxLength: 80 }),
+        presenting: () => renderer.xr.isPresenting,
+        leave: () => leaveCyber(),
+      });
+      stroll.stop();
+      hooks.teleport(cyber.spawn.x, cyber.spawn.z);
+      rig.rotation.y = cyber.spawn.facing;
+      state.place = "cyberspace";
+      // The pool is asked for again when it is older than an hour: one broad question, the same whatever they search.
+      // Not on a copy that shows only its operator's list: nothing the pool brought could be shown.
+      if (!catalog.policy.allowListOnly && poolStale(kept, Date.now())) {
+        void queryRelays(settings.relays, { ...POOL_FILTER, kinds: [...POOL_FILTER.kinds] }, 6000)
+          .then(async (res) => {
+            cyberPool = tidyPool([...res.events, ...cyberPool]);
+            poolCatalog = null;
+            await storePool({ at: Date.now(), events: cyberPool });
+            if (cyber) await cyber.search();
+          })
+          .catch(() => {});
+      }
+    } finally {
+      cyberGoing = false;
+    }
+  };
+  const leaveCyber = () => {
+    if (!cyber) return;
+    const was = cyber;
+    cyber = null;
+    for (const c of cyberClicks.splice(0)) {
+      standing.splice(standing.indexOf(c), 1);
+      clickables = clickables.filter((x) => x !== c);
+    }
+    was.dispose();
+    for (const o of roomThings()) if (o) o.visible = true;
+    if (mirrorSign) mirrorSign.visible = !!myLook;
+    if (roomLook) {
+      scene.fog = roomLook.fog;
+      scene.background = roomLook.background;
+      roomLook = null;
+    }
+    stroll.stop();
+    // Back in front of the doorway, facing the middle of the room.
+    const out = doorway.localToWorld(new THREE.Vector3(0, 0, 1.6));
+    hooks.teleport(out.x, out.z);
+    rig.rotation.y = Math.atan2(out.x, out.z);
+    state.place = "room";
+    say("Back in your room");
+  };
+  controls.add({
+    id: "cyberspace",
+    section: "travel",
+    icon: "door",
+    label: () => (cyber ? "Back to your room, from Cyberspace" : "Cyberspace: search, the feed, your saved doors"),
+    short: () => (cyber ? "Room" : "Cyberspace"),
+    act: () => (cyber ? leaveCyber() : void enterCyber()),
+  });
+  hooks.cyberspace = () => (cyber ? { inside: true, ...cyber.state } : { inside: false });
+  // For trials: how long one search takes over a pool of `size` worlds (the worlds here, copied), in ms, the middle of five.
+  hooks.cyberspaceBench = (size, query) => {
+    const base = catalog.entries;
+    const many = Array.from({ length: size }, (_, i) => ({ ...base[i % base.length]!, id: `${base[i % base.length]!.id}#${i}` }));
+    const times: number[] = [];
+    for (let i = 0; i < 5; i++) {
+      const t0 = performance.now();
+      searchWorlds({ query, known: many.slice(0, 50), strangers: many.slice(50), includeStrangers: true });
+      times.push(performance.now() - t0);
+    }
+    return times.sort((a, b) => a - b)[2]!;
+  };
+
   await buildDoors();
   // Test aid: ?aim=2 starts with the third door pointed at.
   const aimIndex = params.get("aim");
@@ -2218,6 +2420,8 @@ async function start(): Promise<void> {
       going = fps!.enabled ? null : stroll.path;
     }
     camera.getWorldPosition(headNow);
+    if (cyber) cyber.update(headNow);
+    else if (state.ready && walkedIntoDoorway(headNow)) void enterCyber();
     marks.update({ hover, from: [headNow.x, headNow.z], path: going, t });
     if (aimed) pointed = clickables.find((c) => c.door?.entry.id === aimed && c.mesh === c.door.view) ?? pointed;
     // Moving the intense way, the pointer's picture is the kit's to hide: the middle of the view is what points.
@@ -2309,6 +2513,14 @@ async function start(): Promise<void> {
       clearInterval(wait);
       if (cameForLook) you.openLook();
       else hud.setOpen(true, "you");
+    }, 200);
+  }
+  // `#cyberspace` leads straight in, once the crossing's room has opened (a link, or the menu of another page).
+  if (back.includes("cyberspace")) {
+    const wait = setInterval(() => {
+      if (crossing.state !== "none") return;
+      clearInterval(wait);
+      void enterCyber();
     }, 200);
   }
   state.ready = true;
