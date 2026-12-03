@@ -30,10 +30,13 @@ lobby or a world would need to agree with it on is in
   own; put BitPortal's away if you'd rather. A link of the form
   `/?list=<naddr>` looks a list up and asks before following it. Which lists
   you follow is kept on this device and tells nobody.
-- **Worlds nobody has listed.** The lobby says how many worlds have announced
-  themselves that none of your lists name, and shows them when you ask, on a
-  shelf marked unreviewed: three from one key at most, no pictures until you
-  ask for each, and nothing checked until you open a door.
+- **New worlds from people you don't follow.** A world that announces itself
+  and is on none of your lists is shown once its own site vouches for the key
+  that announced it, on a shelf of its own: three from one key at most, and no
+  pictures until you ask for each. The rest are counted in a plain line, "not
+  checked yet", with a **Check their sites** button that asks their sites at
+  your press, a dozen at a time (see "Strangers' worlds" below). What this
+  copy's block lists name, and worlds for adults, are never shown or asked.
 - **Find a world** by a word, a topic or an address, among everything on the
   page. It asks nobody.
 - **Your doors.** Save a door and it is yours: first on the list, on your own
@@ -512,7 +515,7 @@ copy:
 |---|---|---|
 | `operators` | one key | Whose lists count as this copy's own |
 | `allowList` | `bitportal` | The name (`d`) of the operator's list: an ordinary NIP-51 list, kind 30004 |
-| `allowListOnly` | `true` | Show a world only when the operator's list or the starter set has it. No lists a visitor follows, no worlds nobody has listed |
+| `allowListOnly` | `false` | `true` shows a world only when the operator's list or the starter set has it: no lists a visitor follows, no worlds nobody has listed. `false` (the owner, 2026-12-02) shows every announced world unless the block lists name it, so new worlds turn up; a stranger's only once its own site vouches |
 | `allowAdult` | `false` | Never show a world that is for adults, and never send anyone to one |
 | `sharedMusic` | `true` | Visitors in this copy's own room may share the music they are playing with people near them. `false` leaves it out |
 
@@ -520,27 +523,70 @@ A world says who it is for with `audience` on its announcement: `kids`,
 `general` or `adult`
 ([NSWP-01](https://github.com/PR0M3TH3AN/Nostr-Spatial-Web-Protocol--NSWP-/blob/main/protocol/01-worlds.md)).
 A world with a content warning and no audience is taken as adult. That is the
-maker's word and a maker can lie, which is why the list comes first: on a
-strict copy a world nobody listed isn't shown whatever it says about itself,
-and a listed world that says it is for adults is dropped all the same.
+maker's word and a maker can lie: on a strict copy (`allowListOnly: true`) a
+world nobody listed isn't shown whatever it says about itself, and on any copy
+a world that says it is for adults is dropped, listed or not.
 
 The same answer holds in the lobby, the room, saved doors and the Airlock. The
 Airlock still shows the address of a world it won't send anyone to: this is
 what the site does, not a wall around the visitor. The lobby says in plain
 words what the copy shows and how many worlds it is holding back.
 
+**The operator's block lists** say which worlds, and which people, this copy
+never shows, whatever any list or ranking says. They are two signed notes by
+an operator's key (NIP-78, kind 30078), named
+`bitportal:governance:address-deny:v1` (worlds, by their coordinate) and
+`bitportal:governance:user-deny:v1` (people, by their key). The starter set's
+signer counts as an operator. BitPortal reads them through
+[BitFeed](https://feed.bitblocks.network/)'s access lists (`src/shared/access.ts`),
+as an enforced stage no recipe can leave out, in the lobby, the room,
+Cyberspace, search and the Airlock. A stranger's world they name is never
+shown, and its site is never asked. Each device keeps the operators' newest
+signed copies (`bitportal:access`), checked again when loaded, so a block
+holds while relays are slow; a copy dated more than ten minutes ahead of the
+device's clock is skipped. Only the operator, signed in, is told when one of
+their lists can't be found or read. The owner signs and publishes them; this
+repository holds no key.
+
+**Strangers' worlds** are announced by someone the visitor doesn't follow and
+are on no list on show. With `allowListOnly: false` they are shown, after the
+visitor's own, only once the world's own site vouches for the key that
+announced it (its NSWP manifest), and not if the site asks not to be listed.
+A site's answer is kept on the device for a day. Their pictures are held
+until asked for, and the door still says "Not checked" where the kit does.
+Block lists and adults are applied before anything is shown or asked.
+
+A stranger's site is asked only at the visitor's own step: pressing **Check
+their sites** in the lobby, or walking on along a hall in Cyberspace (never
+from its panel: a hall asks only once the visitor has stepped into it, and two
+halls wanting the same site share one ask). The room's suggested wall asks no
+site and no relay for them: it shows, after the listed worlds, strangers from
+the worlds this device already keeps that are already known to vouch. Each ask is for the manifest only, with no cookies and no
+referrer, so the site sees an ordinary request and not which page sent it.
+Two caps bound it (`STRANGER_CHECKS_PAGE` and `STRANGER_CHECKS_VISIT` in
+`src/shared/verify.ts`):
+
+| Cap | Value | Why |
+|---|---|---|
+| A press, or a page of a hall | 12 | A page's worth of doors: one step asks no more sites than it can show |
+| A visit to a page | 48 | Four presses or pages. Walking on past strangers who don't vouch never becomes a sweep of every site in the pool, and a page left open sends no stream of requests. At the cap the lobby says so, and Cyberspace's hall ends with "That's all for now" |
+
 **The operator, signed in with their key,** sees a shelf of worlds waiting to
-be listed, and each world's page has "List on this site" or "Take off this
+be listed (on a strict copy), and each world's page has "List on this site" or "Take off this
 site's list". Either signs a new version of the one list and publishes it to
 the relays. A world for adults can't be listed. Nobody else sees any of this.
 
 **Hosting your own copy:** put your own key in `operators` and choose your own
 answers. `OPEN_POLICY` in the same file is the copy with no host's list and
-nothing held back, which is how BitPortal behaved before.
+nothing held back, which is how BitPortal behaved before. To block a world or
+a person on your copy, publish the two block lists above with an operator's
+key, as ordinary kind 30078 notes with `a` tags (worlds) or `p` tags
+(people); visitors' devices pick up the newest signed copy from the relays.
+The caps on asking strangers' sites are in `src/shared/verify.ts`: lower
+them, never take them away.
 
-Not built: a list of what a host refuses (a strict copy has no use for one),
-a kids-only setting, and BitGate, which will let each visitor tighten what
-they see and never loosen what the host decided.
+Not built: a kids-only setting, block lists for items, and BitGate, which will
+let each visitor tighten what they see and never loosen what the host decided.
 
 ## Moving in the room
 
@@ -680,10 +726,11 @@ forget any. What a visitor likes is kept in this browser
 
 ## How a world gets a door
 
-On the copy at bitblocks.network, a world gets a door when the operator lists
-it (see "What this copy shows" above). On an open copy nobody has to ask: a
-world that announces itself is on the shelf of announced worlds for any
-visitor who opens it. Either way anyone can publish a list
+On the copy at bitblocks.network nobody has to ask: a world that announces
+itself, and whose own site's manifest vouches for the key that announced it,
+gets a door among new worlds, unless the operator's block lists name it or
+it is for adults (see "What this copy shows" above). Being on the operator's
+list puts it among the listed worlds, ahead of strangers'. Either way anyone can publish a list
 ([NSWP-08](https://github.com/PR0M3TH3AN/Nostr-Spatial-Web-Protocol--NSWP-/blob/main/protocol/08-lists.md)).
 
 To be on BitPortal's own list, a publisher opens a request with the form at

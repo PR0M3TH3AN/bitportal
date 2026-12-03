@@ -57,7 +57,11 @@ export const INSTANCE: InstancePolicy = {
   // npub15jnttpymeytm80hatjqcvhhqhzrhx6gxp8pq0wn93rhnu8s9h9dsha32lx
   operators: ["a4a6b5849bc917b3befd5c81865ee0b88773690609c207ba6588ef3e1e05b95b"],
   allowList: "bitportal",
-  allowListOnly: true,
+  // Every announced world is shown unless the operators' block lists say otherwise, for now (the owner, 2026-12-02:
+  // "for now lets make it not a white list. It can be black list based. So we see new worlds populate"; NSWP
+  // docs/backlog/worlds-by-block-list.md). Worlds for adults stay out (allowAdult), and a stranger's world is shown
+  // only where its own site vouches for its announcement.
+  allowListOnly: false,
   allowAdult: false,
   sharedMusic: true,
   signer: "https://bitlogin.network/",

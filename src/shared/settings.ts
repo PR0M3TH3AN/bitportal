@@ -5,8 +5,6 @@ export interface Settings {
   /** Use BitFeed ranking. Off = the plain, no-BitBlocks list. */
   ranking: boolean;
   relays: string[];
-  /** Also show worlds announced on relays that none of the visitor's lists name. */
-  showUnlisted: boolean;
   /** Show BitPortal's own list. A visitor who follows other lists can put it away. */
   showStarter: boolean;
   /**
@@ -17,7 +15,7 @@ export interface Settings {
 }
 
 const KEY = "bitportal:settings";
-export const DEFAULTS: Settings = { ranking: true, relays: DEFAULT_RELAYS, showUnlisted: false, showStarter: true, airlock: "known" };
+export const DEFAULTS: Settings = { ranking: true, relays: DEFAULT_RELAYS, showStarter: true, airlock: "known" };
 
 export function cleanRelays(input: string[]): string[] {
   const out: string[] = [];
@@ -32,6 +30,10 @@ export function cleanRelays(input: string[]): string[] {
   return out.slice(0, 8);
 }
 
+/**
+ * A kept `showUnlisted` (the old "Show worlds no list names" switch) is ignored: strangers' worlds are shown where their
+ * own site vouches, with no switch (the owner, 2026-12-02), and the next save leaves it out.
+ */
 export function loadSettings(search = location.search): Settings {
   let saved: Partial<Settings> = {};
   try {
@@ -43,7 +45,6 @@ export function loadSettings(search = location.search): Settings {
   const s: Settings = {
     ranking: typeof saved.ranking === "boolean" ? saved.ranking : DEFAULTS.ranking,
     relays: relays.length ? relays : DEFAULTS.relays,
-    showUnlisted: saved.showUnlisted === true,
     showStarter: saved.showStarter !== false,
     airlock: saved.airlock === "ask" ? "ask" : "known",
   };

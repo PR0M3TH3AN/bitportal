@@ -32,8 +32,8 @@ import { checkHome, homeOf, loadHome, storeHome, type HomeChoice } from "../shar
 import { cleanRelays, loadSettings, saveSettings, type Settings } from "../shared/settings.js";
 import { FOV_CHOICES, loadPrefs, LOOK_CHOICES, storePrefs } from "../shared/prefs.js";
 import { plainShelf, type Candidate, type Shelf } from "../shared/shelves.js";
-import { accessFor, accessQueries, keepAccess, listTroubles, loadKeptAccess, throughAccess, type AccessSnapshot } from "../shared/access.js";
-import { cachedVerification, verifyWorld, type VerificationResult } from "../shared/verify.js";
+import { accessFor, accessQueries, keepAccess, listTroubles, loadKeptAccess, strangersThrough, throughAccess, type AccessSnapshot } from "../shared/access.js";
+import { askVouch, cachedVerification, STRANGER_CHECKS_PAGE, STRANGER_CHECKS_VISIT, verifyWorld, vouchedNow, type VerificationResult } from "../shared/verify.js";
 import { VERSION } from "../shared/version.js";
 import type { FeedRequest, FeedResponse } from "./feed-worker.js";
 
@@ -71,8 +71,20 @@ let tastes: Tastes = loadTastes();
 /** The key signed in here, when it is one of this copy's operators: they see the worlds waiting to be listed, and can list them. */
 let operatorKey: string | null = null;
 const makeCatalog = (): Catalog => buildCatalog(bundle, relayEvents, { followed, showStarter: settings.showStarter, taken: savedUrls(saved), operatorLists: loadOperatorLists(), operatorView: !!operatorKey });
-/** Whether worlds no list names are on the page: where a visitor asked, or for an operator of a copy that shows only its own list. */
-const showingUnlisted = (): boolean => settings.showUnlisted || (catalog.policy.allowListOnly && !!operatorKey);
+/**
+ * Strangers' worlds (the owner, 2026-12-02, worlds-by-block-list): announced by people the visitor doesn't follow and
+ * on no list on show. Block lists and adults are applied before anything is asked (strangersThrough). Of these, a
+ * world is shown only once its own site is known to vouch for it (kept a day); the rest are counted, not shown, until
+ * the visitor presses "Check their sites". Empty on a copy that shows only its operator's list.
+ */
+let strangers: Entry[] = [];
+/** Strangers' sites asked this visit, by world: at most STRANGER_CHECKS_VISIT of them. */
+const askedStrangers = new Set<string>();
+/** What the last "Check their sites" found, said under it. */
+let checkNote = "";
+let checking = false;
+const strangersShown = (): Entry[] => strangers.filter((e) => !isSaved(saved, e.id) && vouchedNow(e.id, e.world.createdAt) === true);
+const strangersUnchecked = (): Entry[] => strangers.filter((e) => !isSaved(saved, e.id) && vouchedNow(e.id, e.world.createdAt) === null && !askedStrangers.has(e.id));
 const AUDIENCE_WORDS = { kids: "For kids", general: "Not made for kids", adult: "Adults only", unrated: "Its maker doesn't say who it is for" } as const;
 let catalog: Catalog = makeCatalog();
 /** What the people this visitor has reason to trust thought of each world, by its coordinate (ratings.ts, NSWP-13). */
@@ -124,7 +136,21 @@ function candidates(): Candidate[] {
 // ------------------------------------------------------------- ranking
 let worker: Worker | null = null;
 
+/** Which strangers' worlds this copy would show once their sites vouch: none blocked, none for adults. */
+async function sortStrangers(): Promise<void> {
+  if (catalog.policy.allowListOnly) {
+    strangers = [];
+    return;
+  }
+  const loose = catalog.unlisted.filter((e) => !isSaved(saved, e.id));
+  strangers = (await strangersThrough(loose.map((entry) => ({ id: entry.id, adult: audienceOf(entry.world) === "adult", entry })), access())).map((x) => x.entry);
+}
+
 function rank(): Promise<void> {
+  return Promise.all([rankShelves(), sortStrangers()]).then(() => undefined);
+}
+
+function rankShelves(): Promise<void> {
   const input = candidates();
   const lists = access();
   // The plain list, too, runs the operators' lists: what they block is on no shelf, ranked or not.
@@ -325,18 +351,46 @@ function listShelf(l: ListView, index: number): HTMLElement | null {
   return shelfSection({ id: `list-${index}`, title: l.title, blurb, items: ids.map((id) => ({ id, why: "" })) });
 }
 
-function setShowUnlisted(on: boolean): void {
-  settings = { ...settings, showUnlisted: on };
-  saveSettings(settings);
+/**
+ * Ask strangers' sites whether they vouch, at the visitor's press: those given first (what a search matched), then the
+ * rest, newest first. At most STRANGER_CHECKS_PAGE a press and STRANGER_CHECKS_VISIT a visit.
+ */
+async function checkStrangers(first: readonly Entry[] = []): Promise<void> {
+  if (checking) return;
+  const left = STRANGER_CHECKS_VISIT - askedStrangers.size;
+  const waiting = strangersUnchecked();
+  const order = [...first.filter((e) => waiting.includes(e)), ...waiting.filter((e) => !first.includes(e))];
+  const batch = order.slice(0, Math.min(STRANGER_CHECKS_PAGE, left));
+  if (batch.length === 0) return;
+  checking = true;
+  draw();
+  for (const e of batch) askedStrangers.add(e.id);
+  const said = await Promise.all(batch.map((e) => askVouch(e.id, e.world)));
+  const yes = said.filter(Boolean).length;
+  checkNote = `Checked ${count(batch.length, "site")}: ${yes === 0 ? "none vouches for its world, so none is shown." : `${yes} ${yes === 1 ? "vouches for its world and is" : "vouch for their worlds and are"} shown${yes < batch.length ? "; the rest aren't shown" : ""}.`}`;
+  checking = false;
   draw();
 }
 
-/** Worlds that announced themselves and that no list on show names (NSWP-08, "Worlds nobody has listed"). */
-function unlistedSection(): HTMLElement | null {
-  const unlisted = catalog.unlisted.filter((e) => !isSaved(saved, e.id));
-  if (unlisted.length === 0) return null;
+/** The line counting strangers' worlds not checked yet, and the button that checks them. */
+function uncheckedLine(n: number, first: readonly Entry[] = [], what = `${count(n, "new world", "new worlds")} from people you don't follow, not checked yet.`): HTMLElement {
+  const line = el("p", { class: "shelf-actions small", id: "strangers-unchecked", role: "status" }, what, " ");
+  if (askedStrangers.size >= STRANGER_CHECKS_VISIT) line.append(`That's as many sites as are asked in one visit (${STRANGER_CHECKS_VISIT}). Come back later for more.`);
+  else {
+    const check = el("button", { class: "button", type: "button", id: "check-strangers" }, checking ? "Checking…" : "Check their sites");
+    check.disabled = checking;
+    check.addEventListener("click", () => void checkStrangers(first));
+    line.append(check);
+  }
+  return line;
+}
+
+/** Strangers' worlds whose sites vouch, and a count of the ones not checked yet (the owner, 2026-12-02). */
+function strangersSection(): HTMLElement | null {
   if (catalog.policy.allowListOnly) {
     // Only an operator gets this far: nobody else is given these worlds at all.
+    const unlisted = catalog.unlisted.filter((e) => !isSaved(saved, e.id));
+    if (unlisted.length === 0) return null;
     return shelfSection(
       {
         id: "unlisted",
@@ -347,43 +401,24 @@ function unlistedSection(): HTMLElement | null {
       true,
     );
   }
-  if (!settings.showUnlisted) {
-    const show = el("button", { class: "button", type: "button", id: "show-unlisted" }, "Show them");
-    show.addEventListener("click", () => setShowUnlisted(true));
-    return el(
-      "section",
-      { class: "shelf shelf-held", "aria-labelledby": "shelf-unlisted" },
-      el("h2", { id: "shelf-unlisted" }, "Announced, not on your lists"),
-      el(
-        "p",
-        { class: "shelf-blurb" },
-        `${count(unlisted.length, "world has", "worlds have")} announced ${unlisted.length === 1 ? "itself" : "themselves"} that none of your lists ${unlisted.length === 1 ? "names" : "name"}. Anyone can publish an announcement, and nobody you've chosen has looked at ${unlisted.length === 1 ? "this one" : "these"}.`,
-      ),
-      el("p", { class: "shelf-actions" }, show),
-    );
-  }
-  const section = shelfSection(
-    {
-      id: "unlisted",
-      title: "Announced, not on your lists",
-      blurb: `Anyone can publish an announcement. Nobody you've chosen has looked at these, and none is checked until you open its door.${catalog.unlistedHeld > 0 ? ` ${count(catalog.unlistedHeld, "more is", "more are")} held back: one key shows three at most.` : ""}`,
-      items: unlisted.map((e) => ({ id: e.id, why: "" })),
-    },
-    true,
-  );
-  const hide = el("button", { class: "button", type: "button", id: "hide-unlisted" }, "Hide these");
-  hide.addEventListener("click", () => setShowUnlisted(false));
-  section.append(el("p", { class: "shelf-actions" }, hide));
+  const shown = strangersShown();
+  const unchecked = strangersUnchecked();
+  if (shown.length === 0 && unchecked.length === 0 && !checkNote) return null;
+  const blurb = `New worlds from people you don't follow, on no list you've chosen. One is shown once its own site vouches for the key that announced it. That's all a check says: nobody you've chosen has looked at these. Checking asks each site for its manifest, with no cookies and without saying which page sent you.${catalog.unlistedHeld > 0 ? ` ${count(catalog.unlistedHeld, "more is", "more are")} held back: one key shows three at most, and sixty in all.` : ""}`;
+  const section = shown.length
+    ? shelfSection({ id: "strangers", title: "From people you don't follow", blurb, items: shown.map((e) => ({ id: e.id, why: "Its own site vouches for it" })) }, true)
+    : el("section", { class: "shelf shelf-held", "aria-labelledby": "shelf-strangers" }, el("h2", { id: "shelf-strangers" }, "From people you don't follow"), el("p", { class: "shelf-blurb" }, blurb));
+  if (checkNote) section.append(el("p", { class: "small", id: "strangers-checked", role: "status" }, checkNote));
+  if (unchecked.length) section.append(uncheckedLine(unchecked.length));
   return section;
 }
 
 /** What the find bar turns up, across everything on the page. */
 function foundSection(): HTMLElement {
   const mine = savedEntries(saved, catalog);
-  const loose = catalog.unlisted.filter((e) => !isSaved(saved, e.id));
-  const pool = [...mine, ...visibleEntries(), ...(showingUnlisted() ? loose : [])];
+  const pool = [...mine, ...visibleEntries(), ...strangersShown()];
   const hits = pool.filter((e) => matches(e.world, find));
-  const heldHits = showingUnlisted() ? 0 : loose.filter((e) => matches(e.world, find)).length;
+  const heldHits = strangersUnchecked().filter((e) => matches(e.world, find));
   const what = [find.query.trim() ? `"${find.query.trim()}"` : "", find.topic ? `the topic ${find.topic}` : ""].filter(Boolean).join(" and ");
   const section = el(
     "section",
@@ -392,11 +427,8 @@ function foundSection(): HTMLElement {
     el("p", { class: "shelf-blurb", role: "status" }, hits.length ? `Matching ${what}, among your doors and the lists on show.` : `No world among your doors and the lists on show matches ${what}.`),
     el("ul", { class: "doors" }, ...hits.map((e) => door(e, ""))),
   );
-  if (heldHits > 0) {
-    const show = el("button", { class: "link", type: "button" }, "Show them");
-    show.addEventListener("click", () => setShowUnlisted(true));
-    section.append(el("p", { class: "shelf-actions small" }, `${count(heldHits, "world", "worlds")} that nobody has listed also ${heldHits === 1 ? "matches" : "match"}. `, show));
-  }
+  if (checkNote) section.append(el("p", { class: "small", id: "strangers-checked", role: "status" }, checkNote));
+  if (heldHits.length > 0) section.append(uncheckedLine(heldHits.length, heldHits, `${count(heldHits.length, "new world", "new worlds")} from people you don't follow also ${heldHits.length === 1 ? "matches" : "match"}, not checked yet.`));
   const clear = el("button", { class: "button", type: "button" }, "Clear");
   clear.addEventListener("click", () => {
     find.query = "";
@@ -410,7 +442,7 @@ function foundSection(): HTMLElement {
 
 /** The topics worth narrowing by, as buttons under the find bar. */
 function drawTopics(): void {
-  const pool = [...savedEntries(saved, catalog), ...catalog.entries, ...(showingUnlisted() ? catalog.unlisted : [])];
+  const pool = [...savedEntries(saved, catalog), ...catalog.entries, ...strangersShown(), ...(catalog.policy.allowListOnly && operatorKey ? catalog.unlisted : [])];
   const topics = commonTopics(pool.map((e) => e.world));
   if (find.topic && !topics.includes(find.topic)) topics.unshift(find.topic);
   const box = $("find-topics");
@@ -485,8 +517,8 @@ function drawShelves(): void {
   // Ranked shelves are for choosing among many. A single short list of your own is already all there is to see.
   const worthRanking = catalog.lists.some((l) => l.starter) || catalog.lists.length > 1 || visibleEntries().length >= 6;
   if (worthRanking) for (const s of shelves) main.append(shelfSection(s));
-  const unlisted = unlistedSection();
-  if (unlisted) main.append(unlisted);
+  const theirs = strangersSection();
+  if (theirs) main.append(theirs);
 }
 
 function draw(): void {
@@ -496,7 +528,7 @@ function draw(): void {
   const only = catalog.lists.length === 1 ? catalog.lists[0]! : null;
   if (only) source.replaceChildren(...lead, "These doors come from ", el("strong", {}, only.title), ", a list signed by ", el("span", { class: "key", title: encodeNpub(only.pubkey) }, label(only.pubkey, { key: true })), ". ");
   else if (catalog.lists.length === 0) source.replaceChildren(...lead, "You aren't showing any list. ");
-  else if (catalog.policy.allowListOnly && !showingUnlisted()) source.replaceChildren(...lead, "These doors are the ones this copy's operator has listed. ");
+  else if (catalog.policy.allowListOnly && !operatorKey) source.replaceChildren(...lead, "These doors are the ones this copy's operator has listed. ");
   else source.replaceChildren(...lead, `These doors come from the ${catalog.lists.length} lists you've chosen. `);
   const about = el("button", { class: "link", type: "button", id: "open-lists" }, catalog.policy.allowListOnly ? "The lists here" : "Your lists");
   about.addEventListener("click", () => openLists());
@@ -592,17 +624,20 @@ function drawPolicy(): void {
   const p = catalog.policy;
   if (!p.allowListOnly && p.allowAdult) return; // nothing is held back: the page says what it always said
   const left = [catalog.withheld.adult ? `${count(catalog.withheld.adult, "world")} for adults` : "", catalog.withheld.notListed ? `${count(catalog.withheld.notListed, "world")} nobody running this copy has listed` : "", catalog.withheld.lists ? `${count(catalog.withheld.lists, "list")} you follow` : ""].filter(Boolean);
-  $("yours-title").textContent = p.allowListOnly ? "This copy shows the worlds its operator has listed." : "This copy doesn't show worlds for adults.";
+  $("yours-title").textContent = p.allowListOnly ? "This copy shows the worlds its operator has listed." : "This copy shows new worlds, except what it blocks and worlds for adults.";
   const lede = document.querySelector(".yours-lede");
   if (lede) {
-    lede.textContent = `BitPortal is a client anyone can host, and each copy answers to whoever hosts it. On this one${p.allowListOnly ? ", a world appears when its operator has put it on their list" : ""}${!p.allowAdult ? `${p.allowListOnly ? ", and never" : ", a world never appears"} if it is for adults` : ""}. That is about what this site shows. Where you go is yours to decide: any address can be typed into your browser.${left.length ? ` Not shown here just now: ${left.join(", ")}.` : ""}`;
+    const rule = p.allowListOnly
+      ? `a world appears when its operator has put it on their list${!p.allowAdult ? ", and never if it is for adults" : ""}.`
+      : `a world appears unless this copy's block lists name it or whoever announced it${!p.allowAdult ? ", and never if it is for adults" : ""}. A world from someone you don't follow appears once its own site vouches for it; until then it is counted, not shown.`;
+    lede.textContent = `BitPortal is a client anyone can host, and each copy answers to whoever hosts it. On this one, ${rule} That is about what this site shows. Where you go is yours to decide: any address can be typed into your browser.${left.length ? ` Not shown here just now: ${left.join(", ")}.` : ""}`;
   }
   const ways = document.querySelector(".yours-ways");
   if (ways && !ways.hasAttribute("data-policy")) {
     ways.setAttribute("data-policy", "");
     const listing = ways.children[1]?.cloneNode(true) as HTMLElement | undefined; // "You want it on BitPortal's list", as the page wrote it
     ways.replaceChildren(
-      el("div", {}, el("h3", {}, "You have a world"), el("p", {}, "Announce it with your own key, and say who it is for: kids, not made for kids, or adults. Announcing doesn't put it on this site. The operator's list does."), el("p", {}, el("a", { class: "button", href: "/publish/" }, "Announce a world"))),
+      el("div", {}, el("h3", {}, "You have a world"), el("p", {}, p.allowListOnly ? "Announce it with your own key, and say who it is for: kids, not made for kids, or adults. Announcing doesn't put it on this site. The operator's list does." : "Announce it with your own key, and say who it is for: kids, not made for kids, or adults. Once your site's manifest vouches for that key, it appears here among new worlds, unless this copy blocks it."), el("p", {}, el("a", { class: "button", href: "/publish/" }, "Announce a world"))),
       ...(listing ? [listing] : []),
       el("div", {}, el("h3", {}, "You'd rather choose for yourself"), el("p", {}, p.allowListOnly ? "Following other people's lists is switched off on this copy. BitPortal is open source: a copy you host answers to you." : "Follow anyone's list, and it gets a shelf here."), el("p", {}, el("a", { class: "button", href: "https://github.com/PR0M3TH3AN/bitportal" }, "The source"))),
     );
@@ -1100,9 +1135,6 @@ function openLists(address = ""): void {
     void lookUp();
   });
 
-  const unlistedBox = el("input", { type: "checkbox", id: "set-unlisted" });
-  unlistedBox.checked = settings.showUnlisted;
-  unlistedBox.addEventListener("change", () => setShowUnlisted(unlistedBox.checked));
   const close = el("button", { class: "button", type: "button" }, "Close");
   close.addEventListener("click", () => dialog.close());
 
@@ -1118,8 +1150,13 @@ function openLists(address = ""): void {
     status,
     found,
     el("h3", {}, "Worlds nobody has listed"),
-    el("label", { class: "check", for: "set-unlisted" }, unlistedBox, " Show worlds that have announced themselves and aren't on any of your lists"),
-    el("p", { class: "small" }, "They have a shelf of their own, marked unreviewed. Anyone can publish an announcement, so one key shows three there at most."),
+    el(
+      "p",
+      { class: "small" },
+      catalog.policy.allowListOnly
+        ? "This copy shows only the worlds its operator has listed."
+        : "New worlds from people you don't follow have a shelf of their own, shown once each one's own site vouches for it. Anyone can publish an announcement, so one key shows three there at most, and nothing this copy's block lists name is shown.",
+    ),
     el("h3", {}, "Make a list"),
     el(
       "p",

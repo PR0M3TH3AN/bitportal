@@ -164,3 +164,30 @@ describe("the operators' lists, kept on the device (bitportal:access)", () => {
     expect(loadKeptAccess(storage, [ROOT]).map((e) => e.id)).toEqual([near.id]);
   });
 });
+
+describe("strangers' worlds, through their own engine", () => {
+  const OP_SK = new Uint8Array(32).fill(21);
+  const OP = getPublicKey(OP_SK);
+  const T = 1_800_000_000;
+  const stranger = getPublicKey(new Uint8Array(32).fill(22));
+  const at = (d: string) => `37300:${stranger}:${d}`;
+
+  it("leaves out a world for adults and one the operators block, keeps the rest in their order, and needs no allow list", async () => {
+    const { strangersThrough } = await import("../src/shared/access.js");
+    const blocks = resolveAccess({ events: [finalizeEvent({ kind: 30078, created_at: T, content: "", tags: [["d", "bitportal:governance:address-deny:v1"], ["a", at("blocked")]] }, OP_SK)], operators: [OP], namespace: "bitportal", verify: (e) => verifyEvent(e as NostrEvent), now: T + 60 });
+    const rows = [
+      { id: at("one"), adult: false },
+      { id: at("grown-ups"), adult: true },
+      { id: at("blocked"), adult: false },
+      { id: at("two"), adult: false },
+    ];
+    expect((await strangersThrough(rows, blocks, T + 60)).map((r) => r.id)).toEqual([at("one"), at("two")]);
+  });
+
+  it("leaves out a stranger the operators block by person, for every world of theirs", async () => {
+    const { strangersThrough } = await import("../src/shared/access.js");
+    const byPerson = resolveAccess({ events: [finalizeEvent({ kind: 30078, created_at: T, content: "", tags: [["d", "bitportal:governance:user-deny:v1"], ["p", stranger]] }, OP_SK)], operators: [OP], namespace: "bitportal", verify: (e) => verifyEvent(e as NostrEvent), now: T + 60 });
+    expect(await strangersThrough([{ id: at("one"), adult: false }, { id: at("two"), adult: false }], byPerson, T + 60)).toEqual([]);
+  });
+});
+
