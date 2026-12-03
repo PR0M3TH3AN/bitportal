@@ -68,7 +68,7 @@ import type { Candidate } from "../shared/shelves.js";
 import { cachedVerification, verifyWorld } from "../shared/verify.js";
 import { rankFeed, type FeedSort } from "../shared/feed.js";
 import { loadTastes } from "../shared/tastes.js";
-import { loadPool, POOL_FILTER, poolStale, search as searchWorlds, storePool, tidyPool } from "../shared/cyberspace.js";
+import { loadPool, POOL_FILTER, poolStale, search as searchWorlds, storePool, strangersOn, tidyPool } from "../shared/cyberspace.js";
 import type { Cyberspace } from "./cyberspace.js";
 import { VERSION } from "../shared/version.js";
 import type { FeedRequest, FeedResponse } from "../lobby/feed-worker.js";
@@ -832,9 +832,10 @@ async function start(): Promise<void> {
   // A door looks into its world when there is a preview BitPortal may show
   // without asking (spec §5.8). The generated view stays underneath as the
   // fallback, so a door never goes blank while a picture loads or if it fails.
-  const attachPreview = async (door: Door) => {
+  const attachPreview = async (door: Door, how: "chosen" | "asked" = "chosen") => {
     // Both walls hold places someone chose: the curator, or the visitor.
-    const decision = decidePreview(door.entry.world, { chosen: true, asked: false, doorOpen: false });
+    // A stranger's door in Cyberspace is no one's choice: its picture comes only when the visitor asks for it.
+    const decision = decidePreview(door.entry.world, how === "asked" ? { chosen: false, asked: true, doorOpen: false } : { chosen: true, asked: false, doorOpen: false });
     if (decision.show !== "now") return;
     const url = await loadPreview(decision);
     if (!url || !doors.includes(door)) return;
@@ -2163,17 +2164,43 @@ async function start(): Promise<void> {
     return Math.abs(atDoorway.x) < 0.7 && Math.abs(atDoorway.z) < 0.25;
   };
   let cyberPool: NostrEvent[] = [];
+  let cyberPoolAt = 0;
+  let asking: Promise<void> | null = null;
+  /** The pool's one broad question, when what is kept is older than an hour: the same whatever they search. */
+  const askPool = (): Promise<void> => {
+    if (asking || !poolStale({ at: cyberPoolAt }, Date.now())) return asking ?? Promise.resolve();
+    asking = queryRelays(settings.relays, { ...POOL_FILTER, kinds: [...POOL_FILTER.kinds] }, 6000)
+      .then(async (res) => {
+        cyberPool = tidyPool([...res.events, ...cyberPool]);
+        cyberPoolAt = Date.now();
+        poolCatalog = null;
+        await storePool({ at: cyberPoolAt, events: cyberPool });
+        if (cyber) {
+          await cyber.search();
+          await cyber.refreshFeed();
+        }
+      })
+      .catch(() => {})
+      .finally(() => {
+        asking = null;
+      });
+    return asking;
+  };
   let poolCatalog: Catalog | null = null;
   /** What there is to search: their own (saved, their lists, the curator's, the people they follow) and strangers'. */
   const cyberWorlds = (): { known: Entry[]; strangers: Entry[]; listedOnly: boolean } => {
-    // A copy that shows only what its operator lists shows nothing else here either: not a stranger's world, and not
-    // one of someone they follow that no list here names (src/shared/instance.ts, `allowListOnly`).
+    // Strangers' worlds, for Cyberspace's own switch and nothing else (the owner, through the orchestrator,
+    // 2026-12-02: "yes go with your recommendations"): read from the pool as a copy that shows more than its operator's
+    // list would read them, a few a key, and never one marked for adults. Cyberspace shows one only where its own
+    // site vouches for it (src/walk/cyberspace.ts). The room, the shell and every other page keep this copy's policy.
+    poolCatalog ??= buildCatalog(bundleJson as unknown as StarterBundle, cyberPool, { followed, showStarter: settings.showStarter, operatorLists: loadOperatorLists(), policy: { ...catalog.policy, allowListOnly: false, allowAdult: false } });
+    // A copy that shows only what its operator lists shows nothing else as the visitor's own: not one of someone they
+    // follow that no list here names (src/shared/instance.ts, `allowListOnly`). Those are strangers' here.
     if (catalog.policy.allowListOnly) {
       const own = new Map<string, Entry>();
       for (const e of [...savedEntries(saved, catalog), ...catalog.entries]) if (!own.has(e.id) && catalog.permits(e.id, e.world)) own.set(e.id, e);
-      return { known: [...own.values()], strangers: [], listedOnly: true };
+      return { known: [...own.values()], strangers: poolCatalog.unlisted.filter((u) => !own.has(u.id)), listedOnly: true };
     }
-    poolCatalog ??= makeCatalog(cyberPool);
     const follows = new Set(keptFollows(signedInKey));
     const known = new Map<string, Entry>();
     for (const e of [...savedEntries(saved, catalog), ...catalog.entries, ...poolCatalog.entries, ...poolCatalog.unlisted.filter((u) => follows.has(u.event.pubkey))]) if (!known.has(e.id)) known.set(e.id, e);
@@ -2182,17 +2209,19 @@ async function start(): Promise<void> {
   // The Feed (src/shared/feed.ts): the worlds there are to show, in one of its three sorts. Lists that name these
   // worlds are asked for by world, never by person, and only the ones by people they follow are counted.
   let friendLists: NostrEvent[] = [];
-  const cyberFeed = async (sort: FeedSort): Promise<{ entry: Entry; why: string }[]> => {
-    const { known } = cyberWorlds();
+  const cyberFeed = async (sort: FeedSort, withStrangers: boolean): Promise<{ entry: Entry; why: string; stranger: boolean }[]> => {
+    const { known, strangers } = cyberWorlds();
     const tastes = loadTastes();
-    const byId = new Map(known.map((e) => [e.id, e]));
+    const theirs = new Set(withStrangers ? strangers.map((e) => e.id) : []);
+    const all = [...known, ...(withStrangers ? strangers : [])];
+    const byId = new Map(all.map((e) => [e.id, e]));
     const ranked = await rankFeed(
-      known.map((e) => ({ id: e.id, createdAt: e.world.createdAt, topics: e.world.topics, url: e.world.url, pubkey: e.event.pubkey })),
+      all.map((e) => ({ id: e.id, createdAt: e.world.createdAt, topics: e.world.topics, url: e.world.url, pubkey: e.event.pubkey })),
       sort,
       { like: tastes.like, dislike: tastes.dislike, savedTopics: savedEntries(saved, catalog).flatMap((e) => e.world.topics), follows: keptFollows(signedInKey), lists: friendLists, ratings: ratingEvents, tallies },
       Math.floor(Date.now() / 1000),
     );
-    return ranked.flatMap((r) => (byId.has(r.id) ? [{ entry: byId.get(r.id)!, why: r.why }] : []));
+    return ranked.flatMap((r) => (byId.has(r.id) ? [{ entry: byId.get(r.id)!, why: r.why, stranger: theirs.has(r.id) }] : []));
   };
   const askFriendLists = async () => {
     if (!keptFollows(signedInKey).length) return;
@@ -2261,16 +2290,18 @@ async function start(): Promise<void> {
           standing.push(made);
           clickables.push(made);
           cyberClicks.push(made);
+          return () => {
+            for (const list of [standing, cyberClicks]) if (list.includes(made)) list.splice(list.indexOf(made), 1);
+            clickables = clickables.filter((x) => x !== made);
+          };
         },
-        showPicture: (d) => void attachPreview(d),
-        vouch: async (d) => {
-          const result = await verifyWorld(d.entry.id, d.entry.world).catch(() => null);
-          const material = d.plate.material as THREE.MeshBasicMaterial;
-          material.map?.dispose();
-          material.map = plateTexture(d.entry, device, ratingMark(tallies.get(d.entry.id)));
-          material.needsUpdate = true;
-          return result?.state === "verified";
+        showPicture: (d, asked) => void attachPreview(d, asked ? "asked" : "chosen"),
+        vouchedNow: (entry) => {
+          const kept = cachedVerification(entry.id, entry.world.createdAt);
+          return kept ? kept.state === "verified" : null;
         },
+        askVouch: async (entry) => (await verifyWorld(entry.id, entry.world).catch(() => null))?.state === "verified",
+        wantPool: () => void askPool(),
         worlds: cyberWorlds,
         feed: cyberFeed,
         saved: cyberSaved,
@@ -2287,17 +2318,10 @@ async function start(): Promise<void> {
       // What the people they follow have made public about these worlds: their lists, asked for by world.
       void askFriendLists();
       // The pool is asked for again when it is older than an hour: one broad question, the same whatever they search.
-      // Not on a copy that shows only its operator's list: nothing the pool brought could be shown.
-      if (!catalog.policy.allowListOnly && poolStale(kept, Date.now())) {
-        void queryRelays(settings.relays, { ...POOL_FILTER, kinds: [...POOL_FILTER.kinds] }, 6000)
-          .then(async (res) => {
-            cyberPool = tidyPool([...res.events, ...cyberPool]);
-            poolCatalog = null;
-            await storePool({ at: Date.now(), events: cyberPool });
-            if (cyber) await cyber.search();
-          })
-          .catch(() => {});
-      }
+      cyberPoolAt = kept.at;
+      // On a copy that shows only its operator's list, only once they ask for strangers' worlds: until then nothing
+      // the pool brought could be shown.
+      if (!catalog.policy.allowListOnly || strangersOn()) void askPool();
     } finally {
       cyberGoing = false;
     }

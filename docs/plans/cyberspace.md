@@ -208,6 +208,18 @@ By the orchestrator, 2026-12-02, with the plan and the mock put to the owner:
 6. **The kit's halls** are the builder's `createDoorHall`, with a feeder that hands pages, `next` as the cursor.
    BitPortal's sources are shaped so they can be handed to it later.
 
+**Strangers on a copy that shows only its operator's list** (the owner, through the orchestrator, 2026-12-02: "yes
+go with your recommendations"). Cyberspace's "Include worlds from strangers" switch, and only it, reaches past this
+copy's allow list:
+
+- **Off** (as it starts, kept on the device): nothing changes. The worlds this copy lists, and the pool's broad
+  question isn't asked.
+- **On:** the pool's broad question is asked. Strangers' worlds join the search and the Feed, but only those whose own
+  site vouches for the announcement, and never one marked for adults. A stranger's place in an arm stands as an
+  unlit, nameless arch until the visitor comes within a few doors' walk; then its site is asked (the answer is kept a
+  day). Vouched, its door stands there; not, it is never shown. A stranger's picture is held until "See where it leads".
+- The room, the shell and every page outside Cyberspace keep `allowListOnly` exactly as before.
+
 ## It must not
 
 - Send what anyone types, finds, looks at, lingers by or walks past to anyone: the pool's question is the same whatever

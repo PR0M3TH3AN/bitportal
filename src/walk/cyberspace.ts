@@ -63,21 +63,28 @@ export interface CyberspaceDeps<D extends CyberDoor> {
   /** Take doors away again, from the room's list too. */
   dropDoors(doors: D[]): void;
   /** Something to point at and select, as the room's own are. */
-  addClickable(c: { mesh: THREE.Mesh; say: string; act(): void }): void;
+  /** Something to point at and select, as the room's own are. Returns what takes it away again. */
+  addClickable(c: { mesh: THREE.Mesh; say: string; act(): void }): () => void;
   /** Show a door's picture, where one may be shown without asking: only for a door of the visitor's own lists and follows. */
-  showPicture(door: D): void;
-  /** Ask a stranger's site whether it vouches for its announcement (kept a day), and draw its plate again. */
-  vouch(door: D): Promise<boolean>;
+  /** Show a door's picture: one of their own lists' and follows' at once; a stranger's only when they asked (`asked`). */
+  showPicture(door: D, asked?: boolean): void;
+  /** What is kept of a stranger's site's answer (a day): vouched, didn't, or null where it hasn't been asked. */
+  vouchedNow(entry: Entry): boolean | null;
+  /** Ask a stranger's site whether it vouches for its announcement. The answer is kept a day. */
+  askVouch(entry: Entry): Promise<boolean>;
+  /** They asked for strangers' worlds: the pool's broad question, if what is kept is old. */
+  wantPool(): void;
   /**
    * What the Saved Doors arm holds, in stretches, in order: their saved places in their wall's order, then each list
    * they follow. Where they have saved nothing and follow no list, the curator's list, with `hint` saying how to save.
    */
   saved(): { stretches: { title: string; entries: Entry[] }[]; hint: string };
   /** The Feed, in one of its sorts: each world with why it is there. */
-  feed(sort: FeedSort): Promise<{ entry: Entry; why: string }[]>;
+  feed(sort: FeedSort, withStrangers: boolean): Promise<{ entry: Entry; why: string; stranger: boolean }[]>;
   /**
    * The worlds there are to search, now: their own (lists, follows, curator) and strangers', as this copy permits.
-   * `listedOnly` where this copy shows only the worlds its operator lists: then there are no strangers' to include.
+   * `listedOnly` where this copy shows only the worlds its operator lists: the visitor's own are those, and strangers'
+   * (anyone else's) come only with the panel's switch on, and only where their own site vouches for them.
    */
   worlds(): { known: Entry[]; strangers: Entry[]; listedOnly: boolean };
   isSaved(id: string): boolean;
@@ -102,7 +109,7 @@ export interface Cyberspace {
   /** The room's doors and clickables were laid out again: put this place's back. */
   reattach(): void;
   /** For trials: what the panel says and what the arm shows. */
-  readonly state: { query: string; topic: string; strangers: boolean; found: number; shown: string[]; took: number; searched: number; pool: number; sort: FeedSort; feed: string[]; feedWhy: string[]; saved: string[]; savedStretches: string[]; savedHint: string };
+  readonly state: { query: string; topic: string; strangers: boolean; found: number; shown: string[]; took: number; searched: number; pool: number; sort: FeedSort; feed: string[]; feedWhy: string[]; saved: string[]; savedStretches: string[]; savedHint: string; arches: number; archesFor: string[]; strangersShown: string[]; strangersLeftOut: number; pictures: string[] };
   search(): Promise<void>;
   /** Rank the Feed again: what it weighs has changed (a friend's list arrived, a rating). */
   refreshFeed(): Promise<void>;
@@ -201,10 +208,8 @@ export function createCyberspace<D extends CyberDoor>(deps: CyberspaceDeps<D>): 
   group.add(back);
 
   // ---- The panel, at the crossing, facing the way in.
-  const state = { query: "", topic: "", strangers: strangersOn(), found: 0, shown: [] as string[], took: 0, searched: 0, pool: 0, sort: "tags" as FeedSort, feed: [] as string[], feedWhy: [] as string[], saved: [] as string[], savedStretches: [] as string[], savedHint: "" };
+  const state = { query: "", topic: "", strangers: strangersOn(), found: 0, shown: [] as string[], took: 0, searched: 0, pool: 0, sort: "tags" as FeedSort, feed: [] as string[], feedWhy: [] as string[], saved: [] as string[], savedStretches: [] as string[], savedHint: "", arches: 0, archesFor: [] as string[], strangersShown: [] as string[], strangersLeftOut: 0, pictures: [] as string[] };
   let typing = false;
-  // On a copy that shows only its operator's listed worlds, there are no strangers' to include, and the switch says so.
-  let listedOnly = deps.worlds().listedOnly;
   let status = "Type to search, or walk on: every world there is to show is this way.";
   const PW = 1024;
   const PH = 640;
@@ -284,7 +289,7 @@ export function createCyberspace<D extends CyberDoor>(deps: CyberspaceDeps<D>): 
     x.strokeRect(sx, sy, sw, sh);
     x.fillStyle = state.strangers ? "#ffb65c" : "#9fb4c8";
     x.font = "400 38px system-ui, sans-serif";
-    x.fillText(listedOnly ? "This copy shows only worlds its operator lists" : `Include worlds from strangers: ${state.strangers ? "on" : "off"}`, sx + 24, sy + sh / 2);
+    x.fillText(`Include worlds from strangers: ${state.strangers ? "on" : "off"}`, sx + 24, sy + sh / 2);
     map.needsUpdate = true;
   };
 
@@ -339,33 +344,115 @@ export function createCyberspace<D extends CyberDoor>(deps: CyberspaceDeps<D>): 
     input.focus({ preventScroll: true });
   };
 
+  // ---- A stranger's place in an arm. Nothing of it is shown until its own site has vouched for it: it stands as an
+  // unlit, nameless arch, and its site is asked only as the visitor comes within a few doors' walk (never sooner:
+  // that would show their address to a site they never chose). Vouched, its door stands there, its picture held until
+  // they ask ("See where it leads"). Not vouched, the arch goes, and nothing of it was ever shown.
+  type Spot = { parent: THREE.Object3D; x: number; z: number; rotationY: number };
+  interface Pending { entry: Entry; why: string; at: Spot; arch: THREE.Group; asked: boolean; arm: "search" | "feed"; run: number; into(d: D): void }
+  let pending: Pending[] = [];
+  const runs = { search: 0, feed: 0 };
+  const tagsOf = new Map<D, () => void>();
+  const putAway = (o: THREE.Object3D) => {
+    o.parent?.remove(o);
+    o.traverse((x) => {
+      const m = (x as THREE.Mesh).material as (THREE.Material & { map?: THREE.Texture | null }) | undefined;
+      (x as THREE.Mesh).geometry?.dispose?.();
+      if (m && !Array.isArray(m)) {
+        m.map?.dispose();
+        m.dispose();
+      }
+    });
+  };
+  const dropArm = (arm: "search" | "feed", doors: D[]) => {
+    deps.dropDoors(doors);
+    for (const d of doors) {
+      tagsOf.get(d)?.();
+      tagsOf.delete(d);
+    }
+    for (const p of pending.filter((x) => x.arm === arm)) putAway(p.arch);
+    pending = pending.filter((x) => x.arm !== arm);
+    runs[arm]++;
+    state.arches = pending.length;
+    state.archesFor = pending.map((x) => x.entry.world.title);
+  };
+  const unlitArch = (at: Spot): THREE.Group => {
+    const g = new THREE.Group();
+    g.position.set(at.x, 0, at.z);
+    g.rotation.y = at.rotationY;
+    const pts: [number, number, number][] = [[-0.7, 0, 0], [-0.7, 1.7, 0]];
+    for (let i = 0; i <= 20; i++) {
+      const a = Math.PI - (i / 20) * Math.PI;
+      pts.push([Math.cos(a) * 0.7, 1.7 + Math.sin(a) * 0.7, 0]);
+    }
+    pts.push([0.7, 0, 0]);
+    g.add(lineOf(pts, DIM, 0.6));
+    at.parent.add(g);
+    return g;
+  };
+  const strangerDoor = (entry: Entry, why: string, at: Spot): D => {
+    const door = deps.makeDoor(entry, `From a stranger. Its own site vouches for it.${why ? ` ${why}` : ""}`, deps.isSaved(entry.id), at);
+    // Its picture is held until they ask for it.
+    const tag = card(["See where it leads"], "#ffb65c", 720, 120, 54);
+    tag.scale.setScalar(0.32);
+    tag.position.set(0, 0.45, 0.32);
+    tag.name = `cyberspace-see:${entry.id}`;
+    door.group.add(tag);
+    const remove = deps.addClickable({
+      mesh: tag,
+      say: `See where ${entry.world.title} leads: its picture, from its own site`,
+      act: () => {
+        deps.showPicture(door, true);
+        state.pictures = [...state.pictures, entry.world.title];
+        tag.visible = false;
+      },
+    });
+    tagsOf.set(door, remove);
+    state.strangersShown = [...state.strangersShown, entry.world.title];
+    return door;
+  };
+  /** Stand a stranger's world at a place in an arm: its door where its site is known to vouch, an unlit arch where it hasn't been asked, nothing where it didn't. */
+  const placeStranger = (arm: "search" | "feed", entry: Entry, why: string, at: Spot, into: (d: D) => void) => {
+    const known = deps.vouchedNow(entry);
+    if (known === false) {
+      state.strangersLeftOut++;
+      return;
+    }
+    if (known === true) return into(strangerDoor(entry, why, at));
+    pending.push({ entry, why, at, arch: unlitArch(at), asked: false, arm, run: runs[arm], into });
+    state.arches = pending.length;
+    state.archesFor = pending.map((x) => x.entry.world.title);
+  };
+
   // ---- The search arm: a fixed stretch of the first page of what was found.
   let shown: D[] = [];
   const arm = new THREE.Group();
   group.add(arm);
   let found: Searched[] = [];
-  const checked = new Set<string>();
   const stand = async () => {
-    deps.dropDoors(shown);
+    dropArm("search", shown);
     for (const d of shown) arm.remove(d.group);
     shown = [];
     const page = await pagesOf(found).next(null);
+    const into = (d: D) => {
+      shown.push(d);
+      state.shown = shown.map((x) => x.entry.world.title);
+    };
     page.doors.forEach((s, i) => {
       const side = i % 2 === 0 ? -1 : 1;
-      const z = -(FIRST + Math.floor(i / 2) * GAP);
-      const door = deps.makeDoor(s.entry, s.why, deps.isSaved(s.entry.id), { parent: arm, x: side * HALF, z, rotationY: side < 0 ? Math.PI / 2 : -Math.PI / 2 });
-      shown.push(door);
-      // A stranger's picture is held until they ask: only their own lists' and follows' doors show one.
-      if (!s.stranger) deps.showPicture(door);
+      const at = { parent: arm, x: side * HALF, z: -(FIRST + Math.floor(i / 2) * GAP), rotationY: side < 0 ? Math.PI / 2 : -Math.PI / 2 };
+      if (s.stranger) return placeStranger("search", s.entry, "", at, into);
+      const door = deps.makeDoor(s.entry, s.why, deps.isSaved(s.entry.id), at);
+      into(door);
+      deps.showPicture(door);
     });
     state.shown = shown.map((d) => d.entry.world.title);
   };
   const runSearch = async () => {
-    const { known, strangers, listedOnly: only } = deps.worlds();
-    listedOnly = only;
+    const { known, strangers } = deps.worlds();
     state.pool = known.length + strangers.length;
     const t0 = performance.now();
-    found = search({ query: state.query, topic: state.topic, known, strangers, includeStrangers: state.strangers && !listedOnly });
+    found = search({ query: state.query, topic: state.topic, known, strangers, includeStrangers: state.strangers });
     state.took = performance.now() - t0;
     state.searched++;
     state.found = found.length;
@@ -373,7 +460,7 @@ export function createCyberspace<D extends CyberDoor>(deps: CyberspaceDeps<D>): 
     status =
       found.length === 0
         ? state.query || state.topic
-          ? `Nothing found${state.strangers || listedOnly ? "" : " among your own. Strangers' worlds are off"}.`
+          ? `Nothing found${state.strangers ? "" : " among your own. Strangers' worlds are off"}.`
           : "No worlds to show yet."
         : `${found.length} found. Walk on: they are beyond this panel${more ? `, the first ${PAGE_DOORS}` : ""}.`;
     draw();
@@ -440,17 +527,23 @@ export function createCyberspace<D extends CyberDoor>(deps: CyberspaceDeps<D>): 
   let feedRun = 0;
   const standFeed = async () => {
     const run = ++feedRun;
-    const ranked = await deps.feed(state.sort);
+    const ranked = await deps.feed(state.sort, state.strangers);
     if (run !== feedRun) return;
-    deps.dropDoors(fed);
+    dropArm("feed", fed);
     for (const d of fed) feedArm.remove(d.group);
     fed = [];
     const page = await pagesOf(ranked).next(null);
+    const into = (d: D) => {
+      fed.push(d);
+      state.feed = fed.map((x) => x.entry.world.title);
+      state.feedWhy = fed.map((x) => x.why);
+    };
     page.doors.forEach((r, i) => {
       const side = i % 2 === 0 ? -1 : 1;
-      const x = FIRST + Math.floor(i / 2) * GAP;
-      const door = deps.makeDoor(r.entry, r.why, deps.isSaved(r.entry.id), { parent: feedArm, x, z: side * HALF, rotationY: side < 0 ? 0 : Math.PI });
-      fed.push(door);
+      const at = { parent: feedArm, x: FIRST + Math.floor(i / 2) * GAP, z: side * HALF, rotationY: side < 0 ? 0 : Math.PI };
+      if (r.stranger) return placeStranger("feed", r.entry, r.why, at, into);
+      const door = deps.makeDoor(r.entry, r.why, deps.isSaved(r.entry.id), at);
+      into(door);
       deps.showPicture(door);
     });
     state.feed = fed.map((d) => d.entry.world.title);
@@ -580,18 +673,19 @@ export function createCyberspace<D extends CyberDoor>(deps: CyberspaceDeps<D>): 
       mesh: hitOf("strangers"),
       say: "Include worlds from strangers, or leave them out",
       act: () => {
-        if (listedOnly) return deps.say("This copy of BitPortal shows only the worlds its operator lists.\nThere are no strangers' worlds to include here.");
         state.strangers = !state.strangers;
         setStrangers(state.strangers);
-        deps.say(state.strangers ? "Worlds from strangers are included. Their sites are asked whether they vouch for them only as you walk near." : "Worlds from strangers are left out.");
+        if (state.strangers) deps.wantPool();
+        deps.say(state.strangers ? "Worlds from strangers are included, where their own site vouches for them.\nA site is asked only as you walk near its door." : "Worlds from strangers are left out.");
         void runSearch();
+        void standFeed();
       },
     },
     { mesh: backHit, say: "Back to your room", act: () => deps.leave() },
     ...sortHits,
   ];
   // The panel's parts are pressed as the room's own things are, and stay so while the room's walls are laid out again.
-  for (const c of clickables) deps.addClickable(c);
+  for (const c of clickables) void deps.addClickable(c);
   /** The room laid its doors out again, which takes these off its list: stand them up again. */
   const reattach = () => {
     void stand();
@@ -638,14 +732,25 @@ export function createCyberspace<D extends CyberDoor>(deps: CyberspaceDeps<D>): 
       return best;
     },
     update: (eye) => {
-      // A stranger's door, near: its site is asked whether it vouches for it, once, and the answer kept a day.
-      for (const d of shown) {
-        if (checked.has(d.entry.id) || !found.find((s) => s.entry.id === d.entry.id)?.stranger) continue;
-        d.group.getWorldPosition(local);
-        if (Math.hypot(local.x - eye.x, local.z - eye.z) > VOUCH_NEAR) continue;
-        checked.add(d.entry.id);
-        void deps.vouch(d).then((ok) => {
-          d.why = ok ? "From someone you don't follow. Its site vouches for it" : "From someone you don't follow. Its site doesn't vouch for it";
+      // A stranger's arch, near: its site is asked, once, and the answer kept a day. Vouched, its door stands there;
+      // not, the arch goes. An arm laid out again since asking takes no answer from before.
+      for (const p of pending) {
+        if (p.asked) continue;
+        // An answer already kept (the same world in the other arm, asked a moment ago) is used at once, asking nothing.
+        const kept = deps.vouchedNow(p.entry);
+        if (kept === null) {
+          p.arch.getWorldPosition(local);
+          if (Math.hypot(local.x - eye.x, local.z - eye.z) > VOUCH_NEAR) continue;
+        }
+        p.asked = true;
+        void (kept === null ? deps.askVouch(p.entry) : Promise.resolve(kept)).then((ok) => {
+          if (runs[p.arm] !== p.run || !pending.includes(p)) return;
+          putAway(p.arch);
+          pending = pending.filter((x) => x !== p);
+          state.arches = pending.length;
+          state.archesFor = pending.map((x) => x.entry.world.title);
+          if (ok) p.into(strangerDoor(p.entry, p.why, p.at));
+          else state.strangersLeftOut++;
         });
       }
       // Walked into the way back: back to the room.
@@ -658,7 +763,9 @@ export function createCyberspace<D extends CyberDoor>(deps: CyberspaceDeps<D>): 
     refreshFeed: standFeed,
     dispose: () => {
       // The doors are the room's: taken away by the room, before anything of this place is put away.
-      deps.dropDoors([...shown, ...fed, ...kept]);
+      dropArm("search", shown);
+      dropArm("feed", fed);
+      deps.dropDoors(kept);
       for (const d of shown) arm.remove(d.group);
       for (const d of fed) feedArm.remove(d.group);
       clearLabels();

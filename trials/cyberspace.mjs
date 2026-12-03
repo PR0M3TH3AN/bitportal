@@ -3,11 +3,13 @@
 //   - the doorway in the room, pressed, leads into Cyberspace; with nothing typed, the arm shows worlds to walk to;
 //   - the box, pressed, takes the keys: typing doesn't walk the visitor; Enter searches; what is found is the
 //     visitor's own (lists, curator), and a stranger's world that matches is left out;
-//   - this copy shows only the worlds its operator lists (src/shared/instance.ts, `allowListOnly`): the strangers
-//     switch includes nothing here and says so, and the pool's broad question isn't asked, since nothing it brought
-//     could be shown (on a copy that shows more, src/shared/cyberspace.ts's tests hold the switch and the pool);
-//   - no stranger's site is asked anything, and nothing typed reaches a relay: no word, tag or relay search in any
-//     question asked;
+//   - this copy shows only the worlds its operator lists (src/shared/instance.ts, `allowListOnly`). Cyberspace's
+//     strangers switch, and only it, reaches past that (the owner, 2026-12-02): off, nothing changes and the pool's
+//     broad question isn't asked; on, the pool is asked for, and a stranger's world that matches stands as an unlit
+//     arch, nothing of it shown, until the visitor walks near and its own site is asked: vouched, its door stands
+//     (its picture held until "See where it leads" is pressed); not, it is never shown. A world marked for adults is
+//     never shown, not even as an arch, and its site is never asked. No site is asked while the visitor is away;
+//   - nothing typed reaches a relay: no word, tag or relay search in any question asked;
 //   - how long a search takes over a full pool of 500, with the CPU slowed four times (about a mid phone);
 //   - the way back, pressed, is the room again.
 //
@@ -41,21 +43,26 @@ const check = (name, ok, got) => {
 
 // The pool: 500 announcements by 100 strangers, a handful about gardens.
 const T = Math.floor(Date.now() / 1000) - 3600;
+const ADULT = "Garden of Grown-ups";
 const keys = Array.from({ length: 100 }, (_, i) => new Uint8Array(32).fill(0).map((_, j) => (j === 0 ? 1 + i : j === 31 ? 7 : 3)));
 const POOL = Array.from({ length: 500 }, (_, i) =>
   core.finalizeEvent(
     core.buildWorldEvent({
       d: `w${i}`,
-      title: i === 7 ? "Garden Maze" : i === 8 ? "Neon Gardens of the Deep" : `Stranger's world ${i}`,
+      title: i === 7 ? "Garden Maze" : i === 8 ? "Neon Gardens of the Deep" : i === 9 ? ADULT : `Stranger's world ${i}`,
       summary: i % 50 === 3 ? "Paths between hedges." : "Somewhere to walk about in.",
       url: `https://w${i}.example/`,
-      topics: ["walk", `t${i % 20}`, ...(i === 7 || i === 8 ? ["garden"] : [])],
+      topics: ["walk", `t${i % 20}`, ...(i === 7 || i === 8 || i === 9 ? ["garden"] : [])],
+      ...(i === 9 ? { audience: "adult" } : {}),
       createdAt: T - i * 60,
     }),
     keys[i % keys.length],
   ),
 );
 const STRANGER_GARDENS = ["Garden Maze", "Neon Gardens of the Deep"];
+// Garden Maze's site vouches for it; Neon Gardens' site doesn't (it has no manifest); and the grown-ups' garden, whose
+// site would vouch, is for adults.
+const VOUCHED = 7;
 
 const browser = await pw.chromium.launch({ channel: "chrome", headless: true, args: ["--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist"] });
 try {
@@ -76,9 +83,22 @@ try {
     }),
   );
   const elsewhere = [];
+  // A stranger's site, stood in: what it is asked is kept. Garden Maze's and the grown-ups' answer with a manifest
+  // that vouches for their announcement; every other has none.
+  const strangerAsked = [];
+  const manifestFor = (i) => ({ schema: "nswp/manifest/0.3", listing: "allow", publishers: { [POOL[i].pubkey]: { worlds: [`w${i}`] } }, worlds: { [`w${i}`]: { entry: { url: `https://w${i}.example/`, modes: ["inline-3d"] }, entry_points: [], capabilities: [] } }, relays: [] });
+  await ctx.route(/^https:\/\/w\d+\.example\//, (route) => {
+    const url = new URL(route.request().url());
+    strangerAsked.push(url.href);
+    const i = Number(url.hostname.slice(1, url.hostname.indexOf(".")));
+    const cors = { "access-control-allow-origin": "*" };
+    if (url.pathname === "/.well-known/nswp.json" && (i === VOUCHED || i === 9)) return route.fulfill({ status: 200, contentType: "application/json", headers: cors, body: JSON.stringify(manifestFor(i)) });
+    return route.fulfill({ status: 404, contentType: "text/plain", headers: cors, body: "" });
+  });
   await ctx.route("**/*", (route) => {
     const url = new URL(route.request().url());
     if (url.protocol === "data:" || url.protocol === "blob:") return route.continue();
+    if (/^w\d+\.example$/.test(url.hostname)) return route.fallback();
     if (url.origin === "https://bitlogin.network") return route.fulfill({ status: 200, contentType: "text/html", body: "<!doctype html><title>stand-in</title>" });
     if (url.origin !== PORTAL) {
       elsewhere.push(url.href);
@@ -172,18 +192,39 @@ try {
   const own = searched?.shown ?? [];
   check("what is found is the visitor's own: a stranger's world that matches is left out", !!searched && !own.some((t) => STRANGER_GARDENS.includes(t)), { shown: own, found: searched?.found });
 
-  // ---- Strangers: this copy shows only its operator's list, so there are none to include, and the switch says so.
-  const manifestsBefore = elsewhere.filter((u) => /\.example\//.test(u)).length;
+  // ---- Strangers. Off (as it starts): the pool's broad question isn't asked on this copy, and nothing changes.
+  const poolsAsked = () => asked.filter((f) => !f.authors && !f.ids && !f["#d"] && f.kinds?.length === 1 && f.kinds[0] === 37300 && f.limit === 500);
+  check("with the strangers switch off, as it starts, the pool's broad question isn't asked on this copy", poolsAsked().length === 0, poolsAsked().slice(0, 2));
+  // On, by a real press: kept on the device, and the pool's one broad question asked.
+  const strangerAskedBefore = strangerAsked.length;
   await press("cyberspace-strangers");
-  await page.waitForTimeout(800);
-  const afterSwitch = await cyber();
+  const on = await until(async () => { const c = await cyber(); return c?.strangers && c.archesFor?.length ? c : null; }, 20000);
   const keptSwitch = await ev(() => localStorage.getItem("bitportal:cyberspace-strangers"));
-  const said = await ev(() => window.__bitportalTest.state.said ?? null);
-  seen["the switch, pressed, on this copy"] = said;
-  check("on a copy that shows only its operator's list, the strangers switch includes nothing, and isn't turned on", !!afterSwitch && !afterSwitch.strangers && !afterSwitch.shown.some((t) => STRANGER_GARDENS.includes(t)) && keptSwitch === null, { afterSwitch, keptSwitch });
+  check("Include worlds from strangers, pressed: on, kept on this device, and the pool's one broad question asked", !!on && keptSwitch === "1" && poolsAsked().length >= 1 && poolsAsked().every((f) => JSON.stringify(Object.keys(f).sort()) === JSON.stringify(["kinds", "limit"])), { on: !!on, keptSwitch, pools: poolsAsked().slice(0, 2) });
+  check("on, a stranger's world that matches stands as an unlit arch, nothing of it shown, until its site vouches", !!on && STRANGER_GARDENS.every((t) => on.archesFor.includes(t)) && !on.shown.some((t) => STRANGER_GARDENS.includes(t)), on && { archesFor: on.archesFor, shown: on.shown });
+  check("a world marked for adults is left out with the switch on: not even an arch", !!on && !on.archesFor.includes(ADULT) && !on.shown.includes(ADULT), on && { archesFor: on.archesFor, shown: on.shown });
   await page.waitForTimeout(1500);
-  const manifestsAfter = elsewhere.filter((u) => /\.example\//.test(u)).length;
-  check("no stranger's site is asked anything while the visitor stands at the panel, away from its door", manifestsAfter === manifestsBefore, elsewhere.slice(-5));
+  check("no stranger's site is asked anything while the visitor stands at the panel, away from its door", strangerAsked.length === strangerAskedBefore, strangerAsked.slice(-5));
+  // Walked near the search arm's first doors (a stand-in move to where the keys would take them): their sites are
+  // asked. Garden Maze's vouches: its door stands. Neon Gardens' doesn't: it is never shown.
+  await ev(() => window.__bitportalTest.teleport(0, 600 - 2.5));
+  const decided = await until(async () => { const c = await cyber(); return c && c.shown.includes("Garden Maze") && !c.archesFor.some((t) => STRANGER_GARDENS.includes(t)) ? c : null; }, 15000);
+  seen["sites asked, walking near"] = strangerAsked.slice(strangerAskedBefore).map((u) => new URL(u).hostname);
+  check("walked near: the vouched stranger's door stands; the one whose site doesn't vouch is never shown", !!decided && decided.shown.includes("Garden Maze") && !decided.shown.includes("Neon Gardens of the Deep") && decided.strangersLeftOut >= 1, decided && { shown: decided.shown, leftOut: decided.strangersLeftOut, archesFor: decided.archesFor });
+  const askedHosts = strangerAsked.slice(strangerAskedBefore).map((u) => new URL(u));
+  check("only sites of strangers' arches near the visitor were asked, only for their manifest, and never the adults' world's", askedHosts.length >= 2 && askedHosts.every((u) => u.pathname === "/.well-known/nswp.json") && !askedHosts.some((u) => u.hostname === "w9.example") && askedHosts.some((u) => u.hostname === "w7.example") && askedHosts.some((u) => u.hostname === "w8.example"), askedHosts.map((u) => u.href));
+  // Its picture is held until "See where it leads" is pressed (a real press on the tag at its door).
+  const mazeId = `37300:${POOL[VOUCHED].pubkey}:w${VOUCHED}`;
+  await turnTo(`cyberspace-see:${mazeId}`);
+  await press(`cyberspace-see:${mazeId}`);
+  const looked = await until(async () => { const c = await cyber(); return c?.pictures?.includes("Garden Maze") ? c : null; }, 6000);
+  check("See where it leads, pressed at the stranger's door: its picture is asked for then, and not before", !!looked, (await cyber())?.pictures);
+  // Off again, from the spawn, as a visitor arriving would press it: back as it was, their own only.
+  await ev(() => window.__bitportalTest.teleport(0, 608));
+  await turnTo("cyberspace-panel");
+  await press("cyberspace-strangers");
+  const off = await until(async () => { const c = await cyber(); return c && !c.strangers && !c.shown.some((t) => STRANGER_GARDENS.includes(t)) && c.archesFor.length === 0 ? c : null; }, 10000);
+  check("off again: strangers' doors and arches are gone, and the switch is kept off", !!off && (await ev(() => localStorage.getItem("bitportal:cyberspace-strangers"))) === null, off && { shown: off.shown, arches: off.archesFor });
 
   // ---- What the place is called, and what it says: "Cyberspace", once.
   const title = await ev(() => window.__bitportalTest.controls?.view?.().title ?? null);
@@ -249,11 +290,8 @@ try {
 
   // ---- Nothing typed reached a relay.
   const leaks = asked.filter((f) => JSON.stringify(f).toLowerCase().includes("garden") || "search" in f || "#t" in f);
-  const pools = asked.filter((f) => !f.authors && !f.ids && !f["#d"] && f.kinds?.length === 1 && f.kinds[0] === 37300);
   seen["questions asked of the relays"] = asked.length;
   check("nothing typed reached a relay: no word, no tag and no relay search in any question", leaks.length === 0, leaks.slice(0, 3));
-  // On this copy the pool isn't asked for at all: nothing it brought could be shown.
-  check("on a copy that shows only its operator's list, the pool's broad question isn't asked", pools.filter((f) => f.limit === 500).length === 0, pools.slice(0, 3));
 
 
   // ---- Back to the room, by the way back: a real press.
