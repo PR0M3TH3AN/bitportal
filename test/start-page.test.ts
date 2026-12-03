@@ -43,3 +43,14 @@ describe("how to make a world, the kit's docs/start.md as a page (landing-02)", 
     expect(await read("src/landing/index.html")).toContain('<a id="get-started" class="button" href="/start/">How to make a world</a>');
   });
 });
+
+describe("the landing's and the lobby's top actions (the owner, 2026-12-02)", () => {
+  it("have no Your look: that is done in the game ('That should be something the user can only do in game')", async () => {
+    const landing = await read("src/landing/index.html");
+    expect(landing).not.toContain('href="/look/"');
+    expect(landing).toContain('<span class="top-actions"><button id="jump-button" class="button" type="button">Your doors</button><a id="account-link" class="button" href="/walk/#you">Sign in</a></span>');
+    const lobby = await read("src/lobby/index.html");
+    expect(lobby).not.toContain('href="/look/"');
+    expect(lobby).toContain('<span class="top-actions"><button id="jump-button" class="button" type="button">Your doors</button><a id="account-link" class="button" href="/walk/#you">Sign in</a><button id="open-settings" class="button" type="button">Settings</button></span>');
+  });
+});

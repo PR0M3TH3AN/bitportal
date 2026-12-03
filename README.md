@@ -42,10 +42,12 @@ lobby or a world would need to agree with it on is in
 - **Your doors.** Save a door and it is yours: first on the list, on your own
   wall in the room, and one press away from any page under **Your doors**.
   Saved places are kept on this device and are never published.
-- **Your look** (`/look/`) is how other people see you when you share a room:
-  a figure built from a few parts and colours, with a mark that is yours. It is
-  kept on this device. The page before each world asks whether to go as
-  yourself or plain.
+- **Your look** is how other people see you when you share a room: a figure
+  built from a few parts and colours, with a mark that is yours. It is kept on
+  this device, and changed in the game: "Change how you look" in the room's
+  menu, or any world's (the landing and the lobby have no button for it since 2026-12-02, the
+  owner: "That should be something the user can only do in game"). The page
+  before each world asks whether to go as yourself or plain.
 - **The room** (`/walk/`) is where you start when you would rather stand
   somewhere than read a list, on a screen or in a VR headset. Your doors are
   on the wall ahead, each in a place it keeps. Suggested doors are on the wall
@@ -262,7 +264,9 @@ or send you anywhere by name.
 look": every colour and part, each stepping through its list, and "Surprise
 me". Your own figure stands in the room and changes as you do. It is the
 same menu on a phone, at a desk and on a headset's wrist. The page at
-`/look/` still does the same with a colour picker.
+`/look/` still does the same with a colour picker, for now: the landing and the
+lobby no longer link to it (the account page and the Airlock still offer "Make
+a look" there), and it retires once "Your look" is in the kit's game menu.
 
 Every world's menu has "Change how you look" too. It brings you here by the
 crossing's room, with the menu already open on your look, and "Back" (the
