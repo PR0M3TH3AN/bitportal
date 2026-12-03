@@ -15,7 +15,7 @@
  * (`accessEnforce`): no recipe can leave it out. How each list read is the operator's to see, and nobody else's.
  */
 import { createBitFeed, createRegistry, providers } from "bitfeed";
-import { accessEnforce, listFilters, registerAccessProviders, resolveAccess, withAccess, type AccessListStatus, type AccessSnapshot } from "bitfeed/access";
+import { accessEnforce, listFilters, registerAccessProviders, resolveAccess, withAccess, type ListStatus as AccessListStatus, type AccessSnapshot } from "bitfeed/access";
 import { getTagValue, verifyEvent, type NostrEvent } from "@nswp/core";
 import bundleJson from "../starter/starter-set.json";
 import type { StarterBundle } from "./catalog.js";

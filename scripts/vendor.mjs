@@ -133,7 +133,8 @@ if (take("bitfeed", "bitfeed")) {
   rmSync(out, { recursive: true, force: true });
   mkdirSync(out, { recursive: true });
   // The engine and its access lists, side by side: `bitfeed-access.js` imports `./bitfeed.js`, so there is one engine.
-  for (const name of ["bitfeed.js", "bitfeed-access.js"]) {
+  // Their type declarations come with them (since 0.3.0), and tsconfig.json reads them from here.
+  for (const name of ["bitfeed.js", "bitfeed-access.js", "bitfeed.d.ts", "bitfeed-access.d.ts"]) {
     const sum = createHash("sha256").update(readFileSync(join(rel, name))).digest("hex");
     if (sum !== upstream.files?.[name]?.sha256) throw new Error(`BitFeed ${version}'s ${name} does not match its release's integrity.json`);
     cpSync(join(rel, name), join(out, name));

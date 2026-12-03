@@ -543,7 +543,9 @@ signed by any other key, the owner's personal one included, does nothing
 here, and a device's kept copies from any other key are dropped. BitPortal reads them through
 [BitFeed](https://feed.bitblocks.network/)'s access lists (`src/shared/access.ts`),
 as an enforced stage no recipe can leave out, in the lobby, the room,
-Cyberspace, search and the Airlock. A stranger's world they name is never
+Cyberspace, search and the Airlock. A block never takes away an operator's own
+world (BitFeed 0.3.0): to stop showing one of theirs, an operator withdraws its
+announcement. A stranger's world they name is never
 shown, and its site is never asked. Each device keeps the operators' newest
 signed copies (`bitportal:access`), checked again when loaded, so a block
 holds while relays are slow; a copy dated more than ten minutes ahead of the
@@ -795,7 +797,7 @@ file hashes in `vendor/integrity.json` (BitBlocks convention D7):
 | Package | From | Where |
 |---|---|---|
 | `@nswp/core` | the NSWP repo | `vendor/nswp/` |
-| BitFeed standalone | the BitFeed repo | `vendor/bitfeed/` |
+| BitFeed standalone (0.3.0, engine 0.4.0): `bitfeed.js`, `bitfeed-access.js` and their type declarations, which `tsconfig.json` reads | the BitFeed repo's `release/bitfeed-v<version>/` folder, by `BITFEED_VERSION` | `vendor/bitfeed/` |
 | `nswp-sdk/three` (avatars, voice, rooms, the headset console), `nswp-sdk/home` (the room's furniture), `nswp-sdk/ui` (the HUD) and `nswp-sdk/terminal` (the terminal panel, fetched only when one is opened) | the NSWP repo | `vendor/nswp/` |
 | BitLogin's build (BitPortal loads its client, `bitlogin-client.js`) | the bitlogin repo's `release/` folder | `public/vendor/bitlogin/` |
 | Ubuntu Sans fonts | the bitblocks repo | `public/fonts/` |
@@ -821,6 +823,11 @@ same-origin with BitPortal, so
 it is part of what BitPortal has to trust. The vendor script refuses a copy
 that doesn't match BitLogin's own `integrity.json`. Before vendoring, run
 `npm run release:artifacts` in the bitlogin checkout.
+
+BitFeed is taken by its release the same way: `BITFEED_VERSION=0.3.0 npm run
+vendor -- --only bitfeed` takes that version's release folder, only when the
+checkout is at the commit it was built from, and checks each file against the
+release's own `integrity.json`.
 
 ### Deploy
 

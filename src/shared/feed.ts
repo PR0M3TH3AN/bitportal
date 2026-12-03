@@ -13,7 +13,7 @@
  *
  * What is asked of relays for this is asked by world, never by person (src/shared/ratings.ts says why).
  */
-import { createBitFeed, createRegistry, providers, type BitFeedCandidate, type Recipe } from "bitfeed";
+import { createBitFeed, createRegistry, providers, type BitFeedCandidate, type FeedRecipe as Recipe } from "bitfeed";
 import { accessEnforce, registerAccessProviders, withAccess, type AccessSnapshot } from "bitfeed/access";
 import { INSTANCE } from "./instance.js";
 import { parseRating, verifyEvent, type NostrEvent, type Tally } from "@nswp/core";

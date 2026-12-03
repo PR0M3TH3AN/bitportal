@@ -141,7 +141,9 @@ try {
   const browsing = await until(async () => { const c = await cyber(); return c?.found > 0 ? c : null; }, 20000);
   seen["with nothing typed"] = browsing ? { found: browsing.found, shown: browsing.shown.length, pool: browsing.pool } : null;
   const standingSearch = await until(async () => { const c = await cyber(); return c?.halls?.search?.gates ? c : null; }, 10000);
-  check("with nothing typed, the search arm is the kit's hall of every world there is to show, at most 24 doorways standing at a desk", !!standingSearch && standingSearch.shown.length === standingSearch.found && standingSearch.halls.search.gates > 0 && standingSearch.halls.search.gates <= 24, standingSearch && { shown: standingSearch.shown.length, found: standingSearch.found, hall: standingSearch.halls.search });
+  // At the panel the hall holds the visitor's own worlds; strangers' come as they walk in (trials/cyberspace-strangers.mjs).
+  const ownStanding = await until(async () => { const c = await cyber(); return c?.halls?.search?.gates && c.shown.length === c.foundOwn ? c : null; }, 10000);
+  check("with nothing typed, the search arm is the kit's hall of every world there is to show, the visitor's own first, at most 24 doorways standing at a desk", !!ownStanding && ownStanding.foundOwn > 0 && ownStanding.halls.search.gates > 0 && ownStanding.halls.search.gates <= 24, (ownStanding ?? standingSearch) && { shown: (ownStanding ?? standingSearch).shown.length, found: (ownStanding ?? standingSearch).found, foundOwn: (ownStanding ?? standingSearch).foundOwn, hall: (ownStanding ?? standingSearch).halls.search });
   // This copy shows only the worlds its operator lists (src/shared/instance.ts): what is searched is those.
   seen["the worlds searched on this copy"] = browsing?.pool ?? null;
 
@@ -397,7 +399,10 @@ try {
     const pressed = await vr.wait(() => pressEnter(), 10000);
     const presenting = await vr.wait(() => vr.e(() => window.__bitportalTest.state.xr === "presenting"), 30000);
     // The halls stand again for a headset's counts: in the made-up headset a frame comes slowly, so this may take a while.
-    const halls = (await vr.wait(async () => { const h = (await vr.cyber())?.halls; return h && ["search", "feed", "saved"].every((a) => h[a]?.gates > 0) ? h : null; }, 20000)) ?? (await vr.cyber())?.halls;
+    // The kit trims a hall's pictures to the device's most on a frame: until a headset frame has run, a hall can still
+    // show the desk's eight. So this waits for one, as long as it waits for the doorways.
+    const fits = (h) => !!h && ["search", "feed", "saved"].every((a) => h[a]?.gates > 0 && h[a].gates <= 16 && h[a].pictures <= 4);
+    const halls = (await vr.wait(async () => { const h = (await vr.cyber())?.halls; return fits(h) ? h : null; }, 20000)) ?? (await vr.cyber())?.halls;
     seen["headset: halls"] = halls;
     check("headset: in Cyberspace, a real press on Enter VR starts a session in the made-up headset", !!inside && !!pressed && !!presenting, { inside: !!inside, pressed, presenting });
     check("headset: each hall stands at most 16 doorways and shows at most four pictures", !!halls && ["search", "feed", "saved"].every((a) => halls[a] && halls[a].gates > 0 && halls[a].gates <= 16 && halls[a].pictures <= 4), halls);
