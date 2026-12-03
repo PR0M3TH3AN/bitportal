@@ -224,6 +224,10 @@ try {
   }
   const savedSaid = await until(async () => { const w = await ev(() => window.__bitportalTest.state.said ?? ""); return /^Saved /.test(w) ? w : null; }, 6000);
   check("Save, from a door here, says where it is kept: on their wall in the room", !!savedSaid && savedSaid.includes("kept on your wall in your room") && !savedSaid.includes("opposite"), { firstDoor, saveBox: !!saveBox, savedSaid });
+  // Said once, as the line at the foot, each part a sentence; no card in front of the visitor as well.
+  const line = await until(async () => { const t = await page.evaluate(() => { const h = document.querySelector(".shell-menu nswp-hud"); return (h?.shadowRoot ?? h)?.textContent ?? ""; }); return t.includes(`Saved ${firstDoor}.`) ? t : null; }, 4000);
+  const card = await ev(() => window.__bitportalTest.state.card ?? "");
+  check("Save's words are said once, as the line: \"Saved <place>. It's kept on your wall in your room\"", !!line && line.includes(`Saved ${firstDoor}. It's kept on your wall in your room`) && !/^Saved /.test(card), { line: line ? line.slice(line.indexOf("Saved"), line.indexOf("Saved") + 80) : null, card });
 
   // ---- Saved Doors after that: the place saved first, under "Your saved places", in their wall's order.
   const keptNow = await until(async () => { const c = await cyber(); return c?.saved?.[0] === firstDoor ? c : null; }, 8000);

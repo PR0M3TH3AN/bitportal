@@ -1031,6 +1031,13 @@ async function start(): Promise<void> {
   let toast: THREE.Sprite | null = null;
   let toastUntil = 0;
   const say = (text: string) => {
+    state.said = text;
+    // As one line, each of its parts a sentence of its own: "Saved The Grove. It's kept on your wall in your room".
+    const lines = text.split("\n").filter(Boolean);
+    controls.say(lines.map((l, i) => (i < lines.length - 1 && !/[.!?:,]$/.test(l) ? `${l}.` : l)).join(" "));
+    // In Cyberspace at a desk or on a phone, the line is enough. In a headset the card in front of them is the only
+    // thing they see, there as in the room.
+    if (cyber && !renderer.xr.isPresenting) return;
     if (toast) {
       camera.remove(toast);
       toast.material.map?.dispose();
@@ -1042,8 +1049,7 @@ async function start(): Promise<void> {
     toast.material.depthTest = false;
     camera.add(toast);
     toastUntil = performance.now() + 3600;
-    state.said = text;
-    controls.say(text.replace(/\n/g, " "));
+    state.card = text;
   };
 
   const keep = (next: SavedPlace[]): boolean => {

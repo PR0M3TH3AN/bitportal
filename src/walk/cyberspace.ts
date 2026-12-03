@@ -109,11 +109,10 @@ export interface Cyberspace {
   dispose(): void;
 }
 
-/** A sign's words are read from its front: from behind it is plain and dark, never its words backwards. */
-const backed = (face: THREE.Mesh): THREE.Mesh => {
-  face.add(new THREE.Mesh(face.geometry, new THREE.MeshBasicMaterial({ color: 0x050b14, side: THREE.BackSide, fog: false })));
-  return face;
-};
+/**
+ * A sign is drawn from the front only (three's own `FrontSide`). From behind there is nothing: never its words
+ * backwards, and never a pane between the visitor and what is beyond it, however close they stand.
+ */
 const card = (lines: string[], color: string, w = 768, h = 160, size = 56): THREE.Mesh => {
   const c = document.createElement("canvas");
   c.width = w;
@@ -132,7 +131,7 @@ const card = (lines: string[], color: string, w = 768, h = 160, size = 56): THRE
   });
   const map = new THREE.CanvasTexture(c);
   map.colorSpace = THREE.SRGBColorSpace;
-  return backed(new THREE.Mesh(new THREE.PlaneGeometry(w / 180, h / 180), new THREE.MeshBasicMaterial({ map, transparent: true, fog: false })));
+  return new THREE.Mesh(new THREE.PlaneGeometry(w / 180, h / 180), new THREE.MeshBasicMaterial({ map, transparent: true, fog: false }));
 };
 const lineOf = (points: [number, number, number][], color: string, opacity = 1): THREE.Line =>
   new THREE.Line(new THREE.BufferGeometry().setFromPoints(points.map(([x, y, z]) => new THREE.Vector3(x, y, z))), new THREE.LineBasicMaterial({ color, transparent: opacity < 1, opacity }));
@@ -217,7 +216,7 @@ export function createCyberspace<D extends CyberDoor>(deps: CyberspaceDeps<D>): 
   const panel = new THREE.Group();
   panel.position.set(1.6, 0, 1.2);
   panel.rotation.y = -0.35;
-  const board = backed(new THREE.Mesh(new THREE.PlaneGeometry(3.2, 2.0), new THREE.MeshBasicMaterial({ map, transparent: true, fog: false })));
+  const board = new THREE.Mesh(new THREE.PlaneGeometry(3.2, 2.0), new THREE.MeshBasicMaterial({ map, transparent: true, fog: false }));
   board.position.y = 1.75;
   board.name = "cyberspace-panel";
   panel.add(board, lineOf([[0, 0, 0], [0, 0.75, 0]], CYAN));
@@ -394,7 +393,7 @@ export function createCyberspace<D extends CyberDoor>(deps: CyberspaceDeps<D>): 
   feedBoard.rotation.y = -Math.PI / 2;
   const FBW = 3.6;
   const FBH = FBW * (FH / FW);
-  const feedFace = backed(new THREE.Mesh(new THREE.PlaneGeometry(FBW, FBH), new THREE.MeshBasicMaterial({ map: feedMap, transparent: true, fog: false })));
+  const feedFace = new THREE.Mesh(new THREE.PlaneGeometry(FBW, FBH), new THREE.MeshBasicMaterial({ map: feedMap, transparent: true, fog: false }));
   feedFace.position.y = 3.0;
   feedFace.name = "cyberspace-feed-board";
   feedBoard.add(feedFace);
@@ -483,7 +482,7 @@ export function createCyberspace<D extends CyberDoor>(deps: CyberspaceDeps<D>): 
   savedCanvas.height = SH;
   const savedMap = new THREE.CanvasTexture(savedCanvas);
   savedMap.colorSpace = THREE.SRGBColorSpace;
-  const savedBoard = backed(new THREE.Mesh(new THREE.PlaneGeometry(3.6, 3.6 * (SH / SW)), new THREE.MeshBasicMaterial({ map: savedMap, transparent: true, fog: false })));
+  const savedBoard = new THREE.Mesh(new THREE.PlaneGeometry(3.6, 3.6 * (SH / SW)), new THREE.MeshBasicMaterial({ map: savedMap, transparent: true, fog: false }));
   savedBoard.position.set(-(FIRST - 1.6), 3.0, 0);
   savedBoard.rotation.y = Math.PI / 2;
   savedBoard.name = "cyberspace-saved-board";
