@@ -99,6 +99,9 @@ export const ACCESS_KEY = "bitportal:access";
 const GOVERNANCE_KIND = 30078;
 const CURATION_KIND = 30004;
 const SCOPES = ["user-allow", "user-deny", "address-allow", "address-deny"] as const;
+/** How far ahead of this clock a kept copy may be dated, in seconds: BitFeed's own `LIST_LIMITS.ahead`. A copy dated
+ * further ahead is not kept, so it can't push out the good current one and stay. */
+export const KEPT_AHEAD_MOST = 600;
 
 /** Whether an event is one of the current root's lists, by its own name: a block or allow list, or an allow list's set. */
 function isRootList(e: unknown, root: readonly string[]): e is NostrEvent {
@@ -123,10 +126,10 @@ export function loadKeptAccess(storage: Pick<Storage, "getItem"> | null = safeSt
 }
 
 /** Keep what relays gave beside what is kept: the newest good copy of each list, the root's alone. Returns what is kept. */
-export function keepAccess(events: readonly unknown[], storage: Pick<Storage, "getItem" | "setItem"> | null = safeStorage(), root: readonly string[] = accessRoot()): NostrEvent[] {
+export function keepAccess(events: readonly unknown[], storage: Pick<Storage, "getItem" | "setItem"> | null = safeStorage(), root: readonly string[] = accessRoot(), now: number = Math.floor(Date.now() / 1000)): NostrEvent[] {
   const newest = new Map<string, NostrEvent>();
   for (const e of [...loadKeptAccess(storage, root), ...events]) {
-    if (!isRootList(e, root) || !verifyEvent(e)) continue;
+    if (!isRootList(e, root) || !verifyEvent(e) || e.created_at > now + KEPT_AHEAD_MOST) continue;
     const had = newest.get(slot(e));
     if (!had || e.created_at > had.created_at || (e.created_at === had.created_at && e.id < had.id)) newest.set(slot(e), e);
   }
