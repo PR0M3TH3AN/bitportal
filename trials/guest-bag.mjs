@@ -152,7 +152,7 @@ try {
 
   // ---- The guest's bag, started by the room, unasked.
   const started = await until(async () => (await saidNow()).find((t) => /^Your bag is started/.test(t)), 30000);
-  check("the room starts a new guest's bag with the starter items, and says so", started === "Your bag is started, with 6 things in it. Anyone can see what is in it.", { said: await saidNow(), signed: signed.length });
+  check("the room starts a new guest's bag with the starter item, the dart blaster alone, and says so", started === "Your bag is started, with 1 thing in it. Anyone can see what is in it.", { said: await saidNow(), signed: signed.length });
   check("nothing says it couldn't be signed", !(await saidNow()).some((t) => /couldn't be signed/.test(t)), await saidNow());
   const notes = await room().evaluate(() => window.__notes.slice());
   check("while the guest's key is on its way, the Bag says it is looking, never that no bag is kept", notes[0] === "Looking for your bag." && !notes.some((n) => /^No bag is kept|^Sign in to keep a bag/.test(n)), notes);
@@ -206,6 +206,18 @@ try {
   check("the sheet closes", !!(await until(async () => !(await sheetOpen()), 8000)), null);
   await wait(1500);
   check("and it is still in hand", (await held()) === COORD, await held());
+
+  // ---- Only the blaster is offered now (the owner, 2026-12-02); what is already in a bag stays the visitor's own. The
+  // guest's bag, as if it held the brass lantern from before (signed with their key, newer than the room's): the
+  // room is opened again, and the Bag still shows the lantern as theirs.
+  const bagTabItems = () => room().evaluate(() => window.__bitportalTest.controls.view().sections.find((s) => s.id === "bag")?.items.map((i) => i.label) ?? []);
+  const LANTERN = `${ITEMS[1].kind}:${ITEMS[1].pubkey}:brass-lantern`;
+  const older = core.finalizeEvent({ kind: core.BAG_KIND, created_at: Math.floor(Date.now() / 1000) + 5, content: bag?.content ?? "", tags: [...(bag?.tags ?? []).filter((t) => t[0] !== "a"), ["a", COORD], ["a", LANTERN]] }, key);
+  kept.set(`${core.BAG_KIND}:${GUEST}:${core.BAG_D}`, older);
+  await page.goto(`${PORTAL}/shell/`, { timeout: 60000 });
+  await until(() => room()?.evaluate(() => window.__bitportalTest?.state?.ready === true), 90000);
+  const theirs = await until(async () => { const labels = await bagTabItems(); return labels.some((l) => /Brass lantern/i.test(l)) ? labels : null; }, 30000);
+  check("a bag that already holds the brass lantern still shows it as theirs: only the offer changed", !!theirs, await bagTabItems());
 
   check("nothing was asked of anywhere else", elsewhere.size === 0, [...elsewhere]);
   check("no page errors", errors.length === 0, errors);

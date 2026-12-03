@@ -4,7 +4,8 @@ import starterSet from "../src/starter/starter-set.json";
 
 describe("the items offered at home", () => {
   it("are each an item's coordinate, named once", () => {
-    expect(STARTER_ITEMS.length).toBeGreaterThan(0);
+    // Only the dart blaster for now (the owner, 2026-12-02; NSWP docs/backlog/only-the-dart-blaster-for-now.md).
+    expect(STARTER_ITEMS).toEqual(["37303:546f9f791aba0984777051d93605b66e87ce0dc88fb0053fbe8475eec19aa00c:dart-blaster"]);
     for (const item of STARTER_ITEMS) expect(item).toMatch(/^37303:[0-9a-f]{64}:[a-z0-9][a-z0-9-]{0,63}$/);
     expect(new Set(STARTER_ITEMS).size).toBe(STARTER_ITEMS.length);
   });

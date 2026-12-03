@@ -163,7 +163,7 @@ try {
 
   // ---- The guest's bag, started by the room, unasked.
   const started = await until(async () => (await saidNow()).find((t) => /^Your bag is started/.test(t)), 30000);
-  check("the room starts a new guest's bag with the starter items, and says so", started === "Your bag is started, with 6 things in it. Anyone can see what is in it.", { said: await saidNow(), signed: signed.length });
+  check("the room starts a new guest's bag with the starter item, the dart blaster alone, and says so", started === "Your bag is started, with 1 thing in it. Anyone can see what is in it.", { said: await saidNow(), signed: signed.length });
   check("nothing says it couldn't be signed", !(await saidNow()).some((t) => /couldn't be signed/.test(t)), await saidNow());
   const bag = [...kept.values()].find((e) => e.kind === core.BAG_KIND && e.pubkey === GUEST);
   check("the bag reached the relays as BitLogin signed it, marked for this site", !!bag && bag.tags.some((t) => t[0] === "nswp:world" && t[1] === PORTAL) && bag.tags.some((t) => t[0] === "a" && t[1] === COORD), bag ? bag.tags : null);
