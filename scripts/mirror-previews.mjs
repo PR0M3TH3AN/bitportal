@@ -56,9 +56,14 @@ if (check) {
 }
 
 const bundle = JSON.parse(readFileSync(join(root, "src", "starter", "starter-set.json"), "utf8"));
+// And the reference worlds kept here as signed events (src/starter/announcements/), which the set may not name yet:
+// their pictures are mirrored before the set is signed again to include them, so they are served from the first day.
+const kept = JSON.parse(readFileSync(join(root, "src", "starter", "listings.json"), "utf8"))
+  .referenceWorlds.filter((r) => typeof r === "object" && r.event)
+  .map((r) => JSON.parse(readFileSync(join(root, r.event), "utf8")));
 mkdirSync(outDir, { recursive: true });
 const index = {};
-for (const event of bundle.worlds) {
+for (const event of [...bundle.worlds, ...kept.filter((k) => !bundle.worlds.some((w) => w.id === k.id))]) {
   if (!verifyEvent(event)) throw new Error(`bad signature on ${event.id}`);
   const parsed = parseWorldEvent(event);
   if (!parsed.ok) continue;

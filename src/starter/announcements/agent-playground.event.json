@@ -1,0 +1,133 @@
+{
+  "kind": 37300,
+  "created_at": 1796321591,
+  "tags": [
+    [
+      "d",
+      "agent-playground"
+    ],
+    [
+      "title",
+      "Agent Playground"
+    ],
+    [
+      "summary",
+      "Walk round a café, a vault room and a wave yard, with agents that run, talk and fight in your own browser."
+    ],
+    [
+      "r",
+      "https://playground.bitblocks.network/"
+    ],
+    [
+      "preview",
+      "https://playground.bitblocks.network/previews/9cd21c5d31447217c3ff994682f24dc4c54abf8f3b3fe03ba346e736b2d4c41f.webp",
+      "pano",
+      "9cd21c5d31447217c3ff994682f24dc4c54abf8f3b3fe03ba346e736b2d4c41f",
+      "2048x1024"
+    ],
+    [
+      "mode",
+      "immersive-vr"
+    ],
+    [
+      "mode",
+      "inline-3d"
+    ],
+    [
+      "capability",
+      "webxr"
+    ],
+    [
+      "capability",
+      "spatial-portals"
+    ],
+    [
+      "capability",
+      "rooms"
+    ],
+    [
+      "capability",
+      "home"
+    ],
+    [
+      "capability",
+      "voice"
+    ],
+    [
+      "capability",
+      "avatars"
+    ],
+    [
+      "comfort",
+      "locomotion",
+      "teleport"
+    ],
+    [
+      "comfort",
+      "intensity",
+      "low"
+    ],
+    [
+      "comfort",
+      "seated",
+      "supported"
+    ],
+    [
+      "input",
+      "controllers"
+    ],
+    [
+      "input",
+      "hands"
+    ],
+    [
+      "input",
+      "gaze"
+    ],
+    [
+      "input",
+      "keyboard-mouse"
+    ],
+    [
+      "input",
+      "touch"
+    ],
+    [
+      "perf",
+      "mobile"
+    ],
+    [
+      "L",
+      "ISO-639-1"
+    ],
+    [
+      "l",
+      "en",
+      "ISO-639-1"
+    ],
+    [
+      "audience",
+      "general"
+    ],
+    [
+      "category",
+      "experience"
+    ],
+    [
+      "items",
+      "none"
+    ],
+    [
+      "status",
+      "beta"
+    ],
+    [
+      "alt",
+      "Spatial world listing: Agent Playground"
+    ]
+  ],
+  "content": "The nswp-agents playground: every agent here runs on the free rules in your own page, nothing paid and nothing sent anywhere. Built from the NSWP world template.",
+  "pubkey": "546f9f791aba0984777051d93605b66e87ce0dc88fb0053fbe8475eec19aa00c",
+  "id": "b51f8ee54e9a94bf33f8f8ce898df5b92cf5af696537ed0dfc478136ca12b04f",
+  "sig": "cae85e989852d74d81551695c798df92d04ba64b09b82b78f73dce524357ffdac3e82e5ceec4d57dd008637d12cbe36e6df9451ecc7762e9c3f69efea1663c96"
+}
