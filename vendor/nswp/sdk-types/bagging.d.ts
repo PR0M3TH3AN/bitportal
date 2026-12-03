@@ -1,3 +1,19 @@
+/**
+ * "Bag", in the menu every world has: the items a visitor has, taking one in hand, and putting it away
+ * (protocol/17-items.md).
+ *
+ * The same tab in a world and at the visitor's home, on a phone, at a desk and on a headset's wrist. In a place
+ * that draws nothing carried, the bag can still be looked through, and says that nothing in it works there.
+ *
+ * It also has the visitor's one switch for all items: off, nothing of anyone's is fetched, drawn or run.
+ *
+ * How it is laid out, and why. What they have is shown as the things themselves, side by side, each drawn from
+ * its own model (item-preview.ts). Choosing one puts it at the head of the tab, large and turning, with the one
+ * thing most people came to do, taking it in hand, as the first button under it: before this, that button was
+ * the third row of a list, under two rows of housekeeping, and on a phone it was out of sight. Where a thing
+ * can't be held, the tab says so in that button's place and says why. Housekeeping is last.
+ */
+import { type ItemLists } from "@nswp/core";
 import type { Bag } from "./bag.js";
 import type { ItemKeep } from "./item-keep.js";
 import type { ItemPreviews } from "./item-preview.js";
@@ -32,6 +48,11 @@ export interface BaggingOptions {
     me(): string | null;
     /** What this place does with items: "none", "allowed" or "play". */
     rule(): string;
+    /**
+     * This place's own lists of the items it takes (protocol/17-items.md, "A world's lists"). A thing in the bag that
+     * they refuse is dimmed and says "Not allowed here" on it, and stays in the bag. Left out, every item the rule allows.
+     */
+    itemLists?: () => ItemLists;
     /** What they hold now, by its coordinate, or "". */
     holding(): string;
     /** Take one in hand, in the colours they chose for it, or put it away with "". */

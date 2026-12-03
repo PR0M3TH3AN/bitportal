@@ -1,3 +1,13 @@
+/**
+ * The one presence of a world drawn by an engine that isn't JavaScript's: who is here, what each holds, and the
+ * things in play (docs/other-engines.md).
+ *
+ * It is the very presence a Three.js world has (presence.ts), on a scene with nothing in it to draw
+ * (engine-world.ts). The parts of this script for items and for people both go through it, as a Three.js world's
+ * do, which is why what a visitor holds is told to the room, and why what someone else's item sends out reaches
+ * them: none of that is written again here.
+ */
+import { type ItemLists } from "@nswp/core";
 import type { ItemBoxOptions } from "./item-box.js";
 import { type Items } from "./items.js";
 import { type Presence } from "./presence.js";
@@ -7,8 +17,12 @@ import { type Presence } from "./presence.js";
  * every world (item-preview.ts). What is in the world itself is the engine's to draw, from the checked bytes.
  */
 export declare function engineItemStore(): Items;
-/** The world's engine says what it does with items (`NSWP.items`). Until then nothing carried is fetched, drawn or run. */
-export declare function engineAllowsItems(rule: unknown, scripts: boolean | ItemBoxOptions, relays?: string[]): string;
+/**
+ * The world's engine says what it does with items (`NSWP.items`), and its own lists of the items it takes
+ * (protocol/17-items.md, "A world's lists": `items_only`, `items_refused`). Until then nothing carried is fetched,
+ * drawn or run.
+ */
+export declare function engineAllowsItems(rule: unknown, scripts: boolean | ItemBoxOptions, relays?: string[], lists?: ItemLists): string;
 /** Be told when who is here, what anyone holds or how the visitor is may have changed. */
 export declare function onEnginePresence(fn: () => void): void;
 /** The presence, made when first asked for. Null until the world has its menu. */

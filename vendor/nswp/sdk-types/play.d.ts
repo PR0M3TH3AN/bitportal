@@ -17,7 +17,7 @@
  * Nothing here runs anything of an item on anyone's device but its carrier's. What the others get is words: a
  * thing was sent out from here, going this way.
  */
-import { type Item } from "@nswp/core";
+import { type Item, type ItemLists } from "@nswp/core";
 import * as THREE from "three";
 import { allowScript, mayHold, scriptAllowed } from "./hold.js";
 import { type ItemBoxOptions } from "./item-box.js";
@@ -99,6 +99,11 @@ export interface PlayOptions {
     sounds?: Sounds | null;
     /** What this place does with items. Nothing happens here where it is "none". */
     rule(): string;
+    /**
+     * This world's own lists of the items it takes (protocol/17-items.md, "A world's lists"). Nothing an item they
+     * refuse sends out, sounds or plays is taken from anyone. Left out, every item the rule allows.
+     */
+    itemLists?(): ItemLists;
     /** Whether an item's own logic runs in this world, and where its box is served. Left out, items are shapes. */
     scripts?: boolean | ItemBoxOptions;
     /** Who this visitor is in the room, or null while they are in none. */

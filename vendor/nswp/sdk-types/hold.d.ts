@@ -5,7 +5,7 @@
  * It is a file of its own, with no renderer in it, so that a client's page can run the kit's Bag (`nswp-sdk/bag`)
  * without loading one. Moved out of play.ts word for word; play.ts still hands these on.
  */
-import { type Item } from "@nswp/core";
+import { type Item, type ItemLists } from "@nswp/core";
 /** Whether this visitor has let an item's script run: by its hash, so a changed script is asked about again. */
 export declare function scriptAllowed(sha256: string): boolean;
 export declare function allowScript(sha256: string): void;
@@ -16,6 +16,7 @@ export declare function allowScript(sha256: string): void;
  */
 export declare function mayHold(described: Item | null, o: {
     rule: string;
+    lists?: ItemLists;
     scripts: boolean;
     asked: {
         sha: string;
@@ -35,6 +36,7 @@ export declare function mayHold(described: Item | null, o: {
  */
 export declare function mayWear(described: Item | null, o: {
     rule: string;
+    lists?: ItemLists;
     guest?: boolean;
     guestItems?: boolean;
 }): {

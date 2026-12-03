@@ -56,10 +56,15 @@ export interface PortalGate {
     setRating(mark: string): void;
     /**
      * Say on the sign what the place does with the things visitors carry, as its own announcement says
-     * (protocol/17-items.md): "Items are part of play here", or "No items here". A visitor is told before they go in.
-     * `allowed`, and a place that said nothing, says nothing: it is the ordinary rule.
+     * (protocol/17-items.md): "Items are part of play here", "No items here", or "Only some items here" where it has
+     * lists of its own. A visitor is told before they go in. `allowed`, and a place that said nothing, says nothing: it
+     * is the ordinary rule. `rule` is its rule's word, or the world itself (`items`, `items_only`, `items_refused`).
      */
-    setItems(rule: string | null | undefined): void;
+    setItems(rule: string | {
+        items?: string;
+        items_only?: string[];
+        items_refused?: string[];
+    } | null | undefined): void;
     /**
      * The tiles beside the door that say what its world offers (door-offers.ts). Test rays against `offers.targets`,
      * ask `offers.offerOf` what a pointed-at tile means, and tell it with `offers.point` which one is pointed at.

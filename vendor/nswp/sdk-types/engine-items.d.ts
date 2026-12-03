@@ -1,7 +1,9 @@
 /**
  * Begin. Call once, after `menu`. `options` is JSON: `rule`, what this world does with items ("allowed" or "play":
- * it must be what the world's announcement says), `box`, where the page serves the locked box for an item's own
- * logic (left out, `item-box.html` beside the page; `false` for none, and items are then shapes), and `relays`.
+ * it must be what the world's announcement says), `items_only` and `items_refused`, its own lists of the items it
+ * takes, as its announcement says them (each an item's coordinate or a maker's key), `box`, where the page serves the
+ * locked box for an item's own logic (left out, `item-box.html` beside the page; `false` for none, and items are then
+ * shapes), and `relays`.
  * Returns `{ ok, rule }`. With no rule, or "none", there is nothing to begin: nothing carried is drawn here.
  */
 export declare function items(options?: string): string;
