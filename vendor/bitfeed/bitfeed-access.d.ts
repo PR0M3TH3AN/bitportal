@@ -1,4 +1,4 @@
-/* BitFeed 0.3.0: type declarations for bitfeed-access.js (@bitfeed/access). MIT license. */
+/* BitFeed 0.4.0: type declarations for bitfeed-access.js (@bitfeed/access). MIT license. */
 import * as __external0 from "./bitfeed.js";
 
 declare namespace __lists {

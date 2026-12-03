@@ -63,14 +63,14 @@ describe("a world an operator blocks is never shown", () => {
 
   it("on the lobby's shelves", async () => {
     const cands = ["good", "bad", "fine"].map((d, i) => ({ id: at(d), createdAt: T - i, rank: i, total: 3, fits: true, intensity: "low" }));
-    const shelves = await rankShelves(cands, T, "2026-12-02", [], access);
+    const shelves = await rankShelves(cands, T, "2026-12-02", { like: [] }, access);
     for (const shelf of shelves) expect(shelf.items.map((x) => x.id)).not.toContain(at("bad"));
     expect(shelves[0]!.items.map((x) => x.id).sort()).toEqual([at("fine"), at("good")].sort());
   });
 
   it("in Cyberspace's Feed, in every sort", async () => {
     const cands = ["good", "bad", "fine"].map((d) => ({ id: at(d), createdAt: T, topics: [], url: `https://${d}.example/`, pubkey: OP }));
-    const none = { like: [], dislike: [], savedTopics: [], follows: [], lists: [], ratings: [], tallies: new Map() };
+    const none = { like: [], dislike: [], savedTopics: [], follows: [], lists: [], ratings: [], counted: [] };
     for (const sort of ["tags", "friends", "rating"] as const) {
       const rows = await rankFeed(cands, sort, none, T, access);
       expect(rows.map((r) => r.id).sort()).toEqual([at("fine"), at("good")].sort());
@@ -99,19 +99,22 @@ describe("BitFeed, taken by its release", () => {
     expect(vendor).toContain("if (upstream.commit !== src.commit) throw new Error(");
     expect(vendor).toContain('if (sum !== upstream.files?.[name]?.sha256) throw new Error(');
     const recorded = JSON.parse(await read("vendor/integrity.json")).packages.bitfeed;
-    expect(recorded.version).toBe("0.3.0");
+    expect(recorded.version).toBe("0.4.0");
     expect(recorded.engineVersion).toBe("0.4.0");
-    expect(recorded.source.commit).toBe("8a49b6c903897a89089c9e2a7580e43854b81f99");
-    expect(recorded.files["bitfeed.js"]).toBe("87209d1cca2d919c06fb8ea7fe2472928c79de61a9cdbfd7d3f14b52b78b028e");
-    expect(recorded.files["bitfeed-access.js"]).toBe("3ed667d5e62dad9d96081b5f389cdb4350f5c60e4fafe88bd7d793873604b0a5");
-    // Their type declarations come from the same release, and are what tsconfig.json reads.
-    expect(Object.keys(recorded.files)).toEqual(expect.arrayContaining(["bitfeed.d.ts", "bitfeed-access.d.ts"]));
+    expect(recorded.source.commit).toBe("44c0451a61a1b66fa97e601d8973a98e9cddb622");
+    expect(recorded.files["bitfeed.js"]).toBe("69c785fd6aff854c706aba2fc7d6baf955d491508c2ac9eef29188a424f7bd52");
+    expect(recorded.files["bitfeed-access.js"]).toBe("db7facd77e52b9999e28b115d321e1da111916f39e703b6eb2acea584d10f178");
+    // Since 0.4.0 its Nostr providers too (the Feed's friends and ratings sorts), and every bundle's type declarations.
+    expect(recorded.files["bitfeed-nostr.js"]).toBe("547f14755db583ab458c868283a5b4f1ccef366a0235b709f1e82561ccce7fa4");
+    expect(Object.keys(recorded.files)).toEqual(expect.arrayContaining(["bitfeed.d.ts", "bitfeed-access.d.ts", "bitfeed-nostr.d.ts"]));
   });
 
   it("with one engine: the access lists import the very bitfeed.js the alias names", async () => {
     expect(await read("vendor/bitfeed/bitfeed-access.js")).toContain('from "./bitfeed.js"');
+    expect(await read("vendor/bitfeed/bitfeed-nostr.js")).toContain('from "./bitfeed.js"');
     const build = await read("scripts/build.mjs");
     expect(build).toContain('"bitfeed/access": join(root, "vendor/bitfeed/bitfeed-access.js"),');
+    expect(build).toContain('"bitfeed/nostr": join(root, "vendor/bitfeed/bitfeed-nostr.js"),');
     expect(build).toContain('bitfeed: join(root, "vendor/bitfeed/bitfeed.js"),');
   });
 });

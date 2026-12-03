@@ -12,11 +12,19 @@
  *   show), never everyone's.
  *
  * What is asked of relays for this is asked by world, never by person (src/shared/ratings.ts says why).
+ *
+ * Each sort is BitFeed's own (BitFeed 0.4.0; the BitFeed session's migration note, 2026-12-03): `tasteRecipe`, and
+ * `@bitfeed/nostr`'s `friendsSortRecipe` and `ratedSortRecipe`, with BitPortal's words for the reasons. What is
+ * BitPortal's is what goes in: the tastes as a preference profile, and what follows and counted people said, read here
+ * from signed events checked with `verifyEvent` (`resolveEndorsements`). Both travel in the context, never a recipe.
  */
-import { createBitFeed, createRegistry, providers, type BitFeedCandidate, type FeedRecipe as Recipe } from "bitfeed";
+import { createBitFeed, createRegistry, explanationRows, presets, providers, type FeedRecipe as Recipe } from "bitfeed";
 import { accessEnforce, registerAccessProviders, withAccess, type AccessSnapshot } from "bitfeed/access";
+import { friendsSortRecipe, ratedSortRecipe, registerEndorsementProviders, resolveEndorsements, withEndorsements, type ParsedRating } from "bitfeed/nostr";
 import { INSTANCE } from "./instance.js";
-import { parseRating, verifyEvent, type NostrEvent, type Tally } from "@nswp/core";
+import { preferenceProfile } from "./tastes.js";
+import { whySentence } from "./shelves.js";
+import { parseRating, verifyEvent, type NostrEvent } from "@nswp/core";
 
 /** A world in the Feed, with what the sorts weigh. */
 export interface FeedCandidate {
@@ -43,8 +51,8 @@ export interface FeedSignals {
   lists: readonly NostrEvent[];
   /** Ratings of these worlds, as relays gave them when asked by world. */
   ratings: readonly NostrEvent[];
-  /** The room's tallies: the visitor, the people they follow, the curators on show. */
-  tallies: ReadonlyMap<string, Pick<Tally, "count" | "average">>;
+  /** Whose ratings count in "User rating", besides the follows: the visitor, and the curators of the lists on show. */
+  counted: readonly string[];
 }
 
 export type FeedSort = "tags" | "friends" | "rating";
@@ -55,101 +63,40 @@ export interface FeedSortDef {
   recipe: Recipe;
 }
 
-const DAY = 86400;
-const recency = { provider: "bitfeed.recency", weight: 0.15, params: { field: "createdAt", halfLife: 60 * DAY } };
+/** How a world tagged with what the visitor likes is said, and one tagged like places they saved (where they like none). */
+const LIKED = "it is tagged #{key}, which you like";
+const LIKE_SAVED = "it is tagged #{key}, like places you saved";
 
 /** The three sorts, in the order the sign reads them. */
 export const FEED_SORTS: readonly FeedSortDef[] = [
-  {
-    id: "tags",
-    title: "Hash tags",
-    recipe: { spec: "bitfeed/1", name: "Hash tags", sources: [{ provider: "bitfeed.input", lane: "all" }], scorers: [{ provider: "cyberspace.hashtags", weight: 0.85 }, recency] },
-  },
-  {
-    id: "friends",
-    title: "Friends saves",
-    recipe: { spec: "bitfeed/1", name: "Friends saves", sources: [{ provider: "bitfeed.input", lane: "all" }], scorers: [{ provider: "cyberspace.friends", weight: 0.85 }, recency] },
-  },
-  {
-    id: "rating",
-    title: "User rating",
-    recipe: { spec: "bitfeed/1", name: "User rating", sources: [{ provider: "bitfeed.input", lane: "all" }], scorers: [{ provider: "cyberspace.rating", weight: 0.85 }, recency] },
-  },
+  { id: "tags", title: "Hash tags", recipe: { ...presets.tasteRecipe({ reasons: { "bitfeed.preference": LIKED } }), name: "Hash tags" } },
+  { id: "friends", title: "Friends saves", recipe: { ...friendsSortRecipe(), name: "Friends saves" } },
+  { id: "rating", title: "User rating", recipe: { ...ratedSortRecipe(), name: "User rating" } },
 ];
 
-interface Weighed extends FeedCandidate {
-  tags: { score: number; why: string };
-  friends: { score: number; why: string };
-  rating: { score: number; why: string };
-}
-
-const plural = (n: number, one: string, many: string) => (n === 1 ? one : many.replace("#", String(n)));
-
-/** How each world weighs, for each sort. Pure: the same signals give the same answers. */
-export function weigh(c: FeedCandidate, s: FeedSignals): Weighed {
-  // Hash tags.
-  const liked = c.topics.filter((t) => s.like.includes(t));
-  const disliked = c.topics.filter((t) => s.dislike.includes(t));
-  const likeSaved = s.like.length === 0 ? c.topics.filter((t) => s.savedTopics.includes(t)) : [];
-  const tags = liked.length
-    ? { score: 1, why: `it is tagged #${liked[0]}, which you like` }
-    : disliked.length
-      ? { score: 0, why: "" }
-      : likeSaved.length
-        ? { score: 0.75, why: `it is tagged #${likeSaved[0]}, like places you saved` }
-        : { score: 0.5, why: "" };
-  // Friends: public signals only.
-  const follows = new Set(s.follows);
-  const listers = new Set<string>();
-  for (const e of s.lists) if (follows.has(e.pubkey) && e.tags.some((t) => t[0] === "a" && t[1] === c.id) && verifyEvent(e)) listers.add(e.pubkey);
-  let origin = "";
-  try {
-    origin = new URL(c.url).origin;
-  } catch {
-    /* no address: no world asked */
-  }
-  const raters = new Set<string>();
-  const newestBy = new Map<string, { at: number; stars: number }>();
-  for (const e of s.ratings) {
-    if (!follows.has(e.pubkey)) continue;
-    const r = parseRating(e);
-    // A rating the world itself asked for isn't counted, as the room's tallies don't count it.
-    if (!r || r.world !== c.id || (origin && r.askedAt.includes(origin)) || !verifyEvent(e)) continue;
-    const had = newestBy.get(r.by);
-    if (!had || r.at > had.at) newestBy.set(r.by, { at: r.at, stars: r.stars });
-  }
-  for (const [by, r] of newestBy) if (r.stars >= 4) raters.add(by);
-  const made = follows.has(c.pubkey);
-  const people = new Set([...listers, ...raters, ...(made ? [c.pubkey] : [])]);
-  const reasons = [
-    ...(made ? ["someone you follow made it"] : []),
-    ...(listers.size ? [plural(listers.size, "someone you follow lists it", "# people you follow list it")] : []),
-    ...(raters.size ? [plural(raters.size, "someone you follow rated it well", "# people you follow rated it well")] : []),
-  ];
-  const friends = { score: Math.min(1, people.size / 3 + (listers.size + raters.size + (made ? 1 : 0)) / 12), why: reasons.slice(0, 2).join(" and ") };
-  // User rating.
-  const tally = s.tallies.get(c.id);
-  const rating = tally && tally.count ? { score: (tally.average / 5) * Math.min(1, 0.6 + tally.count / 10), why: `it is rated ${tally.average.toFixed(1)} of 5 ${plural(tally.count, "by one person you count", "by # people you count")}` } : { score: 0, why: "" };
-  return { ...c, tags, friends, rating };
-}
-
-const meta = (c: BitFeedCandidate) => (c.metadata ?? {}) as unknown as Weighed;
 // The operators' lists are a stage of BitFeed's own (`access.lists`, src/shared/access.ts), enforced in every sort.
-const registry = registerAccessProviders(providers.registerStandardProviders(createRegistry()))
-  .registerScorer("cyberspace.hashtags", { id: "cyberspace.hashtags", async score(c) { const m = meta(c).tags; return { score: m.score, reason: m.why }; } })
-  .registerScorer("cyberspace.friends", { id: "cyberspace.friends", async score(c) { const m = meta(c).friends; return { score: m.score, reason: m.why }; } })
-  .registerScorer("cyberspace.rating", { id: "cyberspace.rating", async score(c) { const m = meta(c).rating; return { score: m.score, reason: m.why }; } });
+const registry = registerEndorsementProviders(registerAccessProviders(providers.registerStandardProviders(createRegistry())));
 const engine = createBitFeed({ registry, enforce: accessEnforce({ allowOnly: INSTANCE.allowListOnly }) });
+
+/** Ratings as BitFeed reads them: only those whose signature checks out, parsed by NSWP's own reader. */
+function parsedRatings(events: readonly NostrEvent[]): ParsedRating[] {
+  const out: ParsedRating[] = [];
+  for (const e of events) {
+    const r = parseRating(e);
+    if (r && verifyEvent(e)) out.push({ by: r.by, subject: r.world, stars: r.stars, at: r.at, askedAt: r.askedAt });
+  }
+  return out;
+}
 
 /** The Feed in one sort: every world, best first, each with why it is there ("Here because …", or ""). */
 export async function rankFeed(candidates: readonly FeedCandidate[], sort: FeedSort, signals: FeedSignals, now: number, access: AccessSnapshot): Promise<{ id: string; why: string }[]> {
   const def = FEED_SORTS.find((d) => d.id === sort) ?? FEED_SORTS[0]!;
-  const input = candidates.map((c) => ({ id: c.id, value: c.id, metadata: weigh(c, signals) as unknown as Record<string, unknown> }));
-  const result = await engine.compose({ recipe: def.recipe, candidates: input, context: withAccess({ now }, access) });
-  // Each door's reason is its sort's own words for it, where it has any; how new a world is only breaks ties, and a
-  // sort with nothing to say about a world gives no reason at all (the engine would name the scorer instead).
-  return result.items.map((item) => {
-    const why = (item.candidate.metadata as unknown as Weighed)[sort].why;
-    return { id: item.candidate.id, why: why ? `Here because ${why}.` : "" };
-  });
+  // Where they like nothing, the hashtags of places they saved stand in, said as such.
+  const recipe: Recipe = sort === "tags" && signals.like.length === 0 && signals.savedTopics.length > 0 ? { ...presets.tasteRecipe({ reasons: { "bitfeed.preference": LIKE_SAVED } }), name: def.recipe.name } : def.recipe;
+  const input = candidates.map((c) => ({ id: c.id, value: c.id, metadata: { ...c } as unknown as Record<string, unknown> }));
+  const endorsements = resolveEndorsements({ follows: signals.follows, lists: signals.lists, ratings: parsedRatings(signals.ratings), counted: signals.counted, verify: (e) => verifyEvent(e as NostrEvent) });
+  const context = withEndorsements(withAccess({ now, metadata: { [providers.PREFERENCE_CONTEXT_KEY]: preferenceProfile(signals, signals.savedTopics) } }, access), endorsements);
+  const result = await engine.compose({ recipe, candidates: input, context });
+  // Each door's reason is its sort's own words, where it has any; how new a world is only breaks ties and says nothing.
+  return result.items.map((item) => ({ id: item.candidate.id, why: whySentence(explanationRows(item)) }));
 }

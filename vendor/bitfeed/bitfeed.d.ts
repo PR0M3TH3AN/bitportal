@@ -1,4 +1,4 @@
-/* BitFeed 0.3.0: type declarations for bitfeed.js (@bitfeed/core). MIT license. */
+/* BitFeed 0.4.0: type declarations for bitfeed.js (@bitfeed/core). MIT license. */
 
 declare namespace __version {
   /**
@@ -1528,6 +1528,47 @@ declare namespace __presets_index {
    * docs/recipes.md "Cookbook".
    */
   export function trendingRecipe(options?: PresetOptions): FeedRecipe;
+  /**
+   * Options for the shelf and sort recipes below. Everything is optional; the
+   * defaults are the first consumer's (BitPortal's lobby and Cyberspace's Feed
+   * arm), so a recipe built with none ranks as that application does.
+   */
+  export interface ShelfOptions {
+      /** Recency half-life, in seconds. */
+      halfLife?: number;
+      /** An explicit seed, so a shelf with exploration reads the same all day (§45). */
+      seed?: string;
+      /**
+       * The explanation line per scorer, by provider id, in place of the
+       * defaults: `{ "bitfeed.recency": "it is new" }`. `{key}` and `""` work as
+       * for any `params.reason`.
+       */
+      reasons?: Record<string, string>;
+      limit?: number;
+  }
+  /**
+   * A list's own order, nudged towards what the viewer likes, with a little
+   * variety: `bitfeed.listOrder` 0.35, `bitfeed.preference` (unit scale) 0.4,
+   * `bitfeed.random` 0.1. An application adds its own scorers beside these
+   * (weights are relative, so appending `{ provider: "bitfeed.fieldScore",
+   * weight: 0.15, … }` gives the 0.35 / 0.4 / 0.15 / 0.1 split BitPortal's
+   * "Good places to start" uses). Candidates carry `rank` and `total`
+   * (`bitfeed.listOrder`) and `topics`; the viewer's likes are the context's
+   * preference profile, never the recipe's (§41).
+   */
+  export function listShelfRecipe(options?: ShelfOptions): FeedRecipe;
+  /**
+   * Everything carrying one key at `topics` (a hashtag the viewer asked for more
+   * of), newest first: `bitfeed.hasKey` and `bitfeed.recency` (half-life 30 days
+   * by default).
+   */
+  export function keyShelfRecipe(key: string, options?: ShelfOptions): FeedRecipe;
+  /**
+   * The viewer's tastes, then how new: `bitfeed.preference` (unit scale) 0.85
+   * and `bitfeed.recency` 0.15 (half-life 60 days by default), recency only
+   * breaking near-ties and saying nothing about itself.
+   */
+  export function tasteRecipe(options?: ShelfOptions): FeedRecipe;
   /** The shipped presets, by name. */
   export const PRESETS: {
       readonly chronological: typeof chronologicalRecipe;

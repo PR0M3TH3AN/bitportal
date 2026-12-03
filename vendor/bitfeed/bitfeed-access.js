@@ -1,4 +1,4 @@
-/* BitFeed 0.3.0: @bitfeed/access, single-file browser build. MIT license.
+/* BitFeed 0.4.0: @bitfeed/access, single-file browser build. MIT license.
  * Imports the engine from ./bitfeed.js, which must sit beside it.
  * https://github.com/PR0M3TH3AN/bitfeed */
 

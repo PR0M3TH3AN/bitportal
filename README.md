@@ -548,7 +548,7 @@ here, and a device's kept copies from any other key are dropped. BitPortal reads
 [BitFeed](https://feed.bitblocks.network/)'s access lists (`src/shared/access.ts`),
 as an enforced stage no recipe can leave out, in the lobby, the room,
 Cyberspace, search and the Airlock. A block never takes away an operator's own
-world (BitFeed 0.3.0): to stop showing one of theirs, an operator withdraws its
+world (since BitFeed 0.3.0): to stop showing one of theirs, an operator withdraws its
 announcement. A stranger's world they name is never
 shown, and its site is never asked. Each device keeps the operators' newest
 signed copies (`bitportal:access`), checked again when loaded, so a block
@@ -729,9 +729,21 @@ A world's topics are its hashtags. Press one on a world's page, or in "Find a
 world", to see every world here that carries it. "More #tag" and "Less #tag"
 tell the ranking what the visitor likes: worlds with a liked hashtag move up
 and say so, the first three liked hashtags get a shelf each, and a disliked
-one moves its worlds down without hiding them. Settings lists them and can
-forget any. What a visitor likes is kept in this browser
-(`bitportal:hashtags`) and sent nowhere.
+one moves its worlds down without hiding them. A world with both a liked and a
+disliked hashtag sits between them, as one with neither does (since BitFeed
+0.4.0; before, the dislike won). Settings lists them and can forget any. What
+a visitor likes is kept in this browser (`bitportal:hashtags`) and sent
+nowhere.
+
+The ranking is BitFeed's own: its presets and general providers (BitFeed
+0.4.0), in the lobby's shelves (`src/shared/shelves.ts`) and Cyberspace's Feed
+(`src/shared/feed.ts`, with `@bitfeed/nostr` for the friends and ratings
+sorts). BitPortal registers no ranking provider of its own. What is BitPortal's
+is the shelves' titles and words, what each world carries (its place on the
+lists, whether it runs on this device, how intense it is, its hashtags), and
+the visitor's tastes, which go to BitFeed as a preference profile in the
+ranking's context, never in a recipe: a recipe can be shared, and what someone
+likes is theirs.
 
 ## How a world gets a door
 
@@ -809,7 +821,7 @@ file hashes in `vendor/integrity.json` (BitBlocks convention D7):
 | Package | From | Where |
 |---|---|---|
 | `@nswp/core` | the NSWP repo | `vendor/nswp/` |
-| BitFeed standalone (0.3.0, engine 0.4.0): `bitfeed.js`, `bitfeed-access.js` and their type declarations, which `tsconfig.json` reads | the BitFeed repo's `release/bitfeed-v<version>/` folder, by `BITFEED_VERSION` | `vendor/bitfeed/` |
+| BitFeed standalone (0.4.0, engine 0.4.0): `bitfeed.js`, `bitfeed-access.js`, `bitfeed-nostr.js` (`@bitfeed/nostr`) and their type declarations, which `tsconfig.json` reads | the BitFeed repo's `release/bitfeed-v<version>/` folder, by `BITFEED_VERSION` | `vendor/bitfeed/` |
 | `nswp-sdk/three` (avatars, voice, rooms, the headset console), `nswp-sdk/home` (the room's furniture), `nswp-sdk/ui` (the HUD) and `nswp-sdk/terminal` (the terminal panel, fetched only when one is opened) | the NSWP repo | `vendor/nswp/` |
 | BitLogin's build (BitPortal loads its client, `bitlogin-client.js`) | the bitlogin repo's `release/` folder | `public/vendor/bitlogin/` |
 | Ubuntu Sans fonts | the bitblocks repo | `public/fonts/` |
@@ -836,7 +848,7 @@ it is part of what BitPortal has to trust. The vendor script refuses a copy
 that doesn't match BitLogin's own `integrity.json`. Before vendoring, run
 `npm run release:artifacts` in the bitlogin checkout.
 
-BitFeed is taken by its release the same way: `BITFEED_VERSION=0.3.0 npm run
+BitFeed is taken by its release the same way: `BITFEED_VERSION=0.4.0 npm run
 vendor -- --only bitfeed` takes that version's release folder, only when the
 checkout is at the commit it was built from, and checks each file against the
 release's own `integrity.json`.

@@ -89,8 +89,9 @@ describe("shelves", () => {
     expect(s.items.every((i) => i.why === "")).toBe(true);
   });
 
-  it("every recipe names only providers BitPortal registers or BitFeed ships", () => {
-    const known = new Set(["bitfeed.input", "bitfeed.recency", "bitfeed.random", "bitportal.curatorOrder", "bitportal.deviceFit", "bitportal.gentle", "bitportal.fitsDevice", "bitportal.notIntense", "bitportal.tastes", "bitportal.hasTopic"]);
+  it("every recipe names only providers BitFeed ships", () => {
+    // BitFeed's own, every one (BitFeed 0.4.0): BitPortal registers no ranking provider of its own any more.
+    const known = new Set(["bitfeed.input", "bitfeed.recency", "bitfeed.random", "bitfeed.listOrder", "bitfeed.preference", "bitfeed.fieldScore", "bitfeed.fieldMatch", "bitfeed.hasKey"]);
     for (const def of shelfDefs("2026-11-17", ["art", "quiet"])) {
       const used = [...def.recipe.sources, ...(def.recipe.filters ?? []), ...(def.recipe.scorers ?? [])].map((p) => p.provider);
       expect(used.filter((p) => !known.has(p))).toEqual([]);
@@ -103,10 +104,10 @@ describe("shelves", () => {
     expect(whySentence([{ label: "its list ranks it highly", contribution: 0.6 }, { label: "exploration", contribution: 0.05 }, { label: "it runs on this device", contribution: 0.25 }])).toBe(
       "Here because its list ranks it highly and it runs on this device.",
     );
-    expect(whySentence([{ label: "recency", contribution: 0.9 }])).toBe("Here because it is new.");
-    // A scorer with nothing to say is not a reason, and doesn't take the place of one that has.
-    expect(whySentence([{ label: "its list ranks it highly", contribution: 0.3 }, { label: "Tastes", contribution: 0.2 }, { label: "it runs on this device", contribution: 0.15 }])).toBe("Here because its list ranks it highly and it runs on this device.");
-    expect(whySentence([{ label: "Tastes", contribution: 0.2 }])).toBe("");
+    expect(whySentence([{ label: "it is new", contribution: 0.9 }])).toBe("Here because it is new.");
+    // A scorer with nothing to say (its recipe's reason is "") is not a reason, and doesn't take the place of one that has.
+    expect(whySentence([{ label: "its list ranks it highly", contribution: 0.3 }, { label: "", contribution: 0.2 }, { label: "it runs on this device", contribution: 0.15 }])).toBe("Here because its list ranks it highly and it runs on this device.");
+    expect(whySentence([{ label: "", contribution: 0.2 }])).toBe("");
     expect(whySentence([{ label: "x", contribution: 0 }])).toBe("");
   });
 });
@@ -132,7 +133,7 @@ describe("ranking with the vendored BitFeed", () => {
   ];
 
   it("composes every shelf and explains each item", async () => {
-    const shelves = await rankShelves(cands, now, "2026-11-17", [], ACCESS);
+    const shelves = await rankShelves(cands, now, "2026-11-17", { like: [] }, ACCESS);
     expect(shelves.map((s) => s.id)).toEqual(["start", "gentle", "new"]);
     const start = shelves[0]!;
     expect(start.items.length).toBe(4);
@@ -141,19 +142,19 @@ describe("ranking with the vendored BitFeed", () => {
   });
 
   it("keeps intense and ill-fitting worlds off the gentle shelf", async () => {
-    const gentle = (await rankShelves(cands, now, "2026-11-17", [], ACCESS))[1]!;
+    const gentle = (await rankShelves(cands, now, "2026-11-17", { like: [] }, ACCESS))[1]!;
     expect(gentle.items.map((i) => i.id).sort()).toEqual([at("first"), at("second")].sort());
     expect(gentle.items[0]!.id).toBe(at("first"));
   });
 
   it("orders the newest shelf by date and respects its limit", async () => {
-    const newest = (await rankShelves([...cands, { id: at("old"), createdAt: now - 300 * day, rank: 4, total: 5, fits: true, intensity: null }], now, "2026-11-17", [], ACCESS))[2]!;
+    const newest = (await rankShelves([...cands, { id: at("old"), createdAt: now - 300 * day, rank: 4, total: 5, fits: true, intensity: null }], now, "2026-11-17", { like: [] }, ACCESS))[2]!;
     expect(newest.items.map((i) => i.id)).toEqual(["ride", "headset-only", "second", "first"].map(at));
   });
 
   it("is reproducible for the same day", async () => {
-    const a = await rankShelves(cands, now, "2026-11-17", [], ACCESS);
-    const b = await rankShelves(cands, now, "2026-11-17", [], ACCESS);
+    const a = await rankShelves(cands, now, "2026-11-17", { like: [] }, ACCESS);
+    const b = await rankShelves(cands, now, "2026-11-17", { like: [] }, ACCESS);
     expect(a).toEqual(b);
   });
 });
@@ -515,18 +516,18 @@ describe("ranking by the hashtags a visitor likes", () => {
   const OP = "ab".repeat(32);
   const at = (n: string) => `37300:${OP}:${n}`;
   const ACCESS: AccessSnapshot = { v: 1, namespace: "bitportal", operators: [OP], people: { allow: [], deny: [] }, addresses: { allow: [], deny: [] }, topics: { allow: [], deny: [] }, words: { deny: [] }, lists: [], hash: "test" };
-  const world = (id: string, rank: number, topics: string[], taste: number, tasteWhy = ""): Candidate => ({ id: at(id), createdAt: now - 86400, rank, total: 8, fits: true, intensity: "low", topics, taste, tasteWhy });
+  const world = (id: string, rank: number, topics: string[]): Candidate => ({ id: at(id), createdAt: now - 86400, rank, total: 8, fits: true, intensity: "low", topics });
   // The lists put them in this order. The visitor likes #art and has said less #game.
   const cands = [
-    world("arcade", 0, ["game"], 0),
-    world("grove", 1, ["quiet"], 0.5),
-    world("tour", 2, ["help"], 0.5),
-    world("gallery", 3, ["art"], 1, "it has #art, which you asked for more of"),
-    ...["a", "b", "c", "d"].map((n, i) => world(n, 4 + i, [], 0.5)),
+    world("arcade", 0, ["game"]),
+    world("grove", 1, ["quiet"]),
+    world("tour", 2, ["help"]),
+    world("gallery", 3, ["art"]),
+    ...["a", "b", "c", "d"].map((n, i) => world(n, 4 + i, [])),
   ];
 
   it("lifts a world with a hashtag they like, sinks one they don't, and says why", async () => {
-    const start = (await rankShelves(cands, now, "2026-11-17", ["art"], ACCESS))[0]!;
+    const start = (await rankShelves(cands, now, "2026-11-17", { like: ["art"], dislike: ["game"] }, ACCESS))[0]!;
     const order = start.items.map((i) => i.id);
     // First on the lists, and now behind what it stood ahead of. It sinks; it isn't removed.
     expect(order.indexOf(at("gallery"))).toBeLessThan(order.indexOf(at("arcade")));
@@ -537,7 +538,7 @@ describe("ranking by the hashtags a visitor likes", () => {
   });
 
   it("gives each hashtag they like a shelf of its own, with only the worlds that carry it", async () => {
-    const shelves = await rankShelves(cands, now, "2026-11-17", ["art", "nothing-has-this"], ACCESS);
+    const shelves = await rankShelves(cands, now, "2026-11-17", { like: ["art", "nothing-has-this"] }, ACCESS);
     const art = shelves.find((s) => s.id === "tag-art")!;
     expect(art.title).toBe("#art");
     expect(art.items.map((i) => i.id)).toEqual([at("gallery")]);
@@ -545,9 +546,9 @@ describe("ranking by the hashtags a visitor likes", () => {
   });
 
   it("changes nothing for a visitor with no tastes", async () => {
-    const plain = cands.map((c) => ({ ...c, taste: 0.5, tasteWhy: "" }));
-    const withNone = (await rankShelves(plain, now, "2026-11-17", [], ACCESS))[0]!.items.map((i) => i.id);
+    const plain = cands;
+    const withNone = (await rankShelves(plain, now, "2026-11-17", { like: [] }, ACCESS))[0]!.items.map((i) => i.id);
     expect(withNone[0]).toBe(at("arcade")); // the lists' own first choice
-    expect((await rankShelves(plain, now, "2026-11-17", [], ACCESS)).some((s) => s.id.startsWith("tag-"))).toBe(false);
+    expect((await rankShelves(plain, now, "2026-11-17", { like: [] }, ACCESS)).some((s) => s.id.startsWith("tag-"))).toBe(false);
   });
 });

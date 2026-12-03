@@ -63,17 +63,19 @@ export function setTaste(tastes: Tastes, tag: string, taste: Taste): Tastes {
   return parseTastes({ like: like.slice(-TASTE_LIMIT), dislike: dislike.slice(-TASTE_LIMIT) });
 }
 
+
 /**
- * How well a world's hashtags suit a visitor: 1 when it has one they like,
- * 0 when it has one they don't, and 0.5 when it has neither or they have no
- * tastes at all. Something disliked outweighs something liked: "less of
- * this" is the stronger wish. `why` is a few words for the page.
+ * The visitor's tastes as BitFeed's preference profile (`bitfeed.preference`, BitFeed 0.4.0): each hashtag they like
+ * +1, each they dislike -1, and, where they like none and `savedTopics` is given, each hashtag of a place they saved
+ * +0.5. It travels in a ranking's context, never in its recipe: a recipe can be shared, and what someone likes is
+ * theirs. Scored on BitFeed's unit scale, a world with a liked hashtag scores 1, a disliked one 0, a saved place's
+ * 0.75, and one with none of them 0.5. A world with both a liked and a disliked hashtag sums to 0.5, where `tasteFor`
+ * said 0 before BitFeed 0.4.0 (a dislike outweighed a like): the one known difference from before (the orchestrator, 2026-12-03, "keep it and say so").
  */
-export function tasteFor(tastes: Tastes, topics: readonly string[]): { score: number; why: string } {
-  const has = topics.map(cleanTag).filter(Boolean);
-  const bad = has.find((t) => tastes.dislike.includes(t));
-  if (bad) return { score: 0, why: "" };
-  const good = has.filter((t) => tastes.like.includes(t));
-  if (good.length) return { score: 1, why: `it has #${good[0]}, which you asked for more of` };
-  return { score: 0.5, why: "" };
+export function preferenceProfile(tastes: { like: readonly string[]; dislike: readonly string[] }, savedTopics: readonly string[] = []): { weights: Record<string, number> } {
+  const weights: Record<string, number> = {};
+  if (tastes.like.length === 0) for (const t of savedTopics.map(cleanTag).filter(Boolean)) weights[t] = 0.5;
+  for (const t of tastes.dislike) weights[t] = -1;
+  for (const t of tastes.like) weights[t] = 1;
+  return { weights };
 }

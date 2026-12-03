@@ -1,4 +1,4 @@
-/* BitFeed 0.3.0 — headless, application-defined feed composition.
+/* BitFeed 0.4.0 — headless, application-defined feed composition.
  * Single-file browser build of @bitfeed/core. MIT license.
  * https://github.com/PR0M3TH3AN/bitfeed */
 var __create = Object.create;
@@ -2730,6 +2730,9 @@ __export(presets_exports, {
   balancedRecipe: () => balancedRecipe,
   chronologicalRecipe: () => chronologicalRecipe,
   discoveryRecipe: () => discoveryRecipe,
+  keyShelfRecipe: () => keyShelfRecipe,
+  listShelfRecipe: () => listShelfRecipe,
+  tasteRecipe: () => tasteRecipe,
   trendingRecipe: () => trendingRecipe
 });
 function baseSource(options) {
@@ -2825,6 +2828,70 @@ function trendingRecipe(options = {}) {
       }
     ],
     ...options.limit !== void 0 ? { limit: options.limit } : {}
+  };
+}
+var DAY = 86400;
+var reasonFor = (options, provider, fallback) => ({
+  reason: options.reasons !== void 0 && Object.hasOwn(options.reasons, provider) ? options.reasons[provider] : fallback
+});
+var shelfExtras = (options) => ({
+  ...options.seed !== void 0 ? { seed: options.seed } : {},
+  ...options.limit !== void 0 ? { limit: options.limit } : {}
+});
+function listShelfRecipe(options = {}) {
+  return {
+    spec: RECIPE_SPEC,
+    name: "List shelf",
+    description: "A list's own order, nudged towards what the viewer likes, with a little variety.",
+    sources: [{ provider: "bitfeed.input", lane: "all" }],
+    scorers: [
+      { provider: "bitfeed.listOrder", weight: 0.35, params: reasonFor(options, "bitfeed.listOrder", "its list ranks it highly") },
+      {
+        provider: "bitfeed.preference",
+        weight: 0.4,
+        params: { scale: "unit", ...reasonFor(options, "bitfeed.preference", "it is tagged #{key}, which you like") }
+      },
+      { provider: "bitfeed.random", weight: 0.1, params: reasonFor(options, "bitfeed.random", "a little variety") }
+    ],
+    ...shelfExtras(options)
+  };
+}
+function keyShelfRecipe(key, options = {}) {
+  return {
+    spec: RECIPE_SPEC,
+    name: `Key shelf: ${key}`,
+    description: "Everything carrying one key, newest first.",
+    sources: [{ provider: "bitfeed.input", lane: "all" }],
+    filters: [{ provider: "bitfeed.hasKey", params: { key } }],
+    scorers: [
+      {
+        provider: "bitfeed.recency",
+        weight: 1,
+        params: { field: "createdAt", halfLife: options.halfLife ?? 30 * DAY, ...reasonFor(options, "bitfeed.recency", "it is new") }
+      }
+    ],
+    ...shelfExtras(options)
+  };
+}
+function tasteRecipe(options = {}) {
+  return {
+    spec: RECIPE_SPEC,
+    name: "Taste",
+    description: "What the viewer likes first; how new only breaks near-ties.",
+    sources: [{ provider: "bitfeed.input", lane: "all" }],
+    scorers: [
+      {
+        provider: "bitfeed.preference",
+        weight: 0.85,
+        params: { scale: "unit", ...reasonFor(options, "bitfeed.preference", "it is tagged #{key}, which you like") }
+      },
+      {
+        provider: "bitfeed.recency",
+        weight: 0.15,
+        params: { field: "createdAt", halfLife: options.halfLife ?? 60 * DAY, ...reasonFor(options, "bitfeed.recency", "") }
+      }
+    ],
+    ...shelfExtras(options)
   };
 }
 var PRESETS = {

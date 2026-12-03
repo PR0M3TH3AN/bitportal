@@ -21,7 +21,8 @@
       "nswp-sdk/keep-open": ["./vendor/nswp/sdk-types/keep-open.d.ts"],
       "shell-first-settings": ["./src/shell/settings.ts"],
       "bitfeed": ["./vendor/bitfeed/bitfeed.d.ts"],
-      "bitfeed/access": ["./vendor/bitfeed/bitfeed-access.d.ts"]
+      "bitfeed/access": ["./vendor/bitfeed/bitfeed-access.d.ts"],
+      "bitfeed/nostr": ["./vendor/bitfeed/bitfeed-nostr.d.ts"]
     }
   },
   "include": ["src", "test"]

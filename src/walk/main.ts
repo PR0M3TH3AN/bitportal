@@ -2243,7 +2243,7 @@ async function start(): Promise<void> {
     const ranked = await rankFeed(
       known.map((e) => ({ id: e.id, createdAt: e.world.createdAt, topics: e.world.topics, url: e.world.url, pubkey: e.event.pubkey })),
       sort,
-      { like: tastes.like, dislike: tastes.dislike, savedTopics: savedEntries(saved, catalog).flatMap((e) => e.world.topics), follows: keptFollows(signedInKey), lists: friendLists, ratings: ratingEvents, tallies },
+      { like: tastes.like, dislike: tastes.dislike, savedTopics: savedEntries(saved, catalog).flatMap((e) => e.world.topics), follows: keptFollows(signedInKey), lists: friendLists, ratings: ratingEvents, counted: [...(signedInKey ? [signedInKey] : []), ...countedFor(curators(), keptFollows(signedInKey))] },
       Math.floor(Date.now() / 1000),
       roomAccess(),
     );
