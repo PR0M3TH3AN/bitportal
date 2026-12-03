@@ -19,7 +19,7 @@ import * as THREE from "three";
 import { menuDoor } from "../shared/menu-door.js";
 import type { Offer } from "@nswp/core";
 import { prototypeNotice } from "../shared/notice.js";
-import { shortNpub, encodeNpub, buildAirlockUrl, buildWayUrl, checkDestination, CURATION_SET_KIND, encodeNaddr, parseAirlockFragment, WORLD_KIND, type NostrEvent, type Tally, ENTRY_PLACES_ROOMS, entryPlaces } from "@nswp/core";
+import { audienceOf, shortNpub, encodeNpub, buildAirlockUrl, buildWayUrl, checkDestination, CURATION_SET_KIND, encodeNaddr, parseAirlockFragment, WORLD_KIND, type NostrEvent, type Tally, ENTRY_PLACES_ROOMS, entryPlaces } from "@nswp/core";
 import { guestName, SECURE, SECURE_ELSEWHERE, SECURE_FIRST } from "../shared/guest.js";
 import { ownPanelOffered, showOwnPanel } from "../shared/own-panel.js";
 // Relays are asked and sent to with a backup behind them (NIP-66): the kit tries relays that monitors found working when none of these answers.
@@ -65,9 +65,9 @@ import { morePlace, ROOM_RADIUS, wallPlace } from "../shared/wall.js";
 import { followedAuthors, loadFollowed, refreshFollowed, storeFollowed } from "../shared/lists.js";
 import { loadSettings } from "../shared/settings.js";
 import type { Candidate } from "../shared/shelves.js";
-import { cachedVerification } from "../shared/verify.js";
+import { askVouch, cachedVerification, vouchedNow } from "../shared/verify.js";
 import { rankFeed, type FeedSort } from "../shared/feed.js";
-import { accessFor, accessQueries, keepAccess, loadKeptAccess, throughAccess, type AccessSnapshot } from "../shared/access.js";
+import { accessFor, accessQueries, keepAccess, loadKeptAccess, strangersThrough, throughAccess, type AccessSnapshot } from "../shared/access.js";
 import { loadTastes } from "../shared/tastes.js";
 import { loadPool, POOL_FILTER, poolStale, search as searchWorlds, storePool, tidyPool } from "../shared/cyberspace.js";
 import type { Cyberspace } from "./cyberspace.js";
@@ -795,6 +795,11 @@ async function start(): Promise<void> {
   let accessEvents: unknown[] = loadKeptAccess();
   const roomAccess = (): AccessSnapshot => accessFor([...relayEventsHere, ...loadOperatorLists(), ...accessEvents]);
   let saved: SavedPlace[] = loadSaved();
+  /**
+   * Strangers' worlds from the pool this device keeps (Cyberspace asks relays for it; the room only reads what is kept,
+   * and asks nobody): for the suggested wall, which shows only those already known to vouch.
+   */
+  let keptStrangers: Entry[] = [];
   /** The last door removed this visit, so one slip of the hand can be undone. */
   let lastRemoved: { place: SavedPlace; title: string } | null = null;
   /** Where each suggested door stands, for this visit: saving one leaves a gap, and the rest stay put. */
@@ -975,7 +980,12 @@ async function start(): Promise<void> {
     const mine = savedEntries(saved, catalog);
     const mineIds = new Set(mine.map((e) => e.id));
     // A suggestion never repeats a door the visitor already has (spec §14.1).
-    const ordered = await orderEntries(catalog.entries.filter((e) => !mineIds.has(e.id)), device, settings.ranking, roomAccess());
+    const listedOrder = await orderEntries(catalog.entries.filter((e) => !mineIds.has(e.id)), device, settings.ranking, roomAccess());
+    // Then strangers' worlds, only those whose own site is already known to vouch (asked on the lobby or in Cyberspace,
+    // kept a day): the room asks no site itself. Block lists and adults are applied first (the owner, 2026-12-02).
+    const known = [...new Map([...catalog.unlisted, ...keptStrangers].map((e) => [e.id, e])).values()].filter((e) => !mineIds.has(e.id) && !catalog.entries.some((x) => x.id === e.id) && vouchedNow(e.id, e.world.createdAt) === true);
+    const vouched = await strangersThrough(known.map((entry) => ({ id: entry.id, adult: audienceOf(entry.world) === "adult", entry })), roomAccess());
+    const ordered = [...listedOrder, ...vouched.map(({ entry }) => ({ entry, why: "From someone you don't follow. Its own site vouches for it." }))];
     emptyWall(walls.yours);
     emptyWall(walls.suggested);
     doors = [];
@@ -1024,7 +1034,7 @@ async function start(): Promise<void> {
     }
     if (hidden > 0) makeMore("suggested", perWall, hidden);
     const from = catalog.lists.length === 1 ? `Picked by ${catalog.lists[0]!.title}` : catalog.lists.length === 0 ? "You aren't showing any list" : `From the ${catalog.lists.length} lists you've chosen`;
-    header("suggested", ordered.length ? `Suggested\n${from}` : catalog.lists.length === 0 ? `Suggested\n${from}` : "Suggested\nYou've saved every door on your lists");
+    header("suggested", listedOrder.length ? `Suggested\n${from}` : catalog.lists.length === 0 ? `Suggested\n${from}` : "Suggested\nYou've saved every door on your lists");
 
     // The list has all of them, however many fit on the walls. Each has passed what this copy shows (catalog.permits).
     listed = [...mine.map((entry) => ({ entry, saved: true })), ...ordered.map((x) => ({ entry: x.entry, saved: false }))].filter((x) => catalog.permits(x.entry.id, x.entry.world));
@@ -1036,6 +1046,7 @@ async function start(): Promise<void> {
     cyber?.savedChanged();
     state.yours = mine.length;
     state.suggested = ordered.length;
+    state.strangersOnWall = vouched.map(({ entry }) => entry.world.title);
     state.previews = 0;
     for (const door of doors) void attachPreview(door);
   };
@@ -2177,17 +2188,44 @@ async function start(): Promise<void> {
     return Math.abs(atDoorway.x) < 0.7 && Math.abs(atDoorway.z) < 0.25;
   };
   let cyberPool: NostrEvent[] = [];
+  let cyberPoolAt = 0;
+  let asking: Promise<void> | null = null;
+  /** The pool's one broad question, when what is kept is older than an hour: the same whatever they search. */
+  const askPool = (): Promise<void> => {
+    if (asking || !poolStale({ at: cyberPoolAt }, Date.now())) return asking ?? Promise.resolve();
+    asking = queryRelays(settings.relays, { ...POOL_FILTER, kinds: [...POOL_FILTER.kinds] }, 6000)
+      .then(async (res) => {
+        cyberPool = tidyPool([...res.events, ...cyberPool]);
+        cyberPoolAt = Date.now();
+        poolCatalog = null;
+        await storePool({ at: cyberPoolAt, events: cyberPool });
+        const inCyber = cyber as Cyberspace | null;
+        if (inCyber) {
+          await inCyber.search();
+          await inCyber.refreshFeed();
+        }
+      })
+      .catch(() => {})
+      .finally(() => {
+        asking = null;
+      });
+    return asking;
+  };
   let poolCatalog: Catalog | null = null;
   /** What there is to search: their own (saved, their lists, the curator's, the people they follow) and strangers'. */
   const cyberWorlds = (): { known: Entry[]; strangers: Entry[]; listedOnly: boolean } => {
-    // A copy that shows only what its operator lists shows nothing else here either: not a stranger's world, and not
-    // one of someone they follow that no list here names (src/shared/instance.ts, `allowListOnly`).
+    // Strangers' worlds, for Cyberspace's own switch and nothing else (the owner, through the orchestrator,
+    // 2026-12-02: "yes go with your recommendations"): read from the pool as a copy that shows more than its operator's
+    // list would read them, a few a key. Cyberspace shows one only where its own site vouches, never one for adults,
+    // and never one the operators block. The room, the shell and every other page keep this copy's policy.
+    poolCatalog ??= buildCatalog(bundleJson as unknown as StarterBundle, cyberPool, { followed, showStarter: settings.showStarter, operatorLists: loadOperatorLists(), policy: { ...catalog.policy, allowListOnly: false, allowAdult: false } });
+    // A copy that shows only what its operator lists shows nothing else as the visitor's own: not one of someone they
+    // follow that no list here names (src/shared/instance.ts, `allowListOnly`). Those are strangers' here.
     if (catalog.policy.allowListOnly) {
       const own = new Map<string, Entry>();
       for (const e of [...savedEntries(saved, catalog), ...catalog.entries]) if (!own.has(e.id) && catalog.permits(e.id, e.world)) own.set(e.id, e);
-      return { known: [...own.values()], strangers: [], listedOnly: true };
+      return { known: [...own.values()], strangers: poolCatalog.unlisted.filter((u) => !own.has(u.id)), listedOnly: true };
     }
-    poolCatalog ??= makeCatalog(cyberPool);
     const follows = new Set(keptFollows(signedInKey));
     const known = new Map<string, Entry>();
     for (const e of [...savedEntries(saved, catalog), ...catalog.entries, ...poolCatalog.entries, ...poolCatalog.unlisted.filter((u) => follows.has(u.event.pubkey))]) if (!known.has(e.id)) known.set(e.id, e);
@@ -2196,8 +2234,8 @@ async function start(): Promise<void> {
   // The Feed (src/shared/feed.ts): the worlds there are to show, in one of its three sorts. Lists that name these
   // worlds are asked for by world, never by person, and only the ones by people they follow are counted.
   let friendLists: NostrEvent[] = [];
-  const cyberFeed = async (sort: FeedSort): Promise<{ entry: Entry; why: string }[]> => {
-    const { known } = cyberWorlds();
+  const cyberFeed = async (sort: FeedSort, withStrangers: boolean): Promise<{ entry: Entry; why: string; stranger: boolean }[]> => {
+    const { known, strangers } = cyberWorlds();
     const tastes = loadTastes();
     const byId = new Map(known.map((e) => [e.id, e]));
     const ranked = await rankFeed(
@@ -2207,7 +2245,11 @@ async function start(): Promise<void> {
       Math.floor(Date.now() / 1000),
       roomAccess(),
     );
-    return ranked.flatMap((r) => (byId.has(r.id) ? [{ entry: byId.get(r.id)!, why: r.why }] : []));
+    const own = ranked.flatMap((r) => (byId.has(r.id) ? [{ entry: byId.get(r.id)!, why: r.why, stranger: false }] : []));
+    if (!withStrangers) return own;
+    // After the visitor's own: strangers' worlds, newest first, through their own engine (no block, nothing for adults).
+    const theirs = await strangersThrough(strangers.map((e) => ({ id: e.id, adult: audienceOf(e.world) === "adult", e })), roomAccess());
+    return [...own, ...theirs.map((x) => ({ entry: x.e, why: "From someone you don't follow", stranger: true }))];
   };
   const askFriendLists = async () => {
     if (!keptFollows(signedInKey).length) return;
@@ -2322,7 +2364,15 @@ async function start(): Promise<void> {
           cyberClicks.push(made);
         },
         worlds: cyberWorlds,
-        allowed: async (rows) => (await throughAccess(rows.map((row) => ({ id: row.entry.id, row })), roomAccess())).map((x) => x.row),
+        allowed: async (rows) => {
+          const own = await throughAccess(rows.filter((r) => !r.stranger).map((row) => ({ id: row.entry.id, row })), roomAccess());
+          const theirs = await strangersThrough(rows.filter((r) => r.stranger).map((row) => ({ id: row.entry.id, adult: audienceOf(row.entry.world) === "adult", row })), roomAccess());
+          const kept = new Set([...own, ...theirs].map((x) => x.row));
+          return rows.filter((r) => kept.has(r));
+        },
+        vouchedNow: (entry) => vouchedNow(entry.id, entry.world.createdAt),
+        // Only its manifest is asked for: no credentials, no referrer, nothing of the visitor beyond the ordinary fetch.
+        askVouch: (entry) => askVouch(entry.id, entry.world),
         feed: cyberFeed,
         saved: cyberSaved,
         say,
@@ -2341,16 +2391,9 @@ async function start(): Promise<void> {
       void askFriendLists();
       // The pool is asked for again when it is older than an hour: one broad question, the same whatever they search.
       // Not on a copy that shows only its operator's list: nothing the pool brought could be shown.
-      if (!catalog.policy.allowListOnly && poolStale(kept, Date.now())) {
-        void queryRelays(settings.relays, { ...POOL_FILTER, kinds: [...POOL_FILTER.kinds] }, 6000)
-          .then(async (res) => {
-            cyberPool = tidyPool([...res.events, ...cyberPool]);
-            poolCatalog = null;
-            await storePool({ at: Date.now(), events: cyberPool });
-            if (cyber) await cyber.search();
-          })
-          .catch(() => {});
-      }
+      cyberPoolAt = kept.at;
+      // The pool's one broad question, if what is kept is older than an hour: strangers' worlds are part of what is shown.
+      void askPool();
     } finally {
       cyberGoing = false;
       renderer.domElement.style.visibility = "";
@@ -2434,6 +2477,12 @@ async function start(): Promise<void> {
     return times.sort((a, b) => a - b)[2]!;
   };
 
+  // Read from this device only, before the walls go up: a world for adults or one with a single key's many is left out as
+  // the lobby leaves them out, and nothing blocked passes buildDoors' strangersThrough.
+  if (!catalog.policy.allowListOnly) {
+    const kept = await loadPool().catch(() => ({ at: 0, events: [] }));
+    if (kept.events.length) keptStrangers = buildCatalog(bundleJson as unknown as StarterBundle, kept.events, { followed, showStarter: settings.showStarter, operatorLists: loadOperatorLists() }).unlisted;
+  }
   await buildDoors();
   // Test aid: ?aim=2 starts with the third door pointed at.
   const aimIndex = params.get("aim");

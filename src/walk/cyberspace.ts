@@ -8,7 +8,7 @@
  * "User rating", each a BitFeed recipe (src/shared/feed.ts). The way in leads back to the room.
  *
  * Each arm is the kit's own hall of doors (`createDoorHall`, `look: "neon"`), fed a page at a time from what is here
- * (`pagesOf`): it goes on for as far as the visitor walks, and costs the same however far that is. The kit draws each
+ * (the visitor's own first, then strangers' whose site vouches): it goes on for as far as the visitor walks, and costs the same however far that is. The kit draws each
  * door and says, from what it checked itself, what another world is: its tiles and kind from its signed announcement,
  * "Listed by …" from a signed list naming it. This file gives a door only its name, why it is here, and where it
  * leads (`followHall` tells the room's page which doors stand, for walking into, pointing at and the Airlock).
@@ -21,8 +21,9 @@ import type { Controls } from "nswp-sdk/ui";
 import type { PortalGate } from "nswp-sdk/home";
 import type { Entry } from "../shared/catalog.js";
 import { commonTopics } from "../shared/find.js";
-import { pagesOf, search, setStrangers, strangersOn, type Searched } from "../shared/cyberspace.js";
+import { PAGE_DOORS, search, type Searched } from "../shared/cyberspace.js";
 import { FEED_SORTS, type FeedSort } from "../shared/feed.js";
+import { STRANGER_CHECKS_PAGE, STRANGER_CHECKS_VISIT } from "../shared/verify.js";
 
 /** Where Cyberspace is, far from the room, so the two are never seen together. */
 export const ORIGIN = new THREE.Vector3(0, 0, 600);
@@ -36,6 +37,8 @@ const SPAWN = new THREE.Vector3(0, 0, 9);
 const WAY_BACK_AT = 13.5;
 /** How near a doorway they must stand for the bar's Save to be about it: about four steps, as in the room. */
 const KEEP_NEAR = 3.4;
+// The caps on asking strangers' sites (src/shared/verify.ts): a page of a hall at a time, four pages a visit.
+export { STRANGER_CHECKS_PAGE, STRANGER_CHECKS_VISIT };
 
 const CYAN = "#2ee6ff";
 const MAGENTA = "#ff3df2";
@@ -78,13 +81,21 @@ export interface CyberspaceDeps {
    * they follow. Where they have saved nothing and follow no list, the curator's list, with `hint` saying how to save.
    */
   saved(): { stretches: { title: string; entries: Entry[] }[]; hint: string };
-  /** What the operators' lists let through of what a search found, in the same order (src/shared/access.ts). */
+  /**
+   * What the operators' lists let through of what a search found, in the same order (src/shared/access.ts): the
+   * visitor's own as this copy shows worlds, strangers' through their own engine (no block, nothing for adults).
+   */
   allowed(rows: Searched[]): Promise<Searched[]>;
+  /** What is kept of a stranger's site's answer (a day): vouched, didn't, or null where it hasn't been asked. */
+  vouchedNow(entry: Entry): boolean | null;
+  /** Ask a stranger's site whether it vouches for its world: only its manifest, nothing about the visitor. Kept a day. */
+  askVouch(entry: Entry): Promise<boolean>;
   /** The Feed, in one of its sorts: each world with why it is there. */
-  feed(sort: FeedSort): Promise<{ entry: Entry; why: string }[]>;
+  feed(sort: FeedSort, withStrangers: boolean): Promise<{ entry: Entry; why: string; stranger: boolean }[]>;
   /**
    * The worlds there are to search, now: their own (lists, follows, curator) and strangers', as this copy permits.
-   * `listedOnly` where this copy shows only the worlds its operator lists: then there are no strangers' to include.
+   * `listedOnly` where this copy shows only the worlds its operator lists: the visitor's own are those, and strangers'
+   * (anyone else's) come only with the panel's switch on, and only where their own site vouches for them.
    */
   worlds(): { known: Entry[]; strangers: Entry[]; listedOnly: boolean };
   say(words: string): void;
@@ -128,11 +139,16 @@ export interface Cyberspace {
     savedStretches: string[];
     savedHint: string;
     standing: Record<Arm, number>;
+    /** Strangers' sites asked this visit, the strangers shown, those left out (their site didn't vouch), and whether the cap was reached. */
+    strangersAsked: number;
+    strangersShown: string[];
+    strangersLeftOut: number;
+    capReached: boolean;
   };
   /** The halls, for trials: how each one stands. */
   halls(): Record<Arm, ReturnType<DoorHall["info"]> | null>;
   /** For trials: each standing doorway, where it stands and which way it faces (x, z in the world). */
-  doorsAt(): { arm: Arm; title: string; x: number; z: number; fx: number; fz: number }[];
+  doorsAt(): { arm: Arm; title: string; x: number; z: number; fx: number; fz: number; held: boolean }[];
   search(): Promise<void>;
   /** Rank the Feed again: what it weighs has changed (a friend's list arrived, a rating). */
   refreshFeed(): Promise<void>;
@@ -219,7 +235,9 @@ export function createCyberspace(deps: CyberspaceDeps): Cyberspace {
   const state = {
     query: "",
     topic: "",
-    strangers: strangersOn(),
+    // Strangers' worlds are part of what is shown (the owner, 2026-12-02: block-list based, not an allow list): always,
+    // where their own site vouches, never for adults, never what the operators block.
+    strangers: true,
     found: 0,
     shown: [] as string[],
     took: 0,
@@ -232,10 +250,12 @@ export function createCyberspace(deps: CyberspaceDeps): Cyberspace {
     savedStretches: [] as string[],
     savedHint: "",
     standing: { search: 0, feed: 0, saved: 0 } as Record<Arm, number>,
+    strangersAsked: 0,
+    strangersShown: [] as string[],
+    strangersLeftOut: 0,
+    capReached: false,
   };
   let typing = false;
-  // On a copy that shows only its operator's listed worlds, there are no strangers' to include, and the switch says so.
-  let listedOnly = deps.worlds().listedOnly;
   let status = "Type to search, or walk on: every world there is to show is this way.";
   const PW = 1024;
   const PH = 640;
@@ -323,12 +343,12 @@ export function createCyberspace(deps: CyberspaceDeps): Cyberspace {
     button("topic", state.topic ? `#${state.topic}` : "# Tags", MAGENTA);
     button("clear", "Clear", LIME);
     const [sx, sy, sw, sh] = parts.strangers;
-    x.strokeStyle = state.strangers ? "#ffb65c" : DIM;
+    x.strokeStyle = DIM;
     x.lineWidth = 4;
     x.strokeRect(sx, sy, sw, sh);
-    x.fillStyle = state.strangers ? "#ffb65c" : "#9fb4c8";
+    x.fillStyle = "#9fb4c8";
     x.font = "400 38px system-ui, sans-serif";
-    x.fillText(listedOnly ? "This copy shows only worlds its operator lists" : `Include worlds from strangers: ${state.strangers ? "on" : "off"}`, sx + 24, sy + sh / 2);
+    x.fillText("Strangers' worlds: where their own site vouches", sx + 24, sy + sh / 2);
     map.needsUpdate = true;
   };
 
@@ -400,11 +420,10 @@ export function createCyberspace(deps: CyberspaceDeps): Cyberspace {
       old.hall.dispose();
       halls[arm] = null;
     }
-    const doors = rows.map((r) => ({ door: deps.hallDoor(r.entry, r.why, r.stranger === true), entry: r.entry }));
+    const doors = rows.map((r) => ({ door: deps.hallDoor(r.entry, r.why, r.stranger === true), entry: r.entry, stranger: r.stranger === true }));
     const entries = new Map(doors.map((d) => [keyOf(d.door), d.entry]));
-    const pages = pagesOf(doors.map((d) => d.door));
     const hall = createDoorHall({
-      feed: (cursor): Promise<HallPage> => pages.next(cursor),
+      feed: feederOf(arm, doors),
       device: deps.device,
       look: "neon",
       color: ARMS[arm].color,
@@ -442,14 +461,87 @@ export function createCyberspace(deps: CyberspaceDeps): Cyberspace {
     return hall;
   };
 
+  // ---- What a hall is fed, a page at a time. The visitor's own worlds first: the first page holds only those, so no
+  // stranger's site is asked anything while they stand at the panel. A stranger's world is handed to a hall only where
+  // its own site vouches for it, and its site is asked only when the hall asks for that stranger's page, which it does
+  // as the visitor nears the end of what stands: as its door comes near. A kept answer (a day, "no" as well) is used
+  // first; a stranger whose site doesn't vouch is never handed, so never shown.
+  //
+  // Bounded: no more than STRANGER_CHECKS_PAGE new sites asked for one page (a page's worth of doors: a page of
+  // strangers that all vouch costs no more, and one where none do costs no more than that before the hall goes on), and
+  // no more than STRANGER_CHECKS_VISIT in a visit (four pages' worth), so walking on through strangers who don't vouch
+  // can't make the hall ask site after site. At that cap the hall ends, in the kit's own words: "That's all for now".
+  // A hall asks strangers' sites only once the visitor has stepped into its arm: never from the panel, however short
+  // their own worlds leave the hall's first page. Kept answers need no wait, since nothing is asked.
+  const entered: Record<Arm, { yes: boolean; then: Promise<void>; open: () => void }> = Object.fromEntries(
+    (Object.keys(ARMS) as Arm[]).map((a) => {
+      let open = () => {};
+      const then = new Promise<void>((r) => (open = r));
+      return [a, { yes: false, then, open }];
+    }),
+  ) as Record<Arm, { yes: boolean; then: Promise<void>; open: () => void }>;
+  const intoArm = (local: THREE.Vector3): Arm | null => (local.z < -HALL_FROM ? "search" : local.x > HALL_FROM ? "feed" : local.x < -HALL_FROM ? "saved" : null);
+  // One question per site, whichever hall asks it: a second hall wanting the same answer waits for the first.
+  const asking = new Map<string, Promise<boolean>>();
+  const ask = (entry: Entry): Promise<boolean> => {
+    let p = asking.get(entry.id);
+    if (!p) {
+      p = deps.askVouch(entry);
+      asking.set(entry.id, p);
+    }
+    return p;
+  };
+
+  const feederOf = (arm: Arm, doors: { door: HallDoor; entry: Entry; stranger: boolean }[]) => {
+    const own = doors.filter((d) => !d.stranger);
+    const theirs = doors.filter((d) => d.stranger);
+    return async (cursor: string | null): Promise<HallPage> => {
+      // The cursor is how far into each: "<own>:<strangers>".
+      const [o0, s0] = (cursor ?? "0:0").split(":").map((n) => Number.parseInt(n, 10) || 0) as [number, number];
+      const page: HallDoor[] = own.slice(o0, o0 + PAGE_DOORS).map((d) => d.door);
+      const o1 = o0 + page.length;
+      // The first page, and any page the visitor's own still fill, hold no stranger.
+      if (cursor === null || page.length === PAGE_DOORS) return { doors: page, next: o1 < own.length || theirs.length ? `${o1}:${s0}` : null };
+      let s = s0;
+      let asked = 0;
+      while (page.length < PAGE_DOORS && s < theirs.length) {
+        const d = theirs[s]!;
+        const kept = deps.vouchedNow(d.entry);
+        if (kept === null && !asking.has(d.entry.id)) {
+          if (!entered[arm].yes) {
+            // The visitor's own on this page are handed now; the strangers after them wait for the next ask.
+            if (page.length > 0) return { doors: page, next: `${o1}:${s}` };
+            await entered[arm].then;
+          }
+          // Another hall may have asked it while this one waited: then its answer is shared, and not counted twice.
+          if (!asking.has(d.entry.id)) {
+            if (asked >= STRANGER_CHECKS_PAGE) break;
+            if (state.strangersAsked >= STRANGER_CHECKS_VISIT) {
+              state.capReached = true;
+              return { doors: page, next: null };
+            }
+            asked++;
+            state.strangersAsked++;
+          }
+        }
+        const ok = kept ?? (await ask(d.entry));
+        s++;
+        if (ok) {
+          page.push(d.door);
+          if (!state.strangersShown.includes(d.entry.world.title)) state.strangersShown = [...state.strangersShown, d.entry.world.title];
+        } else state.strangersLeftOut++;
+      }
+      return { doors: page, next: s < theirs.length ? `${o1}:${s}` : null };
+    };
+  };
+
   // ---- The search arm: what was found, nearest first.
   let found: Searched[] = [];
   const runSearch = async () => {
-    const { known, strangers, listedOnly: only } = deps.worlds();
-    listedOnly = only;
+    const { known, strangers } = deps.worlds();
     state.pool = known.length + strangers.length;
     const t0 = performance.now();
-    const matched = search({ query: state.query, topic: state.topic, known, strangers, includeStrangers: state.strangers && !listedOnly });
+    const matched = search({ query: state.query, topic: state.topic, known, strangers, includeStrangers: state.strangers });
     state.took = performance.now() - t0;
     // Through the operators' lists, keeping the search's order: what they block is never found here.
     found = await deps.allowed(matched);
@@ -458,7 +550,7 @@ export function createCyberspace(deps: CyberspaceDeps): Cyberspace {
     status =
       found.length === 0
         ? state.query || state.topic
-          ? `Nothing found${state.strangers || listedOnly ? "" : " among your own. Strangers' worlds are off"}.`
+          ? `Nothing found${state.strangers ? "" : " among your own. Strangers' worlds are off"}.`
           : "No worlds to show yet."
         : `${found.length} found. Walk on: they are beyond this panel.`;
     draw();
@@ -528,7 +620,7 @@ export function createCyberspace(deps: CyberspaceDeps): Cyberspace {
   let feedRun = 0;
   const standFeed = async () => {
     const run = ++feedRun;
-    const ranked = await deps.feed(state.sort);
+    const ranked = await deps.feed(state.sort, state.strangers);
     if (run !== feedRun) return;
     state.feed = [];
     state.feedWhy = [];
@@ -621,14 +713,8 @@ export function createCyberspace(deps: CyberspaceDeps): Cyberspace {
       },
     },
     strangers: {
-      say: "Include worlds from strangers, or leave them out",
-      act: () => {
-        if (listedOnly) return deps.say("This copy of BitPortal shows only the worlds its operator lists.\nThere are no strangers' worlds to include here.");
-        state.strangers = !state.strangers;
-        setStrangers(state.strangers);
-        deps.say(state.strangers ? "Worlds from strangers are included. Their sites are asked whether they vouch for them only as you walk near." : "Worlds from strangers are left out.");
-        void runSearch();
-      },
+      say: "Strangers' worlds: where their own site vouches",
+      act: () => deps.say("Worlds from people you don't follow are here too, where their own site vouches for them.\nA site is asked only as you walk near its door. Worlds for adults, and what this site blocks, never are."),
     },
   };
   // Both faces of the panel do the same.
@@ -674,6 +760,11 @@ export function createCyberspace(deps: CyberspaceDeps): Cyberspace {
       return best;
     },
     update: (dt, eye) => {
+      const arm = intoArm(eye.clone().sub(ORIGIN));
+      if (arm && !entered[arm].yes) {
+        entered[arm].yes = true;
+        entered[arm].open();
+      }
       const pointed = deps.pointedMesh();
       for (const h of Object.values(halls)) h?.hall.update(dt, eye);
       for (const { gate, arm } of gatesNow()) {
@@ -708,7 +799,8 @@ export function createCyberspace(deps: CyberspaceDeps): Cyberspace {
       gatesNow().map(({ gate, arm }) => {
         const at = gate.group.getWorldPosition(new THREE.Vector3());
         const facing = new THREE.Vector3(0, 0, 1).applyQuaternion(gate.group.getWorldQuaternion(new THREE.Quaternion()));
-        return { arm, title: entryOf(arm, gate)?.world.title ?? "", x: at.x, z: at.z, fx: facing.x, fz: facing.z };
+        const door = halls[arm]?.hall.doorOf(gate);
+        return { arm, title: entryOf(arm, gate)?.world.title ?? "", x: at.x, z: at.z, fx: facing.x, fz: facing.z, held: !!door?.picture && door.pictureNow === false };
       }),
     halls: () => ({ search: halls.search?.hall.info() ?? null, feed: halls.feed?.hall.info() ?? null, saved: halls.saved?.hall.info() ?? null }),
     search: runSearch,

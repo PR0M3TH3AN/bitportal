@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { buildWorldEvent, coordinate, finalizeEvent, parseWorldEvent, WORLD_KIND, type NostrEvent } from "@nswp/core";
 import type { Entry } from "../src/shared/catalog.js";
-import { pagesOf, POOL_FILTER, POOL_FRESH_MS, POOL_MOST, poolStale, search, setStrangers, strangersOn, STRANGERS_KEY, tidyPool } from "../src/shared/cyberspace.js";
+import { pagesOf, POOL_FILTER, POOL_FRESH_MS, POOL_MOST, poolStale, search, tidyPool } from "../src/shared/cyberspace.js";
 
 const key = (n: number) => new Uint8Array(32).fill(n);
 const ALICE = key(1);
@@ -69,19 +69,6 @@ describe("Cyberspace's search, run on the device", () => {
     const t0 = performance.now();
     for (let i = 0; i < 20; i++) search({ query: "number 4", known: many.slice(0, 100), strangers: many.slice(100), includeStrangers: true });
     expect((performance.now() - t0) / 20).toBeLessThan(50);
-  });
-});
-
-describe("the strangers switch", () => {
-  it("is off unless turned on, and kept on this device", () => {
-    const kept = new Map<string, string>();
-    const storage = { getItem: (k: string) => kept.get(k) ?? null, setItem: (k: string, v: string) => void kept.set(k, v), removeItem: (k: string) => void kept.delete(k) };
-    expect(strangersOn(storage)).toBe(false);
-    setStrangers(true, storage);
-    expect(kept.get(STRANGERS_KEY)).toBe("1");
-    expect(strangersOn(storage)).toBe(true);
-    setStrangers(false, storage);
-    expect(strangersOn(storage)).toBe(false);
   });
 });
 

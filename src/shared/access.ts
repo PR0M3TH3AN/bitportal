@@ -149,3 +149,40 @@ function safeStorage(): Storage | null {
     return null;
   }
 }
+
+// ---------------------------------------------------------------- strangers' worlds
+
+/**
+ * Strangers' worlds, for Cyberspace's switch alone (the owner, 2026-12-02): through their own engine, whose enforced
+ * stages no recipe can drop are the operators' block lists (blocks only: they are on nobody's allow list) and
+ * not-for-adults. Whether a stranger's own site vouches for its world is asked later, as its door comes near, and is
+ * never a stage here (src/walk/cyberspace.ts).
+ */
+const strangersRegistry = registerAccessProviders(providers.registerStandardProviders(createRegistry()))
+  .registerScorer("bitportal.order", {
+    id: "bitportal.order",
+    async score(c) {
+      return { score: (c.metadata as { order?: number } | undefined)?.order ?? 0 };
+    },
+  })
+  .registerFilter("bitportal.notForAdults", {
+    id: "bitportal.notForAdults",
+    async evaluate(c) {
+      return (c.metadata as { adult?: boolean } | undefined)?.adult !== true;
+    },
+  });
+const strangersEngine = createBitFeed({ registry: strangersRegistry, enforce: { filters: [...(accessEnforce().filters ?? []), { provider: "bitportal.notForAdults" }] } });
+
+/** What may be shown of strangers' worlds, in the order given: never one the operators block, never one for adults. */
+export async function strangersThrough<T extends { id: string; adult: boolean }>(items: readonly T[], access: AccessSnapshot, now: number = Math.floor(Date.now() / 1000)): Promise<T[]> {
+  if (items.length === 0) return [];
+  const n = items.length;
+  const result = await strangersEngine.compose({
+    recipe: { ...IN_ORDER, sources: [...IN_ORDER.sources], scorers: [...IN_ORDER.scorers] },
+    candidates: items.map((item, i) => ({ id: item.id, value: item.id, metadata: { order: (n - i) / n, adult: item.adult } })),
+    context: withAccess({ now }, access),
+    limit: n,
+  });
+  const byId = new Map(items.map((item) => [item.id, item]));
+  return result.items.flatMap((x) => (byId.has(x.candidate.id) ? [byId.get(x.candidate.id)!] : []));
+}

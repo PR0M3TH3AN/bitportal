@@ -45,7 +45,8 @@ lists too, by their title and their curator's name where known, so a search can 
   worker can read it), refreshed when older than an hour, and bounded so it can't grow.
 
 A search is then a filter and a ranking of that pool in the worker. Strangers' worlds in it follow the feed's rule
-(section 2): left out unless the visitor turns on "Include worlds from strangers" on the panel (answered, below).
+(section 2): shown after the visitor's own, once their own site vouches (answered, below; the switch is gone since
+2026-12-02).
 
 **What stays on the device.** What is typed, what was found, what was walked past. Nothing of it is sent, kept with the
 profile or told to a world. The last few searches are kept on the device only so the panel can offer them again, and
@@ -197,11 +198,13 @@ By the orchestrator, 2026-12-02, with the plan and the mock put to the owner:
 3. **Strangers: no stranger's manifest is fetched just because a door comes near.** That would show the visitor's
    address to a site they never chose, the same reason a stranger's picture is held.
    - By default the arms show only worlds from their lists, their follows and the curator's list, which need no check.
-   - Strangers' worlds, vouched or not, are behind one switch on the panel, **"Include worlds from strangers"**, off by
-     default and remembered on the device.
-   - With it on, a stranger's vouch is checked as its door comes within a few doors' walk, and kept a day. An unvouched
-     one says so on its card.
-   - Search results follow the same switch.
+   - ~~Strangers' worlds, vouched or not, are behind one switch on the panel, "Include worlds from strangers".~~
+     Superseded (the owner, 2026-12-02, worlds-by-block-list, design B): there is no switch. Strangers come after
+     the visitor's own, and only where their own site vouches. A site is asked when the hall asks for the page its
+     door is on, at most 12 a page and 48 a visit (`src/shared/verify.ts`), manifest only, no cookies, no referrer.
+     An answer is kept a day. Unvouched strangers are never shown, and their pictures are held.
+   - The operator's block lists and the adult rule apply before any site is asked.
+   - Search results follow the same rule.
 4. **The pool:** 500, refreshed hourly, to start. The first PR measures how long a search takes over it on a phone, and
    says so.
 5. **The sign spells "User rating".** The owner's words in the backlog stay as he wrote them.

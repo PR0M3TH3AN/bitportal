@@ -8,12 +8,9 @@
  * profile or told to a world.
  *
  * A search over the pool is a filter and an order, run here: every word somewhere in a world's title, summary,
- * description, hashtags, languages or its site's address (`matchesQuery`, as the lobby finds). Worlds from strangers
- * are left out unless the visitor turns on "Include worlds from strangers" on the panel, which is remembered on this
- * device and nowhere else.
- *
- * What it finds is handed out a page at a time (`pagesOf`), the shape the kit's hall of doors (`createDoorHall`) takes
- * from a feeder, `next` as the cursor: until the halls are out, the first page stands as a fixed stretch of doors.
+ * description, hashtags, languages or its site's address (`matchesQuery`, as the lobby finds). The visitor's own worlds
+ * come first; strangers' worlds after them, shown only where their own site vouches, which is asked as their door comes
+ * near (src/walk/cyberspace.ts).
  */
 import { coordinate, parseWorldEvent, verifyEvent, WORLD_KIND, type NostrEvent } from "@nswp/core";
 import type { Entry } from "./catalog.js";
@@ -25,8 +22,6 @@ export const POOL_MOST = 500;
 export const POOL_FRESH_MS = 60 * 60 * 1000;
 /** The one question the pool asks, whatever is searched for: it names no word, no tag and no person. */
 export const POOL_FILTER = Object.freeze({ kinds: Object.freeze([WORLD_KIND]), limit: POOL_MOST });
-/** Where the strangers switch is kept: on this device, "1" for on. */
-export const STRANGERS_KEY = "bitportal:cyberspace-strangers";
 /** How many doors a page of a hall holds: the fixed stretch shows one page. */
 export const PAGE_DOORS = 12;
 
@@ -116,29 +111,6 @@ export async function storePool(pool: Pool): Promise<boolean> {
   });
 }
 
-/** Whether the visitor has turned on "Include worlds from strangers". Off unless they did. */
-export function strangersOn(storage: Pick<Storage, "getItem"> | null = safeStorage()): boolean {
-  try {
-    return storage?.getItem(STRANGERS_KEY) === "1";
-  } catch {
-    return false;
-  }
-}
-export function setStrangers(on: boolean, storage: Pick<Storage, "setItem" | "removeItem"> | null = safeStorage()): void {
-  try {
-    if (on) storage?.setItem(STRANGERS_KEY, "1");
-    else storage?.removeItem(STRANGERS_KEY);
-  } catch {
-    /* it holds for this visit */
-  }
-}
-function safeStorage(): Storage | null {
-  try {
-    return localStorage;
-  } catch {
-    return null;
-  }
-}
 
 // ---------------------------------------------------------------- the search
 
@@ -156,7 +128,7 @@ export interface SearchInput {
   topic?: string;
   /** Worlds from their lists, their follows and the curator's list, in that order: no check is needed for these. */
   known: readonly Entry[];
-  /** Everyone else's, as this copy permits them: shown only with the switch on. */
+  /** Everyone else's, as this copy permits them: shown only where their own site vouches (the caller checks). */
   strangers: readonly Entry[];
   includeStrangers: boolean;
 }

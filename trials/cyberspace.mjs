@@ -3,9 +3,9 @@
 //   - the doorway in the room, pressed, leads into Cyberspace; with nothing typed, the arm shows worlds to walk to;
 //   - the box, pressed, takes the keys: typing doesn't walk the visitor; Enter searches; what is found is the
 //     visitor's own (lists, curator), and a stranger's world that matches is left out;
-//   - this copy shows only the worlds its operator lists (src/shared/instance.ts, `allowListOnly`): the strangers
-//     switch includes nothing here and says so, and the pool's broad question isn't asked, since nothing it brought
-//     could be shown (on a copy that shows more, src/shared/cyberspace.ts's tests hold the switch and the pool);
+//   - strangers' worlds are part of what is shown (the owner, 2026-12-02: block-list based): the pool's one broad
+//     question is asked, and a stranger's world whose site doesn't vouch is never shown
+//     (trials/cyberspace-strangers.mjs holds the vouched, the caps, and what is asked of a site);
 //   - no stranger's site is asked anything, and nothing typed reaches a relay: no word, tag or relay search in any
 //     question asked;
 //   - how long a search takes over a full pool of 500, with the CPU slowed four times (about a mid phone);
@@ -160,10 +160,10 @@ try {
   await page.keyboard.press("Enter");
   const searched = await until(async () => { const c = await cyber(); return c && c.searched > searchedBefore ? c : null; }, 10000);
   check("Enter searches what is typed", !!searched && searched.query === "garden", searched);
-  // On this copy "garden" finds nothing: that is said on the panel, and not again in front of the visitor.
+  // What a search found is said on the panel, and not again in front of the visitor.
   await page.waitForTimeout(500);
-  const toastAfterNothing = await ev(() => window.__bitportalTest.state.said ?? "");
-  check("Nothing found is said on the panel only, not again in front of the visitor", searched?.found === 0 && !/Nothing found/.test(toastAfterNothing), { found: searched?.found, toastAfterNothing });
+  const toastAfterSearch = await ev(() => window.__bitportalTest.state.said ?? "");
+  check("what a search found is said on the panel only, not again in front of the visitor", !!searched && !/found/.test(toastAfterSearch), { found: searched?.found, toastAfterSearch });
   // How long one search takes over a full pool of 500, the CPU slowed four times (about a mid phone): the room's own
   // search, over its worlds copied to 500.
   const cdp = await ctx.newCDPSession(page);
@@ -173,20 +173,11 @@ try {
   seen["one search over 500 worlds, CPU slowed 4x, ms (middle of five)"] = took === null ? null : Math.round(took * 100) / 100;
   check("a search over 500 worlds takes under 50 ms with the CPU slowed four times", typeof took === "number" && took < 50, took);
   const own = searched?.shown ?? [];
-  check("what is found is the visitor's own: a stranger's world that matches is left out", !!searched && !own.some((t) => STRANGER_GARDENS.includes(t)), { shown: own, found: searched?.found });
-
-  // ---- Strangers: this copy shows only its operator's list, so there are none to include, and the switch says so.
-  const manifestsBefore = elsewhere.filter((u) => /\.example\//.test(u)).length;
-  await press("cyberspace-strangers");
-  await page.waitForTimeout(800);
-  const afterSwitch = await cyber();
-  const keptSwitch = await ev(() => localStorage.getItem("bitportal:cyberspace-strangers"));
-  const said = await ev(() => window.__bitportalTest.state.said ?? null);
-  seen["the switch, pressed, on this copy"] = said;
-  check("on a copy that shows only its operator's list, the strangers switch includes nothing, and isn't turned on", !!afterSwitch && !afterSwitch.strangers && !afterSwitch.shown.some((t) => STRANGER_GARDENS.includes(t)) && keptSwitch === null, { afterSwitch, keptSwitch });
-  await page.waitForTimeout(1500);
-  const manifestsAfter = elsewhere.filter((u) => /\.example\//.test(u)).length;
-  check("no stranger's site is asked anything while the visitor stands at the panel, away from its door", manifestsAfter === manifestsBefore, elsewhere.slice(-5));
+  // These strangers' sites don't vouch here (this script answers none of them): their worlds are never shown.
+  // (trials/cyberspace-strangers.mjs holds what is shown where a site does vouch, and the caps.)
+  await page.waitForTimeout(2000);
+  const shownNow = (await cyber())?.shown ?? own;
+  check("a stranger's world whose site doesn't vouch for it is never shown", !!searched && !shownNow.some((t) => STRANGER_GARDENS.includes(t)), { shown: shownNow, found: searched?.found });
 
   // ---- What the place is called, and what it says: "Cyberspace", once.
   const title = await ev(() => window.__bitportalTest.controls?.view?.().title ?? null);
@@ -261,8 +252,8 @@ try {
   const pools = asked.filter((f) => !f.authors && !f.ids && !f["#d"] && f.kinds?.length === 1 && f.kinds[0] === 37300);
   seen["questions asked of the relays"] = asked.length;
   check("nothing typed reached a relay: no word, no tag and no relay search in any question", leaks.length === 0, leaks.slice(0, 3));
-  // On this copy the pool isn't asked for at all: nothing it brought could be shown.
-  check("on a copy that shows only its operator's list, the pool's broad question isn't asked", pools.filter((f) => f.limit === 500).length === 0, pools.slice(0, 3));
+  // Strangers' worlds are part of what is shown: the pool's one question is asked, and it is the broad one alone.
+  check("the pool's one question is the broad one: kinds 37300, limit 500, and nothing else", pools.filter((f) => f.limit === 500).length >= 1 && pools.filter((f) => f.limit === 500).every((f) => JSON.stringify(Object.keys(f).sort()) === JSON.stringify(["kinds", "limit"])), pools.slice(0, 3));
 
 
   // ---- The panel from behind: its other face reads the right way and does the same (a real press on its Search).

@@ -32,9 +32,9 @@ const plain = world("plain", BOB); // says nothing about itself
 const stray = world("stray", ALICE, { audience: "general" }); // announced, and on nobody's list
 
 describe("this site's own settings", () => {
-  it("keep adult worlds out, and show only what its operator has listed", () => {
+  it("keep adult worlds out, and show every other world unless it is blocked (the owner, 2026-12-02)", () => {
     expect(INSTANCE.allowAdult).toBe(false);
-    expect(INSTANCE.allowListOnly).toBe(true);
+    expect(INSTANCE.allowListOnly).toBe(false);
     expect(INSTANCE.operators.length).toBeGreaterThan(0);
     for (const k of INSTANCE.operators) expect(k).toMatch(/^[0-9a-f]{64}$/);
   });
