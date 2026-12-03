@@ -28,8 +28,9 @@ import { ARRIVED_JOINED, ARRIVED_MOVING, ARRIVED_SETTINGS } from "../shared/trav
 import { enterShell, goFrom, hereAgain, linksLeaveWhole } from "../shared/shell.js";
 import { loadBlockedEverywhere, loadPendingBlocks } from "../shared/blocked.js";
 import { createDoorOffers, createHome, type Alloy, type DoorOffers, type PortalGate } from "nswp-sdk/home";
-import { askClientForSignIn, clientSignsInAt, onClientSignIn, addBagControls, addCameraControls, addPanelControls, addRoomControls, createItems, addItemControls, type ItemControls, createDragLook, lookScale, onDeskChange, visitorFov, viewScale, createFps, type Fps, addSoundControls, createSounds, addJump, arriveWith, resumeFullscreen, currentSettings, currentForm, createFloorMarks, DOOR_REACH, createStepPace, createStroll, RUN, KEY_TURN, WALK_SPEED, TAP_REACH, addViewControls, createConsole, createPanels, type Panels, createCrossing, createFigure, createDocent, createPortalWindow, ripplePortal, createWorldSigner, useWorldSigner, addVrWayControls, createPresence, createStay, createXrInput, panoramaTexture, textSprite, type Figure, type XrConsole, type XrInput, type ClientPanelMode, outOfVr, OWN_PAGE_WORDS, type VrAsideWhy, type HallDoor } from "nswp-sdk/three";
-import { goesAsGuest, inlineLook, loadLook, lookOf, type KeptLook } from "../shared/look.js";
+import { askClientForSignIn, clientSignsInAt, onClientSignIn, addBagControls, addCameraControls, addPanelControls, addRoomControls, createItems, addItemControls, type ItemControls, createDragLook, lookScale, onDeskChange, visitorFov, viewScale, createFps, type Fps, addSoundControls, createSounds, addJump, arriveWith, resumeFullscreen, currentSettings, currentForm, createFloorMarks, DOOR_REACH, createStepPace, createStroll, RUN, KEY_TURN, WALK_SPEED, TAP_REACH, addViewControls, createConsole, createPanels, type Panels, createCrossing, addLookEditor, createDocent, createPortalWindow, ripplePortal, createWorldSigner, useWorldSigner, addVrWayControls, createPresence, createStay, createXrInput, panoramaTexture, textSprite, type LookBeside, type XrConsole, type XrInput, type ClientPanelMode, outOfVr, OWN_PAGE_WORDS, type VrAsideWhy, type HallDoor } from "nswp-sdk/three";
+import { forgetLook, goesAsGuest, inlineLook, keptOf, loadLook, lookOf, newSeed, storeLook, type KeptLook } from "../shared/look.js";
+import { OUR_HATS } from "../shared/hats.js";
 import { readWhoDoor, tabStore } from "../shared/who.js";
 import { addYou, type You } from "./you.js";
 import { addDoorControls, createControls, type Controls } from "nswp-sdk/ui";
@@ -128,6 +129,8 @@ interface TestHooks {
   you?: You;
   /** Whether this page can draw a Docent: one made and let go, its body from /docent/kit/. */
   docentDraws?: () => Promise<boolean>;
+  /** "Your look" (the kit's editor): what is kept, its preview, and the body beside the headset's menu. */
+  lookEditor?: () => unknown;
   jump?: { jump(): boolean; readonly height: number; readonly airborne: boolean };
   /** Game controls on a desk: the mouse looks, keys walk. */
   fps?: Fps;
@@ -1642,32 +1645,8 @@ async function start(): Promise<void> {
       if (nearest.distanceTo(at) <= 1.5) ripplePortal(w, at);
     }
   });
-  // And they can see it too: their own figure stands to one side, as others will see it.
-  // It is drawn again whenever they change it, which they do from the menu, standing here (you.ts).
-  let mirror: Figure | null = null;
-  let mirrorSign: THREE.Sprite | null = null;
-  const showMirror = () => {
-    if (mirror) {
-      scene.remove(mirror.group);
-      mirror.dispose();
-      mirror = null;
-    }
-    if (mirrorSign) mirrorSign.visible = !!myLook;
-    state.mirror = null;
-    if (!myLook) return;
-    mirror = createFigure(lookOf(myLook));
-    // Ahead and to the left of where a visitor first stands, turned to face them.
-    mirror.group.position.set(1.9, 1.6, 4.6);
-    mirror.group.rotation.y = Math.atan2(1.9, 4.6);
-    scene.add(mirror.group);
-    if (!mirrorSign) {
-      mirrorSign = textSprite("How others see you\nMenu: You, then Change how you look", INK, 1.3);
-      mirrorSign.position.set(1.9, 2.32, 4.6);
-      scene.add(mirrorSign);
-    }
-    state.mirror = mirror.look;
-  };
-  showMirror();
+  // Their own body isn't drawn in the room: they see it in "Your look" (the kit's editor, below), and only there (the
+  // Docent's phase 3: "The visitor never sees their own body in the world"). It was a figure standing here, the mirror.
 
   // ------------------------------------------------ who they are, and how they look
   // A world's menu brings its visitor here to change their look, and the door back is kept for the tab by the
@@ -1871,11 +1850,6 @@ async function start(): Promise<void> {
     account: () => ownPageHere("account", "wallet"),
     files: () => ownPageHere("files", "files"),
     library: () => ownPageHere("library", "wallet"),
-    look: () => myLook,
-    onLook: (kept: KeptLook | null) => {
-      myLook = kept;
-      showMirror();
-    },
     signedInAs: () => signedInAs,
     guest: () => (isGuest() && !goesAsGuest() ? guestKey : null),
     secure: () => void secureHere(),
@@ -1955,6 +1929,9 @@ async function start(): Promise<void> {
       return done;
     },
     tinted: (item, tints) => void (presence.holding === item && presence.setTints(tints)),
+    // Hats are worn here (protocol/17-items.md, "Worn things"): a thing that fits the head goes on by its one press.
+    wearing: () => presence.wearing,
+    wear: (item, tints) => presence.setWearing(item, tints),
     allowed: carried.allowed,
     ask: carried.ask,
     // What the bag offers to take, less what this copy refuses.
@@ -1963,6 +1940,54 @@ async function start(): Promise<void> {
     keyboard: () => panels?.keyboard ?? null,
     presenting: () => renderer.xr.isPresenting,
   });
+  // ------------------------------------------------ "Your look" (the Docent's phase 3, slice 8)
+  // The kit's editor, with BitPortal's own store: the look stays on this device (NSWP-05) and goes to a world only
+  // through the Airlock or the shell. Until they keep one, it shows what a new seed gives, and keeps nothing.
+  let lookSeed = myLook?.seed ?? newSeed();
+  let lookBeside: LookBeside | null = null;
+  const lookEditor = addLookEditor(controls, {
+    look: () => lookOf(myLook ?? { seed: lookSeed, choices: {} }),
+    save: (look) => {
+      myLook = keptOf(look, lookSeed);
+      storeLook(myLook);
+      state.look = myLook;
+    },
+    size: () => presence.sizeRead,
+    pictures: () => {
+      const mine = signedInKey && !goesAsGuest() ? profileOf(signedInKey) : null;
+      return mine?.picture ? { picture: mine.picture } : {};
+    },
+    // Their hats, then ours offered to everyone (src/shared/hats.ts), less what this copy refuses: one press wears one.
+    hats: () => ({
+      list: baggingTab.hats(),
+      offered: baggingTab.hatsOffered(OUR_HATS.filter((item) => itemAllowed(operatorItemLists(), item))),
+      wearing: presence.wearing,
+      wear: (item: string) => baggingTab.wear(item),
+      model: () => presence.selfDocent()?.hat?.() ?? null,
+    }),
+  });
+  scene.add(lookEditor.beside.group);
+  lookBeside = lookEditor.beside;
+  // Going plain is theirs to choose: nothing kept, a different figure every visit.
+  controls.add({
+    id: "your-look-forget",
+    section: "your-look",
+    icon: "exit",
+    tone: "warn",
+    hidden: () => !myLook,
+    label: "Stop wearing a look",
+    short: "Go plain",
+    act: () => {
+      forgetLook();
+      myLook = null;
+      lookSeed = newSeed();
+      state.look = null;
+      lookEditor.refresh();
+      controls.say("You go plain now: a different figure on every visit.");
+    },
+  });
+  hooks.lookEditor = () => ({ kept: myLook, wearing: presence.wearing, preview: lookEditor.preview.info(), beside: lookEditor.beside.info() });
+
   // What someone has done in the worlds this copy knows, on their card (NSWP-15, NSWP-16): asked of relays when
   // the visitor opens the card, and shown only where it is marked with that world's own address.
   const about = homePersonLines({
@@ -2334,7 +2359,7 @@ async function start(): Promise<void> {
     const listedBy = list ? listEvents().get(list.id) : undefined;
     return { destination: { naddr, url: entry.world.url }, label: entry.world.title, ...(why ? { why } : {}), ...(picture ? { picture } : {}), pictureNow, announcement: entry.event, ...(listedBy ? { listedBy } : {}) };
   };
-  const roomThings = (): (THREE.Object3D | null)[] => [walls.yours, walls.suggested, furniture.group, doorway, mirror?.group ?? null, mirrorSign];
+  const roomThings = (): (THREE.Object3D | null)[] => [walls.yours, walls.suggested, furniture.group, doorway];
   let roomLook: { fog: THREE.Scene["fog"]; background: THREE.Scene["background"] } | null = null;
   let cyberGoing = false;
   const enterCyber = async () => {
@@ -2432,7 +2457,6 @@ async function start(): Promise<void> {
     }
     was.dispose();
     for (const o of roomThings()) if (o) o.visible = true;
-    if (mirrorSign) mirrorSign.visible = !!myLook;
     controls.setTitle("Your room");
     document.title = "Your room · BitPortal";
     // The address follows the place: a refresh here comes back to the room.
@@ -2722,7 +2746,8 @@ async function start(): Promise<void> {
     // The console's own button sits where the keyboard comes up, and shows through it: away while typing.
     if (panels!.keyboard.open) xrConsole.group.visible = false;
     furniture.update(t, dt);
-    mirror?.tick(t);
+    // Their body beside the headset's menu while "Your look" is open there; nothing otherwise.
+    lookBeside?.update(dt, xrConsole, camera, floorY);
     renderer.render(scene, camera);
   });
   // Coming home, the visitor steps out of the same room they left the world in, facing the door they went through.

@@ -563,11 +563,11 @@ await until(async () => !!room(), 30000);
 await until(() => hud.getByRole("button", { name: /^Menu/ }).isVisible(), 40000);
 // The room's doors come in a moment after the room does: until its tabs have them.
 // Every door is on Doors, its own tab (from kit 0.94.0, a place may say sixteen tabs to the menu above it).
-await until(() => page.evaluate(() => ["you", "figure", "travel", "doors"].every((t) => window.__bitportalShell.below.world?.sections.some((x) => x.id === t)) && (window.__bitportalShell.below.world?.sections.find((x) => x.id === "doors")?.items?.length ?? 0) > 6), 60000);
+await until(() => page.evaluate(() => ["you", "your-look", "travel", "doors"].every((t) => window.__bitportalShell.below.world?.sections.some((x) => x.id === t)) && (window.__bitportalShell.below.world?.sections.find((x) => x.id === "doors")?.items?.length ?? 0) > 6), 60000);
 await wait(1500);
 const overRoom = await page.evaluate(() => { const b = window.__bitportalShell.below; return { speaks: b.speaks, own: b.origin === location.origin, title: b.world?.title, tabs: b.world?.sections.map((s) => s.id) }; });
 check("the room speaks the words, as a page of this site's own", overRoom.speaks && overRoom.own && overRoom.title === "Your room", overRoom);
-check("and says the visitor's own tabs up: who they are, how they look, and its doors", ["you", "figure", "travel", "doors"].every((t) => overRoom.tabs?.includes(t)), overRoom.tabs);
+check("and says the visitor's own tabs up: who they are, how they look, and its doors", ["you", "your-look", "travel", "doors"].every((t) => overRoom.tabs?.includes(t)), overRoom.tabs);
 // The kit's menu takes at most MENU_LIMITS.sections tabs from a place (sixteen from kit 0.94.0; twelve before, when
 // on 0.92.0 live a guest's fourteen lost Doors and Your computers). A guest or an account adds Bag and Rate to the
 // room's: with them it must still be within the limit.
@@ -614,9 +614,11 @@ await press(hud.getByRole("button", { name: /^Change how you look/ }));
 check("'Change how you look', pressed in the menu, takes the menu to Your look, and leaves it up", (await until(async () => (await tabNow()) === "Your look", 6000)) && (await sheetOpen()), { tab: await tabNow(), sheetOpen: await sheetOpen() });
 // A press on a row of the room's, in this page's menu, is done by the room: how they look changes.
 await goTab("Your look");
-const lookBefore = (await rowsNow()).filter((r) => /^(Build|Head|Face|On top|Body|Shoulders|Pattern|Finish): /.test(r)).join("|");
-await press(hud.getByRole("button", { name: /^Surprise me/ }));
-check("a row of the room's pressed in the menu is done by the room: the look changes", await until(async () => (await rowsNow()).filter((r) => /^(Build|Head|Face|On top|Body|Shoulders|Pattern|Finish): /.test(r)).join("|") !== lookBefore), lookBefore.slice(0, 80));
+// "Your look" is the kit's editor (slice 8): its Shell row, then a colour, pressed here, is done by the room, which then
+// offers to keep it.
+await press(hud.getByRole("button", { name: /^Shell/ }));
+await press(hud.getByRole("button", { name: /Teal/ }));
+check("a row of the room's pressed in the menu is done by the room: a colour chosen in Your look, it offers to keep it", !!(await until(async () => (await rowsNow()).some((r) => r === "Keep this look"), 8000)), (await rowsNow()).slice(0, 12));
 await page.screenshot({ path: join(SHOTS, "shell-menu-room-look.png") });
 // The visitor's music, started in the room.
 let playing = "";
