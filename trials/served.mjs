@@ -24,7 +24,7 @@ export function rulesOf(dir) {
 /** The build's own rewrites (a path served from another file), as its host follows them. */
 function rewritesOf(dir) {
   const written = join(dir, "vercel.json");
-  return (JSON.parse(readFileSync(written, "utf8")).rewrites ?? []).map((r) => ({ fits: new RegExp(`^${r.source}$`), to: r.destination }));
+  return (JSON.parse(readFileSync(written, "utf8")).rewrites ?? []).map((r) => ({ fits: new RegExp(`^${r.source}/?$`), to: r.destination })) // as the host reads a plain path: with or without its last slash;
 }
 
 /** A handler that answers a request for `path` from `dir`, with that build's headers (and any `extra`). */
