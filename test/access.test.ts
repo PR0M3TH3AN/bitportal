@@ -103,3 +103,50 @@ describe("BitFeed, taken by its release", () => {
     expect(build).toContain('bitfeed: join(root, "vendor/bitfeed/bitfeed.js"),');
   });
 });
+
+describe("the operators' lists, kept on the device (bitportal:access)", () => {
+  const ROOT_SK = new Uint8Array(32).fill(11);
+  const ROOT = getPublicKey(ROOT_SK);
+  const OTHER_SK = new Uint8Array(32).fill(12);
+  const T = 1_800_000_000;
+  const deny = (at: number, worlds: string[], sk = ROOT_SK, d = "bitportal:governance:address-deny:v1"): NostrEvent => finalizeEvent({ kind: 30078, created_at: at, content: "", tags: [["d", d], ...worlds.map((w) => ["a", w])] }, sk);
+  const store = () => {
+    const kept = new Map<string, string>();
+    return { kept, storage: { getItem: (k: string) => kept.get(k) ?? null, setItem: (k: string, v: string) => void kept.set(k, v) } };
+  };
+  const W = (n: string) => `37300:${ROOT}:${n}`;
+
+  it("keeps only the root's lists, by their own names, and only the signed events", async () => {
+    const { keepAccess, ACCESS_KEY } = await import("../src/shared/access.js");
+    const { kept, storage } = store();
+    const mine = deny(T, [W("a")]);
+    keepAccess([mine, deny(T, [W("b")], OTHER_SK), deny(T, [W("c")], ROOT_SK, "bitportal/settings"), { kind: 1, pubkey: ROOT }], storage, [ROOT]);
+    const stored = JSON.parse(kept.get(ACCESS_KEY)!);
+    // The events alone: not a snapshot of what was made of them.
+    expect(Array.isArray(stored)).toBe(true);
+    expect(stored.map((e: NostrEvent) => e.id)).toEqual([mine.id]);
+  });
+
+  it("a newer copy replaces a kept one", async () => {
+    const { keepAccess, loadKeptAccess } = await import("../src/shared/access.js");
+    const { storage } = store();
+    keepAccess([deny(T, [W("a")])], storage, [ROOT]);
+    const newer = deny(T + 10, [W("a"), W("b")]);
+    keepAccess([newer], storage, [ROOT]);
+    keepAccess([deny(T + 5, [W("x")])], storage, [ROOT]);
+    expect(loadKeptAccess(storage, [ROOT]).map((e) => e.id)).toEqual([newer.id]);
+  });
+
+  it("is checked again when it is read: a kept copy that was changed is dropped, and so is one not from the current root", async () => {
+    const { keepAccess, loadKeptAccess, ACCESS_KEY } = await import("../src/shared/access.js");
+    const { kept, storage } = store();
+    keepAccess([deny(T, [W("a")])], storage, [ROOT]);
+    const tampered = JSON.parse(kept.get(ACCESS_KEY)!);
+    tampered[0].tags.push(["a", W("z")]);
+    kept.set(ACCESS_KEY, JSON.stringify(tampered));
+    expect(loadKeptAccess(storage, [ROOT])).toEqual([]);
+    keepAccess([deny(T, [W("a")])], storage, [ROOT]);
+    // The root changed: what an earlier root said is not read.
+    expect(loadKeptAccess(storage, [getPublicKey(OTHER_SK)])).toEqual([]);
+  });
+});

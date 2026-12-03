@@ -67,7 +67,7 @@ import { loadSettings } from "../shared/settings.js";
 import type { Candidate } from "../shared/shelves.js";
 import { cachedVerification } from "../shared/verify.js";
 import { rankFeed, type FeedSort } from "../shared/feed.js";
-import { accessFor, accessQueries, throughAccess, type AccessSnapshot } from "../shared/access.js";
+import { accessFor, accessQueries, keepAccess, loadKeptAccess, throughAccess, type AccessSnapshot } from "../shared/access.js";
 import { loadTastes } from "../shared/tastes.js";
 import { loadPool, POOL_FILTER, poolStale, search as searchWorlds, storePool, tidyPool } from "../shared/cyberspace.js";
 import type { Cyberspace } from "./cyberspace.js";
@@ -792,7 +792,7 @@ async function start(): Promise<void> {
   // What the operators' lists say (src/shared/access.ts): the shipped set, their allow lists (kept, and as relays give
   // them), and their block lists as relays gave them this visit. Every wall and arm that shows worlds runs them.
   let relayEventsHere: unknown[] = [];
-  let accessEvents: unknown[] = [];
+  let accessEvents: unknown[] = loadKeptAccess();
   const roomAccess = (): AccessSnapshot => accessFor([...relayEventsHere, ...loadOperatorLists(), ...accessEvents]);
   let saved: SavedPlace[] = loadSaved();
   /** The last door removed this visit, so one slip of the hand can be undone. */
@@ -2692,7 +2692,8 @@ async function start(): Promise<void> {
     ]);
     relayEventsHere = res.events;
     const blocksBefore = roomAccess().hash;
-    accessEvents = lists.flat();
+    // Kept for the next visit (`bitportal:access`): a blocked world doesn't come back while relays are slow.
+    accessEvents = keepAccess(lists.flat());
     const fresherLists = refreshFollowed(followed, res.events);
     if (fresherLists !== followed) {
       followed = fresherLists;
