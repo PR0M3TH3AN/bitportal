@@ -220,7 +220,8 @@ async function assess(): Promise<Assessment | { fatal: Issue }> {
   const m = await fetchManifest(dest.value.url);
   let verification: Verification | null = null;
   if (m.manifest && world) verification = verifyOrigin(world, m.manifest, m.url);
-  const listedBy = world && starter && world.pubkey === starter.curator.pubkey ? starter.curator.title : null;
+  // Only a world its curator listed for someone else's site, not one the same key announced as its own.
+  const listedBy = (world && starter?.entries.find((e) => e.curatorListing && e.id === `${WORLD_KIND}:${world.pubkey}:${world.d}`)?.listedBy) ?? null;
   if (!m.manifest) {
     warnings.push(
       listedBy

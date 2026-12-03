@@ -438,18 +438,38 @@ and BitPortal never holds your key.
 
 ## The starter set
 
-A signed-out visitor sees a **starter set**: a hand-picked list signed by a
-named key (`src/starter/starter-set.json`). It currently holds the nine worlds made for
+A signed-out visitor sees a **starter set**: a hand-picked list signed by
+BitPortal's official key (`npub123he77g6hgycgams28vnvpdkd6ruurwg37cq20a7s367asv65qxqlm2xat`),
+bundled in `src/starter/starter-set.json`. It currently holds the nine worlds made for
 BitPortal and four existing WebXR sites. The four are described by the
-curator and always shown as "listed by", never as verified.
+curator (the same key) and always shown as "listed by", never as verified: the
+bundle names them in `listings`, because the key that signs the set also
+announces the nine worlds as their own.
 
-To change it, edit `src/starter/listings.json` and run:
+Nothing in this repo reads a key. Changing the set takes two steps, with the
+owner's signing between them (NSWP's `scripts/sign-as.mjs`, the kit's
+`nswp sign-world` and `nswp sign-list`). Edit `src/starter/listings.json`, then:
 
 ```bash
-npm run starter-set
+NSWP_ANNOUNCEMENTS=<NSWP>/sites/announcements npm run starter-set -- --inputs <folder> --curator 546f9f791aba0984777051d93605b66e87ce0dc88fb0053fbe8475eec19aa00c
 ```
 
-The curator key lives outside the repo, at `~/.config/nswp/bitportal-curator.key`.
+That writes what is to be signed into the folder: `<d>.world-input.json` for
+each listing and `set.list-input.json` for the list. The owner signs each into
+the same folder as `<d>.world.event.json` and `set.list.event.json`. Then:
+
+```bash
+NSWP_ANNOUNCEMENTS=<NSWP>/sites/announcements npm run starter-set -- --from-signed <folder>
+```
+
+It checks every signature, that the five share one key, that each listing is
+its input as written and that the list names the reference worlds then the
+listings in order, and writes the bundle. `NSWP_ANNOUNCEMENTS` is where the
+reference worlds' own announcements are read from (left out, the NSWP checkout
+beside this one); take them from a pinned commit.
+
+Until 2026-12-03 the set and its listings were signed by a separate curator key
+(`4bf82a93…`). Its events stay on the relays; nothing here reads them any more.
 
 When a reference world's announcement changes (a new preview, say), take the
 new one without re-signing anything:
@@ -467,8 +487,9 @@ npm run previews:check   # the mirrored files still match
 
 The set and the curator's four listings are also **published to public Nostr
 relays**, so any NSWP client can read them. The lobby starts from the bundled
-copy and takes a newer one from relays if the same curator key has signed it.
-After re-signing, publish each new event with the NSWP repo's CLI:
+copy and takes a newer one from relays if the same key has signed it (the
+bundle's `curator`, so it follows the key the bundle was signed by). After
+re-signing, the owner publishes each new event with the NSWP repo's CLI:
 
 ```bash
 node ../Nostr-Spatial-Web-Protocol--NSWP-/packages/cli/dist/nswp.mjs publish <event.json>

@@ -145,6 +145,24 @@ describe("a catalogue of several lists", () => {
     expect(c.entries.filter((e) => e.listedBy === c.curator.title).length).toBe(4);
   });
 
+  it("where one key signs the starter set, its own worlds and its listings, only the bundle's listings are listings", () => {
+    // As BitPortal's official key does: it announces the reference worlds and lists sites that haven't announced
+    // themselves, in one set signed with `nswp sign-list` (which adds an `alt` tag).
+    const own = world("own", ALICE);
+    const site = world("site", ALICE, { description: "Listed by the starter set; this site has not announced itself." });
+    const set = list("starter", ALICE, [id(own), id(site)]);
+    expect(set.tags.some((t) => t[0] === "alt")).toBe(true);
+    const one: StarterBundle = { curator: alice, set, worlds: [own, site], listings: [id(site)] };
+    const c = buildCatalog(one);
+    expect(c.lists[0]!.ids).toEqual([id(own), id(site)]);
+    const byId = Object.fromEntries(c.entries.map((e) => [e.id, e]));
+    expect(byId[id(own)]).toMatchObject({ curatorListing: false, listedBy: null });
+    expect(byId[id(site)]).toMatchObject({ curatorListing: true, listedBy: "List starter" });
+    // An older bundle, without `listings`: every world the set's key signed counts as its listing, as before.
+    const { listings: _, ...older } = one;
+    expect(buildCatalog(older).entries.every((e) => e.curatorListing)).toBe(true);
+  });
+
   it("lets the visitor put BitPortal's own list away", () => {
     const c = buildCatalog(starter, [], { followed, showStarter: false });
     expect(c.lists.map((l) => l.title)).toEqual(["List quiet"]);

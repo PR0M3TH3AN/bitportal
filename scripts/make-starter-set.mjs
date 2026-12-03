@@ -1,81 +1,130 @@
-// Builds and signs src/starter/starter-set.json: the curator's listings for
-// existing WebXR sites, the reference worlds' own announcements, and the
-// NIP-51 curation set (kind 30004) that puts them in order (spec §5.4, §14).
+// Builds src/starter/starter-set.json: the listings the starter set's curator wrote for existing WebXR sites, the
+// reference worlds' own announcements, and the NIP-51 curation set (kind 30004) that puts them in order (spec §5.4,
+// §14).
 //
-// The curator key stays outside the repo. Default path:
-//   ~/.config/nswp/bitportal-curator.key   (override with BITPORTAL_CURATOR_KEY)
-import { readFileSync, writeFileSync } from "node:fs";
-import { homedir } from "node:os";
-import { dirname, join } from "node:path";
+// The set and its listings are signed by BitPortal's official key (npub123he77g6…, hex 546f9f79…), which also
+// announces the reference worlds. This script never reads a key. Signing is the owner's, by NSWP's
+// scripts/sign-as.mjs (the kit's `nswp sign-world` and `nswp sign-list`), between its two steps:
+//
+//   node scripts/make-starter-set.mjs --inputs <dir> --curator <hex>
+//       writes what is to be signed: <d>.world-input.json for each listing (a WorldInput, as `nswp sign-world` takes
+//       it) and set.list-input.json (as `nswp sign-list` takes it: { d, title, description, worlds, createdAt }, the
+//       worlds as coordinates in the set's order, the listings under --curator).
+//   (the owner signs each into the same folder: <d>.world.event.json and set.list.event.json)
+//   node scripts/make-starter-set.mjs --from-signed <dir>
+//       checks every signature, that the five share one key, that each listing is its input as written and the
+//       list's worlds are the input's in the same order, then writes the bundle: { curator, set, worlds, listings }.
+//
+//   node scripts/make-starter-set.mjs --reference-only
+//       takes the reference worlds' newest announcements and changes nothing else.
+//
+// The reference worlds' announcements are read from NSWP's sites/announcements: NSWP_ANNOUNCEMENTS, or, left out, the
+// NSWP checkout beside this one.
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { buildWorldEvent, coordinate, CURATION_SET_KIND, finalizeEvent, getPublicKey, parseWorldEvent, verifyEvent, WORLD_KIND } from "../vendor/nswp/nswp-core.js";
+import { coordinate, CURATION_SET_KIND, parseListEvent, parseWorldEvent, verifyEvent, WORLD_KIND } from "../vendor/nswp/nswp-core.js";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 const bundlePath = join(root, "src/starter/starter-set.json");
-const nswpAnnouncements = join(root, "..", "Nostr-Spatial-Web-Protocol--NSWP-", "sites", "announcements");
+const nswpAnnouncements = process.env.NSWP_ANNOUNCEMENTS ? resolve(process.env.NSWP_ANNOUNCEMENTS) : join(root, "..", "Nostr-Spatial-Web-Protocol--NSWP-", "sites", "announcements");
+const input = JSON.parse(readFileSync(join(root, "src/starter/listings.json"), "utf8"));
+const args = process.argv.slice(2);
+const flag = (name) => {
+  const i = args.indexOf(name);
+  return i >= 0 ? args[i + 1] : undefined;
+};
+const dOf = (e) => e.tags.find((t) => t[0] === "d")?.[1];
+const worldCoordinate = (pubkey, d) => coordinate({ kind: WORLD_KIND, pubkey, identifier: d });
+const readJson = (path) => JSON.parse(readFileSync(path, "utf8"));
+const fail = (why) => {
+  console.error(`make-starter-set: ${why}`);
+  process.exit(1);
+};
 
-// --reference-only: take the reference worlds' newest announcements and change
-// nothing else. The curator's list and listings stay exactly as signed, so this
-// needs no key.
-if (process.argv.includes("--reference-only")) {
-  const bundle = JSON.parse(readFileSync(bundlePath, "utf8"));
-  const names = JSON.parse(readFileSync(join(root, "src/starter/listings.json"), "utf8")).referenceWorlds;
+/** The reference worlds announce themselves: their published events, each checked, in listings.json's order. */
+function referenceWorlds() {
+  return input.referenceWorlds.map((name) => {
+    const event = readJson(join(nswpAnnouncements, `${name}.event.json`));
+    if (!verifyEvent(event)) fail(`${name}: bad signature`);
+    return event;
+  });
+}
+
+/** The listing as the curator signs it: one rule for its description and date, kept from when this script signed. */
+const listingInput = (l, createdAt) => ({ ...l, createdAt, description: `${l.summary} Listed by the BitPortal starter set; this site has not announced itself.` });
+
+if (args.includes("--reference-only")) {
+  // The curator's list and listings stay exactly as signed.
+  const bundle = readJson(bundlePath);
   let changed = 0;
-  for (const name of names) {
-    const event = JSON.parse(readFileSync(join(nswpAnnouncements, `${name}.event.json`), "utf8"));
-    if (!verifyEvent(event)) throw new Error(`${name}: bad signature`);
-    const d = event.tags.find((t) => t[0] === "d")[1];
-    const i = bundle.worlds.findIndex((w) => w.pubkey === event.pubkey && w.tags.find((t) => t[0] === "d")[1] === d);
-    if (i < 0) throw new Error(`${name} is not in the starter set; run without --reference-only to add it`);
+  for (const event of referenceWorlds()) {
+    const i = bundle.worlds.findIndex((w) => w.pubkey === event.pubkey && dOf(w) === dOf(event));
+    if (i < 0) fail(`${dOf(event)} is not in the starter set; sign the set again to add it`);
     if (bundle.worlds[i].id !== event.id) {
-      if (event.created_at < bundle.worlds[i].created_at) throw new Error(`${name}: the announcement on disk is older than the bundled one`);
+      if (event.created_at < bundle.worlds[i].created_at) fail(`${dOf(event)}: the announcement on disk is older than the bundled one`);
       bundle.worlds[i] = event;
       changed++;
     }
   }
   writeFileSync(bundlePath, `${JSON.stringify(bundle, null, 2)}\n`);
   console.log(`starter set: ${changed} reference announcement${changed === 1 ? "" : "s"} updated; the curator's list is unchanged`);
-  process.exit(0);
+} else if (flag("--inputs")) {
+  const dir = resolve(flag("--inputs"));
+  const curator = flag("--curator");
+  if (!/^[0-9a-f]{64}$/.test(curator ?? "")) fail("--curator must be the signing key's 64-character hex public key");
+  mkdirSync(dir, { recursive: true });
+  const now = Math.floor(Date.now() / 1000);
+  for (const l of input.listings) writeFileSync(join(dir, `${l.d}.world-input.json`), `${JSON.stringify(listingInput(l, now), null, 2)}\n`);
+  const worlds = [...referenceWorlds().map((e) => worldCoordinate(e.pubkey, dOf(e))), ...input.listings.map((l) => worldCoordinate(curator, l.d))];
+  writeFileSync(join(dir, "set.list-input.json"), `${JSON.stringify({ ...input.set, worlds, createdAt: now }, null, 2)}\n`);
+  console.log(`ready to sign, in ${dir}:`);
+  for (const l of input.listings) console.log(`  ${l.d}.world-input.json  →  sign-world, --out ${l.d}.world.event.json`);
+  console.log(`  set.list-input.json  →  sign-list, --out set.list.event.json  (${worlds.length} worlds, ${input.listings.length} under ${curator.slice(0, 12)}…)`);
+} else if (flag("--from-signed")) {
+  const dir = resolve(flag("--from-signed"));
+  const listInput = readJson(join(dir, "set.list-input.json"));
+  const set = readJson(join(dir, "set.list.event.json"));
+  if (!verifyEvent(set)) fail("set.list.event.json: bad signature");
+  const list = parseListEvent(set, { requireSigned: true });
+  if (set.kind !== CURATION_SET_KIND || !list.ok) fail("set.list.event.json is not a list of worlds");
+  if (list.value.d !== input.set.d || list.value.title !== input.set.title || list.value.description !== input.set.description) fail("set.list.event.json: its d, title or description isn't listings.json's");
+  if (set.created_at !== listInput.createdAt) fail("set.list.event.json: its date isn't its input's");
+  const curator = set.pubkey;
+
+  const reference = referenceWorlds();
+  const listings = [];
+  for (const l of input.listings) {
+    const at = join(dir, `${l.d}.world.event.json`);
+    if (!existsSync(at)) fail(`${l.d}.world.event.json is missing`);
+    const event = readJson(at);
+    if (!verifyEvent(event)) fail(`${l.d}: bad signature`);
+    if (event.pubkey !== curator) fail(`${l.d} is signed by ${event.pubkey.slice(0, 12)}…, the list by ${curator.slice(0, 12)}…: all five must share one key`);
+    const parsed = parseWorldEvent(event, { requireSigned: true });
+    if (event.kind !== WORLD_KIND || !parsed.ok) fail(`${l.d}: ${parsed.ok ? "not a world" : parsed.errors.map((e) => e.message).join(" ")}`);
+    const want = readJson(join(dir, `${l.d}.world-input.json`));
+    const got = parsed.value;
+    const same = got.d === want.d && got.title === want.title && got.url === want.url && got.summary === want.summary && got.description === want.description && got.createdAt === want.createdAt && JSON.stringify(got.modes) === JSON.stringify(want.modes);
+    if (!same) fail(`${l.d}: the signed event isn't its input as written`);
+    listings.push(event);
+  }
+
+  // The list's worlds: exactly the input's, in its order, with the listings under the key that signed it.
+  const order = [...reference.map((e) => worldCoordinate(e.pubkey, dOf(e))), ...input.listings.map((l) => worldCoordinate(curator, l.d))];
+  const named = set.tags.filter((t) => t[0] === "a").map((t) => t[1]);
+  if (JSON.stringify(named) !== JSON.stringify(order)) fail("set.list.event.json: its worlds aren't the reference worlds then the listings, in order, under its own key");
+  if (JSON.stringify(listInput.worlds) !== JSON.stringify(order)) fail("set.list-input.json was written for another key than the one that signed it");
+
+  // The reference worlds as today, never older than the copy already bundled.
+  const before = existsSync(bundlePath) ? readJson(bundlePath) : { worlds: [] };
+  for (const e of reference) {
+    const was = before.worlds.find((w) => w.pubkey === e.pubkey && dOf(w) === dOf(e));
+    if (was && e.created_at < was.created_at) fail(`${dOf(e)}: the announcement on disk is older than the bundled one`);
+  }
+
+  const bundle = { curator, set, worlds: [...reference, ...listings], listings: listings.map((e) => worldCoordinate(curator, dOf(e))) };
+  writeFileSync(bundlePath, `${JSON.stringify(bundle, null, 2)}\n`);
+  console.log(`starter set assembled: signed by ${curator.slice(0, 12)}…, ${bundle.worlds.length} worlds, ${listings.length} of them listings`);
+} else {
+  fail("say --inputs <dir> --curator <hex>, --from-signed <dir>, or --reference-only (see the top of this file)");
 }
-
-const keyPath = process.env.BITPORTAL_CURATOR_KEY ?? join(homedir(), ".config", "nswp", "bitportal-curator.key");
-const hex = readFileSync(keyPath, "utf8").trim();
-if (!/^[0-9a-f]{64}$/.test(hex)) throw new Error(`${keyPath} must hold a 64-character hex key`);
-const key = Uint8Array.from(hex.match(/../g).map((b) => parseInt(b, 16)));
-const curator = getPublicKey(key);
-
-const input = JSON.parse(readFileSync(join(root, "src/starter/listings.json"), "utf8"));
-const now = Math.floor(Date.now() / 1000);
-const worlds = [];
-
-// The reference worlds announce themselves; take their published events as they are.
-for (const name of input.referenceWorlds) {
-  const event = JSON.parse(readFileSync(join(nswpAnnouncements, `${name}.event.json`), "utf8"));
-  if (!verifyEvent(event)) throw new Error(`${name}: bad signature`);
-  worlds.push(event);
-}
-
-for (const l of input.listings) {
-  const event = finalizeEvent(buildWorldEvent({ ...l, createdAt: now, description: `${l.summary} Listed by the BitPortal starter set; this site has not announced itself.` }), key);
-  const parsed = parseWorldEvent(event, { requireSigned: true });
-  if (!parsed.ok) throw new Error(`${l.d}: ${parsed.errors.map((e) => e.message).join(" ")}`);
-  worlds.push(event);
-}
-
-const set = finalizeEvent(
-  {
-    kind: CURATION_SET_KIND,
-    created_at: now,
-    tags: [
-      ["d", input.set.d],
-      ["title", input.set.title],
-      ["description", input.set.description],
-      ...worlds.map((w) => ["a", coordinate({ kind: WORLD_KIND, pubkey: w.pubkey, identifier: w.tags.find((t) => t[0] === "d")[1] })]),
-    ],
-    content: "",
-  },
-  key,
-);
-
-writeFileSync(bundlePath, `${JSON.stringify({ curator, set, worlds }, null, 2)}\n`);
-console.log(`starter set signed by ${curator.slice(0, 12)}… with ${worlds.length} worlds`);

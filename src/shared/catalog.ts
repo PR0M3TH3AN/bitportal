@@ -10,6 +10,13 @@ export interface StarterBundle {
   curator: string;
   set: NostrEvent;
   worlds: NostrEvent[];
+  /**
+   * The worlds on the set that its curator listed for sites that haven't announced themselves (NSWP-08, "Listing a
+   * site that hasn't announced itself"), by coordinate. The key that signs the set also announces worlds of its own
+   * (the reference worlds), so sharing the set's key doesn't make a world a listing. Left out (an older bundle), every
+   * world the set's key signed counts as one, as for any other list.
+   */
+  listings?: string[];
 }
 
 export interface Entry {
@@ -140,12 +147,13 @@ export function buildCatalog(bundle: StarterBundle, relayEvents: unknown[] = [],
   }
 
   // The lists on show, as (who, what they name).
-  const shown: { view: Omit<ListView, "ids" | "missing">; names: string[] }[] = [];
+  // `listings`, where given: which of its worlds the list's curator wrote for someone else's site. Otherwise, those its key signed.
+  const shown: { view: Omit<ListView, "ids" | "missing">; names: string[]; listings?: ReadonlySet<string> }[] = [];
   const starterNames: string[] = [];
   for (const t of set.tags) {
     if (t[0] === "a" && t[1] && parseCoordinate(t[1])?.kind === WORLD_KIND && !starterNames.includes(t[1])) starterNames.push(t[1]);
   }
-  if (opts.showStarter !== false) shown.push({ view: { id: starterId, ...curator, starter: true, operator: true }, names: starterNames });
+  if (opts.showStarter !== false) shown.push({ view: { id: starterId, ...curator, starter: true, operator: true }, names: starterNames, ...(bundle.listings ? { listings: new Set(bundle.listings) } : {}) });
   // What this copy's operators have listed: the list it ships with, and their own. This is the allow list, whether or
   // not the visitor is showing the list it ships with.
   const allowed = new Set(starterNames);
@@ -182,7 +190,7 @@ export function buildCatalog(bundle: StarterBundle, relayEvents: unknown[] = [],
 
   const entries: Entry[] = [];
   const byId = new Map<string, Entry>();
-  const lists: ListView[] = shown.map(({ view, names }) => {
+  const lists: ListView[] = shown.map(({ view, names, listings }) => {
     const ids: string[] = [];
     let missing = 0;
     for (const id of names) {
@@ -198,7 +206,7 @@ export function buildCatalog(bundle: StarterBundle, relayEvents: unknown[] = [],
         continue;
       }
       if (!byId.has(id)) {
-        const own = hit.event.pubkey === view.pubkey;
+        const own = listings ? listings.has(id) && hit.event.pubkey === view.pubkey : hit.event.pubkey === view.pubkey;
         const entry: Entry = { id, world: hit.world, event: hit.event, rank: entries.length, curatorListing: own, listedBy: own ? view.title : null };
         byId.set(id, entry);
         entries.push(entry);
