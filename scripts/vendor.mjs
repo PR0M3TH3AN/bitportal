@@ -109,6 +109,9 @@ if (take("nswp", "@nswp/core")) {
   cpSync(join(repo, "docs", "start.md"), join(out, "docs", "start.md"));
   // The sounds every place starts with: recorded cues and a room's hum, with a note of where each came from.
   cpSync(join(repo, "packages", "sdk", "sounds"), join(out, "sounds"), { recursive: true });
+  // The Docent (kit 0.116.0: everyone's body where they wear no model of their own), its model and the faces its eye
+  // shows: the kit loads them from the page's own /docent/kit/, which the build serves from here.
+  cpSync(join(repo, "packages", "sdk", "assets", "docent"), join(out, "docent"), { recursive: true });
   // The kit's held hands for a headset's controllers (from kit 0.93.0), served beside the room as the sounds are, with
   // their licence and a note of where each came from.
   if (existsSync(join(repo, "packages", "sdk", "assets", "hands"))) cpSync(join(repo, "packages", "sdk", "assets", "hands"), join(out, "hands"), { recursive: true });
