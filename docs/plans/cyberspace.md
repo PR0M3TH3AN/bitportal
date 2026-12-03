@@ -77,15 +77,17 @@ there ("Here because …"), as the lobby's shelves do.
 
 - **Hash tags.** The visitor's own liked and disliked hashtags (`src/shared/tastes.ts`, `bitportal:hashtags`, kept on
   the device) against the world's own `t` tags: liked first, disliked last, never hidden by it. Where they have liked
-  none yet, the hashtags of the worlds they saved stand in (on the device; nothing published). BitFeed's standard
-  hashtag provider and BitPortal's `taste` scorer, as the lobby uses.
+  none yet, the hashtags of the worlds they saved stand in (on the device; nothing published). BitFeed's `tasteRecipe`
+  with the tastes as a preference profile in the context (since BitFeed 0.4.0), as the lobby uses.
 - **Friends saves** (see below for what it can mean). A world scores by how many people they follow have shown it in
   public: it is in a list one of them published (`CURATION_SET_KIND`), one of them rated it well (`RATING_KIND`, four
   or more), or one of them announced it. "Here because Ana lists it", "… because 3 people you follow rated it".
+  `@bitfeed/nostr`'s `friendsSortRecipe`, from what BitPortal reads and checks (`resolveEndorsements`).
 - **User rating.** The kit's tallies (`createDoorRatings`; BitPortal's own `talliesFor` in `src/shared/ratings.ts`),
   counted as the room counts them: the visitor, the people they follow, and the curators whose lists are on show. Never
   everyone's: keys cost nothing. A world nobody counted has rated sits after those someone has, by the order of the
-  stretch it is in. Relays are asked by world, never by person, as now.
+  stretch it is in. Relays are asked by world, never by person, as now. `@bitfeed/nostr`'s `ratedSortRecipe`, over
+  the ratings BitPortal parses and checks.
 
 **What "a friend's save" can be today.** A saved door is kept on the device (`src/shared/saved.ts`: "Nothing is
 published, so saving a place tells nobody"), and its copy with the profile is sealed to their own key

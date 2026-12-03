@@ -299,20 +299,22 @@
     },
     "bitfeed": {
       "path": "vendor/bitfeed",
-      "version": "0.3.0",
+      "version": "0.4.0",
       "engineVersion": "0.4.0",
       "license": "MIT",
       "source": {
-        "commit": "8a49b6c903897a89089c9e2a7580e43854b81f99",
+        "commit": "44c0451a61a1b66fa97e601d8973a98e9cddb622",
         "remote": "https://github.com/PR0M3TH3AN/bitfeed.git"
       },
       "files": {
         "LICENSE": "bc40ab40278d23777e57ea2872fbaf64663e1c7d6faf4f5ca31e8f4686351b15",
-        "bitfeed-access.d.ts": "cc8fbd9a076f617140c22e75639135e4c996d4ba0b4bac2c11ed5185f324d7e5",
-        "bitfeed-access.js": "3ed667d5e62dad9d96081b5f389cdb4350f5c60e4fafe88bd7d793873604b0a5",
-        "bitfeed.d.ts": "f9ae10029fa2e62d0ac8d133c5066757ae7ffbee016613d5cf8144d01e6ab54a",
-        "bitfeed.js": "87209d1cca2d919c06fb8ea7fe2472928c79de61a9cdbfd7d3f14b52b78b028e",
-        "integrity.json": "8fc3e82c668a1db1257f4c8220ae59cfebdf439b09791660bb66d88acebda4ec"
+        "bitfeed-access.d.ts": "15ae8fc49df16debf7cc3fe99ce4117ed978b7635a0951eea2008f2d357eaaca",
+        "bitfeed-access.js": "db7facd77e52b9999e28b115d321e1da111916f39e703b6eb2acea584d10f178",
+        "bitfeed-nostr.d.ts": "c21e0bb91bdb29e18c96b7d4de0b77fcd5a516da98cb055cf4e005baab052528",
+        "bitfeed-nostr.js": "547f14755db583ab458c868283a5b4f1ccef366a0235b709f1e82561ccce7fa4",
+        "bitfeed.d.ts": "f3363b9b02c9f04f98f1b6175adef3934faf9759bdf8c95785c02ec0d69b76c7",
+        "bitfeed.js": "69c785fd6aff854c706aba2fc7d6baf955d491508c2ac9eef29188a424f7bd52",
+        "integrity.json": "7e63f6ff73480bcc3a0001cbd780d72ab9949bfb7fc793a58f966642a26513a9"
       }
     },
     "@bitlogin/widget": {

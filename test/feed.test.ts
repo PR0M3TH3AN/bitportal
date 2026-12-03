@@ -19,7 +19,7 @@ const ARCADE = world("arcade", ["games"]);
 const LIBRARY = world("library", ["books"], ana);
 const ALL = [GARDEN, ARCADE, LIBRARY];
 const ACCESS: AccessSnapshot = { v: 1, namespace: "bitportal", operators: [maker, ana], people: { allow: [], deny: [] }, addresses: { allow: [], deny: [] }, topics: { allow: [], deny: [] }, words: { deny: [] }, lists: [], hash: "test" };
-const none: FeedSignals = { like: [], dislike: [], savedTopics: [], follows: [], lists: [], ratings: [], tallies: new Map() };
+const none: FeedSignals = { like: [], dislike: [], savedTopics: [], follows: [], lists: [], ratings: [], counted: [] };
 const listBy = (sk: Uint8Array, ids: string[]): NostrEvent => finalizeEvent(buildListEvent({ d: "mine", title: "Mine", description: "", worlds: ids, createdAt: T }), sk);
 const rate = (sk: Uint8Array, w: string, stars: number, at = T): NostrEvent => finalizeEvent(buildRating({ world: w, stars, now: at })!, sk);
 const order = (rows: { id: string }[]) => rows.map((r) => ALL.find((w) => w.id === r.id)!.id.split(":")[2]);
@@ -37,6 +37,14 @@ describe("the Feed's three sorts", () => {
     // A world with nothing to say for it in this sort gives no reason, never the scorer's own name.
     expect(rows[1]!.why).toBe("");
     expect(rows[2]!.why).toBe("");
+  });
+
+  it("Hash tags: a world tagged both liked and disliked is neither, between them (BitFeed 0.4.0; before, the dislike won)", async () => {
+    const BOTH = world("fair", ["games", "garden"]);
+    const rows = await rankFeed([...ALL, BOTH], "tags", { ...none, like: ["games"], dislike: ["garden"] }, T, ACCESS);
+    const ids = rows.map((r) => r.id);
+    expect(ids.indexOf(BOTH.id)).toBeGreaterThan(ids.indexOf(ARCADE.id));
+    expect(ids.indexOf(BOTH.id)).toBeLessThan(ids.indexOf(GARDEN.id));
   });
 
   it("Hash tags: with none liked, the tags of saved places stand in", async () => {
@@ -74,12 +82,11 @@ describe("the Feed's three sorts", () => {
     expect(rows).toHaveLength(3);
   });
 
-  it("User rating: the room's tallies, highest first, saying how many it counts", async () => {
-    const tallies = new Map([
-      [ARCADE.id, { count: 3, average: 4.7 }],
-      [GARDEN.id, { count: 1, average: 3.0 }],
-    ]);
-    const rows = await rankFeed(ALL, "rating", { ...none, tallies }, T, ACCESS);
+  it("User rating: the ratings of the people it counts, highest first, saying how many", async () => {
+    // Three counted people rate the arcade 5, 5 and 4 (4.7); one rates the garden 3. A stranger's rating counts for nothing.
+    const CAL = key(4);
+    const ratings = [rate(ANA, ARCADE.id, 5), rate(BO, ARCADE.id, 5), rate(CAL, ARCADE.id, 4), rate(ANA, GARDEN.id, 3), rate(STRANGER, LIBRARY.id, 5)];
+    const rows = await rankFeed(ALL, "rating", { ...none, ratings, counted: [ana, bo, getPublicKey(CAL)] }, T, ACCESS);
     expect(order(rows)).toEqual(["arcade", "garden", "library"]);
     expect(rows[0]!.why).toBe("Here because it is rated 4.7 of 5 by 3 people you count.");
     expect(rows[1]!.why).toBe("Here because it is rated 3.0 of 5 by one person you count.");

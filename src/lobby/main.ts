@@ -27,7 +27,7 @@ import { quietSigner, readSignedIn } from "../shared/session.js";
 import { label, pictureOf, profileOf, PROFILES_EVENT, wantProfiles } from "../shared/profiles.js";
 import { changedAllowList, isOperator, loadOperatorLists, publishAllowList, storeOperatorLists } from "../shared/operator.js";
 import { INSTANCE } from "../shared/instance.js";
-import { loadTastes, setTaste, storeTastes, tasteFor, tasteOf, type Tastes } from "../shared/tastes.js";
+import { loadTastes, setTaste, storeTastes, tasteOf, type Tastes } from "../shared/tastes.js";
 import { checkHome, homeOf, loadHome, storeHome, type HomeChoice } from "../shared/home.js";
 import { cleanRelays, loadSettings, saveSettings, type Settings } from "../shared/settings.js";
 import { FOV_CHOICES, loadPrefs, LOOK_CHOICES, storePrefs } from "../shared/prefs.js";
@@ -128,8 +128,6 @@ function candidates(): Candidate[] {
     fits: deviceFit(e.world, device).ok,
     intensity: e.world.comfort.intensity ?? null,
     topics: e.world.topics,
-    taste: tasteFor(tastes, e.world.topics).score,
-    tasteWhy: tasteFor(tastes, e.world.topics).why,
   }));
 }
 
@@ -186,7 +184,7 @@ function rankShelves(): Promise<void> {
       clearTimeout(timer);
       fallback("Ranking couldn't load, so this is the plain list.");
     };
-    const req: FeedRequest = { candidates: input, now: Math.floor(Date.now() / 1000), daySeed: new Date().toISOString().slice(0, 10), liked: tastes.like, access: lists };
+    const req: FeedRequest = { candidates: input, now: Math.floor(Date.now() / 1000), daySeed: new Date().toISOString().slice(0, 10), liked: tastes.like, disliked: tastes.dislike, access: lists };
     worker.postMessage(req);
   });
 }

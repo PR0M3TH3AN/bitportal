@@ -12,6 +12,8 @@ export interface FeedRequest {
   daySeed: string;
   /** The hashtags the visitor likes: each of the first few gets a shelf of its own. */
   liked?: string[];
+  /** The hashtags they asked for less of. With `liked`, their tastes: BitFeed's preference profile (src/shared/tastes.ts). */
+  disliked?: string[];
   /** What the operators' lists say, resolved on the page (plain data: it crosses to here as it is). */
   access: AccessSnapshot;
 }
@@ -23,10 +25,10 @@ export interface FeedResponse {
 }
 
 self.onmessage = async (e: MessageEvent<FeedRequest>) => {
-  const { candidates, now, daySeed, liked, access } = e.data;
+  const { candidates, now, daySeed, liked, disliked, access } = e.data;
   let res: FeedResponse;
   try {
-    res = { ok: true, shelves: await rankShelves(candidates, now, daySeed, liked ?? [], access), engine: ENGINE_VERSION };
+    res = { ok: true, shelves: await rankShelves(candidates, now, daySeed, { like: liked ?? [], dislike: disliked ?? [] }, access), engine: ENGINE_VERSION };
   } catch (err) {
     res = { ok: false, shelves: [], engine: ENGINE_VERSION, error: err instanceof Error ? err.message : String(err) };
   }

@@ -1,6 +1,6 @@
 /** The hashtags a visitor likes and doesn't (src/shared/tastes.ts). */
 import { describe, expect, it } from "vitest";
-import { cleanTag, loadTastes, parseTastes, setTaste, storeTastes, TASTE_LIMIT, tasteFor, tasteOf } from "../src/shared/tastes.js";
+import { cleanTag, loadTastes, parseTastes, setTaste, storeTastes, TASTE_LIMIT, preferenceProfile, tasteOf } from "../src/shared/tastes.js";
 
 describe("a hashtag", () => {
   it("is kept lowercase, without its #", () => {
@@ -42,21 +42,17 @@ describe("what a visitor likes", () => {
   });
 });
 
-describe("how well a world suits them", () => {
-  const tastes = { like: ["art", "quiet"], dislike: ["game"] };
-
-  it("is more for a hashtag they like, and says which", () => {
-    expect(tasteFor(tastes, ["sculpture", "Art"])).toEqual({ score: 1, why: "it has #art, which you asked for more of" });
+describe("their tastes, as BitFeed's preference profile", () => {
+  it("is +1 for each hashtag they like and -1 for each they don't", () => {
+    expect(preferenceProfile({ like: ["art", "quiet"], dislike: ["game"] })).toEqual({ weights: { art: 1, quiet: 1, game: -1 } });
   });
 
-  it("is less for one they don't, even beside one they do", () => {
-    expect(tasteFor(tastes, ["game"]).score).toBe(0);
-    expect(tasteFor(tastes, ["art", "game"]).score).toBe(0);
+  it("lets a saved place's hashtags stand in at +0.5 only where they like none", () => {
+    expect(preferenceProfile({ like: [], dislike: ["game"] }, ["Books", "game"])).toEqual({ weights: { books: 0.5, game: -1 } });
+    expect(preferenceProfile({ like: ["art"], dislike: [] }, ["books"])).toEqual({ weights: { art: 1 } });
   });
 
-  it("is neither for a world with neither, and for a visitor with no tastes", () => {
-    expect(tasteFor(tastes, ["sky"]).score).toBe(0.5);
-    expect(tasteFor(tastes, []).score).toBe(0.5);
-    expect(tasteFor({ like: [], dislike: [] }, ["art", "game"]).score).toBe(0.5);
+  it("is empty for a visitor with no tastes: every world is neutral", () => {
+    expect(preferenceProfile({ like: [], dislike: [] })).toEqual({ weights: {} });
   });
 });
