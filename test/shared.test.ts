@@ -329,6 +329,18 @@ describe("door plate (spec §6.7)", () => {
     // A rule nobody knows is a place that turned them off, never one where they are the game.
     expect(of("anything-goes" as never)).toContainEqual({ text: "No items", tone: "plain" });
   });
+  it("says a place with lists of its own takes only some items (the kit's itemsWords, given the world)", () => {
+    const M = "ab".repeat(32);
+    const base = { modes: ["inline-3d"] as const, comfort: {}, contentWarning: undefined };
+    const marks = (w: Record<string, unknown>) => plateMarks({ ...base, ...w } as never, fit, false).filter((m) => /items/i.test(m.text));
+    expect(marks({ items_only: [`37303:${M}:torch`] })).toEqual([{ text: "Some items", tone: "plain" }]);
+    expect(marks({ items_refused: [M] })).toEqual([{ text: "Some items", tone: "plain" }]);
+    // The rule comes first: a place where items are the game, or turned off, says that, lists or not.
+    expect(marks({ items: "play", items_refused: [M] })).toEqual([{ text: "Items in play", tone: "warn" }]);
+    expect(marks({ items: "none", items_only: [M] })).toEqual([{ text: "No items", tone: "plain" }]);
+    // No lists, the ordinary rule: no mark.
+    expect(marks({ items_refused: [] })).toEqual([]);
+  });
   it("states a gentle world's intensity without alarm", () => {
     expect(plateMarks({ modes: ["inline-3d"], comfort: { intensity: "low" }, contentWarning: undefined }, fit, false)).toEqual([
       { text: "3D", tone: "plain" },

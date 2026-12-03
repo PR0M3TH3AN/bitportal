@@ -469,8 +469,10 @@ async function render(): Promise<void> {
     // Its maker's own word for what kind of place it is, first: it is what most people want to know.
     const category = categoryWords(w.category);
     if (category) chips.append(chip(category));
-    // What it does with the things visitors carry (NSWP-17): said here, before they cross, in the core's words.
-    const carried = itemsWords(w.items);
+    // What it does with the things visitors carry (NSWP-17): said here, before they cross, in the core's words. The
+    // world itself goes in, with its own lists (`items_only`, `items_refused`): a world that takes only some items says
+    // "Only some items here", not nothing.
+    const carried = itemsWords(w);
     if (carried) chips.append(chip(carried, w.items === "play" ? "warn" : "plain"));
     const kind = placeKind(w);
     if (kind) chips.append(chip(kind));
