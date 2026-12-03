@@ -54,8 +54,10 @@ export interface InstancePolicy {
 export const sendsPass = (instance: Pick<InstancePolicy, "signer"> = INSTANCE): boolean => !instance.signer;
 
 export const INSTANCE: InstancePolicy = {
-  // npub15jnttpymeytm80hatjqcvhhqhzrhx6gxp8pq0wn93rhnu8s9h9dsha32lx
-  operators: ["a4a6b5849bc917b3befd5c81865ee0b88773690609c207ba6588ef3e1e05b95b"],
+  // npub123he77g6hgycgams28vnvpdkd6ruurwg37cq20a7s367asv65qxqlm2xat: the owner's official key, which signs every world
+  // and item (the owner, 2026-12-02, "Yes go with recommendations"). It replaced his personal key, which is no longer
+  // an operator. The starter set's signer counts as one too (src/shared/access.ts, accessRoot).
+  operators: ["546f9f791aba0984777051d93605b66e87ce0dc88fb0053fbe8475eec19aa00c"],
   allowList: "bitportal",
   // Every announced world is shown unless the operators' block lists say otherwise, for now (the owner, 2026-12-02:
   // "for now lets make it not a white list. It can be black list based. So we see new worlds populate"; NSWP

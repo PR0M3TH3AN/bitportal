@@ -513,7 +513,7 @@ copy:
 
 | Setting | The copy at bitblocks.network | Means |
 |---|---|---|
-| `operators` | one key | Whose lists count as this copy's own |
+| `operators` | one key: the owner's official key, `npub123he77g6hgycgams28vnvpdkd6ruurwg37cq20a7s367asv65qxqlm2xat`, which signs every world and item (since 2026-12-02; before, his personal key) | Whose lists count as this copy's own. The starter set's signer counts as one too |
 | `allowList` | `bitportal` | The name (`d`) of the operator's list: an ordinary NIP-51 list, kind 30004 |
 | `allowListOnly` | `false` | `true` shows a world only when the operator's list or the starter set has it: no lists a visitor follows, no worlds nobody has listed. `false` (the owner, 2026-12-02) shows every announced world unless the block lists name it, so new worlds turn up; a stranger's only once its own site vouches |
 | `allowAdult` | `false` | Never show a world that is for adults, and never send anyone to one |
@@ -537,7 +537,10 @@ never shows, whatever any list or ranking says. They are two signed notes by
 an operator's key (NIP-78, kind 30078), named
 `bitportal:governance:address-deny:v1` (worlds, by their coordinate) and
 `bitportal:governance:user-deny:v1` (people, by their key). The starter set's
-signer counts as an operator. BitPortal reads them through
+signer counts as an operator. On the copy at bitblocks.network that means the
+owner's official key (`npub123he77…`) and the starter set's signer; a list
+signed by any other key, the owner's personal one included, does nothing
+here, and a device's kept copies from any other key are dropped. BitPortal reads them through
 [BitFeed](https://feed.bitblocks.network/)'s access lists (`src/shared/access.ts`),
 as an enforced stage no recipe can leave out, in the lobby, the room,
 Cyberspace, search and the Airlock. A stranger's world they name is never
