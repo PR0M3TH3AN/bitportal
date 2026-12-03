@@ -1,4 +1,4 @@
-/* BitFeed 0.2.0 — headless, application-defined feed composition.
+/* BitFeed 0.3.0 — headless, application-defined feed composition.
  * Single-file browser build of @bitfeed/core. MIT license.
  * https://github.com/PR0M3TH3AN/bitfeed */
 var __create = Object.create;
@@ -2024,10 +2024,11 @@ var BitFeed = class {
               const weight = weightTotal > 0 ? entry.weight / weightTotal : 0;
               const contribution = weight * result.score;
               total += contribution;
+              const label = reasonLabel(entry.params, result);
               reasons.push({
                 provider: entry.provider,
                 contribution,
-                ...result.reason !== void 0 ? { label: result.reason } : {},
+                ...label !== void 0 ? { label } : {},
                 ...result.metadata !== void 0 ? { metadata: result.metadata } : {}
               });
             }
@@ -2255,6 +2256,13 @@ function explainItem(item) {
     placement: item.placement?.type ?? "organic"
   };
 }
+function reasonLabel(params, result) {
+  const template = params?.reason;
+  if (typeof template !== "string") return result.reason;
+  if (!template.includes("{key}")) return template;
+  const key = result.metadata?.key;
+  return typeof key === "string" && key.length > 0 ? template.split("{key}").join(key) : "";
+}
 function clamp01(value) {
   if (!Number.isFinite(value)) return 1;
   return Math.min(1, Math.max(0, value));
@@ -2280,9 +2288,9 @@ function explanationRows(item) {
     const existing = byProvider.get(reason.provider);
     if (existing) {
       existing.contribution += contribution;
-      if (!existing.label && reason.label) existing.label = reason.label;
+      if (!existing.label && reason.label !== void 0) existing.label = reason.label;
     } else {
-      byProvider.set(reason.provider, { contribution, ...reason.label ? { label: reason.label } : {} });
+      byProvider.set(reason.provider, { contribution, ...reason.label !== void 0 ? { label: reason.label } : {} });
     }
   }
   const magnitude = [...byProvider.values()].reduce((sum, r) => sum + Math.abs(r.contribution), 0);
@@ -2298,7 +2306,7 @@ function placementNote(placement) {
 }
 function formatExplanation(item, options = {}) {
   const precision = options.precision ?? 2;
-  const rows = explanationRows(item);
+  const rows = explanationRows(item).filter((row) => row.label !== "");
   const placement = item.placement?.type ?? "organic";
   const note = placementNote(placement);
   if (rows.length === 0) {
@@ -2457,23 +2465,80 @@ var preferenceScorer = {
   id: "bitfeed.preference",
   async score(candidate, context, params) {
     const field = stringParam(params, "field", "topics");
+    const unit = params.scale === "unit";
     const profile = readPreferenceProfile(context);
     const keys = readKeys(candidate, field);
-    if (keys.length === 0) return { score: 0, reason: "no topics" };
+    if (keys.length === 0) return { score: unit ? 0.5 : 0, reason: "no topics" };
     let sum = 0;
     const matched = [];
+    let best = null;
     for (const key of keys) {
       const weight = profile.weights[key];
       if (typeof weight !== "number" || !Number.isFinite(weight)) continue;
       sum += weight;
       matched.push(key);
+      if (best === null || weight > best.weight) best = { key, weight };
     }
-    if (matched.length === 0) return { score: 0, reason: "no preference match" };
+    if (matched.length === 0) return { score: unit ? 0.5 : 0, reason: "no preference match" };
+    const clamped = Math.min(1, Math.max(-1, sum));
     return {
-      score: Math.min(1, Math.max(-1, sum)),
+      score: unit ? (clamped + 1) / 2 : clamped,
       reason: "interest match",
-      metadata: { matched }
+      metadata: { matched, ...sum > 0 && best !== null && best.weight > 0 ? { key: best.key } : {} }
     };
+  }
+};
+var listOrderScorer = {
+  id: "bitfeed.listOrder",
+  async score(candidate, _context, params) {
+    const rank = readField(candidate, stringParam(params, "rank", "rank"));
+    const total = readField(candidate, stringParam(params, "total", "total"));
+    if (typeof rank !== "number" || !Number.isFinite(rank) || rank < 0) {
+      return { score: numberParam(params, "missing", 0), reason: "not on the list" };
+    }
+    const length = typeof total === "number" && Number.isFinite(total) ? total : rank + 1;
+    const score = length > 1 ? Math.min(1, Math.max(0, 1 - rank / (length - 1))) : 1;
+    return { score, reason: "list order", metadata: { rank, total: length } };
+  }
+};
+var hasKeyFilter = {
+  id: "bitfeed.hasKey",
+  async evaluate(candidate, _context, params) {
+    const wanted = [
+      ...typeof params.key === "string" && params.key.length > 0 ? [params.key] : [],
+      ...Array.isArray(params.keys) ? params.keys.filter((k) => typeof k === "string" && k.length > 0) : []
+    ];
+    if (wanted.length === 0) return false;
+    const keys = new Set(readKeys(candidate, stringParam(params, "field", "topics")));
+    return wanted.some((key) => keys.has(key));
+  }
+};
+var scalarKey = (value) => typeof value === "string" ? value : typeof value === "number" && Number.isFinite(value) ? String(value) : typeof value === "boolean" ? String(value) : null;
+var fieldScoreScorer = {
+  id: "bitfeed.fieldScore",
+  async score(candidate, _context, params) {
+    const field = stringParam(params, "field", "");
+    const fallback = numberParam(params, "default", 0);
+    const value = field === "" ? null : readKey(candidate, field);
+    const table = typeof params.table === "object" && params.table !== null && !Array.isArray(params.table) ? params.table : {};
+    if (value === null) return { score: fallback, reason: field === "" ? "no field named" : `${field}: missing` };
+    const mapped = Object.hasOwn(table, value) ? table[value] : void 0;
+    const score = typeof mapped === "number" && Number.isFinite(mapped) ? mapped : fallback;
+    return { score, reason: `${field}: ${value}`, metadata: { key: value } };
+  }
+};
+var fieldMatchFilter = {
+  id: "bitfeed.fieldMatch",
+  async evaluate(candidate, _context, params) {
+    const field = stringParam(params, "field", "");
+    const value = field === "" ? null : readKey(candidate, field);
+    const wanted = [
+      ...params.equals !== void 0 ? [scalarKey(params.equals)] : [],
+      ...Array.isArray(params.in) ? params.in.map(scalarKey) : []
+    ].filter((v) => v !== null);
+    const configured = params.equals !== void 0 || Array.isArray(params.in);
+    const matches = configured ? value !== null && wanted.includes(value) : value !== null;
+    return params.not === true ? !matches : matches;
   }
 };
 var excludeFilter = {
@@ -2623,11 +2688,15 @@ var STANDARD_PROVIDERS = {
     "bitfeed.recency": recencyScorer,
     "bitfeed.random": randomScorer,
     "bitfeed.preference": preferenceScorer,
-    "bitfeed.signal": signalScorer
+    "bitfeed.signal": signalScorer,
+    "bitfeed.listOrder": listOrderScorer,
+    "bitfeed.fieldScore": fieldScoreScorer
   },
   filters: {
     "bitfeed.exclude": excludeFilter,
-    "bitfeed.signalThreshold": signalThresholdFilter
+    "bitfeed.signalThreshold": signalThresholdFilter,
+    "bitfeed.hasKey": hasKeyFilter,
+    "bitfeed.fieldMatch": fieldMatchFilter
   },
   constraints: {
     "bitfeed.maxPerKey": maxPerKeyConstraint,

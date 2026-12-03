@@ -39,17 +39,26 @@ describe("the operators' lists, as BitFeed resolves them", () => {
 });
 
 describe("a world an operator blocks is never shown", () => {
-  // A throwaway operator and their worlds; one of them on their block list.
+  // A throwaway operator, and worlds by someone else; one of them on the operator's block list. (Since BitFeed 0.3.0
+  // an address block never drops an operator's own world, so the blocked world is another maker's.)
   const OP_SK = new Uint8Array(32).fill(7);
   const OP = getPublicKey(OP_SK);
+  const MAKER = getPublicKey(new Uint8Array(32).fill(8));
   const T = 1_800_000_000;
-  const at = (d: string) => `37300:${OP}:${d}`;
+  const at = (d: string) => `37300:${MAKER}:${d}`;
   const blockList = finalizeEvent({ kind: 30078, created_at: T, content: "", tags: [["d", "bitportal:governance:address-deny:v1"], ["a", at("bad")]] }, OP_SK);
   const access = resolveAccess({ events: [blockList], operators: [OP], namespace: "bitportal", verify: (e) => verifyEvent(e as NostrEvent), now: T + 60 });
 
   it("resolves the block list", () => {
     expect(access.addresses.deny).toEqual([at("bad")]);
     expect(access.lists.find((l) => l.list === "address-deny")?.status).toBe("ok");
+  });
+
+  it("never drops an operator's own world, even when their block list names it (BitFeed 0.3.0)", async () => {
+    const own = `37300:${OP}:mine`;
+    const blocksOwn = resolveAccess({ events: [finalizeEvent({ kind: 30078, created_at: T, content: "", tags: [["d", "bitportal:governance:address-deny:v1"], ["a", own]] }, OP_SK)], operators: [OP], namespace: "bitportal", verify: (e) => verifyEvent(e as NostrEvent), now: T + 60 });
+    const kept = await throughAccess([{ id: own }, { id: at("good") }], blocksOwn);
+    expect(kept.map((x) => x.id)).toEqual([own, at("good")]);
   });
 
   it("on the lobby's shelves", async () => {
@@ -90,10 +99,13 @@ describe("BitFeed, taken by its release", () => {
     expect(vendor).toContain("if (upstream.commit !== src.commit) throw new Error(");
     expect(vendor).toContain('if (sum !== upstream.files?.[name]?.sha256) throw new Error(');
     const recorded = JSON.parse(await read("vendor/integrity.json")).packages.bitfeed;
-    expect(recorded.version).toBe("0.2.0");
-    expect(recorded.source.commit).toBe("c02d12bdd5338a74b43ebd34d8b763b5a8500f82");
-    expect(recorded.files["bitfeed.js"]).toBe("6d053a83c4edb9abe82fa14b1029b626a222d97612cd060835f35b7e81b1b4e1");
-    expect(recorded.files["bitfeed-access.js"]).toBe("0fd2ae5efd5e7c3a84bdd34443c7ccf0564732d7601e22969c20aa0bceeb0ff8");
+    expect(recorded.version).toBe("0.3.0");
+    expect(recorded.engineVersion).toBe("0.4.0");
+    expect(recorded.source.commit).toBe("8a49b6c903897a89089c9e2a7580e43854b81f99");
+    expect(recorded.files["bitfeed.js"]).toBe("87209d1cca2d919c06fb8ea7fe2472928c79de61a9cdbfd7d3f14b52b78b028e");
+    expect(recorded.files["bitfeed-access.js"]).toBe("3ed667d5e62dad9d96081b5f389cdb4350f5c60e4fafe88bd7d793873604b0a5");
+    // Their type declarations come from the same release, and are what tsconfig.json reads.
+    expect(Object.keys(recorded.files)).toEqual(expect.arrayContaining(["bitfeed.d.ts", "bitfeed-access.d.ts"]));
   });
 
   it("with one engine: the access lists import the very bitfeed.js the alias names", async () => {

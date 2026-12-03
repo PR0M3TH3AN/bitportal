@@ -3,7 +3,7 @@
  * how to rank the same set of worlds (NSWP spec §14). The plain mode needs no
  * BitFeed at all (spec §1.3).
  */
-import type { Recipe } from "bitfeed";
+import type { FeedRecipe as Recipe } from "bitfeed";
 
 export interface Candidate {
   id: string;

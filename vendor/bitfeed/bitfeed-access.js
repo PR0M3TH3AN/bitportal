@@ -1,4 +1,4 @@
-/* BitFeed 0.2.0: @bitfeed/access, single-file browser build. MIT license.
+/* BitFeed 0.3.0: @bitfeed/access, single-file browser build. MIT license.
  * Imports the engine from ./bitfeed.js, which must sit beside it.
  * https://github.com/PR0M3TH3AN/bitfeed */
 
@@ -20,7 +20,25 @@ var LIST_LIMITS = Object.freeze({
   /** The most bytes of UTF-8 an address's identifier may be (BitGate's subject grammar). */
   identifierBytes: 512
 });
-var ACCESS_SCOPES = ["user-allow", "user-deny", "address-allow", "address-deny"];
+var ACCESS_SCOPES = [
+  "user-allow",
+  "user-deny",
+  "address-allow",
+  "address-deny",
+  "topic-allow",
+  "topic-deny",
+  "word-deny"
+];
+var TERM_SCOPES = Object.freeze({ "topic-deny": "t", "topic-allow": "t", "word-deny": "word" });
+var TERM_MAX_LENGTH = Object.freeze({ t: 64, word: 100 });
+var isTermScope = (scope) => Object.hasOwn(TERM_SCOPES, scope);
+function normalizeTerm(tag, value) {
+  if (typeof value !== "string" || value.length === 0 || value.length > TERM_MAX_LENGTH[tag]) return null;
+  if (/[\u0000-\u001f\u007f]/.test(value)) return null;
+  if (tag === "t" && (/\s/.test(value) || value.startsWith("#"))) return null;
+  if (tag === "word" && (/^\s|\s$/.test(value) || /\s\s/.test(value) || /[^\S ]/.test(value))) return null;
+  return value.toLowerCase();
+}
 var HEX64 = /^[0-9a-f]{64}$/;
 var HEX128 = /^[0-9a-f]{128}$/;
 var NAMESPACE = /^[a-z0-9][a-z0-9._-]{0,63}$/;
@@ -94,11 +112,12 @@ function readGovernanceEntries(event, scope, cleanAddress = cleanCoordinate) {
   const scopeTags = tagsNamed(event, "scope");
   if (scopeTags.length > 0 && scopeTags[0]?.[1] !== scope) return { ok: false, reason: "tag_mismatch" };
   const people = scope === "user-allow" || scope === "user-deny";
+  const term = isTermScope(scope) ? TERM_SCOPES[scope] : null;
   const entries = [];
   const seen = /* @__PURE__ */ new Set();
   let skipped = 0;
-  for (const tag of tagsNamed(event, people ? "p" : "a")) {
-    const entry = people ? isHex64(tag[1]) ? tag[1] : null : cleanAddress(tag[1]);
+  for (const tag of tagsNamed(event, term ?? (people ? "p" : "a"))) {
+    const entry = term !== null ? normalizeTerm(term, tag[1]) : people ? isHex64(tag[1]) ? tag[1] : null : cleanAddress(tag[1]);
     if (entry === null) skipped += 1;
     else if (!seen.has(entry)) {
       seen.add(entry);
@@ -229,21 +248,99 @@ function resolveCurationSet(events, q) {
   };
 }
 
+// ../access/src/matching.ts
+var WORD_CHAR = /^[\p{L}\p{M}\p{N}]$/u;
+function prepareText(text) {
+  return text.toLowerCase().replace(/\s+/gu, " ").normalize("NFC");
+}
+function charBefore(text, index) {
+  if (index <= 0) return "";
+  const low = text.charCodeAt(index - 1);
+  if (index >= 2 && low >= 56320 && low <= 57343) {
+    const high = text.charCodeAt(index - 2);
+    if (high >= 55296 && high <= 56319) return text.slice(index - 2, index);
+  }
+  return text.slice(index - 1, index);
+}
+function charAt(text, index) {
+  const code = text.codePointAt(index);
+  return code === void 0 ? "" : String.fromCodePoint(code);
+}
+function wordMatcher(entry) {
+  const needle = entry.normalize("NFC");
+  return {
+    test(text) {
+      if (needle.length === 0) return false;
+      for (let at = text.indexOf(needle); at !== -1; at = text.indexOf(needle, at + 1)) {
+        if (!WORD_CHAR.test(charBefore(text, at)) && !WORD_CHAR.test(charAt(text, at + needle.length))) return true;
+      }
+      return false;
+    }
+  };
+}
+function matchesWord(entry, text) {
+  return wordMatcher(entry.toLowerCase()).test(prepareText(text));
+}
+function prepareHashtags(hashtags) {
+  return hashtags.map((tag) => tag.toLowerCase());
+}
+
 // ../access/src/filter.ts
 var ACCESS_CONTEXT_KEY = "access";
+var MUTES_CONTEXT_KEY = "mutes";
 var ACCESS_FILTER_ID = "access.lists";
+var MUTES_FILTER_ID = "access.mutes";
 var DEFAULT_ADDRESS_FIELDS = Object.freeze(["address", "id"]);
 var DEFAULT_PEOPLE_FIELDS = Object.freeze(["author", "pubkey", "creator"]);
-var prepared = /* @__PURE__ */ new WeakMap();
+var DEFAULT_TOPIC_FIELDS = Object.freeze(["topics", "hashtags"]);
+var DEFAULT_TEXT_FIELDS = Object.freeze(["title", "summary", "description", "content"]);
+var DEFAULT_EVENT_FIELDS = Object.freeze(["id", "root", "replyTo"]);
 var isStringArray = (value) => Array.isArray(value) && value.every((entry) => typeof entry === "string");
-function setsOf(context) {
+var fieldsParam = (value, fallback) => isStringArray(value) ? value : fallback;
+function accessKeysOf(candidate, params = {}) {
+  const read = (field) => providers.readField(candidate, field);
+  const addresses = /* @__PURE__ */ new Set();
+  for (const field of fieldsParam(params.address, DEFAULT_ADDRESS_FIELDS)) {
+    const coordinate = cleanCoordinate(read(field));
+    if (coordinate !== null) addresses.add(coordinate);
+  }
+  const people = /* @__PURE__ */ new Set();
+  for (const field of fieldsParam(params.people, DEFAULT_PEOPLE_FIELDS)) {
+    const value = read(field);
+    if (isHex64(value)) people.add(value);
+  }
+  for (const coordinate of addresses) people.add(coordinate.split(":")[1]);
+  const topics = /* @__PURE__ */ new Set();
+  for (const field of fieldsParam(params.topics, DEFAULT_TOPIC_FIELDS)) {
+    const value = read(field);
+    const values = Array.isArray(value) ? value : [value];
+    for (const tag of prepareHashtags(values.filter((v) => typeof v === "string"))) topics.add(tag);
+  }
+  const texts = [];
+  for (const field of fieldsParam(params.text, DEFAULT_TEXT_FIELDS)) {
+    const value = read(field);
+    if (typeof value === "string" && value.length > 0) texts.push(prepareText(value));
+  }
+  const events = /* @__PURE__ */ new Set();
+  for (const field of fieldsParam(params.events, DEFAULT_EVENT_FIELDS)) {
+    const value = read(field);
+    if (isHex64(value)) events.add(value);
+  }
+  return { addresses: [...addresses], people: [...people], topics: [...topics], texts, events: [...events] };
+}
+var prepared = /* @__PURE__ */ new WeakMap();
+var optionalList = (value) => value === void 0 ? [] : isStringArray(value) ? value : null;
+function accessOf(context) {
   const snapshot = context[ACCESS_CONTEXT_KEY];
   if (typeof snapshot !== "object" || snapshot === null) {
     throw new Error("no access snapshot in context.access: resolve one with resolveAccess and pass it with withAccess");
   }
   const cached = prepared.get(snapshot);
   if (cached !== void 0) return cached;
-  if (snapshot.v !== 1 || !isStringArray(snapshot.operators) || !isStringArray(snapshot.people?.allow) || !isStringArray(snapshot.people?.deny) || !isStringArray(snapshot.addresses?.allow) || !isStringArray(snapshot.addresses?.deny)) {
+  const topicAllow = optionalList(snapshot.topics?.allow);
+  const topicDeny = optionalList(snapshot.topics?.deny);
+  const wordDeny = optionalList(snapshot.words?.deny);
+  if (snapshot.v !== 1 || !isStringArray(snapshot.operators) || !isStringArray(snapshot.people?.allow) || !isStringArray(snapshot.people?.deny) || !isStringArray(snapshot.addresses?.allow) || !isStringArray(snapshot.addresses?.deny) || topicAllow === null || topicDeny === null || wordDeny === null) {
     throw new Error("context.access is not an access snapshot (v1)");
   }
   const sets = {
@@ -251,39 +348,66 @@ function setsOf(context) {
     peopleAllow: new Set(snapshot.people.allow),
     peopleDeny: new Set(snapshot.people.deny),
     addressAllow: new Set(snapshot.addresses.allow),
-    addressDeny: new Set(snapshot.addresses.deny)
+    addressDeny: new Set(snapshot.addresses.deny),
+    topicAllow: new Set(topicAllow),
+    topicDeny: new Set(topicDeny),
+    words: wordDeny.map(wordMatcher),
+    events: /* @__PURE__ */ new Set()
   };
   prepared.set(snapshot, sets);
   return sets;
 }
-function fieldsParam(value, fallback) {
-  return isStringArray(value) ? value : fallback;
-}
-function accessKeysOf(candidate, params = {}) {
-  const addresses = /* @__PURE__ */ new Set();
-  for (const field of fieldsParam(params.address, DEFAULT_ADDRESS_FIELDS)) {
-    const coordinate = cleanCoordinate(providers.readField(candidate, field));
-    if (coordinate !== null) addresses.add(coordinate);
+function mutesOf(context) {
+  const snapshot = context[MUTES_CONTEXT_KEY];
+  if (snapshot === void 0 || snapshot === null) return null;
+  const cached = typeof snapshot === "object" ? prepared.get(snapshot) : void 0;
+  if (cached !== void 0) return cached;
+  if (typeof snapshot !== "object" || snapshot.v !== 1 || !isStringArray(snapshot.people) || !isStringArray(snapshot.topics) || !isStringArray(snapshot.words) || !isStringArray(snapshot.events)) {
+    throw new Error("context.mutes is not a mute snapshot (v1)");
   }
-  const people = /* @__PURE__ */ new Set();
-  for (const field of fieldsParam(params.people, DEFAULT_PEOPLE_FIELDS)) {
-    const value = providers.readField(candidate, field);
-    if (isHex64(value)) people.add(value);
-  }
-  for (const coordinate of addresses) people.add(coordinate.split(":")[1]);
-  return { addresses: [...addresses], people: [...people] };
+  const sets = {
+    operators: /* @__PURE__ */ new Set(),
+    peopleAllow: /* @__PURE__ */ new Set(),
+    peopleDeny: new Set(snapshot.people),
+    addressAllow: /* @__PURE__ */ new Set(),
+    addressDeny: /* @__PURE__ */ new Set(),
+    topicAllow: /* @__PURE__ */ new Set(),
+    topicDeny: new Set(snapshot.topics),
+    words: snapshot.words.map(wordMatcher),
+    events: new Set(snapshot.events)
+  };
+  prepared.set(snapshot, sets);
+  return sets;
 }
+var anyWord = (words, texts) => words.length > 0 && texts.some((text) => words.some((word) => word.test(text)));
 var accessListsFilter = {
   id: ACCESS_FILTER_ID,
   async evaluate(candidate, context, params) {
-    const sets = setsOf(context);
-    const { addresses, people } = accessKeysOf(candidate, params);
-    if (addresses.some((address) => sets.addressDeny.has(address))) return false;
-    if (people.some((person) => sets.peopleDeny.has(person) && !sets.operators.has(person))) return false;
+    const sets = accessOf(context);
+    const keys = accessKeysOf(candidate, params);
+    const byOperator = (address) => sets.operators.has(address.split(":")[1]);
+    if (keys.addresses.some((address) => sets.addressDeny.has(address) && !byOperator(address))) return false;
+    if (keys.people.some((person) => sets.peopleDeny.has(person) && !sets.operators.has(person))) return false;
+    if (keys.topics.some((topic) => sets.topicDeny.has(topic))) return false;
+    if (anyWord(sets.words, keys.texts)) return false;
     if (params.allowOnly === true) {
-      return addresses.some((address) => sets.addressAllow.has(address)) || people.some((person) => sets.peopleAllow.has(person) || sets.operators.has(person));
+      const allowed = keys.addresses.some((address) => sets.addressAllow.has(address)) || keys.people.some((person) => sets.peopleAllow.has(person) || sets.operators.has(person));
+      if (!allowed) return false;
     }
+    if (params.topicsOnly === true && !keys.topics.some((topic) => sets.topicAllow.has(topic))) return false;
     return true;
+  }
+};
+var accessMutesFilter = {
+  id: MUTES_FILTER_ID,
+  async evaluate(candidate, context, params) {
+    const mutes = mutesOf(context);
+    if (mutes === null) return true;
+    const keys = accessKeysOf(candidate, params);
+    if (keys.people.some((person) => mutes.peopleDeny.has(person))) return false;
+    if (keys.topics.some((topic) => mutes.topicDeny.has(topic))) return false;
+    if (keys.events.some((id) => mutes.events.has(id))) return false;
+    return !anyWord(mutes.words, keys.texts);
   }
 };
 
@@ -353,13 +477,23 @@ function resolveAccess(options) {
   const { verify, now, namespace } = options;
   const people = { allow: /* @__PURE__ */ new Set(), deny: /* @__PURE__ */ new Set() };
   const addresses = { allow: /* @__PURE__ */ new Set(), deny: /* @__PURE__ */ new Set() };
+  const topics = { allow: /* @__PURE__ */ new Set(), deny: /* @__PURE__ */ new Set() };
+  const words = { deny: /* @__PURE__ */ new Set() };
   const lists = [];
   for (const signer of operators) {
     for (const scope of ACCESS_SCOPES) {
       const result = resolveGovernanceList(events, { namespace, scope, signer, verify, now });
       lists.push(statusOf(scope, signer, governanceD(namespace, scope), result));
       if (!result.ok) continue;
-      const target = scope === "user-allow" ? people.allow : scope === "user-deny" ? people.deny : scope === "address-allow" ? addresses.allow : addresses.deny;
+      const target = {
+        "user-allow": people.allow,
+        "user-deny": people.deny,
+        "address-allow": addresses.allow,
+        "address-deny": addresses.deny,
+        "topic-allow": topics.allow,
+        "topic-deny": topics.deny,
+        "word-deny": words.deny
+      }[scope];
       for (const entry of result.entries) target.add(entry);
     }
     if (options.allowList !== void 0) {
@@ -388,6 +522,8 @@ function resolveAccess(options) {
     operators,
     people: { allow: sorted(people.allow), deny: sorted(people.deny) },
     addresses: { allow: sorted(addresses.allow), deny: sorted(addresses.deny) },
+    topics: { allow: sorted(topics.allow), deny: sorted(topics.deny) },
+    words: { deny: sorted(words.deny) },
     lists
   };
   return { ...body, hash: hashObject(body) };
@@ -404,23 +540,90 @@ function listFilters(o) {
   ];
 }
 
+// ../access/src/mutes.ts
+import { hashObject as hashObject2 } from "./bitfeed.js";
+var MUTE_LIST_KIND = 1e4;
+function resolveMutes(options) {
+  if (typeof options?.verify !== "function") {
+    throw new TypeError("resolveMutes needs a signature check: pass { verify }. There is no unverified mode.");
+  }
+  if (!isHex64(options.viewer)) throw new TypeError("viewer must be 64 lowercase hex");
+  if (!Number.isInteger(options.now)) throw new TypeError("now must be an integer number of unix seconds");
+  const candidates = [];
+  const futureDated = [];
+  const seen = /* @__PURE__ */ new Set();
+  for (const event of Array.isArray(options.events) ? options.events : []) {
+    if (!isSignedShape(event) || event.kind !== MUTE_LIST_KIND || event.pubkey !== options.viewer || seen.has(event.id)) continue;
+    if (!checks(options.verify, event)) continue;
+    seen.add(event.id);
+    if (event.created_at > options.now + LIST_LIMITS.ahead) futureDated.push(event.id);
+    else candidates.push(event);
+  }
+  const chosen = newest(candidates);
+  const people = /* @__PURE__ */ new Set();
+  const topics = /* @__PURE__ */ new Set();
+  const words = /* @__PURE__ */ new Set();
+  const events = /* @__PURE__ */ new Set();
+  let skipped = 0;
+  const read = (tags) => {
+    for (const tag of tags) {
+      const [name, value] = tag;
+      if (name === "p" || name === "e") {
+        if (isHex64(value)) (name === "p" ? people : events).add(value);
+        else skipped += 1;
+      } else if (name === "t" || name === "word") {
+        const term = normalizeTerm(name, value);
+        if (term === null) skipped += 1;
+        else (name === "t" ? topics : words).add(term);
+      }
+    }
+  };
+  if (chosen !== null) read(chosen.tags);
+  read(options.privateTags ?? []);
+  const any = people.size + topics.size + words.size + events.size > 0;
+  const body = {
+    v: 1,
+    viewer: options.viewer,
+    people: [...people].sort(),
+    topics: [...topics].sort(),
+    words: [...words].sort(),
+    events: [...events].sort(),
+    status: chosen === null && !any ? "not_found" : any ? "ok" : "empty",
+    ...chosen !== null ? { id: chosen.id } : {},
+    futureDated,
+    skipped
+  };
+  return { ...body, hash: hashObject2(body) };
+}
+
 // ../access/src/index.ts
 function registerAccessProviders(registry) {
-  return registry.registerFilter(ACCESS_FILTER_ID, accessListsFilter);
+  return registry.registerFilter(ACCESS_FILTER_ID, accessListsFilter).registerFilter(MUTES_FILTER_ID, accessMutesFilter);
 }
 function accessEnforce(options = {}) {
+  const fields = {
+    ...options.address !== void 0 ? { address: [...options.address] } : {},
+    ...options.people !== void 0 ? { people: [...options.people] } : {},
+    ...options.topics !== void 0 ? { topics: [...options.topics] } : {},
+    ...options.text !== void 0 ? { text: [...options.text] } : {}
+  };
   return {
     filters: [
       {
         provider: ACCESS_FILTER_ID,
-        params: {
-          allowOnly: options.allowOnly === true,
-          ...options.address !== void 0 ? { address: [...options.address] } : {},
-          ...options.people !== void 0 ? { people: [...options.people] } : {}
+        params: { allowOnly: options.allowOnly === true, topicsOnly: options.topicsOnly === true, ...fields }
+      },
+      ...options.mutes === true ? [
+        {
+          provider: MUTES_FILTER_ID,
+          params: { ...fields, ...options.events !== void 0 ? { events: [...options.events] } : {} }
         }
-      }
+      ] : []
     ]
   };
+}
+function withMutes(context, mutes) {
+  return { ...context, [MUTES_CONTEXT_KEY]: mutes };
 }
 function withAccess(context, snapshot) {
   return { ...context, [ACCESS_CONTEXT_KEY]: snapshot };
@@ -431,28 +634,44 @@ export {
   ACCESS_SCOPES,
   CURATION_SET_KIND,
   DEFAULT_ADDRESS_FIELDS,
+  DEFAULT_EVENT_FIELDS,
   DEFAULT_PEOPLE_FIELDS,
+  DEFAULT_TEXT_FIELDS,
+  DEFAULT_TOPIC_FIELDS,
   GOVERNANCE_KIND,
   LIST_LIMITS,
   MAX_OPERATORS,
+  MUTES_CONTEXT_KEY,
+  MUTES_FILTER_ID,
+  MUTE_LIST_KIND,
+  TERM_MAX_LENGTH,
+  TERM_SCOPES,
   WORLD_KIND,
   accessEnforce,
   accessKeysOf,
   accessListsFilter,
+  accessMutesFilter,
   cleanCoordinate,
   governanceD,
   isHex64,
   isSignedShape,
   listFilters,
+  matchesWord,
   newest,
+  normalizeTerm,
   parseCurationSet,
   parseListCoordinate,
+  prepareHashtags,
+  prepareText,
   readCurationSet,
   readGovernanceEntries,
   registerAccessProviders,
   resolveAccess,
   resolveCurationSet,
   resolveGovernanceList,
-  withAccess
+  resolveMutes,
+  withAccess,
+  withMutes,
+  wordMatcher
 };
 //# sourceMappingURL=bitfeed-access.js.map

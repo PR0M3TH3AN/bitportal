@@ -128,6 +128,8 @@ export interface Cyberspace {
     topic: string;
     strangers: boolean;
     found: number;
+    /** Of what was found, the visitor's own: what a hall hands before they step into it. */
+    foundOwn: number;
     shown: string[];
     took: number;
     searched: number;
@@ -239,6 +241,7 @@ export function createCyberspace(deps: CyberspaceDeps): Cyberspace {
     // where their own site vouches, never for adults, never what the operators block.
     strangers: true,
     found: 0,
+    foundOwn: 0,
     shown: [] as string[],
     took: 0,
     searched: 0,
@@ -547,6 +550,7 @@ export function createCyberspace(deps: CyberspaceDeps): Cyberspace {
     found = await deps.allowed(matched);
     state.searched++;
     state.found = found.length;
+    state.foundOwn = found.filter((s) => !s.stranger).length;
     status =
       found.length === 0
         ? state.query || state.topic
