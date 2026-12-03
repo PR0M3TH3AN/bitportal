@@ -375,8 +375,10 @@ if (await goTab("Display")) {
 }
 const told = await world().evaluate(() => window.__told);
 // `covers` is the kit's from 0.88.0: what of the world's view the menu covers, said by the kit's own end.
+// `tab` is the kit's from 0.117.0 (NSWP 962): with `open`, which tab is shown, so the world turns the look's preview
+// for the card's picture only while "Your look" is open.
 const names = [...new Set(told.flatMap((w) => Object.keys(w)))].sort();
-check("the world was told only the menu's words down", names.every((n) => ["nswp", "has", "v", "settings", "open", "press", "field", "file", "go", "sign", "kind", "name", "playing", "covers"].includes(n)), names);
+check("the world was told only the menu's words down", names.every((n) => ["nswp", "has", "v", "settings", "open", "press", "field", "file", "go", "sign", "kind", "name", "playing", "covers", "tab"].includes(n)), names);
 check("it was never told `filesAnywhere`", !JSON.stringify(told.map((w) => w.settings ?? {})).includes("filesAnywhere"));
 check("it was answered `has: true` with the visitor's settings", told.some((w) => w.has === true && w.settings && typeof w.settings === "object"));
 
