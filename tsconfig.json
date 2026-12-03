@@ -20,7 +20,8 @@
       "nswp-sdk/bag": ["./vendor/nswp/sdk-types/bag-entry.d.ts"],
       "nswp-sdk/keep-open": ["./vendor/nswp/sdk-types/keep-open.d.ts"],
       "shell-first-settings": ["./src/shell/settings.ts"],
-      "bitfeed": ["./src/types/bitfeed.d.ts"]
+      "bitfeed": ["./src/types/bitfeed.d.ts"],
+      "bitfeed/access": ["./src/types/bitfeed-access.d.ts"]
     }
   },
   "include": ["src", "test"]

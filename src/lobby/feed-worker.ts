@@ -4,6 +4,7 @@
  */
 import { ENGINE_VERSION, rankShelves } from "../shared/rank.js";
 import type { Candidate, Shelf } from "../shared/shelves.js";
+import type { AccessSnapshot } from "../shared/access.js";
 
 export interface FeedRequest {
   candidates: Candidate[];
@@ -11,6 +12,8 @@ export interface FeedRequest {
   daySeed: string;
   /** The hashtags the visitor likes: each of the first few gets a shelf of its own. */
   liked?: string[];
+  /** What the operators' lists say, resolved on the page (plain data: it crosses to here as it is). */
+  access: AccessSnapshot;
 }
 export interface FeedResponse {
   ok: boolean;
@@ -20,10 +23,10 @@ export interface FeedResponse {
 }
 
 self.onmessage = async (e: MessageEvent<FeedRequest>) => {
-  const { candidates, now, daySeed, liked } = e.data;
+  const { candidates, now, daySeed, liked, access } = e.data;
   let res: FeedResponse;
   try {
-    res = { ok: true, shelves: await rankShelves(candidates, now, daySeed, liked ?? []), engine: ENGINE_VERSION };
+    res = { ok: true, shelves: await rankShelves(candidates, now, daySeed, liked ?? [], access), engine: ENGINE_VERSION };
   } catch (err) {
     res = { ok: false, shelves: [], engine: ENGINE_VERSION, error: err instanceof Error ? err.message : String(err) };
   }

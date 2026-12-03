@@ -118,18 +118,28 @@ if (take("nswp", "@nswp/core")) {
 
 // --- BitFeed: the standalone single-file build -----------------------------
 if (take("bitfeed", "bitfeed")) {
-  const repo = join(siblings, "BitFeed");
+  // BitFeed by a named release, never "whatever is there" (the owner's word of 2026-12-02, as BitLogin is taken): its
+  // release folder, built from the commit its checkout is at, each file checked against the release's own record.
+  const repo = process.env.BITFEED_CHECKOUT || join(siblings, "BitFeed");
   const src = sourceInfo(repo);
-  const dist = join(repo, "packages", "standalone", "dist");
-  const upstream = JSON.parse(readFileSync(join(dist, "integrity.json"), "utf8"));
+  const version = process.env.BITFEED_VERSION;
+  if (!version) throw new Error("set BITFEED_VERSION to the release to take (e.g. 0.2.0)");
+  const rel = join(repo, "release", `bitfeed-v${version}`);
+  if (!existsSync(join(rel, "integrity.json"))) throw new Error(`No release folder for BitFeed ${version} in ${repo}: run \`npm run release:artifacts\` there first`);
+  const upstream = JSON.parse(readFileSync(join(rel, "integrity.json"), "utf8"));
+  if (upstream.name !== "bitfeed" || upstream.version !== version) throw new Error(`BitFeed's release folder is not version ${version}`);
+  if (upstream.commit !== src.commit) throw new Error(`BitFeed's release folder was built from ${upstream.commit}, and its checkout is at ${src.commit}: take the release from the commit it was built from`);
   const out = join(root, "vendor", "bitfeed");
   rmSync(out, { recursive: true, force: true });
   mkdirSync(out, { recursive: true });
-  cpSync(join(dist, "bitfeed.js"), join(out, "bitfeed.js"));
-  cpSync(join(repo, "LICENSE"), join(out, "LICENSE"));
-  const sri = `sha384-${createHash("sha384").update(readFileSync(join(out, "bitfeed.js"))).digest("base64")}`;
-  if (sri !== upstream.artifacts["bitfeed.js"]) throw new Error("BitFeed dist/bitfeed.js does not match its own integrity.json; rebuild BitFeed's standalone bundle");
-  packages["bitfeed"] = { path: "vendor/bitfeed", version: upstream.version, license: "MIT", source: src, sri, files: hashDir(out) };
+  // The engine and its access lists, side by side: `bitfeed-access.js` imports `./bitfeed.js`, so there is one engine.
+  for (const name of ["bitfeed.js", "bitfeed-access.js"]) {
+    const sum = createHash("sha256").update(readFileSync(join(rel, name))).digest("hex");
+    if (sum !== upstream.files?.[name]?.sha256) throw new Error(`BitFeed ${version}'s ${name} does not match its release's integrity.json`);
+    cpSync(join(rel, name), join(out, name));
+  }
+  for (const name of ["LICENSE", "integrity.json"]) cpSync(join(rel, name), join(out, name));
+  packages["bitfeed"] = { path: "vendor/bitfeed", version, engineVersion: upstream.engineVersion, license: "MIT", source: src, files: hashDir(out) };
 }
 
 // --- BitLogin: the sign-in widget, served as static same-origin files ---------

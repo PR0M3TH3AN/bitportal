@@ -67,6 +67,7 @@ import { loadSettings } from "../shared/settings.js";
 import type { Candidate } from "../shared/shelves.js";
 import { cachedVerification } from "../shared/verify.js";
 import { rankFeed, type FeedSort } from "../shared/feed.js";
+import { accessFor, accessQueries, throughAccess, type AccessSnapshot } from "../shared/access.js";
 import { loadTastes } from "../shared/tastes.js";
 import { loadPool, POOL_FILTER, poolStale, search as searchWorlds, storePool, tidyPool } from "../shared/cyberspace.js";
 import type { Cyberspace } from "./cyberspace.js";
@@ -316,8 +317,9 @@ function infoLines(entry: Entry, why: string, vr: boolean, rated: string = ""): 
   return lines.join("\n");
 }
 
-async function orderEntries(entries: Entry[], device: Device, ranking: boolean): Promise<{ entry: Entry; why: string }[]> {
-  const plain = entries.map((entry) => ({ entry, why: "" }));
+async function orderEntries(entries: Entry[], device: Device, ranking: boolean, access: AccessSnapshot): Promise<{ entry: Entry; why: string }[]> {
+  // Unranked, too, the operators' lists run: what they block is never on a wall (src/shared/access.ts).
+  const plain = (await throughAccess(entries, access)).map((entry) => ({ entry, why: "" }));
   if (!ranking || entries.length === 0) return plain;
   const candidates: Candidate[] = entries.map((e) => ({
     id: e.id,
@@ -348,7 +350,7 @@ async function orderEntries(entries: Entry[], device: Device, ranking: boolean):
       const byId = new Map(entries.map((x) => [x.id, x]));
       resolve(start.items.map((i) => ({ entry: byId.get(i.id)!, why: i.why })).filter((x) => x.entry));
     };
-    const req: FeedRequest = { candidates, now: Math.floor(Date.now() / 1000), daySeed: new Date().toISOString().slice(0, 10) };
+    const req: FeedRequest = { candidates, now: Math.floor(Date.now() / 1000), daySeed: new Date().toISOString().slice(0, 10), access };
     worker.postMessage(req);
   });
 }
@@ -787,6 +789,11 @@ async function start(): Promise<void> {
   // And the same policy: what this copy's operator lists, and nothing that is for adults (src/shared/instance.ts).
   const makeCatalog = (events: unknown[] = []): Catalog => buildCatalog(bundleJson as unknown as StarterBundle, events, { followed, showStarter: settings.showStarter, operatorLists: loadOperatorLists() });
   let catalog: Catalog = makeCatalog();
+  // What the operators' lists say (src/shared/access.ts): the shipped set, their allow lists (kept, and as relays give
+  // them), and their block lists as relays gave them this visit. Every wall and arm that shows worlds runs them.
+  let relayEventsHere: unknown[] = [];
+  let accessEvents: unknown[] = [];
+  const roomAccess = (): AccessSnapshot => accessFor([...relayEventsHere, ...loadOperatorLists(), ...accessEvents]);
   let saved: SavedPlace[] = loadSaved();
   /** The last door removed this visit, so one slip of the hand can be undone. */
   let lastRemoved: { place: SavedPlace; title: string } | null = null;
@@ -968,7 +975,7 @@ async function start(): Promise<void> {
     const mine = savedEntries(saved, catalog);
     const mineIds = new Set(mine.map((e) => e.id));
     // A suggestion never repeats a door the visitor already has (spec §14.1).
-    const ordered = await orderEntries(catalog.entries.filter((e) => !mineIds.has(e.id)), device, settings.ranking);
+    const ordered = await orderEntries(catalog.entries.filter((e) => !mineIds.has(e.id)), device, settings.ranking, roomAccess());
     emptyWall(walls.yours);
     emptyWall(walls.suggested);
     doors = [];
@@ -2198,6 +2205,7 @@ async function start(): Promise<void> {
       sort,
       { like: tastes.like, dislike: tastes.dislike, savedTopics: savedEntries(saved, catalog).flatMap((e) => e.world.topics), follows: keptFollows(signedInKey), lists: friendLists, ratings: ratingEvents, tallies },
       Math.floor(Date.now() / 1000),
+      roomAccess(),
     );
     return ranked.flatMap((r) => (byId.has(r.id) ? [{ entry: byId.get(r.id)!, why: r.why }] : []));
   };
@@ -2314,6 +2322,7 @@ async function start(): Promise<void> {
           cyberClicks.push(made);
         },
         worlds: cyberWorlds,
+        allowed: async (rows) => (await throughAccess(rows.map((row) => ({ id: row.entry.id, row })), roomAccess())).map((x) => x.row),
         feed: cyberFeed,
         saved: cyberSaved,
         say,
@@ -2676,7 +2685,14 @@ async function start(): Promise<void> {
     // Whoever announced a world the operators listed is asked too, or a listed world nobody here has heard from stays missing.
     const listed = [...catalog.allowed].map((id) => id.split(":")[1] ?? "").filter(Boolean);
     const authors = [...new Set([catalog.curator.pubkey, ...INSTANCE.operators, ...listed, ...followedAuthors(followed), ...catalog.entries.map((e) => e.event.pubkey), ...saved.map((x) => x.event.pubkey)])].slice(0, 400);
-    const res = await queryRelays(settings.relays, { kinds: [WORLD_KIND, CURATION_SET_KIND], authors, limit: 400 }, 4000);
+    const [res, lists] = await Promise.all([
+      queryRelays(settings.relays, { kinds: [WORLD_KIND, CURATION_SET_KIND], authors, limit: 400 }, 4000),
+      // The operators' own lists, by name: their allow lists and their block lists.
+      Promise.all(accessQueries().map((f) => queryRelays(settings.relays, f as Parameters<typeof queryRelays>[1], 4000).then((r) => r.events).catch(() => []))),
+    ]);
+    relayEventsHere = res.events;
+    const blocksBefore = roomAccess().hash;
+    accessEvents = lists.flat();
     const fresherLists = refreshFollowed(followed, res.events);
     if (fresherLists !== followed) {
       followed = fresherLists;
@@ -2693,9 +2709,15 @@ async function start(): Promise<void> {
     }
     const fresher = refreshSaved(saved, res.events);
     if (fresher !== saved) keep(fresher);
-    if (before !== shown()) {
+    if (before !== shown() || blocksBefore !== roomAccess().hash) {
       await buildDoors();
       void refreshRatings();
+      // Cyberspace too, if they are in it (set by its own way in, which this function can't see).
+      const inCyber = cyber as Cyberspace | null;
+      if (inCyber) {
+        await inCyber.search();
+        await inCyber.refreshFeed();
+      }
     }
     state.relays = Object.values(res.relays).filter((x) => x === "eose").length;
   } catch {

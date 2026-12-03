@@ -32,6 +32,7 @@ import { checkHome, homeOf, loadHome, storeHome, type HomeChoice } from "../shar
 import { cleanRelays, loadSettings, saveSettings, type Settings } from "../shared/settings.js";
 import { FOV_CHOICES, loadPrefs, LOOK_CHOICES, storePrefs } from "../shared/prefs.js";
 import { plainShelf, type Candidate, type Shelf } from "../shared/shelves.js";
+import { accessFor, accessQueries, listTroubles, throughAccess, type AccessSnapshot } from "../shared/access.js";
 import { cachedVerification, verifyWorld, type VerificationResult } from "../shared/verify.js";
 import { VERSION } from "../shared/version.js";
 import type { FeedRequest, FeedResponse } from "./feed-worker.js";
@@ -61,6 +62,10 @@ let saved: SavedPlace[] = loadSaved();
 let followed: FollowedList[] = loadFollowed();
 /** What relays have sent this visit. */
 let relayEvents: unknown[] = [];
+/** The operators' block lists as relays last gave them this visit (src/shared/access.ts). */
+let accessEvents: unknown[] = [];
+/** What the operators' lists say now: the shipped set, their allow lists, and their block lists. */
+const access = (): AccessSnapshot => accessFor([...relayEvents, ...loadOperatorLists(), ...accessEvents]);
 /** The hashtags the visitor likes and doesn't. Kept in this browser. */
 let tastes: Tastes = loadTastes();
 /** The key signed in here, when it is one of this copy's operators: they see the worlds waiting to be listed, and can list them. */
@@ -121,16 +126,20 @@ let worker: Worker | null = null;
 
 function rank(): Promise<void> {
   const input = candidates();
+  const lists = access();
+  // The plain list, too, runs the operators' lists: what they block is on no shelf, ranked or not.
+  const plain = async () => [plainShelf(await throughAccess(input, lists))];
   if (!settings.ranking) {
-    shelves = [plainShelf(input)];
     engine = "";
-    return Promise.resolve();
+    return plain().then((s) => void (shelves = s));
   }
   return new Promise((resolve) => {
     const fallback = (why: string) => {
-      shelves = [plainShelf(input)];
       notice = why;
-      resolve();
+      void plain().then((s) => {
+        shelves = s;
+        resolve();
+      });
     };
     try {
       worker ??= new Worker("/feed-worker.js", { type: "module" });
@@ -151,7 +160,7 @@ function rank(): Promise<void> {
       clearTimeout(timer);
       fallback("Ranking couldn't load, so this is the plain list.");
     };
-    const req: FeedRequest = { candidates: input, now: Math.floor(Date.now() / 1000), daySeed: new Date().toISOString().slice(0, 10), liked: tastes.like };
+    const req: FeedRequest = { candidates: input, now: Math.floor(Date.now() / 1000), daySeed: new Date().toISOString().slice(0, 10), liked: tastes.like, access: lists };
     worker.postMessage(req);
   });
 }
@@ -527,6 +536,19 @@ function operatorActions(entry: Entry): HTMLElement | null {
   const label = () => (button.textContent = onMine() ? "Take off this site's list" : "List on this site");
   label();
   const box = el("div", { class: "operator", id: "operator-actions" }, el("p", { class: "small" }, "You run this copy of BitPortal. What you list here is what its visitors see."), note);
+  // How your lists read, for you alone: one not found, one that couldn't be read, or a copy dated ahead of this clock.
+  const troubles = listTroubles(access());
+  if (troubles.length) {
+    box.append(
+      el(
+        "p",
+        { class: "small", id: "operator-lists" },
+        `Your lists: ${troubles
+          .map((l) => `${l.list} by ${shortNpub(l.signer)}: ${l.status === "not_found" ? "not found" : l.status === "unreadable" ? `couldn't be read (${l.reason ?? "unknown"})` : l.status}${l.futureDated.length ? `, ${l.futureDated.length} copy dated ahead of this clock` : ""}`)
+          .join("; ")}.`,
+      ),
+    );
+  }
   if (audienceOf(entry.world) === "adult") {
     note.textContent = "This world is for adults, by its maker's word or because it carries a warning without saying who it is for. This site doesn't list those.";
     return box;
@@ -1134,10 +1156,13 @@ async function refresh(): Promise<void> {
   const authors = [...new Set([catalog.curator.pubkey, ...INSTANCE.operators, ...listed, ...followedAuthors(followed), ...catalog.entries.map((e) => e.event.pubkey), ...saved.map((s) => s.event.pubkey)])].slice(0, 400);
   // Two questions, both to relays and to nobody else: what do the keys on the
   // visitor's lists say now, and who else has announced a world?
-  const [known, loose] = await Promise.all([
+  const [known, loose, lists] = await Promise.all([
     queryRelays(settings.relays, { kinds: [WORLD_KIND, CURATION_SET_KIND], authors, limit: 400 }, 4000),
     queryRelays(settings.relays, { kinds: [WORLD_KIND], limit: 200 }, 4000),
+    // And the operators' own lists, by name: their allow lists and their block lists.
+    Promise.all(accessQueries().map((f) => queryRelays(settings.relays, f as Parameters<typeof queryRelays>[1], 4000).then((r) => r.events).catch(() => []))),
   ]);
+  accessEvents = lists.flat();
   const fresher = refreshSaved(saved, known.events);
   if (fresher !== saved) {
     saved = fresher;

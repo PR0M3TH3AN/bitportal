@@ -1,0 +1,88 @@
+/**
+ * The operators' lists, applied through BitFeed (BitFeed 0.2.0's `@bitfeed/access`, vendored at vendor/bitfeed/; the
+ * owner's word of 2026-12-02: "bitportal takes advantage of its features and benefits from bitfeeds advancemetns").
+ *
+ * Who may say what this copy shows: its operators (`INSTANCE.operators`) and the key that signed the starter set it
+ * ships with, which counts as one of them (src/shared/instance.ts). Read from INSTANCE, so a change of operators
+ * follows. What they say:
+ * - **an allow list:** each one's list of worlds named `INSTANCE.allowList` (the curation set BitPortal already reads),
+ *   and the shipped starter set, whose copy stands until a newer verified copy replaces it;
+ * - **block lists** (`<namespace>:governance:address-deny:v1` and `user-deny:v1`, kind 30078): worlds, and people,
+ *   that are never shown, whatever any list or recipe says.
+ *
+ * The snapshot is plain data, resolved here from signed events checked with `verifyEvent`, and handed to every
+ * composition with `withAccess`. Every engine that shows worlds runs `access.lists` as an enforced stage
+ * (`accessEnforce`): no recipe can leave it out. How each list read is the operator's to see, and nobody else's.
+ */
+import { createBitFeed, createRegistry, providers } from "bitfeed";
+import { accessEnforce, listFilters, registerAccessProviders, resolveAccess, withAccess, type AccessListStatus, type AccessSnapshot } from "bitfeed/access";
+import { getTagValue, verifyEvent, type NostrEvent } from "@nswp/core";
+import bundleJson from "../starter/starter-set.json";
+import type { StarterBundle } from "./catalog.js";
+import { INSTANCE } from "./instance.js";
+
+export type { AccessSnapshot } from "bitfeed/access";
+
+const bundle = bundleJson as unknown as StarterBundle;
+/** The lists' namespace: the same name as this copy's allow list. */
+export const ACCESS_NAMESPACE = INSTANCE.allowList;
+/** The shipped starter set, by its coordinate: an allow list of its signer's. */
+export const STARTER_SET = `30004:${bundle.curator}:${getTagValue(bundle.set, "d") ?? ""}`;
+/** Who may say what this copy shows: the operators, and the starter set's signer. */
+export const accessRoot = (): string[] => [...new Set([...INSTANCE.operators, bundle.curator])];
+
+/** What to ask relays for, to know what the lists say now: each root key's allow and block lists, by name. */
+export const accessQueries = (): Record<string, unknown>[] => listFilters({ operators: accessRoot(), namespace: ACCESS_NAMESPACE, allowList: INSTANCE.allowList, curationSets: [STARTER_SET] });
+
+/** Resolve what the lists say, from the shipped set and whatever signed events are at hand (relays', kept ones). */
+export function accessFor(events: readonly unknown[], now: number = Math.floor(Date.now() / 1000)): AccessSnapshot {
+  return resolveAccess({
+    events: [bundle.set, ...events],
+    operators: accessRoot(),
+    namespace: ACCESS_NAMESPACE,
+    allowList: INSTANCE.allowList,
+    curationSets: [STARTER_SET],
+    verify: (e) => verifyEvent(e as NostrEvent),
+    now,
+  });
+}
+
+/** The lists an operator should hear of: not found, unreadable, or with a copy dated ahead of this clock. Never a visitor's to see. */
+export function listTroubles(snapshot: AccessSnapshot): AccessListStatus[] {
+  return snapshot.lists.filter((l) => l.status === "not_found" || l.status === "unreadable" || l.futureDated.length > 0);
+}
+
+// ---------------------------------------------------------------- in an order of BitPortal's own, through the lists
+
+// One small composition for what isn't ranked (a search's results, the plain list where ranking is off): it keeps the
+// order it is given, and the operators' lists still run, as an enforced stage, so nothing they block is ever shown.
+const registry = registerAccessProviders(providers.registerStandardProviders(createRegistry())).registerScorer("bitportal.order", {
+  id: "bitportal.order",
+  async score(c) {
+    return { score: (c.metadata as { order?: number } | undefined)?.order ?? 0 };
+  },
+});
+const engines = {
+  listed: createBitFeed({ registry, enforce: accessEnforce({ allowOnly: INSTANCE.allowListOnly }) }),
+  blocksOnly: createBitFeed({ registry, enforce: accessEnforce() }),
+};
+const IN_ORDER = { spec: "bitfeed/1", name: "In the order given", sources: [{ provider: "bitfeed.input", lane: "all" }], scorers: [{ provider: "bitportal.order", weight: 1 }] } as const;
+
+/**
+ * What the operators' lists let through of `items`, in the same order. `blocksOnly` for strangers' worlds (only what is
+ * blocked is left out); otherwise as this copy shows worlds (on a copy that shows only its operators' list, only
+ * what is on it).
+ */
+export async function throughAccess<T extends { id: string }>(items: readonly T[], access: AccessSnapshot, o: { blocksOnly?: boolean; now?: number } = {}): Promise<T[]> {
+  if (items.length === 0) return [];
+  const n = items.length;
+  const engine = o.blocksOnly ? engines.blocksOnly : engines.listed;
+  const result = await engine.compose({
+    recipe: { ...IN_ORDER, sources: [...IN_ORDER.sources], scorers: [...IN_ORDER.scorers] },
+    candidates: items.map((item, i) => ({ id: item.id, value: item.id, metadata: { order: (n - i) / n } })),
+    context: withAccess({ now: o.now ?? Math.floor(Date.now() / 1000) }, access),
+    limit: n,
+  });
+  const byId = new Map(items.map((item) => [item.id, item]));
+  return result.items.flatMap((x) => (byId.has(x.candidate.id) ? [byId.get(x.candidate.id)!] : []));
+}

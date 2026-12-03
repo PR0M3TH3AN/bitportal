@@ -60,6 +60,8 @@ const built = await build({
   metafile: true,
   alias: {
     "@nswp/core": join(root, "vendor/nswp/nswp-core.js"),
+    // Its access lists, beside it: their own import of ./bitfeed.js is the same file, so there is one engine.
+    "bitfeed/access": join(root, "vendor/bitfeed/bitfeed-access.js"),
     bitfeed: join(root, "vendor/bitfeed/bitfeed.js"),
     "nswp-sdk/three": join(root, "vendor/nswp/sdk/three.js"),
     "nswp-sdk/home": join(root, "vendor/nswp/sdk/home.js"),
