@@ -86,6 +86,10 @@ try {
     }
     return portal(route, url.pathname);
   });
+  // A stand-in for a choice the visitor made earlier, on the lobby page: they asked for more of #game.
+  await ctx.addInitScript((portal) => {
+    if (location.origin === portal && !localStorage.getItem("bitportal:hashtags")) localStorage.setItem("bitportal:hashtags", JSON.stringify({ like: ["game"], dislike: [] }));
+  }, PORTAL);
   const page = await ctx.newPage();
   const errors = [];
   page.on("pageerror", (e) => errors.push(String(e).slice(0, 200)));
@@ -153,6 +157,10 @@ try {
   await page.keyboard.press("Enter");
   const searched = await until(async () => { const c = await cyber(); return c && c.searched > searchedBefore ? c : null; }, 10000);
   check("Enter searches what is typed", !!searched && searched.query === "garden", searched);
+  // On this copy "garden" finds nothing: that is said on the panel, and not again in front of the visitor.
+  await page.waitForTimeout(500);
+  const toastAfterNothing = await ev(() => window.__bitportalTest.state.said ?? "");
+  check("Nothing found is said on the panel only, not again in front of the visitor", searched?.found === 0 && !/Nothing found/.test(toastAfterNothing), { found: searched?.found, toastAfterNothing });
   // How long one search takes over a full pool of 500, the CPU slowed four times (about a mid phone): the room's own
   // search, over its worlds copied to 500.
   const cdp = await ctx.newCDPSession(page);
@@ -176,6 +184,42 @@ try {
   await page.waitForTimeout(1500);
   const manifestsAfter = elsewhere.filter((u) => /\.example\//.test(u)).length;
   check("no stranger's site is asked anything while the visitor stands at the panel, away from its door", manifestsAfter === manifestsBefore, elsewhere.slice(-5));
+
+  // ---- What the place is called, and what it says: "Cyberspace", once.
+  const title = await ev(() => window.__bitportalTest.controls?.view?.().title ?? null);
+  // The title card and the lines, as the page that keeps the screen draws them (in its menu's own shadow root).
+  const shellWords = await page.evaluate(() => { const h = document.querySelector(".shell-menu nswp-hud"); return (h?.shadowRoot ?? h)?.textContent ?? ""; }).catch(() => "");
+  check("the title card says Cyberspace inside, and its lines don't begin Your room", title === "Cyberspace" && shellWords.includes("Cyberspace") && !/Your room:/.test(shellWords), { title, shellWords: shellWords.slice(0, 300) });
+
+  // ---- The Feed arm: every world there is to show, in one of three sorts, each door saying why.
+  await ev(() => window.__bitportalTest.teleport(-1.5, 600));
+  const fedTags = await until(async () => { const c = await cyber(); return c?.feed?.length ? c : null; }, 10000);
+  seen["the Feed, by hash tags"] = fedTags ? fedTags.feed.map((t, i) => `${t}${fedTags.feedWhy[i] ? ` (${fedTags.feedWhy[i]})` : ""}`) : null;
+  check("the Feed arm shows the listed worlds, a page of 12, sorted by hash tags to begin with", !!fedTags && fedTags.sort === "tags" && fedTags.feed.length === 12, fedTags);
+  check("by hash tags, a world tagged #game (liked) comes first and says why", !!fedTags && ["The Arcade", "Moon Rider"].includes(fedTags.feed[0]) && fedTags.feedWhy[0] === "Here because it is tagged #game, which you like.", fedTags && { first: fedTags.feed[0], why: fedTags.feedWhy[0] });
+  await turnTo("cyberspace-feed-board");
+  await press("cyberspace-feed-rating");
+  const byRating = await until(async () => { const c = await cyber(); return c?.sort === "rating" ? c : null; }, 8000);
+  check("User rating on the Feed's board, pressed, sorts it so", !!byRating && byRating.feed.length === 12, byRating && { sort: byRating.sort, feed: byRating.feed.slice(0, 3) });
+  await press("cyberspace-feed-friends");
+  const byFriends = await until(async () => { const c = await cyber(); return c?.sort === "friends" ? c : null; }, 8000);
+  // A guest follows nobody: no door gives a friend as its reason.
+  check("Friends saves, pressed: a guest follows nobody, so no door gives a friend as its reason", !!byFriends && byFriends.feedWhy.every((w) => !/follow/.test(w)), byFriends && byFriends.feedWhy);
+
+  // ---- Save, from a door in the Feed: a real press on the bar's Save, with words for here.
+  const firstDoor = await ev(() => { const c = window.__bitportalTest.cyberspace(); return c.feed[0]; });
+  await ev(() => window.__bitportalTest.teleport(4.5, 600 - 1.2));
+  await page.waitForTimeout(800);
+  const saveKey = page.locator(".shell-menu").getByRole("button", { name: /^Save/ }).first();
+  const saveBox = (await until(() => saveKey.isVisible(), 6000)) ? await saveKey.boundingBox() : null;
+  if (saveBox) {
+    await page.mouse.move(saveBox.x + saveBox.width / 2, saveBox.y + saveBox.height / 2);
+    await page.waitForTimeout(150);
+    await page.mouse.down();
+    await page.mouse.up();
+  }
+  const savedSaid = await until(async () => { const w = await ev(() => window.__bitportalTest.state.said ?? ""); return /^Saved /.test(w) ? w : null; }, 6000);
+  check("Save, from a door here, says where it is kept: on their wall in the room", !!savedSaid && savedSaid.includes("kept on your wall in your room") && !savedSaid.includes("opposite"), { firstDoor, saveBox: !!saveBox, savedSaid });
 
   // ---- Nothing typed reached a relay.
   const leaks = asked.filter((f) => JSON.stringify(f).toLowerCase().includes("garden") || "search" in f || "#t" in f);

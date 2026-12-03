@@ -3,9 +3,9 @@
  * orchestrator's answers the same day). Loaded only on the way in, from the room's own doorway.
  *
  * Two corridors cross on a grid floor. The visitor arrives on a round platform at the foot of the way in, near the
- * crossing, where the search panel stands. The arm beyond the panel holds what a search found; the arm to its left
- * will be the visitor's Saved Doors, the arm to its right the Feed ("Hash tags", "Friends saves", "User rating"),
- * both next. The way in leads back to the room.
+ * crossing, where the search panel stands. The arm beyond the panel holds what a search found. The arm to its left
+ * will be the visitor's Saved Doors (next). The arm to its right is the Feed, sorted by "Hash tags", "Friends saves"
+ * or "User rating", each a BitFeed recipe (src/shared/feed.ts). The way in leads back to the room.
  *
  * This file draws the place and answers its panel. Everything a door is and does is the room's own, handed in: the
  * door itself, going through it by the Airlock, saving it, its picture. What is typed, found or walked past is never
@@ -18,6 +18,7 @@ import * as THREE from "three";
 import type { Entry } from "../shared/catalog.js";
 import { commonTopics } from "../shared/find.js";
 import { pagesOf, PAGE_DOORS, search, setStrangers, strangersOn, type Searched } from "../shared/cyberspace.js";
+import { FEED_SORTS, type FeedSort } from "../shared/feed.js";
 
 /** Where Cyberspace is, far from the room, so the two are never seen together. */
 export const ORIGIN = new THREE.Vector3(0, 0, 600);
@@ -32,6 +33,8 @@ const FIRST = 4.5;
 const SEARCH_END = -(FIRST + (PAGE_DOORS / 2) * GAP + 1.6);
 const WAY_IN_END = 15;
 const STUB = 8;
+/** The Feed arm's far end: a page of doors, as the search arm. */
+const FEED_END = FIRST + (PAGE_DOORS / 2) * GAP + 1.6;
 /** Where the visitor arrives: on the platform at the foot of the way in, facing the crossing. */
 const SPAWN = new THREE.Vector3(0, 0, 8);
 const WAY_BACK_AT = 13.5;
@@ -64,6 +67,8 @@ export interface CyberspaceDeps<D extends CyberDoor> {
   showPicture(door: D): void;
   /** Ask a stranger's site whether it vouches for its announcement (kept a day), and draw its plate again. */
   vouch(door: D): Promise<boolean>;
+  /** The Feed, in one of its sorts: each world with why it is there. */
+  feed(sort: FeedSort): Promise<{ entry: Entry; why: string }[]>;
   /**
    * The worlds there are to search, now: their own (lists, follows, curator) and strangers', as this copy permits.
    * `listedOnly` where this copy shows only the worlds its operator lists: then there are no strangers' to include.
@@ -91,8 +96,10 @@ export interface Cyberspace {
   /** The room's doors and clickables were laid out again: put this place's back. */
   reattach(): void;
   /** For trials: what the panel says and what the arm shows. */
-  readonly state: { query: string; topic: string; strangers: boolean; found: number; shown: string[]; took: number; searched: number; pool: number };
+  readonly state: { query: string; topic: string; strangers: boolean; found: number; shown: string[]; took: number; searched: number; pool: number; sort: FeedSort; feed: string[]; feedWhy: string[] };
   search(): Promise<void>;
+  /** Rank the Feed again: what it weighs has changed (a friend's list arrived, a rating). */
+  refreshFeed(): Promise<void>;
   dispose(): void;
 }
 
@@ -141,7 +148,7 @@ export function createCyberspace<D extends CyberDoor>(deps: CyberspaceDeps<D>): 
     edge([s * (HALF - 0.6), -HALF], [s * (HALF - 0.6), SEARCH_END], CYAN);
     edge([s * (HALF - 0.6), HALF], [s * (HALF - 0.6), WAY_IN_END], DIM);
     edge([-HALF, s * (HALF - 0.6)], [-STUB, s * (HALF - 0.6)], LIME);
-    edge([HALF, s * (HALF - 0.6)], [STUB, s * (HALF - 0.6)], MAGENTA);
+    edge([HALF, s * (HALF - 0.6)], [FEED_END, s * (HALF - 0.6)], MAGENTA);
   }
   group.add(ring(3.2, CYAN), ring(3.4, CYAN, 0.03));
   const pad = new THREE.Group();
@@ -154,7 +161,7 @@ export function createCyberspace<D extends CyberDoor>(deps: CyberspaceDeps<D>): 
   };
   bar(-HALF, SEARCH_END, HALF, SEARCH_END, CYAN);
   bar(-STUB, -HALF, -STUB, HALF, LIME);
-  bar(STUB, -HALF, STUB, HALF, MAGENTA);
+  bar(FEED_END, -HALF, FEED_END, HALF, MAGENTA);
 
   const sign = (lines: string[], color: string, x: number, y: number, z: number, rotationY: number, name: string) => {
     const m = card(lines, color, 900, lines.length > 1 ? 230 : 140, 64);
@@ -166,7 +173,6 @@ export function createCyberspace<D extends CyberDoor>(deps: CyberspaceDeps<D>): 
   };
   sign(["Search results"], CYAN, 0, 3.7, -3.4, 0, "cyberspace-sign-search");
   sign(["Saved Doors", "Your saved places and the lists you follow: next"], LIME, -STUB + 0.2, 1.6, 0, Math.PI / 2, "cyberspace-sign-saved");
-  sign(["Feed", "Hash tags · Friends saves · User rating: next"], MAGENTA, STUB - 0.2, 1.6, 0, -Math.PI / 2, "cyberspace-sign-feed");
   sign(["Back to your room"], DIM, 0, 3.4, WAY_BACK_AT - 0.2, Math.PI, "cyberspace-sign-back");
 
   // ---- The way back: a lit doorway at the end of the way in.
@@ -186,7 +192,7 @@ export function createCyberspace<D extends CyberDoor>(deps: CyberspaceDeps<D>): 
   group.add(back);
 
   // ---- The panel, at the crossing, facing the way in.
-  const state = { query: "", topic: "", strangers: strangersOn(), found: 0, shown: [] as string[], took: 0, searched: 0, pool: 0 };
+  const state = { query: "", topic: "", strangers: strangersOn(), found: 0, shown: [] as string[], took: 0, searched: 0, pool: 0, sort: "tags" as FeedSort, feed: [] as string[], feedWhy: [] as string[] };
   let typing = false;
   // On a copy that shows only its operator's listed worlds, there are no strangers' to include, and the switch says so.
   let listedOnly = deps.worlds().listedOnly;
@@ -362,9 +368,102 @@ export function createCyberspace<D extends CyberDoor>(deps: CyberspaceDeps<D>): 
           : "No worlds to show yet."
         : `${found.length} found. Walk on: they are beyond this panel${more ? `, the first ${PAGE_DOORS}` : ""}.`;
     draw();
+    // What was found is said on the panel, and only there.
     await stand();
-    if (state.query || state.topic) deps.say(status);
   };
+  // ---- The Feed arm: every world there is to show, in the sort chosen on its board, each door saying why.
+  const FW = 1024;
+  const FH = 420;
+  const feedCanvas = document.createElement("canvas");
+  feedCanvas.width = FW;
+  feedCanvas.height = FH;
+  const feedMap = new THREE.CanvasTexture(feedCanvas);
+  feedMap.colorSpace = THREE.SRGBColorSpace;
+  const feedBoard = new THREE.Group();
+  feedBoard.position.set(FIRST - 1.6, 0, 0);
+  feedBoard.rotation.y = -Math.PI / 2;
+  const FBW = 3.6;
+  const FBH = FBW * (FH / FW);
+  const feedFace = new THREE.Mesh(new THREE.PlaneGeometry(FBW, FBH), new THREE.MeshBasicMaterial({ map: feedMap, transparent: true, side: THREE.DoubleSide, fog: false }));
+  feedFace.position.y = 3.0;
+  feedFace.name = "cyberspace-feed-board";
+  feedBoard.add(feedFace);
+  group.add(feedBoard);
+  const sortAt = (i: number): [number, number, number, number] => [40 + i * 322, 200, 300, 150];
+  const drawFeed = () => {
+    const x = feedCanvas.getContext("2d")!;
+    x.clearRect(0, 0, FW, FH);
+    x.fillStyle = "rgba(14,4,18,0.9)";
+    x.fillRect(0, 0, FW, FH);
+    x.strokeStyle = MAGENTA;
+    x.lineWidth = 8;
+    x.strokeRect(4, 4, FW - 8, FH - 8);
+    x.fillStyle = MAGENTA;
+    x.textBaseline = "middle";
+    x.font = "600 64px system-ui, sans-serif";
+    x.fillText("Feed", 44, 70);
+    x.font = "400 34px system-ui, sans-serif";
+    x.fillStyle = "#f0c8ee";
+    x.fillText("Sorted by", 210, 74);
+    FEED_SORTS.forEach((d, i) => {
+      const [bx, by, bw, bh] = sortAt(i);
+      const on = d.id === state.sort;
+      x.beginPath();
+      x.roundRect(bx, by, bw, bh, 30);
+      if (on) {
+        x.fillStyle = "rgba(255,61,242,0.25)";
+        x.fill();
+      }
+      x.strokeStyle = MAGENTA;
+      x.lineWidth = on ? 8 : 4;
+      x.stroke();
+      x.fillStyle = on ? "#ffffff" : MAGENTA;
+      x.font = `${on ? 600 : 400} 40px system-ui, sans-serif`;
+      x.textAlign = "center";
+      x.fillText(d.title, bx + bw / 2, by + bh / 2);
+      x.textAlign = "left";
+    });
+    feedMap.needsUpdate = true;
+  };
+  let fed: D[] = [];
+  const feedArm = new THREE.Group();
+  group.add(feedArm);
+  let feedRun = 0;
+  const standFeed = async () => {
+    const run = ++feedRun;
+    const ranked = await deps.feed(state.sort);
+    if (run !== feedRun) return;
+    deps.dropDoors(fed);
+    for (const d of fed) feedArm.remove(d.group);
+    fed = [];
+    const page = await pagesOf(ranked).next(null);
+    page.doors.forEach((r, i) => {
+      const side = i % 2 === 0 ? -1 : 1;
+      const x = FIRST + Math.floor(i / 2) * GAP;
+      const door = deps.makeDoor(r.entry, r.why, deps.isSaved(r.entry.id), { parent: feedArm, x, z: side * HALF, rotationY: side < 0 ? 0 : Math.PI });
+      fed.push(door);
+      deps.showPicture(door);
+    });
+    state.feed = fed.map((d) => d.entry.world.title);
+    state.feedWhy = fed.map((d) => d.why);
+  };
+  const sortHits = FEED_SORTS.map((d, i) => {
+    const [bx, by, bw, bh] = sortAt(i);
+    const mesh = new THREE.Mesh(new THREE.PlaneGeometry((bw / FW) * FBW, (bh / FH) * FBH), new THREE.MeshBasicMaterial({ transparent: true, opacity: 0, depthWrite: false }));
+    mesh.position.set(((bx + bw / 2) / FW - 0.5) * FBW, 3.0 + (0.5 - (by + bh / 2) / FH) * FBH, 0.01);
+    mesh.name = `cyberspace-feed-${d.id}`;
+    feedBoard.add(mesh);
+    return {
+      mesh,
+      say: `Sort the Feed by ${d.title.toLowerCase()}`,
+      act: () => {
+        state.sort = d.id;
+        drawFeed();
+        void standFeed();
+      },
+    };
+  });
+
   const tags = () => commonTopics([...deps.worlds().known, ...(state.strangers ? deps.worlds().strangers : [])].map((e) => e.world), 8);
 
   const clickables: { mesh: THREE.Mesh; say: string; act(): void }[] = [
@@ -402,14 +501,20 @@ export function createCyberspace<D extends CyberDoor>(deps: CyberspaceDeps<D>): 
       },
     },
     { mesh: backHit, say: "Back to your room", act: () => deps.leave() },
+    ...sortHits,
   ];
   // The panel's parts are pressed as the room's own things are, and stay so while the room's walls are laid out again.
   for (const c of clickables) deps.addClickable(c);
   /** The room laid its doors out again, which takes these off its list: stand them up again. */
-  const reattach = () => void stand();
+  const reattach = () => {
+    void stand();
+    void standFeed();
+  };
 
   draw();
+  drawFeed();
   void runSearch();
+  void standFeed();
 
   // ---- Where a visitor may stand: the two corridors and the crossing.
   const local = new THREE.Vector3();
@@ -417,7 +522,7 @@ export function createCyberspace<D extends CyberDoor>(deps: CyberspaceDeps<D>): 
     // x from, x to, z from, z to: the search arm with the crossing, the way in, and the two arms still to come.
     [-HALF - pad, HALF + pad, SEARCH_END, HALF + pad],
     [-HALF - pad, HALF + pad, -HALF - pad, WAY_IN_END],
-    [-STUB, STUB, -HALF - pad, HALF + pad],
+    [-STUB, FEED_END, -HALF - pad, HALF + pad],
   ];
   const within = (x: number, z: number, pad: number) => {
     const lx = x - ORIGIN.x;
@@ -461,11 +566,14 @@ export function createCyberspace<D extends CyberDoor>(deps: CyberspaceDeps<D>): 
     reattach,
     state,
     search: runSearch,
+    refreshFeed: standFeed,
     dispose: () => {
       // The doors are the room's: taken away by the room, before anything of this place is put away.
-      deps.dropDoors(shown);
+      deps.dropDoors([...shown, ...fed]);
       for (const d of shown) arm.remove(d.group);
+      for (const d of fed) feedArm.remove(d.group);
       shown = [];
+      fed = [];
       input.remove();
       deps.scene.remove(group);
       group.traverse((o) => {

@@ -66,6 +66,8 @@ import { followedAuthors, loadFollowed, refreshFollowed, storeFollowed } from ".
 import { loadSettings } from "../shared/settings.js";
 import type { Candidate } from "../shared/shelves.js";
 import { cachedVerification, verifyWorld } from "../shared/verify.js";
+import { rankFeed, type FeedSort } from "../shared/feed.js";
+import { loadTastes } from "../shared/tastes.js";
 import { loadPool, POOL_FILTER, poolStale, search as searchWorlds, storePool, tidyPool } from "../shared/cyberspace.js";
 import type { Cyberspace } from "./cyberspace.js";
 import { VERSION } from "../shared/version.js";
@@ -426,7 +428,11 @@ async function start(): Promise<void> {
   } catch {
     /* the room keeps what it had */
   }
-  const controls = createControls({ title: "Your room", address: location.host, theme: { accent: room.layout.room.accent } });
+  // What the place is called, on the title card and before every line it says: "Your room", and "Cyberspace" while
+  // the visitor is there. The kit reads it from what it was made with each time it draws (it has no way to rename a
+  // place yet): trials/cyberspace.mjs holds that the card says "Cyberspace" inside.
+  const placeNamed = { title: "Your room", address: location.host, theme: { accent: room.layout.room.accent } };
+  const controls = createControls(placeNamed);
   // The visitor's menu. In the page that keeps the screen, that page draws it, over the room as over every world:
   // the room asks whether it does (`portAbove`), and if so draws none, says upward what it fills, and takes presses
   // back. It is a page of that page's own origin, so it says the visitor's own tabs too (who they are, how they
@@ -1075,7 +1081,9 @@ async function start(): Promise<void> {
       const next = addSaved(saved, door.entry, Math.floor(Date.now() / 1000));
       if (next === saved) return say("Your doors are full.\nRemove one to save another.");
       if (lastRemoved?.place.id === door.entry.id) lastRemoved = null;
-      say(keep(next) ? `Saved ${title}\nIt's on your own wall, opposite this one` : `Saved ${title} for this visit\nThis browser isn't keeping saved places`);
+      // In Cyberspace there is no wall opposite: the door is kept on their wall in the room.
+      const where = cyber ? "It's kept on your wall in your room" : "It's on your own wall, opposite this one";
+      say(keep(next) ? `Saved ${title}\n${where}` : `Saved ${title} for this visit\nThis browser isn't keeping saved places`);
     }
     await buildDoors();
   };
@@ -1101,6 +1109,8 @@ async function start(): Promise<void> {
       material.needsUpdate = true;
     }
     if (changed.length) state.pointed = "";
+    // The Feed's User rating sort weighs these too.
+    if (cyber) void cyber.refreshFeed();
   };
   refreshRatings = async () => {
     const ids = [...new Set([...catalog.entries.map((e) => e.id), ...doors.map((d) => d.entry.id)])];
@@ -2163,6 +2173,30 @@ async function start(): Promise<void> {
     for (const e of [...savedEntries(saved, catalog), ...catalog.entries, ...poolCatalog.entries, ...poolCatalog.unlisted.filter((u) => follows.has(u.event.pubkey))]) if (!known.has(e.id)) known.set(e.id, e);
     return { known: [...known.values()], strangers: poolCatalog.unlisted.filter((u) => !known.has(u.id)), listedOnly: false };
   };
+  // The Feed (src/shared/feed.ts): the worlds there are to show, in one of its three sorts. Lists that name these
+  // worlds are asked for by world, never by person, and only the ones by people they follow are counted.
+  let friendLists: NostrEvent[] = [];
+  const cyberFeed = async (sort: FeedSort): Promise<{ entry: Entry; why: string }[]> => {
+    const { known } = cyberWorlds();
+    const tastes = loadTastes();
+    const byId = new Map(known.map((e) => [e.id, e]));
+    const ranked = await rankFeed(
+      known.map((e) => ({ id: e.id, createdAt: e.world.createdAt, topics: e.world.topics, url: e.world.url, pubkey: e.event.pubkey })),
+      sort,
+      { like: tastes.like, dislike: tastes.dislike, savedTopics: savedEntries(saved, catalog).flatMap((e) => e.world.topics), follows: keptFollows(signedInKey), lists: friendLists, ratings: ratingEvents, tallies },
+      Math.floor(Date.now() / 1000),
+    );
+    return ranked.flatMap((r) => (byId.has(r.id) ? [{ entry: byId.get(r.id)!, why: r.why }] : []));
+  };
+  const askFriendLists = async () => {
+    if (!keptFollows(signedInKey).length) return;
+    const ids = cyberWorlds().known.map((e) => e.id).slice(0, 200);
+    if (!ids.length) return;
+    const got = await queryRelays(settings.relays, { kinds: [CURATION_SET_KIND], "#a": ids, limit: 400 }, 5000).catch(() => null);
+    if (!got || !cyber) return;
+    friendLists = got.events;
+    await cyber.refreshFeed();
+  };
   const cyberClicks: Clickable[] = [];
   const roomThings = (): (THREE.Object3D | null)[] => [walls.yours, walls.suggested, furniture.group, doorway, mirror?.group ?? null, mirrorSign];
   let roomLook: { fog: THREE.Scene["fog"]; background: THREE.Scene["background"] } | null = null;
@@ -2182,6 +2216,7 @@ async function start(): Promise<void> {
       }
       for (const o of roomThings()) if (o) o.visible = false;
       roomLook = { fog: scene.fog, background: scene.background };
+      placeNamed.title = "Cyberspace";
       scene.fog = new THREE.Fog(0x03050a, 30, 150);
       scene.background = new THREE.Color(0x03050a);
       cyber = createCyberspace<Door>({
@@ -2216,6 +2251,7 @@ async function start(): Promise<void> {
           return result?.state === "verified";
         },
         worlds: cyberWorlds,
+        feed: cyberFeed,
         isSaved: (id) => isSaved(saved, id),
         say,
         ask: (title, value) => panels!.keyboard.ask({ title, value, maxLength: 80 }),
@@ -2226,6 +2262,8 @@ async function start(): Promise<void> {
       hooks.teleport(cyber.spawn.x, cyber.spawn.z);
       rig.rotation.y = cyber.spawn.facing;
       state.place = "cyberspace";
+      // What the people they follow have made public about these worlds: their lists, asked for by world.
+      void askFriendLists();
       // The pool is asked for again when it is older than an hour: one broad question, the same whatever they search.
       // Not on a copy that shows only its operator's list: nothing the pool brought could be shown.
       if (!catalog.policy.allowListOnly && poolStale(kept, Date.now())) {
@@ -2253,6 +2291,7 @@ async function start(): Promise<void> {
     was.dispose();
     for (const o of roomThings()) if (o) o.visible = true;
     if (mirrorSign) mirrorSign.visible = !!myLook;
+    placeNamed.title = "Your room";
     if (roomLook) {
       scene.fog = roomLook.fog;
       scene.background = roomLook.background;
