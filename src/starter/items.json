@@ -1,11 +1,6 @@
 {
-  "note": "A few items offered in the Bag tab of the home room, for someone to put in their bag with one press (NSWP-17). Each is named by its coordinate: 37303:<maker>:<name>. They are the reference publisher's starter items, kept by the Grove.",
+  "note": "The item offered in the Bag tab of the home room, for someone to put in their bag with one press (NSWP-17), named by its coordinate: 37303:<maker>:<name>. Only the dart blaster for now (the owner, 2026-12-02: \"the only item id like in the game right now for the bad is the dart gun\"; NSWP docs/backlog/only-the-dart-blaster-for-now.md). It is the reference publisher's, kept by the Grove. What is already in a visitor's bag stays theirs.",
   "items": [
-    "37303:546f9f791aba0984777051d93605b66e87ce0dc88fb0053fbe8475eec19aa00c:dart-blaster",
-    "37303:546f9f791aba0984777051d93605b66e87ce0dc88fb0053fbe8475eec19aa00c:brass-lantern",
-    "37303:546f9f791aba0984777051d93605b66e87ce0dc88fb0053fbe8475eec19aa00c:lantern-seedling",
-    "37303:546f9f791aba0984777051d93605b66e87ce0dc88fb0053fbe8475eec19aa00c:old-book",
-    "37303:546f9f791aba0984777051d93605b66e87ce0dc88fb0053fbe8475eec19aa00c:tin-mug",
-    "37303:546f9f791aba0984777051d93605b66e87ce0dc88fb0053fbe8475eec19aa00c:paper-pinwheel"
+    "37303:546f9f791aba0984777051d93605b66e87ce0dc88fb0053fbe8475eec19aa00c:dart-blaster"
   ]
 }
