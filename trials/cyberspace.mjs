@@ -191,6 +191,10 @@ try {
   const shellWords = await page.evaluate(() => { const h = document.querySelector(".shell-menu nswp-hud"); return (h?.shadowRoot ?? h)?.textContent ?? ""; }).catch(() => "");
   check("the title card says Cyberspace inside, and its lines don't begin Your room", title === "Cyberspace" && shellWords.includes("Cyberspace") && !/Your room:/.test(shellWords), { title, shellWords: shellWords.slice(0, 300) });
 
+  // ---- Saved Doors, for a guest who has saved nothing: the curator's list, and how to save one.
+  const emptySaved = await until(async () => { const c = await cyber(); return c?.saved?.length ? c : null; }, 8000);
+  check("Saved Doors, with nothing saved: the curator's list, and how to save a door", !!emptySaved && emptySaved.savedHint === "Save a door and it is kept here" && /^Picked by /.test(emptySaved.savedStretches[0] ?? ""), emptySaved && { hint: emptySaved.savedHint, stretches: emptySaved.savedStretches, saved: emptySaved.saved.slice(0, 3) });
+
   // ---- The Feed arm: every world there is to show, in one of three sorts, each door saying why.
   await ev(() => window.__bitportalTest.teleport(-1.5, 600));
   const fedTags = await until(async () => { const c = await cyber(); return c?.feed?.length ? c : null; }, 10000);
@@ -220,6 +224,24 @@ try {
   }
   const savedSaid = await until(async () => { const w = await ev(() => window.__bitportalTest.state.said ?? ""); return /^Saved /.test(w) ? w : null; }, 6000);
   check("Save, from a door here, says where it is kept: on their wall in the room", !!savedSaid && savedSaid.includes("kept on your wall in your room") && !savedSaid.includes("opposite"), { firstDoor, saveBox: !!saveBox, savedSaid });
+
+  // ---- Saved Doors after that: the place saved first, under "Your saved places", in their wall's order.
+  const keptNow = await until(async () => { const c = await cyber(); return c?.saved?.[0] === firstDoor ? c : null; }, 8000);
+  check("Saved Doors then shows the place saved, first, as their own", !!keptNow && keptNow.savedStretches[0] === "Your saved places" && keptNow.savedHint === "" && keptNow.saved.length === 1, keptNow && { saved: keptNow.saved, stretches: keptNow.savedStretches, hint: keptNow.savedHint });
+  // Remove, pressed on the bar at that door in Saved Doors: it goes, and the curator's list is back.
+  await ev(() => window.__bitportalTest.teleport(-4.5, 600 - 1.2));
+  await page.waitForTimeout(800);
+  const removeKey = page.locator(".shell-menu").getByRole("button", { name: /^Remove/ }).first();
+  const removeBox = (await until(() => removeKey.isVisible(), 6000)) ? await removeKey.boundingBox() : null;
+  if (removeBox) {
+    await page.mouse.move(removeBox.x + removeBox.width / 2, removeBox.y + removeBox.height / 2);
+    await page.waitForTimeout(150);
+    await page.mouse.down();
+    await page.mouse.up();
+  }
+  const emptyAgain = await until(async () => { const c = await cyber(); return c?.savedHint ? c : null; }, 8000);
+  const keptOnDevice = await ev(() => { try { return JSON.parse(localStorage.getItem("bitportal:saved") ?? "[]").length; } catch { return null; } });
+  check("Remove, pressed at that door, takes it out of Saved Doors, and the curator's list is back", !!removeBox && !!emptyAgain && keptOnDevice === 0 && /^Picked by /.test(emptyAgain.savedStretches[0] ?? ""), { removeBox: !!removeBox, keptOnDevice, state: emptyAgain && { saved: emptyAgain.saved.slice(0, 3), stretches: emptyAgain.savedStretches } });
 
   // ---- Nothing typed reached a relay.
   const leaks = asked.filter((f) => JSON.stringify(f).toLowerCase().includes("garden") || "search" in f || "#t" in f);
