@@ -480,6 +480,16 @@ listings in order, and writes the bundle. `NSWP_ANNOUNCEMENTS` is where the
 reference worlds' own announcements are read from (left out, the NSWP checkout
 beside this one); take them from a pinned commit.
 
+When only the list changes (a world added to it, or its order), add
+`--list-only` to the first step: it writes `set.list-input.json` alone, and the
+four listings stay exactly as signed, as long as each still says what
+`listings.json` says of it. A world of ours made outside NSWP is kept here as its
+signed announcement, as published, in `src/starter/announcements/`, and named in
+`listings.json`'s `referenceWorlds` as `{ "event": "<path>" }` (the Agent
+Playground's comes from nswp-agents `worlds/playground/signed/world.event.json`).
+`npm run previews` and `npm run probe` cover those too, so its picture is
+mirrored and it is tried before the set names it.
+
 Until 2026-12-03 the set and its listings were signed by a separate curator key
 (`4bf82a93…`). Its events stay on the relays; nothing here reads them any more.
 

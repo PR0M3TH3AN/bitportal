@@ -76,5 +76,11 @@
     "mime": "image/webp",
     "bytes": 42660,
     "world": "Moon Rider"
+  },
+  "9cd21c5d31447217c3ff994682f24dc4c54abf8f3b3fe03ba346e736b2d4c41f": {
+    "file": "9cd21c5d31447217c3ff994682f24dc4c54abf8f3b3fe03ba346e736b2d4c41f.webp",
+    "mime": "image/webp",
+    "bytes": 87084,
+    "world": "Agent Playground"
   }
 }

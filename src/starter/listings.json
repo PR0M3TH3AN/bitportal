@@ -14,7 +14,10 @@
     "workshop",
     "library",
     "foundry",
-    "starter"
+    "starter",
+    {
+      "event": "src/starter/announcements/agent-playground.event.json"
+    }
   ],
   "listings": [
     {
