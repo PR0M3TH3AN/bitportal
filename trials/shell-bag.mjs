@@ -49,21 +49,28 @@ const T = Math.floor(Date.now() / 1000);
 const BLASTER = JSON.parse(readFileSync(join(NSWP, "sites", "items", "dart-blaster.event.json"), "utf8"));
 const COORD = `${BLASTER.kind}:${BLASTER.pubkey}:${BLASTER.tags.find((t) => t[0] === "d")[1]}`;
 const bag = core.finalizeEvent({ kind: core.BAG_KIND, created_at: T, tags: [["d", "bag"], ["a", COORD]], content: "" }, key);
+// A stand-in item list, kept on the device as the room keeps the operators' lists (`bitportal:access`), naming the
+// blaster: signed by this script's throwaway key, which is not one of this copy's operators. It must count for
+// nothing. (Whether a list the operators did sign refuses an item can't be tried here: nobody but them holds their
+// keys, and the blaster is by an operator's own key, whose items are never refused. test/access.test.ts holds that,
+// against BitFeed's own reading.)
+const STAND_IN_BLOCK = core.finalizeEvent({ kind: 30078, created_at: T, tags: [["d", "bitportal.items:governance:address-deny:v1"], ["a", COORD]], content: "" }, key);
 const TYPES = { ".glb": "model/gltf-binary", ".js": "text/javascript", ".json": "application/json", ".ogg": "audio/ogg", ".webp": "image/webp", ".png": "image/png" };
 const browser = await pw.chromium.launch({ channel: "chrome", headless: true, args: ["--use-angle=swiftshader", "--enable-unsafe-swiftshader"] });
 const asked = [];
 /** Each request a visit makes: its address, the address of the frame that made it, and when. */
-const visit = async ({ signedIn, named, has = true, refuseFrame = false, wrongModel = false }) => {
+const visit = async ({ signedIn, named, has = true, refuseFrame = false, wrongModel = false, standInBlock = false }) => {
   const reqs = [];
   const ctx = await browser.newContext({ ignoreHTTPSErrors: true, viewport: { width: 1440, height: 900 }, reducedMotion: "reduce" });
   await ctx.addInitScript(
-    ([base, record, world, has, named]) => {
+    ([base, record, world, has, named, standIn]) => {
       window.__refused = [];
       addEventListener("securitypolicyviolation", (e) => window.__refused.push(`${e.violatedDirective} ${e.blockedURI}`.slice(0, 140)));
       window.__told = [];
       addEventListener("message", (e) => e.source === parent && e.data && e.data.nswp === "menu" && window.__told.push(e.data));
       // This browser's own note of who is signed in to BitPortal: on BitPortal's own address, and nowhere else.
       if (location.origin === base && record) localStorage.setItem("bitportal:signed-in", record);
+      if (location.origin === base && standIn) localStorage.setItem("bitportal:access", standIn);
       if (location.origin !== world) return;
       // In the world: the kit's own switch for a made-up bag, on this machine only.
       if (has) window.__nswpTrial = { has: [has] };
@@ -74,7 +81,7 @@ const visit = async ({ signedIn, named, has = true, refuseFrame = false, wrongMo
         parent.postMessage({ nswp: "menu", world: { title: document.title || "The Grove", level: "full", keys: true, state: { named: true, signIn: "none", items: "allowed", holding: typeof state.holding === "string" ? state.holding : "", headset: { supported: false, presenting: false } }, target: [], loading: null, sections: [] } }, "*");
       }, 250);
     },
-    [BASE, signedIn ? JSON.stringify({ pubkey: me, name: "Ada" }) : "", WORLD, has ? COORD : "", named],
+    [BASE, signedIn ? JSON.stringify({ pubkey: me, name: "Ada" }) : "", WORLD, has ? COORD : "", named, standInBlock ? JSON.stringify([STAND_IN_BLOCK]) : ""],
   );
   // The one relay there is: this script. It answers for the visitor's bag and the item's description, and says
   // "that is all" to everything else. Nothing a page publishes goes anywhere.
@@ -181,7 +188,7 @@ const visit = async ({ signedIn, named, has = true, refuseFrame = false, wrongMo
 
 // ---- named in the world, and signed in to BitPortal: their bag is in the shell's menu
 {
-  const v = await visit({ signedIn: true, named: true });
+  const v = await visit({ signedIn: true, named: true, standInBlock: true });
   await v.go(`${WORLD}/`);
   check("(said by this trial, in the world's page) the visitor is named there", await v.until(() => v.shell(() => window.__bitportalShell.below.world?.state.named === true), 40000));
   check("the world's own page draws no menu, and so no Bag", (await v.world().locator("nswp-hud").count()) === 0 || !(await v.world().getByRole("button", { name: /^Menu/ }).isVisible().catch(() => false)));
@@ -234,6 +241,7 @@ const visit = async ({ signedIn, named, has = true, refuseFrame = false, wrongMo
   // The second press is their yes: the world is told the item and the very script they let run, and says it is in hand.
   await v.pressUntil(letIt, async () => (await holding()) === COORD);
   check("taken up in this page's Bag, the world says it is in hand", await v.until(async () => (await holding()) === COORD, 30000), await holding());
+  check("an item list kept on this device but signed by someone who doesn't run this copy refuses nothing: the blaster it names was taken up", (await holding()) === COORD && (await v.shell(() => localStorage.getItem("bitportal:access") ?? "")).includes("bitportal.items:governance:address-deny:v1"), await holding());
   const toldHold = await v.world().evaluate(() => window.__told.filter((w) => w.settings?.holding).map((w) => w.settings.holding).pop());
   check("the world was told which thing, and the mark of the script they let run", toldHold?.item === COORD && /^[0-9a-f]{64}$/.test(toldHold?.script ?? ""), toldHold && { item: toldHold.item === COORD, script: typeof toldHold.script === "string" ? `${toldHold.script.length} letters` : toldHold.script });
   const worldsBag = () => v.world().evaluate(() => window.__nswpTest.controls.view().sections.find((s) => s.id === "bag")?.items.map((i) => i.label) ?? []);
