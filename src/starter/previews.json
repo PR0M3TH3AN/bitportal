@@ -53,6 +53,12 @@
     "bytes": 97234,
     "world": "The Starter Home"
   },
+  "9cd21c5d31447217c3ff994682f24dc4c54abf8f3b3fe03ba346e736b2d4c41f": {
+    "file": "9cd21c5d31447217c3ff994682f24dc4c54abf8f3b3fe03ba346e736b2d4c41f.webp",
+    "mime": "image/webp",
+    "bytes": 87084,
+    "world": "Agent Playground"
+  },
   "0b1d6670c8273a2ddf3c8a77e7aa2208108009ecd61afd1d310cea3cee72654f": {
     "file": "0b1d6670c8273a2ddf3c8a77e7aa2208108009ecd61afd1d310cea3cee72654f.webp",
     "mime": "image/webp",
@@ -76,11 +82,5 @@
     "mime": "image/webp",
     "bytes": 42660,
     "world": "Moon Rider"
-  },
-  "9cd21c5d31447217c3ff994682f24dc4c54abf8f3b3fe03ba346e736b2d4c41f": {
-    "file": "9cd21c5d31447217c3ff994682f24dc4c54abf8f3b3fe03ba346e736b2d4c41f.webp",
-    "mime": "image/webp",
-    "bytes": 87084,
-    "world": "Agent Playground"
   }
 }
