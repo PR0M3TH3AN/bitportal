@@ -629,14 +629,14 @@ async function render(): Promise<void> {
           mine ? option("look", who && !signsThere ? "A guest, wearing your look" : "Wearing your look") : "",
           option("plain", "Plain: no look and no name"),
           note,
-          el("p", { class: "small" }, el("a", { href: "/look/" }, mine ? "Change your look" : "Make a look"), ...(who || signsThere ? [] : [". To go by name, ", el("a", { href: "/account/?back=history" }, "sign in first"), "."])),
+          el("p", { class: "small" }, el("a", { href: "/walk/#look" }, mine ? "Change your look" : "Make a look"), ...(who || signsThere ? [] : [". To go by name, ", el("a", { href: "/account/?back=history" }, "sign in first"), "."])),
           signsThere ? el("p", { class: "small", id: "sign-in-there" }, SIGN_IN_THERE) : "",
         )
       : el(
           "p",
           { class: "small go-as-note" },
           a.nswpAware ? "You'll arrive plain: a different figure every visit. " : "This site hasn't adopted the protocol, so nothing about you goes with you. ",
-          ...(a.nswpAware ? (signsThere ? [el("a", { href: "/look/" }, "Make a look"), ` to be recognised from world to world. ${SIGN_IN_THERE}`] : [el("a", { href: "/look/" }, "Make a look"), " to be recognised from world to world, or ", el("a", { href: "/account/?back=history" }, "sign in"), " to go by name."]) : []),
+          ...(a.nswpAware ? (signsThere ? [el("a", { href: "/walk/#look" }, "Make a look"), ` to be recognised from world to world. ${SIGN_IN_THERE}`] : [el("a", { href: "/walk/#look" }, "Make a look"), " to be recognised from world to world, or ", el("a", { href: "/account/?back=history" }, "sign in"), " to go by name."]) : []),
         );
   identity.addEventListener("change", () => {
     // Their own hand, on their own client's screen: as a guest from now on, or as themselves again.

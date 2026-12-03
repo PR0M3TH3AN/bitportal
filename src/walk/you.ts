@@ -5,9 +5,9 @@
  * brings a visitor here by the crossing's room and takes them back the same
  * way (NSWP-10, "Signing in from inside a world"; NSWP-05).
  *
- * - **A look** is a handful of choices from short lists. They are in the
- *   room's menu, which is the same on a phone, at a desk and on a headset's
- *   wrist, and the visitor's own figure stands in the room to show them.
+ * - **A look** is changed in "Your look", the kit's own section of the menu (`addLookEditor`, the Docent's phase 3,
+ *   slice 8), made beside this in main.ts with BitPortal's store: the same on a phone, at a desk and on a headset's
+ *   wrist, with their own body drawn there and nowhere else in the room.
  * - **Signing in** is done at BitLogin's own address, in a window of its own,
  *   which the room's own control opens at the visitor's press: the same row,
  *   in the same words, as in every world. Nowhere else is gone to for it.
@@ -15,9 +15,7 @@
  *   Airlock kept for the tab (who.ts). It leads to the Airlock, which checks
  *   it as it checks any door.
  */
-import { LOOK_COLORS, LOOK_PARTS, type LookColor, type LookPart } from "@nswp/core";
 import type { Controls, UiCard } from "nswp-sdk/ui";
-import { colourName, forgetLook, LOOK_TITLES, lookOf, lookWord, newSeed, stepLook, storeLook, surprise, type KeptLook } from "../shared/look.js";
 import { guestName, guestNote } from "../shared/guest.js";
 import { holdsReserved, signInHost } from "../shared/session.js";
 import type { WhoDoor } from "../shared/who.js";
@@ -53,10 +51,6 @@ export interface YouOptions {
   files?(): void;
   /** Show what they have bought, kept by the sign-in address, the same way. */
   library?(): void;
-  /** Their look as it is kept, or null while they have none. */
-  look(): KeptLook | null;
-  /** Their look has changed, or been forgotten: draw it. */
-  onLook(kept: KeptLook | null): void;
   signedInAs(): string;
   /**
    * This browser's guest account (BitLogin's), where nobody is signed in and they aren't going about unnamed: they
@@ -148,46 +142,8 @@ export function addYou(o: YouOptions): You {
   }
 
   // -------------------------------------------------------------- look
-  // Until they change something, this is only a suggestion: nothing is kept, and they go plain.
-  let draft: KeptLook = o.look() ?? { seed: newSeed(), choices: {} };
-  const keep = (next: KeptLook) => {
-    draft = next;
-    storeLook(next);
-    o.onLook(next);
-    controls.setTarget(""); // the words on the controls have changed
-  };
-  const now = () => lookOf(o.look() ?? draft);
-  controls.addSection({
-    id: "figure",
-    label: "Your look",
-    icon: "look",
-    note: () =>
-      o.look()
-        ? "How other people see you, here and in every world that doesn't dress its visitors its own way. Your figure stands in the room to show you. It is kept in this browser, and with your profile if you keep your settings there."
-        : "You have no look yet, so you are a different figure on every visit. Change anything here to keep one: your figure will stand in the room to show you.",
-  });
-  controls.add(
-    { id: "figure-surprise", section: "figure", icon: "look", label: "Surprise me: change everything", short: "Surprise", act: () => keep(surprise(o.look() ?? draft)) },
-    ...LOOK_COLORS.map((c: LookColor) => ({ id: `figure-${c}`, section: "figure", kind: "swatch" as const, color: () => now()[c], label: () => `${LOOK_TITLES[c]}: ${colourName(now()[c])}`, act: () => keep(stepLook(o.look() ?? draft, c)) })),
-    ...(Object.keys(LOOK_PARTS) as LookPart[]).map((part) => ({ id: `figure-${part}`, section: "figure", icon: "look" as const, label: () => `${LOOK_TITLES[part]}: ${lookWord(String(now()[part]))}`, act: () => keep(stepLook(o.look() ?? draft, part)) })),
-    { id: "figure-mark", section: "figure", icon: "turn", label: "Start again with a new mark", short: "New mark", act: () => keep({ seed: newSeed(), choices: (o.look() ?? draft).choices }) },
-    {
-      id: "figure-forget",
-      section: "figure",
-      icon: "exit",
-      tone: "warn",
-      hidden: () => !o.look(),
-      label: "Stop wearing a look",
-      short: "Go plain",
-      act: () => {
-        forgetLook();
-        draft = { seed: newSeed(), choices: {} };
-        o.onLook(null);
-        controls.say("You go plain now: a different figure on every visit.");
-      },
-    },
-  );
-  const openLook = () => o.openMenu("figure");
+  // "Your look" is the kit's section (main.ts, `addLookEditor`): this only brings the menu up on it.
+  const openLook = () => o.openMenu("your-look");
 
   return { openLook };
 }

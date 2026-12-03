@@ -45,7 +45,7 @@ describe("the notice that this is an early prototype", () => {
     const uses = (file: string) => /prototypeNotice\(/.test(readFileSync(new URL(`../src/${file}`, import.meta.url), "utf8"));
     expect(uses("lobby/main.ts")).toBe(true);
     expect(uses("walk/main.ts")).toBe(true);
-    for (const file of ["go/airlock.ts", "shell/main.ts", "shell/panel.ts", "account/main.ts", "look/main.ts", "publish/main.ts"]) expect(uses(file), file).toBe(false);
+    for (const file of ["go/airlock.ts", "shell/main.ts", "shell/panel.ts", "account/main.ts", "publish/main.ts"]) expect(uses(file), file).toBe(false);
     // And it is not kept with a profile, or anywhere but this browser.
     expect(readFileSync(new URL("../src/shared/sync.ts", import.meta.url), "utf8")).not.toMatch(/told-prototype/);
   });

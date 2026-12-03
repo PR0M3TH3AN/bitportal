@@ -36,7 +36,6 @@ const built = await build({
     "walk/main": join(root, "src/walk/main.ts"),
     "account/main": join(root, "src/account/main.ts"),
     "publish/main": join(root, "src/publish/main.ts"),
-    "look/main": join(root, "src/look/main.ts"),
     "shell/main": join(root, "src/shell/main.ts"),
     // The visitor's menu, for the page that keeps the screen (src/shell/menu.ts): a file of its own, which that page
     // loads by its address after the frame is on its way. Only where the switch is on.

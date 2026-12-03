@@ -16,7 +16,8 @@ const read = async (path: string): Promise<string> => {
 
 describe("the room's tabs fit the menu above it", () => {
   /** The room's tabs as the menu above it gets them, for a guest or an account: the kit's ten, and the room's own. */
-  const ROOM_TABS = ["travel", "you", "figure", "room", "people", "bag", "camera", "panels", "view", "moving", "sound", "rate", "doors"];
+  // "your-look" is the kit's own section now (`addLookEditor`, the Docent's phase 3, slice 8), where "figure" was the room's.
+  const ROOM_TABS = ["travel", "you", "your-look", "room", "people", "bag", "camera", "panels", "view", "moving", "sound", "rate", "doors"];
   it("are within the kit's limit, whatever it is, with a guest's or an account's Bag and Rate", () => {
     expect(ROOM_TABS.length).toBeLessThanOrEqual(MENU_LIMITS.sections);
   });
@@ -41,6 +42,8 @@ describe("the room's tabs fit the menu above it", () => {
     // Beside the kit's own (Travel, Room, People, Bag, Camera, Panels, View, Moving, Sound): who they are, their look,
     // Rate, Doors, and Help (which the menu above has its own of). A new tab here must keep a guest's room within the
     // kit's limit (ROOM_TABS, above).
-    expect(own.sort()).toEqual(["doors", "figure", "help", "rate", "you"]);
+    expect(own.sort()).toEqual(["doors", "help", "rate", "you"]);
+    // Their look is the kit's tab (`addLookEditor`), made in the room with BitPortal's store.
+    expect(files[0]).toContain("const lookEditor = addLookEditor(controls, {");
   });
 });

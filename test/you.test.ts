@@ -1,6 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { LOOK_PARTS } from "@nswp/core";
-import { colourName, LOOK_PALETTE, lookOf, nextOf, startingMode, stepLook, type KeptLook } from "../src/shared/look.js";
+import { keptOf, lookOf, parseKept, startingMode, type KeptLook } from "../src/shared/look.js";
 
 describe("signed in is signed in everywhere", () => {
   const base = { canName: true, hasLook: true, asGuest: false, last: "look" as const };
@@ -20,40 +19,24 @@ describe("signed in is signed in everywhere", () => {
   });
 });
 
-describe("changing a look a step at a time", () => {
-  const kept: KeptLook = { seed: "g0123456789abcdef01234567", choices: {} };
-  it("goes round each list of parts and comes back to where it began", () => {
-    for (const part of Object.keys(LOOK_PARTS) as (keyof typeof LOOK_PARTS)[]) {
-      const began = lookOf(kept)[part];
-      let now = kept;
-      const seen = new Set<string>();
-      for (let i = 0; i < LOOK_PARTS[part].length; i++) {
-        now = stepLook(now, part);
-        seen.add(String(lookOf(now)[part]));
-      }
-      expect(seen.size).toBe(LOOK_PARTS[part].length);
-      expect(lookOf(now)[part]).toBe(began);
-    }
+describe("a look kept from the kit's 'Your look' (keptOf, the Docent's phase 3, slice 8)", () => {
+  const seed = "g0123456789abcdef01234567";
+  it("keeps as choices only what differs from what the seed gives", () => {
+    const given = lookOf({ seed, choices: {} });
+    const kept = keptOf({ ...given, color: given.color === "#ff0000" ? "#00ff00" : "#ff0000", eye: "mark", chest: "🌵" }, seed);
+    expect(Object.keys(kept.choices).sort()).toEqual(["chest", "color", "eye"]);
+    expect(lookOf(kept).eye).toBe("mark");
+    expect(lookOf(kept).chest).toBe("🌵");
   });
-  it("steps a colour onto the list, and keeps the seed, which is the mark", () => {
-    const next = stepLook(kept, "color");
-    expect(next.seed).toBe(kept.seed);
-    expect(LOOK_PALETTE.map((c) => c.hex)).toContain(lookOf(next).color);
-    expect(LOOK_PALETTE.map((c) => c.name)).toContain(colourName(lookOf(next).color));
-    // A colour from anywhere is called by the nearest one on the list.
-    expect(colourName("#3ef0a1")).toBe("Mint");
-    expect(colourName("not a colour")).toBe("Ink");
-    expect(lookOf(stepLook(next, "color")).color).not.toBe(lookOf(next).color);
+  it("keeps nothing for a look that is just the seed's, and the mark is never a choice", () => {
+    const given = lookOf({ seed, choices: {} });
+    expect(keptOf(given, seed)).toEqual({ seed, choices: {} });
+    expect(keptOf({ ...given, mark: "0000" }, seed).choices).toEqual({});
   });
-  it("only ever chooses what the protocol lists", () => {
-    let now = kept;
-    for (let i = 0; i < 30; i++) now = stepLook(now, i % 2 ? "head" : "pattern");
-    expect(LOOK_PARTS.head).toContain(lookOf(now).head);
-    expect(LOOK_PARTS.pattern).toContain(lookOf(now).pattern);
-  });
-  it("goes round a list", () => {
-    expect(nextOf(["a", "b", "c"], "c")).toBe("a");
-    expect(nextOf(["a", "b", "c"], "nowhere")).toBe("a");
+  it("reads back what it kept, the eye and chest included", () => {
+    const given = lookOf({ seed, choices: {} });
+    const kept = keptOf({ ...given, eye: "mark" }, seed);
+    expect(parseKept(JSON.stringify(kept))).toEqual(kept);
   });
 });
 

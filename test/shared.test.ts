@@ -461,7 +461,7 @@ describe("the room's layout (spec §4.5)", () => {
 });
 
 import { decodeLook, generatedLook } from "@nswp/core";
-import { inlineLook, lookOf, newSeed, parseKept, surprise } from "../src/shared/look.js";
+import { inlineLook, keptOf, lookOf, newSeed, parseKept } from "../src/shared/look.js";
 
 describe("the visitor's look", () => {
   it("makes a seed by chance, in the form a look can carry", () => {
@@ -486,15 +486,17 @@ describe("the visitor's look", () => {
   });
 
   it("travels in a form a world reads back as the same look", () => {
-    const kept = surprise({ seed: "g0123456789abcdef01234567", choices: {} }, () => 0.42);
+    const seed = "g0123456789abcdef01234567";
+    const kept = keptOf({ ...lookOf({ seed, choices: {} }), color: "#123456", finish: "gloss", eye: "mark", chest: "picture" }, seed);
     const read = decodeLook(inlineLook(kept));
     expect(read.ok && read.value.look).toEqual(lookOf(kept));
     expect(inlineLook(kept).length).toBeLessThan(600);
   });
 
-  it("keeps the mark when everything else is changed by chance", () => {
-    const kept = { seed: "g0123456789abcdef01234567", choices: {} };
-    expect(lookOf(surprise(kept)).mark).toBe(lookOf(kept).mark);
+  it("keeps the mark whatever else is changed", () => {
+    const seed = "g0123456789abcdef01234567";
+    const kept = { seed, choices: {} };
+    expect(lookOf(keptOf({ ...lookOf(kept), color: "#123456", accent: "#654321", accessory: "halo" }, seed)).mark).toBe(lookOf(kept).mark);
   });
 });
 
