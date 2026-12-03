@@ -4274,12 +4274,13 @@ function createItemStore(opts = {}) {
       if (item && !tried.has(item.id)) tried.set(item.id, item);
     }
   }
-  const ownFiles = /* @__PURE__ */ new Set();
+  const ownFiles = /* @__PURE__ */ new Map();
   for (const item of tried.values()) {
     const named = [item.model, item.thumb, item.script, ...Object.values(item.sounds), ...item.sends.map((x) => x.model)];
     for (const f of named) {
       try {
-        if (f && new URL(f.url).hostname === host()) ownFiles.add(`${f.sha256} ${f.url}`);
+        const u = f && new URL(f.url);
+        if (f && u && u.hostname === host()) ownFiles.set(`${f.sha256} ${f.url}`, `${u.pathname}${u.search}`);
       } catch {
       }
     }
@@ -4323,7 +4324,8 @@ function createItemStore(opts = {}) {
     let got = files.get(named.sha256);
     if (!got) {
       const fetchBytes = opts.fetchBytes ? { fetchBytes: opts.fetchBytes } : {};
-      const asking = (ownFiles.has(`${named.sha256} ${named.url}`) ? fetchAtByHash(named.sha256, named.url, { most, ...fetchBytes }) : fetchByHashSaying(named.sha256, named.url, { most, viewer: viewer(), hosts, ...fetchBytes })).then(({ bytes, wrong }) => {
+      const ownAt = ownFiles.get(`${named.sha256} ${named.url}`);
+      const asking = (ownAt ? fetchAtByHash(named.sha256, ownAt, { most, ...fetchBytes }) : fetchByHashSaying(named.sha256, named.url, { most, viewer: viewer(), hosts, ...fetchBytes })).then(({ bytes, wrong }) => {
         if (bytes) refused.delete(named.sha256);
         else if (keptElsewhere(named.url)) refused.add(named.sha256);
         else if (!wrong) forgetSoon(files, named.sha256, asking);

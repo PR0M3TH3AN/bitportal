@@ -88,7 +88,7 @@ import {
   setFilesAnywhere,
   showsItems,
   tellRefused
-} from "./shared-37UN2IQS.js";
+} from "./shared-F4PPNXGU.js";
 import {
   askOwn,
   askWell,
@@ -13115,6 +13115,7 @@ var putHatOn = (f, worn, hat) => {
 };
 var docentKey = (look) => JSON.stringify([look.color, look.accent, look.light, look.finish, look.accessory]);
 var PREVIEW_SIZE = [240, 320];
+var LOOK_DOCENT_EARLY_MS = 3e3;
 var PREVIEW_LET_GO_MS = 4e3;
 function createLookPreview() {
   let stage = null;
@@ -13311,8 +13312,15 @@ function addLookEditor(controls, opts) {
   const section = "your-look";
   const preview = createLookPreview();
   let menuUp = false;
+  let docentAsked = false;
+  const askDocent = () => {
+    if (docentAsked) return;
+    docentAsked = true;
+    void docentFile();
+  };
+  const early = setTimeout(askDocent, LOOK_DOCENT_EARLY_MS);
   controls.onSignal((name) => {
-    if (name === "menuOpen") menuUp = true;
+    if (name === "menuOpen") menuUp = true, clearTimeout(early), askDocent();
     else if (name === "menuClose") menuUp = false;
   });
   let draft = null;
@@ -13361,7 +13369,8 @@ function addLookEditor(controls, opts) {
     const look = now();
     if (part === "color" || part === "accent" || part === "light") {
       const list = part === "light" ? GLOWS : SHELLS;
-      const theirs = list.some(([, h]) => h === look[part]) ? [] : [["Your own", look[part]]];
+      const kept3 = (opts.look() ?? generatedLook4(""))[part];
+      const theirs = list.some(([, h]) => h === kept3) ? [] : [["Your own", kept3]];
       return [...theirs, ...list].map(([name, hex2]) => ({ id: `your-look-${part}-${hex2.slice(1)}`, kind: "swatch", color: hex2, label: name, on: () => now()[part] === hex2, act: () => change({ [part]: hex2 }) }));
     }
     if (part === "finish") return LOOK_PARTS.finish.map((f) => ({ id: `your-look-finish-${f}`, icon: "look", label: FINISHES[f], on: () => now().finish === f, act: () => change({ finish: f }) }));
@@ -13392,12 +13401,12 @@ function addLookEditor(controls, opts) {
       controls.add(...actions.map((a) => ({ section, ...a })));
     };
     const changed = () => draft !== null && JSON.stringify(draft) !== JSON.stringify(opts.look());
-    add(
+    const keepRows = [
       { id: "your-look-keep", icon: "check", tone: "primary", label: "Keep this look", hidden: () => !changed(), act: () => void keep() },
       { id: "your-look-back", icon: "turn", label: "Back", hidden: () => !changed(), act: () => (draft = null, refresh()) }
-    );
+    ];
     if (choosing) {
-      add(...choosing === "hat" ? hatChoices() : choices(choosing), { id: "your-look-done", icon: "list", label: "Done", act: () => (choosing = null, refresh()) });
+      add(...choosing === "hat" ? hatChoices() : choices(choosing), { id: "your-look-done", icon: "list", label: "Done", act: () => (choosing = null, refresh()) }, ...keepRows);
       return;
     }
     const parts = PARTS.map(([part, name]) => ({ id: `your-look-part-${part}`, icon: part === "eye" || part === "chest" ? "you" : "look", label: () => `${name}: ${valueWords(part, now())}`, act: () => (choosing = part, refresh()) }));
@@ -13410,7 +13419,8 @@ function addLookEditor(controls, opts) {
       // their own is the model tier's (avatars-own-models), and is to go in this row.
       { id: "your-look-body", kind: "line", icon: "you", label: () => `Body: ${opts.model?.() ? "Your own model" : "The Docent"}`, act: () => {
       } },
-      ...parts
+      ...parts,
+      ...keepRows
     );
   };
   const keep = async () => {

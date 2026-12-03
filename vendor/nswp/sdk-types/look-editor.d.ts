@@ -122,6 +122,8 @@ export type WornHat = {
     item: string;
     model: () => THREE.Object3D | null;
 };
+/** How long after the look editor is made the Docent's file is asked for, unless the menu comes up first, in milliseconds. */
+export declare const LOOK_DOCENT_EARLY_MS = 3000;
 /** A turning picture of someone's body, in a small view of its own that is let go when it isn't being drawn. */
 export declare function createLookPreview(): LookPreview;
 /** How far beyond the headset menu's edge their body stands, in metres (the plan's "half a metre to the side"). */

@@ -13,7 +13,7 @@ import {
   mayWear,
   pageItemKeep,
   scriptAllowed
-} from "./shared-37UN2IQS.js";
+} from "./shared-F4PPNXGU.js";
 import "./shared-IDHRIH3X.js";
 import "./shared-BH2M6AY3.js";
 import "./shared-QHWIV3HN.js";
