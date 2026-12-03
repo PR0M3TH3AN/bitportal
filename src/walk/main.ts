@@ -1984,7 +1984,7 @@ async function start(): Promise<void> {
       controls.say("You go plain now: a different figure on every visit.");
     },
   });
-  hooks.lookEditor = () => ({ kept: myLook, preview: lookEditor.preview.info(), beside: lookEditor.beside.info() });
+  hooks.lookEditor = () => ({ kept: myLook, wearing: presence.wearing, preview: lookEditor.preview.info(), beside: lookEditor.beside.info() });
 
   // What someone has done in the worlds this copy knows, on their card (NSWP-15, NSWP-16): asked of relays when
   // the visitor opens the card, and shown only where it is marked with that world's own address.
