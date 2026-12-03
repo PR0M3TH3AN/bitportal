@@ -6,78 +6,7 @@
  * a different figure every visit. A kept look goes to a world only through
  * the Airlock, and only when the visitor chose to go as themselves.
  */
-import { applyChoices, encodeLook, generatedLook, LOOK_COLORS, LOOK_PARTS, type Look, type LookColor, type LookPart } from "@nswp/core";
-
-/** What each list and choice is called, on the page and in the room's menu. The values stay the protocol's. */
-export const LOOK_TITLES: Record<LookPart | LookColor, string> = {
-  color: "Main colour",
-  accent: "Trim",
-  light: "Light",
-  build: "Build",
-  head: "Head",
-  face: "Face",
-  accessory: "On top",
-  body: "Body",
-  shoulders: "Shoulders",
-  pattern: "Pattern",
-  finish: "Finish",
-};
-const WORDS: Record<string, string> = { none: "Nothing", split: "Two bars", dots: "Two dots", tee: "A T", plain: "Plain" };
-export const lookWord = (value: string): string => WORDS[value] ?? value[0]!.toUpperCase() + value.slice(1);
-
-/**
- * Colours to step through where there is no colour picker: in the room's menu, on a phone, on a headset's wrist.
- * The page's picker still gives any colour at all, and a colour chosen there is kept.
- */
-export const LOOK_PALETTE: readonly { name: string; hex: string }[] = [
-  { name: "Mint", hex: "#3df2a0" },
-  { name: "Teal", hex: "#22b8b0" },
-  { name: "Sky", hex: "#5ab0ff" },
-  { name: "Indigo", hex: "#5b62e8" },
-  { name: "Violet", hex: "#a56bff" },
-  { name: "Rose", hex: "#ff6fa5" },
-  { name: "Ember", hex: "#ff6b4a" },
-  { name: "Amber", hex: "#ffb65c" },
-  { name: "Lemon", hex: "#f2e35a" },
-  { name: "Moss", hex: "#7fae4e" },
-  { name: "Bone", hex: "#e9e3d2" },
-  { name: "Slate", hex: "#5d6b7a" },
-  { name: "Ink", hex: "#1b2230" },
-];
-
-const rgbOf = (hex: string): [number, number, number] => {
-  const n = /^#?([0-9a-f]{6})$/i.exec(hex.trim())?.[1] ?? "000000";
-  return [parseInt(n.slice(0, 2), 16), parseInt(n.slice(2, 4), 16), parseInt(n.slice(4, 6), 16)];
-};
-
-/** What a colour is called: the name of the one on the list it is nearest to. The chip beside it shows the colour itself. */
-export function colourName(hex: string): string {
-  const [r, g, b] = rgbOf(hex);
-  let best = LOOK_PALETTE[0]!;
-  let least = Infinity;
-  for (const c of LOOK_PALETTE) {
-    const [cr, cg, cb] = rgbOf(c.hex);
-    const d = (r - cr) ** 2 + (g - cg) ** 2 + (b - cb) ** 2;
-    if (d < least) [best, least] = [c, d];
-  }
-  return best.name;
-}
-
-/** The next choice on a list after this one, going round. */
-export function nextOf<T>(list: readonly T[], now: T): T {
-  return list[(list.indexOf(now) + 1) % list.length]!;
-}
-
-/** The look with one part or colour stepped on to the next choice. */
-export function stepLook(kept: KeptLook, what: LookPart | LookColor): KeptLook {
-  const now = lookOf(kept);
-  if ((LOOK_COLORS as readonly string[]).includes(what)) {
-    const hexes = LOOK_PALETTE.map((c) => c.hex);
-    return { seed: kept.seed, choices: { ...kept.choices, [what]: nextOf(hexes, String(now[what as LookColor]).toLowerCase()) } };
-  }
-  const list = LOOK_PARTS[what as LookPart] as readonly string[];
-  return { seed: kept.seed, choices: { ...kept.choices, [what]: nextOf(list, String(now[what as LookPart])) } };
-}
+import { applyChoices, encodeLook, generatedLook, LOOK_COLORS, LOOK_PARTS, type Look } from "@nswp/core";
 
 const KEY = "bitportal:look";
 const PLAIN = "bitportal:go-plain";
@@ -90,7 +19,8 @@ export interface KeptLook {
 }
 
 const SEED = /^[0-9a-z]{16,64}$/;
-const NAMES = new Set<string>([...LOOK_COLORS, ...Object.keys(LOOK_PARTS)]);
+/** What a kept look may choose: the colours, the parts, and what the Docent's eye and chest show (NSWP-05). */
+const NAMES = new Set<string>([...LOOK_COLORS, ...Object.keys(LOOK_PARTS), "eye", "chest"]);
 
 /** Read a kept look from storage text. Null for anything that isn't one. */
 export function parseKept(text: string | null): KeptLook | null {
@@ -155,6 +85,21 @@ const generatedOnce = (seed: string): Look => {
   }
   return look;
 };
+
+/**
+ * A look as the kit's "Your look" hands it back (`addLookEditor`'s `save`), kept as BitPortal keeps one: the seed, and
+ * as choices only what differs from what the seed gives. So a key's own colours stay where they weren't changed, and a
+ * choice that goes back to the seed's is no longer kept as one.
+ */
+export function keptOf(look: Look, seed: string): KeptLook {
+  const given = generatedOnce(seed);
+  const choices: Record<string, string> = {};
+  for (const name of NAMES) {
+    const value = String((look as unknown as Record<string, unknown>)[name] ?? "");
+    if (value && value !== String((given as unknown as Record<string, unknown>)[name] ?? "")) choices[name] = value;
+  }
+  return { seed, choices };
+}
 
 /** The look a kept look draws as. Choices that aren't on the lists keep what the seed gives. */
 export function lookOf(kept: KeptLook): Look {
@@ -247,15 +192,3 @@ export function startingMode(o: { canName: boolean; hasLook: boolean; asGuest: b
   return o.hasLook ? "look" : "plain";
 }
 
-/** Pick every part and colour by chance, keeping the seed (and so the mark). */
-export function surprise(kept: KeptLook, random: () => number = Math.random): KeptLook {
-  const choices: Record<string, string> = {};
-  for (const part of Object.keys(LOOK_PARTS) as LookPart[]) {
-    const list = LOOK_PARTS[part];
-    choices[part] = list[Math.floor(random() * list.length)]!;
-  }
-  // Colours from another seed's generated look, so they go together the way generated ones do.
-  const other = generatedLook(`${kept.seed}:${Math.floor(random() * 1e9)}`);
-  for (const c of LOOK_COLORS) choices[c] = other[c];
-  return { seed: kept.seed, choices };
-}
