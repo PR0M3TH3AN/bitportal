@@ -104,6 +104,33 @@ export interface Bagging {
      * (`kit.offerItem`).
      */
     press(item: string): Promise<void>;
+    /**
+     * The hats in their bag that can be put on here, in the bag's order, by coordinate and name: for "Your look"'s Hat
+     * row (`addLookEditor`, `hats`). Empty where hats aren't worn here (no `wear`), for a guest, or with nothing that fits
+     * the head. A thing not yet described is asked for, and counted once it is.
+     */
+    hats(): {
+        item: string;
+        title: string;
+    }[];
+    /**
+     * Of these hats offered to everyone (a client's own, by coordinate: ours from `sites/items/hats.json`), the ones that
+     * can be worn here and aren't in their bag yet, by coordinate and name: for "Your look"'s Hat row (`LookHats.offered`),
+     * never the Bag tab. A thing not yet described is asked for, and counted once it is.
+     */
+    hatsOffered(items: readonly string[]): {
+        item: string;
+        title: string;
+    }[];
+    /**
+     * Put a hat on, as its Wear in the bag does (in the colours they chose for it, switching their items on where they
+     * were off), or take the one worn off with "". One not in their bag yet is put in it in the same press, where this
+     * page can (adding only), and where it can't the line says so plainly. Returns what to say.
+     */
+    wear(item: string): Promise<{
+        ok: boolean;
+        said: string;
+    }>;
 }
 /** An item in what someone typed or pasted: its coordinate, or its `naddr`. "" for anything else. */
 export declare function itemIn(text: unknown): string;

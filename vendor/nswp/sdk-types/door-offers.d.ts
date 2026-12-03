@@ -46,4 +46,16 @@ export interface DoorOffers {
     set(offers: readonly Offer[]): void;
     dispose(): void;
 }
+/**
+ * How many tile pictures no door shows any more are kept, to be shown again without drawing them again. A tile's
+ * picture is one of a few (its icon, lit or dark, pointed at or not, in a door's colour), so every door of a colour
+ * shares the same ones: a hall of doors stood up and taken away as the visitor walks draws each only once
+ * (BitPortal's soak trial, 2026-12-03: 140 to 1,160 new canvases a minute before).
+ */
+export declare const OFFER_TILES_KEPT = 64;
+/** How many tile pictures are drawn, and how many no door shows: for tests. */
+export declare function offerTilesInfo(): {
+    drawn: number;
+    idle: number;
+};
 export declare function createDoorOffers(offers?: readonly Offer[], opts?: DoorOffersOptions): DoorOffers;

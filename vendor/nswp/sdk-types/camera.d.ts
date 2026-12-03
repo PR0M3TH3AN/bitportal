@@ -11,7 +11,7 @@
  * everyone in the room sees a light on the recorder's figure (spec §9).
  */
 import * as THREE from "three";
-import type { Look, PlayerSize } from "@nswp/core";
+import { type Look, type PlayerSize } from "@nswp/core";
 import type { Controls } from "./ui/model.js";
 import { saveFile } from "./save-file.js";
 export { saveFile };

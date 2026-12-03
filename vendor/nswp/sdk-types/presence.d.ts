@@ -124,19 +124,25 @@ export interface PresenceOptions {
      * Left out, they are a guest.
      */
     identity?: JoinOptions["identity"] | (() => JoinOptions["identity"] | undefined);
-    /** Draw other people in this world's own way (spec §4.2, "What a world may change"). */
+    /**
+     * Draw other people in this world's own colours (spec §4.2, "What a world may change"): `palette`, each look's
+     * colours the nearest of it, on the Docent. `material` and `omit` were the old figure's and are read and ignored
+     * (one console line says so): people are the Docent in every world.
+     */
     figureStyle?: FigureStyle;
     /**
      * What other people are drawn as, where they wear no model of their own (docs/plans/docent-figure.md): the Docent,
-     * the kit's standard figure, in each one's look's colours; or `"simple"`, the figure made of a look's parts
-     * (figure.ts). Left out, the Docent. A world with a `figureStyle.material` of its own, or one that dresses everyone
-     * itself (`dress: "own"`), and any page where the Docent's file can't be had, draws the simple figure.
+     * the kit's standard body, in each one's look's colours (and a world's `figureStyle.palette`), in every world. While
+     * its file is on its way, or where it can't be had, a plain stand-in holds their place (stand-in.ts), never the old
+     * figure of parts. `"simple"` is only for a world made with another engine, whose engine draws the old figure's
+     * shapes until it draws the Docent (engine-presence.ts); a Three.js world doesn't set it.
      */
     figure?: "docent" | "simple";
     /**
      * Whether people's pictures are shown on the Docents' faces and chests here: their profile picture on the eye, their
-     * banner on the chest. Left out, they are, for a visitor who sees pictures at all; false, every face is the one
-     * their mark chooses and every chest their mark, for everyone here. The visitor's own switch still turns pictures off
+     * banner (or picture) on the chest, as each one's look chooses (`eye`, `chest`). Left out, they are, for a visitor
+     * who sees pictures at all; false, a face or a chest that would show a picture shows what their mark gives instead,
+     * for everyone here (an emoji their look chose still shows). The visitor's own switch still turns pictures off
      * for them anywhere.
      */
     pictures?: boolean;
@@ -176,8 +182,8 @@ export interface AvatarInfo {
     audioLevel: number;
     /** How they are being drawn. */
     look: Member["look"];
-    /** What their figure is: the Docent, or the simple figure (while the Docent's file is coming, or where it can't be had). */
-    figure: "docent" | "simple";
+    /** What their figure is: the Docent; a stand-in while its file is coming, or where it can't be had; or the simple figure, in an engine's world only. */
+    figure: "docent" | "stand-in" | "simple";
     /** Steps their Docent has taken here: for tests. */
     steps: number;
     /** How their Docent stands now (`docentStance`): for tests. Null for the simple figure. */
@@ -187,8 +193,10 @@ export interface AvatarInfo {
         face: "picture" | "set";
         chest: "banner" | "mark" | "designation";
     } | null;
-    /** The emoji their Docent's eye shows now (written alone in the room, or set with `/face`), or "": for tests. */
+    /** The emoji their Docent's eye shows now (written alone in the room, set with `/face`, or their look's `eye`), or "": for tests. */
     faceEmoji: string;
+    /** What their Docent's chest shows now (`docentScreens`): an emoji, or `banner`, `picture` or `mark`; "" before it is painted. For tests. */
+    chestShows: string;
     /** True until their pass has checked out. */
     guest: boolean;
     /** The identity key behind them, if proven. */
@@ -480,6 +488,10 @@ export interface PersonDrawn {
     holding: string;
     tints: Record<string, string>;
     held: THREE.Object3D | null;
+    /** The hat they say they wear, by its coordinate, or "": the colours they chose for it, and what is drawn for it. */
+    wearing: string;
+    wornTints: Record<string, string>;
+    worn: THREE.Object3D | null;
 }
 /** A text panel that always faces the viewer. `width` is in metres. */
 export declare function textSprite(text: string, color: string, width: number): THREE.Sprite;

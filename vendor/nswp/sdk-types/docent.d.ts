@@ -174,6 +174,17 @@ export interface DocentFigure extends Figure {
     /** Steps taken: for tests. */
     readonly steps: number;
 }
+/** Where a person's eyes are above the floor they stand on, as worlds set it: the Docent's feet go this far below. */
+export declare const DOCENT_STANDING_EYES = 1.6;
+/**
+ * The small seat a seated Docent sits on (`seatUnder`): its radius, and how far its top is below the hips, in metres
+ * at the Docent's own size. Where its feet go from the hips: forward by this share of the thigh.
+ */
+export declare const DOCENT_SEAT: {
+    radius: number;
+    belowHips: number;
+    feetForward: number;
+};
 /** The file, read once, and what is measured from it once. */
 interface DocentFile {
     scene: THREE.Object3D;

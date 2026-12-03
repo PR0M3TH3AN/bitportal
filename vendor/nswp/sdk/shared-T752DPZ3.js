@@ -5479,6 +5479,46 @@ function addBagControls(controls, opts) {
   return {
     refresh,
     press: (item) => pressThing(item)(),
+    hats() {
+      if (!opts.wear || !opts.me()) return [];
+      const out = [];
+      for (const item of bag.items() ?? []) {
+        if (!items.known(item)) {
+          void items.describe(item);
+          continue;
+        }
+        if (isHat(item) && allowedHere(item)) out.push({ item, title: titleOf(item) });
+      }
+      return out;
+    },
+    hatsOffered(offered) {
+      if (!opts.wear) return [];
+      const mine = new Set(opts.me() ? bag.items() ?? [] : []);
+      const out = [];
+      for (const item of offered) {
+        if (mine.has(item) || out.some((o) => o.item === item)) continue;
+        if (!items.known(item)) {
+          void items.describe(item);
+          continue;
+        }
+        if (isHat(item) && allowedHere(item)) out.push({ item, title: titleOf(item) });
+      }
+      return out;
+    },
+    async wear(item) {
+      if (!opts.wear) return { ok: false, said: "Nothing is worn on the head in this place." };
+      if (!item) {
+        tookOff = true;
+        const done2 = await opts.wear("");
+        refresh();
+        return done2;
+      }
+      const me = opts.me();
+      const inBag = !!me && (bag.items() ?? []).includes(item);
+      const [done, bagged] = await Promise.all([wearIt(item), inBag ? Promise.resolve(null) : bagIt(item, me)]);
+      refresh();
+      return { ok: done.ok, said: bagged ? `${done.said} ${bagged}` : done.said };
+    },
     leftBehind() {
       const left = [opts.holding(), wearing()].filter((item) => item && notInBag(item));
       if (!left.length) return null;

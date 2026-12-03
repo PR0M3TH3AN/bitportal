@@ -40,6 +40,19 @@ export interface CaptureOptions {
  * carries the address, the type `pano`, the SHA-256 and the dimensions.
  */
 export declare function capturePanorama(renderer: THREE.WebGLRenderer, scene: THREE.Scene, position: THREE.Vector3, opts?: CaptureOptions): Promise<Blob>;
+/**
+ * A panorama's file made ready for a portal window, decoded off the page's own thread where the browser can
+ * (`createImageBitmap`), and at `size` where given (a hall's windows take `HALL_PICTURE_SIZE`). Handing three.js a
+ * plain `<img>` instead has it flipped and colour-converted at upload, which decodes the whole picture again on the
+ * main thread: 60 to 350 ms for a 2048x1024 panorama (BitPortal's soak trial, 2026-12-03). The bitmap is already the
+ * right way up, so the texture is uploaded as it is, and closed when the texture is disposed.
+ *
+ * Where there is no `createImageBitmap`, an `<img>` as before.
+ */
+export declare function decodePanorama(file: Blob | Uint8Array, size?: {
+    width: number;
+    height: number;
+}): Promise<THREE.Texture>;
 /** Prepare a loaded panorama image for use in a portal window. */
 export declare function panoramaTexture(image: TexImageSource): THREE.Texture;
 export interface PortalWindowOptions {
@@ -124,13 +137,14 @@ export declare function addViewControls(controls: Controls, d: {
     fov?: boolean;
 }): Promise<boolean>;
 export { createFigure, type Figure, type FigureFacts, type FigureStyle } from "./figure.js";
+export { addLookEditor, createLookPreview, LOOK_BESIDE_GAP, type LookBeside, type LookEditorOptions, type LookHats, type LookPreview, type WornHat } from "./look-editor.js";
 export { createDocent, DOCENT_LIMITS, type DocentDesignation, type DocentFigure, type DocentMoves, type DocentOptions } from "./docent.js";
 export { PERSON_FACES } from "./docent-screens.js";
 export { howHeld, HELD_CLOSED, HELD_ONE_HAND, type HowHeld, type HeldCarry, type HeldClose, type HeldGrip } from "./held.js";
 export { HELD_HOLD, HELD_HOLD_TOUCH, type HeldCover, type ViewHold } from "./held-view.js";
 export { createTouchPad, PAD_SIZES, RUN_PAST, STICK_REST, type PadButtons, type TouchPad } from "./touch-pad.js";
 export { createCrouch, CROUCH_DROP, CROUCH_EASE_S, CROUCH_PACE, type Crouch } from "./crouch.js";
-export { createDoorHall, HALL_DOORS_MOST, HALL_PICTURES_MOST, HALL_WORDS, type DoorHall, type DoorHallOptions, type HallDevice, type HallDoor, type HallPage } from "./door-hall.js";
+export { createDoorHall, hallPicturesInfo, HALL_DOORS_MOST, HALL_GATES_KEPT, HALL_PICTURE_SIZE, HALL_PICTURES_KEPT, HALL_PICTURES_MOST, HALL_WORDS, type DoorHall, type DoorHallOptions, type HallDevice, type HallDoor, type HallPage } from "./door-hall.js";
 export { checkHallDoor, followHall, HALL_SECTION, SITE_CHECK_KEPT_MS, type FollowedHall, type HallChecked, type HallPageHooks } from "./follow-hall.js";
 export { padMeanings } from "./ui/model.js";
 export { createXrInput, type GrabOptions, type XrInput, type XrInputInfo, type XrInputOptions } from "./input.js";
