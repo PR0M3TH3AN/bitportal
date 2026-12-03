@@ -72,6 +72,14 @@ lobby or a world would need to agree with it on is in
   ask.
 - **Opening a door** checks, at that moment, whether the world's site vouches
   for the key that announced it ("Verified").
+- **What a world does with the things you carry**
+  ([NSWP-17](https://github.com/PR0M3TH3AN/Nostr-Spatial-Web-Protocol--NSWP-/blob/main/protocol/17-items.md))
+  is said on its door and at the Airlock, before you cross, where it isn't the
+  ordinary rule: "Items in play" (a caution), "No items", or, for a world with
+  lists of its own (`items_only`, `items_refused`), "Some items" on the door
+  and "Only some items here" at the Airlock. The words are the kit's
+  (`itemsWords`), given the world itself, its lists included. A world where
+  items simply work has no mark.
 - **Going by name.** A world is told nothing about who you are as you
   arrive: the Airlock sends no pass and no key. To be known by name in a
   world you sign in there, once: "Sign in, at bitlogin.network" under You in

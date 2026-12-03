@@ -54,9 +54,11 @@ export function plateMarks(world: Pick<World, "modes" | "comfort" | "contentWarn
   // What it does with the things visitors carry (NSWP-17), told before anyone goes in, where it isn't the
   // ordinary rule: a place where items are part of the game is somewhere other people can reach you with them,
   // and is said as a caution. One that has turned them off is said plainly, for whoever is carrying something.
-  // A place where they simply work, which is every place that says nothing, has no mark.
-  const carried = itemsWords(world.items);
-  if (carried) marks.push(cleanItemsRule(world.items) === "play" ? { text: "Items in play", tone: "warn" } : { text: "No items", tone: "plain" });
+  // A place where they simply work, which is every place that says nothing, has no mark. One with lists of its own
+  // (`items_only`, `items_refused`), where some items are refused, says so: the world itself goes to the core.
+  const carried = itemsWords(world);
+  const rule = cleanItemsRule(world.items);
+  if (carried) marks.push(rule === "play" ? { text: "Items in play", tone: "warn" } : rule === "none" ? { text: "No items", tone: "plain" } : { text: "Some items", tone: "plain" });
   const intensity = world.comfort.intensity;
   if (intensity === "high") marks.push({ text: "Intense", tone: "warn" });
   else if (intensity === "low") marks.push({ text: "Gentle", tone: "plain" });
