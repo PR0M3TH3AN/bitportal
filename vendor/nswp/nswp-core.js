@@ -9,7 +9,7 @@ var SCHEMAS = {
   arrival: "nswp/arrival/0.3"
 };
 var WELL_KNOWN_PATH = "/.well-known/nswp.json";
-var KIT_VERSION = "0.115.0";
+var KIT_VERSION = "0.116.0";
 function parseKitVersion(v) {
   const m = typeof v === "string" ? /^(\d{1,4})\.(\d{1,4})\.(\d{1,4})$/.exec(v) : null;
   return m ? [Number(m[1]), Number(m[2]), Number(m[3])] : null;
@@ -5879,6 +5879,20 @@ var LOOK_PARTS = {
   finish: ["matte", "gloss", "sheen"]
 };
 var LOOK_COLORS = ["color", "accent", "light"];
+var LOOK_EYES = ["picture", "mark"];
+var LOOK_CHESTS = ["banner", "picture", "mark"];
+var SCREEN_EMOJI_BYTES = 32;
+var oneEmoji = (value) => {
+  if (typeof value !== "string" || value !== value.trim()) return "";
+  const got = emojiOnly(value);
+  return got && got.length === 1 && got[0] === value && new TextEncoder().encode(value).length <= SCREEN_EMOJI_BYTES ? value : "";
+};
+function cleanEye(value) {
+  return typeof value === "string" && LOOK_EYES.includes(value) ? value : oneEmoji(value);
+}
+function cleanChest(value) {
+  return typeof value === "string" && LOOK_CHESTS.includes(value) ? value : oneEmoji(value);
+}
 var HEX_COLOR2 = /^#[0-9a-f]{6}$/;
 var MARK = /^[0-7][0-9a-f]{3}$/;
 function hsl(h, s, l) {
@@ -5907,6 +5921,9 @@ function generatedLook(seed) {
     shoulders: pick(LOOK_PARTS.shoulders, 13),
     pattern: pick(LOOK_PARTS.pattern, 14),
     finish: pick(LOOK_PARTS.finish, 15),
+    // Not drawn from the seed: what a person's own screens show, until they choose.
+    eye: LOOK_EYES[0],
+    chest: LOOK_CHESTS[0],
     mark: markFor(seed)
   };
 }
@@ -5929,7 +5946,11 @@ function applyChoices(base, choices) {
   const warnings = [];
   for (const [key, value] of Object.entries(choices)) {
     if (key === "mark") continue;
-    if (LOOK_COLORS.includes(key)) {
+    if (key === "eye" || key === "chest") {
+      const clean3 = key === "eye" ? cleanEye(value) : cleanChest(value);
+      if (clean3) look[key] = clean3;
+      else warnings.push(key);
+    } else if (LOOK_COLORS.includes(key)) {
       if (typeof value === "string" && HEX_COLOR2.test(value.toLowerCase())) look[key] = value.toLowerCase();
       else warnings.push(key);
     } else if (key in LOOK_PARTS) {
@@ -5941,8 +5962,9 @@ function applyChoices(base, choices) {
   return { look, warnings };
 }
 function lookToTags(look) {
-  return [...LOOK_COLORS, ...Object.keys(LOOK_PARTS)].map((key) => ["simple", key, look[key]]);
+  return LOOK_FIELDS.map((key) => ["simple", key, look[key]]);
 }
+var LOOK_FIELDS = [...LOOK_COLORS, ...Object.keys(LOOK_PARTS), "eye", "chest"];
 function lookFromTags(tags, seed) {
   const choices = {};
   for (const t of tags) if (t[0] === "simple" && typeof t[1] === "string") choices[t[1]] = t[2];
@@ -5951,7 +5973,7 @@ function lookFromTags(tags, seed) {
 function encodeLook(look, seed) {
   const base = generatedLook(seed);
   const out = { s: seed };
-  for (const key of [...LOOK_COLORS, ...Object.keys(LOOK_PARTS)]) if (look[key] !== base[key]) out[key] = look[key];
+  for (const key of LOOK_FIELDS) if (look[key] !== base[key]) out[key] = look[key];
   return JSON.stringify(out);
 }
 var LOOK_LIMITS = { chars: 600, seedChars: 64 };
@@ -5992,6 +6014,24 @@ function parseAvatarEvent(event) {
   for (const w of warnings) c.warn("unknown_value", `tags.simple.${w}`, `Ignoring an unknown value for "${w}".`);
   const title = getTagValue(event, "title");
   return c.result({ d: d ?? "default", ...title ? { title } : {}, look });
+}
+function docentScreens(look, member, now, shown = {}) {
+  const pictures = shown.pictures !== false && !member.guest;
+  const chat = shown.chat !== false;
+  const mark = { shows: "mark" };
+  const screen = (said3, has2) => {
+    if (said3 === "picture") return pictures && has2.picture ? { shows: "picture" } : mark;
+    if (said3 === "banner") return pictures && has2.banner ? { shows: "banner" } : mark;
+    if (said3 === "mark") return mark;
+    const emoji = oneEmoji(said3);
+    return emoji && chat ? { shows: "emoji", emoji } : mark;
+  };
+  const has = { picture: !!member.picture, banner: !!member.banner };
+  const said2 = (value) => typeof value === "string" && emojiOnly(value)?.length === 1 ? emojiOnly(value)[0] : "";
+  const written = member.written && member.written.until > now ? said2(member.written.emoji) : "";
+  const face = said2(member.face);
+  const eye = chat && written ? { shows: "emoji", emoji: written } : chat && face ? { shows: "emoji", emoji: face } : screen(cleanEye(look.eye) || LOOK_EYES[0], has);
+  return { eye, chest: screen(cleanChest(look.chest) || LOOK_CHESTS[0], has) };
 }
 
 // packages/core/src/arrival.ts
@@ -10681,7 +10721,9 @@ export {
   LOCAL_MAP_PATH,
   LOCAL_MAP_WAIT,
   LOOK_BUDGET,
+  LOOK_CHESTS,
   LOOK_COLORS,
+  LOOK_EYES,
   LOOK_FORMATS,
   LOOK_HEIGHT,
   LOOK_LIMITS,
@@ -10841,6 +10883,8 @@ export {
   cleanAsk,
   cleanBoard,
   cleanChat,
+  cleanChest,
+  cleanEye,
   cleanFileBytes,
   cleanFileHost,
   cleanFileName,
@@ -10890,6 +10934,7 @@ export {
   decodeNpub,
   decodeSettings,
   deviceOriginCovers,
+  docentScreens,
   doorFor,
   doorPictureOwed,
   emojiOnly,

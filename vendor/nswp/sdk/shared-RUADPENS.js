@@ -812,7 +812,7 @@ function mountMenu(port, opts = {}) {
       const g = canvas.getContext("2d");
       let had = false;
       const tick2 = () => {
-        if (had && (!canvas.isConnected || sheet.hidden)) return;
+        if (had && (!canvas.isConnected || sheet.hidden || !open)) return;
         const now2 = paint();
         if (now2 && g) {
           g.clearRect(0, 0, 256, 256);

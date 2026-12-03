@@ -4,12 +4,12 @@ export { hands } from "./engine-hands.js";
 export { engineConsole as console, consolePixels } from "./engine-console.js";
 export { entryPlace } from "./engine-presence.js";
 export { items, itemSecond, itemsInfo, itemTap, itemUse, model } from "./engine-items.js";
-export { board, figure, people, peopleInfo } from "./engine-people.js";
+export { board, docent, DOCENT_POSE_FLOATS, figure, people, peopleInfo } from "./engine-people.js";
 export { capturePreview, previewFaces, previewViews } from "./engine-panorama.js";
 /** Bumped when what the functions take or give changes, so an engine's side can tell. 20: `cover()` and `bounds()`. 21: `playing()`. */
 export declare const VERSION = 21;
 /** The kit this script was built from, as a world's manifest should say it (`"kit": NSWP.KIT`). */
-export declare const KIT = "0.115.0";
+export declare const KIT = "0.116.0";
 /** Where the crossing's room is: "arriving" (doors shut, the world loading), "opening", "none", "leaving", "shut", or "failed". */
 export declare function crossing(): string;
 /**

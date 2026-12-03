@@ -59,6 +59,25 @@ export type HallDevice = "desk" | "phone" | "headset";
 export declare const HALL_DOORS_MOST: Readonly<Record<HallDevice, number>>;
 /** The most doorways showing where they lead at once (the window's water is the heavy part). */
 export declare const HALL_PICTURES_MOST: Readonly<Record<HallDevice, number>>;
+/**
+ * A hall window's picture, whatever size its file is: a doorway a few metres off shows no more than this, and it is a
+ * quarter of the upload of a 2048x1024 panorama. Decoded to this size off the page's thread (`decodePanorama`).
+ */
+export declare const HALL_PICTURE_SIZE: Readonly<{
+    width: number;
+    height: number;
+}>;
+/**
+ * Pictures no doorway shows any more, kept by their hash to be shown again without fetching, checking, decoding or
+ * uploading them again, beyond those shown (`HALL_PICTURES_MOST`): walking back and forth costs nothing. Every hall on
+ * the page shares them. The least recently shown goes first.
+ */
+export declare const HALL_PICTURES_KEPT = 8;
+/**
+ * Doorways taken away behind the visitor, kept as they were (sign, tiles, frame) to be stood again if they turn back,
+ * rather than built afresh. The longest ago goes first, and is disposed then.
+ */
+export declare const HALL_GATES_KEPT = 8;
 /** The kit's own words in a hall. A feeder gives only a door's `label` and `why`. */
 export declare const HALL_WORDS: {
     readonly see: "See where it leads";
@@ -116,4 +135,9 @@ export interface DoorHall {
     /** Take it all away. */
     dispose(): void;
 }
+/** How the hall's pictures stand, for tests and trials: drawn and kept, and the hashes asked for (fetched) so far. */
+export declare function hallPicturesInfo(): {
+    kept: number;
+    idle: number;
+};
 export declare function createDoorHall(o: DoorHallOptions): DoorHall;

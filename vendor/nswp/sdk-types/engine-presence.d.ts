@@ -25,6 +25,8 @@ export declare function engineItemStore(): Items;
 export declare function engineAllowsItems(rule: unknown, scripts: boolean | ItemBoxOptions, relays?: string[], lists?: ItemLists): string;
 /** Be told when who is here, what anyone holds or how the visitor is may have changed. */
 export declare function onEnginePresence(fn: () => void): void;
+/** The engine's add-on draws the Docent: everyone dressed from now on is it. */
+export declare function askDocent(): void;
 /** The presence, made when first asked for. Null until the world has its menu. */
 export declare function enginePresence(): Presence | null;
 /**

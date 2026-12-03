@@ -76,8 +76,14 @@ export interface PortalGate {
      * Show a preview of the destination through the portal (spec §5.8), on a surface of water unless asked otherwise
      * (`PortalWindowOptions`: `surface`, `picture`, `motion`). Returns the window, for a world that needs to hide it
      * while it photographs itself, or ripple it where someone crosses (`ripplePortal`).
+     *
+     * The picture is given back with the doorway, unless `keepPicture`: then it stays the caller's, for a caller that
+     * keeps pictures to show again (a hall of doors keeps the last few by their hash). A window taken out of the doorway
+     * (`removeFromParent`) is the caller's to dispose; the doorway forgets it at its next `showThrough`.
      */
-    showThrough(pano: THREE.Texture, opts?: Pick<PortalWindowOptions, "surface" | "picture" | "motion">): THREE.Mesh;
+    showThrough(pano: THREE.Texture, opts?: Pick<PortalWindowOptions, "surface" | "picture" | "motion"> & {
+        keepPicture?: boolean;
+    }): THREE.Mesh;
     update(t: number, dt: number): void;
     /**
      * Take the doorway away for good: out of whatever holds it, and everything it made given back to the GPU (its sign,
@@ -121,7 +127,7 @@ export declare function createHalo(color: THREE.ColorRepresentation, size: numbe
  */
 export declare function createHome(layout: Layout, opts?: HomeOptions): Home;
 export { PORTAL_WIDTH, PORTAL_HEIGHT } from "./models.js";
-export { createDoorOffers, doorOfferPlaces, OFFER_COLUMN_X, OFFER_ICONS, OFFER_TILE, type DoorOffers, type DoorOffersOptions } from "./door-offers.js";
+export { createDoorOffers, doorOfferPlaces, OFFER_COLUMN_X, OFFER_ICONS, OFFER_TILE, OFFER_TILES_KEPT, offerTilesInfo, type DoorOffers, type DoorOffersOptions } from "./door-offers.js";
 export { createEnvironment, GROUND, type Environment, type EnvironmentOptions } from "./environment.js";
 export { MeshBuilder, type Paint, type BoxOptions, type Frame, type V3, type P2 } from "./mesh.js";
 export { createAlloy, type Alloy, type AlloyOptions } from "./alloy.js";

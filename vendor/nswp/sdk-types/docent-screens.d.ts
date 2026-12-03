@@ -53,7 +53,8 @@ export declare function faceAtlas(at: string): Promise<FaceAtlas | null>;
 /** For tests: forget the atlases fetched. */
 export declare function resetFaceAtlases(): void;
 /**
- * An emoji as the eye's dots: drawn by this viewer's own emoji font, filling 24 by 24, on the dark of the lens.
- * Nothing is fetched for it. Null where there is no page to draw on.
+ * An emoji as a screen's dots: drawn by this viewer's own emoji font, as tall as the screen, in its middle, on the dark
+ * of the lens. The eye's 24 by 24 unless `dots` says the chest's (`CHEST_DOTS`). Nothing is fetched for it. Null where
+ * there is no page to draw on.
  */
-export declare function emojiDots(emoji: string): HTMLCanvasElement | null;
+export declare function emojiDots(emoji: string, dots?: readonly [number, number]): HTMLCanvasElement | null;
