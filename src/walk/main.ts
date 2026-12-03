@@ -1041,6 +1041,8 @@ async function start(): Promise<void> {
     everyDoor?.refresh();
     fillDoorMenu();
     state.doorCount = doors.length;
+    // How many times the walls have been laid out: for trials of a long stay (trials/cyberspace-soak.mjs).
+    state.wallsBuilt = (Number(state.wallsBuilt) || 0) + 1;
     state.listed = listed.length;
     // The walls were laid out again, which takes every door off the list: Cyberspace stands its own back up.
     cyber?.savedChanged();

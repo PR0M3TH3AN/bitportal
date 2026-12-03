@@ -140,9 +140,25 @@ export function newSeed(fill: (bytes: Uint8Array<ArrayBuffer>) => void = (b) => 
   return `g${[...bytes].map((n) => n.toString(16).padStart(2, "0")).join("")}`;
 }
 
+/**
+ * What a seed generates, kept: it is two SHA-256 hashes, and the room's menu asks for the look again each time it is
+ * drawn, a dozen times over (trials/cyberspace-soak.mjs found it the main thread's steadiest work while walking).
+ * `applyChoices` copies what it is given, so one kept copy serves every caller.
+ */
+const generated = new Map<string, Look>();
+const generatedOnce = (seed: string): Look => {
+  let look = generated.get(seed);
+  if (!look) {
+    look = generatedLook(seed);
+    if (generated.size >= 64) generated.delete(generated.keys().next().value!);
+    generated.set(seed, look);
+  }
+  return look;
+};
+
 /** The look a kept look draws as. Choices that aren't on the lists keep what the seed gives. */
 export function lookOf(kept: KeptLook): Look {
-  return applyChoices(generatedLook(kept.seed), kept.choices).look;
+  return applyChoices(generatedOnce(kept.seed), kept.choices).look;
 }
 
 /** The form a look travels in: through the Airlock, and to the others in a room. */

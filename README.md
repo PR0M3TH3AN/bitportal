@@ -769,7 +769,15 @@ npm run typecheck
 npm run build
 ```
 
-`dist/` is a complete static site; any static host can serve it.
+`dist/` is a complete static site; any static host can serve it. `BITPORTAL_MINIFY=0 npm run build` keeps
+function names, for a profile; never deploy that build.
+
+A long stay in Cyberspace, measured before each release (what grows, what stops
+the main thread, at a desk, a phone and a made-up headset; see its header):
+
+```bash
+npm run build && npm run trial -- trials/cyberspace-soak.mjs
+```
 
 Testing without a headset: `/walk/?xr=emulate` loads an in-page emulator that
 pretends to be a Meta Quest 3, and `?mic=tone` sends a test tone instead of

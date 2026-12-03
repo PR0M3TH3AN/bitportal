@@ -50,7 +50,8 @@ const built = await build({
   chunkNames: "chunks/[name]-[hash]",
   format: "esm",
   target: "es2022",
-  minify: true,
+  // BITPORTAL_MINIFY=0 keeps names, for a trial that says which function a long frame spent its time in (trials/cyberspace-soak.mjs).
+  minify: process.env.BITPORTAL_MINIFY !== "0",
   outdir: out,
   // BitLogin is served as its own static files and loaded by URL at run time.
   // And the shell's menu, where a build has it, is a file of its own (an entry above), loaded by its address.

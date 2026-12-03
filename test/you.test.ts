@@ -56,3 +56,18 @@ describe("changing a look a step at a time", () => {
     expect(nextOf(["a", "b", "c"], "nowhere")).toBe("a");
   });
 });
+
+describe("a look, worked out once a seed (trials/cyberspace-soak.mjs: the menu asks for it each time it is drawn)", () => {
+  it("is the same look each time, and one caller's change never reaches the next", () => {
+    const kept: KeptLook = { seed: "g0123456789abcdef01234567", choices: {} };
+    const first = lookOf(kept);
+    const again = lookOf(kept);
+    expect(again).toEqual(first);
+    expect(again).not.toBe(first);
+    (first as unknown as Record<string, unknown>).body = "#000000";
+    expect(lookOf(kept)).toEqual(again);
+    // A choice still counts over what the seed gives.
+    const other = Object.keys(lookOf(kept)).find((k) => typeof lookOf(kept)[k as keyof ReturnType<typeof lookOf>] === "string" && /^#/.test(String(lookOf(kept)[k as keyof ReturnType<typeof lookOf>])))!;
+    expect(lookOf({ ...kept, choices: { [other]: "#123456" } })[other as keyof ReturnType<typeof lookOf>]).toBe("#123456");
+  });
+});

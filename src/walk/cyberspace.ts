@@ -131,6 +131,8 @@ export interface Cyberspace {
     shown: string[];
     took: number;
     searched: number;
+    /** How many times a hall has been made, each arm counted: for trials of a long stay (trials/cyberspace-soak.mjs). */
+    hallsMade: number;
     pool: number;
     sort: FeedSort;
     feed: string[];
@@ -242,6 +244,7 @@ export function createCyberspace(deps: CyberspaceDeps): Cyberspace {
     shown: [] as string[],
     took: 0,
     searched: 0,
+    hallsMade: 0,
     pool: 0,
     sort: "tags" as FeedSort,
     feed: [] as string[],
@@ -413,6 +416,7 @@ export function createCyberspace(deps: CyberspaceDeps): Cyberspace {
     return door ? (h!.entries.get(keyOf(door)) ?? null) : null;
   };
   const putHall = (arm: Arm, rows: { entry: Entry; why: string; stranger?: boolean }[], onPage?: (doors: readonly HallDoor[]) => void) => {
+    state.hallsMade++;
     const old = halls[arm];
     if (old) {
       old.followed.stop();
@@ -741,6 +745,10 @@ export function createCyberspace(deps: CyberspaceDeps): Cyberspace {
     return rects.some(([x0, x1, z0, z1]) => lx >= x0 && lx <= x1 && lz >= z0 && lz <= z1);
   };
   const canStand = (x: number, z: number) => inRects(x, z) || (Object.values(halls).some((h) => h?.hall.canStand(x, z)) ?? false);
+  // What runs every frame makes nothing new (trials/cyberspace-soak.mjs counts it): the arms, a vector kept for the
+  // eye's place in Cyberspace, and the gates walked as they stand.
+  const ARM_LIST = Object.keys(ARMS) as Arm[];
+  const eyeHere = new THREE.Vector3();
   const gatesNow = (): { gate: PortalGate; arm: Arm }[] => (Object.keys(halls) as Arm[]).flatMap((arm) => [...(halls[arm]?.gates ?? [])].map((gate) => ({ gate, arm })));
   return {
     group,
@@ -760,20 +768,24 @@ export function createCyberspace(deps: CyberspaceDeps): Cyberspace {
       return best;
     },
     update: (dt, eye) => {
-      const arm = intoArm(eye.clone().sub(ORIGIN));
-      if (arm && !entered[arm].yes) {
-        entered[arm].yes = true;
-        entered[arm].open();
+      const into = intoArm(eyeHere.copy(eye).sub(ORIGIN));
+      if (into && !entered[into].yes) {
+        entered[into].yes = true;
+        entered[into].open();
       }
       const pointed = deps.pointedMesh();
-      for (const h of Object.values(halls)) h?.hall.update(dt, eye);
-      for (const { gate, arm } of gatesNow()) {
-        gate.aimed = pointed === gate.target ? 1 : 0;
-        // Walked into a doorway: through it, as a door is chosen on foot.
-        gate.group.worldToLocal(local.copy(eye));
-        if (Math.abs(local.x) < 0.55 && Math.abs(local.z) < 0.25 && local.y < 2.6) {
-          const entry = entryOf(arm, gate);
-          if (entry) deps.travel(entry, "walked");
+      for (const arm of ARM_LIST) halls[arm]?.hall.update(dt, eye);
+      for (const arm of ARM_LIST) {
+        const h = halls[arm];
+        if (!h) continue;
+        for (const gate of h.gates) {
+          gate.aimed = pointed === gate.target ? 1 : 0;
+          // Walked into a doorway: through it, as a door is chosen on foot.
+          gate.group.worldToLocal(local.copy(eye));
+          if (Math.abs(local.x) < 0.55 && Math.abs(local.z) < 0.25 && local.y < 2.6) {
+            const entry = entryOf(arm, gate);
+            if (entry) deps.travel(entry, "walked");
+          }
         }
       }
       // Walked into the way back: back to the room.
@@ -783,12 +795,16 @@ export function createCyberspace(deps: CyberspaceDeps): Cyberspace {
     nearDoor: (eye) => {
       let near: Entry | null = null;
       let far = KEEP_NEAR;
-      for (const { gate, arm } of gatesNow()) {
-        gate.group.getWorldPosition(local);
-        const d = Math.hypot(local.x - eye.x, local.z - eye.z);
-        if (d < far) {
-          far = d;
-          near = entryOf(arm, gate);
+      for (const arm of ARM_LIST) {
+        const h = halls[arm];
+        if (!h) continue;
+        for (const gate of h.gates) {
+          gate.group.getWorldPosition(local);
+          const d = Math.hypot(local.x - eye.x, local.z - eye.z);
+          if (d < far) {
+            far = d;
+            near = entryOf(arm, gate);
+          }
         }
       }
       return near;
