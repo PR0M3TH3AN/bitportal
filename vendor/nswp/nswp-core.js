@@ -9,7 +9,7 @@ var SCHEMAS = {
   arrival: "nswp/arrival/0.3"
 };
 var WELL_KNOWN_PATH = "/.well-known/nswp.json";
-var KIT_VERSION = "0.114.0";
+var KIT_VERSION = "0.115.0";
 function parseKitVersion(v) {
   const m = typeof v === "string" ? /^(\d{1,4})\.(\d{1,4})\.(\d{1,4})$/.exec(v) : null;
   return m ? [Number(m[1]), Number(m[2]), Number(m[3])] : null;
@@ -43,10 +43,6 @@ var ITEM_RULES = ["none", "allowed", "play"];
 function cleanItemsRule(rule) {
   if (rule === void 0 || rule === null) return "allowed";
   return typeof rule === "string" && ITEM_RULES.includes(rule) ? rule : "none";
-}
-function itemsWords(rule) {
-  const r = cleanItemsRule(rule);
-  return r === "play" ? "Items are part of play here" : r === "none" ? "No items here" : null;
 }
 var CATEGORIES = ["game", "experience", "social", "app", "site"];
 var CATEGORY_WORDS = { game: "A game", experience: "An experience", social: "A place to meet", app: "An app", site: "A site" };
@@ -4483,349 +4479,138 @@ function cleanAccess(input, sellers) {
   return out;
 }
 
-// packages/core/src/world.ts
-function audienceOf(w) {
-  if (w.audience === "adult") return "adult";
-  if (w.audience) return w.audience;
-  return w.contentWarning !== void 0 ? "adult" : "unrated";
+// packages/core/src/layout.ts
+var HOME_LAYOUT_KIND = 37302;
+var ITEM_KIND = 37303;
+var ROOM_TEMPLATES = ["hall", "open"];
+var BUILTIN_ITEMS = ["frame", "portal", "note", "plant", "lamp", "bench", "table", "plinth"];
+var LAYOUT_ACCESS = ["open", "invite", "list", "follows", "ticket"];
+var LAYOUT_LIMITS = {
+  placements: 64,
+  publishedItems: 16,
+  /** Furthest a placement may be from the home's origin, in metres. */
+  reach: 50,
+  noteChars: 280,
+  /** A picture in a frame (spec §10.1). */
+  pictureBytes: 1024 * 1024
+};
+var DEFAULT_ROOM = { template: "hall", color: "#101217", accent: "#3fc584" };
+var HEX_COLOR = /^#[0-9a-fA-F]{6}$/;
+var num2 = (n) => String(Math.round(n * 1e3) / 1e3);
+function buildLayoutEvent(l) {
+  const room = { ...DEFAULT_ROOM, ...l.room };
+  const tags = [["d", l.d]];
+  if (l.title) tags.push(["title", l.title]);
+  tags.push(["room", room.template, room.color, room.accent]);
+  for (const item of l.items ?? []) {
+    tags.push(["item", item.type, item.position.map(num2).join(" "), num2(item.rotation ?? 0), ...item.args ?? []]);
+  }
+  if (l.access) tags.push(["access", l.access]);
+  if (l.contentWarning !== void 0) tags.push(["content-warning", l.contentWarning]);
+  tags.push(["alt", `Home layout${l.title ? `: ${l.title}` : ""}`]);
+  return { kind: HOME_LAYOUT_KIND, created_at: l.createdAt ?? Math.floor(Date.now() / 1e3), tags, content: "" };
 }
-function buildWorldEvent(w) {
-  const tags = [
-    ["d", w.d],
-    ["title", w.title]
-  ];
-  if (w.summary) tags.push(["summary", w.summary]);
-  tags.push(["r", w.url]);
-  if (w.image) tags.push(w.image.dimensions ? ["image", w.image.url, w.image.dimensions] : ["image", w.image.url]);
-  for (const p of w.previews ?? []) {
-    tags.push(p.width && p.height ? ["preview", p.url, p.type, p.sha256, `${p.width}x${p.height}`] : ["preview", p.url, p.type, p.sha256]);
-  }
-  for (const m of w.modes ?? []) tags.push(["mode", m]);
-  for (const c of w.capabilities ?? []) tags.push(["capability", c]);
-  for (const key of ["locomotion", "intensity", "seated"]) {
-    const v = w.comfort?.[key];
-    if (v) tags.push(["comfort", key, v]);
-  }
-  for (const i of w.inputs ?? []) tags.push(["input", i]);
-  if (w.perf) tags.push(["perf", w.perf]);
-  for (const t of w.topics ?? []) tags.push(["t", t.toLowerCase()]);
-  if (w.languages?.length) {
-    tags.push(["L", "ISO-639-1"]);
-    for (const l of w.languages) tags.push(["l", l, "ISO-639-1"]);
-  }
-  const warning = w.contentWarning ?? (w.audience === "adult" ? "adult" : void 0);
-  if (warning !== void 0) tags.push(warning === true ? ["content-warning"] : ["content-warning", warning]);
-  if (w.audience) tags.push(["audience", w.audience]);
-  if (w.category) tags.push(["category", w.category]);
-  if (w.items) tags.push(["items", w.items]);
-  if (w.status) tags.push(["status", w.status]);
-  if (w.manifest) tags.push(["manifest", w.manifest]);
-  for (const p of w.coCreators ?? []) tags.push(["p", p, "", "co-creator"]);
-  for (const listing of [w.access ?? []].flat()) tags.push(["a", listing, "", "access"]);
-  if (w.byInvitation) tags.push(["by-invitation"]);
-  tags.push(["alt", `Spatial world listing: ${w.title}`]);
-  return { kind: WORLD_KIND, created_at: w.createdAt ?? nowSeconds(), tags, content: w.description ?? "" };
+function parsePosition(text2) {
+  const parts = (text2 ?? "").trim().split(/\s+/).map(Number);
+  if (parts.length !== 3 || parts.some((n) => !Number.isFinite(n) || Math.abs(n) > LAYOUT_LIMITS.reach)) return null;
+  return parts;
 }
-function single(c, tags, name, required) {
-  const found = tags.filter((t) => t[0] === name);
-  if (found.length === 0) {
-    if (required) c.error("missing_tag", `tags.${name}`, `Required tag "${name}" is missing.`);
-    return void 0;
-  }
-  if (found.length > 1) c.error("duplicate_tag", `tags.${name}`, `Tag "${name}" must appear once, found ${found.length}.`);
-  const v = found[0][1];
-  if (v === void 0 || v === "") {
-    c.error("empty_tag", `tags.${name}`, `Tag "${name}" has no value.`);
-    return void 0;
-  }
-  return v;
+function portalTarget(arg) {
+  if (!arg) return null;
+  const c = parseCoordinate(arg);
+  if (c) return c.kind === WORLD_KIND ? { coordinate: arg, pubkey: c.pubkey, d: c.identifier } : null;
+  const chk = checkDestination(arg);
+  return chk.ok ? { url: chk.value.url } : null;
 }
-function enumValues(c, tags, name, allowed) {
-  const out = [];
-  for (const t of getTags({ tags }, name)) {
-    const v = t[1];
-    if (!v) continue;
-    if (!allowed.includes(v)) c.warn("unknown_value", `tags.${name}`, `Unknown ${name} "${v}" (ignored by clients that don't know it).`);
-    if (!out.includes(v)) out.push(v);
-  }
-  return out;
-}
-function parseWorldEvent(input, opts = {}) {
+function parseLayoutEvent(input) {
   const c = new Collector();
-  if (typeof input !== "object" || input === null) {
-    c.error("not_an_event", "", "Expected a Nostr event object.");
-    return c.result(null);
+  if (!isPlainObject(input) || !Array.isArray(input.tags)) {
+    c.error("invalid_event", "", "A layout must be an event object with tags.");
+    return c.result(void 0);
   }
-  const e = input;
-  if (e.kind !== WORLD_KIND) c.error("wrong_kind", "kind", `Expected kind ${WORLD_KIND}, got ${String(e.kind)}.`);
-  if (!Array.isArray(e.tags) || !e.tags.every((t) => Array.isArray(t) && t.every((x) => typeof x === "string"))) {
-    c.error("invalid_tags", "tags", "tags must be an array of string arrays.");
-    return c.result(null);
+  if (input.kind !== HOME_LAYOUT_KIND) c.error("wrong_kind", "kind", `A layout is kind ${HOME_LAYOUT_KIND}.`);
+  const tags = input.tags.filter((t) => Array.isArray(t) && t.every((v) => typeof v === "string"));
+  const event = { tags };
+  const d = getTagValue(event, "d");
+  if (!d) c.error("missing_tag", "tags.d", "A layout needs a `d` tag naming the place.");
+  if (c.errors.length > 0) return c.result(void 0);
+  const room = { ...DEFAULT_ROOM };
+  const roomTag = tags.find((t) => t[0] === "room");
+  if (roomTag) {
+    if (ROOM_TEMPLATES.includes(roomTag[1] ?? "")) room.template = roomTag[1];
+    else c.warn("unknown_value", "tags.room", `Unknown room template "${roomTag[1] ?? ""}"; using "${room.template}".`);
+    if (roomTag[2] && HEX_COLOR.test(roomTag[2])) room.color = roomTag[2];
+    if (roomTag[3] && HEX_COLOR.test(roomTag[3])) room.accent = roomTag[3];
   }
-  if (typeof e.content !== "string") c.error("invalid_content", "content", "content must be a string.");
-  if (!Number.isInteger(e.created_at)) c.error("invalid_created_at", "created_at", "created_at must be an integer.");
-  if (opts.requireSigned && !hasEventShape(input)) c.error("not_signed", "", "Expected a signed event with id, pubkey and sig.");
-  const pubkey = isHex64(e.pubkey) ? e.pubkey : void 0;
-  if (e.pubkey !== void 0 && !pubkey) c.error("invalid_pubkey", "pubkey", "pubkey must be 64 lowercase hex characters.");
-  const tags = e.tags;
-  const d = single(c, tags, "d", true);
-  if (d && d.length > LIMITS.maxIdLength) c.error("value_too_long", "tags.d", `d must be at most ${LIMITS.maxIdLength} characters.`);
-  const title = single(c, tags, "title", true);
-  if (title && title.length > LIMITS.maxTitleLength) c.warn("value_too_long", "tags.title", "title is unusually long.");
-  const url = single(c, tags, "r", true);
-  if (url && !isHttpsUrl(url)) c.error("url_not_https", "tags.r", "The entry URL (r) must be an https URL.");
-  single(c, tags, "alt", true);
-  const summary = single(c, tags, "summary", false);
-  let image;
-  const imageTags = getTags({ tags }, "image");
-  if (imageTags.length > 1) c.warn("duplicate_tag", "tags.image", "Only the first image tag is used.");
-  if (imageTags[0]?.[1]) {
-    if (isHttpsUrl(imageTags[0][1])) image = imageTags[0][2] ? { url: imageTags[0][1], dimensions: imageTags[0][2] } : { url: imageTags[0][1] };
-    else c.warn("url_not_https", "tags.image", "The preview image must be an https URL; ignored.");
-  }
-  const previews = [];
-  for (const t of getTags({ tags }, "preview")) {
-    const [, pUrl, pType, pHash, pDims] = t;
-    const drop = (code, message) => c.warn(code, "tags.preview", `${message} The preview is ignored.`);
-    if (!pUrl || !isHttpsUrl(pUrl)) {
-      drop("url_not_https", "A preview needs an https address.");
-      continue;
+  const items = [];
+  const published = /* @__PURE__ */ new Set();
+  tags.filter((t) => t[0] === "item").forEach((t, i) => {
+    const path = `tags.item[${i}]`;
+    if (items.length >= LAYOUT_LIMITS.placements) {
+      if (items.length === LAYOUT_LIMITS.placements && i === LAYOUT_LIMITS.placements) c.warn("too_many_items", path, `A layout holds at most ${LAYOUT_LIMITS.placements} placements; the rest were dropped.`);
+      return;
     }
-    if (!pType || !PREVIEW_TYPES.includes(pType)) {
-      drop("unknown_value", `Unknown preview type "${pType ?? ""}".`);
-      continue;
+    const type = t[1] ?? "";
+    const position = parsePosition(t[2]);
+    const rotation = Number(t[3] ?? "0");
+    if (!position || !Number.isFinite(rotation)) {
+      c.warn("item_position_invalid", path, "A placement needs a position in metres (`x y z`) and a rotation in degrees; it was dropped.");
+      return;
     }
-    if (!isHex64(pHash)) {
-      drop("preview_hash_missing", "A preview needs the SHA-256 of its file.");
-      continue;
-    }
-    const type = pType;
-    if (previews.some((p) => p.type === type)) {
-      drop("duplicate_tag", `Only the first ${type} preview is used.`);
-      continue;
-    }
-    const preview = { url: pUrl, type, sha256: pHash };
-    const dims = pDims ? /^(\d{1,5})x(\d{1,5})$/.exec(pDims) : null;
-    if (pDims && !dims) {
-      drop("preview_dimensions_invalid", "Preview dimensions must look like 4096x2048.");
-      continue;
-    }
-    if (dims) {
-      preview.width = Number(dims[1]);
-      preview.height = Number(dims[2]);
-      const max = PREVIEW_LIMITS[type];
-      if (preview.width > max.width || preview.height > max.height || preview.width === 0 || preview.height === 0) {
-        drop("preview_too_large", `A ${type} preview may be at most ${max.width}x${max.height}.`);
-        continue;
+    const args = t.slice(4);
+    const coordinate2 = parseCoordinate(type);
+    if (coordinate2) {
+      if (coordinate2.kind !== ITEM_KIND) {
+        c.warn("item_unknown", path, "A placement can name only an item definition; it was dropped.");
+        return;
       }
-      if (type === "pano" && preview.width !== preview.height * 2) {
-        drop("preview_not_panorama", "A pano preview must be twice as wide as it is tall.");
-        continue;
+      if (!published.has(type) && published.size >= LAYOUT_LIMITS.publishedItems) {
+        c.warn("too_many_items", path, `A layout uses at most ${LAYOUT_LIMITS.publishedItems} different published items; this one was dropped.`);
+        return;
       }
+      published.add(type);
+      items.push({ source: "published", type, position, rotation, args });
+      return;
     }
-    previews.push(preview);
-  }
-  const modes = enumValues(c, tags, "mode", MODES);
-  const capabilities = enumValues(c, tags, "capability", CAPABILITIES);
-  const inputs = enumValues(c, tags, "input", INPUTS);
-  const comfort = {};
-  for (const t of getTags({ tags }, "comfort")) {
-    const [, key, value] = t;
-    if (!key || !value) {
-      c.warn("malformed_tag", "tags.comfort", "comfort tags need a key and a value.");
-      continue;
+    if (!BUILTIN_ITEMS.includes(type)) {
+      c.warn("item_unknown", path, `"${type}" isn't in the built-in catalogue; it was dropped.`);
+      return;
     }
-    if (!(key in COMFORT)) {
-      c.warn("unknown_value", "tags.comfort", `Unknown comfort key "${key}".`);
-      continue;
+    if (type === "frame" && !(checkDestination(args[0] ?? "").ok && isHex64(args[1]))) {
+      c.warn("item_args_invalid", path, "A frame needs an https picture address and its SHA-256; it was dropped.");
+      return;
     }
-    const k = key;
-    if (comfort[k] !== void 0) {
-      c.error("duplicate_tag", `tags.comfort.${k}`, `comfort ${k} must appear once.`);
-      continue;
+    if (type === "portal" && !portalTarget(args[0])) {
+      c.warn("item_args_invalid", path, "A portal needs a world's coordinate or an https address; it was dropped.");
+      return;
     }
-    if (!COMFORT[k].includes(value)) c.warn("unknown_value", `tags.comfort.${k}`, `Unknown ${k} value "${value}".`);
-    comfort[k] = value;
-  }
-  const perf = single(c, tags, "perf", false);
-  if (perf && !PERF_TIERS.includes(perf)) c.warn("unknown_value", "tags.perf", `Unknown perf tier "${perf}".`);
-  const status = single(c, tags, "status", false) ?? "live";
-  if (!STATUSES.includes(status)) c.warn("unknown_value", "tags.status", `Unknown status "${status}".`);
-  const topics = [...new Set(getTags({ tags }, "t").map((t) => (t[1] ?? "").toLowerCase()).filter(Boolean))];
-  const namespaces = new Set(getTags({ tags }, "L").map((t) => t[1]));
-  const languages = [];
-  for (const t of getTags({ tags }, "l")) {
-    const [, value, ns] = t;
-    if (!value) continue;
-    if (!ns || !namespaces.has(ns)) c.warn("label_namespace_missing", "tags.l", `Label "${value}" has no matching L namespace tag (NIP-32).`);
-    if (ns === "ISO-639-1") languages.push(value);
-  }
-  const cw = getTags({ tags }, "content-warning")[0];
-  const contentWarning = cw ? cw[1] ?? "" : void 0;
-  let audience;
-  const said2 = getTags({ tags }, "audience")[0]?.[1];
-  if (said2 !== void 0) {
-    if (AUDIENCES.includes(said2)) audience = said2;
-    else c.warn("unknown_audience", "tags.audience", `Unknown audience "${said2}"; treated as not stated.`);
-  }
-  let category;
-  const kindOfPlace = getTags({ tags }, "category")[0]?.[1];
-  if (kindOfPlace !== void 0) {
-    if (CATEGORIES.includes(kindOfPlace)) category = kindOfPlace;
-    else c.warn("unknown_category", "tags.category", `Unknown category "${kindOfPlace}"; treated as not stated.`);
-  }
-  let items;
-  const carried = getTags({ tags }, "items")[0]?.[1];
-  if (carried !== void 0) {
-    if (ITEM_RULES.includes(carried)) items = carried;
-    else {
-      items = "none";
-      c.warn("unknown_items_rule", "tags.items", `Unknown rule for items "${carried}"; treated as none.`);
+    if (type === "note") {
+      if (!args[0]) {
+        c.warn("item_args_invalid", path, "A note needs some text; it was dropped.");
+        return;
+      }
+      if (args[0].length > LAYOUT_LIMITS.noteChars) args[0] = `${args[0].slice(0, LAYOUT_LIMITS.noteChars - 1)}\u2026`;
     }
-  }
-  if (audience === "adult" && contentWarning === void 0) c.warn("adult_without_warning", "tags.audience", "An adult world should also carry a content-warning, which other clients read.");
-  if (audience === "kids" && contentWarning !== void 0) c.warn("kids_with_warning", "tags.audience", "A world for kids carries a content warning. One of the two is wrong.");
-  const manifest = single(c, tags, "manifest", false);
-  if (manifest) {
-    if (!isHttpsUrl(manifest)) c.warn("url_not_https", "tags.manifest", "The manifest tag must be an https URL; ignored.");
-    else if (new URL(manifest).pathname !== WELL_KNOWN_PATH) {
-      c.warn("manifest_not_well_known", "tags.manifest", "Only a manifest at /.well-known/nswp.json can verify the publisher.");
-    }
-  }
-  const coCreators = [];
-  for (const t of getTags({ tags }, "p")) {
-    if (isHex64(t[1])) coCreators.push(t[1]);
-    else c.warn("invalid_pubkey", "tags.p", "Ignoring a p tag that is not a 64-character hex pubkey.");
-  }
-  const access = [];
-  for (const t of getTags({ tags }, "a")) {
-    if (t[3] !== "access") continue;
-    const listing = cleanListing(t[1]);
-    if (!listing) c.warn("invalid_coordinate", "tags.a", "Ignoring an access tag that is not a listing's coordinate (30078:<pubkey>:<name>).");
-    else if (pubkey && listingSeller(listing) !== pubkey) c.warn("access_not_own", "tags.a", "Ignoring an access listing that is sold by another key: a world is sold only by the key that announces it.");
-    else if (access.includes(listing)) continue;
-    else if (access.length >= ACCESS_MOST) c.warn("too_many_listings", "tags.a", `Only the first ${ACCESS_MOST} access listings are used.`);
-    else access.push(listing);
-  }
-  const invitation = getTags({ tags }, "by-invitation");
-  if (invitation.length > 1) c.warn("duplicate_tag", "tags.by-invitation", "by-invitation appears more than once.");
-  if (invitation.some((t) => t.length > 1)) c.warn("ignored_value", "tags.by-invitation", "by-invitation takes no value; what follows it is ignored.");
-  const world = {
-    d: d ?? "",
-    title: title ?? "",
-    url: url ? normalizeUrl(url) ?? url : "",
-    description: typeof e.content === "string" ? e.content : "",
-    previews,
-    modes,
-    capabilities,
-    comfort,
-    inputs,
-    topics,
-    languages,
-    status,
-    coCreators,
-    createdAt: Number.isInteger(e.created_at) ? e.created_at : 0
+    items.push({ source: "builtin", type, position, rotation, args });
+  });
+  const access = getTagValue(event, "access");
+  if (access !== void 0 && !LAYOUT_ACCESS.includes(access)) c.warn("unknown_value", "tags.access", `Unknown access rule "${access}".`);
+  const warning = tags.find((t) => t[0] === "content-warning");
+  const layout = {
+    d,
+    room,
+    items,
+    createdAt: typeof input.created_at === "number" ? input.created_at : 0
   };
-  if (pubkey) {
-    world.pubkey = pubkey;
-    if (d) world.coordinate = coordinate({ kind: WORLD_KIND, pubkey, identifier: d });
-  }
-  if (summary) world.summary = summary;
-  if (image) world.image = image;
-  if (perf) world.perf = perf;
-  if (contentWarning !== void 0) world.contentWarning = contentWarning;
-  if (audience) world.audience = audience;
-  if (category) world.category = category;
-  if (items) world.items = items;
-  if (manifest) world.manifest = manifest;
-  if (access.length) world.access = access;
-  if (invitation.length) world.byInvitation = true;
-  return c.result(world);
+  const title = getTagValue(event, "title");
+  if (title) layout.title = title;
+  if (access !== void 0 && LAYOUT_ACCESS.includes(access)) layout.access = access;
+  if (warning) layout.contentWarning = warning[1] ?? "";
+  if (isHex64(input.pubkey)) layout.pubkey = input.pubkey;
+  return c.result(layout);
 }
-function checkPreviewBytes(preview, bytes) {
-  const max = PREVIEW_LIMITS[preview.type].bytes;
-  if (bytes.length > max) return { ok: false, code: "preview_too_large", message: `The preview file is larger than ${max} bytes.` };
-  if (bytesToHex(sha256(bytes)) !== preview.sha256) return { ok: false, code: "preview_hash_mismatch", message: "The preview file doesn't match the hash in the announcement." };
-  return { ok: true };
-}
-function doorPictureOwed(world) {
-  const has = (type) => (world.previews ?? []).some((p) => p.type === type);
-  if (has("pano")) return null;
-  const onlyAPage = !!world.modes?.length && world.modes.every((m) => m === "2d");
-  if (onlyAPage) return has("flat") ? null : "flat";
-  return "pano";
-}
-function previewOnWorldOrigin(world, preview) {
-  try {
-    return new URL(preview.url).origin === new URL(world.url).origin;
-  } catch {
-    return true;
-  }
-}
-
-// packages/core/src/offers.ts
-var DOOR_OFFERS = ["headset", "people", "voice", "items", "saves", "records", "by-invitation", "paid"];
-var MORE_OFFERS = ["tips", "doors", "looks", "by-name", "home"];
-var OFFERS = [...DOOR_OFFERS, ...MORE_OFFERS];
-var NAMES = {
-  headset: "Headset",
-  people: "People",
-  voice: "Voice",
-  items: "Items",
-  saves: "Saves",
-  records: "Scores",
-  "by-invitation": "By invitation",
-  paid: "Paid",
-  tips: "Tips",
-  doors: "Doors",
-  looks: "Looks",
-  "by-name": "By name",
-  home: "Home"
-};
-var WORDS = {
-  headset: ["You can go in with a VR headset.", "It doesn't say it works in a VR headset."],
-  people: ["You can meet other people here.", "It doesn't say you can meet other people here."],
-  voice: ["You can talk with people here.", "It doesn't say you can talk with people here."],
-  saves: ["Your progress is kept for you here.", "It doesn't say it keeps your progress."],
-  "by-invitation": ["Only people its owner invited may go in.", "It doesn't say it is by invitation."],
-  paid: ["It costs money to go in.", "It doesn't say it costs anything to go in."],
-  tips: ["You can tip this place.", "It doesn't say it takes tips."],
-  doors: ["It has doors on to other places.", "It doesn't say it has doors on to other places."],
-  looks: ["People appear as they chose to look.", "It doesn't say how people appear."],
-  "by-name": ["You can go by your name here.", "It doesn't say you can go by your name here."],
-  home: ["It can be the place its owner starts.", "It doesn't say it can be a home."]
-};
-function worldOffers(world) {
-  const says = (capability) => world.capabilities.includes(capability);
-  const scores = says("scores");
-  const achievements = says("achievements");
-  const read = {
-    headset: line("headset", world.modes.includes("immersive-vr")),
-    people: line("people", says("rooms") || says("multiplayer")),
-    voice: line("voice", says("voice")),
-    // Its own tag, with three words. Only two of them are something to offer.
-    items: world.items === "play" ? [true, "The things you carry are part of the game here."] : world.items === "allowed" ? [true, "The things you carry work here."] : world.items === "none" ? [false, "The things you carry are put away here."] : [false, "It doesn't say whether the things you carry work here."],
-    saves: line("saves", says("saves")),
-    records: [
-      scores || achievements,
-      scores && achievements ? "It keeps scores, and marks what you achieve." : scores ? "It keeps scores." : achievements ? "It marks what you achieve." : "It doesn't say it keeps scores or marks what you achieve."
-    ],
-    // What costs money to go into names what is sold (the `access` tag). Saying it takes payments is not that.
-    // Only a listing counts: a list with nothing in it, or nothing in it that is a listing, is a free world.
-    // Its announcement says so outright: the tag, and nothing else. A world's manifest saying it is not a door's word.
-    "by-invitation": line("by-invitation", world.byInvitation === true),
-    paid: line("paid", cleanAccess(world.access).length > 0),
-    tips: line("tips", says("tips")),
-    doors: line("doors", says("spatial-portals")),
-    looks: line("looks", says("avatars")),
-    "by-name": line("by-name", says("entry-assertion")),
-    home: line("home", says("home"))
-  };
-  const onDoor = new Set(DOOR_OFFERS);
-  return OFFERS.map((id2) => ({ id: id2, on: read[id2][0], name: NAMES[id2], words: read[id2][1], onDoor: onDoor.has(id2) }));
-}
-function line(id2, on) {
-  return [on, WORDS[id2][on ? 0 : 1]];
+function checkPictureBytes(expectedSha256, bytes) {
+  return bytes.length <= LAYOUT_LIMITS.pictureBytes && bytesToHex(sha256(bytes)) === expectedSha256;
 }
 
 // packages/core/src/chat.ts
@@ -4991,6 +4776,552 @@ function tallyWords(tally) {
   return tally.count ? `${tally.average.toFixed(1)} of ${RATING_LIMITS.most}, from ${tally.count}` : "";
 }
 
+// packages/core/src/bag.ts
+var BAG_KIND = 37308;
+var BAG_D = "bag";
+var BAG_LIMITS = {
+  /** No more than this many items are read from a bag. */
+  items: 200
+};
+var NAME = /^[a-z0-9][a-z0-9-]{0,63}$/;
+function itemCoordinate(input) {
+  if (typeof input !== "string" || input.length > 200) return "";
+  const [kind, maker, ...rest] = input.split(":");
+  const d = rest.join(":");
+  return kind === String(ITEM_KIND) && isHex64(maker) && NAME.test(d) ? `${ITEM_KIND}:${maker}:${d}` : "";
+}
+function bagIn(event) {
+  if (!event || !Array.isArray(event.tags)) return [];
+  const seen = /* @__PURE__ */ new Set();
+  for (const t of event.tags) {
+    if (!Array.isArray(t) || t[0] !== "a") continue;
+    const item = itemCoordinate(t[1]);
+    if (item && seen.size < BAG_LIMITS.items) seen.add(item);
+  }
+  return [...seen];
+}
+function newestBag(events, pubkey) {
+  return events.filter((e) => e.kind === BAG_KIND && e.pubkey === pubkey && Array.isArray(e.tags) && e.tags.some((t) => t[0] === "d" && t[1] === BAG_D)).sort((a, b) => b.created_at - a.created_at || (a.id < b.id ? -1 : 1))[0] ?? null;
+}
+function bagTints(event) {
+  const out = {};
+  if (!event || !Array.isArray(event.tags)) return out;
+  const has = new Set(bagIn(event));
+  for (const t of event.tags) {
+    if (!Array.isArray(t) || t[0] !== "tint") continue;
+    const item = itemCoordinate(t[1]);
+    if (!item || !has.has(item) || out[item]) continue;
+    const tints = {};
+    for (const word of t.slice(2, 6)) {
+      const [slot, color] = typeof word === "string" ? word.split("=") : [];
+      if (slot && /^[a-z][a-z0-9-]{0,23}$/.test(slot) && /^#[0-9a-f]{6}$/.test(color ?? "")) tints[slot] = color;
+    }
+    out[item] = tints;
+  }
+  return out;
+}
+function tintBag(newest, change) {
+  if (!newest || newest.kind !== BAG_KIND || !Array.isArray(newest.tags)) return null;
+  const item = itemCoordinate(change.item);
+  if (!item || !bagIn(newest).includes(item)) return null;
+  const words = Object.entries(change.tints ?? {}).filter(([slot, color]) => /^[a-z][a-z0-9-]{0,23}$/.test(slot) && /^#[0-9a-f]{6}$/.test(color)).slice(0, 4).map(([slot, color]) => `${slot}=${color}`);
+  const was = bagTints(newest)[item] ?? {};
+  if (JSON.stringify(Object.entries(was).map(([s, c]) => `${s}=${c}`)) === JSON.stringify(words)) return null;
+  const kept = newest.tags.filter((t) => Array.isArray(t) && t.every((x) => typeof x === "string") && !SITE_MARKS.includes(t[0] ?? "") && t[0] !== "d" && t[0] !== "alt" && !(t[0] === "tint" && itemCoordinate(t[1]) === item)).map((t) => [...t]);
+  return {
+    kind: BAG_KIND,
+    created_at: Math.max(Math.floor(change.now), newest.created_at + 1),
+    tags: [["d", BAG_D], ...kept, ...words.length ? [["tint", item, ...words]] : [], ["alt", "A bag: the items this person has"]],
+    content: ""
+  };
+}
+function changeBag(newest, change) {
+  if (newest && (newest.kind !== BAG_KIND || !Array.isArray(newest.tags))) return null;
+  if (!newest && !change.fromNothing) return null;
+  const add = itemCoordinate(change.add);
+  const remove = itemCoordinate(change.remove);
+  if (add === "" === (remove === "")) return null;
+  const which = add || remove;
+  const had = newest ? newest.tags.filter((t) => Array.isArray(t) && t.every((x) => typeof x === "string") && !SITE_MARKS.includes(t[0] ?? "") && t[0] !== "d" && t[0] !== "alt") : [];
+  const names = (t) => t[0] === "a" && itemCoordinate(t[1]) === which;
+  const has = had.some(names);
+  if (add ? has : !has) return null;
+  if (add && bagIn({ tags: had }).length >= BAG_LIMITS.items) return null;
+  const kept = add ? [...had.map((t) => [...t]), ["a", add, ...change.relay ? [change.relay] : []]] : had.filter((t) => !names(t) && !(t[0] === "tint" && itemCoordinate(t[1]) === which)).map((t) => [...t]);
+  return {
+    kind: BAG_KIND,
+    created_at: Math.max(Math.floor(change.now), newest ? newest.created_at + 1 : 0),
+    tags: [["d", BAG_D], ...kept, ["alt", "A bag: the items this person has"]],
+    content: ""
+  };
+}
+var BAG_ADD_REFUSALS = ["full", "unread", "item", "slow"];
+var ITEMS_OFFERED_MOST = 60;
+function isBagAdded(event, o) {
+  const item = itemCoordinate(o.item);
+  if (!o.pubkey || !item || !verifyEvent(event) || event.pubkey !== o.pubkey || event.kind !== BAG_KIND) return false;
+  if (!event.tags.some((t) => t[0] === "d" && t[1] === BAG_D)) return false;
+  return bagIn(event).includes(item);
+}
+function offeredItem(input) {
+  if (typeof input !== "string") return "";
+  const item = itemCoordinate(input);
+  if (item) return item;
+  if (!input.startsWith("naddr1") || input.length > 1e3) return "";
+  try {
+    const a = decodeNaddr(input);
+    return a.kind === ITEM_KIND && itemCoordinate(`${a.kind}:${a.pubkey}:${a.identifier}`) ? input : "";
+  } catch {
+    return "";
+  }
+}
+function offeredCoordinate(entry) {
+  const item = itemCoordinate(entry);
+  if (item) return item;
+  try {
+    const a = decodeNaddr(entry);
+    return itemCoordinate(`${a.kind}:${a.pubkey}:${a.identifier}`);
+  } catch {
+    return "";
+  }
+}
+function itemsOffered(manifest) {
+  const list = manifest && typeof manifest === "object" ? manifest.items_offered ?? manifest.itemsOffered : void 0;
+  if (!Array.isArray(list)) return [];
+  const out = [];
+  const seen = /* @__PURE__ */ new Set();
+  for (const entry of list.slice(0, ITEMS_OFFERED_MOST)) {
+    const e = offeredItem(entry);
+    const c = e ? offeredCoordinate(e) : "";
+    if (!c || seen.has(c)) continue;
+    seen.add(c);
+    out.push(e);
+  }
+  return out;
+}
+
+// packages/core/src/item-lists.ts
+var ITEMS_LISTED_MOST = 64;
+var ITEM_REFUSED_WORDS = "Not allowed here";
+var entryOf = (input) => {
+  if (typeof input !== "string") return "";
+  if (/^[0-9a-f]{64}$/.test(input)) return input;
+  if (!/^37303:[0-9a-f]{64}:/.test(input)) return "";
+  const item = itemCoordinate(input);
+  return item && item === input ? item : "";
+};
+function cleanItemLists(world) {
+  const lists = {};
+  let skipped = 0;
+  let over = 0;
+  const said2 = world && typeof world === "object" ? world : {};
+  for (const key of ["items_only", "items_refused"]) {
+    if (said2[key] === void 0) continue;
+    const raw = Array.isArray(said2[key]) ? said2[key] : [];
+    if (!Array.isArray(said2[key])) skipped++;
+    over += Math.max(0, raw.length - ITEMS_LISTED_MOST);
+    const out = [];
+    for (const entry of raw.slice(0, ITEMS_LISTED_MOST)) {
+      const e = entryOf(entry);
+      if (!e) skipped++;
+      else if (!out.includes(e)) out.push(e);
+    }
+    lists[key] = out;
+  }
+  return { lists, skipped, over };
+}
+function itemAllowed(world, item) {
+  const said2 = world && typeof world === "object" ? world : {};
+  if (cleanItemsRule(said2.items) === "none") return false;
+  const coordinate2 = typeof item === "string" ? itemCoordinate(item) : item && isHex64(item.maker) ? itemCoordinate(`${ITEM_KIND}:${item.maker}:${item.d}`) : "";
+  if (!coordinate2) return false;
+  const maker = coordinate2.split(":")[1];
+  const { lists } = cleanItemLists(world);
+  const names = (list) => list.includes(coordinate2) || list.includes(maker);
+  if (lists.items_refused && names(lists.items_refused)) return false;
+  if (lists.items_only && !names(lists.items_only)) return false;
+  return true;
+}
+function itemsWords(rule) {
+  const world = rule && typeof rule === "object" ? rule : { items: rule };
+  const r = cleanItemsRule(world.items);
+  if (r === "play") return "Items are part of play here";
+  if (r === "none") return "No items here";
+  const { lists } = cleanItemLists(world);
+  return lists.items_only !== void 0 || (lists.items_refused?.length ?? 0) > 0 ? "Only some items here" : null;
+}
+function itemListsIssue(input) {
+  const said2 = input ?? {};
+  for (const key of ["items_only", "items_refused"]) {
+    const list = said2[key];
+    if (list === void 0) continue;
+    if (!Array.isArray(list)) return `"${key}" must be a list of items' coordinates (37303:<maker>:<name>) and makers' keys (64 lowercase hex).`;
+    if (list.length > ITEMS_LISTED_MOST) return `"${key}" names ${list.length}; a world's list of items may name at most ${ITEMS_LISTED_MOST}. A maker's key names all of their items at once.`;
+  }
+  const { skipped } = cleanItemLists(said2);
+  if (skipped) return `${skipped} entr${skipped === 1 ? "y" : "ies"} in "items_only" or "items_refused" ${skipped === 1 ? "isn't" : "aren't"} an item's coordinate (37303:<maker>:<name>) or a maker's key (64 lowercase hex).`;
+  const refused = itemsOffered(said2).filter((entry) => !itemAllowed(said2, offeredCoordinate(entry)));
+  if (refused.length) return `it offers ${refused.join(", ")} in "items_offered", which its own "items" rule or lists refuse. A world can't offer what it refuses.`;
+  return null;
+}
+
+// packages/core/src/world.ts
+function audienceOf(w) {
+  if (w.audience === "adult") return "adult";
+  if (w.audience) return w.audience;
+  return w.contentWarning !== void 0 ? "adult" : "unrated";
+}
+function buildWorldEvent(w) {
+  const tags = [
+    ["d", w.d],
+    ["title", w.title]
+  ];
+  if (w.summary) tags.push(["summary", w.summary]);
+  tags.push(["r", w.url]);
+  if (w.image) tags.push(w.image.dimensions ? ["image", w.image.url, w.image.dimensions] : ["image", w.image.url]);
+  for (const p of w.previews ?? []) {
+    tags.push(p.width && p.height ? ["preview", p.url, p.type, p.sha256, `${p.width}x${p.height}`] : ["preview", p.url, p.type, p.sha256]);
+  }
+  for (const m of w.modes ?? []) tags.push(["mode", m]);
+  for (const c of w.capabilities ?? []) tags.push(["capability", c]);
+  for (const key of ["locomotion", "intensity", "seated"]) {
+    const v = w.comfort?.[key];
+    if (v) tags.push(["comfort", key, v]);
+  }
+  for (const i of w.inputs ?? []) tags.push(["input", i]);
+  if (w.perf) tags.push(["perf", w.perf]);
+  for (const t of w.topics ?? []) tags.push(["t", t.toLowerCase()]);
+  if (w.languages?.length) {
+    tags.push(["L", "ISO-639-1"]);
+    for (const l of w.languages) tags.push(["l", l, "ISO-639-1"]);
+  }
+  const warning = w.contentWarning ?? (w.audience === "adult" ? "adult" : void 0);
+  if (warning !== void 0) tags.push(warning === true ? ["content-warning"] : ["content-warning", warning]);
+  if (w.audience) tags.push(["audience", w.audience]);
+  if (w.category) tags.push(["category", w.category]);
+  if (w.items) tags.push(["items", w.items]);
+  for (const e of w.items_only ?? []) tags.push(["items-only", e]);
+  for (const e of w.items_refused ?? []) tags.push(["items-refused", e]);
+  if (w.status) tags.push(["status", w.status]);
+  if (w.manifest) tags.push(["manifest", w.manifest]);
+  for (const p of w.coCreators ?? []) tags.push(["p", p, "", "co-creator"]);
+  for (const listing of [w.access ?? []].flat()) tags.push(["a", listing, "", "access"]);
+  if (w.byInvitation) tags.push(["by-invitation"]);
+  tags.push(["alt", `Spatial world listing: ${w.title}`]);
+  return { kind: WORLD_KIND, created_at: w.createdAt ?? nowSeconds(), tags, content: w.description ?? "" };
+}
+function single(c, tags, name, required) {
+  const found = tags.filter((t) => t[0] === name);
+  if (found.length === 0) {
+    if (required) c.error("missing_tag", `tags.${name}`, `Required tag "${name}" is missing.`);
+    return void 0;
+  }
+  if (found.length > 1) c.error("duplicate_tag", `tags.${name}`, `Tag "${name}" must appear once, found ${found.length}.`);
+  const v = found[0][1];
+  if (v === void 0 || v === "") {
+    c.error("empty_tag", `tags.${name}`, `Tag "${name}" has no value.`);
+    return void 0;
+  }
+  return v;
+}
+function enumValues(c, tags, name, allowed) {
+  const out = [];
+  for (const t of getTags({ tags }, name)) {
+    const v = t[1];
+    if (!v) continue;
+    if (!allowed.includes(v)) c.warn("unknown_value", `tags.${name}`, `Unknown ${name} "${v}" (ignored by clients that don't know it).`);
+    if (!out.includes(v)) out.push(v);
+  }
+  return out;
+}
+function parseWorldEvent(input, opts = {}) {
+  const c = new Collector();
+  if (typeof input !== "object" || input === null) {
+    c.error("not_an_event", "", "Expected a Nostr event object.");
+    return c.result(null);
+  }
+  const e = input;
+  if (e.kind !== WORLD_KIND) c.error("wrong_kind", "kind", `Expected kind ${WORLD_KIND}, got ${String(e.kind)}.`);
+  if (!Array.isArray(e.tags) || !e.tags.every((t) => Array.isArray(t) && t.every((x) => typeof x === "string"))) {
+    c.error("invalid_tags", "tags", "tags must be an array of string arrays.");
+    return c.result(null);
+  }
+  if (typeof e.content !== "string") c.error("invalid_content", "content", "content must be a string.");
+  if (!Number.isInteger(e.created_at)) c.error("invalid_created_at", "created_at", "created_at must be an integer.");
+  if (opts.requireSigned && !hasEventShape(input)) c.error("not_signed", "", "Expected a signed event with id, pubkey and sig.");
+  const pubkey = isHex64(e.pubkey) ? e.pubkey : void 0;
+  if (e.pubkey !== void 0 && !pubkey) c.error("invalid_pubkey", "pubkey", "pubkey must be 64 lowercase hex characters.");
+  const tags = e.tags;
+  const d = single(c, tags, "d", true);
+  if (d && d.length > LIMITS.maxIdLength) c.error("value_too_long", "tags.d", `d must be at most ${LIMITS.maxIdLength} characters.`);
+  const title = single(c, tags, "title", true);
+  if (title && title.length > LIMITS.maxTitleLength) c.warn("value_too_long", "tags.title", "title is unusually long.");
+  const url = single(c, tags, "r", true);
+  if (url && !isHttpsUrl(url)) c.error("url_not_https", "tags.r", "The entry URL (r) must be an https URL.");
+  single(c, tags, "alt", true);
+  const summary = single(c, tags, "summary", false);
+  let image;
+  const imageTags = getTags({ tags }, "image");
+  if (imageTags.length > 1) c.warn("duplicate_tag", "tags.image", "Only the first image tag is used.");
+  if (imageTags[0]?.[1]) {
+    if (isHttpsUrl(imageTags[0][1])) image = imageTags[0][2] ? { url: imageTags[0][1], dimensions: imageTags[0][2] } : { url: imageTags[0][1] };
+    else c.warn("url_not_https", "tags.image", "The preview image must be an https URL; ignored.");
+  }
+  const previews = [];
+  for (const t of getTags({ tags }, "preview")) {
+    const [, pUrl, pType, pHash, pDims] = t;
+    const drop = (code, message) => c.warn(code, "tags.preview", `${message} The preview is ignored.`);
+    if (!pUrl || !isHttpsUrl(pUrl)) {
+      drop("url_not_https", "A preview needs an https address.");
+      continue;
+    }
+    if (!pType || !PREVIEW_TYPES.includes(pType)) {
+      drop("unknown_value", `Unknown preview type "${pType ?? ""}".`);
+      continue;
+    }
+    if (!isHex64(pHash)) {
+      drop("preview_hash_missing", "A preview needs the SHA-256 of its file.");
+      continue;
+    }
+    const type = pType;
+    if (previews.some((p) => p.type === type)) {
+      drop("duplicate_tag", `Only the first ${type} preview is used.`);
+      continue;
+    }
+    const preview = { url: pUrl, type, sha256: pHash };
+    const dims = pDims ? /^(\d{1,5})x(\d{1,5})$/.exec(pDims) : null;
+    if (pDims && !dims) {
+      drop("preview_dimensions_invalid", "Preview dimensions must look like 4096x2048.");
+      continue;
+    }
+    if (dims) {
+      preview.width = Number(dims[1]);
+      preview.height = Number(dims[2]);
+      const max = PREVIEW_LIMITS[type];
+      if (preview.width > max.width || preview.height > max.height || preview.width === 0 || preview.height === 0) {
+        drop("preview_too_large", `A ${type} preview may be at most ${max.width}x${max.height}.`);
+        continue;
+      }
+      if (type === "pano" && preview.width !== preview.height * 2) {
+        drop("preview_not_panorama", "A pano preview must be twice as wide as it is tall.");
+        continue;
+      }
+    }
+    previews.push(preview);
+  }
+  const modes = enumValues(c, tags, "mode", MODES);
+  const capabilities = enumValues(c, tags, "capability", CAPABILITIES);
+  const inputs = enumValues(c, tags, "input", INPUTS);
+  const comfort = {};
+  for (const t of getTags({ tags }, "comfort")) {
+    const [, key, value] = t;
+    if (!key || !value) {
+      c.warn("malformed_tag", "tags.comfort", "comfort tags need a key and a value.");
+      continue;
+    }
+    if (!(key in COMFORT)) {
+      c.warn("unknown_value", "tags.comfort", `Unknown comfort key "${key}".`);
+      continue;
+    }
+    const k = key;
+    if (comfort[k] !== void 0) {
+      c.error("duplicate_tag", `tags.comfort.${k}`, `comfort ${k} must appear once.`);
+      continue;
+    }
+    if (!COMFORT[k].includes(value)) c.warn("unknown_value", `tags.comfort.${k}`, `Unknown ${k} value "${value}".`);
+    comfort[k] = value;
+  }
+  const perf = single(c, tags, "perf", false);
+  if (perf && !PERF_TIERS.includes(perf)) c.warn("unknown_value", "tags.perf", `Unknown perf tier "${perf}".`);
+  const status = single(c, tags, "status", false) ?? "live";
+  if (!STATUSES.includes(status)) c.warn("unknown_value", "tags.status", `Unknown status "${status}".`);
+  const topics = [...new Set(getTags({ tags }, "t").map((t) => (t[1] ?? "").toLowerCase()).filter(Boolean))];
+  const namespaces = new Set(getTags({ tags }, "L").map((t) => t[1]));
+  const languages = [];
+  for (const t of getTags({ tags }, "l")) {
+    const [, value, ns] = t;
+    if (!value) continue;
+    if (!ns || !namespaces.has(ns)) c.warn("label_namespace_missing", "tags.l", `Label "${value}" has no matching L namespace tag (NIP-32).`);
+    if (ns === "ISO-639-1") languages.push(value);
+  }
+  const cw = getTags({ tags }, "content-warning")[0];
+  const contentWarning = cw ? cw[1] ?? "" : void 0;
+  let audience;
+  const said2 = getTags({ tags }, "audience")[0]?.[1];
+  if (said2 !== void 0) {
+    if (AUDIENCES.includes(said2)) audience = said2;
+    else c.warn("unknown_audience", "tags.audience", `Unknown audience "${said2}"; treated as not stated.`);
+  }
+  let category;
+  const kindOfPlace = getTags({ tags }, "category")[0]?.[1];
+  if (kindOfPlace !== void 0) {
+    if (CATEGORIES.includes(kindOfPlace)) category = kindOfPlace;
+    else c.warn("unknown_category", "tags.category", `Unknown category "${kindOfPlace}"; treated as not stated.`);
+  }
+  let items;
+  const carried = getTags({ tags }, "items")[0]?.[1];
+  if (carried !== void 0) {
+    if (ITEM_RULES.includes(carried)) items = carried;
+    else {
+      items = "none";
+      c.warn("unknown_items_rule", "tags.items", `Unknown rule for items "${carried}"; treated as none.`);
+    }
+  }
+  const listed = {};
+  for (const [tag, key] of [["items-only", "items_only"], ["items-refused", "items_refused"]]) {
+    const said3 = getTags({ tags }, tag);
+    if (said3.length) listed[key] = said3.map((t) => t[1] ?? "");
+  }
+  const itemLists = cleanItemLists(listed);
+  if (itemLists.skipped) c.warn("items_list_entry_skipped", "tags.items-only", `${itemLists.skipped} entr${itemLists.skipped === 1 ? "y" : "ies"} in its lists of items ${itemLists.skipped === 1 ? "isn't" : "aren't"} an item's coordinate or a maker's key; skipped.`);
+  if (itemLists.over) c.warn("items_list_too_long", "tags.items-only", `Its lists of items name more than ${ITEMS_LISTED_MOST} each; the ${itemLists.over} past that are left out.`);
+  if (audience === "adult" && contentWarning === void 0) c.warn("adult_without_warning", "tags.audience", "An adult world should also carry a content-warning, which other clients read.");
+  if (audience === "kids" && contentWarning !== void 0) c.warn("kids_with_warning", "tags.audience", "A world for kids carries a content warning. One of the two is wrong.");
+  const manifest = single(c, tags, "manifest", false);
+  if (manifest) {
+    if (!isHttpsUrl(manifest)) c.warn("url_not_https", "tags.manifest", "The manifest tag must be an https URL; ignored.");
+    else if (new URL(manifest).pathname !== WELL_KNOWN_PATH) {
+      c.warn("manifest_not_well_known", "tags.manifest", "Only a manifest at /.well-known/nswp.json can verify the publisher.");
+    }
+  }
+  const coCreators = [];
+  for (const t of getTags({ tags }, "p")) {
+    if (isHex64(t[1])) coCreators.push(t[1]);
+    else c.warn("invalid_pubkey", "tags.p", "Ignoring a p tag that is not a 64-character hex pubkey.");
+  }
+  const access = [];
+  for (const t of getTags({ tags }, "a")) {
+    if (t[3] !== "access") continue;
+    const listing = cleanListing(t[1]);
+    if (!listing) c.warn("invalid_coordinate", "tags.a", "Ignoring an access tag that is not a listing's coordinate (30078:<pubkey>:<name>).");
+    else if (pubkey && listingSeller(listing) !== pubkey) c.warn("access_not_own", "tags.a", "Ignoring an access listing that is sold by another key: a world is sold only by the key that announces it.");
+    else if (access.includes(listing)) continue;
+    else if (access.length >= ACCESS_MOST) c.warn("too_many_listings", "tags.a", `Only the first ${ACCESS_MOST} access listings are used.`);
+    else access.push(listing);
+  }
+  const invitation = getTags({ tags }, "by-invitation");
+  if (invitation.length > 1) c.warn("duplicate_tag", "tags.by-invitation", "by-invitation appears more than once.");
+  if (invitation.some((t) => t.length > 1)) c.warn("ignored_value", "tags.by-invitation", "by-invitation takes no value; what follows it is ignored.");
+  const world = {
+    d: d ?? "",
+    title: title ?? "",
+    url: url ? normalizeUrl(url) ?? url : "",
+    description: typeof e.content === "string" ? e.content : "",
+    previews,
+    modes,
+    capabilities,
+    comfort,
+    inputs,
+    topics,
+    languages,
+    status,
+    coCreators,
+    createdAt: Number.isInteger(e.created_at) ? e.created_at : 0
+  };
+  if (pubkey) {
+    world.pubkey = pubkey;
+    if (d) world.coordinate = coordinate({ kind: WORLD_KIND, pubkey, identifier: d });
+  }
+  if (summary) world.summary = summary;
+  if (image) world.image = image;
+  if (perf) world.perf = perf;
+  if (contentWarning !== void 0) world.contentWarning = contentWarning;
+  if (audience) world.audience = audience;
+  if (category) world.category = category;
+  if (items) world.items = items;
+  if (itemLists.lists.items_only) world.items_only = itemLists.lists.items_only;
+  if (itemLists.lists.items_refused) world.items_refused = itemLists.lists.items_refused;
+  if (manifest) world.manifest = manifest;
+  if (access.length) world.access = access;
+  if (invitation.length) world.byInvitation = true;
+  return c.result(world);
+}
+function checkPreviewBytes(preview, bytes) {
+  const max = PREVIEW_LIMITS[preview.type].bytes;
+  if (bytes.length > max) return { ok: false, code: "preview_too_large", message: `The preview file is larger than ${max} bytes.` };
+  if (bytesToHex(sha256(bytes)) !== preview.sha256) return { ok: false, code: "preview_hash_mismatch", message: "The preview file doesn't match the hash in the announcement." };
+  return { ok: true };
+}
+function doorPictureOwed(world) {
+  const has = (type) => (world.previews ?? []).some((p) => p.type === type);
+  if (has("pano")) return null;
+  const onlyAPage = !!world.modes?.length && world.modes.every((m) => m === "2d");
+  if (onlyAPage) return has("flat") ? null : "flat";
+  return "pano";
+}
+function previewOnWorldOrigin(world, preview) {
+  try {
+    return new URL(preview.url).origin === new URL(world.url).origin;
+  } catch {
+    return true;
+  }
+}
+
+// packages/core/src/offers.ts
+var DOOR_OFFERS = ["headset", "people", "voice", "items", "saves", "records", "by-invitation", "paid"];
+var MORE_OFFERS = ["tips", "doors", "looks", "by-name", "home"];
+var OFFERS = [...DOOR_OFFERS, ...MORE_OFFERS];
+var NAMES = {
+  headset: "Headset",
+  people: "People",
+  voice: "Voice",
+  items: "Items",
+  saves: "Saves",
+  records: "Scores",
+  "by-invitation": "By invitation",
+  paid: "Paid",
+  tips: "Tips",
+  doors: "Doors",
+  looks: "Looks",
+  "by-name": "By name",
+  home: "Home"
+};
+var WORDS = {
+  headset: ["You can go in with a VR headset.", "It doesn't say it works in a VR headset."],
+  people: ["You can meet other people here.", "It doesn't say you can meet other people here."],
+  voice: ["You can talk with people here.", "It doesn't say you can talk with people here."],
+  saves: ["Your progress is kept for you here.", "It doesn't say it keeps your progress."],
+  "by-invitation": ["Only people its owner invited may go in.", "It doesn't say it is by invitation."],
+  paid: ["It costs money to go in.", "It doesn't say it costs anything to go in."],
+  tips: ["You can tip this place.", "It doesn't say it takes tips."],
+  doors: ["It has doors on to other places.", "It doesn't say it has doors on to other places."],
+  looks: ["People appear as they chose to look.", "It doesn't say how people appear."],
+  "by-name": ["You can go by your name here.", "It doesn't say you can go by your name here."],
+  home: ["It can be the place its owner starts.", "It doesn't say it can be a home."]
+};
+function worldOffers(world) {
+  const says = (capability) => world.capabilities.includes(capability);
+  const scores = says("scores");
+  const achievements = says("achievements");
+  const read = {
+    headset: line("headset", world.modes.includes("immersive-vr")),
+    people: line("people", says("rooms") || says("multiplayer")),
+    voice: line("voice", says("voice")),
+    // Its own tag, with three words. Only two of them are something to offer.
+    items: world.items === "play" ? [true, "The things you carry are part of the game here."] : world.items === "allowed" ? [true, "The things you carry work here."] : world.items === "none" ? [false, "The things you carry are put away here."] : [false, "It doesn't say whether the things you carry work here."],
+    saves: line("saves", says("saves")),
+    records: [
+      scores || achievements,
+      scores && achievements ? "It keeps scores, and marks what you achieve." : scores ? "It keeps scores." : achievements ? "It marks what you achieve." : "It doesn't say it keeps scores or marks what you achieve."
+    ],
+    // What costs money to go into names what is sold (the `access` tag). Saying it takes payments is not that.
+    // Only a listing counts: a list with nothing in it, or nothing in it that is a listing, is a free world.
+    // Its announcement says so outright: the tag, and nothing else. A world's manifest saying it is not a door's word.
+    "by-invitation": line("by-invitation", world.byInvitation === true),
+    paid: line("paid", cleanAccess(world.access).length > 0),
+    tips: line("tips", says("tips")),
+    doors: line("doors", says("spatial-portals")),
+    looks: line("looks", says("avatars")),
+    "by-name": line("by-name", says("entry-assertion")),
+    home: line("home", says("home"))
+  };
+  const onDoor = new Set(DOOR_OFFERS);
+  return OFFERS.map((id2) => ({ id: id2, on: read[id2][0], name: NAMES[id2], words: read[id2][1], onDoor: onDoor.has(id2) }));
+}
+function line(id2, on) {
+  return [on, WORDS[id2][on ? 0 : 1]];
+}
+
 // packages/core/src/owner-lists.ts
 var LIST_KIND = 30078;
 var LIST_NAMESPACE = "nswp";
@@ -5125,264 +5456,6 @@ function isOwnerListAsked(signed, o) {
   const want = changeOwnerList(o.list, { subject: o.subject, change: o.change, key: o.key, now: signed.created_at, ...o.namespace ? { namespace: o.namespace } : {} });
   if (!want || want.created_at !== signed.created_at) return false;
   return JSON.stringify(signed.tags.filter((t) => !NOT_READ.includes(t[0] ?? ""))) === JSON.stringify(want.tags);
-}
-
-// packages/core/src/layout.ts
-var HOME_LAYOUT_KIND = 37302;
-var ITEM_KIND = 37303;
-var ROOM_TEMPLATES = ["hall", "open"];
-var BUILTIN_ITEMS = ["frame", "portal", "note", "plant", "lamp", "bench", "table", "plinth"];
-var LAYOUT_ACCESS = ["open", "invite", "list", "follows", "ticket"];
-var LAYOUT_LIMITS = {
-  placements: 64,
-  publishedItems: 16,
-  /** Furthest a placement may be from the home's origin, in metres. */
-  reach: 50,
-  noteChars: 280,
-  /** A picture in a frame (spec §10.1). */
-  pictureBytes: 1024 * 1024
-};
-var DEFAULT_ROOM = { template: "hall", color: "#101217", accent: "#3fc584" };
-var HEX_COLOR = /^#[0-9a-fA-F]{6}$/;
-var num2 = (n) => String(Math.round(n * 1e3) / 1e3);
-function buildLayoutEvent(l) {
-  const room = { ...DEFAULT_ROOM, ...l.room };
-  const tags = [["d", l.d]];
-  if (l.title) tags.push(["title", l.title]);
-  tags.push(["room", room.template, room.color, room.accent]);
-  for (const item of l.items ?? []) {
-    tags.push(["item", item.type, item.position.map(num2).join(" "), num2(item.rotation ?? 0), ...item.args ?? []]);
-  }
-  if (l.access) tags.push(["access", l.access]);
-  if (l.contentWarning !== void 0) tags.push(["content-warning", l.contentWarning]);
-  tags.push(["alt", `Home layout${l.title ? `: ${l.title}` : ""}`]);
-  return { kind: HOME_LAYOUT_KIND, created_at: l.createdAt ?? Math.floor(Date.now() / 1e3), tags, content: "" };
-}
-function parsePosition(text2) {
-  const parts = (text2 ?? "").trim().split(/\s+/).map(Number);
-  if (parts.length !== 3 || parts.some((n) => !Number.isFinite(n) || Math.abs(n) > LAYOUT_LIMITS.reach)) return null;
-  return parts;
-}
-function portalTarget(arg) {
-  if (!arg) return null;
-  const c = parseCoordinate(arg);
-  if (c) return c.kind === WORLD_KIND ? { coordinate: arg, pubkey: c.pubkey, d: c.identifier } : null;
-  const chk = checkDestination(arg);
-  return chk.ok ? { url: chk.value.url } : null;
-}
-function parseLayoutEvent(input) {
-  const c = new Collector();
-  if (!isPlainObject(input) || !Array.isArray(input.tags)) {
-    c.error("invalid_event", "", "A layout must be an event object with tags.");
-    return c.result(void 0);
-  }
-  if (input.kind !== HOME_LAYOUT_KIND) c.error("wrong_kind", "kind", `A layout is kind ${HOME_LAYOUT_KIND}.`);
-  const tags = input.tags.filter((t) => Array.isArray(t) && t.every((v) => typeof v === "string"));
-  const event = { tags };
-  const d = getTagValue(event, "d");
-  if (!d) c.error("missing_tag", "tags.d", "A layout needs a `d` tag naming the place.");
-  if (c.errors.length > 0) return c.result(void 0);
-  const room = { ...DEFAULT_ROOM };
-  const roomTag = tags.find((t) => t[0] === "room");
-  if (roomTag) {
-    if (ROOM_TEMPLATES.includes(roomTag[1] ?? "")) room.template = roomTag[1];
-    else c.warn("unknown_value", "tags.room", `Unknown room template "${roomTag[1] ?? ""}"; using "${room.template}".`);
-    if (roomTag[2] && HEX_COLOR.test(roomTag[2])) room.color = roomTag[2];
-    if (roomTag[3] && HEX_COLOR.test(roomTag[3])) room.accent = roomTag[3];
-  }
-  const items = [];
-  const published = /* @__PURE__ */ new Set();
-  tags.filter((t) => t[0] === "item").forEach((t, i) => {
-    const path = `tags.item[${i}]`;
-    if (items.length >= LAYOUT_LIMITS.placements) {
-      if (items.length === LAYOUT_LIMITS.placements && i === LAYOUT_LIMITS.placements) c.warn("too_many_items", path, `A layout holds at most ${LAYOUT_LIMITS.placements} placements; the rest were dropped.`);
-      return;
-    }
-    const type = t[1] ?? "";
-    const position = parsePosition(t[2]);
-    const rotation = Number(t[3] ?? "0");
-    if (!position || !Number.isFinite(rotation)) {
-      c.warn("item_position_invalid", path, "A placement needs a position in metres (`x y z`) and a rotation in degrees; it was dropped.");
-      return;
-    }
-    const args = t.slice(4);
-    const coordinate2 = parseCoordinate(type);
-    if (coordinate2) {
-      if (coordinate2.kind !== ITEM_KIND) {
-        c.warn("item_unknown", path, "A placement can name only an item definition; it was dropped.");
-        return;
-      }
-      if (!published.has(type) && published.size >= LAYOUT_LIMITS.publishedItems) {
-        c.warn("too_many_items", path, `A layout uses at most ${LAYOUT_LIMITS.publishedItems} different published items; this one was dropped.`);
-        return;
-      }
-      published.add(type);
-      items.push({ source: "published", type, position, rotation, args });
-      return;
-    }
-    if (!BUILTIN_ITEMS.includes(type)) {
-      c.warn("item_unknown", path, `"${type}" isn't in the built-in catalogue; it was dropped.`);
-      return;
-    }
-    if (type === "frame" && !(checkDestination(args[0] ?? "").ok && isHex64(args[1]))) {
-      c.warn("item_args_invalid", path, "A frame needs an https picture address and its SHA-256; it was dropped.");
-      return;
-    }
-    if (type === "portal" && !portalTarget(args[0])) {
-      c.warn("item_args_invalid", path, "A portal needs a world's coordinate or an https address; it was dropped.");
-      return;
-    }
-    if (type === "note") {
-      if (!args[0]) {
-        c.warn("item_args_invalid", path, "A note needs some text; it was dropped.");
-        return;
-      }
-      if (args[0].length > LAYOUT_LIMITS.noteChars) args[0] = `${args[0].slice(0, LAYOUT_LIMITS.noteChars - 1)}\u2026`;
-    }
-    items.push({ source: "builtin", type, position, rotation, args });
-  });
-  const access = getTagValue(event, "access");
-  if (access !== void 0 && !LAYOUT_ACCESS.includes(access)) c.warn("unknown_value", "tags.access", `Unknown access rule "${access}".`);
-  const warning = tags.find((t) => t[0] === "content-warning");
-  const layout = {
-    d,
-    room,
-    items,
-    createdAt: typeof input.created_at === "number" ? input.created_at : 0
-  };
-  const title = getTagValue(event, "title");
-  if (title) layout.title = title;
-  if (access !== void 0 && LAYOUT_ACCESS.includes(access)) layout.access = access;
-  if (warning) layout.contentWarning = warning[1] ?? "";
-  if (isHex64(input.pubkey)) layout.pubkey = input.pubkey;
-  return c.result(layout);
-}
-function checkPictureBytes(expectedSha256, bytes) {
-  return bytes.length <= LAYOUT_LIMITS.pictureBytes && bytesToHex(sha256(bytes)) === expectedSha256;
-}
-
-// packages/core/src/bag.ts
-var BAG_KIND = 37308;
-var BAG_D = "bag";
-var BAG_LIMITS = {
-  /** No more than this many items are read from a bag. */
-  items: 200
-};
-var NAME = /^[a-z0-9][a-z0-9-]{0,63}$/;
-function itemCoordinate(input) {
-  if (typeof input !== "string" || input.length > 200) return "";
-  const [kind, maker, ...rest] = input.split(":");
-  const d = rest.join(":");
-  return kind === String(ITEM_KIND) && isHex64(maker) && NAME.test(d) ? `${ITEM_KIND}:${maker}:${d}` : "";
-}
-function bagIn(event) {
-  if (!event || !Array.isArray(event.tags)) return [];
-  const seen = /* @__PURE__ */ new Set();
-  for (const t of event.tags) {
-    if (!Array.isArray(t) || t[0] !== "a") continue;
-    const item = itemCoordinate(t[1]);
-    if (item && seen.size < BAG_LIMITS.items) seen.add(item);
-  }
-  return [...seen];
-}
-function newestBag(events, pubkey) {
-  return events.filter((e) => e.kind === BAG_KIND && e.pubkey === pubkey && Array.isArray(e.tags) && e.tags.some((t) => t[0] === "d" && t[1] === BAG_D)).sort((a, b) => b.created_at - a.created_at || (a.id < b.id ? -1 : 1))[0] ?? null;
-}
-function bagTints(event) {
-  const out = {};
-  if (!event || !Array.isArray(event.tags)) return out;
-  const has = new Set(bagIn(event));
-  for (const t of event.tags) {
-    if (!Array.isArray(t) || t[0] !== "tint") continue;
-    const item = itemCoordinate(t[1]);
-    if (!item || !has.has(item) || out[item]) continue;
-    const tints = {};
-    for (const word of t.slice(2, 6)) {
-      const [slot, color] = typeof word === "string" ? word.split("=") : [];
-      if (slot && /^[a-z][a-z0-9-]{0,23}$/.test(slot) && /^#[0-9a-f]{6}$/.test(color ?? "")) tints[slot] = color;
-    }
-    out[item] = tints;
-  }
-  return out;
-}
-function tintBag(newest, change) {
-  if (!newest || newest.kind !== BAG_KIND || !Array.isArray(newest.tags)) return null;
-  const item = itemCoordinate(change.item);
-  if (!item || !bagIn(newest).includes(item)) return null;
-  const words = Object.entries(change.tints ?? {}).filter(([slot, color]) => /^[a-z][a-z0-9-]{0,23}$/.test(slot) && /^#[0-9a-f]{6}$/.test(color)).slice(0, 4).map(([slot, color]) => `${slot}=${color}`);
-  const was = bagTints(newest)[item] ?? {};
-  if (JSON.stringify(Object.entries(was).map(([s, c]) => `${s}=${c}`)) === JSON.stringify(words)) return null;
-  const kept = newest.tags.filter((t) => Array.isArray(t) && t.every((x) => typeof x === "string") && !SITE_MARKS.includes(t[0] ?? "") && t[0] !== "d" && t[0] !== "alt" && !(t[0] === "tint" && itemCoordinate(t[1]) === item)).map((t) => [...t]);
-  return {
-    kind: BAG_KIND,
-    created_at: Math.max(Math.floor(change.now), newest.created_at + 1),
-    tags: [["d", BAG_D], ...kept, ...words.length ? [["tint", item, ...words]] : [], ["alt", "A bag: the items this person has"]],
-    content: ""
-  };
-}
-function changeBag(newest, change) {
-  if (newest && (newest.kind !== BAG_KIND || !Array.isArray(newest.tags))) return null;
-  if (!newest && !change.fromNothing) return null;
-  const add = itemCoordinate(change.add);
-  const remove = itemCoordinate(change.remove);
-  if (add === "" === (remove === "")) return null;
-  const which = add || remove;
-  const had = newest ? newest.tags.filter((t) => Array.isArray(t) && t.every((x) => typeof x === "string") && !SITE_MARKS.includes(t[0] ?? "") && t[0] !== "d" && t[0] !== "alt") : [];
-  const names = (t) => t[0] === "a" && itemCoordinate(t[1]) === which;
-  const has = had.some(names);
-  if (add ? has : !has) return null;
-  if (add && bagIn({ tags: had }).length >= BAG_LIMITS.items) return null;
-  const kept = add ? [...had.map((t) => [...t]), ["a", add, ...change.relay ? [change.relay] : []]] : had.filter((t) => !names(t) && !(t[0] === "tint" && itemCoordinate(t[1]) === which)).map((t) => [...t]);
-  return {
-    kind: BAG_KIND,
-    created_at: Math.max(Math.floor(change.now), newest ? newest.created_at + 1 : 0),
-    tags: [["d", BAG_D], ...kept, ["alt", "A bag: the items this person has"]],
-    content: ""
-  };
-}
-var BAG_ADD_REFUSALS = ["full", "unread", "item", "slow"];
-var ITEMS_OFFERED_MOST = 60;
-function isBagAdded(event, o) {
-  const item = itemCoordinate(o.item);
-  if (!o.pubkey || !item || !verifyEvent(event) || event.pubkey !== o.pubkey || event.kind !== BAG_KIND) return false;
-  if (!event.tags.some((t) => t[0] === "d" && t[1] === BAG_D)) return false;
-  return bagIn(event).includes(item);
-}
-function offeredItem(input) {
-  if (typeof input !== "string") return "";
-  const item = itemCoordinate(input);
-  if (item) return item;
-  if (!input.startsWith("naddr1") || input.length > 1e3) return "";
-  try {
-    const a = decodeNaddr(input);
-    return a.kind === ITEM_KIND && itemCoordinate(`${a.kind}:${a.pubkey}:${a.identifier}`) ? input : "";
-  } catch {
-    return "";
-  }
-}
-function offeredCoordinate(entry) {
-  const item = itemCoordinate(entry);
-  if (item) return item;
-  try {
-    const a = decodeNaddr(entry);
-    return itemCoordinate(`${a.kind}:${a.pubkey}:${a.identifier}`);
-  } catch {
-    return "";
-  }
-}
-function itemsOffered(manifest) {
-  const list = manifest && typeof manifest === "object" ? manifest.items_offered ?? manifest.itemsOffered : void 0;
-  if (!Array.isArray(list)) return [];
-  const out = [];
-  const seen = /* @__PURE__ */ new Set();
-  for (const entry of list.slice(0, ITEMS_OFFERED_MOST)) {
-    const e = offeredItem(entry);
-    const c = e ? offeredCoordinate(e) : "";
-    if (!c || seen.has(c)) continue;
-    seen.add(c);
-    out.push(e);
-  }
-  return out;
 }
 
 // packages/core/src/manifest.ts
@@ -10578,6 +10651,7 @@ export {
   HOME_LAYOUT_KIND,
   INPUTS,
   INVOICE_LIMIT,
+  ITEMS_LISTED_MOST,
   ITEMS_OFFERED_MOST,
   ITEM_ASKS,
   ITEM_BEHAVIORS,
@@ -10590,6 +10664,7 @@ export {
   ITEM_KIND,
   ITEM_LIMITS,
   ITEM_MOMENTS,
+  ITEM_REFUSED_WORDS,
   ITEM_RULES,
   KEEPERS_MOST,
   KIT_VERSION,
@@ -10773,6 +10848,7 @@ export {
   cleanFileUrl,
   cleanHands,
   cleanInvoice,
+  cleanItemLists,
   cleanItemsRule,
   cleanKeys,
   cleanLightningAddress,
@@ -10867,9 +10943,11 @@ export {
   isSealAsked,
   isWhatWasAsked,
   isWssUrl,
+  itemAllowed,
   itemBox,
   itemBoxCsp,
   itemCoordinate,
+  itemListsIssue,
   itemsOffered,
   itemsWords,
   kitAge,
