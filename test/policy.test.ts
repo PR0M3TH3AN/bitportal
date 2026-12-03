@@ -36,6 +36,8 @@ describe("this site's own settings", () => {
     expect(INSTANCE.allowAdult).toBe(false);
     expect(INSTANCE.allowListOnly).toBe(false);
     expect(INSTANCE.operators.length).toBeGreaterThan(0);
+    // The owner's official key alone (2026-12-02); his personal key is no longer an operator.
+    expect(INSTANCE.operators).toEqual(["546f9f791aba0984777051d93605b66e87ce0dc88fb0053fbe8475eec19aa00c"]);
     for (const k of INSTANCE.operators) expect(k).toMatch(/^[0-9a-f]{64}$/);
   });
 });
