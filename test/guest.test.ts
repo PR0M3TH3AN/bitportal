@@ -231,7 +231,8 @@ describe("a guest's first bag, with the starter items in it (the kit's bag.start
   });
   it("is started in the room when a guest is first known there, with the starter set", async () => {
     const room = await read("src/walk/main.ts");
-    expect(room).toContain("startBag = (guest) => void startGuestBag({ bag: carried.bag, guest, items: STARTER_ITEMS, say: (text) => controls.say(text) }).then(() => baggingTab.refresh());");
+    // The starter set, less anything this copy's operators refuse (src/shared/access.ts, itemsRefused).
+    expect(room).toContain("startBag = (guest) => void startGuestBag({ bag: carried.bag, guest, items: STARTER_ITEMS.filter((item) => itemAllowed(operatorItemLists(), item)), say: (text) => controls.say(text) }).then(() => baggingTab.refresh());");
     expect(room).toContain("      startBag(guest);");
   });
 });

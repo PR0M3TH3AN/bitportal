@@ -19,10 +19,14 @@
  * - **Each thing is shown as itself**, drawn from its own checked model: by a small page this one frames unseen
  *   while the Bag is open (bag-pictures.ts), since this page loads no renderer. By its first letters until its
  *   picture comes, and where it can't be drawn.
+ * - **What this copy refuses** (the operators' item lists, src/shared/access.ts) is dimmed with "Not allowed here",
+ *   stays in the bag, and is never handed through to the world below.
  * - **It can't be changed here, for now.** Putting things in and taking them out stays at home, in the room. The
  *   bag is made with no hand to sign a change, and that is the one thing to give it when that is built.
  */
 import { addBagControls, createBag, createItemStore, mayHold, scriptAllowed, type Bagging, type ItemPreviews } from "nswp-sdk/bag";
+import { ITEM_REFUSED_WORDS, itemAllowed } from "@nswp/core";
+import { keptItemsRefused } from "../shared/access-lists.js";
 import type { MenuBelow } from "nswp-sdk/menu";
 import type { Controls } from "nswp-sdk/ui";
 
@@ -54,9 +58,13 @@ export function addShellBag(o: ShellBagOptions): Bagging {
   const items = createItemStore({ relays: o.relays, viewer: me });
   /** The script the visitor was last told about: a second press on the same item is their yes to it. */
   const asked = { sha: "" };
+  // What this copy refuses (src/shared/access.ts): dimmed in the bag with "Not allowed here", and never handed through
+  // to the place below. It stays in the bag. The place's own lists are its own to apply, as it is asked to hold.
+  const operatorItemLists = () => ({ items_refused: keptItemsRefused() });
   const bagging = addBagControls(o.controls, {
     bag,
     items,
+    itemLists: operatorItemLists,
     // Each thing drawn as itself where its picture has come; by its first letters where it hasn't, or can't.
     previews: o.previews ?? null,
     me,
@@ -65,6 +73,7 @@ export function addShellBag(o: ShellBagOptions): Bagging {
     holding: () => o.below.world?.state.holding ?? "",
     hold: async (item, tints) => {
       if (!item) return (await o.below.hold("")) ? { ok: true, said: "Put away." } : { ok: false, said: "This place still has it in your hand." };
+      if (!itemAllowed(operatorItemLists(), item)) return { ok: false, said: ITEM_REFUSED_WORDS };
       const described = items.known(item) ?? (await items.describe(item));
       const may = mayHold(described, { rule: rule(), scripts: true, asked });
       if (!may.ok) return may;

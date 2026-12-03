@@ -1,4 +1,4 @@
-/* BitFeed 0.4.0: type declarations for bitfeed-access.js (@bitfeed/access). MIT license. */
+/* BitFeed 0.5.0: type declarations for bitfeed-access.js (@bitfeed/access). MIT license. */
 import * as __external0 from "./bitfeed.js";
 
 declare namespace __lists {
@@ -47,6 +47,10 @@ declare namespace __lists {
   export const CURATION_SET_KIND = 30004;
   /** An NSWP world, the only entry a curation set of worlds holds by default. */
   export const WORLD_KIND = 37300;
+  /** An NSWP item (NSWP-17), the entries of an item namespace's lists. */
+  export const ITEM_KIND = 37303;
+  /** The longest name an address list's entry may carry, in JavaScript string length (BitGate's WORLD_COORDINATE and ITEM_COORDINATE). */
+  export const LIST_NAME_CHARS = 128;
   export const LIST_LIMITS: Readonly<{
       /** How far ahead of the reader's clock a copy may be dated, in seconds. */
       ahead: 600;
@@ -105,6 +109,15 @@ declare namespace __lists {
    * control character, colons allowed. Null for anything else.
    */
   export function cleanCoordinate(value: unknown): string | null;
+  /**
+   * An address list's entry of one kind, as BitGate reads its world and item
+   * lists (`WORLD_COORDINATE`, `ITEM_COORDINATE`): exactly `<kind>:<64
+   * lowercase hex>:<name>`, the name 1 to 128 characters with no control
+   * character, kept exactly. A coordinate of another kind (an item on the world
+   * list, a listing), a longer name, or anything else is null: skipped and
+   * counted.
+   */
+  export function coordinateOfKind(kind: number): (value: unknown) => string | null;
   /** Why a list's chosen copy could not be read. */
   export type ListRefusal = "tag_mismatch" | "invalid";
   /** One list as resolved from what relays gave. */
@@ -312,8 +325,20 @@ declare namespace __snapshot {
        * any other, so it stands until a newer verified copy replaces it (NSWP-08).
        */
       curationSets?: readonly string[];
-      /** The kind of address a curation set lists. Default 37300 (an NSWP world). */
+      /**
+       * The kind of address the namespace's address lists and the curation sets
+       * hold. Default 37300 (an NSWP world). Entries of any other kind are
+       * skipped and counted: an item on the world list blocks nothing (item
+       * blocks belong on the item lists).
+       */
       addressKind?: number;
+      /**
+       * The namespace of the item lists (BitGate's `bitportal.items`): items
+       * allowed and blocked (`address-allow` / `address-deny`, items of kind
+       * 37303 only) and item makers allowed and blocked (`user-allow` /
+       * `user-deny`). Leave out to read none.
+       */
+      itemNamespace?: string;
       /** The application's NIP-01 signature check. Required; there is no unverified mode. */
       verify: Verify;
       /** The reader's clock, unix seconds. Required, so the snapshot is reproducible. */
@@ -367,6 +392,17 @@ declare namespace __snapshot {
       words: {
           deny: string[];
       };
+      /**
+       * The item lists (`itemNamespace`): items allowed and blocked, by
+       * coordinate, and makers whose items are allowed and blocked, by key, sorted.
+       * Empty when no item namespace was read.
+       */
+      items: {
+          allow: string[];
+          deny: string[];
+          makersAllow: string[];
+          makersDeny: string[];
+      };
       /** One status per operator per list, so the page can say what was read and what wasn't. */
       lists: ListStatus[];
       /** `sha256:` and the hex sha256 of the canonical JSON (RFC 8785) of everything above, as core's `hashObject` gives it. */
@@ -408,6 +444,7 @@ declare namespace __snapshot {
       namespace: string;
       allowList?: string;
       curationSets?: readonly string[];
+      itemNamespace?: string;
   }): Array<{
       kinds: number[];
       authors: string[];
@@ -472,11 +509,17 @@ declare namespace __filter {
   }): AccessKeys;
   /**
    * `access.lists`: in this order,
-   * 1. A blocked world, person, hashtag or word is left out. An operator's own
-   *    things are never blocked by a people or an address list: not the
-   *    operator's key, and not a coordinate the operator authored.
+   * 1. A blocked world, person, hashtag or word is left out, and an item on
+   *    items-blocked or by a maker on item-makers-blocked (or on the people
+   *    block list). An operator's own things are never blocked by a people or
+   *    an address list, items included: not the operator's key, and not a
+   *    coordinate the operator authored.
    * 2. With `params.allowOnly`, only what an allow list names passes: the world
    *    itself or its author. An operator's own things always pass.
+   *    Items (coordinates of kind 37303) answer to the item lists instead:
+   *    with `params.curatedItems`, only an item on items-allowed, or one whose
+   *    maker is on item-makers-allowed, passes (an operator's own items pass
+   *    as allowed). `allowOnly` does not apply to items.
    * 3. With `params.topicsOnly`, only what carries a hashtag on a `topic-allow`
    *    list passes (BitGate's "strict feed"). An unreadable or missing
    *    `topic-allow` list allows nothing, as every allow list.
@@ -551,6 +594,7 @@ declare namespace __index {
   export import ACCESS_SCOPES = __lists.ACCESS_SCOPES;
   export import CURATION_SET_KIND = __lists.CURATION_SET_KIND;
   export import GOVERNANCE_KIND = __lists.GOVERNANCE_KIND;
+  export import ITEM_KIND = __lists.ITEM_KIND;
   export import LIST_LIMITS = __lists.LIST_LIMITS;
   export import TERM_MAX_LENGTH = __lists.TERM_MAX_LENGTH;
   export import TERM_SCOPES = __lists.TERM_SCOPES;
@@ -616,6 +660,13 @@ declare namespace __index {
        * "strict feed"). Default false.
        */
       topicsOnly?: boolean;
+      /**
+       * Items are curated: an item (kind 37303) passes only if it is on
+       * items-allowed or its maker on item-makers-allowed (BitGate's
+       * `item-shown-curated`). Default false: items show unless blocked.
+       * `allowOnly` never applies to items.
+       */
+      curatedItems?: boolean;
       /** Candidate fields holding hashtags. Default `["topics", "hashtags"]`. */
       topics?: string[];
       /** Candidate text fields words are matched in, each on its own. Default `["title", "summary", "description", "content"]`. */
@@ -659,6 +710,7 @@ export import DEFAULT_PEOPLE_FIELDS = __index.DEFAULT_PEOPLE_FIELDS;
 export import DEFAULT_TEXT_FIELDS = __index.DEFAULT_TEXT_FIELDS;
 export import DEFAULT_TOPIC_FIELDS = __index.DEFAULT_TOPIC_FIELDS;
 export import GOVERNANCE_KIND = __index.GOVERNANCE_KIND;
+export import ITEM_KIND = __index.ITEM_KIND;
 export import LIST_LIMITS = __index.LIST_LIMITS;
 export import ListName = __index.ListName;
 export import ListRefusal = __index.ListRefusal;

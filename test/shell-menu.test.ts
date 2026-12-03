@@ -495,7 +495,8 @@ describe("the Bag in the shell's menu, over a world", () => {
 
   it("is the kit's own Bag and item store, with no hand to change it, and its things shown without the renderer", async () => {
     const bag = await read("src/shell/bag.ts");
-    expect([...bag.matchAll(/^import .* from "([^"]+)";$/gm)].map((m) => m[1]).sort()).toEqual(["nswp-sdk/bag", "nswp-sdk/menu", "nswp-sdk/ui"]);
+    // No renderer: the kit's bag, menu and controls, the core's item rule, and the operators' lists as read (no engine).
+    expect([...bag.matchAll(/^import .* from "([^"]+)";$/gm)].map((m) => m[1]).sort()).toEqual(["../shared/access-lists.js", "@nswp/core", "nswp-sdk/bag", "nswp-sdk/menu", "nswp-sdk/ui"]);
     expect(bag).toContain("const bag = createBag({ me, relays: o.relays, hand: null });");
     expect(bag).toContain("const items = createItemStore({ relays: o.relays, viewer: me });");
     // Each thing's picture is handed in by the menu (bag-pictures.ts: drawn by a page framed unseen); with none

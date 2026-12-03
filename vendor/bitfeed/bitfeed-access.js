@@ -1,4 +1,4 @@
-/* BitFeed 0.4.0: @bitfeed/access, single-file browser build. MIT license.
+/* BitFeed 0.5.0: @bitfeed/access, single-file browser build. MIT license.
  * Imports the engine from ./bitfeed.js, which must sit beside it.
  * https://github.com/PR0M3TH3AN/bitfeed */
 
@@ -9,6 +9,8 @@ import { providers } from "./bitfeed.js";
 var GOVERNANCE_KIND = 30078;
 var CURATION_SET_KIND = 30004;
 var WORLD_KIND = 37300;
+var ITEM_KIND = 37303;
+var LIST_NAME_CHARS = 128;
 var LIST_LIMITS = Object.freeze({
   /** How far ahead of the reader's clock a copy may be dated, in seconds. */
   ahead: 600,
@@ -91,6 +93,17 @@ function cleanCoordinate(value) {
     return null;
   }
   return `${kind}:${match[2]}:${name}`;
+}
+function coordinateOfKind(kind) {
+  const prefix = `${kind}:`;
+  return (value) => {
+    if (typeof value !== "string" || !value.startsWith(prefix)) return null;
+    const key = value.slice(prefix.length, prefix.length + 64);
+    const name = value.slice(prefix.length + 65);
+    if (!HEX64.test(key) || value[prefix.length + 64] !== ":") return null;
+    if (name.length < 1 || name.length > LIST_NAME_CHARS || /[\u0000-\u001f\u007f]/.test(name)) return null;
+    return value;
+  };
 }
 function candidatesFor(events, q) {
   const candidates = [];
@@ -340,7 +353,11 @@ function accessOf(context) {
   const topicAllow = optionalList(snapshot.topics?.allow);
   const topicDeny = optionalList(snapshot.topics?.deny);
   const wordDeny = optionalList(snapshot.words?.deny);
-  if (snapshot.v !== 1 || !isStringArray(snapshot.operators) || !isStringArray(snapshot.people?.allow) || !isStringArray(snapshot.people?.deny) || !isStringArray(snapshot.addresses?.allow) || !isStringArray(snapshot.addresses?.deny) || topicAllow === null || topicDeny === null || wordDeny === null) {
+  const itemAllow = optionalList(snapshot.items?.allow);
+  const itemDeny = optionalList(snapshot.items?.deny);
+  const makerAllow = optionalList(snapshot.items?.makersAllow);
+  const makerDeny = optionalList(snapshot.items?.makersDeny);
+  if (snapshot.v !== 1 || !isStringArray(snapshot.operators) || !isStringArray(snapshot.people?.allow) || !isStringArray(snapshot.people?.deny) || !isStringArray(snapshot.addresses?.allow) || !isStringArray(snapshot.addresses?.deny) || topicAllow === null || topicDeny === null || wordDeny === null || itemAllow === null || itemDeny === null || makerAllow === null || makerDeny === null) {
     throw new Error("context.access is not an access snapshot (v1)");
   }
   const sets = {
@@ -352,7 +369,11 @@ function accessOf(context) {
     topicAllow: new Set(topicAllow),
     topicDeny: new Set(topicDeny),
     words: wordDeny.map(wordMatcher),
-    events: /* @__PURE__ */ new Set()
+    events: /* @__PURE__ */ new Set(),
+    itemAllow: new Set(itemAllow),
+    itemDeny: new Set(itemDeny),
+    makerAllow: new Set(makerAllow),
+    makerDeny: new Set(makerDeny)
   };
   prepared.set(snapshot, sets);
   return sets;
@@ -374,7 +395,11 @@ function mutesOf(context) {
     topicAllow: /* @__PURE__ */ new Set(),
     topicDeny: new Set(snapshot.topics),
     words: snapshot.words.map(wordMatcher),
-    events: new Set(snapshot.events)
+    events: new Set(snapshot.events),
+    itemAllow: /* @__PURE__ */ new Set(),
+    itemDeny: /* @__PURE__ */ new Set(),
+    makerAllow: /* @__PURE__ */ new Set(),
+    makerDeny: /* @__PURE__ */ new Set()
   };
   prepared.set(snapshot, sets);
   return sets;
@@ -388,9 +413,20 @@ var accessListsFilter = {
     const byOperator = (address) => sets.operators.has(address.split(":")[1]);
     if (keys.addresses.some((address) => sets.addressDeny.has(address) && !byOperator(address))) return false;
     if (keys.people.some((person) => sets.peopleDeny.has(person) && !sets.operators.has(person))) return false;
+    const items = keys.addresses.filter((address) => address.startsWith(`${ITEM_KIND}:`));
+    const isItem = items.length > 0;
+    if (isItem) {
+      if (items.some((item) => sets.itemDeny.has(item) && !byOperator(item))) return false;
+      if (keys.people.some((person) => sets.makerDeny.has(person) && !sets.operators.has(person))) return false;
+    }
     if (keys.topics.some((topic) => sets.topicDeny.has(topic))) return false;
     if (anyWord(sets.words, keys.texts)) return false;
-    if (params.allowOnly === true) {
+    if (isItem) {
+      if (params.curatedItems === true) {
+        const allowed = items.some((item) => sets.itemAllow.has(item)) || keys.people.some((person) => sets.makerAllow.has(person) || sets.operators.has(person));
+        if (!allowed) return false;
+      }
+    } else if (params.allowOnly === true) {
       const allowed = keys.addresses.some((address) => sets.addressAllow.has(address)) || keys.people.some((person) => sets.peopleAllow.has(person) || sets.operators.has(person));
       if (!allowed) return false;
     }
@@ -413,6 +449,7 @@ var accessMutesFilter = {
 
 // ../access/src/snapshot.ts
 import { hashObject } from "./bitfeed.js";
+var ITEM_SCOPES = ["address-allow", "address-deny", "user-allow", "user-deny"];
 var MAX_OPERATORS = 4;
 var sorted = (values) => [...new Set(values)].sort();
 function parseListCoordinate(coordinate) {
@@ -458,6 +495,9 @@ function resolveAccess(options) {
   if (!isNamespace(options.namespace)) {
     throw new TypeError(`Not a list namespace: ${JSON.stringify(options.namespace)}`);
   }
+  if (options.itemNamespace !== void 0 && (!isNamespace(options.itemNamespace) || options.itemNamespace === options.namespace)) {
+    throw new TypeError(`Not an item namespace (and not the main one): ${JSON.stringify(options.itemNamespace)}`);
+  }
   const operators = sorted(options.operators ?? []);
   if (operators.length < 1 || operators.length > MAX_OPERATORS || !operators.every(isHex64)) {
     throw new TypeError(`operators must be 1 to ${MAX_OPERATORS} keys, each 64 lowercase hex`);
@@ -479,10 +519,13 @@ function resolveAccess(options) {
   const addresses = { allow: /* @__PURE__ */ new Set(), deny: /* @__PURE__ */ new Set() };
   const topics = { allow: /* @__PURE__ */ new Set(), deny: /* @__PURE__ */ new Set() };
   const words = { deny: /* @__PURE__ */ new Set() };
+  const items = { allow: /* @__PURE__ */ new Set(), deny: /* @__PURE__ */ new Set(), makersAllow: /* @__PURE__ */ new Set(), makersDeny: /* @__PURE__ */ new Set() };
   const lists = [];
+  const worldEntry = coordinateOfKind(options.addressKind ?? WORLD_KIND);
+  const itemEntry = coordinateOfKind(ITEM_KIND);
   for (const signer of operators) {
     for (const scope of ACCESS_SCOPES) {
-      const result = resolveGovernanceList(events, { namespace, scope, signer, verify, now });
+      const result = resolveGovernanceList(events, { namespace, scope, signer, verify, now, cleanAddress: worldEntry });
       lists.push(statusOf(scope, signer, governanceD(namespace, scope), result));
       if (!result.ok) continue;
       const target = {
@@ -507,6 +550,15 @@ function resolveAccess(options) {
       lists.push(statusOf("curation-set", signer, options.allowList, result));
       if (result.ok) for (const entry of result.entries) addresses.allow.add(entry);
     }
+    if (options.itemNamespace !== void 0) {
+      for (const scope of ITEM_SCOPES) {
+        const result = resolveGovernanceList(events, { namespace: options.itemNamespace, scope, signer, verify, now, cleanAddress: itemEntry });
+        lists.push(statusOf(scope, signer, governanceD(options.itemNamespace, scope), result));
+        if (!result.ok) continue;
+        const target = { "address-allow": items.allow, "address-deny": items.deny, "user-allow": items.makersAllow, "user-deny": items.makersDeny }[scope];
+        for (const entry of result.entries) target.add(entry);
+      }
+    }
   }
   const read = new Set(options.allowList !== void 0 ? operators.map((key) => `${key}:${options.allowList}`) : []);
   for (const { signer, d } of curationSets) {
@@ -524,6 +576,12 @@ function resolveAccess(options) {
     addresses: { allow: sorted(addresses.allow), deny: sorted(addresses.deny) },
     topics: { allow: sorted(topics.allow), deny: sorted(topics.deny) },
     words: { deny: sorted(words.deny) },
+    items: {
+      allow: sorted(items.allow),
+      deny: sorted(items.deny),
+      makersAllow: sorted(items.makersAllow),
+      makersDeny: sorted(items.makersDeny)
+    },
     lists
   };
   return { ...body, hash: hashObject(body) };
@@ -532,6 +590,7 @@ function listFilters(o) {
   const authors = sorted(o.operators);
   return [
     { kinds: [GOVERNANCE_KIND], authors, "#d": ACCESS_SCOPES.map((scope) => governanceD(o.namespace, scope)) },
+    ...o.itemNamespace !== void 0 ? [{ kinds: [GOVERNANCE_KIND], authors, "#d": ITEM_SCOPES.map((scope) => governanceD(o.itemNamespace, scope)) }] : [],
     ...o.allowList !== void 0 ? [{ kinds: [CURATION_SET_KIND], authors, "#d": [o.allowList] }] : [],
     ...(o.curationSets ?? []).flatMap((coordinate) => {
       const parsed = parseListCoordinate(coordinate);
@@ -611,7 +670,12 @@ function accessEnforce(options = {}) {
     filters: [
       {
         provider: ACCESS_FILTER_ID,
-        params: { allowOnly: options.allowOnly === true, topicsOnly: options.topicsOnly === true, ...fields }
+        params: {
+          allowOnly: options.allowOnly === true,
+          topicsOnly: options.topicsOnly === true,
+          curatedItems: options.curatedItems === true,
+          ...fields
+        }
       },
       ...options.mutes === true ? [
         {
@@ -639,6 +703,7 @@ export {
   DEFAULT_TEXT_FIELDS,
   DEFAULT_TOPIC_FIELDS,
   GOVERNANCE_KIND,
+  ITEM_KIND,
   LIST_LIMITS,
   MAX_OPERATORS,
   MUTES_CONTEXT_KEY,
