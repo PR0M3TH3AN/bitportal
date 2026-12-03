@@ -32,6 +32,11 @@ export interface PortalGateOptions {
      * shows the eight a door shows, lit and dark, beside its frame. Left out, the door shows none: nothing is known.
      */
     offers?: readonly Offer[];
+    /**
+     * How the doorway's frame is drawn: `"alloy"`, the polished metal arch (the default), or `"wire"`, its edges as lit
+     * lines on dark, for a place with a neon look. The opening, its glow and its sign are the same either way.
+     */
+    frame?: "alloy" | "wire";
 }
 export interface PortalGate {
     /** Place and turn this. The doorway stands on the floor at the group's origin and faces its local +Z. */
@@ -69,14 +74,21 @@ export interface PortalGate {
      */
     showThrough(pano: THREE.Texture, opts?: Pick<PortalWindowOptions, "surface" | "picture" | "motion">): THREE.Mesh;
     update(t: number, dt: number): void;
+    /**
+     * Take the doorway away for good: out of whatever holds it, and everything it made given back to the GPU (its sign,
+     * its veil and glow, its offers, its frame's material, and the window and picture `showThrough` was handed). The
+     * shapes every doorway shares are kept. For a place whose doors come and go (a hall of doors). Nothing it does after
+     * this does anything.
+     */
+    dispose(): void;
 }
 /** The doorway's modelled frame, built once and shared by every doorway. Draw it in alloy (alloy.ts). */
 export declare function archFrameGeometry(): THREE.BufferGeometry;
 /**
- * The standard portal: an arched doorway standing on the floor, with a sign
- * above it saying where it leads. It is the same shape wherever a visitor
- * meets one, so a way out is always recognisable.
+ * A wire doorway's frame: thin lit tubes along the arch's inner and outer edges, front and back, and across its feet.
+ * One shape for every wire doorway; each has its own colour.
  */
+export declare function wireFrameGeometry(): THREE.BufferGeometry;
 export declare function createPortalGate(destination: PortalDestination, opts?: PortalGateOptions): PortalGate;
 export interface HomeOptions {
     textColor?: string;
