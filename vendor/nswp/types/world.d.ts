@@ -44,6 +44,10 @@ export interface WorldInput {
     category?: Category;
     /** What it does with the things visitors carry: one of `ITEM_RULES`. Left out, they work there (`allowed`); `none` turns them off. */
     items?: ItemsRule;
+    /** Only these items work here: each an item's coordinate or a maker's key (item-lists.ts). At most `ITEMS_LISTED_MOST`. */
+    items_only?: string[];
+    /** Every item works here but these: each an item's coordinate or a maker's key. At most `ITEMS_LISTED_MOST`. */
+    items_refused?: string[];
     status?: string;
     /** Only when the manifest is not at the well-known path (it then can't verify). */
     manifest?: string;
@@ -86,6 +90,13 @@ export interface World {
     category?: Category;
     /** What its maker says it does with the things visitors carry. Left out when they didn't say: then it is `allowed`. A word nobody knows is `none`. */
     items?: ItemsRule;
+    /**
+     * Only these items work there (`["items-only", …]`), each an item's coordinate or a maker's key: left out where it
+     * named none. Present and empty where every entry was malformed, and then no item works there.
+     */
+    items_only?: string[];
+    /** Every item works there but these (`["items-refused", …]`). Left out where it named none. */
+    items_refused?: string[];
     status: string;
     manifest?: string;
     coCreators: string[];

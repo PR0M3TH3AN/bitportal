@@ -4420,7 +4420,7 @@ function createItemStore(opts = {}) {
 }
 
 // packages/sdk/src/hold.ts
-import { canBeWorn, cleanItemsRule } from "@nswp/core";
+import { canBeWorn, cleanItemsRule, itemAllowed, ITEM_REFUSED_WORDS } from "@nswp/core";
 var SCRIPT_KEPT = "nswp:item-scripts";
 function scriptAllowed(sha2562) {
   try {
@@ -4440,6 +4440,7 @@ function mayHold(described, o) {
   if (cleanItemsRule(o.rule) === "none") return { ok: false, said: "Nothing carried is drawn or works in this place." };
   if (!showsItems()) return { ok: false, said: "You have items turned off. Turn them on to hold one." };
   if (!described) return { ok: false, said: "That item's description couldn't be found." };
+  if (!itemAllowed({ items: o.rule, ...o.lists }, described)) return { ok: false, said: `${described.title}: ${ITEM_REFUSED_WORDS}.` };
   if (!(described.behaviors.includes("holdable") || described.fits.includes("hand-right") || described.fits.includes("hand-left"))) return { ok: false, said: `${described.title} isn't something to hold.` };
   if (o.guest && o.guestItems === false) return { ok: false, said: "Guests can't use items in this world. Secure your account to use them here." };
   if (o.guest && !described.guests) return { ok: false, said: `${described.title} isn't for guests. Secure your account to use it.` };
@@ -4457,6 +4458,7 @@ function mayWear(described, o) {
   if (cleanItemsRule(o.rule) === "none") return { ok: false, said: "Nothing carried is drawn or worn in this place." };
   if (!showsItems()) return { ok: false, said: "You have items turned off. Turn them on to wear one." };
   if (!described) return { ok: false, said: "That item's description couldn't be found." };
+  if (!itemAllowed({ items: o.rule, ...o.lists }, described)) return { ok: false, said: `${described.title}: ${ITEM_REFUSED_WORDS}.` };
   if (!canBeWorn(described)) return { ok: false, said: `${described.title} isn't something to wear.` };
   if (o.guest && o.guestItems === false) return { ok: false, said: "Guests can't use items in this world. Secure your account to use them here." };
   if (o.guest && !described.guests) return { ok: false, said: `${described.title} isn't for guests. Secure your account to use it.` };
@@ -4833,7 +4835,7 @@ function keptStills(inner, o = {}) {
 }
 
 // packages/sdk/src/bagging.ts
-import { canBeWorn as canBeWorn2, cleanSettings, decodeNaddr, ITEM_KIND as ITEM_KIND3, itemCoordinate as itemCoordinate4, PINNED_ITEMS_MOST, TINT_PALETTE } from "@nswp/core";
+import { canBeWorn as canBeWorn2, cleanSettings, decodeNaddr, ITEM_KIND as ITEM_KIND3, itemAllowed as itemAllowed2, itemCoordinate as itemCoordinate4, ITEM_REFUSED_WORDS as ITEM_REFUSED_WORDS2, PINNED_ITEMS_MOST, TINT_PALETTE } from "@nswp/core";
 var HELD_KEY = "nswp:holding";
 function keptHolding() {
   try {
@@ -4894,6 +4896,8 @@ function itemIn(text) {
   }
 }
 function addBagControls(controls, opts) {
+  const allowedHere = (item) => opts.rule() === "none" || itemAllowed2({ items: opts.rule(), ...opts.itemLists?.() }, item);
+  const refusedHere = (item) => allowedHere(item) ? "" : `: ${ITEM_REFUSED_WORDS2}`;
   const { bag, items } = opts;
   let shown2 = [];
   let chosen = null;
@@ -4983,6 +4987,10 @@ function addBagControls(controls, opts) {
     if (opts.rule() === "none") {
       refresh();
       return say(`Can't be held here: ${opts.place?.() || "this place"} doesn't have items.`);
+    }
+    if (!allowedHere(item)) {
+      refresh();
+      return say(`${titleOf(item)}: ${ITEM_REFUSED_WORDS2}.`);
     }
     const me = opts.me();
     const inBag = !!me && (bag.items() ?? []).includes(item);
@@ -5110,8 +5118,8 @@ function addBagControls(controls, opts) {
         icon: "save",
         picture: still(item),
         on: () => inUse(item),
-        faint: () => opts.rule() === "none",
-        label: () => `${titleOf(item)}${opts.holding() === item ? ", in your hand: press to put it away" : wearing() === item ? ", on your head: press to take it off" : ""}, kept on your bar`,
+        faint: () => opts.rule() === "none" || !allowedHere(item),
+        label: () => `${titleOf(item)}${opts.holding() === item ? ", in your hand: press to put it away" : wearing() === item ? ", on your head: press to take it off" : ""}, kept on your bar${refusedHere(item)}`,
         short: () => titleOf(item),
         act: pressThing(item)
       });
@@ -5139,7 +5147,7 @@ function addBagControls(controls, opts) {
         const tints = bag.tints(item.id);
         return {
           title: item.title,
-          tag: opts.holding() === item.id ? "In your hand" : wearing() === item.id ? "On your head" : has?.includes(item.id) ? "In your bag" : "Offered here",
+          tag: opts.holding() === item.id ? "In your hand" : wearing() === item.id ? "On your head" : !allowedHere(item.id) ? ITEM_REFUSED_WORDS2 : has?.includes(item.id) ? "In your bag" : "Offered here",
           proven: false,
           sub: `Made by ${item.maker.slice(0, 8)}\u2026`,
           copy: item.id,
@@ -5349,9 +5357,10 @@ function addBagControls(controls, opts) {
           icon: "save",
           picture: still(item),
           on: () => chosen === item,
-          // In the bag (and in hand, which is in the bag): the bag in its corner.
+          // In the bag (and in hand, which is in the bag): the bag in its corner. One this place refuses: dimmed, and said.
           mark: "bag",
-          label: () => `${titleOf(item)}${opts.holding() === item ? ", in your hand" : wearing() === item ? ", on your head" : ""}${showsItems() ? "" : ": shown by its letter while items are off"}`,
+          faint: () => !allowedHere(item),
+          label: () => `${titleOf(item)}${opts.holding() === item ? ", in your hand" : wearing() === item ? ", on your head" : ""}${showsItems() ? "" : ": shown by its letter while items are off"}${refusedHere(item)}`,
           short: () => titleOf(item),
           act: pressThing(item)
         })

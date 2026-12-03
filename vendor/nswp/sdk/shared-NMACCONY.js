@@ -88,7 +88,7 @@ import {
   setFilesAnywhere,
   showsItems,
   tellRefused
-} from "./shared-A4XHVPL7.js";
+} from "./shared-RKDRFZVO.js";
 import {
   askOwn,
   askWell,
@@ -6512,7 +6512,7 @@ function createOwnGrips(o) {
 
 // packages/sdk/src/presence.ts
 import * as THREE22 from "three";
-import { bubbleSeconds, canBeWorn as canBeWorn2, emojiOnly as emojiOnly2, FACE_EMOJI_MS, buildTints, cleanItemsRule as cleanItemsRule2, cleanTints, ENTRY_CLEAR, itemCoordinate as itemCoordinate2, parseTints, pickEntryPlace, decodeLook, spawnOffset } from "@nswp/core";
+import { bubbleSeconds, canBeWorn as canBeWorn2, emojiOnly as emojiOnly2, FACE_EMOJI_MS, buildTints, cleanItemsRule as cleanItemsRule2, itemAllowed as itemAllowed2, cleanTints, ENTRY_CLEAR, itemCoordinate as itemCoordinate2, parseTints, pickEntryPlace, decodeLook, spawnOffset } from "@nswp/core";
 
 // packages/sdk/src/figure.ts
 import * as THREE11 from "three";
@@ -8613,6 +8613,7 @@ import {
   buildShot,
   buildState,
   cleanItemsRule,
+  itemAllowed,
   isPose,
   createRate as createRate2,
   GRAVITY,
@@ -9600,6 +9601,7 @@ function createPlay(o) {
         return;
       }
       if (!person.holding) return;
+      if (!itemAllowed({ items: o.rule(), ...o.itemLists?.() }, person.holding)) return;
       const did = parseDid(said);
       const shot = did ? null : parseShot(said);
       if (!did && !shot) return;
@@ -10388,6 +10390,7 @@ function createPresence(d) {
     }
   };
   const itemsRule = () => d.items ? cleanItemsRule2(d.itemsRule?.()) : "none";
+  const allows = (item) => itemAllowed2({ items: itemsRule(), ...d.itemLists?.() }, item);
   const canBeHeld = (item) => item.behaviors.includes("holdable") || item.fits.includes("hand-right") || item.fits.includes("hand-left");
   let mine = "";
   let holdTurn = Promise.resolve();
@@ -10532,6 +10535,7 @@ function createPresence(d) {
     items: d.items,
     sounds: d.sounds ?? null,
     rule: () => itemsRule(),
+    itemLists: () => d.itemLists?.() ?? {},
     // Asked each time it matters: an engine's world says whether items' own logic runs after this is made.
     get scripts() {
       return d.itemScripts ?? false;
@@ -10585,7 +10589,7 @@ function createPresence(d) {
     a.held?.removeFromParent();
     delete a.held;
     if (isDocent(a.figure)) a.figure.hold(null);
-    if (!item || !d.items || itemsRule() === "none" || !showsItems()) return;
+    if (!item || !d.items || itemsRule() === "none" || !showsItems() || !allows(item)) return;
     const described = await d.items.describe(item);
     if (!described || a.heldItem !== item || !canBeHeld(described) || described.use === "granted") return;
     if (a.member.guestAccount && (rulesNow().guestItems === false || !described.guests)) return;
@@ -10638,7 +10642,7 @@ function createPresence(d) {
     a.wornSaid = said;
     takeOffHat(a);
     const item = said?.item ?? "";
-    if (!item || !d.items || itemsRule() === "none" || !showsItems()) return;
+    if (!item || !d.items || itemsRule() === "none" || !showsItems() || !allows(item)) return;
     const described = await d.items.describe(item);
     if (!described || a.wornSaid !== said || !canBeWorn2(described) || described.use === "granted") return;
     if (a.member.guestAccount && (rulesNow().guestItems === false || !described.guests)) return;
@@ -11351,7 +11355,7 @@ function createPresence(d) {
         if (!d.items) return { ok: false, said: "Nothing carried is drawn or works in this place." };
         const described = itemsRule() === "none" || !showsItems() ? null : await d.items.describe(item);
         const guest = session?.self.guestAccount === true || signerNamed() && worldSigner().guest === true;
-        const may = mayHold(described, { rule: itemsRule(), scripts: !!d.itemScripts, asked: askedScript, guest, guestItems: rulesNow().guestItems !== false });
+        const may = mayHold(described, { rule: itemsRule(), lists: d.itemLists?.() ?? {}, scripts: !!d.itemScripts, asked: askedScript, guest, guestItems: rulesNow().guestItems !== false });
         if (!may.ok || !described) return may.ok ? { ok: false, said: "That item's description couldn't be found." } : may;
         mineTints = cleanTints(described, tints ?? {});
         const model = await d.items.model(described, mineTints);
@@ -11383,7 +11387,7 @@ function createPresence(d) {
         if (!d.items) return { ok: false, said: "Nothing carried is drawn or worn in this place." };
         const described = itemsRule() === "none" || !showsItems() ? null : await d.items.describe(item);
         const guest = session?.self.guestAccount === true || signerNamed() && worldSigner().guest === true;
-        const may = mayWear(described, { rule: itemsRule(), guest, guestItems: rulesNow().guestItems !== false });
+        const may = mayWear(described, { rule: itemsRule(), lists: d.itemLists?.() ?? {}, guest, guestItems: rulesNow().guestItems !== false });
         if (!may.ok || !described) return may.ok ? { ok: false, said: "That item's description couldn't be found." } : may;
         const chosen = cleanTints(described, tints ?? {});
         if (myHat?.item === item) {
@@ -13254,6 +13258,7 @@ function createDoorHall(o) {
     for (const fn of [...watchers]) fn();
   };
   const beyond = new THREE24.Group();
+  beyond.name = "hall-beyond";
   group.add(beyond);
   let beyondShows = null;
   let beyondAt = -1;
@@ -13289,6 +13294,7 @@ function createDoorHall(o) {
         }
     }
     const sign = textSprite(words, textColor, 2.6);
+    sign.userData.words = words;
     sign.position.set(0, PORTAL_HEIGHT + 0.4, rowZ(fromRow) + (shows === "end" ? DOOR_SPACING / 2 : 0));
     beyond.add(sign);
   };
@@ -13320,11 +13326,13 @@ function createDoorHall(o) {
         const next = typeof page?.next === "string" && page.next ? page.next : null;
         cursor = next;
         if (next === null) done = true;
+        drawEnd();
       },
       () => {
         asking = false;
         failures++;
         retryAt = now() + Math.min(3e4, 1e3 * 2 ** (failures - 1));
+        drawEnd();
       }
     );
   };
@@ -13389,6 +13397,12 @@ function createDoorHall(o) {
   };
   let t = 0;
   let lastRow = 0;
+  const drawEnd = () => {
+    if (disposed) return;
+    lastRow = Math.ceil(doors.length / 2);
+    if (done) drawBeyond("end", lastRow);
+    else drawBeyond(failures > 0 ? "retrying" : "coming", lastRow);
+  };
   const local2 = new THREE24.Vector3();
   const update = (dt, head) => {
     if (disposed) return;
@@ -13419,9 +13433,7 @@ function createDoorHall(o) {
           stand(index);
           moved = true;
         }
-    lastRow = Math.ceil(doors.length / 2);
-    if (done) drawBeyond("end", lastRow);
-    else drawBeyond(failures > 0 ? "retrying" : "coming", lastRow);
+    drawEnd();
     const most = HALL_PICTURES_MOST[device()];
     const near = [...standing.entries()].filter(([index]) => !!doors[index].picture && (doors[index].pictureNow || asked.has(index))).map(([index, gate]) => ({ index, far: gate.group.getWorldPosition(new THREE24.Vector3()).distanceTo(head) })).sort((a, b) => a.far - b.far).slice(0, most).map((n) => n.index);
     for (const index of [...pictures.keys()]) if (!near.includes(index)) dropPicture(index);
@@ -13627,7 +13639,7 @@ function followHall(hall, page) {
     const c = checkOf(door);
     if (c.offers) gate.setOffers(c.offers);
     if (c.world?.category) gate.setCategory(c.world.category);
-    if (c.world?.items) gate.setItems(c.world.items);
+    if (c.world) gate.setItems(c.world);
     const ratings = ratingsOf.get(door);
     if (ratings && c.coordinate) gate.setRating(ratings.mark(c.coordinate));
   };
@@ -18316,8 +18328,8 @@ function createPortalGate(destination, opts = {}) {
     }
     sign = textSprite(`${label}
 ${addressLine(destination, category)}${rating ? `
-${rating}` : ""}${itemsWords(items) ? `
-${itemsWords(items)}` : ""}`, textColor, 2.2);
+${rating}` : ""}${items ? `
+${items}` : ""}`, textColor, 2.2);
     sign.position.set(0, PORTAL_SIGN_HEIGHT, 0);
     group.add(sign);
   };
@@ -18341,8 +18353,9 @@ ${itemsWords(items)}` : ""}`, textColor, 2.2);
       setLabel(said);
     },
     setItems(next) {
-      if ((next ?? null) === items) return;
-      items = next ?? null;
+      const words = itemsWords(next ?? void 0);
+      if (words === items) return;
+      items = words;
       setLabel(said);
     },
     setRating(mark) {

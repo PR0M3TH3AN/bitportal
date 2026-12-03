@@ -1,5 +1,5 @@
 import * as THREE from "three";
-import { type EntryPlace } from "@nswp/core";
+import { type ItemLists, type EntryPlace } from "@nswp/core";
 import { type Figure, type FigureStyle } from "./figure.js";
 import { docentStance } from "./docent.js";
 import { type HeldCover, type ViewHold } from "./held-view.js";
@@ -74,6 +74,12 @@ export interface PresenceOptions {
      * that says nothing is. With no `items` to fetch them with, it is always none: nothing could be drawn.
      */
     itemsRule?: () => string;
+    /**
+     * This world's own lists of the items it takes (protocol/17-items.md, "A world's lists": `items_only`,
+     * `items_refused`), from its world.json or announcement. Asked each time. An item they refuse isn't drawn on anyone,
+     * does nothing, and its holder is told "Not allowed here" on it. Left out, every item its rule allows.
+     */
+    itemLists?: () => ItemLists;
     /**
      * Whether an item's own logic runs in this world, in its locked box (item-box.ts), and where the box's page is
      * served. Left out, items are shapes here and do nothing of their own.
