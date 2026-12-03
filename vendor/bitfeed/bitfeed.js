@@ -1,4 +1,4 @@
-/* BitFeed 0.4.0 — headless, application-defined feed composition.
+/* BitFeed 0.5.0 — headless, application-defined feed composition.
  * Single-file browser build of @bitfeed/core. MIT license.
  * https://github.com/PR0M3TH3AN/bitfeed */
 var __create = Object.create;

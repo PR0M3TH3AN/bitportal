@@ -18,7 +18,7 @@ const GARDEN = world("garden", ["garden", "calm"]);
 const ARCADE = world("arcade", ["games"]);
 const LIBRARY = world("library", ["books"], ana);
 const ALL = [GARDEN, ARCADE, LIBRARY];
-const ACCESS: AccessSnapshot = { v: 1, namespace: "bitportal", operators: [maker, ana], people: { allow: [], deny: [] }, addresses: { allow: [], deny: [] }, topics: { allow: [], deny: [] }, words: { deny: [] }, lists: [], hash: "test" };
+const ACCESS: AccessSnapshot = { v: 1, namespace: "bitportal", operators: [maker, ana], people: { allow: [], deny: [] }, addresses: { allow: [], deny: [] }, topics: { allow: [], deny: [] }, words: { deny: [] }, items: { allow: [], deny: [], makersAllow: [], makersDeny: [] }, lists: [], hash: "test" };
 const none: FeedSignals = { like: [], dislike: [], savedTopics: [], follows: [], lists: [], ratings: [], counted: [] };
 const listBy = (sk: Uint8Array, ids: string[]): NostrEvent => finalizeEvent(buildListEvent({ d: "mine", title: "Mine", description: "", worlds: ids, createdAt: T }), sk);
 const rate = (sk: Uint8Array, w: string, stars: number, at = T): NostrEvent => finalizeEvent(buildRating({ world: w, stars, now: at })!, sk);

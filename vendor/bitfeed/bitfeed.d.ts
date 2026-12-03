@@ -1,4 +1,4 @@
-/* BitFeed 0.4.0: type declarations for bitfeed.js (@bitfeed/core). MIT license. */
+/* BitFeed 0.5.0: type declarations for bitfeed.js (@bitfeed/core). MIT license. */
 
 declare namespace __version {
   /**

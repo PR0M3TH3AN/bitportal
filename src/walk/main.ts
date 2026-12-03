@@ -19,7 +19,7 @@ import * as THREE from "three";
 import { menuDoor } from "../shared/menu-door.js";
 import type { Offer } from "@nswp/core";
 import { prototypeNotice } from "../shared/notice.js";
-import { audienceOf, shortNpub, encodeNpub, buildAirlockUrl, buildWayUrl, checkDestination, CURATION_SET_KIND, encodeNaddr, parseAirlockFragment, WORLD_KIND, type NostrEvent, type Tally, ENTRY_PLACES_ROOMS, entryPlaces } from "@nswp/core";
+import { audienceOf, itemAllowed, shortNpub, encodeNpub, buildAirlockUrl, buildWayUrl, checkDestination, CURATION_SET_KIND, encodeNaddr, parseAirlockFragment, WORLD_KIND, type NostrEvent, type Tally, ENTRY_PLACES_ROOMS, entryPlaces } from "@nswp/core";
 import { guestName, SECURE, SECURE_ELSEWHERE, SECURE_FIRST } from "../shared/guest.js";
 import { ownPanelOffered, showOwnPanel } from "../shared/own-panel.js";
 // Relays are asked and sent to with a backup behind them (NIP-66): the kit tries relays that monitors found working when none of these answers.
@@ -67,7 +67,7 @@ import { loadSettings } from "../shared/settings.js";
 import type { Candidate } from "../shared/shelves.js";
 import { askVouch, cachedVerification, vouchedNow } from "../shared/verify.js";
 import { rankFeed, type FeedSort } from "../shared/feed.js";
-import { accessFor, accessQueries, keepAccess, loadKeptAccess, strangersThrough, throughAccess, type AccessSnapshot } from "../shared/access.js";
+import { accessFor, accessQueries, itemsRefused, keepAccess, loadKeptAccess, strangersThrough, throughAccess, type AccessSnapshot } from "../shared/access.js";
 import { loadTastes } from "../shared/tastes.js";
 import { loadPool, POOL_FILTER, poolStale, search as searchWorlds, storePool, tidyPool } from "../shared/cyberspace.js";
 import type { Cyberspace } from "./cyberspace.js";
@@ -794,6 +794,14 @@ async function start(): Promise<void> {
   let relayEventsHere: unknown[] = [];
   let accessEvents: unknown[] = loadKeptAccess();
   const roomAccess = (): AccessSnapshot => accessFor([...relayEventsHere, ...loadOperatorLists(), ...accessEvents]);
+  /**
+   * The items this copy refuses (src/shared/access.ts, `itemsRefused`): worked out once, and again as the lists come
+   * from relays, since the kit asks for them each time it draws or offers. Given to the presence (the room and
+   * Cyberspace) and the bag as a world's own lists are: what they name isn't drawn on anyone or offered, and its holder
+   * sees "Not allowed here" on it, in their bag.
+   */
+  let refusedItems: string[] = itemsRefused(roomAccess());
+  const operatorItemLists = () => ({ items_refused: refusedItems });
   let saved: SavedPlace[] = loadSaved();
   /**
    * Strangers' worlds from the pool this device keeps (Cyberspace asks relays for it; the room only reads what is kept,
@@ -1616,7 +1624,7 @@ async function start(): Promise<void> {
   };
   const arrivalPlaces = () => (arrivedAt ? entryPlaces({ position: [arrivedAt.x, 0, arrivedAt.z], yaw: arrivedAt.yaw }, ENTRY_PLACES_ROOMS) : []);
   hooks.entryPlaces = () => arrivalPlaces().map((p) => ({ at: [p.position[0], p.position[2]], ok: Math.hypot(p.position[0], p.position[2]) <= RADIUS }));
-  const presence = createPresence({ scene, camera, rig, renderer, controllers, arrival: () => (arrivedAt ? { places: arrivalPlaces(), canStand: (x: number, z: number) => Math.hypot(x, z) <= RADIUS, moving: stillMoving } : null), items: carriedItems, itemsRule: () => "allowed", itemScripts: { url: "/item-box/" }, sounds, theme: () => ({ accent: controls.theme.accent, motion: controls.theme.motion }), labelColor: INK, look: () => (myLook ? inlineLook(myLook) : undefined), identity: () => roomIdentity, onChange: () => refreshRoom() });
+  const presence = createPresence({ scene, camera, rig, renderer, controllers, arrival: () => (arrivedAt ? { places: arrivalPlaces(), canStand: (x: number, z: number) => Math.hypot(x, z) <= RADIUS, moving: stillMoving } : null), items: carriedItems, itemsRule: () => "allowed", itemLists: operatorItemLists, itemScripts: { url: "/item-box/" }, sounds, theme: () => ({ accent: controls.theme.accent, motion: controls.theme.motion }), labelColor: INK, look: () => (myLook ? inlineLook(myLook) : undefined), identity: () => roomIdentity, onChange: () => refreshRoom() });
   // What is in their hand, as the room says it upward: only once there is a presence to ask.
   facts.holding = () => presence.holding || "";
   // Someone else going through a door: its water ripples where they went, from the place they last sent, within
@@ -1947,7 +1955,9 @@ async function start(): Promise<void> {
     tinted: (item, tints) => void (presence.holding === item && presence.setTints(tints)),
     allowed: carried.allowed,
     ask: carried.ask,
-    offered: () => [...STARTER_ITEMS],
+    // What the bag offers to take, less what this copy refuses.
+    offered: () => STARTER_ITEMS.filter((item) => itemAllowed(operatorItemLists(), item)),
+    itemLists: operatorItemLists,
     keyboard: () => panels?.keyboard ?? null,
     presenting: () => renderer.xr.isPresenting,
   });
@@ -1961,7 +1971,7 @@ async function start(): Promise<void> {
   let followingTab: ReturnType<typeof addRoomControls>["following"];
   let messagingTab: ReturnType<typeof addRoomControls>["messaging"];
   ({ refresh: refreshRoom, travelling, following: followingTab, messaging: messagingTab } = addRoomControls(controls, presence, { onState: (s) => (state.room = s), arrived, panels, sounds, sharedMusic: INSTANCE.sharedMusic !== false, notes: homeNotes, tip: (o) => carefulHere("wallet", () => tipPerson(o)), tipsWorld: false, noteRelays: settings.relays, follows, messages, about, presenting: () => renderer.xr.isPresenting }));
-  startBag = (guest) => void startGuestBag({ bag: carried.bag, guest, items: STARTER_ITEMS, say: (text) => controls.say(text) }).then(() => baggingTab.refresh());
+  startBag = (guest) => void startGuestBag({ bag: carried.bag, guest, items: STARTER_ITEMS.filter((item) => itemAllowed(operatorItemLists(), item)), say: (text) => controls.say(text) }).then(() => baggingTab.refresh());
   refreshFollowing = () => {
     followingTab.refresh();
     messagingTab.refresh();
@@ -2745,6 +2755,7 @@ async function start(): Promise<void> {
     const blocksBefore = roomAccess().hash;
     // Kept for the next visit (`bitportal:access`): a blocked world doesn't come back while relays are slow.
     accessEvents = keepAccess(lists.flat());
+    refusedItems = itemsRefused(roomAccess());
     const fresherLists = refreshFollowed(followed, res.events);
     if (fresherLists !== followed) {
       followed = fresherLists;

@@ -1,4 +1,4 @@
-/* BitFeed 0.4.0: type declarations for bitfeed-nostr.js (@bitfeed/nostr). MIT license. */
+/* BitFeed 0.5.0: type declarations for bitfeed-nostr.js (@bitfeed/nostr). MIT license. */
 import * as __external0 from "./bitfeed.js";
 
 interface AbortSignal {

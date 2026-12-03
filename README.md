@@ -565,6 +565,29 @@ device's clock is skipped. Only the operator, signed in, is told when one of
 their lists can't be found or read. The owner signs and publishes them; this
 repository holds no key.
 
+**The operator's item lists** (BitGate's `bitportal.items` namespace, read
+through BitFeed 0.5.0) say which items
+([NSWP-17](https://github.com/PR0M3TH3AN/Nostr-Spatial-Web-Protocol--NSWP-/blob/main/protocol/17-items.md)),
+and which items' makers, this copy refuses: `items-blocked` (items, by their
+coordinate, `37303:<maker>:<name>`) and `item-makers-blocked` (makers, by
+key). A person on the people block list has their items refused too. An
+operator's own items are never refused. What they name is handled as a world's
+own `items_refused` is, by the kit, in four places:
+
+- **the room and Cyberspace**, which share one presence: it isn't drawn on
+  anyone and does nothing, and its holder sees "Not allowed here" on it;
+- **the Bag:** it is dimmed with "Not allowed here" and stays in the bag, and
+  the Bag never offers it, nor puts it in a guest's first bag;
+- **the shell over another world:** it is never handed through to the world
+  below;
+- **the Airlock's door:** it isn't carried on in hand or worn; it is put away
+  and stays in the bag.
+
+Items aren't curated here: an item allow list holds nothing back (for now).
+The lists are kept on the device with the others (`bitportal:access`), and the
+shell and the Airlock read those kept copies; the room and the lobby keep them
+fresh.
+
 **Strangers' worlds** are announced by someone the visitor doesn't follow and
 are on no list on show. With `allowListOnly: false` they are shown, after the
 visitor's own, only once the world's own site vouches for the key that
@@ -599,10 +622,17 @@ nothing held back, which is how BitPortal behaved before. To block a world or
 a person on your copy, publish the two block lists above with an operator's
 key, as ordinary kind 30078 notes with `a` tags (worlds) or `p` tags
 (people); visitors' devices pick up the newest signed copy from the relays.
+To refuse an item, or every item by one maker, publish the item lists the
+same way under `bitportal.items` (`bitportal.items:governance:address-deny:v1`
+with `a` tags of kind 37303, `bitportal.items:governance:user-deny:v1` with
+`p` tags). BitGate's command does it from the operator's own machine, a dry
+run first and then with `--yes` (its README, "The operator keeps the portal's
+lists"): `lists add items-blocked 37303:<maker>:<name> --key-file <key file>`.
 The caps on asking strangers' sites are in `src/shared/verify.ts`: lower
 them, never take them away.
 
-Not built: a kids-only setting, block lists for items, and BitGate, which will
+Not built: a kids-only setting, curated items (only items an allow list names),
+and BitGate, which will
 let each visitor tighten what they see and never loosen what the host decided.
 
 ## Moving in the room
@@ -829,7 +859,7 @@ file hashes in `vendor/integrity.json` (BitBlocks convention D7):
 | Package | From | Where |
 |---|---|---|
 | `@nswp/core` | the NSWP repo | `vendor/nswp/` |
-| BitFeed standalone (0.4.0, engine 0.4.0): `bitfeed.js`, `bitfeed-access.js`, `bitfeed-nostr.js` (`@bitfeed/nostr`) and their type declarations, which `tsconfig.json` reads | the BitFeed repo's `release/bitfeed-v<version>/` folder, by `BITFEED_VERSION` | `vendor/bitfeed/` |
+| BitFeed standalone (0.5.0, engine 0.4.0): `bitfeed.js`, `bitfeed-access.js`, `bitfeed-nostr.js` (`@bitfeed/nostr`) and their type declarations, which `tsconfig.json` reads | the BitFeed repo's `release/bitfeed-v<version>/` folder, by `BITFEED_VERSION` | `vendor/bitfeed/` |
 | `nswp-sdk/three` (avatars, voice, rooms, the headset console), `nswp-sdk/home` (the room's furniture), `nswp-sdk/ui` (the HUD) and `nswp-sdk/terminal` (the terminal panel, fetched only when one is opened) | the NSWP repo | `vendor/nswp/` |
 | BitLogin's build (BitPortal loads its client, `bitlogin-client.js`) | the bitlogin repo's `release/` folder | `public/vendor/bitlogin/` |
 | Ubuntu Sans fonts | the bitblocks repo | `public/fonts/` |
@@ -856,7 +886,7 @@ it is part of what BitPortal has to trust. The vendor script refuses a copy
 that doesn't match BitLogin's own `integrity.json`. Before vendoring, run
 `npm run release:artifacts` in the bitlogin checkout.
 
-BitFeed is taken by its release the same way: `BITFEED_VERSION=0.4.0 npm run
+BitFeed is taken by its release the same way: `BITFEED_VERSION=0.5.0 npm run
 vendor -- --only bitfeed` takes that version's release folder, only when the
 checkout is at the commit it was built from, and checks each file against the
 release's own `integrity.json`.

@@ -11,6 +11,7 @@
 import {
   audienceOf,
   categoryWords,
+  itemAllowed,
   itemsWords,
   wayWithoutDestination,
   HOME_CAPABILITY,
@@ -59,6 +60,7 @@ import { ARRIVED_JOINED, ARRIVED_MOVING, ARRIVED_SETTINGS, carriedOn, micMayTrav
 import { enterShell, goFrom, helloShell, linksLeaveWhole } from "../shared/shell.js";
 import "./menu.js";
 import { keptSettings, settingsToCarry } from "../shared/prefs.js";
+import { keptItemsRefused } from "../shared/access-lists.js";
 import { kitNote } from "../shared/kit.js";
 import { blockedToCarry, blocksToAsk, loadBlockedEverywhere, loadPendingBlocks, roomBlocks, storeBlockedEverywhere, storePendingBlocks, withBlockedEverywhere } from "../shared/blocked.js";
 
@@ -306,6 +308,11 @@ function carriedSettings(said: TravelSettings | undefined): { settings?: TravelS
     /* storage unavailable: only what was said goes on */
   }
   const settings = settingsToCarry(kept, said);
+  // A thing this copy refuses (its operators' item lists, src/shared/access.ts) isn't carried through its door, in
+  // hand or worn: it is put away, and stays in the bag.
+  const refused = { items_refused: keptItemsRefused() };
+  if (settings.holding && !itemAllowed(refused, settings.holding.item)) settings.holding = "";
+  if (settings.wearing && !itemAllowed(refused, settings.wearing.item)) settings.wearing = "";
   return hasSettings(settings) ? { settings } : {};
 }
 

@@ -122,7 +122,7 @@ describe("ranking with the vendored BitFeed", () => {
   // Worlds by a key the operators' lists (src/shared/access.ts) count as theirs: every shelf runs those lists.
   const OP = "ab".repeat(32);
   const at = (n: string) => `37300:${OP}:${n}`;
-  const ACCESS: AccessSnapshot = { v: 1, namespace: "bitportal", operators: [OP], people: { allow: [], deny: [] }, addresses: { allow: [], deny: [] }, topics: { allow: [], deny: [] }, words: { deny: [] }, lists: [], hash: "test" };
+  const ACCESS: AccessSnapshot = { v: 1, namespace: "bitportal", operators: [OP], people: { allow: [], deny: [] }, addresses: { allow: [], deny: [] }, topics: { allow: [], deny: [] }, words: { deny: [] }, items: { allow: [], deny: [], makersAllow: [], makersDeny: [] }, lists: [], hash: "test" };
   const now = 1_800_000_000;
   const day = 86400;
   const cands: Candidate[] = [
@@ -527,7 +527,7 @@ describe("ranking by the hashtags a visitor likes", () => {
   const now = 1_800_000_000;
   const OP = "ab".repeat(32);
   const at = (n: string) => `37300:${OP}:${n}`;
-  const ACCESS: AccessSnapshot = { v: 1, namespace: "bitportal", operators: [OP], people: { allow: [], deny: [] }, addresses: { allow: [], deny: [] }, topics: { allow: [], deny: [] }, words: { deny: [] }, lists: [], hash: "test" };
+  const ACCESS: AccessSnapshot = { v: 1, namespace: "bitportal", operators: [OP], people: { allow: [], deny: [] }, addresses: { allow: [], deny: [] }, topics: { allow: [], deny: [] }, words: { deny: [] }, items: { allow: [], deny: [], makersAllow: [], makersDeny: [] }, lists: [], hash: "test" };
   const world = (id: string, rank: number, topics: string[]): Candidate => ({ id: at(id), createdAt: now - 86400, rank, total: 8, fits: true, intensity: "low", topics });
   // The lists put them in this order. The visitor likes #art and has said less #game.
   const cands = [

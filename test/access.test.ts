@@ -31,8 +31,9 @@ describe("the operators' lists, as BitFeed resolves them", () => {
 
   it("tell the operator what didn't read, and nobody else is shown it", () => {
     const troubles = listTroubles(accessFor([]));
-    // No block list has been published yet: each root key's four governance lists are not found.
-    expect(troubles.filter((l) => l.status === "not_found" && /^(user|address)-(allow|deny)$/.test(l.list)).length).toBe(accessRoot().length * 4);
+    // No block list has been published yet: each root key's four governance lists, and its four item lists
+    // (bitportal.items, since BitFeed 0.5.0), are not found.
+    expect(troubles.filter((l) => l.status === "not_found" && /^(user|address)-(allow|deny)$/.test(l.list)).length).toBe(accessRoot().length * 8);
     // The shipped starter set reads.
     expect(accessFor([]).lists.find((l) => l.list === "curation-set" && l.d === getTagValue(bundle.set, "d"))?.status).toBe("ok");
   });
@@ -99,13 +100,13 @@ describe("BitFeed, taken by its release", () => {
     expect(vendor).toContain("if (upstream.commit !== src.commit) throw new Error(");
     expect(vendor).toContain('if (sum !== upstream.files?.[name]?.sha256) throw new Error(');
     const recorded = JSON.parse(await read("vendor/integrity.json")).packages.bitfeed;
-    expect(recorded.version).toBe("0.4.0");
+    expect(recorded.version).toBe("0.5.0");
     expect(recorded.engineVersion).toBe("0.4.0");
-    expect(recorded.source.commit).toBe("44c0451a61a1b66fa97e601d8973a98e9cddb622");
-    expect(recorded.files["bitfeed.js"]).toBe("69c785fd6aff854c706aba2fc7d6baf955d491508c2ac9eef29188a424f7bd52");
-    expect(recorded.files["bitfeed-access.js"]).toBe("db7facd77e52b9999e28b115d321e1da111916f39e703b6eb2acea584d10f178");
-    // Since 0.4.0 its Nostr providers too (the Feed's friends and ratings sorts), and every bundle's type declarations.
-    expect(recorded.files["bitfeed-nostr.js"]).toBe("547f14755db583ab458c868283a5b4f1ccef366a0235b709f1e82561ccce7fa4");
+    expect(recorded.source.commit).toBe("098b1bc463e409400dbd3d9118fbed932254d643");
+    expect(recorded.files["bitfeed.js"]).toBe("8822735918ff53438cb5054ff63122b756e1255528daf43ffe8ebbc601f8bce6");
+    expect(recorded.files["bitfeed-access.js"]).toBe("db1ba917350e4a2819a0546845d4d79717f1845a86e13c27841bd8abe9f9aa55");
+    // Its Nostr providers too (since 0.4.0), and every bundle's type declarations.
+    expect(recorded.files["bitfeed-nostr.js"]).toBe("b1a7937583a120bdba2de01661345f05bab67b2f2ebe1b3442526882471715f6");
     expect(Object.keys(recorded.files)).toEqual(expect.arrayContaining(["bitfeed.d.ts", "bitfeed-access.d.ts", "bitfeed-nostr.d.ts"]));
   });
 
@@ -206,3 +207,76 @@ describe("strangers' worlds, through their own engine", () => {
   });
 });
 
+
+describe("the operators' item lists (bitportal.items, BitFeed 0.5.0; the orchestrator's brief of 2026-12-03)", () => {
+  const OP_SK = new Uint8Array(32).fill(21);
+  const OP = getPublicKey(OP_SK);
+  const MAKER = getPublicKey(new Uint8Array(32).fill(22));
+  const OTHER = getPublicKey(new Uint8Array(32).fill(23));
+  const PERSON = getPublicKey(new Uint8Array(32).fill(24));
+  const T = 1_800_000_000;
+  const item = (by: string, d: string) => `37303:${by}:${d}`;
+  const list = (d: string, tags: string[][]) => finalizeEvent({ kind: 30078, created_at: T, content: "", tags: [["d", d], ...tags] }, OP_SK);
+  const events = [
+    list("bitportal.items:governance:address-deny:v1", [["a", item(MAKER, "sword")], ["a", item(OP, "own-torch")]]),
+    list("bitportal.items:governance:user-deny:v1", [["p", OTHER], ["p", OP]]),
+    list("bitportal:governance:user-deny:v1", [["p", PERSON]]),
+  ];
+  const snap = resolveAccess({ events, operators: [OP], namespace: "bitportal", itemNamespace: "bitportal.items", verify: (e) => verifyEvent(e as NostrEvent), now: T + 60 });
+
+  it("refuse an item on items-blocked, every item of a blocked maker or person, and never an operator's own", async () => {
+    const { itemsRefused } = await import("../src/shared/access.js");
+    expect(itemsRefused(snap)).toEqual([item(MAKER, "sword"), OTHER, PERSON].sort());
+  });
+
+  it("refuse, through the kit's own reading of a world's lists, exactly what BitFeed's access.lists leaves out", async () => {
+    const { itemsRefused, throughAccess } = await import("../src/shared/access.js");
+    const { itemAllowed } = await import("@nswp/core");
+    const refused = { items_refused: itemsRefused(snap) };
+    const items = [item(MAKER, "sword"), item(MAKER, "shield"), item(OTHER, "hat"), item(PERSON, "lamp"), item(OP, "own-torch"), item(OP, "drum"), item(getPublicKey(new Uint8Array(32).fill(25)), "kite")];
+    const kept = (await throughAccess(items.map((id) => ({ id })), snap, { blocksOnly: true })).map((x) => x.id);
+    for (const it of items) expect([it, itemAllowed(refused, it)]).toEqual([it, kept.includes(it)]);
+  });
+
+  it("are asked for and kept on the device, beside the world lists", async () => {
+    const { accessQueries, keepAccess, loadKeptAccess, ITEM_NAMESPACE } = await import("../src/shared/access.js");
+    expect(ITEM_NAMESPACE).toBe("bitportal.items");
+    expect(JSON.stringify(accessQueries())).toContain("bitportal.items:governance:address-deny:v1");
+    const kept = new Map<string, string>();
+    const storage = { getItem: (k: string) => kept.get(k) ?? null, setItem: (k: string, v: string) => void kept.set(k, v) };
+    keepAccess(events, storage, [OP], T + 60);
+    expect(loadKeptAccess(storage, [OP]).map((e) => e.id).sort()).toEqual(events.map((e) => e.id).sort());
+  });
+
+  it("read from what is kept, for the shell and the Airlock, and worked out again only when that changes", async () => {
+    const { keptItemsRefused } = await import("../src/shared/access-lists.js");
+    let reads = 0;
+    const storage = { getItem: () => (reads++, null) };
+    expect(keptItemsRefused(storage)).toEqual([]);
+    expect(keptItemsRefused(storage)).toBe(keptItemsRefused(storage));
+    // The first reads what is kept and then the lists in it; after that, only whether it changed.
+    expect(reads).toBe(4);
+  });
+});
+
+describe("where the item lists apply: the Bag's offers, the room and Cyberspace, the shell, the Airlock's door", () => {
+  const read = async (path: string) => {
+    const { readFileSync } = (await import(/* @vite-ignore */ ["node", "fs"].join(":"))) as { readFileSync(path: URL, encoding: string): string };
+    return readFileSync(new URL(`../${path}`, import.meta.url), "utf8");
+  };
+  it("are given to the room's presence (which draws Cyberspace too) and its bag, as a world's own lists are", async () => {
+    const room = await read("src/walk/main.ts");
+    expect(room).toContain('itemsRule: () => "allowed", itemLists: operatorItemLists,');
+    expect(room).toContain("offered: () => STARTER_ITEMS.filter((item) => itemAllowed(operatorItemLists(), item)),");
+    expect(room).toContain("items: STARTER_ITEMS.filter((item) => itemAllowed(operatorItemLists(), item))");
+    expect(room).toContain("refusedItems = itemsRefused(roomAccess());");
+  });
+  it("dim it in the shell's bag and never hand it through to the world below, in hand or worn through a door", async () => {
+    const shell = await read("src/shell/bag.ts");
+    expect(shell).toContain("itemLists: operatorItemLists,");
+    expect(shell).toContain("if (!itemAllowed(operatorItemLists(), item)) return { ok: false, said: ITEM_REFUSED_WORDS };");
+    const airlock = await read("src/go/airlock.ts");
+    expect(airlock).toContain('if (settings.holding && !itemAllowed(refused, settings.holding.item)) settings.holding = "";');
+    expect(airlock).toContain('if (settings.wearing && !itemAllowed(refused, settings.wearing.item)) settings.wearing = "";');
+  });
+});
