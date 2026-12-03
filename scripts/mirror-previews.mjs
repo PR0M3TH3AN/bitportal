@@ -65,7 +65,10 @@ for (const event of bundle.worlds) {
   const world = parsed.value;
   for (const preview of world.previews) {
     let bytes;
-    const local = join(sibling, `${preview.sha256}.webp`);
+    // BitPortal's own copy first (the pictures it took of the sites it lists, scripts/capture-panos.mjs, are only
+    // here until it is deployed), then the NSWP checkout's. Either is checked against the signed hash below.
+    const own = ["webp", "jpg", "png"].map((ext) => join(outDir, `${preview.sha256}.${ext}`)).find((p) => existsSync(p));
+    const local = own ?? join(sibling, `${preview.sha256}.webp`);
     if (existsSync(local)) bytes = new Uint8Array(readFileSync(local));
     else {
       console.log(`downloading ${preview.url}`);

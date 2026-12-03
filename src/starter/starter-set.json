@@ -1,8 +1,8 @@
 {
-  "curator": "4bf82a939a396155e66e53ec978391093ce785170cfbda38ad777fde6e4537a0",
+  "curator": "546f9f791aba0984777051d93605b66e87ce0dc88fb0053fbe8475eec19aa00c",
   "set": {
     "kind": 30004,
-    "created_at": 1795187090,
+    "created_at": 1796317014,
     "tags": [
       [
         "d",
@@ -54,25 +54,29 @@
       ],
       [
         "a",
-        "37300:4bf82a939a396155e66e53ec978391093ce785170cfbda38ad777fde6e4537a0:aframe-hello-world"
+        "37300:546f9f791aba0984777051d93605b66e87ce0dc88fb0053fbe8475eec19aa00c:aframe-hello-world"
       ],
       [
         "a",
-        "37300:4bf82a939a396155e66e53ec978391093ce785170cfbda38ad777fde6e4537a0:immersive-web-vr-session"
+        "37300:546f9f791aba0984777051d93605b66e87ce0dc88fb0053fbe8475eec19aa00c:immersive-web-vr-session"
       ],
       [
         "a",
-        "37300:4bf82a939a396155e66e53ec978391093ce785170cfbda38ad777fde6e4537a0:threejs-roller-coaster"
+        "37300:546f9f791aba0984777051d93605b66e87ce0dc88fb0053fbe8475eec19aa00c:threejs-roller-coaster"
       ],
       [
         "a",
-        "37300:4bf82a939a396155e66e53ec978391093ce785170cfbda38ad777fde6e4537a0:moon-rider"
+        "37300:546f9f791aba0984777051d93605b66e87ce0dc88fb0053fbe8475eec19aa00c:moon-rider"
+      ],
+      [
+        "alt",
+        "A list of spatial worlds: BitPortal's starter set"
       ]
     ],
     "content": "",
-    "pubkey": "4bf82a939a396155e66e53ec978391093ce785170cfbda38ad777fde6e4537a0",
-    "id": "87e42ef2dc5a4d1f4c5ebbbb70e8fb79319a2b9629c5e63b540b156982bebf54",
-    "sig": "2c15ddff61ee6b0458762b47cf500480895b88490879c47cf8481bd9adb65e11000d33660a252c06f130a34b083f5bbd04e221740beda3012a90eeb24ac859ab"
+    "pubkey": "546f9f791aba0984777051d93605b66e87ce0dc88fb0053fbe8475eec19aa00c",
+    "id": "54fa5467bca9cb1e42d2a2a401edbce35851323c56c1912e046a35e744a6fd3e",
+    "sig": "d34873a047134983f727304dcaaff85cf188c7f6fde3ebc0fca85399a9e30ac125ee14db19a28be9a09755710f1d61a498789add401f4941cf8363e20951a510"
   },
   "worlds": [
     {
@@ -1338,7 +1342,7 @@
     },
     {
       "kind": 37300,
-      "created_at": 1795187090,
+      "created_at": 1796317014,
       "tags": [
         [
           "d",
@@ -1355,6 +1359,13 @@
         [
           "r",
           "https://aframe.io/aframe/examples/boilerplate/hello-world/"
+        ],
+        [
+          "preview",
+          "https://portal.bitblocks.network/previews/0b1d6670c8273a2ddf3c8a77e7aa2208108009ecd61afd1d310cea3cee72654f.webp",
+          "pano",
+          "0b1d6670c8273a2ddf3c8a77e7aa2208108009ecd61afd1d310cea3cee72654f",
+          "2048x1024"
         ],
         [
           "mode",
@@ -1405,13 +1416,13 @@
         ]
       ],
       "content": "The classic A-Frame starter scene: a box, a sphere and a cylinder on a plane. Listed by the BitPortal starter set; this site has not announced itself.",
-      "pubkey": "4bf82a939a396155e66e53ec978391093ce785170cfbda38ad777fde6e4537a0",
-      "id": "7712ac0bb72d23edefedf8237cfa9fccd5e14e99ab4bafd2b86b270660eb5053",
-      "sig": "bd06460c75a2d03bb21249be36d7ee8a4c2c45c37a42f5aaa28cd92fe37159bf9e4fcb71c327e0afee39226478969e5de2e6e43360072d102c1c8ef5ec94eb82"
+      "pubkey": "546f9f791aba0984777051d93605b66e87ce0dc88fb0053fbe8475eec19aa00c",
+      "id": "0e9ee9eccf990c00f1b8cfaa021b9ea12febbe6a39fff6bd0bcff4fd6510cc2d",
+      "sig": "e9ac014d3c23f13c525070459c6ea845550958c715d174381d6a813d37cdaa912d960ccb9d5f103d02d26a4f55808cd9eaf81f902562baeff1901ee44b474f89"
     },
     {
       "kind": 37300,
-      "created_at": 1795187090,
+      "created_at": 1796317014,
       "tags": [
         [
           "d",
@@ -1430,12 +1441,15 @@
           "https://immersive-web.github.io/webxr-samples/immersive-vr-session.html"
         ],
         [
-          "mode",
-          "immersive-vr"
+          "preview",
+          "https://portal.bitblocks.network/previews/04384a7213b2287c9f0c53b24946b509a6ede02ea7dad28062d1580ee6615806.webp",
+          "pano",
+          "04384a7213b2287c9f0c53b24946b509a6ede02ea7dad28062d1580ee6615806",
+          "2048x1024"
         ],
         [
           "mode",
-          "inline-3d"
+          "immersive-vr"
         ],
         [
           "capability",
@@ -1478,13 +1492,13 @@
         ]
       ],
       "content": "A minimal sample from the Immersive Web working group that starts a basic VR session. Listed by the BitPortal starter set; this site has not announced itself.",
-      "pubkey": "4bf82a939a396155e66e53ec978391093ce785170cfbda38ad777fde6e4537a0",
-      "id": "1c6034de1aabd2631c1907b3a8f2fdb8ccddb800df84201bc731e818de06c052",
-      "sig": "f5c31f344c52217228f8fe0af0d528396eacf8fbd4103b9851c12f155daec88863ff4284fce9efc91e311dd2731fe82b857da9064a390782a56c8a5a2a60a8b8"
+      "pubkey": "546f9f791aba0984777051d93605b66e87ce0dc88fb0053fbe8475eec19aa00c",
+      "id": "bc69689124c3cb0fd36cf8fa3b76f86c8c53710a9c8d70cb17e31a7034d0fd84",
+      "sig": "de3a56bf79a670aebf134c74ba97e4d3cf102df0abedc23d1d19779d46b20b2483e3b8e2308c9ac2b8a8e41737cb3437a6c1d71fe3877db60d5fded1c321f3c6"
     },
     {
       "kind": 37300,
-      "created_at": 1795187090,
+      "created_at": 1796317014,
       "tags": [
         [
           "d",
@@ -1501,6 +1515,13 @@
         [
           "r",
           "https://threejs.org/examples/webxr_vr_rollercoaster.html"
+        ],
+        [
+          "preview",
+          "https://portal.bitblocks.network/previews/532236952da18819e54a809a014d12d913eb12fe0bceffd3dc48750a2071a98b.webp",
+          "pano",
+          "532236952da18819e54a809a014d12d913eb12fe0bceffd3dc48750a2071a98b",
+          "2048x1024"
         ],
         [
           "mode",
@@ -1551,13 +1572,13 @@
         ]
       ],
       "content": "A roller-coaster ride from the three.js examples. You are moved along the track. Listed by the BitPortal starter set; this site has not announced itself.",
-      "pubkey": "4bf82a939a396155e66e53ec978391093ce785170cfbda38ad777fde6e4537a0",
-      "id": "099efed85b3191933a067e58a326c5d2ccc9e14575e254bba0eeb6129821a553",
-      "sig": "0d86059f72f10c326e218d503dcef7990d1d5728d3529266e0546838ba0ea57d91d7855cedb8fea75b8bc0fcc33009245c595d97cd88641d94deb5f892ee0487"
+      "pubkey": "546f9f791aba0984777051d93605b66e87ce0dc88fb0053fbe8475eec19aa00c",
+      "id": "244c28f648c014fd0c1f4df5fba46776fd7e72987e62d6a5e5a96876ef8832b0",
+      "sig": "27a268a3f0d4dbf049fefced15f603c7cc4ffcbd7cb8aaf69c740faf0c88c438a574cc8921c7e6309a4d0b988b30eae4061c5370198d6d5bc6c5023a5eace212"
     },
     {
       "kind": 37300,
-      "created_at": 1795187090,
+      "created_at": 1796317014,
       "tags": [
         [
           "d",
@@ -1574,6 +1595,13 @@
         [
           "r",
           "https://moonrider.xyz/"
+        ],
+        [
+          "preview",
+          "https://portal.bitblocks.network/previews/b59fb0484afb160cf3b0d5f2d9fff7e56d2148e5a50877fab9b0b48f2bbf52fd.webp",
+          "pano",
+          "b59fb0484afb160cf3b0d5f2d9fff7e56d2148e5a50877fab9b0b48f2bbf52fd",
+          "2048x1024"
         ],
         [
           "mode",
@@ -1614,9 +1642,15 @@
         ]
       ],
       "content": "A music and rhythm game that runs in the browser. Listed by the BitPortal starter set; this site has not announced itself.",
-      "pubkey": "4bf82a939a396155e66e53ec978391093ce785170cfbda38ad777fde6e4537a0",
-      "id": "9005890fc5290907f49e0b02845bff1c80e2d48ee92de174b24fc3d1ef490e49",
-      "sig": "da084f6f0e45a52b6a6ed253aaaf782819b62355a693b0575a42dad31ca32850e3fca0f61b3eeb767391a2abeb63cdfa6e5f887a6df85ae835252a9b2dd44e88"
+      "pubkey": "546f9f791aba0984777051d93605b66e87ce0dc88fb0053fbe8475eec19aa00c",
+      "id": "3096ff28205ce7eb7b9cf5ee64f7f8529fade539c564cae5180d11db874b514d",
+      "sig": "df1113187dc4e3bb6adb2f84f5bdba48388b763ba6c49d1b0aee44bef0a78cc928919a057dd787f523ba29b87cace20ec6e171b759da78350cb0bb7f069aa082"
     }
+  ],
+  "listings": [
+    "37300:546f9f791aba0984777051d93605b66e87ce0dc88fb0053fbe8475eec19aa00c:aframe-hello-world",
+    "37300:546f9f791aba0984777051d93605b66e87ce0dc88fb0053fbe8475eec19aa00c:immersive-web-vr-session",
+    "37300:546f9f791aba0984777051d93605b66e87ce0dc88fb0053fbe8475eec19aa00c:threejs-roller-coaster",
+    "37300:546f9f791aba0984777051d93605b66e87ce0dc88fb0053fbe8475eec19aa00c:moon-rider"
   ]
 }
