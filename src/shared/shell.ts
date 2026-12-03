@@ -10,6 +10,7 @@
  * rules let it frame (`scripts/build.mjs`) and hand a microphone or a headset to. Anywhere else is gone to the
  * ordinary way, leaving this page: a site that hasn't said BitPortal may frame it would only show a blank.
  */
+import { MENU_VERSION } from "@nswp/core";
 import worlds from "./shell-worlds.json";
 
 /** The page that holds the screen. */
@@ -124,6 +125,15 @@ const say = (words: Record<string, unknown>): void => {
     /* nobody to tell */
   }
 };
+
+/**
+ * The room's page has moved between its two places (the room, and Cyberspace at `/walk/cyberspace/`) without loading:
+ * say where it is now, in the kit's own word and as the kit says it (`here`, with the menu's words it speaks), so the
+ * page that keeps the screen keeps the new place for a refresh. Only a page made with the kit that speaks the menu.
+ */
+export function hereAgain(at: string = `${location.pathname}${location.search}`): void {
+  say({ nswp: "here", at: at.slice(0, 300), menu: MENU_VERSION });
+}
 
 /**
  * For a page of BitPortal's that isn't made with the kit (the Airlock): say it came up, as a world's page says

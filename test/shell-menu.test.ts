@@ -227,7 +227,11 @@ describe("the Airlock is under the visitor's menu too", () => {
     expect(airlock).toContain("helloShell({ saidByKit: true });");
     const shell = await read("src/shared/shell.ts");
     expect(shell).toContain('if (!o.saidByKit) say({ nswp: "here", at: location.pathname });');
-    expect(shell.split('nswp: "here"').length - 1).toBe(1);
+    // Said in one other place, and only by the room's page as it moves between its two places without loading (the
+    // room and Cyberspace, `hereAgain`): never by the Airlock, which doesn't call it.
+    expect(shell.split('nswp: "here"').length - 1).toBe(2);
+    expect(shell).toContain('say({ nswp: "here", at: at.slice(0, 300), menu: MENU_VERSION });');
+    expect(airlock).not.toContain("hereAgain");
   });
 
   it("has the sheet put away as each place arrives, so nothing of the menu is over what the place asks first", async () => {

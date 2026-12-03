@@ -25,7 +25,7 @@ import { ownPanelOffered, showOwnPanel } from "../shared/own-panel.js";
 // Relays are asked and sent to with a backup behind them (NIP-66): the kit tries relays that monitors found working when none of these answers.
 import { queryBacked as queryRelays } from "nswp-sdk/ui";
 import { ARRIVED_JOINED, ARRIVED_MOVING, ARRIVED_SETTINGS } from "../shared/travel.js";
-import { enterShell, goFrom, linksLeaveWhole } from "../shared/shell.js";
+import { enterShell, goFrom, hereAgain, linksLeaveWhole } from "../shared/shell.js";
 import { loadBlockedEverywhere, loadPendingBlocks } from "../shared/blocked.js";
 import { createDoorOffers, createHome, type Alloy, type DoorOffers, type PortalGate } from "nswp-sdk/home";
 import { askClientForSignIn, clientSignsInAt, onClientSignIn, addBagControls, addCameraControls, addPanelControls, addRoomControls, createItems, addItemControls, type ItemControls, createDragLook, lookScale, onDeskChange, visitorFov, viewScale, createFps, type Fps, addSoundControls, createSounds, addJump, arriveWith, resumeFullscreen, currentSettings, currentForm, createFloorMarks, DOOR_REACH, createStepPace, createStroll, RUN, KEY_TURN, WALK_SPEED, TAP_REACH, addViewControls, createConsole, createPanels, type Panels, createCrossing, createFigure, createPortalWindow, ripplePortal, createWorldSigner, useWorldSigner, addVrWayControls, createPresence, createStay, createXrInput, panoramaTexture, textSprite, type Figure, type XrConsole, type XrInput, type ClientPanelMode, outOfVr, OWN_PAGE_WORDS, type VrAsideWhy, type HallDoor } from "nswp-sdk/three";
@@ -395,6 +395,14 @@ async function start(): Promise<void> {
   renderer.xr.enabled = true;
   renderer.xr.setReferenceSpaceType("local-floor");
   $("stage").append(renderer.domElement);
+  // Cyberspace's own address (`/walk/cyberspace/`, or `#cyberspace`): the page opens straight into it, so the room is
+  // never drawn first. The view stays dark until Cyberspace stands.
+  const startsInCyberspace = /^\/walk\/cyberspace\/?$/.test(location.pathname) || location.hash.replace(/^#/, "").split("&").includes("cyberspace");
+  if (startsInCyberspace) {
+    renderer.domElement.style.visibility = "hidden";
+    // Never left dark: if going in hasn't happened by then, the room shows.
+    setTimeout(() => (renderer.domElement.style.visibility = ""), 15000);
+  }
 
   const scene = new THREE.Scene();
   scene.background = new THREE.Color(0x0a0b0d);
@@ -434,7 +442,8 @@ async function start(): Promise<void> {
   }
   // What the place is called, on the title card and before every line it says: "Your room", and "Cyberspace" while
   // the visitor is there (`controls.setTitle`).
-  const controls = createControls({ title: "Your room", address: location.host, theme: { accent: room.layout.room.accent } });
+  const controls = createControls({ title: startsInCyberspace ? "Cyberspace" : "Your room", address: location.host, theme: { accent: room.layout.room.accent } });
+  if (startsInCyberspace) document.title = "Cyberspace · BitPortal";
   // The visitor's menu. In the page that keeps the screen, that page draws it, over the room as over every world:
   // the room asks whether it does (`portAbove`), and if so draws none, says upward what it fills, and takes presses
   // back. It is a page of that page's own origin, so it says the visitor's own tabs too (who they are, how they
@@ -2271,6 +2280,7 @@ async function start(): Promise<void> {
       for (const o of roomThings()) if (o) o.visible = false;
       roomLook = { fog: scene.fog, background: scene.background };
       controls.setTitle("Cyberspace");
+      document.title = "Cyberspace · BitPortal";
       scene.fog = new THREE.Fog(0x03050a, 30, 150);
       scene.background = new THREE.Color(0x03050a);
       cyber = createCyberspace({
@@ -2315,6 +2325,9 @@ async function start(): Promise<void> {
       hooks.teleport(cyber.spawn.x, cyber.spawn.z);
       rig.rotation.y = cyber.spawn.facing;
       state.place = "cyberspace";
+      // The address follows the place: Cyberspace's own, so a refresh, or a link copied from here, comes back here.
+      if (location.pathname !== "/walk/cyberspace/") history.replaceState(history.state, "", `/walk/cyberspace/${location.search}`);
+      hereAgain();
       // What the people they follow have made public about these worlds: their lists, asked for by world.
       void askFriendLists();
       // The pool is asked for again when it is older than an hour: one broad question, the same whatever they search.
@@ -2331,6 +2344,7 @@ async function start(): Promise<void> {
       }
     } finally {
       cyberGoing = false;
+      renderer.domElement.style.visibility = "";
     }
   };
   const leaveCyber = () => {
@@ -2345,6 +2359,10 @@ async function start(): Promise<void> {
     for (const o of roomThings()) if (o) o.visible = true;
     if (mirrorSign) mirrorSign.visible = !!myLook;
     controls.setTitle("Your room");
+    document.title = "Your room · BitPortal";
+    // The address follows the place: a refresh here comes back to the room.
+    if (location.pathname !== "/walk/") history.replaceState(history.state, "", `/walk/${location.search}`);
+    hereAgain();
     if (roomLook) {
       scene.fog = roomLook.fog;
       scene.background = roomLook.background;
@@ -2366,6 +2384,10 @@ async function start(): Promise<void> {
     short: () => (cyber ? "Room" : "Cyberspace"),
     act: () => (cyber ? leaveCyber() : void enterCyber()),
   });
+  // Home, from Cyberspace: the visitor's own home where they have one (the room's "Go home" row, by the Airlock's way
+  // home); where they have none, the room. The page that keeps the screen hides its own Home on this page, so this is it.
+  const hasOwnHome = () => controls.has("go-home");
+  controls.add({ id: "cyberspace-home", section: "travel", icon: "home", hotbar: true, label: "Home: your room", short: "Home", hidden: () => !cyber || hasOwnHome(), act: () => leaveCyber() });
   hooks.cyberspace = () => (cyber ? { inside: true, ...cyber.state, halls: cyber.halls(), doorsAt: cyber.doorsAt() } : { inside: false });
   // For trials: what drawing a frame costs now (the kit's hall trial reads the same numbers).
   hooks.renderInfo = () => ({ calls: renderer.info.render.calls, triangles: renderer.info.render.triangles, geometries: renderer.info.memory.geometries, textures: renderer.info.memory.textures });
@@ -2636,8 +2658,9 @@ async function start(): Promise<void> {
       else hud.setOpen(true, "you");
     }, 200);
   }
-  // `#cyberspace` leads straight in, once the crossing's room has opened (a link, or the menu of another page).
-  if (back.includes("cyberspace")) {
+  // Cyberspace's own address leads straight in, once the crossing's room has opened (the landing's Enter Cyberspace,
+  // a link, a refresh there).
+  if (startsInCyberspace) {
     const wait = setInterval(() => {
       if (crossing.state !== "none") return;
       clearInterval(wait);
