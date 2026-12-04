@@ -5,10 +5,13 @@
  * screen once and never changes: the room, the Airlock and each world are shown in a frame inside it, so going
  * through a door changes what is in the frame and nothing else.
  *
- * It can only show a place that lets BitPortal frame it. Those are named here, and they are BitPortal's own
- * worlds: each says so itself, in its own content rules (`frame-ancestors`), and this list is what the page's
- * rules let it frame (`scripts/build.mjs`) and hand a microphone or a headset to. Anywhere else is gone to the
- * ordinary way, leaving this page: a site that hasn't said BitPortal may frame it would only show a blank.
+ * It shows any world BitPortal shows a door to whose site lets BitPortal frame it (the owner, 2026-12-04: "Yes open it
+ * so any supported announced world … Bitportal is 1 place"; docs/plans/full-screen-in-every-world.md): BitPortal's own
+ * worlds (named here), and a world this tab's own Airlock has just let the visitor through to, which is the door's own
+ * decision (the operators' lists, their blocks, a stranger's own site vouching). A site found refusing to be framed is
+ * remembered on this device and gone to the ordinary way from then on. Anywhere else is gone to the ordinary way,
+ * leaving this page; and the page that keeps the screen proves what is in its frame by the browser's word, clearing
+ * anything else (src/shell/main.ts).
  */
 import { MENU_VERSION } from "@nswp/core";
 import worlds from "./shell-worlds.json";
@@ -17,6 +20,68 @@ import worlds from "./shell-worlds.json";
 export const SHELL_PATH = "/shell/";
 /** The sites that may be shown in it, each by its origin. */
 export const SHELL_WORLDS: readonly string[] = worlds;
+
+/** This tab's worlds its Airlock has let the visitor through to: shown in the frame for the rest of the tab's life. */
+export const SHOWN_KEY = "bitportal:shell-shown";
+/** Sites found refusing to be framed, on this device: gone to the ordinary way, and the Airlock says so first. */
+export const REFUSES_KEY = "bitportal:shell-refuses";
+const SHOWN_MOST = 200;
+const originOf = (address: string, here: string): string | null => {
+  try {
+    return new URL(address, here).origin;
+  } catch {
+    return null;
+  }
+};
+const listIn = (store: Storage | undefined, key: string): string[] => {
+  try {
+    const got = JSON.parse(store?.getItem(key) ?? "[]") as unknown;
+    return Array.isArray(got) ? got.filter((o): o is string => typeof o === "string") : [];
+  } catch {
+    return [];
+  }
+};
+const store = (kind: "session" | "local"): Storage | undefined => {
+  try {
+    return kind === "session" ? sessionStorage : localStorage;
+  } catch {
+    return undefined;
+  }
+};
+/** The Airlock, letting the visitor through to a world: its site may be shown in the frame for this tab. */
+export function markShown(address: string, here: string = location.origin): void {
+  const o = originOf(address, here);
+  if (!o || !o.startsWith("https:") || o === here || SHELL_WORLDS.includes(o)) return;
+  const s = store("session");
+  const had = listIn(s, SHOWN_KEY).filter((x) => x !== o);
+  try {
+    s?.setItem(SHOWN_KEY, JSON.stringify([...had, o].slice(-SHOWN_MOST)));
+  } catch {
+    /* gone to the ordinary way */
+  }
+}
+/** A site that didn't come up in the frame: remembered, so it is gone to the ordinary way, and said beforehand. */
+export function markRefuses(address: string, here: string = location.origin): void {
+  const o = originOf(address, here);
+  if (!o || o === here) return;
+  const s = store("local");
+  const had = listIn(s, REFUSES_KEY).filter((x) => x !== o);
+  try {
+    s?.setItem(REFUSES_KEY, JSON.stringify([...had, o].slice(-SHOWN_MOST)));
+  } catch {
+    /* found again next time */
+  }
+}
+/** Whether a site is known, on this device, to refuse to be framed by BitPortal. */
+export function refusesFrame(address: string, here: string = location.origin): boolean {
+  const o = originOf(address, here);
+  return !!o && listIn(store("local"), REFUSES_KEY).includes(o);
+}
+/** Whether a world is someone else's (not this site's own, nor one of BitPortal's named worlds). */
+export function strangersSite(address: string, here: string = location.origin): boolean {
+  const o = originOf(address, here);
+  return !!o && o !== here && !SHELL_WORLDS.includes(o);
+}
 
 /** Whether this page is being shown inside that page: framed, by a page of this same site, at that address. */
 export function inShell(self: Window = window): boolean {
@@ -29,13 +94,17 @@ export function inShell(self: Window = window): boolean {
   }
 }
 
-/** Whether an address may be shown in the frame: a page of this site that lets itself be framed, or one of the worlds named. */
+/**
+ * Whether an address may be shown in the frame: a page of this site that lets itself be framed, one of BitPortal's
+ * named worlds, or a world this tab's Airlock let the visitor through to; never a site known to refuse it.
+ */
 export function showsInShell(address: string, here: string = location.origin): boolean {
   try {
     const to = new URL(address, here);
     if (to.protocol !== "https:" && to.origin !== here) return false;
     if (to.origin === here) return /^\/(walk|go)\//.test(to.pathname);
-    return SHELL_WORLDS.includes(to.origin);
+    if (refusesFrame(to.origin, here)) return false;
+    return SHELL_WORLDS.includes(to.origin) || listIn(store("session"), SHOWN_KEY).includes(to.origin);
   } catch {
     return false;
   }
@@ -48,18 +117,21 @@ export function showsInShell(address: string, here: string = location.origin): b
  */
 export function goFrom(address: string, o: { real?: string; replace?: boolean } = {}): void {
   const whole = inShell() && !showsInShell(o.real ?? address);
-  // The page that holds the screen is told where its frame is being sent, so that if the place doesn't come up
-  // there (it has changed who may frame it, or can't be reached) it is gone to the ordinary way instead.
-  if (inShell() && !whole) {
+  // The whole tab, by asking the page that keeps the screen: a frame may be sandboxed with no way to move the tab itself.
+  if (whole) return leaveWhole(address);
+  // In the frame, the page that keeps the screen sends it: it sets what the frame is handed for where it is going (its
+  // `allow`, and a sandbox for someone else's world) before it goes, which only the one who sends it can do; and if
+  // the place doesn't come up there, it is gone to the ordinary way instead.
+  if (inShell()) {
     try {
-      window.parent.postMessage({ nswp: "going", to: new URL(address, location.href).href }, location.origin);
+      window.parent.postMessage({ nswp: "send", to: new URL(address, location.href).href, real: new URL(o.real ?? address, location.href).href, replace: !!o.replace }, location.origin);
+      return;
     } catch {
-      /* it goes all the same */
+      /* the ordinary way */
     }
   }
-  const where = whole ? window.top!.location : location;
-  if (o.replace && !whole) where.replace(address);
-  else where.assign(address);
+  if (o.replace) location.replace(address);
+  else location.assign(address);
 }
 
 /**
@@ -72,11 +144,20 @@ export function linksLeaveWhole(): void {
     const link = (e.target as Element | null)?.closest?.("a[href]") as HTMLAnchorElement | null;
     if (!link || e.defaultPrevented || link.target === "_blank" || showsInShell(link.href)) return;
     e.preventDefault();
-    window.top!.location.assign(link.href);
+    leaveWhole(link.href);
   });
 }
 
 // ---------------------------------------------------------------- every way in goes through it
+
+/** Go to an address by the whole tab, from a page in the frame: asked of the page that keeps the screen, which goes. */
+export function leaveWhole(address: string): void {
+  const to = new URL(address, location.href).href;
+  // A page of its own goes itself. A page in a frame never moves the whole tab itself (its frame may be sandboxed, with
+  // no right to): it asks the page above, which goes only where the frame is this site's own page.
+  if (window.top === window) return void location.assign(to);
+  window.parent.postMessage({ nswp: "whole", to }, location.origin);
+}
 
 /** Where this tab keeps that it is to go the ordinary way: the page that holds the screen didn't work here. */
 export const PLAIN_KEY = "bitportal:plain";

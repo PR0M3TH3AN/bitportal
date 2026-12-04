@@ -169,7 +169,7 @@ describe("where a visitor signs in to BitPortal itself (owner's decision, 2026-1
     // And a third time, to say "nothing": the page that draws the Bag's things for that page frames nobody at all
     // (src/shell/pictures/main.ts; its rules are written out whole, and are its own).
     expect(build.split("frame-src").length - 1).toBe(3);
-    expect(build.split("frame-src").slice(1).map((after) => after.startsWith(" 'self' ${[...shellWorlds, signInOrigin]") || after.startsWith(' ${[...frames, signInOrigin].join(" ")}`') || after.startsWith(" 'none';"))).toEqual([true, true, true]);
+    expect(build.split("frame-src").slice(1).map((after) => after.startsWith(" 'self' https: ${signInOrigin}") || after.startsWith(' ${[...frames, signInOrigin].join(" ")}`') || after.startsWith(" 'none';"))).toEqual([true, true, true]);
     expect(build.split("frame-src 'none'").length - 1).toBe(1);
     expect(build).toContain(`const rulesFor = ({ frames = [], framedBy = "'none'", models = false } = {}) =>`);
     expect(build).toContain("const csp = rulesFor({ models: true });");
@@ -183,7 +183,10 @@ describe("where a visitor signs in to BitPortal itself (owner's decision, 2026-1
     // The address in the policy is read from this instance's own settings, as the one named to worlds.
     expect(/^\s*signer:\s*"(https:\/\/[^"]+)"/m.exec(readFileSync(new URL("../src/shared/instance.ts", import.meta.url), "utf8"))?.[1]).toBe(INSTANCE.signer);
   });
-  it("lets one page keep the screen, framing only its own room, its Airlock and the worlds it names (2026-11-20)", async () => {
+  // The owner, 2026-12-04: "Yes open it so any supported announced world … Bitportal is 1 place"
+  // (docs/plans/full-screen-in-every-world.md): the page that keeps the screen may frame any https world; what stands
+  // in its frame is the page's own to decide, by the door's decision and the browser's word (src/shell/main.ts).
+  it("lets one page keep the screen, framing its own room, its Airlock and any https world (2026-11-20, 2026-12-04)", async () => {
     const { readFileSync } = (await import(/* @vite-ignore */ ["node", "fs"].join(":"))) as { readFileSync(path: URL, encoding: string): string };
     const build = readFileSync(new URL("../scripts/build.mjs", import.meta.url), "utf8");
     // The exceptions, and no more: the page that holds the screen, the two it shows of this site's own, and the
@@ -191,11 +194,11 @@ describe("where a visitor signs in to BitPortal itself (owner's decision, 2026-1
     expect(build.split("rulesFor(").length - 1).toBe(4);
     expect(build).toContain(`const cspFramed = rulesFor({ framedBy: "'self'" });`);
     expect(build).toContain(`const cspRoom = rulesFor({ frames: ["'self'"], framedBy: "'self'", models: true });`);
-    expect(build).toContain(`const cspShell = rulesFor({ frames: ["'self'", ...shellWorlds] });`);
+    expect(build).toContain(`const cspShell = rulesFor({ frames: ["'self'", "https:"] });`);
     // Its rules are written out a second time, whole, and the build stops if the two differ: the page draws the
     // visitor's menu over other people's worlds and frames the sign-in address's panel, so none of these words may
     // change by a change made somewhere else (NSWP docs/plans/the-clients-menu.md, 17.1).
-    expect(build).toContain("const cspShellWritten = `default-src 'self'; script-src 'self'; worker-src 'self'; frame-src 'self' ${[...shellWorlds, signInOrigin].join(\" \")}; style-src 'self'; font-src 'self'; img-src 'self' data: blob:; media-src 'self' blob: mediastream:; connect-src 'self' https: wss:; base-uri 'none'; form-action 'none'; frame-ancestors 'none'`;");
+    expect(build).toContain("const cspShellWritten = `default-src 'self'; script-src 'self'; worker-src 'self'; frame-src 'self' https: ${signInOrigin}; style-src 'self'; font-src 'self'; img-src 'self' data: blob:; media-src 'self' blob: mediastream:; connect-src 'self' https: wss:; base-uri 'none'; form-action 'none'; frame-ancestors 'none'`;");
     expect(build).toContain("if (cspShell !== cspShellWritten) throw new Error(");
     expect(build.indexOf("if (cspShell !== cspShellWritten)")).toBeLessThan(build.indexOf('"/shell(/.*)?"'));
     expect(build).toContain('{ source: "/walk(/.*)?", headers: guards(cspRoom) },');
@@ -206,7 +209,7 @@ describe("where a visitor signs in to BitPortal itself (owner's decision, 2026-1
     expect(build).toContain('{ source: "/go(/.*)?", headers: guards(cspFramed) },');
     // Every path under /shell/ is under those rules. Where a build has the visitor's menu on, one path under it is
     // a page with narrower rules of its own (the Bag's pictures), and is left out of this rule so no path is under two.
-    expect(build).toContain('{ source: shellMenu ? "/shell(/(?!pictures(?:/|$)).*)?" : "/shell(/.*)?", headers: guards(cspShell, shellWorlds, signInOrigin) },');
+    expect(build).toContain('{ source: shellMenu ? "/shell(/(?!pictures(?:/|$)).*)?" : "/shell(/.*)?", headers: guards(cspShell, shellWorlds, signInOrigin, { xr: "*" }) },');
     expect(build).toContain('...(shellMenu ? [{ source: "/shell/pictures(/.*)?", headers: picturesGuards }] : []),');
     // The worlds it names are sites, each by its own address and nothing wider: never a whole scheme, never a star.
     const named = JSON.parse(readFileSync(new URL("../src/shared/shell-worlds.json", import.meta.url), "utf8")) as string[];
@@ -215,11 +218,17 @@ describe("where a visitor signs in to BitPortal itself (owner's decision, 2026-1
       expect(origin).toMatch(/^https:\/\/[a-z0-9.-]+$/);
       expect(new URL(origin).origin).toBe(origin);
     }
-    // What the frame is handed goes to whatever is in it, since it goes from place to place: so it is this page's
-    // own rules that say which places may have a headset or a microphone, by name, and the frame is never handed the screen.
+    // What the frame is handed is set for each crossing (src/shell/main.ts, dressFor): this page's own rules say the
+    // most it may hand. The microphone, to BitPortal's own worlds by name; the headset, to any world it frames; and the
+    // frame is never handed the screen.
     const page = readFileSync(new URL("../src/shell/index.html", import.meta.url), "utf8");
     expect(page).toContain(`allow="xr-spatial-tracking *; microphone *; autoplay *; gamepad *; clipboard-write *; fullscreen 'none'"`);
-    expect(build).toContain('const handsOn = (to = []) => `xr-spatial-tracking=(self${to.map((o) => ` "${o}"`).join("")}), microphone=(self${to.map((o) => ` "${o}"`).join("")}), camera=(), geolocation=()`;');
+    expect(build).toContain('const handsOn = (to = [], { xr } = {}) => `xr-spatial-tracking=${xr === "*" ? "*" : `(self${to.map((o) => ` "${o}"`).join("")})`}, microphone=(self${to.map((o) => ` "${o}"`).join("")}), camera=(), geolocation=()`;');
+    const shell = readFileSync(new URL("../src/shell/main.ts", import.meta.url), "utf8");
+    // Someone else's world is never handed the microphone by this step, and is sandboxed with no way to move the tab.
+    expect(shell).toContain(`const STRANGER_ALLOW = "xr-spatial-tracking *; autoplay *; gamepad *; fullscreen 'none'";`);
+    expect(shell).toMatch(/const STRANGER_SANDBOX = "[^"]*"/);
+    expect(/const STRANGER_SANDBOX = "([^"]*)"/.exec(shell)![1]).not.toMatch(/allow-top-navigation/);
     // And each is a world this copy itself shows a door to: it frames nothing it doesn't already send people to.
     const shown = new Set((JSON.parse(readFileSync(new URL("../src/starter/starter-set.json", import.meta.url), "utf8")) as { worlds: { tags: string[][] }[] }).worlds.map((w) => new URL(w.tags.find((t) => t[0] === "r")![1]!).origin));
     for (const origin of named) expect(shown.has(origin), origin).toBe(true);
@@ -232,8 +241,8 @@ describe("where a visitor signs in to BitPortal itself (owner's decision, 2026-1
     expect(build).toContain('const passkeysTo = (origin) => `publickey-credentials-get=(self "${origin}"), publickey-credentials-create=(self "${origin}")`;');
     // BitPortal itself never asks for one: the page is named only because a browser lets a page hand on what it may use.
     for (const file of readdirSync(new URL("../src/", import.meta.url), { recursive: true }).filter((f) => /\.ts$/.test(f))) expect(readFileSync(new URL(file, new URL("../src/", import.meta.url)), "utf8"), file).not.toMatch(/navigator\.credentials|PublicKeyCredential/);
-    expect(build).toContain("{ key: \"Permissions-Policy\", value: passkeys ? `${handsOn(to)}, ${passkeysTo(passkeys)}` : handsOn(to) },");
-    expect(build.match(/guards\([^)]*signInOrigin\)/g)).toEqual(["guards(cspShell, shellWorlds, signInOrigin)"]);
+    expect(build).toContain("{ key: \"Permissions-Policy\", value: passkeys ? `${handsOn(to, hands)}, ${passkeysTo(passkeys)}` : handsOn(to, hands) },");
+    expect(build.match(/guards\([^()]*signInOrigin[^()]*\)/g)).toEqual(['guards(cspShell, shellWorlds, signInOrigin, { xr: "*" })']);
     // The frame is BitLogin's panel page and nothing else, handed passkeys and nothing else, and it is made in one
     // file: a frame of this page directly, beside the world's, which is where BitLogin's panel looks for the signer.
     const panel = readFileSync(new URL("../src/shell/panel.ts", import.meta.url), "utf8");

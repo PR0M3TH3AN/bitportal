@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { leftPlace, roomWordFor, ROOM_RECORD_KEY, ROOM_RECORD_MS } from "../src/shared/room-record.js";
+import { believedRoom, leftPlace, roomWordFor, ROOM_RECORD_KEY, ROOM_RECORD_MS } from "../src/shared/room-record.js";
 
 // The shell's own record of the room a visitor was in, said to the next world in its first word (src/shell/room-record.ts).
 const store = () => {
@@ -52,5 +52,26 @@ describe("the shell's record of the room, for the next world", () => {
       s.setItem(ROOM_RECORD_KEY, raw);
       expect(roomWordFor(world, HERE, s, T)).toBeNull();
     }
+  });
+});
+
+// Since 2026-12-04 someone else's world is shown in the frame too: its report of the microphone is believed only where
+// this page handed the frame the microphone, so a world can't have the next one open it with no press.
+describe("a report of the microphone, believed only from a frame handed it", () => {
+  const on = { has: true, joined: true, mic: true } as const;
+  it("from a frame not handed the microphone, counts as off, and the record is cleared, never written", () => {
+    const m = new Map<string, string>();
+    const store = { getItem: (k: string) => m.get(k) ?? null, setItem: (k: string, v: string) => void m.set(k, v), removeItem: (k: string) => void m.delete(k) };
+    expect(believedRoom(on as never, false)).toMatchObject({ joined: true, mic: false });
+    leftPlace(believedRoom(on as never, false) as never, true, store, 1000);
+    expect(m.size).toBe(0);
+    leftPlace(believedRoom(on as never, true) as never, true, store, 1000);
+    expect(m.size).toBe(1);
+    leftPlace(believedRoom(on as never, false) as never, true, store, 2000);
+    expect(m.size).toBe(0);
+  });
+  it("leaves any other report as it was", () => {
+    expect(believedRoom(null, false)).toBeNull();
+    expect(believedRoom({ has: true, joined: true, mic: false } as never, false)).toMatchObject({ mic: false });
   });
 });

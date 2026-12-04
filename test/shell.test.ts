@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { inShell, PLAIN_KEY, SHELL_WORLDS, shellWanted, showsInShell } from "../src/shared/shell.js";
+import { inShell, markRefuses, markShown, PLAIN_KEY, refusesFrame, SHELL_WORLDS, shellWanted, showsInShell, strangersSite } from "../src/shared/shell.js";
 import { isPanelMode, placePanel, readMenuPlace } from "../src/shell/panel.js";
 
 const HERE = "https://portal.example";
@@ -124,5 +124,52 @@ describe("the page that keeps the screen filled", () => {
     for (const not of ["", "ASK", "everything", 1, null, undefined, {}]) expect(isPanelMode(not), String(not)).toBe(false);
     expect(readMenuPlace({ left: 1, width: 2, bottom: 3, more: "ignored" })).toEqual({ left: 1, width: 2, bottom: 3 });
     for (const not of [null, "menu", {}, { left: 1, width: 2 }, { left: "1", width: 2, bottom: 3 }, { left: NaN, width: 2, bottom: 3 }, { left: Infinity, width: 2, bottom: 3 }]) expect(readMenuPlace(not), JSON.stringify(not)).toBeNull();
+  });
+});
+
+// The owner, 2026-12-04: "Yes open it so any supported announced world … Bitportal is 1 place"
+// (docs/plans/full-screen-in-every-world.md): the frame shows a world the Airlock let the visitor through to.
+describe("someone else's world in the page that keeps the screen", () => {
+  const stub = (): Storage => {
+    const m = new Map<string, string>();
+    return { getItem: (k: string) => m.get(k) ?? null, setItem: (k: string, v: string) => void m.set(k, v), removeItem: (k: string) => void m.delete(k), clear: () => m.clear(), key: () => null, length: 0 } as Storage;
+  };
+  const g = globalThis as { sessionStorage?: Storage; localStorage?: Storage };
+  it("is shown once this tab's Airlock let the visitor through to it, and not before", () => {
+    g.sessionStorage = stub();
+    g.localStorage = stub();
+    try {
+      expect(showsInShell("https://tide-world.example/#nswp=x", HERE)).toBe(false);
+      markShown("https://tide-world.example/somewhere", HERE);
+      expect(showsInShell("https://tide-world.example/#nswp=x", HERE)).toBe(true);
+      // Its origin only: another site, or the same name over http, isn't.
+      expect(showsInShell("https://tide-world.example.evil.example/", HERE)).toBe(false);
+      expect(showsInShell("http://tide-world.example/", HERE)).toBe(false);
+      // This site's own pages and the named worlds are never written down: they are shown already.
+      markShown(`${HERE}/look/`, HERE);
+      expect(showsInShell("/look/", HERE)).toBe(false);
+    } finally {
+      delete g.sessionStorage;
+      delete g.localStorage;
+    }
+  });
+  it("is gone to the ordinary way once found refusing to be framed, on this device", () => {
+    g.sessionStorage = stub();
+    g.localStorage = stub();
+    try {
+      markShown("https://closed.example/", HERE);
+      expect(showsInShell("https://closed.example/", HERE)).toBe(true);
+      markRefuses("https://closed.example/a", HERE);
+      expect(refusesFrame("https://closed.example/b", HERE)).toBe(true);
+      expect(showsInShell("https://closed.example/", HERE)).toBe(false);
+    } finally {
+      delete g.sessionStorage;
+      delete g.localStorage;
+    }
+  });
+  it("tells someone else's world from BitPortal's own", () => {
+    expect(strangersSite("https://tide-world.example/", HERE)).toBe(true);
+    expect(strangersSite(`${SHELL_WORLDS[0]}/`, HERE)).toBe(false);
+    expect(strangersSite("/walk/", HERE)).toBe(false);
   });
 });
