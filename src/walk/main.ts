@@ -68,7 +68,10 @@ import { loadSettings } from "../shared/settings.js";
 import type { Candidate } from "../shared/shelves.js";
 import { askVouch, cachedVerification, vouchedNow } from "../shared/verify.js";
 import { rankFeed, type FeedSort } from "../shared/feed.js";
-import { accessFor, accessQueries, itemsRefused, keepAccess, loadKeptAccess, strangersThrough, throughAccess, type AccessSnapshot } from "../shared/access.js";
+import { accessFor, accessQueries, denyRead, denyUnread, itemsRefused, keepAccess, listRelays, loadKeptAccess, strangersThrough, throughAccess, type AccessSnapshot } from "../shared/access.js";
+/** Said entering Cyberspace while the operators' block lists are unread, and once if no relay ever gives the operators' block lists this visit. */
+const LISTS_WAITING_WORDS = "Worlds from people you don't follow are shown once this copy's block list is read. Your saved doors and the starter set are here now.";
+const LISTS_UNREAD_WORDS = "This copy's block list couldn't be read from any relay, so worlds from people you don't follow aren't shown. The starter set and your saved doors are here as always.";
 import { loadTastes } from "../shared/tastes.js";
 import { loadPool, POOL_FILTER, poolStale, search as searchWorlds, storePool, tidyPool } from "../shared/cyberspace.js";
 import type { Cyberspace } from "./cyberspace.js";
@@ -805,6 +808,32 @@ async function start(): Promise<void> {
    * Cyberspace) and the bag as a world's own lists are: what they name isn't drawn on anyone or offered, and its holder
    * sees "Not allowed here" on it, in their bag.
    */
+  /** The operators' lists from relays, by name: the visitor's own relays and the kit's defaults, four seconds at most. */
+  const askLists = async (): Promise<unknown[]> =>
+    (await Promise.all(accessQueries().map((f) => queryRelays(listRelays(settings.relays), f as Parameters<typeof queryRelays>[1], 4000).then((r) => r.events).catch(() => [])))).flat();
+  state.listsUnread = denyUnread(roomAccess()).map((l) => l.d.split(":")[2]);
+  /**
+   * Asked again until every deny list is read: after 5, 10, 20, 40 seconds, then each minute, ten times in all. When
+   * what the lists say changes, the walls, and Cyberspace's halls if they are in it, are made again. If no relay ever
+   * gives them, strangers' worlds stay held, and the visitor is told so once; the starter set and their saved doors
+   * are shown as always.
+   */
+  const readListsUntilRead = async () => {
+    const waits = [5, 10, 20, 40, 60, 60, 60, 60, 60, 60];
+    for (const wait of waits) {
+      state.listsUnread = denyUnread(roomAccess()).map((l) => l.d.split(":")[2]);
+      if (denyRead(roomAccess())) return;
+      await new Promise((done) => setTimeout(done, wait * 1000));
+      const before = roomAccess().hash;
+      accessEvents = keepAccess(await askLists());
+      refusedItems = itemsRefused(roomAccess());
+      if (roomAccess().hash !== before) await listsChanged();
+    }
+    state.listsUnread = denyUnread(roomAccess()).map((l) => l.d.split(":")[2]);
+    if (!denyRead(roomAccess())) say(LISTS_UNREAD_WORDS);
+  };
+  /** The lists said something new: everything that shows worlds is made again through them. */
+  let listsChanged = async (): Promise<void> => {};
   let refusedItems: string[] = itemsRefused(roomAccess());
   const operatorItemLists = () => ({ items_refused: refusedItems });
   let saved: SavedPlace[] = loadSaved();
@@ -2428,6 +2457,8 @@ async function start(): Promise<void> {
         presenting: () => renderer.xr.isPresenting,
         leave: () => leaveCyber(),
       });
+      // Strangers' worlds wait for the operators' block lists: said, so an arm with fewer doors isn't a puzzle.
+      if (!denyRead(roomAccess())) say(LISTS_WAITING_WORDS);
       stroll.stop();
       hooks.teleport(cyber.spawn.x, cyber.spawn.z);
       rig.rotation.y = cyber.spawn.facing;
@@ -2785,12 +2816,12 @@ async function start(): Promise<void> {
     const [res, lists] = await Promise.all([
       queryRelays(settings.relays, { kinds: [WORLD_KIND, CURATION_SET_KIND], authors, limit: 400 }, 4000),
       // The operators' own lists, by name: their allow lists and their block lists.
-      Promise.all(accessQueries().map((f) => queryRelays(settings.relays, f as Parameters<typeof queryRelays>[1], 4000).then((r) => r.events).catch(() => []))),
+      askLists(),
     ]);
     relayEventsHere = res.events;
     const blocksBefore = roomAccess().hash;
     // Kept for the next visit (`bitportal:access`): a blocked world doesn't come back while relays are slow.
-    accessEvents = keepAccess(lists.flat());
+    accessEvents = keepAccess(lists);
     refusedItems = itemsRefused(roomAccess());
     const fresherLists = refreshFollowed(followed, res.events);
     if (fresherLists !== followed) {
@@ -2822,6 +2853,17 @@ async function start(): Promise<void> {
   } catch {
     /* the bundled set stands */
   }
+  // Until the operators' block lists are read, strangers' worlds are held (src/shared/access-lists.ts, `denyRead`):
+  // asked again, a little less often each time, and everything that shows worlds is made again once they are.
+  listsChanged = async () => {
+    await buildDoors();
+    const inCyber = cyber as Cyberspace | null;
+    if (inCyber) {
+      await inCyber.search();
+      await inCyber.refreshFeed();
+    }
+  };
+  void readListsUntilRead();
 }
 
 void start();

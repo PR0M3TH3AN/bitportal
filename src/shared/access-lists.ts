@@ -6,7 +6,7 @@
  * BitFeed's engines.
  */
 import { listFilters, resolveAccess, type ListStatus as AccessListStatus, type AccessSnapshot } from "bitfeed/access";
-import { getTagValue, verifyEvent, type NostrEvent } from "@nswp/core";
+import { DEFAULT_RELAYS, getTagValue, verifyEvent, type NostrEvent } from "@nswp/core";
 import bundleJson from "../starter/starter-set.json";
 import type { StarterBundle } from "./catalog.js";
 import { INSTANCE } from "./instance.js";
@@ -39,6 +39,38 @@ export function accessFor(events: readonly unknown[], now: number = Math.floor(D
     now,
   });
 }
+
+// ---------------------------------------------------------------- read, or not yet
+
+/**
+ * The deny lists that must be read before a stranger's world is shown (the orchestrator's rule, settled with BitFeed
+ * on 2026-12-03, word for word its coming `accessEnforce({ holdWhileUnread })`): for each of this copy's operators
+ * (`INSTANCE.operators`, not "any root key"), its worlds block (`address-deny`) and its people block (`user-deny`, since
+ * a world goes when its maker is blocked). Read is a row saying `ok` or `empty`: `not_found`, `unreadable`, and a copy
+ * dated ahead of this clock (which reads as `not_found`) all hold. A kept copy counts as read; a fresh one replaces it.
+ * Moves to BitFeed's own switch with BitFeed 0.6.0.
+ */
+export const DENY_SCOPES = ["address-deny", "user-deny"] as const;
+export type UnreadList = { signer: string; d: string; status: string };
+export function denyUnread(snapshot: AccessSnapshot, operators: readonly string[] = INSTANCE.operators): UnreadList[] {
+  const out: UnreadList[] = [];
+  for (const signer of operators) {
+    for (const scope of DENY_SCOPES) {
+      const d = `${ACCESS_NAMESPACE}:governance:${scope}:v1`;
+      const row = snapshot.lists.find((l) => l.signer === signer && l.d === d);
+      if (!row || (row.status !== "ok" && row.status !== "empty")) out.push({ signer, d, status: row?.status ?? "not_found" });
+    }
+  }
+  return out;
+}
+/** Whether every deny list that can hide a stranger's world has been read. Until then strangers' worlds are held. */
+export const denyRead = (snapshot: AccessSnapshot, operators: readonly string[] = INSTANCE.operators): boolean => denyUnread(snapshot, operators).length === 0;
+
+/**
+ * Where to ask for the operators' lists: the visitor's own relays and the kit's defaults, always (the operators publish
+ * there, and a visitor's own settings may name none of the relays that hold them).
+ */
+export const listRelays = (own: readonly string[]): string[] => [...new Set([...own, ...DEFAULT_RELAYS])];
 
 /** The lists an operator should hear of: not found, unreadable, or with a copy dated ahead of this clock. Never a visitor's to see. */
 export function listTroubles(snapshot: AccessSnapshot): AccessListStatus[] {

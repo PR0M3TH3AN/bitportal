@@ -138,6 +138,7 @@ export interface Cyberspace {
     pool: number;
     sort: FeedSort;
     feed: string[];
+    feedStrangers: string[];
     feedWhy: string[];
     saved: string[];
     savedStretches: string[];
@@ -251,6 +252,7 @@ export function createCyberspace(deps: CyberspaceDeps): Cyberspace {
     pool: 0,
     sort: "tags" as FeedSort,
     feed: [] as string[],
+    feedStrangers: [] as string[],
     feedWhy: [] as string[],
     saved: [] as string[],
     savedStretches: [] as string[],
@@ -630,6 +632,8 @@ export function createCyberspace(deps: CyberspaceDeps): Cyberspace {
     const run = ++feedRun;
     const ranked = await deps.feed(state.sort, state.strangers);
     if (run !== feedRun) return;
+    // For trials: the strangers' worlds the operators' lists let through to the Feed, before any site is asked.
+    state.feedStrangers = ranked.filter((r) => r.stranger).map((r) => r.entry.world.title);
     state.feed = [];
     state.feedWhy = [];
     putHall("feed", ranked, (doors) => {

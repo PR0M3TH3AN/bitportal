@@ -187,23 +187,51 @@ describe("strangers' worlds, through their own engine", () => {
   const T = 1_800_000_000;
   const stranger = getPublicKey(new Uint8Array(32).fill(22));
   const at = (d: string) => `37300:${stranger}:${d}`;
+  const noWorlds = finalizeEvent({ kind: 30078, created_at: T, content: "", tags: [["d", "bitportal:governance:address-deny:v1"]] }, OP_SK);
+  const noPeople = finalizeEvent({ kind: 30078, created_at: T, content: "", tags: [["d", "bitportal:governance:user-deny:v1"]] }, OP_SK);
 
   it("leaves out a world for adults and one the operators block, keeps the rest in their order, and needs no allow list", async () => {
     const { strangersThrough } = await import("../src/shared/access.js");
-    const blocks = resolveAccess({ events: [finalizeEvent({ kind: 30078, created_at: T, content: "", tags: [["d", "bitportal:governance:address-deny:v1"], ["a", at("blocked")]] }, OP_SK)], operators: [OP], namespace: "bitportal", verify: (e) => verifyEvent(e as NostrEvent), now: T + 60 });
+    const blocks = resolveAccess({ events: [finalizeEvent({ kind: 30078, created_at: T, content: "", tags: [["d", "bitportal:governance:address-deny:v1"], ["a", at("blocked")]] }, OP_SK), noPeople], operators: [OP], namespace: "bitportal", verify: (e) => verifyEvent(e as NostrEvent), now: T + 60 });
     const rows = [
       { id: at("one"), adult: false },
       { id: at("grown-ups"), adult: true },
       { id: at("blocked"), adult: false },
       { id: at("two"), adult: false },
     ];
-    expect((await strangersThrough(rows, blocks, T + 60)).map((r) => r.id)).toEqual([at("one"), at("two")]);
+    expect((await strangersThrough(rows, blocks, T + 60, [OP])).map((r) => r.id)).toEqual([at("one"), at("two")]);
   });
 
   it("leaves out a stranger the operators block by person, for every world of theirs", async () => {
     const { strangersThrough } = await import("../src/shared/access.js");
-    const byPerson = resolveAccess({ events: [finalizeEvent({ kind: 30078, created_at: T, content: "", tags: [["d", "bitportal:governance:user-deny:v1"], ["p", stranger]] }, OP_SK)], operators: [OP], namespace: "bitportal", verify: (e) => verifyEvent(e as NostrEvent), now: T + 60 });
-    expect(await strangersThrough([{ id: at("one"), adult: false }, { id: at("two"), adult: false }], byPerson, T + 60)).toEqual([]);
+    const byPerson = resolveAccess({ events: [finalizeEvent({ kind: 30078, created_at: T, content: "", tags: [["d", "bitportal:governance:user-deny:v1"], ["p", stranger]] }, OP_SK), noWorlds], operators: [OP], namespace: "bitportal", verify: (e) => verifyEvent(e as NostrEvent), now: T + 60 });
+    expect(await strangersThrough([{ id: at("one"), adult: false }, { id: at("two"), adult: false }], byPerson, T + 60, [OP])).toEqual([]);
+  });
+
+  // Not knowing is not allowed (the orchestrator's rule of 2026-12-03, BitFeed 0.6.0's holdWhileUnread): a stranger's
+  // world is held until each operator's worlds block and people block are read, `ok` or `empty`.
+  it("holds every stranger's world while either block list is unread: none, only one, or one that doesn't read", async () => {
+    const { strangersThrough, denyUnread } = await import("../src/shared/access.js");
+    const rows = [{ id: at("one"), adult: false }];
+    const snap = (events: NostrEvent[]) => resolveAccess({ events, operators: [OP], namespace: "bitportal", verify: (e) => verifyEvent(e as NostrEvent), now: T + 60 });
+    // Nothing yet: BitFeed alone would let everything through here (block-only, `not_found`).
+    expect(await strangersThrough(rows, snap([]), T + 60, [OP])).toEqual([]);
+    expect(denyUnread(snap([]), [OP]).map((l) => [l.d.split(":")[2], l.status])).toEqual([["address-deny", "not_found"], ["user-deny", "not_found"]]);
+    // One of the two: still held (relay.snort.social held only the people list on 2026-12-03).
+    expect(await strangersThrough(rows, snap([noPeople]), T + 60, [OP])).toEqual([]);
+    expect(await strangersThrough(rows, snap([noWorlds]), T + 60, [OP])).toEqual([]);
+    // A copy dated far ahead reads as not found: held.
+    const ahead = finalizeEvent({ kind: 30078, created_at: T + 86_400, content: "", tags: [["d", "bitportal:governance:address-deny:v1"]] }, OP_SK);
+    expect(await strangersThrough(rows, snap([ahead, noPeople]), T + 60, [OP])).toEqual([]);
+    // Both read, one of them empty: shown.
+    expect((await strangersThrough(rows, snap([noWorlds, noPeople]), T + 60, [OP])).map((r) => r.id)).toEqual([at("one")]);
+  });
+
+  it("asks this copy's own operators, INSTANCE.operators, and no other root key", async () => {
+    const { denyUnread } = await import("../src/shared/access.js");
+    // Read for the throwaway operator, and still unread for this copy's: held.
+    const snap = resolveAccess({ events: [noWorlds, noPeople], operators: [OP, ...INSTANCE.operators], namespace: "bitportal", verify: (e) => verifyEvent(e as NostrEvent), now: T + 60 });
+    expect(denyUnread(snap).map((l) => l.signer)).toEqual([...INSTANCE.operators, ...INSTANCE.operators]);
   });
 });
 

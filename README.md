@@ -623,6 +623,28 @@ device's clock is skipped. Only the operator, signed in, is told when one of
 their lists can't be found or read. The owner signs and publishes them; this
 repository holds no key.
 
+**Not knowing is not allowed.** A world from someone this copy doesn't list
+(a stranger's: not an operator's own, not on the starter set or an allow list,
+not one of the visitor's saved doors) is held until both of each operator's
+block lists have been read: the worlds block and the people block, each saying
+`ok` or `empty`. Until then it is shown nowhere, rather than shown and then
+taken away; the starter set and saved doors don't wait. The lists are asked of
+the visitor's own relays and the kit's default relays, again after 5, 10, 20
+and 40 seconds and then each minute, ten times; when they arrive, every wall,
+hall and search is made again through them. Entering Cyberspace while they are
+unread says so; if no relay ever gives them, the visitor is told that
+strangers' worlds aren't shown this visit. The Airlock keeps the same rule,
+whatever door or link led there: a blocked world, or one by a blocked person,
+or a bare address that is a blocked world's own, gets "This door is blocked"
+with no way on; a stranger's world while the lists are unread gets "Waiting for
+this copy's block list", with Ask again and no way on.
+`trials/blocked-world.mjs` tries it with the real lists, on a fresh guest, with
+the lists at once, late, and never:
+
+```bash
+npm run build && npm run trial -- trials/blocked-world.mjs
+```
+
 **The operator's item lists** (BitGate's `bitportal.items` namespace, read
 through BitFeed 0.5.0) say which items
 ([NSWP-17](https://github.com/PR0M3TH3AN/Nostr-Spatial-Web-Protocol--NSWP-/blob/main/protocol/17-items.md)),
