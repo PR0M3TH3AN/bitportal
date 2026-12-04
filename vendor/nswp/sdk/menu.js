@@ -7,15 +7,15 @@ import {
   keptSize,
   setDrawnAtOwnSize,
   sizeSwitch
-} from "./shared-BC4MWB2S.js";
+} from "./shared-CXNILXZA.js";
 import {
   mountMenu,
   portHere,
   sheetOf
-} from "./shared-2Q6USQY4.js";
+} from "./shared-NUS4ZXXU.js";
 import {
   ICONS
-} from "./shared-VNTKQZ43.js";
+} from "./shared-LJPAB4IM.js";
 import {
   helpWords
 } from "./shared-EGXGKKYY.js";
@@ -27,23 +27,23 @@ import {
   deskMovingSwitch,
   modelsSwitch,
   picturesSwitch
-} from "./shared-42EYFG5S.js";
+} from "./shared-CZIZAANB.js";
 import {
   BAR_FIRST,
   STANDARD_TABS,
   addViewCover,
   standardTab
-} from "./shared-A457QUH4.js";
+} from "./shared-R4YISZFQ.js";
 import "./shared-W7K55XR5.js";
 import {
   fullscreenAction,
   watchEscape
-} from "./shared-5W2KFPJE.js";
+} from "./shared-4X5F2LRB.js";
 import {
   arriveWith,
   changeSettings,
   currentSettings
-} from "./shared-LHMUA4YT.js";
+} from "./shared-PBH36EA7.js";
 import "./shared-QLSLERQ3.js";
 
 // packages/sdk/src/ui/port-below.ts
@@ -52,16 +52,19 @@ var WORLDS = "world:";
 var HOLD_MS = 4e3;
 var BAR_MOST = 6;
 var iconOf = (name) => name && Object.prototype.hasOwnProperty.call(ICONS, name) ? name : null;
-var itemOf = (row, sent, from) => ({
+var MIC_ROW = "room-mic";
+var MIC_PRESS_MS = 3e3;
+var itemOf = (row, sent, from, micLent = true, world) => ({
   ...from ? { from } : {},
+  ...world ? { world } : {},
   id: `${WORLDS}${row.id}`,
-  label: row.label,
-  icon: iconOf(row.icon),
-  on: row.on ?? null,
-  tone: row.tone ?? "normal",
+  label: row.id === MIC_ROW ? row.on && micLent ? "Turn microphone off" : "Turn microphone on" : row.label,
+  icon: row.id === MIC_ROW ? row.on && micLent ? "mic" : "micOff" : iconOf(row.icon),
+  on: row.id === MIC_ROW ? row.on === true && micLent : row.on ?? null,
+  tone: row.id === MIC_ROW ? "normal" : row.tone ?? "normal",
   key: "",
-  short: row.short ?? row.label,
-  kind: row.kind,
+  short: row.id === MIC_ROW ? "Mic" : row.short ?? row.label,
+  kind: row.id === MIC_ROW ? "button" : row.kind,
   ...row.kind === "copy" ? { copy: row.copy ?? "" } : {},
   ...row.kind === "file" ? { accept: row.accept ?? [] } : {},
   color: row.color ?? "",
@@ -98,10 +101,10 @@ function mergeView(base, world, from) {
   for (const said of world.sections) {
     const standard = standardTab(said.id);
     const whose = world.title || from.address;
-    const items = said.rows.map((row) => itemOf(row, from.pictures?.get(row.id), standard ? whose : void 0));
+    const items = said.rows.map((row) => itemOf(row, from.pictures?.get(row.id), standard ? whose : void 0, from.micLent !== false, whose));
     for (const [i, row] of said.rows.entries()) if (row.bar) onBar.push(items[i]);
     const cardKey = `${MENU_CARD_PICTURE}${said.id}`;
-    const card = said.card ? cardOf(said.card, from.pictures?.get(cardKey), () => from.pictures?.get(cardKey)) : null;
+    const card = said.card ? { ...cardOf(said.card, from.pictures?.get(cardKey), () => from.pictures?.get(cardKey)), world: whose } : null;
     const there = sections.find((s) => s.id === said.id);
     if (there) {
       there.items.push(...items);
@@ -130,18 +133,20 @@ function mergeView(base, world, from) {
   const ownWords = [base.title, ...ownKeys.flatMap((i) => [i.label, i.short])].map((w) => w.trim()).filter((w) => w.length >= 2);
   const says = (text, word) => new RegExp(`(^|[^\\p{L}\\p{N}])${word.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}($|[^\\p{L}\\p{N}])`, "iu").test(text);
   const passesForOwn = (row) => !!row.icon && ownIcons.has(row.icon) || [row.label, row.short ?? ""].some((text) => ownWords.some((word) => says(text, word)));
-  const hand = (world.hand ?? []).filter((row) => !passesForOwn(row)).map((row) => itemOf(row, from.pictures?.get(row.id), world.title || from.address));
-  sections.find((s) => s.id === "bag")?.items.unshift(...hand);
+  const hand = (world.hand ?? []).filter((row) => !passesForOwn(row)).map((row) => itemOf(row, from.pictures?.get(row.id), world.title || from.address, true, world.title || from.address));
+  sections.find((s) => s.id === "bag")?.items.push(...hand);
   const shown = [...sections.map((s, i) => ({ s, i })).sort((a, b) => order(a.s.id) - order(b.s.id) || a.i - b.i).map((x) => x.s), ...own];
   const placeKeys = base.hotbar.filter((i) => !i.kept);
   const bare = (id) => id.startsWith(WORLDS) ? id.slice(WORLDS.length) : id;
-  const leading = BAR_FIRST.flatMap((id) => {
-    const key = [...placeKeys, ...onBar].find((i) => bare(i.id) === id);
+  const leadOf = (keys) => BAR_FIRST.flatMap((id) => {
+    const key = keys.find((i) => bare(i.id) === id);
     return key ? [key] : [];
   });
-  const worldRest = onBar.filter((i) => !leading.includes(i));
-  const room = Math.max(0, BAR_MOST - hand.length - placeKeys.length - (onBar.length - worldRest.length));
-  const bar = [...leading, ...hand, ...placeKeys.filter((i) => !leading.includes(i)), ...worldRest.slice(0, room), ...base.hotbar.filter((i) => i.kept)];
+  const clientLead = leadOf(placeKeys);
+  const worldLead = leadOf(onBar);
+  const worldRest = onBar.filter((i) => !worldLead.includes(i));
+  const room = Math.max(0, BAR_MOST - hand.length - placeKeys.length - worldLead.length);
+  const bar = [...clientLead, ...placeKeys.filter((i) => !clientLead.includes(i)), ...worldLead, ...hand, ...worldRest.slice(0, room), ...base.hotbar.filter((i) => i.kept)];
   const keyOf = new Map(bar.map((item, i) => [item.id, String(i + 1)]));
   for (const s of shown) s.items = s.items.map((item) => ({ ...item, key: keyOf.get(item.id) ?? "" }));
   return {
@@ -285,6 +290,14 @@ function portBelow(frame, opts) {
   const SHOW_REST_MS = 2e3;
   const SHOW_REST_MOST_MS = 6e4;
   let pressedAt = -Infinity;
+  const micLentNow = () => {
+    try {
+      return opts.mic ? opts.mic.lent() : true;
+    } catch {
+      return false;
+    }
+  };
+  let micPressedAt = -Infinity;
   let showRestUntil = -Infinity;
   let showStrikes = 0;
   let broughtByShow = false;
@@ -313,6 +326,21 @@ function portBelow(frame, opts) {
     showStrikes = broughtByShow && !usedSinceShow ? Math.min(showStrikes + 1, 8) : 0;
     showRestUntil = clock() + Math.min(SHOW_REST_MOST_MS, SHOW_REST_MS * 2 ** showStrikes);
     broughtByShow = false;
+  };
+  const micAnswer = async () => {
+    const lender = opts.mic;
+    if (!lender) return "no";
+    try {
+      if (lender.lent()) return "yours";
+      const pressedMic = now() - micPressedAt <= MIC_PRESS_MS;
+      const active = opts.activation ? opts.activation() : globalThis.navigator?.userActivation?.isActive === true;
+      if (!pressedMic || !active) return "no";
+      micPressedAt = -Infinity;
+      await lender.lend();
+      return "again";
+    } catch {
+      return "no";
+    }
   };
   const say = (word) => {
     if (!speaks || !origin) return;
@@ -405,6 +433,13 @@ function portBelow(frame, opts) {
     }
     if (word.what === "key") return void menu?.pressKey(word.key);
     if (word.what === "show") return void shown(word.show);
+    if (word.what === "mic") {
+      const asked = origin;
+      void micAnswer().then((answer) => {
+        if (origin === asked) say({ mic: answer });
+      });
+      return;
+    }
     if (word.what === "say") {
       const text = `${world?.title || new URL(origin).host}: ${word.say}`;
       for (const fn of [...sayers]) fn(text);
@@ -481,7 +516,9 @@ function portBelow(frame, opts) {
     }
   };
   const port = {
-    view: () => mergeView(controls.view(), speaks ? world : null, { address: host(), pins: controls.pins, pictures }),
+    // Whether the frame has the microphone, as this client lent it: only a client that lends it can say it hasn't. One
+    // that has no way to lend it never lends on a press, so it takes the world's word for its row.
+    view: () => mergeView(controls.view(), speaks ? world : null, { address: host(), pins: controls.pins, pictures, micLent: micLentNow() }),
     subscribe(fn) {
       viewers.add(fn);
       return () => void viewers.delete(fn);
@@ -507,6 +544,7 @@ function portBelow(frame, opts) {
       }
       controls.signal("press");
       pressed();
+      if (row.id === MIC_ROW) micPressedAt = now();
       say({ press: row.id, ...row.kind === "field" && typed !== void 0 ? { field: typed.slice(0, MENU_LIMITS.field) } : {} });
       return true;
     },

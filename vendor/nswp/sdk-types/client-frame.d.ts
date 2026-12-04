@@ -31,6 +31,7 @@
  * Nothing about the visitor is in any of it. Words are taken only from the page directly above this one, which a
  * world's own rules have already said may frame it (`frame-ancestors`).
  */
+import type { MenuMicAnswer } from "@nswp/core";
 /** Whether this page is inside another. */
 export declare const framed: () => boolean;
 /**
@@ -90,6 +91,21 @@ export declare function clientRoomWord(named: (origin: string) => boolean, waitM
     joined: true;
     mic: true;
 } | null>;
+/** Whether a client above has said it has the menu (its first `has`): the page that may lend this one the microphone. */
+export declare const clientSpokeMenu: () => boolean;
+/**
+ * Whether this page may use the microphone, as the browser says (the frame's `allow` and the site's own rules): true or
+ * false where the browser says (Chrome, and so the Quest's browser), null where it has no way to say.
+ */
+export declare function micLentHere(): boolean | null;
+/**
+ * Ask the client above for the microphone (`mic: "wanted"`), at the visitor's press of this page's microphone row, where
+ * the frame may not have it (protocol/02-doors.md, "The client has the menu"). Resolves with the client's answer, or null
+ * where none came within `waitMs` or there is no frame. Whether the visitor pressed, the client tells for itself.
+ */
+export declare function askClientForMic(waitMs?: number): Promise<MenuMicAnswer | null>;
+/** Told by the page's menu (menu-above.ts) that the client answered. Only an answer that was asked for is taken. */
+export declare function heardClientMic(answer: MenuMicAnswer): void;
 /** For tests: forget the client's first word and its origin. */
 export declare function forgetClientWord(): void;
 /** The address of the page this one is shown inside, where the browser says; "" where it doesn't, or outside a frame. */

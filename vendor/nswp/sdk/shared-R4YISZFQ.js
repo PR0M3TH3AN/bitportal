@@ -4,7 +4,7 @@ import {
 import {
   arrivedSettings,
   reportSettings
-} from "./shared-LHMUA4YT.js";
+} from "./shared-PBH36EA7.js";
 
 // packages/sdk/src/ui/theme.ts
 var DEFAULT_THEME = { accent: "#ffb65c", ink: "#eef5fb", glass: "#0a1018", warn: "#ff7566", motion: true, scale: 1, wrist: "left" };

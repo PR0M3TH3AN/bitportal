@@ -369,6 +369,17 @@ export interface MenuRoomWord {
     joined: true;
     mic: true;
 }
+/**
+ * A client's answer to a world that asked for the microphone (`mic: "wanted"`, said up when the visitor pressed its
+ * microphone row and the frame may not have it): protocol/02-doors.md, "The client has the menu".
+ * - `yours`: the frame was lent the microphone already; the world opens it as it would anywhere.
+ * - `again`: the client has just lent it, on the visitor's own press. The frame takes that up only when it loads again,
+ *   so the world reloads itself, keeping where they stood, and the client's first word to the new page says the room
+ *   and the microphone (`room`), which opens it without another press.
+ * - `no`: not lent, and not lending it: no press of the visitor's was seen, or the client has no way to lend it. The world
+ *   says the microphone is off here, and asks the browser for nothing.
+ */
+export type MenuMicAnswer = "yours" | "again" | "no";
 /** What a client may say to a world. */
 export type MenuWordDown = {
     what: "has";
@@ -418,6 +429,9 @@ export type MenuWordDown = {
 } | {
     what: "covers";
     covers: MenuCovers;
+} | {
+    what: "mic";
+    mic: MenuMicAnswer;
 };
 /** What a world may say to a client. */
 export type MenuWordUp = {
@@ -447,10 +461,13 @@ export type MenuWordUp = {
 } | {
     what: "show";
     show?: string;
+} | {
+    what: "mic";
+    mic: "wanted";
 };
 /**
  * A word from the page above, as a world reads it, or null if it is none of these words. One word says one thing:
- * the first of `has`, `settings`, `press`, `open`, `go`, `sign`, `playing`, `covers` that is there. A word with anything in it that only a world
+ * the first of `has`, `settings`, `press`, `open`, `go`, `sign`, `playing`, `covers`, `mic` that is there. A word with anything in it that only a world
  * says is not read at all. Never throws.
  *
  * A `press` is given whatever its id: only the world knows what it last described, and it checks. A press may
@@ -460,7 +477,7 @@ export type MenuWordUp = {
 export declare function readMenuWordDown(data: unknown): MenuWordDown | null;
 /**
  * A word from the page in the frame, as a client reads it, or null if it is none of these words. One word says one
- * thing: the first of `world`, `key`, `say`, `settings`, `picture`, `save`, `making`, `show` that is there. A word with anything in
+ * thing: the first of `world`, `key`, `say`, `settings`, `picture`, `save`, `making`, `show`, `mic` that is there. A word with anything in
  * it that only a client says is not read at all. Never throws.
  *
  * A `save` is read here for what it is (a picture or a clip, within the limit, for a row by id). Whether it is the

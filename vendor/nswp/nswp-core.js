@@ -9,7 +9,7 @@ var SCHEMAS = {
   arrival: "nswp/arrival/0.3"
 };
 var WELL_KNOWN_PATH = "/.well-known/nswp.json";
-var KIT_VERSION = "0.130.0";
+var KIT_VERSION = "0.131.0";
 function parseKitVersion(v) {
   const m = typeof v === "string" ? /^(\d{1,4})\.(\d{1,4})\.(\d{1,4})$/.exec(v) : null;
   return m ? [Number(m[1]), Number(m[2]), Number(m[3])] : null;
@@ -8987,6 +8987,7 @@ function cleanCovers(input) {
   if (!isObject(sheet) || !pixels(sheet.x) || !pixels(sheet.y) || !pixels(sheet.width) || !pixels(sheet.height)) return null;
   return { top, bottom, left, right, ...sheet.width > 0 && sheet.height > 0 ? { sheet: { x: sheet.x, y: sheet.y, width: sheet.width, height: sheet.height } } : {} };
 }
+var MIC_ANSWERS = ["yours", "again", "no"];
 var naddrOfLook = (text2) => {
   try {
     return decodeNaddr(text2).kind === AVATAR_KIND;
@@ -9036,6 +9037,7 @@ function readMenuWordDown(data) {
     const covers = cleanCovers(data.covers);
     return covers ? { what: "covers", covers } : null;
   }
+  if (data.mic !== void 0) return MIC_ANSWERS.includes(data.mic) ? { what: "mic", mic: data.mic } : null;
   return null;
 }
 function readMenuWordUp(data, opts = {}) {
@@ -9068,6 +9070,7 @@ function readMenuWordUp(data, opts = {}) {
     const tab = id(data.show);
     return tab ? { what: "show", show: tab } : { what: "show" };
   }
+  if (data.mic !== void 0) return data.mic === "wanted" ? { what: "mic", mic: "wanted" } : null;
   return null;
 }
 function menuVersionOf(here) {

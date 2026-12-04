@@ -10,7 +10,7 @@ import {
 } from "./shared-BH2M6AY3.js";
 import {
   resumeFullscreen
-} from "./shared-5W2KFPJE.js";
+} from "./shared-4X5F2LRB.js";
 import {
   CLIENT_WORD_MS,
   arriveAs,
@@ -22,7 +22,7 @@ import {
   framed,
   onClientHas,
   reportSettings
-} from "./shared-LHMUA4YT.js";
+} from "./shared-PBH36EA7.js";
 
 // packages/sdk/src/index.ts
 import {
