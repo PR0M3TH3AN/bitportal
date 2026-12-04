@@ -57,6 +57,24 @@ export function decidePreview(world: Previewed, ctx: PreviewContext): PreviewDec
   return { show: "now", preview, url: preview.url, from: previewOnWorldOrigin(world, preview) ? "origin" : "storage" };
 }
 
+/**
+ * The picture a Cyberspace hall's door is handed, for the kit to fetch itself (its `HallDoor.picture`), and whether it
+ * shows as the visitor comes to it. BitPortal's own copy is handed as a whole address on this page's site: the kit
+ * fetches only what its `mayFetchUnasked` allows, which refuses a relative one (kit 0.128.0; every mirrored picture went
+ * missing from the halls, the owner's "360 images are not loading in anymore", 2026-12-04). Anything else only at a
+ * public name (the kit's `publicAddressProblem`); otherwise none, and the door shows its own art. One with a content
+ * warning is handed but waits for "See where it leads".
+ */
+export function hallPicture(world: Previewed, origin: string, ctx: Omit<PreviewContext, "asked"> = {}): { picture?: { url: string; sha256: string }; pictureNow: boolean } {
+  const preview = pickPreview(world);
+  if (preview?.type !== "pano") return { pictureNow: false };
+  const decision = decidePreview(world, { asked: false, ...ctx });
+  if (decision.show === "now" && decision.from === "mirror") return { picture: { url: new URL(decision.url, origin).href, sha256: preview.sha256 }, pictureNow: true };
+  const url = decision.show === "now" ? decision.url : preview.url;
+  if (publicAddressProblem(url) !== null) return { pictureNow: false };
+  return { picture: { url, sha256: preview.sha256 }, pictureNow: decision.show === "now" };
+}
+
 /** What kind of image the bytes are. The first bytes decide, never the address. */
 export function sniffImage(bytes: Uint8Array): string | null {
   const ascii = (from: number, to: number) => String.fromCharCode(...bytes.subarray(from, to));
