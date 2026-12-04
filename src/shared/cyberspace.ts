@@ -31,8 +31,31 @@ export interface Pool {
   events: NostrEvent[];
 }
 
-/** The newest good announcement of each world, newest first, at most `POOL_MOST`. Anything that doesn't check out is dropped. */
-export function tidyPool(events: readonly unknown[]): NostrEvent[] {
+/**
+ * Further back: when the pool comes back full (`POOL_MOST` worlds, so there may be older ones it couldn't hold) and the
+ * visitor searches, the same broad question is asked again of the same relays, each page `until` the oldest held, a
+ * few pages at most (the orchestrator, 2026-12-04). It names no word, no tag and no person: a relay learns only that
+ * this visitor wanted older announcements. Each page is searched here, on the device, and its finds say "Found
+ * further back". Nothing found further back is kept: the pool stays the newest `POOL_MOST`.
+ */
+export const FURTHER_PAGES = 3;
+/** The pool is full: the relays may hold older worlds than it does. */
+export const poolFull = (pool: readonly NostrEvent[]): boolean => pool.length >= POOL_MOST;
+/** The question for the page before `held`: the pool's own, and older than the oldest held. */
+export function furtherFilter(held: readonly NostrEvent[]): { kinds: number[]; limit: number; until: number } | null {
+  if (!held.length) return null;
+  const oldest = held.reduce((m, e) => Math.min(m, e.created_at), Number.POSITIVE_INFINITY);
+  return { kinds: [...POOL_FILTER.kinds], limit: POOL_MOST, until: oldest };
+}
+/** A page from further back: its good announcements of worlds not already held, newest of each, newest first. */
+export function furtherPage(events: readonly unknown[], held: readonly NostrEvent[]): NostrEvent[] {
+  const had = new Set(held.map(worldOf));
+  return tidyPool(events, Number.POSITIVE_INFINITY).filter((e) => !had.has(worldOf(e)));
+}
+const worldOf = (e: NostrEvent): string => `${e.pubkey}:${e.tags.find((t) => t[0] === "d")?.[1] ?? ""}`;
+
+/** The newest good announcement of each world, newest first, at most `most` (the pool's `POOL_MOST`). Anything that doesn't check out is dropped. */
+export function tidyPool(events: readonly unknown[], most: number = POOL_MOST): NostrEvent[] {
   const newest = new Map<string, NostrEvent>();
   for (const e of events) {
     if (!verifyEvent(e) || e.kind !== WORLD_KIND) continue;
@@ -42,7 +65,7 @@ export function tidyPool(events: readonly unknown[]): NostrEvent[] {
     const had = newest.get(id);
     if (!had || e.created_at > had.created_at) newest.set(id, e);
   }
-  return [...newest.values()].sort((a, b) => b.created_at - a.created_at || a.id.localeCompare(b.id)).slice(0, POOL_MOST);
+  return [...newest.values()].sort((a, b) => b.created_at - a.created_at || a.id.localeCompare(b.id)).slice(0, most);
 }
 
 /** Whether the pool is to be asked for again. */
