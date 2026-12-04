@@ -39,10 +39,14 @@ const check = (name, ok, got) => {
 
 const browser = await pw.chromium.launch({ channel: "chrome", headless: true, args: ["--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist"] });
 try {
-  for (const [device, options, path] of [
-    ["desk", { viewport: { width: 1280, height: 800 } }, "/walk/cyberspace/"],
-    ["upright phone", { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true }, "/walk/cyberspace/"],
-    ["headset", { viewport: { width: 1280, height: 800 } }, "/walk/cyberspace/?xr=emulate"],
+  // Each twice: the search hall empty (nothing searched, the owner's 2026-12-04 ask), and with "grove" searched.
+  for (const [device, options, path, searchFor] of [
+    ["desk", { viewport: { width: 1280, height: 800 } }, "/walk/cyberspace/", ""],
+    ["upright phone", { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true }, "/walk/cyberspace/", ""],
+    ["headset", { viewport: { width: 1280, height: 800 } }, "/walk/cyberspace/?xr=emulate", ""],
+    ["desk", { viewport: { width: 1280, height: 800 } }, "/walk/cyberspace/", "grove"],
+    ["upright phone", { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true }, "/walk/cyberspace/", "grove"],
+    ["headset", { viewport: { width: 1280, height: 800 } }, "/walk/cyberspace/?xr=emulate", "grove"],
   ]) {
     const ctx = await browser.newContext({ ignoreHTTPSErrors: true, ...options });
     await ctx.routeWebSocket(/^wss?:\/\//, (ws) => ws.onMessage((raw) => { let m; try { m = JSON.parse(String(raw)); } catch { return; } if (m[0] === "REQ") ws.send(JSON.stringify(["EOSE", m[1]])); }));
@@ -65,11 +69,37 @@ try {
     await until(() => ev(() => typeof window.__bitportalTest.state.relays === "number"), 30000);
     await page.waitForTimeout(2500);
     const shoot = async (what) => {
-      const file = join(SHOTS, `crossing-${TAG}-${device.replace(/\W+/g, "-")}-${what}.png`);
+      const file = join(SHOTS, `crossing-${TAG}-${device.replace(/\W+/g, "-")}-${searchFor ? "searched" : "empty"}-${what}.png`);
       await page.screenshot({ path: file });
-      seen[`${device}, ${what}`] = file;
+      seen[`${device}, ${searchFor ? "searched" : "empty"}, ${what}`] = file;
     };
     const lectern = await ev(() => window.__bitportalTest.thing?.("cyberspace-lectern")?.world ?? null);
+    // The search, made as a visitor makes it: a real press (a tap on a phone) on the box, then the keys, then Enter. In
+    // the headset it is made before entering, at the desk the emulator stands in for.
+    if (searchFor) {
+      const box = await until(async () => { await ev(([x, z]) => { window.__bitportalTest.teleport(x, z); window.__bitportalTest.face(0); }, [0, 602.4]); await page.waitForTimeout(400); return ev(() => window.__bitportalTest.screenOf?.("cyberspace-box") ?? null); }, 10000);
+      if (box) {
+        if (options.hasTouch) await page.touchscreen.tap(box[0], box[1]);
+        else { await page.mouse.move(box[0], box[1], { steps: 3 }); await page.mouse.down(); await page.mouse.up(); }
+      }
+      await page.waitForTimeout(300);
+      await page.keyboard.type(searchFor);
+      await page.keyboard.press("Enter");
+      const ok = await until(async () => { const c = await ev(() => window.__bitportalTest.cyberspace()); return c?.query === searchFor && c.halls?.search?.gates > 0 ? c : null; }, 10000);
+      check(`${device}: "${searchFor}" searched with a real press, and its doors stand in the hall`, !!ok, { box });
+    }
+    /** The search hall's end arch, as this visitor sees it from (x, z): how far, and how much of the view it fills. */
+    const archFrom = async (what, x, z, eye) => {
+      const c = await ev(() => window.__bitportalTest.cyberspace());
+      const arch = c?.searchEnd;
+      if (!arch) return null;
+      const d = Math.hypot(arch[0] - x, arch[1] - z);
+      // The kit's arch: 1.5 m wide, 2.1 m tall (gate-size.ts). How tall it stands in the view, in degrees.
+      const up = (Math.atan2(2.1 - eye, d) + Math.atan2(eye, d)) * (180 / Math.PI);
+      const got = { metres: Math.round(d * 10) / 10, degreesTall: Math.round(up), doors: c.halls?.search?.doors ?? null };
+      seen[`${device}, ${searchFor ? "searched" : "empty"}, the arch from ${what}`] = got;
+      return got;
+    };
     const spawn = await ev(() => window.__bitportalTest.where());
     /** Stand at (x, z) facing down the search arm (−z), as a visitor does arriving and at the box. */
     const stand = async (x, z) => {
@@ -106,16 +136,21 @@ try {
         await shoot(`arriving-${how}`);
         await stand(0, (lectern?.[2] ?? 600) + 1.6);
         await shoot(`at-the-box-${how}`);
+        const fromBox = await archFrom(`the box, ${how}`, 0, (lectern?.[2] ?? 600) + 1.6, y);
+        if (!searchFor) check(`${device}, ${how}: the empty hall's arch stands beyond the box, not filling the view (under 35° tall)`, !!fromBox && fromBox.metres > 3 && fromBox.degreesTall < 35 && fromBox.doors === 0, fromBox);
       }
     } else {
       await stand(spawn[0], spawn[1]);
       await shoot("arriving");
       seen[`${device}: first door, arriving`] = await firstDoor();
+      const fromArriving = await archFrom("arriving", spawn[0], spawn[1], 1.6);
       await stand(0, (lectern?.[2] ?? 600) + 1.6);
       await shoot("at-the-box");
       seen[`${device}: first door, at the box`] = await firstDoor();
+      const fromBox = await archFrom("the box", 0, (lectern?.[2] ?? 600) + 1.6, 1.6);
+      if (!searchFor) check(`${device}: the empty hall's arch stands beyond the box, not filling the view (under 35° tall from the box)`, !!fromBox && !!fromArriving && fromBox.metres > 3 && fromBox.degreesTall < 35 && fromBox.doors === 0, { fromArriving, fromBox });
     }
-    if (lectern && device === "desk") {
+    if (lectern && device === "desk" && !searchFor) {
       const placed = await ev(() => {
         const h = window.__bitportalTest;
         const c = h.thing("cyberspace-lectern").world;
