@@ -693,7 +693,10 @@ visitor's own, only once the world's own site vouches for the key that
 announced it (its NSWP manifest), and not if the site asks not to be listed.
 A site's answer is kept on the device for a day. A stranger's world that is
 shown shows its picture as the visitor comes to it. Block lists and adults are
-applied before anything is shown or asked.
+applied before anything is shown or asked. The lobby and Cyberspace ask relays
+the same broad question for them, the newest 500 announcements (`POOL_MOST` in
+`src/shared/cyberspace.ts`; the lobby read 200 until 2026-12-04), so the doors
+page can show every stranger Cyberspace can.
 
 A stranger's site is asked as the lobby comes up, a dozen at a time with no
 press, and in Cyberspace as the visitor walks on along a hall (a hall asks once

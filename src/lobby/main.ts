@@ -33,6 +33,7 @@ import { cleanRelays, loadSettings, saveSettings, type Settings } from "../share
 import { FOV_CHOICES, loadPrefs, LOOK_CHOICES, storePrefs } from "../shared/prefs.js";
 import { plainShelf, type Candidate, type Shelf } from "../shared/shelves.js";
 import { accessFor, accessQueries, keepAccess, listRelays, listTroubles, loadKeptAccess, strangersThrough, throughAccess, type AccessSnapshot } from "../shared/access.js";
+import { POOL_MOST } from "../shared/cyberspace.js";
 import { askVouch, cachedVerification, STRANGER_CHECKS_PAGE, STRANGER_CHECKS_VISIT, untilNoneAsked, verifyWorld, vouchedNow, type VerificationResult } from "../shared/verify.js";
 import { VERSION } from "../shared/version.js";
 import type { FeedRequest, FeedResponse } from "./feed-worker.js";
@@ -1207,7 +1208,9 @@ async function refresh(): Promise<void> {
   // visitor's lists say now, and who else has announced a world?
   const [known, loose, lists] = await Promise.all([
     queryRelays(settings.relays, { kinds: [WORLD_KIND, CURATION_SET_KIND], authors, limit: 400 }, 4000),
-    queryRelays(settings.relays, { kinds: [WORLD_KIND], limit: 200 }, 4000),
+    // The same broad question as Cyberspace's pool (POOL_MOST, 500, up from 200: the orchestrator, 2026-12-04), so the
+    // doors page can show every stranger Cyberspace can.
+    queryRelays(settings.relays, { kinds: [WORLD_KIND], limit: POOL_MOST }, 4000),
     // And the operators' own lists, by name: their allow lists and their block lists.
     Promise.all(accessQueries().map((f) => queryRelays(listRelays(settings.relays), f as Parameters<typeof queryRelays>[1], 4000).then((r) => r.events).catch(() => []))),
   ]);
