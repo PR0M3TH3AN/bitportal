@@ -92,7 +92,7 @@ import {
   setFilesAnywhere,
   showsItems,
   tellRefused
-} from "./shared-JEUNVKYL.js";
+} from "./shared-BXBRPIBY.js";
 import {
   askOwn,
   askWell,
@@ -4586,7 +4586,9 @@ function signerNamed() {
 }
 function hereAs() {
   const who = arrival.identity();
-  if (!who || !signerNamed()) return who;
+  if (!who) return void 0;
+  const handed = signerNow !== null && !signerMadeHere;
+  if (!signerNamed() && !handed) return void 0;
   const signer = worldSigner();
   return signer.state === "unlocked" && signer.pubkey === who.pubkey ? who : void 0;
 }
@@ -4652,7 +4654,7 @@ function youCard() {
 function identityHost() {
   const airlock = portal.airlockFor();
   try {
-    return airlock ? new URL(airlock).host : null;
+    return airlock && namedHere(airlock) ? new URL(airlock).host : null;
   } catch {
     return null;
   }
@@ -4664,13 +4666,12 @@ var identitySection = () => ({
   card: youCard,
   note: () => {
     const host = identityHost();
-    if (!host) return "";
-    if (!signerNamed()) return `Who you are and how you look are kept by ${host}, the place you set out from, and are the same in every world. Changing either takes you there and brings you back here.`;
+    if (!signerNamed()) return host ? `Who you are and how you look are kept by ${host}, the place you set out from, and are the same in every world. Changing either takes you there and brings you back here.` : "";
     const at = worldSigner().host ?? "your sign-in address";
-    const look = `How you look is kept by ${host}, the place you set out from: changing it takes you there and brings you back.`;
+    const look = host ? `How you look is kept by ${host}, the place you set out from: changing it takes you there and brings you back.` : "";
     const visit = worldSigner().remembered === false ? ` It lasts for this visit: next time, ${at} asks again. Whether it remembers this world is yours to choose when it asks.` : "";
-    if (worldSigner().state === "unlocked") return `You are signed in here by ${at}.${visit} Signing out here makes you a guest in this world, and nowhere else. ${look}`;
-    return `Signing in is done by ${at}, which asks you itself: this world never sees a password. Until you sign in here, everyone sees a guest. ${look}`;
+    if (worldSigner().state === "unlocked") return `You are signed in here by ${at}.${visit} Signing out here makes you a guest in this world, and nowhere else. ${look}`.trim();
+    return `Signing in is done by ${at}, which asks you itself: this world never sees a password. Until you sign in here, everyone sees a guest. ${look}`.trim();
   }
 });
 var going = false;
@@ -4943,7 +4944,8 @@ function figureAction(controls, leaving = () => ({})) {
     icon: "look",
     label: "Change how you look",
     short: "Look",
-    hidden: () => portal.airlockFor() === null,
+    // Only towards a client on a site this page names (`identityHost`).
+    hidden: () => identityHost() === null,
     act: () => leave(controls, "look", leaving)
   };
 }
@@ -18728,7 +18730,7 @@ async function addViewControls(controls, d) {
   );
   addDeskControls(controls, { presenting });
   if (d.fov !== false && d.camera.isPerspectiveCamera) watchFov(d.camera, { presenting });
-  if (!controls.has("identity") && identityHost()) {
+  if (!controls.has("identity") && portal.airlockFor() !== null) {
     const leaving = async (to) => ({ ...await d.leaving?.(to), xrSession: d.renderer.xr.getSession() });
     controls.addSection(identitySection());
     controls.add(figureAction(controls, leaving), identityAction(controls, leaving), signerAction(controls, { presenting: () => d.renderer.xr.isPresenting }), accountAction(controls, { presenting: () => d.renderer.xr.isPresenting }), filesAction(controls, { presenting: () => d.renderer.xr.isPresenting }), libraryAction(controls, { presenting: () => d.renderer.xr.isPresenting }));

@@ -1,5 +1,5 @@
 import { type Sounds } from "./sound.js";
-import { type Controls } from "./ui/model.js";
+import { type Controls, type UiAction } from "./ui/model.js";
 declare const tell: (event: Record<string, unknown>) => void;
 /** For the rest of the engine's script to tell the engine something the same way. */
 export declare const tellEngine: typeof tell;
@@ -69,6 +69,12 @@ export declare function roomChanged(state: string): void;
  * "intense": as they arrived, or as they chose here before), and `mouse`
  * whether there is a mouse to move the intense way with.
  */
+/**
+ * An engine world's two rows for who the visitor is and how they look: only towards a client on a site this page names
+ * (`identityHost`), and never as a second sign-in where a signer was named. Each tells the engine (`figure`,
+ * `identity`). The page's own sign-in rows are offered whatever brought them.
+ */
+export declare function whoRows(tell: (type: "figure" | "identity") => void): UiAction[];
 export declare function menu(options?: string): string;
 /**
  * Who the visitor is here, now, as JSON: `guest` true, or `name`, `pubkey`, `picture` (an address, to be fetched the

@@ -193,7 +193,12 @@ export declare const portal: {
      * nothing, when they came through no client.
      */
     changeLook(opts?: GoOptions): Promise<boolean>;
-    /** To the visitor's own client for something that is theirs, and back here. */
+    /**
+     * To the visitor's own client for something that is theirs, and back here: only a client on a site this page names
+     * (`namedHere`), since who they are and how they look are offered only where the page names it
+     * (protocol/03-arrival.md, "What a page believes of an arrival"). False, and nothing done, for any other. Any Airlock
+     * may still be their way home.
+     */
     ask(what: "identity" | "look", opts?: GoOptions): Promise<boolean>;
     /**
      * Take the visitor to their doors: their client's own place for them. For

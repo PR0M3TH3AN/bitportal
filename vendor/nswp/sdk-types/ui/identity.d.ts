@@ -26,9 +26,11 @@ import type { Controls, UiAction, UiCard, UiSection } from "./model.js";
  */
 export declare function signerNamed(): boolean;
 /**
- * Who the visitor is here, now. With no signer named, what their pass says. With one, their pass counts only
- * while that signer is unlocked for this world and holds the pass's own key: signed out, they are a guest,
- * whatever they arrived with. So nothing here says "you are here as" someone who isn't signed in.
+ * Who the visitor is here, now: the one gate for who they are, in the menu, the room, an engine's arrival and an
+ * item's credit. Their pass counts only while a signer this page has (named, or handed over with `useWorldSigner`) is
+ * unlocked for this world and holds the pass's own key. With no signer, no pass: they are a guest. So nothing here
+ * says "you are here as" someone who isn't signed in, and the room never joins with a key that isn't theirs
+ * (protocol/10-identity.md, "A pass from the signer").
  */
 export declare function hereAs(): ReturnType<typeof arrival.identity>;
 /** Be told when who the visitor is here may have changed: a pass arrived from their signer. Returns how to stop. */
@@ -65,7 +67,10 @@ export declare function identityWords(): {
 };
 /** Who they are signed in as, as a card at the head of You: their picture, their name, their key. Null for a guest. */
 export declare function youCard(): UiCard | null;
-/** Where signing in happens: the host of the visitor's own client. Null when they came through none. */
+/**
+ * Where who they are and how they look are kept: the host of the visitor's own client. Null when they came through
+ * none, or through one on a site this page doesn't name (`namedHere`): then neither is offered here.
+ */
 export declare function identityHost(): string | null;
 /** What the section says: where they will be taken, and that the world never sees it. */
 export declare const identitySection: () => UiSection;
