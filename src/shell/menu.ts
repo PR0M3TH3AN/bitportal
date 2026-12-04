@@ -16,10 +16,11 @@
  * It is loaded after the frame has been sent on its way, so a place is never slower to come up for it.
  */
 import { addDeskControls, addSoundControls, arriveWith, askDeskMoving, changeSettings, chatSwitch, createSounds, deskMovingSwitch, helpWords, modelsSwitch, mountMenu, picturesSwitch, portBelow, signInRows, watchEscape, type MenuBelow, type Sounds, type TravelSettings } from "nswp-sdk/menu";
+import type { MenuRoomWord } from "@nswp/core";
 import { MAIN_PLACE_TITLE } from "../shared/main-place.js";
 import { keepOpen, leavingOnPurpose } from "nswp-sdk/keep-open";
 import { createControls } from "nswp-sdk/ui";
-import { goesAsGuest } from "../shared/look.js";
+import { goesAsGuest, goMode, inlineLook, loadLook } from "../shared/look.js";
 import { familyOf, knownGuest, knownSignedIn } from "../shared/session.js";
 import { INTENSE_KEY, PINNED_ITEMS_KEY } from "../shared/prefs.js";
 import { loadSettings } from "../shared/settings.js";
@@ -53,6 +54,9 @@ export interface ShellMenuOptions {
    * it, or null where it reported none. For this page's own record of the room, for the next world (room-record.ts).
    */
   leftPlace?(room: SeenRoom | null): void;
+  /** What this page says of the room to the place now in the frame, in its first word (main.ts, `roomFor`). */
+  roomWord?(place: { origin: string; path: string }): MenuRoomWord | null;
+
 }
 
 /** A place's room as it reports it (the kit's `MenuState.room`): joined, the microphone, how many. */
@@ -159,6 +163,18 @@ export function startMenu(o: ShellMenuOptions): ShellMenu {
     onReported: (settings) => {
       changeSettings(settings);
       keepReport(settings, storage());
+    },
+    // The microphone's carry, said in each page's first word: the same this page's first file said to it (main.ts),
+    // taken once for each place, never from a link (protocol/02-doors.md, "Staying joined").
+    room: (place) => o.roomWord?.(place) ?? null,
+    // Their look goes with them to every world (protocol/05-looks.md, "Your look goes with you"; the orchestrator's
+    // ruling of 2026-12-04): their kept look, inline, unless they go plain, which says so (`null`); nothing where they
+    // have none. This page's own record, never a world's word. A later word wins in the world, so the first file's
+    // earlier answer, which loads nothing of who they are, needn't carry it.
+    look: () => {
+      if (goMode() === "plain") return { look: null };
+      const kept = loadLook();
+      return kept ? { look: inlineLook(kept) } : undefined;
     },
     home: (left) => {
       // A page of this site's own (the Airlock) holds nothing of theirs to leave behind.
