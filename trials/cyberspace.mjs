@@ -87,9 +87,12 @@ try {
     }),
   );
   const elsewhere = [];
+  /** BitPortal's own copies of pictures, asked for from this page's own site. */
+  const ownPictures = [];
   await ctx.route("**/*", (route) => {
     const url = new URL(route.request().url());
     if (url.protocol === "data:" || url.protocol === "blob:") return route.continue();
+    if (url.origin === PORTAL && url.pathname.startsWith("/previews/")) ownPictures.push(url.pathname);
     if (url.origin === "https://bitlogin.network") return route.fulfill({ status: 200, contentType: "text/html", body: "<!doctype html><title>stand-in</title>" });
     if (url.origin !== PORTAL) {
       elsewhere.push(url.href);
@@ -245,6 +248,12 @@ try {
   const firstDoor = await ev(() => { const c = window.__bitportalTest.cyberspace(); return c.feed[0]; });
   await standAt("feed", firstDoor);
   await page.waitForTimeout(800);
+  // The owner, 2026-12-04: "the 360 images are not loading in anymore". The Feed's worlds are the starter set's, whose
+  // pictures BitPortal keeps a copy of (src/starter/previews.json): standing among them, the hall's doors show them, on
+  // the picture's texture, fetched from /previews/ on this page's own site. Nothing failed when they didn't, until now.
+  const pictured = await until(async () => { const h = (await cyber())?.halls?.feed; return h?.pictures > 0 ? h : null; }, 20000);
+  seen["the Feed's pictures, BitPortal's own copies"] = { hall: pictured ?? (await cyber())?.halls?.feed ?? null, fetched: ownPictures.slice(0, 6) };
+  check("a hall's doors show their pictures: BitPortal's own copies, fetched from /previews/ on this page's own site", !!pictured && pictured.pictures > 0 && ownPictures.length > 0, seen["the Feed's pictures, BitPortal's own copies"]);
   const saveKey = page.locator(".shell-menu").getByRole("button", { name: /^Save/ }).first();
   const saveBox = (await until(() => saveKey.isVisible(), 6000)) ? await saveKey.boundingBox() : null;
   if (saveBox) {

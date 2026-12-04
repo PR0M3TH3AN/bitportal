@@ -19,7 +19,7 @@ import * as THREE from "three";
 import { menuDoor } from "../shared/menu-door.js";
 import type { Offer } from "@nswp/core";
 import { prototypeNotice } from "../shared/notice.js";
-import { audienceOf, itemAllowed, shortNpub, encodeNpub, buildAirlockUrl, buildWayUrl, checkDestination, CURATION_SET_KIND, encodeNaddr, parseAirlockFragment, WORLD_KIND, type NostrEvent, type Tally, ENTRY_PLACES_ROOMS, entryPlaces, doorLit, floorFar, pressOf, type PressDoes, type PressHit, type PressWay, publicAddressProblem } from "@nswp/core";
+import { audienceOf, itemAllowed, shortNpub, encodeNpub, buildAirlockUrl, buildWayUrl, checkDestination, CURATION_SET_KIND, encodeNaddr, parseAirlockFragment, WORLD_KIND, type NostrEvent, type Tally, ENTRY_PLACES_ROOMS, entryPlaces, doorLit, floorFar, pressOf, type PressDoes, type PressHit, type PressWay } from "@nswp/core";
 import { guestName, SECURE, SECURE_ELSEWHERE, SECURE_FIRST } from "../shared/guest.js";
 import { ownPanelOffered, showOwnPanel } from "../shared/own-panel.js";
 // Relays are asked and sent to with a backup behind them (NIP-66): the kit tries relays that monitors found working when none of these answers.
@@ -61,7 +61,7 @@ import { startSync } from "../shared/sync-run.js";
 import { createJumpList } from "../shared/jump.js";
 import { addComputers, type Computers } from "./computers.js";
 import { doorOffers, plateMarks } from "../shared/plate.js";
-import { decidePreview, loadPreview, pickPreview } from "../shared/preview.js";
+import { decidePreview, hallPicture, loadPreview, pickPreview } from "../shared/preview.js";
 import { loadRoom } from "../shared/room.js";
 import { addSaved, isSaved, loadSaved, readLeft, refreshSaved, rememberLeft, removeSaved, restoreSaved, savedEntries, storeSaved, WALL_DOORS, type SavedPlace } from "../shared/saved.js";
 import { morePlace, ROOM_RADIUS, wallPlace } from "../shared/wall.js";
@@ -2517,26 +2517,13 @@ async function start(): Promise<void> {
   /**
    * A door as the kit's hall takes it: where it leads, its name, why it is here, and what is signed about it (its own
    * announcement, and a list on show here that names it), for the kit to check and draw. Its 360° picture loads as the
-   * visitor nears it only where BitPortal keeps a copy and the world reached them through something they chose; a
-   * stranger's, or one only its own site has, waits for "See where it leads".
+   * visitor nears it (BitPortal's copy, or from where its announcement says at a public name); one with a content
+   * warning waits for "See where it leads" (preview.ts, hallPicture).
    */
   const hallDoorOf = (entry: Entry, why: string, stranger: boolean): HallDoor => {
     const naddr = encodeNaddr({ kind: WORLD_KIND, pubkey: entry.event.pubkey, identifier: entry.world.d, relays: settings.relays.slice(0, 2) });
-    const preview = pickPreview(entry.world);
-    let picture: HallDoor["picture"];
-    let pictureNow = false;
-    if (preview?.type === "pano") {
-      const decision = decidePreview(entry.world, { asked: false });
-      const url = decision.show === "now" ? decision.url : preview.url;
-      // The kit's hall fetches it itself: handed only from BitPortal's copy or a public name (the kit's publicAddressProblem).
-      // Otherwise the door has no picture, and shows its own art.
-      if ((decision.show === "now" && decision.from === "mirror") || publicAddressProblem(url) === null) {
-        picture = { url, sha256: preview.sha256 };
-        // Shown as they come to it, a stranger's as anyone's (every stranger's world in a hall is one its site vouches
-        // for, on no block list and not for adults); one with a content warning waits for "See where it leads".
-        pictureNow = decision.show === "now";
-      }
-    }
+    // BitPortal's copy as a whole address on this site, anything else only at a public name (preview.ts, hallPicture).
+    const { picture, pictureNow } = hallPicture(entry.world, location.origin);
     const list = catalog.lists.find((l) => l.ids.includes(entry.id));
     const listedBy = list ? listEvents().get(list.id) : undefined;
     return { destination: { naddr, url: entry.world.url }, label: entry.world.title, ...(why ? { why } : {}), ...(picture ? { picture } : {}), pictureNow, announcement: entry.event, ...(listedBy ? { listedBy } : {}) };

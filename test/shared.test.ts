@@ -5,7 +5,7 @@ import { buildCatalog, type StarterBundle } from "../src/shared/catalog.js";
 import { detectTier, deviceFit } from "../src/shared/device.js";
 import { doorArt } from "../src/shared/door.js";
 import { placeKind, plateMarks } from "../src/shared/plate.js";
-import { decidePreview, pickPreview, sniffImage } from "../src/shared/preview.js";
+import { decidePreview, hallPicture, pickPreview, sniffImage } from "../src/shared/preview.js";
 import { finalizeEvent, getPublicKey, parseManifest, parseWorldEvent, verifyEvent, verifyOrigin, type NostrEvent } from "@nswp/core";
 import { formToEvent, manifestFor, manifestLocation, slugify, validateForm, worldToForm, writeRelays, type WorldForm } from "../src/shared/publishing.js";
 import { rankShelves } from "../src/shared/rank.js";
@@ -282,6 +282,20 @@ describe("previews (spec §5.8)", () => {
     const warned = { ...world, contentWarning: "" };
     expect(decidePreview(warned, chosen)).toMatchObject({ show: "ask", reason: "content-warning" });
     expect(decidePreview(warned, { ...chosen, asked: true }).show).toBe("now");
+  });
+  // The owner, 2026-12-04: "the 360 images are not loading in anymore". The kit's hall fetches only what its
+  // mayFetchUnasked allows, which refuses a relative address: BitPortal's copy is handed whole, on this page's site.
+  it("hands a hall BitPortal's own copy as a whole address on this page's site, shown as the visitor comes to it", () => {
+    const mirror = { [sha]: { file: `${sha}.webp`, mime: "image/webp", bytes: 1 } };
+    expect(hallPicture(world, "https://portal.bitblocks.network", { mirror })).toEqual({ picture: { url: `https://portal.bitblocks.network/previews/${sha}.webp`, sha256: sha }, pictureNow: true });
+    const handed = hallPicture(world, "https://portal.bitblocks.network", { mirror }).picture!.url;
+    expect(new URL(handed).origin).toBe("https://portal.bitblocks.network");
+  });
+  it("hands a hall any other picture only at a public name; one with a content warning waits; a screenshot isn't handed", () => {
+    expect(hallPicture(world, "https://portal.bitblocks.network", { mirror: {} })).toEqual({ picture: { url: pano.url, sha256: sha }, pictureNow: true });
+    expect(hallPicture({ ...world, previews: [{ ...pano, url: "https://192.168.1.20/a.webp" }] }, "https://portal.bitblocks.network", { mirror: {} })).toEqual({ pictureNow: false });
+    expect(hallPicture({ ...world, contentWarning: "" }, "https://portal.bitblocks.network", { mirror: {} })).toEqual({ picture: { url: pano.url, sha256: sha }, pictureNow: false });
+    expect(hallPicture({ ...world, previews: [flat] }, "https://portal.bitblocks.network", { mirror: {} })).toEqual({ pictureNow: false });
   });
   it("prefers a 360° picture for places and a screenshot for web pages", () => {
     expect(pickPreview({ previews: [flat, pano], modes: ["inline-3d"] })?.type).toBe("pano");
