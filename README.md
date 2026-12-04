@@ -480,11 +480,12 @@ and BitPortal never holds your key.
 
 A signed-out visitor sees a **starter set**: a hand-picked list signed by
 BitPortal's official key (`npub123he77g6hgycgams28vnvpdkd6ruurwg37cq20a7s367asv65qxqlm2xat`),
-bundled in `src/starter/starter-set.json`. It currently holds the nine worlds made for
-BitPortal and four existing WebXR sites. The four are described by the
+bundled in `src/starter/starter-set.json`. It currently holds the eleven worlds made for
+BitPortal (the Agent Playground since 2026-12-03, and The Cathedral since
+2026-12-04) and four existing WebXR sites. The four are described by the
 curator (the same key) and always shown as "listed by", never as verified: the
 bundle names them in `listings`, because the key that signs the set also
-announces the nine worlds as their own.
+announces the eleven worlds as their own.
 
 Every door must show a 360° picture (NSWP-04), the four listings' too. BitPortal
 takes each from the site's own scene, where a visitor arrives, by script, and

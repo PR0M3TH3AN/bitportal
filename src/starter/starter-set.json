@@ -1,8 +1,12 @@
 {
   "curator": "546f9f791aba0984777051d93605b66e87ce0dc88fb0053fbe8475eec19aa00c",
   "set": {
+    "content": "",
+    "created_at": 1796421250,
+    "id": "160dd5b696eb5148860703561815acbc0a9146c449ed08b37e2e93af572ccef0",
     "kind": 30004,
-    "created_at": 1796322105,
+    "pubkey": "546f9f791aba0984777051d93605b66e87ce0dc88fb0053fbe8475eec19aa00c",
+    "sig": "8a862281410919a897a8889e32630c62ad494db7d5e08a5050436fc174cbd0478e5401370de687e60e5f49901f0f733c0845f404e0f4c064d495b0ee044511e9",
     "tags": [
       [
         "d",
@@ -14,7 +18,7 @@
       ],
       [
         "description",
-        "The first doors in BitPortal's room: nine worlds made for it, each for a reason, and four existing WebXR sites."
+        "The first doors in BitPortal's room: eleven worlds made for it, each for a reason, and four existing WebXR sites."
       ],
       [
         "a",
@@ -43,6 +47,10 @@
       [
         "a",
         "37300:546f9f791aba0984777051d93605b66e87ce0dc88fb0053fbe8475eec19aa00c:library"
+      ],
+      [
+        "a",
+        "37300:546f9f791aba0984777051d93605b66e87ce0dc88fb0053fbe8475eec19aa00c:cathedral"
       ],
       [
         "a",
@@ -76,11 +84,7 @@
         "alt",
         "A list of spatial worlds: BitPortal's starter set"
       ]
-    ],
-    "content": "",
-    "pubkey": "546f9f791aba0984777051d93605b66e87ce0dc88fb0053fbe8475eec19aa00c",
-    "id": "1dc46db8c658926a091470d57723b952f656b4acd576308a96a4e274ac35f559",
-    "sig": "877bde938b2355a7d009334672c1c5caa14512359c87644ce112061930be79ceac853159a1461542b6c182ef909888dc967b173bac49e0e9a2b2302c5d0cc8d3"
+    ]
   },
   "worlds": [
     {
@@ -1081,6 +1085,147 @@
       "pubkey": "546f9f791aba0984777051d93605b66e87ce0dc88fb0053fbe8475eec19aa00c",
       "id": "6f300181fc4362826ce2811ad952111910cafdc5a53df72d6b27afbccb003256",
       "sig": "88b5227aa55524e33fda8bc481ff3eba8e9eb36862028c378d66c4ab064e055b3ff9cc2fcbae202840ce948486984cccd23f2c29abf37859a848307585d03489"
+    },
+    {
+      "content": "A nave of branching columns under a vault of light, windows warm on one side and cool on the other, fir trees in the snow beyond the glass, and a stage at the front for a choir and an orchestra. Sit on any pew and listen: the hall rings for five seconds.",
+      "created_at": 1796421227,
+      "id": "748b7410265fdd181593cf3b523cf9bd99556e6b73b8bd73962615ef91be1fc7",
+      "kind": 37300,
+      "pubkey": "546f9f791aba0984777051d93605b66e87ce0dc88fb0053fbe8475eec19aa00c",
+      "sig": "7c6e044aabdef5c721f8b24900c7d555af548f06b5c9c208e5cceecdf056c9c8a6f41648113badb30b9a16f28b57051644d0238cb5c0c961050a533e23dfa88b",
+      "tags": [
+        [
+          "d",
+          "cathedral"
+        ],
+        [
+          "title",
+          "The Cathedral"
+        ],
+        [
+          "summary",
+          "A cathedral of black glass trees, snow falling outside, and a stage for a choir."
+        ],
+        [
+          "r",
+          "https://cathedral.bitblocks.network/"
+        ],
+        [
+          "preview",
+          "https://cathedral.bitblocks.network/previews/2da465c4d1a1e7c347e07cb811925a2031d32d02aba26e9071619e0d44f43a36.webp",
+          "pano",
+          "2da465c4d1a1e7c347e07cb811925a2031d32d02aba26e9071619e0d44f43a36",
+          "2048x1024"
+        ],
+        [
+          "mode",
+          "immersive-vr"
+        ],
+        [
+          "mode",
+          "inline-3d"
+        ],
+        [
+          "capability",
+          "webxr"
+        ],
+        [
+          "capability",
+          "spatial-portals"
+        ],
+        [
+          "capability",
+          "rooms"
+        ],
+        [
+          "capability",
+          "voice"
+        ],
+        [
+          "capability",
+          "avatars"
+        ],
+        [
+          "comfort",
+          "locomotion",
+          "teleport"
+        ],
+        [
+          "comfort",
+          "intensity",
+          "low"
+        ],
+        [
+          "comfort",
+          "seated",
+          "supported"
+        ],
+        [
+          "input",
+          "controllers"
+        ],
+        [
+          "input",
+          "hands"
+        ],
+        [
+          "input",
+          "gaze"
+        ],
+        [
+          "input",
+          "keyboard-mouse"
+        ],
+        [
+          "input",
+          "touch"
+        ],
+        [
+          "perf",
+          "mobile"
+        ],
+        [
+          "t",
+          "music"
+        ],
+        [
+          "t",
+          "cathedral"
+        ],
+        [
+          "t",
+          "performance"
+        ],
+        [
+          "L",
+          "ISO-639-1"
+        ],
+        [
+          "l",
+          "en",
+          "ISO-639-1"
+        ],
+        [
+          "audience",
+          "general"
+        ],
+        [
+          "category",
+          "experience"
+        ],
+        [
+          "items",
+          "allowed"
+        ],
+        [
+          "status",
+          "beta"
+        ],
+        [
+          "alt",
+          "Spatial world listing: The Cathedral"
+        ]
+      ]
     },
     {
       "kind": 37300,
