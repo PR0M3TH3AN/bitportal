@@ -1,20 +1,20 @@
 /**
  * Previews: the view through a door (NSWP spec §5.8).
  *
- * Three rules shape this file.
+ * Two rules shape this file.
  *
- * - Privacy (§5.7). While a world is only listed, its preview comes from
- *   BitPortal's own mirror and nowhere else. The spec would also allow storage
- *   that isn't the world's site, but that storage is still named by the
- *   publisher and would still see the visitor, so BitPortal is stricter: a
- *   preview it doesn't mirror waits until the visitor opens that door.
- * - Consent. A preview is shown without asking only for a world the visitor's
- *   own choices brought here, and never for one that carries a content warning.
- * - Proof. Whatever arrives is checked against the hash in the world's signed
- *   announcement before it is drawn, wherever it came from.
+ * - Shown. A door shows its picture as the visitor comes to it, for every world that is shown at all (the owner,
+ *   2026-12-04, "Take your picks", NSWP docs/plans/narrowed-for-privacy.md): from BitPortal's own copy where it keeps
+ *   one, and from where the world's announcement says it is (its own site, or storage it names) where it doesn't.
+ *   Fetching it tells that host the visitor's address, as any picture on the web does. A world that carries a content
+ *   warning keeps its picture behind a press. (Before, a world nobody had chosen, and a picture BitPortal didn't copy,
+ *   waited until asked or until the door was opened.)
+ * - Proof. Whatever arrives is checked against the hash in the world's signed announcement before it is drawn,
+ *   wherever it came from.
  */
 import { checkPreviewBytes, PREVIEW_LIMITS, previewOnWorldOrigin, type Preview, type World } from "@nswp/core";
 import mirrorJson from "../starter/previews.json";
+import { publicAddress } from "./public-address.js";
 
 export interface Mirrored {
   file: string;
@@ -26,19 +26,13 @@ export const MIRROR: Readonly<Record<string, Mirrored>> = mirrorJson;
 
 export type PreviewDecision =
   | { show: "none" }
-  /** Hold a placeholder until the visitor asks. */
-  | { show: "ask"; reason: "content-warning" | "unreviewed"; preview: Preview }
-  /** BitPortal doesn't mirror it; wait until the visitor opens the door. */
-  | { show: "on-open"; preview: Preview }
+  /** Hold a placeholder until the visitor asks: a world with a content warning. */
+  | { show: "ask"; reason: "content-warning"; preview: Preview }
   | { show: "now"; preview: Preview; url: string; from: "mirror" | "storage" | "origin" };
 
 export interface PreviewContext {
-  /** The world reached the visitor through something they chose: their starter set, say. */
-  chosen: boolean;
   /** The visitor asked to see this world's preview. */
   asked: boolean;
-  /** The visitor opened this world's door, so its own site may be contacted. */
-  doorOpen: boolean;
   mirror?: Readonly<Record<string, Mirrored>>;
 }
 
@@ -58,13 +52,9 @@ export function pickPreview(world: Pick<World, "previews" | "modes">): Preview |
 export function decidePreview(world: Previewed, ctx: PreviewContext): PreviewDecision {
   const preview = pickPreview(world);
   if (!preview) return { show: "none" };
-  if (!ctx.asked) {
-    if (world.contentWarning !== undefined) return { show: "ask", reason: "content-warning", preview };
-    if (!ctx.chosen) return { show: "ask", reason: "unreviewed", preview };
-  }
+  if (!ctx.asked && world.contentWarning !== undefined) return { show: "ask", reason: "content-warning", preview };
   const mirrored = (ctx.mirror ?? MIRROR)[preview.sha256];
   if (mirrored) return { show: "now", preview, url: `/previews/${mirrored.file}`, from: "mirror" };
-  if (!ctx.doorOpen) return { show: "on-open", preview };
   return { show: "now", preview, url: preview.url, from: previewOnWorldOrigin(world, preview) ? "origin" : "storage" };
 }
 
@@ -127,7 +117,10 @@ export function loadPreview(decision: Extract<PreviewDecision, { show: "now" }>)
   if (!job) {
     job = (async () => {
       try {
-        const res = await fetch(url, { credentials: "omit", referrerPolicy: "no-referrer", redirect: decision.from === "mirror" ? "error" : "follow" });
+        // From a stranger's announcement, fetched unasked: only a public name (public-address.ts), and never followed
+        // on through a redirect, from any source (a picture kept behind one shows its placeholder).
+        if (decision.from !== "mirror" && !publicAddress(url)) return null;
+        const res = await fetch(url, { credentials: "omit", referrerPolicy: "no-referrer", redirect: "error" });
         if (!res.ok) return null;
         const bytes = await readCapped(res, PREVIEW_LIMITS[preview.type].bytes);
         if (!bytes || !checkPreviewBytes(preview, bytes).ok) return null;

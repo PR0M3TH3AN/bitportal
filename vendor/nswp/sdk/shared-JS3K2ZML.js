@@ -859,7 +859,7 @@ function padMeanings(controls) {
 function heldMeaning(controls, meaning) {
   return hubs.get(controls)?.held(meaning) ?? false;
 }
-var BAR_FIRST = ["main", "home", "go-home", "room-join"];
+var BAR_FIRST = ["main", "home", "go-home", "room-join", "room-mic"];
 function barInOrder(keys) {
   const first = BAR_FIRST.flatMap((id) => keys.filter((k) => k.id === id && !k.lead));
   const hand = keys.filter((k) => k.lead);

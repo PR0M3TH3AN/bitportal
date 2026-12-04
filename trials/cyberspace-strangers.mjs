@@ -1,18 +1,18 @@
 // Strangers' worlds in Cyberspace (design B, approved by the orchestrator, 2026-12-02; always on since the owner's word of
 // the same day, "black list based"): a stranger's site is
 // asked when the hall asks for that stranger's page, as the visitor walks near; only a stranger whose site vouches is
-// handed to the hall, its picture held; and the checks are bounded. In a real Chrome, a desk, a guest, real presses:
+// handed to the hall; and the checks are bounded. In a real Chrome, a desk, a guest, real presses:
 //   - on the way in (strangers' worlds are part of what is shown, the owner's word of 2026-12-02): the pool's one broad
 //     question is asked, and no stranger's site is asked anything while the visitor stands at the panel;
-//   - walking the search hall: the stranger whose site vouches (Garden Maze) stands, its picture held (nothing fetched of
-//     it); the one whose site doesn't (Neon Gardens) is never handed; the world for adults is never even asked about;
-//     only manifests are asked for, with no query string; the checks stop at the visit's cap, and the hall ends in the
-//     kit's own words, "That's all for now";
+//   - walking the search hall: the stranger whose site vouches (Garden Maze) stands, its picture shown as the visitor
+//     walks (asked for from where its announcement says); the one whose site doesn't (Neon Gardens) is never handed;
+//     the world for adults is never even asked about; strangers' sites are asked for their manifests only, with no
+//     query string; every stranger there is to show is checked (the pool's sixty unlisted; the one for adults is never among them),
+//     under the visit's cap, and the hall ends in the kit's own words, "That's all for now";
 //   - the room's suggested wall, afterwards: the stranger known to vouch stands there, and the room asks no site;
-//   - the lobby, on a fresh device with an old "Show worlds no list names" kept on: no site asked on load, and no
-//     stranger shown; a plain line counts them, "not checked yet"; each press of "Check their sites" asks 12 at most,
-//     manifests only; the one that vouches is shown, the rest aren't; the fourth press reaches the visit's 48 and the
-//     button gives way to a line saying so. The old switch is gone, and its kept value does nothing.
+//   - the lobby, on a fresh device with an old "Show worlds no list names" kept on: every stranger's site is asked as
+//     the page comes up, with no press (the owner, 2026-12-04, "Take your picks"); the one that vouches is shown, the
+//     rest aren't; the old switch is gone, and its kept value does nothing.
 //
 // A world on the operators' block list is trials/blocked-world.mjs's, with the real lists; here the stand-in relays give
 // those lists too, since strangers' worlds wait until they are read. The world for adults is left out by the same kind
@@ -50,25 +50,41 @@ const check = (name, ok, got) => {
 const T = Math.floor(Date.now() / 1000) - 3600;
 const keys = Array.from({ length: 200 }, (_, i) => Uint8Array.from({ length: 32 }, (_, j) => (j === 0 ? 1 + (i % 250) : j === 1 ? 1 + Math.floor(i / 250) : j === 31 ? 9 : 5)));
 const ADULT = "Garden of Grown-ups";
-const titleOf = (i) => (i === 7 ? "Garden Maze" : i === 8 ? "Neon Gardens of the Deep" : i === 9 ? ADULT : i >= 100 && i < 160 ? `Quiet garden ${i}` : `Stranger's world ${i}`);
+// Four more, for what a stranger's announcement may make visitors' browsers fetch unasked (src/shared/public-address.ts):
+// 10 vouches, its picture redirects elsewhere; 11 is at a bare private address; 12 vouches, its picture is at a bare
+// private address; 13's manifest redirects elsewhere.
+const ODD = { 10: "Redirect Garden", 11: "Private Garden", 12: "Picture Garden", 13: "Moved Garden" };
+const titleOf = (i) => (i === 7 ? "Garden Maze" : i === 8 ? "Neon Gardens of the Deep" : i === 9 ? ADULT : ODD[i] ?? (i >= 100 && i < 160 ? `Quiet garden ${i}` : `Stranger's world ${i}`));
+const isGarden = (i) => (i >= 7 && i <= 13) || (i >= 100 && i < 160);
+const urlOf = (i) => (i === 11 ? "https://192.168.1.20/" : `https://w${i}.example/`);
+const pictureOf = (i) => (i === 7 ? "https://w7.example/pano.webp" : i === 10 ? "https://w10.example/pano.webp" : i === 12 ? "https://192.168.1.21/pano.webp" : null);
 const POOL = Array.from({ length: 500 }, (_, i) =>
   core.finalizeEvent(
     core.buildWorldEvent({
       d: `w${i}`,
       title: titleOf(i),
       summary: "Somewhere to walk about in.",
-      url: `https://w${i}.example/`,
-      topics: ["walk", ...(i === 7 || i === 8 || i === 9 || (i >= 100 && i < 160) ? ["garden"] : [])],
-      // Garden Maze has a picture of its own: held until the visitor asks to see where it leads.
-      ...(i === 7 ? { previews: [{ url: "https://w7.example/pano.webp", type: "pano", sha256: "ab".repeat(32) }] } : {}),
+      url: urlOf(i),
+      topics: ["walk", ...(isGarden(i) ? ["garden"] : [])],
+      // A picture of its own: shown as the visitor walks, from where the announcement says.
+      ...(pictureOf(i) ? { previews: [{ url: pictureOf(i), type: "pano", sha256: i.toString(16).padStart(2, "0").repeat(32) }] } : {}),
       ...(i === 9 ? { audience: "adult" } : {}),
       // The gardens are the newest: a copy reads at most sixty strangers' worlds, newest first.
-      createdAt: T - (i === 7 || i === 8 || i === 9 || (i >= 100 && i < 160) ? i : 1000 + i) * 60,
+      createdAt: T - (isGarden(i) ? i : 1000 + i) * 60,
     }),
     keys[i % keys.length],
   ),
 );
-const VOUCHES = new Set([7, 9]);
+const VOUCHES = new Set([7, 9, 10, 12]);
+/** For the full hall: from then on every stranger's site vouches in the room (not 8's, nor the adult world's), so the hall is as long as it can be. */
+let allVouch = false;
+/** Requests that reached a private address, or followed a redirect elsewhere: there must be none. */
+const leaked = [];
+/** 10's picture and 13's manifest redirect elsewhere. */
+const oddAnswer = (url, cors) =>
+  (url.hostname === "w10.example" && url.pathname === "/pano.webp") || (url.hostname === "w13.example" && url.pathname === "/.well-known/nswp.json")
+    ? { status: 302, headers: { ...cors, location: `https://elsewhere.example${url.pathname}` }, body: "" }
+    : null;
 // The operators' block lists, the real ones (read from public relays, trials/fixtures/blocked-world.json): strangers'
 // worlds are held until both are read (src/shared/access-lists.ts, `denyRead`), so the stand-in relays give them.
 const LISTS = JSON.parse(readFileSync(join(dirname(fileURLToPath(import.meta.url)), "fixtures", "blocked-world.json"), "utf8")).lists;
@@ -102,13 +118,17 @@ try {
     sites.push({ href: url.href, referer: req.headers().referer ?? null, cookie: req.headers().cookie ?? null });
     const i = Number(url.hostname.slice(1, url.hostname.indexOf(".")));
     const cors = { "access-control-allow-origin": "*" };
-    if (url.pathname === "/.well-known/nswp.json" && VOUCHES.has(i)) return route.fulfill({ status: 200, contentType: "application/json", headers: cors, body: JSON.stringify(manifestFor(i)) });
+    const away = oddAnswer(url, cors);
+    if (away) return route.fulfill(away);
+    if (url.pathname === "/.well-known/nswp.json" && (VOUCHES.has(i) || (allVouch && i !== 8 && i !== 9))) return route.fulfill({ status: 200, contentType: "application/json", headers: cors, body: JSON.stringify(manifestFor(i)) });
     return route.fulfill({ status: 404, contentType: "text/plain", headers: cors, body: "" });
   });
   await ctx.route("**/*", (route) => {
     const url = new URL(route.request().url());
     if (url.protocol === "data:" || url.protocol === "blob:") return route.continue();
     if (/^w\d+\.example$/.test(url.hostname)) return route.fallback();
+    // Anything that would reach a private address, or where a redirect pointed: kept, and refused.
+    if (/^192\.168\./.test(url.hostname) || url.hostname === "elsewhere.example") return leaked.push(url.href), route.abort();
     if (url.origin === "https://bitlogin.network") return route.fulfill({ status: 200, contentType: "text/html", body: "<!doctype html><title>stand-in</title>" });
     if (url.origin !== PORTAL) return route.abort();
     return portal(route, url.pathname);
@@ -158,19 +178,60 @@ try {
     await ev((z) => window.__bitportalTest.teleport(0, z), 600 - m);
     await page.waitForTimeout(120);
     const c = await cyber();
-    if (c?.capReached && c.halls?.search?.state === "done" && c.halls.search.says === "That's all for now") break;
+    if (c?.halls?.search?.state === "done" && c.halls.search.says === "That's all for now") break;
   }
   await page.waitForTimeout(1500);
   const c = await cyber();
   const doors = c?.doorsAt?.filter((d) => d.arm === "search") ?? [];
   const maze = doors.find((d) => d.title === "Garden Maze");
   seen["strangers"] = { asked: c?.strangersAsked, shown: c?.strangersShown, leftOut: c?.strangersLeftOut, capReached: c?.capReached, hall: c?.halls?.search, sitesAsked: sites.length };
-  check("the stranger whose site vouches stands in the hall, its picture held", !!c?.strangersShown?.includes("Garden Maze") && (!maze || maze.held === true), { shown: c?.strangersShown, maze });
-  check("nothing of its picture was fetched: held until the visitor asks", !sites.some((s) => s.href === "https://w7.example/pano.webp"), sites.filter((s) => s.href.includes("w7.")));
+  // Since the owner's word of 2026-12-04 ("Take your picks"): a stranger's world that is shown shows its picture as the
+  // visitor walks, fetched from where its announcement says (here its own site).
+  check("the stranger whose site vouches stands in the hall, its picture shown as they walk, not held", !!c?.strangersShown?.includes("Garden Maze") && (!maze || maze.held === false), { shown: c?.strangersShown, maze });
+  check("its picture was asked for, from where its announcement says", sites.some((s) => s.href === "https://w7.example/pano.webp"), sites.filter((s) => s.href.includes("w7.")));
   check("the stranger whose site doesn't vouch is never handed to the hall", !c?.strangersShown?.includes("Neon Gardens of the Deep") && !doors.some((d) => d.title === "Neon Gardens of the Deep") && sites.some((s) => s.href.startsWith("https://w8.example/")), { shown: c?.strangersShown, asked8: sites.some((s) => s.href.startsWith("https://w8.example/")) });
   check("the world for adults is never handed, and its site never asked at all", !c?.strangersShown?.includes(ADULT) && !sites.some((s) => s.href.startsWith("https://w9.example/")), sites.filter((s) => s.href.startsWith("https://w9.example/")));
-  check("only manifests are asked for: no query string, no referrer, no cookie", sites.length > 0 && sites.every((s) => new URL(s.href).pathname === "/.well-known/nswp.json" && new URL(s.href).search === "" && !s.referer && !s.cookie), sites.slice(0, 3));
-  check("the checks stop at the visit's cap of 48, and the hall ends: That's all for now", c?.capReached === true && c.strangersAsked === 48 && sites.length === 48 && c.halls?.search?.state === "done" && c.halls.search.says === "That's all for now", seen["strangers"]);
+  const manifests = sites.filter((s) => new URL(s.href).pathname === "/.well-known/nswp.json");
+  check("what is asked of strangers' sites is their manifests, and the pictures of those shown: no query string, no referrer, no cookie", sites.length > 0 && sites.every((s) => (new URL(s.href).pathname === "/.well-known/nswp.json" || s.href === "https://w7.example/pano.webp" || s.href === "https://w10.example/pano.webp") && new URL(s.href).search === "" && !s.referer && !s.cookie), sites.slice(0, 3));
+  // Every stranger the search found is checked: the 66 gardens that may be shown (the one for adults is left out before
+  // they are counted), less the one at a private address, which is never asked; far under
+  // the visit's cap (300, up from 48 on the owner's word), and the hall ends in the kit's own words.
+  check("every stranger's site in the hall is checked, under the visit's cap, and the hall ends: That's all for now", c?.capReached !== true && c?.strangersAsked >= 65 && manifests.length === 65 && c.halls?.search?.state === "done" && c.halls.search.says === "That's all for now", seen["strangers"]);
+
+  // What a stranger's announcement may make every visitor's browser fetch, unasked (src/shared/public-address.ts).
+  // The hall's pictures are fetched by the kit's own hall, for the nearest doors; the lobby's, by BitPortal's (below).
+  check("a stranger whose picture is behind a redirect stands in the hall, and nothing is followed", !!c?.strangersShown?.includes("Redirect Garden") && !leaked.some((h) => h.includes("elsewhere.example/pano")), { shown: c?.strangersShown, leaked });
+  check("a world at a bare private address: its site is never asked, and it isn't shown", !c?.strangersShown?.includes("Private Garden") && !leaked.some((h) => h.includes("192.168.1.20")), leaked);
+  check("a picture at a bare private address: never asked, the door stands without it", !!c?.strangersShown?.includes("Picture Garden") && !leaked.some((h) => h.includes("192.168.1.21")), { shown: c?.strangersShown, leaked });
+  check("a manifest behind a redirect: not followed, and the world isn't shown", !c?.strangersShown?.includes("Moved Garden") && sites.some((s) => s.href === "https://w13.example/.well-known/nswp.json") && !leaked.some((h) => h.includes("elsewhere.example/.well-known")), { shown: c?.strangersShown, leaked });
+
+  // ---- A full hall: nothing typed, the search arm is every world there is to show, the pool's 300 strangers among them
+  // (three a key, 300 in all: the owner's "Yes, 300", 2026-12-04). Walked to its end: how many doors, how many pages of
+  // twelve, what the last one says, and how many sites a visit asks (at most 300). Every site asked from here vouches, so
+  // the hall holds every stranger asked that isn't refused: those the garden walk found not vouching stay out.
+  allVouch = true;
+  await ev(() => window.__bitportalTest.teleport(0, 602.4));
+  await press("cyberspace-box");
+  await page.waitForTimeout(300);
+  await page.keyboard.press("Control+A");
+  await page.keyboard.press("Backspace");
+  await page.keyboard.press("Enter");
+  await until(async () => ((await cyber())?.query === "" ? true : null), 8000);
+  const fullFrom = sites.length;
+  const fullAt = Date.now();
+  let full = null;
+  for (let m = 2; m <= 900; m += 2) {
+    await ev((z) => window.__bitportalTest.teleport(0, z), 600 - m);
+    await page.waitForTimeout(60);
+    const h = (await cyber())?.halls?.search;
+    if (h?.state === "done") {
+      full = { ...h, walked: m };
+      break;
+    }
+  }
+  const afterFull = await cyber();
+  seen["a full hall"] = { hall: full, pages: full ? Math.ceil(full.doors / 12) : null, asked: afterFull?.strangersAsked, sitesThisWalk: sites.length - fullFrom, seconds: Math.round((Date.now() - fullAt) / 1000), capReached: afterFull?.capReached };
+  check("a full hall of every world there is to show pages twelve at a time to its end, and says \"That's all for now\"", !!full && full.doors > 200 && full.says === "That's all for now" && (afterFull?.strangersAsked ?? 0) <= 300, seen["a full hall"]);
 
   // ---- The room's suggested wall: Garden Maze is known to vouch now (kept a day), so it stands there; nothing is asked.
   const before = sites.length;
@@ -179,7 +240,7 @@ try {
   // After the listed worlds: on the wall where there is room, past its "more" sign where there isn't.
   const wall = await until(async () => { const t = await ev(() => window.__bitportalTest.state.strangersOnWall); return Array.isArray(t) && t.length ? t : null; }, 15000);
   await page.waitForTimeout(1500);
-  check("the room's suggested wall shows the stranger known to vouch, and no other stranger", JSON.stringify(wall) === JSON.stringify(["Garden Maze"]), wall);
+  check("the room's suggested wall shows the strangers known to vouch, and no stranger whose site didn't", ["Garden Maze", "Picture Garden", "Redirect Garden"].every((t) => wall?.includes(t)) && !(wall ?? []).some((t) => /Neon Gardens|Quiet garden|Private Garden|Moved Garden/.test(t) || t === ADULT), wall);
   check("the room asks no stranger's site", sites.length === before, sites.slice(before, before + 3));
   check("no page errors", errors.length === 0, errors);
 
@@ -206,9 +267,12 @@ try {
       lobbySites.push({ href: url.href, referer: req.headers().referer ?? null, cookie: req.headers().cookie ?? null });
       const i = Number(url.hostname.slice(1, url.hostname.indexOf(".")));
       const cors = { "access-control-allow-origin": "*" };
+      const away = oddAnswer(url, cors);
+      if (away) return route.fulfill(away);
       if (url.pathname === "/.well-known/nswp.json" && VOUCHES.has(i)) return route.fulfill({ status: 200, contentType: "application/json", headers: cors, body: JSON.stringify(manifestFor(i)) });
       return route.fulfill({ status: 404, contentType: "text/plain", headers: cors, body: "" });
     }
+    if (/^192\.168\./.test(url.hostname) || url.hostname === "elsewhere.example") return leaked.push(url.href), route.abort();
     if (url.origin === "https://bitlogin.network") return route.fulfill({ status: 200, contentType: "text/html", body: "<!doctype html><title>stand-in</title>" });
     if (url.origin !== PORTAL) return route.abort();
     return portal(route, url.pathname);
@@ -217,42 +281,21 @@ try {
   const lobbyErrors = [];
   lobby.on("pageerror", (e) => lobbyErrors.push(String(e).slice(0, 200)));
   await lobby.goto(`${PORTAL}/doors/`, { timeout: 120000 });
-  const lineText = () => lobby.locator("#strangers-unchecked").textContent({ timeout: 1000 }).catch(() => null);
-  const first = await until(async () => { const t = await lineText(); return t && /60 new worlds/.test(t) ? t : null; }, 30000);
-  await lobby.waitForTimeout(1500);
+  const lobbyManifests = () => lobbySites.filter((x) => new URL(x.href).pathname === "/.well-known/nswp.json");
   const shelfTitles = () => lobby.$$eval("section .doors li, section .doors a", (xs) => xs.map((x) => x.textContent ?? "")).then((xs) => xs.join(" | "));
-  check("the lobby counts strangers in a plain line, not checked yet, and asks no site on load", !!first && /from people you don't follow, not checked yet/.test(first) && lobbySites.length === 0, { first, asked: lobbySites.length, page: first ? null : ((await lobby.locator("#shelves").textContent().catch(() => "")) ?? "").slice(0, 500) });
-  check("no stranger is shown before their site is checked", !/Garden Maze|Neon Gardens|Quiet garden/.test(await shelfTitles()), (await shelfTitles()).slice(0, 300));
-  check("the old switch is gone, and its kept value shows nothing", (await lobby.$("#set-unlisted")) === null && (await lobby.$("#show-unlisted")) === null, null);
-  const pressCheck = async () => {
-    const b = await until(() => lobby.$("#check-strangers:not([disabled])"), 15000);
-    if (!b) return false;
-    await b.scrollIntoViewIfNeeded();
-    const box = await b.boundingBox();
-    await lobby.mouse.move(box.x + box.width / 2, box.y + box.height / 2, { steps: 3 });
-    await lobby.mouse.down();
-    await lobby.mouse.up();
-    return true;
-  };
-  await pressCheck();
-  await until(async () => ((await lobby.$("#strangers-checked")) ? true : null), 15000);
-  await lobby.waitForTimeout(500);
-  const afterOne = lobbySites.length;
+  // No press (the owner, 2026-12-04): the strangers' sites are asked as the page comes up, twelve at a time.
+  const lobbyAt = Date.now();
+  const allAsked = await until(() => (lobbyManifests().length >= 299 ? true : null), 180000);
+  seen["the lobby, a full pool"] = { manifests: lobbyManifests().length, seconds: Math.round((Date.now() - lobbyAt) / 1000) };
+  await lobby.waitForTimeout(1500);
   const shown = await shelfTitles();
-  check("one press asks 12 sites at most", afterOne === 12, afterOne);
+  check("the lobby asks every stranger's site as it comes up, with no press: the pool's 300, less the one at a private address, which is never asked", !!allAsked && lobbyManifests().length === 299 && (await lobby.$("#check-strangers")) === null, { asked: lobbyManifests().length });
   check("the stranger whose site vouches is shown; the one whose site doesn't isn't", /Garden Maze/.test(shown) && !/Neon Gardens/.test(shown), shown.slice(0, 300));
-  check("the line says what the check found", /Checked 12 sites: 1 vouches for its world and is shown/.test((await lobby.locator("#strangers-checked").textContent()) ?? ""), await lobby.locator("#strangers-checked").textContent());
-  for (let i = 0; i < 3; i++) {
-    const had = lobbySites.length;
-    await pressCheck();
-    await until(() => (lobbySites.length >= had + 12 ? true : null), 15000);
-    await lobby.waitForTimeout(500);
-  }
-  await lobby.waitForTimeout(1000);
-  const capped = await lineText();
-  check("the lobby stops at the visit's 48, and says so in place of the button", lobbySites.length === 48 && (await lobby.$("#check-strangers")) === null && /as many sites as are asked in one visit \(48\)/.test(capped ?? ""), { asked: lobbySites.length, capped });
-  check("the lobby asks manifests only: no query string, no referrer, no cookie", lobbySites.length > 0 && lobbySites.every((x) => new URL(x.href).pathname === "/.well-known/nswp.json" && new URL(x.href).search === "" && !x.referer && !x.cookie), lobbySites.slice(0, 3));
+  check("the old switch is gone, and its kept value does nothing", (await lobby.$("#set-unlisted")) === null && (await lobby.$("#show-unlisted")) === null, null);
+  check("the lobby asks manifests, and the pictures of strangers it shows: no query string, no referrer, no cookie", lobbySites.length > 0 && lobbySites.every((x) => (new URL(x.href).pathname === "/.well-known/nswp.json" || x.href === "https://w7.example/pano.webp" || x.href === "https://w10.example/pano.webp") && new URL(x.href).search === "" && !x.referer && !x.cookie), lobbySites.slice(0, 3));
   check("the lobby never asks the site of the world for adults", !lobbySites.some((x) => x.href.startsWith("https://w9.example/")), null);
+  check("the lobby asks for the picture behind a redirect and follows nothing: the door shows its placeholder", lobbySites.some((x) => x.href === "https://w10.example/pano.webp") && !leaked.some((h) => h.includes("elsewhere.example")), { asked: lobbySites.filter((x) => x.href.includes("w10.")).map((x) => x.href), leaked });
+  check("the lobby sends nothing to a private address, and follows no redirect", leaked.length === 0, leaked);
   check("no page errors in the lobby", lobbyErrors.length === 0, lobbyErrors);
   await ctx2.close();
 } finally {

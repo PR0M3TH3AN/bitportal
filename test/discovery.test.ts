@@ -216,7 +216,9 @@ describe("worlds nobody has listed", () => {
   // As above: the crowd is signed once beforehand, and the test, which checks every signature, has room under load.
   let crowd: NostrEvent[] = [];
   beforeAll(() => {
-    crowd = Array.from({ length: UNLISTED_LIMITS.total + 9 }, (_, i) => world("only", key(10 + i), { url: `https://w${i}.example/` }, T + i));
+    // One key each, from two bytes of the index: past 255 a byte-filled key repeats, or isn't a key at all.
+    const crowdKey = (i: number) => Uint8Array.from({ length: 32 }, (_, j) => (j === 0 ? 1 + (i % 250) : j === 1 ? 1 + Math.floor(i / 250) : 9));
+    crowd = Array.from({ length: UNLISTED_LIMITS.total + 9 }, (_, i) => world("only", crowdKey(i), { url: `https://w${i}.example/` }, T + i));
   }, 120_000);
   it("stops at the total", { timeout: 60_000 }, () => {
     const c = buildCatalog(starter, crowd);
