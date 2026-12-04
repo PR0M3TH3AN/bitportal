@@ -752,6 +752,21 @@ world, in the room and in Cyberspace:
 npm run build && npm run trial -- trials/main-place.mjs
 ```
 
+### The search hall
+
+Cyberspace's search hall holds what was searched for, and nothing else (the
+owner, 2026-12-04: "can we have the search hall be empty until the user
+searches for something?"; the Feed and Saved Doors already show the worlds
+there are). With nothing typed and no hashtag chosen it is empty: its end arch
+stands at its mouth, beyond the search box, and the panel says "Search, and
+what is found stands along this hall." A search stands its doors along it, the
+arch at the end of them; clearing empties it again. What a search finds later,
+a stranger's site vouching or a page from further back, joins the end of the
+hall as later pages, so nothing standing moves; a hall that has run out while a
+page from further back is still coming waits for it under the kit's "More doors
+are on their way". The doors' appearing, nearest first with the arch going back,
+is the kit's to give (asked of the builder).
+
 ### Searching further back
 
 Cyberspace's search runs on the device, over the newest 500 announcements its

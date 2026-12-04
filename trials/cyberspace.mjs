@@ -1,6 +1,7 @@
 // Cyberspace's first step (docs/plans/cyberspace.md, step 1): its doorway in the room, its panel, and search on a
 // fixed stretch of doors. In a real Chrome, a desk, a guest, by real presses where things are drawn:
-//   - the doorway in the room, pressed, leads into Cyberspace; with nothing typed, the arm shows worlds to walk to;
+//   - the doorway in the room, pressed, leads into Cyberspace; with nothing typed, the search hall is empty, its end arch
+//     up close and the panel saying what it is for; a search stands its doors along it, and clearing empties it again;
 //   - the box, pressed, takes the keys: typing doesn't walk the visitor; Enter searches; what is found is the
 //     visitor's own (lists, curator), and a stranger's world that matches is left out;
 //   - strangers' worlds are part of what is shown (the owner, 2026-12-02: block-list based): the pool's one broad
@@ -170,12 +171,16 @@ try {
   const homeAt = barWords?.findIndex((w) => /Home/.test(w)) ?? -1;
   const joinAt = barWords?.findIndex((w) => /Join/.test(w)) ?? -1;
   check("in Cyberspace the bar's first key is Home, before Join", homeAt === 0 && (joinAt === -1 || joinAt > homeAt), barWords);
-  const browsing = await until(async () => { const c = await cyber(); return c?.found > 0 ? c : null; }, 20000);
-  seen["with nothing typed"] = browsing ? { found: browsing.found, shown: browsing.shown.length, pool: browsing.pool } : null;
-  const standingSearch = await until(async () => { const c = await cyber(); return c?.halls?.search?.gates ? c : null; }, 10000);
-  // At the panel the hall holds the visitor's own worlds; strangers' come as they walk in (trials/cyberspace-strangers.mjs).
-  const ownStanding = await until(async () => { const c = await cyber(); return c?.halls?.search?.gates && c.shown.length === c.foundOwn ? c : null; }, 10000);
-  check("with nothing typed, the search arm is the kit's hall of every world there is to show, the visitor's own first, at most 24 doorways standing at a desk", !!ownStanding && ownStanding.foundOwn > 0 && ownStanding.halls.search.gates > 0 && ownStanding.halls.search.gates <= 24, (ownStanding ?? standingSearch) && { shown: (ownStanding ?? standingSearch).shown.length, found: (ownStanding ?? standingSearch).found, foundOwn: (ownStanding ?? standingSearch).foundOwn, hall: (ownStanding ?? standingSearch).halls.search });
+  // With nothing typed the search hall is empty (the owner, 2026-12-04: "can we have the search hall be empty until the
+  // user searches for something?"): no doors, its end arch at its mouth, and the panel saying what the hall is for.
+  const browsing = await until(async () => { const c = await cyber(); return c?.searched > 0 && c.halls?.search ? c : null; }, 20000);
+  const emptyHall = browsing && { found: browsing.found, hall: browsing.halls.search, says: browsing.panelSays, arch: browsing.searchEnd, pool: browsing.pool };
+  seen["with nothing typed"] = emptyHall;
+  check(
+    "with nothing typed, the search hall is empty: no doors, its end arch at its mouth (within 6 m of the box), and the panel says what it is for",
+    !!emptyHall && emptyHall.found === 0 && emptyHall.hall.doors === 0 && emptyHall.hall.gates === 0 && !!emptyHall.arch && emptyHall.arch[1] < 600 && Math.hypot(emptyHall.arch[0], emptyHall.arch[1] - 600) < 6 && emptyHall.says === "Search, and what is found stands along this hall.",
+    emptyHall,
+  );
   // This copy shows only the worlds its operator lists (src/shared/instance.ts): what is searched is those.
   seen["the worlds searched on this copy"] = browsing?.pool ?? null;
 
@@ -212,6 +217,19 @@ try {
   await page.waitForTimeout(2000);
   const shownNow = (await cyber())?.shown ?? own;
   check("a stranger's world whose site doesn't vouch for it is never shown", !!searched && !shownNow.some((t) => STRANGER_GARDENS.includes(t)), { shown: shownNow, found: searched?.found });
+  // The search's doors stand along the hall, and its arch has gone back past them; clearing empties it, the arch up close.
+  const afterSearch = await cyber();
+  seen["the hall, searched"] = { doors: afterSearch?.halls?.search?.doors, gates: afterSearch?.halls?.search?.gates, arch: afterSearch?.searchEnd };
+  check("a search stands its doors along the hall, and the end arch stands back past them", (afterSearch?.halls?.search?.gates ?? 0) > 0 && !!afterSearch?.searchEnd && !!emptyHall?.arch && afterSearch.searchEnd[1] < emptyHall.arch[1] - 2, seen["the hall, searched"]);
+  await turnTo("cyberspace-panel");
+  await press("cyberspace-box");
+  await page.waitForTimeout(300);
+  await page.keyboard.press("Control+A");
+  await page.keyboard.press("Backspace");
+  await page.keyboard.press("Enter");
+  const cleared = await until(async () => { const c = await cyber(); return c?.query === "" && c.halls?.search?.doors === 0 ? c : null; }, 8000);
+  seen["the hall, cleared"] = cleared && { doors: cleared.halls.search.doors, arch: cleared.searchEnd, says: cleared.panelSays };
+  check("clearing the search empties the hall again, its arch back up close, and the panel says what it is for", !!cleared && cleared.halls.search.gates === 0 && !!cleared.searchEnd && Math.abs(cleared.searchEnd[1] - emptyHall.arch[1]) < 0.01 && cleared.panelSays === "Search, and what is found stands along this hall.", seen["the hall, cleared"]);
 
   // ---- What the place is called, and what it says: "Cyberspace", once.
   const title = await ev(() => window.__bitportalTest.controls?.view?.().title ?? null);

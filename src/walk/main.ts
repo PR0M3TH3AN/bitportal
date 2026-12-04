@@ -2688,7 +2688,7 @@ async function start(): Promise<void> {
     hidden: () => !ownHome && !cyber,
     act: () => (ownHome ? location.assign(buildWayUrl(new URL("/go/", location.origin).href, { immersive: renderer.xr.isPresenting, joined: travelling().joined, mic: travelling().mic, ...movingFlag(), settings: currentSettings() })) : leaveCyber()),
   });
-  hooks.cyberspace = () => (cyber ? { inside: true, ...cyber.state, halls: cyber.halls(), doorsAt: cyber.doorsAt() } : { inside: false });
+  hooks.cyberspace = () => (cyber ? { inside: true, ...cyber.state, halls: cyber.halls(), doorsAt: cyber.doorsAt(), searchEnd: cyber.endOf("search") } : { inside: false });
   // For trials: what drawing a frame costs now (the kit's hall trial reads the same numbers).
   hooks.renderInfo = () => ({ calls: renderer.info.render.calls, triangles: renderer.info.render.triangles, geometries: renderer.info.memory.geometries, textures: renderer.info.memory.textures });
   // For trials: how much of the view a named thing covers, 0 to 1, from the corners of the box round it.
