@@ -426,7 +426,7 @@ and BitPortal never holds your key.
   for its manifest) is fetched unasked only where it is https, on a public host
   name (never a bare IP address, `localhost`, a one-word name, or a name ending
   `.local`, `.localhost`, `.internal`, `.test` or `.home.arpa`), at the default
-  port, with no user name or password (`src/shared/public-address.ts`), and no
+  port, with no user name or password (the kit's `publicAddressProblem`), and no
   redirect is followed. So a stranger's announcement can't send visitors'
   browsers to devices on their own networks. **For a world's maker:** a picture
   kept behind a redirect, or served from a bare address or an odd port, shows

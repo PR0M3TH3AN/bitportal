@@ -3,8 +3,7 @@
  * (NSWP spec §5.7, §7.3). Results are remembered for a day so a door can show
  * its verified mark without contacting the site again.
  */
-import { fetchManifest, verifyOrigin, type Verification, type World } from "@nswp/core";
-import { publicAddress } from "./public-address.js";
+import { fetchManifest, publicAddressProblem, verifyOrigin, type Verification, type World } from "@nswp/core";
 
 export type VerificationState = "verified" | "listed" | "no-manifest" | "unreachable";
 
@@ -86,9 +85,9 @@ export function vouchedNow(id: string, createdAt: number): boolean | null {
 
 /** Ask a stranger's site whether it vouches, quietly. Says whether it may be shown; false where it didn't answer. */
 export async function askVouch(id: string, world: World): Promise<boolean> {
-  // A stranger's site is asked unasked only at a public name (public-address.ts): otherwise it isn't asked at all, and
+  // A stranger's site is asked unasked only at a public name (the kit's publicAddressProblem): otherwise it isn't asked at all, and
   // counts as not vouching.
-  if (!publicAddress(world.url)) return false;
+  if (publicAddressProblem(world.url) !== null) return false;
   const v = await verifyWorld(id, world, quietFetch).catch(() => null);
   return !!v && v.state === "verified" && !v.listingDenied;
 }

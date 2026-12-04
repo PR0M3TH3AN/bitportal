@@ -12,9 +12,8 @@
  * - Proof. Whatever arrives is checked against the hash in the world's signed announcement before it is drawn,
  *   wherever it came from.
  */
-import { checkPreviewBytes, PREVIEW_LIMITS, previewOnWorldOrigin, type Preview, type World } from "@nswp/core";
+import { checkPreviewBytes, PREVIEW_LIMITS, previewOnWorldOrigin, publicAddressProblem, type Preview, type World } from "@nswp/core";
 import mirrorJson from "../starter/previews.json";
-import { publicAddress } from "./public-address.js";
 
 export interface Mirrored {
   file: string;
@@ -117,9 +116,9 @@ export function loadPreview(decision: Extract<PreviewDecision, { show: "now" }>)
   if (!job) {
     job = (async () => {
       try {
-        // From a stranger's announcement, fetched unasked: only a public name (public-address.ts), and never followed
+        // From a stranger's announcement, fetched unasked: only a public name (the kit's publicAddressProblem), and never followed
         // on through a redirect, from any source (a picture kept behind one shows its placeholder).
-        if (decision.from !== "mirror" && !publicAddress(url)) return null;
+        if (decision.from !== "mirror" && publicAddressProblem(url) !== null) return null;
         const res = await fetch(url, { credentials: "omit", referrerPolicy: "no-referrer", redirect: "error" });
         if (!res.ok) return null;
         const bytes = await readCapped(res, PREVIEW_LIMITS[preview.type].bytes);
