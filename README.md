@@ -723,6 +723,21 @@ Not built: a kids-only setting, curated items (only items an allow list names),
 and BitGate, which will
 let each visitor tighten what they see and never loosen what the host decided.
 
+## Cyberspace, the main place
+
+Cyberspace (`/walk/cyberspace/`) is BitPortal's main place: the first row of
+every Travel tab, "Go to Cyberspace", and the first key on the bar. The Airlock
+names it in every arrival it writes (`main`, beside `airlock`, on the same site,
+so a world believes it: kit 0.124.0 and later show it first in their own Travel
+tab). The shell's menu has the same row over any world that doesn't show its own;
+the room has it first; in Cyberspace itself nothing links to where you stand,
+and Home is first. `trials/main-place.mjs` tries it under the shell with a live
+world, in the room and in Cyberspace:
+
+```bash
+npm run build && npm run trial -- trials/main-place.mjs
+```
+
 ## Moving in the room
 
 There are two ways to move, called the same thing at a desk and in a

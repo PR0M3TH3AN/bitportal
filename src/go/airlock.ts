@@ -46,6 +46,7 @@ import { buildCatalog, type Catalog, type StarterBundle } from "../shared/catalo
 import { placeKind } from "../shared/plate.js";
 import { homeOf, loadHome, type HomeChoice } from "../shared/home.js";
 import { INSTANCE, sendsPass } from "../shared/instance.js";
+import { MAIN_PLACE_PATH, MAIN_PLACE_TITLE } from "../shared/main-place.js";
 import { followedAuthors, loadFollowed } from "../shared/lists.js";
 import { countedFor, fetchRatings, keptFollows, ratingWords } from "../shared/ratings.js";
 import { crossingFor } from "../shared/crossing.js";
@@ -109,6 +110,17 @@ const SELF = `${location.origin}${location.pathname}`;
  * is this page's own address.
  */
 const selfForWorlds = (): Promise<string> => fromLocal(SELF);
+/**
+ * BitPortal's main place, said in every arrival this Airlock writes (protocol/03-arrival.md, "The main place"): the first
+ * row of every Travel tab, "Go to Cyberspace". Its address is on this Airlock's own site, as the kit requires
+ * (`readMainPlace`), so a world believes it; made from the same address the arrival gives as `airlock`.
+ */
+const mainPlaceFor = (airlock: string): { title: string; url: string } => ({ title: MAIN_PLACE_TITLE, url: new URL(MAIN_PLACE_PATH, airlock).href });
+/** The arrival's `airlock` and, beside it, the main place on the same site. */
+const withMain = async (): Promise<{ airlock: string; main: { title: string; url: string } }> => {
+  const airlock = await selfForWorlds();
+  return { airlock, main: mainPlaceFor(airlock) };
+};
 
 function store(): Storage | null {
   try {
@@ -360,7 +372,7 @@ async function goHome(home: HomeChoice, fromHeadset: boolean, carry: { joined?: 
   if (!entry.capabilities.includes(HOME_CAPABILITY)) return sorry(`${host} no longer says it can be a home, so you are in BitPortal's room.`);
   // They arrive as they last chose to go anywhere, short of signing: with their look, or plain.
   const mine = goMode() === "plain" ? null : loadLook();
-  goFrom(await toLocal(buildArrivalUrl(home.url, { airlock: await selfForWorlds(), ...(INSTANCE.signer ? { signer: INSTANCE.signer } : {}), home: true as const, ...(mine ? { look: inlineLook(mine) } : {}), ...(fromHeadset ? { immersive: true as const } : {}), ...carry })), { real: home.url, replace: true });
+  goFrom(await toLocal(buildArrivalUrl(home.url, { ...(await withMain()), ...(INSTANCE.signer ? { signer: INSTANCE.signer } : {}), home: true as const, ...(mine ? { look: inlineLook(mine) } : {}), ...(fromHeadset ? { immersive: true as const } : {}), ...carry })), { real: home.url, replace: true });
   return true;
 }
 
@@ -934,7 +946,7 @@ async function render(): Promise<void> {
     // Remembered once it has worked, so a pass that couldn't be signed doesn't become the habit.
     if (mine || who) setGoMode(how);
     if (stopped) return false;
-    goFrom(await toLocal(buildArrivalUrl(target, { ...(entry ? { entry } : {}), airlock: await selfForWorlds(), ...(INSTANCE.signer ? { signer: INSTANCE.signer } : {}), ...(look ? { look } : {}), ...(pass ?? {}), ...(req.immersive ? { immersive: true as const } : {}), ...carry })), { real: target });
+    goFrom(await toLocal(buildArrivalUrl(target, { ...(entry ? { entry } : {}), ...(await withMain()), ...(INSTANCE.signer ? { signer: INSTANCE.signer } : {}), ...(look ? { look } : {}), ...(pass ?? {}), ...(req.immersive ? { immersive: true as const } : {}), ...carry })), { real: target });
     return true;
   };
   go.addEventListener("click", () => void leave());
