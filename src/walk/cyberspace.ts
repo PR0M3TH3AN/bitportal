@@ -35,6 +35,12 @@ const WAY_IN_END = 15;
 /** Where the visitor arrives: on the platform at the foot of the way in, facing the crossing. */
 const SPAWN = new THREE.Vector3(0, 0, 9);
 const WAY_BACK_AT = 13.5;
+/**
+ * Whether the search box at the crossing's middle is walked around (true: nobody may stand in its footprint) or
+ * through (false: like the rest of Cyberspace's lit shapes, it doesn't stop a walk). The owner's to choose; through,
+ * until he says.
+ */
+export const LECTERN_WALKED_AROUND = false;
 /** How near a doorway they must stand for the bar's Save to be about it: about four steps, as in the room. */
 const KEEP_NEAR = 3.4;
 // The caps on asking strangers' sites (src/shared/verify.ts): a page of a hall at a time, four pages a visit.
@@ -777,7 +783,9 @@ export function createCyberspace(deps: CyberspaceDeps): Cyberspace {
     const lz = z - ORIGIN.z;
     return rects.some(([x0, x1, z0, z1]) => lx >= x0 && lx <= x1 && lz >= z0 && lz <= z1);
   };
-  const canStand = (x: number, z: number) => inRects(x, z) || (Object.values(halls).some((h) => h?.hall.canStand(x, z)) ?? false);
+  // The lectern's footprint, with a little room: kept clear only where it is walked around (LECTERN_WALKED_AROUND).
+  const inLectern = (x: number, z: number) => LECTERN_WALKED_AROUND && Math.abs(x - ORIGIN.x) <= PANEL_W / 2 + 0.3 && Math.abs(z - ORIGIN.z) <= PANEL_H * Math.sin(PANEL_LEAN) + 0.3;
+  const canStand = (x: number, z: number) => !inLectern(x, z) && (inRects(x, z) || (Object.values(halls).some((h) => h?.hall.canStand(x, z)) ?? false));
   // What runs every frame makes nothing new (trials/cyberspace-soak.mjs counts it): the arms, a vector kept for the
   // eye's place in Cyberspace, and the gates walked as they stand.
   const ARM_LIST = Object.keys(ARMS) as Arm[];
