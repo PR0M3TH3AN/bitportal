@@ -95,6 +95,7 @@ const built = await build({
     "nswp-sdk/bag": join(root, "vendor/nswp/sdk/bag-entry.js"),
     // Keeping a game open (ask before leaving, the game's keys held in full screen): the shell's half of the keys plan.
     "nswp-sdk/keep-open": join(root, "vendor/nswp/sdk/keep-open.js"),
+    "nswp-sdk/music": join(root, "vendor/nswp/sdk/music.js"),
   },
 });
 
