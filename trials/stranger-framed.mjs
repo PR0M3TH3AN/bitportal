@@ -202,7 +202,20 @@ try {
   check("someone else's world asking for the microphone is refused (the portal's own grant isn't handed to it)", mic === "NotAllowedError", mic);
 
   // ---- 3. The world sends its own frame somewhere BitPortal doesn't show.
+  const wanderAt = Date.now();
   await pressIn(frameOn(SITES.moss), "#wander");
+  // How long the page it went to stands uncovered (drawn, and pressable) before the shell covers it: the shell learns of
+  // a frame's own move only at its load. Polled every 30 ms.
+  let firstSeen = null;
+  const shownFor = await (async () => {
+    for (const end = Date.now() + 4000; Date.now() < end; ) {
+      if (!firstSeen && frameOn("https://elsewhere.example")) firstSeen = Date.now();
+      if (await page.evaluate(() => { const c = document.querySelector(".shell-cover"); return !!c && !c.hidden; })) return { pressToCover: Date.now() - wanderAt, uncoveredMs: firstSeen ? Date.now() - firstSeen : 0 };
+      await wait(30);
+    }
+    return null;
+  })();
+  seen["a frame's own move: how long the page it went to stands uncovered"] = shownFor;
   const coverSoon = await until(() => page.evaluate(() => { const c = document.querySelector(".shell-cover"); return c && !c.hidden ? c.textContent : null; }), 4000);
   const coverLater = await until(() => page.evaluate(() => { const c = document.querySelector(".shell-cover"); return c && !c.hidden && /doesn't show/.test(c.textContent ?? "") ? c.textContent : null; }), 8000);
   const elsewhereGone = !frameOn("https://elsewhere.example");
