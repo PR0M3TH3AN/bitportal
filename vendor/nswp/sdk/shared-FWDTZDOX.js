@@ -1,3 +1,31 @@
+// packages/sdk/src/no-answer.ts
+var NO_ANSWER_HOLD = { first: 30, most: 600 };
+function createNoAnswer(now, hold = NO_ANSWER_HOLD) {
+  const kept = /* @__PURE__ */ new Map();
+  return {
+    held: (key) => {
+      const k = kept.get(key);
+      return !!k && now() < k.until;
+    },
+    due: (key) => {
+      const k = kept.get(key);
+      return !!k && now() >= k.until;
+    },
+    has: (key) => kept.has(key),
+    asking: (key) => kept.get(key)?.until === Number.POSITIVE_INFINITY,
+    ask(key) {
+      const k = kept.get(key);
+      kept.set(key, { until: Number.POSITIVE_INFINITY, hold: k?.hold ?? 0 });
+    },
+    noAnswer(key) {
+      const last = kept.get(key)?.hold ?? 0;
+      const next = last ? Math.min(hold.most, last * 2) : hold.first;
+      kept.set(key, { until: now() + next * 1e3, hold: next });
+    },
+    forget: (key) => void kept.delete(key)
+  };
+}
+
 // packages/sdk/src/relay-book.ts
 import { cleanRelayUrl, DISCOVERY, DISCOVERY_RELAYS, learnRelays, pickDiscovered, pickRelays, publishEvent, queryRelays, readRelayList, RELAY_DISCOVERY_KIND, RELAY_LIST_KIND, RELAY_PICK, verifyEvent, WRAP_KIND } from "@nswp/core";
 var KEY = "nswp:relays";
@@ -234,6 +262,8 @@ var FOUND_FOR_MS = 24 * 3600 * 1e3;
 var backup = true;
 var found = null;
 var finding = null;
+var discoveryNow = () => Date.now();
+var discoveryMiss = createNoAnswer(() => discoveryNow());
 function relayBackup(on) {
   if (on !== void 0) backup = on;
   return backup;
@@ -250,11 +280,16 @@ function foundRelays(o = {}) {
     }
   }
   if (found && now() - found.at < FOUND_FOR_MS) return Promise.resolve(without(found));
+  discoveryNow = now;
+  if (!finding && discoveryMiss.held("discovery")) return Promise.resolve(without(found ?? { open: [], closed: [] }));
   finding ??= (async () => {
+    discoveryMiss.ask("discovery");
     const since = Math.floor(now() / 1e3) - DISCOVERY.freshSec;
     const got = await (o.query ?? queryRelays)([...DISCOVERY_RELAYS], { kinds: [RELAY_DISCOVERY_KIND], since, limit: 500 }, 5e3).catch(() => null);
     const picked = pickDiscovered(got?.events ?? [], { now: Math.floor(now() / 1e3), most: 24 });
-    if (picked.open.length || picked.closed.length) {
+    if (!picked.open.length && !picked.closed.length) discoveryMiss.noAnswer("discovery");
+    else {
+      discoveryMiss.forget("discovery");
       found = { at: now(), ...picked };
       try {
         globalThis.localStorage?.setItem(FOUND_KEY, JSON.stringify(found));
@@ -307,6 +342,8 @@ async function publishBacked(relays, event, o = {}) {
 }
 
 export {
+  NO_ANSWER_HOLD,
+  createNoAnswer,
   learnFrom,
   relaysWell,
   sendWell,

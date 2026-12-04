@@ -115,11 +115,27 @@ export interface ItemStore {
     onChange(fn: (coordinate: string) => void): () => void;
     /** The unsigned items being tried here (`trying`), in the order given: empty anywhere but the builder's own machine. */
     trying(): Item[];
+    /**
+     * The visitor asked to look again (a Bag's "Look again"): items not found are asked for afresh, now, with whatever
+     * hold their last answer had let go. Only at the visitor's own press: nothing else clears a hold.
+     */
+    lookAgain(coordinates: readonly string[]): void;
 }
-/** How an item that wasn't found is asked for again on its own: after `ms`, then twice that, `times` in all. */
+/**
+ * How an item that wasn't found is asked for again. On its own: after `ms`, then twice that, `times` in all. And for
+ * how long its "not found" answer is kept meanwhile, so that whatever asks for it (a menu drawn every 400 ms, a row
+ * built for each thing) is answered at once from what is known and never starts a query of its own: `hold.first`
+ * seconds, twice that each time it is not found again, at the most `hold.most` seconds. A visitor's own "Look again"
+ * lets the hold go (`lookAgain`). Before this, a "not found" was forgotten at once, and every draw of "Your look"
+ * asked the relays again for each of twelve hats (the owner's Cyberspace hitching, 2026-12-03).
+ */
 export declare const ITEM_ASK_AGAIN: {
     readonly ms: 5000;
     readonly times: 2;
+    readonly hold: {
+        readonly first: 30;
+        readonly most: 600;
+    };
 };
 /** At most how long a model waits for the device's keep, where files are kept, before it is fetched anyway. */
 export declare const KEPT_FILE_GRACE_MS = 1500;

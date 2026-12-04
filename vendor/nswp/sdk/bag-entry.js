@@ -23,8 +23,8 @@ import {
   scriptAllowed,
   setShowsBought,
   showsBought
-} from "./shared-G7RF3OJ4.js";
-import "./shared-IDHRIH3X.js";
+} from "./shared-2OES6GWA.js";
+import "./shared-FWDTZDOX.js";
 import "./shared-BH2M6AY3.js";
 import "./shared-QHWIV3HN.js";
 import "./shared-ORHL62UP.js";

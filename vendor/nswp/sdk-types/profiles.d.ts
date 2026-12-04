@@ -31,8 +31,16 @@ export interface ProfilesOptions {
 }
 export interface Profiles {
     get(pubkey: string): Profile | null;
-    /** Ask relays for these people's profiles, where they aren't known or were last asked for long ago. */
-    fetch(pubkeys: readonly string[]): Promise<void>;
+    /**
+     * Ask relays for these people's profiles, where they aren't known or were last asked for long ago. One being asked
+     * already, or asked a while ago with no relay answering, isn't asked again (`NO_ANSWER_HOLD`): a list rebuilt each
+     * time something changes asks nothing more. `fresh` is the visitor's own press (opening someone, "Look again"): asked
+     * now, whatever was kept.
+     */
+    fetch(pubkeys: readonly string[], o?: {
+        fresh?: boolean;
+    }): Promise<void>;
+    /** Told when a profile arrived or changed: never for an asking that came back empty. */
     onChange(fn: () => void): () => void;
 }
 /** What a profile note says of its writer, tidied: any of it may be "". */

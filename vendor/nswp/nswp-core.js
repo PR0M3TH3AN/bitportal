@@ -9,7 +9,7 @@ var SCHEMAS = {
   arrival: "nswp/arrival/0.3"
 };
 var WELL_KNOWN_PATH = "/.well-known/nswp.json";
-var KIT_VERSION = "0.121.0";
+var KIT_VERSION = "0.122.0";
 function parseKitVersion(v) {
   const m = typeof v === "string" ? /^(\d{1,4})\.(\d{1,4})\.(\d{1,4})$/.exec(v) : null;
   return m ? [Number(m[1]), Number(m[2]), Number(m[3])] : null;
@@ -6650,9 +6650,10 @@ function pickRelays(o) {
   const own = best([...new Set(o.own.map(cleanRelayUrl).filter(Boolean))].filter(open)).slice(0, RELAY_PICK.most);
   const working = own.filter((url) => score(url) >= RELAY_PICK.working).length;
   const added = [];
+  const someWorking = () => working + added.filter((u) => score(u) >= RELAY_PICK.working).length > 0;
   for (const url of best([...new Set(o.usual.map(cleanRelayUrl).filter(Boolean))].filter((u) => !own.includes(u) && open(u)))) {
     if (working + added.length >= RELAY_PICK.least && added.length >= (o.usualAtLeast ?? 0)) break;
-    if (score(url) < RELAY_PICK.working && added.length > 0) continue;
+    if (score(url) < RELAY_PICK.working && added.length > 0 && someWorking()) continue;
     added.push(url);
   }
   return { relays: [...own, ...added], own: own.length, added };
@@ -6675,6 +6676,7 @@ async function queryRelays(relays, filter, timeoutMs = 4e3, o = {}) {
             ws.close();
           } catch {
           }
+          if (ws) ws.onopen = ws.onerror = ws.onclose = ws.onmessage = null;
           resolve();
         };
         let timer = setTimeout(() => done("timeout"), timeoutMs);
