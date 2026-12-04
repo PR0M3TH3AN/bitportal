@@ -137,7 +137,7 @@ import {
   worldSaves,
   worldSigner,
   youCard
-} from "./shared-VLHTPLBQ.js";
+} from "./shared-EGZANCHV.js";
 import {
   addDoorControls,
   vouchedWords
@@ -236,7 +236,7 @@ import {
   setShowsItems,
   showsBought,
   showsItems
-} from "./shared-G7RF3OJ4.js";
+} from "./shared-2OES6GWA.js";
 import {
   askOwn,
   askWell,
@@ -247,7 +247,7 @@ import {
   relayBackup,
   relaysWell,
   sendWell
-} from "./shared-IDHRIH3X.js";
+} from "./shared-FWDTZDOX.js";
 import "./shared-BH2M6AY3.js";
 import {
   fullscreenWaiting,

@@ -1,8 +1,10 @@
 import {
+  NO_ANSWER_HOLD,
   askOwn,
   askWell,
+  createNoAnswer,
   sendWell
-} from "./shared-IDHRIH3X.js";
+} from "./shared-FWDTZDOX.js";
 import {
   leavingOnPurpose
 } from "./shared-BH2M6AY3.js";
@@ -4290,7 +4292,7 @@ function pageItemKeep() {
   }
   return pageKeep;
 }
-var ITEM_ASK_AGAIN = { ms: 5e3, times: 2 };
+var ITEM_ASK_AGAIN = { ms: 5e3, times: 2, hold: NO_ANSWER_HOLD };
 var AGAIN_MS = 4e3;
 var KEPT_FILE_GRACE_MS = 1500;
 async function keptFileHash(bytes) {
@@ -4388,12 +4390,17 @@ function createItemStore(opts = {}) {
     refused.clear();
   });
   const again = /* @__PURE__ */ new Map();
+  const notFound = createNoAnswer(now, ITEM_ASK_AGAIN.hold);
   const askAgain = (coordinate) => {
     const n = (again.get(coordinate) ?? 0) + 1;
     if (n > ITEM_ASK_AGAIN.times) return;
     again.set(coordinate, n);
     setTimeout(() => {
       if (settled.get(coordinate) || !showsItems()) return;
+      if (notFound.has(coordinate) && !notFound.asking(coordinate)) {
+        described.delete(coordinate);
+        notFound.ask(coordinate);
+      }
       void self.describe(coordinate).then((found) => found && changed(coordinate));
     }, ITEM_ASK_AGAIN.ms * n);
   };
@@ -4403,6 +4410,10 @@ function createItemStore(opts = {}) {
       const coordinate = itemCoordinate2(coordinateIn);
       if (!coordinate) return Promise.resolve(null);
       if (isTryingItem2(coordinate)) return Promise.resolve(tried.get(coordinate) ?? null);
+      if (notFound.due(coordinate)) {
+        described.delete(coordinate);
+        notFound.ask(coordinate);
+      }
       let found = described.get(coordinate);
       if (!found) {
         const [, maker, ...rest] = coordinate.split(":");
@@ -4442,9 +4453,12 @@ function createItemStore(opts = {}) {
         })().then((item) => {
           if (!settled.has(coordinate)) settled.set(coordinate, item);
           if (!item) {
-            described.delete(coordinate);
+            notFound.noAnswer(coordinate);
             askAgain(coordinate);
-          } else again.delete(coordinate);
+          } else {
+            again.delete(coordinate);
+            notFound.forget(coordinate);
+          }
           return item;
         });
         described.set(coordinate, found);
@@ -4460,6 +4474,16 @@ function createItemStore(opts = {}) {
       return isTryingItem2(coordinate) ? null : newest.get(coordinate) ?? null;
     },
     trying: () => [...tried.values()],
+    lookAgain(coordinates) {
+      for (const c of coordinates) {
+        const coordinate = itemCoordinate2(c);
+        if (!coordinate || !notFound.has(coordinate) || notFound.asking(coordinate)) continue;
+        if (!settled.get(coordinate)) described.delete(coordinate);
+        notFound.forget(coordinate);
+        again.delete(coordinate);
+        void self.describe(coordinate).then((found) => found && changed(coordinate));
+      }
+    },
     onChange(fn) {
       changes.add(fn);
       return () => void changes.delete(fn);
@@ -5112,6 +5136,20 @@ function addBagControls(controls, opts) {
   let asking = "";
   let taking = "";
   const say = (text) => controls.say(text);
+  const wanted = /* @__PURE__ */ new Set();
+  let wantQueued = false;
+  const want = (item) => {
+    if (items.known(item)) return;
+    wanted.add(item);
+    if (wantQueued) return;
+    wantQueued = true;
+    queueMicrotask(() => {
+      wantQueued = false;
+      const now = [...wanted];
+      wanted.clear();
+      for (const thing of now) void items.describe(thing).then((found) => found && soon());
+    });
+  };
   const previews = opts.previews ? keptStills(opts.previews, { ...opts.keep !== void 0 ? { keep: opts.keep } : {}, ...items.thumb ? { thumb: (item) => items.thumb(item) } : {}, ...items.elsewhere ? { refused: (item) => items.elsewhere({ model: item.model, script: null }) } : {} }) : null;
   const still = (item) => () => {
     const described = items.known(item);
@@ -5329,7 +5367,7 @@ function addBagControls(controls, opts) {
       controls.add(...actions.map((a) => ({ section: "bag", ...a })));
     };
     for (const item of pinned ?? []) {
-      if (!items.known(item)) void items.describe(item).then((found) => found && soon());
+      want(item);
       add({
         id: `bag-kept-${item.split(":")[1].slice(0, 8)}-${item.split(":")[2]}`.slice(0, 60),
         kept: true,
@@ -5399,7 +5437,7 @@ function addBagControls(controls, opts) {
       );
     };
     const offerTiles = (offered) => {
-      for (const item of offered) if (!items.known(item)) void items.describe(item).then((found) => found && soon());
+      for (const item of offered) want(item);
       add(
         ...offered.map(
           (item) => ({
@@ -5618,7 +5656,7 @@ function addBagControls(controls, opts) {
     if (holding && holding !== chosen) add(away());
     if (worn && worn !== chosen) add(takeOff());
     const listed = has.slice(0, pages * PAGE);
-    for (const item of listed) if (!items.known(item)) void items.describe(item).then((found) => found && soon());
+    for (const item of listed) want(item);
     add(
       ...listed.map(
         (item) => ({
@@ -5650,7 +5688,7 @@ function addBagControls(controls, opts) {
       });
     }
     housekeeping();
-    add({ id: "bag-look", icon: "turn", label: "Look again", short: "Look", act: () => void bag.load(true).then(refresh) });
+    add({ id: "bag-look", icon: "turn", label: "Look again", short: "Look", act: () => (items.lookAgain?.(listed.filter((item) => !items.known(item))), void bag.load(true).then(refresh)) });
     if (bag.canChange()) add({ id: "bag-add", icon: "save", label: () => opts.presenting?.() && opts.keyboard?.() ? "Put in an item by its address" : "Put in the item I copied", short: "Add", act: () => void fromCopy() });
   };
   let drawing = false;
@@ -5756,7 +5794,7 @@ function addBagControls(controls, opts) {
       const out = [];
       for (const item of bag.items() ?? []) {
         if (!items.known(item)) {
-          void items.describe(item);
+          want(item);
           continue;
         }
         if (isHat(item) && allowedHere(item)) out.push({ item, title: titleOf(item), ...priced(item) });
@@ -5770,7 +5808,7 @@ function addBagControls(controls, opts) {
       for (const item of offered) {
         if (mine.has(item) || out.some((o) => o.item === item)) continue;
         if (!items.known(item)) {
-          void items.describe(item);
+          want(item);
           continue;
         }
         if (isHat(item) && allowedHere(item)) out.push({ item, title: titleOf(item), ...priced(item) });

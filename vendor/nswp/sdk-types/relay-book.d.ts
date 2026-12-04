@@ -1,13 +1,3 @@
-/**
- * Which relays have been working, remembered on this device, and a way to send something to the ones that are.
- *
- *   const sent = await sendWell(event, { own: theirWriteRelays, usual: DEFAULT_RELAYS });   // { took, relays, own }
- *
- * A person's own relays are always used: it is where they said they write. What this adds is the order (the ones
- * that have been answering, first), a few of the usual relays when too few of their own are up, and one more
- * try elsewhere if nothing took it. What it learns stays on the device, is about relays and never about people,
- * and is never sent anywhere.
- */
 import { publishEvent, queryRelays, type DiscoveredRelays, type Filter, type NostrEvent, type QueryResult } from "@nswp/core";
 /** Remember how these relays answered: what `queryRelays` or `publishEvent` said of each. */
 export declare function learnFrom(results: Record<string, string>, now?: number): void;
