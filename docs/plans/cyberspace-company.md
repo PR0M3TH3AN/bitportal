@@ -80,4 +80,15 @@ are looking at.
 1. **BitPortal:** Cyberspace's own room in place of `presence.leave()`, with the doorway's "left for Cyberspace" and a
    way to follow; the arrive-unseen switch from entry 7. A trial with two visitors and the made-up headset.
 2. **BitPortal:** places in a hall sent as arm and distance, and drawn in each viewer's own hall.
+   - **The word, written (2026-12-04, the orchestrator's go-ahead for the part that needs no room):**
+     `src/shared/cyberspace-place.ts`, with its tests. It sends, joins and draws nothing.
+     - A place is `{ where: "crossing" }` or `{ where: "arm", arm, along }`, along to half a metre.
+     - `door` is said only for a listed world that isn't a stranger's, and never in the search arm. The reader drops a
+       door said in the search arm whoever sent it, and says "at" that door only where its own hall has the same door
+       there (`doorToSay`).
+     - **Halls of different lengths, from the visitor's side:** a friend further down their hall than yours goes is
+       drawn at the far end of yours, marked as further on (`beyond`), never out past it where nobody can walk.
+       Walking on grows your hall a page at a time, and they come into place once it is long enough.
+   - **Still to do,** after arriving in the room and the kit's piece: sending it through the room, and drawing people
+     by it.
 3. **The kit:** a crowd mode for rooms (the builder's design), then Cyberspace takes it.
