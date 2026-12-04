@@ -7,7 +7,7 @@
  * - Joined is passed on unless they untick it. Being seen in a room is what joining was, and it can be left at once.
  * - A microphone that was on stays on in the next world, as it was (the owner, 2026-12-04: "if the user turned
  *   microphone on, it should carry between worlds"), unless they have said theirs shouldn't. It is opened unpressed
- *   only on this client's own word to the next world (the shell's record of the room it saw, src/shell/room-record.ts),
+ *   only on this client's own word to the next world (the shell's record of the room it saw, src/shared/room-record.ts),
  *   never on a link's: a link is anyone's to write.
  */
 

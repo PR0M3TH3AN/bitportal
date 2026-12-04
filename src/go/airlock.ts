@@ -844,7 +844,8 @@ async function render(): Promise<void> {
   if (req.joined && a.nswpAware) {
     stayBox = el("input", { type: "checkbox", id: "stay-joined", checked: "" }) as HTMLInputElement;
     const staying = el("div", { class: "remember staying", id: "staying" }, el("div", {}, stayBox, el("label", { for: "stay-joined" }, "Stay in the room there, as you were here", el("span", { class: "muted" }, " (others there will see you)"))));
-    if (req.mic) {
+    // The microphone's box only where this site saw it on itself (room-record.ts): a link's `mic` alone is anyone's word.
+    if (req.mic && roomRecordHeld()) {
       micBox = el("input", { type: "checkbox", id: "stay-mic", ...(micMayTravel() ? { checked: "" } : {}) }) as HTMLInputElement;
       staying.append(el("div", {}, micBox, el("label", { for: "stay-mic" }, "Keep my microphone on between worlds", el("span", { class: "muted" }, " (others there will hear you as you arrive)"))));
       stayBox.addEventListener("change", () => {
@@ -944,7 +945,7 @@ async function render(): Promise<void> {
     } catch {
       /* the next report says "where you came from" */
     }
-    const carry = { ...carriedOn(req, { stay: !!stayBox?.checked, mic: !!micBox?.checked }), ...(a.nswpAware ? withBlocked() : {}), ...(req.moving ? { moving: req.moving } : {}), ...formToCarry(req.form), ...carriedSettings(req.settings) };
+    const carry = { ...carriedOn(req, { stay: !!stayBox?.checked, mic: !!micBox?.checked && roomRecordHeld() }), ...(a.nswpAware ? withBlocked() : {}), ...(req.moving ? { moving: req.moving } : {}), ...formToCarry(req.form), ...carriedSettings(req.settings) };
     // Remembered once it has worked, so a pass that couldn't be signed doesn't become the habit.
     if (mine || who) setGoMode(how);
     if (stopped) return false;

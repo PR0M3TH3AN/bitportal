@@ -897,11 +897,17 @@ without asking again and tells them so
 ([NSWP-02](https://github.com/PR0M3TH3AN/Nostr-Spatial-Web-Protocol--NSWP-/blob/main/protocol/02-doors.md)).
 The Airlock shows it, with a box to untick.
 
-A microphone goes along only after the visitor ticks "Keep my microphone on
-between worlds" on the Airlock, once. It is remembered in the browser. It is
-off by default because the link that says "microphone on" is something anyone
-could write and send: without the tick, a link in a message could put a live
-microphone into a room of strangers. A private room doesn't travel.
+A microphone that was on goes along as it was (the owner, 2026-12-04: "if
+the user turned microphone on, it should carry between worlds"). The Airlock's
+"Keep my microphone on between worlds" is ticked unless the visitor once said
+no, and that answer is remembered in the browser. It goes only on this site's
+own record that the microphone was on: the page around every world saw the
+room joined and the microphone on as the visitor left (`src/shared/room-record.ts`,
+kept two minutes, for one arrival). A link's "microphone on" alone is anyone's to
+write, so it carries nothing; without the record (the page around worlds
+switched off, or the microphone off) the next world offers the microphone in
+one press. Today that opens it unpressed in BitPortal's own room; telling
+another world needs the kit's word for it, still to come. A private room doesn't travel.
 
 ## Hashtags
 
