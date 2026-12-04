@@ -6,7 +6,7 @@ players, NPCs and agents. Nothing here is built yet. It folds into the plan for 
 
 ## What there is today
 
-- **Walking into Cyberspace leaves the room.** `src/walk/main.ts` 2507–2509 calls `presence.leave()` on the way in, and
+- **Walking into Cyberspace leaves the room.** `src/walk/main.ts` 2518–2521 calls `presence.leave()` on the way in, and
   says "You've left the room's company while you're in Cyberspace. Nobody sees where you walk there." Nobody is seen in
   Cyberspace, and the people a visitor was with lose them at the doorway.
 - **A room is the kit's peer-to-peer mesh** (`ROOM_LIMITS` in `@nswp/core`): up to 8 members a lobby, a world's default
