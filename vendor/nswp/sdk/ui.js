@@ -7,11 +7,11 @@ import {
   mountHud,
   mountMenu,
   portHere
-} from "./shared-TIRFYLN3.js";
+} from "./shared-SDUQ42ZJ.js";
 import {
   ICONS,
   markSvg
-} from "./shared-6OQOMSFG.js";
+} from "./shared-FSPWXQSL.js";
 import {
   CHAT_KEY,
   CLICKED_MEANINGS,
@@ -39,7 +39,7 @@ import {
   setShowsPictures,
   showsChat,
   showsPictures
-} from "./shared-BDXOA3FJ.js";
+} from "./shared-N74E7WWG.js";
 import {
   askWell,
   foundRelays,
@@ -50,6 +50,9 @@ import {
   relaysWell,
   sendWell
 } from "./shared-FWDTZDOX.js";
+import {
+  mayFetchUnasked
+} from "./shared-2N6PFKW2.js";
 import "./shared-QHWIV3HN.js";
 import "./shared-ORHL62UP.js";
 import "./shared-QLSLERQ3.js";
@@ -79,6 +82,7 @@ export {
   learnFrom,
   loadPicture,
   markSvg,
+  mayFetchUnasked,
   mountHud,
   mountMenu,
   onChatChange,

@@ -15,6 +15,12 @@
  */
 export declare const CUES: readonly ["step", "land", "bump", "grab", "drop", "hover", "press", "menuOpen", "menuClose", "cross", "arrive", "join", "leave", "micOn", "micOff", "notice", "chat", "error"];
 export type Cue = (typeof CUES)[number];
+/**
+ * The cues that are the kit speaking, not something happening in the place: the menu, a press, the room's comings and
+ * goings, a microphone. They are heard dry, never in the room's echo (room-echo.ts): a press in a cathedral is still
+ * just a press.
+ */
+export declare const DRY_CUES: readonly Cue[];
 /** One piece of a default cue: a tone that may slide, or a breath of filtered noise. Times in seconds. */
 export type CuePart = {
     kind: "tone";
@@ -148,6 +154,39 @@ export declare const HEARD: {
  */
 export declare function heardFrom(place: SoundPlace): StepShape;
 export declare function stepShape(foot: number, random?: () => number): StepShape;
+/**
+ * Other people's footsteps (presence.ts): heard from the nearest `most` people walking, within `far` metres, and from
+ * nobody standing still. Four, because a few people's steps can each be told apart and placed by ear, and more blur
+ * into a patter that says nothing more while costing more: four people walking make about eight steps a second, each a
+ * few sound nodes for a fraction of a second, the same however many are in the room (a hall of sixty, a choir of
+ * twelve walking on). Fifteen metres, because a step is quiet: by then it is near the floor every sound made by
+ * somebody keeps (`HEARD.floor`), and a far step at that floor is noise. Walking is a pace of at least `pace` metres a
+ * second, kept up for `settle` seconds: a seated person leaning, or a head turning, isn't walking.
+ */
+export declare const OTHERS_STEPS: {
+    readonly most: 4;
+    readonly far: 15;
+    readonly pace: 0.4;
+    readonly settle: 0.25;
+};
+/** Of those walking, by how far off each is, which are heard: the nearest few within reach. Returns their indexes. */
+export declare function stepsHeard(distances: readonly number[], most?: number, far?: number): number[];
+/**
+ * A step someone else takes, as it is heard from where they are: the step's own variety (its foot, its level, its
+ * pitch) at the level, dullness and side of a sound made there (`heardFrom`).
+ */
+export declare function stepHeardFrom(step: StepShape, place: SoundPlace): StepShape;
+/**
+ * Things held by reason and counted (the place's music stepped back, sound.ts): each holder has its own token, so two
+ * never undo each other, and what is held lets go only when every holder has. `set` is for a holder that says on and
+ * off by name (`stepBack`); `hold` gives a holder its own release, which does nothing the second time.
+ */
+export declare function createHolds(changed?: () => void): {
+    set(name: string, on: boolean): void;
+    hold(reason: string): () => void;
+    readonly held: boolean;
+    readonly reasons: string[];
+};
 /** Which of several to play next: any but the one just played, so nothing is heard twice running. */
 export declare function nextVariant(count: number, last: number, random?: () => number): number;
 /** The visitor's volumes, each from 0 to 1. Theirs, kept for this site, and nothing a world sets. */
@@ -169,6 +208,11 @@ export interface SoundLevels {
     shared: number;
     /** Whether the room's hum is heard: the steady sound under the music, where a place has one. */
     hum: boolean;
+    /**
+     * Whether the room's echo is heard, where a world has one (`acoustics.reverb` in its world.json): the visitor's own
+     * "Room echo". On unless they turned it off, and it goes with them, as their volumes do.
+     */
+    echo: boolean;
 }
 export declare const DEFAULT_LEVELS: SoundLevels;
 /** The steps a volume goes through when its control is pressed. */

@@ -19,6 +19,7 @@ import {
   LEVEL_WORDS,
   MUSIC_DUCK,
   MUSIC_RANGE,
+  OTHERS_STEPS,
   STRIDE,
   drawnAtOwnSize,
   fileStore,
@@ -33,14 +34,15 @@ import {
   onOwnSizeChange,
   saveFile,
   setKeptElsewhere,
-  sizeSwitch
-} from "./shared-LPILDX6C.js";
+  sizeSwitch,
+  stepsHeard
+} from "./shared-CSA6RKL2.js";
 import {
   ICONS,
   MARK,
   SHEET_LOOK,
   paintMark
-} from "./shared-6OQOMSFG.js";
+} from "./shared-FSPWXQSL.js";
 import {
   RUN,
   addDeskControls,
@@ -54,7 +56,7 @@ import {
   setAimScale,
   showsModels,
   watchFov
-} from "./shared-ACYKB3C6.js";
+} from "./shared-5STAV4CS.js";
 import {
   FEED_LIMITS,
   addViewCover,
@@ -62,7 +64,6 @@ import {
   keepAboveBars,
   loadPicture,
   loadPictureDots,
-  mayFetchUnasked,
   onChatChange,
   onPicturesChange,
   plainPress,
@@ -72,7 +73,7 @@ import {
   showsPictures,
   viewCovers,
   wrapWords
-} from "./shared-BDXOA3FJ.js";
+} from "./shared-N74E7WWG.js";
 import {
   ITEM_BUDGET,
   addBagControls,
@@ -93,7 +94,7 @@ import {
   setOwnHostsOnly,
   showsItems,
   tellRefused
-} from "./shared-MLQRJRAG.js";
+} from "./shared-6MDKWEAK.js";
 import {
   askOwn,
   askWell,
@@ -104,6 +105,9 @@ import {
   relaysOf,
   sendWell
 } from "./shared-FWDTZDOX.js";
+import {
+  mayFetchUnasked
+} from "./shared-2N6PFKW2.js";
 import {
   leavingOnPurpose
 } from "./shared-BH2M6AY3.js";
@@ -10420,6 +10424,24 @@ function createPresence(d) {
   const changed = () => d.onChange?.();
   const listener = new THREE23.AudioListener();
   d.camera.add(listener);
+  let voicesInRoom = false;
+  const placeVoices = () => {
+    const room2 = d.sounds?.room;
+    const want = !!room2?.reverb && room2.input.context === listener.context;
+    if (want === voicesInRoom) return;
+    voicesInRoom = want;
+    const out = listener.getInput();
+    try {
+      out.disconnect();
+    } catch {
+    }
+    out.connect(want ? room2.input : listener.getFilter() ?? listener.context.destination);
+  };
+  placeVoices();
+  d.sounds?.onChange?.(() => placeVoices());
+  const stepTurn = new THREE23.Quaternion();
+  const stepRight = new THREE23.Vector3();
+  const stepToward = new THREE23.Vector3();
   const ownGrips = createOwnGrips({ renderer: d.renderer, controllers: d.controllers, rig: d.rig, ...d.grips ? { grips: d.grips } : {} });
   const gripOf = (side) => ownGrips.of(side);
   const avatars = /* @__PURE__ */ new Map();
@@ -11852,6 +11874,7 @@ function createPresence(d) {
       const k = 1 - Math.exp(-dt * 14);
       d.camera.getWorldPosition(v);
       const docents = [];
+      const walkers = [];
       for (const a of avatars.values()) {
         if (!a.target) continue;
         const near = THREE23.MathUtils.clamp((a.head.position.distanceTo(v) - FADE_END) / (FADE_START - FADE_END), 0, 1);
@@ -11871,6 +11894,20 @@ function createPresence(d) {
         apply(a.head, a.target.head, snap);
         a.placed = true;
         a.root.visible = !hiddenAll;
+        const was = a.stepWas;
+        const moved = was ? Math.hypot(a.head.position.x - was.x, a.head.position.z - was.z) : 0;
+        if (was) {
+          was.x = a.head.position.x;
+          was.z = a.head.position.z;
+        } else a.stepWas = { x: a.head.position.x, z: a.head.position.z };
+        if (!was || dt <= 0 || a.member.size?.sitting || moved > STRIDE * 1.5 || moved / dt < OTHERS_STEPS.pace) {
+          a.walkingFor = 0;
+          a.walked = 0;
+        } else {
+          a.walkingFor = (a.walkingFor ?? 0) + dt;
+          a.walked = (a.walked ?? 0) + moved;
+          if (a.walkingFor >= OTHERS_STEPS.settle && a.root.visible) walkers.push({ a, far: a.head.position.distanceTo(v) });
+        }
         euler.setFromQuaternion(a.head.quaternion, "YXZ");
         a.torso.position.set(a.head.position.x, a.head.position.y - 0.45, a.head.position.z);
         a.torso.rotation.set(0, euler.y, 0);
@@ -11892,6 +11929,19 @@ function createPresence(d) {
           if (size && !size.sitting) a.stoodOn = a.head.position.y - size.eye;
           a.figure.setFloor(size?.sitting ? a.stoodOn ?? d.rig.getWorldPosition(new THREE23.Vector3()).y : null);
           docents.push({ a, far: a.head.position.distanceTo(v) });
+        }
+      }
+      if (walkers.length && d.sounds?.stepFrom) {
+        const heard = new Set(stepsHeard(walkers.map((w) => w.far)).map((i) => walkers[i].a));
+        d.camera.getWorldQuaternion(stepTurn);
+        stepRight.set(1, 0, 0).applyQuaternion(stepTurn).setY(0).normalize();
+        for (const w of walkers) {
+          if ((w.a.walked ?? 0) < STRIDE) continue;
+          w.a.walked = 0;
+          if (!heard.has(w.a) || mutedKeys.has(w.a.member.pubkey)) continue;
+          stepToward.subVectors(w.a.head.position, v).setY(0);
+          const pan = stepToward.lengthSq() > 1e-6 ? stepToward.normalize().dot(stepRight) : 0;
+          d.sounds.stepFrom({ distance: w.far, pan });
         }
       }
       const plan = docentPlan(docents.map((x) => x.far));

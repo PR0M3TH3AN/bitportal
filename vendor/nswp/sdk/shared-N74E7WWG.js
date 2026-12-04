@@ -1,4 +1,7 @@
 import {
+  mayFetchUnasked
+} from "./shared-2N6PFKW2.js";
+import {
   arrivedSettings,
   reportSettings
 } from "./shared-ORHL62UP.js";
@@ -50,21 +53,6 @@ function resolveTheme(world = {}, visitor = loadVisitorTheme()) {
 function rgb(hex) {
   const n = Number.parseInt(hex.slice(1), 16);
   return `${n >> 16 & 255}, ${n >> 8 & 255}, ${n & 255}`;
-}
-
-// packages/sdk/src/unasked.ts
-import { isTryingHost, publicAddressProblem } from "@nswp/core";
-var pageHost = () => {
-  try {
-    return globalThis.location?.hostname ?? "";
-  } catch {
-    return "";
-  }
-};
-function mayFetchUnasked(url, host = pageHost()) {
-  const problem = publicAddressProblem(url);
-  if (!problem) return true;
-  return problem !== "address" && !!host && isTryingHost(host);
 }
 
 // packages/sdk/src/picture.ts
@@ -1314,7 +1302,6 @@ export {
   cleanTheme,
   resolveTheme,
   rgb,
-  mayFetchUnasked,
   PICTURES_KEY,
   PICTURE_LIMITS,
   showsPictures,

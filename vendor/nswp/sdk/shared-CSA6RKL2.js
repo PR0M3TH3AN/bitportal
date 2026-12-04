@@ -61,6 +61,7 @@ var CUES = [
   // someone in the room wrote something: heard from where they stand
   "error"
 ];
+var DRY_CUES = ["hover", "press", "menuOpen", "menuClose", "join", "leave", "micOn", "micOff", "notice", "error"];
 var tone = (from, to, at, dur, gain, wave = "sine") => ({
   kind: "tone",
   wave,
@@ -219,13 +220,48 @@ function stepShape(foot, random = Math.random) {
     pan: side * (0.08 + random() * 0.1)
   };
 }
+var OTHERS_STEPS = { most: 4, far: 15, pace: 0.4, settle: 0.25 };
+function stepsHeard(distances, most = OTHERS_STEPS.most, far = OTHERS_STEPS.far) {
+  return distances.map((d, i) => ({ d, i })).filter((x) => Number.isFinite(x.d) && x.d <= far).sort((a, b) => a.d - b.d).slice(0, Math.max(0, most)).map((x) => x.i);
+}
+function stepHeardFrom(step, place) {
+  const there = heardFrom(place);
+  return { gain: Math.round(step.gain * there.gain * 1e3) / 1e3, rate: step.rate, cutoff: Math.min(step.cutoff, there.cutoff), pan: there.pan };
+}
+function createHolds(changed = () => {
+}) {
+  const holders = /* @__PURE__ */ new Map();
+  return {
+    set(name, on) {
+      const key = `set:${name}`;
+      if (on === holders.has(key)) return;
+      if (on) holders.set(key, name);
+      else holders.delete(key);
+      changed();
+    },
+    hold(reason) {
+      const token = Symbol(reason);
+      holders.set(token, String(reason).slice(0, 60) || "held");
+      changed();
+      return () => {
+        if (holders.delete(token)) changed();
+      };
+    },
+    get held() {
+      return holders.size > 0;
+    },
+    get reasons() {
+      return [...holders.values()];
+    }
+  };
+}
 function nextVariant(count, last, random = Math.random) {
   if (count <= 1) return 0;
   if (last < 0 || last >= count) return Math.min(count - 1, Math.floor(random() * count));
   const i = Math.floor(random() * (count - 1));
   return i >= last ? i + 1 : i;
 }
-var DEFAULT_LEVELS = { off: false, effects: 0.7, music: 0.45, voices: 1, hearShared: false, shared: 0.7, hum: true };
+var DEFAULT_LEVELS = { off: false, effects: 0.7, music: 0.45, voices: 1, hearShared: false, shared: 0.7, hum: true, echo: true };
 var LEVEL_STEPS = [0, 0.35, 0.7, 1];
 var LEVEL_WORDS = ["off", "low", "medium", "high"];
 var unit = (v, fallback) => typeof v === "number" && Number.isFinite(v) ? Math.min(1, Math.max(0, v)) : fallback;
@@ -238,7 +274,8 @@ function cleanLevels(input) {
     voices: unit(i.voices, DEFAULT_LEVELS.voices),
     hearShared: i.hearShared === true,
     shared: unit(i.shared, DEFAULT_LEVELS.shared),
-    hum: i.hum !== false
+    hum: i.hum !== false,
+    echo: i.echo !== false
   };
 }
 function levelStep(v) {
@@ -451,6 +488,9 @@ var sizeSwitch = (controls) => [
   } }
 ];
 
+// packages/sdk/src/sound.ts
+import { cleanAcoustics } from "@nswp/core";
+
 // packages/sdk/src/file-store.ts
 var DB = "nswp-panels";
 function files() {
@@ -472,6 +512,120 @@ async function fileStore(mode, run) {
   } catch {
     return void 0;
   }
+}
+
+// packages/sdk/src/room-echo.ts
+import { roomImpulse } from "@nswp/core";
+var BUTTERWORTH_DB = -3.0103;
+var NETWORK_DELAYS = [0.0297, 0.0371, 0.0411, 0.0437];
+function createRoomBus(ctx, reverb = null) {
+  const input = ctx.createGain();
+  const output = ctx.createGain();
+  const dry = ctx.createGain();
+  input.connect(dry).connect(output);
+  let made = null;
+  let now = null;
+  let heard = true;
+  const wetLevel = () => now && heard ? now.wet : 0;
+  const build = (r) => {
+    const pre = ctx.createDelay(1);
+    pre.delayTime.value = r.predelay;
+    const dull = ctx.createBiquadFilter();
+    dull.type = "lowpass";
+    dull.frequency.value = r.tone;
+    dull.Q.value = BUTTERWORTH_DB;
+    const wet = ctx.createGain();
+    wet.gain.value = 0;
+    const nodes = [pre, dull, wet];
+    input.connect(pre);
+    if (r.way === "room") {
+      const echo = ctx.createConvolver();
+      echo.normalize = false;
+      const [left, right] = roomImpulse(ctx.sampleRate, r);
+      const buffer = ctx.createBuffer(2, left.length, ctx.sampleRate);
+      buffer.copyToChannel(left, 0);
+      buffer.copyToChannel(right, 1);
+      echo.buffer = buffer;
+      pre.connect(echo).connect(dull);
+      nodes.push(echo);
+    } else {
+      const a = Math.exp(-2 * Math.PI * r.tone / ctx.sampleRate);
+      const shared = ctx.createGain();
+      shared.gain.value = -2 / NETWORK_DELAYS.length;
+      nodes.push(shared);
+      const lines = NETWORK_DELAYS.map((d) => {
+        const delay = ctx.createDelay(0.1);
+        delay.delayTime.value = d;
+        const back = ctx.createGain();
+        back.gain.value = Math.pow(10, -3 * d / r.decay);
+        const damp = ctx.createIIRFilter([1 - a], [1, -a]);
+        pre.connect(delay);
+        delay.connect(damp).connect(back);
+        back.connect(delay);
+        back.connect(shared);
+        nodes.push(delay, back, damp);
+        return { delay, back };
+      });
+      for (const l of lines) shared.connect(l.delay);
+      const sum = ctx.createGain();
+      sum.gain.value = 0.25;
+      for (const l of lines) l.back.connect(sum);
+      sum.connect(dull);
+      nodes.push(sum);
+    }
+    dull.connect(wet).connect(output);
+    return { nodes, wet };
+  };
+  const takeApart = (m) => {
+    for (const n of m.nodes) {
+      try {
+        n.disconnect();
+      } catch {
+      }
+    }
+    try {
+      input.disconnect(m.nodes[0]);
+    } catch {
+    }
+  };
+  const fadeTo = (m, level) => {
+    const t = ctx.currentTime;
+    m.wet.gain.cancelScheduledValues(t);
+    m.wet.gain.setTargetAtTime(level, t, 0.15);
+  };
+  const bus = {
+    input,
+    output,
+    get reverb() {
+      return now;
+    },
+    get heard() {
+      return heard;
+    },
+    set(r) {
+      const old = made;
+      now = r;
+      made = r ? build(r) : null;
+      if (made) fadeTo(made, wetLevel());
+      if (old) {
+        fadeTo(old, 0);
+        setTimeout(() => takeApart(old), 1e3);
+      }
+    },
+    setHeard(on) {
+      heard = on;
+      if (made) fadeTo(made, wetLevel());
+    },
+    dispose() {
+      if (made) takeApart(made);
+      made = null;
+      input.disconnect();
+      dry.disconnect();
+      output.disconnect();
+    }
+  };
+  if (reverb) bus.set(reverb);
+  return bus;
 }
 
 // packages/sdk/src/sound.ts
@@ -506,7 +660,7 @@ function createSounds(o = {}) {
   if (came) write(levelsKey, levels);
   const stopReporting = reportSettings(
     "sound",
-    () => ({ sound: { off: levels.off, effects: levels.effects, music: levels.music, voices: levels.voices, hum: levels.hum } }),
+    () => ({ sound: { off: levels.off, effects: levels.effects, music: levels.music, voices: levels.voices, hum: levels.hum, echo: levels.echo } }),
     // Their client's menu changed a volume (settings.ts, `changeSettings`): as their own hand on it here would.
     (now) => {
       if (!now.sound || disposed) return;
@@ -531,7 +685,15 @@ function createSounds(o = {}) {
   const effects = ctx.createGain();
   const placeMusic = ctx.createGain();
   const ownMusic = ctx.createGain();
-  for (const g of [effects, placeMusic, ownMusic]) g.connect(master);
+  const placeOut = ctx.createGain();
+  const room = createRoomBus(ctx, cleanAcoustics(o.acoustics).reverb);
+  const ui = ctx.createGain();
+  effects.connect(placeOut);
+  placeMusic.connect(placeOut);
+  placeOut.connect(room.input);
+  room.output.connect(limiter);
+  ownMusic.connect(master);
+  ui.connect(master);
   const humGain = ctx.createGain();
   humGain.connect(placeMusic);
   const listeners = /* @__PURE__ */ new Set();
@@ -544,13 +706,16 @@ function createSounds(o = {}) {
       }
     }
   };
-  let elsewhere = false;
+  const holds = createHolds(() => apply());
   const juke = { audio: null, url: "", current: null, playing: false, tap: null };
   const apply = () => {
     const t = ctx.currentTime;
     master.gain.setTargetAtTime(levels.off ? 0 : 1, t, 0.05);
+    placeOut.gain.setTargetAtTime(levels.off ? 0 : 1, t, 0.05);
     effects.gain.setTargetAtTime(levels.effects, t, 0.05);
-    placeMusic.gain.setTargetAtTime(levels.music * (juke.playing || elsewhere ? 0.1 : 1), t, 0.4);
+    ui.gain.setTargetAtTime(levels.effects, t, 0.05);
+    room.setHeard(levels.echo);
+    placeMusic.gain.setTargetAtTime(levels.music * (juke.playing || holds.held ? 0.1 : 1), t, 0.4);
     ownMusic.gain.setTargetAtTime(levels.music, t, 0.05);
     humGain.gain.setTargetAtTime(levels.hum ? 1 : 0, t, 0.3);
   };
@@ -681,8 +846,8 @@ function createSounds(o = {}) {
   const sound = (cue, at, from, louder = 1) => {
     const now = at;
     const stepped = cue === "step" ? stepShape(foot++) : null;
-    const shape = stepped ? { ...stepped, gain: stepped.gain * louder } : from ? heardFrom(from) : null;
-    const out = shape ? shaped(shape) : effects;
+    const shape = stepped ? from ? stepHeardFrom(stepped, from) : { ...stepped, gain: stepped.gain * louder } : from ? heardFrom(from) : null;
+    const out = shape ? shaped(shape) : DRY_CUES.includes(cue) ? ui : effects;
     const files2 = own.get(cue) ?? fromKit.get(cue);
     if (files2?.length) {
       const which = nextVariant(files2.length, lastVariant.get(cue) ?? -1);
@@ -708,6 +873,7 @@ function createSounds(o = {}) {
     last.set("step", now + JUMP_STEPS.gap);
   };
   let walked = 0;
+  let stepsFrom = 0;
   const moved = (metres) => {
     if (!(metres > 5e-4)) return;
     if (metres > JUMP) {
@@ -1058,6 +1224,15 @@ function createSounds(o = {}) {
     play,
     moved,
     bump: () => play("bump"),
+    stepFrom(from) {
+      if (disposed || levels.off || levels.effects <= 0 || ctx.state !== "running") return;
+      if (theme.cues.step === null) return;
+      stepsFrom++;
+      sound("step", ctx.currentTime, from);
+    },
+    get stepsFrom() {
+      return stepsFrom;
+    },
     jumped,
     get levels() {
       return levels;
@@ -1083,16 +1258,23 @@ function createSounds(o = {}) {
     nextPiece() {
       return pieces?.next() ?? false;
     },
-    stepBack(on) {
-      if (on === elsewhere) return;
-      elsewhere = on;
-      apply();
-    },
+    stepBack: (on) => holds.set("music elsewhere", on),
+    holdBack: (reason) => holds.hold(reason),
     get steppedBack() {
-      return elsewhere;
+      return holds.held;
+    },
+    get heldBackBy() {
+      return holds.reasons;
     },
     get hasHum() {
       return !!humAddress;
+    },
+    room,
+    context: ctx,
+    input: (layer) => layer === "music" ? placeMusic : effects,
+    setAcoustics(acoustics) {
+      room.set(cleanAcoustics(acoustics).reverb);
+      changed();
     },
     async decode(bytes) {
       try {
@@ -1136,6 +1318,9 @@ function createSounds(o = {}) {
       juke.audio?.pause();
       if (juke.url) URL.revokeObjectURL(juke.url);
       master.disconnect();
+      placeOut.disconnect();
+      ui.disconnect();
+      room.dispose();
     }
   };
 }
@@ -1254,6 +1439,16 @@ function addSoundControls(controls, sounds, opts = {}) {
       label: () => sounds.levels.hum ? "The room's hum: on" : "The room's hum: off",
       act: () => sounds.setLevels({ hum: !sounds.levels.hum })
     },
+    // The room's echo, where this place has one: the visitor's own to turn off, whatever the world says.
+    {
+      id: "sound-echo",
+      section: "sound",
+      icon: "sound",
+      on: () => sounds.levels.echo,
+      hidden: () => !(opts.hasEcho ? opts.hasEcho() : !!sounds.room?.reverb),
+      label: () => sounds.levels.echo ? "Room echo: on" : "Room echo: off",
+      act: () => sounds.setLevels({ echo: !sounds.levels.echo })
+    },
     // ---- The visitor's own music. What is playing and where in it, with a bar to move along; the song before, play
     // and pause, the song after; a little way back and on, for a menu that draws no bar (a headset's console); how it
     // goes; then adding, taking out, and the songs themselves. The same rows wherever this is drawn.
@@ -1370,6 +1565,8 @@ export {
   keepElsewhere,
   CUES,
   STRIDE,
+  OTHERS_STEPS,
+  stepsHeard,
   LEVEL_WORDS,
   levelStep,
   nextLevel,

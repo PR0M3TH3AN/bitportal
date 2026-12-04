@@ -7,15 +7,15 @@ import {
   keptSize,
   setDrawnAtOwnSize,
   sizeSwitch
-} from "./shared-LPILDX6C.js";
+} from "./shared-CSA6RKL2.js";
 import {
   mountMenu,
   portHere,
   sheetOf
-} from "./shared-TIRFYLN3.js";
+} from "./shared-SDUQ42ZJ.js";
 import {
   ICONS
-} from "./shared-6OQOMSFG.js";
+} from "./shared-FSPWXQSL.js";
 import {
   helpWords
 } from "./shared-EGXGKKYY.js";
@@ -27,13 +27,14 @@ import {
   deskMovingSwitch,
   modelsSwitch,
   picturesSwitch
-} from "./shared-ACYKB3C6.js";
+} from "./shared-5STAV4CS.js";
 import {
   BAR_FIRST,
   STANDARD_TABS,
   addViewCover,
   standardTab
-} from "./shared-BDXOA3FJ.js";
+} from "./shared-N74E7WWG.js";
+import "./shared-2N6PFKW2.js";
 import {
   fullscreenAction,
   watchEscape
