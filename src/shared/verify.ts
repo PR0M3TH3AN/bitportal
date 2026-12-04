@@ -4,6 +4,7 @@
  * its verified mark without contacting the site again.
  */
 import { fetchManifest, verifyOrigin, type Verification, type World } from "@nswp/core";
+import { publicAddress } from "./public-address.js";
 
 export type VerificationState = "verified" | "listed" | "no-manifest" | "unreachable";
 
@@ -85,6 +86,24 @@ export function vouchedNow(id: string, createdAt: number): boolean | null {
 
 /** Ask a stranger's site whether it vouches, quietly. Says whether it may be shown; false where it didn't answer. */
 export async function askVouch(id: string, world: World): Promise<boolean> {
+  // A stranger's site is asked unasked only at a public name (public-address.ts): otherwise it isn't asked at all, and
+  // counts as not vouching.
+  if (!publicAddress(world.url)) return false;
   const v = await verifyWorld(id, world, quietFetch).catch(() => null);
   return !!v && v.state === "verified" && !v.listingDenied;
+}
+
+/**
+ * Pass after pass, until a pass asks nobody: each `pass` says how many sites it newly asked. It stops at the first that
+ * asks none (every remaining stranger failing the public-address bound, or the pass declining to start), so it can
+ * never spin; and after `most` passes whatever happens.
+ */
+export async function untilNoneAsked(pass: () => Promise<number>, most = Math.ceil(STRANGER_CHECKS_VISIT / STRANGER_CHECKS_PAGE) + 1): Promise<number> {
+  let asked = 0;
+  for (let n = 0; n < most; n++) {
+    const now = await pass();
+    if (now <= 0) break;
+    asked += now;
+  }
+  return asked;
 }

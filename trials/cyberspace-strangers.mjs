@@ -50,25 +50,39 @@ const check = (name, ok, got) => {
 const T = Math.floor(Date.now() / 1000) - 3600;
 const keys = Array.from({ length: 200 }, (_, i) => Uint8Array.from({ length: 32 }, (_, j) => (j === 0 ? 1 + (i % 250) : j === 1 ? 1 + Math.floor(i / 250) : j === 31 ? 9 : 5)));
 const ADULT = "Garden of Grown-ups";
-const titleOf = (i) => (i === 7 ? "Garden Maze" : i === 8 ? "Neon Gardens of the Deep" : i === 9 ? ADULT : i >= 100 && i < 160 ? `Quiet garden ${i}` : `Stranger's world ${i}`);
+// Four more, for what a stranger's announcement may make visitors' browsers fetch unasked (src/shared/public-address.ts):
+// 10 vouches, its picture redirects elsewhere; 11 is at a bare private address; 12 vouches, its picture is at a bare
+// private address; 13's manifest redirects elsewhere.
+const ODD = { 10: "Redirect Garden", 11: "Private Garden", 12: "Picture Garden", 13: "Moved Garden" };
+const titleOf = (i) => (i === 7 ? "Garden Maze" : i === 8 ? "Neon Gardens of the Deep" : i === 9 ? ADULT : ODD[i] ?? (i >= 100 && i < 160 ? `Quiet garden ${i}` : `Stranger's world ${i}`));
+const isGarden = (i) => (i >= 7 && i <= 13) || (i >= 100 && i < 160);
+const urlOf = (i) => (i === 11 ? "https://192.168.1.20/" : `https://w${i}.example/`);
+const pictureOf = (i) => (i === 7 ? "https://w7.example/pano.webp" : i === 10 ? "https://w10.example/pano.webp" : i === 12 ? "https://192.168.1.21/pano.webp" : null);
 const POOL = Array.from({ length: 500 }, (_, i) =>
   core.finalizeEvent(
     core.buildWorldEvent({
       d: `w${i}`,
       title: titleOf(i),
       summary: "Somewhere to walk about in.",
-      url: `https://w${i}.example/`,
-      topics: ["walk", ...(i === 7 || i === 8 || i === 9 || (i >= 100 && i < 160) ? ["garden"] : [])],
-      // Garden Maze has a picture of its own: held until the visitor asks to see where it leads.
-      ...(i === 7 ? { previews: [{ url: "https://w7.example/pano.webp", type: "pano", sha256: "ab".repeat(32) }] } : {}),
+      url: urlOf(i),
+      topics: ["walk", ...(isGarden(i) ? ["garden"] : [])],
+      // A picture of its own: shown as the visitor walks, from where the announcement says.
+      ...(pictureOf(i) ? { previews: [{ url: pictureOf(i), type: "pano", sha256: i.toString(16).padStart(2, "0").repeat(32) }] } : {}),
       ...(i === 9 ? { audience: "adult" } : {}),
       // The gardens are the newest: a copy reads at most sixty strangers' worlds, newest first.
-      createdAt: T - (i === 7 || i === 8 || i === 9 || (i >= 100 && i < 160) ? i : 1000 + i) * 60,
+      createdAt: T - (isGarden(i) ? i : 1000 + i) * 60,
     }),
     keys[i % keys.length],
   ),
 );
-const VOUCHES = new Set([7, 9]);
+const VOUCHES = new Set([7, 9, 10, 12]);
+/** Requests that reached a private address, or followed a redirect elsewhere: there must be none. */
+const leaked = [];
+/** 10's picture and 13's manifest redirect elsewhere. */
+const oddAnswer = (url, cors) =>
+  (url.hostname === "w10.example" && url.pathname === "/pano.webp") || (url.hostname === "w13.example" && url.pathname === "/.well-known/nswp.json")
+    ? { status: 302, headers: { ...cors, location: `https://elsewhere.example${url.pathname}` }, body: "" }
+    : null;
 // The operators' block lists, the real ones (read from public relays, trials/fixtures/blocked-world.json): strangers'
 // worlds are held until both are read (src/shared/access-lists.ts, `denyRead`), so the stand-in relays give them.
 const LISTS = JSON.parse(readFileSync(join(dirname(fileURLToPath(import.meta.url)), "fixtures", "blocked-world.json"), "utf8")).lists;
@@ -102,6 +116,8 @@ try {
     sites.push({ href: url.href, referer: req.headers().referer ?? null, cookie: req.headers().cookie ?? null });
     const i = Number(url.hostname.slice(1, url.hostname.indexOf(".")));
     const cors = { "access-control-allow-origin": "*" };
+    const away = oddAnswer(url, cors);
+    if (away) return route.fulfill(away);
     if (url.pathname === "/.well-known/nswp.json" && VOUCHES.has(i)) return route.fulfill({ status: 200, contentType: "application/json", headers: cors, body: JSON.stringify(manifestFor(i)) });
     return route.fulfill({ status: 404, contentType: "text/plain", headers: cors, body: "" });
   });
@@ -109,6 +125,8 @@ try {
     const url = new URL(route.request().url());
     if (url.protocol === "data:" || url.protocol === "blob:") return route.continue();
     if (/^w\d+\.example$/.test(url.hostname)) return route.fallback();
+    // Anything that would reach a private address, or where a redirect pointed: kept, and refused.
+    if (/^192\.168\./.test(url.hostname) || url.hostname === "elsewhere.example") return leaked.push(url.href), route.abort();
     if (url.origin === "https://bitlogin.network") return route.fulfill({ status: 200, contentType: "text/html", body: "<!doctype html><title>stand-in</title>" });
     if (url.origin !== PORTAL) return route.abort();
     return portal(route, url.pathname);
@@ -172,10 +190,17 @@ try {
   check("the stranger whose site doesn't vouch is never handed to the hall", !c?.strangersShown?.includes("Neon Gardens of the Deep") && !doors.some((d) => d.title === "Neon Gardens of the Deep") && sites.some((s) => s.href.startsWith("https://w8.example/")), { shown: c?.strangersShown, asked8: sites.some((s) => s.href.startsWith("https://w8.example/")) });
   check("the world for adults is never handed, and its site never asked at all", !c?.strangersShown?.includes(ADULT) && !sites.some((s) => s.href.startsWith("https://w9.example/")), sites.filter((s) => s.href.startsWith("https://w9.example/")));
   const manifests = sites.filter((s) => new URL(s.href).pathname === "/.well-known/nswp.json");
-  check("what is asked of strangers' sites is their manifests, and the pictures of those shown: no query string, no referrer, no cookie", sites.length > 0 && sites.every((s) => (new URL(s.href).pathname === "/.well-known/nswp.json" || s.href === "https://w7.example/pano.webp") && new URL(s.href).search === "" && !s.referer && !s.cookie), sites.slice(0, 3));
+  check("what is asked of strangers' sites is their manifests, and the pictures of those shown: no query string, no referrer, no cookie", sites.length > 0 && sites.every((s) => (new URL(s.href).pathname === "/.well-known/nswp.json" || s.href === "https://w7.example/pano.webp" || s.href === "https://w10.example/pano.webp") && new URL(s.href).search === "" && !s.referer && !s.cookie), sites.slice(0, 3));
   // Every stranger there is to show is checked: the pool's sixty unlisted worlds (the one for adults is left out before they are counted), far under
   // the visit's cap (300, up from 48 on the owner's word), and the hall ends in the kit's own words.
-  check("every stranger's site in the hall is checked, under the visit's cap, and the hall ends: That's all for now", c?.capReached !== true && c?.strangersAsked === 60 && manifests.length === 60 && c.halls?.search?.state === "done" && c.halls.search.says === "That's all for now", seen["strangers"]);
+  check("every stranger's site in the hall is checked, under the visit's cap, and the hall ends: That's all for now", c?.capReached !== true && c?.strangersAsked >= 59 && manifests.length === 59 && c.halls?.search?.state === "done" && c.halls.search.says === "That's all for now", seen["strangers"]);
+
+  // What a stranger's announcement may make every visitor's browser fetch, unasked (src/shared/public-address.ts).
+  // The hall's pictures are fetched by the kit's own hall, for the nearest doors; the lobby's, by BitPortal's (below).
+  check("a stranger whose picture is behind a redirect stands in the hall, and nothing is followed", !!c?.strangersShown?.includes("Redirect Garden") && !leaked.some((h) => h.includes("elsewhere.example/pano")), { shown: c?.strangersShown, leaked });
+  check("a world at a bare private address: its site is never asked, and it isn't shown", !c?.strangersShown?.includes("Private Garden") && !leaked.some((h) => h.includes("192.168.1.20")), leaked);
+  check("a picture at a bare private address: never asked, the door stands without it", !!c?.strangersShown?.includes("Picture Garden") && !leaked.some((h) => h.includes("192.168.1.21")), { shown: c?.strangersShown, leaked });
+  check("a manifest behind a redirect: not followed, and the world isn't shown", !c?.strangersShown?.includes("Moved Garden") && sites.some((s) => s.href === "https://w13.example/.well-known/nswp.json") && !leaked.some((h) => h.includes("elsewhere.example/.well-known")), { shown: c?.strangersShown, leaked });
 
   // ---- The room's suggested wall: Garden Maze is known to vouch now (kept a day), so it stands there; nothing is asked.
   const before = sites.length;
@@ -184,7 +209,7 @@ try {
   // After the listed worlds: on the wall where there is room, past its "more" sign where there isn't.
   const wall = await until(async () => { const t = await ev(() => window.__bitportalTest.state.strangersOnWall); return Array.isArray(t) && t.length ? t : null; }, 15000);
   await page.waitForTimeout(1500);
-  check("the room's suggested wall shows the stranger known to vouch, and no other stranger", JSON.stringify(wall) === JSON.stringify(["Garden Maze"]), wall);
+  check("the room's suggested wall shows the strangers known to vouch, and no other stranger", JSON.stringify([...(wall ?? [])].sort()) === JSON.stringify(["Garden Maze", "Picture Garden", "Redirect Garden"]), wall);
   check("the room asks no stranger's site", sites.length === before, sites.slice(before, before + 3));
   check("no page errors", errors.length === 0, errors);
 
@@ -211,9 +236,12 @@ try {
       lobbySites.push({ href: url.href, referer: req.headers().referer ?? null, cookie: req.headers().cookie ?? null });
       const i = Number(url.hostname.slice(1, url.hostname.indexOf(".")));
       const cors = { "access-control-allow-origin": "*" };
+      const away = oddAnswer(url, cors);
+      if (away) return route.fulfill(away);
       if (url.pathname === "/.well-known/nswp.json" && VOUCHES.has(i)) return route.fulfill({ status: 200, contentType: "application/json", headers: cors, body: JSON.stringify(manifestFor(i)) });
       return route.fulfill({ status: 404, contentType: "text/plain", headers: cors, body: "" });
     }
+    if (/^192\.168\./.test(url.hostname) || url.hostname === "elsewhere.example") return leaked.push(url.href), route.abort();
     if (url.origin === "https://bitlogin.network") return route.fulfill({ status: 200, contentType: "text/html", body: "<!doctype html><title>stand-in</title>" });
     if (url.origin !== PORTAL) return route.abort();
     return portal(route, url.pathname);
@@ -225,14 +253,16 @@ try {
   const lobbyManifests = () => lobbySites.filter((x) => new URL(x.href).pathname === "/.well-known/nswp.json");
   const shelfTitles = () => lobby.$$eval("section .doors li, section .doors a", (xs) => xs.map((x) => x.textContent ?? "")).then((xs) => xs.join(" | "));
   // No press (the owner, 2026-12-04): the strangers' sites are asked as the page comes up, twelve at a time.
-  const allAsked = await until(() => (lobbyManifests().length >= 60 ? true : null), 60000);
+  const allAsked = await until(() => (lobbyManifests().length >= 59 ? true : null), 60000);
   await lobby.waitForTimeout(1500);
   const shown = await shelfTitles();
-  check("the lobby asks every stranger's site as it comes up, with no press: the 60 that may be shown", !!allAsked && lobbyManifests().length === 60 && (await lobby.$("#check-strangers")) === null, { asked: lobbyManifests().length });
+  check("the lobby asks every stranger's site as it comes up, with no press: the 59 at a public address (the one at a private address is never asked)", !!allAsked && lobbyManifests().length === 59 && (await lobby.$("#check-strangers")) === null, { asked: lobbyManifests().length });
   check("the stranger whose site vouches is shown; the one whose site doesn't isn't", /Garden Maze/.test(shown) && !/Neon Gardens/.test(shown), shown.slice(0, 300));
   check("the old switch is gone, and its kept value does nothing", (await lobby.$("#set-unlisted")) === null && (await lobby.$("#show-unlisted")) === null, null);
-  check("the lobby asks manifests, and the pictures of strangers it shows: no query string, no referrer, no cookie", lobbySites.length > 0 && lobbySites.every((x) => (new URL(x.href).pathname === "/.well-known/nswp.json" || x.href === "https://w7.example/pano.webp") && new URL(x.href).search === "" && !x.referer && !x.cookie), lobbySites.slice(0, 3));
+  check("the lobby asks manifests, and the pictures of strangers it shows: no query string, no referrer, no cookie", lobbySites.length > 0 && lobbySites.every((x) => (new URL(x.href).pathname === "/.well-known/nswp.json" || x.href === "https://w7.example/pano.webp" || x.href === "https://w10.example/pano.webp") && new URL(x.href).search === "" && !x.referer && !x.cookie), lobbySites.slice(0, 3));
   check("the lobby never asks the site of the world for adults", !lobbySites.some((x) => x.href.startsWith("https://w9.example/")), null);
+  check("the lobby asks for the picture behind a redirect and follows nothing: the door shows its placeholder", lobbySites.some((x) => x.href === "https://w10.example/pano.webp") && !leaked.some((h) => h.includes("elsewhere.example")), { asked: lobbySites.filter((x) => x.href.includes("w10.")).map((x) => x.href), leaked });
+  check("the lobby sends nothing to a private address, and follows no redirect", leaked.length === 0, leaked);
   check("no page errors in the lobby", lobbyErrors.length === 0, lobbyErrors);
   await ctx2.close();
 } finally {

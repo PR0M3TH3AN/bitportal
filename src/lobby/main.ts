@@ -33,7 +33,7 @@ import { cleanRelays, loadSettings, saveSettings, type Settings } from "../share
 import { FOV_CHOICES, loadPrefs, LOOK_CHOICES, storePrefs } from "../shared/prefs.js";
 import { plainShelf, type Candidate, type Shelf } from "../shared/shelves.js";
 import { accessFor, accessQueries, keepAccess, listRelays, listTroubles, loadKeptAccess, strangersThrough, throughAccess, type AccessSnapshot } from "../shared/access.js";
-import { askVouch, cachedVerification, STRANGER_CHECKS_PAGE, STRANGER_CHECKS_VISIT, verifyWorld, vouchedNow, type VerificationResult } from "../shared/verify.js";
+import { askVouch, cachedVerification, STRANGER_CHECKS_PAGE, STRANGER_CHECKS_VISIT, untilNoneAsked, verifyWorld, vouchedNow, type VerificationResult } from "../shared/verify.js";
 import { VERSION } from "../shared/version.js";
 import type { FeedRequest, FeedResponse } from "./feed-worker.js";
 
@@ -350,13 +350,17 @@ function listShelf(l: ListView, index: number): HTMLElement | null {
  * Ask strangers' sites whether they vouch, at the visitor's press: those given first (what a search matched), then the
  * rest, newest first. At most STRANGER_CHECKS_PAGE a press and STRANGER_CHECKS_VISIT a visit.
  */
-async function checkStrangers(first: readonly Entry[] = []): Promise<void> {
-  if (checking) return;
+/**
+ * One batch of strangers' sites. Returns how many it newly asked: 0 where one is already running (the `checking`
+ * guard: a draw during a check can't start a second), or where there is none left to ask or the visit's are spent.
+ */
+async function checkStrangers(first: readonly Entry[] = []): Promise<number> {
+  if (checking) return 0;
   const left = STRANGER_CHECKS_VISIT - askedStrangers.size;
   const waiting = strangersUnchecked();
   const order = [...first.filter((e) => waiting.includes(e)), ...waiting.filter((e) => !first.includes(e))];
   const batch = order.slice(0, Math.min(STRANGER_CHECKS_PAGE, left));
-  if (batch.length === 0) return;
+  if (batch.length === 0) return 0;
   checking = true;
   draw();
   for (const e of batch) askedStrangers.add(e.id);
@@ -365,6 +369,7 @@ async function checkStrangers(first: readonly Entry[] = []): Promise<void> {
   checkNote = `Checked ${count(batch.length, "site")}: ${yes === 0 ? "none vouches for its world, so none is shown." : `${yes} ${yes === 1 ? "vouches for its world and is" : "vouch for their worlds and are"} shown${yes < batch.length ? "; the rest aren't shown" : ""}.`}`;
   checking = false;
   draw();
+  return batch.length;
 }
 
 /**
@@ -377,7 +382,8 @@ async function checkAllStrangers(): Promise<void> {
   if (checkingAll) return;
   checkingAll = true;
   try {
-    while (!checking && strangersUnchecked().length > 0 && askedStrangers.size < STRANGER_CHECKS_VISIT) await checkStrangers();
+    // Until a batch asks nobody: it can't spin (untilNoneAsked).
+    await untilNoneAsked(() => checkStrangers());
   } finally {
     checkingAll = false;
   }

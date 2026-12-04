@@ -422,6 +422,16 @@ and BitPortal never holds your key.
   before, a world nobody you'd chosen listed, and a picture BitPortal didn't
   copy, waited until you asked or opened its door.)
 - A preview is held back until you ask for any world with a content warning.
+- An address taken from an announcement (a picture, or a stranger's site asked
+  for its manifest) is fetched unasked only where it is https, on a public host
+  name (never a bare IP address, `localhost`, a one-word name, or a name ending
+  `.local`, `.localhost`, `.internal`, `.test` or `.home.arpa`), at the default
+  port, with no user name or password (`src/shared/public-address.ts`), and no
+  redirect is followed. So a stranger's announcement can't send visitors'
+  browsers to devices on their own networks. **For a world's maker:** a picture
+  kept behind a redirect, or served from a bare address or an odd port, shows
+  the door's placeholder instead; a site at such an address isn't checked, so
+  its world isn't shown to strangers. Serve both from your site's own name.
 - Destinations travel in the URL fragment, which servers never see.
 - A site that hasn't adopted NSWP gets a plain visit, with nothing added to
   its address.
