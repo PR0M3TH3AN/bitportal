@@ -20,6 +20,8 @@
  * It can't see into a world it frames, or into the panel, and doesn't try to.
  */
 import { fromLocal, menuVersionOf, toLocal } from "@nswp/core";
+import { forgetRoomRecord, leftPlace } from "../shared/room-record.js";
+import { micMayTravel } from "../shared/travel.js";
 import { MAIN_PLACE_PATH } from "../shared/main-place.js";
 import { INSTANCE } from "../shared/instance.js";
 import { PLAIN_KEY, showsInShell } from "../shared/shell.js";
@@ -176,6 +178,9 @@ addEventListener("message", (e: MessageEvent) => {
   const said = e.data as { nswp?: unknown; fill?: unknown; at?: unknown; to?: unknown } | null;
   if (!said || typeof said !== "object") return;
   if (said.nswp === "here") {
+    // The same place again (a reload, or its own page's `here` said twice) is no arrival: the room it showed isn't
+    // carried into itself. The world's own storage keeps what the visitor pressed there.
+    const samePlace = !!lastHere && lastHere.origin === e.origin && (lastHere.data as { at?: unknown }).at === said.at;
     lastHere = e;
     unheardWords = [];
     // Answered from here, always, and before anything else is done about the new place: this is a few lines,
@@ -184,6 +189,7 @@ addEventListener("message", (e: MessageEvent) => {
     answerPlace();
     // A new place has arrived: the menu's sheet, if it was left up in the last one, is put away.
     shellMenu?.arrived();
+    if (samePlace) forgetRoomRecord();
   } else if (SHELL_MENU && said.nswp === "menu" && menuHears.size === 0 && lastHere && e.origin === lastHere.origin) {
     // Spoken into the gap before the menu's file has come: kept, the newest of it, and said to the menu as it starts.
     // Only where a menu can come: with the switch off nothing ever listens, and nothing is kept for it.
@@ -363,6 +369,8 @@ void begin().then((first) => {
             await_(ROOM_PLAIN);
             view.src = "/walk/";
           },
+          // The frame left a place: this page's own record of the room it showed, for the next world (room-record.ts).
+          leftPlace: (room) => leftPlace(room, micMayTravel()),
           goMain: () => {
             await_(ROOM_PLAIN);
             view.src = MAIN_PLACE_PATH;

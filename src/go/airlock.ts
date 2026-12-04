@@ -58,6 +58,7 @@ import { checkedSigner, knownSignedIn, quietSigner, type Signer } from "../share
 import { fetchProfiles, label, profileOf } from "../shared/profiles.js";
 import { loadSettings } from "../shared/settings.js";
 import { ARRIVED_JOINED, ARRIVED_MOVING, ARRIVED_SETTINGS, carriedOn, micMayTravel, setMicMayTravel } from "../shared/travel.js";
+import { roomRecordHeld } from "../shared/room-record.js";
 import { enterShell, goFrom, helloShell, linksLeaveWhole } from "../shared/shell.js";
 import "./menu.js";
 import { keptSettings, settingsToCarry } from "../shared/prefs.js";
@@ -442,10 +443,11 @@ async function render(): Promise<void> {
       const fromHeadset = way.immersive;
       // Someone whose home is a world of their own is taken there. Asked for their doors (a home offers that),
       // or with no home of their own, they go to BitPortal's own place, as everyone does.
-      // In the room where they came from: they stay joined at home too. Nothing is asked on the way home, so a
-      // microphone goes along only when they have already said theirs may.
+      // In the room where they came from: they stay joined at home too. Their microphone goes along as it was, unless
+      // they said it shouldn't, and only on this site's own record that it was on (the shell saw it: room-record.ts),
+      // never on the link the world wrote: a link is anyone's to write.
       // How they move goes with them too: a preference, with nothing to decide about it.
-      const carry = { ...carriedOn(way, { stay: true, mic: micMayTravel() }), ...withBlocked(), ...(way.moving ? { moving: way.moving } : {}), ...formToCarry(undefined), ...carriedSettings(way.settings) };
+      const carry = { ...carriedOn(way, { stay: true, mic: micMayTravel() && roomRecordHeld() }), ...withBlocked(), ...(way.moving ? { moving: way.moving } : {}), ...formToCarry(undefined), ...carriedSettings(way.settings) };
       // Who they blocked where they came from is a link's word. Nothing is asked on the way home, so it waits:
       // for the next door, or for Settings.
       if (way.blocked) storePendingBlocks(blocksToAsk(way.blocked, loadPendingBlocks(), loadBlockedEverywhere(), lastWorld()));
@@ -842,7 +844,8 @@ async function render(): Promise<void> {
   if (req.joined && a.nswpAware) {
     stayBox = el("input", { type: "checkbox", id: "stay-joined", checked: "" }) as HTMLInputElement;
     const staying = el("div", { class: "remember staying", id: "staying" }, el("div", {}, stayBox, el("label", { for: "stay-joined" }, "Stay in the room there, as you were here", el("span", { class: "muted" }, " (others there will see you)"))));
-    if (req.mic) {
+    // The microphone's box only where this site saw it on itself (room-record.ts): a link's `mic` alone is anyone's word.
+    if (req.mic && roomRecordHeld()) {
       micBox = el("input", { type: "checkbox", id: "stay-mic", ...(micMayTravel() ? { checked: "" } : {}) }) as HTMLInputElement;
       staying.append(el("div", {}, micBox, el("label", { for: "stay-mic" }, "Keep my microphone on between worlds", el("span", { class: "muted" }, " (others there will hear you as you arrive)"))));
       stayBox.addEventListener("change", () => {
@@ -942,7 +945,7 @@ async function render(): Promise<void> {
     } catch {
       /* the next report says "where you came from" */
     }
-    const carry = { ...carriedOn(req, { stay: !!stayBox?.checked, mic: !!micBox?.checked }), ...(a.nswpAware ? withBlocked() : {}), ...(req.moving ? { moving: req.moving } : {}), ...formToCarry(req.form), ...carriedSettings(req.settings) };
+    const carry = { ...carriedOn(req, { stay: !!stayBox?.checked, mic: !!micBox?.checked && roomRecordHeld() }), ...(a.nswpAware ? withBlocked() : {}), ...(req.moving ? { moving: req.moving } : {}), ...formToCarry(req.form), ...carriedSettings(req.settings) };
     // Remembered once it has worked, so a pass that couldn't be signed doesn't become the habit.
     if (mine || who) setGoMode(how);
     if (stopped) return false;
