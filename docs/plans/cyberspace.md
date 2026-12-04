@@ -52,7 +52,14 @@ A search is then a filter and a ranking of that pool in the worker. Strangers' w
 profile or told to a world. The last few searches are kept on the device only so the panel can offer them again, and
 "Clear" empties them.
 
-**The panel**, at the crossing, facing the way in:
+**The panel**, at the middle of the crossing, facing the way in and with a second face towards the search arm: a low
+lectern, its two faces leaning back from one top edge at 1.15 m, below a seated headset's eye, so the found doors are
+seen over it from where a visitor arrives and from the box itself (the owner, 2026-12-03: "centered in the middle of the
+room with it slightly lower and not covering the users view of the search results"). Each hall's title lies on the
+floor at its mouth, read the right way up walking in, never overhead ("the hallway titles needs to be on the floor");
+the Feed's board above its mouth keeps its sorts, and Saved Doors' its line. `trials/cyberspace-crossing.mjs` pictures
+the crossing from the arrival and from the box (desk, an upright phone, a headset standing and seated) and checks the
+box's place, the titles on the floor, and that a press on the box still takes the keys. The panel holds:
 
 - a box: "Search worlds, hashtags or an address";
 - round buttons: **Search**; **#** (the hashtags most worlds here have, to pick one instead of typing); **★** (only

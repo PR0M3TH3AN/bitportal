@@ -215,7 +215,22 @@ export function createCyberspace(deps: CyberspaceDeps): Cyberspace {
     group.add(m);
     return m;
   };
-  sign(["Search results"], CYAN, 0, 4.0, -HALL_FROM + 0.4, 0, "cyberspace-sign-search");
+  // Each hall's title lies on the floor at its mouth (the owner, 2026-12-03: "the hallway titles needs to be on the
+  // floor and not on above the user"), read the right way up walking in from the crossing: never overhead, never in
+  // the way, and on its own dark plate so it reads against the grid. Nothing to press: it is not a clickable.
+  for (const arm of Object.keys(ARMS) as Arm[]) {
+    const at = new THREE.Group();
+    at.position.set(ARMS[arm].at[0], 0, ARMS[arm].at[1]);
+    at.rotation.y = ARMS[arm].turn;
+    const title = card([ARMS[arm].section], ARMS[arm].color, 600, 130, 80);
+    // Lying flat, its top towards the hall (the hall runs along its own −Z), just inside the mouth.
+    title.rotation.x = -Math.PI / 2;
+    title.position.set(0, 0.03, -0.6);
+    title.renderOrder = 1;
+    title.name = `cyberspace-title-${arm}`;
+    at.add(title);
+    group.add(at);
+  }
   sign(["Back to your room"], DIM, 0, 3.4, WAY_BACK_AT - 0.2, Math.PI, "cyberspace-sign-back");
 
   // ---- The way back: a lit doorway at the end of the way in.
@@ -234,9 +249,11 @@ export function createCyberspace(deps: CyberspaceDeps): Cyberspace {
   back.add(backHit);
   group.add(back);
 
-  // ---- The panel, at the crossing. It has two faces, back to back, each reading the right way: whoever comes to the
-  // crossing, from the way in or from an arm, finds one to use. It stands to the right of the way in and low enough
-  // that, walking up the middle on a phone held upright, it is beside the view and never filling it.
+  // ---- The panel, at the middle of the crossing (the owner, 2026-12-03: "centered in the middle of the room with it
+  // slightly lower and not covering the users view of the search results"). A lectern: two faces leaning back from one
+  // top edge, each reading the right way, so whoever comes to the crossing, from the way in or from an arm, finds one to
+  // use. Its top edge is at PANEL_TOP, under a seated headset's eye: from where they arrive, and standing at it, the
+  // found doors beyond it are seen over it.
   const state = {
     query: "",
     topic: "",
@@ -267,18 +284,19 @@ export function createCyberspace(deps: CyberspaceDeps): Cyberspace {
   let status = "Type to search, or walk on: every world there is to show is this way.";
   const PW = 1024;
   const PH = 640;
-  const PANEL_W = 2.4;
+  const PANEL_W = 1.8;
   const PANEL_H = PANEL_W * (PH / PW);
-  const PANEL_Y = 1.45;
+  /** The lectern's top edge, where its two faces meet, and how far each face leans back from upright, in radians. */
+  const PANEL_TOP = 1.15;
+  const PANEL_LEAN = 0.6;
   const canvas = document.createElement("canvas");
   canvas.width = PW;
   canvas.height = PH;
   const map = new THREE.CanvasTexture(canvas);
   map.colorSpace = THREE.SRGBColorSpace;
   const panel = new THREE.Group();
-  panel.position.set(2.0, 0, 1.6);
-  panel.rotation.y = -0.6;
-  panel.add(lineOf([[0, 0, 0], [0, PANEL_Y - PANEL_H / 2, 0]], CYAN));
+  panel.position.set(0, 0, 0);
+  panel.name = "cyberspace-lectern";
   group.add(panel);
   // The parts of the panel that are pressed, as pixels of the canvas: x, y, w, h.
   const parts = {
@@ -293,19 +311,28 @@ export function createCyberspace(deps: CyberspaceDeps): Cyberspace {
   const face = (turn: number, suffix: string): Record<Part, THREE.Mesh> => {
     const side = new THREE.Group();
     side.rotation.y = turn;
+    // Hung from the top edge and leaning back: its local +y runs up the face, away from whoever reads it.
+    const lean = new THREE.Group();
+    lean.position.set(0, PANEL_TOP, 0);
+    lean.rotation.x = -PANEL_LEAN;
+    side.add(lean);
     const board = new THREE.Mesh(new THREE.PlaneGeometry(PANEL_W, PANEL_H), new THREE.MeshBasicMaterial({ map, transparent: true, fog: false }));
-    board.position.set(0, PANEL_Y, 0.005);
+    board.position.set(0, -PANEL_H / 2, 0.005);
     board.name = `cyberspace-panel${suffix}`;
-    side.add(board);
+    lean.add(board);
     const out = {} as Record<Part, THREE.Mesh>;
     for (const name of Object.keys(parts) as Part[]) {
       const [x, y, w, h] = parts[name];
       const mesh = new THREE.Mesh(new THREE.PlaneGeometry((w / PW) * PANEL_W, (h / PH) * PANEL_H), new THREE.MeshBasicMaterial({ transparent: true, opacity: 0, depthWrite: false }));
-      mesh.position.set(((x + w / 2) / PW - 0.5) * PANEL_W, PANEL_Y + (0.5 - (y + h / 2) / PH) * PANEL_H, 0.015);
+      mesh.position.set(((x + w / 2) / PW - 0.5) * PANEL_W, -PANEL_H / 2 + (0.5 - (y + h / 2) / PH) * PANEL_H, 0.015);
       mesh.name = `cyberspace-${name}${suffix}`;
-      side.add(mesh);
+      lean.add(mesh);
       out[name] = mesh;
     }
+    // Its foot: a lit line from the face's lower edge to the floor, at each end.
+    const footY = PANEL_TOP - PANEL_H * Math.cos(PANEL_LEAN);
+    const footZ = PANEL_H * Math.sin(PANEL_LEAN);
+    for (const sx of [-1, 1]) side.add(lineOf([[(sx * PANEL_W) / 2, footY, footZ], [(sx * PANEL_W) / 2, 0, footZ]], CYAN));
     panel.add(side);
     return out;
   };
@@ -602,11 +629,10 @@ export function createCyberspace(deps: CyberspaceDeps): Cyberspace {
     x.strokeRect(4, 4, FW - 8, FH - 8);
     x.fillStyle = MAGENTA;
     x.textBaseline = "middle";
-    x.font = "600 64px system-ui, sans-serif";
-    x.fillText("Feed", 44, 70);
-    x.font = "400 34px system-ui, sans-serif";
+    // Its name is on the floor at the hall's mouth now; the board above is how the Feed is sorted.
+    x.font = "400 40px system-ui, sans-serif";
     x.fillStyle = "#f0c8ee";
-    x.fillText("Sorted by", 210, 74);
+    x.fillText("The Feed, sorted by", 44, 74);
     FEED_SORTS.forEach((d, i) => {
       const [bx, by, bw, bh] = sortAt(i);
       const on = d.id === state.sort;
@@ -682,8 +708,7 @@ export function createCyberspace(deps: CyberspaceDeps): Cyberspace {
     x.strokeRect(4, 4, SW - 8, SH - 8);
     x.fillStyle = LIME;
     x.textBaseline = "middle";
-    x.font = "600 64px system-ui, sans-serif";
-    x.fillText("Saved Doors", 44, 80);
+    // Its name is on the floor at the hall's mouth now; the board says what is in it.
     x.font = "400 34px system-ui, sans-serif";
     x.fillStyle = "#c8f0d2";
     const words = hint || "Your saved places, then the lists you follow";
