@@ -21,14 +21,16 @@ describe("what goes on with a visitor who was in a room", () => {
     expect(carriedOn({ joined: true, mic: true }, { stay: false, mic: true })).toEqual({});
   });
 
-  it("keeps the microphone choice off until it is made, and can take it back", () => {
+  it("keeps a microphone as it was by default (the owner, 2026-12-04), and remembers a no", () => {
     const s = store();
-    expect(micMayTravel(s)).toBe(false);
-    setMicMayTravel(true, s);
     expect(micMayTravel(s)).toBe(true);
     setMicMayTravel(false, s);
     expect(micMayTravel(s)).toBe(false);
-    expect(micMayTravel(null)).toBe(false);
-    expect(micMayTravel({ getItem: () => { throw new Error("blocked"); } })).toBe(false);
+    expect(s.getItem("bitportal:travel-mic")).toBe("0");
+    setMicMayTravel(true, s);
+    expect(micMayTravel(s)).toBe(true);
+    expect(s.getItem("bitportal:travel-mic")).toBeNull();
+    expect(micMayTravel(null)).toBe(true);
+    expect(micMayTravel({ getItem: () => { throw new Error("blocked"); } })).toBe(true);
   });
 });

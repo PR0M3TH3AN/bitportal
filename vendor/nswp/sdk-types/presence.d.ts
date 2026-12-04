@@ -8,6 +8,7 @@ import { type Items } from "./items.js";
 import { type Play, type PlayOptions } from "./play.js";
 import type { PlayerSize } from "@nswp/core";
 import type { ItemBoxOptions } from "./item-box.js";
+import type { FileFault } from "./file-hosts.js";
 import { type LookModels, type LookRefusal } from "./look-models.js";
 import { type NostrEvent } from "@nswp/core";
 import type { PaidShown } from "./paid-shown.js";
@@ -468,6 +469,11 @@ export interface Presence {
     drawsModels(): boolean;
     /** How each member is being drawn: for tests. */
     lookInfo(): LookInfo[];
+    /**
+     * Why someone wearing a model of their own is drawn as their simple look because its file didn't come: its cause and
+     * host, for their card (`fileFaultLine`). Null where it came, is on its way, or isn't drawn for another reason.
+     */
+    lookFault(pubkey: string): FileFault | null;
     /**
      * Stop being in a room with one member: the connection to them is closed and not made again. To them, this
      * visitor has left. Someone who came by name stays blocked on this site when they come back; a guest is a new

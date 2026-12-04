@@ -19,12 +19,13 @@ import * as THREE from "three";
 import { menuDoor } from "../shared/menu-door.js";
 import type { Offer } from "@nswp/core";
 import { prototypeNotice } from "../shared/notice.js";
-import { audienceOf, itemAllowed, shortNpub, encodeNpub, buildAirlockUrl, buildWayUrl, checkDestination, CURATION_SET_KIND, encodeNaddr, parseAirlockFragment, WORLD_KIND, type NostrEvent, type Tally, ENTRY_PLACES_ROOMS, entryPlaces, doorLit, floorFar, pressOf, type PressDoes, type PressHit, type PressWay } from "@nswp/core";
+import { audienceOf, itemAllowed, shortNpub, encodeNpub, buildAirlockUrl, buildWayUrl, checkDestination, CURATION_SET_KIND, encodeNaddr, parseAirlockFragment, WORLD_KIND, type NostrEvent, type Tally, ENTRY_PLACES_ROOMS, entryPlaces, doorLit, floorFar, pressOf, type PressDoes, type PressHit, type PressWay, publicAddressProblem } from "@nswp/core";
 import { guestName, SECURE, SECURE_ELSEWHERE, SECURE_FIRST } from "../shared/guest.js";
 import { ownPanelOffered, showOwnPanel } from "../shared/own-panel.js";
 // Relays are asked and sent to with a backup behind them (NIP-66): the kit tries relays that monitors found working when none of these answers.
 import { queryBacked as queryRelays } from "nswp-sdk/ui";
 import { ARRIVED_JOINED, ARRIVED_MOVING, ARRIVED_SETTINGS } from "../shared/travel.js";
+import { forgetRoomRecord } from "../shared/room-record.js";
 import { enterShell, goFrom, hereAgain, linksLeaveWhole } from "../shared/shell.js";
 import { MAIN_PLACE_TITLE } from "../shared/main-place.js";
 import { loadBlockedEverywhere, loadPendingBlocks } from "../shared/blocked.js";
@@ -940,7 +941,7 @@ async function start(): Promise<void> {
   // fallback, so a door never goes blank while a picture loads or if it fails.
   const attachPreview = async (door: Door) => {
     // Both walls hold places someone chose: the curator, or the visitor.
-    const decision = decidePreview(door.entry.world, { chosen: true, asked: false, doorOpen: false });
+    const decision = decidePreview(door.entry.world, { asked: false });
     if (decision.show !== "now") return;
     const url = await loadPreview(decision);
     if (!url || !doors.includes(door)) return;
@@ -1997,6 +1998,8 @@ async function start(): Promise<void> {
   try {
     const note = sessionStorage.getItem(ARRIVED_JOINED);
     sessionStorage.removeItem(ARRIVED_JOINED);
+    // The shell's record of the room they left is this arrival's, and is said once (src/shared/room-record.ts).
+    if (note) forgetRoomRecord();
     if (note) arrived = { ...arrived, joined: true, mic: note === "mic" };
   } catch {
     /* storage unavailable: they are asked, as before */
@@ -2485,9 +2488,16 @@ async function start(): Promise<void> {
     let picture: HallDoor["picture"];
     let pictureNow = false;
     if (preview?.type === "pano") {
-      const decision = decidePreview(entry.world, { chosen: !stranger, asked: false, doorOpen: false });
-      picture = { url: decision.show === "now" ? decision.url : preview.url, sha256: preview.sha256 };
-      pictureNow = decision.show === "now" && !stranger;
+      const decision = decidePreview(entry.world, { asked: false });
+      const url = decision.show === "now" ? decision.url : preview.url;
+      // The kit's hall fetches it itself: handed only from BitPortal's copy or a public name (the kit's publicAddressProblem).
+      // Otherwise the door has no picture, and shows its own art.
+      if ((decision.show === "now" && decision.from === "mirror") || publicAddressProblem(url) === null) {
+        picture = { url, sha256: preview.sha256 };
+        // Shown as they come to it, a stranger's as anyone's (every stranger's world in a hall is one its site vouches
+        // for, on no block list and not for adults); one with a content warning waits for "See where it leads".
+        pictureNow = decision.show === "now";
+      }
     }
     const list = catalog.lists.find((l) => l.ids.includes(entry.id));
     const listedBy = list ? listEvents().get(list.id) : undefined;

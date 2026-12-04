@@ -94,8 +94,12 @@ export interface CatalogOptions {
   operatorView?: boolean;
 }
 
-/** What one key can take up among unlisted worlds, and how many are shown in all (NSWP-08). */
-export const UNLISTED_LIMITS = { perKey: 3, total: 60 } as const;
+/**
+ * What one key can take up among unlisted worlds, and how many are shown in all (NSWP-08). Against spam: three a key,
+ * and 300 in all since the owner's word of 2026-12-04 ("Yes, 300", up from sixty), so every stranger in the pool can be
+ * checked in one visit (STRANGER_CHECKS_VISIT, verify.ts).
+ */
+export const UNLISTED_LIMITS = { perKey: 3, total: 300 } as const;
 
 export class CatalogError extends Error {
   readonly code: string;

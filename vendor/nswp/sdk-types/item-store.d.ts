@@ -10,13 +10,14 @@
  * - a model is read and counted first (`readGlb` in the core): one with too much in it, or one that names
  *   anything outside itself, is not handed on at all.
  *
- * Fetching a file tells the place that keeps it the visitor's address. So a file is asked for by its hash, only
- * from file hosts on the visitor's own list (`fetchByHash`, file-hosts.ts): the address an item gives is a hint.
- * One kept only somewhere else is not fetched unless the visitor turned on loading files from anywhere, and the
- * item is drawn as its marker. A visitor who would rather nothing were fetched has one switch for all items
+ * A file is asked for at the address its note names, where that address names the file by its hash on a public
+ * site, then by its hash on the visitor's own file hosts and the kit's (`fetchByHash`, file-hosts.ts). A visitor who
+ * keeps files to the hosts they use ("Only load files from hosts I use") sees one kept only elsewhere drawn as its
+ * marker. A visitor who would rather nothing were fetched has one switch for all items
  * (`showsItems`).
  */
 import { queryRelays, type GlbCount, type Item, type ItemInput, type NostrEvent } from "@nswp/core";
+import { type FileFault } from "./file-hosts.js";
 import { type ItemKeep } from "./item-keep.js";
 /** The most an item's files may be: its models (the core's `MODEL_BUDGET`, the same for every engine), and a sound. */
 export declare const ITEM_BUDGET: {
@@ -108,6 +109,11 @@ export interface ItemStore {
      * what its card says, beside its marker.
      */
     elsewhere(item: Pick<Item, "model" | "script">): boolean;
+    /**
+     * Why this item is shown as a plain box, where its model or its script last didn't come: its cause and host, for the
+     * card's one line (`fileFaultLine`). Null where both came, or haven't been asked for yet.
+     */
+    fault(item: Pick<Item, "model" | "script">): FileFault | null;
     /**
      * Be told when what is known of an item changes after it was described: a newer note came, or its maker deleted
      * it. Returns how to stop.

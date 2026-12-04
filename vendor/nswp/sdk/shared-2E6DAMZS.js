@@ -40,7 +40,7 @@ import {
   MARK,
   SHEET_LOOK,
   paintMark
-} from "./shared-VE5IZYGF.js";
+} from "./shared-6OQOMSFG.js";
 import {
   RUN,
   addDeskControls,
@@ -54,7 +54,7 @@ import {
   setAimScale,
   showsModels,
   watchFov
-} from "./shared-5R7S64K7.js";
+} from "./shared-ACYKB3C6.js";
 import {
   FEED_LIMITS,
   addViewCover,
@@ -62,6 +62,7 @@ import {
   keepAboveBars,
   loadPicture,
   loadPictureDots,
+  mayFetchUnasked,
   onChatChange,
   onPicturesChange,
   plainPress,
@@ -71,7 +72,7 @@ import {
   showsPictures,
   viewCovers,
   wrapWords
-} from "./shared-EV7HR7NB.js";
+} from "./shared-BDXOA3FJ.js";
 import {
   ITEM_BUDGET,
   addBagControls,
@@ -79,20 +80,20 @@ import {
   createItemStore,
   devicesOut,
   fetchByHashSaying,
-  filesAnywhere,
-  keptElsewhere,
+  fileFaultLine,
   mayHold,
   mayWear,
   namedHere,
   onFileHostsChange,
+  ownHostsOnly,
   portal,
   refusedWords,
   room,
   scriptAllowed,
-  setFilesAnywhere,
+  setOwnHostsOnly,
   showsItems,
   tellRefused
-} from "./shared-BXBRPIBY.js";
+} from "./shared-MLQRJRAG.js";
 import {
   askOwn,
   askWell,
@@ -10164,10 +10165,12 @@ function createLookModels(opts = {}) {
   const files = /* @__PURE__ */ new Map();
   const scenes = /* @__PURE__ */ new Map();
   const refusals = /* @__PURE__ */ new Map();
+  const faults = /* @__PURE__ */ new Map();
   onFileHostsChange(() => {
     for (const [sha, why] of refusals)
       if (why === "elsewhere") {
         refusals.delete(sha);
+        faults.delete(sha);
         for (const key of [...files.keys()]) if (key.startsWith(sha)) files.delete(key);
         for (const key of [...scenes.keys()]) if (key.startsWith(sha)) scenes.delete(key);
       }
@@ -10180,15 +10183,17 @@ function createLookModels(opts = {}) {
     const key = keyOf(model, budget);
     let got = files.get(key);
     if (!got) {
-      const asking = fetchByHashSaying(model.sha256, model.url, { most: budget.bytes, viewer: viewer(), hosts: hosts2, ...opts.fetchBytes ? { fetchBytes: opts.fetchBytes } : {} }).then(({ bytes: b, wrong }) => {
+      const asking = fetchByHashSaying(model.sha256, model.url, { most: budget.bytes, viewer: viewer(), hosts: hosts2, ...opts.fetchBytes ? { fetchBytes: opts.fetchBytes } : {} }).then(({ bytes: b, wrong, fault }) => {
         if (!b) {
-          if (keptElsewhere(model.url)) refusals.set(model.sha256, "elsewhere");
+          if (fault) faults.set(model.sha256, fault);
+          if (fault?.cause === "elsewhere") refusals.set(model.sha256, "elsewhere");
           else {
-            refusals.set(model.sha256, wrong ? "refused" : "missing");
+            refusals.set(model.sha256, wrong ? "refused" : fault?.cause === "not-own" ? "not-own" : "missing");
             if (!wrong) forgetSoon(files, key, asking);
           }
           return null;
         }
+        faults.delete(model.sha256);
         const read = readGlb2(b, budget);
         if (!read.ok) {
           refusals.set(model.sha256, "refused");
@@ -10265,7 +10270,8 @@ function createLookModels(opts = {}) {
       holder.userData.lookHeight = model.height;
       return holder;
     },
-    why: (model) => refusals.get(model.sha256) ?? null
+    why: (model) => refusals.get(model.sha256) ?? null,
+    fault: (model) => faults.get(model.sha256) ?? null
   };
 }
 async function ownLookNote(opts = {}) {
@@ -10581,6 +10587,17 @@ function createPresence(d) {
     heldInPalm(thing, palm, handGrip, how.carry === "aimed" ? { along: points } : { facing: points });
     return true;
   };
+  const redrawMine = async (item) => {
+    const described = d.items?.known(item);
+    if (!described || !d.items) return;
+    const model = await d.items.model(described, mineTints);
+    if (mine !== item) return;
+    mineModel?.removeFromParent();
+    mineModel = model;
+    mineSha = described.model.sha256;
+    placeMine();
+    await play?.held(described, model);
+  };
   const placeMine = (dt = 0) => {
     const now = hand();
     sway(dt, now >= 0);
@@ -10765,6 +10782,13 @@ function createPresence(d) {
   };
   d.paid?.onChange(() => {
     for (const a of avatars.values()) regatePaid(a);
+  });
+  d.items?.onChange?.((coordinate) => {
+    for (const a of avatars.values()) {
+      if (a.heldItem === coordinate) void showHeld(a, coordinate);
+      if (a.wornSaid?.item === coordinate) void showWorn(a, a.wornSaid);
+    }
+    if (mine === coordinate) void redrawMine(coordinate);
   });
   const dress = (a, look) => {
     const was = a.figure;
@@ -11755,6 +11779,13 @@ function createPresence(d) {
       return simpleKeys.has(pubkey);
     },
     drawsModels: () => drawsModels(),
+    lookFault(pubkey) {
+      const a = avatars.get(pubkey);
+      const m = a?.member.model;
+      if (!a || !m || a.model) return null;
+      const why = whyNot(a);
+      return why === "elsewhere" || why === "not-own" || why === "missing" || why === "refused" ? lookModels.fault(m) : null;
+    },
     lookInfo() {
       return [...avatars.values()].map((a) => {
         const m = a.member.model;
@@ -12579,16 +12610,16 @@ function addRoomControls(controls, presence, opts = {}) {
   if (presence.drawsModels())
     controls.add(modelsSwitch(controls));
   controls.add({
-    id: "files-anywhere",
+    id: "files-own-hosts",
     section: "people",
     icon: "link",
-    on: () => filesAnywhere(),
-    label: () => filesAnywhere() ? "Load people's files from anywhere: on" : "Load people's files from anywhere: off",
+    on: () => ownHostsOnly(),
+    label: () => ownHostsOnly() ? "Only load files from hosts I use: on" : "Only load files from hosts I use: off",
     short: "Files",
     act: () => {
-      setFilesAnywhere(!filesAnywhere());
+      setOwnHostsOnly(!ownHostsOnly());
       controls.say(
-        filesAnywhere() ? "What people carry is fetched from wherever they keep it, in this place. The place that keeps a file learns your address, and when you were near it: anyone can choose that place. It stays off in other places until you turn it on there." : "People's files are fetched only from the file hosts you already use. Anything kept elsewhere is shown as a plain box."
+        ownHostsOnly() ? "Things people carry are fetched only from the file hosts you already use. Anything kept elsewhere is shown as a plain box, and its card says where it is kept." : "Things people carry are fetched from where their makers keep them. Each maker's site learns your address, and when you were near the thing, as visiting their world would."
       );
     }
   });
@@ -12626,7 +12657,9 @@ function addRoomControls(controls, presence, opts = {}) {
             ...who2.recording ? ["Recording what they see"] : [],
             ...who2.sharing ? ["Sharing their screen"] : [],
             ...who2.music ? ["Sharing music"] : [],
-            ...presence.isMuted(who2.pubkey) ? ["You have muted their voice"] : []
+            ...presence.isMuted(who2.pubkey) ? ["You have muted their voice"] : [],
+            // Their own model, drawn as their simple look because its file didn't come: why, the Bag card's words.
+            ...((fault) => fault ? [`Their own model: ${fileFaultLine(fault)}`] : [])(presence.lookFault?.(who2.pubkey) ?? null)
           ]
         };
       }
@@ -13164,18 +13197,17 @@ function addRoomControls(controls, presence, opts = {}) {
   } catch {
   }
   refresh();
-  const carried = opts.arrived?.joined ? { mic: !!opts.arrived.mic, from: "there" } : kept3 ? { mic: kept3 === "mic", from: "refresh" } : null;
+  const carried = carriedOver(opts.arrived, kept3);
   if (carried && (carried.from === "refresh" || !invited)) {
     busy = true;
     void (async () => {
       try {
         await presence.join(carried.from === "refresh" ? invited : null);
         const heard = carried.mic ? await microphone() : false;
+        if (heard) refresh();
         const early = 2500 - performance.now();
         if (early > 0) await new Promise((done) => setTimeout(done, early));
-        tell(
-          `You are still in the room${carried.from === "there" ? ", as you were where you came from" : ""}: others here can see you${heard ? " and hear you" : ""}.${carried.mic && !heard ? " Your microphone is off here: the browser didn't allow it." : ""} Leave is where Join was.`
-        );
+        tell(carriedWords(carried, heard));
       } catch (err) {
         tell(`Couldn't stay joined: ${err instanceof Error ? err.message : String(err)}`);
       } finally {
@@ -13190,6 +13222,15 @@ function addRoomControls(controls, presence, opts = {}) {
     messaging,
     travelling: () => ({ joined: !!presence.session && !presence.roomName, mic: !!presence.session && !presence.roomName && presence.micOn, blocked: presence.newlyBlocked() })
   };
+}
+function carriedOver(arrived, kept3) {
+  if (arrived?.joined) return { from: "there", mic: false, ...arrived.mic === true ? { offerMic: true } : {} };
+  return kept3 ? { from: "refresh", mic: kept3 === "mic" } : null;
+}
+function carriedWords(carried, heard) {
+  const there = carried.from === "there" ? ", as you were where you came from" : "";
+  if (heard) return `You are still in the room${there}: others here can see and hear you. Your microphone is on. Leave is where Join was.`;
+  return `You are still in the room${there}: others here can see you.${carried.mic ? " Your microphone is off here: the browser didn't allow it." : ""}${carried.offerMic ? " Your microphone is off here: Mic, beside Leave, turns it on." : ""} Leave is where Join was.`;
 }
 
 // packages/sdk/src/look-editor.ts
@@ -13869,12 +13910,13 @@ var matches = async (url, sha, bytes) => {
   return checkPreviewBytes({ url, type: "pano", sha256: sha }, bytes).ok;
 };
 var fetchPicture = (picture, fetchFn) => {
+  if (!mayFetchUnasked(picture.url)) return Promise.resolve(null);
   const sha = picture.sha256.toLowerCase();
   let p = coming.get(sha);
   if (!p) {
     p = (async () => {
       try {
-        const res = await fetchFn(picture.url, { credentials: "omit", referrerPolicy: "no-referrer" });
+        const res = await fetchFn(picture.url, { credentials: "omit", referrerPolicy: "no-referrer", redirect: "error" });
         if (!res.ok) return null;
         const bytes = new Uint8Array(await res.arrayBuffer());
         if (!await matches(picture.url, sha, bytes)) return null;
@@ -14410,6 +14452,7 @@ function followHall(hall, page) {
     let verified = false;
     try {
       const at = wellKnownUrl(world.url);
+      if (!mayFetchUnasked(at)) throw new Error("not a public site");
       const res = await fetchFn(at, { credentials: "omit", referrerPolicy: "no-referrer", redirect: "error" });
       if (res.ok) {
         const text = await res.text();
@@ -19192,7 +19235,8 @@ function wrapText2(text, perLine) {
 }
 async function hangPicture(url, sha256, picture, maxW, maxH) {
   try {
-    const res = await fetch(url, { credentials: "omit", referrerPolicy: "no-referrer" });
+    if (!mayFetchUnasked(url)) return;
+    const res = await fetch(url, { credentials: "omit", referrerPolicy: "no-referrer", redirect: "error" });
     if (!res.ok || Number(res.headers.get("content-length") ?? "0") > LAYOUT_LIMITS.pictureBytes) return;
     const bytes = new Uint8Array(await res.arrayBuffer());
     if (!checkPictureBytes(sha256, bytes)) return;

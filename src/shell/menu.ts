@@ -48,7 +48,15 @@ export interface ShellMenuOptions {
   goMain(): void;
   /** Whether the place in the frame is the room itself: this site's own, and home already. */
   atRoom(): boolean;
+  /**
+   * The frame has left a place: what that place last reported of its room (joined, the microphone), as this menu drew
+   * it, or null where it reported none. For this page's own record of the room, for the next world (room-record.ts).
+   */
+  leftPlace?(room: SeenRoom | null): void;
 }
+
+/** A place's room as it reports it (the kit's `MenuState.room`): joined, the microphone, how many. */
+type SeenRoom = NonNullable<MenuBelow["world"]>["state"]["room"];
 
 export interface ShellMenu {
   /** Whether the sheet is up. */
@@ -157,6 +165,12 @@ export function startMenu(o: ShellMenuOptions): ShellMenu {
       if (left && below.origin !== location.origin) controls.say("You are home. What was in your hand was left behind: the place you were in didn't answer.");
       o.goHome();
     },
+  });
+  // The room as the place in the frame last reported it, and as this menu drew it: what it showed is what this page
+  // saw, kept while the place's description is up and through the moment the frame leaves it.
+  let roomSeen: SeenRoom | null = null;
+  below.onChange(() => {
+    if (below.world) roomSeen = below.world.state.room;
   });
   const presenting = (): boolean => !!below.world?.state.headset.presenting;
   const worldFills = (tab: string): boolean => !!below.world?.sections.some((s) => s.id === tab);
@@ -352,7 +366,9 @@ export function startMenu(o: ShellMenuOptions): ShellMenu {
       return below.speaks;
     },
     arrived: () => {
-      // A new place: nothing comes back up for the last one.
+      // A new place: nothing comes back up for the last one. What the last one showed of its room is told, once.
+      o.leftPlace?.(roomSeen);
+      roomSeen = null;
       asideFor = null;
       menu.setOpen(false);
     },

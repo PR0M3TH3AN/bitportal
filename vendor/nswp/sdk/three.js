@@ -141,7 +141,7 @@ import {
   worldSaves,
   worldSigner,
   youCard
-} from "./shared-XUWX3JXV.js";
+} from "./shared-2E6DAMZS.js";
 import {
   addDoorControls,
   vouchedWords
@@ -161,7 +161,7 @@ import {
   createSounds,
   saveFile
 } from "./shared-LPILDX6C.js";
-import "./shared-VE5IZYGF.js";
+import "./shared-6OQOMSFG.js";
 import {
   CROUCH_DROP,
   CROUCH_EASE_S,
@@ -201,7 +201,7 @@ import {
   strideOf,
   visitorFov,
   watchFov
-} from "./shared-5R7S64K7.js";
+} from "./shared-ACYKB3C6.js";
 import {
   CLICKED_MEANINGS,
   MEANT_THINGS_MOST,
@@ -217,7 +217,7 @@ import {
   setShowsPictures,
   showsPictures,
   viewCovers
-} from "./shared-EV7HR7NB.js";
+} from "./shared-BDXOA3FJ.js";
 import {
   ADD_REFUSED,
   CANCELLED_FRESH_SECONDS,
@@ -242,7 +242,7 @@ import {
   setShowsItems,
   showsBought,
   showsItems
-} from "./shared-BXBRPIBY.js";
+} from "./shared-MLQRJRAG.js";
 import {
   askOwn,
   askWell,

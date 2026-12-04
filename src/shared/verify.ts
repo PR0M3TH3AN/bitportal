@@ -3,7 +3,7 @@
  * (NSWP spec §5.7, §7.3). Results are remembered for a day so a door can show
  * its verified mark without contacting the site again.
  */
-import { fetchManifest, verifyOrigin, type Verification, type World } from "@nswp/core";
+import { fetchManifest, publicAddressProblem, verifyOrigin, type Verification, type World } from "@nswp/core";
 
 export type VerificationState = "verified" | "listed" | "no-manifest" | "unreachable";
 
@@ -65,16 +65,17 @@ export async function verifyWorld(id: string, world: World, fetchImpl?: typeof f
 export const quietFetch: typeof fetch = (url, init) => fetch(url, { ...init, credentials: "omit", referrerPolicy: "no-referrer" });
 
 /**
- * The most strangers' sites newly asked at once: a page of Cyberspace's hall, or one press of the lobby's "Check their
- * sites". A page's worth of doors, so one step asks no more sites than it can show.
+ * The most strangers' sites newly asked at once: a page of Cyberspace's hall, or one batch of the lobby's checks. A
+ * page's worth of doors, for speed: one step asks no more sites than it can show.
  */
 export const STRANGER_CHECKS_PAGE = 12;
 /**
- * The most strangers' sites newly asked in one visit to a page: four presses or pages' worth. Walking on through
- * strangers who don't vouch never becomes a sweep of every site in the pool, and a page left open sends no stream of
- * requests to strangers' sites.
+ * The most strangers' sites newly asked in one visit to a page (the owner, 2026-12-04, "Take your picks": a few hundred,
+ * up from 48). Each is one small request for a site's manifest. The pool's limits on worlds no list names are three a
+ * key and 300 in all (UNLISTED_LIMITS, the owner's "Yes, 300" of the same day), so every stranger in the pool can be
+ * checked in one visit, and no more.
  */
-export const STRANGER_CHECKS_VISIT = 48;
+export const STRANGER_CHECKS_VISIT = 300;
 
 /** Whether a stranger's world may be shown: its site vouches, and doesn't ask not to be listed. Null where it hasn't been asked in the last day. */
 export function vouchedNow(id: string, createdAt: number): boolean | null {
@@ -84,6 +85,24 @@ export function vouchedNow(id: string, createdAt: number): boolean | null {
 
 /** Ask a stranger's site whether it vouches, quietly. Says whether it may be shown; false where it didn't answer. */
 export async function askVouch(id: string, world: World): Promise<boolean> {
+  // A stranger's site is asked unasked only at a public name (the kit's publicAddressProblem): otherwise it isn't asked at all, and
+  // counts as not vouching.
+  if (publicAddressProblem(world.url) !== null) return false;
   const v = await verifyWorld(id, world, quietFetch).catch(() => null);
   return !!v && v.state === "verified" && !v.listingDenied;
+}
+
+/**
+ * Pass after pass, until a pass asks nobody: each `pass` says how many sites it newly asked. It stops at the first that
+ * asks none (every remaining stranger failing the public-address bound, or the pass declining to start), so it can
+ * never spin; and after `most` passes whatever happens.
+ */
+export async function untilNoneAsked(pass: () => Promise<number>, most = Math.ceil(STRANGER_CHECKS_VISIT / STRANGER_CHECKS_PAGE) + 1): Promise<number> {
+  let asked = 0;
+  for (let n = 0; n < most; n++) {
+    const now = await pass();
+    if (now <= 0) break;
+    asked += now;
+  }
+  return asked;
 }

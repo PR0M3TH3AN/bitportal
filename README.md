@@ -32,11 +32,10 @@ lobby or a world would need to agree with it on is in
   you follow is kept on this device and tells nobody.
 - **New worlds from people you don't follow.** A world that announces itself
   and is on none of your lists is shown once its own site vouches for the key
-  that announced it, on a shelf of its own: three from one key at most, and no
-  pictures until you ask for each. The rest are counted in a plain line, "not
-  checked yet", with a **Check their sites** button that asks their sites at
-  your press, a dozen at a time (see "Strangers' worlds" below). What this
-  copy's block lists name, and worlds for adults, are never shown or asked.
+  that announced it, on a shelf of its own, with its picture: three from one
+  key at most. Their sites are asked as the page comes up, a dozen at a time,
+  with no press (see "Strangers' worlds" below). What this copy's block lists
+  name, and worlds for adults, are never shown or asked.
 - **Find a world** by a word, a topic or an address, among everything on the
   page. It asks nobody.
 - **Your doors.** Save a door and it is yours: first on the list, on your own
@@ -413,14 +412,26 @@ and BitPortal never holds your key.
 
 ## Privacy rules it follows
 
-- Drawing the lobby contacts Nostr relays only. A world's own site is contacted
-  when you open its door, not before.
-- A door shows a world's **preview** (its own 360° picture) only from a copy
-  BitPortal serves itself, checked against the hash in the world's signed
-  announcement. A preview BitPortal doesn't mirror is fetched when you open
-  that door. Without one, door art is generated from the world's address.
-- A preview is held back until you ask for any world with a content warning,
-  and for any world that nobody you've chosen has listed.
+- A door shows a world's **preview** (its own 360° picture) as you come to it,
+  for every world that is shown: from a copy BitPortal serves itself where it
+  keeps one, and otherwise from where the world's announcement says it is (its
+  own site, or storage it names), which tells that host your address, as any
+  picture on the web does. Whatever arrives is checked against the hash in the
+  world's signed announcement first. Without a preview, door art is generated
+  from the world's address. (The owner's word of 2026-12-04, "Take your picks":
+  before, a world nobody you'd chosen listed, and a picture BitPortal didn't
+  copy, waited until you asked or opened its door.)
+- A preview is held back until you ask for any world with a content warning.
+- An address taken from an announcement (a picture, or a stranger's site asked
+  for its manifest) is fetched unasked only where it is https, on a public host
+  name (never a bare IP address, `localhost`, a one-word name, or a name ending
+  `.local`, `.localhost`, `.internal`, `.test` or `.home.arpa`), at the default
+  port, with no user name or password (the kit's `publicAddressProblem`), and no
+  redirect is followed. So a stranger's announcement can't send visitors'
+  browsers to devices on their own networks. **For a world's maker:** a picture
+  kept behind a redirect, or served from a bare address or an odd port, shows
+  the door's placeholder instead; a site at such an address isn't checked, so
+  its world isn't shown to strangers. Serve both from your site's own name.
 - Destinations travel in the URL fragment, which servers never see.
 - A site that hasn't adopted NSWP gets a plain visit, with nothing added to
   its address.
@@ -680,14 +691,17 @@ fresh.
 are on no list on show. With `allowListOnly: false` they are shown, after the
 visitor's own, only once the world's own site vouches for the key that
 announced it (its NSWP manifest), and not if the site asks not to be listed.
-A site's answer is kept on the device for a day. Their pictures are held
-until asked for, and the door still says "Not checked" where the kit does.
-Block lists and adults are applied before anything is shown or asked.
+A site's answer is kept on the device for a day. A stranger's world that is
+shown shows its picture as the visitor comes to it. Block lists and adults are
+applied before anything is shown or asked. The lobby and Cyberspace ask relays
+the same broad question for them, the newest 500 announcements (`POOL_MOST` in
+`src/shared/cyberspace.ts`; the lobby read 200 until 2026-12-04), so the doors
+page can show every stranger Cyberspace can.
 
-A stranger's site is asked only at the visitor's own step: pressing **Check
-their sites** in the lobby, or walking on along a hall in Cyberspace (never
-from its panel: a hall asks only once the visitor has stepped into it, and two
-halls wanting the same site share one ask). The room's suggested wall asks no
+A stranger's site is asked as the lobby comes up, a dozen at a time with no
+press, and in Cyberspace as the visitor walks on along a hall (a hall asks once
+the visitor has stepped into it, and two halls wanting the same site share one
+ask): the owner's word of 2026-12-04, "Take your picks". The room's suggested wall asks no
 site and no relay for them: it shows, after the listed worlds, strangers from
 the worlds this device already keeps that are already known to vouch. Each ask is for the manifest only, with no cookies and no
 referrer, so the site sees an ordinary request and not which page sent it.
@@ -696,8 +710,8 @@ Two caps bound it (`STRANGER_CHECKS_PAGE` and `STRANGER_CHECKS_VISIT` in
 
 | Cap | Value | Why |
 |---|---|---|
-| A press, or a page of a hall | 12 | A page's worth of doors: one step asks no more sites than it can show |
-| A visit to a page | 48 | Four presses or pages. Walking on past strangers who don't vouch never becomes a sweep of every site in the pool, and a page left open sends no stream of requests. At the cap the lobby says so, and Cyberspace's hall ends with "That's all for now" |
+| At once: a batch, or a page of a hall | 12 | For speed: a page's worth of doors, so one step asks no more sites than it can show |
+| A visit to a page | 300 | A few hundred, up from 48 (the owner, 2026-12-04), the same as the pool's limit on worlds no list names (three a key, 300 in all: the owner's "Yes, 300" of that day, up from sixty), so every stranger in the pool can be checked in one visit. At the cap the lobby says so, and Cyberspace's hall ends with "That's all for now" |
 
 **The operator, signed in with their key,** sees a shelf of worlds waiting to
 be listed (on a strict copy), and each world's page has "List on this site" or "Take off this
@@ -883,11 +897,17 @@ without asking again and tells them so
 ([NSWP-02](https://github.com/PR0M3TH3AN/Nostr-Spatial-Web-Protocol--NSWP-/blob/main/protocol/02-doors.md)).
 The Airlock shows it, with a box to untick.
 
-A microphone goes along only after the visitor ticks "Keep my microphone on
-between worlds" on the Airlock, once. It is remembered in the browser. It is
-off by default because the link that says "microphone on" is something anyone
-could write and send: without the tick, a link in a message could put a live
-microphone into a room of strangers. A private room doesn't travel.
+A microphone that was on goes along as it was (the owner, 2026-12-04: "if
+the user turned microphone on, it should carry between worlds"). The Airlock's
+"Keep my microphone on between worlds" is ticked unless the visitor once said
+no, and that answer is remembered in the browser. It goes only on this site's
+own record that the microphone was on: the page around every world saw the
+room joined and the microphone on as the visitor left (`src/shared/room-record.ts`,
+kept two minutes, for one arrival). A link's "microphone on" alone is anyone's to
+write, so it carries nothing; without the record (the page around worlds
+switched off, or the microphone off) the next world offers the microphone in
+one press. Today that opens it unpressed in BitPortal's own room; telling
+another world needs the kit's word for it, still to come. A private room doesn't travel.
 
 ## Hashtags
 

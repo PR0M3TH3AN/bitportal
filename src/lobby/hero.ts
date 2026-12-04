@@ -74,7 +74,7 @@ export function mountHero(stage: HTMLElement, opts: HeroOptions): Hero | null {
   const RADIUS = 11;
 
   const attachPreview = async (door: HeroDoor) => {
-    const decision = decidePreview(door.entry.world, { chosen: opts.chosen(door.entry), asked: false, doorOpen: false });
+    const decision = decidePreview(door.entry.world, { asked: false });
     if (decision.show !== "now") return;
     const url = await loadPreview(decision);
     if (!url || !doors.includes(door)) return;
