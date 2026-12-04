@@ -39,7 +39,7 @@ export declare const CLICKED_MEANINGS: readonly Meaning[];
  * the visitor walks there first (a step or two short of it), and it is meant if they got there. `fire` reaches
  * anything in view.
  */
-export declare const MEAN_REACH = 2;
+export declare const MEAN_REACH: 2;
 /**
  * The most things one meaning may be said of (`MeaningSaid.things`). Every pointer move over the place looks at each
  * of them: a few hundred is a lot, and a world with more names them a room at a time, with a `means` for each.

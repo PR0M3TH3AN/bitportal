@@ -1,0 +1,129 @@
+/**
+ * What a press does: one rule, the kit's, in every world (docs/backlog/door-presses-and-the-dart-gun.md).
+ *
+ * A page casts its own ray, by whatever engine draws it, and hands over what the ray met. `pressOf` says what that
+ * press does, in one order, so that no page keeps an order of its own: the kit's Three.js page, the engine script
+ * (`NSWP.press`, for Godot and other engines), and a client's own pages all ask it. The owner, 2026-12-03: "These
+ * things need to be really consistent across all worlds."
+ *
+ * A door answers a press only from within `PRESS.doorReach`, with or without something in hand, by a mouse, a
+ * finger, a headset's trigger or "use". A door further off is walked towards, never gone through. A press that is
+ * the held thing's (it fires) is never also a door's. A hit the page didn't name is nothing: `pressOf` never guesses
+ * a door from a bare thing to press, so a page that forgets to mark a door fails shut, not open.
+ */
+import type { Meaning } from "./meanings.js";
+/** The numbers of a press, in metres and milliseconds: the same in every world and every engine. */
+export declare const PRESS: {
+    /**
+     * How near a visitor must be to choose a door from where they stand: ten feet. Further off, a door is not lit when
+     * pointed at, and a press on it is a few steps towards it. Walking into a doorway always goes through.
+     */
+    readonly doorReach: 3.05;
+    /** How near a thing a world gave a meaning must be for a press to mean it at once: further off, it is walked to first. `fire` reaches anything in view. */
+    readonly meanReach: 2;
+    /** A press shorter than this is a tap, and may be the held thing's; one held longer is the visitor walking, choosing someone or going through a door. */
+    readonly tapMs: 320;
+};
+/**
+ * How a press was made:
+ * - `click`: a mouse, at a desk, moving the casual way;
+ * - `touch`: a finger on a screen (never the held thing's: its own buttons are under the thumb);
+ * - `trigger`: a headset's trigger, from one hand;
+ * - `use`: F, or a click while moving the intense way (the middle of the view). A door is never pressed this way:
+ *   moving the intense way, a doorway is walked into.
+ */
+export type PressWay = "click" | "touch" | "trigger" | "use";
+/** What a press's ray met, as the page that cast it saw it. Leave out what it didn't meet. */
+export interface PressHit {
+    /** A panel, the headset's console, or a key of its keyboard. */
+    panel?: boolean;
+    /** A thing the world said a meaning of, and how far it is over the floor (`floorFar`). */
+    meant?: {
+        meaning: Meaning;
+        far: number;
+    };
+    /**
+     * Something in hand that does something on a press. `heldMs` is how long the press was held (a click's); `hand` is
+     * whether it is in the hand that pressed (a trigger's). Left out, nothing in hand does anything.
+     */
+    item?: {
+        heldMs?: number;
+        hand?: boolean;
+    };
+    /** Someone's picture, over their head. */
+    person?: boolean;
+    /** The first door along the ray, whatever its distance, by the page's own number for it, and how far it is over the floor (`floorFar`). */
+    door?: {
+        door: number;
+        far: number;
+    };
+    /** A world's shut gate (a paid world's front room), and how far it is along the ray. */
+    gate?: {
+        far: number;
+    };
+    /** The floor, somewhere to stand. */
+    floor?: boolean;
+}
+/** What the press does. A page does it its own way: a walk on a flat screen, a jump in a headset. */
+export type PressDoes = {
+    does: "panel";
+}
+/** Mean it: at once, or (`walk`) walked to first, and meant if they got there. */
+ | {
+    does: "mean";
+    walk: boolean;
+}
+/** The held thing's first press, sent where they pressed. */
+ | {
+    does: "item";
+} | {
+    does: "person";
+}
+/** Go through this door. */
+ | {
+    does: "door";
+    door: number;
+}
+/** A door too far off to choose: a few steps towards it, stopping just inside reach. */
+ | {
+    does: "towards-door";
+    door: number;
+} | {
+    does: "gate";
+}
+/** A step to where they pressed. */
+ | {
+    does: "floor";
+} | {
+    does: "nothing";
+};
+/**
+ * What a press does, in the kit's one order:
+ *
+ * 1. a panel (the headset's console and keyboard count as one);
+ * 2. a thing the world gave a meaning (not from a headset's trigger, nor "use");
+ * 3. the held thing's first press: a click held less than `PRESS.tapMs`, or the trigger of the hand that holds it.
+ *    Never a touch, and never "use";
+ * 4. someone's picture;
+ * 5. a door within `PRESS.doorReach`;
+ * 6. a shut gate within `PRESS.doorReach`;
+ * 7. a door beyond reach: towards it;
+ * 8. the floor.
+ *
+ * "use" is a panel, then someone, then nothing: moving the intense way, a doorway is walked into.
+ */
+export declare function pressOf(way: PressWay, hit: PressHit): PressDoes;
+/** Whether a door this far off (`floorFar`) is lit when pointed at: only where a press on it would go through. */
+export declare const doorLit: (far: number) => boolean;
+/**
+ * How far apart two places are over the floor, in metres: the visitor's head and a door's foot, or a thing. Up and
+ * down don't count, so a door is as near from a step as from the floor beside it. Every page measures a press's
+ * distance with this, so none measures it differently.
+ */
+export declare function floorFar(from: {
+    x: number;
+    z: number;
+}, to: {
+    x: number;
+    z: number;
+}): number;

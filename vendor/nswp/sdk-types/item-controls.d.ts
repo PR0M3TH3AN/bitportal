@@ -40,7 +40,7 @@ export interface ItemControlsOptions {
     presenting?: () => boolean;
 }
 /** A press shorter than this is a tap; one held longer is the visitor walking, as it always was. */
-export declare const TAP_MS = 320;
+export declare const TAP_MS: 320;
 export interface ItemControls {
     /** Call when what is held, or what it does, may have changed. */
     refresh(): void;

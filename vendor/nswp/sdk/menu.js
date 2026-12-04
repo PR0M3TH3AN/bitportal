@@ -12,10 +12,10 @@ import {
   mountMenu,
   portHere,
   sheetOf
-} from "./shared-XXUTQP27.js";
+} from "./shared-OBR42RXY.js";
 import {
   ICONS
-} from "./shared-OOEBNTJJ.js";
+} from "./shared-E3JCJSZE.js";
 import {
   helpWords
 } from "./shared-EGXGKKYY.js";
@@ -27,11 +27,12 @@ import {
   deskMovingSwitch,
   modelsSwitch,
   picturesSwitch
-} from "./shared-4N3Q73XN.js";
+} from "./shared-TCLN66W2.js";
 import {
+  BAR_FIRST,
   STANDARD_TABS,
   standardTab
-} from "./shared-CU6LZAUQ.js";
+} from "./shared-IWZTETF6.js";
 import {
   fullscreenAction,
   watchEscape
@@ -131,8 +132,14 @@ function mergeView(base, world, from) {
   sections.find((s) => s.id === "bag")?.items.unshift(...hand);
   const shown = [...sections.map((s, i) => ({ s, i })).sort((a, b) => order(a.s.id) - order(b.s.id) || a.i - b.i).map((x) => x.s), ...own];
   const placeKeys = base.hotbar.filter((i) => !i.kept);
-  const room = Math.max(0, BAR_MOST - hand.length - placeKeys.length);
-  const bar = [...hand, ...placeKeys, ...onBar.slice(0, room), ...base.hotbar.filter((i) => i.kept)];
+  const bare = (id) => id.startsWith(WORLDS) ? id.slice(WORLDS.length) : id;
+  const leading = BAR_FIRST.flatMap((id) => {
+    const key = [...placeKeys, ...onBar].find((i) => bare(i.id) === id);
+    return key ? [key] : [];
+  });
+  const worldRest = onBar.filter((i) => !leading.includes(i));
+  const room = Math.max(0, BAR_MOST - hand.length - placeKeys.length - (onBar.length - worldRest.length));
+  const bar = [...leading, ...hand, ...placeKeys.filter((i) => !leading.includes(i)), ...worldRest.slice(0, room), ...base.hotbar.filter((i) => i.kept)];
   const keyOf = new Map(bar.map((item, i) => [item.id, String(i + 1)]));
   for (const s of shown) s.items = s.items.map((item) => ({ ...item, key: keyOf.get(item.id) ?? "" }));
   return {

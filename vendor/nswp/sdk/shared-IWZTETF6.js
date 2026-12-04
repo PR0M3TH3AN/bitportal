@@ -176,9 +176,9 @@ function loadPictureDots(address, width, height) {
 }
 
 // packages/sdk/src/means.ts
-import { CHOOSE_KEYS, isMeaning, MEANINGS, meaningsOfKey } from "@nswp/core";
+import { CHOOSE_KEYS, isMeaning, MEANINGS, meaningsOfKey, PRESS } from "@nswp/core";
 var CLICKED_MEANINGS = ["use", "interact", "take", "let-go", "fire", "strike", "choose"];
-var MEAN_REACH = 2;
+var MEAN_REACH = PRESS.meanReach;
 var MEANT_THINGS_MOST = 200;
 var ctrlCrouching = /* @__PURE__ */ new Set();
 var isCtrl = (code) => code === "ControlLeft" || code === "ControlRight";
@@ -859,6 +859,12 @@ function padMeanings(controls) {
 function heldMeaning(controls, meaning) {
   return hubs.get(controls)?.held(meaning) ?? false;
 }
+var BAR_FIRST = ["main", "home", "room-join"];
+function barInOrder(keys) {
+  const first = BAR_FIRST.flatMap((id) => keys.filter((k) => k.id === id && !k.lead));
+  const hand = keys.filter((k) => k.lead);
+  return [...first, ...hand, ...keys.filter((k) => !first.includes(k) && !k.lead)];
+}
 function createControls(opts) {
   const sections = STANDARD.map((s) => ({ ...s }));
   for (const s of opts.sections ?? []) addSection(s);
@@ -1061,7 +1067,7 @@ function createControls(opts) {
       const showing = inOrder(actions.filter((a) => !a.hidden?.()));
       const pressable = showing.filter((a) => a.kind !== "line" && a.kind !== "slider");
       const own = pressable.filter((a) => !a.kept);
-      const bar = [...[...own.filter((a) => a.hotbar && a.lead), ...own.filter((a) => a.hotbar && !a.lead)].slice(0, 6), ...pressable.filter((a) => a.kept).slice(0, 6)];
+      const bar = [...barInOrder(own.filter((a) => a.hotbar)).slice(0, 6), ...pressable.filter((a) => a.kept).slice(0, 6)];
       const item = (a) => {
         const slot = bar.indexOf(a);
         return { id: a.id, label: read(a.label), icon: (typeof a.icon === "function" ? a.icon() : a.icon) ?? null, on: a.on ? a.on() : null, tone: a.tone ?? "normal", key: slot === -1 ? "" : String(slot + 1), short: read(a.short) || read(a.label), kind: a.kind ?? "button", ...a.kind === "copy" ? { copy: read(a.copy) } : {}, ...a.kind === "file" ? { accept: a.accept ?? [] } : {}, ...a.kind === "slider" && a.slider ? { slider: a.slider } : {}, color: read(a.color), ...a.picture ? { picture: a.picture } : {}, mark: (typeof a.mark === "function" ? a.mark() : a.mark) ?? null, faint: a.faint?.() === true, ...a.kept ? { kept: true } : {}, ...a.lead && a.hotbar && !a.kept ? { lead: true } : {} };
@@ -1206,6 +1212,41 @@ function createControls(opts) {
   return controls;
 }
 
+// packages/sdk/src/view-covers.ts
+var sources = /* @__PURE__ */ new Map();
+function addViewCover(source, kind = "page") {
+  sources.set(source, kind);
+  return () => void sources.delete(source);
+}
+function barsAtFoot() {
+  if (typeof innerHeight !== "number") return 0;
+  return Math.max(0, ...viewCovers(["bar"]).filter((c) => c.y + c.h >= innerHeight - 24 && c.y > innerHeight / 2).map((c) => Math.ceil(innerHeight - c.y)));
+}
+function keepAboveBars(apply) {
+  let last = -1;
+  const look = () => {
+    const foot = barsAtFoot();
+    if (foot !== last) apply(last = foot);
+  };
+  look();
+  const every = typeof setInterval === "function" ? setInterval(look, 250) : null;
+  return () => void (every && clearInterval(every));
+}
+function viewCovers(kinds) {
+  const out = [];
+  for (const [source, kind] of sources) {
+    if (kinds && !kinds.includes(kind)) continue;
+    let boxes = [];
+    try {
+      boxes = source();
+    } catch {
+      boxes = [];
+    }
+    for (const b of boxes) if ([b.x, b.y, b.width, b.height].every(Number.isFinite) && b.width > 0 && b.height > 0) out.push({ x: b.x, y: b.y, w: b.width, h: b.height });
+  }
+  return out;
+}
+
 // packages/sdk/src/ui/summon.ts
 var SUMMON_KEY = "Backquote";
 var SUMMON_HOLD = 600;
@@ -1284,7 +1325,11 @@ export {
   sayStays,
   padMeanings,
   heldMeaning,
+  BAR_FIRST,
   createControls,
+  addViewCover,
+  keepAboveBars,
+  viewCovers,
   SUMMON_KEY,
   SUMMON_HOLD,
   SUMMON_SLOP,

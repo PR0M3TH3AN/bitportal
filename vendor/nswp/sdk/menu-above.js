@@ -3,14 +3,15 @@ import {
 } from "./shared-EGXGKKYY.js";
 import {
   visitorsOwnRow
-} from "./shared-4N3Q73XN.js";
+} from "./shared-TCLN66W2.js";
 import {
   KIT_QUESTION_TABS,
   OFFER_ROW,
   SUMMON_KEY,
+  addViewCover,
   loadPicture,
   plainPress
-} from "./shared-CU6LZAUQ.js";
+} from "./shared-IWZTETF6.js";
 import {
   changeSettings,
   currentSettings,
@@ -506,7 +507,7 @@ function portAbove(controls, opts = {}) {
   const since = above.sinceHere();
   const left = since === null ? MENU_WAIT_MS : MENU_WAIT_MS - since;
   const giveUp = left <= 0 ? (know(), null) : setTimeout(know, left);
-  return {
+  const made = {
     ready,
     get has() {
       return has;
@@ -563,8 +564,11 @@ function portAbove(controls, opts = {}) {
       keys?.removeEventListener("keyup", swallow, listening);
       watchers.clear();
       know();
+      stopCover();
     }
   };
+  const stopCover = addViewCover(() => made.menu.bounds(), "bar");
+  return made;
 }
 export {
   describeWorld,

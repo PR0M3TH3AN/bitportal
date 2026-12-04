@@ -101,3 +101,35 @@ export declare function clearOf(view: HeldViewShape & {
     width: number;
     height: number;
 }, hold: ViewHold, size: HeldSize, covers: readonly HeldCover[]): ViewHold;
+/**
+ * The most a held thing is moved up to keep what matters on it clear of what is pressed, as a share of the view's
+ * height. It is never moved further towards the middle of the view than this: where that isn't enough (a small or
+ * short view), it is drawn smaller instead, down to `HELD_SMALLEST` of its size (the owner chose the low place,
+ * 2026-12-03: "like cyberspace for the gun position").
+ */
+export declare const HELD_NUDGE_MOST = 0.06;
+/** The smallest a held thing is drawn to keep what matters on it clear: a share of its size where it is held. */
+export declare const HELD_SMALLEST = 0.6;
+/** A point of a held thing, in its own space as the kit draws it: stood on the middle of its base, pointing to -z. */
+export type HeldPart = readonly [number, number, number];
+/**
+ * Where a point of a held thing falls on the view, as shares of it, held by `hold`: its base in the place
+ * `placeInView` gives its middle, turned by the hold's turn (x, then y, then z, as three.js turns a thing).
+ */
+export declare function partOnView(view: HeldViewShape, hold: ViewHold, size: HeldSize, part: HeldPart): {
+    across: number;
+    down: number;
+};
+/**
+ * The hold moved the least it can so the parts of a held thing that matter (its sight, its muzzle, its counter) are
+ * clear of each of `covers` (the bar, the thumb buttons, a client's bar above the world), on a view `width` by
+ * `height` pixels. The rest of it may run behind them: a grip off the foot of the view, behind the bar, is meant.
+ *
+ * Up first, by no more than `HELD_NUDGE_MOST` of the view's height; where that won't do, smaller, down to `HELD_SMALLEST`
+ * of its size, its highest part kept where that most put it, so the rest draws in towards it. Nothing of it reaches
+ * further towards the middle of the view than that.
+ */
+export declare function clearParts(view: HeldViewShape & {
+    width: number;
+    height: number;
+}, hold: ViewHold, size: HeldSize, parts: readonly HeldPart[], covers: readonly HeldCover[]): ViewHold;

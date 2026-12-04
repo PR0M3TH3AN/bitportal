@@ -20,6 +20,19 @@ export declare function model(sha: unknown): string;
  * else with it. A press held is still how they walk.
  */
 export declare function itemTap(press?: string): boolean;
+/**
+ * What a press does (`pressOf`, @nswp/core), for an engine that cast its own ray: the same rule as every world's, so
+ * no engine keeps an order of its own. `press` is JSON:
+ * - `way`: `click`, `touch`, `trigger` or `use`;
+ * - `from`: where the visitor's head is, `[x, y, z]`, for measuring how far a door or a thing is;
+ * - `hit`: what the ray met: `panel`, `person` and `floor` as true; `meant` as `{ meaning, at }`; `item` as
+ *   `{ heldMs, hand }`; `door` as `{ door, at }`, the door's own number and its foot `[x, y, z]`; `gate` as `{ far }`,
+ *   along the ray. A door or a thing may say `far` itself instead of `at`.
+ *
+ * Answers JSON: `{ does }`, one of `panel`, `mean` (with `walk`), `item`, `person`, `door`, `towards-door` (each with
+ * `door`), `gate`, `floor` or `nothing`. A hit it can't read is nothing: an unmarked thing is never taken for a door.
+ */
+export declare function press(json?: string): string;
 /** The item's first press, from a control of the engine's own (a trigger in a headset). `toward` is where to send what it sends out, or nothing for where they look. */
 export declare function itemUse(toward?: string): boolean;
 /** What is in play for this visitor, as JSON: for tests. */

@@ -4,16 +4,18 @@ import {
   SHEET_LOOK,
   alpha,
   lengths
-} from "./shared-OOEBNTJJ.js";
+} from "./shared-E3JCJSZE.js";
 import {
   SUMMON_KEY,
+  addViewCover,
   ago,
   createHoldWatch,
   loadPicture,
   plainPress,
   rgb,
-  sayStays
-} from "./shared-CU6LZAUQ.js";
+  sayStays,
+  viewCovers
+} from "./shared-IWZTETF6.js";
 import {
   escapeDoes,
   escapeHeld,
@@ -1778,6 +1780,8 @@ function mountMenu(port, opts = {}) {
   host.classList.add("arriving");
   setTimeout(() => host.classList.remove("arriving"), 1200);
   draw();
+  let stopCover = () => {
+  };
   const hud = {
     element: host,
     get tab() {
@@ -1833,6 +1837,7 @@ function mountMenu(port, opts = {}) {
       for (const type of PRESS_ENDS) removeEventListener(type, pressOver, true);
       document.removeEventListener("visibilitychange", pressOver);
       stopSay();
+      if (saysClear) clearInterval(saysClear);
       removeEventListener("keydown", onKey);
       stopLeft();
       document.removeEventListener("fullscreenchange", draw);
@@ -1842,8 +1847,31 @@ function mountMenu(port, opts = {}) {
       for (const type of ["touchstart", "touchmove", "touchend", "touchcancel"]) removeEventListener(type, onTouch, watching);
       hold.cancel();
       host.remove();
+      stopCover();
     }
   };
+  stopCover = addViewCover(() => {
+    if (host.hidden || !barShown(controls.presence, controls.view().pad)) return [];
+    const r = bar.getBoundingClientRect();
+    return r.width > 0 && r.height > 0 ? [{ x: r.x, y: r.y, width: r.width, height: r.height }] : [];
+  }, "bar");
+  let saysPlace = "";
+  const keepSaysClear = () => {
+    if (says.parentElement === sheet || typeof innerWidth !== "number") return;
+    const buttons = viewCovers(["buttons"]);
+    let place = "";
+    if (buttons.length) {
+      const left = Math.min(...buttons.map((b) => b.x));
+      const top = Math.min(...buttons.map((b) => b.y));
+      const from = says.getBoundingClientRect().left || 12;
+      const wide = Math.min(innerWidth * 0.8, 360);
+      if (left - from - 8 < wide) place = `${Math.ceil(innerHeight - top + 8)}`;
+    }
+    if (place === saysPlace) return;
+    saysPlace = place;
+    says.style.bottom = place ? `${place}px` : "";
+  };
+  const saysClear = typeof setInterval === "function" ? setInterval(keepSaysClear, 250) : null;
   keepSheet(hud, () => {
     if (host.hidden || !open) return { box: null, moving: false };
     const r = sheet.getBoundingClientRect();

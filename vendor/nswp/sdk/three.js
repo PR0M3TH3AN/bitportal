@@ -18,7 +18,9 @@ import {
   HELD_CLOSED,
   HELD_HOLD,
   HELD_HOLD_TOUCH,
+  HELD_NUDGE_MOST,
   HELD_ONE_HAND,
+  HELD_SMALLEST,
   INTENSE_COMFORT,
   JUMP_GRAVITY,
   JUMP_HEIGHT,
@@ -56,6 +58,7 @@ import {
   canRecord,
   capturePanorama,
   checkHallDoor,
+  clearParts,
   createAchievements,
   createChamber,
   createConsole,
@@ -110,6 +113,7 @@ import {
   overHatLimits,
   paintHealth,
   panoramaTexture,
+  partOnView,
   readPad,
   readProfile,
   recordClip,
@@ -137,7 +141,7 @@ import {
   worldSaves,
   worldSigner,
   youCard
-} from "./shared-EGZANCHV.js";
+} from "./shared-7TBOX4DX.js";
 import {
   addDoorControls,
   vouchedWords
@@ -157,7 +161,7 @@ import {
   createSounds,
   saveFile
 } from "./shared-LPILDX6C.js";
-import "./shared-OOEBNTJJ.js";
+import "./shared-E3JCJSZE.js";
 import {
   CROUCH_DROP,
   CROUCH_EASE_S,
@@ -197,21 +201,23 @@ import {
   strideOf,
   visitorFov,
   watchFov
-} from "./shared-4N3Q73XN.js";
+} from "./shared-TCLN66W2.js";
 import {
   CLICKED_MEANINGS,
   MEANT_THINGS_MOST,
   MEAN_REACH,
   OFFER_WORDS,
   PICTURE_LIMITS,
+  addViewCover,
   createControls,
   loadPicture,
   loadPictureDots,
   onPicturesChange,
   padMeanings,
   setShowsPictures,
-  showsPictures
-} from "./shared-CU6LZAUQ.js";
+  showsPictures,
+  viewCovers
+} from "./shared-IWZTETF6.js";
 import {
   ADD_REFUSED,
   CANCELLED_FRESH_SECONDS,
@@ -303,7 +309,9 @@ export {
   HELD_CLOSED,
   HELD_HOLD,
   HELD_HOLD_TOUCH,
+  HELD_NUDGE_MOST,
   HELD_ONE_HAND,
+  HELD_SMALLEST,
   INTENSE_COMFORT,
   ITEM_BUDGET,
   JUMP_GRAVITY,
@@ -357,6 +365,7 @@ export {
   addScoreControls,
   addSoundControls,
   addViewControls,
+  addViewCover,
   addVrWayControls,
   allowScript,
   arriveWith,
@@ -369,6 +378,7 @@ export {
   canRecord,
   capturePanorama,
   checkHallDoor,
+  clearParts,
   clientPanelOpen,
   clientSignsInAt,
   computerVoice,
@@ -463,6 +473,7 @@ export {
   padMeanings,
   paintHealth,
   panoramaTexture,
+  partOnView,
   prefersFullscreen,
   publishBacked,
   queryBacked,
@@ -504,6 +515,7 @@ export {
   turnVisitor,
   useWorldSigner,
   usedForm,
+  viewCovers,
   viewScale,
   visitorFov,
   vouchedWords,
