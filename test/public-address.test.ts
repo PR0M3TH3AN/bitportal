@@ -1,7 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { publicAddress } from "../src/shared/public-address.js";
+import { publicAddressProblem } from "@nswp/core";
 
-// An announcement's address fetched unasked by every visitor: only a public name (src/shared/public-address.ts).
+const publicAddress = (a: string): boolean => publicAddressProblem(a) === null;
+
+// An announcement's address fetched unasked by every visitor: only a public name: the kit's publicAddressProblem, held here to what BitPortal relies on.
 describe("an address from an announcement, fetched unasked", () => {
   it("is asked where it is https, on a public name, at the default port", () => {
     for (const ok of ["https://grove.bitblocks.network/previews/a.webp", "https://w7.example.com/", "https://cdn.example.net/a.webp?x=1"]) expect(publicAddress(ok), ok).toBe(true);
