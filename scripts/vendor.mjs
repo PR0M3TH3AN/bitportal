@@ -171,7 +171,24 @@ if (take("bitlogin", "@bitlogin/widget")) {
     cpSync(join(rel, name), join(out, name));
   }
   for (const name of ["LICENSE", "integrity.json"]) cpSync(join(rel, name), join(out, name));
-  packages["@bitlogin/widget"] = { path: "public/vendor/bitlogin", version, license: "MIT", source: src, files: hashDir(out) };
+  // And against what BitLogin's own site serves, file by file: the release's integrity.json describes the build that was
+  // made, and a build made on a damaged disk is described faithfully (2026-12-04: one flipped bit in an installed
+  // package reached every release built there, and every check above passed). bitlogin.network serves the same files
+  // at /vendor/bitlogin/. Nothing is taken where one differs. BITLOGIN_LIVE names another site to compare with.
+  const live = (process.env.BITLOGIN_LIVE || "https://bitlogin.network/vendor/bitlogin/").replace(/\/?$/, "/");
+  const differ = [];
+  for (const [name, f] of Object.entries(upstream.files)) {
+    const res = await fetch(new URL(name, live), { redirect: "error", cache: "no-store" });
+    const got = res.ok ? createHash("sha256").update(Buffer.from(await res.arrayBuffer())).digest("hex") : `HTTP ${res.status}`;
+    if (got !== f.sha256) differ.push(`${name}: ${got}`);
+  }
+  if (differ.length) {
+    rmSync(out, { recursive: true, force: true });
+    throw new Error(`BitLogin's release differs from ${live} in ${differ.length} of ${Object.keys(upstream.files).length} files, so nothing was taken:\n${differ.join("\n")}`);
+  }
+  console.log(`BitLogin: all ${Object.keys(upstream.files).length} files match ${live} (0 differ)`);
+  const compared = { site: live, files: Object.keys(upstream.files).length, differ: 0 };
+  packages["@bitlogin/widget"] = { path: "public/vendor/bitlogin", version, license: "MIT", source: src, live: compared, files: hashDir(out) };
 }
 
 // --- Fonts: the BitBlocks family typefaces ----------------------------------
