@@ -760,6 +760,7 @@ import {
   buildWayUrl,
   checkDestination,
   signerAt,
+  readMainPlace,
   decodeArrival,
   doorFor,
   fromLocal,
@@ -3888,13 +3889,33 @@ import { readBrought } from "@nswp/core";
 // packages/sdk/src/index.ts
 var RETURN_KEY = "nswp:return-airlock";
 var SIGNER_KEY = "nswp:signer";
+var MAIN_KEY = "nswp:main-place";
 var LOOK_KEY = "nswp:look";
 var AVATAR_KEY = "nswp:avatar";
 var PASS_KEY = "nswp:pass";
 var HOME_KEY = "nswp:at-home";
 var defaultAirlock;
 var defaultSigner;
+var defaultMain;
+var trustedClients = [];
 var cached;
+function namedHere(address) {
+  if (!address) return false;
+  let site;
+  try {
+    site = new URL(address).origin;
+  } catch {
+    return false;
+  }
+  const own2 = [defaultSigner, defaultAirlock].flatMap((a) => {
+    try {
+      return a ? [new URL(a).origin] : [];
+    } catch {
+      return [];
+    }
+  });
+  return [...own2, ...trustedClients].includes(site);
+}
 function session() {
   try {
     return window.sessionStorage;
@@ -3940,6 +3961,8 @@ var arrival = {
     }
     if (cached.context) {
       try {
+        if (cached.context.main) session()?.setItem(MAIN_KEY, JSON.stringify(cached.context.main));
+        else session()?.removeItem(MAIN_KEY);
         if (cached.context.signer) session()?.setItem(SIGNER_KEY, cached.context.signer);
         else session()?.removeItem(SIGNER_KEY);
       } catch {
@@ -4046,11 +4069,30 @@ var arrival = {
   signer() {
     try {
       const named = session()?.getItem(SIGNER_KEY);
-      if (named) return named;
-      if (session()?.getItem(RETURN_KEY)) return void 0;
+      if (named && namedHere(named)) return named;
+      const back = session()?.getItem(RETURN_KEY);
+      if (!named && back && namedHere(back)) return void 0;
     } catch {
     }
     return defaultSigner;
+  },
+  /**
+   * The visitor's client's main place, the first row of the Travel tab: as their client's arrival said it, kept for
+   * this tab. A client that brought them and named none has none here. Someone no client brought is offered this
+   * world's home client's (`configure({ defaultMain })`).
+   */
+  mainPlace() {
+    try {
+      const kept = session()?.getItem(MAIN_KEY);
+      const back = session()?.getItem(RETURN_KEY) ?? void 0;
+      if (kept && back && namedHere(back)) {
+        const main = readMainPlace(JSON.parse(kept), back);
+        if (main) return main;
+      }
+      if (back) return void 0;
+    } catch {
+    }
+    return defaultMain;
   },
   returnAirlock() {
     try {
@@ -4116,6 +4158,25 @@ var portal = {
       }
     }
     const way = await toLocal(buildWayUrl(airlock, carried(opts, immersive)));
+    leavingOnPurpose();
+    location.assign(way);
+    return true;
+  },
+  /**
+   * To the visitor's client's main place (`arrival.mainPlace()`), the same way as `home`: a headset session ended
+   * first, and what they carry (their settings, that they were in a headset) said to it. False where there is none.
+   */
+  async main(opts = {}) {
+    const main = arrival.mainPlace();
+    if (!main) return false;
+    const immersive = opts.immersive ?? !!opts.xrSession;
+    if (opts.xrSession) {
+      try {
+        await opts.xrSession.end();
+      } catch {
+      }
+    }
+    const way = await toLocal(buildWayUrl(main.url, carried(opts, immersive)));
     leavingOnPurpose();
     location.assign(way);
     return true;
@@ -6030,6 +6091,7 @@ export {
   keptElsewhere,
   fetchByHashSaying,
   room,
+  namedHere,
   arrival,
   portal,
   FROM_YOUR_PHONE,

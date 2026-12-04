@@ -56,8 +56,10 @@ export declare const MENU_LIMITS: {
     readonly save: number;
     /** How many a world may hand up in answer to one press. */
     readonly saves: 12;
-    /** Pixels, for any number in what a client says its menu covers of a world's view. */
+    /** Pixels, for any number in what a client says its menu covers of a world's view, and in a world's `buttons`. */
     readonly covers: 8192;
+    /** Boxes in a world's `buttons`: the buttons it draws over its view, which a client's lines keep clear of. */
+    readonly buttons: 8;
 };
 /**
  * How long a framed world waits for a client to say it has the menu, before drawing its own. 100 ms (300 until
@@ -255,6 +257,21 @@ export interface MenuWorld {
      * Left out while nothing in hand does anything, and on a touch screen, where the world draws them under the thumb.
      */
     hand?: MenuRow[];
+    /**
+     * The buttons this world draws over its own view, where a client's menu is above it: an item's thumb buttons (Fire,
+     * Reload) and the touch pad, each a box in pixels of the world's page, from its top left. A client keeps the lines it
+     * says over the view clear of them, as the world's own menu does (the owner, 2026-12-03: "hidden behind the HUB
+     * bar"; BitPortal's picture at 0.123.0: three lines said by the shell over Fire, the count and the sight). Eight at
+     * most. Left out while there are none.
+     */
+    buttons?: MenuBox[];
+}
+/** A box in pixels of a page, from its top left: whole numbers, within `MENU_LIMITS.covers`. */
+export interface MenuBox {
+    x: number;
+    y: number;
+    width: number;
+    height: number;
 }
 export interface MenuReadOptions {
     /**

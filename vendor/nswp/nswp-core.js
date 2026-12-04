@@ -9,7 +9,7 @@ var SCHEMAS = {
   arrival: "nswp/arrival/0.3"
 };
 var WELL_KNOWN_PATH = "/.well-known/nswp.json";
-var KIT_VERSION = "0.123.0";
+var KIT_VERSION = "0.124.0";
 function parseKitVersion(v) {
   const m = typeof v === "string" ? /^(\d{1,4})\.(\d{1,4})\.(\d{1,4})$/.exec(v) : null;
   return m ? [Number(m[1]), Number(m[2]), Number(m[3])] : null;
@@ -6180,6 +6180,20 @@ function docentScreens(look, member, now, shown = {}) {
 }
 
 // packages/core/src/arrival.ts
+var MAIN_PLACE_LIMITS = { title: 80 };
+var UNSEEN_CHARS = /[\u0000-\u001f\u007f-\u009f\u200b-\u200f\u2028-\u202e\u2060-\u206f\ufeff]/;
+function readMainPlace(v, airlock) {
+  if (!isPlainObject(v) || typeof v.title !== "string" || typeof v.url !== "string" || !airlock) return null;
+  const title = v.title.trim();
+  if (!title || [...title].length > MAIN_PLACE_LIMITS.title || UNSEEN_CHARS.test(title)) return null;
+  if (!isHttpsUrl(v.url) || v.url.length > 300) return null;
+  try {
+    if (new URL(v.url).origin !== new URL(airlock).origin) return null;
+  } catch {
+    return null;
+  }
+  return { title, url: v.url };
+}
 var ENTRY_POINT2 = /^[A-Za-z0-9._-]{1,128}$/;
 var decoder2 = new TextDecoder();
 function encodeArrival(a) {
@@ -6213,6 +6227,11 @@ function decodeArrival(value) {
   if (json.airlock !== void 0) {
     if (isHttpsUrl(json.airlock)) out.airlock = json.airlock;
     else c.warn("url_not_https", "airlock", "Ignoring a non-https return Airlock.");
+  }
+  if (json.main !== void 0) {
+    const main = readMainPlace(json.main, out.airlock);
+    if (main) out.main = main;
+    else c.warn("invalid_main_place", "main", "Ignoring a main place that isn't a plain title and an address on its Airlock's own site.");
   }
   if (json.signer !== void 0) {
     if (isHttpsUrl(json.signer) && json.signer.length <= 300) out.signer = json.signer;
@@ -8705,8 +8724,10 @@ var MENU_LIMITS = {
   save: 64 * 1024 * 1024,
   /** How many a world may hand up in answer to one press. */
   saves: 12,
-  /** Pixels, for any number in what a client says its menu covers of a world's view. */
-  covers: 8192
+  /** Pixels, for any number in what a client says its menu covers of a world's view, and in a world's `buttons`. */
+  covers: 8192,
+  /** Boxes in a world's `buttons`: the buttons it draws over its view, which a client's lines keep clear of. */
+  buttons: 8
 };
 var MENU_WAIT_MS = 100;
 var MENU_SHOW_KEEP_MS = 2e3;
@@ -8928,6 +8949,10 @@ function cleanMenuWorld(input, opts = {}) {
     return [row];
   });
   if (hand.length) world.hand = hand;
+  const buttons = (Array.isArray(input.buttons) ? input.buttons.slice(0, MENU_LIMITS.buttons) : []).flatMap(
+    (b) => isObject(b) && pixels(b.x) && pixels(b.y) && pixels(b.width) && pixels(b.height) && b.width > 0 && b.height > 0 ? [{ x: b.x, y: b.y, width: b.width, height: b.height }] : []
+  );
+  if (buttons.length) world.buttons = buttons;
   return menuBytes(world) > MENU_LIMITS.bytes ? null : world;
 }
 function menuBytes(world) {
@@ -11320,6 +11345,7 @@ export {
   LOOK_NOTE_LIMIT,
   LOOK_PARTS,
   LOOK_RANGE,
+  MAIN_PLACE_LIMITS,
   MEANINGS,
   MEANING_KINDS,
   MEANING_TABLE,
@@ -11702,6 +11728,7 @@ export {
   readHandoffMessage,
   readListing,
   readLookModel,
+  readMainPlace,
   readMenuWordDown,
   readMenuWordUp,
   readMessage,
