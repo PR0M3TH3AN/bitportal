@@ -132,6 +132,25 @@ export declare function addRoomControls(controls: Controls, presence: Presence, 
     following: Following;
     messaging: Messaging;
 };
+/** How a visitor came into this page still among people: from the world before (`there`), or a refresh of this one. */
+export interface Carried {
+    from: "there" | "refresh";
+    /** Their microphone is opened here at once: only on a refresh of this page, as this page kept it. */
+    mic: boolean;
+    /** Their microphone is offered here, one press away (Mic, beside Leave), and not opened. */
+    offerMic?: boolean;
+}
+/**
+ * Whether a visitor arrives still among people (protocol/02-doors.md, "Staying joined"). Coming from another world, they
+ * join the open room, and a microphone is offered, one press away, never opened. A refresh of this page keeps what
+ * this page kept for the tab, their own microphone included.
+ */
+export declare function carriedOver(arrived: {
+    joined?: boolean;
+    mic?: boolean;
+} | null | undefined, kept: string | null): Carried | null;
+/** What a visitor is told once they are among people again: where their microphone stands, and the one press. */
+export declare function carriedWords(carried: Carried, heard: boolean): string;
 /**
  * The controls every world's view needs: enter or leave VR, and turn around.
  * Returns whether this device can enter VR at all.

@@ -40,7 +40,7 @@ import {
   MARK,
   SHEET_LOOK,
   paintMark
-} from "./shared-VE5IZYGF.js";
+} from "./shared-QQZYQEMD.js";
 import {
   RUN,
   addDeskControls,
@@ -54,7 +54,7 @@ import {
   setAimScale,
   showsModels,
   watchFov
-} from "./shared-5R7S64K7.js";
+} from "./shared-N4TAQH6T.js";
 import {
   FEED_LIMITS,
   addViewCover,
@@ -71,7 +71,7 @@ import {
   showsPictures,
   viewCovers,
   wrapWords
-} from "./shared-EV7HR7NB.js";
+} from "./shared-JS3K2ZML.js";
 import {
   ITEM_BUDGET,
   addBagControls,
@@ -13164,18 +13164,17 @@ function addRoomControls(controls, presence, opts = {}) {
   } catch {
   }
   refresh();
-  const carried = opts.arrived?.joined ? { mic: !!opts.arrived.mic, from: "there" } : kept3 ? { mic: kept3 === "mic", from: "refresh" } : null;
+  const carried = carriedOver(opts.arrived, kept3);
   if (carried && (carried.from === "refresh" || !invited)) {
     busy = true;
     void (async () => {
       try {
         await presence.join(carried.from === "refresh" ? invited : null);
         const heard = carried.mic ? await microphone() : false;
+        if (heard) refresh();
         const early = 2500 - performance.now();
         if (early > 0) await new Promise((done) => setTimeout(done, early));
-        tell(
-          `You are still in the room${carried.from === "there" ? ", as you were where you came from" : ""}: others here can see you${heard ? " and hear you" : ""}.${carried.mic && !heard ? " Your microphone is off here: the browser didn't allow it." : ""} Leave is where Join was.`
-        );
+        tell(carriedWords(carried, heard));
       } catch (err) {
         tell(`Couldn't stay joined: ${err instanceof Error ? err.message : String(err)}`);
       } finally {
@@ -13190,6 +13189,15 @@ function addRoomControls(controls, presence, opts = {}) {
     messaging,
     travelling: () => ({ joined: !!presence.session && !presence.roomName, mic: !!presence.session && !presence.roomName && presence.micOn, blocked: presence.newlyBlocked() })
   };
+}
+function carriedOver(arrived, kept3) {
+  if (arrived?.joined) return { from: "there", mic: false, ...arrived.mic === true ? { offerMic: true } : {} };
+  return kept3 ? { from: "refresh", mic: kept3 === "mic" } : null;
+}
+function carriedWords(carried, heard) {
+  const there = carried.from === "there" ? ", as you were where you came from" : "";
+  if (heard) return `You are still in the room${there}: others here can see and hear you. Your microphone is on. Leave is where Join was.`;
+  return `You are still in the room${there}: others here can see you.${carried.mic ? " Your microphone is off here: the browser didn't allow it." : ""}${carried.offerMic ? " Your microphone is off here: Mic, beside Leave, turns it on." : ""} Leave is where Join was.`;
 }
 
 // packages/sdk/src/look-editor.ts
