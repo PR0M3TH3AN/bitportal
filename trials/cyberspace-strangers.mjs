@@ -14,16 +14,16 @@
 //     manifests only; the one that vouches is shown, the rest aren't; the fourth press reaches the visit's 48 and the
 //     button gives way to a line saying so. The old switch is gone, and its kept value does nothing.
 //
-// What a trial can't show here: a world on an operator's block list. A block list counts only if this copy's operator or
-// curator key signed it, and nobody but them holds those; test/access.test.ts holds it with a throwaway root. The world
-// for adults is left out by the same kind of enforced stage, before the feeder, and that is shown here.
+// A world on the operators' block list is trials/blocked-world.mjs's, with the real lists; here the stand-in relays give
+// those lists too, since strangers' worlds wait until they are read. The world for adults is left out by the same kind
+// of enforced stage, before the feeder, and that is shown here.
 //
 // What is real: this checkout's build under its built rules, the kit in it, every press. Made up: the relays (this
 // script: 500 strangers' announcements made here), each stranger's site (this script: Garden Maze's and the grown-ups'
 // manifests vouch, every other has none), and BitLogin (blank pages: a guest). Nothing reaches the network.
 //
 //   npm run build && npm run trial -- trials/cyberspace-strangers.mjs
-import { existsSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { servedFrom } from "./served.mjs";
@@ -69,6 +69,10 @@ const POOL = Array.from({ length: 500 }, (_, i) =>
   ),
 );
 const VOUCHES = new Set([7, 9]);
+// The operators' block lists, the real ones (read from public relays, trials/fixtures/blocked-world.json): strangers'
+// worlds are held until both are read (src/shared/access-lists.ts, `denyRead`), so the stand-in relays give them.
+const LISTS = JSON.parse(readFileSync(join(dirname(fileURLToPath(import.meta.url)), "fixtures", "blocked-world.json"), "utf8")).lists;
+const listsFor = (f) => LISTS.filter((e) => (!f.kinds || f.kinds.includes(e.kind)) && (!f.authors || f.authors.includes(e.pubkey)) && (!f["#d"] || f["#d"].includes(e.tags.find((t) => t[0] === "d")?.[1])));
 const manifestFor = (i) => ({ schema: "nswp/manifest/0.3", listing: "allow", publishers: { [POOL[i].pubkey]: { worlds: [`w${i}`] } }, worlds: { [`w${i}`]: { entry: { url: `https://w${i}.example/`, modes: ["inline-3d"] }, entry_points: [], capabilities: [] } }, relays: [] });
 
 const browser = await pw.chromium.launch({ channel: "chrome", headless: true, args: ["--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist"] });
@@ -83,6 +87,7 @@ try {
       if (m[0] !== "REQ") return;
       for (const f of m.slice(2)) {
         asked.push(f);
+        for (const e of listsFor(f)) ws.send(JSON.stringify(["EVENT", m[1], e]));
         if (!f.kinds?.includes(37300) || f.authors || f.ids || f["#d"]) continue;
         for (const e of POOL.slice(0, f.limit ?? POOL.length)) ws.send(JSON.stringify(["EVENT", m[1], e]));
       }
@@ -187,6 +192,7 @@ try {
       try { m = JSON.parse(String(raw)); } catch { return; }
       if (m[0] === "EVENT") return ws.send(JSON.stringify(["OK", m[1]?.id, true, ""]));
       if (m[0] !== "REQ") return;
+      for (const f of m.slice(2)) for (const e of listsFor(f)) ws.send(JSON.stringify(["EVENT", m[1], e]));
       for (const f of m.slice(2)) if (f.kinds?.includes(37300) && !f.authors && !f.ids && !f["#d"]) for (const e of POOL.slice(0, f.limit ?? POOL.length)) ws.send(JSON.stringify(["EVENT", m[1], e]));
       ws.send(JSON.stringify(["EOSE", m[1]]));
     }),

@@ -22,6 +22,7 @@ import { INSTANCE } from "./instance.js";
 
 // What the lists say, and the copies kept of them, are read in access-lists.ts (no ranking engine there).
 export * from "./access-lists.js";
+import { denyRead } from "./access-lists.js";
 
 // ---------------------------------------------------------------- in an order of BitPortal's own, through the lists
 
@@ -82,8 +83,11 @@ const strangersRegistry = registerAccessProviders(providers.registerStandardProv
 const strangersEngine = createBitFeed({ registry: strangersRegistry, enforce: { filters: [...(accessEnforce().filters ?? []), { provider: "bitportal.notForAdults" }] } });
 
 /** What may be shown of strangers' worlds, in the order given: never one the operators block, never one for adults. */
-export async function strangersThrough<T extends { id: string; adult: boolean }>(items: readonly T[], access: AccessSnapshot, now: number = Math.floor(Date.now() / 1000)): Promise<T[]> {
-  if (items.length === 0) return [];
+export async function strangersThrough<T extends { id: string; adult: boolean }>(items: readonly T[], access: AccessSnapshot, now: number = Math.floor(Date.now() / 1000), operators: readonly string[] = INSTANCE.operators): Promise<T[]> {
+  // Not knowing is not allowed: until every operator's worlds block and people block are read, a stranger's world is
+  // held (left out for now, never shown and then taken away). In block-only mode BitFeed passes everything while a
+  // list is `not_found`, so this is asked here, before it (`denyRead`).
+  if (items.length === 0 || !denyRead(access, operators)) return [];
   const n = items.length;
   const result = await strangersEngine.compose({
     recipe: { ...IN_ORDER, sources: [...IN_ORDER.sources], scorers: [...IN_ORDER.scorers] },

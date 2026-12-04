@@ -32,7 +32,7 @@ import { checkHome, homeOf, loadHome, storeHome, type HomeChoice } from "../shar
 import { cleanRelays, loadSettings, saveSettings, type Settings } from "../shared/settings.js";
 import { FOV_CHOICES, loadPrefs, LOOK_CHOICES, storePrefs } from "../shared/prefs.js";
 import { plainShelf, type Candidate, type Shelf } from "../shared/shelves.js";
-import { accessFor, accessQueries, keepAccess, listTroubles, loadKeptAccess, strangersThrough, throughAccess, type AccessSnapshot } from "../shared/access.js";
+import { accessFor, accessQueries, keepAccess, listRelays, listTroubles, loadKeptAccess, strangersThrough, throughAccess, type AccessSnapshot } from "../shared/access.js";
 import { askVouch, cachedVerification, STRANGER_CHECKS_PAGE, STRANGER_CHECKS_VISIT, verifyWorld, vouchedNow, type VerificationResult } from "../shared/verify.js";
 import { VERSION } from "../shared/version.js";
 import type { FeedRequest, FeedResponse } from "./feed-worker.js";
@@ -1195,7 +1195,7 @@ async function refresh(): Promise<void> {
     queryRelays(settings.relays, { kinds: [WORLD_KIND, CURATION_SET_KIND], authors, limit: 400 }, 4000),
     queryRelays(settings.relays, { kinds: [WORLD_KIND], limit: 200 }, 4000),
     // And the operators' own lists, by name: their allow lists and their block lists.
-    Promise.all(accessQueries().map((f) => queryRelays(settings.relays, f as Parameters<typeof queryRelays>[1], 4000).then((r) => r.events).catch(() => []))),
+    Promise.all(accessQueries().map((f) => queryRelays(listRelays(settings.relays), f as Parameters<typeof queryRelays>[1], 4000).then((r) => r.events).catch(() => []))),
   ]);
   // Kept for the next visit: a blocked world doesn't come back while relays are slow.
   accessEvents = keepAccess(lists.flat());

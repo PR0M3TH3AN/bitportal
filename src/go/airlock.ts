@@ -60,7 +60,8 @@ import { ARRIVED_JOINED, ARRIVED_MOVING, ARRIVED_SETTINGS, carriedOn, micMayTrav
 import { enterShell, goFrom, helloShell, linksLeaveWhole } from "../shared/shell.js";
 import "./menu.js";
 import { keptSettings, settingsToCarry } from "../shared/prefs.js";
-import { keptItemsRefused } from "../shared/access-lists.js";
+import { accessFor, accessQueries, denyRead, keepAccess, keptItemsRefused, listRelays, loadKeptAccess } from "../shared/access-lists.js";
+import { loadSaved } from "../shared/saved.js";
 import { kitNote } from "../shared/kit.js";
 import { blockedToCarry, blocksToAsk, loadBlockedEverywhere, loadPendingBlocks, roomBlocks, storeBlockedEverywhere, storePendingBlocks, withBlockedEverywhere } from "../shared/blocked.js";
 
@@ -171,6 +172,8 @@ interface Assessment {
   onList: boolean;
   /** The visitor has gone through the Airlock to this site before, with this same publisher. */
   beenBefore: boolean;
+  /** What the operators' lists say of it (`operatorsSay`). */
+  operators: { say: "blocked" | "held" | "open"; reason?: string };
 }
 
 async function assess(): Promise<Assessment | { fatal: Issue }> {
@@ -261,8 +264,59 @@ async function assess(): Promise<Assessment | { fatal: Issue }> {
     relayStatus,
     publisherChanged,
     onList: !!world && !!starter && starter.allowed.has(`${WORLD_KIND}:${world.pubkey}:${world.d}`),
+    operators: await operatorsSay(world, dest.value.origin, starter),
     beenBefore: !!verification?.verified && !!world?.pubkey && pins[dest.value.origin] === world.pubkey,
   };
+}
+
+/**
+ * What the operators' lists say of where this door leads, whatever door or link led here: the same rule the room and
+ * the lobby keep (src/shared/access-lists.ts, `denyRead`).
+ * - **blocked:** the world is on their worlds block, or its maker on their people block; or, reached by a bare address,
+ *   the address is a blocked world's own. Never opened, with no way on.
+ * - **held:** a stranger's world (not theirs, not on the starter set or an allow list, not one of the visitor's saved
+ *   doors) while their block lists are unread: not opened yet, with a way to ask again.
+ * A kept copy of the lists is used at once where it is read; otherwise relays are asked (the visitor's own and the kit's
+ * defaults), four seconds at most. Either way a fresh copy is kept for next time.
+ */
+async function operatorsSay(world: World | null, origin: string, starter: Catalog | null): Promise<{ say: "blocked" | "held" | "open"; reason?: string }> {
+  const relays = listRelays(loadSettings().relays);
+  const ask = async () => keepAccess((await Promise.all(accessQueries().map((f) => queryRelays(relays, f as Parameters<typeof queryRelays>[1], 4000).then((r) => r.events).catch(() => [])))).flat());
+  let snap = accessFor(loadKeptAccess());
+  if (denyRead(snap)) void ask();
+  else snap = accessFor(await ask());
+  const ops = new Set(INSTANCE.operators);
+  const maker = world?.pubkey ?? "";
+  const coordinate = world && maker ? `${WORLD_KIND}:${maker}:${world.d}` : "";
+  if (coordinate && !ops.has(maker)) {
+    if (snap.addresses.deny.includes(coordinate)) return { say: "blocked", reason: "operator_blocked_world" };
+    if (snap.people.deny.includes(maker)) return { say: "blocked", reason: "operator_blocked_maker" };
+  }
+  // A bare address: blocked if it is a blocked world's own (asked of relays by those worlds' coordinates).
+  if (!coordinate && snap.addresses.deny.length) {
+    const named = snap.addresses.deny.slice(0, 100).map((c) => c.split(":")).filter((p) => p.length >= 3);
+    const res = await queryRelays(relays, { kinds: [WORLD_KIND], authors: [...new Set(named.map((p) => p[1]!))], "#d": [...new Set(named.map((p) => p.slice(2).join(":")))], limit: 200 }, 4000).catch(() => null);
+    for (const e of res?.events ?? []) {
+      const parsed = parseWorldEvent(e);
+      if (!parsed.ok || !snap.addresses.deny.includes(`${WORLD_KIND}:${e.pubkey}:${parsed.value.d}`)) continue;
+      try {
+        if (new URL(parsed.value.url).origin === origin) return { say: "blocked", reason: "operator_blocked_world" };
+      } catch {
+        /* not an address */
+      }
+    }
+  }
+  if (denyRead(snap)) return { say: "open" };
+  const known =
+    (!!coordinate && (ops.has(maker) || snap.addresses.allow.includes(coordinate) || snap.people.allow.includes(maker) || !!starter?.entries.some((e) => e.id === coordinate) || loadSaved().some((x) => x.id === coordinate))) ||
+    (!coordinate && !!starter?.entries.some((e) => {
+      try {
+        return new URL(e.world.url).origin === origin;
+      } catch {
+        return false;
+      }
+    }));
+  return known ? { say: "open" } : { say: "held", reason: "block_list_unread" };
 }
 
 function entryFromFragment(): string | undefined {
@@ -430,6 +484,39 @@ async function render(): Promise<void> {
   if ("fatal" in a) {
     main.append(
       el("section", { class: "card blocked" }, el("h1", {}, "This door is blocked"), el("p", {}, a.fatal.message), el("p", { class: "muted small" }, `Reason: ${a.fatal.code}`), el("div", { class: "actions" }, backButton())),
+    );
+    return;
+  }
+
+  // The operators' lists: a world they block is never opened, by any door or link; a stranger's waits while the
+  // lists are unread, with no way on but to ask again.
+  if (a.operators.say === "blocked") {
+    main.append(
+      el(
+        "section",
+        { class: "card blocked", id: "blocked-operator" },
+        el("h1", {}, "This door is blocked"),
+        el("p", { class: "host" }, el("span", { class: "prefix" }, a.hostPrefix), el("strong", {}, a.domain)),
+        el("p", {}, "Whoever runs this copy of BitPortal has blocked this world, so this site doesn't open its door."),
+        el("p", { class: "muted small" }, `Reason: ${a.operators.reason}`),
+        el("div", { class: "actions" }, backButton()),
+      ),
+    );
+    return;
+  }
+  if (a.operators.say === "held") {
+    const again = el("button", { class: "button", type: "button", id: "ask-again" }, "Ask again");
+    again.addEventListener("click", () => location.reload());
+    main.append(
+      el(
+        "section",
+        { class: "card blocked", id: "held-operator" },
+        el("h1", {}, "Waiting for this copy's block list"),
+        el("p", { class: "host" }, el("span", { class: "prefix" }, a.hostPrefix), el("strong", {}, a.domain)),
+        el("p", {}, "This world is from someone this copy doesn't list. Its door opens once the list of what this copy blocks has been read, and no relay has given it yet."),
+        el("p", { class: "muted small" }, `Reason: ${a.operators.reason}`),
+        el("div", { class: "actions" }, again, backButton()),
+      ),
     );
     return;
   }
