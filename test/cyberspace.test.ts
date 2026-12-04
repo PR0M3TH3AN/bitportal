@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { buildWorldEvent, coordinate, finalizeEvent, parseWorldEvent, WORLD_KIND, type NostrEvent } from "@nswp/core";
 import type { Entry } from "../src/shared/catalog.js";
-import { pagesOf, POOL_FILTER, POOL_FRESH_MS, POOL_MOST, poolStale, search, tidyPool } from "../src/shared/cyberspace.js";
+import { FURTHER_PAGES, furtherFilter, furtherPage, pagesOf, POOL_FILTER, POOL_FRESH_MS, POOL_MOST, poolFull, poolStale, search, tidyPool } from "../src/shared/cyberspace.js";
 
 const key = (n: number) => new Uint8Array(32).fill(n);
 const ALICE = key(1);
@@ -111,3 +111,37 @@ describe("a page at a time, as a hall of doors takes them", () => {
   });
 });
 
+
+describe("Further back: older pages, only when the pool came back full", () => {
+  const BOB = key(2);
+  it("is full only at POOL_MOST worlds", () => {
+    const some = [world("a", ALICE), world("b", ALICE)];
+    expect(poolFull(some)).toBe(false);
+    expect(poolFull(Array.from({ length: POOL_MOST }, () => some[0]!))).toBe(true);
+  });
+
+  it("asks the pool's own question, older than the oldest held: no word, no tag, no person", () => {
+    const held = [world("a", ALICE, {}, T + 50), world("b", ALICE, {}, T + 10), world("c", BOB, {}, T + 30)];
+    const f = furtherFilter(held)!;
+    expect(f).toEqual({ kinds: [WORLD_KIND], limit: POOL_MOST, until: T + 10 });
+    expect(Object.keys(f).sort()).toEqual(["kinds", "limit", "until"]);
+    expect(furtherFilter([])).toBeNull();
+    expect(FURTHER_PAGES).toBe(3);
+  });
+
+  it("keeps from a page only worlds not already held, newest of each, and drops what doesn't check out", () => {
+    const held = [world("a", ALICE, {}, T + 50), world("b", ALICE, {}, T + 10)];
+    const again = world("b", ALICE, {}, T + 10);
+    const older = world("old", BOB, {}, T - 100);
+    const olderStill = world("older", BOB, {}, T - 500);
+    const forged = { ...world("fake", BOB, {}, T - 50), sig: "00".repeat(64) };
+    expect(furtherPage([olderStill, again, older, forged], held).map((e) => e.id)).toEqual([older.id, olderStill.id]);
+  });
+
+  it("isn't capped at the pool's size: a page holds what it was given", () => {
+    const many = Array.from({ length: POOL_MOST + 20 }, (_, i) => world(`w${i}`, ALICE, {}, T - i));
+    expect(furtherPage(many, []).length).toBe(POOL_MOST + 20);
+    expect(tidyPool(many).length).toBe(POOL_MOST);
+    // Over a thousand signatures made and checked.
+  }, 60_000);
+});

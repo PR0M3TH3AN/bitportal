@@ -752,6 +752,25 @@ world, in the room and in Cyberspace:
 npm run build && npm run trial -- trials/main-place.mjs
 ```
 
+### Searching further back
+
+Cyberspace's search runs on the device, over the newest 500 announcements its
+relays gave (the pool). When the pool comes back full, there may be older
+worlds it couldn't hold, so a search (something typed, or a hashtag) asks the
+same relays the same broad question again, older than the oldest held: a page
+of 500 at a time, three pages at most, stopping when a page comes back short
+(`FURTHER_PAGES` in `src/shared/cyberspace.ts`). Each page is searched on the
+device as it comes; what it finds stands in the search hall after the rest,
+saying "Found further back", and the panel says how many. What is typed is
+never sent: a relay learns only that a visitor wanted older announcements.
+Nothing of it is kept after the visit. With fewer than 500 announcements (about
+22 on 2026-12-04) it never asks. For tens of thousands, see
+`docs/backlog/an-index-of-our-own.md`.
+
+```bash
+npm run build && npm run trial -- trials/cyberspace-further.mjs
+```
+
 ## Moving in the room
 
 There are two ways to move, called the same thing at a desk and in a

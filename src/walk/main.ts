@@ -79,7 +79,7 @@ const LISTS_WAITING_WORDS = "Worlds from people you don't follow are shown once 
 const LISTS_REFRESH_S = 300;
 const LISTS_UNREAD_WORDS = "This copy's block list couldn't be read from any relay, so worlds from people you don't follow aren't shown. The starter set and your saved doors are here as always.";
 import { loadTastes } from "../shared/tastes.js";
-import { loadPool, POOL_FILTER, poolStale, search as searchWorlds, storePool, tidyPool } from "../shared/cyberspace.js";
+import { FURTHER_PAGES, furtherFilter, furtherPage, loadPool, POOL_FILTER, POOL_MOST, poolFull, poolStale, search as searchWorlds, storePool, tidyPool } from "../shared/cyberspace.js";
 import type { Cyberspace } from "./cyberspace.js";
 import { VERSION } from "../shared/version.js";
 import type { FeedRequest, FeedResponse } from "../lobby/feed-worker.js";
@@ -2383,9 +2383,47 @@ async function start(): Promise<void> {
       });
     return asking;
   };
+  // Further back (src/shared/cyberspace.ts, FURTHER_PAGES): asked only when the pool came back full and the visitor
+  // searches, once for each pool, the pool's own question `until` the oldest held. Kept for this visit only.
+  let cyberFurther: NostrEvent[] = [];
+  let furtherFor = -1;
+  let furtherCatalog: Catalog | null = null;
+  const askFurther = async (): Promise<void> => {
+    if (!poolFull(cyberPool) || furtherFor === cyberPoolAt) return;
+    const forPool = (furtherFor = cyberPoolAt);
+    cyberFurther = [];
+    furtherCatalog = null;
+    for (let n = 0; n < FURTHER_PAGES; n++) {
+      const held = [...cyberPool, ...cyberFurther];
+      const filter = furtherFilter(held);
+      if (!filter) return;
+      const res = await queryRelays(settings.relays, filter, 6000).catch(() => null);
+      if (!res || furtherFor !== forPool) return;
+      const page = furtherPage(res.events, held);
+      if (!page.length) return;
+      cyberFurther = [...cyberFurther, ...page];
+      furtherCatalog = null;
+      await (cyber as Cyberspace | null)?.search();
+      // Fewer than a page's worth: the relays hold nothing older.
+      if (res.events.length < POOL_MOST) return;
+    }
+  };
   let poolCatalog: Catalog | null = null;
   /** What there is to search: their own (saved, their lists, the curator's, the people they follow) and strangers'. */
-  const cyberWorlds = (): { known: Entry[]; strangers: Entry[]; listedOnly: boolean } => {
+  const cyberWorlds = (): { known: Entry[]; strangers: Entry[]; listedOnly: boolean; further: Set<string> } => {
+    const now = poolWorlds();
+    if (!cyberFurther.length) return { ...now, further: new Set() };
+    // What was found further back, after what the pool holds: read as the pool is, under the same policy.
+    furtherCatalog ??= buildCatalog(bundleJson as unknown as StarterBundle, cyberFurther, { followed, showStarter: false, operatorLists: loadOperatorLists(), policy: { ...catalog.policy, allowListOnly: false, allowAdult: false } });
+    const had = new Set([...now.known, ...now.strangers].map((e) => e.id));
+    const follows = new Set(keptFollows(signedInKey));
+    const older = [...furtherCatalog.entries, ...furtherCatalog.unlisted].filter((e) => !had.has(e.id));
+    // As the pool's are: someone they follow is their own, except on a copy that shows only its operator's list.
+    const own = now.listedOnly ? [] : older.filter((e) => follows.has(e.event.pubkey));
+    const theirs = older.filter((e) => !own.includes(e) && furtherCatalog!.unlisted.includes(e));
+    return { known: [...now.known, ...own], strangers: [...now.strangers, ...theirs], listedOnly: now.listedOnly, further: new Set([...own, ...theirs].map((e) => e.id)) };
+  };
+  const poolWorlds = (): { known: Entry[]; strangers: Entry[]; listedOnly: boolean } => {
     // Strangers' worlds, for Cyberspace's own switch and nothing else (the owner, through the orchestrator,
     // 2026-12-02: "yes go with your recommendations"): read from the pool as a copy that shows more than its operator's
     // list would read them, a few a key. Cyberspace shows one only where its own site vouches, never one for adults,
@@ -2556,6 +2594,7 @@ async function start(): Promise<void> {
           cyberClicks.push(made);
         },
         worlds: cyberWorlds,
+        further: askFurther,
         allowed: async (rows) => {
           const own = await throughAccess(rows.filter((r) => !r.stranger).map((row) => ({ id: row.entry.id, row })), roomAccess());
           const theirs = await strangersThrough(rows.filter((r) => r.stranger).map((row) => ({ id: row.entry.id, adult: audienceOf(row.entry.world) === "adult", row })), roomAccess());

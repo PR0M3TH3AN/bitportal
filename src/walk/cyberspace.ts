@@ -103,7 +103,12 @@ export interface CyberspaceDeps {
    * `listedOnly` where this copy shows only the worlds its operator lists: the visitor's own are those, and strangers'
    * (anyone else's) come only with the panel's switch on, and only where their own site vouches for them.
    */
-  worlds(): { known: Entry[]; strangers: Entry[]; listedOnly: boolean };
+  worlds(): { known: Entry[]; strangers: Entry[]; listedOnly: boolean; further?: ReadonlySet<string> };
+  /**
+   * Ask further back than the pool holds, where it came back full: the pool's own question, older than the oldest
+   * held, a few pages (src/shared/cyberspace.ts, FURTHER_PAGES). Searched again as each page comes. Once a pool.
+   */
+  further?(): Promise<void>;
   say(words: string): void;
   /** In a headset: the kit's keyboard, in the scene. Null if they gave up. */
   ask(title: string, value: string): Promise<string | null>;
@@ -136,6 +141,7 @@ export interface Cyberspace {
     found: number;
     /** Of what was found, the visitor's own: what a hall hands before they step into it. */
     foundOwn: number;
+    foundFurther: number;
     shown: string[];
     took: number;
     searched: number;
@@ -146,6 +152,8 @@ export interface Cyberspace {
     feed: string[];
     feedStrangers: string[];
     feedWhy: string[];
+    /** Why each door in the search arm is there, as its pages come. */
+    searchWhy: string[];
     saved: string[];
     savedStretches: string[];
     savedHint: string;
@@ -268,6 +276,8 @@ export function createCyberspace(deps: CyberspaceDeps): Cyberspace {
     strangers: true,
     found: 0,
     foundOwn: 0,
+    /** Of what was found, how many came from further back than the pool holds. */
+    foundFurther: 0,
     shown: [] as string[],
     took: 0,
     searched: 0,
@@ -277,6 +287,7 @@ export function createCyberspace(deps: CyberspaceDeps): Cyberspace {
     feed: [] as string[],
     feedStrangers: [] as string[],
     feedWhy: [] as string[],
+    searchWhy: [] as string[],
     saved: [] as string[],
     savedStretches: [] as string[],
     savedHint: "",
@@ -580,29 +591,38 @@ export function createCyberspace(deps: CyberspaceDeps): Cyberspace {
   // ---- The search arm: what was found, nearest first.
   let found: Searched[] = [];
   const runSearch = async () => {
-    const { known, strangers } = deps.worlds();
+    const { known, strangers, further } = deps.worlds();
     state.pool = known.length + strangers.length;
     const t0 = performance.now();
-    const matched = search({ query: state.query, topic: state.topic, known, strangers, includeStrangers: state.strangers });
+    const matched = search({ query: state.query, topic: state.topic, known, strangers, includeStrangers: state.strangers }).map((s) =>
+      further?.has(s.entry.id) ? { ...s, why: s.stranger ? "From someone you don't follow, found further back" : "Found further back" } : s,
+    );
+    // Something typed or a hashtag chosen, and the pool full: older pages are asked for, once (it searches again).
+    if ((state.query || state.topic) && deps.further) void deps.further();
     state.took = performance.now() - t0;
     // Through the operators' lists, keeping the search's order: what they block is never found here.
     found = await deps.allowed(matched);
     state.searched++;
     state.found = found.length;
     state.foundOwn = found.filter((s) => !s.stranger).length;
+    state.foundFurther = further ? found.filter((s) => further.has(s.entry.id)).length : 0;
     status =
       found.length === 0
         ? state.query || state.topic
           ? `Nothing found${state.strangers ? "" : " among your own. Strangers' worlds are off"}.`
           : "No worlds to show yet."
-        : `${found.length} found. Walk on: they are beyond this panel.`;
+        : `${found.length} found${state.foundFurther ? `, ${state.foundFurther} further back` : ""}. Walk on: they are beyond this panel.`;
     draw();
     // What was found is said on the panel, and only there.
     state.shown = [];
+    state.searchWhy = [];
     putHall(
       "search",
       found.map((s) => ({ entry: s.entry, why: s.why, stranger: s.stranger })),
-      (doors) => (state.shown = [...state.shown, ...doors.map((d) => d.label)]),
+      (doors) => {
+        state.shown = [...state.shown, ...doors.map((d) => d.label)];
+        state.searchWhy = [...state.searchWhy, ...doors.map((d) => d.why ?? "")];
+      },
     );
   };
 

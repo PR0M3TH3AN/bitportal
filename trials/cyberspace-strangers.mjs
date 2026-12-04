@@ -50,7 +50,7 @@ const check = (name, ok, got) => {
 const T = Math.floor(Date.now() / 1000) - 3600;
 const keys = Array.from({ length: 200 }, (_, i) => Uint8Array.from({ length: 32 }, (_, j) => (j === 0 ? 1 + (i % 250) : j === 1 ? 1 + Math.floor(i / 250) : j === 31 ? 9 : 5)));
 const ADULT = "Garden of Grown-ups";
-// Four more, for what a stranger's announcement may make visitors' browsers fetch unasked (src/shared/public-address.ts):
+// Four more, for what a stranger's announcement may make visitors' browsers fetch unasked (the kit's publicAddressProblem):
 // 10 vouches, its picture redirects elsewhere; 11 is at a bare private address; 12 vouches, its picture is at a bare
 // private address; 13's manifest redirects elsewhere.
 const ODD = { 10: "Redirect Garden", 11: "Private Garden", 12: "Picture Garden", 13: "Moved Garden" };
@@ -198,7 +198,7 @@ try {
   // the visit's cap (300, up from 48 on the owner's word), and the hall ends in the kit's own words.
   check("every stranger's site in the hall is checked, under the visit's cap, and the hall ends: That's all for now", c?.capReached !== true && c?.strangersAsked >= 65 && manifests.length === 65 && c.halls?.search?.state === "done" && c.halls.search.says === "That's all for now", seen["strangers"]);
 
-  // What a stranger's announcement may make every visitor's browser fetch, unasked (src/shared/public-address.ts).
+  // What a stranger's announcement may make every visitor's browser fetch, unasked (the kit's publicAddressProblem).
   // The hall's pictures are fetched by the kit's own hall, for the nearest doors; the lobby's, by BitPortal's (below).
   check("a stranger whose picture is behind a redirect stands in the hall, and nothing is followed", !!c?.strangersShown?.includes("Redirect Garden") && !leaked.some((h) => h.includes("elsewhere.example/pano")), { shown: c?.strangersShown, leaked });
   check("a world at a bare private address: its site is never asked, and it isn't shown", !c?.strangersShown?.includes("Private Garden") && !leaked.some((h) => h.includes("192.168.1.20")), leaked);

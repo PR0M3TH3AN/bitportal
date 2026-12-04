@@ -41,8 +41,13 @@ lists too, by their title and their curator's name where known, so a search can 
 - the worlds of the lists they follow and their saved places (already kept, `bitportal:lists`, `bitportal:saved`);
 - the room's own question to its relays (the curator, the operators, the people they follow);
 - **the lobby's broad question**, asked once on the way in and kept: `kinds: [WORLD_KIND]`, newest first, at most 500
-  (the lobby asks 200 today), from the relays in their settings. Kept on the device (IndexedDB, as the lobby's feed
-  worker can read it), refreshed when older than an hour, and bounded so it can't grow.
+  (the lobby asks the same since 2026-12-04), from the relays in their settings. Kept on the device (IndexedDB, as the
+  lobby's feed worker can read it), refreshed when older than an hour, and bounded so it can't grow;
+- **further back** (the orchestrator, 2026-12-04): when that question comes back full (500 worlds, so the relays may
+  hold older ones) and something is searched, the same question again, `until` the oldest held, a page of 500 at a
+  time and three pages at most (`FURTHER_PAGES`), stopping when a page comes back short. Each page is searched on the
+  device as it comes, and its finds say "Found further back". It names no word, tag or person: a relay learns only
+  that this visitor wanted older announcements, once a search was made. Nothing of it is kept past the visit.
 
 A search is then a filter and a ranking of that pool in the worker. Strangers' worlds in it follow the feed's rule
 (section 2): shown after the visitor's own, once their own site vouches (answered, below; the switch is gone since

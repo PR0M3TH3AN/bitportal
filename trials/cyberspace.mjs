@@ -284,7 +284,10 @@ try {
   seen["questions asked of the relays"] = asked.length;
   check("nothing typed reached a relay: no word, no tag and no relay search in any question", leaks.length === 0, leaks.slice(0, 3));
   // Strangers' worlds are part of what is shown: the pool's one question is asked, and it is the broad one alone.
-  check("the pool's one question is the broad one: kinds 37300, limit 500, and nothing else", pools.filter((f) => f.limit === 500).length >= 1 && pools.filter((f) => f.limit === 500).every((f) => JSON.stringify(Object.keys(f).sort()) === JSON.stringify(["kinds", "limit"])), pools.slice(0, 3));
+  // The stand-ins hold 500, so the pool comes back full and a search asks further back too (src/shared/cyberspace.ts,
+  // FURTHER_PAGES): the same question older than the oldest held, `until` and nothing else added.
+  const shape = (f) => JSON.stringify(Object.keys(f).sort());
+  check("the pool's one question is the broad one: kinds 37300, limit 500, and nothing else (further back, `until` too)", pools.filter((f) => f.limit === 500 && !("until" in f)).length >= 1 && pools.filter((f) => f.limit === 500).every((f) => shape(f) === JSON.stringify(["kinds", "limit"]) || shape(f) === JSON.stringify(["kinds", "limit", "until"])), pools.filter((f) => shape(f) !== JSON.stringify(["kinds", "limit"])).slice(0, 3));
 
 
   // ---- The panel from behind: its other face reads the right way and does the same (a real press on its Search).
