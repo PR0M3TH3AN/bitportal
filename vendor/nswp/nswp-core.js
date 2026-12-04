@@ -9,7 +9,7 @@ var SCHEMAS = {
   arrival: "nswp/arrival/0.3"
 };
 var WELL_KNOWN_PATH = "/.well-known/nswp.json";
-var KIT_VERSION = "0.127.0";
+var KIT_VERSION = "0.128.0";
 function parseKitVersion(v) {
   const m = typeof v === "string" ? /^(\d{1,4})\.(\d{1,4})\.(\d{1,4})$/.exec(v) : null;
   return m ? [Number(m[1]), Number(m[2]), Number(m[3])] : null;
@@ -5944,6 +5944,7 @@ function cleanSettings(input) {
   if (typeof s.chat === "boolean") out.chat = s.chat;
   if (typeof s.items === "boolean") out.items = s.items;
   if (s.filesAnywhere === false) out.filesAnywhere = false;
+  if (s.filesOwnHosts === true) out.filesOwnHosts = true;
   if (Array.isArray(s.pins)) out.pins = [...new Set(s.pins.filter((name) => typeof name === "string" && PIN_NAME.test(name)))].slice(0, PINS_MOST);
   if (Array.isArray(s.pinnedItems)) out.pinnedItems = [...new Set(s.pinnedItems.map((i) => itemCoordinate(i)).filter((i) => i && i.length <= 160))].slice(0, PINNED_ITEMS_MOST);
   if (s.holding === "") out.holding = "";
@@ -9647,6 +9648,29 @@ function fileExtension(hint) {
 function fileAt(host, sha2562, hint = "") {
   return `${host}${sha2562}${fileExtension(hint)}`;
 }
+var NOT_PUBLIC = /(^|\.)(local|localhost|internal|test|home\.arpa)$/;
+function publicAddressProblem(url) {
+  if (typeof url !== "string") return "address";
+  let u;
+  try {
+    u = new URL(url);
+  } catch {
+    return "address";
+  }
+  if (u.protocol !== "https:" || u.username || u.password) return "address";
+  const host = u.hostname.toLowerCase();
+  if (host.endsWith(".") || host.startsWith("[") || /^\d+(\.\d+){3}$/.test(host) || !host.includes(".") || NOT_PUBLIC.test(host)) return "name";
+  if (u.port !== "") return "port";
+  return null;
+}
+function hintProblem(hint, sha2562) {
+  if (typeof hint !== "string" || /[?#]/.test(hint)) return "address";
+  const problem = publicAddressProblem(hint);
+  if (problem === "address") return "address";
+  const last = new URL(hint).pathname.split("/").pop() ?? "";
+  if (!/^[0-9a-f]{64}$/.test(sha2562) || !new RegExp(`^${sha2562}(\\.[a-z0-9]{1,8})?$`, "i").test(last)) return "not-hash";
+  return problem;
+}
 function onFileHost(url, hosts) {
   let href;
   try {
@@ -11603,6 +11627,7 @@ export {
   handsClosedAny,
   hasEventShape,
   hasSettings,
+  hintProblem,
   howHeld,
   invoicePaymentHash,
   isAchievementAsked,
@@ -11717,6 +11742,7 @@ export {
   priceWords,
   proofMessage,
   provesPayment,
+  publicAddressProblem,
   publishEvent,
   qrModules,
   queryRelays,

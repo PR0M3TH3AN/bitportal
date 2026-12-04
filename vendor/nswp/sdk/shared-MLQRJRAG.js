@@ -127,7 +127,7 @@ function devicesOut() {
 }
 
 // packages/sdk/src/file-hosts.ts
-import { DEFAULT_RELAYS as DEFAULT_RELAYS2, FILE_HOST_LIST_KIND, FILE_HOSTS, fileAt, onFileHost, parseFileHostList } from "@nswp/core";
+import { DEFAULT_RELAYS as DEFAULT_RELAYS2, FILE_HOST_LIST_KIND, FILE_HOSTS, fileAt, hintProblem, isTryingHost, onFileHost, parseFileHostList } from "@nswp/core";
 
 // node_modules/@noble/hashes/_u64.js
 var fromNumH = (n) => n / 2 ** 32 | 0;
@@ -575,38 +575,38 @@ var sha256 = /* @__PURE__ */ createHasher(
 );
 
 // packages/sdk/src/file-hosts.ts
-var ANYWHERE_KEY = "nswp:files-anywhere";
+var OWN_HOSTS_KEY = "nswp:files-own-hosts";
 var watchers = /* @__PURE__ */ new Set();
-var anywhere = null;
+var ownOnly = null;
 var keep = (on) => {
   try {
-    if (on) globalThis.localStorage?.setItem(ANYWHERE_KEY, "on");
-    else globalThis.localStorage?.removeItem(ANYWHERE_KEY);
+    if (on) globalThis.localStorage?.setItem(OWN_HOSTS_KEY, "on");
+    else globalThis.localStorage?.removeItem(OWN_HOSTS_KEY);
   } catch {
   }
 };
-function filesAnywhere() {
-  if (anywhere !== null) return anywhere;
-  const came = arrivedSettings().filesAnywhere;
+function ownHostsOnly() {
+  if (ownOnly !== null) return ownOnly;
+  const came = arrivedSettings().filesOwnHosts;
   let kept = null;
   try {
-    kept = globalThis.localStorage?.getItem(ANYWHERE_KEY) ?? null;
+    kept = globalThis.localStorage?.getItem(OWN_HOSTS_KEY) ?? null;
   } catch {
   }
-  anywhere = came === false ? false : kept === "on";
-  if (came === false) keep(false);
+  ownOnly = came === true || kept === "on";
+  if (came === true) keep(true);
   reportSettings(
-    "files-anywhere",
-    () => filesAnywhere() ? {} : { filesAnywhere: false },
-    (now) => void (now.filesAnywhere === false && anywhere !== false && setFilesAnywhere(false))
+    "files-own-hosts",
+    () => ownHostsOnly() ? { filesOwnHosts: true } : {},
+    (now) => void (now.filesOwnHosts === true && ownOnly !== true && setOwnHostsOnly(true))
   );
-  return anywhere;
+  return ownOnly;
 }
-function setFilesAnywhere(on) {
-  filesAnywhere();
-  anywhere = on;
+function setOwnHostsOnly(on) {
+  const was = ownHostsOnly();
+  ownOnly = on;
   keep(on);
-  for (const fn of watchers) fn();
+  if (was !== on) for (const fn of watchers) fn();
 }
 function onFileHostsChange(fn) {
   watchers.add(fn);
@@ -634,8 +634,34 @@ function learnFileHosts(pubkey, opts = {}) {
 function fileHosts() {
   return [.../* @__PURE__ */ new Set([...own?.hosts ?? [], ...FILE_HOSTS])];
 }
+var pageHostName = () => {
+  try {
+    return globalThis.location?.hostname ?? "";
+  } catch {
+    return "";
+  }
+};
+var pageOrigin = () => {
+  try {
+    const at = globalThis.location?.origin;
+    return at && at !== "null" ? at : "";
+  } catch {
+    return "";
+  }
+};
+function hintAsked(hint, sha2562, origin = pageOrigin()) {
+  const problem = hintProblem(hint, sha2562);
+  if (!problem) return true;
+  if (problem !== "name" && problem !== "port") return false;
+  try {
+    const u = new URL(hint);
+    return !!origin && u.origin === origin && isTryingHost(u.hostname);
+  } catch {
+    return false;
+  }
+}
 function keptElsewhere(hint) {
-  return !filesAnywhere() && !onFileHost(hint, fileHosts());
+  return ownHostsOnly() && !onFileHost(hint, fileHosts());
 }
 var FETCH_MS = 3e4;
 async function fetchWithin(url, most) {
@@ -650,30 +676,58 @@ async function fetchWithin(url, most) {
     return null;
   }
 }
-function addressesFor(sha2562, hint, hosts = fileHosts(), anywhereOn = filesAnywhere()) {
+function addressesFor(sha2562, hint, hosts = fileHosts(), own2 = ownHostsOnly(), origin = pageOrigin()) {
   const at = hosts.map((host) => fileAt(host, sha2562, hint));
-  const useHint = !!hint && (anywhereOn || onFileHost(hint, hosts));
+  const useHint = !!hint && hintAsked(hint, sha2562, origin) && (!own2 || onFileHost(hint, hosts));
   return [...new Set(useHint ? [hint, ...at] : at)];
 }
+var hostOf = (url) => {
+  try {
+    return new URL(url).hostname;
+  } catch {
+    return "";
+  }
+};
+function fileFaultLine(fault) {
+  const at = fault.host || "where its maker keeps it";
+  switch (fault.cause) {
+    case "elsewhere":
+      return `Kept at ${at}, and you load files only from hosts you use. "Only load files from hosts I use", under People, turned off would fetch it.`;
+    case "not-own":
+      return "Its maker named its file at an address that isn't the file's own, so it isn't fetched from there.";
+    case "missing":
+      return `Its file didn't come from ${at} just now. Its site may be down, or may not let other worlds read it.`;
+    case "wrong":
+      return `The file at ${at} isn't the one its maker signed.`;
+  }
+}
+function faultOf(sha2562, hint, origin) {
+  const host = hostOf(hint);
+  if (hint && !hintAsked(hint, sha2562, origin)) return { cause: "not-own", host };
+  if (keptElsewhere(hint)) return { cause: "elsewhere", host };
+  return { cause: "missing", host };
+}
 async function fetchByHashSaying(sha2562, hint, opts = {}) {
-  if (!/^[0-9a-f]{64}$/.test(sha2562)) return { bytes: null, wrong: false };
+  if (!/^[0-9a-f]{64}$/.test(sha2562)) return { bytes: null, wrong: false, fault: { cause: "not-own", host: hostOf(hint) } };
   const most = opts.most ?? Infinity;
   if (opts.viewer !== void 0) await learnFileHosts(opts.viewer, opts.hosts);
   const get = opts.fetchBytes ?? ((url) => fetchWithin(url, most));
-  let wrong = false;
+  let wrongAt = "";
   for (const url of addressesFor(sha2562, hint)) {
     const bytes = await get(url).catch(() => null);
-    if (bytes && bytes.length <= most && bytesToHex(sha256(bytes)) === sha2562) return { bytes, wrong: false };
-    if (bytes) wrong = true;
+    if (bytes && bytes.length <= most && bytesToHex(sha256(bytes)) === sha2562) return { bytes, wrong: false, fault: null };
+    if (bytes && !wrongAt) wrongAt = url;
   }
-  return { bytes: null, wrong };
+  if (wrongAt) return { bytes: null, wrong: true, fault: { cause: "wrong", host: hostOf(wrongAt) } };
+  return { bytes: null, wrong: false, fault: faultOf(sha2562, hint, pageOrigin()) };
 }
 async function fetchAtByHash(sha2562, url, opts = {}) {
-  if (!/^[0-9a-f]{64}$/.test(sha2562)) return { bytes: null, wrong: false };
+  if (!/^[0-9a-f]{64}$/.test(sha2562)) return { bytes: null, wrong: false, fault: { cause: "not-own", host: "" } };
   const most = opts.most ?? Infinity;
   const bytes = await (opts.fetchBytes ?? ((u) => fetchWithin(u, most)))(url).catch(() => null);
-  if (bytes && bytes.length <= most && bytesToHex(sha256(bytes)) === sha2562) return { bytes, wrong: false };
-  return { bytes: null, wrong: !!bytes };
+  if (bytes && bytes.length <= most && bytesToHex(sha256(bytes)) === sha2562) return { bytes, wrong: false, fault: null };
+  const host = hostOf(url) || pageHostName();
+  return { bytes: null, wrong: !!bytes, fault: { cause: bytes ? "wrong" : "missing", host } };
 }
 
 // node_modules/@noble/curves/utils.js
@@ -4308,7 +4362,7 @@ function createItemKeep(o = {}) {
 }
 
 // packages/sdk/src/item-store.ts
-import { DEFAULT_RELAYS as DEFAULT_RELAYS3, ITEM_KIND as ITEM_KIND2, isTryingHost, isTryingItem as isTryingItem2, itemCoordinate as itemCoordinate2, MODEL_BUDGET, parseItem as parseItem2, queryRelays as queryRelays3, readGlb, SCRIPT_LIMITS, tryingItem, verifyEvent as verifyEvent3 } from "@nswp/core";
+import { DEFAULT_RELAYS as DEFAULT_RELAYS3, ITEM_KIND as ITEM_KIND2, isTryingHost as isTryingHost2, isTryingItem as isTryingItem2, itemCoordinate as itemCoordinate2, MODEL_BUDGET, parseItem as parseItem2, queryRelays as queryRelays3, readGlb, SCRIPT_LIMITS, tryingItem, verifyEvent as verifyEvent3 } from "@nswp/core";
 var ITEM_BUDGET = {
   ...MODEL_BUDGET,
   /** The most one of an item's sounds may weigh, in bytes. */
@@ -4375,12 +4429,20 @@ function createItemStore(opts = {}) {
   const viewer = opts.viewer ?? (() => arrival.identity()?.pubkey ?? null);
   const hosts = { ...opts.relays ? { relays: opts.relays } : {}, query, now };
   const refused = /* @__PURE__ */ new Set();
+  const faults = /* @__PURE__ */ new Map();
+  const askedBy = /* @__PURE__ */ new Map();
+  const askedFor = (sha, coordinate) => {
+    if (!coordinate) return;
+    let by = askedBy.get(sha);
+    if (!by) askedBy.set(sha, by = /* @__PURE__ */ new Set());
+    by.add(coordinate);
+  };
   const described = /* @__PURE__ */ new Map();
   const settled = /* @__PURE__ */ new Map();
   const keep3 = opts.keep === void 0 ? pageItemKeep() : opts.keep;
   const host = opts.host ?? (() => typeof location === "undefined" ? "" : location.hostname);
   const tried = /* @__PURE__ */ new Map();
-  if (opts.trying?.length && isTryingHost(host())) {
+  if (opts.trying?.length && isTryingHost2(host())) {
     for (const input of opts.trying) {
       const item = tryingItem(input);
       if (item && !tried.has(item.id)) tried.set(item.id, item);
@@ -4432,15 +4494,21 @@ function createItemStore(opts = {}) {
     clearTimeout(late);
     return bytes && bytes.length <= most && await keptFileHash(bytes) === sha ? bytes : null;
   };
-  const file = (named, most) => {
+  const file = (named, most, coordinate) => {
+    askedFor(named.sha256, coordinate);
     let got = files.get(named.sha256);
     if (!got) {
       const fetchBytes = opts.fetchBytes ? { fetchBytes: opts.fetchBytes } : {};
       const ownAt = ownFiles.get(`${named.sha256} ${named.url}`);
-      const asking = (ownAt ? fetchAtByHash(named.sha256, ownAt, { most, ...fetchBytes }) : fetchByHashSaying(named.sha256, named.url, { most, viewer: viewer(), hosts, ...fetchBytes })).then(({ bytes, wrong }) => {
-        if (bytes) refused.delete(named.sha256);
-        else if (keptElsewhere(named.url)) refused.add(named.sha256);
-        else if (!wrong) forgetSoon(files, named.sha256, asking);
+      const asking = (ownAt ? fetchAtByHash(named.sha256, ownAt, { most, ...fetchBytes }) : fetchByHashSaying(named.sha256, named.url, { most, viewer: viewer(), hosts, ...fetchBytes })).then(({ bytes, wrong, fault }) => {
+        if (bytes) {
+          refused.delete(named.sha256);
+          faults.delete(named.sha256);
+        } else {
+          if (fault) faults.set(named.sha256, fault);
+          if (fault?.cause === "elsewhere") refused.add(named.sha256);
+          else if (!wrong) forgetSoon(files, named.sha256, asking);
+        }
         return bytes;
       }).catch(() => (forgetSoon(files, named.sha256, asking), null));
       got = asking;
@@ -4449,11 +4517,15 @@ function createItemStore(opts = {}) {
     return got;
   };
   onFileHostsChange(() => {
+    const tell = /* @__PURE__ */ new Set();
     for (const sha of refused) {
       files.delete(sha);
       models.delete(sha);
+      faults.delete(sha);
+      for (const c of askedBy.get(sha) ?? []) tell.add(c);
     }
     refused.clear();
+    for (const c of tell) changed(c);
   });
   const again = /* @__PURE__ */ new Map();
   const notFound = createNoAnswer(now, ITEM_ASK_AGAIN.hold);
@@ -4556,11 +4628,13 @@ function createItemStore(opts = {}) {
     },
     modelBytes(named) {
       if (!showsItems()) return Promise.resolve(null);
+      askedFor(named.model.sha256, named.id);
       let got = models.get(named.model.sha256);
       if (!got) {
         const sha = named.model.sha256;
+        const coordinate = named.id;
         const asking = keptFile(sha, ITEM_BUDGET.bytes).then(async (kept) => {
-          const bytes = kept ?? await file(named.model, ITEM_BUDGET.bytes);
+          const bytes = kept ?? await file(named.model, ITEM_BUDGET.bytes, coordinate);
           const read = bytes ? readGlb(bytes) : null;
           if (!bytes && !refused.has(sha)) forgetSoon(models, sha, asking);
           if (!bytes || !read?.ok) return null;
@@ -4575,15 +4649,16 @@ function createItemStore(opts = {}) {
     },
     async sound(item, name) {
       const named = item.sounds[name];
-      return named && showsItems() ? file(named, ITEM_BUDGET.sound) : null;
+      return named && showsItems() ? file(named, ITEM_BUDGET.sound, item.id) : null;
     },
     async thumb(item) {
-      return item.thumb && showsItems() ? file(item.thumb, ITEM_BUDGET.thumb) : null;
+      return item.thumb && showsItems() ? file(item.thumb, ITEM_BUDGET.thumb, item.id) : null;
     },
     elsewhere: (item) => [item.model, item.script].some((f) => !!f && refused.has(f.sha256)),
+    fault: (item) => [item.model, item.script].map((f) => f ? faults.get(f.sha256) : void 0).find((f) => !!f) ?? null,
     async script(item) {
       if (!item.script || !showsItems()) return null;
-      const bytes = await file(item.script, SCRIPT_LIMITS.bytes);
+      const bytes = await file(item.script, SCRIPT_LIMITS.bytes, item.id);
       try {
         return bytes ? new TextDecoder("utf-8", { fatal: true }).decode(bytes) : null;
       } catch {
@@ -5473,8 +5548,8 @@ function addBagControls(controls, opts) {
           proven: false,
           sub: isTryingItem3(item.id) ? TRYING_WORDS : `Made by ${item.maker.slice(0, 8)}\u2026`,
           copy: item.id,
-          // Drawn as a plain box because its files are kept somewhere they don't load files from: said, with what to do.
-          text: items.elsewhere?.(item) ? `${item.summary ? `${item.summary} ` : ""}Kept somewhere you don't load files from, so it is shown as a plain box. "Load people's files from anywhere", under People, would fetch it.` : item.summary,
+          // Drawn as a plain box: why, by its cause (file-hosts.ts, `fileFaultLine`), after what its maker says of it.
+          text: ((fault) => fault ? `${item.summary ? `${item.summary} ` : ""}${fileFaultLine(fault)}` : item.summary)(items.fault?.(item) ?? (items.elsewhere?.(item) ? { cause: "elsewhere", host: "" } : null)),
           picture: "",
           color: "",
           now: [],
@@ -5717,6 +5792,20 @@ function addBagControls(controls, opts) {
       if (holding === item) add(away());
       else if (worn === item) add(takeOff());
       else if (bag.canAdd()) add({ id: "bag-take", icon: "save", tone: "primary", label: `Put ${titleOf(item)} in my bag`, act: () => change(item, true) });
+    }
+    const known = chosen ? items.known(chosen) : null;
+    if (known && ownHostsOnly() && items.fault?.(known)?.cause === "elsewhere") {
+      add({
+        id: "bag-files-makers",
+        icon: "check",
+        label: "Load files from where their makers keep them",
+        short: "Load it",
+        act: () => {
+          setOwnHostsOnly(false);
+          say(`Things people carry are fetched from where their makers keep them again. Each maker's site learns your address, and when you were near the thing. "Only load files from hosts I use", under People, turns it back.`);
+          refresh();
+        }
+      });
     }
     cardActs = shown3.slice(firstOfTheirs);
     if (holding && holding !== chosen) add(away());
@@ -6090,10 +6179,10 @@ ${word}`;
 
 export {
   devicesOut,
-  filesAnywhere,
-  setFilesAnywhere,
+  ownHostsOnly,
+  setOwnHostsOnly,
   onFileHostsChange,
-  keptElsewhere,
+  fileFaultLine,
   fetchByHashSaying,
   room,
   namedHere,

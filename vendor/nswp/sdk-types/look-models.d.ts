@@ -12,7 +12,7 @@
  */
 import { queryRelays, type NostrEvent, type GlbCount, type LookModel, type ModelBudget } from "@nswp/core";
 import * as THREE from "three";
-import { type FileHostsOptions } from "./file-hosts.js";
+import { type FileFault, type FileHostsOptions } from "./file-hosts.js";
 /** What a world lets a look's model be, from its manifest's `avatar`: never more than `LOOK_BUDGET`. */
 export declare function lookBudget(world?: {
     maxFileSizeMb?: number;
@@ -25,7 +25,7 @@ export interface LookModelsOptions extends FileHostsOptions {
     viewer?: () => string | null;
 }
 /** Why a model isn't drawn, for tests and for a person's card. */
-export type LookRefusal = "elsewhere" | "missing" | "refused" | "unreadable";
+export type LookRefusal = "elsewhere" | "not-own" | "missing" | "refused" | "unreadable";
 export interface LookModels {
     /** A model's bytes, checked, read and counted against `budget`. Null where any of that fails. */
     bytes(model: LookModel, budget?: ModelBudget): Promise<{
@@ -36,6 +36,11 @@ export interface LookModels {
     object(model: LookModel, budget?: ModelBudget): Promise<THREE.Object3D | null>;
     /** Why the last try at this model came to nothing, or null if it came, or hasn't been tried. */
     why(model: Pick<LookModel, "sha256">): LookRefusal | null;
+    /**
+     * Why its file didn't come, with the host, as a person's card says it (`fileFaultLine`): null where it came, hasn't
+     * been tried, or came and couldn't be drawn.
+     */
+    fault(model: Pick<LookModel, "sha256">): FileFault | null;
 }
 export declare function createLookModels(opts?: LookModelsOptions): LookModels;
 /**

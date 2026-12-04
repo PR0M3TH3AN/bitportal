@@ -34,7 +34,7 @@ export interface BaggingOptions {
      * What looks items up. Their descriptions are all that is needed; where it can also give a model (items.ts),
      * each thing is shown as itself, drawn from that model. Without, each is shown by its first letter.
      */
-    items: Pick<ItemStore, "known" | "describe"> & Partial<Pick<ItemStore, "onChange" | "thumb" | "trying" | "lookAgain">> & Partial<Pick<Items, "model" | "elsewhere">>;
+    items: Pick<ItemStore, "known" | "describe"> & Partial<Pick<ItemStore, "onChange" | "thumb" | "trying" | "lookAgain">> & Partial<Pick<Items, "model" | "elsewhere" | "fault">>;
     /**
      * What draws each thing's picture. Left out or `null`, each is shown by its first letter, and the Bag works the
      * same. Drawing a thing from its model needs the renderer, which this file doesn't load: a world gets its
