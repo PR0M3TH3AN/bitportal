@@ -1,6 +1,6 @@
-import { y, F as S, G as v, H as R, K as p, I as E } from "./bitlogin-shared-DIcD_-YU.js";
-const T = !0, _ = ["wallet", "files", "buy", "post", "lists"], W = !0, B = !1, V = 5, A = {
-  inside: { label: "Use BitLogin inside VR", line: "Convenient. A world you're in could show you anything, and act on your wallet, read your files and save to them, change your profile and relay list, and delete what you've published, within your limits." },
+import { y, F as S, G as E, H as R, K as g, I as v } from "./bitlogin-shared-BekQ06yv.js";
+const T = !0, W = ["wallet", "files", "buy", "post", "lists"], V = !0, B = !0, I = 5, L = "It can also find out what you bought elsewhere.", A = {
+  inside: { label: "Use BitLogin inside VR", line: `Convenient. A world you're in could show you anything, and act on your wallet, read your files and save to them, change your profile and relay list, and delete what you've published, within your limits.${` ${L}`}` },
   out: { label: "Step out to BitLogin each time", line: "Safer. Your wallet and files open on BitLogin's own page." }
 }, F = {
   /** On the Allow screen for an application's set, where its family already has BitLogin inside VR in this browser. */
@@ -9,13 +9,13 @@ const T = !0, _ = ["wallet", "files", "buy", "post", "lists"], W = !0, B = !1, V
   pairing: (r) => `${r.join(" and ")} ${r.length === 1 ? "is an application" : "are applications"} in these worlds. Where you have allowed ${r.length === 1 ? "it its" : "one its"} own permissions on this headset, or allow them later, ${r.length === 1 ? "it has" : "it then has"} both at once: those, done without asking you, and BitLogin inside VR, at its own press.`
 };
 function k(r) {
-  return r ? [...new Set(Object.keys(p).filter((t) => E(t, r)).map((t) => p[t].name))] : [];
+  return r ? [...new Set(Object.keys(g).filter((t) => v(t, r)).map((t) => g[t].name))] : [];
 }
-function I(r, t) {
-  return t ? !!S(t) && v(t) : R(r) !== null;
+function $(r, t) {
+  return t ? !!S(t) && E(t) : R(r) !== null;
 }
-const g = "/.well-known/nswp.json";
-function $(r = "") {
+const p = "/.well-known/nswp.json";
+function j(r = "") {
   let t = null, s = /* @__PURE__ */ new Set(), l = /* @__PURE__ */ new Set();
   const i = y(r), n = (o) => {
     try {
@@ -27,7 +27,7 @@ function $(r = "") {
   }, f = (o) => {
     if (!t || !t.vr || !t.signedIn || !t.site) return !1;
     const e = n(o);
-    return !!e && e === n(t.site) && String(o) === `${e}${g}`;
+    return !!e && e === n(t.site) && String(o) === `${e}${p}`;
   }, h = (o) => {
     if (!t || !t.vr || !t.signedIn) return !1;
     const e = n(o);
@@ -50,7 +50,7 @@ function $(r = "") {
       const a = n(e);
       if (!a || a !== e) return null;
       try {
-        const c = await o(`${a}${g}`, { method: "GET", credentials: "omit", referrerPolicy: "no-referrer", cache: "no-store", redirect: "error" });
+        const c = await o(`${a}${p}`, { method: "GET", credentials: "omit", referrerPolicy: "no-referrer", cache: "no-store", redirect: "error" });
         if (!c.ok) return null;
         const u = await c.text();
         return u.length <= 256 * 1024 ? JSON.parse(u) : null;
@@ -79,9 +79,9 @@ function $(r = "") {
     }
   };
 }
-const L = ["XMLHttpRequest", "EventSource", "WebSocket", "WebTransport"];
-function j(r) {
-  for (const t of L) {
+const b = ["XMLHttpRequest", "EventSource", "WebSocket", "WebTransport"];
+function H(r) {
+  for (const t of b) {
     if (!(t in r)) continue;
     const s = function() {
       throw new TypeError(`${t} isn't used by BitLogin's signer.`);
@@ -132,15 +132,15 @@ function U() {
 export {
   B as V,
   U as a,
-  V as b,
-  $ as c,
-  W as d,
-  _ as e,
+  I as b,
+  j as c,
+  V as d,
+  W as e,
   A as f,
   T as g,
   F as h,
   P as i,
   k,
-  j as r,
-  I as v
+  H as r,
+  $ as v
 };

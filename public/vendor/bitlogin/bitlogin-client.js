@@ -1,5 +1,5 @@
 import { v as O } from "./bitlogin-shared-DlPbKeeD.js";
-import { w as Y, x as N, y as H, l as Q, p as U, z as X, h as Z, d as ee, A as te, B as W, C as K, c as G, k as ne, U as F, D as re, E as ie } from "./bitlogin-shared-DIcD_-YU.js";
+import { w as Y, x as N, y as H, l as Q, p as U, z as X, h as Z, d as ee, A as te, B as W, C as K, c as G, k as ne, U as F, D as re, E as ie } from "./bitlogin-shared-BekQ06yv.js";
 class h extends Error {
   constructor(s) {
     super(`BitLogin refused to ${s}. The application may not be allowed to, or the user may have signed out.`), this.name = "BitLoginRefused";
@@ -25,6 +25,9 @@ function ue(o) {
       signedIn: r,
       ...r ? { pubkey: e.pubkey } : {},
       ...r && typeof e.name == "string" ? { name: e.name } : {},
+      ...r && typeof e.picture == "string" ? { picture: e.picture } : {},
+      ...r && typeof e.about == "string" ? { about: e.about } : {},
+      ...r && typeof e.banner == "string" ? { banner: e.banner } : {},
       ...r && typeof e.until == "number" ? { until: e.until } : {},
       ...t && !r ? { needsMore: !0 } : {},
       ...E !== void 0 ? { canAsk: E } : {},
