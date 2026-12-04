@@ -24,6 +24,7 @@
 // last here (`nswp:holding`, copied from the desk page, where real presses put it there).
 //
 //   npm run build && npm run trial -- trials/hall-door-reach.mjs
+//   HALL_SITE=live npm run trial -- trials/hall-door-reach.mjs        # the live portal's pages, read only
 import { existsSync, readFileSync } from "node:fs";
 import { dirname, extname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -35,8 +36,11 @@ const core = await import(`${NSWP}/packages/core/dist/index.js`);
 const PORTAL = "https://portal.bitblocks.network";
 const SIGN_IN = "https://bitlogin.network";
 const DIST = join(dirname(fileURLToPath(import.meta.url)), "..", "dist");
-if (!existsSync(join(DIST, "walk", "index.html"))) throw new Error("Build first: npm run build");
-const portal = servedFrom(DIST);
+// HALL_SITE=live: the live portal's own pages (GET and HEAD only) and the items' own file host, in place of this
+// checkout's build. The relays and BitLogin stay stand-ins, so nothing is sent to a real relay and no account is made.
+const LIVE_SITE = process.env.HALL_SITE === "live";
+if (!LIVE_SITE && !existsSync(join(DIST, "walk", "index.html"))) throw new Error("Build first: npm run build");
+const portal = LIVE_SITE ? null : servedFrom(DIST);
 /**
  * Beyond reach: straight out from the door, 3.6 m across the hall (it is 4 m wide), so nothing stands between them
  * and it. The other wall's doors are behind them, within reach but not pointed at.
@@ -123,6 +127,7 @@ async function open(name, { touch = false, xr = false, fps = false, holding = nu
     const url = new URL(route.request().url());
     if (url.protocol === "data:" || url.protocol === "blob:") return route.continue();
     if (url.origin === SIGN_IN) return route.fulfill({ status: 200, contentType: "text/html; charset=utf-8", body: url.pathname === "/signer/" ? signerPage : "<!doctype html><title>stand-in</title>" });
+    if (LIVE_SITE && url.origin === "https://grove.bitblocks.network") return route.request().method() === "GET" ? route.continue() : route.abort();
     if (url.origin === "https://grove.bitblocks.network" && url.pathname.startsWith("/items/")) {
       const on = join(NSWP, "sites", "items", "models", url.pathname.slice("/items/".length).replace(/[^0-9a-f.a-z]/g, ""));
       return existsSync(on) ? route.fulfill({ status: 200, contentType: TYPES[extname(on)] ?? "application/octet-stream", headers: { "access-control-allow-origin": "*" }, body: readFileSync(on) }) : route.fulfill({ status: 404, headers: { "access-control-allow-origin": "*" }, body: "" });
@@ -136,6 +141,7 @@ async function open(name, { touch = false, xr = false, fps = false, holding = nu
       airlock.push(url.href);
       return route.fulfill({ status: 204, body: "" });
     }
+    if (LIVE_SITE) return ["GET", "HEAD"].includes(route.request().method()) ? route.continue() : route.abort();
     return portal(route, url.pathname);
   });
   await ctx.addInitScript(({ portal, fps, holding }) => {
@@ -177,6 +183,15 @@ async function open(name, { touch = false, xr = false, fps = false, holding = nu
   /** Stand in front of the door, facing it: `m` metres out from it, then `along` metres along the hall. */
   s.standAt = async (m, along = 0) => {
     s.stood = [m, along];
+    // Once any walk a press began has ended: a press on a far door walks towards it, and moving them mid-walk would
+    // leave the walk going, on into reach.
+    let was = null;
+    for (let i = 0; i < 40; i++) {
+      const now = await ev(() => window.__bitportalTest.where());
+      if (was && Math.hypot(now[0] - was[0], now[1] - was[1]) < 0.01) break;
+      was = now;
+      await wait(250);
+    }
     // Where the door stands now: the hall stands its doors again as the visitor moves, so it is read each time.
     // Until the door stands still where they stand: a hall stands its doors again as the visitor moves.
     const doorNow = () => until(async () => (await ev(() => window.__bitportalTest.cyberspace().doorsAt)).find((x) => x.arm === s.door.arm && x.title === s.door.title) ?? null, 8000);
@@ -242,6 +257,15 @@ async function open(name, { touch = false, xr = false, fps = false, holding = nu
 
 /** The mouse over the door, then a press: quick, or held past 320 ms. */
 async function mousePress(s, held) {
+  // At the distance meant, just before the press: a walk an earlier press began can still be carrying them in.
+  for (let i = 0; i < 4; i++) {
+    const [hx, hz] = await s.ev(() => window.__bitportalTest.where());
+    s.pressedFrom = Math.round(Math.hypot(hx - s.door.x, hz - s.door.z) * 100) / 100;
+    const meant = Math.hypot(s.stood[0], s.stood[1]);
+    if (Math.abs(s.pressedFrom - meant) <= 0.15) break;
+    await s.wait(1500);
+    await s.standAt(...s.stood);
+  }
   // Once the hall has stood its doors again round where they now stand.
   const at = await s.findDoor();
   if (!at) return false;
@@ -317,7 +341,7 @@ try {
       await s.standAt(...FAR);
       const pressed = await mousePress(s, held);
       const o = await s.shut();
-      check(n(`from ${FAR_SAYS} m, a ${held ? "press held past 320 ms" : "quick click"} on the door doesn't open it`), pressed && !o.leaving && !o.airlock, { pressed, ...o });
+      check(n(`from ${FAR_SAYS} m, a ${held ? "press held past 320 ms" : "quick click"} on the door doesn't open it`), pressed && !o.leaving && !o.airlock, { pressed, from: s.pressedFrom, ...o });
     }
     // Within reach: lit; the quick click opens it with nothing in hand, and fires (never opens) with the blaster.
     const near = await s.standAt(NEAR);
