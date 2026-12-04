@@ -24,13 +24,13 @@ import { commonTopics } from "../shared/find.js";
 import { PAGE_DOORS, search, type Searched } from "../shared/cyberspace.js";
 import { FEED_SORTS, type FeedSort } from "../shared/feed.js";
 import { STRANGER_CHECKS_PAGE, STRANGER_CHECKS_VISIT } from "../shared/verify.js";
+// Where each arm's hall begins, and which arm a point is in: one with the place a visitor is said to be (cyberspace-place.ts).
+import { armAt, HALL_FROM, type Arm as PlaceArm } from "../shared/cyberspace-place.js";
 
 /** Where Cyberspace is, far from the room, so the two are never seen together. */
 export const ORIGIN = new THREE.Vector3(0, 0, 600);
 /** Half the crossing's width: where each hall begins. */
 const HALF = 2.6;
-/** Where each arm's hall begins, from the middle of the crossing: just past its lit ring. */
-const HALL_FROM = 3.6;
 const WAY_IN_END = 15;
 /** Where the visitor arrives: on the platform at the foot of the way in, facing the crossing. */
 const SPAWN = new THREE.Vector3(0, 0, 9);
@@ -53,7 +53,7 @@ const DIM = "#5a7a98";
 const INK = "#e8f6ff";
 
 /** The three arms, and the menu section that lists each one's standing doors. */
-type Arm = "search" | "feed" | "saved";
+type Arm = PlaceArm;
 const ARMS: Record<Arm, { section: string; color: string; at: [number, number]; turn: number }> = {
   // The search arm runs on beyond the panel (−z); the Feed to its right (+x); Saved Doors to its left (−x). A hall
   // runs along its own −Z, so each is turned to run down its arm.
@@ -533,7 +533,7 @@ export function createCyberspace(deps: CyberspaceDeps): Cyberspace {
       return [a, { yes: false, then, open }];
     }),
   ) as Record<Arm, { yes: boolean; then: Promise<void>; open: () => void }>;
-  const intoArm = (local: THREE.Vector3): Arm | null => (local.z < -HALL_FROM ? "search" : local.x > HALL_FROM ? "feed" : local.x < -HALL_FROM ? "saved" : null);
+  const intoArm = (local: THREE.Vector3): Arm | null => armAt(local.x, local.z);
   // One question per site, whichever hall asks it: a second hall wanting the same answer waits for the first.
   const asking = new Map<string, Promise<boolean>>();
   const ask = (entry: Entry): Promise<boolean> => {
