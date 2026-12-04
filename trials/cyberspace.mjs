@@ -153,6 +153,20 @@ try {
   const waitingLine = await until(async () => { const t = await shellText(); return /Worlds from people you don't follow are shown once/.test(t) ? t : null; }, 10000);
   check("walked in from the room with the block lists unread, the waiting line is said under Cyberspace's name", !!waitingLine && /Cyberspace: Worlds from people you don't follow/.test(waitingLine) && !/Your room: Worlds from people/.test(waitingLine), { line: waitingLine ? waitingLine.slice(Math.max(0, waitingLine.indexOf("Worlds from") - 40), waitingLine.indexOf("Worlds from") + 60) : null });
   listsOpen = true;
+  // The bar under the shell: Home first, as in every world (the kit's BAR_FIRST: the main place, Home, Join), which it
+  // can only be where the room's Home row has the kit's own id, `home`.
+  const barWords = await until(async () => {
+    const words = await page.evaluate(() => {
+      const out = [];
+      const walk = (root) => { for (const el of root.querySelectorAll("button")) { const r = el.getBoundingClientRect(); if (r.width > 0 && r.bottom > innerHeight - 140) out.push({ x: r.x, t: (el.textContent ?? "").replace(/\s+/g, " ").trim() }); } for (const el of root.querySelectorAll("*")) if (el.shadowRoot) walk(el.shadowRoot); };
+      walk(document.querySelector(".shell-menu") ?? document.body);
+      return out.sort((a, b) => a.x - b.x).map((b) => b.t);
+    });
+    return words.some((w) => /Home/.test(w)) ? words : null;
+  }, 10000);
+  const homeAt = barWords?.findIndex((w) => /Home/.test(w)) ?? -1;
+  const joinAt = barWords?.findIndex((w) => /Join/.test(w)) ?? -1;
+  check("in Cyberspace the bar's first key is Home, before Join", homeAt === 0 && (joinAt === -1 || joinAt > homeAt), barWords);
   const browsing = await until(async () => { const c = await cyber(); return c?.found > 0 ? c : null; }, 20000);
   seen["with nothing typed"] = browsing ? { found: browsing.found, shown: browsing.shown.length, pool: browsing.pool } : null;
   const standingSearch = await until(async () => { const c = await cyber(); return c?.halls?.search?.gates ? c : null; }, 10000);

@@ -38,7 +38,11 @@ describe("Cyberspace's own address", () => {
 
   it("offers Home: their own home where they have one, else the room", async () => {
     const room = await read("src/walk/main.ts");
-    expect(room).toContain('const hasOwnHome = () => controls.has("go-home");');
-    expect(room).toContain('controls.add({ id: "cyberspace-home", section: "travel", icon: "home", hotbar: true, label: "Home: your room", short: "Home", hidden: () => !cyber || hasOwnHome(), act: () => leaveCyber() });');
+    // One row, with the kit's own id `home`, so the bar puts it first (the kit's BAR_FIRST: the main place, Home, Join).
+    expect(room.match(/id: "home",/g)?.length).toBe(1);
+    expect(room).not.toMatch(/id: "(go-home|cyberspace-home)"/);
+    expect(room).toContain('label: () => (ownHome ? `Go home, to ${ownHome.title || new URL(ownHome.url).host}` : "Home: your room"),');
+    expect(room).toContain("hidden: () => !ownHome && !cyber,");
+    expect(room).toContain(": leaveCyber()),");
   });
 });

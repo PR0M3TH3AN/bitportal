@@ -779,10 +779,12 @@ async function start(): Promise<void> {
   );
   // Someone whose home is a world of their own keeps their doors here, and goes home from here. Nothing is asked
   // of them on the way: the Airlock looks at their home first, and brings them back here if it doesn't answer.
+  /** A home of their own, a world they chose, where they have one (`homeOf`): their Home row goes there. */
+  let ownHome: ReturnType<typeof homeOf> = null;
+  // Their own home, where they have one: one Home row (below, with Cyberspace's way back), whose id is the kit's `home`,
+  // so the bar puts it first, as every world's Home (the kit's BAR_FIRST: the main place, Home, Join).
   void readSignedIn().then((who) => {
-    const home = homeOf(loadHome(), who?.pubkey);
-    if (!home) return;
-    controls.add({ id: "go-home", section: "travel", icon: "home", hotbar: true, label: `Go home, to ${home.title || new URL(home.url).host}`, short: "Home", act: () => location.assign(buildWayUrl(new URL("/go/", location.origin).href, { immersive: renderer.xr.isPresenting, joined: travelling().joined, mic: travelling().mic, ...movingFlag(), settings: currentSettings() })) });
+    ownHome = homeOf(loadHome(), who?.pubkey);
   });
   try {
     // Said once, when they were meant to arrive at their home and didn't.
@@ -2600,8 +2602,17 @@ async function start(): Promise<void> {
   });
   // Home, from Cyberspace: the visitor's own home where they have one (the room's "Go home" row, by the Airlock's way
   // home); where they have none, the room. The page that keeps the screen hides its own Home on this page, so this is it.
-  const hasOwnHome = () => controls.has("go-home");
-  controls.add({ id: "cyberspace-home", section: "travel", icon: "home", hotbar: true, label: "Home: your room", short: "Home", hidden: () => !cyber || hasOwnHome(), act: () => leaveCyber() });
+  controls.add({
+    id: "home",
+    section: "travel",
+    icon: "home",
+    hotbar: true,
+    label: () => (ownHome ? `Go home, to ${ownHome.title || new URL(ownHome.url).host}` : "Home: your room"),
+    short: "Home",
+    // In the room it is there only for someone whose home is a world of their own: the room is home for everyone else.
+    hidden: () => !ownHome && !cyber,
+    act: () => (ownHome ? location.assign(buildWayUrl(new URL("/go/", location.origin).href, { immersive: renderer.xr.isPresenting, joined: travelling().joined, mic: travelling().mic, ...movingFlag(), settings: currentSettings() })) : leaveCyber()),
+  });
   hooks.cyberspace = () => (cyber ? { inside: true, ...cyber.state, halls: cyber.halls(), doorsAt: cyber.doorsAt() } : { inside: false });
   // For trials: what drawing a frame costs now (the kit's hall trial reads the same numbers).
   hooks.renderInfo = () => ({ calls: renderer.info.render.calls, triangles: renderer.info.render.triangles, geometries: renderer.info.memory.geometries, textures: renderer.info.memory.textures });
