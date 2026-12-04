@@ -1,18 +1,18 @@
 // Strangers' worlds in Cyberspace (design B, approved by the orchestrator, 2026-12-02; always on since the owner's word of
 // the same day, "black list based"): a stranger's site is
 // asked when the hall asks for that stranger's page, as the visitor walks near; only a stranger whose site vouches is
-// handed to the hall, its picture held; and the checks are bounded. In a real Chrome, a desk, a guest, real presses:
+// handed to the hall; and the checks are bounded. In a real Chrome, a desk, a guest, real presses:
 //   - on the way in (strangers' worlds are part of what is shown, the owner's word of 2026-12-02): the pool's one broad
 //     question is asked, and no stranger's site is asked anything while the visitor stands at the panel;
-//   - walking the search hall: the stranger whose site vouches (Garden Maze) stands, its picture held (nothing fetched of
-//     it); the one whose site doesn't (Neon Gardens) is never handed; the world for adults is never even asked about;
-//     only manifests are asked for, with no query string; the checks stop at the visit's cap, and the hall ends in the
-//     kit's own words, "That's all for now";
+//   - walking the search hall: the stranger whose site vouches (Garden Maze) stands, its picture shown as the visitor
+//     walks (asked for from where its announcement says); the one whose site doesn't (Neon Gardens) is never handed;
+//     the world for adults is never even asked about; strangers' sites are asked for their manifests only, with no
+//     query string; every stranger there is to show is checked (the pool's sixty unlisted; the one for adults is never among them),
+//     under the visit's cap, and the hall ends in the kit's own words, "That's all for now";
 //   - the room's suggested wall, afterwards: the stranger known to vouch stands there, and the room asks no site;
-//   - the lobby, on a fresh device with an old "Show worlds no list names" kept on: no site asked on load, and no
-//     stranger shown; a plain line counts them, "not checked yet"; each press of "Check their sites" asks 12 at most,
-//     manifests only; the one that vouches is shown, the rest aren't; the fourth press reaches the visit's 48 and the
-//     button gives way to a line saying so. The old switch is gone, and its kept value does nothing.
+//   - the lobby, on a fresh device with an old "Show worlds no list names" kept on: every stranger's site is asked as
+//     the page comes up, with no press (the owner, 2026-12-04, "Take your picks"); the one that vouches is shown, the
+//     rest aren't; the old switch is gone, and its kept value does nothing.
 //
 // A world on the operators' block list is trials/blocked-world.mjs's, with the real lists; here the stand-in relays give
 // those lists too, since strangers' worlds wait until they are read. The world for adults is left out by the same kind
@@ -158,19 +158,24 @@ try {
     await ev((z) => window.__bitportalTest.teleport(0, z), 600 - m);
     await page.waitForTimeout(120);
     const c = await cyber();
-    if (c?.capReached && c.halls?.search?.state === "done" && c.halls.search.says === "That's all for now") break;
+    if (c?.halls?.search?.state === "done" && c.halls.search.says === "That's all for now") break;
   }
   await page.waitForTimeout(1500);
   const c = await cyber();
   const doors = c?.doorsAt?.filter((d) => d.arm === "search") ?? [];
   const maze = doors.find((d) => d.title === "Garden Maze");
   seen["strangers"] = { asked: c?.strangersAsked, shown: c?.strangersShown, leftOut: c?.strangersLeftOut, capReached: c?.capReached, hall: c?.halls?.search, sitesAsked: sites.length };
-  check("the stranger whose site vouches stands in the hall, its picture held", !!c?.strangersShown?.includes("Garden Maze") && (!maze || maze.held === true), { shown: c?.strangersShown, maze });
-  check("nothing of its picture was fetched: held until the visitor asks", !sites.some((s) => s.href === "https://w7.example/pano.webp"), sites.filter((s) => s.href.includes("w7.")));
+  // Since the owner's word of 2026-12-04 ("Take your picks"): a stranger's world that is shown shows its picture as the
+  // visitor walks, fetched from where its announcement says (here its own site).
+  check("the stranger whose site vouches stands in the hall, its picture shown as they walk, not held", !!c?.strangersShown?.includes("Garden Maze") && (!maze || maze.held === false), { shown: c?.strangersShown, maze });
+  check("its picture was asked for, from where its announcement says", sites.some((s) => s.href === "https://w7.example/pano.webp"), sites.filter((s) => s.href.includes("w7.")));
   check("the stranger whose site doesn't vouch is never handed to the hall", !c?.strangersShown?.includes("Neon Gardens of the Deep") && !doors.some((d) => d.title === "Neon Gardens of the Deep") && sites.some((s) => s.href.startsWith("https://w8.example/")), { shown: c?.strangersShown, asked8: sites.some((s) => s.href.startsWith("https://w8.example/")) });
   check("the world for adults is never handed, and its site never asked at all", !c?.strangersShown?.includes(ADULT) && !sites.some((s) => s.href.startsWith("https://w9.example/")), sites.filter((s) => s.href.startsWith("https://w9.example/")));
-  check("only manifests are asked for: no query string, no referrer, no cookie", sites.length > 0 && sites.every((s) => new URL(s.href).pathname === "/.well-known/nswp.json" && new URL(s.href).search === "" && !s.referer && !s.cookie), sites.slice(0, 3));
-  check("the checks stop at the visit's cap of 48, and the hall ends: That's all for now", c?.capReached === true && c.strangersAsked === 48 && sites.length === 48 && c.halls?.search?.state === "done" && c.halls.search.says === "That's all for now", seen["strangers"]);
+  const manifests = sites.filter((s) => new URL(s.href).pathname === "/.well-known/nswp.json");
+  check("what is asked of strangers' sites is their manifests, and the pictures of those shown: no query string, no referrer, no cookie", sites.length > 0 && sites.every((s) => (new URL(s.href).pathname === "/.well-known/nswp.json" || s.href === "https://w7.example/pano.webp") && new URL(s.href).search === "" && !s.referer && !s.cookie), sites.slice(0, 3));
+  // Every stranger there is to show is checked: the pool's sixty unlisted worlds (the one for adults is left out before they are counted), far under
+  // the visit's cap (300, up from 48 on the owner's word), and the hall ends in the kit's own words.
+  check("every stranger's site in the hall is checked, under the visit's cap, and the hall ends: That's all for now", c?.capReached !== true && c?.strangersAsked === 60 && manifests.length === 60 && c.halls?.search?.state === "done" && c.halls.search.says === "That's all for now", seen["strangers"]);
 
   // ---- The room's suggested wall: Garden Maze is known to vouch now (kept a day), so it stands there; nothing is asked.
   const before = sites.length;
@@ -217,41 +222,16 @@ try {
   const lobbyErrors = [];
   lobby.on("pageerror", (e) => lobbyErrors.push(String(e).slice(0, 200)));
   await lobby.goto(`${PORTAL}/doors/`, { timeout: 120000 });
-  const lineText = () => lobby.locator("#strangers-unchecked").textContent({ timeout: 1000 }).catch(() => null);
-  const first = await until(async () => { const t = await lineText(); return t && /60 new worlds/.test(t) ? t : null; }, 30000);
-  await lobby.waitForTimeout(1500);
+  const lobbyManifests = () => lobbySites.filter((x) => new URL(x.href).pathname === "/.well-known/nswp.json");
   const shelfTitles = () => lobby.$$eval("section .doors li, section .doors a", (xs) => xs.map((x) => x.textContent ?? "")).then((xs) => xs.join(" | "));
-  check("the lobby counts strangers in a plain line, not checked yet, and asks no site on load", !!first && /from people you don't follow, not checked yet/.test(first) && lobbySites.length === 0, { first, asked: lobbySites.length, page: first ? null : ((await lobby.locator("#shelves").textContent().catch(() => "")) ?? "").slice(0, 500) });
-  check("no stranger is shown before their site is checked", !/Garden Maze|Neon Gardens|Quiet garden/.test(await shelfTitles()), (await shelfTitles()).slice(0, 300));
-  check("the old switch is gone, and its kept value shows nothing", (await lobby.$("#set-unlisted")) === null && (await lobby.$("#show-unlisted")) === null, null);
-  const pressCheck = async () => {
-    const b = await until(() => lobby.$("#check-strangers:not([disabled])"), 15000);
-    if (!b) return false;
-    await b.scrollIntoViewIfNeeded();
-    const box = await b.boundingBox();
-    await lobby.mouse.move(box.x + box.width / 2, box.y + box.height / 2, { steps: 3 });
-    await lobby.mouse.down();
-    await lobby.mouse.up();
-    return true;
-  };
-  await pressCheck();
-  await until(async () => ((await lobby.$("#strangers-checked")) ? true : null), 15000);
-  await lobby.waitForTimeout(500);
-  const afterOne = lobbySites.length;
+  // No press (the owner, 2026-12-04): the strangers' sites are asked as the page comes up, twelve at a time.
+  const allAsked = await until(() => (lobbyManifests().length >= 60 ? true : null), 60000);
+  await lobby.waitForTimeout(1500);
   const shown = await shelfTitles();
-  check("one press asks 12 sites at most", afterOne === 12, afterOne);
+  check("the lobby asks every stranger's site as it comes up, with no press: the 60 that may be shown", !!allAsked && lobbyManifests().length === 60 && (await lobby.$("#check-strangers")) === null, { asked: lobbyManifests().length });
   check("the stranger whose site vouches is shown; the one whose site doesn't isn't", /Garden Maze/.test(shown) && !/Neon Gardens/.test(shown), shown.slice(0, 300));
-  check("the line says what the check found", /Checked 12 sites: 1 vouches for its world and is shown/.test((await lobby.locator("#strangers-checked").textContent()) ?? ""), await lobby.locator("#strangers-checked").textContent());
-  for (let i = 0; i < 3; i++) {
-    const had = lobbySites.length;
-    await pressCheck();
-    await until(() => (lobbySites.length >= had + 12 ? true : null), 15000);
-    await lobby.waitForTimeout(500);
-  }
-  await lobby.waitForTimeout(1000);
-  const capped = await lineText();
-  check("the lobby stops at the visit's 48, and says so in place of the button", lobbySites.length === 48 && (await lobby.$("#check-strangers")) === null && /as many sites as are asked in one visit \(48\)/.test(capped ?? ""), { asked: lobbySites.length, capped });
-  check("the lobby asks manifests only: no query string, no referrer, no cookie", lobbySites.length > 0 && lobbySites.every((x) => new URL(x.href).pathname === "/.well-known/nswp.json" && new URL(x.href).search === "" && !x.referer && !x.cookie), lobbySites.slice(0, 3));
+  check("the old switch is gone, and its kept value does nothing", (await lobby.$("#set-unlisted")) === null && (await lobby.$("#show-unlisted")) === null, null);
+  check("the lobby asks manifests, and the pictures of strangers it shows: no query string, no referrer, no cookie", lobbySites.length > 0 && lobbySites.every((x) => (new URL(x.href).pathname === "/.well-known/nswp.json" || x.href === "https://w7.example/pano.webp") && new URL(x.href).search === "" && !x.referer && !x.cookie), lobbySites.slice(0, 3));
   check("the lobby never asks the site of the world for adults", !lobbySites.some((x) => x.href.startsWith("https://w9.example/")), null);
   check("no page errors in the lobby", lobbyErrors.length === 0, lobbyErrors);
   await ctx2.close();

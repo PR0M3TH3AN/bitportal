@@ -940,7 +940,7 @@ async function start(): Promise<void> {
   // fallback, so a door never goes blank while a picture loads or if it fails.
   const attachPreview = async (door: Door) => {
     // Both walls hold places someone chose: the curator, or the visitor.
-    const decision = decidePreview(door.entry.world, { chosen: true, asked: false, doorOpen: false });
+    const decision = decidePreview(door.entry.world, { asked: false });
     if (decision.show !== "now") return;
     const url = await loadPreview(decision);
     if (!url || !doors.includes(door)) return;
@@ -2485,9 +2485,11 @@ async function start(): Promise<void> {
     let picture: HallDoor["picture"];
     let pictureNow = false;
     if (preview?.type === "pano") {
-      const decision = decidePreview(entry.world, { chosen: !stranger, asked: false, doorOpen: false });
+      const decision = decidePreview(entry.world, { asked: false });
       picture = { url: decision.show === "now" ? decision.url : preview.url, sha256: preview.sha256 };
-      pictureNow = decision.show === "now" && !stranger;
+      // Shown as they come to it, a stranger's as anyone's (every stranger's world in a hall is one its site vouches
+      // for, on no block list and not for adults); one with a content warning waits for "See where it leads".
+      pictureNow = decision.show === "now";
     }
     const list = catalog.lists.find((l) => l.ids.includes(entry.id));
     const listedBy = list ? listEvents().get(list.id) : undefined;

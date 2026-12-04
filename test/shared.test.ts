@@ -262,7 +262,7 @@ describe("previews (spec §5.8)", () => {
   const pano = { url: "https://world.example.com/previews/a.webp", type: "pano" as const, sha256: sha };
   const flat = { url: "https://cdn.example.net/b.webp", type: "flat" as const, sha256: "b".repeat(64) };
   const world = { url: "https://world.example.com/", previews: [pano], modes: ["immersive-vr"], contentWarning: undefined as string | undefined };
-  const chosen = { chosen: true, asked: false, doorOpen: false, mirror: {} };
+  const chosen = { asked: false, mirror: {} };
 
   it("has nothing to show for a world without a preview", () => {
     expect(decidePreview({ ...world, previews: [] }, chosen).show).toBe("none");
@@ -271,24 +271,17 @@ describe("previews (spec §5.8)", () => {
     const d = decidePreview(world, { ...chosen, mirror: { [sha]: { file: `${sha}.webp`, mime: "image/webp", bytes: 1 } } });
     expect(d).toMatchObject({ show: "now", from: "mirror", url: `/previews/${sha}.webp` });
   });
-  it("never fetches from the world's own site while the door is closed", () => {
-    expect(decidePreview(world, chosen).show).toBe("on-open");
-    expect(decidePreview(world, { ...chosen, doorOpen: true })).toMatchObject({ show: "now", from: "origin" });
-  });
-  it("is stricter than the spec: other storage also waits for the door to open", () => {
+  // The owner, 2026-12-04 ("Take your picks", NSWP docs/plans/narrowed-for-privacy.md): every world shown has its
+  // picture shown as the visitor comes to it, from where its announcement says it is when BitPortal keeps no copy.
+  it("shows a picture BitPortal doesn't copy from where the announcement says it is, its own site or storage it names", () => {
+    expect(decidePreview(world, chosen)).toMatchObject({ show: "now", from: "origin", url: pano.url });
     const stored = { ...world, previews: [{ ...pano, url: "https://cdn.example.net/a.webp" }] };
-    expect(decidePreview(stored, chosen).show).toBe("on-open");
-    expect(decidePreview(stored, { ...chosen, doorOpen: true })).toMatchObject({ show: "now", from: "storage" });
+    expect(decidePreview(stored, chosen)).toMatchObject({ show: "now", from: "storage" });
   });
-  it("holds the preview of a world nobody chose until the visitor asks", () => {
-    const mirror = { [sha]: { file: `${sha}.webp`, mime: "image/webp", bytes: 1 } };
-    expect(decidePreview(world, { chosen: false, asked: false, doorOpen: true, mirror })).toMatchObject({ show: "ask", reason: "unreviewed" });
-    expect(decidePreview(world, { chosen: false, asked: true, doorOpen: true, mirror }).show).toBe("now");
-  });
-  it("holds the preview of a world with a content warning, even a chosen one", () => {
+  it("holds the preview of a world with a content warning until the visitor asks, and only that", () => {
     const warned = { ...world, contentWarning: "" };
     expect(decidePreview(warned, chosen)).toMatchObject({ show: "ask", reason: "content-warning" });
-    expect(decidePreview(warned, { ...chosen, asked: true, doorOpen: true }).show).toBe("now");
+    expect(decidePreview(warned, { ...chosen, asked: true }).show).toBe("now");
   });
   it("prefers a 360° picture for places and a screenshot for web pages", () => {
     expect(pickPreview({ previews: [flat, pano], modes: ["inline-3d"] })?.type).toBe("pano");

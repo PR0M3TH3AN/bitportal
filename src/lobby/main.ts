@@ -145,7 +145,10 @@ async function sortStrangers(): Promise<void> {
 }
 
 function rank(): Promise<void> {
-  return Promise.all([rankShelves(), sortStrangers()]).then(() => undefined);
+  return Promise.all([rankShelves(), sortStrangers()]).then(() => {
+    // Strangers' sites are asked as the page comes up, a batch at a time, with no press (the owner, 2026-12-04).
+    void checkAllStrangers();
+  });
 }
 
 function rankShelves(): Promise<void> {
@@ -191,15 +194,12 @@ function rankShelves(): Promise<void> {
 
 // ------------------------------------------------------------- drawing
 // -------------------------------------------------------------- previews
-/** Worlds whose preview the visitor asked to see, and doors they have opened, this visit. */
+/** Worlds whose preview the visitor asked to see this visit (a world with a content warning). */
 const askedPreview = new Set<string>();
-const openedDoors = new Set<string>();
 
 function previewFor(entry: Entry): PreviewDecision {
-  // Only the curator's own list counts as "chosen". A world that merely turned
-  // up on a relay shows a placeholder until the visitor asks (spec §5.8).
-  // A place the visitor saved is one they chose themselves.
-  return decidePreview(entry.world, { chosen: entry.rank !== null || isSaved(saved, entry.id), asked: askedPreview.has(entry.id), doorOpen: openedDoors.has(entry.id) });
+  // Every world shown has its picture shown (src/shared/preview.ts); one with a content warning waits until asked.
+  return decidePreview(entry.world, { asked: askedPreview.has(entry.id) });
 }
 
 function paintPreview(target: HTMLElement, url: string, type: string): void {
@@ -224,13 +224,10 @@ function showPreview(target: HTMLElement, entry: Entry): boolean {
 /** The preview at the top of a world's details: a picture you can drag to look around. */
 function detailPreview(entry: Entry, onChange: () => void): HTMLElement | null {
   const d = previewFor(entry);
-  if (d.show === "none" || d.show === "on-open") return null;
+  if (d.show === "none") return null;
   const wrap = el("div", { class: "detail-preview-wrap" });
   if (d.show === "ask") {
-    const why =
-      d.reason === "content-warning"
-        ? "This world carries a content warning, so its preview stays hidden until you ask."
-        : "Nobody you've chosen has reviewed this world, so its preview stays hidden until you ask.";
+    const why = "This world carries a content warning, so its preview stays hidden until you ask.";
     const show = el("button", { class: "button", type: "button" }, "Show preview");
     show.addEventListener("click", () => {
       askedPreview.add(entry.id);
@@ -370,15 +367,29 @@ async function checkStrangers(first: readonly Entry[] = []): Promise<void> {
   draw();
 }
 
-/** The line counting strangers' worlds not checked yet, and the button that checks them. */
+/**
+ * Every stranger's site not checked yet, a batch at a time (STRANGER_CHECKS_PAGE at once, for speed), until none is
+ * left or the visit's STRANGER_CHECKS_VISIT is reached: asked as the page comes up, with no press (the owner,
+ * 2026-12-04, "Take your picks"). Each check asks the site for its manifest, with no cookies and no referrer.
+ */
+let checkingAll = false;
+async function checkAllStrangers(): Promise<void> {
+  if (checkingAll) return;
+  checkingAll = true;
+  try {
+    while (!checking && strangersUnchecked().length > 0 && askedStrangers.size < STRANGER_CHECKS_VISIT) await checkStrangers();
+  } finally {
+    checkingAll = false;
+  }
+}
+
+/** The line counting strangers' worlds not checked yet: being checked, or past the visit's checks. */
 function uncheckedLine(n: number, first: readonly Entry[] = [], what = `${count(n, "new world", "new worlds")} from people you don't follow, not checked yet.`): HTMLElement {
   const line = el("p", { class: "shelf-actions small", id: "strangers-unchecked", role: "status" }, what, " ");
   if (askedStrangers.size >= STRANGER_CHECKS_VISIT) line.append(`That's as many sites as are asked in one visit (${STRANGER_CHECKS_VISIT}). Come back later for more.`);
   else {
-    const check = el("button", { class: "button", type: "button", id: "check-strangers" }, checking ? "Checking…" : "Check their sites");
-    check.disabled = checking;
-    check.addEventListener("click", () => void checkStrangers(first));
-    line.append(check);
+    line.append(checking ? "Checking their sites…" : "Their sites are being checked.");
+    void (first.length ? checkStrangers(first) : checkAllStrangers());
   }
   return line;
 }
@@ -721,9 +732,6 @@ function openDetail(entry: Entry, why: string): void {
   const where = onLists.length ? ` On ${onLists.length === 1 ? "the list" : "the lists"} ${onLists.join(", ")}.` : isSaved(saved, entry.id) ? "" : catalog.policy.allowListOnly ? " It is not on this site's list." : " It is on none of your lists.";
   const provenance = el("p", { class: "provenance" }, entry.curatorListing ? `This description was written by the curator of ${entry.listedBy ?? "a list you follow"}. The site hasn't announced itself.` : announced + where);
 
-  // Opening a door is the visitor's interest in this world: from here its own
-  // site may be contacted, for verification and for a preview only it holds.
-  openedDoors.add(entry.id);
   const parts: (HTMLElement | null)[] = [
     detailPreview(entry, draw),
     el("p", { class: "detail-host" }, el("span", { class: "host-prefix" }, host.prefix), host.domain),

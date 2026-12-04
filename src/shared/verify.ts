@@ -65,16 +65,17 @@ export async function verifyWorld(id: string, world: World, fetchImpl?: typeof f
 export const quietFetch: typeof fetch = (url, init) => fetch(url, { ...init, credentials: "omit", referrerPolicy: "no-referrer" });
 
 /**
- * The most strangers' sites newly asked at once: a page of Cyberspace's hall, or one press of the lobby's "Check their
- * sites". A page's worth of doors, so one step asks no more sites than it can show.
+ * The most strangers' sites newly asked at once: a page of Cyberspace's hall, or one batch of the lobby's checks. A
+ * page's worth of doors, for speed: one step asks no more sites than it can show.
  */
 export const STRANGER_CHECKS_PAGE = 12;
 /**
- * The most strangers' sites newly asked in one visit to a page: four presses or pages' worth. Walking on through
- * strangers who don't vouch never becomes a sweep of every site in the pool, and a page left open sends no stream of
- * requests to strangers' sites.
+ * The most strangers' sites newly asked in one visit to a page (the owner, 2026-12-04, "Take your picks": a few hundred,
+ * up from 48). Each is one small request for a site's manifest. Today the pool's limits on worlds no list names (three
+ * a key, sixty in all: UNLISTED_LIMITS, against spam) mean at most sixty are ever there to ask, so every one is checked;
+ * this holds a page left open from becoming a stream of requests if those limits are ever raised.
  */
-export const STRANGER_CHECKS_VISIT = 48;
+export const STRANGER_CHECKS_VISIT = 300;
 
 /** Whether a stranger's world may be shown: its site vouches, and doesn't ask not to be listed. Null where it hasn't been asked in the last day. */
 export function vouchedNow(id: string, createdAt: number): boolean | null {
