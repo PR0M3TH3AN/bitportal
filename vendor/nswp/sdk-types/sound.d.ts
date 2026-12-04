@@ -1,3 +1,4 @@
+import { type RoomBus } from "./room-echo.js";
 import { type SoundPlace, type Cue, type Song, type SoundLevels, type SoundTheme, type JukeHow } from "./sound-store.js";
 import type { Controls } from "./ui/model.js";
 export { CUES, type Cue, type JukeHow, type Song, type SoundLevels, type SoundPlace, type SoundTheme } from "./sound-store.js";
@@ -22,6 +23,11 @@ export interface SoundsOptions {
         songs?: string;
         how?: string;
     };
+    /**
+     * What the place sounds like as a room: `acoustics` from its world.json (core `cleanAcoustics`). With a reverb, the
+     * place's cues and music, and the voices given to `room.input`, are heard with its echo. Left out, a dry room.
+     */
+    acoustics?: unknown;
 }
 export interface Jukebox {
     /** The visitor's songs, in the order they were added. */
@@ -71,6 +77,14 @@ export interface Sounds {
     /** They walked into something. */
     bump(): void;
     /**
+     * Someone else took a step, heard from where they are (`from`): quieter and duller the further off, to their side,
+     * at the visitor's effects volume, and silent where the world silenced its steps. Not spaced with the visitor's own
+     * steps: whoever calls it keeps each person's own pace (presence.ts does, for the nearest few walking).
+     */
+    stepFrom(from: SoundPlace): void;
+    /** How many of other people's steps have been heard (`stepFrom`). For tests. */
+    readonly stepsFrom: number;
+    /**
      * They jumped: two footsteps back to back, a little louder than a step (`JUMP_STEPS`). The world's own `step`
      * sound where it named one, silent where it silenced it, and at the visitor's own volume for effects.
      */
@@ -85,8 +99,16 @@ export interface Sounds {
      * Only the place's own music: the hum, and music shared by people nearby, are left as they are.
      */
     stepBack(on: boolean): void;
-    /** Whether the place's music is stepped back for music playing elsewhere. For tests. */
+    /**
+     * Step the place's music back to a tenth for a reason of your own (a performance, a speech, a film on a panel), and
+     * have it back by calling what this returns. Held by reason and counted: the music comes up again only when every
+     * holder has let go, `stepBack(true)` included, so two never undo each other. Letting go twice does nothing.
+     */
+    holdBack(reason: string): () => void;
+    /** Whether the place's music is stepped back, by anyone. For tests. */
     readonly steppedBack: boolean;
+    /** Why the place's music is stepped back, one entry for each holder now (`stepBack` is "music elsewhere"). For tests. */
+    readonly heldBackBy: string[];
     /** Be told when a volume or the jukebox changed. Called once at the start. */
     onChange(fn: (levels: SoundLevels) => void): () => void;
     /** What the place's music is: the world's own, the kit's recorded default, the one made in the browser, or none. */
@@ -103,6 +125,23 @@ export interface Sounds {
     nextPiece(): boolean;
     /** Whether this place has a hum to hear. */
     readonly hasHum: boolean;
+    /**
+     * The room the place is heard in (room-echo.ts): its cues and music go through it, and so may the voices of the
+     * people in it (`input`, where the world has an echo). Its output passes the one limiter.
+     */
+    readonly room: RoomBus;
+    /** The place sounds like this now: `acoustics` as a world.json says it. A nave and a crypt may each say their own. */
+    setAcoustics(acoustics: unknown): void;
+    /** The sound context everything here is made in: a world's own nodes must be made in it to join. */
+    readonly context: BaseAudioContext;
+    /**
+     * Where a world's own sound goes in, to be heard as the place's (a choir of its own singers, each through its own
+     * panner; a machine's hum): it rings with the room's echo and passes the one limiter, as the kit's own sounds do.
+     * "music" is heard at the visitor's music volume, and steps back while their own music plays, as the place's music
+     * does; "effects" at their effects volume. "All sound off" silences both. Connect nodes made in `context` to it;
+     * never to the context's own destination, where nothing of the visitor's rules them.
+     */
+    input(layer: "music" | "effects"): AudioNode;
     /** How loud everything going out is right now, from 0. For tests. */
     loudness(): number;
     /**
@@ -145,6 +184,11 @@ export interface SoundControlsOptions {
      * a world, is told by the world. "The room's hum" is shown where this says so. Left out, this page's own sounds say.
      */
     hasHum?: () => boolean;
+    /**
+     * Whether the place has an echo, where that isn't this page's own to know: a client's page drawing the menu above a
+     * world is told by the world (`state.echo`). "Room echo" is shown where this says so. Left out, this page's own room says.
+     */
+    hasEcho?: () => boolean;
     /**
      * A cue that is not to be played here just now. For a world whose client has the menu: the client's page makes
      * the menu's own sounds (a press, the menu coming and going, words for a moment), so the world doesn't make them

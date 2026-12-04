@@ -117,6 +117,14 @@ export declare function save(data: string, slot?: string): void;
 export declare function load(slot?: string): void;
 /** What happened since the engine last asked, as a JSON list, oldest first. Ask every frame. */
 export declare function events(): string;
+/**
+ * What the place sounds like as a room (core `acoustics.ts`). With `acoustics` (JSON, as a world.json says it, or
+ * "null" for a dry room), it changes, as a world drawn in Three.js does with `kit.acoustics`: a nave, then a crypt.
+ * Returns the room's echo now, as JSON (`{ "reverb": { decay, wet, predelay, tone, way } }` or `{ "reverb": null }`).
+ * The kit's own sounds and the people's voices ring with it. An engine that plays sound of its own through its own
+ * audio (Godot does) can't join this page's room: it gives its own reverb these numbers, so the two rooms agree.
+ */
+export declare function acoustics(options?: string): string;
 /** Play one of the kit's cues by name (`kit().cues`): the world's own sound for it, or the default. */
 export declare function play(cue: string): void;
 /** The visitor jumped: the kit's own sound for it, as in every world (two footsteps back to back, a little louder). */

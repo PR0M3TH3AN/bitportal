@@ -4,7 +4,7 @@ import {
   SHEET_LOOK,
   alpha,
   lengths
-} from "./shared-6OQOMSFG.js";
+} from "./shared-FSPWXQSL.js";
 import {
   SUMMON_KEY,
   addViewCover,
@@ -15,7 +15,7 @@ import {
   rgb,
   sayStays,
   viewCovers
-} from "./shared-BDXOA3FJ.js";
+} from "./shared-N74E7WWG.js";
 import {
   escapeDoes,
   escapeHeld,
