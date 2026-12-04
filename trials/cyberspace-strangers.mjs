@@ -285,11 +285,11 @@ try {
   const shelfTitles = () => lobby.$$eval("section .doors li, section .doors a", (xs) => xs.map((x) => x.textContent ?? "")).then((xs) => xs.join(" | "));
   // No press (the owner, 2026-12-04): the strangers' sites are asked as the page comes up, twelve at a time.
   const lobbyAt = Date.now();
-  const allAsked = await until(() => (lobbyManifests().length >= 198 ? true : null), 180000);
+  const allAsked = await until(() => (lobbyManifests().length >= 299 ? true : null), 180000);
   seen["the lobby, a full pool"] = { manifests: lobbyManifests().length, seconds: Math.round((Date.now() - lobbyAt) / 1000) };
   await lobby.waitForTimeout(1500);
   const shown = await shelfTitles();
-  check("the lobby asks every stranger's site as it comes up, with no press: all it reads (the lobby reads 200 announcements), less the world for adults and the one at a private address, which are never asked", !!allAsked && lobbyManifests().length === 198 && (await lobby.$("#check-strangers")) === null, { asked: lobbyManifests().length });
+  check("the lobby asks every stranger's site as it comes up, with no press: the pool's 300, less the one at a private address, which is never asked", !!allAsked && lobbyManifests().length === 299 && (await lobby.$("#check-strangers")) === null, { asked: lobbyManifests().length });
   check("the stranger whose site vouches is shown; the one whose site doesn't isn't", /Garden Maze/.test(shown) && !/Neon Gardens/.test(shown), shown.slice(0, 300));
   check("the old switch is gone, and its kept value does nothing", (await lobby.$("#set-unlisted")) === null && (await lobby.$("#show-unlisted")) === null, null);
   check("the lobby asks manifests, and the pictures of strangers it shows: no query string, no referrer, no cookie", lobbySites.length > 0 && lobbySites.every((x) => (new URL(x.href).pathname === "/.well-known/nswp.json" || x.href === "https://w7.example/pano.webp" || x.href === "https://w10.example/pano.webp") && new URL(x.href).search === "" && !x.referer && !x.cookie), lobbySites.slice(0, 3));
