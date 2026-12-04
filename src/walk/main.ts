@@ -71,6 +71,8 @@ import { rankFeed, type FeedSort } from "../shared/feed.js";
 import { accessFor, accessQueries, denyRead, denyUnread, itemsRefused, keepAccess, listRelays, loadKeptAccess, strangersThrough, throughAccess, type AccessSnapshot } from "../shared/access.js";
 /** Said entering Cyberspace while the operators' block lists are unread, and once if no relay ever gives the operators' block lists this visit. */
 const LISTS_WAITING_WORDS = "Worlds from people you don't follow are shown once this copy's block list is read. Your saved doors and the starter set are here now.";
+/** Once the operators' lists are read, how often the room reads them again during a visit, in seconds. */
+const LISTS_REFRESH_S = 300;
 const LISTS_UNREAD_WORDS = "This copy's block list couldn't be read from any relay, so worlds from people you don't follow aren't shown. The starter set and your saved doors are here as always.";
 import { loadTastes } from "../shared/tastes.js";
 import { loadPool, POOL_FILTER, poolStale, search as searchWorlds, storePool, tidyPool } from "../shared/cyberspace.js";
@@ -813,24 +815,48 @@ async function start(): Promise<void> {
     (await Promise.all(accessQueries().map((f) => queryRelays(listRelays(settings.relays), f as Parameters<typeof queryRelays>[1], 4000).then((r) => r.events).catch(() => [])))).flat();
   state.listsUnread = denyUnread(roomAccess()).map((l) => l.d.split(":")[2]);
   /**
-   * Asked again until every deny list is read: after 5, 10, 20, 40 seconds, then each minute, ten times in all. When
-   * what the lists say changes, the walls, and Cyberspace's halls if they are in it, are made again. If no relay ever
-   * gives them, strangers' worlds stay held, and the visitor is told so once; the starter set and their saved doors
-   * are shown as always.
+   * The operators' lists, for the whole visit: until every deny list is read, asked again after 5, 10, 20 and 40 seconds
+   * and then each minute; once read, again every five minutes, so a block made during a visit takes hold without a
+   * reload. Reading them and making the walls and halls again through them are each tried on their own: a failure of
+   * either is said in the console by name and tried again at the next round. If they are still unread after ten
+   * rounds, the visitor is told once that strangers' worlds aren't shown; the starter set and their saved doors are.
    */
-  const readListsUntilRead = async () => {
-    const waits = [5, 10, 20, 40, 60, 60, 60, 60, 60, 60];
-    for (const wait of waits) {
-      state.listsUnread = denyUnread(roomAccess()).map((l) => l.d.split(":")[2]);
-      if (denyRead(roomAccess())) return;
-      await new Promise((done) => setTimeout(done, wait * 1000));
-      const before = roomAccess().hash;
+  let refilterOwed = false;
+  const readListsOnce = async (): Promise<void> => {
+    const before = roomAccess().hash;
+    try {
       accessEvents = keepAccess(await askLists());
       refusedItems = itemsRefused(roomAccess());
-      if (roomAccess().hash !== before) await listsChanged();
+    } catch (e) {
+      console.warn("BitPortal: reading the operators' block lists failed; asked again at the next round", e);
+      return;
+    } finally {
+      state.listsUnread = denyUnread(roomAccess()).map((l) => l.d.split(":")[2]);
     }
-    state.listsUnread = denyUnread(roomAccess()).map((l) => l.d.split(":")[2]);
-    if (!denyRead(roomAccess())) say(LISTS_UNREAD_WORDS);
+    if (roomAccess().hash === before && !refilterOwed) return;
+    try {
+      await listsChanged();
+      refilterOwed = false;
+    } catch (e) {
+      refilterOwed = true;
+      console.warn("BitPortal: showing the walls and halls again through the operators' lists failed; tried again at the next round", e);
+    }
+  };
+  const readListsUntilRead = async () => {
+    const unreadWaits = [5, 10, 20, 40];
+    let round = 0;
+    let told = false;
+    for (;;) {
+      const read = denyRead(roomAccess()) && !refilterOwed;
+      const wait = read ? LISTS_REFRESH_S : (unreadWaits[round] ?? 60);
+      await new Promise((done) => setTimeout(done, wait * 1000));
+      round = read ? 0 : round + 1;
+      await readListsOnce();
+      if (!told && round >= 10 && !denyRead(roomAccess())) {
+        told = true;
+        say(LISTS_UNREAD_WORDS);
+      }
+    }
   };
   /** The lists said something new: everything that shows worlds is made again through them. */
   let listsChanged = async (): Promise<void> => {};
@@ -2823,6 +2849,7 @@ async function start(): Promise<void> {
     // Kept for the next visit (`bitportal:access`): a blocked world doesn't come back while relays are slow.
     accessEvents = keepAccess(lists);
     refusedItems = itemsRefused(roomAccess());
+    state.listsUnread = denyUnread(roomAccess()).map((l) => l.d.split(":")[2]);
     const fresherLists = refreshFollowed(followed, res.events);
     if (fresherLists !== followed) {
       followed = fresherLists;
@@ -2850,8 +2877,9 @@ async function start(): Promise<void> {
       }
     }
     state.relays = Object.values(res.relays).filter((x) => x === "eose").length;
-  } catch {
-    /* the bundled set stands */
+  } catch (e) {
+    // The bundled set stands; the operators' lists are read, and the walls made again through them, on their own below.
+    console.warn("BitPortal: reading newer announcements from relays failed; the bundled set stands", e);
   }
   // Until the operators' block lists are read, strangers' worlds are held (src/shared/access-lists.ts, `denyRead`):
   // asked again, a little less often each time, and everything that shows worlds is made again once they are.
