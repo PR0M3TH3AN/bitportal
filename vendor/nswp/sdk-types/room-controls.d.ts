@@ -135,7 +135,10 @@ export declare function addRoomControls(controls: Controls, presence: Presence, 
 /** How a visitor came into this page still among people: from the world before (`there`), or a refresh of this one. */
 export interface Carried {
     from: "there" | "refresh";
-    /** Their microphone is opened here at once: only on a refresh of this page, as this page kept it. */
+    /**
+     * Their microphone is opened here at once: on a refresh of this page, as this page kept it; or arriving from
+     * another world where their own client's word said it was on there (`clientRoomWord`).
+     */
     mic: boolean;
     /** Their microphone is offered here, one press away (Mic, beside Leave), and not opened. */
     offerMic?: boolean;

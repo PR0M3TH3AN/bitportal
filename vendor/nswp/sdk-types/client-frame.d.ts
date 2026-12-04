@@ -50,6 +50,48 @@ export declare const copiedRefused: (copy: string, inFrame?: boolean) => string;
  * (docs/plans/the-clients-menu-handed-over.md). Outside a frame it always may.
  */
 export declare const mayShareScreen: (inFrame?: boolean) => boolean | null;
+/**
+ * How long a world waits for its client's first word before going on without it, in milliseconds: a client answers
+ * a world's `here` at once, so this is the longest a busy machine takes to carry it. What waits is only what the word
+ * decides (the microphone's carry, the look): the world draws and the visitor moves meanwhile, and a word that comes
+ * later still counts where it can.
+ */
+export declare const CLIENT_WORD_MS = 1500;
+/** What a client's first `has` says of how the visitor is seen: `said` false where it said nothing of it. */
+export interface ClientLookWord {
+    said: boolean;
+    look: string | null;
+    avatar: string | null;
+}
+/**
+ * Told by the page's menu (menu-above.ts) that the client said it has the menu, with its word about the room. Only the
+ * first is kept, with the page above's origin as the browser gave it: a client says its own record once, as it brings
+ * a visitor in.
+ */
+export declare function heardClientHas(room: {
+    joined: true;
+    mic: true;
+} | null | undefined, origin?: string, seen?: {
+    look?: string | null;
+    avatar?: string | null;
+}): void;
+/**
+ * Be told once the client's first word has come (or at once, if it has), with what it said of the look and the origin
+ * it came from: a world takes it only from a client it names (index.ts, `namedHere`). Returns how to stop.
+ */
+export declare function onClientHas(fn: (look: ClientLookWord, origin: string) => void): () => void;
+/**
+ * The client's word about the room this visitor came from: `{ joined, mic }` where the page above said, in its first
+ * word, that their microphone was on there, and `named` takes its origin (a world believes it only from a client it
+ * names itself: index.ts, `namedHere`; never from an arrival, which a link writes). Null where it said nothing, isn't
+ * named, or hasn't spoken within `waitMs`. Null at once outside a frame.
+ */
+export declare function clientRoomWord(named: (origin: string) => boolean, waitMs?: number): Promise<{
+    joined: true;
+    mic: true;
+} | null>;
+/** For tests: forget the client's first word and its origin. */
+export declare function forgetClientWord(): void;
 /** The address of the page this one is shown inside, where the browser says; "" where it doesn't, or outside a frame. */
 export declare const framedBy: () => string;
 /**

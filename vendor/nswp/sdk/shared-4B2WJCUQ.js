@@ -10,16 +10,19 @@ import {
 } from "./shared-BH2M6AY3.js";
 import {
   resumeFullscreen
-} from "./shared-QHWIV3HN.js";
+} from "./shared-5W2KFPJE.js";
 import {
+  CLIENT_WORD_MS,
   arriveAs,
   arriveWith,
   arrivedSettings,
   copiedRefused,
   currentForm,
   currentSettings,
+  framed,
+  onClientHas,
   reportSettings
-} from "./shared-ORHL62UP.js";
+} from "./shared-LHMUA4YT.js";
 
 // packages/sdk/src/index.ts
 import {
@@ -2896,10 +2899,17 @@ var RoomSession = class {
             this.redraw(peer);
           }
         } else if (e.data.startsWith("look:")) {
-          const said = decodeLook(e.data.slice(5));
-          if (said.ok) {
-            peer.said = said.value;
-            this.redraw(peer);
+          if (e.data === "look:") {
+            if (peer.said) {
+              delete peer.said;
+              this.redraw(peer);
+            }
+          } else {
+            const said = decodeLook(e.data.slice(5));
+            if (said.ok) {
+              peer.said = said.value;
+              this.redraw(peer);
+            }
           }
         } else if (e.data.startsWith("id:")) this.checkPass(peer, e.data.slice(3));
         else if (e.data.startsWith("device:")) this.takeGrant(peer, e.data.slice(7));
@@ -3406,6 +3416,25 @@ var RoomSession = class {
     say();
   }
   /**
+   * Say how this visitor looks now, or null for plain (protocol/05-looks.md, "Your look goes with you"): where their
+   * client's word came after they had joined. Said a few times, and to anyone who comes in later. A page from before
+   * this kit ignores a plain one, and keeps the look it had until they join again.
+   */
+  setLook(look) {
+    const mine = look ? decodeLook(look) : null;
+    const next = mine?.ok ? look : null;
+    if (next === this.look) return;
+    this.look = next;
+    this.self.look = seenLook(this.self, mine?.ok ? mine.value : void 0);
+    let left = 3;
+    const say = () => {
+      if (this.closed || this.look !== next) return;
+      this.tellAll(`look:${next ?? ""}`);
+      if (--left > 0) setTimeout(say, 700);
+    };
+    say();
+  }
+  /**
    * Say this visitor's size, or null for none (docs/plans/docent-figure.md, phase 2): their standing eye height, their
    * reach and whether they are seated, and nothing else. Said a few times, and to anyone who comes in later.
    */
@@ -3765,6 +3794,48 @@ var SIGNER_KEY = "nswp:signer";
 var MAIN_KEY = "nswp:main-place";
 var LOOK_KEY = "nswp:look";
 var AVATAR_KEY = "nswp:avatar";
+var lookWatchers = /* @__PURE__ */ new Set();
+function seenAs(look, avatar) {
+  let was = null;
+  let wasAvatar = null;
+  try {
+    was = session()?.getItem(LOOK_KEY) ?? null;
+    wasAvatar = session()?.getItem(AVATAR_KEY) ?? null;
+    if (look) session()?.setItem(LOOK_KEY, look);
+    else session()?.removeItem(LOOK_KEY);
+    if (look && avatar) session()?.setItem(AVATAR_KEY, avatar);
+    else session()?.removeItem(AVATAR_KEY);
+  } catch {
+  }
+  if (was === (look || null) && wasAvatar === (look && avatar ? avatar : null)) return;
+  for (const fn of [...lookWatchers]) {
+    try {
+      fn();
+    } catch (err) {
+      console.error("nswp-sdk look watcher failed", err);
+    }
+  }
+}
+function waitForClientLook(held) {
+  let decided = false;
+  const late = held ? setTimeout(() => {
+    if (decided) return;
+    decided = true;
+    seenAs(held.look, held.avatar);
+  }, CLIENT_WORD_MS) : void 0;
+  onClientHas((word, origin) => {
+    if (word.said && namedHere(origin)) {
+      decided = true;
+      clearTimeout(late);
+      return seenAs(word.look, word.avatar);
+    }
+    if (!decided && held) {
+      decided = true;
+      clearTimeout(late);
+      seenAs(held.look, held.avatar);
+    }
+  });
+}
 var PASS_KEY = "nswp:pass";
 var HOME_KEY = "nswp:at-home";
 var defaultAirlock;
@@ -3813,6 +3884,7 @@ var arrival = {
     if (!raw) {
       cached = { context: null, warnings: [] };
       arriveAs(void 0);
+      if (framed()) waitForClientLook(null);
       return cached;
     }
     history.replaceState(history.state, "", `${location.pathname}${location.search}${stripArrivalParam(location.hash)}`);
@@ -3841,12 +3913,11 @@ var arrival = {
       } catch {
       }
     }
+    const viaAirlock = cached.context?.airlock ? { look: cached.context.look, avatar: cached.context.avatar } : null;
+    if (framed()) waitForClientLook(viaAirlock);
+    else if (viaAirlock) seenAs(viaAirlock.look, viaAirlock.avatar);
     if (cached.context) {
       try {
-        if (cached.context.look) session()?.setItem(LOOK_KEY, cached.context.look);
-        else session()?.removeItem(LOOK_KEY);
-        if (cached.context.avatar) session()?.setItem(AVATAR_KEY, cached.context.avatar);
-        else session()?.removeItem(AVATAR_KEY);
         const { pass, sessionKey, device } = cached.context;
         if (pass && sessionKey && verifyRoomPass2(pass, { origin: location.origin, ...device ? { device } : {} }).ok) session()?.setItem(PASS_KEY, JSON.stringify({ pass, sessionKey, ...device ? { device } : {} }));
         else session()?.removeItem(PASS_KEY);
@@ -3866,6 +3937,15 @@ var arrival = {
     } catch {
       return void 0;
     }
+  },
+  /**
+   * Be told when how this visitor is seen changes after the page came up (`look`, `avatar`): their client's first word,
+   * under a client, said after the page had begun (protocol/05-looks.md, "Your look goes with you"). Returns how to
+   * stop. Whoever draws them, or told a room how they look, says it again.
+   */
+  onLook(fn) {
+    lookWatchers.add(fn);
+    return () => void lookWatchers.delete(fn);
   },
   /**
    * Their look note (kind 37301), as the arrival named it (an `naddr`), where they came as themselves with one: it

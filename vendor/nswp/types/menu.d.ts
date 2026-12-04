@@ -358,12 +358,32 @@ export interface MenuCovers {
         height: number;
     };
 }
+/**
+ * A client's own word, in its first `has` to a world it brought a visitor to, that they were in the open room where
+ * they came from with their microphone on (protocol/02-doors.md, "Staying joined"): from the client's own record of
+ * what that place reported, never from a link. A world believes it only from a client it names itself (its default
+ * Airlock's site, its signer's, its listed clients), and only beside an arrival that says `joined`; then it opens the
+ * microphone without a press.
+ */
+export interface MenuRoomWord {
+    joined: true;
+    mic: true;
+}
 /** What a client may say to a world. */
 export type MenuWordDown = {
     what: "has";
     has: true;
     v: number;
     settings: MenuSettings;
+    room?: MenuRoomWord;
+    /**
+     * How the visitor is seen here, from their own client, in its first word (protocol/05-looks.md, "Your look goes
+     * with you"): their look in its inline form (spec §4.2), or null where they chose to be seen plain. Absent where the
+     * client said nothing of it, which changes nothing: an older client says nothing.
+     */
+    look?: string | null;
+    /** Their look note (kind 37301) as an naddr, beside the look: null where plain, absent where nothing was said. */
+    avatar?: string | null;
 } | {
     what: "has";
     has: false;
