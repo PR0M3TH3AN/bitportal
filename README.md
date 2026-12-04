@@ -963,8 +963,17 @@ room joined and the microphone on as the visitor left (`src/shared/room-record.t
 kept two minutes, for one arrival). A link's "microphone on" alone is anyone's to
 write, so it carries nothing; without the record (the page around worlds
 switched off, or the microphone off) the next world offers the microphone in
-one press. Today that opens it unpressed in BitPortal's own room; telling
-another world needs the kit's word for it, still to come. A private room doesn't travel.
+one press. With the record, the page around worlds tells the next world in its
+first word (kit 0.130.0), and a world that names this site as its client opens
+the microphone unpressed; BitPortal's own room does the same. Someone else's
+world isn't told it yet: its frame isn't handed the microphone until the
+visitor's own switch hands it (docs/plans/full-screen-in-every-world.md, step
+3). A private room doesn't travel.
+
+Your look goes with you the same way: the page around worlds says it in every
+world's first word, your kept look, or "plain" if you chose to go plain, so a
+reload or a link inside a world keeps it. It is this site's own record, never a
+world's word.
 
 ## Hashtags
 

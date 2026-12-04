@@ -19,8 +19,8 @@
  *
  * It can't see into a world it frames, or into the panel, and doesn't try to.
  */
-import { fromLocal, menuVersionOf, toLocal } from "@nswp/core";
-import { believedRoom, forgetRoomRecord, leftPlace } from "../shared/room-record.js";
+import { fromLocal, menuVersionOf, toLocal, type MenuRoomWord } from "@nswp/core";
+import { believedRoom, forgetRoomRecord, leftPlace, roomWordFor } from "../shared/room-record.js";
 import { micMayTravel } from "../shared/travel.js";
 import { MAIN_PLACE_PATH } from "../shared/main-place.js";
 import { INSTANCE } from "../shared/instance.js";
@@ -245,6 +245,20 @@ const heardByMenu = {
 let menuFailed = false;
 /** How long the menu's file is given before the place is told to draw its own. */
 const MENU_FILE_MS = 8000;
+/**
+ * The room word this page says to a place in its first word, beside its settings: its own record that the microphone
+ * was on where they came from (room-record.ts), taken once for each place that says `here`, so its first file's answer
+ * below and the menu's (the kit's `portBelow`) say the same. Never to someone else's world in this step: its frame
+ * isn't handed the microphone (the record is left as it is). The look is the menu's file's to say (menu.ts): this first
+ * file loads nothing of who the visitor is.
+ */
+let placeRoom: { here: MessageEvent; room: MenuRoomWord | null } | null = null;
+const roomFor = (place: { origin: string; path: string }): MenuRoomWord | null => {
+  if (placeRoom && placeRoom.here === lastHere) return placeRoom.room;
+  const room = strangersSite(place.origin) ? null : roomWordFor(place, location.origin);
+  if (lastHere) placeRoom = { here: lastHere, room };
+  return room;
+};
 /** Say to the place that last said `here` whether this page has the menu. Only before the menu's own file listens. */
 const answerPlace = (): void => {
   const said = lastHere;
@@ -255,7 +269,9 @@ const answerPlace = (): void => {
     // With the switch on: "this page has the menu", from this first file and before anything else is loaded, with
     // the visitor's settings as the menu's own file will say them (the same reader: settings.ts). A place that
     // starts fast can speak before the menu's file has come, and must not be kept waiting on it.
-    view.contentWindow?.postMessage({ nswp: "menu", has: true, v, settings: shellSettings() }, said.origin);
+    const at = (said.data as { at?: unknown }).at;
+    const room = roomFor({ origin: said.origin, path: typeof at === "string" ? at : "" });
+    view.contentWindow?.postMessage({ nswp: "menu", has: true, v, settings: shellSettings(), ...(room ? { room } : {}) }, said.origin);
   } else {
     // With the menu's switch off, or its file not come: "this page hasn't the menu", and the place draws its own at
     // once. Otherwise the place waits for an answer that never comes, and its menu is late for every visitor.
@@ -504,6 +520,7 @@ void begin().then((first) => {
           // The frame left a place: this page's own record of the room it showed, for the next world (room-record.ts).
           // Believed only as far as this page handed the place the microphone (room-record.ts, believedRoom).
           leftPlace: (room) => leftPlace(believedRoom(room, micHandedThere), micMayTravel()),
+          roomWord: (place) => roomFor(place),
           goMain: () => {
             await_(ROOM_PLAIN);
             sendFrame(MAIN_PLACE_PATH);

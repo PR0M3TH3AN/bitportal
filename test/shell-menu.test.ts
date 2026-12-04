@@ -18,7 +18,8 @@ describe("the shell's menu is the kit's, from this site's own copy, and nothing 
     const menu = await read("src/shell/menu.ts");
     const from = [...menu.matchAll(/^import .* from "([^"]+)";$/gm)].map((m) => m[1]);
     // ../shared/main-place.js: the main place's title, two constants (2026-12-04, "Go to Cyberspace" first).
-    expect(from.sort()).toEqual(["../shared/look.js", "../shared/main-place.js", "../shared/prefs.js", "../shared/session.js", "../shared/settings.js", "./bag-pictures.js", "./bag.js", "./own-labels.js", "./panel.js", "./settings.js", "nswp-sdk/keep-open", "nswp-sdk/menu", "nswp-sdk/ui"]);
+    // @nswp/core: a type only (the room word the microphone's carry says, kit 0.130.0).
+    expect(from.sort()).toEqual(["../shared/look.js", "../shared/main-place.js", "../shared/prefs.js", "../shared/session.js", "../shared/settings.js", "./bag-pictures.js", "./bag.js", "./own-labels.js", "./panel.js", "./settings.js", "@nswp/core", "nswp-sdk/keep-open", "nswp-sdk/menu", "nswp-sdk/ui"].sort());
     // The panel's code stays apart: the menu knows its modes by name, as a type, and asks this page to show it.
     expect(menu).toContain('import type { PanelMode } from "./panel.js";');
   });
@@ -395,7 +396,10 @@ describe("a place is answered from the shell's first file, at once", () => {
     expect(answer).toContain('if (!said || said.source !== view.contentWindow || !said.origin || said.origin === "null") return;');
     expect(answer).toContain("const v = menuVersionOf(said.data);\n  if (!v) return;");
     expect(answer).toContain("if (SHELL_MENU && !menuFailed) {");
-    expect(answer).toContain('view.contentWindow?.postMessage({ nswp: "menu", has: true, v, settings: shellSettings() }, said.origin);');
+    // With the microphone's carry beside the settings (kit 0.130.0, protocol/02-doors.md "Staying joined"): this page's
+    // own record, taken once for the place, never to someone else's world in this step.
+    expect(answer).toContain('view.contentWindow?.postMessage({ nswp: "menu", has: true, v, settings: shellSettings(), ...(room ? { room } : {}) }, said.origin);');
+    expect(answer).toContain("const room = roomFor({ origin: said.origin, path: typeof at === \"string\" ? at : \"\" });");
     expect(answer).toContain('view.contentWindow?.postMessage({ nswp: "menu", has: false }, said.origin);');
     expect(shell).not.toMatch(/postMessage\(\{ nswp: "menu"[^)]*\}, "\*"\)/);
     // Always, and before anything else is done about the new place: before the sheet is put away, and before the
