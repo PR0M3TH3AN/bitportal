@@ -21,6 +21,20 @@
 // that no texture upload stops the main thread for longer than a frame, nor a picture is uploaded again as the visitor
 // walks back and forth (both the kit's createDoorHall, as of kit 0.115.0: they fail until it is fixed).
 //
+// Standing still (the owner, 2026-12-03: "waiting more than a couple of min in cyberspace makes the entire computer
+// hitch and stutter"): SOAK_STILL=1 stands the visitor at the spot they arrive on for the whole stay, walking nowhere.
+// Each minute then also records, counted inside the browser (Chrome's own record of the page's sockets, which sees the
+// live relays as well as stand-ins): sockets opened and closed that minute and REQs sent by what they asked for; and
+// the memory of the page's renderer and of the graphics process, from the machine's own process table: the whole
+// computer, not the tab. SOAK_RELAYS=live asks the real relays instead of stand-ins (read only: the visitor is a
+// guest with no key, so nothing is signed or published). SOAK_REFUSE=<relay,...> makes those stand-in relays refuse
+// every connection at once, as nos.lol refused the owner's page that day.
+//   SOAK_STILL=1 SOAK_MINUTES=10 SOAK_DEVICES=desk npm run trial -- trials/cyberspace-soak.mjs
+//   SOAK_STILL=1 SOAK_MINUTES=10 SOAK_DEVICES=desk SOAK_REFUSE=wss://nos.lol npm run trial -- trials/cyberspace-soak.mjs
+//   SOAK_STILL=1 SOAK_MINUTES=10 SOAK_DEVICES=desk SOAK_RELAYS=live npm run trial -- trials/cyberspace-soak.mjs
+//   SOAK_STILL=1 SOAK_MINUTES=10 SOAK_DEVICES=desk SOAK_SITE=live SOAK_RELAYS=live SOAK_REFUSE=wss://nos.lol npm run trial -- trials/cyberspace-soak.mjs
+//     (the live portal as it is now, read only, with nos.lol refused: what a visitor whose nos.lol fails meets)
+//
 // Made up: the relays (this script: SOAK_WORLDS strangers' worlds, 600 unless set, by 200 keys, every one with a
 // picture; a third of their sites vouch; answering over SOAK_RELAYS_SLOW seconds, 90 unless set, in batches, as real
 // relays trickle in), each stranger's site, and BitLogin (blank pages: a guest). Nothing reaches the network. Real: the
@@ -39,7 +53,8 @@
 //   git worktree add /tmp/bp-kit HEAD && cd /tmp/bp-kit && ln -s <this checkout>/node_modules node_modules
 //   NSWP_CHECKOUT=<NSWP checkout, at the fix> npm run vendor -- --only nswp && BITPORTAL_MINIFY=0 npm run build
 //   cd <this checkout> && SOAK_DIST=/tmp/bp-kit/dist NSWP=<NSWP checkout> npm run trial -- trials/cyberspace-soak.mjs
-import { existsSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
+import { execFileSync } from "node:child_process";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { servedFrom } from "./served.mjs";
@@ -50,14 +65,33 @@ const core = await import(`${NSWP}/packages/core/dist/index.js`);
 const PORTAL = "https://portal.bitblocks.network";
 // SOAK_DIST: another build to run against, e.g. the live commit's, to compare.
 const DIST = process.env.SOAK_DIST ?? join(dirname(fileURLToPath(import.meta.url)), "..", "dist");
-if (!existsSync(join(DIST, "walk", "index.html"))) throw new Error("Build first: npm run build");
-const portal = servedFrom(DIST);
+// SOAK_SITE=live: the live portal itself, read only (its pages, the relays it asks with SOAK_RELAYS=live): nothing of
+// this checkout's build. BitLogin stays a blank stand-in, so the visitor is a guest with no key and nothing is signed.
+const LIVE_SITE = process.env.SOAK_SITE === "live";
+if (!LIVE_SITE && !existsSync(join(DIST, "walk", "index.html"))) throw new Error("Build first: npm run build");
+const portal = LIVE_SITE ? null : servedFrom(DIST);
 const MINUTES = Math.max(2, Number(process.env.SOAK_MINUTES) || 15);
 const DEVICES = (process.env.SOAK_DEVICES ?? "desk,phone,headset").split(",").map((s) => s.trim()).filter(Boolean);
 const WORLDS = Math.max(50, Number(process.env.SOAK_WORLDS) || 600);
 // SOAK_RELAYS_SLOW: answer as real relays do, over this many seconds (90 unless set; 0 answers at once): each question
 // waits a while, and what it finds comes in batches, the last of them up to that long after it was asked.
 const SLOW = Math.max(0, Number(process.env.SOAK_RELAYS_SLOW ?? 90)) * 1000;
+const STILL = process.env.SOAK_STILL === "1";
+const LIVE = process.env.SOAK_RELAYS === "live";
+const REFUSE = new Set((process.env.SOAK_REFUSE ?? "").split(",").map((r) => r.trim().replace(/\/$/, "")).filter(Boolean));
+// The operators' block lists, the real ones (trials/fixtures/blocked-world.json, where this checkout has it): strangers'
+// worlds wait until both are read, so the stand-in relays give them.
+const LISTS_AT = join(dirname(fileURLToPath(import.meta.url)), "fixtures", "blocked-world.json");
+const LISTS = existsSync(LISTS_AT) ? JSON.parse(readFileSync(LISTS_AT, "utf8")).lists : [];
+const listsFor = (f) => LISTS.filter((e) => (!f.kinds || f.kinds.includes(e.kind)) && (!f.authors || f.authors.includes(e.pubkey)) && (!f["#d"] || f["#d"].includes(e.tags.find((t) => t[0] === "d")?.[1])));
+/** The machine's own record of a process's resident memory, in MB, or null. */
+const rssOf = (pid) => {
+  try {
+    return Math.round(Number(execFileSync("ps", ["-o", "rss=", "-p", String(pid)], { encoding: "utf8" }).trim()) / 1024);
+  } catch {
+    return null;
+  }
+};
 
 const results = {};
 const fail = [];
@@ -169,7 +203,10 @@ try {
     // sockets open, subscriptions live (a REQ not yet CLOSEd), and REQs sent.
     const relays = { open: 0, subs: new Set(), reqs: 0 };
     let sockN = 0;
-    await ctx.routeWebSocket(/^wss?:\/\//, (ws) => {
+    // Live relays with some refused: only those are caught, and closed at once; every other relay is the real one.
+    if (LIVE && REFUSE.size) await ctx.routeWebSocket((url) => REFUSE.has(String(url).replace(/\/$/, "")), (ws) => void ws.close({ code: 1006, reason: "refused" }));
+    if (!LIVE) await ctx.routeWebSocket(/^wss?:\/\//, (ws) => {
+      if (REFUSE.has(ws.url().replace(/\/$/, ""))) return void ws.close({ code: 1006, reason: "refused" });
       const me = ++sockN;
       relays.open++;
       ws.onClose(() => { relays.open--; for (const k of [...relays.subs]) if (k.startsWith(`${me}|`)) relays.subs.delete(k); });
@@ -184,6 +221,7 @@ try {
         const found = [];
         for (const f of m.slice(2)) {
           relayAsked.push(f);
+          found.push(...listsFor(f));
           if (!f.kinds?.includes(37300) || f.authors || f.ids || f["#d"]) continue;
           found.push(...POOL.slice(0, f.limit ?? POOL.length));
         }
@@ -213,10 +251,44 @@ try {
         return route.fulfill({ status: 404, contentType: "text/plain", headers: cors, body: "" });
       }
       if (url.origin === "https://bitlogin.network") return route.fulfill({ status: 200, contentType: "text/html", body: "<!doctype html><title>stand-in</title>" });
+      // The live site: read as a visitor's browser reads it, and anything it asks for (only reading: nothing is sent).
+      if (LIVE_SITE) return route.request().method() === "GET" || route.request().method() === "HEAD" ? route.continue() : route.abort();
       if (url.origin !== PORTAL) return route.abort();
       return portal(route, url.pathname);
     });
     const page = await ctx.newPage();
+    // Sockets, as the browser itself records them (it sees live relays too): opened, closed, and the REQs sent on them.
+    const net = { opened: 0, closed: 0, reqs: new Map(), failed: 0 };
+    const netCdp = await ctx.newCDPSession(page).catch(() => null);
+    if (netCdp) {
+      await netCdp.send("Network.enable").catch(() => {});
+      netCdp.on("Network.webSocketCreated", () => net.opened++);
+      netCdp.on("Network.webSocketClosed", () => net.closed++);
+      netCdp.on("Network.webSocketHandshakeResponseReceived", () => {});
+      netCdp.on("Network.webSocketFrameError", () => net.failed++);
+      netCdp.on("Network.webSocketFrameSent", (e) => {
+        try {
+          const m = JSON.parse(e.response.payloadData);
+          if (m[0] !== "REQ") return;
+          const what = m.slice(2).map((f) => `${(f.kinds ?? []).join("+") || "any"}${f.authors ? ":by" : ""}${f["#d"] ? ":d" : ""}`).join(",");
+          net.reqs.set(what, (net.reqs.get(what) ?? 0) + 1);
+        } catch {}
+      });
+    }
+    let netBefore = { opened: 0, closed: 0, failed: 0 };
+    // The page's renderer and the graphics process: their resident memory on this machine, each minute.
+    const browserCdp = await browser.newBrowserCDPSession().catch(() => null);
+    const processes = async () => {
+      const info = await browserCdp?.send("SystemInfo.getProcessInfo").catch(() => null);
+      const out = { gpuMB: 0, renderersMB: 0, browserMB: 0 };
+      for (const p of info?.processInfo ?? []) {
+        const mb = rssOf(p.id) ?? 0;
+        if (p.type === "GPU" || p.type === "gpu") out.gpuMB += mb;
+        else if (p.type === "renderer") out.renderersMB += mb;
+        else if (p.type === "browser") out.browserMB += mb;
+      }
+      return out;
+    };
     const errors = [];
     page.on("pageerror", (e) => errors.push(String(e).slice(0, 200)));
     const until = async (ask, ms = 15000) => { const end = Date.now() + ms; for (;;) { const got = await Promise.resolve().then(ask).catch(() => null); if (got || Date.now() > end) return got; await page.waitForTimeout(150); } };
@@ -271,6 +343,23 @@ try {
       const r = await ev(() => {
         if (typeof window.gc === "function") window.gc();
         const s = window.__soak;
+        // Who opens sockets, and to where: the page's WebSocket as it is now (after Playwright's own), wrapped once.
+        if (!s.wsWrapped && window.WebSocket) {
+          s.wsWrapped = true;
+          s.wsBy = {};
+          const WS = window.WebSocket;
+          const wrapped = function (url, ...a) {
+            const at = (new Error().stack ?? "").split("\n").slice(2, 16).map((l) => l.trim().replace(/^at /, "").replace(/https:\/\/[^/]+/, "").replace(/:\d+\)?$/, "")).join(" < ");
+            const key = `${String(url)} <- ${at}`;
+            s.wsBy[key] = (s.wsBy[key] ?? 0) + 1;
+            return new WS(url, ...a);
+          };
+          wrapped.prototype = WS.prototype;
+          Object.assign(wrapped, { CONNECTING: 0, OPEN: 1, CLOSING: 2, CLOSED: 3 });
+          window.WebSocket = wrapped;
+        }
+        const wsBy = Object.entries(s.wsBy ?? {}).sort((a, b) => b[1] - a[1]).slice(0, 6);
+        s.wsBy = {};
         const frames = s.frames.splice(0);
         const h = window.__bitportalTest;
         const c = h.cyberspace?.();
@@ -284,6 +373,7 @@ try {
           blobs: s.blobs.size,
           canvases: s.canvases,
           uploads: (() => { const u = s.uploads; s.uploads = {}; return Object.entries(u).sort((a, b) => b[1].ms - a[1].ms).slice(0, 8).map(([k, v]) => [k, v.n, Math.round(v.ms), Math.round(v.worst * 10) / 10]); })(),
+          wsBy,
           canvasBy: Object.entries(s.canvasBy).sort((a, b) => b[1] - a[1]).slice(0, 6),
           halls: c?.halls ?? null,
           strangersAsked: c?.strangersAsked ?? null,
@@ -300,15 +390,26 @@ try {
         calls: r.render?.calls, triangles: r.render?.triangles, geometries: r.render?.geometries, textures: r.render?.textures,
         heapMB: r.heapMB, sockets: relays.open, subs: relays.subs.size, reqsThisMinute: relays.reqs - reqsBefore, timers: r.timers, intervals: r.intervals, listeners: r.listeners, blobs: r.blobs, canvasesThisMinute: r.canvases - canvasesBefore,
         uploads: r.uploads,
+        wsBy: r.wsBy,
         canvasBy: r.canvasBy,
         doors: sum("doors"), gates: sum("gates"), pictures: sum("pictures"), strangersAsked: r.strangersAsked, inside: r.inside, hallsMade: r.hallsMade, searched: r.searched, wallsBuilt: r.wallsBuilt,
       };
+      // What the stand-in relays were asked this minute, by kinds and shape.
+      row.standInAsked = Object.fromEntries(Object.entries(relayAsked.splice(0).reduce((m, f) => { const k = `${(f.kinds ?? []).join("+") || "any"}${f.authors ? ":by" : ""}${f["#d"] ? ":d" : ""}`; m[k] = (m[k] ?? 0) + 1; return m; }, {})).sort((a, b) => b[1] - a[1]).slice(0, 8));
+      row.wsOpened = net.opened - netBefore.opened;
+      row.wsClosed = net.closed - netBefore.closed;
+      row.wsFailed = net.failed - netBefore.failed;
+      row.reqsByWhat = Object.fromEntries([...net.reqs.entries()].sort((a, b) => b[1] - a[1]).slice(0, 8));
+      net.reqs.clear();
+      netBefore = { opened: net.opened, closed: net.closed, failed: net.failed };
+      Object.assign(row, await processes());
       reqsBefore = relays.reqs;
       canvasesBefore = r.canvases;
       return row;
     };
     // ---- Long tasks and long frames, every 15 seconds: arriving, then the first five minutes of walking.
-    const LONG_MINUTES = Math.min(5, MINUTES);
+    // Standing still, the whole stay: what stops the thread may come late.
+    const LONG_MINUTES = STILL ? MINUTES : Math.min(5, MINUTES);
     const buckets = [];
     const spent = new Map(); // function and file → ms of long frames' scripts, over those minutes
     const readLong = async (label) => {
@@ -363,7 +464,7 @@ try {
     let nextQuarter = start + 15000;
     while (rows.length < MINUTES) {
       const [x, z] = legs[leg](k);
-      await ev(([x, z]) => window.__bitportalTest.teleport(x, z), [x, z]).catch(() => {});
+      if (!STILL) await ev(([x, z]) => window.__bitportalTest.teleport(x, z), [x, z]).catch(() => {});
       await page.waitForTimeout(200);
       k += dir;
       if (k >= FAR) dir = -1;
@@ -430,7 +531,7 @@ try {
     const top = [...spent.entries()].sort((a, b) => b[1] - a[1]).slice(0, 25).map(([what, ms]) => ({ ms: Math.round(ms), what }));
     console.log(`${device}: where long frames' scripts spent their time, over the first ${LONG_MINUTES} minutes`);
     console.table(top);
-    seen[device] = { rows, buckets, longFramesSpent: top, relayFilters: relayAsked.length, sitesAsked: sites.length };
+    seen[device] = { rows, buckets, longFramesSpent: top, sitesAsked: sites.length };
 
     // ---- Minute 1 against the last.
     const first = rows[0];

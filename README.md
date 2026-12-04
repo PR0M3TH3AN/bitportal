@@ -923,6 +923,19 @@ the main thread, at a desk, a phone and a made-up headset; see its header):
 npm run build && npm run trial -- trials/cyberspace-soak.mjs
 ```
 
+And standing still, which is how the owner met the hitch on 2026-12-03 (`SOAK_STILL=1`): each minute it also counts the
+page's sockets opened and closed, its REQs by kind, who opened each socket, and the memory of the page's renderer and
+of the graphics process. Once against stand-in relays with nos.lol refusing, and once against the live portal, read
+only, as a guest with no key:
+
+```bash
+npm run build && SOAK_STILL=1 SOAK_MINUTES=10 SOAK_DEVICES=desk SOAK_REFUSE=wss://nos.lol npm run trial -- trials/cyberspace-soak.mjs
+```
+
+```bash
+SOAK_STILL=1 SOAK_MINUTES=10 SOAK_DEVICES=desk SOAK_SITE=live SOAK_RELAYS=live SOAK_REFUSE=wss://nos.lol npm run trial -- trials/cyberspace-soak.mjs
+```
+
 Testing without a headset: `/walk/?xr=emulate` loads an in-page emulator that
 pretends to be a Meta Quest 3, and `?mic=tone` sends a test tone instead of
 asking for the microphone. `/publish/?signer=test` signs with a throwaway key
