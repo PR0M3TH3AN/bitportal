@@ -36,13 +36,16 @@ describe("Cyberspace's own address", () => {
     expect(shell).toContain('say({ nswp: "here", at: at.slice(0, 300), menu: MENU_VERSION });');
   });
 
-  it("offers Home: their own home where they have one, else the room", async () => {
+  // The Room is home, for everyone (docs/plans/the-room-is-home.md): one Home row, and no Room row beside it.
+  it("offers Home, which is the Room, and no Room row beside it", async () => {
     const room = await read("src/walk/main.ts");
     // One row, with the kit's own id `home`, so the bar puts it first (the kit's BAR_FIRST: the main place, Home, Join).
     expect(room.match(/id: "home",/g)?.length).toBe(1);
-    expect(room).not.toMatch(/id: "(go-home|cyberspace-home)"/);
-    expect(room).toContain('label: () => (ownHome ? `Go home, to ${ownHome.title || new URL(ownHome.url).host}` : "Home: your room"),');
-    expect(room).toContain("hidden: () => !ownHome && !cyber,");
-    expect(room).toContain(": leaveCyber()),");
+    expect(room).not.toMatch(/id: "(go-home|cyberspace-home|cyberspace-back)"/);
+    expect(room).toContain('label: "Home: your room",');
+    expect(room).toContain("hidden: () => !cyber,");
+    expect(room).toContain("act: () => leaveCyber(),");
+    // A home world of their own is a frame in the Room, gone to through the Airlock as any door is.
+    expect(room).toContain("const goHomeWorld = (): void => {");
   });
 });

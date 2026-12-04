@@ -151,11 +151,11 @@ try {
   const pressedDoorway = await press("cyberspace-doorway-press");
   const inside = await until(async () => ((await cyber())?.inside ? await cyber() : null), 20000);
   check("the doorway in the room, pressed, leads into Cyberspace", pressedDoorway && !!inside, { pressedDoorway, inside: await cyber() });
-  // Walked in from the room with the block lists still unread: the line saying why strangers' worlds wait is said under
-  // Cyberspace's name, never the room's ("Your room: …", the shell's line before 2026-12-04).
+  // Walked in from the room with the block lists still unread: the search panel says why strangers' worlds wait, on
+  // itself, and no line is said over the view (BitPortal 376: on a phone those stood over the panel).
   const shellText = () => page.evaluate(() => { const h = document.querySelector(".shell-menu nswp-hud"); return (h?.shadowRoot ?? h)?.textContent ?? ""; }).catch(() => "");
-  const waitingLine = await until(async () => { const t = await shellText(); return /Worlds from people you don't follow are shown once/.test(t) ? t : null; }, 10000);
-  check("walked in from the room with the block lists unread, the waiting line is said under Cyberspace's name", !!waitingLine && /Cyberspace: Worlds from people you don't follow/.test(waitingLine) && !/Your room: Worlds from people/.test(waitingLine), { line: waitingLine ? waitingLine.slice(Math.max(0, waitingLine.indexOf("Worlds from") - 40), waitingLine.indexOf("Worlds from") + 60) : null });
+  const waiting = await until(async () => { const c = await cyber(); return c?.panelSays === "Strangers' worlds come once the block list is read." ? c.panelSays : null; }, 10000);
+  check("walked in from the room with the block lists unread, the search panel says why strangers' worlds wait, and no line over the view does", !!waiting && !/block list is read/.test(await shellText()), { waiting, line: (await shellText()).slice(0, 200) });
   listsOpen = true;
   // The bar under the shell: Home first, as in every world (the kit's BAR_FIRST: the main place, Home, Join), which it
   // can only be where the room's Home row has the kit's own id, `home`.
