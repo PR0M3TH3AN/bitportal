@@ -122,4 +122,5 @@ phone and in the made-up headset; anything it needs that this list lacks is adde
    - `allow` per crossing, and the sandbox;
    - trials 1–3, 5, 6.
 3. **The microphone in strangers' worlds:** `allow` from the switch, the first press inside a world, and trial 4. After
-   the builder's piece B is vendored.
+   the builder's piece B is vendored. *Built with kit 0.131.0 (its `mic: { lent, lend }`, NSWP 1188): the world reloads
+   itself after `again` rather than the shell sending it again, which keeps where the visitor stood.*

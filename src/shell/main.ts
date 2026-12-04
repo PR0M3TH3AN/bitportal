@@ -20,7 +20,7 @@
  * It can't see into a world it frames, or into the panel, and doesn't try to.
  */
 import { fromLocal, menuVersionOf, toLocal, type MenuRoomWord } from "@nswp/core";
-import { believedRoom, forgetRoomRecord, leftPlace, roomWordFor } from "../shared/room-record.js";
+import { believedRoom, forgetRoomRecord, leftPlace, roomRecordHeld, roomWordFor } from "../shared/room-record.js";
 import { micMayTravel } from "../shared/travel.js";
 import { MAIN_PLACE_PATH } from "../shared/main-place.js";
 import { INSTANCE } from "../shared/instance.js";
@@ -124,14 +124,21 @@ const cameUp = (): void => {
  * since a browser reads both when the frame is sent somewhere. BitPortal's own pages and worlds: as they always were.
  * Someone else's world: the headset, a gamepad and sound, and a sandbox with no way to move the whole tab by itself
  * (travel goes through this page, as kit worlds' does). The microphone in someone else's world follows the visitor's
- * own switch, once the kit's word for it is here (the plan's step 3): until then it isn't handed.
+ * own switch (the plan's step 3; the owner, 2026-12-04: "if a user turns on their mic, it should not matter what world
+ * they go to"): handed at the crossing where this page's own record says it was on as they left the last place
+ * (room-record.ts, written only from a frame it handed the microphone), and lent at their own press of Mic in the world
+ * (`lendMic`, below). Never because a world asked.
  */
 const OWN_ALLOW = "xr-spatial-tracking *; microphone *; autoplay *; gamepad *; clipboard-write *; fullscreen 'none'";
 const STRANGER_ALLOW = "xr-spatial-tracking *; autoplay *; gamepad *; fullscreen 'none'";
+const STRANGER_ALLOW_MIC = "xr-spatial-tracking *; microphone *; autoplay *; gamepad *; fullscreen 'none'";
+/** Whether the frame's `allow` hands it the microphone now. */
+const micLent = (): boolean => /\bmicrophone\b/.test(view.getAttribute("allow") ?? "");
 const STRANGER_SANDBOX = "allow-scripts allow-same-origin allow-pointer-lock allow-forms allow-popups allow-popups-to-escape-sandbox allow-modals allow-downloads";
 const dressFor = (to: string): void => {
   const theirs = strangersSite(to);
-  if (view.getAttribute("allow") !== (theirs ? STRANGER_ALLOW : OWN_ALLOW)) view.setAttribute("allow", theirs ? STRANGER_ALLOW : OWN_ALLOW);
+  const allow = !theirs ? OWN_ALLOW : roomRecordHeld() ? STRANGER_ALLOW_MIC : STRANGER_ALLOW;
+  if (view.getAttribute("allow") !== allow) view.setAttribute("allow", allow);
   if (theirs) view.setAttribute("sandbox", STRANGER_SANDBOX);
   else view.removeAttribute("sandbox");
 };
@@ -248,14 +255,14 @@ const MENU_FILE_MS = 8000;
 /**
  * The room word this page says to a place in its first word, beside its settings: its own record that the microphone
  * was on where they came from (room-record.ts), taken once for each place that says `here`, so its first file's answer
- * below and the menu's (the kit's `portBelow`) say the same. Never to someone else's world in this step: its frame
- * isn't handed the microphone (the record is left as it is). The look is the menu's file's to say (menu.ts): this first
- * file loads nothing of who the visitor is.
+ * below and the menu's (the kit's `portBelow`) say the same. Only to a frame this page handed the microphone: someone
+ * else's world handed none is told nothing, and the record is left as it is. The look is the menu's file's to say
+ * (menu.ts): this first file loads nothing of who the visitor is.
  */
 let placeRoom: { here: MessageEvent; room: MenuRoomWord | null } | null = null;
 const roomFor = (place: { origin: string; path: string }): MenuRoomWord | null => {
   if (placeRoom && placeRoom.here === lastHere) return placeRoom.room;
-  const room = strangersSite(place.origin) ? null : roomWordFor(place, location.origin);
+  const room = strangersSite(place.origin) && !micLent() ? null : roomWordFor(place, location.origin);
   if (lastHere) placeRoom = { here: lastHere, room };
   return room;
 };
@@ -281,6 +288,21 @@ const answerPlace = (): void => {
 /** Whether the frame's page has finished loading since it was last sent somewhere. */
 let viewLoaded = false;
 let shellMenu: ShellMenu | null = null;
+/**
+ * The microphone lent to the place in the frame at the visitor's own press of Mic there (the kit's `portBelow` asks
+ * this page only during its own user activation): the frame's `allow` gains it, and this page's own record says the
+ * microphone is on, so the world, which loads itself again to take it up, is told so in its first word. Never on a
+ * world's word alone.
+ */
+const LENT_RELOAD_MS = 30_000;
+let lentFor: { origin: string; at: number } | null = null;
+const lendMic = (): void => {
+  const origin = lastHere?.origin;
+  if (!origin) return;
+  if (!micLent()) view.setAttribute("allow", strangersSite(origin) ? STRANGER_ALLOW_MIC : OWN_ALLOW);
+  leftPlace({ has: true, joined: true, mic: true, count: 0 }, true);
+  lentFor = { origin, at: Date.now() };
+};
 /** Whether the place in the frame was handed the microphone by this page (set as it arrives, read as it is left). */
 let micHandedThere = false;
 
@@ -302,8 +324,11 @@ addEventListener("message", (e: MessageEvent) => {
     shellMenu?.arrived();
     // Whether this page handed the place that has just arrived the microphone: its frame was dressed with it, and it is
     // BitPortal's own (a world of someone else's never is, in this step). Read when it is left (`leftPlace` above).
-    micHandedThere = /\bmicrophone\b/.test(view.getAttribute("allow") ?? "") && !strangersSite(e.origin);
-    if (samePlace) forgetRoomRecord();
+    micHandedThere = micLent();
+    // A reload of the same place forgets the record (it isn't an arrival), except the one a world makes to take up the
+    // microphone just lent at the visitor's press (`lendMic`): that one is told it, once.
+    if (samePlace && !(lentFor && lentFor.origin === e.origin && Date.now() - lentFor.at < LENT_RELOAD_MS)) forgetRoomRecord();
+    lentFor = null;
   } else if (SHELL_MENU && said.nswp === "menu" && menuHears.size === 0 && lastHere && e.origin === lastHere.origin) {
     // Spoken into the gap before the menu's file has come: kept, the newest of it, and said to the menu as it starts.
     // Only where a menu can come: with the switch off nothing ever listens, and nothing is kept for it.
@@ -521,6 +546,7 @@ void begin().then((first) => {
           // Believed only as far as this page handed the place the microphone (room-record.ts, believedRoom).
           leftPlace: (room) => leftPlace(believedRoom(room, micHandedThere), micMayTravel()),
           roomWord: (place) => roomFor(place),
+          mic: { lent: micLent, lend: lendMic },
           goMain: () => {
             await_(ROOM_PLAIN);
             sendFrame(MAIN_PLACE_PATH);

@@ -243,7 +243,7 @@ describe("how the two pages are written", () => {
     expect(build).toContain(`const cspPictures = "default-src 'none'; script-src 'self'; connect-src https: blob: data:; img-src blob: data:; frame-src 'none'; worker-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'self'";`);
     expect(build).toContain('{ key: "Referrer-Policy", value: "no-referrer" },');
     // No path under two rules: with the page there, the rule for /shell/ leaves it out. Without it, the rule is as it was.
-    expect(build).toContain('{ source: shellMenu ? "/shell(/(?!pictures(?:/|$)).*)?" : "/shell(/.*)?", headers: guards(cspShell, shellWorlds, signInOrigin, { xr: "*" }) },');
+    expect(build).toContain('{ source: shellMenu ? "/shell(/(?!pictures(?:/|$)).*)?" : "/shell(/.*)?", headers: guards(cspShell, shellWorlds, signInOrigin, { xr: "*", mic: "*" }) },');
     expect(build).toContain('...(shellMenu ? [{ source: "/shell/pictures(/.*)?", headers: picturesGuards }] : []),');
     const shell = new RegExp("^/shell(/(?!pictures(?:/|$)).*)?$");
     const pictures = new RegExp("^/shell/pictures(/.*)?$");
