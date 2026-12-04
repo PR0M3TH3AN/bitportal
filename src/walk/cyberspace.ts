@@ -109,6 +109,8 @@ export interface CyberspaceDeps {
    * (anyone else's) come only with the panel's switch on, and only where their own site vouches for them.
    */
   worlds(): { known: Entry[]; strangers: Entry[]; listedOnly: boolean; further?: ReadonlySet<string> };
+  /** Strangers' worlds are held until the operators' block lists are read: said on the panel meanwhile. */
+  waiting?(): boolean;
   /**
    * Ask further back than the pool holds, where it came back full: the pool's own question, older than the oldest
    * held, a few pages (src/shared/cyberspace.ts, FURTHER_PAGES). Searched again as each page comes. Once a pool.
@@ -310,6 +312,11 @@ export function createCyberspace(deps: CyberspaceDeps): Cyberspace {
   let typing = false;
   /** What an empty search hall is for, said on the panel so it isn't read as nothing found. */
   const EMPTY_SAYS = "Search, and what is found stands along this hall.";
+  /**
+   * While strangers' worlds are held for the operators' block lists: said on the panel, where it covers nothing, in
+   * place of a line over the view (on a phone the lines stood over the panel's own words: the orchestrator, 2026-12-04).
+   */
+  const WAITING_SAYS = "Strangers' worlds come once the block list is read.";
   let status = EMPTY_SAYS;
   const PW = 1024;
   const PH = 640;
@@ -667,7 +674,9 @@ export function createCyberspace(deps: CyberspaceDeps): Cyberspace {
     state.foundOwn = found.filter((s) => !s.stranger).length;
     state.foundFurther = further ? found.filter((s) => further.has(s.entry.id)).length : 0;
     status = !searching
-      ? EMPTY_SAYS
+      ? deps.waiting?.()
+        ? WAITING_SAYS
+        : EMPTY_SAYS
       : found.length === 0
         ? `Nothing found${state.strangers ? "" : " among your own. Strangers' worlds are off"}.`
         : `${found.length} found${state.foundFurther ? `, ${state.foundFurther} further back` : ""}. Walk on: they are beyond this panel.`;

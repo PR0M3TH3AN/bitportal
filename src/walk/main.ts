@@ -73,8 +73,6 @@ import { rankFeed, type FeedSort } from "../shared/feed.js";
 import { accessFor, accessQueries, denyRead, denyUnread, itemsRefused, keepAccess, listRelays, loadKeptAccess, strangersThrough, throughAccess, type AccessSnapshot } from "../shared/access.js";
 /** Said entering Cyberspace while the operators' block lists are unread, and once if no relay ever gives the operators' block lists this visit. */
 /** How long after walking into Cyberspace a line of its own waits, so it goes up under Cyberspace's name. */
-const CYBER_LINE_AFTER_MS = 1200;
-const LISTS_WAITING_WORDS = "Worlds from people you don't follow are shown once this copy's block list is read. Your saved doors and the starter set are here now.";
 /** Once the operators' lists are read, how often the room reads them again during a visit, in seconds. */
 const LISTS_REFRESH_S = 300;
 const LISTS_UNREAD_WORDS = "This copy's block list couldn't be read from any relay, so worlds from people you don't follow aren't shown. The starter set and your saved doors are here as always.";
@@ -2557,7 +2555,7 @@ async function start(): Promise<void> {
       // Where they walk in Cyberspace, and what they walk past, is told to nobody: not even the people in the room.
       if (travelling().joined) {
         presence.leave();
-        say("You've left the room's company while you're in Cyberspace.\nNobody sees where you walk there.");
+        say("You've left the room's company while you're in Cyberspace.");
       }
       for (const o of roomThings()) if (o) o.visible = false;
       roomLook = { fog: scene.fog, background: scene.background };
@@ -2596,6 +2594,7 @@ async function start(): Promise<void> {
           cyberClicks.push(made);
         },
         worlds: cyberWorlds,
+        waiting: () => !denyRead(roomAccess()),
         further: askFurther,
         allowed: async (rows) => {
           const own = await throughAccess(rows.filter((r) => !r.stranger).map((row) => ({ id: row.entry.id, row })), roomAccess());
@@ -2620,13 +2619,8 @@ async function start(): Promise<void> {
       // The address follows the place: Cyberspace's own, so a refresh, or a link copied from here, comes back here.
       if (location.pathname !== "/walk/cyberspace/") history.replaceState(history.state, "", `/walk/cyberspace/${location.search}`);
       hereAgain();
-      // Strangers' worlds wait for the operators' block lists: said, so an arm with fewer doors isn't a puzzle. Said a
-      // moment after they arrive, under Cyberspace's name: a line goes up to the page above at once, while the place's
-      // new title goes with its next description (the kit's, every 400 ms at most), so a line said at once went up as
-      // the room's ("Your room: …"). Not said if they have left again, or the lists came meanwhile.
-      setTimeout(() => {
-        if (cyber && !denyRead(roomAccess())) say(LISTS_WAITING_WORDS);
-      }, CYBER_LINE_AFTER_MS);
+      // Strangers' worlds wait for the operators' block lists: said on the search panel while they do (`waiting`, below),
+      // never as a line over the view, which on a phone stood over the panel's own words.
       // What the people they follow have made public about these worlds: their lists, asked for by world.
       void askFriendLists();
       // The pool is asked for again when it is older than an hour: one broad question, the same whatever they search.

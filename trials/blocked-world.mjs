@@ -134,7 +134,7 @@ async function open(lists, lateMs = 20000) {
     ev(() => {
       const h = window.__bitportalTest;
       const c = h.cyberspace?.() ?? {};
-      return { feedStrangers: c.feedStrangers ?? [], shown: c.shown ?? [], feed: c.feed ?? [], found: c.found ?? 0, foundOwn: c.foundOwn ?? 0, walls: (h.doors?.() ?? []).map((d) => d.title), unread: h.state.listsUnread ?? null, said: h.state.said ?? "" };
+      return { feedStrangers: c.feedStrangers ?? [], shown: c.shown ?? [], feed: c.feed ?? [], found: c.found ?? 0, foundOwn: c.foundOwn ?? 0, says: c.panelSays ?? "", walls: (h.doors?.() ?? []).map((d) => d.title), unread: h.state.listsUnread ?? null, said: h.state.said ?? "" };
     });
   /** A search typed into Cyberspace's box: a real press on it, real keys. */
   s.search = async (words) => {
@@ -219,7 +219,8 @@ try {
     await s.page.waitForTimeout(8000);
     const early = await s.look();
     check(n("until the lists are read, strangers' worlds are held, Open Garden too, and both lists are said to be unread"), !early.feedStrangers.length && JSON.stringify(early.unread) === JSON.stringify(["address-deny", "user-deny"]), early);
-    check(n("the visitor is told why, entering Cyberspace"), [...s.said].some((t) => /shown once this copy's block list is read/.test(t)), [...s.said]);
+    // Said on the search panel, where it covers nothing (no line over the view: on a phone those stood over the panel).
+    check(n("the visitor is told why, entering Cyberspace, on the search panel"), early.says === "Strangers' worlds come once the block list is read." && ![...s.said].some((t) => /block list is read/.test(t)), { says: early.says, said: [...s.said] });
     const later = await s.until(async () => { const l = await s.look(); return l.feedStrangers.includes("Open Garden") ? l : null; }, 60000);
     seen["late: when Open Garden came through, seconds after load"] = Math.round((Date.now() - s.began) / 1000);
     check(n("once the lists come, asked again by the room, a stranger's world they allow comes through"), !!later && later.unread?.length === 0, later ?? (await s.look()));
