@@ -59,7 +59,7 @@ import { fetchProfiles, label, profileOf } from "../shared/profiles.js";
 import { loadSettings } from "../shared/settings.js";
 import { ARRIVED_JOINED, ARRIVED_MOVING, ARRIVED_SETTINGS, carriedOn, micMayTravel, setMicMayTravel } from "../shared/travel.js";
 import { roomRecordHeld } from "../shared/room-record.js";
-import { enterShell, goFrom, helloShell, linksLeaveWhole } from "../shared/shell.js";
+import { enterShell, goFrom, helloShell, inShell, linksLeaveWhole, markShown, refusesFrame } from "../shared/shell.js";
 import "./menu.js";
 import { keptSettings, settingsToCarry } from "../shared/prefs.js";
 import { accessFor, accessQueries, denyRead, keepAccess, keptItemsRefused, listRelays, loadKeptAccess } from "../shared/access-lists.js";
@@ -373,6 +373,8 @@ async function goHome(home: HomeChoice, fromHeadset: boolean, carry: { joined?: 
   if (!entry.capabilities.includes(HOME_CAPABILITY)) return sorry(`${host} no longer says it can be a home, so you are in BitPortal's room.`);
   // They arrive as they last chose to go anywhere, short of signing: with their look, or plain.
   const mine = goMode() === "plain" ? null : loadLook();
+  // Their own home world: theirs, so shown in the page that keeps the screen.
+  markShown(home.url);
   goFrom(await toLocal(buildArrivalUrl(home.url, { ...(await withMain()), ...(INSTANCE.signer ? { signer: INSTANCE.signer } : {}), home: true as const, ...(mine ? { look: inlineLook(mine) } : {}), ...(fromHeadset ? { immersive: true as const } : {}), ...carry })), { real: home.url, replace: true });
   return true;
 }
@@ -949,6 +951,10 @@ async function render(): Promise<void> {
     // Remembered once it has worked, so a pass that couldn't be signed doesn't become the habit.
     if (mine || who) setGoMode(how);
     if (stopped) return false;
+    // A world BitPortal shows a door to (on a list on show, or its own site vouching for it) is shown in the page that
+    // keeps the screen, as BitPortal's own are (docs/plans/full-screen-in-every-world.md): marked for this tab before
+    // it goes. Anything else is gone to the ordinary way.
+    if (a.onList || verified) markShown(target);
     goFrom(await toLocal(buildArrivalUrl(target, { ...(entry ? { entry } : {}), ...(await withMain()), ...(INSTANCE.signer ? { signer: INSTANCE.signer } : {}), ...(look ? { look } : {}), ...(pass ?? {}), ...(req.immersive ? { immersive: true as const } : {}), ...carry })), { real: target });
     return true;
   };
@@ -956,6 +962,8 @@ async function render(): Promise<void> {
   // On a development server: say plainly that the visit is to a copy on this machine or network, and which.
   const copy = await toLocal(a.url);
   if (copy !== a.url) card.append(el("p", { class: "small muted", id: "local-copy" }, `Development server: you will be taken to the copy at ${new URL(copy).host}, not to ${new URL(a.url).host}. What was checked above is the real site.`));
+  // A site found refusing to be framed, on this device: said before the press, since full screen ends there.
+  if (inShell() && refusesFrame(a.url)) card.append(el("p", { class: "small muted", id: "outside-full-screen" }, "This world opens outside full screen."));
   // What goes with them, in a line: it is shown without their having to look for it, and changed under "more".
   const going = el("span", { id: "going-as" });
   const sayGoing = () => {

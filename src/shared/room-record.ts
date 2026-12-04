@@ -24,6 +24,18 @@ type Store = Pick<Storage, "getItem" | "setItem" | "removeItem">;
 /** What the next world is told: true only, never the microphone without joined. */
 export type RoomWord = { joined: true; mic: true };
 
+/**
+ * What a place reported of its room, as far as the page that keeps the screen believes it: a report of the microphone
+ * on is believed only from a frame this page itself handed the microphone to. Someone else's world is shown in the
+ * frame too since 2026-12-04 (docs/plans/full-screen-in-every-world.md), and could say "joined, microphone on" without
+ * having it; believed, the next world would open the visitor's microphone with no press, on this page's word. So from
+ * a frame not handed the microphone, the report counts as the microphone off: the record is cleared, never written.
+ */
+export function believedRoom(room: MenuState["room"] | null | undefined, handedMic: boolean): MenuState["room"] | null | undefined {
+  if (!room || handedMic || room.mic !== true) return room;
+  return { ...room, mic: false };
+}
+
 /** The frame is leaving a place: keep, clear or leave the record by what that place last reported of its room. */
 export function leftPlace(room: MenuState["room"] | null | undefined, mayTravel: boolean, storage: Store | null = safeSession(), now: number = Date.now()): void {
   try {

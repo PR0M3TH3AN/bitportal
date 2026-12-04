@@ -51,7 +51,8 @@ describe("the frame is on its way before the menu is loaded", () => {
     const shell = await read("src/shell/main.ts");
     const start = shell.indexOf("void begin().then((first) => {");
     expect(start).toBeGreaterThan(0);
-    const sent = shell.indexOf("view.src = first;", start);
+    // Sent dressed for where it goes (sendFrame sets the frame's `allow` and sandbox, then its address).
+    const sent = shell.indexOf("sendFrame(first);", start);
     const asked = shell.indexOf('import("/shell/menu.js" as string)', start);
     expect(sent).toBeGreaterThan(start);
     expect(asked).toBeGreaterThan(sent);

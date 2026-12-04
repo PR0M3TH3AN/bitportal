@@ -176,8 +176,11 @@ const signInOrigin = new URL(named).origin;
  * embedded by nobody: with two exceptions, both for the page that keeps the screen filled from world to world
  * (src/shared/shell.ts; on the owner's word of 2026-11-20; the way in at a desk since 2026-11-21).
  *
- * - `/shell/` may also frame this site's own room and Airlock, and the worlds named in `shell-worlds.json`: each
- *   of which says, in its own rules, that BitPortal may frame it. Nothing else, and never `https:`.
+ * - `/shell/` may also frame this site's own room and Airlock, and any https world: on the owner's word of 2026-12-04
+ *   ("Yes open it so any supported announced world … Bitportal is 1 place"; docs/plans/full-screen-in-every-world.md).
+ *   What stands in its frame is decided by the page itself, not by this rule: only a world BitPortal shows a door to,
+ *   whose own rules let BitPortal frame it, proven by the browser's word for where it came from, and anything else
+ *   cleared (src/shell/main.ts). Only `/shell/`: every other page frames what it framed before.
  * - `/walk/` and `/go/` may be framed by this site itself, which is `/shell/` framing them. By nobody else.
  */
 const shellWorlds = JSON.parse(readFileSync(join(root, "src/shared/shell-worlds.json"), "utf8"));
@@ -209,13 +212,13 @@ const cspFramed = rulesFor({ framedBy: "'self'" });
 // The room alone frames a page of this site: the kit's locked box, where what an item does of its own runs, with
 // nothing to reach (`ITEM_BOX_CSP`). Nothing else of BitPortal's is ever framed by it.
 const cspRoom = rulesFor({ frames: ["'self'"], framedBy: "'self'", models: true });
-const cspShell = rulesFor({ frames: ["'self'", ...shellWorlds] });
+const cspShell = rulesFor({ frames: ["'self'", "https:"] });
 // The page that keeps the screen is trusted by name by the sign-in address, and draws the visitor's menu over other
 // people's worlds. Its rules are written out here a second time, word for word, and the build stops if what
 // `rulesFor` made differs: a change to the rules every page shares can't loosen this page's without being made here
 // too, where it is seen (NSWP docs/plans/the-clients-menu.md, 17.1). Only whom it frames comes from elsewhere: this
 // site, the worlds named in shell-worlds.json, and the sign-in address.
-const cspShellWritten = `default-src 'self'; script-src 'self'; worker-src 'self'; frame-src 'self' ${[...shellWorlds, signInOrigin].join(" ")}; style-src 'self'; font-src 'self'; img-src 'self' data: blob:; media-src 'self' blob: mediastream:; connect-src 'self' https: wss:; base-uri 'none'; form-action 'none'; frame-ancestors 'none'`;
+const cspShellWritten = `default-src 'self'; script-src 'self'; worker-src 'self'; frame-src 'self' https: ${signInOrigin}; style-src 'self'; font-src 'self'; img-src 'self' data: blob:; media-src 'self' blob: mediastream:; connect-src 'self' https: wss:; base-uri 'none'; form-action 'none'; frame-ancestors 'none'`;
 if (cspShell !== cspShellWritten) throw new Error(`The rules for /shell/ differ from the ones written out for it in scripts/build.mjs.\n  made:    ${cspShell}\n  written: ${cspShellWritten}\nIf the change is meant, it needs the owner's word: that page frames the sign-in address's panel.`);
 /**
  * The page that draws the Bag's things for `/shell/` (src/shell/pictures/main.ts), under rules of its own and no
@@ -232,19 +235,23 @@ const picturesGuards = [
   { key: "X-Content-Type-Options", value: "nosniff" },
   { key: "Permissions-Policy", value: "xr-spatial-tracking=(), microphone=(), camera=(), geolocation=()" },
 ];
-/** What a page may use, and hand on to what it frames: `/shell/` hands a headset and a microphone to the worlds it may frame, by name. */
-const handsOn = (to = []) => `xr-spatial-tracking=(self${to.map((o) => ` "${o}"`).join("")}), microphone=(self${to.map((o) => ` "${o}"`).join("")}), camera=(), geolocation=()`;
+/**
+ * What a page may use, and hand on to what it frames: `/shell/` hands a microphone to BitPortal's own worlds by name,
+ * and the headset to any world it frames (`xr: "*"`), since entering VR in someone else's world is part of moving
+ * freely (2026-12-04). Which frame gets either is said by the frame's own `allow`, set for each crossing.
+ */
+const handsOn = (to = [], { xr } = {}) => `xr-spatial-tracking=${xr === "*" ? "*" : `(self${to.map((o) => ` "${o}"`).join("")})`}, microphone=(self${to.map((o) => ` "${o}"`).join("")}), camera=(), geolocation=()`;
 /**
  * And `/shell/` alone hands the use and the making of a passkey to the sign-in address, whose panel it shows over
  * the world (src/shell/panel.ts): to that one address. The page has to be named too (`self`), because a browser
  * lets a page hand on only what it may use itself; no page of BitPortal asks for a passkey, here or anywhere.
  */
 const passkeysTo = (origin) => `publickey-credentials-get=(self "${origin}"), publickey-credentials-create=(self "${origin}")`;
-const guards = (policy, to, passkeys) => [
+const guards = (policy, to, passkeys, hands) => [
   { key: "Content-Security-Policy", value: policy },
   { key: "Referrer-Policy", value: "no-referrer" },
   { key: "X-Content-Type-Options", value: "nosniff" },
-  { key: "Permissions-Policy", value: passkeys ? `${handsOn(to)}, ${passkeysTo(passkeys)}` : handsOn(to) },
+  { key: "Permissions-Policy", value: passkeys ? `${handsOn(to, hands)}, ${passkeysTo(passkeys)}` : handsOn(to, hands) },
 ];
 writeFileSync(
   join(out, "vercel.json"),
@@ -269,7 +276,7 @@ writeFileSync(
         // With the menu on, the page that draws the Bag's things is under `/shell/` and has rules of its own: the
         // rule for `/shell/` then leaves that one path out, so that no path is under two. With the menu off there is
         // no such page, and the rule is as it always was.
-        { source: shellMenu ? "/shell(/(?!pictures(?:/|$)).*)?" : "/shell(/.*)?", headers: guards(cspShell, shellWorlds, signInOrigin) },
+        { source: shellMenu ? "/shell(/(?!pictures(?:/|$)).*)?" : "/shell(/.*)?", headers: guards(cspShell, shellWorlds, signInOrigin, { xr: "*" }) },
         ...(shellMenu ? [{ source: "/shell/pictures(/.*)?", headers: picturesGuards }] : []),
         // Always the latest (NSWP-09): a browser asks before it uses a copy of a page or a script it kept. Said
         // outright, and not left to the host's habit. Not for the fonts and previews, which have rules of their own.
