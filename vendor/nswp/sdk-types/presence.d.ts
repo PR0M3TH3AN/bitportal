@@ -2,7 +2,7 @@ import * as THREE from "three";
 import { type ItemLists, type EntryPlace } from "@nswp/core";
 import { type Figure, type FigureStyle } from "./figure.js";
 import { docentStance } from "./docent.js";
-import { type HeldCover, type ViewHold } from "./held-view.js";
+import { type HeldCover, type HeldPart, type ViewHold } from "./held-view.js";
 import { type JoinOptions, type Member, type RoomSession } from "./room.js";
 import { type Items } from "./items.js";
 import { type Play, type PlayOptions } from "./play.js";
@@ -103,11 +103,15 @@ export interface PresenceOptions {
      */
     itemScripts?: boolean | ItemBoxOptions;
     /**
-     * What a held thing keeps clear of on a flat screen, in the page's pixels: the bar and, on a touch screen, the thumb
-     * buttons (held-view.ts). Asked as it is placed. Left out, nothing.
+     * For a trial only: what a held thing keeps clear of on a flat screen, in the page's pixels, in place of what the kit
+     * knows covers the view (`viewCovers`: its bar, the thumb buttons, the touch pad, a client's menu). A page passes
+     * nothing: the kit's own parts say themselves.
      */
     heldClearOf?: () => HeldCover[];
-    /** For a trial trying holds: one in place of the kit's (`HELD_HOLD`), or null for the kit's. */
+    /**
+     * For a trial only: a hold in place of the kit's, or null for the kit's. The kit chooses it from the form it knows:
+     * `HELD_HOLD_TOUCH` on a touch screen held upright (this page's own size: a frame's, under a client), else `HELD_HOLD`.
+     */
     heldHold?: () => ViewHold | null;
     /** The world's sounds: an item's own sounds are played through them, at the visitor's own volume. */
     sounds?: PlayOptions["sounds"];
@@ -343,6 +347,19 @@ export interface Presence {
         h: number;
     } | null;
     /**
+     * For tests: the held thing as it is drawn in a flat screen's view: the hash its model was made from (fetched and
+     * checked against it), and where its parts that matter fall on the page, in pixels. Null with nothing in hand, or in
+     * a headset.
+     */
+    heldDrawn(): {
+        model: string;
+        parts: {
+            part: "sight" | "muzzle" | "counter";
+            x: number;
+            y: number;
+        }[];
+    } | null;
+    /**
      * Aim along the sight of what is in hand, at a desk, or stop: it is brought up to the eye, and they see as much
      * narrower as the item asks (never narrower than a little under half). Nothing happens for an item with no sight.
      */
@@ -523,4 +540,53 @@ export declare function textSprite(text: string, color: string, width: number): 
  * and as nothing else.
  */
 export declare function speechSprite(text: string, width?: number): THREE.Sprite;
+/**
+ * The parts of a held thing that matter to whoever holds it, in its own space as the kit draws it (stood on the middle
+ * of its base): the eye of its sight, its muzzle, and its counter's card above it. Kept clear of the bar and the thumb
+ * buttons (held-view.ts, `clearParts`). A thing with none of them keeps its middle top clear.
+ */
+export declare function heldParts(described: {
+    aim?: {
+        at: readonly number[];
+    } | null;
+    muzzle?: readonly number[] | null;
+    does?: {
+        use?: string;
+    } | null;
+    script?: unknown;
+} | null, size: {
+    tall: number;
+}): HeldPart[];
+/**
+ * Where the visitor's held thing sits in a flat screen's view, by the kit's one rule, in the camera's own space (x right,
+ * y up, -z ahead): its base (`base`: a model stands on the middle of its base), its turn, how far off it is, and the hold
+ * it came from. The hold is the kit's, by the form it knows: `HELD_HOLD_TOUCH` on a touch screen held upright (this
+ * page's own size, which is a frame's under a client), else `HELD_HOLD`. Only what matters on the thing (its sight, its
+ * muzzle, its counter) is kept clear of what covers the view (`viewCovers`); a grip may run behind the bar (the owner,
+ * 2026-12-03: "like cyberspace for the gun position"). `over` is a trial's alone.
+ */
+export declare function heldPlaceInView(view: {
+    fov: number;
+    aspect: number;
+    width: number;
+    height: number;
+}, described: {
+    size?: readonly number[];
+    aim?: {
+        at: readonly number[];
+    } | null;
+    muzzle?: readonly number[] | null;
+    does?: {
+        use?: string;
+    } | null;
+    script?: unknown;
+} | null, over?: {
+    hold?: ViewHold | null;
+    covers?: HeldCover[] | null;
+}): {
+    base: [number, number, number];
+    turn: [number, number, number];
+    depth: number;
+    hold: ViewHold;
+};
 export declare function createPresence(d: PresenceOptions): Presence;

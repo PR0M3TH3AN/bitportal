@@ -490,5 +490,19 @@ export declare function padMeanings(controls: Controls): {
  * `Controls`: a world asks its own `means.is`.
  */
 export declare function heldMeaning(controls: Controls, meaning: Meaning): boolean;
+/**
+ * The keys that lead the bar, in this order, in every world and under every client: the main place, Home, and joining
+ * the room. The same key does the same thing wherever the visitor is (the owner, 2026-12-03: Fire was 1 in one world and
+ * Home was 1 in the next).
+ */
+export declare const BAR_FIRST: readonly string[];
+/**
+ * The bar's keys in their one order: the place's own first (`BAR_FIRST`), then what is in the visitor's hand does
+ * (`lead`: Fire, Reload), then the rest as they were added.
+ */
+export declare function barInOrder<T extends {
+    id: string;
+    lead?: boolean | true;
+}>(keys: readonly T[]): T[];
 export declare function createControls(opts: ControlsOptions): Controls;
 export { DEFAULT_THEME };

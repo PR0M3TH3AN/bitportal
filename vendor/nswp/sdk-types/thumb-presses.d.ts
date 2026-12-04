@@ -15,6 +15,8 @@ import { type UiTheme } from "./ui/theme.js";
 export declare const THUMBS_KEY = "nswp:thumbs";
 /** The first press's button, across, in CSS pixels: big enough to find without looking. */
 export declare const THUMB_FIRST = 78;
+/** How far above the foot of the view the buttons stand at the least, in pixels: over the kit's bar. Higher where a bar there is taller (`keepAboveBars`). */
+export declare const THUMB_OVER_BAR = 118;
 /** The second press's button: smaller, so the two are never mistaken for each other. */
 export declare const THUMB_SECOND = 54;
 export type ThumbSide = "left" | "right";

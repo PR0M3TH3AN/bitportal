@@ -14,7 +14,7 @@ export declare const PORTAL_SIGN_HEIGHT: number;
  * not lit when pointed at and a press on it does not go through, so nobody crosses a world by a stray click on a
  * door at the far end of it. Walking into a doorway always goes through.
  */
-export declare const DOOR_REACH = 3.05;
+export declare const DOOR_REACH: 3.05;
 /**
  * The least distance between the middles of two doors, in metres: a door's own width and a clear metre of wall.
  * Nearer than this, two doors' frames, signs and marks run into each other, and someone pointing from across a

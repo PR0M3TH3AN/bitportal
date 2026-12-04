@@ -40,7 +40,7 @@ import {
   MARK,
   SHEET_LOOK,
   paintMark
-} from "./shared-OOEBNTJJ.js";
+} from "./shared-E3JCJSZE.js";
 import {
   RUN,
   addDeskControls,
@@ -54,10 +54,12 @@ import {
   setAimScale,
   showsModels,
   watchFov
-} from "./shared-4N3Q73XN.js";
+} from "./shared-TCLN66W2.js";
 import {
   FEED_LIMITS,
+  addViewCover,
   createHeldButton,
+  keepAboveBars,
   loadPicture,
   loadPictureDots,
   onChatChange,
@@ -67,8 +69,9 @@ import {
   sayStays,
   showsChat,
   showsPictures,
+  viewCovers,
   wrapWords
-} from "./shared-CU6LZAUQ.js";
+} from "./shared-IWZTETF6.js";
 import {
   ITEM_BUDGET,
   addBagControls,
@@ -455,11 +458,12 @@ var MeshBuilder = class {
 import * as THREE3 from "three";
 
 // packages/sdk/src/gate-size.ts
+import { PRESS } from "@nswp/core";
 var PORTAL_WIDTH = 1.5;
 var PORTAL_HEIGHT = 2.1;
 var PORTAL_SPRING = PORTAL_HEIGHT - PORTAL_WIDTH / 2;
 var PORTAL_SIGN_HEIGHT = PORTAL_HEIGHT + 0.72;
-var DOOR_REACH = 3.05;
+var DOOR_REACH = PRESS.doorReach;
 var DOOR_SPACING = 2.5;
 
 // packages/sdk/src/models.ts
@@ -8375,44 +8379,50 @@ function placeInView(view, hold, size) {
   const depth = Math.max(hold.depth, back + shown.wide / (2 * half * view.aspect * hold.widest), back + shown.tall / (2 * half * hold.tallest));
   return { x: (2 * hold.across - 1) * depth * half * view.aspect, y: (1 - 2 * hold.down) * depth * half, z: -depth, depth };
 }
-function heldBox(view, hold, size) {
+function shareOfView(view, p) {
   const half = Math.tan(view.fov * Math.PI / 360);
-  const at = placeInView(view, hold, size);
-  const shown = shownSize(size, hold.turn);
-  const near = Math.max(0.05, at.depth - nearEnd(size, hold.turn));
-  const w = shown.wide / (2 * near * half * view.aspect);
-  const h = shown.tall / (2 * near * half);
-  return { left: hold.across - w / 2, top: hold.down - h / 2, right: hold.across + w / 2, foot: hold.down + h / 2 };
+  const d = -p.z;
+  return { across: (p.x / (d * half * view.aspect) + 1) / 2, down: (1 - p.y / (d * half)) / 2 };
 }
 var HELD_CLEAR = 8;
-function clearOf(view, hold, size, covers) {
+var HELD_NUDGE_MOST = 0.06;
+var HELD_SMALLEST = 0.6;
+function partOnView(view, hold, size, part) {
+  const at = placeInView(view, hold, size);
+  const [ax, ay, az] = hold.turn;
+  let [x, y, z] = part;
+  [x, y] = [x * Math.cos(az) - y * Math.sin(az), x * Math.sin(az) + y * Math.cos(az)];
+  [x, z] = [x * Math.cos(ay) + z * Math.sin(ay), -x * Math.sin(ay) + z * Math.cos(ay)];
+  [y, z] = [y * Math.cos(ax) - z * Math.sin(ax), y * Math.sin(ax) + z * Math.cos(ax)];
+  return shareOfView(view, { x: at.x + x, y: at.y - size.tall / 2 + y, z: at.z + z });
+}
+function clearParts(view, hold, size, parts, covers) {
   const { width, height } = view;
   const near = covers.filter((c) => c.w > 0 && c.h > 0 && c.y < height && c.x < width && c.x + c.w > 0);
-  if (!near.length || width <= 0 || height <= 0) return hold;
-  const box = (h) => {
-    const b2 = heldBox(view, h, size);
-    return { left: b2.left * width, top: b2.top * height, right: b2.right * width, foot: Math.min(b2.foot * height, height) };
-  };
-  const meets = (h) => {
-    const b2 = box(h);
-    return near.filter((c) => c.x < b2.right + HELD_CLEAR && c.x + c.w > b2.left - HELD_CLEAR && c.y < b2.foot + HELD_CLEAR && c.y + c.h > b2.top - HELD_CLEAR);
-  };
-  let inTheWay = meets(hold);
-  if (!inTheWay.length) return hold;
-  const b = box(hold);
-  const past = Math.max(...inTheWay.map((c) => c.x + c.w)) + HELD_CLEAR - b.left;
-  if (b.right + past <= width) {
-    const moved = { ...hold, across: hold.across + past / width };
-    if (!meets(moved).length) return moved;
+  if (!near.length || !parts.length || width <= 0 || height <= 0) return hold;
+  const covered = (h) => parts.some((p) => {
+    const s = partOnView(view, h, size, p);
+    const x = s.across * width;
+    const y = s.down * height;
+    return near.some((c) => x > c.x - HELD_CLEAR && x < c.x + c.w + HELD_CLEAR && y > c.y - HELD_CLEAR && y < c.y + c.h + HELD_CLEAR);
+  });
+  if (!covered(hold)) return hold;
+  const STEPS = 12;
+  for (let k = 1; k <= STEPS; k++) {
+    const up = { ...hold, down: hold.down - HELD_NUDGE_MOST * k / STEPS };
+    if (!covered(up)) return up;
   }
-  let up = hold;
-  for (let i = 0; i < 4 && inTheWay.length; i++) {
-    const top = Math.min(...inTheWay.map((c) => c.y));
-    const lift = box(up).foot - (top - HELD_CLEAR);
-    up = { ...up, down: up.down - lift / height };
-    inTheWay = meets(up);
+  const lifted = { ...hold, down: hold.down - HELD_NUDGE_MOST };
+  const topOf = (h) => Math.min(...parts.map((p) => partOnView(view, h, size, p).down));
+  const top = topOf(lifted);
+  let smaller = lifted;
+  for (let k = 1; k <= 8; k++) {
+    const share = 1 - (1 - HELD_SMALLEST) * k / 8;
+    smaller = { ...lifted, widest: hold.widest * share, tallest: hold.tallest * share, depth: hold.depth / share };
+    for (let i = 0; i < 3; i++) smaller = { ...smaller, down: smaller.down + (top - topOf(smaller)) };
+    if (!covered(smaller)) return smaller;
   }
-  return up;
+  return smaller;
 }
 
 // packages/sdk/src/gone.ts
@@ -10365,6 +10375,24 @@ function speechSprite(text, width = 0.8) {
   sprite.center.set(0.5, 0);
   return sprite;
 }
+function heldParts(described, size) {
+  const parts = [];
+  const point = (p) => p && p.length === 3 && p.every(Number.isFinite) ? p : null;
+  const sight = point(described?.aim?.at);
+  if (sight) parts.push(sight);
+  const muzzle = point(described?.muzzle);
+  if (muzzle) parts.push(muzzle);
+  if (described?.does?.use || described?.script) parts.push([0, size.tall + 0.014, 0], [0, size.tall + 0.028, 0]);
+  if (!parts.length) parts.push([0, size.tall, 0]);
+  return parts;
+}
+function heldPlaceInView(view, described, over = {}) {
+  const size = heldSize(described?.size ?? [0.2, 0.3, 0.2]);
+  const kitHold = currentForm() === "touch" && view.height >= view.width ? HELD_HOLD_TOUCH : HELD_HOLD;
+  const hold = clearParts(view, over.hold ?? kitHold, size, heldParts(described, size), over.covers ?? viewCovers());
+  const at = placeInView(view, hold, size);
+  return { base: [at.x, at.y - size.tall / 2, at.z], turn: [...hold.turn], depth: at.depth, hold };
+}
 function createPresence(d) {
   const rulesNow = () => d.worldRules?.() ?? pageRules();
   const takeRules = () => {
@@ -10446,6 +10474,7 @@ function createPresence(d) {
   let mine = "";
   let holdTurn = Promise.resolve();
   let mineModel = null;
+  let mineSha = "";
   let mineTints = {};
   let myHat = null;
   let wearTurn = Promise.resolve();
@@ -10551,10 +10580,10 @@ function createPresence(d) {
     if (now < 0) {
       const size = heldSize(described?.size ?? [0.2, 0.3, 0.2]);
       const view = { fov: fovBase ?? d.camera.fov, aspect: d.camera.aspect, width: typeof innerWidth === "number" ? innerWidth : 0, height: typeof innerHeight === "number" ? innerHeight : 0 };
-      const hold = clearOf(view, d.heldHold?.() ?? HELD_HOLD, size, d.heldClearOf?.() ?? []);
-      const at = placeInView(view, hold, size);
-      const far = at.depth;
-      hip.set(at.x, at.y - size.tall / 2, at.z);
+      const placed = heldPlaceInView(view, described, { hold: d.heldHold?.() ?? null, covers: d.heldClearOf?.() ?? null });
+      const hold = placed.hold;
+      const far = placed.depth;
+      hip.set(...placed.base);
       const aim = described?.aim ?? null;
       sightK += ((sightWant && aim ? 1 : 0) - sightK) * (dt > 0 ? Math.min(1, dt * 14) : 1);
       if (aim) {
@@ -11458,6 +11487,7 @@ function createPresence(d) {
         put();
         mine = item;
         mineModel = model;
+        mineSha = described.model.sha256;
         placeMine();
         session?.setHolding(told(item));
         sayProofs();
@@ -11515,6 +11545,25 @@ function createPresence(d) {
     },
     get heldBob() {
       return [bob.x, bob.y];
+    },
+    heldDrawn() {
+      if (!mineModel || hand() >= 0 || typeof innerWidth !== "number") return null;
+      d.camera.updateMatrixWorld(true);
+      mineModel.updateMatrixWorld(true);
+      const described = mine ? d.items?.known(mine) ?? null : null;
+      const size = heldSize(described?.size ?? [0.2, 0.3, 0.2]);
+      const named = [
+        ["sight", described?.aim?.at],
+        ["muzzle", described?.muzzle],
+        ["counter", described?.does?.use || described?.script ? [0, size.tall + 0.028, 0] : null]
+      ];
+      const p = new THREE23.Vector3();
+      const parts = named.flatMap(([part, at]) => {
+        if (!at || at.length !== 3) return [];
+        p.set(at[0], at[1], at[2]).applyMatrix4(mineModel.matrixWorld).project(d.camera);
+        return [{ part, x: Math.round((p.x + 1) / 2 * innerWidth), y: Math.round((1 - p.y) / 2 * innerHeight) }];
+      });
+      return { model: mineSha, parts };
     },
     heldOnView() {
       if (!mineModel || hand() >= 0 || typeof innerWidth !== "number") return null;
@@ -13672,9 +13721,10 @@ function createTouchPad(o) {
     const { fire: F, small: S2, gap: G, edge: E, foot: B } = PAD_SIZES;
     const at = (b, right, bottom) => {
       b.style.right = `calc(max(${E}px, env(safe-area-inset-right)) + ${right}px)`;
-      b.style.bottom = `calc(max(${B}px, env(safe-area-inset-bottom)) + ${bottom}px)`;
+      b.style.bottom = `calc(max(${B}px, env(safe-area-inset-bottom), ${barFoot + 8}px) + ${bottom}px)`;
     };
     const inset = (F - S2) / 2;
+    stickEl.style.bottom = `calc(max(${B}px, env(safe-area-inset-bottom), ${barFoot + 8}px) + 8px)`;
     if (upright) {
       at(crouch, inset, 0);
       at(fire, 0, S2 + G);
@@ -13695,7 +13745,13 @@ function createTouchPad(o) {
     b.hidden = !words;
     b.setAttribute("aria-label", words);
   };
-  return {
+  const stopCover = addViewCover(() => pad.info().parts.map((b) => ({ x: b.x, y: b.y, width: b.w, height: b.h })), "buttons");
+  let barFoot = 0;
+  const stopAbove = keepAboveBars((foot) => {
+    barFoot = foot;
+    if (shown) layOut();
+  });
+  const pad = {
     show(buttons, theme) {
       if (!buttons) {
         host.style.display = "none";
@@ -13739,11 +13795,14 @@ function createTouchPad(o) {
     },
     dispose() {
       removeEventListener("resize", onResize);
+      stopCover();
+      stopAbove();
       host.remove();
       attached = false;
       shown = false;
     }
   };
+  return pad;
 }
 
 // packages/sdk/src/door-hall.ts
@@ -17353,17 +17412,18 @@ function addBagControls2(controls, opts) {
 }
 
 // packages/sdk/src/item-controls.ts
-import { meaningBindings } from "@nswp/core";
+import { meaningBindings, PRESS as PRESS2 } from "@nswp/core";
 
 // packages/sdk/src/thumb-presses.ts
 var THUMBS_KEY = "nswp:thumbs";
 var THUMB_FIRST = 78;
+var THUMB_OVER_BAR = 118;
 var THUMB_SECOND = 54;
 var THUMB_CSS = `
     .sight { position: absolute; left: 50%; top: 50%; width: 34px; height: 34px; margin: -17px 0 0 -17px; border-radius: 50%;
       border: 2px solid var(--ink); box-shadow: 0 0 0 2px rgba(0, 0, 0, 0.45), inset 0 0 0 1px rgba(0, 0, 0, 0.35); }
     .sight::after { content: ""; position: absolute; left: 50%; top: 50%; width: 4px; height: 4px; margin: -2px; border-radius: 50%; background: var(--ink); }
-    .pad { position: absolute; bottom: calc(max(10px, env(safe-area-inset-bottom)) + 118px); width: ${THUMB_FIRST + THUMB_SECOND}px; height: ${THUMB_FIRST + THUMB_SECOND - 10}px; }
+    .pad { position: absolute; bottom: calc(max(10px, env(safe-area-inset-bottom)) + ${THUMB_OVER_BAR}px); width: ${THUMB_FIRST + THUMB_SECOND}px; height: ${THUMB_FIRST + THUMB_SECOND - 10}px; }
     .pad.right { right: max(14px, env(safe-area-inset-right)); }
     .pad.left { left: max(14px, env(safe-area-inset-left)); }
     button { position: absolute; pointer-events: auto; border-radius: 50%; border: 2px solid var(--accent); color: var(--ink);
@@ -17433,6 +17493,9 @@ function createThumbPresses(o) {
   press2(second, () => o.second());
   let showing = { side: "" };
   let attached = false;
+  const stopAbove = keepAboveBars((foot) => {
+    pad.style.bottom = `calc(max(10px, env(safe-area-inset-bottom)) + ${Math.max(THUMB_OVER_BAR, foot + 12)}px)`;
+  });
   return {
     show(does, side, theme) {
       if (!does || !does.use && !does.second) {
@@ -17468,6 +17531,7 @@ function createThumbPresses(o) {
       return { sight: !sightEl.hidden, side: showing.side, buttons: [first, second].filter((b) => !b.hidden).map(box) };
     },
     dispose() {
+      stopAbove();
       host.remove();
       attached = false;
     }
@@ -17475,7 +17539,7 @@ function createThumbPresses(o) {
 }
 
 // packages/sdk/src/item-controls.ts
-var TAP_MS = 320;
+var TAP_MS = PRESS2.tapMs;
 function addItemControls(controls, o) {
   let shown = "";
   let menuOpen = false;
@@ -17553,6 +17617,7 @@ function addItemControls(controls, o) {
   if (typeof document !== "undefined") document.addEventListener("pointerlockchange", onLock);
   if (typeof addEventListener === "function") addEventListener("keydown", onKey);
   refresh();
+  const stopCover = addViewCover(() => thumbs.info().buttons.map((b) => ({ x: b.x, y: b.y, width: b.w, height: b.h })), "buttons");
   return {
     refresh,
     tap(ray, heldMs, pointerType) {
@@ -17570,6 +17635,7 @@ function addItemControls(controls, o) {
     dispose() {
       if (watching) clearInterval(watching);
       stopSignals();
+      stopCover();
       thumbs.dispose();
       controls.remove("item-thumbs");
       o.dom?.removeEventListener("mousedown", onDown);
@@ -19323,6 +19389,10 @@ export {
   createDocent,
   HELD_HOLD,
   HELD_HOLD_TOUCH,
+  HELD_NUDGE_MOST,
+  HELD_SMALLEST,
+  partOnView,
+  clearParts,
   overHatLimits,
   withinBudget,
   fitToSize,

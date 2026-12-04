@@ -9,7 +9,7 @@ var SCHEMAS = {
   arrival: "nswp/arrival/0.3"
 };
 var WELL_KNOWN_PATH = "/.well-known/nswp.json";
-var KIT_VERSION = "0.122.0";
+var KIT_VERSION = "0.123.0";
 function parseKitVersion(v) {
   const m = typeof v === "string" ? /^(\d{1,4})\.(\d{1,4})\.(\d{1,4})$/.exec(v) : null;
   return m ? [Number(m[1]), Number(m[2]), Number(m[3])] : null;
@@ -7411,8 +7411,8 @@ function entryPlaces(point, least = ENTRY_PLACES_LEAST) {
 }
 function pickEntryPlace(places, others = [], canStand = () => true) {
   if (!places.length) return -1;
-  const near = (p) => others.reduce((best, [x, z]) => Math.min(best, Math.hypot(p.position[0] - x, p.position[2] - z)), Number.POSITIVE_INFINITY);
-  const standing = places.map((p, i) => ({ i, room: near(p), ok: safe(canStand, p) })).filter((p) => p.ok);
+  const near2 = (p) => others.reduce((best, [x, z]) => Math.min(best, Math.hypot(p.position[0] - x, p.position[2] - z)), Number.POSITIVE_INFINITY);
+  const standing = places.map((p, i) => ({ i, room: near2(p), ok: safe(canStand, p) })).filter((p) => p.ok);
   if (!standing.length) return 0;
   const clear = standing.find((p) => p.room >= ENTRY_CLEAR);
   if (clear) return clear.i;
@@ -11177,6 +11177,44 @@ function meaningSaid(meaning, way, mine = {}) {
   return meaningBindings(way, mine)[meaning]?.say ?? null;
 }
 
+// packages/core/src/press.ts
+var PRESS = {
+  /**
+   * How near a visitor must be to choose a door from where they stand: ten feet. Further off, a door is not lit when
+   * pointed at, and a press on it is a few steps towards it. Walking into a doorway always goes through.
+   */
+  doorReach: 3.05,
+  /** How near a thing a world gave a meaning must be for a press to mean it at once: further off, it is walked to first. `fire` reaches anything in view. */
+  meanReach: 2,
+  /** A press shorter than this is a tap, and may be the held thing's; one held longer is the visitor walking, choosing someone or going through a door. */
+  tapMs: 320
+};
+var near = (far, reach) => typeof far === "number" && Number.isFinite(far) && far >= 0 && far <= reach;
+var isDoor = (d) => !!d && typeof d === "object" && Number.isInteger(d.door) && d.door >= 0 && typeof d.far === "number";
+function pressOf(way, hit) {
+  const h = hit && typeof hit === "object" ? hit : {};
+  if (h.panel === true) return { does: "panel" };
+  if (way === "use") return h.person === true ? { does: "person" } : { does: "nothing" };
+  if ((way === "click" || way === "touch") && h.meant && typeof h.meant.meaning === "string") {
+    return { does: "mean", walk: h.meant.meaning !== "fire" && !near(h.meant.far, PRESS.meanReach) };
+  }
+  if (h.item) {
+    if (way === "click" && (typeof h.item.heldMs !== "number" || h.item.heldMs < PRESS.tapMs)) return { does: "item" };
+    if (way === "trigger" && h.item.hand === true) return { does: "item" };
+  }
+  if (h.person === true) return { does: "person" };
+  const door = isDoor(h.door) ? h.door : null;
+  if (door && near(door.far, PRESS.doorReach)) return { does: "door", door: door.door };
+  if (h.gate && near(h.gate.far, PRESS.doorReach)) return { does: "gate" };
+  if (door) return { does: "towards-door", door: door.door };
+  if (h.floor === true) return { does: "floor" };
+  return { does: "nothing" };
+}
+var doorLit = (far) => near(far, PRESS.doorReach);
+function floorFar(from, to) {
+  return Math.hypot(to.x - from.x, to.z - from.z);
+}
+
 // packages/core/src/index.ts
 var VERSION = "0.1.0";
 export {
@@ -11327,6 +11365,7 @@ export {
   PLAY_LIMITS,
   POSE,
   POSE_BYTES,
+  PRESS,
   PREVIEW_LIMITS,
   PREVIEW_TYPES,
   PROOF_LIMITS,
@@ -11504,6 +11543,7 @@ export {
   deviceOriginCovers,
   docentScreens,
   doorFor,
+  doorLit,
   doorPictureOwed,
   emojiOnly,
   encodeArrival,
@@ -11518,6 +11558,7 @@ export {
   fileUrlNames,
   finalizeEvent,
   fitsInSave,
+  floorFar,
   followForWorld,
   followsIn,
   fragmentSaysImmersive,
@@ -11645,6 +11686,7 @@ export {
   pickRelays,
   portalTarget,
   prepareForWorld,
+  pressOf,
   previewOnWorldOrigin,
   priceWords,
   proofMessage,
