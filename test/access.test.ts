@@ -223,6 +223,13 @@ describe("strangers' worlds, through their own engine", () => {
     // A copy dated far ahead reads as not found: held.
     const ahead = finalizeEvent({ kind: 30078, created_at: T + 86_400, content: "", tags: [["d", "bitportal:governance:address-deny:v1"]] }, OP_SK);
     expect(await strangersThrough(rows, snap([ahead, noPeople]), T + 60, [OP])).toEqual([]);
+    // And beside a good older copy that reads `ok`: still held while a copy dated ahead exists (BitFeed's isRead).
+    const blocksOne = finalizeEvent({ kind: 30078, created_at: T, content: "", tags: [["d", "bitportal:governance:address-deny:v1"], ["a", at("blocked")]] }, OP_SK);
+    const beside = snap([blocksOne, ahead, noPeople]);
+    expect(beside.lists.find((l) => l.signer === OP && l.list === "address-deny")?.status).toBe("ok");
+    expect(beside.lists.find((l) => l.signer === OP && l.list === "address-deny")?.futureDated.length).toBe(1);
+    expect(denyUnread(beside, [OP]).map((l) => [l.d.split(":")[2], l.status])).toEqual([["address-deny", "future_dated"]]);
+    expect(await strangersThrough(rows, beside, T + 60, [OP])).toEqual([]);
     // Both read, one of them empty: shown.
     expect((await strangersThrough(rows, snap([noWorlds, noPeople]), T + 60, [OP])).map((r) => r.id)).toEqual([at("one")]);
   });

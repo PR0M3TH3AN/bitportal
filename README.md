@@ -627,17 +627,25 @@ repository holds no key.
 (a stranger's: not an operator's own, not on the starter set or an allow list,
 not one of the visitor's saved doors) is held until both of each operator's
 block lists have been read: the worlds block and the people block, each saying
-`ok` or `empty`. Until then it is shown nowhere, rather than shown and then
+`ok` or `empty` with no copy of it dated in the future (BitFeed's own rule,
+word for word). Until then it is shown nowhere, rather than shown and then
 taken away; the starter set and saved doors don't wait. The lists are asked of
-the visitor's own relays and the kit's default relays, again after 5, 10, 20
-and 40 seconds and then each minute, ten times; when they arrive, every wall,
-hall and search is made again through them. Entering Cyberspace while they are
-unread says so; if no relay ever gives them, the visitor is told that
-strangers' worlds aren't shown this visit. The Airlock keeps the same rule,
-whatever door or link led there: a blocked world, or one by a blocked person,
-or a bare address that is a blocked world's own, gets "This door is blocked"
-with no way on; a stranger's world while the lists are unread gets "Waiting for
-this copy's block list", with Ask again and no way on.
+the visitor's own relays and the kit's default relays, for the whole visit:
+while they are unread, again after 5, 10, 20 and 40 seconds and then each
+minute; once read, every five minutes, so a block made during a visit takes
+hold without a reload. When they change, every wall, hall and search is made
+again through them; reading them and making things again are each tried on
+their own, and a failure of either is said in the console and tried again.
+Entering Cyberspace while they are unread says so; if they are still unread
+after ten rounds (about seven minutes), the visitor is told that strangers'
+worlds aren't shown. The Airlock keeps the same rule, whatever door or link led
+there, and always asks the relays: it waits up to a second and a half for them
+even where the device keeps a copy that reads, and uses the kept copy alone
+only if no relay answers in that time. A blocked world, or one by a blocked
+person, or a bare address that is a blocked world's own, gets "This door is
+blocked" with no way on; a stranger's world while the lists are unread gets
+"Waiting for this copy's block list", asks again by itself every eight seconds
+for a while, and has Ask again and no way on.
 `trials/blocked-world.mjs` tries it with the real lists, on a fresh guest, with
 the lists at once, late, and never:
 

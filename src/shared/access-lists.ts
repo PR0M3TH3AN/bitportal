@@ -46,8 +46,9 @@ export function accessFor(events: readonly unknown[], now: number = Math.floor(D
  * The deny lists that must be read before a stranger's world is shown (the orchestrator's rule, settled with BitFeed
  * on 2026-12-03, word for word its coming `accessEnforce({ holdWhileUnread })`): for each of this copy's operators
  * (`INSTANCE.operators`, not "any root key"), its worlds block (`address-deny`) and its people block (`user-deny`, since
- * a world goes when its maker is blocked). Read is a row saying `ok` or `empty`: `not_found`, `unreadable`, and a copy
- * dated ahead of this clock (which reads as `not_found`) all hold. A kept copy counts as read; a fresh one replaces it.
+ * a world goes when its maker is blocked). "A deny list is read when its row is `ok` or `empty` and no copy of it is
+ * dated in the future. `not_found` and `unreadable` hold, and so does a future-dated copy" (BitFeed's docs/access.md,
+ * "Holding strangers while the block lists are unread"). A kept copy counts as read; a fresh one replaces it.
  * Moves to BitFeed's own switch with BitFeed 0.6.0.
  */
 export const DENY_SCOPES = ["address-deny", "user-deny"] as const;
@@ -58,7 +59,9 @@ export function denyUnread(snapshot: AccessSnapshot, operators: readonly string[
     for (const scope of DENY_SCOPES) {
       const d = `${ACCESS_NAMESPACE}:governance:${scope}:v1`;
       const row = snapshot.lists.find((l) => l.signer === signer && l.d === d);
+      // Read: `ok` or `empty`, and no copy of it dated in the future (BitFeed's `isRead`, word for word).
       if (!row || (row.status !== "ok" && row.status !== "empty")) out.push({ signer, d, status: row?.status ?? "not_found" });
+      else if (row.futureDated.length) out.push({ signer, d, status: "future_dated" });
     }
   }
   return out;

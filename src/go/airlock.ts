@@ -279,12 +279,26 @@ async function assess(): Promise<Assessment | { fatal: Issue }> {
  * A kept copy of the lists is used at once where it is read; otherwise relays are asked (the visitor's own and the kit's
  * defaults), four seconds at most. Either way a fresh copy is kept for next time.
  */
+/** How long the door page waits for fresh lists where a kept copy of them reads already. */
+const FRESH_LISTS_MS = 1500;
+/** While a stranger's world is held, the door page asks again by itself this often, this many times, then waits for a press. */
+const HELD_AGAIN_MS = 8000;
+const HELD_AGAIN_MOST = 8;
+
 async function operatorsSay(world: World | null, origin: string, starter: Catalog | null): Promise<{ say: "blocked" | "held" | "open"; reason?: string }> {
   const relays = listRelays(loadSettings().relays);
-  const ask = async () => keepAccess((await Promise.all(accessQueries().map((f) => queryRelays(relays, f as Parameters<typeof queryRelays>[1], 4000).then((r) => r.events).catch(() => [])))).flat());
-  let snap = accessFor(loadKeptAccess());
-  if (denyRead(snap)) void ask();
-  else snap = accessFor(await ask());
+  /** The lists from relays, `ms` at most: kept beside what was kept (the newest copy of each wins), and whether any relay answered. */
+  const ask = async (ms: number) => {
+    const got = await Promise.all(accessQueries().map((f) => queryRelays(relays, f as Parameters<typeof queryRelays>[1], ms).catch(() => ({ events: [], relays: {} as Record<string, string> }))));
+    const answered = got.some((r) => Object.values(r.relays).some((said) => said === "eose"));
+    return { kept: keepAccess(got.flatMap((r) => r.events)), answered };
+  };
+  // The door page is where a block must be freshest: the relays are asked every time, and waited for a moment even
+  // where a kept copy reads (a block made since it was kept takes hold here). The kept copy alone only if no relay
+  // answered in that time; and where nothing kept reads, as long as a relay may take.
+  const kept = accessFor(loadKeptAccess());
+  const fresh = await ask(denyRead(kept) ? FRESH_LISTS_MS : 4000);
+  const snap = fresh.answered ? accessFor(fresh.kept) : kept;
   const ops = new Set(INSTANCE.operators);
   const maker = world?.pubkey ?? "";
   const coordinate = world && maker ? `${WORLD_KIND}:${maker}:${world.d}` : "";
@@ -506,7 +520,26 @@ async function render(): Promise<void> {
   }
   if (a.operators.say === "held") {
     const again = el("button", { class: "button", type: "button", id: "ask-again" }, "Ask again");
-    again.addEventListener("click", () => location.reload());
+    again.addEventListener("click", () => {
+      try {
+        sessionStorage.removeItem(`bitportal:held-again:${location.hash}`);
+      } catch {
+        /* asked again all the same */
+      }
+      location.reload();
+    });
+    // It asks again by itself for a while: never past an unread list, and never a Continue.
+    const tries = Number(sessionStorage.getItem(`bitportal:held-again:${location.hash}`) ?? "0");
+    const line = el("p", { class: "muted", id: "held-again" }, tries < HELD_AGAIN_MOST ? "Asking the relays again in a few seconds." : "No relay has given it this time. Ask again, or go back.");
+    if (tries < HELD_AGAIN_MOST)
+      setTimeout(() => {
+        try {
+          sessionStorage.setItem(`bitportal:held-again:${location.hash}`, String(tries + 1));
+        } catch {
+          /* asked again all the same */
+        }
+        location.reload();
+      }, HELD_AGAIN_MS);
     main.append(
       el(
         "section",
@@ -514,11 +547,18 @@ async function render(): Promise<void> {
         el("h1", {}, "Waiting for this copy's block list"),
         el("p", { class: "host" }, el("span", { class: "prefix" }, a.hostPrefix), el("strong", {}, a.domain)),
         el("p", {}, "This world is from someone this copy doesn't list. Its door opens once the list of what this copy blocks has been read, and no relay has given it yet."),
+        line,
         el("p", { class: "muted small" }, `Reason: ${a.operators.reason}`),
         el("div", { class: "actions" }, again, backButton()),
       ),
     );
     return;
+  }
+
+  try {
+    sessionStorage.removeItem(`bitportal:held-again:${location.hash}`);
+  } catch {
+    /* nothing kept */
   }
 
   // Whoever runs this copy has said it won't send anyone to a world that is for adults. The address is still shown,
