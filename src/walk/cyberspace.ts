@@ -24,13 +24,13 @@ import { commonTopics } from "../shared/find.js";
 import { PAGE_DOORS, search, type Searched } from "../shared/cyberspace.js";
 import { FEED_SORTS, type FeedSort } from "../shared/feed.js";
 import { STRANGER_CHECKS_PAGE, STRANGER_CHECKS_VISIT } from "../shared/verify.js";
+// Where each arm's hall begins, and which arm a point is in: one with the place a visitor is said to be (cyberspace-place.ts).
+import { armAt, HALL_FROM, type Arm as PlaceArm } from "../shared/cyberspace-place.js";
 
 /** Where Cyberspace is, far from the room, so the two are never seen together. */
 export const ORIGIN = new THREE.Vector3(0, 0, 600);
 /** Half the crossing's width: where each hall begins. */
 const HALF = 2.6;
-/** Where each arm's hall begins, from the middle of the crossing: just past its lit ring. */
-const HALL_FROM = 3.6;
 const WAY_IN_END = 15;
 /** Where the visitor arrives: on the platform at the foot of the way in, facing the crossing. */
 const SPAWN = new THREE.Vector3(0, 0, 9);
@@ -41,6 +41,11 @@ const WAY_BACK_AT = 13.5;
  * until he says.
  */
 export const LECTERN_WALKED_AROUND = false;
+/**
+ * How long a search hall that has run out waits for a page from further back before it ends: three pages asked of the
+ * relays at most, six seconds each (src/walk/main.ts, askFurther). Its sign says more doors are on their way meanwhile.
+ */
+const LATE_WAIT_MS = 20_000;
 /** How near a doorway they must stand for the bar's Save to be about it: about four steps, as in the room. */
 const KEEP_NEAR = 3.4;
 // The caps on asking strangers' sites (src/shared/verify.ts): a page of a hall at a time, four pages a visit.
@@ -53,7 +58,7 @@ const DIM = "#5a7a98";
 const INK = "#e8f6ff";
 
 /** The three arms, and the menu section that lists each one's standing doors. */
-type Arm = "search" | "feed" | "saved";
+type Arm = PlaceArm;
 const ARMS: Record<Arm, { section: string; color: string; at: [number, number]; turn: number }> = {
   // The search arm runs on beyond the panel (−z); the Feed to its right (+x); Saved Doors to its left (−x). A hall
   // runs along its own −Z, so each is turned to run down its arm.
@@ -135,6 +140,8 @@ export interface Cyberspace {
   savedChanged(): void;
   /** For trials: what the panel says and what each arm holds. */
   readonly state: {
+    /** What the panel's line says now. */
+    panelSays: string;
     query: string;
     topic: string;
     strangers: boolean;
@@ -166,6 +173,8 @@ export interface Cyberspace {
   };
   /** The halls, for trials: how each one stands. */
   halls(): Record<Arm, ReturnType<DoorHall["info"]> | null>;
+  /** For trials: where a hall's end arch stands now (world x, z), or null where it shows none. */
+  endOf(arm: Arm): [number, number] | null;
   /** For trials: each standing doorway, where it stands and which way it faces (x, z in the world). */
   doorsAt(): { arm: Arm; title: string; x: number; z: number; fx: number; fz: number; held: boolean }[];
   search(): Promise<void>;
@@ -269,6 +278,7 @@ export function createCyberspace(deps: CyberspaceDeps): Cyberspace {
   // use. Its top edge is at PANEL_TOP, under a seated headset's eye: from where they arrive, and standing at it, the
   // found doors beyond it are seen over it.
   const state = {
+    panelSays: "",
     query: "",
     topic: "",
     // Strangers' worlds are part of what is shown (the owner, 2026-12-02: block-list based, not an allow list): always,
@@ -298,7 +308,9 @@ export function createCyberspace(deps: CyberspaceDeps): Cyberspace {
     capReached: false,
   };
   let typing = false;
-  let status = "Type to search, or walk on: every world there is to show is this way.";
+  /** What an empty search hall is for, said on the panel so it isn't read as nothing found. */
+  const EMPTY_SAYS = "Search, and what is found stands along this hall.";
+  let status = EMPTY_SAYS;
   const PW = 1024;
   const PH = 640;
   const PANEL_W = 1.8;
@@ -377,6 +389,7 @@ export function createCyberspace(deps: CyberspaceDeps): Cyberspace {
     x.fillText(state.query && shown.length > 34 ? `…${shown.slice(-33)}` : shown, bx + 24, by + bh / 2);
     x.fillStyle = "#9fd8ea";
     x.font = "400 32px system-ui, sans-serif";
+    state.panelSays = status;
     x.fillText(status.length > 58 ? `${status.slice(0, 57)}…` : status, 44, 278);
     const button = (name: "search" | "topic" | "clear", words: string, color: string) => {
       const [px, py, pw, ph] = parts[name];
@@ -464,7 +477,14 @@ export function createCyberspace(deps: CyberspaceDeps): Cyberspace {
     const door = h?.hall.doorOf(gate);
     return door ? (h!.entries.get(keyOf(door)) ?? null) : null;
   };
-  const putHall = (arm: Arm, rows: { entry: Entry; why: string; stranger?: boolean }[], onPage?: (doors: readonly HallDoor[]) => void) => {
+  type Row = { entry: Entry; why: string; stranger?: boolean };
+  /**
+   * Make an arm's hall afresh from `rows`. What it returns can `add` more rows to the end of what it is fed: they stand
+   * as later pages, after what is there, and nothing standing moves. Where its feed has run out and `wait` says more
+   * may come (a page from further back, still being asked), its last page waits for that, under the kit's own "More
+   * doors are on their way", rather than ending the hall.
+   */
+  const putHall = (arm: Arm, rows: Row[], onPage?: (doors: readonly HallDoor[]) => void, wait?: () => Promise<void>) => {
     state.hallsMade++;
     const old = halls[arm];
     if (old) {
@@ -473,10 +493,12 @@ export function createCyberspace(deps: CyberspaceDeps): Cyberspace {
       old.hall.dispose();
       halls[arm] = null;
     }
-    const doors = rows.map((r) => ({ door: deps.hallDoor(r.entry, r.why, r.stranger === true), entry: r.entry, stranger: r.stranger === true }));
+    const doorOfRow = (r: Row) => ({ door: deps.hallDoor(r.entry, r.why, r.stranger === true), entry: r.entry, stranger: r.stranger === true });
+    const doors = rows.map(doorOfRow);
     const entries = new Map(doors.map((d) => [keyOf(d.door), d.entry]));
+    const fed = feederOf(arm, doors, wait);
     const hall = createDoorHall({
-      feed: feederOf(arm, doors),
+      feed: fed.feed,
       device: deps.device,
       look: "neon",
       color: ARMS[arm].color,
@@ -511,7 +533,14 @@ export function createCyberspace(deps: CyberspaceDeps): Cyberspace {
       ratings: deps.ratings,
     });
     if (onPage) hall.onPage(onPage);
-    return hall;
+    return {
+      hall,
+      add: (more: Row[]) => {
+        const ds = more.map(doorOfRow);
+        for (const d of ds) entries.set(keyOf(d.door), d.entry);
+        fed.add(ds);
+      },
+    };
   };
 
   // ---- What a hall is fed, a page at a time. The visitor's own worlds first: the first page holds only those, so no
@@ -533,7 +562,7 @@ export function createCyberspace(deps: CyberspaceDeps): Cyberspace {
       return [a, { yes: false, then, open }];
     }),
   ) as Record<Arm, { yes: boolean; then: Promise<void>; open: () => void }>;
-  const intoArm = (local: THREE.Vector3): Arm | null => (local.z < -HALL_FROM ? "search" : local.x > HALL_FROM ? "feed" : local.x < -HALL_FROM ? "saved" : null);
+  const intoArm = (local: THREE.Vector3): Arm | null => armAt(local.x, local.z);
   // One question per site, whichever hall asks it: a second hall wanting the same answer waits for the first.
   const asking = new Map<string, Promise<boolean>>();
   const ask = (entry: Entry): Promise<boolean> => {
@@ -545,10 +574,10 @@ export function createCyberspace(deps: CyberspaceDeps): Cyberspace {
     return p;
   };
 
-  const feederOf = (arm: Arm, doors: { door: HallDoor; entry: Entry; stranger: boolean }[]) => {
+  const feederOf = (arm: Arm, doors: { door: HallDoor; entry: Entry; stranger: boolean }[], wait?: () => Promise<void>) => {
     const own = doors.filter((d) => !d.stranger);
     const theirs = doors.filter((d) => d.stranger);
-    return async (cursor: string | null): Promise<HallPage> => {
+    const pageAt = async (cursor: string | null): Promise<HallPage> => {
       // The cursor is how far into each: "<own>:<strangers>".
       const [o0, s0] = (cursor ?? "0:0").split(":").map((n) => Number.parseInt(n, 10) || 0) as [number, number];
       const page: HallDoor[] = own.slice(o0, o0 + PAGE_DOORS).map((d) => d.door);
@@ -586,19 +615,50 @@ export function createCyberspace(deps: CyberspaceDeps): Cyberspace {
       }
       return { doors: page, next: s < theirs.length ? `${o1}:${s}` : null };
     };
+    return {
+      // Run out, and more may come: wait for it (bounded), then carry on from the end of what there was.
+      feed: async (cursor: string | null): Promise<HallPage> => {
+        const got = await pageAt(cursor);
+        if (got.next !== null || !wait || state.capReached) return got;
+        const [ownWas, theirsWas] = [own.length, theirs.length];
+        await Promise.race([wait(), new Promise<void>((r) => setTimeout(r, LATE_WAIT_MS))]);
+        return own.length + theirs.length > ownWas + theirsWas ? { doors: got.doors, next: `${ownWas}:${theirsWas}` } : got;
+      },
+      /** More to stand after what is there: the visitor's own after their own, strangers' after strangers'. */
+      add: (more: { door: HallDoor; entry: Entry; stranger: boolean }[]) => {
+        for (const d of more) (d.stranger ? theirs : own).push(d);
+      },
+    };
   };
 
-  // ---- The search arm: what was found, nearest first.
+  // ---- The search arm: what was found, nearest first; and nothing until something is searched for (the owner,
+  // 2026-12-04: "can we have the search hall be empty until the user searches for something? … the feed and the saved
+  // doors kinda already cover favorites and a social feed algo"). Empty, the hall is its end arch at its mouth.
   let found: Searched[] = [];
+  /** The search the hall stands for now, and what it was handed: the same search again only adds to its end. */
+  let standing: { key: string; ids: Set<string>; add: (rows: Row[]) => void } | null = null;
+  /** A page from further back being asked for this search: the hall's last page waits for it rather than ending. */
+  let furtherComing: Promise<void> | null = null;
+  /** The search older pages were last asked for: set at once, so the same search again doesn't ask (or wait) anew. */
+  let furtherFor = "";
+  const rowOf = (s: Searched): Row => ({ entry: s.entry, why: s.why, stranger: s.stranger });
   const runSearch = async () => {
+    const searching = !!(state.query || state.topic);
     const { known, strangers, further } = deps.worlds();
     state.pool = known.length + strangers.length;
     const t0 = performance.now();
-    const matched = search({ query: state.query, topic: state.topic, known, strangers, includeStrangers: state.strangers }).map((s) =>
-      further?.has(s.entry.id) ? { ...s, why: s.stranger ? "From someone you don't follow, found further back" : "Found further back" } : s,
-    );
-    // Something typed or a hashtag chosen, and the pool full: older pages are asked for, once (it searches again).
-    if ((state.query || state.topic) && deps.further) void deps.further();
+    const matched = searching
+      ? search({ query: state.query, topic: state.topic, known, strangers, includeStrangers: state.strangers }).map((s) =>
+          further?.has(s.entry.id) ? { ...s, why: s.stranger ? "From someone you don't follow, found further back" : "Found further back" } : s,
+        )
+      : [];
+    // A new search (something typed or a hashtag chosen) and the pool full: older pages are asked for, once a pool. Each
+    // page runs this search again, which only adds to the hall; the hall's last page waits for them.
+    const key = `${state.query}\u0000${state.topic}\u0000${state.strangers}`;
+    if (searching && deps.further && furtherFor !== key) {
+      furtherFor = key;
+      furtherComing = deps.further();
+    }
     state.took = performance.now() - t0;
     // Through the operators' lists, keeping the search's order: what they block is never found here.
     found = await deps.allowed(matched);
@@ -606,24 +666,33 @@ export function createCyberspace(deps: CyberspaceDeps): Cyberspace {
     state.found = found.length;
     state.foundOwn = found.filter((s) => !s.stranger).length;
     state.foundFurther = further ? found.filter((s) => further.has(s.entry.id)).length : 0;
-    status =
-      found.length === 0
-        ? state.query || state.topic
-          ? `Nothing found${state.strangers ? "" : " among your own. Strangers' worlds are off"}.`
-          : "No worlds to show yet."
+    status = !searching
+      ? EMPTY_SAYS
+      : found.length === 0
+        ? `Nothing found${state.strangers ? "" : " among your own. Strangers' worlds are off"}.`
         : `${found.length} found${state.foundFurther ? `, ${state.foundFurther} further back` : ""}. Walk on: they are beyond this panel.`;
     draw();
+    if (standing && standing.key === key && halls.search) {
+      // The same search again (a page from further back came, the pool was asked again): only what is new joins, at
+      // the end, as later pages. Nothing standing moves.
+      const fresh = found.filter((s) => !standing!.ids.has(s.entry.id));
+      for (const s of fresh) standing.ids.add(s.entry.id);
+      if (fresh.length) standing.add(fresh.map(rowOf));
+      return;
+    }
     // What was found is said on the panel, and only there.
     state.shown = [];
     state.searchWhy = [];
-    putHall(
+    const made = putHall(
       "search",
-      found.map((s) => ({ entry: s.entry, why: s.why, stranger: s.stranger })),
+      found.map(rowOf),
       (doors) => {
         state.shown = [...state.shown, ...doors.map((d) => d.label)];
         state.searchWhy = [...state.searchWhy, ...doors.map((d) => d.why ?? "")];
       },
+      () => furtherComing ?? Promise.resolve(),
     );
+    standing = { key, ids: new Set(found.map((s) => s.entry.id)), add: made.add };
   };
 
   // ---- The Feed arm: every world there is to show, in the sort chosen on its board, each door saying why.
@@ -880,6 +949,13 @@ export function createCyberspace(deps: CyberspaceDeps): Cyberspace {
         return { arm, title: entryOf(arm, gate)?.world.title ?? "", x: at.x, z: at.z, fx: facing.x, fz: facing.z, held: !!door?.picture && door.pictureNow === false };
       }),
     halls: () => ({ search: halls.search?.hall.info() ?? null, feed: halls.feed?.hall.info() ?? null, saved: halls.saved?.hall.info() ?? null }),
+    endOf: (arm) => {
+      // The kit's lit arch, the first thing in its "hall-beyond" (the arches beyond it are the dim ones of "more coming").
+      const arch = halls[arm]?.hall.group.getObjectByName("hall-beyond")?.children[0];
+      if (!arch) return null;
+      const at = arch.getWorldPosition(new THREE.Vector3());
+      return [at.x, at.z];
+    },
     search: runSearch,
     refreshFeed: standFeed,
     dispose: () => {

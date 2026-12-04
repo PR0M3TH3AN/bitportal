@@ -286,7 +286,7 @@ export declare class RoomSession {
     private readonly peers;
     private readonly seen;
     private readonly listeners;
-    private readonly look;
+    private look;
     /** The world's origin: the only place a pass shown here may have been made for. */
     private readonly origin;
     /** The world's address, which the room's topic is made from. */
@@ -467,6 +467,12 @@ export declare class RoomSession {
      * coordinate and nothing else: each fetches and checks the item for themselves, or draws nothing.
      */
     setHolding(item: string): void;
+    /**
+     * Say how this visitor looks now, or null for plain (protocol/05-looks.md, "Your look goes with you"): where their
+     * client's word came after they had joined. Said a few times, and to anyone who comes in later. A page from before
+     * this kit ignores a plain one, and keeps the look it had until they join again.
+     */
+    setLook(look: string | null): void;
     /**
      * Say this visitor's size, or null for none (docs/plans/docent-figure.md, phase 2): their standing eye height, their
      * reach and whether they are seated, and nothing else. Said a few times, and to anyone who comes in later.

@@ -17,6 +17,45 @@ var mayShareScreen = (inFrame = framed()) => {
     return null;
   }
 };
+var parentOrigin = "";
+var CLIENT_WORD_MS = 1500;
+var firstHas = null;
+var hasWatchers = /* @__PURE__ */ new Set();
+var hasWaiters = /* @__PURE__ */ new Set();
+function heardClientHas(room, origin = parentOrigin, seen = {}) {
+  if (firstHas) return;
+  const said = seen.look !== void 0;
+  const look = { said, look: said ? seen.look ?? null : null, avatar: said && seen.look !== null ? seen.avatar ?? null : null };
+  firstHas = { room: room?.joined === true && room.mic === true ? { joined: true, mic: true } : null, look, origin };
+  for (const fn of [...hasWaiters]) fn();
+  for (const fn of [...hasWatchers]) fn();
+}
+function onClientHas(fn) {
+  if (firstHas) {
+    fn(firstHas.look, firstHas.origin);
+    return () => {
+    };
+  }
+  const once = () => {
+    hasWatchers.delete(once);
+    if (firstHas) fn(firstHas.look, firstHas.origin);
+  };
+  hasWatchers.add(once);
+  return () => void hasWatchers.delete(once);
+}
+function clientRoomWord(named, waitMs = CLIENT_WORD_MS) {
+  const answer = () => firstHas?.room && firstHas.origin && firstHas.origin !== "null" && named(firstHas.origin) ? firstHas.room : null;
+  if (firstHas || !framed()) return Promise.resolve(answer());
+  return new Promise((ok) => {
+    const done = () => {
+      clearTimeout(late);
+      hasWaiters.delete(done);
+      ok(answer());
+    };
+    const late = setTimeout(done, waitMs);
+    hasWaiters.add(done);
+  });
+}
 var framedBy = () => {
   try {
     const above = framed() ? location.ancestorOrigins?.[0] : void 0;
@@ -110,6 +149,7 @@ function meetClient() {
   metAt = screenClock();
   addEventListener("message", (e) => {
     if (e.source !== window.parent) return;
+    parentOrigin = typeof e.origin === "string" ? e.origin : "";
     const said = e.data;
     if (!said || typeof said !== "object") return;
     if (said.nswp === "menu") {
@@ -257,6 +297,10 @@ export {
   framed,
   copiedRefused,
   mayShareScreen,
+  CLIENT_WORD_MS,
+  heardClientHas,
+  onClientHas,
+  clientRoomWord,
   screenNotHere,
   setMenuPlace,
   clientHoldsScreen,

@@ -248,7 +248,7 @@ export function startMenu(o: ShellMenuOptions): ShellMenu {
   // chosen and played by this page, so it doesn't stop at a door. Kept under the names the room keeps them by: one
   // set of volumes and one list of songs, in the room and in every world. This page has no music or hum of its own.
   sounds = createSounds({ kit: "/sounds/kit/", theme: { music: null, hum: null }, keep: { levels: "bitportal:sound", songs: "bitportal:jukebox" } });
-  addSoundControls(controls, sounds, { hasHum: () => below.world?.state.hum === true });
+  addSoundControls(controls, sounds, { hasHum: () => below.world?.state.hum === true, hasEcho: () => below.world?.state.echo === true });
 
   // Help: how to move and how to bring these controls up. What a world says of itself comes after, under its name.
   controls.addSection({ id: "help", label: "Help", icon: "help", note: helpWords("client") });

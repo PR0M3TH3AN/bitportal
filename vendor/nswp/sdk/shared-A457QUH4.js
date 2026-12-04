@@ -1,10 +1,10 @@
 import {
   mayFetchUnasked
-} from "./shared-2N6PFKW2.js";
+} from "./shared-W7K55XR5.js";
 import {
   arrivedSettings,
   reportSettings
-} from "./shared-ORHL62UP.js";
+} from "./shared-LHMUA4YT.js";
 
 // packages/sdk/src/ui/theme.ts
 var DEFAULT_THEME = { accent: "#ffb65c", ink: "#eef5fb", glass: "#0a1018", warn: "#ff7566", motion: true, scale: 1, wrist: "left" };

@@ -205,7 +205,7 @@ try {
   check("a picture at a bare private address: never asked, the door stands without it", !!c?.strangersShown?.includes("Picture Garden") && !leaked.some((h) => h.includes("192.168.1.21")), { shown: c?.strangersShown, leaked });
   check("a manifest behind a redirect: not followed, and the world isn't shown", !c?.strangersShown?.includes("Moved Garden") && sites.some((s) => s.href === "https://w13.example/.well-known/nswp.json") && !leaked.some((h) => h.includes("elsewhere.example/.well-known")), { shown: c?.strangersShown, leaked });
 
-  // ---- A full hall: nothing typed, the search arm is every world there is to show, the pool's 300 strangers among them
+  // ---- A full hall: "walk" typed, which every world here says, so the search arm is every world there is to show, the pool's 300 strangers among them
   // (three a key, 300 in all: the owner's "Yes, 300", 2026-12-04). Walked to its end: how many doors, how many pages of
   // twelve, what the last one says, and how many sites a visit asks (at most 300). Every site asked from here vouches, so
   // the hall holds every stranger asked that isn't refused: those the garden walk found not vouching stay out.
@@ -215,8 +215,10 @@ try {
   await page.waitForTimeout(300);
   await page.keyboard.press("Control+A");
   await page.keyboard.press("Backspace");
+  // Nothing typed leaves the hall empty (the owner, 2026-12-04): "walk", which every world here says, finds them all.
+  await page.keyboard.type("walk");
   await page.keyboard.press("Enter");
-  await until(async () => ((await cyber())?.query === "" ? true : null), 8000);
+  await until(async () => ((await cyber())?.query === "walk" ? true : null), 8000);
   const fullFrom = sites.length;
   const fullAt = Date.now();
   let full = null;
