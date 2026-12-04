@@ -206,6 +206,29 @@ before"), which makes it stop at every door.
 On the way through, staying in a room goes along with you and a microphone
 only if you had already said it may, as on the way home.
 
+### Full screen in every world
+
+BitPortal is one place (the owner, 2026-12-04): a filled screen stays filled
+from world to world, someone else's included. The page that keeps the screen
+(`/shell/`) shows in its frame every world BitPortal shows a door to (on a list
+on show, or its own site vouching for it) whose site lets BitPortal frame it,
+as the template's worlds do. What stands in the frame is proven by the
+browser's own word for where it came from: a world that sends its frame
+somewhere BitPortal doesn't show is cleared, with "That world sent you
+somewhere BitPortal doesn't show." and Back. A site that refuses to be framed
+is opened as a page of its own (full screen ends there) and remembered, and
+the Airlock says "This world opens outside full screen" before the next door to
+it. Someone else's world is framed with the headset, a gamepad and sound, in a
+sandbox that can't move the whole tab, and is never handed the microphone by
+this step. The first time you stand in one, a line says once: "BitPortal never
+asks you to sign in or pay inside a world." Signing in and paying happen only
+in the sign-in address's own panel. The cost: a link from a world to a site
+that isn't one leaves full screen on that step.
+
+```bash
+npm run build && npm run trial -- trials/stranger-framed.mjs
+```
+
 ## Whether a world suits your device
 
 A world's maker says what it is for. BitPortal also tries each world on its
