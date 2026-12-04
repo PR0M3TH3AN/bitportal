@@ -141,6 +141,11 @@ export interface PresenceOptions {
      */
     look?: string | (() => string | undefined);
     /**
+     * Be told when `look` says something new after the page came up (usually `arrival.onLook`: the visitor's client's
+     * first word, under a client). The room they are in is told again; the next one is joined with it.
+     */
+    onLookChange?: (fn: () => void) => () => void;
+    /**
      * Who the visitor is, if they came by name (protocol/10-identity.md):
      * usually `() => arrival.identity()`. Asked each time a room is joined.
      * Left out, they are a guest.

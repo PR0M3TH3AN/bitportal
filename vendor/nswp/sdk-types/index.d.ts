@@ -69,6 +69,12 @@ export declare const arrival: {
      */
     look(): string | undefined;
     /**
+     * Be told when how this visitor is seen changes after the page came up (`look`, `avatar`): their client's first word,
+     * under a client, said after the page had begun (protocol/05-looks.md, "Your look goes with you"). Returns how to
+     * stop. Whoever draws them, or told a room how they look, says it again.
+     */
+    onLook(fn: () => void): () => void;
+    /**
      * Their look note (kind 37301), as the arrival named it (an `naddr`), where they came as themselves with one: it
      * may name a model of their own (protocol/05-looks.md). Undefined if they came plain or have none. Kept for this
      * tab's session only. It counts only if its author is the key their pass names: `ownLookNote` checks that.

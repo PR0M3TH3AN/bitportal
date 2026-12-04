@@ -9,7 +9,7 @@ var SCHEMAS = {
   arrival: "nswp/arrival/0.3"
 };
 var WELL_KNOWN_PATH = "/.well-known/nswp.json";
-var KIT_VERSION = "0.129.0";
+var KIT_VERSION = "0.130.0";
 function parseKitVersion(v) {
   const m = typeof v === "string" ? /^(\d{1,4})\.(\d{1,4})\.(\d{1,4})$/.exec(v) : null;
   return m ? [Number(m[1]), Number(m[2]), Number(m[3])] : null;
@@ -8987,15 +8987,26 @@ function cleanCovers(input) {
   if (!isObject(sheet) || !pixels(sheet.x) || !pixels(sheet.y) || !pixels(sheet.width) || !pixels(sheet.height)) return null;
   return { top, bottom, left, right, ...sheet.width > 0 && sheet.height > 0 ? { sheet: { x: sheet.x, y: sheet.y, width: sheet.width, height: sheet.height } } : {} };
 }
+var naddrOfLook = (text2) => {
+  try {
+    return decodeNaddr(text2).kind === AVATAR_KIND;
+  } catch {
+    return false;
+  }
+};
 var isMenu = (data) => isObject(data) && data.nswp === "menu";
-var DOWN_ONLY = ["has", "v", "press", "field", "file", "open", "tab", "go", "sign", "playing", "covers"];
+var DOWN_ONLY = ["has", "v", "press", "field", "file", "open", "tab", "go", "sign", "playing", "covers", "room", "look", "avatar"];
 var UP_ONLY = ["world", "key", "say", "picture", "save", "id", "making", "show"];
 var hasAny = (data, names) => names.some((n) => data[n] !== void 0);
 function readMenuWordDown(data) {
   if (!isMenu(data) || hasAny(data, UP_ONLY)) return null;
   if (data.has === true) {
     const v = typeof data.v === "number" && Number.isInteger(data.v) && data.v >= 1 ? Math.min(data.v, MENU_VERSION) : null;
-    return v ? { what: "has", has: true, v, settings: cleanMenuSettings(data.settings) } : null;
+    if (!v) return null;
+    const room = isObject(data.room) && data.room.joined === true && data.room.mic === true ? { room: { joined: true, mic: true } } : {};
+    const look = data.look === null ? { look: null } : typeof data.look === "string" && decodeLook(data.look).ok ? { look: data.look } : {};
+    const avatar = data.avatar === null ? { avatar: null } : typeof data.avatar === "string" && naddrOfLook(data.avatar) ? { avatar: data.avatar } : {};
+    return { what: "has", has: true, v, settings: cleanMenuSettings(data.settings), ...room, ...look, ...avatar };
   }
   if (data.has === false) return { what: "has", has: false };
   if (data.settings !== void 0) return isObject(data.settings) ? { what: "settings", settings: cleanMenuSettings(data.settings) } : null;

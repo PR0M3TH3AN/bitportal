@@ -4,7 +4,7 @@ import {
   SHEET_LOOK,
   alpha,
   lengths
-} from "./shared-FSPWXQSL.js";
+} from "./shared-VNTKQZ43.js";
 import {
   SUMMON_KEY,
   addViewCover,
@@ -15,19 +15,19 @@ import {
   rgb,
   sayStays,
   viewCovers
-} from "./shared-N74E7WWG.js";
+} from "./shared-A457QUH4.js";
 import {
   escapeDoes,
   escapeHeld,
   fullscreenButton,
   leaveFullscreen,
   onBrowserLeftFullscreen
-} from "./shared-QHWIV3HN.js";
+} from "./shared-5W2KFPJE.js";
 import {
   onClientSignIn,
   setMenuPlace,
   startingForm
-} from "./shared-ORHL62UP.js";
+} from "./shared-LHMUA4YT.js";
 
 // packages/sdk/src/ui/port.ts
 function portHere(controls) {
