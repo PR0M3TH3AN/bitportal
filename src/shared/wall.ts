@@ -1,7 +1,8 @@
 /**
  * Where the room's doors stand (NSWP spec §14.1).
  *
- * Two walls of doors on a circle, facing its middle. How far apart two doors
+ * One wall of frames on a circle, facing its middle (the Room is home, docs/plans/the-room-is-home.md: the wall of
+ * suggested doors that faced it is gone). How far apart two doors
  * stand is the kit's number and no other (`DOOR_SPACING`, through
  * `doorArcStep`): the same least distance every world keeps, so a door in
  * the room is never nearer its neighbour than a door anywhere else. The

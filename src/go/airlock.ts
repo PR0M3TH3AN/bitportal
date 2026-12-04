@@ -14,8 +14,6 @@ import {
   itemAllowed,
   itemsWords,
   wayWithoutDestination,
-  HOME_CAPABILITY,
-  normalizeUrl,
   buildArrivalUrl,
   checkDestination,
   fragmentSaysImmersive,
@@ -44,7 +42,6 @@ import {
 import bundleJson from "../starter/starter-set.json";
 import { buildCatalog, type Catalog, type StarterBundle } from "../shared/catalog.js";
 import { placeKind } from "../shared/plate.js";
-import { homeOf, loadHome, type HomeChoice } from "../shared/home.js";
 import { INSTANCE, sendsPass } from "../shared/instance.js";
 import { MAIN_PLACE_PATH, MAIN_PLACE_TITLE } from "../shared/main-place.js";
 import { followedAuthors, loadFollowed } from "../shared/lists.js";
@@ -350,34 +347,6 @@ function entryFromFragment(): string | undefined {
   return parseAirlockFragment(location.hash)?.entryPoint;
 }
 
-/**
- * Take a visitor to the world they chose as their home (NSWP-07). Nothing is asked: it is theirs, and they chose
- * it. But it is looked at first, quickly. A home that doesn't answer, or whose site no longer admits their key or
- * says it can be a home, is not gone to: they start in BitPortal's room, and are told why. Returns whether it went.
- */
-async function goHome(home: HomeChoice, fromHeadset: boolean, carry: { joined?: true; mic?: true; blocked?: string[]; moving?: "intense" } = {}): Promise<boolean> {
-  const sorry = (why: string) => {
-    try {
-      sessionStorage.setItem("bitportal:home-note", why);
-    } catch {
-      /* they arrive in the room without being told why */
-    }
-    return false;
-  };
-  const host = new URL(home.url).host;
-  const m = await fetchManifest(home.url, fetch, 3500);
-  if (!m.manifest) return sorry(`Your home at ${host} didn't answer, so you are in BitPortal's room.`);
-  const entry = m.manifest.worlds[home.d];
-  const stillTheirs = !!m.manifest.publishers[home.owner]?.worlds.includes(home.d) && !!entry && normalizeUrl(entry.entry.url) === normalizeUrl(home.url);
-  if (!stillTheirs) return sorry(`${host} no longer says it is yours, so you are in BitPortal's room. Choose your home again in Settings.`);
-  if (!entry.capabilities.includes(HOME_CAPABILITY)) return sorry(`${host} no longer says it can be a home, so you are in BitPortal's room.`);
-  // They arrive as they last chose to go anywhere, short of signing: with their look, or plain.
-  const mine = goMode() === "plain" ? null : loadLook();
-  // Their own home world: theirs, so shown in the page that keeps the screen.
-  markShown(home.url);
-  goFrom(await toLocal(buildArrivalUrl(home.url, { ...(await withMain()), ...(INSTANCE.signer ? { signer: INSTANCE.signer } : {}), home: true as const, ...(mine ? { look: inlineLook(mine) } : {}), ...(fromHeadset ? { immersive: true as const } : {}), ...carry })), { real: home.url, replace: true });
-  return true;
-}
 
 /**
  * The visitor's settings as they go on: what this browser keeps for them, and over it whatever the place they are
@@ -443,8 +412,8 @@ async function render(): Promise<void> {
     const way = wayWithoutDestination(location.hash);
     if (way) {
       const fromHeadset = way.immersive;
-      // Someone whose home is a world of their own is taken there. Asked for their doors (a home offers that),
-      // or with no home of their own, they go to BitPortal's own place, as everyone does.
+      // Home is the Room, for everyone (docs/plans/the-room-is-home.md): a home world of their own stands in its second
+      // frame, one press from there, and the way home from any world lands in the Room.
       // In the room where they came from: they stay joined at home too. Their microphone goes along as it was, unless
       // they said it shouldn't, and only on this site's own record that it was on (the shell saw it: room-record.ts),
       // never on the link the world wrote: a link is anyone's to write.
@@ -453,8 +422,6 @@ async function render(): Promise<void> {
       // Who they blocked where they came from is a link's word. Nothing is asked on the way home, so it waits:
       // for the next door, or for Settings.
       if (way.blocked) storePendingBlocks(blocksToAsk(way.blocked, loadPendingBlocks(), loadBlockedEverywhere(), lastWorld()));
-      const theirs = way.doors ? null : homeOf(loadHome(), knownSignedIn()?.pubkey);
-      if (theirs && (await goHome(theirs, fromHeadset, carry))) return;
       // Home is the room, whichever way they left: by one of its doors, from the list, or by a link from somewhere
       // else. They are coming from a world, on foot or in a headset, and a page of text is no place to land from
       // one. The list is one press away in the room. The room is told they are coming back, so they arrive in the

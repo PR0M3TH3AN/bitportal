@@ -114,15 +114,21 @@ lobby or a world would need to agree with it on is in
   and your voice goes nowhere else. Without that, your browser's own speech
   recognition is used if it has one, and you are told first if it would send
   your voice to the browser's maker. What you say is typed; Enter is yours.
-- **A home of your own.** If you have built a world, you can start there
-  in place of BitPortal's room: Settings → **Where you start**. BitPortal
+- **Your room is home.** Home, in every menu, is your room (`/walk/`): one
+  row, never a Home and a Room. On the wall in front of you stand six frames:
+  the first is Cyberspace, always; then your saved doors, in your own order;
+  the rest blank, "Save a door and it goes here". Save a door anywhere
+  (a Cyberspace hall's door, the list of every door) and it takes the next
+  frame; Remove, at the door in your room, empties it. Saved doors past the
+  last frame are on the list and in Cyberspace's Saved Doors. The half circle
+  of suggested doors that stood behind you is gone: those worlds are in
+  Cyberspace's Feed and on the list of every door
+  (`docs/plans/the-room-is-home.md`).
+- **A home world of your own.** If you have built a world, Settings → **Your
+  home world** puts it in your room's second frame, one press away. BitPortal
   checks that the world is yours both ways (you announced it with your key,
   and its site admits your key), that it is on an `https` address, and that
-  it says it can be a home. After that, going home from anywhere takes you
-  there with nothing asked, and **Your doors** in your home brings you to
-  BitPortal's room, where your saved doors, your sign-in and your computers
-  stay. If your home doesn't answer, you start in BitPortal's room and are
-  told why.
+  it says it can be a home. Home itself is your room.
 - **Your terminals in a world you are building.** Under Your computers,
   name a world as yours (its address, typed by you), start your Bridge with
   `--world` and that address, and **Go to** it from your room. Your terminals
@@ -724,9 +730,8 @@ page can show every stranger Cyberspace can.
 A stranger's site is asked as the lobby comes up, a dozen at a time with no
 press, and in Cyberspace as the visitor walks on along a hall (a hall asks once
 the visitor has stepped into it, and two halls wanting the same site share one
-ask): the owner's word of 2026-12-04, "Take your picks". The room's suggested wall asks no
-site and no relay for them: it shows, after the listed worlds, strangers from
-the worlds this device already keeps that are already known to vouch. Each ask is for the manifest only, with no cookies and no
+ask): the owner's word of 2026-12-04, "Take your picks". The room stands no
+stranger's door: its frames are Cyberspace's and the visitor's own. Each ask is for the manifest only, with no cookies and no
 referrer, so the site sees an ordinary request and not which page sent it.
 Two caps bound it (`STRANGER_CHECKS_PAGE` and `STRANGER_CHECKS_VISIT` in
 `src/shared/verify.ts`):

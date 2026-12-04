@@ -9,7 +9,8 @@
 //     the world for adults is never even asked about; strangers' sites are asked for their manifests only, with no
 //     query string; every stranger there is to show is checked (the pool's sixty unlisted; the one for adults is never among them),
 //     under the visit's cap, and the hall ends in the kit's own words, "That's all for now";
-//   - the room's suggested wall, afterwards: the stranger known to vouch stands there, and the room asks no site;
+//   - the Room, afterwards: no stranger's door stands there (its frames are Cyberspace's and the visitor's own), and it
+//     asks no site;
 //   - the lobby, on a fresh device with an old "Show worlds no list names" kept on: every stranger's site is asked as
 //     the page comes up, with no press (the owner, 2026-12-04, "Take your picks"); the one that vouches is shown, the
 //     rest aren't; the old switch is gone, and its kept value does nothing.
@@ -235,14 +236,15 @@ try {
   seen["a full hall"] = { hall: full, pages: full ? Math.ceil(full.doors / 12) : null, asked: afterFull?.strangersAsked, sitesThisWalk: sites.length - fullFrom, seconds: Math.round((Date.now() - fullAt) / 1000), capReached: afterFull?.capReached };
   check("a full hall of every world there is to show pages twelve at a time to its end, and says \"That's all for now\"", !!full && full.doors > 200 && full.says === "That's all for now" && (afterFull?.strangersAsked ?? 0) <= 300, seen["a full hall"]);
 
-  // ---- The room's suggested wall: Garden Maze is known to vouch now (kept a day), so it stands there; nothing is asked.
+  // ---- The Room (the Room is home, docs/plans/the-room-is-home.md): its frames are Cyberspace's and the visitor's own,
+  // so no stranger's door stands there, even one known to vouch; strangers' worlds are Cyberspace's. Nothing is asked.
   const before = sites.length;
   await page.goto(`${PORTAL}/walk/`, { timeout: 120000 });
   await until(() => room()?.evaluate(() => window.__bitportalTest?.state?.ready === true), 120000);
-  // After the listed worlds: on the wall where there is room, past its "more" sign where there isn't.
-  const wall = await until(async () => { const t = await ev(() => window.__bitportalTest.state.strangersOnWall); return Array.isArray(t) && t.length ? t : null; }, 15000);
+  const frames = await until(() => ev(() => window.__bitportalTest.state.frames ?? null), 15000);
   await page.waitForTimeout(1500);
-  check("the room's suggested wall shows the strangers known to vouch, and no stranger whose site didn't", ["Garden Maze", "Picture Garden", "Redirect Garden"].every((t) => wall?.includes(t)) && !(wall ?? []).some((t) => /Neon Gardens|Quiet garden|Private Garden|Moved Garden/.test(t) || t === ADULT), wall);
+  const roomDoors = await ev(() => window.__bitportalTest.doors?.().map((d) => d.title) ?? []);
+  check("the Room stands no stranger's door, only its frames: Cyberspace and the visitor's own", !!frames && frames.saved.length === 0 && roomDoors.length === 0, { frames, roomDoors });
   check("the room asks no stranger's site", sites.length === before, sites.slice(before, before + 3));
   check("no page errors", errors.length === 0, errors);
 

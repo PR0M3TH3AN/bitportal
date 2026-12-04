@@ -82,7 +82,11 @@ import type { Cyberspace } from "./cyberspace.js";
 import { VERSION } from "../shared/version.js";
 import type { FeedRequest, FeedResponse } from "../lobby/feed-worker.js";
 
-type Wall = "yours" | "suggested";
+/**
+ * Where a door stands: in one of the Room's shortcut frames (`shortcuts`: one of the visitor's own saved doors), or
+ * anywhere else ("suggested": a hall's door in Cyberspace, not one of theirs).
+ */
+type Wall = "shortcuts" | "suggested";
 
 /** What Save, Remove and a rating need of a door: its place, and whether it is on the visitor's own wall. */
 type AtDoor = Pick<Door, "entry" | "wall">;
@@ -755,8 +759,8 @@ async function start(): Promise<void> {
       section: "travel",
       icon: "save",
       hotbar: true,
-      label: () => (atDoor ? (atDoor.wall === "yours" ? `Remove ${atDoor.entry.world.title} from your doors` : `Save ${atDoor.entry.world.title} to your doors`) : "Save this door"),
-      short: () => (atDoor?.wall === "yours" ? "Remove" : "Save"),
+      label: () => (atDoor ? (atDoor.wall === "shortcuts" ? `Remove ${atDoor.entry.world.title} from your doors` : `Save ${atDoor.entry.world.title} to your doors`) : "Save this door"),
+      short: () => (atDoor?.wall === "shortcuts" ? "Remove" : "Save"),
       hidden: () => !atDoor || renderer.xr.isPresenting,
       act: () => {
         if (atDoor) void keepDoor(atDoor);
@@ -785,7 +789,20 @@ async function start(): Promise<void> {
   // so the bar puts it first, as every world's Home (the kit's BAR_FIRST: the main place, Home, Join).
   void readSignedIn().then((who) => {
     ownHome = homeOf(loadHome(), who?.pubkey);
+    // Their home world stands in the second frame: the frames are laid out again once it is known.
+    if (ownHome)
+      try {
+        void buildDoors();
+      } catch {
+        /* not made yet: it is laid out with it */
+      }
   });
+  /** To their own home world, through the Airlock as any door goes (its frame's "Go there"): Home itself is the Room. */
+  const goHomeWorld = (): void => {
+    if (!ownHome) return;
+    const naddr = encodeNaddr({ kind: WORLD_KIND, pubkey: ownHome.owner, identifier: ownHome.d, relays: settings.relays.slice(0, 2) });
+    location.assign(buildAirlockUrl(new URL("/go/", location.origin).href, { naddr, url: ownHome.url }, { immersive: renderer.xr.isPresenting, joined: travelling().joined, mic: travelling().mic }));
+  };
   try {
     // Said once, when they were meant to arrive at their home and didn't.
     const note = sessionStorage.getItem("bitportal:home-note");
@@ -883,12 +900,10 @@ async function start(): Promise<void> {
   let keptStrangers: Entry[] = [];
   /** The last door removed this visit, so one slip of the hand can be undone. */
   let lastRemoved: { place: SavedPlace; title: string } | null = null;
-  /** Where each suggested door stands, for this visit: saving one leaves a gap, and the rest stay put. */
-  const suggestedAt = new Map<string, number>();
   // ?wall=2 shows two doors a wall: a test aid for what happens when a wall is full.
   const perWall = Math.max(1, Math.min(WALL_DOORS, Number(params.get("wall")) || WALL_DOORS));
   const archMask = archMaskTexture();
-  const pillMaps = { save: pillTexture("Save"), remove: pillTexture("Remove"), back: pillTexture("Put it back"), list: pillTexture("See the list") };
+  const pillMaps = { save: pillTexture("Save"), remove: pillTexture("Remove"), back: pillTexture("Put it back"), list: pillTexture("See the list"), there: pillTexture("Go there") };
   const shared = new Set<THREE.Texture>([archMask, ...Object.values(pillMaps)]);
   const doorGeo = new THREE.PlaneGeometry(DOOR_W, DOOR_H);
   const plateH = PLATE_W * (420 / 1024);
@@ -904,10 +919,17 @@ async function start(): Promise<void> {
   const KEEP_NEAR = 3.4;
   /** Frames standing where no door is yet: they are still, and their light is low. */
   const emptyMetals: Alloy[] = [];
-  // Your wall is ahead of where a visitor first stands; the suggested wall is behind.
-  const walls: Record<Wall, THREE.Group> = { yours: new THREE.Group(), suggested: new THREE.Group() };
-  walls.suggested.rotation.y = Math.PI;
-  scene.add(walls.yours, walls.suggested);
+  /**
+   * The Room is home (docs/plans/the-room-is-home.md; the owner, 2026-12-03: "have frames for door shortcuts with
+   * cyberspace as the only one populated. The others can be blank and ready to save when the user wants"): one wall of
+   * frames ahead of where a visitor first stands. The first is Cyberspace's doorway, always; the second their own home
+   * world where they set one; then their saved doors, in their wall's order; the rest blank, "Save a door and it goes
+   * here". The half circle of suggested doors that stood behind is gone: those worlds are in Cyberspace's Feed and on
+   * the list of every door.
+   */
+  const FRAMES = 6;
+  const walls: { shortcuts: THREE.Group } = { shortcuts: new THREE.Group() };
+  scene.add(walls.shortcuts);
   let doors: Door[] = [];
   let clickables: Clickable[] = [];
   /** What can be pressed that isn't a wall's: kept when the walls are laid out again (the way into Cyberspace, its panel). */
@@ -990,7 +1012,7 @@ async function start(): Promise<void> {
     const plate = new THREE.Mesh(plateGeo, new THREE.MeshBasicMaterial({ map: plateTexture(entry, device, ratingMark(tallies.get(entry.id))), transparent: true }));
     plate.position.set(0, DOOR_H + 0.74 + plateH / 2, 0);
     // The door's one button: a small tag on the right jamb, at a hand's height, for whoever is standing at the door.
-    const button = pill(wall === "yours" ? pillMaps.remove : pillMaps.save, keepGeo);
+    const button = pill(wall === "shortcuts" ? pillMaps.remove : pillMaps.save, keepGeo);
     button.position.set(DOOR_W / 2 + 0.1, 1.3, 0.3);
     button.visible = false;
     (button.material as THREE.MeshBasicMaterial).opacity = 0;
@@ -1007,14 +1029,14 @@ async function start(): Promise<void> {
     const offered = doorOffers(entry);
     const offers = offered ? createDoorOffers(offered, { color: ACCENT, textColor: INK }) : null;
     if (offers) group.add(offers.group);
-    walls[wall].add(group);
+    walls.shortcuts.add(group);
     const door: Door = { entry, why, wall, group, view, water, frame, metal, plate, offers, info, hover: 0, keep: button, shown: 0 };
     for (const mesh of offers?.targets ?? []) clickables.push({ mesh, door, tile: offers!.offerOf(mesh)!, say: "", act: () => {} });
     clickables.push({ mesh: view, door, say: "", act: () => void visit(door) });
     clickables.push({
       mesh: button,
       door,
-      say: wall === "yours" ? `Remove ${entry.world.title} from your doors.` : `Save ${entry.world.title}. It moves to your own wall and stays there.`,
+      say: wall === "shortcuts" ? `Remove ${entry.world.title} from your doors.` : `Save ${entry.world.title}. It goes in a frame in your room.`,
       act: () => void toggle(door),
     });
     return door;
@@ -1035,11 +1057,11 @@ async function start(): Promise<void> {
       group.add(b);
       clickables.push({ mesh: b, say: button.say, act: button.act });
     }
-    walls.yours.add(group);
+    walls.shortcuts.add(group);
   };
 
   /** A sign past the last door of a full wall, leading to everything as a list. */
-  const makeMore = (wall: Wall, slot: number, hidden: number) => {
+  const makeMore = (slot: number, hidden: number) => {
     const group = new THREE.Group();
     place(group, slot, morePlace(slot));
     const label = textSprite(`${hidden} more\non the list`, INK, 1.2);
@@ -1047,14 +1069,14 @@ async function start(): Promise<void> {
     const b = pill(pillMaps.list, widePillGeo);
     b.position.set(0, 0.9, 0.05);
     group.add(label, b);
-    walls[wall].add(group);
+    walls.shortcuts.add(group);
     clickables.push({ mesh: b, say: "Every door, as a list.", act: () => openList() });
   };
 
-  const header = (wall: Wall, text: string) => {
+  const header = (text: string) => {
     const sign = textSprite(text, INK, 4.2);
     sign.position.set(0, 4.3, -RADIUS - 0.4); // low enough to clear the page's top bar on a tall screen
-    walls[wall].add(sign);
+    walls.shortcuts.add(sign);
   };
 
   const buildDoors = async () => {
@@ -1067,55 +1089,33 @@ async function start(): Promise<void> {
     const known = [...new Map([...catalog.unlisted, ...keptStrangers].map((e) => [e.id, e])).values()].filter((e) => !mineIds.has(e.id) && !catalog.entries.some((x) => x.id === e.id) && vouchedNow(e.id, e.world.createdAt) === true);
     const vouched = await strangersThrough(known.map((entry) => ({ id: entry.id, adult: audienceOf(entry.world) === "adult", entry })), roomAccess());
     const ordered = [...listedOrder, ...vouched.map(({ entry }) => ({ entry, why: "From someone you don't follow. Its own site vouches for it." }))];
-    emptyWall(walls.yours);
-    emptyWall(walls.suggested);
+    emptyWall(walls.shortcuts);
     doors = [];
     clickables = [...standing];
 
-    // Your wall: every saved place has a place of its own (see saved.ts).
-    const slotOf = new Map(saved.map((x) => [x.id, x.slot]));
-    const used = new Set<number>();
-    let beyond = 0;
-    for (const entry of mine) {
-      const slot = slotOf.get(entry.id) ?? perWall;
-      if (slot >= perWall) beyond++;
-      else {
-        used.add(slot);
-        doors.push(makeDoor(entry, "", "yours", slot));
-      }
+    // The frames (FRAMES). The first is Cyberspace's doorway (placed where it is made, below); the second their own home
+    // world where they set one, a door of its own to it; then their saved doors in their wall's order (saved.ts keeps
+    // each one's place); then blank frames. A saved door past the last frame is on the list, and in Cyberspace's Saved
+    // Doors, never pushed out of what they saved.
+    let frame = 1;
+    if (ownHome && frame < FRAMES) {
+      const title = ownHome.title || new URL(ownHome.url).host;
+      makeEmpty(frame++, `Your home\n${title}`, { map: pillMaps.there, say: `Go to ${title}, your home world.`, act: () => goHomeWorld() });
     }
-    if (lastRemoved && lastRemoved.place.slot < perWall && !used.has(lastRemoved.place.slot)) {
+    const byPlace = [...mine].sort((a, b) => (saved.find((x) => x.id === a.id)?.slot ?? 0) - (saved.find((x) => x.id === b.id)?.slot ?? 0));
+    const shown = byPlace.slice(0, Math.min(perWall, FRAMES - frame));
+    for (const entry of shown) doors.push(makeDoor(entry, "", "shortcuts", frame++));
+    const beyond = mine.length - shown.length;
+    if (lastRemoved && frame < FRAMES) {
       const removed = lastRemoved;
-      used.add(removed.place.slot);
-      makeEmpty(removed.place.slot, `Removed\n${removed.title}`, { map: pillMaps.back, say: `Put ${removed.title} back on your wall.`, act: () => void putBack() });
+      makeEmpty(frame++, `Removed\n${removed.title}`, { map: pillMaps.back, say: `Put ${removed.title} back in its frame.`, act: () => void putBack() });
     }
-    // Never a bare wall: a new visitor sees where their doors will go.
-    for (let slot = 0; slot < Math.min(3, perWall); slot++) if (!used.has(slot)) makeEmpty(slot, "A place you save\nwill appear here");
-    if (beyond > 0) makeMore("yours", perWall, beyond);
-    header("yours", mine.length ? "Your doors\nKept on this device" : "Your doors\nSave a door and it stays on this wall");
-
-    // The suggested wall: best in the middle. Doors already standing keep their places.
-    const wanted = new Set(ordered.map((o) => o.entry.id));
-    for (const id of [...suggestedAt.keys()]) if (!wanted.has(id)) suggestedAt.delete(id);
-    const taken = new Set(suggestedAt.values());
-    let hidden = 0;
-    for (const { entry, why } of ordered) {
-      let slot = suggestedAt.get(entry.id);
-      if (slot === undefined) {
-        slot = 0;
-        while (taken.has(slot)) slot++;
-        if (slot >= perWall) {
-          hidden++;
-          continue;
-        }
-        taken.add(slot);
-        suggestedAt.set(entry.id, slot);
-      }
-      doors.push(makeDoor(entry, why, "suggested", slot));
-    }
-    if (hidden > 0) makeMore("suggested", perWall, hidden);
-    const from = catalog.lists.length === 1 ? `Picked by ${catalog.lists[0]!.title}` : catalog.lists.length === 0 ? "You aren't showing any list" : `From the ${catalog.lists.length} lists you've chosen`;
-    header("suggested", listedOrder.length ? `Suggested\n${from}` : catalog.lists.length === 0 ? `Suggested\n${from}` : "Suggested\nYou've saved every door on your lists");
+    const blank = FRAMES - frame;
+    while (frame < FRAMES) makeEmpty(frame++, "Save a door\nand it goes here");
+    // For trials: what fills each frame now.
+    state.frames = { count: FRAMES, cyberspace: 1, home: ownHome ? ownHome.title || ownHome.url : null, saved: shown.map((e) => e.world.title), removed: lastRemoved?.title ?? null, blank, beyond };
+    if (beyond > 0) makeMore(FRAMES, beyond);
+    header("Your doors");
 
     // The list has all of them, however many fit on the walls. Each has passed what this copy shows (catalog.permits).
     listed = [...mine.map((entry) => ({ entry, saved: true })), ...ordered.map((x) => ({ entry: x.entry, saved: false }))].filter((x) => catalog.permits(x.entry.id, x.entry.world));
@@ -1185,7 +1185,7 @@ async function start(): Promise<void> {
 
   const toggle = async (door: AtDoor) => {
     const title = door.entry.world.title;
-    if (door.wall === "yours") {
+    if (door.wall === "shortcuts") {
       const removed = saved.find((x) => x.id === door.entry.id);
       if (!removed) return;
       lastRemoved = { place: removed, title };
@@ -1195,8 +1195,8 @@ async function start(): Promise<void> {
       const next = addSaved(saved, door.entry, Math.floor(Date.now() / 1000));
       if (next === saved) return say("Your doors are full.\nRemove one to save another.");
       if (lastRemoved?.place.id === door.entry.id) lastRemoved = null;
-      // In Cyberspace there is no wall opposite: the door is kept on their wall in the room.
-      const where = cyber ? "It's kept on your wall in your room" : "It's on your own wall, opposite this one";
+      // A frame in the Room while there is one free; past the last, on the list and in Cyberspace's Saved Doors.
+      const where = savedEntries(next, catalog).length + (ownHome ? 1 : 0) < FRAMES ? "It's in a frame in your room" : "It's on your list of doors, and in Cyberspace's Saved Doors";
       say(keep(next) ? `Saved ${title}\n${where}` : `Saved ${title} for this visit\nThis browser isn't keeping saved places`);
     }
     await buildDoors();
@@ -2343,8 +2343,8 @@ async function start(): Promise<void> {
   // everything the room has (their saved doors, follows, the signer, the menu), and nothing new is reached or allowed.
   const doorway = new THREE.Group();
   doorway.name = "cyberspace-doorway";
-  doorway.position.set(5.6, 0, 1.2);
-  doorway.rotation.y = -Math.PI / 2 + 0.35;
+  // The first of the Room's frames (FRAMES, above): the middle of the wall they arrive facing, always Cyberspace.
+  place(doorway, 0);
   {
     const arch: THREE.Vector3[] = [new THREE.Vector3(-0.85, 0, 0), new THREE.Vector3(-0.85, 1.9, 0)];
     for (let i = 0; i <= 24; i++) {
@@ -2541,7 +2541,7 @@ async function start(): Promise<void> {
     const listedBy = list ? listEvents().get(list.id) : undefined;
     return { destination: { naddr, url: entry.world.url }, label: entry.world.title, ...(why ? { why } : {}), ...(picture ? { picture } : {}), pictureNow, announcement: entry.event, ...(listedBy ? { listedBy } : {}) };
   };
-  const roomThings = (): (THREE.Object3D | null)[] => [walls.yours, walls.suggested, furniture.group, doorway];
+  const roomThings = (): (THREE.Object3D | null)[] => [walls.shortcuts, furniture.group, doorway];
   let roomLook: { fog: THREE.Scene["fog"]; background: THREE.Scene["background"] } | null = null;
   let cyberGoing = false;
   const enterCyber = async () => {
@@ -2674,28 +2674,18 @@ async function start(): Promise<void> {
     hidden: () => !!cyber,
     act: () => void enterCyber(),
   });
-  // Back to the room from Cyberspace, for someone whose Home is a world of their own (for everyone else, Home is it).
-  controls.add({
-    id: "cyberspace-back",
-    section: "travel",
-    icon: "door",
-    label: "Back to your room, from Cyberspace",
-    short: "Room",
-    hidden: () => !cyber || !ownHome,
-    act: () => leaveCyber(),
-  });
-  // Home, from Cyberspace: the visitor's own home where they have one (the room's "Go home" row, by the Airlock's way
-  // home); where they have none, the room. The page that keeps the screen hides its own Home on this page, so this is it.
+  // Home is the Room, for everyone, in every menu: one row (docs/plans/the-room-is-home.md). Shown in Cyberspace, where
+  // it leads back here; in the Room itself they are home, and the page that keeps the screen hides its own. A home world
+  // of their own stands in the Room's second frame, one press from here.
   controls.add({
     id: "home",
     section: "travel",
     icon: "home",
     hotbar: true,
-    label: () => (ownHome ? `Go home, to ${ownHome.title || new URL(ownHome.url).host}` : "Home: your room"),
+    label: "Home: your room",
     short: "Home",
-    // In the room it is there only for someone whose home is a world of their own: the room is home for everyone else.
-    hidden: () => !ownHome && !cyber,
-    act: () => (ownHome ? location.assign(buildWayUrl(new URL("/go/", location.origin).href, { immersive: renderer.xr.isPresenting, joined: travelling().joined, mic: travelling().mic, ...movingFlag(), settings: currentSettings() })) : leaveCyber()),
+    hidden: () => !cyber,
+    act: () => leaveCyber(),
   });
   hooks.cyberspace = () => (cyber ? { inside: true, ...cyber.state, halls: cyber.halls(), doorsAt: cyber.doorsAt(), searchEnd: cyber.endOf("search") } : { inside: false });
   // For trials: what drawing a frame costs now (the kit's hall trial reads the same numbers).
@@ -2755,11 +2745,7 @@ async function start(): Promise<void> {
     leftDoor.group.getWorldPosition(where);
     rig.rotation.y = Math.atan2(-where.x, -where.z);
     state.facing = "door";
-  } else if (doors.some((d) => d.wall === "yours")) state.facing = "yours";
-  else {
-    rig.rotation.y = Math.PI;
-    state.facing = "suggested";
-  }
+  } else state.facing = "shortcuts";
 
   if (stood) {
     rig.position.x = stood.x;
@@ -2925,7 +2911,7 @@ async function start(): Promise<void> {
     }
     // In Cyberspace the doorways are the halls': the nearest within a few steps is what the bar's Save is about.
     const nearHall = cyber?.nearDoor(eyeAt) ?? null;
-    const standingAt: AtDoor | null = cyber ? (nearHall ? { entry: nearHall, wall: isSaved(saved, nearHall.id) ? "yours" : "suggested" } : null) : nearest;
+    const standingAt: AtDoor | null = cyber ? (nearHall ? { entry: nearHall, wall: isSaved(saved, nearHall.id) ? "shortcuts" : "suggested" } : null) : nearest;
     if (standingAt?.entry.id !== atDoor?.entry.id || standingAt?.wall !== atDoor?.wall) {
       atDoor = standingAt;
       state.atDoor = standingAt?.entry.id ?? null;
