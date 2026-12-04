@@ -64,11 +64,38 @@ describe("Cyberspace's search, run on the device", () => {
     expect(titles(search({ query: "  ", known, strangers, includeStrangers: true }))).toEqual(["Moss Garden", "Neon Arcade", "Garden Maze", "Deep Sea"]);
   });
 
-  it("is quick over a full pool", () => {
-    const many = Array.from({ length: POOL_MOST }, (_, i) => entry(world(`w${i}`, key((i % 200) + 10), { title: `World number ${i}`, summary: "Somewhere to walk about in, with doors.", topics: ["walk", `t${i % 30}`] })));
-    const t0 = performance.now();
-    for (let i = 0; i < 20; i++) search({ query: "number 4", known: many.slice(0, 100), strangers: many.slice(100), includeStrangers: true });
-    expect((performance.now() - t0) / 20).toBeLessThan(50);
+  // What "quick" means here is the work a search does, not the clock: one pass over the pool, each world's text folded
+  // once, never more as the pool grows. Counted, so a busy machine can't fail it (it timed out at load 22 on
+  // 2026-12-04, when its 500 signed worlds took the whole 5 s to sign). The pool is unsigned: search never reads a
+  // signature, and Cyberspace's own trial (trials/cyberspace.mjs) times it over 500 with the CPU slowed four times.
+  it("does one pass over a full pool: the text folded grows with the pool and no faster", () => {
+    const unsigned = (i: number) => {
+      const t = buildWorldEvent({ d: `w${i}`, title: `World number ${i}`, url: `https://w${i}.example/`, summary: "Somewhere to walk about in, with doors.", topics: ["walk", `t${i % 30}`], createdAt: T });
+      return entry({ ...t, pubkey: (i % 200).toString(16).padStart(64, "0"), id: i.toString(16).padStart(64, "0"), sig: "0".repeat(128) } as NostrEvent);
+    };
+    const pool = Array.from({ length: POOL_MOST }, (_, i) => unsigned(i));
+    const folds = (n: number): { folds: number; found: number } => {
+      const real = String.prototype.normalize;
+      let count = 0;
+      String.prototype.normalize = function (this: string, form?: string) {
+        count++;
+        return real.call(this, form);
+      };
+      try {
+        // A word every world has (its summary), so each pool's matches are all of it and the counts compare fairly.
+        const found = search({ query: "doors", known: pool.slice(0, Math.min(100, n)), strangers: pool.slice(100, n), includeStrangers: true }).length;
+        return { folds: count, found };
+      } finally {
+        String.prototype.normalize = real;
+      }
+    };
+    const full = folds(POOL_MOST);
+    const fifth = folds(POOL_MOST / 5);
+    // The query and each world's text, and each match's title: three per world here, every one matching.
+    expect(full.folds).toBeLessThanOrEqual(3 * POOL_MOST + 2);
+    // Linear: five times the pool is at most five times the work (with the query's own folds to spare).
+    expect(full.folds).toBeLessThanOrEqual(5 * fifth.folds + 2);
+    expect([full.found, fifth.found]).toEqual([POOL_MOST, POOL_MOST / 5]);
   });
 });
 
