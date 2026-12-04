@@ -56,6 +56,36 @@ function clientRoomWord(named, waitMs = CLIENT_WORD_MS) {
     hasWaiters.add(done);
   });
 }
+var clientSpokeMenu = () => firstHas !== null;
+function micLentHere() {
+  try {
+    const doc = globalThis.document;
+    const policy = doc?.permissionsPolicy ?? doc?.featurePolicy;
+    return policy ? policy.allowsFeature("microphone") === true : null;
+  } catch {
+    return null;
+  }
+}
+var micAnswer = null;
+function askClientForMic(waitMs = CLIENT_WORD_MS) {
+  if (!framed()) return Promise.resolve(null);
+  micAnswer?.("no");
+  return new Promise((ok) => {
+    const late = setTimeout(() => {
+      micAnswer = null;
+      ok(null);
+    }, waitMs);
+    micAnswer = (answer) => {
+      clearTimeout(late);
+      micAnswer = null;
+      ok(answer);
+    };
+    sayToClient({ mic: "wanted" });
+  });
+}
+function heardClientMic(answer) {
+  micAnswer?.(answer);
+}
 var framedBy = () => {
   try {
     const above = framed() ? location.ancestorOrigins?.[0] : void 0;
@@ -301,6 +331,10 @@ export {
   heardClientHas,
   onClientHas,
   clientRoomWord,
+  clientSpokeMenu,
+  micLentHere,
+  askClientForMic,
+  heardClientMic,
   screenNotHere,
   setMenuPlace,
   clientHoldsScreen,

@@ -36,13 +36,13 @@ import {
   setKeptElsewhere,
   sizeSwitch,
   stepsHeard
-} from "./shared-BC4MWB2S.js";
+} from "./shared-CXNILXZA.js";
 import {
   ICONS,
   MARK,
   SHEET_LOOK,
   paintMark
-} from "./shared-VNTKQZ43.js";
+} from "./shared-LJPAB4IM.js";
 import {
   RUN,
   addDeskControls,
@@ -56,7 +56,7 @@ import {
   setAimScale,
   showsModels,
   watchFov
-} from "./shared-42EYFG5S.js";
+} from "./shared-CZIZAANB.js";
 import {
   FEED_LIMITS,
   addViewCover,
@@ -73,7 +73,7 @@ import {
   showsPictures,
   viewCovers,
   wrapWords
-} from "./shared-A457QUH4.js";
+} from "./shared-R4YISZFQ.js";
 import {
   ITEM_BUDGET,
   addBagControls,
@@ -94,7 +94,7 @@ import {
   setOwnHostsOnly,
   showsItems,
   tellRefused
-} from "./shared-4B2WJCUQ.js";
+} from "./shared-VRBL6III.js";
 import {
   askOwn,
   askWell,
@@ -114,23 +114,26 @@ import {
 import {
   fullscreenAction,
   holdFullscreen
-} from "./shared-5W2KFPJE.js";
+} from "./shared-4X5F2LRB.js";
 import {
   arrivedSettings,
+  askClientForMic,
   askClientForSignIn,
   clientRoomWord,
   clientSignsInAt,
+  clientSpokeMenu,
   copiedRefused,
   currentForm,
   making,
   mayShareScreen,
+  micLentHere,
   onClientScreen,
   onClientSignIn,
   reportSettings,
   savesWait,
   screenNotHere,
   sent
-} from "./shared-LHMUA4YT.js";
+} from "./shared-PBH36EA7.js";
 
 // packages/sdk/src/home.ts
 import * as THREE37 from "three";
@@ -12436,6 +12439,7 @@ function addRoomControls(controls, presence, opts = {}) {
   const sounds = opts.sharedMusic === false ? null : opts.sounds ?? null;
   let invited = roomNameFromHash(location.hash);
   let busy = false;
+  let reloadingForMic = false;
   let last = invited ? "You were invited to a private room. Joining shows your IP address to the others in it." : "Joining lets you see and hear others here. It shows your IP address to them.";
   const tell = (text) => {
     last = text;
@@ -12568,7 +12572,8 @@ function addRoomControls(controls, presence, opts = {}) {
   };
   const remember = () => {
     try {
-      if (presence.session) sessionStorage.setItem(JOINED_KEY(), presence.micOn ? "mic" : "joined");
+      if (reloadingForMic) sessionStorage.setItem(JOINED_KEY(), "mic");
+      else if (presence.session) sessionStorage.setItem(JOINED_KEY(), presence.micOn ? "mic" : "joined");
       else if (!busy) sessionStorage.removeItem(JOINED_KEY());
     } catch {
     }
@@ -13145,7 +13150,23 @@ function addRoomControls(controls, presence, opts = {}) {
         if (presence.micOn) {
           await presence.setMicrophone(null);
           controls.signal("micOff");
-        } else if (await microphone()) controls.signal("micOn");
+          return refresh();
+        }
+        if (micLentHere() !== true && clientSpokeMenu()) {
+          const answer = await askClientForMic();
+          if (answer === "again") {
+            reloadingForMic = true;
+            remember();
+            tell("Turning your microphone on: this place loads again to take it up.");
+            setTimeout(() => location.reload(), 300);
+            return;
+          }
+          if (answer === "no") {
+            tell(opts.presenting?.() ? "Your microphone is off here: the page this place is shown in lends it from its own menu. Leave VR for a moment and turn it on there." : "Your microphone is off here: the page this place is shown in didn't lend it. Turn it on there, in its own menu.");
+            return refresh();
+          }
+        }
+        if (await microphone()) controls.signal("micOn");
         else tell("The microphone is blocked or unavailable.");
         refresh();
       }
@@ -13262,11 +13283,12 @@ function addRoomControls(controls, presence, opts = {}) {
         const word = carried.from === "there" ? await clientRoomWord(namedHere) : null;
         await presence.join(carried.from === "refresh" ? invited : null);
         const open = carried.mic || word?.mic === true;
-        const heard = open ? await microphone() : false;
+        const lent = micLentHere() !== false;
+        const heard = open && lent ? await microphone() : false;
         if (heard) refresh();
         const early = 2500 - performance.now();
         if (early > 0) await new Promise((done) => setTimeout(done, early));
-        tell(carriedWords(word?.mic ? { from: carried.from, mic: true } : carried, heard));
+        tell(carriedWords(open && !lent ? { from: carried.from, mic: false, offerMic: true } : word?.mic ? { from: carried.from, mic: true } : carried, heard));
       } catch (err) {
         tell(`Couldn't stay joined: ${err instanceof Error ? err.message : String(err)}`);
       } finally {

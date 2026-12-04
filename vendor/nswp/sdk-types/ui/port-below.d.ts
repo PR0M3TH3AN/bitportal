@@ -21,6 +21,14 @@ import type { WorldPort } from "./port.js";
 /** Before the id of everything that is the world's, in what the menu draws: so a world's id can never be one of the client's own. */
 export declare const WORLDS = "world:";
 /**
+ * The id of a world's microphone row (the kit's room controls): the one row a press on which may lend the frame the
+ * microphone (protocol/02-doors.md, "Staying joined"). Drawn in this client's own words and icon, whatever the world
+ * calls it, so that what the visitor pressed is what it says: a world can't dress another row as it, or it as another.
+ */
+export declare const MIC_ROW = "room-mic";
+/** How long after the visitor pressed the world's microphone row its asking for the microphone is taken as that press. */
+export declare const MIC_PRESS_MS = 3000;
+/**
  * What the client's menu draws over a world: the client's own view, with what the world described laid in.
  *
  * - The world's name and address head it; how much room the console takes, and whether the keys are the world's,
@@ -38,6 +46,7 @@ export declare function mergeView(base: UiView, world: MenuWorld | null, from: {
     address: string;
     pins: readonly string[];
     pictures?: ReadonlyMap<string, unknown>;
+    micLent?: boolean;
 }): UiView;
 export interface MenuBelowOptions {
     /** The client's own controls: the visitor's own tabs, and the way home. */
@@ -102,6 +111,22 @@ export interface MenuBelowOptions {
         look: string | null;
         avatar?: string | null;
     } | undefined;
+    /**
+     * The microphone, lent to the frame (protocol/02-doors.md, "The client has the menu"). A world asks for it
+     * (`mic: "wanted"`) when the visitor presses its microphone row and the frame may not have it. The answer:
+     * - `yours` where `lent()` says the frame has it already;
+     * - `again` where this page's own user activation shows a real press, and `lend()` has lent it: this page sets the
+     *   frame's `allow` (it owns the frame's attributes), turns its own switch on and keeps its own record that the
+     *   microphone is on there. The world loads again to take it up, and this page's `room` says so in its first word;
+     * - `no` otherwise: no press seen (a world can ask whenever it likes, and only a press of the visitor's lends the
+     *   microphone), no way to lend it (this option left out), or `lend()` failed.
+     */
+    mic?: {
+        lent(): boolean;
+        lend(): void | Promise<void>;
+    };
+    /** For tests: whether this page has the visitor's user activation now. By default `navigator.userActivation.isActive`. */
+    activation?: () => boolean;
     /**
      * The frame's first page had already finished loading when this was made. Say so if it may have: a `here` is
      * told apart from the next page's by whether a load is still waiting for one (below).
