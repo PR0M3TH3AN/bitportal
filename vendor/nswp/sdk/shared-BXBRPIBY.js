@@ -21,188 +21,113 @@ import {
   reportSettings
 } from "./shared-ORHL62UP.js";
 
-// packages/sdk/src/refused.ts
-var FROM_YOUR_PHONE = "Do this from your phone.";
-var onDevice = false;
-var wordsFromSigner = "";
-function tellRefused(o) {
-  onDevice = o.device;
-  if (o.words !== void 0) wordsFromSigner = o.words;
-  if (!onDevice) wordsFromSigner = "";
-}
-function refusedWords(otherwise) {
-  return onDevice ? wordsFromSigner || FROM_YOUR_PHONE : otherwise;
-}
+// packages/sdk/src/index.ts
+import {
+  arrivalParam,
+  buildAirlockUrl,
+  buildArrivalUrl,
+  buildWayUrl,
+  checkDestination,
+  signerAt,
+  readMainPlace,
+  decodeArrival,
+  doorFor,
+  fromLocal,
+  KIT_VERSION,
+  localMap,
+  parseManifest,
+  stripArrivalParam,
+  toLocal,
+  verifyRoomPass as verifyRoomPass2,
+  WELL_KNOWN_PATH
+} from "@nswp/core";
 
-// packages/sdk/src/item-keep.ts
-import { ITEM_KIND, parseItem, verifyEvent } from "@nswp/core";
-var ITEM_KEEP_LIMITS = { notes: 600, stills: 400, files: 32e6 };
-function noteFor(coordinate, note) {
-  if (!note || typeof note !== "object" || !verifyEvent(note)) return false;
-  const e = note;
-  const [, maker, ...rest] = coordinate.split(":");
-  if (e.kind !== ITEM_KIND || e.pubkey !== maker) return false;
-  return parseItem(e)?.id === coordinate && e.tags.some((t) => t[0] === "d" && t[1] === rest.join(":"));
-}
-var keepInMemory = () => {
-  const stores = { notes: /* @__PURE__ */ new Map(), stills: /* @__PURE__ */ new Map(), files: /* @__PURE__ */ new Map() };
-  return {
-    get: async (store, key) => stores[store].get(key) ?? null,
-    put: async (store, entry) => void stores[store].set(entry.key, entry),
-    remove: async (store, keys) => keys.forEach((k) => stores[store].delete(k)),
-    list: async (store) => [...stores[store].values()].map(({ key, used, size }) => ({ key, used, size })),
-    count: async (store) => stores[store].size,
-    clear: async () => Object.values(stores).forEach((m) => m.clear())
+// packages/sdk/src/devices-out.ts
+import { DEFAULT_RELAYS, DEVICES_OUT_D, DEVICES_OUT_KIND, isHex64, parseDevicesOut } from "@nswp/core";
+var DEVICES_OUT_EVERY_MS = 24 * 3600 * 1e3;
+var DEVICES_OUT_RETRY_MS = 3600 * 1e3;
+var DEVICES_OUT_KEPT = 200;
+var KEY = "nswp:devices-out";
+function createDevicesOut(opts = {}) {
+  const now = opts.now ?? (() => Date.now());
+  const store = () => {
+    if (opts.storage !== void 0) return opts.storage;
+    try {
+      return globalThis.localStorage ?? null;
+    } catch {
+      return null;
+    }
   };
-};
-var ITEM_KEEP_DB = "nswp-items";
-var ITEM_KEEP_FLAGS = { stills: "nswp-items:stills", files: "nswp-items:files" };
-var ITEM_KEEP_USE = "use";
-var ITEM_KEEP_FILE_TOUCH_MS = 10 * 6e4;
-var ITEM_KEEP_STORES = ["notes", "stills", "files"];
-var keepAsked = (req) => new Promise((ok, no) => (req.onsuccess = () => ok(req.result), req.onerror = () => no(req.error)));
-async function keepInIndexedDb(factory) {
-  if (!factory) return null;
-  let db;
-  try {
-    db = await new Promise((ok, no) => {
-      const req = factory.open(ITEM_KEEP_DB, 2);
-      req.onupgradeneeded = () => {
-        for (const name of ITEM_KEEP_STORES) {
-          const store = req.result.objectStoreNames.contains(name) ? req.transaction.objectStore(name) : req.result.createObjectStore(name, { keyPath: "key" });
-          if (!store.indexNames.contains(ITEM_KEEP_USE)) store.createIndex(ITEM_KEEP_USE, ["used", "size"]);
+  let kept = null;
+  const read = () => {
+    if (kept) return kept;
+    try {
+      const got = JSON.parse(store()?.getItem(KEY) ?? "{}");
+      kept = got && typeof got === "object" && !Array.isArray(got) ? got : {};
+    } catch {
+      kept = {};
+    }
+    return kept;
+  };
+  const write = () => {
+    const all = read();
+    const names = Object.keys(all);
+    if (names.length > DEVICES_OUT_KEPT) {
+      for (const name of names.sort((a, b) => all[a].at - all[b].at).slice(0, names.length - DEVICES_OUT_KEPT)) delete all[name];
+    }
+    try {
+      store()?.setItem(KEY, JSON.stringify(all));
+    } catch {
+    }
+  };
+  const tried = /* @__PURE__ */ new Map();
+  const asking = /* @__PURE__ */ new Map();
+  const known = (identity) => {
+    const entry = read()[identity];
+    if (!entry || !Array.isArray(entry.out)) return void 0;
+    return new Map(entry.out.filter((e) => Array.isArray(e) && isHex64(e[0]) && Number.isSafeInteger(e[1])));
+  };
+  return {
+    known,
+    ask(identity) {
+      if (!isHex64(identity)) return Promise.resolve(void 0);
+      const at = now();
+      if (at - (read()[identity]?.at ?? 0) < DEVICES_OUT_EVERY_MS || at - (tried.get(identity) ?? -Infinity) < DEVICES_OUT_RETRY_MS) return Promise.resolve(known(identity));
+      const already = asking.get(identity);
+      if (already) return already;
+      const going = askOwn({ kinds: [DEVICES_OUT_KIND], authors: [identity], "#d": [DEVICES_OUT_D] }, identity, { usual: opts.relays ?? DEFAULT_RELAYS, ...opts.query ? { query: opts.query } : {}, now }).then((got) => {
+        if (got.state === "unreached") {
+          tried.set(identity, at);
+          return known(identity);
         }
-      };
-      req.onsuccess = () => ok(req.result);
-      req.onerror = () => no(req.error);
-      req.onblocked = () => no(new Error("blocked"));
-    });
-  } catch {
-    return null;
-  }
-  const tx = (store, mode) => db.transaction(store, mode);
-  return {
-    get: async (store, key) => await keepAsked(tx(store, "readonly").objectStore(store).get(key)) ?? null,
-    put: async (store, entry) => void await keepAsked(tx(store, "readwrite").objectStore(store).put(entry)),
-    remove: async (store, keys) => {
-      const t = tx(store, "readwrite");
-      await Promise.all(keys.map((k) => keepAsked(t.objectStore(store).delete(k))));
-    },
-    // By the index's keys alone: no picture or file is read to be listed.
-    list: (store) => new Promise((ok, no) => {
-      const all = [];
-      const req = tx(store, "readonly").objectStore(store).index(ITEM_KEEP_USE).openKeyCursor();
-      req.onerror = () => no(req.error);
-      req.onsuccess = () => {
-        const at = req.result;
-        if (!at) return ok(all);
-        const [used, size] = at.key;
-        all.push({ key: at.primaryKey, used, size });
-        at.continue();
-      };
-    }),
-    count: async (store) => await keepAsked(tx(store, "readonly").objectStore(store).count()),
-    clear: async () => {
-      const t = tx(ITEM_KEEP_STORES, "readwrite");
-      await Promise.all(ITEM_KEEP_STORES.map((s) => keepAsked(t.objectStore(s).clear())));
+        const newest = got.events.filter((e) => e.pubkey === identity).sort((a, b) => b.created_at - a.created_at);
+        let out = /* @__PURE__ */ new Map();
+        for (const e of newest) {
+          const parsed = parseDevicesOut(e, identity);
+          if (parsed.ok) {
+            out = parsed.value;
+            break;
+          }
+        }
+        read()[identity] = { at, out: [...out] };
+        write();
+        return out;
+      }).catch(() => {
+        tried.set(identity, at);
+        return known(identity);
+      }).finally(() => asking.delete(identity));
+      asking.set(identity, going);
+      return going;
     }
   };
 }
-function createItemKeep(o = {}) {
-  const allowed = o.allowed ?? (() => true);
-  const now = o.now ?? (() => Date.now());
-  const ready = o.memory ? Promise.resolve(keepInMemory()) : keepInIndexedDb(globalThis.indexedDB).catch(() => null);
-  const use = async (fn, otherwise) => {
-    if (!allowed()) return otherwise;
-    const b = await ready;
-    if (!b) return otherwise;
-    try {
-      return await fn(b);
-    } catch {
-      return otherwise;
-    }
-  };
-  const trim = async (b, store) => {
-    if (store !== "files" && await b.count(store) <= ITEM_KEEP_LIMITS[store]) return;
-    const all = (await b.list(store)).sort((x, y) => x.used - y.used);
-    const most = ITEM_KEEP_LIMITS[store];
-    const gone = [];
-    if (store === "files") {
-      let total = all.reduce((n, e) => n + e.size, 0);
-      for (const e of all) {
-        if (total <= most) break;
-        gone.push(e.key);
-        total -= e.size;
-      }
-    } else for (const e of all.slice(0, Math.max(0, all.length - most))) gone.push(e.key);
-    if (gone.length) await b.remove(store, gone);
-  };
-  const read = (store, key) => use(async (b) => {
-    const e = await b.get(store, key);
-    if (!e) return null;
-    if (store !== "files" || now() - e.used > ITEM_KEEP_FILE_TOUCH_MS) void b.put(store, { ...e, used: now() }).catch(() => {
-    });
-    return e.value;
-  }, null);
-  const write = (store, key, value, size) => use(async (b) => {
-    await b.put(store, { key, value, used: now(), size });
-    await trim(b, store);
-    return true;
-  }, false);
-  const flags = { stills: o.memory ? false : null, files: o.memory ? false : null };
-  const keptFlag = (store, to) => {
-    if (to !== void 0) flags[store] = to;
-    if (o.memory) return flags[store] === true;
-    const key = ITEM_KEEP_FLAGS[store];
-    try {
-      if (to === true) globalThis.localStorage?.setItem(key, "1");
-      else if (to === false) globalThis.localStorage?.removeItem(key);
-      else flags[store] ??= globalThis.localStorage ? globalThis.localStorage.getItem(key) === "1" : true;
-    } catch {
-      flags[store] ??= true;
-    }
-    return flags[store] !== false;
-  };
-  const stillKey = (model, tints) => `${model}|${Object.entries(tints ?? {}).sort(([a], [b]) => a < b ? -1 : 1).map(([slot, color]) => `${slot}=${color}`).join(",")}`;
-  return {
-    async note(coordinate) {
-      const kept = await read("notes", coordinate);
-      return noteFor(coordinate, kept) ? kept : null;
-    },
-    async keepNote(coordinate, note) {
-      if (note === null) return void await use((b) => b.remove("notes", [coordinate]), void 0);
-      if (!noteFor(coordinate, note)) return;
-      await write("notes", coordinate, note, 1);
-    },
-    async still(model, tints) {
-      const kept = await read("stills", stillKey(model, tints));
-      return typeof Blob !== "undefined" && kept instanceof Blob ? kept : null;
-    },
-    async keepStill(model, tints, picture) {
-      if (await write("stills", stillKey(model, tints), picture, 1)) keptFlag("stills", true);
-    },
-    mayHaveStills: () => allowed() && keptFlag("stills"),
-    async file(sha2562) {
-      const kept = await read("files", sha2562);
-      return kept instanceof Uint8Array ? kept : kept instanceof ArrayBuffer ? new Uint8Array(kept) : null;
-    },
-    async keepFile(sha2562, bytes) {
-      if (bytes.length > ITEM_KEEP_LIMITS.files) return;
-      if (await write("files", sha2562, bytes, bytes.length)) keptFlag("files", true);
-    },
-    mayHaveFiles: () => allowed() && keptFlag("files"),
-    async clear() {
-      keptFlag("stills", false);
-      keptFlag("files", false);
-      const b = await ready;
-      await b?.clear().catch(() => {
-      });
-    }
-  };
+var shared = null;
+function devicesOut() {
+  return shared ??= createDevicesOut();
 }
 
-// packages/sdk/src/item-store.ts
-import { DEFAULT_RELAYS as DEFAULT_RELAYS3, ITEM_KIND as ITEM_KIND2, isTryingHost, isTryingItem as isTryingItem2, itemCoordinate as itemCoordinate2, MODEL_BUDGET, parseItem as parseItem2, queryRelays as queryRelays3, readGlb, SCRIPT_LIMITS, tryingItem, verifyEvent as verifyEvent3 } from "@nswp/core";
+// packages/sdk/src/file-hosts.ts
+import { DEFAULT_RELAYS as DEFAULT_RELAYS2, FILE_HOST_LIST_KIND, FILE_HOSTS, fileAt, onFileHost, parseFileHostList } from "@nswp/core";
 
 // node_modules/@noble/hashes/_u64.js
 var fromNumH = (n) => n / 2 ** 32 | 0;
@@ -650,7 +575,6 @@ var sha256 = /* @__PURE__ */ createHasher(
 );
 
 // packages/sdk/src/file-hosts.ts
-import { DEFAULT_RELAYS, FILE_HOST_LIST_KIND, FILE_HOSTS, fileAt, onFileHost, parseFileHostList } from "@nswp/core";
 var ANYWHERE_KEY = "nswp:files-anywhere";
 var watchers = /* @__PURE__ */ new Set();
 var anywhere = null;
@@ -698,7 +622,7 @@ function learnFileHosts(pubkey, opts = {}) {
   const mine = {
     pubkey,
     hosts: [],
-    asked: askWell({ kinds: [FILE_HOST_LIST_KIND], authors: [pubkey], limit: 4 }, { own: [], usual: opts.relays ?? DEFAULT_RELAYS, ...opts.query ? { query: opts.query } : {}, timeoutMs: 4e3, ...opts.now ? { now: opts.now } : {} }).then((got) => parseFileHostList(got.events, pubkey)).catch(() => []).then((hosts) => {
+    asked: askWell({ kinds: [FILE_HOST_LIST_KIND], authors: [pubkey], limit: 4 }, { own: [], usual: opts.relays ?? DEFAULT_RELAYS2, ...opts.query ? { query: opts.query } : {}, timeoutMs: 4e3, ...opts.now ? { now: opts.now } : {} }).then((got) => parseFileHostList(got.events, pubkey)).catch(() => []).then((hosts) => {
       mine.hosts = hosts;
       if (own === mine) for (const fn of watchers) fn();
       return hosts;
@@ -750,111 +674,6 @@ async function fetchAtByHash(sha2562, url, opts = {}) {
   const bytes = await (opts.fetchBytes ?? ((u) => fetchWithin(u, most)))(url).catch(() => null);
   if (bytes && bytes.length <= most && bytesToHex(sha256(bytes)) === sha2562) return { bytes, wrong: false };
   return { bytes: null, wrong: !!bytes };
-}
-
-// packages/sdk/src/index.ts
-import {
-  arrivalParam,
-  buildAirlockUrl,
-  buildArrivalUrl,
-  buildWayUrl,
-  checkDestination,
-  signerAt,
-  readMainPlace,
-  decodeArrival,
-  doorFor,
-  fromLocal,
-  KIT_VERSION,
-  localMap,
-  parseManifest,
-  stripArrivalParam,
-  toLocal,
-  verifyRoomPass as verifyRoomPass2,
-  WELL_KNOWN_PATH
-} from "@nswp/core";
-
-// packages/sdk/src/devices-out.ts
-import { DEFAULT_RELAYS as DEFAULT_RELAYS2, DEVICES_OUT_D, DEVICES_OUT_KIND, isHex64, parseDevicesOut } from "@nswp/core";
-var DEVICES_OUT_EVERY_MS = 24 * 3600 * 1e3;
-var DEVICES_OUT_RETRY_MS = 3600 * 1e3;
-var DEVICES_OUT_KEPT = 200;
-var KEY = "nswp:devices-out";
-function createDevicesOut(opts = {}) {
-  const now = opts.now ?? (() => Date.now());
-  const store = () => {
-    if (opts.storage !== void 0) return opts.storage;
-    try {
-      return globalThis.localStorage ?? null;
-    } catch {
-      return null;
-    }
-  };
-  let kept = null;
-  const read = () => {
-    if (kept) return kept;
-    try {
-      const got = JSON.parse(store()?.getItem(KEY) ?? "{}");
-      kept = got && typeof got === "object" && !Array.isArray(got) ? got : {};
-    } catch {
-      kept = {};
-    }
-    return kept;
-  };
-  const write = () => {
-    const all = read();
-    const names = Object.keys(all);
-    if (names.length > DEVICES_OUT_KEPT) {
-      for (const name of names.sort((a, b) => all[a].at - all[b].at).slice(0, names.length - DEVICES_OUT_KEPT)) delete all[name];
-    }
-    try {
-      store()?.setItem(KEY, JSON.stringify(all));
-    } catch {
-    }
-  };
-  const tried = /* @__PURE__ */ new Map();
-  const asking = /* @__PURE__ */ new Map();
-  const known = (identity) => {
-    const entry = read()[identity];
-    if (!entry || !Array.isArray(entry.out)) return void 0;
-    return new Map(entry.out.filter((e) => Array.isArray(e) && isHex64(e[0]) && Number.isSafeInteger(e[1])));
-  };
-  return {
-    known,
-    ask(identity) {
-      if (!isHex64(identity)) return Promise.resolve(void 0);
-      const at = now();
-      if (at - (read()[identity]?.at ?? 0) < DEVICES_OUT_EVERY_MS || at - (tried.get(identity) ?? -Infinity) < DEVICES_OUT_RETRY_MS) return Promise.resolve(known(identity));
-      const already = asking.get(identity);
-      if (already) return already;
-      const going = askOwn({ kinds: [DEVICES_OUT_KIND], authors: [identity], "#d": [DEVICES_OUT_D] }, identity, { usual: opts.relays ?? DEFAULT_RELAYS2, ...opts.query ? { query: opts.query } : {}, now }).then((got) => {
-        if (got.state === "unreached") {
-          tried.set(identity, at);
-          return known(identity);
-        }
-        const newest = got.events.filter((e) => e.pubkey === identity).sort((a, b) => b.created_at - a.created_at);
-        let out = /* @__PURE__ */ new Map();
-        for (const e of newest) {
-          const parsed = parseDevicesOut(e, identity);
-          if (parsed.ok) {
-            out = parsed.value;
-            break;
-          }
-        }
-        read()[identity] = { at, out: [...out] };
-        write();
-        return out;
-      }).catch(() => {
-        tried.set(identity, at);
-        return known(identity);
-      }).finally(() => asking.delete(identity));
-      asking.set(identity, going);
-      return going;
-    }
-  };
-}
-var shared = null;
-function devicesOut() {
-  return shared ??= createDevicesOut();
 }
 
 // node_modules/@noble/curves/utils.js
@@ -2520,7 +2339,7 @@ import {
   AVATAR_KIND,
   LOOK_NOTE_LIMIT,
   readLookModel,
-  verifyEvent as verifyEvent2
+  verifyEvent
 } from "@nswp/core";
 var PLAY_WORD = /^(shot|hit|did|st|tint):/;
 var PLAY_SAID = { burst: 40, perSecond: 30 };
@@ -2564,7 +2383,7 @@ var PROOFS_SAID = { kept: 2, burst: 2, everyMs: 2e3 };
 var SIZE_EVERY_MS = 1e3;
 var HANDS_SAID = { everyMs: 100, againMs: 2e3 };
 function modelOf(note, author) {
-  if (!verifyEvent2(note) || note.kind !== AVATAR_KIND || note.pubkey !== author) return void 0;
+  if (!verifyEvent(note) || note.kind !== AVATAR_KIND || note.pubkey !== author) return void 0;
   return readLookModel(note) ?? void 0;
 }
 function modelFrom(text, author) {
@@ -4220,10 +4039,15 @@ var portal = {
   async changeLook(opts = {}) {
     return portal.ask("look", opts);
   },
-  /** To the visitor's own client for something that is theirs, and back here. */
+  /**
+   * To the visitor's own client for something that is theirs, and back here: only a client on a site this page names
+   * (`namedHere`), since who they are and how they look are offered only where the page names it
+   * (protocol/03-arrival.md, "What a page believes of an arrival"). False, and nothing done, for any other. Any Airlock
+   * may still be their way home.
+   */
   async ask(what, opts = {}) {
     const airlock = portal.airlockFor(opts);
-    if (!airlock) return false;
+    if (!airlock || !opts.airlock && !namedHere(airlock)) return false;
     const immersive = opts.immersive ?? !!opts.xrSession;
     const here = await portal.here();
     if (opts.xrSession) {
@@ -4303,7 +4127,188 @@ function showFallback(dest) {
   go.focus();
 }
 
+// packages/sdk/src/refused.ts
+var FROM_YOUR_PHONE = "Do this from your phone.";
+var onDevice = false;
+var wordsFromSigner = "";
+function tellRefused(o) {
+  onDevice = o.device;
+  if (o.words !== void 0) wordsFromSigner = o.words;
+  if (!onDevice) wordsFromSigner = "";
+}
+function refusedWords(otherwise) {
+  return onDevice ? wordsFromSigner || FROM_YOUR_PHONE : otherwise;
+}
+
+// packages/sdk/src/item-keep.ts
+import { ITEM_KIND, parseItem, verifyEvent as verifyEvent2 } from "@nswp/core";
+var ITEM_KEEP_LIMITS = { notes: 600, stills: 400, files: 32e6 };
+function noteFor(coordinate, note) {
+  if (!note || typeof note !== "object" || !verifyEvent2(note)) return false;
+  const e = note;
+  const [, maker, ...rest] = coordinate.split(":");
+  if (e.kind !== ITEM_KIND || e.pubkey !== maker) return false;
+  return parseItem(e)?.id === coordinate && e.tags.some((t) => t[0] === "d" && t[1] === rest.join(":"));
+}
+var keepInMemory = () => {
+  const stores = { notes: /* @__PURE__ */ new Map(), stills: /* @__PURE__ */ new Map(), files: /* @__PURE__ */ new Map() };
+  return {
+    get: async (store, key) => stores[store].get(key) ?? null,
+    put: async (store, entry) => void stores[store].set(entry.key, entry),
+    remove: async (store, keys) => keys.forEach((k) => stores[store].delete(k)),
+    list: async (store) => [...stores[store].values()].map(({ key, used, size }) => ({ key, used, size })),
+    count: async (store) => stores[store].size,
+    clear: async () => Object.values(stores).forEach((m) => m.clear())
+  };
+};
+var ITEM_KEEP_DB = "nswp-items";
+var ITEM_KEEP_FLAGS = { stills: "nswp-items:stills", files: "nswp-items:files" };
+var ITEM_KEEP_USE = "use";
+var ITEM_KEEP_FILE_TOUCH_MS = 10 * 6e4;
+var ITEM_KEEP_STORES = ["notes", "stills", "files"];
+var keepAsked = (req) => new Promise((ok, no) => (req.onsuccess = () => ok(req.result), req.onerror = () => no(req.error)));
+async function keepInIndexedDb(factory) {
+  if (!factory) return null;
+  let db;
+  try {
+    db = await new Promise((ok, no) => {
+      const req = factory.open(ITEM_KEEP_DB, 2);
+      req.onupgradeneeded = () => {
+        for (const name of ITEM_KEEP_STORES) {
+          const store = req.result.objectStoreNames.contains(name) ? req.transaction.objectStore(name) : req.result.createObjectStore(name, { keyPath: "key" });
+          if (!store.indexNames.contains(ITEM_KEEP_USE)) store.createIndex(ITEM_KEEP_USE, ["used", "size"]);
+        }
+      };
+      req.onsuccess = () => ok(req.result);
+      req.onerror = () => no(req.error);
+      req.onblocked = () => no(new Error("blocked"));
+    });
+  } catch {
+    return null;
+  }
+  const tx = (store, mode) => db.transaction(store, mode);
+  return {
+    get: async (store, key) => await keepAsked(tx(store, "readonly").objectStore(store).get(key)) ?? null,
+    put: async (store, entry) => void await keepAsked(tx(store, "readwrite").objectStore(store).put(entry)),
+    remove: async (store, keys) => {
+      const t = tx(store, "readwrite");
+      await Promise.all(keys.map((k) => keepAsked(t.objectStore(store).delete(k))));
+    },
+    // By the index's keys alone: no picture or file is read to be listed.
+    list: (store) => new Promise((ok, no) => {
+      const all = [];
+      const req = tx(store, "readonly").objectStore(store).index(ITEM_KEEP_USE).openKeyCursor();
+      req.onerror = () => no(req.error);
+      req.onsuccess = () => {
+        const at = req.result;
+        if (!at) return ok(all);
+        const [used, size] = at.key;
+        all.push({ key: at.primaryKey, used, size });
+        at.continue();
+      };
+    }),
+    count: async (store) => await keepAsked(tx(store, "readonly").objectStore(store).count()),
+    clear: async () => {
+      const t = tx(ITEM_KEEP_STORES, "readwrite");
+      await Promise.all(ITEM_KEEP_STORES.map((s) => keepAsked(t.objectStore(s).clear())));
+    }
+  };
+}
+function createItemKeep(o = {}) {
+  const allowed = o.allowed ?? (() => true);
+  const now = o.now ?? (() => Date.now());
+  const ready = o.memory ? Promise.resolve(keepInMemory()) : keepInIndexedDb(globalThis.indexedDB).catch(() => null);
+  const use = async (fn, otherwise) => {
+    if (!allowed()) return otherwise;
+    const b = await ready;
+    if (!b) return otherwise;
+    try {
+      return await fn(b);
+    } catch {
+      return otherwise;
+    }
+  };
+  const trim = async (b, store) => {
+    if (store !== "files" && await b.count(store) <= ITEM_KEEP_LIMITS[store]) return;
+    const all = (await b.list(store)).sort((x, y) => x.used - y.used);
+    const most = ITEM_KEEP_LIMITS[store];
+    const gone = [];
+    if (store === "files") {
+      let total = all.reduce((n, e) => n + e.size, 0);
+      for (const e of all) {
+        if (total <= most) break;
+        gone.push(e.key);
+        total -= e.size;
+      }
+    } else for (const e of all.slice(0, Math.max(0, all.length - most))) gone.push(e.key);
+    if (gone.length) await b.remove(store, gone);
+  };
+  const read = (store, key) => use(async (b) => {
+    const e = await b.get(store, key);
+    if (!e) return null;
+    if (store !== "files" || now() - e.used > ITEM_KEEP_FILE_TOUCH_MS) void b.put(store, { ...e, used: now() }).catch(() => {
+    });
+    return e.value;
+  }, null);
+  const write = (store, key, value, size) => use(async (b) => {
+    await b.put(store, { key, value, used: now(), size });
+    await trim(b, store);
+    return true;
+  }, false);
+  const flags = { stills: o.memory ? false : null, files: o.memory ? false : null };
+  const keptFlag = (store, to) => {
+    if (to !== void 0) flags[store] = to;
+    if (o.memory) return flags[store] === true;
+    const key = ITEM_KEEP_FLAGS[store];
+    try {
+      if (to === true) globalThis.localStorage?.setItem(key, "1");
+      else if (to === false) globalThis.localStorage?.removeItem(key);
+      else flags[store] ??= globalThis.localStorage ? globalThis.localStorage.getItem(key) === "1" : true;
+    } catch {
+      flags[store] ??= true;
+    }
+    return flags[store] !== false;
+  };
+  const stillKey = (model, tints) => `${model}|${Object.entries(tints ?? {}).sort(([a], [b]) => a < b ? -1 : 1).map(([slot, color]) => `${slot}=${color}`).join(",")}`;
+  return {
+    async note(coordinate) {
+      const kept = await read("notes", coordinate);
+      return noteFor(coordinate, kept) ? kept : null;
+    },
+    async keepNote(coordinate, note) {
+      if (note === null) return void await use((b) => b.remove("notes", [coordinate]), void 0);
+      if (!noteFor(coordinate, note)) return;
+      await write("notes", coordinate, note, 1);
+    },
+    async still(model, tints) {
+      const kept = await read("stills", stillKey(model, tints));
+      return typeof Blob !== "undefined" && kept instanceof Blob ? kept : null;
+    },
+    async keepStill(model, tints, picture) {
+      if (await write("stills", stillKey(model, tints), picture, 1)) keptFlag("stills", true);
+    },
+    mayHaveStills: () => allowed() && keptFlag("stills"),
+    async file(sha2562) {
+      const kept = await read("files", sha2562);
+      return kept instanceof Uint8Array ? kept : kept instanceof ArrayBuffer ? new Uint8Array(kept) : null;
+    },
+    async keepFile(sha2562, bytes) {
+      if (bytes.length > ITEM_KEEP_LIMITS.files) return;
+      if (await write("files", sha2562, bytes, bytes.length)) keptFlag("files", true);
+    },
+    mayHaveFiles: () => allowed() && keptFlag("files"),
+    async clear() {
+      keptFlag("stills", false);
+      keptFlag("files", false);
+      const b = await ready;
+      await b?.clear().catch(() => {
+      });
+    }
+  };
+}
+
 // packages/sdk/src/item-store.ts
+import { DEFAULT_RELAYS as DEFAULT_RELAYS3, ITEM_KIND as ITEM_KIND2, isTryingHost, isTryingItem as isTryingItem2, itemCoordinate as itemCoordinate2, MODEL_BUDGET, parseItem as parseItem2, queryRelays as queryRelays3, readGlb, SCRIPT_LIMITS, tryingItem, verifyEvent as verifyEvent3 } from "@nswp/core";
 var ITEM_BUDGET = {
   ...MODEL_BUDGET,
   /** The most one of an item's sounds may weigh, in bytes. */
