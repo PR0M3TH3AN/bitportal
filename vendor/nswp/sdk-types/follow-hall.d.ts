@@ -1,22 +1,3 @@
-/**
- * A page taking a hall of doors' doorways as they come and go (the hall of doors, step 3; the orchestrator's names of
- * 2026-12-02). One kit piece for every page: our worlds', the template's, BitPortal's. The page keeps its own list of
- * doors, for walking into one and aiming at one, and its own way through the visitor's Airlock; this tells it what
- * came and what went (before the hall disposes it), and lists the hall's standing doors in a section of the menu.
- *
- *   const followed = followHall(hall, { add: (g) => doors.add(g), drop: (g) => doors.delete(g), travel: (g) => go(g), controls });
- *
- * **A feeder may not make the kit's claims.** A hall can be fed by any world's code. A feeder's own words (a door's
- * `label` and `why`) are drawn as the world's. What is said about another world is drawn only from what the kit itself
- * checked:
- * - **its announcement** (`HallDoor.announcement`): signed, and naming where the door leads; then the tiles beside it,
- *   what kind of place it is and what it does with items, from that announcement;
- * - **a list naming it** (`HallDoor.listedBy`): signed, and naming its world; then "Listed by …";
- * - **whether its site vouches for it:** never from a feeder. Its card says "Not checked", with "Check this site",
- *   which asks that site for its manifest at the visitor's own press (their address goes to that site only when they
- *   ask), and keeps the answer a day;
- * - **what people thought of it:** the kit's own tally (`createDoorRatings`), asked once for each page of doors.
- */
 import { type Offer, type World, queryRelays } from "@nswp/core";
 import type { DoorHall, HallDoor } from "./door-hall.js";
 import type { PortalGate } from "./home.js";

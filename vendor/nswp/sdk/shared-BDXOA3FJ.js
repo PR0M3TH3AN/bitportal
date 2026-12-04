@@ -52,6 +52,21 @@ function rgb(hex) {
   return `${n >> 16 & 255}, ${n >> 8 & 255}, ${n & 255}`;
 }
 
+// packages/sdk/src/unasked.ts
+import { isTryingHost, publicAddressProblem } from "@nswp/core";
+var pageHost = () => {
+  try {
+    return globalThis.location?.hostname ?? "";
+  } catch {
+    return "";
+  }
+};
+function mayFetchUnasked(url, host = pageHost()) {
+  const problem = publicAddressProblem(url);
+  if (!problem) return true;
+  return problem !== "address" && !!host && isTryingHost(host);
+}
+
 // packages/sdk/src/picture.ts
 import { cleanPicture } from "@nswp/core";
 var PICTURES_KEY = "nswp:pictures";
@@ -154,7 +169,7 @@ function byImage(url, shape = badge) {
 var loaded = /* @__PURE__ */ new Map();
 function loadPicture(address) {
   const url = cleanPicture(address);
-  if (!url || !showsPictures() || typeof document === "undefined") return Promise.resolve(null);
+  if (!url || !showsPictures() || typeof document === "undefined" || !mayFetchUnasked(url)) return Promise.resolve(null);
   let asked = loaded.get(url);
   if (!asked) {
     asked = byFetch(url).catch(() => null).then((got) => got ?? byImage(url)).catch(() => null);
@@ -165,7 +180,7 @@ function loadPicture(address) {
 function loadPictureDots(address, width, height) {
   const url = cleanPicture(address);
   const [w, h] = [Math.max(1, Math.min(64, Math.round(width))), Math.max(1, Math.min(64, Math.round(height)))];
-  if (!url || !showsPictures() || typeof document === "undefined") return Promise.resolve(null);
+  if (!url || !showsPictures() || typeof document === "undefined" || !mayFetchUnasked(url)) return Promise.resolve(null);
   const key = `${w}x${h} ${url}`;
   let asked = loaded.get(key);
   if (!asked) {
@@ -1299,6 +1314,7 @@ export {
   cleanTheme,
   resolveTheme,
   rgb,
+  mayFetchUnasked,
   PICTURES_KEY,
   PICTURE_LIMITS,
   showsPictures,

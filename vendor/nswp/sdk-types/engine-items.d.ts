@@ -11,6 +11,7 @@ export declare function items(options?: string): string;
  * A model's bytes, as base64, by the hash its file is named by (`held.model`, `things[].model`). They have been
  * fetched, checked against that hash and counted: the engine reads them as a binary glTF. "" while they are on
  * their way, and "!" where the file failed a check: then a plain box of the thing's size is drawn in its place.
+ * Where the frame's `files` has grown since, a box drawn for "!" is drawn again from what this gives now.
  */
 export declare function model(sha: unknown): string;
 /**
