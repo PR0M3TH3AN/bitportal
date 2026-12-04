@@ -45,6 +45,30 @@ and follow a friend down a hall. Their own switch to arrive unseen stays theirs 
    every world's, so it is the builder's to design; Cyberspace then takes it unchanged. Until it lands, Cyberspace's
    company is as big as the kit's lobbies.
 
+## What each crowd option costs to run
+
+Estimates, for the builder's design and the owner's choice, not measured: a crowd of 100 people in one place for an
+hour, each sending where they stand ten times a second, seeing the nearest 20 in full (ten times a second) and the
+other 80 once a second, and hearing the nearest 8. Bandwidth prices differ a lot by host: about $0.01 a GB where
+traffic is bought in bulk with a server, about $0.09 a GB as cloud egress. Prices are as of late 2026 and need checking
+before anything is bought.
+
+| | Places and looks by relay | Places, looks and voice by a forwarding server (SFU) |
+|---|---|---|
+| What carries a place | A signed, short-lived Nostr event (kinds 20000–29999), about 400 bytes with its signature | An unsigned binary message on a data channel, about 40 bytes |
+| What each visitor sends | 10 × 400 B ≈ 4 KB/s | 10 × 40 B ≈ 0.4 KB/s, plus 4 KB/s of voice (32 kbit/s Opus) when speaking |
+| What each visitor receives | 20 × 4 KB/s + 80 × 0.4 KB/s ≈ 112 KB/s (about 0.9 Mbit/s) | places ≈ 11 KB/s, voice from 8 ≈ 32 KB/s: about 43 KB/s (0.35 Mbit/s) |
+| Voice | Not on the relay (it isn't made for it): stays on the kit's mesh among the nearest 8, free to run | On the server, nearest 8 forwarded |
+| Out of the server, 100 people | ≈ 11 MB/s, about 40 GB an hour | ≈ 4.3 MB/s, about 15 GB an hour |
+| Money, 100 people for an hour | $0.40 (bulk) to $3.60 (cloud egress), plus the relay's server | $0.15 (bulk) to $1.40 (cloud egress), plus the server |
+| The server itself | Public relays rate-limit this kind of traffic, so in practice a relay of our own: one small server, about $5–20 a month, carries a few hundred people | One server, about $20–50 a month with bulk traffic, carries a few hundred people talking; more people, more servers |
+| What else it means | Nothing new to run beyond a relay; every place is signed by its sender, so nobody can be moved by another | A new kind of server to run, keep up and secure; it sees who is in the crowd and hears their voice as it forwards it (encrypted end to end only with extra work: insertable streams) |
+
+Said plainly: the relay is cheaper to start and needs nothing new, but costs about two and a half times the bandwidth
+because every place is signed, and leaves voice at 8. The forwarding server is cheaper per person once crowds are
+big and is the only one of the two that carries voice to a crowd, but it is a server to run, and it hears what it
+forwards. Either is the kit's to build (6): this is what BitPortal would pay to host it for its own Cyberspace.
+
 ## What others learn (said plainly, the owner's word already given)
 
 That a visitor is in Cyberspace; where they stand (the crossing, or an arm and how far along); their look and name as
