@@ -5,8 +5,10 @@
  * what is done with it is decided here, in the visitor's own client:
  *
  * - Joined is passed on unless they untick it. Being seen in a room is what joining was, and it can be left at once.
- * - A microphone is passed on only when they have said, once, that theirs may stay on between worlds. Without
- *   that, a link somebody sent them could put a live microphone into a room of strangers.
+ * - A microphone that was on stays on in the next world, as it was (the owner, 2026-12-04: "if the user turned
+ *   microphone on, it should carry between worlds"), unless they have said theirs shouldn't. It is opened unpressed
+ *   only on this client's own word to the next world (the shell's record of the room it saw, src/shell/room-record.ts),
+ *   never on a link's: a link is anyone's to write.
  */
 
 /** Session storage, this site only, read once: the Airlock telling BitPortal's own room its visitor arrives joined. */
@@ -23,21 +25,22 @@ export const ARRIVED_MOVING = "bitportal:arrived-moving";
 export const ARRIVED_SETTINGS = "bitportal:arrived-settings";
 const MIC = "bitportal:travel-mic";
 
-/** Whether the visitor has said their microphone may stay on from one world to the next. Off until they say so. */
+/** Whether a microphone that is on may stay on from one world to the next: yes, as it is, unless they have said no. */
 export function micMayTravel(storage: Pick<Storage, "getItem"> | null = safeLocal()): boolean {
   try {
-    return storage?.getItem(MIC) === "1";
+    return storage?.getItem(MIC) !== "0";
   } catch {
-    return false;
+    return true;
   }
 }
 
+/** Their answer: kept only where it is "no", so the default stays "as it is". */
 export function setMicMayTravel(on: boolean, storage: Pick<Storage, "setItem" | "removeItem"> | null = safeLocal()): void {
   try {
-    if (on) storage?.setItem(MIC, "1");
-    else storage?.removeItem(MIC);
+    if (on) storage?.removeItem(MIC);
+    else storage?.setItem(MIC, "0");
   } catch {
-    /* it stays off */
+    /* as it is */
   }
 }
 

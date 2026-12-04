@@ -58,6 +58,7 @@ import { checkedSigner, knownSignedIn, quietSigner, type Signer } from "../share
 import { fetchProfiles, label, profileOf } from "../shared/profiles.js";
 import { loadSettings } from "../shared/settings.js";
 import { ARRIVED_JOINED, ARRIVED_MOVING, ARRIVED_SETTINGS, carriedOn, micMayTravel, setMicMayTravel } from "../shared/travel.js";
+import { roomRecordHeld } from "../shared/room-record.js";
 import { enterShell, goFrom, helloShell, linksLeaveWhole } from "../shared/shell.js";
 import "./menu.js";
 import { keptSettings, settingsToCarry } from "../shared/prefs.js";
@@ -442,10 +443,11 @@ async function render(): Promise<void> {
       const fromHeadset = way.immersive;
       // Someone whose home is a world of their own is taken there. Asked for their doors (a home offers that),
       // or with no home of their own, they go to BitPortal's own place, as everyone does.
-      // In the room where they came from: they stay joined at home too. Nothing is asked on the way home, so a
-      // microphone goes along only when they have already said theirs may.
+      // In the room where they came from: they stay joined at home too. Their microphone goes along as it was, unless
+      // they said it shouldn't, and only on this site's own record that it was on (the shell saw it: room-record.ts),
+      // never on the link the world wrote: a link is anyone's to write.
       // How they move goes with them too: a preference, with nothing to decide about it.
-      const carry = { ...carriedOn(way, { stay: true, mic: micMayTravel() }), ...withBlocked(), ...(way.moving ? { moving: way.moving } : {}), ...formToCarry(undefined), ...carriedSettings(way.settings) };
+      const carry = { ...carriedOn(way, { stay: true, mic: micMayTravel() && roomRecordHeld() }), ...withBlocked(), ...(way.moving ? { moving: way.moving } : {}), ...formToCarry(undefined), ...carriedSettings(way.settings) };
       // Who they blocked where they came from is a link's word. Nothing is asked on the way home, so it waits:
       // for the next door, or for Settings.
       if (way.blocked) storePendingBlocks(blocksToAsk(way.blocked, loadPendingBlocks(), loadBlockedEverywhere(), lastWorld()));

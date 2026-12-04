@@ -25,6 +25,7 @@ import { ownPanelOffered, showOwnPanel } from "../shared/own-panel.js";
 // Relays are asked and sent to with a backup behind them (NIP-66): the kit tries relays that monitors found working when none of these answers.
 import { queryBacked as queryRelays } from "nswp-sdk/ui";
 import { ARRIVED_JOINED, ARRIVED_MOVING, ARRIVED_SETTINGS } from "../shared/travel.js";
+import { forgetRoomRecord } from "../shared/room-record.js";
 import { enterShell, goFrom, hereAgain, linksLeaveWhole } from "../shared/shell.js";
 import { MAIN_PLACE_TITLE } from "../shared/main-place.js";
 import { loadBlockedEverywhere, loadPendingBlocks } from "../shared/blocked.js";
@@ -1997,6 +1998,8 @@ async function start(): Promise<void> {
   try {
     const note = sessionStorage.getItem(ARRIVED_JOINED);
     sessionStorage.removeItem(ARRIVED_JOINED);
+    // The shell's record of the room they left is this arrival's, and is said once (src/shared/room-record.ts).
+    if (note) forgetRoomRecord();
     if (note) arrived = { ...arrived, joined: true, mic: note === "mic" };
   } catch {
     /* storage unavailable: they are asked, as before */

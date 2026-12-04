@@ -239,7 +239,8 @@ describe("the Airlock is under the visitor's menu too", () => {
     const menu = await read("src/shell/menu.ts");
     // When the place says `here`, not when its page has finished loading: that can be seconds later, with the
     // sheet open in the new place by then.
-    expect(menu).toContain("    arrived: () => {\n      // A new place: nothing comes back up for the last one.\n      asideFor = null;\n      menu.setOpen(false);\n    },");
+    // (And, first, what the last place showed of its room is told once, for this page's record of it: room-record.ts.)
+    expect(menu).toContain("    arrived: () => {\n      // A new place: nothing comes back up for the last one. What the last one showed of its room is told, once.\n      o.leftPlace?.(roomSeen);\n      roomSeen = null;\n      asideFor = null;\n      menu.setOpen(false);\n    },");
     expect(menu).not.toMatch(/addEventListener\("load"/);
     const shell = await read("src/shell/main.ts");
     const heard = shell.slice(shell.indexOf("    lastHere = e;\n    unheardWords = [];\n    // Answered from here, always"));
