@@ -16,6 +16,24 @@ rmSync(out, { recursive: true, force: true });
 mkdirSync(join(out, "go"), { recursive: true });
 mkdirSync(join(out, "walk"), { recursive: true });
 
+/** The room's page as Cyberspace's own: its title, its description, and what it is in plain words for a fetch with no script. */
+function cyberspacePage(room) {
+  const said = [
+    "<noscript><main class=\"page\">",
+    "<h1>Cyberspace</h1>",
+    "<p>Cyberspace is BitPortal's main place: a crossing of three halls of doors to other people's 3D and VR worlds. Search finds worlds by name, address or hashtag; the Feed shows every world there is to show; Saved Doors holds the ones you keep. A door shows a 360° picture of where it leads, and opens through BitPortal's Airlock, which checks the world first.</p>",
+    "<p>It needs JavaScript and WebGL, at a desk, on a phone or in a VR headset.</p>",
+    "<p>Have a world? <a href=\"/doors/\">How a world gets a door</a>, and the <a href=\"https://github.com/PR0M3TH3AN/Nostr-Spatial-Web-Protocol--NSWP-/blob/main/docs/add-your-site.md\">three steps for a site you run</a>.</p>",
+    "</main></noscript>",
+  ].join("\n");
+  const page = room
+    .replace(/<title>[^<]*<\/title>/, "<title>Cyberspace · BitPortal</title>")
+    .replace(/<meta name="description" content="[^"]*">/, '<meta name="description" content="Cyberspace, BitPortal\'s main place: halls of doors to other people\'s 3D and VR worlds, with search, a feed and your saved doors.">')
+    .replace('<div id="stage"></div>', `<div id="stage"></div>\n${said}`);
+  if (!page.includes("<title>Cyberspace · BitPortal</title>") || !page.includes("<noscript>")) throw new Error("build: Cyberspace's page couldn't be made from the room's");
+  return page;
+}
+
 // The visitor's menu, drawn by the page that keeps the screen (src/shell/menu.ts), is on: the last change of the
 // client's menu's step 2, on the owner's word. It was behind one switch while it was built, off in every build that
 // went out. The switch stays, the other way round, for one thing only: a trial's comparison of the shell without
@@ -130,6 +148,11 @@ const { ITEM_BOX_HTML, ITEM_BOX_CSP } = await import(join(root, "vendor/nswp/nsw
 mkdirSync(join(out, "item-box"), { recursive: true });
 writeFileSync(join(out, "item-box/index.html"), ITEM_BOX_HTML);
 cpSync(join(root, "src/walk/index.html"), join(out, "walk/index.html"));
+// Cyberspace's own address is the room's page, which opens straight into it there, with a title and a few plain lines
+// of its own: what a fetch without a browser reads of it (the stranger's walk, NSWP docs/plans/strangers-walk-1.md,
+// stop 2). A file of its own, so no rewrite is needed for it.
+mkdirSync(join(out, "walk", "cyberspace"), { recursive: true });
+writeFileSync(join(out, "walk/cyberspace/index.html"), cyberspacePage(readFileSync(join(root, "src/walk/index.html"), "utf8")));
 for (const page of ["account", "publish", "look", "shell"]) {
   mkdirSync(join(out, page), { recursive: true });
   cpSync(join(root, `src/${page}/index.html`), join(out, page, "index.html"));
@@ -231,12 +254,9 @@ writeFileSync(
       trailingSlash: true,
       // BitPortal's first address sends visitors on to the one it lives at now.
       redirects: [{ source: "/(.*)", has: [{ type: "host", value: "bitportal.vercel.app" }], destination: "https://portal.bitblocks.network/$1", permanent: false }],
-      // Cyberspace has an address of its own: the room's page, which opens straight into it there. It is a page under
-      // /walk/, so the rules for /walk/ are its rules, and nothing else about what it may reach changes.
-      // Written as the host reads it (path-to-regexp; a regular expression's "/?" is refused at deploy). With
-      // trailingSlash the host sends /walk/cyberspace on to /walk/cyberspace/, so that is the one that must be rewritten,
-      // and to /walk/ (cleanUrls sends /walk/index.html on to /walk/). Tried on a preview: both answer the room's page.
-      rewrites: [{ source: "/walk/cyberspace/", destination: "/walk/" }, { source: "/walk/cyberspace", destination: "/walk/" }],
+      // Cyberspace has an address of its own: a file of its own, walk/cyberspace/index.html (the room's page with its
+      // own title and words), so no rewrite: with trailingSlash the host sends /walk/cyberspace on to /walk/cyberspace/,
+      // and that is the file. It is a page under /walk/, so the rules for /walk/ are its rules.
       headers: [
         // One set of rules for each path, and no path under two: where two rules set the same header a browser
         // holds a page to both, and the page that frames worlds would be held to the rule that frames none.
