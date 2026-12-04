@@ -1633,8 +1633,23 @@ async function start(): Promise<void> {
     // The kit's one rule: a panel first; then, with something in hand that does something, a click shorter than a tap
     // is its first press (never a touch: its presses are under the thumb); then someone, a door within reach, steps
     // towards one beyond it, or the floor.
-    press(e.pointerType === "touch" ? "touch" : "click", { heldMs: performance.now() - downAt, pointerType: e.pointerType });
+    const did = press(e.pointerType === "touch" ? "touch" : "click", { heldMs: performance.now() - downAt, pointerType: e.pointerType });
+    // A tap that pressed one of the room's or Cyberspace's own buttons (the search box among them, which takes the keys)
+    // keeps what it did: the browser's own default for the tap's end would take the keys back off the box, and a
+    // visitor on a phone couldn't type a search at all (2026-12-04, live: focus, then blur at touchend).
+    if (e.pointerType === "touch" && did.does === "panel") keepTapEnd = true;
   });
+  // The tap's end, after a press on a button: its default (which takes the keys from whatever just took them) isn't done.
+  let keepTapEnd = false;
+  renderer.domElement.addEventListener(
+    "touchend",
+    (e) => {
+      if (!keepTapEnd) return;
+      keepTapEnd = false;
+      e.preventDefault();
+    },
+    { passive: false },
+  );
   window.addEventListener("pointermove", (e) => {
     if (dragging && !renderer.xr.isPresenting) {
       dragLook.drag(e.clientX - lastX, e.clientY - lastY);
