@@ -16,7 +16,7 @@
 // keep what is sent), and BitLogin (blank pages: the visitor stays a guest). Nothing reaches the network.
 //
 //   npm run build && npm run trial -- trials/cyberspace.mjs
-import { existsSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { servedFrom } from "./served.mjs";
@@ -57,6 +57,8 @@ const POOL = Array.from({ length: 500 }, (_, i) =>
     keys[i % keys.length],
   ),
 );
+// The Feed's worlds: the starter set's, every one (14 since the Agent Playground joined it, PR 333).
+const FEED_WORLDS = JSON.parse(readFileSync(join(dirname(fileURLToPath(import.meta.url)), "..", "src", "starter", "starter-set.json"), "utf8")).worlds.length;
 const STRANGER_GARDENS = ["Garden Maze", "Neon Gardens of the Deep"];
 
 const browser = await pw.chromium.launch({ channel: "chrome", headless: true, args: ["--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist"] });
@@ -195,14 +197,14 @@ try {
   await ev(() => window.__bitportalTest.teleport(-1.5, 600));
   const fedTags = await until(async () => { const c = await cyber(); return c?.feed?.length ? c : null; }, 10000);
   seen["the Feed, by hash tags"] = fedTags ? fedTags.feed.map((t, i) => `${t}${fedTags.feedWhy[i] ? ` (${fedTags.feedWhy[i]})` : ""}`) : null;
-  check("the Feed arm is a hall of the listed worlds, sorted by hash tags to begin with", !!fedTags && fedTags.sort === "tags" && fedTags.feed.length === 13, fedTags && { sort: fedTags.sort, feed: fedTags.feed.length });
+  check("the Feed arm is a hall of the listed worlds, sorted by hash tags to begin with", !!fedTags && fedTags.sort === "tags" && fedTags.feed.length === FEED_WORLDS, fedTags && { sort: fedTags.sort, feed: fedTags.feed.length });
   check("by hash tags, a world tagged #game (liked) comes first and says why", !!fedTags && ["The Arcade", "Moon Rider"].includes(fedTags.feed[0]) && fedTags.feedWhy[0] === "Here because it is tagged #game, which you like.", fedTags && { first: fedTags.feed[0], why: fedTags.feedWhy[0] });
   await turnTo("cyberspace-feed-board");
   await press("cyberspace-feed-rating");
-  const byRating = await until(async () => { const c = await cyber(); return c?.sort === "rating" && c.feed.length === 13 ? c : null; }, 8000);
+  const byRating = await until(async () => { const c = await cyber(); return c?.sort === "rating" && c.feed.length === FEED_WORLDS ? c : null; }, 8000);
   check("User rating on the Feed's board, pressed, makes the Feed's hall again in that sort", !!byRating, (await cyber())?.sort);
   await press("cyberspace-feed-friends");
-  const byFriends = await until(async () => { const c = await cyber(); return c?.sort === "friends" && c.feed.length === 13 ? c : null; }, 8000);
+  const byFriends = await until(async () => { const c = await cyber(); return c?.sort === "friends" && c.feed.length === FEED_WORLDS ? c : null; }, 8000);
   // A guest follows nobody: no door gives a friend as its reason.
   check("Friends saves, pressed: a guest follows nobody, so no door gives a friend as its reason", !!byFriends && byFriends.feedWhy.every((w) => !/follow/.test(w)), byFriends && byFriends.feedWhy);
 
@@ -259,7 +261,8 @@ try {
 
 
   // ---- The panel from behind: its other face reads the right way and does the same (a real press on its Search).
-  await ev(() => window.__bitportalTest.teleport(0.6, 600 - 0.6));
+  // From the search arm's side of the lectern at the crossing's middle, a step and a bit back from it.
+  await ev(() => window.__bitportalTest.teleport(0, 600 - 2.4));
   await turnTo("cyberspace-panel-back");
   const searchedBefore2 = (await cyber())?.searched ?? 0;
   await press("cyberspace-search-back");

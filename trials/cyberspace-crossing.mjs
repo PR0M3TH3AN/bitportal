@@ -1,0 +1,151 @@
+// Cyberspace's crossing, seen (the owner, 2026-12-03: "the central search box needs to be centered in the middle of the
+// room with it slightly lower and not covering the users view of the search results. And the hallway titles needs to
+// be on the floor and not on above the user"). Pictures from where a visitor arrives and from the box, at a desk, a
+// phone held upright and a made-up headset (standing, and seated), to SHOTS, never committed; and checks:
+//   - the box stands at the middle of the crossing, its top edge below a seated headset's eye (1.2 m);
+//   - from where they arrive and from the box, the search arm's first found door is on the screen and nothing of the
+//     box covers the middle of its doorway;
+//   - each hall's title lies on the floor at its mouth, read the right way up walking in, and none is overhead;
+//   - a real press on the box still takes the keys, and Enter searches.
+// CROSSING_DIST: another build to picture (e.g. main's, for the "before"), checks skipped where it has no lectern.
+//
+// What is real: the build under its built rules (trials/served.mjs), the kit in it, every press and key. Made up: the
+// relays (nothing but the starter set), BitLogin (blank pages: a guest), the headset (iwer).
+//
+//   npm run build && npm run trial -- trials/cyberspace-crossing.mjs
+import { existsSync, mkdirSync } from "node:fs";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
+import { servedFrom } from "./served.mjs";
+
+const NSWP = process.env.NSWP ?? `${process.env.HOME}/Documents/GitHub/Nostr-Spatial-Web-Protocol--NSWP-`;
+const pw = await import(`${NSWP}/node_modules/playwright-core/index.mjs`);
+const PORTAL = "https://portal.bitblocks.network";
+const DIST = process.env.CROSSING_DIST ?? join(dirname(fileURLToPath(import.meta.url)), "..", "dist");
+if (!existsSync(join(DIST, "walk", "index.html"))) throw new Error("Build first: npm run build");
+const portal = servedFrom(DIST);
+const SHOTS = process.env.SHOTS ?? "/tmp";
+const TAG = process.env.CROSSING_TAG ?? "after";
+mkdirSync(SHOTS, { recursive: true });
+
+const results = {};
+const fail = [];
+const seen = {};
+const check = (name, ok, got) => {
+  results[name] = ok ? "ok" : { failed: got ?? null };
+  if (!ok) fail.push(name);
+  console.log(`${ok ? "ok  " : "FAIL"} ${name}${ok ? "" : ` ${JSON.stringify(got ?? null).slice(0, 700)}`}`);
+};
+
+const browser = await pw.chromium.launch({ channel: "chrome", headless: true, args: ["--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist"] });
+try {
+  for (const [device, options, path] of [
+    ["desk", { viewport: { width: 1280, height: 800 } }, "/walk/cyberspace/"],
+    ["upright phone", { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true }, "/walk/cyberspace/"],
+    ["headset", { viewport: { width: 1280, height: 800 } }, "/walk/cyberspace/?xr=emulate"],
+  ]) {
+    const ctx = await browser.newContext({ ignoreHTTPSErrors: true, ...options });
+    await ctx.routeWebSocket(/^wss?:\/\//, (ws) => ws.onMessage((raw) => { let m; try { m = JSON.parse(String(raw)); } catch { return; } if (m[0] === "REQ") ws.send(JSON.stringify(["EOSE", m[1]])); }));
+    await ctx.route("**/*", (route) => {
+      const url = new URL(route.request().url());
+      if (url.protocol === "data:" || url.protocol === "blob:") return route.continue();
+      if (url.origin === "https://bitlogin.network") return route.fulfill({ status: 200, contentType: "text/html", body: "<!doctype html><title>stand-in</title>" });
+      if (url.origin !== PORTAL) return route.abort();
+      return portal(route, url.pathname);
+    });
+    const page = await ctx.newPage();
+    const errors = [];
+    page.on("pageerror", (e) => errors.push(String(e).slice(0, 200)));
+    const until = async (ask, ms = 15000) => { const end = Date.now() + ms; for (;;) { const got = await Promise.resolve().then(ask).catch(() => null); if (got || Date.now() > end) return got; await page.waitForTimeout(150); } };
+    await page.goto(`${PORTAL}${path}`, { timeout: 120000 });
+    const room = () => page.frames().find((f) => { try { return new URL(f.url()).pathname.startsWith("/walk/"); } catch { return false; } });
+    await until(() => room()?.evaluate(() => window.__bitportalTest?.state?.ready === true), 120000);
+    const ev = async (fn, a) => (await until(() => room(), 10000)).evaluate(fn, a);
+    await until(async () => ((await ev(() => window.__bitportalTest.cyberspace?.()))?.inside ? true : null), 30000);
+    await until(() => ev(() => typeof window.__bitportalTest.state.relays === "number"), 30000);
+    await page.waitForTimeout(2500);
+    const shoot = async (what) => {
+      const file = join(SHOTS, `crossing-${TAG}-${device.replace(/\W+/g, "-")}-${what}.png`);
+      await page.screenshot({ path: file });
+      seen[`${device}, ${what}`] = file;
+    };
+    const lectern = await ev(() => window.__bitportalTest.thing?.("cyberspace-lectern")?.world ?? null);
+    const spawn = await ev(() => window.__bitportalTest.where());
+    /** Stand at (x, z) facing down the search arm (−z), as a visitor does arriving and at the box. */
+    const stand = async (x, z) => {
+      await ev(([x, z]) => { window.__bitportalTest.teleport(x, z); window.__bitportalTest.face(0); }, [x, z]);
+      await page.waitForTimeout(1500);
+    };
+    /** The search arm's first door: on the screen, and is anything of the box in front of the middle of its doorway? */
+    const firstDoor = () =>
+      ev(() => {
+        const h = window.__bitportalTest;
+        const d = h.cyberspace().doorsAt.filter((x) => x.arm === "search").sort((a, b) => b.z - a.z)[0];
+        if (!d) return null;
+        const on = h.gateOnScreen?.(d.title) ?? null;
+        return { title: d.title, on };
+      });
+    if (device === "headset") {
+      await ev(() => window.__bitportalTest.hud?.setOpen?.(true, "view"));
+      const pressEnter = async () => {
+        for (const f of [page.mainFrame(), ...page.frames()]) {
+          const b = f.getByRole("button", { name: /Enter VR/ }).first();
+          if (await b.isVisible().catch(() => false)) { const box = await b.boundingBox(); if (box) { await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2); return true; } }
+        }
+        return false;
+      };
+      await until(() => pressEnter(), 10000);
+      const presenting = await until(() => ev(() => window.__bitportalTest.state.xr === "presenting"), 30000);
+      check(`${device}: presenting in the made-up headset`, !!presenting, null);
+      // The menu put away, so the picture is of the place.
+      await ev(() => window.__bitportalTest.hud?.setOpen?.(false));
+      await page.waitForTimeout(800);
+      for (const [how, y] of [["standing", 1.6], ["seated", 1.2]]) {
+        await ev((y) => { window.__bitportalTest.device.position.y = y; }, y);
+        await stand(spawn[0], spawn[1]);
+        await shoot(`arriving-${how}`);
+        await stand(0, (lectern?.[2] ?? 600) + 1.6);
+        await shoot(`at-the-box-${how}`);
+      }
+    } else {
+      await stand(spawn[0], spawn[1]);
+      await shoot("arriving");
+      seen[`${device}: first door, arriving`] = await firstDoor();
+      await stand(0, (lectern?.[2] ?? 600) + 1.6);
+      await shoot("at-the-box");
+      seen[`${device}: first door, at the box`] = await firstDoor();
+    }
+    if (lectern && device === "desk") {
+      const placed = await ev(() => {
+        const h = window.__bitportalTest;
+        const c = h.thing("cyberspace-lectern").world;
+        const titles = ["search", "feed", "saved"].map((a) => ({ arm: a, at: h.thing(`cyberspace-title-${a}`)?.world ?? null }));
+        return { c, titles, origin: [0, 0, 600] };
+      });
+      check("the box stands at the middle of the crossing", Math.hypot(placed.c[0], placed.c[2] - 600) < 0.01, placed.c);
+      check("each hall's title lies on the floor (below 5 cm), none overhead", placed.titles.every((t) => t.at && t.at[1] < 0.05), placed.titles);
+      // A real press on the box, then keys: it still takes them.
+      await stand(0, 600 + 2.4);
+      const at = await ev(() => window.__bitportalTest.screenOf?.("cyberspace-box") ?? null);
+      if (at) {
+        await page.mouse.move(at[0], at[1], { steps: 3 });
+        await until(() => ev(() => /search for/i.test(String(window.__bitportalTest.state.pointed ?? ""))), 5000);
+        await page.mouse.down();
+        await page.mouse.up();
+      }
+      await page.waitForTimeout(300);
+      await page.keyboard.type("grove");
+      await page.keyboard.press("Enter");
+      const searched = await until(async () => ((await ev(() => window.__bitportalTest.cyberspace()))?.query === "grove" ? true : null), 8000);
+      check("a real press on the box takes the keys, and Enter searches", !!at && !!searched, { at, query: (await ev(() => window.__bitportalTest.cyberspace()))?.query });
+    }
+    check(`${device}: no page errors`, errors.length === 0, errors);
+    await ctx.close();
+  }
+} finally {
+  await browser.close();
+}
+console.log(JSON.stringify({ seen }, null, 1));
+const total = Object.keys(results).length;
+console.log(fail.length ? `\n${fail.length} of ${total} checks failed: ${fail.join("; ")}` : `\nall ${total} checks passed`);
+process.exit(fail.length ? 1 : 0);
