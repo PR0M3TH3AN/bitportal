@@ -1064,8 +1064,14 @@ bitlogin.network in an unseen frame: no page loads the widget or shows a
 sign-in form. That file, and what it imports from the same folder, runs
 same-origin with BitPortal, so
 it is part of what BitPortal has to trust. The vendor script refuses a copy
-that doesn't match BitLogin's own `integrity.json`. Before vendoring, run
-`npm run release:artifacts` in the bitlogin checkout.
+that doesn't match BitLogin's own `integrity.json`, and then one that differs,
+file by file, from what bitlogin.network itself serves at `/vendor/bitlogin/`
+(`BITLOGIN_LIVE` names another site): a release built on a damaged disk is
+described faithfully by its own `integrity.json` (2026-12-04, one flipped bit),
+so only the live site's files show it. The count compared is kept in
+`vendor/integrity.json` (`live`). Before vendoring, run
+`npm run release:artifacts` in the bitlogin checkout, or point
+`BITLOGIN_CHECKOUT` at the checkout BitLogin released from.
 
 BitFeed is taken by its release the same way: `BITFEED_VERSION=0.5.0 npm run
 vendor -- --only bitfeed` takes that version's release folder, only when the

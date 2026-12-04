@@ -3,7 +3,7 @@ import {
 } from "./shared-EGXGKKYY.js";
 import {
   visitorsOwnRow
-} from "./shared-ACYKB3C6.js";
+} from "./shared-5STAV4CS.js";
 import {
   KIT_QUESTION_TABS,
   OFFER_ROW,
@@ -12,7 +12,8 @@ import {
   loadPicture,
   plainPress,
   viewCovers
-} from "./shared-BDXOA3FJ.js";
+} from "./shared-N74E7WWG.js";
+import "./shared-2N6PFKW2.js";
 import {
   changeSettings,
   currentSettings,

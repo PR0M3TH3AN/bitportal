@@ -30,6 +30,7 @@ export interface TravelSettings {
         music?: number;
         voices?: number;
         hum?: boolean;
+        echo?: boolean;
     };
     /** The size of text and controls, 1 being normal. */
     text?: number;

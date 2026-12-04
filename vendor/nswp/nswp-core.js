@@ -9,7 +9,7 @@ var SCHEMAS = {
   arrival: "nswp/arrival/0.3"
 };
 var WELL_KNOWN_PATH = "/.well-known/nswp.json";
-var KIT_VERSION = "0.128.0";
+var KIT_VERSION = "0.129.0";
 function parseKitVersion(v) {
   const m = typeof v === "string" ? /^(\d{1,4})\.(\d{1,4})\.(\d{1,4})$/.exec(v) : null;
   return m ? [Number(m[1]), Number(m[2]), Number(m[3])] : null;
@@ -5873,8 +5873,8 @@ var SIZE_LIMITS = { eye: [0.5, 2.5], reach: [0.2, 1.2] };
 function cleanPlayerSize(input) {
   if (!input || typeof input !== "object" || Array.isArray(input)) return null;
   const { eye, reach, sitting } = input;
-  const within2 = (n, [lo, hi]) => typeof n === "number" && Number.isFinite(n) && n >= lo && n <= hi;
-  if (!within2(eye, SIZE_LIMITS.eye) || !within2(reach, SIZE_LIMITS.reach)) return null;
+  const within3 = (n, [lo, hi]) => typeof n === "number" && Number.isFinite(n) && n >= lo && n <= hi;
+  if (!within3(eye, SIZE_LIMITS.eye) || !within3(reach, SIZE_LIMITS.reach)) return null;
   return { eye: Math.round(eye * 100) / 100, reach: Math.round(reach * 100) / 100, sitting: sitting === true };
 }
 function buildSize(size) {
@@ -5925,6 +5925,7 @@ function cleanSettings(input) {
       if (v !== void 0) sound[k] = v;
     }
     if (typeof from.hum === "boolean") sound.hum = from.hum;
+    if (typeof from.echo === "boolean") sound.echo = from.echo;
     if (Object.keys(sound).length) out.sound = sound;
   }
   if (typeof s.text === "number" && Number.isFinite(s.text)) out.text = Math.round(Math.min(1.5, Math.max(0.85, s.text)) * 100) / 100;
@@ -8868,7 +8869,8 @@ function readState(raw) {
     signIn: MENU_SIGN_IN.includes(s.signIn) ? s.signIn : "none",
     holding: id(s.holding) ?? "",
     items: cleanItemsRule(s.items),
-    hum: s.hum === true
+    hum: s.hum === true,
+    echo: s.echo === true
   };
 }
 var MENU_HAND_REFUSED = { icons: ["home", "menu"], words: ["home"] };
@@ -9695,6 +9697,127 @@ function parseFileHostList(events, pubkey) {
   return hosts;
 }
 
+// packages/core/src/acoustics.ts
+var REVERB_LIMITS = {
+  decay: { least: 0.1, most: 8 },
+  wet: { least: 0, most: 1, usual: 0.3 },
+  predelay: { least: 0, most: 0.2, usual: 0.02 },
+  tone: { least: 500, most: 16e3, usual: 6e3 }
+};
+var within2 = (v, least, most, usual) => typeof v === "number" && Number.isFinite(v) ? Math.min(most, Math.max(least, v)) : usual;
+function cleanAcoustics(input) {
+  const raw = input && typeof input === "object" ? input.reverb : void 0;
+  if (!raw || typeof raw !== "object" || typeof raw.decay !== "number" || !Number.isFinite(raw.decay)) return { reverb: null };
+  const L = REVERB_LIMITS;
+  return {
+    reverb: {
+      decay: within2(raw.decay, L.decay.least, L.decay.most, L.decay.least),
+      wet: within2(raw.wet, L.wet.least, L.wet.most, L.wet.usual),
+      predelay: within2(raw.predelay, L.predelay.least, L.predelay.most, L.predelay.usual),
+      tone: within2(raw.tone, L.tone.least, L.tone.most, L.tone.usual),
+      way: raw.way === "network" ? "network" : "room"
+    }
+  };
+}
+function acousticsProblems(input) {
+  if (input === void 0) return [];
+  if (!input || typeof input !== "object") return ['acoustics must be an object, such as { "reverb": { "decay": 2 } }'];
+  const raw = input.reverb;
+  if (raw === void 0 || raw === null) return [];
+  if (typeof raw !== "object") return ['acoustics.reverb must be an object, such as { "decay": 2 }'];
+  const r = raw;
+  const out = [];
+  const L = REVERB_LIMITS;
+  const check = (name, unit, needed = false) => {
+    const v = r[name];
+    if (v === void 0) return void (needed && out.push(`acoustics.reverb.${name} is needed: seconds for the echo to die away`));
+    const { least, most } = L[name];
+    if (typeof v !== "number" || !Number.isFinite(v) || v < least || v > most) out.push(`acoustics.reverb.${name} must be a number from ${least} to ${most}${unit}`);
+  };
+  check("decay", " seconds", true);
+  check("wet", "");
+  check("predelay", " seconds");
+  check("tone", " hertz");
+  if (r.way !== void 0 && r.way !== "room" && r.way !== "network") out.push('acoustics.reverb.way must be "room" or "network"');
+  return out;
+}
+var IMPULSE_MOST_SECONDS = 8;
+function rng(seed) {
+  let s = seed >>> 0 || 1;
+  return () => {
+    s ^= s << 13;
+    s >>>= 0;
+    s ^= s >>> 17;
+    s ^= s << 5;
+    s >>>= 0;
+    return s / 4294967296;
+  };
+}
+function roomImpulse(sampleRate, reverb) {
+  const decay = Math.min(REVERB_LIMITS.decay.most, Math.max(REVERB_LIMITS.decay.least, reverb.decay));
+  const pre = Math.round(Math.min(REVERB_LIMITS.predelay.most, Math.max(0, reverb.predelay)) * sampleRate);
+  const tail = Math.round(Math.min(IMPULSE_MOST_SECONDS, decay * 1.2) * sampleRate);
+  const length = pre + tail;
+  const fall = 6.907755 / (decay * sampleRate);
+  const ears = [new Float32Array(length), new Float32Array(length)];
+  for (let ear = 0; ear < 2; ear++) {
+    const next = rng(2654435769 ^ ear * 2246822507 ^ Math.round(decay * 1e3));
+    const out = ears[ear];
+    let dull = 0;
+    let energy = 0;
+    const k0 = 1 - Math.exp(-2 * Math.PI * reverb.tone / sampleRate);
+    for (let i = 0; i < tail; i++) {
+      const corner = reverb.tone * (1 - 0.75 * (i / tail));
+      const k = 1 - Math.exp(-2 * Math.PI * corner / sampleRate);
+      dull += k * (next() * 2 - 1 - dull);
+      const v = dull * Math.sqrt(k0 * (2 - k) / (k * (2 - k0))) * Math.exp(-fall * i);
+      out[pre + i] = v;
+      energy += v * v;
+    }
+    const scale = energy > 0 ? 1 / Math.sqrt(energy) : 0;
+    for (let i = pre; i < length; i++) out[i] *= scale;
+  }
+  return ears;
+}
+function measuredDecay(samples, sampleRate) {
+  const n = samples.length;
+  const back = new Float64Array(n);
+  let sum = 0;
+  for (let i = n - 1; i >= 0; i--) {
+    sum += samples[i] * samples[i];
+    back[i] = sum;
+  }
+  if (sum <= 0) return null;
+  const db = (i) => 10 * Math.log10(back[i] / sum);
+  let start = -1;
+  let end = -1;
+  for (let i = 0; i < n; i++) {
+    const d = db(i);
+    if (start < 0 && d <= -5) start = i;
+    if (d <= -35) {
+      end = i;
+      break;
+    }
+  }
+  if (start < 0 || end <= start) return null;
+  let sx = 0;
+  let sy = 0;
+  let sxx = 0;
+  let sxy = 0;
+  let count2 = 0;
+  for (let i = start; i <= end; i++) {
+    const x = i / sampleRate;
+    const y = db(i);
+    sx += x;
+    sy += y;
+    sxx += x * x;
+    sxy += x * y;
+    count2++;
+  }
+  const slope = (count2 * sxy - sx * sy) / (count2 * sxx - sx * sx);
+  return slope < 0 ? -60 / slope : null;
+}
+
 // packages/core/src/play.ts
 var GRAVITY = 9.8;
 var PLAY_LIMITS = {
@@ -9909,8 +10032,8 @@ function cleanAsk(name, args) {
   }
   if (name === "send") {
     const o = a[1] && typeof a[1] === "object" ? a[1] : {};
-    const within2 = (x, least, most, otherwise) => typeof x === "number" && Number.isFinite(x) ? Math.min(most, Math.max(least, x)) : otherwise;
-    return typeof a[0] === "string" && NAME4.test(a[0]) ? { ask: "send", name: a[0], speed: within2(o.speed, 1, PLAY_LIMITS.speed, 12), stick: within2(o.stick, 0, PLAY_LIMITS.stick, 3), lift: within2(o.lift, -0.5, 0.5, 0), spread: within2(o.spread, 0, PLAY_LIMITS.spread, 0) } : null;
+    const within3 = (x, least, most, otherwise) => typeof x === "number" && Number.isFinite(x) ? Math.min(most, Math.max(least, x)) : otherwise;
+    return typeof a[0] === "string" && NAME4.test(a[0]) ? { ask: "send", name: a[0], speed: within3(o.speed, 1, PLAY_LIMITS.speed, 12), stick: within3(o.stick, 0, PLAY_LIMITS.stick, 3), lift: within3(o.lift, -0.5, 0.5, 0), spread: within3(o.spread, 0, PLAY_LIMITS.spread, 0) } : null;
   }
   return null;
 }
@@ -10217,8 +10340,8 @@ function readGlb(bytes, budget = MODEL_BUDGET) {
     joints: joints.size,
     morphs
   };
-  const within2 = parts2 > 0 && parts2 <= budget.meshes && triangles <= budget.triangles && count2.materials <= budget.materials && texture <= budget.texture && count2.joints <= (budget.joints ?? Infinity) && morphs <= (budget.morphs ?? Infinity);
-  return within2 ? { ok: true, count: count2 } : { ok: false, why: "over-budget" };
+  const within3 = parts2 > 0 && parts2 <= budget.meshes && triangles <= budget.triangles && count2.materials <= budget.materials && texture <= budget.texture && count2.joints <= (budget.joints ?? Infinity) && morphs <= (budget.morphs ?? Infinity);
+  return within3 ? { ok: true, count: count2 } : { ok: false, why: "over-budget" };
 }
 
 // packages/core/src/look-model.ts
@@ -11327,6 +11450,7 @@ export {
   HEX2 as HEX,
   HOME_CAPABILITY,
   HOME_LAYOUT_KIND,
+  IMPULSE_MOST_SECONDS,
   INPUTS,
   INVOICE_LIMIT,
   ITEMS_LISTED_MOST,
@@ -11431,6 +11555,7 @@ export {
   RELAY_DISCOVERY_KIND,
   RELAY_LIST_KIND,
   RELAY_PICK,
+  REVERB_LIMITS,
   ROOM_LIMITS,
   ROOM_PASS_KIND,
   ROOM_RELAYS,
@@ -11478,6 +11603,7 @@ export {
   accessFor,
   achievementForWorld,
   achievementsIn,
+  acousticsProblems,
   applyChoices,
   arrivalParam,
   assertManifest,
@@ -11534,6 +11660,7 @@ export {
   cleanAbout,
   cleanAccess,
   cleanAchievementId,
+  cleanAcoustics,
   cleanAsk,
   cleanBoard,
   cleanChat,
@@ -11681,6 +11808,7 @@ export {
   meaningSaid,
   meaningsOfKey,
   measureGlb,
+  measuredDecay,
   meetsPerson,
   menuBytes,
   menuFileKind,
@@ -11777,6 +11905,7 @@ export {
   reportedSettings,
   resolveList,
   resolveOwnerList,
+  roomImpulse,
   roomTopic,
   saleFromTerms,
   saleProblem,

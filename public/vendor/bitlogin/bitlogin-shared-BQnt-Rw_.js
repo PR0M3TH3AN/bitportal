@@ -1,4 +1,4 @@
-import { g as D2 } from "./bitlogin-shared-DRleEHG1.js";
+import { g as D2 } from "./bitlogin-shared-DlPbKeeD.js";
 const wl = {
   debug() {
   }
@@ -7918,7 +7918,7 @@ let ke;
 async function l2() {
   try {
     if (ke) return ke;
-    const e = (await import("./bitlogin-shared-BAMv3TZK.js").then((t) => t.i)).default;
+    const e = (await import("./bitlogin-shared-DUyySojS.js").then((t) => t.i)).default;
     return ke = new e(), ke;
   } catch (e) {
     throw console.error(e), new Error("LNC is not available");

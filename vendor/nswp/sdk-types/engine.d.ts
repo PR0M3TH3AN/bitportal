@@ -1,4 +1,4 @@
-export { bounds, bump, check, claim, cover, door, events, gate, headset, jumped, kit, load, menu, moved, offers, open, play, playing, presence, run, save, say, target, view, who } from "./engine-menu.js";
+export { acoustics, bounds, bump, check, claim, cover, door, events, gate, headset, jumped, kit, load, menu, moved, offers, open, play, playing, presence, run, save, say, target, view, who } from "./engine-menu.js";
 export { frame } from "./engine-world.js";
 export { hands } from "./engine-hands.js";
 export { engineConsole as console, consolePixels } from "./engine-console.js";
@@ -6,10 +6,10 @@ export { entryPlace } from "./engine-presence.js";
 export { items, itemSecond, itemsInfo, itemTap, itemUse, model, press } from "./engine-items.js";
 export { board, docent, DOCENT_POSE_FLOATS, figure, people, peopleInfo } from "./engine-people.js";
 export { capturePreview, previewFaces, previewViews } from "./engine-panorama.js";
-/** Bumped when what the functions take or give changes, so an engine's side can tell. 20: `cover()` and `bounds()`. 21: `playing()`. 22: `press()`. 23: `held.at`, where to draw the held thing. 24: `main()`, the client's main place. 25: `files` in a frame, grown when models that failed may come now. */
-export declare const VERSION = 25;
+/** Bumped when what the functions take or give changes, so an engine's side can tell. 20: `cover()` and `bounds()`. 21: `playing()`. 22: `press()`. 23: `held.at`, where to draw the held thing. 24: `main()`, the client's main place. 25: `files` in a frame, grown when models that failed may come now. 26: `acoustics()`, the room's echo. */
+export declare const VERSION = 26;
 /** The kit this script was built from, as a world's manifest should say it (`"kit": NSWP.KIT`). */
-export declare const KIT = "0.128.0";
+export declare const KIT = "0.129.0";
 /** Where the crossing's room is: "arriving" (doors shut, the world loading), "opening", "none", "leaving", "shut", or "failed". */
 export declare function crossing(): string;
 /**

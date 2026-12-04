@@ -1,4 +1,4 @@
-import { u as c, r as s, b as u, h as f, a as l, c as a, d as b } from "./bitlogin-shared-DRleEHG1.js";
+import { u as c, r as s, b as u, h as f, a as l, c as a, d as b } from "./bitlogin-shared-DlPbKeeD.js";
 const p = c("bitlogin:passkey-credential:v1"), g = c("bitlogin:passkey-derive:v1"), k = "bitlogin passkey login-name v1", h = "bitlogin passkey password v1";
 function o(e) {
   return Uint8Array.from(e);
