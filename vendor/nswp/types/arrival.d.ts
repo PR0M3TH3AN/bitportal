@@ -3,11 +3,35 @@ import { type TravelSettings } from "./settings.js";
 import { bytesToHex } from "@noble/hashes/utils.js";
 import { type EventTemplate, type NostrEvent } from "./event.js";
 import { type Result } from "./result.js";
+/** A client's main place: what the first row of every Travel tab goes to (protocol/03-arrival.md, "The main place"). */
+export interface MainPlace {
+    /** Plain text, shown as it is: "Go to <title>". */
+    title: string;
+    /** An https address on the site of the Airlock it came with. */
+    url: string;
+}
+/** The most a main place's title may be, in characters. */
+export declare const MAIN_PLACE_LIMITS: {
+    readonly title: 80;
+};
+/**
+ * A main place as said, kept whole or not at all: a title of plain text (1 to `MAIN_PLACE_LIMITS.title` characters,
+ * nothing that hides or reorders text), and an https address on the same site as `airlock`, the Airlock it came
+ * with. Where there is no Airlock to hold it to, or any of it fails, there is none: never a title trimmed to fit, or an
+ * address taken from somewhere else.
+ */
+export declare function readMainPlace(v: unknown, airlock: string | undefined): MainPlace | null;
 export interface Arrival {
     v: string;
     entry?: string;
     /** Return address for outbound portals (spec §6.3). */
     airlock?: string;
+    /**
+     * The visitor's client's main place (protocol/03-arrival.md, "The main place"): a title and an address, the first
+     * row of every Travel tab ("Go to Cyberspace"). Said only by their own client, beside `airlock`, and kept only where
+     * its address is on that Airlock's own site (`readMainPlace`), so a link can't point a world's first row elsewhere.
+     */
+    main?: MainPlace;
     /**
      * Where the visitor's signer is (protocol/10-identity.md, "Signing from a
      * world"): the https address its `signer/` and `connect/` pages are

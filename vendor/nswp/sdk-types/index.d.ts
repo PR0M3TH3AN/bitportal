@@ -8,7 +8,7 @@
  * Which Airlock (spec §6.3): the return address from the arrival context,
  * else the world's configured default, else a built-in confirmation screen.
  */
-import { type Arrival, type Issue, type NostrEvent, type AirlockUrlOptions, type PortalDestination } from "@nswp/core";
+import { type Arrival, type MainPlace, type Issue, type NostrEvent, type AirlockUrlOptions, type PortalDestination } from "@nswp/core";
 import { type Form } from "./form.js";
 export { arrivedSettings, arriveWith, currentSettings, reportSettings, type TravelSettings } from "./settings.js";
 export { addressesFor, fetchByHash, fetchByHashSaying, fileHosts, filesAnywhere, forgetFileHosts, keptElsewhere, learnFileHosts, onFileHostsChange, setFilesAnywhere, type FetchByHashOptions, type Fetched, type FileHostsOptions } from "./file-hosts.js";
@@ -27,7 +27,30 @@ export declare function configure(opts: {
      * visitor a client brought is never given this one: their client's word stands, whatever it was.
      */
     defaultSigner?: string | null;
+    /**
+     * The main place of this world's home client, for someone who opened its address themselves: the first row of the
+     * Travel tab ("Go to Cyberspace"), as a client's arrival says it for the visitors it brings. A title and an https
+     * address on the site of `defaultAirlock`. Null for none.
+     */
+    defaultMain?: {
+        title: string;
+        url: string;
+    } | null;
+    /**
+     * The sites of clients this page names, whose word in an arrival it believes for a sign-in address and a main place's
+     * name, beside its own signer's site and its default Airlock's (protocol/03-arrival.md, "What a page believes of an
+     * arrival"). https addresses; each is taken as its site. Empty unless a page sets it: a trial's stand-in, or a
+     * client's second address (a beta), named by the page and never by an arrival. Null for none.
+     */
+    trustedClients?: readonly string[] | null;
 }): void;
+/**
+ * Whether this page names the site of `address` itself: its own signer's, its default Airlock's, or a client's in
+ * `trustedClients`. An arrival is written by a link, and anyone can write a link: what it says of where to sign in, or
+ * of a main place's name, is believed only from a site the page names (protocol/03-arrival.md, "What a page believes
+ * of an arrival").
+ */
+export declare function namedHere(address: string | null | undefined): boolean;
 export declare const arrival: {
     /**
      * Read the arrival context once, then remove it from the URL so it doesn't
@@ -90,6 +113,12 @@ export declare const arrival: {
      * signing in is the same however they came ("One sign-in").
      */
     signer(): string | undefined;
+    /**
+     * The visitor's client's main place, the first row of the Travel tab: as their client's arrival said it, kept for
+     * this tab. A client that brought them and named none has none here. Someone no client brought is offered this
+     * world's home client's (`configure({ defaultMain })`).
+     */
+    mainPlace(): MainPlace | undefined;
     returnAirlock(): string | undefined;
 };
 export interface GoOptions {
@@ -133,6 +162,11 @@ export declare const portal: {
      * does nothing, when there is no Airlock to go back to.
      */
     home(opts?: GoOptions): Promise<boolean>;
+    /**
+     * To the visitor's client's main place (`arrival.mainPlace()`), the same way as `home`: a headset session ended
+     * first, and what they carry (their settings, that they were in a headset) said to it. False where there is none.
+     */
+    main(opts?: GoOptions): Promise<boolean>;
     /**
      * This world's own door: the announcement its manifest lists for this page,
      * and its address. It is what sends a visitor back here through their own

@@ -819,7 +819,7 @@ var standardTab = (id) => {
   const s = id === KEEPERS.id ? KEEPERS : STANDARD.find((x) => x.id === id);
   return s ? { label: s.label, icon: s.icon ?? null } : null;
 };
-var STANDARD_ORDER = ["back", "home", "go-home", "doors", "list", "vr", "room-join", "room-mic", "room-chat", "jump"];
+var STANDARD_ORDER = ["back", "main", "home", "go-home", "doors", "list", "vr", "room-join", "room-mic", "room-chat", "jump"];
 var rank = (id) => {
   const i = STANDARD_ORDER.indexOf(id);
   return i === -1 ? STANDARD_ORDER.length : i;
@@ -859,7 +859,7 @@ function padMeanings(controls) {
 function heldMeaning(controls, meaning) {
   return hubs.get(controls)?.held(meaning) ?? false;
 }
-var BAR_FIRST = ["main", "home", "room-join"];
+var BAR_FIRST = ["main", "home", "go-home", "room-join"];
 function barInOrder(keys) {
   const first = BAR_FIRST.flatMap((id) => keys.filter((k) => k.id === id && !k.lead));
   const hand = keys.filter((k) => k.lead);

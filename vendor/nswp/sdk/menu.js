@@ -12,10 +12,10 @@ import {
   mountMenu,
   portHere,
   sheetOf
-} from "./shared-OBR42RXY.js";
+} from "./shared-DHTY77X2.js";
 import {
   ICONS
-} from "./shared-E3JCJSZE.js";
+} from "./shared-VE5IZYGF.js";
 import {
   helpWords
 } from "./shared-EGXGKKYY.js";
@@ -27,12 +27,13 @@ import {
   deskMovingSwitch,
   modelsSwitch,
   picturesSwitch
-} from "./shared-TCLN66W2.js";
+} from "./shared-5R7S64K7.js";
 import {
   BAR_FIRST,
   STANDARD_TABS,
+  addViewCover,
   standardTab
-} from "./shared-IWZTETF6.js";
+} from "./shared-EV7HR7NB.js";
 import {
   fullscreenAction,
   watchEscape
@@ -261,6 +262,20 @@ function portBelow(frame, opts) {
     if (coversTimer || !speaks) return;
     coversTimer = setTimeout(sayCovers, Math.max(50, coversAt + COVERS_MS - clock()));
   };
+  const stopButtons = addViewCover(() => {
+    const boxes = speaks ? world?.buttons : void 0;
+    if (!boxes?.length || typeof frame.getBoundingClientRect !== "function") return [];
+    const f = frame.getBoundingClientRect();
+    if (!(f.width > 0 && f.height > 0)) return [];
+    const scale = frame.offsetWidth > 0 ? f.width / frame.offsetWidth : 1;
+    return boxes.flatMap((b) => {
+      const x0 = Math.max(f.left, f.left + b.x * scale);
+      const y0 = Math.max(f.top, f.top + b.y * scale);
+      const x1 = Math.min(f.right, f.left + (b.x + b.width) * scale);
+      const y1 = Math.min(f.bottom, f.top + (b.y + b.height) * scale);
+      return x1 > x0 && y1 > y0 ? [{ x: x0, y: y0, width: x1 - x0, height: y1 - y0 }] : [];
+    });
+  }, "buttons");
   const onResize = () => coversMayHaveChanged();
   if (typeof addEventListener === "function") addEventListener("resize", onResize);
   const watchFrame = typeof ResizeObserver === "function" && typeof frame.getBoundingClientRect === "function" ? new ResizeObserver(onResize) : null;
@@ -574,6 +589,7 @@ function portBelow(frame, opts) {
       if (coversTimer) clearTimeout(coversTimer);
       if (typeof removeEventListener === "function") removeEventListener("resize", onResize);
       watchFrame?.disconnect();
+      stopButtons();
       watchers.clear();
       viewers.clear();
       sayers.clear();

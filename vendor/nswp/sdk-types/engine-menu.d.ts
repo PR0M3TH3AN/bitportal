@@ -47,6 +47,7 @@ export declare function earlyMenu(o: {
     title: string;
     accent?: string;
     home: () => boolean;
+    main?: () => boolean;
 }): void;
 /**
  * The crossing's room changed. Out of "arriving", the line the early console put up goes (the world says its own, if

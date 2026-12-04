@@ -6,10 +6,10 @@ export { entryPlace } from "./engine-presence.js";
 export { items, itemSecond, itemsInfo, itemTap, itemUse, model, press } from "./engine-items.js";
 export { board, docent, DOCENT_POSE_FLOATS, figure, people, peopleInfo } from "./engine-people.js";
 export { capturePreview, previewFaces, previewViews } from "./engine-panorama.js";
-/** Bumped when what the functions take or give changes, so an engine's side can tell. 20: `cover()` and `bounds()`. 21: `playing()`. 22: `press()`. 23: `held.at`, where to draw the held thing. */
-export declare const VERSION = 23;
+/** Bumped when what the functions take or give changes, so an engine's side can tell. 20: `cover()` and `bounds()`. 21: `playing()`. 22: `press()`. 23: `held.at`, where to draw the held thing. 24: `main()`, the client's main place. */
+export declare const VERSION = 24;
 /** The kit this script was built from, as a world's manifest should say it (`"kit": NSWP.KIT`). */
-export declare const KIT = "0.123.0";
+export declare const KIT = "0.124.0";
 /** Where the crossing's room is: "arriving" (doors shut, the world loading), "opening", "none", "leaving", "shut", or "failed". */
 export declare function crossing(): string;
 /**
@@ -58,8 +58,11 @@ export declare function arrival(): string;
 /**
  * Call once when the page comes up. `options` is JSON: `airlock` is the
  * Airlock to send a visitor through when they arrived without one of their
- * own, and `signer` the sign-in address offered to a visitor no client
- * brought. Returns what `arrival()` returns.
+ * own, `signer` the sign-in address offered to a visitor no client
+ * brought, `main` (`{ title, url }`, on the Airlock's site) the main place
+ * offered to them, and `trustedClients` (https addresses) the clients this
+ * page names, whose arrivals it believes for a sign-in address and a main
+ * place's name. Returns what `arrival()` returns.
  */
 export declare function start(options?: string): string;
 /**
@@ -72,6 +75,12 @@ export declare function start(options?: string): string;
  * is about to be left, so there is nothing to wait for.
  */
 export declare function go(destination: string, state?: string): string;
+/**
+ * Take the visitor to their client's main place (`arrival.mainPlace()`, "Go to Cyberspace"): the first row of the
+ * Travel tab, ahead of Home. Shows where it leads as it goes, its title and host. Returns false, and does nothing,
+ * where there is none.
+ */
+export declare function main(state?: string): boolean;
 /** Take the visitor home: their own client's start. Returns false, and does nothing, when there is no way there. */
 export declare function home(state?: string): boolean;
 /**

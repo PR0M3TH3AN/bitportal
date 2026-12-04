@@ -3,15 +3,16 @@ import {
 } from "./shared-EGXGKKYY.js";
 import {
   visitorsOwnRow
-} from "./shared-TCLN66W2.js";
+} from "./shared-5R7S64K7.js";
 import {
   KIT_QUESTION_TABS,
   OFFER_ROW,
   SUMMON_KEY,
   addViewCover,
   loadPicture,
-  plainPress
-} from "./shared-IWZTETF6.js";
+  plainPress,
+  viewCovers
+} from "./shared-EV7HR7NB.js";
 import {
   changeSettings,
   currentSettings,
@@ -303,6 +304,11 @@ function portAbove(controls, opts = {}) {
       for (const i of s.items) if (i.picture && named.has(i.id)) want(i.id, i.picture());
     }
   };
+  const buttonsOnView = () => {
+    const px = (n) => Math.min(MENU_LIMITS.covers, Math.max(0, Math.round(n)));
+    const boxes = viewCovers(["buttons"]).map((b) => ({ x: px(b.x), y: px(b.y), width: px(b.w), height: px(b.h) })).filter((b) => b.width > 0 && b.height > 0).slice(0, MENU_LIMITS.buttons);
+    return boxes.length ? { buttons: boxes } : {};
+  };
   let last = "";
   let lastAt = -Infinity;
   let waiting = null;
@@ -310,7 +316,7 @@ function portAbove(controls, opts = {}) {
     waiting = null;
     if (!has) return;
     const view = controls.view();
-    const world = describeWorld(view, opts.state?.(), opts.help?.() ?? "", opts.own === true);
+    const world = { ...describeWorld(view, opts.state?.(), opts.help?.() ?? "", opts.own === true), ...buttonsOnView() };
     const text = JSON.stringify(world);
     if (text !== last) {
       last = text;

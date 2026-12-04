@@ -82,6 +82,18 @@ export type Leaving = (to: {
 export declare function identityAction(controls: Controls, leaving?: Leaving): UiAction;
 /** What to say when a signer that was named didn't answer: what happened, and the one thing likely to help. */
 export declare function unansweredWords(signer: WorldSigner): string;
+/**
+ * Where this page's signer is to be found: where the visitor's own client said, or the one this world offers someone
+ * no client brought (`arrival.signer()`); else beside the Airlock of the client that brought them. Never beside the
+ * world's own default Airlock: for someone who opened this address themselves, a world that offers no signer
+ * (`configure({ defaultSigner: null })`, the template's `"signer": ""`) has none, and no frame is opened. It used to
+ * fall back to the default Airlock's `/signer/` (BitPortal's answers 404 and refuses to be framed), so every such page
+ * framed it: the stranger's walk (2026-12-04, stop 12) saw it on a clean template under `npm run dev`.
+ */
+export declare function signerPlace(): {
+    under: string | undefined;
+    airlock: string | null;
+};
 /** This page's one signer, from the visitor's own client (signer.ts), or the one a place handed over. "none" when there is neither. */
 export declare function worldSigner(): WorldSigner;
 /**

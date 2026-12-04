@@ -4,7 +4,7 @@ import {
   SHEET_LOOK,
   alpha,
   lengths
-} from "./shared-E3JCJSZE.js";
+} from "./shared-VE5IZYGF.js";
 import {
   SUMMON_KEY,
   addViewCover,
@@ -15,7 +15,7 @@ import {
   rgb,
   sayStays,
   viewCovers
-} from "./shared-IWZTETF6.js";
+} from "./shared-EV7HR7NB.js";
 import {
   escapeDoes,
   escapeHeld,
@@ -68,6 +68,19 @@ function keepSheet(menu, now) {
 }
 function sheetOf(menu) {
   return menu && sheets.get(menu)?.() || { box: null, moving: false };
+}
+
+// packages/sdk/src/ui/says-place.ts
+var SAYS_LIFT_MOST = 0.5;
+function saysLift(buttons, view, from) {
+  if (!buttons.length || !(view.h > 0)) return null;
+  const left = Math.min(...buttons.map((b) => b.x));
+  const top = Math.min(...buttons.map((b) => b.y));
+  const wide = Math.min(view.w * 0.8, 360);
+  if (left - from - 8 >= wide) return null;
+  const lift = Math.ceil(view.h - top + 8);
+  if (!Number.isFinite(lift) || lift <= 0 || lift > view.h * SAYS_LIFT_MOST) return null;
+  return lift;
 }
 
 // packages/sdk/src/ui/hud.ts
@@ -1858,15 +1871,8 @@ function mountMenu(port, opts = {}) {
   let saysPlace = "";
   const keepSaysClear = () => {
     if (says.parentElement === sheet || typeof innerWidth !== "number") return;
-    const buttons = viewCovers(["buttons"]);
-    let place = "";
-    if (buttons.length) {
-      const left = Math.min(...buttons.map((b) => b.x));
-      const top = Math.min(...buttons.map((b) => b.y));
-      const from = says.getBoundingClientRect().left || 12;
-      const wide = Math.min(innerWidth * 0.8, 360);
-      if (left - from - 8 < wide) place = `${Math.ceil(innerHeight - top + 8)}`;
-    }
+    const lift = saysLift(viewCovers(["buttons"]), { w: innerWidth, h: innerHeight }, says.getBoundingClientRect().left || 12);
+    const place = lift === null ? "" : `${lift}`;
     if (place === saysPlace) return;
     saysPlace = place;
     says.style.bottom = place ? `${place}px` : "";

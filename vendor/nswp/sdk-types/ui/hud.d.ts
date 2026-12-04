@@ -1,5 +1,7 @@
 import { type WorldPort } from "./port.js";
 import { type Controls } from "./model.js";
+/** The most of the view's height the lines said over it may be lifted to clear the buttons (ui/says-place.ts). */
+export { SAYS_LIFT_MOST } from "./says-place.js";
 export interface Hud {
     /** The element on the page. */
     element: HTMLElement;

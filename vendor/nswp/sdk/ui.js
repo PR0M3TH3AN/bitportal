@@ -7,11 +7,11 @@ import {
   mountHud,
   mountMenu,
   portHere
-} from "./shared-OBR42RXY.js";
+} from "./shared-DHTY77X2.js";
 import {
   ICONS,
   markSvg
-} from "./shared-E3JCJSZE.js";
+} from "./shared-VE5IZYGF.js";
 import {
   CHAT_KEY,
   CLICKED_MEANINGS,
@@ -39,7 +39,7 @@ import {
   setShowsPictures,
   showsChat,
   showsPictures
-} from "./shared-IWZTETF6.js";
+} from "./shared-EV7HR7NB.js";
 import {
   askWell,
   foundRelays,
