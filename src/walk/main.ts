@@ -27,6 +27,7 @@ import { queryBacked as queryRelays } from "nswp-sdk/ui";
 import { ARRIVED_JOINED, ARRIVED_MOVING, ARRIVED_SETTINGS } from "../shared/travel.js";
 import { enterShell, goFrom, hereAgain, linksLeaveWhole } from "../shared/shell.js";
 import { MAIN_PLACE_TITLE } from "../shared/main-place.js";
+import { publicAddress } from "../shared/public-address.js";
 import { loadBlockedEverywhere, loadPendingBlocks } from "../shared/blocked.js";
 import { createDoorOffers, createHome, type Alloy, type DoorOffers, type PortalGate } from "nswp-sdk/home";
 import { askClientForSignIn, clientSignsInAt, onClientSignIn, addBagControls, addCameraControls, addPanelControls, addRoomControls, createItems, addItemControls, type ItemControls, createDragLook, lookScale, onDeskChange, visitorFov, viewScale, createFps, type Fps, addSoundControls, createSounds, addJump, arriveWith, resumeFullscreen, currentSettings, currentForm, createFloorMarks, createStepPace, createStroll, RUN, KEY_TURN, WALK_SPEED, TAP_REACH, addViewControls, createConsole, createPanels, type Panels, createCrossing, addLookEditor, createDocent, createPortalWindow, ripplePortal, createWorldSigner, useWorldSigner, addVrWayControls, createPresence, createStay, createXrInput, panoramaTexture, textSprite, type LookBeside, type XrConsole, type XrInput, type ClientPanelMode, outOfVr, OWN_PAGE_WORDS, type VrAsideWhy, type HallDoor } from "nswp-sdk/three";
@@ -940,7 +941,7 @@ async function start(): Promise<void> {
   // fallback, so a door never goes blank while a picture loads or if it fails.
   const attachPreview = async (door: Door) => {
     // Both walls hold places someone chose: the curator, or the visitor.
-    const decision = decidePreview(door.entry.world, { chosen: true, asked: false, doorOpen: false });
+    const decision = decidePreview(door.entry.world, { asked: false });
     if (decision.show !== "now") return;
     const url = await loadPreview(decision);
     if (!url || !doors.includes(door)) return;
@@ -2485,9 +2486,16 @@ async function start(): Promise<void> {
     let picture: HallDoor["picture"];
     let pictureNow = false;
     if (preview?.type === "pano") {
-      const decision = decidePreview(entry.world, { chosen: !stranger, asked: false, doorOpen: false });
-      picture = { url: decision.show === "now" ? decision.url : preview.url, sha256: preview.sha256 };
-      pictureNow = decision.show === "now" && !stranger;
+      const decision = decidePreview(entry.world, { asked: false });
+      const url = decision.show === "now" ? decision.url : preview.url;
+      // The kit's hall fetches it itself: handed only from BitPortal's copy or a public name (public-address.ts).
+      // Otherwise the door has no picture, and shows its own art.
+      if ((decision.show === "now" && decision.from === "mirror") || publicAddress(url)) {
+        picture = { url, sha256: preview.sha256 };
+        // Shown as they come to it, a stranger's as anyone's (every stranger's world in a hall is one its site vouches
+        // for, on no block list and not for adults); one with a content warning waits for "See where it leads".
+        pictureNow = decision.show === "now";
+      }
     }
     const list = catalog.lists.find((l) => l.ids.includes(entry.id));
     const listedBy = list ? listEvents().get(list.id) : undefined;
