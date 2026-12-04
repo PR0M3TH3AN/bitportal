@@ -119,6 +119,11 @@ interface Clickable {
   say: string;
   act(): void;
   door?: Door;
+  /**
+   * A door that isn't one of the room's own (a Cyberspace hall's): where it stands on the floor. It is pressed, used,
+   * triggered and lit only from within the kit's DOOR_REACH of there, as the room's doors are.
+   */
+  reach?: THREE.Object3D;
   /** One of the tiles beside a door: pointed at, it says what it means. It is never something to press. */
   tile?: Offer;
 }
@@ -169,6 +174,10 @@ interface TestHooks {
   panels?: Panels;
   /** Where a named thing is on the page, in pixels. */
   screenOf?: (name: string) => number[] | null;
+  /** Where a Cyberspace hall's door to this world (by its title, the one nearest `near` if given) is on the screen, at the middle of its opening. */
+  gateOnScreen?: (title: string, near?: [number, number]) => number[] | null;
+  /** In a headset, which hand holds the item now ("left" or "right"), or null. */
+  heldSide?: () => string | null;
   /** Where a named thing is, in the space a headset's controllers are placed in. */
   thing?: (name: string) => { world: number[]; local: number[] } | null;
   /** Point the mouse ray at a door, as if hovering it. */
@@ -1331,7 +1340,8 @@ async function start(): Promise<void> {
     return out > limit ? [(x * limit) / out, (z * limit) / out] : [x, z];
   };
   const floorSpot = (): THREE.Vector3 | null => {
-    if (!raycaster.ray.intersectPlane(floorPlane, spot)) return null;
+    if (farDoorStop) spot.copy(farDoorStop);
+    else if (!raycaster.ray.intersectPlane(floorPlane, spot)) return null;
     camera.getWorldPosition(headNow);
     let dx = spot.x - headNow.x;
     let dz = spot.z - headNow.z;
@@ -1376,7 +1386,8 @@ async function start(): Promise<void> {
    * further than one press reaches, and never outside the room.
    */
   const floorLed = (): [number, number] | null => {
-    if (!raycaster.ray.intersectPlane(floorPlane, pressed)) return null;
+    if (farDoorStop) pressed.copy(farDoorStop);
+    else if (!raycaster.ray.intersectPlane(floorPlane, pressed)) return null;
     camera.getWorldPosition(headNow);
     if (Math.hypot(pressed.x - headNow.x, pressed.z - headNow.z) < 0.3) return null;
     const [x, z] = stroll.reach(pressed.x, pressed.z);
@@ -1450,8 +1461,18 @@ async function start(): Promise<void> {
   let downAt = 0;
   /** What the current ray points at: a door, or one of the room's buttons. */
   const doorSpot = new THREE.Vector3();
-  const isDoor = (c: Clickable | null): boolean => !!c?.door && c.mesh === c.door.view;
+  /** A door itself, the room's or a Cyberspace hall's: not one of a door's buttons or tiles. */
+  const isDoor = (c: Clickable | null): boolean => !!c && ((!!c.door && c.mesh === c.door.view) || !!c.reach);
+  /**
+   * Where a press walks to when what it pointed at was a hall's door in Cyberspace beyond reach: a step in front of
+   * that door, within reach of it. Null when it pointed at anything else. A press on the floor beyond such a door is
+   * walked towards as far as the corridor goes, which is the doorways along its side: a walk could end in the
+   * doorway next to it, and through that door, so a stray press far off would leave by another door.
+   */
+  let farDoorStop: THREE.Vector3 | null = null;
+  const facingNow = new THREE.Vector3();
   const under = (): Clickable | null => {
+    farDoorStop = null;
     // While the keyboard is up it is in front of everything, the console's own button included.
     const key = panels?.keyboard.pick(raycaster);
     if (key) return { mesh: null, onPanel: key, say: "", act: () => panels!.press(key) };
@@ -1473,11 +1494,22 @@ async function start(): Promise<void> {
         const y = hit.uv.y * DOOR_H;
         const spring = DOOR_H - DOOR_W / 2;
         if (y > spring && Math.hypot(x, y - spring) > DOOR_W / 2) continue;
-        // A door is chosen from within ten feet of it and no further (the kit's DOOR_REACH). From across the room
-        // it is not lit and a press on it is a press on the floor in front of it: nobody leaves by a stray click.
+      }
+      // A door is chosen from within ten feet of it and no further (the kit's DOOR_REACH, measured as its world page
+      // does: over the floor, head to the door). From further off it is not lit and a press on it is a press on the
+      // floor in front of it: nobody leaves by a stray click. The same for a hall's door in Cyberspace.
+      const stands = found.door?.view === found.mesh ? found.door.group : found.reach;
+      if (stands) {
         camera.getWorldPosition(headNow);
-        found.door.group.getWorldPosition(doorSpot);
-        if (Math.hypot(doorSpot.x - headNow.x, doorSpot.z - headNow.z) > DOOR_REACH) return null;
+        stands.getWorldPosition(doorSpot);
+        if (Math.hypot(doorSpot.x - headNow.x, doorSpot.z - headNow.z) > DOOR_REACH) {
+          if (found.reach) {
+            // A doorway faces its group's +Z: a step out from it on that side, well inside DOOR_REACH.
+            facingNow.set(0, 0, 1).applyQuaternion(found.reach.getWorldQuaternion(new THREE.Quaternion()));
+            farDoorStop = doorSpot.clone().addScaledVector(facingNow, 1.6);
+          }
+          return null;
+        }
       }
       return found;
     }
@@ -1529,7 +1561,9 @@ async function start(): Promise<void> {
       ndc.set(0, 0);
       raycaster.setFromCamera(ndc, camera);
       const thing = under();
-      // Moving the intense way, a door is gone through by walking into it and no other way. Its buttons still press.
+      // Moving the intense way, a door is gone through by walking into it and no other way, a hall's in Cyberspace as
+      // the room's (as in the kit's world page). Its buttons still press. So the click that fires what they hold, which
+      // is also a "use" here, never opens a door.
       if (thing && !isDoor(thing)) thing.act();
     },
     onBlocked: () => sounds.bump(),
@@ -2230,6 +2264,10 @@ async function start(): Promise<void> {
     return ready;
   };
   // What is in their hand, pressed: on the bar, by a tap or the mouse and R at a desk, by the trigger in a headset.
+  hooks.heldSide = () => {
+    const i = presence.holdingHand;
+    return i < 0 ? null : (renderer.xr.getSession()?.inputSources[i]?.handedness ?? null);
+  };
   itemControls = addItemControls(controls, { play: () => presence.play, holdingHand: () => presence.holdingHand, dom: renderer.domElement, sight: (on) => presence.setSighting(on), presenting: () => renderer.xr.isPresenting });
   hooks.thumbs = () => itemControls?.thumbs() ?? null;
   hooks.tilt = () => Math.round(THREE.MathUtils.radToDeg(dragLook.pitch) * 10) / 10;
@@ -2381,6 +2419,19 @@ async function start(): Promise<void> {
   const cyberClicks: Clickable[] = [];
   /** Each standing doorway of Cyberspace's halls, as something to press: kept while the room's walls are laid out again. */
   const gateClicks = new Map<PortalGate, Clickable>();
+  hooks.gateOnScreen = (title, near) => {
+    // The same world can stand in more than one hall: the one nearest `near` (x, z), where it is given.
+    let best: { gate: PortalGate; d: number } | null = null;
+    for (const [gate, made] of gateClicks) {
+      if (!made.say.startsWith(`${title}, at `)) continue;
+      const at = gate.group.getWorldPosition(new THREE.Vector3());
+      const d = near ? Math.hypot(at.x - near[0], at.z - near[1]) : 0;
+      if (!best || d < best.d) best = { gate, d };
+    }
+    if (!best) return null;
+    const at = best.gate.target.getWorldPosition(new THREE.Vector3()).project(camera);
+    return at.z > 1 ? null : [Math.round(((at.x + 1) / 2) * innerWidth), Math.round(((1 - at.y) / 2) * innerHeight)];
+  };
   /** What was pointed at this frame, for a hall doorway's glow. */
   let pointedNow: THREE.Object3D | null = null;
   // The signed lists this copy shows, by their coordinate: what a hall's door hands the kit as "Listed by …".
@@ -2443,7 +2494,7 @@ async function start(): Promise<void> {
         hallDoor: (entry, why, stranger) => hallDoorOf(entry, why, stranger),
         addGate: (gate, entry) => {
           const to = hostParts(entry.world.url);
-          const made: Clickable = { mesh: gate.target, say: `${entry.world.title}, at ${to.prefix}${to.domain}`, act: () => void visitEntry(entry, "chosen") };
+          const made: Clickable = { mesh: gate.target, reach: gate.group, say: `${entry.world.title}, at ${to.prefix}${to.domain}`, act: () => void visitEntry(entry, "chosen") };
           gateClicks.set(gate, made);
           standing.push(made);
           clickables.push(made);

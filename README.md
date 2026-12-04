@@ -769,7 +769,17 @@ where a press would take you; once you press, a dot marks where you are
 going and a dotted line the way there. Only you see them. A door lights up,
 and can be pressed, from within ten feet of it; from further off a press on
 it walks you towards it, so a stray click across the room doesn't send you
-anywhere. Moving the intense way, you walk into a door to go through it.
+anywhere. Moving the intense way, you walk into a door to go through it. The
+doors along Cyberspace's halls are the same: from within ten feet, by a click,
+a press held, a tap or a headset's trigger, and never by F. With something in
+hand, a quick click (or the trigger of the hand that holds it) is the thing's,
+never the door's: hold the press, or use the other hand, to go through.
+`trials/hall-door-reach.mjs` presses one each way, from near and far, with the
+dart blaster and without:
+
+```bash
+npm run build && npm run trial -- trials/hall-door-reach.mjs
+```
 
 Moving the intense way, you are moving that way the moment you arrive
 anywhere: the mouse looks at once, with nothing to click first. Walking into
