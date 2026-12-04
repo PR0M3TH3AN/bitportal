@@ -419,7 +419,7 @@ function strangersSection(): HTMLElement | null {
   const shown = strangersShown();
   const unchecked = strangersUnchecked();
   if (shown.length === 0 && unchecked.length === 0 && !checkNote) return null;
-  const blurb = `New worlds from people you don't follow, on no list you've chosen. One is shown once its own site vouches for the key that announced it. That's all a check says: nobody you've chosen has looked at these. Checking asks each site for its manifest, with no cookies and without saying which page sent you.${catalog.unlistedHeld > 0 ? ` ${count(catalog.unlistedHeld, "more is", "more are")} held back: one key shows three at most, and sixty in all.` : ""}`;
+  const blurb = `New worlds from people you don't follow, on no list you've chosen. One is shown once its own site vouches for the key that announced it. That's all a check says: nobody you've chosen has looked at these. Checking asks each site for its manifest, with no cookies and without saying which page sent you.${catalog.unlistedHeld > 0 ? ` ${count(catalog.unlistedHeld, "more is", "more are")} held back: one key shows three at most, and 300 in all.` : ""}`;
   const section = shown.length
     ? shelfSection({ id: "strangers", title: "From people you don't follow", blurb, items: shown.map((e) => ({ id: e.id, why: "Its own site vouches for it" })) }, true)
     : el("section", { class: "shelf shelf-held", "aria-labelledby": "shelf-strangers" }, el("h2", { id: "shelf-strangers" }, "From people you don't follow"), el("p", { class: "shelf-blurb" }, blurb));

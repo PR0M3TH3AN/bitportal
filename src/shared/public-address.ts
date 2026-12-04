@@ -24,8 +24,11 @@ export function publicAddress(address: string): boolean {
     return false;
   }
   if (u.protocol !== "https:" || u.username || u.password || u.port !== "") return false;
-  const host = u.hostname.toLowerCase().replace(/\.$/, "");
-  if (!host || host.startsWith("[") || /^[0-9.]+$/.test(host) || /^0x/i.test(host)) return false;
+  const host = u.hostname.toLowerCase();
+  // A name ending in a dot ("localhost.", "printer.local.") is refused outright: the checks below look for a dot and
+  // for an ending, and a trailing dot would slip past both. A bare IPv4 written as one number or in hex ("2130706433",
+  // "0x7f.1") is turned by the URL parser into dotted digits, and refused with them.
+  if (!host || host.endsWith(".") || host.startsWith("[") || /^[0-9.]+$/.test(host) || /^0x/i.test(host)) return false;
   if (host === "localhost" || !host.includes(".")) return false;
   if (PRIVATE_ENDINGS.some((end) => host === end.slice(1) || host.endsWith(end))) return false;
   return true;

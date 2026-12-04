@@ -72,9 +72,9 @@ export const quietFetch: typeof fetch = (url, init) => fetch(url, { ...init, cre
 export const STRANGER_CHECKS_PAGE = 12;
 /**
  * The most strangers' sites newly asked in one visit to a page (the owner, 2026-12-04, "Take your picks": a few hundred,
- * up from 48). Each is one small request for a site's manifest. Today the pool's limits on worlds no list names (three
- * a key, sixty in all: UNLISTED_LIMITS, against spam) mean at most sixty are ever there to ask, so every one is checked;
- * this holds a page left open from becoming a stream of requests if those limits are ever raised.
+ * up from 48). Each is one small request for a site's manifest. The pool's limits on worlds no list names are three a
+ * key and 300 in all (UNLISTED_LIMITS, the owner's "Yes, 300" of the same day), so every stranger in the pool can be
+ * checked in one visit, and no more.
  */
 export const STRANGER_CHECKS_VISIT = 300;
 

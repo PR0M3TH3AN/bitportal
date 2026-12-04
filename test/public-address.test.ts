@@ -4,7 +4,7 @@ import { publicAddress } from "../src/shared/public-address.js";
 // An announcement's address fetched unasked by every visitor: only a public name (src/shared/public-address.ts).
 describe("an address from an announcement, fetched unasked", () => {
   it("is asked where it is https, on a public name, at the default port", () => {
-    for (const ok of ["https://grove.bitblocks.network/previews/a.webp", "https://w7.example.com/", "https://cdn.example.net/a.webp?x=1", "https://Grove.BitBlocks.Network./"]) expect(publicAddress(ok), ok).toBe(true);
+    for (const ok of ["https://grove.bitblocks.network/previews/a.webp", "https://w7.example.com/", "https://cdn.example.net/a.webp?x=1"]) expect(publicAddress(ok), ok).toBe(true);
   });
   it("is never asked at a private or odd address", () => {
     for (const no of [
@@ -26,6 +26,11 @@ describe("an address from an announcement, fetched unasked", () => {
       "https://db.internal/",
       "https://site.test/",
       "https://box.home.arpa/",
+      "https://localhost./",
+      "https://printer.local./",
+      "https://grove.bitblocks.network./",
+      "https://2130706433/",
+      "https://0x7f.1/",
       "not an address",
     ]) expect(publicAddress(no), no).toBe(false);
   });

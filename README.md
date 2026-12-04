@@ -708,7 +708,7 @@ Two caps bound it (`STRANGER_CHECKS_PAGE` and `STRANGER_CHECKS_VISIT` in
 | Cap | Value | Why |
 |---|---|---|
 | At once: a batch, or a page of a hall | 12 | For speed: a page's worth of doors, so one step asks no more sites than it can show |
-| A visit to a page | 300 | A few hundred, up from 48 (the owner, 2026-12-04). Today the pool's limits on worlds no list names (three a key, sixty in all) mean at most sixty are there to ask, so every one is checked; the cap holds a page left open from becoming a stream of requests if those are raised. At the cap the lobby says so, and Cyberspace's hall ends with "That's all for now" |
+| A visit to a page | 300 | A few hundred, up from 48 (the owner, 2026-12-04), the same as the pool's limit on worlds no list names (three a key, 300 in all: the owner's "Yes, 300" of that day, up from sixty), so every stranger in the pool can be checked in one visit. At the cap the lobby says so, and Cyberspace's hall ends with "That's all for now" |
 
 **The operator, signed in with their key,** sees a shelf of worlds waiting to
 be listed (on a strict copy), and each world's page has "List on this site" or "Take off this
