@@ -796,6 +796,21 @@ dart blaster and without:
 npm run build && npm run trial -- trials/hall-door-reach.mjs
 ```
 
+`HALL_SITE=live` runs it against the live portal's own pages instead, read only
+(the relays and BitLogin stay stand-ins: nothing is sent, no account is made).
+
+On a phone, what is in hand has its own buttons by the thumb (Fire, Reload),
+drawn by the kit in the room's page, and the bar is drawn over the room by the
+page that keeps the screen, which tells the room how much of it the bar covers
+(the kit's `covers`, kept as `--nswp-cover-bottom`). `trials/held-clear-of-bar.mjs`
+checks, on a phone upright and on its side, in the room and in Cyberspace, that
+the room is told the bar's real height and that no button is under the bar, and
+takes a picture of each:
+
+```bash
+npm run build && npm run trial -- trials/held-clear-of-bar.mjs
+```
+
 Moving the intense way, you are moving that way the moment you arrive
 anywhere: the mouse looks at once, with nothing to click first. Walking into
 a door goes straight through it; choosing a door from across the room brings
