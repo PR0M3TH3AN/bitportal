@@ -2724,6 +2724,10 @@ async function start(): Promise<void> {
   const jump = addJump(controls, { presenting: () => renderer.xr.isPresenting, sounds, hud, busy: () => !!panels?.keyboard.open });
   hooks.jump = jump;
   renderer.setAnimationLoop(() => {
+    // How the visitor plays, said to the controls each frame, as the kit's own page and the template say it: what the
+    // kit reads from it (the look editor leaves its card's small view out in a headset, where the body stands beside the
+    // menu) follows the device. Without it, a headset was "casual" too.
+    controls.setMoving(renderer.xr.isPresenting ? "headset" : currentForm() === "touch" ? "touch" : fps?.enabled ? "intense" : "casual");
     // Steps are made from how far the visitor was moved, not from how their head sways, and not while they are in the air.
     if (state.ready && !jump.airborne) sounds.moved(Math.hypot(rig.position.x - movedFrom.x, rig.position.z - movedFrom.z));
     movedFrom.copy(rig.position);
