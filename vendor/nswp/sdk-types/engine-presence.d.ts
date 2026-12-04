@@ -8,9 +8,12 @@
  * them: none of that is written again here.
  */
 import { type ItemLists } from "@nswp/core";
+import type { Selling } from "./selling.js";
 import type { ItemBoxOptions } from "./item-box.js";
 import { type Items } from "./items.js";
 import { type Presence } from "./presence.js";
+/** The Bag's selling, once it is made: a paid thing this visitor holds or wears goes to the room only with its proof. */
+export declare function setEngineSelling(selling: Selling | null): void;
 /**
  * What fetches and checks everything an item names. Made when first needed, by which time its relays are known.
  * It can also make a model of an item for the page to draw: the Bag tab's pictures are drawn by the page, in

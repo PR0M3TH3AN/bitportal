@@ -9,7 +9,7 @@ var SCHEMAS = {
   arrival: "nswp/arrival/0.3"
 };
 var WELL_KNOWN_PATH = "/.well-known/nswp.json";
-var KIT_VERSION = "0.120.0";
+var KIT_VERSION = "0.121.0";
 function parseKitVersion(v) {
   const m = typeof v === "string" ? /^(\d{1,4})\.(\d{1,4})\.(\d{1,4})$/.exec(v) : null;
   return m ? [Number(m[1]), Number(m[2]), Number(m[3])] : null;
@@ -3278,10 +3278,10 @@ var decoder = new TextDecoder();
 function encodeNaddr(p) {
   if (!isHex64(p.pubkey)) throw new NswpError("invalid_pubkey", "pubkey must be 64 lowercase hex characters");
   if (!Number.isInteger(p.kind) || p.kind < 0 || p.kind > 4294967295) throw new NswpError("invalid_kind", "kind out of range");
-  const parts = [];
+  const parts2 = [];
   const tlv = (type, value) => {
     if (value.length > 255) throw new NswpError("tlv_too_long", `TLV value for type ${type} exceeds 255 bytes`);
-    parts.push(Uint8Array.of(type, value.length), value);
+    parts2.push(Uint8Array.of(type, value.length), value);
   };
   tlv(0, utf8ToBytes(p.identifier));
   for (const r of p.relays ?? []) tlv(1, utf8ToBytes(r));
@@ -3289,9 +3289,9 @@ function encodeNaddr(p) {
   const kind = new Uint8Array(4);
   new DataView(kind.buffer).setUint32(0, p.kind, false);
   tlv(3, kind);
-  const bytes = new Uint8Array(parts.reduce((n, a) => n + a.length, 0));
+  const bytes = new Uint8Array(parts2.reduce((n, a) => n + a.length, 0));
   let off = 0;
-  for (const a of parts) {
+  for (const a of parts2) {
     bytes.set(a, off);
     off += a.length;
   }
@@ -4407,14 +4407,14 @@ function readShares(tags, seller) {
   if (mine.length > SHARE_LIMITS.most) return no6("too-many");
   const shares = [];
   for (const t of mine) {
-    const [, to, parts, label] = t;
+    const [, to, parts2, label] = t;
     if (t.length < 3 || t.length > 4) return no6("not-a-share");
     if (to !== SHARE_CLIENT && to !== SHARE_PLACE && !isHex64(to)) return no6("not-a-share");
-    if (typeof parts !== "string" || !/^[1-9][0-9]{0,4}$/.test(parts) || Number(parts) > SHARE_LIMITS.whole) return no6("not-a-share");
+    if (typeof parts2 !== "string" || !/^[1-9][0-9]{0,4}$/.test(parts2) || Number(parts2) > SHARE_LIMITS.whole) return no6("not-a-share");
     const word = label === void 0 ? to === SHARE_CLIENT ? "client" : to === SHARE_PLACE ? "place" : to === seller ? "seller" : "share" : cleanShareLabel(label);
     if (!word) return no6("not-a-share");
     if (shares.some((s) => s.to === to)) return no6("twice");
-    shares.push({ to, parts: Number(parts), label: word });
+    shares.push({ to, parts: Number(parts2), label: word });
   }
   if (!shares.some((s) => s.to === seller)) return no6("no-seller");
   if (shares.reduce((sum, s) => sum + s.parts, 0) !== SHARE_LIMITS.whole) return no6("not-whole");
@@ -4449,12 +4449,12 @@ function splitPrice(price, shares, seller, o = {}) {
     paid.set(seller, { sats: own.sats - charge, label: own.label });
     paid.set(author, { sats: left, label: authorLabel });
   }
-  const parts = [...paid].filter(([to]) => to !== seller).map(([to, p]) => ({ to, sats: p.sats, label: p.label, seller: false }));
-  parts.sort((a, b) => a.sats - b.sats || (a.to < b.to ? -1 : 1));
+  const parts2 = [...paid].filter(([to]) => to !== seller).map(([to, p]) => ({ to, sats: p.sats, label: p.label, seller: false }));
+  parts2.sort((a, b) => a.sats - b.sats || (a.to < b.to ? -1 : 1));
   const sellerPart = author === seller ? { sats: left, label: authorLabel } : paid.get(seller);
-  parts.push({ to: seller, sats: sellerPart.sats, label: sellerPart.label, seller: true });
-  if (parts.some((p) => p.sats < SHARE_LIMITS.least)) return no6("too-small");
-  return { ok: true, parts };
+  parts2.push({ to: seller, sats: sellerPart.sats, label: sellerPart.label, seller: true });
+  if (parts2.some((p) => p.sats < SHARE_LIMITS.least)) return no6("too-small");
+  return { ok: true, parts: parts2 };
 }
 
 // packages/core/src/listing.ts
@@ -4607,9 +4607,9 @@ function buildLayoutEvent(l) {
   return { kind: HOME_LAYOUT_KIND, created_at: l.createdAt ?? Math.floor(Date.now() / 1e3), tags, content: "" };
 }
 function parsePosition(text2) {
-  const parts = (text2 ?? "").trim().split(/\s+/).map(Number);
-  if (parts.length !== 3 || parts.some((n) => !Number.isFinite(n) || Math.abs(n) > LAYOUT_LIMITS.reach)) return null;
-  return parts;
+  const parts2 = (text2 ?? "").trim().split(/\s+/).map(Number);
+  if (parts2.length !== 3 || parts2.some((n) => !Number.isFinite(n) || Math.abs(n) > LAYOUT_LIMITS.reach)) return null;
+  return parts2;
 }
 function portalTarget(arg) {
   if (!arg) return null;
@@ -4789,9 +4789,9 @@ function emojiOnly(text2) {
   const line3 = text2.trim();
   if (!line3 || line3.length > 200) return null;
   const Seg = Intl.Segmenter;
-  const parts = Seg ? [...new Seg(void 0, { granularity: "grapheme" }).segment(line3)].map((s) => s.segment) : [...line3];
+  const parts2 = Seg ? [...new Seg(void 0, { granularity: "grapheme" }).segment(line3)].map((s) => s.segment) : [...line3];
   const out = [];
-  for (const part of parts) {
+  for (const part of parts2) {
     if (/^\s+$/u.test(part)) continue;
     const pictograph = /\p{Extended_Pictographic}/u.test(part) && (/\p{Emoji_Presentation}/u.test(part) || part.includes("\uFE0F") || part.includes("\u200D") || /\p{Emoji_Modifier}/u.test(part));
     const flag = /^\p{Regional_Indicator}{2}$/u.test(part);
@@ -6458,31 +6458,31 @@ function buildAirlockUrl(airlock, dest, opts = {}) {
   const u = new URL(airlock);
   const to = dest.naddr ?? dest.url;
   if (!to) throw new Error("buildAirlockUrl: destination needs an naddr or a url");
-  const parts = [`to=${encodeURIComponent(to)}`];
-  if (dest.naddr && dest.url) parts.push(`url=${encodeURIComponent(dest.url)}`);
-  if (dest.entryPoint) parts.push(`entry=${encodeURIComponent(dest.entryPoint)}`);
-  parts.push(...opts.who === "look" ? ["who=look"] : opts.who ? ["who=1"] : [], ...stateFlags(opts), ...isForm(opts.form) ? [`form=${opts.form}`] : [], ...settingsFlag(opts), ...blockedFlag(opts));
-  u.hash = parts.join("&");
+  const parts2 = [`to=${encodeURIComponent(to)}`];
+  if (dest.naddr && dest.url) parts2.push(`url=${encodeURIComponent(dest.url)}`);
+  if (dest.entryPoint) parts2.push(`entry=${encodeURIComponent(dest.entryPoint)}`);
+  parts2.push(...opts.who === "look" ? ["who=look"] : opts.who ? ["who=1"] : [], ...stateFlags(opts), ...isForm(opts.form) ? [`form=${opts.form}`] : [], ...settingsFlag(opts), ...blockedFlag(opts));
+  u.hash = parts2.join("&");
   return u.href;
 }
 function fragmentSaysImmersive(hash) {
   return hash.replace(/^#/, "").split("&").includes("xr=1");
 }
 function wayWithoutDestination(hash) {
-  const parts = hash.replace(/^#/, "").split("&").filter(Boolean);
-  const reported = parts.find((p) => /^blocked=[0-9a-f,]+$/.test(p));
-  const set = parts.find((p) => p.startsWith("set=") && p.length - 4 <= SETTINGS_LINK_LIMIT && /^set=[A-Za-z0-9_-]+$/.test(p));
-  if (parts.some((p) => p !== "xr=1" && p !== "doors=1" && p !== "joined=1" && p !== "mic=1" && p !== "moving=intense" && p !== reported && p !== set)) return null;
+  const parts2 = hash.replace(/^#/, "").split("&").filter(Boolean);
+  const reported = parts2.find((p) => /^blocked=[0-9a-f,]+$/.test(p));
+  const set = parts2.find((p) => p.startsWith("set=") && p.length - 4 <= SETTINGS_LINK_LIMIT && /^set=[A-Za-z0-9_-]+$/.test(p));
+  if (parts2.some((p) => p !== "xr=1" && p !== "doors=1" && p !== "joined=1" && p !== "mic=1" && p !== "moving=intense" && p !== reported && p !== set)) return null;
   const settings = set ? decodeSettings(set.slice(4)) : {};
-  const joined = parts.includes("joined=1");
+  const joined = parts2.includes("joined=1");
   const blocked = blockedFrom(reported?.slice(8));
   return {
-    immersive: parts.includes("xr=1"),
-    doors: parts.includes("doors=1"),
+    immersive: parts2.includes("xr=1"),
+    doors: parts2.includes("doors=1"),
     ...joined ? { joined: true } : {},
-    ...joined && parts.includes("mic=1") ? { mic: true } : {},
+    ...joined && parts2.includes("mic=1") ? { mic: true } : {},
     ...blocked.length ? { blocked } : {},
-    ...parts.includes("moving=intense") ? { moving: "intense" } : {},
+    ...parts2.includes("moving=intense") ? { moving: "intense" } : {},
     ...hasSettings(settings) ? { settings } : {}
   };
 }
@@ -8308,12 +8308,12 @@ function signProof(o) {
 }
 var no5 = (why) => ({ ok: false, why });
 function readProof(word, o) {
-  const parts = parseProofWord(word);
-  if (!parts) return no5("not-a-proof");
-  const message = proofMessage(o.thing, o.holder, parts.ends, parts.mark);
+  const parts2 = parseProofWord(word);
+  if (!parts2) return no5("not-a-proof");
+  const message = proofMessage(o.thing, o.holder, parts2.ends, parts2.mark);
   if (!message) return no5("not-a-proof");
   const hash = sha256(utf8ToBytes(message));
-  const sig = hexToBytes(parts.signature);
+  const sig = hexToBytes(parts2.signature);
   const issuer = (o.issuers ?? RECEIPT_ISSUERS).find((i) => {
     try {
       return schnorr.verify(sig, hash, hexToBytes(i.pubkey));
@@ -8322,11 +8322,11 @@ function readProof(word, o) {
     }
   });
   if (!issuer) return no5("not-signed");
-  if (parts.ends !== null && o.now >= parts.ends) return no5("run-out");
-  const listed = o.cancelled(parts.mark, issuer.pubkey);
+  if (parts2.ends !== null && o.now >= parts2.ends) return no5("run-out");
+  const listed = o.cancelled(parts2.mark, issuer.pubkey);
   if (listed === "cancelled") return no5("cancelled");
   if (listed !== "clear") return no5("no-list");
-  return { ok: true, proof: { thing: o.thing, holder: o.holder, ends: parts.ends, mark: parts.mark, issuer } };
+  return { ok: true, proof: { thing: o.thing, holder: o.holder, ends: parts2.ends, mark: parts2.mark, issuer } };
 }
 
 // packages/core/src/signing.ts
@@ -8559,6 +8559,108 @@ function readHandoffMessage(data) {
   }
   if (d.t === "done" && typeof d.ok === "boolean") return { t: "done", nonce: d.nonce, ok: d.ok };
   return null;
+}
+
+// packages/core/src/selling-terms.ts
+var PLATFORM_TERMS_KIND = 30078;
+var PLATFORM_TERMS_NAME = "bitunlock:platform-terms:v1";
+var DELIVERY2 = "seller-unlock-service-v1";
+var only2 = (tags, name) => {
+  const found = tags.filter((t) => t[0] === name);
+  return found.length === 1 ? found[0] : void 0;
+};
+var parts = (v) => typeof v === "string" && /^[1-9][0-9]{0,4}$/.test(v) && Number(v) < SHARE_LIMITS.whole ? Number(v) : null;
+function readPlatformTerms(event, o = {}) {
+  const no6 = (why) => ({ ok: false, why });
+  const e = event;
+  if (!e || typeof e !== "object" || e.kind !== PLATFORM_TERMS_KIND || !isHex64(e.pubkey) || !Array.isArray(e.tags) || !e.tags.every((t) => Array.isArray(t) && t.every((x) => typeof x === "string"))) return no6("not-terms");
+  if (only2(e.tags, "d")?.[1] !== PLATFORM_TERMS_NAME) return no6("not-terms");
+  let signed = false;
+  try {
+    signed = verifyEvent({ ...e, tags: e.tags.map((t) => [...t]) });
+  } catch {
+    signed = false;
+  }
+  if (!signed) return no6("not-signed");
+  if (only2(e.tags, "status")?.[1] === "withdrawn") return no6("withdrawn");
+  const rate = parts(only2(e.tags, "br:platform-rate")?.[1]);
+  const placeTag = only2(e.tags, "br:place-max");
+  const placeMax = placeTag ? parts(placeTag[1]) : null;
+  const policy = only2(e.tags, "br:unlock-policy")?.[1] ?? "";
+  if (rate === null || placeTag && placeMax === null || !policy) return no6("not-terms");
+  const service = (o.issuers ?? RECEIPT_ISSUERS).find((i) => i.pubkey === only2(e.tags, "br:unlock-service-pubkey")?.[1]);
+  if (!service) return no6("unknown-service");
+  return { ok: true, terms: { platform: e.pubkey, rate, placeMax, service, policy, eventId: typeof e.id === "string" ? e.id : "" } };
+}
+function saleFromTerms(terms, o) {
+  if (!Number.isSafeInteger(o.sats) || o.sats < 1 || o.sats > 999999999999) return { ok: false, why: "not-a-price" };
+  if (o.days !== void 0 && (!Number.isSafeInteger(o.days) || o.days < 1 || o.days > 36500)) return { ok: false, why: "not-a-term" };
+  let shop;
+  if (o.shopPercent !== void 0) {
+    const p = Math.round(o.shopPercent * 100);
+    if (!Number.isFinite(o.shopPercent) || Math.abs(o.shopPercent * 100 - p) > 1e-9 || p < 1) return { ok: false, why: "not-a-shop" };
+    if (terms.placeMax !== null && p > terms.placeMax) return { ok: false, why: "shop-over-terms" };
+    shop = p;
+  }
+  if (terms.rate + (shop ?? 0) >= SHARE_LIMITS.whole) return { ok: false, why: "no-maker-share" };
+  return {
+    ok: true,
+    sale: { sats: o.sats, ...o.days !== void 0 ? { term: o.days * 86400 } : {}, ...shop !== void 0 ? { shop } : {}, platform: terms.platform, rate: terms.rate, service: terms.service.service, servicePubkey: terms.service.pubkey, policy: terms.policy }
+  };
+}
+function saleProblem(sale) {
+  const s = sale;
+  if (!s || typeof s !== "object" || Array.isArray(s)) return "must be { sats, platform, rate, service, servicePubkey, policy }, as make-item --price writes it";
+  if (!Number.isSafeInteger(s.sats) || s.sats < 1) return "sats must be a whole number of sats, 1 or more";
+  if (s.term !== void 0 && (!Number.isSafeInteger(s.term) || s.term < 1 || s.term > 9999999999)) return "term must be whole seconds";
+  if (!isHex64(s.platform) || !isHex64(s.servicePubkey)) return "platform and servicePubkey must be keys, 64 lowercase hex";
+  if (!Number.isSafeInteger(s.rate) || s.rate < 1) return "rate must be the platform's parts in ten thousand";
+  if (s.shop !== void 0 && (!Number.isSafeInteger(s.shop) || s.shop < 1)) return "shop must be a shop's parts in ten thousand";
+  if (s.rate + (s.shop ?? 0) >= SHARE_LIMITS.whole) return "leaves the maker nothing: the platform's and a shop's shares are the whole";
+  if (typeof s.service !== "string" || !/^https:\/\/[^\s]{1,300}$/.test(s.service)) return "service must be the selling service's https address";
+  if (typeof s.policy !== "string" || !s.policy || /[\r\n]/.test(s.policy) || s.policy.length > 400) return "policy must be the service policy's coordinate";
+  return null;
+}
+function thingForSaleTags(sale, maker) {
+  if (saleProblem(sale) || !isHex64(maker)) return [];
+  return [
+    ["price", String(sale.sats), "SAT"],
+    ...sale.term !== void 0 ? [["nswp:term", String(sale.term)]] : [],
+    ["br:status", "active"],
+    ["br:delivery", DELIVERY2],
+    ["br:delivery-mode", "access"],
+    ["br:unlock-service", sale.service],
+    ["br:unlock-service-pubkey", sale.servicePubkey],
+    ["br:unlock-policy", sale.policy],
+    ["br:claim-epoch", "1"],
+    [PLATFORM_TAG, sale.platform],
+    [SHARE_TAG, sale.platform, String(sale.rate), SHARE_WORDS.platform],
+    ...sale.shop !== void 0 ? [[SHARE_TAG, SHARE_PLACE, String(sale.shop), SHARE_WORDS.shop]] : [],
+    [SHARE_TAG, maker, String(SHARE_LIMITS.whole - sale.rate - (sale.shop ?? 0)), SHARE_WORDS.maker]
+  ];
+}
+var PLATFORM_SALE_FEE = { bps: 100, leastSats: 1 };
+function leastSalePrice(sale, fee = PLATFORM_SALE_FEE) {
+  const maker = "f".repeat(64) === sale.platform ? "e".repeat(64) : "f".repeat(64);
+  const shop = "d".repeat(64);
+  const shares = [
+    { to: sale.platform, parts: sale.rate, label: SHARE_WORDS.platform },
+    ...sale.shop !== void 0 ? [{ to: SHARE_PLACE, parts: sale.shop, label: SHARE_WORDS.shop }] : [],
+    { to: maker, parts: SHARE_LIMITS.whole - sale.rate - (sale.shop ?? 0), label: SHARE_WORDS.maker }
+  ];
+  for (let p = 1; p <= 1e6; p++) {
+    const charge = Math.max(Math.floor(p * fee.bps / 1e4), fee.leastSats);
+    const split = splitPrice(p, shares, sale.platform, { author: maker, charge, ...sale.shop !== void 0 ? { place: shop } : {} });
+    if (split.ok) return p;
+  }
+  return Infinity;
+}
+var percent = (n) => `${Number((n / 100).toFixed(2))}%`;
+function saleWords(sale) {
+  const sats = `${sale.sats.toLocaleString("en-US")} sat${sale.sats === 1 ? "" : "s"}`;
+  const days = sale.term === void 0 ? "" : ` for ${Number((sale.term / 86400).toFixed(2))} day${sale.term === 86400 ? "" : "s"}`;
+  const keep = SHARE_LIMITS.whole - sale.rate - (sale.shop ?? 0);
+  return `for sale through ${sale.platform.slice(0, 4)}\u2026, ${sats}${days}: you keep ${percent(keep)}${sale.shop !== void 0 ? `, a shop that sells it ${percent(sale.shop)}` : ""}`;
 }
 
 // packages/core/src/menu.ts
@@ -8999,8 +9101,8 @@ function cleanFile(url, sha2562) {
 }
 var numbers = (text2, n) => {
   if (typeof text2 !== "string") return null;
-  const parts = text2.trim().split(/\s+/).map(Number);
-  return parts.length === n && parts.every((x) => Number.isFinite(x) && Math.abs(x) <= 100) ? parts : null;
+  const parts2 = text2.trim().split(/\s+/).map(Number);
+  return parts2.length === n && parts2.every((x) => Number.isFinite(x) && Math.abs(x) <= 100) ? parts2 : null;
 };
 var within = (n) => n > 0 && n <= ITEM_LIMITS.metres;
 var said = (xs) => xs.map((x) => String(Math.round(x * 1e3) / 1e3)).join(" ");
@@ -9250,6 +9352,10 @@ function itemProblems(input) {
     if (o.muzzle !== void 0 && !(isPoint(o.muzzle) && box && nearItemBox(o.muzzle, box) && sendsGiven.length > 0)) bad("muzzle", "muzzle", `is a point at most ${ITEM_LIMITS.gripReach} m outside its box, on an item that sends something`);
   }
   cut("license", o.license, 40);
+  if (o.sale !== void 0) {
+    const why = saleProblem(o.sale);
+    if (why) bad("sale", "not-a-sale", why);
+  }
   return { errors, warnings };
 }
 function buildItem(o) {
@@ -9348,6 +9454,11 @@ function buildItem(o) {
   }
   const license = cleanLine(o.license ?? "", 40);
   if (license) tags.push(["license", license]);
+  if (o.sale !== void 0) {
+    const sold = isHex64(o.maker) ? thingForSaleTags(o.sale, o.maker) : [];
+    if (!sold.length) return null;
+    tags.push(...sold);
+  }
   tags.push(["alt", `Item: ${title}`]);
   return { kind: ITEM_KIND, created_at: Math.floor(o.now), tags, content: "" };
 }
@@ -9581,10 +9692,10 @@ function cleanShot(o) {
 }
 function parseShot(text2) {
   if (typeof text2 !== "string" || !text2.startsWith("shot:") || text2.length > 200) return null;
-  const parts = text2.slice(5).split(",");
-  if (parts.length !== 9) return null;
-  const n = parts.slice(2).map(Number);
-  return cleanShot({ id: Number(parts[0]), name: parts[1], from: [n[0], n[1], n[2]], velocity: [n[3], n[4], n[5]], stick: n[6] });
+  const parts2 = text2.slice(5).split(",");
+  if (parts2.length !== 9) return null;
+  const n = parts2.slice(2).map(Number);
+  return cleanShot({ id: Number(parts2[0]), name: parts2[1], from: [n[0], n[1], n[2]], velocity: [n[3], n[4], n[5]], stick: n[6] });
 }
 function shotAt(shot, t) {
   return [shot.from[0] + shot.velocity[0] * t, shot.from[1] + shot.velocity[1] * t - 0.5 * GRAVITY * t * t, shot.from[2] + shot.velocity[2] * t];
@@ -9595,10 +9706,10 @@ function buildHit(o) {
 }
 function parseHit(text2) {
   if (typeof text2 !== "string" || !text2.startsWith("hit:") || text2.length > 160) return null;
-  const parts = text2.slice(4).split(",");
-  if (parts.length !== 5) return null;
-  const at = parts.slice(2).map(Number);
-  const hit = { by: parts[0], id: Number(parts[1]), at };
+  const parts2 = text2.slice(4).split(",");
+  if (parts2.length !== 5) return null;
+  const at = parts2.slice(2).map(Number);
+  const hit = { by: parts2[0], id: Number(parts2[1]), at };
   return buildHit(hit) ? hit : null;
 }
 var CLIP2 = /^[\w .-]{1,64}$/;
@@ -9637,8 +9748,8 @@ function cleanTints(item, chosen) {
   return out;
 }
 function buildTints(chosen) {
-  const parts = Object.entries(chosen ?? {}).filter(([slot, color]) => NAME4.test(slot) && /^#[0-9a-f]{6}$/.test(color)).slice(0, 4).map(([slot, color]) => `${slot}=${color.slice(1)}`);
-  return `tint:${parts.join(",")}`;
+  const parts2 = Object.entries(chosen ?? {}).filter(([slot, color]) => NAME4.test(slot) && /^#[0-9a-f]{6}$/.test(color)).slice(0, 4).map(([slot, color]) => `${slot}=${color.slice(1)}`);
+  return `tint:${parts2.join(",")}`;
 }
 function parseTints(text2) {
   if (typeof text2 !== "string" || !text2.startsWith("tint:") || text2.length > 120) return null;
@@ -10020,11 +10131,11 @@ function readGlb(bytes, budget = MODEL_BUDGET) {
   const views = list("bufferViews");
   const meshes = list("meshes");
   let triangles = 0;
-  let parts = 0;
+  let parts2 = 0;
   let morphs = 0;
   for (const mesh of meshes) {
     for (const p of Array.isArray(mesh.primitives) ? mesh.primitives : []) {
-      parts++;
+      parts2++;
       if (Array.isArray(p.targets)) morphs = Math.max(morphs, p.targets.length);
       const mode = typeof p.mode === "number" ? p.mode : 4;
       const from = typeof p.indices === "number" ? p.indices : p.attributes?.POSITION;
@@ -10047,7 +10158,7 @@ function readGlb(bytes, budget = MODEL_BUDGET) {
   const count2 = {
     triangles,
     // What a renderer makes a mesh of is each part of each mesh.
-    meshes: parts,
+    meshes: parts2,
     materials: materials.length,
     texture,
     animations: list("animations").map((a) => typeof a.name === "string" ? a.name : "").filter(Boolean).slice(0, 8),
@@ -10055,7 +10166,7 @@ function readGlb(bytes, budget = MODEL_BUDGET) {
     joints: joints.size,
     morphs
   };
-  const within2 = parts > 0 && parts <= budget.meshes && triangles <= budget.triangles && count2.materials <= budget.materials && texture <= budget.texture && count2.joints <= (budget.joints ?? Infinity) && morphs <= (budget.morphs ?? Infinity);
+  const within2 = parts2 > 0 && parts2 <= budget.meshes && triangles <= budget.triangles && count2.materials <= budget.materials && texture <= budget.texture && count2.joints <= (budget.joints ?? Infinity) && morphs <= (budget.morphs ?? Infinity);
   return within2 ? { ok: true, count: count2 } : { ok: false, why: "over-budget" };
 }
 
@@ -10370,17 +10481,17 @@ function qrModules(text2, opts = {}) {
   const shortBlocks = blocks - raw % blocks;
   const shortLen = Math.floor(raw / blocks);
   const divisor = rsDivisor(eccLen);
-  const parts = [];
+  const parts2 = [];
   for (let i2 = 0, k = 0; i2 < blocks; i2++) {
     const dat = data.slice(k, k + shortLen - eccLen + (i2 < shortBlocks ? 0 : 1));
     k += dat.length;
     const ecc = rsRemainder(dat, divisor);
     if (i2 < shortBlocks) dat.push(0);
-    parts.push([...dat, ...ecc]);
+    parts2.push([...dat, ...ecc]);
   }
   const codewords = [];
-  for (let i2 = 0; i2 < parts[0].length; i2++) {
-    parts.forEach((part, j) => {
+  for (let i2 = 0; i2 < parts2[0].length; i2++) {
+    parts2.forEach((part, j) => {
       if (i2 !== shortLen - eccLen || j >= shortBlocks) codewords.push(part[i2]);
     });
   }
@@ -11206,7 +11317,10 @@ export {
   PERSON_SHAPE,
   PINNED_ITEMS_MOST,
   PINS_MOST,
+  PLATFORM_SALE_FEE,
   PLATFORM_TAG,
+  PLATFORM_TERMS_KIND,
+  PLATFORM_TERMS_NAME,
   PLAYING_WAYS,
   PLAY_LIMITS,
   POSE,
@@ -11454,6 +11568,7 @@ export {
   latestAddressable,
   learnRelays,
   leastEntryPlaces,
+  leastSalePrice,
   listD,
   listingSeller,
   lobbyName,
@@ -11548,6 +11663,7 @@ export {
   readMessage,
   readMessageRelays,
   readOwnerList,
+  readPlatformTerms,
   readPlatforms,
   readProof,
   readReceipt,
@@ -11565,6 +11681,9 @@ export {
   resolveList,
   resolveOwnerList,
   roomTopic,
+  saleFromTerms,
+  saleProblem,
+  saleWords,
   saveAddress,
   scopeOfChange,
   scoreForWorld,
@@ -11594,6 +11713,7 @@ export {
   tallyRatings,
   tallyWords,
   termWords,
+  thingForSaleTags,
   tintBag,
   tintSlot,
   toHex,
