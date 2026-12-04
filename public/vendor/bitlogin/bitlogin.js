@@ -1,12 +1,12 @@
-import { e as M, E as U, p as B, R as K, a as c, i as S } from "./bitlogin-shared-BdhMVOH7.js";
-import { k as I, v as F } from "./bitlogin-shared-DRleEHG1.js";
-import { W as O } from "./bitlogin-shared-zN8gGfQh.js";
-import { c as Pe } from "./bitlogin-shared-zN8gGfQh.js";
+import { e as M, E as U, p as B, R as K, i as S } from "./bitlogin-shared-DvLrlzrW.js";
+import { i as I, v as O, j as c } from "./bitlogin-shared-DlPbKeeD.js";
+import { W as F } from "./bitlogin-shared-PJ8EyiF_.js";
+import { c as Pe } from "./bitlogin-shared-PJ8EyiF_.js";
 import { r as D } from "./bitlogin-shared-CjWz8W3w.js";
-import { b as $, c as q, e as Q, d as W, a as H, f as _, p as V } from "./bitlogin-shared-BGnuXweJ.js";
-import { readCachedSession as z } from "./bitlogin-session.js";
-const j = 6, R = 64;
-function v(n = j) {
+import { b as $, c as q, e as Q, d as W, a as H, f as _, p as V } from "./bitlogin-shared-w6wnIZ-3.js";
+import { readCachedSession as j } from "./bitlogin-session.js";
+const z = 6, R = 64;
+function v(n = z) {
   const e = M(), t = [];
   for (let i = 0; i < n; i++)
     t.push(e[I(e.length)]);
@@ -489,7 +489,7 @@ function ee(n) {
       localStorage.removeItem(A);
     } catch {
     }
-    w = import("./bitlogin-shared-B81IRLL7.js").then((e) => (e.init({
+    w = import("./bitlogin-shared-BQnt-Rw_.js").then((e) => (e.init({
       appName: n,
       filters: ["nwc"],
       showBalance: !1,
@@ -649,7 +649,7 @@ class ce extends Error {
     ), this.name = "SignerTimeoutError";
   }
 }
-function L(n = window) {
+function C(n = window) {
   const e = n.nostr;
   return !e || typeof e != "object" || e._bitlogin === !0 || typeof e.getPublicKey != "function" || typeof e.signEvent != "function" ? null : e;
 }
@@ -696,7 +696,7 @@ class de {
       tags: e.tags ?? [],
       created_at: e.created_at ?? Math.floor(Date.now() / 1e3)
     }, s = await p(this.provider.signEvent(t), "signEvent", this.timeoutMs);
-    if (!F(s))
+    if (!O(s))
       throw new Error("The extension returned an event that does not verify.");
     if (this.knownPublicKey && s.pubkey !== this.knownPublicKey)
       throw new Error("The extension signed with a different identity than this session's.");
@@ -761,7 +761,7 @@ function pe(n, e) {
 function g(n) {
   f?.owner === n && (f = null);
 }
-function E() {
+function L() {
   return f ? { ...f.info } : null;
 }
 const T = {
@@ -935,7 +935,12 @@ class x extends HTMLElement {
   constructor() {
     super(), this.root = this.attachShadow({ mode: "open" });
     const e = new CSSStyleSheet();
-    e.replaceSync(J), this.root.adoptedStyleSheets = [e], this.worker = new O(), this.worker.onNotification = (t) => {
+    e.replaceSync(J), this.root.adoptedStyleSheets = [e], this.worker = new F(), this.worker.onSignedOut = () => {
+      if (!(!this.session || this.altSigner)) {
+        if (this.busy) return void (this.clearedPending = !0);
+        this.applyCleared();
+      }
+    }, this.worker.onNotification = (t) => {
       t.notify === "nip46-auth-url" && (this.bunkerAuthUrl = t.url, this.render());
     };
   }
@@ -1025,9 +1030,9 @@ class x extends HTMLElement {
     JSON.stringify(this.accounts) !== e && (this.screen === "welcome" || this.screen === "accounts" || this.screen === "dashboard") && this.render();
   }
   /** The account in hand is no longer the one signed in here: the host is told, and nothing of it is left. */
-  endSession() {
-    const e = !!this.session;
-    this.session = null, this.passkeySession = !1, this.phraseRebuildsIdentity = !1, this.loginName = "", this.sessionWarnings = [], this.lastSignedEventJson = "", g(this), this.releaseSigner(), e && this.dispatchEvent(new CustomEvent("bitlogin-logout"));
+  endSession(e) {
+    const t = !!this.session;
+    this.session = null, this.passkeySession = !1, this.phraseRebuildsIdentity = !1, this.loginName = "", this.sessionWarnings = [], this.lastSignedEventJson = "", g(this), this.releaseSigner(), t && this.dispatchEvent(new CustomEvent("bitlogin-logout", e ? { detail: e } : void 0));
   }
   /**
    * Switch to another account kept on this device (docs/account-switching.md): no password, no relay. A host
@@ -1339,7 +1344,13 @@ class x extends HTMLElement {
     }
     return !1;
   }
+  /** Signed out because this browser's BitLogin data was cleared, while an action was under way: said once it ends. */
+  clearedPending = !1;
+  applyCleared() {
+    this.clearedPending = !1, this.busy = !1, this.endSession({ cleared: !0 }), this.goto("welcome"), this.errorMessage = "This browser's BitLogin data was cleared, so you're signed out here. Sign in again.", this.render(), this.refreshAccounts();
+  }
   goto(e) {
+    if (this.clearedPending && e !== "welcome") return this.applyCleared();
     if (e === "dashboard" && this.vaultRequest?.stage === "auth") {
       this.continueVaultRequest().catch((t) => this.fail(t));
       return;
@@ -1355,9 +1366,11 @@ class x extends HTMLElement {
     e !== "export" && e !== "save-key" && (this.exportedNsec = ""), e !== "export" && (this.revealNeedsProof = !1), this.screen = e, this.errorMessage = void 0, this.render();
   }
   setBusy(e) {
-    this.busy = e, this.render();
+    if (this.busy = e, !e && this.clearedPending) return this.applyCleared();
+    this.render();
   }
   fail(e) {
+    if (this.clearedPending) return this.applyCleared();
     this.errorMessage = e instanceof Error ? e.message : String(e), this.busy = !1, this.render();
   }
   field(e) {
@@ -1793,7 +1806,7 @@ class x extends HTMLElement {
           importKey: this.importKey || void 0
         });
         this.importKey = "", this.importPreviewNpub = "", this.importAck = !1, this.pendingPasskey = null, this.loginName = e.loginName, this.registeredByImport = t.imported, this.phraseRebuildsIdentity = t.everydayKeyDerived, this.recoveryPhrase = t.recoveryPhrase;
-        const s = this.recoveryPhrase.split(" "), i = C(s.length, 3);
+        const s = this.recoveryPhrase.split(" "), i = E(s.length, 3);
         this.confirmSlots = i.map((o) => ({ index: o, value: "" })), this.session = {
           publicKey: t.everydayPublicKey,
           npub: c(t.everydayPublicKey),
@@ -1840,7 +1853,7 @@ class x extends HTMLElement {
       ...this.pairedGuest && !this.guestFamily && !this.importKey ? { fromPaired: !0 } : {}
     });
     this.guestFamily = "", this.pairedGuest = !1, this.importKey = "", this.importPreviewNpub = "", this.importAck = !1, this.registeredByImport = t.imported, this.phraseRebuildsIdentity = t.everydayKeyDerived, this.recoveryPhrase = t.recoveryPhrase;
-    const s = this.recoveryPhrase.split(" "), i = C(s.length, 3);
+    const s = this.recoveryPhrase.split(" "), i = E(s.length, 3);
     this.confirmSlots = i.map((o) => ({ index: o, value: "" })), this.session = { publicKey: t.everydayPublicKey, npub: c(t.everydayPublicKey), accountId: t.accountId, method: "bitlogin" }, this.busy = !1, this.goto("confirm-phrase"), this.worker.publishProfileAndRelayLists({
       name: this.loginName,
       generalRelays: this.vaultRelayUrls,
@@ -1884,7 +1897,7 @@ class x extends HTMLElement {
    */
   async handleExtensionSignIn() {
     if (this.busy) return;
-    const e = L();
+    const e = C();
     if (!e) {
       this.errorMessage = "No Nostr signer extension was found in this browser.", this.render();
       return;
@@ -2404,7 +2417,7 @@ class x extends HTMLElement {
           <button class="option-row" type="button" data-action="${o}" ${k ? "disabled" : ""}>
             <span class="option-icon">${a}</span>
             <span class="option-text"><span>${l}</span><span class="option-sub">${b}</span></span>
-          </button>`, t = L() ? e(
+          </button>`, t = C() ? e(
           "extension-signin",
           y.extension,
           this.busy ? "Asking your extension…" : "Nostr extension",
@@ -2938,7 +2951,7 @@ class x extends HTMLElement {
     }
   }
 }
-function C(n, e) {
+function E(n, e) {
   const t = Array.from({ length: n }, (i, o) => o), s = [];
   for (let i = 0; i < e && t.length > 0; i++)
     s.push(t.splice(I(t.length), 1)[0]);
@@ -2958,17 +2971,17 @@ window.bitlogin = {
     return n.nostr?._bitlogin === !0 ? (delete n.nostr, window.dispatchEvent(new CustomEvent("bitlogin-signer-released")), !0) : !1;
   },
   activeMethod() {
-    return E()?.method ?? null;
+    return L()?.method ?? null;
   },
   activeSession() {
-    return E();
+    return L();
   },
-  readCachedSession: z
+  readCachedSession: j
 };
 export {
   x as BitLoginAuthElement,
-  O as WorkerClient,
+  F as WorkerClient,
   Pe as createHeadlessSigner,
   $e as createNip07Provider,
-  z as readCachedSession
+  j as readCachedSession
 };
