@@ -1536,12 +1536,16 @@ async function start(): Promise<void> {
   const press = (way: PressWay, o: { heldMs?: number; hand?: number; pointerType?: string } = {}): PressDoes => {
     const { hit, thing, door } = scan();
     if (itemDoes()) hit.item = way === "trigger" ? { hand: o.hand !== undefined && o.hand === presence.holdingHand } : { heldMs: o.heldMs ?? 0 };
-    const does = pressOf(way, hit);
+    let does = pressOf(way, hit);
+    if (does.does === "item") {
+      const took = way === "trigger" ? itemControls?.trigger(o.hand ?? -1) : itemControls?.tap(raycaster.ray, o.heldMs ?? 0, o.pointerType);
+      if (took) return does;
+      // What is in hand didn't take the press: it is what it would be with nothing in hand, as on the kit's own page.
+      delete hit.item;
+      does = pressOf(way, hit);
+    }
     if (does.does === "panel" || does.does === "person") thing?.act();
-    else if (does.does === "item") {
-      if (way === "trigger") itemControls?.trigger(o.hand ?? -1);
-      else itemControls?.tap(raycaster.ray, o.heldMs ?? 0, o.pointerType);
-    } else if (does.does === "door") door?.act();
+    else if (does.does === "door") door?.act();
     else if (does.does === "towards-door" || does.does === "floor") stepToFloor();
     return does;
   };

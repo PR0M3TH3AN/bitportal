@@ -32,15 +32,17 @@ describe("items at home", () => {
     expect(room).toContain("itemControls = addItemControls(controls, {");
     // Every press goes through the kit's one rule (`pressOf`, @nswp/core): the held thing's first press is the item's
     // tap or trigger only where it says so.
-    expect(room).toContain("const does = pressOf(way, hit);");
+    expect(room).toContain("let does = pressOf(way, hit);");
     expect(room).toContain('press(e.pointerType === "touch" ? "touch" : "click", { heldMs: performance.now() - downAt, pointerType: e.pointerType });');
     expect(room).toContain("itemControls?.tap(raycaster.ray, o.heldMs ?? 0, o.pointerType);");
+    // A press the held thing didn't take is what it would be with nothing in hand, as on the kit's own page.
+    expect(room).toContain("delete hit.item;");
     // A drag looks all ways, as in every world: the kit's, not the room's own turn.
     expect(room).toContain("const dragLook = createDragLook({ rig, camera, scale: lookScale });");
     expect(room).toContain("dragLook.drag(e.clientX - lastX, e.clientY - lastY);");
     expect(room).not.toMatch(/rig\.rotation\.y \+= \(e\.clientX - lastX\)/);
     expect(room).toContain('const does = press("trigger", { hand: i });');
-    expect(room).toContain("itemControls?.trigger(o.hand ?? -1);");
+    expect(room).toContain("itemControls?.trigger(o.hand ?? -1)");
   });
 
   it("no longer says an item's own logic doesn't run at home", async () => {

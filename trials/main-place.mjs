@@ -132,10 +132,9 @@ try {
   await wait(3000);
   const inWorld = await travel("world");
   const firstRow = inWorld.rows[0] ?? "";
-  // The order inside the tab over a world is the kit's to settle: its menu merge puts the client's own rows (Home)
-  // before the world's (its `main`, from the arrival), where its STANDARD_ORDER puts main before home. Noted, not
-  // checked, until the kit does: BitPortal shows the row once, and it leads the bar (checked below).
-  console.log(`note: over the world the Travel tab reads ${JSON.stringify(inWorld.rows.slice(0, 3))}: main ${/^Go to Cyberspace/.test(firstRow) ? "first" : "after the client's Home (the kit's merge order)"}`);
+  // Since kit 0.125.0 a world under a client that has the menu leaves its own `main` row out: the shell's own is the
+  // one, and it stands first in the tab, above Home.
+  check("in the world, the Travel tab's first row is \"Go to Cyberspace\", above Home", /^Go to Cyberspace/.test(firstRow) && inWorld.rows.findIndex((t) => /^Home/.test(t)) > 0, inWorld);
   check("and it is there once: the shell's and the world's are one row", inWorld.rows.filter((t) => /Go to Cyberspace/.test(t)).length === 1, inWorld.rows);
   check("and it leads the bar", /Cyberspace/.test(inWorld.bar[0] ?? ""), inWorld.bar);
   check("the arrival BitPortal's Airlock wrote names the main place, on its own site", !arrival || (arrival.main?.title === "Cyberspace" && arrival.main?.url === `${PORTAL}/walk/cyberspace/`), arrival && { main: arrival.main, airlock: arrival.airlock });

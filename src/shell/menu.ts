@@ -166,10 +166,9 @@ export function startMenu(o: ShellMenuOptions): ShellMenu {
   // Not shown in the room, which is home.
   // The main place first, Cyberspace (src/shared/main-place.ts), with the kit's id `main` so it leads the bar too: from
   // any world, straight there. Not shown on the room's own pages, which draw their own (in Cyberspace, none: they are
-  // there), nor over a world whose own Travel tab has it already (a kit world, from the arrival the Airlock wrote):
-  // one row, never two.
-  const worldHasMain = (): boolean => !!below.world?.sections.some((sec) => sec.id === "travel" && sec.rows.some((r) => r.id === "main"));
-  controls.add({ id: "main", section: "travel", icon: "door", label: `Go to ${MAIN_PLACE_TITLE}`, short: MAIN_PLACE_TITLE, hotbar: true, hidden: () => o.atRoom() || worldHasMain(), act: () => o.goMain() });
+  // there). Over a world it is the client's own row: since kit 0.125.0 a world under a client that has the menu leaves
+  // its own `main` row out, as it does its Home, so this is the one, and it stands first.
+  controls.add({ id: "main", section: "travel", icon: "door", label: `Go to ${MAIN_PLACE_TITLE}`, short: MAIN_PLACE_TITLE, hotbar: true, hidden: () => o.atRoom(), act: () => o.goMain() });
   controls.add({ id: "home", section: "travel", icon: "home", label: "Home", hotbar: true, hidden: () => o.atRoom(), act: () => below.leave() });
 
   // You: signing in to the world in the frame, and out of it, in the menu's own words from the facts the world says.
