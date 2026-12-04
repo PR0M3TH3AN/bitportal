@@ -1,5 +1,6 @@
 import { type EventTemplate, type NostrEvent } from "./event.js";
 import type { Issue } from "./result.js";
+import { type ItemSale } from "./selling-terms.js";
 export declare const ITEM_LIMITS: {
     readonly title: 60;
     readonly summary: 280;
@@ -248,6 +249,12 @@ export interface ItemInput {
     /** Where what it sends leaves it: a point, only on an item that `sends` something. */
     muzzle?: [number, number, number];
     license?: string;
+    /**
+     * Sold through a platform (NSWP-10, "A maker's own note as the listing"): its price and the platform's terms, as
+     * `nswp make-item --price` writes them (`saleFromTerms`). Signed, the note carries the sale's tags, its maker's share
+     * under the signer's own key (`buildItem`'s `maker`). For sale only once it is registered with the service.
+     */
+    sale?: ItemSale;
 }
 export interface Item extends Required<Pick<ItemInput, "d" | "title" | "model" | "size">> {
     /** Who made it. */
@@ -319,6 +326,7 @@ export declare function itemProblems(input: unknown): {
  */
 export declare function buildItem(o: ItemInput & {
     now: number;
+    maker?: string;
 }): EventTemplate | null;
 /**
  * Read an item's description. Null for anything that isn't one, or names no usable model. What it doesn't
