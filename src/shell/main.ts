@@ -20,6 +20,7 @@
  * It can't see into a world it frames, or into the panel, and doesn't try to.
  */
 import { fromLocal, menuVersionOf, toLocal } from "@nswp/core";
+import { MAIN_PLACE_PATH } from "../shared/main-place.js";
 import { INSTANCE } from "../shared/instance.js";
 import { PLAIN_KEY, showsInShell } from "../shared/shell.js";
 import type { ShellMenu } from "./menu.js";
@@ -361,6 +362,10 @@ void begin().then((first) => {
           goHome: () => {
             await_(ROOM_PLAIN);
             view.src = "/walk/";
+          },
+          goMain: () => {
+            await_(ROOM_PLAIN);
+            view.src = MAIN_PLACE_PATH;
           },
           atRoom: () => !!lastHere && lastHere.origin === location.origin && typeof (lastHere.data as { at?: unknown }).at === "string" && (lastHere.data as { at: string }).at.startsWith("/walk/"),
         });

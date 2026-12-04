@@ -26,6 +26,7 @@ import { ownPanelOffered, showOwnPanel } from "../shared/own-panel.js";
 import { queryBacked as queryRelays } from "nswp-sdk/ui";
 import { ARRIVED_JOINED, ARRIVED_MOVING, ARRIVED_SETTINGS } from "../shared/travel.js";
 import { enterShell, goFrom, hereAgain, linksLeaveWhole } from "../shared/shell.js";
+import { MAIN_PLACE_TITLE } from "../shared/main-place.js";
 import { loadBlockedEverywhere, loadPendingBlocks } from "../shared/blocked.js";
 import { createDoorOffers, createHome, type Alloy, type DoorOffers, type PortalGate } from "nswp-sdk/home";
 import { askClientForSignIn, clientSignsInAt, onClientSignIn, addBagControls, addCameraControls, addPanelControls, addRoomControls, createItems, addItemControls, type ItemControls, createDragLook, lookScale, onDeskChange, visitorFov, viewScale, createFps, type Fps, addSoundControls, createSounds, addJump, arriveWith, resumeFullscreen, currentSettings, currentForm, createFloorMarks, DOOR_REACH, createStepPace, createStroll, RUN, KEY_TURN, WALK_SPEED, TAP_REACH, addViewControls, createConsole, createPanels, type Panels, createCrossing, addLookEditor, createDocent, createPortalWindow, ripplePortal, createWorldSigner, useWorldSigner, addVrWayControls, createPresence, createStay, createXrInput, panoramaTexture, textSprite, type LookBeside, type XrConsole, type XrInput, type ClientPanelMode, outOfVr, OWN_PAGE_WORDS, type VrAsideWhy, type HallDoor } from "nswp-sdk/three";
@@ -2592,13 +2593,28 @@ async function start(): Promise<void> {
     state.place = "room";
     say("Back in your room");
   };
+  // The main place, Cyberspace (src/shared/main-place.ts): the first row of the Travel tab, with the kit's own id `main`,
+  // so the bar puts it first too (the kit's BAR_FIRST: the main place, Home, Join). In Cyberspace itself it isn't a
+  // link to where they stand, and nothing stands in its place: Home ("Home: your room", or their own home) is first.
   controls.add({
-    id: "cyberspace",
+    id: "main",
     section: "travel",
     icon: "door",
-    label: () => (cyber ? "Back to your room, from Cyberspace" : "Cyberspace: search, the feed, your saved doors"),
-    short: () => (cyber ? "Room" : "Cyberspace"),
-    act: () => (cyber ? leaveCyber() : void enterCyber()),
+    hotbar: true,
+    label: `Go to ${MAIN_PLACE_TITLE}`,
+    short: MAIN_PLACE_TITLE,
+    hidden: () => !!cyber,
+    act: () => void enterCyber(),
+  });
+  // Back to the room from Cyberspace, for someone whose Home is a world of their own (for everyone else, Home is it).
+  controls.add({
+    id: "cyberspace-back",
+    section: "travel",
+    icon: "door",
+    label: "Back to your room, from Cyberspace",
+    short: "Room",
+    hidden: () => !cyber || !ownHome,
+    act: () => leaveCyber(),
   });
   // Home, from Cyberspace: the visitor's own home where they have one (the room's "Go home" row, by the Airlock's way
   // home); where they have none, the room. The page that keeps the screen hides its own Home on this page, so this is it.

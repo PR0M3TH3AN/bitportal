@@ -16,6 +16,7 @@
  * It is loaded after the frame has been sent on its way, so a place is never slower to come up for it.
  */
 import { addDeskControls, addSoundControls, arriveWith, askDeskMoving, changeSettings, chatSwitch, createSounds, deskMovingSwitch, helpWords, modelsSwitch, mountMenu, picturesSwitch, portBelow, signInRows, watchEscape, type MenuBelow, type Sounds, type TravelSettings } from "nswp-sdk/menu";
+import { MAIN_PLACE_TITLE } from "../shared/main-place.js";
 import { keepOpen, leavingOnPurpose } from "nswp-sdk/keep-open";
 import { createControls } from "nswp-sdk/ui";
 import { goesAsGuest } from "../shared/look.js";
@@ -43,6 +44,8 @@ export interface ShellMenuOptions {
   panelOpen(): boolean;
   /** Send the frame to the room, whatever is in it. */
   goHome(): void;
+  /** Send the frame to the main place, Cyberspace, whatever is in it. */
+  goMain(): void;
   /** Whether the place in the frame is the room itself: this site's own, and home already. */
   atRoom(): boolean;
 }
@@ -161,6 +164,12 @@ export function startMenu(o: ShellMenuOptions): ShellMenu {
   // Travel: the way home is the visitor's own, in every world, and a guarantee: the world is asked to go, carrying
   // what they carry, and if it hasn't in a moment this page takes them home itself.
   // Not shown in the room, which is home.
+  // The main place first, Cyberspace (src/shared/main-place.ts), with the kit's id `main` so it leads the bar too: from
+  // any world, straight there. Not shown on the room's own pages, which draw their own (in Cyberspace, none: they are
+  // there), nor over a world whose own Travel tab has it already (a kit world, from the arrival the Airlock wrote):
+  // one row, never two.
+  const worldHasMain = (): boolean => !!below.world?.sections.some((sec) => sec.id === "travel" && sec.rows.some((r) => r.id === "main"));
+  controls.add({ id: "main", section: "travel", icon: "door", label: `Go to ${MAIN_PLACE_TITLE}`, short: MAIN_PLACE_TITLE, hotbar: true, hidden: () => o.atRoom() || worldHasMain(), act: () => o.goMain() });
   controls.add({ id: "home", section: "travel", icon: "home", label: "Home", hotbar: true, hidden: () => o.atRoom(), act: () => below.leave() });
 
   // You: signing in to the world in the frame, and out of it, in the menu's own words from the facts the world says.
