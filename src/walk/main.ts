@@ -19,7 +19,7 @@ import * as THREE from "three";
 import { menuDoor } from "../shared/menu-door.js";
 import type { Offer } from "@nswp/core";
 import { prototypeNotice } from "../shared/notice.js";
-import { audienceOf, itemAllowed, shortNpub, encodeNpub, buildAirlockUrl, buildWayUrl, checkDestination, CURATION_SET_KIND, encodeNaddr, parseAirlockFragment, WORLD_KIND, type NostrEvent, type Tally, ENTRY_PLACES_ROOMS, entryPlaces } from "@nswp/core";
+import { audienceOf, itemAllowed, shortNpub, encodeNpub, buildAirlockUrl, buildWayUrl, checkDestination, CURATION_SET_KIND, encodeNaddr, parseAirlockFragment, WORLD_KIND, type NostrEvent, type Tally, ENTRY_PLACES_ROOMS, entryPlaces, doorLit, floorFar, pressOf, type PressDoes, type PressHit, type PressWay } from "@nswp/core";
 import { guestName, SECURE, SECURE_ELSEWHERE, SECURE_FIRST } from "../shared/guest.js";
 import { ownPanelOffered, showOwnPanel } from "../shared/own-panel.js";
 // Relays are asked and sent to with a backup behind them (NIP-66): the kit tries relays that monitors found working when none of these answers.
@@ -29,7 +29,7 @@ import { enterShell, goFrom, hereAgain, linksLeaveWhole } from "../shared/shell.
 import { MAIN_PLACE_TITLE } from "../shared/main-place.js";
 import { loadBlockedEverywhere, loadPendingBlocks } from "../shared/blocked.js";
 import { createDoorOffers, createHome, type Alloy, type DoorOffers, type PortalGate } from "nswp-sdk/home";
-import { askClientForSignIn, clientSignsInAt, onClientSignIn, addBagControls, addCameraControls, addPanelControls, addRoomControls, createItems, addItemControls, type ItemControls, createDragLook, lookScale, onDeskChange, visitorFov, viewScale, createFps, type Fps, addSoundControls, createSounds, addJump, arriveWith, resumeFullscreen, currentSettings, currentForm, createFloorMarks, DOOR_REACH, createStepPace, createStroll, RUN, KEY_TURN, WALK_SPEED, TAP_REACH, addViewControls, createConsole, createPanels, type Panels, createCrossing, addLookEditor, createDocent, createPortalWindow, ripplePortal, createWorldSigner, useWorldSigner, addVrWayControls, createPresence, createStay, createXrInput, panoramaTexture, textSprite, type LookBeside, type XrConsole, type XrInput, type ClientPanelMode, outOfVr, OWN_PAGE_WORDS, type VrAsideWhy, type HallDoor } from "nswp-sdk/three";
+import { askClientForSignIn, clientSignsInAt, onClientSignIn, addBagControls, addCameraControls, addPanelControls, addRoomControls, createItems, addItemControls, type ItemControls, createDragLook, lookScale, onDeskChange, visitorFov, viewScale, createFps, type Fps, addSoundControls, createSounds, addJump, arriveWith, resumeFullscreen, currentSettings, currentForm, createFloorMarks, createStepPace, createStroll, RUN, KEY_TURN, WALK_SPEED, TAP_REACH, addViewControls, createConsole, createPanels, type Panels, createCrossing, addLookEditor, createDocent, createPortalWindow, ripplePortal, createWorldSigner, useWorldSigner, addVrWayControls, createPresence, createStay, createXrInput, panoramaTexture, textSprite, type LookBeside, type XrConsole, type XrInput, type ClientPanelMode, outOfVr, OWN_PAGE_WORDS, type VrAsideWhy, type HallDoor } from "nswp-sdk/three";
 import { forgetLook, goesAsGuest, inlineLook, keptOf, loadLook, lookOf, newSeed, storeLook, type KeptLook } from "../shared/look.js";
 import { OUR_HATS } from "../shared/hats.js";
 import { readWhoDoor, tabStore } from "../shared/who.js";
@@ -123,8 +123,8 @@ interface Clickable {
   act(): void;
   door?: Door;
   /**
-   * A door that isn't one of the room's own (a Cyberspace hall's): where it stands on the floor. It is pressed, used,
-   * triggered and lit only from within the kit's DOOR_REACH of there, as the room's doors are.
+   * A door that isn't one of the room's own (a Cyberspace hall's): where it stands on the floor. Pressed and lit as the
+   * kit's press rule says of a door (`pressOf`, `doorLit`), measured from there as the room's doors are from theirs.
    */
   reach?: THREE.Object3D;
   /** One of the tiles beside a door: pointed at, it says what it means. It is never something to press. */
@@ -1466,8 +1466,6 @@ async function start(): Promise<void> {
   let downAt = 0;
   /** What the current ray points at: a door, or one of the room's buttons. */
   const doorSpot = new THREE.Vector3();
-  /** A door itself, the room's or a Cyberspace hall's: not one of a door's buttons or tiles. */
-  const isDoor = (c: Clickable | null): boolean => !!c && ((!!c.door && c.mesh === c.door.view) || !!c.reach);
   /**
    * Where a press walks to when what it pointed at was a hall's door in Cyberspace beyond reach: a step in front of
    * that door, within reach of it. Null when it pointed at anything else. A press on the floor beyond such a door is
@@ -1476,18 +1474,24 @@ async function start(): Promise<void> {
    */
   let farDoorStop: THREE.Vector3 | null = null;
   const facingNow = new THREE.Vector3();
-  const under = (): Clickable | null => {
+  /**
+   * What the ray meets now, in the kit's terms (`PressHit`, @nswp/core's press rule), with what each part is here: the
+   * keyboard, the console, a panel or one of the room's and Cyberspace's own buttons (`panel`); someone's picture
+   * (`person`); the first door along the ray, the room's or a hall's, by its place in `clickables` and how far it is
+   * over the floor (`floorFar`); and the floor. Which of them a press is, is `pressOf`'s to say, never this page's.
+   */
+  const scan = (): { hit: PressHit; thing: Clickable | null; door: Clickable | null } => {
     farDoorStop = null;
     // While the keyboard is up it is in front of everything, the console's own button included.
     const key = panels?.keyboard.pick(raycaster);
-    if (key) return { mesh: null, onPanel: key, say: "", act: () => panels!.press(key) };
+    if (key) return { hit: { panel: true, floor: true }, thing: { mesh: null, onPanel: key, say: "", act: () => panels!.press(key) }, door: null };
     const button = xrConsole.pick(raycaster);
-    if (button) return { mesh: null, onConsole: button, say: "", act: () => xrConsole.press(button) };
+    if (button) return { hit: { panel: true, floor: true }, thing: { mesh: null, onConsole: button, say: "", act: () => xrConsole.press(button) }, door: null };
     // A panel hangs in front of whatever is behind it, a door included.
     const onPanel = panels?.pick(raycaster);
-    if (onPanel) return { mesh: null, onPanel, say: "", act: () => panels!.press(onPanel) };
+    if (onPanel) return { hit: { panel: true, floor: true }, thing: { mesh: null, onPanel, say: "", act: () => panels!.press(onPanel) }, door: null };
     // Someone's picture, over their head, is a button: pressing it chooses them.
-    if (presence.personAt(raycaster)) return { mesh: null, say: "", act: () => void presence.pressAt(raycaster) };
+    if (presence.personAt(raycaster)) return { hit: { person: true, floor: true }, thing: { mesh: null, say: "", act: () => void presence.pressAt(raycaster) }, door: null };
     for (const hit of raycaster.intersectObjects(clickables.flatMap((c) => (c.mesh ? [c.mesh] : [])), false)) {
       const found = clickables.find((c) => c.mesh === hit.object);
       // What isn't showing can't be pressed: a door's tag is there only for someone standing at the door.
@@ -1500,25 +1504,46 @@ async function start(): Promise<void> {
         const spring = DOOR_H - DOOR_W / 2;
         if (y > spring && Math.hypot(x, y - spring) > DOOR_W / 2) continue;
       }
-      // A door is chosen from within ten feet of it and no further (the kit's DOOR_REACH, measured as its world page
-      // does: over the floor, head to the door). From further off it is not lit and a press on it is a press on the
-      // floor in front of it: nobody leaves by a stray click. The same for a hall's door in Cyberspace.
       const stands = found.door?.view === found.mesh ? found.door.group : found.reach;
-      if (stands) {
-        camera.getWorldPosition(headNow);
-        stands.getWorldPosition(doorSpot);
-        if (Math.hypot(doorSpot.x - headNow.x, doorSpot.z - headNow.z) > DOOR_REACH) {
-          if (found.reach) {
-            // A doorway faces its group's +Z: a step out from it on that side, well inside DOOR_REACH.
-            facingNow.set(0, 0, 1).applyQuaternion(found.reach.getWorldQuaternion(new THREE.Quaternion()));
-            farDoorStop = doorSpot.clone().addScaledVector(facingNow, 1.6);
-          }
-          return null;
-        }
+      // One of the room's or Cyberspace's own buttons: pressed as a panel is.
+      if (!stands) return { hit: { panel: true, floor: true }, thing: found, door: null };
+      camera.getWorldPosition(headNow);
+      stands.getWorldPosition(doorSpot);
+      const far = floorFar({ x: headNow.x, z: headNow.z }, { x: doorSpot.x, z: doorSpot.z });
+      // A hall's door too far off is walked towards, to a step in front of it on its facing side, well within reach:
+      // never to the floor behind it, as far as the corridor goes, which is the doorway beside it, and through that.
+      if (!doorLit(far) && found.reach) {
+        facingNow.set(0, 0, 1).applyQuaternion(found.reach.getWorldQuaternion(new THREE.Quaternion()));
+        farDoorStop = doorSpot.clone().addScaledVector(facingNow, 1.6);
       }
-      return found;
+      return { hit: { door: { door: clickables.indexOf(found), far }, floor: true }, thing: null, door: found };
     }
-    return null;
+    return { hit: { floor: true }, thing: null, door: null };
+  };
+  /** What the pointer points at, to light it: a door only where a press on it would go through (`doorLit`). */
+  const under = (): Clickable | null => {
+    const { hit, thing, door } = scan();
+    if (thing) return thing;
+    return door && hit.door && doorLit(hit.door.far) ? door : null;
+  };
+  /** Whether what is in their hand does something on a press. */
+  const itemDoes = (): boolean => !!presence.play?.does?.use;
+  /**
+   * A press, made `way`, on what the ray meets now, done as the kit's one rule says (`pressOf`): a panel or button, the
+   * held thing's first press, someone, a door within reach, a few steps towards one beyond it, or a step to the floor.
+   * True when it did something.
+   */
+  const press = (way: PressWay, o: { heldMs?: number; hand?: number; pointerType?: string } = {}): PressDoes => {
+    const { hit, thing, door } = scan();
+    if (itemDoes()) hit.item = way === "trigger" ? { hand: o.hand !== undefined && o.hand === presence.holdingHand } : { heldMs: o.heldMs ?? 0 };
+    const does = pressOf(way, hit);
+    if (does.does === "panel" || does.does === "person") thing?.act();
+    else if (does.does === "item") {
+      if (way === "trigger") itemControls?.trigger(o.hand ?? -1);
+      else itemControls?.tap(raycaster.ray, o.heldMs ?? 0, o.pointerType);
+    } else if (does.does === "door") door?.act();
+    else if (does.does === "towards-door" || does.does === "floor") stepToFloor();
+    return does;
   };
   const tmp = new THREE.Matrix4();
   const aimFrom = (source: THREE.Object3D): Clickable | null => {
@@ -1565,11 +1590,9 @@ async function start(): Promise<void> {
     onUse: () => {
       ndc.set(0, 0);
       raycaster.setFromCamera(ndc, camera);
-      const thing = under();
-      // Moving the intense way, a door is gone through by walking into it and no other way, a hall's in Cyberspace as
-      // the room's (as in the kit's world page). Its buttons still press. So the click that fires what they hold, which
-      // is also a "use" here, never opens a door.
-      if (thing && !isDoor(thing)) thing.act();
+      // "use" (F, or a click moving the intense way): a panel or button, or someone, and never a door: a doorway is
+      // walked into then. So the click that fires what they hold, which is also a "use" here, never opens a door.
+      press("use");
     },
     onBlocked: () => sounds.bump(),
     arrived: arrivedMoving === "desk",
@@ -1602,13 +1625,10 @@ async function start(): Promise<void> {
     raycaster.setFromCamera(ndc, camera);
     const thing = under();
     if (thing?.tile && e.pointerType === "touch") tappedTile = thing;
-    // The keyboard, the console and a panel come first. Then, with something in hand that does something, a tap is
-    // its first press, sent where they tapped; a press held is still how they walk, or go through a door.
-    if (thing && (thing.onPanel || thing.onConsole)) return thing.act();
-    // A touch is never the item's: on a touch screen its presses are under the thumb, and a tap walks.
-    if (itemControls?.tap(raycaster.ray, performance.now() - downAt, e.pointerType)) return;
-    if (thing) thing.act();
-    else stepToFloor();
+    // The kit's one rule: a panel first; then, with something in hand that does something, a click shorter than a tap
+    // is its first press (never a touch: its presses are under the thumb); then someone, a door within reach, steps
+    // towards one beyond it, or the floor.
+    press(e.pointerType === "touch" ? "touch" : "click", { heldMs: performance.now() - downAt, pointerType: e.pointerType });
   });
   window.addEventListener("pointermove", (e) => {
     if (dragging && !renderer.xr.isPresenting) {
@@ -1634,13 +1654,12 @@ async function start(): Promise<void> {
       ),
     );
     c.addEventListener("select", () => {
-      const thing = aimFrom(c); // leaves the ray pointing where this hand points
-      // The hand that holds something that does something: its trigger is the item's, on anything but the console.
-      if (!thing?.onPanel && !thing?.onConsole && itemControls?.trigger(i)) return void xrInput.pulse(i, 0.4, 25);
-      if (thing) {
-        xrInput.pulse(i, 0.5, 30);
-        thing.act();
-      } else stepToFloor();
+      aimFrom(c); // leaves the ray pointing where this hand points
+      // The kit's one rule, from this hand: the hand that holds something that does something fires it, on anything
+      // but a panel; the other hand chooses, a door only within reach.
+      const does = press("trigger", { hand: i });
+      if (does.does === "item") xrInput.pulse(i, 0.4, 25);
+      else if (does.does !== "floor" && does.does !== "towards-door" && does.does !== "nothing") xrInput.pulse(i, 0.5, 30);
     });
     rig.add(c);
     controllers.push(c);
