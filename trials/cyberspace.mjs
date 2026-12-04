@@ -59,6 +59,10 @@ const POOL = Array.from({ length: 500 }, (_, i) =>
 );
 // The Feed's worlds: the starter set's, every one (14 since the Agent Playground joined it, PR 333).
 const FEED_WORLDS = JSON.parse(readFileSync(join(dirname(fileURLToPath(import.meta.url)), "..", "src", "starter", "starter-set.json"), "utf8")).worlds.length;
+// The operators' real block lists (read from public relays, trials/fixtures/blocked-world.json), given only once the
+// visitor is inside.
+const LISTS = JSON.parse(readFileSync(join(dirname(fileURLToPath(import.meta.url)), "fixtures", "blocked-world.json"), "utf8")).lists;
+let listsOpen = false;
 const STRANGER_GARDENS = ["Garden Maze", "Neon Gardens of the Deep"];
 
 const browser = await pw.chromium.launch({ channel: "chrome", headless: true, args: ["--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist"] });
@@ -73,6 +77,9 @@ try {
       if (m[0] !== "REQ") return;
       for (const f of m.slice(2)) {
         asked.push(f);
+        // The operators' block lists: held unanswered until the visitor is in Cyberspace (`listsOpen`), so the waiting
+        // line is met on purpose, never by luck.
+        if (listsOpen) for (const e of LISTS.filter((e) => (!f.kinds || f.kinds.includes(e.kind)) && (!f.authors || f.authors.includes(e.pubkey)) && (!f["#d"] || f["#d"].includes(e.tags.find((t) => t[0] === "d")?.[1])))) ws.send(JSON.stringify(["EVENT", m[1], e]));
         if (!f.kinds?.includes(37300) || f.authors || f.ids || f["#d"]) continue;
         for (const e of POOL.slice(0, f.limit ?? POOL.length)) ws.send(JSON.stringify(["EVENT", m[1], e]));
       }
@@ -140,6 +147,12 @@ try {
   const pressedDoorway = await press("cyberspace-doorway-press");
   const inside = await until(async () => ((await cyber())?.inside ? await cyber() : null), 20000);
   check("the doorway in the room, pressed, leads into Cyberspace", pressedDoorway && !!inside, { pressedDoorway, inside: await cyber() });
+  // Walked in from the room with the block lists still unread: the line saying why strangers' worlds wait is said under
+  // Cyberspace's name, never the room's ("Your room: …", the shell's line before 2026-12-04).
+  const shellText = () => page.evaluate(() => { const h = document.querySelector(".shell-menu nswp-hud"); return (h?.shadowRoot ?? h)?.textContent ?? ""; }).catch(() => "");
+  const waitingLine = await until(async () => { const t = await shellText(); return /Worlds from people you don't follow are shown once/.test(t) ? t : null; }, 10000);
+  check("walked in from the room with the block lists unread, the waiting line is said under Cyberspace's name", !!waitingLine && /Cyberspace: Worlds from people you don't follow/.test(waitingLine) && !/Your room: Worlds from people/.test(waitingLine), { line: waitingLine ? waitingLine.slice(Math.max(0, waitingLine.indexOf("Worlds from") - 40), waitingLine.indexOf("Worlds from") + 60) : null });
+  listsOpen = true;
   const browsing = await until(async () => { const c = await cyber(); return c?.found > 0 ? c : null; }, 20000);
   seen["with nothing typed"] = browsing ? { found: browsing.found, shown: browsing.shown.length, pool: browsing.pool } : null;
   const standingSearch = await until(async () => { const c = await cyber(); return c?.halls?.search?.gates ? c : null; }, 10000);

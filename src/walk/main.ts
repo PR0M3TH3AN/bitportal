@@ -70,6 +70,8 @@ import { askVouch, cachedVerification, vouchedNow } from "../shared/verify.js";
 import { rankFeed, type FeedSort } from "../shared/feed.js";
 import { accessFor, accessQueries, denyRead, denyUnread, itemsRefused, keepAccess, listRelays, loadKeptAccess, strangersThrough, throughAccess, type AccessSnapshot } from "../shared/access.js";
 /** Said entering Cyberspace while the operators' block lists are unread, and once if no relay ever gives the operators' block lists this visit. */
+/** How long after walking into Cyberspace a line of its own waits, so it goes up under Cyberspace's name. */
+const CYBER_LINE_AFTER_MS = 1200;
 const LISTS_WAITING_WORDS = "Worlds from people you don't follow are shown once this copy's block list is read. Your saved doors and the starter set are here now.";
 /** Once the operators' lists are read, how often the room reads them again during a visit, in seconds. */
 const LISTS_REFRESH_S = 300;
@@ -2534,8 +2536,6 @@ async function start(): Promise<void> {
         presenting: () => renderer.xr.isPresenting,
         leave: () => leaveCyber(),
       });
-      // Strangers' worlds wait for the operators' block lists: said, so an arm with fewer doors isn't a puzzle.
-      if (!denyRead(roomAccess())) say(LISTS_WAITING_WORDS);
       stroll.stop();
       hooks.teleport(cyber.spawn.x, cyber.spawn.z);
       rig.rotation.y = cyber.spawn.facing;
@@ -2543,6 +2543,13 @@ async function start(): Promise<void> {
       // The address follows the place: Cyberspace's own, so a refresh, or a link copied from here, comes back here.
       if (location.pathname !== "/walk/cyberspace/") history.replaceState(history.state, "", `/walk/cyberspace/${location.search}`);
       hereAgain();
+      // Strangers' worlds wait for the operators' block lists: said, so an arm with fewer doors isn't a puzzle. Said a
+      // moment after they arrive, under Cyberspace's name: a line goes up to the page above at once, while the place's
+      // new title goes with its next description (the kit's, every 400 ms at most), so a line said at once went up as
+      // the room's ("Your room: …"). Not said if they have left again, or the lists came meanwhile.
+      setTimeout(() => {
+        if (cyber && !denyRead(roomAccess())) say(LISTS_WAITING_WORDS);
+      }, CYBER_LINE_AFTER_MS);
       // What the people they follow have made public about these worlds: their lists, asked for by world.
       void askFriendLists();
       // The pool is asked for again when it is older than an hour: one broad question, the same whatever they search.
