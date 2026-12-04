@@ -84,7 +84,28 @@ Without a browser you can only see that the address answers; `npm run check`
 What you see deployed with no changes at all:
 <https://starter.bitblocks.network/>.
 
-### 2. Make it yours
+### 2. Choose where it will live
+
+Choose the host and the address before anything else: the address goes into
+the world's picture and its signed notes, and changing it later means taking
+the picture and signing again.
+
+**A world needs an address of its own**, a whole https site such as
+`https://my-world.pages.dev/`. A free subdomain from a host will do. On a path
+under someone else's address (`https://name.github.io/my-world/`) its site
+can't serve its own `/.well-known/nswp.json`, so it can't be verified, and a
+client that shows only verified worlds never shows it.
+
+| Host | Works as it is |
+|---|---|
+| Cloudflare Pages, Netlify, Vercel | Yes. Each reads the header files the build writes (`dist/_headers`, `dist/vercel.json`). |
+| GitHub Pages | Only at an address of its own: the site of a repository named `<owner>.github.io`, or any Pages site on a custom domain. A project site at `<owner>.github.io/<repo>/` is a path, and can't be verified. Published from a branch, it needs the empty `.nojekyll` the build writes, or `/.well-known/` isn't served; published by GitHub Actions, the upload step needs `include-hidden-files: true`. It reads neither header file, so the page goes without its content rules and an item's own code can't start there: items are only shapes. |
+
+You don't need to upload anything yet: only to know the address. Until the
+world is online, `npm run check` says the address doesn't answer yet, which is
+expected.
+
+### 3. Make it yours
 
 Three places hold everything that is yours. The page rebuilds as you save.
 
@@ -94,7 +115,7 @@ Three places hold everything that is yours. The page rebuilds as you save.
 | `src/scene.ts` and `src/scenes/` | The scene itself, in Three.js |
 | `world.json` | The facts about your world |
 
-In `world.json`, set `url` to the https address the world will live at, `d`
+In `world.json`, set `url` to the address you chose in step 2, `d`
 to a short name of your own (lower case, no spaces), and `title` to its name.
 What each kind of thing in `home.json` takes, and how a door names where it
 leads, is in the template's README,
@@ -109,7 +130,7 @@ npm run check
 
 It ends with `All checks passed.` when the world builds and its files agree.
 
-### 3. Make its key
+### 4. Make its key
 
 ```bash
 npm run keygen
@@ -119,11 +140,21 @@ This makes the key that proves the world is yours, and saves it **outside**
 the folder (it says where). Back it up: it can't be recovered, and whoever
 holds it can speak for the world.
 
-**The key file is a secret.** It never goes in a repository, in the world's
-folder, in a message or in a log. (To keep it somewhere else, set
-`NSWP_KEY_FILE` to a path outside every repository.)
+**It is named after `d`:** `~/.config/nswp/<d>.key`. So set `d` (step 3) for
+good before you make it. To keep it somewhere else, set `NSWP_KEY_FILE` to a
+path outside every repository, and set it again for every command that
+signs: `npm run keygen`, `npm run sign` and `npm run sign-item`.
 
-### 4. Take its picture, sign it, build it
+**The key file is a secret.** It never goes in a repository, in the world's
+folder, in a message or in a log.
+
+**An agent** may run `keygen`, `sign` and `sign-item` when its person asked
+for the world or an item to be made ready: none of them sends anything. It
+always stops and asks before `npm run announce -- --yes` and `publish`,
+saying what will be sent and where. The template's `RULES.md` and the kit's
+plugin say the same.
+
+### 5. Take its picture, sign it, build it
 
 A door that leads to a world shows a 360° picture of it, and a world must
 have one. This opens the built world on this machine in Google Chrome and
@@ -151,14 +182,13 @@ site into `dist/` and checks it; when the tools say "Next: npm run build",
 world is in a repository, this is a good moment to commit, with them in it.
 The key never goes with them.
 
-### 5. Put it online
+### 6. Put it online
 
-`dist/` is a folder of plain files: upload it to any static host (GitHub
-Pages, Netlify, Cloudflare Pages and Vercel all work; how you upload is each
-host's own, and putting a site online is yours to decide, so this page gives no
-command for it). It must
-send `Access-Control-Allow-Origin: *` for `/.well-known/nswp.json`; the
-build writes `dist/vercel.json` and `dist/_headers` for Vercel, Netlify and
+`dist/` is a folder of plain files: upload it to the host you chose in step 2,
+at the address in `url`. How you upload is each host's own, and putting a site
+online is yours to decide, so this page gives no command for it. It must send
+`Access-Control-Allow-Origin: *` for `/.well-known/nswp.json`; the build
+writes `dist/vercel.json` and `dist/_headers` for Vercel, Netlify and
 Cloudflare Pages, and the template's README says what to do elsewhere.
 
 Then check the live site. This only reads: it fetches from the world's own
@@ -175,7 +205,7 @@ says which. Once it is up and before it is announced, it ends with
 expected, not mistakes. Try it on the starter world to see what good looks
 like: `npm run check:live -- https://starter.bitblocks.network/`.
 
-### 6. Announce it
+### 7. Announce it
 
 This is how lobbies and other worlds find it.
 
@@ -192,8 +222,77 @@ on its address ends with `Reachable, but not verified.` once it is up. It
 says `Verified world.` only after the first announcement. An agent asks its
 person before running it, saying what will be sent and where.
 
+A good run prints one line for each note and each relay, the world and its
+home on each:
+
+```
+  ✔ world → wss://nos.lol
+  ✔ layout → wss://nos.lol
+  ✘ world → wss://relay.example (blocked: …)
+```
+
+A relay that refuses is ordinary: some take no notes from a key they don't
+know yet. `announce` succeeds when any relay took them, and what counts is
+that `npm run check:live` on your address then says `Verified world.`
+
 After changing `world.json` or `home.json`: sign, check, upload, announce
 again.
+
+### 8. See your door
+
+This link checks your one world, whatever the limits (in "How your world is found in Cyberspace", below):
+
+```
+https://portal.bitblocks.network/go/#to=<naddr1…>
+```
+
+`<naddr1…>` is the address of your world's announcement (kind 37300), which
+`npm run check:live` prints under `Verified world.`. `#to=<your address, URL-encoded>`
+works too, or both, as `#to=<naddr1…>&url=<your address, URL-encoded>`. It
+looks the announcement up, checks your site's manifest and BitPortal's
+operators' lists, shows your world's card and offers Continue. A blocked world
+gets "This door is blocked", and while the lists are still being read it waits
+and asks again by itself.
+
+Then see it as a visitor would, in Cyberspace:
+
+- the Search arm, straight ahead past the box: with nothing typed, the
+  visitor's own worlds, then strangers' worlds, newest first;
+- the Feed arm, to the right ("From someone you don't follow");
+- doors stand as one walks down the hall, twelve at a time.
+
+The quickest check is to type your world's domain into the search box: it
+matches title, summary, description, host name, hashtags and languages.
+
+## How your world is found in Cyberspace
+
+Cyberspace is BitPortal's place for finding worlds
+(`https://portal.bitblocks.network/walk/cyberspace/`). **A world gets a door
+there without asking anyone** when all of this holds:
+
+- its own site vouches: `/.well-known/nswp.json` names its key and its `d`,
+  and doesn't say `"listing": "deny"`;
+- BitPortal's operators' block lists, of worlds and of people, have been read
+  and name neither the world nor its maker;
+- it isn't for adults (an adult `audience`, or a content warning with no
+  audience, keeps it out);
+- it is within the limits below.
+
+A site's vouch, once checked, is kept on a visitor's device for a day. In the
+lobby (`/doors/`), strangers' worlds show only after the visitor presses
+"Check their sites".
+
+**The limits, so silence isn't taken for failure.** They are today's and may
+change; BitPortal's [README](https://github.com/PR0M3TH3AN/bitportal#readme) has them. The pool is the newest 500
+world announcements. Of worlds no list names: at most 3 a key and 60 in all,
+newest first. Sites are asked 12 at a time (a page of the hall) and at most 48
+in one visit. So an announced, verified world can be missing when its key has
+three newer unlisted worlds, when sixty newer strangers' worlds are ahead of
+it, when 500 newer announcements have pushed it out, or when a visit's 48
+checks are spent before its page comes near (then it shows on a later visit).
+
+**"Ask for a door"** (the form on `/doors/`, a public GitHub issue) asks to be
+put on BitPortal's own list. It isn't needed to be shown.
 
 ## How a world is checked
 
@@ -206,6 +305,11 @@ it offers (voice, saves, items and the rest) is its own claim, lit on its
 door only where its announcement says so.
 
 ## Where each next thing is written
+
+An agent can also load the kit's own skills: `plugins/bitportal-kit/` in the
+protocol's repository, a plugin in the [agent plugins](https://agent-plugins.org/)
+format. Each skill is a plain `SKILL.md`, so an agent with no plugin loader
+reads them as files.
 
 | To know | Read |
 |---|---|
