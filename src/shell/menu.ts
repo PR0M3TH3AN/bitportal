@@ -56,6 +56,8 @@ export interface ShellMenuOptions {
   leftPlace?(room: SeenRoom | null): void;
   /** What this page says of the room to the place now in the frame, in its first word (main.ts, `roomFor`). */
   roomWord?(place: { origin: string; path: string }): MenuRoomWord | null;
+  /** The microphone, lent to the frame at the visitor's own press (main.ts, `lendMic`): the kit's `portBelow` `mic`. */
+  mic?: { lent(): boolean; lend(): void };
 
 }
 
@@ -167,6 +169,9 @@ export function startMenu(o: ShellMenuOptions): ShellMenu {
     // The microphone's carry, said in each page's first word: the same this page's first file said to it (main.ts),
     // taken once for each place, never from a link (protocol/02-doors.md, "Staying joined").
     room: (place) => o.roomWord?.(place) ?? null,
+    // The first press of Mic in a world whose frame wasn't handed the microphone (kit 0.131.0): lent only at the
+    // visitor's own press, which the kit checks by this page's user activation.
+    ...(o.mic ? { mic: o.mic } : {}),
     // Their look goes with them to every world (protocol/05-looks.md, "Your look goes with you"; the orchestrator's
     // ruling of 2026-12-04): their kept look, inline, unless they go plain, which says so (`null`); nothing where they
     // have none. This page's own record, never a world's word. A later word wins in the world, so the first file's

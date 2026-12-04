@@ -209,7 +209,7 @@ describe("where a visitor signs in to BitPortal itself (owner's decision, 2026-1
     expect(build).toContain('{ source: "/go(/.*)?", headers: guards(cspFramed) },');
     // Every path under /shell/ is under those rules. Where a build has the visitor's menu on, one path under it is
     // a page with narrower rules of its own (the Bag's pictures), and is left out of this rule so no path is under two.
-    expect(build).toContain('{ source: shellMenu ? "/shell(/(?!pictures(?:/|$)).*)?" : "/shell(/.*)?", headers: guards(cspShell, shellWorlds, signInOrigin, { xr: "*" }) },');
+    expect(build).toContain('{ source: shellMenu ? "/shell(/(?!pictures(?:/|$)).*)?" : "/shell(/.*)?", headers: guards(cspShell, shellWorlds, signInOrigin, { xr: "*", mic: "*" }) },');
     expect(build).toContain('...(shellMenu ? [{ source: "/shell/pictures(/.*)?", headers: picturesGuards }] : []),');
     // The worlds it names are sites, each by its own address and nothing wider: never a whole scheme, never a star.
     const named = JSON.parse(readFileSync(new URL("../src/shared/shell-worlds.json", import.meta.url), "utf8")) as string[];
@@ -219,14 +219,17 @@ describe("where a visitor signs in to BitPortal itself (owner's decision, 2026-1
       expect(new URL(origin).origin).toBe(origin);
     }
     // What the frame is handed is set for each crossing (src/shell/main.ts, dressFor): this page's own rules say the
-    // most it may hand. The microphone, to BitPortal's own worlds by name; the headset, to any world it frames; and the
-    // frame is never handed the screen.
+    // most it may hand. The headset and the microphone, to any world it frames (the owner, 2026-12-04: "if a user turns
+    // on their mic, it should not matter what world they go to"), the frame's `allow` saying which; and the frame is
+    // never handed the screen.
     const page = readFileSync(new URL("../src/shell/index.html", import.meta.url), "utf8");
     expect(page).toContain(`allow="xr-spatial-tracking *; microphone *; autoplay *; gamepad *; clipboard-write *; fullscreen 'none'"`);
-    expect(build).toContain('const handsOn = (to = [], { xr } = {}) => `xr-spatial-tracking=${xr === "*" ? "*" : `(self${to.map((o) => ` "${o}"`).join("")})`}, microphone=(self${to.map((o) => ` "${o}"`).join("")}), camera=(), geolocation=()`;');
+    expect(build).toContain('const handsOn = (to = [], { xr, mic } = {}) => `xr-spatial-tracking=${xr === "*" ? "*" : `(self${to.map((o) => ` "${o}"`).join("")})`}, microphone=${mic === "*" ? "*" : `(self${to.map((o) => ` "${o}"`).join("")})`}, camera=(), geolocation=()`;');
     const shell = readFileSync(new URL("../src/shell/main.ts", import.meta.url), "utf8");
-    // Someone else's world is never handed the microphone by this step, and is sandboxed with no way to move the tab.
+    // Someone else's world is handed the microphone only while the visitor's own switch is on (this page's own record,
+    // or their press of Mic there), and is sandboxed with no way to move the tab.
     expect(shell).toContain(`const STRANGER_ALLOW = "xr-spatial-tracking *; autoplay *; gamepad *; fullscreen 'none'";`);
+    expect(shell).toContain("const allow = !theirs ? OWN_ALLOW : roomRecordHeld() ? STRANGER_ALLOW_MIC : STRANGER_ALLOW;");
     expect(shell).toMatch(/const STRANGER_SANDBOX = "[^"]*"/);
     expect(/const STRANGER_SANDBOX = "([^"]*)"/.exec(shell)![1]).not.toMatch(/allow-top-navigation/);
     // And each is a world this copy itself shows a door to: it frames nothing it doesn't already send people to.
@@ -242,7 +245,7 @@ describe("where a visitor signs in to BitPortal itself (owner's decision, 2026-1
     // BitPortal itself never asks for one: the page is named only because a browser lets a page hand on what it may use.
     for (const file of readdirSync(new URL("../src/", import.meta.url), { recursive: true }).filter((f) => /\.ts$/.test(f))) expect(readFileSync(new URL(file, new URL("../src/", import.meta.url)), "utf8"), file).not.toMatch(/navigator\.credentials|PublicKeyCredential/);
     expect(build).toContain("{ key: \"Permissions-Policy\", value: passkeys ? `${handsOn(to, hands)}, ${passkeysTo(passkeys)}` : handsOn(to, hands) },");
-    expect(build.match(/guards\([^()]*signInOrigin[^()]*\)/g)).toEqual(['guards(cspShell, shellWorlds, signInOrigin, { xr: "*" })']);
+    expect(build.match(/guards\([^()]*signInOrigin[^()]*\)/g)).toEqual(['guards(cspShell, shellWorlds, signInOrigin, { xr: "*", mic: "*" })']);
     // The frame is BitLogin's panel page and nothing else, handed passkeys and nothing else, and it is made in one
     // file: a frame of this page directly, beside the world's, which is where BitLogin's panel looks for the signer.
     const panel = readFileSync(new URL("../src/shell/panel.ts", import.meta.url), "utf8");

@@ -225,8 +225,11 @@ somewhere BitPortal doesn't show." and Back. A site that refuses to be framed
 is opened as a page of its own (full screen ends there) and remembered, and
 the Airlock says "This world opens outside full screen" before the next door to
 it. Someone else's world is framed with the headset, a gamepad and sound, in a
-sandbox that can't move the whole tab, and is never handed the microphone by
-this step. The first time you stand in one, a line says once: "BitPortal never
+sandbox that can't move the whole tab. Your microphone is one switch for all of
+BitPortal: if it was on as you left the last place, someone else's world is
+handed it as you arrive; if not, pressing Mic in that world lends it (the world
+loads again, a moment, and your microphone is on). A world can never turn it on
+by asking. The first time you stand in one, a line says once: "BitPortal never
 asks you to sign in or pay inside a world." Signing in and paying happen only
 in the sign-in address's own panel. The cost: a link from a world to a site
 that isn't one leaves full screen on that step.

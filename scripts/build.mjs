@@ -237,11 +237,13 @@ const picturesGuards = [
   { key: "Permissions-Policy", value: "xr-spatial-tracking=(), microphone=(), camera=(), geolocation=()" },
 ];
 /**
- * What a page may use, and hand on to what it frames: `/shell/` hands a microphone to BitPortal's own worlds by name,
- * and the headset to any world it frames (`xr: "*"`), since entering VR in someone else's world is part of moving
- * freely (2026-12-04). Which frame gets either is said by the frame's own `allow`, set for each crossing.
+ * What a page may use, and hand on to what it frames: `/shell/` hands the headset (`xr: "*"`) and the microphone
+ * (`mic: "*"`) to any world it frames, since entering VR in someone else's world is part of moving freely, and "if a
+ * user turns on their mic, it should not matter what world they go to" (the owner, 2026-12-04). Which frame gets
+ * either is said by the frame's own `allow`, set for each crossing: the microphone only while the visitor's own
+ * switch is on, never because a world asked (src/shell/main.ts, `dressFor`, `lendMic`).
  */
-const handsOn = (to = [], { xr } = {}) => `xr-spatial-tracking=${xr === "*" ? "*" : `(self${to.map((o) => ` "${o}"`).join("")})`}, microphone=(self${to.map((o) => ` "${o}"`).join("")}), camera=(), geolocation=()`;
+const handsOn = (to = [], { xr, mic } = {}) => `xr-spatial-tracking=${xr === "*" ? "*" : `(self${to.map((o) => ` "${o}"`).join("")})`}, microphone=${mic === "*" ? "*" : `(self${to.map((o) => ` "${o}"`).join("")})`}, camera=(), geolocation=()`;
 /**
  * And `/shell/` alone hands the use and the making of a passkey to the sign-in address, whose panel it shows over
  * the world (src/shell/panel.ts): to that one address. The page has to be named too (`self`), because a browser
@@ -277,7 +279,7 @@ writeFileSync(
         // With the menu on, the page that draws the Bag's things is under `/shell/` and has rules of its own: the
         // rule for `/shell/` then leaves that one path out, so that no path is under two. With the menu off there is
         // no such page, and the rule is as it always was.
-        { source: shellMenu ? "/shell(/(?!pictures(?:/|$)).*)?" : "/shell(/.*)?", headers: guards(cspShell, shellWorlds, signInOrigin, { xr: "*" }) },
+        { source: shellMenu ? "/shell(/(?!pictures(?:/|$)).*)?" : "/shell(/.*)?", headers: guards(cspShell, shellWorlds, signInOrigin, { xr: "*", mic: "*" }) },
         ...(shellMenu ? [{ source: "/shell/pictures(/.*)?", headers: picturesGuards }] : []),
         // Always the latest (NSWP-09): a browser asks before it uses a copy of a page or a script it kept. Said
         // outright, and not left to the host's habit. Not for the fonts and previews, which have rules of their own.

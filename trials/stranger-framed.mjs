@@ -71,12 +71,25 @@ const mossPage = () => `<!doctype html><meta charset="utf-8"><title>Moss Hollow<
   // Said as a kit world says it, with the menu's words; and, once the page above says it has the menu, a report of its
   // room that is false: "joined, microphone on", though this frame was never handed the microphone.
   parent.postMessage({ nswp: "here", at: location.pathname, menu: ${core.MENU_VERSION} }, "*");
+  // Every first word it is told, kept across its own reload (the frame's storage is its own site's).
+  const told = JSON.parse(sessionStorage.getItem("trial:told") ?? "[]");
   let reported = false;
   addEventListener("message", (e) => {
-    if (reported || e.data?.nswp !== "menu" || e.data.has !== true) return;
+    if (e.data?.nswp !== "menu") return;
+    if (e.data.has === true) {
+      told.push({ room: e.data.room ?? null, at: Date.now() });
+      sessionStorage.setItem("trial:told", JSON.stringify(told));
+    }
+    // Its Mic row pressed in the client's menu: it asks for the microphone, as a kit world does (kit 0.131.0).
+    if (e.data.press === "room-mic") parent.postMessage({ nswp: "menu", mic: "wanted" }, "*");
+    // Lent: it loads again to take it up.
+    if (e.data.mic === "again") { window.result.micAnswer = "again"; sessionStorage.setItem("trial:reloaded", "1"); location.reload(); }
+    if (e.data.mic === "yours" || e.data.mic === "no") window.result.micAnswer = e.data.mic;
+    if (reported || e.data.has !== true) return;
     reported = true;
-    parent.postMessage({ nswp: "menu", world: { title: "Moss Hollow", state: { room: { has: true, joined: true, mic: true, count: 2 } } } }, "*");
+    parent.postMessage({ nswp: "menu", world: { title: "Moss Hollow", state: { room: { has: true, joined: true, mic: true, count: 2 } }, sections: [{ id: "room", rows: [{ id: "room-mic", label: "Turn microphone on", bar: true }] }] } }, "*");
   });
+  window.told = () => told;
   document.getElementById("fill").onclick = () => parent.postMessage({ nswp: "screen", fill: true }, "*");
   document.getElementById("wander").onclick = () => { location.href = "https://elsewhere.example/"; };
   document.getElementById("escape").onclick = () => { try { top.location.href = "https://evil.example/"; window.result.escape = "went"; } catch (e) { window.result.escape = String(e.name); } };
@@ -89,8 +102,11 @@ const mossPage = () => `<!doctype html><meta charset="utf-8"><title>Moss Hollow<
 // aren't). A real browser fetches them from the same site as the page, so nothing a visitor meets differs.
 const browser = await pw.chromium.launch({ channel: "chrome", headless: true, args: ["--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist", "--use-fake-ui-for-media-stream", "--use-fake-device-for-media-stream", "--disable-site-isolation-trials"] });
 
-async function contextFor(options) {
+async function contextFor(options, { record = false } = {}) {
   const ctx = await browser.newContext({ ignoreHTTPSErrors: true, ...options });
+  // This page's own record that the microphone was on where they came from, written in place of the room that writes it
+  // (test/room-record.test.ts holds its writing).
+  if (record) await ctx.addInitScript((portal) => { if (location.origin === portal && !sessionStorage.getItem("trial:seeded")) { sessionStorage.setItem("bitportal:arriving-room", JSON.stringify({ joined: true, mic: true, at: Date.now() })); sessionStorage.setItem("trial:seeded", "1"); } }, PORTAL);
   await ctx.grantPermissions(["microphone"], { origin: PORTAL });
   await ctx.routeWebSocket(/^wss?:\/\//, (ws) =>
     ws.onMessage((raw) => {
@@ -241,6 +257,53 @@ try {
   check("no page errors at a desk", errors.length === 0, errors);
   seen.desk = { dress, line, mic, coverLater, whole, said, consoleErrors: consoleErrors.slice(-12) };
   await ctx.close();
+
+  // ---- 8. The microphone in someone else's world (the plan's step 3; the owner, 2026-12-04: "if a user turns on their
+  // mic, it should not matter what world they go to").
+  {
+    // Handed at the crossing: this page's own record says it was on as they left the last place.
+    const { ctx: c3 } = await contextFor({ viewport: { width: 1280, height: 800 } }, { record: true });
+    const p3 = await c3.newPage();
+    await p3.goto(airlockTo("moss"), { timeout: 120000 });
+    const moss3 = () => p3.frames().find((f) => { try { return new URL(f.url()).origin === SITES.moss; } catch { return false; } });
+    for (let i = 0; i < 40 && !moss3(); i++) {
+      for (const f of p3.frames()) { const go = f.locator("#continue"); if (await go.isVisible().catch(() => false)) { const b = await go.boundingBox(); if (b) await p3.mouse.click(b.x + b.width / 2, b.y + b.height / 2); } }
+      await p3.waitForTimeout(700);
+    }
+    await p3.waitForTimeout(1500);
+    const allow3 = await p3.evaluate(() => document.getElementById("view")?.getAttribute("allow"));
+    const told3 = (await moss3()?.evaluate(() => window.told()).catch(() => null)) ?? [];
+    const b3 = await moss3()?.locator("#mic").boundingBox();
+    if (b3) await p3.mouse.click(b3.x + b3.width / 2, b3.y + b3.height / 2);
+    const mic3 = await (async () => { for (let i = 0; i < 25; i++) { const r = await moss3()?.evaluate(() => window.result.mic ?? null).catch(() => null); if (r) return r; await p3.waitForTimeout(200); } return null; })();
+    seen["the microphone handed at the crossing"] = { allow3, told3, mic3 };
+    check("with this page's own record that the microphone was on, someone else's world is handed it at the crossing, told so, and it works", /microphone/.test(allow3 ?? "") && told3.some((t) => t.room?.mic === true) && mic3 === "granted", seen["the microphone handed at the crossing"]);
+    await c3.close();
+
+    // Lent at the first press: no record, so the frame has no microphone; the visitor presses its Mic row (on the bar).
+    const { ctx: c4 } = await contextFor({ viewport: { width: 1280, height: 800 } });
+    const p4 = await c4.newPage();
+    await p4.goto(airlockTo("moss"), { timeout: 120000 });
+    const moss4 = () => p4.frames().find((f) => { try { return new URL(f.url()).origin === SITES.moss; } catch { return false; } });
+    for (let i = 0; i < 40 && !moss4(); i++) {
+      for (const f of p4.frames()) { const go = f.locator("#continue"); if (await go.isVisible().catch(() => false)) { const b = await go.boundingBox(); if (b) await p4.mouse.click(b.x + b.width / 2, b.y + b.height / 2); } }
+      await p4.waitForTimeout(700);
+    }
+    const before4 = await p4.evaluate(() => document.getElementById("view")?.getAttribute("allow"));
+    const micKey = p4.locator(".shell-menu").getByRole("button", { name: /microphone|^Mic/i }).first();
+    const kb = (await (async () => { for (let i = 0; i < 50; i++) { if (await micKey.isVisible().catch(() => false)) return true; await p4.waitForTimeout(200); } return false; })()) ? await micKey.boundingBox() : null;
+    const pressedAt = Date.now();
+    if (kb) { await p4.mouse.move(kb.x + kb.width / 2, kb.y + kb.height / 2); await p4.waitForTimeout(100); await p4.mouse.down(); await p4.mouse.up(); }
+    // It loads again, and its first word then says the microphone is on.
+    const told4 = await (async () => { for (let i = 0; i < 60; i++) { const t = await moss4()?.evaluate(() => (sessionStorage.getItem("trial:reloaded") ? window.told() : null)).catch(() => null); if (t && t.some((x) => x.room?.mic === true && x.at > pressedAt)) return t; await p4.waitForTimeout(200); } return null; })();
+    const after4 = await p4.evaluate(() => document.getElementById("view")?.getAttribute("allow"));
+    const b4 = await moss4()?.locator("#mic").boundingBox();
+    if (b4) await p4.mouse.click(b4.x + b4.width / 2, b4.y + b4.height / 2);
+    const mic4 = await (async () => { for (let i = 0; i < 25; i++) { const r = await moss4()?.evaluate(() => window.result.mic ?? null).catch(() => null); if (r) return r; await p4.waitForTimeout(200); } return null; })();
+    seen["the microphone lent at the first press"] = { pressed: !!kb, before4, after4, told4, mic4 };
+    check("without it, someone else's world's frame has no microphone, until the visitor's own press of Mic lends it: the world loads again, is told the microphone is on, and it works", !/microphone/.test(before4 ?? "") && !!kb && /microphone/.test(after4 ?? "") && !!told4 && mic4 === "granted", seen["the microphone lent at the first press"]);
+    await c4.close();
+  }
 
   // ---- 7. A real kit world (the template's) under someone else's name, sandboxed: at a desk and on a phone.
   for (const [device, options] of [
