@@ -297,6 +297,20 @@ describe("previews (spec §5.8)", () => {
     expect(hallPicture({ ...world, contentWarning: "" }, "https://portal.bitblocks.network", { mirror: {} })).toEqual({ picture: { url: pano.url, sha256: sha }, pictureNow: false });
     expect(hallPicture({ ...world, previews: [flat] }, "https://portal.bitblocks.network", { mirror: {} })).toEqual({ pictureNow: false });
   });
+  // The owner, 2026-12-04: "the image getting blured and lower resolution for faster loading". Only the soft picture a
+  // world announces (`pano-soft`, its own hash): a client never makes its own soft copy to show as a world's.
+  it("hands a hall the world's own soft picture beside its full one, BitPortal's copy first, by the same rules", () => {
+    const softSha = "b".repeat(64);
+    const soft = { ...pano, type: "pano-soft" as const, url: "https://moss.example/soft.webp", sha256: softSha, width: 256, height: 128 };
+    const both = { ...world, previews: [pano, soft] };
+    const mirror = { [sha]: { file: `${sha}.webp`, mime: "image/webp", bytes: 1 }, [softSha]: { file: `${softSha}.webp`, mime: "image/webp", bytes: 1 } };
+    expect(hallPicture(both, "https://portal.bitblocks.network", { mirror })).toEqual({ picture: { url: `https://portal.bitblocks.network/previews/${sha}.webp`, sha256: sha }, soft: { url: `https://portal.bitblocks.network/previews/${softSha}.webp`, sha256: softSha }, pictureNow: true });
+    expect(hallPicture(both, "https://portal.bitblocks.network", { mirror: {} })).toEqual({ picture: { url: pano.url, sha256: sha }, soft: { url: soft.url, sha256: softSha }, pictureNow: true });
+    expect(hallPicture({ ...both, contentWarning: "" }, "https://portal.bitblocks.network", { mirror: {} }).pictureNow).toBe(false);
+    // Not at a public name: not handed. With no soft picture announced, none is made.
+    expect(hallPicture({ ...world, previews: [pano, { ...soft, url: "https://192.168.1.20/s.webp" }] }, "https://portal.bitblocks.network", { mirror: {} }).soft).toBeUndefined();
+    expect(hallPicture(world, "https://portal.bitblocks.network", { mirror }).soft).toBeUndefined();
+  });
   it("prefers a 360° picture for places and a screenshot for web pages", () => {
     expect(pickPreview({ previews: [flat, pano], modes: ["inline-3d"] })?.type).toBe("pano");
     expect(pickPreview({ previews: [pano, flat], modes: ["2d"] })?.type).toBe("flat");

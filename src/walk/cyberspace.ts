@@ -182,6 +182,8 @@ export interface Cyberspace {
   search(): Promise<void>;
   /** Rank the Feed again: what it weighs has changed (a friend's list arrived, a rating). */
   refreshFeed(): Promise<void>;
+  /** For the owner's pictures of both (the kit's `sharpen`): every hall made again, its full pictures near or never. */
+  sharpen(how: "near" | "never"): void;
   dispose(): void;
 }
 
@@ -477,7 +479,13 @@ export function createCyberspace(deps: CyberspaceDeps): Cyberspace {
 
   // ---- The halls. Each arm is one, fed a page at a time from what is here. When what feeds it changes (a search, a
   // sort, a door saved), it is made again from its first page.
-  const halls: Record<Arm, { hall: DoorHall; followed: FollowedHall; entries: Map<string, Entry>; gates: Set<PortalGate> } | null> = { search: null, feed: null, saved: null };
+  type Made = { hall: DoorHall; followed: FollowedHall; entries: Map<string, Entry>; gates: Set<PortalGate>; fed: ReturnType<typeof feederOf>; page?: () => void };
+  const halls: Record<Arm, Made | null> = { search: null, feed: null, saved: null };
+  /**
+   * Whether a door's full picture sharpens over its soft one as the visitor nears it, or never (the kit's `sharpen`,
+   * NSWP docs/plans/doors-come-to-be-seen.md §7): the owner's to choose, from pictures of both. The kit's own until then.
+   */
+  let sharpen: "near" | "never" = "near";
   const keyOf = (d: Pick<HallDoor, "destination">) => d.destination.naddr ?? d.destination.url ?? "";
   const entryOf = (arm: Arm, gate: PortalGate): Entry | null => {
     const h = halls[arm];
@@ -485,39 +493,60 @@ export function createCyberspace(deps: CyberspaceDeps): Cyberspace {
     return door ? (h!.entries.get(keyOf(door)) ?? null) : null;
   };
   type Row = { entry: Entry; why: string; stranger?: boolean };
+  /** Over the search hall's end arch while nothing is searched: where to search. Otherwise the kit's own words. */
+  const SEARCH_ABOVE = "Search above";
   /**
    * Make an arm's hall afresh from `rows`. What it returns can `add` more rows to the end of what it is fed: they stand
    * as later pages, after what is there, and nothing standing moves. Where its feed has run out and `wait` says more
    * may come (a page from further back, still being asked), its last page waits for that, under the kit's own "More
    * doors are on their way", rather than ending the hall.
+   *
+   * Every hall's doors arrive (the kit's `arriving`, the owner's 2026-12-04 ask): nearest first, drawing up and
+   * settling, the end arch travelling back to the end of what stands; in place at once with motion turned down. The
+   * search hall is made once and started over for each new search (`again()`): what stood leaves, and the arch comes
+   * back up close to the box until what is found arrives.
    */
   const putHall = (arm: Arm, rows: Row[], onPage?: (doors: readonly HallDoor[]) => void, wait?: () => Promise<void>) => {
     state.hallsMade++;
+    const doorOfRow = (r: Row) => ({ door: deps.hallDoor(r.entry, r.why, r.stranger === true), entry: r.entry, stranger: r.stranger === true });
+    const doors = rows.map(doorOfRow);
     const old = halls[arm];
+    if (old && arm === "search") {
+      // The same hall, fed anew: its feeder is asked for its first page again.
+      old.entries.clear();
+      for (const d of doors) old.entries.set(keyOf(d.door), d.entry);
+      old.fed = feederOf(arm, doors, wait);
+      old.page?.();
+      old.page = onPage ? old.hall.onPage(onPage) : undefined;
+      old.hall.again();
+      return { hall: old.hall, add: addTo(old, doorOfRow) };
+    }
     if (old) {
       old.followed.stop();
       for (const g of old.gates) deps.dropGate(g);
       old.hall.dispose();
       halls[arm] = null;
     }
-    const doorOfRow = (r: Row) => ({ door: deps.hallDoor(r.entry, r.why, r.stranger === true), entry: r.entry, stranger: r.stranger === true });
-    const doors = rows.map(doorOfRow);
     const entries = new Map(doors.map((d) => [keyOf(d.door), d.entry]));
-    const fed = feederOf(arm, doors, wait);
+    const made = { followed: null as unknown as FollowedHall, entries, gates: new Set<PortalGate>(), fed: feederOf(arm, doors, wait) } as Made;
     const hall = createDoorHall({
-      feed: fed.feed,
+      // Through `made`, so a search started over feeds the same hall.
+      feed: (cursor) => made.fed.feed(cursor),
       device: deps.device,
       look: "neon",
       color: ARMS[arm].color,
       textColor: INK,
       motion: deps.motion,
+      arriving: true,
+      sharpen,
+      ...(arm === "search" ? { endWords: (n: number) => (n === 0 && !state.query && !state.topic ? SEARCH_ABOVE : undefined) } : {}),
     });
+    made.hall = hall;
     hall.group.position.set(ARMS[arm].at[0], 0, ARMS[arm].at[1]);
     hall.group.rotation.y = ARMS[arm].turn;
     hall.group.name = `cyberspace-hall-${arm}`;
     group.add(hall.group);
-    const gates = new Set<PortalGate>();
-    const made = { hall, followed: null as unknown as FollowedHall, entries, gates };
+    const gates = made.gates;
     halls[arm] = made;
     made.followed = followHall(hall, {
       add: (g) => {
@@ -539,15 +568,24 @@ export function createCyberspace(deps: CyberspaceDeps): Cyberspace {
       section: ARMS[arm].section,
       ratings: deps.ratings,
     });
-    if (onPage) hall.onPage(onPage);
-    return {
-      hall,
-      add: (more: Row[]) => {
-        const ds = more.map(doorOfRow);
-        for (const d of ds) entries.set(keyOf(d.door), d.entry);
-        fed.add(ds);
-      },
-    };
+    if (onPage) made.page = hall.onPage(onPage);
+    return { hall, add: addTo(made, doorOfRow) };
+  };
+  const dropHalls = () => {
+    for (const arm of Object.keys(halls) as Arm[]) {
+      const h = halls[arm];
+      if (!h) continue;
+      h.followed.stop();
+      for (const g of h.gates) deps.dropGate(g);
+      h.hall.dispose();
+      halls[arm] = null;
+    }
+  };
+  /** More rows to stand after what is there, in a hall as it was last fed. */
+  const addTo = (made: Made, doorOfRow: (r: Row) => { door: HallDoor; entry: Entry; stranger: boolean }) => (more: Row[]) => {
+    const ds = more.map(doorOfRow);
+    for (const d of ds) made.entries.set(keyOf(d.door), d.entry);
+    made.fed.add(ds);
   };
 
   // ---- What a hall is fed, a page at a time. The visitor's own worlds first: the first page holds only those, so no
@@ -967,15 +1005,16 @@ export function createCyberspace(deps: CyberspaceDeps): Cyberspace {
     },
     search: runSearch,
     refreshFeed: standFeed,
+    sharpen: (how) => {
+      sharpen = how;
+      dropHalls();
+      standing = null;
+      void runSearch();
+      void standFeed();
+      standSaved();
+    },
     dispose: () => {
-      for (const arm of Object.keys(halls) as Arm[]) {
-        const h = halls[arm];
-        if (!h) continue;
-        h.followed.stop();
-        for (const g of h.gates) deps.dropGate(g);
-        h.hall.dispose();
-        halls[arm] = null;
-      }
+      dropHalls();
       input.remove();
       deps.scene.remove(group);
       group.traverse((o) => {

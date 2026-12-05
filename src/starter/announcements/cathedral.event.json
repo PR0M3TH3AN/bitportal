@@ -1,10 +1,6 @@
 {
-  "content": "A nave of branching columns under a vault of light, windows warm on one side and cool on the other, fir trees in the snow beyond the glass, and a stage at the front for a choir and an orchestra. Sit on any pew and listen: the hall rings for five seconds.",
-  "created_at": 1796421227,
-  "id": "748b7410265fdd181593cf3b523cf9bd99556e6b73b8bd73962615ef91be1fc7",
   "kind": 37300,
-  "pubkey": "546f9f791aba0984777051d93605b66e87ce0dc88fb0053fbe8475eec19aa00c",
-  "sig": "7c6e044aabdef5c721f8b24900c7d555af548f06b5c9c208e5cceecdf056c9c8a6f41648113badb30b9a16f28b57051644d0238cb5c0c961050a533e23dfa88b",
+  "created_at": 1796438917,
   "tags": [
     [
       "d",
@@ -28,6 +24,13 @@
       "pano",
       "2da465c4d1a1e7c347e07cb811925a2031d32d02aba26e9071619e0d44f43a36",
       "2048x1024"
+    ],
+    [
+      "preview",
+      "https://cathedral.bitblocks.network/previews/4bcd06e5e83b18cf11b818d2605a1fefa33b5cc929cd41ea9c57ed8cb9fce382.webp",
+      "pano-soft",
+      "4bcd06e5e83b18cf11b818d2605a1fefa33b5cc929cd41ea9c57ed8cb9fce382",
+      "256x128"
     ],
     [
       "mode",
@@ -137,5 +140,9 @@
       "alt",
       "Spatial world listing: The Cathedral"
     ]
-  ]
+  ],
+  "content": "A nave of branching columns under a vault of light, windows warm on one side and cool on the other, fir trees in the snow beyond the glass, and a stage at the front for a choir and an orchestra. Sit on any pew and listen: the hall rings for five seconds.",
+  "pubkey": "546f9f791aba0984777051d93605b66e87ce0dc88fb0053fbe8475eec19aa00c",
+  "id": "6fd8bca17cd61b7ebbfa8f57b4a9f332194d6fd32f4f796d80e953f8062e74fc",
+  "sig": "1a4ab57839cbc6aaaa7cee86da9632d79faccdcc2def04bcac11628980a465e814e964ff48a2c249a1a21c2c4f52d749a9b64356f06a349494e9c977c4b93e03"
 }

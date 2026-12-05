@@ -544,7 +544,8 @@ new one without re-signing anything:
 npm run starter-set -- --reference-only
 ```
 
-Then mirror the previews the set names onto BitPortal's own site:
+Then mirror the previews the set names onto BitPortal's own site, each world's
+soft picture (`pano-soft`) beside its full one where it announces one:
 
 ```bash
 npm run previews         # copy each preview into public/previews/, checked against its hash
@@ -804,8 +805,28 @@ arch at the end of them; clearing empties it again. What a search finds later,
 a stranger's site vouching or a page from further back, joins the end of the
 hall as later pages, so nothing standing moves; a hall that has run out while a
 page from further back is still coming waits for it under the kit's "More doors
-are on their way". The doors' appearing, nearest first with the arch going back,
-is the kit's to give (asked of the builder).
+are on their way".
+
+**The doors come to be seen** (the owner, 2026-12-04; kit 0.135.0, NSWP
+`docs/plans/doors-come-to-be-seen.md`). With nothing searched the end arch
+stands up close, at the hall's mouth, under "Search above". A search starts the
+same hall over (`again()`): what stood leaves, and the found doors arrive
+nearest first, drawing up and settling, while the arch travels back to the end
+of them. The Feed's and Saved Doors' halls arrive the same way. With motion
+turned down everything stands in place at once. Every door is water from its
+first frame, with its world's own soft picture under it (`pano-soft`, at most
+256 × 128 and 16 KB, checked against its own hash; BitPortal mirrors the ones
+worlds announce and never makes one). The nearest few sharpen to their full
+360° picture as the visitor nears (the kit's `sharpen: "near"`); "never" keeps
+every door soft and fetches nothing large, the owner's to choose from the films
+of both. A door whose world announces no soft picture is water and shows its
+full one near either way. `trials/cyberspace-arriving.mjs` tries it at a desk,
+on an upright phone, in the made-up headset and with motion turned down, and
+films walking down the hall both ways:
+
+```bash
+npm run build && npm run trial -- trials/cyberspace-arriving.mjs
+```
 
 ### Searching further back
 
