@@ -9,7 +9,7 @@ var SCHEMAS = {
   arrival: "nswp/arrival/0.3"
 };
 var WELL_KNOWN_PATH = "/.well-known/nswp.json";
-var KIT_VERSION = "0.133.0";
+var KIT_VERSION = "0.134.0";
 function parseKitVersion(v) {
   const m = typeof v === "string" ? /^(\d{1,4})\.(\d{1,4})\.(\d{1,4})$/.exec(v) : null;
   return m ? [Number(m[1]), Number(m[2]), Number(m[3])] : null;
@@ -234,10 +234,10 @@ function hexToBytes(hex) {
   }
   return array;
 }
-function utf8ToBytes(str) {
-  if (typeof str !== "string")
+function utf8ToBytes(str2) {
+  if (typeof str2 !== "string")
     throw new TypeError("string expected");
-  const encoded = new TextEncoder().encode(str);
+  const encoded = new TextEncoder().encode(str2);
   try {
     return new Uint8Array(encoded);
   } finally {
@@ -632,8 +632,8 @@ function asafenumber(value, title = "") {
     throw new RangeError(prefix + "expected safe integer, got " + value);
   }
 }
-function numberToHexUnpadded(num4) {
-  const hex = abignumber(num4).toString(16);
+function numberToHexUnpadded(num5) {
+  const hex = abignumber(num5).toString(16);
   return hex.length & 1 ? "0" + hex : hex;
 }
 function hexToNumber(hex) {
@@ -786,7 +786,7 @@ function mod(a, b) {
   const result = a % b;
   return result >= _0n2 ? result : b + result;
 }
-function pow(num4, power, modulo) {
+function pow(num5, power, modulo) {
   if (modulo <= _1n2)
     throw new Error("pow: expected modulus > 1, got " + modulo);
   if (typeof power !== "bigint")
@@ -796,8 +796,8 @@ function pow(num4, power, modulo) {
   if (power === _0n2)
     return _1n2;
   if (power === _1n2)
-    return num4;
-  let d = num4 % modulo;
+    return num5;
+  let d = num5 % modulo;
   if (d < _0n2)
     d += modulo;
   if (power < POW_WINDOWED_MIN) {
@@ -1024,18 +1024,18 @@ function FpInvertBatch(Fp, nums, passZero = false) {
   abool(passZero, "passZero");
   const F = Fp;
   const inverted = new Array(nums.length).fill(passZero ? F.ZERO : void 0);
-  const multipliedAcc = nums.reduce((acc, num4, i) => {
-    if (F.is0(num4))
+  const multipliedAcc = nums.reduce((acc, num5, i) => {
+    if (F.is0(num5))
       return acc;
     inverted[i] = acc;
-    return F.mul(acc, num4);
+    return F.mul(acc, num5);
   }, F.ONE);
   const invertedAcc = F.inv(multipliedAcc);
-  nums.reduceRight((acc, num4, i) => {
-    if (F.is0(num4))
+  nums.reduceRight((acc, num5, i) => {
+    if (F.is0(num5))
       return acc;
     inverted[i] = F.mul(acc, inverted[i]);
-    return F.mul(acc, num4);
+    return F.mul(acc, num5);
   }, invertedAcc);
   return inverted;
 }
@@ -1101,32 +1101,32 @@ var _Field = class {
     this.BYTES = nByteLength;
     Object.freeze(this);
   }
-  create(num4) {
-    return mod(num4, this.ORDER);
+  create(num5) {
+    return mod(num5, this.ORDER);
   }
-  isValid(num4) {
-    if (typeof num4 !== "bigint")
-      throw new TypeError("invalid field element: expected bigint, got " + typeof num4);
-    return _0n2 <= num4 && num4 < this.ORDER;
+  isValid(num5) {
+    if (typeof num5 !== "bigint")
+      throw new TypeError("invalid field element: expected bigint, got " + typeof num5);
+    return _0n2 <= num5 && num5 < this.ORDER;
   }
-  is0(num4) {
-    return num4 === _0n2;
+  is0(num5) {
+    return num5 === _0n2;
   }
   // is valid and invertible
-  isValidNot0(num4) {
-    return !this.is0(num4) && this.isValid(num4);
+  isValidNot0(num5) {
+    return !this.is0(num5) && this.isValid(num5);
   }
-  isOdd(num4) {
-    return (num4 & _1n2) === _1n2;
+  isOdd(num5) {
+    return (num5 & _1n2) === _1n2;
   }
-  neg(num4) {
-    return mod(-num4, this.ORDER);
+  neg(num5) {
+    return mod(-num5, this.ORDER);
   }
   eql(lhs, rhs) {
     return lhs === rhs;
   }
-  sqr(num4) {
-    return mod(num4 * num4, this.ORDER);
+  sqr(num5) {
+    return mod(num5 * num5, this.ORDER);
   }
   add(lhs, rhs) {
     return mod(lhs + rhs, this.ORDER);
@@ -1137,15 +1137,15 @@ var _Field = class {
   mul(lhs, rhs) {
     return mod(lhs * rhs, this.ORDER);
   }
-  pow(num4, power) {
-    return pow(num4, power, this.ORDER);
+  pow(num5, power) {
+    return pow(num5, power, this.ORDER);
   }
   div(lhs, rhs) {
     return mod(lhs * invert(rhs, this.ORDER), this.ORDER);
   }
   // Same as above, but doesn't normalize
-  sqrN(num4) {
-    return num4 * num4;
+  sqrN(num5) {
+    return num5 * num5;
   }
   addN(lhs, rhs) {
     return lhs + rhs;
@@ -1156,17 +1156,17 @@ var _Field = class {
   mulN(lhs, rhs) {
     return lhs * rhs;
   }
-  inv(num4) {
-    return invert(num4, this.ORDER);
+  inv(num5) {
+    return invert(num5, this.ORDER);
   }
-  sqrt(num4) {
+  sqrt(num5) {
     let sqrt = FIELD_SQRT.get(this);
     if (!sqrt)
       FIELD_SQRT.set(this, sqrt = FpSqrt(this.ORDER));
-    return sqrt(this, num4);
+    return sqrt(this, num5);
   }
-  toBytes(num4) {
-    return this.isLE ? numberToBytesLE(num4, this.BYTES) : numberToBytesBE(num4, this.BYTES);
+  toBytes(num5) {
+    return this.isLE ? numberToBytesLE(num5, this.BYTES) : numberToBytesBE(num5, this.BYTES);
   }
   fromBytes(bytes, skipValidation = false) {
     abytes2(bytes);
@@ -1224,8 +1224,8 @@ function mapHashToField(key, fieldOrder, isLE2 = false) {
   const minLen = Math.max(getMinHashLength(fieldOrder), 16);
   if (len < minLen || len > 1024)
     throw new Error("expected " + minLen + "-1024 bytes of input, got " + len);
-  const num4 = isLE2 ? bytesToNumberLE(key) : bytesToNumberBE(key);
-  const reduced = mod(num4, fieldOrder - _1n2) + _1n2;
+  const num5 = isLE2 ? bytesToNumberLE(key) : bytesToNumberBE(key);
+  const reduced = mod(num5, fieldOrder - _1n2) + _1n2;
   return isLE2 ? numberToBytesLE(reduced, fieldLen) : numberToBytesBE(reduced, fieldLen);
 }
 
@@ -1765,12 +1765,12 @@ var _DER = {
   // - add zero byte if exists
   // - if next byte doesn't have a flag, leading zero is not allowed (minimal encoding)
   _int: {
-    encode(num4) {
+    encode(num5) {
       const { Err: E } = _DER;
-      abignumber(num4);
-      if (num4 < _0n4)
+      abignumber(num5);
+      if (num5 < _0n4)
         throw new E("integer: negative integers are not allowed");
-      let hex = numberToHexUnpadded(num4);
+      let hex = numberToHexUnpadded(num5);
       if (Number.parseInt(hex[0], 16) & 8)
         hex = "00" + hex;
       if (hex.length & 1)
@@ -1824,7 +1824,7 @@ var DER = /* @__PURE__ */ (() => {
 
 // node_modules/@noble/curves/abstract/weierstrass.js
 /*! noble-curves - MIT License (c) 2022 Paul Miller (paulmillr.com) */
-var divNearest = (num4, den) => (num4 + (num4 >= 0 ? den : -den) / _2n2) / den;
+var divNearest = (num5, den) => (num5 + (num5 >= 0 ? den : -den) / _2n2) / den;
 function _splitEndoScalar(k, basis, n) {
   aInRange("scalar", k, _0n5, n);
   const [[a1, b1], [a2, b2]] = basis;
@@ -2329,8 +2329,8 @@ function ecdh(Point, ecdhOpts = {}) {
   });
   function isValidSecretKey(secretKey) {
     try {
-      const num4 = Fn.fromBytes(secretKey);
-      return Fn.isValidNot0(num4);
+      const num5 = Fn.fromBytes(secretKey);
+      return Fn.isValidNot0(num5);
     } catch (error) {
       return false;
     }
@@ -2418,10 +2418,10 @@ function ecdsa(Point, hash, ecdsaOpts = {}) {
     const HALF = CURVE_ORDER >> _1n4;
     return number > HALF;
   }
-  function validateRS(title, num4) {
-    if (!Fn.isValidNot0(num4))
+  function validateRS(title, num5) {
+    if (!Fn.isValidNot0(num5))
       throw new Error(`invalid signature ${title}: out of range 1..Point.Fn.ORDER`);
-    return num4;
+    return num5;
   }
   function assertFieldSignIsSupported() {
     if (!Fp.isOdd)
@@ -2533,17 +2533,17 @@ function ecdsa(Point, hash, ecdsaOpts = {}) {
   const bits2int = opts.bits2int === void 0 ? function bits2int_def(bytes) {
     if (bytes.length > 8192)
       throw new Error("input is too large");
-    const num4 = bytesToNumberBE(bytes);
+    const num5 = bytesToNumberBE(bytes);
     const delta = bytes.length * 8 - fnBits;
-    return delta > 0 ? num4 >> BigInt(delta) : num4;
+    return delta > 0 ? num5 >> BigInt(delta) : num5;
   } : opts.bits2int;
   const bits2int_modN = opts.bits2int_modN === void 0 ? function bits2int_modN_def(bytes) {
     return Fn.create(bits2int(bytes));
   } : opts.bits2int_modN;
   const ORDER_MASK = bitMask(fnBits);
-  function int2octets(num4) {
-    aInRange("num < 2^" + fnBits, num4, _0n5, ORDER_MASK);
-    return Fn.toBytes(num4);
+  function int2octets(num5) {
+    aInRange("num < 2^" + fnBits, num5, _0n5, ORDER_MASK);
+    return Fn.toBytes(num5);
   }
   function validateMsgAndHash(message, prehash) {
     abytes2(message, void 0, "message");
@@ -3219,17 +3219,17 @@ function genBech32(encoding) {
     const sum = bechChecksum(lowered, words, ENCODING_CONST);
     return `${lowered}1${BECH_ALPHABET.encode(wordsToU8(words))}${sum}`;
   }
-  function decode(str, limit = 90) {
-    astr("bech32.decode input", str);
+  function decode(str2, limit = 90) {
+    astr("bech32.decode input", str2);
     if (limit !== false)
       anumber3(limit, "limit");
-    const slen = str.length;
+    const slen = str2.length;
     if (slen < 8 || limit !== false && slen > limit)
       throw new TypeError(`invalid string length ${slen}, expected (8..${limit})`);
-    const lowered = str.toLowerCase();
-    if (str !== lowered) {
-      if (!BECH_UPPERCASE_PRINTABLE.test(str)) {
-        assertBech32Printable("bech32.decode input", str);
+    const lowered = str2.toLowerCase();
+    if (str2 !== lowered) {
+      if (!BECH_UPPERCASE_PRINTABLE.test(str2)) {
+        assertBech32Printable("bech32.decode input", str2);
         throw new Error(`mixed-case string not allowed`);
       }
     }
@@ -3244,12 +3244,12 @@ function genBech32(encoding) {
     const words = u8ToNumArr(digits, digits.length - 6);
     const sum = bechChecksum(prefix, words, ENCODING_CONST);
     if (!data.endsWith(sum))
-      throw new Error(`Invalid checksum in ${str}`);
+      throw new Error(`Invalid checksum in ${str2}`);
     return { prefix, words };
   }
   const decodeUnsafe = unsafeWrapper(decode);
-  function decodeToBytes(str, limit = 90) {
-    const { prefix, words } = decode(str, limit);
+  function decodeToBytes(str2, limit = 90) {
+    const { prefix, words } = decode(str2, limit);
     return {
       prefix,
       words,
@@ -6940,7 +6940,7 @@ function copyBytes2(bytes) {
 }
 
 // node_modules/@noble/ciphers/_arx.js
-var encodeStr = (str) => Uint8Array.from(str.split(""), (c) => c.charCodeAt(0));
+var encodeStr = (str2) => Uint8Array.from(str2.split(""), (c) => c.charCodeAt(0));
 var sigma16_32 = /* @__PURE__ */ (() => swap32IfBE(u32(encodeStr("expand 16-byte k"))))();
 var sigma32_32 = /* @__PURE__ */ (() => swap32IfBE(u32(encodeStr("expand 32-byte k"))))();
 function rotl(a, b) {
@@ -7309,9 +7309,10 @@ function roomTopic(worldUrl, roomName) {
 ${u.origin}${u.pathname}
 ${roomName}`)));
 }
-function lobbyName(n) {
-  if (!Number.isInteger(n) || n < 1 || n > ROOM_LIMITS.lobbies) return null;
-  return n === 1 ? "lobby" : `lobby-${n}`;
+var OPEN_ROOM_NAME = /^[A-Za-z0-9_-]{1,44}$/;
+function lobbyName(n, base = "lobby") {
+  if (!Number.isInteger(n) || n < 1 || n > ROOM_LIMITS.lobbies || typeof base !== "string" || !OPEN_ROOM_NAME.test(base)) return null;
+  return n === 1 ? base : `${base}-${n}`;
 }
 function shouldInitiate(self, other) {
   return self < other;
@@ -11404,6 +11405,107 @@ function floorFar(from, to) {
   return Math.hypot(to.x - from.x, to.z - from.z);
 }
 
+// packages/core/src/performance.ts
+var PERFORMANCE_FORMAT = "nswp-performance/0.1";
+var PERFORMANCE_FORMAT_FIRST = "nswp-agents/performance/0.1";
+var PERFORMANCE_SECONDS_MOST = 4 * 3600;
+var num4 = (v) => typeof v === "number" && Number.isFinite(v);
+var str = (v) => typeof v === "string";
+var KNOWN = {
+  performance: ["format", "work", "seconds", "timeline", "parts"],
+  part: ["id", "label", "kind", "sound", "performers", "dynamics"],
+  performer: ["id", "notes", "syllables", "seed", "stem"],
+  syllable: ["text", "vowel", "start", "end", "wordEnd", "phraseEnd", "stress"]
+};
+function parsePerformance(input) {
+  const c = new Collector();
+  if (!isPlainObject(input)) {
+    c.error("performance_not_object", "", "A performance is a JSON object.");
+    return c.result(null);
+  }
+  const unknown = (o, known, path) => {
+    for (const k of Object.keys(o)) if (!known.includes(k)) c.warn("field_unknown", path ? `${path}.${k}` : k, `"${k}" is not a field of a performance this version knows; it is left as it is.`);
+  };
+  unknown(input, KNOWN.performance, "");
+  const format = input.format;
+  if (format === PERFORMANCE_FORMAT_FIRST) c.warn("format_first_name", "format", `"${PERFORMANCE_FORMAT_FIRST}" is this format's first name: say "${PERFORMANCE_FORMAT}".`);
+  else if (format !== PERFORMANCE_FORMAT) c.error("format_unknown", "format", `A performance says "format": "${PERFORMANCE_FORMAT}".`);
+  const seconds = input.seconds;
+  if (!num4(seconds) || seconds <= 0 || seconds > PERFORMANCE_SECONDS_MOST) c.error("seconds_invalid", "seconds", "Its length is a number of seconds, more than 0 and at most four hours.");
+  const w = isPlainObject(input.work) ? input.work : {};
+  const credits = Array.isArray(w.credits) ? w.credits.filter(isPlainObject).map((x) => ({ role: str(x.role) ? x.role : "", title: str(x.title) ? x.title : "", license: str(x.license) ? x.license : "" })) : [];
+  const work = { id: str(w.id) ? w.id : "", title: str(w.title) ? w.title : "", composer: str(w.composer) ? w.composer : "", credits };
+  const tl = isPlainObject(input.timeline) ? input.timeline : null;
+  const tempo = tl && Array.isArray(tl.tempo) ? tl.tempo.filter((x) => Array.isArray(x) && x.length === 3 && x.every(num4) && x[2] > 0) : [];
+  const barStarts = tl && Array.isArray(tl.barStarts) ? tl.barStarts.filter(num4) : [];
+  if (!tl || !num4(tl.beatsPerBar) || tl.beatsPerBar <= 0 || !tempo.length) c.error("timeline_invalid", "timeline", "A timeline gives beatsPerBar, its bars' starts, and at least one tempo: [beat, second, secondsPerBeat].");
+  const timeline = { beatsPerBar: tl && num4(tl.beatsPerBar) ? tl.beatsPerBar : 0, barStarts, tempo };
+  const partsIn = Array.isArray(input.parts) ? input.parts : [];
+  if (!partsIn.length) c.error("parts_missing", "parts", "A performance has at least one part.");
+  const ids = /* @__PURE__ */ new Set();
+  const parts2 = partsIn.map((p, i) => {
+    const pp = `parts.${i}`;
+    const o = isPlainObject(p) ? p : {};
+    unknown(o, KNOWN.part, pp);
+    if (!str(o.id) || !o.id) c.error("part_id_missing", `${pp}.id`, "Each part has an id.");
+    const kind = o.kind === "singer" || o.kind === "instrument" ? o.kind : null;
+    if (!kind) c.error("part_kind_invalid", `${pp}.kind`, `A part's kind is "singer" or "instrument".`);
+    const performers = (Array.isArray(o.performers) ? o.performers : []).map((f, j) => {
+      const fp = `${pp}.performers.${j}`;
+      const fo = isPlainObject(f) ? f : {};
+      unknown(fo, KNOWN.performer, fp);
+      const id2 = str(fo.id) ? fo.id : "";
+      if (ids.has(id2)) c.error("performer_id_duplicate", `${fp}.id`, `"${id2}" performs twice: each performer's id is its own in the work.`);
+      ids.add(id2);
+      const notes = [];
+      let last = -Infinity;
+      for (const [k, n] of (Array.isArray(fo.notes) ? fo.notes : []).entries()) {
+        const ok = Array.isArray(n) && n.length === 3 && num4(n[0]) && num4(n[1]) && num4(n[2]) && n[1] > 0 && Number.isInteger(n[2]) && n[2] >= 0 && n[2] <= 127 && n[0] >= last - 1e-6;
+        if (!ok) {
+          c.error("note_invalid", `${fp}.notes.${k}`, "A note is [start, length, pitch]: in order of start, a length more than 0, a pitch 0 to 127 (a singer's notes one after another).");
+          break;
+        }
+        notes.push([n[0], n[1], n[2]]);
+        last = kind === "singer" ? n[0] + n[1] : n[0];
+      }
+      const syllables = [];
+      const sylIn = Array.isArray(fo.syllables) ? fo.syllables : [];
+      if (kind === "instrument" && sylIn.length) c.error("instrument_syllables", `${fp}.syllables`, "An instrument sings no words: its syllables are empty.");
+      let sylLast = -Infinity;
+      for (const [k, s] of sylIn.entries()) {
+        const sp = `${fp}.syllables.${k}`;
+        const so = isPlainObject(s) ? s : {};
+        unknown(so, KNOWN.syllable, sp);
+        if (!str(so.text) || !str(so.vowel) || !num4(so.start) || !num4(so.end) || so.end < so.start || so.start < sylLast - 1e-6) {
+          c.error("syllable_invalid", sp, "A syllable has its text and vowel, and a start and an end in order, each after the last.");
+          break;
+        }
+        sylLast = so.start;
+        const stress = so.stress === void 0 ? void 0 : so.stress === 0 || so.stress === 1 || so.stress === 2 ? so.stress : (c.warn("stress_invalid", `${sp}.stress`, "A stress is 0, 1 or 2: read as none."), 0);
+        syllables.push({ text: so.text, vowel: so.vowel, start: so.start, end: so.end, wordEnd: so.wordEnd === true, phraseEnd: so.phraseEnd === true, ...stress !== void 0 ? { stress } : {} });
+      }
+      const seed = num4(fo.seed) ? fo.seed : void 0;
+      const stem = isPlainObject(fo.stem) && str(fo.stem.file) && str(fo.stem.sha256) ? { file: fo.stem.file, sha256: fo.stem.sha256 } : void 0;
+      return { id: id2, notes, syllables, ...seed !== void 0 ? { seed } : {}, ...stem ? { stem } : {} };
+    });
+    let dynamics;
+    if (o.dynamics !== void 0) {
+      dynamics = [];
+      let t = -Infinity;
+      for (const [k, d] of (Array.isArray(o.dynamics) ? o.dynamics : []).entries()) {
+        if (!Array.isArray(d) || d.length !== 2 || !num4(d[0]) || !num4(d[1]) || d[1] < 0 || d[1] > 1 || d[0] < t) {
+          c.warn("dynamics_invalid", `${pp}.dynamics.${k}`, "A dynamics point is [second, level], in order, the level 0 to 1: this one is dropped.");
+          continue;
+        }
+        t = d[0];
+        dynamics.push([d[0], d[1]]);
+      }
+    }
+    return { id: str(o.id) ? o.id : "", label: str(o.label) ? o.label : "", kind: kind ?? "singer", sound: str(o.sound) ? o.sound : "", performers, ...dynamics ? { dynamics } : {} };
+  });
+  return c.result({ format: PERFORMANCE_FORMAT, work, seconds: num4(seconds) ? seconds : 0, timeline, parts: parts2 });
+}
+
 // packages/core/src/index.ts
 var VERSION = "0.1.0";
 export {
@@ -11541,9 +11643,13 @@ export {
   NEVER_KINDS,
   NswpError,
   OFFERS,
+  OPEN_ROOM_NAME,
   ORDINARY_KINDS,
   OWNER_LIST_LIMITS,
   PASS_LIMITS,
+  PERFORMANCE_FORMAT,
+  PERFORMANCE_FORMAT_FIRST,
+  PERFORMANCE_SECONDS_MOST,
   PERF_TIERS,
   PERSON_SHAPE,
   PINNED_ITEMS_MOST,
@@ -11865,6 +11971,7 @@ export {
   parseLayoutEvent,
   parseListEvent,
   parseManifest,
+  parsePerformance,
   parsePortal,
   parseProofWord,
   parseRating,

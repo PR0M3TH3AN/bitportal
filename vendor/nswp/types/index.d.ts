@@ -57,4 +57,5 @@ export * from "./hands.js";
 export * from "./fresh.js";
 export * from "./meanings.js";
 export * from "./press.js";
+export * from "./performance.js";
 export declare const VERSION = "0.1.0";

@@ -260,14 +260,21 @@ export interface Presence {
     readonly session: RoomSession | null;
     /** Whether the visitor is in a headset now. */
     readonly presenting: boolean;
-    /** The private room's name, or null in a world's open room. */
+    /** The room's name where it was joined by one (a private room, or an open room by name), or null in a world's open room. */
     readonly roomName: string | null;
+    /**
+     * Whether the room is private: joined by a name that is its invitation (`#room=`), not the world's open room and not
+     * an open room by name (`join(name, { open: true })`). A private room doesn't travel through doors.
+     */
+    readonly roomPrivate: boolean;
     readonly micOn: boolean;
     /**
      * Join the room. Refused, with plain words in the error, where the world's rules would keep this visitor out of
      * it: a guest in a world whose rooms show only named people, or someone the world's owner keeps out.
      */
-    join(name: string | null): Promise<void>;
+    join(name: string | null, options?: {
+        open?: boolean;
+    }): Promise<void>;
     /** The world's rules for its rooms have changed (its gate read a newer list): the room here takes them at once. */
     rulesChanged(): void;
     leave(): void;

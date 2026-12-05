@@ -70,6 +70,11 @@ export interface XrInputOptions {
     /** May the visitor's head be at (x, z)? Walking stops where this says no. Left out, anywhere. */
     canStand?: (x: number, z: number) => boolean;
     /**
+     * Whether a thing thrown may fly on through (x, z) at height y: left out, where a visitor could stand. A page with
+     * solid things (solids.ts) says they are passed over above their height, as a ball goes over a bench.
+     */
+    canFlyThrough?: (x: number, z: number, y: number) => boolean;
+    /**
      * Step to where the controller in this slot points, exactly as a `select` on
      * the floor would. Called when a stick pushed forward is let go. Left out,
      * a stick doesn't step, and pointing and selecting still does.

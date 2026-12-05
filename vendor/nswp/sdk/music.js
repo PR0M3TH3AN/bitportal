@@ -553,30 +553,31 @@ function captionStrength(distance, near = 10, far = 24) {
   const x = 1 - (distance - near) / (far - near);
   return x * x * (3 - 2 * x);
 }
+var CAPTION_BOX = {
+  position: "fixed",
+  left: "50%",
+  bottom: "112px",
+  transform: "translateX(-50%)",
+  maxWidth: "min(86vw, 760px)",
+  padding: "10px 18px",
+  borderRadius: "12px",
+  background: "rgba(8, 12, 16, 0.62)",
+  color: "#f2f3f6",
+  font: "600 clamp(17px, 2.4vw, 26px)/1.35 system-ui, sans-serif",
+  textAlign: "center",
+  letterSpacing: "0.01em",
+  textShadow: "0 1px 2px rgba(0,0,0,0.6)",
+  pointerEvents: "none",
+  opacity: "0",
+  zIndex: "5"
+};
 var Captions = class {
   constructor(performer, parent = document.body, o = {}) {
     this.o = o;
     this.lines = captionLines(performer);
     this.box = document.createElement("div");
     this.box.setAttribute("aria-hidden", "true");
-    Object.assign(this.box.style, {
-      position: "fixed",
-      left: "50%",
-      bottom: "112px",
-      transform: "translateX(-50%)",
-      maxWidth: "min(86vw, 760px)",
-      padding: "10px 18px",
-      borderRadius: "12px",
-      background: "rgba(8, 12, 16, 0.62)",
-      color: "#f2f3f6",
-      font: "600 clamp(17px, 2.4vw, 26px)/1.35 system-ui, sans-serif",
-      textAlign: "center",
-      letterSpacing: "0.01em",
-      textShadow: "0 1px 2px rgba(0,0,0,0.6)",
-      pointerEvents: "none",
-      opacity: "0",
-      zIndex: "5"
-    });
+    Object.assign(this.box.style, CAPTION_BOX);
     this.said = document.createElement("div");
     this.said.setAttribute("aria-live", "polite");
     this.said.setAttribute("role", "status");
@@ -1443,10 +1444,197 @@ async function makeInstrumentParts(from, onPart) {
   }
   return bytes;
 }
+
+// packages/sdk/src/music-programme.ts
+var MUSIC_EVENTS = ["music.generating", "music.ready", "music.begun", "music.ended", "music.waiting", "music.interval", "music.finished"];
+var MUSIC_CALLS = ["music.next"];
+var HOST_LINES = { interval: "Thank you. We will be back in a moment.", waiting: "We will be back in a moment.", finished: "That is the end of our programme. Thank you for listening." };
+var ProgrammeRunner = class {
+  constructor(programme, o) {
+    this.programme = programme;
+    this.o = o;
+    this.entries = programme.works.map((id) => ({ id, ready: false, played: false }));
+  }
+  programme;
+  o;
+  entries;
+  listeners = [];
+  /** The work playing now, if any. */
+  playing = null;
+  /** Hear each event as it happens (a host does). Returns how to stop. */
+  listen(fn) {
+    this.listeners.push(fn);
+    return () => {
+      const i = this.listeners.indexOf(fn);
+      if (i >= 0) this.listeners.splice(i, 1);
+    };
+  }
+  /** Raise an event: to `happen`, then to each listener. */
+  raise(e) {
+    this.o.happen?.(e);
+    for (const fn of [...this.listeners]) fn(e);
+  }
+  /** A work's parts: the share made (0 to 1). At 1 it is ready. */
+  progress(work, share) {
+    const e = this.entries.find((x) => x.id === work);
+    if (!e || e.ready) return;
+    this.raise({ name: "music.generating", who: work, value: Math.round(share * 100) });
+    if (share >= 1) {
+      e.ready = true;
+      this.raise({ name: "music.ready", who: work });
+    }
+  }
+  /** The call `music.next`: begin the first work in order that is ready and not yet played. */
+  next() {
+    if (this.playing) return;
+    const e = this.entries.find((x) => x.ready && !x.played);
+    if (e) {
+      this.playing = e.id;
+      e.played = true;
+      this.o.begin(e.id);
+      this.raise({ name: "music.begun", who: e.id });
+      return;
+    }
+    if (this.entries.every((x) => x.played)) {
+      if (this.programme.loop && this.entries.length) {
+        for (const x of this.entries) x.played = false;
+        return this.next();
+      }
+      this.raise({ name: "music.finished" });
+      return;
+    }
+    this.raise({ name: "music.waiting" });
+  }
+  /** The playing work has ended. */
+  ended() {
+    if (!this.playing) return;
+    const who = this.playing;
+    this.playing = null;
+    this.raise({ name: "music.ended", who });
+  }
+  /** What each work is: for a programme board. */
+  get board() {
+    return this.entries.map((e) => ({ ...e, playing: e.id === this.playing }));
+  }
+};
+function hostProgramme(runner, o = {}) {
+  const lines = { ...HOST_LINES, ...runner.programme.lines, ...o.lines };
+  const interval = Math.max(0, o.intervalSec ?? runner.programme.interval ?? 8) * 1e3;
+  let waiting = false;
+  let timer = null;
+  let line = null;
+  let disposed = false;
+  const later = [];
+  const shown = hostLine();
+  const say = (text) => {
+    line = text;
+    shown.say(text);
+  };
+  const after = (ms, fn) => {
+    if (timer) clearTimeout(timer);
+    timer = setTimeout(() => {
+      timer = null;
+      if (!disposed) fn();
+    }, ms);
+  };
+  const stop = runner.listen((e) => {
+    if (disposed) return;
+    if (o.onEvent?.(e) === "mine") return;
+    switch (e.name) {
+      case "music.begun":
+        waiting = false;
+        say(null);
+        break;
+      case "music.ended": {
+        const words = (LINGER + 0.4) * 1e3;
+        const said = setTimeout(() => !disposed && !runner.playing && say(lines.interval), Math.min(words, interval));
+        later.push(said);
+        after(interval, () => runner.raise({ name: "music.interval" }));
+        break;
+      }
+      case "music.waiting":
+        waiting = true;
+        say(lines.waiting);
+        after(interval, () => runner.raise({ name: "music.interval" }));
+        break;
+      case "music.interval":
+        runner.next();
+        break;
+      case "music.ready":
+        if (waiting && !runner.playing) {
+          waiting = false;
+          if (timer) clearTimeout(timer);
+          timer = null;
+          runner.next();
+        }
+        break;
+      case "music.finished":
+        say(lines.finished);
+        break;
+    }
+  });
+  return {
+    begin() {
+      if (!disposed) runner.next();
+    },
+    get line() {
+      return line;
+    },
+    update(view) {
+      shown.update(view);
+    },
+    dispose() {
+      disposed = true;
+      if (timer) clearTimeout(timer);
+      for (const t of later) clearTimeout(t);
+      stop();
+      shown.dispose();
+    }
+  };
+}
+function hostLine() {
+  if (typeof document === "undefined") return { say() {
+  }, update() {
+  }, dispose() {
+  } };
+  const box = document.createElement("div");
+  box.setAttribute("role", "status");
+  box.setAttribute("aria-live", "polite");
+  Object.assign(box.style, CAPTION_BOX, { transition: "opacity 0.4s linear", visibility: "hidden" });
+  document.body.append(box);
+  let text = null;
+  let xr = false;
+  const scene = new InSceneCaption(() => ({
+    strength: text ? 1 : 0,
+    now: text ? { line: { words: [], start: 0, end: 0 }, words: text.split(" ").map((w) => ({ text: w, state: "sung", through: 1 })) } : null
+  }));
+  const show = () => {
+    const on = !!text && !xr;
+    box.style.opacity = on ? "1" : "0";
+    box.style.visibility = on ? "visible" : "hidden";
+  };
+  return {
+    say(t) {
+      text = t;
+      if (t) box.textContent = t;
+      show();
+    },
+    update(view) {
+      xr = !!view;
+      scene.into(view ? view.root : null);
+      show();
+    },
+    dispose() {
+      box.remove();
+      scene.dispose();
+    }
+  };
+}
 export {
   ACOUSTICS,
   AT_HEARD_TO,
   BREATH_S,
+  CAPTION_BOX,
   CHAT_LENGTH,
   CHAT_MOST,
   CHAT_TURN,
@@ -1454,6 +1642,7 @@ export {
   Captions,
   Choir,
   FORMANT_SCALE,
+  HOST_LINES,
   INSTRUMENTS,
   IN_SCENE,
   InSceneCaption,
@@ -1463,9 +1652,12 @@ export {
   LIFT_MOST,
   LINGER,
   LONG_REST,
+  MUSIC_CALLS,
+  MUSIC_EVENTS,
   NEAR,
   NOD_MOST,
   PCM_RATE,
+  ProgrammeRunner,
   SATB_LAYOUT,
   SINGING_WAYS,
   SWAY_MOST,
@@ -1491,6 +1683,7 @@ export {
   gesture,
   handsFor,
   hash01,
+  hostProgramme,
   idleHandsAt,
   idlePose,
   idleTemper,

@@ -2521,6 +2521,8 @@ var RoomSession = class {
   world;
   /** Which lobby this is, where it is the world's default room ("lobby" is 1); null for a room by name. */
   lobby = null;
+  /** The name its lobbies are counted from: "lobby", or an open room's own name. */
+  base = "lobby";
   /** Whose hello this visitor has heard in this lobby: a "full" is taken only from one of them. */
   heardHello = /* @__PURE__ */ new Set();
   /** Who said "full" before their hello was heard: taken if their hello comes while it still may be. */
@@ -2613,8 +2615,9 @@ var RoomSession = class {
       }
     }
     this.name = (opts.name ?? "lobby").slice(0, ROOM_LIMITS.maxNameChars);
+    this.base = this.name;
     this.world = world;
-    this.lobby = this.name === "lobby" ? 1 : null;
+    this.lobby = this.name === "lobby" || opts.open === true && lobbyName(1, this.name) !== null ? 1 : null;
     this.topic = roomTopic(world, this.name);
     this.relays = opts.relays ?? [...ROOM_RELAYS];
     this.maxMembers = opts.maxMembers ?? ROOM_LIMITS.defaultMaxMembers;
@@ -3634,7 +3637,7 @@ var RoomSession = class {
    * just joining it. The sockets stay open; only what they listen for changes.
    */
   moveOn(n) {
-    const name = lobbyName(n);
+    const name = lobbyName(n, this.base);
     if (!name || this.closed) return;
     for (const pubkey of [...this.peers.keys()]) {
       try {

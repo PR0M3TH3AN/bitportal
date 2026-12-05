@@ -1,4 +1,6 @@
 import {
+  BODY_RADIUS,
+  FOOTPRINT_MOST,
   GROUND,
   MeshBuilder,
   OFFER_COLUMN_X,
@@ -6,6 +8,7 @@ import {
   OFFER_TILES_KEPT,
   PORTAL_HEIGHT,
   PORTAL_WIDTH,
+  SEAT_PLACE,
   addArchFrame,
   addBench,
   addCrystal,
@@ -22,20 +25,27 @@ import {
   addWall,
   archFrameGeometry,
   bandProfile,
+  cleanFootprint,
+  cleanSeat,
   createAlloy,
   createDoorOffers,
   createEnvironment,
   createHalo,
   createHome,
   createPortalGate,
+  createSeats,
+  createSolids,
   doorOfferPlaces,
+  inFrame,
   loopFrames,
   metalTone,
   mouldingPaint,
   mouldingProfile,
   offerTilesInfo,
+  onFootprint,
+  seatPlaces,
   wireFrameGeometry
-} from "./shared-A7DYJ4FP.js";
+} from "./shared-MCIFDSBW.js";
 import "./shared-DVNNQBID.js";
 import {
   OFFER_ICONS
@@ -45,7 +55,7 @@ import "./shared-XSLH7SJP.js";
 import "./shared-LJPAB4IM.js";
 import "./shared-YNAKFNAD.js";
 import "./shared-R4YISZFQ.js";
-import "./shared-VRBL6III.js";
+import "./shared-6FLIFJF6.js";
 import "./shared-FWDTZDOX.js";
 import "./shared-W7K55XR5.js";
 import "./shared-BH2M6AY3.js";
@@ -53,6 +63,8 @@ import "./shared-4X5F2LRB.js";
 import "./shared-PBH36EA7.js";
 import "./shared-QLSLERQ3.js";
 export {
+  BODY_RADIUS,
+  FOOTPRINT_MOST,
   GROUND,
   MeshBuilder,
   OFFER_COLUMN_X,
@@ -61,6 +73,7 @@ export {
   OFFER_TILES_KEPT,
   PORTAL_HEIGHT,
   PORTAL_WIDTH,
+  SEAT_PLACE,
   addArchFrame,
   addBench,
   addCrystal,
@@ -77,17 +90,24 @@ export {
   addWall,
   archFrameGeometry,
   bandProfile,
+  cleanFootprint,
+  cleanSeat,
   createAlloy,
   createDoorOffers,
   createEnvironment,
   createHalo,
   createHome,
   createPortalGate,
+  createSeats,
+  createSolids,
   doorOfferPlaces,
+  inFrame,
   loopFrames,
   metalTone,
   mouldingPaint,
   mouldingProfile,
   offerTilesInfo,
+  onFootprint,
+  seatPlaces,
   wireFrameGeometry
 };

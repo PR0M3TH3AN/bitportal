@@ -64,6 +64,12 @@ export declare class MeshBuilder {
     at(position?: V3, degrees?: number, scale?: number): this;
     /** Place everything added from now on by any matrix: for a piece that leans or lies on its side. */
     place(matrix: THREE.Matrix4): this;
+    /** Where a point given in the frame now placed (`at`, `place`) is, in this builder's own coordinates. */
+    placedAt(local: V3): V3;
+    /** Which way the frame now placed faces, in degrees round the vertical: 0 toward +z, 90 toward +x. */
+    placedFacing(): number;
+    /** How much the frame now placed is scaled (`at`'s `scale`): a piece's size in metres is its own times this. */
+    placedScale(): number;
     /** A flat four-sided face. Pass `out`, roughly which way it faces, and the corners may be given in either order. */
     quad(a: V3, b: V3, c: V3, d: V3, paint?: Paint, out?: V3): void;
     tri(a: V3, b: V3, c: V3, paint?: Paint, out?: V3): void;

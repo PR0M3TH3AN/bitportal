@@ -113,7 +113,7 @@ import {
   setOwnHostsOnly,
   showsItems,
   tellRefused
-} from "./shared-VRBL6III.js";
+} from "./shared-6FLIFJF6.js";
 import {
   askOwn,
   askWell,
@@ -289,6 +289,22 @@ var MeshBuilder = class {
     this.matrix.copy(matrix);
     this.rotation.setFromMatrix4(this.matrix);
     return this;
+  }
+  /** Where a point given in the frame now placed (`at`, `place`) is, in this builder's own coordinates. */
+  placedAt(local2) {
+    const v = new THREE2.Vector3(...local2).applyMatrix4(this.matrix);
+    return [v.x, v.y, v.z];
+  }
+  /** Which way the frame now placed faces, in degrees round the vertical: 0 toward +z, 90 toward +x. */
+  placedFacing() {
+    const e = this.matrix.elements;
+    const deg = Math.atan2(e[8], e[10]) * 180 / Math.PI;
+    return Math.round((deg % 360 + 360) % 360 * 1e3) / 1e3;
+  }
+  /** How much the frame now placed is scaled (`at`'s `scale`): a piece's size in metres is its own times this. */
+  placedScale() {
+    const e = this.matrix.elements;
+    return Math.hypot(e[0], e[1], e[2]);
   }
   /** A flat four-sided face. Pass `out`, roughly which way it faces, and the corners may be given in either order. */
   quad(a, b, c, d, paint = {}, out) {
@@ -522,6 +538,12 @@ function mouldingPaint(side) {
   if (side === 0 || side === 6 || side === 8 || side === 14) return { shade: 1.35 };
   return side === 15 ? { shade: 0.8 } : {};
 }
+function footprintOf(b, x, z, w, d, height) {
+  const [px, , pz] = b.placedAt([x, 0, z]);
+  const k = b.placedScale();
+  const r = (n) => Math.round(n * 1e3) / 1e3;
+  return { at: [r(px), r(pz)], w: r(w * k), d: r(d * k), facing: b.placedFacing(), height: r(height * k) };
+}
 function addArchFrame(b) {
   const hw = 0.09;
   const hd = 0.11;
@@ -580,6 +602,7 @@ function addPlinth(b) {
   b.box([0.54, 0.76, 0.54], [0, 0.46, 0], { bevel: 0.02, panel: { margin: 0.07, depth: 0.02 } });
   b.box([0.46, 0.04, 0.46], [0, 0.86, 0], { glow: 0.85 });
   b.box([0.66, 0.1, 0.66], [0, 0.95, 0], { bevel: 0.03, shade: 1.2 });
+  return { footprint: footprintOf(b, 0, 0, 0.7, 0.7, 1) };
 }
 function addBench(b, soft) {
   b.box([1.4, 0.07, 0.46], [0, 0.45, 0], { bevel: 0.02, color: soft });
@@ -592,6 +615,10 @@ function addBench(b, soft) {
     b.box([0.06, 0.04, 0.46], [x, 0.02, 0], { bevel: 0.01, shade: 1.2 });
     b.box([0.05, 0.035, 0.36], [x, 0.4, 0], { bevel: 8e-3 });
   }
+  const [sx, sy, sz] = b.placedAt([0, 0.485, 0.03]);
+  const k = b.placedScale();
+  const r = (n) => Math.round(n * 1e3) / 1e3;
+  return { footprint: footprintOf(b, 0, -0.01, 1.4, 0.48, 0.9), seat: { at: [r(sx), r(sy), r(sz)], facing: b.placedFacing(), height: r(0.485 * k), w: r(1.4 * k) } };
 }
 function addTable(b, soft) {
   b.box([1.2, 0.05, 0.7], [0, 0.725, 0], { bevel: 0.018, color: soft });
@@ -604,6 +631,7 @@ function addTable(b, soft) {
   b.box([1.06, 0.07, 0.56], [0, 0.665, 0], { bevel: 0.012, shade: 0.8 });
   for (const [lx, lz] of [[-0.5, -0.24], [0.5, -0.24], [-0.5, 0.24], [0.5, 0.24]])
     b.lathe([[0.022, 0], [0.03, 0.04], [0.04, 0.63]], [lx, 0, lz], 4, () => ({ shade: 1.1 }), { turn: Math.PI / 4 });
+  return { footprint: footprintOf(b, 0, 0, 1.2, 0.7, 0.75) };
 }
 function addLamp(b) {
   b.lathe([[0.21, 0], [0.21, 0.03], [0.1, 0.07], [0.035, 0.11]], [0, 0, 0], 8, (row) => ({ shade: row === 1 ? 1.3 : 1 }));
@@ -615,6 +643,7 @@ function addLamp(b) {
   }
   b.lathe([[1e-3, 1.5], [0.085, 1.64], [1e-3, 1.78]], [0, 0, 0], 4, () => ({ glow: 1 }), { turn: Math.PI / 4 });
   b.lathe([[0.16, 1.79], [0.16, 1.82], [0.06, 1.88], [1e-3, 1.9]], [0, 0, 0], 8, () => ({ shade: 1.2 }));
+  return { footprint: footprintOf(b, 0, 0, 0.42, 0.42, 1.9) };
 }
 function addPlant(b, soft, seed = 1) {
   b.lathe([[0.17, 0], [0.25, 0.32], [0.27, 0.34], [0.27, 0.37], [0.22, 0.37]], [0, 0, 0], 4, (row) => ({ shade: row >= 2 ? 1.3 : 1 }), { turn: Math.PI / 4 });
@@ -646,6 +675,7 @@ function addPlant(b, soft, seed = 1) {
     b.tri(l, tip, keel, { color: soft, shade: 0.7 }, down);
     b.tri(keel, tip, r, { color: soft, shade: 0.6 }, down);
   }
+  return { footprint: footprintOf(b, 0, 0, 0.54, 0.54, 1) };
 }
 function addPictureFrame(b, w, h) {
   const bar = 0.07;
@@ -9073,6 +9103,7 @@ function createPresence(d) {
   const goneFns = /* @__PURE__ */ new Set();
   let quitting = false;
   let roomName = null;
+  let roomOpen = false;
   let sendTimer;
   let micTrack = null;
   let offsetApplied = false;
@@ -9905,9 +9936,10 @@ function createPresence(d) {
     pendingStreams.clear();
     changed();
   };
-  const join = async (name) => {
+  const join = async (name, options = {}) => {
     leave2();
     roomName = name;
+    roomOpen = !!name && options.open === true;
     void listener.context.resume();
     if (listener.context.state !== "running") {
       const wake = () => {
@@ -9933,7 +9965,7 @@ function createPresence(d) {
     if (asGuest && rules.takesGuests === false) throw new Error("this world doesn't take guests. Secure your account to come in.");
     const avatar = identity ? await (typeof d.avatar === "function" ? d.avatar() : d.avatar !== void 0 ? d.avatar : drawsModels() ? ownLookNote() : null) : null;
     if (identity?.device) void devicesOut().ask(whose);
-    const s = await room.join({ devicesOut: devicesOut(), ...name ? { name } : {}, ...look ? { look } : {}, ...identity ? { identity } : {}, ...avatar ? { avatar } : {}, blocked: blockedKeys(), ownerBlocked: rules.blocked, namedOnly: rules.namedOnly, invited: invitedOnly, ...rules.takesGuests === false ? { takesGuests: false } : {} });
+    const s = await room.join({ devicesOut: devicesOut(), ...name ? { name } : {}, ...roomOpen ? { open: true } : {}, ...look ? { look } : {}, ...identity ? { identity } : {}, ...avatar ? { avatar } : {}, blocked: blockedKeys(), ownerBlocked: rules.blocked, namedOnly: rules.namedOnly, invited: invitedOnly, ...rules.takesGuests === false ? { takesGuests: false } : {} });
     session = s;
     if (!offsetApplied) {
       offsetApplied = true;
@@ -10072,6 +10104,9 @@ function createPresence(d) {
     },
     get roomName() {
       return roomName;
+    },
+    get roomPrivate() {
+      return !!roomName && !roomOpen;
     },
     get micOn() {
       return !!micTrack;
@@ -11036,6 +11071,10 @@ function addMessagingControls(controls, opts) {
 }
 
 // packages/sdk/src/room-controls.ts
+function openLobbyOf(sessionName, base) {
+  const m = sessionName.match(/^(.*)-(\d+)$/);
+  return m && m[1] === (base ?? "lobby") ? m[2] : null;
+}
 function roomNameFromHash(hash) {
   for (const part of hash.replace(/^#/, "").split("&")) {
     if (part.startsWith("room=")) {
@@ -11079,7 +11118,8 @@ function addRoomControls(controls, presence, opts = {}) {
     const who = lost && s.status !== "no-relays" ? `${reached}, and ${lost === 1 ? "1 person" : `${lost} people`} couldn't be reached` : reached;
     const thin = thinRelays && s.status !== "no-relays" && s.relays.length >= 2 && s.relayCount < 2 ? ` ${relaysWords(s)}` : "";
     const as = s.self.guest ? "" : ` You are here as ${s.self.name}.`;
-    return `${presence.roomName ? "Private room" : s.name.startsWith("lobby-") ? `Open room, ${s.name.replace(/^lobby-/, "Lobby ")}` : "Open room"}: ${who}.${thin}${as}${presence.micOn ? " Your microphone is on." : ""}${presence.musicOn ? ` Your music is offered to people near you: ${presence.musicListeners === 0 ? "nobody is hearing it" : presence.musicListeners === 1 ? "1 person is hearing it" : `${presence.musicListeners} people are hearing it`}.` : ""}${presence.screenOn ? ` You are sharing your screen: ${presence.screenViewers === 0 ? "nobody is watching" : presence.screenViewers === 1 ? "1 person is watching" : `${presence.screenViewers} people are watching`}.` : ""}`;
+    const lobby = presence.roomPrivate ? null : openLobbyOf(s.name, presence.roomName);
+    return `${presence.roomPrivate ? "Private room" : lobby ? `Open room, Lobby ${lobby}` : "Open room"}: ${who}.${thin}${as}${presence.micOn ? " Your microphone is on." : ""}${presence.musicOn ? ` Your music is offered to people near you: ${presence.musicListeners === 0 ? "nobody is hearing it" : presence.musicListeners === 1 ? "1 person is hearing it" : `${presence.musicListeners} people are hearing it`}.` : ""}${presence.screenOn ? ` You are sharing your screen: ${presence.screenViewers === 0 ? "nobody is watching" : presence.screenViewers === 1 ? "1 person is watching" : `${presence.screenViewers} people are watching`}.` : ""}`;
   };
   const askSigner = askWorldSigner(controls, { presenting: () => !!opts.presenting?.() });
   const signedInHere = () => signerNamed() && worldSigner().state === "unlocked" ? worldSigner().pubkey : null;
@@ -11185,7 +11225,7 @@ function addRoomControls(controls, presence, opts = {}) {
   const refresh = () => {
     const s = presence.session;
     opts.onState?.(
-      s ? { name: s.name, private: !!presence.roomName, status: s.status, self: s.self.pubkey, members: s.members.map((m) => m.pubkey), relays: s.relayCount, mic: presence.micOn, screen: presence.screenOn, music: presence.musicOn, musicListeners: presence.musicListeners, sharing: s.members.filter((m) => m.sharing).map((m) => m.pubkey), watching: [...watching.keys()] } : null
+      s ? { name: s.name, private: presence.roomPrivate, status: s.status, self: s.self.pubkey, members: s.members.map((m) => m.pubkey), relays: s.relayCount, mic: presence.micOn, screen: presence.screenOn, music: presence.musicOn, musicListeners: presence.musicListeners, sharing: s.members.filter((m) => m.sharing).map((m) => m.pubkey), watching: [...watching.keys()] } : null
     );
     controls.addSection({ id: "room", label: "Room", icon: "room", note: status });
     tendChat();
@@ -11541,7 +11581,7 @@ function addRoomControls(controls, presence, opts = {}) {
         if (how === "said" && s.members.length === 0) controls.chat.add({ note: true, text: "Nobody else is in the room yet, so nobody read that." });
         return null;
       },
-      { title: presence.roomName ? "Private room chat" : "Room chat" }
+      { title: presence.roomPrivate ? "Private room chat" : "Room chat" }
     );
     chatStops.push(
       s.on("said", (m, line) => {
@@ -11662,10 +11702,11 @@ function addRoomControls(controls, presence, opts = {}) {
     turning = busy = true;
     const mic = presence.micOn;
     const name = presence.roomName;
+    const open = !!name && !presence.roomPrivate;
     for (const key of [...watching.keys()]) stopWatching(key);
     presence.leave();
     try {
-      await presence.join(name);
+      await presence.join(name, open ? { open } : {});
       if (mic) await microphone();
       tell(presence.session?.self.guest ? "The room sees a guest now." : `The room sees you as ${presence.session?.self.name} now.`);
     } catch {
@@ -11874,10 +11915,10 @@ function addRoomControls(controls, presence, opts = {}) {
       id: "room-invite",
       section: "room",
       icon: "link",
-      label: () => presence.roomName ? "Copy invite link" : "Make a private room",
+      label: () => presence.roomPrivate ? "Copy invite link" : "Make a private room",
       hidden: () => !presence.session,
       act: async () => {
-        if (!presence.roomName) {
+        if (!presence.roomPrivate) {
           const bytes = crypto.getRandomValues(new Uint8Array(9));
           const code = btoa(String.fromCharCode(...bytes)).replace(/\+/g, "-").replace(/\//g, "_");
           history.replaceState(history.state, "", `${location.pathname}${location.search}#room=${code}`);
@@ -11935,7 +11976,9 @@ function addRoomControls(controls, presence, opts = {}) {
     refresh,
     following,
     messaging,
-    travelling: () => ({ joined: !!presence.session && !presence.roomName, mic: !!presence.session && !presence.roomName && presence.micOn, blocked: presence.newlyBlocked() })
+    // An open room travels as the world's does (Cyberspace's, by name, included): the next place's open room. A private
+    // room doesn't: its people are not the next place's.
+    travelling: () => ({ joined: !!presence.session && !presence.roomPrivate, mic: !!presence.session && !presence.roomPrivate && presence.micOn, blocked: presence.newlyBlocked() })
   };
 }
 function carriedOver(arrived, kept3) {
@@ -14045,7 +14088,7 @@ function createXrInput(opts) {
         const at = f.object.position;
         const nextX = at.x + f.velocity.x * dt;
         const nextZ = at.z + f.velocity.z * dt;
-        if (!canStand(nextX, nextZ)) f.velocity.x = f.velocity.z = 0;
+        if (opts.canFlyThrough ? !opts.canFlyThrough(nextX, nextZ, at.y) : !canStand(nextX, nextZ)) f.velocity.x = f.velocity.z = 0;
         at.x += f.velocity.x * dt;
         at.y += f.velocity.y * dt;
         at.z += f.velocity.z * dt;
@@ -17665,6 +17708,90 @@ ${shown.find((o) => o.id === next).words}` : "";
   return api;
 }
 
+// packages/sdk/src/solids.ts
+var BODY_RADIUS = 0.2;
+var SEAT_PLACE = 0.6;
+var FOOTPRINT_MOST = 50;
+var finite2 = (n) => typeof n === "number" && Number.isFinite(n);
+function cleanFootprint(input) {
+  if (!input || typeof input !== "object") return null;
+  const f = input;
+  if (!Array.isArray(f.at) || f.at.length !== 2 || !f.at.every(finite2)) return null;
+  if (!finite2(f.w) || !finite2(f.d) || f.w < 0.05 || f.d < 0.05 || f.w > FOOTPRINT_MOST || f.d > FOOTPRINT_MOST) return null;
+  const facing2 = finite2(f.facing) ? (f.facing % 360 + 360) % 360 : 0;
+  const height = finite2(f.height) && f.height > 0 ? Math.min(f.height, 100) : void 0;
+  return { at: [f.at[0], f.at[1]], w: f.w, d: f.d, facing: facing2, ...height !== void 0 ? { height } : {} };
+}
+function cleanSeat(input) {
+  if (!input || typeof input !== "object") return null;
+  const s = input;
+  if (!Array.isArray(s.at) || s.at.length !== 3 || !s.at.every(finite2)) return null;
+  if (!finite2(s.height) || s.height < 0.1 || s.height > 1.5) return null;
+  const facing2 = finite2(s.facing) ? (s.facing % 360 + 360) % 360 : 0;
+  const w = finite2(s.w) && s.w > 0 && s.w <= FOOTPRINT_MOST ? s.w : void 0;
+  const places = finite2(s.places) && Number.isInteger(s.places) && s.places >= 1 && s.places <= 20 ? s.places : void 0;
+  return { at: [s.at[0], s.at[1], s.at[2]], facing: facing2, height: s.height, ...w !== void 0 ? { w } : {}, ...places !== void 0 ? { places } : {} };
+}
+function inFrame(f, x, z) {
+  const a = f.facing * Math.PI / 180;
+  const dx = x - f.at[0];
+  const dz = z - f.at[1];
+  return { x: dx * Math.cos(a) - dz * Math.sin(a), z: dx * Math.sin(a) + dz * Math.cos(a) };
+}
+function onFootprint(f, x, z, pad = 0) {
+  const p = inFrame(f, x, z);
+  return Math.abs(p.x) <= f.w / 2 + pad && Math.abs(p.z) <= f.d / 2 + pad;
+}
+function seatPlaces(s) {
+  const n = s.places ?? Math.max(1, Math.floor((s.w ?? 0) / SEAT_PLACE));
+  const a = s.facing * Math.PI / 180;
+  const w = s.w ?? 0;
+  return Array.from({ length: n }, (_, i) => {
+    const across = n === 1 ? 0 : -w / 2 + w * (i + 0.5) / n;
+    return { at: [s.at[0] + across * Math.cos(a), s.at[1], s.at[2] - across * Math.sin(a)], facing: s.facing };
+  });
+}
+function createSolids() {
+  const things = [];
+  return {
+    add(footprint) {
+      const f = cleanFootprint(footprint);
+      if (!f) return () => {
+      };
+      things.push(f);
+      return () => {
+        const i = things.indexOf(f);
+        if (i >= 0) things.splice(i, 1);
+      };
+    },
+    blocks(x, z, o = {}) {
+      const pad = o.pad ?? BODY_RADIUS;
+      return things.some((f) => (o.y === void 0 || f.height === void 0 || o.y < f.height) && onFootprint(f, x, z, pad));
+    },
+    get list() {
+      return things;
+    }
+  };
+}
+function createSeats() {
+  const seats = [];
+  return {
+    add(seat) {
+      const s = cleanSeat(seat);
+      if (!s) return () => {
+      };
+      seats.push(s);
+      return () => {
+        const i = seats.indexOf(s);
+        if (i >= 0) seats.splice(i, 1);
+      };
+    },
+    get list() {
+      return seats;
+    }
+  };
+}
+
 // packages/sdk/src/home.ts
 function addressLine(dest, category) {
   const kind = categoryWords(category);
@@ -18207,6 +18334,16 @@ export {
   OFFER_TILES_KEPT,
   offerTilesInfo,
   createDoorOffers,
+  BODY_RADIUS,
+  SEAT_PLACE,
+  FOOTPRINT_MOST,
+  cleanFootprint,
+  cleanSeat,
+  inFrame,
+  onFootprint,
+  seatPlaces,
+  createSolids,
+  createSeats,
   archFrameGeometry,
   wireFrameGeometry,
   createPortalGate,
