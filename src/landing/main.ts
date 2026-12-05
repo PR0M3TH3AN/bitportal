@@ -1,22 +1,25 @@
 /**
- * BitPortal's front page: the way in, and a few words. Its one job is to get
- * someone into the room (NSWP `docs/backlog/landing-01-refresh.md`; the
- * owner, 2026-11-21: "It should be inviting and try to get the user into the
- * game/vr experience first" and "keeping users on the landing is not
- * necessary"). Every door as a list, Settings and the rest are at `/doors/`.
+ * BitPortal's front page: the way in, and a few words. Its one job is to get someone into Cyberspace (the owner,
+ * 2026-12-04: "the portal.bitblocks.network landing needs an update to show that it links to the new cyberspace
+ * default entry for worlds and what that is", and "lets update the site to focus on this as the selling point entry
+ * into BitPortal"; before that, landing-01: "keeping users on the landing is not necessary"). Every door as a list,
+ * Settings and the rest are at `/doors/`.
  *
- * It contacts no relay and no world: it draws the room with nobody's doors in
- * it, and says who is signed in from this browser's own note.
+ * It contacts no relay and no world. Its picture is Cyberspace as it is (scripts/capture-landing.mjs): a still, and a
+ * short loop added only where motion isn't turned down and data isn't being saved. It says who is signed in from this
+ * browser's own note.
  */
-import { attachJumpList } from "../shared/jump.js";
 import { prototypeNotice } from "../shared/notice.js";
-import { loadSettings } from "../shared/settings.js";
 import { detectTier } from "../shared/device.js";
-import { knownSignedIn } from "../shared/session.js";
-import { label, profileOf } from "../shared/profiles.js";
+// Only what the first picture of the page needs is loaded with it: the rest (your doors, who is signed in) once it is
+// up, from ./later.ts. On a phone that is most of the page's weight.
+import { SHELL_PATH, shellWanted } from "../shared/shell-way.js";
 import { oldLinkTarget } from "./forward.js";
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
+
+/** Cyberspace, in the page that keeps the screen, filling it at the visitor's first press there. */
+export const ENTER_CYBERSPACE = `${SHELL_PATH}#to=${encodeURIComponent("/walk/cyberspace/")}&fill=1`;
 
 // A link someone kept to the lobby, when it was here: the same thing, where it is now.
 const onward = oldLinkTarget(location.search, location.hash);
@@ -25,22 +28,49 @@ else start();
 
 function start(): void {
   prototypeNotice({ large: detectTier(navigator.userAgent, undefined) === "standalone" });
-  attachJumpList($<HTMLButtonElement>("jump-button"), { relays: () => loadSettings().relays, from: "list" });
-  // Someone signed in is named, from this browser's own note of it, by the name they chose: never a string of hex.
-  const who = knownSignedIn();
-  if (who) $("account-link").textContent = profileOf(who.pubkey)?.name || who.name || label(who.pubkey);
-  void startRoom();
+  // Into Cyberspace straight in the page that keeps the screen. Where the plain way is wanted, the link as written.
+  const enter = $<HTMLAnchorElement>("walk-in");
+  if (shellWanted()) enter.href = ENTER_CYBERSPACE;
+  addLoop();
+  // Once the page has loaded and is idle; or at once, should "Your doors" be pressed before then, which then opens.
+  const jump = $<HTMLButtonElement>("jump-button");
+  let asked = false;
+  const rest = (pressed: boolean): void => {
+    if (asked) return;
+    asked = true;
+    void import("./later.js").then(({ later }) => {
+      later(jump, $("account-link"));
+      if (pressed) jump.click();
+    });
+  };
+  jump.addEventListener("click", () => rest(true), { once: true });
+  addEventListener(
+    "load",
+    () => {
+      const w = window as Window & { requestIdleCallback?: (fn: () => void, o?: { timeout: number }) => number };
+      if (typeof w.requestIdleCallback === "function") w.requestIdleCallback(() => rest(false), { timeout: 2500 });
+      else setTimeout(() => rest(false), 1200);
+    },
+    { once: true },
+  );
 }
 
-/** The room behind the words, with nobody's doors in it: the way in is the button. */
-async function startRoom(): Promise<void> {
-  if ((navigator as Navigator & { connection?: { saveData?: boolean } }).connection?.saveData) return;
-  const stage = $("hero-stage");
-  try {
-    const { mountHero } = await import("../lobby/hero.js");
-    const room = mountHero(stage, { accent: "#3df2a0", entries: () => [], chosen: () => false, onPoint: () => {}, onOpen: () => {} });
-    if (room) stage.classList.add("live");
-  } catch {
-    /* the drawn grid stays */
-  }
+/** The loop over the still, where it is welcome: not with motion turned down, not while saving data. */
+function addLoop(): void {
+  const saving = (navigator as Navigator & { connection?: { saveData?: boolean } }).connection?.saveData === true;
+  if (saving || matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+  const video = document.createElement("video");
+  Object.assign(video, { muted: true, loop: true, autoplay: true, playsInline: true, preload: "auto" });
+  video.className = "hero-loop";
+  video.setAttribute("aria-hidden", "true");
+  video.poster = "/landing/cyberspace.webp";
+  video.src = "/landing/cyberspace.mp4";
+  // Shown once it plays; the still stays under it until then, and if it never does.
+  video.addEventListener("playing", () => video.classList.add("on"), { once: true });
+  $("hero-stage").append(video);
+  void video.play().catch(() => video.remove());
+  // Turned down while here: back to the still.
+  matchMedia("(prefers-reduced-motion: reduce)").addEventListener("change", (e) => {
+    if (e.matches) video.remove();
+  });
 }

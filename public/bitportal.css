@@ -578,6 +578,16 @@ input[type="url"], #f-id { font-family: var(--mono); font-size: 0.95rem; }
 body.landing .hero { min-height: min(88vh, 860px); }
 body.landing .hero-actions .button.primary { min-height: 60px; padding-inline: 40px; font-size: 1.15rem; }
 body.landing .readout a { color: var(--bitportal-accent); }
+/* The front page's picture of Cyberspace: the still, and the loop over it once it plays (src/landing/main.ts). */
+body.landing .hero-shot, body.landing .hero-loop { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; display: block; }
+body.landing .hero-loop { opacity: 0; transition: opacity 0.6s ease; }
+body.landing .hero-loop.on { opacity: 1; }
+@media (prefers-reduced-motion: reduce) { body.landing .hero-loop { display: none; } }
+/* At a desk the picture stands to the right of the words, coming out of the dark behind them, so nothing in it (the
+   search panel, a sign) is ever under a word. On a phone it is above them (below). */
+@media (min-width: 821px) {
+  body.landing .hero-stage { left: 34%; -webkit-mask-image: linear-gradient(90deg, transparent 0%, #000 22%); mask-image: linear-gradient(90deg, transparent 0%, #000 22%); }
+}
 .landing-main { display: grid; gap: clamp(48px, 7vw, 96px); padding-block: clamp(48px, 7vw, 96px) 0; }
 .landing-band h2 { font-size: clamp(1.6rem, 3vw, 2.3rem); font-weight: 760; letter-spacing: -0.018em; line-height: 1.05; }
 .landing-band > p { margin-top: 14px; max-width: 62ch; color: rgba(233, 243, 242, 0.84); }

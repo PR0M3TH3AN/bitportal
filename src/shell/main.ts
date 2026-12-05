@@ -46,12 +46,14 @@ const AT_MOST_MS = 15_000;
 /** The sign-in address: the real one, which is what a world knows its own signer by. */
 const SIGN_IN = new URL(INSTANCE.signer ?? "https://bitlogin.network/").origin;
 const filled = (): boolean => !!document.fullscreenElement;
+/** Asked, by the front page's "Enter Cyberspace", to fill the screen at the visitor's first press (fillAtFirstPress). */
+let fillWanted = false;
 const tell = (): void => {
   // To whatever is in the frame: whether the screen is filled is nobody's secret, nor that this page can show the
   // sign-in address's panel, and whose.
   // `holds` is whether this page can fill a screen at all: where a browser can't (a phone's, some of them), the
   // place in the frame is told so and offers no control for it, as it wouldn't as a page of its own.
-  view.contentWindow?.postMessage({ nswp: "screen", holds: document.fullscreenEnabled === true, filled: filled(), signIn: SIGN_IN }, "*");
+  view.contentWindow?.postMessage({ nswp: "screen", holds: document.fullscreenEnabled === true, filled: filled(), signIn: SIGN_IN, ...(fillWanted && !filled() ? { fillAtPress: true } : {}) }, "*");
 };
 /** The panel, once it is known where the sign-in address is reached from here (a local copy, on a development server). */
 let panel: Panel | null = null;
@@ -407,6 +409,7 @@ addEventListener("message", (e: MessageEvent) => {
   }
 });
 document.addEventListener("fullscreenchange", () => {
+  if (filled()) fillWanted = false;
   tell();
   // The keys are the world's: they go to whatever is in the frame, not to this page, unless the menu's sheet is up.
   if (!shellMenu?.open) view.focus();
@@ -477,9 +480,28 @@ const remember = async (where: string): Promise<void> => {
   }
 };
 
+/**
+ * Asked to fill the screen (the front page's "Enter Cyberspace", the owner's "the selling point entry into BitPortal"):
+ * a browser fills a screen only at a press, so it is filled at the visitor's first press. On this page itself, here;
+ * in the frame, BitPortal's own room asks for it at that press (`fillAtPress` in what it is told, src/walk/main.ts),
+ * as a world's own Full screen does, and a browser counts the press for this page too. Once, and only where a screen
+ * can be filled at all.
+ */
+const fillAtFirstPress = (): void => {
+  if (!document.fullscreenEnabled) return;
+  fillWanted = true;
+  const fill = (): void => {
+    if (!fillWanted || filled() || !pressed()) return;
+    void document.documentElement.requestFullscreen().catch(() => tell());
+  };
+  addEventListener("pointerdown", fill, { capture: true });
+  addEventListener("keydown", fill, { capture: true });
+};
 /** Where to begin: where this page was asked to open, else where they were, else the room. */
 const begin = async (): Promise<string> => {
-  const asked = new URLSearchParams(location.hash.replace(/^#/, "")).get("to");
+  const said = new URLSearchParams(location.hash.replace(/^#/, ""));
+  const asked = said.get("to");
+  if (said.get("fill") === "1") fillAtFirstPress();
   if (asked) {
     // Taken off the address at once, so loading this page again doesn't arrive a second time.
     history.replaceState(history.state, "", location.pathname);

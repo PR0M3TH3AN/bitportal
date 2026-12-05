@@ -384,12 +384,36 @@ async function orderEntries(entries: Entry[], device: Device, ranking: boolean, 
   });
 }
 
+/**
+ * The front page's "Enter Cyberspace" fills the screen at the visitor's first press (src/shell/main.ts,
+ * fillAtFirstPress). Told so by the page that keeps the screen (`fillAtPress`, this site's own page above, by the
+ * browser's word), the room asks it to fill at that first press here, as a world's own Full screen does: a browser
+ * counts the press for the page above too.
+ */
+function fillAtPressWhenAsked(): void {
+  if (window.top === window) return;
+  let armed = false;
+  const ask = (): void => {
+    if (!armed) return;
+    armed = false;
+    window.parent.postMessage({ nswp: "screen", fill: true }, location.origin);
+  };
+  addEventListener("message", (e) => {
+    if (e.source !== window.parent || e.origin !== location.origin) return;
+    const said = e.data as { nswp?: unknown; fillAtPress?: unknown } | null;
+    if (said?.nswp === "screen") armed = said.fillAtPress === true;
+  });
+  addEventListener("pointerdown", ask, { capture: true });
+  addEventListener("keydown", ask, { capture: true });
+}
+
 async function start(): Promise<void> {
   // Opened as a page of its own at a desk, the room is opened again inside the page that keeps the screen filled
   // from world to world (shared/shell.ts): the same address, and nothing more is done here.
   if (enterShell()) return;
   // Inside the page that keeps the screen, a link to a page that won't be framed opens in the whole page.
   linksLeaveWhole();
+  fillAtPressWhenAsked();
   const settings = loadSettings();
   const params = new URLSearchParams(location.search);
   // Someone arriving is told once that this is an early prototype (shared/notice.ts). Someone coming home from a
