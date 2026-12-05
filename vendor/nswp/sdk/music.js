@@ -5,7 +5,7 @@ import {
   docentFileNow,
   docentPlan,
   torsoAt
-} from "./shared-DVNNQBID.js";
+} from "./shared-XIJXA3R2.js";
 import "./shared-QLSLERQ3.js";
 
 // packages/sdk/src/music-performance.ts
@@ -1316,7 +1316,7 @@ async function makeSingerParts(from, onPart, onProgress = () => {
   const r = await lib.Renderer.open({ workBase: from.workBase, engineBase: from.engineBase, store: await store.StemStore.open({ memory: true }) });
   const ids = r.choirParts.map((p) => p.id);
   const ctx = r._ctx(void 0, ids);
-  const singers = r.choirParts.flatMap((p) => p.singerList.map((s) => ({ s, voice: p.voice })));
+  const singers = sectionsFirst(r.choirParts).map(({ part, singer }) => ({ s: singer, voice: part.voice }));
   const threads = globalThis.navigator?.hardwareConcurrency ?? 2;
   const budget = () => {
     const asked = typeof from.workers === "function" ? from.workers() : from.workers ?? WORKERS_DEFAULT;
@@ -1340,43 +1340,74 @@ async function makeSingerParts(from, onPart, onProgress = () => {
   if (!todo.length) return;
   const mod = await r._chimeraModule();
   const workerPool = new pool.WorkerPool(Math.max(1, Math.min(WORKERS_MOST, threads - 1)));
-  let running = 0;
-  const room = async () => {
-    while (running >= budget()) await new Promise((ok) => setTimeout(ok, 500));
-    running++;
-  };
   try {
-    await Promise.all(
-      todo.map(async ({ s, voice }) => {
-        await room();
-        try {
-          const inp = await r._input(s);
-          const jsonText = core.applyOverrides(inp.text, inp.json, ctx.voice);
-          const res = await workerPool.run("chimera", (wm) => {
-            const msg = { jsonText, voice };
-            if (!wm.module) {
-              msg.module = mod;
-              wm.module = true;
-            }
-            return { msg };
-          });
-          onPart(s.id, res.samples, res.rate);
-          state.made++;
-          tell();
-          const kept = await compress(res.samples, res.rate);
-          const ok = await keep(ctx.K.singer[s.id], kept);
-          state.keptHere &&= ok;
-          if (ok) state.keptBytes += keptBytes(kept);
-          state.codec = kept.codec;
-          tell();
-        } finally {
-          running--;
+    await inOrder(todo, budget, async ({ s, voice }) => {
+      const inp = await r._input(s);
+      const jsonText = core.applyOverrides(inp.text, inp.json, ctx.voice);
+      const res = await workerPool.run("chimera", (wm) => {
+        const msg = { jsonText, voice };
+        if (!wm.module) {
+          msg.module = mod;
+          wm.module = true;
         }
-      })
-    );
+        return { msg };
+      });
+      onPart(s.id, res.samples, res.rate);
+      state.made++;
+      tell();
+      const kept = await compress(res.samples, res.rate);
+      const ok = await keep(ctx.K.singer[s.id], kept);
+      state.keptHere &&= ok;
+      if (ok) state.keptBytes += keptBytes(kept);
+      state.codec = kept.codec;
+      tell();
+    });
   } finally {
     workerPool.cancel();
   }
+}
+function sectionsFirst(parts) {
+  const out = [];
+  const most = Math.max(0, ...parts.map((p) => p.singerList.length));
+  for (let i = 0; i < most; i++) for (const part of parts) if (i < part.singerList.length) out.push({ part, singer: part.singerList[i] });
+  return out;
+}
+function inOrder(jobs, budget, make) {
+  return new Promise((done, fail) => {
+    let next = 0;
+    let running = 0;
+    let failed = false;
+    let waiting = null;
+    const pump = () => {
+      if (failed) return;
+      while (next < jobs.length && running < budget()) {
+        const job = jobs[next++];
+        running++;
+        make(job).then(
+          () => {
+            running--;
+            pump();
+          },
+          (e) => {
+            failed = true;
+            if (waiting) clearTimeout(waiting);
+            fail(e);
+          }
+        );
+      }
+      if (next >= jobs.length) {
+        if (!running) done();
+        return;
+      }
+      if (!waiting) {
+        waiting = setTimeout(() => {
+          waiting = null;
+          pump();
+        }, 500);
+      }
+    };
+    pump();
+  });
 }
 
 // packages/sdk/src/music-make-instruments.ts
@@ -1687,6 +1718,7 @@ export {
   idleHandsAt,
   idlePose,
   idleTemper,
+  inOrder,
   instrumentFor,
   instrumentModel,
   keep,
@@ -1705,6 +1737,7 @@ export {
   placeInRoom,
   recall,
   rolloffFor,
+  sectionsFirst,
   singHandsAt,
   singerPose,
   soundingAt,

@@ -29,6 +29,7 @@ import {
   PANEL_LIMITS,
   PANEL_LOOKS,
   PORTAL_PICTURE_FADE_S,
+  PORTAL_SOFT_WATER,
   PORTAL_WATER,
   RUN_PAST,
   SITE_CHECK_KEPT_MS,
@@ -138,7 +139,7 @@ import {
   worldSaves,
   worldSigner,
   youCard
-} from "./shared-FI2NTY2O.js";
+} from "./shared-FWDY2PTX.js";
 import {
   DOCENT_LIMITS,
   HELD_CLOSED,
@@ -146,7 +147,7 @@ import {
   PERSON_FACES,
   createDocent,
   howHeld
-} from "./shared-DVNNQBID.js";
+} from "./shared-XIJXA3R2.js";
 import {
   addDoorControls,
   vouchedWords
@@ -166,7 +167,7 @@ import {
   createSounds,
   saveFile
 } from "./shared-XSLH7SJP.js";
-import "./shared-LJPAB4IM.js";
+import "./shared-Z33MCSXS.js";
 import {
   CROUCH_DROP,
   CROUCH_EASE_S,
@@ -341,6 +342,7 @@ export {
   PICTURE_LIMITS,
   PITCH_LIMIT,
   PORTAL_PICTURE_FADE_S,
+  PORTAL_SOFT_WATER,
   PORTAL_WATER,
   RUN,
   RUN_PAST,
