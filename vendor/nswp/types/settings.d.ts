@@ -130,6 +130,13 @@ export interface TravelSettings {
     size?: PlayerSize | "";
     /** Whether they are drawn at their own size in a headset ("Drawn at my own size"). Left out, they are. */
     ownSize?: boolean;
+    /**
+     * "Arrive unseen" (protocol/06-rooms.md, "Arriving in the room"): they arrive out of the room, and nobody sees them
+     * until they join. Left out, or false, they arrive in the world's open room, seen, their microphone off. Their own
+     * client says it both ways in its first word; an arrival, which a link writes, carries only `true`: a link can make
+     * a visitor more private, never less (core `arrival.ts`).
+     */
+    unseen?: boolean;
 }
 /** The most tabs of the menu a visitor may keep on their bar. */
 export declare const PINS_MOST = 4;

@@ -17,6 +17,22 @@ export declare const picturesSwitch: (controls: Pick<Controls, "say">) => UiActi
 export declare const modelsSwitch: (controls: Pick<Controls, "say">) => UiAction;
 /** Whether this visitor sees what people write in a room, and may write. `tell` says the words for a moment. */
 export declare const chatSwitch: (tell: (text: string) => void) => UiAction;
+/** Where a page keeps "Arrive unseen" for its visitor, where no client keeps it for them. */
+export declare const UNSEEN_KEY = "nswp:unseen";
+/**
+ * Whether this visitor arrives unseen (protocol/06-rooms.md, "Arriving in the room"): out of the room, nobody seeing
+ * them until they join. Left off, they arrive in the world's open room, seen, their microphone off. Theirs, and it
+ * travels: their own client says it both ways; an arrival only ever turns it on.
+ */
+export declare function arrivesUnseen(): boolean;
+export declare function setArrivesUnseen(on: boolean): void;
+/** For tests: forget it, so it is read afresh. */
+export declare function forgetArrivesUnseen(): void;
+/**
+ * "Arrive unseen", in Room: the visitor's own switch, the client's where a client draws the menu. It changes how they
+ * arrive in the next world, and in this one the next time; it never takes them out of a room they are in (Leave does).
+ */
+export declare const unseenSwitch: (tell: (text: string) => void) => UiAction;
 /** For tests: forget the choice, so it is read afresh. */
 export declare function forgetDeskMoving(): void;
 /**

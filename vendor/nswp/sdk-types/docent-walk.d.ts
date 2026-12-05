@@ -141,7 +141,25 @@ export interface Torso {
     minY: number;
     maxY: number;
     halfZ: number;
+    /**
+     * The body's own shape, height by height: at each `y`, how wide (`halfX`), how far it stands out in front (`front`)
+     * and behind (`back`), straight between one and the next, from the lowest to the highest. Where it is given it is
+     * the torso, hips and all, and `minY` to `maxY` with one ellipse are only its outline. (The widest band alone left
+     * the hips below it open: a hand held at a figure's side or behind its back sank into them.)
+     */
+    slices?: readonly TorsoSlice[];
 }
+export interface TorsoSlice {
+    y: number;
+    halfX: number;
+    front: number;
+    back: number;
+}
+/** The body's half-width, and its depth on `p`'s side (front or back), at `p`'s height; null above or below it. */
+export declare function torsoAt(p: THREE.Vector3, t: Torso): {
+    a: number;
+    b: number;
+} | null;
 /** The most an elbow or a knee bends, from straight. */
 export declare const MOST_BEND: number;
 /** Whether a point is inside the torso, with a gap round it. */

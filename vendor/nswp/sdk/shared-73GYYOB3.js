@@ -702,6 +702,7 @@ var VISITOR_SWITCHES = [
   "people-pictures",
   "people-models",
   "room-chat-show",
+  "room-arrive-unseen",
   "fov",
   // In Sound, which both fill: the volumes, the hum's switch and the visitor's own music are the client's (sound.ts).
   // What is the world's there is the piece it is playing.
@@ -767,6 +768,44 @@ var chatSwitch = (tell) => ({
   act: () => {
     setShowsChat(!showsChat());
     tell(showsChat() ? "What people write in a room is shown to you, and you can write. It goes only to the people in the room, and is kept nowhere." : "Nothing anyone writes is shown to you, here or in the next world, and nobody is told.");
+  }
+});
+var UNSEEN_KEY = "nswp:unseen";
+var unseen = null;
+function arrivesUnseen() {
+  if (unseen !== null) return unseen;
+  const came = arrivedSettings().unseen;
+  let kept = null;
+  try {
+    kept = localStorage.getItem(UNSEEN_KEY);
+  } catch {
+  }
+  unseen = came ?? kept === "1";
+  if (came !== void 0) keepUnseen(unseen);
+  reportSettings("unseen", () => ({ unseen: arrivesUnseen() }), (now) => void (now.unseen !== void 0 && now.unseen !== unseen && setArrivesUnseen(now.unseen)));
+  return unseen;
+}
+var keepUnseen = (on) => {
+  try {
+    if (on) localStorage.setItem(UNSEEN_KEY, "1");
+    else localStorage.removeItem(UNSEEN_KEY);
+  } catch {
+  }
+};
+function setArrivesUnseen(on) {
+  arrivesUnseen();
+  unseen = on;
+  keepUnseen(on);
+}
+var unseenSwitch = (tell) => ({
+  id: "room-arrive-unseen",
+  section: "room",
+  icon: "you",
+  label: () => arrivesUnseen() ? "Arrive unseen: on" : "Arrive unseen: off",
+  on: () => arrivesUnseen(),
+  act: () => {
+    setArrivesUnseen(!arrivesUnseen());
+    tell(arrivesUnseen() ? "Next time, you'll arrive out of the room: nobody sees you until you join." : "Next time, you'll arrive in the room: others there see you, your microphone off.");
   }
 });
 var desk = null;
@@ -895,6 +934,9 @@ export {
   picturesSwitch,
   modelsSwitch,
   chatSwitch,
+  arrivesUnseen,
+  setArrivesUnseen,
+  unseenSwitch,
   deskMovingSwitch,
   askDeskMoving
 };

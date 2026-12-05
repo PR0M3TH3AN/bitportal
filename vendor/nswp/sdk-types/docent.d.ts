@@ -103,6 +103,24 @@ export interface DocentFigure extends Figure {
      */
     setFace(picture: HTMLCanvasElement | null): void;
     /**
+     * Show a named face from the artist's set on its eye (the same atlas as the faces a mark chooses: "happy",
+     * "surprised", "shouting" and the rest in docent-faces.json), over whatever it shows; null gives back what it showed
+     * before (the picture, or the face its mark chooses). For figures a world makes, its performers and the people it
+     * draws: the kit never calls it on a visitor's own Docent, and a visitor's own face (`/face`) stays theirs. A name
+     * the atlas doesn't have shows the set's `idle`.
+     */
+    showFace(name: string | null): void;
+    /**
+     * A performer's body over the step, from a world's own reading of its music (nswp-sdk/music): each number eased in
+     * over a few frames, laid on the bones' stepped pose every step so nothing piles up from one frame to the next, and
+     * nothing at all at null. `sway`: the chest's roll, radians, + to its left, within ±0.25. `breath`: 0 to 1, the chest
+     * lifting (up to 0.08 rad back; the upper chest instead, and the shoulders rising up to 0.1 rad each, where a file has
+     * those bones: the kit's Docent has neither). `nod`: the neck forward, radians,
+     * within ±0.3, over where it looks. `lean`: the spine forward, radians, within ±0.3, over the walker's own lean.
+     * Not on a seated Docent, nor on one whose limbs aren't posed this step (far, or gliding).
+     */
+    perform(p: DocentPerform | null): void;
+    /**
      * What its chest shows: their banner already in dots (36 by 24), their mark small in its corner; or null for their
      * mark, large.
      */
@@ -167,13 +185,27 @@ export interface DocentFigure extends Figure {
     readonly fit: DocentFit | null;
     /** What it shows now, for tests: a picture or the face its mark chooses; a banner or its mark; a hat, its look's accessory or nothing on its head. */
     readonly showing: {
-        face: "picture" | "set";
+        face: "picture" | "set" | "named";
         chest: "banner" | "mark" | "designation";
         head: "hat" | "accessory" | "none";
     };
     /** Steps taken: for tests. */
     readonly steps: number;
 }
+/** What a performer's body does over the step (`DocentFigure.perform`): radians, but `breath` 0 to 1. */
+export interface DocentPerform {
+    sway: number;
+    breath: number;
+    nod: number;
+    lean: number;
+}
+/** The most of each, whatever a world asks: radians (`breath` is 0 to 1). */
+export declare const DOCENT_PERFORM_MOST: {
+    readonly sway: 0.25;
+    readonly breath: 1;
+    readonly nod: 0.3;
+    readonly lean: 0.3;
+};
 /** Where a person's eyes are above the floor they stand on, as worlds set it: the Docent's feet go this far below. */
 export declare const DOCENT_STANDING_EYES = 1.6;
 /**
