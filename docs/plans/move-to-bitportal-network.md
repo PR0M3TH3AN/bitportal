@@ -9,7 +9,7 @@ NSWP `docs/backlog/move-to-bitportal-network.md` has the ask.
   the eleven (`src/shared/shell-worlds.json`).
 - The old names keep answering, with the same builds.
 
-A design first; nothing here is built yet. BitBlocks' other sites (`bitblocks.network` itself, BitFeed, Tessera) don't
+A design first, settled by the owner's answers (at the end); nothing here is built yet. BitBlocks' other sites (`bitblocks.network` itself, BitFeed, Tessera) don't
 move: they are BitBlocks', not BitPortal's.
 
 ## What a returning visitor would lose, and why
@@ -31,7 +31,7 @@ What lives on relays (a named account's synced settings, bag, follows, posts) is
 
 ## What the old addresses do
 
-**Recommended: the old address hands over once, then sends the visitor on.**
+**Settled (the owner's answers, below): the old address hands over once, then sends the visitor on.**
 - A link or bookmark to an old address still works, to the same place: `portal.bitblocks.network/walk/cyberspace/`
   arrives at `bitportal.network/walk/cyberspace/`, with its `?` and `#` kept.
 - The first time a visitor comes by an old address in a browser, their things there are carried over (below), then they
@@ -46,7 +46,7 @@ one can still function the same way"), and it costs this:
   see each other. The same in every world.
 - **A visitor is two visitors,** one per address, each with its own saved doors and guest, until they settle on one.
 
-So the recommendation keeps what he asked for: every old link works, nothing is lost. It avoids the split. His to choose.
+So the hand-over keeps what he asked for: every old link works, nothing is lost, and nobody is split.
 
 ## The carry: once, in the visitor's own browser
 
@@ -134,17 +134,21 @@ address, empty, before the hand-over is built.
    - the kit's per-world carry.
    - A trial with a visitor who has saved doors, settings, a look and a guest at the old address arrives at the new one
      with all of it, at a desk, on a phone and in the made-up headset.
-   - **The switch**, all at once, by the orchestrator: the new names stop sending on to the old (they serve the
-     build), and the old addresses start handing over. Either alone would be wrong: the new without the old's hand-over
-     lands visitors empty, and the old's hand-over without the new serving would send them round in a circle.
-3. **Re-signing what is announced** (the owner's key): our worlds' announcements with their new `url` and pictures, the
-   listings, the kept announcements here. A world's coordinate (its key and `d`) doesn't change, so the starter set's
-   list and every list that names our worlds stay as signed.
-4. **The docs:** README, AGENTS.md, the plans, the kit's and BitLogin's, saying the new address.
+3. **The switch**, all at once, by the orchestrator: the new names stop sending on to the old (they serve the build),
+   and the old addresses start handing over. Either alone would be wrong: the new without the old's hand-over lands
+   visitors empty, and the old's hand-over without the new serving would send them round in a circle.
+4. **Re-signing what is announced**, after the switch and not before. Until the switch a new world name sends on to its
+   old one, so a door announced at `grove.bitportal.network` would come up in the frame at `grove.bitblocks.network`.
+   The page that keeps the screen proves what is in its frame by the browser's word (`e.origin`), and it would cover it
+   as "sent you somewhere BitPortal doesn't show". Re-signed by the owner's key: our worlds' announcements with their
+   new `url` and pictures, the listings, the kept announcements here. A world's coordinate (its key and `d`) doesn't
+   change, so the starter set's list and every list that names our worlds stay as signed.
+5. **The docs:** README, AGENTS.md, the plans, the kit's and BitLogin's, saying the new address.
 
-## Questions for the owner (through the orchestrator)
+## The owner's answers (2026-12-05, through the orchestrator)
 
-1. **The old address:** hand over once and send on (recommended: nobody split, nothing lost, every old link works), or
-   both in full, apart (people split between the two)?
-2. **A guest, before BitLogin's carry is there:** stay at the old address until it is (recommended: nothing lost), or move
-   on and start a new guest?
+"well if we need to get rid of the old domains that is fine. bitportal.network is the main one going forward". So:
+
+1. **The old addresses hand over once, then send on** to bitportal.network, with the path, `?` and `#` kept. Every old
+   link works, and no room is split. The old names may be retired later; bitportal.network is the one main address.
+2. **A guest stays at the old address until BitLogin's carry exists,** as recommended, so nobody's account is lost.
