@@ -26,6 +26,7 @@ import { FEED_SORTS, type FeedSort } from "../shared/feed.js";
 import { STRANGER_CHECKS_PAGE, STRANGER_CHECKS_VISIT } from "../shared/verify.js";
 // Where each arm's hall begins, and which arm a point is in: one with the place a visitor is said to be (cyberspace-place.ts).
 import { armAt, HALL_FROM, type Arm as PlaceArm } from "../shared/cyberspace-place.js";
+import { createCyberspaceWalls, PAST_END } from "./cyberspace-walls.js";
 
 /** Where Cyberspace is, far from the room, so the two are never seen together. */
 export const ORIGIN = new THREE.Vector3(0, 0, 600);
@@ -182,6 +183,10 @@ export interface Cyberspace {
   search(): Promise<void>;
   /** Rank the Feed again: what it weighs has changed (a friend's list arrived, a rating). */
   refreshFeed(): Promise<void>;
+  /** For trials: the walls (cyberspace-walls.ts). */
+  walls(): ReturnType<ReturnType<typeof createCyberspaceWalls>["info"]>;
+  /** For trials measuring what they cost: the walls and their detail shown or not. */
+  showWalls(on: boolean): void;
   /** For the owner's pictures of both (the kit's `sharpen`): every hall made again, its full pictures near or never. */
   sharpen(how: "near" | "never"): void;
   dispose(): void;
@@ -925,6 +930,17 @@ export function createCyberspace(deps: CyberspaceDeps): Cyberspace {
   // What runs every frame makes nothing new (trials/cyberspace-soak.mjs counts it): the arms, a vector kept for the
   // eye's place in Cyberspace, and the gates walked as they stand.
   const ARM_LIST = Object.keys(ARMS) as Arm[];
+  // The walls where walking ends (cyberspace-walls.ts): each hall's to a little past its end arch, as it travels; the
+  // way in's to its far end, closed behind the way back.
+  const walls = createCyberspaceWalls({
+    arms: [
+      ...ARM_LIST.map((arm) => ({ at: ARMS[arm].at, turn: ARMS[arm].turn, length: () => (halls[arm]?.hall.info().end.at ?? 0) + PAST_END, motes: arm === "search" ? 3 : 12 })),
+      { at: [0, HALL_FROM] as [number, number], turn: Math.PI, length: () => WAY_IN_END - HALL_FROM, closed: true, motes: WAY_IN_END - HALL_FROM - 1 },
+    ],
+    half: HALL_FROM,
+    motion: deps.motion,
+  });
+  group.add(walls.group);
   const eyeHere = new THREE.Vector3();
   const gatesNow = (): { gate: PortalGate; arm: Arm }[] => (Object.keys(halls) as Arm[]).flatMap((arm) => [...(halls[arm]?.gates ?? [])].map((gate) => ({ gate, arm })));
   return {
@@ -952,6 +968,7 @@ export function createCyberspace(deps: CyberspaceDeps): Cyberspace {
       }
       const pointed = deps.pointedMesh();
       for (const arm of ARM_LIST) halls[arm]?.hall.update(dt, eye);
+      walls.update(dt);
       for (const arm of ARM_LIST) {
         const h = halls[arm];
         if (!h) continue;
@@ -1005,6 +1022,8 @@ export function createCyberspace(deps: CyberspaceDeps): Cyberspace {
     },
     search: runSearch,
     refreshFeed: standFeed,
+    walls: () => walls.info(),
+    showWalls: (on) => void (walls.group.visible = on),
     sharpen: (how) => {
       sharpen = how;
       dropHalls();
@@ -1015,6 +1034,7 @@ export function createCyberspace(deps: CyberspaceDeps): Cyberspace {
     },
     dispose: () => {
       dropHalls();
+      walls.dispose();
       input.remove();
       deps.scene.remove(group);
       group.traverse((o) => {

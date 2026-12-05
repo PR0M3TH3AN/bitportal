@@ -205,6 +205,8 @@ interface TestHooks {
   cyberspace?: () => unknown;
   /** Cyberspace's halls made again with their full pictures near or never (the owner's pictures of both). */
   cyberSharpen?: (how: "near" | "never") => void;
+  /** Cyberspace's walls and their detail shown or not, for measuring what they cost. */
+  cyberWalls?: (on: boolean) => void;
   cyberspaceBench?: (size: number, query: string) => number;
   renderInfo?: () => { calls: number; triangles: number; geometries: number; textures: number };
   coverOf?: (name: string) => number | null;
@@ -2710,7 +2712,8 @@ async function start(): Promise<void> {
     act: () => leaveCyber(),
   });
   hooks.cyberSharpen = (how: "near" | "never") => cyber?.sharpen(how);
-  hooks.cyberspace = () => (cyber ? { inside: true, ...cyber.state, halls: cyber.halls(), doorsAt: cyber.doorsAt(), searchEnd: cyber.endOf("search") } : { inside: false });
+  hooks.cyberWalls = (on: boolean) => cyber?.showWalls(on);
+  hooks.cyberspace = () => (cyber ? { inside: true, ...cyber.state, halls: cyber.halls(), walls: cyber.walls(), doorsAt: cyber.doorsAt(), searchEnd: cyber.endOf("search") } : { inside: false });
   // For trials: what drawing a frame costs now (the kit's hall trial reads the same numbers).
   hooks.renderInfo = () => ({ calls: renderer.info.render.calls, triangles: renderer.info.render.triangles, geometries: renderer.info.memory.geometries, textures: renderer.info.memory.textures });
   // For trials: how much of the view a named thing covers, 0 to 1, from the corners of the box round it.
