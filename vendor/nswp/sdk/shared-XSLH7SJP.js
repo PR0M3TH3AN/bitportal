@@ -261,7 +261,7 @@ function nextVariant(count, last, random = Math.random) {
   const i = Math.floor(random() * (count - 1));
   return i >= last ? i + 1 : i;
 }
-var DEFAULT_LEVELS = { off: false, effects: 0.7, music: 0.45, voices: 1, hearShared: false, shared: 0.7, hum: true, echo: true };
+var DEFAULT_LEVELS = { off: false, effects: 0.7, music: 0.45, voices: 1, hearShared: false, shared: 0.7, hum: true, echo: true, words: true };
 var LEVEL_STEPS = [0, 0.35, 0.7, 1];
 var LEVEL_WORDS = ["off", "low", "medium", "high"];
 var unit = (v, fallback) => typeof v === "number" && Number.isFinite(v) ? Math.min(1, Math.max(0, v)) : fallback;
@@ -275,7 +275,8 @@ function cleanLevels(input) {
     hearShared: i.hearShared === true,
     shared: unit(i.shared, DEFAULT_LEVELS.shared),
     hum: i.hum !== false,
-    echo: i.echo !== false
+    echo: i.echo !== false,
+    words: i.words !== false
   };
 }
 function levelStep(v) {
@@ -660,7 +661,7 @@ function createSounds(o = {}) {
   if (came) write(levelsKey, levels);
   const stopReporting = reportSettings(
     "sound",
-    () => ({ sound: { off: levels.off, effects: levels.effects, music: levels.music, voices: levels.voices, hum: levels.hum, echo: levels.echo } }),
+    () => ({ sound: { off: levels.off, effects: levels.effects, music: levels.music, voices: levels.voices, hum: levels.hum, echo: levels.echo, words: levels.words } }),
     // Their client's menu changed a volume (settings.ts, `changeSettings`): as their own hand on it here would.
     (now) => {
       if (!now.sound || disposed) return;
@@ -1448,6 +1449,18 @@ function addSoundControls(controls, sounds, opts = {}) {
       hidden: () => !(opts.hasEcho ? opts.hasEcho() : !!sounds.room?.reverb),
       label: () => sounds.levels.echo ? "Room echo: on" : "Room echo: off",
       act: () => sounds.setLevels({ echo: !sounds.levels.echo })
+    },
+    // "Words of what is sung" (protocol/18-performances.md, "The words on screen"): the visitor's own, and it travels.
+    {
+      id: "sound-words",
+      section: "sound",
+      icon: "note",
+      on: () => sounds.levels.words,
+      label: () => sounds.levels.words ? "Words of what is sung: on" : "Words of what is sung: off",
+      act: () => {
+        sounds.setLevels({ words: !sounds.levels.words });
+        controls.say(sounds.levels.words ? "The words of what is sung are shown as they are sung, near the singers." : "No words of what is sung are shown, here or in the next world.");
+      }
     },
     // ---- The visitor's own music. What is playing and where in it, with a bar to move along; the song before, play
     // and pause, the song after; a little way back and on, for a menu that draws no bar (a headset's console); how it

@@ -9,7 +9,7 @@ var SCHEMAS = {
   arrival: "nswp/arrival/0.3"
 };
 var WELL_KNOWN_PATH = "/.well-known/nswp.json";
-var KIT_VERSION = "0.132.0";
+var KIT_VERSION = "0.133.0";
 function parseKitVersion(v) {
   const m = typeof v === "string" ? /^(\d{1,4})\.(\d{1,4})\.(\d{1,4})$/.exec(v) : null;
   return m ? [Number(m[1]), Number(m[2]), Number(m[3])] : null;
@@ -5926,6 +5926,7 @@ function cleanSettings(input) {
     }
     if (typeof from.hum === "boolean") sound.hum = from.hum;
     if (typeof from.echo === "boolean") sound.echo = from.echo;
+    if (typeof from.words === "boolean") sound.words = from.words;
     if (Object.keys(sound).length) out.sound = sound;
   }
   if (typeof s.text === "number" && Number.isFinite(s.text)) out.text = Math.round(Math.min(1.5, Math.max(0.85, s.text)) * 100) / 100;

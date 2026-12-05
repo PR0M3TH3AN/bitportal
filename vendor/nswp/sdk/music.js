@@ -1,6 +1,11 @@
 import {
+  DOCENT_LIMITS,
+  DOCENT_STANDING_EYES,
+  createDocent,
+  docentFileNow,
+  docentPlan,
   torsoAt
-} from "./shared-4G6VFXMN.js";
+} from "./shared-DVNNQBID.js";
 import "./shared-QLSLERQ3.js";
 
 // packages/sdk/src/music-performance.ts
@@ -139,8 +144,8 @@ function gesture(e, temper) {
   const lift = LIFT_MOST * (e.height - 0.35) * k * (e.intensity > 0 ? 1 : 0);
   const lean = LEAN_MOST * e.intensity * e.swell * k;
   const raise = clamp01(e.intensity * e.swell * k * 0.9);
-  const open = clamp01(clamp01((e.intensity - 0.55) / 0.45) * e.swell * k);
-  return { lift, lean, raise, open };
+  const open2 = clamp01(clamp01((e.intensity - 0.55) / 0.45) * e.swell * k);
+  return { lift, lean, raise, open: open2 };
 }
 
 // packages/sdk/src/music-idle.ts
@@ -233,7 +238,7 @@ function bodyAt(torso, y) {
   return { halfX: f?.a ?? torso.halfX, front: f?.b ?? torso.halfZ, back: b?.b ?? torso.halfZ };
 }
 var v = (x, y, z) => new THREE.Vector3(x, y, z);
-function handsFor(way, eyes, torso, raise = 0, open = 0, breath = 0) {
+function handsFor(way, eyes, torso, raise = 0, open2 = 0, breath = 0) {
   const lift = 6e-3 * breath;
   const mirror = (p) => ({ at: v(-p.at.x, p.at.y, p.at.z), fingers: v(-p.fingers.x, p.fingers.y, p.fingers.z), palm: v(-p.palm.x, p.palm.y, p.palm.z) });
   const pair = (right) => ({ right, left: mirror(right) });
@@ -242,13 +247,13 @@ function handsFor(way, eyes, torso, raise = 0, open = 0, breath = 0) {
     case "low": {
       const y = eyes * (way === "front" ? 0.6 + 0.17 * raise : 0.5 + 0.12 * raise) + lift;
       const at = bodyAt(torso, y);
-      const x = 0.04 + 0.2 * open;
+      const x = 0.04 + 0.2 * open2;
       return pair({ at: v(-x, y, at.front + CLEAR + 0.12 * raise), fingers: v(0.5, -0.3, 0.6).normalize(), palm: v(1, 0, 0.2).normalize() });
     }
     case "open": {
       const y = eyes * (0.56 + 0.12 * raise) + lift;
       const at = bodyAt(torso, y);
-      return pair({ at: v(-(at.halfX * 0.6 + 0.08 + 0.1 * open), y, at.front + CLEAR + 0.14 + 0.06 * raise), fingers: v(0.2, -0.1, 1).normalize(), palm: v(0.5, 0.8, 0).normalize() });
+      return pair({ at: v(-(at.halfX * 0.6 + 0.08 + 0.1 * open2), y, at.front + CLEAR + 0.14 + 0.06 * raise), fingers: v(0.2, -0.1, 1).normalize(), palm: v(0.5, 0.8, 0).normalize() });
     }
     case "behind": {
       const y = eyes * 0.5 + lift;
@@ -259,7 +264,7 @@ function handsFor(way, eyes, torso, raise = 0, open = 0, breath = 0) {
       const y = eyes * 0.72 + lift;
       const at = bodyAt(torso, y);
       const right = { at: v(-0.05, y, at.front + CLEAR * 0.6), fingers: v(1, 0.2, 0).normalize(), palm: v(0, 0, -1) };
-      const side = handsFor("sides", eyes, torso, raise, open, breath).left;
+      const side = handsFor("sides", eyes, torso, raise, open2, breath).left;
       return { right, left: side };
     }
     case "sides":
@@ -313,8 +318,188 @@ function keepOut(p, torso, side, clear = CLEAR) {
   return true;
 }
 
-// packages/sdk/src/music-captions.ts
+// packages/sdk/src/music-acoustics.ts
+var ACOUSTICS = {
+  open: { reverbSeconds: 0, wet: 0, heardTo: 25 },
+  room: { reverbSeconds: 0.8, wet: 0.15, heardTo: 15 },
+  hall: { reverbSeconds: 2.2, wet: 0.3, heardTo: 40 },
+  cathedral: { reverbSeconds: 5.5, wet: 0.45, heardTo: 80 }
+};
+var NEAR = 2;
+var AT_HEARD_TO = 10 ** (-12 / 20);
+function rolloffFor(heardTo) {
+  const d = Math.max(NEAR + 1, heardTo);
+  return NEAR * (1 / AT_HEARD_TO - 1) / (d - NEAR);
+}
+var levelAt = (a, d) => NEAR / (NEAR + rolloffFor(a.heardTo) * (Math.max(NEAR, d) - NEAR));
+function placeInRoom(p, a) {
+  p.distanceModel = "inverse";
+  p.refDistance = NEAR;
+  p.rolloffFactor = rolloffFor(a.heardTo);
+  p.maxDistance = Math.max(1e3, a.heardTo * 4);
+}
+function kitAcoustics(a) {
+  return a.reverbSeconds > 0 && a.wet > 0 ? { reverb: { decay: a.reverbSeconds, wet: a.wet } } : null;
+}
+
+// packages/sdk/src/music-instruments.ts
 import * as THREE2 from "three";
+var INSTRUMENTS = {
+  "church-organ": { id: "church-organ", kind: "keys", keys: [36, 96], keyboard: { width: 0.9, y: 0.95, z: 0.42 } }
+};
+var instrumentFor = (sound) => INSTRUMENTS[sound] ?? { id: sound, kind: "stand" };
+function keyX(d, key) {
+  const [lo, hi] = d.keys ?? [36, 96];
+  const w = d.keyboard?.width ?? 0.9;
+  return (0.5 - (Math.max(lo, Math.min(hi, key)) - lo) / (hi - lo)) * w;
+}
+function instrumentModel(d) {
+  const g = new THREE2.Group();
+  const wood = new THREE2.MeshStandardMaterial({ color: 4861727, roughness: 0.7 });
+  if (d.kind === "keys") {
+    const kb = d.keyboard ?? { width: 0.9, y: 0.95, z: 0.42 };
+    const body = new THREE2.Mesh(new THREE2.BoxGeometry(kb.width + 0.3, kb.y - 0.05, 0.55), wood);
+    body.position.set(0, (kb.y - 0.05) / 2, kb.z + 0.3);
+    g.add(body);
+    const keys = new THREE2.Mesh(new THREE2.BoxGeometry(kb.width, 0.04, 0.16), new THREE2.MeshStandardMaterial({ color: 15921126, roughness: 0.4 }));
+    keys.position.set(0, kb.y, kb.z);
+    g.add(keys);
+    const metal = new THREE2.MeshStandardMaterial({ color: 13222576, metalness: 0.8, roughness: 0.3 });
+    for (let i = -5; i <= 5; i++) {
+      const h = 1.2 + (5 - Math.abs(i)) * 0.18;
+      const pipe = new THREE2.Mesh(new THREE2.CylinderGeometry(0.035, 0.035, h, 10), metal);
+      pipe.position.set(i * 0.1, kb.y + 0.25 + h / 2, kb.z + 0.52);
+      g.add(pipe);
+    }
+  } else {
+    const stand = new THREE2.Mesh(new THREE2.CylinderGeometry(0.015, 0.015, 1.05, 8), new THREE2.MeshStandardMaterial({ color: 2236962 }));
+    stand.position.set(0, 0.525, 0.5);
+    g.add(stand);
+    const desk = new THREE2.Mesh(new THREE2.BoxGeometry(0.45, 0.32, 0.02), new THREE2.MeshStandardMaterial({ color: 2236962 }));
+    desk.position.set(0, 1.1, 0.5);
+    desk.rotation.x = -0.4;
+    g.add(desk);
+  }
+  return g;
+}
+
+// packages/sdk/src/music-stand-in-voice.ts
+var FORMANTS = {
+  i: [270, 2290, 3010],
+  \u026A: [390, 1990, 2550],
+  e: [400, 2e3, 2600],
+  \u025B: [530, 1840, 2480],
+  \u00E6: [660, 1720, 2410],
+  a: [730, 1090, 2440],
+  \u0251: [730, 1090, 2440],
+  \u0252: [600, 900, 2400],
+  \u0254: [570, 840, 2410],
+  o: [450, 800, 2600],
+  \u028A: [440, 1020, 2240],
+  u: [300, 870, 2240],
+  \u028C: [640, 1190, 2390],
+  \u0259: [500, 1500, 2500],
+  \u025C: [490, 1350, 1690]
+};
+var FORMANT_SCALE = { S: 1.2, A: 1.12, T: 1.04, B: 1 };
+function formantsOf(ipa, scale = 1) {
+  for (const ch of ipa) {
+    const f2 = FORMANTS[ch];
+    if (f2) return [f2[0] * scale, f2[1] * scale, f2[2] * scale];
+  }
+  const f = FORMANTS.\u0259;
+  return [f[0] * scale, f[1] * scale, f[2] * scale];
+}
+var midiHz = (m) => 440 * 2 ** ((m - 69) / 12);
+function sungNotes(f, scale = 1, from = 0) {
+  const out = [];
+  let s = 0;
+  for (const [start, len, midi] of f.notes) {
+    if (start + len <= from) continue;
+    while (s + 1 < f.syllables.length && f.syllables[s + 1].start <= start + 1e-6) s++;
+    const syl = f.syllables[s];
+    out.push({ start, end: start + len, hz: midiHz(midi), formants: formantsOf(syl?.vowel ?? "\u0259", scale) });
+  }
+  return out;
+}
+var ATTACK = 0.06;
+var RELEASE = 0.12;
+var LEVEL = 0.07;
+var StandInVoice = class {
+  constructor(ctx, out, o = {}) {
+    this.ctx = ctx;
+    this.osc = ctx.createOscillator();
+    this.osc.type = "sawtooth";
+    const lfo = ctx.createOscillator();
+    lfo.frequency.value = 5 + Math.random() * 0.6;
+    const depth = ctx.createGain();
+    depth.gain.value = 3;
+    lfo.connect(depth).connect(this.osc.detune);
+    lfo.start();
+    this.gain = ctx.createGain();
+    this.gain.gain.value = 0;
+    this.panner = ctx.createPanner();
+    this.panner.panningModel = o.hrtf === false ? "equalpower" : "HRTF";
+    placeInRoom(this.panner, o.room ?? ACOUSTICS.open);
+    this.bands = [0, 1, 2].map((i) => {
+      const b = ctx.createBiquadFilter();
+      b.type = "bandpass";
+      b.Q.value = [6, 9, 12][i];
+      this.osc.connect(b);
+      const g = ctx.createGain();
+      g.gain.value = [1, 0.5, 0.25][i];
+      b.connect(g).connect(this.gain);
+      return b;
+    });
+    this.gain.connect(this.panner).connect(out);
+    this.osc.start();
+  }
+  ctx;
+  panner;
+  osc;
+  gain;
+  bands;
+  at(x, y, z) {
+    this.panner.positionX.value = x;
+    this.panner.positionY.value = y;
+    this.panner.positionZ.value = z;
+  }
+  /** Schedules each note: its pitch, its vowel's formants, its gain in and out. Notes already past are left out. */
+  play(notes, startAt) {
+    const now = this.ctx.currentTime;
+    for (const n of notes) {
+      const t0 = startAt + n.start;
+      const t1 = startAt + n.end;
+      if (t1 <= now) continue;
+      const s = Math.max(now, t0);
+      this.osc.frequency.setValueAtTime(n.hz, s);
+      n.formants.forEach((f, i) => this.bands[i].frequency.setValueAtTime(f, s));
+      this.gain.gain.setValueAtTime(0, s);
+      this.gain.gain.linearRampToValueAtTime(LEVEL, Math.min(t1, s + ATTACK));
+      this.gain.gain.setValueAtTime(LEVEL, Math.max(s + ATTACK, t1 - RELEASE));
+      this.gain.gain.linearRampToValueAtTime(0, t1);
+    }
+  }
+  /** Silent at once, and every scheduled note dropped. */
+  stop() {
+    const t = this.ctx.currentTime;
+    this.gain.gain.cancelScheduledValues(t);
+    this.gain.gain.setValueAtTime(0, t);
+    this.osc.frequency.cancelScheduledValues(t);
+  }
+  dispose() {
+    this.stop();
+    this.osc.stop();
+    this.panner.disconnect();
+  }
+};
+
+// packages/sdk/src/music-choir.ts
+import * as THREE4 from "three";
+import { generatedLook } from "@nswp/core";
+
+// packages/sdk/src/music-captions.ts
+import * as THREE3 from "three";
 var LEAD_IN = 0.8;
 var LINGER = 1.2;
 function captionedPerformer(p, part) {
@@ -397,6 +582,10 @@ var Captions = class {
     this.said.setAttribute("role", "status");
     Object.assign(this.said.style, { position: "fixed", width: "1px", height: "1px", overflow: "hidden", clip: "rect(0 0 0 0)", whiteSpace: "nowrap" });
     parent.append(this.box, this.said);
+    if (o.sounds) {
+      this.setOff(!o.sounds.levels.words);
+      this.unfollow = o.sounds.onChange((levels) => this.setOff(!levels.words));
+    }
   }
   o;
   box;
@@ -409,6 +598,7 @@ var Captions = class {
   want = 0;
   toldAt = 0;
   frame = 0;
+  unfollow = null;
   /**
    * Each frame: the performance's time (null when it is not playing) and how far the visitor is from the singers. In a
    * headset, `xr`: where their head is and which way it faces, and the scene to draw the line in.
@@ -493,6 +683,8 @@ var Captions = class {
     this.box.style.visibility = "hidden";
   }
   dispose() {
+    this.unfollow?.();
+    this.unfollow = null;
     if (this.frame) cancelAnimationFrame(this.frame);
     this.scene?.dispose();
     this.box.remove();
@@ -507,10 +699,10 @@ var InSceneCaption = class {
     this.canvas.width = 1024;
     this.canvas.height = 128;
     this.g = this.canvas.getContext("2d");
-    this.texture = new THREE2.CanvasTexture(this.canvas);
-    this.texture.colorSpace = THREE2.SRGBColorSpace;
-    this.material = new THREE2.MeshBasicMaterial({ map: this.texture, transparent: true, opacity: 0, depthWrite: false });
-    this.mesh = new THREE2.Mesh(new THREE2.PlaneGeometry(IN_SCENE.width, IN_SCENE.width * 128 / 1024), this.material);
+    this.texture = new THREE3.CanvasTexture(this.canvas);
+    this.texture.colorSpace = THREE3.SRGBColorSpace;
+    this.material = new THREE3.MeshBasicMaterial({ map: this.texture, transparent: true, opacity: 0, depthWrite: false });
+    this.mesh = new THREE3.Mesh(new THREE3.PlaneGeometry(IN_SCENE.width, IN_SCENE.width * 128 / 1024), this.material);
     this.mesh.visible = false;
     this.mesh.name = "captions-in-scene";
     this.mesh.frustumCulled = false;
@@ -535,8 +727,8 @@ var InSceneCaption = class {
   placed = false;
   lastMs = 0;
   lastFrame = -1;
-  head = new THREE2.Vector3();
-  forward = new THREE2.Vector3();
+  head = new THREE3.Vector3();
+  forward = new THREE3.Vector3();
   /** In the scene (a headset), drawn each frame while it is: or, given null, out of it. */
   into(root) {
     if (!root) {
@@ -558,7 +750,7 @@ var InSceneCaption = class {
     const ms = performance.now();
     const dt = this.lastMs ? Math.min(0.5, (ms - this.lastMs) / 1e3) : 0;
     this.lastMs = ms;
-    const flat = new THREE2.Vector3(view.forward.x, 0, view.forward.z);
+    const flat = new THREE3.Vector3(view.forward.x, 0, view.forward.z);
     if (flat.lengthSq() < 1e-6) flat.set(0, 0, -1);
     flat.normalize();
     const want = view.at.clone().addScaledVector(flat, IN_SCENE.ahead);
@@ -616,48 +808,717 @@ var InSceneCaption = class {
     this.texture.dispose();
   }
 };
+
+// packages/sdk/src/music-choir.ts
+var LONG_REST = 6;
+var SATB_LAYOUT = {
+  // The back row stands between the front row's singers, so every face is seen from the front.
+  parts: { S: { row: 0, from: -3, to: -0.5 }, A: { row: 0, from: 0.5, to: 3 }, T: { row: 1, from: -3.6, to: -1.1 }, B: { row: 1, from: 1.1, to: 3.6 } },
+  rows: [
+    { back: 0, up: 0 },
+    { back: 1.4, up: 0.6 }
+  ],
+  conductor: { x: 0, z: 2 },
+  audience: { x: 0, z: 7, depth: 8 }
+};
+function performerLook(part, performer) {
+  const base = generatedLook(`performer:${performer.seed ?? performer.id}`);
+  const accent = part.kind === "instrument" ? "#ffd27f" : part.id === "S" || part.id === "T" ? "#b48cff" : "#7ff5c4";
+  return { ...base, color: "#e8e2f2", accent, light: accent, accessory: "halo", body: "robe", finish: "matte" };
+}
+var at0 = () => ({ at: new THREE4.Vector3(), fingers: new THREE4.Vector3(0, -1, 0.2).normalize(), palm: new THREE4.Vector3(1, 0, 0) });
+var Choir = class {
+  constructor(performance2, layout = SATB_LAYOUT, o = {}) {
+    this.performance = performance2;
+    this.room = layout.acoustics ?? ACOUSTICS.open;
+    this.docentAt = o.at;
+    const cap = o.captions === false ? null : typeof o.captions === "object" ? o.captions : {};
+    const words = cap && typeof document !== "undefined" ? captionedPerformer(performance2, cap.part) : null;
+    this.captions = words && cap ? new Captions(words, document.body, cap) : null;
+    layout.rows.forEach((r, i) => {
+      if (r.up <= 0) return;
+      const spans = Object.values(layout.parts).filter((p) => p.row === i);
+      if (!spans.length) return;
+      const from = Math.min(...spans.map((p) => p.from)) - 0.7;
+      const to = Math.max(...spans.map((p) => p.to)) + 0.7;
+      const riser = new THREE4.Mesh(new THREE4.BoxGeometry(to - from, r.up, 1.2), new THREE4.MeshStandardMaterial({ color: 3813189, roughness: 0.8 }));
+      riser.position.set((from + to) / 2, r.up / 2, -r.back);
+      this.group.add(riser);
+    });
+    const own = new Set(performance2.parts.map((p) => `${p.kind}:${p.id}`));
+    const quiet = (o.waiting ?? []).filter((p) => !own.has(`${p.kind}:${p.id}`)).map((p) => ({ ...p, performers: p.performers.map((f) => ({ ...f, notes: [], syllables: [] })), dynamics: void 0 }));
+    let n = 0;
+    for (const part of [...performance2.parts, ...quiet]) {
+      const waits = quiet.includes(part);
+      const look = o.look ?? performerLook;
+      if (part.kind === "instrument") {
+        const performer = part.performers[0];
+        if (!performer) continue;
+        const decl = instrumentFor(part.sound);
+        const spot = layout.players?.[part.id] ?? { x: -5.2, z: 0.4, facing: Math.PI / 2 };
+        const model = instrumentModel(decl);
+        model.position.set(spot.x, 0, spot.z);
+        model.rotation.y = spot.facing;
+        this.group.add(model);
+        this.add(part, performer, look(part, performer), { emoji: "\u{1F3B9}", title: part.label }, new THREE4.Vector3(spot.x, 0, spot.z), spot.facing, "player", decl, n++, waits, o.at);
+        continue;
+      }
+      const at = layout.parts[part.id];
+      if (!at) continue;
+      const row = layout.rows[at.row] ?? { back: 0, up: 0 };
+      part.performers.forEach((performer, k) => {
+        const x = part.performers.length === 1 ? (at.from + at.to) / 2 : at.from + (at.to - at.from) * k / (part.performers.length - 1);
+        this.add(part, performer, look(part, performer), { emoji: "\u{1F3B5}", title: `${part.label} ${k + 1}` }, new THREE4.Vector3(x, row.up, -row.back), 0, "singer", null, n++, waits, o.at);
+      });
+    }
+  }
+  performance;
+  /** Put this in the scene where the stage is: its +z faces the audience. */
+  group = new THREE4.Group();
+  performers = [];
+  /** Its words on the visitor's screen, unless the world said not. */
+  captions;
+  /** The room it performs in. */
+  room;
+  carry = ACOUSTICS.open;
+  startAt = null;
+  level = 1;
+  audio = null;
+  heardFrom = null;
+  rows = null;
+  world = new THREE4.Vector3();
+  /** Where the world serves the kit's Docent files. */
+  docentAt;
+  add(part, performer, look, designation, place, facing, kind, instrument, n, waits, at) {
+    const figure = createDocent(look, { designation, ...at ? { at } : {} });
+    this.group.add(figure.group);
+    const seed = performer.seed ?? n + 1;
+    this.performers.push({ kind, instrument, ...waits ? { waits } : {}, part: part.id, performer, figure, place, facing, dynamics: part.dynamics, temper: temperament(seed), now: { lift: 0, lean: 0, raise: 0, open: 0 }, hands: { right: at0(), left: at0() }, face: "", side: n % 2 ? 1 : -1, voice: null, made: null, playing: null, idle: idleTemper(seed), around: { left: null, right: null } });
+  }
+  /** Where the performance is now, in its seconds; null when it is not playing. */
+  get at() {
+    return this.startAt === null || !this.audio ? null : this.audio.ctx.currentTime - this.startAt;
+  }
+  /**
+   * Starts `from` seconds into the performance. `ctx` and `out` are the world's: on the kit, `ctx.audio.context` and
+   * `ctx.audio.music`, so it is heard at the visitor's music level, rings with the place's echo, goes quiet at "All
+   * sound off" and passes the kit's limiter (do not also `setLevel` it then). It brings no echo of its own. `echo`: the
+   * world's echo is on here, and its voices carry twice as far, as the kit's echo follows each one's fall-off.
+   */
+  start(ctx, out, from = 0, o = {}) {
+    this.stop();
+    const gain = ctx.createGain();
+    gain.gain.value = this.level;
+    gain.connect(out);
+    this.carry = o.echo ? { ...this.room, heardTo: this.room.heardTo * 2 } : this.room;
+    this.audio = { ctx, out: gain };
+    this.startAt = ctx.currentTime + 0.15 - from;
+    this.group.updateMatrixWorld(true);
+    for (const s of this.performers) {
+      if (s.waits) continue;
+      if (s.made) this.playPart(s);
+      else if (s.kind === "player") continue;
+      else {
+        s.voice = new StandInVoice(ctx, gain, { room: this.carry });
+        this.voiceAt(s);
+        s.voice.at(this.world.x, this.world.y, this.world.z);
+        s.voice.play(sungNotes(s.performer, FORMANT_SCALE[s.part] ?? 1, Math.max(0, from)), this.startAt);
+      }
+    }
+  }
+  /** A performer's own part, made from the score (mono, from the performance's second 0), in place of its stand-in. */
+  useSamples(performer, samples, rate) {
+    const s = this.performers.find((x) => x.performer.id === performer && !x.waits);
+    if (!s) return false;
+    s.made = { buffer: null, samples, rate };
+    if (this.audio && this.startAt !== null) {
+      s.voice?.dispose();
+      s.voice = null;
+      this.playPart(s);
+    }
+    return true;
+  }
+  /** Its level, 0 to 1, for a world playing it on its own output. On the kit's `ctx.audio.music` leave it at 1. */
+  setLevel(v2) {
+    this.level = Math.max(0, Math.min(1, v2));
+    if (this.audio) this.audio.out.gain.setTargetAtTime(this.level, this.audio.ctx.currentTime, 0.05);
+  }
+  /** How many perform their own part (the rest stand-ins), and how many have a part in this work. */
+  get partsReady() {
+    return this.performers.filter((s) => s.made).length;
+  }
+  get partsTotal() {
+    return this.performers.filter((s) => !s.waits).length;
+  }
+  /** Where a performer's voice comes from: its head, in the world. */
+  voiceAt(s) {
+    this.world.copy(s.place).add(new THREE4.Vector3(0, DOCENT_STANDING_EYES, 0));
+    this.group.localToWorld(this.world);
+  }
+  playPart(s) {
+    if (!this.audio || this.startAt === null || !s.made) return;
+    const { ctx, out } = this.audio;
+    s.playing?.source.stop();
+    if (!s.made.buffer) {
+      s.made.buffer = ctx.createBuffer(1, s.made.samples.length, s.made.rate);
+      s.made.buffer.copyToChannel(s.made.samples, 0);
+    }
+    const source = ctx.createBufferSource();
+    source.buffer = s.made.buffer;
+    const panner = ctx.createPanner();
+    panner.panningModel = "HRTF";
+    placeInRoom(panner, this.carry);
+    this.voiceAt(s);
+    panner.positionX.value = this.world.x;
+    panner.positionY.value = this.world.y;
+    panner.positionZ.value = this.world.z;
+    source.connect(panner).connect(out);
+    const into = ctx.currentTime - this.startAt;
+    if (into < 0) source.start(this.startAt, 0);
+    else if (into < s.made.buffer.duration) source.start(ctx.currentTime, into);
+    s.playing = { source, panner };
+  }
+  stop() {
+    for (const s of this.performers) {
+      s.voice?.dispose();
+      s.voice = null;
+      try {
+        s.playing?.source.stop();
+      } catch {
+      }
+      s.playing?.panner.disconnect();
+      s.playing = null;
+    }
+    this.audio?.out.disconnect();
+    this.audio = null;
+    this.startAt = null;
+  }
+  /**
+   * Each frame: every performer from the music (or waiting), and the listener where the visitor's head is. `head` is
+   * the visitor's eyes and the way they face, in the world; `immersive` in a headset (the words are then drawn in the
+   * scene).
+   */
+  update(dt, head) {
+    const t = this.at;
+    if (head) this.heardFrom = (this.heardFrom ?? new THREE4.Vector3()).copy(head.at);
+    let root = this.group;
+    while (root.parent) root = root.parent;
+    const xr = head?.immersive && root !== this.group ? { at: head.at, forward: head.forward, root } : null;
+    if (this.captions) this.captions.update(this.heardFrom ? t : null, this.heardFrom ? this.heardFrom.distanceTo(this.group.getWorldPosition(new THREE4.Vector3())) : Infinity, xr);
+    if (head && this.audio) {
+      const l = this.audio.ctx.listener;
+      l.positionX.value = head.at.x;
+      l.positionY.value = head.at.y;
+      l.positionZ.value = head.at.z;
+      l.forwardX.value = head.forward.x;
+      l.forwardY.value = head.forward.y;
+      l.forwardZ.value = head.forward.z;
+    }
+    const file = docentFileNow(this.docentAt);
+    const beat = t === null ? null : beatAt(this.performance.timeline, Math.max(0, t));
+    const waiting = t === null || !beat || t > this.performance.seconds + 1;
+    const now = Date.now() / 1e3 % 86400;
+    const talks = waiting ? this.talking(now) : null;
+    this.group.updateMatrixWorld(true);
+    const eyes = this.performers.map((s) => this.group.localToWorld(s.place.clone().add(new THREE4.Vector3(0, DOCENT_STANDING_EYES, 0))));
+    const plan = docentPlan(eyes.map((e) => this.heardFrom ? e.distanceTo(this.heardFrom) : 0), DOCENT_LIMITS);
+    this.performers.forEach((s, i) => {
+      const rest = waiting ? 0 : s.waits ? Infinity : s.kind === "singer" ? doingAt(s.performer, t).next : 0;
+      const idle = waiting || rest > LONG_REST ? idlePose(s.idle, now, s.around, talks?.get(s) ?? null, !waiting) : null;
+      let gaze = { yaw: 0, pitch: 4 };
+      let to = null;
+      let k = 1 - Math.exp(-dt / 0.45);
+      const torso = file?.torso;
+      const bodyEyes = file?.eyes ?? DOCENT_STANDING_EYES;
+      if (idle) {
+        gaze = idle.gaze;
+        if (s.face !== null) s.figure.showFace(null);
+        s.face = null;
+        s.figure.perform({ sway: idle.sway, breath: 0.5 * idle.breath, nod: idle.nod, lean: 0 });
+        if (torso) to = handsFor(idle.hands, bodyEyes, torso, 0, 0, idle.breath);
+      } else if (t !== null && beat && s.kind === "player" && s.instrument?.kind === "keys" && s.instrument.keyboard) {
+        const notes = soundingAt(s.performer, t);
+        const kb = s.instrument.keyboard;
+        const down = { fingers: new THREE4.Vector3(0, -0.6, 1).normalize(), palm: new THREE4.Vector3(0, -1, 0.1).normalize() };
+        const place = (x, y) => ({ at: new THREE4.Vector3(x, y, kb.z), fingers: down.fingers.clone(), palm: down.palm.clone() });
+        if (notes.length) {
+          const lo = notes.reduce((a, b) => b[2] < a[2] ? b : a);
+          const hi = notes.reduce((a, b) => b[2] > a[2] ? b : a);
+          const press = (nt) => t - nt[0] < 0.12 ? 0.02 : 0;
+          const lx = keyX(s.instrument, lo[2]);
+          const rx = Math.min(lx - 0.12, keyX(s.instrument, hi[2]));
+          to = { left: place(lx, kb.y + 0.05 - press(lo)), right: place(rx, kb.y + 0.05 - press(hi)) };
+        } else to = { left: place(0.12, kb.y + 0.1), right: place(-0.12, kb.y + 0.1) };
+        k = 1 - Math.exp(-dt / 0.08);
+        gaze = { yaw: 0, pitch: -20 };
+        const face = notes.length ? "happy" : null;
+        if (face !== s.face) s.figure.showFace(face);
+        s.face = face;
+        s.figure.perform({ sway: notes.length ? 0.03 * Math.sin(Math.PI * (beat.beat - 1 + beat.phase)) : 0, breath: 0, nod: 0, lean: 0.04 });
+      } else if (t !== null && beat) {
+        const doing = doingAt(s.performer, t);
+        const e = expressionAt(s.performer, doing, t, s.dynamics);
+        const g = gesture(e, s.temper);
+        const kk = 1 - Math.exp(-dt / 0.2);
+        s.now.lift += (g.lift - s.now.lift) * kk;
+        s.now.lean += (g.lean - s.now.lean) * kk;
+        s.now.raise += (g.raise - s.now.raise) * kk;
+        s.now.open += (g.open - s.now.open) * kk;
+        const pose = singerPose(doing, { beat: beat.beat, phase: (beat.phase + s.temper.phase) % 1 }, e.loud * (0.6 + 0.4 * s.temper.scale), s.side);
+        if (pose.face !== s.face) s.figure.showFace(pose.face);
+        s.face = pose.face;
+        gaze = { yaw: 0, pitch: 4 + s.now.lift * 180 / Math.PI };
+        s.figure.perform({ sway: pose.sway, breath: pose.breath, nod: pose.nod, lean: s.now.lean });
+        const way = singHandsAt(s.performer.seed ?? s.idle.seed, s.performer, t);
+        if (torso) to = handsFor(way, bodyEyes, torso, s.now.raise, s.now.open, pose.breath);
+        k = 1 - Math.exp(-dt / 0.18);
+      }
+      s.figure.head.position.copy(s.place).add(new THREE4.Vector3(0, DOCENT_STANDING_EYES, 0));
+      s.figure.head.quaternion.setFromEuler(new THREE4.Euler(gaze.pitch * Math.PI / 180, s.facing + Math.PI + gaze.yaw * Math.PI / 180, 0, "YXZ"));
+      const p = plan[i] ?? { level: 0, moves: "full" };
+      s.figure.step(dt, p.level, p.moves);
+      if (to && torso) {
+        moveHand(s.hands.right, to.right, k, torso, -1);
+        moveHand(s.hands.left, to.left, k, torso, 1);
+        this.reachFor(s, torso);
+      }
+    });
+  }
+  /**
+   * Its hands' places, in its body's own space, given to its arms as tracked hands (the kit's Docent reaches for a
+   * hand made visible; its fingers along the grip's -Y, its palm along ±X), in its figure's group's space.
+   */
+  reachFor(s, _torso) {
+    const model = s.figure.model.getObjectByName("docent") ?? s.figure.model;
+    model.updateWorldMatrix(true, false);
+    s.figure.group.updateWorldMatrix(true, false);
+    const modelTurn = new THREE4.Quaternion();
+    const groupTurn = new THREE4.Quaternion();
+    const v2 = new THREE4.Vector3();
+    model.matrixWorld.decompose(v2, modelTurn, v2.clone());
+    s.figure.group.matrixWorld.decompose(v2, groupTurn, v2.clone());
+    const toGroup = groupTurn.clone().invert().multiply(modelTurn);
+    [[s.figure.hands[0], s.hands.left, 1], [s.figure.hands[1], s.hands.right, -1]].forEach(([tracked, h, side]) => {
+      const y = h.fingers.clone().negate().normalize();
+      const x = h.palm.clone().multiplyScalar(side);
+      x.addScaledVector(y, -x.dot(y));
+      if (x.lengthSq() < 1e-9) x.set(side, 0, 0);
+      x.normalize();
+      const z = new THREE4.Vector3().crossVectors(x, y);
+      const inModel = new THREE4.Quaternion().setFromRotationMatrix(new THREE4.Matrix4().makeBasis(x, y, z));
+      tracked.quaternion.copy(toGroup).multiply(inModel);
+      tracked.position.copy(s.figure.group.worldToLocal(model.localToWorld(h.at.clone())));
+      tracked.visible = true;
+    });
+  }
+  /** Who stands beside whom: the singers row by row, and each one's neighbours as a turn of its head. */
+  neighbours() {
+    if (this.rows) return this.rows;
+    const byRow = /* @__PURE__ */ new Map();
+    for (const s of this.performers) {
+      if (s.kind !== "singer") continue;
+      const key = `${s.place.z.toFixed(2)}:${s.place.y.toFixed(2)}`;
+      byRow.set(key, [...byRow.get(key) ?? [], s]);
+    }
+    this.rows = [...byRow.values()].map((row) => row.sort((a, b) => a.place.x - b.place.x));
+    const turn = (dx) => Math.atan2(dx, 0.35) * 180 / Math.PI;
+    for (const row of this.rows)
+      row.forEach((s, i) => {
+        const left = row[i + 1];
+        const right = row[i - 1];
+        s.around = { left: left ? turn(left.place.x - s.place.x) : null, right: right ? turn(right.place.x - s.place.x) : null };
+      });
+    return this.rows;
+  }
+  /** Which waiting singers are turned to a neighbour and talking now: both of a pair at once, never both ways. */
+  talking(now) {
+    const out = /* @__PURE__ */ new Map();
+    for (const row of this.neighbours()) {
+      let before = false;
+      for (let i = 0; i + 1 < row.length; i++) {
+        const a = row[i];
+        const b = row[i + 1];
+        const talk = !before && chatting(hash01(a.idle.seed, b.idle.seed), (a.idle.sociable + b.idle.sociable) / 2, now);
+        if (talk) {
+          out.set(a, "left");
+          out.set(b, "right");
+        }
+        before = talk;
+      }
+    }
+    return out;
+  }
+  dispose() {
+    this.stop();
+    this.captions?.dispose();
+    for (const s of this.performers) s.figure.dispose();
+    this.group.removeFromParent();
+  }
+};
+
+// packages/sdk/src/music-keep.ts
+var KEEP_DB = "nswp-music";
+var STORE = "parts";
+var PCM_RATE = 24e3;
+var keptBytes = (k) => k.codec === "opus" ? k.chunks.reduce((n, c) => n + c.data.byteLength, 0) + (k.description?.byteLength ?? 0) : k.data.byteLength;
+function toPcm16(samples, rate) {
+  const step = Math.max(1, Math.round(rate / PCM_RATE));
+  const out = new Int16Array(Math.ceil(samples.length / step));
+  for (let i = 0, o = 0; i < samples.length; i += step, o++) {
+    let sum = 0;
+    let n = 0;
+    for (let k = 0; k < step && i + k < samples.length; k++, n++) sum += samples[i + k];
+    const v2 = Math.max(-1, Math.min(1, sum / n));
+    out[o] = Math.round(v2 * 32767);
+  }
+  return { rate: rate / step, data: out };
+}
+function fromPcm16(data) {
+  const out = new Float32Array(data.length);
+  for (let i = 0; i < data.length; i++) out[i] = data[i] / 32767;
+  return out;
+}
+async function canOpus(rate) {
+  const AE = globalThis.AudioEncoder;
+  if (!AE || !globalThis.AudioDecoder) return false;
+  try {
+    return (await AE.isConfigSupported({ codec: "opus", sampleRate: rate, numberOfChannels: 1, bitrate: 48e3 })).supported === true;
+  } catch {
+    return false;
+  }
+}
+async function compress(samples, rate) {
+  if (await canOpus(rate)) {
+    const chunks = [];
+    let description = null;
+    const enc = new AudioEncoder({
+      output: (chunk, meta) => {
+        const data = new ArrayBuffer(chunk.byteLength);
+        chunk.copyTo(data);
+        chunks.push({ t: chunk.timestamp, d: chunk.duration ?? 0, data });
+        const desc = meta?.decoderConfig?.description;
+        if (desc && !description) description = desc instanceof ArrayBuffer ? desc.slice(0) : new Uint8Array(desc.buffer).slice().buffer;
+      },
+      error: (e) => {
+        throw e;
+      }
+    });
+    enc.configure({ codec: "opus", sampleRate: rate, numberOfChannels: 1, bitrate: 48e3 });
+    const block = rate;
+    for (let i = 0; i < samples.length; i += block) {
+      const part = samples.subarray(i, Math.min(samples.length, i + block));
+      const data = new AudioData({ format: "f32-planar", sampleRate: rate, numberOfFrames: part.length, numberOfChannels: 1, timestamp: Math.round(i / rate * 1e6), data: part.slice() });
+      enc.encode(data);
+      data.close();
+    }
+    await enc.flush();
+    enc.close();
+    return { codec: "opus", rate, frames: samples.length, description, chunks };
+  }
+  const p = toPcm16(samples, rate);
+  return { codec: "pcm16", rate: p.rate, frames: p.data.length, data: p.data.buffer };
+}
+async function expand(k) {
+  if (k.codec === "pcm16") return { samples: fromPcm16(new Int16Array(k.data)), rate: k.rate };
+  const out = new Float32Array(k.frames);
+  let at = 0;
+  const dec = new AudioDecoder({
+    output: (d) => {
+      const n = Math.min(d.numberOfFrames, out.length - at);
+      if (n > 0) {
+        const tmp = new Float32Array(d.numberOfFrames);
+        d.copyTo(tmp, { planeIndex: 0, format: "f32-planar" });
+        out.set(tmp.subarray(0, n), at);
+        at += n;
+      }
+      d.close();
+    },
+    error: (e) => {
+      throw e;
+    }
+  });
+  dec.configure({ codec: "opus", sampleRate: k.rate, numberOfChannels: 1, ...k.description ? { description: k.description } : {} });
+  for (const c of k.chunks) dec.decode(new EncodedAudioChunk({ type: "key", timestamp: c.t, duration: c.d, data: c.data }));
+  await dec.flush();
+  dec.close();
+  return { samples: out, rate: k.rate };
+}
+var open = () => new Promise((ok, no) => {
+  const r = indexedDB.open(KEEP_DB, 1);
+  r.onupgradeneeded = () => r.result.createObjectStore(STORE);
+  r.onsuccess = () => ok(r.result);
+  r.onerror = () => no(r.error);
+});
+async function recall(key) {
+  try {
+    const db = await open();
+    return await new Promise((ok) => {
+      const q = db.transaction(STORE).objectStore(STORE).get(key);
+      q.onsuccess = () => ok(q.result ?? null);
+      q.onerror = () => ok(null);
+    });
+  } catch {
+    return null;
+  }
+}
+async function keep(key, k) {
+  try {
+    const db = await open();
+    return await new Promise((ok) => {
+      const tx = db.transaction(STORE, "readwrite");
+      tx.objectStore(STORE).put(k, key);
+      tx.oncomplete = () => ok(true);
+      tx.onerror = () => ok(false);
+      tx.onabort = () => ok(false);
+    });
+  } catch {
+    return false;
+  }
+}
+async function forgetAll() {
+  try {
+    const db = await open();
+    await new Promise((ok) => {
+      const tx = db.transaction(STORE, "readwrite");
+      tx.objectStore(STORE).clear();
+      tx.oncomplete = () => ok();
+      tx.onerror = () => ok();
+    });
+  } catch {
+  }
+}
+
+// packages/sdk/src/music-make-parts.ts
+var WORKERS_DEFAULT = 2;
+var WORKERS_MOST = 4;
+async function makeSingerParts(from, onPart, onProgress = () => {
+}) {
+  const base = from.library.replace(/[^/]*$/, "");
+  const [lib, core, pool, store] = await Promise.all([
+    import(
+      /* @vite-ignore */
+      from.library
+    ),
+    import(
+      /* @vite-ignore */
+      `${base}core.js`
+    ),
+    import(
+      /* @vite-ignore */
+      `${base}pool.js`
+    ),
+    import(
+      /* @vite-ignore */
+      `${base}store.js`
+    )
+  ]);
+  const r = await lib.Renderer.open({ workBase: from.workBase, engineBase: from.engineBase, store: await store.StemStore.open({ memory: true }) });
+  const ids = r.choirParts.map((p) => p.id);
+  const ctx = r._ctx(void 0, ids);
+  const singers = r.choirParts.flatMap((p) => p.singerList.map((s) => ({ s, voice: p.voice })));
+  const threads = globalThis.navigator?.hardwareConcurrency ?? 2;
+  const budget = () => {
+    const asked = typeof from.workers === "function" ? from.workers() : from.workers ?? WORKERS_DEFAULT;
+    return Math.max(0, Math.min(WORKERS_MOST, threads - 1, Math.floor(asked)));
+  };
+  const state = { made: 0, total: singers.length, fromKept: 0, keptBytes: 0, codec: null, keptHere: true };
+  const tell = () => onProgress({ ...state });
+  const todo = [];
+  for (const one of singers) {
+    const kept = await recall(ctx.K.singer[one.s.id]);
+    if (!kept) {
+      todo.push(one);
+      continue;
+    }
+    const { samples, rate } = await expand(kept);
+    onPart(one.s.id, samples, rate);
+    Object.assign(state, { made: state.made + 1, fromKept: state.fromKept + 1, keptBytes: state.keptBytes + keptBytes(kept), codec: kept.codec });
+    tell();
+  }
+  tell();
+  if (!todo.length) return;
+  const mod = await r._chimeraModule();
+  const workerPool = new pool.WorkerPool(Math.max(1, Math.min(WORKERS_MOST, threads - 1)));
+  let running = 0;
+  const room = async () => {
+    while (running >= budget()) await new Promise((ok) => setTimeout(ok, 500));
+    running++;
+  };
+  try {
+    await Promise.all(
+      todo.map(async ({ s, voice }) => {
+        await room();
+        try {
+          const inp = await r._input(s);
+          const jsonText = core.applyOverrides(inp.text, inp.json, ctx.voice);
+          const res = await workerPool.run("chimera", (wm) => {
+            const msg = { jsonText, voice };
+            if (!wm.module) {
+              msg.module = mod;
+              wm.module = true;
+            }
+            return { msg };
+          });
+          onPart(s.id, res.samples, res.rate);
+          state.made++;
+          tell();
+          const kept = await compress(res.samples, res.rate);
+          const ok = await keep(ctx.K.singer[s.id], kept);
+          state.keptHere &&= ok;
+          if (ok) state.keptBytes += keptBytes(kept);
+          state.codec = kept.codec;
+          tell();
+        } finally {
+          running--;
+        }
+      })
+    );
+  } finally {
+    workerPool.cancel();
+  }
+}
+
+// packages/sdk/src/music-make-instruments.ts
+function toMono(stereo) {
+  const out = new Float32Array(stereo.length >> 1);
+  for (let i = 0; i < out.length; i++) out[i] = 0.5 * (stereo[2 * i] + stereo[2 * i + 1]);
+  return out;
+}
+async function makeInstrumentParts(from, onPart) {
+  const base = from.library.replace(/[^/]*$/, "");
+  const [lib, pool, store] = await Promise.all([
+    import(
+      /* @vite-ignore */
+      from.library
+    ),
+    import(
+      /* @vite-ignore */
+      `${base}pool.js`
+    ),
+    import(
+      /* @vite-ignore */
+      `${base}store.js`
+    )
+  ]);
+  const r = await lib.Renderer.open({ workBase: from.workBase, engineBase: from.engineBase, store: await store.StemStore.open({ memory: true }) });
+  if (!r.orchParts.length || !r.events) return 0;
+  const ctx = r._ctx(void 0, r.orchParts.map((p) => p.id));
+  const workerPool = new pool.WorkerPool(1);
+  let bytes = 0;
+  try {
+    for (const p of r.orchParts) {
+      const key = ctx.K.orch[p.id];
+      const kept = await recall(key);
+      if (kept) {
+        const { samples, rate } = await expand(kept);
+        onPart(p.id, samples, rate);
+        bytes += keptBytes(kept);
+        continue;
+      }
+      const [wasm, sf2s] = await Promise.all([r._fluidWasm(), Promise.all(p.instruments.map((i) => r._sf2(i)))]);
+      const ev = r.events.parts[p.evIndex];
+      const res = await workerPool.run("fluid", (meta) => {
+        meta.sent = meta.sent ?? /* @__PURE__ */ new Set();
+        const sf2 = {};
+        p.instruments.forEach((i, k) => {
+          if (!meta.sent.has(i)) {
+            sf2[i] = sf2s[k];
+            meta.sent.add(i);
+          }
+        });
+        const msg = { engineJs: r.engineBase + r.engines.fluidsynth.js, sf2, instruments: p.instruments, events: ev.events, nFrames: r.events.n_frames, rate: r.rate, synth: r.render.orchestra?.synth ?? {} };
+        if (!meta.init) {
+          msg.wasm = wasm;
+          meta.init = true;
+        }
+        return { msg };
+      });
+      const mono = toMono(res.stem);
+      onPart(p.id, mono, r.rate);
+      const small = await compress(mono, r.rate);
+      if (await keep(key, small)) bytes += keptBytes(small);
+    }
+  } finally {
+    workerPool.cancel();
+  }
+  return bytes;
+}
 export {
+  ACOUSTICS,
+  AT_HEARD_TO,
   BREATH_S,
   CHAT_LENGTH,
   CHAT_MOST,
   CHAT_TURN,
   CLEAR,
   Captions,
+  Choir,
+  FORMANT_SCALE,
+  INSTRUMENTS,
   IN_SCENE,
   InSceneCaption,
+  KEEP_DB,
   LEAD_IN,
   LEAN_MOST,
   LIFT_MOST,
   LINGER,
+  LONG_REST,
+  NEAR,
   NOD_MOST,
+  PCM_RATE,
+  SATB_LAYOUT,
   SINGING_WAYS,
   SWAY_MOST,
+  StandInVoice,
   VOWEL_FACES,
+  WORKERS_DEFAULT,
+  WORKERS_MOST,
   beatAt,
   bodyAt,
+  canOpus,
   captionAt,
   captionLines,
   captionStrength,
   captionedPerformer,
   chatting,
+  compress,
   doingAt,
+  expand,
   expressionAt,
   favouriteSinging,
+  forgetAll,
+  fromPcm16,
   gesture,
   handsFor,
   hash01,
   idleHandsAt,
   idlePose,
   idleTemper,
+  instrumentFor,
+  instrumentModel,
+  keep,
   keepOut,
+  keptBytes,
+  keyX,
+  kitAcoustics,
   lastAtOrBefore,
+  levelAt,
   loudAt,
+  makeInstrumentParts,
+  makeSingerParts,
   moveHand,
+  performerLook,
   phraseAt,
+  placeInRoom,
+  recall,
+  rolloffFor,
   singHandsAt,
   singerPose,
   soundingAt,
+  sungNotes,
   temperament,
+  toMono,
+  toPcm16,
   vowelShape,
   widestBetween
 };

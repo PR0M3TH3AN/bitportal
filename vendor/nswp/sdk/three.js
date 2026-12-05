@@ -3,7 +3,6 @@ import {
   CASUAL_COMFORT,
   CHAMBER_ORDER,
   DEFAULT_COMFORT,
-  DOCENT_LIMITS,
   DOOR_REACH,
   DOOR_SPACING,
   FRAME_GUARD_SAYS,
@@ -15,11 +14,9 @@ import {
   HALL_PICTURE_SIZE,
   HALL_SECTION,
   HALL_WORDS,
-  HELD_CLOSED,
   HELD_HOLD,
   HELD_HOLD_TOUCH,
   HELD_NUDGE_MOST,
-  HELD_ONE_HAND,
   HELD_SMALLEST,
   INTENSE_COMFORT,
   JUMP_GRAVITY,
@@ -31,7 +28,6 @@ import {
   PAD_SIZES,
   PANEL_LIMITS,
   PANEL_LOOKS,
-  PERSON_FACES,
   PORTAL_WATER,
   RUN_PAST,
   SITE_CHECK_KEPT_MS,
@@ -63,7 +59,6 @@ import {
   createChamber,
   createConsole,
   createCrossing,
-  createDocent,
   createDoorHall,
   createDoorRatings,
   createFigure,
@@ -99,7 +94,6 @@ import {
   freshAction,
   hallPicturesInfo,
   hereAs,
-  howHeld,
   identityAction,
   identityHost,
   identitySection,
@@ -141,8 +135,15 @@ import {
   worldSaves,
   worldSigner,
   youCard
-} from "./shared-GR5LND7M.js";
-import "./shared-4G6VFXMN.js";
+} from "./shared-A7DYJ4FP.js";
+import {
+  DOCENT_LIMITS,
+  HELD_CLOSED,
+  HELD_ONE_HAND,
+  PERSON_FACES,
+  createDocent,
+  howHeld
+} from "./shared-DVNNQBID.js";
 import {
   addDoorControls,
   vouchedWords
@@ -161,7 +162,7 @@ import {
   addSoundControls,
   createSounds,
   saveFile
-} from "./shared-CXNILXZA.js";
+} from "./shared-XSLH7SJP.js";
 import "./shared-LJPAB4IM.js";
 import {
   CROUCH_DROP,
@@ -202,7 +203,7 @@ import {
   strideOf,
   visitorFov,
   watchFov
-} from "./shared-73GYYOB3.js";
+} from "./shared-YNAKFNAD.js";
 import {
   CLICKED_MEANINGS,
   MEANT_THINGS_MOST,
