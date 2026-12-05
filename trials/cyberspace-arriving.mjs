@@ -6,13 +6,14 @@
 // headset, every search a real press on the box and the keys:
 //   - nothing searched: the search hall empty and settled, its arch up close under "Search above";
 //   - a search: the doors arrive (some still arriving, the arch travelling back), then settle, every door water with
-//     its world's soft picture, the full ones sharpening on the nearest few ("sharpen near");
+//     its world's soft picture;
+//   - always soft (the owner's choice, 2026-12-04: "always soft seems to load in better"): walking the whole hall, no
+//     full picture is fetched for any world that announces a soft one, at any distance, and every one of their soft
+//     pictures is; a door whose world announces none shows its full one near (the kit's rule), counted and said;
 //   - a second search: the same hall starts over (`again()`), and settles on what was found;
-//   - "sharpen never": every door with a soft picture stays soft; a full one only on a door whose world announces no
-//     soft picture (the kit's rule);
 //   - motion turned down (the browser's reduced motion): in place at once, nothing ever arriving;
 //   - no page errors.
-// Pictures, and a film of walking down the hall for "near" and for "never", to SHOTS, never committed.
+// Pictures, and a film of walking down the hall, to SHOTS, never committed.
 //
 // What is real: the build under its built rules (trials/served.mjs), the kit, the nine reference worlds' signed
 // announcements and BitPortal's copies of their pictures, every press and key. Made up: the relays (nothing but the
@@ -20,7 +21,7 @@
 //
 //   npm run build && npm run trial -- trials/cyberspace-arriving.mjs
 import { execFileSync } from "node:child_process";
-import { existsSync, mkdirSync, rmSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, rmSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { servedFrom } from "./served.mjs";
@@ -33,6 +34,25 @@ if (!existsSync(join(DIST, "walk", "index.html"))) throw new Error("Build first:
 const portal = servedFrom(DIST);
 const SHOTS = process.env.SHOTS ?? "/tmp/cyberspace-arriving";
 mkdirSync(SHOTS, { recursive: true });
+/**
+ * From the announcements bundled here: the full pictures of worlds that announce a soft one (never to be fetched by a
+ * hall door), their soft pictures (each to be fetched), and the full pictures of worlds that announce none.
+ */
+const ANNOUNCED = (() => {
+  const root = join(dirname(fileURLToPath(import.meta.url)), "..");
+  const events = [...JSON.parse(readFileSync(join(root, "src/starter/starter-set.json"), "utf8")).worlds, JSON.parse(readFileSync(join(root, "src/starter/announcements/cathedral.event.json"), "utf8"))];
+  const fullWithSoft = new Set();
+  const softs = new Set();
+  const fullAlone = new Set();
+  for (const e of events) {
+    const previews = e.tags.filter((t) => t[0] === "preview");
+    const soft = previews.find((t) => t[2] === "pano-soft");
+    const full = previews.find((t) => t[2] === "pano");
+    if (soft) softs.add(soft[3]);
+    if (full) (soft ? fullWithSoft : fullAlone).add(full[3]);
+  }
+  return { fullWithSoft, softs, fullAlone };
+})();
 /** A word most of the reference worlds' titles hold ("The Grove", "The Gallery", …): a hall of many doors. */
 const MANY = "the";
 
@@ -57,8 +77,10 @@ try {
   ]) {
     const ctx = await browser.newContext({ ignoreHTTPSErrors: true, ...options, ...(reduced ? { reducedMotion: "reduce" } : {}) });
     await ctx.routeWebSocket(/^wss?:\/\//, (ws) => ws.onMessage((raw) => { let m; try { m = JSON.parse(String(raw)); } catch { return; } if (m[0] === "REQ") ws.send(JSON.stringify(["EOSE", m[1]])); }));
+    const fetched = new Set();
     await ctx.route("**/*", (route) => {
       const url = new URL(route.request().url());
+      if (url.pathname.startsWith("/previews/")) fetched.add(url.pathname.slice("/previews/".length).replace(/\.[a-z]+$/, ""));
       if (url.protocol === "data:" || url.protocol === "blob:") return route.continue();
       if (url.origin === "https://bitlogin.network") return route.fulfill({ status: 200, contentType: "text/html", body: "<!doctype html><title>stand-in</title>" });
       if (url.origin !== PORTAL) return route.abort();
@@ -128,7 +150,7 @@ try {
     const walkDown = async (name) => {
       const frames = join(SHOTS, `frames-${name}`);
       mkdirSync(frames, { recursive: true });
-      for (let i = 0; i < 40; i++) {
+      for (let i = 0; i < 70; i++) {
         await ev((z) => { window.__bitportalTest.teleport(0, z); window.__bitportalTest.face(0); }, 600 - i * 0.35);
         await page.waitForTimeout(180);
         await page.screenshot({ path: join(frames, `${String(i).padStart(4, "0")}.png`) });
@@ -164,7 +186,8 @@ try {
       }
       const h = await hall();
       seen[`${device}: searched`] = h;
-      check(`${device}: in the made-up headset, the found doors stand settled, each water with its soft picture`, !!presenting && !!done && h.doors > 3 && h.softs > 0, { presenting, done, h });
+      const fullWithSoft = [...ANNOUNCED.fullWithSoft].filter((x) => fetched.has(x));
+      check(`${device}: in the made-up headset, the found doors stand settled, each water with its soft picture, no full one fetched for a world with a soft one`, !!presenting && !!done && h.doors > 3 && h.softs > 0 && fullWithSoft.length === 0, { presenting, done, h, fullWithSoft });
     } else {
       await atBox();
       await shoot("empty");
@@ -183,12 +206,16 @@ try {
         check(`${device}: in place at once, nothing ever arriving`, watched.most === 0 && !!first && first.doors > 3, { watched, first });
       } else {
         check(`${device}: "${MANY}" searched, its doors arrive (some seen arriving, the arch seen travelling back), then settle`, watched.most > 0 && watched.travelling && !!first && first.doors > 3 && first.end.to > (empty?.end.to ?? 0) + 3, { watched, first });
-        // As they stand: water and a soft picture on every door, full ones near.
+        // Always soft: walk the whole hall, then see what was fetched.
         await atBox();
-        const near = await until(async () => { const h = await hall(); return h && h.softs > 0 && h.pictures > 0 ? h : null; }, 20000);
         await shoot("searched");
-        check(`${device}: settled, the doors show their soft pictures, and the nearest sharpen to their full ones`, !!near, await hall());
-        if (film) await walkDown("near");
+        if (film) await walkDown("soft");
+        else for (let i = 0; i < 40; i++) { await ev((z) => { window.__bitportalTest.teleport(0, z); window.__bitportalTest.face(0); }, 600 - i * 0.6); await page.waitForTimeout(150); }
+        await page.waitForTimeout(2000);
+        const now = await hall();
+        const got = { fullWithSoft: [...ANNOUNCED.fullWithSoft].filter((h) => fetched.has(h)), softs: [...ANNOUNCED.softs].filter((h) => fetched.has(h)).length, softsAnnounced: ANNOUNCED.softs.size, fullAlone: [...ANNOUNCED.fullAlone].filter((h) => fetched.has(h)).length, hall: now };
+        seen[`${device}: always soft, the whole hall walked`] = got;
+        check(`${device}: always soft, the whole hall walked: no full picture fetched for a world with a soft one, every soft one fetched`, got.fullWithSoft.length === 0 && got.softs === got.softsAnnounced && now.softs > 0, got);
 
         // A second search: the same hall starts over.
         await search("grove");
@@ -196,20 +223,6 @@ try {
         const shown = await ev(() => window.__bitportalTest.cyberspace().shown);
         seen[`${device}: "grove" searched`] = { again, shown };
         check(`${device}: a second search starts the hall over, and it settles on what was found`, !!again && again.doors >= 1 && again.doors < (first?.doors ?? 0) && shown.some((s) => /Grove/.test(s)), { again, shown });
-
-        // Never: every door soft, nothing large fetched.
-        await ev(() => window.__bitportalTest.cyberSharpen("never"));
-        await search(MANY);
-        const never = await settled();
-        await atBox();
-        await page.waitForTimeout(3000);
-        const neverNow = await hall();
-        await shoot("searched-never");
-        seen[`${device}: never`] = neverNow;
-        // A door whose world announces no soft picture shows its full one near either way (the kit's rule): so no door
-        // with a soft picture shows a full one, and the full ones are only those without.
-        check(`${device}: "sharpen never", every door with a soft picture stays soft; a full one only where a world has none`, !!never && neverNow.softs > 0 && neverNow.pictures + neverNow.softs <= neverNow.doors, neverNow);
-        if (film) await walkDown("never");
       }
     }
     check(`${device}: no page errors`, errors.length === 0, errors);

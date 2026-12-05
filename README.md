@@ -816,13 +816,13 @@ of them. The Feed's and Saved Doors' halls arrive the same way. With motion
 turned down everything stands in place at once. Every door is water from its
 first frame, with its world's own soft picture under it (`pano-soft`, at most
 256 × 128 and 16 KB, checked against its own hash; BitPortal mirrors the ones
-worlds announce and never makes one). The nearest few sharpen to their full
-360° picture as the visitor nears (the kit's `sharpen: "near"`); "never" keeps
-every door soft and fetches nothing large, the owner's to choose from the films
-of both. A door whose world announces no soft picture is water and shows its
-full one near either way. `trials/cyberspace-arriving.mjs` tries it at a desk,
-on an upright phone, in the made-up headset and with motion turned down, and
-films walking down the hall both ways:
+worlds announce and never makes one). It stays soft: no full picture is fetched
+by a hall door at any distance (the kit's `sharpen: "never"`; the owner chose it
+from films of both, 2026-12-04, "always soft seems to load in better"). A door
+whose world announces no soft picture shows its full one near, as the kit does.
+`trials/cyberspace-arriving.mjs` tries it at a desk,
+on an upright phone, in the made-up headset and with motion turned down, walks
+the whole hall checking what was fetched, and films it:
 
 ```bash
 npm run build && npm run trial -- trials/cyberspace-arriving.mjs
