@@ -67,14 +67,13 @@ async function visitor(name) {
     if (url.protocol === "data:" || url.protocol === "blob:") return route.continue();
     if (url.origin === "https://bitlogin.network") return route.fulfill({ status: 200, contentType: "text/html", body: "<!doctype html><title>stand-in</title>" });
     if (url.origin !== PORTAL) return route.abort();
-    // The Airlock: a door was opened. Written down, and answered with nothing, so the page stays where it is.
-    if (url.pathname.startsWith("/go/")) {
-      airlock.push(url.href);
-      return route.fulfill({ status: 204, body: "" });
-    }
+    // The Airlock: a door was opened. A stand-in page; what the door tells it is in the address's hash, which a request
+    // never carries, so it is read from the page's address once there (below).
+    if (url.pathname.startsWith("/go/")) return route.fulfill({ status: 200, contentType: "text/html", body: "<!doctype html><title>Airlock stand-in</title>" });
     return portal(route, url.pathname);
   });
   const page = await ctx.newPage();
+  page.on("framenavigated", (f) => { try { if (new URL(f.url()).pathname.startsWith("/go/")) airlock.push(f.url()); } catch {} });
   const errors = [];
   page.on("pageerror", (e) => errors.push(String(e).slice(0, 200)));
   const until = async (ask, ms = 15000) => { const end = Date.now() + ms; for (;;) { const got = await Promise.resolve().then(ask).catch(() => null); if (got || Date.now() > end) return got; await page.waitForTimeout(250); } };
@@ -181,10 +180,11 @@ try {
   const micOn = await ben.until(async () => (await ben.company())?.mic === true, 10000);
   await ben.page.waitForTimeout(1500);
   const searched = await ben.search("grove");
+  const company = await ben.company();
   const door = searched ? await ben.pressDoor("The Grove") : null;
   const went = await ben.until(() => ben.airlock[0] ?? null, 15000);
-  const told = went ? Object.fromEntries(new URL(went).searchParams) : null;
-  seen["Ben through The Grove's door, mic on"] = { micPressed, micOn, searched, door, told, company: await ben.company() };
+  const told = went ? Object.fromEntries(new URLSearchParams(new URL(went).hash.slice(1))) : null;
+  seen["Ben through The Grove's door, mic on"] = { micPressed, micOn, searched, door, told, company };
   check("Cyberspace's room is open, not \"Private room\"", seen["Ben through The Grove's door, mic on"].company?.private === false, seen["Ben through The Grove's door, mic on"].company);
   check("Ben, mic on in Cyberspace, goes through a door: the Airlock is told he was in the room with his microphone on", micOn && !!told && told.joined === "1" && told.mic === "1", seen["Ben through The Grove's door, mic on"]);
 
