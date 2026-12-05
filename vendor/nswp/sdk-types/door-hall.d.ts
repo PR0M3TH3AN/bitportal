@@ -17,6 +17,14 @@
  * A page that is slow never leaves a blank wall: the corridor goes on as unlit arches under a sign saying more doors
  * are on their way, a page that failed is asked again with growing gaps, and a feed that has no more ends the hall
  * in a lit arch, facing back the way they came.
+ *
+ * Every doorway is water from its first frame (docs/plans/doors-come-to-be-seen.md, "Every door is water at once"):
+ * the door's own colour under the water, and its picture fading up under the same water when it comes.
+ *
+ * Arriving (`arriving: true`, §5a): a page's doors appear nearest first, each drawing in and settling a little after
+ * the one before, and the end arch travels back to its new end over the same time; a door can be pressed (it is among
+ * `gates()`) once it has settled. `again()` starts over in the same hall: what stands leaves, the arch comes back
+ * toward the mouth, and the first page is asked for again. Where motion is turned down, all of it is in place at once.
  */
 import * as THREE from "three";
 import { type NostrEvent, type PortalDestination } from "@nswp/core";
@@ -31,6 +39,15 @@ export interface HallDoor {
     why?: string;
     /** The place's 360° picture, checked against its hash before it is shown. */
     picture?: {
+        url: string;
+        sha256: string;
+    };
+    /**
+     * The place's small, soft copy of it (`pano-soft`, protocol/04-previews.md: at most 256x128 and 16 KB), checked
+     * against its own hash: shown on every doorway standing, under its water, before (or instead of) the full one. It
+     * loads by the same rule as `picture` (`pictureNow`, or the visitor's own press).
+     */
+    soft?: {
         url: string;
         sha256: string;
     };
@@ -101,7 +118,67 @@ export interface DoorHallOptions {
     fetch?: typeof fetch;
     /** The time now, in milliseconds. For tests. */
     now?: () => number;
+    /**
+     * Doors appear as they come (§5a of docs/plans/doors-come-to-be-seen.md): a page's doors nearest first, each
+     * drawing in and settling `HALL_ARRIVING.gapS` after the one before, the end arch travelling back to its new end over
+     * the same time. Left out (false), a page's doors stand at once, as they always did. Under `motion()` false, in
+     * place at once either way.
+     */
+    arriving?: boolean;
+    /**
+     * The words over the end arch, by how many doors the hall holds: the page's own ("Search above" over a search hall
+     * nobody has searched yet), or null for no sign at all. `undefined` gives the kit's own (`HALL_WORDS.end`). Left
+     * out, always the kit's. Kept to the arch's width.
+     */
+    endWords?: (doors: number) => string | null | undefined;
+    /**
+     * Whether a door's full picture comes as the visitor nears it (`"near"`, the default: it sharpens over the soft one
+     * on the nearest few, `HALL_PICTURES_MOST`), or never (`"never"`: every door stays a place seen softly through water,
+     * and nothing large is fetched). A door with no soft picture shows its full one on the nearest few either way
+     * (docs/plans/doors-come-to-be-seen.md §7: the owner's choice, from pictures of both).
+     */
+    sharpen?: "near" | "never";
+    /**
+     * How many of the nearest doorways have moving water; those further off are still (their swell stopped, the
+     * cheapest form of the same window). Left out, `HALL_WATER_MOST` for how the visitor plays.
+     */
+    waterMost?: number;
 }
+/**
+ * How many of the nearest doorways have moving water, for how the visitor plays: the rest are still. Every doorway
+ * standing, as things are: trials/hall-frame-times.mjs (2026-12-04, made-up graphics on a phone-sized view) found 16
+ * windows of water within a few per cent of the 4 a hall drew before, and still water no cheaper than moving, so
+ * nothing is stilled by default. A world may still ask for fewer (`waterMost`).
+ */
+export declare const HALL_WATER_MOST: Readonly<Record<HallDevice, number>>;
+/** A soft picture's size, as its window reads it (`pano-soft`'s own). */
+export declare const HALL_SOFT_SIZE: Readonly<{
+    width: number;
+    height: number;
+}>;
+/** Soft pictures kept by their hash beyond those shown, every hall on the page sharing them: they are small (128 KB each on the graphics card). */
+export declare const HALL_SOFTS_KEPT = 48;
+/**
+ * A slow connection (docs/plans/doors-come-to-be-seen.md §7a): soft pictures fetched at most `softs` at a time,
+ * nearest first, each given up on after `softS` seconds for this visit; full ones only once every standing door's soft
+ * one has come or been given up on, at most `full` at a time, each given up on after `fullS`, and dropped the moment
+ * no doorway wants it. A door never waits for any of it.
+ */
+export declare const HALL_FETCHING: {
+    readonly softs: 3;
+    readonly softS: 8;
+    readonly full: 2;
+    readonly fullS: 20;
+};
+/** A full picture shown stays until its door is this much further off than the nearest few's furthest: a step back and forth changes nothing. */
+export declare const HALL_PICTURE_HOLD_M = 2;
+/** How doors arrive in a hall that says `arriving` (§5a): the gap between one door and the next, how long one takes to settle, how far above it starts. */
+export declare const HALL_ARRIVING: {
+    readonly gapS: 0.15;
+    readonly settleS: 0.6;
+    readonly rise: 0.25;
+    readonly riseHeadset: 0.08;
+};
 export interface DoorHall {
     /** Place and turn this: the corridor runs from its origin along its local −Z. */
     group: THREE.Group;
@@ -122,26 +199,49 @@ export interface DoorHall {
     doorOf(gate: PortalGate): HallDoor | null;
     /** The visitor's own press on a door whose picture was held: it loads, for that door. */
     seeWhereItLeads(gate: PortalGate): void;
-    /** How it stands, for a page's tests and trials. */
+    /**
+     * Start over in this hall, without making a new one: what stands leaves (backwards under motion, at once without),
+     * its pages are forgotten, the end arch comes back toward the mouth, and the feeder is asked for its first page
+     * again. Pictures already kept stay kept.
+     */
+    again(): void;
+    /**
+     * How it stands, for a page's tests and trials. `arriving`: doors still drawing in or settling. `end`: where the end
+     * arch stands now and where it is going, in metres along the hall. `settled`: nothing arriving, the arch where it is
+     * going, a page answered since it began (or since `again()`), and none being asked for: what a trial waits for.
+     */
     info(): {
         doors: number;
         gates: number;
+        /** Full pictures showing. */
         pictures: number;
+        /** Soft pictures showing. */
+        softs: number;
+        /** Doorways standing whose water is still (past the nearest `waterMost`). */
+        still: number;
         asking: boolean;
         state: "more" | "asking" | "retrying" | "done";
         says: string | null;
         to: number;
+        arriving: number;
+        end: {
+            at: number;
+            to: number;
+        };
+        settled: boolean;
     };
     /** Take it all away. */
     dispose(): void;
 }
 /**
- * How the hall's pictures stand, for tests and trials: kept, kept with no doorway showing them (`idle`), and on their
- * way now (`coming`: being fetched, checked and decoded), so that a test can wait for them rather than for a while.
+ * How the hall's pictures stand, for tests and trials: full pictures kept, kept with no doorway showing them
+ * (`idle`), and pictures of either kind on their way now (`coming`: being fetched, checked and decoded), so that a test
+ * can wait for them rather than for a while; and the soft ones kept.
  */
 export declare function hallPicturesInfo(): {
     kept: number;
     idle: number;
     coming: number;
+    softKept: number;
 };
 export declare function createDoorHall(o: DoorHallOptions): DoorHall;

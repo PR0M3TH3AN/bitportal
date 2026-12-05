@@ -84,12 +84,35 @@ export interface PortalWindowOptions {
      * reduced-motion preference.
      */
     motion?: () => boolean;
+    /**
+     * What shows under the water where there is no picture yet, or none at all (docs/plans/doors-come-to-be-seen.md,
+     * "Every door is water at once"): a soft field of this colour, darker at the window's edges and lighter where the
+     * arch glows. Left out, a dim blue. A picture fades up over it (`setPortalPicture`).
+     */
+    field?: THREE.ColorRepresentation;
 }
+/** How long a picture takes to fade up under a window's water, and back down, in seconds (`setPortalPicture`). */
+export declare const PORTAL_PICTURE_FADE_S = 0.4;
 /** How many ripples a window holds at once, and how long each takes to spread and fade, in seconds. */
 export declare const PORTAL_WATER: {
     readonly ripples: 8;
     readonly rippleS: 2.5;
 };
+/**
+ * Give a window its picture, or take it away (null): it fades up under the water over `fade` seconds (default
+ * `PORTAL_PICTURE_FADE_S`), and back down; 0 is at once. `layer: "soft"` is the small, soft picture (`pano-soft`),
+ * which lies under the full one: the full one fades in over it, and back down to it. The texture stays the caller's.
+ * Nothing happens on a mesh that isn't a window.
+ */
+export declare function setPortalPicture(window: THREE.Object3D, pano: THREE.Texture | null, o?: {
+    fade?: number;
+    layer?: "full" | "soft";
+}): void;
+/**
+ * How much of a window's picture shows now, 0 (its field, or its soft picture, alone) to 1, or of its soft picture
+ * (`layer: "soft"`): for tests and trials. Null for a mesh that isn't a window.
+ */
+export declare function portalPictureShown(window: THREE.Object3D, layer?: "full" | "soft"): number | null;
 /**
  * A ripple on a portal window, from the point nearest `at` (a point in the world): rings that spread from there and
  * fade over `PORTAL_WATER.rippleS`. `strength` scales them (1 for someone walking through). Under reduced motion it
@@ -107,7 +130,7 @@ export declare function ripplePortal(window: THREE.Object3D, at: THREE.Vector3, 
  * One material and one pass; its time is kept by the mesh itself as it is
  * drawn, so no world has to tick it.
  */
-export declare function createPortalWindow(geometry: THREE.BufferGeometry, pano: THREE.Texture, opts?: PortalWindowOptions): THREE.Mesh;
+export declare function createPortalWindow(geometry: THREE.BufferGeometry, pano: THREE.Texture | null, opts?: PortalWindowOptions): THREE.Mesh;
 export declare function addViewControls(controls: Controls, d: {
     renderer: THREE.WebGLRenderer;
     rig: THREE.Object3D;

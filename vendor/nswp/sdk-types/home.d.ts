@@ -81,7 +81,7 @@ export interface PortalGate {
      * keeps pictures to show again (a hall of doors keeps the last few by their hash). A window taken out of the doorway
      * (`removeFromParent`) is the caller's to dispose; the doorway forgets it at its next `showThrough`.
      */
-    showThrough(pano: THREE.Texture, opts?: Pick<PortalWindowOptions, "surface" | "picture" | "motion"> & {
+    showThrough(pano: THREE.Texture | null, opts?: Pick<PortalWindowOptions, "surface" | "picture" | "motion" | "field"> & {
         keepPicture?: boolean;
     }): THREE.Mesh;
     update(t: number, dt: number): void;

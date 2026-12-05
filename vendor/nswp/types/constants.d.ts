@@ -19,7 +19,7 @@ export declare const WELL_KNOWN_PATH = "/.well-known/nswp.json";
  * client can tell how old a world's controls are without loading the world
  * (protocol/01-worlds.md, "Which kit a world was built with").
  */
-export declare const KIT_VERSION = "0.134.0";
+export declare const KIT_VERSION = "0.135.0";
 /** A version as three numbers, or null for anything that isn't one. */
 export declare function parseKitVersion(v: unknown): [number, number, number] | null;
 /**
@@ -83,8 +83,12 @@ export declare const COMFORT: {
 export declare const INPUTS: readonly ["controllers", "hands", "gaze", "keyboard-mouse", "touch", "gamepad"];
 export declare const PERF_TIERS: readonly ["mobile", "standalone", "desktop"];
 export declare const STATUSES: readonly ["live", "beta", "maintenance", "retired"];
-/** Kinds of preview a world can publish (spec §5.8). */
-export declare const PREVIEW_TYPES: readonly ["pano", "flat"];
+/**
+ * Kinds of preview a world can publish (spec §5.8, protocol/04-previews.md). `pano-soft` is a small, soft copy of the
+ * `pano`, the same place from the same capture: what every door in a hall shows under its water at once, before (or
+ * instead of) the full picture. A reader that doesn't know a type drops that preview and keeps the rest.
+ */
+export declare const PREVIEW_TYPES: readonly ["pano", "flat", "pano-soft"];
 export type PreviewType = (typeof PREVIEW_TYPES)[number];
 /** Ceilings a client enforces whatever a world claims (spec §5.8). */
 export declare const PREVIEW_LIMITS: {
@@ -96,6 +100,11 @@ export declare const PREVIEW_LIMITS: {
     readonly flat: {
         readonly width: 1920;
         readonly height: 1080;
+        readonly bytes: number;
+    };
+    readonly "pano-soft": {
+        readonly width: 256;
+        readonly height: 128;
         readonly bytes: number;
     };
 };

@@ -163,6 +163,17 @@ export declare function doorPictureOwed(world: {
     }[];
 }): PreviewType | null;
 /**
+ * Whether a world with a 360° picture should also give its small, soft copy (`pano-soft`, protocol/04-previews.md):
+ * true where it has a `pano` and no `pano-soft`. Not owed as the picture is: a world without one is signed, and its
+ * doors show water over their colour, and its full picture near, where a client would show the soft one. Its maker's
+ * tools say so, so the next capture makes one.
+ */
+export declare function softPictureMissing(world: {
+    previews?: readonly {
+        type: string;
+    }[];
+}): boolean;
+/**
  * True when a preview is served from the world's own site. Such a preview must
  * not be fetched while the world is merely listed (spec §5.7, §5.8).
  */
