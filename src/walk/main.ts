@@ -1760,6 +1760,16 @@ async function start(): Promise<void> {
   };
   const arrivalPlaces = () => (arrivedAt ? entryPlaces({ position: [arrivedAt.x, 0, arrivedAt.z], yaw: arrivedAt.yaw }, ENTRY_PLACES_ROOMS) : []);
   hooks.entryPlaces = () => arrivalPlaces().map((p) => ({ at: [p.position[0], p.position[2]], ok: Math.hypot(p.position[0], p.position[2]) <= RADIUS }));
+  /** Cyberspace's own room on this site (the kit's rooms, 8 a lobby): the room named `cyberspace`. */
+  const CYBER_ROOM = "cyberspace";
+  /** The visitor's "Arrive unseen", kept where the kit keeps it (`nswp:unseen`): read here, where the menu's code isn't. */
+  const arrivesUnseenHere = (): boolean => {
+    try {
+      return localStorage.getItem("nswp:unseen") === "1";
+    } catch {
+      return false;
+    }
+  };
   const presence = createPresence({ scene, camera, rig, renderer, controllers, arrival: () => (arrivedAt ? { places: arrivalPlaces(), canStand: (x: number, z: number) => Math.hypot(x, z) <= RADIUS, moving: stillMoving } : null), items: carriedItems, itemsRule: () => "allowed", itemLists: operatorItemLists, itemScripts: { url: "/item-box/" }, sounds, theme: () => ({ accent: controls.theme.accent, motion: controls.theme.motion }), labelColor: INK, look: () => (myLook ? inlineLook(myLook) : undefined), identity: () => roomIdentity, onChange: () => refreshRoom() });
   // What is in their hand, as the room says it upward: only once there is a presence to ask.
   facts.holding = () => presence.holding || "";
@@ -2130,7 +2140,11 @@ async function start(): Promise<void> {
   about.onChange(() => refreshRoom());
   let followingTab: ReturnType<typeof addRoomControls>["following"];
   let messagingTab: ReturnType<typeof addRoomControls>["messaging"];
-  ({ refresh: refreshRoom, travelling, following: followingTab, messaging: messagingTab } = addRoomControls(controls, presence, { onState: (s) => (state.room = s), arrived, panels, sounds, sharedMusic: INSTANCE.sharedMusic !== false, notes: homeNotes, tip: (o) => carefulHere("wallet", () => tipPerson(o)), tipsWorld: false, noteRelays: settings.relays, follows, messages, about, presenting: () => renderer.xr.isPresenting }));
+  ({ refresh: refreshRoom, travelling, following: followingTab, messaging: messagingTab } = addRoomControls(controls, presence, { onState: (s) => {
+      state.room = s;
+      // Opened at Cyberspace's own address, the kit's arrival joins the room's default room: in Cyberspace, its own.
+      if (cyber && presence.session && presence.roomName !== CYBER_ROOM) void presence.join(CYBER_ROOM).catch(() => {});
+    }, arrived, panels, sounds, sharedMusic: INSTANCE.sharedMusic !== false, notes: homeNotes, tip: (o) => carefulHere("wallet", () => tipPerson(o)), tipsWorld: false, noteRelays: settings.relays, follows, messages, about, presenting: () => renderer.xr.isPresenting }));
   startBag = (guest) => void startGuestBag({ bag: carried.bag, guest, items: STARTER_ITEMS.filter((item) => itemAllowed(operatorItemLists(), item)), say: (text) => controls.say(text) }).then(() => baggingTab.refresh());
   refreshFollowing = () => {
     followingTab.refresh();
@@ -2552,11 +2566,10 @@ async function start(): Promise<void> {
       const kept = await loadPool();
       cyberPool = kept.events;
       poolCatalog = null;
-      // Where they walk in Cyberspace, and what they walk past, is told to nobody: not even the people in the room.
-      if (travelling().joined) {
-        presence.leave();
-        say("You've left the room's company while you're in Cyberspace.");
-      }
+      // People in Cyberspace (docs/plans/cyberspace-company.md, step 1; the owner, 2026-12-04, "Take your picks"):
+      // Cyberspace has a room of its own on this site, and walking in is arriving there. Someone in the room's company,
+      // or arriving seen (their "Arrive unseen" off: the kit's rule), goes into Cyberspace's room; nobody else.
+      if (presence.session || !arrivesUnseenHere()) void presence.join(CYBER_ROOM).catch(() => {});
       for (const o of roomThings()) if (o) o.visible = false;
       roomLook = { fog: scene.fog, background: scene.background };
       controls.setTitle("Cyberspace");
@@ -2654,6 +2667,8 @@ async function start(): Promise<void> {
       roomLook = null;
     }
     stroll.stop();
+    // Out of Cyberspace's room and back into the room's, for someone who was in it: the same arrival, the other way.
+    if (presence.session && presence.roomName === CYBER_ROOM) void presence.join(null).catch(() => {});
     // Back in front of the doorway, facing the middle of the room.
     const out = doorway.localToWorld(new THREE.Vector3(0, 0, 1.6));
     hooks.teleport(out.x, out.z);

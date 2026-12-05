@@ -784,6 +784,14 @@ world, in the room and in Cyberspace:
 npm run build && npm run trial -- trials/main-place.mjs
 ```
 
+### People in Cyberspace
+
+Cyberspace has a room of its own: walking in from the Room is arriving there, and
+the people already in Cyberspace see you, as people in any world's room do (the
+kit's rooms, 8 a lobby, no server). Someone with "Arrive unseen" on walks in
+unseen, as anywhere; Home takes you back into the Room's room
+(`docs/plans/cyberspace-company.md`).
+
 ### The search hall
 
 Cyberspace's search hall holds what was searched for, and nothing else (the

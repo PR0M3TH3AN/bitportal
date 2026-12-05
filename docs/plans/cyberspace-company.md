@@ -6,9 +6,9 @@ players, NPCs and agents. Nothing here is built yet. It folds into the plan for 
 
 ## What there is today
 
-- **Walking into Cyberspace leaves the room.** `src/walk/main.ts` 2518–2521 calls `presence.leave()` on the way in, and
-  says "You've left the room's company while you're in Cyberspace. Nobody sees where you walk there." Nobody is seen in
-  Cyberspace, and the people a visitor was with lose them at the doorway.
+- **Walking into Cyberspace is arriving in its own room** (step 1, built 2026-12-04): the kit's room named `cyberspace`
+  on this site. Someone in the room's company, or arriving seen (their "Arrive unseen" off), goes from the Room's room
+  into Cyberspace's, and back again by Home. Until then, `presence.leave()` took them out of company on the way in.
 - **A room is the kit's peer-to-peer mesh** (`ROOM_LIMITS` in `@nswp/core`): up to 8 members a lobby, a world's default
   room filling lobby after lobby to 32 (256 people). Each member sends its place and voice to each other member
   directly; finding each other happens on relays (`roomTopic`, a hash of the world's address and the room's name).
@@ -69,6 +69,13 @@ because every place is signed, and leaves voice at 8. The forwarding server is c
 big and is the only one of the two that carries voice to a crowd, but it is a server to run, and it hears what it
 forwards. Either is the kit's to build (6): this is what BitPortal would pay to host it for its own Cyberspace.
 
+**The owner's answer (2026-12-04), to the orchestrator's recommendation, "A relay of our own first, about $5 to 20 a
+month: everyone is seen, voice stays among the nearest 8, nothing hears anyone. A forwarding server only if voice to a
+whole crowd is wanted": "Yes to all".** So past 8 a lobby, the crowd is carried by a relay of BitPortal's own, with
+voice among the nearest 8. A forwarding server comes only if voice to a whole crowd is asked for. Nothing is bought
+yet: prices are checked first, and the buying is his word. The first piece stays the kit's rooms, 8 a lobby, no
+server.
+
 ## What others learn (said plainly, the owner's word already given)
 
 That a visitor is in Cyberspace; where they stand (the crossing, or an arm and how far along); their look and name as
@@ -77,7 +84,9 @@ are looking at.
 
 ## Steps
 
-1. **BitPortal:** Cyberspace's own room in place of `presence.leave()`, with the doorway's "left for Cyberspace" and a
+1. **BitPortal:** *(built 2026-12-04: Cyberspace's own room, `trials/cyberspace-people.mjs`; still to come, the
+   doorway's "left for Cyberspace" and a way to follow, which needs a word the kit's room doesn't say yet)*
+   Cyberspace's own room in place of `presence.leave()`, with the doorway's "left for Cyberspace" and a
    way to follow; the arrive-unseen switch from entry 7. A trial with two visitors and the made-up headset.
 2. **BitPortal:** places in a hall sent as arm and distance, and drawn in each viewer's own hall.
    - **The word, written (2026-12-04, the orchestrator's go-ahead for the part that needs no room):**
