@@ -83,7 +83,20 @@ export declare class Captions {
     constructor(performer: Performer, parent?: HTMLElement, o?: {
         near?: number;
         far?: number;
+        /**
+         * The place's sounds, whose levels hold the visitor's "Words of what is sung" (`words`): given, the words follow it,
+         * hidden while it is off and back when it is on, as the visitor sets it here or in their client's menu.
+         */
+        sounds?: {
+            levels: {
+                words: boolean;
+            };
+            onChange(fn: (levels: {
+                words: boolean;
+            }) => void): () => void;
+        };
     });
+    private unfollow;
     /**
      * Each frame: the performance's time (null when it is not playing) and how far the visitor is from the singers. In a
      * headset, `xr`: where their head is and which way it faces, and the scene to draw the line in.

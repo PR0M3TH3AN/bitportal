@@ -213,6 +213,11 @@ export interface SoundLevels {
      * "Room echo". On unless they turned it off, and it goes with them, as their volumes do.
      */
     echo: boolean;
+    /**
+     * "Words of what is sung" (protocol/18-performances.md, "The words on screen"): the words of a performance shown as
+     * they are sung, on the screen and in a headset. On unless they turned it off, and it goes with them.
+     */
+    words: boolean;
 }
 export declare const DEFAULT_LEVELS: SoundLevels;
 /** The steps a volume goes through when its control is pressed. */
