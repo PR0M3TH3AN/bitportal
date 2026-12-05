@@ -82,6 +82,12 @@ export interface Member {
 export interface JoinOptions {
     /** Room name. People who share a world URL and a name share a room. Default "lobby". */
     name?: string;
+    /**
+     * A room by name that is open to everyone in the place (protocol/06-rooms.md, "Open rooms by name"): it fills one
+     * lobby at a time as the default room does ("cyberspace", "cyberspace-2", …), and is no secret. Left out, a room by
+     * name is one room. A name `OPEN_ROOM_NAME` refuses is one room whatever this says.
+     */
+    open?: boolean;
     /** The world this room is in. Default: this page, without query or fragment. */
     world?: string;
     /** The relays its handshake goes through. Default `ROOM_RELAYS`, eight; a world that names its own uses those. */
@@ -293,6 +299,8 @@ export declare class RoomSession {
     private readonly world;
     /** Which lobby this is, where it is the world's default room ("lobby" is 1); null for a room by name. */
     private lobby;
+    /** The name its lobbies are counted from: "lobby", or an open room's own name. */
+    private base;
     /** Whose hello this visitor has heard in this lobby: a "full" is taken only from one of them. */
     private readonly heardHello;
     /** Who said "full" before their hello was heard: taken if their hello comes while it still may be. */

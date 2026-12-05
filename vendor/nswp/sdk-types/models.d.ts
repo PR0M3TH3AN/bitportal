@@ -8,6 +8,7 @@
  */
 import * as THREE from "three";
 import type { Frame, MeshBuilder, P2, V3 } from "./mesh.js";
+import type { Footprint, Seat } from "./solids.js";
 import { PORTAL_HEIGHT, PORTAL_WIDTH } from "./gate-size.js";
 /** The doorway's opening, in metres. */
 export { PORTAL_HEIGHT, PORTAL_WIDTH };
@@ -22,22 +23,38 @@ export declare function mouldingPaint(side: number): {
     glow?: number;
     shade?: number;
 };
-/**
- * The doorway's frame: a moulding swept up one side, over the arch and down
- * the other, with a channel of light let into its face. It stands on two
- * blocks and a threshold, and has a keystone at the top.
- */
 export declare function addArchFrame(b: MeshBuilder): void;
 /** A run of wall, `length` long and `height` high, standing along x with its face to +Z. Bays of panels between posts with a seam of light. */
 export declare function addWall(b: MeshBuilder, length: number, height: number, o?: {
     color?: THREE.ColorRepresentation;
 }): void;
-export declare function addPlinth(b: MeshBuilder): void;
-export declare function addBench(b: MeshBuilder, soft: THREE.ColorRepresentation): void;
-export declare function addTable(b: MeshBuilder, soft: THREE.ColorRepresentation): void;
-export declare function addLamp(b: MeshBuilder): void;
-/** A planter with a spray of blades growing from it, their tips lit. */
-export declare function addPlant(b: MeshBuilder, soft: THREE.ColorRepresentation, seed?: number): void;
+/** A plinth for a thing on show. Returns its footprint (solids.ts), for a world to make solid. */
+export declare function addPlinth(b: MeshBuilder): {
+    footprint: Footprint;
+};
+/**
+ * A bench with a slatted back, sat on facing +z in its own frame. Returns its footprint and its seat (solids.ts), where
+ * the builder placed it: two places on its 1.4 m, at its seat's height.
+ */
+export declare function addBench(b: MeshBuilder, soft: THREE.ColorRepresentation): {
+    footprint: Footprint;
+    seat: Seat;
+};
+/** A table. Returns its footprint (solids.ts). */
+export declare function addTable(b: MeshBuilder, soft: THREE.ColorRepresentation): {
+    footprint: Footprint;
+};
+/** A standing lamp. Returns its footprint (solids.ts): its base. */
+export declare function addLamp(b: MeshBuilder): {
+    footprint: Footprint;
+};
+/**
+ * A planter with a spray of blades growing from it, their tips lit.
+ * A plant in a pot. Returns its footprint (solids.ts): its pot.
+ */
+export declare function addPlant(b: MeshBuilder, soft: THREE.ColorRepresentation, seed?: number): {
+    footprint: Footprint;
+};
 /** The border of a picture: `w` by `h` inside, centred on the builder's place, facing +Z. */
 export declare function addPictureFrame(b: MeshBuilder, w: number, h: number): void;
 /** Frames for sweeping a profile round a closed curve. `at(u)` gives a point for u from 0 to 1. */
