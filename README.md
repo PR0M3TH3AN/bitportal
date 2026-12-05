@@ -785,6 +785,29 @@ world, in the room and in Cyberspace:
 npm run build && npm run trial -- trials/main-place.mjs
 ```
 
+### The walls
+
+Where walking ends in Cyberspace there is a wall (the owner, 2026-12-04: "a
+glowing transparent blue gradient go from the floor up to fade out into nothing
+with some like animated digital traces"; `src/walk/cyberspace-walls.ts`).
+They stand along each hall's two sides behind its rows of doors (2.75 m out;
+the kit's doors stand 2.2 m out, and walking ends at 2.05 m), the way in's sides
+and far end, and the crossing's corners. Each is blue light rising from a bright
+line on the floor and fading to nothing by 3.2 m, with thin traces on it, some
+climbing. A hall's walls run to its end arch and follow it as it travels back:
+an empty search hall is a short one that opens as what is found arrives. Slow
+motes rise along them, and a faint pool of light lies under the crossing's
+rings. It is all light: nothing of it can be pointed at or pressed. With motion
+turned down the traces and motes stop and the glow stays. A wall seen at an
+angle tints what is past it (a hall's doors seen from the way in) and never
+covers it. `trials/cyberspace-walls.mjs` tries it at a desk, on an upright
+phone, in the made-up headset and with motion turned down, measures the frame
+cost on a phone-sized view (walls hidden against shown), and films a walk in:
+
+```bash
+npm run build && npm run trial -- trials/cyberspace-walls.mjs
+```
+
 ### People in Cyberspace
 
 Cyberspace has a room of its own: walking in from the Room is arriving there, and
