@@ -45,7 +45,7 @@ import {
   onFootprint,
   seatPlaces,
   wireFrameGeometry
-} from "./shared-MCIFDSBW.js";
+} from "./shared-FI2NTY2O.js";
 import "./shared-DVNNQBID.js";
 import {
   OFFER_ICONS

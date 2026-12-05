@@ -9,7 +9,7 @@ var SCHEMAS = {
   arrival: "nswp/arrival/0.3"
 };
 var WELL_KNOWN_PATH = "/.well-known/nswp.json";
-var KIT_VERSION = "0.134.0";
+var KIT_VERSION = "0.135.0";
 function parseKitVersion(v) {
   const m = typeof v === "string" ? /^(\d{1,4})\.(\d{1,4})\.(\d{1,4})$/.exec(v) : null;
   return m ? [Number(m[1]), Number(m[2]), Number(m[3])] : null;
@@ -58,10 +58,11 @@ var COMFORT = {
 var INPUTS = ["controllers", "hands", "gaze", "keyboard-mouse", "touch", "gamepad"];
 var PERF_TIERS = ["mobile", "standalone", "desktop"];
 var STATUSES = ["live", "beta", "maintenance", "retired"];
-var PREVIEW_TYPES = ["pano", "flat"];
+var PREVIEW_TYPES = ["pano", "flat", "pano-soft"];
 var PREVIEW_LIMITS = {
   pano: { width: 4096, height: 2048, bytes: 2 * 1024 * 1024 },
-  flat: { width: 1920, height: 1080, bytes: 500 * 1024 }
+  flat: { width: 1920, height: 1080, bytes: 500 * 1024 },
+  "pano-soft": { width: 256, height: 128, bytes: 16 * 1024 }
 };
 var LIMITS = {
   manifestBytes: 64 * 1024,
@@ -5242,8 +5243,8 @@ function parseWorldEvent(input, opts = {}) {
         drop("preview_too_large", `A ${type} preview may be at most ${max.width}x${max.height}.`);
         continue;
       }
-      if (type === "pano" && preview.width !== preview.height * 2) {
-        drop("preview_not_panorama", "A pano preview must be twice as wide as it is tall.");
+      if ((type === "pano" || type === "pano-soft") && preview.width !== preview.height * 2) {
+        drop("preview_not_panorama", `A ${type} preview must be twice as wide as it is tall.`);
         continue;
       }
     }
@@ -5393,6 +5394,10 @@ function doorPictureOwed(world) {
   const onlyAPage = !!world.modes?.length && world.modes.every((m) => m === "2d");
   if (onlyAPage) return has("flat") ? null : "flat";
   return "pano";
+}
+function softPictureMissing(world) {
+  const types = (world.previews ?? []).map((p) => p.type);
+  return types.includes("pano") && !types.includes("pano-soft");
 }
 function previewOnWorldOrigin(world, preview) {
   try {
@@ -11385,13 +11390,14 @@ function pressOf(way, hit) {
   const h = hit && typeof hit === "object" ? hit : {};
   if (h.panel === true) return { does: "panel" };
   if (way === "use") return h.person === true ? { does: "person" } : { does: "nothing" };
-  if ((way === "click" || way === "touch") && h.meant && typeof h.meant.meaning === "string") {
-    return { does: "mean", walk: h.meant.meaning !== "fire" && !near(h.meant.far, PRESS.meanReach) };
-  }
+  const meant = h.meant && typeof h.meant.meaning === "string" ? h.meant : null;
+  const mean = (m) => ({ does: "mean", walk: m.meaning !== "fire" && !near(m.far, PRESS.meanReach) });
+  if ((way === "click" || way === "touch") && meant) return mean(meant);
   if (h.item) {
     if (way === "click" && (typeof h.item.heldMs !== "number" || h.item.heldMs < PRESS.tapMs)) return { does: "item" };
     if (way === "trigger" && h.item.hand === true) return { does: "item" };
   }
+  if (way === "trigger" && meant) return mean(meant);
   if (h.person === true) return { does: "person" };
   const door = isDoor(h.door) ? h.door : null;
   if (door && near(door.far, PRESS.doorReach)) return { does: "door", door: door.door };
@@ -12052,6 +12058,7 @@ export {
   signerAddresses,
   signerAt,
   signerMessage,
+  softPictureMissing,
   spawnOffset,
   splitPrice,
   stampPage,
