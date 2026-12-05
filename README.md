@@ -955,6 +955,16 @@ things to know: each world arrived in learns the keys on the list, which is
 the cost of a block that travels; and only people who go by a name can be on
 it, since a guest is a new person every visit.
 
+## Arriving in the room
+
+Since kit 0.132.0 you arrive in a world's open room, seen, your microphone off,
+with Leave where Join was (the owner's entry 7, "Take your picks"); BitPortal's
+own room does the same. **Arrive unseen**, in the Room tab of the menu over every
+world, is your own switch for the other way: on, you arrive out of the room and
+nobody sees you until you press Join. It is kept in this browser (`nswp:unseen`)
+and said in every world's first word, both ways, so a world under BitPortal takes
+it from BitPortal; a link can only turn it on.
+
 ## Staying joined as you travel
 
 Someone who is in a room, in BitPortal's own room or in a world, stays joined

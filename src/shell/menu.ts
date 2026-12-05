@@ -15,7 +15,7 @@
  *
  * It is loaded after the frame has been sent on its way, so a place is never slower to come up for it.
  */
-import { addDeskControls, addSoundControls, arriveWith, askDeskMoving, changeSettings, chatSwitch, createSounds, deskMovingSwitch, helpWords, modelsSwitch, mountMenu, picturesSwitch, portBelow, signInRows, watchEscape, type MenuBelow, type Sounds, type TravelSettings } from "nswp-sdk/menu";
+import { addDeskControls, addSoundControls, arriveWith, askDeskMoving, changeSettings, chatSwitch, unseenSwitch, createSounds, deskMovingSwitch, helpWords, modelsSwitch, mountMenu, picturesSwitch, portBelow, signInRows, watchEscape, type MenuBelow, type Sounds, type TravelSettings } from "nswp-sdk/menu";
 import type { MenuRoomWord } from "@nswp/core";
 import { MAIN_PLACE_TITLE } from "../shared/main-place.js";
 import { keepOpen, leavingOnPurpose } from "nswp-sdk/keep-open";
@@ -238,6 +238,10 @@ export function startMenu(o: ShellMenuOptions): ShellMenu {
   // every world, and the one reader of the settings this page says (settings.ts) reads it there.
   controls.add(deskMovingSwitch(controls, { presenting, keep: INTENSE_KEY }));
   controls.add({ ...picturesSwitch(controls), hidden: () => !worldFills("people") }, { ...modelsSwitch(controls), hidden: () => !worldFills("people") }, { ...chatSwitch((text) => controls.say(text)), hidden: () => !worldFills("room") });
+  // "Arrive unseen", the client's own row in Room (kit 0.132.0): how they arrive in the next world, so it is shown over
+  // every world, one with no room of its own included; not over a page between places (the Airlock, quiet: its sheet
+  // is the way home and the visitor's own tabs only). Said both ways in this page's word (prefs.ts).
+  controls.add({ ...unseenSwitch((text) => controls.say(text)), hidden: () => !below.speaks || below.world?.level === "quiet" });
 
   // Bag: theirs, over a world where they are named (bag.ts).
   // Who they are is this browser's own note of who is signed in to BitPortal, kept by this site: read, with
