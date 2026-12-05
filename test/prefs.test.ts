@@ -45,9 +45,12 @@ describe("what goes through a door", () => {
 
   it("is everything this browser keeps for them, and only what may travel", () => {
     const s = keptSettings(kept);
-    expect(s).toEqual({ sound: { music: 0.2, effects: 0.6 }, text: 1.25, motion: false, full: true, intense: true, look: 2, fov: 100, pictures: true, chat: true, items: true });
+    expect(s).toEqual({ sound: { music: 0.2, effects: 0.6 }, text: 1.25, motion: false, full: true, intense: true, look: 2, fov: 100, pictures: true, chat: true, unseen: false, items: true });
     // Someone who turned every item off, in the Bag tab of any menu, has them off in the next world too.
     expect(keptSettings(store({ "nswp:items": "off" })).items).toBe(false);
+    // "Arrive unseen" (kit 0.132.0): theirs, said both ways, from the kit's own key.
+    expect(keptSettings(store({ "nswp:unseen": "1" })).unseen).toBe(true);
+    expect(keptSettings(store({})).unseen).toBe(false);
     // What was last in their hand here goes on through a door opened from here; put away by their own hand, that
     // is said; and anything that isn't an item's address is as if nothing were kept.
     const item = `37303:${"a".repeat(64)}:dart-blaster`;

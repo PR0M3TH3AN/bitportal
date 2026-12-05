@@ -9,7 +9,9 @@
 // call counts in that page as the visitor's own press, and a trial of who has the keys then passes wrongly. Pages
 // are only read from (where a thing is, what is focused, what a page counted).
 import { mkdirSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
+import { servedFrom } from "./served.mjs";
 const NSWP = process.env.NSWP ?? `${process.env.HOME}/Documents/GitHub/Nostr-Spatial-Web-Protocol--NSWP-`;
 const pw = await import(`${NSWP}/node_modules/playwright-core/index.mjs`);
 const BASE = process.env.BASE ?? "https://192.168.68.84:4800";
@@ -60,6 +62,13 @@ await ctx.addInitScript(() => {
   window.__told = [];
   addEventListener("message", (e) => e.source === parent && e.data && e.data.nswp === "menu" && window.__told.push(e.data));
 });
+// SERVE_BUILD=1: the shell's own address (BASE, e.g. the live portal's) answered from this checkout's build under its
+// built rules (trials/served.mjs), the world (WORLD) as it is: a change of the shell's tried against live worlds.
+if (process.env.SERVE_BUILD) {
+  const portal = servedFrom(join(dirname(fileURLToPath(import.meta.url)), "..", "dist"));
+  const base = new URL(BASE).origin;
+  await ctx.route((url) => url.origin === base, (route) => portal(route, new URL(route.request().url()).pathname));
+}
 const page = await ctx.newPage();
 const faults = [];
 page.on("pageerror", (e) => faults.push(String(e).slice(0, 200)));
@@ -243,10 +252,18 @@ check("the shell draws the menu over a world that speaks the words", await hud.g
 check("the world draws no menu of its own", (await world().locator("nswp-hud").count()) === 0 || !(await world().getByRole("button", { name: /^Menu/ }).isVisible().catch(() => false)));
 check("the frame has the keys as the place comes up", (await active()) === "frame");
 
+// ---- Arriving in the room (kit 0.132.0, protocol/06-rooms.md): a visitor is in the world's open room as they arrive,
+// seen, the microphone off, with Leave where Join was. Joined by the arrival itself, never by a press here.
+const inRoom = await until(() => world().evaluate(() => window.__nswpTest?.state?.room ?? null), 15000);
+const leaveShown = await until(() => hud.getByRole("button", { name: /^Leave/ }).first().isVisible(), 10000);
+const joinShown = await hud.getByRole("button", { name: /^Join/ }).first().isVisible().catch(() => false);
+check("arriving in a world under the shell, the visitor is in its room: Leave on the bar, no Join, the microphone off", !!inRoom && !!leaveShown && !joinShown && (inRoom.mic === undefined || inRoom.mic === false || inRoom.micOn === false), { inRoom, leaveShown, joinShown });
+
 // ---- 17.2 (1): a press on the bar acts, and the world goes on hearing keys with no press on the view
 await page.keyboard.down("w");
 const before1 = await worldKeys();
-await press(hud.getByRole("button", { name: /Join/ }));
+// A bar key that is always there now: Leave (the arrival joined them).
+await press(hud.getByRole("button", { name: /^(Leave|Join)/ }).first());
 await wait(600);
 check("after a press on a bar key, the frame has the keys", (await active()) === "frame");
 await page.keyboard.up("w");
@@ -462,6 +479,28 @@ check("the visitor's music is still playing after the door", (await page.evaluat
 check("over the room the shell draws the menu too", await until(() => hud.getByRole("button", { name: /^Menu/ }).isVisible()));
 check("a door crossed: the frame has the keys", (await active()) === "frame", await active());
 await page.screenshot({ path: join(SHOTS, "shell-menu-room.png") });
+
+// ---- "Arrive unseen", the client's own row in Room (kit 0.132.0): on, the next world leaves them out, with Join shown;
+// said in this page's word, so the world takes it from its client.
+await openSheet();
+await goTab("Room");
+await press(hud.getByRole("button", { name: /Arrive unseen/ }).first());
+await page.keyboard.press("Escape");
+const unseenKept = await page.evaluate(() => localStorage.getItem("nswp:unseen"));
+await page.goto("about:blank");
+await page.goto(`${BASE}/shell/#to=${encodeURIComponent(`${WORLD}/`)}`);
+for (let i = 0; i < 100 && !(await hud.getByRole("button", { name: /^Menu/ }).isVisible().catch(() => false)); i++) await wait(200);
+await wait(3000);
+const unseenRoom = await world().evaluate(() => window.__nswpTest?.state?.room ?? null).catch(() => "unread");
+const joinNow = await until(() => hud.getByRole("button", { name: /^Join/ }).first().isVisible(), 10000);
+const leaveNow = await hud.getByRole("button", { name: /^Leave/ }).first().isVisible().catch(() => false);
+check("with \"Arrive unseen\" on in the shell's Room tab, the next world leaves them out: Join shown, no Leave", unseenKept === "1" && !unseenRoom && !!joinNow && !leaveNow, { unseenKept, unseenRoom, joinNow, leaveNow });
+// And off again, by the same row, for the rest of the trial.
+await openSheet();
+await goTab("Room");
+await press(hud.getByRole("button", { name: /Arrive unseen/ }).first());
+await page.keyboard.press("Escape");
+check("and off again by the same row", (await page.evaluate(() => localStorage.getItem("nswp:unseen"))) === null);
 
 // ---- what a world reports from its headset session is kept, across a reload of this page
 // Said by the world's own page, as a world in a headset session says it: its description says the session is

@@ -146,6 +146,9 @@ export function keptSettings(store: Reader | null): TravelSettings {
     ...(prefs.fov === null ? {} : { fov: prefs.fov }),
     pictures: prefs.pictures,
     chat: prefs.chat,
+    // "Arrive unseen" (kit 0.132.0, protocol/06-rooms.md "Arriving in the room"): theirs, said both ways, from where the
+    // kit's own switch keeps it (`nswp:unseen`). Off, they arrive in a world's open room, seen, their microphone off.
+    unseen: store?.getItem("nswp:unseen") === "1",
     // Their switch for everything people carry, set in the Bag tab of any menu: off here is off in the next world.
     items: store?.getItem(ITEMS_KEY) !== "off",
   });
