@@ -4,7 +4,11 @@
 //   - both arrive in the Room and are in its room together (the kit's "Arrive in the room");
 //   - Ada walks into Cyberspace: she is in Cyberspace's room, and no longer in the Room's with Ben;
 //   - Ben follows: the two are in Cyberspace's room together;
-//   - Ada goes Home: back in the Room's room, and no longer in Cyberspace's with Ben.
+//   - Ada goes Home: back in the Room's room, and no longer in Cyberspace's with Ben;
+//   - Ben turns his microphone on in Cyberspace and goes through a door out of it (The Grove's, found by a search): the
+//     Airlock is told he was in the room with his microphone on (`joined=1`, `mic=1`), so he arrives in the next
+//     world's room with it still on. Cyberspace's room is open (the kit's `presence.join(name, { open: true })`), so it
+//     travels as the Room's does.
 // What is real: this checkout's build under its built rules, the kit's rooms and their WebRTC between the two browsers.
 // Made up: one stand-in relay both use, carrying the rooms' handshakes (nothing reaches the network), the operators'
 // real lists from trials/fixtures, BitLogin (blank pages: guests).
@@ -57,14 +61,19 @@ async function visitor(name) {
       } else if (m[0] === "CLOSE") for (const s of subs) if (s.ws === ws && s.id === m[1]) subs.delete(s);
     }),
   );
+  const airlock = [];
   await ctx.route("**/*", (route) => {
     const url = new URL(route.request().url());
     if (url.protocol === "data:" || url.protocol === "blob:") return route.continue();
     if (url.origin === "https://bitlogin.network") return route.fulfill({ status: 200, contentType: "text/html", body: "<!doctype html><title>stand-in</title>" });
     if (url.origin !== PORTAL) return route.abort();
+    // The Airlock: a door was opened. A stand-in page; what the door tells it is in the address's hash, which a request
+    // never carries, so it is read from the page's address once there (below).
+    if (url.pathname.startsWith("/go/")) return route.fulfill({ status: 200, contentType: "text/html", body: "<!doctype html><title>Airlock stand-in</title>" });
     return portal(route, url.pathname);
   });
   const page = await ctx.newPage();
+  page.on("framenavigated", (f) => { try { if (new URL(f.url()).pathname.startsWith("/go/")) airlock.push(f.url()); } catch {} });
   const errors = [];
   page.on("pageerror", (e) => errors.push(String(e).slice(0, 200)));
   const until = async (ask, ms = 15000) => { const end = Date.now() + ms; for (;;) { const got = await Promise.resolve().then(ask).catch(() => null); if (got || Date.now() > end) return got; await page.waitForTimeout(250); } };
@@ -100,7 +109,37 @@ async function visitor(name) {
     return true;
   };
   const inside = () => ev(() => !!window.__bitportalTest.cyberspace?.()?.inside);
-  return { name, ctx, page, errors, until, ev, company, pressThing, pressBar, inside };
+  /** Search as a visitor does: stand at the box, a real press on it, the keys, Enter. */
+  const search = async (words) => {
+    const box = await until(async () => { await ev(([x, z]) => { window.__bitportalTest.teleport(x, z); window.__bitportalTest.face(0); }, [0, 602.4]); await page.waitForTimeout(400); return ev(() => window.__bitportalTest.screenOf?.("cyberspace-box") ?? null); }, 10000);
+    if (!box) return false;
+    await page.mouse.move(box[0], box[1], { steps: 3 });
+    await page.mouse.down();
+    await page.mouse.up();
+    await page.waitForTimeout(300);
+    await page.keyboard.type(words);
+    await page.keyboard.press("Enter");
+    return !!(await until(async () => { const c = await ev(() => window.__bitportalTest.cyberspace()); return c?.query === words && c.halls?.search?.gates > 0; }, 10000));
+  };
+  /** Walk up to a hall door by its title, face it, and press its middle. */
+  const pressDoor = async (title) => {
+    const d = await ev((t) => window.__bitportalTest.cyberspace().doorsAt.find((x) => x.title === t) ?? null, title);
+    if (!d) return null;
+    for (let i = 0; i < 10; i++) {
+      await ev(([x, z]) => { const h = window.__bitportalTest; const near = [x * 0.3, z]; h.teleport(near[0], near[1]); h.face((Math.atan2(-(x - near[0]), -(z - near[1])) * 180) / Math.PI); }, [d.x, d.z]);
+      await page.waitForTimeout(600);
+      const at = await ev(([t, x, z]) => window.__bitportalTest.gateOnScreen?.(t, [x, z]) ?? null, [title, d.x, d.z]);
+      if (at && at[0] > 0 && at[0] < 1280 && at[1] > 0 && at[1] < 800) {
+        await page.mouse.move(at[0], at[1], { steps: 4 });
+        await page.waitForTimeout(200);
+        await page.mouse.down();
+        await page.mouse.up();
+        return at;
+      }
+    }
+    return null;
+  };
+  return { name, ctx, page, errors, until, ev, company, pressThing, pressBar, inside, airlock, search, pressDoor };
 }
 
 /** How many others someone is with: the room's state lists them (`members`), and names the room (`name`). */
@@ -135,6 +174,19 @@ try {
   const home = await apart(ada, ben);
   seen["Ada home, Ben in Cyberspace"] = home ?? { ada: await ada.company(), ben: await ben.company() };
   check("Ada goes Home: back in the Room's room, no longer in Cyberspace's with Ben", !!home && (await ada.company())?.name === "lobby" && (await ben.company())?.name === "cyberspace", seen["Ada home, Ben in Cyberspace"]);
+
+  // Ben, alone in Cyberspace's room now: his microphone on, then through a door out.
+  const micPressed = await ben.pressBar(/Turn microphone on/);
+  const micOn = await ben.until(async () => (await ben.company())?.mic === true, 10000);
+  await ben.page.waitForTimeout(1500);
+  const searched = await ben.search("grove");
+  const company = await ben.company();
+  const door = searched ? await ben.pressDoor("The Grove") : null;
+  const went = await ben.until(() => ben.airlock[0] ?? null, 15000);
+  const told = went ? Object.fromEntries(new URLSearchParams(new URL(went).hash.slice(1))) : null;
+  seen["Ben through The Grove's door, mic on"] = { micPressed, micOn, searched, door, told, company };
+  check("Cyberspace's room is open, not \"Private room\"", seen["Ben through The Grove's door, mic on"].company?.private === false, seen["Ben through The Grove's door, mic on"].company);
+  check("Ben, mic on in Cyberspace, goes through a door: the Airlock is told he was in the room with his microphone on", micOn && !!told && told.joined === "1" && told.mic === "1", seen["Ben through The Grove's door, mic on"]);
 
   check("no page errors", ada.errors.length === 0 && ben.errors.length === 0, { ada: ada.errors, ben: ben.errors });
 } finally {

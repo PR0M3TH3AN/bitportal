@@ -9,6 +9,9 @@ players, NPCs and agents. Nothing here is built yet. It folds into the plan for 
 - **Walking into Cyberspace is arriving in its own room** (step 1, built 2026-12-04): the kit's room named `cyberspace`
   on this site. Someone in the room's company, or arriving seen (their "Arrive unseen" off), goes from the Room's room
   into Cyberspace's, and back again by Home. Until then, `presence.leave()` took them out of company on the way in.
+  Cyberspace's room is joined open (the kit's `presence.join(name, { open: true })`): it isn't "Private room", offers
+  no invite row, and someone in it goes through a door still in company, their microphone as it was
+  (`trials/cyberspace-people.mjs`).
 - **A room is the kit's peer-to-peer mesh** (`ROOM_LIMITS` in `@nswp/core`): up to 8 members a lobby, a world's default
   room filling lobby after lobby to 32 (256 people). Each member sends its place and voice to each other member
   directly; finding each other happens on relays (`roomTopic`, a hash of the world's address and the room's name).

@@ -1762,6 +1762,11 @@ async function start(): Promise<void> {
   hooks.entryPlaces = () => arrivalPlaces().map((p) => ({ at: [p.position[0], p.position[2]], ok: Math.hypot(p.position[0], p.position[2]) <= RADIUS }));
   /** Cyberspace's own room on this site (the kit's rooms, 8 a lobby): the room named `cyberspace`. */
   const CYBER_ROOM = "cyberspace";
+  /**
+   * Cyberspace's room is open, as the Room's is: it isn't "Private room", offers no invite row, and someone in it goes
+   * through a door still in company, their microphone as it was (the kit's open named room).
+   */
+  const CYBER_OPEN = { open: true } as const;
   /** The visitor's "Arrive unseen", kept where the kit keeps it (`nswp:unseen`): read here, where the menu's code isn't. */
   const arrivesUnseenHere = (): boolean => {
     try {
@@ -2143,7 +2148,7 @@ async function start(): Promise<void> {
   ({ refresh: refreshRoom, travelling, following: followingTab, messaging: messagingTab } = addRoomControls(controls, presence, { onState: (s) => {
       state.room = s;
       // Opened at Cyberspace's own address, the kit's arrival joins the room's default room: in Cyberspace, its own.
-      if (cyber && presence.session && presence.roomName !== CYBER_ROOM) void presence.join(CYBER_ROOM).catch(() => {});
+      if (cyber && presence.session && presence.roomName !== CYBER_ROOM) void presence.join(CYBER_ROOM, CYBER_OPEN).catch(() => {});
     }, arrived, panels, sounds, sharedMusic: INSTANCE.sharedMusic !== false, notes: homeNotes, tip: (o) => carefulHere("wallet", () => tipPerson(o)), tipsWorld: false, noteRelays: settings.relays, follows, messages, about, presenting: () => renderer.xr.isPresenting }));
   startBag = (guest) => void startGuestBag({ bag: carried.bag, guest, items: STARTER_ITEMS.filter((item) => itemAllowed(operatorItemLists(), item)), say: (text) => controls.say(text) }).then(() => baggingTab.refresh());
   refreshFollowing = () => {
@@ -2569,7 +2574,7 @@ async function start(): Promise<void> {
       // People in Cyberspace (docs/plans/cyberspace-company.md, step 1; the owner, 2026-12-04, "Take your picks"):
       // Cyberspace has a room of its own on this site, and walking in is arriving there. Someone in the room's company,
       // or arriving seen (their "Arrive unseen" off: the kit's rule), goes into Cyberspace's room; nobody else.
-      if (presence.session || !arrivesUnseenHere()) void presence.join(CYBER_ROOM).catch(() => {});
+      if (presence.session || !arrivesUnseenHere()) void presence.join(CYBER_ROOM, CYBER_OPEN).catch(() => {});
       for (const o of roomThings()) if (o) o.visible = false;
       roomLook = { fog: scene.fog, background: scene.background };
       controls.setTitle("Cyberspace");
