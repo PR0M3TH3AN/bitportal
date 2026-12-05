@@ -132,10 +132,10 @@ export interface DoorHallOptions {
      */
     endWords?: (doors: number) => string | null | undefined;
     /**
-     * Whether a door's full picture comes as the visitor nears it (`"near"`, the default: it sharpens over the soft one
-     * on the nearest few, `HALL_PICTURES_MOST`), or never (`"never"`: every door stays a place seen softly through water,
+     * Whether a door's full picture comes as the visitor nears it (`"near"`: it sharpens over the soft one on the nearest
+     * few, `HALL_PICTURES_MOST`), or never (`"never"`, the default: every door stays a place seen softly through water,
      * and nothing large is fetched). A door with no soft picture shows its full one on the nearest few either way
-     * (docs/plans/doors-come-to-be-seen.md §7: the owner's choice, from pictures of both).
+     * (docs/plans/doors-come-to-be-seen.md §7: the owner's choice, 2026-12-05, "always soft seems to load in better").
      */
     sharpen?: "near" | "never";
     /**

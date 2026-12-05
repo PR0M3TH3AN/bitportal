@@ -981,6 +981,7 @@ function createDocent(look, options = {}) {
   const materials = [];
   let sized = null;
   let floorSaid = null;
+  let seatSaid = null;
   const seatUnder = new THREE5.Mesh(new THREE5.CylinderGeometry(DOCENT_SEAT.radius, DOCENT_SEAT.radius * 1.15, 1, 24), new THREE5.MeshStandardMaterial({ color: new THREE5.Color(wearing.light), emissive: new THREE5.Color(wearing.light), emissiveIntensity: 0.25, roughness: 0.6 }));
   seatUnder.name = "seat-under";
   seatUnder.userData.nswpNoHit = true;
@@ -1172,9 +1173,14 @@ function createDocent(look, options = {}) {
     const ground = new THREE5.Vector3(at.x, 0, at.z);
     const lift = new THREE5.Vector3(0, file.ankleY, 0);
     const jointAt = (o) => model.worldToLocal(docentPlaceOf(o));
-    seatUnder.visible = seated;
+    seatUnder.visible = seated && seatSaid === null;
     if (seated) {
-      const hipsWorld = docentPlaceOf(b.limbs.legs[0].up).add(docentPlaceOf(b.limbs.legs[1].up)).multiplyScalar(0.5);
+      let hipsWorld = docentPlaceOf(b.limbs.legs[0].up).add(docentPlaceOf(b.limbs.legs[1].up)).multiplyScalar(0.5);
+      if (seatSaid !== null) {
+        model.position.y += seatSaid - (hipsWorld.y - DOCENT_SEAT.belowHips * scale);
+        model.updateWorldMatrix(true, true);
+        hipsWorld = docentPlaceOf(b.limbs.legs[0].up).add(docentPlaceOf(b.limbs.legs[1].up)).multiplyScalar(0.5);
+      }
       const seatTop = hipsWorld.y - DOCENT_SEAT.belowHips * scale;
       const natural = seatTop - (b.legs.shin + file.ankleY) * scale;
       const floor = Math.min(seatTop - 0.05 * scale, floorSaid ?? natural);
@@ -1304,6 +1310,9 @@ function createDocent(look, options = {}) {
       return walker?.steps ?? 0;
     },
     step,
+    setSeat(top) {
+      seatSaid = top !== null && Number.isFinite(top) ? top : null;
+    },
     setFloor(y) {
       floorSaid = y;
     },

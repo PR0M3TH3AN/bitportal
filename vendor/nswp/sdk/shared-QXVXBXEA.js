@@ -4,7 +4,7 @@ import {
   SHEET_LOOK,
   alpha,
   lengths
-} from "./shared-LJPAB4IM.js";
+} from "./shared-Z33MCSXS.js";
 import {
   SUMMON_KEY,
   addViewCover,
