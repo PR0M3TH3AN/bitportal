@@ -177,6 +177,11 @@ export interface DocentFigure extends Figure {
      */
     setFloor(y: number | null): void;
     /**
+     * The top of a world's seat its visitor sits on, in the world (docs/plans/seats.md, part 3), or null for none: while
+     * their size says seated, its hips go onto that seat, at its height, and its own small seat (`seatUnder`) is not shown.
+     */
+    setSeat(top: number | null): void;
+    /**
      * The small seat it sits on while seated with no seat of the world's under it (`seatUnder`): a plain low pedestal in
      * its look's glow colour, from the floor to its hips, gone when it stands. Shown or not, for tests and engines.
      */

@@ -14,7 +14,7 @@ import {
   isDocent,
   mirroredGrip,
   palmOnGrip
-} from "./shared-DVNNQBID.js";
+} from "./shared-XIJXA3R2.js";
 import {
   OFFER_ICONS,
   addDoorControls,
@@ -59,7 +59,7 @@ import {
   MARK,
   SHEET_LOOK,
   paintMark
-} from "./shared-LJPAB4IM.js";
+} from "./shared-Z33MCSXS.js";
 import {
   RUN,
   addDeskControls,
@@ -7519,7 +7519,7 @@ function createPlay(o) {
   let lastAt = null;
   let sent2 = 0;
   let landed = 0;
-  let taken = 0;
+  let taken2 = 0;
   let nextId = Math.floor(Math.random() * 1e3);
   const active = () => cleanItemsRule(o.rule()) !== "none" && showsItems();
   const muted = (pubkey) => cleanItemsRule(o.rule()) === "allowed" && !!o.itemsMuted?.(pubkey);
@@ -7826,7 +7826,7 @@ function createPlay(o) {
   };
   const reached = (thing, at) => {
     const me = self();
-    taken++;
+    taken2++;
     const effect = thing.item.effects.find((e) => e.of === thing.shot.name && e.state === "health");
     const said = buildHit({ by: thing.by, id: thing.shot.id, at: [at.x - me.feet.x, at.y - me.feet.y, at.z - me.feet.z] });
     if (said) o.tell(said);
@@ -8545,7 +8545,7 @@ function createPlay(o) {
         muzzle: muzzleNow()?.toArray().map((n) => Math.round(n * 1e3) / 1e3) ?? null,
         sent: sent2,
         landed,
-        taken,
+        taken: taken2,
         health: { value: own.value, full: own.full },
         words,
         script: scriptState,
@@ -9865,9 +9865,11 @@ function createPresence(d) {
   drawnAtOwnSize();
   let sizeReader = null;
   let sizeToldRoom = null;
+  let seatedHere = false;
+  const sizeSaid2 = () => seatedHere ? { ...sizeToldRoom ?? { eye: DOCENT_STANDING_EYES, reach: 0.5 }, sitting: true } : sizeToldRoom;
   const saySize = (size) => {
     sizeToldRoom = size;
-    session?.setSize(size);
+    session?.setSize(sizeSaid2());
   };
   const sizeHead = new THREE18.Vector3();
   const sizeTurn = new THREE18.Quaternion();
@@ -10003,7 +10005,7 @@ function createPresence(d) {
       if (a && isDocent(a.figure)) a.figure.setSize(size, { ease: performance.now() - (a.madeAt ?? 0) > SIZE_EASE_AFTER_MS });
       changed();
     });
-    if (sizeToldRoom) s.setSize(sizeToldRoom);
+    if (sizeSaid2()) s.setSize(sizeSaid2());
     s.on("hands", (m) => closeHandsOf(avatars.get(m.pubkey)));
     s.on("proofs", (m) => regatePaid(avatars.get(m.pubkey)));
     s.on("play", (m, said) => said.startsWith("tint:") ? heardTints(avatars.get(m.pubkey), said) : play?.heard(m.pubkey, said));
@@ -10591,7 +10593,9 @@ function createPresence(d) {
         if (isDocent(a.figure) && !a.model && a.root.visible) {
           const size = a.member.size;
           if (size && !size.sitting) a.stoodOn = a.head.position.y - size.eye;
-          a.figure.setFloor(size?.sitting ? a.stoodOn ?? d.rig.getWorldPosition(new THREE18.Vector3()).y : null);
+          const onSeat = size?.sitting ? d.seatAt?.(a.head.position.x, a.head.position.z) ?? null : null;
+          a.figure.setSeat(onSeat);
+          a.figure.setFloor(size?.sitting ? onSeat !== null ? d.rig.getWorldPosition(new THREE18.Vector3()).y : a.stoodOn ?? d.rig.getWorldPosition(new THREE18.Vector3()).y : null);
           docents.push({ a, far: a.head.position.distanceTo(v) });
         }
       }
@@ -10632,6 +10636,14 @@ function createPresence(d) {
         worn: a.worn?.model ?? null
       }));
     },
+    heads() {
+      return [...avatars.values()].filter((a) => a.root.visible).map((a) => [a.head.position.x, a.head.position.z]);
+    },
+    setSeated(seated) {
+      if (seatedHere === seated) return;
+      seatedHere = seated;
+      session?.setSize(sizeSaid2());
+    },
     info() {
       const buf = new Float32Array(512);
       return [...avatars.values()].map((a) => {
@@ -10658,6 +10670,9 @@ function createPresence(d) {
           // The size they said, and the size their Docent is drawn at now (eased toward it): for tests.
           size: a.member.size ?? null,
           drawnSize: isDocent(a.figure) ? a.figure.size : null,
+          // Seated on one of this world's seats (its top's height), and whether their Docent shows a small seat of its own.
+          onSeat: a.member.size?.sitting ? d.seatAt?.(a.head.position.x, a.head.position.z) ?? null : null,
+          ownSeat: isDocent(a.figure) ? a.figure.seatUnder.visible : null,
           // How closed they said their hands are, and what their Docent's hands are doing about it: for tests.
           handsClosed: a.member.hands ?? null,
           closing: isDocent(a.figure) ? a.figure.closing : null,
@@ -13079,7 +13094,7 @@ function createDoorHall(o) {
       void load(index, "soft");
     }
     const most = HALL_PICTURES_MOST[device()];
-    const fullOk = (index) => !!doors[index].picture && mayLoad(index) && (o.sharpen !== "never" || !doors[index].soft || asked.has(index));
+    const fullOk = (index) => !!doors[index].picture && mayLoad(index) && (o.sharpen === "near" || !doors[index].soft || asked.has(index));
     const wanted = byNear.filter((n) => fullOk(n.index));
     const edge = wanted.length ? wanted[Math.min(most, wanted.length) - 1].far : 0;
     const keep = /* @__PURE__ */ new Set();
@@ -14032,7 +14047,7 @@ function createXrInput(opts) {
     if (fading === "out") {
       dark = Math.min(1, dark + dt / FADE_S);
       if (dark >= 1) {
-        for (const fn of jumps.splice(0)) made2(fn);
+        for (let n = 0; jumps.length && n < 4; n++) for (const fn of jumps.splice(0)) made2(fn);
         fading = "in";
       }
     } else if (fading === "in") {
@@ -16598,14 +16613,14 @@ function addItemControls(controls, o) {
     }
     const key = now ? `${now.use}|${now.second}|${onTouch}` : "";
     if (key === shown) return;
-    const taken = !shown.startsWith(`${now?.use ?? ""}|${now?.second ?? ""}|`) || !shown;
+    const taken2 = !shown.startsWith(`${now?.use ?? ""}|${now?.second ?? ""}|`) || !shown;
     shown = key;
     controls.remove("item-use");
     controls.remove("item-second");
     if (!now) return void sight(false);
     if (now.use) controls.add({ id: "item-use", section: "bag", icon: "check", tone: "primary", hotbar: !onTouch, lead: !onTouch, label: now.use, short: now.use, act: () => o.play()?.use() });
     if (now.second) controls.add({ id: "item-second", section: "bag", icon: "turn", hotbar: !onTouch, lead: !onTouch, label: now.second, short: now.second, act: () => o.play()?.second() });
-    if (now.use && taken) {
+    if (now.use && taken2) {
       if (onTouch) controls.say(touchHint(now.use));
       else controls.say(`Click where you want to ${now.use.toLowerCase()}. Hold a press to walk.`);
     }
@@ -17512,6 +17527,7 @@ function panoramaTexture(image) {
 }
 var PORTAL_PICTURE_FADE_S = 0.4;
 var PORTAL_WATER = { ripples: 8, rippleS: 2.5 };
+var PORTAL_SOFT_WATER = { bend: 45e-4, light: 0.04, sparkle: 0.12 };
 var noPicture = null;
 var blank = () => {
   if (!noPicture) {
@@ -17616,6 +17632,29 @@ function createPortalWindow(geometry, pano, opts = {}) {
             float t = time;
             bend += 0.0011 * vec2(sin(p.y * 7.0 + t * 0.6) + sin((p.x + p.y) * 4.5 - t * 0.45), sin(p.x * 6.0 - t * 0.5) + sin((p.x - p.y) * 4.0 + t * 0.35));
             light += 0.03 * sin(p.x * 11.0 + p.y * 7.0 + t * 0.9) * sin(p.y * 9.0 - t * 0.8);
+          }
+          // Over a soft picture with no full one over it, finer, stronger water (\`PORTAL_SOFT_WATER\`): three short wave
+          // trains crossing at odd angles, each a little warped so they never fall in a grid. What is seen bends along
+          // their slope, their rise and fall shades it, and their crests catch sparkles. Still under reduced motion.
+          float deep = softAmount * (1.0 - amount);
+          if (deep > 0.001) {
+            float tt = still > 0.5 ? 0.0 : time;
+            vec2 k1 = vec2(54.0, 21.0);
+            vec2 k2 = vec2(-31.0, 47.0);
+            vec2 k3 = vec2(13.0, -61.0);
+            float f1 = dot(p, k1) + sin(p.y * 17.0 + tt * 0.9) * 1.3 + tt * 2.3;
+            float f2 = dot(p, k2) + sin(p.x * 15.0 - tt * 0.7) * 1.3 - tt * 2.0;
+            float f3 = dot(p, k3) + sin((p.x + p.y) * 11.0 + tt * 0.6) * 1.1 + tt * 1.7;
+            float h = (sin(f1) + sin(f2) + sin(f3)) / 3.0;
+            vec2 slope = (k1 * cos(f1) / length(k1) + k2 * cos(f2) / length(k2) + k3 * cos(f3) / length(k3));
+            bend += deep * ${PORTAL_SOFT_WATER.bend} * slope;
+            light += deep * ${PORTAL_SOFT_WATER.light} * h;
+            // Light gathered where the surface is level between its rises (h near nothing), as at the bottom of a pool: thin
+            // bright lines that curve round uneven cells, brighter in some places than others.
+            float level = 1.0 - min(1.0, abs(h) * 2.2);
+            level *= level; level *= level; level *= level;
+            float patchy = 0.55 + 0.45 * sin(p.x * 5.0 + p.y * 3.0 + tt * 0.4);
+            glint += deep * ${PORTAL_SOFT_WATER.sparkle} * level * patchy;
           }
           // The ripples, only while one is spreading (said from the mesh as it is drawn): nothing to work out otherwise.
           if (rippling > 0.5) for (int i = 0; i < ${PORTAL_WATER.ripples}; i++) {
@@ -18076,6 +18115,57 @@ function createSeats() {
       return seats;
     }
   };
+}
+
+// packages/sdk/src/seating.ts
+var SEAT_TAKEN_M = 0.3;
+var SEAT_NEAR_M = 3;
+var SEAT_FRONT_M = 0.55;
+var ROUND_M = 0.55;
+function placesOf(seats) {
+  return seats.flatMap((s, seat) => seatPlaces(s).map((p, place) => ({ seat, place, at: p.at, facing: p.facing })));
+}
+function facingStep(facing2) {
+  const a = facing2 * Math.PI / 180;
+  return [Math.sin(a), Math.cos(a)];
+}
+function taken(place, others) {
+  return others.some(([x, z]) => Math.hypot(x - place.at[0], z - place.at[2]) <= SEAT_TAKEN_M);
+}
+function freePlace(seats, others, from, seat) {
+  let best = null;
+  let bestFar = Infinity;
+  for (const p of placesOf(seats)) {
+    if (seat !== void 0 && p.seat !== seat) continue;
+    if (taken(p, others)) continue;
+    const far = Math.hypot(p.at[0] - from[0], p.at[2] - from[1]);
+    if (far < bestFar) {
+      best = p;
+      bestFar = far;
+    }
+  }
+  return best;
+}
+function frontOf(place) {
+  const [fx, fz] = facingStep(place.facing);
+  return [place.at[0] + fx * SEAT_FRONT_M, place.at[2] + fz * SEAT_FRONT_M];
+}
+function routeTo(seats, place, from) {
+  const front = frontOf(place);
+  const [fx, fz] = facingStep(place.facing);
+  const seat = seats[place.seat];
+  const mid = seat ? seat.at : place.at;
+  if ((from[0] - mid[0]) * fx + (from[1] - mid[2]) * fz >= 0) return [front];
+  const ax = fz;
+  const az = -fx;
+  const half = (seat?.w ?? 0) / 2 + ROUND_M;
+  const side = (from[0] - mid[0]) * ax + (from[1] - mid[2]) * az >= 0 ? 1 : -1;
+  const past = (ahead) => [mid[0] + ax * half * side + fx * ahead, mid[2] + az * half * side + fz * ahead];
+  return [past(-SEAT_FRONT_M), past(SEAT_FRONT_M), front];
+}
+function seatWords(says) {
+  const own = typeof says === "string" ? says.replace(/\s+/g, " ").trim().slice(0, 40) : "";
+  return own || "Sit down";
 }
 
 // packages/sdk/src/home.ts
@@ -18630,6 +18720,16 @@ export {
   seatPlaces,
   createSolids,
   createSeats,
+  SEAT_TAKEN_M,
+  SEAT_NEAR_M,
+  SEAT_FRONT_M,
+  placesOf,
+  facingStep,
+  taken,
+  freePlace,
+  frontOf,
+  routeTo,
+  seatWords,
   archFrameGeometry,
   wireFrameGeometry,
   createPortalGate,
@@ -18703,6 +18803,7 @@ export {
   panoramaTexture,
   PORTAL_PICTURE_FADE_S,
   PORTAL_WATER,
+  PORTAL_SOFT_WATER,
   setPortalPicture,
   portalPictureShown,
   ripplePortal,

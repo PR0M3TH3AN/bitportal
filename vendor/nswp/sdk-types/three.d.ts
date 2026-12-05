@@ -99,6 +99,20 @@ export declare const PORTAL_WATER: {
     readonly rippleS: 2.5;
 };
 /**
+ * The deeper water over a soft picture (`pano-soft`) with no full one over it (the owner, 2026-12-05: "can we make the
+ * water shader more pronounced to hide the lower quality?", then "a smaller pattern so we can see the liquid and not
+ * notice the blured 360 image so much"): fine ripples, three short wave trains crossing (each a fifth to a tenth of
+ * the door's height), bending what is seen along their slope (`bend`, in the picture's own measure, at the most about
+ * three times this), shading it with their rise and fall (`light`), and gathering light where the surface lies level
+ * into thin lines curving round uneven cells, as at the bottom of a pool (`sparkle`). The eye goes to the liquid, not to the blur; the place still reads through it. Under reduced motion it
+ * stands still, as strong.
+ */
+export declare const PORTAL_SOFT_WATER: {
+    readonly bend: 0.0045;
+    readonly light: 0.04;
+    readonly sparkle: 0.12;
+};
+/**
  * Give a window its picture, or take it away (null): it fades up under the water over `fade` seconds (default
  * `PORTAL_PICTURE_FADE_S`), and back down; 0 is at once. `layer: "soft"` is the small, soft picture (`pano-soft`),
  * which lies under the full one: the full one fades in over it, and back down to it. The texture stays the caller's.

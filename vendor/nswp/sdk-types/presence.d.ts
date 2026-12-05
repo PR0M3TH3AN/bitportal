@@ -28,6 +28,12 @@ export interface PresenceOptions {
         jump?: (fn: () => void) => void;
     } | null;
     /**
+     * A seat of this world's under (x, z), over the floor (docs/plans/seats.md, part 3): its top's height. Someone whose
+     * size says they are seated over one is drawn sitting on it, on its height, with no small seat of their Docent's
+     * own. Left out, every seated Docent sits on its own.
+     */
+    seatAt?: (x: number, z: number) => number | null;
+    /**
      * The world's own rules for its rooms (protocol/10-identity.md, "A world's own lists"), as its gate last read
      * them: the identity keys its owner keeps out, and whether its rooms show only named people. Asked each time a
      * room is joined, and again when `rulesChanged()` is called. Left out, the page's own gate's (`pageRules` in
@@ -204,6 +210,10 @@ export interface AvatarInfo {
     name: string;
     visible: boolean;
     opacity: number;
+    /** Seated on one of this world's seats: its top's height; else null. */
+    onSeat: number | null;
+    /** Whether their Docent shows the small seat of its own (seated on nothing of the world's); null for no Docent. */
+    ownSeat: boolean | null;
     head: number[] | null;
     hands: [boolean, boolean];
     audioLevel: number;
@@ -518,6 +528,14 @@ export interface Presence {
     update(dt: number): void;
     /** What this visitor currently sees of each member (for tests and debugging). */
     info(): AvatarInfo[];
+    /** Where everyone else's head is now, over the floor (x, z): for a seat already taken. */
+    heads(): [number, number][];
+    /**
+     * This visitor is seated on one of the world's seats, or has stood up: the room is told they are seated (their size
+     * says `sitting`, with their own measurements where a headset read them, else the Docent's), whatever their headset
+     * reads, so everyone sees them seated.
+     */
+    setSeated(seated: boolean): void;
     /**
      * Everyone who is being drawn, as what they are drawn with: for a world that draws people with something other
      * than Three.js (engine-people.ts). Their figures, names, pictures and words are made here whatever draws them,

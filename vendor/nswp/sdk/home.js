@@ -8,7 +8,10 @@ import {
   OFFER_TILES_KEPT,
   PORTAL_HEIGHT,
   PORTAL_WIDTH,
+  SEAT_FRONT_M,
+  SEAT_NEAR_M,
   SEAT_PLACE,
+  SEAT_TAKEN_M,
   addArchFrame,
   addBench,
   addCrystal,
@@ -36,6 +39,9 @@ import {
   createSeats,
   createSolids,
   doorOfferPlaces,
+  facingStep,
+  freePlace,
+  frontOf,
   inFrame,
   loopFrames,
   metalTone,
@@ -43,16 +49,20 @@ import {
   mouldingProfile,
   offerTilesInfo,
   onFootprint,
+  placesOf,
+  routeTo,
   seatPlaces,
+  seatWords,
+  taken,
   wireFrameGeometry
-} from "./shared-FI2NTY2O.js";
-import "./shared-DVNNQBID.js";
+} from "./shared-FWDY2PTX.js";
+import "./shared-XIJXA3R2.js";
 import {
   OFFER_ICONS
 } from "./shared-OVTRXCLD.js";
 import "./shared-UBZ34GUM.js";
 import "./shared-XSLH7SJP.js";
-import "./shared-LJPAB4IM.js";
+import "./shared-Z33MCSXS.js";
 import "./shared-YNAKFNAD.js";
 import "./shared-R4YISZFQ.js";
 import "./shared-6FLIFJF6.js";
@@ -73,7 +83,10 @@ export {
   OFFER_TILES_KEPT,
   PORTAL_HEIGHT,
   PORTAL_WIDTH,
+  SEAT_FRONT_M,
+  SEAT_NEAR_M,
   SEAT_PLACE,
+  SEAT_TAKEN_M,
   addArchFrame,
   addBench,
   addCrystal,
@@ -101,6 +114,9 @@ export {
   createSeats,
   createSolids,
   doorOfferPlaces,
+  facingStep,
+  freePlace,
+  frontOf,
   inFrame,
   loopFrames,
   metalTone,
@@ -108,6 +124,10 @@ export {
   mouldingProfile,
   offerTilesInfo,
   onFootprint,
+  placesOf,
+  routeTo,
   seatPlaces,
+  seatWords,
+  taken,
   wireFrameGeometry
 };

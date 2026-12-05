@@ -51,3 +51,19 @@ export declare const WORKERS_MOST = 4;
  * are ready. Throws if the library cannot be had or a singer fails to be made.
  */
 export declare function makeSingerParts(from: MakeFrom, onPart: (singer: string, samples: Float32Array, rate: number) => void, onProgress?: (p: MakeProgress) => void): Promise<void>;
+/**
+ * The singers in the order they are made: the first of each section, then the second of each, and so on, the sections
+ * in the work's own order (S1 A1 T1 B1 S2 A2 …). A section with fewer singers is left out of the rounds it has none for.
+ */
+export declare function sectionsFirst<P extends {
+    singerList: readonly unknown[];
+}>(parts: readonly P[]): {
+    part: P;
+    singer: P["singerList"][number];
+}[];
+/**
+ * Runs `make` on each job, beginning them strictly in the list's order, never more at once than `budget()` says (asked
+ * again as each ends, and every half second while one waits, so a budget that rises lets more begin, and one at 0
+ * holds every job not yet begun). Resolves when all have ended; rejects with the first failure, beginning no more.
+ */
+export declare function inOrder<J>(jobs: readonly J[], budget: () => number, make: (job: J) => Promise<void>): Promise<void>;
