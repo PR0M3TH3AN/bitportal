@@ -113,24 +113,30 @@ hands over on the visitor's first visit there.
 - Its panel's `frame-ancestors`, and the address allowed to draw it (`ue` in `bitlogin-window.js`): add the new.
 - The guest's carry (above).
 
-**DNS and Vercel (the owner's and the orchestrator's):** `@ A 76.76.21.21`, `* CNAME cname.vercel-dns.com`, DNS only.
-Each name is attached to the project it serves.
+**DNS and Vercel (the owner's and the orchestrator's): done, 2026-12-04.** `@ A 76.76.21.21`, `* CNAME
+cname.vercel-dns.com`, DNS only. `bitportal.network`, `www.` and every world's `<name>.bitportal.network` are attached to
+their projects. For now each sends a visitor on to its old name (a 307: `bitportal.network` to
+`portal.bitblocks.network`, `gallery.bitportal.network` to `gallery.bitblocks.network`), so nobody lands on a new
+address, empty, before the hand-over is built.
 
 ## The order
 
 1. **Both addresses live, nobody sent anywhere.**
-   - DNS and the Vercel names. Every new name answers with the same build as its old one.
+   - DNS and the Vercel names (done; each new name sends on to its old one for now).
    - Then the lists that must know both, so the new address works fully before anyone is sent there:
      `shell-worlds.json` and `NAMED_ADDRESSES` here; `frame-ancestors`, `FILE_HOSTS` and the TURN service in the kit;
      `KNOWN_APPS`, the family list and the panel in BitLogin.
-   - Checked by trial at the new address: Cyberspace, a world in the frame, the panel, a room with two people. Nothing
-     yet sends a visitor to the new address.
+   - Checked by trial at the new address, served from the build as it will be (sealed, with the new name): Cyberspace,
+     a world in the frame, the panel, a room with two people. The live new names still send on to the old.
 2. **The carry.**
    - BitPortal's `/carry/` and the old address's hand-over;
    - BitLogin's guest carry;
    - the kit's per-world carry.
    - A trial with a visitor who has saved doors, settings, a look and a guest at the old address arrives at the new one
-     with all of it, at a desk, on a phone and in the made-up headset. Then the old address starts handing over.
+     with all of it, at a desk, on a phone and in the made-up headset.
+   - **The switch**, all at once, by the orchestrator: the new names stop sending on to the old (they serve the
+     build), and the old addresses start handing over. Either alone would be wrong: the new without the old's hand-over
+     lands visitors empty, and the old's hand-over without the new serving would send them round in a circle.
 3. **Re-signing what is announced** (the owner's key): our worlds' announcements with their new `url` and pictures, the
    listings, the kept announcements here. A world's coordinate (its key and `d`) doesn't change, so the starter set's
    list and every list that names our worlds stay as signed.
