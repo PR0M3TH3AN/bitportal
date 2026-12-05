@@ -68,6 +68,25 @@ export declare function captionStrength(distance: number, near?: number, far?: n
  * words sung already bright, the word being sung filling as it goes, words to come dimmer. For a screen reader, each
  * line is said once as it comes up (not every syllable), in a polite live region.
  */
+/** How a line of words looks on the visitor's screen: the captions, and a programme's host's lines too. */
+export declare const CAPTION_BOX: {
+    position: string;
+    left: string;
+    bottom: string;
+    transform: string;
+    maxWidth: string;
+    padding: string;
+    borderRadius: string;
+    background: string;
+    color: string;
+    font: string;
+    textAlign: string;
+    letterSpacing: string;
+    textShadow: string;
+    pointerEvents: string;
+    opacity: string;
+    zIndex: string;
+};
 export declare class Captions {
     private readonly o;
     private readonly box;
