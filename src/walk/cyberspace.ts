@@ -488,9 +488,11 @@ export function createCyberspace(deps: CyberspaceDeps): Cyberspace {
   const halls: Record<Arm, Made | null> = { search: null, feed: null, saved: null };
   /**
    * Whether a door's full picture sharpens over its soft one as the visitor nears it, or never (the kit's `sharpen`,
-   * NSWP docs/plans/doors-come-to-be-seen.md §7): the owner's to choose, from pictures of both. The kit's own until then.
+   * NSWP docs/plans/doors-come-to-be-seen.md §7). Never: the owner chose from the films of both, 2026-12-04, "always
+   * soft seems to load in better". Every door is its world's soft picture under the water, and nothing large is
+   * fetched; a door whose world announces no soft picture shows its full one near, as the kit does either way.
    */
-  let sharpen: "near" | "never" = "near";
+  let sharpen: "near" | "never" = "never";
   const keyOf = (d: Pick<HallDoor, "destination">) => d.destination.naddr ?? d.destination.url ?? "";
   const entryOf = (arm: Arm, gate: PortalGate): Entry | null => {
     const h = halls[arm];
