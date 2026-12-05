@@ -3,7 +3,7 @@ import {
 } from "./shared-EGXGKKYY.js";
 import {
   visitorsOwnRow
-} from "./shared-73GYYOB3.js";
+} from "./shared-YNAKFNAD.js";
 import {
   KIT_QUESTION_TABS,
   OFFER_ROW,

@@ -23,7 +23,10 @@ export interface WornThrough {
 }
 /** What goes with a visitor. Every part is optional: what isn't said is the next world's to decide. */
 export interface TravelSettings {
-    /** Their volumes, each from 0 to 1, and whether everything is off. */
+    /**
+     * Their volumes, each from 0 to 1, and whether everything is off; the room's hum and echo; and `words`, "Words of what
+     * is sung" (protocol/18-performances.md, "The words on screen"): false where they turned the words off.
+     */
     sound?: {
         off?: boolean;
         effects?: number;
@@ -31,6 +34,7 @@ export interface TravelSettings {
         voices?: number;
         hum?: boolean;
         echo?: boolean;
+        words?: boolean;
     };
     /** The size of text and controls, 1 being normal. */
     text?: number;

@@ -711,6 +711,7 @@ var VISITOR_SWITCHES = [
   "sound-music",
   "sound-voices",
   "sound-hum",
+  "sound-words",
   "juke-add",
   "juke-play",
   "juke-next",
