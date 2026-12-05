@@ -89,7 +89,7 @@
   "worlds": [
     {
       "kind": 37300,
-      "created_at": 1795304981,
+      "created_at": 1796438916,
       "tags": [
         [
           "d",
@@ -113,6 +113,13 @@
           "pano",
           "022d009727fa780364a4d880c921969be2d41c9e4f7808d47ccb31b6686e4736",
           "2048x1024"
+        ],
+        [
+          "preview",
+          "https://tour.bitblocks.network/previews/b424368f2fdd2f80cc51bcd34f8530a45c35cbf652bc62ca9a2e3a918c419917.webp",
+          "pano-soft",
+          "b424368f2fdd2f80cc51bcd34f8530a45c35cbf652bc62ca9a2e3a918c419917",
+          "256x128"
         ],
         [
           "mode",
@@ -225,12 +232,12 @@
       ],
       "content": "A short path with five stops for someone's first minute on the spatial web: looking round, moving, doors, the page between places, and getting home.",
       "pubkey": "546f9f791aba0984777051d93605b66e87ce0dc88fb0053fbe8475eec19aa00c",
-      "id": "d3a13473324e3d164d4747cbc06b1f715e2d6ab200191299430d0c0271c967b8",
-      "sig": "3595ece5c0669a9893d64f46f0402048f3d593b466e73d92bfd0a2185946e9e58aaaa9b1f486d6027febc246bbe094e9e97a59689bd421e7216c1ccb50c461f2"
+      "id": "feedfc40ff795fbbd53888163829f196b9e191d6928123fd88eb248020e30ae0",
+      "sig": "3f1678fdb2516df74269d4fd49c64015235e5d44476f397947e4e21eb5231ba5e1526ca2d97d92fb965ff3c74177c6eb4ca46fe4a29fd2e8c3e09946e968434d"
     },
     {
       "kind": 37300,
-      "created_at": 1795304981,
+      "created_at": 1796438915,
       "tags": [
         [
           "d",
@@ -254,6 +261,13 @@
           "pano",
           "3f6cfd9b33bc230696e03b6b03113e11d7cccdf183070566fb38fd3fd578f31e",
           "2048x1024"
+        ],
+        [
+          "preview",
+          "https://gallery.bitblocks.network/previews/bc851d420e8670c9057b243188dd0a35e158d5d29f05df0448209abd5ac4ca69.webp",
+          "pano-soft",
+          "bc851d420e8670c9057b243188dd0a35e158d5d29f05df0448209abd5ac4ca69",
+          "256x128"
         ],
         [
           "mode",
@@ -366,12 +380,12 @@
       ],
       "content": "Six sculptures, each a few lines of code turned into a shape, on plinths down a long hall. Doors lead to the Grove and the Workshop.",
       "pubkey": "546f9f791aba0984777051d93605b66e87ce0dc88fb0053fbe8475eec19aa00c",
-      "id": "55a1173758f732b99f7f714275b91220df2473e25bef0b07324dc22e1daff24f",
-      "sig": "83d5f3e00578b76ca61baf066568f8c90c388aca2b397b63e347432a12ae0d4569c4ece754bf5bba582b1d91859335561d3cc9502eb1d90f192b1548c03c01cc"
+      "id": "e86eaaba804fbf350825b3783d27966cc9494c9d9f33bdc75ff7fca9ff1c1f91",
+      "sig": "f7cd4f77a5b1e909cf72fea6673dfeb9203a10e4800205a92743fb3e1b6d79d236010528803dee2689263e296f97114a5a479ff4e5f98fd7c9a64c631def1b34"
     },
     {
       "kind": 37300,
-      "created_at": 1795304981,
+      "created_at": 1796438915,
       "tags": [
         [
           "d",
@@ -395,6 +409,13 @@
           "pano",
           "9342a7bca85354f743f269b9f99199094949568c1a2a6c3ad75ee4ca074c1971",
           "2048x1024"
+        ],
+        [
+          "preview",
+          "https://grove.bitblocks.network/previews/a3214713bbdb8d80637317832daced8fb9d716818e552790921249da59806084.webp",
+          "pano-soft",
+          "a3214713bbdb8d80637317832daced8fb9d716818e552790921249da59806084",
+          "256x128"
         ],
         [
           "mode",
@@ -507,12 +528,12 @@
       ],
       "content": "A ring of seats round a hearth in a clearing of lantern trees. Press Join to see and hear whoever else is there.",
       "pubkey": "546f9f791aba0984777051d93605b66e87ce0dc88fb0053fbe8475eec19aa00c",
-      "id": "9fb0e7aa819e011bf6c541894ec2414ba2e9ae47efe938405719cc18d057a513",
-      "sig": "09148fc5ad06960abf34385f626a17a32493ed5fb730c27fccc1a9f0d220809240e5696ccfc325dd23825a22d0b7ffbd3cab9712e83638594cc7a5664c828398"
+      "id": "ae5847ae1a21bc1e43648b0581e31fc5de153a62517adf5c50f926db16e9496f",
+      "sig": "efcfdd023ade86e4a9e78c7430eb526fd81090a15cb2bb774b3374c425c88a318c21a46da85ae317565feac9b2b837bdfb602fd70fb22f48fbc74f658319ce88"
     },
     {
       "kind": 37300,
-      "created_at": 1795304982,
+      "created_at": 1796438916,
       "tags": [
         [
           "d",
@@ -536,6 +557,13 @@
           "pano",
           "5947f0ee5b38c5c2f109949e49e62fca076ce760726f66d78f208685bf8d2f8f",
           "2048x1024"
+        ],
+        [
+          "preview",
+          "https://arcade.bitblocks.network/previews/3998332a530e038a568a6dbd633c7d1840dfce0f7ccb68c04d445307e3c2df11.webp",
+          "pano-soft",
+          "3998332a530e038a568a6dbd633c7d1840dfce0f7ccb68c04d445307e3c2df11",
+          "256x128"
         ],
         [
           "mode",
@@ -660,12 +688,12 @@
       ],
       "content": "A small game: walk into twelve lanterns drifting over a field while a clock runs. The best time stays on your own device.",
       "pubkey": "546f9f791aba0984777051d93605b66e87ce0dc88fb0053fbe8475eec19aa00c",
-      "id": "4b52e43b653b46e2bc1f479dab81139a04c9e9ce6b43372c9498ec981a75c778",
-      "sig": "2e0f47d4d2d16cce284d41955c7e72b87d43e4c8450f76577f705ca5445aeafb31974ea2d475d779ca7d00081b838ffab07474159e699159fa35ee779748e6ef"
+      "id": "ca20bef81c1d1ea4845556c871259908e3475b6a966a91a1cabd611ceb100bb5",
+      "sig": "1a69d4e2b9492e02e17ec241ddaed95ad89a395612c2f02d2b040f51e6789f2c3994cfb0f00d5593898a1b1d39a061f4d8bc73d7f0274a85fd38c2140d8270ea"
     },
     {
       "kind": 37300,
-      "created_at": 1795304982,
+      "created_at": 1796438916,
       "tags": [
         [
           "d",
@@ -689,6 +717,13 @@
           "pano",
           "204ede78478eff8e6f623cbbdaf37fbf1eed194c7a15ab63e3504eac38693915",
           "2048x1024"
+        ],
+        [
+          "preview",
+          "https://observatory.bitblocks.network/previews/6cbce851815c9d27c29371905ac5d349852b05d4b3dcff5ac4c42b51c1aff380.webp",
+          "pano-soft",
+          "6cbce851815c9d27c29371905ac5d349852b05d4b3dcff5ac4c42b51c1aff380",
+          "256x128"
         ],
         [
           "mode",
@@ -801,12 +836,12 @@
       ],
       "content": "A round terrace with an orrery turning at its middle, under a sky with a ringed world and constellations drawn like a network.",
       "pubkey": "546f9f791aba0984777051d93605b66e87ce0dc88fb0053fbe8475eec19aa00c",
-      "id": "dbd76f424d90d0787b251500c4e9886d2dca2bb11f967c94c99977dfc2702fca",
-      "sig": "c82d448af497d1cad42a5880253d9875c410ca0c256172a46ad761f7c4c94313f464f3f3f74b32da79455ecbc2fb1bd11a25faad2066cad2a7914415900a9ff0"
+      "id": "09dc722300f423c573b8d4736d8be8de9ad5e9bf8076a0a3f7e4d3a9c1ee98a2",
+      "sig": "e3a9334521ebcbbd9ea015e6e1f93c20ba32a11d956f09fdc7a01e20fb8e99acba22c0d1df8e7388f2b97411a3338deba27ccbe6b54577cc8b7c60e76396ac02"
     },
     {
       "kind": 37300,
-      "created_at": 1795304982,
+      "created_at": 1796438916,
       "tags": [
         [
           "d",
@@ -830,6 +865,13 @@
           "pano",
           "c1f839aa8f309a7521257adcbbd5bf6ff8b9d241e000ef4f8d84522154299288",
           "2048x1024"
+        ],
+        [
+          "preview",
+          "https://workshop.bitblocks.network/previews/8938e10b42cc10d482019d3886dd2ff8cf8b130dec8854e802ec2b4db61ea204.webp",
+          "pano-soft",
+          "8938e10b42cc10d482019d3886dd2ff8cf8b130dec8854e802ec2b4db61ea204",
+          "256x128"
         ],
         [
           "mode",
@@ -942,12 +984,12 @@
       ],
       "content": "For people who want to build a world: the ready-made parts and the four ways of making a shape, each labelled with the name it has in code.",
       "pubkey": "546f9f791aba0984777051d93605b66e87ce0dc88fb0053fbe8475eec19aa00c",
-      "id": "42e559172de42653e24dfb57fb97de6997eb5bb7e871db8e988797f964bf29b6",
-      "sig": "4fbecca3cdf2291dbb9f1639e5311ca990d02edc00404ffb47759d22af60e9355140d1d67e9380d4d20a9dd1fb4e913057dfe2da3ebbc51c22f59b61fad69b41"
+      "id": "e98c09b4e0549d730181bbab0bc264212edef357f69fdf124996fc796cf87328",
+      "sig": "840e9b20b99aec74ade217fa579ba928f2071df5c0dd46e1bbbaac26e3869beab79f0065f6c9795232724421e21a562709e600bfa3e6b324daf8e25e2aaddba1"
     },
     {
       "kind": 37300,
-      "created_at": 1795304983,
+      "created_at": 1796438917,
       "tags": [
         [
           "d",
@@ -971,6 +1013,13 @@
           "pano",
           "5b2a5efad94e836203f53a5b2359e9b4e87baba3299c1e3c432f216625a1e02e",
           "2048x1024"
+        ],
+        [
+          "preview",
+          "https://library.bitblocks.network/previews/dbb87dfc13ee936e962958eff262604376a652e0692d3baa5a8a99ceac06efed.webp",
+          "pano-soft",
+          "dbb87dfc13ee936e962958eff262604376a652e0692d3baa5a8a99ceac06efed",
+          "256x128"
         ],
         [
           "mode",
@@ -1083,16 +1132,12 @@
       ],
       "content": "A reading room. Eight notes on its walls explain worlds, doors, the page between them, signing, verifying, and what stays private.",
       "pubkey": "546f9f791aba0984777051d93605b66e87ce0dc88fb0053fbe8475eec19aa00c",
-      "id": "6f300181fc4362826ce2811ad952111910cafdc5a53df72d6b27afbccb003256",
-      "sig": "88b5227aa55524e33fda8bc481ff3eba8e9eb36862028c378d66c4ab064e055b3ff9cc2fcbae202840ce948486984cccd23f2c29abf37859a848307585d03489"
+      "id": "893c15f9ea66659a1833f41754624e6207e2428f805893a5ec14ba40c3e5bebf",
+      "sig": "cea4eb055ec5cc6a1d723500a4c3a25f69fe20f9f531a17b7f133e395bebcf657e595e7361ea3f391f471b9d5f057e907829eeef21d2b3d0c6e3f5e424dbdd12"
     },
     {
-      "content": "A nave of branching columns under a vault of light, windows warm on one side and cool on the other, fir trees in the snow beyond the glass, and a stage at the front for a choir and an orchestra. Sit on any pew and listen: the hall rings for five seconds.",
-      "created_at": 1796421227,
-      "id": "748b7410265fdd181593cf3b523cf9bd99556e6b73b8bd73962615ef91be1fc7",
       "kind": 37300,
-      "pubkey": "546f9f791aba0984777051d93605b66e87ce0dc88fb0053fbe8475eec19aa00c",
-      "sig": "7c6e044aabdef5c721f8b24900c7d555af548f06b5c9c208e5cceecdf056c9c8a6f41648113badb30b9a16f28b57051644d0238cb5c0c961050a533e23dfa88b",
+      "created_at": 1796438917,
       "tags": [
         [
           "d",
@@ -1116,6 +1161,13 @@
           "pano",
           "2da465c4d1a1e7c347e07cb811925a2031d32d02aba26e9071619e0d44f43a36",
           "2048x1024"
+        ],
+        [
+          "preview",
+          "https://cathedral.bitblocks.network/previews/4bcd06e5e83b18cf11b818d2605a1fefa33b5cc929cd41ea9c57ed8cb9fce382.webp",
+          "pano-soft",
+          "4bcd06e5e83b18cf11b818d2605a1fefa33b5cc929cd41ea9c57ed8cb9fce382",
+          "256x128"
         ],
         [
           "mode",
@@ -1225,11 +1277,15 @@
           "alt",
           "Spatial world listing: The Cathedral"
         ]
-      ]
+      ],
+      "content": "A nave of branching columns under a vault of light, windows warm on one side and cool on the other, fir trees in the snow beyond the glass, and a stage at the front for a choir and an orchestra. Sit on any pew and listen: the hall rings for five seconds.",
+      "pubkey": "546f9f791aba0984777051d93605b66e87ce0dc88fb0053fbe8475eec19aa00c",
+      "id": "6fd8bca17cd61b7ebbfa8f57b4a9f332194d6fd32f4f796d80e953f8062e74fc",
+      "sig": "1a4ab57839cbc6aaaa7cee86da9632d79faccdcc2def04bcac11628980a465e814e964ff48a2c249a1a21c2c4f52d749a9b64356f06a349494e9c977c4b93e03"
     },
     {
       "kind": 37300,
-      "created_at": 1795304983,
+      "created_at": 1796438917,
       "tags": [
         [
           "d",
@@ -1253,6 +1309,13 @@
           "pano",
           "095384b8781a9413b733ec091bbb810b114d3ca9af9a707b973e4707044f292a",
           "2048x1024"
+        ],
+        [
+          "preview",
+          "https://foundry.bitblocks.network/previews/adaf20d96bedfaefb0157bdc7ccc734e454d26bd3232a2b6672f2749268a5cc3.webp",
+          "pano-soft",
+          "adaf20d96bedfaefb0157bdc7ccc734e454d26bd3232a2b6672f2749268a5cc3",
+          "256x128"
         ],
         [
           "mode",
@@ -1345,8 +1408,8 @@
       ],
       "content": "For people who build with another engine: a small place made in Godot 4 with the NSWP addon. You arrive in the same room you left the last world from, move the same way, and sign in in the same window. It is about forty megabytes, since the engine comes with it.",
       "pubkey": "546f9f791aba0984777051d93605b66e87ce0dc88fb0053fbe8475eec19aa00c",
-      "id": "ead33c98e21734600b46c8e496d8a855de95885f3d9c731d557bebb6cfc125eb",
-      "sig": "e9174b24c9efc14ffdb91730d8fd034664d9638e727b4efc49ee5aa88dd774c977dc6f4944d910429c08dd58a5283fe130ba005760ae104ac01e7abe9b582071"
+      "id": "9f89882b53cf99f591ebb7b88e40d0cacb59a15463456f8616d41a526c192f4e",
+      "sig": "7d3f2f431ff83cef69d7012eb957f7c32bd3ddd4ffe0af7f8012536067ae19fb81cff70861b0db9fa7e6eed3365b17a38856c1a1e15a60c2b8d778cd4d526fe9"
     },
     {
       "kind": 37300,

@@ -203,6 +203,8 @@ interface TestHooks {
   teleport(x: number, z: number): void;
   /** Cyberspace, while the visitor is in it: what its panel says and what its arm shows. */
   cyberspace?: () => unknown;
+  /** Cyberspace's halls made again with their full pictures near or never (the owner's pictures of both). */
+  cyberSharpen?: (how: "near" | "never") => void;
   cyberspaceBench?: (size: number, query: string) => number;
   renderInfo?: () => { calls: number; triangles: number; geometries: number; textures: number };
   coverOf?: (name: string) => number | null;
@@ -2548,17 +2550,17 @@ async function start(): Promise<void> {
   };
   /**
    * A door as the kit's hall takes it: where it leads, its name, why it is here, and what is signed about it (its own
-   * announcement, and a list on show here that names it), for the kit to check and draw. Its 360° picture loads as the
-   * visitor nears it (BitPortal's copy, or from where its announcement says at a public name); one with a content
+   * announcement, and a list on show here that names it), for the kit to check and draw. Its soft picture shows under
+   * the water on every door standing, and its 360° picture loads as the visitor nears it (BitPortal's copy, or from where its announcement says at a public name); one with a content
    * warning waits for "See where it leads" (preview.ts, hallPicture).
    */
   const hallDoorOf = (entry: Entry, why: string, stranger: boolean): HallDoor => {
     const naddr = encodeNaddr({ kind: WORLD_KIND, pubkey: entry.event.pubkey, identifier: entry.world.d, relays: settings.relays.slice(0, 2) });
     // BitPortal's copy as a whole address on this site, anything else only at a public name (preview.ts, hallPicture).
-    const { picture, pictureNow } = hallPicture(entry.world, location.origin);
+    const { picture, soft, pictureNow } = hallPicture(entry.world, location.origin);
     const list = catalog.lists.find((l) => l.ids.includes(entry.id));
     const listedBy = list ? listEvents().get(list.id) : undefined;
-    return { destination: { naddr, url: entry.world.url }, label: entry.world.title, ...(why ? { why } : {}), ...(picture ? { picture } : {}), pictureNow, announcement: entry.event, ...(listedBy ? { listedBy } : {}) };
+    return { destination: { naddr, url: entry.world.url }, label: entry.world.title, ...(why ? { why } : {}), ...(picture ? { picture } : {}), ...(soft ? { soft } : {}), pictureNow, announcement: entry.event, ...(listedBy ? { listedBy } : {}) };
   };
   const roomThings = (): (THREE.Object3D | null)[] => [walls.shortcuts, furniture.group, doorway];
   let roomLook: { fog: THREE.Scene["fog"]; background: THREE.Scene["background"] } | null = null;
@@ -2707,6 +2709,7 @@ async function start(): Promise<void> {
     hidden: () => !cyber,
     act: () => leaveCyber(),
   });
+  hooks.cyberSharpen = (how: "near" | "never") => cyber?.sharpen(how);
   hooks.cyberspace = () => (cyber ? { inside: true, ...cyber.state, halls: cyber.halls(), doorsAt: cyber.doorsAt(), searchEnd: cyber.endOf("search") } : { inside: false });
   // For trials: what drawing a frame costs now (the kit's hall trial reads the same numbers).
   hooks.renderInfo = () => ({ calls: renderer.info.render.calls, triangles: renderer.info.render.triangles, geometries: renderer.info.memory.geometries, textures: renderer.info.memory.textures });
