@@ -1,7 +1,8 @@
 # BitPortal
 
-A lobby of doors to independently hosted VR worlds. Each door shows where it
-really leads before you go through.
+The way into Cyberspace: search you walk through. Halls of doors to
+independently hosted worlds, on a phone, at a desk or in VR. Each door shows
+where it really leads before you go through.
 
 BitPortal is the reference app for the
 [Nostr Spatial Web Protocol](https://github.com/PR0M3TH3AN/Nostr-Spatial-Web-Protocol--NSWP-)
@@ -19,12 +20,18 @@ lobby or a world would need to agree with it on is in
 
 ## What it does
 
-- **The lobby** (`/`) opens with the room itself, live, at the top of the
-  page: the same doors on the same grid, and choosing one there opens it.
-  Below, the same worlds are a list of doors on shelves ranked by
+- **The front page** (`/`, `src/landing/`) is about Cyberspace first (the owner,
+  2026-12-04: "lets update the site to focus on this as the selling point
+  entry into BitPortal"). Its picture is Cyberspace as it is: a still, and a
+  short loop over it, left out with motion turned down or data being saved;
+  `node scripts/capture-landing.mjs` makes both again from the build.
+  "Enter Cyberspace" opens it in the page that keeps the screen, which fills
+  the screen at the visitor's first press there (a browser fills a screen only
+  at a press). It loads what it needs to show itself first (87 KB, and the
+  site's fonts) and the rest once it is up. `trials/landing.mjs` tries it at a
+  desk, on an upright phone and with motion turned down.
+- **The lobby** (`/doors/`): every door as a list, on shelves ranked by
   [BitFeed](https://feed.bitblocks.network/). Each world says why it is there.
-  The live room is skipped where it can't be drawn or the visitor has asked
-  to save data; the page is whole without it.
 - **Your lists.** The lobby starts with BitPortal's own list, and that is
   only one list. Follow anyone's by its address and it gets a shelf of its
   own; put BitPortal's away if you'd rather. A link of the form
