@@ -100,8 +100,9 @@ try {
   console.log(`${frames.length} frames at ${rate.toFixed(1)} a second`);
   // The still: the hall found and walked into, its doors soft through water, the walls glowing.
   execFileSync("ffmpeg", ["-y", "-loglevel", "error", "-i", join(WORK, "searched.png"), "-c:v", "libwebp", "-quality", "72", join(OUT, "cyberspace.webp")]);
-  // The loop: from the empty hall to the walk, small and quiet (no sound track).
-  execFileSync("ffmpeg", ["-y", "-loglevel", "error", "-framerate", rate.toFixed(3), "-i", join(WORK, "f%05d.jpg"), "-an", "-vf", "fps=24,scale=960:-2", "-c:v", "libx264", "-profile:v", "main", "-pix_fmt", "yuv420p", "-crf", "30", "-preset", "slow", "-movflags", "+faststart", join(OUT, "cyberspace.mp4")]);
+  // The loop: from the empty hall to the walk, small and quiet (no sound track). The browser here draws a few frames a
+  // second (its graphics are the processor's), so the frames between are made by following the motion, to 24 a second.
+  execFileSync("ffmpeg", ["-y", "-loglevel", "error", "-framerate", rate.toFixed(3), "-i", join(WORK, "f%05d.jpg"), "-an", "-vf", "scale=960:-2,minterpolate=fps=24:mi_mode=mci:mc_mode=aobmc:vsbmc=1", "-c:v", "libx264", "-profile:v", "main", "-pix_fmt", "yuv420p", "-crf", "30", "-preset", "slow", "-movflags", "+faststart", join(OUT, "cyberspace.mp4")]);
   for (const f of ["cyberspace.webp", "cyberspace.mp4"]) console.log(`${f}: ${Math.round(statSync(join(OUT, f)).size / 1024)} KB`);
 } finally {
   await browser.close();
