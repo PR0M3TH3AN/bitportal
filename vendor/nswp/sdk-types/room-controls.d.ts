@@ -70,6 +70,13 @@ export declare function addRoomControls(controls: Controls, presence: Presence, 
         blocked?: string[];
     } | null;
     /**
+     * Whether a visitor is in the open room as soon as they arrive (protocol/06-rooms.md, "Arriving in the room").
+     * `"seen"`, the default: in the room and seen at once, their microphone off, unless they turned "Arrive unseen" on.
+     * `"asked"`: nobody joins until they press Join, for a world that is one visitor's alone (a single-player game, a
+     * quiet library). Staying joined from the world before, and a refresh, join either way.
+     */
+    arrive?: "seen" | "asked";
+    /**
      * The visitor's panels. With them, a screen someone shares in the room can be watched: it opens on a panel
      * of the watcher's own, which they move, size and put away like any other. Without them nobody here can watch.
      */
@@ -134,7 +141,8 @@ export declare function addRoomControls(controls: Controls, presence: Presence, 
 };
 /** How a visitor came into this page still among people: from the world before (`there`), or a refresh of this one. */
 export interface Carried {
-    from: "there" | "refresh";
+    /** From the world before (`there`), a refresh of this page, or simply arriving here (`arrived`). */
+    from: "there" | "refresh" | "arrived";
     /**
      * Their microphone is opened here at once: on a refresh of this page, as this page kept it; or arriving from
      * another world where their own client's word said it was on there (`clientRoomWord`).

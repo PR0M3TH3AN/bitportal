@@ -9,7 +9,7 @@ var SCHEMAS = {
   arrival: "nswp/arrival/0.3"
 };
 var WELL_KNOWN_PATH = "/.well-known/nswp.json";
-var KIT_VERSION = "0.131.0";
+var KIT_VERSION = "0.132.0";
 function parseKitVersion(v) {
   const m = typeof v === "string" ? /^(\d{1,4})\.(\d{1,4})\.(\d{1,4})$/.exec(v) : null;
   return m ? [Number(m[1]), Number(m[2]), Number(m[3])] : null;
@@ -5962,6 +5962,7 @@ function cleanSettings(input) {
     if (size) out.size = size;
   }
   if (typeof s.ownSize === "boolean") out.ownSize = s.ownSize;
+  if (typeof s.unseen === "boolean") out.unseen = s.unseen;
   if (s.wearing === "") out.wearing = "";
   else {
     const worn = thingThrough(s.wearing);
@@ -6295,6 +6296,7 @@ function decodeArrival(value) {
   }
   if (json.settings !== void 0) {
     const settings = cleanSettings(json.settings);
+    if (settings.unseen === false) delete settings.unseen;
     if (hasSettings(settings)) out.settings = settings;
     else c.warn("invalid_settings", "settings", "Ignoring settings with nothing readable in them.");
   }

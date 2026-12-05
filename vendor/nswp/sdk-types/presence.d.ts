@@ -217,7 +217,7 @@ export interface AvatarInfo {
     stance: ReturnType<typeof docentStance>;
     /** What their Docent's screens show now (`DocentFigure.showing`): for tests. Null for the simple figure. */
     screens: {
-        face: "picture" | "set";
+        face: "picture" | "set" | "named";
         chest: "banner" | "mark" | "designation";
     } | null;
     /** The emoji their Docent's eye shows now (written alone in the room, set with `/face`, or their look's `eye`), or "": for tests. */
@@ -330,6 +330,8 @@ export interface Presence {
         gripOff: number;
         offRay: number;
         tilt: number;
+        inGrip: number[] | null;
+        roll: number;
         hand: {
             pose: string;
             amount: number;

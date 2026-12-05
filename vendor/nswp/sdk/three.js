@@ -141,7 +141,8 @@ import {
   worldSaves,
   worldSigner,
   youCard
-} from "./shared-JRXEP22S.js";
+} from "./shared-GR5LND7M.js";
+import "./shared-4G6VFXMN.js";
 import {
   addDoorControls,
   vouchedWords
@@ -201,7 +202,7 @@ import {
   strideOf,
   visitorFov,
   watchFov
-} from "./shared-CZIZAANB.js";
+} from "./shared-73GYYOB3.js";
 import {
   CLICKED_MEANINGS,
   MEANT_THINGS_MOST,
