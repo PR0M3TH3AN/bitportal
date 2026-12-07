@@ -9,7 +9,7 @@ var SCHEMAS = {
   arrival: "nswp/arrival/0.3"
 };
 var WELL_KNOWN_PATH = "/.well-known/nswp.json";
-var KIT_VERSION = "0.138.0";
+var KIT_VERSION = "0.139.0";
 function parseKitVersion(v) {
   const m = typeof v === "string" ? /^(\d{1,4})\.(\d{1,4})\.(\d{1,4})$/.exec(v) : null;
   return m ? [Number(m[1]), Number(m[2]), Number(m[3])] : null;
@@ -11816,6 +11816,66 @@ function parsePerformance(input) {
   return c.result({ format: PERFORMANCE_FORMAT, work, seconds: num4(seconds) ? seconds : 0, timeline, parts: parts2 });
 }
 
+// packages/core/src/made-parts.ts
+var MADE_PARTS_FORMAT = "nswp-made-parts/0.1";
+var MADE_PARTS_CODEC = { container: "webm", codec: "opus", channels: 1, rate: 48e3 };
+var MADE_PARTS_BITRATE = { usual: 48e3, least: 24e3, most: 128e3 };
+var SHA = /^[0-9a-f]{64}$/;
+var ID2 = /^[A-Za-z0-9_.-]{1,64}$/;
+function parseMadeParts(input) {
+  const c = new Collector();
+  if (!isPlainObject(input)) {
+    c.error("made_parts_not_object", "", "A parts.json is a JSON object.");
+    return c.result(null);
+  }
+  if (input.format !== MADE_PARTS_FORMAT) c.error("format_unknown", "format", `A parts.json says "format": "${MADE_PARTS_FORMAT}".`);
+  const work = typeof input.work === "string" && /^[a-z0-9-]{3,120}$/.test(input.work) ? input.work : "";
+  if (!work) c.error("work_invalid", "work", "It names its work by the work's id, as the folder is named.");
+  for (const [k, v] of Object.entries(MADE_PARTS_CODEC)) if (input[k] !== v) c.error("codec_unknown", k, `Parts are served as WebM, Opus, mono, 48 kHz: "${k}": ${JSON.stringify(v)}.`);
+  const bitrate = input.bitrate;
+  if (typeof bitrate !== "number" || !Number.isInteger(bitrate) || bitrate < MADE_PARTS_BITRATE.least || bitrate > MADE_PARTS_BITRATE.most) c.error("bitrate_invalid", "bitrate", `Its bit rate is a whole number of bits a second, ${MADE_PARTS_BITRATE.least} to ${MADE_PARTS_BITRATE.most}.`);
+  const f = isPlainObject(input.from) ? input.from : {};
+  const from = { render: String(f.render ?? ""), data: String(f.data ?? ""), engine: String(f.engine ?? "") };
+  if (!SHA.test(from.render) || !SHA.test(from.data) || !SHA.test(from.engine)) c.error("from_invalid", "from", "It says what it was made from: the SHA-256 of render.json, data.json and the engine's provenance.json.");
+  const kit = typeof input.kit === "string" ? input.kit : "";
+  const partsIn = Array.isArray(input.parts) ? input.parts : [];
+  if (!partsIn.length) c.error("parts_missing", "parts", "It lists at least one part.");
+  const seen = /* @__PURE__ */ new Set();
+  const parts2 = [];
+  partsIn.forEach((p, i) => {
+    const at = `parts[${i}]`;
+    if (!isPlainObject(p)) return c.error("part_invalid", at, "Each part is an object.");
+    const singer = typeof p.singer === "string" && ID2.test(p.singer) ? p.singer : "";
+    const section = typeof p.section === "string" && ID2.test(p.section) ? p.section : "";
+    const file = typeof p.file === "string" && /^parts\/[A-Za-z0-9_.-]{1,64}\.webm$/.test(p.file) ? p.file : "";
+    const bytes = typeof p.bytes === "number" && Number.isInteger(p.bytes) && p.bytes > 0 ? p.bytes : 0;
+    const sha2562 = typeof p.sha256 === "string" && SHA.test(p.sha256) ? p.sha256 : "";
+    const seconds = typeof p.seconds === "number" && p.seconds > 0 && p.seconds <= 4 * 3600 ? p.seconds : 0;
+    if (!singer || !section || !file || !bytes || !sha2562 || !seconds) return c.error("part_invalid", at, "Each part names its singer, section, file (parts/<name>.webm), bytes, sha256 and seconds.");
+    if (seen.has(singer)) return c.error("part_twice", at, `${singer} is listed twice.`);
+    seen.add(singer);
+    parts2.push({ singer, section, file, bytes, sha256: sha2562, seconds });
+  });
+  return c.result({ format: MADE_PARTS_FORMAT, work, ...MADE_PARTS_CODEC, bitrate: typeof bitrate === "number" ? bitrate : 0, from, kit, parts: parts2 });
+}
+function nextPart(left, begun, distance) {
+  if (!left.length) return null;
+  const sections = [];
+  for (const p of [...begun, ...left]) if (!sections.includes(p.section)) sections.push(p.section);
+  const count2 = (s) => begun.filter((p) => p.section === s).length;
+  const open = sections.filter((s) => left.some((p) => p.section === s));
+  const fewest = Math.min(...open.map(count2));
+  const round = left.filter((p) => count2(p.section) === fewest);
+  if (!distance) return round[0];
+  let best = round[0];
+  let near2 = Number.POSITIVE_INFINITY;
+  for (const p of round) {
+    const d = distance(p.singer);
+    if (Number.isFinite(d) && d < near2) [best, near2] = [p, d];
+  }
+  return best;
+}
+
 // packages/core/src/door-glow.ts
 var DOOR_GLOW = {
   /** Lightness becomes `base + share × its own`. */
@@ -11972,6 +12032,9 @@ export {
   LOOK_NOTE_LIMIT,
   LOOK_PARTS,
   LOOK_RANGE,
+  MADE_PARTS_BITRATE,
+  MADE_PARTS_CODEC,
+  MADE_PARTS_FORMAT,
   MAIN_PLACE_LIMITS,
   MEANINGS,
   MEANING_KINDS,
@@ -12304,6 +12367,7 @@ export {
   menuVersionOf,
   newestBag,
   newestFollows,
+  nextPart,
   nip44Decrypt,
   nip44Encrypt,
   normalizeUrl,
@@ -12335,6 +12399,7 @@ export {
   parseKitVersion,
   parseLayoutEvent,
   parseListEvent,
+  parseMadeParts,
   parseManifest,
   parsePerformance,
   parsePortal,

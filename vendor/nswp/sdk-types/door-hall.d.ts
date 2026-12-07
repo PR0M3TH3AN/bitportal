@@ -29,6 +29,7 @@
 import * as THREE from "three";
 import { type NostrEvent, type PortalDestination } from "@nswp/core";
 import { type PortalGate } from "./home.js";
+import { type GlowWalls, type GlowWallsOptions } from "./glow-walls.js";
 /** One door a feeder hands the hall. The words on its sign beyond `label` and `why` are the kit's. */
 export interface HallDoor {
     /** Where it leads, as a gate takes it. The hall never opens it: a door goes through the page's own way. */
@@ -150,7 +151,19 @@ export interface DoorHallOptions {
      * door in the hall's colour. The frames, the signs and the tiles are the hall's colour either way.
      */
     glow?: "picture" | "accent";
+    /**
+     * Glowing walls behind its doors (glow-walls.ts): `true`, or their look (`color`, `height`, `density`, `fade`,
+     * `motes`). They stand `HALL_WALL_X` out from its middle, behind both rows of doors and past where a visitor walks,
+     * from its origin to `HALL_WALLS_PAST_END` beyond its end arch, and follow the arch as it travels. Their colour, left
+     * out, is the hall's `color`, or the kit's blue where it has none. Light only: they tint the doors seen through them
+     * at an angle, never cover them. Left out, none.
+     */
+    walls?: boolean | Pick<GlowWallsOptions, "color" | "height" | "density" | "fade" | "motes" | "moteColor">;
 }
+/** How far out from a hall's middle its glowing walls stand (`walls`): behind its doors (2.2 m), past where a visitor walks (2.05 m). */
+export declare const HALL_WALL_X = 2.75;
+/** How far past a hall's end arch its glowing walls run, so the arch never stands at a wall's raw edge. */
+export declare const HALL_WALLS_PAST_END = 2.5;
 /**
  * How many of the nearest doorways have moving water, for how the visitor plays: the rest are still. Every doorway
  * standing, as things are: trials/hall-frame-times.mjs (2026-12-04, made-up graphics on a phone-sized view) found 16
@@ -235,6 +248,8 @@ export interface DoorHall {
             at: number;
             to: number;
         };
+        /** Its glowing walls (`walls`), or null where it has none. */
+        walls: ReturnType<GlowWalls["info"]> | null;
         settled: boolean;
         /** The hall's own clock, in seconds: what its arriving is timed by, whatever the page's frame rate. For trials. */
         time: number;

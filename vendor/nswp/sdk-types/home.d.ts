@@ -17,6 +17,7 @@ import { type Layout, type PortalDestination } from "@nswp/core";
 import { type PortalWindowOptions } from "./three.js";
 import { type DoorOffers } from "./door-offers.js";
 import type { Offer } from "@nswp/core";
+import type { Footprint, Seat } from "./solids.js";
 export interface PortalGateOptions {
     /** First line of the sign above the portal. The address is always shown beneath it. */
     label?: string;
@@ -111,15 +112,7 @@ export declare function archFrameGeometry(): THREE.BufferGeometry;
  * One shape for every wire doorway; each has its own colour.
  */
 export declare function wireFrameGeometry(): THREE.BufferGeometry;
-/** How long a door's light takes to come to its picture's colour, in seconds (`PortalGate.setGlow`). */
-export declare const DOOR_GLOW_FADE_S = 0.6;
-/**
- * How strong a door's light is (the glow round its arch and the pool on the floor in front of it), against what it was
- * before 2026-12-07: the design's 1.8 x (docs/plans/door-glow-from-its-picture.md, picture 3), the owner's choice
- * ("Make it stronger"). Every door's light, in its picture's colour or the world's, so none is dimmer than its
- * neighbour while its picture comes.
- */
-export declare const DOOR_GLOW_STRENGTH = 1.8;
+export { DOOR_GLOW_FADE_S, DOOR_GLOW_STRENGTH } from "./gate-size.js";
 export declare function createPortalGate(destination: PortalDestination, opts?: PortalGateOptions): PortalGate;
 export interface HomeOptions {
     textColor?: string;
@@ -136,6 +129,13 @@ export interface Home {
     portals: PortalGate[];
     /** Placements this renderer doesn't draw (published items), shown as markers. */
     markers: number;
+    /**
+     * What stands on the floor (docs/plans/seats.md): each bench, table, lamp, plant and plinth's footprint, in the
+     * home's own frame (its group's), for a page to make solid where it puts the home.
+     */
+    solids: Footprint[];
+    /** Where one may sit, in the same frame: each bench's seat, one place for every 0.6 m of it. */
+    seats: Seat[];
     update(t: number, dt: number): void;
 }
 /** A soft round glow, to put round something that gives off light. */
@@ -149,8 +149,9 @@ export declare function createHome(layout: Layout, opts?: HomeOptions): Home;
 export { PORTAL_WIDTH, PORTAL_HEIGHT } from "./models.js";
 export { createDoorOffers, doorOfferPlaces, OFFER_COLUMN_X, OFFER_ICONS, OFFER_TILE, OFFER_TILES_KEPT, offerTilesInfo, type DoorOffers, type DoorOffersOptions } from "./door-offers.js";
 export { createEnvironment, GROUND, type Environment, type EnvironmentOptions } from "./environment.js";
+export { createGlowWalls, GLOW_MOTES_MOST, GLOW_RUN_SHORTEST, GLOW_WALL_COLOR, GLOW_WALL_DENSITY, GLOW_WALL_FADE, GLOW_WALL_HEIGHT, GLOW_WALL_LANE, type GlowRun, type GlowSegment, type GlowWalls, type GlowWallsOptions } from "./glow-walls.js";
 export { MeshBuilder, type Paint, type BoxOptions, type Frame, type V3, type P2 } from "./mesh.js";
 export { createAlloy, type Alloy, type AlloyOptions } from "./alloy.js";
-export { addArchFrame, addBench, addCrystal, addGyro, addHelix, addKnot, addLamp, addPictureFrame, addPlant, addPlinth, addSpiral, addTable, addTree, addWall, bandProfile, loopFrames, metalTone, mouldingPaint, mouldingProfile } from "./models.js";
+export { addArchFrame, addBench, addCrystal, BENCH_LENGTH, BENCH_LONGEST, BENCH_SHORTEST, addGyro, addHelix, addKnot, addLamp, addPictureFrame, addPlant, addPlinth, addSpiral, addTable, addTree, addWall, bandProfile, loopFrames, metalTone, mouldingPaint, mouldingProfile } from "./models.js";
 export { BODY_RADIUS, cleanFootprint, cleanSeat, createSeats, createSolids, FOOTPRINT_MOST, inFrame, onFootprint, SEAT_PLACE, seatPlaces, type Footprint, type Seat, type Seats, type Solids } from "./solids.js";
 export { facingStep, freePlace, frontOf, placesOf, routeTo, SEAT_FRONT_M, SEAT_NEAR_M, SEAT_TAKEN_M, seatWords, taken, type SeatPlace } from "./seating.js";
