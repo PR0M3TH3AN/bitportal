@@ -1,4 +1,4 @@
-const h = /* @__PURE__ */ new Set(["ecashLoad", "driveLoad", "receiptsLoad", "paySettingsLoad", "blossomServers", "ecashMints"]), p = /* @__PURE__ */ new Set(["ecashPeek", "drivePeek", "receiptsPeek", "lockStatus"]);
+const d = /* @__PURE__ */ new Set(["ecashLoad", "driveLoad", "receiptsLoad", "paySettingsLoad", "blossomServers", "ecashMints"]), p = /* @__PURE__ */ new Set(["ecashPeek", "drivePeek", "receiptsPeek", "lockStatus"]);
 class y {
   worker;
   pending = /* @__PURE__ */ new Map();
@@ -12,6 +12,8 @@ class y {
   onNotification = null;
   /** The session this worker held was let go because this browser's BitLogin data was cleared (2026-12-03). */
   onSignedOut = null;
+  /** The grant was taken back elsewhere, heard while the page was visible: the worker ended it. */
+  onTakenBack = null;
   constructor() {
     const e = ["cryptoWorker", ".js"].join(""), a = new URL(e, import.meta.url);
     this.worker = new Worker(a, { type: "module" }), this.worker.addEventListener("message", (n) => {
@@ -24,6 +26,10 @@ class y {
       }
       if (r.notify === "signed-out") {
         this.onSignedOut?.("storage-cleared");
+        return;
+      }
+      if (r.notify === "taken-back") {
+        this.onTakenBack?.();
         return;
       }
       if (r.notify === "ecash-sealed") {
@@ -59,7 +65,7 @@ class y {
   /** Calls to be told when their ecash is sealed in this browser, by call id. */
   sealed = /* @__PURE__ */ new Map();
   call(e, a, l = 6e4) {
-    if (!h.has(e))
+    if (!d.has(e))
       return p.has(e) ? this.send(e, a, l) : (this.inFlight.clear(), this.send(e, a, l));
     const n = `${e}:${JSON.stringify(a ?? null)}`, t = this.inFlight.get(n);
     if (t) return t;
@@ -78,8 +84,8 @@ class y {
         this.pending.delete(t), s(new Error(`BitLogin's ${e} call timed out.`));
       }, l);
       this.pending.set(t, { resolve: c, reject: s, timer: u });
-      const d = { id: t, action: e, payload: a };
-      this.worker.postMessage(d);
+      const h = { id: t, action: e, payload: a };
+      this.worker.postMessage(h);
     });
     if (!n) return r;
     const i = () => this.sealed.delete(t);
@@ -364,6 +370,24 @@ class y {
   profileContent() {
     return this.call("profileContent", {});
   }
+  signerWatch(e) {
+    return this.call("signerWatch", { on: e });
+  }
+  carryReady(e) {
+    return this.call("carryReady", { site: e });
+  }
+  carrySeal(e, a) {
+    return this.call("carrySeal", { site: e, to: a });
+  }
+  carryOpen(e, a) {
+    return this.call("carryOpen", { site: e, sealed: a });
+  }
+  lookCurrent() {
+    return this.call("lookCurrent", {});
+  }
+  lookSave(e) {
+    return this.call("lookSave", { event: e });
+  }
   payProfile(e) {
     return this.call("payProfile", { pubkey: e });
   }
@@ -482,7 +506,7 @@ class y {
   }
 }
 const w = "BitLogin: no session is unlocked. Call restore() first, or have the user sign in once via <bitlogin-auth>.";
-async function g(o = {}) {
+async function v(o = {}) {
   const e = new y();
   await e.configure({
     vaultRelayUrls: o.vaultRelays ?? [],
@@ -509,6 +533,14 @@ async function g(o = {}) {
       e.onSignedOut = (r) => {
         a = null, t(r);
       };
+    },
+    onTakenBack(t) {
+      e.onTakenBack = () => {
+        a = null, t();
+      };
+    },
+    async watchTakenBack(t) {
+      await e.signerWatch(t);
     },
     async accounts() {
       return (await e.accountsList()).accounts;
@@ -555,6 +587,21 @@ async function g(o = {}) {
     },
     async profileContent() {
       return await n(), e.profileContent();
+    },
+    async carryReady(t) {
+      return (await e.carryReady(t)).to;
+    },
+    async carrySeal(t, r) {
+      return (await e.carrySeal(t, r)).sealed;
+    },
+    async carryOpen(t, r) {
+      return (await e.carryOpen(t, r)).pubkey;
+    },
+    async lookCurrent() {
+      return await n(), e.lookCurrent();
+    },
+    async lookSave(t) {
+      return await n(), e.lookSave(t);
     },
     guests: {
       async find(t, r) {
@@ -668,8 +715,8 @@ async function g(o = {}) {
     async takeBack(t) {
       return await n(), e.takeBack(t);
     },
-    async checkTakenBack(t) {
-      return (await e.signerCheck({ site: t })).state;
+    async checkTakenBack(t, r) {
+      return (await e.signerCheck({ site: t, ...r ? { fresh: !0 } : {} })).state;
     },
     async roomPass(t) {
       return e.roomPass({ session: t });
@@ -829,5 +876,5 @@ async function g(o = {}) {
 }
 export {
   y as W,
-  g as c
+  v as c
 };

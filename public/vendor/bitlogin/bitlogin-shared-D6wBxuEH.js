@@ -1,5 +1,5 @@
 import { v as u } from "./bitlogin-shared-DlPbKeeD.js";
-import { F as S, w as h, I as k, D as p, am as v } from "./bitlogin-shared-BekQ06yv.js";
+import { I as S, w as h, O as k, G as p, at as v } from "./bitlogin-shared-DFnA1kCu.js";
 const I = !1, g = 27305, w = 37312, b = "nswp-devices-out", E = 30 * 86400, T = "Do this from your phone.", D = 200, y = /^[0-9a-f]{64}$/u, l = (s, t) => {
   const e = s.filter((n) => Array.isArray(n) && n[0] === t);
   return e.length === 1 && typeof e[0][1] == "string" ? e[0][1] : null;
@@ -47,14 +47,14 @@ const R = "Do this on BitLogin's own page.", N = 20, _ = ["lud16", "lud06", "nip
     return null;
   }
 };
-function F(s, t) {
+function G(s, t) {
   const e = f(s), n = f(t);
   if (!e || !n) return null;
   for (const r of _)
     r in n ? e[r] = n[r] : delete e[r];
   return JSON.stringify(e);
 }
-function G(s, t) {
+function F(s, t) {
   const e = f(s), n = f(t);
   return !e || !n ? !1 : _.every((r) => JSON.stringify(e[r]) === JSON.stringify(n[r]));
 }
@@ -109,11 +109,11 @@ export {
   U as h,
   C as i,
   J as j,
-  F as k,
+  G as k,
   x as l,
   K as m,
   I as n,
   E as o,
-  G as p,
+  F as p,
   M as r
 };
