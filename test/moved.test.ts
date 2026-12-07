@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it } from "vitest";
-import { carried, CARRIED_KEY, handOver, LATER_KEY, MOVED_FROM, movedTo, whereNow } from "../src/shared/moved.js";
+import { carried, CARRIED_KEY, chainFrom, CHAIN_WORLDS, handOver, LATER_KEY, MOVED_FROM, movedTo, whereNow, worldAt } from "../src/shared/moved.js";
 
 // BitPortal's move to bitportal.network (docs/plans/move-to-bitportal-network.md): the old address hands a visitor over
 // once, then sends them on. trials/carry.mjs holds the whole hand-over in two browsers' worth of addresses.
@@ -71,5 +71,27 @@ describe("what is carried", () => {
   });
   it("but not what fills itself again, nor who is signed in where (BitLogin's), nor anything not BitPortal's or the kit's", () => {
     for (const k of ["bitportal:profiles", "bitportal:operator-lists", "bitportal:verified:abc", "bitportal:signed-in", "bitportal:guest", "bitportal:as-guest", "bitportal:test-sync-key", CARRIED_KEY, LATER_KEY, "nswp:profiles", "nswp:owner-lists", "nswp:relays:found", "nswp:signer", "nswp:pass", "nswp:guest", "theme", "bitlogin:x"]) expect(carried(k), k).toBe(false);
+  });
+});
+
+describe("the chain through our worlds' own carries (the kit's chain)", () => {
+  it("goes to the first world's new /carry/, names the rest, and asks to come back to where they were going", () => {
+    const to = "/walk/cyberspace/?a=1#b";
+    const got = new URL(chainFrom(to)!);
+    expect(got.origin).toBe(worldAt(CHAIN_WORLDS[0]!));
+    expect(got.pathname).toBe("/carry/");
+    const said = new URLSearchParams(got.hash.slice(1));
+    expect(said.get("start")).toBe("1");
+    expect(said.get("then")).toBe(CHAIN_WORLDS.slice(1).join(","));
+    expect(said.get("back")).toBe(to);
+  });
+  it("is our worlds that moved, each at its new name, no more than the kit takes in one chain", () => {
+    expect(CHAIN_WORLDS.length).toBeGreaterThan(0);
+    expect(CHAIN_WORLDS.length).toBeLessThanOrEqual(16);
+    for (const name of CHAIN_WORLDS) expect(worldAt(name)).toMatch(/^https:\/\/[a-z]+\.bitportal\.network$/);
+  });
+  it("one world: no others named; none: straight back", () => {
+    expect(new URLSearchParams(new URL(chainFrom("/", ["grove"])!).hash.slice(1)).has("then")).toBe(false);
+    expect(chainFrom("/", [])).toBeNull();
   });
 });
