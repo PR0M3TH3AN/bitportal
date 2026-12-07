@@ -32,11 +32,19 @@ export declare function addWall(b: MeshBuilder, length: number, height: number, 
 export declare function addPlinth(b: MeshBuilder): {
     footprint: Footprint;
 };
+/** How long a kit bench is, left unsaid: two places. */
+export declare const BENCH_LENGTH = 1.4;
+/** The shortest and the longest a kit bench is made, in metres: one place, and a long row. */
+export declare const BENCH_SHORTEST = 0.6;
+export declare const BENCH_LONGEST = 12;
 /**
  * A bench with a slatted back, sat on facing +z in its own frame. Returns its footprint and its seat (solids.ts), where
- * the builder placed it: two places on its 1.4 m, at its seat's height.
+ * the builder placed it: one place for every 0.6 m of its length (`SEAT_PLACE`), at its seat's height. `length` is
+ * across, in metres (1.4 left out, which seats two; kept to 0.6 to 12): its slats, its glow and its legs follow it.
  */
-export declare function addBench(b: MeshBuilder, soft: THREE.ColorRepresentation): {
+export declare function addBench(b: MeshBuilder, soft: THREE.ColorRepresentation, options?: {
+    length?: number;
+}): {
     footprint: Footprint;
     seat: Seat;
 };

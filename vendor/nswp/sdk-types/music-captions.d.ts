@@ -64,6 +64,19 @@ export declare function captionAt(lines: readonly CaptionLine[], t: number): Cap
  */
 export declare function captionStrength(distance: number, near?: number, far?: number): number;
 /**
+ * The words follow the sound (the owner, 2026-12-07: "lets make sure the lyrics that play along with the music are
+ * visible anywhere the music is heard and fade out with the sound"): full wherever the singers are heard well, that is
+ * within the room's `heardTo` (their level −12 dB or more, `music-acoustics.ts`), and fading on the same decibel scale
+ * as their voices fall to nothing at `CAPTION_GONE_DB`, where they are hardly heard at all. A choir gives its captions
+ * its voices' own level where the visitor is (`Choir.update`), so the words are seen as far as the voices carry, the
+ * echo's longer reach included, and never a shorter range.
+ */
+export declare const CAPTION_FULL_DB = -12;
+/** Where the words are gone: the voices 36 dB below their level near, under any room's own sound. */
+export declare const CAPTION_GONE_DB = -36;
+/** How strongly the words show where the voices are heard at `level` (a gain, 1 near them), eased at both ends. */
+export declare function captionStrengthOfLevel(level: number): number;
+/**
  * The captions drawn in the page, over the world: one line at a time, at the foot of the screen above the controls,
  * words sung already bright, the word being sung filling as it goes, words to come dimmer. For a screen reader, each
  * line is said once as it comes up (not every syllable), in a polite live region.
@@ -118,13 +131,15 @@ export declare class Captions {
     private unfollow;
     /**
      * Each frame: the performance's time (null when it is not playing) and how far the visitor is from the singers. In a
-     * headset, `xr`: where their head is and which way it faces, and the scene to draw the line in.
+     * headset, `xr`: where their head is and which way it faces, and the scene to draw the line in. `level`: how loud the
+     * singers are where the visitor is (a gain, 1 near them), as a choir says it; given, the words follow it
+     * (`captionStrengthOfLevel`), and `near` and `far`, where a world set them, only ever show the words further.
      */
     update(t: number | null, distance: number, xr?: {
         at: THREE.Vector3;
         forward: THREE.Vector3;
         root: THREE.Object3D;
-    } | null): void;
+    } | null, level?: number): void;
     /**
      * Its own fade, each frame of the page while it shows (told only now and then by a place far off, it was once left
      * at a tenth): toward what it was last told, a quarter-second ease, and toward nothing if not told for over half a

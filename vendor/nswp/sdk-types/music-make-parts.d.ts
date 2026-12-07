@@ -1,5 +1,6 @@
 /**
- * Each singer's own part, made on the visitor's device from the score (the owner of the archive: "generate the parts then
+ * Each singer's own part: fetched where the world serves it made (`music-served.ts`, `nswp music make`), else made on
+ * the visitor's device from the score (the owner of the archive: "generate the parts then
  * play them from cache"), by the Thesaurus Musicae Sacrae's own render library and Chimera notes engine, served from
  * the world's own site (the kit's `music/kit/`, packages/sdk/assets/music/, with their provenance).
  *
@@ -29,14 +30,23 @@ export interface MakeFrom {
      * out: `WORKERS_DEFAULT`. At 0 nothing new is begun until it rises again; a singer begun finishes.
      */
     workers?: number | (() => number);
+    /**
+     * How far each singer is from the visitor now, by its id (`Choir.distanceTo`): of the parts the world serves made,
+     * the nearest of each section are fetched first. Asked before each fetch.
+     */
+    distance?: (singer: string) => number;
+    /** Whether to fetch the parts the world serves made (`music/<work>/parts.json`) before making any here. Left out: yes. */
+    served?: boolean;
 }
 export interface MakeProgress {
     /** Singers ready so far (read from what is kept, or made now), and in all. */
     made: number;
     total: number;
-    /** How many were read from what this browser kept. */
+    /** How many were read from what this browser kept of those it made. */
     fromKept: number;
-    /** The bytes kept for this work in this browser, and how (Opus, or 16-bit where there is no Opus encoder). */
+    /** How many came made from the world (fetched now, or kept here from an earlier visit's fetch). */
+    fromWorld: number;
+    /** The bytes kept for this work in this browser, and how (as the world served it, Opus, or 16-bit where there is no Opus encoder). */
     keptBytes: number;
     codec: Kept["codec"] | null;
     /** False once the browser refused to keep a part: those are used this visit only. */
@@ -47,8 +57,9 @@ export declare const WORKERS_DEFAULT = 2;
 /** The most made at once whatever a world asks (more helped little past three or four, measured on one laptop). */
 export declare const WORKERS_MOST = 4;
 /**
- * Makes (or reads back) every singer's part of the work, handing each to `onPart` as it is ready. Resolves when all
- * are ready. Throws if the library cannot be had or a singer fails to be made.
+ * Fetches (or makes, or reads back) every singer's part of the work, handing each to `onPart` as it is ready. Resolves
+ * when all are ready. Where the world serves every part made, the music engine isn't loaded at all. Throws if a part
+ * has to be made here and the library cannot be had, or a singer fails to be made.
  */
 export declare function makeSingerParts(from: MakeFrom, onPart: (singer: string, samples: Float32Array, rate: number) => void, onProgress?: (p: MakeProgress) => void): Promise<void>;
 /**

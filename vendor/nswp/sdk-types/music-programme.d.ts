@@ -66,9 +66,15 @@ export declare class ProgrammeRunner {
     private readonly listeners;
     /** The work playing now, if any. */
     playing: string | null;
+    /**
+     * `pick`, where a world chooses what comes next itself (a jukebox, `music-jukebox.ts`): given the works ready now, in
+     * the programme's order, the one to begin, or null to wait. Works are then played again as often as they are picked,
+     * and the programme never finishes.
+     */
     constructor(programme: Programme, o: {
         begin(work: string): void;
         happen?(e: MusicEvent): void;
+        pick?(ready: readonly string[]): string | null;
     });
     /** Hear each event as it happens (a host does). Returns how to stop. */
     listen(fn: (e: MusicEvent) => void): () => void;
@@ -78,6 +84,10 @@ export declare class ProgrammeRunner {
     progress(work: string, share: number): void;
     /** The call `music.next`: begin the first work in order that is ready and not yet played. */
     next(): void;
+    /** Whether a work's parts are all made. */
+    isReady(work: string): boolean;
+    /** Begin this work now, whatever the order: a work of the programme, ready, while nothing plays. Whether it began. */
+    play(work: string): boolean;
     /** The playing work has ended. */
     ended(): void;
     /** What each work is: for a programme board. */

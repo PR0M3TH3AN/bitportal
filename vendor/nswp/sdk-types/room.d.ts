@@ -186,6 +186,8 @@ interface Events {
     proofs: (member: Member, proofs: readonly string[]) => void;
     /** A member said something of an item in play (protocol/17-items.md): a thing sent out, a hit, a sound, their state. */
     play: (member: Member, said: string) => void;
+    /** A member said something of the room's jukebox (`juke:`, NSWP-18, "A jukebox"): their ask, or what plays. */
+    juke: (member: Member, said: string) => void;
     audio: (member: Member, stream: MediaStream) => void;
     /** A member started or stopped offering their screen. */
     screen: (member: Member, on: boolean) => void;
@@ -217,6 +219,11 @@ export interface SaidLine {
     /** When it was read here, in milliseconds. A line carries no time of its own. */
     at: number;
 }
+export declare const JUKE_SAID: {
+    readonly burst: 8;
+    readonly perSecond: 1;
+    readonly longest: 200;
+};
 /**
  * The kit's own place to ask for TURN servers (`JoinOptions.iceFrom`): the owner's bitblocks-ice (services/ice/),
  * deployed 2026-11-25. It answers pages of bitportal.network and bitblocks.network only; any other page gets a refusal at once, and its
@@ -517,6 +524,13 @@ export declare class RoomSession {
      * (`buildShot`, `buildHit`, `buildDid`, `buildState` in the core). Anything that isn't one of those is not sent.
      */
     tellPlay(said: string): void;
+    /**
+     * Say something of the room's jukebox (NSWP-18, "A jukebox"): to everyone, or to one member by their key (a newcomer
+     * told what plays). Anything that isn't a jukebox's word is not sent. Said twice, as the channel doesn't try again.
+     */
+    tellJuke(said: string, to?: string): void;
+    /** When this visitor joined this room (its lobby), in unix seconds, as its joining hello says. */
+    get joinedSince(): number;
     setRecording(on: boolean): void;
     private drop;
     /**

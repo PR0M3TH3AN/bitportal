@@ -13,6 +13,8 @@ import {
   HALL_PICTURES_MOST,
   HALL_PICTURE_SIZE,
   HALL_SECTION,
+  HALL_WALLS_PAST_END,
+  HALL_WALL_X,
   HALL_WORDS,
   HELD_HOLD,
   HELD_HOLD_TOUCH,
@@ -140,7 +142,7 @@ import {
   worldSaves,
   worldSigner,
   youCard
-} from "./shared-3WFOIWDD.js";
+} from "./shared-75UZ6H23.js";
 import {
   DOCENT_LIMITS,
   HELD_CLOSED,
@@ -249,7 +251,7 @@ import {
   setShowsItems,
   showsBought,
   showsItems
-} from "./shared-OGKPSGL2.js";
+} from "./shared-MTEORRQS.js";
 import {
   askOwn,
   askWell,
@@ -313,6 +315,8 @@ export {
   HALL_PICTURES_MOST,
   HALL_PICTURE_SIZE,
   HALL_SECTION,
+  HALL_WALLS_PAST_END,
+  HALL_WALL_X,
   HALL_WORDS,
   HELD_CLOSED,
   HELD_HOLD,

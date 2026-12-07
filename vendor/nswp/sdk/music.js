@@ -553,6 +553,16 @@ function captionStrength(distance, near = 10, far = 24) {
   const x = 1 - (distance - near) / (far - near);
   return x * x * (3 - 2 * x);
 }
+var CAPTION_FULL_DB = -12;
+var CAPTION_GONE_DB = -36;
+function captionStrengthOfLevel(level) {
+  if (!(level > 0)) return 0;
+  const db = 20 * Math.log10(level);
+  if (db >= CAPTION_FULL_DB) return 1;
+  if (db <= CAPTION_GONE_DB) return 0;
+  const x = (db - CAPTION_GONE_DB) / (CAPTION_FULL_DB - CAPTION_GONE_DB);
+  return x * x * (3 - 2 * x);
+}
 var CAPTION_BOX = {
   position: "fixed",
   left: "50%",
@@ -602,11 +612,14 @@ var Captions = class {
   unfollow = null;
   /**
    * Each frame: the performance's time (null when it is not playing) and how far the visitor is from the singers. In a
-   * headset, `xr`: where their head is and which way it faces, and the scene to draw the line in.
+   * headset, `xr`: where their head is and which way it faces, and the scene to draw the line in. `level`: how loud the
+   * singers are where the visitor is (a gain, 1 near them), as a choir says it; given, the words follow it
+   * (`captionStrengthOfLevel`), and `near` and `far`, where a world set them, only ever show the words further.
    */
-  update(t, distance, xr) {
+  update(t, distance, xr, level) {
     const now = t === null || this.off ? null : captionAt(this.lines, t);
-    const want = now ? captionStrength(distance, this.o.near, this.o.far) : 0;
+    const byDistance = level === void 0 || this.o.near !== void 0 || this.o.far !== void 0 ? captionStrength(distance, this.o.near, this.o.far) : 0;
+    const want = now ? Math.max(byDistance, level === void 0 ? 0 : captionStrengthOfLevel(level)) : 0;
     this.want = want;
     this.toldAt = performance.now();
     this.xr = xr ?? null;
@@ -939,6 +952,24 @@ var Choir = class {
     }
     return true;
   }
+  /** How loud the loudest of its performers is at `from` (a gain, 1 near them), by the room's fall-off for its voices. */
+  heardLevel(from) {
+    let most = 0;
+    const at = new THREE4.Vector3();
+    for (const s of this.performers) {
+      if (s.waits) continue;
+      most = Math.max(most, levelAt(this.carry, s.figure.group.getWorldPosition(at).distanceTo(from)));
+    }
+    return most;
+  }
+  /**
+   * How far a performer stands from `from` (a point in the world), in metres: for `makeSingerParts`' `distance`, so the
+   * nearest singers' parts are fetched first. Infinity for one this choir hasn't.
+   */
+  distanceTo(performer, from) {
+    const s = this.performers.find((x) => x.performer.id === performer);
+    return s ? s.figure.group.getWorldPosition(new THREE4.Vector3()).distanceTo(from) : Number.POSITIVE_INFINITY;
+  }
   /** Its level, 0 to 1, for a world playing it on its own output. On the kit's `ctx.audio.music` leave it at 1. */
   setLevel(v2) {
     this.level = Math.max(0, Math.min(1, v2));
@@ -1005,7 +1036,7 @@ var Choir = class {
     let root = this.group;
     while (root.parent) root = root.parent;
     const xr = head?.immersive && root !== this.group ? { at: head.at, forward: head.forward, root } : null;
-    if (this.captions) this.captions.update(this.heardFrom ? t : null, this.heardFrom ? this.heardFrom.distanceTo(this.group.getWorldPosition(new THREE4.Vector3())) : Infinity, xr);
+    if (this.captions) this.captions.update(this.heardFrom ? t : null, this.heardFrom ? this.heardFrom.distanceTo(this.group.getWorldPosition(new THREE4.Vector3())) : Infinity, xr, this.heardFrom ? this.heardLevel(this.heardFrom) : 0);
     if (head && this.audio) {
       const l = this.audio.ctx.listener;
       l.positionX.value = head.at.x;
@@ -1221,6 +1252,10 @@ async function compress(samples, rate) {
 }
 async function expand(k) {
   if (k.codec === "pcm16") return { samples: fromPcm16(new Int16Array(k.data)), rate: k.rate };
+  if (k.codec === "webm") {
+    const b = await new OfflineAudioContext(1, 1, k.rate).decodeAudioData(k.data.slice(0));
+    return { samples: b.getChannelData(0), rate: b.sampleRate };
+  }
   const out = new Float32Array(k.frames);
   let at = 0;
   const dec = new AudioDecoder({
@@ -1289,11 +1324,98 @@ async function forgetAll() {
   }
 }
 
+// packages/sdk/src/music-served.ts
+import { nextPart, parseMadeParts } from "@nswp/core";
+var SERVED_AT_ONCE = 3;
+var hex = (b) => [...new Uint8Array(b)].map((x) => x.toString(16).padStart(2, "0")).join("");
+async function decode(bytes) {
+  const Offline = globalThis.OfflineAudioContext ?? globalThis.webkitOfflineAudioContext;
+  if (!Offline) throw new Error("no Web Audio here");
+  const ctx = new Offline(1, 1, 48e3);
+  const b = await new Promise((ok, no) => {
+    const p = ctx.decodeAudioData(bytes.slice(0), ok, no);
+    if (p && typeof p.then === "function") p.then(ok, no);
+  });
+  return b.getChannelData(0);
+}
+async function fetchServedParts(workBase, onPart, o = {}) {
+  const r = { listed: false, total: 0, got: /* @__PURE__ */ new Set(), fromKept: 0, fetchedBytes: 0, keptBytes: 0, keptHere: true, failed: [] };
+  const get = o.fetch ?? fetch;
+  const base = new URL(workBase, globalThis.location?.href ?? "http://localhost/");
+  let parts;
+  try {
+    const res = await get(new URL("parts.json", base).href, { cache: "no-cache" });
+    if (!res.ok) return r;
+    const read = parseMadeParts(await res.json());
+    if (!read.ok) return r;
+    parts = read.value.parts;
+  } catch {
+    return r;
+  }
+  r.listed = true;
+  r.total = parts.length;
+  const tell = () => o.onEach?.({ ...r, got: new Set(r.got), failed: [...r.failed] });
+  const left = [];
+  for (const p of parts) {
+    const kept = await recall(`served:${p.sha256}`);
+    if (kept && kept.codec === "webm") {
+      try {
+        onPart(p.singer, await decode(kept.data), 48e3);
+        r.got.add(p.singer);
+        r.fromKept++;
+        r.keptBytes += kept.data.byteLength;
+        tell();
+        continue;
+      } catch {
+      }
+    }
+    left.push(p);
+  }
+  const begun = parts.filter((p) => r.got.has(p.singer));
+  const one = async () => {
+    for (; ; ) {
+      const p = nextPart(left, begun, o.distance);
+      if (!p) return;
+      left.splice(left.indexOf(p), 1);
+      begun.push(p);
+      try {
+        const res = await get(new URL(p.file, base).href);
+        if (!res.ok) throw new Error(`the world answered ${res.status}`);
+        const bytes = await res.arrayBuffer();
+        if (bytes.byteLength !== p.bytes || hex(await crypto.subtle.digest("SHA-256", bytes)) !== p.sha256) throw new Error("not the file its pin names");
+        const samples = await decode(bytes);
+        onPart(p.singer, samples, 48e3);
+        r.got.add(p.singer);
+        r.fetchedBytes += bytes.byteLength;
+        const ok = await keep(`served:${p.sha256}`, { codec: "webm", rate: 48e3, frames: samples.length, data: bytes });
+        r.keptHere &&= ok;
+        if (ok) r.keptBytes += bytes.byteLength;
+      } catch (e) {
+        r.failed.push({ singer: p.singer, why: e instanceof Error ? e.message : String(e) });
+      }
+      tell();
+    }
+  };
+  await Promise.all(Array.from({ length: Math.max(1, o.atOnce ?? SERVED_AT_ONCE) }, one));
+  return r;
+}
+
 // packages/sdk/src/music-make-parts.ts
 var WORKERS_DEFAULT = 2;
 var WORKERS_MOST = 4;
 async function makeSingerParts(from, onPart, onProgress = () => {
 }) {
+  const state = { made: 0, total: 0, fromKept: 0, fromWorld: 0, keptBytes: 0, codec: null, keptHere: true };
+  const tell = () => onProgress({ ...state });
+  const served = from.served === false ? null : await fetchServedParts(from.workBase, onPart, {
+    ...from.distance ? { distance: from.distance } : {},
+    onEach: (r2) => {
+      Object.assign(state, { made: r2.got.size, total: Math.max(state.total, r2.total), fromWorld: r2.got.size, keptBytes: r2.keptBytes, codec: r2.got.size ? "webm" : state.codec, keptHere: r2.keptHere });
+      tell();
+    }
+  });
+  const got = served?.got ?? /* @__PURE__ */ new Set();
+  if (served?.listed && !served.failed.length && got.size === served.total) return;
   const base = from.library.replace(/[^/]*$/, "");
   const [lib, core, pool, store] = await Promise.all([
     import(
@@ -1316,14 +1438,14 @@ async function makeSingerParts(from, onPart, onProgress = () => {
   const r = await lib.Renderer.open({ workBase: from.workBase, engineBase: from.engineBase, store: await store.StemStore.open({ memory: true }) });
   const ids = r.choirParts.map((p) => p.id);
   const ctx = r._ctx(void 0, ids);
-  const singers = sectionsFirst(r.choirParts).map(({ part, singer }) => ({ s: singer, voice: part.voice }));
+  const all = sectionsFirst(r.choirParts).map(({ part, singer }) => ({ s: singer, voice: part.voice }));
+  const singers = all.filter((x) => !got.has(x.s.id));
   const threads = globalThis.navigator?.hardwareConcurrency ?? 2;
   const budget = () => {
     const asked = typeof from.workers === "function" ? from.workers() : from.workers ?? WORKERS_DEFAULT;
     return Math.max(0, Math.min(WORKERS_MOST, threads - 1, Math.floor(asked)));
   };
-  const state = { made: 0, total: singers.length, fromKept: 0, keptBytes: 0, codec: null, keptHere: true };
-  const tell = () => onProgress({ ...state });
+  state.total = all.length;
   const todo = [];
   for (const one of singers) {
     const kept = await recall(ctx.K.singer[one.s.id]);
@@ -1476,11 +1598,19 @@ async function makeInstrumentParts(from, onPart) {
   return bytes;
 }
 
+// packages/sdk/src/music-jukebox.ts
+import * as THREE5 from "three";
+
 // packages/sdk/src/music-programme.ts
 var MUSIC_EVENTS = ["music.generating", "music.ready", "music.begun", "music.ended", "music.waiting", "music.interval", "music.finished"];
 var MUSIC_CALLS = ["music.next"];
 var HOST_LINES = { interval: "Thank you. We will be back in a moment.", waiting: "We will be back in a moment.", finished: "That is the end of our programme. Thank you for listening." };
 var ProgrammeRunner = class {
+  /**
+   * `pick`, where a world chooses what comes next itself (a jukebox, `music-jukebox.ts`): given the works ready now, in
+   * the programme's order, the one to begin, or null to wait. Works are then played again as often as they are picked,
+   * and the programme never finishes.
+   */
   constructor(programme, o) {
     this.programme = programme;
     this.o = o;
@@ -1518,6 +1648,12 @@ var ProgrammeRunner = class {
   /** The call `music.next`: begin the first work in order that is ready and not yet played. */
   next() {
     if (this.playing) return;
+    if (this.o.pick) {
+      const chosen = this.o.pick(this.entries.filter((x) => x.ready).map((x) => x.id));
+      if (chosen && this.play(chosen)) return;
+      this.raise({ name: "music.waiting" });
+      return;
+    }
     const e = this.entries.find((x) => x.ready && !x.played);
     if (e) {
       this.playing = e.id;
@@ -1535,6 +1671,20 @@ var ProgrammeRunner = class {
       return;
     }
     this.raise({ name: "music.waiting" });
+  }
+  /** Whether a work's parts are all made. */
+  isReady(work) {
+    return this.entries.some((x) => x.id === work && x.ready);
+  }
+  /** Begin this work now, whatever the order: a work of the programme, ready, while nothing plays. Whether it began. */
+  play(work) {
+    const e = this.entries.find((x) => x.id === work);
+    if (this.playing || !e || !e.ready) return false;
+    this.playing = e.id;
+    e.played = true;
+    this.o.begin(e.id);
+    this.raise({ name: "music.begun", who: e.id });
+    return true;
   }
   /** The playing work has ended. */
   ended() {
@@ -1661,11 +1811,448 @@ function hostLine() {
     }
   };
 }
+
+// packages/sdk/src/music-jukebox.ts
+var JUKE = {
+  /** How far ahead the host sets a work's start, so its word reaches everyone before it begins. */
+  leadMs: 1500,
+  /**
+   * How long a visitor just come into a room listens before choosing as its host: long enough for the channels to
+   * those already there to open (a second or two here). One opening later still is followed as soon as it does.
+   */
+  settleMs: 3e3,
+  /** How many of the queue the board shows; the menu lists them all. */
+  shown: 3,
+  /** The longest word the room carries. */
+  longest: 200
+};
+var WORK = /^[a-z0-9-]{3,120}$/;
+var SECONDS = /^\d{1,12}$/;
+var MS = /^\d{1,15}$/;
+function jukeHere(since, ask) {
+  return `juke:here:${Math.max(0, Math.floor(since))}:${ask ? `${ask.work}@${Math.floor(ask.at)}` : ""}`;
+}
+function jukeNow(work, start, next = []) {
+  let out = `juke:now:${work}@${Math.floor(start)}`;
+  let sep = ";";
+  for (const w of next) {
+    if (out.length + sep.length + w.length > JUKE.longest) break;
+    out += sep + w;
+    sep = ",";
+  }
+  return out;
+}
+function readJukeWord(said) {
+  if (typeof said !== "string" || said.length > JUKE.longest) return null;
+  let m = /^juke:here:([^:]*):(.*)$/.exec(said);
+  if (m) {
+    if (!SECONDS.test(m[1])) return null;
+    if (!m[2]) return { t: "here", since: Number(m[1]), ask: null };
+    const a = /^([^@]+)@([^@]+)$/.exec(m[2]);
+    if (!a || !WORK.test(a[1]) || !MS.test(a[2])) return null;
+    return { t: "here", since: Number(m[1]), ask: { work: a[1], at: Number(a[2]) } };
+  }
+  m = /^juke:now:([^@]+)@(\d+)(?:;(.*))?$/.exec(said);
+  if (m) {
+    if (!WORK.test(m[1]) || !MS.test(m[2])) return null;
+    const next = m[3] ? m[3].split(",") : [];
+    if (next.some((w) => !WORK.test(w))) return null;
+    return { t: "now", work: m[1], start: Number(m[2]), next };
+  }
+  return null;
+}
+function jukeboxHost(members) {
+  let best = null;
+  for (const m of members) if (!best || m.since < best.since || m.since === best.since && m.key < best.key) best = m;
+  return best?.key ?? null;
+}
+function jukeboxQueue(asks, lastStart, works) {
+  const by = /* @__PURE__ */ new Map();
+  for (const { key, ask } of asks) {
+    if (!ask || !works.includes(ask.work) || ask.at <= (lastStart.get(ask.work) ?? -Infinity)) continue;
+    const q = by.get(ask.work) ?? { work: ask.work, at: ask.at, askers: [] };
+    q.at = Math.min(q.at, ask.at);
+    q.askers.push({ key, at: ask.at });
+    by.set(ask.work, q);
+  }
+  return [...by.values()].sort((a, b) => a.at - b.at || (a.work < b.work ? -1 : 1)).map((q) => ({ work: q.work, at: q.at, askers: q.askers.sort((a, b) => a.at - b.at || (a.key < b.key ? -1 : 1)).map((x) => x.key) }));
+}
+function jukeboxPick(queue, ready, lastStart, works) {
+  for (const q of queue) if (ready.includes(q.work)) return q.work;
+  let best = null;
+  for (const w of works) {
+    if (!ready.includes(w)) continue;
+    if (best === null || (lastStart.get(w) ?? -Infinity) < (lastStart.get(best) ?? -Infinity)) best = w;
+  }
+  return best;
+}
+function roomJukeboxChannel(room) {
+  return {
+    me: () => room.self.pubkey,
+    since: () => room.joinedSince,
+    send: (word, to) => room.tellJuke(word, to),
+    members: () => room.members,
+    listen(o) {
+      const offs = [room.on("juke", (m, said) => o.heard(m.pubkey, said)), room.on("member", (m) => o.came(m.pubkey)), room.on("leave", (m) => o.gone(m.pubkey))];
+      return () => offs.forEach((off) => off());
+    }
+  };
+}
+var Jukebox = class {
+  constructor(programme, o) {
+    this.programme = programme;
+    this.o = o;
+    this.clock = o.now ?? (() => Date.now());
+    this.works = programme.works;
+    this.runner = new ProgrammeRunner(programme, {
+      begin: (work) => this.beginNow(work),
+      pick: (ready) => this.pick(ready)
+    });
+    this.host = hostProgramme(this.runner, {
+      lines: o.lines,
+      intervalSec: o.intervalSec,
+      onEvent: (e) => {
+        if (o.onEvent?.(e) === "mine") return "mine";
+        if ((e.name === "music.interval" || e.name === "music.waiting") && !this.leading()) return "mine";
+        if (e.name === "music.begun" || e.name === "music.ended") this.changed();
+      }
+    });
+  }
+  programme;
+  o;
+  runner;
+  host;
+  channel = null;
+  unlisten = null;
+  members = /* @__PURE__ */ new Map();
+  /** Each member's last `now`, so a newly chosen host's word is followed at once. */
+  nowOf = /* @__PURE__ */ new Map();
+  lastStart = /* @__PURE__ */ new Map();
+  mine = null;
+  /** What plays, or is about to, and when it begins. */
+  current = null;
+  hostNext = [];
+  startTimer = null;
+  timers = /* @__PURE__ */ new Set();
+  settledAt = 0;
+  wasLeading = false;
+  begun = false;
+  disposed = false;
+  changeFns = [];
+  clock;
+  works;
+  /** The room, or null out of one (the visitor alone is their own host). Again whenever the room changes. */
+  setChannel(channel) {
+    this.unlisten?.();
+    this.unlisten = null;
+    this.channel = channel;
+    this.members.clear();
+    this.nowOf.clear();
+    this.settledAt = this.clock() + (channel ? JUKE.settleMs : 0);
+    if (channel) {
+      this.unlisten = channel.listen({
+        heard: (from, said) => this.heard(from, said),
+        came: (key) => this.came(key),
+        gone: (key) => this.gone(key)
+      });
+      channel.send(this.hereWord());
+    }
+    if (this.settledAt > this.clock()) this.later(JUKE.settleMs, () => this.elect());
+    else this.elect();
+    this.changed();
+  }
+  /** Begin: the host chooses at once (alone) or once it has listened to the room; anyone else waits for its word. */
+  begin() {
+    this.begun = true;
+    this.elect();
+  }
+  /** A work's parts: the share made (0 to 1), as `ProgrammeRunner.progress`. */
+  progress(work, share) {
+    this.runner.progress(work, share);
+    if (share >= 1 && this.current?.work === work && !this.runner.playing) this.runner.play(work);
+  }
+  /** The playing work has ended. */
+  ended() {
+    this.runner.ended();
+  }
+  /** Ask for a work to be played next, or take the ask back (null). One ask each: a new one takes the last's place. */
+  ask(work) {
+    if (work !== null && !this.works.includes(work)) return;
+    if ((this.mine?.work ?? null) === work) return;
+    this.mine = work === null ? null : { work, at: this.clock() };
+    this.channel?.send(this.hereWord());
+    this.changed();
+    if (this.leading() && !this.runner.playing && !this.current && this.begun) this.runner.next();
+  }
+  /** Be told when what plays, the queue or the host changed. Returns how to stop. */
+  onChange(fn) {
+    this.changeFns.push(fn);
+    return () => {
+      const i = this.changeFns.indexOf(fn);
+      if (i >= 0) this.changeFns.splice(i, 1);
+    };
+  }
+  /** Whether this visitor chooses for the room now. */
+  get hosting() {
+    return this.leading();
+  }
+  /** What plays, what comes next, and this visitor's own ask. */
+  get board() {
+    const titled = (q) => ({ work: q.work, title: this.titleOf(q.work), askedBy: q.askers.map((k) => this.nameOf(k)) });
+    const queue = this.queue().map(titled);
+    const next = queue.length || !this.hostNext.length ? queue.slice(0, JUKE.shown) : this.hostNext.slice(0, JUKE.shown).map((w) => ({ work: w, title: this.titleOf(w), askedBy: [] }));
+    return {
+      now: this.runner.playing ? { work: this.runner.playing, title: this.titleOf(this.runner.playing) } : null,
+      next,
+      queue,
+      mine: this.mine && this.mine.at > (this.lastStart.get(this.mine.work) ?? -Infinity) ? this.mine.work : null
+    };
+  }
+  titleOf(work) {
+    return this.o.titles?.[work] ?? work;
+  }
+  dispose() {
+    this.disposed = true;
+    this.unlisten?.();
+    if (this.startTimer) clearTimeout(this.startTimer);
+    for (const t of this.timers) clearTimeout(t);
+    this.host.dispose();
+  }
+  // ---
+  me() {
+    return this.channel?.me() ?? "";
+  }
+  mySince() {
+    return this.channel?.since() ?? 0;
+  }
+  hereWord() {
+    return jukeHere(this.mySince(), this.mine);
+  }
+  nameOf(key) {
+    if (key === this.me()) return "you";
+    const name = this.channel?.members().find((m) => m.pubkey === key)?.name ?? "someone";
+    return name.length > 24 ? `${name.slice(0, 23)}\u2026` : name;
+  }
+  queue() {
+    const asks = [...this.members].map(([key, m]) => ({ key, ask: m.ask }));
+    asks.push({ key: this.me(), ask: this.mine });
+    return jukeboxQueue(asks, this.lastStart, this.works);
+  }
+  electedHost() {
+    const all = [...this.members].map(([key, m]) => ({ key, since: m.since }));
+    all.push({ key: this.me(), since: this.mySince() });
+    return jukeboxHost(all) ?? this.me();
+  }
+  leading() {
+    if (!this.channel) return true;
+    return this.electedHost() === this.me() && this.clock() >= this.settledAt;
+  }
+  /** Who hosts now: a newly chosen host follows on; anyone else follows the host's last word. */
+  elect() {
+    if (this.disposed) return;
+    const lead = this.leading();
+    const became = lead && !this.wasLeading;
+    this.wasLeading = lead;
+    if (!lead) {
+      const word = this.nowOf.get(this.electedHost());
+      if (word) this.follow(word);
+    } else if (this.begun && !this.runner.playing && (!this.current || became)) {
+      if (this.current && !this.runner.playing) this.current = null;
+      this.runner.next();
+    }
+    this.changed();
+  }
+  heard(from, said) {
+    const w = readJukeWord(said);
+    if (!w || this.disposed) return;
+    if (w.t === "here") {
+      const after = this.channel?.members().find((m) => m.pubkey === from)?.joinedAfterYou;
+      const since = after && w.since <= this.mySince() ? this.mySince() + 1 : w.since;
+      this.members.set(from, { since, ask: w.ask });
+      this.elect();
+      return;
+    }
+    this.nowOf.set(from, w);
+    if (!this.members.has(from)) return;
+    if (from === this.electedHost() && from !== this.me()) this.follow(w);
+  }
+  came(key) {
+    this.later(Math.random() * 600, () => this.channel?.send(this.hereWord(), key));
+    const c = this.current;
+    if (this.leading() && c && (this.runner.playing === c.work || c.start > this.clock())) this.channel?.send(jukeNow(c.work, c.start, this.queue().map((q) => q.work)), key);
+  }
+  gone(key) {
+    this.members.delete(key);
+    this.nowOf.delete(key);
+    this.elect();
+  }
+  /** The host chose `work` to begin at `start`: every ask for it from before is spent. */
+  spend(work, start) {
+    this.lastStart.set(work, Math.max(this.lastStart.get(work) ?? -Infinity, start));
+  }
+  /** The host's pick, at the interval or when something is asked for while nothing plays. */
+  pick(ready) {
+    if (!this.leading()) return null;
+    const work = jukeboxPick(this.queue(), ready, this.lastStart, this.works);
+    if (!work) return null;
+    const alone = !this.channel || !this.channel.members().length;
+    const start = this.clock() + (alone ? 0 : JUKE.leadMs);
+    this.spend(work, start);
+    this.current = { work, start };
+    this.hostNext = [];
+    this.channel?.send(jukeNow(work, start, this.queue().map((q) => q.work)));
+    return work;
+  }
+  /** The host's word: begin that work at its start, or join it where it has got to; stop anything else first. */
+  follow(w) {
+    this.spend(w.work, w.start);
+    this.hostNext = w.next;
+    if (this.current && this.current.work === w.work && this.current.start === w.start) return this.changed();
+    if (this.startTimer) clearTimeout(this.startTimer);
+    this.startTimer = null;
+    const was = this.runner.playing;
+    if (was) {
+      this.o.stop(was);
+      this.runner.ended();
+    }
+    this.current = { work: w.work, start: w.start };
+    if (this.runner.isReady(w.work)) this.runner.play(w.work);
+    this.changed();
+  }
+  /** The runner began a work: the performers begin at its start, or now, as far into it as it has got. */
+  beginNow(work) {
+    const start = this.current?.work === work ? this.current.start : this.clock();
+    const wait = start - this.clock();
+    if (wait > 0) {
+      this.startTimer = setTimeout(() => {
+        this.startTimer = null;
+        if (!this.disposed && this.runner.playing === work) this.o.begin(work, 0);
+      }, wait);
+    } else this.o.begin(work, Math.max(0, -wait) / 1e3);
+  }
+  later(ms, fn) {
+    const t = setTimeout(() => {
+      this.timers.delete(t);
+      if (!this.disposed) fn();
+    }, ms);
+    this.timers.add(t);
+  }
+  changed() {
+    for (const fn of [...this.changeFns]) {
+      try {
+        fn();
+      } catch (err) {
+        console.error("nswp-sdk jukebox listener failed", err);
+      }
+    }
+  }
+};
+var MENU_LINES = 16;
+function jukeboxMenu(juke, controls, o = {}) {
+  const section = o.section ?? "jukebox";
+  controls.addSection({ id: section, label: "Ask for the next piece", icon: "music", note: "Anyone here may ask for one piece at a time. With nobody asking, the music chooses for itself." });
+  const b = () => juke.board;
+  controls.add({ id: `${section}-now`, section, kind: "line", icon: "music", label: () => b().now ? `Playing now: ${b().now.title}` : "Nothing is playing just now.", act: () => {
+  } });
+  for (let i = 0; i < MENU_LINES; i++) {
+    controls.add({
+      id: `${section}-q${i}`,
+      section,
+      kind: "line",
+      icon: "list",
+      hidden: () => !b().queue[i],
+      label: () => {
+        const q = b().queue[i];
+        return q ? `${i + 1}. ${q.title}, asked by ${q.askedBy.join(", ")}` : "";
+      },
+      act: () => {
+      }
+    });
+  }
+  for (const work of juke.programme.works) {
+    controls.add({
+      id: `${section}-ask-${work}`,
+      section,
+      icon: "play",
+      on: () => b().mine === work,
+      label: () => b().mine === work ? `Your ask: ${juke.titleOf(work)}. Press to take it back` : `Ask for ${juke.titleOf(work)}`,
+      act: () => juke.ask(b().mine === work ? null : work)
+    });
+  }
+}
+function jukeboxBoard(juke, o = {}) {
+  const width = o.width ?? 2.4;
+  const W = 1024;
+  const H = 576;
+  const geometry = new THREE5.PlaneGeometry(width, width * H / W);
+  if (typeof document === "undefined") return new THREE5.Mesh(geometry, new THREE5.MeshBasicMaterial({ color: 1776162 }));
+  const canvas = document.createElement("canvas");
+  canvas.width = W;
+  canvas.height = H;
+  const texture = new THREE5.CanvasTexture(canvas);
+  texture.colorSpace = THREE5.SRGBColorSpace;
+  const mesh = new THREE5.Mesh(geometry, new THREE5.MeshBasicMaterial({ map: texture, toneMapped: false }));
+  mesh.name = "jukebox-board";
+  const g = canvas.getContext("2d");
+  const fit = (text, max) => {
+    let t = text;
+    while (t.length > 1 && g.measureText(t).width > max) t = `${t.slice(0, -2)}\u2026`;
+    return t;
+  };
+  const draw = () => {
+    const board = juke.board;
+    g.fillStyle = "#1b1a22";
+    g.fillRect(0, 0, W, H);
+    g.fillStyle = "#c9b98a";
+    g.font = "600 34px system-ui, sans-serif";
+    g.fillText("Playing now", 48, 70);
+    g.fillStyle = "#ffffff";
+    g.font = "600 52px Georgia, serif";
+    g.fillText(fit(board.now?.title ?? "In a moment", W - 96), 48, 140);
+    g.fillStyle = "#c9b98a";
+    g.font = "600 34px system-ui, sans-serif";
+    g.fillText("Next", 48, 230);
+    g.font = "40px Georgia, serif";
+    if (!board.next.length) {
+      g.fillStyle = "#a8a4b4";
+      g.fillText("Nobody has asked: the music chooses.", 48, 290);
+    }
+    board.next.forEach((q, i) => {
+      const y = 290 + i * 86;
+      g.fillStyle = "#ffffff";
+      g.font = "40px Georgia, serif";
+      g.fillText(fit(`${i + 1}. ${q.title}`, W - 96), 48, y);
+      if (q.askedBy.length) {
+        g.fillStyle = "#a8a4b4";
+        g.font = "28px system-ui, sans-serif";
+        g.fillText(fit(`asked by ${q.askedBy.join(", ")}`, W - 140), 92, y + 36);
+      }
+    });
+    const more = board.queue.length - board.next.length;
+    if (more > 0) {
+      g.fillStyle = "#a8a4b4";
+      g.font = "28px system-ui, sans-serif";
+      g.fillText(`and ${more} more: "Ask for the next piece" in the menu`, 48, H - 30);
+    }
+    texture.needsUpdate = true;
+  };
+  draw();
+  const off = juke.onChange(draw);
+  mesh.userData.dispose = () => {
+    off();
+    texture.dispose();
+    geometry.dispose();
+    mesh.material.dispose();
+  };
+  return mesh;
+}
 export {
   ACOUSTICS,
   AT_HEARD_TO,
   BREATH_S,
   CAPTION_BOX,
+  CAPTION_FULL_DB,
+  CAPTION_GONE_DB,
   CHAT_LENGTH,
   CHAT_MOST,
   CHAT_TURN,
@@ -1677,6 +2264,8 @@ export {
   INSTRUMENTS,
   IN_SCENE,
   InSceneCaption,
+  JUKE,
+  Jukebox,
   KEEP_DB,
   LEAD_IN,
   LEAN_MOST,
@@ -1690,6 +2279,7 @@ export {
   PCM_RATE,
   ProgrammeRunner,
   SATB_LAYOUT,
+  SERVED_AT_ONCE,
   SINGING_WAYS,
   SWAY_MOST,
   StandInVoice,
@@ -1702,6 +2292,7 @@ export {
   captionAt,
   captionLines,
   captionStrength,
+  captionStrengthOfLevel,
   captionedPerformer,
   chatting,
   compress,
@@ -1709,6 +2300,7 @@ export {
   expand,
   expressionAt,
   favouriteSinging,
+  fetchServedParts,
   forgetAll,
   fromPcm16,
   gesture,
@@ -1721,6 +2313,13 @@ export {
   inOrder,
   instrumentFor,
   instrumentModel,
+  jukeHere,
+  jukeNow,
+  jukeboxBoard,
+  jukeboxHost,
+  jukeboxMenu,
+  jukeboxPick,
+  jukeboxQueue,
   keep,
   keepOut,
   keptBytes,
@@ -1735,8 +2334,10 @@ export {
   performerLook,
   phraseAt,
   placeInRoom,
+  readJukeWord,
   recall,
   rolloffFor,
+  roomJukeboxChannel,
   sectionsFirst,
   singHandsAt,
   singerPose,

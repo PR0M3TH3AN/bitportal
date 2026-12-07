@@ -159,6 +159,13 @@ export declare class Choir {
     }): void;
     /** A performer's own part, made from the score (mono, from the performance's second 0), in place of its stand-in. */
     useSamples(performer: string, samples: Float32Array, rate: number): boolean;
+    /** How loud the loudest of its performers is at `from` (a gain, 1 near them), by the room's fall-off for its voices. */
+    heardLevel(from: THREE.Vector3): number;
+    /**
+     * How far a performer stands from `from` (a point in the world), in metres: for `makeSingerParts`' `distance`, so the
+     * nearest singers' parts are fetched first. Infinity for one this choir hasn't.
+     */
+    distanceTo(performer: string, from: THREE.Vector3): number;
     /** Its level, 0 to 1, for a world playing it on its own output. On the kit's `ctx.audio.music` leave it at 1. */
     setLevel(v: number): void;
     /** How many perform their own part (the rest stand-ins), and how many have a part in this work. */

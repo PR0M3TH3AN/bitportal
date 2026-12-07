@@ -2400,6 +2400,8 @@ import {
 } from "@nswp/core";
 var PLAY_WORD = /^(shot|hit|did|st|tint):/;
 var PLAY_SAID = { burst: 40, perSecond: 30 };
+var JUKE_WORD = /^juke:(here|now):/;
+var JUKE_SAID = { burst: 8, perSecond: 1, longest: 200 };
 var DEFAULT_ICE = [{ urls: ["stun:stun.cloudflare.com:3478", "stun:stun.l.google.com:19302"] }];
 var ICE_FROM = "https://bitblocks-ice.bitunlock.workers.dev/";
 var ICE_FROM_WAIT_MS = 3e3;
@@ -2505,6 +2507,7 @@ var RoomSession = class {
     face: /* @__PURE__ */ new Set(),
     proofs: /* @__PURE__ */ new Set(),
     play: /* @__PURE__ */ new Set(),
+    juke: /* @__PURE__ */ new Set(),
     screen: /* @__PURE__ */ new Set(),
     video: /* @__PURE__ */ new Set(),
     tune: /* @__PURE__ */ new Set(),
@@ -2834,6 +2837,7 @@ var RoomSession = class {
       refused: 0,
       words: createChatGate(),
       plays: createRate(PLAY_SAID.burst, PLAY_SAID.perSecond),
+      jukes: createRate(JUKE_SAID.burst, JUKE_SAID.perSecond),
       open: false,
       lastSeen: Date.now(),
       startedAt: Date.now(),
@@ -2979,6 +2983,8 @@ var RoomSession = class {
           }
         } else if (PLAY_WORD.test(e.data)) {
           if (peer.plays.take(Date.now())) this.emit("play", peer.member, e.data);
+        } else if (JUKE_WORD.test(e.data)) {
+          if (e.data.length <= JUKE_SAID.longest && peer.jukes.take(Date.now())) this.emit("juke", peer.member, e.data);
         } else if (e.data.startsWith("say:")) {
           const line = parseSay(e.data);
           const now = Date.now();
@@ -3556,6 +3562,20 @@ var RoomSession = class {
     if (said.startsWith("tint:")) this.tints = said;
     this.tellAll(said);
     if (!said.startsWith("did:")) setTimeout(() => !this.closed && this.tellAll(said), 90);
+  }
+  /**
+   * Say something of the room's jukebox (NSWP-18, "A jukebox"): to everyone, or to one member by their key (a newcomer
+   * told what plays). Anything that isn't a jukebox's word is not sent. Said twice, as the channel doesn't try again.
+   */
+  tellJuke(said, to) {
+    if (this.closed || typeof said !== "string" || said.length > JUKE_SAID.longest || !JUKE_WORD.test(said)) return;
+    const who = to ? (peer) => peer.member.pubkey === to : void 0;
+    this.tellAll(said, who);
+    setTimeout(() => !this.closed && this.tellAll(said, who), 90);
+  }
+  /** When this visitor joined this room (its lobby), in unix seconds, as its joining hello says. */
+  get joinedSince() {
+    return this.joinedAt;
   }
   setRecording(on) {
     if (on === this.self.recording) return;

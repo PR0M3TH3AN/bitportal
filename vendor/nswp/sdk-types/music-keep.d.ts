@@ -29,6 +29,13 @@ export type Kept = {
     rate: number;
     frames: number;
     data: ArrayBuffer;
+}
+/** A part its world served made (`music-served.ts`), kept as it came: WebM holding Opus, read back by Web Audio. */
+ | {
+    codec: "webm";
+    rate: number;
+    frames: number;
+    data: ArrayBuffer;
 };
 /** Its size in bytes, as kept. */
 export declare const keptBytes: (k: Kept) => number;
