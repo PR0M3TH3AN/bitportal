@@ -16,7 +16,7 @@
 import { existsSync, readFileSync } from "node:fs";
 import { dirname, extname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { servedFrom, TYPES } from "./served.mjs";
+import { servedFrom, TYPES, ICE_FROM, iceStandIn } from "./served.mjs";
 
 const NSWP = process.env.NSWP ?? `${process.env.HOME}/Documents/GitHub/Nostr-Spatial-Web-Protocol--NSWP-`;
 const pw = await import(`${NSWP}/node_modules/playwright-core/index.mjs`);
@@ -110,6 +110,8 @@ try {
         return existsSync(on) ? route.fulfill({ status: 200, contentType: TYPES[extname(on)] ?? "application/octet-stream", headers: { "access-control-allow-origin": "*" }, body: readFileSync(on) }) : route.fulfill({ status: 404, headers: { "access-control-allow-origin": "*" }, body: "" });
       }
       if (url.origin !== PORTAL) {
+        // The rooms' connection service, stood in (served.mjs): asked as a room is joined, since kit 0.138.0.
+        if (url.origin === ICE_FROM) return iceStandIn(route);
         elsewhere.add(url.origin);
         return route.abort();
       }

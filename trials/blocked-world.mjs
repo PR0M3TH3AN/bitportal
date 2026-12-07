@@ -23,7 +23,7 @@
 import { existsSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { servedFrom } from "./served.mjs";
+import { servedFrom, ICE_FROM, iceStandIn } from "./served.mjs";
 
 const NSWP = process.env.NSWP ?? `${process.env.HOME}/Documents/GitHub/Nostr-Spatial-Web-Protocol--NSWP-`;
 const pw = await import(`${NSWP}/node_modules/playwright-core/index.mjs`);
@@ -95,6 +95,8 @@ async function open(lists, lateMs = 20000) {
     }
     if (url.origin === "https://bitlogin.network") return route.fulfill({ status: 200, contentType: "text/html", body: "<!doctype html><title>stand-in</title>" });
     if (url.origin !== PORTAL) {
+      // The rooms' connection service, stood in (served.mjs): asked as a room is joined, since kit 0.138.0.
+      if (url.origin === ICE_FROM) return iceStandIn(route);
       elsewhere.add(url.origin);
       return route.abort();
     }

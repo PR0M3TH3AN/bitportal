@@ -119,7 +119,8 @@ async function visitor(name) {
     await page.waitForTimeout(300);
     await page.keyboard.type(words);
     await page.keyboard.press("Enter");
-    return !!(await until(async () => { const c = await ev(() => window.__bitportalTest.cyberspace()); return c?.query === words && c.halls?.search?.gates > 0; }, 10000));
+    // Doors arrive and settle before they can be pressed (kit 0.135.0): waited for.
+    return !!(await until(async () => { const c = await ev(() => window.__bitportalTest.cyberspace()); return c?.query === words && c.halls?.search?.gates > 0 && c.halls.search.settled; }, 20000));
   };
   /** Walk up to a hall door by its title, face it, and press its middle. */
   const pressDoor = async (title) => {
@@ -131,7 +132,8 @@ async function visitor(name) {
       const at = await ev(([t, x, z]) => window.__bitportalTest.gateOnScreen?.(t, [x, z]) ?? null, [title, d.x, d.z]);
       if (at && at[0] > 0 && at[0] < 1280 && at[1] > 0 && at[1] < 800) {
         await page.mouse.move(at[0], at[1], { steps: 4 });
-        await page.waitForTimeout(200);
+        // Pressed once the room shows the door pointed at, as a visitor sees it lit.
+        if (!(await until(() => ev(() => !!window.__bitportalTest.state.pointed), 5000))) continue;
         await page.mouse.down();
         await page.mouse.up();
         return at;

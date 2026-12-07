@@ -200,7 +200,8 @@ try {
     await press(hud.getByRole("button", { name: /Teal/ }));
     const shown = await until(async () => (await ev(() => window.__bitportalTest.controls.view().sections.find((s) => s.id === "your-look")?.items.some((i) => i.label === "Keep this look"))) || null, 8000);
     check(`${where}: Teal chosen: nothing is kept yet, and "Keep this look" is offered`, !!shown && (await kept()) === null, { kept: await kept(), rows: (await rows()).slice(0, 20) });
-    await press(hud.getByRole("button", { name: /^Keep this look$/ }));
+    // Named with its place in the shell's sheet ("Keep this look, from Your room"), or without.
+    await press(hud.getByRole("button", { name: /^Keep this look(, from .+)?$/ }));
     const keptNow = await until(async () => { const k = await kept(); return k && JSON.parse(k).choices?.color === TEAL ? k : null; }, 8000);
     check(`${where}: "Keep this look" keeps it on this device, as BitPortal keeps a look`, !!keptNow && (await info())?.kept?.choices?.color === TEAL, { kept: await kept() });
     // Reloaded: still the look.

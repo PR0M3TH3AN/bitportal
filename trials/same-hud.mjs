@@ -1,5 +1,5 @@
 // The visitor's HUD the same in every world, in the page that keeps the screen (/shell/): the Arcade, which says it
-// is a "quiet" world (a game), is drawn as the Grove is, with the title card, the bar with Home and Join, and the
+// is a "quiet" world (a game), is drawn as the Grove is, with the title card, the bar with Home and Leave, and the
 // sheet's "Keep this tab on your bar" (the owner, 2026-11-30: "all worlds should have the same HUD"). A page of this
 // site's own keeps the level it says: through a door of the Grove's, the Airlock, which says "quiet" on purpose, is
 // still one small mark, with no bar.
@@ -12,7 +12,7 @@
 import { existsSync, readFileSync } from "node:fs";
 import { dirname, extname, join, normalize } from "node:path";
 import { fileURLToPath } from "node:url";
-import { servedFrom } from "./served.mjs";
+import { servedFrom, ICE_FROM, iceStandIn } from "./served.mjs";
 
 const NSWP = process.env.NSWP ?? `${process.env.HOME}/Documents/GitHub/Nostr-Spatial-Web-Protocol--NSWP-`;
 const pw = await import(`${NSWP}/node_modules/playwright-core/index.mjs`);
@@ -51,6 +51,8 @@ const look = async (world, title, throughDoor = false, playRound = false) => {
     if (url.origin === PORTAL) return serve(route, DIST, url.pathname);
     if (WORLDS[url.origin]) return serve(route, WORLDS[url.origin], url.pathname);
     if (url.origin === "https://bitlogin.network") return route.fulfill({ status: 200, contentType: "text/html", body: "<!doctype html><title>stand-in</title>" });
+    // The rooms' connection service, stood in (served.mjs): asked as a room is joined, since kit 0.138.0.
+    if (url.origin === ICE_FROM) return iceStandIn(route);
     elsewhere.add(url.origin);
     return route.abort();
   });
@@ -65,7 +67,9 @@ const look = async (world, title, throughDoor = false, playRound = false) => {
   const level = await page.evaluate(() => window.__bitportalShell.below.world?.level);
   const titleCard = !!(await until(() => hud.getByText(title, { exact: true }).first().isVisible(), 10000));
   const home = !!(await until(() => hud.getByRole("button", { name: /^Home/ }).first().isVisible(), 10000));
-  const join = !!(await until(() => hud.getByRole("button", { name: /^Join/ }).first().isVisible(), 10000));
+  // Arriving, the visitor is in the world's room already (kit 0.132.0, "Arrive in the room"): Leave stands where Join was.
+  const leave = !!(await until(() => hud.getByRole("button", { name: /^Leave/ }).first().isVisible(), 10000));
+  const join = await hud.getByRole("button", { name: /^Join/ }).first().isVisible().catch(() => false);
   // The sheet, by a real press on Menu.
   const menu = hud.getByRole("button", { name: /^Menu/ }).first();
   const box = await menu.boundingBox();
@@ -123,7 +127,7 @@ const look = async (world, title, throughDoor = false, playRound = false) => {
     airlock.sheet = await hud.getByRole("button", { name: "Close", exact: true }).isVisible().catch(() => false);
   }
   await ctx.close();
-  return { level, titleCard, home, join, pinRow, tabs, airlock, round, elsewhere: [...elsewhere], errors };
+  return { level, titleCard, home, leave, join, pinRow, tabs, airlock, round, elsewhere: [...elsewhere], errors };
 };
 try {
   const grove = await look("https://grove.bitblocks.network", "The Grove", true);
@@ -131,7 +135,7 @@ try {
   check("the Arcade chose quiet, and the Grove full (so this tries what it means to)", arcade.level === "quiet" && grove.level === "full", { arcade: arcade.level, grove: grove.level });
   for (const [name, w] of [["the Grove", grove], ["the Arcade", arcade]]) {
     check(`${name}: the title card`, w.titleCard, w);
-    check(`${name}: the bar, with Home and Join`, w.home && w.join, w);
+    check(`${name}: the bar, with Home and Leave (in the room as they arrive), no Join`, w.home && w.leave && !w.join, w);
     check(`${name}: the sheet's "Keep this tab on your bar"`, w.pinRow, w);
     check(`${name}: nothing asked of anywhere else`, w.elsewhere.length === 0, w.elsewhere);
   }

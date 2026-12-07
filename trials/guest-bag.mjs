@@ -21,7 +21,7 @@
 import { existsSync, readFileSync } from "node:fs";
 import { dirname, extname, join, normalize } from "node:path";
 import { fileURLToPath } from "node:url";
-import { servedFrom, TYPES } from "./served.mjs";
+import { servedFrom, TYPES, ICE_FROM, iceStandIn } from "./served.mjs";
 
 const NSWP = process.env.NSWP ?? `${process.env.HOME}/Documents/GitHub/Nostr-Spatial-Web-Protocol--NSWP-`;
 const pw = await import(`${NSWP}/node_modules/playwright-core/index.mjs`);
@@ -123,6 +123,8 @@ try {
       return existsSync(on) ? route.fulfill({ status: 200, contentType: TYPES[extname(on)] ?? "application/octet-stream", headers: { "access-control-allow-origin": "*" }, body: readFileSync(on) }) : route.fulfill({ status: 404, headers: { "access-control-allow-origin": "*" }, body: "" });
     }
     if (url.origin !== PORTAL) {
+      // The rooms' connection service, stood in (served.mjs): asked as a room is joined, since kit 0.138.0.
+      if (url.origin === ICE_FROM) return iceStandIn(route);
       elsewhere.add(url.origin);
       return route.abort();
     }
@@ -135,8 +137,11 @@ try {
   const until = async (ask, ms = 15000) => { const end = Date.now() + ms; for (;;) { const got = await Promise.resolve().then(ask).catch(() => null); if (got || Date.now() > end) return got; await wait(150); } };
   await page.goto(`${PORTAL}/shell/`, { timeout: 60000 });
   const room = () => page.frames().find((f) => { try { return new URL(f.url()).pathname.startsWith("/walk/"); } catch { return false; } });
+  // Listened to as soon as the room's controls are there, not once it is ready: the room may start the guest's bag
+  // and say so before it is (with the rooms' connection service answered at once, it does).
+  await until(() => room()?.evaluate(() => { const c = window.__bitportalTest?.controls; if (!c?.onSay) return false; if (!window.__said) { window.__said = []; c.onSay((t) => window.__said.push(t)); } return true; }), 90000);
   await until(() => room()?.evaluate(() => window.__bitportalTest?.state?.ready === true), 90000);
-  await room().evaluate(() => { window.__said = []; window.__bitportalTest.controls.onSay((t) => window.__said.push(t)); });
+
   const saidNow = () => room().evaluate(() => window.__said.slice());
   // What the Bag says of itself from the moment the room is up, read as it changes.
   await room().evaluate(() => { window.__notes = []; setInterval(() => { const n = window.__bitportalTest.controls.view().sections.find((s) => s.id === "bag")?.note ?? ""; if (window.__notes.at(-1) !== n) window.__notes.push(n); }, 100); });
