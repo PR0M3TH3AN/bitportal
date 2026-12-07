@@ -15,6 +15,26 @@ export const MOVED_FROM = "https://portal.bitblocks.network";
 /** The address it moves to, at the switch; empty before it. */
 export const movedTo = (): string => (typeof MOVED_TO === "string" && /^https:\/\/[a-z0-9.-]+$/.test(MOVED_TO) ? MOVED_TO : "");
 
+/**
+ * Our worlds that hand over their own things too, by the name each is built with (the kit's chain, `carry.ts`): each
+ * moved with BitPortal, and each was shown in BitPortal's frame, where its old address was never the top page. A
+ * browser's first carry goes through each, once, and comes back (NSWP docs/backlog/move-to-bitportal-network.md).
+ * Each is `https://<name>.bitportal.network`. The Foundry, the Starter Home and the Agent Playground join as each is
+ * built with its carry.
+ */
+export const CHAIN_WORLDS: readonly string[] = ["tour", "gallery", "grove", "arcade", "observatory", "workshop", "library", "cathedral"];
+/** A world's address on the new name. */
+export const worldAt = (name: string): string => `https://${name}.bitportal.network`;
+/**
+ * Where a browser's first carry goes once BitPortal's own things are in: through our worlds' own carries, by the kit's
+ * chain, and back to `to` here. Null where there are none to go through.
+ */
+export function chainFrom(to: string, worlds: readonly string[] = CHAIN_WORLDS): string | null {
+  const [first, ...rest] = worlds;
+  if (!first) return null;
+  return `${worldAt(first)}/carry/#${new URLSearchParams({ start: "1", ...(rest.length ? { then: rest.join(",") } : {}), back: to })}`;
+}
+
 /** This browser has been handed over (kept at the old address): it goes on at once from now on. */
 export const CARRIED_KEY = "bitportal:carried";
 /** This tab stays at the old address for now (a guest that can't be carried yet, or a hand-over that failed). */

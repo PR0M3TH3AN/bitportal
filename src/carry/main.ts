@@ -8,7 +8,8 @@
  *   2. at the old address (`#k=`): what BitPortal keeps here, sealed to the first; the guest, sealed by BitLogin's frame
  *      here to the second (`carrySeal`). On to the new address with the two boxes.
  *   3. at the new address (`#box=`): BitPortal's box opened and written only where nothing is kept yet; the guest's
- *      opened and kept by BitLogin's frame (`carryOpen`). On to where they were going.
+ *      opened and kept by BitLogin's frame (`carryOpen`). Then once through our worlds' own carries (the kit's chain,
+ *      `chainFrom`), and back here to where they were going.
  *
  * The address bar and history only ever hold public halves and sealed boxes, and each is taken off the address at once.
  * BitPortal never sees the guest's key: only BitLogin's two frames can open what they seal. A guest that can't be
@@ -17,7 +18,7 @@
  */
 import { toLocal } from "@nswp/core";
 import { signInAddress } from "../shared/session.js";
-import { carried, CARRIED_KEY, LATER_KEY, MOVED_FROM, movedTo } from "../shared/moved.js";
+import { carried, CARRIED_KEY, chainFrom, LATER_KEY, MOVED_FROM, movedTo } from "../shared/moved.js";
 
 const KEY = "bitportal:carry-key";
 const say = (words: string): void => void ((document.getElementById("carry-says") as HTMLElement).textContent = words);
@@ -154,7 +155,10 @@ async function run(): Promise<void> {
       return stayAtOld(to);
     }
     sessionStorage.removeItem(KEY);
-    return location.replace(to);
+    // Then, once, through our worlds' own carries: each was shown in this site's frame, where its old address was never
+    // the top page, so its own things wait there. The kit's chain goes through each and comes back to `to` here.
+    say("Bringing your things from our worlds…");
+    return location.replace(chainFrom(to) ?? to);
   }
   if (!atOld) {
     // 1. Here at the new address, sent by the old: a one-time key for BitPortal's things, and BitLogin's for the guest.
