@@ -440,7 +440,10 @@ export function createCyberspace(deps: CyberspaceDeps): Cyberspace {
   input.autocomplete = "off";
   input.spellcheck = false;
   input.className = "cyberspace-input";
-  Object.assign(input.style, { position: "fixed", left: "0", bottom: "0", width: "1px", height: "1px", opacity: "0", fontSize: "16px", border: "0", padding: "0" });
+  // Unseen, and never in the way of a press, but a real size: at 1 px a phone's keyboard put every letter before the
+  // last, as Chrome had no room to move the caret in ("grove" came out "evorg", the owner, 2026-12-07: "the text filed
+  // for the search box enters the text in the reverse order"). 16 px so a phone doesn't zoom to it.
+  Object.assign(input.style, { position: "fixed", left: "0", bottom: "0", width: "12em", height: "2em", opacity: "0", caretColor: "transparent", pointerEvents: "none", fontSize: "16px", border: "0", padding: "0" });
   document.body.append(input);
   const keepKeys = (e: KeyboardEvent) => {
     e.stopPropagation();
@@ -502,6 +505,8 @@ export function createCyberspace(deps: CyberspaceDeps): Cyberspace {
   type Row = { entry: Entry; why: string; stranger?: boolean };
   /** Over the search hall's end arch while nothing is searched: where to search. Otherwise the kit's own words. */
   const SEARCH_ABOVE = "Search above";
+  /** Over the Saved Doors hall's end arch while nothing is saved. */
+  const SAVE_ONE = "Save a door and it goes here";
   /**
    * Make an arm's hall afresh from `rows`. What it returns can `add` more rows to the end of what it is fed: they stand
    * as later pages, after what is there, and nothing standing moves. Where its feed has run out and `wait` says more
@@ -547,6 +552,8 @@ export function createCyberspace(deps: CyberspaceDeps): Cyberspace {
       arriving: true,
       sharpen,
       ...(arm === "search" ? { endWords: (n: number) => (n === 0 && !state.query && !state.topic ? SEARCH_ABOVE : undefined) } : {}),
+      // Saved Doors holds only what the visitor saved: empty, it says how to fill it.
+      ...(arm === "saved" ? { endWords: (n: number) => (n === 0 ? SAVE_ONE : undefined) } : {}),
     });
     made.hall = hall;
     hall.group.position.set(ARMS[arm].at[0], 0, ARMS[arm].at[1]);
