@@ -5,11 +5,12 @@ export declare const ITEM_BOX_CSP = "default-src 'none'; script-src 'unsafe-inli
  * "A client that keeps the screen"). A page says who may be above it all the way up: the box is in its world, and
  * the world is then in the client, so the box has to let that client be above it too or it won't start there.
  *
- * Only who may be above the box changes, and only by that one site: what the box may reach is the same nothing.
- * `client` is the client's origin, as the world's own rules name it. Anything that isn't one https origin, and
- * no client at all, gives the box's ordinary rules.
+ * Only who may be above the box changes, and only by those sites: what the box may reach is the same nothing.
+ * `client` is the client's origin, as the world's own rules name it, or several (a client under two names while it
+ * moves, as BitPortal to bitportal.network). Each that isn't one https origin is left out; none at all gives the
+ * box's ordinary rules.
  */
-export declare function itemBoxCsp(client?: string): string;
+export declare function itemBoxCsp(client?: string | readonly string[]): string;
 /**
  * The box's page, whole. A world's build writes it out as `item-box.html`. It takes a script by message from the
  * page that frames it, runs it in a worker, passes events in and asks out, and ends the worker if it stops

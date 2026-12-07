@@ -11,6 +11,10 @@
 //   6. where BitLogin can't carry a guest yet, a visitor with one stays at the old address, everything as it was, and
 //      the next visit tries again;
 //   7. a visitor with no guest is carried all the same;
+//   9. then once through each of our worlds' own carries: the Agent Playground and the Starter Home each on its own, then
+//      the kit's chain through the rest, and back, inside the kit's 20 s;
+//  10. a world's own save, kept at its old name, is at its new one (the Grove's and the Starter Home's, here; the others
+//      have nothing);
 //   8. no page errors.
 // What is real: the build under its built rules (trials/served.mjs) at both addresses, the browser's own storage, kept
 // apart by address and BitLogin's by the top site, as a browser keeps them. Made up: the relays (nothing but the starter
@@ -22,6 +26,7 @@ import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { servedFrom } from "./served.mjs";
+import { CARRY_CSP, CARRY_HTML, carryScript } from "../vendor/nswp/nswp-core.js";
 
 const NSWP = process.env.NSWP ?? `${process.env.HOME}/Documents/GitHub/Nostr-Spatial-Web-Protocol--NSWP-`;
 const pw = await import(`${NSWP}/node_modules/playwright-core/index.mjs`);
@@ -35,6 +40,25 @@ if (!existsSync(join(DIST, "carry", "index.html"))) throw new Error("Build first
 const builtWith = [join(DIST, "carry", "main.js"), ...readdirSync(join(DIST, "chunks")).map((f) => join(DIST, "chunks", f))].some((f) => readFileSync(f, "utf8").includes(`"${NEW}"`));
 if (!builtWith) throw new Error("This build has no switch: BITPORTAL_MOVED_TO=https://bitportal.network npm run build");
 const portal = servedFrom(DIST);
+// Our worlds at both their names, each with the kit's own carry (kit 0.138.0, `carryScript`), built as the switch builds
+// them: moved from its old name to its new, chained through every one of them, and going back to the portal.
+const WORLDS = ["tour", "gallery", "grove", "arcade", "observatory", "workshop", "library", "cathedral"];
+const worldNew = (n) => `https://${n}.bitportal.network`;
+const worldOld = (n) => `https://${n}.bitblocks.network`;
+const CHAIN = Object.fromEntries(WORLDS.map((n) => [n, worldNew(n)]));
+// And the Agent Playground and the Starter Home, each carried on its own: their own chain is empty, and they come back
+// to the portal (the orchestrator, 2026-12-07).
+const ON_THEIR_OWN = ["playground", "starter"];
+const ALL = [...WORLDS, ...ON_THEIR_OWN];
+const carryJs = Object.fromEntries([
+  ...WORLDS.map((n) => [n, carryScript({ to: worldNew(n), from: [worldOld(n)], chain: CHAIN, home: [NEW, "https://www.bitportal.network"] })]),
+  ...ON_THEIR_OWN.map((n) => [n, carryScript({ to: worldNew(n), from: [worldOld(n)], chain: {}, home: [NEW, "https://www.bitportal.network"] })]),
+]);
+const worldOf = (origin) => ALL.find((n) => origin === worldNew(n) || origin === worldOld(n)) ?? null;
+/** A world's own save, kept at its old name: the kit carries saves (`CARRY_SAVES`). */
+const GROVE_SAVE = { key: "nswp:save:grove", value: JSON.stringify({ level: 3, found: ["a lantern"] }) };
+/** And one at the Starter Home's old name, carried on its own hop. */
+const STARTER_SAVE = { key: "nswp:save:starter", value: JSON.stringify({ chair: "by the window" }) };
 
 const results = {};
 const fail = [];
@@ -109,6 +133,11 @@ async function visitor(options, { carries = true, seedGuest = true } = {}) {
     if (url.origin === SIGN_IN && url.pathname.startsWith("/signer")) return route.fulfill({ status: 200, contentType: "text/html", body: signerPage({ carries, seedGuest }) });
     if (url.origin === SIGN_IN) return route.fulfill({ status: 200, contentType: "text/html", body: "<!doctype html><title>stand-in</title>" });
     if ((url.origin === OLD || url.origin === NEW) && url.pathname === "/__probe/") return route.fulfill({ status: 200, contentType: "text/html", body: probePage });
+    const world = worldOf(url.origin);
+    if (world && url.pathname === "/carry/") return route.fulfill({ status: 200, contentType: "text/html", headers: { "content-security-policy": CARRY_CSP }, body: CARRY_HTML });
+    if (world && url.pathname === "/carry/carry.js") return route.fulfill({ status: 200, contentType: "text/javascript", body: carryJs[world] });
+    if (world && url.pathname === "/__probe/") return route.fulfill({ status: 200, contentType: "text/html", body: probePage });
+    if (world) return route.fulfill({ status: 200, contentType: "text/html", body: `<!doctype html><title>${world}</title><h1>${world}</h1>` });
     if (url.origin !== OLD && url.origin !== NEW) return route.abort();
     return portal(route, url.pathname);
   });
@@ -117,7 +146,8 @@ async function visitor(options, { carries = true, seedGuest = true } = {}) {
   page.on("pageerror", (e) => errors.push(String(e).slice(0, 200)));
   // Pages loaded in the tab itself (not a change of the address by the page's own script).
   const went = [];
-  page.on("request", (r) => { if (r.isNavigationRequest() && r.frame() === page.mainFrame()) went.push(r.url()); });
+  const hopTimes = [];
+  page.on("request", (r) => { if (r.isNavigationRequest() && r.frame() === page.mainFrame()) { went.push(r.url()); if (worldOf(new URL(r.url()).origin)) hopTimes.push(Date.now()); } });
   const until = async (ask, ms = 15000) => { const end = Date.now() + ms; for (;;) { const got = await Promise.resolve().then(ask).catch(() => null); if (got || Date.now() > end) return got; await page.waitForTimeout(250); } };
   /** Read (and write) an address's storage, by the trial's probe page there. */
   const probe = async (origin, set) => {
@@ -125,7 +155,7 @@ async function visitor(options, { carries = true, seedGuest = true } = {}) {
     return page.evaluate((s) => window.probe(s), set ?? null);
   };
   const inCyberspace = (origin) => until(() => page.frames().some((f) => { try { return new URL(f.url()).origin === origin && new URL(f.url()).pathname.startsWith("/walk/"); } catch { return false; } }) && page.frames().find((f) => { try { return new URL(f.url()).origin === origin && new URL(f.url()).pathname.startsWith("/walk/"); } catch { return false; } }).evaluate(() => window.__bitportalTest?.cyberspace?.()?.inside === true), 120000);
-  return { ctx, page, errors, went, until, probe, inCyberspace };
+  return { ctx, page, errors, went, hopTimes, until, probe, inCyberspace };
 }
 
 const THINGS = {
@@ -141,16 +171,28 @@ try {
     // ---- A visitor with things and a guest at the old address. At a desk, something already kept at the new one too.
     const v = await visitor(options);
     const before = await v.probe(OLD, { ...THINGS, ...CACHE });
+    await v.probe(worldOld("grove"), { [GROVE_SAVE.key]: GROVE_SAVE.value });
+    await v.probe(worldOld("starter"), { [STARTER_SAVE.key]: STARTER_SAVE.value });
     const already = device === "desk" ? { "bitportal:look": JSON.stringify({ seed: "already-here", choices: {} }) } : {};
     const fresh = await v.probe(NEW, already);
     check(`${device} 0. BitLogin's storage is kept apart by the top site (the stand-in's, as a browser's): no guest at the new address before any carry`, typeof before.guest === "string" && !fresh.guest, { old: before.guest, new: fresh.guest });
     v.went.length = 0;
+    v.hopTimes.length = 0;
     await v.page.goto(`${OLD}/walk/cyberspace/`, { timeout: 120000 });
     const inside = await v.inCyberspace(NEW);
     const url = new URL(v.page.url());
-    const carryLoads = v.went.filter((u) => new URL(u).pathname === "/carry/").map((u) => new URL(u).origin);
-    seen[`${device}: arriving`] = { at: url.origin + url.pathname, inside: !!inside, carryLoads };
-    check(`${device} 1. by the old address, they arrive at the new one, in Cyberspace, by three loads of /carry/ and no press`, url.origin === NEW && url.pathname === "/shell/" && !!inside && carryLoads.join() === [NEW, OLD, NEW].join(), seen[`${device}: arriving`]);
+    const carryLoads = v.went.filter((u) => new URL(u).pathname === "/carry/" && [OLD, NEW].includes(new URL(u).origin)).map((u) => new URL(u).origin);
+    const hops = v.went.filter((u) => worldOf(new URL(u).origin));
+    const chainMs = v.hopTimes.length ? v.hopTimes.at(-1) - v.hopTimes[0] : null;
+    seen[`${device}: arriving`] = { at: url.origin + url.pathname, inside: !!inside, carryLoads, worldsVisited: [...new Set(hops.map((u) => worldOf(new URL(u).origin)))], hops: hops.length, chainMs };
+    // BitPortal's own three, then one back here after each world carried on its own, for the next.
+    check(`${device} 1. by the old address, they arrive at the new one, in Cyberspace, by three loads of /carry/ (and one more after each world on its own) and no press`, url.origin === NEW && url.pathname === "/shell/" && !!inside && carryLoads.join() === [NEW, OLD, NEW, ...ON_THEIR_OWN.map(() => NEW)].join(), seen[`${device}: arriving`]);
+    check(`${device} 9. then once through each of our worlds' own carries (the playground and the Starter Home on their own, then the chain), and back here, inside the kit's 20 s`, ALL.every((n) => seen[`${device}: arriving`].worldsVisited.includes(n)) && seen[`${device}: arriving`].worldsVisited.slice(0, 2).join() === ON_THEIR_OWN.join() && typeof chainMs === "number" && chainMs < 20000, seen[`${device}: arriving`]);
+    const groveNew = await v.probe(worldNew("grove"));
+    const groveOld = await v.probe(worldOld("grove"));
+    const starterNew = await v.probe(worldNew("starter"));
+    seen[`${device}: the Grove`] = { save: groveNew.keys[GROVE_SAVE.key] ?? null, markedOld: groveOld.keys["nswp:carried-to"] ?? null, starterSave: starterNew.keys[STARTER_SAVE.key] ?? null };
+    check(`${device} 10. the Grove's own save, kept at its old name, is at its new one, and its old name is marked handed over; the Starter Home's save too, on its own hop`, groveNew.keys[GROVE_SAVE.key] === GROVE_SAVE.value && groveOld.keys["nswp:carried-to"] === worldNew("grove") && starterNew.keys[STARTER_SAVE.key] === STARTER_SAVE.value, seen[`${device}: the Grove`]);
     check(`${device} 4. the address ends with no key and no box in it`, !/[#&](k|box|guest|bl)=/.test(v.page.url()), v.page.url());
 
     const atNew = await v.probe(NEW);

@@ -130,7 +130,7 @@ function devicesOut() {
 }
 
 // packages/sdk/src/file-hosts.ts
-import { DEFAULT_RELAYS as DEFAULT_RELAYS2, FILE_HOST_LIST_KIND, FILE_HOSTS, fileAt, hintProblem, isTryingHost, onFileHost, parseFileHostList } from "@nswp/core";
+import { DEFAULT_RELAYS as DEFAULT_RELAYS2, FILE_HOST_LIST_KIND, FILE_HOSTS, fileAt, onceEachHost, hintProblem, isTryingHost, onFileHost, parseFileHostList } from "@nswp/core";
 
 // node_modules/@noble/hashes/_u64.js
 var fromNumH = (n) => n / 2 ** 32 | 0;
@@ -682,7 +682,7 @@ async function fetchWithin(url, most) {
 function addressesFor(sha2562, hint, hosts = fileHosts(), own2 = ownHostsOnly(), origin = pageOrigin()) {
   const at = hosts.map((host) => fileAt(host, sha2562, hint));
   const useHint = !!hint && hintAsked(hint, sha2562, origin) && (!own2 || onFileHost(hint, hosts));
-  return [...new Set(useHint ? [hint, ...at] : at)];
+  return onceEachHost(useHint ? [hint, ...at] : at);
 }
 var hostOf = (url) => {
   try {

@@ -140,7 +140,7 @@ import {
   worldSaves,
   worldSigner,
   youCard
-} from "./shared-L2CP22LO.js";
+} from "./shared-3WFOIWDD.js";
 import {
   DOCENT_LIMITS,
   HELD_CLOSED,
@@ -249,7 +249,7 @@ import {
   setShowsItems,
   showsBought,
   showsItems
-} from "./shared-BYPVXFNG.js";
+} from "./shared-OGKPSGL2.js";
 import {
   askOwn,
   askWell,

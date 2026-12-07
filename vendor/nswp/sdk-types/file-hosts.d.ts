@@ -62,7 +62,8 @@ export interface FetchByHashOptions {
 }
 /**
  * The addresses a file is asked for at, in order: the note's own address first where it may be asked (`hintAsked`),
- * and, with the stricter choice on, only where it is on the visitor's list; then each listed host, by the hash.
+ * and, with the stricter choice on, only where it is on the visitor's list; then each listed host, by the hash. A host
+ * under two names (core `SAME_FILES`) is asked under one of them only.
  */
 export declare function addressesFor(sha256: string, hint: string, hosts?: readonly string[], own?: boolean, origin?: string): string[];
 /**
