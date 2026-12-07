@@ -83,7 +83,9 @@ export const RESERVED_KINDS: readonly number[] = [27300, 27302, 27303];
  * `embedded/permissions.ts`). It is what is gone by only where the sign-in address can't be asked: one too old
  * to say, or one that doesn't answer. Everywhere else the sign-in address is asked, and its answer stands.
  */
-const NAMED_ADDRESSES: readonly string[] = ["https://portal.bitblocks.network"];
+// Both of BitPortal's addresses while it moves to bitportal.network (docs/plans/move-to-bitportal-network.md; the owner,
+// 2026-12-05: "bitportal.network is the main one going forward"): the old one until it is retired.
+const NAMED_ADDRESSES: readonly string[] = ["https://portal.bitblocks.network", "https://bitportal.network", "https://www.bitportal.network"];
 export const namedAddress = (origin: string): boolean => NAMED_ADDRESSES.includes(origin);
 
 /** What the sign-in address said when it was asked whether it will have passes and grants signed here. Null until it has. */

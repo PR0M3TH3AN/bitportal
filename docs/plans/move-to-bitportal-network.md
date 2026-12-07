@@ -128,6 +128,9 @@ address, empty, before the hand-over is built.
      `KNOWN_APPS`, the family list and the panel in BitLogin.
    - Checked by trial at the new address, served from the build as it will be (sealed, with the new name): Cyberspace,
      a world in the frame, the panel, a room with two people. The live new names still send on to the old.
+   - *BitPortal's part built (2026-12-07): `shell-worlds.json` names each of our worlds by both its names,
+     `NAMED_ADDRESSES` holds `https://bitportal.network` and `https://www.bitportal.network`, and
+     `trials/new-address.mjs` passes 5 of 5. The kit's and BitLogin's parts are asked of them.*
 2. **The carry.**
    - BitPortal's `/carry/` and the old address's hand-over;
    - BitLogin's guest carry;
