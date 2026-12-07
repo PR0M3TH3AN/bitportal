@@ -11,8 +11,10 @@
 //   6. where BitLogin can't carry a guest yet, a visitor with one stays at the old address, everything as it was, and
 //      the next visit tries again;
 //   7. a visitor with no guest is carried all the same;
-//   9. then once through each of our worlds' own carries (the kit's chain), and back, inside the kit's 20 s;
-//  10. a world's own save, kept at its old name, is at its new one (the Grove's, here; the others have nothing);
+//   9. then once through each of our worlds' own carries: the Agent Playground and the Starter Home each on its own, then
+//      the kit's chain through the rest, and back, inside the kit's 20 s;
+//  10. a world's own save, kept at its old name, is at its new one (the Grove's and the Starter Home's, here; the others
+//      have nothing);
 //   8. no page errors.
 // What is real: the build under its built rules (trials/served.mjs) at both addresses, the browser's own storage, kept
 // apart by address and BitLogin's by the top site, as a browser keeps them. Made up: the relays (nothing but the starter
@@ -44,10 +46,19 @@ const WORLDS = ["tour", "gallery", "grove", "arcade", "observatory", "workshop",
 const worldNew = (n) => `https://${n}.bitportal.network`;
 const worldOld = (n) => `https://${n}.bitblocks.network`;
 const CHAIN = Object.fromEntries(WORLDS.map((n) => [n, worldNew(n)]));
-const carryJs = Object.fromEntries(WORLDS.map((n) => [n, carryScript({ to: worldNew(n), from: [worldOld(n)], chain: CHAIN, home: [NEW, "https://www.bitportal.network"] })]));
-const worldOf = (origin) => WORLDS.find((n) => origin === worldNew(n) || origin === worldOld(n)) ?? null;
+// And the Agent Playground and the Starter Home, each carried on its own: their own chain is empty, and they come back
+// to the portal (the orchestrator, 2026-12-07).
+const ON_THEIR_OWN = ["playground", "starter"];
+const ALL = [...WORLDS, ...ON_THEIR_OWN];
+const carryJs = Object.fromEntries([
+  ...WORLDS.map((n) => [n, carryScript({ to: worldNew(n), from: [worldOld(n)], chain: CHAIN, home: [NEW, "https://www.bitportal.network"] })]),
+  ...ON_THEIR_OWN.map((n) => [n, carryScript({ to: worldNew(n), from: [worldOld(n)], chain: {}, home: [NEW, "https://www.bitportal.network"] })]),
+]);
+const worldOf = (origin) => ALL.find((n) => origin === worldNew(n) || origin === worldOld(n)) ?? null;
 /** A world's own save, kept at its old name: the kit carries saves (`CARRY_SAVES`). */
 const GROVE_SAVE = { key: "nswp:save:grove", value: JSON.stringify({ level: 3, found: ["a lantern"] }) };
+/** And one at the Starter Home's old name, carried on its own hop. */
+const STARTER_SAVE = { key: "nswp:save:starter", value: JSON.stringify({ chair: "by the window" }) };
 
 const results = {};
 const fail = [];
@@ -161,6 +172,7 @@ try {
     const v = await visitor(options);
     const before = await v.probe(OLD, { ...THINGS, ...CACHE });
     await v.probe(worldOld("grove"), { [GROVE_SAVE.key]: GROVE_SAVE.value });
+    await v.probe(worldOld("starter"), { [STARTER_SAVE.key]: STARTER_SAVE.value });
     const already = device === "desk" ? { "bitportal:look": JSON.stringify({ seed: "already-here", choices: {} }) } : {};
     const fresh = await v.probe(NEW, already);
     check(`${device} 0. BitLogin's storage is kept apart by the top site (the stand-in's, as a browser's): no guest at the new address before any carry`, typeof before.guest === "string" && !fresh.guest, { old: before.guest, new: fresh.guest });
@@ -173,12 +185,14 @@ try {
     const hops = v.went.filter((u) => worldOf(new URL(u).origin));
     const chainMs = v.hopTimes.length ? v.hopTimes.at(-1) - v.hopTimes[0] : null;
     seen[`${device}: arriving`] = { at: url.origin + url.pathname, inside: !!inside, carryLoads, worldsVisited: [...new Set(hops.map((u) => worldOf(new URL(u).origin)))], hops: hops.length, chainMs };
-    check(`${device} 1. by the old address, they arrive at the new one, in Cyberspace, by three loads of /carry/ and no press`, url.origin === NEW && url.pathname === "/shell/" && !!inside && carryLoads.join() === [NEW, OLD, NEW].join(), seen[`${device}: arriving`]);
-    check(`${device} 9. then once through each of our worlds' own carries, and back here, inside the kit's 20 s`, seen[`${device}: arriving`].worldsVisited.length === WORLDS.length && typeof chainMs === "number" && chainMs < 20000, seen[`${device}: arriving`]);
+    // BitPortal's own three, then one back here after each world carried on its own, for the next.
+    check(`${device} 1. by the old address, they arrive at the new one, in Cyberspace, by three loads of /carry/ (and one more after each world on its own) and no press`, url.origin === NEW && url.pathname === "/shell/" && !!inside && carryLoads.join() === [NEW, OLD, NEW, ...ON_THEIR_OWN.map(() => NEW)].join(), seen[`${device}: arriving`]);
+    check(`${device} 9. then once through each of our worlds' own carries (the playground and the Starter Home on their own, then the chain), and back here, inside the kit's 20 s`, ALL.every((n) => seen[`${device}: arriving`].worldsVisited.includes(n)) && seen[`${device}: arriving`].worldsVisited.slice(0, 2).join() === ON_THEIR_OWN.join() && typeof chainMs === "number" && chainMs < 20000, seen[`${device}: arriving`]);
     const groveNew = await v.probe(worldNew("grove"));
     const groveOld = await v.probe(worldOld("grove"));
-    seen[`${device}: the Grove`] = { save: groveNew.keys[GROVE_SAVE.key] ?? null, markedOld: groveOld.keys["nswp:carried-to"] ?? null };
-    check(`${device} 10. the Grove's own save, kept at its old name, is at its new one, and its old name is marked handed over`, groveNew.keys[GROVE_SAVE.key] === GROVE_SAVE.value && groveOld.keys["nswp:carried-to"] === worldNew("grove"), seen[`${device}: the Grove`]);
+    const starterNew = await v.probe(worldNew("starter"));
+    seen[`${device}: the Grove`] = { save: groveNew.keys[GROVE_SAVE.key] ?? null, markedOld: groveOld.keys["nswp:carried-to"] ?? null, starterSave: starterNew.keys[STARTER_SAVE.key] ?? null };
+    check(`${device} 10. the Grove's own save, kept at its old name, is at its new one, and its old name is marked handed over; the Starter Home's save too, on its own hop`, groveNew.keys[GROVE_SAVE.key] === GROVE_SAVE.value && groveOld.keys["nswp:carried-to"] === worldNew("grove") && starterNew.keys[STARTER_SAVE.key] === STARTER_SAVE.value, seen[`${device}: the Grove`]);
     check(`${device} 4. the address ends with no key and no box in it`, !/[#&](k|box|guest|bl)=/.test(v.page.url()), v.page.url());
 
     const atNew = await v.probe(NEW);
