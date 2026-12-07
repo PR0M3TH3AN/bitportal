@@ -147,8 +147,10 @@ address, empty, before the hand-over is built.
    - *The chain through our worlds built (2026-12-07), on kit 0.138.0: a browser's first carry, once BitPortal's own
      things are in, goes through each of our worlds' own carries (the kit's `start=1&then=…&back=…`) and comes back.
      `CHAIN_WORLDS` in `src/shared/moved.ts`: tour, gallery, grove, arcade, observatory, workshop, library, cathedral.
-     The Foundry, the Starter Home and the Agent Playground join, a line each, as each is built with its carry.
-     `trials/carry.mjs` 23 of 23, with the kit's own carry pages for all eight at both names.*
+     The Agent Playground and the Starter Home move too, each carried on its own hop first (their own chain is empty,
+     and each comes back to `/carry/?hops=…&to=…` for the next): `OWN_HOPS`, `nextHop`. The Foundry joins the chain,
+     a line, once its Godot build is checked. `trials/carry.mjs` 23 of 23, with the kit's own carry pages for all ten
+     at both names.*
 3. **The switch**, all at once, by the orchestrator: the new names stop sending on to the old (they serve the build),
    and the old addresses start handing over. Either alone would be wrong: the new without the old's hand-over lands
    visitors empty, and the old's hand-over without the new serving would send them round in a circle.

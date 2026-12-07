@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it } from "vitest";
-import { carried, CARRIED_KEY, chainFrom, CHAIN_WORLDS, handOver, LATER_KEY, MOVED_FROM, movedTo, whereNow, worldAt } from "../src/shared/moved.js";
+import { carried, CARRIED_KEY, chainFrom, CHAIN_WORLDS, handOver, HOPS, LATER_KEY, MOVED_FROM, movedTo, nextHop, OWN_HOPS, whereNow, worldAt } from "../src/shared/moved.js";
 
 // BitPortal's move to bitportal.network (docs/plans/move-to-bitportal-network.md): the old address hands a visitor over
 // once, then sends them on. trials/carry.mjs holds the whole hand-over in two browsers' worth of addresses.
@@ -93,5 +93,33 @@ describe("the chain through our worlds' own carries (the kit's chain)", () => {
   it("one world: no others named; none: straight back", () => {
     expect(new URLSearchParams(new URL(chainFrom("/", ["grove"])!).hash.slice(1)).has("then")).toBe(false);
     expect(chainFrom("/", [])).toBeNull();
+  });
+});
+
+describe("the hops after BitPortal's own carry: each world on its own, then the chain", () => {
+  const to = "/walk/cyberspace/?a=1#b";
+  it("goes first to the playground on its own, asking to come back here for the next", () => {
+    const got = new URL(nextHop(HOPS, to));
+    expect(got.origin).toBe(worldAt(OWN_HOPS[0]!));
+    const said = new URLSearchParams(got.hash.slice(1));
+    expect(said.get("start")).toBe("1");
+    expect(said.has("then")).toBe(false);
+    const back = new URL(said.get("back")!, "https://bitportal.network");
+    expect(back.pathname).toBe("/carry/");
+    expect(back.searchParams.get("hops")).toBe([...OWN_HOPS.slice(1), "chain"].join(","));
+    expect(back.searchParams.get("to")).toBe(to);
+  });
+  it("then the Starter Home, then the chain of our worlds last, which comes back to where they were going", () => {
+    const starter = new URL(nextHop(["starter", "chain"], to));
+    expect(starter.origin).toBe(worldAt("starter"));
+    const chain = new URL(nextHop(["chain"], to));
+    expect(chain.origin).toBe(worldAt(CHAIN_WORLDS[0]!));
+    expect(new URLSearchParams(chain.hash.slice(1)).get("back")).toBe(to);
+    expect(nextHop(["chain"], to)).toBe(chainFrom(to));
+  });
+  it("never follows a name not its own, and with none left goes where they were going", () => {
+    expect(nextHop(["evil.example", "javascript:x"], to)).toBe(to);
+    expect(new URL(nextHop(["nope", "starter"], to)).origin).toBe(worldAt("starter"));
+    expect(nextHop([], to)).toBe(to);
   });
 });

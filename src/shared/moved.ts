@@ -35,6 +35,29 @@ export function chainFrom(to: string, worlds: readonly string[] = CHAIN_WORLDS):
   return `${worldAt(first)}/carry/#${new URLSearchParams({ start: "1", ...(rest.length ? { then: rest.join(",") } : {}), back: to })}`;
 }
 
+/**
+ * Worlds of ours that moved too, each carried on its own (its own chain is empty, and it comes back here): the Agent
+ * Playground and the Starter Home, the template's (the orchestrator, 2026-12-07; NSWP's runbook, "The Starter Home at
+ * the switch").
+ */
+export const OWN_HOPS: readonly string[] = ["playground", "starter"];
+/** The whole of a browser's first carry after BitPortal's own: each world on its own, then the chain of our worlds. */
+export const HOPS: readonly string[] = [...OWN_HOPS, "chain"];
+
+/**
+ * Where to go next in a browser's first carry, with `hops` still to go and `to` where they were going. Each world on its
+ * own comes back here to `/carry/?hops=<the rest>&to=<to>`, for the next; the chain of our worlds goes last and comes
+ * back to `to`. A name not ours is never followed.
+ */
+export function nextHop(hops: readonly string[], to: string): string {
+  const ours = hops.filter((h) => HOPS.includes(h));
+  const [head, ...rest] = ours;
+  if (!head) return to;
+  const back = rest.length ? `/carry/?${new URLSearchParams({ hops: rest.join(","), to })}` : to;
+  if (head === "chain") return chainFrom(back) ?? back;
+  return `${worldAt(head)}/carry/#${new URLSearchParams({ start: "1", back })}`;
+}
+
 /** This browser has been handed over (kept at the old address): it goes on at once from now on. */
 export const CARRIED_KEY = "bitportal:carried";
 /** This tab stays at the old address for now (a guest that can't be carried yet, or a hand-over that failed). */
