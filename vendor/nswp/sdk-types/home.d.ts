@@ -84,6 +84,17 @@ export interface PortalGate {
     showThrough(pano: THREE.Texture | null, opts?: Pick<PortalWindowOptions, "surface" | "picture" | "motion" | "field"> & {
         keepPicture?: boolean;
     }): THREE.Mesh;
+    /**
+     * The colour of the light the doorway gives off (the glow round its arch and the pool on the floor in front of it):
+     * a door's own, as its picture gives it (`doorGlowOf`, docs/plans/door-glow-from-its-picture.md), or null for its
+     * colour as made. Eased there over `fade` seconds (`DOOR_GLOW_FADE_S`); 0 is at once. The frame, its veil, its sign
+     * and its tiles keep the colour it was made with.
+     */
+    setGlow(color: THREE.ColorRepresentation | null, opts?: {
+        fade?: number;
+    }): void;
+    /** The colour its light is now, as `"#rrggbb"`: for tests and trials. */
+    readonly glowColor: string;
     update(t: number, dt: number): void;
     /**
      * Take the doorway away for good: out of whatever holds it, and everything it made given back to the GPU (its sign,
@@ -100,6 +111,15 @@ export declare function archFrameGeometry(): THREE.BufferGeometry;
  * One shape for every wire doorway; each has its own colour.
  */
 export declare function wireFrameGeometry(): THREE.BufferGeometry;
+/** How long a door's light takes to come to its picture's colour, in seconds (`PortalGate.setGlow`). */
+export declare const DOOR_GLOW_FADE_S = 0.6;
+/**
+ * How strong a door's light is (the glow round its arch and the pool on the floor in front of it), against what it was
+ * before 2026-12-07: the design's 1.8 x (docs/plans/door-glow-from-its-picture.md, picture 3), the owner's choice
+ * ("Make it stronger"). Every door's light, in its picture's colour or the world's, so none is dimmer than its
+ * neighbour while its picture comes.
+ */
+export declare const DOOR_GLOW_STRENGTH = 1.8;
 export declare function createPortalGate(destination: PortalDestination, opts?: PortalGateOptions): PortalGate;
 export interface HomeOptions {
     textColor?: string;

@@ -82,12 +82,14 @@ export declare function relaysOf(who: string, o: {
  *   not found is never kept: it is asked for again next time.
  * - `mine`, the visitor's own note on their own device: where nothing was found, the rest of their listed relays
  *   (up to `RELAY_PICK.listed`) are asked in waves of `RELAY_PICK.wave`, each waited for `RELAY_PICK.waveMs`; then
- *   each relay that ran out of time is asked once more, waited for `RELAY_PICK.lateMs`. `onWave` is told as each wave begins (its number, and how many of their own relays are asked with it, of how many)
+ *   where too few have answered to say "none", up to two more of the usual relays not yet asked (`ASK_WIDER`), waited
+ *   for `RELAY_PICK.waveMs`; then each relay that ran out of time is asked once more, waited for `RELAY_PICK.lateMs`. `onWave` is told as each wave begins (its number, and how many of their own relays are asked with it, of how many)
  *   begins. Their newest note, found or `mine.kept` on the device, is put back where it is missing (`RELAY_PICK.mend`).
  *   Anyone else's note gets the first look and no more: no waves, nothing put back.
  * - "none" only once every relay there was to ask was asked, and at least half of those asked answered to the end,
  *   and never fewer than three of them (or all, where fewer than three could be asked). Otherwise "unreached".
- * - Relays found closed to reading take no place. One that answered with a challenge to sign in and then to the end
+ * - Relays found closed to reading take no place, in this look too: one that answered CLOSED "auth-required:" or
+ *   "restricted:" counts neither as asked nor as answered. One that answered with a challenge to sign in and then to the end
  *   answered like any other.
  * - Where nobody answered at all, a few relays monitors found working are asked, as `askWell` does.
  */

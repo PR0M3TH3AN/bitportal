@@ -9,7 +9,7 @@ var SCHEMAS = {
   arrival: "nswp/arrival/0.3"
 };
 var WELL_KNOWN_PATH = "/.well-known/nswp.json";
-var KIT_VERSION = "0.136.0";
+var KIT_VERSION = "0.137.0";
 function parseKitVersion(v) {
   const m = typeof v === "string" ? /^(\d{1,4})\.(\d{1,4})\.(\d{1,4})$/.exec(v) : null;
   return m ? [Number(m[1]), Number(m[2]), Number(m[3])] : null;
@@ -11512,6 +11512,46 @@ function parsePerformance(input) {
   return c.result({ format: PERFORMANCE_FORMAT, work, seconds: num4(seconds) ? seconds : 0, timeline, parts: parts2 });
 }
 
+// packages/core/src/door-glow.ts
+var DOOR_GLOW = {
+  /** Lightness becomes `base + share × its own`. */
+  lightness: { base: 0.55, share: 0.25 },
+  /** Saturation becomes its own × `times`, at least `least` and at most `most`… */
+  saturation: { times: 1.4, least: 0.35, most: 0.9 },
+  /** …except under `grey`: a near-grey picture keeps its own, and glows a soft white. */
+  grey: 0.08
+};
+var toSrgb = (c) => c <= 31308e-7 ? 12.92 * c : 1.055 * Math.pow(c, 1 / 2.4) - 0.055;
+var clamp01 = (n) => Number.isFinite(n) ? Math.min(1, Math.max(0, n)) : 0;
+function doorGlowOf(average) {
+  if (!Array.isArray(average) || average.length !== 3 || !average.every((n) => typeof n === "number" && Number.isFinite(n))) return null;
+  const [r, g, b] = average.map((c) => toSrgb(clamp01(c)));
+  const max = Math.max(r, g, b);
+  const min = Math.min(r, g, b);
+  const l = (max + min) / 2;
+  const d = max - min;
+  const s = d === 0 ? 0 : d / (1 - Math.abs(2 * l - 1));
+  let h = 0;
+  if (d > 0) {
+    if (max === r) h = ((g - b) / d + (g < b ? 6 : 0)) / 6;
+    else if (max === g) h = ((b - r) / d + 2) / 6;
+    else h = ((r - g) / d + 4) / 6;
+  }
+  const L = DOOR_GLOW.lightness.base + DOOR_GLOW.lightness.share * l;
+  const S = s < DOOR_GLOW.grey ? s : Math.min(DOOR_GLOW.saturation.most, Math.max(DOOR_GLOW.saturation.least, s * DOOR_GLOW.saturation.times));
+  const q = L < 0.5 ? L * (1 + S) : L + S - L * S;
+  const p = 2 * L - q;
+  const channel = (t) => {
+    const u = t < 0 ? t + 1 : t > 1 ? t - 1 : t;
+    if (u < 1 / 6) return p + (q - p) * 6 * u;
+    if (u < 1 / 2) return q;
+    if (u < 2 / 3) return p + (q - p) * (2 / 3 - u) * 6;
+    return p;
+  };
+  const hex = (c) => Math.round(clamp01(c) * 255).toString(16).padStart(2, "0");
+  return `#${hex(channel(h + 1 / 3))}${hex(channel(h))}${hex(channel(h - 1 / 3))}`;
+}
+
 // packages/core/src/index.ts
 var VERSION = "0.1.0";
 export {
@@ -11549,6 +11589,7 @@ export {
   DEVICE_LIMITS,
   DISCOVERY,
   DISCOVERY_RELAYS,
+  DOOR_GLOW,
   DOOR_OFFERS,
   DOWNLOAD_WARN_MB,
   ENTRY_ASSERTION_KIND,
@@ -11849,6 +11890,7 @@ export {
   deviceOriginCovers,
   docentScreens,
   doorFor,
+  doorGlowOf,
   doorLit,
   doorPictureOwed,
   emojiOnly,

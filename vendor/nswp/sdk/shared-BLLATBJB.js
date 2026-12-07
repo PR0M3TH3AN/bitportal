@@ -123,6 +123,8 @@ var mended = () => {
     return mendedHere;
   }
 };
+var refusedReading = (said) => /^closed: (auth-required|restricted):/.test(said);
+var ASK_WIDER = 2;
 var askEach = async (urls, filter, ms, query, now, into, events) => {
   await Promise.all(
     urls.map(async (url) => {
@@ -208,6 +210,8 @@ async function askOwn(filter, who, o) {
   const events = /* @__PURE__ */ new Map();
   const pending = [];
   const ask = (urls, ms) => askFirst(urls.filter((u) => !asked.has(u)), filter, ms, RELAY_PICK.graceMs, query, now, asked, events, pending);
+  const answered = () => [...asked.values()].filter((a) => a.said === "eose").length;
+  const counted = () => [...asked.values()].filter((a) => !refusedReading(a.said)).length;
   const known = mine ? keptList(who) : lists.get(who) ?? null;
   const coming = listOf(who, { usual: o.usual, mine, query, ...o.publish ? { publish: o.publish } : {}, now });
   const ownOf = (list2) => readRelayList(list2 ? [list2] : [], who)?.write ?? [];
@@ -223,13 +227,16 @@ async function askOwn(filter, who, o) {
       o.onWave?.(wave, askedOfOwn() + batch.length, own.length);
       await ask(batch, RELAY_PICK.waveMs);
     }
+    if (events.size === 0 && answered() < Math.max(RELAY_PICK.least, Math.ceil(counted() / 2))) {
+      const wider = openOf(o.usual, "read", now()).filter((u) => !asked.has(u)).slice(0, ASK_WIDER);
+      if (wider.length) await ask(wider, RELAY_PICK.waveMs);
+    }
     const late = [...asked.entries()].filter(([, a]) => a.said === "timeout").map(([url]) => url);
     for (let i = 0, wave = 1; i < late.length && events.size === 0; i += RELAY_PICK.wave, wave++) {
       o.onWave?.(wave, askedOfOwn(), own.length);
       await askFirst(late.slice(i, i + RELAY_PICK.wave), filter, RELAY_PICK.lateMs, RELAY_PICK.graceMs, query, now, asked, events, pending);
     }
   }
-  const answered = () => [...asked.values()].filter((a) => a.said === "eose").length;
   if (answered() === 0 && events.size === 0 && mayAskBackUp([...asked.keys()], o)) {
     const more = (await foundRelays({ not: [...asked.keys()], ...o.query ? { query: o.query } : {}, now })).open.slice(0, BACKUP_AT_ONCE);
     if (more.length) await ask(more, first);
@@ -238,7 +245,7 @@ async function askOwn(filter, who, o) {
   const relays = Object.fromEntries([...asked.entries()].map(([url, a]) => [url, a.said]));
   let state = "found";
   if (!all.length) {
-    const n = asked.size;
+    const n = counted();
     const need = Math.min(n, Math.max(3, Math.ceil(n / 2)));
     const everyOne = !mine || openOf(own, "read", now()).every((u) => asked.has(u));
     state = n > 0 && answered() >= need && everyOne ? "none" : "unreached";
