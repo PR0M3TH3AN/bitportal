@@ -39,3 +39,15 @@ export function servedFrom(dir) {
     return route.fulfill({ status: 200, contentType: TYPES[extname(on)] ?? "application/octet-stream", headers: { ...rules(path), ...extra }, body: readFileSync(on) });
   };
 }
+
+/**
+ * The rooms' connection service (the kit's `ICE_FROM`, bitblocks-ice), stood in: a room asks it for TURN servers as it is
+ * joined (kit 0.138.0 and later). A sealed trial answers it here, as the service answers a page it serves, with no servers
+ * given: the room goes on as it would with STUN alone. Nothing reaches the network.
+ */
+export const ICE_FROM = "https://bitblocks-ice.bitunlock.workers.dev";
+export function iceStandIn(route) {
+  const cors = { "access-control-allow-origin": "*", "access-control-allow-methods": "GET, POST, OPTIONS", "access-control-allow-headers": "*" };
+  if (route.request().method() === "OPTIONS") return route.fulfill({ status: 204, headers: cors, body: "" });
+  return route.fulfill({ status: 200, contentType: "application/json", headers: cors, body: JSON.stringify({ iceServers: [], ttl: 3600 }) });
+}

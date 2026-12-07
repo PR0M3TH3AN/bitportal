@@ -5,8 +5,8 @@
 //      this page's record "joined, microphone on" and a kept look: its `has` says the room and the look, and the record
 //      is taken (said once);
 //   2. the visitor going plain: the look is said as `null`;
-//   3. someone else's world: the look is said, the room is not (its frame isn't handed the microphone), and the record
-//      is left as it was.
+//   3. someone else's world, with the visitor's microphone on: it is lent the microphone (one switch for all of
+//      BitPortal), and told the room and the look, and the record is taken.
 // The record and the kept look are written in the tab's own storage before the page loads, in place of the room that
 // writes them (test/room-record.test.ts holds their writing). Made up: the relays, the worlds' pages, BitLogin.
 //
@@ -115,7 +115,10 @@ try {
   check("going plain, the look is said as null, and no room without a record", (plain.told ?? []).some((t) => t.look === null) && (plain.told ?? []).every((t) => t.room === null), plain.told);
   const moss = await visit("moss");
   seen["someone else's world"] = moss;
-  check("someone else's world is told the look, never the room, and the record is left as it was", moss.framed && (moss.told ?? []).every((t) => t.room === null) && (moss.told ?? []).some((t) => typeof t.look === "string") && moss.recordLeft === true, moss);
+  // The microphone is one switch for all of BitPortal (the owner, 2026-12-04: "if a user turns on their mic, it should
+  // not matter what world they go to"; docs/plans/full-screen-in-every-world.md, step 3): with it on, someone else's
+  // world is lent it, and told the room as ours are, and the record is taken.
+  check("someone else's world, with the visitor's microphone on, is told the room and the look, and the record is taken", moss.framed && (moss.told ?? []).length > 0 && moss.told.every((t) => t.room?.joined === true && t.room?.mic === true) && (moss.told ?? []).some((t) => typeof t.look === "string") && moss.recordLeft === false, moss);
   check("no page errors", [grove, plain, moss].every((v) => v.errors.length === 0), [grove.errors, plain.errors, moss.errors]);
 } finally {
   await browser.close();

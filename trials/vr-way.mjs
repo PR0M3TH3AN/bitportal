@@ -19,7 +19,7 @@
 import { existsSync, readFileSync } from "node:fs";
 import { dirname, extname, join, normalize } from "node:path";
 import { fileURLToPath } from "node:url";
-import { servedFrom, TYPES } from "./served.mjs";
+import { servedFrom, TYPES, ICE_FROM, iceStandIn } from "./served.mjs";
 
 const NSWP = process.env.NSWP ?? `${process.env.HOME}/Documents/GitHub/Nostr-Spatial-Web-Protocol--NSWP-`;
 const pw = await import(`${NSWP}/node_modules/playwright-core/index.mjs`);
@@ -88,6 +88,8 @@ try {
       return route.fulfill({ status: 200, contentType: "text/html; charset=utf-8", body: "<!doctype html><title>stand-in BitLogin page</title>" });
     }
     if (url.origin !== PORTAL) {
+      // The rooms' connection service, stood in (served.mjs): asked as a room is joined, since kit 0.138.0.
+      if (url.origin === ICE_FROM) return iceStandIn(route);
       elsewhere.add(url.origin);
       return route.abort();
     }
@@ -149,7 +151,8 @@ try {
   check("the sheet, open on Travel, moves to it by itself", (await until(async () => ((await chosenAbove()) === "BitLogin asks" ? true : null), 4000)) === true, await chosenAbove());
   // Answered there, by a real press on its No (the kit's press guard is 0.9 s).
   await page.waitForTimeout(1200);
-  const noAbove = page.locator(".shell-menu").getByRole("button", { name: /^(No|Don't pay)$/ }).first();
+  // The shell's sheet names a world's own row with its place: "No, from Your room".
+  const noAbove = page.locator(".shell-menu").getByRole("button", { name: /^(No|Don't pay)(, from .+)?$/ }).first();
   // Up to 8 s: drawn at once on a quiet machine, but a busy one has taken more than 3 s to draw it.
   const noBox = (await until(() => noAbove.isVisible(), 8000)) ? await noAbove.boundingBox() : null;
   if (noBox) await page.mouse.click(noBox.x + noBox.width / 2, noBox.y + noBox.height / 2);

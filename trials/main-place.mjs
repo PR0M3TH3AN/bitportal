@@ -16,7 +16,7 @@
 import { existsSync, mkdirSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { servedFrom } from "./served.mjs";
+import { servedFrom, ICE_FROM, iceStandIn } from "./served.mjs";
 
 const NSWP = process.env.NSWP ?? `${process.env.HOME}/Documents/GitHub/Nostr-Spatial-Web-Protocol--NSWP-`;
 const pw = await import(`${NSWP}/node_modules/playwright-core/index.mjs`);
@@ -62,6 +62,8 @@ try {
     // The world, as it is live: read only.
     if (url.origin === WORLD) return ["GET", "HEAD"].includes(route.request().method()) ? route.continue() : route.abort();
     if (url.origin !== PORTAL) {
+      // The rooms' connection service, stood in (served.mjs): asked as a room is joined, since kit 0.138.0.
+      if (url.origin === ICE_FROM) return iceStandIn(route);
       elsewhere.add(url.origin);
       return route.abort();
     }
