@@ -2531,7 +2531,9 @@ async function start(): Promise<void> {
     await cyber.refreshFeed();
   };
   // Saved Doors: their saved places in their wall's order, then each list they follow that this copy shows. A guest's
-  // are what this device holds, as anyone's are; with none, the curator's list, and how to save a door.
+  // are what this device holds, as anyone's are. With none, the hall is empty and says how to save a door: nothing
+  // stands there that they didn't put there themselves (the owner, 2026-12-07: "the saved doors comes prepopulated.
+  // These should be empty until the user actualy saves some doors"). The starter set is the Feed's.
   const cyberSaved = (): { stretches: { title: string; entries: Entry[] }[]; hint: string } => {
     const byId = new Map(catalog.entries.map((e) => [e.id, e]));
     const entriesOf = (ids: string[]) => ids.flatMap((id) => (byId.has(id) ? [byId.get(id)!] : []));
@@ -2541,9 +2543,7 @@ async function start(): Promise<void> {
       ...(mine.length ? [{ title: "Your saved places", entries: mine }] : []),
       ...followedLists.map((l) => ({ title: `${l.title}, a list you follow`, entries: entriesOf(l.ids) })).filter((st) => st.entries.length),
     ];
-    if (stretches.length) return { stretches, hint: "" };
-    const curator = catalog.lists.find((l) => l.starter) ?? catalog.lists[0];
-    return { stretches: curator ? [{ title: `Picked by ${curator.title}`, entries: entriesOf(curator.ids) }] : [], hint: "Save a door and it is kept here" };
+    return { stretches, hint: stretches.length ? "" : "Save a door and it is kept here" };
   };
   const cyberClicks: Clickable[] = [];
   /** Each standing doorway of Cyberspace's halls, as something to press: kept while the room's walls are laid out again. */

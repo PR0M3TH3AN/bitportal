@@ -1,0 +1,102 @@
+// Typing into Cyberspace's search box (the owner, 2026-12-07: "in Cyberspace on mobile, the text filed for the search box
+// enters the text in the reverse order"). The box takes its keys in an unseen field of the page; at 1 px across, a phone's
+// keyboard, which commits each letter as it is typed, put every letter before the last: "grove" came out "evorg". At an
+// upright phone and at a desk, a real tap (or press) on the box, then "grove":
+//   1. by key presses;
+//   2. one letter at a time as a phone's keyboard commits them (the browser's own text input, as an on-screen keyboard
+//      gives it);
+// and each time "grove" is read back from the field and from the box as it is drawn, and Enter searches it.
+//
+// What is real: the build under its built rules (trials/served.mjs), the kit, every tap and key. Made up: the relays
+// (nothing but the starter set), BitLogin (blank pages: a guest).
+//
+//   npm run build && npm run trial -- trials/cyberspace-typing.mjs
+import { existsSync } from "node:fs";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
+import { servedFrom } from "./served.mjs";
+
+const NSWP = process.env.NSWP ?? `${process.env.HOME}/Documents/GitHub/Nostr-Spatial-Web-Protocol--NSWP-`;
+const pw = await import(`${NSWP}/node_modules/playwright-core/index.mjs`);
+const PORTAL = "https://portal.bitblocks.network";
+const DIST = join(dirname(fileURLToPath(import.meta.url)), "..", "dist");
+if (!existsSync(join(DIST, "walk", "index.html"))) throw new Error("Build first: npm run build");
+const portal = servedFrom(DIST);
+
+const results = {};
+const fail = [];
+const seen = {};
+const check = (name, ok, got) => {
+  results[name] = ok ? "ok" : { failed: got ?? null };
+  if (!ok) fail.push(name);
+  console.log(`${ok ? "ok  " : "FAIL"} ${name}${ok ? "" : ` ${JSON.stringify(got ?? null).slice(0, 700)}`}`);
+};
+
+const browser = await pw.chromium.launch({ channel: "chrome", headless: true, args: ["--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist"] });
+try {
+  for (const [device, options] of [
+    ["upright phone", { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true }],
+    ["desk", { viewport: { width: 1280, height: 800 } }],
+  ]) {
+    const ctx = await browser.newContext({ ignoreHTTPSErrors: true, ...options });
+    await ctx.routeWebSocket(/^wss?:\/\//, (ws) => ws.onMessage((raw) => { let m; try { m = JSON.parse(String(raw)); } catch { return; } if (m[0] === "REQ") ws.send(JSON.stringify(["EOSE", m[1]])); }));
+    await ctx.route("**/*", (route) => {
+      const url = new URL(route.request().url());
+      if (url.protocol === "data:" || url.protocol === "blob:") return route.continue();
+      if (url.origin === "https://bitlogin.network") return route.fulfill({ status: 200, contentType: "text/html", body: "<!doctype html><title>stand-in</title>" });
+      if (url.origin !== PORTAL) return route.abort();
+      return portal(route, url.pathname);
+    });
+    const page = await ctx.newPage();
+    const errors = [];
+    page.on("pageerror", (e) => errors.push(String(e).slice(0, 200)));
+    const until = async (ask, ms = 15000) => { const end = Date.now() + ms; for (;;) { const got = await Promise.resolve().then(ask).catch(() => null); if (got || Date.now() > end) return got; await page.waitForTimeout(150); } };
+    await page.goto(`${PORTAL}/walk/cyberspace/`, { timeout: 120000 });
+    const room = () => page.frames().find((f) => { try { return new URL(f.url()).pathname.startsWith("/walk/"); } catch { return false; } });
+    await until(() => room()?.evaluate(() => window.__bitportalTest?.cyberspace?.()?.inside === true), 120000);
+    const ev = async (fn, a) => (await until(() => room(), 10000)).evaluate(fn, a);
+    await until(() => ev(() => typeof window.__bitportalTest.state.relays === "number"), 30000);
+    await page.waitForTimeout(1500);
+    const cdp = await ctx.newCDPSession(page);
+
+    /** A real tap (a press at a desk) on the box, standing at it, and the field emptied by the keys as a visitor would. */
+    const pressBox = async () => {
+      await ev(() => { window.__bitportalTest.teleport(0, 602.4); window.__bitportalTest.face(0); });
+      await page.waitForTimeout(600);
+      const box = await ev(() => window.__bitportalTest.screenOf?.("cyberspace-box") ?? null);
+      const frame = await page.evaluate(() => { const f = document.querySelector("iframe"); const r = f?.getBoundingClientRect(); return r ? [r.x, r.y] : [0, 0]; });
+      if (!box) return false;
+      const [x, y] = [frame[0] + box[0], frame[1] + box[1]];
+      if (options.hasTouch) await page.touchscreen.tap(x, y);
+      else await page.mouse.click(x, y);
+      await page.waitForTimeout(400);
+      for (let i = 0; i < 20; i++) await page.keyboard.press("Backspace");
+      return true;
+    };
+    /** What was typed, as the field holds it and as the box is drawn from it. */
+    const typed = () => ev(() => ({ field: document.querySelector(".cyberspace-input")?.value ?? null, box: window.__bitportalTest.cyberspace().query, focused: document.activeElement?.className === "cyberspace-input" }));
+
+    for (const [how, type] of [
+      ["by key presses", async () => page.keyboard.type("grove", { delay: 90 })],
+      ["one letter at a time as a phone's keyboard commits them", async () => { for (const ch of "grove") { await cdp.send("Input.insertText", { text: ch }); await page.waitForTimeout(120); } }],
+    ]) {
+      const pressed = await pressBox();
+      await type();
+      await page.waitForTimeout(400);
+      const got = await typed();
+      seen[`${device}, ${how}`] = got;
+      check(`${device}: "grove" typed ${how} reads "grove" in the field and on the box`, pressed && got.field === "grove" && got.box === "grove" && got.focused, { pressed, ...got });
+    }
+    await page.keyboard.press("Enter");
+    const searched = await until(async () => { const c = await ev(() => window.__bitportalTest.cyberspace()); return c?.query === "grove" && c.halls?.search?.doors > 0 ? c.shown : null; }, 15000);
+    check(`${device}: and Enter searches it: The Grove stands in the hall`, !!searched && searched.some((s) => /Grove/.test(s)), searched);
+    check(`${device}: no page errors`, errors.length === 0, errors);
+    await ctx.close();
+  }
+} finally {
+  await browser.close();
+}
+console.log(JSON.stringify({ seen }, null, 1));
+const total = Object.keys(results).length;
+console.log(fail.length ? `\n${fail.length} of ${total} checks failed: ${fail.join("; ")}` : `\nall ${total} checks passed`);
+process.exit(fail.length ? 1 : 0);

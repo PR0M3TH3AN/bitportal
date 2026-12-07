@@ -237,9 +237,10 @@ try {
   const shellWords = await page.evaluate(() => { const h = document.querySelector(".shell-menu nswp-hud"); return (h?.shadowRoot ?? h)?.textContent ?? ""; }).catch(() => "");
   check("the title card says Cyberspace inside, and its lines don't begin Your room", title === "Cyberspace" && shellWords.includes("Cyberspace") && !/Your room:/.test(shellWords), { title, shellWords: shellWords.slice(0, 300) });
 
-  // ---- Saved Doors, for a guest who has saved nothing: the curator's list, and how to save one.
-  const emptySaved = await until(async () => { const c = await cyber(); return c?.saved?.length ? c : null; }, 8000);
-  check("Saved Doors, with nothing saved: the curator's list, and how to save a door", !!emptySaved && emptySaved.savedHint === "Save a door and it is kept here" && /^Picked by /.test(emptySaved.savedStretches[0] ?? ""), emptySaved && { hint: emptySaved.savedHint, stretches: emptySaved.savedStretches, saved: emptySaved.saved.slice(0, 3) });
+  // ---- Saved Doors, for a guest who has saved nothing: empty, and how to save one (the owner, 2026-12-07: "These should
+  // be empty until the user actualy saves some doors"). Nothing pre-filled: the starter set is the Feed's.
+  const emptySaved = await until(async () => { const c = await cyber(); return c?.halls?.saved?.settled ? c : null; }, 15000);
+  check("Saved Doors, with nothing saved: empty, nothing pre-filled, and how to save a door", !!emptySaved && emptySaved.savedHint === "Save a door and it is kept here" && emptySaved.saved.length === 0 && emptySaved.savedStretches.length === 0 && emptySaved.halls.saved.doors === 0 && emptySaved.halls.saved.says === "Save a door and it goes here", emptySaved && { hint: emptySaved.savedHint, stretches: emptySaved.savedStretches, saved: emptySaved.saved.slice(0, 3), hall: emptySaved.halls?.saved });
 
   // ---- The Feed arm: every world there is to show, in one of three sorts, each door saying why.
   await ev(() => window.__bitportalTest.teleport(-1.5, 600));
@@ -303,7 +304,7 @@ try {
   }
   const emptyAgain = await until(async () => { const c = await cyber(); return c?.savedHint ? c : null; }, 8000);
   const keptOnDevice = await ev(() => { try { return JSON.parse(localStorage.getItem("bitportal:saved") ?? "[]").length; } catch { return null; } });
-  check("Remove, pressed at that door, takes it out of Saved Doors, and the curator's list is back", !!removeBox && !!emptyAgain && keptOnDevice === 0 && /^Picked by /.test(emptyAgain.savedStretches[0] ?? ""), { removeBox: !!removeBox, keptOnDevice, state: emptyAgain && { saved: emptyAgain.saved.slice(0, 3), stretches: emptyAgain.savedStretches } });
+  check("Remove, pressed at that door, takes it out of Saved Doors, and the hall is empty again", !!removeBox && !!emptyAgain && keptOnDevice === 0 && emptyAgain.saved.length === 0 && emptyAgain.savedStretches.length === 0, { removeBox: !!removeBox, keptOnDevice, state: emptyAgain && { saved: emptyAgain.saved.slice(0, 3), stretches: emptyAgain.savedStretches } });
 
   // ---- Nothing typed reached a relay.
   const leaks = asked.filter((f) => JSON.stringify(f).toLowerCase().includes("garden") || "search" in f || "#t" in f);

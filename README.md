@@ -827,8 +827,8 @@ unseen, as anywhere; Home takes you back into the Room's room
 
 Cyberspace's search hall holds what was searched for, and nothing else (the
 owner, 2026-12-04: "can we have the search hall be empty until the user
-searches for something?"; the Feed and Saved Doors already show the worlds
-there are). With nothing typed and no hashtag chosen it is empty: its end arch
+searches for something?"; the Feed already shows the worlds there are). With
+nothing typed and no hashtag chosen it is empty: its end arch
 stands at its mouth, beyond the search box, and the panel says "Search, and
 what is found stands along this hall." A search stands its doors along it, the
 arch at the end of them; clearing empties it again. What a search finds later,
@@ -857,6 +857,22 @@ the whole hall checking what was fetched, and films it:
 ```bash
 npm run build && npm run trial -- trials/cyberspace-arriving.mjs
 ```
+
+### Saved Doors
+
+The Saved Doors hall holds what the visitor saved, their saved places in their
+wall's order, then the lists they follow themselves, and nothing else (the owner,
+2026-12-07: "These should be empty until the user actualy saves some doors").
+With nothing saved it is empty, for a guest and for someone signed in alike, and
+its board and end arch say how to fill it. The starter set is the Feed's.
+
+### Typing in the search box
+
+The box takes its keys in an unseen field of the page, of a real size: at 1 px
+across, a phone's keyboard put each letter before the last ("grove" came out
+"evorg"; the owner, 2026-12-07). `trials/cyberspace-typing.mjs` types "grove"
+on an upright phone and at a desk, by key presses and as a phone's keyboard
+commits each letter, and reads it back from the field and the box.
 
 ### Searching further back
 
