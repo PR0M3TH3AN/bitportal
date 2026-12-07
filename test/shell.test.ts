@@ -30,6 +30,8 @@ describe("the page that keeps the screen filled", () => {
     expect(showsInShell("/walk/", HERE)).toBe(true);
     expect(showsInShell(`${HERE}/go/#nswp-go=abc`, HERE)).toBe(true);
     for (const world of SHELL_WORLDS) expect(showsInShell(`${world}/#nswp=abc`, HERE), world).toBe(true);
+    // Each of our worlds by both its names while BitPortal moves (docs/plans/move-to-bitportal-network.md).
+    for (const world of SHELL_WORLDS.filter((w) => w.endsWith(".bitblocks.network"))) expect(SHELL_WORLDS, world).toContain(world.replace(".bitblocks.network", ".bitportal.network"));
     // The front page and the rest of this site are framed by nobody, so they are gone to by the whole page.
     for (const other of ["/", "/look/", "/publish/", "/account/"]) expect(showsInShell(other, HERE), other).toBe(false);
     // And so is anywhere that hasn't said BitPortal may frame it: a look-alike of a world named, a plain site, nonsense.

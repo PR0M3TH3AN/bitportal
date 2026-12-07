@@ -234,7 +234,11 @@ describe("where a visitor signs in to BitPortal itself (owner's decision, 2026-1
     expect(/const STRANGER_SANDBOX = "([^"]*)"/.exec(shell)![1]).not.toMatch(/allow-top-navigation/);
     // And each is a world this copy itself shows a door to: it frames nothing it doesn't already send people to.
     const shown = new Set((JSON.parse(readFileSync(new URL("../src/starter/starter-set.json", import.meta.url), "utf8")) as { worlds: { tags: string[][] }[] }).worlds.map((w) => new URL(w.tags.find((t) => t[0] === "r")![1]!).origin));
-    for (const origin of named) expect(shown.has(origin), origin).toBe(true);
+    // While BitPortal moves to bitportal.network (docs/plans/move-to-bitportal-network.md), a world of ours is named by
+    // both its names, and is announced at its new one only after the switch: the new name of a world shown here by its
+    // old one is the same world.
+    const sameWorld = (origin: string) => origin.replace(/\.bitportal\.network$/, ".bitblocks.network");
+    for (const origin of named) expect(shown.has(origin) || shown.has(sameWorld(origin)), origin).toBe(true);
   });
   it("shows the sign-in address's panel from the page that keeps the screen, and from nowhere else", async () => {
     const { readFileSync, readdirSync } = (await import(/* @vite-ignore */ ["node", "fs"].join(":"))) as { readFileSync(path: URL, encoding: string): string; readdirSync(path: URL, o: { recursive: true }): string[] };

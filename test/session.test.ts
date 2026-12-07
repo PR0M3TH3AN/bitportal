@@ -51,6 +51,9 @@ describe("what BitPortal asks its sign-in address to let it do", () => {
   });
   it("takes a pass and a grant to be signable only at BitPortal's own address, until the sign-in address has said", () => {
     expect(namedAddress(HERE)).toBe(true);
+    // And BitPortal's new address, while both are its own (docs/plans/move-to-bitportal-network.md).
+    for (const also of ["https://bitportal.network", "https://www.bitportal.network"]) expect(namedAddress(also), also).toBe(true);
+    for (const not of ["http://bitportal.network", "https://bitportal.network.example", "https://grove.bitportal.network"]) expect(namedAddress(not), not).toBe(false);
     expect(holdsReserved(HERE)).toBe(true);
     for (const elsewhere of ["https://192.168.68.84:4300", "https://bitportal.vercel.app", "https://portal.bitblocks.network.example", "http://portal.bitblocks.network"]) {
       expect(namedAddress(elsewhere)).toBe(false);
@@ -162,6 +165,9 @@ describe("this browser's own note of who is signed in, for the Airlock", () => {
 describe("signing in asks for the whole family of sites at once (BitLogin's `family`; the owner, 2026-11-25)", () => {
   it("works the family out from this page's own address, and gives none where it can't be one", () => {
     expect(familyOf("https://portal.bitblocks.network")).toBe("https://*.bitblocks.network");
+    // The new address (docs/plans/move-to-bitportal-network.md): its own family, worked out the same way.
+    expect(familyOf("https://bitportal.network")).toBe("https://*.bitportal.network");
+    expect(familyOf("https://grove.bitportal.network")).toBe("https://*.bitportal.network");
     expect(familyOf("https://arcade.bitblocks.network")).toBe("https://*.bitblocks.network");
     expect(familyOf("https://bitblocks.network")).toBe("https://*.bitblocks.network");
     expect(familyOf("https://a.b.bitblocks.network")).toBe("https://*.bitblocks.network");
