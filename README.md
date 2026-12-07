@@ -796,7 +796,8 @@ npm run build && npm run trial -- trials/main-place.mjs
 
 Where walking ends in Cyberspace there is a wall (the owner, 2026-12-04: "a
 glowing transparent blue gradient go from the floor up to fade out into nothing
-with some like animated digital traces"; `src/walk/cyberspace-walls.ts`).
+with some like animated digital traces"; the kit's `createGlowWalls` since kit 0.139.0,
+made from the walls BitPortal first built here).
 They stand along each hall's two sides behind its rows of doors (2.75 m out;
 the kit's doors stand 2.2 m out, and walking ends at 2.05 m), the way in's sides
 and far end, and the crossing's corners. Each is blue light rising from a bright
