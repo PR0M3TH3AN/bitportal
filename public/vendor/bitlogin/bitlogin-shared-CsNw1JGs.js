@@ -1,21 +1,21 @@
-import { y, F as S, G as E, H as R, K as g, I as v } from "./bitlogin-shared-BekQ06yv.js";
-const T = !0, W = ["wallet", "files", "buy", "post", "lists"], V = !0, B = !0, I = 5, L = "It can also find out what you bought elsewhere.", A = {
+import { y, I as S, J as v, K as E, M as g, O as R } from "./bitlogin-shared-DFnA1kCu.js";
+const _ = !0, B = ["wallet", "files", "buy", "post", "lists"], I = !0, V = !0, L = "It can also find out what you bought elsewhere.", W = {
   inside: { label: "Use BitLogin inside VR", line: `Convenient. A world you're in could show you anything, and act on your wallet, read your files and save to them, change your profile and relay list, and delete what you've published, within your limits.${` ${L}`}` },
   out: { label: "Step out to BitLogin each time", line: "Safer. Your wallet and files open on BitLogin's own page." }
-}, F = {
+}, k = {
   /** On the Allow screen for an application's set, where its family already has BitLogin inside VR in this browser. */
   allow: (r) => `You chose BitLogin inside VR for these worlds. If you allow this, ${r} has both at once: everything listed here, done without asking you, and your wallet, your files and the rest of BitLogin inside VR, at its own press.`,
   /** On the phone, choosing BitLogin inside VR for a family that has applications BitLogin knows. */
   pairing: (r) => `${r.join(" and ")} ${r.length === 1 ? "is an application" : "are applications"} in these worlds. Where you have allowed ${r.length === 1 ? "it its" : "one its"} own permissions on this headset, or allow them later, ${r.length === 1 ? "it has" : "it then has"} both at once: those, done without asking you, and BitLogin inside VR, at its own press.`
 };
-function k(r) {
-  return r ? [...new Set(Object.keys(g).filter((t) => v(t, r)).map((t) => g[t].name))] : [];
+function F(r) {
+  return r ? [...new Set(Object.keys(g).filter((t) => R(t, r)).map((t) => g[t].name))] : [];
 }
 function $(r, t) {
-  return t ? !!S(t) && E(t) : R(r) !== null;
+  return t ? !!S(t) && v(t) : E(r) !== null;
 }
 const p = "/.well-known/nswp.json";
-function j(r = "") {
+function A(r = "") {
   let t = null, s = /* @__PURE__ */ new Set(), l = /* @__PURE__ */ new Set();
   const i = y(r), n = (o) => {
     try {
@@ -80,7 +80,7 @@ function j(r = "") {
   };
 }
 const b = ["XMLHttpRequest", "EventSource", "WebSocket", "WebTransport"];
-function H(r) {
+function j(r) {
   for (const t of b) {
     if (!(t in r)) continue;
     const s = function() {
@@ -99,7 +99,7 @@ function H(r) {
       r.navigator.sendBeacon = () => !1;
     }
 }
-function P(r, t) {
+function M(r, t) {
   return ((s, l) => {
     const i = typeof s == "string" ? s : s instanceof URL ? s.href : s.url;
     let n = null;
@@ -112,7 +112,7 @@ function P(r, t) {
   });
 }
 const d = { guardMs: 900, expiryMs: 6e4 };
-function U() {
+function P() {
   const r = /* @__PURE__ */ new Map();
   return {
     issue(t, s = Date.now()) {
@@ -130,17 +130,16 @@ function U() {
   };
 }
 export {
-  B as V,
-  U as a,
+  V,
+  P as a,
   I as b,
-  j as c,
-  V as d,
+  A as c,
+  B as d,
   W as e,
-  A as f,
-  T as g,
-  F as h,
-  P as i,
-  k,
-  H as r,
+  _ as f,
+  k as g,
+  M as h,
+  F as k,
+  j as r,
   $ as v
 };

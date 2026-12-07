@@ -1,8 +1,8 @@
-import { CheckStateEnum as I, Amount as O } from "./bitlogin-shared-BooorIKj.js";
-import { J as P, M as j, O as q, Q as A, V as v } from "./bitlogin-shared-BekQ06yv.js";
-import { keysetGiven as H } from "./bitlogin-shared-DlTtpjTn.js";
+import { CheckStateEnum as I, Amount as P } from "./bitlogin-shared-BooorIKj.js";
+import { Q as j, V as q, W as O, X as A, Y as v } from "./bitlogin-shared-DFnA1kCu.js";
+import { keysetGiven as H } from "./bitlogin-shared-DeiRtunL.js";
 const y = 100, K = 300, R = 100, D = "This mint doesn't prove what it signs, so restoring from it from your key isn't offered. Its sats are kept on relays.", N = 500;
-async function V(i) {
+async function U(i) {
   const { wallet: t } = i;
   if ((await t.mint.getInfo()).nuts?.["12"]?.supported !== !0) throw Object.assign(new Error(D), { code: "no-dleq" });
   const g = t.keyChain.getKeysets().filter((n) => n.unit === "sat" && n.hasHexId), u = [], w = {};
@@ -15,7 +15,7 @@ async function V(i) {
         if (r >= M) break;
         const b = Math.min(R, M - r), d = await i.seed.blinded(l, r, b);
         if (k += d.length, d.length) {
-          const { outputs: x, signatures: C } = await t.mint.restore({ outputs: d.map((a) => ({ amount: O.from(1), id: a.id, B_: a.B_ })) }), S = new Map(x.map((a, c) => [a.B_, C[c]]));
+          const { outputs: x, signatures: C } = await t.mint.restore({ outputs: d.map((a) => ({ amount: P.from(1), id: a.id, B_: a.B_ })) }), S = new Map(x.map((a, c) => [a.B_, C[c]]));
           for (const a of d) {
             const c = S.get(a.B_);
             if (!c) continue;
@@ -31,8 +31,8 @@ async function V(i) {
       }
       return s;
     }, L = i.highest?.(l) ?? {};
-    for (let e = 0; e < P; e++) {
-      const o = q(e), h = L[e] ?? 0, r = await T(o, j(e), (s) => Math.max(s === null ? o + y : s + 1 + K, h + 1));
+    for (let e = 0; e < j; e++) {
+      const o = O(e), h = L[e] ?? 0, r = await T(o, q(e), (s) => Math.max(s === null ? o + y : s + 1 + K, h + 1));
       r !== null && ((w[l] ??= {})[e] = r + 1);
     }
     if (await T(A, v, (e) => e === null ? A + y : e + 1 + y), m.length) {
@@ -51,5 +51,5 @@ export {
   y as EMPTY_LANE,
   D as NO_DLEQ,
   K as PAST_LAST,
-  V as restoreFromMint
+  U as restoreFromMint
 };
