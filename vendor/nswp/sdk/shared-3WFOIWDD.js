@@ -113,7 +113,7 @@ import {
   setOwnHostsOnly,
   showsItems,
   tellRefused
-} from "./shared-BYPVXFNG.js";
+} from "./shared-OGKPSGL2.js";
 import {
   askOwn,
   askWell,
@@ -6058,6 +6058,25 @@ function offerHeadset(title, enter, stay, opts = {}) {
     },
     failed
   };
+}
+
+// packages/sdk/src/carried.ts
+import { CARRIED_KEY, stayedWords } from "@nswp/core";
+var CARRIED_SAY_MS = 1500;
+function whatStayed(storage = globalThis.localStorage) {
+  try {
+    const kept2 = JSON.parse(storage?.getItem(CARRIED_KEY) ?? "null");
+    if (!kept2 || typeof kept2 !== "object" || kept2.told || !Array.isArray(kept2.left)) return null;
+    const words = stayedWords(kept2.left.filter((x) => typeof x === "string"));
+    storage?.setItem(CARRIED_KEY, JSON.stringify({ ...kept2, told: true }));
+    return words;
+  } catch {
+    return null;
+  }
+}
+function sayWhatStayed(controls, storage) {
+  const words = whatStayed(storage === void 0 ? globalThis.localStorage : storage);
+  if (words) setTimeout(() => controls.say(words), CARRIED_SAY_MS);
 }
 
 // packages/sdk/src/fresh.ts
@@ -17850,6 +17869,7 @@ async function addViewControls(controls, d) {
     offer = offerHeadset(title(), () => void enter(), answered, { back: true, waiting });
     d.onOffer?.(true);
   };
+  sayWhatStayed(controls);
   hostVrAside(controls, {
     presenting,
     end: async () => {

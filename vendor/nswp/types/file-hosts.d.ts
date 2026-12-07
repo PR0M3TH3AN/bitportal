@@ -1,8 +1,19 @@
 import type { NostrEvent } from "./event.js";
 /** The kind of a person's list of the file hosts they keep their files on (Blossom's user server list, NIP-B7). */
 export declare const FILE_HOST_LIST_KIND = 10063;
-/** The kit's own default file hosts: hosts BitBlocks runs, each serving files named by their hashes. */
+/**
+ * The kit's own default file hosts: hosts BitBlocks runs, each serving files named by their hashes. The Grove keeps
+ * them, under both its names while the move to bitportal.network goes on (the owner, 2026-12-05): the same files.
+ */
 export declare const FILE_HOSTS: readonly string[];
+/**
+ * File hosts that are one host under two names, each group the same files: the Grove while it moves to
+ * bitportal.network. A file missing under one name is missing under the other (one sends on to the other), so a file
+ * is asked at only the first of a group: by its own address where that is one of them, else by the first listed.
+ */
+export declare const SAME_FILES: readonly (readonly string[])[];
+/** These addresses in order, with each after the first of its `SAME_FILES` group left out, and none twice. */
+export declare function onceEachHost(urls: readonly string[], same?: readonly (readonly string[])[]): string[];
 /** The most file hosts taken from one person's list, and the longest a host's address may be. */
 export declare const FILE_HOST_LIMITS: {
     readonly list: 6;

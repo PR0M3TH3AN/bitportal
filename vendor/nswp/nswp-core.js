@@ -9,7 +9,7 @@ var SCHEMAS = {
   arrival: "nswp/arrival/0.3"
 };
 var WELL_KNOWN_PATH = "/.well-known/nswp.json";
-var KIT_VERSION = "0.137.0";
+var KIT_VERSION = "0.138.0";
 function parseKitVersion(v) {
   const m = typeof v === "string" ? /^(\d{1,4})\.(\d{1,4})\.(\d{1,4})$/.exec(v) : null;
   return m ? [Number(m[1]), Number(m[2]), Number(m[3])] : null;
@@ -9646,7 +9646,21 @@ function howHeld(item) {
 
 // packages/core/src/file-hosts.ts
 var FILE_HOST_LIST_KIND = 10063;
-var FILE_HOSTS = ["https://grove.bitblocks.network/items/"];
+var FILE_HOSTS = ["https://grove.bitblocks.network/items/", "https://grove.bitportal.network/items/"];
+var SAME_FILES = [["https://grove.bitblocks.network/items/", "https://grove.bitportal.network/items/"]];
+function onceEachHost(urls, same = SAME_FILES) {
+  const seen = /* @__PURE__ */ new Set();
+  const out = [];
+  for (const url of urls) {
+    const group = same.find((g) => g.some((host) => url.startsWith(host)));
+    if (group) {
+      if (seen.has(group)) continue;
+      seen.add(group);
+    }
+    if (!out.includes(url)) out.push(url);
+  }
+  return out;
+}
 var FILE_HOST_LIMITS = { list: 6, url: 200 };
 function cleanFileHost(input) {
   if (typeof input !== "string" || input.length > FILE_HOST_LIMITS.url) return null;
@@ -10064,14 +10078,16 @@ function cleanAsk(name, args) {
 // packages/core/src/item-box.ts
 var ITEM_BOX_CSP = "default-src 'none'; script-src 'unsafe-inline' blob:; worker-src blob:; frame-ancestors 'self'";
 function itemBoxCsp(client) {
-  if (typeof client !== "string") return ITEM_BOX_CSP;
-  let origin = "";
-  try {
-    const at = new URL(client);
-    if (at.protocol === "https:" && at.origin === client && /^https:\/\/[a-z0-9.-]+(:\d+)?$/.test(client)) origin = at.origin;
-  } catch {
+  const origins = [];
+  for (const one of typeof client === "string" ? [client] : Array.isArray(client) ? client : []) {
+    if (typeof one !== "string") continue;
+    try {
+      const at = new URL(one);
+      if (at.protocol === "https:" && at.origin === one && /^https:\/\/[a-z0-9.-]+(:\d+)?$/.test(one) && !origins.includes(at.origin)) origins.push(at.origin);
+    } catch {
+    }
   }
-  return origin ? `${ITEM_BOX_CSP} ${origin}` : ITEM_BOX_CSP;
+  return origins.length ? `${ITEM_BOX_CSP} ${origins.join(" ")}` : ITEM_BOX_CSP;
 }
 var WORKER_HEAD = `"use strict";
 const __on = Object.create(null);
@@ -10178,6 +10194,294 @@ var ITEM_BOX_HTML = `<!doctype html>
 })();
 <\/script>
 `;
+
+// packages/core/src/carry.ts
+var CARRY_LIMITS = {
+  /** Bytes of what is carried, before it is sealed. A box is about a third larger again, in an address. */
+  bytes: 65535,
+  /** The whole of a chain, from its first world. After it, the rest are passed and the chain goes back. */
+  chainMs: 2e4,
+  /** A one-time key older than this isn't used. */
+  keyMs: 12e4,
+  /** How long the old address looks for the visitor's own files before going on without saying so. */
+  filesMs: 1500,
+  /** The most worlds one chain goes through. */
+  chainWorlds: 16
+};
+var CARRY_LEAVES = {
+  keys: ["nswp:relays", "nswp:profiles", "nswp:owner-lists", "nswp:receipts:good", "nswp:carried", "nswp:carried-to"],
+  prefixes: ["nswp:relays:", "nswp:follows:"],
+  /** A bag as relays last gave it: one person's, asked for again. Never the bag not yet sent (`…:unsent`). */
+  patterns: ["^nswp:bag:[0-9a-f]{64}$"]
+};
+var CARRY_SAVES = "^nswp:(save|scores|achievements):|^nswp:bag:[0-9a-f]{64}:unsent$";
+var CARRIED_KEY = "nswp:carried";
+var CARRIED_TO_KEY = "nswp:carried-to";
+var CARRY_KEY_KEY = "nswp:carry-key";
+var CARRY_CSP = "default-src 'none'; script-src 'self'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'";
+var CARRY_HTML = `<!doctype html>
+<meta charset="utf-8">
+<meta name="referrer" content="no-referrer">
+<meta name="viewport" content="width=device-width">
+<title>On the way</title>
+<style>html,body{margin:0;background:#000;color-scheme:dark}</style>
+<script src="/carry/carry.js"><\/script>
+`;
+var CARRY_TAG = `<script src="/carry/carry.js"><\/script>`;
+function withCarryTag(html) {
+  if (html.includes(CARRY_TAG)) return html;
+  return html.replace(/<head(\s[^>]*)?>/i, (head) => `${head}
+${CARRY_TAG}`);
+}
+var ORIGIN = /^https:\/\/[a-z0-9.-]+(:\d+)?$/;
+var cleanOrigin2 = (x) => {
+  if (typeof x !== "string" || !ORIGIN.test(x)) return null;
+  try {
+    return new URL(x).origin === x ? x : null;
+  } catch {
+    return null;
+  }
+};
+function cleanMove(m) {
+  if (!m || typeof m !== "object") return null;
+  const o = m;
+  const to = cleanOrigin2(o.to);
+  const from = (Array.isArray(o.from) ? o.from : [o.from]).map(cleanOrigin2).filter((x) => !!x && x !== to);
+  return to && from.length ? { to, from: [...new Set(from)] } : null;
+}
+var NAME5 = /^[a-z0-9-]{1,40}$/;
+function carryScript(config) {
+  const move = cleanMove(config);
+  if (!move) throw new Error("carryScript: a move needs one https origin to go to and at least one to come from");
+  const chain2 = {};
+  for (const [name, at] of Object.entries(config.chain ?? {})) {
+    const origin = cleanOrigin2(at);
+    if (NAME5.test(name) && origin) chain2[name] = origin;
+  }
+  const home = (config.home ?? []).map(cleanOrigin2).filter((x) => !!x);
+  const c = { ...move, chain: chain2, home, limits: CARRY_LIMITS, leaves: CARRY_LEAVES, saves: CARRY_SAVES, carried: CARRIED_KEY, carriedTo: CARRIED_TO_KEY, keyKey: CARRY_KEY_KEY };
+  return `${carryJs()}(window, ${JSON.stringify(c)});
+`;
+}
+function stayedWords(left) {
+  const said2 = [];
+  if (left.includes("files")) said2.push("Your music and pictures from before aren't here yet: choose them again.");
+  const rest = ["settings", "saves", "own"].filter((x) => left.includes(x));
+  if (rest.length) {
+    const what = rest.map((x) => x === "own" ? "things kept for this world" : x);
+    said2.push(`Some of your ${what.length > 1 ? `${what.slice(0, -1).join(", ")} and ${what[what.length - 1]}` : what[0]} from before didn't fit to come here.`);
+  }
+  return said2.length ? said2.join(" ") : null;
+}
+function carryJs() {
+  return String.raw`"use strict";
+(function (w, C) {
+  var loc = w.location;
+  var here = loc.origin;
+  var atTop;
+  try { atTop = w.top === w.self; } catch (e) { atTop = false; }
+  // In a frame the browser keeps another store than this address's own at the top: nothing here to carry, or to write.
+  if (!atTop) return;
+  var store = function (which) { try { return w[which] || null; } catch (e) { return null; } };
+  var local = store("localStorage");
+  var session = store("sessionStorage");
+  var get = function (s, k) { try { return s ? s.getItem(k) : null; } catch (e) { return null; } };
+  var set = function (s, k, v) { try { if (s) s.setItem(k, v); return true; } catch (e) { return false; } };
+  var drop = function (s, k) { try { if (s) s.removeItem(k); } catch (e) {} };
+  var fromOld = C.from.indexOf(here) >= 0;
+  var atNew = here === C.to;
+  if (!fromOld && !atNew) return;
+  var onPage = loc.pathname === "/carry" || loc.pathname === "/carry/" || loc.pathname === "/carry/index.html";
+  var leave = function (url) { loc.replace(url); };
+  var replaceBar = function () { try { w.history.replaceState(null, "", loc.pathname); } catch (e) {} };
+  // A path on an address, and only that address: "/" for anything else.
+  var pathOn = function (origin, p) {
+    if (typeof p !== "string" || p.charAt(0) !== "/") return "/";
+    try { var u = new URL(p, origin + "/"); return u.origin === origin ? u.pathname + u.search + u.hash : "/"; } catch (e) { return "/"; }
+  };
+  var leaves = function (k) {
+    if (C.leaves.keys.indexOf(k) >= 0) return true;
+    for (var i = 0; i < C.leaves.prefixes.length; i++) if (k.indexOf(C.leaves.prefixes[i]) === 0) return true;
+    for (var j = 0; j < C.leaves.patterns.length; j++) if (new RegExp(C.leaves.patterns[j]).test(k)) return true;
+    return false;
+  };
+  var carryable = function () {
+    var out = [];
+    try {
+      for (var i = 0; local && i < local.length; i++) {
+        var k = local.key(i);
+        if (typeof k === "string" && !leaves(k)) out.push([k, local.getItem(k)]);
+      }
+    } catch (e) {}
+    return out.filter(function (x) { return typeof x[1] === "string"; });
+  };
+  var handedOver = function () { return get(local, C.carriedTo) === C.to; };
+  var markHandedOver = function () { set(local, C.carriedTo, C.to); };
+  var hash = function () { return new URLSearchParams(loc.hash.replace(/^#/, "")); };
+  var params = function (o) {
+    var p = new URLSearchParams();
+    for (var k in o) if (o[k] !== undefined && o[k] !== null && o[k] !== "") p.set(k, String(o[k]));
+    return p.toString();
+  };
+
+  // 1. The old address, a page of the world's: hand over once, then only send on.
+  if (!onPage) {
+    if (!fromOld) return;
+    var where = loc.pathname + loc.search + loc.hash;
+    if (handedOver() || !carryable().length) {
+      markHandedOver();
+      return leave(C.to + where);
+    }
+    return leave(C.to + "/carry/#" + params({ from: here, go: where }));
+  }
+
+  var p = hash();
+  var go = pathOn(C.to, p.get("go") || "/");
+  var now = Date.now();
+  var t = Number(p.get("t"));
+  if (!(t > now - 3600000 && t <= now)) t = now;
+  var names = (p.get("then") || "").split(",").filter(function (n) { return Object.prototype.hasOwnProperty.call(C.chain, n); }).slice(0, C.limits.chainWorlds);
+  var back = p.has("back") && C.home.length ? pathOn(C.home[0], p.get("back")) : null;
+  var on = { go: p.get("go") ? go : null, then: names.join(","), back: back, t: names.length || back ? t : null };
+  // Where a visitor goes once this world is done: the next world of a chain, the client a chain came from, or on here.
+  var next = function () {
+    if (names.length && now - t < C.limits.chainMs) {
+      var name = names[0];
+      return leave(C.chain[name] + "/carry/#" + params({ start: 1, then: names.slice(1).join(","), back: back, t: t }));
+    }
+    if (back !== null) return leave(C.home[0] + back);
+    leave(C.to + go);
+  };
+
+  var subtle = w.crypto && w.crypto.subtle;
+  var enc = new TextEncoder();
+  var b64 = function (bytes) {
+    var s = "";
+    for (var i = 0; i < bytes.length; i += 8192) s += String.fromCharCode.apply(null, Array.prototype.slice.call(bytes.subarray(i, i + 8192)));
+    return btoa(s).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+  };
+  var unb64 = function (s) {
+    var bin = atob(String(s).replace(/-/g, "+").replace(/_/g, "/"));
+    var out = new Uint8Array(bin.length);
+    for (var i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
+    return out;
+  };
+  var CURVE = { name: "ECDH", namedCurve: "P-256" };
+  // The one key both ends reach: from one's secret half and the other's public one, for this move only.
+  var sealKey = function (secret, pub, use) {
+    return subtle.importKey("raw", pub, CURVE, false, [])
+      .then(function (peer) { return subtle.deriveBits({ name: "ECDH", public: peer }, secret, 256); })
+      .then(function (bits) { return subtle.importKey("raw", bits, "HKDF", false, ["deriveKey"]); })
+      .then(function (base) { return subtle.deriveKey({ name: "HKDF", hash: "SHA-256", salt: enc.encode("nswp-carry-v1"), info: enc.encode(C.to) }, base, { name: "AES-GCM", length: 256 }, false, [use]); });
+  };
+  var failed = function () { next(); };
+
+  // 2. The new address, asked to start: a one-time key, and to the old address with its public half.
+  if (atNew && !p.has("box")) {
+    var from = p.has("start") ? C.from[0] : p.get("from");
+    if (C.from.indexOf(from) < 0 || !subtle) return next();
+    replaceBar();
+    var pair;
+    return subtle.generateKey(CURVE, true, ["deriveBits"])
+      .then(function (kp) { pair = kp; return Promise.all([subtle.exportKey("jwk", kp.privateKey), subtle.exportKey("raw", kp.publicKey)]); })
+      .then(function (both) {
+        if (!set(session, C.keyKey, JSON.stringify({ jwk: both[0], from: from, at: now }))) return next();
+        leave(from + "/carry/#" + params({ k: b64(new Uint8Array(both[1])), go: on.go, then: on.then, back: on.back, t: on.t }));
+      }, failed);
+  }
+
+  // 3. The old address, given a key: what it keeps, sealed to it, and to the new address.
+  if (fromOld) {
+    var k = p.get("k");
+    var ahead = { go: on.go, then: on.then, back: on.back, t: on.t };
+    // Nothing asked, or nothing to hand over: straight on to wherever the new address would have sent the visitor.
+    if (!k || !subtle) return next();
+    var items = handedOver() ? [] : carryable();
+    var lookFiles = function () {
+      return new Promise(function (done) {
+        var idb = w.indexedDB;
+        var timer = setTimeout(function () { done(false); }, C.limits.filesMs);
+        var answer = function (x) { clearTimeout(timer); done(x); };
+        if (!idb || items.length === 0) return answer(false);
+        var count = function () {
+          try {
+            var r = idb.open("nswp-panels");
+            r.onupgradeneeded = function () { try { r.transaction.abort(); } catch (e) {} };
+            r.onerror = function () { answer(false); };
+            r.onsuccess = function () {
+              var db = r.result;
+              try {
+                var c = db.transaction("files", "readonly").objectStore("files").count();
+                c.onsuccess = function () { db.close(); answer(c.result > 0); };
+                c.onerror = function () { db.close(); answer(false); };
+              } catch (e) { db.close(); answer(false); }
+            };
+          } catch (e) { answer(false); }
+        };
+        if (typeof idb.databases === "function") {
+          idb.databases().then(function (list) {
+            if (list.some(function (d) { return d && d.name === "nswp-panels"; })) count();
+            else answer(false);
+          }, count);
+        } else count();
+      });
+    };
+    return lookFiles().then(function (files) {
+      markHandedOver();
+      if (!items.length && !files) return next();
+      // Settings first, then saves, then the world's own keys; the smallest first in each; as many as fit.
+      var saves = new RegExp(C.saves);
+      var rank = function (x) { return x[0].indexOf("nswp:") !== 0 ? 2 : saves.test(x[0]) ? 1 : 0; };
+      var size = function (x) { return enc.encode(JSON.stringify(x)).length + 1; };
+      items.sort(function (a, b) { return rank(a) - rank(b) || size(a) - size(b); });
+      var left = files ? ["files"] : [];
+      var kept = [];
+      var used = 256;
+      items.forEach(function (x) {
+        var n = size(x);
+        if (used + n <= C.limits.bytes) { kept.push(x); used += n; }
+        else { var g = ["settings", "saves", "own"][rank(x)]; if (left.indexOf(g) < 0) left.push(g); }
+      });
+      var body = enc.encode(JSON.stringify({ v: 1, from: here, items: kept, left: left }));
+      var mine, iv = w.crypto.getRandomValues(new Uint8Array(12));
+      return subtle.generateKey(CURVE, true, ["deriveBits"])
+        .then(function (kp) { mine = kp; return sealKey(kp.privateKey, unb64(k), "encrypt"); })
+        .then(function (key) { return Promise.all([subtle.exportKey("raw", mine.publicKey), subtle.encrypt({ name: "AES-GCM", iv: iv, additionalData: enc.encode(here + " " + C.to) }, key, body)]); })
+        .then(function (both) {
+          var pub = new Uint8Array(both[0]), sealed = new Uint8Array(both[1]);
+          var box = new Uint8Array(pub.length + iv.length + sealed.length);
+          box.set(pub, 0); box.set(iv, pub.length); box.set(sealed, pub.length + iv.length);
+          leave(C.to + "/carry/#" + params(Object.assign({ box: b64(box) }, ahead)));
+        });
+    }).then(null, failed);
+  }
+
+  // 4. The new address, given a box: opened with the key it kept, written only where nothing is kept, and on.
+  replaceBar();
+  var kept = null;
+  try { kept = JSON.parse(get(session, C.keyKey) || "null"); } catch (e) {}
+  drop(session, C.keyKey);
+  if (!kept || !kept.jwk || C.from.indexOf(kept.from) < 0 || !(now - kept.at < C.limits.keyMs) || !subtle) return next();
+  var raw;
+  try { raw = unb64(p.get("box")); } catch (e) { return next(); }
+  if (raw.length < 65 + 12 + 16 || raw.length > C.limits.bytes * 2) return next();
+  return subtle.importKey("jwk", kept.jwk, CURVE, false, ["deriveBits"])
+    .then(function (secret) { return sealKey(secret, raw.subarray(0, 65), "decrypt"); })
+    .then(function (key) { return subtle.decrypt({ name: "AES-GCM", iv: raw.subarray(65, 77), additionalData: enc.encode(kept.from + " " + C.to) }, key, raw.subarray(77)); })
+    .then(function (plain) {
+      var got = JSON.parse(new TextDecoder().decode(plain));
+      if (!got || got.v !== 1 || got.from !== kept.from || !Array.isArray(got.items)) return next();
+      got.items.forEach(function (x) {
+        if (!Array.isArray(x) || typeof x[0] !== "string" || typeof x[1] !== "string" || leaves(x[0])) return;
+        if (get(local, x[0]) === null) set(local, x[0], x[1]);
+      });
+      var left = (Array.isArray(got.left) ? got.left : []).filter(function (g) { return ["files", "settings", "saves", "own"].indexOf(g) >= 0; });
+      set(local, C.carried, JSON.stringify({ from: kept.from, at: now, left: left }));
+      next();
+    })
+    .then(null, failed);
+})`;
+}
 
 // packages/core/src/stamp.ts
 var MARK3 = /<meta name="nswp-built" content="[^"]*">\n?/i;
@@ -11574,6 +11878,15 @@ export {
   CANCELLED_ROUTE,
   CANCELLED_SPLIT_CODE,
   CAPABILITIES,
+  CARRIED_KEY,
+  CARRIED_TO_KEY,
+  CARRY_CSP,
+  CARRY_HTML,
+  CARRY_KEY_KEY,
+  CARRY_LEAVES,
+  CARRY_LIMITS,
+  CARRY_SAVES,
+  CARRY_TAG,
   CATEGORIES,
   CHAT_LIMITS,
   CHOOSE_KEYS,
@@ -11732,6 +12045,7 @@ export {
   ROOM_SIGNAL_KIND,
   ROOM_TEMPLATES,
   ROUNDS_LIMITS,
+  SAME_FILES,
   SAVE_KIND,
   SAVE_LIMITS,
   SAVE_SLOT,
@@ -11817,6 +12131,7 @@ export {
   canBeWorn,
   cancelledAnswer,
   cancelledMark,
+  carryScript,
   categoryWords,
   changeBag,
   changeFollows,
@@ -11856,6 +12171,7 @@ export {
   cleanMenuWorld,
   cleanMessage,
   cleanMore,
+  cleanMove,
   cleanName,
   cleanOrigin,
   cleanPicture,
@@ -11996,6 +12312,7 @@ export {
   offeredItem,
   onFileHost,
   onLocalHost,
+  onceEachHost,
   openBridgeSignal,
   openSave,
   openSignal,
@@ -12104,6 +12421,7 @@ export {
   spawnOffset,
   splitPrice,
   stampPage,
+  stayedWords,
   stockIssue,
   stocks,
   stripArrivalParam,
@@ -12127,6 +12445,7 @@ export {
   verifyWorldGrant,
   wayWithoutDestination,
   wellKnownUrl,
+  withCarryTag,
   withoutRequired,
   worldCoordinate,
   worldDownload,
