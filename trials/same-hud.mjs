@@ -17,7 +17,7 @@ import { servedFrom } from "./served.mjs";
 const NSWP = process.env.NSWP ?? `${process.env.HOME}/Documents/GitHub/Nostr-Spatial-Web-Protocol--NSWP-`;
 const pw = await import(`${NSWP}/node_modules/playwright-core/index.mjs`);
 
-const PORTAL = "https://portal.bitblocks.network";
+const PORTAL = "https://bitportal.network";
 const DIST = join(dirname(fileURLToPath(import.meta.url)), "..", "dist");
 // The worlds, from the kit's own builds: the two compared, and the two the Grove's doors lead to (the Airlock asks
 // a world for its manifest before it lets anyone through).
