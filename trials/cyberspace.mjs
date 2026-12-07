@@ -172,13 +172,16 @@ try {
   const joinAt = barWords?.findIndex((w) => /Join/.test(w)) ?? -1;
   check("in Cyberspace the bar's first key is Home, before Join", homeAt === 0 && (joinAt === -1 || joinAt > homeAt), barWords);
   // With nothing typed the search hall is empty (the owner, 2026-12-04: "can we have the search hall be empty until the
-  // user searches for something?"): no doors, its end arch at its mouth, and the panel saying what the hall is for.
+  // user searches for something?"): no doors, its end arch at its mouth under "Search above", and the panel saying what
+  // the hall is for, or, while the operators' block list is still unread (as it stays here), that strangers' worlds wait
+  // for it.
+  const SAYS_EMPTY = ["Search, and what is found stands along this hall.", "Strangers' worlds come once the block list is read."];
   const browsing = await until(async () => { const c = await cyber(); return c?.searched > 0 && c.halls?.search ? c : null; }, 20000);
   const emptyHall = browsing && { found: browsing.found, hall: browsing.halls.search, says: browsing.panelSays, arch: browsing.searchEnd, pool: browsing.pool };
   seen["with nothing typed"] = emptyHall;
   check(
     "with nothing typed, the search hall is empty: no doors, its end arch at its mouth (within 6 m of the box), and the panel says what it is for",
-    !!emptyHall && emptyHall.found === 0 && emptyHall.hall.doors === 0 && emptyHall.hall.gates === 0 && !!emptyHall.arch && emptyHall.arch[1] < 600 && Math.hypot(emptyHall.arch[0], emptyHall.arch[1] - 600) < 6 && emptyHall.says === "Search, and what is found stands along this hall.",
+    !!emptyHall && emptyHall.found === 0 && emptyHall.hall.doors === 0 && emptyHall.hall.gates === 0 && !!emptyHall.arch && emptyHall.arch[1] < 600 && Math.hypot(emptyHall.arch[0], emptyHall.arch[1] - 600) < 6 && SAYS_EMPTY.includes(emptyHall.says) && emptyHall.hall.says === "Search above",
     emptyHall,
   );
   // This copy shows only the worlds its operator lists (src/shared/instance.ts): what is searched is those.
@@ -218,7 +221,15 @@ try {
   const shownNow = (await cyber())?.shown ?? own;
   check("a stranger's world whose site doesn't vouch for it is never shown", !!searched && !shownNow.some((t) => STRANGER_GARDENS.includes(t)), { shown: shownNow, found: searched?.found });
   // The search's doors stand along the hall, and its arch has gone back past them; clearing empties it, the arch up close.
-  const afterSearch = await cyber();
+  // "garden" finds only strangers' worlds here, rightly not shown: the hall's doors are tried with "grove", one of ours,
+  // and waited for, since doors arrive and settle (kit 0.135.0).
+  await turnTo("cyberspace-panel");
+  await press("cyberspace-box");
+  await page.waitForTimeout(300);
+  await page.keyboard.press("Control+A");
+  await page.keyboard.type("grove");
+  await page.keyboard.press("Enter");
+  const afterSearch = await until(async () => { const c = await cyber(); return c?.query === "grove" && c.halls?.search?.settled && c.halls.search.gates > 0 ? c : null; }, 20000);
   seen["the hall, searched"] = { doors: afterSearch?.halls?.search?.doors, gates: afterSearch?.halls?.search?.gates, arch: afterSearch?.searchEnd };
   check("a search stands its doors along the hall, and the end arch stands back past them", (afterSearch?.halls?.search?.gates ?? 0) > 0 && !!afterSearch?.searchEnd && !!emptyHall?.arch && afterSearch.searchEnd[1] < emptyHall.arch[1] - 2, seen["the hall, searched"]);
   await turnTo("cyberspace-panel");
@@ -227,9 +238,9 @@ try {
   await page.keyboard.press("Control+A");
   await page.keyboard.press("Backspace");
   await page.keyboard.press("Enter");
-  const cleared = await until(async () => { const c = await cyber(); return c?.query === "" && c.halls?.search?.doors === 0 ? c : null; }, 8000);
+  const cleared = await until(async () => { const c = await cyber(); return c?.query === "" && c.halls?.search?.doors === 0 && c.halls.search.settled ? c : null; }, 15000);
   seen["the hall, cleared"] = cleared && { doors: cleared.halls.search.doors, arch: cleared.searchEnd, says: cleared.panelSays };
-  check("clearing the search empties the hall again, its arch back up close, and the panel says what it is for", !!cleared && cleared.halls.search.gates === 0 && !!cleared.searchEnd && Math.abs(cleared.searchEnd[1] - emptyHall.arch[1]) < 0.01 && cleared.panelSays === "Search, and what is found stands along this hall.", seen["the hall, cleared"]);
+  check("clearing the search empties the hall again, its arch back up close, and the panel says what it is for", !!cleared && cleared.halls.search.gates === 0 && !!cleared.searchEnd && Math.abs(cleared.searchEnd[1] - emptyHall.arch[1]) < 0.01 && SAYS_EMPTY.includes(cleared.panelSays), seen["the hall, cleared"]);
 
   // ---- What the place is called, and what it says: "Cyberspace", once.
   const title = await ev(() => window.__bitportalTest.controls?.view?.().title ?? null);
@@ -282,11 +293,12 @@ try {
     await page.mouse.up();
   }
   const savedSaid = await until(async () => { const w = await ev(() => window.__bitportalTest.state.said ?? ""); return /^Saved /.test(w) ? w : null; }, 6000);
-  check("Save, from a door here, says where it is kept: on their wall in the room", !!savedSaid && savedSaid.includes("kept on your wall in your room") && !savedSaid.includes("opposite"), { firstDoor, saveBox: !!saveBox, savedSaid });
+  // Since the Room is home (docs/plans/the-room-is-home.md), a saved door stands in one of its frames.
+  check("Save, from a door here, says where it is kept: in a frame in their room", !!savedSaid && savedSaid.includes("It's in a frame in your room") && !savedSaid.includes("opposite"), { firstDoor, saveBox: !!saveBox, savedSaid });
   // Said once, as the line at the foot, each part a sentence; no card in front of the visitor as well.
   const line = await until(async () => { const t = await page.evaluate(() => { const h = document.querySelector(".shell-menu nswp-hud"); return (h?.shadowRoot ?? h)?.textContent ?? ""; }); return t.includes(`Saved ${firstDoor}.`) ? t : null; }, 4000);
   const card = await ev(() => window.__bitportalTest.state.card ?? "");
-  check("Save's words are said once, as the line: \"Saved <place>. It's kept on your wall in your room\"", !!line && line.includes(`Saved ${firstDoor}. It's kept on your wall in your room`) && !/^Saved /.test(card), { line: line ? line.slice(line.indexOf("Saved"), line.indexOf("Saved") + 80) : null, card });
+  check("Save's words are said once, as the line: \"Saved <place>. It's in a frame in your room\"", !!line && line.includes(`Saved ${firstDoor}. It's in a frame in your room`) && !/^Saved /.test(card), { line: line ? line.slice(line.indexOf("Saved"), line.indexOf("Saved") + 80) : null, card });
 
   // ---- Saved Doors after that: the place saved first, under "Your saved places", in their wall's order.
   const keptNow = await until(async () => { const c = await cyber(); return c?.saved?.[0] === firstDoor ? c : null; }, 8000);
@@ -357,7 +369,9 @@ try {
   const first = await circuit();
   const second = await circuit();
   seen["costs at a desk"] = { atSpawn, first, second };
-  check("each hall, walked to its end, ends in the kit's lit arch: That's all for now", ["search", "feed", "saved"].every((a) => first.walked[a].ended?.says === "That's all for now"), first.walked);
+  // An empty hall's arch says how to fill it: the search hall with nothing searched, Saved Doors with nothing saved.
+  const endsIn = (a) => (first.walked[a].ended?.gates ?? 0) > 0 ? "That's all for now" : a === "search" ? "Search above" : a === "saved" ? "Save a door and it goes here" : "That's all for now";
+  check("each hall, walked to its end, ends in the kit's lit arch: That's all for now, or, empty, how to fill it", ["search", "feed", "saved"].every((a) => first.walked[a].ended?.says === endsIn(a)), first.walked);
   check("twice round every hall and back, the second costs what the first did: nothing is kept that should go", second.back.geometries <= first.back.geometries + 4 && second.back.textures <= first.back.textures + 4, { first: first.back, second: second.back });
 
   // ---- Back to the room, by the way back: a real press.
@@ -425,7 +439,7 @@ try {
     seen["phone: share of the view the panel covers"] = { arriving, stepped, where };
     check("phone: the panel is beside the view, never filling it: under a third of it on arriving and after a first step", arriving !== null && stepped !== null && arriving < 0.34 && stepped < 0.34, { arriving, stepped, where });
     const halls = (await phone.cyber())?.halls;
-    check("phone: each hall stands at most 16 doorways, as the kit allows a phone", !!halls && ["search", "feed", "saved"].every((a) => halls[a] && halls[a].gates > 0 && halls[a].gates <= 16 && halls[a].pictures <= 4), halls);
+    check("phone: each hall stands at most 16 doorways, as the kit allows a phone", !!halls && halls.feed?.gates > 0 && ["search", "feed", "saved"].every((a) => halls[a] && halls[a].gates <= 16 && halls[a].pictures <= 4), halls);
     check("phone: no page errors", phone.errs.length === 0, phone.errs);
     await phone.c.close();
   }
@@ -466,7 +480,7 @@ try {
     const halls = (await vr.wait(async () => { const h = (await vr.cyber())?.halls; return fits(h) ? h : null; }, 20000)) ?? (await vr.cyber())?.halls;
     seen["headset: halls"] = halls;
     check("headset: in Cyberspace, a real press on Enter VR starts a session in the made-up headset", !!inside && !!pressed && !!presenting, { inside: !!inside, pressed, presenting });
-    check("headset: each hall stands at most 16 doorways and shows at most four pictures", !!halls && ["search", "feed", "saved"].every((a) => halls[a] && halls[a].gates > 0 && halls[a].gates <= 16 && halls[a].pictures <= 4), halls);
+    check("headset: each hall stands at most 16 doorways and shows at most four pictures", !!halls && halls.feed?.gates > 0 && ["search", "feed", "saved"].every((a) => halls[a] && halls[a].gates <= 16 && halls[a].pictures <= 4), halls);
     check("headset: no page errors", vr.errs.length === 0, vr.errs);
     await vr.c.close();
   }
