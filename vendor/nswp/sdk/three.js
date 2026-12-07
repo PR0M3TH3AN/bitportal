@@ -110,6 +110,7 @@ import {
   paintHealth,
   panoramaTexture,
   partOnView,
+  pictureAverage,
   portalPictureShown,
   readPad,
   readProfile,
@@ -139,7 +140,7 @@ import {
   worldSaves,
   worldSigner,
   youCard
-} from "./shared-FWDY2PTX.js";
+} from "./shared-L2CP22LO.js";
 import {
   DOCENT_LIMITS,
   HELD_CLOSED,
@@ -248,7 +249,7 @@ import {
   setShowsItems,
   showsBought,
   showsItems
-} from "./shared-6FLIFJF6.js";
+} from "./shared-BYPVXFNG.js";
 import {
   askOwn,
   askWell,
@@ -259,7 +260,7 @@ import {
   relayBackup,
   relaysWell,
   sendWell
-} from "./shared-FWDTZDOX.js";
+} from "./shared-BLLATBJB.js";
 import "./shared-W7K55XR5.js";
 import "./shared-BH2M6AY3.js";
 import {
@@ -483,6 +484,7 @@ export {
   paintHealth,
   panoramaTexture,
   partOnView,
+  pictureAverage,
   portalPictureShown,
   prefersFullscreen,
   publishBacked,

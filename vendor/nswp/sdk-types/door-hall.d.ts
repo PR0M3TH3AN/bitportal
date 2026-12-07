@@ -143,6 +143,13 @@ export interface DoorHallOptions {
      * cheapest form of the same window). Left out, `HALL_WATER_MOST` for how the visitor plays.
      */
     waterMost?: number;
+    /**
+     * The light each door gives off (the glow round its arch and the pool in front of it): `"picture"`, the default, its
+     * own picture's colour, lifted (`doorGlowOf`), from its soft picture as it comes, eased in over `DOOR_GLOW_FADE_S`
+     * (at once under reduced motion); a door with no picture, or before it comes, in the hall's colour. `"accent"`: every
+     * door in the hall's colour. The frames, the signs and the tiles are the hall's colour either way.
+     */
+    glow?: "picture" | "accent";
 }
 /**
  * How many of the nearest doorways have moving water, for how the visitor plays: the rest are still. Every doorway
@@ -229,6 +236,8 @@ export interface DoorHall {
             to: number;
         };
         settled: boolean;
+        /** The hall's own clock, in seconds: what its arriving is timed by, whatever the page's frame rate. For trials. */
+        time: number;
     };
     /** Take it all away. */
     dispose(): void;
