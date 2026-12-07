@@ -134,7 +134,7 @@ describe("the menu is on, and the switch is kept the other way round for a trial
   it("is set when the site is built, on unless the build is told otherwise, and by nothing a page can read", async () => {
     const build = await read("scripts/build.mjs");
     expect(build).toContain('const shellMenu = process.env.BITPORTAL_SHELL_MENU !== "0";');
-    expect(build).toContain("define: { SHELL_MENU: JSON.stringify(shellMenu) },");
+    expect(build).toContain("define: { SHELL_MENU: JSON.stringify(shellMenu), MOVED_TO: JSON.stringify(movedTo) },");
     // The menu's own file is built only for a build that has it on.
     expect(build).toContain('...(shellMenu ? { "shell/menu": join(root, "src/shell/menu.ts") } : {}),');
     expect(build.split('join(root, "src/shell/menu.ts")').length - 1).toBe(1);

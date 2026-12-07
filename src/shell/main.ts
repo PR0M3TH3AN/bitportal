@@ -30,6 +30,7 @@ import type { ShellMenu } from "./menu.js";
 // (scripts/build.mjs chooses): so an ordinary build's first file loads nothing for a menu it hasn't got.
 import { shellSettings } from "shell-first-settings";
 import { createPanel, isPanelMode, readMenuPlace, type Panel, type PanelMode } from "./panel.js";
+import { handOver } from "../shared/moved.js";
 
 const view = document.getElementById("view") as HTMLIFrameElement;
 /** Where this tab keeps the place that is in the frame. */
@@ -499,6 +500,9 @@ const fillAtFirstPress = (): void => {
 };
 /** Where to begin: where this page was asked to open, else where they were, else the room. */
 const begin = async (): Promise<string> => {
+  // At BitPortal's old address after the move's switch: handed over, or sent on, to the new (shared/moved.ts), and
+  // nothing is shown here meanwhile.
+  if (handOver()) return new Promise<string>(() => {});
   const said = new URLSearchParams(location.hash.replace(/^#/, ""));
   const asked = said.get("to");
   if (said.get("fill") === "1") fillAtFirstPress();

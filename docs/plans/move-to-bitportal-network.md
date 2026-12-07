@@ -137,6 +137,13 @@ address, empty, before the hand-over is built.
    - the kit's per-world carry.
    - A trial with a visitor who has saved doors, settings, a look and a guest at the old address arrives at the new one
      with all of it, at a desk, on a phone and in the made-up headset.
+   - *BitPortal's part built (2026-12-07), against BitLogin's beta (its PR 105: `carryReady`, `carrySeal`, `carryOpen`):
+     `src/carry/` at both addresses, `src/shared/moved.ts` (`handOver()`, first thing in the room, the Airlock, the
+     shell, the lobby and the front page), and `trials/carry.mjs`, 19 of 19 at a desk and on an upright phone, with a
+     stand-in of BitLogin's signer. BitPortal's own things are sealed with the browser's own crypto (ECDH P-256 and
+     AES-GCM, gzipped), since they can be larger than NIP-44 takes. Off until the switch: the build's
+     `BITPORTAL_MOVED_TO`, empty unless set. At the switch, a one-line PR makes `https://bitportal.network` the
+     default, so no deploy depends on what its shell was told.*
 3. **The switch**, all at once, by the orchestrator: the new names stop sending on to the old (they serve the build),
    and the old addresses start handing over. Either alone would be wrong: the new without the old's hand-over lands
    visitors empty, and the old's hand-over without the new serving would send them round in a circle.

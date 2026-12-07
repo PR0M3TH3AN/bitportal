@@ -63,6 +63,7 @@ import { accessFor, accessQueries, denyRead, keepAccess, keptItemsRefused, listR
 import { loadSaved } from "../shared/saved.js";
 import { kitNote } from "../shared/kit.js";
 import { blockedToCarry, blocksToAsk, loadBlockedEverywhere, loadPendingBlocks, roomBlocks, storeBlockedEverywhere, storePendingBlocks, withBlockedEverywhere } from "../shared/blocked.js";
+import { handOver } from "../shared/moved.js";
 
 /** The last world this Airlock sent the visitor to, as a host: where a block they report was most likely made. */
 const LAST_WORLD = "bitportal:last-world";
@@ -372,6 +373,8 @@ function carriedSettings(said: TravelSettings | undefined): { settings?: TravelS
 async function render(): Promise<void> {
   // Opened as a page of its own at a desk, it is opened again inside the page that keeps the screen filled from
   // world to world (shared/shell.ts): the same address, and everything below happens there instead.
+  // At BitPortal's old address after the move's switch: handed over, or sent on, to the new (shared/moved.ts).
+  if (handOver()) return;
   if (enterShell()) return;
   helloShell({ saidByKit: true });
   // Inside the page that keeps the screen, a link to a page that won't be framed (the front page, the lobby, the

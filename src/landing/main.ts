@@ -15,6 +15,7 @@ import { detectTier } from "../shared/device.js";
 // up, from ./later.ts. On a phone that is most of the page's weight.
 import { SHELL_PATH, shellWanted } from "../shared/shell-way.js";
 import { oldLinkTarget } from "./forward.js";
+import { handOver } from "../shared/moved.js";
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
 
@@ -23,7 +24,10 @@ export const ENTER_CYBERSPACE = `${SHELL_PATH}#to=${encodeURIComponent("/walk/cy
 
 // A link someone kept to the lobby, when it was here: the same thing, where it is now.
 const onward = oldLinkTarget(location.search, location.hash);
-if (onward) location.replace(onward);
+// At BitPortal's old address after the move's switch: handed over, or sent on, to the new (shared/moved.ts).
+if (handOver()) {
+  /* going */
+} else if (onward) location.replace(onward);
 else start();
 
 function start(): void {

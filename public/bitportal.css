@@ -625,3 +625,8 @@ body.landing .hero-loop.on { opacity: 1; }
 .doc th, .doc td { padding: 9px 10px; text-align: left; vertical-align: top; border-bottom: 1px solid var(--bitportal-line); }
 .doc th { font-weight: 700; color: var(--bitportal-ink); }
 .start-source { margin-top: 48px; color: var(--bitportal-muted); }
+
+/* ---------- the move's hand-over (src/carry/) ---------- */
+.carry { padding-block: clamp(80px, 18vh, 200px); }
+.carry .small { margin-top: 12px; color: var(--bitportal-muted); }
+.carry-signer { position: absolute; width: 1px; height: 1px; left: -9999px; top: 0; border: 0; opacity: 0; pointer-events: none; }

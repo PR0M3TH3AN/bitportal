@@ -81,6 +81,7 @@ import { FURTHER_PAGES, furtherFilter, furtherPage, loadPool, POOL_FILTER, POOL_
 import type { Cyberspace } from "./cyberspace.js";
 import { VERSION } from "../shared/version.js";
 import type { FeedRequest, FeedResponse } from "../lobby/feed-worker.js";
+import { handOver } from "../shared/moved.js";
 
 /**
  * Where a door stands: in one of the Room's shortcut frames (`shortcuts`: one of the visitor's own saved doors), or
@@ -410,6 +411,8 @@ function fillAtPressWhenAsked(): void {
 async function start(): Promise<void> {
   // Opened as a page of its own at a desk, the room is opened again inside the page that keeps the screen filled
   // from world to world (shared/shell.ts): the same address, and nothing more is done here.
+  // At BitPortal's old address after the move's switch: handed over, or sent on, to the new (shared/moved.ts).
+  if (handOver()) return;
   if (enterShell()) return;
   // Inside the page that keeps the screen, a link to a page that won't be framed opens in the whole page.
   linksLeaveWhole();
