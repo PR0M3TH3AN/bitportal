@@ -43,9 +43,14 @@ function cyberspacePage(room) {
 //   npm run build                             the site, with the menu
 //   BITPORTAL_SHELL_MENU=0 npm run build      a trial's comparison without it: never deployed
 const shellMenu = process.env.BITPORTAL_SHELL_MENU !== "0";
+// Where BitPortal has moved to (docs/plans/move-to-bitportal-network.md): empty until the switch, when the old address
+// starts handing visitors over (src/shared/moved.ts). Set here by whoever builds, never by a visitor or a page; a trial
+// sets it to try the hand-over before the switch.
+const movedTo = process.env.BITPORTAL_MOVED_TO ?? "";
+if (movedTo && !/^https:\/\/[a-z0-9.-]+$/.test(movedTo)) throw new Error("BITPORTAL_MOVED_TO must be an https origin, such as https://bitportal.network");
 
 const built = await build({
-  define: { SHELL_MENU: JSON.stringify(shellMenu) },
+  define: { SHELL_MENU: JSON.stringify(shellMenu), MOVED_TO: JSON.stringify(movedTo) },
   entryPoints: {
     lobby: join(root, "src/lobby/main.ts"),
     landing: join(root, "src/landing/main.ts"),
@@ -55,6 +60,8 @@ const built = await build({
     "account/main": join(root, "src/account/main.ts"),
     "publish/main": join(root, "src/publish/main.ts"),
     "shell/main": join(root, "src/shell/main.ts"),
+    // The move's hand-over, at both addresses (src/carry/main.ts).
+    "carry/main": join(root, "src/carry/main.ts"),
     // The visitor's menu, for the page that keeps the screen (src/shell/menu.ts): a file of its own, which that page
     // loads by its address after the frame is on its way. Only where the switch is on.
     ...(shellMenu ? { "shell/menu": join(root, "src/shell/menu.ts") } : {}),
@@ -131,6 +138,8 @@ cpSync(join(root, "vendor/nswp/docent"), join(out, "docent/kit"), { recursive: t
 // The front page is the way in, and only that (landing-01, the owner's "keeping users on the landing is not
 // necessary"). The lobby has a page of its own: every door as a list, search, lists, Settings, announcing a world.
 cpSync(join(root, "src/landing/index.html"), join(out, "index.html"));
+mkdirSync(join(out, "carry"), { recursive: true });
+cpSync(join(root, "src/carry/index.html"), join(out, "carry/index.html"));
 mkdirSync(join(out, "doors"), { recursive: true });
 cpSync(join(root, "src/lobby/index.html"), join(out, "doors/index.html"));
 // How to make a world (landing-02): the kit's own docs/start.md, vendored, shown as a page for a person and served as

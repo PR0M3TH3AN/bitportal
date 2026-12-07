@@ -37,6 +37,7 @@ import { POOL_MOST } from "../shared/cyberspace.js";
 import { askVouch, cachedVerification, STRANGER_CHECKS_PAGE, STRANGER_CHECKS_VISIT, untilNoneAsked, verifyWorld, vouchedNow, type VerificationResult } from "../shared/verify.js";
 import { VERSION } from "../shared/version.js";
 import type { FeedRequest, FeedResponse } from "./feed-worker.js";
+import { handOver } from "../shared/moved.js";
 
 declare global {
   interface Window {
@@ -1284,6 +1285,8 @@ async function startHero(): Promise<void> {
 }
 
 async function start(): Promise<void> {
+  // At BitPortal's old address after the move's switch: handed over, or sent on, to the new (shared/moved.ts).
+  if (handOver()) return;
   // Someone arriving is told once that this is an early prototype (shared/notice.ts).
   prototypeNotice({ large: device.tier === "standalone" });
   $("open-settings").addEventListener("click", openSettings);
