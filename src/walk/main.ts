@@ -78,7 +78,7 @@ import { accessFor, accessQueries, denyRead, denyUnread, itemsRefused, keepAcces
 const LISTS_REFRESH_S = 300;
 const LISTS_UNREAD_WORDS = "This copy's block list couldn't be read from any relay, so worlds from people you don't follow aren't shown. The starter set and your saved doors are here as always.";
 import { loadTastes } from "../shared/tastes.js";
-import { FURTHER_PAGES, furtherFilter, furtherPage, loadPool, POOL_FILTER, POOL_MOST, poolFull, poolStale, search as searchWorlds, storePool, tidyPool } from "../shared/cyberspace.js";
+import { FURTHER_PAGES, furtherFilter, furtherPage, loadPool, POOL_FILTER, POOL_MOST, POOL_RETRY_MS, poolAnswered, poolFull, poolStale, search as searchWorlds, storePool, tidyPool } from "../shared/cyberspace.js";
 import type { Cyberspace } from "./cyberspace.js";
 import { VERSION } from "../shared/version.js";
 import type { FeedRequest, FeedResponse } from "../lobby/feed-worker.js";
@@ -2436,16 +2436,27 @@ async function start(): Promise<void> {
   let cyberPool: NostrEvent[] = [];
   let cyberPoolAt = 0;
   let asking: Promise<void> | null = null;
+  /** The pool's question asked again after one that wasn't answered (`POOL_RETRY_MS`), and how many times so far. */
+  let poolRetry: ReturnType<typeof setTimeout> | undefined;
+  let poolTries = 0;
   /**
    * The pool's one broad question, when what is kept is older than an hour: the same whatever they search. `now`: asked
    * however fresh what is kept, for the Feed's Refresh, pressed by the visitor.
    */
   const askPool = (now = false): Promise<void> => {
     if (asking || (!now && !poolStale({ at: cyberPoolAt }, Date.now()))) return asking ?? Promise.resolve();
+    clearTimeout(poolRetry);
     asking = queryRelays(settings.relays, { ...POOL_FILTER, kinds: [...POOL_FILTER.kinds] }, 6000)
       .then(async (res) => {
+        // Fresh for the hour only if it was answered. What came back is kept either way, under the older time, so a
+        // question let run out (a busy phone that asked late) is asked again soon, and on the next visit.
+        const answered = poolAnswered(res);
         cyberPool = tidyPool([...res.events, ...cyberPool]);
-        cyberPoolAt = Date.now();
+        if (answered) {
+          cyberPoolAt = Date.now();
+          poolTries = 0;
+        } else if (poolTries < POOL_RETRY_MS.length) poolRetry = setTimeout(() => void askPool(true), POOL_RETRY_MS[poolTries++]);
+        state.poolAnswered = answered;
         poolCatalog = null;
         await storePool({ at: cyberPoolAt, events: cyberPool });
         const inCyber = cyber as Cyberspace | null;

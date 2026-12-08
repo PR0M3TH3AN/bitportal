@@ -71,6 +71,17 @@ export function tidyPool(events: readonly unknown[], most: number = POOL_MOST): 
 /** Whether the pool is to be asked for again. */
 export const poolStale = (pool: Pick<Pool, "at">, now: number): boolean => !pool.at || now - pool.at > POOL_FRESH_MS || now < pool.at;
 
+/**
+ * Whether the pool's question was answered: some relay said it had sent everything (`eose`) and worlds came back. Only
+ * then is the pool fresh for the hour (`POOL_FRESH_MS`). A question every relay let run out (a busy phone that asked
+ * late and was given up on), or one that came back with nothing, is asked again: after `POOL_RETRY_MS` in this visit,
+ * and on the next visit, since what is kept keeps its older time.
+ */
+export const poolAnswered = (got: { events: readonly unknown[]; relays: Readonly<Record<string, string>> }): boolean => got.events.length > 0 && Object.values(got.relays).some((said) => said === "eose");
+
+/** After a question that wasn't answered, asked again this long after, in turn; then not again until the next visit. */
+export const POOL_RETRY_MS: readonly number[] = [10_000, 30_000, 90_000];
+
 // ---------------------------------------------------------------- kept on the device
 
 const DB = "bitportal-cyberspace";
