@@ -751,6 +751,17 @@ the same broad question for them, the newest 500 announcements (`POOL_MOST` in
 `src/shared/cyberspace.ts`; the lobby read 200 until 2026-12-04), so the doors
 page can show every stranger Cyberspace can.
 
+Cyberspace keeps what that question brought on the device and asks it again
+after an hour, but only once it has been answered: a relay said it had sent
+everything, and worlds came back (`poolAnswered`). A question every relay let
+run out, as on a busy phone that asks late, or one that came back empty, is
+asked again 10, 30 and 90 seconds later (`POOL_RETRY_MS`), and on the next
+visit; whatever did come back is kept meanwhile.
+
+```bash
+npm run build && npm run trial -- trials/pool-asked-again.mjs
+```
+
 A stranger's site is asked as the lobby comes up, a dozen at a time with no
 press, and in Cyberspace as the visitor walks on along a hall (a hall asks once
 the visitor has stepped into it, and two halls wanting the same site share one
