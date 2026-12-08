@@ -207,6 +207,11 @@ interface TestHooks {
   cyberspace?: () => unknown;
   /** Cyberspace's halls made again with their full pictures near or never (the owner's pictures of both). */
   cyberSharpen?: (how: "near" | "never") => void;
+  /**
+   * For trials: a world left out of the Feed from now on, as a block read late would leave it out (trials/feed-stays.mjs:
+   * a block list must be signed by the operators, so a trial can't make one). It only takes away; nothing is added.
+   */
+  cyberFeedWithout?: (title: string) => Promise<void>;
   /** Cyberspace's walls and their detail shown or not, for measuring what they cost. */
   cyberWalls?: (on: boolean) => void;
   cyberspaceBench?: (size: number, query: string) => number;
@@ -1259,7 +1264,7 @@ async function start(): Promise<void> {
     }
     if (changed.length) state.pointed = "";
     // The Feed's User rating sort weighs these too.
-    if (cyber) void cyber.refreshFeed();
+    if (cyber) void cyber.feedChanged();
   };
   refreshRatings = async () => {
     const ids = [...new Set([...catalog.entries.map((e) => e.id), ...doors.map((d) => d.entry.id)])];
@@ -2429,9 +2434,12 @@ async function start(): Promise<void> {
   let cyberPool: NostrEvent[] = [];
   let cyberPoolAt = 0;
   let asking: Promise<void> | null = null;
-  /** The pool's one broad question, when what is kept is older than an hour: the same whatever they search. */
-  const askPool = (): Promise<void> => {
-    if (asking || !poolStale({ at: cyberPoolAt }, Date.now())) return asking ?? Promise.resolve();
+  /**
+   * The pool's one broad question, when what is kept is older than an hour: the same whatever they search. `now`: asked
+   * however fresh what is kept, for the Feed's Refresh, pressed by the visitor.
+   */
+  const askPool = (now = false): Promise<void> => {
+    if (asking || (!now && !poolStale({ at: cyberPoolAt }, Date.now()))) return asking ?? Promise.resolve();
     asking = queryRelays(settings.relays, { ...POOL_FILTER, kinds: [...POOL_FILTER.kinds] }, 6000)
       .then(async (res) => {
         cyberPool = tidyPool([...res.events, ...cyberPool]);
@@ -2441,7 +2449,7 @@ async function start(): Promise<void> {
         const inCyber = cyber as Cyberspace | null;
         if (inCyber) {
           await inCyber.search();
-          await inCyber.refreshFeed();
+          await inCyber.feedChanged();
         }
       })
       .catch(() => {})
@@ -2528,6 +2536,8 @@ async function start(): Promise<void> {
     const theirs = await strangersThrough(strangers.map((e) => ({ id: e.id, adult: audienceOf(e.world) === "adult", e })), roomAccess());
     return [...own, ...theirs.map((x) => ({ entry: x.e, why: "From someone you don't follow", stranger: true }))];
   };
+  /** Worlds a trial left out of the Feed, standing in for a late block (`hooks.cyberFeedWithout`). Empty for a visitor. */
+  const feedLeftOut = new Set<string>();
   const askFriendLists = async () => {
     if (!keptFollows(signedInKey).length) return;
     const ids = cyberWorlds().known.map((e) => e.id).slice(0, 200);
@@ -2535,7 +2545,7 @@ async function start(): Promise<void> {
     const got = await queryRelays(settings.relays, { kinds: [CURATION_SET_KIND], "#a": ids, limit: 400 }, 5000).catch(() => null);
     if (!got || !cyber) return;
     friendLists = got.events;
-    await cyber.refreshFeed();
+    await cyber.feedChanged();
   };
   // Saved Doors: their saved places in their wall's order, then each list they follow that this copy shows. A guest's
   // are what this device holds, as anyone's are. With none, the hall is empty and says how to save a door: nothing
@@ -2658,7 +2668,12 @@ async function start(): Promise<void> {
         vouchedNow: (entry) => vouchedNow(entry.id, entry.world.createdAt),
         // Only its manifest is asked for: no credentials, no referrer, nothing of the visitor beyond the ordinary fetch.
         askVouch: (entry) => askVouch(entry.id, entry.world),
-        feed: cyberFeed,
+        feed: async (sort, withStrangers) => (await cyberFeed(sort, withStrangers)).filter((r) => !feedLeftOut.has(r.entry.world.title)),
+        // The Feed's Refresh: the pool asked again (once, however fresh), and the lists of those they follow.
+        askAgain: async () => {
+          await askPool(true);
+          await askFriendLists();
+        },
         saved: cyberSaved,
         say,
         ask: (title, value) => panels!.keyboard.ask({ title, value, maxLength: 80 }),
@@ -2743,6 +2758,10 @@ async function start(): Promise<void> {
     act: () => leaveCyber(),
   });
   hooks.cyberSharpen = (how: "near" | "never") => cyber?.sharpen(how);
+  hooks.cyberFeedWithout = async (title: string) => {
+    feedLeftOut.add(title);
+    await cyber?.feedChanged();
+  };
   hooks.cyberWalls = (on: boolean) => cyber?.showWalls(on);
   hooks.cyberspace = () => (cyber ? { inside: true, ...cyber.state, halls: cyber.halls(), walls: cyber.walls(), doorsAt: cyber.doorsAt(), searchEnd: cyber.endOf("search") } : { inside: false });
   // For trials: what drawing a frame costs now (the kit's hall trial reads the same numbers).
@@ -3073,7 +3092,7 @@ async function start(): Promise<void> {
       const inCyber = cyber as Cyberspace | null;
       if (inCyber) {
         await inCyber.search();
-        await inCyber.refreshFeed();
+        await inCyber.feedChanged();
       }
     }
     state.relays = Object.values(res.relays).filter((x) => x === "eose").length;
@@ -3088,7 +3107,7 @@ async function start(): Promise<void> {
     const inCyber = cyber as Cyberspace | null;
     if (inCyber) {
       await inCyber.search();
-      await inCyber.refreshFeed();
+      await inCyber.feedChanged();
     }
   };
   void readListsUntilRead();

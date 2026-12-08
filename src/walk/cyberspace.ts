@@ -104,6 +104,11 @@ export interface CyberspaceDeps {
   /** The Feed, in one of its sorts: each world with why it is there. */
   feed(sort: FeedSort, withStrangers: boolean): Promise<{ entry: Entry; why: string; stranger: boolean }[]>;
   /**
+   * The Feed's Refresh, pressed: ask the relays again for what there is (the pool's one question, however fresh what is
+   * kept), before the Feed is ranked and laid out anew. Only the visitor's press asks this.
+   */
+  askAgain(): Promise<void>;
+  /**
    * The worlds there are to search, now: their own (lists, follows, curator) and strangers', as this copy permits.
    * `listedOnly` where this copy shows only the worlds its operator lists: the visitor's own are those, and strangers'
    * (anyone else's) come only with the panel's switch on, and only where their own site vouches for them.
@@ -156,6 +161,12 @@ export interface Cyberspace {
     searched: number;
     /** How many times a hall has been made, each arm counted: for trials of a long stay (trials/cyberspace-soak.mjs). */
     hallsMade: number;
+    /** How many times the Feed's hall has been made: on arriving, a sort chosen, Refresh pressed, and nothing else. */
+    feedMade: number;
+    /** While Refresh is asking the relays again. */
+    feedRefreshing: boolean;
+    /** Worlds taken out of the Feed where they stood since it was laid out (blocked late), by id. */
+    feedTakenAway: string[];
     pool: number;
     sort: FeedSort;
     feed: string[];
@@ -178,10 +189,14 @@ export interface Cyberspace {
   /** For trials: where a hall's end arch stands now (world x, z), or null where it shows none. */
   endOf(arm: Arm): [number, number] | null;
   /** For trials: each standing doorway, where it stands and which way it faces (x, z in the world). */
-  doorsAt(): { arm: Arm; title: string; x: number; z: number; fx: number; fz: number; held: boolean }[];
+  doorsAt(): { arm: Arm; title: string; x: number; z: number; fx: number; fz: number; held: boolean; object: string }[];
   search(): Promise<void>;
-  /** Rank the Feed again: what it weighs has changed (a friend's list arrived, a rating). */
-  refreshFeed(): Promise<void>;
+  /**
+   * What the Feed weighs has changed (the pool's answer, a friend's list, a rating, the operators' lists): worlds it
+   * didn't have stand after the doors there, and nothing standing moves or is made again. Only where a door that
+   * stands may no longer be shown (a block list read) is the Feed laid out again. Its Refresh, pressed, re-ranks it all.
+   */
+  feedChanged(): Promise<void>;
   /** For trials: the walls (the kit's `createGlowWalls`). */
   walls(): ReturnType<ReturnType<typeof createGlowWalls>["info"]>;
   /** For trials measuring what they cost: the walls and their detail shown or not. */
@@ -300,6 +315,9 @@ export function createCyberspace(deps: CyberspaceDeps): Cyberspace {
     took: 0,
     searched: 0,
     hallsMade: 0,
+    feedMade: 0,
+    feedRefreshing: false,
+    feedTakenAway: [] as string[],
     pool: 0,
     sort: "tags" as FeedSort,
     feed: [] as string[],
@@ -489,6 +507,17 @@ export function createCyberspace(deps: CyberspaceDeps): Cyberspace {
   type Made = { hall: DoorHall; followed: FollowedHall; entries: Map<string, Entry>; gates: Set<PortalGate>; fed: ReturnType<typeof feederOf>; page?: () => void };
   const halls: Record<Arm, Made | null> = { search: null, feed: null, saved: null };
   /**
+   * Worlds taken out of the Feed where they stand (the operators' lists, read late, block them): each one's doorway is
+   * hidden and dropped where it is, and stays so if the hall stands it again; it can't be pressed, walked into or
+   * travelled to. The doors round it stay as they are: a gap is left. Cleared when the Feed is laid out anew.
+   */
+  const feedGone = new Set<string>();
+  const goneFrom = (arm: Arm, g: PortalGate): boolean => {
+    if (arm !== "feed" || !feedGone.size) return false;
+    const entry = entryOf(arm, g);
+    return !!entry && feedGone.has(entry.id);
+  };
+  /**
    * Whether a door's full picture sharpens over its soft one as the visitor nears it, or never (the kit's `sharpen`,
    * NSWP docs/plans/doors-come-to-be-seen.md §7). Never: the owner chose from the films of both, 2026-12-04, "always
    * soft seems to load in better". Every door is its world's soft picture under the water, and nothing large is
@@ -563,6 +592,10 @@ export function createCyberspace(deps: CyberspaceDeps): Cyberspace {
     halls[arm] = made;
     made.followed = followHall(hall, {
       add: (g) => {
+        if (goneFrom(arm, g)) {
+          g.group.visible = false;
+          return;
+        }
         gates.add(g);
         const entry = entryOf(arm, g);
         if (entry) deps.addGate(g, entry);
@@ -575,7 +608,7 @@ export function createCyberspace(deps: CyberspaceDeps): Cyberspace {
       },
       travel: (g) => {
         const entry = entryOf(arm, g);
-        if (entry) deps.travel(entry, "chosen");
+        if (entry && !goneFrom(arm, g)) deps.travel(entry, "chosen");
       },
       controls: deps.controls,
       section: ARMS[arm].section,
@@ -638,14 +671,21 @@ export function createCyberspace(deps: CyberspaceDeps): Cyberspace {
     const pageAt = async (cursor: string | null): Promise<HallPage> => {
       // The cursor is how far into each: "<own>:<strangers>".
       const [o0, s0] = (cursor ?? "0:0").split(":").map((n) => Number.parseInt(n, 10) || 0) as [number, number];
-      const page: HallDoor[] = own.slice(o0, o0 + PAGE_DOORS).map((d) => d.door);
-      const o1 = o0 + page.length;
+      // A world taken out of the Feed (blocked late) is never handed again: its place in the count is kept.
+      const gone = (d: { entry: Entry }) => arm === "feed" && feedGone.has(d.entry.id);
+      const slice = own.slice(o0, o0 + PAGE_DOORS);
+      const page: HallDoor[] = slice.filter((d) => !gone(d)).map((d) => d.door);
+      const o1 = o0 + slice.length;
       // The first page, and any page the visitor's own still fill, hold no stranger.
-      if (cursor === null || page.length === PAGE_DOORS) return { doors: page, next: o1 < own.length || theirs.length ? `${o1}:${s0}` : null };
+      if (cursor === null || slice.length === PAGE_DOORS) return { doors: page, next: o1 < own.length || theirs.length ? `${o1}:${s0}` : null };
       let s = s0;
       let asked = 0;
       while (page.length < PAGE_DOORS && s < theirs.length) {
         const d = theirs[s]!;
+        if (gone(d)) {
+          s++;
+          continue;
+        }
         const kept = deps.vouchedNow(d.entry);
         if (kept === null && !asking.has(d.entry.id)) {
           if (!entered[arm].yes) {
@@ -774,6 +814,8 @@ export function createCyberspace(deps: CyberspaceDeps): Cyberspace {
   feedBoard.add(feedFace);
   group.add(feedBoard);
   const sortAt = (i: number): [number, number, number, number] => [40 + i * 322, 200, 300, 150];
+  /** Refresh, on the board's top line beside its title: the one way the Feed is fetched and laid out again. */
+  const REFRESH_AT: [number, number, number, number] = [684, 28, 300, 96];
   const drawFeed = () => {
     const x = feedCanvas.getContext("2d")!;
     x.clearRect(0, 0, FW, FH);
@@ -806,9 +848,34 @@ export function createCyberspace(deps: CyberspaceDeps): Cyberspace {
       x.fillText(d.title, bx + bw / 2, by + bh / 2);
       x.textAlign = "left";
     });
+    // Refresh: drawn as the sorts are, plain words; faint while it asks.
+    {
+      const [bx, by, bw, bh] = REFRESH_AT;
+      x.beginPath();
+      x.roundRect(bx, by, bw, bh, 30);
+      x.strokeStyle = MAGENTA;
+      x.lineWidth = 4;
+      x.globalAlpha = state.feedRefreshing ? 0.45 : 1;
+      x.stroke();
+      x.fillStyle = MAGENTA;
+      x.font = "400 40px system-ui, sans-serif";
+      x.textAlign = "center";
+      x.fillText(state.feedRefreshing ? "Refreshing…" : "Refresh", bx + bw / 2, by + bh / 2);
+      x.textAlign = "left";
+      x.globalAlpha = 1;
+    }
     feedMap.needsUpdate = true;
   };
+  // The Feed is fetched and laid out once: on arriving, and again only at the visitor's word (a sort chosen, Refresh
+  // pressed). The owner, 2026-12-08: "the feed in the cyberspace seems to refresh and load all the doors again when i
+  // press to walk forward or move in the world. Can we make sure this shutter or refresh only happens in the initial
+  // load unless the user clicks a refresh button on the feed controls?" What arrives later (the pool's answer, the
+  // operators' lists, friends' lists, ratings: all in the first seconds here, as a visitor starts to walk) only adds
+  // worlds after the doors standing (`feedChanged`), so nothing that stands moves or arrives again.
   let feedRun = 0;
+  /** The Feed as it was last laid out: what each world in it is, and how to stand more after them. */
+  let feedHas = new Set<string>();
+  let feedAdd: ((rows: Row[]) => void) | null = null;
   const standFeed = async () => {
     const run = ++feedRun;
     const ranked = await deps.feed(state.sort, state.strangers);
@@ -817,11 +884,68 @@ export function createCyberspace(deps: CyberspaceDeps): Cyberspace {
     state.feedStrangers = ranked.filter((r) => r.stranger).map((r) => r.entry.world.title);
     state.feed = [];
     state.feedWhy = [];
-    putHall("feed", ranked, (doors) => {
+    state.feedMade++;
+    feedGone.clear();
+    state.feedTakenAway = [];
+    feedHas = new Set(ranked.map((r) => r.entry.id));
+    feedAdd = putHall("feed", ranked, (doors) => {
       state.feed = [...state.feed, ...doors.map((d) => d.label)];
       state.feedWhy = [...state.feedWhy, ...doors.map((d) => d.why ?? "")];
-    });
+    }).add;
   };
+  const feedChanged = async () => {
+    if (!feedAdd) return standFeed();
+    const run = feedRun;
+    const ranked = await deps.feed(state.sort, state.strangers);
+    // The Feed was laid out again meanwhile (a sort, Refresh): that was ranked with all of this.
+    if (run !== feedRun || !feedAdd) return;
+    const now = new Set(ranked.map((r) => r.entry.id));
+    // A world the Feed holds that may no longer be shown (the operators' lists, read now, block it): taken away where it
+    // stands, at once, and nothing else redrawn. A block takes effect, whatever stands.
+    const gone = [...feedHas].filter((id) => !now.has(id));
+    if (gone.length) takeFromFeed(gone);
+    const more = ranked.filter((r) => !feedHas.has(r.entry.id));
+    if (!more.length) return;
+    for (const r of more) feedHas.add(r.entry.id);
+    feedAdd(more);
+  };
+  const takeFromFeed = (ids: string[]) => {
+    for (const id of ids) {
+      feedHas.delete(id);
+      feedGone.add(id);
+    }
+    const made = halls.feed;
+    if (!made) return;
+    for (const g of [...made.gates]) {
+      if (!goneFrom("feed", g)) continue;
+      g.group.visible = false;
+      made.gates.delete(g);
+      deps.dropGate(g);
+    }
+    state.standing.feed = made.gates.size;
+    state.feedTakenAway = [...feedGone];
+  };
+  /** Refresh, pressed: the relays asked again, then the Feed ranked and laid out anew. Once at a time. */
+  const refreshFeed = async () => {
+    if (state.feedRefreshing) return;
+    state.feedRefreshing = true;
+    drawFeed();
+    try {
+      await deps.askAgain().catch(() => {});
+      await standFeed();
+    } finally {
+      state.feedRefreshing = false;
+      drawFeed();
+    }
+  };
+  const refreshHit = (() => {
+    const [bx, by, bw, bh] = REFRESH_AT;
+    const mesh = new THREE.Mesh(new THREE.PlaneGeometry((bw / FW) * FBW, (bh / FH) * FBH), new THREE.MeshBasicMaterial({ transparent: true, opacity: 0, depthWrite: false }));
+    mesh.position.set(((bx + bw / 2) / FW - 0.5) * FBW, 3.6 + (0.5 - (by + bh / 2) / FH) * FBH, 0.01);
+    mesh.name = "cyberspace-feed-refresh";
+    feedBoard.add(mesh);
+    return { mesh, say: "Refresh the Feed", act: () => void refreshFeed() };
+  })();
   const sortHits = FEED_SORTS.map((d, i) => {
     const [bx, by, bw, bh] = sortAt(i);
     const mesh = new THREE.Mesh(new THREE.PlaneGeometry((bw / FW) * FBW, (bh / FH) * FBH), new THREE.MeshBasicMaterial({ transparent: true, opacity: 0, depthWrite: false }));
@@ -913,6 +1037,7 @@ export function createCyberspace(deps: CyberspaceDeps): Cyberspace {
   for (const side of [front, behind]) for (const name of Object.keys(parts) as Part[]) deps.addClickable({ mesh: side[name], ...panelActs[name] });
   deps.addClickable({ mesh: backHit, say: "Back to your room", act: () => deps.leave() });
   for (const c of sortHits) deps.addClickable(c);
+  deps.addClickable(refreshHit);
 
   draw();
   drawFeed();
@@ -1002,6 +1127,8 @@ export function createCyberspace(deps: CyberspaceDeps): Cyberspace {
       }
       const pointed = deps.pointedMesh();
       for (const arm of ARM_LIST) halls[arm]?.hall.update(dt, eye);
+      // A door taken out of the Feed stays hidden however the hall poses it.
+      if (feedGone.size && halls.feed) for (const g of halls.feed.hall.gates()) if (goneFrom("feed", g)) g.group.visible = false;
       walls.update(dt);
       for (const arm of ARM_LIST) {
         const h = halls[arm];
@@ -1044,7 +1171,7 @@ export function createCyberspace(deps: CyberspaceDeps): Cyberspace {
         const at = gate.group.getWorldPosition(new THREE.Vector3());
         const facing = new THREE.Vector3(0, 0, 1).applyQuaternion(gate.group.getWorldQuaternion(new THREE.Quaternion()));
         const door = halls[arm]?.hall.doorOf(gate);
-        return { arm, title: entryOf(arm, gate)?.world.title ?? "", x: at.x, z: at.z, fx: facing.x, fz: facing.z, held: !!door?.picture && door.pictureNow === false };
+        return { arm, title: entryOf(arm, gate)?.world.title ?? "", x: at.x, z: at.z, fx: facing.x, fz: facing.z, held: !!door?.picture && door.pictureNow === false, object: gate.group.uuid };
       }),
     halls: () => ({ search: halls.search?.hall.info() ?? null, feed: halls.feed?.hall.info() ?? null, saved: halls.saved?.hall.info() ?? null }),
     endOf: (arm) => {
@@ -1055,7 +1182,7 @@ export function createCyberspace(deps: CyberspaceDeps): Cyberspace {
       return [at.x, at.z];
     },
     search: runSearch,
-    refreshFeed: standFeed,
+    feedChanged,
     walls: () => walls.info(),
     showWalls: (on) => void (walls.group.visible = pool.visible = on),
     sharpen: (how) => {
