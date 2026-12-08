@@ -1,0 +1,60 @@
+import { describe, expect, it } from "vitest";
+
+/**
+ * The build's chunks are kept for good by a browser, and nothing else under /chunks/ is (scripts/kept-for-good.mjs;
+ * the owner's yes, 2026-12-08): a file kept for good must be named by its content, or a changed one would never reach
+ * a visitor who had it. The build runs this check over what it wrote and stops on any fault.
+ */
+type Fs = { mkdtempSync(prefix: string): string; mkdirSync(path: string): void; writeFileSync(path: string, text: string): void; readFileSync(path: URL, encoding: string): string; rmSync(path: string, how?: { recursive: boolean; force: boolean }): void };
+type Path = { join(...parts: string[]): string };
+const node = async <T>(name: string): Promise<T> => (await import(/* @vite-ignore */ ["node", name].join(":"))) as T;
+const check = async () => (await import(/* @vite-ignore */ ["..", "scripts", "kept-for-good.mjs"].join("/"))) as { keptForGoodFaults(dir: string): string[]; CHUNK_SCRIPTS: string; CHUNK_LICENCES: string; KEPT_FOR_GOOD: string };
+
+describe("only hashed scripts are kept for good under /chunks/", () => {
+  it("passes a build whose kept scripts are hashed, and names each one that is not, or that no rule covers", async () => {
+    const fs = await node<Fs>("fs");
+    const path = await node<Path>("path");
+    const os = await node<{ tmpdir(): string }>("os");
+    const { keptForGoodFaults, CHUNK_SCRIPTS, CHUNK_LICENCES, KEPT_FOR_GOOD } = await check();
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "kept-for-good-"));
+    try {
+      expect(keptForGoodFaults(dir)).toEqual(["dist/vercel.json is missing: run npm run build"]);
+      const rules = [
+        { source: "/((?!fonts/|previews/|chunks/).*)", headers: [{ key: "Cache-Control", value: "no-cache" }] },
+        { source: CHUNK_SCRIPTS, headers: [{ key: "Cache-Control", value: KEPT_FOR_GOOD }] },
+        { source: CHUNK_LICENCES, headers: [{ key: "Cache-Control", value: "no-cache" }] },
+      ];
+      fs.writeFileSync(path.join(dir, "vercel.json"), JSON.stringify({ headers: rules }));
+      fs.mkdirSync(path.join(dir, "chunks"));
+      for (const name of ["chunk-J6NJSHS5.js", "chunk-J6NJSHS5.js.LEGAL.txt", "cyberspace-FXAZ3C3U.js", "lib-DC5U25ML.js.LEGAL.txt"]) fs.writeFileSync(path.join(dir, "chunks", name), "x");
+      expect(keptForGoodFaults(dir)).toEqual([]);
+      // A script with no hash in its name, kept for good: named. A file neither rule covers: named.
+      fs.writeFileSync(path.join(dir, "chunks", "menu.js"), "x");
+      fs.writeFileSync(path.join(dir, "chunks", "chunk-J6NJSHS5.js.map"), "x");
+      expect(keptForGoodFaults(dir).sort()).toEqual(["/chunks/chunk-J6NJSHS5.js.map is under no caching rule", "/chunks/menu.js is kept for good with no content hash in its name"]);
+      fs.rmSync(path.join(dir, "chunks", "menu.js"));
+      fs.rmSync(path.join(dir, "chunks", "chunk-J6NJSHS5.js.map"));
+      // The licence files are never kept for good: a rule that kept all of /chunks/ for good names them.
+      fs.writeFileSync(path.join(dir, "vercel.json"), JSON.stringify({ headers: [rules[0], { source: "/chunks/(.*)", headers: [{ key: "Cache-Control", value: KEPT_FOR_GOOD }] }] }));
+      expect(keptForGoodFaults(dir).sort()).toEqual(["/chunks/chunk-J6NJSHS5.js.LEGAL.txt is kept for good with no content hash in its name", "/chunks/lib-DC5U25ML.js.LEGAL.txt is kept for good with no content hash in its name"]);
+      // And a path under two caching rules is named.
+      fs.writeFileSync(path.join(dir, "vercel.json"), JSON.stringify({ headers: [...rules, { source: "/chunks/(.*)", headers: [{ key: "Cache-Control", value: "no-cache" }] }] }));
+      expect(keptForGoodFaults(dir).every((f) => f.includes("under two caching rules"))).toBe(true);
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it("is what the build writes and checks", async () => {
+    const fs = await node<Fs>("fs");
+    const build = fs.readFileSync(new URL("../scripts/build.mjs", import.meta.url), "utf8");
+    expect(build).toContain('{ source: "/((?!fonts/|previews/|chunks/).*)", headers: [{ key: "Cache-Control", value: "no-cache" }] },');
+    expect(build).toContain('{ source: CHUNK_SCRIPTS, headers: [{ key: "Cache-Control", value: KEPT_FOR_GOOD }] },');
+    expect(build).toContain('{ source: CHUNK_LICENCES, headers: [{ key: "Cache-Control", value: "no-cache" }] },');
+    expect(build).toContain("const chunkFaults = keptForGoodFaults(out);");
+    expect(build).toContain('chunkNames: "chunks/[name]-[hash]"');
+    const deploy = fs.readFileSync(new URL("../scripts/deploy.mjs", import.meta.url), "utf8");
+    expect(deploy.indexOf("const chunkFaults = keptForGoodFaults(dist);")).toBeGreaterThan(0);
+    expect(deploy.indexOf("if (chunkFaults.length) throw new Error(")).toBeLessThan(deploy.indexOf('execFileSync("vercel"'));
+  });
+});
