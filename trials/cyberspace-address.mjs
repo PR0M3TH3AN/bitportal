@@ -6,8 +6,10 @@
 //   - Home (a guest has no home of their own) leads to the room, the address follows to /walk/, and a refresh there
 //     comes back to the room;
 //   - the room's doorway leads in again, and the address follows back;
-//   - in a made-up headset (the room's `?xr=emulate`, added to the landing's own link as a headset's browser would
-//     follow it), a real press on Enter VR in Cyberspace starts a session.
+//   - in a made-up headset (the room's `?xr=emulate`, added to the room's address in the landing's own link, which opens
+//     the shell with it in `#to=`, as a headset's browser would follow it), a real press on Enter VR in Cyberspace starts
+//     a session.
+// Every press waits for what it presses to stand still (a bar still settling moves under the press).
 //
 // What is real: this checkout's build under its built rules and rewrites (trials/served.mjs), the kit in it, every
 // press and tap. Made up: the relays (they say nothing), BitLogin (blank pages: a guest), and the headset.
@@ -69,6 +71,18 @@ const open = async (name, options) => {
   const settled = () => until(() => room()?.evaluate(() => window.__bitportalTest?.state?.ready === true && window.__bitportalTest.crossing?.() === "none"), 120000);
   return { name, ctx, page, errors, until, room, ev, roomPath, cyber, title, card, settled };
 };
+/** Where something stands, once it stands still: the same box twice, 300 ms apart (as your-look's pressOn waits). */
+const stillBox = async (v, loc, ms = 15000) => {
+  let was = null;
+  const end = Date.now() + ms;
+  while (Date.now() < end) {
+    const box = await loc.boundingBox().catch(() => null);
+    if (box && was && ["x", "y", "width", "height"].every((k) => Math.abs(box[k] - was[k]) < 0.5)) return box;
+    was = box;
+    await v.page.waitForTimeout(300);
+  }
+  return null;
+};
 const pressAt = async (v, box, touch) => {
   if (!box) return false;
   const x = box.x + box.width / 2;
@@ -118,7 +132,8 @@ try {
     check("desk: a refresh in Cyberspace comes back to Cyberspace", !!again && v.roomPath() === "/walk/cyberspace/", { inside: !!again, roomAt: v.roomPath() });
     // Home, on the bar (a guest has no home of their own): the room; the address follows; a refresh stays there.
     const home = v.page.locator(".shell-menu").getByRole("button", { name: /^Home/ }).first();
-    const homeBox = (await v.until(() => home.isVisible(), 10000)) ? await home.boundingBox() : null;
+    // Pressed where it stands once the bar has settled: the bar may still be moving just after a refresh.
+    const homeBox = (await v.until(() => home.isVisible(), 10000)) ? await stillBox(v, home) : null;
     await pressAt(v, homeBox, false);
     const inRoom = await v.until(async () => ((await v.cyber()) && !(await v.cyber()).inside && v.roomPath() === "/walk/" ? true : null), 10000);
     const roomTitle = await v.title();
@@ -161,19 +176,25 @@ try {
   // ---- In a made-up headset: from the landing page into Cyberspace, then into VR by a real press on Enter VR.
   {
     const v = await open("headset", { viewport: { width: 1280, height: 800 } });
-    // The made-up headset is the room's own `?xr=emulate`, read from its address alone. So the landing's link is read,
-    // and followed with that added: a stand-in for a headset's browser following it.
+    // The made-up headset is the room's own `?xr=emulate`, read from its address alone. The landing's link opens the
+    // shell with the room's address in `#to=`; so the link is read, and followed with that added to the room's address
+    // in it: a stand-in for a headset's browser following it.
     await v.page.goto(`${PORTAL}/`, { timeout: 120000 });
     const href = await v.page.getByRole("link", { name: "Enter Cyberspace" }).getAttribute("href");
-    await v.page.goto(`${PORTAL}${href}?xr=emulate`, { timeout: 120000 });
+    const link = new URL(href, PORTAL);
+    const said = new URLSearchParams(link.hash.slice(1));
+    const to = said.get("to");
+    said.set("to", `${to}?xr=emulate`);
+    link.hash = said.toString();
+    await v.page.goto(link.href, { timeout: 120000 });
     await v.until(() => v.room(), 60000);
     await v.settled();
     const inside = await v.until(async () => ((await v.cyber())?.inside ? true : null), 30000);
-    check("headset: the landing's address, followed in the made-up headset, arrives in Cyberspace", href === "/walk/cyberspace/" && !!inside && v.roomPath() === "/walk/cyberspace/", { href, roomAt: v.roomPath() });
+    check("headset: the landing's address, followed in the made-up headset, arrives in Cyberspace", link.pathname === "/shell/" && to === "/walk/cyberspace/" && !!inside && v.roomPath() === "/walk/cyberspace/", { href, roomAt: v.roomPath() });
     const pressEnter = async () => {
       for (const f of v.page.frames()) {
         for (const loc of [f.getByRole("button", { name: /Enter VR/ }).first(), f.locator("#nswp-enter-vr")]) {
-          if (await loc.isVisible().catch(() => false)) return pressAt(v, await loc.boundingBox(), false);
+          if (await loc.isVisible().catch(() => false)) return pressAt(v, await stillBox(v, loc), false);
         }
       }
       return false;
