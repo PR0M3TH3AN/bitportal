@@ -79,10 +79,15 @@ try {
     const phone = device === "phone";
     const ctx = await browser.newContext({ ignoreHTTPSErrors: true, ...(phone ? { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 1 } : { viewport: { width: 1280, height: 800 } }) });
     // Every relay question, with when it was asked and on which socket. Answers to the pool and the lists are held until
-    // the walk begins (`late`), then given while they walk: as real relays answer, a few seconds after arrival.
+    // the Feed stands (`late`), then given as a quick relay gives them, 300 ms on, while they walk. Never later than
+    // that: the page waits for a relay from when it asks, and one whose socket opened late gets 1.5 s from its REQ
+    // (the kit's `queryRelays`, `RELAY_ANSWER_MS`), so on a busy machine an answer held longer finds the question
+    // closed. Each answer let go says whether the page had closed it first (`CLOSE`), so a miss says why.
     const asked = [];
     let late = null;
     const held = [];
+    const closed = [];
+    const letGo = [];
     let sockets = 0;
     await ctx.routeWebSocket(/^wss?:\/\//, (ws) => {
       const me = ++sockets;
@@ -90,12 +95,13 @@ try {
         let m;
         try { m = JSON.parse(String(raw)); } catch { return; }
         if (m[0] === "EVENT") return ws.send(JSON.stringify(["OK", m[1]?.id, true, ""]));
+        if (m[0] === "CLOSE") closed.push({ at: Date.now(), socket: me, sub: m[1] });
         if (m[0] !== "REQ") return;
         const send = (x) => { try { ws.send(JSON.stringify(x)); } catch {} };
         const found = [];
         let slow = false;
         for (const f of m.slice(2)) {
-          asked.push({ at: Date.now(), socket: me, f });
+          asked.push({ at: Date.now(), socket: me, sub: m[1], f });
           const lists = listsFor(f);
           if (lists.length) slow = true;
           found.push(...lists);
@@ -107,7 +113,7 @@ try {
         const answer = () => { for (const e of found) send(["EVENT", m[1], e]); send(["EOSE", m[1]]); };
         if (!slow) return answer();
         if (late) setTimeout(answer, 300);
-        else held.push(answer);
+        else held.push({ answer, socket: me, sub: m[1], pool: m.slice(2).some(isPoolQuestion) });
       });
     });
     const fetched = [];
@@ -165,14 +171,18 @@ try {
     const stood = await until(async () => { const c = await cyber(); return c?.inside && c.feed?.length > 0 ? c : null; }, 120000);
     check(`${device}: arrived in Cyberspace by the page that keeps the screen, and the Feed stands`, !!stood, await cyber());
     if (!stood) { await ctx.close(); continue; }
-    await page.waitForTimeout(1000);
-    const before = await cyber();
-    if (SHOTS) await page.screenshot({ path: join(SHOTS, `${device}-1-feed-stands.png`) });
+    const before = stood;
 
-    // ---- A 10 s walk by real keys, while the late answers come in.
+    // ---- A 10 s walk by real keys, begun as the Feed stands, while the late answers come in.
     const t0 = Date.now();
     late = t0;
-    for (const answer of held.splice(0)) setTimeout(answer, 1500);
+    for (const h of held.splice(0))
+      setTimeout(() => {
+        const q = asked.find((r) => r.socket === h.socket && r.sub === h.sub);
+        letGo.push({ pool: h.pool, closedFirst: closed.some((c) => c.socket === h.socket && c.sub === h.sub), msAfterREQ: q ? Date.now() - q.at : null });
+        h.answer();
+      }, 300);
+    if (SHOTS) await page.screenshot({ path: join(SHOTS, `${device}-1-feed-stands.png`) });
     const madeSeen = [made(before)];
     const watch = setInterval(() => void cyber().then((c) => { if (c) madeSeen.push(made(c)); }), 200);
     const hold = async (key, ms) => { await page.keyboard.down(key); await page.waitForTimeout(ms); await page.keyboard.up(key); };
@@ -181,9 +191,6 @@ try {
     await hold("w", 2500);
     await hold("ArrowLeft", 600);
     await hold("w", Math.max(0, 10000 - (Date.now() - t0)));
-    // The answers let go during the walk are counted at the page's own pace; on a busy machine that can be after the
-    // 10 s. The hall is watched until they are, so what they bring is seen arriving and the hall still not made again.
-    await until(async () => ((await cyber())?.pool ?? 0) > (before.pool ?? 0), 30000);
     clearInterval(watch);
     await page.waitForTimeout(500);
     const after = await cyber();
@@ -207,7 +214,7 @@ try {
     check(`${device}: over a 10 s walk while late answers come in, the Feed's hall is not made again`, made(after) === made(before) && rebuilt === 0, { before: made(before), after: made(after), seen: [...new Set(madeSeen)] });
     check(`${device}: the doors that stood still stand, in the same order (more may stand after them)`, JSON.stringify(after?.feed?.slice(0, before.feed.length)) === JSON.stringify(before.feed), { before: before.feed.slice(0, 6), after: after?.feed?.slice(0, 6) });
     check(`${device}: no question about worlds or lists of them asked of a relay while they walk`, doorReqs.length === 0, doorReqs.slice(0, 4).map((r) => r.f));
-    check(`${device}: the late answers did arrive while they walked (the pool was counted)`, (after?.pool ?? 0) > (before.pool ?? 0), { before: before.pool, after: after?.pool });
+    check(`${device}: the late answers did arrive while they walked (the pool was counted)`, (after?.pool ?? 0) > (before.pool ?? 0), { before: before.pool, after: after?.pool, poolAnswers: letGo.filter((g) => g.pool) });
 
     // ---- A late answer that ranks a standing world out of the Feed but doesn't block it: it stays where it stands, the
     // same object (the room's trial aid `cyberRankOut`: the ranking leaves it out from now on, the access check still

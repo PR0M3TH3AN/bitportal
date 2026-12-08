@@ -872,7 +872,11 @@ about doors is asked, takes a standing door away as a late block would, then
 presses Refresh. It walks into the taken door and into one that stands with
 the key held until the visitor is in the doorway, by where they are and never
 by a time, so a busy machine walks it as a quiet one does: the one that stands
-sends them on, the taken one doesn't.
+sends them on, the taken one doesn't. The relays' answers are held until the
+Feed stands and then given at once, as a quick relay gives them: the page waits
+for a relay from when it asks (a socket opened late gets 1.5 s from its
+question), so an answer held longer finds the question closed on a busy
+machine, and the trial says so when it does.
 
 **The doors come to be seen** (the owner, 2026-12-04; kit 0.135.0, NSWP
 `docs/plans/doors-come-to-be-seen.md`). With nothing searched the end arch
