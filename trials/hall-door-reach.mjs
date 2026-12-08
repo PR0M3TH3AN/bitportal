@@ -33,7 +33,7 @@ import { servedFrom, TYPES, ICE_FROM, iceStandIn } from "./served.mjs";
 const NSWP = process.env.NSWP ?? `${process.env.HOME}/Documents/GitHub/Nostr-Spatial-Web-Protocol--NSWP-`;
 const pw = await import(`${NSWP}/node_modules/playwright-core/index.mjs`);
 const core = await import(`${NSWP}/packages/core/dist/index.js`);
-const PORTAL = "https://portal.bitblocks.network";
+const PORTAL = "https://bitportal.network";
 const SIGN_IN = "https://bitlogin.network";
 const DIST = join(dirname(fileURLToPath(import.meta.url)), "..", "dist");
 // HALL_SITE=live: the live portal's own pages (GET and HEAD only) and the items' own file host, in place of this

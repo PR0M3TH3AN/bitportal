@@ -30,7 +30,7 @@ const NSWP = process.env.NSWP ?? `${process.env.HOME}/Documents/GitHub/Nostr-Spa
 const pw = await import(`${NSWP}/node_modules/playwright-core/index.mjs`);
 const pwOther = process.env.PW_OTHER ? await import(`${process.env.PW_OTHER}/index.mjs`) : null;
 
-const PORTAL = "https://portal.bitblocks.network";
+const PORTAL = "https://bitportal.network";
 const GROVE = "https://grove.bitblocks.network";
 const DIST = join(dirname(fileURLToPath(import.meta.url)), "..", "dist");
 // The Grove, and the world its first door leads to (the Airlock asks a world for its own files before it lets anyone

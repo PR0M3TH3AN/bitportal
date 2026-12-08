@@ -143,7 +143,9 @@ address, empty, before the hand-over is built.
      stand-in of BitLogin's signer. BitPortal's own things are sealed with the browser's own crypto (ECDH P-256 and
      AES-GCM, gzipped), since they can be larger than NIP-44 takes. Off until the switch: the build's
      `BITPORTAL_MOVED_TO`, empty unless set. At the switch, a one-line PR makes `https://bitportal.network` the
-     default, so no deploy depends on what its shell was told.*
+     default, so no deploy depends on what its shell was told. That PR (the switch): `https://bitportal.network` is
+     the default, `BITPORTAL_MOVED_TO=` (empty) builds without the hand-over, and the trials serve BitPortal at
+     `https://bitportal.network`, except `carry`, `carry-real-signer` and `new-address`, which serve both addresses.*
    - *The chain through our worlds built (2026-12-07), on kit 0.138.0: a browser's first carry, once BitPortal's own
      things are in, goes through each of our worlds' own carries (the kit's `start=1&then=…&back=…`) and comes back.
      `CHAIN_WORLDS` in `src/shared/moved.ts`: tour, gallery, grove, arcade, observatory, workshop, library, cathedral.
