@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { inShell, markRefuses, markShown, PLAIN_KEY, refusesFrame, SHELL_WORLDS, shellWanted, showsInShell, strangersSite } from "../src/shared/shell.js";
+import { inBitBrowser, inShell, markRefuses, markShown, PLAIN_KEY, refusesFrame, SHELL_WORLDS, shellWanted, showsInShell, strangersSite } from "../src/shared/shell.js";
 import { isPanelMode, placePanel, readMenuPlace } from "../src/shell/panel.js";
 
 const HERE = "https://portal.example";
@@ -40,7 +40,7 @@ describe("the page that keeps the screen filled", () => {
 
   it("is the way in on every device, and not where it has been turned down", () => {
     const DESK = "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/138.0.0.0 Safari/537.36";
-    const tab = (o: { search?: string; agent?: string; canFill?: boolean; mouse?: boolean; framed?: boolean; kept?: Record<string, string> } = {}) => {
+    const tab = (o: { search?: string; agent?: string; canFill?: boolean; mouse?: boolean; framed?: boolean; kept?: Record<string, string>; nswp?: unknown } = {}) => {
       const kept = new Map(Object.entries(o.kept ?? {}));
       const w = {
         location: { search: o.search ?? "" },
@@ -48,6 +48,7 @@ describe("the page that keeps the screen filled", () => {
         document: { fullscreenEnabled: o.canFill ?? true },
         navigator: { userAgent: o.agent ?? DESK },
         matchMedia: () => ({ matches: o.mouse ?? true }),
+        ...(o.nswp === undefined ? {} : { nswp: o.nswp }),
       } as unknown as Window & { top: unknown };
       (w as { top: unknown }).top = o.framed ? {} : w;
       return { w: w as Window, kept };
@@ -73,6 +74,29 @@ describe("the page that keeps the screen filled", () => {
     const refused = tab();
     (refused.w as unknown as { sessionStorage: unknown }).sessionStorage = { getItem: () => { throw new Error("refused"); } };
     expect(shellWanted(refused.w)).toBe(false);
+
+    // BitBrowser (`window.nswp`, with its `navigate`): never the shell, since it carries a headset only through a door
+    // that moves the whole tab and draws its own sign-in panel; the room stays the page of its own it arrived as. Its
+    // headset agent is no part of it: the same agent without the bridge is the shell, as above.
+    const BITBROWSER = { can: (n: string) => n === "navigate", navigate: () => {}, home: () => {} };
+    const QUEST = "Mozilla/5.0 (Linux; Android 14; Quest 3) AppleWebKit/537.36 Chrome/138.0.0.0 VR Safari/537.36";
+    expect(inBitBrowser(tab({ nswp: BITBROWSER }).w)).toBe(true);
+    expect(shellWanted(tab({ nswp: BITBROWSER }).w)).toBe(false);
+    expect(shellWanted(tab({ nswp: BITBROWSER, agent: QUEST, mouse: false }).w)).toBe(false);
+    // The control: the same tab without it, and with something called nswp that can't go through a door.
+    expect(inBitBrowser(tab().w)).toBe(false);
+    expect(shellWanted(tab({ agent: QUEST, mouse: false }).w)).toBe(true);
+    for (const other of [{}, { navigate: "no" }, null, 1]) {
+      expect(inBitBrowser(tab({ nswp: other }).w), JSON.stringify(other)).toBe(false);
+      expect(shellWanted(tab({ nswp: other }).w), JSON.stringify(other)).toBe(true);
+    }
+    // `?plain=0` still asks for the shell in BitBrowser, to try it; `?plain=1` is the ordinary way there as anywhere.
+    const tried = tab({ nswp: BITBROWSER, search: "?plain=0", kept: { [PLAIN_KEY]: "1" } });
+    expect(shellWanted(tried.w)).toBe(true);
+    expect(tried.kept.has(PLAIN_KEY)).toBe(false);
+    expect(shellWanted(tab({ nswp: BITBROWSER, search: "?plain=1" }).w)).toBe(false);
+    // Framed, BitBrowser or not: never a frame inside a frame (and BitBrowser puts no bridge in a frame anyway).
+    expect(shellWanted(tab({ nswp: BITBROWSER, framed: true, search: "?plain=0" }).w)).toBe(false);
   });
 
   it("draws the sign-in panel where the menu is, and never off the screen or too small to read", () => {

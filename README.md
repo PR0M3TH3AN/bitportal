@@ -249,6 +249,14 @@ that isn't one leaves full screen on that step.
 npm run build && npm run trial -- trials/stranger-framed.mjs
 ```
 
+In BitBrowser there is no page that keeps the screen. BitBrowser puts
+`window.nswp` in every page and does the shell's two jobs itself: it carries
+the headset through every door that moves the whole tab, and draws the sign-in
+as a panel over the world. Inside the shell's frame every door left the
+headset (the owner: "moving between worlds still forces flat screen mode"), so
+there the room and the Airlock stay pages of their own (`inBitBrowser()` in
+`src/shared/shell-way.ts`). `?plain=0` still opens the shell there, to try it.
+
 ## Whether a world suits your device
 
 A world's maker says what it is for. BitPortal also tries each world on its

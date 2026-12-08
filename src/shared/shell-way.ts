@@ -10,6 +10,18 @@ export const SHELL_PATH = "/shell/";
 export const PLAIN_KEY = "bitportal:plain";
 
 /**
+ * Whether this is BitBrowser, NSWP's own browser: it puts `window.nswp` in every secure page's top-level frame before
+ * the page's own scripts run (BitBrowser's docs/bridge.md), with `navigate` for going through a door as the whole tab.
+ */
+export function inBitBrowser(w: Window = window): boolean {
+  try {
+    return typeof (w as Window & { nswp?: { navigate?: unknown } }).nswp?.navigate === "function";
+  } catch {
+    return false;
+  }
+}
+
+/**
  * Whether a page of BitPortal opened by its own address should be shown inside the page that keeps the screen
  * instead (the owner, 2026-11-21: "should be our new default process and the old method should be our fall back").
  *
@@ -22,13 +34,22 @@ export const PLAIN_KEY = "bitportal:plain";
  * Not in a frame already, and not in a tab that has been told to go the ordinary way (`?plain=1`, or the page
  * that holds the screen having found that what it showed didn't come up). That stays: it is the way back for a
  * browser this turns out not to work in.
+ *
+ * Not in BitBrowser either (`inBitBrowser`): it does the shell's two jobs itself, a headset carried through every
+ * door and the sign-in drawn as a panel over the world, and carries a headset only through a door that moves the
+ * whole tab, so in the shell's frame every door left the headset ("moving between worlds still forces flat screen
+ * mode", the owner). `?plain=0` still asks for the shell there, to try it.
  */
 export function shellWanted(w: Window = window): boolean {
   try {
     if (w.top !== w) return false;
     const asked = new URLSearchParams(w.location.search).get("plain");
     if (asked === "1") w.sessionStorage.setItem(PLAIN_KEY, "1");
-    if (asked === "0") w.sessionStorage.removeItem(PLAIN_KEY);
+    if (asked === "0") {
+      w.sessionStorage.removeItem(PLAIN_KEY);
+      return true;
+    }
+    if (inBitBrowser(w)) return false;
     return w.sessionStorage.getItem(PLAIN_KEY) !== "1";
   } catch {
     return false;

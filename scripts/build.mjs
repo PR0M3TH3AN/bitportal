@@ -330,5 +330,5 @@ for (const page of pages(out)) writeFileSync(page, stampPage(readFileSync(page, 
 // named by its content (scripts/kept-for-good.mjs).
 const chunkFaults = keptForGoodFaults(out);
 if (chunkFaults.length) throw new Error(`Kept for good, and must not be:\n${chunkFaults.join("\n")}`);
-if (shellMenu) console.log("\nThe shell's menu is ON in this build. It is a trial's build and must not be deployed: `npm run deploy` refuses it.\n");
+if (!shellMenu) console.log("\nThe shell's menu is OFF in this build (BITPORTAL_SHELL_MENU=0). It is a trial's comparison build and must not be deployed: `npm run deploy` refuses it.\n");
 console.log(`built dist/ (BitPortal ${pkg.version})`);
