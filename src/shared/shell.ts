@@ -19,7 +19,7 @@ import worlds from "./shell-worlds.json";
 import { SHELL_PATH, shellWanted } from "./shell-way.js";
 // The page's address and whether a page goes into it, in a module of their own that needs nothing else: the front page
 // asks them, and loads no more than that (src/landing/main.ts).
-export { PLAIN_KEY, SHELL_PATH, shellWanted } from "./shell-way.js";
+export { inBitBrowser, PLAIN_KEY, SHELL_PATH, shellWanted } from "./shell-way.js";
 /** The sites that may be shown in it, each by its origin. */
 export const SHELL_WORLDS: readonly string[] = worlds;
 
