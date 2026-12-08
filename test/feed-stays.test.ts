@@ -16,8 +16,8 @@ describe("the Feed's hall stays as it was laid out", () => {
     const main = await read("src/walk/main.ts");
     expect(main).not.toContain("refreshFeed");
     // The pool's answer, friends' lists, ratings, newer announcements, the operators' lists: five ways in, all of them
-    // this; and the trial aid that stands in for a late block (`cyberFeedWithout`).
-    expect(main.match(/\.feedChanged\(\)/g)?.length).toBe(6);
+    // this; and the two trial aids, a late block and a world ranked out (`cyberBlockLate`, `cyberRankOut`).
+    expect(main.match(/\.feedChanged\(\)/g)?.length).toBe(7);
   });
 
   it("lays the Feed out on arriving, a sort chosen, Refresh pressed, and the owner's pictures: nowhere else", async () => {
@@ -37,6 +37,9 @@ describe("the Feed's hall stays as it was laid out", () => {
   it("takes a world blocked late away where it stands, and never hands it to the hall again", async () => {
     const cyber = await read("src/walk/cyberspace.ts");
     expect(cyber).toContain("if (gone.length) takeFromFeed(gone);");
+    // Asked of what decides whether a world may be shown, never of the ranking: a world ranked lower stays.
+    expect(cyber).toContain("const gone = await mayNotShow([...feedHas.values()]);");
+    expect(cyber).not.toMatch(/feedHas\]?\.?(?:keys\(\))?\]?\.filter\(\(id\) => !now\.has/);
     expect(cyber).toContain("if (entry && !goneFrom(arm, g)) deps.travel(entry, \"chosen\");");
     expect(cyber).toContain("const gone = (d: { entry: Entry }) => arm === \"feed\" && feedGone.has(d.entry.id);");
     // Hidden however the hall poses it, and dropped: it can't be pressed or walked into.

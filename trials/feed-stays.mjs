@@ -14,6 +14,7 @@
 //     the stand-in relays answer what was asked on arrival (the pool, the block lists), as real relays answer late;
 //   - over the walk, the Feed's hall is not made again: the same hall, the doors it stood still standing in the same
 //     order (more may stand after them), and no question about worlds or lists of them asked of a relay;
+//   - a late answer that ranks a standing world out without blocking it: its door stays, the same object;
 //   - a standing door blocked late (the room's trial aid stands in for a block list, which only the operators can sign):
 //     gone at once where it stood, the doors round it the same objects in the same places, nothing laid out again, and
 //     walking into where it stood leads nowhere (the same walk into a door that stands does lead on);
@@ -205,18 +206,28 @@ try {
     check(`${device}: no question about worlds or lists of them asked of a relay while they walk`, doorReqs.length === 0, doorReqs.slice(0, 4).map((r) => r.f));
     check(`${device}: the late answers did arrive while they walked (the pool was counted)`, (after?.pool ?? 0) > (before.pool ?? 0), { before: before.pool, after: after?.pool });
 
-    // ---- A door blocked late, where it stands: taken away at once, the doors round it left as they are (a gap is fine),
-    // and it can't be entered. A block list must be signed by the operators, so the room's trial aid stands in for one
-    // read late (`cyberFeedWithout`: the Feed ranked from now on without that world, as the block would leave it).
+    // ---- A late answer that ranks a standing world out of the Feed but doesn't block it: it stays where it stands, the
+    // same object (the room's trial aid `cyberRankOut`: the ranking leaves it out from now on, the access check still
+    // allows it). Then a door blocked late, where it stands: taken away at once, the doors round it left as they are (a
+    // gap is fine), and it can't be entered. A block list must be signed by the operators, so the room's trial aid
+    // stands in for one read late (`cyberBlockLate`: refused by the access check from now on).
     const board = await ev(() => window.__bitportalTest.thing?.("cyberspace-feed-board")?.world ?? null);
     if (board) await ev(([x, z]) => window.__bitportalTest.teleport(x, z), [board[0] + 4, board[2]]);
     const feedDoors = (c) => (c?.doorsAt ?? []).filter((d) => d.arm === "feed");
     const standingNow = await until(async () => { const d = feedDoors(await cyber()); return d.length >= 4 ? d : null; }, 15000);
     const victim = standingNow?.[1] ?? null;
-    const others = standingNow?.filter((d) => d.object !== victim?.object) ?? [];
-    const madeAtBlock = made(await cyber());
-    const aid = await ev(() => typeof window.__bitportalTest.cyberFeedWithout === "function");
-    if (aid && victim) await ev((t) => window.__bitportalTest.cyberFeedWithout(t), victim.title);
+    const rankedOut = standingNow?.[2] ?? null;
+    const madeAtRank = made(await cyber());
+    const rankAid = await ev(() => typeof window.__bitportalTest.cyberRankOut === "function");
+    if (rankAid && rankedOut) await ev((t) => window.__bitportalTest.cyberRankOut(t), rankedOut.title);
+    await page.waitForTimeout(500);
+    const ranked = await cyber();
+    const stillThere = feedDoors(ranked).find((d) => d.object === rankedOut?.object);
+    check(`${device}: a late answer that ranks a standing world out, without blocking it, leaves its door standing, the same object in the same place`, rankAid && !!rankedOut && !!stillThere && Math.abs(stillThere.x - rankedOut.x) < 1e-3 && Math.abs(stillThere.z - rankedOut.z) < 1e-3 && made(ranked) === madeAtRank && !(ranked?.feedTakenAway ?? []).length, { rankAid, rankedOut: rankedOut?.title, stillThere: !!stillThere, made: [madeAtRank, made(ranked)], takenAway: ranked?.feedTakenAway });
+    const others = feedDoors(ranked).filter((d) => d.object !== victim?.object);
+    const madeAtBlock = made(ranked);
+    const aid = await ev(() => typeof window.__bitportalTest.cyberBlockLate === "function");
+    if (aid && victim) await ev((t) => window.__bitportalTest.cyberBlockLate(t), victim.title);
     const blocked = await cyber();
     const left = feedDoors(blocked);
     const same = others.every((o) => left.some((d) => d.object === o.object && Math.abs(d.x - o.x) < 1e-3 && Math.abs(d.z - o.z) < 1e-3));

@@ -854,9 +854,11 @@ something it weighs arrived after the visitor did (the pool's answer, the
 operators' lists, friends' lists, ratings): in the first seconds there, just
 as they start to walk. Now what arrives later only stands new worlds after the
 doors already there (`feedChanged` in `src/walk/cyberspace.ts`); nothing
-standing moves or arrives again. A door that may no longer be shown, because
-the operators' lists, read now, block it, is taken away where it stands, at
-once: its doorway is hidden and dropped, it can't be pressed, walked into or
+standing moves or arrives again; a world ranked lower now (a rating, a
+friend's list) stays where it stands. A door that may no longer be shown (no
+longer among the worlds there are, refused by the operators' lists through its
+own engine, or a stranger's site that has since said it doesn't vouch: asked of
+those, never of the ranking) is taken away where it stands, at once: its doorway is hidden and dropped, it can't be pressed, walked into or
 travelled to, and the doors round it stay as they are, with a gap where it was.
 (The kit's own menu list of the hall's doors still names it, with nothing to
 travel to, until the kit's hall can take one door away itself.) Refresh, pressed, asks the relays

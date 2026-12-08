@@ -874,7 +874,7 @@ export function createCyberspace(deps: CyberspaceDeps): Cyberspace {
   // worlds after the doors standing (`feedChanged`), so nothing that stands moves or arrives again.
   let feedRun = 0;
   /** The Feed as it was last laid out: what each world in it is, and how to stand more after them. */
-  let feedHas = new Set<string>();
+  let feedHas = new Map<string, Row>();
   let feedAdd: ((rows: Row[]) => void) | null = null;
   const standFeed = async () => {
     const run = ++feedRun;
@@ -887,7 +887,7 @@ export function createCyberspace(deps: CyberspaceDeps): Cyberspace {
     state.feedMade++;
     feedGone.clear();
     state.feedTakenAway = [];
-    feedHas = new Set(ranked.map((r) => r.entry.id));
+    feedHas = new Map(ranked.map((r) => [r.entry.id, r]));
     feedAdd = putHall("feed", ranked, (doors) => {
       state.feed = [...state.feed, ...doors.map((d) => d.label)];
       state.feedWhy = [...state.feedWhy, ...doors.map((d) => d.why ?? "")];
@@ -899,15 +899,28 @@ export function createCyberspace(deps: CyberspaceDeps): Cyberspace {
     const ranked = await deps.feed(state.sort, state.strangers);
     // The Feed was laid out again meanwhile (a sort, Refresh): that was ranked with all of this.
     if (run !== feedRun || !feedAdd) return;
-    const now = new Set(ranked.map((r) => r.entry.id));
-    // A world the Feed holds that may no longer be shown (the operators' lists, read now, block it): taken away where it
-    // stands, at once, and nothing else redrawn. A block takes effect, whatever stands.
-    const gone = [...feedHas].filter((id) => !now.has(id));
+    // A world the Feed holds that may no longer be shown is taken away where it stands, at once, and nothing else redrawn:
+    // a block takes effect, whatever stands. Asked of what decides it, never of the ranking: a world ranked lower now (a
+    // rating, a friend's list, a shelf's cap, the ranking falling back to its plain order) may still be shown, and stays.
+    const gone = await mayNotShow([...feedHas.values()]);
+    if (run !== feedRun || !feedAdd) return;
     if (gone.length) takeFromFeed(gone);
-    const more = ranked.filter((r) => !feedHas.has(r.entry.id));
+    const more = ranked.filter((r) => !feedHas.has(r.entry.id) && !feedGone.has(r.entry.id));
     if (!more.length) return;
-    for (const r of more) feedHas.add(r.entry.id);
+    for (const r of more) feedHas.set(r.entry.id, r);
     feedAdd(more);
+  };
+  /**
+   * Of the worlds the Feed holds, those that may no longer be shown: no longer among the worlds there are (retired,
+   * withdrawn, no longer listed where this copy shows only its operator's list), refused by the operators' lists through
+   * each one's own engine (`allowed`: a block, a world for adults), or a stranger's world whose site has since said it
+   * doesn't vouch.
+   */
+  const mayNotShow = async (rows: Row[]): Promise<string[]> => {
+    const { known, strangers } = deps.worlds();
+    const there = new Set([...known, ...strangers].map((e) => e.id));
+    const allowed = new Set((await deps.allowed(rows.map((r) => ({ entry: r.entry, why: r.why, stranger: r.stranger === true })))).map((r) => r.entry.id));
+    return rows.filter((r) => !there.has(r.entry.id) || !allowed.has(r.entry.id) || (r.stranger === true && deps.vouchedNow(r.entry) === false)).map((r) => r.entry.id);
   };
   const takeFromFeed = (ids: string[]) => {
     for (const id of ids) {
