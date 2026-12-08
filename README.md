@@ -842,6 +842,42 @@ hall as later pages, so nothing standing moves; a hall that has run out while a
 page from further back is still coming waits for it under the kit's "More doors
 are on their way".
 
+### The Feed hall stays as it was laid out
+
+The Feed is fetched and laid out once, on arriving, and again only at the
+visitor's word: a sort chosen on its board, or **Refresh**, beside the sorts
+on the same board (the owner, 2026-12-08: "Can we make sure this shutter or
+refresh only happens in the initial load unless the user clicks a refresh
+button on the feed controls? (add a refresh button as well)"). Before, the
+hall was thrown away and made again, every door arriving anew, whenever
+something it weighs arrived after the visitor did (the pool's answer, the
+operators' lists, friends' lists, ratings): in the first seconds there, just
+as they start to walk. Now what arrives later only stands new worlds after the
+doors already there (`feedChanged` in `src/walk/cyberspace.ts`); nothing
+standing moves or arrives again; a world ranked lower now (a rating, a
+friend's list) stays where it stands. A door that may no longer be shown (no
+longer among the worlds there are, refused by the operators' lists through its
+own engine, or a stranger's site that has since said it doesn't vouch: asked of
+those, never of the ranking) is taken away where it stands, at once: its doorway is hidden and dropped, it can't be pressed, walked into or
+travelled to, and the doors round it stay as they are, with a gap where it was.
+(The kit's own menu list of the hall's doors still names it, with nothing to
+travel to, until the kit's hall can take one door away itself.) Refresh, pressed, asks the relays
+the pool's question once, however fresh what is kept, then ranks the Feed and
+lays it out anew; it reads "Refreshing…" meanwhile. It is on the board, so it
+is pressed as the sorts are, in every mode, a headset included.
+`trials/feed-stays.mjs` arrives as the owner does (the page that keeps the
+screen, at a desk and on a phone), walks for 10 s by real keys while the late
+answers come in, checks the Feed's hall is not made again and no question
+about doors is asked, takes a standing door away as a late block would, then
+presses Refresh. It walks into the taken door and into one that stands with
+the key held until the visitor is in the doorway, by where they are and never
+by a time, so a busy machine walks it as a quiet one does: the one that stands
+sends them on, the taken one doesn't. The relays' answers are held until the
+Feed stands and then given at once, as a quick relay gives them: the page waits
+for a relay from when it asks (a socket opened late gets 1.5 s from its
+question), so an answer held longer finds the question closed on a busy
+machine, and the trial says so when it does.
+
 **The doors come to be seen** (the owner, 2026-12-04; kit 0.135.0, NSWP
 `docs/plans/doors-come-to-be-seen.md`). With nothing searched the end arch
 stands up close, at the hall's mouth, under "Search above". A search starts the
