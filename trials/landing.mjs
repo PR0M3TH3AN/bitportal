@@ -4,7 +4,8 @@
 //   - its picture: the still shown at once; the loop playing over it; with motion turned down, the still alone;
 //   - "Enter Cyberspace" takes the visitor into Cyberspace in the page that keeps the screen, and their first press
 //     there fills the screen (where a screen can be filled); at a desk, a press on the menu's own bar before it
-//     doesn't (a world's control pressed there, Enter VR above all, keeps the press for itself);
+//     doesn't, nor one of the menu's own keys (a world's control pressed there, Enter VR above all, keeps the press
+//     for itself), and an ordinary key ("w") as the first press does;
 //   - no page errors.
 // Pictures of the page, whole, to SHOTS, never committed.
 //
@@ -117,6 +118,15 @@ try {
         const filledByBar = await page.evaluate(() => !!document.fullscreenElement);
         seen[`${device}: a press on the bar`] = { pressed: !!box, filled: filledByBar };
         check(`${device}: a press on the menu's own bar (Chat) doesn't fill the screen`, !!box && !filledByBar, seen[`${device}: a press on the bar`]);
+        // Nor one of the menu's own keys: Chat's number on the bar (it puts Chat away again), read from the bar as it
+        // stands, then the key, real.
+        const keys = await page.locator(".shell-menu .hotbar button").allTextContents();
+        const num = keys.map((t) => t.replace(/\s+/g, "")).find((t) => /^Chat\d$/.test(t))?.slice(-1) ?? null;
+        if (num) await page.keyboard.press(num);
+        await page.waitForTimeout(1000);
+        const filledByDigit = await page.evaluate(() => !!document.fullscreenElement);
+        seen[`${device}: a menu digit`] = { keys, num, filled: filledByDigit };
+        check(`${device}: one of the menu's own keys (Chat's number on the bar) doesn't fill the screen`, !!num && !filledByDigit, seen[`${device}: a menu digit`]);
       }
       // Their first press there: on the floor in front of them, in the frame.
       await page.waitForTimeout(1500);
@@ -125,6 +135,20 @@ try {
       const filled = await until(() => page.evaluate(() => (document.fullscreenElement ? true : null)), 5000);
       seen[`${device}: Enter Cyberspace`] = { at: new URL(page.url()).pathname, inside, enabled, filledBefore, filled };
       check(`${device}: "Enter Cyberspace" lands in Cyberspace in the page that keeps the screen, and the first press there fills the screen (where it can be)`, new URL(page.url()).pathname.startsWith("/shell/") && !!inside && !filledBefore && (!enabled || !!filled), seen[`${device}: Enter Cyberspace`]);
+    }
+    if (reduced) {
+      // Any other key fills, as a press on the view does: into Cyberspace, then "w" (walking forward), the first key.
+      const b = await page.locator("#walk-in").boundingBox();
+      await page.mouse.click(b.x + b.width / 2, b.y + b.height / 2);
+      await page.waitForURL((u) => u.pathname.startsWith("/shell/"), { timeout: 20000 }).catch(() => null);
+      const room = () => page.frames().find((f) => { try { return new URL(f.url()).pathname.startsWith("/walk/"); } catch { return false; } });
+      const inside = await until(() => room()?.evaluate(() => (window.__bitportalTest?.cyberspace?.()?.inside ? true : null)), 120000);
+      const filledBefore = await page.evaluate(() => !!document.fullscreenElement);
+      await page.waitForTimeout(3000);
+      await page.keyboard.press("w");
+      const filled = await until(() => page.evaluate(() => (document.fullscreenElement ? true : null)), 5000);
+      seen[`${device}: an ordinary key`] = { inside, filledBefore, filled };
+      check(`${device}: in Cyberspace from the landing, an ordinary key ("w"), the first, fills the screen`, !!inside && !filledBefore && !!filled, seen[`${device}: an ordinary key`]);
     }
     check(`${device}: no page errors`, errors.length === 0, errors);
     await ctx.close();
