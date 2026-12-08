@@ -3,6 +3,7 @@ import { build } from "esbuild";
 import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { CHUNK_LICENCES, CHUNK_SCRIPTS, KEPT_FOR_GOOD, keptForGoodFaults } from "./kept-for-good.mjs";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 const out = join(root, "dist");
@@ -291,8 +292,13 @@ writeFileSync(
         { source: shellMenu ? "/shell(/(?!pictures(?:/|$)).*)?" : "/shell(/.*)?", headers: guards(cspShell, shellWorlds, signInOrigin, { xr: "*", mic: "*" }) },
         ...(shellMenu ? [{ source: "/shell/pictures(/.*)?", headers: picturesGuards }] : []),
         // Always the latest (NSWP-09): a browser asks before it uses a copy of a page or a script it kept. Said
-        // outright, and not left to the host's habit. Not for the fonts and previews, which have rules of their own.
-        { source: "/((?!fonts/|previews/).*)", headers: [{ key: "Cache-Control", value: "no-cache" }] },
+        // outright, and not left to the host's habit. Not for the fonts, previews and chunks, which have rules of their own.
+        { source: "/((?!fonts/|previews/|chunks/).*)", headers: [{ key: "Cache-Control", value: "no-cache" }] },
+        // The build's own chunks are named by what is in them, so a changed one is a new name: kept for good (the
+        // owner's yes, 2026-12-08). Their licence files are not named by their words, and are asked for each time.
+        // scripts/kept-for-good.mjs, run below, stops the build if anything kept for good there has no hash in its name.
+        { source: CHUNK_SCRIPTS, headers: [{ key: "Cache-Control", value: KEPT_FOR_GOOD }] },
+        { source: CHUNK_LICENCES, headers: [{ key: "Cache-Control", value: "no-cache" }] },
         { source: "/fonts/(.*)", headers: [{ key: "Cache-Control", value: "public, max-age=31536000, immutable" }] },
         // Mirrored previews are named by their hash, so a file never changes.
         { source: "/previews/(.*)", headers: [{ key: "Cache-Control", value: "public, max-age=31536000, immutable" }] },
@@ -320,5 +326,9 @@ const { stampPage } = await import(join(root, "vendor/nswp/nswp-core.js"));
 const served = readFileSync(join(out, "vercel.json"), "utf8");
 const pages = (dir) => readdirSync(dir).flatMap((name) => (statSync(join(dir, name)).isDirectory() ? pages(join(dir, name)) : name.endsWith(".html") ? [join(dir, name)] : []));
 for (const page of pages(out)) writeFileSync(page, stampPage(readFileSync(page, "utf8"), `${kit ?? "0"} bitportal ${pkg.version}`, served));
+// Nothing unhashed is kept for good: every file under /chunks/ is under one caching rule, and each kept for good is
+// named by its content (scripts/kept-for-good.mjs).
+const chunkFaults = keptForGoodFaults(out);
+if (chunkFaults.length) throw new Error(`Kept for good, and must not be:\n${chunkFaults.join("\n")}`);
 if (shellMenu) console.log("\nThe shell's menu is ON in this build. It is a trial's build and must not be deployed: `npm run deploy` refuses it.\n");
 console.log(`built dist/ (BitPortal ${pkg.version})`);
