@@ -29,7 +29,9 @@ lobby or a world would need to agree with it on is in
   the screen at the visitor's first press there (a browser fills a screen only
   at a press), on the view and never on the menu's own bar or sheet, so a
   world's control pressed there, Enter VR above all, keeps the press for
-  itself. It loads what it needs to show itself first (87 KB, and the
+  itself. Nor at one of the menu's own keys (the bar's digits, M, the
+  summons, Escape: `isMenuKey`, src/shared/shell.ts), for the same reason;
+  any other key fills. It loads what it needs to show itself first (87 KB, and the
   site's fonts) and the rest once it is up. `trials/landing.mjs` tries it at a
   desk, on an upright phone and with motion turned down.
 - **The lobby** (`/doors/`): every door as a list, on shelves ranked by

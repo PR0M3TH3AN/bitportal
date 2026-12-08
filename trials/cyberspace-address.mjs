@@ -173,9 +173,12 @@ try {
     await v.ctx.close();
   }
 
-  // ---- In a made-up headset: from the landing page into Cyberspace, then into VR by a real press on Enter VR.
-  {
-    const v = await open("headset", { viewport: { width: 1280, height: 800 } });
+  // ---- In a made-up headset: from the landing page into Cyberspace, then into VR by a real press on Enter VR; and
+  // again, in a fresh browser, by Enter VR's number on the bar (the first key there: it must keep its press, since the
+  // screen fills at the first press, and filling uses up the press for every page in the tab).
+  for (const by of ["press", "key"]) {
+    const where = by === "press" ? "headset" : "headset, by its key";
+    const v = await open(where, { viewport: { width: 1280, height: 800 } });
     // The made-up headset is the room's own `?xr=emulate`, read from its address alone. The landing's link opens the
     // shell with the room's address in `#to=`; so the link is read, and followed with that added to the room's address
     // in it: a stand-in for a headset's browser following it.
@@ -190,7 +193,7 @@ try {
     await v.until(() => v.room(), 60000);
     await v.settled();
     const inside = await v.until(async () => ((await v.cyber())?.inside ? true : null), 30000);
-    check("headset: the landing's address, followed in the made-up headset, arrives in Cyberspace", link.pathname === "/shell/" && to === "/walk/cyberspace/" && !!inside && v.roomPath() === "/walk/cyberspace/", { href, roomAt: v.roomPath() });
+    check(`${where}: the landing's address, followed in the made-up headset, arrives in Cyberspace`, link.pathname === "/shell/" && to === "/walk/cyberspace/" && !!inside && v.roomPath() === "/walk/cyberspace/", { href, roomAt: v.roomPath() });
     const pressEnter = async () => {
       for (const f of v.page.frames()) {
         for (const loc of [f.getByRole("button", { name: /Enter VR/ }).first(), f.locator("#nswp-enter-vr")]) {
@@ -199,12 +202,24 @@ try {
       }
       return false;
     };
-    await v.ev(() => window.__bitportalTest.hud?.setOpen?.(true, "view"));
-    const pressed = await v.until(() => pressEnter(), 10000);
+    let pressed;
+    if (by === "press") {
+      await v.ev(() => window.__bitportalTest.hud?.setOpen?.(true, "view"));
+      pressed = await v.until(() => pressEnter(), 10000);
+    } else {
+      // Enter VR's number, read from the bar as it stands at the press (the bar's keys, by their words; nothing run in
+      // the page), then the key itself.
+      await v.page.waitForTimeout(3000);
+      const keys = await v.page.locator(".shell-menu .hotbar button").allTextContents();
+      const num = keys.map((t) => t.replace(/\s+/g, "")).find((t) => /^VR\d$/.test(t))?.slice(-1) ?? null;
+      seen[`${where}: the bar`] = { keys, num };
+      if (num) await v.page.keyboard.press(num);
+      pressed = !!num;
+    }
     const presenting = await v.until(() => v.ev(() => window.__bitportalTest.state.xr === "presenting"), 30000);
-    seen["headset: xr"] = await v.ev(() => window.__bitportalTest.state.xr);
-    check("headset: in Cyberspace from the landing, a real press on Enter VR starts a session in the made-up headset", !!pressed && !!presenting && !!(await v.cyber())?.inside, { pressed, presenting, xr: seen["headset: xr"] });
-    check("headset: no page errors", v.errors.length === 0, v.errors);
+    seen[`${where}: xr`] = await v.ev(() => window.__bitportalTest.state.xr);
+    check(by === "press" ? "headset: in Cyberspace from the landing, a real press on Enter VR starts a session in the made-up headset" : `${where}: in Cyberspace from the landing, Enter VR's number on the bar, the first key, starts a session in the made-up headset`, !!pressed && !!presenting && !!(await v.cyber())?.inside, { pressed, presenting, xr: seen[`${where}: xr`] });
+    check(`${where}: no page errors`, v.errors.length === 0, v.errors);
     await v.ctx.close();
   }
 } finally {

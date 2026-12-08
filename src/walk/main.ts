@@ -27,6 +27,7 @@ import { queryBacked as queryRelays } from "nswp-sdk/ui";
 import { ARRIVED_JOINED, ARRIVED_MOVING, ARRIVED_SETTINGS } from "../shared/travel.js";
 import { forgetRoomRecord } from "../shared/room-record.js";
 import { enterShell, goFrom, hereAgain, linksLeaveWhole } from "../shared/shell.js";
+import { isMenuKey } from "../shared/menu-keys.js";
 import { MAIN_PLACE_TITLE } from "../shared/main-place.js";
 import { loadBlockedEverywhere, loadPendingBlocks } from "../shared/blocked.js";
 import { createDoorOffers, createHome, type Alloy, type DoorOffers, type PortalGate } from "nswp-sdk/home";
@@ -389,13 +390,16 @@ async function orderEntries(entries: Entry[], device: Device, ranking: boolean, 
  * The front page's "Enter Cyberspace" fills the screen at the visitor's first press (src/shell/main.ts,
  * fillAtFirstPress). Told so by the page that keeps the screen (`fillAtPress`, this site's own page above, by the
  * browser's word), the room asks it to fill at that first press here, as a world's own Full screen does: a browser
- * counts the press for the page above too.
+ * counts the press for the page above too. Never at one of the menu's own keys (`isMenuKey`: the bar's digits, M, the
+ * summons, Escape): asking to fill the screen uses up the press for every page in the tab, and the menu acts on that
+ * key with it, Enter VR above all. Any other key, or a press on the view, fills.
  */
 function fillAtPressWhenAsked(): void {
   if (window.top === window) return;
   let armed = false;
-  const ask = (): void => {
+  const ask = (e: Event): void => {
     if (!armed) return;
+    if (e instanceof KeyboardEvent && isMenuKey(e)) return;
     armed = false;
     window.parent.postMessage({ nswp: "screen", fill: true }, location.origin);
   };

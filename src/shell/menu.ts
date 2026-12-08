@@ -18,6 +18,7 @@
 import { addDeskControls, addSoundControls, arriveWith, askDeskMoving, changeSettings, chatSwitch, unseenSwitch, createSounds, deskMovingSwitch, helpWords, modelsSwitch, mountMenu, picturesSwitch, portBelow, signInRows, watchEscape, type MenuBelow, type Sounds, type TravelSettings } from "nswp-sdk/menu";
 import type { MenuRoomWord } from "@nswp/core";
 import { MAIN_PLACE_TITLE } from "../shared/main-place.js";
+import { isMenuKey } from "../shared/menu-keys.js";
 import { keepOpen, leavingOnPurpose } from "nswp-sdk/keep-open";
 import { createControls } from "nswp-sdk/ui";
 import { goesAsGuest, goMode, inlineLook, loadLook } from "../shared/look.js";
@@ -376,7 +377,7 @@ export function startMenu(o: ShellMenuOptions): ShellMenu {
   // lost, once: it can't be passed into another site's frame, so the frame is given the keys for the next press.
   addEventListener("keydown", (e: KeyboardEvent) => {
     if (!frameShouldHaveKeys() || e.ctrlKey || e.metaKey || e.altKey) return;
-    if (e.code === "Backquote" || e.key === "Escape" || e.key.toLowerCase() === "m" || /^[0-9]$/.test(e.key) || e.key === "Tab") return;
+    if (isMenuKey(e) || e.key === "Tab") return;
     giveBack();
   });
 

@@ -25,6 +25,7 @@ import { micMayTravel } from "../shared/travel.js";
 import { MAIN_PLACE_PATH } from "../shared/main-place.js";
 import { INSTANCE } from "../shared/instance.js";
 import { markRefuses, PLAIN_KEY, showsInShell, strangersSite } from "../shared/shell.js";
+import { isMenuKey } from "../shared/menu-keys.js";
 import type { ShellMenu } from "./menu.js";
 // The settings reader, in a build with the menu on; a stand-in that reads nothing, in a build with it off
 // (scripts/build.mjs chooses): so an ordinary build's first file loads nothing for a menu it hasn't got.
@@ -488,9 +489,10 @@ const remember = async (where: string): Promise<void> => {
  * as a world's own Full screen does, and a browser counts the press for this page too. Once, and only where a screen
  * can be filled at all.
  *
- * Never at a press on the menu's own bar or sheet: asking to fill the screen uses up the press for every page in the
- * tab, the frame's too, and a world's control pressed there (Enter VR, above all) is the world's to act on with that
- * press. The first press on the view fills it, as before.
+ * Never at a press on the menu's own bar or sheet, nor at one of the menu's own keys (`isMenuKey`: the bar's digits,
+ * M, the summons, Escape; the room keeps to the same, src/walk/main.ts): asking to fill the screen uses up the press for
+ * every page in the tab, the frame's too, and a world's control pressed there (Enter VR, above all) is the world's to
+ * act on with that press. The first press on the view, or any other key, fills it, as before.
  */
 const fillAtFirstPress = (): void => {
   if (!document.fullscreenEnabled) return;
@@ -498,6 +500,7 @@ const fillAtFirstPress = (): void => {
   const fill = (e: Event): void => {
     if (!fillWanted || filled() || !pressed()) return;
     if (e.type === "pointerdown" && e.composedPath().some((n) => n instanceof Element && n.classList.contains("shell-menu"))) return;
+    if (e instanceof KeyboardEvent && isMenuKey(e)) return;
     void document.documentElement.requestFullscreen().catch(() => tell());
   };
   addEventListener("pointerdown", fill, { capture: true });
