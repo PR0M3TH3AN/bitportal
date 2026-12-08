@@ -869,7 +869,10 @@ is pressed as the sorts are, in every mode, a headset included.
 screen, at a desk and on a phone), walks for 10 s by real keys while the late
 answers come in, checks the Feed's hall is not made again and no question
 about doors is asked, takes a standing door away as a late block would, then
-presses Refresh.
+presses Refresh. It walks into the taken door and into one that stands with
+the key held until the visitor is in the doorway, by where they are and never
+by a time, so a busy machine walks it as a quiet one does: the one that stands
+sends them on, the taken one doesn't.
 
 **The doors come to be seen** (the owner, 2026-12-04; kit 0.135.0, NSWP
 `docs/plans/doors-come-to-be-seen.md`). With nothing searched the end arch

@@ -181,6 +181,9 @@ try {
     await hold("w", 2500);
     await hold("ArrowLeft", 600);
     await hold("w", Math.max(0, 10000 - (Date.now() - t0)));
+    // The answers let go during the walk are counted at the page's own pace; on a busy machine that can be after the
+    // 10 s. The hall is watched until they are, so what they bring is seen arriving and the hall still not made again.
+    await until(async () => ((await cyber())?.pool ?? 0) > (before.pool ?? 0), 30000);
     clearInterval(watch);
     await page.waitForTimeout(500);
     const after = await cyber();
@@ -232,19 +235,31 @@ try {
     const left = feedDoors(blocked);
     const same = others.every((o) => left.some((d) => d.object === o.object && Math.abs(d.x - o.x) < 1e-3 && Math.abs(d.z - o.z) < 1e-3));
     check(`${device}: a standing door blocked late is gone at once; the others are the same objects in the same places, and nothing is laid out again`, aid && !!victim && !left.some((d) => d.title === victim.title) && same && made(blocked) === madeAtBlock, { aid, victim: victim?.title, left: left.map((d) => d.title), same, made: [madeAtBlock, made(blocked)] });
-    // Walked into where it stood, from in front of it, facing it: nothing happens.
+    // Walked into where it stood, from in front of it, facing it: nothing happens. The key is held until the visitor
+    // stands in the doorway, by where they are and never by a time, so a slow machine walks it as a fast one does;
+    // then a door that stands has sent them on (`state.leaving`, set the frame they step in: a door walked into
+    // brings no crossing's room up, it goes), and a door taken away has not, a dozen frames on.
     const walkInto = async (d) => {
+      const span = () => ev(([x, z, fx, fz]) => { const [ex, ez] = window.__bitportalTest.where(); return (ex - x) * fx + (ez - z) * fz; }, [d.x, d.z, d.fx, d.fz]).catch(() => null);
+      const sent = () => ev(() => ({ leaving: window.__bitportalTest.state.leaving ?? null, left: window.__bitportalTest.state.left ?? null })).catch(() => ({ leaving: "gone", left: "gone" }));
       await ev(([x, z, fx, fz]) => {
         const h = window.__bitportalTest;
         h.teleport(x + fx * 1.5, z + fz * 1.5);
         h.face((Math.atan2(fx, fz) * 180) / Math.PI);
       }, [d.x, d.z, d.fx, d.fz]);
-      await hold("w", 1500);
-      await page.waitForTimeout(800);
-      return { crossing: await ev(() => window.__bitportalTest.crossing?.() ?? null).catch(() => "gone"), inside: (await cyber())?.inside ?? false };
+      await page.keyboard.down("w");
+      // In the doorway (within its 0.25 m), or already sent on. The limit only ends a walk that can't get there.
+      // The doorway is the 0.25 m before the door's face that the walk-in asks of (cyberspace.ts, `local.z`).
+      let closest = Infinity;
+      const reached = await until(async () => { const s = await sent(); if (s.leaving) return { s }; const at = await span(); if (at !== null) closest = Math.min(closest, at); return at !== null && at < 0.25 ? { at } : null; }, 60000);
+      await page.keyboard.up("w");
+      // A dozen frames for the doorway to be noticed, counted in the page, then what it did.
+      await ev(() => new Promise((done) => { let n = 12; const f = () => (--n ? requestAnimationFrame(f) : done()); requestAnimationFrame(f); })).catch(() => {});
+      const s = await sent();
+      return { reached: !!reached, closest: Math.round(closest * 100) / 100, ...s, crossing: await ev(() => window.__bitportalTest.crossing?.() ?? null).catch(() => "gone"), inside: (await cyber())?.inside ?? false };
     };
     const intoBlocked = victim ? await walkInto(victim) : null;
-    check(`${device}: walked into where the blocked door stood, it can't be entered`, !!intoBlocked && intoBlocked.crossing === "none" && intoBlocked.inside && !feedDoors(await cyber()).some((d) => d.title === victim.title), intoBlocked);
+    check(`${device}: walked into where the blocked door stood, it can't be entered`, !!intoBlocked && intoBlocked.reached && !intoBlocked.leaving && intoBlocked.crossing === "none" && intoBlocked.inside && !feedDoors(await cyber()).some((d) => d.title === victim.title), intoBlocked);
     if (!intoBlocked?.inside) {
       // Through it and away (a build where the door wasn't taken away): there is no Feed here to refresh.
       check(`${device}: Refresh on the Feed's board, pressed: the pool's question asked once of each relay, and the Feed laid out anew`, false, "left Cyberspace through the blocked door");
@@ -271,9 +286,10 @@ try {
     if (SHOTS) await page.screenshot({ path: join(SHOTS, `${device}-4-refreshed.png`) });
     check(`${device}: Refresh on the Feed's board, pressed: the pool's question asked once of each relay, and the Feed laid out anew`, !!pressed && !!anew && pool.length > 0 && perSocket.every((n) => n === 1) && made(await cyber()) === madeBefore + 1, { facing, pressed, made: [madeBefore, made(await cyber())], poolQuestions: pool.length, perSocket });
     // And the same walk into a door that stands does lead on: the walk above could enter a door.
-    const open = feedDoors(await cyber()).find((d) => d.title !== victim?.title) ?? null;
+    // A door of the Feed laid out anew: its doors stand a moment after its list does.
+    const open = await until(async () => feedDoors(await cyber()).find((d) => d.title !== victim?.title) ?? null, 15000);
     const intoOpen = open ? await walkInto(open) : null;
-    check(`${device}: (the same walk into a door that stands does start the way through it)`, !!intoOpen && (intoOpen.crossing !== "none" || !intoOpen.inside), intoOpen);
+    check(`${device}: (the same walk into a door that stands does start the way through it)`, !!intoOpen && intoOpen.reached && (intoOpen.left === "walked" || intoOpen.leaving === "gone"), { open: open?.title ?? null, ...intoOpen });
     check(`${device}: no page errors`, errors.length === 0, errors);
     await ctx.close();
   }
