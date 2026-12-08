@@ -16,9 +16,9 @@
  * What is typed, found or walked past is never sent anywhere (src/shared/cyberspace.ts says how the search is done).
  */
 import * as THREE from "three";
-import { createDoorHall, followHall, type DoorHall, type FollowedHall, type HallDevice, type HallDoor, type HallPage } from "nswp-sdk/three";
+import { createDoorHall, followHall, HALL_WALL_X, HALL_WALLS_PAST_END, type DoorHall, type FollowedHall, type HallDevice, type HallDoor, type HallPage } from "nswp-sdk/three";
 import type { Controls } from "nswp-sdk/ui";
-import type { PortalGate } from "nswp-sdk/home";
+import { createGlowWalls, type PortalGate } from "nswp-sdk/home";
 import type { Entry } from "../shared/catalog.js";
 import { commonTopics } from "../shared/find.js";
 import { PAGE_DOORS, search, type Searched } from "../shared/cyberspace.js";
@@ -26,7 +26,6 @@ import { FEED_SORTS, type FeedSort } from "../shared/feed.js";
 import { STRANGER_CHECKS_PAGE, STRANGER_CHECKS_VISIT } from "../shared/verify.js";
 // Where each arm's hall begins, and which arm a point is in: one with the place a visitor is said to be (cyberspace-place.ts).
 import { armAt, HALL_FROM, type Arm as PlaceArm } from "../shared/cyberspace-place.js";
-import { createCyberspaceWalls, PAST_END } from "./cyberspace-walls.js";
 
 /** Where Cyberspace is, far from the room, so the two are never seen together. */
 export const ORIGIN = new THREE.Vector3(0, 0, 600);
@@ -183,8 +182,8 @@ export interface Cyberspace {
   search(): Promise<void>;
   /** Rank the Feed again: what it weighs has changed (a friend's list arrived, a rating). */
   refreshFeed(): Promise<void>;
-  /** For trials: the walls (cyberspace-walls.ts). */
-  walls(): ReturnType<ReturnType<typeof createCyberspaceWalls>["info"]>;
+  /** For trials: the walls (the kit's `createGlowWalls`). */
+  walls(): ReturnType<ReturnType<typeof createGlowWalls>["info"]>;
   /** For trials measuring what they cost: the walls and their detail shown or not. */
   showWalls(on: boolean): void;
   /** For the owner's pictures of both (the kit's `sharpen`): every hall made again, its full pictures near or never. */
@@ -939,17 +938,43 @@ export function createCyberspace(deps: CyberspaceDeps): Cyberspace {
   // What runs every frame makes nothing new (trials/cyberspace-soak.mjs counts it): the arms, a vector kept for the
   // eye's place in Cyberspace, and the gates walked as they stand.
   const ARM_LIST = Object.keys(ARMS) as Arm[];
-  // The walls where walking ends (cyberspace-walls.ts): each hall's to a little past its end arch, as it travels; the
-  // way in's to its far end, closed behind the way back.
-  const walls = createCyberspaceWalls({
-    arms: [
-      ...ARM_LIST.map((arm) => ({ at: ARMS[arm].at, turn: ARMS[arm].turn, length: () => (halls[arm]?.hall.info().end.at ?? 0) + PAST_END, motes: arm === "search" ? 3 : 12 })),
-      { at: [0, HALL_FROM] as [number, number], turn: Math.PI, length: () => WAY_IN_END - HALL_FROM, closed: true, motes: WAY_IN_END - HALL_FROM - 1 },
+  // The walls where walking ends (the kit's glowing walls, NSWP 1272, made from BitPortal's own; the owner of them:
+  // "Keep the tint"): each hall's sides to a little past its end arch, as it travels; the way in's to its far end, closed
+  // behind the way back; and the crossing's four corners. Its slow motes rise along them, in their own lighter blue.
+  const DEG = 180 / Math.PI;
+  const corners = [-1, 1].flatMap((sx) =>
+    [-1, 1].flatMap((sz) => [
+      { from: [sx * HALL_WALL_X, sz * HALL_FROM] as [number, number], to: [sx * HALL_FROM, sz * HALL_FROM] as [number, number] },
+      { from: [sx * HALL_FROM, sz * HALL_FROM] as [number, number], to: [sx * HALL_FROM, sz * HALL_WALL_X] as [number, number] },
+    ]),
+  );
+  const walls = createGlowWalls({
+    runs: [
+      ...ARM_LIST.map((arm) => ({ at: ARMS[arm].at, turn: ARMS[arm].turn * DEG, half: HALL_WALL_X, length: () => (halls[arm]?.hall.info().end.at ?? 0) + HALL_WALLS_PAST_END, motesAlong: arm === "search" ? 3 : 12 })),
+      { at: [0, HALL_FROM] as [number, number], turn: 180, half: HALL_WALL_X, length: WAY_IN_END - HALL_FROM, closed: true, motesAlong: WAY_IN_END - HALL_FROM - 1 },
     ],
-    half: HALL_FROM,
+    segments: corners,
+    motes: 220,
+    moteColor: "#7fd8ff",
     motion: deps.motion,
   });
   group.add(walls.group);
+  // And Cyberspace's own detail beside them: a faint pool of light under the crossing's rings. Light only: never pointed at.
+  const poolGeo = new THREE.PlaneGeometry(9, 9);
+  const poolMat = new THREE.ShaderMaterial({
+    uniforms: { uColor: { value: new THREE.Color("#1f9dff") } },
+    vertexShader: "varying vec2 vUv; void main() { vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }",
+    fragmentShader: "uniform vec3 uColor; varying vec2 vUv; void main() { float d = length(vUv - 0.5) * 2.0; gl_FragColor = vec4(uColor, (1.0 - smoothstep(0.0, 1.0, d)) * 0.16); }",
+    transparent: true,
+    depthWrite: false,
+    blending: THREE.AdditiveBlending,
+  });
+  const pool = new THREE.Mesh(poolGeo, poolMat);
+  pool.rotation.x = -Math.PI / 2;
+  pool.position.y = 0.005;
+  pool.raycast = () => {};
+  pool.name = "cyberspace-pool";
+  group.add(pool);
   const eyeHere = new THREE.Vector3();
   const gatesNow = (): { gate: PortalGate; arm: Arm }[] => (Object.keys(halls) as Arm[]).flatMap((arm) => [...(halls[arm]?.gates ?? [])].map((gate) => ({ gate, arm })));
   return {
@@ -1032,7 +1057,7 @@ export function createCyberspace(deps: CyberspaceDeps): Cyberspace {
     search: runSearch,
     refreshFeed: standFeed,
     walls: () => walls.info(),
-    showWalls: (on) => void (walls.group.visible = on),
+    showWalls: (on) => void (walls.group.visible = pool.visible = on),
     sharpen: (how) => {
       sharpen = how;
       dropHalls();
@@ -1044,6 +1069,8 @@ export function createCyberspace(deps: CyberspaceDeps): Cyberspace {
     dispose: () => {
       dropHalls();
       walls.dispose();
+      poolGeo.dispose();
+      poolMat.dispose();
       input.remove();
       deps.scene.remove(group);
       group.traverse((o) => {
