@@ -3,7 +3,8 @@
 //   - what the page loads before anything is pressed, and how much: light, and no 3D room (no three.js);
 //   - its picture: the still shown at once; the loop playing over it; with motion turned down, the still alone;
 //   - "Enter Cyberspace" takes the visitor into Cyberspace in the page that keeps the screen, and their first press
-//     there fills the screen (where a screen can be filled);
+//     there fills the screen (where a screen can be filled); at a desk, a press on the menu's own bar before it
+//     doesn't (a world's control pressed there, Enter VR above all, keeps the press for itself);
 //   - no page errors.
 // Pictures of the page, whole, to SHOTS, never committed.
 //
@@ -99,6 +100,24 @@ try {
       const inside = await until(() => room()?.evaluate(() => (window.__bitportalTest?.cyberspace?.()?.inside ? true : null)), 120000);
       const enabled = await page.evaluate(() => document.fullscreenEnabled);
       const filledBefore = await page.evaluate(() => !!document.fullscreenElement);
+      // At a desk, a press on the menu's own bar first (Chat): it doesn't fill the screen, so a world's control pressed
+      // there (Enter VR) keeps the press for itself (src/shell/main.ts, fillAtFirstPress). Its box read once it stands
+      // still; the press real, nothing run in the page before it.
+      if (!options.hasTouch) {
+        const chat = page.locator(".shell-menu").getByRole("button", { name: /^Chat/ }).first();
+        let box = null;
+        for (let i = 0, was = null; i < 60 && !box; i++) {
+          const now = await chat.boundingBox().catch(() => null);
+          if (now && was && now.x === was.x && now.y === was.y) box = now;
+          was = now;
+          await page.waitForTimeout(300);
+        }
+        if (box) await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+        await page.waitForTimeout(1000);
+        const filledByBar = await page.evaluate(() => !!document.fullscreenElement);
+        seen[`${device}: a press on the bar`] = { pressed: !!box, filled: filledByBar };
+        check(`${device}: a press on the menu's own bar (Chat) doesn't fill the screen`, !!box && !filledByBar, seen[`${device}: a press on the bar`]);
+      }
       // Their first press there: on the floor in front of them, in the frame.
       await page.waitForTimeout(1500);
       if (options.hasTouch) await page.touchscreen.tap(options.viewport.width / 2, options.viewport.height * 0.62);
