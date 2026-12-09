@@ -28,6 +28,14 @@ export interface SoundsOptions {
      * place's cues and music, and the voices given to `room.input`, are heard with its echo. Left out, a dry room.
      */
     acoustics?: unknown;
+    /**
+     * Fetch no sound file before this settles (either way): the world's ready, so its cues, hum and music don't share
+     * the link with what it needs to be drawn (the performance session's slow link: 19 cues, a 329 KB hum and a theme's
+     * 1.18 MB first piece). Until then a cue played is the one made in the browser, as when a file can't be had. What
+     * the kit's files are (`sounds.json`, 2 KB) is still read at once. Left out, the files are fetched at the visitor's
+     * first touch, or at once where sound may already play, as before.
+     */
+    fetchAfter?: PromiseLike<unknown>;
 }
 export interface Jukebox {
     /** The visitor's songs, in the order they were added. */

@@ -2,6 +2,7 @@ import * as THREE from "three";
 import { type ItemLists, type EntryPlace } from "@nswp/core";
 import { type Figure, type FigureStyle } from "./figure.js";
 import { docentStance } from "./docent.js";
+import { type HowHeld } from "./held.js";
 import { type HeldCover, type HeldPart, type ViewHold } from "./held-view.js";
 import { type JoinOptions, type Member, type RoomSession } from "./room.js";
 import { type Items } from "./items.js";
@@ -14,7 +15,8 @@ import { type NostrEvent } from "@nswp/core";
 import type { PaidShown } from "./paid-shown.js";
 /**
  * How near the free hand's grip must be to what the other hand holds for its grip press to take it, in metres from the
- * thing's bounding ball: on it, or a finger's width off.
+ * thing's bounding ball: on it, or a finger's width off. A tracked hand's pinch takes it within the same, measured from
+ * where it pinches (between the thumb's and index's tips).
  */
 export declare const SWAP_REACH = 0.06;
 export interface PresenceOptions {
@@ -286,6 +288,28 @@ export interface LookInfo {
     /** How tall the model is drawn, in metres, or null. */
     height: number | null;
 }
+/**
+ * What a world's own held thing does (`Presence.holdOwn`): the words of its two presses, as a Bag item's are said
+ * ("Fire", "Reload"), and what its second press does. The first press is the world's own to take, from the holding
+ * hand's trigger, as it does now.
+ */
+export interface OwnHeldDoes {
+    /** The first press's word, for the tag over the holding hand: "Fire". None, and the tag doesn't say the trigger. */
+    use?: string;
+    /** The second press's word: "Reload". With it, B (Y on the left) on the holding hand is the second press. */
+    second?: string;
+    /** The second press: B or Y on the holding hand in a headset, as for a Bag item. */
+    onSecond?(): void;
+    /** The thing went into the other hand (the free hand took it, or "Swap hands"): draw it on that side at a desk. */
+    onSide?(side: "left" | "right"): void;
+}
+/** A world's own thing held as a Bag item is (`Presence.holdOwn`). */
+export interface OwnHold {
+    /** The hand it is in now. */
+    readonly side: "left" | "right";
+    /** Let it go: the hand opens, and the thing is taken out of the palm (put it where you keep it). */
+    release(): void;
+}
 export interface Presence {
     readonly session: RoomSession | null;
     /** Whether the visitor is in a headset now. */
@@ -357,12 +381,30 @@ export interface Presence {
     readonly holdingHand: number;
     /**
      * Which hand the item is in: "right" until they take it in the other. In a headset the free hand's grip pressed on
-     * the thing takes it (`SWAP_REACH`); everywhere, `swapHands`. At a desk and on a phone it is the side of the view the
+     * the thing takes it (`SWAP_REACH`), or a tracked free hand's pinch on it; everywhere, `swapHands`. At a desk and on a phone it is the side of the view the
      * thing is drawn on.
      */
     readonly heldSide: "left" | "right";
     /** Take what is held into the other hand (the "Swap hands" press): nothing is dropped between. */
     swapHands(): void;
+    /**
+     * Hold a thing of the world's own as a Bag item is held (docs/backlog/worlds-own-held-things.md): in a headset it is
+     * put in the holding hand's palm by its grip (`how`, as `howHeld` works it out), aimed along that hand's ray, each
+     * frame, and the hand closes round it; the free hand's grip or pinch takes it (`SWAP_REACH`), as "Swap hands" does at
+     * a desk and on a phone; the room is told which hand (`hand:left`, NSWP-06); the tag over the hand says its presses;
+     * and B (Y on the left) on the holding hand is its second press. A Bag item held is put away first, and taking one
+     * from the Bag lets this go. At a desk and on a phone the world still draws it, on the side `OwnHold.side` says.
+     */
+    holdOwn(thing: THREE.Object3D, how: Pick<HowHeld, "grips" | "carry">, does?: OwnHeldDoes): OwnHold;
+    /** Whether anything is held: a Bag item, or a world's own thing (`holdOwn`). */
+    readonly holdsAnything: boolean;
+    /** What the held thing's two presses are, a Bag item's or a world's own: null where nothing held does anything. */
+    readonly heldDoes: {
+        use: string;
+        second: string;
+    } | null;
+    /** The held thing's second press (Reload), whichever holds it: a Bag item's logic, or a world's `onSecond`. */
+    pressSecond(): void;
     /**
      * What they hold in their own hand in a headset, for tests: what it is, the palm it is in, how far its grip's point is from that
      * palm, how far its front is from the holding hand's ray and its up from the world's (degrees), how the kit's held

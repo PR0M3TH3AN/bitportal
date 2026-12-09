@@ -41,6 +41,11 @@ export interface OwnGrips {
      * isn't tracked.
      */
     closed(side: "left" | "right"): HandClosed | null;
+    /**
+     * Where a tracked hand pinches, in the world, as of the last `tend`: the point between its thumb's and index's tips.
+     * Null for a controller, or a hand whose tips can't be read. What its pinch takes is measured from here.
+     */
+    pinchAt(side: "left" | "right"): THREE.Vector3 | null;
 }
 /**
  * How a tracked hand's closing is read from its joints, in metres and shares. The pinch: the thumb's and the index's

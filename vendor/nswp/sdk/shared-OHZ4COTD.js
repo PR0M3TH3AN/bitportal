@@ -74,7 +74,7 @@ import {
   setKeptElsewhere,
   sizeSwitch,
   stepsHeard
-} from "./shared-GTQMMJOM.js";
+} from "./shared-JAMBZLDC.js";
 import {
   FAINT_KEY,
   ICONS,
@@ -5929,6 +5929,22 @@ function handClosedOf(frame, hand, space) {
   }
   return { trigger: share(thumb.distanceTo(index), R2.pinchOpen, R2.pinchClosed), squeeze: curls.reduce((a, b) => a + b, 0) / curls.length };
 }
+function pinchOf(frame, hand, space) {
+  const tips = [];
+  for (const name of ["thumb-tip", "index-finger-tip"]) {
+    const joint = hand.get(name);
+    let pose;
+    try {
+      pose = joint ? frame.getJointPose?.(joint, space) : void 0;
+    } catch {
+      pose = void 0;
+    }
+    const p = pose?.transform.position;
+    if (!p) return null;
+    tips.push(new THREE7.Vector3(p.x, p.y, p.z));
+  }
+  return tips[0].add(tips[1]).multiplyScalar(0.5);
+}
 function createOwnGrips(o) {
   const slots = o.controllers.map((ray, i) => {
     const grip = o.grips?.[i] ?? o.renderer.xr.getControllerGrip?.(i) ?? ray;
@@ -5938,12 +5954,13 @@ function createOwnGrips(o) {
     held.matrixAutoUpdate = false;
     held.visible = false;
     (grip.parent ?? o.rig).add(held);
-    const slot = { grip, held, source: null, closed: null };
+    const slot = { grip, held, source: null, closed: null, pinch: null };
     if (grip !== ray) {
       grip.addEventListener("connected", ((e) => void (slot.source = e.data ?? null)));
       grip.addEventListener("disconnected", (() => {
         slot.source = null;
         slot.closed = null;
+        slot.pinch = null;
         held.visible = false;
       }));
     }
@@ -5966,6 +5983,13 @@ function createOwnGrips(o) {
       const s = slotOf(side);
       return s && (s.grip.visible || s.held.visible) ? s.closed : null;
     },
+    pinchAt(side) {
+      const s = slotOf(side);
+      if (!s?.pinch || !s.held.visible) return null;
+      const parent = s.held.parent ?? o.rig;
+      parent.updateMatrixWorld(true);
+      return parent.localToWorld(s.pinch.clone());
+    },
     tend() {
       const frame = o.renderer.xr.getFrame?.() ?? null;
       const space = o.renderer.xr.getReferenceSpace?.() ?? null;
@@ -5973,6 +5997,7 @@ function createOwnGrips(o) {
         const source = s.source;
         const buttons = source?.gamepad?.buttons;
         s.closed = source?.hand ? frame && space ? handClosedOf(frame, source.hand, space) : null : buttons ? { trigger: buttons[0]?.value ?? 0, squeeze: buttons[1]?.value ?? 0 } : null;
+        s.pinch = source?.hand && frame && space ? pinchOf(frame, source.hand, space) : null;
         if (!frame || !space || !source?.hand || !source.gripSpace) {
           s.held.visible = false;
           continue;
@@ -5991,6 +6016,18 @@ function createOwnGrips(o) {
       }
     }
   };
+}
+
+// packages/sdk/src/pinch-taken.ts
+var pinchesTaken = /* @__PURE__ */ new WeakSet();
+function takePinch(source) {
+  pinchesTaken.add(source);
+}
+function letPinchGo(source) {
+  pinchesTaken.delete(source);
+}
+function pinchTaken(source) {
+  return !!source && pinchesTaken.has(source);
 }
 
 // packages/sdk/src/presence.ts
@@ -8780,7 +8817,7 @@ function createPresence(d) {
     ownHeld?.model?.hold(null);
     ownHeld = null;
   };
-  const holdInOwnHand = (i, thing, described) => {
+  const holdInOwnHand = (i, thing, how) => {
     const handed = [...d.renderer.xr.getSession()?.inputSources ?? []][i]?.handedness;
     const side = handed === "left" || handed === "right" ? handed : null;
     const grip = side ? gripOf(side) : null;
@@ -8793,7 +8830,6 @@ function createPresence(d) {
       palmsOnGrips.set(side, palm);
       if (palm.parent !== grip) grip.add(palm);
     }
-    const how = howHeld(described);
     if (ownHeld && (ownHeld.palm !== palm || ownHeld.model !== heldHand2)) letGoOwn();
     const points = new THREE16.Vector3(0, 0, -1).applyQuaternion(ray.getWorldQuaternion(new THREE16.Quaternion()));
     const handGrip = holdInHand(thing, palm, how, side, points);
@@ -8804,6 +8840,26 @@ function createPresence(d) {
     return true;
   };
   const squeezedWas = { left: false, right: false };
+  const pinchBegan = { left: null, right: null };
+  for (const c of d.controllers) {
+    c.addEventListener("selectstart", ((e) => {
+      const source = e.data;
+      if (source?.hand && (source.handedness === "left" || source.handedness === "right")) pinchBegan[source.handedness] = source;
+    }));
+    c.addEventListener("selectend", ((e) => {
+      if (!e.data) return;
+      letPinchGo(e.data);
+      if (e.data.handedness === "left" || e.data.handedness === "right") {
+        if (pinchBegan[e.data.handedness] === e.data) pinchBegan[e.data.handedness] = null;
+      }
+    }));
+  }
+  const onHeld = (at) => {
+    const thing = heldThing();
+    if (!thing) return false;
+    const ball = new THREE16.Box3().setFromObject(thing).getBoundingSphere(new THREE16.Sphere());
+    return ball.center.distanceTo(at) - ball.radius <= SWAP_REACH;
+  };
   const tendSwap = () => {
     const sources = [...d.renderer.xr.getSession()?.inputSources ?? []];
     for (const side of ["left", "right"]) {
@@ -8811,12 +8867,18 @@ function createPresence(d) {
       const now = !!pad?.buttons[1]?.pressed;
       const began = now && !squeezedWas[side];
       squeezedWas[side] = now;
-      if (!began || side === heldSide || !mine || !mineModel || !ownHeld) continue;
+      const pinched = pinchBegan[side];
+      pinchBegan[side] = null;
+      if (!began && !pinched || side === heldSide || !heldThing() || !ownHeld) continue;
+      if (pinched) {
+        const at = ownGrips.pinchAt(side) ?? gripOf(side)?.getWorldPosition(new THREE16.Vector3()) ?? null;
+        if (!at || !onHeld(at)) continue;
+        takePinch(pinched);
+        swapTo(side);
+        continue;
+      }
       const grip = gripOf(side);
-      if (!grip) continue;
-      const at = grip.getWorldPosition(new THREE16.Vector3());
-      const ball = new THREE16.Box3().setFromObject(mineModel).getBoundingSphere(new THREE16.Sphere());
-      if (ball.center.distanceTo(at) - ball.radius > SWAP_REACH) continue;
+      if (!grip || !onHeld(grip.getWorldPosition(new THREE16.Vector3()))) continue;
       swapTo(side);
     }
   };
@@ -8825,14 +8887,15 @@ function createPresence(d) {
     heldSide = side;
     session?.setHeldSide(side);
     placeMine();
+    own?.does.onSide?.(side);
     changed();
   };
   const tendHeldTag = (dt) => {
-    const i = mine ? hand() : -1;
+    const i = mine || own ? hand() : -1;
     const source = i >= 0 ? [...d.renderer.xr.getSession()?.inputSources ?? []][i] : void 0;
     const side = source?.handedness === "left" || source?.handedness === "right" ? source.handedness : null;
     const upper = source?.gamepad?.buttons[5];
-    heldTag.update(dt, { grip: side ? gripOf(side) : null, side, does: play?.does ?? null, touching: !!upper && (upper.touched || upper.pressed), camera: d.camera, accent: d.theme?.().accent });
+    heldTag.update(dt, { grip: side ? gripOf(side) : null, side, does: heldDoes(), touching: !!upper && (upper.touched || upper.pressed), camera: d.camera, accent: d.theme?.().accent });
   };
   const redrawMine = async (item) => {
     const described = d.items?.known(item);
@@ -8845,9 +8908,35 @@ function createPresence(d) {
     placeMine();
     await play?.held(described, model);
   };
+  let own = null;
+  const heldThing = () => own?.thing ?? (mine ? mineModel : null);
+  const outOfHand = (thing) => {
+    const parent = thing.parent;
+    if (parent && (parent.name === "nswp-palm-on-grip" || [...palmsOnGrips.values()].includes(parent) || ownHeld?.palm === parent)) thing.removeFromParent();
+  };
+  const heldDoes = () => {
+    if (own) return own.does.use || own.does.second ? { use: own.does.use ?? "", second: own.does.second ?? "" } : null;
+    return mine ? play?.does ?? null : null;
+  };
+  const releaseOwn = () => {
+    if (!own) return;
+    const thing = own.thing;
+    own = null;
+    letGoOwn();
+    outOfHand(thing);
+    inHand = -2;
+    changed();
+  };
+  const placeOwn = (now) => {
+    if (!own) return;
+    if (now >= 0 && holdInOwnHand(now, own.thing, own.how)) return;
+    letGoOwn();
+    outOfHand(own.thing);
+  };
   const placeMine = (dt = 0) => {
     const now = hand();
     sway(dt, now >= 0);
+    if (own) return void placeOwn(now);
     if (!mineModel) return;
     const described = mine ? d.items?.known(mine) ?? null : null;
     if (now < 0) {
@@ -8878,7 +8967,7 @@ function createPresence(d) {
     if (now >= 0) {
       if (now !== inHand) endSight();
       inHand = now;
-      if (described && holdInOwnHand(now, mineModel, described)) return;
+      if (described && holdInOwnHand(now, mineModel, howHeld(described))) return;
       letGoOwn();
       if (mineModel.parent !== d.controllers[now]) {
         mineModel.rotation.set(0, 0, 0);
@@ -9781,6 +9870,7 @@ function createPresence(d) {
         mineTints = cleanTints(described, tints ?? {});
         const model = await d.items.model(described, mineTints);
         put();
+        releaseOwn();
         mine = item;
         mineModel = model;
         mineSha = described.model.sha256;
@@ -9885,13 +9975,41 @@ function createPresence(d) {
       return { x: Math.round(x), y: Math.round(y), w: Math.round(Math.max(...xs) - x), h: Math.round(Math.max(...ys) - y) };
     },
     get holdingHand() {
-      return mine ? hand() : -1;
+      return mine || own ? hand() : -1;
     },
     get heldSide() {
       return heldSide;
     },
     swapHands() {
       swapTo(heldSide === "right" ? "left" : "right");
+    },
+    holdOwn(thing, how, does = {}) {
+      if (mine) void this.setHolding("");
+      releaseOwn();
+      const mineNow = { thing, how, does };
+      own = mineNow;
+      inHand = -2;
+      session?.setHeldSide(heldSide);
+      placeMine();
+      changed();
+      return {
+        get side() {
+          return heldSide;
+        },
+        release() {
+          if (own === mineNow) releaseOwn();
+        }
+      };
+    },
+    get holdsAnything() {
+      return !!mine || !!own;
+    },
+    get heldDoes() {
+      return heldDoes();
+    },
+    pressSecond() {
+      if (own) return void own.does.onSecond?.();
+      if (mine) play?.second();
     },
     get heldTag() {
       return heldTag.shown;
@@ -14305,7 +14423,8 @@ function createXrInput(opts) {
         things.delete(object);
       };
     },
-    claimed: (slot) => held.get(slot)?.by === "pinch",
+    // A pinch that picked something up, or one that took what the other hand held (pinch-taken.ts, presence.ts).
+    claimed: (slot) => held.get(slot)?.by === "pinch" || pinchTaken(slots[slot]?.source),
     pulse,
     info() {
       const pads = renderer.xr.isPresenting ? read() : [];
@@ -18612,6 +18731,9 @@ export {
   addVrWayControls,
   createFigure,
   heldModelOn,
+  HELD_TAG,
+  heldTagLines,
+  createHeldTag,
   HELD_HOLD,
   HELD_HOLD_TOUCH,
   HELD_NUDGE_MOST,

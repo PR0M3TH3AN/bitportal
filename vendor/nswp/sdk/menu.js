@@ -7,7 +7,7 @@ import {
   keptSize,
   setDrawnAtOwnSize,
   sizeSwitch
-} from "./shared-GTQMMJOM.js";
+} from "./shared-JAMBZLDC.js";
 import {
   mountMenu,
   portHere,
