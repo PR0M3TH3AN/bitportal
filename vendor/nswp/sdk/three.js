@@ -18,6 +18,7 @@ import {
   HELD_HOLD,
   HELD_HOLD_TOUCH,
   HELD_NUDGE_MOST,
+  HELD_OVER,
   HELD_SMALLEST,
   HELD_TAG,
   INTENSE_COMFORT,
@@ -95,6 +96,7 @@ import {
   doorRow,
   doorsOnArc,
   doorsTooClose,
+  drawnOver,
   faceAsMeant,
   figureAction,
   fitToSize,
@@ -110,6 +112,7 @@ import {
   identityHost,
   identitySection,
   identityWords,
+  isDrawnOver,
   isIntense,
   keyIn,
   laySign,
@@ -152,7 +155,7 @@ import {
   worldSaves,
   worldSigner,
   youCard
-} from "./shared-Z7F7EGC5.js";
+} from "./shared-XIJW36G6.js";
 import {
   DOCENT_LIMITS,
   DOOR_REACH,
@@ -342,6 +345,7 @@ export {
   HELD_HOLD_TOUCH,
   HELD_NUDGE_MOST,
   HELD_ONE_HAND,
+  HELD_OVER,
   HELD_SMALLEST,
   HELD_TAG,
   INTENSE_COMFORT,
@@ -471,6 +475,7 @@ export {
   doorsTooClose,
   dotsBetween,
   dragTurn,
+  drawnOver,
   faceAsMeant,
   fetchCancelled,
   figureAction,
@@ -495,6 +500,7 @@ export {
   identityHost,
   identitySection,
   identityWords,
+  isDrawnOver,
   isIntense,
   itemIn,
   keyIn,

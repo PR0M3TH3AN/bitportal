@@ -32,6 +32,17 @@
 import * as THREE from "three";
 import { type CardRead, type CrossingAnswer, type CrossingCard } from "./crossing-card.js";
 /**
+ * While a card or Stop is up (docs/backlog/crossing-keeps-them-in.md; the owner's Quest, 2026-12-09): the head is
+ * kept this far inside the wall whatever moves the visitor, and the card swings round to where they look once they
+ * have turned further than `followPast` from it, easing at `ease` per second.
+ */
+export declare const CROSSING_HOLD: {
+    readonly inside: number;
+    readonly followPast: number;
+    readonly ease: 4;
+    readonly away: 1.05;
+};
+/**
  * Where the room is drawn in a frame: after everything else. It stands round
  * the visitor wherever they happen to be, which may be half inside a bench,
  * a wall or another person. Drawn in its turn it would have those poking
