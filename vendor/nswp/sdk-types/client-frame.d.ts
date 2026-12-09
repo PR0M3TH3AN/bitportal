@@ -37,7 +37,7 @@
  * Nothing about the visitor is in any of it. Words are taken only from the page directly above this one, which a
  * world's own rules have already said may frame it (`frame-ancestors`).
  */
-import type { MenuMicAnswer } from "@nswp/core";
+import type { MenuMicAnswer, UiSpec } from "@nswp/core";
 /** Whether this page is inside another. */
 export declare const framed: () => boolean;
 /**
@@ -214,12 +214,15 @@ export declare const savesWait: () => boolean;
  * bar over this world draws it in them. Said after this page's `here`, and again only when they change. Nothing
  * where this page isn't in a frame, and nothing for a colour that isn't six-digit hex: the word goes whole or not
  * at all. The kit's controls say it (ui/model.ts); a world never needs to.
+ *
+ * With the world's skin, where it has one (protocol/11-the-visitors-console.md, "A world's skin"), the word carries it
+ * whole as `ui`, with `hud` as it is drawn now; a client cleans it field by field (core `cleanUi`).
  */
 export declare function sayWorldLook(look: {
     accent: string;
     ink: string;
     glass: string;
     warn: string;
-}): void;
+}, ui?: UiSpec): void;
 /** For tests: forget who was met. */
 export declare function resetClientFrame(): void;

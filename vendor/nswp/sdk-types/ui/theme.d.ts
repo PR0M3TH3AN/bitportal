@@ -51,6 +51,8 @@ export declare const LOOK_CONTRAST: {
 export declare function contrastRatio(a: string, b: string): number;
 /** `a` mixed `t` of the way to `b`, as six-digit hex. */
 export declare function mixHex(a: string, b: string, t: number): string;
+/** `colour` moved toward white or black, whichever the glass is farther from, until it reads on the glass. */
+export declare function readableOn(colour: string, glass: string, floor: number): string;
 /**
  * A world's `{ nswp: "look", accent, ink, glass, warn }` (protocol/02-doors.md, "A client that keeps the screen")
  * as the colours a client draws its own bar, menu and panels in while that world is shown: each six-digit hex or

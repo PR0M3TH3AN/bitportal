@@ -34,8 +34,9 @@ import {
   mirroredGrip,
   mouldingPaint,
   mouldingProfile,
-  palmOnGrip
-} from "./shared-QBZSXTUV.js";
+  palmOnGrip,
+  shareSkeletons
+} from "./shared-LURF4TS5.js";
 import {
   OFFER_ICONS,
   addDoorControls,
@@ -74,14 +75,15 @@ import {
   setKeptElsewhere,
   sizeSwitch,
   stepsHeard
-} from "./shared-JAMBZLDC.js";
+} from "./shared-YBKKAKZX.js";
 import {
   FAINT_KEY,
   ICONS,
   MARK,
   SHEET_LOOK,
-  paintMark
-} from "./shared-KBTIN4PA.js";
+  paintMark,
+  skinOf
+} from "./shared-QZ56UIRI.js";
 import {
   RUN,
   addDeskControls,
@@ -97,7 +99,7 @@ import {
   showsModels,
   unseenSwitch,
   watchFov
-} from "./shared-R574KHE7.js";
+} from "./shared-TDD5ZA5V.js";
 import {
   FEED_LIMITS,
   addViewCover,
@@ -114,7 +116,7 @@ import {
   showsPictures,
   viewCovers,
   wrapWords
-} from "./shared-F7JDDM2T.js";
+} from "./shared-4BFXJO7P.js";
 import {
   ITEM_BUDGET,
   addBagControls,
@@ -135,7 +137,7 @@ import {
   setOwnHostsOnly,
   showsItems,
   tellRefused
-} from "./shared-4XSH2CFA.js";
+} from "./shared-SVFXKS5C.js";
 import {
   askOwn,
   askWell,
@@ -155,7 +157,7 @@ import {
 import {
   fullscreenAction,
   holdFullscreen
-} from "./shared-B3NQ43D4.js";
+} from "./shared-XMV2RXTA.js";
 import {
   arrivedSettings,
   askClientForMic,
@@ -174,7 +176,7 @@ import {
   savesWait,
   screenNotHere,
   sent
-} from "./shared-WIHM343L.js";
+} from "./shared-XRKZCN6C.js";
 
 // packages/sdk/src/home.ts
 import * as THREE31 from "three";
@@ -669,13 +671,26 @@ import * as THREE29 from "three";
 // packages/sdk/src/turn.ts
 import * as THREE2 from "three";
 function turnVisitor(rig, camera, degrees) {
-  const head = camera.getWorldPosition(new THREE2.Vector3());
-  const a = THREE2.MathUtils.degToRad(degrees);
+  turnAbout(rig, camera.getWorldPosition(new THREE2.Vector3()), THREE2.MathUtils.degToRad(degrees));
+}
+function turnAbout(rig, head, radians) {
   const dx = rig.position.x - head.x;
   const dz = rig.position.z - head.z;
-  rig.position.x = head.x + dx * Math.cos(a) + dz * Math.sin(a);
-  rig.position.z = head.z - dx * Math.sin(a) + dz * Math.cos(a);
-  rig.rotation.y += a;
+  rig.position.x = head.x + dx * Math.cos(radians) + dz * Math.sin(radians);
+  rig.position.z = head.z - dx * Math.sin(radians) + dz * Math.cos(radians);
+  rig.rotation.y += radians;
+}
+function headYaw(q) {
+  const ahead = new THREE2.Vector3(0, 0, -1).applyQuaternion(new THREE2.Quaternion(q.x, q.y, q.z, q.w));
+  return Math.atan2(-ahead.x, -ahead.z);
+}
+function faceAsMeant(rig, head) {
+  const yaw = headYaw(head.orientation);
+  rig.updateMatrixWorld(true);
+  const at = rig.localToWorld(new THREE2.Vector3(head.position.x, head.position.y, head.position.z));
+  turnAbout(rig, at, -yaw);
+  rig.updateMatrixWorld(true);
+  return Math.round(THREE2.MathUtils.radToDeg(-yaw) * 10) / 10;
 }
 
 // packages/sdk/src/console.ts
@@ -687,7 +702,13 @@ import * as THREE3 from "three";
 // packages/sdk/src/menu-drawing.ts
 var S = SHEET_LOOK.text.size;
 var LH = SHEET_LOOK.text.line;
-var font = (scale, size = 1, weight = 500, mono = false) => `${weight} ${size * S * scale}px ${mono ? SHEET_LOOK.text.mono : SHEET_LOOK.text.family}`;
+var skinNow = { roundness: 1, font: SHEET_LOOK.text.family, iconWeight: 1, size: 1, typed: false };
+function useSkin(view, piece) {
+  const v = view.looks ? skinOf(view.looks, piece, view.theme) : { colours: {} };
+  skinNow = { roundness: v.roundness ?? 1, font: v.font ?? SHEET_LOOK.text.family, iconWeight: v.iconWeight ?? 1, size: v.size ?? 1, typed: v.font !== void 0 };
+  return { accent: v.colours.accent ?? view.theme.accent, ink: v.colours.ink ?? view.theme.ink, glass: v.colours.glass ?? view.theme.glass, warn: v.colours.warn ?? view.theme.warn };
+}
+var font = (scale, size = 1, weight = 500, mono = false) => `${skinNow.typed && !mono ? Math.max(weight, 600) : weight} ${size * S * scale}px ${mono ? SHEET_LOOK.text.mono : skinNow.font}`;
 function wrapWords2(measure, text, f, width) {
   const out = [];
   for (const para of String(text).split("\n")) {
@@ -857,7 +878,8 @@ function layCard(m, scale, card, inner, two) {
   return { id: "card", kind: "card", card, h: 2 + 2 * C.pad + top + quote + now, lines: text };
 }
 function laySheet(view, sectionId, o) {
-  const scale = view.theme.scale || 1;
+  useSkin(view, "console");
+  const scale = (view.theme.scale || 1) * skinNow.size;
   const m = o.measure;
   const width = o.width ?? SHEET_LOOK.sheet.wide;
   const section = view.sections.find((x) => x.id === sectionId) ?? view.sections[0] ?? null;
@@ -949,7 +971,8 @@ function headsetBar(view) {
   return { ...view, hotbar, pins: view.pins.map((p) => ({ ...p, key: "" })) };
 }
 function layBar(view, o) {
-  const scale = view.theme.scale || 1;
+  useSkin(view, "bar");
+  const scale = (view.theme.scale || 1) * skinNow.size;
   const B = SHEET_LOOK.bar;
   const K = SHEET_LOOK.key;
   const keys = [];
@@ -1002,21 +1025,22 @@ function iconAt(g, name, x, y, size, color) {
   g.save();
   g.translate(x, y);
   g.scale(size / 24, size / 24);
-  g.lineWidth = SHEET_LOOK.text.iconLine;
+  g.lineWidth = SHEET_LOOK.text.iconLine * skinNow.iconWeight;
   g.lineCap = "round";
   g.lineJoin = "round";
   g.strokeStyle = color;
   g.stroke(new Path2D(ICONS[name]));
   g.restore();
 }
-var corners = (r) => typeof r === "number" ? [r, r, r, r] : [...r];
+var corners = (r) => (typeof r === "number" ? [r, r, r, r] : [...r]).map((n) => n * skinNow.roundness);
 function drawSheet(g, view, L, o) {
+  const C0 = useSkin(view, "console");
   const k = o.scale;
-  const scale = view.theme.scale || 1;
-  const A = rgb(view.theme.accent);
-  const I = rgb(view.theme.ink);
-  const Gl = rgb(view.theme.glass);
-  const Wn = rgb(view.theme.warn);
+  const scale = (view.theme.scale || 1) * skinNow.size;
+  const A = rgb(C0.accent);
+  const I = rgb(C0.ink);
+  const Gl = rgb(C0.glass);
+  const Wn = rgb(C0.warn);
   const acc = (a) => `rgba(${A}, ${a})`;
   const ink = (a) => `rgba(${I}, ${a})`;
   const glass = (a) => `rgba(${Gl}, ${a})`;
@@ -1458,17 +1482,18 @@ function drawCard(g, view, b, o, p) {
   }
 }
 function drawBar(g, view, L, o) {
+  const C0 = useSkin(view, "bar");
   const k = o.scale;
-  const scale = view.theme.scale || 1;
-  const A = rgb(view.theme.accent);
-  const I = rgb(view.theme.ink);
-  const Gl = rgb(view.theme.glass);
-  const Wn = rgb(view.theme.warn);
+  const scale = (view.theme.scale || 1) * skinNow.size;
+  const A = rgb(C0.accent);
+  const I = rgb(C0.ink);
+  const Gl = rgb(C0.glass);
+  const Wn = rgb(C0.warn);
   const acc = (a) => `rgba(${A}, ${a})`;
   const ink = (a) => `rgba(${I}, ${a})`;
   const box = (x, y, w, h, r) => {
     g.beginPath();
-    g.roundRect(x + 0.5, y + 0.5, w - 1, h - 1, [...r]);
+    g.roundRect(x + 0.5, y + 0.5, w - 1, h - 1, corners(r));
   };
   const B = SHEET_LOOK.bar;
   const K = SHEET_LOOK.key;
@@ -1570,7 +1595,7 @@ function createMenuDrawing(controls, opts = {}) {
       if (!view.sections.some((s) => s.id === d.section)) d.section = view.sections[0]?.id ?? "";
       const look = { aimed: d.aimed, hollow: d.hollow, rows: d.rowsScroll, tabs: d.tabsScroll, section: d.section };
       const slid = (s) => ({ ...s, items: s.items.map((i) => i.slider ? { ...i, at: [i.slider.value(), i.slider.max(), i.slider.text?.() ?? ""] } : i) });
-      const sig = JSON.stringify([view.title, view.theme, view.pins, view.pinsFull, view.sections.map(slid), look]);
+      const sig = JSON.stringify([view.title, view.theme, view.looks, view.pins, view.pinsFull, view.sections.map(slid), look]);
       let drew = false;
       if (sig !== sheetDrawn) {
         sheetDrawn = sig;
@@ -1583,7 +1608,7 @@ function createMenuDrawing(controls, opts = {}) {
         opts.painted?.("sheet");
         drew = true;
       }
-      const barSig = JSON.stringify([view.theme, view.hotbar, view.pins, d.section, d.barAimed, d.barHollow]);
+      const barSig = JSON.stringify([view.theme, view.looks, view.hotbar, view.pins, d.section, d.barAimed, d.barHollow]);
       if (barSig !== barDrawn) {
         barDrawn = barSig;
         barLayout = layBar(view, { measure });
@@ -1635,7 +1660,8 @@ function chatSides(view) {
   return ["room", "letters", "feed"].filter((s) => s === "room" ? view.chat.ready : s === "feed" ? view.feed.ready : view.letters.ready);
 }
 function layChat(view, side, o) {
-  const scale = view.theme.scale || 1;
+  useSkin(view, "panels");
+  const scale = (view.theme.scale || 1) * skinNow.size;
   const m = o.measure;
   const C = CHAT_LOOK;
   const width = C.width;
@@ -1705,11 +1731,12 @@ function layChat(view, side, o) {
   return { width, height: o.height, side, tabs, title, close, write, send, lead, said, lines, empty };
 }
 function drawChat(g, view, L, o) {
+  const C0 = useSkin(view, "panels");
   const k = o.scale;
-  const scale = view.theme.scale || 1;
-  const A = rgb(view.theme.accent);
-  const I = rgb(view.theme.ink);
-  const Gl = rgb(view.theme.glass);
+  const scale = (view.theme.scale || 1) * skinNow.size;
+  const A = rgb(C0.accent);
+  const I = rgb(C0.ink);
+  const Gl = rgb(C0.glass);
   const acc = (a) => `rgba(${A}, ${a})`;
   const ink = (a) => `rgba(${I}, ${a})`;
   const C = CHAT_LOOK;
@@ -5263,7 +5290,8 @@ function createConsole(controls, opts) {
       camera.getWorldDirection(facing2);
       const t = controls.theme;
       const presence = controls.presence;
-      const tracked = t.wrist === "off" || presence === "hidden" ? void 0 : grips.find((x) => x.hand === t.wrist && x.grip.visible);
+      const own = controls.hud === "own";
+      const tracked = t.wrist === "off" || presence === "hidden" || own ? void 0 : grips.find((x) => x.hand === t.wrist && x.grip.visible);
       if (tracked) {
         tracked.grip.getWorldPosition(hand);
         toHand.copy(hand).sub(head);
@@ -5315,7 +5343,7 @@ function createConsole(controls, opts) {
           sm.paint(mount);
         }
       } else {
-        opener.visible = presence === "full" || presence === "quiet" && !tracked;
+        opener.visible = !own && (presence === "full" || presence === "quiet" && !tracked);
         opener.scale.setScalar((presence === "quiet" ? 0.7 : 1) * (openerAimed ? 1.1 : 1));
       }
     },
@@ -8541,6 +8569,7 @@ function createLookModels(opts = {}) {
       const root = await scene(model, budget);
       if (!root) return null;
       const copy = clone(root);
+      shareSkeletons(copy);
       copy.updateMatrixWorld(true);
       const box = new THREE15.Box3().setFromObject(copy);
       const tall = box.max.y - box.min.y;
@@ -8713,6 +8742,12 @@ function heldPlaceInView(view, described, over = {}) {
   const hold = clearParts(view, over.hold ?? kitHold, size, heldParts(described, size), covers);
   const at = placeInView(view, hold, size);
   return { base: [at.x, at.y - size.tall / 2, at.z], turn: [...hold.turn], depth: at.depth, hold };
+}
+function meterLevel(samples) {
+  if (!samples.length) return 0;
+  let sum = 0;
+  for (let i = 0; i < samples.length; i++) sum += samples[i] * samples[i];
+  return Math.sqrt(sum / samples.length);
 }
 function createPresence(d) {
   const rulesNow = () => d.worldRules?.() ?? pageRules();
@@ -9515,7 +9550,7 @@ function createPresence(d) {
   const rms = (meter, buf) => {
     if (!meter) return 0;
     meter.getFloatTimeDomainData(buf);
-    return Math.sqrt(buf.reduce((sum, x) => sum + x * x, 0) / buf.length);
+    return meterLevel(buf);
   };
   const levelBuf = new Float32Array(512);
   const headAt = new THREE16.Vector3();
@@ -9538,7 +9573,11 @@ function createPresence(d) {
       }
     }
     let speaking = false;
-    for (const a of avatars.values()) if (a.analyser && !mutedKeys.has(a.member.pubkey) && rms(a.analyser, levelBuf) > 0.02) speaking = true;
+    for (const a of avatars.values())
+      if (a.analyser && !mutedKeys.has(a.member.pubkey) && rms(a.analyser, levelBuf) > 0.02) {
+        speaking = true;
+        break;
+      }
     duck += ((speaking ? MUSIC_DUCK : 1) - duck) * Math.min(1, dt * (speaking ? 8 : 1.5));
     for (const a of avatars.values()) {
       if (!a.tune) continue;
@@ -17332,7 +17371,8 @@ function createCardModel() {
 }
 var S2 = SHEET_LOOK.text.size;
 var LH2 = SHEET_LOOK.text.line;
-var cardFont = (part, scale = 1) => part === "title" ? `600 ${1.3 * S2 * scale}px ${SHEET_LOOK.text.family}` : part === "address" ? `400 ${1 * S2 * scale}px ${SHEET_LOOK.text.mono}` : part === "button" ? `600 ${1.05 * S2 * scale}px ${SHEET_LOOK.text.family}` : `500 ${S2 * scale}px ${SHEET_LOOK.text.family}`;
+var ADDRESS = 1.15;
+var cardFont = (part, scale = 1) => part === "title" ? `600 ${1.3 * S2 * scale}px ${SHEET_LOOK.text.family}` : part === "address" ? `400 ${ADDRESS * S2 * scale}px ${SHEET_LOOK.text.mono}` : part === "button" ? `600 ${1.05 * S2 * scale}px ${SHEET_LOOK.text.family}` : `500 ${S2 * scale}px ${SHEET_LOOK.text.family}`;
 function wrapWhole(measure, text, f, width) {
   const out = [];
   const fits = (s) => measure(s, f) <= width + 0.01;
@@ -18630,8 +18670,20 @@ async function addViewControls(controls, d) {
     d.onOffer?.(false);
   };
   const init = { optionalFeatures: ["local-floor", "hand-tracking"] };
-  const begin = async (session) => {
+  const FACE_FRAMES = 90;
+  const faceRoom = (session) => {
+    let frames = 0;
+    const look = (_t, frame) => {
+      const space = d.renderer.xr.getReferenceSpace();
+      const pose = space ? frame.getViewerPose(space) : null;
+      if (pose) return void d.onFaced?.(faceAsMeant(d.rig, pose.transform));
+      if (++frames < FACE_FRAMES) session.requestAnimationFrame(look);
+    };
+    session.requestAnimationFrame(look);
+  };
+  const begin = async (session, carried = false) => {
     await d.renderer.xr.setSession(session);
+    if (carried) faceRoom(session);
     d.onState?.("presenting");
     session.addEventListener("end", () => {
       d.onState?.("ended");
@@ -18646,11 +18698,11 @@ async function addViewControls(controls, d) {
   };
   const pressedHere = () => navigator.userActivation?.isActive !== false;
   let entering = false;
-  const enter = async () => {
+  const enter = async (carried = false) => {
     if (presenting() || entering) return;
     entering = true;
     try {
-      await begin(await xr.requestSession("immersive-vr", init));
+      await begin(await xr.requestSession("immersive-vr", init), carried);
     } catch (err) {
       d.onState?.(`error: ${err instanceof Error ? err.message : String(err)}`);
       if (offer) offer.failed();
@@ -18673,7 +18725,7 @@ async function addViewControls(controls, d) {
     } catch {
     }
   };
-  whenSessionGranted(() => void enter());
+  whenSessionGranted(() => void enter(true));
   propose();
   const title = () => controls.view().title || "this world";
   const back = (waiting) => {
@@ -19531,6 +19583,9 @@ function createHome(layout, opts = {}) {
 
 export {
   turnVisitor,
+  turnAbout,
+  headYaw,
+  faceAsMeant,
   outOfVr,
   whenWindowGone,
   readProfile,

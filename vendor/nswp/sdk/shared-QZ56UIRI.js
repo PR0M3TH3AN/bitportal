@@ -1,7 +1,9 @@
 import {
   DEFAULT_THEME,
+  LOOK_CONTRAST,
+  readableOn,
   rgb
-} from "./shared-F7JDDM2T.js";
+} from "./shared-4BFXJO7P.js";
 
 // packages/sdk/src/ui/icons.ts
 var ICONS = {
@@ -204,12 +206,70 @@ var alpha = (a) => String(a).replace(/^0\./, ".");
 var lengths = (p) => p.map((n) => n ? `${n}px` : "0").join(" ");
 var FAINT_KEY = 0.45;
 
+// packages/sdk/src/ui/skin.ts
+import { UI_TYPE_STACKS } from "@nswp/core";
+var skinnable = (css) => css.replace(
+  /(border(?:-[a-z]+)*-radius:\s*)([^;}]+)/g,
+  (_all, at, value) => /%|inherit/.test(value) ? at + value : at + value.replace(/(\d+(?:\.\d+)?)px/g, (_px, n) => n === "0" ? "0px" : `calc(${n}px * var(--r, 1))`)
+);
+var CORNER_ROUNDNESS = { round: 1, soft: 0.5, square: 0 };
+var ICON_WEIGHT = { line: 1, bold: 1.6 };
+var PIECE_SELECTORS = {
+  bar: ".bar, .hotbar, .id, .menu, .quiet, .full",
+  console: ".sheet",
+  panels: ".chat",
+  prompts: ".says, .as",
+  meters: ".loading, .target"
+};
+function skinValues(look, theme) {
+  const glass = look.glass ?? theme.glass;
+  const colours = {};
+  if (look.glass) colours.glass = look.glass;
+  for (const k of ["accent", "ink", "warn"]) if (look[k]) colours[k] = readableOn(look[k], glass, LOOK_CONTRAST[k]);
+  if (look.glass && !look.ink) colours.ink = readableOn(theme.ink, glass, LOOK_CONTRAST.ink);
+  return {
+    ...look.corners ? { roundness: CORNER_ROUNDNESS[look.corners] } : {},
+    ...look.type ? { font: UI_TYPE_STACKS[look.type] } : {},
+    ...look.icons ? { iconWeight: ICON_WEIGHT[look.icons] } : {},
+    ...look.size !== void 0 ? { size: look.size } : {},
+    colours
+  };
+}
+function declarations(look, theme) {
+  const v = skinValues(look, theme);
+  const out = [];
+  if (v.roundness !== void 0) out.push(`--r: ${v.roundness}`);
+  if (v.font) out.push(`--font: ${v.font}`);
+  if (v.iconWeight !== void 0) out.push(`--icon-w: ${v.iconWeight}`);
+  if (v.size !== void 0) out.push(`--s: ${Math.round(theme.scale * v.size * 1e3) / 1e3}`);
+  for (const [k, c] of Object.entries(v.colours)) out.push(`--${k}: ${rgb(c)}`);
+  return out.join("; ");
+}
+function skinCss(looks, theme) {
+  const { size: _size, ...whole } = looks.whole;
+  const rules = [];
+  const host = declarations(whole, theme);
+  if (host) rules.push(`:host { ${host}; }`);
+  for (const [piece, look] of Object.entries(looks.pieces)) {
+    const d = declarations(look, theme);
+    if (d) rules.push(`:is(${PIECE_SELECTORS[piece]}) { ${d}; }`);
+  }
+  return rules.join("\n");
+}
+function skinOf(looks, piece, theme) {
+  return skinValues({ ...looks.whole, ...looks.pieces[piece] ?? {} }, theme);
+}
+
 export {
   ICONS,
   SHEET_LOOK,
   alpha,
   lengths,
   FAINT_KEY,
+  skinnable,
+  PIECE_SELECTORS,
+  skinCss,
+  skinOf,
   MARK,
   paintMark,
   markSvg

@@ -100,6 +100,12 @@ export interface TravelSettings {
      */
     filesOwnHosts?: true;
     /**
+     * That every world's console is drawn in the visitor's client's own look, whatever skin the world has
+     * (protocol/11-the-visitors-console.md, "A world's skin"). Off unless they choose it. Only `true` travels: a link
+     * or a client may turn it on for them, and nothing turns it off but their own press.
+     */
+    ownLook?: true;
+    /**
      * Which tabs of the menu they keep on their bar, by name, in the order they pinned them: `PINS_MOST` at most.
      * An empty list is a choice too: they took them all off. A name a world has no tab for is simply not shown
      * there. Only they pin: a world never does it for them.

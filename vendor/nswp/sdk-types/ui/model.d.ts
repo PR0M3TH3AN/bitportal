@@ -12,7 +12,7 @@
  * Adding a button, a section, or a whole new kind of control later means
  * adding to this list. Nothing about either renderer has to change.
  */
-import { type MenuFileKind, type Meaning } from "@nswp/core";
+import { type MenuFileKind, type Meaning, type UiHud, type UiLook, type UiPiece, type UiSpec } from "@nswp/core";
 import { type Means, type MeaningSaid, type MeantThing } from "../means.js";
 import { type PlaceOffer, type PlaceOffered } from "../offer.js";
 import { type ChatView, type UiChat } from "./chat.js";
@@ -250,6 +250,11 @@ export interface UiPinView {
  * what the world chose.
  */
 export type Presence = "full" | "quiet" | "hidden";
+/** What of a world's skin is drawn (`UiView.looks`). */
+export interface UiLooks {
+    whole: UiLook;
+    pieces: Partial<Record<UiPiece, UiLook>>;
+}
 export type Corner = "top-left" | "top-right" | "bottom-left" | "bottom-right";
 /** Which keys the HUD answers to. A game needs its keys more than a menu does. */
 export interface UiKeys {
@@ -282,6 +287,23 @@ export interface UiView {
     level: Presence;
     /** A round is being played (`setPlaying`). */
     playing: boolean;
+    /**
+     * How the client's HUD is drawn now (protocol/11-the-visitors-console.md, "A world's skin"): the world's `ui.hud`,
+     * but "restyled" while a HUD of its own means no action (core `uiHudNow`). At "own" the HUD is drawn as the quiet
+     * form, on a touch screen too: only the mark, at `skin.mark.corner`, `skin.mark.dim` faint.
+     */
+    hud: UiHud;
+    /** The world's skin, as core cleaned it (`setSkin`). */
+    skin: UiSpec;
+    /**
+     * What of the skin is drawn now, after the visitor's own choices: `whole` for every piece, and each piece's own
+     * fields over it. At "full", colours only; the whole's colours are already in `theme`, as the world's ask. Colours
+     * the visitor chose for themselves leave every piece's out, and the visitor's own look in every world
+     * (`ownLook`) leaves all of it out.
+     */
+    looks: UiLooks;
+    /** The bar at the top of the screen (a restyled skin's `bar: "top"`), at a desk and on a phone. */
+    barTop: boolean;
     /** A touch screen's stick and buttons are up (`setPad`): the bar steps aside while they are. */
     pad: boolean;
     /**
@@ -358,6 +380,25 @@ export interface Controls {
      * the moment it ends. For the length of a round only, never a whole visit.
      */
     setPlaying(on: boolean): void;
+    /**
+     * The world's skin for the console (protocol/11-the-visitors-console.md, "A world's skin"): its `ui` from
+     * world.json or the page, `{ hud, skin, mark }`, cleaned by core field by field. Its colours are the world's ask of
+     * the look, under the visitor's own; the rest is drawn at "restyled"; "own" leaves only the mark. A client above
+     * this page is told it, so it draws its own bar and menu in it. A client drawing a framed world's skin says
+     * `drawnNow`: its `hud` is as that world draws it now, the world's actions being the world's (`portBelow`).
+     */
+    setSkin(ui: unknown, opts?: {
+        drawnNow?: boolean;
+    }): void;
+    /** The world's skin, as cleaned. */
+    readonly skin: UiSpec;
+    /** How the HUD is drawn now (`UiView.hud`). */
+    readonly hud: UiHud;
+    /**
+     * Open the visitor's console from a button of the world's own: the client's, where a client above draws it, and
+     * this page's own where none does. A convenience, never the only way back: the mark and the summons always are.
+     */
+    openMenu(): void;
     /**
      * A touch screen's stick and buttons are up, or put away (touch-pad.ts): set by the offer when a place's pad is
      * taken and when it is put away. While they are up the bar steps aside, upright and on its side alike (the owner,
@@ -466,6 +507,8 @@ export interface ControlsOptions {
     presence?: Presence;
     /** Which corner the quiet mark sits in. Top left by default. */
     corner?: Corner;
+    /** The world's skin (`setSkin`): its world.json's `ui`. */
+    ui?: unknown;
     keys?: Partial<UiKeys>;
 }
 /** The tabs the menu has its own name for, by id, in the order they are shown. */

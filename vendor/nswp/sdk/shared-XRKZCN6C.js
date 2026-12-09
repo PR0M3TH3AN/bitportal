@@ -236,7 +236,7 @@ var savesWait = () => saver?.waits() ?? false;
 var lookSaid = "";
 var lookWaiting = null;
 var SIX_HEX = /^#[0-9a-f]{6}$/;
-function sayWorldLook(look) {
+function sayWorldLook(look, ui) {
   if (!framed()) return;
   const word = { nswp: "look" };
   for (const k of ["accent", "ink", "glass", "warn"]) {
@@ -244,6 +244,7 @@ function sayWorldLook(look) {
     if (!SIX_HEX.test(v)) return;
     word[k] = v;
   }
+  if (ui) word.ui = ui;
   const key = JSON.stringify(word);
   if (key === lookSaid) return;
   if (saidHereAt === null) {
