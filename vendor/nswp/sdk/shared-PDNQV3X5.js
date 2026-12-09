@@ -4117,6 +4117,41 @@ var carried = (opts, immersive) => ({
   // Their settings as they are now, so the next place needn't be set up again.
   settings: currentSettings()
 });
+var GO_UNANSWERED_S = 10;
+var listenForStaying = (answer, stayed, session2) => {
+  let over = false;
+  let timer;
+  const stop = () => {
+    over = true;
+    if (timer !== void 0) clearInterval(timer);
+    removeEventListener("pagehide", stop);
+  };
+  const once = (why) => {
+    if (over) return;
+    stop();
+    stayed(why);
+  };
+  addEventListener("pagehide", stop);
+  if (answer === false) {
+    once("refused");
+    return;
+  }
+  if (answer && typeof answer.then === "function") {
+    answer.then(
+      (opened) => opened === false && once("refused"),
+      () => once("refused")
+    );
+    return;
+  }
+  let inSession = session2;
+  inSession?.addEventListener("end", () => inSession = null, { once: true });
+  let seen = 0;
+  const STEP = 250;
+  timer = setInterval(() => {
+    if (document.visibilityState === "visible" && (!inSession || inSession.visibilityState === "visible")) seen += STEP;
+    if (seen >= GO_UNANSWERED_S * 1e3) once("unanswered");
+  }, STEP);
+};
 var portal = {
   /** Which Airlock `go()` would use right now, or null for the built-in screen. */
   airlockFor(opts = {}) {
@@ -4129,8 +4164,17 @@ var portal = {
       if (!chk.ok) throw new Error(`nswp-sdk: refusing portal destination (${chk.error.code})`);
     }
     const immersive = opts.immersive ?? !!opts.xrSession;
-    if (typeof window.nswp?.navigate === "function") {
-      window.nswp.navigate(dest, carried(opts, immersive));
+    const browser = window.nswp;
+    if (typeof browser?.navigate === "function") {
+      const handed = carried(opts, immersive);
+      await new Promise((done) => setTimeout(done, 0));
+      let answer;
+      try {
+        answer = browser.navigate(dest, handed);
+      } catch {
+        answer = false;
+      }
+      if (opts.stayed) listenForStaying(answer, opts.stayed, opts.xrSession ?? null);
       return;
     }
     if (opts.xrSession) {

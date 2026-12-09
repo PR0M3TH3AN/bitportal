@@ -131,6 +131,12 @@ export declare const arrival: {
 export interface GoOptions {
     /** End this immersive session before leaving (recommended in XR). */
     xrSession?: XRSession | null;
+    /**
+     * The door didn't open and the visitor is still here: a browser that takes doors itself answered no (its `navigate`
+     * settled false: they chose to stay, or it refused), or gave no answer and the page has been in front of them
+     * `GO_UNANSWERED_S` seconds since. Let them go on: the door should work again. Never called once the page is going.
+     */
+    stayed?: (why: "refused" | "unanswered") => void;
     /** Override the Airlock choice (tests, dedicated browsers). */
     airlock?: string;
     /**
@@ -159,6 +165,13 @@ export interface GoOptions {
     /** The visitor is moving the intense way here (`fps.enabled` at a desk, `input.intense` in a headset), and would go on doing so where they arrive. */
     moving?: "intense" | "casual";
 }
+/**
+ * Seconds a page waits on a browser that takes doors itself but gives no answer (its `navigate` returns no Promise)
+ * before it lets the visitor go on, counted only while the page and its headset session are "visible". A browser that
+ * draws its own panels over a page marks the session "visible-blurred" meanwhile (browser/spec.md section 4; BitBrowser
+ * since its door-answer build), so time spent reading them isn't counted (docs/backlog/door-didnt-open.md).
+ */
+export declare const GO_UNANSWERED_S = 10;
 export declare const portal: {
     /** Which Airlock `go()` would use right now, or null for the built-in screen. */
     airlockFor(opts?: GoOptions): string | null;
@@ -219,12 +232,13 @@ declare global {
     interface Window {
         /**
          * A browser made for this may take a door itself (browser/spec.md, section 4). It is found by asking, never
-         * by which browser it is. `navigate` is handed the destination and what the visitor carries; `can` says whether
+         * by which browser it is. `navigate` is handed the destination and what the visitor carries, and may answer with
+         * a Promise that settles false when the door won't open (never settling if they go); `can` says whether
          * it offers something by name. There is no identity on it, and nothing that pays: a browser holds no key
          * (browser/spec.md, section 2a).
          */
         nswp?: {
-            navigate?: (dest: PortalDestination, carried?: AirlockUrlOptions) => void;
+            navigate?: (dest: PortalDestination, carried?: AirlockUrlOptions) => void | Promise<boolean>;
             can?: (name: string) => boolean;
         };
     }
