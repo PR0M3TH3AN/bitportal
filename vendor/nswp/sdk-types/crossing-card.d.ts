@@ -94,6 +94,8 @@ export interface CardRead {
     }[];
     /** The page open, or null for the card itself. */
     page: string | null;
+    /** The open page's own lines, as drawn (`lines` stays the card's); none while the card itself is up. */
+    pageLines: CardLine[];
     /** Whole seconds left on the countdown, or null where none runs. */
     countdown: number | null;
     /** The Stop button's words while a known world goes straight through, or null. */

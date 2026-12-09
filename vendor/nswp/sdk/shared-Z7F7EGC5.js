@@ -1868,7 +1868,16 @@ var hosts = /* @__PURE__ */ new WeakMap();
 function hostVrAside(controls, host) {
   hosts.set(controls, host);
 }
-var VR_ASIDE_WORDS = "This opens BitLogin outside VR for a moment. Press Back into VR when you're done.";
+var VR_ASIDE_SAYS = {
+  "sign-in": "Taking you out of VR to finish on your phone. You'll come back signed in: press Back into VR.",
+  secure: "Taking you out of VR to secure your account on BitLogin's page. Press Back into VR when you're done.",
+  wallet: "Taking you out of VR to BitLogin's page for your account. Press Back into VR when you're done.",
+  files: "Taking you out of VR to your files on BitLogin's page. Press Back into VR when you're done.",
+  buy: "Taking you out of VR to say yes to paying, on BitLogin's page. Press Back into VR when you're done.",
+  allow: "Taking you out of VR to answer BitLogin about this world. Press Back into VR when you're done.",
+  file: "Taking you out of VR to choose a file on this device. Press Back into VR when you're done."
+};
+var VR_ASIDE_HOLD = { firstMs: 2500, laterMs: 1500 };
 var TOLD_KEY = "nswp:vr-aside-told";
 var toldBefore = () => {
   try {
@@ -1878,14 +1887,26 @@ var toldBefore = () => {
   }
   return false;
 };
+var leaving = /* @__PURE__ */ new WeakMap();
 function outOfVr(controls, open, why) {
   if (!VR_ASIDE.includes(why)) throw new Error(`outOfVr: ${why} is not one of VR_ASIDE`);
   const host = hosts.get(controls);
   if (!host || !host.presenting()) return open();
-  if (!toldBefore()) controls.say(VR_ASIDE_WORDS);
-  const opened = open();
-  void host.end().then(() => opened.shown ? host.back(opened.gone) : host.openFromHere(open));
-  return opened;
+  const already = leaving.get(controls);
+  if (already) return already;
+  const hold = toldBefore() ? VR_ASIDE_HOLD.laterMs : VR_ASIDE_HOLD.firstMs;
+  let gone = () => {
+  };
+  const going2 = { shown: true, gone: new Promise((done) => gone = done) };
+  leaving.set(controls, going2);
+  setTimeout(() => controls.say(VR_ASIDE_SAYS[why]), 0);
+  setTimeout(() => {
+    leaving.delete(controls);
+    const opened = open();
+    void opened.gone.then(gone, gone);
+    void (host.presenting() ? host.end() : Promise.resolve()).then(() => opened.shown ? host.back(opened.gone) : host.openFromHere(open));
+  }, hold);
+  return going2;
 }
 function whenWindowGone(win) {
   if (!win) return Promise.resolve();
@@ -2329,7 +2350,12 @@ var vrWaySection = (redraw) => ({
       acts: c.what === "pick" ? ["bitlogin-asks-no"] : ["bitlogin-asks-yes", "bitlogin-asks-no"]
     };
   },
-  note: () => worldSigner().confirming ? "In BitLogin's own words. You chose to answer BitLogin inside VR in this world: a world you let in could show you anything here." : ""
+  note: () => {
+    const signer = worldSigner();
+    if (!signer.confirming) return "";
+    if (signer.confirming.what === "allow" && !signer.vr.length) return "In BitLogin's own words, asked inside VR, where BitLogin's own page can't be seen: a world could show you anything here.";
+    return "In BitLogin's own words. You chose to answer BitLogin inside VR in this world: a world you let in could show you anything here.";
+  }
 });
 function vrWayActions(controls, opts = {}) {
   const signer = worldSigner();
@@ -3466,6 +3492,8 @@ var NONE = {
   confirm: () => false,
   vrOff: () => {
   },
+  allowInVr: false,
+  askAllow: async () => "refused",
   onRefusedWords: () => () => {
   },
   walletState: async () => null,
@@ -3557,6 +3585,7 @@ function createWorldSigner(opts) {
   let device = false;
   let vr = [];
   let confirming = null;
+  let allowInVr = false;
   const answering = /* @__PURE__ */ new Map();
   const wordsHeard = /* @__PURE__ */ new Set();
   const heard = (words) => {
@@ -3622,7 +3651,7 @@ function createWorldSigner(opts) {
       return false;
     }
   };
-  const putToThem = (request, read) => new Promise((done) => {
+  const putToThem = (request, read, o = {}) => new Promise((done) => {
     for (const [id, earlier] of put) {
       put.delete(id);
       clearTimeout(earlier.timer);
@@ -3635,8 +3664,8 @@ function createWorldSigner(opts) {
     const timer = setTimeout(() => {
       put.delete(request.id);
       done(null);
-    }, 8e3);
-    put.set(request.id, { shown: false, finish: (reply) => done(reply ? read(reply) : null), timer });
+    }, o.within ?? 8e3);
+    put.set(request.id, { shown: false, finish: (reply) => done(reply ? read(reply) : null), timer, ...o.drawn ? { drawn: o.drawn } : {} });
     tell(request);
   });
   const onMessage = (e) => {
@@ -3669,7 +3698,18 @@ function createWorldSigner(opts) {
       guest = reply.unlocked && typeof reply.guest === "boolean" ? reply.guest : null;
       device = reply.unlocked && reply.device === true;
       vr = reply.unlocked ? [...reply.vr ?? []] : [];
-      if (!vr.length && confirming) confirming = null;
+      allowInVr = reply.allowInVr === true;
+      if (confirming && !vr.length && !(allowInVr && confirming.what === "allow")) confirming = null;
+      const pressed = reply.id ? answering.get(reply.id) : void 0;
+      if (pressed !== void 0) {
+        answering.delete(reply.id);
+        const was = put.get(pressed);
+        if (was) {
+          put.delete(pressed);
+          clearTimeout(was.timer);
+          was.finish(reply);
+        }
+      }
       tellRefused({ device });
       for (const go of [...firstAnswer]) go();
       return changed();
@@ -3693,6 +3733,7 @@ function createWorldSigner(opts) {
         clearTimeout(personal.timer);
         personal.timer = setTimeout(() => end(null), VR_CONFIRM2.withinMs);
         confirming = { ...asked, ask: forAsk, shown: Date.now() };
+        personal.drawn?.();
         changed();
         return;
       }
@@ -3896,6 +3937,15 @@ function createWorldSigner(opts) {
       }
       tell({ t: "confirmed", id, confirm: c.confirm, yes, ...yes && file ? { file } : {}, ...c.what === "allow" ? { answer: yes ? "allow" : "no", ...offered ? { account } : {} } : {} });
       return true;
+    },
+    get allowInVr() {
+      return allowInVr;
+    },
+    askAllow() {
+      if (!allowInVr || !frame) return Promise.resolve("refused");
+      return new Promise((done) => {
+        void putToThem({ t: "allow", id: `al${++n}` }, (reply) => reply.t === "state" ? true : null, { within: 3e3, drawn: () => done("drawn") }).then(() => done("refused"));
+      });
     },
     vrOff() {
       if (!vr.length) return;
@@ -4222,18 +4272,18 @@ var identitySection = () => ({
   }
 });
 var going = false;
-var leave = async (controls, what, leaving) => {
+var leave = async (controls, what, leaving2) => {
   if (going) return;
   going = true;
   const host = identityHost() ?? "your own client";
   controls.say(what === "look" ? `Taking you to ${host} to change how you look.` : `Taking you to ${host} to say who you are.`);
   try {
-    if (await portal.ask(what, await leaving({ title: what === "look" ? "Your look" : "Who you are", address: host }))) return;
+    if (await portal.ask(what, await leaving2({ title: what === "look" ? "Your look" : "Who you are", address: host }))) return;
   } catch {
   }
   going = false;
 };
-function identityAction(controls, leaving = () => ({})) {
+function identityAction(controls, leaving2 = () => ({})) {
   return {
     id: "identity",
     section: "you",
@@ -4244,7 +4294,7 @@ function identityAction(controls, leaving = () => ({})) {
     // And only towards an Airlock on a site this page names (`namedHere`): it says "Sign in", and a page offers a
     // sign-in only where it names it (protocol/03-arrival.md, "What a page believes of an arrival").
     hidden: () => portal.airlockFor() === null || !namedHere(portal.airlockFor()) || signerNamed(),
-    act: () => leave(controls, "identity", leaving)
+    act: () => leave(controls, "identity", leaving2)
   };
 }
 function unansweredWords(signer) {
@@ -4484,7 +4534,7 @@ function libraryAction(controls, opts = {}) {
     }
   };
 }
-function figureAction(controls, leaving = () => ({})) {
+function figureAction(controls, leaving2 = () => ({})) {
   return {
     id: "figure",
     section: "you",
@@ -4493,7 +4543,7 @@ function figureAction(controls, leaving = () => ({})) {
     short: "Look",
     // Only towards a client on a site this page names (`identityHost`).
     hidden: () => identityHost() === null,
-    act: () => leave(controls, "look", leaving)
+    act: () => leave(controls, "look", leaving2)
   };
 }
 
@@ -10576,7 +10626,16 @@ function askWorldSigner(controls, opts) {
     signer.want([...signer.more, what]);
     const here = signer.panel;
     const inVr = opts.presenting();
-    const shown = outOfVr(controls, () => ({ shown: signer.unlock(), gone: whenScreenGone(here) }), "allow").shown;
+    const toWindow = () => outOfVr(controls, () => ({ shown: signer.unlock(), gone: whenScreenGone(here) }), "allow").shown;
+    if (inVr && signer.allowInVr) {
+      void signer.askAllow().then((asked) => {
+        if (asked === "drawn") return;
+        controls.say(`${where} asks it outside VR for a moment.`);
+        toWindow();
+      });
+      return `This world needs your say before it can ${to}: once. ${where} asks it here, in VR.`;
+    }
+    const shown = toWindow();
     if (inVr) return `This world needs your say before it can ${to}: once. ${where} asks it outside VR for a moment.`;
     return shown ? here ? `This world needs your say before it can ${to}: once. ${where} is asking, here.` : `This world needs your say before it can ${to}: once, in the window of ${where} that has opened.` : `The window of ${where} couldn't be opened. Allow this site to open windows, and press again.`;
   };
@@ -11512,7 +11571,7 @@ function addRoomControls(controls, presence, opts = {}) {
     const host = notes.host?.() ?? "your sign-in address";
     const key = notes.pubkey?.();
     let asked = Promise.resolve(null);
-    vrOrAside(
+    const opened = vrOrAside(
       controls,
       "post",
       () => {
@@ -11521,6 +11580,7 @@ function addRoomControls(controls, presence, opts = {}) {
       },
       "allow"
     );
+    await opened.gone;
     const signed = await asked;
     const names = signed ? signed.tags.filter((t) => t[0] === "e" || t[0] === "a") : [];
     const note = signed && verifyEvent6(signed) && signed.kind === DELETION_KIND && (!key || signed.pubkey === key) && names.length === 1 && names[0][1] === id ? signed : null;
@@ -12898,7 +12958,7 @@ function createDoorHall(o) {
   const fresh = /* @__PURE__ */ new Set();
   let nextArrival = 0;
   const arriving = /* @__PURE__ */ new Map();
-  const leaving = [];
+  const leaving2 = [];
   let run = 0;
   let answered = false;
   const moving = () => o.motion?.() ?? true;
@@ -13193,12 +13253,12 @@ function createDoorHall(o) {
         settledNow = true;
       }
     }
-    for (let i = leaving.length - 1; i >= 0; i--) {
-      const l = leaving[i];
+    for (let i = leaving2.length - 1; i >= 0; i--) {
+      const l = leaving2[i];
       const k = moving() ? THREE20.MathUtils.clamp(1 - (t - l.at) / HALL_ARRIVING.settleS, 0, 1) : 0;
       pose(l.gate, k);
       if (k <= 0) {
-        leaving.splice(i, 1);
+        leaving2.splice(i, 1);
         dropWindow(l.window);
         l.gate.dispose();
       }
@@ -13323,7 +13383,7 @@ function createDoorHall(o) {
         const was = arriving.get(index);
         arriving.delete(index);
         const k = was === void 0 ? 1 : THREE20.MathUtils.clamp((t - was) / HALL_ARRIVING.settleS, 0, 1);
-        if (moving() && k > 0) leaving.push({ gate, window: window2, at: t - (1 - k) * HALL_ARRIVING.settleS });
+        if (moving() && k > 0) leaving2.push({ gate, window: window2, at: t - (1 - k) * HALL_ARRIVING.settleS });
         else {
           dropWindow(window2);
           gate.dispose();
@@ -13332,7 +13392,7 @@ function createDoorHall(o) {
       for (const gate of keptGates.values()) gate.dispose();
       keptGates.clear();
       doorAt.clear();
-      for (const l of leaving) doorAt.delete(l.gate);
+      for (const l of leaving2) doorAt.delete(l.gate);
       doors.length = 0;
       asked.clear();
       fresh.clear();
@@ -13362,7 +13422,7 @@ function createDoorHall(o) {
       arriving: arriving.size,
       end: { at: Math.round(end.at * 1e3) / 1e3, to: Math.round(end.to * 1e3) / 1e3 },
       walls: walls ? walls.info() : null,
-      settled: answered && arriving.size === 0 && leaving.length === 0 && end.at === end.to && !asking,
+      settled: answered && arriving.size === 0 && leaving2.length === 0 && end.at === end.to && !asking,
       time: Math.round(t * 1e3) / 1e3
     }),
     dispose() {
@@ -13371,7 +13431,7 @@ function createDoorHall(o) {
       for (const index of [...standing.keys()]) takeAway(index, false);
       changed();
       putAway();
-      for (const l of leaving.splice(0)) {
+      for (const l of leaving2.splice(0)) {
         dropWindow(l.window);
         l.gate.dispose();
       }
@@ -17350,7 +17410,7 @@ function createCardModel() {
       changed();
     },
     read(now) {
-      if (stopLabel !== null) return { title: "", address: "", lines: [], switches: [], choices: [], buttons: [], pages: [], page: null, countdown: null, stop: stopLabel, asking: false, guarded: guarded(now) };
+      if (stopLabel !== null) return { title: "", address: "", lines: [], switches: [], choices: [], buttons: [], pages: [], page: null, pageLines: [], countdown: null, stop: stopLabel, asking: false, guarded: guarded(now) };
       if (!card) return null;
       return {
         title: card.title,
@@ -17361,6 +17421,7 @@ function createCardModel() {
         buttons: card.buttons.map((b) => ({ id: b.id, label: b.label, enabled: b.enabled !== false, lead: card.lead === b.id })),
         pages: (card.pages ?? []).map((p) => ({ id: p.id, label: p.label })),
         page,
+        pageLines: page ? cleanLines(card.pages?.find((p) => p.id === page)?.lines) : [],
         countdown: countdownEnd === null ? null : Math.max(0, Math.ceil((countdownEnd - now) / 1e3)),
         stop: null,
         asking: !!waiting,
@@ -18783,9 +18844,9 @@ async function addViewControls(controls, d) {
   addDeskControls(controls, { presenting });
   if (d.fov !== false && d.camera.isPerspectiveCamera) watchFov(d.camera, { presenting });
   if (!controls.has("identity") && portal.airlockFor() !== null) {
-    const leaving = async (to) => ({ ...await d.leaving?.(to), xrSession: d.renderer.xr.getSession() });
+    const leaving2 = async (to) => ({ ...await d.leaving?.(to), xrSession: d.renderer.xr.getSession() });
     controls.addSection(identitySection());
-    controls.add(figureAction(controls, leaving), identityAction(controls, leaving), signerAction(controls, { presenting: () => d.renderer.xr.isPresenting }), accountAction(controls, { presenting: () => d.renderer.xr.isPresenting }), filesAction(controls, { presenting: () => d.renderer.xr.isPresenting }), libraryAction(controls, { presenting: () => d.renderer.xr.isPresenting }));
+    controls.add(figureAction(controls, leaving2), identityAction(controls, leaving2), signerAction(controls, { presenting: () => d.renderer.xr.isPresenting }), accountAction(controls, { presenting: () => d.renderer.xr.isPresenting }), filesAction(controls, { presenting: () => d.renderer.xr.isPresenting }), libraryAction(controls, { presenting: () => d.renderer.xr.isPresenting }));
     addVrWayControls(controls, { presenting: () => d.renderer.xr.isPresenting });
   }
   document.addEventListener("fullscreenchange", () => controls.setTarget(""));

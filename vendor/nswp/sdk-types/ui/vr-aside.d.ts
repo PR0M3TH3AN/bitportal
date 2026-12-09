@@ -42,12 +42,24 @@ export interface VrAsideHost {
 }
 /** Said by `addViewControls` for the controls of a page that can be in a headset. */
 export declare function hostVrAside(controls: Controls, host: VrAsideHost): void;
-/** The one line before the first time, on this device. */
-export declare const VR_ASIDE_WORDS = "This opens BitLogin outside VR for a moment. Press Back into VR when you're done.";
 /**
- * Open BitLogin's screen for `why`, from the visitor's press. Out of a headset it just opens. In one, the session is
- * ended, the screen opened in the same press, and "Back into VR" put up; where a window was refused, one press on
- * the flat page opens it.
+ * What each way out says in VR, every time, before it goes (the owner took a session ending into a flat page with no
+ * word for a crash, 2026-12-09): why, what to do out there, and that "Back into VR" brings them back.
+ */
+export declare const VR_ASIDE_SAYS: Record<VrAsideWhy, string>;
+/**
+ * How long the line is up in VR before the session ends: long enough to read the first time on a device, shorter
+ * after. Both well inside the few seconds a browser lets a press open a window.
+ */
+export declare const VR_ASIDE_HOLD: {
+    readonly firstMs: 2500;
+    readonly laterMs: 1500;
+};
+/**
+ * Open BitLogin's screen for `why`, from the visitor's press. Out of a headset it just opens. In one, it says why in
+ * VR (`VR_ASIDE_SAYS`) and holds that line up (`VR_ASIDE_HOLD`); then the screen is opened, still from the press, the
+ * session ended, and "Back into VR" put up. Where a window was refused, one press on the flat page opens it. In a
+ * headset what comes back says `shown: true` at once (it is on its way), and `gone` when the screen opened has gone.
  */
 export declare function outOfVr(controls: Controls, open: () => Opened, why: VrAsideWhy): Opened;
 /** A window of BitLogin's: gone once it is closed. Watched, since a closed window says nothing. */
