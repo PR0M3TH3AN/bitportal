@@ -19,7 +19,7 @@ export declare const WELL_KNOWN_PATH = "/.well-known/nswp.json";
  * client can tell how old a world's controls are without loading the world
  * (protocol/01-worlds.md, "Which kit a world was built with").
  */
-export declare const KIT_VERSION = "0.139.0";
+export declare const KIT_VERSION = "0.140.0";
 /** A version as three numbers, or null for anything that isn't one. */
 export declare function parseKitVersion(v: unknown): [number, number, number] | null;
 /**
@@ -71,6 +71,14 @@ export type ItemsRule = (typeof ITEM_RULES)[number];
  * a place that said something this doesn't understand is taken to have turned them off, never on.
  */
 export declare function cleanItemsRule(rule: unknown): ItemsRule;
+/**
+ * Where a world may be found, as its maker says (protocol/01-worlds.md, "Found only through doors"): `open`, found
+ * everywhere, as every world is that says nothing; `doors`, found only through doors, lists by its own key, a
+ * visitor's own Saved Doors and history, and its exact address. The maker's wish, which a compliant client keeps;
+ * not secrecy (discovery.ts).
+ */
+export declare const WORLD_DISCOVERY: readonly ["open", "doors"];
+export type Discovery = (typeof WORLD_DISCOVERY)[number];
 export declare const CATEGORIES: readonly ["game", "experience", "social", "app", "site"];
 export type Category = (typeof CATEGORIES)[number];
 /** A category as words for a visitor: "A game". Null for none, or one this doesn't know. */

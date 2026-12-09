@@ -4517,6 +4517,8 @@ function pageItemKeep() {
 }
 var ITEM_ASK_AGAIN = { ms: 5e3, times: 2, hold: NO_ANSWER_HOLD };
 var AGAIN_MS = 4e3;
+var ITEM_ASK_TOGETHER = 8;
+var ITEM_ASK_WAIT_MS = 16;
 var KEPT_FILE_GRACE_MS = 1500;
 async function keptFileHash(bytes) {
   try {
@@ -4542,6 +4544,38 @@ function createItemStore(opts = {}) {
   };
   const described = /* @__PURE__ */ new Map();
   const settled = /* @__PURE__ */ new Map();
+  const usual = opts.relays ?? DEFAULT_RELAYS3;
+  const isFor = (a, e) => e.kind === ITEM_KIND2 && e.pubkey === a.maker && e.tags.some((t) => t[0] === "d" && t[1] === a.d);
+  let asks = [];
+  const askTogether = () => {
+    const all = asks;
+    asks = [];
+    for (let i = 0; i < all.length; i += ITEM_ASK_TOGETHER) {
+      const group = all.slice(i, i + ITEM_ASK_TOGETHER);
+      const filters = group.map((a) => ({ kinds: [ITEM_KIND2], authors: [a.maker], "#d": [a.d], limit: 4 }));
+      askWell(filters.length === 1 ? filters[0] : filters, {
+        own: [],
+        usual,
+        query,
+        timeoutMs: 4e3,
+        now,
+        onEvent: (e) => {
+          for (const a of group) if (isFor(a, e)) a.heard(e);
+        }
+      }).then(
+        (got) => {
+          for (const a of group) a.ok({ events: got.events.filter((e) => isFor(a, e)), relays: got.relays });
+        },
+        (err) => {
+          for (const a of group) a.no(err);
+        }
+      );
+    }
+  };
+  const askItem = (maker, d, heard) => new Promise((ok, no) => {
+    asks.push({ maker, d, heard, ok, no });
+    if (asks.length === 1) setTimeout(askTogether, ITEM_ASK_WAIT_MS);
+  });
   const keep3 = opts.keep === void 0 ? pageItemKeep() : opts.keep;
   const host = opts.host ?? (() => typeof location === "undefined" ? "" : location.hostname);
   const tried = /* @__PURE__ */ new Map();
@@ -4658,7 +4692,6 @@ function createItemStore(opts = {}) {
       let found = described.get(coordinate);
       if (!found) {
         const [, maker, ...rest] = coordinate.split(":");
-        const usual = opts.relays ?? DEFAULT_RELAYS3;
         found = (async () => {
           let answered = false;
           let first = () => {
@@ -4673,7 +4706,7 @@ function createItemStore(opts = {}) {
           const kept = keep3 && showsItems() ? keep3.note(coordinate).then((note) => !!note && (heard(note, true), true), () => false) : Promise.resolve(false);
           const asking = Promise.all([
             // The first valid note is taken the moment it comes; the rest are heard out for a newer one.
-            askWell({ kinds: [ITEM_KIND2], authors: [maker], "#d": [rest.join(":")], limit: 4 }, { own: [], usual, query, timeoutMs: 4e3, now, onEvent: (e) => heard(e) }),
+            askItem(maker, rest.join(":"), (e) => heard(e)),
             // A kept note its maker has since deleted (kind 5 naming it) is dropped: asked only where one was kept.
             kept.then((was) => was ? askWell({ kinds: [5], authors: [maker], "#a": [coordinate], limit: 4 }, { own: [], usual, query, timeoutMs: 4e3, now }).catch(() => null) : null)
           ]).then(([got, deletions]) => {

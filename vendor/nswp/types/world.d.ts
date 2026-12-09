@@ -1,5 +1,5 @@
 /** Spatial World Announcements (spec §5). */
-import { type Audience, type Category, type ItemsRule } from "./constants.js";
+import { type Audience, type Category, type Discovery, type ItemsRule } from "./constants.js";
 import type { PreviewType } from "./constants.js";
 import { type EventTemplate } from "./event.js";
 import { type Result } from "./result.js";
@@ -64,6 +64,11 @@ export interface WorldInput {
     access?: string | string[];
     /** It is by invitation: only people its owner invited may go in (its manifest says whose lists count). Written as `["by-invitation"]`. */
     byInvitation?: boolean;
+    /**
+     * Where it may be found (discovery.ts): `doors`, only through doors, lists by its own key, a visitor's own Saved
+     * Doors and history, and its exact address. Left out or `open`, everywhere. Written as `["discovery", "doors"]`.
+     */
+    discovery?: Discovery;
     createdAt?: number;
 }
 export interface World {
@@ -114,6 +119,12 @@ export interface World {
     access?: string[];
     /** Its announcement says it is by invitation (`["by-invitation"]`). Left out where it doesn't. */
     byInvitation?: true;
+    /**
+     * Its maker says it is found only through doors (`["discovery", "doors"]`, discovery.ts). Left out where it is found
+     * everywhere (`open`, or nothing said). A word nobody knows is `doors`: a world is never shown in more places than
+     * its maker asked.
+     */
+    discovery?: "doors";
     createdAt: number;
 }
 /**

@@ -15,6 +15,8 @@
  * `_chimeraModule`, `choirParts`) are its own names at the hash in provenance.json.
  */
 import { type Kept } from "./music-keep.js";
+import { type OnPartSamples } from "./music-served.js";
+import { type PartTaker } from "./music-windows.js";
 /** Where the library and its engine are served in the world, and where a work's files are. */
 export interface MakeFrom {
     /** The library's renderer, e.g. "/music/kit/render/renderer.js"; its other files beside it. */
@@ -57,11 +59,45 @@ export declare const WORKERS_DEFAULT = 2;
 /** The most made at once whatever a world asks (more helped little past three or four, measured on one laptop). */
 export declare const WORKERS_MOST = 4;
 /**
- * Fetches (or makes, or reads back) every singer's part of the work, handing each to `onPart` as it is ready. Resolves
+ * Fetches (or makes, or reads back) every singer's part of the work, handing each to `onPart` as it is ready: a player
+ * (pass the `Choir` itself: its `usePart`), which holds each small and decodes it a window at a time; or a function, given
+ * samples (a part the world pins in pieces first as its opening so far, `early`, then whole). Resolves
  * when all are ready. Where the world serves every part made, the music engine isn't loaded at all. Throws if a part
- * has to be made here and the library cannot be had, or a singer fails to be made.
+ * has to be made here and the library cannot be had, or a singer fails to be made. `o.onOpenings`: called once, when
+ * the first round of served parts has each handed on its opening (or failed), or at once where none are fetched
+ * (`fetchServedParts`). `o.beforeMaking`: awaited before any singer is made on this device. `o.signal`: once
+ * aborted (a choir let go, a visitor gone), nothing more is fetched (a fetch on its way is aborted with it), read back,
+ * begun or decoded, no part is handed on, the singers being made are stopped, and it rejects with the signal's reason.
  */
-export declare function makeSingerParts(from: MakeFrom, onPart: (singer: string, samples: Float32Array, rate: number) => void, onProgress?: (p: MakeProgress) => void): Promise<void>;
+export declare function makeSingerParts(from: MakeFrom, onPart: PartTaker | OnPartSamples, onProgress?: (p: MakeProgress) => void, o?: {
+    onOpenings?: () => void;
+    beforeMaking?: () => Promise<void>;
+    signal?: AbortSignal;
+}): Promise<void>;
+/** Where a work's parts come from, for `makeParts`. */
+export interface MakePartsFrom extends MakeFrom {
+    /**
+     * The work's instrument parts, by id (`Choir.players`). Told, a world that serves them all made loads no engine for
+     * them, and one with none asks for none; left out, the library is opened to find them where not all are served.
+     */
+    instruments?: readonly string[];
+}
+/** `makeParts`' progress: the singers', as `makeSingerParts` says it, and the players'. */
+export interface MakePartsProgress extends MakeProgress {
+    players: {
+        made: number;
+        total: number;
+    };
+}
+/**
+ * Every part of the work, its singers' (`makeSingerParts`) and its instruments', each handed to `onPart` by its
+ * performer's id as it is ready (pass the `Choir` itself, which holds each small; or a function, given samples): fetched where the world serves it made, else read back from what
+ * this browser kept, else made here. The instruments' served parts are fetched once the singers' first round has its
+ * openings (one voice of every section), so the first chord never waits on a player's file; an instrument made here
+ * is made before any singer is (quick, and heard at once: the organ under a carol). An instrument part that can't be
+ * had is said (rejected) only once the singers are done: they are never held up by it.
+ */
+export declare function makeParts(from: MakePartsFrom, onPart: PartTaker | OnPartSamples, onProgress?: (p: MakePartsProgress) => void): Promise<void>;
 /**
  * The singers in the order they are made: the first of each section, then the second of each, and so on, the sections
  * in the work's own order (S1 A1 T1 B1 S2 A2 …). A section with fewer singers is left out of the rounds it has none for.
@@ -76,5 +112,7 @@ export declare function sectionsFirst<P extends {
  * Runs `make` on each job, beginning them strictly in the list's order, never more at once than `budget()` says (asked
  * again as each ends, and every half second while one waits, so a budget that rises lets more begin, and one at 0
  * holds every job not yet begun). Resolves when all have ended; rejects with the first failure, beginning no more.
+ * `signal`: once aborted, it begins no more and rejects with its reason at once, even while every job waits on a budget
+ * of 0; a job begun is left to its own end (`make` says what aborting does to it).
  */
-export declare function inOrder<J>(jobs: readonly J[], budget: () => number, make: (job: J) => Promise<void>): Promise<void>;
+export declare function inOrder<J>(jobs: readonly J[], budget: () => number, make: (job: J) => Promise<void>, signal?: AbortSignal): Promise<void>;

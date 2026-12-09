@@ -1,11 +1,15 @@
 import {
   DOCENT_LIMITS,
   DOCENT_STANDING_EYES,
+  MeshBuilder,
+  addBench,
+  addStool,
+  createAlloy,
   createDocent,
   docentFileNow,
   docentPlan,
   torsoAt
-} from "./shared-XIJXA3R2.js";
+} from "./shared-UR4OFRLK.js";
 import "./shared-QLSLERQ3.js";
 
 // packages/sdk/src/music-performance.ts
@@ -23,12 +27,19 @@ function lastAtOrBefore(items, start, t) {
   return found;
 }
 function beatAt(tl, t) {
-  const b = Math.max(0, lastAtOrBefore(tl.barStarts, (x) => x, t));
   const seg = tl.tempo[Math.max(0, lastAtOrBefore(tl.tempo, (x) => x[1], t))];
   const spb = seg[2];
+  if (!tl.barStarts.length && tl.beatsPerBar) {
+    const at = seg[0] + Math.max(0, t - seg[1]) / spb;
+    const whole = Math.floor(at + 1e-9);
+    return { bar: Math.floor(whole / tl.beatsPerBar) + 1, beat: whole % tl.beatsPerBar + 1, phase: at - Math.floor(at) };
+  }
+  const b = Math.max(0, lastAtOrBefore(tl.barStarts, (x) => x, t));
   const since = Math.max(0, t - (tl.barStarts[b] ?? 0));
   const beats = since / spb;
-  return { bar: b + 1, beat: Math.min(tl.beatsPerBar, Math.floor(beats) + 1), phase: beats - Math.floor(beats) };
+  const own = tl.barBeats?.[b];
+  const beat = own !== void 0 ? Math.min(Math.ceil(own), Math.floor(beats) + 1) : Math.min(tl.beatsPerBar ?? 1, Math.floor(beats) + 1);
+  return { bar: b + 1, beat, phase: beats - Math.floor(beats) };
 }
 var BREATH_S = 0.6;
 function doingAt(f, t) {
@@ -342,10 +353,123 @@ function kitAcoustics(a) {
   return a.reverbSeconds > 0 && a.wet > 0 ? { reverb: { decay: a.reverbSeconds, wet: a.wet } } : null;
 }
 
+// packages/sdk/src/music-loudness.ts
+function kWeighting(rate) {
+  let K = Math.tan(Math.PI * 1681.974450955533 / rate);
+  let Q = 0.7071752369554196;
+  const Vh = 10 ** (3.999843853973347 / 20);
+  const Vb = Vh ** 0.4996667741545416;
+  let a0 = 1 + K / Q + K * K;
+  const shelf = {
+    b: [(Vh + Vb * K / Q + K * K) / a0, 2 * (K * K - Vh) / a0, (Vh - Vb * K / Q + K * K) / a0],
+    a: [2 * (K * K - 1) / a0, (1 - K / Q + K * K) / a0]
+  };
+  K = Math.tan(Math.PI * 38.13547087602444 / rate);
+  Q = 0.5003270373238773;
+  a0 = 1 + K / Q + K * K;
+  const pass = { b: [1, -2, 1], a: [2 * (K * K - 1) / a0, (1 - K / Q + K * K) / a0] };
+  return [shelf, pass];
+}
+var LoudnessMeter = class {
+  /** How many of the part's samples are measured so far. */
+  fed = 0;
+  step;
+  k;
+  f = { x1: 0, x2: 0, y1: 0, y2: 0, z1: 0, z2: 0 };
+  /** Each whole 100 ms step's sum of K-weighted squares, and the step being filled. */
+  steps = [];
+  sum = 0;
+  inStep = 0;
+  top = 0;
+  rate;
+  constructor(rate) {
+    this.rate = rate;
+    this.step = Math.max(1, Math.round(rate / 10));
+    this.k = kWeighting(rate);
+  }
+  /** Measures `samples` from `fed` up to `upTo` (left out, its end). The same part each time: only longer. */
+  feed(samples, upTo = samples.length) {
+    const end = Math.min(upTo, samples.length);
+    this.run(samples, this.fed, end);
+    this.fed = Math.max(this.fed, end);
+  }
+  /** Measures the part's next samples, those after the ones fed so far (a window of it at a time, as it is decoded). */
+  next(samples) {
+    this.run(samples, 0, samples.length);
+    this.fed += samples.length;
+  }
+  run(samples, from, end) {
+    const [{ b: b1, a: a1 }, { b: b2, a: a2 }] = this.k;
+    let { x1, x2, y1, y2, z1, z2 } = this.f;
+    let { sum, inStep, top } = this;
+    for (let i = from; i < end; i++) {
+      const x = samples[i];
+      if (Math.abs(x) > top) top = Math.abs(x);
+      const y = b1[0] * x + b1[1] * x1 + b1[2] * x2 - a1[0] * y1 - a1[1] * y2;
+      x2 = x1;
+      x1 = x;
+      const z = b2[0] * y + b2[1] * y1 + b2[2] * y2 - a2[0] * z1 - a2[1] * z2;
+      y2 = y1;
+      y1 = y;
+      z2 = z1;
+      z1 = z;
+      sum += z * z;
+      if (++inStep === this.step) {
+        this.steps.push(sum);
+        sum = 0;
+        inStep = 0;
+      }
+    }
+    Object.assign(this.f, { x1, x2, y1, y2, z1, z2 });
+    Object.assign(this, { sum, inStep, top });
+  }
+  /** What is measured so far: 400 ms blocks overlapping by 75%, gated at -70 LUFS and then 10 LU under their mean. */
+  get now() {
+    const { steps, step } = this;
+    const peak = this.top ? 20 * Math.log10(this.top) : Number.NEGATIVE_INFINITY;
+    const lufsOf = (ms) => -0.691 + 10 * Math.log10(ms);
+    const loud = [];
+    for (let s = 0; s + 4 <= steps.length; s++) {
+      const z = (steps[s] + steps[s + 1] + steps[s + 2] + steps[s + 3]) / (4 * step);
+      if (lufsOf(z) > -70) loud.push(z);
+    }
+    if (!loud.length) return { lufs: Number.NEGATIVE_INFINITY, peak };
+    const mean = (xs) => xs.reduce((n, x) => n + x, 0) / xs.length;
+    const gate = lufsOf(mean(loud)) - 10;
+    return { lufs: lufsOf(mean(loud.filter((z) => lufsOf(z) > gate))), peak };
+  }
+};
+function partLoudness(samples, rate) {
+  const m = new LoudnessMeter(rate);
+  m.feed(samples);
+  return m.now;
+}
+var SINGER_LEVEL = -6;
+function singerLevel(n) {
+  if (!(n > 0)) return 0;
+  return Math.min(0, SINGER_LEVEL - 10 * Math.log10(n / 12));
+}
+var PLAYER_LOUDNESS = -17;
+var PLAYER_LEVEL_MOST = 40;
+function playerLevel(l) {
+  if (!Number.isFinite(l.lufs)) return 0;
+  return Math.min(PLAYER_LEVEL_MOST, PLAYER_LOUDNESS - l.lufs);
+}
+
 // packages/sdk/src/music-instruments.ts
 import * as THREE2 from "three";
+var BENCH_TOP = 0.485;
+var seatTop = (d) => !d.seat ? null : d.seat.kind === "stool" ? d.seat.height : BENCH_TOP;
 var INSTRUMENTS = {
-  "church-organ": { id: "church-organ", kind: "keys", keys: [36, 96], keyboard: { width: 0.9, y: 0.95, z: 0.42 } }
+  // Its organist sits on a bench, the manual at a seated player's height, as a church organ's console is.
+  "church-organ": { id: "church-organ", kind: "keys", keys: [36, 96], keyboard: { width: 0.9, y: 0.78, z: 0.42 }, seat: { kind: "bench", length: 0.9 } },
+  // The archive's strings and oboe (its soundfonts, MuseScore General): seated on chairs, the double bass on a stool.
+  // Each held as its player holds it, its sizes a full-size instrument's, its strings as tuned (the bass's sounding).
+  violin: { id: "violin", kind: "stand", seat: { kind: "chair" }, held: { on: "chin", length: 0.6, strings: [55, 62, 69, 76], bow: 0.75 } },
+  viola: { id: "viola", kind: "stand", seat: { kind: "chair" }, held: { on: "chin", length: 0.68, strings: [48, 55, 62, 69], bow: 0.74 } },
+  cello: { id: "cello", kind: "stand", seat: { kind: "chair" }, held: { on: "floor", length: 1.5, spike: 0.3, strings: [36, 43, 50, 57], bow: 0.72 } },
+  contrabass: { id: "contrabass", kind: "stand", seat: { kind: "stool", height: 0.72 }, held: { on: "floor", length: 2, spike: 0.25, strings: [28, 33, 38, 43], bow: 0.7 } },
+  oboe: { id: "oboe", kind: "stand", seat: { kind: "chair" }, held: { on: "mouth", length: 0.65, range: [58, 91] } }
 };
 var instrumentFor = (sound) => INSTRUMENTS[sound] ?? { id: sound, kind: "stand" };
 function keyX(d, key) {
@@ -353,7 +477,17 @@ function keyX(d, key) {
   const w = d.keyboard?.width ?? 0.9;
   return (0.5 - (Math.max(lo, Math.min(hi, key)) - lo) / (hi - lo)) * w;
 }
-function instrumentModel(d) {
+function instrumentSeat(d, material) {
+  if (!d.seat) return null;
+  const b = new MeshBuilder().at();
+  if (d.seat.kind === "stool") addStool(b, "#3a2f45", { height: d.seat.height });
+  else if (d.seat.kind === "chair") addBench(b, "#3a2f45", { length: 0.6 });
+  else addBench(b, "#3a2f45", { length: d.seat.length, back: false });
+  const bench = b.build(material);
+  bench.name = `seat-${d.id}`;
+  return bench;
+}
+function instrumentModel(d, o = {}) {
   const g = new THREE2.Group();
   const wood = new THREE2.MeshStandardMaterial({ color: 4861727, roughness: 0.7 });
   if (d.kind === "keys") {
@@ -365,22 +499,420 @@ function instrumentModel(d) {
     keys.position.set(0, kb.y, kb.z);
     g.add(keys);
     const metal = new THREE2.MeshStandardMaterial({ color: 13222576, metalness: 0.8, roughness: 0.3 });
+    const pipes = new THREE2.Group();
+    pipes.name = "pipes";
+    pipes.position.set(0, 0, kb.z + 0.52);
+    pipes.rotation.y = o.front ?? 0;
     for (let i = -5; i <= 5; i++) {
       const h = 1.2 + (5 - Math.abs(i)) * 0.18;
       const pipe = new THREE2.Mesh(new THREE2.CylinderGeometry(0.035, 0.035, h, 10), metal);
-      pipe.position.set(i * 0.1, kb.y + 0.25 + h / 2, kb.z + 0.52);
-      g.add(pipe);
+      pipe.position.set(i * 0.1, kb.y + 0.25 + h / 2, 0);
+      pipes.add(pipe);
     }
+    g.add(pipes);
   } else {
-    const stand = new THREE2.Mesh(new THREE2.CylinderGeometry(0.015, 0.015, 1.05, 8), new THREE2.MeshStandardMaterial({ color: 2236962 }));
-    stand.position.set(0, 0.525, 0.5);
+    const top = seatTop(d);
+    const deskY = top === null ? 1.1 : top + 0.5;
+    const stand = new THREE2.Mesh(new THREE2.CylinderGeometry(0.015, 0.015, deskY - 0.05, 8), new THREE2.MeshStandardMaterial({ color: 2236962 }));
+    stand.position.set(0, (deskY - 0.05) / 2, 0.5);
     g.add(stand);
     const desk = new THREE2.Mesh(new THREE2.BoxGeometry(0.45, 0.32, 0.02), new THREE2.MeshStandardMaterial({ color: 2236962 }));
-    desk.position.set(0, 1.1, 0.5);
+    desk.position.set(0, deskY, 0.5);
     desk.rotation.x = -0.4;
     g.add(desk);
   }
   return g;
+}
+var BOWED = { bridge: 0.27, nut: 0.8, tail: 0.08, lowerBout: 0.17, upperBout: 0.43, board: 0.45 };
+var bodyLength = (h) => h.length - (h.spike ?? 0);
+var DEPTH = { chin: 0.075, floor: 0.11, mouth: 0 };
+var bowedTop = (h) => DEPTH[h.on] * bodyLength(h) / 2;
+var stringsOver = (h) => 0.03 * bodyLength(h);
+var stringX = (h, k) => {
+  const n = h.strings?.length ?? 4;
+  return (k - (n - 1) / 2) * 0.013 * bodyLength(h);
+};
+function heldModel(d) {
+  const h = d.held;
+  if (!h) return null;
+  const g = new THREE2.Group();
+  g.name = `held-${d.id}`;
+  const dark = new THREE2.MeshStandardMaterial({ color: 1380622, roughness: 0.45 });
+  if (h.on === "mouth") {
+    const L = h.length;
+    const reed = new THREE2.Mesh(new THREE2.CylinderGeometry(3e-3, 5e-3, 0.06, 8), new THREE2.MeshStandardMaterial({ color: 13150570, roughness: 0.6 }));
+    reed.position.y = 0.03;
+    g.add(reed);
+    const bore = new THREE2.Mesh(new THREE2.CylinderGeometry(9e-3, 0.014, L - 0.12, 12), dark);
+    bore.position.y = 0.06 + (L - 0.12) / 2;
+    g.add(bore);
+    const bell = new THREE2.Mesh(new THREE2.CylinderGeometry(0.014, 0.03, 0.06, 16), dark);
+    bell.position.y = L - 0.03;
+    g.add(bell);
+    const silver = new THREE2.MeshStandardMaterial({ color: 14278114, metalness: 0.9, roughness: 0.25 });
+    for (let i = 0; i < 7; i++) {
+      const key = new THREE2.Mesh(new THREE2.BoxGeometry(0.012, 0.01, 6e-3), silver);
+      key.position.set(0, 0.14 + i * 0.055, 0.012);
+      g.add(key);
+    }
+    return g;
+  }
+  const e = h.spike ?? 0;
+  const B = bodyLength(h);
+  const top = bowedTop(h);
+  const depth = 2 * top;
+  const wood = new THREE2.MeshStandardMaterial({ color: 9063198, roughness: 0.45, metalness: 0.05 });
+  if (e > 0) {
+    const spike = new THREE2.Mesh(new THREE2.CylinderGeometry(6e-3, 4e-3, e, 8), new THREE2.MeshStandardMaterial({ color: 10133670, metalness: 0.8, roughness: 0.3 }));
+    spike.position.y = e / 2;
+    g.add(spike);
+  }
+  const bout = (r, at) => {
+    const m = new THREE2.Mesh(new THREE2.CylinderGeometry(r, r, depth, 24), wood);
+    m.rotation.x = Math.PI / 2;
+    m.position.y = e + at * B;
+    g.add(m);
+  };
+  bout(0.2 * B * 0.62, BOWED.lowerBout + 0.02);
+  bout(0.16 * B * 0.62, BOWED.upperBout - 0.03);
+  const waist = new THREE2.Mesh(new THREE2.BoxGeometry(0.15 * B, 0.18 * B, depth), wood);
+  waist.position.y = e + 0.3 * B;
+  g.add(waist);
+  const neck = new THREE2.Mesh(new THREE2.BoxGeometry(0.04 * B, (1 - BOWED.upperBout) * B, 0.04 * B), wood);
+  neck.position.set(0, e + (BOWED.upperBout + 1) / 2 * B, top - 0.02 * B);
+  g.add(neck);
+  const scroll = new THREE2.Mesh(new THREE2.SphereGeometry(0.035 * B, 12, 8), wood);
+  scroll.position.set(0, e + 0.97 * B, top - 0.01 * B);
+  g.add(scroll);
+  const board = new THREE2.Mesh(new THREE2.BoxGeometry(0.05 * B, (BOWED.nut - BOWED.board) * B, 0.012 * B), dark);
+  board.position.set(0, e + (BOWED.board + BOWED.nut) / 2 * B, top + 0.012 * B);
+  g.add(board);
+  const bridge = new THREE2.Mesh(new THREE2.BoxGeometry(0.07 * B, 6e-3 * B, stringsOver(h)), new THREE2.MeshStandardMaterial({ color: 14861455, roughness: 0.6 }));
+  bridge.position.set(0, e + BOWED.bridge * B, top + stringsOver(h) / 2);
+  g.add(bridge);
+  const tail = new THREE2.Mesh(new THREE2.BoxGeometry(0.05 * B, 0.15 * B, 0.01 * B), dark);
+  tail.position.set(0, e + (BOWED.tail + 0.075) * B, top + 0.01 * B);
+  g.add(tail);
+  const gut = new THREE2.MeshStandardMaterial({ color: 15656656, metalness: 0.4, roughness: 0.35 });
+  const run = (BOWED.nut - BOWED.tail) * B;
+  (h.strings ?? [0, 0, 0, 0]).forEach((_, k) => {
+    const st = new THREE2.Mesh(new THREE2.CylinderGeometry(12e-4, 12e-4, run, 4), gut);
+    st.position.set(stringX(h, k), e + (BOWED.tail + BOWED.nut) / 2 * B, top + stringsOver(h) * 0.9);
+    g.add(st);
+  });
+  return g;
+}
+function bowModel(d) {
+  const len = d.held?.bow;
+  if (!len) return null;
+  const g = new THREE2.Group();
+  g.name = `bow-${d.id}`;
+  const stick = new THREE2.Mesh(new THREE2.CylinderGeometry(4e-3, 3e-3, len, 6), new THREE2.MeshStandardMaterial({ color: 5975060, roughness: 0.5 }));
+  stick.position.y = len / 2;
+  g.add(stick);
+  const hair = new THREE2.Mesh(new THREE2.BoxGeometry(8e-3, len - 0.04, 1e-3), new THREE2.MeshStandardMaterial({ color: 15986660, roughness: 0.8 }));
+  hair.position.set(0, len / 2, -0.014);
+  g.add(hair);
+  const frog = new THREE2.Mesh(new THREE2.BoxGeometry(0.012, 0.04, 0.018), new THREE2.MeshStandardMaterial({ color: 1118481, roughness: 0.4 }));
+  frog.position.set(0, 0.01, -8e-3);
+  g.add(frog);
+  return g;
+}
+
+// packages/sdk/src/music-orchestra.ts
+var ORCHESTRA = { apart: 1.2, firstRing: 2.3, ringsApart: 1.2, spread: 61 * Math.PI / 180, widest: 88 * Math.PI / 180, clearOfChoir: 0.8, hidden: 0.4 };
+var STRINGS = ["violin", "viola", "cello", "contrabass"];
+var family = (d) => d.kind === "keys" ? 2 : STRINGS.includes(d.id) ? 0 : 1;
+function choirFront(stage) {
+  const used = new Set(Object.values(stage.parts).map((p) => p.row));
+  let front = -Infinity;
+  stage.rows.forEach((r, i) => {
+    if (!used.has(i)) return;
+    front = Math.max(front, -r.back + (r.up > 0 ? 0.6 : 0.3));
+  });
+  return Number.isFinite(front) ? front : 0;
+}
+function orchestraLayout(stage, parts) {
+  const own = stage.players ?? {};
+  const todo = parts.filter((p) => !own[p.id]);
+  const out = {};
+  if (!todo.length) return out;
+  const clear = choirFront(stage) + ORCHESTRA.clearOfChoir;
+  const c = stage.conductor ?? { x: 0, z: clear + ORCHESTRA.firstRing + 1 };
+  const facingConductor = (x, z) => Math.atan2(c.x - x, c.z - z);
+  const byName = (a, b) => family(a.instrument) - family(b.instrument) || (STRINGS.indexOf(a.instrument.id) + 1 || 99) - (STRINGS.indexOf(b.instrument.id) + 1 || 99) || a.instrument.id.localeCompare(b.instrument.id) || a.label.localeCompare(b.label, "en", { numeric: true }) || a.id.localeCompare(b.id, "en", { numeric: true });
+  const sorted = [...todo].sort(byName);
+  const seated = sorted.filter((p) => p.instrument.kind !== "keys");
+  const keys = sorted.filter((p) => p.instrument.kind === "keys");
+  const taken = [...Object.values(own)];
+  const free = (x, z) => taken.every((t) => Math.hypot(t.x - x, t.z - z) >= ORCHESTRA.apart - 1e-9);
+  const placesOn = (r) => {
+    for (const span of [ORCHESTRA.spread, ORCHESTRA.widest]) {
+      const step = 2 * Math.asin(Math.min(1, ORCHESTRA.apart / (2 * r)));
+      const n = Math.floor(2 * span / step + 1e-9);
+      const at = [];
+      for (let k = 0; k <= n; k++) {
+        const a = -(n * step) / 2 + k * step;
+        const x = c.x + r * Math.sin(a);
+        const z = c.z - r * Math.cos(a);
+        if (z >= clear && free(x, z)) at.push({ x, z });
+      }
+      if (at.length) return at;
+    }
+    return [];
+  };
+  const centredOn = (r, k) => {
+    const step = 2 * Math.asin(Math.min(1, ORCHESTRA.apart / (2 * r)));
+    const placed = (shift) => Array.from({ length: k }, (_, i) => {
+      const a = -((k - 1) * step) / 2 + i * step + shift;
+      return { x: c.x + r * Math.sin(a), z: c.z - r * Math.cos(a) };
+    });
+    const fits = (at) => at.every((p) => p.z >= clear && free(p.x, p.z));
+    const behind = (at) => at.some((p) => taken.some((t) => t.z > p.z && Math.abs(t.x - p.x) < ORCHESTRA.hidden));
+    const even = placed(0);
+    if (fits(even) && !behind(even)) return even;
+    const half = placed(-step / 2);
+    if (fits(half) && !behind(half)) return half;
+    return fits(even) ? even : null;
+  };
+  let ring = 0;
+  for (const fam of [0, 1]) {
+    const players = seated.filter((p) => family(p.instrument) === fam);
+    const chosen = [];
+    while (chosen.length < players.length) {
+      const r = ORCHESTRA.firstRing + ring * ORCHESTRA.ringsApart;
+      ring++;
+      if (ring > 40) throw new Error("orchestraLayout: no room for every player");
+      const at = placesOn(r);
+      const want = Math.min(at.length, players.length - chosen.length);
+      const from = Math.floor((at.length - want) / 2);
+      chosen.push(...want < at.length && centredOn(r, want) || at.slice(from, from + want));
+    }
+    chosen.sort((a, b) => a.x - b.x);
+    players.forEach((p, i) => {
+      const { x, z } = chosen[i];
+      out[p.id] = { x, z, facing: facingConductor(x, z) };
+      taken.push({ x, z });
+    });
+  }
+  const leftmost = Math.min(c.x, ...taken.map((t) => t.x), ...Object.values(stage.parts).map((p) => p.from));
+  keys.forEach((p, i) => {
+    const x = leftmost - 1.6 - i * 1.8;
+    out[p.id] = { x, z: clear + 0.4, facing: 2 * Math.PI / 3 };
+    taken.push({ x, z: clear + 0.4 });
+  });
+  return out;
+}
+
+// packages/sdk/src/music-held.ts
+import * as THREE3 from "three";
+var HELD_REST = 3;
+var HELD_BREATH = 0.6;
+var HELD_PHRASE_GAP = 0.25;
+var HELD_SHAPE = {
+  chin: { toShoulder: 0.25, ahead: 0.06, along: [0.4, -0.1, 0.9], top: [-0.45, 0.89, 0] },
+  // A bass before a short arm: nearer the middle, its neck between the head and the left shoulder, bowed higher up.
+  floor: { ahead: 0.02, aheadBig: 0.05, left: 0.03, leftBig: -0.12, over: 0.12, overBig: 0.15, topAhead: 0.2, topAheadBig: 0.2, bowPast: 0.12, bowPastBig: 0.27, side: 1, sideBig: 0.75 },
+  bowPast: 0.07,
+  /** How far past its reach (shoulder to wrist) its palm is, metres. */
+  palm: 0.04,
+  /** How far up the neck its left hand goes, as a share of its reach: higher, and it stops lower on the neck. */
+  leftReach: 1,
+  /** Less of its bow than this in reach, and its hand draws a stroke this long (metres) this share of its reach out. */
+  strokeLeast: 0.3,
+  stroke: 0.3,
+  strokeAt: 0.85
+};
+var v2 = (x, y, z) => new THREE3.Vector3(x, y, z);
+var RIGHT = v2(-1, 0, 0);
+function bowThrough(frog, contact, top, length, unit) {
+  const toward = contact.clone().sub(frog);
+  if (toward.length() > length * unit || toward.lengthSq() < 1e-9) return null;
+  const by = toward.normalize();
+  const bz = top.clone().addScaledVector(by, -top.dot(by)).normalize();
+  const bx = new THREE3.Vector3().crossVectors(by, bz).normalize();
+  const at = frog.clone().addScaledVector(bz, 0.014 * unit);
+  return { at, turn: turnOf(bx, by, bz) };
+}
+var turnOf = (x, y, z) => new THREE3.Quaternion().setFromRotationMatrix(new THREE3.Matrix4().makeBasis(x, y, z));
+function axes(y, front) {
+  const yy = y.clone().normalize();
+  const z = front.clone().addScaledVector(yy, -front.dot(yy)).normalize();
+  return { x: new THREE3.Vector3().crossVectors(yy, z).normalize(), y: yy, z };
+}
+function stringFor(h, key) {
+  const open2 = h.strings ?? [];
+  let k = 0;
+  open2.forEach((o, i) => {
+    if (o <= key) k = i;
+  });
+  return { string: k, up: Math.max(0, key - (open2[k] ?? key)) };
+}
+function stopAlong(h, up) {
+  const e = h.spike ?? 0;
+  const B = h.length - e;
+  const speaking = (BOWED.nut - BOWED.bridge) * B;
+  return e + BOWED.nut * B - speaking * (1 - Math.pow(2, -Math.min(up, 24) / 12));
+}
+function heldMoment(f, t) {
+  const notes = f.notes;
+  let i = -1;
+  let lo = 0;
+  let hi = notes.length - 1;
+  while (lo <= hi) {
+    const m = lo + hi >> 1;
+    if (notes[m][0] <= t) {
+      i = m;
+      lo = m + 1;
+    } else hi = m - 1;
+  }
+  let note = null;
+  for (let j = i; j >= 0 && notes[j][0] > t - 8; j--) {
+    const n = notes[j];
+    if (t < n[0] + n[1] && (!note || n[2] > note[2])) note = n;
+  }
+  const last = i >= 0 ? notes[i] : null;
+  const since = last ? t - (last[0] + last[1]) : Infinity;
+  const next = notes[i + 1] ? notes[i + 1][0] - t : Infinity;
+  let phraseIn = Infinity;
+  for (let j = i + 1; j < notes.length && notes[j][0] - t < HELD_BREATH + 1; j++) {
+    const prev = notes[j - 1];
+    if (!prev || notes[j][0] - (prev[0] + prev[1]) >= HELD_PHRASE_GAP) {
+      phraseIn = notes[j][0] - t;
+      break;
+    }
+  }
+  let phraseFor = Infinity;
+  for (let j = i; j >= 0; j--) {
+    const prev = notes[j - 1];
+    if (!prev || notes[j][0] - (prev[0] + prev[1]) >= HELD_PHRASE_GAP) {
+      phraseFor = t - notes[j][0];
+      break;
+    }
+  }
+  return { note, index: i, since, next, phraseIn, phraseFor };
+}
+function heldPose(h, body, f, t) {
+  const u = body.unit;
+  const m = f && t !== null ? heldMoment(f, t) : null;
+  const up = v2(0, 1, 0);
+  const ahead = v2(0, 0, 1);
+  const leftward = v2(1, 0, 0);
+  const resting = !m || !m.note && m.since > 0.4 && m.next > HELD_REST || !m.note && m.index < 0 && m.next > HELD_BREATH + 0.4;
+  const thigh = (side, back = 0.08) => (side === 1 ? body.knee.left : body.knee.right).clone().addScaledVector(up, 0.07 * u).addScaledVector(ahead, -back * u);
+  if (h.on === "mouth") {
+    const L = h.length;
+    if (resting) {
+      const ax3 = axes(v2(0, -1, -0.45), v2(0, 0, 1));
+      const at3 = thigh(-1, 0.1).addScaledVector(ax3.y, -(L - 0.02) * u);
+      const right2 = { at: at3.clone().addScaledVector(ax3.y, 0.42 * L * u).addScaledVector(ax3.z, -0.03 * u), fingers: RIGHT.clone().negate(), palm: ax3.z.clone() };
+      const left2 = { at: thigh(1, 0.1).addScaledVector(up, 0.03 * u), fingers: v2(0, -0.2, 1).normalize(), palm: v2(0, -1, 0) };
+      return { instrument: { at: at3, turn: turnOf(ax3.x, ax3.y, ax3.z) }, bow: null, left: left2, right: right2, breath: 0.3, gaze: { yaw: 0, pitch: 0 }, doing: "resting", string: null, key: null, bowReach: 1, contact: null };
+    }
+    const [lo, hi] = h.range ?? [58, 91];
+    const share2 = m.note ? Math.max(0, Math.min(1, (m.note[2] - lo) / (hi - lo))) : 0.5;
+    const down = (50 - 12 * share2) * Math.PI / 180;
+    const ax2 = axes(v2(0, -Math.sin(down), Math.cos(down)), v2(0, Math.cos(down), Math.sin(down)));
+    const breath = m.phraseIn <= HELD_BREATH ? 1 - m.phraseIn / HELD_BREATH : Math.max(0, 1 - m.phraseFor / 4) * 0.4;
+    const off = m.phraseIn <= HELD_BREATH && !m.note ? 0.02 : 0;
+    const at2 = body.eye.clone().addScaledVector(up, -0.075 * u).addScaledVector(ahead, 0.07 * u).addScaledVector(ax2.y, -off * u);
+    const hand = (along2, side) => ({
+      at: at2.clone().addScaledVector(ax2.y, along2 * L * u).addScaledVector(ax2.z, -0.028 * u),
+      // From its own side, its fingers over the keys across the front.
+      fingers: RIGHT.clone().multiplyScalar(side).addScaledVector(ax2.z, 0.6).normalize(),
+      palm: ax2.z.clone()
+    });
+    return { instrument: { at: at2, turn: turnOf(ax2.x, ax2.y, ax2.z) }, bow: null, left: hand(0.3, 1), right: hand(0.52, -1), breath, gaze: { yaw: 0, pitch: -6 }, doing: m.note ? "playing" : "up", string: null, key: m.note?.[2] ?? null, bowReach: 1, contact: null };
+  }
+  const e = h.spike ?? 0;
+  const B = h.length - e;
+  const big = h.length > 1.7;
+  const restUp = resting && h.on === "chin";
+  let ax;
+  let at;
+  if (h.on === "floor") {
+    const knees = body.knee.left.clone().add(body.knee.right).multiplyScalar(0.5);
+    const F = HELD_SHAPE.floor;
+    at = knees.addScaledVector(leftward, (big ? F.leftBig : F.left) * u).addScaledVector(ahead, (big ? F.aheadBig : F.ahead) * u);
+    at.y = body.floor;
+    const top2 = body.neck.clone().lerp(body.shoulder.left, big ? F.sideBig : F.side).addScaledVector(up, (big ? F.overBig : F.over) * u).addScaledVector(leftward, 0.06 * u).addScaledVector(ahead, (big ? F.topAheadBig : F.topAhead) * u);
+    ax = axes(top2.sub(at), v2(0, 0, 1));
+  } else if (restUp) {
+    at = thigh(1, 0.06);
+    ax = axes(v2(0, 1, 0.18), v2(0, 0, 1));
+  } else {
+    at = body.neck.clone().lerp(body.shoulder.left, HELD_SHAPE.chin.toShoulder).addScaledVector(ahead, HELD_SHAPE.chin.ahead * u);
+    ax = axes(v2(...HELD_SHAPE.chin.along), v2(...HELD_SHAPE.chin.top));
+  }
+  const toRight = ax.x.dot(RIGHT) >= 0 ? ax.x.clone() : ax.x.clone().negate();
+  const local = (x, y, z) => at.clone().addScaledVector(ax.x, x * u).addScaledVector(ax.y, y * u).addScaledVector(ax.z, z * u);
+  const top = bowedTop(h) + stringsOver(h);
+  const note = m?.note ?? null;
+  const pick = note ? stringFor(h, note[2]) : null;
+  const wanted = restUp ? e + 0.6 * B : pick ? stopAlong(h, pick.up) : stopAlong(h, 0);
+  const leftAt = (y) => local(0, y, bowedTop(h) - 0.01).addScaledVector(toRight, -0.035 * u);
+  let along = wanted;
+  const leftReach = HELD_SHAPE.leftReach * body.reach;
+  if (leftAt(along).distanceTo(body.shoulder.left) > leftReach) {
+    let lo = e + (BOWED.board + 0.05) * B;
+    let hi = along;
+    if (leftAt(lo).distanceTo(body.shoulder.left) <= leftReach) {
+      for (let i = 0; i < 12; i++) {
+        const mid = (lo + hi) / 2;
+        if (leftAt(mid).distanceTo(body.shoulder.left) <= leftReach) lo = mid;
+        else hi = mid;
+      }
+      along = lo;
+    }
+  }
+  const left = { at: leftAt(along), fingers: ax.z.clone(), palm: toRight.clone() };
+  const bowLen = h.bow ?? 0.7;
+  if (resting) {
+    const frog2 = thigh(-1, 0.12).addScaledVector(up, 0.02 * u);
+    const bax = axes(v2(0.35, -0.12, 1), v2(0, 1, 0));
+    const right2 = { at: frog2.clone(), fingers: bax.x.clone(), palm: bax.z.clone().negate() };
+    return { instrument: { at, turn: turnOf(ax.x, ax.y, ax.z) }, bow: { at: frog2, turn: turnOf(bax.x, bax.y, bax.z) }, left, right: right2, breath: 0, gaze: { yaw: 0, pitch: 0 }, doing: "resting", string: null, key: null, bowReach: 1, contact: null };
+  }
+  const n = h.strings?.length ?? 4;
+  const k = pick ? pick.string : (n - 1) / 2;
+  const sx = pick ? stringX(h, k) : 0;
+  const arch = 0.045 * B;
+  const tilt = Math.asin(Math.max(-0.9, Math.min(0.9, sx / arch)));
+  const across = toRight.clone().multiplyScalar(Math.cos(tilt)).addScaledVector(ax.z, -Math.sin(tilt) * Math.sign(ax.x.dot(toRight)));
+  const lifted = note ? 0 : 0.025;
+  const contact = local(sx, e + (BOWED.bridge + (h.on === "floor" ? big ? HELD_SHAPE.floor.bowPastBig : HELD_SHAPE.floor.bowPast : HELD_SHAPE.bowPast)) * B, top + 2e-3 + lifted);
+  let share = 0.5;
+  if (m && m.index >= 0) {
+    const cur = f.notes[m.index];
+    const span = Math.max(0.25, Math.min(0.75, cur[1] / 1.6));
+    const p = Math.max(0, Math.min(1, (t - cur[0]) / Math.max(0.15, cur[1])));
+    const down = m.index % 2 === 0;
+    share = down ? 0.5 - span / 2 + span * p : 0.5 + span / 2 - span * p;
+  }
+  const most = (() => {
+    const within = (sh) => contact.clone().addScaledVector(across, (0.08 + 0.8 * sh) * bowLen * u).distanceTo(body.shoulder.right) <= body.reach + HELD_SHAPE.palm * body.unit;
+    if (within(1)) return 1;
+    let lo = 0;
+    let hi = 1;
+    for (let i = 0; i < 12; i++) {
+      const mid = (lo + hi) / 2;
+      if (within(mid)) lo = mid;
+      else hi = mid;
+    }
+    return lo;
+  })();
+  let frog = contact.clone().addScaledVector(across, (0.08 + 0.8 * share * most) * bowLen * u);
+  if (most < HELD_SHAPE.strokeLeast) {
+    const toward = contact.clone().sub(body.shoulder.right).setLength(HELD_SHAPE.strokeAt * body.reach);
+    frog = body.shoulder.right.clone().add(toward).addScaledVector(across, (share - 0.5) * HELD_SHAPE.stroke * u);
+  }
+  const by = across.clone().negate();
+  const bz = ax.z.clone().addScaledVector(by, -ax.z.dot(by)).normalize();
+  const bx = new THREE3.Vector3().crossVectors(by, bz).normalize();
+  const bowAt = frog.clone().addScaledVector(bz, 0.014 * u);
+  const right = { at: bowAt.clone().addScaledVector(bz, 0.02 * u), fingers: bx.clone(), palm: bz.clone().negate() };
+  const gaze = h.on === "chin" ? { yaw: 14, pitch: -12 } : { yaw: 8, pitch: -6 };
+  return { instrument: { at, turn: turnOf(ax.x, ax.y, ax.z) }, bow: { at: bowAt, turn: turnOf(bx, by, bz) }, left, right, breath: 0, gaze, doing: note ? "playing" : "up", string: pick?.string ?? null, key: note?.[2] ?? null, bowReach: most, contact };
 }
 
 // packages/sdk/src/music-stand-in-voice.ts
@@ -495,11 +1027,11 @@ var StandInVoice = class {
 };
 
 // packages/sdk/src/music-choir.ts
-import * as THREE4 from "three";
+import * as THREE5 from "three";
 import { generatedLook } from "@nswp/core";
 
 // packages/sdk/src/music-captions.ts
-import * as THREE3 from "three";
+import * as THREE4 from "three";
 var LEAD_IN = 0.8;
 var LINGER = 1.2;
 function captionedPerformer(p, part) {
@@ -684,6 +1216,16 @@ var Captions = class {
       this.last = 0;
     }
   }
+  /**
+   * Another work's words, from its performer (`captionedPerformer`), or none: what is shown is hidden at once, and the
+   * visitor's switch (`setOff`) and the world's distances stay as they were. A choir calls it as it changes works
+   * (`Choir.perform`).
+   */
+  follow(performer) {
+    this.lines = performer ? captionLines(performer) : [];
+    this.shown = null;
+    this.hide();
+  }
   /** The visitor's switch (`sound.words`): off hides the words at once and keeps them hidden until it is on again. */
   setOff(off) {
     this.off = off;
@@ -713,10 +1255,10 @@ var InSceneCaption = class {
     this.canvas.width = 1024;
     this.canvas.height = 128;
     this.g = this.canvas.getContext("2d");
-    this.texture = new THREE3.CanvasTexture(this.canvas);
-    this.texture.colorSpace = THREE3.SRGBColorSpace;
-    this.material = new THREE3.MeshBasicMaterial({ map: this.texture, transparent: true, opacity: 0, depthWrite: false });
-    this.mesh = new THREE3.Mesh(new THREE3.PlaneGeometry(IN_SCENE.width, IN_SCENE.width * 128 / 1024), this.material);
+    this.texture = new THREE4.CanvasTexture(this.canvas);
+    this.texture.colorSpace = THREE4.SRGBColorSpace;
+    this.material = new THREE4.MeshBasicMaterial({ map: this.texture, transparent: true, opacity: 0, depthWrite: false });
+    this.mesh = new THREE4.Mesh(new THREE4.PlaneGeometry(IN_SCENE.width, IN_SCENE.width * 128 / 1024), this.material);
     this.mesh.visible = false;
     this.mesh.name = "captions-in-scene";
     this.mesh.frustumCulled = false;
@@ -741,8 +1283,8 @@ var InSceneCaption = class {
   placed = false;
   lastMs = 0;
   lastFrame = -1;
-  head = new THREE3.Vector3();
-  forward = new THREE3.Vector3();
+  head = new THREE4.Vector3();
+  forward = new THREE4.Vector3();
   /** In the scene (a headset), drawn each frame while it is: or, given null, out of it. */
   into(root) {
     if (!root) {
@@ -764,7 +1306,7 @@ var InSceneCaption = class {
     const ms = performance.now();
     const dt = this.lastMs ? Math.min(0.5, (ms - this.lastMs) / 1e3) : 0;
     this.lastMs = ms;
-    const flat = new THREE3.Vector3(view.forward.x, 0, view.forward.z);
+    const flat = new THREE4.Vector3(view.forward.x, 0, view.forward.z);
     if (flat.lengthSq() < 1e-6) flat.set(0, 0, -1);
     flat.normalize();
     const want = view.at.clone().addScaledVector(flat, IN_SCENE.ahead);
@@ -823,370 +1365,8 @@ var InSceneCaption = class {
   }
 };
 
-// packages/sdk/src/music-choir.ts
-var LONG_REST = 6;
-var SATB_LAYOUT = {
-  // The back row stands between the front row's singers, so every face is seen from the front.
-  parts: { S: { row: 0, from: -3, to: -0.5 }, A: { row: 0, from: 0.5, to: 3 }, T: { row: 1, from: -3.6, to: -1.1 }, B: { row: 1, from: 1.1, to: 3.6 } },
-  rows: [
-    { back: 0, up: 0 },
-    { back: 1.4, up: 0.6 }
-  ],
-  conductor: { x: 0, z: 2 },
-  audience: { x: 0, z: 7, depth: 8 }
-};
-function performerLook(part, performer) {
-  const base = generatedLook(`performer:${performer.seed ?? performer.id}`);
-  const accent = part.kind === "instrument" ? "#ffd27f" : part.id === "S" || part.id === "T" ? "#b48cff" : "#7ff5c4";
-  return { ...base, color: "#e8e2f2", accent, light: accent, accessory: "halo", body: "robe", finish: "matte" };
-}
-var at0 = () => ({ at: new THREE4.Vector3(), fingers: new THREE4.Vector3(0, -1, 0.2).normalize(), palm: new THREE4.Vector3(1, 0, 0) });
-var Choir = class {
-  constructor(performance2, layout = SATB_LAYOUT, o = {}) {
-    this.performance = performance2;
-    this.room = layout.acoustics ?? ACOUSTICS.open;
-    this.docentAt = o.at;
-    const cap = o.captions === false ? null : typeof o.captions === "object" ? o.captions : {};
-    const words = cap && typeof document !== "undefined" ? captionedPerformer(performance2, cap.part) : null;
-    this.captions = words && cap ? new Captions(words, document.body, cap) : null;
-    layout.rows.forEach((r, i) => {
-      if (r.up <= 0) return;
-      const spans = Object.values(layout.parts).filter((p) => p.row === i);
-      if (!spans.length) return;
-      const from = Math.min(...spans.map((p) => p.from)) - 0.7;
-      const to = Math.max(...spans.map((p) => p.to)) + 0.7;
-      const riser = new THREE4.Mesh(new THREE4.BoxGeometry(to - from, r.up, 1.2), new THREE4.MeshStandardMaterial({ color: 3813189, roughness: 0.8 }));
-      riser.position.set((from + to) / 2, r.up / 2, -r.back);
-      this.group.add(riser);
-    });
-    const own = new Set(performance2.parts.map((p) => `${p.kind}:${p.id}`));
-    const quiet = (o.waiting ?? []).filter((p) => !own.has(`${p.kind}:${p.id}`)).map((p) => ({ ...p, performers: p.performers.map((f) => ({ ...f, notes: [], syllables: [] })), dynamics: void 0 }));
-    let n = 0;
-    for (const part of [...performance2.parts, ...quiet]) {
-      const waits = quiet.includes(part);
-      const look = o.look ?? performerLook;
-      if (part.kind === "instrument") {
-        const performer = part.performers[0];
-        if (!performer) continue;
-        const decl = instrumentFor(part.sound);
-        const spot = layout.players?.[part.id] ?? { x: -5.2, z: 0.4, facing: Math.PI / 2 };
-        const model = instrumentModel(decl);
-        model.position.set(spot.x, 0, spot.z);
-        model.rotation.y = spot.facing;
-        this.group.add(model);
-        this.add(part, performer, look(part, performer), { emoji: "\u{1F3B9}", title: part.label }, new THREE4.Vector3(spot.x, 0, spot.z), spot.facing, "player", decl, n++, waits, o.at);
-        continue;
-      }
-      const at = layout.parts[part.id];
-      if (!at) continue;
-      const row = layout.rows[at.row] ?? { back: 0, up: 0 };
-      part.performers.forEach((performer, k) => {
-        const x = part.performers.length === 1 ? (at.from + at.to) / 2 : at.from + (at.to - at.from) * k / (part.performers.length - 1);
-        this.add(part, performer, look(part, performer), { emoji: "\u{1F3B5}", title: `${part.label} ${k + 1}` }, new THREE4.Vector3(x, row.up, -row.back), 0, "singer", null, n++, waits, o.at);
-      });
-    }
-  }
-  performance;
-  /** Put this in the scene where the stage is: its +z faces the audience. */
-  group = new THREE4.Group();
-  performers = [];
-  /** Its words on the visitor's screen, unless the world said not. */
-  captions;
-  /** The room it performs in. */
-  room;
-  carry = ACOUSTICS.open;
-  startAt = null;
-  level = 1;
-  audio = null;
-  heardFrom = null;
-  rows = null;
-  world = new THREE4.Vector3();
-  /** Where the world serves the kit's Docent files. */
-  docentAt;
-  add(part, performer, look, designation, place, facing, kind, instrument, n, waits, at) {
-    const figure = createDocent(look, { designation, ...at ? { at } : {} });
-    this.group.add(figure.group);
-    const seed = performer.seed ?? n + 1;
-    this.performers.push({ kind, instrument, ...waits ? { waits } : {}, part: part.id, performer, figure, place, facing, dynamics: part.dynamics, temper: temperament(seed), now: { lift: 0, lean: 0, raise: 0, open: 0 }, hands: { right: at0(), left: at0() }, face: "", side: n % 2 ? 1 : -1, voice: null, made: null, playing: null, idle: idleTemper(seed), around: { left: null, right: null } });
-  }
-  /** Where the performance is now, in its seconds; null when it is not playing. */
-  get at() {
-    return this.startAt === null || !this.audio ? null : this.audio.ctx.currentTime - this.startAt;
-  }
-  /**
-   * Starts `from` seconds into the performance. `ctx` and `out` are the world's: on the kit, `ctx.audio.context` and
-   * `ctx.audio.music`, so it is heard at the visitor's music level, rings with the place's echo, goes quiet at "All
-   * sound off" and passes the kit's limiter (do not also `setLevel` it then). It brings no echo of its own. `echo`: the
-   * world's echo is on here, and its voices carry twice as far, as the kit's echo follows each one's fall-off.
-   */
-  start(ctx, out, from = 0, o = {}) {
-    this.stop();
-    const gain = ctx.createGain();
-    gain.gain.value = this.level;
-    gain.connect(out);
-    this.carry = o.echo ? { ...this.room, heardTo: this.room.heardTo * 2 } : this.room;
-    this.audio = { ctx, out: gain };
-    this.startAt = ctx.currentTime + 0.15 - from;
-    this.group.updateMatrixWorld(true);
-    for (const s of this.performers) {
-      if (s.waits) continue;
-      if (s.made) this.playPart(s);
-      else if (s.kind === "player") continue;
-      else {
-        s.voice = new StandInVoice(ctx, gain, { room: this.carry });
-        this.voiceAt(s);
-        s.voice.at(this.world.x, this.world.y, this.world.z);
-        s.voice.play(sungNotes(s.performer, FORMANT_SCALE[s.part] ?? 1, Math.max(0, from)), this.startAt);
-      }
-    }
-  }
-  /** A performer's own part, made from the score (mono, from the performance's second 0), in place of its stand-in. */
-  useSamples(performer, samples, rate) {
-    const s = this.performers.find((x) => x.performer.id === performer && !x.waits);
-    if (!s) return false;
-    s.made = { buffer: null, samples, rate };
-    if (this.audio && this.startAt !== null) {
-      s.voice?.dispose();
-      s.voice = null;
-      this.playPart(s);
-    }
-    return true;
-  }
-  /** How loud the loudest of its performers is at `from` (a gain, 1 near them), by the room's fall-off for its voices. */
-  heardLevel(from) {
-    let most = 0;
-    const at = new THREE4.Vector3();
-    for (const s of this.performers) {
-      if (s.waits) continue;
-      most = Math.max(most, levelAt(this.carry, s.figure.group.getWorldPosition(at).distanceTo(from)));
-    }
-    return most;
-  }
-  /**
-   * How far a performer stands from `from` (a point in the world), in metres: for `makeSingerParts`' `distance`, so the
-   * nearest singers' parts are fetched first. Infinity for one this choir hasn't.
-   */
-  distanceTo(performer, from) {
-    const s = this.performers.find((x) => x.performer.id === performer);
-    return s ? s.figure.group.getWorldPosition(new THREE4.Vector3()).distanceTo(from) : Number.POSITIVE_INFINITY;
-  }
-  /** Its level, 0 to 1, for a world playing it on its own output. On the kit's `ctx.audio.music` leave it at 1. */
-  setLevel(v2) {
-    this.level = Math.max(0, Math.min(1, v2));
-    if (this.audio) this.audio.out.gain.setTargetAtTime(this.level, this.audio.ctx.currentTime, 0.05);
-  }
-  /** How many perform their own part (the rest stand-ins), and how many have a part in this work. */
-  get partsReady() {
-    return this.performers.filter((s) => s.made).length;
-  }
-  get partsTotal() {
-    return this.performers.filter((s) => !s.waits).length;
-  }
-  /** Where a performer's voice comes from: its head, in the world. */
-  voiceAt(s) {
-    this.world.copy(s.place).add(new THREE4.Vector3(0, DOCENT_STANDING_EYES, 0));
-    this.group.localToWorld(this.world);
-  }
-  playPart(s) {
-    if (!this.audio || this.startAt === null || !s.made) return;
-    const { ctx, out } = this.audio;
-    s.playing?.source.stop();
-    if (!s.made.buffer) {
-      s.made.buffer = ctx.createBuffer(1, s.made.samples.length, s.made.rate);
-      s.made.buffer.copyToChannel(s.made.samples, 0);
-    }
-    const source = ctx.createBufferSource();
-    source.buffer = s.made.buffer;
-    const panner = ctx.createPanner();
-    panner.panningModel = "HRTF";
-    placeInRoom(panner, this.carry);
-    this.voiceAt(s);
-    panner.positionX.value = this.world.x;
-    panner.positionY.value = this.world.y;
-    panner.positionZ.value = this.world.z;
-    source.connect(panner).connect(out);
-    const into = ctx.currentTime - this.startAt;
-    if (into < 0) source.start(this.startAt, 0);
-    else if (into < s.made.buffer.duration) source.start(ctx.currentTime, into);
-    s.playing = { source, panner };
-  }
-  stop() {
-    for (const s of this.performers) {
-      s.voice?.dispose();
-      s.voice = null;
-      try {
-        s.playing?.source.stop();
-      } catch {
-      }
-      s.playing?.panner.disconnect();
-      s.playing = null;
-    }
-    this.audio?.out.disconnect();
-    this.audio = null;
-    this.startAt = null;
-  }
-  /**
-   * Each frame: every performer from the music (or waiting), and the listener where the visitor's head is. `head` is
-   * the visitor's eyes and the way they face, in the world; `immersive` in a headset (the words are then drawn in the
-   * scene).
-   */
-  update(dt, head) {
-    const t = this.at;
-    if (head) this.heardFrom = (this.heardFrom ?? new THREE4.Vector3()).copy(head.at);
-    let root = this.group;
-    while (root.parent) root = root.parent;
-    const xr = head?.immersive && root !== this.group ? { at: head.at, forward: head.forward, root } : null;
-    if (this.captions) this.captions.update(this.heardFrom ? t : null, this.heardFrom ? this.heardFrom.distanceTo(this.group.getWorldPosition(new THREE4.Vector3())) : Infinity, xr, this.heardFrom ? this.heardLevel(this.heardFrom) : 0);
-    if (head && this.audio) {
-      const l = this.audio.ctx.listener;
-      l.positionX.value = head.at.x;
-      l.positionY.value = head.at.y;
-      l.positionZ.value = head.at.z;
-      l.forwardX.value = head.forward.x;
-      l.forwardY.value = head.forward.y;
-      l.forwardZ.value = head.forward.z;
-    }
-    const file = docentFileNow(this.docentAt);
-    const beat = t === null ? null : beatAt(this.performance.timeline, Math.max(0, t));
-    const waiting = t === null || !beat || t > this.performance.seconds + 1;
-    const now = Date.now() / 1e3 % 86400;
-    const talks = waiting ? this.talking(now) : null;
-    this.group.updateMatrixWorld(true);
-    const eyes = this.performers.map((s) => this.group.localToWorld(s.place.clone().add(new THREE4.Vector3(0, DOCENT_STANDING_EYES, 0))));
-    const plan = docentPlan(eyes.map((e) => this.heardFrom ? e.distanceTo(this.heardFrom) : 0), DOCENT_LIMITS);
-    this.performers.forEach((s, i) => {
-      const rest = waiting ? 0 : s.waits ? Infinity : s.kind === "singer" ? doingAt(s.performer, t).next : 0;
-      const idle = waiting || rest > LONG_REST ? idlePose(s.idle, now, s.around, talks?.get(s) ?? null, !waiting) : null;
-      let gaze = { yaw: 0, pitch: 4 };
-      let to = null;
-      let k = 1 - Math.exp(-dt / 0.45);
-      const torso = file?.torso;
-      const bodyEyes = file?.eyes ?? DOCENT_STANDING_EYES;
-      if (idle) {
-        gaze = idle.gaze;
-        if (s.face !== null) s.figure.showFace(null);
-        s.face = null;
-        s.figure.perform({ sway: idle.sway, breath: 0.5 * idle.breath, nod: idle.nod, lean: 0 });
-        if (torso) to = handsFor(idle.hands, bodyEyes, torso, 0, 0, idle.breath);
-      } else if (t !== null && beat && s.kind === "player" && s.instrument?.kind === "keys" && s.instrument.keyboard) {
-        const notes = soundingAt(s.performer, t);
-        const kb = s.instrument.keyboard;
-        const down = { fingers: new THREE4.Vector3(0, -0.6, 1).normalize(), palm: new THREE4.Vector3(0, -1, 0.1).normalize() };
-        const place = (x, y) => ({ at: new THREE4.Vector3(x, y, kb.z), fingers: down.fingers.clone(), palm: down.palm.clone() });
-        if (notes.length) {
-          const lo = notes.reduce((a, b) => b[2] < a[2] ? b : a);
-          const hi = notes.reduce((a, b) => b[2] > a[2] ? b : a);
-          const press = (nt) => t - nt[0] < 0.12 ? 0.02 : 0;
-          const lx = keyX(s.instrument, lo[2]);
-          const rx = Math.min(lx - 0.12, keyX(s.instrument, hi[2]));
-          to = { left: place(lx, kb.y + 0.05 - press(lo)), right: place(rx, kb.y + 0.05 - press(hi)) };
-        } else to = { left: place(0.12, kb.y + 0.1), right: place(-0.12, kb.y + 0.1) };
-        k = 1 - Math.exp(-dt / 0.08);
-        gaze = { yaw: 0, pitch: -20 };
-        const face = notes.length ? "happy" : null;
-        if (face !== s.face) s.figure.showFace(face);
-        s.face = face;
-        s.figure.perform({ sway: notes.length ? 0.03 * Math.sin(Math.PI * (beat.beat - 1 + beat.phase)) : 0, breath: 0, nod: 0, lean: 0.04 });
-      } else if (t !== null && beat) {
-        const doing = doingAt(s.performer, t);
-        const e = expressionAt(s.performer, doing, t, s.dynamics);
-        const g = gesture(e, s.temper);
-        const kk = 1 - Math.exp(-dt / 0.2);
-        s.now.lift += (g.lift - s.now.lift) * kk;
-        s.now.lean += (g.lean - s.now.lean) * kk;
-        s.now.raise += (g.raise - s.now.raise) * kk;
-        s.now.open += (g.open - s.now.open) * kk;
-        const pose = singerPose(doing, { beat: beat.beat, phase: (beat.phase + s.temper.phase) % 1 }, e.loud * (0.6 + 0.4 * s.temper.scale), s.side);
-        if (pose.face !== s.face) s.figure.showFace(pose.face);
-        s.face = pose.face;
-        gaze = { yaw: 0, pitch: 4 + s.now.lift * 180 / Math.PI };
-        s.figure.perform({ sway: pose.sway, breath: pose.breath, nod: pose.nod, lean: s.now.lean });
-        const way = singHandsAt(s.performer.seed ?? s.idle.seed, s.performer, t);
-        if (torso) to = handsFor(way, bodyEyes, torso, s.now.raise, s.now.open, pose.breath);
-        k = 1 - Math.exp(-dt / 0.18);
-      }
-      s.figure.head.position.copy(s.place).add(new THREE4.Vector3(0, DOCENT_STANDING_EYES, 0));
-      s.figure.head.quaternion.setFromEuler(new THREE4.Euler(gaze.pitch * Math.PI / 180, s.facing + Math.PI + gaze.yaw * Math.PI / 180, 0, "YXZ"));
-      const p = plan[i] ?? { level: 0, moves: "full" };
-      s.figure.step(dt, p.level, p.moves);
-      if (to && torso) {
-        moveHand(s.hands.right, to.right, k, torso, -1);
-        moveHand(s.hands.left, to.left, k, torso, 1);
-        this.reachFor(s, torso);
-      }
-    });
-  }
-  /**
-   * Its hands' places, in its body's own space, given to its arms as tracked hands (the kit's Docent reaches for a
-   * hand made visible; its fingers along the grip's -Y, its palm along ±X), in its figure's group's space.
-   */
-  reachFor(s, _torso) {
-    const model = s.figure.model.getObjectByName("docent") ?? s.figure.model;
-    model.updateWorldMatrix(true, false);
-    s.figure.group.updateWorldMatrix(true, false);
-    const modelTurn = new THREE4.Quaternion();
-    const groupTurn = new THREE4.Quaternion();
-    const v2 = new THREE4.Vector3();
-    model.matrixWorld.decompose(v2, modelTurn, v2.clone());
-    s.figure.group.matrixWorld.decompose(v2, groupTurn, v2.clone());
-    const toGroup = groupTurn.clone().invert().multiply(modelTurn);
-    [[s.figure.hands[0], s.hands.left, 1], [s.figure.hands[1], s.hands.right, -1]].forEach(([tracked, h, side]) => {
-      const y = h.fingers.clone().negate().normalize();
-      const x = h.palm.clone().multiplyScalar(side);
-      x.addScaledVector(y, -x.dot(y));
-      if (x.lengthSq() < 1e-9) x.set(side, 0, 0);
-      x.normalize();
-      const z = new THREE4.Vector3().crossVectors(x, y);
-      const inModel = new THREE4.Quaternion().setFromRotationMatrix(new THREE4.Matrix4().makeBasis(x, y, z));
-      tracked.quaternion.copy(toGroup).multiply(inModel);
-      tracked.position.copy(s.figure.group.worldToLocal(model.localToWorld(h.at.clone())));
-      tracked.visible = true;
-    });
-  }
-  /** Who stands beside whom: the singers row by row, and each one's neighbours as a turn of its head. */
-  neighbours() {
-    if (this.rows) return this.rows;
-    const byRow = /* @__PURE__ */ new Map();
-    for (const s of this.performers) {
-      if (s.kind !== "singer") continue;
-      const key = `${s.place.z.toFixed(2)}:${s.place.y.toFixed(2)}`;
-      byRow.set(key, [...byRow.get(key) ?? [], s]);
-    }
-    this.rows = [...byRow.values()].map((row) => row.sort((a, b) => a.place.x - b.place.x));
-    const turn = (dx) => Math.atan2(dx, 0.35) * 180 / Math.PI;
-    for (const row of this.rows)
-      row.forEach((s, i) => {
-        const left = row[i + 1];
-        const right = row[i - 1];
-        s.around = { left: left ? turn(left.place.x - s.place.x) : null, right: right ? turn(right.place.x - s.place.x) : null };
-      });
-    return this.rows;
-  }
-  /** Which waiting singers are turned to a neighbour and talking now: both of a pair at once, never both ways. */
-  talking(now) {
-    const out = /* @__PURE__ */ new Map();
-    for (const row of this.neighbours()) {
-      let before = false;
-      for (let i = 0; i + 1 < row.length; i++) {
-        const a = row[i];
-        const b = row[i + 1];
-        const talk = !before && chatting(hash01(a.idle.seed, b.idle.seed), (a.idle.sociable + b.idle.sociable) / 2, now);
-        if (talk) {
-          out.set(a, "left");
-          out.set(b, "right");
-        }
-        before = talk;
-      }
-    }
-    return out;
-  }
-  dispose() {
-    this.stop();
-    this.captions?.dispose();
-    for (const s of this.performers) s.figure.dispose();
-    this.group.removeFromParent();
-  }
-};
+// packages/sdk/src/music-windows.ts
+import { madePartIndex, madePartWindow, webmOpus } from "@nswp/core";
 
 // packages/sdk/src/music-keep.ts
 var KEEP_DB = "nswp-music";
@@ -1200,8 +1380,8 @@ function toPcm16(samples, rate) {
     let sum = 0;
     let n = 0;
     for (let k = 0; k < step && i + k < samples.length; k++, n++) sum += samples[i + k];
-    const v2 = Math.max(-1, Math.min(1, sum / n));
-    out[o] = Math.round(v2 * 32767);
+    const v3 = Math.max(-1, Math.min(1, sum / n));
+    out[o] = Math.round(v3 * 32767);
   }
   return { rate: rate / step, data: out };
 }
@@ -1324,43 +1504,1188 @@ async function forgetAll() {
   }
 }
 
-// packages/sdk/src/music-served.ts
-import { nextPart, parseMadeParts } from "@nswp/core";
-var SERVED_AT_ONCE = 3;
-var hex = (b) => [...new Uint8Array(b)].map((x) => x.toString(16).padStart(2, "0")).join("");
-async function decode(bytes) {
-  const Offline = globalThis.OfflineAudioContext ?? globalThis.webkitOfflineAudioContext;
-  if (!Offline) throw new Error("no Web Audio here");
-  const ctx = new Offline(1, 1, 48e3);
-  const b = await new Promise((ok, no) => {
-    const p = ctx.decodeAudioData(bytes.slice(0), ok, no);
+// packages/sdk/src/music-windows.ts
+var WINDOW_PRE_MS = 1e3;
+var WINDOW_POST_MS = 100;
+var SAMPLES_WINDOW_S = 5;
+var Offline = () => {
+  const O = globalThis.OfflineAudioContext ?? globalThis.webkitOfflineAudioContext;
+  if (!O) throw new Error("no Web Audio here");
+  return O;
+};
+async function decodeAt(bytes, rate) {
+  const ctx = new (Offline())(1, 1, rate);
+  return new Promise((ok, no) => {
+    const p = ctx.decodeAudioData(bytes, ok, no);
     if (p && typeof p.then === "function") p.then(ok, no);
   });
-  return b.getChannelData(0);
+}
+function bufferOf(length, rate) {
+  if (typeof AudioBuffer === "function") {
+    try {
+      return new AudioBuffer({ length: Math.max(1, length), sampleRate: rate, numberOfChannels: 1 });
+    } catch {
+    }
+  }
+  return new (Offline())(1, 1, rate).createBuffer(1, Math.max(1, length), rate);
+}
+var Held = class {
+  told = /* @__PURE__ */ new Set();
+  listen(told) {
+    this.told.add(told);
+    return () => this.told.delete(told);
+  }
+  grew() {
+    for (const t of [...this.told]) t();
+  }
+};
+var WebmPart = class extends Held {
+  form = "webm";
+  index;
+  upTo;
+  all;
+  playable = [];
+  /** Its first window, decoded at `WINDOW_RATE` and lined up, kept while the part is held (`prime`). */
+  primed = null;
+  file;
+  /** `file` holds the whole part's bytes (those past `upTo` not yet come); throws where it isn't a made part. */
+  constructor(file, upTo = file.length, whole = upTo === file.length) {
+    super();
+    this.file = file;
+    const index = madePartIndex(file.subarray(0, upTo));
+    if (!index) throw new Error("not a made part");
+    this.index = index;
+    this.upTo = upTo;
+    this.all = whole;
+    this.place();
+  }
+  get whole() {
+    return this.all;
+  }
+  get bytes() {
+    return this.file.byteLength;
+  }
+  get windows() {
+    return this.playable;
+  }
+  /** Its bytes so far as a file a browser decodes whole (the start of it, or all). */
+  get soFar() {
+    return this.file.subarray(0, this.upTo);
+  }
+  /** More of it has come: its bytes now checked to `upTo` (where a piece ends), and whether that is all. */
+  grow(upTo, whole = upTo === this.file.length) {
+    if (upTo < this.upTo || upTo === this.upTo && whole === this.all) return;
+    const index = madePartIndex(this.file.subarray(0, upTo));
+    if (!index) throw new Error("not a made part");
+    this.index = index;
+    this.upTo = upTo;
+    this.all = whole;
+    this.place();
+    this.grew();
+  }
+  place() {
+    const c = this.index.clusters;
+    const n = this.all ? c.length : c.length - 1;
+    this.playable = Array.from({ length: Math.max(0, n) }, (_, i) => ({ start: c[i].ms / 1e3, end: c[i + 1] ? c[i + 1].ms / 1e3 : null }));
+  }
+  /**
+   * Its first window decoded now and kept while the part is held (about 1 MB), so a work begins as soon as it is asked
+   * to, every part's first window ready, as when parts were held decoded whole. Once its first two clusters are here.
+   */
+  prime() {
+    if (this.primed || this.index.clusters.length < (this.all ? 1 : 2)) return;
+    const primed = this.decode(0, WINDOW_RATE);
+    this.primed = primed;
+    primed.catch(() => {
+      if (this.primed === primed) this.primed = null;
+    });
+  }
+  async decode(i, rate) {
+    if (i === 0 && rate === WINDOW_RATE && this.primed) return this.primed;
+    const got = this.decodeAsIs(i, rate);
+    if (i !== 0 || this.index.clusters.length < 2) return got;
+    const short = madePartWindow(this.file, this.index, 1, { preMs: WINDOW_PRE_MS, postMs: 0, ownMs: WINDOW_POST_MS });
+    const second = short ? decodeAt(short.bytes.buffer, rate).then((buffer) => ({ buffer, skip: short.skip }), () => null) : Promise.resolve(null);
+    const [first, d] = await Promise.all([got, second]);
+    const late = d ? lineUp(first, d, (this.index.clusters[1].ms - this.index.clusters[0].ms) / 1e3) : 0;
+    if (late > 0) return { ...first, late };
+    if (late < 0) return { ...first, skip: first.skip - late };
+    return first;
+  }
+  /** Window `i` decoded as it is, the first not lined up with the second: to see that a browser decodes windows at all. */
+  async decodeAsIs(i, rate) {
+    const w = madePartWindow(this.file, this.index, i, { preMs: WINDOW_PRE_MS, postMs: WINDOW_POST_MS });
+    if (!w) throw new Error("not a made part");
+    return { buffer: await decodeAt(w.bytes.buffer, rate), skip: w.skip };
+  }
+};
+var LINE_UP_SAMPLES = 64;
+function lineUp(first, second, join) {
+  const rate = first.buffer.sampleRate;
+  if (second.buffer.sampleRate !== rate || second.skip < 0.5) return 0;
+  const a = first.buffer.getChannelData(0);
+  const b = second.buffer.getChannelData(0);
+  const n = Math.round(0.1 * rate);
+  let back = 0.5;
+  let loud = 0;
+  for (const s of [0.5, 0.4, 0.3, 0.2, 0.1]) {
+    const from2 = Math.round((second.skip - s) * rate);
+    let l = 0;
+    for (let i = 0; i < n && from2 + i < b.length; i++) l = Math.max(l, Math.abs(b[from2 + i]));
+    if (l > loud) {
+      loud = l;
+      back = s;
+    }
+  }
+  const at = Math.round((join - back + first.skip) * rate);
+  const from = Math.round((second.skip - back) * rate);
+  if (at - LINE_UP_SAMPLES < 0 || at + LINE_UP_SAMPLES + n > a.length || from + n > b.length) return 0;
+  let best = Number.POSITIVE_INFINITY;
+  let shift = 0;
+  for (let off = -LINE_UP_SAMPLES; off <= LINE_UP_SAMPLES && best > 0; off++) {
+    let d = 0;
+    for (let i = 0; i < n && d < best; i++) d = Math.max(d, Math.abs(a[at + off + i] - b[from + i]));
+    if (d < best || d === best && Math.abs(off) < Math.abs(shift)) {
+      best = d;
+      shift = off;
+    }
+  }
+  if (loud < 1e-3 || best > loud * 1e-3) return 0;
+  return -shift / rate;
+}
+var SamplesPart = class extends Held {
+  whole = true;
+  windows;
+  form;
+  rate;
+  samples;
+  constructor(samples, rate) {
+    super();
+    this.samples = samples;
+    this.rate = rate;
+    this.form = samples instanceof Int16Array ? "pcm16" : "float";
+    const seconds = samples.length / rate;
+    const n = Math.max(1, Math.ceil(seconds / SAMPLES_WINDOW_S));
+    this.windows = Array.from({ length: n }, (_, i) => ({ start: i * SAMPLES_WINDOW_S, end: i === n - 1 ? null : (i + 1) * SAMPLES_WINDOW_S }));
+  }
+  get bytes() {
+    return this.samples.byteLength;
+  }
+  /** At its own rate whatever `rate` is asked (a buffer plays at any rate), from a little before the window to a little after. */
+  async decode(i) {
+    const w = this.windows[i];
+    if (!w) throw new Error("no such window");
+    const margin = Math.round(WINDOW_POST_MS / 1e3 * this.rate);
+    const first = Math.max(0, Math.round(w.start * this.rate) - margin);
+    const last = Math.min(this.samples.length, (w.end === null ? this.samples.length : Math.round(w.end * this.rate)) + margin);
+    const buffer = bufferOf(last - first, this.rate);
+    const out = buffer.getChannelData(0);
+    const s = this.samples;
+    if (s instanceof Int16Array) for (let k = first; k < last; k++) out[k - first] = s[k] / 32767;
+    else out.set(s.subarray(first, last));
+    return { buffer, skip: w.start - first / this.rate };
+  }
+};
+function heldFromKept(k) {
+  if (k.codec === "webm") return new WebmPart(new Uint8Array(k.data));
+  if (k.codec === "pcm16") return new SamplesPart(new Int16Array(k.data), k.rate);
+  const file = webmOpus({
+    head: k.description ? new Uint8Array(k.description) : null,
+    channels: 1,
+    rate: k.rate,
+    frames: k.frames,
+    packets: k.chunks.map((c) => ({ timestamp: c.t, data: new Uint8Array(c.data) }))
+  });
+  return new WebmPart(file);
+}
+async function holdMade(samples, rate) {
+  if (await canOpus(rate)) {
+    const kept = await compress(samples, rate);
+    if (kept.codec === "opus") return { held: heldFromKept(kept), kept };
+  }
+  const pcm = new Int16Array(samples.length);
+  for (let i = 0; i < samples.length; i++) pcm[i] = Math.round(Math.max(-1, Math.min(1, samples[i])) * 32767);
+  return { held: new SamplesPart(pcm, rate), kept: await compress(samples, rate) };
+}
+var PLAY_AHEAD_S = 4;
+var SWITCH_AHEAD_S = 0.1;
+var SWITCH_FADE_S = 0.02;
+var WINDOW_RATE = 48e3;
+var EARLY_S = 0.05;
+var RUN_ON_S = 0.02;
+var PartPlayer = class {
+  ctx;
+  out;
+  startAt;
+  now = null;
+  constructor(ctx, out, startAt) {
+    this.ctx = ctx;
+    this.out = out;
+    this.startAt = startAt;
+  }
+  /** The part it plays now. */
+  get part() {
+    return this.now?.part ?? null;
+  }
+  /** Windows decoded and held now (placed on the clock, not yet played). */
+  get held() {
+    return this.now?.windows.size ?? 0;
+  }
+  /**
+   * Plays `part`. Given the part it plays, it looks ahead again (more of it may have come); another takes over at one
+   * moment a little ahead, at the same sample, each fading over `SWITCH_FADE_S`.
+   */
+  play(part) {
+    if (this.now?.part === part) return this.look();
+    const { ctx } = this;
+    const was = this.now;
+    const at = was ? ctx.currentTime + SWITCH_AHEAD_S : Number.NEGATIVE_INFINITY;
+    const fade = ctx.createGain();
+    if (was) {
+      was.fade.gain.setValueAtTime(1, at);
+      was.fade.gain.linearRampToValueAtTime(0, at + SWITCH_FADE_S);
+      this.end(was, at + SWITCH_FADE_S);
+      fade.gain.setValueAtTime(0, at);
+      fade.gain.linearRampToValueAtTime(1, at + SWITCH_FADE_S);
+    }
+    fade.connect(this.out);
+    this.now = { part, fade, windows: /* @__PURE__ */ new Map(), decoding: /* @__PURE__ */ new Set(), from: at, until: Number.POSITIVE_INFINITY };
+    return this.look();
+  }
+  /** Stops at once, letting every window go. */
+  stop() {
+    if (this.now) this.end(this.now);
+    this.now = null;
+  }
+  /** Its next windows, from where the music is to `PLAY_AHEAD_S` ahead, each decoded and placed on the clock. */
+  async look() {
+    const sd = this.now;
+    if (!sd) return;
+    const { ctx, startAt } = this;
+    const now = Math.max(ctx.currentTime, sd.from);
+    const ahead = now - startAt + PLAY_AHEAD_S;
+    const asked = [];
+    sd.part.windows.forEach((w, i) => {
+      if (w.start > ahead || sd.windows.has(i) || sd.decoding.has(i)) return;
+      if (w.end !== null && startAt + w.end <= now) return;
+      sd.decoding.add(i);
+      asked.push(
+        sd.part.decode(i, WINDOW_RATE).then(
+          (d) => {
+            sd.decoding.delete(i);
+            if (this.now === sd) this.place(sd, i, d);
+          },
+          () => {
+            sd.decoding.delete(i);
+          }
+        )
+      );
+    });
+    await Promise.all(asked);
+  }
+  /**
+   * A window decoded, placed on the clock: from its first sample to the next window's (the last: to the end of what
+   * decoded). Where it comes late (decoded after its time), the rest of it from now on, still on the music's clock.
+   */
+  place(sd, i, d) {
+    const { ctx, startAt } = this;
+    const w = sd.part.windows[i];
+    const rate = d.buffer.sampleRate;
+    const on = rate === ctx.sampleRate ? (t) => Math.round(t * rate) / rate : (t) => t;
+    const first = on(startAt + w.start + (d.late ?? 0));
+    const toEnd = w.end === null && sd.until === Number.POSITIVE_INFINITY;
+    const last = Math.min(sd.until, w.end === null ? first + (d.buffer.length - Math.round(d.skip * rate)) / rate : on(startAt + w.end));
+    const soonest = ctx.currentTime + 0.01;
+    const begin = Math.max(first, sd.from, soonest);
+    if (begin >= last) return;
+    const from = d.skip + (begin - first);
+    const source = ctx.createBufferSource();
+    source.buffer = d.buffer;
+    let gate = null;
+    let early = 0;
+    let runOn = 0;
+    if (rate !== ctx.sampleRate) {
+      early = Math.max(0, Math.min(EARLY_S, from, begin - soonest));
+      runOn = toEnd ? 0 : RUN_ON_S;
+      gate = ctx.createGain();
+      gate.gain.value = 0;
+      gate.gain.setValueAtTime(1, begin);
+      if (!toEnd) gate.gain.setValueAtTime(0, last);
+      source.connect(gate);
+      gate.connect(sd.fade);
+    } else source.connect(sd.fade);
+    source.start(begin - early, from - early);
+    if (!toEnd) source.stop(last + runOn);
+    sd.windows.set(i, { source, gate });
+    source.onended = () => {
+      source.disconnect();
+      gate?.disconnect();
+      if (sd.windows.get(i)?.source === source) sd.windows.delete(i);
+    };
+  }
+  /** A part's windows stopped at `at` on the clock (at once, if left out), its fade let go after. */
+  end(sd, at) {
+    const now = this.ctx.currentTime;
+    sd.until = Math.min(sd.until, at ?? now);
+    for (const [i, { source, gate }] of sd.windows) {
+      try {
+        source.stop(at ?? now);
+      } catch {
+      }
+      if (at === void 0) {
+        source.disconnect();
+        gate?.disconnect();
+        sd.windows.delete(i);
+      }
+    }
+    if (at === void 0) sd.fade.disconnect();
+    else setTimeout(() => sd.fade.disconnect(), (Math.max(0, at - now) + 0.25) * 1e3);
+  }
+};
+
+// packages/sdk/src/music-choir.ts
+var LONG_REST = 6;
+var MEASURE_AT_ONCE_S = 10;
+var PLAY_LOOK_S = 0.5;
+var LEVEL_RAMP_S = 1;
+var SATB_LAYOUT = {
+  // The back row stands between the front row's singers, so every face is seen from the front.
+  parts: { S: { row: 0, from: -3, to: -0.5 }, A: { row: 0, from: 0.5, to: 3 }, T: { row: 1, from: -3.6, to: -1.1 }, B: { row: 1, from: 1.1, to: 3.6 } },
+  rows: [
+    { back: 0, up: 0 },
+    { back: 1.4, up: 0.6 }
+  ],
+  conductor: { x: 0, z: 2 },
+  audience: { x: 0, z: 7, depth: 8 }
+};
+function performerLook(part, performer) {
+  const base = generatedLook(`performer:${performer.seed ?? performer.id}`);
+  const accent = part.kind === "instrument" ? "#ffd27f" : part.id === "S" || part.id === "T" ? "#b48cff" : "#7ff5c4";
+  return { ...base, color: "#e8e2f2", accent, light: accent, accessory: "halo", body: "robe", finish: "matte" };
+}
+var at0 = () => ({ at: new THREE5.Vector3(), fingers: new THREE5.Vector3(0, -1, 0.2).normalize(), palm: new THREE5.Vector3(1, 0, 0) });
+var Stage = class extends THREE5.Group {
+  updateMatrixWorld(force) {
+    for (let o = this; o; o = o.parent) {
+      if (o.visible) continue;
+      if (this.matrixAutoUpdate) this.updateMatrix();
+      if (this.matrixWorldAutoUpdate) {
+        if (this.parent) this.matrixWorld.multiplyMatrices(this.parent.matrixWorld, this.matrix);
+        else this.matrixWorld.copy(this.matrix);
+      }
+      this.matrixWorldNeedsUpdate = true;
+      return;
+    }
+    super.updateMatrixWorld(force);
+  }
+};
+var Choir = class {
+  /** Put this in the scene where the stage is: its +z faces the audience. */
+  group = new Stage();
+  performers = [];
+  /** Its words on the visitor's screen, unless the world said not; null while its work has none. */
+  get captions() {
+    return this.words;
+  }
+  words;
+  /** How its words are shown (the world's `captions`), for a work it changes to; null where the world said not. */
+  wordsAs;
+  /** The work it performs now (`perform` changes it). */
+  get performance() {
+    return this.work;
+  }
+  work;
+  /** Whether it was seen last frame: a hidden choir's figures are posed by nothing (and three.js walks none: `Stage`). */
+  seen = true;
+  /** The room it performs in. */
+  room;
+  carry = ACOUSTICS.open;
+  startAt = null;
+  level = 1;
+  audio = null;
+  looking = null;
+  /** Disposed: a part handed on later (a fetch still on its way) is not held. */
+  disposed = false;
+  heardFrom = null;
+  rows = null;
+  world = new THREE5.Vector3();
+  /** Where the world serves the kit's Docent files. */
+  docentAt;
+  /** What its players' seats are drawn in: the world's, or its own alloy (made at its first seat). */
+  furniture;
+  ownFurniture = null;
+  levels;
+  constructor(performance2, layout = SATB_LAYOUT, o = {}) {
+    this.work = performance2;
+    this.furniture = o.furniture ?? null;
+    this.room = layout.acoustics ?? ACOUSTICS.open;
+    this.levels = { ...layout.levels };
+    this.docentAt = o.at;
+    const cap = o.captions === false ? null : typeof o.captions === "object" ? o.captions : {};
+    this.wordsAs = cap;
+    const words = cap && typeof document !== "undefined" ? captionedPerformer(performance2, cap.part) : null;
+    this.words = words && cap ? new Captions(words, document.body, cap) : null;
+    layout.rows.forEach((r, i) => {
+      if (r.up <= 0) return;
+      const spans = Object.values(layout.parts).filter((p) => p.row === i);
+      if (!spans.length) return;
+      const from = Math.min(...spans.map((p) => p.from)) - 0.7;
+      const to = Math.max(...spans.map((p) => p.to)) + 0.7;
+      const riser = new THREE5.Mesh(new THREE5.BoxGeometry(to - from, r.up, 1.2), new THREE5.MeshStandardMaterial({ color: 3813189, roughness: 0.8 }));
+      riser.position.set((from + to) / 2, r.up / 2, -r.back);
+      this.group.add(riser);
+    });
+    const own = new Set(performance2.parts.map((p) => `${p.kind}:${p.id}`));
+    const quiet = (o.waiting ?? []).filter((p) => !own.has(`${p.kind}:${p.id}`)).map((p) => ({ ...p, performers: p.performers.map((f) => ({ ...f, notes: [], syllables: [] })), dynamics: void 0 }));
+    let n = 0;
+    const placed = orchestraLayout(layout, [...performance2.parts, ...quiet].filter((p) => p.kind === "instrument" && p.performers[0]).map((p) => ({ id: p.id, label: p.label, instrument: instrumentFor(p.sound) })));
+    for (const part of [...performance2.parts, ...quiet]) {
+      const waits = quiet.includes(part);
+      const look = o.look ?? performerLook;
+      if (part.kind === "instrument") {
+        const performer = part.performers[0];
+        if (!performer) continue;
+        const decl = instrumentFor(part.sound);
+        const spot = layout.players?.[part.id] ?? placed[part.id];
+        const model = instrumentModel(decl, { front: -spot.facing });
+        model.position.set(spot.x, 0, spot.z);
+        model.rotation.y = spot.facing;
+        this.group.add(model);
+        const seat = instrumentSeat(decl, this.furniture ?? (this.ownFurniture ??= createAlloy("#ffd27f", { gloss: 0.5 })));
+        if (seat) {
+          seat.position.set(spot.x, 0, spot.z);
+          seat.rotation.y = spot.facing;
+          this.group.add(seat);
+        }
+        this.add(part, performer, look(part, performer), { emoji: decl.kind === "keys" ? "\u{1F3B9}" : ["violin", "viola", "cello", "contrabass"].includes(decl.id) ? "\u{1F3BB}" : "\u{1F3B5}", title: part.label }, new THREE5.Vector3(spot.x, 0, spot.z), spot.facing, "player", decl, n++, waits, o.at);
+        const top = seatTop(decl);
+        if (seat && top !== null) this.performers.at(-1).seat = top;
+        continue;
+      }
+      const at = layout.parts[part.id];
+      if (!at) continue;
+      const row = layout.rows[at.row] ?? { back: 0, up: 0 };
+      part.performers.forEach((performer, k) => {
+        const x = part.performers.length === 1 ? (at.from + at.to) / 2 : at.from + (at.to - at.from) * k / (part.performers.length - 1);
+        this.add(part, performer, look(part, performer), { emoji: "\u{1F3B5}", title: `${part.label} ${k + 1}` }, new THREE5.Vector3(x, row.up, -row.back), 0, "singer", null, n++, waits, o.at);
+      });
+    }
+    this.singersLeveled();
+  }
+  /**
+   * Its singers at the kit's level for a choir of their number (`singerLevel`): so many voices summed sit over the
+   * place's own sounds, not into the one limiter. Those waiting through the work are not counted.
+   */
+  singersLeveled() {
+    const singers = this.performers.filter((s) => s.kind === "singer" && !s.waits);
+    for (const s of singers) s.loud.kit = singerLevel(singers.length);
+  }
+  /**
+   * Changes works in place: the figures stay where they stand, and each takes the new work's notes, words and dynamics
+   * by its part and its place in it (the first soprano the first soprano's). It stops, and lets every part go first
+   * (`forget`): give it the new work's parts (`makeSingerParts(from, choir)`), then `start`, as for the first. A
+   * performer with nothing in the new work stands and waits through it, as one the choir was built waiting does
+   * (`o.waiting`). A part the new work has that this choir has no place for (a part it wasn't built with, more singers
+   * in a part than it has, or another instrument in a player's place) is refused, by its name, and nothing is changed:
+   * build a choir with every work's cast (`o.waiting`) to change between them.
+   */
+  perform(next) {
+    if (this.disposed) throw new Error("This choir is disposed: build another.");
+    const kindOf = (p) => p.kind === "instrument" ? "player" : "singer";
+    const places = /* @__PURE__ */ new Map();
+    for (const s of this.performers) places.set(`${s.kind}:${s.part}`, [...places.get(`${s.kind}:${s.part}`) ?? [], s]);
+    for (const p of next.parts) {
+      const kind = kindOf(p);
+      const have = places.get(`${kind}:${p.id}`) ?? [];
+      const want = kind === "player" ? Math.min(1, p.performers.length) : p.performers.length;
+      if (want > have.length) throw new Error(`${p.label} (${p.id}) has ${want} ${kind === "player" ? "player" : want === 1 ? "singer" : "singers"} in ${next.work.title}, and this choir has ${have.length === 0 ? "no place" : `places for ${have.length}`}: build it with every work's cast (o.waiting).`);
+      if (kind === "player" && want && have[0].instrument?.id !== instrumentFor(p.sound).id) throw new Error(`${p.label} (${p.id}) plays ${instrumentFor(p.sound).id} in ${next.work.title}, and this choir's ${p.id} is a ${have[0].instrument?.id}: build it with every work's cast (o.waiting).`);
+    }
+    this.forget();
+    const parts = new Map(next.parts.map((p) => [`${kindOf(p)}:${p.id}`, p]));
+    for (const [key, list] of places) {
+      const part = parts.get(key);
+      list.forEach((s, k) => {
+        const performer = part?.performers[k];
+        if (performer && part) {
+          s.performer = performer;
+          s.dynamics = part.dynamics;
+          delete s.waits;
+          if (performer.seed !== void 0) s.temper = temperament(performer.seed);
+        } else {
+          s.performer = { ...s.performer, notes: [], syllables: [] };
+          s.dynamics = void 0;
+          s.waits = true;
+        }
+        s.now = { lift: 0, lean: 0, raise: 0, open: 0 };
+        s.face = "";
+      });
+    }
+    this.work = next;
+    this.singersLeveled();
+    const words = this.wordsAs && typeof document !== "undefined" ? captionedPerformer(next, this.wordsAs.part) : null;
+    if (this.words) this.words.follow(words);
+    else if (words && this.wordsAs) this.words = new Captions(words, document.body, this.wordsAs);
+  }
+  add(part, performer, look, designation, place, facing, kind, instrument, n, waits, at) {
+    const figure = createDocent(look, { designation, ...at ? { at } : {} });
+    this.group.add(figure.group);
+    const seed = performer.seed ?? n + 1;
+    this.performers.push({ kind, instrument, ...waits ? { waits } : {}, part: part.id, performer, figure, place, facing, dynamics: part.dynamics, temper: temperament(seed), now: { lift: 0, lean: 0, raise: 0, open: 0 }, hands: { right: at0(), left: at0() }, face: "", side: n % 2 ? 1 : -1, voice: null, made: null, unlisten: null, playing: null, panner: null, loud: { kit: 0, world: Number.isFinite(this.levels[part.id]) ? this.levels[part.id] : 0, of: null, meter: null, measured: 0, ready: false, gain: null, measuring: null }, idle: idleTemper(seed), around: { left: null, right: null } });
+  }
+  /** Its players' parts, by their performers' ids, as `makeParts` takes them (`instruments`): the instruments of this work. */
+  get players() {
+    return this.performers.filter((s) => s.kind === "player" && !s.waits).map((s) => s.performer.id);
+  }
+  /** Where the performance is now, in its seconds; null when it is not playing. */
+  get at() {
+    return this.startAt === null || !this.audio ? null : this.audio.ctx.currentTime - this.startAt;
+  }
+  /**
+   * Starts `from` seconds into the performance. `ctx` and `out` are the world's: on the kit, `ctx.audio.context` and
+   * `ctx.audio.music`, so it is heard at the visitor's music level, rings with the place's echo, goes quiet at "All
+   * sound off" and passes the kit's limiter (do not also `setLevel` it then). It brings no echo of its own. `echo`: the
+   * world's echo is on here, and its voices carry twice as far, as the kit's echo follows each one's fall-off.
+   */
+  start(ctx, out, from = 0, o = {}) {
+    this.stop();
+    const gain = ctx.createGain();
+    gain.gain.value = this.level;
+    gain.connect(out);
+    this.carry = o.echo ? { ...this.room, heardTo: this.room.heardTo * 2 } : this.room;
+    this.audio = { ctx, out: gain };
+    const begins = ctx.currentTime + 0.15 - from;
+    this.startAt = ctx.sampleRate > 0 ? Math.round(begins * ctx.sampleRate) / ctx.sampleRate : begins;
+    this.group.updateMatrixWorld(true);
+    if (!("startRendering" in ctx)) this.looking = setInterval(() => void this.look(), PLAY_LOOK_S * 1e3);
+    for (const s of this.performers) {
+      if (s.waits) continue;
+      if (s.made) this.playPart(s);
+      else if (s.kind === "player") continue;
+      else {
+        s.voice = new StandInVoice(ctx, this.gainOf(s), { room: this.carry });
+        this.voiceAt(s);
+        s.voice.at(this.world.x, this.world.y, this.world.z);
+        s.voice.play(sungNotes(s.performer, FORMANT_SCALE[s.part] ?? 1, Math.max(0, from)), this.startAt);
+      }
+    }
+  }
+  /**
+   * A performer's own part (mono, from the performance's second 0), in place of its stand-in: as `makeParts` and
+   * `fetchServedParts` hand each (pass the choir itself), held as it came and decoded a window at a time as it is due.
+   * As more of it comes (a served part's opening, then the rest) it plays on. Another part given in its place (made here
+   * after a served one failed) takes over at one moment, at the same sample. Once the choir is disposed, nothing is held
+   * (false).
+   */
+  usePart(performer, part) {
+    if (this.disposed) return false;
+    const s = this.performers.find((x) => x.performer.id === performer && !x.waits);
+    if (!s) return false;
+    if (s.made !== part) {
+      s.unlisten?.();
+      s.made = part;
+      s.unlisten = part.listen(() => {
+        if (s.made !== part) return;
+        if (s.kind === "player") this.measure(s);
+        if (s.playing?.part === part) void s.playing.look();
+      });
+      if (s.kind === "player") this.measure(s);
+    }
+    part.prime?.();
+    if (this.audio && this.startAt !== null) {
+      s.voice?.dispose();
+      s.voice = null;
+      this.playPart(s);
+    }
+    return true;
+  }
+  /**
+   * A performer's own part as samples (mono, from the performance's second 0): held as given (the caller's own copy, not
+   * copied again) and played a window at a time. Given again, longer, it carries on from the same sample.
+   */
+  useSamples(performer, samples, rate) {
+    return this.usePart(performer, new SamplesPart(samples, rate));
+  }
+  /**
+   * A part's own level, in dB, on top of the kit's: every performer of the part (its id) is brought to it over about a
+   * second. As `StageLayout.levels`, while it plays.
+   */
+  setPartLevel(part, db) {
+    if (!Number.isFinite(db)) return;
+    this.levels[part] = db;
+    for (const s of this.performers) if (s.part === part) this.leveled(s, true);
+  }
+  /** The level a performer is played at now, in dB (the kit's and the world's): 0 for a singer the world left as made. */
+  levelOf(performer) {
+    const s = this.performers.find((x) => x.performer.id === performer && !x.waits);
+    return s ? s.loud.kit + s.loud.world : null;
+  }
+  /**
+   * A player's part measured (`LoudnessMeter`) a window at a time, each decoded, measured and let go: its first
+   * `MEASURE_AT_ONCE_S` before it is first heard, so it is heard at its level from its first note; the rest as it comes.
+   * Each time more is measured, its level follows (`leveled`), over about a second.
+   */
+  measure(s) {
+    const part = s.made;
+    const l = s.loud;
+    if (!part) return;
+    if (l.of !== part) Object.assign(l, { of: part, meter: null, measured: 0, ready: false, measuring: null });
+    if (l.measuring) return;
+    const run = {};
+    l.measuring = run;
+    const mine = () => s.made === part && l.of === part && l.measuring === run;
+    const more = async () => {
+      while (mine() && l.measured < part.windows.length) {
+        const i = l.measured;
+        const w = part.windows[i];
+        let d;
+        try {
+          d = await part.decode(i, WINDOW_RATE);
+        } catch {
+          break;
+        }
+        if (!mine()) break;
+        const rate = d.buffer.sampleRate;
+        l.meter ??= new LoudnessMeter(rate);
+        const from = Math.round(d.skip * rate);
+        const to = w.end === null ? d.buffer.length : Math.min(d.buffer.length, from + Math.round((w.end - w.start) * rate));
+        l.meter.next(d.buffer.getChannelData(0).subarray(from, to));
+        l.measured = i + 1;
+        l.kit = playerLevel(l.meter.now);
+        const first = !l.ready;
+        if (first && (w.end === null || w.end >= MEASURE_AT_ONCE_S || part.whole && l.measured === part.windows.length)) {
+          l.ready = true;
+          this.leveled(s, false);
+          if (this.audio && this.startAt !== null) this.playPart(s);
+        } else if (l.ready) this.leveled(s, true);
+      }
+      if (l.measuring !== run) return;
+      l.measuring = null;
+      if (s.made === part && l.of === part && l.measured < part.windows.length) this.measure(s);
+    };
+    void more();
+  }
+  /** A performer's own gain, at its level, into the choir's output: made the first time it is heard in a start. */
+  gainOf(s) {
+    if (!s.loud.gain) {
+      const { ctx, out } = this.audio;
+      s.loud.gain = ctx.createGain();
+      s.loud.gain.connect(out);
+      this.leveled(s, false);
+    }
+    return s.loud.gain;
+  }
+  /** Its gain to its level now: at once (before it is heard), or over about a second. */
+  leveled(s, ramp) {
+    s.loud.world = Number.isFinite(this.levels[s.part]) ? this.levels[s.part] : 0;
+    const g = s.loud.gain;
+    if (!g || !this.audio) return;
+    const to = 10 ** ((s.loud.kit + s.loud.world) / 20);
+    if (ramp) g.gain.setTargetAtTime(to, this.audio.ctx.currentTime, LEVEL_RAMP_S / 3);
+    else {
+      g.gain.cancelScheduledValues(this.audio.ctx.currentTime);
+      g.gain.value = to;
+    }
+  }
+  /** How loud the loudest of its performers is at `from` (a gain, 1 near them), by the room's fall-off for its voices. */
+  heardLevel(from) {
+    let most = 0;
+    const at = new THREE5.Vector3();
+    for (const s of this.performers) {
+      if (s.waits) continue;
+      most = Math.max(most, levelAt(this.carry, s.figure.group.getWorldPosition(at).distanceTo(from)));
+    }
+    return most;
+  }
+  /**
+   * How far a performer stands from `from` (a point in the world), in metres: for `makeSingerParts`' `distance`, so the
+   * nearest singers' parts are fetched first. Infinity for one this choir hasn't.
+   */
+  distanceTo(performer, from) {
+    const s = this.performers.find((x) => x.performer.id === performer);
+    return s ? s.figure.group.getWorldPosition(new THREE5.Vector3()).distanceTo(from) : Number.POSITIVE_INFINITY;
+  }
+  /** Its level, 0 to 1, for a world playing it on its own output. On the kit's `ctx.audio.music` leave it at 1. */
+  setLevel(v3) {
+    this.level = Math.max(0, Math.min(1, v3));
+    if (this.audio) this.audio.out.gain.setTargetAtTime(this.level, this.audio.ctx.currentTime, 0.05);
+  }
+  /** How many perform their own part (the rest stand-ins), and how many have a part in this work. */
+  get partsReady() {
+    return this.performers.filter((s) => s.made).length;
+  }
+  get partsTotal() {
+    return this.performers.filter((s) => !s.waits).length;
+  }
+  /** Where a performer's voice comes from: its head, in the world. */
+  voiceAt(s) {
+    this.world.copy(s.place).add(new THREE5.Vector3(0, DOCENT_STANDING_EYES, 0));
+    this.group.localToWorld(this.world);
+  }
+  /**
+   * A performer's own part, sounding from where the music is (`PartPlayer`): its windows placed on the audio clock from
+   * now on. A part in another's place (made here after a served one failed) takes over at one moment a little ahead, at
+   * the same sample, so the bar is the one everyone hears.
+   */
+  playPart(s) {
+    if (!this.audio || this.startAt === null || !s.made) return;
+    if (s.kind === "player" && !s.loud.ready) return;
+    const { ctx } = this.audio;
+    if (!s.playing) {
+      const panner = ctx.createPanner();
+      panner.panningModel = "HRTF";
+      placeInRoom(panner, this.carry);
+      this.voiceAt(s);
+      panner.positionX.value = this.world.x;
+      panner.positionY.value = this.world.y;
+      panner.positionZ.value = this.world.z;
+      panner.connect(this.gainOf(s));
+      s.panner = panner;
+      s.playing = new PartPlayer(ctx, panner, this.startAt);
+    }
+    void s.playing.play(s.made);
+  }
+  /**
+   * Every playing part's next windows decoded and placed on the clock. Asked every `PLAY_LOOK_S` while it plays; an
+   * offline render asks for it itself (at each `suspend`), and awaits it.
+   */
+  async look() {
+    await Promise.all(this.performers.map((s) => s.playing?.look()));
+  }
+  stop() {
+    if (this.looking !== null) clearInterval(this.looking);
+    this.looking = null;
+    for (const s of this.performers) {
+      s.voice?.dispose();
+      s.voice = null;
+      s.playing?.stop();
+      s.playing = null;
+      s.panner?.disconnect();
+      s.panner = null;
+      s.loud.gain?.disconnect();
+      s.loud.gain = null;
+    }
+    this.audio?.out.disconnect();
+    this.audio = null;
+    this.startAt = null;
+  }
+  /**
+   * Lets every performer's own part go (what it holds, as it came, and any window decoded), after stopping: the figures
+   * stay where they stand. Each is a stand-in again until it is given its part once more (`usePart`).
+   */
+  forget() {
+    this.stop();
+    for (const s of this.performers) {
+      s.unlisten?.();
+      s.unlisten = null;
+      s.made = null;
+      Object.assign(s.loud, { of: null, meter: null, measured: 0, ready: false, measuring: null });
+      if (s.kind === "player") s.loud.kit = 0;
+    }
+  }
+  /**
+   * Each frame: every performer from the music (or waiting), and the listener where the visitor's head is. `head` is
+   * the visitor's eyes and the way they face, in the world; `immersive` in a headset (the words are then drawn in the
+   * scene).
+   */
+  update(dt, head) {
+    const t = this.at;
+    if (head) this.heardFrom = (this.heardFrom ?? new THREE5.Vector3()).copy(head.at);
+    let shown = true;
+    for (let o = this.group; o; o = o.parent) if (!o.visible) shown = false;
+    if (shown !== this.seen) {
+      this.seen = shown;
+      if (!shown) this.captions?.hide();
+    }
+    if (!shown) {
+      this.heard(head);
+      return;
+    }
+    this.ownFurniture?.tick(performance.now() / 1e3);
+    let root = this.group;
+    while (root.parent) root = root.parent;
+    const xr = head?.immersive && root !== this.group ? { at: head.at, forward: head.forward, root } : null;
+    if (this.captions) this.captions.update(this.heardFrom ? t : null, this.heardFrom ? this.heardFrom.distanceTo(this.group.getWorldPosition(new THREE5.Vector3())) : Infinity, xr, this.heardFrom ? this.heardLevel(this.heardFrom) : 0);
+    this.heard(head);
+    const file = docentFileNow(this.docentAt);
+    const beat = t === null ? null : beatAt(this.performance.timeline, Math.max(0, t));
+    const waiting = t === null || !beat || t > this.performance.seconds + 1;
+    const now = Date.now() / 1e3 % 86400;
+    const talks = waiting ? this.talking(now) : null;
+    this.group.updateMatrixWorld(true);
+    const eyes = this.performers.map((s) => this.group.localToWorld(s.place.clone().add(new THREE5.Vector3(0, DOCENT_STANDING_EYES, 0))));
+    const plan = docentPlan(eyes.map((e) => this.heardFrom ? e.distanceTo(this.heardFrom) : 0), DOCENT_LIMITS);
+    this.performers.forEach((s, i) => {
+      const rest = waiting ? 0 : s.waits ? Infinity : s.kind === "singer" ? doingAt(s.performer, t).next : 0;
+      const idle = waiting || rest > LONG_REST ? idlePose(s.idle, now, s.around, talks?.get(s) ?? null, !waiting) : null;
+      let gaze = { yaw: 0, pitch: 4 };
+      let to = null;
+      let k = 1 - Math.exp(-dt / 0.45);
+      const torso = file?.torso;
+      const bodyEyes = file?.eyes ?? DOCENT_STANDING_EYES;
+      const held = s.kind === "player" && s.instrument?.held && file ? s.instrument.held : null;
+      if (held && file) {
+        const body = s.figure.model.getObjectByName("docent") ?? s.figure.model;
+        const unit = 1 / (body.scale.y || 1);
+        body.updateWorldMatrix(true, true);
+        const joint = (name) => {
+          const b = body.getObjectByName(name);
+          return b ? body.worldToLocal(b.getWorldPosition(new THREE5.Vector3())) : new THREE5.Vector3();
+        };
+        const floor = body.worldToLocal(this.group.localToWorld(s.place.clone())).y;
+        const heldBody = { neck: joint("neck"), eye: joint("eye"), shoulder: { left: joint("leftUpperArm"), right: joint("rightUpperArm") }, knee: { left: joint("leftLowerLeg"), right: joint("rightLowerLeg") }, reach: file.arms.upper + file.arms.fore, floor, unit };
+        const pose = heldPose(held, heldBody, s.waits ? null : s.performer, waiting ? null : t);
+        if (!s.held) {
+          const instrument = heldModel(s.instrument);
+          const bow = bowModel(s.instrument);
+          body.add(instrument);
+          if (bow) body.add(bow);
+          s.held = { instrument, bow, pose: null };
+          instrument.position.copy(pose.instrument.at);
+          instrument.quaternion.copy(pose.instrument.turn);
+        }
+        const ki = 1 - Math.exp(-dt / 0.25);
+        s.held.instrument.position.lerp(pose.instrument.at, ki);
+        s.held.instrument.quaternion.slerp(pose.instrument.turn, ki);
+        s.held.instrument.scale.setScalar(unit);
+        if (s.held.bow) {
+          s.held.bow.visible = !!pose.bow;
+          if (pose.bow) {
+            s.held.bow.position.copy(pose.bow.at);
+            s.held.bow.quaternion.copy(pose.bow.turn);
+            s.held.bow.scale.setScalar(unit);
+          }
+        }
+        s.held.pose = pose;
+        s.held.body = heldBody;
+        to = { left: pose.left, right: pose.right };
+        k = 1 - Math.exp(-dt / (pose.doing === "resting" ? 0.3 : 0.06));
+        gaze = pose.gaze;
+        const face = pose.doing === "playing" && held.on !== "mouth" ? "happy" : null;
+        if (face !== s.face) s.figure.showFace(face);
+        s.face = face;
+        s.figure.perform({ sway: pose.doing === "resting" || !beat ? 0 : 0.02 * Math.sin(Math.PI * (beat.beat - 1 + beat.phase)), breath: pose.breath, nod: 0, lean: pose.doing === "resting" ? 0 : 0.05 });
+      } else if (idle) {
+        gaze = idle.gaze;
+        if (s.face !== null) s.figure.showFace(null);
+        s.face = null;
+        s.figure.perform({ sway: idle.sway, breath: 0.5 * idle.breath, nod: idle.nod, lean: 0 });
+        if (torso) to = handsFor(idle.hands, bodyEyes, torso, 0, 0, idle.breath);
+      } else if (t !== null && beat && s.kind === "player" && s.instrument?.kind === "keys" && s.instrument.keyboard) {
+        const notes = soundingAt(s.performer, t);
+        const kb = s.instrument.keyboard;
+        const down = { fingers: new THREE5.Vector3(0, -0.6, 1).normalize(), palm: new THREE5.Vector3(0, -1, 0.1).normalize() };
+        const body = s.figure.model.getObjectByName("docent") ?? s.figure.model;
+        const ownY = (y) => s.seat === void 0 ? y : (s.place.y + y - body.position.y) / (body.scale.y || 1);
+        const place = (x, y) => ({ at: new THREE5.Vector3(x, ownY(y), kb.z), fingers: down.fingers.clone(), palm: down.palm.clone() });
+        if (notes.length) {
+          const lo = notes.reduce((a, b) => b[2] < a[2] ? b : a);
+          const hi = notes.reduce((a, b) => b[2] > a[2] ? b : a);
+          const press = (nt) => t - nt[0] < 0.12 ? 0.02 : 0;
+          const lx = keyX(s.instrument, lo[2]);
+          const rx = Math.min(lx - 0.12, keyX(s.instrument, hi[2]));
+          to = { left: place(lx, kb.y + 0.05 - press(lo)), right: place(rx, kb.y + 0.05 - press(hi)) };
+        } else to = { left: place(0.12, kb.y + 0.1), right: place(-0.12, kb.y + 0.1) };
+        k = 1 - Math.exp(-dt / 0.08);
+        gaze = { yaw: 0, pitch: -20 };
+        const face = notes.length ? "happy" : null;
+        if (face !== s.face) s.figure.showFace(face);
+        s.face = face;
+        s.figure.perform({ sway: notes.length ? 0.03 * Math.sin(Math.PI * (beat.beat - 1 + beat.phase)) : 0, breath: 0, nod: 0, lean: 0.04 });
+      } else if (t !== null && beat) {
+        const doing = doingAt(s.performer, t);
+        const e = expressionAt(s.performer, doing, t, s.dynamics);
+        const g = gesture(e, s.temper);
+        const kk = 1 - Math.exp(-dt / 0.2);
+        s.now.lift += (g.lift - s.now.lift) * kk;
+        s.now.lean += (g.lean - s.now.lean) * kk;
+        s.now.raise += (g.raise - s.now.raise) * kk;
+        s.now.open += (g.open - s.now.open) * kk;
+        const pose = singerPose(doing, { beat: beat.beat, phase: (beat.phase + s.temper.phase) % 1 }, e.loud * (0.6 + 0.4 * s.temper.scale), s.side);
+        if (pose.face !== s.face) s.figure.showFace(pose.face);
+        s.face = pose.face;
+        gaze = { yaw: 0, pitch: 4 + s.now.lift * 180 / Math.PI };
+        s.figure.perform({ sway: pose.sway, breath: pose.breath, nod: pose.nod, lean: s.now.lean });
+        const way = singHandsAt(s.performer.seed ?? s.idle.seed, s.performer, t);
+        if (torso) to = handsFor(way, bodyEyes, torso, s.now.raise, s.now.open, pose.breath);
+        k = 1 - Math.exp(-dt / 0.18);
+      }
+      if (s.seat !== void 0 && file) {
+        if (!s.figure.size?.sitting) s.figure.setSize({ eye: DOCENT_STANDING_EYES, reach: file.arms.upper + file.arms.fore, sitting: true });
+        s.figure.setSeat(this.group.localToWorld(new THREE5.Vector3(s.place.x, s.place.y + s.seat, s.place.z)).y);
+        s.figure.setFloor(this.group.localToWorld(s.place.clone()).y);
+      }
+      s.figure.head.position.copy(s.place).add(new THREE5.Vector3(0, DOCENT_STANDING_EYES, 0));
+      s.figure.head.quaternion.setFromEuler(new THREE5.Euler(gaze.pitch * Math.PI / 180, s.facing + Math.PI + gaze.yaw * Math.PI / 180, 0, "YXZ"));
+      const p = plan[i] ?? { level: 0, moves: "full" };
+      s.figure.step(dt, p.level, p.moves);
+      if (to && torso) {
+        moveHand(s.hands.right, to.right, k, torso, -1);
+        moveHand(s.hands.left, to.left, k, torso, 1);
+        this.reachFor(s, torso);
+      }
+      const bowing = s.held?.pose?.contact && s.held.bow && s.instrument?.held?.bow;
+      if (bowing) {
+        const body = s.figure.model.getObjectByName("docent") ?? s.figure.model;
+        const palm = body.getObjectByName("rightPalm");
+        if (palm) {
+          body.updateWorldMatrix(true, true);
+          const frog = body.worldToLocal(palm.getWorldPosition(new THREE5.Vector3()));
+          const top = new THREE5.Vector3(0, 0, 1).applyQuaternion(s.held.instrument.quaternion);
+          const unit = 1 / (body.scale.y || 1);
+          const placed = bowThrough(frog, s.held.pose.contact, top, s.instrument.held.bow, unit);
+          if (placed) {
+            s.held.bow.position.copy(placed.at);
+            s.held.bow.quaternion.copy(placed.turn);
+          }
+        }
+      }
+    });
+  }
+  /** The listener where the visitor's head is, while it plays. */
+  heard(head) {
+    if (!head || !this.audio) return;
+    const l = this.audio.ctx.listener;
+    l.positionX.value = head.at.x;
+    l.positionY.value = head.at.y;
+    l.positionZ.value = head.at.z;
+    l.forwardX.value = head.forward.x;
+    l.forwardY.value = head.forward.y;
+    l.forwardZ.value = head.forward.z;
+  }
+  /**
+   * Its hands' places, in its body's own space, given to its arms as tracked hands (the kit's Docent reaches for a
+   * hand made visible; its fingers along the grip's -Y, its palm along ±X), in its figure's group's space.
+   */
+  reachFor(s, _torso) {
+    const model = s.figure.model.getObjectByName("docent") ?? s.figure.model;
+    model.updateWorldMatrix(true, false);
+    s.figure.group.updateWorldMatrix(true, false);
+    const modelTurn = new THREE5.Quaternion();
+    const groupTurn = new THREE5.Quaternion();
+    const v3 = new THREE5.Vector3();
+    model.matrixWorld.decompose(v3, modelTurn, v3.clone());
+    s.figure.group.matrixWorld.decompose(v3, groupTurn, v3.clone());
+    const toGroup = groupTurn.clone().invert().multiply(modelTurn);
+    [[s.figure.hands[0], s.hands.left, 1], [s.figure.hands[1], s.hands.right, -1]].forEach(([tracked, h, side]) => {
+      const y = h.fingers.clone().negate().normalize();
+      const x = h.palm.clone().multiplyScalar(side);
+      x.addScaledVector(y, -x.dot(y));
+      if (x.lengthSq() < 1e-9) x.set(side, 0, 0);
+      x.normalize();
+      const z = new THREE5.Vector3().crossVectors(x, y);
+      const inModel = new THREE5.Quaternion().setFromRotationMatrix(new THREE5.Matrix4().makeBasis(x, y, z));
+      tracked.quaternion.copy(toGroup).multiply(inModel);
+      tracked.position.copy(s.figure.group.worldToLocal(model.localToWorld(h.at.clone())));
+      tracked.visible = true;
+    });
+  }
+  /** Who stands beside whom: the singers row by row, and each one's neighbours as a turn of its head. */
+  neighbours() {
+    if (this.rows) return this.rows;
+    const byRow = /* @__PURE__ */ new Map();
+    for (const s of this.performers) {
+      if (s.kind !== "singer") continue;
+      const key = `${s.place.z.toFixed(2)}:${s.place.y.toFixed(2)}`;
+      byRow.set(key, [...byRow.get(key) ?? [], s]);
+    }
+    this.rows = [...byRow.values()].map((row) => row.sort((a, b) => a.place.x - b.place.x));
+    const turn = (dx) => Math.atan2(dx, 0.35) * 180 / Math.PI;
+    for (const row of this.rows)
+      row.forEach((s, i) => {
+        const left = row[i + 1];
+        const right = row[i - 1];
+        s.around = { left: left ? turn(left.place.x - s.place.x) : null, right: right ? turn(right.place.x - s.place.x) : null };
+      });
+    return this.rows;
+  }
+  /** Which waiting singers are turned to a neighbour and talking now: both of a pair at once, never both ways. */
+  talking(now) {
+    const out = /* @__PURE__ */ new Map();
+    for (const row of this.neighbours()) {
+      let before = false;
+      for (let i = 0; i + 1 < row.length; i++) {
+        const a = row[i];
+        const b = row[i + 1];
+        const talk = !before && chatting(hash01(a.idle.seed, b.idle.seed), (a.idle.sociable + b.idle.sociable) / 2, now);
+        if (talk) {
+          out.set(a, "left");
+          out.set(b, "right");
+        }
+        before = talk;
+      }
+    }
+    return out;
+  }
+  dispose() {
+    this.disposed = true;
+    this.forget();
+    this.captions?.dispose();
+    for (const s of this.performers) {
+      for (const o of [s.held?.instrument, s.held?.bow])
+        o?.traverse((m) => {
+          if (!(m instanceof THREE5.Mesh)) return;
+          m.geometry.dispose();
+          (Array.isArray(m.material) ? m.material : [m.material]).forEach((x) => x.dispose());
+        });
+      s.figure.dispose();
+    }
+    this.ownFurniture?.dispose();
+    this.group.removeFromParent();
+  }
+};
+
+// packages/sdk/src/music-served.ts
+import { madePartSoFar, nextPart, parseMadeParts } from "@nswp/core";
+var SERVED_AT_ONCE = 3;
+var SERVED_AT_ONCE_MOST = 6;
+var hex = (b) => [...new Uint8Array(b)].map((x) => x.toString(16).padStart(2, "0")).join("");
+var sha256 = async (b) => hex(await crypto.subtle.digest("SHA-256", b));
+var decodesSoFar = true;
+async function readInPieces(res, p, told) {
+  const file = new Uint8Array(p.bytes);
+  const reader = res.body.getReader();
+  let have = 0;
+  let checked = 0;
+  let piece = 0;
+  try {
+    for (; ; ) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      if (have + value.byteLength > p.bytes) throw new Error("not the file its pin names");
+      file.set(value, have);
+      have += value.byteLength;
+      let grew = false;
+      while (piece < p.pieces.length && have >= checked + p.pieces[piece].bytes) {
+        const end = checked + p.pieces[piece].bytes;
+        if (await sha256(file.slice(checked, end)) !== p.pieces[piece].sha256) throw new Error("not the file its pin names");
+        checked = end;
+        piece++;
+        grew = true;
+      }
+      if (grew && checked < p.bytes) told(file, checked);
+    }
+  } catch (e) {
+    void reader.cancel().catch(() => {
+    });
+    throw e;
+  }
+  if (have !== p.bytes || checked !== p.bytes) throw new Error("not the file its pin names");
+  return file;
+}
+function openingsDecoded(early) {
+  let checked = 0;
+  let all = false;
+  let file = null;
+  let decoding = false;
+  let decodedTo = 0;
+  const decodeNewest = async () => {
+    if (decoding || !decodesSoFar) return;
+    decoding = true;
+    try {
+      while (decodedTo < checked && !all && file && decodesSoFar) {
+        const upTo = checked;
+        const soFar = madePartSoFar(file.subarray(0, upTo));
+        if (!soFar) {
+          decodesSoFar = false;
+          break;
+        }
+        try {
+          const samples = await decode(soFar.buffer);
+          if (!all) early(samples);
+        } catch {
+          decodesSoFar = false;
+        }
+        decodedTo = upTo;
+      }
+    } finally {
+      decoding = false;
+    }
+  };
+  return {
+    told: (f, upTo) => {
+      file = f;
+      checked = upTo;
+      void decodeNewest();
+    },
+    whole: () => {
+      all = true;
+    }
+  };
+}
+async function decode(bytes) {
+  return (await decodeAt(bytes.slice(0), 48e3)).getChannelData(0);
+}
+var windowsDecode = false;
+async function decodesWindows(part) {
+  if (windowsDecode) return true;
+  try {
+    windowsDecode = (await part.decodeAsIs(0, 48e3)).buffer.length > 0;
+  } catch {
+  }
+  return windowsDecode;
+}
+async function heldOf(file, upTo, whole) {
+  let part = null;
+  try {
+    part = new WebmPart(file, upTo, whole);
+  } catch {
+  }
+  if (part && await decodesWindows(part)) return part;
+  return whole ? new SamplesPart(await decode(file.subarray(0, upTo).slice().buffer), 48e3) : null;
 }
 async function fetchServedParts(workBase, onPart, o = {}) {
-  const r = { listed: false, total: 0, got: /* @__PURE__ */ new Set(), fromKept: 0, fetchedBytes: 0, keptBytes: 0, keptHere: true, failed: [] };
+  let opened = false;
+  const openings = () => {
+    if (opened) return;
+    opened = true;
+    o.onOpenings?.();
+  };
+  const r = await fetchAll(workBase, onPart, o, openings);
+  openings();
+  return r;
+}
+async function fetchAll(workBase, onPart, o, openings) {
+  const r = { listed: false, total: 0, got: /* @__PURE__ */ new Set(), fromKept: 0, fetchedBytes: 0, keptBytes: 0, keptHere: true, failed: [], begunEarly: /* @__PURE__ */ new Set() };
   const get = o.fetch ?? fetch;
+  const signal = o.signal;
+  const asked = signal ? { signal } : {};
+  const halt = () => {
+    if (signal?.aborted) throw signal.reason ?? new Error("aborted");
+  };
   const base = new URL(workBase, globalThis.location?.href ?? "http://localhost/");
   let parts;
   try {
-    const res = await get(new URL("parts.json", base).href, { cache: "no-cache" });
+    if (signal?.aborted) return r;
+    const res = await get(new URL("parts.json", base).href, { cache: "no-cache", ...asked });
     if (!res.ok) return r;
     const read = parseMadeParts(await res.json());
     if (!read.ok) return r;
-    parts = read.value.parts;
+    parts = o.kind ? read.value.parts.filter((p) => (p.kind ?? "singer") === o.kind) : read.value.parts;
   } catch {
     return r;
   }
   r.listed = true;
   r.total = parts.length;
-  const tell = () => o.onEach?.({ ...r, got: new Set(r.got), failed: [...r.failed] });
+  const tell = () => o.onEach?.({ ...r, got: new Set(r.got), failed: [...r.failed], begunEarly: new Set(r.begunEarly) });
+  const taker = typeof onPart === "function" ? null : onPart;
+  const samplesTo = typeof onPart === "function" ? onPart : null;
   const left = [];
   for (const p of parts) {
     const kept = await recall(`served:${p.sha256}`);
+    if (signal?.aborted) return r;
     if (kept && kept.codec === "webm") {
       try {
-        onPart(p.singer, await decode(kept.data), 48e3);
+        if (taker) {
+          const held = await heldOf(new Uint8Array(kept.data), kept.data.byteLength, true);
+          if (!held) throw new Error("won't decode here");
+          if (signal?.aborted) return r;
+          taker.usePart(p.singer, held);
+        } else {
+          const samples = await decode(kept.data);
+          if (signal?.aborted) return r;
+          samplesTo(p.singer, samples, 48e3);
+        }
         r.got.add(p.singer);
         r.fromKept++;
         r.keptBytes += kept.data.byteLength;
@@ -1372,164 +2697,89 @@ async function fetchServedParts(workBase, onPart, o = {}) {
     left.push(p);
   }
   const begun = parts.filter((p) => r.got.has(p.singer));
+  const sections = new Set(left.map((p) => p.section)).size;
+  const atOnce = Math.max(1, o.atOnce ?? Math.min(SERVED_AT_ONCE_MOST, Math.max(SERVED_AT_ONCE, sections)));
+  const round = Math.min(atOnce, left.length);
+  const first = /* @__PURE__ */ new Set();
+  const heard = /* @__PURE__ */ new Set();
+  const heardFrom = (singer) => {
+    if (!first.has(singer) || heard.has(singer)) return;
+    heard.add(singer);
+    if (heard.size === round) openings();
+  };
+  if (!round) openings();
   const one = async () => {
     for (; ; ) {
+      if (signal?.aborted) return;
       const p = nextPart(left, begun, o.distance);
       if (!p) return;
       left.splice(left.indexOf(p), 1);
       begun.push(p);
+      if (first.size < round) first.add(p.singer);
       try {
-        const res = await get(new URL(p.file, base).href);
+        const res = await get(new URL(p.file, base).href, asked);
         if (!res.ok) throw new Error(`the world answered ${res.status}`);
-        const bytes = await res.arrayBuffer();
-        if (bytes.byteLength !== p.bytes || hex(await crypto.subtle.digest("SHA-256", bytes)) !== p.sha256) throw new Error("not the file its pin names");
-        const samples = await decode(bytes);
-        onPart(p.singer, samples, 48e3);
+        const pieces = p.pieces;
+        const opened = () => {
+          r.begunEarly.add(p.singer);
+          heardFrom(p.singer);
+          tell();
+        };
+        let held = null;
+        let holding = Promise.resolve();
+        const toPlayer = (file, checked) => {
+          holding = holding.then(async () => {
+            if (signal?.aborted) return;
+            if (held instanceof WebmPart) return held.grow(checked, false);
+            if (held) return;
+            held = await heldOf(file, checked, false);
+            if (!held || signal?.aborted) return;
+            taker.usePart(p.singer, held);
+            opened();
+          });
+        };
+        const toFunction = samplesTo ? openingsDecoded((samples) => {
+          if (signal?.aborted) return;
+          samplesTo(p.singer, samples, 48e3, true);
+          opened();
+        }) : null;
+        const bytes = pieces && pieces.length > 1 && res.body && decodesSoFar ? await readInPieces(res, { ...p, pieces }, taker ? toPlayer : toFunction.told) : new Uint8Array(await res.arrayBuffer());
+        toFunction?.whole();
+        if (bytes.byteLength !== p.bytes || await sha256(bytes) !== p.sha256) throw new Error("not the file its pin names");
+        let frames = 0;
+        if (taker) {
+          await holding;
+          halt();
+          const was = held;
+          if (was instanceof WebmPart) was.grow(p.bytes, true);
+          else {
+            held = await heldOf(bytes, p.bytes, true);
+            if (!held) throw new Error("won't decode here");
+          }
+          halt();
+          taker.usePart(p.singer, held);
+        } else {
+          const samples = await decode(bytes.buffer);
+          halt();
+          frames = samples.length;
+          samplesTo(p.singer, samples, 48e3);
+        }
+        heardFrom(p.singer);
         r.got.add(p.singer);
         r.fetchedBytes += bytes.byteLength;
-        const ok = await keep(`served:${p.sha256}`, { codec: "webm", rate: 48e3, frames: samples.length, data: bytes });
+        const ok = await keep(`served:${p.sha256}`, { codec: "webm", rate: 48e3, frames, data: bytes.buffer });
         r.keptHere &&= ok;
         if (ok) r.keptBytes += bytes.byteLength;
       } catch (e) {
+        if (signal?.aborted) return;
         r.failed.push({ singer: p.singer, why: e instanceof Error ? e.message : String(e) });
+        heardFrom(p.singer);
       }
       tell();
     }
   };
-  await Promise.all(Array.from({ length: Math.max(1, o.atOnce ?? SERVED_AT_ONCE) }, one));
+  await Promise.all(Array.from({ length: atOnce }, one));
   return r;
-}
-
-// packages/sdk/src/music-make-parts.ts
-var WORKERS_DEFAULT = 2;
-var WORKERS_MOST = 4;
-async function makeSingerParts(from, onPart, onProgress = () => {
-}) {
-  const state = { made: 0, total: 0, fromKept: 0, fromWorld: 0, keptBytes: 0, codec: null, keptHere: true };
-  const tell = () => onProgress({ ...state });
-  const served = from.served === false ? null : await fetchServedParts(from.workBase, onPart, {
-    ...from.distance ? { distance: from.distance } : {},
-    onEach: (r2) => {
-      Object.assign(state, { made: r2.got.size, total: Math.max(state.total, r2.total), fromWorld: r2.got.size, keptBytes: r2.keptBytes, codec: r2.got.size ? "webm" : state.codec, keptHere: r2.keptHere });
-      tell();
-    }
-  });
-  const got = served?.got ?? /* @__PURE__ */ new Set();
-  if (served?.listed && !served.failed.length && got.size === served.total) return;
-  const base = from.library.replace(/[^/]*$/, "");
-  const [lib, core, pool, store] = await Promise.all([
-    import(
-      /* @vite-ignore */
-      from.library
-    ),
-    import(
-      /* @vite-ignore */
-      `${base}core.js`
-    ),
-    import(
-      /* @vite-ignore */
-      `${base}pool.js`
-    ),
-    import(
-      /* @vite-ignore */
-      `${base}store.js`
-    )
-  ]);
-  const r = await lib.Renderer.open({ workBase: from.workBase, engineBase: from.engineBase, store: await store.StemStore.open({ memory: true }) });
-  const ids = r.choirParts.map((p) => p.id);
-  const ctx = r._ctx(void 0, ids);
-  const all = sectionsFirst(r.choirParts).map(({ part, singer }) => ({ s: singer, voice: part.voice }));
-  const singers = all.filter((x) => !got.has(x.s.id));
-  const threads = globalThis.navigator?.hardwareConcurrency ?? 2;
-  const budget = () => {
-    const asked = typeof from.workers === "function" ? from.workers() : from.workers ?? WORKERS_DEFAULT;
-    return Math.max(0, Math.min(WORKERS_MOST, threads - 1, Math.floor(asked)));
-  };
-  state.total = all.length;
-  const todo = [];
-  for (const one of singers) {
-    const kept = await recall(ctx.K.singer[one.s.id]);
-    if (!kept) {
-      todo.push(one);
-      continue;
-    }
-    const { samples, rate } = await expand(kept);
-    onPart(one.s.id, samples, rate);
-    Object.assign(state, { made: state.made + 1, fromKept: state.fromKept + 1, keptBytes: state.keptBytes + keptBytes(kept), codec: kept.codec });
-    tell();
-  }
-  tell();
-  if (!todo.length) return;
-  const mod = await r._chimeraModule();
-  const workerPool = new pool.WorkerPool(Math.max(1, Math.min(WORKERS_MOST, threads - 1)));
-  try {
-    await inOrder(todo, budget, async ({ s, voice }) => {
-      const inp = await r._input(s);
-      const jsonText = core.applyOverrides(inp.text, inp.json, ctx.voice);
-      const res = await workerPool.run("chimera", (wm) => {
-        const msg = { jsonText, voice };
-        if (!wm.module) {
-          msg.module = mod;
-          wm.module = true;
-        }
-        return { msg };
-      });
-      onPart(s.id, res.samples, res.rate);
-      state.made++;
-      tell();
-      const kept = await compress(res.samples, res.rate);
-      const ok = await keep(ctx.K.singer[s.id], kept);
-      state.keptHere &&= ok;
-      if (ok) state.keptBytes += keptBytes(kept);
-      state.codec = kept.codec;
-      tell();
-    });
-  } finally {
-    workerPool.cancel();
-  }
-}
-function sectionsFirst(parts) {
-  const out = [];
-  const most = Math.max(0, ...parts.map((p) => p.singerList.length));
-  for (let i = 0; i < most; i++) for (const part of parts) if (i < part.singerList.length) out.push({ part, singer: part.singerList[i] });
-  return out;
-}
-function inOrder(jobs, budget, make) {
-  return new Promise((done, fail) => {
-    let next = 0;
-    let running = 0;
-    let failed = false;
-    let waiting = null;
-    const pump = () => {
-      if (failed) return;
-      while (next < jobs.length && running < budget()) {
-        const job = jobs[next++];
-        running++;
-        make(job).then(
-          () => {
-            running--;
-            pump();
-          },
-          (e) => {
-            failed = true;
-            if (waiting) clearTimeout(waiting);
-            fail(e);
-          }
-        );
-      }
-      if (next >= jobs.length) {
-        if (!running) done();
-        return;
-      }
-      if (!waiting) {
-        waiting = setTimeout(() => {
-          waiting = null;
-          pump();
-        }, 500);
-      }
-    };
-    pump();
-  });
 }
 
 // packages/sdk/src/music-make-instruments.ts
@@ -1538,7 +2788,7 @@ function toMono(stereo) {
   for (let i = 0; i < out.length; i++) out[i] = 0.5 * (stereo[2 * i] + stereo[2 * i + 1]);
   return out;
 }
-async function makeInstrumentParts(from, onPart) {
+async function makeInstrumentParts(from, onPart, o = {}) {
   const base = from.library.replace(/[^/]*$/, "");
   const [lib, pool, store] = await Promise.all([
     import(
@@ -1561,6 +2811,7 @@ async function makeInstrumentParts(from, onPart) {
   let bytes = 0;
   try {
     for (const p of r.orchParts) {
+      if (o.skip?.has(p.id)) continue;
       const key = ctx.K.orch[p.id];
       const kept = await recall(key);
       if (kept) {
@@ -1598,8 +2849,252 @@ async function makeInstrumentParts(from, onPart) {
   return bytes;
 }
 
+// packages/sdk/src/music-make-parts.ts
+async function handMade(to, id, samples, rate, signal) {
+  to.usePart(id, new SamplesPart(samples, rate));
+  const { held, kept } = await holdMade(samples, rate);
+  if (!signal?.aborted) to.usePart(id, held);
+  return kept;
+}
+var WORKERS_DEFAULT = 2;
+var WORKERS_MOST = 4;
+async function makeSingerParts(from, onPart, onProgress = () => {
+}, o = {}) {
+  const signal = o.signal;
+  const halt = () => {
+    if (signal?.aborted) throw signal.reason ?? new Error("aborted");
+  };
+  halt();
+  const state = { made: 0, total: 0, fromKept: 0, fromWorld: 0, keptBytes: 0, codec: null, keptHere: true };
+  const tell = () => onProgress({ ...state });
+  if (from.served === false) o.onOpenings?.();
+  const served = from.served === false ? null : await fetchServedParts(from.workBase, onPart, {
+    kind: "singer",
+    ...o.onOpenings ? { onOpenings: o.onOpenings } : {},
+    ...from.distance ? { distance: from.distance } : {},
+    ...signal ? { signal } : {},
+    onEach: (r2) => {
+      Object.assign(state, { made: r2.got.size, total: Math.max(state.total, r2.total), fromWorld: r2.got.size, keptBytes: r2.keptBytes, codec: r2.got.size ? "webm" : state.codec, keptHere: r2.keptHere });
+      tell();
+    }
+  });
+  halt();
+  const got = served?.got ?? /* @__PURE__ */ new Set();
+  if (served?.listed && served.total > 0 && !served.failed.length && got.size === served.total) return;
+  await o.beforeMaking?.();
+  halt();
+  const base = from.library.replace(/[^/]*$/, "");
+  const [lib, core, pool, store] = await Promise.all([
+    import(
+      /* @vite-ignore */
+      from.library
+    ),
+    import(
+      /* @vite-ignore */
+      `${base}core.js`
+    ),
+    import(
+      /* @vite-ignore */
+      `${base}pool.js`
+    ),
+    import(
+      /* @vite-ignore */
+      `${base}store.js`
+    )
+  ]);
+  halt();
+  const r = await lib.Renderer.open({ workBase: from.workBase, engineBase: from.engineBase, store: await store.StemStore.open({ memory: true }) });
+  halt();
+  const ids = r.choirParts.map((p) => p.id);
+  const ctx = r._ctx(void 0, ids);
+  const all = sectionsFirst(r.choirParts).map(({ part, singer }) => ({ s: singer, voice: part.voice }));
+  const singers = all.filter((x) => !got.has(x.s.id));
+  const threads = globalThis.navigator?.hardwareConcurrency ?? 2;
+  const budget = () => {
+    const asked = typeof from.workers === "function" ? from.workers() : from.workers ?? WORKERS_DEFAULT;
+    return Math.max(0, Math.min(WORKERS_MOST, threads - 1, Math.floor(asked)));
+  };
+  state.total = all.length;
+  const todo = [];
+  for (const one of singers) {
+    const kept = await recall(ctx.K.singer[one.s.id]);
+    halt();
+    if (!kept) {
+      todo.push(one);
+      continue;
+    }
+    if (typeof onPart === "function") {
+      const { samples, rate } = await expand(kept);
+      halt();
+      onPart(one.s.id, samples, rate);
+    } else onPart.usePart(one.s.id, heldFromKept(kept));
+    Object.assign(state, { made: state.made + 1, fromKept: state.fromKept + 1, keptBytes: state.keptBytes + keptBytes(kept), codec: kept.codec });
+    tell();
+  }
+  tell();
+  if (!todo.length) return;
+  const mod = await r._chimeraModule();
+  halt();
+  const workerPool = new pool.WorkerPool(Math.max(1, Math.min(WORKERS_MOST, threads - 1)));
+  try {
+    await inOrder(todo, budget, async ({ s, voice }) => {
+      halt();
+      const inp = await r._input(s);
+      halt();
+      const jsonText = core.applyOverrides(inp.text, inp.json, ctx.voice);
+      const res = await workerPool.run("chimera", (wm) => {
+        const msg = { jsonText, voice };
+        if (!wm.module) {
+          msg.module = mod;
+          wm.module = true;
+        }
+        return { msg };
+      });
+      halt();
+      let kept;
+      if (typeof onPart === "function") {
+        onPart(s.id, res.samples, res.rate);
+        state.made++;
+        tell();
+        kept = await compress(res.samples, res.rate);
+      } else {
+        const made = handMade(onPart, s.id, res.samples, res.rate, signal);
+        state.made++;
+        tell();
+        kept = await made;
+      }
+      halt();
+      const ok = await keep(ctx.K.singer[s.id], kept);
+      state.keptHere &&= ok;
+      if (ok) state.keptBytes += keptBytes(kept);
+      state.codec = kept.codec;
+      tell();
+    }, signal);
+  } finally {
+    workerPool.cancel();
+  }
+}
+async function makeParts(from, onPart, onProgress = () => {
+}) {
+  let singers = { made: 0, total: 0, fromKept: 0, fromWorld: 0, keptBytes: 0, codec: null, keptHere: true };
+  const players = { made: 0, total: from.instruments?.length ?? 0 };
+  const tell = () => onProgress({ ...singers, players: { ...players } });
+  const had = /* @__PURE__ */ new Set();
+  const got = (id) => {
+    had.add(id);
+    players.made = had.size;
+    players.total = Math.max(players.total, had.size);
+    tell();
+  };
+  const take = typeof onPart === "function" ? (id, samples, rate, early) => {
+    if (had.has(id)) return;
+    if (early) return onPart(id, samples, rate, true);
+    onPart(id, samples, rate);
+    got(id);
+  } : {
+    usePart: (id, part) => {
+      if (had.has(id)) return false;
+      const ok = onPart.usePart(id, part);
+      if (part.whole) got(id);
+      return ok;
+    }
+  };
+  const made = (id, samples, rate) => {
+    if (had.has(id)) return;
+    got(id);
+    if (typeof onPart === "function") onPart(id, samples, rate);
+    else void handMade(onPart, id, samples, rate);
+  };
+  let failed = null;
+  let playing = null;
+  const play = () => playing ??= (async () => {
+    if (from.instruments !== void 0 && !from.instruments.length) return;
+    const served = from.served === false ? null : await fetchServedParts(from.workBase, take, { kind: "instrument" });
+    if (served) players.total = Math.max(players.total, served.total);
+    const all = from.instruments ? from.instruments.every((id) => had.has(id)) : !!served?.listed && served.total > 0 && !served.failed.length && had.size === served.total;
+    if (!all) {
+      try {
+        await makeInstrumentParts({ library: from.library, engineBase: from.engineBase, workBase: from.workBase }, made, { skip: had });
+      } catch (e) {
+        failed = e;
+      }
+    }
+    tell();
+  })();
+  try {
+    await makeSingerParts(
+      from,
+      onPart,
+      (p) => {
+        singers = p;
+        tell();
+      },
+      { onOpenings: () => void play(), beforeMaking: play }
+    );
+  } finally {
+    await play();
+  }
+  if (failed) throw failed;
+}
+function sectionsFirst(parts) {
+  const out = [];
+  const most = Math.max(0, ...parts.map((p) => p.singerList.length));
+  for (let i = 0; i < most; i++) for (const part of parts) if (i < part.singerList.length) out.push({ part, singer: part.singerList[i] });
+  return out;
+}
+function inOrder(jobs, budget, make, signal) {
+  return new Promise((done, fail) => {
+    let next = 0;
+    let running = 0;
+    let failed = false;
+    let waiting = null;
+    const stop = () => {
+      if (failed) return;
+      failed = true;
+      if (waiting) clearTimeout(waiting);
+      fail(signal.reason ?? new Error("aborted"));
+    };
+    if (signal?.aborted) return stop();
+    signal?.addEventListener("abort", stop, { once: true });
+    const pump = () => {
+      if (failed) return;
+      while (next < jobs.length && running < budget()) {
+        const job = jobs[next++];
+        running++;
+        make(job).then(
+          () => {
+            running--;
+            pump();
+          },
+          (e) => {
+            if (failed) return;
+            failed = true;
+            if (waiting) clearTimeout(waiting);
+            signal?.removeEventListener("abort", stop);
+            fail(e);
+          }
+        );
+      }
+      if (next >= jobs.length) {
+        if (!running) {
+          signal?.removeEventListener("abort", stop);
+          done();
+        }
+        return;
+      }
+      if (!waiting) {
+        waiting = setTimeout(() => {
+          waiting = null;
+          pump();
+        }, 500);
+      }
+    };
+    pump();
+  });
+}
+
 // packages/sdk/src/music-jukebox.ts
-import * as THREE5 from "three";
+import * as THREE6 from "three";
 
 // packages/sdk/src/music-programme.ts
 var MUSIC_EVENTS = ["music.generating", "music.ready", "music.begun", "music.ended", "music.waiting", "music.interval", "music.finished"];
@@ -1821,7 +3316,7 @@ var JUKE = {
    * those already there to open (a second or two here). One opening later still is followed as soon as it does.
    */
   settleMs: 3e3,
-  /** How many of the queue the board shows; the menu lists them all. */
+  /** How many the board shows next: the queue's first, then the music's own choices. The menu lists the whole queue. */
   shown: 3,
   /** The longest word the room carries. */
   longest: 200
@@ -1885,6 +3380,13 @@ function jukeboxPick(queue, ready, lastStart, works) {
     if (best === null || (lastStart.get(w) ?? -Infinity) < (lastStart.get(best) ?? -Infinity)) best = w;
   }
   return best;
+}
+function jukeboxChoices(works, lastStart, leave, ready) {
+  const out = new Set(leave);
+  const when = (w) => lastStart.get(w) ?? -Infinity;
+  const left = works.filter((w) => !out.has(w));
+  const oldest = (a, b) => when(a) < when(b) ? -1 : when(a) > when(b) ? 1 : 0;
+  return [...left.filter((w) => ready.includes(w)).sort(oldest), ...left.filter((w) => !ready.includes(w)).sort(oldest)];
 }
 function roomJukeboxChannel(room) {
   return {
@@ -1998,9 +3500,14 @@ var Jukebox = class {
   }
   /** What plays, what comes next, and this visitor's own ask. */
   get board() {
-    const titled = (q) => ({ work: q.work, title: this.titleOf(q.work), askedBy: q.askers.map((k) => this.nameOf(k)) });
+    const titled = (q) => ({ work: q.work, title: this.titleOf(q.work), askedBy: q.askers.map((k) => this.nameOf(k)), chosen: "asked" });
     const queue = this.queue().map(titled);
-    const next = queue.length || !this.hostNext.length ? queue.slice(0, JUKE.shown) : this.hostNext.slice(0, JUKE.shown).map((w) => ({ work: w, title: this.titleOf(w), askedBy: [] }));
+    const leave = new Set(queue.map((q) => q.work));
+    const playing = this.current?.work ?? this.runner.playing;
+    if (playing) leave.add(playing);
+    const said = this.leading() ? [] : this.hostNext.filter((w) => !leave.has(w));
+    const music = said.length ? said : this.choices(leave);
+    const next = [...queue, ...music.map((w) => ({ work: w, title: this.titleOf(w), askedBy: [], chosen: "music" }))].slice(0, JUKE.shown);
     return {
       now: this.runner.playing ? { work: this.runner.playing, title: this.titleOf(this.runner.playing) } : null,
       next,
@@ -2037,6 +3544,15 @@ var Jukebox = class {
     const asks = [...this.members].map(([key, m]) => ({ key, ask: m.ask }));
     asks.push({ key: this.me(), ask: this.mine });
     return jukeboxQueue(asks, this.lastStart, this.works);
+  }
+  /** What the music would choose next, by the rule, leaving out `leave`. */
+  choices(leave) {
+    return jukeboxChoices(this.works, this.lastStart, leave, this.works.filter((w) => this.runner.isReady(w)));
+  }
+  /** The host's next few, for its word: the queue, then the music's own choices after `work`. */
+  nextWords(work) {
+    const asked = this.queue().map((q) => q.work);
+    return [...asked, ...this.choices([...asked, work])];
   }
   electedHost() {
     const all = [...this.members].map(([key, m]) => ({ key, since: m.since }));
@@ -2079,7 +3595,7 @@ var Jukebox = class {
   came(key) {
     this.later(Math.random() * 600, () => this.channel?.send(this.hereWord(), key));
     const c = this.current;
-    if (this.leading() && c && (this.runner.playing === c.work || c.start > this.clock())) this.channel?.send(jukeNow(c.work, c.start, this.queue().map((q) => q.work)), key);
+    if (this.leading() && c && (this.runner.playing === c.work || c.start > this.clock())) this.channel?.send(jukeNow(c.work, c.start, this.nextWords(c.work)), key);
   }
   gone(key) {
     this.members.delete(key);
@@ -2100,7 +3616,7 @@ var Jukebox = class {
     this.spend(work, start);
     this.current = { work, start };
     this.hostNext = [];
-    this.channel?.send(jukeNow(work, start, this.queue().map((q) => q.work)));
+    this.channel?.send(jukeNow(work, start, this.nextWords(work)));
     return work;
   }
   /** The host's word: begin that work at its start, or join it where it has got to; stop anything else first. */
@@ -2180,60 +3696,127 @@ function jukeboxMenu(juke, controls, o = {}) {
     });
   }
 }
-function jukeboxBoard(juke, o = {}) {
-  const width = o.width ?? 2.4;
-  const W = 1024;
-  const H = 576;
-  const geometry = new THREE5.PlaneGeometry(width, width * H / W);
-  if (typeof document === "undefined") return new THREE5.Mesh(geometry, new THREE5.MeshBasicMaterial({ color: 1776162 }));
-  const canvas = document.createElement("canvas");
-  canvas.width = W;
-  canvas.height = H;
-  const texture = new THREE5.CanvasTexture(canvas);
-  texture.colorSpace = THREE5.SRGBColorSpace;
-  const mesh = new THREE5.Mesh(geometry, new THREE5.MeshBasicMaterial({ map: texture, toneMapped: false }));
-  mesh.name = "jukebox-board";
-  const g = canvas.getContext("2d");
-  const fit = (text, max) => {
-    let t = text;
-    while (t.length > 1 && g.measureText(t).width > max) t = `${t.slice(0, -2)}\u2026`;
-    return t;
-  };
-  const draw = () => {
-    const board = juke.board;
-    g.fillStyle = "#1b1a22";
-    g.fillRect(0, 0, W, H);
-    g.fillStyle = "#c9b98a";
-    g.font = "600 34px system-ui, sans-serif";
-    g.fillText("Playing now", 48, 70);
-    g.fillStyle = "#ffffff";
-    g.font = "600 52px Georgia, serif";
-    g.fillText(fit(board.now?.title ?? "In a moment", W - 96), 48, 140);
-    g.fillStyle = "#c9b98a";
-    g.font = "600 34px system-ui, sans-serif";
-    g.fillText("Next", 48, 230);
-    g.font = "40px Georgia, serif";
-    if (!board.next.length) {
-      g.fillStyle = "#a8a4b4";
-      g.fillText("Nobody has asked: the music chooses.", 48, 290);
-    }
-    board.next.forEach((q, i) => {
-      const y = 290 + i * 86;
-      g.fillStyle = "#ffffff";
-      g.font = "40px Georgia, serif";
-      g.fillText(fit(`${i + 1}. ${q.title}`, W - 96), 48, y);
-      if (q.askedBy.length) {
-        g.fillStyle = "#a8a4b4";
-        g.font = "28px system-ui, sans-serif";
-        g.fillText(fit(`asked by ${q.askedBy.join(", ")}`, W - 140), 92, y + 36);
+var BOARD_READS = { px: 13, tall: 720, fov: 70 };
+function boardLetterHeight(readFrom) {
+  return readFrom * 2 * Math.tan(BOARD_READS.fov / 2 * Math.PI / 180) * BOARD_READS.px / BOARD_READS.tall;
+}
+function pixelsAt(em, distance, tall, fov = BOARD_READS.fov) {
+  return em / (2 * distance * Math.tan(fov / 2 * Math.PI / 180)) * tall;
+}
+var LINE = 1.2;
+function fitWords(text, width, measure, o) {
+  const words = text.split(/\s+/).filter(Boolean);
+  const wrap = (size) => {
+    const lines2 = [];
+    let line2 = "";
+    for (const w of words) {
+      const next = line2 ? `${line2} ${w}` : w;
+      if (measure(next, size) <= width) line2 = next;
+      else {
+        if (!line2 || measure(w, size) > width) return null;
+        lines2.push(line2);
+        line2 = w;
       }
-    });
-    const more = board.queue.length - board.next.length;
-    if (more > 0) {
-      g.fillStyle = "#a8a4b4";
-      g.font = "28px system-ui, sans-serif";
-      g.fillText(`and ${more} more: "Ask for the next piece" in the menu`, 48, H - 30);
     }
+    if (line2) lines2.push(line2);
+    return lines2.length <= o.most ? lines2 : null;
+  };
+  for (let size = o.size; size >= o.least - 1e-9; size -= 0.05) {
+    const lines2 = wrap(size);
+    if (lines2) return { lines: lines2, size };
+  }
+  const lines = [];
+  let line = "";
+  for (const w of words) {
+    const next = line ? `${line} ${w}` : w;
+    if (measure(lines.length === o.most - 1 ? `${next} \u2026` : next, o.least) <= width) line = next;
+    else if (lines.length < o.most - 1 && line) {
+      lines.push(line);
+      line = w;
+    } else break;
+  }
+  lines.push(line ? `${line} \u2026` : "\u2026");
+  return { lines, size: o.least };
+}
+function boardLayout(board, width, measure, next = JUKE.shown) {
+  const lines = [];
+  let y = 1;
+  const put = (text, size, kind, indent = 0) => {
+    y += size * LINE;
+    lines.push({ text, size, y: y - size * 0.25, kind, indent });
+  };
+  put("Playing now", 1, "heading");
+  const now = fitWords(board.now?.title ?? "In a moment", width, measure, { size: 1.7, least: 1, most: 2 });
+  for (const l of now.lines) put(l, now.size, "title");
+  y += 0.5;
+  put("Next", 1, "heading");
+  if (!board.next.length) put("Nobody has asked: the music chooses.", 1, "quiet");
+  const asked = board.next.slice(0, next).filter((q) => q.chosen !== "music").length;
+  board.next.slice(0, next).forEach((q, i) => {
+    const t = fitWords(`${i + 1}. ${q.title}`, width, measure, { size: 1.3, least: 1, most: 2 });
+    for (const l of t.lines) put(l, t.size, "next");
+    if (q.askedBy.length) {
+      const a = fitWords(`asked by ${q.askedBy.join(", ")}`, width - 1, measure, { size: 1, least: 1, most: 1 });
+      put(a.lines[0], 1, "asked", 1);
+    } else if (q.chosen === "music") put("the music's own choice", 1, "quiet", 1);
+    y += 0.25;
+  });
+  const more = board.queue.length - asked;
+  if (more > 0) for (const l of fitWords(`and ${more} more: "Ask for the next piece" in the menu`, width, measure, { size: 1, least: 1, most: 2 }).lines) put(l, 1, "quiet");
+  const tallest = 1 + 1 * LINE + 2 * 1.7 * LINE + 0.5 + 1 * LINE + next * (2 * 1.3 * LINE + LINE + 0.25) + 2 * LINE + 1;
+  return { lines, height: y + 1, tallest };
+}
+function jukeboxBoard(juke, o = {}) {
+  const em = o.readFrom ? boardLetterHeight(o.readFrom) : (o.width ?? 2.4) / 24;
+  const width = o.width ?? 24 * em;
+  const widthEm = width / em;
+  const next = o.next ?? JUKE.shown;
+  const heightEm = boardLayout({ now: null, next: [], queue: [], mine: null }, widthEm - 2, () => 0, next).tallest;
+  const height = heightEm * em;
+  const geometry = new THREE6.PlaneGeometry(width, height);
+  const size = { width, height, letters: em };
+  if (typeof document === "undefined") {
+    const blank = new THREE6.Mesh(geometry, new THREE6.MeshBasicMaterial({ color: 1776162 }));
+    blank.userData.size = size;
+    return blank;
+  }
+  const perEm = Math.max(16, Math.min(48, Math.floor(4096 / Math.max(widthEm, heightEm))));
+  const canvas = document.createElement("canvas");
+  canvas.width = Math.round(widthEm * perEm);
+  canvas.height = Math.round(heightEm * perEm);
+  const texture = new THREE6.CanvasTexture(canvas);
+  texture.colorSpace = THREE6.SRGBColorSpace;
+  texture.anisotropy = 4;
+  const mesh = new THREE6.Mesh(geometry, new THREE6.MeshBasicMaterial({ map: texture, toneMapped: false, alphaTest: 0.5 }));
+  mesh.name = "jukebox-board";
+  mesh.userData.size = size;
+  const raycast = mesh.raycast.bind(mesh);
+  mesh.raycast = (caster, hits) => {
+    const mine = [];
+    raycast(caster, mine);
+    for (const h of mine) if (!h.uv || h.uv.y * height <= (mesh.userData.shown ?? height)) hits.push(h);
+  };
+  const g = canvas.getContext("2d");
+  const font = (kind, size2) => `${kind === "heading" || kind === "title" ? 600 : 400} ${size2 * perEm}px ${kind === "title" || kind === "next" ? "Georgia, serif" : "system-ui, sans-serif"}`;
+  const measureAs = (kind) => (t, size2) => {
+    g.font = font(kind, size2);
+    return g.measureText(t).width / perEm;
+  };
+  const colour = { heading: "#c9b98a", title: "#ffffff", next: "#ffffff", asked: "#b8b4c4", quiet: "#b8b4c4" };
+  const draw = () => {
+    const serif = measureAs("title");
+    const plain = measureAs("asked");
+    const { lines, height: used } = boardLayout(juke.board, widthEm - 2, (t, s) => /^(Playing now|Next|asked by|the music|and \d|Nobody|"Ask|in the menu)/.test(t) ? plain(t, s) : serif(t, s), next);
+    const top = Math.max(0, heightEm - used);
+    g.clearRect(0, 0, canvas.width, canvas.height);
+    g.fillStyle = "#1b1a22";
+    g.fillRect(0, top * perEm, canvas.width, canvas.height);
+    for (const l of lines) {
+      g.font = font(l.kind, l.size);
+      g.fillStyle = colour[l.kind];
+      g.fillText(l.text, (1 + l.indent) * perEm, (top + l.y) * perEm);
+    }
+    mesh.userData.shown = Math.min(heightEm, used) * em;
     texture.needsUpdate = true;
   };
   draw();
@@ -2249,6 +3832,9 @@ function jukeboxBoard(juke, o = {}) {
 export {
   ACOUSTICS,
   AT_HEARD_TO,
+  BENCH_TOP,
+  BOARD_READS,
+  BOWED,
   BREATH_S,
   CAPTION_BOX,
   CAPTION_FULL_DB,
@@ -2259,7 +3845,12 @@ export {
   CLEAR,
   Captions,
   Choir,
+  EARLY_S,
   FORMANT_SCALE,
+  HELD_BREATH,
+  HELD_PHRASE_GAP,
+  HELD_REST,
+  HELD_SHAPE,
   HOST_LINES,
   INSTRUMENTS,
   IN_SCENE,
@@ -2272,22 +3863,42 @@ export {
   LIFT_MOST,
   LINGER,
   LONG_REST,
+  LoudnessMeter,
   MUSIC_CALLS,
   MUSIC_EVENTS,
   NEAR,
   NOD_MOST,
+  ORCHESTRA,
   PCM_RATE,
+  PLAYER_LEVEL_MOST,
+  PLAYER_LOUDNESS,
+  PLAY_AHEAD_S,
+  PartPlayer,
   ProgrammeRunner,
+  SAMPLES_WINDOW_S,
   SATB_LAYOUT,
   SERVED_AT_ONCE,
+  SINGER_LEVEL,
   SINGING_WAYS,
   SWAY_MOST,
+  SWITCH_AHEAD_S,
+  SWITCH_FADE_S,
+  SamplesPart,
   StandInVoice,
   VOWEL_FACES,
+  WINDOW_POST_MS,
+  WINDOW_PRE_MS,
+  WINDOW_RATE,
   WORKERS_DEFAULT,
   WORKERS_MOST,
+  WebmPart,
   beatAt,
+  boardLayout,
+  boardLetterHeight,
   bodyAt,
+  bowModel,
+  bowThrough,
+  bowedTop,
   canOpus,
   captionAt,
   captionLines,
@@ -2295,17 +3906,25 @@ export {
   captionStrengthOfLevel,
   captionedPerformer,
   chatting,
+  choirFront,
   compress,
+  decodeAt,
   doingAt,
   expand,
   expressionAt,
   favouriteSinging,
   fetchServedParts,
+  fitWords,
   forgetAll,
   fromPcm16,
   gesture,
   handsFor,
   hash01,
+  heldFromKept,
+  heldModel,
+  heldMoment,
+  heldPose,
+  holdMade,
   hostProgramme,
   idleHandsAt,
   idlePose,
@@ -2313,9 +3932,11 @@ export {
   inOrder,
   instrumentFor,
   instrumentModel,
+  instrumentSeat,
   jukeHere,
   jukeNow,
   jukeboxBoard,
+  jukeboxChoices,
   jukeboxHost,
   jukeboxMenu,
   jukeboxPick,
@@ -2329,19 +3950,30 @@ export {
   levelAt,
   loudAt,
   makeInstrumentParts,
+  makeParts,
   makeSingerParts,
   moveHand,
+  orchestraLayout,
+  partLoudness,
   performerLook,
   phraseAt,
+  pixelsAt,
   placeInRoom,
+  playerLevel,
   readJukeWord,
   recall,
   rolloffFor,
   roomJukeboxChannel,
+  seatTop,
   sectionsFirst,
   singHandsAt,
+  singerLevel,
   singerPose,
   soundingAt,
+  stopAlong,
+  stringFor,
+  stringX,
+  stringsOver,
   sungNotes,
   temperament,
   toMono,

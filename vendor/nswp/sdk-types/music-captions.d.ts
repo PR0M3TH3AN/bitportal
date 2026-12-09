@@ -104,7 +104,7 @@ export declare class Captions {
     private readonly o;
     private readonly box;
     private readonly said;
-    private readonly lines;
+    private lines;
     private shown;
     private spans;
     private strength;
@@ -150,6 +150,12 @@ export declare class Captions {
     private scene;
     private now;
     private fade;
+    /**
+     * Another work's words, from its performer (`captionedPerformer`), or none: what is shown is hidden at once, and the
+     * visitor's switch (`setOff`) and the world's distances stay as they were. A choir calls it as it changes works
+     * (`Choir.perform`).
+     */
+    follow(performer: Performer | null): void;
     /** The visitor's switch (`sound.words`): off hides the words at once and keeps them hidden until it is on again. */
     setOff(off: boolean): void;
     private off;

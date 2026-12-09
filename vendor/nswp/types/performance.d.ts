@@ -44,8 +44,15 @@ export interface PerformancePart {
     dynamics?: readonly (readonly [second: number, level: number])[];
 }
 export interface PerformanceTimeline {
-    beatsPerBar: number;
+    /** The beats in every bar, for a metered work; null for one with no fixed bar length, whose `barBeats` say. */
+    beatsPerBar: number | null;
+    /** Where each bar starts, in seconds from the work's start. */
     barStarts: readonly number[];
+    /**
+     * The beats in each bar, one to each of `barStarts`: an unmetered work's (plainchant's, a free recitative's), or a
+     * metered work's whose bars aren't all as long. Left out, every bar has `beatsPerBar`.
+     */
+    barBeats?: readonly number[];
     tempo: readonly (readonly [beat: number, second: number, secondsPerBeat: number])[];
 }
 export interface Performance {
@@ -66,7 +73,7 @@ export interface Performance {
 }
 /**
  * Reads a performance. Errors (it is not performed): not an object; a format it isn't; no length, or one past four
- * hours; no timeline to beat by; no parts; a part that is neither a singer's nor an instrument's, or has no id; a
+ * hours; no timeline to beat by (no tempo, or neither beats to a bar nor each bar's beats); no parts; a part that is neither a singer's nor an instrument's, or has no id; a
  * performer's id twice; a note out of order, with no length, or no pitch; a syllable with no words or out of time;
  * an instrument with syllables. Warnings (it is performed as read): the first format name; a field this version
  * doesn't know; dynamics outside 0 to 1 or out of order (that point dropped); a stress that isn't 0, 1 or 2 (none).

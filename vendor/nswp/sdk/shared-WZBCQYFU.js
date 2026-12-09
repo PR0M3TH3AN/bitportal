@@ -202,12 +202,14 @@ var SHEET_LOOK = {
 };
 var alpha = (a) => String(a).replace(/^0\./, ".");
 var lengths = (p) => p.map((n) => n ? `${n}px` : "0").join(" ");
+var FAINT_KEY = 0.45;
 
 export {
   ICONS,
   SHEET_LOOK,
   alpha,
   lengths,
+  FAINT_KEY,
   MARK,
   paintMark,
   markSvg

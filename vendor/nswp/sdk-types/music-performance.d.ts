@@ -12,7 +12,10 @@ export type Part = PerformancePart;
 export type Timeline = PerformanceTimeline;
 /** The index of the last item whose start is at or before `t` (items in order of start), or -1. */
 export declare function lastAtOrBefore<T>(items: readonly T[], start: (x: T) => number, t: number): number;
-/** Where the music is at `t`: the bar (from 1), the beat in it (from 1), and how far through that beat (0 to 1). */
+/**
+ * Where the music is at `t`: the bar (from 1), the beat in it (from 1), and how far through that beat (0 to 1). A bar
+ * has its own beats where the timeline gives each bar's (`barBeats`: an unmetered work's), else `beatsPerBar`.
+ */
 export declare function beatAt(tl: Timeline, t: number): {
     bar: number;
     beat: number;

@@ -41,9 +41,24 @@ export declare const BENCH_LONGEST = 12;
  * A bench with a slatted back, sat on facing +z in its own frame. Returns its footprint and its seat (solids.ts), where
  * the builder placed it: one place for every 0.6 m of its length (`SEAT_PLACE`), at its seat's height. `length` is
  * across, in metres (1.4 left out, which seats two; kept to 0.6 to 12): its slats, its glow and its legs follow it.
+ * `back: false` leaves the back off, as an organ's or a piano's bench is: its legs all stop under the seat.
  */
 export declare function addBench(b: MeshBuilder, soft: THREE.ColorRepresentation, options?: {
     length?: number;
+    back?: boolean;
+}): {
+    footprint: Footprint;
+    seat: Seat;
+};
+/** A tall stool's seat height by default: a double bass player's, perched to reach the strings standing up. */
+export declare const STOOL_HEIGHT = 0.72;
+/**
+ * A tall stool, sat on facing +z in its own frame, in the kit's furniture's style: a square seat with its line of light
+ * underneath, four legs and a ring to rest the feet on. `height` is its seat's top (0.72 m left out, kept to 0.45 to
+ * 0.9). Returns its footprint and its seat (solids.ts), one place, as a bench does.
+ */
+export declare function addStool(b: MeshBuilder, soft: THREE.ColorRepresentation, options?: {
+    height?: number;
 }): {
     footprint: Footprint;
     seat: Seat;

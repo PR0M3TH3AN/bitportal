@@ -1,4 +1,13 @@
 import { publishEvent, queryRelays, type DiscoveredRelays, type Filter, type NostrEvent, type QueryResult } from "@nswp/core";
+/**
+ * `queryRelays`, or a stand-in for it, as an option. Written as a method, so a stand-in made for one filter is taken
+ * as well: it is handed several only by a caller that asks with several (the item store, `ITEM_ASK_TOGETHER`).
+ */
+interface Querying {
+    query?(relays: string[], filter: Filter | Filter[], timeoutMs?: number, o?: {
+        onEvent?: (event: NostrEvent) => void;
+    }): Promise<QueryResult>;
+}
 /** Remember how these relays answered: what `queryRelays` or `publishEvent` said of each. */
 export declare function learnFrom(results: Record<string, string>, now?: number): void;
 /**
@@ -38,18 +47,16 @@ export declare function sendWell(event: NostrEvent, o: {
     own: string[];
     usual: string[];
     publish?: typeof publishEvent;
-    query?: typeof queryRelays;
     now?: () => number;
-}): Promise<SentWell>;
+} & Querying): Promise<SentWell>;
 /** Ask the relays that are working, and remember how each answered. */
-export declare function askWell(filter: Filter, o: {
+export declare function askWell(filter: Filter | Filter[], o: {
     own: string[];
     usual: string[];
-    query?: typeof queryRelays;
     timeoutMs?: number;
     now?: () => number;
     onEvent?: (event: NostrEvent) => void;
-}): Promise<QueryResult>;
+} & Querying): Promise<QueryResult>;
 /** What a look for a person's own note found: the notes, and whether there is none or it couldn't be looked for. */
 export interface AskedOwn {
     events: NostrEvent[];
@@ -122,11 +129,10 @@ export declare function foundRelays(o?: {
  * Ask relays, and where none of them answers, ask a few that monitors have found working. The same call as the
  * core's `queryRelays`: for anything that asks relays and would rather have an answer than none.
  */
-export declare function queryBacked(relays: string[], filter: Filter, timeoutMs?: number, o?: {
-    query?: typeof queryRelays;
+export declare function queryBacked(relays: string[], filter: Filter | Filter[], timeoutMs?: number, o?: {
     now?: () => number;
     onEvent?: (event: NostrEvent) => void;
-}): Promise<QueryResult>;
+} & Querying): Promise<QueryResult>;
 /**
  * Send something to relays, and where none of them takes it, to a few that monitors have found working. The same
  * call as the core's `publishEvent`.
@@ -143,3 +149,4 @@ export declare function publishBacked(relays: string[], event: NostrEvent, o?: {
 }>;
 /** For tests: forget everything. */
 export declare function forgetRelays(): void;
+export {};

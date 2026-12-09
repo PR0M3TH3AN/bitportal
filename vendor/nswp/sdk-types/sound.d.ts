@@ -165,6 +165,14 @@ export interface ForeignSound {
     /** What it is turned down by, so its loudest moment is no louder than a cue's. */
     gain: number;
 }
+/** The one limiter everything passes on its way out (dB, ratio, seconds): a trial reads a mix through the same. */
+export declare const KIT_LIMITER: {
+    readonly threshold: -14;
+    readonly knee: 10;
+    readonly ratio: 12;
+    readonly attack: 0.003;
+    readonly release: 0.25;
+};
 /** The longest such a sound may be, how loud its loudest moment may come out, and where it stops being heard. */
 export declare const FOREIGN_SOUND: {
     readonly seconds: 4;

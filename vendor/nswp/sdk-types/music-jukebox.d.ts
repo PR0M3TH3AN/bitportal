@@ -14,7 +14,8 @@
  * - **What travels** is the room's own channel, two words (protocol/06-rooms.md): `juke:here:` (each member's joining
  *   time and their ask, said to all when it changes and to each newcomer) and `juke:now:` (the host's: what plays,
  *   its start, and the next few, one message to all at each start and to each newcomer). Someone blocked is never
- *   heard, so neither are their asks.
+ *   heard, so neither are their asks. The host's next few are the asks, then what the music would choose if nobody
+ *   asks (`jukeboxChoices`), one plain list: a kit that knows only asks reads it as before.
  *
  *   const juke = new Jukebox(programme, { begin: (w, from) => choirs.get(w)!.start(ctx, dest, from), stop: (w) => choirs.get(w)!.stop() });
  *   juke.setChannel(roomJukeboxChannel(presence.session));   // again whenever the room changes; null out of one
@@ -34,7 +35,7 @@ export declare const JUKE: {
      * those already there to open (a second or two here). One opening later still is followed as soon as it does.
      */
     readonly settleMs: 3000;
-    /** How many of the queue the board shows; the menu lists them all. */
+    /** How many the board shows next: the queue's first, then the music's own choices. The menu lists the whole queue. */
     readonly shown: 3;
     /** The longest word the room carries. */
     readonly longest: 200;
@@ -82,6 +83,12 @@ export declare function jukeboxQueue(asks: Iterable<{
 }>, lastStart: ReadonlyMap<string, number>, works: readonly string[]): JukeQueued[];
 /** What the host begins next: the first asked for that is ready; else, of those ready, the one played longest ago. */
 export declare function jukeboxPick(queue: readonly JukeQueued[], ready: readonly string[], lastStart: ReadonlyMap<string, number>, works: readonly string[]): string | null;
+/**
+ * What the music would choose, one after another, if nobody asked: `jukeboxPick`'s rule run on. Every work but those
+ * in `leave` (asked for, or playing), those ready first, each by the one played longest ago (never played first, in
+ * the programme's order).
+ */
+export declare function jukeboxChoices(works: readonly string[], lastStart: ReadonlyMap<string, number>, leave: Iterable<string>, ready: readonly string[]): string[];
 /** The room as a jukebox needs it. `roomJukeboxChannel` makes one of the kit's `RoomSession`. */
 export interface JukeboxChannel {
     /** This visitor's key in the room. */
@@ -127,11 +134,15 @@ export interface JukeboxBoard {
         work: string;
         title: string;
     } | null;
-    /** The next few, as the board shows them. */
+    /**
+     * The next few, as the board shows them: the queue's first, then what the music chooses if nobody asks
+     * (`chosen: "music"`, nobody in `askedBy`).
+     */
     next: {
         work: string;
         title: string;
         askedBy: string[];
+        chosen?: "asked" | "music";
     }[];
     /** The whole queue, as the menu lists it. */
     queue: {
@@ -205,6 +216,10 @@ export declare class Jukebox {
     private hereWord;
     private nameOf;
     private queue;
+    /** What the music would choose next, by the rule, leaving out `leave`. */
+    private choices;
+    /** The host's next few, for its word: the queue, then the music's own choices after `work`. */
+    private nextWords;
     private electedHost;
     private leading;
     /** Who hosts now: a newly chosen host follows on; anyone else follows the host's last word. */
@@ -236,10 +251,64 @@ export declare function jukeboxMenu(juke: Jukebox, controls: JukeboxControls, o?
     section?: string;
 }): void;
 /**
- * The board by the stage: what plays and the next few, with who asked, drawn on a panel `width` metres wide that
- * redraws itself as they change. Where there is no page (a test), a blank panel.
+ * How big the board's smallest words are to be: as a menu row's words read on a desk's screen (13 px of its 720 px
+ * tall view, the kit's 70° view), seen from `readFrom` metres. A phone held upright shows them a little larger (its
+ * view is taller); held on its side, about half that (its view is 390 px tall): a world that wants them read there
+ * sets `readFrom` twice as far.
+ */
+export declare const BOARD_READS: {
+    readonly px: 13;
+    readonly tall: 720;
+    readonly fov: 70;
+};
+/** The height of the board's smallest words, in metres, to read from `readFrom` metres as a menu row does. */
+export declare function boardLetterHeight(readFrom: number): number;
+/** How tall words of `em` metres look, in pixels, from `distance` metres, on a view `tall` pixels high at `fov`°. */
+export declare function pixelsAt(em: number, distance: number, tall: number, fov?: 70): number;
+/** One line of the board as laid out: its words, their size and where it sits, both in the smallest words' height. */
+export interface BoardLine {
+    text: string;
+    size: number;
+    y: number;
+    kind: "heading" | "title" | "next" | "asked" | "quiet";
+    indent: number;
+}
+/**
+ * Words to lines no wider than `width` at `size`, at most `most` lines, broken only between words. Where they won't
+ * go, smaller, down to `least`; and only then, the last line ends at a word with "…": never a word cut.
+ */
+export declare function fitWords(text: string, width: number, measure: (t: string, size: number) => number, o: {
+    size: number;
+    least: number;
+    most: number;
+}): {
+    lines: string[];
+    size: number;
+};
+/**
+ * The board's lines: "Playing now" and its title (up to two lines, smaller before it is ever cut), "Next" and the next
+ * `next` (each up to two lines, with who asked, or that it is the music's own choice), and how many more asks. Sizes in
+ * the smallest words' height: nothing smaller than 1. `width` the board's, less its margins. Also how tall these lines
+ * are, margins and all (`height`), and the most it can ever need (`tallest`).
+ */
+export declare function boardLayout(board: JukeboxBoard, width: number, measure: (t: string, size: number) => number, next?: number): {
+    lines: BoardLine[];
+    height: number;
+    tallest: number;
+};
+/**
+ * The board by the stage: what plays and the next few, with who asked or that the music chose it, redrawn as they
+ * change. `readFrom`: how far off it is to be read from, in metres; its smallest words are then as a menu row's read on
+ * a desk (`BOARD_READS`), and it is as wide as 24 of them unless `width` says. Without it, `width` metres wide (2.4 if
+ * not said). Its size is `userData.size` (width, height, and the smallest words' height), all in metres: `height` is
+ * the most it can ever show, its plane that size and its middle the middle of that, never changed once made, so a
+ * world places its foot by it, once. It is drawn only as tall as what it shows now, from its foot up, and grows upward
+ * as lines come (`userData.shown`, its height now): above its last line nothing is drawn, and nothing is there to
+ * press. Where there is no page (a test), a blank panel of the most it can show.
  */
 export declare function jukeboxBoard(juke: Jukebox, o?: {
     width?: number;
+    readFrom?: number;
+    next?: number;
 }): THREE.Mesh;
 export {};

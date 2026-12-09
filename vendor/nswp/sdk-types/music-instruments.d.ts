@@ -5,8 +5,15 @@
  *
  * - **keys** (organ, piano): a console before the player; each hand over the keys by the notes sounding, the left on
  *   the lowest, the right on the highest, pressed as a note begins.
- * - any other: a music stand before the player, its hands held as a singer's, until its own model and motion come
- *   (strings' bows and fingers, a wind player's breath: the plan, section 10).
+ * - **held** (strings, winds): the instrument in its player's hands, as `held` says where it rests (under the chin, on
+ *   the floor between the knees, at the lips); a bowed string's left hand stopping each note on the string its pitch
+ *   picks, its bow drawn across that string, turned at each note; a wind's hands on its keys, a breath before each
+ *   phrase (`music-held.ts`). Its music stand before it.
+ * - any other: a music stand before the player, its hands held as a singer's.
+ *
+ * Each stand-in is built in the instrument's own frame (`held`): its origin where it rests on its player, +y along it,
+ * +z out of its front. The artist's model of an instrument, made in the same frame, replaces the stand-in by its name
+ * (`held-<id>`, its bow `bow-<id>`).
  */
 import * as THREE from "three";
 export interface InstrumentDecl {
@@ -21,7 +28,50 @@ export interface InstrumentDecl {
         y: number;
         z: number;
     };
+    /**
+     * What its player sits on, as an orchestra's do, each the kit's own piece (models.ts): a `"bench"` this long across,
+     * backless (an organ's); a `"chair"`, a kit bench one place wide with its back; a `"stool"` this tall (a double
+     * bass player's). Left out, its player stands.
+     */
+    seat?: {
+        kind: "bench";
+        length: number;
+    } | {
+        kind: "chair";
+    } | {
+        kind: "stool";
+        height: number;
+    };
+    /** How its player holds it, where it is held (strings, winds): `music-held.ts` places it and its player's hands. */
+    held?: HeldDecl;
 }
+/**
+ * An instrument held in its player's hands, in its own frame: its origin where it rests on its player (a violin's end
+ * under the chin, a cello's spike on the floor, an oboe's reed at the lips), +y along it to its far end, +z out of its
+ * front (its strings' side; a wind's keys).
+ */
+export interface HeldDecl {
+    /**
+     * Where it rests: `"chin"` on the left collarbone under the chin, its neck out to the left and forward (violin,
+     * viola); `"floor"` on its spike on the floor between the knees, leaning back to the left shoulder (cello, double
+     * bass); `"mouth"` its reed at the lips, pointing forward and down (oboe).
+     */
+    on: "chin" | "floor" | "mouth";
+    /** End to end, metres, its spike included. */
+    length: number;
+    /** A floor instrument's spike, metres: its body begins this far along. */
+    spike?: number;
+    /** A bowed string's open strings, MIDI, lowest first: a note is stopped on the highest at or below it. */
+    strings?: number[];
+    /** A bowed string's bow, metres. */
+    bow?: number;
+    /** A wind's lowest and highest notes, MIDI. */
+    range?: [number, number];
+}
+/** The top of a kit bench's seat, where a player's hips go (models.ts, `addBench`). */
+export declare const BENCH_TOP = 0.485;
+/** The top of its player's seat: where its hips go. Null where its player stands. */
+export declare const seatTop: (d: InstrumentDecl) => number | null;
 export declare const INSTRUMENTS: Record<string, InstrumentDecl>;
 export declare const instrumentFor: (sound: string) => InstrumentDecl;
 /**
@@ -29,5 +79,38 @@ export declare const instrumentFor: (sound: string) => InstrumentDecl;
  * the lowest key at its left, the highest at its right, as a keyboard is.
  */
 export declare function keyX(d: InstrumentDecl, key: number): number;
-/** The stand-in model, in the player's own frame (+z the way it faces): an organ console, or a music stand. */
-export declare function instrumentModel(d: InstrumentDecl): THREE.Group;
+/**
+ * What its player sits on, in the player's own frame (+z the way it faces): a kit bench, solid and in the kit's own
+ * style, drawn in `material` (a world's own alloy, so it matches its other benches), or null where its player stands.
+ */
+export declare function instrumentSeat(d: InstrumentDecl, material: THREE.Material): THREE.Mesh | null;
+/**
+ * The stand-in model, in the player's own frame (+z the way it faces): an organ console, or a music stand. `front`:
+ * which way an organ's pipes face, turned from the player's +z (radians about y): a console turned across a stage keeps
+ * its pipes' front to the audience (`-facing`), never seen edge-on. Left out, the way its player faces.
+ */
+export declare function instrumentModel(d: InstrumentDecl, o?: {
+    front?: number;
+}): THREE.Group;
+/** Where along a bowed string's length (its body's, from where its spike ends) each of its parts is, as a share. */
+export declare const BOWED: {
+    readonly bridge: 0.27;
+    readonly nut: 0.8;
+    readonly tail: 0.08;
+    readonly lowerBout: 0.17;
+    readonly upperBout: 0.43;
+    readonly board: 0.45;
+};
+/** The top of a bowed string's body (+z), where its bridge stands, in its own frame. */
+export declare const bowedTop: (h: HeldDecl) => number;
+/** How far over its top its strings run. */
+export declare const stringsOver: (h: HeldDecl) => number;
+/** Where string `k` of a bowed string's crosses its bridge, across (x), in its own frame: the lowest on its -x side. */
+export declare const stringX: (h: HeldDecl, k: number) => number;
+/**
+ * The stand-in of an instrument held in its player's hands, in its own frame (`HeldDecl`), named `held-<id>`: a bowed
+ * string's body, spike, fingerboard, scroll, bridge and strings, or a wind's reed, bore and bell. Null for any other.
+ */
+export declare function heldModel(d: InstrumentDecl): THREE.Group | null;
+/** A bowed string's bow, in its own frame: its origin at the frog where the hand holds it, +y along its stick to the tip, its hair on its -z side. */
+export declare function bowModel(d: InstrumentDecl): THREE.Group | null;
