@@ -40,7 +40,8 @@ import { ARRIVED_JOINED, ARRIVED_MOVING, ARRIVED_SETTINGS, carriedOn, micMayTrav
 import { roomRecordHeld } from "../shared/room-record.js";
 import { enterShell, goFrom, helloShell, inShell, linksLeaveWhole, markShown, refusesFrame } from "../shared/shell.js";
 import { inBitBrowser } from "../shared/shell-way.js";
-import { moveOnCarried } from "../shared/carry-session.js";
+import { moveOnCarried, releaseHeld, takeGranted } from "../shared/carry-session.js";
+import { shellNavigate, throughShell } from "./through.js";
 import { controls } from "./menu.js";
 import { kitNote } from "../shared/kit.js";
 import { blocksToAsk, loadBlockedEverywhere, loadPendingBlocks, storeBlockedEverywhere, storePendingBlocks, withBlockedEverywhere } from "../shared/blocked.js";
@@ -57,6 +58,9 @@ import {
   aboutWords,
   hostOf,
   DEAD_END_WORDS,
+  doorIsClean,
+  pinPublisher,
+  starterCatalog,
   GO_AS_NOTES,
   goingWords,
   isReferenceWorld,
@@ -243,6 +247,38 @@ async function render(): Promise<void> {
   $("checking").append(" ", stop);
   const started = performance.now();
   const assessing = assessDoor(req);
+  // In a browser that takes doors itself, come from a headset: a clean door is handed to it to go through, with no
+  // chamber here (go/through.ts). Anything off, or no session to carry, and the chamber below asks as ever.
+  const navigate = req.immersive && !inShell() ? shellNavigate() : null;
+  if (navigate) {
+    const known = req.naddr ? starterCatalog()?.entries.find((e) => e.event.pubkey === req.naddr!.pubkey && e.world.d === req.naddr!.identifier)?.world.title : undefined;
+    $("checking").firstChild!.textContent = `Finding ${known ?? "where this door leads"}…`;
+    const through = await throughShell({
+      req,
+      assessing,
+      navigate,
+      clean: (a) => doorIsClean(a, { allowAdult: INSTANCE.allowAdult }),
+      take: () => takeGranted(),
+      carry: (a) => carryOf(req, a, { stay: true, mic: micMayTravel(), micRecorded: roomRecordHeld(), pressed: pressedWith }),
+      went: (a) => {
+        pinPublisher(a);
+        try {
+          sessionStorage.setItem(LAST_WORLD, new URL(a.origin).host);
+        } catch {
+          /* the next report says "where you came from" */
+        }
+      },
+      held: () => held,
+    });
+    if (through === "gone") return;
+    if (through === "stayed") {
+      // The browser asked them and they stayed, or it wouldn't open the door: back where they were.
+      await releaseHeld();
+      history.back();
+      return;
+    }
+    $("checking").firstChild!.textContent = "Checking where this door leads.";
+  }
   // Arrived at from a headset: the same chamber and card as the room's doors, in the headset (go/vr.ts, loaded only
   // for them). Gone, or gone back, there is nothing for this page to do. Otherwise it goes on as a page: asked, not
   // gone straight through, where they stopped in the headset or the card couldn't carry the door.

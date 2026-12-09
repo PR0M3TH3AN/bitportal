@@ -39,18 +39,39 @@ let holding: XRSession | null = null;
 export async function moveOnCarried(href: string, carry: boolean, o: { wait?: number; xr?: XRSystem | undefined; go?: (href: string) => void } = {}): Promise<void> {
   const go = o.go ?? ((h: string) => location.replace(h));
   const xr = o.xr ?? (typeof navigator !== "undefined" ? navigator.xr : undefined);
-  if (carry && xr) {
-    const now = granted || (await new Promise<boolean>((resolve) => {
-      const done = () => resolve(true);
-      waiting.add(done);
-      setTimeout(() => {
-        waiting.delete(done);
-        resolve(granted);
-      }, o.wait ?? GRANT_WAIT_MS);
-    }));
-    if (now) holding = await xr.requestSession("immersive-vr", { optionalFeatures: ["local-floor"] }).catch(() => null);
-  }
+  if (carry && xr) await takeGranted({ ...(o.wait !== undefined ? { wait: o.wait } : {}), xr });
   go(href);
+}
+
+/**
+ * The session the browser grants with no press, taken and held: where it is granted within `wait`. Null where none
+ * is, or it couldn't be started. Held until the page goes, so that what it moves to is carried in the headset.
+ */
+export async function takeGranted(o: { wait?: number; xr?: XRSystem | undefined } = {}): Promise<XRSession | null> {
+  const xr = o.xr ?? (typeof navigator !== "undefined" ? navigator.xr : undefined);
+  if (!xr) return null;
+  if (holding) return holding;
+  const now = granted || (await new Promise<boolean>((resolve) => {
+    const done = () => resolve(true);
+    waiting.add(done);
+    setTimeout(() => {
+      waiting.delete(done);
+      resolve(granted);
+    }, o.wait ?? GRANT_WAIT_MS);
+  }));
+  if (now) holding = await xr.requestSession("immersive-vr", { optionalFeatures: ["local-floor"] }).catch(() => null);
+  return holding;
+}
+
+/** Let go of a session taken here, where the page stays after all. */
+export async function releaseHeld(): Promise<void> {
+  const s = holding;
+  holding = null;
+  try {
+    await s?.end();
+  } catch {
+    /* already ended */
+  }
 }
 
 /** For tests: say the grant came. */
