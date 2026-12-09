@@ -22,8 +22,7 @@ waits for. A finished item becomes `- [x]` in the pull request that finishes it.
   builder's, and the offers and walls are the kit's too.
 - [ ] **The Airlock in VR** (`docs/plans/airlock-in-vr.md`, approved 2026-12-09). There are four steps:
   1. `src/shared/airlock-core.ts` and its tests. These wait on nobody.
-  2. The room's VR path. It waits for the kit's chamber card and BitBrowser's word on `nswp.navigate` from a presenting
-     page.
+  2. The room's VR path: the top page moved while the session is held. It waits for the kit's chamber card.
   3. "More about this place" and Change, drawn in the chamber.
   4. `/go/` drawn in VR, for a world's own doors.
 
