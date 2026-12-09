@@ -1,0 +1,165 @@
+/**
+ * The visitor's own computers, a page of their own (NSWP docs/backlog/your-computers-in-every-world.md): a terminal on
+ * each, in a panel, at a desk and in a headset. The same rows and the same code as the room's (walk/computers.ts),
+ * here with a tab of their own, "Your computers".
+ *
+ * A page of its own so it can be opened over any world by the visitor's own client, never by the world:
+ * BitBrowser opens it in a tab of its own, which no world can reach (BitBrowser docs/your-computers.md). The signer
+ * is BitLogin's quiet one and the list is this site's, as in the room. Nothing here is told to any world.
+ *
+ * The scene is the least there can be for a panel to hang in: a dark room, the visitor's eyes, their hands in a
+ * headset. At a desk a press on a panel is a ray from the mouse; in a headset, from a hand.
+ */
+import * as THREE from "three";
+import { addViewControls, createConsole, createPanels } from "nswp-sdk/three";
+import { createControls } from "nswp-sdk/ui";
+import { mountMenu, portHere } from "nswp-sdk/menu";
+import { addComputers } from "../walk/computers.js";
+import { loadSettings } from "../shared/settings.js";
+import { signIn } from "../shared/session.js";
+
+const ACCENT = 0x3df2a0;
+const INK = "#f2f3f6";
+const SECTION = "computers";
+
+interface ComputersTestHooks {
+  state: { xr: string; ready: boolean };
+  computers?: ReturnType<typeof addComputers>;
+  panels?: unknown;
+  console?: unknown;
+  device?: unknown;
+  view?: { rig: unknown; camera: unknown };
+}
+const hooks: ComputersTestHooks = { state: { xr: "idle", ready: false } };
+(window as unknown as { __bitportalTest?: ComputersTestHooks }).__bitportalTest = hooks;
+
+async function start(): Promise<void> {
+  if (new URLSearchParams(location.search).get("xr") === "emulate") {
+    // Test aid for people without a headset: pretend to be a Meta Quest 3, as the room does.
+    const { XRDevice, metaQuest3 } = await import("iwer");
+    const device = new XRDevice(metaQuest3, { stereoEnabled: false });
+    device.installRuntime({ forceInstall: true });
+    hooks.device = device;
+  }
+  const settings = loadSettings();
+  const controls = createControls({ title: "Your computers", address: location.host, theme: { accent: `#${ACCENT.toString(16).padStart(6, "0")}` } });
+  mountMenu(portHere(controls));
+
+  // ------------------------------------------------------------- the scene
+  const stage = document.getElementById("stage")!;
+  const renderer = new THREE.WebGLRenderer({ antialias: true });
+  renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+  renderer.xr.enabled = true;
+  stage.append(renderer.domElement);
+  const scene = new THREE.Scene();
+  scene.background = new THREE.Color(0x07080b);
+  scene.add(new THREE.HemisphereLight(0xffffff, 0x223344, 1.2));
+  const floor = new THREE.Mesh(new THREE.CircleGeometry(6, 48), new THREE.MeshStandardMaterial({ color: 0x0d1016, roughness: 1 }));
+  floor.rotation.x = -Math.PI / 2;
+  scene.add(floor);
+  const camera = new THREE.PerspectiveCamera(60, 1, 0.05, 100);
+  camera.position.set(0, 1.6, 0);
+  const rig = new THREE.Group();
+  rig.add(camera);
+  scene.add(rig);
+  hooks.view = { rig, camera };
+  const fit = () => {
+    renderer.setSize(innerWidth, innerHeight);
+    camera.aspect = innerWidth / Math.max(1, innerHeight);
+    camera.updateProjectionMatrix();
+  };
+  fit();
+  addEventListener("resize", fit);
+
+  // Not kept: a terminal hangs where it is opened, and comes back after a refresh by the computers' own record.
+  const panels = createPanels({ scene, camera, accent: ACCENT, textColor: INK, session: () => renderer.xr.getSession() });
+  hooks.panels = panels;
+  const xrConsole = createConsole(controls, { renderer, rig });
+  scene.add(xrConsole.group);
+  hooks.console = xrConsole;
+
+  const computers = addComputers({
+    controls,
+    section: SECTION,
+    panels: () => panels,
+    presenting: () => renderer.xr.isPresenting,
+    relays: () => settings.relays,
+    accent: ACCENT,
+    // Signed in, the page is read again: who they are decides which computers are theirs.
+    signIn: () => void signIn().then((ok) => (ok ? location.reload() : controls.say("You weren't signed in. Press Sign in to try again."))),
+  });
+  hooks.computers = computers;
+  // A link its Bridge printed: offered to add, never added by the link alone.
+  if (location.hash) computers.fromAddress(location.hash);
+
+  // ------------------------------------------------------------- presses: a mouse at a desk, a hand in a headset
+  const raycaster = new THREE.Raycaster();
+  const pointer = new THREE.Vector2();
+  const pick = (): { on: "console" | "panel"; hit: string } | null => {
+    const c = renderer.xr.isPresenting ? xrConsole.pick(raycaster) : null;
+    if (c) return { on: "console", hit: c };
+    const p = panels.pick(raycaster);
+    return p ? { on: "panel", hit: p } : null;
+  };
+  const press = (h: ReturnType<typeof pick>) => {
+    if (!h) return;
+    if (h.on === "console") xrConsole.press(h.hit);
+    else panels.press(h.hit);
+  };
+  const fromMouse = (e: PointerEvent) => {
+    const r = renderer.domElement.getBoundingClientRect();
+    pointer.set(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1);
+    raycaster.setFromCamera(pointer, camera);
+  };
+  let aimedByMouse: string | null = null;
+  renderer.domElement.addEventListener("pointermove", (e) => {
+    fromMouse(e);
+    const h = pick();
+    aimedByMouse = h?.on === "panel" ? h.hit : null;
+  });
+  renderer.domElement.addEventListener("pointerdown", (e) => {
+    fromMouse(e);
+    press(pick());
+  });
+  const hands = [0, 1].map((i) => {
+    const hand = renderer.xr.getController(i);
+    const ray = new THREE.Line(new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(0, 0, 0), new THREE.Vector3(0, 0, -1)]), new THREE.LineBasicMaterial({ color: ACCENT, transparent: true, opacity: 0.7 }));
+    ray.scale.z = 4;
+    hand.add(ray);
+    rig.add(hand);
+    hand.addEventListener("select", () => {
+      raycaster.setFromXRController(hand);
+      press(pick());
+    });
+    return hand;
+  });
+
+  const started = performance.now();
+  let lastT = 0;
+  renderer.setAnimationLoop(() => {
+    const t = (performance.now() - started) / 1000;
+    const dt = Math.min(t - lastT, 0.1);
+    lastT = t;
+    const presenting = renderer.xr.isPresenting;
+    let aimedPanel: string | null = presenting ? null : aimedByMouse;
+    let aimedConsole: string | null = null;
+    if (presenting)
+      for (const hand of hands) {
+        raycaster.setFromXRController(hand);
+        const h = pick();
+        if (h?.on === "console" && !aimedConsole) aimedConsole = h.hit;
+        if (h?.on === "panel" && !aimedPanel) aimedPanel = h.hit;
+      }
+    xrConsole.aim(aimedConsole);
+    panels.aim(aimedPanel);
+    xrConsole.update(dt, camera, presenting);
+    panels.update(t, dt);
+    renderer.render(scene, camera);
+  });
+
+  // ------------------------------------------------------------- the headset: granted with no press, or offered
+  void addViewControls(controls, { renderer, rig, camera, arrived: { title: "Your computers" }, onState: (s) => (hooks.state.xr = s) });
+  hooks.state.ready = true;
+}
+
+void start();

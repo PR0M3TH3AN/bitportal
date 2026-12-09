@@ -42,6 +42,11 @@ export interface ComputersOptions {
   guest?(): boolean;
   /** Open BitLogin's "Secure this account" for the guest, from a press, as the menu's own row under You does. */
   secure?(): void;
+  /**
+   * Which tab of the menu the rows go under. The room's are under Panels, where a terminal opens (it has many tabs);
+   * the page of their own, `/computers/`, has a tab of its own, "Your computers", made here.
+   */
+  section?: string;
 }
 
 export interface Computers {
@@ -102,6 +107,8 @@ const el = <K extends keyof HTMLElementTagNameMap>(tag: K, props: Partial<HTMLEl
 
 export function addComputers(o: ComputersOptions): Computers {
   const { controls } = o;
+  const section = o.section ?? "panels";
+  if (section !== "panels") controls.addSection({ id: section, label: "Your computers", icon: "panel", note: () => "A terminal on a computer of your own, in a panel here. It asks at the computer before each one opens." });
   const dialog = document.getElementById("pair") as HTMLDialogElement;
   const open: { pubkey: string; term: TerminalPanel }[] = [];
   let test: { pubkey: string; signer: Signer } | null = null;
@@ -392,10 +399,10 @@ export function addComputers(o: ComputersOptions): Computers {
     shown = [...mine.flatMap((c) => [`terminal-${c.pubkey.slice(0, 12)}`, `forget-${c.pubkey.slice(0, 12)}`]), ...worlds.flatMap((w) => [`bring-${slug(w.origin)}`, `unname-${slug(w.origin)}`]), "world-name"];
     controls.add(
       ...worlds.flatMap((w) => [
-        { id: `bring-${slug(w.origin)}`, section: "panels", icon: "door" as const, label: `Go to ${w.name}, with your terminals`, short: "Build", act: () => void bringTo(w.origin) },
+        { id: `bring-${slug(w.origin)}`, section, icon: "door" as const, label: `Go to ${w.name}, with your terminals`, short: "Build", act: () => void bringTo(w.origin) },
         {
           id: `unname-${slug(w.origin)}`,
-          section: "panels",
+          section,
           icon: "exit" as const,
           label: `${w.name} is no longer one of yours`,
           short: "Forget",
@@ -408,15 +415,15 @@ export function addComputers(o: ComputersOptions): Computers {
         },
       ]),
       // Named where the whole warning can be read, and where its address can be typed.
-      ...(mine.length ? [{ id: "world-name", section: "panels", icon: "door" as const, label: "A world you are building", short: "World", hidden: o.presenting, act: () => void identify().then(nameWorld) }] : []),
+      ...(mine.length ? [{ id: "world-name", section, icon: "door" as const, label: "A world you are building", short: "World", hidden: o.presenting, act: () => void identify().then(nameWorld) }] : []),
     );
     controls.add(
       ...mine.flatMap((c) => [
-        { id: `terminal-${c.pubkey.slice(0, 12)}`, section: "panels", icon: "panel" as const, label: `A terminal on ${c.name}`, short: "Terminal", act: () => void openTerminal(c) }, // each press opens another, up to a few
+        { id: `terminal-${c.pubkey.slice(0, 12)}`, section, icon: "panel" as const, label: `A terminal on ${c.name}`, short: "Terminal", act: () => void openTerminal(c) }, // each press opens another, up to a few
         // Forgetting is done where the whole of what is forgotten can be read.
         {
           id: `forget-${c.pubkey.slice(0, 12)}`,
-          section: "panels",
+          section,
           icon: "exit" as const,
           label: `Forget ${c.name}`,
           short: "Forget",
@@ -431,7 +438,7 @@ export function addComputers(o: ComputersOptions): Computers {
       ]),
     );
   };
-  controls.add({ id: "computer-how", section: "panels", icon: "help", label: "Add a computer", short: "Add", hidden: o.presenting, act: () => void identify().then(explain) });
+  controls.add({ id: "computer-how", section, icon: "help", label: "Add a computer", short: "Add", hidden: o.presenting, act: () => void identify().then(explain) });
   void identify()
     .then(refresh)
     .then(() => (wasRefreshed() ? restore() : undefined));
