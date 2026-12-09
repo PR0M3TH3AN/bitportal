@@ -1,0 +1,71 @@
+# BitPortal: to do
+
+Everything BitPortal holds that isn't done, so nothing gets lost (the owner, 2026-12-08: "I just want a better way to
+keep track of everything so our ideas don't get lost or forgotten"). The owner's own asks live in NSWP's
+`docs/backlog`; this is BitPortal's side of them and what it holds besides. One item per line. A held item says what it
+waits for. A finished item becomes `- [x]` in the pull request that finishes it.
+
+## To do
+
+- [ ] **The chunk-name error names its pattern.** `HASHED` in `scripts/build.mjs` takes only `[A-Za-z0-9_]` before a
+  chunk's hash, so an entry named with a hyphen stops the build. That fails safe, but the message should say the pattern
+  it expected (the orchestrator, 2026-12-08, merging 413: "if you touch it again").
+- [ ] **BitPortal's own sounds fetched after ready.** 40 `.ogg` files (1.7 MB) are fetched before any press. The kit's
+  own move to idle fetching after ready comes by vendoring (the performance builder's change). Any sound of BitPortal's
+  own follows the same rule. Before-and-after numbers from the performance measure, same machine (2026-12-08).
+- [ ] **Fewer draw calls: repeated pieces instanced.** 119 draw calls for 4.8k triangles at a desk, 270 in a headset
+  (the performance measure, 2026-12-08). BitPortal's own repeated pieces (the room's frames, plates and buttons;
+  Cyberspace's own parts) drawn as instances. The kit's door hall is the performance builder's.
+
+## On hold: the move to bitportal.network
+
+- [ ] **On hold: the switch (PR 408).** `https://bitportal.network` the default, the carry on. Waits for switch day,
+  the orchestrator's (docs/plans/move-to-bitportal-network.md, step 3). Don't push to 408 until it is sent back.
+- [ ] **On hold: the bundled list refreshed from the re-signed announcements.** Its own PR from main, for switch day.
+  Waits for the NSWP commit that holds the announcements re-signed by the owner's key (step 4).
+- [ ] **On hold: the Foundry in `CHAIN_WORLDS`.** One line in `src/shared/moved.ts`, and `trials/carry.mjs` with it.
+  Waits for its Godot build's carry to be checked.
+- [ ] **On hold: the docs say the new address.** README, AGENTS.md and the plans (step 5). Waits for the switch.
+- [ ] **On hold: the old names retired.** "The old names may be retired later; bitportal.network is the one main
+  address." Waits for the owner's word.
+
+## On hold: waiting for the kit
+
+- [ ] **On hold: the kit vendored with the Home-box-stays-put trial.** BitPortal's trial that Home's box at first sight
+  is where it is 3 s later. Waits for the kit release that carries NSWP 1311.
+- [ ] **On hold: `DOOR_LOOK` read from the kit.** `src/walk/door-look.ts` holds BitPortal's own until the kit has one
+  (the builder's: halls, worlds' own doors, the engine script, Godot). Then the room and Cyberspace read the kit's, and
+  the small drawing (`drawnSmall`) goes if the kit draws it.
+- [ ] **On hold: the door title, the logo and the details panel.** NSWP `docs/plans/door-title-and-world-details.md`
+  §2 and §3. After the release, mostly from the kit. Not to be started before the orchestrator says.
+- [ ] **On hold: on a phone, the nearest door with no soft picture can get none.** The hall keeps full pictures held for
+  doors a little further off before it fills the nearest (four at most on a phone), so a door right in front can stay
+  bare water. `trials/every-door-alike.mjs` says it apart as "known (kit)". Sent to the NSWP builder with the door-title
+  work; when the kit is fixed, that line in the trial goes and the check counts.
+- [ ] **On hold: a blocked door taken away where it stands, by the kit.** The Feed takes one door away without laying
+  the hall out again; the kit's `hall.withdraw(door)` would do it in the hall itself. Noted for the builder after the
+  release; BitPortal uses it once vendored.
+- [ ] **On hold: the relays' wait runs from the last event.** The kit's `queryRelays` times its wait from the call, so a
+  relay whose socket opens late gets little time. The builder's, after the release: the window from the last event,
+  with a hard cap. Comes by vendoring; then `trials/feed-stays.mjs`'s late answers can be held longer.
+- [ ] **On hold: "left for Cyberspace", and a way to follow.** docs/plans/cyberspace-company.md step 1. Waits for a word
+  the kit's room doesn't say yet.
+- [ ] **On hold: people in Cyberspace drawn by their place.** `src/shared/cyberspace-place.ts` is written and sends
+  nothing. Sending it through the room and drawing people by it waits for arriving in the room and the kit's crowd mode
+  (docs/plans/cyberspace-company.md steps 2 and 3).
+- [ ] **On hold: "Your look" over another world in a headset.** Over a world, "Change how you look" leads to the room.
+  Waits for the kit to send the preview up as a card's picture (NSWP backlog `your-look-over-a-world-in-a-headset`).
+
+## On hold: the owner's to decide
+
+- [ ] **On hold: an index of our own.** docs/backlog/an-index-of-our-own.md. Search stays on the device and pages
+  further back. Waits for the count to make it worth asking (about 2,000 announcements), then the owner's decision.
+- [ ] **On hold: search relays (NIP-50).** Parked: on 2026-12-04 the search relays (search.nos.today,
+  relay.noswhere.com) held none of our kind, and what is typed never goes to one. Waits for the same decision as above.
+- [ ] **On hold: the personal space rethought.** The Room as home is "the for now" (docs/plans/the-room-is-home.md;
+  NSWP `docs/backlog/the-room-is-home.md`, "Later"). Waits for the owner.
+
+## On hold: housekeeping
+
+- [ ] **On hold: the `bitportal-room-5a470e9` checkout.** Left untouched in `~/Documents/GitHub` until the orchestrator
+  says what becomes of it.
