@@ -61,6 +61,8 @@ const built = await build({
     "account/main": join(root, "src/account/main.ts"),
     "publish/main": join(root, "src/publish/main.ts"),
     "shell/main": join(root, "src/shell/main.ts"),
+    // The visitor's own computers, a page of their own (src/computers/main.ts).
+    "computers/main": join(root, "src/computers/main.ts"),
     // The move's hand-over, at both addresses (src/carry/main.ts).
     "carry/main": join(root, "src/carry/main.ts"),
     // The visitor's menu, for the page that keeps the screen (src/shell/menu.ts): a file of its own, which that page
@@ -139,6 +141,8 @@ cpSync(join(root, "vendor/nswp/docent"), join(out, "docent/kit"), { recursive: t
 // The front page is the way in, and only that (landing-01, the owner's "keeping users on the landing is not
 // necessary"). The lobby has a page of its own: every door as a list, search, lists, Settings, announcing a world.
 cpSync(join(root, "src/landing/index.html"), join(out, "index.html"));
+mkdirSync(join(out, "computers"), { recursive: true });
+cpSync(join(root, "src/computers/index.html"), join(out, "computers/index.html"));
 mkdirSync(join(out, "carry"), { recursive: true });
 cpSync(join(root, "src/carry/index.html"), join(out, "carry/index.html"));
 mkdirSync(join(out, "doors"), { recursive: true });
