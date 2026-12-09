@@ -7,15 +7,19 @@ waits for. A finished item becomes `- [x]` in the pull request that finishes it.
 
 ## To do
 
-- [ ] **The chunk-name error names its pattern.** `HASHED` in `scripts/build.mjs` takes only `[A-Za-z0-9_]` before a
+- [x] **The chunk-name error names its pattern.** `HASHED` in `scripts/build.mjs` takes only `[A-Za-z0-9_]` before a
   chunk's hash, so an entry named with a hyphen stops the build. That fails safe, but the message should say the pattern
-  it expected (the orchestrator, 2026-12-08, merging 413: "if you touch it again").
+  it expected (the orchestrator, 2026-12-08, merging 413: "if you touch it again"). Done: `HASHED_WORDS` in
+  `scripts/kept-for-good.mjs`.
 - [ ] **BitPortal's own sounds fetched after ready.** 40 `.ogg` files (1.7 MB) are fetched before any press. The kit's
   own move to idle fetching after ready comes by vendoring (the performance builder's change). Any sound of BitPortal's
   own follows the same rule. Before-and-after numbers from the performance measure, same machine (2026-12-08).
-- [ ] **Fewer draw calls: repeated pieces instanced.** 119 draw calls for 4.8k triangles at a desk, 270 in a headset
-  (the performance measure, 2026-12-08). BitPortal's own repeated pieces (the room's frames, plates and buttons;
-  Cyberspace's own parts) drawn as instances. The kit's door hall is the performance builder's.
+- [ ] **On hold: fewer draw calls, repeated pieces instanced, in the kit.** 119 draw calls for 4.8k triangles at a desk,
+  270 in a headset (the performance measure, 2026-12-08). Counted in Cyberspace's Feed on a phone (2026-12-09, 73
+  calls): every repeated piece is the kit's. The hall's doors are 60 meshes; each door's offer tiles are 8 × 15 meshes,
+  one geometry and a material each. The portal gates are 30 meshes, and the glowing walls are 17 meshes on one geometry.
+  BitPortal's own (the lectern, the titles, the pool) is 14 meshes. Waits for the kit: the door hall is the performance
+  builder's, and the offers and walls are the kit's too.
 
 ## On hold: the move to bitportal.network
 
@@ -67,5 +71,6 @@ waits for. A finished item becomes `- [x]` in the pull request that finishes it.
 
 ## On hold: housekeeping
 
-- [ ] **On hold: the `bitportal-room-5a470e9` checkout.** Left untouched in `~/Documents/GitHub` until the orchestrator
-  says what becomes of it.
+- [x] **The `bitportal-room-5a470e9` checkout.** Moved to the trash on 2026-12-09, at the orchestrator's word, once
+  BitLogin's test 3 ran from a clone of main. It was not a git repository: two builds of 5a470e9, a README and an
+  old `room-checks.mjs`, with no file open.
