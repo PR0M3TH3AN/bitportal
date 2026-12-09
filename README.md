@@ -257,6 +257,26 @@ headset (the owner: "moving between worlds still forces flat screen mode"), so
 there the room and the Airlock stay pages of their own (`inBitBrowser()` in
 `src/shared/shell-way.ts`). `?plain=0` still opens the shell there, to try it.
 
+### On a home screen
+
+BitPortal can be added to a phone's home screen, or installed from a desktop
+browser, as an app (`public/manifest.webmanifest`, named by every page). It
+opens at the front page, full screen (standalone where a browser has no full
+screen), with nothing of the browser over the world: one place to come back
+to. Everything stays inside it: a door to a world opens in the page that keeps
+the screen, sign-in is the sign-in address's panel over the page, and Home and
+Enter VR work as in a tab. In a headset, sign-in is BitLogin's own window (a
+panel drawn over the page would first have to load), which an installed app
+may show as a window of its own: not tried here. The manifest is asked for each time, like every page, so a change
+reaches an installed copy. `trials/installed.mjs` checks that Chrome reads it
+and finds nothing that stops an install, then goes from the front page into
+Cyberspace, Home, the sign-in panel, a door to a world and back, and Enter VR,
+with no window opened and the tab never leaving the portal:
+
+```bash
+npm run build && npm run trial -- trials/installed.mjs
+```
+
 ## Whether a world suits your device
 
 A world's maker says what it is for. BitPortal also tries each world on its

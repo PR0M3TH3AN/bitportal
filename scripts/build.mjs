@@ -304,6 +304,9 @@ writeFileSync(
         { source: "/previews/(.*)", headers: [{ key: "Cache-Control", value: "public, max-age=31536000, immutable" }] },
         // How to make a world, as plain text for an agent (landing-02): read as text by anything that fetches it.
         { source: "/start.md", headers: [{ key: "Content-Type", value: "text/markdown; charset=utf-8" }] },
+        // The web app manifest (BitPortal can be added to a home screen, opening full screen): its own type. Its cache is
+        // the rule for everything else here, asked for each time, so a change reaches an installed copy.
+        { source: "/manifest.webmanifest", headers: [{ key: "Content-Type", value: "application/manifest+json" }] },
       ],
     },
     null,
