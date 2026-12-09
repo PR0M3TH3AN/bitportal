@@ -41,19 +41,49 @@ const until = async (page, ask, ms = 15000) => {
   }
 };
 
-/** Wait for the room to be drawn and its menu made; start keeping what it says (its toasts). */
+/**
+ * What each page's room has said, kept here (in node), not in the room's window: the room's frame can be loaded again
+ * (after Enter VR and a phone's sign-in, for one), and a fresh window has nothing set. Every frame of the page that is
+ * the room, now or later, passes its words up through one binding of the page.
+ */
+const saidOf = new WeakMap();
+/** In every frame of the page, from its start: once the room's hooks are there, pass on what it says. */
+const listenInEachRoom = () => {
+  if (!location.pathname.startsWith("/walk/")) return;
+  const hook = () => {
+    const controls = window.__bitportalTest?.controls;
+    if (!controls || window.__roomSaidHooked) return !!window.__roomSaidHooked;
+    window.__roomSaidHooked = true;
+    controls.onSay((t) => void window.__roomSays?.(t));
+    return true;
+  };
+  if (hook()) return;
+  const every = setInterval(() => hook() && clearInterval(every), 50);
+};
+
+/** Wait for the room to be drawn and its menu made; keep what it says (its toasts), whichever frame is the room. */
 export async function roomReady(page, ms = 60000) {
+  if (!saidOf.has(page)) {
+    const said = [];
+    saidOf.set(page, said);
+    await page.exposeBinding("__roomSays", (_from, t) => void said.push(String(t)));
+    await page.addInitScript(listenInEachRoom);
+  }
   const ok = await until(page, () => room(page).evaluate(() => window.__bitportalTest?.state?.ready === true && !!window.__bitportalTest.controls), ms);
   if (!ok) throw new Error("the room never said it was ready");
-  await room(page).evaluate(() => {
-    if (window.__roomSaid) return;
-    window.__roomSaid = [];
-    window.__bitportalTest.controls.onSay((t) => window.__roomSaid.push(t));
-  });
+  // The room there now was loaded before the script above was given to the page: hooked here (once in a window).
+  await room(page).evaluate(listenInEachRoom);
 }
 
-/** Everything the room has said since `roomReady` (the room's own words: "Your phone signed you in. …" and so on). */
-export const roomSaid = (page) => room(page).evaluate(() => window.__roomSaid.slice());
+/**
+ * Everything the room has said since the first `roomReady` (the room's own words: "Your phone signed you in. …" and so
+ * on), in whichever of its frames: a room loaded again goes on adding to it.
+ */
+export async function roomSaid(page) {
+  const said = saidOf.get(page);
+  if (!said) throw new Error("roomSaid before roomReady");
+  return said.slice();
+}
 
 /**
  * The room's menu as the visitor sees it. `wallet`, `files`, `asks`: the VR way's tabs (shown only where the kit's

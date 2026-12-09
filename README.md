@@ -382,11 +382,18 @@ your own with `signer` in `src/shared/instance.ts` set to
 `https://signin.localhost/`, and never deploy it. Then, in BitLogin:
 
 ```bash
-BITPORTAL_ROOM_DIST=<that clone>/dist BITPORTAL_ROOM_CHECKS=<this checkout>/trials/room-checks.mjs BITPORTAL_ROOM_REPORT=<file.json> npx vitest run packages/widget/src/e2e/passkey.e2e.test.ts -t "BitPortal's real room"
+BITPORTAL_ROOM_CHROME=1 BITPORTAL_ROOM_DIST=<that clone>/dist BITPORTAL_ROOM_CHECKS=<this checkout>/trials/room-checks.mjs BITPORTAL_ROOM_REPORT=<file.json> npx vitest run packages/widget/src/e2e/passkey.e2e.test.ts -t "BitPortal's real room"
 ```
 
-`trials/room-checks-smoke.mjs` runs that file's read-only helpers against this
-checkout's build, so a change to the room that the case reads shows here
+Run it in installed Chrome (`BITPORTAL_ROOM_CHROME=1`): Playwright's bundled
+Chromium has crashed drawing the room ("Page crashed"), and installed Chrome
+didn't.
+
+The room's words (`roomSaid`) are kept by the case, not in the room's window,
+so they carry on when the room's frame loads again, as it does after Enter VR
+and a phone's sign-in. `trials/room-checks-smoke.mjs` runs that file's
+read-only helpers against this checkout's build, the room loaded again in the
+headset among them, so a change to the room that the case reads shows here
 first.
 
 ## Names and pictures

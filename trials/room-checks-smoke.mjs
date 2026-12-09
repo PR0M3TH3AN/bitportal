@@ -10,7 +10,9 @@
 //     nothing of the VR way (Wallet, Files, Asks, "Use BitLogin inside VR: on") is shown to nobody;
 //   - expectRoom(…, "signed-out"): the case's own expectations for nobody signed in hold;
 //   - enterVr: into the headset by the room's own Enter VR, presenting;
-//   - roomSaid and roomFrames answer (BitLogin's frames, blank here, are each asked and say nothing, or aren't there).
+//   - roomSaid and roomFrames answer (BitLogin's frames, blank here, are each asked and say nothing, or aren't there);
+//   - the room loaded again in the headset (as after a phone's sign-in in BitLogin's case): roomSaid still answers,
+//     with what the room said before and what the new one says, with no second roomReady.
 //
 // What is real: this checkout's build under its built rules (trials/served.mjs), the kit, and trials/room-checks.mjs as
 // BitLogin imports it. Made up: the relays (nothing to say), BitLogin (blank pages) and the headset (iwer). Nothing
@@ -21,7 +23,8 @@ import { existsSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { servedFrom } from "./served.mjs";
-import * as checks from "./room-checks.mjs";
+// ROOM_CHECKS=<a room-checks.mjs>: try another copy of the helpers (main's, as the control).
+const checks = await import(process.env.ROOM_CHECKS ?? "./room-checks.mjs");
 
 const NSWP = process.env.NSWP ?? `${process.env.HOME}/Documents/GitHub/Nostr-Spatial-Web-Protocol--NSWP-`;
 const pw = await import(`${NSWP}/node_modules/playwright-core/index.mjs`);
@@ -87,6 +90,21 @@ try {
     check("roomSaid answers with what the room has said", Array.isArray(said), said);
     const frames = await checks.roomFrames(page, SIGNIN, { t: "state" }).catch((e) => String(e));
     check("roomFrames answers for each of BitLogin's frames (blank here: no answer, or none there)", Array.isArray(frames) && frames.every((f) => f.answer?.t === "no answer" || typeof f.answer === "object"), frames);
+    // The room's frame loaded again, in the headset: a fresh window. Its words still reach roomSaid.
+    await checks.room(page).evaluate(() => window.__bitportalTest.controls.say("said before it loaded again"));
+    await checks.room(page).evaluate(() => { window.__bitportalTest.__before = true; location.reload(); }).catch(() => {});
+    const again = await (async () => { const end = Date.now() + 90000; for (;;) { const ok = await checks.room(page).evaluate(() => window.__bitportalTest?.state?.ready === true && !!window.__bitportalTest.controls && !window.__bitportalTest.__before).catch(() => false); if (ok || Date.now() > end) return ok; await page.waitForTimeout(150); } })();
+    let afterSaid = null;
+    if (again) {
+      await checks.room(page).evaluate(() => window.__bitportalTest.controls.say("said after it loaded again")).catch(() => {});
+      const end = Date.now() + 10000;
+      for (;;) {
+        afterSaid = await checks.roomSaid(page).catch((e) => String(e));
+        if (!Array.isArray(afterSaid) || afterSaid.includes("said after it loaded again") || Date.now() > end) break;
+        await page.waitForTimeout(150);
+      }
+    }
+    check("the room loaded again in the headset: roomSaid answers with what it said before and what the new room says", again && Array.isArray(afterSaid) && afterSaid.includes("said before it loaded again") && afterSaid.includes("said after it loaded again"), { again, said: afterSaid });
     check("the room it found is BitPortal's room, in the page that keeps the screen", new URL(checks.room(page).url()).pathname === "/walk/", { room: checks.room(page).url(), tab: page.url() });
   }
   check("no page errors", errors.length === 0, errors);
