@@ -105,14 +105,14 @@ describe("keeping settings with a profile", () => {
   });
 
   it("never sends what belongs to one device", async () => {
-    const local = { "bitportal:approved": '{"x":true}', "bitportal:publisher-pins": '{"https://a.example":"p"}', "bitportal:airlock-ask": "{}", "bitportal:travel-mic": "1", "bitportal:computers": "[1]", "bitportal:my-worlds": "[2]", "bitportal:go-as": "name", "bitportal:jukebox": "[3]" };
+    const local = { "bitportal:approved": '{"x":true}', "bitportal:publisher-pins": '{"https://a.example":"p"}', "bitportal:airlock-ask": "{}", "bitportal:travel-mic": "1", "bitportal:my-worlds": "[2]", "bitportal:go-as": "name", "bitportal:jukebox": "[3]" };
     const a = browser({ ...local, "bitportal:sound": '{"music":0,"hearShared":true}' });
     on(a);
     const r = relays();
     const me = profile(1);
     await syncOnce({ store: a, vault: me, shelf: r.shelf, now: 1000 });
     const text = await me.open(r.notes.get(me.pubkey)!);
-    for (const never of ["approved", "publisher", "airlock-ask", "travel-mic", "computers", "my-worlds", "go-as", "jukebox", "hearShared"]) expect(text).not.toContain(never);
+    for (const never of ["approved", "publisher", "airlock-ask", "travel-mic", "my-worlds", "go-as", "jukebox", "hearShared"]) expect(text).not.toContain(never);
     expect(SECTIONS.map((s) => s.key).filter((k) => Object.keys(local).includes(k))).toEqual([]);
     // Hearing other people's music stays as it was said on each device.
     const b = browser({ "bitportal:sound": '{"music":0.45,"hearShared":false}' });
@@ -236,8 +236,49 @@ describe("the note", () => {
 describe("what is on a visitor's bar, kept with their profile", () => {
   it("travels as the kit keeps it, and is one of the things that may", () => {
     expect(SECTIONS.find((s) => s.name === "bar")?.key).toBe("nswp:ui:pins");
-    // And still nothing that is said per device, or trusted by a computer of theirs.
+    // And still nothing that is said per device, or that a world of theirs is let reach a computer by.
     const keys = SECTIONS.map((s) => s.key);
-    for (const never of ["bitportal:approved", "bitportal:publisher-pins", "bitportal:airlock-ask", "bitportal:travel-mic", "bitportal:go-as", "bitportal:computers", "bitportal:my-worlds", "bitportal:signed-in"]) expect(keys).not.toContain(never);
+    for (const never of ["bitportal:approved", "bitportal:publisher-pins", "bitportal:airlock-ask", "bitportal:travel-mic", "bitportal:go-as", "bitportal:my-worlds", "bitportal:signed-in"]) expect(keys).not.toContain(never);
+  });
+});
+
+describe("their computers, kept with their profile (NSWP docs/backlog/your-computers-in-every-world.md)", () => {
+  const pc = (owner: string, n: number, name = `Box ${n}`) => ({ pubkey: getPublicKey(new Uint8Array(32).fill(100 + n)), owner, name, relays: [], addedAt: n });
+  it("added on one device, there on another; only this key's go, and another account's stay where they are", async () => {
+    const r = relays();
+    const me = profile(1);
+    const other = profile(2);
+    const a = browser({ "bitportal:computers": JSON.stringify([pc(me.pubkey, 1), pc(other.pubkey, 2)]) });
+    on(a);
+    await syncOnce({ store: a, vault: me, shelf: r.shelf, now: 1000 });
+    const text = await me.open(r.notes.get(me.pubkey)!);
+    expect(text).toContain(pc(me.pubkey, 1).pubkey);
+    expect(text).not.toContain(pc(other.pubkey, 2).pubkey);
+    // Another device of theirs, which had another account's computer of its own.
+    const b = browser({ "bitportal:computers": JSON.stringify([pc(other.pubkey, 3)]) });
+    on(b);
+    await syncOnce({ store: b, vault: me, shelf: r.shelf, now: 2000 });
+    const there = JSON.parse(b.getItem("bitportal:computers")!) as { pubkey: string; owner: string }[];
+    expect(there.map((c) => c.pubkey).sort()).toEqual([pc(other.pubkey, 3).pubkey, pc(me.pubkey, 1).pubkey].sort());
+  });
+  it("forgotten on one device, forgotten on the others", async () => {
+    const r = relays();
+    const me = profile(1);
+    const a = browser({ "bitportal:computers": JSON.stringify([pc(me.pubkey, 1)]) });
+    const b = browser({});
+    on(a);
+    on(b);
+    await syncOnce({ store: a, vault: me, shelf: r.shelf, now: 1000 });
+    await syncOnce({ store: b, vault: me, shelf: r.shelf, now: 2000 });
+    expect(JSON.parse(b.getItem("bitportal:computers")!)).toHaveLength(1);
+    a.setItem("bitportal:computers", "[]");
+    await syncOnce({ store: a, vault: me, shelf: r.shelf, now: 3000 });
+    await syncOnce({ store: b, vault: me, shelf: r.shelf, now: 4000 });
+    expect(JSON.parse(b.getItem("bitportal:computers")!)).toEqual([]);
+  });
+  it("nothing that doesn't check out comes in from a note", () => {
+    const s = SECTIONS.find((x) => x.name === "computers")!;
+    const me = getPublicKey(new Uint8Array(32).fill(1));
+    expect(JSON.parse(s.unpack!(JSON.stringify([{ pubkey: "not a key", owner: me, name: "x" }, pc(me, 4)]), null, me)!)).toEqual([pc(me, 4)]);
   });
 });

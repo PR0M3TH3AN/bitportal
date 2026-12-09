@@ -21,7 +21,9 @@ The list, adding a computer and the terminal are the room's own (`src/walk/compu
 ## Decided (the orchestrator, on the owner's standing rule of least friction, 2026-12-09)
 
 - **Computers sync** with the visitor's other settings, sealed to their own key. Each terminal still needs the
-  computer's own yes and a grant from their signer. The worlds they are building stay on each device. (Next.)
+  computer's own yes and a grant from their signer. The worlds they are building stay on each device. (Built: the
+  note's `computers` section, `src/shared/sync.ts`. Only the computers that answer the note's key go in it, and only
+  those are replaced by what arrives, so a browser shared with another account keeps that account's.)
 - **Adding one in VR:** the Bridge's link, opened in the headset, shows the key whole in groups on a card, read and
   confirmed there. With sync, the usual way is to add it at a desk. A way with no link at all (a pairing request from
   the Bridge on relays) is a later NSWP item. (Built: in a headset the menu comes up and, under Your computers (the
@@ -40,6 +42,6 @@ The list, adding a computer and the terminal are the room's own (`src/walk/compu
 ## Steps
 
 1. `/computers/` (built): `trials/computers-page.mjs` opens a terminal from its menu at a desk and in the made-up headset.
-2. Computers sync, sealed.
+2. Computers sync, sealed (built): `test/sync.test.ts`, "their computers, kept with their profile".
 3. The pairing card in VR (built): `trials/computers-page.mjs` opens a computer's link in the made-up headset and adds it there.
 4. The shell's tab, and its terminal frame through doors.

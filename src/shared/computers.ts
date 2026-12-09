@@ -4,8 +4,10 @@
  *
  * Each is a Bridge: a small program the visitor runs on their own computer,
  * which answers their key and nobody else's. What is kept here is its public
- * key, the name the visitor gave it and whose it is. It stays in this browser
- * and is never published: which computers someone owns is nobody's business.
+ * key, the name the visitor gave it and whose it is. It goes to their other
+ * devices in their settings note, sealed so that only their own key can read
+ * it (sync.ts), and is published nowhere else: which computers someone owns is
+ * nobody's business.
  */
 import { cleanName, decodeNpub, isPublicKey } from "@nswp/core";
 

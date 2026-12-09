@@ -28,8 +28,8 @@
  *   visitor's client, as they arrive.
  * - **Some things never go in it.** Where they have been and which publishers
  *   they have seen (a new device should be shown the Airlock once), whether
- *   their microphone may travel (given per device), their computers and the
- *   worlds they are building (a device's own, and a way to a shell), going by
+ *   their microphone may travel (given per device), the worlds they are
+ *   building (a device's own, and a way to a shell from a world's page), going by
  *   name as a habit (never a default), and files, which are too large.
  * - **Nothing in it is trusted more for having been sealed.** Every value is
  *   read back through the same checks as a value from this browser.
@@ -39,6 +39,7 @@
  * key.
  */
 import type { EventTemplate, NostrEvent } from "@nswp/core";
+import { parseComputers } from "./computers.js";
 
 /** NIP-78: data an application keeps for a user. Replaceable, by its `d` tag. */
 export const SETTINGS_KIND = 30078;
@@ -56,10 +57,10 @@ type Store = Pick<Storage, "getItem" | "setItem" | "removeItem">;
 export interface Section {
   name: string;
   key: string;
-  /** What goes in the note, from what the browser keeps. Left out, the kept text itself. */
-  pack?(kept: string | null, store: Store | null): string | null;
-  /** What to keep, given what arrived and what is kept now. Left out, what arrived. */
-  unpack?(arrived: string | null, kept: string | null): string | null;
+  /** What goes in the note, from what the browser keeps. Left out, the kept text itself. `who`: whose note it is. */
+  pack?(kept: string | null, store: Store | null, who: string): string | null;
+  /** What to keep, given what arrived and what is kept now. Left out, what arrived. `who`: whose note it is. */
+  unpack?(arrived: string | null, kept: string | null, who: string): string | null;
 }
 
 const json = (text: string | null): unknown => {
@@ -137,6 +138,26 @@ export const SECTIONS: Section[] = [
   },
   { name: "look", key: "bitportal:look" },
   { name: "room", key: "bitportal:room" },
+  // Their computers (computers.ts): added once, there on every device (the owner's "keep friction to a bear minimum",
+  // NSWP docs/backlog/your-computers-in-every-world.md, decided 2026-12-09). Only the ones that answer this key go in
+  // its note, and only those are replaced by what arrives: a browser shared with another account keeps that
+  // account's. Each terminal still needs the computer's own yes and a grant from their signer, so a computer on the
+  // list is a name and a key, not a way in. The worlds they are building stay on each device (a way to a shell from
+  // a world's page).
+  {
+    name: "computers",
+    key: "bitportal:computers",
+    pack(kept, _store, who) {
+      if (!who) return null;
+      const theirs = parseComputers(json(kept)).filter((c) => c.owner === who);
+      return theirs.length || kept !== null ? JSON.stringify(theirs) : null;
+    },
+    unpack(arrived, kept, who) {
+      const others = parseComputers(json(kept)).filter((c) => c.owner !== who);
+      const theirs = parseComputers(json(arrived)).filter((c) => c.owner === who);
+      return JSON.stringify([...others, ...theirs]);
+    },
+  },
 ];
 
 /** Saved doors that have been heard of from the profile and whose announcements haven't been fetched yet. */
@@ -237,7 +258,7 @@ export function snapshot(store: Store | null, state: SyncState, now: number): Sn
   const out: Snapshot = {};
   for (const s of SECTIONS) {
     const kept = store?.getItem(s.key) ?? null;
-    const packed = s.pack ? s.pack(kept, store) : kept;
+    const packed = s.pack ? s.pack(kept, store, state.who) : kept;
     const value = packed !== null && packed.length > SECTION_LIMIT ? null : packed;
     const changed = markOf(value) !== (state.mark[s.name] ?? "-");
     out[s.name] = { value, at: changed ? now : (state.at[s.name] ?? 0) };
@@ -396,7 +417,7 @@ export async function syncOnce(o: { store: Store | null; vault: Vault; shelf: Sh
       continue;
     }
     const kept = o.store?.getItem(s.key) ?? null;
-    const next = s.unpack ? s.unpack(arrived, kept) : arrived;
+    const next = s.unpack ? s.unpack(arrived, kept, o.vault.pubkey) : arrived;
     try {
       if (next === null) o.store?.removeItem(s.key);
       else o.store?.setItem(s.key, next);
