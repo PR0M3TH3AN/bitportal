@@ -9,7 +9,7 @@ var SCHEMAS = {
   arrival: "nswp/arrival/0.3"
 };
 var WELL_KNOWN_PATH = "/.well-known/nswp.json";
-var KIT_VERSION = "0.140.0";
+var KIT_VERSION = "0.141.0";
 function parseKitVersion(v) {
   const m = typeof v === "string" ? /^(\d{1,4})\.(\d{1,4})\.(\d{1,4})$/.exec(v) : null;
   return m ? [Number(m[1]), Number(m[2]), Number(m[3])] : null;
@@ -6812,6 +6812,9 @@ async function queryRelays(relays, filter, timeoutMs = 4e3, o = {}) {
         let conn = null;
         let asked = false;
         const joinedAt = Date.now();
+        const fair = Math.min(timeoutMs, RELAY_ANSWER_MS);
+        let deadline = joinedAt + timeoutMs;
+        let hardest = deadline;
         let heardBefore = 0;
         const done = (s) => {
           if (status[url]) return;
@@ -6828,30 +6831,39 @@ async function queryRelays(relays, filter, timeoutMs = 4e3, o = {}) {
           }
           resolve();
         };
-        let timer = setTimeout(() => done("timeout"), timeoutMs);
+        const due = () => {
+          const left = deadline - Date.now();
+          if (left > 1) timer = setTimeout(due, left);
+          else done("timeout");
+        };
+        let timer = setTimeout(due, timeoutMs);
         const user = {
           opened() {
             if (status[url] || asked || !conn) return;
             asked = true;
             conn.ws.send(JSON.stringify(["REQ", subId, ...filters]));
-            const left = timeoutMs - (Date.now() - joinedAt);
-            const fair = Math.min(timeoutMs, RELAY_ANSWER_MS);
-            if (left < fair) {
+            const now = Date.now();
+            hardest = now + timeoutMs + fair;
+            if (now + fair > deadline) {
+              deadline = now + fair;
               clearTimeout(timer);
-              timer = setTimeout(() => done("timeout"), fair);
+              timer = setTimeout(due, fair);
             }
           },
           heard(data) {
             if (data[1] !== subId) return;
-            if (data[0] === "EVENT" && verifyEvent(data[2])) {
-              const fresh = !byId.has(data[2].id);
-              byId.set(data[2].id, data[2]);
-              if (fresh && o.onEvent) {
-                try {
-                  o.onEvent(data[2]);
-                } catch {
+            if (data[0] === "EVENT") {
+              if (verifyEvent(data[2])) {
+                const fresh = !byId.has(data[2].id);
+                byId.set(data[2].id, data[2]);
+                if (fresh && o.onEvent) {
+                  try {
+                    o.onEvent(data[2]);
+                  } catch {
+                  }
                 }
               }
+              deadline = Math.max(deadline, Math.min(Date.now() + fair, hardest));
             } else if (data[0] === "EOSE") done("eose");
             else if (data[0] === "CLOSED") done(`closed: ${String(data[2] ?? "")}`);
           },
@@ -8997,6 +9009,7 @@ function readState(raw) {
     guest: s.named === true && s.guest === true,
     signIn: MENU_SIGN_IN.includes(s.signIn) ? s.signIn : "none",
     holding: id(s.holding) ?? "",
+    heldSide: s.heldSide === "left" && id(s.holding) ? "left" : "right",
     items: cleanItemsRule(s.items),
     hum: s.hum === true,
     echo: s.echo === true

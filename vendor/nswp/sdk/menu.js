@@ -7,15 +7,15 @@ import {
   keptSize,
   setDrawnAtOwnSize,
   sizeSwitch
-} from "./shared-YAHIQKIL.js";
+} from "./shared-GTQMMJOM.js";
 import {
   mountMenu,
   portHere,
   sheetOf
-} from "./shared-L7L4L272.js";
+} from "./shared-IROJVPQW.js";
 import {
   ICONS
-} from "./shared-WZBCQYFU.js";
+} from "./shared-KBTIN4PA.js";
 import {
   helpWords
 } from "./shared-EGXGKKYY.js";
@@ -30,23 +30,25 @@ import {
   picturesSwitch,
   setArrivesUnseen,
   unseenSwitch
-} from "./shared-YNAKFNAD.js";
+} from "./shared-R574KHE7.js";
 import {
   BAR_FIRST,
   STANDARD_TABS,
   addViewCover,
+  coloursFromLook,
+  mixHex,
   standardTab
-} from "./shared-R4YISZFQ.js";
+} from "./shared-F7JDDM2T.js";
 import "./shared-W7K55XR5.js";
 import {
   fullscreenAction,
   watchEscape
-} from "./shared-4X5F2LRB.js";
+} from "./shared-B3NQ43D4.js";
 import {
   arriveWith,
   changeSettings,
   currentSettings
-} from "./shared-PBH36EA7.js";
+} from "./shared-WIHM343L.js";
 import "./shared-QLSLERQ3.js";
 
 // packages/sdk/src/ui/port-below.ts
@@ -163,6 +165,8 @@ function mergeView(base, world, from) {
     presence: world.level === "hidden" ? "hidden" : world.playing ? "quiet" : "full",
     level: world.level,
     playing: world.playing === true,
+    // Held in the world's left, drawn low on the left of its view: this page's lines stand on the right (ui/hud.ts).
+    heldSide: world.state.heldSide === "left" ? "left" : base.heldSide,
     corner: world.corner ?? base.corner,
     keys: world.keys ? base.keys : { menu: null, hotbar: false, chat: null },
     sections: shown,
@@ -178,8 +182,49 @@ var ENDING = { "image/jpeg": "jpg", "image/png": "png", "image/webp": "webp", "v
 var savedName = (world, kind, type, at) => `${world.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 40) || "world"}-${kind === "clip" ? "clip-" : ""}${at.toISOString().slice(0, 19).replace(/[T:]/g, "-")}.${ENDING[type]}`;
 var MAKING_SAID_MS = 1500;
 var isBitmap = (value) => typeof ImageBitmap !== "undefined" && value instanceof ImageBitmap && value.width <= MENU_LIMITS.picture && value.height <= MENU_LIMITS.picture;
+var LOOK_WAIT_MS = 1e3;
+var LOOK_FADE_MS = 400;
+var LOOK_STEPS = 8;
 function portBelow(frame, opts) {
   const { controls } = opts;
+  const ownColours = controls.worldColours;
+  let drawnColours = ownColours;
+  let coloursAre = "";
+  let fading = null;
+  let coloursBack = null;
+  const showColours = (to) => {
+    if (coloursBack) clearTimeout(coloursBack);
+    coloursBack = null;
+    const key = to ? JSON.stringify(to) : "";
+    if (key === coloursAre) return;
+    coloursAre = key;
+    if (fading) clearTimeout(fading);
+    fading = null;
+    const from = drawnColours;
+    const goal = to ?? ownColours;
+    const land = () => {
+      drawnColours = goal;
+      controls.setTheme(to ?? {});
+    };
+    if (!controls.theme.motion) return land();
+    let step = 0;
+    const next = () => {
+      step += 1;
+      if (step >= LOOK_STEPS) {
+        fading = null;
+        return land();
+      }
+      const t = step / LOOK_STEPS;
+      drawnColours = { accent: mixHex(from.accent, goal.accent, t), ink: mixHex(from.ink, goal.ink, t), glass: mixHex(from.glass, goal.glass, t), warn: mixHex(from.warn, goal.warn, t) };
+      controls.setTheme(drawnColours);
+      fading = setTimeout(next, LOOK_FADE_MS / LOOK_STEPS);
+    };
+    next();
+  };
+  const coloursMayGo = () => {
+    if (opts.worldColours === false || coloursBack || !coloursAre) return;
+    coloursBack = setTimeout(() => showColours(null), LOOK_WAIT_MS);
+  };
   const hear = opts.hear ?? {
     addEventListener: (type, fn) => window.addEventListener(type, fn),
     removeEventListener: (type, fn) => window.removeEventListener(type, fn)
@@ -353,6 +398,7 @@ function portBelow(frame, opts) {
     }
   };
   const drop = () => {
+    coloursMayGo();
     const had = !!world || speaks || !!origin;
     origin = "";
     speaks = false;
@@ -382,7 +428,14 @@ function portBelow(frame, opts) {
   const onMessage = (e) => {
     if (e.source !== frame.contentWindow || !e.data || typeof e.data !== "object") return;
     const data = e.data;
+    if (data.nswp === "look") {
+      if (opts.worldColours === false || !speaks || e.origin !== origin) return;
+      const colours = coloursFromLook(data);
+      if (colours) showColours(colours);
+      return;
+    }
     if (data.nswp === "here") {
+      coloursMayGo();
       if (awaiting) awaiting = false;
       else early = true;
       world = null;
@@ -638,6 +691,9 @@ function portBelow(frame, opts) {
     },
     dispose() {
       if (leaving) clearTimeout(leaving);
+      if (fading) clearTimeout(fading);
+      if (coloursBack) clearTimeout(coloursBack);
+      if (coloursAre) controls.setTheme({});
       forget();
       frame.removeEventListener("load", onLoad);
       hear.removeEventListener("message", onMessage);
@@ -700,6 +756,8 @@ function signInRows(below, opts) {
   ];
 }
 export {
+  LOOK_FADE_MS,
+  LOOK_WAIT_MS,
   OWN_SIZE_TOLD,
   VISITOR_SWITCHES,
   addDeskControls,

@@ -28,6 +28,12 @@
  * The panel is the sign-in address's page, drawn by the client above the world: this page can't see into it or
  * touch it. Whether the visitor said yes is learned from the world's own signer, as it always was.
  *
+ * And the world's colours, so a client that draws its own bar over the world draws it in them (`sayWorldLook`):
+ *
+ * - the world, after its `here` and again whenever they change: `{ nswp: "look", accent, ink, glass, warn }`, the
+ *   colours the world asks of the kit (`UiTheme`'s four), each six-digit hex. The world's own ask, never the
+ *   visitor's choice of colours.
+ *
  * Nothing about the visitor is in any of it. Words are taken only from the page directly above this one, which a
  * world's own rules have already said may frame it (`frame-ancestors`).
  */
@@ -202,5 +208,18 @@ export declare const handUp: (file: Blob) => boolean;
  * is waiting for it. Saving it from this page would be a save nobody pressed for.
  */
 export declare const savesWait: () => boolean;
+/**
+ * Tell the client above the world's own colours (protocol/02-doors.md, "A client that keeps the screen"): `accent`,
+ * `ink`, `glass` and `warn`, the world's ask of the kit and never the visitor's choice, so a client drawing its own
+ * bar over this world draws it in them. Said after this page's `here`, and again only when they change. Nothing
+ * where this page isn't in a frame, and nothing for a colour that isn't six-digit hex: the word goes whole or not
+ * at all. The kit's controls say it (ui/model.ts); a world never needs to.
+ */
+export declare function sayWorldLook(look: {
+    accent: string;
+    ink: string;
+    glass: string;
+    warn: string;
+}): void;
 /** For tests: forget who was met. */
 export declare function resetClientFrame(): void;

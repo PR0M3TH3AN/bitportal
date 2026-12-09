@@ -284,6 +284,11 @@ export interface UiView {
     playing: boolean;
     /** A touch screen's stick and buttons are up (`setPad`): the bar steps aside while they are. */
     pad: boolean;
+    /**
+     * The hand what is held is drawn in at a desk and on a phone (`setHeldSide`): "left" while something is held in the
+     * left, drawn low on the left of the view, and the lines said over the view then stand on the right. Else "right".
+     */
+    heldSide: "left" | "right";
     corner: Corner;
     keys: UiKeys;
     sections: UiSectionView[];
@@ -312,6 +317,11 @@ export interface ControlsCover {
 }
 export interface Controls {
     readonly theme: UiTheme;
+    /**
+     * The world's own ask of colours, without the visitor's choice: what `theme` would be for someone who chose none.
+     * Said to a client above this page (`{ nswp: "look" }`, client-frame.ts) so its bar is drawn in them.
+     */
+    readonly worldColours: Pick<UiTheme, "accent" | "ink" | "glass" | "warn">;
     add(...actions: UiAction[]): void;
     remove(id: string): void;
     /** Whether there is a control with this id, showing or not. */
@@ -356,6 +366,12 @@ export interface Controls {
     setPad(on: boolean): void;
     /** Whether a touch screen's stick and buttons are up. */
     readonly pad: boolean;
+    /**
+     * Something is held in the left hand ("left"), or in the right or nothing is ("right"): set by the item's controls
+     * (item-controls.ts) as the visitor swaps hands. What is held is then drawn low on the left of the view, and the
+     * lines said over the view stand on the right, so a message the visitor needs to read never lies over it.
+     */
+    setHeldSide(side: "left" | "right"): void;
     /** Which corner the quiet mark sits in. */
     setCorner(corner: Corner): void;
     /**

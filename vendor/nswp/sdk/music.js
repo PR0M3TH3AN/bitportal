@@ -9,7 +9,7 @@ import {
   docentFileNow,
   docentPlan,
   torsoAt
-} from "./shared-UR4OFRLK.js";
+} from "./shared-QBZSXTUV.js";
 import "./shared-QLSLERQ3.js";
 
 // packages/sdk/src/music-performance.ts

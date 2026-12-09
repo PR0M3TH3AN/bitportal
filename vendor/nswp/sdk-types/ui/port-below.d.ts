@@ -125,6 +125,14 @@ export interface MenuBelowOptions {
         lent(): boolean;
         lend(): void | Promise<void>;
     };
+    /**
+     * Draw this client's bar, menu and panels in the colours of the world in the frame, as the kit would have drawn
+     * them without a frame (protocol/02-doors.md, "A client that keeps the screen"): the world's `{ nswp: "look" }`,
+     * kept readable (`coloursFromLook`), handed to `controls` as the world's ask. The visitor's own choice of colours
+     * still wins. A page that says none, or none within `LOOK_WAIT_MS` of coming up, has the client's own colours
+     * back. The change fades over `LOOK_FADE_MS` where things move. On unless this is false.
+     */
+    worldColours?: boolean;
     /** For tests: whether this page has the visitor's user activation now. By default `navigator.userActivation.isActive`. */
     activation?: () => boolean;
     /**
@@ -206,6 +214,10 @@ export interface MenuBelow {
     dispose(): void;
 }
 /** The client's end of the port, for the frame the world is shown in. */
+/** How long a page newly up in the frame has to say its colours before the client's own come back. */
+export declare const LOOK_WAIT_MS = 1000;
+/** How long a change of the colours takes to fade in, where things move. */
+export declare const LOOK_FADE_MS = 400;
 export declare function portBelow(frame: HTMLIFrameElement, opts: MenuBelowOptions): MenuBelow;
 /**
  * The client's own rows, under You, for signing in to the world in the frame and out of it. You is the visitor's

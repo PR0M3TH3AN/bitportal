@@ -5,7 +5,7 @@ import {
   SHEET_LOOK,
   alpha,
   lengths
-} from "./shared-WZBCQYFU.js";
+} from "./shared-KBTIN4PA.js";
 import {
   SUMMON_KEY,
   addViewCover,
@@ -16,19 +16,19 @@ import {
   rgb,
   sayStays,
   viewCovers
-} from "./shared-R4YISZFQ.js";
+} from "./shared-F7JDDM2T.js";
 import {
   escapeDoes,
   escapeHeld,
   fullscreenButton,
   leaveFullscreen,
   onBrowserLeftFullscreen
-} from "./shared-4X5F2LRB.js";
+} from "./shared-B3NQ43D4.js";
 import {
   onClientSignIn,
   setMenuPlace,
   startingForm
-} from "./shared-PBH36EA7.js";
+} from "./shared-WIHM343L.js";
 
 // packages/sdk/src/ui/port.ts
 function portHere(controls) {
@@ -203,6 +203,11 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
 /* ---- a few words for a moment: bottom left */
 .says { position: absolute; left: max(12px, env(safe-area-inset-left)); bottom: calc(max(10px, env(safe-area-inset-bottom)) + 128px * var(--s)); display: grid; gap: 6px; max-width: min(80vw, 360px); }
 .say { padding: 8px 12px; border-radius: 4px 12px 12px 4px; border-left: 2px solid rgb(var(--accent)); }
+/* Something held in the left hand is drawn low on the left of the view: the lines stand on the right instead, mirrored,
+   so a message the visitor needs to read never lies over what they hold (the orchestrator, 2026-12-09). What is held
+   stays where it is: it never moves for a line said (BitPortal's measure, 2026-12-04). */
+.says.right { left: auto; right: max(12px, env(safe-area-inset-right)); justify-items: end; }
+.says.right .say { border-radius: 12px 4px 4px 12px; border-left: 0; border-right: 2px solid rgb(var(--accent)); }
 /* Only a line newly said comes in. One that is moved with the others (below) is simply there. */
 .say.coming { animation: say-in .22s ease-out both; }
 .say.going { opacity: 0; transition: opacity .5s; }
@@ -581,6 +586,9 @@ function mountMenu(port, opts = {}) {
   const barOn = el("button", { class: "more right spent", type: "button", "aria-label": "More keys", tabindex: "-1" }, "\u203A");
   const bar = el("div", { class: "bar glass" }, barBack, hotbar, barOn);
   const says = el("div", { class: "says", role: "status" });
+  let heldLeft = false;
+  let saysPlace = "";
+  let chatPlace = "";
   const asFace = el("span", { class: "face", "aria-hidden": "true" });
   const asLead = el("small");
   const asName = el("b");
@@ -1333,6 +1341,10 @@ function mountMenu(port, opts = {}) {
     host.toggleAttribute("data-bar", barShown(view.presence, view.pad));
     host.toggleAttribute("data-pad", view.pad);
     host.dataset.corner = view.corner;
+    if (heldLeft !== (view.heldSide === "left")) {
+      heldLeft = view.heldSide === "left";
+      keepSaysClear();
+    }
     host.classList.toggle("no-menu-key", view.keys.menu === null);
     host.classList.toggle("no-hotbar-keys", !view.keys.hotbar);
     const hintWords = view.keys.menu ? `Menu, ${view.keys.menu.toUpperCase()}` : "Menu";
@@ -1780,6 +1792,7 @@ function mountMenu(port, opts = {}) {
     const away = () => {
       line.remove();
       fitSays();
+      keepSaysClear();
     };
     line.addEventListener("click", (e) => {
       e.stopPropagation();
@@ -1788,6 +1801,7 @@ function mountMenu(port, opts = {}) {
     says.append(line);
     while (says.childElementCount > 3) says.firstElementChild?.remove();
     fitSays();
+    keepSaysClear();
     const stays = sayStays(text);
     setTimeout(() => line.classList.add("going"), stays - 600);
     setTimeout(away, stays);
@@ -1882,15 +1896,24 @@ function mountMenu(port, opts = {}) {
     const r = bar.getBoundingClientRect();
     return r.width > 0 && r.height > 0 ? [{ x: r.x, y: r.y, width: r.width, height: r.height }] : [];
   }, "bar");
-  let saysPlace = "";
-  const keepSaysClear = () => {
+  function keepSaysClear() {
+    const right = heldLeft && says.parentElement !== sheet;
+    says.classList.toggle("right", right);
     if (says.parentElement === sheet || typeof innerWidth !== "number") return;
-    const lift = saysLift(viewCovers(["buttons"]), { w: innerWidth, h: innerHeight }, says.getBoundingClientRect().left || 12);
+    const r = says.getBoundingClientRect();
+    const covers = viewCovers(["buttons"]);
+    const lift = right ? saysLift(covers.map((c) => ({ ...c, x: innerWidth - c.x - c.w })), { w: innerWidth, h: innerHeight }, innerWidth - r.right || 12) : saysLift(covers, { w: innerWidth, h: innerHeight }, r.left || 12);
     const place = lift === null ? "" : `${lift}`;
-    if (place === saysPlace) return;
-    saysPlace = place;
-    says.style.bottom = place ? `${place}px` : "";
-  };
+    if (place !== saysPlace) {
+      saysPlace = place;
+      says.style.bottom = place ? `${place}px` : "";
+    }
+    const over = right && says.children.length > 0 ? `${Math.ceil(innerHeight - says.getBoundingClientRect().top + 6)}` : "";
+    if (over !== chatPlace) {
+      chatPlace = over;
+      chat.style.bottom = over ? `${over}px` : "";
+    }
+  }
   const saysClear = typeof setInterval === "function" ? setInterval(keepSaysClear, 250) : null;
   keepSheet(hud, () => {
     if (host.hidden || !open) return { box: null, moving: false };

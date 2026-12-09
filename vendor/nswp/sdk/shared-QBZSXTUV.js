@@ -369,6 +369,12 @@ function heldInPalm(thing, palm, grip, o = {}) {
   thing.position.copy(palm.worldToLocal(at));
   thing.scale.set(1 / inPalmS.x, 1 / inPalmS.y, 1 / inPalmS.z);
 }
+function holdInHand(thing, palm, how, side, points) {
+  const grip = side === "left" ? mirroredGrip(how.grips[0]) : how.grips[0];
+  if (thing.parent !== palm) palm.add(thing);
+  heldInPalm(thing, palm, grip, points ? how.carry === "aimed" ? { along: points } : { facing: points } : {});
+  return grip;
+}
 function palmOnGrip(side) {
   const palm = new THREE3.Group();
   palm.name = "nswp-palm-on-grip";
@@ -1137,7 +1143,7 @@ function aimBone(bone, rest, target) {
 var heldWay = (way) => new THREE7.Vector3(-way[0], way[1], -way[2]).normalize();
 var hangsAtSide = (how) => how.carry === "side" || how.carry === "shoulder";
 function carriedGrip(side, grip, inPalm, shoulder, b, model, scale, socket) {
-  if (side === 1) {
+  if (side !== inPalm.by) {
     socket.updateWorldMatrix(false, true);
     const toModel = docentTurnOf(model, new THREE7.Quaternion()).invert();
     const way = (wayIn) => new THREE7.Vector3(...wayIn).transformDirection(inPalm.thing.matrixWorld).applyQuaternion(toModel);
@@ -1329,6 +1335,7 @@ function createDocent(look, options = {}) {
   let triggerIn = null;
   const closing = { left: { ...DOCENT_HAND_REST }, right: { ...DOCENT_HAND_REST } };
   let inPalm = null;
+  const trackedOf = (side) => hands[side === 1 ? 0 : 1];
   const socketBy = (turnedBy) => {
     if (!inPalm) return;
     heldSocket.quaternion.copy(turnedBy);
@@ -1409,7 +1416,7 @@ function createDocent(look, options = {}) {
     if (!file || disposed) return false;
     body = makeDocentBody(file, wearing);
     (body.model.getObjectByName("headTop") ?? body.head).add(headSocket);
-    body.palmNodes[-1].add(heldSocket);
+    body.palmNodes[inPalm?.by ?? -1].add(heldSocket);
     showWorn(drawnAt);
     if (sized) refit();
     holder.add(body.model);
@@ -1457,8 +1464,8 @@ function createDocent(look, options = {}) {
     showWorn(level);
     if (hatMoves && level < 2 && !hatStill()) hatMoves.update(dt);
     if (easingTo && sized) {
-      const by = DOCENT_EASE * dt;
-      const toward = (from, to) => from + Math.max(-by, Math.min(by, to - from));
+      const by2 = DOCENT_EASE * dt;
+      const toward = (from, to) => from + Math.max(-by2, Math.min(by2, to - from));
       sized = { eye: toward(sized.eye, easingTo.eye), reach: toward(sized.reach, easingTo.reach), sitting: easingTo.sitting };
       if (sized.eye === easingTo.eye && sized.reach === easingTo.reach) easingTo = null;
       refit();
@@ -1545,8 +1552,10 @@ function createDocent(look, options = {}) {
       m.end.quaternion.copy(docentTurnOf(m.low, docQ).invert()).multiply(docentTurnOf(model));
     });
     const swung = walker.arms(worldArms);
-    if (inPalm) socketBy(hands[1].visible && inPalm.how.carry === "aimed" ? inPalm.aimTurn : inPalm.turn);
-    swung.forEach((a, i) => {
+    if (inPalm) socketBy(trackedOf(inPalm.by).visible && inPalm.how.carry === "aimed" ? inPalm.aimTurn : inPalm.turn);
+    const by = inPalm?.by ?? -1;
+    (by === -1 ? [0, 1] : [1, 0]).forEach((i) => {
+      const a = swung[i];
       const m = b.limbs.arms.find((x) => x.side === (i === 0 ? -1 : 1));
       const tracked = hands[m.side === 1 ? 0 : 1];
       const shoulder = jointAt(m.up);
@@ -1555,9 +1564,9 @@ function createDocent(look, options = {}) {
       let gripped = null;
       let hangsPalm = null;
       let hangsFingers = null;
-      const grip = inPalm ? inPalm.how.grips[m.side === -1 ? 0 : 1] ?? null : null;
-      const carrying = grip && inPalm && !tracked.visible && (m.side === -1 || !hands[1].visible && level < 2) ? { grip, inPalm } : null;
-      if (carrying && !(m.side === -1 && hangsAtSide(carrying.inPalm.how))) {
+      const grip = inPalm ? inPalm.how.grips[m.side === by ? 0 : 1] ?? null : null;
+      const carrying = grip && inPalm && !tracked.visible && (m.side === by || !trackedOf(by).visible && level < 2) ? { grip, inPalm } : null;
+      if (carrying && !(m.side === by && hangsAtSide(carrying.inPalm.how))) {
         const palmTo = carriedGrip(m.side, carrying.grip, carrying.inPalm, shoulder, b, model, scale, heldSocket);
         const reach = b.palms[m.side];
         const to = palmTo.at.clone().addScaledVector(palmTo.fingers, -reach.along).addScaledVector(palmTo.palm, -reach.out);
@@ -1599,8 +1608,8 @@ function createDocent(look, options = {}) {
         b.turnHand(m.side, fingers, hangsPalm);
       } else b.turnHand(m.side, hand.clone().sub(elbow), new THREE7.Vector3(-m.side, 0, -0.35));
     });
-    if (inPalm && hands[1].visible && inPalm.how.carry !== "aimed") {
-      const palm = b.palmNodes[-1];
+    if (inPalm && trackedOf(inPalm.by).visible && inPalm.how.carry !== "aimed") {
+      const palm = b.palmNodes[inPalm.by];
       palm.updateWorldMatrix(true, false);
       const upright = docentTurnOf(model, new THREE7.Quaternion()).multiply(DOCENT_TURNED_ROUND);
       const place = docentPlaceOf(palm).sub(inPalm.at.clone().applyQuaternion(upright));
@@ -1609,9 +1618,9 @@ function createDocent(look, options = {}) {
       heldSocket.updateMatrixWorld(true);
     }
     const closeBy = 1 - Math.exp(-dt * 14);
-    const leftOn = !!inPalm?.how.grips[1] && !hands[0].visible && !hands[1].visible && level < 2;
+    const secondOn = !!inPalm?.how.grips[1] && !hands[0].visible && !hands[1].visible && level < 2;
     for (const [side, name] of [[1, "left"], [-1, "right"]]) {
-      const grip = inPalm ? name === "right" ? inPalm.how.grips[0] : leftOn ? inPalm.how.grips[1] : void 0 : void 0;
+      const grip = inPalm ? side === inPalm.by ? inPalm.how.grips[0] : secondOn ? inPalm.how.grips[1] : void 0 : void 0;
       const saidHand = handsSaid?.[name];
       let handPose = saidHand ? docentHandPose(saidHand, triggerIn === name || !!grip?.trigger) : { ...DOCENT_HAND_REST };
       if (grip) {
@@ -1664,10 +1673,13 @@ function createDocent(look, options = {}) {
     get closing() {
       return { left: { ...closing.left }, right: { ...closing.right } };
     },
-    hold(thing, how) {
+    hold(thing, said, side = "right") {
       if (inPalm && inPalm.thing !== thing && inPalm.thing.parent === heldSocket) heldSocket.remove(inPalm.thing);
       inPalm = null;
-      if (!thing || !how?.grips.length) return;
+      if (!thing || !said?.grips.length) return;
+      const by = side === "left" ? 1 : -1;
+      const how = by === 1 ? { ...said, grips: said.grips.map(mirroredGrip) } : said;
+      if (body && heldSocket.parent !== body.palmNodes[by]) body.palmNodes[by].add(heldSocket);
       thing.removeFromParent();
       thing.position.set(0, 0, 0);
       thing.quaternion.identity();
@@ -1678,11 +1690,11 @@ function createDocent(look, options = {}) {
       const front = new THREE7.Vector3(0, 0, -1).applyQuaternion(turn);
       const aimTurn = new THREE7.Quaternion().setFromUnitVectors(front, DOCENT_RAY_IN_PALM).multiply(turn);
       heldSocket.add(thing);
-      inPalm = { thing, how, box, at: new THREE7.Vector3(...how.grips[0].at), turn, aimTurn };
+      inPalm = { thing, how, said, by, box, at: new THREE7.Vector3(...how.grips[0].at), turn, aimTurn };
       socketBy(turn);
     },
     get held() {
-      return inPalm ? { thing: inPalm.thing, how: inPalm.how } : null;
+      return inPalm ? { thing: inPalm.thing, how: inPalm.said, side: inPalm.by === 1 ? "left" : "right" } : null;
     },
     setSize(next, o = {}) {
       if (o.ease && next) {
@@ -1826,15 +1838,18 @@ function docentStance(figure) {
       const up = new THREE7.Vector3(0, 1, 0).applyQuaternion(turn);
       const front = new THREE7.Vector3(0, 0, -1).applyQuaternion(turn).setY(0);
       const body = new THREE7.Vector3(0, 0, 1).applyQuaternion(docentTurnOf(model, new THREE7.Quaternion())).setY(0);
-      const gripAt = (i) => h.thing.localToWorld(new THREE7.Vector3(...h.how.grips[i].at));
-      const second = h.how.grips[1] ? gripAt(1).distanceTo(at("leftPalm")) : null;
+      const grips = h.side === "left" ? h.how.grips.map(mirroredGrip) : h.how.grips;
+      const gripAt = (i) => h.thing.localToWorld(new THREE7.Vector3(...grips[i].at));
+      const [mainPalm, otherPalm] = h.side === "left" ? ["leftPalm", "rightPalm"] : ["rightPalm", "leftPalm"];
+      const second = grips[1] ? gripAt(1).distanceTo(at(otherPalm)) : null;
       const ahead = new THREE7.Vector3(0, 0, -1).applyQuaternion(turn);
       return {
         front: [r(ahead.x), r(ahead.y), r(ahead.z)],
         tilt: deg(up.angleTo(new THREE7.Vector3(0, 1, 0))),
         facing: front.lengthSq() && body.lengthSq() ? deg(front.angleTo(body)) : 0,
         lowest: r(new THREE7.Box3().setFromObject(h.thing).min.y - floor),
-        palmOff: r(gripAt(0).distanceTo(at("rightPalm"))),
+        side: h.side,
+        palmOff: r(gripAt(0).distanceTo(at(mainPalm))),
         support: second === null ? null : r(second)
       };
     })(),
@@ -2219,8 +2234,10 @@ export {
   MeshBuilder,
   inPalette,
   torsoAt,
+  heldTurn,
   mirroredGrip,
   heldInPalm,
+  holdInHand,
   palmOnGrip,
   howHeld,
   HELD_CLOSED,

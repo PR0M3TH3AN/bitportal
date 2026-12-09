@@ -153,6 +153,11 @@ export interface QueryResult {
  * that opens many at once (a Bag's items, each asked of several relays) can spend most of the bound connecting. On
  * the live portal (0.103.0) one item's only relay with its note was asked 0.2 s before the bound and answered just
  * after it, and the tile stayed unnamed.
+ *
+ * And how long a relay still sending is given after the last thing it sent, where that runs past the bound: each
+ * event is checked on the page's own thread as it comes, so a long answer on a busy page arrives slowly. BitPortal
+ * (2026-12-08, load 25): Cyberspace's pool, asked for up to 500 announcements as its build ran, was given up on mid-
+ * answer. Never past the bound and this much more from the REQ, so a relay that sends forever still ends.
  */
 export declare const RELAY_ANSWER_MS = 1500;
 /**
@@ -175,7 +180,8 @@ export declare const relayCounts: {
 };
 /**
  * Ask relays for what a filter matches, and wait for each to say it has sent everything (or for `timeoutMs`; a relay
- * whose connection opened late has `RELAY_ANSWER_MS` from being asked, at least). Each event is checked as it comes;
+ * whose connection opened late has `RELAY_ANSWER_MS` from being asked, at least, and one still sending has it from the
+ * last thing it sent, up to the bound and `RELAY_ANSWER_MS` more from being asked). Each event is checked as it comes;
  * `onEvent`, where given, is handed each new one at once, so a caller that can act on the first answer doesn't wait
  * for the slowest relay (bag-timing: a Bag tile waited 1.8 s for its note, which the fastest relay had sent in 0.25).
  * Askings of the same relay share its connection (`RELAY_KEEP_MS`), each under its own subscription.

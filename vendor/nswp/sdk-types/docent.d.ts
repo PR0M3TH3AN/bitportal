@@ -154,7 +154,9 @@ export interface DocentFigure extends Figure {
     /**
      * Hold a thing in its palm (docs/backlog/how-things-are-held.md, the kit's turn, piece A), by how it is held
      * (`howHeld`), or put it down with null. The thing goes in the right palm by the main grip: where the palm goes on
-     * it, the way the palm faces and the way the fingers run; a second grip is the left hand's. The hand closes round
+     * it, the way the palm faces and the way the fingers run; a second grip is the left hand's. With `side` "left" (its
+     * visitor said they hold things in their left hand, the room word `hand`) all of it is mirrored: the left palm by
+     * the main grip mirrored, the right hand on the second. The hand closes round
      * it by the artist's clip for the grip (`trigger` for a grip with one), unless its visitor's said `hands` press
      * something else. At a desk the arm carries it as `carry` says, bent by the two-bone solve; with that hand
      * tracked it is where the hand grips: a thing `aimed` pointing along the visitor's ray (`DOCENT_RAY_IN_GRIP`),
@@ -164,11 +166,12 @@ export interface DocentFigure extends Figure {
      * grip; the far one (level 2) holds it in the palm, its limbs set a few times a second, with no finger pose and
      * the second hand left at its side; one gliding keeps it where its hand was last posed.
      */
-    hold(thing: THREE.Object3D | null, how?: HowHeld | null): void;
-    /** What it holds and how, or null. */
+    hold(thing: THREE.Object3D | null, how?: HowHeld | null, side?: "left" | "right"): void;
+    /** What it holds, how (as said, not mirrored), and in which hand, or null. */
     readonly held: {
         thing: THREE.Object3D;
         how: HowHeld;
+        side: "left" | "right";
     } | null;
     /**
      * The floor its visitor sits over, in the world, while their size says they are seated (docs/plans/docent-figure.md,
@@ -300,8 +303,8 @@ export declare function docentPlan(distances: readonly number[], limits?: {
 export declare function createDocent(look: Look | string, options?: DocentOptions): DocentFigure;
 /**
  * Where what a Docent holds is, for tests and trials: the way its front points; how far its up is from the world's, and its front from the way
- * the body faces, flat, in degrees; how high its lowest point is over the floor under its eyes, and the right palm
- * from its main grip, in metres; and how far the left palm is from a second grip, or null where it has none.
+ * the body faces, flat, in degrees; how high its lowest point is over the floor under its eyes, and the holding palm
+ * from its main grip, in metres; and how far the other palm is from a second grip, or null where it has none.
  */
 export interface DocentHeldStance {
     /** The way its front (its -Z) points, in the world. */
@@ -309,6 +312,8 @@ export interface DocentHeldStance {
     tilt: number;
     facing: number;
     lowest: number;
+    /** The hand it is in. */
+    side: "left" | "right";
     palmOff: number;
     support: number | null;
 }

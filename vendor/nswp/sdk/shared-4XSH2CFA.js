@@ -10,7 +10,7 @@ import {
 } from "./shared-BH2M6AY3.js";
 import {
   resumeFullscreen
-} from "./shared-4X5F2LRB.js";
+} from "./shared-B3NQ43D4.js";
 import {
   CLIENT_WORD_MS,
   arriveAs,
@@ -22,7 +22,7 @@ import {
   framed,
   onClientHas,
   reportSettings
-} from "./shared-PBH36EA7.js";
+} from "./shared-WIHM343L.js";
 
 // packages/sdk/src/index.ts
 import {
@@ -2441,6 +2441,7 @@ var FACE_EVERY_MS = 2e3;
 var PROOFS_SAID = { kept: 2, burst: 2, everyMs: 2e3 };
 var SIZE_EVERY_MS = 1e3;
 var HANDS_SAID = { everyMs: 100, againMs: 2e3 };
+var HAND_SAID_MS = 250;
 function modelOf(note, author) {
   if (!verifyEvent(note) || note.kind !== AVATAR_KIND || note.pubkey !== author) return void 0;
   return readLookModel(note) ?? void 0;
@@ -2501,6 +2502,7 @@ var RoomSession = class {
     identity: /* @__PURE__ */ new Set(),
     recording: /* @__PURE__ */ new Set(),
     holding: /* @__PURE__ */ new Set(),
+    hand: /* @__PURE__ */ new Set(),
     wearing: /* @__PURE__ */ new Set(),
     size: /* @__PURE__ */ new Set(),
     hands: /* @__PURE__ */ new Set(),
@@ -2540,6 +2542,8 @@ var RoomSession = class {
   avatar = null;
   /** The item this visitor says they are holding, by its coordinate, or "". */
   held = "";
+  /** The hand this visitor holds things in, as said: the right unless they said otherwise. */
+  heldSide = "right";
   /** The emoji this visitor shows on their face until they change it, or "". */
   face = "";
   /** What this visitor wears on their head, as it is said ("wear:…"), or "" for nothing said yet. */
@@ -2973,6 +2977,15 @@ var RoomSession = class {
               this.emit("proofs", peer.member, peer.member.proofs);
             }
           }
+        } else if (e.data === "hand:left" || e.data === "hand:right") {
+          const side = e.data === "hand:left" ? "left" : "right";
+          const now = Date.now();
+          if ((peer.member.heldSide ?? "right") !== side && now - (peer.handAt ?? -HAND_SAID_MS) >= HAND_SAID_MS) {
+            peer.handAt = now;
+            if (side === "left") peer.member.heldSide = "left";
+            else delete peer.member.heldSide;
+            this.emit("hand", peer.member, side);
+          }
         } else if (e.data.startsWith("hold:")) {
           const named = itemCoordinate(e.data.slice(5));
           const item = isTryingItem(named) ? "" : named;
@@ -3163,7 +3176,7 @@ var RoomSession = class {
    * over the first seconds.
    */
   introduce(ch) {
-    if (!this.look && !this.pass && !this.held && !this.face && !this.worn && !this.sized && !this.handsSaid && !this.proofs.length) return;
+    if (!this.look && !this.pass && !this.held && this.heldSide === "right" && !this.face && !this.worn && !this.sized && !this.handsSaid && !this.proofs.length) return;
     const avatar = this.pass ? this.avatar : null;
     let left = 4;
     const say = () => {
@@ -3174,6 +3187,7 @@ var RoomSession = class {
         if (this.pass) ch.send(`id:${this.pass}`);
         if (avatar) ch.send(`avatar:${avatar}`);
         if (this.held) ch.send(`hold:${this.held}`);
+        if (this.heldSide === "left") ch.send("hand:left");
         if (this.held && this.tints) ch.send(this.tints);
         if (this.face) ch.send(`face:${this.face}`);
         if (this.worn && this.worn !== "wear:") ch.send(this.worn);
@@ -3420,6 +3434,22 @@ var RoomSession = class {
         } catch {
         }
       }
+      if (--left > 0) setTimeout(say, 700);
+    };
+    say();
+  }
+  /**
+   * Say which hand this visitor holds things in (protocol/06-rooms.md, `hand`): the others draw what they hold there.
+   * The right is what nothing said means. Said a few times, because the channel doesn't try again, and to anyone who
+   * comes in later where it is the left.
+   */
+  setHeldSide(side) {
+    if (side === this.heldSide) return;
+    this.heldSide = side;
+    let left = 3;
+    const say = () => {
+      if (this.closed || this.heldSide !== side) return;
+      this.tellAll(`hand:${side}`);
       if (--left > 0) setTimeout(say, 700);
     };
     say();

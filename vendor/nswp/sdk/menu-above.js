@@ -3,7 +3,7 @@ import {
 } from "./shared-EGXGKKYY.js";
 import {
   visitorsOwnRow
-} from "./shared-YNAKFNAD.js";
+} from "./shared-R574KHE7.js";
 import {
   KIT_QUESTION_TABS,
   OFFER_ROW,
@@ -12,7 +12,7 @@ import {
   loadPicture,
   plainPress,
   viewCovers
-} from "./shared-R4YISZFQ.js";
+} from "./shared-F7JDDM2T.js";
 import "./shared-W7K55XR5.js";
 import {
   changeSettings,
@@ -25,7 +25,7 @@ import {
   setSaver,
   sinceHere,
   speakMenu
-} from "./shared-PBH36EA7.js";
+} from "./shared-WIHM343L.js";
 import "./shared-QLSLERQ3.js";
 
 // packages/sdk/src/menu-above.ts
@@ -231,7 +231,8 @@ function describeWorld(view, state = {}, help = "", own = false) {
     corner: view.corner,
     // A world that has taken every key says so, and the client leaves the digits alone.
     keys: view.keys.hotbar || view.keys.menu !== null,
-    state,
+    // The hand what is held is drawn in, from the controls (`setHeldSide`), said only where it is the left.
+    state: view.heldSide === "left" ? { ...state, heldSide: "left" } : state,
     target: view.target ? [view.target, ...view.detail].slice(0, 6) : [],
     loading: view.loading,
     sections: [...view.sections].sort((a, b) => Number(b.id === ASKS_FIRST) - Number(a.id === ASKS_FIRST)).filter((s) => !leftOut.includes(s.id)).map((s) => ({
