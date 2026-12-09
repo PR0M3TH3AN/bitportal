@@ -2970,7 +2970,8 @@ async function makeSingerParts(from, onPart, onProgress = () => {
   }
 }
 async function makeParts(from, onPart, onProgress = () => {
-}) {
+}, o = {}) {
+  const signal = o.signal;
   let singers = { made: 0, total: 0, fromKept: 0, fromWorld: 0, keptBytes: 0, codec: null, keptHere: true };
   const players = { made: 0, total: from.instruments?.length ?? 0 };
   const tell = () => onProgress({ ...singers, players: { ...players } });
@@ -2995,7 +2996,7 @@ async function makeParts(from, onPart, onProgress = () => {
     }
   };
   const made = (id, samples, rate) => {
-    if (had.has(id)) return;
+    if (had.has(id) || signal?.aborted) return;
     got(id);
     if (typeof onPart === "function") onPart(id, samples, rate);
     else void handMade(onPart, id, samples, rate);
@@ -3003,8 +3004,9 @@ async function makeParts(from, onPart, onProgress = () => {
   let failed = null;
   let playing = null;
   const play = () => playing ??= (async () => {
-    if (from.instruments !== void 0 && !from.instruments.length) return;
-    const served = from.served === false ? null : await fetchServedParts(from.workBase, take, { kind: "instrument" });
+    if (from.instruments !== void 0 && !from.instruments.length || signal?.aborted) return;
+    const served = from.served === false ? null : await fetchServedParts(from.workBase, take, { kind: "instrument", ...signal ? { signal } : {} });
+    if (signal?.aborted) return;
     if (served) players.total = Math.max(players.total, served.total);
     const all = from.instruments ? from.instruments.every((id) => had.has(id)) : !!served?.listed && served.total > 0 && !served.failed.length && had.size === served.total;
     if (!all) {
@@ -3024,11 +3026,12 @@ async function makeParts(from, onPart, onProgress = () => {
         singers = p;
         tell();
       },
-      { onOpenings: () => void play(), beforeMaking: play }
+      { onOpenings: () => void play(), beforeMaking: play, ...signal ? { signal } : {} }
     );
   } finally {
     await play();
   }
+  if (signal?.aborted) throw signal.reason ?? new Error("aborted");
   if (failed) throw failed;
 }
 function sectionsFirst(parts) {

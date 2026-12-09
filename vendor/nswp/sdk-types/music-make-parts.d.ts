@@ -95,9 +95,13 @@ export interface MakePartsProgress extends MakeProgress {
  * this browser kept, else made here. The instruments' served parts are fetched once the singers' first round has its
  * openings (one voice of every section), so the first chord never waits on a player's file; an instrument made here
  * is made before any singer is (quick, and heard at once: the organ under a carol). An instrument part that can't be
- * had is said (rejected) only once the singers are done: they are never held up by it.
+ * had is said (rejected) only once the singers are done: they are never held up by it. `o.signal`: once aborted (a
+ * work let go), the singers' parts are stopped as `makeSingerParts` stops them, no player's part is fetched further or
+ * made, nothing more is handed on, and it rejects with the signal's reason.
  */
-export declare function makeParts(from: MakePartsFrom, onPart: PartTaker | OnPartSamples, onProgress?: (p: MakePartsProgress) => void): Promise<void>;
+export declare function makeParts(from: MakePartsFrom, onPart: PartTaker | OnPartSamples, onProgress?: (p: MakePartsProgress) => void, o?: {
+    signal?: AbortSignal;
+}): Promise<void>;
 /**
  * The singers in the order they are made: the first of each section, then the second of each, and so on, the sections
  * in the work's own order (S1 A1 T1 B1 S2 A2 …). A section with fewer singers is left out of the rounds it has none for.
