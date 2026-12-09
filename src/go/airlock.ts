@@ -39,6 +39,8 @@ import { loadSettings } from "../shared/settings.js";
 import { ARRIVED_JOINED, ARRIVED_MOVING, ARRIVED_SETTINGS, carriedOn, micMayTravel, setMicMayTravel } from "../shared/travel.js";
 import { roomRecordHeld } from "../shared/room-record.js";
 import { enterShell, goFrom, helloShell, inShell, linksLeaveWhole, markShown, refusesFrame } from "../shared/shell.js";
+import { inBitBrowser } from "../shared/shell-way.js";
+import { moveOnCarried } from "../shared/carry-session.js";
 import { controls } from "./menu.js";
 import { kitNote } from "../shared/kit.js";
 import { blocksToAsk, loadBlockedEverywhere, loadPendingBlocks, storeBlockedEverywhere, storePendingBlocks, withBlockedEverywhere } from "../shared/blocked.js";
@@ -118,6 +120,13 @@ function issueList(issues: Issue[], kind: "warn" | "bad"): HTMLElement {
 const HELD_AGAIN_MS = 8000;
 const HELD_AGAIN_MOST = 8;
 
+/**
+ * Whether `/go/`, passing a visitor in a headset straight on to the room, holds their session as it goes: in BitBrowser,
+ * which carries a move made while one is held (shared/carry-session.ts), and in a page of its own. In the frame of the
+ * page that keeps the screen, that page stays, and the room comes up in the frame as before.
+ */
+const carriesOn = (fromHeadset: boolean): boolean => fromHeadset && inBitBrowser() && !inShell();
+
 function entryFromFragment(): string | undefined {
   return parseAirlockFragment(location.hash)?.entryPoint;
 }
@@ -153,7 +162,7 @@ async function render(): Promise<void> {
       }
       // To the room, either way, with its menu up on what they came for: their look, or who they are. Signing
       // in is done there as in every world, in the sign-in address's own window. No other place is gone to.
-      location.replace(`/walk/#${req.who === "look" ? "look" : "back&you"}${req.immersive ? "&xr=1" : ""}`);
+      await moveOnCarried(`/walk/#${req.who === "look" ? "look" : "back&you"}${req.immersive ? "&xr=1" : ""}`, carriesOn(!!req.immersive));
       return;
     }
   }
@@ -206,14 +215,15 @@ async function render(): Promise<void> {
           /* the room asks, as before */
         }
       }
-      location.replace(home.href);
+      await moveOnCarried(home.href, carriesOn(fromHeadset));
       return;
     }
     // Something was said after the # and it can't be read: it came from a world (a way home it couldn't make out,
     // a link cut short), and a page of text is no place to land from one. Home is the room, as above. Only an
     // Airlock opened with nothing at all after its address explains itself.
     if (location.hash.replace(/^#/, "").trim()) {
-      location.replace(`/walk/#back${/(^|&)xr=1(&|$)/.test(location.hash.replace(/^#/, "")) ? "&xr=1" : ""}`);
+      const xr1 = /(^|&)xr=1(&|$)/.test(location.hash.replace(/^#/, ""));
+      await moveOnCarried(`/walk/#back${xr1 ? "&xr=1" : ""}`, carriesOn(xr1));
       return;
     }
     $("landing").hidden = false;

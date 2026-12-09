@@ -157,3 +157,9 @@ shown when it's arrived at from a headset.
    BitBrowser's next build (chromium 0009).
 3. "More about this place" and Change, in the chamber.
 4. `/go/` drawn in VR, for a world's own doors.
+
+## After step 4: the way home and changing your look
+
+**Built** (`src/shared/carry-session.ts`). `/go/` only passes these on to the room. In BitBrowser, from a headset, in a
+page of its own, it waits up to 1.5 s for `sessiongranted`, takes the session, and moves on holding it: the move
+BitBrowser carries. Otherwise it moves at once, as before.
