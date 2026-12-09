@@ -34,7 +34,10 @@ describe("the room's tabs fit the menu above it", () => {
     const computers = await read("src/walk/computers.ts");
     expect(computers).not.toMatch(/id: "computers"/);
     expect(computers).not.toContain('section: "computers"');
-    expect(computers.split('section: "panels"').length - 1).toBe(6);
+    // The room names no tab for them: its rows go where `section` says, Panels unless told (the /computers/ page has its own).
+    expect(computers).toContain('const section = o.section ?? "panels";');
+    // Six rows, and the tab named for it where it has one of its own.
+    expect(computers.match(/\bsection,/g)?.length).toBe(7);
   });
   it("makes no tab of its own beyond those it had, in the room, You, or its computers", async () => {
     const files = await Promise.all(["src/walk/main.ts", "src/walk/you.ts", "src/walk/computers.ts"].map(read));
