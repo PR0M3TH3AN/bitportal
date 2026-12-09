@@ -390,7 +390,24 @@ export function keepCrossing(a: Pick<DoorAssessment, "origin" | "world" | "verif
     else delete asks[key];
     keep(store, ASK_ALWAYS, asks);
   }
-  if (verified && a.world?.pubkey) keep(store, PINS, { ...kept<Record<string, string>>(store, PINS, {}), [a.origin]: a.world.pubkey });
+  pinPublisher(a, store);
+}
+
+/** The publisher they went to, pinned for this site: a later change of it is warned of (`publisher_changed`). */
+export function pinPublisher(a: Pick<DoorAssessment, "origin" | "world" | "verification">, store: Storage | null = localStore()): void {
+  if (a.verification?.verified && a.world?.pubkey) keep(store, PINS, { ...kept<Record<string, string>>(store, PINS, {}), [a.origin]: a.world.pubkey });
+}
+
+/**
+ * A door with nothing to say against it (docs/backlog/doors-straight-through.md in NSWP, "One rule in every part"):
+ * not a dead end, its site adopted the protocol and proves its publisher, the publisher is the one met before if any,
+ * nothing warned of, and the visitor hasn't asked to be asked at this world. Such a door may go straight through.
+ */
+export function doorIsClean(a: DoorAssessment | { fatal: Issue }, o: { allowAdult: boolean; store?: Storage | null }): a is DoorAssessment {
+  if ("fatal" in a || deadEndOf(a, o)) return false;
+  if (!a.nswpAware || !a.verification?.verified || a.publisherChanged) return false;
+  if (a.warnings.length || a.blockers.length) return false;
+  return !ticksFor(a, o.store === undefined ? localStore() : o.store).askAlways;
 }
 
 /** Where the door goes: the world's address, with `?xr=emulate` where a reference world is asked to emulate a headset. */
