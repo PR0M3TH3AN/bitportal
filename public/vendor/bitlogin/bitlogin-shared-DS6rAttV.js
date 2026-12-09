@@ -1,5 +1,4 @@
-import { v as C } from "./bitlogin-shared-BZjgydjZ.js";
-import { c as j, t as I, j as R, a3 as _, p as $, k as U } from "./bitlogin-shared-B1n10T5Y.js";
+import { c as C, t as I, j, a5 as R, p as _, z as $, k as U } from "./bitlogin-shared-B8YGawD_.js";
 class H extends Error {
   constructor(a, i) {
     super("A part of this was paid, and the rest didn't go."), this.paidSats = a, this.cause_ = i, this.name = "PartPaidError";
@@ -23,9 +22,9 @@ function k(d, a) {
     const b = o?.amountSats, f = o?.status;
     if (!o || typeof b != "number" || !Number.isSafeInteger(b) || b < 1 || typeof o.paymentHash != "string" || !v.test(o.paymentHash) || w.has(o.paymentHash) || f !== "pending" && f !== "settled" && f !== "expired") return i();
     const u = typeof o.paymentRequest == "string" ? o.paymentRequest.trim().toLowerCase() : "", h = o.rail === "sandbox" && o.adapter === "mock" && /^bitunlock-mock:1:[0-9a-f]{64}$/u.test(u);
-    if (f !== "settled" && !(a.sandbox ? h : o.rail === "lightning" && R(u) === b)) return i();
+    if (f !== "settled" && !(a.sandbox ? h : o.rail === "lightning" && j(u) === b)) return i();
     w.add(o.paymentHash);
-    const e = o.role === "share" && typeof o.recipientPubkey == "string" && v.test(o.recipientPubkey) ? o.recipientPubkey : "", t = e ? _(o.label) : "";
+    const e = o.role === "share" && typeof o.recipientPubkey == "string" && v.test(o.recipientPubkey) ? o.recipientPubkey : "", t = e ? R(o.label) : "";
     if (o.role === "share" && (!e || !t)) return i();
     y.push({ role: o.role === "seller" ? "seller" : o.role === "bitunlock" ? "service" : e ? "share" : "other", sats: b, invoice: u, hash: o.paymentHash, status: f, ...e ? { to: e, label: t } : {} });
   }
@@ -45,13 +44,13 @@ function z(d, a, i = {}) {
     return u.parts.find((e) => e.seller).sats === m[0].sats && h.length === y.length && h.every((e) => y.some((t) => t.to === e.to && t.sats === e.sats && t.label === e.label));
   })) return r();
 }
-const D = () => P(), L = /^[A-Za-z0-9_-]{16,128}$/u;
-async function K(d, a = (i, r) => fetch(i, r)) {
+const G = () => P(), L = /^[A-Za-z0-9_-]{16,128}$/u;
+async function D(d, a = (i, r) => fetch(i, r)) {
   const i = await a(`${d.endpoint}/sandbox/v1/sessions`, { method: "POST", credentials: "omit", referrerPolicy: "no-referrer", headers: { accept: "application/json", "content-type": "application/json" }, body: JSON.stringify({ ttlSeconds: 3600 }) }), r = await i.json().catch(() => null);
   if (!i.ok || typeof r?.sessionId != "string" || typeof r.token != "string" || r.sessionId.length > 200 || r.token.length > 400) throw new p("service", "The test service gave no session.");
   return { sessionId: r.sessionId, token: r.token };
 }
-function B(d, a, i = {}) {
+function K(d, a, i = {}) {
   const r = i.sandbox ?? null, m = i.fetch ?? ((e, t) => fetch(e, t)), w = () => {
     throw new p("service", "The seller's service didn't answer. Nothing was spent.");
   }, y = async (e, t, s, c = !0) => {
@@ -79,7 +78,7 @@ function B(d, a, i = {}) {
   }, h = {
     async policy() {
       const t = (await y("/.well-known/bitunlock.json", "GET", void 0, !1))?.event;
-      if (!t || t.pubkey !== d.pubkey || t.kind !== 30078 || !C(t)) return w();
+      if (!t || t.pubkey !== d.pubkey || t.kind !== 30078 || !$(t)) return w();
       let s;
       try {
         s = JSON.parse(t.content);
@@ -140,7 +139,7 @@ function B(d, a, i = {}) {
       const s = await y(`/v1/orders/${encodeURIComponent(t)}/unlock`, "POST", { idempotencyKey: P() });
       if (!s || s.orderId !== t || s.productCoordinate !== e.coordinate || s.buyerPubkey !== a.pubkey) throw new p("delivery", "The seller's service answered about a different order.");
       let c = u(s.fulfillmentEvent);
-      if ((!c || c.order !== t) && (c = (await h.receipts()).map((n) => n.receipt).find((n) => n.order === t) ?? null), !c || c.order !== t || !$(c, { buyer: a.pubkey, listing: e.coordinate, now: Date.now() / 1e3 }))
+      if ((!c || c.order !== t) && (c = (await h.receipts()).map((n) => n.receipt).find((n) => n.order === t) ?? null), !c || c.order !== t || !_(c, { buyer: a.pubkey, listing: e.coordinate, now: Date.now() / 1e3 }))
         throw new p("receipt", "It was paid, but the seller's service gave no receipt. Ask again from the site: you won't be charged twice.");
       let l = "";
       if (typeof s.buyerEnvelope == "string" && s.buyerEnvelope.length > 0 && s.buyerEnvelope.length <= 2e5)
@@ -164,8 +163,8 @@ function B(d, a, i = {}) {
   };
   return h;
 }
-async function M(d) {
-  const { client: a, listing: i } = d, r = d.wait ?? ((f) => new Promise((u) => setTimeout(u, f))), m = j(i.coordinate);
+async function B(d) {
+  const { client: a, listing: i } = d, r = d.wait ?? ((f) => new Promise((u) => setTimeout(u, f))), m = C(i.coordinate);
   let w = d.plan;
   const y = [];
   let o = 0;
@@ -204,10 +203,10 @@ async function M(d) {
 export {
   H as PartPaidError,
   p as PurchaseError,
-  M as completePurchase,
-  B as createUnlockClient,
+  B as completePurchase,
+  K as createUnlockClient,
   z as holdToListing,
-  D as newOrderKey,
-  K as openSandboxSession,
+  G as newOrderKey,
+  D as openSandboxSession,
   k as readPlan
 };

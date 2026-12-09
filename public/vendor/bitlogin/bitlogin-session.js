@@ -1,6 +1,6 @@
-const c = "bitlogin";
-const s = "bitlogin:session-public:v1";
-function u(e) {
+const s = "bitlogin";
+const u = "bitlogin:session-public:v1";
+function d(e) {
   if (!e) return null;
   try {
     const n = JSON.parse(e);
@@ -13,39 +13,40 @@ function u(e) {
     return null;
   }
 }
-function d(e) {
-  return new Promise((n) => {
-    let o;
+function a(e, n) {
+  return new Promise((t) => {
+    let i;
     try {
-      o = indexedDB.open(c);
+      i = n.open(s);
     } catch {
-      n(void 0);
+      t(void 0);
       return;
     }
-    o.onerror = () => n(void 0), o.onblocked = () => n(void 0), o.onsuccess = () => {
-      const t = o.result;
-      if (!t.objectStoreNames.contains("kv")) {
-        t.close(), n(void 0);
+    i.onerror = () => t(void 0), i.onblocked = () => t(void 0), i.onsuccess = () => {
+      const o = i.result;
+      if (!o.objectStoreNames.contains("kv")) {
+        o.close(), t(void 0);
         return;
       }
       try {
-        const i = t.transaction("kv", "readonly"), r = i.objectStore("kv").get(e);
-        r.onsuccess = () => n(r.result), r.onerror = () => n(void 0), i.oncomplete = () => t.close(), i.onerror = () => {
-          n(void 0), t.close();
+        const r = o.transaction("kv", "readonly"), c = r.objectStore("kv").get(e);
+        c.onsuccess = () => t(c.result), c.onerror = () => t(void 0), r.oncomplete = () => o.close(), r.onerror = () => {
+          t(void 0), o.close();
         };
       } catch {
-        t.close(), n(void 0);
+        o.close(), t(void 0);
       }
     };
   });
 }
-async function a() {
-  return typeof indexedDB > "u" ? null : u(await d(s));
+async function f(e = {}) {
+  const n = e.indexedDB ?? (typeof indexedDB > "u" ? void 0 : indexedDB);
+  return n ? d(await a(u, n)) : null;
 }
 if (typeof window < "u") {
   const e = window;
-  e.bitlogin ??= {}, typeof e.bitlogin.readCachedSession != "function" && (e.bitlogin.readCachedSession = a);
+  e.bitlogin ??= {}, typeof e.bitlogin.readCachedSession != "function" && (e.bitlogin.readCachedSession = f);
 }
 export {
-  a as readCachedSession
+  f as readCachedSession
 };

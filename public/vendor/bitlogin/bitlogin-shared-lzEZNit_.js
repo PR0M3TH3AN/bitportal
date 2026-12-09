@@ -1,5 +1,5 @@
-import { y, I as S, J as v, K as E, M as g, O as R } from "./bitlogin-shared-B1n10T5Y.js";
-const _ = !0, B = ["wallet", "files", "buy", "post", "lists"], I = !0, V = !0, L = "It can also find out what you bought elsewhere.", W = {
+import { y, K as g, J as S, M as v, O as E, Q as R } from "./bitlogin-shared-B8YGawD_.js";
+const _ = !0, B = ["wallet", "files", "buy", "post", "lists"], V = !0, W = !0, L = "It can also find out what you bought elsewhere.", I = {
   inside: { label: "Use BitLogin inside VR", line: `Convenient. A world you're in could show you anything, and act on your wallet, read your files and save to them, change your profile and relay list, and delete what you've published, within your limits.${` ${L}`}` },
   out: { label: "Step out to BitLogin each time", line: "Safer. Your wallet and files open on BitLogin's own page." }
 }, k = {
@@ -9,10 +9,10 @@ const _ = !0, B = ["wallet", "files", "buy", "post", "lists"], I = !0, V = !0, L
   pairing: (r) => `${r.join(" and ")} ${r.length === 1 ? "is an application" : "are applications"} in these worlds. Where you have allowed ${r.length === 1 ? "it its" : "one its"} own permissions on this headset, or allow them later, ${r.length === 1 ? "it has" : "it then has"} both at once: those, done without asking you, and BitLogin inside VR, at its own press.`
 };
 function F(r) {
-  return r ? [...new Set(Object.keys(g).filter((t) => R(t, r)).map((t) => g[t].name))] : [];
+  return r ? [...new Set(Object.keys(g).filter((t) => S(t, r)).map((t) => g[t].name))] : [];
 }
 function $(r, t) {
-  return t ? !!S(t) && v(t) : E(r) !== null;
+  return t ? !!v(t) && E(t) : R(r) !== null;
 }
 const p = "/.well-known/nswp.json";
 function A(r = "") {
@@ -130,12 +130,12 @@ function P() {
   };
 }
 export {
-  V,
+  W as V,
   P as a,
-  I as b,
+  V as b,
   A as c,
   B as d,
-  W as e,
+  I as e,
   _ as f,
   k as g,
   M as h,
