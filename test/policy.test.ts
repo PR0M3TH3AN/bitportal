@@ -306,7 +306,8 @@ describe("who says who a visitor is, at a world (NSWP-10, A pass from the signer
 describe("what a world does with the things visitors carry, said before they cross", () => {
   it("is the kit's words for the world itself, its own lists included (itemsWords(world), kit 0.115.0)", async () => {
     const { readFileSync } = (await import(/* @vite-ignore */ ["node", "fs"].join(":"))) as { readFileSync(path: URL, encoding: string): string };
-    const airlock = readFileSync(new URL("../src/go/airlock.ts", import.meta.url), "utf8");
+    // The Airlock's words about a world are airlock-core's (aboutWords), for /go/ and the headset's card alike.
+    const airlock = readFileSync(new URL("../src/shared/airlock-core.ts", import.meta.url), "utf8");
     const plate = readFileSync(new URL("../src/shared/plate.ts", import.meta.url), "utf8");
     // Given only the rule's word, a world that takes only some items would say nothing.
     expect(airlock).toContain("itemsWords(w)");

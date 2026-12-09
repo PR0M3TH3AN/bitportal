@@ -13,6 +13,8 @@
  */
 import {
   buildArrivalUrl,
+  categoryWords,
+  itemsWords,
   checkDestination,
   fetchManifest,
   hasSettings,
@@ -35,6 +37,7 @@ import { buildCatalog, type Catalog, type StarterBundle } from "./catalog.js";
 import { INSTANCE } from "./instance.js";
 import { MAIN_PLACE_PATH, MAIN_PLACE_TITLE } from "./main-place.js";
 import { loadSettings } from "./settings.js";
+import { placeKind } from "./plate.js";
 import { carriedOn } from "./travel.js";
 import { keptSettings, settingsToCarry } from "./prefs.js";
 import { accessFor, accessQueries, denyRead, keepAccess, keptItemsRefused, listRelays, loadKeptAccess } from "./access-lists.js";
@@ -457,3 +460,42 @@ export function goingWords(o: { nswpAware: boolean; how: GoMode; whoName: string
   const there = o.how === "look" ? "wearing your look" : "with no look and no name";
   return `Going ${there}${room}. Signing in is done there, with ${o.signInHost}.${things}`;
 }
+
+/**
+ * What there is to know about a world, beyond where it is: its maker's word for what kind of place it is, what it does
+ * with what visitors carry, what kind of place it is to stand in, its comfort, what it runs on, its status, a content
+ * warning and who it is for. `vr` is whether this device can enter VR. Each with how it reads: a warning, or plain.
+ */
+export function aboutWords(w: World | null, o: { vr: boolean }): { text: string; tone: "ok" | "plain" | "warn" | "bad" }[] {
+  const out: { text: string; tone: "ok" | "plain" | "warn" | "bad" }[] = [];
+  const say = (text: string, tone: "ok" | "plain" | "warn" | "bad" = "plain") => void out.push({ text, tone });
+  if (w) {
+    // Its maker's own word for what kind of place it is, first: it is what most people want to know.
+    const category = categoryWords(w.category);
+    if (category) say(category);
+    // What it does with the things visitors carry (NSWP-17), in the core's words, with the world's own lists.
+    const carried = itemsWords(w);
+    if (carried) say(carried, w.items === "play" ? "warn" : "plain");
+    const kind = placeKind(w);
+    if (kind) say(kind);
+    const immersiveOnly = w.modes.length > 0 && w.modes.every((m) => m === "immersive-vr" || m === "immersive-ar");
+    if (immersiveOnly && !o.vr) say("Needs a VR headset", "warn");
+  }
+  if (w?.comfort.intensity) say(`Intensity: ${w.comfort.intensity}`, w.comfort.intensity === "high" ? "warn" : "plain");
+  if (w?.comfort.locomotion) say(`Movement: ${w.comfort.locomotion}`);
+  if (w?.comfort.seated) say(`Seated: ${w.comfort.seated}`);
+  if (w?.perf) say(`Runs on: ${w.perf} and up`);
+  if (w?.status && w.status !== "live") say(`Status: ${w.status}`, w.status === "retired" ? "bad" : "plain");
+  if (w?.contentWarning !== undefined) say(`Content warning${w.contentWarning ? `: ${w.contentWarning}` : ""}`, "bad");
+  if (w?.audience === "kids") say("For kids", "ok");
+  else if (w?.audience === "general") say("Not made for kids");
+  else if (w) say("Its maker doesn't say who it is for");
+  return out;
+}
+
+/** What each way of going tells the world, said beside the choice (the flat Airlock's and the chamber card's). */
+export const GO_AS_NOTES: Record<GoMode, string> = {
+  name: "This site, and the people in any room you join there, will learn your public key, together with your IP address in a room. The pass that proves it lasts four hours and can't be taken back.",
+  look: "Your look lets people here recognise you from other worlds. Nobody is told who you are.",
+  plain: "Neither your look nor your name goes with you: you are a different figure every visit. What you hold, and what you keep on your bar, still go with you.",
+};

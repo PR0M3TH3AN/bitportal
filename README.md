@@ -239,22 +239,30 @@ the same check runs there (`docs/plans/airlock-in-vr.md`, step 2):
 
 - a place you know goes straight through, with a Stop button while it checks;
 - otherwise the kit's card stands in the chamber, with where the door leads,
-  the address whole, what to know first, whether to block people you blocked
-  elsewhere, and what goes with you. It has Back, "More, or Change" and Go,
-  and a three-second countdown to a world you ticked to skip.
+  the address whole, what to know first, and what goes with you. Below that
+  are its switches: whether to block people you blocked elsewhere, whether to
+  stay in the room (and keep the microphone on, only with it), "Skip this
+  screen next time" and "Always stop here". Where there is more than one way
+  to go there is "Go as": by name, wearing your look, or plain. It has Back
+  and Go, and a three-second countdown to a world you ticked to skip, which
+  stops while you change anything.
+- "More about this place" is the card's page (step 3): the address, what the
+  world says of itself, its category, comfort, who it is for and the rest
+  `/go/` shows under that heading. Its Back returns to the card.
 
-Back leaves you in the room, still in the headset. "More, or Change" opens
-`/go/` as a page, as every door did before, for everything the card doesn't
-draw yet. So does a door that is blocked, held, a world this copy won't open, a
-site that hasn't adopted the protocol, or one where a pass would be signed
-here.
+Each change is said back on the card at once, and is what goes with you, as
+`/go/`'s Change would send it. The words come from `airlock-core`, shared with
+`/go/`. Back leaves you in the room, still in the headset. A door that is
+blocked, held, a world this copy won't open, a site that hasn't adopted the
+protocol, or going by name where the pass would be signed here, opens `/go/` as
+a page, as every door did before.
 
 Going on, the page moves to the world while the headset session is still held,
 never after ending it. BitBrowser carries that move into the next page; from
 inside the shell's frame it is the top page that moves. In other browsers
 nothing carries a session, so the room ends it and the world offers VR again.
-`trials/airlock-vr.mjs` presses a door, the card's Back and Go, and a known
-door, all with a controller in the made-up headset. It checks that the world is
+`trials/airlock-vr.mjs` presses a door, the card's page and its Back, a
+switch, the card's Back and Go, and a known door, all with a controller in the made-up headset. It checks that the world is
 asked for while the room is still presenting:
 
 ```bash

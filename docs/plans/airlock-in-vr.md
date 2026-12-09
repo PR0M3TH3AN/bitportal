@@ -39,10 +39,9 @@ This covers a known door, a first door, a changed publisher, a warning, a questi
 
 ## 2. The room's VR path (once the kit's chamber card is out)
 
-**Built** (`src/walk/vr-airlock.ts`, on kit 0.143.0's `crossing.ask`). Kept to `/go/` as a page for now: a blocked or
-held door, a world this copy won't open, a site that hasn't adopted the protocol, a pass signed here (only where this
-host names no sign-in address), and "More, or Change". The microphone and staying in the room go as `/go/` starts
-them.
+**Built** (`src/walk/vr-airlock.ts`, on kit 0.143.0's `crossing.ask`). Kept to `/go/` as a page: a blocked or held
+door, a world this copy won't open, a site that hasn't adopted the protocol, and going by name where the pass is signed
+here (only where this host names no sign-in address).
 
 While the room is presenting, a door runs the module inside the crossing chamber instead of ending the session.
 
@@ -96,6 +95,13 @@ extends it.
 About one PR, after the kit's card.
 
 ## 3. "More about this place" and Change, drawn in the chamber
+
+**Built** (kit 0.144.0). A kit card page holds only lines, so the switches stand on the card itself, below its lines:
+block everywhere (when asked), stay in the room and the microphone (only with staying), "Skip this screen next time"
+(only for verified worlds) and "Always stop here". "Go as" is a choice on the card where there is more than one way to
+go. "More about this place" is the card's page, with the address, what the world says, what it is, its comfort, who
+it is for, the kit note, the download and how long the check took. Each change is said back on the card and stops the
+countdown. The words are airlock-core's (`aboutWords`, `GO_AS_NOTES`, `goingWords`), shared with `/go/`.
 
 These finish the room's path, so no part of the Airlock is flat from a door in the room or in Cyberspace.
 
