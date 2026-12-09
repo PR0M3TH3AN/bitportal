@@ -19,6 +19,11 @@ export const CHUNK_SCRIPTS = "/chunks/(.*)\\.js";
 export const CHUNK_LICENCES = "/chunks/(.*)\\.txt";
 /** A name esbuild gave: `<name>-<8 characters of hash>.js`. */
 const HASHED = /^\/chunks\/[A-Za-z0-9_]+-[A-Z0-9]{8}\.js$/;
+/**
+ * What a fault says a name kept for good must be, so a name that only looks hashed is plain (the orchestrator,
+ * 2026-12-08, on 413: an entry named with a hyphen would stop the build with a confusing error).
+ */
+export const HASHED_WORDS = `expected /chunks/<name>-<hash>.js, the name only letters, digits and _ (no hyphen), the hash 8 capitals or digits: ${HASHED.source}`;
 
 const dist = join(dirname(fileURLToPath(import.meta.url)), "..", "dist");
 const files = (dir) => readdirSync(dir).flatMap((name) => (statSync(join(dir, name)).isDirectory() ? files(join(dir, name)) : [join(dir, name)]));
@@ -39,7 +44,7 @@ export function keptForGoodFaults(dir = dist) {
     const caches = rules.filter((r) => r.cache && r.fits.test(path)).map((r) => r.cache);
     if (caches.length === 0) faults.push(`${path} is under no caching rule`);
     else if (caches.length > 1) faults.push(`${path} is under two caching rules: ${caches.join("; ")}`);
-    else if (/immutable/.test(caches[0]) && !HASHED.test(path)) faults.push(`${path} is kept for good with no content hash in its name`);
+    else if (/immutable/.test(caches[0]) && !HASHED.test(path)) faults.push(`${path} is kept for good with no content hash in its name (${HASHED_WORDS})`);
   }
   return faults;
 }

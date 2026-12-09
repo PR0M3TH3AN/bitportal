@@ -8,14 +8,15 @@ import { describe, expect, it } from "vitest";
 type Fs = { mkdtempSync(prefix: string): string; mkdirSync(path: string): void; writeFileSync(path: string, text: string): void; readFileSync(path: URL, encoding: string): string; rmSync(path: string, how?: { recursive: boolean; force: boolean }): void };
 type Path = { join(...parts: string[]): string };
 const node = async <T>(name: string): Promise<T> => (await import(/* @vite-ignore */ ["node", name].join(":"))) as T;
-const check = async () => (await import(/* @vite-ignore */ ["..", "scripts", "kept-for-good.mjs"].join("/"))) as { keptForGoodFaults(dir: string): string[]; CHUNK_SCRIPTS: string; CHUNK_LICENCES: string; KEPT_FOR_GOOD: string };
+const check = async () => (await import(/* @vite-ignore */ ["..", "scripts", "kept-for-good.mjs"].join("/"))) as { keptForGoodFaults(dir: string): string[]; CHUNK_SCRIPTS: string; CHUNK_LICENCES: string; KEPT_FOR_GOOD: string; HASHED_WORDS: string };
 
 describe("only hashed scripts are kept for good under /chunks/", () => {
   it("passes a build whose kept scripts are hashed, and names each one that is not, or that no rule covers", async () => {
     const fs = await node<Fs>("fs");
     const path = await node<Path>("path");
     const os = await node<{ tmpdir(): string }>("os");
-    const { keptForGoodFaults, CHUNK_SCRIPTS, CHUNK_LICENCES, KEPT_FOR_GOOD } = await check();
+    const { keptForGoodFaults, CHUNK_SCRIPTS, CHUNK_LICENCES, KEPT_FOR_GOOD, HASHED_WORDS } = await check();
+      const unhashed = (p: string) => `${p} is kept for good with no content hash in its name (${HASHED_WORDS})`;
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), "kept-for-good-"));
     try {
       expect(keptForGoodFaults(dir)).toEqual(["dist/vercel.json is missing: run npm run build"]);
@@ -31,12 +32,18 @@ describe("only hashed scripts are kept for good under /chunks/", () => {
       // A script with no hash in its name, kept for good: named. A file neither rule covers: named.
       fs.writeFileSync(path.join(dir, "chunks", "menu.js"), "x");
       fs.writeFileSync(path.join(dir, "chunks", "chunk-J6NJSHS5.js.map"), "x");
-      expect(keptForGoodFaults(dir).sort()).toEqual(["/chunks/chunk-J6NJSHS5.js.map is under no caching rule", "/chunks/menu.js is kept for good with no content hash in its name"]);
+      expect(keptForGoodFaults(dir).sort()).toEqual(["/chunks/chunk-J6NJSHS5.js.map is under no caching rule", unhashed("/chunks/menu.js")]);
+      // The fault says what was expected: a name with a hyphen before its hash looks hashed and isn't one esbuild gives.
+      expect(HASHED_WORDS).toContain("/chunks/<name>-<hash>.js");
+      expect(HASHED_WORDS).toContain("no hyphen");
+      fs.writeFileSync(path.join(dir, "chunks", "my-entry-ABCD1234.js"), "x");
+      expect(keptForGoodFaults(dir)).toContain(unhashed("/chunks/my-entry-ABCD1234.js"));
+      fs.rmSync(path.join(dir, "chunks", "my-entry-ABCD1234.js"));
       fs.rmSync(path.join(dir, "chunks", "menu.js"));
       fs.rmSync(path.join(dir, "chunks", "chunk-J6NJSHS5.js.map"));
       // The licence files are never kept for good: a rule that kept all of /chunks/ for good names them.
       fs.writeFileSync(path.join(dir, "vercel.json"), JSON.stringify({ headers: [rules[0], { source: "/chunks/(.*)", headers: [{ key: "Cache-Control", value: KEPT_FOR_GOOD }] }] }));
-      expect(keptForGoodFaults(dir).sort()).toEqual(["/chunks/chunk-J6NJSHS5.js.LEGAL.txt is kept for good with no content hash in its name", "/chunks/lib-DC5U25ML.js.LEGAL.txt is kept for good with no content hash in its name"]);
+      expect(keptForGoodFaults(dir).sort()).toEqual([unhashed("/chunks/chunk-J6NJSHS5.js.LEGAL.txt"), unhashed("/chunks/lib-DC5U25ML.js.LEGAL.txt")]);
       // And a path under two caching rules is named.
       fs.writeFileSync(path.join(dir, "vercel.json"), JSON.stringify({ headers: [...rules, { source: "/chunks/(.*)", headers: [{ key: "Cache-Control", value: "no-cache" }] }] }));
       expect(keptForGoodFaults(dir).every((f) => f.includes("under two caching rules"))).toBe(true);
