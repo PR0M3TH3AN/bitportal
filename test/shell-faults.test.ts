@@ -43,7 +43,8 @@ describe("a way home that can't be read still goes home", () => {
     const fallback = airlock.indexOf('if (location.hash.replace(/^#/, "").trim()) {');
     expect(fallback).toBeGreaterThan(0);
     expect(fallback).toBeLessThan(airlock.indexOf('$("landing").hidden = false;'));
-    expect(airlock.slice(fallback, fallback + 300)).toMatch(/location\.replace\(`\/walk\/#back/);
+    // To the room, passing a headset session on where BitBrowser grants one (shared/carry-session.ts).
+    expect(airlock.slice(fallback, fallback + 400)).toMatch(/await moveOnCarried\(`\/walk\/#back/);
   });
 });
 

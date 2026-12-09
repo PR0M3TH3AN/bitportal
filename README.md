@@ -276,6 +276,15 @@ headset:
 npm run build && npm run trial -- trials/airlock-vr-go.mjs
 ```
 
+The way home from a world, and the way to change your look from one, pass
+through `/go/`, which sends you straight on to the room. In BitBrowser, coming
+from a headset, `/go/` takes the session BitBrowser grants it (waiting at most
+1.5 s for it) and moves on while holding it, so BitBrowser carries you into the
+room still in VR (`src/shared/carry-session.ts`). With no grant, in a frame, or
+in any other browser, it moves on at once as before, and the room offers "Back
+into VR". `trials/way-home-carried.mjs` checks the order: the session is taken
+before the room is asked for.
+
 Going on, the page moves to the world while the headset session is still held,
 never after ending it. BitBrowser carries that move into the next page; from
 inside the shell's frame it is the top page that moves. In other browsers
