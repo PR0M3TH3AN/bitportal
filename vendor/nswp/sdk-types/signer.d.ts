@@ -57,6 +57,17 @@ export interface WorldSigner {
     /** The VR way off for this world, at once, from the visitor's press. On again only at a pairing, on their phone. */
     vrOff(): void;
     /**
+     * Whether this world's Allow may be asked inside VR (the signer's state says `allowInVr`): then, in a headset,
+     * `askAllow` after `want`, from the press, in place of `unlock`.
+     */
+    readonly allowInVr: boolean;
+    /**
+     * Put this world's Allow, as `want` last said it, to the visitor inside VR, from their press: "drawn" once the
+     * signer's question is up (`confirming`, `what: "allow"`, answered with `confirm`), or "refused" where it said no or
+     * nothing in time. Then open its own window as before (`unlock`). Nothing is sent where `allowInVr` is false.
+     */
+    askAllow(): Promise<"drawn" | "refused">;
+    /**
      * BitLogin's words where it said no and said why, in the VR way ("Do this on BitLogin's own page.", "Add sats,
      * then ask again."), as they come. Returns how to stop being told.
      */

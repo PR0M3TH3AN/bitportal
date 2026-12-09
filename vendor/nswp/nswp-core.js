@@ -9,7 +9,7 @@ var SCHEMAS = {
   arrival: "nswp/arrival/0.3"
 };
 var WELL_KNOWN_PATH = "/.well-known/nswp.json";
-var KIT_VERSION = "0.144.0";
+var KIT_VERSION = "0.145.0";
 function parseKitVersion(v) {
   const m = typeof v === "string" ? /^(\d{1,4})\.(\d{1,4})\.(\d{1,4})$/.exec(v) : null;
   return m ? [Number(m[1]), Number(m[2]), Number(m[3])] : null;
@@ -4462,8 +4462,8 @@ function splitPrice(price, shares, seller, o = {}) {
   const left = price - given - (author === seller ? charge : 0);
   const authorLabel = shares.find((s) => s.to === author)?.label ?? "seller";
   if (author !== seller) {
-    const own = paid.get(seller) ?? { sats: 0, label: "seller" };
-    paid.set(seller, { sats: own.sats - charge, label: own.label });
+    const own2 = paid.get(seller) ?? { sats: 0, label: "seller" };
+    paid.set(seller, { sats: own2.sats - charge, label: own2.label });
     paid.set(author, { sats: left, label: authorLabel });
   }
   const parts2 = [...paid].filter(([to]) => to !== seller).map(([to, p]) => ({ to, sats: p.sats, label: p.label, seller: false }));
@@ -4867,12 +4867,12 @@ function tallyRatings(events, o) {
   const counted = new Set(o.counted);
   if (o.me) counted.add(o.me);
   const publisher = world.split(":")[1];
-  const own = cleanOrigin(o.worldUrl);
+  const own2 = cleanOrigin(o.worldUrl);
   const newest = /* @__PURE__ */ new Map();
   for (const event of events) {
     const r = parseRating(event);
     if (!r || r.world !== world || !counted.has(r.by) || r.by === publisher) continue;
-    if (own && r.askedAt.includes(own)) continue;
+    if (own2 && r.askedAt.includes(own2)) continue;
     const had = newest.get(r.by);
     if (had && had.at >= r.at) continue;
     if (!verifyEvent(event)) continue;
@@ -6642,14 +6642,14 @@ function readRelayList(events, pubkey, max = RELAY_PICK.listed) {
   return { write, read };
 }
 function writeRelaysFor(list, fallback) {
-  const own = (list?.write ?? []).slice(0, 6);
-  if (own.length >= 2) return { relays: own, own: own.length };
-  const relays = [...own];
+  const own2 = (list?.write ?? []).slice(0, 6);
+  if (own2.length >= 2) return { relays: own2, own: own2.length };
+  const relays = [...own2];
   for (const url of fallback) {
     if (relays.length >= 4) break;
     if (!relays.includes(url)) relays.push(url);
   }
-  return { relays, own: own.length };
+  return { relays, own: own2.length };
 }
 var RELAY_PICK = {
   /** A person's own relays are used up to this many. */
@@ -6725,16 +6725,16 @@ function pickRelays(o) {
   const open = (url) => !o.for || !relayClosed(o.notes[url], o.for, o.now);
   const score = (url) => relayScore(o.notes[url], o.now);
   const best = (urls) => urls.map((url, i) => ({ url, i, s: score(url) })).sort((a, b) => b.s - a.s || a.i - b.i).map((x) => x.url);
-  const own = best([...new Set(o.own.map(cleanRelayUrl).filter(Boolean))].filter(open)).slice(0, RELAY_PICK.most);
-  const working = own.filter((url) => score(url) >= RELAY_PICK.working).length;
+  const own2 = best([...new Set(o.own.map(cleanRelayUrl).filter(Boolean))].filter(open)).slice(0, RELAY_PICK.most);
+  const working = own2.filter((url) => score(url) >= RELAY_PICK.working).length;
   const added = [];
   const someWorking = () => working + added.filter((u) => score(u) >= RELAY_PICK.working).length > 0;
-  for (const url of best([...new Set(o.usual.map(cleanRelayUrl).filter(Boolean))].filter((u) => !own.includes(u) && open(u)))) {
+  for (const url of best([...new Set(o.usual.map(cleanRelayUrl).filter(Boolean))].filter((u) => !own2.includes(u) && open(u)))) {
     if (working + added.length >= RELAY_PICK.least && added.length >= (o.usualAtLeast ?? 0)) break;
     if (score(url) < RELAY_PICK.working && added.length > 0 && someWorking()) continue;
     added.push(url);
   }
-  return { relays: [...own, ...added], own: own.length, added };
+  return { relays: [...own2, ...added], own: own2.length, added };
 }
 var RELAY_ANSWER_MS = 1500;
 var RELAY_KEEP_MS = 3e4;
@@ -7562,13 +7562,13 @@ function leastEntryPlaces(capabilities = []) {
 var finite = (n) => typeof n === "number" && Number.isFinite(n);
 var placeOk = (p) => !!p && typeof p === "object" && Array.isArray(p.position) && p.position.length === 3 && p.position.every(finite) && finite(p.yaw);
 function entryPlaces(point, least = ENTRY_PLACES_LEAST) {
-  const own = { position: [...point.position], yaw: point.yaw };
+  const own2 = { position: [...point.position], yaw: point.yaw };
   const given = (point.places ?? []).filter(placeOk).map((p) => ({ position: [...p.position], yaw: p.yaw }));
-  const places = [own, ...given];
+  const places = [own2, ...given];
   const missing = Math.max(0, least - places.length);
   for (let i = 0; i < missing; i++) {
     const a = point.yaw * Math.PI / 180 + Math.PI / 2 + i * 2 * Math.PI / missing;
-    places.push({ position: [own.position[0] + Math.cos(a) * ENTRY_RING, own.position[1], own.position[2] - Math.sin(a) * ENTRY_RING], yaw: point.yaw });
+    places.push({ position: [own2.position[0] + Math.cos(a) * ENTRY_RING, own2.position[1], own2.position[2] - Math.sin(a) * ENTRY_RING], yaw: point.yaw });
   }
   return places;
 }
@@ -8284,14 +8284,14 @@ function isScoreAsked(signed, o) {
 }
 function rankScores(events, o) {
   const world = worldCoordinate(o.world);
-  const own = cleanOrigin(o.worldUrl);
+  const own2 = cleanOrigin(o.worldUrl);
   const counted = new Set(o.counted ?? []);
   if (o.me) counted.add(o.me);
   const newest = /* @__PURE__ */ new Map();
-  if (world && own) {
+  if (world && own2) {
     for (const event of events) {
       const s = parseScore(event);
-      if (!s || s.world !== world || s.board !== o.board || !s.askedAt.includes(own)) continue;
+      if (!s || s.world !== world || s.board !== o.board || !s.askedAt.includes(own2)) continue;
       const had = newest.get(s.by);
       if (had && had.at >= s.at) continue;
       if (!verifyEvent(event)) continue;
@@ -8359,13 +8359,13 @@ function isAchievementAsked(signed, o) {
 }
 function achievementsIn(events, o) {
   const world = worldCoordinate(o.world);
-  const own = cleanOrigin(o.worldUrl);
+  const own2 = cleanOrigin(o.worldUrl);
   const counted = new Set(o.counted ?? []);
   const newest = /* @__PURE__ */ new Map();
-  if (world && own) {
+  if (world && own2) {
     for (const event of events) {
       const a = parseAchievement(event);
-      if (!a || a.world !== world || !a.askedAt.includes(own)) continue;
+      if (!a || a.world !== world || !a.askedAt.includes(own2)) continue;
       const key = `${a.by} ${a.id}`;
       const had = newest.get(key);
       if (had && had.at >= a.at) continue;
@@ -8677,6 +8677,7 @@ function readSignerRequest(data) {
   if (d.t === "wallet") return { t: "wallet", id: d.id };
   if (d.t === "pay" && cleanInvoice(d.invoice)) return { t: "pay", id: d.id, invoice: cleanInvoice(d.invoice) };
   if (d.t === "file-pick") return { t: "file-pick", id: d.id };
+  if (d.t === "allow") return { t: "allow", id: d.id };
   if (d.t === "tip" && cleanTip(d.sats) !== null && (d.to === void 0 || isHex64(d.to))) return { t: "tip", id: d.id, sats: cleanTip(d.sats), ...isHex64(d.to) ? { to: d.to } : {} };
   const listing = d.t === "buy" || d.t === "have" ? cleanListing(d.listing) || cleanThingSold(d.listing) : "";
   if ((d.t === "buy" || d.t === "have") && listing) return { t: d.t, id: d.id, listing };
@@ -8720,7 +8721,9 @@ function readSignerReply(data) {
       // Whether it holds only a device key, the identity's key staying on their phone (NSWP-10, "A device's own key").
       ...pubkey && d.unlocked && d.device === true ? { device: true } : {},
       // The VR way: the parts of BitLogin the kit may draw in VR, where the visitor chose it at the pairing.
-      ...pubkey && d.unlocked && cleanVr(d.vr).length ? { vr: cleanVr(d.vr) } : {}
+      ...pubkey && d.unlocked && cleanVr(d.vr).length ? { vr: cleanVr(d.vr) } : {},
+      // That this world's Allow may be asked inside VR, at the visitor's press (`allow`), locked or not.
+      ...d.allowInVr === true ? { allowInVr: true } : {}
     };
   }
   if (typeof d.id !== "string" || !ID.test(d.id)) return null;
@@ -9095,7 +9098,7 @@ function cleanMenuWorld(input, opts = {}) {
   }
   const tabs = /* @__PURE__ */ new Set();
   const rows = /* @__PURE__ */ new Set();
-  let own = 0;
+  let own2 = 0;
   let all = 0;
   const sent = Array.isArray(input.sections) ? input.sections : [];
   if (sent.length > MENU_LIMITS.sections) tellDropped(sent.slice(MENU_LIMITS.sections));
@@ -9106,8 +9109,8 @@ function cleanMenuWorld(input, opts = {}) {
     const section = { id: raw.id, rows: [] };
     if (whose === "own") {
       const label = line2(raw.label, MENU_LIMITS.label);
-      if (!label || !opts.own && own >= MENU_LIMITS.ownTabs) continue;
-      own++;
+      if (!label || !opts.own && own2 >= MENU_LIMITS.ownTabs) continue;
+      own2++;
       section.label = label;
       if (typeof raw.icon === "string" && ICON_NAME.test(raw.icon)) section.icon = raw.icon;
     }
@@ -10732,7 +10735,7 @@ function measureGlb(bytes) {
     for (let c = 0; c < 4; c++) for (let r = 0; r < 4; r++) for (let k = 0; k < 4; k++) o[c * 4 + r] += a[k * 4 + r] * b[c * 4 + k];
     return o;
   };
-  const own = (n) => {
+  const own2 = (n) => {
     if (Array.isArray(n.matrix) && n.matrix.length === 16) return n.matrix;
     const [x, y, z, w] = Array.isArray(n.rotation) && n.rotation.length === 4 ? n.rotation : [0, 0, 0, 1];
     const [sx, sy, sz] = Array.isArray(n.scale) && n.scale.length === 3 ? n.scale : [1, 1, 1];
@@ -10761,7 +10764,7 @@ function measureGlb(bytes) {
   const walk2 = (index, above, depth) => {
     const node = nodes[index];
     if (!node || depth > 32) return;
-    const here = times(above, own(node));
+    const here = times(above, own2(node));
     const mesh = typeof node.mesh === "number" ? meshes[node.mesh] : void 0;
     for (const p of Array.isArray(mesh?.primitives) ? mesh.primitives : []) {
       const a = accessors[p.attributes?.POSITION ?? -1];
@@ -11573,8 +11576,8 @@ function cleanWorldOrigin(input) {
     return null;
   }
   if (u.username || u.password) return null;
-  const own = u.hostname === "localhost" || u.hostname === "127.0.0.1" || u.hostname === "[::1]";
-  if (u.protocol !== "https:" && !(u.protocol === "http:" && own)) return null;
+  const own2 = u.hostname === "localhost" || u.hostname === "127.0.0.1" || u.hostname === "[::1]";
+  if (u.protocol !== "https:" && !(u.protocol === "http:" && own2)) return null;
   return u.origin;
 }
 function buildWorldGrant(input) {
@@ -12167,6 +12170,28 @@ function parsePerformance(input) {
   return c.result({ format: PERFORMANCE_FORMAT, work, seconds: num4(seconds) ? seconds : 0, timeline, parts: parts2 });
 }
 
+// packages/core/src/cast.ts
+var own = (sound) => sound;
+var kindOf = (p) => p.kind === "instrument" ? "player" : "singer";
+function castOf(parts2, instrumentOf = own) {
+  return parts2.flatMap(
+    (p) => p.kind === "instrument" ? p.performers[0] ? [{ kind: "player", part: p.id, instrument: instrumentOf(p.sound) }] : [] : p.performers.map(() => ({ kind: "singer", part: p.id }))
+  );
+}
+function castMisfits(places, next, instrumentOf = own) {
+  const held = /* @__PURE__ */ new Map();
+  for (const s of places) held.set(`${s.kind}:${s.part}`, [...held.get(`${s.kind}:${s.part}`) ?? [], s]);
+  const said2 = [];
+  for (const p of next.parts) {
+    const kind = kindOf(p);
+    const have = held.get(`${kind}:${p.id}`) ?? [];
+    const want = kind === "player" ? Math.min(1, p.performers.length) : p.performers.length;
+    if (want > have.length) said2.push(`${p.label} (${p.id}) has ${want} ${kind === "player" ? "player" : want === 1 ? "singer" : "singers"} in ${next.work.title}, and this choir has ${have.length === 0 ? "no place" : `places for ${have.length}`}`);
+    else if (kind === "player" && want && have[0].instrument !== instrumentOf(p.sound)) said2.push(`${p.label} (${p.id}) plays ${instrumentOf(p.sound)} in ${next.work.title}, and this choir's ${p.id} is a ${have[0].instrument}`);
+  }
+  return said2;
+}
+
 // packages/core/src/webm-pieces.ts
 var MADE_PART_FIRST_PIECE_S = 10;
 var MADE_PART_MOST_PIECES = 24;
@@ -12361,9 +12386,9 @@ function madePartWindow(file, index, i, o) {
     skip = (length - from) / 1e3;
   }
   if (o.ownMs !== void 0) {
-    const own = partOfCluster(file, c, 0, o.ownMs);
-    if (!own) return null;
-    pieces.push(own);
+    const own2 = partOfCluster(file, c, 0, o.ownMs);
+    if (!own2) return null;
+    pieces.push(own2);
   } else pieces.push(file.subarray(c.at, c.end));
   const after = o.ownMs === void 0 ? index.clusters[i + 1] : void 0;
   if (after && o.postMs > 0) {
@@ -12870,6 +12895,8 @@ export {
   cancelledAnswer,
   cancelledMark,
   carryScript,
+  castMisfits,
+  castOf,
   categoryWords,
   changeBag,
   changeFollows,

@@ -1028,7 +1028,7 @@ var StandInVoice = class {
 
 // packages/sdk/src/music-choir.ts
 import * as THREE5 from "three";
-import { generatedLook } from "@nswp/core";
+import { castMisfits, generatedLook } from "@nswp/core";
 
 // packages/sdk/src/music-captions.ts
 import * as THREE4 from "three";
@@ -1994,13 +1994,8 @@ var Choir = class {
     const kindOf = (p) => p.kind === "instrument" ? "player" : "singer";
     const places = /* @__PURE__ */ new Map();
     for (const s of this.performers) places.set(`${s.kind}:${s.part}`, [...places.get(`${s.kind}:${s.part}`) ?? [], s]);
-    for (const p of next.parts) {
-      const kind = kindOf(p);
-      const have = places.get(`${kind}:${p.id}`) ?? [];
-      const want = kind === "player" ? Math.min(1, p.performers.length) : p.performers.length;
-      if (want > have.length) throw new Error(`${p.label} (${p.id}) has ${want} ${kind === "player" ? "player" : want === 1 ? "singer" : "singers"} in ${next.work.title}, and this choir has ${have.length === 0 ? "no place" : `places for ${have.length}`}: build it with every work's cast (o.waiting).`);
-      if (kind === "player" && want && have[0].instrument?.id !== instrumentFor(p.sound).id) throw new Error(`${p.label} (${p.id}) plays ${instrumentFor(p.sound).id} in ${next.work.title}, and this choir's ${p.id} is a ${have[0].instrument?.id}: build it with every work's cast (o.waiting).`);
-    }
+    const misfit = castMisfits(this.performers.map((s) => ({ kind: s.kind, part: s.part, instrument: s.instrument?.id })), next, (sound) => instrumentFor(sound).id)[0];
+    if (misfit) throw new Error(`${misfit}: build it with every work's cast (o.waiting).`);
     this.forget();
     const parts = new Map(next.parts.map((p) => [`${kindOf(p)}:${p.id}`, p]));
     for (const [key, list] of places) {

@@ -344,6 +344,15 @@ export type SignerRequest = {
     id: string;
 }
 /**
+ * Allow in VR (protocol/10-identity.md, "The VR way"): put this world's Allow, as `want` last said it, to the
+ * visitor inside VR, from their press there, where the signer's state said `allowInVr`. Answered by `confirm`
+ * (`what: "allow"`), to be drawn, or by `refused` at once, and then the world opens the signer's own window.
+ */
+ | {
+    t: "allow";
+    id: string;
+}
+/**
  * The VR way's wallet and files (vr-way.ts; BitLogin's docs/vr-way.md, "What the frame answers"), for the kit to
  * draw: the wallet's state, an invoice to receive by and its claim, and the visitor's files. Sending, taking a
  * token and saving a file come back as a `confirm` first.
@@ -431,6 +440,7 @@ export type SignerReply = {
     guest?: boolean;
     device?: boolean;
     vr?: VrPart[];
+    allowInVr?: boolean;
 } | {
     t: "signed";
     id: string;
