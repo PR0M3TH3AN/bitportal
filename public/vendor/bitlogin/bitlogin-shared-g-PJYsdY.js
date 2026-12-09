@@ -259,8 +259,8 @@ class y {
   pairCancel() {
     return this.call("pairCancel", {});
   }
-  headsetBegin(e, a, l, n) {
-    return this.call("headsetBegin", { site: e, device: a, to: l, ...n ? { create: !0 } : {} });
+  headsetBegin(e, a, l, n, t) {
+    return this.call("headsetBegin", { site: e, device: a, to: l, ...n ? { create: !0 } : {}, ...t != null ? { wants: t } : {} });
   }
   headsetSend(e) {
     return this.call("headsetSend", { sealed: e });
@@ -273,6 +273,9 @@ class y {
   }
   headsetPoll() {
     return this.call("headsetPoll", {});
+  }
+  headsetTell(e) {
+    return this.call("headsetTell", { signedIn: e });
   }
   vrNotice(e) {
     return this.call("vrNotice", { paid: e });
@@ -309,6 +312,9 @@ class y {
   }
   pairAnswer(e, a, l, n) {
     return this.call("pairAnswer", { offer: e, number: a, ...l ? { family: l } : {}, ...n ? { vr: !0 } : {} });
+  }
+  pairOutcome() {
+    return this.call("pairOutcome", {});
   }
   signerTouch(e) {
     return this.call("signerTouch", e);
@@ -813,8 +819,8 @@ async function v(o = {}) {
     async pairCancel() {
       await e.pairCancel();
     },
-    async headsetBegin(t, r, i, c) {
-      return e.headsetBegin(t, r, i, c);
+    async headsetBegin(t, r, i, c, s) {
+      return e.headsetBegin(t, r, i, c, s);
     },
     async headsetSend(t) {
       await e.headsetSend(t);
@@ -827,6 +833,9 @@ async function v(o = {}) {
     },
     async headsetPoll() {
       return e.headsetPoll();
+    },
+    async headsetTell(t) {
+      await e.headsetTell(t === !0);
     },
     async headsetCancel() {
       await e.headsetCancel();
@@ -865,6 +874,9 @@ async function v(o = {}) {
     },
     async pairAnswer(t, r, i, c) {
       return await n(), e.pairAnswer(t, r, i, c);
+    },
+    async pairOutcome() {
+      return (await e.pairOutcome()).signedIn;
     },
     async logout() {
       await e.logout(), a = null;

@@ -1,14 +1,15 @@
-import { f as fe, k as rr, m as sr, h as or, u as Pt, r as ir, n as Je, o as ar, p as lr, a as cr, q as ur, e as fr, v as z, b as dr, t as hr, w as pr, x as qe } from "./bitlogin-shared-DlPbKeeD.js";
+import { f as fe, g as rr, s as sr, h as or, u as Pt, i as Je, j as ir, k as ar, a as lr, m as cr, n as ur, v as z, b as fr, o as dr, p as hr, q as qe } from "./bitlogin-shared-BZjgydjZ.js";
+import { a as pr } from "./bitlogin-shared-PTIqjWaJ.js";
 import { c as Ft } from "./bitlogin-shared-Dk94j-Nc.js";
-const Ze = 32, Qe = 2 ** 26, mo = 100, tn = (e) => e === 0 ? 1 : e * Qe, en = (e) => (e + 1) * Qe - 1;
+const Ze = 32, Qe = 2 ** 26, wo = 100, tn = (e) => e === 0 ? 1 : e * Qe, en = (e) => (e + 1) * Qe - 1;
 function nn(e) {
   return Number.isSafeInteger(e) && e >= 0 && e < Ze;
 }
-function wo(e) {
+function Ao(e) {
   const t = e;
   return !t || !nn(t.lane) || !Number.isSafeInteger(t.next) || t.next < tn(t.lane) || t.next > en(t.lane) ? null : { lane: t.lane, next: t.next };
 }
-async function Ao(e, t = () => crypto.getRandomValues(new Uint32Array(1))[0] / 2 ** 32) {
+async function vo(e, t = () => crypto.getRandomValues(new Uint32Array(1))[0] / 2 ** 32) {
   const n = Array.from({ length: Ze }, (r, s) => s);
   for (; n.length; ) {
     const r = n.splice(Math.min(n.length - 1, Math.floor(t() * n.length)), 1)[0];
@@ -16,7 +17,7 @@ async function Ao(e, t = () => crypto.getRandomValues(new Uint32Array(1))[0] / 2
   }
   return null;
 }
-const vo = "This browser can't keep two tabs from using the same counters, so the seed isn't used in it. Your sats are kept on relays as before.", ko = "If a crash left a long gap in a lane and BitLogin's record of the counter is gone from every relay too, restore can miss what came after the gap. Those sats are still at the mint, but this wallet can't find them.", So = 2 ** 31 - 1 - 4096, _o = 2 ** 31 - 2, Eo = 17375, Io = 7375, No = 7376, de = "sat", he = {
+const ko = "This browser can't keep two tabs from using the same counters, so the seed isn't used in it. Your sats are kept on relays as before.", So = "If a crash left a long gap in a lane and BitLogin's record of the counter is gone from every relay too, restore can miss what came after the gap. Those sats are still at the mint, but this wallet can't find them.", _o = 2 ** 31 - 1 - 4096, Eo = 2 ** 31 - 2, Io = 17375, No = 7375, Oo = 7376, de = "sat", he = {
   mints: 5,
   proofsPerToken: 500,
   tokens: 500,
@@ -52,7 +53,7 @@ function gr(e, t = he.proofsPerToken) {
   }
   return n;
 }
-const Oo = (e) => e.reduce((t, n) => t + n.amount, 0), sn = "bitlogin-trial", on = "bitlogin-counter", an = "bitlogin-keys";
+const Lo = (e) => e.reduce((t, n) => t + n.amount, 0), sn = "bitlogin-trial", on = "bitlogin-counter", an = "bitlogin-keys";
 function br(...e) {
   const t = /* @__PURE__ */ new Map();
   for (const n of e.flatMap((r) => r ?? [])) (!t.has(n.keysetId) || (n.at ?? 0) > (t.get(n.keysetId).at ?? 0)) && t.set(n.keysetId, { keysetId: n.keysetId, hash: n.hash, ...n.at ? { at: n.at } : {} });
@@ -66,7 +67,7 @@ function mr(...e) {
   }
   return [...t.values()].slice(-200);
 }
-function Lo(...e) {
+function To(...e) {
   let t = [];
   for (const n of e.flatMap((r) => r ?? [])) {
     const r = t.find((s) => s.mint === n.mint && s.keysetId === n.keysetId);
@@ -75,7 +76,7 @@ function Lo(...e) {
   return t;
 }
 const Wt = /^[0-9a-f]{16}$|^[0-9a-f]{66}$/u;
-function To(e) {
+function $o(e) {
   return JSON.stringify([
     ["privkey", e.privkey],
     ...e.mints.map((t) => ["mint", t]),
@@ -91,7 +92,7 @@ function wr(e) {
 function ln(e, t) {
   return [...(e ?? []).filter((r) => !(r.mint === t.mint && r.keysetId === t.keysetId)), t].slice(-50);
 }
-function $o(e) {
+function Mo(e) {
   let t;
   try {
     t = JSON.parse(e);
@@ -118,10 +119,10 @@ function $o(e) {
     }
   return n ? { privkey: n, mints: r, ...s.length ? { trials: s } : {}, ...o.length ? { counters: o } : {}, ...i.length ? { pins: i } : {} } : null;
 }
-function Mo(e) {
+function xo(e) {
   return JSON.stringify({ mint: e.mint, unit: de, proofs: e.proofs.map(({ id: t, amount: n, secret: r, C: s }) => ({ id: t, amount: n, secret: r, C: s })), ...e.del?.length ? { del: [...e.del] } : {} });
 }
-function xo(e) {
+function Ro(e) {
   let t;
   try {
     t = JSON.parse(e);
@@ -134,7 +135,7 @@ function xo(e) {
   const o = Array.isArray(n.del) ? n.del.filter((i) => typeof i == "string" && rn.test(i)).slice(0, 200) : [];
   return { mint: r, proofs: s, del: o };
 }
-function Ro(e, t) {
+function Po(e, t) {
   const n = new Set(e.flatMap((o) => o.del)), r = /* @__PURE__ */ new Set(), s = [];
   for (const o of [...e].sort((i, a) => a.created_at - i.created_at || i.event.localeCompare(a.event))) {
     if (n.has(o.event) || t.has(o.event)) continue;
@@ -144,7 +145,7 @@ function Ro(e, t) {
   }
   return s;
 }
-function Po(e) {
+function Co(e) {
   const t = typeof e.vr == "string" ? cn(e.vr) : "";
   return JSON.stringify([
     ["direction", e.direction],
@@ -168,7 +169,7 @@ function cn(e) {
     return "";
   }
 }
-function Co(e) {
+function Do(e) {
   let t;
   try {
     t = JSON.parse(e);
@@ -186,7 +187,7 @@ class it extends Error {
     super(n), this.code = t, this.name = "TipError";
   }
 }
-const Le = { min: 1, max: 1e6 }, U = (e) => typeof e == "number" && Number.isSafeInteger(e) && e >= Le.min && e <= Le.max ? e : 0, Te = { default: 1e3, steps: [1e3, 1e4, 1e5, 0] }, Do = (e) => Te.steps.includes(e) ? e : Te.default, jo = (e, t) => t !== 0 && e > t;
+const Le = { min: 1, max: 1e6 }, U = (e) => typeof e == "number" && Number.isSafeInteger(e) && e >= Le.min && e <= Le.max ? e : 0, Te = { default: 1e3, steps: [1e3, 1e4, 1e5, 0] }, jo = (e) => Te.steps.includes(e) ? e : Te.default, Ko = (e, t) => t !== 0 && e > t;
 function Ar(e) {
   if (typeof e != "string") return null;
   const t = e.trim().toLowerCase(), n = t.lastIndexOf("1");
@@ -206,7 +207,7 @@ function ye(e, t = {}) {
   const s = n.slice(0, r), o = n.slice(r + 1);
   return /^[a-z0-9._+-]{1,64}$/u.test(s) && (vr.test(o) || t.local && pe.test(o)) ? n : "";
 }
-function Ko(e, t = {}) {
+function Bo(e, t = {}) {
   try {
     const n = typeof e == "string" ? JSON.parse(e) : null;
     return n && typeof n == "object" ? ye(n.lud16, t) : "";
@@ -238,13 +239,13 @@ const un = (e, t) => {
     return null;
   }
 };
-async function Bo(e, t = {}) {
+async function Uo(e, t = {}) {
   const n = un(e, t.local === !0);
   if (!n || n.origin !== e) return { tip: "", publishers: [], share: "" };
   const r = await zt(t.fetch ?? ((o, i) => fetch(o, i)), `${n.origin}/.well-known/nswp.json`), s = r?.publishers && typeof r.publishers == "object" && !Array.isArray(r.publishers) ? Object.keys(r.publishers) : [];
   return { tip: ye(r?.tip, t), publishers: s.filter((o) => /^[0-9a-f]{64}$/u.test(o)).slice(0, 16), share: typeof r?.share == "string" && /^[0-9a-f]{64}$/u.test(r.share) ? r.share : "" };
 }
-async function Uo(e, t, n = {}) {
+async function Fo(e, t, n = {}) {
   const r = n.local === !0, s = ye(e, { local: r }), o = U(t);
   if (!s || !o) throw new it("no-address", "That is not a lightning address and an amount.");
   const i = n.fetch ?? ((ot, W) => fetch(ot, W)), [a, c] = [s.slice(0, s.lastIndexOf("@")), s.slice(s.lastIndexOf("@") + 1)], f = r && pe.test(c) ? "http" : "https", l = await zt(i, `${f}://${c}/.well-known/lnurlp/${encodeURIComponent(a)}`);
@@ -268,7 +269,7 @@ function Ht(e) {
     return n >= 32 && n !== 127 && !(n >= 8203 && n <= 8207) && !(n >= 8234 && n <= 8238) && !(n >= 8294 && n <= 8297);
   }).join("").trim().slice(0, 280) : "";
 }
-function Fo(e, t) {
+function Wo(e, t) {
   let n = "";
   try {
     n = new URL(t).host;
@@ -333,7 +334,7 @@ function Or(e, t) {
   e.byteOffset < t.byteOffset + t.byteLength && // a starts before b end
   t.byteOffset < e.byteOffset + e.byteLength;
 }
-function Wo(e, t) {
+function zo(e, t) {
   if (Or(e, t) && e.byteOffset < t.byteOffset)
     throw new Error("complex overlap of input and output is not supported");
 }
@@ -342,7 +343,7 @@ function Lr(e, t) {
     throw new Error("options must be defined");
   return Object.assign(e, t);
 }
-const zo = /* @__NO_SIDE_EFFECTS__ */ (e, t) => {
+const Ho = /* @__NO_SIDE_EFFECTS__ */ (e, t) => {
   function n(r, ...s) {
     if (K(r, void 0, "key"), e.nonceLength !== void 0) {
       const l = s[0];
@@ -482,7 +483,7 @@ const dn = /* @__PURE__ */ Pr(Cr, {
   counterLength: 4,
   allowShortKeys: !1
 }), hn = 2, Yt = 1, pn = 65536, Dr = 4294967295, jr = 132, Kr = 99, Vt = 1024 * 1024;
-function Ho(e, t) {
+function Go(e, t) {
   const n = fe(new Uint8Array([2]), rr(t)), s = sr.getSharedSecret(e, n, !0).slice(1, 33);
   return or(Pt("nip44-v2"), s);
 }
@@ -491,7 +492,7 @@ function yn(e, t) {
     throw new Error("NIP-44 conversation key must be exactly 32 bytes.");
   if (t.length !== 32)
     throw new Error("NIP-44 nonce must be exactly 32 bytes.");
-  const n = cr(e, t, 76);
+  const n = lr(e, t, 76);
   return {
     chachaKey: n.slice(0, 32),
     chachaNonce: n.slice(32, 44),
@@ -533,10 +534,10 @@ function Wr(e) {
   return e.slice(s, s + r);
 }
 function bn(e, t, n) {
-  return ur(fr, e, fe(t, n));
+  return cr(ur, e, fe(t, n));
 }
 function zr(e, t) {
-  return Hr(e, t, ir(32));
+  return Hr(e, t, pr(32));
 }
 function Hr(e, t, n) {
   if (n.length !== 32)
@@ -558,10 +559,10 @@ function Gr(e, t) {
   if (r.length !== 32)
     throw new Error("NIP-44 nonce must be exactly 32 bytes.");
   const s = n.slice(n.length - 32), o = n.slice(33, n.length - 32), { chachaKey: i, chachaNonce: a, hmacKey: c } = yn(e, r), f = bn(c, r, o);
-  if (!ar(s, f))
+  if (!ir(s, f))
     throw new Error("NIP-44 MAC verification failed: payload is corrupted, tampered, or uses the wrong key.");
   const l = dn(i, a, o);
-  return lr(Wr(l));
+  return ar(Wr(l));
 }
 const It = /^[0-9a-f]{64}$/u, Yr = "nswp:share", Xt = "client", Q = { most: 4, whole: 1e4, least: 10, label: 32 };
 function Vr(e) {
@@ -592,7 +593,7 @@ function Xr(e, t) {
   }
   return s.some((o) => o.to === t) ? s.reduce((o, i) => o + i.parts, 0) !== Q.whole ? n("not-whole") : { ok: !0, shares: s } : n("no-seller");
 }
-function Go(e, t, n, r = {}) {
+function Yo(e, t, n, r = {}) {
   const s = (l) => ({ ok: !1, why: l }), o = r.charge ?? 0;
   if (typeof e != "number" || !Number.isSafeInteger(e) || e < 1 || !Number.isSafeInteger(e * Q.whole) || !Number.isSafeInteger(o) || o < 0) return s("not-a-price");
   if (typeof n != "string" || !It.test(n) || t.length > 0 && !t.some((l) => l.to === n)) return s("no-seller");
@@ -684,7 +685,7 @@ function Sn(e, t) {
 function es(e, t, n) {
   return t.publishers.includes(Ct(e)) || !!n && n === t.site;
 }
-const Yo = /* @__PURE__ */ Object.freeze(/* @__PURE__ */ Object.defineProperty({
+const Vo = /* @__PURE__ */ Object.freeze(/* @__PURE__ */ Object.defineProperty({
   __proto__: null,
   LEAST_PRICE_SATS: vn,
   LISTING_KIND: mn,
@@ -717,11 +718,11 @@ function we(e) {
 }
 function En(e, t, n) {
   const r = w(t), s = Z(n);
-  return !r || !s ? "" : dr(hr(e, Pt(`nswp-save
+  return !r || !s ? "" : fr(dr(e, Pt(`nswp-save
 ${r}
 ${s}`)));
 }
-function Vo(e) {
+function Xo(e) {
   const t = w(e.world), n = Z(e.slot), r = En(e.conversationKey, t, n);
   if (!r || !we(e.data)) return null;
   const s = JSON.stringify({ v: 1, world: t, slot: n, data: e.data });
@@ -735,7 +736,7 @@ function Vo(e) {
     content: zr(e.conversationKey, s)
   };
 }
-function Xo(e, t) {
+function Jo(e, t) {
   const n = w(t.world);
   if (!n || !e || typeof e != "object" || !rs.test(t.pubkey)) return null;
   const r = e;
@@ -807,7 +808,7 @@ function Zt(e, t = {}) {
     et(p[1]) ? y.includes(p[1]) || y.push(p[1]) : d++;
   return y.sort(), { ok: !0, scope: a, subject: f, signer: s.pubkey, entries: y, skipped: d };
 }
-function Jo(e, t) {
+function qo(e, t) {
   const n = t.now ?? Math.floor(Date.now() / 1e3), r = `${t.namespace ?? In}:governance:${t.scope}:v1:${t.subject}`, s = t.root === void 0 ? wt(t.subject) ? [t.subject.split(":")[1]] : null : On(t.root);
   if (!s) return { ok: !1, reason: "wrong_signer", futureDated: [] };
   const o = [], i = [], a = /* @__PURE__ */ new Set();
@@ -818,7 +819,7 @@ function Jo(e, t) {
   }
   return o.length ? (o.sort((c, f) => f.created_at - c.created_at || (c.id < f.id ? -1 : 1)), { ...Zt(o[0], { root: s, now: n }), futureDated: i }) : { ok: !1, reason: "not_found", futureDated: i };
 }
-function qo(e) {
+function Zo(e) {
   const t = [...new Set(e.people)].sort();
   if (!wt(e.subject) || t.length > tt.write || !t.every(et) || !Number.isSafeInteger(e.createdAt)) return null;
   const n = Number.isSafeInteger(e.notBefore) && e.notBefore + 1 > e.createdAt ? e.notBefore + 1 : e.createdAt;
@@ -829,7 +830,7 @@ function us(e, t, n) {
   const r = e.includes(n);
   return t === "allow" || t === "block" ? r ? null : [...e, n].sort() : r ? e.filter((s) => s !== n) : null;
 }
-function Zo(e, t, n) {
+function Qo(e, t, n) {
   const r = /^37300:([0-9a-f]{64}):([\s\S]{1,128})$/u.exec(n), s = e;
   if (!r || !s || typeof s != "object" || !s.publishers || !s.worlds || typeof s.publishers != "object" || typeof s.worlds != "object") return null;
   const [, o, i] = r, a = (h) => {
@@ -848,7 +849,7 @@ function Zo(e, t, n) {
   const l = Array.isArray(c.keepers) ? [...new Set(c.keepers.filter(et))] : [], u = l.length ? l.slice(0, tt.root) : Object.keys(s.publishers).filter((h) => et(h) && a(h)).slice(0, tt.root);
   return u.length ? { coordinate: n, keepers: u, d: i } : null;
 }
-function Qo(e, t) {
+function ti(e, t) {
   const n = Zt(e, { root: [t.pubkey], now: t.now });
   if (!n.ok || n.subject !== t.world || n.scope !== Ce(t.change) || n.skipped !== 0) return !1;
   const r = t.list === null ? [] : ((o) => o.ok && o.subject === t.world && o.scope === Ce(t.change) ? o.entries : null)(Zt(t.list, { root: [t.pubkey], now: t.now }));
@@ -917,7 +918,7 @@ const Be = (e) => {
     return "";
   }
 };
-function ti(e, t) {
+function ei(e, t) {
   if (!e || typeof e != "object" || Array.isArray(e)) return { why: "parts" };
   const n = {};
   for (const s of Dt) {
@@ -972,7 +973,7 @@ const Ue = {
   eye: "Eye",
   chest: "Chest"
 };
-function ei(e, t) {
+function ni(e, t) {
   const n = [];
   e === null && n.push("Your look as it is now couldn't be read, so the whole new look is shown.");
   let r = 0;
@@ -994,18 +995,18 @@ function ei(e, t) {
   const s = e !== null && Object.keys(e.parts).length === 0 && !e.model;
   return { lines: n, first: s };
 }
-const ni = {
+const ri = {
   title: "Change how you look in every world?",
   yes: "Use this look everywhere",
   no: "Not now",
   first: "Your look will be the same in every world that draws people, so anyone there can tell it's you. You can still go plain for any trip.",
   inVr: "Change your look on BitLogin's page."
-}, ri = ["https://portal.bitblocks.network"], si = ["https://bitportal.network", "https://www.bitportal.network"], oi = "https://*.bitblocks.network", ii = "https://*.bitportal.network";
+}, si = ["https://portal.bitblocks.network"], oi = ["https://bitportal.network", "https://www.bitportal.network"], ii = "https://*.bitblocks.network", ai = "https://*.bitportal.network";
 function Fe(e) {
   const t = e;
   return !t || typeof t != "object" || typeof t.senderPublicKey != "string" || !/^[0-9a-f]{64}$/u.test(t.senderPublicKey) || typeof t.payload != "string" || t.payload.length === 0 || t.payload.length > 4e3 ? null : { senderPublicKey: t.senderPublicKey, payload: t.payload };
 }
-const Qt = 3, ai = { burst: 6, perMs: 6e4, hourly: 60 }, vt = {
+const Qt = 3, li = { burst: 6, perMs: 6e4, hourly: 60 }, vt = {
   /** A list handed over to be changed is not read past this many tags, or this much content. */
   tags: 2e4,
   contentChars: 1e5,
@@ -1035,13 +1036,13 @@ function As(e, t) {
     if (!Array.isArray(r) || r.length > vt.tagItems || !r.every((s) => typeof s == "string" && s.length <= vt.tagChars)) return null;
   return z(e) ? e : null;
 }
-function li(e) {
+function ci(e) {
   const t = { add: e.add, remove: e.remove, nowSeconds: e.nowSeconds, pubkey: e.pubkey };
   if (e.list === null || e.list === void 0) return e.seen ? null : We(null, { ...t, fromNothing: !0 });
   const n = As(e.list, e.pubkey);
   return !n || e.seen && n.created_at < e.seen ? null : We(n, t);
 }
-function ci(e, t) {
+function ui(e, t) {
   return e === null ? t.answered > 0 && t.newestAt === 0 : e.created_at >= t.newestAt;
 }
 const Pn = 37308, Cn = "bag", te = 37303, vs = "A bag: the items this person has", V = {
@@ -1056,7 +1057,7 @@ const Pn = 37308, Cn = "bag", te = 37303, vs = "A bag: the items this person has
   tags: 2e3,
   tagItems: 16,
   tagChars: 1e3
-}, ui = { burst: 3, perMs: 6e4, hourly: 20 }, ze = 20, fi = { burst: 6, perMs: 6e4, hourly: 60 }, ks = ["nswp:world", "bitlogin:site"], Ss = /^[0-9a-f]{64}$/u, _s = /^[a-z0-9][a-z0-9-]{0,63}$/u;
+}, fi = { burst: 3, perMs: 6e4, hourly: 20 }, ze = 20, di = { burst: 6, perMs: 6e4, hourly: 60 }, ks = ["nswp:world", "bitlogin:site"], Ss = /^[0-9a-f]{64}$/u, _s = /^[a-z0-9][a-z0-9-]{0,63}$/u;
 function J(e) {
   if (typeof e != "string" || e.length > 200) return "";
   const [t, n, ...r] = e.split(":"), s = r.join(":");
@@ -1081,7 +1082,7 @@ function Is(e, t) {
   const r = n.tags.filter((s) => s[0] === "d");
   return r.length !== 1 || r[0][1] !== Cn ? null : z(e) ? e : null;
 }
-function di(e, t) {
+function hi(e, t) {
   let n = null;
   for (const r of e) {
     const s = Is(r, t);
@@ -1089,18 +1090,18 @@ function di(e, t) {
   }
   return n;
 }
-function hi(e, t) {
+function pi(e, t) {
   const n = e.filter((o) => o.responded);
   if (n.length < Math.min(2, e.length) || n.length === 0) return !1;
   const r = new Set(t);
   return e.filter((o) => r.has(o.relayUrl)).length === 0 || n.some((o) => r.has(o.relayUrl));
 }
-function pi(e) {
+function yi(e) {
   const t = e && typeof e == "object" && !Array.isArray(e) ? e.items_offered : null;
   if (!Array.isArray(t)) return [];
   const n = /* @__PURE__ */ new Map();
   for (const r of t.slice(0, V.offered)) {
-    const s = pr(r), o = J(s ? `${s.kind}:${s.pubkey}:${s.identifier}` : r);
+    const s = hr(r), o = J(s ? `${s.kind}:${s.pubkey}:${s.identifier}` : r);
     !o || n.has(o) || n.set(o, { item: o, relays: (s?.relays ?? []).filter((i) => i.length <= V.hintChars).slice(0, V.hints) });
   }
   return [...n.values()];
@@ -1113,7 +1114,7 @@ function Ns(e, t) {
   const o = e.tags.filter((i) => i[0] === "d");
   return o.length === 1 && o[0][1] === s ? e : null;
 }
-function yi(e, t) {
+function gi(e, t) {
   let n = null;
   for (const r of e) {
     const s = Ns(r, t);
@@ -1121,10 +1122,10 @@ function yi(e, t) {
   }
   return n;
 }
-function gi(e) {
+function bi(e) {
   return e.tags.some((t) => t[0] === "guests" && t[1] === "no");
 }
-function bi(e, t, n) {
+function mi(e, t, n) {
   const r = J(t);
   if (!r) return null;
   const s = e ? e.tags.filter((o) => !ks.includes(o[0] ?? "") && o[0] !== "d" && o[0] !== "alt").map((o) => [...o]) : [];
@@ -1137,7 +1138,7 @@ function bi(e, t, n) {
     }
   };
 }
-function mi(e, t) {
+function wi(e, t) {
   const n = (Array.isArray(e) ? e : []).filter((r) => typeof r == "number" && Number.isFinite(r) && r > t - 864e5 && r <= t).slice(-ze);
   return { times: n, ok: n.length < ze };
 }
@@ -1164,8 +1165,8 @@ const Nt = (e) => typeof e == "string" && e.includes("*") ? nt(e) : w(e), Dn = 3
   relays: 4,
   /** How far ahead of this clock a record may be dated and still be believed. In seconds. */
   skewSec: 600
-}, wi = { allBefore: 0, sites: [] }, Kn = /^[0-9a-f]{32}$/u, kt = (e) => typeof e == "number" && Number.isFinite(e) && e > 0 ? Math.floor(e) : 0;
-function Ai(e) {
+}, Ai = { allBefore: 0, sites: [] }, Kn = /^[0-9a-f]{32}$/u, kt = (e) => typeof e == "number" && Number.isFinite(e) && e > 0 ? Math.floor(e) : 0;
+function vi(e) {
   if (!e || typeof e != "object" || Array.isArray(e)) return null;
   const t = e;
   if (t.v !== 1 || !Array.isArray(t.sites)) return null;
@@ -1187,7 +1188,7 @@ function Ai(e) {
   }
   return { allBefore: kt(t.all_before), sites: [...n].map(([o, i]) => ({ site: o, before: i })), ...r.size ? { devices: [...r].map(([o, i]) => ({ device: o, before: i })) } : {}, ...s.size ? { vr: [...s].map(([o, i]) => ({ site: o, before: i })) } : {} };
 }
-const vi = (e) => JSON.stringify({ v: 1, all_before: e.allBefore, sites: e.sites, ...e.devices?.length ? { devices: e.devices } : {}, ...e.vr?.length ? { vr: e.vr } : {} });
+const ki = (e) => JSON.stringify({ v: 1, all_before: e.allBefore, sites: e.sites, ...e.devices?.length ? { devices: e.devices } : {}, ...e.vr?.length ? { vr: e.vr } : {} });
 function St(e, t, n) {
   const r = Math.max(e.allBefore, t.allBefore), s = (d, p) => {
     const m = /* @__PURE__ */ new Map();
@@ -1196,7 +1197,7 @@ function St(e, t, n) {
   }, o = s("site", [...e.sites, ...t.sites]).filter((d) => d.before > r), i = s("device", [...e.devices ?? [], ...t.devices ?? []]).filter((d) => d.before > r && d.before + F.entrySec > n), a = s("site", [...e.vr ?? [], ...t.vr ?? []]).filter((d) => d.before > r), c = F.sites, f = [...o.slice(c), ...i.slice(c), ...a.slice(c)].map((d) => d.before), l = Math.max(r, ...f), u = o.slice(0, c).filter((d) => d.before > l), h = i.slice(0, c).filter((d) => d.before > l), y = a.slice(0, c).filter((d) => d.before > l);
   return { allBefore: l, sites: u, ...h.length ? { devices: h } : {}, ...y.length ? { vr: y } : {} };
 }
-function ki(e, t, n) {
+function Si(e, t, n) {
   const r = Math.floor(n);
   if ("site" in t && t.vr === !0) {
     const o = Nt(t.site);
@@ -1207,18 +1208,18 @@ function ki(e, t, n) {
   const s = Nt(t.site);
   return s ? St(e, { allBefore: 0, sites: [{ site: s, before: r }] }, r) : e;
 }
-function Si(e, t, n) {
+function _i(e, t, n) {
   const r = nt(t);
   return (e.vr ?? []).some((s) => s.before >= n && (s.site === t || (r ? Ot(s.site, r) : !!nt(s.site) && Ot(t, s.site))));
 }
-function _i(e, t, n, r) {
+function Ei(e, t, n, r) {
   if (e.allBefore >= n || r && (e.devices ?? []).some((o) => o.device === r && o.before >= n)) return !0;
   const s = nt(t);
   return e.sites.some(
     (o) => o.before >= n && (o.site === t || (s ? Ot(o.site, s) : !!nt(o.site) && Ot(t, o.site)))
   );
 }
-function Ei(e, t, n) {
+function Ii(e, t, n) {
   let r = null;
   for (const s of e)
     !z(s) || s.kind !== Dn || s.pubkey !== t || s.tags.some((o) => o[0] === "d" && o[1] === jn) && (s.created_at > n + F.skewSec || (!r || s.created_at > r.created_at) && (r = s));
@@ -1247,7 +1248,7 @@ function Ls(e, t = F.relays) {
   }
   return n;
 }
-function Ii(e, t, n = F.relays) {
+function Ni(e, t, n = F.relays) {
   let r = null;
   for (const s of e)
     !z(s) || s.kind !== Os || s.pubkey !== t || (!r || s.created_at > r.created_at) && (r = s);
@@ -1256,11 +1257,11 @@ function Ii(e, t, n = F.relays) {
     n
   ) : [];
 }
-function Ni(e) {
+function Oi(e) {
   return e.answered < Math.min(2, e.asked) || e.answered === 0 ? !1 : e.newestAt === null ? e.seenAt === 0 : e.readable && e.newestAt >= e.seenAt;
 }
-const Oi = (e) => `bitlogin:take-back-round:v1:${e}`;
-function Li(e, t) {
+const Li = (e) => `bitlogin:take-back-round:v1:${e}`;
+function Ti(e, t) {
   if (typeof e != "string" || e.length > 2e5) return null;
   let n;
   try {
@@ -1270,11 +1271,11 @@ function Li(e, t) {
   }
   return !n || typeof n.at != "number" || !Number.isFinite(n.at) || n.at > t + 5 || t - n.at >= F.checkEverySec ? null : n.pending === !0 ? { at: n.at, pending: !0, asked: 0, answered: 0, records: [], lists: [] } : typeof n.asked != "number" || typeof n.answered != "number" || !Array.isArray(n.records) || !Array.isArray(n.lists) ? null : { at: n.at, asked: n.asked, answered: n.answered, records: n.records.slice(0, 24), lists: n.lists.slice(0, 24) };
 }
-function Ti(e, t, n) {
+function $i(e, t, n) {
   const r = Math.max(n, 0);
   return r && e - r < F.checkEverySec ? "fresh" : e - Math.max(r, t) >= F.staleSec ? "overdue" : "due";
 }
-function $i(e, t) {
+function Mi(e, t) {
   return { kinds: [Dn], authors: [e], "#d": [jn], since: Math.floor(t) };
 }
 const ee = "https://*.", Ts = [
@@ -1298,14 +1299,14 @@ function Ot(e, t) {
     return !1;
   }
 }
-const Mi = (e) => Ts.includes(Bn(e)), ne = 14, Un = 13, $s = 1059, Ms = 10050, Lt = {
+const xi = (e) => Ts.includes(Bn(e)), ne = 14, Un = 13, $s = 1059, Ms = 10050, Lt = {
   /** The most characters in one message. */
   chars: 2e3,
   /** No more than this many relays are put in a list of where messages reach someone. */
   relays: 4,
   /** A wrap handed over to be opened is not read past this many characters of content. */
   wrapChars: 6e4
-}, xi = { burst: 10, perMs: 6e4, hourly: 200 }, Ri = { burst: 600, perMs: 6e4, hourly: 12e3 }, Pi = { burst: 3, perMs: 6e4, hourly: 12 }, Tt = /^[0-9a-f]{64}$/u, xs = [
+}, Ri = { burst: 10, perMs: 6e4, hourly: 200 }, Pi = { burst: 600, perMs: 6e4, hourly: 12e3 }, Ci = { burst: 3, perMs: 6e4, hourly: 12 }, Tt = /^[0-9a-f]{64}$/u, xs = [
   [0, 9],
   [11, 31],
   [127, 159],
@@ -1334,7 +1335,7 @@ function Rs(e) {
   const n = { kind: ne, pubkey: e.from, created_at: Math.floor(e.nowSeconds), tags: [["p", e.to]], content: t };
   return { ...n, id: qe(n) };
 }
-function Ci(e, t) {
+function Di(e, t) {
   const n = e.getPublicKey(), r = Rs({ from: n, to: t.to, text: t.text, nowSeconds: t.nowSeconds });
   if (!r) return null;
   const s = JSON.stringify(r), o = (i) => e.signEvent({ kind: Un, created_at: Math.floor(t.nowSeconds), tags: [], content: e.nip44Encrypt(i, s) });
@@ -1360,7 +1361,7 @@ function Cs(e, t, n) {
   const s = [...new Set(r.tags.filter((a) => a[0] === "p" && typeof a[1] == "string" && Tt.test(a[1])).map((a) => a[1]))], o = $t(r.content);
   return s.length === 0 || !o || r.pubkey !== n && !s.includes(n) ? null : { id: qe({ kind: ne, pubkey: r.pubkey, created_at: r.created_at, tags: r.tags, content: r.content }), from: r.pubkey, to: s, text: o, at: r.created_at };
 }
-function Di(e, t) {
+function ji(e, t) {
   const n = e.getPublicKey();
   if (!t || typeof t != "object") return null;
   const r = t;
@@ -1381,7 +1382,7 @@ function Ds(e) {
     return "";
   }
 }
-function ji(e, t) {
+function Ki(e, t) {
   if (!Array.isArray(e) || e.length > 8) return null;
   const n = [...new Set(e.map(Ds).filter(Boolean))].slice(0, Lt.relays);
   return n.length === 0 ? null : { kind: Ms, created_at: Math.floor(t), tags: n.map((r) => ["relay", r]), content: "" };
@@ -1422,7 +1423,7 @@ function Us(e, t) {
   const n = Math.round(t / 100), r = Math.floor(n / 600), s = n % 600 / 10;
   return r ? `${r} min ${s.toFixed(1)} s` : `${s.toFixed(1)} s`;
 }
-function Ki(e) {
+function Bi(e) {
   const t = w(e.origin), n = ct(e.world), r = se(e.board), s = oe(e.score);
   if (!t || !n || !r || s === null) return null;
   const o = ie(e.title), i = e.format === "time" ? "time" : "number";
@@ -1460,7 +1461,7 @@ function le(e) {
   }
   return [...t.replace(/\s+/gu, " ").trim()].slice(0, Ge.title).join("").trim();
 }
-function Bi(e) {
+function Ui(e) {
   const t = w(e.origin), n = ct(e.world), r = ae(e.id), s = le(e.title);
   return !t || !n || !r || !s ? null : {
     kind: Fs,
@@ -1505,7 +1506,7 @@ const Fn = "nswp-signer", Wn = "nswp-handoff", jt = 1, yt = {
   passBurst: 2,
   /** And this many in an hour. */
   passHourly: 10
-}, zs = [1, 7], Hs = [4, 13, 14, 15, 1059, 1060, 13194, 22242, 23194, 23195, 24133, 27235, 27300, 27301, 30078], Gs = [0, 5, 10002], Ui = { burst: 2, perMs: 6e4, hourly: 10 }, Fi = 5 * 6e4;
+}, zs = [1, 7], Hs = [4, 13, 14, 15, 1059, 1060, 13194, 22242, 23194, 23195, 24133, 27235, 27300, 27301, 30078], Gs = [0, 5, 10002], Fi = { burst: 2, perMs: 6e4, hourly: 10 }, Wi = 5 * 6e4;
 function Se(e) {
   return typeof e != "number" || !Number.isInteger(e) || e < 0 || e > 65535 || Hs.includes(e) ? "never" : zs.includes(e) ? "ordinary" : "careful";
 }
@@ -1528,15 +1529,15 @@ function ce(e) {
   }
   return [...t.replace(/\s+/gu, " ").trim()].slice(0, 48).join("").trim();
 }
-function Wi(e, t, n) {
+function zi(e, t, n) {
   return _e(e, t, n, (r) => Se(r) === "ordinary");
 }
 const Ys = 27300;
-function zi(e) {
+function Hi(e) {
   return !e || e.sign.includes(Ys);
 }
 const Ye = 37308, Vs = ["https://portal.bitblocks.network", "https://bitportal.network", "https://www.bitportal.network"];
-function Hi(e, t, n) {
+function Gi(e, t, n) {
   const r = e, s = Vs.includes(t) && r?.kind === Ye && Array.isArray(r.tags) && r.tags.some((o) => Array.isArray(o) && o[0] === "d") && r.tags.filter((o) => Array.isArray(o) && o[0] === "d").every((o) => o[1] === "bag" && o.length === 2);
   return _e(e, t, n, (o) => Se(o) === "ordinary" || o === Ye && s);
 }
@@ -1555,7 +1556,7 @@ function _e(e, t, n, r) {
   }
   return i.push([Mt, s]), { kind: o.kind, created_at: Math.floor(n), tags: i, content: o.content };
 }
-function Gi(e = yt, t = []) {
+function Yi(e = yt, t = []) {
   let n = t.filter((r) => typeof r == "number" && Number.isFinite(r));
   return {
     times: () => [...n],
@@ -1564,8 +1565,8 @@ function Gi(e = yt, t = []) {
     }
   };
 }
-const zn = /^[0-9a-z-]{1,40}$/iu, j = /^[0-9a-f]{64}$/u, Yi = (e) => ({ nswp: Fn, v: jt, ...e });
-function Vi(e) {
+const zn = /^[0-9a-z-]{1,40}$/iu, j = /^[0-9a-f]{64}$/u, Vi = (e) => ({ nswp: Fn, v: jt, ...e });
+function Xi(e) {
   if (!e || typeof e != "object") return null;
   const t = e;
   if (t.nswp !== Fn || t.v !== jt || typeof t.id != "string" || !zn.test(t.id)) return null;
@@ -1678,8 +1679,8 @@ function Ut(e, t) {
   const r = Xs(n.event, t, n.event?.created_at ?? 0);
   return r && JSON.stringify(r.tags) === JSON.stringify(n.event.tags) ? { what: "sign", event: r } : null;
 }
-const Xi = (e) => ({ nswp: Wn, v: jt, ...e });
-function Ji(e) {
+const Ji = (e) => ({ nswp: Wn, v: jt, ...e });
+function qi(e) {
   if (!e || typeof e != "object") return null;
   const t = e;
   if (t.nswp !== Wn || t.v !== jt || typeof t.nonce != "string" || !zn.test(t.nonce)) return null;
@@ -1720,7 +1721,7 @@ function Ji(e) {
   }
   return t.t === "done" && typeof t.ok == "boolean" ? { t: "done", nonce: t.nonce, ok: t.ok } : null;
 }
-function qi(e, t, n) {
+function Zi(e, t, n) {
   const r = [];
   for (const s of e.slice(0, Hn)) {
     const o = me(s, n);
@@ -1728,7 +1729,7 @@ function qi(e, t, n) {
   }
   return r;
 }
-function Zi(e, t, n, r, s) {
+function Qi(e, t, n, r, s) {
   const o = e.map((a) => me(a, r)).filter((a) => !!a), i = [];
   for (const a of new Set(t)) {
     const c = Sn(o, { buyer: n, listing: a, now: s });
@@ -1766,7 +1767,7 @@ const qn = [13194, 23194, 23195, 24133, 27301, 37304], X = {
   "https://bitroad.network": { name: "BitRoad" },
   "https://www.bitroad.network": { name: "BitRoad" }
 }, At = [27300, 27302, 27303], ro = 27303;
-function Qi(e) {
+function ta(e) {
   return Object.hasOwn(X, e) ? X[e].name : null;
 }
 function st(e) {
@@ -1785,7 +1786,7 @@ function st(e) {
   const [r, s] = n;
   return r === 127 || r === 10 || r === 192 && s === 168 || r === 172 && s >= 16 && s <= 31;
 }
-const so = ["https://bitlogin.network", "https://bitlogin-beta.vercel.app"], ta = (e) => typeof e == "string" && (so.includes(e) || st(e)), oo = ["https://bitlogin-beta.vercel.app"], ea = (e) => typeof e == "string" && (oo.includes(e) || st(e)), io = [], na = (e) => typeof e == "string" && (io.includes(e) || st(e));
+const so = ["https://bitlogin.network", "https://bitlogin-beta.vercel.app"], ea = (e) => typeof e == "string" && (so.includes(e) || st(e)), oo = ["https://bitlogin-beta.vercel.app"], na = (e) => typeof e == "string" && (oo.includes(e) || st(e)), io = [], ra = (e) => typeof e == "string" && (io.includes(e) || st(e));
 function ao(e, t) {
   return Object.hasOwn(X, e) ? X[e].reserved ?? [] : st(t) && st(e) ? At : [];
 }
@@ -1795,8 +1796,8 @@ const Zn = () => {
   } catch {
     return "";
   }
-}, Ie = (e) => ao(e, Zn()), ra = (e) => !Object.hasOwn(X, e) && Ie(e).length > 0;
-function sa(e, t) {
+}, Ie = (e) => ao(e, Zn()), sa = (e) => !Object.hasOwn(X, e) && Ie(e).length > 0;
+function oa(e, t) {
   const n = Ie(e);
   if (![...t.sign, ...t.read].every((s) => !At.includes(s) || n.includes(s))) return !1;
   const r = Qn(e);
@@ -1832,7 +1833,7 @@ function er(e) {
     peers: ht(a)
   };
 }
-const oa = {
+const ia = {
   /** Proofs, and the application's own data: what applications sign on timers. */
   quiet: { burst: 300, perMs: 6e4, hourly: 6e3 },
   public: { burst: 60, perMs: 6e4, hourly: 1200 },
@@ -1847,7 +1848,7 @@ const oa = {
   tagChars: 1e3,
   clockSlackSec: 600
 }, ue = (e) => e >= 3e4 && e < 4e4;
-function ia(e) {
+function aa(e) {
   return tr.includes(e) && e !== Ee || At.includes(e) ? "sensitive" : uo.includes(e) || ue(e) ? "quiet" : "public";
 }
 const Ve = "bitlogin:site", Kt = (e, t) => e.filter((n) => n[0] === t && typeof n[1] == "string").map((n) => n[1]);
@@ -1862,7 +1863,7 @@ function fo(e, t, n) {
     return o !== "" && (o === t || e.proofs.includes(o));
   });
 }
-function aa(e, t, n, r) {
+function la(e, t, n, r) {
   const s = w(n);
   if (!s || !t || typeof t != "object") return null;
   const o = t;
@@ -1886,10 +1887,10 @@ function aa(e, t, n, r) {
   const a = Math.floor(r), c = typeof o.created_at == "number" && Number.isInteger(o.created_at) ? o.created_at : a, f = Math.abs(c - a) <= lt.clockSlackSec ? c : a;
   return { kind: o.kind, created_at: f, tags: i, content: o.content };
 }
-function la(e, t, n) {
+function ca(e, t, n) {
   return typeof n == "string" && mt.test(n) && (n === t || e.peers.includes(n));
 }
-function ca(e, t) {
+function ua(e, t) {
   return typeof t == "string" && mt.test(t) && e.peers.includes(t);
 }
 function ho(e, t, n) {
@@ -1900,7 +1901,7 @@ function ho(e, t, n) {
   const s = Kt(r, "p")[0];
   return s !== void 0 && mt.test(s) ? s : t;
 }
-function ua(e, t, n) {
+function fa(e, t, n) {
   const r = ho(e, t, n);
   return r ? n.pubkey === t && r !== t ? [r, t] : [r] : [];
 }
@@ -1959,7 +1960,7 @@ const po = {
     return e;
   }
 };
-function fa(e, t) {
+function da(e, t) {
   const n = [], r = [], s = [], o = (i, a) => {
     i.includes(a) || i.push(a);
   };
@@ -1989,202 +1990,202 @@ function fa(e, t) {
   return e.peers.length > 0 && o(n, `exchange encrypted messages with ${e.peers.length === 1 ? "one service" : `${e.peers.length} services`} it names (${e.peers.map((i) => `${i.slice(0, 8)}…`).join(", ")})`), { ordinary: n, sensitive: r };
 }
 export {
-  Oo as $,
-  ti as A,
+  Eo as $,
+  ei as A,
   gs as B,
   ps as C,
   Gs as D,
   Fn as E,
   jt as F,
   Mt as G,
-  Fi as H,
+  Wi as H,
   nt as I,
-  Mi as J,
-  Qi as K,
+  xi as J,
+  ta as K,
   vn as L,
   X as M,
-  vo as N,
+  ko as N,
   Ot as O,
   Te as P,
-  Ze as Q,
-  ko as R,
+  oa as Q,
+  So as R,
   Q as S,
   it as T,
   be as U,
-  en as V,
-  tn as W,
-  So as X,
-  _o as Y,
-  Ao as Z,
-  mo as _,
+  sa as V,
+  At as W,
+  Ze as X,
+  en as Y,
+  tn as Z,
+  _o as _,
   Sn as a,
-  xo as a$,
-  Vr as a0,
-  Qo as a1,
-  Zo as a2,
-  Zt as a3,
-  us as a4,
-  Ce as a5,
-  Gi as a6,
-  yt as a7,
-  oa as a8,
-  Ui as a9,
-  ei as aA,
+  Ro as a$,
+  vo as a0,
+  wo as a1,
+  Lo as a2,
+  Vr as a3,
+  ti as a4,
+  Qo as a5,
+  Zt as a6,
+  us as a7,
+  Ce as a8,
+  Yi as a9,
+  ni as aA,
   ys as aB,
-  Jo as aC,
+  qo as aC,
   ke as aD,
   ee as aE,
   _r as aF,
-  Ho as aG,
+  Go as aG,
   Gr as aH,
   zr as aI,
-  zo as aJ,
+  Ho as aJ,
   ut as aK,
   Et as aL,
   xe as aM,
   H as aN,
   q as aO,
   Tr as aP,
-  Wo as aQ,
+  zo as aQ,
   Me as aR,
   K as aS,
   pt as aT,
   Ls as aU,
   nn as aV,
-  wo as aW,
-  Eo as aX,
+  Ao as aW,
+  Io as aX,
   he as aY,
-  Io as aZ,
-  $o as a_,
-  Yi as aa,
-  Vi as ab,
-  sa as ac,
-  ri as ad,
-  si as ae,
-  Zi as af,
-  ni as ag,
-  Xs as ah,
-  pi as ai,
-  zi as aj,
-  aa as ak,
+  No as aZ,
+  Mo as a_,
+  yt as aa,
+  ia as ab,
+  Fi as ac,
+  Vi as ad,
+  Xi as ae,
+  si as af,
+  oi as ag,
+  Qi as ah,
+  ri as ai,
+  Xs as aj,
+  yi as ak,
   Hi as al,
-  Wi as am,
-  ia as an,
-  Ji as ao,
-  Qs as ap,
+  la as am,
+  Gi as an,
+  zi as ao,
+  aa as ap,
   qi as aq,
-  bs as ar,
-  Xi as as,
-  Se as at,
-  Bn as au,
-  ce as av,
-  ra as aw,
-  At as ax,
+  Qs as ar,
+  Zi as as,
+  bs as at,
+  Ji as au,
+  Se as av,
+  Bn as aw,
+  ce as ax,
   Dt as ay,
-  fa as az,
+  da as az,
   es as b,
-  Pi as b$,
-  Ro as b0,
+  Ci as b$,
+  Po as b0,
   gr as b1,
-  No as b2,
-  Po as b3,
-  Lo as b4,
+  Oo as b2,
+  Co as b3,
+  To as b4,
   mr as b5,
   br as b6,
-  To as b7,
-  Mo as b8,
+  $o as b7,
+  xo as b8,
   ln as b9,
   Is as bA,
-  bi as bB,
-  mi as bC,
+  mi as bB,
+  wi as bC,
   As as bD,
-  ci as bE,
-  li as bF,
-  Xo as bG,
+  ui as bE,
+  ci as bF,
+  Jo as bG,
   En as bH,
-  Vo as bI,
+  Xo as bI,
   qt as bJ,
   jn as bK,
   Dn as bL,
-  Ei as bM,
-  ki as bN,
+  Ii as bM,
+  Si as bN,
   St as bO,
-  wi as bP,
-  vi as bQ,
-  Co as bR,
+  Ai as bP,
+  ki as bQ,
+  Do as bR,
   Fe as bS,
-  ii as bT,
+  ai as bT,
   Hn as bU,
-  Ti as bV,
-  ta as bW,
-  Ai as bX,
+  $i as bV,
+  ea as bW,
+  vi as bX,
   Ms as bY,
   Ds as bZ,
-  oi as b_,
+  ii as b_,
   Os as ba,
-  Ii as bb,
+  Ni as bb,
   Qt as bc,
   $n as bd,
   ve as be,
-  qo as bf,
+  Zo as bf,
   wt as bg,
   cs as bh,
-  Ko as bi,
-  ua as bj,
-  ca as bk,
+  Bo as bi,
+  fa as bj,
+  ua as bk,
   co as bl,
-  la as bm,
-  ji as bn,
-  Di as bo,
-  Ci as bp,
-  Bi as bq,
-  Ki as br,
+  ca as bm,
+  Ki as bn,
+  ji as bo,
+  Di as bp,
+  Ui as bq,
+  Bi as br,
   J as bs,
   V as bt,
   Cn as bu,
   Pn as bv,
   te as bw,
-  hi as bx,
-  di as by,
-  yi as bz,
+  pi as bx,
+  hi as by,
+  gi as bz,
   Y as c,
-  Ri as c0,
-  xi as c1,
+  Pi as c0,
+  Ri as c1,
   Ge as c2,
   re as c3,
-  fi as c4,
-  gi as c5,
-  ui as c6,
-  ai as c7,
-  _i as c8,
-  Si as c9,
-  Ni as ca,
+  di as c4,
+  bi as c5,
+  fi as c6,
+  li as c7,
+  Ei as c8,
+  _i as c9,
+  Oi as ca,
   F as cb,
-  Li as cc,
-  Oi as cd,
-  $i as ce,
-  Yo as cf,
+  Ti as cc,
+  Li as cd,
+  Mi as ce,
+  Vo as cf,
   G as d,
   ye as e,
   gt as f,
-  Do as g,
+  jo as g,
   U as h,
-  Uo as i,
+  Fo as i,
   Ar as j,
   me as k,
   Zr as l,
   Xr as m,
-  Bo as n,
-  jo as o,
+  Uo as n,
+  Ko as o,
   kn as p,
-  na as q,
+  ra as q,
   ts as r,
   Ct as s,
-  Go as t,
-  Fo as u,
+  Yo as t,
+  Wo as u,
   Qr as v,
   w,
   er as x,
   st as y,
-  ea as z
+  na as z
 };

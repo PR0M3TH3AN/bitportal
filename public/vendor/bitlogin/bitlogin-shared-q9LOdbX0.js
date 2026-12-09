@@ -1,12 +1,12 @@
 import { CheckStateEnum as I, Amount as P } from "./bitlogin-shared-BooorIKj.js";
-import { Q as j, V as q, W as O, X as A, Y as v } from "./bitlogin-shared-DFnA1kCu.js";
-import { keysetGiven as H } from "./bitlogin-shared-DeiRtunL.js";
+import { X as j, Y as q, Z as O, _ as A, $ as v } from "./bitlogin-shared-B1n10T5Y.js";
+import { keysetGiven as H } from "./bitlogin-shared-BEn0TmA7.js";
 const y = 100, K = 300, R = 100, D = "This mint doesn't prove what it signs, so restoring from it from your key isn't offered. Its sats are kept on relays.", N = 500;
-async function U(i) {
+async function W(i) {
   const { wallet: t } = i;
   if ((await t.mint.getInfo()).nuts?.["12"]?.supported !== !0) throw Object.assign(new Error(D), { code: "no-dleq" });
   const g = t.keyChain.getKeysets().filter((n) => n.unit === "sat" && n.hasHexId), u = [], w = {};
-  let k = 0, E = 0;
+  let k = 0, _ = 0;
   for (const n of g) {
     const f = await t.keyChain.ensureKeysetKeys(n.id), l = f.id, m = [], T = async (e, o, h) => {
       let r = e, s = null;
@@ -21,7 +21,7 @@ async function U(i) {
             if (!c) continue;
             const p = c.dleq;
             if (typeof p?.e != "string" || typeof p?.s != "string") {
-              E++, s = Math.max(s ?? 0, a.counter);
+              _++, s = Math.max(s ?? 0, a.counter);
               continue;
             }
             m.push({ counter: a.counter, amount: Number(c.amount), C_: c.C_, dleq: { e: p.e, s: p.s } }), s = Math.max(s ?? 0, a.counter);
@@ -40,8 +40,8 @@ async function U(i) {
       for (let o = 0; o < m.length; o += N) u.push(...await i.seed.unblind(l, e, m.slice(o, o + N)));
     }
   }
-  const _ = () => t.checkProofsStates(u), B = u.length ? await _().catch((n) => F(n) ? _() : Promise.reject(n)) : [];
-  return { proofs: u.filter((n, f) => B[f]?.state !== I.SPENT), next: w, asked: k, keysets: g.map((n) => n.id), skipped: E };
+  const E = () => t.checkProofsStates(u), B = u.length ? await E().catch((n) => F(n) ? E() : Promise.reject(n)) : [];
+  return { proofs: u.filter((n, f) => B[f]?.state !== I.SPENT), next: w, asked: k, keysets: g.map((n) => n.id), skipped: _ };
 }
 function F(i) {
   const t = i;
@@ -51,5 +51,5 @@ export {
   y as EMPTY_LANE,
   D as NO_DLEQ,
   K as PAST_LAST,
-  U as restoreFromMint
+  W as restoreFromMint
 };
