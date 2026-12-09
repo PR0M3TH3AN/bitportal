@@ -69,7 +69,7 @@ import { loadRoom } from "../shared/room.js";
 import { addSaved, isSaved, loadSaved, readLeft, refreshSaved, rememberLeft, removeSaved, restoreSaved, savedEntries, storeSaved, WALL_DOORS, type SavedPlace } from "../shared/saved.js";
 import { morePlace, ROOM_RADIUS, wallPlace } from "../shared/wall.js";
 import { followedAuthors, loadFollowed, refreshFollowed, storeFollowed } from "../shared/lists.js";
-import { loadSettings } from "../shared/settings.js";
+import { loadSettings, saveSettings } from "../shared/settings.js";
 import type { Candidate } from "../shared/shelves.js";
 import { askVouch, cachedVerification, vouchedNow } from "../shared/verify.js";
 import { rankFeed, type FeedSort } from "../shared/feed.js";
@@ -840,6 +840,20 @@ async function start(): Promise<void> {
     },
     // The lobby's page has what needs a page: settings, announcing a world, every door as a list. It can't be seen from a headset.
     { id: "front-page", section: "travel", icon: "list", label: "The lobby page: settings, announce a world", short: "Page", hidden: () => renderer.xr.isPresenting, act: () => goFrom("/doors/") },
+    // The lobby's Doors setting, here too, so it can be changed in a headset, where the lobby's page can't be seen
+    // (docs/plans/everything-in-vr-portal.md, 1). The same setting, kept the same way: changed here, it is changed
+    // there, and goes to their other devices with the rest. Read afresh at every door.
+    {
+      id: "airlock-straight",
+      section: "travel",
+      icon: "door",
+      label: "Go straight through doors to places I've been before",
+      on: () => loadSettings().airlock === "known",
+      act: () => {
+        const now = loadSettings();
+        saveSettings({ ...now, airlock: now.airlock === "known" ? "ask" : "known" });
+      },
+    },
   );
   // Someone whose home is a world of their own keeps their doors here, and goes home from here. Nothing is asked
   // of them on the way: the Airlock looks at their home first, and brings them back here if it doesn't answer.
