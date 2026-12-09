@@ -222,8 +222,14 @@ describe("the Airlock is under the visitor's menu too", () => {
     expect(menu).not.toMatch(/controls\.(add|addSection)\(/);
     // A plain import, never one that is waited for: loading the file is what puts `menu` in the page's `here`.
     const airlock = await read("src/go/airlock.ts");
-    expect(airlock).toContain('import "./menu.js";');
+    expect(airlock).toContain('import { controls } from "./menu.js";');
     expect(airlock).not.toMatch(/import\(["']\.\/menu\.js["']\)/);
+    // The one thing ever added to them: the kit's headset controls (Launch, and the way back into VR), and only for
+    // a visitor who arrived from a headset, in the page's headset scene (go/vr.ts), loaded for nobody else.
+    expect(airlock).not.toMatch(/addViewControls|controls\.(add|addSection)\(/);
+    const vr = await read("src/go/vr.ts");
+    expect(vr).toContain("void addViewControls(o.controls, {");
+    expect(vr).not.toMatch(/controls\.(add|addSection)\(/);
   });
 
   it("says `here` once: the kit says it, and the Airlock's own hello doesn't say it again", async () => {

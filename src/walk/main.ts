@@ -28,7 +28,7 @@ import { ARRIVED_JOINED, ARRIVED_MOVING, ARRIVED_SETTINGS } from "../shared/trav
 import { forgetRoomRecord } from "../shared/room-record.js";
 import { enterShell, goFrom, hereAgain, inShell, linksLeaveWhole, markShown } from "../shared/shell.js";
 import { inBitBrowser } from "../shared/shell-way.js";
-import { crossInVr } from "./vr-airlock.js";
+import { crossInVr, moveWhileHeld } from "./vr-airlock.js";
 import { isMenuKey } from "../shared/menu-keys.js";
 import { MAIN_PLACE_TITLE } from "../shared/main-place.js";
 import { loadBlockedEverywhere, loadPendingBlocks } from "../shared/blocked.js";
@@ -1344,16 +1344,7 @@ async function start(): Promise<void> {
    */
   const moveHeld = async (arrival: string, real: string, a: { onList: boolean; verification: { verified?: boolean } | null }): Promise<void> => {
     document.body.classList.add("leaving");
-    const there = await toLocal(arrival);
-    if (a.onList || a.verification?.verified) markShown(real);
-    state.moved = { presenting: renderer.xr.isPresenting, carried: inBitBrowser(), to: there };
-    if (inBitBrowser()) return void (inShell() ? window.top! : window).location.assign(there);
-    try {
-      await renderer.xr.getSession()?.end();
-    } catch {
-      /* already ended */
-    }
-    goFrom(there, { real });
+    await moveWhileHeld(arrival, real, a, () => renderer.xr.getSession(), (m) => (state.moved = m));
   };
   /**
    * Through a door. Chosen from where they stand (a click, a trigger, the list), the crossing's room comes up round

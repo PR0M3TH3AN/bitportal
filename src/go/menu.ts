@@ -14,5 +14,5 @@
 import { portAbove } from "nswp-sdk/menu-above";
 import { createControls } from "nswp-sdk/ui";
 
-const controls = createControls({ title: "The Airlock", address: location.host, presence: "quiet", corner: "bottom-left" });
+export const controls = createControls({ title: "The Airlock", address: location.host, presence: "quiet", corner: "bottom-left" });
 portAbove(controls, { home: () => location.assign("/walk/") });
