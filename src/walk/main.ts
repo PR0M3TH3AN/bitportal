@@ -220,6 +220,7 @@ interface TestHooks {
   cyberWalls?: (on: boolean) => void;
   cyberspaceBench?: (size: number, query: string) => number;
   renderInfo?: () => { calls: number; triangles: number; geometries: number; textures: number };
+  drawnBy?: () => { name: string; meshes: number; triangles: number; geometries: number; materials: number }[];
   coverOf?: (name: string) => number | null;
   /** Turn the visitor to face this way, in degrees. For tests. */
   face?: (degrees: number) => void;
@@ -2806,6 +2807,27 @@ async function start(): Promise<void> {
   hooks.cyberspace = () => (cyber ? { inside: true, ...cyber.state, halls: cyber.halls(), walls: cyber.walls(), doorsAt: cyber.doorsAt(), searchEnd: cyber.endOf("search") } : { inside: false });
   // For trials: what drawing a frame costs now (the kit's hall trial reads the same numbers).
   hooks.renderInfo = () => ({ calls: renderer.info.render.calls, triangles: renderer.info.render.triangles, geometries: renderer.info.memory.geometries, textures: renderer.info.memory.textures });
+  // For trials: the meshes drawn now, by the nearest named thing they are part of, how many and how many triangles.
+  hooks.drawnBy = () => {
+    const by = new Map<string, { meshes: number; triangles: number; geometries: Set<string>; materials: Set<string> }>();
+    scene.traverseVisible((o) => {
+      const mesh = o as THREE.Mesh;
+      if (!mesh.isMesh && !(o as THREE.Line).isLine && !(o as THREE.Points).isPoints) return;
+      let named: THREE.Object3D | null = o;
+      while (named && !named.name) named = named.parent;
+      const key = named?.name || "(unnamed)";
+      const g = mesh.geometry as THREE.BufferGeometry | undefined;
+      const tris = g ? (g.index ? g.index.count : (g.attributes.position?.count ?? 0)) / 3 : 0;
+      const had = by.get(key) ?? { meshes: 0, triangles: 0, geometries: new Set<string>(), materials: new Set<string>() };
+      had.meshes++;
+      had.triangles += Math.round(tris * ((mesh as THREE.InstancedMesh).count ?? 1));
+      if (g) had.geometries.add(g.uuid);
+      const m = mesh.material as THREE.Material | THREE.Material[] | undefined;
+      for (const x of Array.isArray(m) ? m : m ? [m] : []) had.materials.add(x.uuid);
+      by.set(key, had);
+    });
+    return [...by.entries()].map(([name, v]) => ({ name, meshes: v.meshes, triangles: v.triangles, geometries: v.geometries.size, materials: v.materials.size })).sort((a, b) => b.meshes - a.meshes);
+  };
   // For trials: how much of the view a named thing covers, 0 to 1, from the corners of the box round it.
   hooks.coverOf = (name) => {
     const object = scene.getObjectByName(name);
