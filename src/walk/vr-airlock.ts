@@ -18,12 +18,15 @@
 import { audienceOf, parseAirlockFragment, WORLD_KIND, worldDownload, type AirlockRequest, type Issue } from "@nswp/core";
 import type { CrossingAnswer, CrossingCard } from "nswp-sdk/three";
 import {
+  aboutWords,
+  approvalKeyOf,
   arrivalOf,
   assessDoor,
   carryOf,
   crossingOf,
   goingAs,
   goingWords,
+  GO_AS_NOTES,
   keepCrossing,
   LAST_WORLD,
   lookFor,
@@ -35,12 +38,13 @@ import {
 import { blocksToAsk, loadBlockedEverywhere, loadPendingBlocks, storeBlockedEverywhere, storePendingBlocks, withBlockedEverywhere } from "../shared/blocked.js";
 import { checkedFor, fitFor, type Fit } from "../shared/fit.js";
 import { INSTANCE, sendsPass } from "../shared/instance.js";
-import { goesAsGuest, goMode, inlineLook, loadLook, setGoMode, type GoMode, type KeptLook } from "../shared/look.js";
+import { goesAsGuest, goMode, inlineLook, loadLook, setGoesAsGuest, setGoMode, type GoMode, type KeptLook } from "../shared/look.js";
 import { label } from "../shared/profiles.js";
 import { roomRecordHeld } from "../shared/room-record.js";
 import { knownSignedIn } from "../shared/session.js";
 import { loadSettings } from "../shared/settings.js";
-import { micMayTravel } from "../shared/travel.js";
+import { micMayTravel, setMicMayTravel } from "../shared/travel.js";
+import { kitNote } from "../shared/kit.js";
 
 /** The part of the kit's crossing this needs. */
 export interface CardCrossing {
@@ -65,44 +69,113 @@ export interface Visitor {
 /** The countdown to a known world, in seconds, as `/go/` counts it. */
 export const COUNTDOWN_S = 3;
 
-/** The buttons on the card. "flat" is `/go/` as a page, with everything this card doesn't draw. */
-export const BUTTONS = { back: "back", flat: "flat", go: "go" } as const;
+/** The buttons on the card. */
+export const BUTTONS = { back: "back", go: "go" } as const;
+/** The card's further page: everything else there is to know, as "More about this place" on `/go/`. */
+export const MORE_PAGE = "more";
 
 /** Why a door is left to `/go/` as a page: something this card doesn't draw (yet). Null where the card can carry it. */
-export function flatBecause(a: DoorAssessment | { fatal: Issue }, o: { allowAdult: boolean; adult: boolean; passHere: boolean }): string | null {
+export function flatBecause(a: DoorAssessment | { fatal: Issue }, o: { allowAdult: boolean; adult: boolean }): string | null {
   if ("fatal" in a) return "fatal";
   if (a.operators.say !== "open") return a.operators.say;
   if (o.adult && !o.allowAdult) return "adult";
   if (!a.nswpAware) return "not-nswp";
-  // A pass signed here, by name, asks the visitor's signer: `/go/` does that, with its own words while it waits.
-  if (o.passHere) return "pass";
   return null;
 }
 
-/** The card, from the door as checked and what the visitor has: everything on it is BitPortal's, never the world's. */
-export function cardFor(
-  a: DoorAssessment,
-  o: { fit: Fit; how: GoMode; visitor: Visitor; asking: { key: string; where?: string }[]; stay: boolean | null; mic: boolean; countdown: boolean },
-): CrossingCard {
+/** What the visitor has chosen on the card, starting from what `/go/` starts from. */
+export interface Chosen {
+  how: GoMode;
+  remember: boolean;
+  askAlways: boolean;
+  /** Null where there was no room to stay in. */
+  stay: boolean | null;
+  mic: boolean;
+  block: boolean;
+}
+
+/** What may be chosen on the card for this door and this visitor, as `/go/` offers it. */
+export interface Offer {
+  /** Going by name is shown (signed in, and this host's pass is signed here), and whether it can be chosen. */
+  name: { shown: boolean; can: boolean };
+  look: boolean;
+  verified: boolean;
+  /** "Always stop here" can be kept: the world is a listed one, with a key to keep it under. */
+  askable: boolean;
+  /** The microphone's switch is shown: there was a room, the link said it was on, and this site saw it on itself. */
+  mic: boolean;
+}
+
+/** The lines on the card itself: how the site stands, what to know first, how they go and what that tells the world. */
+export function cardLines(a: DoorAssessment, o: { fit: Fit; visitor: Visitor; chosen: Chosen; offer: Offer }): CrossingCard["lines"] {
   const w = a.world;
   const status = statusWords(a);
   const download = worldDownload(w ? a.manifest?.worlds[w.d] : null);
-  const lines: CrossingCard["lines"] = [{ text: status.text, ...(status.tone === "warn" ? { warn: true } : {}) }];
+  const lines: NonNullable<CrossingCard["lines"]> = [{ text: status.text, ...(status.tone === "warn" ? { warn: true } : {}) }];
   if (o.fit.tone === "warn" || o.fit.tone === "bad") lines.push({ text: o.fit.text, warn: true });
   if (download?.heavy) lines.push({ text: download.words, warn: true });
   for (const issue of a.warnings) lines.push({ text: issue.message, warn: true });
-  lines.push({ text: goingWords({ nswpAware: a.nswpAware, how: o.how, whoName: o.visitor.who ? (o.visitor.who.name ?? label(o.visitor.who.pubkey)) : null, stay: o.stay, mic: o.mic, signsThere: o.visitor.signsThere, signInHost: o.visitor.signInHost }) });
+  const v = o.visitor;
+  lines.push({ text: goingWords({ nswpAware: a.nswpAware, how: o.chosen.how, whoName: v.who ? (v.who.name ?? label(v.who.pubkey)) : null, stay: o.chosen.stay, mic: !!o.chosen.stay && o.chosen.mic, signsThere: v.signsThere, signInHost: v.signInHost }) });
+  if (v.look || v.who) lines.push({ text: GO_AS_NOTES[o.chosen.how] });
+  return lines;
+}
+
+/** The switches on the card: the question to answer, and what `/go/` keeps under "More" (its Change). */
+export function cardSwitches(o: { chosen: Chosen; offer: Offer; asking: { key: string; where?: string }[] }): NonNullable<CrossingCard["switches"]> {
+  const c = o.chosen;
   const from = o.asking[0]?.where;
+  return [
+    ...(o.asking.length ? [{ id: "block", label: `Block ${o.asking.length === 1 ? "this person" : `these ${o.asking.length} people`} everywhere you go (you blocked them${from ? ` in ${from}` : " where you came from"})`, on: c.block }] : []),
+    ...(c.stay !== null ? [{ id: "stay", label: "Stay in the room there, as you were here (others there will see you)", on: c.stay }] : []),
+    ...(c.stay !== null && o.offer.mic ? [{ id: "mic", label: "Keep my microphone on between worlds (others there will hear you as you arrive)", on: c.mic, enabled: c.stay }] : []),
+    { id: "remember", label: `Skip this screen next time for this world${o.offer.verified ? "" : " (only for verified worlds)"}`, on: c.remember, enabled: o.offer.verified },
+    { id: "askAlways", label: "Always stop here for this world (it won't be gone straight through to)", on: c.askAlways, enabled: o.offer.askable },
+  ];
+}
+
+/** "Go as", where there is more than one way to go: by name, wearing their look, or plain. */
+export function cardChoices(o: { chosen: Chosen; offer: Offer; visitor: Visitor }): NonNullable<CrossingCard["choices"]> {
+  const v = o.visitor;
+  const options = [
+    ...(o.offer.name.shown ? [{ id: "name", label: `Yourself, by name: ${v.who!.name ?? label(v.who!.pubkey)}${o.offer.verified ? "" : " (only for verified worlds)"}`, enabled: o.offer.name.can }] : []),
+    ...(o.offer.look ? [{ id: "look", label: o.offer.name.shown ? "A guest, wearing your look" : "Wearing your look" }] : []),
+    { id: "plain", label: "Plain: no look and no name" },
+  ];
+  return options.length > 1 ? [{ id: "as", label: "Go as", options, chosen: o.chosen.how }] : [];
+}
+
+/** "More about this place": the full address, what the world says of itself, and everything else there is to know. */
+export function morePage(a: DoorAssessment, o: { fit: Fit; checkedMs: number }): NonNullable<CrossingCard["pages"]>[number] {
+  const w = a.world;
+  const lines: NonNullable<CrossingCard["pages"]>[number]["lines"] = [{ text: a.url }];
+  if (w?.summary) lines.push({ text: w.summary });
+  for (const said of aboutWords(w, { vr: true })) lines.push({ text: said.text, ...(said.tone === "warn" || said.tone === "bad" ? { warn: true } : {}) });
+  if (o.fit.tone === "ok" || o.fit.tone === "plain") lines.push({ text: o.fit.text });
+  const kit = kitNote(a.manifest?.kit, a.nswpAware);
+  if (kit) lines.push({ text: kit });
+  const download = worldDownload(w ? a.manifest?.worlds[w.d] : null);
+  if (download && !download.heavy) lines.push({ text: download.words });
+  const answered = Object.values(a.relayStatus).filter((x) => x === "eose").length;
+  const total = Object.keys(a.relayStatus).length;
+  lines.push({ text: `Checked in ${Math.round(o.checkedMs)} ms${total ? `, with ${answered} of ${total} relays answering` : ""}.` });
+  return { id: MORE_PAGE, label: "More about this place", lines };
+}
+
+/** The whole card, as it stands for what they have chosen. Everything on it is BitPortal's, never the world's. */
+export function cardFor(
+  a: DoorAssessment,
+  o: { fit: Fit; visitor: Visitor; chosen: Chosen; offer: Offer; asking: { key: string; where?: string }[]; countdown: boolean; checkedMs: number },
+): CrossingCard {
   return {
-    title: w?.title ?? "An unlisted site",
+    title: a.world?.title ?? "An unlisted site",
     address: a.url,
-    lines,
-    ...(o.asking.length
-      ? { switches: [{ id: "block", label: `Block ${o.asking.length === 1 ? "this person" : `these ${o.asking.length} people`} everywhere you go (you blocked them${from ? ` in ${from}` : " where you came from"})`, on: false }] }
-      : {}),
+    lines: cardLines(a, o),
+    switches: cardSwitches(o),
+    choices: cardChoices(o),
+    pages: [morePage(a, o)],
     buttons: [
       { id: BUTTONS.back, label: "Back" },
-      { id: BUTTONS.flat, label: "More, or Change" },
       { id: BUTTONS.go, label: `Go to ${a.domain}` },
     ],
     lead: BUTTONS.go,
@@ -153,26 +226,43 @@ export async function crossInVr(o: {
   void o.crossing.stop("Stop").then(() => {
     held = true;
   });
+  const started = performance.now();
   const a = await (o.assess ?? assessDoor)(req);
+  const checkedMs = performance.now() - started;
   const v = o.visitor ?? visitorHere();
   const w = "fatal" in a ? null : a.world;
-  const verified = !("fatal" in a) && !!a.verification?.verified;
-  const going = goingAs({ signedIn: !!v.who, verified, signsThere: v.signsThere, hasLook: !!v.look, once: null, asGuest: v.asGuest, remembered: v.remembered });
-  const how: GoMode = v.look || v.who ? going.mode : "plain";
-  const adult = !!w && audienceOf(w) === "adult";
-  const flat = flatBecause(a, { allowAdult: !!INSTANCE.allowAdult, adult, passHere: how === "name" && going.canName && !v.signsThere });
+  const flat = flatBecause(a, { allowAdult: !!INSTANCE.allowAdult, adult: !!w && audienceOf(w) === "adult" });
   if (flat || "fatal" in a) return { flat: flat ?? "fatal" };
 
+  const verified = !!a.verification?.verified;
+  const going = goingAs({ signedIn: !!v.who, verified, signsThere: v.signsThere, hasLook: !!v.look, once: null, asGuest: v.asGuest, remembered: v.remembered });
   const ticks = ticksFor(a, o.store);
   const asking = blocksToAsk(req.blocked, loadPendingBlocks(), loadBlockedEverywhere(), sessionValue(LAST_WORLD) ?? "");
   const fit = fitFor(w, "headset", checkedFor(w ? `${WORLD_KIND}:${w.pubkey}:${w.d}` : undefined));
-  // The choices `/go/` starts from, kept as they are: changing them is "More, or Change", on `/go/`.
-  const stay = req.joined ? true : null;
-  const mic = !!(stay && req.mic && v.micRecorded && v.micMayTravel);
-  const go = async (block: boolean): Promise<void> => {
-    keepCrossing(a, { remember: ticks.approved, askAlways: ticks.askAlways }, o.store);
+  const offer: Offer = {
+    name: { shown: !!v.who && !v.signsThere, can: going.canName },
+    look: !!v.look,
+    verified,
+    askable: !!approvalKeyOf(a),
+    mic: !!(req.joined && req.mic && v.micRecorded),
+  };
+  // What they start from is what `/go/` starts from; the card is theirs to change.
+  const chosen: Chosen = {
+    how: v.look || v.who ? going.mode : "plain",
+    remember: ticks.approved,
+    askAlways: ticks.askAlways,
+    stay: req.joined ? true : null,
+    mic: offer.mic && v.micMayTravel,
+    block: false,
+  };
+  /** Through the door, as chosen. A pass to sign here is `/go/`'s to sign, with its own words while it waits. */
+  const go = async (): Promise<VrCrossingResult> => {
+    if (chosen.how === "name" && offer.name.can) return { flat: "pass" };
+    keepCrossing(a, { remember: chosen.remember, askAlways: chosen.askAlways }, o.store);
+    if (offer.name.shown) setGoesAsGuest(chosen.how !== "name");
+    if (chosen.stay && offer.mic) setMicMayTravel(chosen.mic);
     if (asking.length) {
-      if (block) storeBlockedEverywhere(withBlockedEverywhere(loadBlockedEverywhere(), asking.map((b) => b.key), asking[0]!.where));
+      if (chosen.block) storeBlockedEverywhere(withBlockedEverywhere(loadBlockedEverywhere(), asking.map((b) => b.key), asking[0]!.where));
       storePendingBlocks([]);
     }
     try {
@@ -181,25 +271,32 @@ export async function crossInVr(o: {
       /* the next report says "where you came from" */
     }
     const target = targetOf(a);
-    const carry = carryOf(req, a, { stay: !!stay, mic, micRecorded: v.micRecorded, pressed: undefined, store: o.store });
-    if (v.look || v.who) setGoMode(how);
-    const look = lookFor(how, v.look ? inlineLook(v.look) : null, v.who?.pubkey ?? null);
+    const carry = carryOf(req, a, { stay: !!chosen.stay, mic: !!chosen.stay && chosen.mic, micRecorded: v.micRecorded, pressed: undefined, store: o.store });
+    if (v.look || v.who) setGoMode(chosen.how);
+    const look = lookFor(chosen.how, v.look ? inlineLook(v.look) : null, v.who?.pubkey ?? null);
     await o.move(arrivalOf(target, { airlock: o.self, ...(INSTANCE.signer ? { signer: INSTANCE.signer } : {}), ...(look ? { look } : {}), immersive: true, carry }), target, a);
+    return { went: true };
   };
 
   const crossing = crossingOf(a, { asking: asking.length, fit: fit.tone, setting: loadSettings().airlock, held, unmet: going.unmet, store: o.store });
-  if (crossing === "straight" && !held) {
-    await go(false);
-    return { went: true };
-  }
-  let answer = await o.crossing.ask(cardFor(a, { fit, how, visitor: v, asking, stay, mic, countdown: crossing === "countdown" && !held }));
-  // Cancel stops the countdown and leaves the card: they choose again on it.
-  while (answer.button === "cancel") answer = await o.crossing.ask(cardFor(a, { fit, how, visitor: v, asking, stay, mic, countdown: false }));
-  if (answer.button === BUTTONS.go || answer.button === "timeout") {
-    await go(answer.switches.block === true);
-    return { went: true };
-  }
-  if (answer.button === BUTTONS.flat) return { flat: "asked" };
+  if (crossing === "straight" && !held) return go();
+  // Each change on the card is said back on it (how they go, the microphone's switch with staying), and holds the
+  // countdown: nobody is taken through while they are changing what goes with them.
+  const onChange = (now: { switches: Record<string, boolean>; choices: Record<string, string> }): void => {
+    const as = now.choices.as;
+    if (as === "name" || as === "look" || as === "plain") chosen.how = as;
+    chosen.remember = now.switches.remember ?? chosen.remember;
+    chosen.askAlways = now.switches.askAlways ?? chosen.askAlways;
+    if (chosen.stay !== null) chosen.stay = now.switches.stay ?? chosen.stay;
+    chosen.mic = now.switches.mic ?? chosen.mic;
+    chosen.block = now.switches.block ?? chosen.block;
+    o.crossing.update({ lines: cardLines(a, { fit, visitor: v, chosen, offer }), switches: cardSwitches({ chosen, offer, asking }), countdown: undefined });
+  };
+  const card = (countdown: boolean): CrossingCard => ({ ...cardFor(a, { fit, visitor: v, chosen, offer, asking, countdown, checkedMs }), onChange });
+  let answer = await o.crossing.ask(card(crossing === "countdown" && !held));
+  // Cancel stops the countdown and leaves the card, as they left it: they choose again on it.
+  while (answer.button === "cancel") answer = await o.crossing.ask(card(false));
+  if (answer.button === BUTTONS.go || answer.button === "timeout") return go();
   o.crossing.dismiss();
   return { back: true };
 }

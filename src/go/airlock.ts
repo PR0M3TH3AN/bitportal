@@ -10,8 +10,6 @@
  */
 import {
   audienceOf,
-  categoryWords,
-  itemsWords,
   wayWithoutDestination,
   fragmentSaysImmersive,
   finalizeEvent,
@@ -28,7 +26,6 @@ import {
 
 import bundleJson from "../starter/starter-set.json";
 import { buildCatalog, type StarterBundle } from "../shared/catalog.js";
-import { placeKind } from "../shared/plate.js";
 import { INSTANCE, sendsPass } from "../shared/instance.js";
 import { followedAuthors, loadFollowed } from "../shared/lists.js";
 import { countedFor, fetchRatings, keptFollows, ratingWords } from "../shared/ratings.js";
@@ -55,6 +52,8 @@ import {
   crossingOf,
   formToCarry,
   goingAs,
+  aboutWords,
+  GO_AS_NOTES,
   goingWords,
   isReferenceWorld,
   keepCrossing,
@@ -335,29 +334,9 @@ async function render(): Promise<void> {
   const w = a.world;
   // What kind of place this is, and whether this device can run it (spec §6.7).
   const vr = navigator.xr ? await navigator.xr.isSessionSupported("immersive-vr").catch(() => false) : false;
-  if (w) {
-    // Its maker's own word for what kind of place it is, first: it is what most people want to know.
-    const category = categoryWords(w.category);
-    if (category) chips.append(chip(category));
-    // What it does with the things visitors carry (NSWP-17): said here, before they cross, in the core's words. The
-    // world itself goes in, with its own lists (`items_only`, `items_refused`): a world that takes only some items says
-    // "Only some items here", not nothing.
-    const carried = itemsWords(w);
-    if (carried) chips.append(chip(carried, w.items === "play" ? "warn" : "plain"));
-    const kind = placeKind(w);
-    if (kind) chips.append(chip(kind));
-    const immersiveOnly = w.modes.length > 0 && w.modes.every((m) => m === "immersive-vr" || m === "immersive-ar");
-    if (immersiveOnly && !vr) chips.append(chip("Needs a VR headset", "warn"));
-  }
-  if (w?.comfort.intensity) chips.append(chip(`Intensity: ${w.comfort.intensity}`, w.comfort.intensity === "high" ? "warn" : "plain"));
-  if (w?.comfort.locomotion) chips.append(chip(`Movement: ${w.comfort.locomotion}`));
-  if (w?.comfort.seated) chips.append(chip(`Seated: ${w.comfort.seated}`));
-  if (w?.perf) chips.append(chip(`Runs on: ${w.perf} and up`));
-  if (w?.status && w.status !== "live") chips.append(chip(`Status: ${w.status}`, w.status === "retired" ? "bad" : "plain"));
-  if (w?.contentWarning !== undefined) chips.append(chip(`Content warning${w.contentWarning ? `: ${w.contentWarning}` : ""}`, "bad"));
-  if (w?.audience === "kids") chips.append(chip("For kids", "ok"));
-  else if (w?.audience === "general") chips.append(chip("Not made for kids"));
-  else if (w) chips.append(chip("Its maker doesn't say who it is for"));
+  // What kind of place this is, what it does with what visitors carry, its comfort and who it is for (aboutWords,
+  // shared with the card in the headset's chamber).
+  for (const said of aboutWords(w, { vr })) chips.append(chip(said.text, said.tone));
   // What the people this visitor has reason to trust thought of it (NSWP-13): the curators of the lists they use
   // and, from what this device kept at home, the people they follow. Relays are asked about the world, as they
   // were for its announcement, and about nobody.
@@ -463,11 +442,7 @@ async function render(): Promise<void> {
   // signed in, for this door, comes first: it is their choice for this trip. `unmet`: they asked to go by name and
   // can't, which is something to be told, not hurried past.
   const { mode, canName, unmet } = goingAs({ signedIn: !!who, verified, signsThere, hasLook: !!mine, once, asGuest: goesAsGuest(), remembered: goMode() });
-  const NOTES: Record<GoMode, string> = {
-    name: "This site, and the people in any room you join there, will learn your public key, together with your IP address in a room. The pass that proves it lasts four hours and can't be taken back.",
-    look: "Your look lets people here recognise you from other worlds. Nobody is told who you are.",
-    plain: "Neither your look nor your name goes with you: you are a different figure every visit. What you hold, and what you keep on your bar, still go with you.",
-  };
+  const NOTES = GO_AS_NOTES;
   const SIGN_IN_THERE = `To be known by name there, sign in at the world itself: under You, choose Sign in, and a window from ${signInHost} asks you once. Until then nobody there is told who you are.`;
   const note = el(
     "p",

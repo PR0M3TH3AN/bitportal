@@ -200,7 +200,20 @@ try {
   const first = await until(async () => { const c = await card(); return c && c.title ? c : null; }, 30000);
   check("a first door: the card in the chamber, no /go/ page, still presenting", !!first && goAsked.length === 0 && (await ev(() => window.__bitportalTest.state.xr)) === "presenting", { first, goAsked });
   check("the card shows where it leads and the real address, whole", first?.title === tag(world, "title") && first?.address === address, { title: first?.title, address: first?.address, want: address });
-  check("its buttons are Back, More, Go, with Go first", JSON.stringify(first?.buttons.map((b) => b.id)) === JSON.stringify(["back", "flat", "go"]) && first?.buttons.find((b) => b.lead)?.id === "go", first?.buttons);
+  check("its buttons are Back and Go, with Go first, and its page is More about this place", JSON.stringify(first?.buttons.map((b) => b.id)) === JSON.stringify(["back", "go"]) && first?.buttons.find((b) => b.lead)?.id === "go" && first?.pages.map((x) => x.id).join() === "more", { buttons: first?.buttons, pages: first?.pages });
+
+  // ---- More about this place, and Change, drawn on the card: nothing goes flat.
+  const morePressed = await pressCard("page:more");
+  const more = await until(async () => { const c = await card(); return c?.page === "more" ? c : null; }, 10000);
+  // The kit's read gives the card's own lines, not the page's: what the page says is the unit tests' (vr-airlock.test.ts).
+  check("More about this place: its page opens on the card, still presenting, no /go/ page", morePressed && !!more && goAsked.length === 0 && (await ev(() => window.__bitportalTest.state.xr)) === "presenting", more && { page: more.page });
+  const pageBack = await pressCard("back");
+  const onCard = await until(async () => { const c = await card(); return c && c.title && c.page === null ? c : null; }, 10000);
+  check("its Back returns to the card", pageBack && !!onCard, onCard?.page);
+  const skip = onCard?.switches.find((x) => x.id === "remember");
+  const ticked = await pressCard("switch:remember");
+  const changed = await until(async () => { const c = await card(); return c?.switches.find((x) => x.id === "remember")?.on === !skip?.on ? c : null; }, 10000);
+  check("Change: a switch on the card turns over at a press (skip this screen next time)", !!skip && ticked && !!changed, { skip, after: changed?.switches });
 
   // ---- Back.
   const backPressed = await pressCard("button:back");

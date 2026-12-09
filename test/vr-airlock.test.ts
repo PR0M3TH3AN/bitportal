@@ -24,7 +24,9 @@ vi.stubGlobal("localStorage", memory());
 vi.stubGlobal("sessionStorage", memory());
 
 const core = await import("../src/shared/airlock-core.js");
-const { BUTTONS, cardFor, crossInVr, flatBecause } = await import("../src/walk/vr-airlock.js");
+const { BUTTONS, MORE_PAGE, cardFor, cardSwitches, crossInVr, flatBecause } = await import("../src/walk/vr-airlock.js");
+type Chosen = import("../src/walk/vr-airlock.js").Chosen;
+type Offer = import("../src/walk/vr-airlock.js").Offer;
 type Visitor = import("../src/walk/vr-airlock.js").Visitor;
 type DoorAssessment = import("../src/shared/airlock-core.js").DoorAssessment;
 
@@ -53,36 +55,63 @@ const door = (more: Partial<DoorAssessment> = {}): DoorAssessment => ({
   operators: { say: "open" },
   ...more,
 });
-const visitor: Visitor = { who: null, look: null, signsThere: true, signInHost: "bitlogin.network", asGuest: false, remembered: "plain", micMayTravel: false, micRecorded: false };
+let visitor: Visitor;
+const guest: Visitor = { who: null, look: null, signsThere: true, signInHost: "bitlogin.network", asGuest: false, remembered: "plain", micMayTravel: false, micRecorded: false };
 const airlock = buildAirlockUrl("https://portal.bitblocks.network/go/", { naddr: undefined as unknown as string, url: world.url }, { immersive: true });
 
-/** The kit's card, stood in: what was asked of it, and the presses to answer with, in turn. */
-const card = (presses: { button: string; switches?: Record<string, boolean> }[] = [], stopPressed = false) => {
-  const asked: Parameters<import("../src/walk/vr-airlock.js").CardCrossing["ask"]>[0][] = [];
+/**
+ * The kit's card, stood in: what was asked of it and updated on it, and the visitor's presses in turn. A press is a
+ * button (which answers the ask), or a change of switches and choices (which the kit says back through `onChange`).
+ */
+type Press = { button: string } | { switches?: Record<string, boolean>; choices?: Record<string, string> };
+const card = (presses: Press[] = [], stopPressed = false) => {
+  type Card = Parameters<import("../src/walk/vr-airlock.js").CardCrossing["ask"]>[0];
+  const asked: Card[] = [];
+  const updates: Partial<Card>[] = [];
   const said = { stops: 0, dismissed: 0 };
+  let up: Card | null = null;
+  const now = () => ({
+    switches: Object.fromEntries((up?.switches ?? []).map((x) => [x.id, x.on])),
+    choices: Object.fromEntries((up?.choices ?? []).map((x) => [x.id, x.chosen])),
+  });
   return {
     asked,
+    updates,
     said,
     crossing: {
       stop: () => {
         said.stops++;
         return stopPressed ? Promise.resolve() : new Promise<void>(() => {});
       },
-      ask: async (c: (typeof asked)[number]) => {
+      ask: async (c: Card) => {
         asked.push(c);
-        const p = presses.shift();
-        return { button: p?.button ?? "never", switches: p?.switches ?? {}, choices: {} };
+        up = { ...c, onChange: c.onChange ?? up?.onChange };
+        for (;;) {
+          const p = presses.shift();
+          if (!p) return { button: "never", ...now() };
+          if ("button" in p) return { button: p.button, ...now() };
+          // A switch or a choice pressed: the kit changes it on the card, and says what they all are now.
+          up = {
+            ...up,
+            switches: (up.switches ?? []).map((x) => (p.switches && x.id in p.switches && x.enabled !== false ? { ...x, on: p.switches[x.id]! } : x)),
+            choices: (up.choices ?? []).map((x) => (p.choices && x.id in p.choices ? { ...x, chosen: p.choices[x.id]! } : x)),
+          };
+          up.onChange?.(now());
+        }
       },
-      update: () => {},
+      update: (part: Partial<Card>) => {
+        updates.push(part);
+        if (up) up = { ...up, ...part };
+      },
       dismiss: () => void said.dismissed++,
     },
   };
 };
 const moves: { arrival: string; real: string }[] = [];
-const run = (c: ReturnType<typeof card>, a: DoorAssessment | { fatal: { code: string; path: string; message: string } }, store: Storage) =>
+const run = (c: ReturnType<typeof card>, a: DoorAssessment | { fatal: { code: string; path: string; message: string } }, store: Storage, req = airlock) =>
   crossInVr({
     crossing: c.crossing,
-    airlock,
+    airlock: req,
     self: "https://portal.bitblocks.network/go/",
     move: (arrival, real) => void moves.push({ arrival, real }),
     assess: async () => a as DoorAssessment,
@@ -90,9 +119,16 @@ const run = (c: ReturnType<typeof card>, a: DoorAssessment | { fatal: { code: st
     store,
   });
 const approved = (a: DoorAssessment) => memory({ [core.APPROVED]: { [core.approvalKeyOf(a)!]: true } });
+/** What the arrival address tells the world. */
+const arrivalSays = (arrival: string) => {
+  const b64 = new URLSearchParams(new URL(arrival).hash.slice(1)).get("nswp")!.replace(/-/g, "+").replace(/_/g, "/");
+  return JSON.parse(new TextDecoder().decode(Uint8Array.from(atob(b64), (c) => c.charCodeAt(0))));
+};
+const first = () => door({ beenBefore: false, onList: false });
 
 beforeEach(() => {
   moves.length = 0;
+  visitor = { ...guest };
 });
 
 describe("a known world goes straight through, with only Stop", () => {
@@ -103,12 +139,9 @@ describe("a known world goes straight through, with only Stop", () => {
     expect(c.said.stops).toBe(1);
     expect(c.asked).toEqual([]);
     expect(moves).toHaveLength(1);
-    const there = new URL(moves[0]!.arrival);
-    expect(there.origin).toBe(origin);
+    expect(new URL(moves[0]!.arrival).origin).toBe(origin);
     expect(moves[0]!.real).toBe(a.url);
-    // Told it comes from a headset, and the way back is the Airlock's own address.
-    const b64 = new URLSearchParams(there.hash.slice(1)).get("nswp")!.replace(/-/g, "+").replace(/_/g, "/");
-    const said = JSON.parse(new TextDecoder().decode(Uint8Array.from(atob(b64), (c) => c.charCodeAt(0))));
+    const said = arrivalSays(moves[0]!.arrival);
     expect(said.immersive).toBe(true);
     expect(said.airlock).toBe("https://portal.bitblocks.network/go/");
   });
@@ -116,7 +149,6 @@ describe("a known world goes straight through, with only Stop", () => {
   it("shows the card instead when Stop was pressed during the check, with no countdown", async () => {
     const a = door();
     const c = card([{ button: BUTTONS.go }], true);
-    // Stop's press is heard before the check comes back.
     await Promise.resolve();
     expect(await run(c, a, approved(a))).toEqual({ went: true });
     expect(c.asked).toHaveLength(1);
@@ -126,18 +158,18 @@ describe("a known world goes straight through, with only Stop", () => {
 });
 
 describe("a door that needs the card", () => {
-  it("draws where it leads, the address whole, the line on what goes with them, and Back, More, Go", async () => {
-    const a = door({ beenBefore: false, onList: false });
+  it("draws where it leads, the address whole, the line on what goes with them, Back and Go, and its page", async () => {
+    const a = first();
     const c = card([{ button: BUTTONS.back }]);
     expect(await run(c, a, memory())).toEqual({ back: true });
     const drawn = c.asked[0]!;
     expect(drawn.title).toBe(world.title);
     expect(drawn.address).toBe(a.url);
-    expect(drawn.buttons.map((b) => b.id)).toEqual(["back", "flat", "go"]);
+    expect(drawn.buttons.map((b) => b.id)).toEqual(["back", "go"]);
     expect(drawn.lead).toBe("go");
     expect(drawn.lines!.map((l) => l.text)).toContain("Verified for this site");
     expect(drawn.lines!.at(-1)!.text).toMatch(/^Going with no look and no name\. Signing in is done there, with bitlogin\.network\./);
-    // Back: the card goes and the room opens again; nothing is moved.
+    expect(drawn.pages!.map((p) => p.id)).toEqual([MORE_PAGE]);
     expect(c.said.dismissed).toBe(1);
     expect(moves).toEqual([]);
   });
@@ -146,38 +178,124 @@ describe("a door that needs the card", () => {
     const a = door({ verification: null, warnings: [{ code: "x", path: "", message: "Its publisher changed since you were last here." }] });
     const c = card([{ button: BUTTONS.back }]);
     await run(c, a, memory());
-    const warned = c.asked[0]!.lines!.filter((l) => l.warn).map((l) => l.text);
-    expect(warned).toEqual(["Listed, not verified", "Its publisher changed since you were last here."]);
+    expect(c.asked[0]!.lines!.filter((l) => l.warn).map((l) => l.text)).toEqual(["Listed, not verified", "Its publisher changed since you were last here."]);
   });
 
-  it("goes on Go, and keeps nothing it wasn't told", async () => {
-    const a = door({ beenBefore: false, onList: false });
+  it("goes on Go, keeping only what they ticked", async () => {
+    const a = first();
     const store = memory();
     const c = card([{ button: BUTTONS.go }]);
     expect(await run(c, a, store)).toEqual({ went: true });
     expect(moves).toHaveLength(1);
-    // Not ticked to skip next time: nothing approved. The publisher it went to is pinned, as /go/ pins it.
     expect(JSON.parse(store.getItem(core.APPROVED) ?? "{}")).toEqual({});
     expect(JSON.parse(store.getItem(core.PINS) ?? "{}")).toEqual({ [origin]: world.pubkey });
   });
 
-  it("counts down to a world they ticked, goes at the end, and Cancel leaves the card to choose on", async () => {
+  it("counts down to a world they ticked, goes at the end, and Cancel leaves the card as they left it", async () => {
     const a = door({ onList: false });
     const timed = card([{ button: "timeout" }]);
     expect(await run(timed, a, approved(a))).toEqual({ went: true });
     expect(timed.asked[0]!.countdown).toBe(3);
-    const cancelled = card([{ button: "cancel" }, { button: BUTTONS.back }]);
+    const cancelled = card([{ switches: { askAlways: true } }, { button: "cancel" }, { button: BUTTONS.back }]);
     expect(await run(cancelled, a, approved(a))).toEqual({ back: true });
     expect(cancelled.asked).toHaveLength(2);
     expect(cancelled.asked[1]!.countdown).toBeUndefined();
+    expect(cancelled.asked[1]!.switches!.find((x) => x.id === "askAlways")!.on).toBe(true);
     expect(moves).toHaveLength(1);
   });
+});
 
-  it("leaves More, or Change to /go/ as a page", async () => {
-    const c = card([{ button: BUTTONS.flat }]);
-    expect(await run(c, door({ beenBefore: false }), memory())).toEqual({ flat: "asked" });
+describe("More about this place, on the card's page", () => {
+  it("holds the full address, what the world says of itself, what it is, and how long the check took", async () => {
+    const a = first();
+    const c = card([{ button: BUTTONS.back }]);
+    await run(c, a, memory());
+    const page = c.asked[0]!.pages![0]!;
+    expect(page.label).toBe("More about this place");
+    const texts = page.lines.map((l) => l.text);
+    expect(texts[0]).toBe(a.url);
+    if (world.summary) expect(texts).toContain(world.summary);
+    expect(texts).toContain("Not made for kids");
+    expect(texts.at(-1)).toMatch(/^Checked in \d+ ms\.$/);
+  });
+});
+
+describe("Change, on the card", () => {
+  it("offers what /go/ offers: skip next time (only verified), always stop, as /go/ starts them", async () => {
+    const a = first();
+    const c = card([{ button: BUTTONS.back }]);
+    await run(c, a, memory());
+    expect(c.asked[0]!.switches).toEqual([
+      { id: "remember", label: "Skip this screen next time for this world", on: false, enabled: true },
+      { id: "askAlways", label: "Always stop here for this world (it won't be gone straight through to)", on: false, enabled: true },
+    ]);
+    const unverified = card([{ button: BUTTONS.back }]);
+    await run(unverified, door({ verification: null }), memory());
+    expect(unverified.asked[0]!.switches!.find((x) => x.id === "remember")).toEqual({ id: "remember", label: "Skip this screen next time for this world (only for verified worlds)", on: false, enabled: false });
+  });
+
+  it("keeps what they ticked: skip next time, and always stop", async () => {
+    const a = first();
+    const store = memory();
+    const c = card([{ switches: { remember: true, askAlways: true } }, { button: BUTTONS.go }]);
+    expect(await run(c, a, store)).toEqual({ went: true });
+    expect(JSON.parse(store.getItem(core.APPROVED) ?? "{}")).toEqual({ [core.approvalKeyOf(a)!]: true });
+    expect(JSON.parse(store.getItem(core.ASK_ALWAYS) ?? "{}")).toEqual({ [core.approvalKeyOf(a)!]: true });
+  });
+
+  it("says each change back on the card, and holds the countdown while they change things", async () => {
+    const a = door({ onList: false });
+    const c = card([{ switches: { askAlways: true } }, { button: BUTTONS.back }]);
+    await run(c, a, approved(a));
+    expect(c.updates).toHaveLength(1);
+    expect("countdown" in c.updates[0]!).toBe(true);
+    expect(c.updates[0]!.countdown).toBeUndefined();
+    expect(c.updates[0]!.switches!.find((x) => x.id === "askAlways")!.on).toBe(true);
+  });
+
+  it("staying in the room, and the microphone only with it, go as they leave them", async () => {
+    visitor = { ...guest, micRecorded: true, micMayTravel: true };
+    const joined = buildAirlockUrl("https://portal.bitblocks.network/go/", { naddr: undefined as unknown as string, url: world.url }, { immersive: true, joined: true, mic: true });
+    const stays = card([{ button: BUTTONS.go }]);
+    await run(stays, first(), memory(), joined);
+    expect(stays.asked[0]!.switches!.filter((x) => x.id === "stay" || x.id === "mic").map((x) => [x.id, x.on, x.enabled !== false])).toEqual([["stay", true, true], ["mic", true, true]]);
+    expect(stays.asked[0]!.lines!.some((l) => l.text.includes("staying in the room with your microphone on"))).toBe(true);
+    expect(arrivalSays(moves[0]!.arrival)).toMatchObject({ joined: true, mic: true });
+    const leaves = card([{ switches: { stay: false } }, { button: BUTTONS.go }]);
+    await run(leaves, first(), memory(), joined);
+    // Leaving the room, the microphone's switch can't be changed, and neither goes along.
+    expect(leaves.updates[0]!.switches!.find((x) => x.id === "mic")!.enabled).toBe(false);
+    expect(leaves.updates[0]!.lines!.some((l) => l.text.includes("leaving the room you were in"))).toBe(true);
+    const said = arrivalSays(moves[1]!.arrival);
+    expect(said.joined).toBeUndefined();
+    expect(said.mic).toBeUndefined();
+  });
+});
+
+describe("Go as, on the card", () => {
+  const look: Visitor["look"] = { seed: "f".repeat(32), choices: {} };
+
+  it("offers a look and plain to a guest with a look, and goes as chosen", async () => {
+    visitor = { ...guest, look, remembered: "look" };
+    const c = card([{ choices: { as: "plain" } }, { button: BUTTONS.go }]);
+    await run(c, first(), memory());
+    expect(c.asked[0]!.choices).toEqual([{ id: "as", label: "Go as", options: [{ id: "look", label: "Wearing your look" }, { id: "plain", label: "Plain: no look and no name" }], chosen: "look" }]);
+    expect(c.updates[0]!.lines!.some((l) => l.text === core.GO_AS_NOTES.plain)).toBe(true);
+    expect(arrivalSays(moves[0]!.arrival).look).toBeUndefined();
+  });
+
+  it("offers no choice where there is only one way to go", async () => {
+    const c = card([{ button: BUTTONS.back }]);
+    await run(c, first(), memory());
+    expect(c.asked[0]!.choices).toEqual([]);
+  });
+
+  it("by name, where this host signs the pass here, is /go/'s to do", async () => {
+    visitor = { ...guest, who: { pubkey: "a".repeat(64), name: "Ada" }, signsThere: false, remembered: "name" };
+    const c = card([{ choices: { as: "name" } }, { button: BUTTONS.go }]);
+    expect(await run(c, first(), memory())).toEqual({ flat: "pass" });
+    expect(c.asked[0]!.choices![0]!.options[0]).toEqual({ id: "name", label: "Yourself, by name: Ada", enabled: true });
     expect(moves).toEqual([]);
-    expect(c.said.dismissed).toBe(0);
   });
 });
 
@@ -190,25 +308,23 @@ describe("what the card doesn't draw goes to /go/", () => {
     expect(moves).toEqual([]);
   });
 
-  it("a world for adults on a copy that won't open one, and a pass to sign here", () => {
-    expect(flatBecause(door(), { allowAdult: false, adult: true, passHere: false })).toBe("adult");
-    expect(flatBecause(door(), { allowAdult: true, adult: true, passHere: false })).toBeNull();
-    expect(flatBecause(door(), { allowAdult: false, adult: false, passHere: true })).toBe("pass");
+  it("a world for adults on a copy that won't open one", () => {
+    expect(flatBecause(door(), { allowAdult: false, adult: true })).toBe("adult");
+    expect(flatBecause(door(), { allowAdult: true, adult: true })).toBeNull();
   });
 });
 
 describe("the card's question", () => {
+  const chosen: Chosen = { how: "plain", remember: false, askAlways: false, stay: null, mic: false, block: false };
+  const offer: Offer = { name: { shown: false, can: false }, look: false, verified: true, askable: true, mic: false };
+
   it("asks whether to block people everywhere, unticked, and says who blocked them where", () => {
-    const fit = { tone: "plain" as const, text: "", short: "" };
-    const drawn = cardFor(door(), { fit, how: "plain", visitor, asking: [{ key: "a".repeat(64), where: "the grove" }], stay: null, mic: false, countdown: false });
-    expect(drawn.switches).toEqual([{ id: "block", label: "Block this person everywhere you go (you blocked them in the grove)", on: false }]);
-    const two = cardFor(door(), { fit, how: "plain", visitor, asking: [{ key: "a".repeat(64) }, { key: "b".repeat(64) }], stay: true, mic: true, countdown: false });
-    expect(two.switches![0]!.label).toBe("Block these 2 people everywhere you go (you blocked them where you came from)");
-    expect(two.lines!.at(-1)!.text).toContain("staying in the room with your microphone on");
+    expect(cardSwitches({ chosen, offer, asking: [{ key: "a".repeat(64), where: "the grove" }] })[0]).toEqual({ id: "block", label: "Block this person everywhere you go (you blocked them in the grove)", on: false });
+    expect(cardSwitches({ chosen, offer, asking: [{ key: "a".repeat(64) }, { key: "b".repeat(64) }] })[0]!.label).toBe("Block these 2 people everywhere you go (you blocked them where you came from)");
   });
 
   it("says a world that won't suit a headset, as a warning", () => {
-    const drawn = cardFor(door(), { fit: { tone: "warn", text: "Its maker says it isn't made for a headset.", short: "" }, how: "plain", visitor, asking: [], stay: null, mic: false, countdown: false });
+    const drawn = cardFor(door(), { fit: { tone: "warn", text: "Its maker says it isn't made for a headset.", short: "" }, visitor: guest, chosen, offer, asking: [], countdown: false, checkedMs: 5 });
     expect(drawn.lines!.filter((l) => l.warn).map((l) => l.text)).toEqual(["Its maker says it isn't made for a headset."]);
   });
 });
