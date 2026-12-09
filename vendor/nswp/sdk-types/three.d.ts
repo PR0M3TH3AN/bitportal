@@ -13,7 +13,7 @@
  * address to the other members, so join only after the visitor has agreed.
  */
 import * as THREE from "three";
-export { turnVisitor } from "./turn.js";
+export { faceAsMeant, headYaw, turnAbout, turnVisitor } from "./turn.js";
 export { createConsole, type XrConsole } from "./console.js";
 import type { Controls } from "./ui/model.js";
 import { type GoOptions } from "./index.js";
@@ -174,10 +174,13 @@ export declare function addViewControls(controls: Controls, d: {
     }) => GoOptions | Promise<GoOptions>;
     /** False for a world that sets its camera's width itself, and so applies the visitor's own (`watchFov`, `visitorFov`). */
     fov?: boolean;
+    /** A session carried through a door was turned to face the room, by this many degrees (`faceAsMeant`). */
+    onFaced?: (degrees: number) => void;
 }): Promise<boolean>;
 export { createFigure, type Figure, type FigureFacts, type FigureStyle } from "./figure.js";
 export { addLookEditor, createLookPreview, LOOK_BESIDE_GAP, type LookBeside, type LookEditorOptions, type LookHats, type LookPreview, type WornHat } from "./look-editor.js";
 export { createDocent, DOCENT_LIMITS, type DocentDesignation, type DocentFigure, type DocentMoves, type DocentOptions } from "./docent.js";
+export { shareSkeletons } from "./skeletons.js";
 export { PERSON_FACES } from "./docent-screens.js";
 export { heldModelOn, type HeldModel, type HeldSide } from "./held-hands.js";
 export { heldInPalm, heldTurn, holdInHand, howHeld, mirroredGrip, palmOnGrip, HELD_CLOSED, HELD_ONE_HAND, type HowHeld, type HeldCarry, type HeldClose, type HeldGrip } from "./held.js";

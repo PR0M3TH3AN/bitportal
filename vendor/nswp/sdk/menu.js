@@ -7,15 +7,15 @@ import {
   keptSize,
   setDrawnAtOwnSize,
   sizeSwitch
-} from "./shared-JAMBZLDC.js";
+} from "./shared-YBKKAKZX.js";
 import {
   mountMenu,
   portHere,
   sheetOf
-} from "./shared-IROJVPQW.js";
+} from "./shared-VF4JSACJ.js";
 import {
   ICONS
-} from "./shared-KBTIN4PA.js";
+} from "./shared-QZ56UIRI.js";
 import {
   helpWords
 } from "./shared-EGXGKKYY.js";
@@ -30,7 +30,7 @@ import {
   picturesSwitch,
   setArrivesUnseen,
   unseenSwitch
-} from "./shared-R574KHE7.js";
+} from "./shared-TDD5ZA5V.js";
 import {
   BAR_FIRST,
   STANDARD_TABS,
@@ -38,21 +38,21 @@ import {
   coloursFromLook,
   mixHex,
   standardTab
-} from "./shared-F7JDDM2T.js";
+} from "./shared-4BFXJO7P.js";
 import "./shared-W7K55XR5.js";
 import {
   fullscreenAction,
   watchEscape
-} from "./shared-B3NQ43D4.js";
+} from "./shared-XMV2RXTA.js";
 import {
   arriveWith,
   changeSettings,
   currentSettings
-} from "./shared-WIHM343L.js";
+} from "./shared-XRKZCN6C.js";
 import "./shared-QLSLERQ3.js";
 
 // packages/sdk/src/ui/port-below.ts
-import { cleanMenuSettings, LEAVE_MS, MENU_CARD_PICTURE, menuFileKind, menuFileName, MENU_LIMITS, MENU_MAKING_MS, MENU_SAVE_MS, menuVersionOf, readMenuWordUp } from "@nswp/core";
+import { cleanMenuSettings, cleanUi, UI_SKIN, LEAVE_MS, MENU_CARD_PICTURE, menuFileKind, menuFileName, MENU_LIMITS, MENU_MAKING_MS, MENU_SAVE_MS, menuVersionOf, readMenuWordUp } from "@nswp/core";
 var WORLDS = "world:";
 var HOLD_MS = 4e3;
 var BAR_MOST = 6;
@@ -205,6 +205,7 @@ function portBelow(frame, opts) {
     const land = () => {
       drawnColours = goal;
       controls.setTheme(to ?? {});
+      if (!to) showSkin(void 0);
     };
     if (!controls.theme.motion) return land();
     let step = 0;
@@ -220,6 +221,15 @@ function portBelow(frame, opts) {
       fading = setTimeout(next, LOOK_FADE_MS / LOOK_STEPS);
     };
     next();
+  };
+  let skinAre = "";
+  const showSkin = (ui) => {
+    const cleaned = ui === void 0 ? null : cleanUi(ui);
+    if (cleaned) for (const k of UI_SKIN.colours) delete cleaned.skin[k];
+    const key = cleaned ? JSON.stringify(cleaned) : "";
+    if (key === skinAre) return;
+    skinAre = key;
+    controls.setSkin(cleaned ?? void 0, { drawnNow: true });
   };
   const coloursMayGo = () => {
     if (opts.worldColours === false || coloursBack || !coloursAre) return;
@@ -431,7 +441,10 @@ function portBelow(frame, opts) {
     if (data.nswp === "look") {
       if (opts.worldColours === false || !speaks || e.origin !== origin) return;
       const colours = coloursFromLook(data);
-      if (colours) showColours(colours);
+      if (colours) {
+        showColours(colours);
+        showSkin(data.ui);
+      }
       return;
     }
     if (data.nswp === "here") {
@@ -694,6 +707,7 @@ function portBelow(frame, opts) {
       if (fading) clearTimeout(fading);
       if (coloursBack) clearTimeout(coloursBack);
       if (coloursAre) controls.setTheme({});
+      if (skinAre) controls.setSkin(void 0);
       forget();
       frame.removeEventListener("load", onLoad);
       hear.removeEventListener("message", onMessage);

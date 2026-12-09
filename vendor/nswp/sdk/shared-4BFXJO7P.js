@@ -5,7 +5,7 @@ import {
   arrivedSettings,
   reportSettings,
   sayWorldLook
-} from "./shared-WIHM343L.js";
+} from "./shared-XRKZCN6C.js";
 
 // packages/sdk/src/ui/theme.ts
 var DEFAULT_THEME = { accent: "#ffb65c", ink: "#eef5fb", glass: "#0a1018", warn: "#ff7566", motion: true, scale: 1, wrist: "left" };
@@ -77,6 +77,9 @@ function mixHex(a, b, t) {
   const q = parts(b);
   return `#${p.map((v, i) => Math.round(v + (q[i] - v) * t).toString(16).padStart(2, "0")).join("")}`;
 }
+function readableOn(colour, glass, floor) {
+  return readable(colour, glass, floor);
+}
 function readable(colour, glass, floor) {
   if (contrastRatio(colour, glass) >= floor) return colour;
   const away = contrastRatio("#ffffff", glass) >= contrastRatio("#000000", glass) ? "#ffffff" : "#000000";
@@ -118,17 +121,17 @@ function showsPictures() {
   reportSettings("pictures", () => ({ pictures: showsPictures() }), (now) => void (now.pictures !== void 0 && now.pictures !== shown && setShowsPictures(now.pictures)));
   return shown;
 }
-var keep = (on) => {
+var keep = (on2) => {
   try {
-    if (on) localStorage.removeItem(PICTURES_KEY);
+    if (on2) localStorage.removeItem(PICTURES_KEY);
     else localStorage.setItem(PICTURES_KEY, "0");
   } catch {
   }
 };
-function setShowsPictures(on) {
+function setShowsPictures(on2) {
   showsPictures();
-  shown = on;
-  keep(on);
+  shown = on2;
+  keep(on2);
   for (const w of watchers) w();
 }
 function onPicturesChange(cb) {
@@ -531,17 +534,17 @@ function showsChat() {
   reportSettings("chat", () => ({ chat: showsChat() }), (now) => void (now.chat !== void 0 && now.chat !== shown2 && setShowsChat(now.chat)));
   return shown2;
 }
-var keep2 = (on) => {
+var keep2 = (on2) => {
   try {
-    if (on) localStorage.removeItem(CHAT_KEY);
+    if (on2) localStorage.removeItem(CHAT_KEY);
     else localStorage.setItem(CHAT_KEY, "0");
   } catch {
   }
 };
-function setShowsChat(on) {
+function setShowsChat(on2) {
   showsChat();
-  shown2 = on;
-  keep2(on);
+  shown2 = on2;
+  keep2(on2);
   for (const w of watchers2) w();
 }
 function onChatChange(cb) {
@@ -752,7 +755,7 @@ function ago(at, nowSec) {
 }
 
 // packages/sdk/src/ui/model.ts
-import { cleanMenuWorld, cleanSettings, PINS_MOST } from "@nswp/core";
+import { cleanMenuWorld, cleanSettings, cleanUi, PINS_MOST, UI_SKIN, uiHudNow } from "@nswp/core";
 
 // packages/sdk/src/ui/letters.ts
 import { cleanMessage, MESSAGE_LIMITS } from "@nswp/core";
@@ -817,6 +820,45 @@ function createUiLetters(changed, now = () => Date.now()) {
       };
     }
   };
+}
+
+// packages/sdk/src/ui/own-look.ts
+var KEY2 = "nswp:own-look";
+var watchers3 = /* @__PURE__ */ new Set();
+var on = null;
+var keep3 = (yes) => {
+  try {
+    if (yes) globalThis.localStorage?.setItem(KEY2, "on");
+    else globalThis.localStorage?.removeItem(KEY2);
+  } catch {
+  }
+};
+function ownLookOn() {
+  if (on !== null) return on;
+  const came = arrivedSettings().ownLook;
+  let kept = null;
+  try {
+    kept = globalThis.localStorage?.getItem(KEY2) ?? null;
+  } catch {
+  }
+  on = came === true || kept === "on";
+  if (came === true) keep3(true);
+  reportSettings(
+    "own-look",
+    () => ownLookOn() ? { ownLook: true } : {},
+    (now) => void (now.ownLook === true && on !== true && setOwnLook(true))
+  );
+  return on;
+}
+function setOwnLook(yes) {
+  const was = ownLookOn();
+  on = yes;
+  keep3(yes);
+  if (was !== yes) for (const fn of watchers3) fn();
+}
+function onOwnLookChange(fn) {
+  watchers3.add(fn);
+  return () => void watchers3.delete(fn);
 }
 
 // packages/sdk/src/ui/model.ts
@@ -978,13 +1020,59 @@ function createControls(opts) {
       changed();
     }
   );
-  let theme = resolveTheme(opts.theme, visitor);
+  let skin = cleanUi(opts.ui);
+  const skinColours = () => {
+    const out = {};
+    for (const k of UI_SKIN.colours) if (skin.skin[k]) out[k] = skin.skin[k];
+    return out;
+  };
   let worldPatch = {};
+  const worldAsk = () => ({ ...opts.theme, ...skinColours(), ...worldPatch });
+  const drawnAsk = () => {
+    const ask = worldAsk();
+    if (!ownLookOn()) return ask;
+    const { accent: _a, ink: _i, glass: _g, warn: _w, ...rest } = ask;
+    return rest;
+  };
+  let theme = resolveTheme(drawnAsk(), visitor);
   const worldColours = () => {
-    const w = resolveTheme({ ...opts.theme, ...worldPatch }, {});
+    const w = resolveTheme(worldAsk(), {});
     return { accent: w.accent, ink: w.ink, glass: w.glass, warn: w.warn };
   };
-  sayWorldLook(worldColours());
+  let hudGiven = false;
+  const hudNow = () => hudGiven ? skin.hud : uiHudNow(skin, meansHub.meant().length);
+  let toldOfOwnHud = false;
+  const tellOfOwnHud = () => {
+    if (toldOfOwnHud || hudGiven || skin.hud !== "own") return;
+    setTimeout(() => {
+      if (toldOfOwnHud || skin.hud !== "own" || meansHub.meant().length > 0) return;
+      toldOfOwnHud = true;
+      console.warn(`NSWP: this world's ui.hud is "own", but it means no action (controls.means), so the client's bar stays, drawn in its skin: the bar is then the only place a visitor finds its keys. Say what a player can do with controls.means, and the bar steps aside.`);
+    }, 4e3);
+  };
+  tellOfOwnHud();
+  const looksNow = () => {
+    if (ownLookOn()) return { whole: {}, pieces: {} };
+    const h = hudNow();
+    const visitorColours = UI_SKIN.colours.some((k) => visitor[k] !== void 0);
+    const pick = (l, colours) => {
+      const out2 = {};
+      for (const [k, v] of Object.entries(l ?? {})) {
+        const colour = UI_SKIN.colours.includes(k);
+        if (colour ? colours && !visitorColours : h !== "full") out2[k] = v;
+      }
+      return out2;
+    };
+    const { pieces, bar: _bar, ...whole } = skin.skin;
+    const out = { whole: pick(whole, false), pieces: {} };
+    for (const p of UI_SKIN.pieces) {
+      const one = pick(pieces?.[p], true);
+      if (Object.keys(one).length) out.pieces[p] = one;
+    }
+    return out;
+  };
+  const skinSaid = () => skin.hud === "full" && !Object.keys(skin.skin).length && skin.mark.dim === 1 && skin.mark.corner === "top-right" ? void 0 : { ...skin, hud: hudNow() };
+  sayWorldLook(worldColours(), skinSaid());
   let target = "";
   let detail = [];
   let loading = null;
@@ -992,7 +1080,7 @@ function createControls(opts) {
   let playing = false;
   let padUp = false;
   let heldSide = "right";
-  const drawnAs = () => presence === "hidden" ? "hidden" : playing ? "quiet" : "full";
+  const drawnAs = () => presence === "hidden" ? "hidden" : playing || hudNow() === "own" ? "quiet" : "full";
   let corner = CORNERS.includes(opts.corner) ? opts.corner : "top-left";
   let keys = cleanKeys({ menu: "m", hotbar: true, chat: "t" }, opts.keys);
   let claimed = false;
@@ -1044,10 +1132,27 @@ function createControls(opts) {
     get presence() {
       return drawnAs();
     },
-    setPlaying(on) {
-      if (on === playing) return;
-      playing = on;
-      if (on && presence !== "hidden") for (const fn of sayers) fn("Playing: the bar comes back when the round ends.");
+    get skin() {
+      return skin;
+    },
+    get hud() {
+      return hudNow();
+    },
+    setSkin(ui, how) {
+      skin = cleanUi(ui);
+      hudGiven = how?.drawnNow === true;
+      theme = resolveTheme(drawnAsk(), visitor);
+      sayWorldLook(worldColours(), skinSaid());
+      tellOfOwnHud();
+      changed();
+    },
+    openMenu() {
+      controls.signal("openMenu");
+    },
+    setPlaying(on2) {
+      if (on2 === playing) return;
+      playing = on2;
+      if (on2 && presence !== "hidden") for (const fn of sayers) fn("Playing: the bar comes back when the round ends.");
       changed();
     },
     setPresence(next) {
@@ -1100,14 +1205,14 @@ function createControls(opts) {
       }).finally(changed);
       return true;
     },
-    setTheme(patch, keep4 = false) {
-      if (keep4) {
+    setTheme(patch, keep5 = false) {
+      if (keep5) {
         visitor = { ...visitor, ...patch };
         saveVisitorTheme(visitor);
       }
-      worldPatch = keep4 ? {} : patch;
-      theme = resolveTheme({ ...opts.theme, ...keep4 ? {} : patch }, visitor);
-      sayWorldLook(worldColours());
+      worldPatch = keep5 ? {} : patch;
+      theme = resolveTheme(drawnAsk(), visitor);
+      sayWorldLook(worldColours(), skinSaid());
       changed();
     },
     get pins() {
@@ -1153,9 +1258,14 @@ function createControls(opts) {
         presence: drawnAs(),
         level: presence,
         playing,
+        hud: hudNow(),
+        skin,
+        looks: looksNow(),
+        barTop: !ownLookOn() && hudNow() === "restyled" && skin.skin.bar === "top",
         pad: padUp,
         heldSide,
-        corner,
+        // A HUD of its own: the mark in the corner its skin says.
+        corner: hudNow() === "own" ? skin.mark.corner : corner,
         // Claimed, or a quiet world's: the keyboard is the world's (the summons is the visitor's still).
         keys: claimed || presence === "quiet" ? { menu: null, hotbar: false, chat: null } : keys,
         chat: chat.view(),
@@ -1176,19 +1286,29 @@ function createControls(opts) {
         moving: () => movingAs,
         showing: () => controls.view().sections.map((x) => x.id),
         subscribe: (fn) => controls.subscribe(fn),
-        setPad: (on) => controls.setPad(on)
+        setPad: (on2) => controls.setPad(on2)
       });
       return offers(o);
     },
     means(list) {
-      return meansHub.means(list);
+      const m = meansHub.means(list);
+      sayWorldLook(worldColours(), skinSaid());
+      changed();
+      return {
+        ...m,
+        done() {
+          m.done();
+          sayWorldLook(worldColours(), skinSaid());
+          changed();
+        }
+      };
     },
     meantThings() {
       return meansHub.things();
     },
-    setPad(on) {
-      if (on === padUp) return;
-      padUp = on;
+    setPad(on2) {
+      if (on2 === padUp) return;
+      padUp = on2;
       changed();
     },
     setHeldSide(side) {
@@ -1253,25 +1373,31 @@ function createControls(opts) {
     feed,
     letters
   };
-  const keep3 = (patch) => controls.setTheme(patch, true);
+  onOwnLookChange(() => {
+    theme = resolveTheme(drawnAsk(), visitor);
+    changed();
+  });
+  const keep4 = (patch) => controls.setTheme(patch, true);
   controls.add(
     ...UI_PRESETS.map(
-      (p) => ({ id: `look-${p.id}`, section: "look", kind: "swatch", color: p.accent, label: p.label, on: () => theme.accent === p.accent, act: () => keep3({ accent: p.accent }) })
+      (p) => ({ id: `look-${p.id}`, section: "look", kind: "swatch", color: p.accent, label: p.label, on: () => theme.accent === p.accent, act: () => keep4({ accent: p.accent }) })
     ),
-    { id: "look-size", section: "look", icon: "size", label: () => theme.scale > 1 ? "Text: larger" : "Text: normal", on: () => theme.scale > 1, act: () => keep3({ scale: theme.scale > 1 ? 1 : 1.25 }) },
-    { id: "look-motion", section: "look", icon: "motion", label: () => theme.motion ? "Motion: on" : "Motion: off", on: () => theme.motion, act: () => keep3({ motion: !theme.motion }) },
+    { id: "look-size", section: "look", icon: "size", label: () => theme.scale > 1 ? "Text: larger" : "Text: normal", on: () => theme.scale > 1, act: () => keep4({ scale: theme.scale > 1 ? 1 : 1.25 }) },
+    { id: "look-motion", section: "look", icon: "motion", label: () => theme.motion ? "Motion: on" : "Motion: off", on: () => theme.motion, act: () => keep4({ motion: !theme.motion }) },
+    // Every world's console in the client's own look (D2): theirs, and on goes with them.
+    { id: "look-own", section: "look", icon: "look", short: "Own look", label: () => ownLookOn() ? "Use BitPortal's look in every world: on" : "Use BitPortal's look in every world: off", on: () => ownLookOn(), act: () => setOwnLook(!ownLookOn()) },
     {
       id: "look-wrist",
       section: "look",
       icon: "menu",
       label: () => theme.wrist === "off" ? "Wrist console: off" : `Wrist console: ${theme.wrist} hand`,
       on: () => theme.wrist !== "off",
-      act: () => keep3({ wrist: theme.wrist === "left" ? "right" : theme.wrist === "right" ? "off" : "left" })
+      act: () => keep4({ wrist: theme.wrist === "left" ? "right" : theme.wrist === "right" ? "off" : "left" })
     },
     { id: "look-reset", section: "look", icon: "turn", label: "Back to this world's look", hidden: () => Object.keys(visitor).length === 0, act: () => {
       visitor = {};
       saveVisitorTheme({});
-      theme = resolveTheme(opts.theme, visitor);
+      theme = resolveTheme(drawnAsk(), visitor);
     } }
   );
   hubs.set(controls, meansHub);
@@ -1368,6 +1494,7 @@ export {
   LOOK_CONTRAST,
   contrastRatio,
   mixHex,
+  readableOn,
   coloursFromLook,
   PICTURES_KEY,
   PICTURE_LIMITS,
