@@ -16,9 +16,10 @@
  * What is typed, found or walked past is never sent anywhere (src/shared/cyberspace.ts says how the search is done).
  */
 import * as THREE from "three";
-import { createDoorHall, followHall, HALL_WALL_X, HALL_WALLS_PAST_END, type DoorHall, type FollowedHall, type HallDevice, type HallDoor, type HallPage } from "nswp-sdk/three";
+import { createDoorHall, followHall, HALL_WALL_X, HALL_WALLS_PAST_END, portalPictureShown, type DoorHall, type FollowedHall, type HallDevice, type HallDoor, type HallPage } from "nswp-sdk/three";
 import type { Controls } from "nswp-sdk/ui";
 import { createGlowWalls, type PortalGate } from "nswp-sdk/home";
+import { drawnSmall, keepDoorLook, windowsOf } from "./door-look.js";
 import type { Entry } from "../shared/catalog.js";
 import { commonTopics } from "../shared/find.js";
 import { PAGE_DOORS, search, type Searched } from "../shared/cyberspace.js";
@@ -191,7 +192,7 @@ export interface Cyberspace {
   /** For trials: where a hall's end arch stands now (world x, z), or null where it shows none. */
   endOf(arm: Arm): [number, number] | null;
   /** For trials: each standing doorway, where it stands and which way it faces (x, z in the world). */
-  doorsAt(): { arm: Arm; title: string; x: number; z: number; fx: number; fz: number; held: boolean; object: string }[];
+  doorsAt(): { arm: Arm; title: string; x: number; z: number; fx: number; fz: number; held: boolean; object: string; look: { full: number; soft: number } | null }[];
   search(): Promise<void>;
   /**
    * What the Feed weighs has changed (the pool's answer, a friend's list, a rating, the operators' lists): worlds it
@@ -508,6 +509,16 @@ export function createCyberspace(deps: CyberspaceDeps): Cyberspace {
   // sort, a door saved), it is made again from its first page.
   type Made = { hall: DoorHall; followed: FollowedHall; entries: Map<string, Entry>; gates: Set<PortalGate>; fed: ReturnType<typeof feederOf>; page?: () => void };
   const halls: Record<Arm, Made | null> = { search: null, feed: null, saved: null };
+  /** Full pictures drawn small for the doors' look (./door-look.ts), and each doorway's windows, found once. */
+  const drawn = drawnSmall();
+  const windowsFound = new WeakMap<PortalGate, THREE.Object3D[]>();
+  const windowsHere = (gate: PortalGate): THREE.Object3D[] => {
+    const had = windowsFound.get(gate);
+    if (had && had.length && had.every((w) => !!w.parent)) return had;
+    const found = windowsOf(gate.group);
+    windowsFound.set(gate, found);
+    return found;
+  };
   /**
    * Worlds taken out of the Feed where they stand (the operators' lists, read late, block them): each one's doorway is
    * hidden and dropped where it is, and stays so if the hall stands it again; it can't be pressed, walked into or
@@ -1147,6 +1158,8 @@ export function createCyberspace(deps: CyberspaceDeps): Cyberspace {
       }
       const pointed = deps.pointedMesh();
       for (const arm of ARM_LIST) halls[arm]?.hall.update(dt, eye);
+      // Every door alike (./door-look.ts): a full picture come to a doorway is drawn as a soft one is, under the water.
+      for (const arm of ARM_LIST) for (const g of halls[arm]?.hall.gates() ?? []) for (const w of windowsHere(g)) keepDoorLook(w, drawn);
       // A door taken out of the Feed stays hidden however the hall poses it.
       if (feedGone.size && halls.feed) for (const g of halls.feed.hall.gates()) if (goneFrom("feed", g)) g.group.visible = false;
       walls.update(dt);
@@ -1191,7 +1204,10 @@ export function createCyberspace(deps: CyberspaceDeps): Cyberspace {
         const at = gate.group.getWorldPosition(new THREE.Vector3());
         const facing = new THREE.Vector3(0, 0, 1).applyQuaternion(gate.group.getWorldQuaternion(new THREE.Quaternion()));
         const door = halls[arm]?.hall.doorOf(gate);
-        return { arm, title: entryOf(arm, gate)?.world.title ?? "", x: at.x, z: at.z, fx: facing.x, fz: facing.z, held: !!door?.picture && door.pictureNow === false, object: gate.group.uuid };
+        // How much of its full picture and its soft one shows in its window now (0 to 1): the door's look, for trials.
+        const w = windowsHere(gate)[0];
+        const look = w ? { full: portalPictureShown(w) ?? 0, soft: portalPictureShown(w, "soft") ?? 0 } : null;
+        return { arm, title: entryOf(arm, gate)?.world.title ?? "", x: at.x, z: at.z, fx: facing.x, fz: facing.z, held: !!door?.picture && door.pictureNow === false, object: gate.group.uuid, look };
       }),
     halls: () => ({ search: halls.search?.hall.info() ?? null, feed: halls.feed?.hall.info() ?? null, saved: halls.saved?.hall.info() ?? null }),
     endOf: (arm) => {
@@ -1215,6 +1231,7 @@ export function createCyberspace(deps: CyberspaceDeps): Cyberspace {
     },
     dispose: () => {
       dropHalls();
+      drawn.dispose();
       walls.dispose();
       poolGeo.dispose();
       poolMat.dispose();
