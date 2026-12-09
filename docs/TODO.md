@@ -20,6 +20,12 @@ waits for. A finished item becomes `- [x]` in the pull request that finishes it.
   one geometry and a material each. The portal gates are 30 meshes, and the glowing walls are 17 meshes on one geometry.
   BitPortal's own (the lectern, the titles, the pool) is 14 meshes. Waits for the kit: the door hall is the performance
   builder's, and the offers and walls are the kit's too.
+- [ ] **The Airlock in VR** (`docs/plans/airlock-in-vr.md`, approved 2026-12-09). There are four steps:
+  1. `src/shared/airlock-core.ts` and its tests. These wait on nobody.
+  2. The room's VR path. It waits for the kit's chamber card and BitBrowser's word on `nswp.navigate` from a presenting
+     page.
+  3. "More about this place" and Change, drawn in the chamber.
+  4. `/go/` drawn in VR, for a world's own doors.
 
 ## On hold: the move to bitportal.network
 
