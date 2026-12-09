@@ -371,6 +371,24 @@ never takes a way back from its own address.
 
 Signed in, your profile takes the width of the page.
 
+### BitLogin's case in the real room
+
+BitLogin tries the room with both of its signers, paired from a phone, in its
+opt-in case "BitPortal's real room with both signers"
+(`packages/widget/src/e2e/passkey.e2e.test.ts` there). It reads the room
+through `trials/room-checks.mjs`, which says at its top how to serve the room.
+The sign-in address is compiled in, so build a copy for the case in a clone of
+your own with `signer` in `src/shared/instance.ts` set to
+`https://signin.localhost/`, and never deploy it. Then, in BitLogin:
+
+```bash
+BITPORTAL_ROOM_DIST=<that clone>/dist BITPORTAL_ROOM_CHECKS=<this checkout>/trials/room-checks.mjs BITPORTAL_ROOM_REPORT=<file.json> npx vitest run packages/widget/src/e2e/passkey.e2e.test.ts -t "BitPortal's real room"
+```
+
+`trials/room-checks-smoke.mjs` runs that file's read-only helpers against this
+checkout's build, so a change to the room that the case reads shows here
+first.
+
 ## Names and pictures
 
 People are shown by the name they chose for themselves on Nostr, never by a
