@@ -934,6 +934,21 @@ across, a phone's keyboard put each letter before the last ("grove" came out
 on an upright phone and at a desk, by key presses and as a phone's keyboard
 commits each letter, and reads it back from the field and the box.
 
+### Arriving with something to search for
+
+`/walk/cyberspace/#q=<text>` arrives in Cyberspace with the text in the box
+and its search run, the search hall lined with what it found, as if typed
+there (the owner, 2026-12-04 and 2026-12-07). BitBrowser's home page opens it,
+and any page may link to it the same way. The fragment comes off the address
+once read, so loading the page again or passing the address on searches
+nothing. Anyone can write the link, so the text is only ever text for the box
+(`src/shared/search-arrival.ts`): at most the box's 80 characters, control and
+invisible formatting characters taken out, never read as an address, a door or
+a command, never put into markup, and sent nowhere: Cyberspace's search only
+looks through the worlds already here. `trials/search-on-arrival.mjs` arrives
+with `#q=grove` at a desk, on a phone and in BitBrowser, changes it by the
+keys, and loads the page again.
+
 ### Searching further back
 
 Cyberspace's search runs on the device, over the newest 500 announcements its

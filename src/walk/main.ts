@@ -79,6 +79,7 @@ const LISTS_REFRESH_S = 300;
 const LISTS_UNREAD_WORDS = "This copy's block list couldn't be read from any relay, so worlds from people you don't follow aren't shown. The starter set and your saved doors are here as always.";
 import { loadTastes } from "../shared/tastes.js";
 import { FURTHER_PAGES, furtherFilter, furtherPage, loadPool, POOL_FILTER, POOL_MOST, POOL_RETRY_MS, poolAnswered, poolFull, poolStale, search as searchWorlds, storePool, tidyPool } from "../shared/cyberspace.js";
+import { searchFromHash } from "../shared/search-arrival.js";
 import type { Cyberspace } from "./cyberspace.js";
 import { VERSION } from "../shared/version.js";
 import type { FeedRequest, FeedResponse } from "../lobby/feed-worker.js";
@@ -467,6 +468,12 @@ async function start(): Promise<void> {
   // Cyberspace's own address (`/walk/cyberspace/`, or `#cyberspace`): the page opens straight into it, so the room is
   // never drawn first. The view stays dark until Cyberspace stands.
   const startsInCyberspace = /^\/walk\/cyberspace\/?$/.test(location.pathname) || location.hash.replace(/^#/, "").split("&").includes("cyberspace");
+  // Something to search for, from the link they came by (`#q=`, src/shared/search-arrival.ts): only text for the search
+  // box, and only on arriving in Cyberspace. Taken off the address at once, as an arrival is, so loading the page again
+  // or passing the address on doesn't search again unasked.
+  const arrivedSearching = searchFromHash(location.hash);
+  if (location.hash.replace(/^#/, "").split("&").some((p) => p === "q" || p.startsWith("q="))) history.replaceState(history.state, "", `${location.pathname}${location.search}${arrivedSearching.rest}`);
+  let searchOnArrival = startsInCyberspace ? arrivedSearching.text : null;
   if (startsInCyberspace) {
     renderer.domElement.style.visibility = "hidden";
     // Never left dark: if going in hasn't happened by then, the room shows.
@@ -2644,6 +2651,8 @@ async function start(): Promise<void> {
         scene,
         camera,
         controls,
+        // Searched for on arriving, once: going in again later starts with nothing searched, as ever.
+        searching: searchOnArrival ?? "",
         hallDoor: (entry, why, stranger) => hallDoorOf(entry, why, stranger),
         addGate: (gate, entry) => {
           const to = hostParts(entry.world.url);
@@ -2694,6 +2703,7 @@ async function start(): Promise<void> {
         presenting: () => renderer.xr.isPresenting,
         leave: () => leaveCyber(),
       });
+      searchOnArrival = null;
       stroll.stop();
       hooks.teleport(cyber.spawn.x, cyber.spawn.z);
       rig.rotation.y = cyber.spawn.facing;
