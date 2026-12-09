@@ -54,13 +54,24 @@ While the room is presenting, a door runs the module inside the crossing chamber
   `/go/` as today, so nothing is lost. Step 3 draws them.
 - **The site proof** is fetched from the room's page. The room's `connect-src` already allows `https:`.
 
-**Keeping the headset on across the move:**
-- **BitBrowser:** `nswp.navigate` already carries the headset through a whole-tab move (PR 415). The session isn't
-  ended; BitBrowser hands it on. The orchestrator is asking BitBrowser to confirm this from a presenting page. If not,
-  the flat moment moves to the world's side instead of `/go/`.
-- **Other browsers:** nothing carries the session. The room still ends it, and the world offers VR again, as today.
-  Only the card is new.
-- **Later:** WebXR's `sessiongranted` on navigation, where a browser has it, could close that gap.
+**Keeping the headset on across the move** (BitBrowser's answer and the orchestrator's decision, 2026-12-09):
+- **How BitBrowser carries it:**
+  - The XR session isn't handed on. BitBrowser stays immersive, with its own waiting screen in between, about 150 ms
+    on the headset.
+  - The world gets `sessiongranted`, and the kit's `whenSessionGranted` enters VR with no press.
+- **The room moves the top page itself.** For a world its chamber has cleared, the room calls `location.assign` on the
+  top page, which BitBrowser carries. It doesn't call `nswp.navigate`, which always opens BitBrowser's own Airlock: the
+  visitor would confirm twice. So they confirm once, in the chamber.
+- **The move starts while the session is still held,** and the session ends with the page. The room never calls
+  `end()` first and moves after. More than 2 s after an end, BitBrowser doesn't carry the move. Today's `visitEntry`
+  ends first, and this path doesn't.
+- **From inside `/shell/`'s frame,** it's `top.location.assign`. BitBrowser carries that from its chromium 0009, in its
+  next build. Until then, a move from inside the frame lands flat.
+- **The 3 s rule:** a world must enter on `sessiongranted` within 3 s, or BitBrowser shows it flat. Kit worlds do, via
+  `whenSessionGranted`. A world that doesn't arrives flat, and that's the world's to fix, not BitPortal's.
+- **Other browsers:** nothing carries the session. The room ends it, as today, and the world offers VR again. Only the
+  card is new there. Where a browser grants `sessiongranted` on navigation, the same top-page move works as it does in
+  BitBrowser.
 
 **Needs, from the kit (the builder's queue):** a card in the crossing chamber with:
 - lines of text, and an address line that's never cut short;
@@ -72,6 +83,8 @@ extends it.
 
 **Trials, with the made-up headset, in the room and in Cyberspace:**
 - A known door goes straight through: no `/go/` load, and the same arrival address as the flat Airlock.
+- The top page's move starts while the session is still presenting: the trial records the order of the move and the
+  session's `end`, and fails if `end` comes first. It runs from the room and from inside `/shell/`'s frame.
 - A first door shows the card in VR, and Go and Back both work.
 - The address on the card is BitPortal's drawing of the real one, whatever the world calls itself.
 
@@ -105,8 +118,8 @@ shown when it's arrived at from a headset.
   162 KB compressed). It's loaded only when `/go/` is arrived at with `immersive`, so a desk or phone visitor's
   `/go/` stays as it is. A visitor coming from the room already has the chunk cached.
 - **A session on arrival:** the page needs an XR session without a press:
-  - BitBrowser handing one on;
-  - or WebXR's `sessiongranted`, which only some browsers have;
+  - `sessiongranted`, which BitBrowser gives a page it carried (under the same 3 s rule), and some other browsers do
+    too;
   - otherwise a press, the same "Enter VR" a world shows today.
   Where none of these is there, the flat moment remains in that browser. The trial says so rather than hiding it.
 - **Content rules:** none change. `/go/` already allows `xr-spatial-tracking=(self)`, and `script-src 'self'` covers
@@ -120,7 +133,7 @@ shown when it's arrived at from a headset.
 ## Order
 
 1. `airlock-core` and its tests: start once this plan is merged.
-2. The room's VR path: when the kit's chamber card is out, and once BitBrowser has answered about `nswp.navigate` from a
-   presenting page.
+2. The room's VR path: when the kit's chamber card is out. Moves from inside `/shell/`'s frame are carried from
+   BitBrowser's next build (chromium 0009).
 3. "More about this place" and Change, in the chamber.
 4. `/go/` drawn in VR, for a world's own doors.
