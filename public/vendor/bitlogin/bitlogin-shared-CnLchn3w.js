@@ -1,10 +1,10 @@
 import { a as i } from "./bitlogin-shared-PTIqjWaJ.js";
-import { u as c, b as u, h as f, a as l, c as a, d as b } from "./bitlogin-shared-BZjgydjZ.js";
+import { ax as c, ay as u, az as f, aA as l, aB as a, aC as b } from "./bitlogin-shared-B8YGawD_.js";
 const p = c("bitlogin:passkey-credential:v1"), g = c("bitlogin:passkey-derive:v1"), k = "bitlogin passkey login-name v1", m = "bitlogin passkey password v1";
 function o(e) {
   return Uint8Array.from(e);
 }
-function A(e) {
+function K(e) {
   if (e.length !== 32)
     throw new Error(`Passkey PRF output must be 32 bytes, got ${e.length}.`);
   const t = f(g, e), n = `pk-${u(l(t, k, 6))}`, r = a(l(t, m, 32));
@@ -13,7 +13,7 @@ function A(e) {
 function S(e = window) {
   return typeof e.PublicKeyCredential == "function";
 }
-function L(e, t) {
+function C(e, t) {
   return {
     publicKey: {
       // The challenge protects sign-count/liveness in server-verified
@@ -26,7 +26,7 @@ function L(e, t) {
     }
   };
 }
-function C(e, t) {
+function L(e, t) {
   const n = `${e} (${u(i(2))})`;
   return {
     publicKey: {
@@ -91,7 +91,7 @@ function w() {
     }
   };
 }
-async function P(e) {
+async function x(e) {
   try {
     const t = await navigator.credentials.get(v(e)), n = t ? y(t) : null;
     return n ? a(n) : null;
@@ -103,17 +103,17 @@ async function O() {
   try {
     const e = await navigator.credentials.create(w());
     if (!e) return null;
-    const t = a(new Uint8Array(e.rawId)), n = y(e), r = n ? a(n) : await P(t);
+    const t = a(new Uint8Array(e.rawId)), n = y(e), r = n ? a(n) : await x(t);
     return r ? { credentialId: t, prfOutput: r } : null;
   } catch {
     return null;
   }
 }
 export {
-  P as a,
-  L as b,
-  C as c,
-  A as d,
+  x as a,
+  C as b,
+  L as c,
+  K as d,
   y as e,
   O as f,
   S as p
