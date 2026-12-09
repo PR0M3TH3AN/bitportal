@@ -435,3 +435,25 @@ export function arrivalOf(
     ...o.carry,
   } as Parameters<typeof buildArrivalUrl>[1]);
 }
+
+/** How the door's site stands, in a few words: proved for its world, listed only, or not listed at all. */
+export function statusWords(a: Pick<DoorAssessment, "verification" | "world" | "listedBy">): { text: string; tone: "ok" | "warn" } {
+  if (a.verification?.verified) return { text: "Verified for this site", tone: "ok" };
+  if (a.world) return { text: a.listedBy ? `Listed by ${a.listedBy}, not verified` : "Listed, not verified", tone: "warn" };
+  return { text: "Unlisted destination", tone: "warn" };
+}
+
+/**
+ * What goes with the visitor, in a line: who they go as, whether they stay in the room they were in (and with their
+ * microphone), and that what they hold goes too. `stay` is null where there was no room to stay in. Where they sign
+ * in at the world itself, "as a guest" would read as "you aren't signed in", so it says what is so.
+ */
+export function goingWords(o: { nswpAware: boolean; how: GoMode; whoName: string | null; stay: boolean | null; mic: boolean; signsThere: boolean; signInHost: string }): string {
+  if (!o.nswpAware) return "This site hasn't adopted the protocol, so nothing about you goes with you.";
+  const as = o.how === "name" && o.whoName ? `by name, as ${o.whoName}` : o.how === "look" ? "as a guest, wearing your look" : "as a guest, with no look and no name";
+  const room = o.stay === null ? "" : o.stay ? `, staying in the room${o.mic ? " with your microphone on" : ""}` : ", leaving the room you were in";
+  const things = " What you hold and keep on your bar goes with you.";
+  if (!o.signsThere) return `Going ${as}${room}.${things}`;
+  const there = o.how === "look" ? "wearing your look" : "with no look and no name";
+  return `Going ${there}${room}. Signing in is done there, with ${o.signInHost}.${things}`;
+}

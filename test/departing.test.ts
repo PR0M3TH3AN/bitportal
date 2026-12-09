@@ -20,6 +20,13 @@ describe("how a visitor moves goes with them through a door, as it was in the he
     for (const at of ends) {
       // The way out this end belongs to: from the nearest function start before it to the next location.assign.
       const before = text.slice(Math.max(0, at - 1200), at);
+      // The headset's own Airlock (vr-airlock.ts), moving on from the chamber or handing over to /go/: what goes along was read at the door,
+      // before the card came up, into the address the card's crossing was made from.
+      if (/const moveHeld = |crossInVr\(/.test(before)) {
+        const door = text.slice(text.indexOf("if (renderer.xr.isPresenting) {\n      await crossing.leave("));
+        expect(door.slice(0, 1200), "read at the door, before the card").toMatch(/const going = departing\(\);[\s\S]*\.\.\.going \}\);[\s\S]*crossInVr\(/);
+        continue;
+      }
       const after = text.slice(at, text.indexOf("location.assign(", at) + 400);
       expect(before, "read before the session ends").toMatch(/const going = departing\(\);/);
       expect(after, "what was read is what the Airlock is told").toMatch(/\.\.\.going/);
