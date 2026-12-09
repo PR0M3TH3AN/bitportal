@@ -6802,6 +6802,54 @@ function clearParts(view, hold, size, parts, covers) {
   return smaller;
 }
 
+// packages/sdk/src/held-over.ts
+var HELD_OVER = {
+  /** The share of the depth range nearest the eye that a held thing is drawn in. */
+  share: 0.01
+};
+var HELD_OVER_LINE = `gl_Position.z = mix(-gl_Position.w, gl_Position.z, ${HELD_OVER.share.toFixed(4)});`;
+var madeFrom = /* @__PURE__ */ new WeakMap();
+var isDrawnOver = (m) => madeFrom.has(m);
+var heldOverCopy = (from) => {
+  const copy = from.clone();
+  const before = from.onBeforeCompile;
+  const key = from.customProgramCacheKey.bind(from);
+  copy.onBeforeCompile = (shader, renderer) => {
+    before.call(from, shader, renderer);
+    shader.vertexShader = shader.vertexShader.replace("#include <project_vertex>", `#include <project_vertex>
+	${HELD_OVER_LINE}`);
+  };
+  copy.customProgramCacheKey = () => `${key()}|nswp-held-over`;
+  madeFrom.set(copy, from);
+  return copy;
+};
+var trueDepthAgain = (copy) => {
+  const from = madeFrom.get(copy);
+  if (!from) return copy;
+  const c = copy;
+  const f = from;
+  if (c.userData?.nswpTint) {
+    if (c.color && f.color) f.color.copy(c.color);
+    if (c.emissive && f.emissive) f.emissive.copy(c.emissive);
+  }
+  copy.dispose();
+  return from;
+};
+function drawnOver(root, drawOver) {
+  const copies = /* @__PURE__ */ new Map();
+  const made2 = (m) => copies.get(m) ?? copies.set(m, heldOverCopy(m)).get(m);
+  const done = /* @__PURE__ */ new Map();
+  const undone = (m) => done.get(m) ?? done.set(m, trueDepthAgain(m)).get(m);
+  root.traverse((o) => {
+    const mesh = o;
+    if (!mesh.isMesh || !mesh.material) return;
+    const one = (m) => drawOver ? madeFrom.has(m) || m.isRawShaderMaterial ? m : made2(m) : undone(m);
+    const now = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
+    if (now.every((m) => madeFrom.has(m) === drawOver || drawOver && m.isRawShaderMaterial)) return;
+    mesh.material = Array.isArray(mesh.material) ? mesh.material.map(one) : one(mesh.material);
+  });
+}
+
 // packages/sdk/src/gone.ts
 import * as THREE12 from "three";
 var GONE_FRESH_MS = 3e3;
@@ -9069,6 +9117,7 @@ function createPresence(d) {
     if (!described || !d.items) return;
     const model = await d.items.model(described, mineTints);
     if (mine !== item) return;
+    if (mineModel) drawnOver(mineModel, false);
     mineModel?.removeFromParent();
     mineModel = model;
     mineSha = described.model.sha256;
@@ -9091,11 +9140,13 @@ function createPresence(d) {
     own = null;
     letGoOwn();
     outOfHand(thing);
+    drawnOver(thing, false);
     inHand = -2;
     changed();
   };
   const placeOwn = (now) => {
     if (!own) return;
+    drawnOver(own.thing, now < 0);
     if (now >= 0 && holdInOwnHand(now, own.thing, own.how)) return;
     letGoOwn();
     outOfHand(own.thing);
@@ -9105,6 +9156,7 @@ function createPresence(d) {
     sway(dt, now >= 0);
     if (own) return void placeOwn(now);
     if (!mineModel) return;
+    drawnOver(mineModel, now < 0);
     const described = mine ? d.items?.known(mine) ?? null : null;
     if (now < 0) {
       const size = heldSize(described?.size ?? [0.2, 0.3, 0.2]);
@@ -10020,6 +10072,7 @@ function createPresence(d) {
         const put = () => {
           mine = "";
           letGoOwn();
+          if (mineModel) drawnOver(mineModel, false);
           mineModel?.removeFromParent();
           mineModel = null;
           inHand = -2;
@@ -17676,6 +17729,7 @@ function drawCard2(g, L, o) {
 
 // packages/sdk/src/chamber.ts
 var R = 1.8;
+var CROSSING_HOLD = { inside: R - 0.35, followPast: 25 * Math.PI / 180, ease: 4, away: 1.05 };
 var H2 = 2.8;
 var BAYS = 10;
 var DOOR_W = 1.04;
@@ -17943,10 +17997,106 @@ function createCrossing(o) {
     const turn2 = chamber ? chamber.group.rotation.y : Math.atan2(-facing2.x, -facing2.z);
     const ahead = new THREE27.Vector3(0, 0, -1).applyAxisAngle(new THREE27.Vector3(0, 1, 0), turn2);
     const middle = chamber ? chamber.group.position : at;
-    cardMesh.position.set(middle.x + ahead.x * 1.05, Math.max(0.9, at.y - 0.12), middle.z + ahead.z * 1.05);
+    cardMesh.position.set(middle.x + ahead.x * CROSSING_HOLD.away, Math.max(0.9, at.y - 0.12), middle.z + ahead.z * CROSSING_HOLD.away);
     cardMesh.rotation.set(0, turn2, 0);
+    cardTurn = turn2;
+    following = false;
     cardMesh.visible = true;
     drawn2 = "";
+  };
+  let cardTurn = 0;
+  let following = false;
+  const onFloor = new THREE27.Vector3();
+  const rigWas = new THREE27.Vector3();
+  let rigKnown = false;
+  let outside = false;
+  const keepInside = () => {
+    const rig = o.camera.parent;
+    if (!rig || rig === o.scene) return;
+    const rigNow = rig.getWorldPosition(onFloor.clone());
+    const moved = rigKnown ? rigNow.clone().sub(rigWas) : new THREE27.Vector3();
+    rigWas.copy(rigNow);
+    rigKnown = true;
+    outside = false;
+    if (!chamber || !model.up) return;
+    o.camera.getWorldPosition(at);
+    const middle = chamber.group.position;
+    const dx = at.x - middle.x;
+    const dz = at.z - middle.z;
+    const far = Math.hypot(dx, dz);
+    if (far <= CROSSING_HOLD.inside) return;
+    const own = Math.hypot(dx - moved.x, dz - moved.z);
+    const most = Math.max(CROSSING_HOLD.inside, own);
+    if (far > most + 1e-6 && (moved.x || moved.z)) {
+      const back = (far - most) / far;
+      onFloor.set(at.x - dx * back, at.y, at.z - dz * back);
+      const parent = rig.parent;
+      if (parent) {
+        parent.updateWorldMatrix(true, false);
+        const from = parent.worldToLocal(at.clone());
+        const to = parent.worldToLocal(onFloor.clone());
+        rig.position.add(to.sub(from));
+      } else rig.position.add(onFloor.clone().sub(at));
+      rig.updateMatrixWorld(true);
+      rig.getWorldPosition(rigWas);
+    }
+    outside = Math.min(far, most) > CROSSING_HOLD.inside + 0.05;
+  };
+  let backLine = null;
+  const showBackLine = () => {
+    if (!outside || !cardMesh?.visible) {
+      if (backLine) backLine.visible = false;
+      return;
+    }
+    if (!backLine) {
+      const c = document.createElement("canvas");
+      c.width = 640;
+      c.height = 80;
+      const g = c.getContext("2d");
+      const look = o.look?.() ?? { accent: String(o.accent), ink: o.textColor ?? "#eef5fb", glass: "#0a1018", warn: "#ff7566" };
+      g.fillStyle = look.glass;
+      g.beginPath();
+      g.roundRect?.(0, 0, 640, 80, 22);
+      g.fill();
+      g.fillStyle = look.warn;
+      g.font = "bold 40px system-ui, sans-serif";
+      g.textAlign = "center";
+      g.textBaseline = "middle";
+      g.fillText("Step back into the chamber", 320, 42, 600);
+      const map = new THREE27.CanvasTexture(c);
+      map.colorSpace = THREE27.SRGBColorSpace;
+      backLine = new THREE27.Mesh(new THREE27.PlaneGeometry(0.56, 0.07), new THREE27.MeshBasicMaterial({ map, transparent: true, depthTest: false, depthWrite: false }));
+      backLine.name = "nswp-crossing-step-back";
+      backLine.renderOrder = CHAMBER_ORDER + 3;
+      o.scene.add(backLine);
+    }
+    const lift = cardMesh.scale.y / 2 + 0.07;
+    backLine.position.set(cardMesh.position.x, cardMesh.position.y + lift, cardMesh.position.z);
+    backLine.rotation.copy(cardMesh.rotation);
+    backLine.visible = true;
+  };
+  const followHead = (dt) => {
+    if (!cardMesh?.visible || !model.up) return;
+    o.camera.getWorldPosition(at);
+    o.camera.getWorldDirection(facing2);
+    if (Math.hypot(facing2.x, facing2.z) < 1e-3) return;
+    const want = Math.atan2(-facing2.x, -facing2.z);
+    let off = want - cardTurn;
+    off = Math.atan2(Math.sin(off), Math.cos(off));
+    if (aimed || drags.size) following = false;
+    else if (Math.abs(off) > CROSSING_HOLD.followPast) following = true;
+    if (following) {
+      const k2 = dt > 0 ? 1 - Math.exp(-CROSSING_HOLD.ease * dt) : 1;
+      cardTurn += off * k2;
+      if (Math.abs(off) < 0.02) following = false;
+    }
+    const ahead = new THREE27.Vector3(0, 0, -1).applyAxisAngle(new THREE27.Vector3(0, 1, 0), cardTurn);
+    const k = dt > 0 ? 1 - Math.exp(-CROSSING_HOLD.ease * dt) : 1;
+    const x = at.x + ahead.x * CROSSING_HOLD.away;
+    const z = at.z + ahead.z * CROSSING_HOLD.away;
+    cardMesh.position.x += (x - cardMesh.position.x) * (aimed || drags.size ? 0 : k);
+    cardMesh.position.z += (z - cardMesh.position.z) * (aimed || drags.size ? 0 : k);
+    cardMesh.rotation.set(0, cardTurn, 0);
   };
   const paintCard = () => {
     if (!cardMesh) return;
@@ -18022,8 +18172,8 @@ function createCrossing(o) {
       });
     },
     allows(x, z) {
-      if (!chamber || state !== "arriving" && state !== "shut" && state !== "leaving") return true;
-      return Math.hypot(x - chamber.group.position.x, z - chamber.group.position.z) <= R - 0.35;
+      if (!chamber || (state === "none" || state === "opening" && !model.up)) return true;
+      return Math.hypot(x - chamber.group.position.x, z - chamber.group.position.z) <= CROSSING_HOLD.inside;
     },
     update(tOrPart, dtIn) {
       if (typeof tOrPart !== "number") {
@@ -18035,6 +18185,9 @@ function createCrossing(o) {
       model.tick(now());
       stickScroll(dt);
       paintCard();
+      keepInside();
+      followHead(dt);
+      showBackLine();
       if (!chamber || state === "none") return;
       since += dt;
       chamber.tick(t);
@@ -18186,6 +18339,11 @@ function createCrossing(o) {
       cardMesh?.geometry.dispose();
       cardMesh?.removeFromParent();
       cardMesh = null;
+      backLine?.material.map?.dispose();
+      backLine?.material.dispose();
+      backLine?.geometry.dispose();
+      backLine?.removeFromParent();
+      backLine = null;
     }
   };
 }
@@ -19694,6 +19852,9 @@ export {
   HELD_SMALLEST,
   partOnView,
   clearParts,
+  HELD_OVER,
+  isDrawnOver,
+  drawnOver,
   overHatLimits,
   withinBudget,
   fitToSize,
