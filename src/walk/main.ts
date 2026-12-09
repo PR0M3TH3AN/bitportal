@@ -571,7 +571,11 @@ async function start(): Promise<void> {
   const departing = () => ({ ...movingFlag(), form: currentForm(), settings: currentSettings() });
   // Sound in the room: the kit's cues, a quiet music of the room's own, and the visitor's own songs. The volumes
   // are the visitor's, kept in this browser. A world's sounds stop at its own door: here they are BitPortal's.
-  const sounds = createSounds({ context: THREE.AudioContext.getContext() as unknown as AudioContext, seed: "BitPortal",
+  // Settles once the room is ready (state.ready, below): its sound files (cues, hum, music) are fetched only then, not
+  // beside what the room needs first, as in the kit's worlds (createSounds({ fetchAfter })).
+  let roomOpened = (): void => {};
+  const opened = new Promise<void>((resolve) => (roomOpened = resolve));
+  const sounds = createSounds({ context: THREE.AudioContext.getContext() as unknown as AudioContext, seed: "BitPortal", fetchAfter: opened,
     kit: "/sounds/kit/",
     // The room's own music: eight pieces, in turn, starting with the one the owner picked first. The two kinds
     // (made in code, a to d; made with a music model, e to h) take turns, so neither runs for long.
@@ -3090,6 +3094,7 @@ async function start(): Promise<void> {
     }, 200);
   }
   state.ready = true;
+  roomOpened();
   // What people thought of these places, behind the room: nothing waits for it.
   void refreshRatings();
 

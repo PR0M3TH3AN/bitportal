@@ -1152,7 +1152,9 @@ kept in this browser and goes with the visitor into the worlds they visit.
 The room has sound: steps, presses, doors, people coming and going, a low
 hum, and eight pieces of music that play in turn. All of it is recorded, was
 chosen by ear, and is served from this site
-([where each file came from](public/sounds/README.md)). The Sound part of the menu holds the
+([where each file came from](public/sounds/README.md)). None of those files
+is fetched until the room is ready, so they never compete with what the room
+needs first, as in the kit's worlds. The Sound part of the menu holds the
 visitor's own volumes (effects, music, voices, all off) and their own music:
 songs added from their device, kept in this browser, and heard by nobody
 else. Each world has its own sounds and its own copy of that menu; a
