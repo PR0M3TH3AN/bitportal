@@ -143,6 +143,13 @@ export declare const ITEM_ASK_AGAIN: {
         readonly most: 600;
     };
 };
+/**
+ * At most this many items are asked for in one REQ, each its own filter (NIP-01): a relay that limits a REQ's filters
+ * meets no more than it can take.
+ */
+export declare const ITEM_ASK_TOGETHER = 8;
+/** Items asked for within this long of the first wait for one another, to be asked together: about one frame. */
+export declare const ITEM_ASK_WAIT_MS = 16;
 /** At most how long a model waits for the device's keep, where files are kept, before it is fetched anyway. */
 export declare const KEPT_FILE_GRACE_MS = 1500;
 /** Count what a loaded model holds, and say whether it is within what may be drawn. */

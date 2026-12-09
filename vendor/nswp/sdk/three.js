@@ -3,8 +3,6 @@ import {
   CASUAL_COMFORT,
   CHAMBER_ORDER,
   DEFAULT_COMFORT,
-  DOOR_REACH,
-  DOOR_SPACING,
   FRAME_GUARD_SAYS,
   GATE_TIMES,
   HALL_DOORS_MOST,
@@ -96,6 +94,7 @@ import {
   fitToSize,
   followHall,
   freshAction,
+  hallMayShow,
   hallPicturesInfo,
   hereAs,
   identityAction,
@@ -142,15 +141,17 @@ import {
   worldSaves,
   worldSigner,
   youCard
-} from "./shared-75UZ6H23.js";
+} from "./shared-3KRA2QPZ.js";
 import {
   DOCENT_LIMITS,
+  DOOR_REACH,
+  DOOR_SPACING,
   HELD_CLOSED,
   HELD_ONE_HAND,
   PERSON_FACES,
   createDocent,
   howHeld
-} from "./shared-XIJXA3R2.js";
+} from "./shared-UR4OFRLK.js";
 import {
   addDoorControls,
   vouchedWords
@@ -169,8 +170,8 @@ import {
   addSoundControls,
   createSounds,
   saveFile
-} from "./shared-XSLH7SJP.js";
-import "./shared-Z33MCSXS.js";
+} from "./shared-YAHIQKIL.js";
+import "./shared-WZBCQYFU.js";
 import {
   CROUCH_DROP,
   CROUCH_EASE_S,
@@ -251,7 +252,7 @@ import {
   setShowsItems,
   showsBought,
   showsItems
-} from "./shared-MTEORRQS.js";
+} from "./shared-MW4ALZLJ.js";
 import {
   askOwn,
   askWell,
@@ -456,6 +457,7 @@ export {
   foundRelays,
   freshAction,
   fullscreenWaiting,
+  hallMayShow,
   hallPicturesInfo,
   heldKey,
   hereAs,

@@ -7,15 +7,15 @@ import {
   keptSize,
   setDrawnAtOwnSize,
   sizeSwitch
-} from "./shared-XSLH7SJP.js";
+} from "./shared-YAHIQKIL.js";
 import {
   mountMenu,
   portHere,
   sheetOf
-} from "./shared-QXVXBXEA.js";
+} from "./shared-L7L4L272.js";
 import {
   ICONS
-} from "./shared-Z33MCSXS.js";
+} from "./shared-WZBCQYFU.js";
 import {
   helpWords
 } from "./shared-EGXGKKYY.js";

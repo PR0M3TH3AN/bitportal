@@ -1,5 +1,13 @@
-/** Files fetched at once: enough to fill a phone's connection, few enough that the first of each section comes first. */
+import { type PartTaker } from "./music-windows.js";
+/** A part handed on as samples: its singer, the music so far from the work's second 0, its rate, and whether it is only its opening. */
+export type OnPartSamples = (singer: string, samples: Float32Array, rate: number, early?: boolean) => void;
+/**
+ * Files fetched at once, at least: enough to fill a phone's connection. The first round is one of every section at once
+ * (up to `SERVED_AT_ONCE_MOST`), so a whole chord never waits on another part's whole file.
+ */
 export declare const SERVED_AT_ONCE = 3;
+/** The most fetched at once, however many sections a work has. */
+export declare const SERVED_AT_ONCE_MOST = 6;
 export interface ServedResult {
     /** Whether the world serves made parts for this work (a parts.json that reads). */
     listed: boolean;
@@ -19,14 +27,27 @@ export interface ServedResult {
         singer: string;
         why: string;
     }[];
+    /** The singers whose opening was handed on before their whole file came (their parts pinned in pieces). */
+    begunEarly: Set<string>;
 }
 /**
- * Hands each served part of the work at `workBase` (its folder, ending "/") to `onPart` as it comes. Resolves once every
- * listed part came or failed; never rejects. `distance` says how far each singer is from the visitor now, by its id.
+ * Hands each served part of the work at `workBase` (its folder, ending "/") to `onPart` as it comes: a player (`Choir`:
+ * its `usePart`), which holds each as it came and decodes it a window at a time; or a function, given samples. A part
+ * pinned in pieces is handed on first as its opening (to a player, held as it came and growing as the rest is checked;
+ * to a function, `early` true: the music so far, checked, from the work's second 0, longer each time), then whole; a part that fails after its opening was handed on is in `failed`, and is made on the device
+ * like any other. Resolves once every listed part came or failed; never rejects. `distance` says how far each singer is from the visitor now, by its id.
+ * `kind`: only the singers' parts, or only the instruments'; left out, every part listed. `onOpenings` is called once,
+ * when each part of the first round has handed something on (its opening, or its whole file) or failed, so other
+ * fetches can wait behind a first chord: at once where there is nothing to fetch, and at the latest as this resolves.
+ * `signal`: once aborted, nothing more is fetched (a fetch on its way is aborted with it) and nothing more is handed
+ * on, and it resolves with what came before.
  */
-export declare function fetchServedParts(workBase: string, onPart: (singer: string, samples: Float32Array, rate: number) => void, o?: {
+export declare function fetchServedParts(workBase: string, onPart: PartTaker | OnPartSamples, o?: {
     distance?: (singer: string) => number;
     atOnce?: number;
     onEach?: (r: ServedResult) => void;
+    onOpenings?: () => void;
     fetch?: typeof fetch;
+    kind?: "singer" | "instrument";
+    signal?: AbortSignal;
 }): Promise<ServedResult>;

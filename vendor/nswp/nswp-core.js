@@ -9,7 +9,7 @@ var SCHEMAS = {
   arrival: "nswp/arrival/0.3"
 };
 var WELL_KNOWN_PATH = "/.well-known/nswp.json";
-var KIT_VERSION = "0.139.0";
+var KIT_VERSION = "0.140.0";
 function parseKitVersion(v) {
   const m = typeof v === "string" ? /^(\d{1,4})\.(\d{1,4})\.(\d{1,4})$/.exec(v) : null;
   return m ? [Number(m[1]), Number(m[2]), Number(m[3])] : null;
@@ -45,6 +45,7 @@ function cleanItemsRule(rule) {
   if (rule === void 0 || rule === null) return "allowed";
   return typeof rule === "string" && ITEM_RULES.includes(rule) ? rule : "none";
 }
+var WORLD_DISCOVERY = ["open", "doors"];
 var CATEGORIES = ["game", "experience", "social", "app", "site"];
 var CATEGORY_WORDS = { game: "A game", experience: "An experience", social: "A place to meet", app: "An app", site: "A site" };
 function categoryWords(category) {
@@ -2865,14 +2866,29 @@ function hasEventShape(v) {
   const e = v;
   return Number.isInteger(e.kind) && e.kind >= 0 && Number.isInteger(e.created_at) && typeof e.content === "string" && Array.isArray(e.tags) && e.tags.every((t) => Array.isArray(t) && t.every((x) => typeof x === "string")) && isHex64(e.pubkey) && isHex64(e.id) && typeof e.sig === "string" && HEX128.test(e.sig);
 }
+var VERIFIED_MOST = 4096;
+var verified = /* @__PURE__ */ new Set();
+var verifyCounts = { checked: 0, remembered: 0 };
 function verifyEvent(v) {
   if (!hasEventShape(v)) return false;
   if (getEventHash(v) !== v.id) return false;
+  const key = v.id + v.sig + v.pubkey;
+  if (verified.has(key)) {
+    verifyCounts.remembered++;
+    return true;
+  }
+  verifyCounts.checked++;
+  let ok;
   try {
-    return schnorr.verify(hexToBytes(v.sig), hexToBytes(v.id), hexToBytes(v.pubkey));
+    ok = schnorr.verify(hexToBytes(v.sig), hexToBytes(v.id), hexToBytes(v.pubkey));
   } catch {
     return false;
   }
+  if (ok) {
+    if (verified.size >= VERIFIED_MOST) verified.delete(verified.values().next().value);
+    verified.add(key);
+  }
+  return ok;
 }
 function getTags(e, name) {
   return e.tags.filter((t) => t[0] === name);
@@ -3331,15 +3347,15 @@ function encodeNpub(pubkey) {
   return bech32.encode("npub", bech32.toWords(hexToBytes(pubkey)), BECH32_LIMIT);
 }
 function decodeNpub(s) {
-  const text2 = s.trim();
+  const text3 = s.trim();
   const real = (hex) => {
     if (!isPublicKey(hex)) throw new NswpError("npub_invalid", "not a public key: no key has that value");
     return hex;
   };
-  if (/^[0-9a-f]{64}$/i.test(text2)) return real(text2.toLowerCase());
+  if (/^[0-9a-f]{64}$/i.test(text3)) return real(text3.toLowerCase());
   let decoded;
   try {
-    decoded = bech32.decode(text2, BECH32_LIMIT);
+    decoded = bech32.decode(text3, BECH32_LIMIT);
   } catch (cause) {
     throw new NswpError("npub_invalid", "not a public key: expected npub1\u2026 or 64 hex characters", { cause });
   }
@@ -4389,9 +4405,9 @@ var PLATFORM_TAG = "nswp:platform";
 var SHARE_LIMITS = { most: 4, whole: 1e4, least: 10, label: 32 };
 function cleanShareLabel(input) {
   if (typeof input !== "string") return "";
-  const text2 = input.trim();
-  if (!text2 || text2.length > SHARE_LIMITS.label || /[\u0000-\u001f\u007f-\u009f\u200b-\u200f\u2028-\u202f\u2060-\u206f\ufeff]/.test(text2)) return "";
-  return text2;
+  const text3 = input.trim();
+  if (!text3 || text3.length > SHARE_LIMITS.label || /[\u0000-\u001f\u007f-\u009f\u200b-\u200f\u2028-\u202f\u2060-\u206f\ufeff]/.test(text3)) return "";
+  return text3;
 }
 function readPlatforms(tags) {
   if (!Array.isArray(tags)) return [];
@@ -4607,8 +4623,8 @@ function buildLayoutEvent(l) {
   tags.push(["alt", `Home layout${l.title ? `: ${l.title}` : ""}`]);
   return { kind: HOME_LAYOUT_KIND, created_at: l.createdAt ?? Math.floor(Date.now() / 1e3), tags, content: "" };
 }
-function parsePosition(text2) {
-  const parts2 = (text2 ?? "").trim().split(/\s+/).map(Number);
+function parsePosition(text3) {
+  const parts2 = (text3 ?? "").trim().split(/\s+/).map(Number);
   if (parts2.length !== 3 || parts2.some((n) => !Number.isFinite(n) || Math.abs(n) > LAYOUT_LIMITS.reach)) return null;
   return parts2;
 }
@@ -4737,21 +4753,21 @@ var UNSEEN = [
   [65529, 65531]
 ];
 var unseen = (code) => UNSEEN.some(([from, to]) => code >= from && code <= to);
-function cleanLine(text2, chars) {
-  if (typeof text2 !== "string") return "";
+function cleanLine(text3, chars) {
+  if (typeof text3 !== "string") return "";
   let out = "";
-  for (const ch of text2.slice(0, chars * 8).normalize("NFC")) out += unseen(ch.codePointAt(0)) ? " " : ch;
+  for (const ch of text3.slice(0, chars * 8).normalize("NFC")) out += unseen(ch.codePointAt(0)) ? " " : ch;
   out = out.replace(/\s+/g, " ").trim();
   return [...out].slice(0, chars).join("").trim();
 }
-var cleanChat = (text2) => cleanLine(text2, CHAT_LIMITS.chars);
+var cleanChat = (text3) => cleanLine(text3, CHAT_LIMITS.chars);
 function chatId() {
   const bytes = new Uint8Array(4);
   globalThis.crypto.getRandomValues(bytes);
   return [...bytes].map((b) => b.toString(16).padStart(2, "0")).join("");
 }
-function buildSay(text2, id2 = chatId()) {
-  const cleaned = cleanChat(text2);
+function buildSay(text3, id2 = chatId()) {
+  const cleaned = cleanChat(text3);
   if (!cleaned || !/^[0-9a-f]{8}$/.test(id2)) return null;
   return `say:${id2}:${cleaned}`;
 }
@@ -4759,8 +4775,8 @@ function parseSay(data) {
   if (typeof data !== "string" || !data.startsWith("say:") || data[12] !== ":") return null;
   const id2 = data.slice(4, 12);
   if (!/^[0-9a-f]{8}$/.test(id2)) return null;
-  const text2 = cleanChat(data.slice(13));
-  return text2 ? { id: id2, text: text2 } : null;
+  const text3 = cleanChat(data.slice(13));
+  return text3 ? { id: id2, text: text3 } : null;
 }
 function createChatGate(limits = CHAT_LIMITS) {
   const ids = [];
@@ -4780,14 +4796,14 @@ function createChatGate(limits = CHAT_LIMITS) {
     }
   };
 }
-function bubbleSeconds(text2) {
-  return Math.min(12, 4 + [...text2].length * 0.06);
+function bubbleSeconds(text3) {
+  return Math.min(12, 4 + [...text3].length * 0.06);
 }
 var FACE_EMOJI_MS = 5e3;
 var FACE_EMOJI_MOST = 8;
-function emojiOnly(text2) {
-  if (typeof text2 !== "string") return null;
-  const line3 = text2.trim();
+function emojiOnly(text3) {
+  if (typeof text3 !== "string") return null;
+  const line3 = text3.trim();
   if (!line3 || line3.length > 200) return null;
   const Seg = Intl.Segmenter;
   const parts2 = Seg ? [...new Seg(void 0, { granularity: "grapheme" }).segment(line3)].map((s) => s.segment) : [...line3];
@@ -5148,6 +5164,7 @@ function buildWorldEvent(w) {
   for (const p of w.coCreators ?? []) tags.push(["p", p, "", "co-creator"]);
   for (const listing of [w.access ?? []].flat()) tags.push(["a", listing, "", "access"]);
   if (w.byInvitation) tags.push(["by-invitation"]);
+  if (w.discovery) tags.push(["discovery", w.discovery]);
   tags.push(["alt", `Spatial world listing: ${w.title}`]);
   return { kind: WORLD_KIND, created_at: w.createdAt ?? nowSeconds(), tags, content: w.description ?? "" };
 }
@@ -5347,6 +5364,16 @@ function parseWorldEvent(input, opts = {}) {
   const invitation = getTags({ tags }, "by-invitation");
   if (invitation.length > 1) c.warn("duplicate_tag", "tags.by-invitation", "by-invitation appears more than once.");
   if (invitation.some((t) => t.length > 1)) c.warn("ignored_value", "tags.by-invitation", "by-invitation takes no value; what follows it is ignored.");
+  let doorsOnly = false;
+  for (const t of getTags({ tags }, "discovery")) {
+    const v = t[1];
+    if (v === void 0 || v === "") c.warn("empty_tag", "tags.discovery", "discovery has no value; treated as not stated (found everywhere).");
+    else if (v === "doors") doorsOnly = true;
+    else if (!WORLD_DISCOVERY.includes(v)) {
+      doorsOnly = true;
+      c.warn("unknown_discovery", "tags.discovery", `Unknown discovery "${v}"; treated as doors (found only through doors).`);
+    }
+  }
   const world = {
     d: d ?? "",
     title: title ?? "",
@@ -5380,6 +5407,7 @@ function parseWorldEvent(input, opts = {}) {
   if (manifest) world.manifest = manifest;
   if (access.length) world.access = access;
   if (invitation.length) world.byInvitation = true;
+  if (doorsOnly) world.discovery = "doors";
   return c.result(world);
 }
 function checkPreviewBytes(preview, bytes) {
@@ -5470,6 +5498,26 @@ function worldOffers(world) {
 }
 function line(id2, on) {
   return [on, WORDS[id2][on ? 0 : 1]];
+}
+
+// packages/core/src/discovery.ts
+var LED_THROUGH = ["door", "saved", "history", "address"];
+var GATHERED_THROUGH = ["search", "feed", "ranked", "starter", "shop"];
+function discoveryOf(world) {
+  if (!world || typeof world !== "object") return "open";
+  if ("tags" in world && Array.isArray(world.tags)) {
+    return getTags({ tags: world.tags }, "discovery").some((t) => typeof t[1] === "string" && t[1] !== "" && t[1] !== "open") ? "doors" : "open";
+  }
+  return world.discovery === "doors" ? "doors" : "open";
+}
+var keyOf = (world) => typeof world.pubkey === "string" && world.pubkey ? world.pubkey : null;
+function findable(world, through) {
+  if (discoveryOf(world) === "open") return true;
+  if (typeof through === "object") return keyOf(world) !== null && through.list === keyOf(world);
+  return LED_THROUGH.includes(through);
+}
+function gathered(things, through, worldOf = (t) => t) {
+  return things.filter((t) => findable(worldOf(t), through));
 }
 
 // packages/core/src/owner-lists.ts
@@ -5840,11 +5888,11 @@ async function fetchManifest(urlOrOrigin, fetchImpl = fetch, timeoutMs = 8e3) {
       issue("manifest_redirected", "The manifest URL redirected; redirects are not followed.");
       return { url, issues, warnings: [], corsHeader };
     }
-    const text2 = await res.text();
-    const byteLength = new TextEncoder().encode(text2).length;
+    const text3 = await res.text();
+    const byteLength = new TextEncoder().encode(text3).length;
     let json;
     try {
-      json = JSON.parse(text2);
+      json = JSON.parse(text3);
     } catch {
       issue("manifest_not_json", "The manifest is not valid JSON.");
       return { url, issues, warnings: [], corsHeader };
@@ -5886,10 +5934,10 @@ function buildSize(size) {
   const s = size ? cleanPlayerSize(size) : null;
   return s ? `size:${s.eye.toFixed(2)},${s.reach.toFixed(2)},${s.sitting ? 1 : 0}` : "size:";
 }
-function parseSize(text2) {
-  if (typeof text2 !== "string" || !text2.startsWith("size:") || text2.length > 40) return null;
-  if (text2 === "size:") return "";
-  const m = /^size:(\d\.\d\d),(\d\.\d\d),([01])$/.exec(text2);
+function parseSize(text3) {
+  if (typeof text3 !== "string" || !text3.startsWith("size:") || text3.length > 40) return null;
+  if (text3 === "size:") return "";
+  const m = /^size:(\d\.\d\d),(\d\.\d\d),([01])$/.exec(text3);
   return m ? cleanPlayerSize({ eye: Number(m[1]), reach: Number(m[2]), sitting: m[3] === "1" }) : null;
 }
 
@@ -5977,22 +6025,22 @@ function cleanSettings(input) {
   return out;
 }
 var hasSettings = (s) => !!s && Object.keys(s).length > 0;
-var toBase64Url = (text2) => {
-  const bytes = new TextEncoder().encode(text2);
+var toBase64Url = (text3) => {
+  const bytes = new TextEncoder().encode(text3);
   let bin = "";
   for (const b of bytes) bin += String.fromCharCode(b);
   return btoa(bin).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
 };
-var fromBase64Url = (text2) => {
-  const bin = atob(text2.replace(/-/g, "+").replace(/_/g, "/"));
+var fromBase64Url = (text3) => {
+  const bin = atob(text3.replace(/-/g, "+").replace(/_/g, "/"));
   return new TextDecoder().decode(Uint8Array.from(bin, (c) => c.charCodeAt(0)));
 };
 function encodeSettings(settings) {
   const { size: _body, ...kept } = cleanSettings(settings);
   const clean3 = kept;
   if (!hasSettings(clean3)) return "";
-  const text2 = toBase64Url(JSON.stringify(clean3));
-  if (text2.length <= SETTINGS_LINK_LIMIT) return text2;
+  const text3 = toBase64Url(JSON.stringify(clean3));
+  if (text3.length <= SETTINGS_LINK_LIMIT) return text3;
   if (clean3.pinnedItems) {
     const { pinnedItems: _things, ...rest } = clean3;
     return encodeSettings(rest);
@@ -6011,10 +6059,10 @@ function encodeSettings(settings) {
   }
   return "";
 }
-function decodeSettings(text2) {
-  if (typeof text2 !== "string" || !text2 || text2.length > SETTINGS_LINK_LIMIT || !/^[A-Za-z0-9_-]+$/.test(text2)) return {};
+function decodeSettings(text3) {
+  if (typeof text3 !== "string" || !text3 || text3.length > SETTINGS_LINK_LIMIT || !/^[A-Za-z0-9_-]+$/.test(text3)) return {};
   try {
-    const { size: _body, ...said2 } = cleanSettings(JSON.parse(fromBase64Url(text2)));
+    const { size: _body, ...said2 } = cleanSettings(JSON.parse(fromBase64Url(text3)));
     return said2;
   } catch {
     return {};
@@ -6131,15 +6179,15 @@ function encodeLook(look, seed) {
   return JSON.stringify(out);
 }
 var LOOK_LIMITS = { chars: 600, seedChars: 64 };
-function decodeLook(text2) {
+function decodeLook(text3) {
   const c = new Collector();
-  if (text2.length > LOOK_LIMITS.chars) {
+  if (text3.length > LOOK_LIMITS.chars) {
     c.error("look_too_large", "", "A look is at most 600 characters.");
     return c.result({ look: generatedLook(""), seed: "" });
   }
   let json;
   try {
-    json = JSON.parse(text2);
+    json = JSON.parse(text3);
   } catch {
     c.error("invalid_json", "", "A look must be a JSON object.");
     return c.result({ look: generatedLook(""), seed: "" });
@@ -6477,8 +6525,8 @@ var blockedFlag = (opts) => {
 };
 var blockedFrom = (value) => cleanKeys((value ?? "").split(","), LIMITS.maxBlockedOnLink);
 var settingsFlag = (opts) => {
-  const text2 = encodeSettings(opts.settings);
-  return text2 ? [`set=${text2}`] : [];
+  const text3 = encodeSettings(opts.settings);
+  return text3 ? [`set=${text3}`] : [];
 };
 function stateFlags(opts) {
   return [...opts.immersive ? ["xr=1"] : [], ...opts.moving === "intense" ? ["moving=intense"] : [], ...opts.joined ? ["joined=1"] : [], ...opts.joined && opts.mic ? ["mic=1"] : []];
@@ -6688,66 +6736,132 @@ function pickRelays(o) {
   return { relays: [...own, ...added], own: own.length, added };
 }
 var RELAY_ANSWER_MS = 1500;
+var RELAY_KEEP_MS = 3e4;
+var RELAY_SUBS_PER_SOCKET = 8;
+var conns = /* @__PURE__ */ new Map();
+var keepMs = () => typeof document !== "undefined" ? RELAY_KEEP_MS : 0;
+var relayCounts = { opened: 0, shared: 0 };
+function endConn(c, status) {
+  if (c.ended) return;
+  c.ended = true;
+  clearTimeout(c.idle);
+  const list = conns.get(c.url)?.filter((x) => x !== c) ?? [];
+  if (list.length) conns.set(c.url, list);
+  else conns.delete(c.url);
+  c.ws.onopen = c.ws.onerror = c.ws.onclose = c.ws.onmessage = null;
+  try {
+    c.ws.close();
+  } catch {
+  }
+  const users = [...c.users];
+  c.users.clear();
+  for (const u of users) u.ended(status);
+}
+function joinRelay(url, user) {
+  let c = conns.get(url)?.find((x) => !x.ended && !x.stale && x.users.size < RELAY_SUBS_PER_SOCKET);
+  if (c) relayCounts.shared++;
+  else {
+    let ws;
+    try {
+      ws = new WebSocket(url);
+    } catch (e) {
+      return `error: ${e instanceof Error ? e.message : String(e)}`;
+    }
+    relayCounts.opened++;
+    const made = { url, ws, open: false, ended: false, users: /* @__PURE__ */ new Set(), idle: void 0, heard: 0, stale: false };
+    c = made;
+    conns.set(url, [...conns.get(url) ?? [], made]);
+    ws.onopen = () => {
+      made.open = true;
+      for (const u of [...made.users]) u.opened();
+    };
+    ws.onerror = () => endConn(made, "error: connection failed");
+    ws.onclose = () => endConn(made, "closed");
+    ws.onmessage = (msg) => {
+      made.heard++;
+      let data;
+      try {
+        data = JSON.parse(String(msg.data));
+      } catch {
+        return;
+      }
+      if (!Array.isArray(data)) return;
+      for (const u of [...made.users]) u.heard(data);
+    };
+  }
+  clearTimeout(c.idle);
+  c.idle = void 0;
+  c.users.add(user);
+  return c;
+}
+function leaveRelay(c, user) {
+  if (!c.users.delete(user) || c.users.size || c.ended) return;
+  const keep = keepMs();
+  if (!keep || c.stale) endConn(c, "closed");
+  else c.idle = setTimeout(() => endConn(c, "closed"), keep);
+}
 async function queryRelays(relays, filter, timeoutMs = 4e3, o = {}) {
+  const filters = Array.isArray(filter) ? filter : [filter];
+  if (!filters.length) return { events: [], relays: {} };
   const byId = /* @__PURE__ */ new Map();
   const status = {};
   await Promise.all(
     [...new Set(relays)].map(
       (url) => new Promise((resolve) => {
-        let ws;
         const subId = `nswp-${Math.random().toString(36).slice(2, 10)}`;
+        let conn = null;
+        let asked = false;
+        const joinedAt = Date.now();
+        let heardBefore = 0;
         const done = (s) => {
           if (status[url]) return;
           status[url] = s;
           clearTimeout(timer);
-          try {
-            if (ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify(["CLOSE", subId]));
-            ws.close();
-          } catch {
+          const c = conn;
+          if (c && !c.ended) {
+            try {
+              if (asked && c.open) c.ws.send(JSON.stringify(["CLOSE", subId]));
+            } catch {
+            }
+            if (s === "timeout" && c.heard === heardBefore) c.stale = true;
+            leaveRelay(c, user);
           }
-          if (ws) ws.onopen = ws.onerror = ws.onclose = ws.onmessage = null;
           resolve();
         };
         let timer = setTimeout(() => done("timeout"), timeoutMs);
-        const started = Date.now();
-        try {
-          ws = new WebSocket(url);
-        } catch (e) {
-          done(`error: ${e instanceof Error ? e.message : String(e)}`);
-          return;
-        }
-        ws.onopen = () => {
-          if (status[url]) return;
-          ws.send(JSON.stringify(["REQ", subId, filter]));
-          const left = timeoutMs - (Date.now() - started);
-          const fair = Math.min(timeoutMs, RELAY_ANSWER_MS);
-          if (left < fair) {
-            clearTimeout(timer);
-            timer = setTimeout(() => done("timeout"), fair);
-          }
-        };
-        ws.onerror = () => done("error: connection failed");
-        ws.onclose = () => done("closed");
-        ws.onmessage = (msg) => {
-          let data;
-          try {
-            data = JSON.parse(String(msg.data));
-          } catch {
-            return;
-          }
-          if (!Array.isArray(data) || data[1] !== subId) return;
-          if (data[0] === "EVENT" && verifyEvent(data[2])) {
-            const fresh = !byId.has(data[2].id);
-            byId.set(data[2].id, data[2]);
-            if (fresh && o.onEvent) {
-              try {
-                o.onEvent(data[2]);
-              } catch {
-              }
+        const user = {
+          opened() {
+            if (status[url] || asked || !conn) return;
+            asked = true;
+            conn.ws.send(JSON.stringify(["REQ", subId, ...filters]));
+            const left = timeoutMs - (Date.now() - joinedAt);
+            const fair = Math.min(timeoutMs, RELAY_ANSWER_MS);
+            if (left < fair) {
+              clearTimeout(timer);
+              timer = setTimeout(() => done("timeout"), fair);
             }
-          } else if (data[0] === "EOSE") done("eose");
-          else if (data[0] === "CLOSED") done(`closed: ${String(data[2] ?? "")}`);
+          },
+          heard(data) {
+            if (data[1] !== subId) return;
+            if (data[0] === "EVENT" && verifyEvent(data[2])) {
+              const fresh = !byId.has(data[2].id);
+              byId.set(data[2].id, data[2]);
+              if (fresh && o.onEvent) {
+                try {
+                  o.onEvent(data[2]);
+                } catch {
+                }
+              }
+            } else if (data[0] === "EOSE") done("eose");
+            else if (data[0] === "CLOSED") done(`closed: ${String(data[2] ?? "")}`);
+          },
+          ended: (s) => done(s)
         };
+        const joined = joinRelay(url, user);
+        if (typeof joined === "string") return done(joined);
+        conn = joined;
+        heardBefore = joined.heard;
+        if (joined.open) user.opened();
       })
     )
   );
@@ -6768,33 +6882,32 @@ async function publishEvent(relays, event, timeoutMs = 6e3) {
   await Promise.all(
     [...new Set(relays)].map(
       (url) => new Promise((resolve) => {
-        let ws;
+        let conn = null;
+        let sent = false;
         const done = (s) => {
           if (status[url]) return;
           status[url] = s;
           clearTimeout(timer);
-          try {
-            ws.close();
-          } catch {
-          }
+          if (conn && !conn.ended) leaveRelay(conn, user);
           resolve();
         };
         const timer = setTimeout(() => done("timeout"), timeoutMs);
-        try {
-          ws = new WebSocket(url);
-        } catch (e) {
-          done(`error: ${e instanceof Error ? e.message : String(e)}`);
-          return;
-        }
-        ws.onopen = () => ws.send(JSON.stringify(["EVENT", event]));
-        ws.onerror = () => done("error: connection failed");
-        ws.onmessage = (msg) => {
-          try {
-            const data = JSON.parse(String(msg.data));
-            if (Array.isArray(data) && data[0] === "OK" && data[1] === event.id) done(data[2] ? "ok" : `rejected: ${String(data[3] ?? "")}`);
-          } catch {
-          }
+        const user = {
+          opened() {
+            if (status[url] || sent || !conn) return;
+            sent = true;
+            conn.ws.send(JSON.stringify(["EVENT", event]));
+          },
+          heard(data) {
+            if (data[0] === "OK" && data[1] === event.id) done(data[2] ? "ok" : `rejected: ${String(data[3] ?? "")}`);
+          },
+          // As before: a connection that fails says so; one closed with no OK is waited out to the bound.
+          ended: (s) => void (s.startsWith("error") && done(s))
         };
+        const joined = joinRelay(url, user);
+        if (typeof joined === "string") return done(joined);
+        conn = joined;
+        if (joined.open) user.opened();
       })
     )
   );
@@ -7361,26 +7474,33 @@ function buildSignal(topic, sessionKey, to, message, createdAt = nowSeconds()) {
   const content = nip44Encrypt(JSON.stringify(message), getConversationKey(sessionKey, to));
   return finalizeEvent({ kind: ROOM_SIGNAL_KIND, created_at: createdAt, tags: [["x", topic], ["p", to]], content }, sessionKey);
 }
+var selfMemo = null;
+var selfOf = (sessionKey) => {
+  const digest = bytesToHex(sha256(sessionKey));
+  if (selfMemo?.digest !== digest) selfMemo = { digest, self: getPublicKey(sessionKey) };
+  return selfMemo.self;
+};
 function openSignal(event, sessionKey, topic, now = nowSeconds()) {
-  if (!verifyEvent(event) || event.kind !== ROOM_SIGNAL_KIND) return null;
+  if (!hasEventShape(event) || event.kind !== ROOM_SIGNAL_KIND) return null;
   if (getTagValue(event, "x") !== topic) return null;
   if (Math.abs(now - event.created_at) > ROOM_LIMITS.signalMaxAgeSec) return null;
-  const self = getPublicKey(sessionKey);
+  const self = selfOf(sessionKey);
   if (event.pubkey === self) return null;
   const to = getTagValue(event, "p");
-  let text2;
-  if (to === void 0) text2 = event.content;
+  if (to !== void 0 && (to !== self || !isHex64(to))) return null;
+  if (!verifyEvent(event)) return null;
+  let text3;
+  if (to === void 0) text3 = event.content;
   else {
-    if (to !== self || !isHex64(to)) return null;
     try {
-      text2 = nip44Decrypt(event.content, getConversationKey(sessionKey, event.pubkey));
+      text3 = nip44Decrypt(event.content, getConversationKey(sessionKey, event.pubkey));
     } catch {
       return null;
     }
   }
   let message;
   try {
-    message = JSON.parse(text2);
+    message = JSON.parse(text3);
   } catch {
     return null;
   }
@@ -7910,10 +8030,10 @@ var UNSEEN2 = [
   [65279, 65279],
   [65529, 65531]
 ];
-function cleanMessage(text2) {
-  if (typeof text2 !== "string") return "";
+function cleanMessage(text3) {
+  if (typeof text3 !== "string") return "";
   let out = "";
-  for (const ch of text2.slice(0, MESSAGE_LIMITS.chars * 8).normalize("NFC")) {
+  for (const ch of text3.slice(0, MESSAGE_LIMITS.chars * 8).normalize("NFC")) {
     const code = ch.codePointAt(0);
     out += UNSEEN2.some(([from, to]) => code >= from && code <= to) ? " " : ch;
   }
@@ -7921,9 +8041,9 @@ function cleanMessage(text2) {
   return [...out].slice(0, MESSAGE_LIMITS.chars).join("").trim();
 }
 function buildMessage(o) {
-  const text2 = cleanMessage(o.text);
-  if (!isHex64(o.from) || !isHex64(o.to) || o.from === o.to || !text2) return null;
-  const written = { kind: MESSAGE_KIND, pubkey: o.from, created_at: Math.floor(o.now), tags: [["p", o.to, ...o.relay ? [o.relay] : []]], content: text2 };
+  const text3 = cleanMessage(o.text);
+  if (!isHex64(o.from) || !isHex64(o.to) || o.from === o.to || !text3) return null;
+  const written = { kind: MESSAGE_KIND, pubkey: o.from, created_at: Math.floor(o.now), tags: [["p", o.to, ...o.relay ? [o.relay] : []]], content: text3 };
   return { ...written, id: getEventHash(written) };
 }
 function sealTemplate(sealed, now) {
@@ -7964,10 +8084,10 @@ function readMessage(opened, seal, reader) {
   if (typeof m.content !== "string" || typeof m.created_at !== "number" || !Number.isInteger(m.created_at) || !Array.isArray(m.tags)) return null;
   if (!m.tags.every((t) => Array.isArray(t) && t.every((item) => typeof item === "string"))) return null;
   const to = [...new Set(m.tags.filter((t) => t[0] === "p" && isHex64(t[1])).map((t) => t[1]))];
-  const text2 = cleanMessage(m.content);
-  if (to.length === 0 || !text2 || m.pubkey !== reader && !to.includes(reader)) return null;
+  const text3 = cleanMessage(m.content);
+  if (to.length === 0 || !text3 || m.pubkey !== reader && !to.includes(reader)) return null;
   const id2 = getEventHash({ kind: MESSAGE_KIND, pubkey: m.pubkey, created_at: m.created_at, tags: m.tags, content: m.content });
-  return { id: id2, from: m.pubkey, to, text: text2, at: m.created_at };
+  return { id: id2, from: m.pubkey, to, text: text3, at: m.created_at };
 }
 function writtenWith(message, reader) {
   const others = [.../* @__PURE__ */ new Set([message.from, ...message.to])].filter((k) => k !== reader);
@@ -8022,8 +8142,8 @@ function cleanRead(input) {
   const m = input;
   if (!m || typeof m !== "object" || !isHex64(m.id) || !isHex64(m.from) || !Array.isArray(m.to) || typeof m.at !== "number" || !Number.isFinite(m.at)) return null;
   const to = [...new Set(m.to.filter((k) => isHex64(k)))];
-  const text2 = cleanMessage(m.text);
-  return to.length && text2 ? { id: m.id, from: m.from, to, text: text2, at: m.at } : null;
+  const text3 = cleanMessage(m.text);
+  return to.length && text3 ? { id: m.id, from: m.from, to, text: text3, at: m.at } : null;
 }
 function buildMessageRelays(relays, now) {
   const clean3 = [...new Set(relays.map(cleanRelayUrl).filter(Boolean))].slice(0, MESSAGE_LIMITS.relays);
@@ -8310,10 +8430,10 @@ var PROOF_NAME = "bitunlock:proof:v1";
 var PROOF_LIMITS = { chars: 180 };
 var END = /^[1-9][0-9]{0,15}$/;
 var SIG = /^[0-9a-f]{128}$/;
-function readEnd(text2) {
-  if (text2 === "never") return "never";
-  if (!END.test(text2)) return null;
-  const n = Number(text2);
+function readEnd(text3) {
+  if (text3 === "never") return "never";
+  if (!END.test(text3)) return null;
+  const n = Number(text3);
   return Number.isSafeInteger(n) ? n : null;
 }
 function proofMessage(thing, holder, ends, mark) {
@@ -8820,9 +8940,9 @@ function readRow(raw, mayType, mayFile, o) {
     row.accept = accept;
   }
   if (kind === "copy") {
-    const text2 = whole(raw.copy, MENU_LIMITS.copy);
-    if (!text2) return null;
-    row.copy = text2;
+    const text3 = whole(raw.copy, MENU_LIMITS.copy);
+    if (!text3) return null;
+    row.copy = text3;
   }
   const short = line2(raw.short, MENU_LIMITS.label);
   if (short) row.short = short;
@@ -8849,8 +8969,8 @@ function readCard(raw, o) {
   if (sub) card.sub = sub;
   const copy = whole(raw.copy, MENU_LIMITS.copy);
   if (copy) card.copy = copy;
-  const text2 = line2(raw.text, MENU_LIMITS.note);
-  if (text2) card.text = text2;
+  const text3 = line2(raw.text, MENU_LIMITS.note);
+  if (text3) card.text = text3;
   if (typeof raw.color === "string" && COLOR.test(raw.color)) card.color = raw.color;
   if (Array.isArray(raw.now)) {
     const now = raw.now.slice(0, 8).flatMap((n) => line2(n, MENU_LIMITS.label) ?? []);
@@ -8883,7 +9003,7 @@ function readState(raw) {
   };
 }
 var MENU_HAND_REFUSED = { icons: ["home", "menu"], words: ["home"] };
-var handPassesFor = (row) => !!row.icon && MENU_HAND_REFUSED.icons.includes(row.icon) || [row.label, row.short ?? ""].some((text2) => MENU_HAND_REFUSED.words.some((word) => new RegExp(`(^|[^\\p{L}\\p{N}])${word}($|[^\\p{L}\\p{N}])`, "iu").test(text2)));
+var handPassesFor = (row) => !!row.icon && MENU_HAND_REFUSED.icons.includes(row.icon) || [row.label, row.short ?? ""].some((text3) => MENU_HAND_REFUSED.words.some((word) => new RegExp(`(^|[^\\p{L}\\p{N}])${word}($|[^\\p{L}\\p{N}])`, "iu").test(text3)));
 function tabOf(name, o) {
   if (MENU_WORLD_TABS.includes(name)) return "world";
   if (MENU_VISITOR_TABS.includes(name)) return o.own || o.also?.includes(name) ? "visitor" : null;
@@ -8968,10 +9088,10 @@ function cleanMenuWorld(input, opts = {}) {
   return menuBytes(world) > MENU_LIMITS.bytes ? null : world;
 }
 function menuBytes(world) {
-  const text2 = JSON.stringify(world, (key, value) => key === "picture" ? void 0 : value);
+  const text3 = JSON.stringify(world, (key, value) => key === "picture" ? void 0 : value);
   let n = 0;
-  for (let i = 0; i < text2.length; i++) {
-    const c = text2.charCodeAt(i);
+  for (let i = 0; i < text3.length; i++) {
+    const c = text3.charCodeAt(i);
     n += c < 128 ? 1 : c < 2048 ? 2 : c >= 55296 && c <= 56319 ? (i++, 4) : 3;
   }
   return n;
@@ -8997,9 +9117,9 @@ function cleanCovers(input) {
   return { top, bottom, left, right, ...sheet.width > 0 && sheet.height > 0 ? { sheet: { x: sheet.x, y: sheet.y, width: sheet.width, height: sheet.height } } : {} };
 }
 var MIC_ANSWERS = ["yours", "again", "no"];
-var naddrOfLook = (text2) => {
+var naddrOfLook = (text3) => {
   try {
-    return decodeNaddr(text2).kind === AVATAR_KIND;
+    return decodeNaddr(text3).kind === AVATAR_KIND;
   } catch {
     return false;
   }
@@ -9057,8 +9177,8 @@ function readMenuWordUp(data, opts = {}) {
   }
   if (data.key !== void 0) return MENU_KEYS.includes(data.key) ? { what: "key", key: data.key } : null;
   if (data.say !== void 0) {
-    const text2 = line2(data.say, MENU_LIMITS.say);
-    return text2 ? { what: "say", say: text2 } : null;
+    const text3 = line2(data.say, MENU_LIMITS.say);
+    return text3 ? { what: "say", say: text3 } : null;
   }
   if (data.settings !== void 0) return isObject(data.settings) ? { what: "settings", settings: reportedSettings(data.settings) } : null;
   if (data.picture !== void 0) {
@@ -9152,9 +9272,9 @@ function cleanFile(url, sha2562) {
     return null;
   }
 }
-var numbers = (text2, n) => {
-  if (typeof text2 !== "string") return null;
-  const parts2 = text2.trim().split(/\s+/).map(Number);
+var numbers = (text3, n) => {
+  if (typeof text3 !== "string") return null;
+  const parts2 = text3.trim().split(/\s+/).map(Number);
   return parts2.length === n && parts2.every((x) => Number.isFinite(x) && Math.abs(x) <= 100) ? parts2 : null;
 };
 var within = (n) => n > 0 && n <= ITEM_LIMITS.metres;
@@ -9290,8 +9410,8 @@ function itemProblems(input) {
   const warn = (path, code, message) => void warnings.push({ code, path, message: `${path} ${message}` });
   if (!isObject2(input)) return bad("item", "not-an-item", "must be an object: { d, title, model, size, \u2026 }"), { errors, warnings };
   const o = input;
-  const cut = (path, text2, chars) => {
-    if (typeof text2 === "string" && cleanLine(text2, chars) !== text2.replace(/\s+/g, " ").trim()) warn(path, "cut", `is cut to ${chars} characters, one line, nothing unseen`);
+  const cut = (path, text3, chars) => {
+    if (typeof text3 === "string" && cleanLine(text3, chars) !== text3.replace(/\s+/g, " ").trim()) warn(path, "cut", `is cut to ${chars} characters, one line, nothing unseen`);
   };
   const list = (path, v, most) => {
     if (v === void 0) return [];
@@ -9315,8 +9435,8 @@ function itemProblems(input) {
     const why = fileProblem(o.thumb);
     if (why) bad("thumb", "file", why);
   }
-  const sized = isSize(o.size);
-  if (!sized) bad("size", "size", `is its box: ${SIDES}`);
+  const sized2 = isSize(o.size);
+  if (!sized2) bad("size", "size", `is its box: ${SIDES}`);
   list("colliders", o.colliders, ITEM_LIMITS.colliders).forEach((c, i) => {
     const at = `colliders[${i}]`;
     const ok = isObject2(c) && isPoint(c.centre) && (c.shape === "box" ? isSize(c.size) : c.shape === "sphere" ? typeof c.radius === "number" && within(c.radius) : c.shape === "capsule" && typeof c.radius === "number" && within(c.radius) && typeof c.height === "number" && within(c.height));
@@ -9393,7 +9513,7 @@ function itemProblems(input) {
   });
   if (o.grips !== void 0 || o.carry !== void 0 || o.muzzle !== void 0) {
     const colliders = Array.isArray(o.colliders) ? o.colliders : [];
-    const box = sized && !errors.some((e) => e.path.startsWith("colliders")) ? itemBox({ size: o.size, colliders: colliders.slice(0, ITEM_LIMITS.colliders) }) : null;
+    const box = sized2 && !errors.some((e) => e.path.startsWith("colliders")) ? itemBox({ size: o.size, colliders: colliders.slice(0, ITEM_LIMITS.colliders) }) : null;
     if (o.grips !== void 0) {
       if (!Array.isArray(o.grips) || o.grips.length < 1 || o.grips.length > ITEM_LIMITS.grips) bad("grips", "grips", `is one grip, or two`);
       else
@@ -9901,9 +10021,9 @@ function cleanShot(o) {
   const stick = Number.isFinite(o.stick) ? Math.min(PLAY_LIMITS.stick, Math.max(0, o.stick)) : 0;
   return { id: o.id, name: o.name, from: [...o.from], velocity: o.velocity.map((v) => v * k), stick };
 }
-function parseShot(text2) {
-  if (typeof text2 !== "string" || !text2.startsWith("shot:") || text2.length > 200) return null;
-  const parts2 = text2.slice(5).split(",");
+function parseShot(text3) {
+  if (typeof text3 !== "string" || !text3.startsWith("shot:") || text3.length > 200) return null;
+  const parts2 = text3.slice(5).split(",");
   if (parts2.length !== 9) return null;
   const n = parts2.slice(2).map(Number);
   return cleanShot({ id: Number(parts2[0]), name: parts2[1], from: [n[0], n[1], n[2]], velocity: [n[3], n[4], n[5]], stick: n[6] });
@@ -9915,9 +10035,9 @@ function buildHit(o) {
   if (!o || !isHex64(o.by) || !Number.isInteger(o.id) || o.id < 0 || !Array.isArray(o.at) || o.at.length !== 3 || !finite2(o.at, 4)) return null;
   return `hit:${o.by},${o.id},${o.at.map(num3).join(",")}`;
 }
-function parseHit(text2) {
-  if (typeof text2 !== "string" || !text2.startsWith("hit:") || text2.length > 160) return null;
-  const parts2 = text2.slice(4).split(",");
+function parseHit(text3) {
+  if (typeof text3 !== "string" || !text3.startsWith("hit:") || text3.length > 160) return null;
+  const parts2 = text3.slice(4).split(",");
   if (parts2.length !== 5) return null;
   const at = parts2.slice(2).map(Number);
   const hit = { by: parts2[0], id: Number(parts2[1]), at };
@@ -9931,10 +10051,10 @@ function buildDid(o) {
   if (o.kind === "sound" ? !NAME4.test(o.name) : !CLIP2.test(o.name)) return null;
   return `did:${o.kind},${o.name}`;
 }
-function parseDid(text2) {
-  if (typeof text2 !== "string" || !text2.startsWith("did:") || text2.length > 90) return null;
-  const at = text2.indexOf(",");
-  const did = { kind: text2.slice(4, at), name: text2.slice(at + 1) };
+function parseDid(text3) {
+  if (typeof text3 !== "string" || !text3.startsWith("did:") || text3.length > 90) return null;
+  const at = text3.indexOf(",");
+  const did = { kind: text3.slice(4, at), name: text3.slice(at + 1) };
   return at > 0 && buildDid(did) ? did : null;
 }
 var TINT_PALETTE = [
@@ -9962,10 +10082,10 @@ function buildTints(chosen) {
   const parts2 = Object.entries(chosen ?? {}).filter(([slot, color]) => NAME4.test(slot) && /^#[0-9a-f]{6}$/.test(color)).slice(0, 4).map(([slot, color]) => `${slot}=${color.slice(1)}`);
   return `tint:${parts2.join(",")}`;
 }
-function parseTints(text2) {
-  if (typeof text2 !== "string" || !text2.startsWith("tint:") || text2.length > 120) return null;
+function parseTints(text3) {
+  if (typeof text3 !== "string" || !text3.startsWith("tint:") || text3.length > 120) return null;
   const out = {};
-  for (const part of text2.slice(5).split(",").filter(Boolean).slice(0, 4)) {
+  for (const part of text3.slice(5).split(",").filter(Boolean).slice(0, 4)) {
     const [slot, color] = part.split("=");
     if (!slot || !NAME4.test(slot) || !/^[0-9a-f]{6}$/.test(color ?? "")) return null;
     out[slot] = `#${color}`;
@@ -9978,9 +10098,9 @@ function buildWear(item, tints = {}) {
   const chosen = buildTints(tints);
   return chosen === "tint:" ? `wear:${coordinate2}` : `wear:${coordinate2} ${chosen}`;
 }
-function parseWear(text2) {
-  if (typeof text2 !== "string" || !text2.startsWith("wear:") || text2.length > 300) return null;
-  const [said2, colours, ...more] = text2.slice(5).split(" ");
+function parseWear(text3) {
+  if (typeof text3 !== "string" || !text3.startsWith("wear:") || text3.length > 300) return null;
+  const [said2, colours, ...more] = text3.slice(5).split(" ");
   if (more.length) return null;
   const item = itemCoordinate(said2);
   if (said2 && !item) return null;
@@ -10003,9 +10123,9 @@ function buildState(o) {
   if (!o || o.name !== "health" || !Number.isInteger(o.value) || !Number.isInteger(o.full) || o.full < 1 || o.full > 1e3 || o.value < 0 || o.value > o.full) return null;
   return `st:${o.name},${o.value},${o.full}`;
 }
-function parseState(text2) {
-  if (typeof text2 !== "string" || !text2.startsWith("st:") || text2.length > 40) return null;
-  const [name, value, full] = text2.slice(3).split(",");
+function parseState(text3) {
+  if (typeof text3 !== "string" || !text3.startsWith("st:") || text3.length > 40) return null;
+  const [name, value, full] = text3.slice(3).split(",");
   const state = { name, value: Number(value), full: Number(full) };
   return buildState(state) ? state : null;
 }
@@ -10750,9 +10870,9 @@ function withoutRequired(bytes) {
   if (!json) return null;
   if (!Array.isArray(json.extensionsRequired) || json.extensionsRequired.length === 0) return bytes;
   delete json.extensionsRequired;
-  const text2 = new TextEncoder().encode(JSON.stringify(json));
-  const padded = new Uint8Array(text2.length + (4 - text2.length % 4) % 4).fill(32);
-  padded.set(text2);
+  const text3 = new TextEncoder().encode(JSON.stringify(json));
+  const padded = new Uint8Array(text3.length + (4 - text3.length % 4) % 4).fill(32);
+  padded.set(text3);
   const rest = bytes.subarray(20 + u323(bytes, 12));
   const out = new Uint8Array(20 + padded.length + rest.length);
   out.set(bytes.subarray(0, 20));
@@ -10903,6 +11023,12 @@ function resolveList(events, q) {
   const r = newest ? parseListEvent(newest, { requireSigned: true }) : null;
   return r?.ok ? { list: r.value, id: newest.id, futureDated } : { list: null, id: null, futureDated };
 }
+function listedWorlds(list, worlds) {
+  const byCoordinate = /* @__PURE__ */ new Map();
+  for (const w of worlds) if (w.coordinate && !byCoordinate.has(w.coordinate)) byCoordinate.set(w.coordinate, w);
+  const named = list.worlds.map((c) => byCoordinate.get(c)).filter((w) => w !== void 0);
+  return gathered(named, { list: list.pubkey ?? "" });
+}
 
 // packages/core/src/qr.ts
 var ECC_PER_BLOCK = [0, 10, 16, 26, 18, 24, 16, 18, 22, 22, 26, 30, 22, 22, 24, 24, 28, 28, 26, 26, 26, 26, 28, 28, 28, 28, 28, 28, 28, 28, 28, 28, 28, 28, 28, 28, 28, 28, 28, 28, 28];
@@ -10957,8 +11083,8 @@ var alignAt = (ver) => {
   for (let i = 0, pos = ver * 4 + 10; i < n - 1; i++, pos -= step) out.splice(1, 0, pos);
   return out;
 };
-function qrModules(text2, opts = {}) {
-  const bytes = new TextEncoder().encode(text2);
+function qrModules(text3, opts = {}) {
+  const bytes = new TextEncoder().encode(text3);
   let ver = 1;
   for (; ver <= 40; ver++) if (4 + (ver < 10 ? 8 : 16) + bytes.length * 8 <= dataCodewords(ver) * 8) break;
   if (ver > 40) throw new Error("Too much for one QR code.");
@@ -11291,15 +11417,15 @@ function verifyWorldGrant(event, opts) {
   return c.result({ id: event.id, session: session ?? "", world: world ?? "", expiresAt });
 }
 var b64url = (bytes) => btoa(String.fromCharCode(...bytes)).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
-var unb64url = (text2) => Uint8Array.from(atob(text2.replace(/-/g, "+").replace(/_/g, "/")), (ch) => ch.charCodeAt(0));
+var unb64url = (text3) => Uint8Array.from(atob(text3.replace(/-/g, "+").replace(/_/g, "/")), (ch) => ch.charCodeAt(0));
 function packBrought(b) {
   return b64url(utf8ToBytes(JSON.stringify({ v: 1, grant: b.grant, sessionKey: b.sessionKey, bridge: b.bridge, name: b.name, relays: b.relays, immersive: b.immersive })));
 }
-function readBrought(text2, origin, now = nowSeconds()) {
-  if (typeof text2 !== "string" || text2.length > 6e3) return null;
+function readBrought(text3, origin, now = nowSeconds()) {
+  if (typeof text3 !== "string" || text3.length > 6e3) return null;
   let o;
   try {
-    const parsed = JSON.parse(new TextDecoder().decode(unb64url(text2)));
+    const parsed = JSON.parse(new TextDecoder().decode(unb64url(text3)));
     if (typeof parsed !== "object" || parsed === null) return null;
     o = parsed;
   } catch {
@@ -11366,11 +11492,11 @@ function cleanSize(cols, rows) {
   const r = whole2(rows, BRIDGE_LIMITS.minRows, BRIDGE_LIMITS.maxRows);
   return c === null || r === null ? null : { cols: c, rows: r };
 }
-function parseBridgeControl(text2) {
-  if (text2.length > 1e3) return null;
+function parseBridgeControl(text3) {
+  if (text3.length > 1e3) return null;
   let o;
   try {
-    const parsed = JSON.parse(text2);
+    const parsed = JSON.parse(text3);
     if (typeof parsed !== "object" || parsed === null) return null;
     o = parsed;
   } catch {
@@ -11392,15 +11518,15 @@ function parseBridgeControl(text2) {
   }
   return null;
 }
-function cleanSpeechText(text2) {
-  const cleaned = text2.normalize("NFC").replace(/[\u0000-\u001f\u007f-\u009f\u200b-\u200f\u2028-\u202f\u2060-\u206f\ufeff]/g, " ").replace(/\s+/g, " ").trim();
+function cleanSpeechText(text3) {
+  const cleaned = text3.normalize("NFC").replace(/[\u0000-\u001f\u007f-\u009f\u200b-\u200f\u2028-\u202f\u2060-\u206f\ufeff]/g, " ").replace(/\s+/g, " ").trim();
   return [...cleaned].slice(0, BRIDGE_LIMITS.speechChars).join("");
 }
-function parseSpeechControl(text2) {
-  if (text2.length > BRIDGE_LIMITS.speechChars * 8) return null;
+function parseSpeechControl(text3) {
+  if (text3.length > BRIDGE_LIMITS.speechChars * 8) return null;
   let o;
   try {
-    const parsed = JSON.parse(text2);
+    const parsed = JSON.parse(text3);
     if (typeof parsed !== "object" || parsed === null) return null;
     o = parsed;
   } catch {
@@ -11437,10 +11563,10 @@ function isTryingHost(hostname) {
   if ([a, b, c, d].some((n) => n > 255) || m.slice(1).some((p) => p.length > 1 && p.startsWith("0"))) return false;
   return a === 192 && b === 168 || a === 10 || a === 172 && b >= 16 && b <= 31;
 }
-function originOf(text2, most = 300) {
-  if (typeof text2 !== "string" || text2.length > most) return null;
+function originOf(text3, most = 300) {
+  if (typeof text3 !== "string" || text3.length > most) return null;
   try {
-    const u = new URL(text2);
+    const u = new URL(text3);
     return u.username || u.password ? null : u;
   } catch {
     return null;
@@ -11525,9 +11651,9 @@ function buildHands(hands) {
   const h = cleanHands(hands ?? HANDS_OPEN);
   return `hands:${[h.left.trigger, h.left.squeeze, h.right.trigger, h.right.squeeze].map((v) => Math.round(v * 10)).join("")}`;
 }
-function parseHands(text2) {
-  if (typeof text2 !== "string") return null;
-  const m = /^hands:([0-9])([0-9])([0-9])([0-9])$/.exec(text2);
+function parseHands(text3) {
+  if (typeof text3 !== "string") return null;
+  const m = /^hands:([0-9])([0-9])([0-9])([0-9])$/.exec(text3);
   if (!m) return null;
   const [lt, ls, rt, rs] = m.slice(1).map((d) => Number(d) / 10);
   return { left: { trigger: lt, squeeze: ls }, right: { trigger: rt, squeeze: rs } };
@@ -11748,8 +11874,12 @@ function parsePerformance(input) {
   const tl = isPlainObject(input.timeline) ? input.timeline : null;
   const tempo = tl && Array.isArray(tl.tempo) ? tl.tempo.filter((x) => Array.isArray(x) && x.length === 3 && x.every(num4) && x[2] > 0) : [];
   const barStarts = tl && Array.isArray(tl.barStarts) ? tl.barStarts.filter(num4) : [];
-  if (!tl || !num4(tl.beatsPerBar) || tl.beatsPerBar <= 0 || !tempo.length) c.error("timeline_invalid", "timeline", "A timeline gives beatsPerBar, its bars' starts, and at least one tempo: [beat, second, secondsPerBeat].");
-  const timeline = { beatsPerBar: tl && num4(tl.beatsPerBar) ? tl.beatsPerBar : 0, barStarts, tempo };
+  const beatsIn = tl && Array.isArray(tl.barBeats) ? tl.barBeats : null;
+  const barBeats = beatsIn && beatsIn.length === barStarts.length && beatsIn.every((b) => num4(b) && b > 0) && barStarts.every((x, i) => i === 0 || x > barStarts[i - 1]) ? beatsIn : null;
+  const metered = tl !== null && num4(tl.beatsPerBar) && tl.beatsPerBar > 0;
+  if (!tl || !tempo.length || beatsIn !== null && !barBeats || !metered && !(tl.beatsPerBar === null && barBeats))
+    c.error("timeline_invalid", "timeline", "A timeline gives its bars' starts, at least one tempo: [beat, second, secondsPerBeat], and beatsPerBar; or, with no fixed bar length, beatsPerBar null and barBeats, the beats in each bar, one to each start, each more than 0.");
+  const timeline = { beatsPerBar: metered ? tl.beatsPerBar : tl?.beatsPerBar === null ? null : 0, barStarts, ...barBeats ? { barBeats } : {}, tempo };
   const partsIn = Array.isArray(input.parts) ? input.parts : [];
   if (!partsIn.length) c.error("parts_missing", "parts", "A performance has at least one part.");
   const ids = /* @__PURE__ */ new Set();
@@ -11816,6 +11946,219 @@ function parsePerformance(input) {
   return c.result({ format: PERFORMANCE_FORMAT, work, seconds: num4(seconds) ? seconds : 0, timeline, parts: parts2 });
 }
 
+// packages/core/src/webm-pieces.ts
+var MADE_PART_FIRST_PIECE_S = 10;
+var MADE_PART_MOST_PIECES = 24;
+var SEGMENT = 408125543;
+var INFO = 357149030;
+var DURATION = 17545;
+var CLUSTER = 524531317;
+var CLUSTER_TIME = 231;
+var TIMESCALE = 2807729;
+var UNKNOWN_SIZE = [1, 255, 255, 255, 255, 255, 255, 255];
+function element(b, at) {
+  const vint2 = (from, keepMarker) => {
+    const first = b[from];
+    if (first === void 0 || first === 0) return null;
+    let len = 1;
+    while (!(first & 128 >> len - 1)) len++;
+    if (from + len > b.length) return null;
+    const mask = 255 >> len;
+    let v = keepMarker ? first : first & mask;
+    let unknown = (first & mask) === mask;
+    for (let i = 1; i < len; i++) {
+      v = v * 256 + b[from + i];
+      if (b[from + i] !== 255) unknown = false;
+    }
+    return { v, len, unknown };
+  };
+  const id2 = vint2(at, true);
+  if (!id2 || id2.len > 4) return null;
+  const size = vint2(at + id2.len, false);
+  if (!size) return null;
+  const body = at + id2.len + size.len;
+  return { id: id2.v, at, body, end: size.unknown ? Number.POSITIVE_INFINITY : body + size.v };
+}
+var uintOf = (b, e) => {
+  let v = 0;
+  for (let i = e.body; i < e.end; i++) v = v * 256 + b[i];
+  return v;
+};
+function segmentOf(b) {
+  const ebml = element(b, 0);
+  if (!ebml || ebml.id !== 440786851 || !Number.isFinite(ebml.end)) return null;
+  const segment = element(b, ebml.end);
+  if (!segment || segment.id !== SEGMENT) return null;
+  const children = [];
+  for (let at = segment.body; at < Math.min(b.length, segment.end); ) {
+    const e = element(b, at);
+    if (!e || !Number.isFinite(e.end)) break;
+    children.push(e);
+    at = e.end;
+  }
+  return { segment, children };
+}
+function madePartPieceEnds(file, firstSeconds = MADE_PART_FIRST_PIECE_S) {
+  const read = segmentOf(file);
+  if (!read || read.segment.end !== file.length) return [file.length];
+  const info = read.children.find((e) => e.id === INFO);
+  let scale = 1e6;
+  if (info) {
+    for (let at = info.body; at < info.end; ) {
+      const e = element(file, at);
+      if (!e || e.end > info.end) break;
+      if (e.id === TIMESCALE) scale = uintOf(file, e) || scale;
+      at = e.end;
+    }
+  }
+  const clusters = [];
+  for (const c of read.children) {
+    if (c.id !== CLUSTER) continue;
+    const t = element(file, c.body);
+    if (!t || t.id !== CLUSTER_TIME || t.end > c.end) return [file.length];
+    clusters.push({ end: c.end, start: uintOf(file, t) * scale / 1e9 });
+  }
+  if (!clusters.length || read.children[read.children.length - 1].end !== file.length) return [file.length];
+  const ends = [];
+  let want = firstSeconds;
+  for (let i = 0; i < clusters.length - 1; i++) {
+    const upTo = clusters[i + 1].start;
+    if (upTo >= want && ends.length < MADE_PART_MOST_PIECES - 1) {
+      ends.push(clusters[i].end);
+      want = upTo * 2;
+    }
+  }
+  ends.push(file.length);
+  return ends;
+}
+function madePartSoFar(head) {
+  const read = segmentOf(head);
+  if (!read) return null;
+  const info = read.children.find((e) => e.id === INFO);
+  const parts2 = [head.subarray(0, read.segment.at), Uint8Array.from([24, 83, 128, 103, ...UNKNOWN_SIZE])];
+  let from = read.segment.body;
+  if (info) {
+    const kept = [];
+    for (let at2 = info.body; at2 < info.end; ) {
+      const e = element(head, at2);
+      if (!e || e.end > info.end) return null;
+      if (e.id !== DURATION) kept.push(head.subarray(e.at, e.end));
+      at2 = e.end;
+    }
+    const size = kept.reduce((n, k) => n + k.length, 0);
+    const sizeBytes = [1, 0, 0, 0, 0, 0, 0, 0];
+    for (let i = 7, v = size; i >= 1; i--, v = Math.floor(v / 256)) sizeBytes[i] = v & 255;
+    parts2.push(head.subarray(from, info.at), Uint8Array.from([21, 73, 169, 102, ...sizeBytes]), ...kept);
+    from = info.end;
+  }
+  parts2.push(head.subarray(from));
+  const out = new Uint8Array(parts2.reduce((n, p) => n + p.length, 0));
+  let at = 0;
+  for (const p of parts2) {
+    out.set(p, at);
+    at += p.length;
+  }
+  return out;
+}
+var SIMPLE_BLOCK = 163;
+function madePartIndex(soFar) {
+  const read = segmentOf(soFar);
+  if (!read) return null;
+  const info = read.children.find((e) => e.id === INFO);
+  if (info) {
+    for (let at = info.body; at < info.end; ) {
+      const e = element(soFar, at);
+      if (!e || e.end > info.end) return null;
+      if (e.id === TIMESCALE && uintOf(soFar, e) !== 1e6) return null;
+      at = e.end;
+    }
+  }
+  const first = read.children.find((e) => e.id === CLUSTER);
+  const headEnd = first ? first.at : read.children[read.children.length - 1]?.end ?? read.segment.body;
+  const header = madePartSoFar(soFar.subarray(0, headEnd));
+  if (!header) return null;
+  const clusters = [];
+  for (const c of read.children) {
+    if (c.id !== CLUSTER || c.end > soFar.length) continue;
+    const t = element(soFar, c.body);
+    if (!t || t.id !== CLUSTER_TIME || t.end > c.end) return null;
+    clusters.push({ at: c.at, end: c.end, ms: uintOf(soFar, t) });
+  }
+  return { header, clusters };
+}
+var sized = (id2, body) => {
+  const out = new Uint8Array(id2.length + 8 + body.length);
+  out.set(id2, 0);
+  out[id2.length] = 1;
+  for (let i = 7, v = body.length; i >= 1; i--, v = Math.floor(v / 256)) out[id2.length + i] = v & 255;
+  out.set(body, id2.length + 8);
+  return out;
+};
+function partOfCluster(file, c, fromMs, toMs) {
+  const top = element(file, c.at);
+  if (!top) return null;
+  const blocks = [];
+  for (let at2 = top.body; at2 < top.end; ) {
+    const e = element(file, at2);
+    if (!e || e.end > top.end) return null;
+    if (e.id === SIMPLE_BLOCK) {
+      if (file[e.body] !== 129) return null;
+      const rel = (file[e.body + 1] << 8 | file[e.body + 2]) << 16 >> 16;
+      if (rel >= fromMs && rel < toMs) {
+        const body2 = file.slice(e.body, e.end);
+        const moved = rel - fromMs;
+        body2[1] = moved >> 8 & 255;
+        body2[2] = moved & 255;
+        blocks.push(sized([SIMPLE_BLOCK], body2));
+      }
+    } else if (e.id !== CLUSTER_TIME) return null;
+    at2 = e.end;
+  }
+  const t = c.ms + fromMs;
+  const time = Uint8Array.from([231, 132, t >>> 24 & 255, t >>> 16 & 255, t >>> 8 & 255, t & 255]);
+  const body = new Uint8Array(time.length + blocks.reduce((n, b) => n + b.length, 0));
+  body.set(time, 0);
+  let at = time.length;
+  for (const b of blocks) {
+    body.set(b, at);
+    at += b.length;
+  }
+  return sized([31, 67, 182, 117], body);
+}
+function madePartWindow(file, index, i, o) {
+  const c = index.clusters[i];
+  if (!c) return null;
+  const pieces = [index.header];
+  let skip = 0;
+  const before = index.clusters[i - 1];
+  if (before && o.preMs > 0) {
+    const length = c.ms - before.ms;
+    const from = Math.max(0, length - o.preMs);
+    const pre = from === 0 ? file.subarray(before.at, before.end) : partOfCluster(file, before, from, length);
+    if (!pre) return null;
+    pieces.push(pre);
+    skip = (length - from) / 1e3;
+  }
+  if (o.ownMs !== void 0) {
+    const own = partOfCluster(file, c, 0, o.ownMs);
+    if (!own) return null;
+    pieces.push(own);
+  } else pieces.push(file.subarray(c.at, c.end));
+  const after = o.ownMs === void 0 ? index.clusters[i + 1] : void 0;
+  if (after && o.postMs > 0) {
+    const post = partOfCluster(file, after, 0, o.postMs);
+    if (!post) return null;
+    pieces.push(post);
+  }
+  const bytes = new Uint8Array(pieces.reduce((n, p) => n + p.length, 0));
+  let at = 0;
+  for (const p of pieces) {
+    bytes.set(p, at);
+    at += p.length;
+  }
+  return { bytes, skip };
+}
+
 // packages/core/src/made-parts.ts
 var MADE_PARTS_FORMAT = "nswp-made-parts/0.1";
 var MADE_PARTS_CODEC = { container: "webm", codec: "opus", channels: 1, rate: 48e3 };
@@ -11836,7 +12179,7 @@ function parseMadeParts(input) {
   if (typeof bitrate !== "number" || !Number.isInteger(bitrate) || bitrate < MADE_PARTS_BITRATE.least || bitrate > MADE_PARTS_BITRATE.most) c.error("bitrate_invalid", "bitrate", `Its bit rate is a whole number of bits a second, ${MADE_PARTS_BITRATE.least} to ${MADE_PARTS_BITRATE.most}.`);
   const f = isPlainObject(input.from) ? input.from : {};
   const from = { render: String(f.render ?? ""), data: String(f.data ?? ""), engine: String(f.engine ?? "") };
-  if (!SHA.test(from.render) || !SHA.test(from.data) || !SHA.test(from.engine)) c.error("from_invalid", "from", "It says what it was made from: the SHA-256 of render.json, data.json and the engine's provenance.json.");
+  if (!SHA.test(from.render) || !SHA.test(from.data) || !SHA.test(from.engine)) c.error("from_invalid", "from", "It says what it was made from: the SHA-256 of render.json, data.json and the engine files that make it.");
   const kit = typeof input.kit === "string" ? input.kit : "";
   const partsIn = Array.isArray(input.parts) ? input.parts : [];
   if (!partsIn.length) c.error("parts_missing", "parts", "It lists at least one part.");
@@ -11852,9 +12195,17 @@ function parseMadeParts(input) {
     const sha2562 = typeof p.sha256 === "string" && SHA.test(p.sha256) ? p.sha256 : "";
     const seconds = typeof p.seconds === "number" && p.seconds > 0 && p.seconds <= 4 * 3600 ? p.seconds : 0;
     if (!singer || !section || !file || !bytes || !sha2562 || !seconds) return c.error("part_invalid", at, "Each part names its singer, section, file (parts/<name>.webm), bytes, sha256 and seconds.");
+    if (p.kind !== void 0 && p.kind !== "instrument") return c.error("part_invalid", at, `A part's "kind" is "instrument", or left out for a singer.`);
+    let pieces;
+    if (p.pieces !== void 0) {
+      const list = Array.isArray(p.pieces) ? p.pieces : [];
+      pieces = list.map((x) => isPlainObject(x) && typeof x.bytes === "number" && Number.isInteger(x.bytes) && x.bytes > 0 && typeof x.sha256 === "string" && SHA.test(x.sha256) ? { bytes: x.bytes, sha256: x.sha256 } : { bytes: 0, sha256: "" });
+      if (!pieces.length || pieces.length > MADE_PART_MOST_PIECES || pieces.some((x) => !x.bytes) || pieces.reduce((n, x) => n + x.bytes, 0) !== bytes)
+        return c.error("pieces_invalid", `${at}.pieces`, `A part's pieces are 1 to ${MADE_PART_MOST_PIECES}, each its bytes and sha256, adding up to the file's bytes.`);
+    }
     if (seen.has(singer)) return c.error("part_twice", at, `${singer} is listed twice.`);
     seen.add(singer);
-    parts2.push({ singer, section, file, bytes, sha256: sha2562, seconds });
+    parts2.push({ singer, section, ...p.kind === "instrument" ? { kind: "instrument" } : {}, file, bytes, sha256: sha2562, seconds, ...pieces ? { pieces } : {} });
   });
   return c.result({ format: MADE_PARTS_FORMAT, work, ...MADE_PARTS_CODEC, bitrate: typeof bitrate === "number" ? bitrate : 0, from, kit, parts: parts2 });
 }
@@ -11874,6 +12225,98 @@ function nextPart(left, begun, distance) {
     if (Number.isFinite(d) && d < near2) [best, near2] = [p, d];
   }
   return best;
+}
+
+// packages/core/src/webm-opus.ts
+var OPUS_PRE_SKIP = 312;
+var CLUSTER_MS = 5e3;
+var concat = (parts2) => {
+  const out = new Uint8Array(parts2.reduce((n, p) => n + p.length, 0));
+  let at = 0;
+  for (const p of parts2) {
+    out.set(p, at);
+    at += p.length;
+  }
+  return out;
+};
+function vint(n) {
+  for (let len = 1; len <= 8; len++) {
+    if (n < 2 ** (7 * len) - 1) {
+      const out = new Uint8Array(len);
+      let v = n;
+      for (let i = len - 1; i >= 0; i--) {
+        out[i] = v & 255;
+        v = Math.floor(v / 256);
+      }
+      out[0] |= 1 << 8 - len;
+      return out;
+    }
+  }
+  throw new Error("webm: an element too large");
+}
+var idBytes = (id2) => {
+  const out = [];
+  for (let v = id2; v > 0; v = Math.floor(v / 256)) out.unshift(v & 255);
+  return Uint8Array.from(out);
+};
+var el = (id2, ...body) => {
+  const data = concat(body);
+  return concat([idBytes(id2), vint(data.length), data]);
+};
+var uint = (id2, n) => {
+  const out = [];
+  for (let v = n; v > 0 || !out.length; v = Math.floor(v / 256)) out.unshift(v & 255);
+  return el(id2, Uint8Array.from(out));
+};
+var float = (id2, x) => {
+  const b = new Uint8Array(8);
+  new DataView(b.buffer).setFloat64(0, x);
+  return el(id2, b);
+};
+var text2 = (id2, s) => el(id2, new TextEncoder().encode(s));
+function opusHead(channels, rate, preSkip = OPUS_PRE_SKIP) {
+  const b = new Uint8Array(19);
+  b.set(new TextEncoder().encode("OpusHead"), 0);
+  const v = new DataView(b.buffer);
+  v.setUint8(8, 1);
+  v.setUint8(9, channels);
+  v.setUint16(10, preSkip, true);
+  v.setUint32(12, rate, true);
+  v.setInt16(16, 0, true);
+  v.setUint8(18, 0);
+  return b;
+}
+var preSkipOf = (head) => head.length >= 12 && new TextDecoder().decode(head.subarray(0, 8)) === "OpusHead" ? head[10] | head[11] << 8 : OPUS_PRE_SKIP;
+function webmOpus(track) {
+  if (!track.packets.length) throw new Error("webm: a part with no packets");
+  const head = track.head && track.head.length >= 19 ? track.head : opusHead(track.channels, track.rate);
+  const codecDelayNs = Math.round(preSkipOf(head) / 48e3 * 1e9);
+  const ebml = el(440786851, uint(17030, 1), uint(17143, 1), uint(17138, 4), uint(17139, 8), text2(17026, "webm"), uint(17031, 4), uint(17029, 2));
+  const info = el(357149030, uint(2807729, 1e6), text2(19840, "nswp"), text2(22337, track.writer ?? "nswp music make"), float(17545, track.frames / track.rate * 1e3));
+  const audio = el(225, float(181, track.rate), uint(159, track.channels));
+  const entry = el(174, uint(215, 1), uint(29637, 1), uint(131, 2), text2(134, "A_OPUS"), el(25506, head), uint(22186, codecDelayNs), uint(22203, 8e7), audio);
+  const tracks = el(374648427, entry);
+  const clusters = [];
+  let open = null;
+  const close = () => {
+    if (open) clusters.push(el(524531317, uint(231, open.at), ...open.blocks));
+    open = null;
+  };
+  for (const p of track.packets) {
+    const ms = Math.round(p.timestamp / 1e3);
+    if (!open || ms - open.at >= CLUSTER_MS) {
+      close();
+      open = { at: ms, blocks: [] };
+    }
+    const rel = ms - open.at;
+    const hdr = new Uint8Array(4);
+    hdr[0] = 129;
+    new DataView(hdr.buffer).setInt16(1, rel);
+    hdr[3] = 128;
+    open.blocks.push(el(163, hdr, p.data));
+  }
+  close();
+  return concat([ebml, el(408125543, info, tracks, ...clusters)]);
 }
 
 // packages/core/src/door-glow.ts
@@ -11979,6 +12422,7 @@ export {
   FOLLOW_LIMITS,
   FOV_RANGE,
   FRESH_HEADER,
+  GATHERED_THROUGH,
   GRAVITY,
   HANDOFF_PROTOCOL,
   HANDS_OPEN,
@@ -12013,6 +12457,7 @@ export {
   LAYOUT_LIMITS,
   LEAST_PRICE_SATS,
   LEAVE_MS,
+  LED_THROUGH,
   LIMITS,
   LISTING_KIND,
   LIST_KIND,
@@ -12035,6 +12480,8 @@ export {
   MADE_PARTS_BITRATE,
   MADE_PARTS_CODEC,
   MADE_PARTS_FORMAT,
+  MADE_PART_FIRST_PIECE_S,
+  MADE_PART_MOST_PIECES,
   MAIN_PLACE_LIMITS,
   MEANINGS,
   MEANING_KINDS,
@@ -12067,6 +12514,7 @@ export {
   NswpError,
   OFFERS,
   OPEN_ROOM_NAME,
+  OPUS_PRE_SKIP,
   ORDINARY_KINDS,
   OWNER_LIST_LIMITS,
   PASS_LIMITS,
@@ -12099,8 +12547,10 @@ export {
   REFUSED_WORDS,
   RELAY_ANSWER_MS,
   RELAY_DISCOVERY_KIND,
+  RELAY_KEEP_MS,
   RELAY_LIST_KIND,
   RELAY_PICK,
+  RELAY_SUBS_PER_SOCKET,
   REVERB_LIMITS,
   ROOM_LIMITS,
   ROOM_PASS_KIND,
@@ -12143,6 +12593,7 @@ export {
   VR_TOKEN,
   VR_WALLET_MINTS,
   WELL_KNOWN_PATH,
+  WORLD_DISCOVERY,
   WORLD_GRANT_LIMITS,
   WORLD_KIND,
   WORLD_TAG,
@@ -12267,6 +12718,7 @@ export {
   decodeNpub,
   decodeSettings,
   deviceOriginCovers,
+  discoveryOf,
   docentScreens,
   doorFor,
   doorGlowOf,
@@ -12284,12 +12736,14 @@ export {
   fileExtension,
   fileUrlNames,
   finalizeEvent,
+  findable,
   fitsInSave,
   floorFar,
   followForWorld,
   followsIn,
   fragmentSaysImmersive,
   fromLocal,
+  gathered,
   generatedLook,
   getConversationKey,
   getEventHash,
@@ -12341,6 +12795,7 @@ export {
   leastEntryPlaces,
   leastSalePrice,
   listD,
+  listedWorlds,
   listingSeller,
   lobbyName,
   localMap,
@@ -12350,6 +12805,10 @@ export {
   lookToTags,
   looksLikeSave,
   looksLikeWrap,
+  madePartIndex,
+  madePartPieceEnds,
+  madePartSoFar,
+  madePartWindow,
   mapFromLocal,
   mapToLocal,
   markFor,
@@ -12381,6 +12840,7 @@ export {
   openSave,
   openSignal,
   openWrap,
+  opusHead,
   ownerListTemplate,
   packBrought,
   packPose,
@@ -12418,6 +12878,7 @@ export {
   pickEntryPlace,
   pickRelays,
   portalTarget,
+  preSkipOf,
   prepareForWorld,
   pressOf,
   previewOnWorldOrigin,
@@ -12455,6 +12916,7 @@ export {
   readThingForSale,
   readVrConfirm,
   readVrWallet,
+  relayCounts,
   relayScore,
   reportedSettings,
   resolveList,
@@ -12503,12 +12965,15 @@ export {
   tryingItem,
   unpackPose,
   verifyBridgeGrant,
+  verifyCounts,
   verifyEntryAssertion,
   verifyEvent,
   verifyOrigin,
   verifyRoomPass,
   verifyWorldGrant,
+  vint,
   wayWithoutDestination,
+  webmOpus,
   wellKnownUrl,
   withCarryTag,
   withoutRequired,

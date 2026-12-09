@@ -156,12 +156,31 @@ export interface QueryResult {
  */
 export declare const RELAY_ANSWER_MS = 1500;
 /**
+ * How long a relay's connection is kept open after the last asking on it has ended, in a browser: a page asks the same
+ * few relays again and again (a hall's worlds, each item, people's names), and each new connection was a handshake and
+ * a round trip before any answer (the performance session, 2026-12-08: Cyberspace opened 142 to 197 in its first
+ * quarter minute, one for each question). Outside a browser (the CLI, tests) a connection closes as its last asking
+ * ends, so a command never waits on an open socket.
+ */
+export declare const RELAY_KEEP_MS = 30000;
+/**
+ * At most this many askings share one connection; more open another. A relay that limits subscriptions on a
+ * connection meets no more on one than it can take (many allow 10 to 20).
+ */
+export declare const RELAY_SUBS_PER_SOCKET = 8;
+/** How many connections have been opened, and how many askings have used one already open: for trials and tests. */
+export declare const relayCounts: {
+    opened: number;
+    shared: number;
+};
+/**
  * Ask relays for what a filter matches, and wait for each to say it has sent everything (or for `timeoutMs`; a relay
  * whose connection opened late has `RELAY_ANSWER_MS` from being asked, at least). Each event is checked as it comes;
  * `onEvent`, where given, is handed each new one at once, so a caller that can act on the first answer doesn't wait
  * for the slowest relay (bag-timing: a Bag tile waited 1.8 s for its note, which the fastest relay had sent in 0.25).
+ * Askings of the same relay share its connection (`RELAY_KEEP_MS`), each under its own subscription.
  */
-export declare function queryRelays(relays: string[], filter: Filter, timeoutMs?: number, o?: {
+export declare function queryRelays(relays: string[], filter: Filter | Filter[], timeoutMs?: number, o?: {
     onEvent?: (event: NostrEvent) => void;
 }): Promise<QueryResult>;
 /** For addressable events: keep only the newest event per (pubkey, kind, d). */
@@ -169,4 +188,5 @@ export declare function latestAddressable(events: NostrEvent[]): NostrEvent[];
 export interface PublishResult {
     relays: Record<string, string>;
 }
+/** Send an event to relays and wait for each one's OK (or `timeoutMs`), on the relay's shared connection. */
 export declare function publishEvent(relays: string[], event: NostrEvent, timeoutMs?: number): Promise<PublishResult>;

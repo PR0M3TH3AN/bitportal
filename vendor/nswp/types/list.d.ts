@@ -1,5 +1,6 @@
 import { type EventTemplate } from "./event.js";
 import { type Result } from "./result.js";
+import type { World } from "./world.js";
 /**
  * Ceilings a reader enforces whatever a list claims. `ahead`: how far ahead of the reader's clock a copy may be
  * dated, in seconds, and still be chosen.
@@ -58,3 +59,10 @@ export declare function resolveList(events: readonly unknown[], q: {
     coordinate: string;
     now?: number;
 }): ListChosen;
+/**
+ * A list's worlds as a reader shows them: of the worlds it has read (each from its own announcement), those the list
+ * names, in the curator's order, each once. A world found only through doors (protocol/01-worlds.md) is left out
+ * unless the list is signed by that world's own key: a campaign may publish its own map of chapters, and nobody else
+ * gathers them (`gathered`, discovery.ts). A world the list names and the reader hasn't read is not there to show.
+ */
+export declare function listedWorlds<W extends Pick<World, "coordinate" | "discovery" | "pubkey">>(list: Pick<WorldList, "worlds" | "pubkey">, worlds: readonly W[]): W[];

@@ -27,7 +27,7 @@
  * toward the mouth, and the first page is asked for again. Where motion is turned down, all of it is in place at once.
  */
 import * as THREE from "three";
-import { type NostrEvent, type PortalDestination } from "@nswp/core";
+import { type FoundThrough, type NostrEvent, type PortalDestination } from "@nswp/core";
 import { type PortalGate } from "./home.js";
 import { type GlowWalls, type GlowWallsOptions } from "./glow-walls.js";
 /** One door a feeder hands the hall. The words on its sign beyond `label` and `why` are the kit's. */
@@ -159,7 +159,24 @@ export interface DoorHallOptions {
      * at an angle, never cover them. Left out, none.
      */
     walls?: boolean | Pick<GlowWallsOptions, "color" | "height" | "density" | "fade" | "motes" | "moteColor">;
+    /**
+     * What feeds it, where it gathers worlds (`FoundThrough`, @nswp/core's discovery.ts): `"search"`, `"feed"`,
+     * `"ranked"`, `"starter"`, `"shop"` or `{ list: <its signer> }`. A door whose own announcement says it is found only
+     * through doors (`["discovery", "doors"]`) is then left out (`hallMayShow`). Left out, a hall of the world's own doors,
+     * or of the visitor's Saved Doors or history, which shows every door it is handed; a door that came through a list
+     * signed by another key (its `listedBy`) is still left out there.
+     */
+    through?: FoundThrough;
 }
+/**
+ * Whether a hall shows a door a feeder handed it, found the way the hall's are (protocol/01-worlds.md, "Found only
+ * through doors"). Read from the door's own announcement, where it came with one: a world found only through doors is
+ * left out of a hall that gathers worlds (`through` a search, a feed, ranking, a starter set, a shop, or a list by
+ * another key), and out of any hall where it came only through a list another key signed (`listedBy`), unless that
+ * hall is of doors that name it, Saved Doors, history or addresses given. A door with no announcement is shown:
+ * nothing says it is found only through doors.
+ */
+export declare function hallMayShow(door: Pick<HallDoor, "announcement" | "listedBy">, through?: FoundThrough): boolean;
 /** How far out from a hall's middle its glowing walls stand (`walls`): behind its doors (2.2 m), past where a visitor walks (2.05 m). */
 export declare const HALL_WALL_X = 2.75;
 /** How far past a hall's end arch its glowing walls run, so the arch never stands at a wall's raw edge. */
