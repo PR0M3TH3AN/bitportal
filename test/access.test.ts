@@ -310,7 +310,8 @@ describe("where the item lists apply: the Bag's offers, the room and Cyberspace,
     const shell = await read("src/shell/bag.ts");
     expect(shell).toContain("itemLists: operatorItemLists,");
     expect(shell).toContain("if (!itemAllowed(operatorItemLists(), item)) return { ok: false, said: ITEM_REFUSED_WORDS };");
-    const airlock = await read("src/go/airlock.ts");
+    // What goes through the Airlock's door is the Airlock's decision, kept apart from its page (airlock-core.ts).
+    const airlock = await read("src/shared/airlock-core.ts");
     expect(airlock).toContain('if (settings.holding && !itemAllowed(refused, settings.holding.item)) settings.holding = "";');
     expect(airlock).toContain('if (settings.wearing && !itemAllowed(refused, settings.wearing.item)) settings.wearing = "";');
   });

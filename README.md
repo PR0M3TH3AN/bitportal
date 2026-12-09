@@ -223,6 +223,14 @@ before"), which makes it stop at every door.
 On the way through, staying in a room goes along with you and a microphone
 only if you had already said it may, as on the way home.
 
+What the Airlock decides is kept apart from its page, in
+`src/shared/airlock-core.ts`: the door checked, how much of the screen the
+crossing needs, how you go, what goes with you, and the arrival address.
+`/go/` draws its answer. The room's crossing chamber will ask the same module
+in VR (`docs/plans/airlock-in-vr.md`), so the two can't drift apart.
+`test/airlock-core.test.ts` holds its arrival address to the one `/go/` wrote
+before the move.
+
 ### Full screen in every world
 
 BitPortal is one place (the owner, 2026-12-04): a filled screen stays filled
