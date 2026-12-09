@@ -136,7 +136,11 @@ describe("where this copy's visitors sign from inside a world", () => {
     // Both ways the Airlock sends someone to a world carry it: through a door, and home.
     const { readFileSync } = (await import(/* @vite-ignore */ ["node", "fs"].join(":"))) as { readFileSync(path: URL, encoding: string): string };
     const airlock = readFileSync(new URL("../src/go/airlock.ts", import.meta.url), "utf8");
-    expect(airlock.split("buildArrivalUrl(").length - 1).toBe(airlock.split("signer: INSTANCE.signer").length - 1);
+    expect(airlock.split("arrivalOf(").length - 1).toBe(airlock.split("signer: INSTANCE.signer").length - 1);
+    // The arrival address is written in one place (airlock-core.ts), and it says the signer it is given.
+    const core = readFileSync(new URL("../src/shared/airlock-core.ts", import.meta.url), "utf8");
+    expect(core.split("buildArrivalUrl(").length - 1).toBe(1);
+    expect(core).toContain("...(o.signer ? { signer: o.signer } : {}),");
     // BitPortal has no signer of its own, and no page of it may be embedded by another site.
     const build = readFileSync(new URL("../scripts/build.mjs", import.meta.url), "utf8");
     expect(build).not.toContain("frame-ancestors https:");
@@ -290,7 +294,9 @@ describe("who says who a visitor is, at a world (NSWP-10, A pass from the signer
     const { readFileSync } = (await import(/* @vite-ignore */ ["node", "fs"].join(":"))) as { readFileSync(path: URL, encoding: string): string };
     const airlock = readFileSync(new URL("../src/go/airlock.ts", import.meta.url), "utf8");
     expect(airlock).toContain("const signsThere = !sendsPass();");
-    expect(airlock).toContain("const canName = !!who && verified && !signsThere;");
+    expect(airlock).toContain("goingAs({ signedIn: !!who, verified, signsThere,");
+    const core = readFileSync(new URL("../src/shared/airlock-core.ts", import.meta.url), "utf8");
+    expect(core).toContain("const canName = o.signedIn && o.verified && !o.signsThere;");
     // The one place a pass is signed is behind that.
     expect(airlock.match(/issuePass\(/g)).toHaveLength(1);
     expect(airlock).toContain('if (how === "name" && who && canName) {');

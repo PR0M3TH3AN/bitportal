@@ -11,44 +11,29 @@
 import {
   audienceOf,
   categoryWords,
-  itemAllowed,
   itemsWords,
   wayWithoutDestination,
-  buildArrivalUrl,
-  checkDestination,
   fragmentSaysImmersive,
   finalizeEvent,
   getPublicKey,
-  fetchManifest,
   fromLocal,
-  hasSettings,
-  latestAddressable,
   parseAirlockFragment,
-  parseWorldEvent,
-  queryRelays,
   tallyRatings,
-  verifyOrigin,
   WORLD_KIND,
   type Issue,
-  type Manifest,
-  type TravelSettings,
-  type Verification,
-  type World,
   shortNpub,
   toLocal,
   worldDownload,
 } from "@nswp/core";
 
 import bundleJson from "../starter/starter-set.json";
-import { buildCatalog, type Catalog, type StarterBundle } from "../shared/catalog.js";
+import { buildCatalog, type StarterBundle } from "../shared/catalog.js";
 import { placeKind } from "../shared/plate.js";
 import { INSTANCE, sendsPass } from "../shared/instance.js";
-import { MAIN_PLACE_PATH, MAIN_PLACE_TITLE } from "../shared/main-place.js";
 import { followedAuthors, loadFollowed } from "../shared/lists.js";
 import { countedFor, fetchRatings, keptFollows, ratingWords } from "../shared/ratings.js";
-import { crossingFor } from "../shared/crossing.js";
 import { checkedFor, fitFor, formOf } from "../shared/fit.js";
-import { goesAsGuest, goMode, inlineLook, loadLook, setGoesAsGuest, setGoMode, startingMode, type GoMode } from "../shared/look.js";
+import { goesAsGuest, goMode, inlineLook, loadLook, setGoesAsGuest, setGoMode, type GoMode } from "../shared/look.js";
 import { forgetWhoDoor, keepWhoDoor, tabStore, takeOnce, whoDoorFrom } from "../shared/who.js";
 import { issuePass } from "../shared/pass.js";
 import { checkedSigner, knownSignedIn, quietSigner, type Signer } from "../shared/session.js";
@@ -58,15 +43,28 @@ import { ARRIVED_JOINED, ARRIVED_MOVING, ARRIVED_SETTINGS, carriedOn, micMayTrav
 import { roomRecordHeld } from "../shared/room-record.js";
 import { enterShell, goFrom, helloShell, inShell, linksLeaveWhole, markShown, refusesFrame } from "../shared/shell.js";
 import "./menu.js";
-import { keptSettings, settingsToCarry } from "../shared/prefs.js";
-import { accessFor, accessQueries, denyRead, keepAccess, keptItemsRefused, listRelays, loadKeptAccess } from "../shared/access-lists.js";
-import { loadSaved } from "../shared/saved.js";
 import { kitNote } from "../shared/kit.js";
-import { blockedToCarry, blocksToAsk, loadBlockedEverywhere, loadPendingBlocks, roomBlocks, storeBlockedEverywhere, storePendingBlocks, withBlockedEverywhere } from "../shared/blocked.js";
+import { blocksToAsk, loadBlockedEverywhere, loadPendingBlocks, storeBlockedEverywhere, storePendingBlocks, withBlockedEverywhere } from "../shared/blocked.js";
 import { handOver } from "../shared/moved.js";
+import {
+  approvalKeyOf,
+  arrivalOf,
+  assessDoor,
+  carriedSettings,
+  carryOf,
+  crossingOf,
+  formToCarry,
+  goingAs,
+  isReferenceWorld,
+  keepCrossing,
+  LAST_WORLD,
+  lookFor,
+  targetOf,
+  ticksFor,
+  withBlocked,
+} from "../shared/airlock-core.js";
 
 /** The last world this Airlock sent the visitor to, as a host: where a block they report was most likely made. */
-const LAST_WORLD = "bitportal:last-world";
 const lastWorld = (): string => {
   try {
     return sessionStorage.getItem(LAST_WORLD) ?? "";
@@ -74,17 +72,6 @@ const lastWorld = (): string => {
     return "";
   }
 };
-/** The form that goes with the visitor: how they pressed this page if they did, and otherwise what the link said. */
-const formToCarry = (said: "touch" | "desk" | undefined): { form?: "touch" | "desk" } => {
-  const form = pressedWith ?? said;
-  return form ? { form } : {};
-};
-/** The visitor's own block list, as it goes with them: nothing when it is empty. */
-const withBlocked = (): { blocked?: string[] } => {
-  const keys = blockedToCarry(loadBlockedEverywhere(), roomBlocks());
-  return keys.length ? { blocked: keys } : {};
-};
-
 /**
  * What the visitor is pressing this page with: their fingers, or a mouse. Seen here, on their own client's page,
  * it is worth more than what a link says of where they came from, so it is what goes on with them when it is known
@@ -109,45 +96,6 @@ const SELF = `${location.origin}${location.pathname}`;
  * is this page's own address.
  */
 const selfForWorlds = (): Promise<string> => fromLocal(SELF);
-/**
- * BitPortal's main place, said in every arrival this Airlock writes (protocol/03-arrival.md, "The main place"): the first
- * row of every Travel tab, "Go to Cyberspace". Its address is on this Airlock's own site, as the kit requires
- * (`readMainPlace`), so a world believes it; made from the same address the arrival gives as `airlock`.
- */
-const mainPlaceFor = (airlock: string): { title: string; url: string } => ({ title: MAIN_PLACE_TITLE, url: new URL(MAIN_PLACE_PATH, airlock).href });
-/** The arrival's `airlock` and, beside it, the main place on the same site. */
-const withMain = async (): Promise<{ airlock: string; main: { title: string; url: string } }> => {
-  const airlock = await selfForWorlds();
-  return { airlock, main: mainPlaceFor(airlock) };
-};
-
-function store(): Storage | null {
-  try {
-    return window.localStorage;
-  } catch {
-    return null;
-  }
-}
-function readJson<T>(key: string, fallback: T): T {
-  try {
-    const v = store()?.getItem(key);
-    return v ? (JSON.parse(v) as T) : fallback;
-  } catch {
-    return fallback;
-  }
-}
-function writeJson(key: string, value: unknown): void {
-  try {
-    store()?.setItem(key, JSON.stringify(value));
-  } catch {
-    /* storage unavailable: features degrade, page still works */
-  }
-}
-
-const PINS = "bitportal:publisher-pins"; // origin -> verified publisher pubkey (spec §7.3)
-const APPROVED = "bitportal:approved"; // "origin|pubkey|d" -> true (spec §6.5 fast path)
-const ASK_ALWAYS = "bitportal:airlock-ask"; // "origin|pubkey|d" -> true: always stop at the Airlock for this world
-
 function el(tag: string, attrs: Record<string, string> = {}, ...children: (Node | string)[]): HTMLElement {
   const e = document.createElement(tag);
   for (const [k, v] of Object.entries(attrs)) e.setAttribute(k, v);
@@ -163,212 +111,14 @@ function issueList(issues: Issue[], kind: "warn" | "bad"): HTMLElement {
   return el("ul", { class: `issues ${kind}` }, ...issues.map((i) => el("li", {}, i.message)));
 }
 
-interface Assessment {
-  /** The site publishes an NSWP manifest, so it will understand an arrival context. */
-  nswpAware: boolean;
-  /** Set when the description comes from the starter set's curator, not the site itself. */
-  listedBy: string | null;
-  url: string;
-  origin: string;
-  hostPrefix: string;
-  domain: string;
-  world: World | null;
-  manifest: Manifest | null;
-  verification: Verification | null;
-  warnings: Issue[];
-  blockers: Issue[];
-  relayStatus: Record<string, string>;
-  publisherChanged: boolean;
-  /** The world is on this copy's own list. */
-  onList: boolean;
-  /** The visitor has gone through the Airlock to this site before, with this same publisher. */
-  beenBefore: boolean;
-  /** What the operators' lists say of it (`operatorsSay`). */
-  operators: { say: "blocked" | "held" | "open"; reason?: string };
-}
-
-async function assess(): Promise<Assessment | { fatal: Issue }> {
-  const req = parseAirlockFragment(location.hash);
-  if (!req) return { fatal: { code: "no_destination", path: "", message: "" } };
-  const warnings: Issue[] = [];
-  let world: World | null = null;
-  let relayStatus: Record<string, string> = {};
-  // The starter set ships with BitPortal, signed. Its worlds are known even
-  // when no relay has them.
-  let starter: Catalog | null = null;
-  try {
-    starter = buildCatalog(bundleJson as unknown as StarterBundle);
-  } catch {
-    /* a broken bundle just means no local knowledge */
-  }
-
-  // 1. Resolve the world announcement, if the portal named one.
-  if (req.to.startsWith("naddr1") && !req.naddr) return { fatal: { code: "naddr_invalid", path: "to", message: "The portal's world reference is malformed." } };
-  if (req.naddr) {
-    // The visitor's own relays first; the portal's hints are only extra places to look.
-    const relays = [...new Set([...loadSettings().relays, ...(req.naddr.relays ?? [])])].slice(0, 6);
-    const res = await queryRelays(relays, { kinds: [WORLD_KIND], authors: [req.naddr.pubkey], "#d": [req.naddr.identifier] });
-    relayStatus = res.relays;
-    const bundled = starter?.entries.find((e) => e.event.pubkey === req.naddr!.pubkey && e.world.d === req.naddr!.identifier)?.event;
-    const latest = latestAddressable(bundled ? [...res.events, bundled] : res.events)[0];
-    if (latest) {
-      const parsed = parseWorldEvent(latest);
-      if (parsed.ok) {
-        world = parsed.value;
-        warnings.push(...parsed.warnings);
-      } else warnings.push({ code: "announcement_invalid", path: "", message: "The world's announcement is invalid, so it is treated as unlisted." });
-    } else warnings.push({ code: "announcement_not_found", path: "", message: "This world's announcement wasn't found on your relays, so it can't be verified." });
-  }
-
-  // 2. Decide the URL. The announcement wins; a differing portal URL is a warning.
-  const url = world?.url ?? req.url;
-  if (!url) return { fatal: { code: "destination_unresolved", path: "", message: "The world couldn't be found and the portal gave no URL." } };
-  if (world && req.url && checkDestination(req.url).ok && new URL(req.url).href !== new URL(world.url).href) {
-    warnings.push({ code: "portal_url_mismatch", path: "", message: "The portal's URL differs from the world's announcement. The announcement's URL is used." });
-  }
-  const dest = checkDestination(url);
-  if (!dest.ok) return { fatal: dest.error };
-  warnings.push(...dest.warnings);
-
-  // 3. The origin's manifest decides verification (spec §7.3).
-  const m = await fetchManifest(dest.value.url);
-  let verification: Verification | null = null;
-  if (m.manifest && world) verification = verifyOrigin(world, m.manifest, m.url);
-  // Only a world its curator listed for someone else's site, not one the same key announced as its own.
-  const listedBy = (world && starter?.entries.find((e) => e.curatorListing && e.id === `${WORLD_KIND}:${world.pubkey}:${world.d}`)?.listedBy) ?? null;
-  if (!m.manifest) {
-    warnings.push(
-      listedBy
-        ? { code: "curator_listing", path: "", message: `This site hasn't announced itself. Its name and description here come from ${listedBy}, not from the site.` }
-        : { code: "no_manifest", path: "", message: "This site has no readable NSWP manifest, so no publisher can be verified for it." },
-    );
-  }
-  if (!world) warnings.push({ code: "unlisted", path: "", message: "This destination isn't a listed world. Check the address carefully." });
-
-  // 4. Publisher pinning: warn if the verified publisher for this origin changed.
-  const pins = readJson<Record<string, string>>(PINS, {});
-  let publisherChanged = false;
-  if (verification?.verified && world?.pubkey) {
-    const pinned = pins[dest.value.origin];
-    if (pinned && pinned !== world.pubkey) {
-      publisherChanged = true;
-      warnings.push({
-        code: "publisher_changed",
-        path: "",
-        message: "The verified publisher for this site has changed since your last visit. A lapsed domain bought by someone else looks exactly like this.",
-      });
-    }
-  }
-
-  return {
-    nswpAware: !!m.manifest,
-    listedBy,
-    url: dest.value.url,
-    origin: dest.value.origin,
-    hostPrefix: dest.value.hostPrefix,
-    domain: dest.value.registrableDomain ?? dest.value.hostname,
-    world,
-    manifest: m.manifest ?? null,
-    verification,
-    warnings,
-    blockers: [],
-    relayStatus,
-    publisherChanged,
-    onList: !!world && !!starter && starter.allowed.has(`${WORLD_KIND}:${world.pubkey}:${world.d}`),
-    operators: await operatorsSay(world, dest.value.origin, starter),
-    beenBefore: !!verification?.verified && !!world?.pubkey && pins[dest.value.origin] === world.pubkey,
-  };
-}
-
-/**
- * What the operators' lists say of where this door leads, whatever door or link led here: the same rule the room and
- * the lobby keep (src/shared/access-lists.ts, `denyRead`).
- * - **blocked:** the world is on their worlds block, or its maker on their people block; or, reached by a bare address,
- *   the address is a blocked world's own. Never opened, with no way on.
- * - **held:** a stranger's world (not theirs, not on the starter set or an allow list, not one of the visitor's saved
- *   doors) while their block lists are unread: not opened yet, with a way to ask again.
- * A kept copy of the lists is used at once where it is read; otherwise relays are asked (the visitor's own and the kit's
- * defaults), four seconds at most. Either way a fresh copy is kept for next time.
- */
-/** How long the door page waits for fresh lists where a kept copy of them reads already. */
-const FRESH_LISTS_MS = 1500;
 /** While a stranger's world is held, the door page asks again by itself this often, this many times, then waits for a press. */
 const HELD_AGAIN_MS = 8000;
 const HELD_AGAIN_MOST = 8;
-
-async function operatorsSay(world: World | null, origin: string, starter: Catalog | null): Promise<{ say: "blocked" | "held" | "open"; reason?: string }> {
-  const relays = listRelays(loadSettings().relays);
-  /** The lists from relays, `ms` at most: kept beside what was kept (the newest copy of each wins), and whether any relay answered. */
-  const ask = async (ms: number) => {
-    const got = await Promise.all(accessQueries().map((f) => queryRelays(relays, f as Parameters<typeof queryRelays>[1], ms).catch(() => ({ events: [], relays: {} as Record<string, string> }))));
-    const answered = got.some((r) => Object.values(r.relays).some((said) => said === "eose"));
-    return { kept: keepAccess(got.flatMap((r) => r.events)), answered };
-  };
-  // The door page is where a block must be freshest: the relays are asked every time, and waited for a moment even
-  // where a kept copy reads (a block made since it was kept takes hold here). The kept copy alone only if no relay
-  // answered in that time; and where nothing kept reads, as long as a relay may take.
-  const kept = accessFor(loadKeptAccess());
-  const fresh = await ask(denyRead(kept) ? FRESH_LISTS_MS : 4000);
-  const snap = fresh.answered ? accessFor(fresh.kept) : kept;
-  const ops = new Set(INSTANCE.operators);
-  const maker = world?.pubkey ?? "";
-  const coordinate = world && maker ? `${WORLD_KIND}:${maker}:${world.d}` : "";
-  if (coordinate && !ops.has(maker)) {
-    if (snap.addresses.deny.includes(coordinate)) return { say: "blocked", reason: "operator_blocked_world" };
-    if (snap.people.deny.includes(maker)) return { say: "blocked", reason: "operator_blocked_maker" };
-  }
-  // A bare address: blocked if it is a blocked world's own (asked of relays by those worlds' coordinates).
-  if (!coordinate && snap.addresses.deny.length) {
-    const named = snap.addresses.deny.slice(0, 100).map((c) => c.split(":")).filter((p) => p.length >= 3);
-    const res = await queryRelays(relays, { kinds: [WORLD_KIND], authors: [...new Set(named.map((p) => p[1]!))], "#d": [...new Set(named.map((p) => p.slice(2).join(":")))], limit: 200 }, 4000).catch(() => null);
-    for (const e of res?.events ?? []) {
-      const parsed = parseWorldEvent(e);
-      if (!parsed.ok || !snap.addresses.deny.includes(`${WORLD_KIND}:${e.pubkey}:${parsed.value.d}`)) continue;
-      try {
-        if (new URL(parsed.value.url).origin === origin) return { say: "blocked", reason: "operator_blocked_world" };
-      } catch {
-        /* not an address */
-      }
-    }
-  }
-  if (denyRead(snap)) return { say: "open" };
-  const known =
-    (!!coordinate && (ops.has(maker) || snap.addresses.allow.includes(coordinate) || snap.people.allow.includes(maker) || !!starter?.entries.some((e) => e.id === coordinate) || loadSaved().some((x) => x.id === coordinate))) ||
-    (!coordinate && !!starter?.entries.some((e) => {
-      try {
-        return new URL(e.world.url).origin === origin;
-      } catch {
-        return false;
-      }
-    }));
-  return known ? { say: "open" } : { say: "held", reason: "block_list_unread" };
-}
 
 function entryFromFragment(): string | undefined {
   return parseAirlockFragment(location.hash)?.entryPoint;
 }
 
-
-/**
- * The visitor's settings as they go on: what this browser keeps for them, and over it whatever the place they are
- * leaving said they have now (prefs.ts). So a door opened from the front page, which says nothing, still takes
- * what they prefer along: a filled screen, how they move, how fast the view turns.
- */
-function carriedSettings(said: TravelSettings | undefined): { settings?: TravelSettings } {
-  let kept: TravelSettings = {};
-  try {
-    kept = keptSettings(localStorage);
-  } catch {
-    /* storage unavailable: only what was said goes on */
-  }
-  const settings = settingsToCarry(kept, said);
-  // A thing this copy refuses (its operators' item lists, src/shared/access.ts) isn't carried through its door, in
-  // hand or worn: it is put away, and stays in the bag.
-  const refused = { items_refused: keptItemsRefused() };
-  if (settings.holding && !itemAllowed(refused, settings.holding.item)) settings.holding = "";
-  if (settings.wearing && !itemAllowed(refused, settings.wearing.item)) settings.wearing = "";
-  return hasSettings(settings) ? { settings } : {};
-}
 
 async function render(): Promise<void> {
   // Opened as a page of its own at a desk, it is opened again inside the page that keeps the screen filled from
@@ -421,7 +171,7 @@ async function render(): Promise<void> {
       // they said it shouldn't, and only on this site's own record that it was on (the shell saw it: room-record.ts),
       // never on the link the world wrote: a link is anyone's to write.
       // How they move goes with them too: a preference, with nothing to decide about it.
-      const carry = { ...carriedOn(way, { stay: true, mic: micMayTravel() && roomRecordHeld() }), ...withBlocked(), ...(way.moving ? { moving: way.moving } : {}), ...formToCarry(undefined), ...carriedSettings(way.settings) };
+      const carry = { ...carriedOn(way, { stay: true, mic: micMayTravel() && roomRecordHeld() }), ...withBlocked(), ...(way.moving ? { moving: way.moving } : {}), ...formToCarry(pressedWith, undefined), ...carriedSettings(way.settings) };
       // Who they blocked where they came from is a link's word. Nothing is asked on the way home, so it waits:
       // for the next door, or for Settings.
       if (way.blocked) storePendingBlocks(blocksToAsk(way.blocked, loadPendingBlocks(), loadBlockedEverywhere(), lastWorld()));
@@ -479,7 +229,7 @@ async function render(): Promise<void> {
   });
   $("checking").append(" ", stop);
   const started = performance.now();
-  const a = await assess();
+  const a = await assessDoor(req);
   $("checking").hidden = true;
   if ("fatal" in a) {
     main.append(
@@ -569,12 +319,12 @@ async function render(): Promise<void> {
   const entry = entryFromFragment();
   // Read on a headset's flat panel with a controller's ray: everything to press is larger.
   if (req.immersive) document.body.classList.add("from-vr");
-  const approvalKey = a.world?.pubkey ? `${a.origin}|${a.world.pubkey}|${a.world.d}` : null;
-  const approved = readJson<Record<string, boolean>>(APPROVED, {});
+  const approvalKey = approvalKeyOf(a);
+  const ticks = ticksFor(a);
   // People a world says the visitor blocked there, and any still waiting from a trip home. A question to answer,
   // so this screen isn't hurried past.
   const asking = blocksToAsk(req.blocked, loadPendingBlocks(), loadBlockedEverywhere(), lastWorld());
-  const askAlways = !!approvalKey && readJson<Record<string, boolean>>(ASK_ALWAYS, {})[approvalKey] === true;
+  const askAlways = ticks.askAlways;
 
   const host = el("p", { class: "host" }, el("span", { class: "prefix" }, a.hostPrefix), el("strong", {}, a.domain));
   const status = verified
@@ -709,14 +459,11 @@ async function render(): Promise<void> {
   } catch {
     /* said without its name */
   }
-  const canName = !!who && verified && !signsThere;
-  const remembered = goMode();
   // Signed in is signed in everywhere (NSWP-10): to a site that has proved who it is they go by name, with nothing
   // to choose at each door, unless they have said to go as a guest. What they pressed a moment ago where they
-  // signed in, for this door, comes first: it is their choice for this trip.
-  const mode: GoMode = startingMode({ canName: canName && once !== "guest", hasLook: !!mine, asGuest: once === "name" ? false : goesAsGuest(), last: remembered === "name" ? "look" : remembered });
-  // They asked to go by name and can't: that is something to be told, not hurried past.
-  const unmet = once === "name" && mode !== "name";
+  // signed in, for this door, comes first: it is their choice for this trip. `unmet`: they asked to go by name and
+  // can't, which is something to be told, not hurried past.
+  const { mode, canName, unmet } = goingAs({ signedIn: !!who, verified, signsThere, hasLook: !!mine, once, asGuest: goesAsGuest(), remembered: goMode() });
   const NOTES: Record<GoMode, string> = {
     name: "This site, and the people in any room you join there, will learn your public key, together with your IP address in a room. The pass that proves it lasts four hours and can't be taken back.",
     look: "Your look lets people here recognise you from other worlds. Nobody is told who you are.",
@@ -768,7 +515,7 @@ async function render(): Promise<void> {
       type: "checkbox",
       id: "remember",
       ...(verified ? {} : { disabled: "" }),
-      ...(approvalKey && approved[approvalKey] ? { checked: "" } : {}),
+      ...(ticks.approved ? { checked: "" } : {}),
     }),
     el("label", { for: "remember" }, "Skip this screen next time for this world", verified ? "" : el("span", { class: "muted" }, " (only for verified worlds)")),
   );
@@ -828,8 +575,8 @@ async function render(): Promise<void> {
   }
 
   // Test aid for people without a headset; only the reference worlds understand ?xr=emulate.
-  const isReferenceWorld = !!w && w.topics.includes("nswp") && w.topics.includes("reference");
-  if (isReferenceWorld) {
+  const referenceWorld = isReferenceWorld(w);
+  if (referenceWorld) {
     body.append(
       el(
         "div",
@@ -844,26 +591,8 @@ async function render(): Promise<void> {
   /** Through the door. Returns false if they are still here: a pass couldn't be signed, or they said stop. */
   let stopped = false;
   const leave = async (): Promise<boolean> => {
-    if (verified && approvalKey) {
-      // Ticked remembers this world; unticking an earlier approval forgets it.
-      const next = { ...readJson<Record<string, boolean>>(APPROVED, {}) };
-      if (($("remember") as HTMLInputElement).checked) next[approvalKey] = true;
-      else delete next[approvalKey];
-      writeJson(APPROVED, next);
-    }
-    if (approvalKey) {
-      const asks = { ...readJson<Record<string, boolean>>(ASK_ALWAYS, {}) };
-      if (($("always-ask") as HTMLInputElement).checked) asks[approvalKey] = true;
-      else delete asks[approvalKey];
-      writeJson(ASK_ALWAYS, asks);
-    }
-    if (verified && w?.pubkey) writeJson(PINS, { ...readJson<Record<string, string>>(PINS, {}), [a.origin]: w.pubkey });
-    let target = a.url;
-    if (isReferenceWorld && ($("emulate") as HTMLInputElement).checked) {
-      const u = new URL(target);
-      u.searchParams.set("xr", "emulate");
-      target = u.href;
-    }
+    keepCrossing(a, { remember: ($("remember") as HTMLInputElement).checked, askAlways: ($("always-ask") as HTMLInputElement).checked });
+    const target = targetOf(a, referenceWorld && ($("emulate") as HTMLInputElement).checked);
     // A site that hasn't adopted NSWP gets a plain visit: nothing is added to
     // its address that it didn't ask for.
     // On a development server, a site that is being served there is visited there (core, local.ts). The check above
@@ -876,7 +605,7 @@ async function render(): Promise<void> {
     // What goes with the visitor is what they chose on this screen. The choice is remembered for next time.
     const how = mine || who ? chosen() : "plain";
     // By name with no look of their own, they wear the one their key generates.
-    const look = how === "plain" ? undefined : mine ? inlineLook(mine) : how === "name" && who ? JSON.stringify({ s: who.pubkey }) : undefined;
+    const look = lookFor(how, mine ? inlineLook(mine) : null, who?.pubkey ?? null);
     let pass: Awaited<ReturnType<typeof issuePass>> | undefined;
     if (how === "name" && who && canName) {
       go.disabled = true;
@@ -917,7 +646,7 @@ async function render(): Promise<void> {
     } catch {
       /* the next report says "where you came from" */
     }
-    const carry = { ...carriedOn(req, { stay: !!stayBox?.checked, mic: !!micBox?.checked && roomRecordHeld() }), ...(a.nswpAware ? withBlocked() : {}), ...(req.moving ? { moving: req.moving } : {}), ...formToCarry(req.form), ...carriedSettings(req.settings) };
+    const carry = carryOf(req, a, { stay: !!stayBox?.checked, mic: !!micBox?.checked, micRecorded: roomRecordHeld(), pressed: pressedWith });
     // Remembered once it has worked, so a pass that couldn't be signed doesn't become the habit.
     if (mine || who) setGoMode(how);
     if (stopped) return false;
@@ -925,7 +654,7 @@ async function render(): Promise<void> {
     // keeps the screen, as BitPortal's own are (docs/plans/full-screen-in-every-world.md): marked for this tab before
     // it goes. Anything else is gone to the ordinary way.
     if (a.onList || verified) markShown(target);
-    goFrom(await toLocal(buildArrivalUrl(target, { ...(entry ? { entry } : {}), ...(await withMain()), ...(INSTANCE.signer ? { signer: INSTANCE.signer } : {}), ...(look ? { look } : {}), ...(pass ?? {}), ...(req.immersive ? { immersive: true as const } : {}), ...carry })), { real: target });
+    goFrom(await toLocal(arrivalOf(target, { entry, airlock: await selfForWorlds(), signer: INSTANCE.signer, look, pass, immersive: !!req.immersive, carry })), { real: target });
     return true;
   };
   go.addEventListener("click", () => void leave());
@@ -965,20 +694,7 @@ async function render(): Promise<void> {
 
   // How much of this screen the crossing needs (crossing.ts). A place they know, with nothing changed and nothing to
   // answer, needs none of it: they are shown where they are going, and they go.
-  const crossing = crossingFor({
-    verified,
-    onList: a.onList,
-    beenBefore: a.beenBefore,
-    approved: !!approvalKey && approved[approvalKey] === true,
-    askAlways,
-    publisherChanged: a.publisherChanged,
-    warnings: a.warnings.length,
-    asking: asking.length,
-    fit: fit.tone,
-    setting: loadSettings().airlock,
-    held,
-    unmet,
-  });
+  const crossing = crossingOf(a, { asking: asking.length, fit: fit.tone, setting: loadSettings().airlock, held, unmet });
   document.body.dataset.crossing = crossing;
   if (crossing === "straight") {
     card.hidden = true;

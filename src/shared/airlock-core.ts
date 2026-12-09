@@ -1,0 +1,437 @@
+/**
+ * What the Airlock decides, with no page to draw it on (docs/plans/airlock-in-vr.md, step 1). The flat Airlock
+ * (`src/go/airlock.ts`) asks this module and draws its answer; the room's crossing chamber, drawn in VR, will ask the
+ * same module, so the two can't drift apart. The module covers:
+ * - **the door, checked** (`assessDoor`): the world's announcement on the visitor's relays, the site's own manifest
+ *   proving its publisher that moment, this copy's list, and what the operators' lists say (`operatorsSay`);
+ * - **how much of the Airlock the crossing needs** (`crossingOf`, over `crossingFor` in crossing.ts);
+ * - **how the visitor goes** (`goingAs`): by name, wearing their look, or plain;
+ * - **what goes with them** (`carryOf`, `carriedSettings`, `withBlocked`, `formToCarry`);
+ * - **what is kept once they go** (`keepCrossing`): their tick for the world, their "always stop", the publisher's pin;
+ * - **the arrival address** (`targetOf`, `arrivalOf`), as `buildArrivalUrl` writes it.
+ * Signing a pass, and anything shown or pressed, stay with whoever draws the Airlock.
+ */
+import {
+  buildArrivalUrl,
+  checkDestination,
+  fetchManifest,
+  hasSettings,
+  itemAllowed,
+  latestAddressable,
+  parseWorldEvent,
+  queryRelays,
+  verifyOrigin,
+  WORLD_KIND,
+  type AirlockRequest,
+  type Issue,
+  type Manifest,
+  type TravelSettings,
+  type Verification,
+  type World,
+} from "@nswp/core";
+
+import bundleJson from "../starter/starter-set.json";
+import { buildCatalog, type Catalog, type StarterBundle } from "./catalog.js";
+import { INSTANCE } from "./instance.js";
+import { MAIN_PLACE_PATH, MAIN_PLACE_TITLE } from "./main-place.js";
+import { loadSettings } from "./settings.js";
+import { carriedOn } from "./travel.js";
+import { keptSettings, settingsToCarry } from "./prefs.js";
+import { accessFor, accessQueries, denyRead, keepAccess, keptItemsRefused, listRelays, loadKeptAccess } from "./access-lists.js";
+import { loadSaved } from "./saved.js";
+import { blockedToCarry, loadBlockedEverywhere, roomBlocks } from "./blocked.js";
+import { crossingFor, type Crossing } from "./crossing.js";
+import { startingMode, type GoMode } from "./look.js";
+
+/** origin → the verified publisher's key, the last time the visitor went (spec §7.3). */
+export const PINS = "bitportal:publisher-pins";
+/** "origin|pubkey|d" → true: skip the Airlock next time for this world (spec §6.5, the fast path). */
+export const APPROVED = "bitportal:approved";
+/** "origin|pubkey|d" → true: always stop at the Airlock for this world. */
+export const ASK_ALWAYS = "bitportal:airlock-ask";
+/** The last world the Airlock sent the visitor to, as a host: where a block they report was most likely made. */
+export const LAST_WORLD = "bitportal:last-world";
+
+/** A kept value, or `fallback` where there is no storage or nothing readable. */
+export function kept<T>(store: Storage | null, key: string, fallback: T): T {
+  try {
+    const v = store?.getItem(key);
+    return v ? (JSON.parse(v) as T) : fallback;
+  } catch {
+    return fallback;
+  }
+}
+/** Keep a value; where storage is unavailable, features degrade and the page still works. */
+export function keep(store: Storage | null, key: string, value: unknown): void {
+  try {
+    store?.setItem(key, JSON.stringify(value));
+  } catch {
+    /* storage unavailable */
+  }
+}
+/** This page's localStorage, or null where it can't be had. */
+export function localStore(): Storage | null {
+  try {
+    return typeof localStorage === "undefined" ? null : localStorage;
+  } catch {
+    return null;
+  }
+}
+
+export interface DoorAssessment {
+  /** The site publishes an NSWP manifest, so it will understand an arrival context. */
+  nswpAware: boolean;
+  /** Set when the description comes from the starter set's curator, not the site itself. */
+  listedBy: string | null;
+  url: string;
+  origin: string;
+  hostPrefix: string;
+  domain: string;
+  world: World | null;
+  manifest: Manifest | null;
+  verification: Verification | null;
+  warnings: Issue[];
+  blockers: Issue[];
+  relayStatus: Record<string, string>;
+  publisherChanged: boolean;
+  /** The world is on this copy's own list. */
+  onList: boolean;
+  /** The visitor has gone through the Airlock to this site before, with this same publisher. */
+  beenBefore: boolean;
+  /** What the operators' lists say of it (`operatorsSay`). */
+  operators: { say: "blocked" | "held" | "open"; reason?: string };
+}
+
+/** The starter set that ships with BitPortal, signed: its worlds are known even when no relay has them. */
+export function starterCatalog(): Catalog | null {
+  try {
+    return buildCatalog(bundleJson as unknown as StarterBundle);
+  } catch {
+    return null; // a broken bundle just means no local knowledge
+  }
+}
+
+/** Check a door: where it leads, whether its site proves its publisher, and everything known of it here. */
+export async function assessDoor(req: AirlockRequest, store: Storage | null = localStore()): Promise<DoorAssessment | { fatal: Issue }> {
+  const warnings: Issue[] = [];
+  let world: World | null = null;
+  let relayStatus: Record<string, string> = {};
+  const starter = starterCatalog();
+
+  // 1. Resolve the world announcement, if the portal named one.
+  if (req.to.startsWith("naddr1") && !req.naddr) return { fatal: { code: "naddr_invalid", path: "to", message: "The portal's world reference is malformed." } };
+  if (req.naddr) {
+    // The visitor's own relays first; the portal's hints are only extra places to look.
+    const relays = [...new Set([...loadSettings().relays, ...(req.naddr.relays ?? [])])].slice(0, 6);
+    const res = await queryRelays(relays, { kinds: [WORLD_KIND], authors: [req.naddr.pubkey], "#d": [req.naddr.identifier] });
+    relayStatus = res.relays;
+    const bundled = starter?.entries.find((e) => e.event.pubkey === req.naddr!.pubkey && e.world.d === req.naddr!.identifier)?.event;
+    const latest = latestAddressable(bundled ? [...res.events, bundled] : res.events)[0];
+    if (latest) {
+      const parsed = parseWorldEvent(latest);
+      if (parsed.ok) {
+        world = parsed.value;
+        warnings.push(...parsed.warnings);
+      } else warnings.push({ code: "announcement_invalid", path: "", message: "The world's announcement is invalid, so it is treated as unlisted." });
+    } else warnings.push({ code: "announcement_not_found", path: "", message: "This world's announcement wasn't found on your relays, so it can't be verified." });
+  }
+
+  // 2. Decide the URL. The announcement wins; a differing portal URL is a warning.
+  const url = world?.url ?? req.url;
+  if (!url) return { fatal: { code: "destination_unresolved", path: "", message: "The world couldn't be found and the portal gave no URL." } };
+  if (world && req.url && checkDestination(req.url).ok && new URL(req.url).href !== new URL(world.url).href) {
+    warnings.push({ code: "portal_url_mismatch", path: "", message: "The portal's URL differs from the world's announcement. The announcement's URL is used." });
+  }
+  const dest = checkDestination(url);
+  if (!dest.ok) return { fatal: dest.error };
+  warnings.push(...dest.warnings);
+
+  // 3. The origin's manifest decides verification (spec §7.3).
+  const m = await fetchManifest(dest.value.url);
+  let verification: Verification | null = null;
+  if (m.manifest && world) verification = verifyOrigin(world, m.manifest, m.url);
+  // Only a world its curator listed for someone else's site, not one the same key announced as its own.
+  const listedBy = (world && starter?.entries.find((e) => e.curatorListing && e.id === `${WORLD_KIND}:${world.pubkey}:${world.d}`)?.listedBy) ?? null;
+  if (!m.manifest) {
+    warnings.push(
+      listedBy
+        ? { code: "curator_listing", path: "", message: `This site hasn't announced itself. Its name and description here come from ${listedBy}, not from the site.` }
+        : { code: "no_manifest", path: "", message: "This site has no readable NSWP manifest, so no publisher can be verified for it." },
+    );
+  }
+  if (!world) warnings.push({ code: "unlisted", path: "", message: "This destination isn't a listed world. Check the address carefully." });
+
+  // 4. Publisher pinning: warn if the verified publisher for this origin changed.
+  const pins = kept<Record<string, string>>(store, PINS, {});
+  let publisherChanged = false;
+  if (verification?.verified && world?.pubkey) {
+    const pinned = pins[dest.value.origin];
+    if (pinned && pinned !== world.pubkey) {
+      publisherChanged = true;
+      warnings.push({
+        code: "publisher_changed",
+        path: "",
+        message: "The verified publisher for this site has changed since your last visit. A lapsed domain bought by someone else looks exactly like this.",
+      });
+    }
+  }
+
+  return {
+    nswpAware: !!m.manifest,
+    listedBy,
+    url: dest.value.url,
+    origin: dest.value.origin,
+    hostPrefix: dest.value.hostPrefix,
+    domain: dest.value.registrableDomain ?? dest.value.hostname,
+    world,
+    manifest: m.manifest ?? null,
+    verification,
+    warnings,
+    blockers: [],
+    relayStatus,
+    publisherChanged,
+    onList: !!world && !!starter && starter.allowed.has(`${WORLD_KIND}:${world.pubkey}:${world.d}`),
+    operators: await operatorsSay(world, dest.value.origin, starter),
+    beenBefore: !!verification?.verified && !!world?.pubkey && pins[dest.value.origin] === world.pubkey,
+  };
+}
+
+/** How long the door page waits for fresh lists where a kept copy of them reads already. */
+const FRESH_LISTS_MS = 1500;
+
+/**
+ * What the operators' lists say of where this door leads, whatever door or link led here: the same rule the room and
+ * the lobby keep (src/shared/access-lists.ts, `denyRead`).
+ * - **blocked:** the world is on their worlds block, or its maker on their people block; or, reached by a bare address,
+ *   the address is a blocked world's own. Never opened, with no way on.
+ * - **held:** a stranger's world (not theirs, not on the starter set or an allow list, not one of the visitor's saved
+ *   doors) while their block lists are unread: not opened yet, with a way to ask again.
+ * A kept copy of the lists is used at once where it is read; otherwise relays are asked (the visitor's own and the kit's
+ * defaults), four seconds at most. Either way a fresh copy is kept for next time.
+ */
+export async function operatorsSay(world: World | null, origin: string, starter: Catalog | null): Promise<{ say: "blocked" | "held" | "open"; reason?: string }> {
+  const relays = listRelays(loadSettings().relays);
+  /** The lists from relays, `ms` at most: kept beside what was kept (the newest copy of each wins), and whether any relay answered. */
+  const ask = async (ms: number) => {
+    const got = await Promise.all(accessQueries().map((f) => queryRelays(relays, f as Parameters<typeof queryRelays>[1], ms).catch(() => ({ events: [], relays: {} as Record<string, string> }))));
+    const answered = got.some((r) => Object.values(r.relays).some((said) => said === "eose"));
+    return { kept: keepAccess(got.flatMap((r) => r.events)), answered };
+  };
+  // The door page is where a block must be freshest: the relays are asked every time, and waited for a moment even
+  // where a kept copy reads (a block made since it was kept takes hold here). The kept copy alone only if no relay
+  // answered in that time; and where nothing kept reads, as long as a relay may take.
+  const keptLists = accessFor(loadKeptAccess());
+  const fresh = await ask(denyRead(keptLists) ? FRESH_LISTS_MS : 4000);
+  const snap = fresh.answered ? accessFor(fresh.kept) : keptLists;
+  const ops = new Set(INSTANCE.operators);
+  const maker = world?.pubkey ?? "";
+  const coordinate = world && maker ? `${WORLD_KIND}:${maker}:${world.d}` : "";
+  if (coordinate && !ops.has(maker)) {
+    if (snap.addresses.deny.includes(coordinate)) return { say: "blocked", reason: "operator_blocked_world" };
+    if (snap.people.deny.includes(maker)) return { say: "blocked", reason: "operator_blocked_maker" };
+  }
+  // A bare address: blocked if it is a blocked world's own (asked of relays by those worlds' coordinates).
+  if (!coordinate && snap.addresses.deny.length) {
+    const named = snap.addresses.deny.slice(0, 100).map((c) => c.split(":")).filter((p) => p.length >= 3);
+    const res = await queryRelays(relays, { kinds: [WORLD_KIND], authors: [...new Set(named.map((p) => p[1]!))], "#d": [...new Set(named.map((p) => p.slice(2).join(":")))], limit: 200 }, 4000).catch(() => null);
+    for (const e of res?.events ?? []) {
+      const parsed = parseWorldEvent(e);
+      if (!parsed.ok || !snap.addresses.deny.includes(`${WORLD_KIND}:${e.pubkey}:${parsed.value.d}`)) continue;
+      try {
+        if (new URL(parsed.value.url).origin === origin) return { say: "blocked", reason: "operator_blocked_world" };
+      } catch {
+        /* not an address */
+      }
+    }
+  }
+  if (denyRead(snap)) return { say: "open" };
+  const known =
+    (!!coordinate && (ops.has(maker) || snap.addresses.allow.includes(coordinate) || snap.people.allow.includes(maker) || !!starter?.entries.some((e) => e.id === coordinate) || loadSaved().some((x) => x.id === coordinate))) ||
+    (!coordinate && !!starter?.entries.some((e) => {
+      try {
+        return new URL(e.world.url).origin === origin;
+      } catch {
+        return false;
+      }
+    }));
+  return known ? { say: "open" } : { say: "held", reason: "block_list_unread" };
+}
+
+/** The key the visitor's ticks for one world are kept under: its site, its publisher and its `d`. Null for an unlisted site. */
+export function approvalKeyOf(a: Pick<DoorAssessment, "origin" | "world">): string | null {
+  return a.world?.pubkey ? `${a.origin}|${a.world.pubkey}|${a.world.d}` : null;
+}
+
+/** The visitor's ticks for this world, as kept. */
+export function ticksFor(a: Pick<DoorAssessment, "origin" | "world">, store: Storage | null = localStore()): { approved: boolean; askAlways: boolean } {
+  const key = approvalKeyOf(a);
+  if (!key) return { approved: false, askAlways: false };
+  return { approved: kept<Record<string, boolean>>(store, APPROVED, {})[key] === true, askAlways: kept<Record<string, boolean>>(store, ASK_ALWAYS, {})[key] === true };
+}
+
+/** How much of the Airlock this crossing needs (crossing.ts), from the door as checked and the visitor's own state. */
+export function crossingOf(
+  a: DoorAssessment,
+  o: { asking: number; fit: "ok" | "plain" | "warn" | "bad"; setting: "known" | "ask"; held: boolean; unmet: boolean; store?: Storage | null },
+): Crossing {
+  const ticks = ticksFor(a, o.store === undefined ? localStore() : o.store);
+  return crossingFor({
+    verified: !!a.verification?.verified,
+    onList: a.onList,
+    beenBefore: a.beenBefore,
+    approved: ticks.approved,
+    askAlways: ticks.askAlways,
+    publisherChanged: a.publisherChanged,
+    warnings: a.warnings.length,
+    asking: o.asking,
+    fit: o.fit,
+    setting: o.setting,
+    held: o.held,
+    unmet: o.unmet,
+  });
+}
+
+/**
+ * How the visitor goes. Where this host names a sign-in address (`signsThere`), they sign in at the world itself, so
+ * nothing that says who they are is sent from here. Elsewhere, by name is for a site that has proved it is who it
+ * says. `once` is what they pressed a moment ago where they signed in, for this door; it comes first.
+ */
+export function goingAs(o: {
+  signedIn: boolean;
+  verified: boolean;
+  signsThere: boolean;
+  hasLook: boolean;
+  once: "name" | "guest" | null;
+  asGuest: boolean;
+  remembered: GoMode;
+}): { mode: GoMode; canName: boolean; unmet: boolean } {
+  const canName = o.signedIn && o.verified && !o.signsThere;
+  const mode = startingMode({ canName: canName && o.once !== "guest", hasLook: o.hasLook, asGuest: o.once === "name" ? false : o.asGuest, last: o.remembered === "name" ? "look" : o.remembered });
+  return { mode, canName, unmet: o.once === "name" && mode !== "name" };
+}
+
+/** The look that goes with them: none going plain; their own; or, by name with none of their own, their key's. */
+export function lookFor(how: GoMode, mine: string | null, whoPubkey: string | null): string | undefined {
+  if (how === "plain") return undefined;
+  if (mine) return mine;
+  return how === "name" && whoPubkey ? JSON.stringify({ s: whoPubkey }) : undefined;
+}
+
+/** The form that goes with the visitor: how they pressed the Airlock if they did, and otherwise what the link said. */
+export function formToCarry(pressed: "touch" | "desk" | undefined, said: "touch" | "desk" | undefined): { form?: "touch" | "desk" } {
+  const form = pressed ?? said;
+  return form ? { form } : {};
+}
+
+/** The visitor's own block list, as it goes with them: nothing when it is empty. */
+export function withBlocked(): { blocked?: string[] } {
+  const keys = blockedToCarry(loadBlockedEverywhere(), roomBlocks());
+  return keys.length ? { blocked: keys } : {};
+}
+
+/**
+ * The visitor's settings as they go on: what this browser keeps for them, and over it whatever the place they are
+ * leaving said they have now (prefs.ts). So a door opened from the front page, which says nothing, still takes
+ * what they prefer along: a filled screen, how they move, how fast the view turns.
+ */
+export function carriedSettings(said: TravelSettings | undefined, store: Storage | null = localStore()): { settings?: TravelSettings } {
+  let keptNow: TravelSettings = {};
+  try {
+    keptNow = keptSettings(store);
+  } catch {
+    /* storage unavailable: only what was said goes on */
+  }
+  const settings = settingsToCarry(keptNow, said);
+  // A thing this copy refuses (its operators' item lists, src/shared/access.ts) isn't carried through its door, in
+  // hand or worn: it is put away, and stays in the bag.
+  const refused = { items_refused: keptItemsRefused() };
+  if (settings.holding && !itemAllowed(refused, settings.holding.item)) settings.holding = "";
+  if (settings.wearing && !itemAllowed(refused, settings.wearing.item)) settings.wearing = "";
+  return hasSettings(settings) ? { settings } : {};
+}
+
+/**
+ * Everything that goes with the visitor through a door to a world: the room they stay in and their microphone (as
+ * they chose, and the microphone only on this site's own record of it), their blocks (only to a site that reads an
+ * arrival), how they move, their form, and their settings.
+ */
+export function carryOf(
+  req: AirlockRequest,
+  a: Pick<DoorAssessment, "nswpAware">,
+  o: { stay: boolean; mic: boolean; micRecorded: boolean; pressed: "touch" | "desk" | undefined; blocked?: { blocked?: string[] }; store?: Storage | null },
+) {
+  return {
+    ...carriedOn(req, { stay: o.stay, mic: o.mic && o.micRecorded }),
+    ...(a.nswpAware ? (o.blocked ?? withBlocked()) : {}),
+    ...(req.moving ? { moving: req.moving } : {}),
+    ...formToCarry(o.pressed, req.form),
+    ...carriedSettings(req.settings, o.store === undefined ? localStore() : o.store),
+  };
+}
+
+/** What is kept once the visitor goes: their ticks for this world, and the publisher they went to, pinned. */
+export function keepCrossing(a: Pick<DoorAssessment, "origin" | "world" | "verification">, chose: { remember: boolean; askAlways: boolean }, store: Storage | null = localStore()): void {
+  const key = approvalKeyOf(a);
+  const verified = !!a.verification?.verified;
+  if (verified && key) {
+    // Ticked remembers this world; unticking an earlier approval forgets it.
+    const next = { ...kept<Record<string, boolean>>(store, APPROVED, {}) };
+    if (chose.remember) next[key] = true;
+    else delete next[key];
+    keep(store, APPROVED, next);
+  }
+  if (key) {
+    const asks = { ...kept<Record<string, boolean>>(store, ASK_ALWAYS, {}) };
+    if (chose.askAlways) asks[key] = true;
+    else delete asks[key];
+    keep(store, ASK_ALWAYS, asks);
+  }
+  if (verified && a.world?.pubkey) keep(store, PINS, { ...kept<Record<string, string>>(store, PINS, {}), [a.origin]: a.world.pubkey });
+}
+
+/** Where the door goes: the world's address, with `?xr=emulate` where a reference world is asked to emulate a headset. */
+export function targetOf(a: Pick<DoorAssessment, "url">, emulate = false): string {
+  if (!emulate) return a.url;
+  const u = new URL(a.url);
+  u.searchParams.set("xr", "emulate");
+  return u.href;
+}
+
+/** Whether a world is one of the reference worlds, which understand `?xr=emulate`. */
+export const isReferenceWorld = (w: World | null): boolean => !!w && w.topics.includes("nswp") && w.topics.includes("reference");
+
+/**
+ * BitPortal's main place, said in every arrival the Airlock writes (protocol/03-arrival.md, "The main place"): the first
+ * row of every Travel tab, "Go to Cyberspace". Its address is on the Airlock's own site, as the kit requires
+ * (`readMainPlace`), so a world believes it; made from the same address the arrival gives as `airlock`.
+ */
+export const mainPlaceFor = (airlock: string): { title: string; url: string } => ({ title: MAIN_PLACE_TITLE, url: new URL(MAIN_PLACE_PATH, airlock).href });
+
+/**
+ * The arrival address for a world that reads one (spec §6.4): where to go, with the entry point asked for, the way
+ * back (`airlock`, the Airlock's address as a world is given it) and the main place beside it, the sign-in address,
+ * the visitor's look and pass, whether they come from a headset, and what goes with them (`carryOf`).
+ */
+export function arrivalOf(
+  target: string,
+  o: {
+    entry?: string;
+    airlock: string;
+    signer?: string;
+    look?: string;
+    pass?: object;
+    immersive: boolean;
+    carry: ReturnType<typeof carryOf>;
+  },
+): string {
+  return buildArrivalUrl(target, {
+    ...(o.entry ? { entry: o.entry } : {}),
+    airlock: o.airlock,
+    main: mainPlaceFor(o.airlock),
+    ...(o.signer ? { signer: o.signer } : {}),
+    ...(o.look ? { look: o.look } : {}),
+    ...(o.pass ?? {}),
+    ...(o.immersive ? { immersive: true as const } : {}),
+    ...o.carry,
+  } as Parameters<typeof buildArrivalUrl>[1]);
+}
