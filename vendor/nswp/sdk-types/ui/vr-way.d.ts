@@ -29,14 +29,29 @@ export declare function vrOrAside(controls: Controls, part: VrPart, open: () => 
 export declare function vrQuestionTitle(c: VrConfirm): string;
 /** The amounts, in one line, as BitLogin read them. */
 export declare function vrQuestionAmounts(c: VrConfirm): string;
+/** One row of an Allow, as drawn: BitLogin's heading where its group changes, or one thing it would allow. */
+export interface VrAllowRow {
+    heading: boolean;
+    words: string;
+    sensitive: boolean;
+}
+/**
+ * An Allow's rows, in BitLogin's order with the sensitive ones last (as core reads them): a heading wherever the group
+ * changes, and each line, a sensitive one marked as such in its words, so every menu shows it.
+ */
+export declare function vrAllowRows(c: VrConfirm): VrAllowRow[];
 /** The lines under it: BitLogin's warning, its words, and each part of a price. */
 export declare function vrQuestionLines(c: VrConfirm): string[];
 /** The press that says yes, in words that say what it does. */
 export declare function vrYesWords(c: VrConfirm): string;
 /** And the one that says no. */
 export declare const vrNoWords: (c: VrConfirm) => string;
-/** The tab BitLogin's question is drawn in: its heading and amounts on a card, with the two presses. */
-export declare const vrWaySection: () => UiSection;
+/**
+ * The tab BitLogin's question is drawn in: its heading and amounts on a card, with the two presses. For an Allow the
+ * card is the account it would be allowed as: its picture where BitLogin sent one that fits, else its colour.
+ * `redraw` is called when such a picture has been decoded.
+ */
+export declare const vrWaySection: (redraw?: () => void) => UiSection;
 /**
  * The presses: yes and no on a question, a row for each of its lines and each file of a pick, "Use BitLogin inside
  * VR: on" (which turns it off), and for a guest in a headset "Sign In using Phone" (their real account) and "Create an

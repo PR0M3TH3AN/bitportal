@@ -31,6 +31,7 @@ import {
   facingStep,
   freePlace,
   frontOf,
+  gateGlowGeometry,
   inFrame,
   offerTilesInfo,
   onFootprint,
@@ -40,7 +41,7 @@ import {
   seatWords,
   taken,
   wireFrameGeometry
-} from "./shared-OHZ4COTD.js";
+} from "./shared-ZVXV5I6T.js";
 import {
   BENCH_LENGTH,
   BENCH_LONGEST,
@@ -148,6 +149,7 @@ export {
   facingStep,
   freePlace,
   frontOf,
+  gateGlowGeometry,
   inFrame,
   loopFrames,
   metalTone,

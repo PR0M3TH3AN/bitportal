@@ -2192,6 +2192,7 @@ var sizeWords = (n) => {
 };
 function vrQuestionTitle(c) {
   if (c.title) return c.title;
+  if (c.what === "allow") return `Allow ${c.siteName ?? c.site ?? "this site"}?`;
   if (c.what === "pay") return `Pay ${satsWords(c.sats)}`;
   if (c.what === "take") return `Take ${satsWords(c.sats)}`;
   if (c.what === "save") return `Save ${c.name ?? "this file"} to your files`;
@@ -2217,8 +2218,26 @@ function vrQuestionAmounts(c) {
   } else if (c.what === "save") {
     if (c.size !== void 0) parts.push(sizeWords(c.size));
     if (c.private !== void 0) parts.push(c.private ? "kept private" : "public: anyone with its address can fetch it");
+  } else if (c.what === "allow") {
+    if (c.site) parts.push(c.site);
+    if (c.family) parts.push(c.family);
+    if (c.lasts) parts.push(`for ${lastsWords(c.lasts)}`);
   }
   return parts.join(" \xB7 ");
+}
+var lastsWords = (s) => {
+  const [n, unit] = s >= 86400 ? [Math.round(s / 86400), "day"] : s >= 3600 ? [Math.round(s / 3600), "hour"] : [Math.max(1, Math.round(s / 60)), "minute"];
+  return `${n} ${unit}${n === 1 ? "" : "s"}`;
+};
+function vrAllowRows(c) {
+  const rows = [];
+  let group = null;
+  for (const l of c.allows ?? []) {
+    if (l.group !== group && l.group) rows.push({ heading: true, words: l.group, sensitive: l.sensitive });
+    group = l.group;
+    rows.push({ heading: false, words: l.sensitive ? `Sensitive: ${l.words}` : l.words, sensitive: l.sensitive });
+  }
+  return rows;
 }
 function vrQuestionLines(c) {
   return [
@@ -2228,6 +2247,7 @@ function vrQuestionLines(c) {
   ];
 }
 function vrYesWords(c) {
+  if (c.what === "allow") return "Allow";
   if (c.what === "pay") return `Pay ${satsWords(c.sats)}`;
   if (c.what === "take") return `Take ${satsWords(c.sats)}`;
   if (c.what === "save") return "Save it";
@@ -2236,24 +2256,48 @@ function vrYesWords(c) {
   if (c.what === "list") return c.starting ? "Start the list" : "Change the list";
   return "Sign it";
 }
-var vrNoWords = (c) => c.what === "pay" || c.what === "buy" ? "Don't pay" : "No";
+var vrNoWords = (c) => c.what === "pay" || c.what === "buy" ? "Don't pay" : c.what === "allow" ? "Not now" : "No";
+var allowAs = null;
+var allowingAs = (c) => allowAs?.confirm === c.confirm ? allowAs.n : c.chosen;
+var faces = /* @__PURE__ */ new Map();
+var decoding = /* @__PURE__ */ new Set();
+function vrFace(picture, decoded) {
+  if (!picture || typeof Image === "undefined") return null;
+  if (faces.has(picture)) return faces.get(picture);
+  if (decoding.has(picture)) return void 0;
+  if (faces.size > 24) faces.clear();
+  decoding.add(picture);
+  const img = new Image();
+  const done = (ok) => {
+    decoding.delete(picture);
+    faces.set(picture, ok && img.naturalWidth > 0 && img.naturalWidth <= VR_CONFIRM.picturePx && img.naturalHeight <= VR_CONFIRM.picturePx ? img : null);
+    decoded?.();
+  };
+  img.onload = () => done(true);
+  img.onerror = () => done(false);
+  img.src = picture;
+  return void 0;
+}
 var vrAsideFor = (what) => what === "pay" || what === "take" ? "wallet" : what === "save" || what === "pick" ? "files" : what === "buy" || what === "have" ? "buy" : "allow";
-var vrWaySection = () => ({
+var vrWaySection = (redraw) => ({
   id: VR_ASKS_TAB,
   label: "BitLogin asks",
   icon: "key",
   card: () => {
     const c = worldSigner().confirming;
     if (!c) return null;
+    const as = c.what === "allow" ? c.accounts?.find((a) => a.n === allowingAs(c)) : void 0;
+    const face = as ? vrFace(as.picture, redraw) : null;
     return {
       title: vrQuestionTitle(c),
       tag: "BitLogin asks",
       proven: false,
       sub: vrQuestionAmounts(c),
       copy: "",
-      text: "",
+      text: as ? `As ${as.name}${as.short && as.short !== as.name ? ` \xB7 ${as.short}` : ""}` : "",
       picture: "",
-      color: "#f2a33a",
+      ...face ? { face } : {},
+      color: as?.color ?? "#f2a33a",
       now: [],
       acts: c.what === "pick" ? ["bitlogin-asks-no"] : ["bitlogin-asks-yes", "bitlogin-asks-no"]
     };
@@ -2276,13 +2320,43 @@ function vrWayActions(controls, opts = {}) {
     rows = [];
     if (!c) return;
     lastWhat = c.what;
-    const lines = vrQuestionLines(c);
+    const lines = c.what === "allow" ? [] : vrQuestionLines(c);
     lines.forEach((words, i) => {
       const id = `bitlogin-asks-line-${i}`;
       rows.push(id);
       controls.add({ id, section: VR_ASKS_TAB, kind: "line", label: words, act: () => {
       } });
     });
+    if (c.what === "allow") {
+      allowAs = null;
+      const accounts = c.accounts ?? [];
+      if (accounts.length > 1) {
+        accounts.forEach((a, i) => {
+          const id = `bitlogin-asks-as-${i}`;
+          rows.push(id);
+          controls.add({
+            id,
+            section: VR_ASKS_TAB,
+            icon: "you",
+            label: `As ${a.name}${a.short && a.short !== a.name ? ` \xB7 ${a.short}` : ""}`,
+            on: () => up() ? allowingAs(up()) === a.n : false,
+            act: () => {
+              const now2 = up();
+              if (now2?.confirm !== c.confirm) return;
+              allowAs = { confirm: c.confirm, n: a.n };
+              controls.signal("signer");
+            }
+          });
+        });
+      }
+      const allow = [...c.warning ? [{ heading: false, words: c.warning, sensitive: true }] : [], ...vrAllowRows(c), ...c.more ? [{ heading: false, words: c.more, sensitive: false }] : []];
+      allow.forEach((r, i) => {
+        const id = `bitlogin-asks-allow-${i}`;
+        rows.push(id);
+        controls.add({ id, section: VR_ASKS_TAB, kind: "line", icon: r.heading ? "list" : r.sensitive ? "key" : "check", ...r.sensitive ? { tone: "warn" } : {}, label: r.words, act: () => {
+        } });
+      });
+    }
     (c.files ?? []).forEach((file, i) => {
       const id = `bitlogin-asks-file-${i}`;
       rows.push(id);
@@ -2319,7 +2393,10 @@ function vrWayActions(controls, opts = {}) {
     {
       id: "bitlogin-asks-yes",
       section: VR_ASKS_TAB,
-      tone: "primary",
+      // Allow and Not now are drawn alike: neither is the one to press.
+      get tone() {
+        return up()?.what === "allow" ? "normal" : "primary";
+      },
       icon: "check",
       label: () => {
         const c = up();
@@ -2328,7 +2405,8 @@ function vrWayActions(controls, opts = {}) {
       // Not there until 0.9 s after the question came up, and not taken sooner either.
       hidden: () => !up() || up().what === "pick" || !ready(),
       act: () => {
-        if (!signer.confirm(true)) controls.say("A moment: press again.");
+        const c = up();
+        if (!signer.confirm(true, void 0, c?.what === "allow" ? allowingAs(c) : void 0)) controls.say("A moment: press again.");
       }
     },
     {
@@ -2341,8 +2419,10 @@ function vrWayActions(controls, opts = {}) {
       },
       hidden: () => !up(),
       act: () => {
-        signer.confirm(false);
-        controls.say("Nothing was done.");
+        const c = up();
+        const allowing = c?.what === "allow";
+        signer.confirm(false, void 0, allowing ? allowingAs(c) : void 0);
+        controls.say(allowing ? "Nothing was allowed." : "Nothing was done.");
       }
     },
     {
@@ -3766,12 +3846,14 @@ function createWorldSigner(opts) {
       const { ask: _ask, ...shown } = confirming;
       return shown;
     },
-    confirm(yes, file) {
+    confirm(yes, file, account) {
       const c = confirming;
       if (!c || !frame) return false;
       const age = Date.now() - c.shown;
       if (yes && age < VR_CONFIRM2.guardMs || age > VR_CONFIRM2.withinMs) return false;
       if (yes && c.what === "pick" && !c.files?.some((f) => f.id === file)) return false;
+      const offered = c.what === "allow" && c.accounts?.some((a) => a.n === account);
+      if (yes && c.what === "allow" && !offered) return false;
       confirming = null;
       changed();
       const id = `c${++n}`;
@@ -3785,7 +3867,7 @@ function createWorldSigner(opts) {
           personal.finish(null);
         }, ASK_PERSON_MS);
       }
-      tell({ t: "confirmed", id, confirm: c.confirm, yes, ...yes && file ? { file } : {} });
+      tell({ t: "confirmed", id, confirm: c.confirm, yes, ...yes && file ? { file } : {}, ...c.what === "allow" ? { answer: yes ? "allow" : "no", ...offered ? { account } : {} } : {} });
       return true;
     },
     vrOff() {
@@ -5888,7 +5970,7 @@ function vrFilesActions(controls) {
 // packages/sdk/src/ui/vr-way-controls.ts
 var VR_WAY_TABS = 3;
 function addVrWayControls(controls, opts = {}) {
-  controls.addSection(vrWaySection());
+  controls.addSection(vrWaySection(() => controls.signal("signer")));
   const rows = vrWayActions(controls, opts.presenting ? { presenting: opts.presenting } : {});
   controls.add(...opts.section && opts.section !== "you" ? rows.map((r) => r.section === "you" ? { ...r, section: opts.section } : r) : rows);
   controls.addSection(vrWalletSection());
@@ -12299,21 +12381,21 @@ function createTouchPad(o) {
   press2(crouch, () => o.crouch(true), () => o.crouch(false));
   const layOut = () => {
     const upright = innerHeight >= innerWidth;
-    const { fire: F, small: S2, gap: G, edge: E, foot: B } = PAD_SIZES;
+    const { fire: F, small: S3, gap: G, edge: E, foot: B } = PAD_SIZES;
     const at = (b, right, bottom) => {
       b.style.right = `calc(max(${E}px, env(safe-area-inset-right)) + ${right}px)`;
       b.style.bottom = `calc(max(${B}px, env(safe-area-inset-bottom), ${barFoot + 8}px) + ${bottom}px)`;
     };
-    const inset = (F - S2) / 2;
+    const inset = (F - S3) / 2;
     stickEl.style.bottom = `calc(max(${B}px, env(safe-area-inset-bottom), ${barFoot + 8}px) + 8px)`;
     if (upright) {
       at(crouch, inset, 0);
-      at(fire, 0, S2 + G);
-      at(reload, inset, S2 + G + F + G);
+      at(fire, 0, S3 + G);
+      at(reload, inset, S3 + G + F + G);
     } else {
       at(crouch, inset, 0);
-      at(reload, inset, S2 + G);
-      at(fire, 0, 2 * (S2 + G));
+      at(reload, inset, S3 + G);
+      at(fire, 0, 2 * (S3 + G));
     }
     return upright;
   };
@@ -17010,6 +17092,488 @@ function addAchievementControls(controls, opts) {
 
 // packages/sdk/src/chamber.ts
 import * as THREE27 from "three";
+
+// packages/sdk/src/crossing-card.ts
+var CARD = {
+  /** No button is pressed sooner than this after the card comes up, or after its buttons change. */
+  guardMs: 900,
+  /** The most buttons a card has. */
+  buttons: 3,
+  /** The card's width in the menu's CSS pixels, and the most it is tall before what is on it scrolls. */
+  width: 560,
+  most: 640,
+  pad: 18,
+  gap: 10,
+  row: 44,
+  button: 48
+};
+var cleanLines = (lines) => (lines ?? []).map((l) => ({ text: String(l.text ?? ""), ...l.warn ? { warn: true } : {} }));
+function cleanCard(c) {
+  const buttons = (c.buttons ?? []).slice(0, CARD.buttons).map((b) => ({ id: String(b.id), label: String(b.label), ...b.enabled === false ? { enabled: false } : {} }));
+  const choices = (c.choices ?? []).map((ch) => {
+    const options = ch.options.map((o) => ({ id: String(o.id), label: String(o.label), ...o.enabled === false ? { enabled: false } : {} }));
+    const chosen = options.some((o) => o.id === ch.chosen) ? ch.chosen : options.find((o) => o.enabled !== false)?.id ?? options[0]?.id ?? "";
+    return { id: String(ch.id), label: String(ch.label), options, chosen };
+  });
+  return {
+    title: String(c.title ?? ""),
+    address: String(c.address ?? ""),
+    lines: cleanLines(c.lines),
+    switches: (c.switches ?? []).map((s) => ({ id: String(s.id), label: String(s.label), on: !!s.on, ...s.enabled === false ? { enabled: false } : {} })),
+    choices,
+    pages: (c.pages ?? []).map((p) => ({ id: String(p.id), label: String(p.label), lines: cleanLines(p.lines) })),
+    buttons,
+    ...c.lead && buttons.some((b) => b.id === c.lead) ? { lead: c.lead } : {},
+    ...typeof c.countdown === "number" && c.countdown > 0 ? { countdown: c.countdown } : {},
+    ...c.onChange ? { onChange: c.onChange } : {}
+  };
+}
+var sameButtons = (a, b) => a.length === b.length && a.every((x, i) => x.id === b[i].id && x.label === b[i].label && x.enabled !== false === (b[i].enabled !== false));
+function createCardModel() {
+  let card = null;
+  let stopLabel = null;
+  let stopDone = null;
+  let page = null;
+  let guardFrom = 0;
+  let version = 0;
+  let waiting = null;
+  let countdownEnd = null;
+  let countdownGiven = null;
+  let shownSeconds = null;
+  const changed = () => void version++;
+  const state = () => ({
+    switches: Object.fromEntries((card?.switches ?? []).map((s) => [s.id, s.on])),
+    choices: Object.fromEntries((card?.choices ?? []).map((c) => [c.id, c.chosen]))
+  });
+  const answer = (button) => {
+    const resolve = waiting;
+    if (!resolve) return false;
+    waiting = null;
+    countdownEnd = null;
+    resolve({ button, ...state() });
+    changed();
+    return true;
+  };
+  const guarded = (now) => now - guardFrom < CARD.guardMs;
+  const setCountdown = (given, now) => {
+    const n = typeof given === "number" && given > 0 ? given : null;
+    if (n === countdownGiven) return;
+    countdownGiven = n;
+    countdownEnd = n === null ? null : now + n * 1e3;
+    changed();
+  };
+  const apply = (part, now) => {
+    if (!card) return;
+    const next = cleanCard({ ...card, ...part, buttons: part.buttons ?? card.buttons, ...part.lead === void 0 && card.lead ? { lead: card.lead } : {} });
+    if (!sameButtons(card.buttons, next.buttons)) guardFrom = now;
+    const countdown = "countdown" in part ? part.countdown : countdownGiven ?? void 0;
+    card = { ...next, ...part.onChange ?? card.onChange ? { onChange: part.onChange ?? card.onChange } : {} };
+    if (page && !card.pages?.some((p) => p.id === page)) page = null;
+    setCountdown(countdown, now);
+    changed();
+  };
+  return {
+    get up() {
+      return !!card || stopLabel !== null;
+    },
+    get version() {
+      return version;
+    },
+    get card() {
+      return card;
+    },
+    get page() {
+      return page;
+    },
+    get stopLabel() {
+      return stopLabel;
+    },
+    ask(c, now) {
+      stopLabel = null;
+      stopDone = null;
+      if (card) apply(c, now);
+      else {
+        card = cleanCard(c);
+        page = null;
+        guardFrom = now;
+        countdownGiven = null;
+        setCountdown(card.countdown, now);
+        changed();
+      }
+      return new Promise((resolve) => {
+        waiting = resolve;
+        changed();
+      });
+    },
+    update(part, now) {
+      apply(part, now);
+    },
+    stop(label, now) {
+      card = null;
+      page = null;
+      waiting = null;
+      countdownEnd = null;
+      countdownGiven = null;
+      stopLabel = label?.trim() || "Stop";
+      guardFrom = now;
+      changed();
+      return new Promise((resolve) => stopDone = resolve);
+    },
+    openPage(id) {
+      if (!card) return;
+      const next = id && card.pages?.some((p) => p.id === id) ? id : null;
+      if (next) countdownEnd = null;
+      if (next !== page) {
+        page = next;
+        changed();
+      }
+    },
+    press(target, now) {
+      if (stopLabel !== null) {
+        if (target !== "stop" || guarded(now)) return false;
+        const done = stopDone;
+        stopDone = null;
+        stopLabel = null;
+        changed();
+        done?.();
+        return true;
+      }
+      if (!card) return false;
+      if (target === "back") {
+        if (!page) return false;
+        page = null;
+        changed();
+        return true;
+      }
+      if (target.startsWith("page:")) {
+        const id = target.slice(5);
+        if (!card.pages?.some((p) => p.id === id)) return false;
+        this.openPage(id);
+        return true;
+      }
+      if (!waiting) return false;
+      if (target === "cancel") {
+        if (countdownEnd === null || guarded(now)) return false;
+        countdownEnd = null;
+        return answer("cancel");
+      }
+      if (target.startsWith("button:")) {
+        const b = card.buttons.find((x) => x.id === target.slice(7));
+        if (!b || b.enabled === false || guarded(now)) return false;
+        return answer(b.id);
+      }
+      if (target.startsWith("switch:")) {
+        const s = card.switches?.find((x) => x.id === target.slice(7));
+        if (!s || s.enabled === false) return false;
+        s.on = !s.on;
+        changed();
+        card.onChange?.(state());
+        return true;
+      }
+      if (target.startsWith("option:")) {
+        const [choiceId, optionId] = target.slice(7).split(":");
+        const ch = card.choices?.find((x) => x.id === choiceId);
+        const o = ch?.options.find((x) => x.id === optionId);
+        if (!ch || !o || o.enabled === false || ch.chosen === o.id) return false;
+        ch.chosen = o.id;
+        changed();
+        card.onChange?.(state());
+        return true;
+      }
+      return false;
+    },
+    tick(now) {
+      if (countdownEnd === null) {
+        if (shownSeconds !== null) {
+          shownSeconds = null;
+          changed();
+        }
+        return;
+      }
+      const left = Math.max(0, Math.ceil((countdownEnd - now) / 1e3));
+      if (left !== shownSeconds) {
+        shownSeconds = left;
+        changed();
+      }
+      if (now >= countdownEnd) {
+        countdownEnd = null;
+        if (!answer("timeout")) changed();
+      }
+    },
+    dismiss() {
+      card = null;
+      page = null;
+      waiting = null;
+      stopLabel = null;
+      stopDone = null;
+      countdownEnd = null;
+      countdownGiven = null;
+      changed();
+    },
+    read(now) {
+      if (stopLabel !== null) return { title: "", address: "", lines: [], switches: [], choices: [], buttons: [], pages: [], page: null, countdown: null, stop: stopLabel, asking: false, guarded: guarded(now) };
+      if (!card) return null;
+      return {
+        title: card.title,
+        address: card.address,
+        lines: cleanLines(card.lines),
+        switches: (card.switches ?? []).map((s) => ({ id: s.id, label: s.label, on: s.on, enabled: s.enabled !== false })),
+        choices: (card.choices ?? []).map((c) => ({ id: c.id, label: c.label, chosen: c.chosen, options: c.options.map((o) => ({ id: o.id, label: o.label, enabled: o.enabled !== false })) })),
+        buttons: card.buttons.map((b) => ({ id: b.id, label: b.label, enabled: b.enabled !== false, lead: card.lead === b.id })),
+        pages: (card.pages ?? []).map((p) => ({ id: p.id, label: p.label })),
+        page,
+        countdown: countdownEnd === null ? null : Math.max(0, Math.ceil((countdownEnd - now) / 1e3)),
+        stop: null,
+        asking: !!waiting,
+        guarded: guarded(now)
+      };
+    }
+  };
+}
+var S2 = SHEET_LOOK.text.size;
+var LH2 = SHEET_LOOK.text.line;
+var cardFont = (part, scale = 1) => part === "title" ? `600 ${1.3 * S2 * scale}px ${SHEET_LOOK.text.family}` : part === "address" ? `400 ${1 * S2 * scale}px ${SHEET_LOOK.text.mono}` : part === "button" ? `600 ${1.05 * S2 * scale}px ${SHEET_LOOK.text.family}` : `500 ${S2 * scale}px ${SHEET_LOOK.text.family}`;
+function wrapWhole(measure, text, f, width) {
+  const out = [];
+  const fits = (s) => measure(s, f) <= width + 0.01;
+  const breakWord = (word) => {
+    const parts = [];
+    let rest = word;
+    while (rest && !fits(rest)) {
+      let n = 1;
+      while (n < rest.length && fits(rest.slice(0, n + 1))) n++;
+      const soft = Math.max(...["/", ".", "?", "&", "="].map((c) => rest.slice(0, n).lastIndexOf(c)));
+      let cut = soft > 0 && soft + 1 < n ? soft + 1 : n;
+      while (cut > 1 && rest[cut - 1] === "-") cut--;
+      if (rest[cut - 1] === "-") cut = n;
+      parts.push(rest.slice(0, cut));
+      rest = rest.slice(cut);
+    }
+    if (rest) parts.push(rest);
+    return parts;
+  };
+  for (const para of String(text).split("\n")) {
+    let line = "";
+    for (const word of para.split(/ +/)) {
+      const next = line ? `${line} ${word}` : word;
+      if (fits(next)) {
+        line = next;
+        continue;
+      }
+      if (line) out.push(line);
+      const pieces = breakWord(word);
+      line = pieces.pop() ?? "";
+      out.push(...pieces);
+    }
+    out.push(line);
+  }
+  return out;
+}
+function layCard2(m, countdown, measure) {
+  const W3 = CARD.width;
+  const P = CARD.pad;
+  const inner = W3 - 2 * P;
+  const boxes = [];
+  const lineH = (f) => Number.parseFloat(f.split(" ")[1]) * LH2;
+  if (m.stopLabel !== null) {
+    const h = CARD.button + 2 * P;
+    boxes.push({ id: "stop", kind: "stop", x: P, y: P, w: inner, h: CARD.button, lines: [m.stopLabel], enabled: true, scrolls: false });
+    return { width: W3, height: h, view: { y: 0, h: 0 }, content: 0, boxes };
+  }
+  const card = m.card;
+  if (!card) return { width: W3, height: 0, view: { y: 0, h: 0 }, content: 0, boxes };
+  let y = 0;
+  const text = (id, kind, words, f, extra = {}) => {
+    const lines = wrapWhole(measure, words, f, inner);
+    const h = lines.length * lineH(f);
+    boxes.push({ id, kind, x: P, y, w: inner, h, lines, scrolls: true, ...extra });
+    y += h;
+  };
+  const page = m.page ? card.pages?.find((p) => p.id === m.page) : null;
+  y = P;
+  if (page) {
+    boxes.push({ id: "back", kind: "back", x: P, y, w: 120, h: CARD.row, lines: ["Back"], enabled: true, scrolls: true });
+    y += CARD.row + CARD.gap;
+    text("title", "title", page.label, cardFont("title"));
+    y += CARD.gap;
+    page.lines.forEach((l, i) => {
+      text(`line:${i}`, "line", l.text, cardFont("text"), l.warn ? { warn: true } : {});
+      y += CARD.gap / 2;
+    });
+  } else {
+    text("title", "title", card.title, cardFont("title"));
+    y += 4;
+    text("address", "address", card.address, cardFont("address"));
+    y += CARD.gap;
+    (card.lines ?? []).forEach((l, i) => {
+      text(`line:${i}`, "line", l.text, cardFont("text"), l.warn ? { warn: true } : {});
+      y += CARD.gap / 2;
+    });
+    for (const s of card.switches ?? []) {
+      const lines = wrapWhole(measure, s.label, cardFont("label"), inner - 70);
+      const h = Math.max(CARD.row, lines.length * lineH(cardFont("label")) + 16);
+      boxes.push({ id: `switch:${s.id}`, kind: "switch", x: P, y, w: inner, h, lines, on: s.on, enabled: s.enabled !== false, scrolls: true });
+      y += h + CARD.gap / 2;
+    }
+    for (const c of card.choices ?? []) {
+      text(`label:${c.id}`, "label", c.label, cardFont("label"));
+      y += 6;
+      let x = P;
+      for (const o of c.options) {
+        const w = Math.min(inner, measure(o.label, cardFont("label")) + 32);
+        if (x > P && x + w > P + inner) {
+          x = P;
+          y += CARD.row + 6;
+        }
+        boxes.push({ id: `option:${c.id}:${o.id}`, kind: "option", x, y, w, h: CARD.row, lines: [o.label], on: c.chosen === o.id, enabled: o.enabled !== false, scrolls: true });
+        x += w + 6;
+      }
+      y += CARD.row + CARD.gap;
+    }
+    for (const p of card.pages ?? []) {
+      boxes.push({ id: `page:${p.id}`, kind: "page", x: P, y, w: inner, h: CARD.row, lines: [p.label], enabled: true, scrolls: true });
+      y += CARD.row + CARD.gap / 2;
+    }
+  }
+  const content = y + P - CARD.gap / 2;
+  const foot = [];
+  let fy = 0;
+  if (!page && countdown !== null) {
+    foot.push({ id: "count", kind: "count", x: P, y: fy, w: inner - 130, h: CARD.row, lines: [`Continuing in ${countdown}\u2026`], scrolls: false });
+    foot.push({ id: "cancel", kind: "cancel", x: P + inner - 120, y: fy, w: 120, h: CARD.row, lines: ["Cancel"], enabled: true, scrolls: false });
+    fy += CARD.row + CARD.gap;
+  }
+  if (!page && card.buttons.length) {
+    const ordered = card.lead ? [...card.buttons.filter((b) => b.id === card.lead), ...card.buttons.filter((b) => b.id !== card.lead)] : card.buttons;
+    const w = (inner - (ordered.length - 1) * CARD.gap) / ordered.length;
+    ordered.forEach((b, i) => {
+      foot.push({ id: `button:${b.id}`, kind: "button", x: P + i * (w + CARD.gap), y: fy, w, h: CARD.button, lines: wrapWhole(measure, b.label, cardFont("button"), w - 16), enabled: b.enabled !== false, lead: card.lead === b.id, scrolls: false });
+    });
+    fy += CARD.button + CARD.gap;
+  }
+  const footH = foot.length ? fy - CARD.gap + P : 0;
+  const viewH = Math.min(content, CARD.most - footH);
+  for (const b of foot) b.y += viewH;
+  boxes.push(...foot);
+  return { width: W3, height: viewH + footH, view: { y: 0, h: viewH }, content, boxes };
+}
+function cardAt(L, x, y, scroll) {
+  if (x < 0 || y < 0 || x > L.width || y > L.height) return null;
+  for (const b of L.boxes) {
+    if (!["switch", "option", "page", "back", "cancel", "button", "stop"].includes(b.kind)) continue;
+    const by = b.scrolls ? b.y - scroll : b.y;
+    if (b.scrolls && (y < L.view.y || y > L.view.y + L.view.h)) continue;
+    if (x >= b.x && x <= b.x + b.w && y >= by && y <= by + b.h) return b.id;
+  }
+  return "pane";
+}
+function drawCard2(g, L, o) {
+  const k = o.scale;
+  const A = rgb(o.accent);
+  const I = rgb(o.ink);
+  const Gl = rgb(o.glass);
+  const Wn = rgb(o.warn);
+  const acc = (a) => `rgba(${A}, ${a})`;
+  const ink = (a) => `rgba(${I}, ${a})`;
+  const R2 = SHEET_LOOK.row;
+  const scroll = o.scroll ?? 0;
+  const box = (x, y, w, h, r) => {
+    g.beginPath();
+    g.roundRect(x + 0.5, y + 0.5, w - 1, h - 1, r);
+  };
+  g.setTransform(k, 0, 0, k, 0, 0);
+  g.clearRect(0, 0, L.width, L.height);
+  box(0, 0, L.width, L.height, SHEET_LOOK.sheet.corners[0]);
+  g.fillStyle = `rgba(${Gl}, 0.96)`;
+  g.fill();
+  g.lineWidth = 1;
+  g.strokeStyle = acc(SHEET_LOOK.glass.edge);
+  g.stroke();
+  g.fillStyle = acc(1);
+  g.fillRect(SHEET_LOOK.sheet.corners[0], 0, L.width - 2 * SHEET_LOOK.sheet.corners[0], SHEET_LOOK.sheet.top.line);
+  const words = (b, f, color, x, y, centre = false) => {
+    g.font = f;
+    g.fillStyle = color;
+    g.textBaseline = "top";
+    g.textAlign = centre ? "center" : "left";
+    const lh = Number.parseFloat(f.split(" ")[1]) * LH2;
+    const top = centre ? y - b.lines.length * lh / 2 : y;
+    b.lines.forEach((l, i) => g.fillText(l, x, top + i * lh + (lh - Number.parseFloat(f.split(" ")[1])) / 2));
+    g.textAlign = "left";
+  };
+  const drawBox2 = (b, y) => {
+    const hot = o.hot === b.id && b.enabled !== false;
+    const faint = b.enabled === false ? 0.38 : 1;
+    switch (b.kind) {
+      case "title":
+        return words(b, cardFont("title"), ink(1), b.x, y);
+      case "address":
+        return words(b, cardFont("address"), acc(1), b.x, y);
+      case "line":
+        return words(b, cardFont("text"), b.warn ? `rgba(${Wn}, 1)` : ink(0.86), b.x, y);
+      case "label":
+        return words(b, cardFont("label"), ink(0.7), b.x, y);
+      case "count":
+        return words(b, cardFont("label"), ink(0.9), b.x, y + b.h / 2 - LH2 * S2 / 2);
+      default: {
+        const primary = b.kind === "button" && b.lead;
+        const on = b.on === true;
+        box(b.x, y, b.w, b.h, R2.corners);
+        g.fillStyle = acc((primary || on ? R2.primaryFill : hot ? R2.hoverFill : R2.fill) * faint + (hot && (primary || on) ? 0.08 : 0));
+        g.fill();
+        g.strokeStyle = acc((hot ? R2.hoverEdge : primary || on ? R2.primaryEdge : R2.edge * 2) * faint);
+        g.stroke();
+        const color = ink(faint * (on || primary || hot ? 1 : 0.88));
+        if (b.kind === "switch") {
+          words(b, cardFont("label"), color, b.x + R2.pad[1], y + b.h / 2 - b.lines.length * LH2 * S2 / 2);
+          const sw = 44;
+          const sh = 24;
+          const sx = b.x + b.w - R2.pad[1] - sw;
+          const sy = y + b.h / 2 - sh / 2;
+          box(sx, sy, sw, sh, sh / 2);
+          g.fillStyle = on ? acc(0.85 * faint) : ink(0.18 * faint);
+          g.fill();
+          g.beginPath();
+          g.arc(on ? sx + sw - sh / 2 : sx + sh / 2, sy + sh / 2, sh / 2 - 3, 0, Math.PI * 2);
+          g.fillStyle = ink(faint);
+          g.fill();
+          return;
+        }
+        if (b.kind === "page") {
+          words(b, cardFont("label"), color, b.x + R2.pad[1], y + b.h / 2 - LH2 * S2 / 2);
+          g.font = cardFont("label");
+          g.fillStyle = color;
+          g.textAlign = "right";
+          g.textBaseline = "middle";
+          g.fillText("\u203A", b.x + b.w - R2.pad[1], y + b.h / 2);
+          g.textAlign = "left";
+          return;
+        }
+        const f = b.kind === "button" || b.kind === "stop" ? cardFont("button") : cardFont("label");
+        return words(b, f, b.kind === "back" ? color : color, b.x + b.w / 2, y + b.h / 2, true);
+      }
+    }
+  };
+  g.save();
+  g.beginPath();
+  g.rect(0, L.view.y, L.width, L.view.h);
+  g.clip();
+  for (const b of L.boxes) if (b.scrolls) drawBox2(b, b.y - scroll);
+  g.restore();
+  for (const b of L.boxes) if (!b.scrolls) drawBox2(b, b.y);
+  if (L.content > L.view.h + 1) {
+    const most = L.content - L.view.h;
+    if (scroll < most - 1) {
+      const fade = g.createLinearGradient(0, L.view.y + L.view.h - 28, 0, L.view.y + L.view.h);
+      fade.addColorStop(0, `rgba(${Gl}, 0)`);
+      fade.addColorStop(1, `rgba(${Gl}, 0.95)`);
+      g.fillStyle = fade;
+      g.fillRect(1, L.view.y + L.view.h - 28, L.width - 2, 28);
+    }
+  }
+}
+
+// packages/sdk/src/chamber.ts
 var R = 1.8;
 var H2 = 2.8;
 var BAYS = 10;
@@ -17017,23 +17581,54 @@ var DOOR_W = 1.04;
 var DOOR_H = 2.2;
 var CHAMBER_ORDER = 1e4;
 var SHUT_ORDER = CHAMBER_ORDER + 1e6;
+var SIGN = { w: 1024, h: 384, across: 944, pad: 22, title: [84, 72, 60], address: [52, 46, 40, 34, 30], note: 40 };
+function laySign(measure, lines) {
+  const font2 = (px, bold = false) => `${bold ? "bold " : ""}${px}px system-ui, sans-serif`;
+  const [title = "", address = "", note = ""] = lines;
+  const rowsOf = (text, px, bold, alpha) => text ? wrapWhole(measure, text, font2(px, bold), SIGN.across).map((t) => ({ text: t, px, bold, alpha })) : [];
+  const room2 = SIGN.h - 2 * SIGN.pad;
+  const tall = (rs) => rs.reduce((h, r) => h + r.px * 1.18, 0);
+  let rows = [];
+  search: for (const tp of SIGN.title) {
+    const titleRows = rowsOf(title, tp, true, 1);
+    for (const ap of SIGN.address) {
+      const addressRows = rowsOf(address, ap, false, 0.82);
+      const all = [...titleRows, ...addressRows, ...rowsOf(note, SIGN.note, false, 0.7)];
+      if (tall(all) <= room2) {
+        rows = all;
+        break search;
+      }
+      rows = [...titleRows, ...addressRows];
+      if (tall(rows) <= room2) break search;
+    }
+  }
+  const step = Math.min(1.18, room2 / Math.max(1, rows.reduce((h, r) => h + r.px, 0)));
+  let y = (SIGN.h - rows.reduce((h, r) => h + r.px * step, 0)) / 2;
+  return rows.map((r) => {
+    const at = y + r.px * step / 2;
+    y += r.px * step;
+    return { ...r, y: at };
+  });
+}
 function signTexture(lines, color) {
   const canvas = document.createElement("canvas");
-  canvas.width = 1024;
-  canvas.height = 384;
+  canvas.width = SIGN.w;
+  canvas.height = SIGN.h;
   const g = canvas.getContext("2d");
   g.fillStyle = "rgba(6,9,14,0.92)";
   g.fillRect(0, 0, canvas.width, canvas.height);
   g.fillStyle = color;
   g.textAlign = "center";
   g.textBaseline = "middle";
-  const rows = lines.filter(Boolean).slice(0, 3);
-  rows.forEach((line, i) => {
-    g.font = i === 0 ? "bold 84px system-ui, sans-serif" : "52px system-ui, sans-serif";
-    g.globalAlpha = i === 0 ? 1 : 0.82;
-    const y = rows.length === 1 ? 192 : rows.length === 2 ? 138 + i * 118 : 92 + i * 100;
-    g.fillText(line, 512, y, 944);
-  });
+  const measure = (t, f) => {
+    g.font = f;
+    return g.measureText(t).width;
+  };
+  for (const r of laySign(measure, lines)) {
+    g.font = `${r.bold ? "bold " : ""}${r.px}px system-ui, sans-serif`;
+    g.globalAlpha = r.alpha;
+    g.fillText(r.text, SIGN.w / 2, r.y);
+  }
   const texture = new THREE27.CanvasTexture(canvas);
   texture.colorSpace = THREE27.SRGBColorSpace;
   return texture;
@@ -17116,6 +17711,7 @@ function createChamber(accent, opts = {}) {
     for (const leaf of leaves) leaf.scale.x = Math.max(0.02, 1 - open);
   };
   apply();
+  let saying = [];
   return {
     group,
     get door() {
@@ -17132,7 +17728,11 @@ function createChamber(accent, opts = {}) {
       presence = Math.min(1, Math.max(0, v));
       apply();
     },
+    get saying() {
+      return saying;
+    },
     say(lines) {
+      saying = [...lines];
       const material = sign.material;
       material.map?.dispose();
       material.map = signTexture(lines, opts.textColor ?? "#eef5fb");
@@ -17199,6 +17799,99 @@ function createCrossing(o) {
     since = 0;
     keepInSight(next !== "none");
   };
+  const model = createCardModel();
+  const now = () => performance.now();
+  const K = 2;
+  const METRES = 0.8 / CARD.width;
+  let cardMesh = null;
+  let canvas = null;
+  let laid = null;
+  let drawn2 = "";
+  let hot = null;
+  let aimed = false;
+  let scroll = 0;
+  const measurer = () => {
+    const g = (canvas ??= document.createElement("canvas")).getContext("2d");
+    return (text, font2) => {
+      g.font = font2;
+      return g.measureText(text).width;
+    };
+  };
+  const countdownNow = () => model.read(now())?.countdown ?? null;
+  const roomForCard = (title, address) => {
+    if (chamber && state !== "none" && state !== "opening") {
+      if (title || address) chamber.say([title ? `To ${title}` : "", address, ""]);
+      return;
+    }
+    const c = place();
+    c.door = 0;
+    c.presence = moves() ? 0 : 1;
+    c.say([title ? `To ${title}` : "", address, ""]);
+    enter("leaving");
+  };
+  const standCard = () => {
+    if (!cardMesh) {
+      const material = new THREE27.MeshBasicMaterial({ transparent: true, depthTest: false, depthWrite: false });
+      cardMesh = new THREE27.Mesh(new THREE27.PlaneGeometry(1, 1), material);
+      cardMesh.name = "nswp-crossing-card";
+      cardMesh.renderOrder = CHAMBER_ORDER + 1;
+      o.scene.add(cardMesh);
+    }
+    o.camera.getWorldPosition(at);
+    o.camera.getWorldDirection(facing2);
+    const turn2 = chamber ? chamber.group.rotation.y : Math.atan2(-facing2.x, -facing2.z);
+    const ahead = new THREE27.Vector3(0, 0, -1).applyAxisAngle(new THREE27.Vector3(0, 1, 0), turn2);
+    const middle = chamber ? chamber.group.position : at;
+    cardMesh.position.set(middle.x + ahead.x * 1.05, Math.max(0.9, at.y - 0.12), middle.z + ahead.z * 1.05);
+    cardMesh.rotation.set(0, turn2, 0);
+    cardMesh.visible = true;
+    drawn2 = "";
+  };
+  const paintCard = () => {
+    if (!cardMesh) return;
+    if (!model.up) {
+      cardMesh.visible = false;
+      return;
+    }
+    const countdown = countdownNow();
+    laid = layCard2(model, countdown, measurer());
+    scroll = Math.max(0, Math.min(scroll, laid.content - laid.view.h));
+    const key = `${model.version}|${hot}|${Math.round(scroll)}|${countdown}`;
+    if (key === drawn2) return;
+    drawn2 = key;
+    const c = canvas ??= document.createElement("canvas");
+    c.width = Math.ceil(laid.width * K);
+    c.height = Math.max(1, Math.ceil(laid.height * K));
+    const look = o.look?.() ?? { accent: String(o.accent), ink: o.textColor ?? "#eef5fb", glass: "#0a1018", warn: "#ff7566" };
+    drawCard2(c.getContext("2d"), laid, { scale: K, ...look, accent: typeof look.accent === "string" && look.accent.startsWith("#") ? look.accent : "#ffb65c", hot, scroll });
+    const material = cardMesh.material;
+    material.map?.dispose();
+    material.map = new THREE27.CanvasTexture(c);
+    material.map.colorSpace = THREE27.SRGBColorSpace;
+    material.needsUpdate = true;
+    cardMesh.scale.set(laid.width * METRES, laid.height * METRES, 1);
+  };
+  const stickScroll = (dt) => {
+    if (!aimed || !laid || laid.content <= laid.view.h) return;
+    let y = 0;
+    for (const source of o.session?.()?.inputSources ?? []) {
+      const axes = source.gamepad?.axes ?? [];
+      const v = axes[3] ?? axes[1] ?? 0;
+      if (Math.abs(v) > Math.abs(y)) y = v;
+    }
+    if (Math.abs(y) < 0.2) return;
+    scroll += y * dt * 700;
+  };
+  const ray = new THREE27.Raycaster();
+  const cardY = (raycaster) => {
+    if (!cardMesh?.visible || !laid) return null;
+    ray.ray.copy(raycaster.ray);
+    const hit = ray.intersectObject(cardMesh, false)[0];
+    return hit?.uv ? (1 - hit.uv.y) * laid.height : null;
+  };
+  const scrolls = () => !!laid && laid.content > laid.view.h;
+  const DRAG_PX = 8;
+  const drags = /* @__PURE__ */ new Map();
   return {
     get state() {
       return state;
@@ -17231,7 +17924,16 @@ function createCrossing(o) {
       if (!chamber || state !== "arriving" && state !== "shut" && state !== "leaving") return true;
       return Math.hypot(x - chamber.group.position.x, z - chamber.group.position.z) <= R - 0.35;
     },
-    update(t, dt) {
+    update(tOrPart, dtIn) {
+      if (typeof tOrPart !== "number") {
+        model.update(tOrPart, now());
+        return void paintCard();
+      }
+      const t = tOrPart;
+      const dt = dtIn ?? 0;
+      model.tick(now());
+      stickScroll(dt);
+      paintCard();
       if (!chamber || state === "none") return;
       since += dt;
       chamber.tick(t);
@@ -17260,11 +17962,129 @@ function createCrossing(o) {
         }
       }
     },
+    ask(card) {
+      roomForCard(card.title, card.address);
+      const asked = model.ask(card, now());
+      if (!cardMesh?.visible) {
+        scroll = 0;
+        standCard();
+      }
+      paintCard();
+      return asked;
+    },
+    stop(label) {
+      roomForCard("", "");
+      const stopped = model.stop(label, now());
+      scroll = 0;
+      standCard();
+      paintCard();
+      return stopped;
+    },
+    page(id) {
+      model.openPage(id);
+      scroll = 0;
+      paintCard();
+    },
+    dismiss() {
+      model.dismiss();
+      hot = null;
+      aimed = false;
+      paintCard();
+      if (chamber && (state === "leaving" || state === "shut")) {
+        ready = true;
+        hold = void 0;
+        enter("opening");
+      }
+    },
+    read() {
+      const r = model.read(now());
+      if (!r) return null;
+      const [title = "", address = "", note = ""] = chamber && state !== "none" ? chamber.saying : [];
+      return { ...r, sign: { title, address, note } };
+    },
+    pick(raycaster) {
+      if (!cardMesh?.visible || !laid || !model.up) return null;
+      ray.ray.copy(raycaster.ray);
+      const hit = ray.intersectObject(cardMesh, false)[0];
+      if (!hit?.uv) return null;
+      const target = cardAt(laid, hit.uv.x * laid.width, (1 - hit.uv.y) * laid.height, scroll);
+      return target ? `card:${target}` : null;
+    },
+    aim(hit) {
+      aimed = !!hit;
+      const next = hit && hit !== "card:pane" ? hit.slice(5) : null;
+      if (next !== hot) {
+        hot = next;
+        paintCard();
+      }
+    },
+    press(hit) {
+      if (!hit.startsWith("card:") || hit === "card:pane") return false;
+      const target = hit.slice(5);
+      const did = model.press(target, now());
+      if (did && (target === "back" || target.startsWith("page:"))) scroll = 0;
+      paintCard();
+      return did;
+    },
+    get holding() {
+      return aimed;
+    },
+    scrollBy(px) {
+      if (!model.up || !scrolls()) return false;
+      scroll += px;
+      paintCard();
+      return true;
+    },
+    dragStart(hand, raycaster) {
+      const y = cardY(raycaster);
+      if (y === null) return false;
+      drags.set(hand, { from: y, scroll, moved: false });
+      return true;
+    },
+    dragMove(hand, raycaster) {
+      const d = drags.get(hand);
+      if (!d || !scrolls()) return;
+      const y = cardY(raycaster);
+      if (y === null) return;
+      if (!d.moved && Math.abs(y - d.from) < DRAG_PX) return;
+      d.moved = true;
+      scroll = d.scroll + (d.from - y);
+      paintCard();
+    },
+    dragEnd(hand) {
+      const d = drags.get(hand);
+      drags.delete(hand);
+      return !!d?.moved;
+    },
+    cardPlace() {
+      if (!cardMesh?.visible) return null;
+      cardMesh.updateWorldMatrix(true, false);
+      const middle = cardMesh.getWorldPosition(new THREE27.Vector3());
+      const size = new THREE27.Vector3();
+      cardMesh.getWorldScale(size);
+      o.camera.getWorldPosition(at);
+      const r = (n) => Math.round(n * 1e3) / 1e3;
+      return { at: middle.toArray().map(r), size: [r(size.x), r(size.y)], away: r(middle.distanceTo(at)), scroll: Math.round(scroll), scrollsTo: laid ? Math.max(0, Math.round(laid.content - laid.view.h)) : 0 };
+    },
+    whereIs(target) {
+      const b = laid?.boxes.find((x) => x.id === target);
+      if (!b || !cardMesh?.visible || !laid) return null;
+      const y = b.scrolls ? b.y - scroll : b.y;
+      const local2 = new THREE27.Vector3((b.x + b.w / 2) / laid.width - 0.5, 0.5 - (y + b.h / 2) / laid.height, 0);
+      cardMesh.updateWorldMatrix(true, false);
+      return cardMesh.localToWorld(local2).toArray().map((n) => Math.round(n * 1e3) / 1e3);
+    },
     dispose() {
       chamber?.dispose();
       chamber = null;
       state = "none";
       keepInSight(false);
+      model.dismiss();
+      cardMesh?.material.map?.dispose();
+      cardMesh?.material.dispose();
+      cardMesh?.geometry.dispose();
+      cardMesh?.removeFromParent();
+      cardMesh = null;
     }
   };
 }
@@ -18299,6 +19119,34 @@ function veilMaterial(color) {
       }`
   });
 }
+var glowGeometry = null;
+function gateGlowGeometry() {
+  if (glowGeometry) return glowGeometry;
+  const [w, h] = [PORTAL_WIDTH + 2.6, PORTAL_HEIGHT + 1.7];
+  const parts = [];
+  for (const z of [0.125, -0.125]) {
+    const sheet = new THREE31.PlaneGeometry(w, h);
+    sheet.translate(0, h / 2 - 0.2, z);
+    sheet.setAttribute("floor", new THREE31.Float32BufferAttribute([0, 0, 0, 0], 1));
+    parts.push(sheet);
+  }
+  const [pw, pd] = [3.4, 4.8];
+  const pool = new THREE31.PlaneGeometry(pw, pd);
+  pool.setAttribute("floor", new THREE31.Float32BufferAttribute([1, 1, 1, 1], 1));
+  parts.push(pool);
+  const names = ["position", "normal", "uv", "floor"];
+  const merged = new THREE31.BufferGeometry();
+  for (const name of names) {
+    const size = parts[0].getAttribute(name).itemSize;
+    merged.setAttribute(name, new THREE31.Float32BufferAttribute(parts.flatMap((g) => Array.from(g.getAttribute(name).array)), size));
+  }
+  merged.setIndex(parts.flatMap((g, k) => Array.from(g.getIndex().array).map((i) => i + k * 4)));
+  for (const g of parts) g.dispose();
+  merged.boundingBox = new THREE31.Box3(new THREE31.Vector3(-Math.max(w, pw) / 2, -0.2, -pd / 2), new THREE31.Vector3(Math.max(w, pw) / 2, h - 0.2, pd / 2));
+  merged.boundingSphere = merged.boundingBox.getBoundingSphere(new THREE31.Sphere());
+  glowGeometry = merged;
+  return merged;
+}
 function gateGlow(color) {
   const material = new THREE31.ShaderMaterial({
     transparent: true,
@@ -18323,18 +19171,9 @@ function gateGlow(color) {
       }`
   });
   const group = new THREE31.Group();
-  const [w, h] = [PORTAL_WIDTH + 2.6, PORTAL_HEIGHT + 1.7];
-  for (const z of [0.125, -0.125]) {
-    const sheet = new THREE31.PlaneGeometry(w, h);
-    sheet.translate(0, h / 2 - 0.2, z);
-    sheet.setAttribute("floor", new THREE31.Float32BufferAttribute([0, 0, 0, 0], 1));
-    group.add(new THREE31.Mesh(sheet, material));
-  }
-  const pool = new THREE31.PlaneGeometry(3.4, 4.8);
-  pool.setAttribute("floor", new THREE31.Float32BufferAttribute([1, 1, 1, 1], 1));
-  const onFloor = new THREE31.Mesh(pool, material);
-  onFloor.frustumCulled = false;
-  group.add(onFloor);
+  const glow = new THREE31.Mesh(gateGlowGeometry(), material);
+  glow.name = "gate-glow";
+  group.add(glow);
   return { group, material };
 }
 var wireGeometry = null;
@@ -18499,7 +19338,6 @@ ${items}` : ""}`, textColor, 2.2);
       veil.dispose();
       plane.dispose();
       glow.material.dispose();
-      for (const sheet of glow.group.children) sheet.geometry.dispose();
       offers.dispose();
       (alloy ?? wireMaterial).dispose();
       for (const w of windows) {
@@ -18799,6 +19637,7 @@ export {
   routeTo,
   seatWords,
   archFrameGeometry,
+  gateGlowGeometry,
   wireFrameGeometry,
   createPortalGate,
   createHalo,
@@ -18861,7 +19700,10 @@ export {
   worldPersonLines,
   createAchievements,
   addAchievementControls,
+  CARD,
   CHAMBER_ORDER,
+  SIGN,
+  laySign,
   createChamber,
   createCrossing,
   takePicture,
