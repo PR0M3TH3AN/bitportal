@@ -257,6 +257,20 @@ blocked, held, a world this copy won't open, a site that hasn't adopted the
 protocol, or going by name where the pass would be signed here, opens `/go/` as
 a page, as every door did before.
 
+A world's own doors still go to `/go/` as a page, since a world isn't
+BitPortal's to draw in (step 4). Arrived at from a headset, `/go/` puts up the
+same chamber and card: with no press where the browser grants a session
+(BitBrowser does, for a page it carried), otherwise the kit's Launch. "Look
+around on this screen" is the flat Airlock, as it always was. Back on the card
+goes back to the world they came from. Only such a visitor loads the 3D scene
+(`src/go/vr.ts`, a chunk of its own): `/go/` at a desk or on a phone loads what
+it did before. `trials/airlock-vr-go.mjs` checks all of that in the made-up
+headset:
+
+```bash
+npm run build && npm run trial -- trials/airlock-vr-go.mjs
+```
+
 Going on, the page moves to the world while the headset session is still held,
 never after ending it. BitBrowser carries that move into the next page; from
 inside the shell's frame it is the top page that moves. In other browsers

@@ -39,7 +39,7 @@ import { loadSettings } from "../shared/settings.js";
 import { ARRIVED_JOINED, ARRIVED_MOVING, ARRIVED_SETTINGS, carriedOn, micMayTravel, setMicMayTravel } from "../shared/travel.js";
 import { roomRecordHeld } from "../shared/room-record.js";
 import { enterShell, goFrom, helloShell, inShell, linksLeaveWhole, markShown, refusesFrame } from "../shared/shell.js";
-import "./menu.js";
+import { controls } from "./menu.js";
 import { kitNote } from "../shared/kit.js";
 import { blocksToAsk, loadBlockedEverywhere, loadPendingBlocks, storeBlockedEverywhere, storePendingBlocks, withBlockedEverywhere } from "../shared/blocked.js";
 import { handOver } from "../shared/moved.js";
@@ -230,7 +230,17 @@ async function render(): Promise<void> {
   });
   $("checking").append(" ", stop);
   const started = performance.now();
-  const a = await assessDoor(req);
+  const assessing = assessDoor(req);
+  // Arrived at from a headset: the same chamber and card as the room's doors, in the headset (go/vr.ts, loaded only
+  // for them). Gone, or gone back, there is nothing for this page to do. Otherwise it goes on as a page: asked, not
+  // gone straight through, where they stopped in the headset or the card couldn't carry the door.
+  if (req.immersive) {
+    const { crossInHeadset } = await import("./vr.js");
+    const there = await crossInHeadset({ controls, req, assessing, self: await selfForWorlds(), entry: entryFromFragment(), emulate: new URLSearchParams(location.search).get("xr") === "emulate" });
+    if ("went" in there || "back" in there) return;
+    if (there.flat !== "no-headset" && there.flat !== "no-session") held = true;
+  }
+  const a = await assessing;
   $("checking").hidden = true;
   if ("fatal" in a) {
     main.append(

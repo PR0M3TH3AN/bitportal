@@ -120,6 +120,14 @@ These finish the room's path, so no part of the Airlock is flat from a door in t
 
 ## 4. `/go/` drawn in VR, for a world's own doors
 
+**Built** (`src/go/vr.ts`, kit 0.144.0). Arrived at with `immersive`, `/go/` loads its headset scene (a chunk of its
+own; the page's up-front load is unchanged, 679 KB) and runs the room's `crossInVr` there, on the same door check. The
+session starts through the kit's `addViewControls` on `/go/`'s menu: granted with no press where the browser grants it,
+else "Launch", and "Look around on this screen" is the flat Airlock. That adds the kit's headset item to `/go/`'s menu,
+for a headset visitor only. Back on the card is `history.back()`, to the world they came from. Stopped in the headset,
+or a door the card doesn't carry, the session ends and the page asks, never going straight through. The move is the
+room's own (`moveWhileHeld`, now shared). `trials/airlock-vr-go.mjs` checks it.
+
 A world's own doors to other worlds still go through `/go/` as a page. A world isn't BitPortal's to draw in, so the
 Airlock can't be in its scene. So `/go/` gets a WebXR scene of its own, the same chamber and card as steps 2 and 3,
 shown when it's arrived at from a headset.

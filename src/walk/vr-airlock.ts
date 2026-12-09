@@ -15,7 +15,9 @@
  * made while presenting into the next page, and not one made more than 2 s after an end. Elsewhere nothing carries
  * the session, and the room ends it as before.
  */
-import { audienceOf, parseAirlockFragment, WORLD_KIND, worldDownload, type AirlockRequest, type Issue } from "@nswp/core";
+import { audienceOf, parseAirlockFragment, toLocal, WORLD_KIND, worldDownload, type AirlockRequest, type Issue } from "@nswp/core";
+import { goFrom, inShell, markShown } from "../shared/shell.js";
+import { inBitBrowser } from "../shared/shell-way.js";
 import type { CrossingAnswer, CrossingCard } from "nswp-sdk/three";
 import {
   aboutWords,
@@ -218,6 +220,8 @@ export async function crossInVr(o: {
   assess?: (req: AirlockRequest) => Promise<DoorAssessment | { fatal: Issue }>;
   visitor?: Visitor;
   store?: Storage | null;
+  /** The world's entry point the door named (`/go/` reads it from its own address), if any. */
+  entry?: string;
 }): Promise<VrCrossingResult> {
   const req = parseAirlockFragment(new URL(o.airlock).hash);
   if (!req) return { flat: "request" };
@@ -274,7 +278,7 @@ export async function crossInVr(o: {
     const carry = carryOf(req, a, { stay: !!chosen.stay, mic: !!chosen.stay && chosen.mic, micRecorded: v.micRecorded, pressed: undefined, store: o.store });
     if (v.look || v.who) setGoMode(chosen.how);
     const look = lookFor(chosen.how, v.look ? inlineLook(v.look) : null, v.who?.pubkey ?? null);
-    await o.move(arrivalOf(target, { airlock: o.self, ...(INSTANCE.signer ? { signer: INSTANCE.signer } : {}), ...(look ? { look } : {}), immersive: true, carry }), target, a);
+    await o.move(arrivalOf(target, { ...(o.entry ? { entry: o.entry } : {}), airlock: o.self, ...(INSTANCE.signer ? { signer: INSTANCE.signer } : {}), ...(look ? { look } : {}), immersive: true, carry }), target, a);
     return { went: true };
   };
 
@@ -307,4 +311,35 @@ function sessionValue(key: string): string | null {
   } catch {
     return null;
   }
+}
+
+/** How the page stood as it moved on: for trials, and nothing else. */
+export interface HeldMove {
+  presenting: boolean;
+  carried: boolean;
+  to: string;
+}
+
+/**
+ * Move to a world while the headset session is still held, never after ending it: BitBrowser carries a move made while
+ * it is held into the next page (from inside the shell's frame, it is the top page that moves). Elsewhere nothing
+ * carries a session, so it is ended and the world offers VR again.
+ */
+export async function moveWhileHeld(
+  arrival: string,
+  real: string,
+  a: { onList: boolean; verification: { verified?: boolean } | null },
+  session: () => XRSession | null | undefined,
+  said?: (m: HeldMove) => void,
+): Promise<void> {
+  const there = await toLocal(arrival);
+  if (a.onList || a.verification?.verified) markShown(real);
+  said?.({ presenting: !!session(), carried: inBitBrowser(), to: there });
+  if (inBitBrowser()) return void (inShell() ? window.top! : window).location.assign(there);
+  try {
+    await session()?.end();
+  } catch {
+    /* already ended */
+  }
+  goFrom(there, { real });
 }
