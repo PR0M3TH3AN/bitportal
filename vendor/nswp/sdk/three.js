@@ -1,5 +1,6 @@
 import {
   BAG_ADD_WAIT_MS,
+  CARD,
   CASUAL_COMFORT,
   CHAMBER_ORDER,
   DEFAULT_COMFORT,
@@ -33,6 +34,7 @@ import {
   PORTAL_SOFT_WATER,
   PORTAL_WATER,
   RUN_PAST,
+  SIGN,
   SITE_CHECK_KEPT_MS,
   STICK_REST,
   TAP_MS,
@@ -108,6 +110,7 @@ import {
   identityWords,
   isIntense,
   keyIn,
+  laySign,
   offerItemFor,
   onHereAs,
   ordinal,
@@ -146,7 +149,7 @@ import {
   worldSaves,
   worldSigner,
   youCard
-} from "./shared-OHZ4COTD.js";
+} from "./shared-ZVXV5I6T.js";
 import {
   DOCENT_LIMITS,
   DOOR_REACH,
@@ -302,6 +305,7 @@ export {
   BAG_ADD_WAIT_MS,
   CANCELLED_FRESH_SECONDS,
   CANCELLED_RETRY_SEC,
+  CARD,
   CASUAL_COMFORT,
   CHAMBER_ORDER,
   CLICKED_MEANINGS,
@@ -363,6 +367,7 @@ export {
   PORTAL_WATER,
   RUN,
   RUN_PAST,
+  SIGN,
   SITE_CHECK_KEPT_MS,
   SPRINT,
   STICK_REST,
@@ -487,6 +492,7 @@ export {
   isIntense,
   itemIn,
   keyIn,
+  laySign,
   learnFrom,
   levelled,
   loadPicture,

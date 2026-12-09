@@ -9,7 +9,7 @@ var SCHEMAS = {
   arrival: "nswp/arrival/0.3"
 };
 var WELL_KNOWN_PATH = "/.well-known/nswp.json";
-var KIT_VERSION = "0.142.0";
+var KIT_VERSION = "0.143.0";
 function parseKitVersion(v) {
   const m = typeof v === "string" ? /^(\d{1,4})\.(\d{1,4})\.(\d{1,4})$/.exec(v) : null;
   return m ? [Number(m[1]), Number(m[2]), Number(m[3])] : null;
@@ -7668,9 +7668,25 @@ var VR_CONFIRM = {
   /** The most files a pick offers; more are left off. */
   files: 200,
   /** One line of BitLogin's words. */
-  lineChars: 300
+  lineChars: 300,
+  /** The most accounts an Allow offers to answer as; more are left off. */
+  accounts: 12,
+  /** An account's picture on an Allow: a PNG or JPEG sent whole, at most this many bytes... */
+  pictureBytes: 24 * 1024,
+  /** ...and at most this many pixels on a side (checked where it is drawn: a larger one isn't drawn). */
+  picturePx: 96
 };
-var VR_CONFIRM_WHATS = ["pay", "take", "save", "buy", "have", "pick", "sign", "list"];
+var VR_CONFIRM_WHATS = ["pay", "take", "save", "buy", "have", "pick", "sign", "list", "allow"];
+var VR_PICTURE = /^data:image\/(?:png|jpeg);base64,([A-Za-z0-9+/]+={0,2})$/;
+function cleanVrPicture(v) {
+  if (typeof v !== "string" || v.length > VR_CONFIRM.pictureBytes * 2) return "";
+  const m = VR_PICTURE.exec(v);
+  if (!m) return "";
+  const b64 = m[1];
+  const bytes = b64.length / 4 * 3 - (b64.endsWith("==") ? 2 : b64.endsWith("=") ? 1 : 0);
+  return b64.length % 4 === 0 && bytes > 0 && bytes <= VR_CONFIRM.pictureBytes ? v : "";
+}
+var VR_COLOR = /^#[0-9a-fA-F]{6}$/;
 var vrSats = (v) => Number.isSafeInteger(v) && v >= 0 ? v : void 0;
 var vrLine = (v, chars = VR_CONFIRM.lineChars) => cleanLine(v, chars) || void 0;
 var VR_FILE_ID = /^[A-Za-z0-9_-]{1,80}$/;
@@ -7714,6 +7730,39 @@ function readVrConfirm(d) {
   }
   if (Array.isArray(d.files)) out.files = d.files.slice(0, VR_CONFIRM.files).map(cleanVrFile).filter((f) => !!f);
   if (out.what === "pick" && !out.files?.length) return null;
+  if (out.what === "allow") return readVrAllow(d, out);
+  return out;
+}
+function readVrAllow(d, out) {
+  delete out.lines;
+  const site = vrLine(d.site, 300);
+  if (!site) return null;
+  out.site = site;
+  for (const k of ["family", "siteName", "more"]) {
+    const v = vrLine(d[k]);
+    if (v) out[k] = v;
+  }
+  const allows = (Array.isArray(d.lines) ? d.lines.slice(0, VR_CONFIRM.lines) : []).flatMap((l) => {
+    if (!l || typeof l !== "object") return [];
+    const r = l;
+    const words = vrLine(r.words);
+    return words ? [{ group: vrLine(r.group, 120) ?? "", words, sensitive: r.sensitive === true }] : [];
+  });
+  out.allows = [...allows.filter((l) => !l.sensitive), ...allows.filter((l) => l.sensitive)];
+  const seen = /* @__PURE__ */ new Set();
+  out.accounts = (Array.isArray(d.accounts) ? d.accounts.slice(0, VR_CONFIRM.accounts) : []).flatMap((a) => {
+    if (!a || typeof a !== "object") return [];
+    const r = a;
+    const n = vrSats(r.n);
+    const name = vrLine(r.name, 120);
+    const short = vrLine(r.short, 80) ?? "";
+    if (n === void 0 || seen.has(n) || !(name || short)) return [];
+    seen.add(n);
+    const picture = cleanVrPicture(r.picture);
+    return [{ n, name: name ?? short, short, ...picture ? { picture } : {}, ...typeof r.color === "string" && VR_COLOR.test(r.color) ? { color: r.color.toLowerCase() } : {} }];
+  });
+  if (!out.accounts.length) return null;
+  out.chosen = seen.has(d.chosen) ? d.chosen : out.accounts[0].n;
   return out;
 }
 var VR_WALLET_MINTS = 20;
@@ -12719,6 +12768,7 @@ export {
   cleanTip,
   cleanVr,
   cleanVrFile,
+  cleanVrPicture,
   cleanWalletUri,
   cleanWorldOrigin,
   coordinate,

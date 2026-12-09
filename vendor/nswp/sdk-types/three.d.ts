@@ -248,5 +248,6 @@ export { browserVoice, computerVoice, createVoice, recordVoice, toPcm16, type He
 export { createKeyboard, type AskOptions, type Keyboard, type KeyboardOptions } from "./keyboard.js";
 export { outOfVr, whenWindowGone, type Opened, type VrAsideWhy } from "./ui/vr-aside.js";
 export { createLibrary, type Library, type LibraryOptions } from "./library.js";
-export { CHAMBER_ORDER, createChamber, createCrossing, type ArriveOptions, type Chamber, type Crossing, type CrossingOptions, type CrossingState } from "./chamber.js";
+export { CHAMBER_ORDER, createChamber, createCrossing, laySign, SIGN, type ArriveOptions, type Chamber, type Crossing, type CrossingOptions, type CrossingRead, type CrossingState, type SignRow } from "./chamber.js";
+export { CARD, type CardRead, type CrossingAnswer, type CrossingCard } from "./crossing-card.js";
 export { addCameraControls, canRecord, recordClip, saveFile, takePicture, takeSelfie, type Camera, type CameraOptions, type Capture, type Clip } from "./camera.js";

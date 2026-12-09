@@ -326,7 +326,8 @@ export type SignerRequest = {
 }
 /**
  * The VR way (vr-way.ts): the visitor's press on a question the signer put as a `confirm`, by that question's own
- * id. `file` is the one file pressed, for a pick. What it did is the answer to this.
+ * id. `file` is the one file pressed, for a pick. For an Allow, `answer` says it again in BitLogin's words
+ * (docs/vr-sign-in.md) and `account` is the account chosen, by its number. What it did is the answer to this.
  */
  | {
     t: "confirmed";
@@ -334,6 +335,8 @@ export type SignerRequest = {
     confirm: string;
     yes: boolean;
     file?: string;
+    answer?: "allow" | "no";
+    account?: number;
 }
 /** The VR way off for this world, at once, from the visitor's press in it. On again only at a pairing. */
  | {

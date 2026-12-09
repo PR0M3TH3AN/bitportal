@@ -108,6 +108,14 @@ export interface PortalGate {
 /** The doorway's modelled frame, built once and shared by every doorway. Draw it in alloy (alloy.ts). */
 export declare function archFrameGeometry(): THREE.BufferGeometry;
 /**
+ * The shape of a doorway's light, every doorway's (`gateGlow`): two upright sheets round the arch, a hand's width in
+ * front and behind, and the pool on the floor (its corners laid on the floor by the shader, `floor`), in one shape, so
+ * a doorway's light is one thing drawn, not three (the performance session: a hall of fifteen neon doors drew 45, the
+ * floor's fifteen every frame, wherever the visitor looked, since its corners move in the shader and it was never left
+ * out). Its bounds are where the shader puts it, so a doorway behind the visitor isn't drawn at all.
+ */
+export declare function gateGlowGeometry(): THREE.BufferGeometry;
+/**
  * A wire doorway's frame: thin lit tubes along the arch's inner and outer edges, front and back, and across its feet.
  * One shape for every wire doorway; each has its own colour.
  */

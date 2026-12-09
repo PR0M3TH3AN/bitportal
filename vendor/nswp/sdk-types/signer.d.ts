@@ -49,11 +49,11 @@ export interface WorldSigner {
         shown: number;
     }) | null;
     /**
-     * Answer the question that is up, from the visitor's press: yes (with the one file pressed, for a pick) or no. A
-     * yes sooner than 0.9 s after it was shown, or anything after a minute, is not sent: false. What was asked then
-     * finishes as BitLogin's answer says.
+     * Answer the question that is up, from the visitor's press: yes (with the one file pressed, for a pick; for an
+     * Allow, the account chosen, by its number) or no. A yes sooner than 0.9 s after it was shown, or anything after a
+     * minute, is not sent: false. What was asked then finishes as BitLogin's answer says.
      */
-    confirm(yes: boolean, file?: string): boolean;
+    confirm(yes: boolean, file?: string, account?: number): boolean;
     /** The VR way off for this world, at once, from the visitor's press. On again only at a pairing, on their phone. */
     vrOff(): void;
     /**
