@@ -252,10 +252,15 @@ the same check runs there (`docs/plans/airlock-in-vr.md`, step 2):
 
 Each change is said back on the card at once, and is what goes with you, as
 `/go/`'s Change would send it. The words come from `airlock-core`, shared with
-`/go/`. Back leaves you in the room, still in the headset. A door that is
-blocked, held, a world this copy won't open, a site that hasn't adopted the
-protocol, or going by name where the pass would be signed here, opens `/go/` as
-a page, as every door did before.
+`/go/`. Back leaves you in the room, still in the headset.
+
+A door that goes nowhere from this copy is said so on the card, in the same
+words as `/go/`, with only Back: one that can't be gone through, one this
+copy's list blocks, one waiting for that list, and a world for adults on a copy
+that won't open one. A site that hasn't adopted the protocol gets Back and Go,
+saying it opens as an ordinary web page, out of the headset: going there is a
+plain visit, by the whole page, as from `/go/`. Only going by name where the
+pass would be signed here still opens `/go/` as a page.
 
 A world's own doors still go to `/go/` as a page, since a world isn't
 BitPortal's to draw in (step 4). Arrived at from a headset, `/go/` puts up the

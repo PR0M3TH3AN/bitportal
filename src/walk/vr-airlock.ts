@@ -15,7 +15,7 @@
  * made while presenting into the next page, and not one made more than 2 s after an end. Elsewhere nothing carries
  * the session, and the room ends it as before.
  */
-import { audienceOf, parseAirlockFragment, toLocal, WORLD_KIND, worldDownload, type AirlockRequest, type Issue } from "@nswp/core";
+import { parseAirlockFragment, toLocal, WORLD_KIND, worldDownload, type AirlockRequest, type Issue } from "@nswp/core";
 import { goFrom, inShell, markShown } from "../shared/shell.js";
 import { inBitBrowser } from "../shared/shell-way.js";
 import type { CrossingAnswer, CrossingCard } from "nswp-sdk/three";
@@ -28,6 +28,10 @@ import {
   crossingOf,
   goingAs,
   goingWords,
+  hostOf,
+  deadEndOf,
+  NOT_ADOPTED_WORDS,
+  type DeadEnd,
   GO_AS_NOTES,
   keepCrossing,
   LAST_WORLD,
@@ -76,13 +80,30 @@ export const BUTTONS = { back: "back", go: "go" } as const;
 /** The card's further page: everything else there is to know, as "More about this place" on `/go/`. */
 export const MORE_PAGE = "more";
 
-/** Why a door is left to `/go/` as a page: something this card doesn't draw (yet). Null where the card can carry it. */
-export function flatBecause(a: DoorAssessment | { fatal: Issue }, o: { allowAdult: boolean; adult: boolean }): string | null {
-  if ("fatal" in a) return "fatal";
-  if (a.operators.say !== "open") return a.operators.say;
-  if (o.adult && !o.allowAdult) return "adult";
-  if (!a.nswpAware) return "not-nswp";
-  return null;
+/** A door that goes nowhere from this copy, on the card: why, in BitPortal's words (`deadEndOf`, as `/go/` says it), and Back. */
+export function deadEndCard(end: DeadEnd, address: string): CrossingCard {
+  return {
+    title: end.title,
+    address,
+    lines: [...end.lines.map((text) => ({ text })), { text: `Reason: ${end.reason}` }],
+    buttons: [{ id: BUTTONS.back, label: "Back" }],
+    lead: BUTTONS.back,
+  };
+}
+
+/** A site that hasn't adopted the protocol: how it stands, and that it opens as a page, out of the headset. Back and Go. */
+export function notAdoptedCard(a: DoorAssessment): CrossingCard {
+  const status = statusWords(a);
+  return {
+    title: a.world?.title ?? "An unlisted site",
+    address: a.url,
+    lines: [{ text: status.text, ...(status.tone === "warn" ? { warn: true } : {}) }, ...a.warnings.map((i) => ({ text: i.message, warn: true })), { text: NOT_ADOPTED_WORDS }],
+    buttons: [
+      { id: BUTTONS.back, label: "Back" },
+      { id: BUTTONS.go, label: `Go to ${hostOf(a)}` },
+    ],
+    lead: BUTTONS.go,
+  };
 }
 
 /** What the visitor has chosen on the card, starting from what `/go/` starts from. */
@@ -178,7 +199,7 @@ export function cardFor(
     pages: [morePage(a, o)],
     buttons: [
       { id: BUTTONS.back, label: "Back" },
-      { id: BUTTONS.go, label: `Go to ${a.domain}` },
+      { id: BUTTONS.go, label: `Go to ${hostOf(a)}` },
     ],
     lead: BUTTONS.go,
     ...(o.countdown ? { countdown: COUNTDOWN_S } : {}),
@@ -205,7 +226,8 @@ export function visitorHere(): Visitor {
   };
 }
 
-export type VrCrossingResult = { went: true } | { back: true } | { flat: string };
+/** Gone; gone back (`refused` where the door went nowhere: why, as a reason code); or left to `/go/` as a page. */
+export type VrCrossingResult = { went: true } | { back: true; refused?: string } | { flat: string };
 
 /**
  * Cross in the chamber. `airlock` is the address the room would have opened `/go/` at (with what goes along already
@@ -234,9 +256,32 @@ export async function crossInVr(o: {
   const a = await (o.assess ?? assessDoor)(req);
   const checkedMs = performance.now() - started;
   const v = o.visitor ?? visitorHere();
-  const w = "fatal" in a ? null : a.world;
-  const flat = flatBecause(a, { allowAdult: !!INSTANCE.allowAdult, adult: !!w && audienceOf(w) === "adult" });
-  if (flat || "fatal" in a) return { flat: flat ?? "fatal" };
+  // A door that goes nowhere from here is said so on the card, with Back: nobody is dropped onto a flat page to read it.
+  const end = deadEndOf(a, { allowAdult: !!INSTANCE.allowAdult });
+  if (end || "fatal" in a) {
+    await o.crossing.ask(deadEndCard(end ?? { title: "This door is blocked", lines: [], reason: "fatal" }, "fatal" in a ? (req.url ?? "") : a.url));
+    o.crossing.dismiss();
+    return { back: true, refused: end?.reason ?? "fatal" };
+  }
+  const w = a.world;
+  // A site that hasn't adopted the protocol is a plain visit, as on `/go/`: nothing is added to its address, and it is
+  // always asked, since going there leaves the headset.
+  if (!a.nswpAware) {
+    const answer = await o.crossing.ask(notAdoptedCard(a));
+    if (answer.button !== BUTTONS.go) {
+      o.crossing.dismiss();
+      return { back: true };
+    }
+    keepCrossing(a, { remember: false, askAlways: ticksFor(a, o.store).askAlways }, o.store);
+    try {
+      sessionStorage.setItem(LAST_WORLD, new URL(a.origin).host);
+    } catch {
+      /* the next report says "where you came from" */
+    }
+    // Gone to by the whole page, never framed: it hasn't said it may be (`real` is nothing BitPortal shows).
+    await o.move(targetOf(a), "about:blank", { ...a, onList: false, verification: null });
+    return { went: true };
+  }
 
   const verified = !!a.verification?.verified;
   const going = goingAs({ signedIn: !!v.who, verified, signsThere: v.signsThere, hasLook: !!v.look, once: null, asGuest: v.asGuest, remembered: v.remembered });
@@ -343,3 +388,4 @@ export async function moveWhileHeld(
   }
   goFrom(there, { real });
 }
+

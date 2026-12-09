@@ -39,9 +39,10 @@ This covers a known door, a first door, a changed publisher, a warning, a questi
 
 ## 2. The room's VR path (once the kit's chamber card is out)
 
-**Built** (`src/walk/vr-airlock.ts`, on kit 0.143.0's `crossing.ask`). Kept to `/go/` as a page: a blocked or held
-door, a world this copy won't open, a site that hasn't adopted the protocol, and going by name where the pass is signed
-here (only where this host names no sign-in address).
+**Built** (`src/walk/vr-airlock.ts`, on kit 0.143.0's `crossing.ask`). Doors that go nowhere (broken, blocked or held
+by this copy's list, adult on a copy that won't open one) are a card with only Back, in `/go/`'s words (`deadEndOf`); a
+site that hasn't adopted the protocol is a card with Back and Go, always asked, since it opens out of the headset. Kept
+to `/go/` as a page: only going by name where the pass is signed here (only where this host names no sign-in address).
 
 While the room is presenting, a door runs the module inside the crossing chamber instead of ending the session.
 
