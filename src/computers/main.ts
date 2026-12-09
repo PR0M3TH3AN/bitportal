@@ -91,6 +91,8 @@ async function start(): Promise<void> {
   hooks.computers = computers;
   // A link its Bridge printed: offered to add, never added by the link alone.
   if (location.hash) computers.fromAddress(location.hash);
+  // And one opened while the page is up (in a headset, from the browser's own list of links, say).
+  addEventListener("hashchange", () => void computers.fromAddress(location.hash));
 
   // ------------------------------------------------------------- presses: a mouse at a desk, a hand in a headset
   const raycaster = new THREE.Raycaster();
