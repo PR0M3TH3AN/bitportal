@@ -24,7 +24,10 @@ The list, adding a computer and the terminal are the room's own (`src/walk/compu
   computer's own yes and a grant from their signer. The worlds they are building stay on each device. (Next.)
 - **Adding one in VR:** the Bridge's link, opened in the headset, shows the key whole in groups on a card, read and
   confirmed there. With sync, the usual way is to add it at a desk. A way with no link at all (a pairing request from
-  the Bridge on relays) is a later NSWP item.
+  the Bridge on relays) is a later NSWP item. (Built: in a headset the menu comes up and, under Your computers (the
+  room: Panels), says what it is, the key in groups of four (`pairLines`), the warning, and "Add this computer" and
+  "Not now". Hidden on a flat screen, where the sheet asks as before. Nothing is added but by a press. `/computers/`
+  also hears a link opened while it is up.)
 
 ## What the shell can't do
 
@@ -38,5 +41,5 @@ The list, adding a computer and the terminal are the room's own (`src/walk/compu
 
 1. `/computers/` (built): `trials/computers-page.mjs` opens a terminal from its menu at a desk and in the made-up headset.
 2. Computers sync, sealed.
-3. The pairing card in VR.
+3. The pairing card in VR (built): `trials/computers-page.mjs` opens a computer's link in the made-up headset and adds it there.
 4. The shell's tab, and its terminal frame through doors.
