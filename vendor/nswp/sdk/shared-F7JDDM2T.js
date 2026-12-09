@@ -3,8 +3,9 @@ import {
 } from "./shared-W7K55XR5.js";
 import {
   arrivedSettings,
-  reportSettings
-} from "./shared-PBH36EA7.js";
+  reportSettings,
+  sayWorldLook
+} from "./shared-WIHM343L.js";
 
 // packages/sdk/src/ui/theme.ts
 var DEFAULT_THEME = { accent: "#ffb65c", ink: "#eef5fb", glass: "#0a1018", warn: "#ff7566", motion: true, scale: 1, wrist: "left" };
@@ -53,6 +54,49 @@ function resolveTheme(world = {}, visitor = loadVisitorTheme()) {
 function rgb(hex) {
   const n = Number.parseInt(hex.slice(1), 16);
   return `${n >> 16 & 255}, ${n >> 8 & 255}, ${n & 255}`;
+}
+var LOOK_CONTRAST = { ink: 4.5, accent: 3, warn: 3 };
+var channel = (v) => {
+  const c = v / 255;
+  return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
+};
+var parts = (hex) => {
+  const n = Number.parseInt(hex.slice(1), 16);
+  return [n >> 16 & 255, n >> 8 & 255, n & 255];
+};
+var luminance = (hex) => {
+  const [r, g, b] = parts(hex);
+  return 0.2126 * channel(r) + 0.7152 * channel(g) + 0.0722 * channel(b);
+};
+function contrastRatio(a, b) {
+  const [x, y] = [luminance(a), luminance(b)].sort((p, q) => q - p);
+  return (x + 0.05) / (y + 0.05);
+}
+function mixHex(a, b, t) {
+  const p = parts(a);
+  const q = parts(b);
+  return `#${p.map((v, i) => Math.round(v + (q[i] - v) * t).toString(16).padStart(2, "0")).join("")}`;
+}
+function readable(colour, glass, floor) {
+  if (contrastRatio(colour, glass) >= floor) return colour;
+  const away = contrastRatio("#ffffff", glass) >= contrastRatio("#000000", glass) ? "#ffffff" : "#000000";
+  for (let t = 0.05; t < 1; t += 0.05) {
+    const moved = mixHex(colour, away, t);
+    if (contrastRatio(moved, glass) >= floor) return moved;
+  }
+  return away;
+}
+function coloursFromLook(word) {
+  if (!word || typeof word !== "object") return null;
+  const w = word;
+  const said = {};
+  for (const k of ["accent", "ink", "glass", "warn"]) {
+    const v = w[k];
+    if (typeof v !== "string" || !HEX.test(v)) return null;
+    said[k] = v.toLowerCase();
+  }
+  const glass = said.glass;
+  return { glass, ink: readable(said.ink, glass, LOOK_CONTRAST.ink), accent: readable(said.accent, glass, LOOK_CONTRAST.accent), warn: readable(said.warn, glass, LOOK_CONTRAST.warn) };
 }
 
 // packages/sdk/src/picture.ts
@@ -935,12 +979,19 @@ function createControls(opts) {
     }
   );
   let theme = resolveTheme(opts.theme, visitor);
+  let worldPatch = {};
+  const worldColours = () => {
+    const w = resolveTheme({ ...opts.theme, ...worldPatch }, {});
+    return { accent: w.accent, ink: w.ink, glass: w.glass, warn: w.warn };
+  };
+  sayWorldLook(worldColours());
   let target = "";
   let detail = [];
   let loading = null;
   let presence = PRESENCES.includes(opts.presence) ? opts.presence : "full";
   let playing = false;
   let padUp = false;
+  let heldSide = "right";
   const drawnAs = () => presence === "hidden" ? "hidden" : playing ? "quiet" : "full";
   let corner = CORNERS.includes(opts.corner) ? opts.corner : "top-left";
   let keys = cleanKeys({ menu: "m", hotbar: true, chat: "t" }, opts.keys);
@@ -968,6 +1019,9 @@ function createControls(opts) {
   const controls = {
     get theme() {
       return theme;
+    },
+    get worldColours() {
+      return worldColours();
     },
     add(...more) {
       for (const a of more) {
@@ -1051,7 +1105,9 @@ function createControls(opts) {
         visitor = { ...visitor, ...patch };
         saveVisitorTheme(visitor);
       }
+      worldPatch = keep4 ? {} : patch;
       theme = resolveTheme({ ...opts.theme, ...keep4 ? {} : patch }, visitor);
+      sayWorldLook(worldColours());
       changed();
     },
     get pins() {
@@ -1098,6 +1154,7 @@ function createControls(opts) {
         level: presence,
         playing,
         pad: padUp,
+        heldSide,
         corner,
         // Claimed, or a quiet world's: the keyboard is the world's (the summons is the visitor's still).
         keys: claimed || presence === "quiet" ? { menu: null, hotbar: false, chat: null } : keys,
@@ -1132,6 +1189,12 @@ function createControls(opts) {
     setPad(on) {
       if (on === padUp) return;
       padUp = on;
+      changed();
+    },
+    setHeldSide(side) {
+      const next = side === "left" ? "left" : "right";
+      if (next === heldSide) return;
+      heldSide = next;
       changed();
     },
     get pad() {
@@ -1302,6 +1365,10 @@ export {
   cleanTheme,
   resolveTheme,
   rgb,
+  LOOK_CONTRAST,
+  contrastRatio,
+  mixHex,
+  coloursFromLook,
   PICTURES_KEY,
   PICTURE_LIMITS,
   showsPictures,

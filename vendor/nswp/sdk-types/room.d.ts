@@ -40,6 +40,8 @@ export interface Member {
     recording: boolean;
     /** The item they say they are holding, by its coordinate (protocol/17-items.md). Left out when they hold nothing. */
     holding?: string;
+    /** The hand they hold it in, where they said it is their left (`hand:left`). Left out for the right, as nothing said is. */
+    heldSide?: "left";
     /** The emoji they show on their face until they change it (`/face`, the room word `face`). Left out for none. */
     face?: string;
     /**
@@ -171,6 +173,8 @@ interface Events {
     recording: (member: Member, on: boolean) => void;
     /** A member took an item in hand, or put it away: its coordinate, or "". */
     holding: (member: Member, item: string) => void;
+    /** A member said which hand they hold things in (`hand`): "left" or "right". */
+    hand: (member: Member, side: "left" | "right") => void;
     /** A member put a hat on, changed its colours, or took it off: its coordinate ("" for none) and its colours. */
     wearing: (member: Member, worn: {
         item: string;
@@ -264,6 +268,11 @@ export declare const HANDS_SAID: {
     readonly everyMs: 100;
     readonly againMs: 2000;
 };
+/**
+ * A change of the hand a member holds things in (`hand`) is taken no oftener than this. A swap is a press, and a word
+ * dropped for coming too soon is said again (three times, 700 ms apart), so the last one said is the one drawn.
+ */
+export declare const HAND_SAID_MS = 250;
 export declare class RoomSession {
     readonly self: Member;
     /** The room's name. For the default room it changes as a full lobby sends this visitor on: "lobby", "lobby-2", … */
@@ -322,6 +331,8 @@ export declare class RoomSession {
     private avatar;
     /** The item this visitor says they are holding, by its coordinate, or "". */
     private held;
+    /** The hand this visitor holds things in, as said: the right unless they said otherwise. */
+    private heldSide;
     /** The emoji this visitor shows on their face until they change it, or "". */
     private face;
     /** What this visitor wears on their head, as it is said ("wear:…"), or "" for nothing said yet. */
@@ -482,6 +493,12 @@ export declare class RoomSession {
      * coordinate and nothing else: each fetches and checks the item for themselves, or draws nothing.
      */
     setHolding(item: string): void;
+    /**
+     * Say which hand this visitor holds things in (protocol/06-rooms.md, `hand`): the others draw what they hold there.
+     * The right is what nothing said means. Said a few times, because the channel doesn't try again, and to anyone who
+     * comes in later where it is the left.
+     */
+    setHeldSide(side: "left" | "right"): void;
     /**
      * Say how this visitor looks now, or null for plain (protocol/05-looks.md, "Your look goes with you"): where their
      * client's word came after they had joined. Said a few times, and to anyone who comes in later. A page from before

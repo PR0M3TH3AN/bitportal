@@ -215,6 +215,11 @@ function meetClient() {
   const hello = () => {
     saidHereAt = performance.now();
     say({ nswp: "here", at, ...menuSpoken ? { menu: menuSpoken } : {} });
+    if (lookWaiting) {
+      const waiting = lookWaiting;
+      lookWaiting = null;
+      sayWorldLook(waiting);
+    }
   };
   if (typeof queueMicrotask === "function") queueMicrotask(hello);
   else hello();
@@ -228,6 +233,27 @@ var making = () => saver?.making?.() ?? false;
 var sent = () => new Promise((resolve) => setTimeout(resolve, 0));
 var handUp = (file) => saver?.handUp(file) ?? false;
 var savesWait = () => saver?.waits() ?? false;
+var lookSaid = "";
+var lookWaiting = null;
+var SIX_HEX = /^#[0-9a-f]{6}$/;
+function sayWorldLook(look) {
+  if (!framed()) return;
+  const word = { nswp: "look" };
+  for (const k of ["accent", "ink", "glass", "warn"]) {
+    const v = typeof look[k] === "string" ? look[k].toLowerCase() : "";
+    if (!SIX_HEX.test(v)) return;
+    word[k] = v;
+  }
+  const key = JSON.stringify(word);
+  if (key === lookSaid) return;
+  if (saidHereAt === null) {
+    lookWaiting = word;
+    return;
+  }
+  lookSaid = key;
+  lookWaiting = null;
+  say(word);
+}
 
 // packages/sdk/src/form.ts
 var matches = (query) => {
@@ -356,6 +382,7 @@ export {
   sent,
   handUp,
   savesWait,
+  sayWorldLook,
   deviceForms,
   formFor,
   arriveAs,

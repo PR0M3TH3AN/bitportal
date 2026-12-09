@@ -7,7 +7,7 @@
  * its -Y out of the palm, its -Z the way the fingers run.
  */
 import * as THREE from "three";
-import type { HeldGrip } from "@nswp/core";
+import type { HeldGrip, HowHeld } from "@nswp/core";
 export { howHeld, HELD_CLOSED, HELD_ONE_HAND, type HowHeld, type HeldCarry, type HeldClose, type HeldGrip } from "@nswp/core";
 /**
  * How a held thing is turned in the palm node's space: its grip's palm (out of the palm, toward the thing) along the
@@ -29,6 +29,16 @@ export declare function heldInPalm(thing: THREE.Object3D, palm: THREE.Object3D, 
     along?: THREE.Vector3;
     facing?: THREE.Vector3;
 }): void;
+/**
+ * Put a thing in a hand by its grip, the way the kit holds a visitor's item in a headset (presence.ts): for a world's
+ * own held things too, a blaster of the world's rather than the Bag's. `how` is the thing's `howHeld` (an item's, or a
+ * world's own `HowHeld`). Its first grip is the main hand's, the right: in the left it is turned over
+ * (`mirroredGrip`). `thing` is put in `palm` (the kit's held hand's `palm`, or `palmOnGrip(side)` on a controller's
+ * grip) if it isn't in it. With `points`, the way the holding hand points in the world, a thing carried `aimed` is
+ * turned along it, so it points where its shots go, and anything else hangs upright facing that way; without, it is
+ * turned as its grip says. Call it each frame the hand moves. Gives the grip used, for the hand to close round.
+ */
+export declare function holdInHand(thing: THREE.Object3D, palm: THREE.Object3D, how: Pick<HowHeld, "grips" | "carry">, side: "left" | "right", points?: THREE.Vector3 | null): HeldGrip;
 /**
  * A palm for a hand drawn with none of its own (a controller that isn't a Quest's, a tracked hand), on its grip
  * (WebXR's grip space): at the grip's middle, the fingers along its -Y, the palm facing its -X on a right hand and +X on

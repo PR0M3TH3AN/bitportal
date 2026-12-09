@@ -12,6 +12,11 @@ import type { FileFault } from "./file-hosts.js";
 import { type LookModels, type LookRefusal } from "./look-models.js";
 import { type NostrEvent } from "@nswp/core";
 import type { PaidShown } from "./paid-shown.js";
+/**
+ * How near the free hand's grip must be to what the other hand holds for its grip press to take it, in metres from the
+ * thing's bounding ball: on it, or a finger's width off.
+ */
+export declare const SWAP_REACH = 0.06;
 export interface PresenceOptions {
     /**
      * Where the visitor arrived, for stepping them aside if they join and find themselves inside someone (protocol/
@@ -205,6 +210,21 @@ export interface PresenceOptions {
     /** False where this world draws what people write in a way of its own: no line is drawn over anyone's head. */
     bubbles?: boolean;
 }
+/**
+ * Where one of the room's other members is (`Presence.roomHeads`), for a world's own scene: its NPCs and bodies keeping
+ * room from live players. `id` is this page's own name for them, the same for as long as the page is open (`m1`,
+ * `m2`, ...), and never their key or their name: a scene is told where people are, not who.
+ */
+export interface RoomHead {
+    id: string;
+    /** Their head, in the world's own space: x, height, z (metres). */
+    at: [number, number, number];
+}
+/**
+ * This page's own names for the room's members: `m1`, `m2`, ... in the order they were first seen, the same for each
+ * while the page is open (one who leaves and comes back keeps theirs). Nothing of the key is in it.
+ */
+export declare function createRoomIds(): (key: string) => string;
 export interface AvatarInfo {
     pubkey: string;
     name: string;
@@ -336,11 +356,28 @@ export interface Presence {
     /** Which hand holds the item in a headset: the index of its controller, or -1 at a desk or with nothing held. */
     readonly holdingHand: number;
     /**
+     * Which hand the item is in: "right" until they take it in the other. In a headset the free hand's grip pressed on
+     * the thing takes it (`SWAP_REACH`); everywhere, `swapHands`. At a desk and on a phone it is the side of the view the
+     * thing is drawn on.
+     */
+    readonly heldSide: "left" | "right";
+    /** Take what is held into the other hand (the "Swap hands" press): nothing is dropped between. */
+    swapHands(): void;
+    /**
      * What they hold in their own hand in a headset, for tests: what it is, the palm it is in, how far its grip's point is from that
      * palm, how far its front is from the holding hand's ray and its up from the world's (degrees), how the kit's held
      * hand closes round it and whether its controller is drawn (null where no held hand is). Null at a desk or with
      * nothing held.
      */
+    /**
+     * The tag over the holding hand in a headset (held-tag.ts): which control does what ("Trigger Fire", "B Reload"),
+     * the hand, and how far it has come in (0 away, 1 shown). For tests.
+     */
+    readonly heldTag: {
+        lines: [string, string][];
+        side: "left" | "right" | null;
+        k: number;
+    };
     readonly ownHeld: {
         item: string;
         palm: string;
@@ -355,6 +392,13 @@ export interface Presence {
             clip: boolean;
         } | null;
         controllerShown: boolean | null;
+        side: "left" | "right" | null;
+        otherHand: {
+            pose: string;
+            amount: number;
+            clip: boolean;
+        } | null;
+        otherControllerShown: boolean | null;
     } | null;
     /**
      * How what they hold sways as they walk, across and up, as shares of how far off it is drawn: for another
@@ -531,6 +575,13 @@ export interface Presence {
     /** Where everyone else's head is now, over the floor (x, z): for a seat already taken. */
     heads(): [number, number][];
     /**
+     * Where each of the room's other members is now, for a world's own scene (the template's `ctx.presence.heads()`):
+     * this page's own id for each (`RoomHead`) and their head in the world's space. Read only. Only those drawn here (a
+     * member arriving unseen isn't), never the visitor themselves, and nothing presence doesn't already show: no key, no
+     * name.
+     */
+    roomHeads(): RoomHead[];
+    /**
      * This visitor is seated on one of the world's seats, or has stood up: the room is told they are seated (their size
      * says `sitting`, with their own measurements where a headset read them, else the Docent's), whatever their headset
      * reads, so everyone sees them seated.
@@ -621,6 +672,7 @@ export declare function heldPlaceInView(view: {
 } | null, over?: {
     hold?: ViewHold | null;
     covers?: HeldCover[] | null;
+    side?: "left" | "right";
 }): {
     base: [number, number, number];
     turn: [number, number, number];

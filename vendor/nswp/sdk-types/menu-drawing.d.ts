@@ -75,6 +75,14 @@ export interface LayOptions {
 /** The sheet laid out for the tab `section` (its id), with every tab measured for the sheet's one size. */
 export declare function laySheet(view: UiView, sectionId: string, o: LayOptions): SheetLayout;
 /** The bar laid out: the place's own keys, then the tabs kept on it, as at a desk. */
+/**
+ * The headset's bar: what is in the hand (`lead`: Fire, Reload) first, while something that does something is held
+ * (the owner, 2026-12-09: "The dart guns reload also seems missing from the buttons"; the orchestrator: "Fire and
+ * Reload leading the headset bar while something is held"). At a desk the place's own first keys lead, and the number
+ * keys say so; in a headset there is no keyboard to press them on, so while the held keys lead their numbers are left
+ * off rather than shown out of order. Nothing held, the bar is the desk's.
+ */
+export declare function headsetBar(view: UiView): UiView;
 export declare function layBar(view: UiView, o: {
     measure: Measure;
 }): {

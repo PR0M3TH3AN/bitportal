@@ -16,7 +16,7 @@
  */
 export { mountMenu, type Hud as Menu } from "./ui/hud.js";
 export { portHere, type WorldPort } from "./ui/port.js";
-export { mergeView, portBelow, signInRows, type MenuBelow, type MenuBelowOptions, type SavedAbout } from "./ui/port-below.js";
+export { LOOK_FADE_MS, LOOK_WAIT_MS, mergeView, portBelow, signInRows, type MenuBelow, type MenuBelowOptions, type SavedAbout } from "./ui/port-below.js";
 export { addDeskControls } from "./desk.js";
 export { addSoundControls, createSounds, type SoundControlsOptions, type Sounds } from "./sound.js";
 export { helpWords } from "./ui/help.js";
