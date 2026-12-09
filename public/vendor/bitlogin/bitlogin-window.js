@@ -1,11 +1,11 @@
-import { w as R, y as H, I, au as te, a7 as ne, J as _, K as W, O as M, x as re, ac as J, av as se, ao as oe, as as A, aw as ie, ax as ae } from "./bitlogin-shared-DFnA1kCu.js";
-import { ay as _e, ag as Me, a4 as Ce, az as Re, a2 as Te, aA as Fe, aB as xe, a3 as Ke, aC as je, a5 as He } from "./bitlogin-shared-DFnA1kCu.js";
-import { f as le } from "./bitlogin-shared-CZo0FnQ2.js";
-import { d as Ue } from "./bitlogin-shared-CZo0FnQ2.js";
-import { P as Je, a as Be, d as Ye, n as $e, b as Ge, p as ze } from "./bitlogin-shared-Dhfo3snU.js";
-import { r as Xe } from "./bitlogin-shared-CjWz8W3w.js";
-import { e as Ze, f as et, g as tt, k as nt, v as rt } from "./bitlogin-shared-CsNw1JGs.js";
-import { a as ot } from "./bitlogin-shared-w6wnIZ-3.js";
+import { w as R, y as H, I, aw as te, aa as ne, J as P, K as U, O as M, x as re, Q as J, ax as se, aq as oe, au as A, V as ie, W as ae } from "./bitlogin-shared-B1n10T5Y.js";
+import { ay as Pe, ai as Me, a7 as Ce, az as Re, a5 as Te, aA as Fe, aB as xe, a6 as Ke, aC as je, a8 as He } from "./bitlogin-shared-B1n10T5Y.js";
+import { f as le } from "./bitlogin-shared-AXJOEtzi.js";
+import { d as We } from "./bitlogin-shared-AXJOEtzi.js";
+import { a as Je, b as Be, d as Ye, n as $e, c as Ge, p as ze } from "./bitlogin-shared-CSF8FigO.js";
+import { renderQrSvg as qe } from "./bitlogin-qr.js";
+import { e as Ze, f as et, g as tt, k as nt, v as rt } from "./bitlogin-shared-QUDGmAuk.js";
+import { a as ot } from "./bitlogin-shared-Dhn--djU.js";
 const T = "bitlogin-panel", F = 1, ue = [
   "https://portal.bitblocks.network",
   // BitPortal's new address (the owner, 2026-12-04/05), and its www name.
@@ -63,7 +63,7 @@ const B = "bitlogin:allowed-sites:v1", L = {
   familyDeclineSec: 720 * 3600,
   /** No more sites than this are listed under a family. */
   members: 20
-}, V = /^[0-9a-f]{64}$/u, fe = /^[0-9a-f]{32}$/u, U = (t, e) => t.site === e.site && t.pubkey === e.pubkey && (t.device ?? "") === (e.device ?? "");
+}, V = /^[0-9a-f]{64}$/u, fe = /^[0-9a-f]{32}$/u, W = (t, e) => t.site === e.site && t.pubkey === e.pubkey && (t.device ?? "") === (e.device ?? "");
 function C(t) {
   if (!t || typeof t != "object") return null;
   const e = t, n = I(e.site), r = n || (typeof e.site == "string" && e.site.includes("*") ? "" : R(e.site));
@@ -88,8 +88,8 @@ function me(t, e) {
 function we(t, e) {
   const n = C(e);
   if (!n) return [...t];
-  const r = t.find((i) => U(i, n));
-  return [I(n.site) && r?.members ? C({ ...n, members: [...n.members ?? [], ...r.members] }) ?? n : n, ...t.filter((i) => !U(i, n))].slice(0, L.entries);
+  const r = t.find((i) => W(i, n));
+  return [I(n.site) && r?.members ? C({ ...n, members: [...n.members ?? [], ...r.members] }) ?? n : n, ...t.filter((i) => !W(i, n))].slice(0, L.entries);
 }
 function Ae(t, e, n, r) {
   return !I(n) || !M(e, n) ? null : t.find((s) => s.pubkey === r && s.remembered && !s.device && s.site !== e && M(s.site, n)) ?? null;
@@ -100,7 +100,7 @@ function Le(t, e, n, r) {
 function Ee(t, e) {
   const n = t.refused === !0 || t.until <= e, r = te(t.site) || null, s = t.remembered && t.until >= ne.openUntil;
   return {
-    known: r ? _(t.site) ? `every site at ${r}` : null : W(t.site),
+    known: r ? P(t.site) ? `every site at ${r}` : null : U(t.site),
     family: r,
     ended: n,
     ends: n || s ? null : t.until,
@@ -180,15 +180,15 @@ function De(t = {}) {
       if (l || v) return;
       const c = (t.prefer === "world" ? y.find((a) => !a.msg.wants) : y.find((a) => a.msg.ask) ?? y.find((a) => a.msg.wants)) ?? y[0], o = c.msg;
       l = c.source, clearInterval(p), clearTimeout(G), v = !0;
-      const { world: u, recipient: x } = o, m = o.wants && J(u, o.wants) ? o.wants : null, Q = o.turnedDown === !0 || !!o.wants && !m, k = m ? [] : o.has ?? [], N = m ? [] : (o.more ?? []).filter((a) => !k.includes(a)), P = le(u), h = m ? o.family === !0 && P && _(P) ? P : "" : N.length || k.length ? "" : P;
+      const { world: u, recipient: x } = o, m = o.wants && J(u, o.wants) ? o.wants : null, Q = o.turnedDown === !0 || !!o.wants && !m, k = m ? [] : o.has ?? [], N = m ? [] : (o.more ?? []).filter((a) => !k.includes(a)), _ = le(u), h = m ? o.family === !0 && _ && P(_) ? _ : "" : N.length || k.length ? "" : _;
       d({
         site: u,
         wants: m,
-        known: W(u) !== null,
+        known: U(u) !== null,
         family: h,
-        knownFamily: h ? _(h) : !1,
+        knownFamily: h ? P(h) : !1,
         // Worked out again on this page: its own family, by the browser's address for it, and one BitLogin knows.
-        familyAsked: o.family === !0 && !!h && _(h),
+        familyAsked: o.family === !0 && !!h && P(h),
         turnedDown: Q,
         more: N,
         has: k,
@@ -218,16 +218,16 @@ function De(t = {}) {
           });
           l.postMessage(A({ t: "grant", nonce: i, world: u, sealed: a }), r);
           const w = await g;
-          return window.removeEventListener("message", O), w;
+          return w && window.removeEventListener("message", O), w;
         },
         hold(a) {
           l.postMessage(A({ t: "held", nonce: i, world: u, receipts: a }), r);
         },
-        async grant(a, g, w, b, X) {
-          const K = b === !0 && w === !0 && !!h, q = await a.exportHandoff(x, m ? { site: u, permissions: m } : void 0, u, w === !0, K ? h : void 0, K ? void 0 : X === !0 && N.length ? [...k, ...N] : k.length ? k : void 0), Z = new Promise((j) => {
+        async grant(a, g, w, b, q) {
+          const K = b === !0 && w === !0 && !!h, X = await a.exportHandoff(x, m ? { site: u, permissions: m } : void 0, u, w === !0, K ? h : void 0, K ? void 0 : q === !0 && N.length ? [...k, ...N] : k.length ? k : void 0), Z = new Promise((j) => {
             f = j, setTimeout(() => j(!1), 8e3);
           });
-          l.postMessage(A({ t: "grant", nonce: i, world: u, sealed: q, ...g ? { name: g } : {} }), r);
+          l.postMessage(A({ t: "grant", nonce: i, world: u, sealed: X, ...g ? { name: g } : {} }), r);
           const ee = await Z;
           return window.removeEventListener("message", O), ee;
         }
@@ -237,7 +237,7 @@ function De(t = {}) {
   });
 }
 export {
-  _e as LOOK_PARTS,
+  Pe as LOOK_PARTS,
   Me as LOOK_WORDS,
   Je as PAIRING_PAUSED,
   ue as PANEL_CLIENTS,
@@ -250,7 +250,7 @@ export {
   ot as askLockDevice,
   Oe as declineFamily,
   Ee as describeAllowed,
-  Ue as describeAsked,
+  We as describeAsked,
   Re as describePermissions,
   Ye as deviceLabel,
   Ie as familyDeclined,
@@ -260,9 +260,9 @@ export {
   De as findEmbeddedSigner,
   M as inFamily,
   Te as keepersOf,
-  W as knownAppName,
+  U as knownAppName,
   nt as knownAppsIn,
-  _ as knownFamily,
+  P as knownFamily,
   pe as loadAllowed,
   Fe as lookLines,
   $e as normalizeCode,
@@ -276,7 +276,7 @@ export {
   ce as readPanelHello,
   Se as recordAllowed,
   Le as removeAllowed,
-  Xe as renderQrSvg,
+  qe as renderQrSvg,
   je as resolveOwnerList,
   ge as saveAllowed,
   He as scopeOf,

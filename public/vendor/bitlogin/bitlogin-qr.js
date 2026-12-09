@@ -1100,5 +1100,5 @@ function at(g, w = "QR code") {
   return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${i} ${i}" role="img" aria-label="${w}" shape-rendering="geometricPrecision">${c.join("")}</svg>`;
 }
 export {
-  at as r
+  at as renderQrSvg
 };
