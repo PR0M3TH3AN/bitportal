@@ -55,10 +55,12 @@ import {
   crossingOf,
   formToCarry,
   goingAs,
+  goingWords,
   isReferenceWorld,
   keepCrossing,
   LAST_WORLD,
   lookFor,
+  statusWords,
   targetOf,
   ticksFor,
   withBlocked,
@@ -327,11 +329,8 @@ async function render(): Promise<void> {
   const askAlways = ticks.askAlways;
 
   const host = el("p", { class: "host" }, el("span", { class: "prefix" }, a.hostPrefix), el("strong", {}, a.domain));
-  const status = verified
-    ? chip("Verified for this site", "ok")
-    : a.world
-      ? chip(a.listedBy ? `Listed by ${a.listedBy}, not verified` : "Listed, not verified", "warn")
-      : chip("Unlisted destination", "warn");
+  const standing = statusWords(a);
+  const status = chip(standing.text, standing.tone);
   const chips = el("div", { class: "chips" });
   const w = a.world;
   // What kind of place this is, and whether this device can run it (spec §6.7).
@@ -666,15 +665,8 @@ async function render(): Promise<void> {
   // What goes with them, in a line: it is shown without their having to look for it, and changed under "more".
   const going = el("span", { id: "going-as" });
   const sayGoing = () => {
-    if (!a.nswpAware) return void (going.textContent = "This site hasn't adopted the protocol, so nothing about you goes with you.");
-    const how = mine || who ? chosen() : "plain";
-    const as = how === "name" && who ? `by name, as ${who.name ?? label(who.pubkey)}` : how === "look" ? "as a guest, wearing your look" : "as a guest, with no look and no name";
-    const room = stayBox ? (stayBox.checked ? `, staying in the room${micBox?.checked ? " with your microphone on" : ""}` : ", leaving the room you were in") : "";
-    // Where they sign in at the world itself, "as a guest" would read as "you aren't signed in": say what is so.
     // Who they are is all "plain" leaves behind: what they hold and keep on their bar goes with them, and is said so.
-    const there = signsThere ? (how === "look" ? "wearing your look" : "with no look and no name") : as;
-    const things = " What you hold and keep on your bar goes with you.";
-    going.textContent = signsThere ? `Going ${there}${room}. Signing in is done there, with ${signInHost}.${things}` : `Going ${as}${room}.${things}`;
+    going.textContent = goingWords({ nswpAware: a.nswpAware, how: mine || who ? chosen() : "plain", whoName: who ? (who.name ?? label(who.pubkey)) : null, stay: stayBox ? stayBox.checked : null, mic: !!micBox?.checked, signsThere, signInHost });
   };
   sayGoing();
   body.addEventListener("change", sayGoing);

@@ -226,10 +226,40 @@ only if you had already said it may, as on the way home.
 What the Airlock decides is kept apart from its page, in
 `src/shared/airlock-core.ts`: the door checked, how much of the screen the
 crossing needs, how you go, what goes with you, and the arrival address.
-`/go/` draws its answer. The room's crossing chamber will ask the same module
-in VR (`docs/plans/airlock-in-vr.md`), so the two can't drift apart.
+`/go/` draws its answer. The room's crossing chamber asks the same module in
+VR (`src/walk/vr-airlock.ts`), so the two can't drift apart.
 `test/airlock-core.test.ts` holds its arrival address to the one `/go/` wrote
 before the move.
+
+### The Airlock in a headset
+
+In a headset, a door in the room or in Cyberspace no longer drops you onto a
+flat page. The chamber's walls rise with the real address on them, whole, and
+the same check runs there (`docs/plans/airlock-in-vr.md`, step 2):
+
+- a place you know goes straight through, with a Stop button while it checks;
+- otherwise the kit's card stands in the chamber, with where the door leads,
+  the address whole, what to know first, whether to block people you blocked
+  elsewhere, and what goes with you. It has Back, "More, or Change" and Go,
+  and a three-second countdown to a world you ticked to skip.
+
+Back leaves you in the room, still in the headset. "More, or Change" opens
+`/go/` as a page, as every door did before, for everything the card doesn't
+draw yet. So does a door that is blocked, held, a world this copy won't open, a
+site that hasn't adopted the protocol, or one where a pass would be signed
+here.
+
+Going on, the page moves to the world while the headset session is still held,
+never after ending it. BitBrowser carries that move into the next page; from
+inside the shell's frame it is the top page that moves. In other browsers
+nothing carries a session, so the room ends it and the world offers VR again.
+`trials/airlock-vr.mjs` presses a door, the card's Back and Go, and a known
+door, all with a controller in the made-up headset. It checks that the world is
+asked for while the room is still presenting:
+
+```bash
+npm run build && npm run trial -- trials/airlock-vr.mjs
+```
 
 ### Full screen in every world
 

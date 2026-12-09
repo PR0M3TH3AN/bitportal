@@ -19,14 +19,16 @@ import * as THREE from "three";
 import { menuDoor } from "../shared/menu-door.js";
 import type { Offer } from "@nswp/core";
 import { prototypeNotice } from "../shared/notice.js";
-import { audienceOf, itemAllowed, shortNpub, encodeNpub, buildAirlockUrl, buildWayUrl, checkDestination, CURATION_SET_KIND, encodeNaddr, parseAirlockFragment, WORLD_KIND, type NostrEvent, type Tally, ENTRY_PLACES_ROOMS, entryPlaces, doorLit, floorFar, pressOf, type PressDoes, type PressHit, type PressWay } from "@nswp/core";
+import { audienceOf, itemAllowed, shortNpub, encodeNpub, fromLocal, toLocal, buildAirlockUrl, buildWayUrl, checkDestination, CURATION_SET_KIND, encodeNaddr, parseAirlockFragment, WORLD_KIND, type NostrEvent, type Tally, ENTRY_PLACES_ROOMS, entryPlaces, doorLit, floorFar, pressOf, type PressDoes, type PressHit, type PressWay } from "@nswp/core";
 import { guestName, SECURE, SECURE_ELSEWHERE, SECURE_FIRST } from "../shared/guest.js";
 import { ownPanelOffered, showOwnPanel } from "../shared/own-panel.js";
 // Relays are asked and sent to with a backup behind them (NIP-66): the kit tries relays that monitors found working when none of these answers.
 import { queryBacked as queryRelays } from "nswp-sdk/ui";
 import { ARRIVED_JOINED, ARRIVED_MOVING, ARRIVED_SETTINGS } from "../shared/travel.js";
 import { forgetRoomRecord } from "../shared/room-record.js";
-import { enterShell, goFrom, hereAgain, linksLeaveWhole } from "../shared/shell.js";
+import { enterShell, goFrom, hereAgain, inShell, linksLeaveWhole, markShown } from "../shared/shell.js";
+import { inBitBrowser } from "../shared/shell-way.js";
+import { crossInVr } from "./vr-airlock.js";
 import { isMenuKey } from "../shared/menu-keys.js";
 import { MAIN_PLACE_TITLE } from "../shared/main-place.js";
 import { loadBlockedEverywhere, loadPendingBlocks } from "../shared/blocked.js";
@@ -125,6 +127,8 @@ interface Clickable {
   onConsole?: string;
   /** What it is called on one of the visitor's panels, when it is there. */
   onPanel?: string;
+  /** What it is on the Airlock's card in the chamber, when it is there. */
+  onCard?: string;
   /** What selecting it does, in words, for the line under the room. */
   say: string;
   act(): void;
@@ -180,6 +184,8 @@ interface TestHooks {
   input?: () => unknown;
   /** Where a crossing stands: arriving in the chamber, its doors opening, leaving, or none. */
   crossing?: () => string;
+  /** The Airlock's card in the chamber, as drawn, and where something on it is in the world. */
+  card?: { read(): unknown; whereIs(target: string): [number, number, number] | null };
   /** The visitor's panels. */
   panels?: Panels;
   /** Where a named thing is on the page, in pixels. */
@@ -1328,6 +1334,27 @@ async function start(): Promise<void> {
   const keptInSight: THREE.Object3D[] = [rig];
   const crossing = createCrossing({ scene, camera, accent: ACCENT, textColor: INK, motion: () => controls.theme.motion, keep: keptInSight });
   hooks.crossing = () => crossing.state;
+  // The Airlock's card in the chamber, as drawn (crossing.read), and where on it something is, for a ray to point at.
+  hooks.card = { read: () => crossing.read(), whereIs: (target: string) => crossing.whereIs(target) };
+  /**
+   * To a world the chamber's card has cleared, from a headset. In BitBrowser the page is moved while the session is
+   * still held, and BitBrowser carries it into the world (from inside the shell's frame, the top page is moved, as
+   * BitBrowser's next build carries). Elsewhere nothing carries a session: it is ended, and the world is gone to as
+   * `/go/` goes to it.
+   */
+  const moveHeld = async (arrival: string, real: string, a: { onList: boolean; verification: { verified?: boolean } | null }): Promise<void> => {
+    document.body.classList.add("leaving");
+    const there = await toLocal(arrival);
+    if (a.onList || a.verification?.verified) markShown(real);
+    state.moved = { presenting: renderer.xr.isPresenting, carried: inBitBrowser(), to: there };
+    if (inBitBrowser()) return void (inShell() ? window.top! : window).location.assign(there);
+    try {
+      await renderer.xr.getSession()?.end();
+    } catch {
+      /* already ended */
+    }
+    goFrom(there, { real });
+  };
   /**
    * Through a door. Chosen from where they stand (a click, a trigger, the list), the crossing's room comes up round
    * them first, with where the door leads over it. Walked into, there is nothing to bring up: they are already going
@@ -1356,6 +1383,31 @@ async function start(): Promise<void> {
     // The walls come up, with where this door leads over them. The Airlock is next, and it is what checks.
     const to = hostParts(w.url);
     sounds.play("cross");
+    // In a headset, the Airlock is drawn here, in the chamber, and the session is never ended first
+    // (docs/plans/airlock-in-vr.md, step 2): the walls show the real address, then a Stop or the card.
+    if (renderer.xr.isPresenting) {
+      await crossing.leave({ title: w.title, address: w.url });
+      const naddr = encodeNaddr({ kind: WORLD_KIND, pubkey: entry.event.pubkey, identifier: w.d, relays: settings.relays.slice(0, 2) });
+      const going = departing();
+      const airlock = buildAirlockUrl(new URL("/go/", location.origin).href, { naddr, url: w.url }, { immersive: true, joined: travelling().joined, mic: travelling().mic, ...going });
+      const done = await crossInVr({ crossing, airlock, self: await fromLocal(new URL("/go/", location.origin).href), move: moveHeld }).catch(() => ({ flat: "failed" }) as const);
+      state.vrAirlock = "went" in done ? "went" : "back" in done ? "back" : `flat:${done.flat}`;
+      if ("went" in done) return;
+      if ("back" in done) {
+        leaving = false;
+        state.leaving = null;
+        return;
+      }
+      // Something the card doesn't draw: `/go/` as a page, as before.
+      document.body.classList.add("leaving");
+      try {
+        await renderer.xr.getSession()?.end();
+      } catch {
+        /* already ended */
+      }
+      location.assign(airlock);
+      return;
+    }
     if (how === "chosen") await crossing.leave({ title: w.title, address: `${to.prefix}${to.domain}` });
     // Walked into, nothing comes up round them: a moment, so the ripple they made is seen going out before they go.
     else if (rippled && controls.theme.motion) await new Promise((done) => setTimeout(done, WALKED_RIPPLE_MS));
@@ -1544,6 +1596,9 @@ async function start(): Promise<void> {
   const scan = (): { hit: PressHit; thing: Clickable | null; door: Clickable | null } => {
     farDoorStop = null;
     // While the keyboard is up it is in front of everything, the console's own button included.
+    // The Airlock's card, while it is up in the chamber, is in front of everything.
+    const onCard = crossing.pick(raycaster);
+    if (onCard) return { hit: { panel: true, floor: true }, thing: { mesh: null, onCard, say: "", act: () => void crossing.press(onCard) }, door: null };
     const key = panels?.keyboard.pick(raycaster);
     if (key) return { hit: { panel: true, floor: true }, thing: { mesh: null, onPanel: key, say: "", act: () => panels!.press(key) }, door: null };
     const button = xrConsole.pick(raycaster);
@@ -1760,6 +1815,8 @@ async function start(): Promise<void> {
     pace,
     // Walking smoothly reaches as far as walking with the keys does: into a doorway, which is how one is chosen on foot.
     canStand: (x, z) => crossing.allows(x, z) && standable(x, z),
+    // While a ray rests on the Airlock's card, a stick scrolls it and doesn't walk or turn them.
+    sticksTaken: () => crossing.holding,
     stepFrom: (i) => {
       if (!aimFrom(controllers[i]!)) stepToFloor();
     },
@@ -3061,6 +3118,7 @@ async function start(): Promise<void> {
       toast = null;
     }
     xrConsole.aim(pointed?.onConsole ?? null);
+    crossing.aim(pointed?.onCard ?? null);
     panels!.aim(pointed?.onPanel ?? null);
     xrConsole.update(dt, camera, renderer.xr.isPresenting);
     // The console's own button sits where the keyboard comes up, and shows through it: away while typing.

@@ -39,6 +39,11 @@ This covers a known door, a first door, a changed publisher, a warning, a questi
 
 ## 2. The room's VR path (once the kit's chamber card is out)
 
+**Built** (`src/walk/vr-airlock.ts`, on kit 0.143.0's `crossing.ask`). Kept to `/go/` as a page for now: a blocked or
+held door, a world this copy won't open, a site that hasn't adopted the protocol, a pass signed here (only where this
+host names no sign-in address), and "More, or Change". The microphone and staying in the room go as `/go/` starts
+them.
+
 While the room is presenting, a door runs the module inside the crossing chamber instead of ending the session.
 
 - **Straight through:**
