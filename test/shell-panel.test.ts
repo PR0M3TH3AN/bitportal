@@ -282,6 +282,29 @@ describe("the sign-in panel is kept between openings", () => {
     expect(frames()).toEqual([frame]);
   });
 
+  it("is ended, not kept, when it says this browser keeps nothing for it and its window is open", () => {
+    const frame = openCold(WORLD, "ask");
+    says(frame, { t: "no-storage", opened: true });
+    expect(panel.open).toBe(false);
+    expect(panel.kept).toBe(false);
+    expect(frames()).toEqual([]);
+    expect(scrims()).toEqual([]);
+    expect(told).toEqual([{ open: true }, { open: false }]);
+    // Nothing more said to it: no `hide`, and no window opened from here.
+    expect(frame.heard.map((h) => h.said.t)).toEqual(["hello"]);
+  });
+
+  it("stays up for `no-storage` without `opened: true`, or from anywhere but its own frame at the sign-in address", () => {
+    const frame = openCold(ROOM);
+    for (const opened of [undefined, false, "true", 1, null]) says(frame, { t: "no-storage", opened });
+    says(frame, { t: "no-storage", opened: true }, "https://elsewhere.example");
+    fire("message", { source: {}, origin: AT, data: { bitlogin: "bitlogin-panel", v: 1, t: "no-storage", opened: true } });
+    says(frame, { t: "no-storage", opened: true, v: 2 });
+    expect(panel.open).toBe(true);
+    expect(frames()).toEqual([frame]);
+    expect(told).toEqual([{ open: true }]);
+  });
+
   it("stays up when it says so while shown, and is removed, not kept, when it closes", () => {
     const frame = openCold(ROOM);
     const before = told.length;

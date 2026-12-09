@@ -237,6 +237,12 @@ export function createPanel(o: { at: string; told(open: boolean, more?: { failed
       place();
     } else if (said.t === "close") {
       end({ allowed: said.allowed === true });
+    } else if (said.t === "no-storage" && (said as { opened?: unknown }).opened === true) {
+      // This browser keeps nothing for the frame, and BitLogin's own window has already been opened in its place,
+      // at the visitor's own press on the panel's plain screen. Said only after that window is open: the panel is
+      // ended, not kept (a frame with no storage is no use for the next opening), and nothing is opened from here,
+      // or two windows would be in front of the visitor. Before the press the panel says nothing, and stays up.
+      end(undefined, false);
     }
   });
   addEventListener("resize", place);
