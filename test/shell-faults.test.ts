@@ -18,7 +18,7 @@ describe("no link inside the page that keeps the screen leads to a page that ref
     const leaves = render.indexOf("linksLeaveWhole();");
     expect(leaves).toBeGreaterThan(0);
     // Before the first way this function can end with something shown.
-    for (const later of ["if (req?.who)", '$("landing").hidden = false;', 'el("h1", {}, "This door is blocked")']) expect(leaves, later).toBeLessThan(render.indexOf(later));
+    for (const later of ["if (req?.who)", '$("landing").hidden = false;', 'el("h1", {}, DEAD_END_WORDS.blocked.title)']) expect(leaves, later).toBeLessThan(render.indexOf(later));
     expect(render.split("linksLeaveWhole();").length - 1).toBe(1);
   });
 

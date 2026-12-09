@@ -24,7 +24,7 @@ vi.stubGlobal("localStorage", memory());
 vi.stubGlobal("sessionStorage", memory());
 
 const core = await import("../src/shared/airlock-core.js");
-const { BUTTONS, MORE_PAGE, cardFor, cardSwitches, crossInVr, flatBecause } = await import("../src/walk/vr-airlock.js");
+const { BUTTONS, MORE_PAGE, cardFor, cardSwitches, crossInVr } = await import("../src/walk/vr-airlock.js");
 type Chosen = import("../src/walk/vr-airlock.js").Chosen;
 type Offer = import("../src/walk/vr-airlock.js").Offer;
 type Visitor = import("../src/walk/vr-airlock.js").Visitor;
@@ -299,18 +299,59 @@ describe("Go as, on the card", () => {
   });
 });
 
-describe("what the card doesn't draw goes to /go/", () => {
-  it("a door that can't be gone through, a blocked or held one, and a site that hasn't adopted the protocol", async () => {
-    expect(await run(card(), { fatal: { code: "bad", path: "", message: "" } }, memory())).toEqual({ flat: "fatal" });
-    expect(await run(card(), door({ operators: { say: "blocked" } }), memory())).toEqual({ flat: "blocked" });
-    expect(await run(card(), door({ operators: { say: "held" } }), memory())).toEqual({ flat: "held" });
-    expect(await run(card(), door({ nswpAware: false }), memory())).toEqual({ flat: "not-nswp" });
+describe("a door that goes nowhere: said on the card, with Back, never a flat dead end", () => {
+  const refused = async (a: Parameters<typeof run>[1]) => {
+    const c = card([{ button: BUTTONS.back }]);
+    const result = await run(c, a, memory());
+    return { result, drawn: c.asked[0]!, dismissed: c.said.dismissed };
+  };
+
+  it("one that can't be gone through: its own words, and why", async () => {
+    const { result, drawn, dismissed } = await refused({ fatal: { code: "bad_url", path: "", message: "That address isn't a web address." } });
+    expect(result).toEqual({ back: true, refused: "bad_url" });
+    expect(drawn.title).toBe("This door is blocked");
+    expect(drawn.lines!.map((l) => l.text)).toEqual(["That address isn't a web address.", "Reason: bad_url"]);
+    expect(drawn.buttons.map((b) => b.id)).toEqual(["back"]);
+    expect(dismissed).toBe(1);
+  });
+
+  it("one this copy blocks, and one waiting for its list, as /go/ says them", async () => {
+    const blocked = await refused(door({ operators: { say: "blocked", reason: "operator_blocked_world" } }));
+    expect(blocked.result).toEqual({ back: true, refused: "operator_blocked_world" });
+    expect(blocked.drawn.title).toBe(core.DEAD_END_WORDS.blocked.title);
+    expect(blocked.drawn.address).toBe(door().url);
+    expect(blocked.drawn.lines!.map((l) => l.text)).toEqual([core.DEAD_END_WORDS.blocked.line, "Reason: operator_blocked_world"]);
+    const held = await refused(door({ operators: { say: "held", reason: "block_list_unread" } }));
+    expect(held.drawn.title).toBe(core.DEAD_END_WORDS.held.title);
+    expect(held.drawn.lines!.map((l) => l.text)).toEqual([core.DEAD_END_WORDS.held.line, "Go back, and try this door again in a little while.", "Reason: block_list_unread"]);
     expect(moves).toEqual([]);
   });
 
   it("a world for adults on a copy that won't open one", () => {
-    expect(flatBecause(door(), { allowAdult: false, adult: true })).toBe("adult");
-    expect(flatBecause(door(), { allowAdult: true, adult: true })).toBeNull();
+    const adult = door({ world: { ...world, audience: "adult" } });
+    expect(core.deadEndOf(adult, { allowAdult: false })).toEqual({ title: core.DEAD_END_WORDS.adult.title, lines: [core.DEAD_END_WORDS.adult.says, core.DEAD_END_WORDS.adult.why], reason: "adult_not_allowed" });
+    expect(core.deadEndOf(adult, { allowAdult: true })).toBeNull();
+    expect(core.deadEndOf(door(), { allowAdult: false })).toBeNull();
+  });
+});
+
+describe("a site that hasn't adopted the protocol", () => {
+  it("says it opens as a page, out of the headset, and Go goes there plainly, by the whole page", async () => {
+    const a = door({ nswpAware: false });
+    const c = card([{ button: BUTTONS.go }]);
+    expect(await run(c, a, memory())).toEqual({ went: true });
+    expect(c.asked[0]!.lines!.at(-1)!.text).toBe(core.NOT_ADOPTED_WORDS);
+    expect(c.asked[0]!.buttons.map((b) => b.id)).toEqual(["back", "go"]);
+    // Nothing added to its address, and nothing BitPortal shows as where it is.
+    expect(moves).toEqual([{ arrival: a.url, real: "about:blank" }]);
+  });
+
+  it("is always asked, even where it is known", async () => {
+    const a = door({ nswpAware: false });
+    const c = card([{ button: BUTTONS.back }]);
+    expect(await run(c, a, approved(a))).toEqual({ back: true });
+    expect(c.asked).toHaveLength(1);
+    expect(moves).toEqual([]);
   });
 });
 
@@ -326,5 +367,14 @@ describe("the card's question", () => {
   it("says a world that won't suit a headset, as a warning", () => {
     const drawn = cardFor(door(), { fit: { tone: "warn", text: "Its maker says it isn't made for a headset.", short: "" }, visitor: guest, chosen, offer, asking: [], countdown: false, checkedMs: 5 });
     expect(drawn.lines!.filter((l) => l.warn).map((l) => l.text)).toEqual(["Its maker says it isn't made for a headset."]);
+  });
+});
+
+describe("the Go button names where they land", () => {
+  it("the whole host, never only the registrable domain", () => {
+    expect(core.hostOf({ url: "https://starter.bitblocks.network/tour/", hostPrefix: "starter.", domain: "bitblocks.network" })).toBe("starter.bitblocks.network");
+    const a = door();
+    const drawn = cardFor(a, { fit: { tone: "ok", text: "", short: "" }, visitor: guest, chosen: { how: "plain", remember: false, askAlways: false, stay: null, mic: false, block: false }, offer: { name: { shown: false, can: false }, look: false, verified: true, askable: true, mic: false }, asking: [], countdown: false, checkedMs: 1 });
+    expect(drawn.buttons.find((b) => b.id === "go")!.label).toBe(`Go to ${new URL(a.url).host}`);
   });
 });

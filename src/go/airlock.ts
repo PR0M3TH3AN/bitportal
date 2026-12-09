@@ -53,6 +53,8 @@ import {
   formToCarry,
   goingAs,
   aboutWords,
+  hostOf,
+  DEAD_END_WORDS,
   GO_AS_NOTES,
   goingWords,
   isReferenceWorld,
@@ -244,7 +246,7 @@ async function render(): Promise<void> {
   $("checking").hidden = true;
   if ("fatal" in a) {
     main.append(
-      el("section", { class: "card blocked" }, el("h1", {}, "This door is blocked"), el("p", {}, a.fatal.message), el("p", { class: "muted small" }, `Reason: ${a.fatal.code}`), el("div", { class: "actions" }, backButton())),
+      el("section", { class: "card blocked" }, el("h1", {}, DEAD_END_WORDS.blocked.title), el("p", {}, a.fatal.message), el("p", { class: "muted small" }, `Reason: ${a.fatal.code}`), el("div", { class: "actions" }, backButton())),
     );
     return;
   }
@@ -256,9 +258,9 @@ async function render(): Promise<void> {
       el(
         "section",
         { class: "card blocked", id: "blocked-operator" },
-        el("h1", {}, "This door is blocked"),
+        el("h1", {}, DEAD_END_WORDS.blocked.title),
         el("p", { class: "host" }, el("span", { class: "prefix" }, a.hostPrefix), el("strong", {}, a.domain)),
-        el("p", {}, "Whoever runs this copy of BitPortal has blocked this world, so this site doesn't open its door."),
+        el("p", {}, DEAD_END_WORDS.blocked.line),
         el("p", { class: "muted small" }, `Reason: ${a.operators.reason}`),
         el("div", { class: "actions" }, backButton()),
       ),
@@ -291,9 +293,9 @@ async function render(): Promise<void> {
       el(
         "section",
         { class: "card blocked", id: "held-operator" },
-        el("h1", {}, "Waiting for this copy's block list"),
+        el("h1", {}, DEAD_END_WORDS.held.title),
         el("p", { class: "host" }, el("span", { class: "prefix" }, a.hostPrefix), el("strong", {}, a.domain)),
-        el("p", {}, "This world is from someone this copy doesn't list. Its door opens once the list of what this copy blocks has been read, and no relay has given it yet."),
+        el("p", {}, DEAD_END_WORDS.held.line),
         line,
         el("p", { class: "muted small" }, `Reason: ${a.operators.reason}`),
         el("div", { class: "actions" }, again, backButton()),
@@ -315,10 +317,10 @@ async function render(): Promise<void> {
       el(
         "section",
         { class: "card blocked", id: "blocked-adult" },
-        el("h1", {}, "This copy of BitPortal doesn't open this door"),
+        el("h1", {}, DEAD_END_WORDS.adult.title),
         el("p", { class: "host" }, el("span", { class: "prefix" }, a.hostPrefix), el("strong", {}, a.domain)),
-        el("p", {}, a.world.audience === "adult" ? "This world says it is for adults." : "This world carries a content warning and doesn't say who it is for, so it is taken to be for adults."),
-        el("p", {}, "Whoever runs this copy has chosen not to send anyone to worlds for adults. That is their decision about this site, not a judgement of the world."),
+        el("p", {}, a.world.audience === "adult" ? DEAD_END_WORDS.adult.says : DEAD_END_WORDS.adult.taken),
+        el("p", {}, DEAD_END_WORDS.adult.why),
         el("p", { class: "muted small" }, "Reason: adult_not_allowed"),
         el("div", { class: "actions" }, backButton()),
       ),
@@ -571,7 +573,7 @@ async function render(): Promise<void> {
     );
   }
 
-  const go = el("button", { class: "button primary", id: "continue", type: "button" }, `Continue to ${a.domain}`) as HTMLButtonElement;
+  const go = el("button", { class: "button primary", id: "continue", type: "button" }, `Continue to ${hostOf(a)}`) as HTMLButtonElement;
   /** Through the door. Returns false if they are still here: a pass couldn't be signed, or they said stop. */
   let stopped = false;
   const leave = async (): Promise<boolean> => {

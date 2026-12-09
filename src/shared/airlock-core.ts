@@ -12,6 +12,7 @@
  * Signing a pass, and anything shown or pressed, stay with whoever draws the Airlock.
  */
 import {
+  audienceOf,
   buildArrivalUrl,
   categoryWords,
   itemsWords,
@@ -499,3 +500,53 @@ export const GO_AS_NOTES: Record<GoMode, string> = {
   look: "Your look lets people here recognise you from other worlds. Nobody is told who you are.",
   plain: "Neither your look nor your name goes with you: you are a different figure every visit. What you hold, and what you keep on your bar, still go with you.",
 };
+
+/** Why a door goes nowhere, in BitPortal's words: said the same on `/go/` as a page and on the headset's card. */
+export interface DeadEnd {
+  title: string;
+  lines: string[];
+  reason: string;
+}
+
+/** The words for a door that is blocked by this copy's list, waiting for that list, or a world for adults. */
+export const DEAD_END_WORDS = {
+  blocked: { title: "This door is blocked", line: "Whoever runs this copy of BitPortal has blocked this world, so this site doesn't open its door." },
+  held: {
+    title: "Waiting for this copy's block list",
+    line: "This world is from someone this copy doesn't list. Its door opens once the list of what this copy blocks has been read, and no relay has given it yet.",
+  },
+  adult: {
+    title: "This copy of BitPortal doesn't open this door",
+    says: "This world says it is for adults.",
+    taken: "This world carries a content warning and doesn't say who it is for, so it is taken to be for adults.",
+    why: "Whoever runs this copy has chosen not to send anyone to worlds for adults. That is their decision about this site, not a judgement of the world.",
+  },
+} as const;
+
+/**
+ * Whether a door goes nowhere from this copy, and why: one that can't be gone through, one this copy's list blocks,
+ * one waiting for that list, or a world for adults on a copy that won't open one. Null for a door that opens.
+ */
+export function deadEndOf(a: DoorAssessment | { fatal: Issue }, o: { allowAdult: boolean }): DeadEnd | null {
+  if ("fatal" in a) return { title: DEAD_END_WORDS.blocked.title, lines: [a.fatal.message], reason: a.fatal.code };
+  if (a.operators.say === "blocked") return { title: DEAD_END_WORDS.blocked.title, lines: [DEAD_END_WORDS.blocked.line], reason: a.operators.reason ?? "operator_blocked" };
+  if (a.operators.say === "held") return { title: DEAD_END_WORDS.held.title, lines: [DEAD_END_WORDS.held.line, "Go back, and try this door again in a little while."], reason: a.operators.reason ?? "block_list_unread" };
+  if (a.world && !o.allowAdult && audienceOf(a.world) === "adult")
+    return { title: DEAD_END_WORDS.adult.title, lines: [a.world.audience === "adult" ? DEAD_END_WORDS.adult.says : DEAD_END_WORDS.adult.taken, DEAD_END_WORDS.adult.why], reason: "adult_not_allowed" };
+  return null;
+}
+
+/** What the card says of a site that hasn't adopted the protocol: it opens as a page, out of the headset. */
+export const NOT_ADOPTED_WORDS = "This site hasn't adopted the protocol, so nothing about you goes with you. It opens as an ordinary web page, out of the headset.";
+
+/**
+ * The whole host the door lands on, as the Go button names it: `starter.bitblocks.network`, never only the registrable
+ * domain, so the button never names a different place from the one they arrive in.
+ */
+export function hostOf(a: Pick<DoorAssessment, "url" | "hostPrefix" | "domain">): string {
+  try {
+    return new URL(a.url).host;
+  } catch {
+    return `${a.hostPrefix}${a.domain}`;
+  }
+}

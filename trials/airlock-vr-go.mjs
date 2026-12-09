@@ -8,7 +8,8 @@
 //     from a headset, by `location.assign` (BitBrowser carries it), never by BitBrowser's own Airlock;
 //   - a known world goes straight through, with only Stop;
 //   - "Look around on this screen" instead: the flat Airlock, as it always was;
-//   - from a desk (no `xr=1`), `/go/` loads none of the headset's scene.
+//   - from a desk (no `xr=1`), `/go/` loads none of the headset's scene;
+//   - a broken door, and one waiting for this copy's block list: a card that says why, with only Back.
 //
 // What is real: this checkout's build under its built rules (trials/served.mjs), the kit in it, a real Chrome, every
 // press. Made up: the relays (nothing to say), the world's site (its own manifest vouching for the starter set's
@@ -184,7 +185,7 @@ try {
   // ---- A first crossing from a world's door, in the headset.
   check("from a headset: Launch is offered, and pressed, the page is presenting", await intoGo(), null);
   const first = await until(async () => { const c = await card(); return c && c.title ? c : null; }, 30000);
-  check("the chamber's card: where the door leads, the real address whole, Back and Go", !!first && first.address === address && first.title === tag(world, "title") && first.buttons.map((b) => b.id).join() === "back,go", first && { title: first.title, address: first.address, buttons: first.buttons });
+  check("the chamber's card: where the door leads, the real address whole, Back, and Go naming the whole host", !!first && first.address === address && first.title === tag(world, "title") && first.buttons.map((b) => b.id).join() === "back,go" && first.buttons[1].label === `Go to ${new URL(address).host}`, first && { title: first.title, address: first.address, buttons: first.buttons });
   check("the flat Airlock decides nothing underneath meanwhile, and no world is asked for", (await flatCard()) === 0 && worldAsked.length === 1, { flat: await flatCard(), worldAsked });
 
   // ---- Back: to the world they came from.
@@ -223,6 +224,24 @@ try {
   const stayed = await pressOffer("#nswp-enter-flat");
   await until(async () => (await flatCard()) > 0, 30000);
   check("Look around on this screen: the flat Airlock, with its card", stayed && (await flatCard()) > 0 && (await ev(() => window.__bitportalTest.state.xr)) !== "presenting", { stayed, flat: await flatCard(), url: page.url(), state: await ev(() => JSON.stringify(window.__bitportalTest?.state)).catch((e) => String(e)), main: (await page.locator("#main").innerText().catch(() => "")).slice(0, 300), offer: await page.locator("#nswp-enter").isVisible().catch(() => null) });
+
+  // ---- A door that goes nowhere, and a site that hasn't adopted the protocol: said on the card, never a flat dead end.
+  const intoGoFor = async (url) => {
+    await page.goto(address, { timeout: 60000 });
+    await page.goto(core.buildAirlockUrl(`${PORTAL}/go/?xr=emulate`, { url }, { immersive: true }), { timeout: 60000 });
+    const launched = await pressOffer("#nswp-enter-vr");
+    return launched && !!(await until(() => ev(() => window.__bitportalTest?.state?.xr === "presenting"), 30000));
+  };
+  check("a broken door (a plain http address): presenting", await intoGoFor("http://plain.example/"), null);
+  const broken = await until(async () => { const c = await card(); return c && c.title ? c : null; }, 30000);
+  check("its card says the door is blocked and why, with only Back, and no flat page", broken?.title === "This door is blocked" && broken.buttons.map((b) => b.id).join() === "back" && broken.lines.some((l) => l.text.startsWith("Reason: ")) && (await flatCard()) === 0, broken && { title: broken.title, lines: broken.lines.map((l) => l.text), buttons: broken.buttons.map((b) => b.id), flat: await flatCard() });
+  const brokenBack = await pressCard("button:back");
+  check("its Back: to the world they came from", brokenBack && !!(await until(() => (new URL(page.url()).origin === new URL(address).origin ? page.url() : null), 20000)), page.url());
+  // A site nobody lists, with no relay answering: it waits for this copy's block list, as on `/go/` (a site that hasn't
+  // adopted the protocol is past that list, and is the unit tests': vr-airlock.test.ts).
+  check("a site nobody lists, with the block list unread: presenting", await intoGoFor("https://plain.example/"), null);
+  const held = await until(async () => { const c = await card(); return c && c.title ? c : null; }, 30000);
+  check("its card says it waits for this copy's block list, with only Back, and no flat page", held?.title === "Waiting for this copy's block list" && held.buttons.map((b) => b.id).join() === "back" && held.lines.at(-1)?.text === "Reason: block_list_unread" && (await flatCard()) === 0, held && { title: held.title, lines: held.lines.map((l) => l.text), buttons: held.buttons.map((b) => b.id) });
 
   check("no page errors", errors.length === 0, errors);
 } finally {
