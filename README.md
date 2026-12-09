@@ -265,6 +265,19 @@ headset (the owner: "moving between worlds still forces flat screen mode"), so
 there the room and the Airlock stay pages of their own (`inBitBrowser()` in
 `src/shared/shell-way.ts`). `?plain=0` still opens the shell there, to try it.
 
+Where a browser keeps nothing for the sign-in panel's frame (third-party data
+blocked, some private windows, Brave's strictest setting), BitLogin's panel
+shows a plain screen with one button, "Sign in in BitLogin's own window". The
+shell leaves it up until that button is pressed. The press opens BitLogin's
+window, and only then does the panel say so (`no-storage`, `opened: true`); the
+shell then closes it, keeps nothing of it, and opens no window of its own
+(`src/shell/panel.ts`). If the browser blocks the window, the panel stays up and
+says so.
+
+```bash
+npm run build && npm run trial -- trials/panel-no-storage.mjs
+```
+
 ### On a home screen
 
 BitPortal can be added to a phone's home screen, or installed from a desktop
