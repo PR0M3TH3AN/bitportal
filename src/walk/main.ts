@@ -1476,7 +1476,9 @@ async function start(): Promise<void> {
       camera.getWorldPosition(headNow);
       return [headNow.x, headNow.z];
     },
-    canStand: (x, z) => standable(x, z),
+    // Shut in the crossing's room, a walk to a pointed spot stops at its wall, as stepping does (createXrInput's
+    // canStand): the kit would otherwise put them back from it.
+    canStand: (x, z) => crossing.allows(x, z) && standable(x, z),
     move: (dx, dz) => {
       rig.position.x += dx;
       rig.position.z += dz;
@@ -1695,7 +1697,7 @@ async function start(): Promise<void> {
     rig,
     controls,
     hud,
-    canStand: (x, z) => standable(x, z),
+    canStand: (x, z) => crossing.allows(x, z) && standable(x, z),
     presenting: () => renderer.xr.isPresenting,
     // Use what the middle of the view points at: a door, a button, a panel.
     onUse: () => {
