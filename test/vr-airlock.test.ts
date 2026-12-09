@@ -378,3 +378,13 @@ describe("the Go button names where they land", () => {
     expect(drawn.buttons.find((b) => b.id === "go")!.label).toBe(`Go to ${new URL(a.url).host}`);
   });
 });
+
+describe("shut in the crossing's room", () => {
+  it("every way the room moves a visitor stops at its wall: the headset's steps, a walk to a pointed spot, and the keys", async () => {
+    const { readFileSync } = (await import(/* @vite-ignore */ ["node", "fs"].join(":"))) as { readFileSync(path: URL, encoding: string): string };
+    const room = readFileSync(new URL("../src/walk/main.ts", import.meta.url), "utf8");
+    const stands = [...room.matchAll(/canStand: \(x, z\) => (.+),$/gm)].map((m) => m[1]);
+    expect(stands.length).toBe(3);
+    for (const said of stands) expect(said).toMatch(/^crossing\.allows\(x, z\) && /);
+  });
+});
