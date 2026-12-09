@@ -1083,6 +1083,16 @@ takes a picture of each:
 npm run build && npm run trial -- trials/held-clear-of-bar.mjs
 ```
 
+The bar stays put while an arrival joins the room: Join/Leave is on it from
+its first sight, faint while it says "Joining…" (the kit's, from 0.140.0), so
+no key moves under a press. `trials/home-box-stays-put.mjs` checks, at a desk
+and on a phone arriving in Cyberspace, that Home's box at first sight is its
+box 3 s later and that every key keeps its place:
+
+```bash
+npm run build && npm run trial -- trials/home-box-stays-put.mjs
+```
+
 Moving the intense way, you are moving that way the moment you arrive
 anywhere: the mouse looks at once, with nothing to click first. Walking into
 a door goes straight through it; choosing a door from across the room brings
