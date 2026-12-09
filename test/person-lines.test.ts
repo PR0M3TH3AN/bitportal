@@ -48,7 +48,9 @@ describe("what someone has done, on their card at home", () => {
       relays: ["wss://one.example"],
       worlds: () => [ARCADE],
       query: async (_relays, filter) => {
-        asked.push(filter.authors ?? []);
+        // One filter or a list of them, asked together (the kit's queryRelays takes either).
+        const f = Array.isArray(filter) ? filter[0] : filter;
+        asked.push(f?.authors ?? []);
         return { events: [score(1, 41_200)], relays: { "wss://one.example": "eose" } };
       },
     });
