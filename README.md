@@ -927,13 +927,30 @@ first frame, with its world's own soft picture under it (`pano-soft`, at most
 worlds announce and never makes one). It stays soft: no full picture is fetched
 by a hall door at any distance (the kit's `sharpen: "never"`; the owner chose it
 from films of both, 2026-12-04, "always soft seems to load in better"). A door
-whose world announces no soft picture shows its full one near, as the kit does.
+whose world announces no soft picture has its full one fetched near, and it is
+drawn the same as every other (below).
 `trials/cyberspace-arriving.mjs` tries it at a desk,
 on an upright phone, in the made-up headset and with motion turned down, walks
 the whole hall checking what was fetched, and films it:
 
 ```bash
 npm run build && npm run trial -- trials/cyberspace-arriving.mjs
+```
+
+**Every door alike** (the owner, 2026-12-08: "i do want to make sure all doors
+are consistent"; NSWP `docs/plans/door-title-and-world-details.md` §1). Every
+door in Cyberspace and the room draws its picture through the same water and
+blur, whichever picture it has. A full picture, near or where a world gives no
+soft one (A-Frame's "Hello, World!" and the Immersive Web VR sample did), is
+drawn as small as a soft picture (256 × 128) into the window's soft layer, under
+the kit's deeper water, and its full layer let go. That is a drawing of the
+signed picture, made in memory as it is shown: nothing is stored, and nothing
+is named as the world's. A door with no picture stays water over its colour.
+The look is one setting, `DOOR_LOOK` in `src/walk/door-look.ts` ("water"; "plain"
+draws each as the kit does), until the kit has its own.
+
+```bash
+npm run build && npm run trial -- trials/every-door-alike.mjs
 ```
 
 ### Saved Doors

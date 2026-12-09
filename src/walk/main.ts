@@ -31,7 +31,7 @@ import { isMenuKey } from "../shared/menu-keys.js";
 import { MAIN_PLACE_TITLE } from "../shared/main-place.js";
 import { loadBlockedEverywhere, loadPendingBlocks } from "../shared/blocked.js";
 import { createDoorOffers, createHome, type Alloy, type DoorOffers, type PortalGate } from "nswp-sdk/home";
-import { askClientForSignIn, clientSignsInAt, onClientSignIn, addBagControls, addCameraControls, addPanelControls, addRoomControls, createItems, addItemControls, type ItemControls, createDragLook, lookScale, onDeskChange, visitorFov, viewScale, createFps, type Fps, addSoundControls, createSounds, addJump, arriveWith, resumeFullscreen, currentSettings, currentForm, createFloorMarks, createStepPace, createStroll, RUN, KEY_TURN, WALK_SPEED, TAP_REACH, addViewControls, createConsole, createPanels, type Panels, createCrossing, addLookEditor, createDocent, createPortalWindow, ripplePortal, createWorldSigner, useWorldSigner, addVrWayControls, createPresence, createStay, createXrInput, panoramaTexture, textSprite, type LookBeside, type XrConsole, type XrInput, type ClientPanelMode, outOfVr, OWN_PAGE_WORDS, type VrAsideWhy, type HallDoor } from "nswp-sdk/three";
+import { askClientForSignIn, portalPictureShown, clientSignsInAt, onClientSignIn, addBagControls, addCameraControls, addPanelControls, addRoomControls, createItems, addItemControls, type ItemControls, createDragLook, lookScale, onDeskChange, visitorFov, viewScale, createFps, type Fps, addSoundControls, createSounds, addJump, arriveWith, resumeFullscreen, currentSettings, currentForm, createFloorMarks, createStepPace, createStroll, RUN, KEY_TURN, WALK_SPEED, TAP_REACH, addViewControls, createConsole, createPanels, type Panels, createCrossing, addLookEditor, createDocent, createPortalWindow, ripplePortal, createWorldSigner, useWorldSigner, addVrWayControls, createPresence, createStay, createXrInput, panoramaTexture, textSprite, type LookBeside, type XrConsole, type XrInput, type ClientPanelMode, outOfVr, OWN_PAGE_WORDS, type VrAsideWhy, type HallDoor } from "nswp-sdk/three";
 import { forgetLook, goesAsGuest, inlineLook, keptOf, loadLook, lookOf, newSeed, storeLook, type KeptLook } from "../shared/look.js";
 import { OUR_HATS } from "../shared/hats.js";
 import { readWhoDoor, tabStore } from "../shared/who.js";
@@ -80,6 +80,7 @@ const LISTS_UNREAD_WORDS = "This copy's block list couldn't be read from any rel
 import { loadTastes } from "../shared/tastes.js";
 import { FURTHER_PAGES, furtherFilter, furtherPage, loadPool, POOL_FILTER, POOL_MOST, POOL_RETRY_MS, poolAnswered, poolFull, poolStale, search as searchWorlds, storePool, tidyPool } from "../shared/cyberspace.js";
 import { searchFromHash } from "../shared/search-arrival.js";
+import { drawnSmall, keepDoorLook } from "./door-look.js";
 import type { Cyberspace } from "./cyberspace.js";
 import { VERSION } from "../shared/version.js";
 import type { FeedRequest, FeedResponse } from "../lobby/feed-worker.js";
@@ -160,7 +161,7 @@ interface TestHooks {
   /** What the room sounds like: cues, its music, and the visitor's own. */
   sounds?: unknown;
   state: Record<string, unknown>;
-  doors(): { id: string; title: string; domain: string; wall: Wall; position: number[] }[];
+  doors(): { id: string; title: string; domain: string; wall: Wall; position: number[]; picture: boolean; look: { full: number; soft: number } | null }[];
   /** Save a suggested door, or remove one of the visitor's own, as selecting its button would. */
   toggle(id: string): void;
   /** Put the last removed door back. */
@@ -1032,6 +1033,10 @@ async function start(): Promise<void> {
     state.previews = ((state.previews as number | undefined) ?? 0) + 1;
   };
 
+  /** The room's doors' pictures drawn small for their look (./door-look.ts): as many as its walls hold. */
+  const roomDrawn = drawnSmall(96);
+  /** The doors showing their world's picture (not only their own art), for trials. */
+  const pictured = new WeakSet<Door>();
   /**
    * The kit's water over a door (the owner, 2026-11-30: "a water like shader over the 360 photo ... almost like a
    * stargate"): over its 360 where it has one, else over its flat picture or its own art, so every door has it. Still
@@ -1048,6 +1053,10 @@ async function start(): Promise<void> {
     door.view.add(door.water);
     door.view.remove(old);
     (old.material as THREE.Material).dispose();
+    // Every door alike (./door-look.ts): its picture drawn as a soft one is, under the water. A panorama made only for
+    // this window is let go once drawn small; a flat picture is the door's own face too, and stays.
+    if (keepDoorLook(door.water, roomDrawn) && picture === "pano") map.dispose();
+    pictured.add(door);
   };
 
   const makeDoor = (entry: Entry, why: string, wall: Wall, slot: number): Door => {
@@ -2354,6 +2363,9 @@ async function start(): Promise<void> {
       domain: hostParts(d.entry.world.url).domain,
       wall: d.wall,
       position: d.group.getWorldPosition(where).toArray().map((n) => Math.round(n * 100) / 100),
+      picture: pictured.has(d),
+      // How much of its full picture and its soft one shows in its window (0 to 1): the door's look, for trials.
+      look: portalPictureShown(d.water) === null ? null : { full: portalPictureShown(d.water) ?? 0, soft: portalPictureShown(d.water, "soft") ?? 0 },
     }));
   hooks.toggle = (id) => {
     const d = doors.find((x) => x.entry.id === id);
