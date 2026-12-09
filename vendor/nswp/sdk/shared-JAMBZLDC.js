@@ -807,12 +807,18 @@ function createSounds(o = {}) {
     } catch {
     }
   })() : Promise.resolve();
+  const fetchesMay = o.fetchAfter ? Promise.resolve(o.fetchAfter).then(() => {
+  }, () => {
+  }) : Promise.resolve();
   let cuesAsked = false;
   const loadCues = () => {
     if (cuesAsked || disposed) return;
     cuesAsked = true;
-    loadInto(own, theme.cues);
-    void kitReady.then(() => {
+    void fetchesMay.then(() => {
+      if (!disposed) loadInto(own, theme.cues);
+    });
+    void Promise.all([kitReady, fetchesMay]).then(() => {
+      if (disposed) return;
       const rest = Object.fromEntries(Object.entries(kit.cues).filter(([cue]) => theme.cues[cue] === void 0));
       loadInto(fromKit, rest);
     });
@@ -996,7 +1002,7 @@ function createSounds(o = {}) {
     if (musicAsked || disposed) return;
     musicAsked = true;
     loadCues();
-    void kitReady.then(() => {
+    void Promise.all([kitReady, fetchesMay]).then(() => {
       if (disposed) return;
       humAddress = theme.hum === null ? null : theme.hum ?? kit.hum ?? null;
       if (humAddress) stopHum = loopPlayer([humAddress], humGain, { gain: 0.55 }).stop;

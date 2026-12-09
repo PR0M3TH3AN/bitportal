@@ -1,28 +1,3 @@
-/**
- * Hands in a headset: controllers of any make, and tracked hands.
- *
- * This is the part of the kit that touches WebXR. It reads whatever the
- * visitor is holding through the standard layout (`actions.ts`), and does the
- * things every world would otherwise write again: turning and moving with a
- * stick, in the comfortable way unless the visitor asks otherwise; picking
- * things up with the grip; a buzz in the hand when something happens; a menu
- * button; and something to see where the hands are.
- *
- * It adds to pointing and selecting, and never replaces it. A visitor with
- * one button, a pinch, or their gaze can still do everything a world owes
- * them (protocol/09-what-a-world-owes.md). A world keeps its own `select`
- * handling; this needs only to be told how to step.
- *
- * Nothing here is downloaded. The controller a visitor sees is drawn by this
- * file, in the kit's own style, so it is the same for every make and no
- * request tells anyone which headset they own.
- *
- *   const input = createXrInput({ renderer, scene, rig, camera, canStand, controls,
- *     stepFrom: (i) => stepWhere(controllers[i]), onMenu: () => xrConsole.toggle() });
- *   // each frame:  input.update(dt)
- *   // on select:   if (input.claimed(i)) return;   // that pinch picked something up
- *   input.grabbable(mesh);
- */
 import * as THREE from "three";
 import { type Comfort, type Handedness, type PadState } from "./actions.js";
 import { MOVE_QUESTION } from "./comfort-controls.js";

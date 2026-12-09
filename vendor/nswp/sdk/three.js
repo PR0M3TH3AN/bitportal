@@ -18,6 +18,7 @@ import {
   HELD_HOLD_TOUCH,
   HELD_NUDGE_MOST,
   HELD_SMALLEST,
+  HELD_TAG,
   INTENSE_COMFORT,
   JUMP_GRAVITY,
   JUMP_HEIGHT,
@@ -66,6 +67,7 @@ import {
   createFigure,
   createFloorMarks,
   createFrameGuard,
+  createHeldTag,
   createItemPreviews,
   createItems,
   createJump,
@@ -98,6 +100,7 @@ import {
   hallMayShow,
   hallPicturesInfo,
   heldModelOn,
+  heldTagLines,
   hereAs,
   identityAction,
   identityHost,
@@ -143,7 +146,7 @@ import {
   worldSaves,
   worldSigner,
   youCard
-} from "./shared-6GIBB2AG.js";
+} from "./shared-OHZ4COTD.js";
 import {
   DOCENT_LIMITS,
   DOOR_REACH,
@@ -177,7 +180,7 @@ import {
   addSoundControls,
   createSounds,
   saveFile
-} from "./shared-GTQMMJOM.js";
+} from "./shared-JAMBZLDC.js";
 import "./shared-KBTIN4PA.js";
 import {
   CROUCH_DROP,
@@ -332,6 +335,7 @@ export {
   HELD_NUDGE_MOST,
   HELD_ONE_HAND,
   HELD_SMALLEST,
+  HELD_TAG,
   INTENSE_COMFORT,
   ITEM_BUDGET,
   JUMP_GRAVITY,
@@ -420,6 +424,7 @@ export {
   createFloorMarks,
   createFps,
   createFrameGuard,
+  createHeldTag,
   createItemPreviews,
   createItems,
   createJump,
@@ -470,6 +475,7 @@ export {
   heldInPalm,
   heldKey,
   heldModelOn,
+  heldTagLines,
   heldTurn,
   hereAs,
   holdInHand,
