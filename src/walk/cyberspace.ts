@@ -68,6 +68,8 @@ const ARMS: Record<Arm, { section: string; color: string; at: [number, number]; 
 };
 
 export interface CyberspaceDeps {
+  /** What to search for as it stands, from the link they came by (src/shared/search-arrival.ts): put in the box, as typed. */
+  searching?: string;
   scene: THREE.Scene;
   camera: THREE.Camera;
   controls: Controls;
@@ -1052,6 +1054,11 @@ export function createCyberspace(deps: CyberspaceDeps): Cyberspace {
   for (const c of sortHits) deps.addClickable(c);
   deps.addClickable(refreshHit);
 
+  // Arrived with something to search for: in the box, and searched, as if typed there and Search pressed.
+  if (deps.searching) {
+    state.query = deps.searching;
+    input.value = state.query;
+  }
   draw();
   drawFeed();
   void runSearch();
