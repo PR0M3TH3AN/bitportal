@@ -279,7 +279,9 @@ may show as a window of its own: not tried here. The manifest is asked for each 
 reaches an installed copy. `trials/installed.mjs` checks that Chrome reads it
 and finds nothing that stops an install, then goes from the front page into
 Cyberspace, Home, the sign-in panel, a door to a world and back, and Enter VR,
-with no window opened and the tab never leaving the portal:
+with no window opened and the tab never leaving the portal. Then, on a phone's
+screen with every press a tap, the front page's Sign in: the sign-in panel
+over the app, on the screen and not a window, closed by a tap beside it:
 
 ```bash
 npm run build && npm run trial -- trials/installed.mjs
