@@ -336,6 +336,38 @@ var MeshBuilder = class {
   }
 };
 
+// packages/sdk/src/skeletons.ts
+var SAME_REST = 1e-6;
+function sameSkeleton(a, b) {
+  if (a === b) return true;
+  if (a.bones.length !== b.bones.length || a.boneInverses.length !== b.boneInverses.length) return false;
+  for (let i = 0; i < a.bones.length; i++) if (a.bones[i] !== b.bones[i]) return false;
+  for (let i = 0; i < a.boneInverses.length; i++) {
+    const x = a.boneInverses[i].elements;
+    const y = b.boneInverses[i].elements;
+    for (let k = 0; k < 16; k++) if (Math.abs(x[k] - y[k]) > SAME_REST) return false;
+  }
+  return true;
+}
+function shareSkeletons(root) {
+  const kept = [];
+  let shared = 0;
+  root.traverse((o) => {
+    const mesh = o;
+    if (!mesh.isSkinnedMesh || !mesh.skeleton) return;
+    const same = kept.find((s) => sameSkeleton(s, mesh.skeleton));
+    if (!same) {
+      kept.push(mesh.skeleton);
+      return;
+    }
+    if (same === mesh.skeleton) return;
+    mesh.skeleton.dispose();
+    mesh.skeleton = same;
+    shared++;
+  });
+  return shared;
+}
+
 // packages/sdk/src/held.ts
 import * as THREE3 from "three";
 import { howHeld, HELD_CLOSED, HELD_ONE_HAND } from "@nswp/core";
@@ -1134,17 +1166,18 @@ var docS = new THREE7.Vector3();
 var docentPlaceOf = (o, v = new THREE7.Vector3()) => v.setFromMatrixPosition(o.matrixWorld);
 var docentTurnOf = (o, q = new THREE7.Quaternion()) => (o.matrixWorld.decompose(docP, q, docS), q);
 function aimBone(bone, rest, target) {
+  bone.updateWorldMatrix(false, false);
   docD.subVectors(target, docentPlaceOf(bone, new THREE7.Vector3()));
   if (docD.lengthSq() < 1e-10) return;
   docD.normalize().applyQuaternion(docentTurnOf(bone.parent, docQ).invert());
   bone.quaternion.setFromUnitVectors(rest, docD);
-  bone.updateMatrixWorld(true);
+  bone.updateWorldMatrix(false, false);
 }
 var heldWay = (way) => new THREE7.Vector3(-way[0], way[1], -way[2]).normalize();
 var hangsAtSide = (how) => how.carry === "side" || how.carry === "shoulder";
 function carriedGrip(side, grip, inPalm, shoulder, b, model, scale, socket) {
   if (side !== inPalm.by) {
-    socket.updateWorldMatrix(false, true);
+    socket.updateWorldMatrix(true, true);
     const toModel = docentTurnOf(model, new THREE7.Quaternion()).invert();
     const way = (wayIn) => new THREE7.Vector3(...wayIn).transformDirection(inPalm.thing.matrixWorld).applyQuaternion(toModel);
     return { at: model.worldToLocal(inPalm.thing.localToWorld(new THREE7.Vector3(...grip.at))), fingers: way(grip.fingers), palm: way(grip.palm) };
@@ -1167,6 +1200,7 @@ var docentPlace = () => {
 };
 function makeDocentBody(file, look) {
   const model = cloneSkinned(file.scene);
+  shareSkeletons(model);
   model.name = "docent";
   model.userData.nswpNoHit = true;
   const bone = (name) => model.getObjectByName(name);
@@ -1298,7 +1332,7 @@ function makeDocentBody(file, look) {
       const h = hands[side];
       const world = docentTurnOf(model).multiply(inModel);
       h.quaternion.copy(docentTurnOf(h.parent).invert().multiply(world));
-      h.updateMatrixWorld(true);
+      h.updateWorldMatrix(false, false);
     }
   };
 }
@@ -2232,6 +2266,7 @@ export {
   SKY_GLSL,
   createAlloy,
   MeshBuilder,
+  shareSkeletons,
   inPalette,
   torsoAt,
   heldTurn,

@@ -173,6 +173,12 @@ export interface CardLayout {
     content: number;
     boxes: CardBox[];
 }
+/**
+ * How much larger the address is than the card's words: the one line a visitor reads letter by letter, where
+ * look-alikes in mono at the card's distance are a real risk (about 15 px, 0.64° in a Quest 3S at 1.05 m; the
+ * orchestrator, 2026-12-09). One more wrapped line is a small price.
+ */
+export declare const ADDRESS = 1.15;
 /** The card's fonts, by part. */
 export declare const cardFont: (part: "title" | "address" | "text" | "label" | "button", scale?: number) => string;
 /**

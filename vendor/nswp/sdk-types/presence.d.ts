@@ -721,4 +721,6 @@ export declare function heldPlaceInView(view: {
     depth: number;
     hold: ViewHold;
 };
+/** How loud a meter's samples are: their root mean square. A plain loop, for it is read for every voice every frame. */
+export declare function meterLevel(samples: Float32Array): number;
 export declare function createPresence(d: PresenceOptions): Presence;

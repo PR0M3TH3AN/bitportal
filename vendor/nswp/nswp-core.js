@@ -9,7 +9,7 @@ var SCHEMAS = {
   arrival: "nswp/arrival/0.3"
 };
 var WELL_KNOWN_PATH = "/.well-known/nswp.json";
-var KIT_VERSION = "0.143.0";
+var KIT_VERSION = "0.144.0";
 function parseKitVersion(v) {
   const m = typeof v === "string" ? /^(\d{1,4})\.(\d{1,4})\.(\d{1,4})$/.exec(v) : null;
   return m ? [Number(m[1]), Number(m[2]), Number(m[3])] : null;
@@ -5926,8 +5926,8 @@ var SIZE_LIMITS = { eye: [0.5, 2.5], reach: [0.2, 1.2] };
 function cleanPlayerSize(input) {
   if (!input || typeof input !== "object" || Array.isArray(input)) return null;
   const { eye, reach, sitting } = input;
-  const within3 = (n, [lo, hi]) => typeof n === "number" && Number.isFinite(n) && n >= lo && n <= hi;
-  if (!within3(eye, SIZE_LIMITS.eye) || !within3(reach, SIZE_LIMITS.reach)) return null;
+  const within4 = (n, [lo, hi]) => typeof n === "number" && Number.isFinite(n) && n >= lo && n <= hi;
+  if (!within4(eye, SIZE_LIMITS.eye) || !within4(reach, SIZE_LIMITS.reach)) return null;
   return { eye: Math.round(eye * 100) / 100, reach: Math.round(reach * 100) / 100, sitting: sitting === true };
 }
 function buildSize(size) {
@@ -6000,6 +6000,7 @@ function cleanSettings(input) {
   if (typeof s.items === "boolean") out.items = s.items;
   if (s.filesAnywhere === false) out.filesAnywhere = false;
   if (s.filesOwnHosts === true) out.filesOwnHosts = true;
+  if (s.ownLook === true) out.ownLook = true;
   if (Array.isArray(s.pins)) out.pins = [...new Set(s.pins.filter((name) => typeof name === "string" && PIN_NAME.test(name)))].slice(0, PINS_MOST);
   if (Array.isArray(s.pinnedItems)) out.pinnedItems = [...new Set(s.pinnedItems.map((i) => itemCoordinate(i)).filter((i) => i && i.length <= 160))].slice(0, PINNED_ITEMS_MOST);
   if (s.holding === "") out.holding = "";
@@ -10251,8 +10252,8 @@ function cleanAsk(name, args) {
   }
   if (name === "send") {
     const o = a[1] && typeof a[1] === "object" ? a[1] : {};
-    const within3 = (x, least, most, otherwise) => typeof x === "number" && Number.isFinite(x) ? Math.min(most, Math.max(least, x)) : otherwise;
-    return typeof a[0] === "string" && NAME4.test(a[0]) ? { ask: "send", name: a[0], speed: within3(o.speed, 1, PLAY_LIMITS.speed, 12), stick: within3(o.stick, 0, PLAY_LIMITS.stick, 3), lift: within3(o.lift, -0.5, 0.5, 0), spread: within3(o.spread, 0, PLAY_LIMITS.spread, 0) } : null;
+    const within4 = (x, least, most, otherwise) => typeof x === "number" && Number.isFinite(x) ? Math.min(most, Math.max(least, x)) : otherwise;
+    return typeof a[0] === "string" && NAME4.test(a[0]) ? { ask: "send", name: a[0], speed: within4(o.speed, 1, PLAY_LIMITS.speed, 12), stick: within4(o.stick, 0, PLAY_LIMITS.stick, 3), lift: within4(o.lift, -0.5, 0.5, 0), spread: within4(o.spread, 0, PLAY_LIMITS.spread, 0) } : null;
   }
   return null;
 }
@@ -10849,8 +10850,8 @@ function readGlb(bytes, budget = MODEL_BUDGET) {
     joints: joints.size,
     morphs
   };
-  const within3 = parts2 > 0 && parts2 <= budget.meshes && triangles <= budget.triangles && count2.materials <= budget.materials && texture <= budget.texture && count2.joints <= (budget.joints ?? Infinity) && morphs <= (budget.morphs ?? Infinity);
-  return within3 ? { ok: true, count: count2 } : { ok: false, why: "over-budget" };
+  const within4 = parts2 > 0 && parts2 <= budget.meshes && triangles <= budget.triangles && count2.materials <= budget.materials && texture <= budget.texture && count2.joints <= (budget.joints ?? Infinity) && morphs <= (budget.morphs ?? Infinity);
+  return within4 ? { ok: true, count: count2 } : { ok: false, why: "over-budget" };
 }
 
 // packages/core/src/look-model.ts
@@ -11090,6 +11091,164 @@ function listedWorlds(list, worlds) {
   for (const w of worlds) if (w.coordinate && !byCoordinate.has(w.coordinate)) byCoordinate.set(w.coordinate, w);
   const named = list.worlds.map((c) => byCoordinate.get(c)).filter((w) => w !== void 0);
   return gathered(named, { list: list.pubkey ?? "" });
+}
+
+// packages/core/src/ui-skin.ts
+var UI_SKIN = {
+  huds: ["full", "restyled", "own"],
+  corners: ["round", "soft", "square"],
+  types: ["sans", "mono", "narrow", "serif"],
+  icons: ["line", "bold"],
+  bars: ["bottom", "top"],
+  pieces: ["bar", "console", "panels", "prompts", "meters"],
+  markCorners: ["top-left", "top-right", "bottom-left", "bottom-right"],
+  colours: ["accent", "ink", "glass", "warn"],
+  size: { least: 0.85, most: 1.25 },
+  /** The mark is never fainter than this, and never gone: 0 would be a world taking the way back. */
+  dim: { least: 0.4, most: 1 },
+  /** What a client keeps each colour to against the glass, moving it only as far as it needs (NSWP-02). */
+  contrast: { ink: 4.5, accent: 3, warn: 3 }
+};
+var UI_TYPE_STACKS = {
+  sans: 'ui-sans-serif, system-ui, "Segoe UI", Roboto, "Helvetica Neue", sans-serif',
+  mono: 'ui-monospace, "SF Mono", "Cascadia Mono", Menlo, Consolas, monospace',
+  narrow: '"Arial Narrow", "Roboto Condensed", "Helvetica Neue Condensed", "Liberation Sans Narrow", ui-sans-serif, sans-serif-condensed, sans-serif',
+  serif: 'ui-serif, Georgia, Cambria, "Times New Roman", serif'
+};
+var UI_PLAIN = { hud: "full", skin: {}, mark: { corner: "top-right", dim: 1 } };
+var SIX_HEX = /^#[0-9a-f]{6}$/;
+var isObject3 = (v) => !!v && typeof v === "object" && !Array.isArray(v);
+var oneOf = (list, v) => typeof v === "string" && list.includes(v) ? v : void 0;
+var colour = (v) => {
+  const c = typeof v === "string" ? v.toLowerCase() : "";
+  return SIX_HEX.test(c) ? c : void 0;
+};
+var within3 = (v, least, most) => typeof v === "number" && Number.isFinite(v) ? Math.round(Math.min(most, Math.max(least, v)) * 100) / 100 : void 0;
+function cleanLook(raw) {
+  const look = {};
+  for (const k of UI_SKIN.colours) {
+    const c = colour(raw[k]);
+    if (c) look[k] = c;
+  }
+  const corners = oneOf(UI_SKIN.corners, raw.corners);
+  if (corners) look.corners = corners;
+  const type = oneOf(UI_SKIN.types, raw.type);
+  if (type) look.type = type;
+  const icons = oneOf(UI_SKIN.icons, raw.icons);
+  if (icons) look.icons = icons;
+  const size = within3(raw.size, UI_SKIN.size.least, UI_SKIN.size.most);
+  if (size !== void 0) look.size = size;
+  return look;
+}
+function cleanUi(input) {
+  if (!isObject3(input)) return { ...UI_PLAIN, skin: {}, mark: { ...UI_PLAIN.mark } };
+  const hud = oneOf(UI_SKIN.huds, input.hud) ?? "full";
+  const raw = isObject3(input.skin) ? input.skin : {};
+  const skin = cleanLook(raw);
+  const bar = oneOf(UI_SKIN.bars, raw.bar);
+  if (bar) skin.bar = bar;
+  if (isObject3(raw.pieces)) {
+    const pieces = {};
+    for (const p of UI_SKIN.pieces) {
+      const one = raw.pieces[p];
+      if (!isObject3(one)) continue;
+      const look = cleanLook(one);
+      if (Object.keys(look).length) pieces[p] = look;
+    }
+    if (Object.keys(pieces).length) skin.pieces = pieces;
+  }
+  const m = isObject3(input.mark) ? input.mark : {};
+  return {
+    hud,
+    skin,
+    mark: {
+      corner: oneOf(UI_SKIN.markCorners, m.corner) ?? UI_PLAIN.mark.corner,
+      dim: within3(m.dim, UI_SKIN.dim.least, UI_SKIN.dim.most) ?? UI_PLAIN.mark.dim
+    }
+  };
+}
+function uiHudNow(ui, actionsMeant) {
+  return ui.hud === "own" && !(actionsMeant > 0) ? "restyled" : ui.hud;
+}
+function uiLookOf(ui, piece) {
+  const { pieces: _pieces, bar: _bar, ...whole3 } = ui.skin;
+  const look = { ...whole3, ...ui.skin.pieces?.[piece] ?? {} };
+  if (ui.hud === "full") {
+    const colours = {};
+    for (const k of UI_SKIN.colours) if (look[k]) colours[k] = look[k];
+    return colours;
+  }
+  return look;
+}
+var channel = (v) => {
+  const c = v / 255;
+  return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
+};
+var luminance = (hex) => {
+  const n = Number.parseInt(hex.slice(1), 16);
+  return 0.2126 * channel(n >> 16 & 255) + 0.7152 * channel(n >> 8 & 255) + 0.0722 * channel(n & 255);
+};
+function contrastOf(a, b) {
+  const [x, y] = [luminance(a), luminance(b)].sort((p, q) => q - p);
+  return (x + 0.05) / (y + 0.05);
+}
+function uiProblems(input) {
+  const errors = [];
+  const warnings = [];
+  if (input === void 0) return { errors, warnings };
+  if (!isObject3(input)) return { errors: ['ui must be an object, such as { "hud": "restyled", "skin": { "corners": "square" } }'], warnings };
+  const words = (list) => list.map((w) => `"${w}"`).join(", ");
+  if (input.hud !== void 0 && !oneOf(UI_SKIN.huds, input.hud)) errors.push(`ui.hud must be one of ${words(UI_SKIN.huds)}`);
+  const lookProblems = (raw, at, allowed) => {
+    for (const k of Object.keys(raw)) if (!allowed.includes(k)) errors.push(`${at}.${k} is not something a skin says (it says ${allowed.join(", ")})`);
+    for (const k of UI_SKIN.colours) if (raw[k] !== void 0 && !colour(raw[k])) errors.push(`${at}.${k} must be a colour as #rrggbb`);
+    if (raw.corners !== void 0 && !oneOf(UI_SKIN.corners, raw.corners)) errors.push(`${at}.corners must be one of ${words(UI_SKIN.corners)}`);
+    if (raw.type !== void 0 && !oneOf(UI_SKIN.types, raw.type)) errors.push(`${at}.type must be one of ${words(UI_SKIN.types)} (system fonts only: no font file is fetched)`);
+    if (raw.icons !== void 0 && !oneOf(UI_SKIN.icons, raw.icons)) errors.push(`${at}.icons must be one of ${words(UI_SKIN.icons)}`);
+    const s = raw.size;
+    if (s !== void 0 && (typeof s !== "number" || !Number.isFinite(s) || s < UI_SKIN.size.least || s > UI_SKIN.size.most)) errors.push(`${at}.size must be a number from ${UI_SKIN.size.least} to ${UI_SKIN.size.most} (it is multiplied by the visitor's own size)`);
+  };
+  const LOOK_FIELDS2 = [...UI_SKIN.colours, "corners", "type", "icons", "size"];
+  if (input.skin !== void 0) {
+    if (!isObject3(input.skin)) errors.push("ui.skin must be an object");
+    else {
+      const skin = input.skin;
+      lookProblems(skin, "ui.skin", [...LOOK_FIELDS2, "bar", "pieces"]);
+      if (skin.bar !== void 0 && !oneOf(UI_SKIN.bars, skin.bar)) errors.push(`ui.skin.bar must be one of ${words(UI_SKIN.bars)}`);
+      if (skin.pieces !== void 0) {
+        if (!isObject3(skin.pieces)) errors.push(`ui.skin.pieces must be an object of ${words(UI_SKIN.pieces)}`);
+        else
+          for (const [p, one] of Object.entries(skin.pieces)) {
+            if (!oneOf(UI_SKIN.pieces, p)) errors.push(`ui.skin.pieces.${p} is not one of the client's pieces (${words(UI_SKIN.pieces)})`);
+            else if (!isObject3(one)) errors.push(`ui.skin.pieces.${p} must be an object`);
+            else lookProblems(one, `ui.skin.pieces.${p}`, LOOK_FIELDS2);
+          }
+      }
+      const faint = (look, at, glassOf) => {
+        const glass = colour(look.glass) ?? colour(glassOf);
+        if (!glass) return;
+        for (const k of ["ink", "accent", "warn"]) {
+          const c = colour(look[k]);
+          if (c && contrastOf(c, glass) < UI_SKIN.contrast[k]) warnings.push(`${at}.${k} ${c} is only ${contrastOf(c, glass).toFixed(1)} to 1 against the glass ${glass}: the client draws it at least ${UI_SKIN.contrast[k]} to 1, moved toward white or black`);
+        }
+      };
+      faint(skin, "ui.skin", void 0);
+      if (isObject3(skin.pieces))
+        for (const p of UI_SKIN.pieces) {
+          const one = skin.pieces[p];
+          if (isObject3(one) && UI_SKIN.colours.some((k) => one[k] !== void 0)) faint(one, `ui.skin.pieces.${p}`, skin.glass);
+        }
+    }
+  }
+  if (input.mark !== void 0) {
+    if (!isObject3(input.mark)) errors.push("ui.mark must be an object");
+    else {
+      if (input.mark.corner !== void 0 && !oneOf(UI_SKIN.markCorners, input.mark.corner)) errors.push(`ui.mark.corner must be one of ${words(UI_SKIN.markCorners)}`);
+      const d = input.mark.dim;
+      if (d !== void 0 && (typeof d !== "number" || !Number.isFinite(d) || d < UI_SKIN.dim.least || d > UI_SKIN.dim.most)) errors.push(`ui.mark.dim must be a number from ${UI_SKIN.dim.least} to ${UI_SKIN.dim.most}: the mark can be faint, never gone`);
+    }
+  }
+  return { errors, warnings: [...new Set(warnings)] };
 }
 
 // packages/core/src/qr.ts
@@ -12410,7 +12569,7 @@ function doorGlowOf(average) {
   const S = s < DOOR_GLOW.grey ? s : Math.min(DOOR_GLOW.saturation.most, Math.max(DOOR_GLOW.saturation.least, s * DOOR_GLOW.saturation.times));
   const q = L < 0.5 ? L * (1 + S) : L + S - L * S;
   const p = 2 * L - q;
-  const channel = (t) => {
+  const channel2 = (t) => {
     const u = t < 0 ? t + 1 : t > 1 ? t - 1 : t;
     if (u < 1 / 6) return p + (q - p) * 6 * u;
     if (u < 1 / 2) return q;
@@ -12418,7 +12577,7 @@ function doorGlowOf(average) {
     return p;
   };
   const hex = (c) => Math.round(clamp01(c) * 255).toString(16).padStart(2, "0");
-  return `#${hex(channel(h + 1 / 3))}${hex(channel(h))}${hex(channel(h - 1 / 3))}`;
+  return `#${hex(channel2(h + 1 / 3))}${hex(channel2(h))}${hex(channel2(h - 1 / 3))}`;
 }
 
 // packages/core/src/index.ts
@@ -12648,6 +12807,9 @@ export {
   TINT_PALETTE,
   TIP_LIMITS,
   TRYING_MAKER,
+  UI_PLAIN,
+  UI_SKIN,
+  UI_TYPE_STACKS,
   VERSION,
   VR_CONFIRM,
   VR_CONFIRM_WHATS,
@@ -12766,11 +12928,13 @@ export {
   cleanThingSold,
   cleanTints,
   cleanTip,
+  cleanUi,
   cleanVr,
   cleanVrFile,
   cleanVrPicture,
   cleanWalletUri,
   cleanWorldOrigin,
+  contrastOf,
   coordinate,
   createChatGate,
   createRate,
@@ -13026,6 +13190,9 @@ export {
   toHex,
   toLocal,
   tryingItem,
+  uiHudNow,
+  uiLookOf,
+  uiProblems,
   unpackPose,
   verifyBridgeGrant,
   verifyCounts,
