@@ -133,7 +133,8 @@ try {
   check("not the panel", !opened.some((p) => p.startsWith("/connect/panel")), opened);
   const words = await said();
   check("nothing says Leave VR in place of doing it", !words.some((w) => /Leave VR for a moment/.test(w)), words);
-  check("the first time, one line says what this is", words.includes("This opens BitLogin outside VR for a moment. Press Back into VR when you're done."), words);
+  // The kit's own line for it (VR_ASIDE_SAYS["sign-in"], since kit 0.145.0); other lines may be said beside it.
+  check("the first time, one line says what this is", words.includes("Taking you out of VR to finish on your phone. You'll come back signed in: press Back into VR."), words);
   const dimmed = await offer();
   check("Back into VR is up, and can't be pressed while the window is open", dimmed?.go === "Back into VR" && dimmed.disabled === true, dimmed);
   await win?.close();

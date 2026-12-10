@@ -2067,19 +2067,24 @@ async function start(): Promise<void> {
    * In a headset, nothing of BitLogin's can be seen: the press takes them out of VR for a moment, in the same press
    * (the kit's `outOfVr`, as the phone rows do), and "Back into VR" is offered once BitLogin's screen has gone.
    * `run` starts what is asked and says when it is over; the screen it shows is up at once (`shown`) unless said.
+   *
+   * The kit runs `run` when it's ready, not always at once: in a headset it first says why they're leaving VR and
+   * holds a moment (its VR_ASIDE_HOLD), then runs it. So what is answered settles once `run` has started and its
+   * `done` has settled. A second press while one is already on its way is the kit's to ignore: `run` never starts
+   * for it, and its answer never settles (the first press carries on as it was).
    */
-  const asideFor = <T,>(why: VrAsideWhy, run: () => { shown: boolean; done: Promise<T> }): Promise<T> => {
-    let started: { shown: boolean; done: Promise<T> } | null = null;
-    outOfVr(
-      controls,
-      () => {
-        started = run();
-        return { shown: started.shown, gone: started.done.then(() => undefined, () => undefined) };
-      },
-      why,
-    );
-    return (started as unknown as { done: Promise<T> }).done;
-  };
+  const asideFor = <T,>(why: VrAsideWhy, run: () => { shown: boolean; done: Promise<T> }): Promise<T> =>
+    new Promise<T>((answer, refuse) => {
+      outOfVr(
+        controls,
+        () => {
+          const started = run();
+          started.done.then(answer, refuse);
+          return { shown: started.shown, gone: started.done.then(() => undefined, () => undefined) };
+        },
+        why,
+      );
+    });
   /** The panel, once it has gone: for a page of their own (account, files, purchases) shown out of VR. */
   const panelGone = (): Promise<void> =>
     new Promise((done) => {
