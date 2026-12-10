@@ -37,7 +37,8 @@ import { accessFor, askAccess, keepAccess, listRelays, listTroubles, loadKeptAcc
 import { POOL_MOST } from "../shared/cyberspace.js";
 import { askVouch, cachedVerification, STRANGER_CHECKS_PAGE, STRANGER_CHECKS_VISIT, untilNoneAsked, verifyWorld, vouchedNow, type VerificationResult } from "../shared/verify.js";
 import { VERSION } from "../shared/version.js";
-import type { FeedRequest, FeedResponse } from "./feed-worker.js";
+import { createWorkerFeed, ENGINE_VERSION, type WorkerFeed } from "bitfeed";
+import { composeShelves, shelfCandidates } from "../shared/rank.js";
 import { handOver } from "../shared/moved.js";
 
 declare global {
@@ -137,7 +138,10 @@ function candidates(): Candidate[] {
 }
 
 // ------------------------------------------------------------- ranking
-let worker: Worker | null = null;
+/** BitFeed in the worker (src/lobby/feed-worker.ts, BitFeed's `serveWorkerFeed`), made at the first ranking. */
+let shelfWorker: WorkerFeed | null = null;
+/** The worlds the worker holds, each as last sent: a ranking sends only what changed since (BitFeed's `updateCandidates`). */
+let sentToWorker: Map<string, string> | null = null;
 
 /** Which strangers' worlds this copy would show once their sites vouch: none blocked, none for adults. */
 async function sortStrangers(): Promise<void> {
@@ -174,27 +178,43 @@ function rankShelves(): Promise<void> {
         resolve();
       });
     };
-    try {
-      worker ??= new Worker("/feed-worker.js", { type: "module" });
-    } catch {
+    if (typeof Worker === "undefined") {
       fallback("Ranking isn't available in this browser, so this is the plain list.");
       return;
     }
+    const wf = (shelfWorker ??= createWorkerFeed(() => new Worker("/feed-worker.js", { type: "module" })));
     const timer = setTimeout(() => fallback("Ranking didn't start in time, so this is the plain list."), 6000);
-    worker.onmessage = (e: MessageEvent<FeedResponse>) => {
-      clearTimeout(timer);
-      if (!e.data.ok) return fallback("Ranking failed, so this is the plain list.");
-      shelves = e.data.shelves.filter((s) => s.items.length > 0);
-      engine = e.data.engine;
-      notice = "";
-      resolve();
-    };
-    worker.onerror = () => {
-      clearTimeout(timer);
-      fallback("Ranking couldn't load, so this is the plain list.");
-    };
-    const req: FeedRequest = { candidates: input, now: Math.floor(Date.now() / 1000), daySeed: new Date().toISOString().slice(0, 10), liked: tastes.like, disliked: tastes.dislike, access: lists, viewer };
-    worker.postMessage(req);
+    // The worlds, once; then only those added, changed or gone since the last ranking. Noted before it is sent, so a
+    // ranking that starts meanwhile works from the same picture (the worker takes its messages in order).
+    const now = new Map(input.map((c) => [c.id, JSON.stringify(c)]));
+    const before = sentToWorker;
+    sentToWorker = now;
+    const sending = !before
+      ? wf.setCandidates(shelfCandidates(input))
+      : (() => {
+          const add = input.filter((c) => before.get(c.id) !== now.get(c.id));
+          const remove = [...before.keys()].filter((id) => !now.has(id));
+          return add.length || remove.length ? wf.updateCandidates({ add: shelfCandidates(add), remove }) : Promise.resolve();
+        })();
+    const at = Math.floor(Date.now() / 1000);
+    sending
+      .then(() => composeShelves((request) => wf.compose(request), at, new Date().toISOString().slice(0, 10), { like: tastes.like, dislike: tastes.dislike }, lists, viewer))
+      .then((ranked) => {
+        clearTimeout(timer);
+        shelves = ranked.filter((s) => s.items.length > 0);
+        engine = ENGINE_VERSION;
+        notice = "";
+        resolve();
+      })
+      .catch((err: unknown) => {
+        clearTimeout(timer);
+        if ((err as { code?: string } | null)?.code !== "worker-failed") return fallback("Ranking failed, so this is the plain list.");
+        // The worker couldn't be had or stopped answering: a new one at the next ranking, sent everything afresh.
+        shelfWorker?.close();
+        shelfWorker = null;
+        sentToWorker = null;
+        fallback("Ranking couldn't load, so this is the plain list.");
+      });
   });
 }
 
