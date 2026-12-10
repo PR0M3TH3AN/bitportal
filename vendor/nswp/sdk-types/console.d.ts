@@ -4,21 +4,27 @@
  *
  * It is the flat menu itself, drawn for a headset (console-sheet.ts, from the
  * same `controls.view()` and the same measures, `SHEET_LOOK`): the sheet with
- * its tabs and rows, 1.0 m wide, the bar under it, whatever is pointed at come
- * forward, and the chat panel beside it (docs/plans/headset-menu.md). Two ways
- * to reach it, and a visitor always has the second:
+ * its tabs and rows, the bar under it, whatever is pointed at come forward,
+ * and the chat panel beside it (docs/plans/headset-menu.md). It lives on the
+ * arm (docs/backlog/headset-menu-on-the-arm.md):
  *
- *  - On the wrist. Where the headset tracks a hand or controller, raising it
- *    in front of the face brings the menu up above it, in the narrow layout,
- *    and the other hand points at it. Which wrist, or none, is the visitor's
- *    choice.
- *  - A small arched Menu button that keeps low and in front of the visitor,
- *    and opens the menu floating there. It needs no tracked hand, so it works
- *    with gaze-and-pinch too.
+ *  - Either hand turned palm up, a controller turned over or a tracked hand,
+ *    and held a moment, shows the arch on that forearm, and beside it the
+ *    world's own tile where it has one (`controls.worldMenu`). Turned back,
+ *    they go. A hand pressing a button, or aiming, never brings them up.
+ *  - The other hand's press on the arch opens BitPortal's menu; on the world's
+ *    tile, the world's own (or the world's own press). The menu is the same
+ *    horizontal one with its bar, smaller, and moves with the arm.
+ *  - No controller button opens it: every face button is the world's. Where no
+ *    hand or controller is tracked at all (gaze and pinch), a small arch floats
+ *    low in front instead, as it did before: nothing else opens it there.
+ *
+ * Hands are never covered: the menu is drawn before them (`MENU_ORDER`). A
+ * world can't cover or take the arch. The first time in a headset, a line says
+ * where the menu is.
  *
  * A world with an interface of its own can turn this down (`Presence`, in
- * ui/model.ts). Quiet, the Menu button shows only where no hand is tracked,
- * and smaller. Hidden, nothing shows until the world opens it with setOpen().
+ * ui/model.ts). Hidden, nothing shows until the world opens it with setOpen().
  *
  * Everything is pressed with `select` (spec §21.2). It is drawn by the world:
  * it is that world's console, not a trusted surface (spec §3.2).
@@ -61,8 +67,10 @@ export interface XrConsole {
         };
         note: string;
         card: string;
+        arm: "left" | "right" | "";
+        menu: "world" | "kit";
     };
-    /** Press the thing with these words: a button, a section, "Menu" or "Close". For tests. */
+    /** Press the thing with these words: a button, a section, "Menu" (the arch), the world's tile by its name, or "Close". For tests. */
     pressLabelled(label: string): boolean;
     /**
      * Whether a ray rests on the menu, so that a stick scrolls it and doesn't also walk or turn the visitor: give it to
@@ -94,4 +102,29 @@ export declare function createConsole(controls: Controls, opts: {
         maxLength?: number;
         multiline?: boolean;
     }) => Promise<string | null>;
+    /**
+     * Whether a hand is busy with something of the world's (a held blaster being aimed): its palm turned up then
+     * doesn't bring the arch up. A hand pressing any of its buttons never does.
+     */
+    busy?: (hand: "left" | "right") => boolean;
 }): XrConsole;
+/**
+ * The arch and the world's tile on the forearm: each 4.5 cm wide, 1 cm apart. At the 45 cm or so a forearm turned up
+ * is from the eyes, that is 5.7° across: the floating arch's 15 cm at 75 cm was 11.4°, a pointing target of the same
+ * order as the bar's keys.
+ */
+export declare const ARM_TILE: {
+    readonly width: 0.045;
+    readonly gap: 0.01;
+};
+/**
+ * The menu opened on the arm: the same horizontal menu with its bar, at 0.5 of its floating size, 12 cm above the
+ * forearm and a fifth of the way to the eyes. Floating, it is 1.0 m wide at about 1.05 m: 51° across. On the arm it is
+ * 0.5 m wide at about 0.45 m: 58° across, so its text is a little larger in view than the floating menu's, which was
+ * sized to be read on a Quest 3S (SHEET_LOOK; docs/plans/headset-menu.md).
+ */
+export declare const ARM_MENU: {
+    readonly scale: 0.5;
+    readonly above: 0.12;
+    readonly towardEyes: 0.2;
+};

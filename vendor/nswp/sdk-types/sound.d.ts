@@ -40,6 +40,16 @@ export interface SoundsOptions {
 export interface Jukebox {
     /** The visitor's songs, in the order they were added. */
     list(): Song[];
+    /**
+     * Songs heard from a service as they come, never kept (Wavlake, wavlake.ts): what plays, and what is to play after
+     * it, in order. Next and previous go through these while one of them is playing, and through the visitor's own
+     * songs while one of those is.
+     */
+    queued(): Song[];
+    /** Play these, from this one (left out, the first), in place of what was queued: an album, or a song alone. */
+    listen(songs: readonly Song[], from?: string): Promise<boolean>;
+    /** Put these after what is queued, to play in turn. Those already queued stay where they are. */
+    queueUp(songs: readonly Song[]): void;
     /** Keep a file as a song. Returns words for the visitor if it can't be kept, or null when it is. */
     add(file: Blob & {
         name?: string;

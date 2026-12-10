@@ -62,6 +62,15 @@ export declare function askServedList(workBase: string, o?: {
     signal?: AbortSignal;
 }): Promise<MadeParts | null>;
 /**
+ * How long before something is wanted to ask for it, in seconds: for a programme, how long before the work playing ends
+ * to ask for the next work's parts. At least `least`; more where the link is slow: one and a half times what `bytes`
+ * take at `bytesPerSecond` (measured from a work's own fetch: `MakeProgress.fetchedBytes` over the time it took). With
+ * nothing measured, or nothing to fetch, `least`.
+ */
+export declare function leadFor(bytes: number, bytesPerSecond: number | null | undefined, least?: number): number;
+/** The bytes of a parts list's parts, of one kind where asked (a singer's, or an instrument's), as the world serves them. */
+export declare function servedBytes(list: MadeParts | null | undefined, kind?: "singer" | "instrument"): number;
+/**
  * Hands each served part of the work at `workBase` (its folder, ending "/") to `onPart` as it comes: a player (`Choir`:
  * its `usePart`), which holds each as it came and decodes it a window at a time; or a function, given samples. A part
  * pinned in pieces is handed on first as its opening (to a player, held as it came and growing as the rest is checked;

@@ -56,6 +56,11 @@ export interface MakeProgress {
     fromWorld: number;
     /** The bytes kept for this work in this browser, and how (as the world served it, Opus, or 16-bit where there is no Opus encoder). */
     keptBytes: number;
+    /**
+     * The bytes of whole parts fetched from the world by this call (none read back from what was kept): over the time
+     * since it was called, how fast the visitor's link brings a work's parts (`leadFor`).
+     */
+    fetchedBytes: number;
     codec: Kept["codec"] | null;
     /** False once the browser refused to keep a part: those are used this visit only. */
     keptHere: boolean;

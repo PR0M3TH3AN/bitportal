@@ -5,7 +5,7 @@ import {
   setShowsPictures,
   showsChat,
   showsPictures
-} from "./shared-AOHI6EZQ.js";
+} from "./shared-IFFQXEQK.js";
 import {
   arrivedSettings,
   clientPanelOpen,

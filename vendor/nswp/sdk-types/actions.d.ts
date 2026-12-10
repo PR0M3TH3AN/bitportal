@@ -88,8 +88,10 @@ export interface Intent {
     stepFrom: number[];
     /** Slots whose stick is held forward now: they are choosing where to step. */
     aiming: number[];
-    /** The menu button went down: B or Y on a hand that holds nothing (or either hand, with nothing held). */
+    /** B or Y went down on a hand that holds nothing (or either hand, with nothing held). The world's: the menu is on the arm. */
     menu: boolean;
+    /** Which hands' B or Y went down as `menu`: their slots. */
+    upper: number[];
     /**
      * Slots whose B or Y went down while that hand holds something: the item's second press (Reload). The owner,
      * 2026-12-01: "B or Y". The menu is then on the free hand's B or Y.

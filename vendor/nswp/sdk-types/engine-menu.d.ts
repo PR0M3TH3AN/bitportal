@@ -221,6 +221,16 @@ export { roundPlaying as playing };
  */
 export declare function claim(on: unknown): void;
 /**
+ * The world's own tile beside BitPortal's arch, as JSON (docs/controls-kit.md, "The world's tile"; NSWP-02):
+ * `{ name, icon, tabs: [{ id, label, icon, rows: [{ id, label, icon }] }], press }`, or "null" to take it away. An
+ * engine that draws no menu of its own gives its tabs here, and the kit draws them in the world's colour, the same at a
+ * desk, on a phone and on the arm; a press on a row tells the engine `{"type":"world-row","id":...}`. With `press`
+ * true and no tabs, the tile is a press of the world's own, for a menu it draws itself: `{"type":"world-menu"}`.
+ * Returns whether the tile was taken: one that could pass for BitPortal's ("BitPortal", "Menu", the arch's icon) or
+ * names BitPortal's own tabs is refused.
+ */
+export declare function worldMenu(entry: string): boolean;
+/**
  * List a door in the menu, as JSON: `id` and `label`. Choosing it there tells
  * the engine (`{"type":"door","id":...}`), which goes through it. With
  * `remove` true, the door is taken off the list.

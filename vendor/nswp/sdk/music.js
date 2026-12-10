@@ -2549,6 +2549,15 @@ function askServedList(workBase, o = {}) {
     }
   })();
 }
+function leadFor(bytes, bytesPerSecond, least = 60) {
+  if (!(bytes > 0) || !bytesPerSecond || !(bytesPerSecond > 0) || !Number.isFinite(bytesPerSecond)) return least;
+  return Math.max(least, 1.5 * bytes / bytesPerSecond);
+}
+function servedBytes(list, kind) {
+  let n = 0;
+  for (const p of list?.parts ?? []) if (!kind || (p.kind ?? "singer") === kind) n += p.bytes;
+  return n;
+}
 var hex = (b) => [...new Uint8Array(b)].map((x) => x.toString(16).padStart(2, "0")).join("");
 var sha256 = async (b) => hex(await crypto.subtle.digest("SHA-256", b));
 var decodesSoFar = true;
@@ -2868,7 +2877,7 @@ async function makeSingerParts(from, onPart, onProgress = () => {
     if (signal?.aborted) throw signal.reason ?? new Error("aborted");
   };
   halt();
-  const state = { made: 0, total: 0, fromKept: 0, fromWorld: 0, keptBytes: 0, codec: null, keptHere: true };
+  const state = { made: 0, total: 0, fromKept: 0, fromWorld: 0, keptBytes: 0, fetchedBytes: 0, codec: null, keptHere: true };
   const tell = () => onProgress({ ...state });
   if (from.served === false) o.onOpenings?.();
   const served = from.served === false ? null : await fetchServedParts(from.workBase, onPart, {
@@ -2878,7 +2887,7 @@ async function makeSingerParts(from, onPart, onProgress = () => {
     ...from.servedList ? { list: from.servedList } : {},
     ...signal ? { signal } : {},
     onEach: (r2) => {
-      Object.assign(state, { made: r2.got.size, total: Math.max(state.total, r2.total), fromWorld: r2.got.size, keptBytes: r2.keptBytes, codec: r2.got.size ? "webm" : state.codec, keptHere: r2.keptHere });
+      Object.assign(state, { made: r2.got.size, total: Math.max(state.total, r2.total), fromWorld: r2.got.size, keptBytes: r2.keptBytes, fetchedBytes: r2.fetchedBytes, codec: r2.got.size ? "webm" : state.codec, keptHere: r2.keptHere });
       tell();
     }
   });
@@ -2981,7 +2990,7 @@ async function makeSingerParts(from, onPart, onProgress = () => {
 async function makeParts(from, onPart, onProgress = () => {
 }, o = {}) {
   const signal = o.signal;
-  let singers = { made: 0, total: 0, fromKept: 0, fromWorld: 0, keptBytes: 0, codec: null, keptHere: true };
+  let singers = { made: 0, total: 0, fromKept: 0, fromWorld: 0, keptBytes: 0, fetchedBytes: 0, codec: null, keptHere: true };
   const players = { made: 0, total: from.instruments?.length ?? 0 };
   const tell = () => onProgress({ ...singers, players: { ...players } });
   const had = /* @__PURE__ */ new Set();
@@ -3955,6 +3964,7 @@ export {
   keyX,
   kitAcoustics,
   lastAtOrBefore,
+  leadFor,
   levelAt,
   loudAt,
   makeInstrumentParts,
@@ -3974,6 +3984,7 @@ export {
   roomJukeboxChannel,
   seatTop,
   sectionsFirst,
+  servedBytes,
   singHandsAt,
   singerLevel,
   singerPose,

@@ -9,7 +9,7 @@ var SCHEMAS = {
   arrival: "nswp/arrival/0.3"
 };
 var WELL_KNOWN_PATH = "/.well-known/nswp.json";
-var KIT_VERSION = "0.148.0";
+var KIT_VERSION = "0.149.0";
 function parseKitVersion(v) {
   const m = typeof v === "string" ? /^(\d{1,4})\.(\d{1,4})\.(\d{1,4})$/.exec(v) : null;
   return m ? [Number(m[1]), Number(m[2]), Number(m[3])] : null;
@@ -8951,6 +8951,7 @@ function tellDropped(rest) {
   toldDropped.add(key);
   globalThis.console?.warn?.(`nswp: this place's menu has more than ${MENU_LIMITS.sections} tabs; these are left out: ${ids.join(", ")}`);
 }
+var MENU_TILE_REFUSED = { names: ["bitportal", "menu", "bitportal's menu", "bitportal menu"], icons: ["menu", "door"], nameMost: 24 };
 var TAB_NAME = /^[a-z][a-z0-9-]{0,11}$/;
 var ICON_NAME = /^[a-z][a-z0-9-]{0,23}$/;
 var COLOR = /^#[0-9a-f]{6}$/;
@@ -9154,6 +9155,15 @@ function cleanMenuWorld(input, opts = {}) {
     (b) => isObject(b) && pixels(b.x) && pixels(b.y) && pixels(b.width) && pixels(b.height) && b.width > 0 && b.height > 0 ? [{ x: b.x, y: b.y, width: b.width, height: b.height }] : []
   );
   if (buttons.length) world.buttons = buttons;
+  if (isObject(input.tile)) {
+    const t = input.tile;
+    const name = line2(t.name, MENU_TILE_REFUSED.nameMost);
+    const refused = !name || MENU_TILE_REFUSED.names.includes(name.toLowerCase().replace(/\s+/g, " "));
+    const icon = typeof t.icon === "string" && ICON_NAME.test(t.icon) && !MENU_TILE_REFUSED.icons.includes(t.icon) ? t.icon : void 0;
+    const ownTabs = new Set(world.sections.filter((x) => x.label !== void 0).map((x) => x.id));
+    const tabs2 = Array.isArray(t.tabs) ? [...new Set(t.tabs.slice(0, MENU_LIMITS.sections).filter((id2) => typeof id2 === "string" && ownTabs.has(id2)))] : [];
+    if (!refused && name && (t.press === true || tabs2.length)) world.tile = { name, ...icon ? { icon } : {}, ...t.press === true ? { press: true } : { tabs: tabs2 } };
+  }
   return menuBytes(world) > MENU_LIMITS.bytes ? null : world;
 }
 function menuBytes(world) {
@@ -9209,6 +9219,7 @@ function readMenuWordDown(data) {
   }
   if (data.has === false) return { what: "has", has: false };
   if (data.settings !== void 0) return isObject(data.settings) ? { what: "settings", settings: cleanMenuSettings(data.settings) } : null;
+  if (data.tile === true) return { what: "tile" };
   if (data.press !== void 0) {
     const press = id(data.press);
     if (!press) return null;
@@ -12761,6 +12772,7 @@ export {
   MENU_SAVE_TYPES,
   MENU_SHOW_KEEP_MS,
   MENU_SIGN_IN,
+  MENU_TILE_REFUSED,
   MENU_TURNING_HZ,
   MENU_VERSION,
   MENU_VISITOR_TABS,

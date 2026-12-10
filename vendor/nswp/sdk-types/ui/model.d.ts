@@ -162,6 +162,43 @@ export interface UiSection {
     /** A few lines shown with the section: what a visitor should know before using it. */
     note?: Text;
 }
+/**
+ * A world's own tile beside the arch (`controls.worldMenu`; docs/backlog/headset-menu-on-the-arm.md, "The same HUD on
+ * every device"): its name and icon, and either the tabs of its own it opens, drawn by the kit in the same sheet and
+ * place in the world's colour, or a press of the world's own for something the kit doesn't draw.
+ */
+export interface UiWorldMenu {
+    /** On the tile, read aloud, and over the world's tabs. A short name: 24 characters at most are kept. */
+    name: string;
+    /** One of the kit's icons. Not the kit's own arch or door ("menu", "door"). */
+    icon?: IconName;
+    /** Or a small square picture of the world's own, drawn inside the tile's frame, never in place of it. Asked for as it is drawn. */
+    picture?: () => CanvasImageSource | null;
+    /** Tabs this world added (`addSection`): they leave BitPortal's strip and are opened by the tile. */
+    tabs?: string[];
+    /** Instead of tabs: what pressing the tile does, for a menu the world draws itself. */
+    press?: () => void;
+}
+/** The world's tile as drawn (`UiView.world`). */
+export interface UiWorldView {
+    name: string;
+    icon: IconName | null;
+    picture?: () => CanvasImageSource | null;
+    /** The world's own colour: the tile is drawn in it whatever look the visitor chose. */
+    accent: string;
+    /** Its tabs, in the order the world gave them; empty where it presses instead. */
+    tabs: string[];
+    /** The tile is a press of the world's own (`press`), not tabs. */
+    press: boolean;
+}
+/** Names a world's tile may not take: the arch is BitPortal's, and nothing passes for it. */
+export declare const WORLD_TILE_REFUSED: {
+    readonly names: readonly ["bitportal", "menu", "bitportal's menu", "bitportal menu"];
+    readonly icons: readonly ["menu", "door"];
+    readonly nameMost: 24;
+};
+/** Why a world's tile is refused, or "" where it is taken. */
+export declare const worldTileRefusal: (m: UiWorldMenu, standard: readonly string[]) => string;
 export interface UiItemView {
     id: string;
     label: string;
@@ -220,6 +257,8 @@ export interface UiSectionView {
         from: string;
         note: string;
     };
+    /** The tab is the world's own, opened by its tile beside the arch (`controls.worldMenu`), not by the arch. */
+    world?: true;
 }
 /** A tab of the menu the visitor keeps on their bar: pressing it brings the menu up on that tab. */
 export interface UiPinView {
@@ -243,10 +282,9 @@ export interface UiPinView {
  * - "hidden": nothing until the world opens it. For a world that draws these
  *   actions in menus of its own, or for a moment that shouldn't be interrupted.
  *
- * While a round is being played (`setPlaying`), the bar and the title step aside, in any but "hidden": one small mark
- * in the world's corner opens everything else, and a line says the bar comes back when the round ends. Where the
- * visit started by touch the bar stays, as there is no keyboard to keep for play; in a headset, the wrist stays, and
- * the Menu button only where no hand is tracked. `presence` and a view's `presence` say how it is drawn; `level`,
+ * While a round is being played (`setPlaying`), the bar and the title step aside, in any but "hidden": one faint mark
+ * in the world's corner, and a line says the controls are behind it. The summons (`~`, or a tap on the mark on a
+ * phone) brings the whole HUD up in its places; in a headset, the arch is on a forearm turned palm up. `presence` and a view's `presence` say how it is drawn; `level`,
  * what the world chose.
  */
 export type Presence = "full" | "quiet" | "hidden";
@@ -320,6 +358,8 @@ export interface UiView {
     /** They have pinned as many as may be: another can't be until one is taken off. */
     pinsFull: boolean;
     theme: UiTheme;
+    /** The world's own tile beside the arch, or null for none (`controls.worldMenu`). */
+    world: UiWorldView | null;
     /** What the people in the room have written (ui/chat.ts). */
     chat: ChatView;
     /** The visitor's own public posts, and the place to send out another (ui/feed.ts). */
@@ -349,6 +389,20 @@ export interface Controls {
     /** Whether there is a control with this id, showing or not. */
     has(id: string): boolean;
     addSection(section: UiSection): void;
+    /**
+     * The world's own tile beside the arch, at a desk, on a phone and on the arm in a headset: its name and icon, and
+     * the tabs of its own it opens (drawn by the kit, in the same sheet and place, in the world's colour) or a press of
+     * its own. Null takes it away. Called again, it replaces it. Refused (false, and said in the console) where it
+     * could pass for the arch, or names one of BitPortal's own tabs: the arch is the visitor's way out of any world.
+     */
+    worldMenu(menu: UiWorldMenu | null): boolean;
+    /** The world's tile as given, or null. */
+    readonly worldTile: UiWorldMenu | null;
+    /**
+     * Which menu the sheet shows: the world's (its tile's tabs) or BitPortal's (every other tab). Set by whatever draws
+     * the menu, as the visitor picks; told to everyone that draws it.
+     */
+    menuOf: "world" | "kit";
     /**
      * Say what the visitor is pointing at, or "" for nothing. `detail` is a
      * few more lines about it: what it is, why it is here, how to use it. On a
