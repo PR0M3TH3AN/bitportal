@@ -44,7 +44,7 @@ import { keptSettings, settingsToCarry } from "./prefs.js";
 import { accessFor, accessQueries, denyRead, keepAccess, keptItemsRefused, listRelays, loadKeptAccess } from "./access-lists.js";
 import { loadSaved } from "./saved.js";
 import { blockedToCarry, loadBlockedEverywhere, roomBlocks } from "./blocked.js";
-import { crossingFor, type Crossing } from "./crossing.js";
+import { crossingFor, type Crossing, type CrossingFacts } from "./crossing.js";
 import { startingMode, type GoMode } from "./look.js";
 
 /** origin → the verified publisher's key, the last time the visitor went (spec §7.3). */
@@ -276,7 +276,7 @@ export function ticksFor(a: Pick<DoorAssessment, "origin" | "world">, store: Sto
 /** How much of the Airlock this crossing needs (crossing.ts), from the door as checked and the visitor's own state. */
 export function crossingOf(
   a: DoorAssessment,
-  o: { asking: number; fit: "ok" | "plain" | "warn" | "bad"; setting: "known" | "ask"; held: boolean; unmet: boolean; store?: Storage | null },
+  o: { asking: number; fit: "ok" | "plain" | "warn" | "bad"; doors: CrossingFacts["doors"]; ask?: boolean; held: boolean; unmet: boolean; store?: Storage | null },
 ): Crossing {
   const ticks = ticksFor(a, o.store === undefined ? localStore() : o.store);
   return crossingFor({
@@ -289,7 +289,8 @@ export function crossingOf(
     warnings: a.warnings.length,
     asking: o.asking,
     fit: o.fit,
-    setting: o.setting,
+    doors: o.doors,
+    ...(o.ask ? { ask: true } : {}),
     held: o.held,
     unmet: o.unmet,
   });

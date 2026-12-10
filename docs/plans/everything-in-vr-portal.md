@@ -14,7 +14,8 @@ leaving it.
 
 ## The list, most needed first
 
-1. **Doors:** "Go straight through doors to places I've been before" (the Airlock setting). It decides whether every
+1. **Doors:** "Ask at each door" (the Airlock setting, in the kit's words since kit 0.148.0; it was "Go straight through
+   doors to places I've been before"). It decides whether every
    crossing stops at the card. **Built:** a row in the room's Travel tab, in every form (below).
 2. **Lists:** which lists fill the doors, worlds nobody has listed, stop following a list, follow one by its address
    (typed, with the kit's keyboard).

@@ -21,7 +21,7 @@
  * has it. The Airlock starts from it, so a door opened from the front page or
  * the jump list, which says nothing about settings, still takes them along.
  */
-import { cleanSettings, FOV_RANGE, LOOK_RANGE, type TravelSettings } from "@nswp/core";
+import { cleanSettings, doorsSetting, FOV_RANGE, LOOK_RANGE, type TravelSettings } from "@nswp/core";
 
 /** The kit's own names for these, on this site. */
 export const FULL_KEY = "nswp:full";
@@ -151,6 +151,8 @@ export function keptSettings(store: Reader | null): TravelSettings {
     unseen: store?.getItem("nswp:unseen") === "1",
     // Their switch for everything people carry, set in the Bag tab of any menu: off here is off in the next world.
     items: store?.getItem(ITEMS_KEY) !== "off",
+    // "Ask at each door", from this site's settings (settings.ts): so a world's own Airlock does what this one does.
+    ...keptDoors(store),
   });
 }
 
@@ -160,5 +162,14 @@ export function keptSettings(store: Reader | null): TravelSettings {
  * settings are changed, so what it says is the newer word.
  */
 export function settingsToCarry(kept: TravelSettings, said: TravelSettings | undefined): TravelSettings {
-  return cleanSettings({ ...kept, ...said, ...(kept.sound || said?.sound ? { sound: { ...kept.sound, ...said?.sound } } : {}) });
+  // Their door settings by the kit's rule: "Ask at each door" is taken from anyone, and a world's `through` never
+  // turns their own `ask` off (`doorsSetting`).
+  return cleanSettings({ ...kept, ...said, ...(kept.sound || said?.sound ? { sound: { ...kept.sound, ...said?.sound } } : {}), ...doorsSetting(kept, said) });
+}
+
+/** Their door settings as this site keeps them (settings.ts, `doors`, read the same way, `airlock` as it was before). */
+function keptDoors(store: Reader | null): Pick<TravelSettings, "doors" | "doorsNoted"> {
+  const kept = json(store?.getItem("bitportal:settings") ?? null) as { doors?: unknown; airlock?: unknown; doorsNoted?: unknown } | null;
+  const ask = kept?.doors === "ask" || (kept?.doors === undefined && kept?.airlock === "ask");
+  return { doors: ask ? "ask" : "through", ...(kept?.doorsNoted === true ? { doorsNoted: true as const } : {}) };
 }

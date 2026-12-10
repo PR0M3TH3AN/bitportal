@@ -22,8 +22,11 @@ const memory = (seed: Record<string, unknown> = {}): Storage => {
 vi.stubGlobal("location", new URL("https://portal.bitblocks.network/walk/"));
 vi.stubGlobal("localStorage", memory());
 vi.stubGlobal("sessionStorage", memory());
+// The visitor's door settings, where settings.ts keeps them ("Ask at each door", and whether the note was seen).
+const doorsAre = (v: object | null) => (v ? localStorage.setItem("bitportal:settings", JSON.stringify(v)) : localStorage.removeItem("bitportal:settings"));
 
 const core = await import("../src/shared/airlock-core.js");
+const { DOORS_NOTE } = await import("@nswp/core");
 const { BUTTONS, MORE_PAGE, cardFor, cardSwitches, crossInVr } = await import("../src/walk/vr-airlock.js");
 type Chosen = import("../src/walk/vr-airlock.js").Chosen;
 type Offer = import("../src/walk/vr-airlock.js").Offer;
@@ -129,10 +132,13 @@ const first = () => door({ beenBefore: false, onList: false });
 beforeEach(() => {
   moves.length = 0;
   visitor = { ...guest };
+  // Nothing kept: the first door that checks out shows the card once, with the kit's note.
+  doorsAre(null);
 });
 
-describe("a known world goes straight through, with only Stop", () => {
+describe("a door that checks out goes straight through, with only Stop", () => {
   it("shows Stop while it checks, asks nothing, and moves to the world's arrival address", async () => {
+    doorsAre({ doors: "through", doorsNoted: true });
     const a = door();
     const c = card();
     expect(await run(c, a, approved(a))).toEqual({ went: true });
@@ -191,7 +197,19 @@ describe("a door that needs the card", () => {
     expect(JSON.parse(store.getItem(core.PINS) ?? "{}")).toEqual({ [origin]: world.pubkey });
   });
 
+  it("shows the kit's note on the first one that checks out, once", async () => {
+    const c = card([{ button: BUTTONS.go }]);
+    expect(await run(c, first(), memory())).toEqual({ went: true });
+    expect(c.asked[0]!.lines![0]!.text).toBe(DOORS_NOTE);
+    expect(JSON.parse(localStorage.getItem("bitportal:settings")!)).toMatchObject({ doorsNoted: true });
+    const again = card();
+    expect(await run(again, first(), memory())).toEqual({ went: true });
+    expect(again.asked).toEqual([]);
+  });
+
   it("counts down to a world they ticked, goes at the end, and Cancel leaves the card as they left it", async () => {
+    // With Ask at each door on: otherwise a door that checks out goes straight through.
+    doorsAre({ doors: "ask", doorsNoted: true });
     const a = door({ onList: false });
     const timed = card([{ button: "timeout" }]);
     expect(await run(timed, a, approved(a))).toEqual({ went: true });
@@ -254,6 +272,8 @@ describe("Change, on the card", () => {
   });
 
   it("staying in the room, and the microphone only with it, go as they leave them", async () => {
+    // The card at both doors: Ask at each door on.
+    doorsAre({ doors: "ask", doorsNoted: true });
     visitor = { ...guest, micRecorded: true, micMayTravel: true };
     const joined = buildAirlockUrl("https://portal.bitblocks.network/go/", { naddr: undefined as unknown as string, url: world.url }, { immersive: true, joined: true, mic: true });
     const stays = card([{ button: BUTTONS.go }]);

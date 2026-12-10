@@ -1,28 +1,22 @@
+import { atTheDoor, type TravelSettings } from "@nswp/core";
+
 /**
- * How much of the Airlock a crossing needs.
+ * How much of the Airlock a crossing needs: the kit's one rule for every Airlock (`atTheDoor`, protocol/02-doors.md,
+ * "Doors straight through"), so a visitor meets the same thing at a door wherever they are.
  *
- * The Airlock is there so that nobody is taken somewhere new without being
- * shown where and asked. Going back to a place they have already been shown,
- * agreed to and visited is not that, and stopping them every time teaches
- * them to press Continue without reading. So a crossing to a place a visitor
- * knows goes straight through, and the Airlock is seen only when there is
- * something to see.
+ * A door that checks out goes straight through. The first one shows the card once, with the kit's note on what
+ * straight through means and where to turn it off ("note"). With "Ask at each door" on, or a door someone else chose
+ * (a link's `ask`), the whole card. A door checks out only if every one of these holds:
  *
- * "Knows" is narrow on purpose. Every one of these has to hold:
- *
- * - the site proved it is who it says, this time, as it did before;
- * - it is on this copy's list;
- * - the visitor has been through the Airlock to it before, with the same
- *   publisher;
- * - nothing has changed, nothing is warned about, nothing is waiting for an
- *   answer, and it suits the device they are on;
- * - they haven't said to always stop for this world, or to stop every time,
- *   or pressed Stop on the way;
+ * - the site proved it is who it says, this time, with the publisher it had before;
+ * - nothing is warned about, nothing is waiting for an answer, and it suits the device they are on;
+ * - they haven't said to always stop for this world, or pressed Stop on the way;
  * - nothing they asked for on the way has turned out not to be possible.
  *
- * If any one of them fails, the whole screen is shown and they are asked.
+ * If any one of them fails, the whole screen is shown and they are asked, whatever their setting. A world they ticked
+ * themselves, at a door that checks out, is a countdown where they would otherwise be asked.
  */
-export type Crossing = "ask" | "countdown" | "straight";
+export type Crossing = "ask" | "countdown" | "note" | "straight";
 
 export interface CrossingFacts {
   /** The site's own manifest names this publisher for this world, checked just now. */
@@ -43,8 +37,10 @@ export interface CrossingFacts {
   asking: number;
   /** Whether the world suits the device the visitor is on. */
   fit: "ok" | "plain" | "warn" | "bad";
-  /** Their setting: go straight through to places they know, or be asked every time. */
-  setting: "known" | "ask";
+  /** Their door settings: "Ask at each door", and whether they have seen the note (the kit's `doors`, `doorsNoted`). */
+  doors: Pick<TravelSettings, "doors" | "doorsNoted">;
+  /** Someone else chose this door (a link's `ask=1`, a door in someone else's hall): the whole card. */
+  ask?: boolean;
   /** They pressed Stop while the door was being checked. */
   held: boolean;
   /** They asked for something on the way that can't be done: to go by name, to a site that can't be given a name. */
@@ -52,9 +48,10 @@ export interface CrossingFacts {
 }
 
 export function crossingFor(f: CrossingFacts): Crossing {
-  const nothingToSee = f.verified && !f.publisherChanged && f.warnings === 0 && f.asking === 0 && f.fit !== "warn" && f.fit !== "bad";
-  if (!nothingToSee || f.askAlways || f.held || f.unmet) return "ask";
-  if (f.setting === "known" && f.onList && f.beenBefore) return "straight";
-  // Their own tick for one world, on or off this copy's list: a moment to change their mind, then through.
-  return f.approved ? "countdown" : "ask";
+  const clean = f.verified && !f.publisherChanged && f.warnings === 0 && f.asking === 0 && f.fit !== "warn" && f.fit !== "bad" && !f.askAlways && !f.held && !f.unmet;
+  const at = atTheDoor(f.doors, clean, { ask: f.ask === true });
+  if (at === "through") return "straight";
+  if (at === "note") return "note";
+  // Their own tick for one world, at a door that checks out: a moment to change their mind, then through.
+  return clean && f.approved && !f.ask ? "countdown" : "ask";
 }

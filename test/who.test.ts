@@ -93,7 +93,7 @@ describe("what they pressed on the sign-in page", () => {
 });
 
 describe("asking for a name that can't be given", () => {
-  const known: CrossingFacts = { verified: true, onList: true, beenBefore: true, approved: false, askAlways: false, publisherChanged: false, warnings: 0, asking: 0, fit: "ok", setting: "known", held: false };
+  const known: CrossingFacts = { verified: true, onList: true, beenBefore: true, approved: false, askAlways: false, publisherChanged: false, warnings: 0, asking: 0, fit: "ok", doors: { doors: "through", doorsNoted: true }, held: false };
   it("stops at the Airlock, even at a place they know", () => {
     expect(crossingFor(known)).toBe("straight");
     expect(crossingFor({ ...known, unmet: true })).toBe("ask");

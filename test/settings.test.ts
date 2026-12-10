@@ -11,7 +11,7 @@ describe("the old switch for worlds no list names (removed on the owner's word, 
 
   it("ignores a kept showUnlisted, and the next save leaves it out", () => {
     const local = storage({ "bitportal:settings": JSON.stringify({ showUnlisted: true, ranking: false }) });
-    vi.stubGlobal("window", { localStorage: local });
+    vi.stubGlobal("localStorage", local);
     const s = loadSettings("");
     expect("showUnlisted" in s).toBe(false);
     expect(s.ranking).toBe(false);

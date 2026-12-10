@@ -7,7 +7,7 @@
  */
 import { startSync } from "../shared/sync-run.js";
 import { prototypeNotice } from "../shared/notice.js";
-import { audienceOf, buildAirlockUrl, categoryWords, checkDestination, CURATION_SET_KIND, encodeNaddr, encodeNpub, shortNpub, WORLD_KIND, type Tally } from "@nswp/core";
+import { ASK_AT_EACH_DOOR, audienceOf, buildAirlockUrl, categoryWords, checkDestination, CURATION_SET_KIND, encodeNaddr, encodeNpub, shortNpub, WORLD_KIND, type Tally } from "@nswp/core";
 // Relays are asked and sent to with a backup behind them (NIP-66): the kit tries relays that monitors found working when none of these answers.
 import { queryBacked as queryRelays } from "nswp-sdk/ui";
 import { loadBlockedEverywhere, loadPendingBlocks, storeBlockedEverywhere, storePendingBlocks, withBlockedEverywhere, withoutBlockedEverywhere, type BlockedEverywhere } from "../shared/blocked.js";
@@ -793,7 +793,7 @@ function openSettings(): void {
   const rankBox = el("input", { type: "checkbox", id: "set-ranking" });
   rankBox.checked = settings.ranking;
   const airlockBox = el("input", { type: "checkbox", id: "set-airlock" });
-  airlockBox.checked = settings.airlock === "known";
+  airlockBox.checked = settings.doors === "ask";
   // What they prefer in every world (prefs.ts). Standing preferences: not whatever they last did somewhere.
   const prefs = loadPrefs(localStorage);
   const fullBox = el("input", { type: "checkbox", id: "set-full" }) as HTMLInputElement;
@@ -916,7 +916,7 @@ function openSettings(): void {
     el("h3", {}, "Lists"),
     el("p", { class: "small" }, "Which lists fill this lobby, and whether to show worlds nobody has listed, are under ", lists, "."),
     el("h3", {}, "Doors"),
-    el("label", { class: "check", for: "set-airlock" }, airlockBox, " Go straight through doors to places I've been before"),
+    el("label", { class: "check", for: "set-airlock" }, airlockBox, ` ${ASK_AT_EACH_DOOR}`),
     el(
       "p",
       { class: "small" },
@@ -989,7 +989,7 @@ function openSettings(): void {
       return;
     }
     const cleaned = cleanRelays(relays.value.split(/\s+/));
-    settings = { ...settings, ranking: rankBox.checked, relays: cleaned.length ? cleaned : settings.relays, airlock: airlockBox.checked ? "known" : "ask" };
+    settings = { ...settings, ranking: rankBox.checked, relays: cleaned.length ? cleaned : settings.relays, doors: airlockBox.checked ? "ask" : "through" };
     saveSettings(settings);
     storePrefs({ full: fullBox.checked, intense: intenseBox.checked ? true : prefs.intense === null ? null : false, look: Number(lookPick.value) || 1, fov: fovPick.value ? Number(fovPick.value) : null, pictures: picturesBox.checked, chat: chatBox.checked }, localStorage);
     void refresh();
