@@ -174,8 +174,13 @@ if (take("bitlogin", "@bitlogin/widget")) {
   // And against what BitLogin's own site serves, file by file: the release's integrity.json describes the build that was
   // made, and a build made on a damaged disk is described faithfully (2026-12-04: one flipped bit in an installed
   // package reached every release built there, and every check above passed). bitlogin.network serves the same files
-  // at /vendor/bitlogin/. Nothing is taken where one differs. BITLOGIN_LIVE names another site to compare with.
-  const live = (process.env.BITLOGIN_LIVE || "https://bitlogin.network/vendor/bitlogin/").replace(/\/?$/, "/");
+  // at /vendor/bitlogin/, and so does whichever sign-in address BitPortal names: it is read there, as what BitPortal's
+  // visitors are served. The address follows the instance's own `signer` (src/shared/instance.ts, read as the build
+  // reads it), so it moves with the switch to login.bitportal.network and never ahead of it (the orchestrator,
+  // 2026-12-10). Nothing is taken where one differs. BITLOGIN_LIVE names another site to compare with.
+  const signer = /^\s*signer:\s*"(https:\/\/[^"]+)"/m.exec(readFileSync(join(root, "src/shared/instance.ts"), "utf8"))?.[1];
+  if (!signer && !process.env.BITLOGIN_LIVE) throw new Error("src/shared/instance.ts names no signer to compare BitLogin's release with; set BITLOGIN_LIVE");
+  const live = (process.env.BITLOGIN_LIVE || `${new URL(signer).origin}/vendor/bitlogin/`).replace(/\/?$/, "/");
   const differ = [];
   for (const [name, f] of Object.entries(upstream.files)) {
     const res = await fetch(new URL(name, live), { redirect: "error", cache: "no-store" });

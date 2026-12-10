@@ -67,6 +67,13 @@ export interface YouOptions {
    */
   phoneSignIn?(): void;
   canPhone?(): boolean;
+  /**
+   * In a headset, "Already have a BitLogin account?", never hidden while nobody is signed in at a sign-in address that
+   * isn't bitlogin.network (login.bitportal.network starts empty): BitLogin's window where the browser shows windows in
+   * VR, else their phone, so they stay in the room. `bringOffered` says whether this address needs it.
+   */
+  bring?(): void;
+  bringOffered?(): boolean;
   /** Make an account from their phone, the same way, for a guest. Left out, or `canCreate` false, where the sign-in address can't. */
   phoneCreate?(): void;
   canCreate?(): boolean;
@@ -122,6 +129,8 @@ export function addYou(o: YouOptions): You {
       on: () => !!o.signedInAs(),
       act: () => (o.signedInAs() ? o.signOut() : o.signIn()),
     },
+    // In a headset, the line BitLogin's panel shows at a desk, kept: an account they have at bitlogin.network, brought here.
+    { id: "identity-bring", section: "you", icon: "you", tone: "primary", label: "Already have a BitLogin account?", short: "Have one", hidden: () => !(o.bring && o.bringOffered?.() && o.presenting?.() && !o.signedInAs()), act: () => o.bring?.() },
     // In a headset, where nothing can be typed: signing in from their phone, for nobody signed in or a guest.
     { id: "identity-phone", section: "you", icon: "you", tone: "primary", label: "Sign In using Phone", short: "Phone", hidden: () => !(o.phoneSignIn && o.canPhone?.() && o.presenting?.() && !o.signedInAs()), act: () => o.phoneSignIn?.() },
     // And making an account from it, once BitLogin has that: hidden until then.

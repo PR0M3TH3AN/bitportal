@@ -93,7 +93,7 @@ async function open(lists, lateMs = 20000) {
       if (url.pathname === "/.well-known/nswp.json") return route.fulfill({ status: 200, contentType: "application/json", headers: cors, body: JSON.stringify(manifests[url.origin]) });
       return route.fulfill({ status: 404, headers: cors, body: "" });
     }
-    if (url.origin === "https://bitlogin.network") return route.fulfill({ status: 200, contentType: "text/html", body: "<!doctype html><title>stand-in</title>" });
+    if (url.origin === "https://login.bitportal.network") return route.fulfill({ status: 200, contentType: "text/html", body: "<!doctype html><title>stand-in</title>" });
     if (url.origin !== PORTAL) {
       // The rooms' connection service, stood in (served.mjs): asked as a room is joined, since kit 0.138.0.
       if (url.origin === ICE_FROM) return iceStandIn(route);

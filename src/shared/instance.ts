@@ -66,7 +66,10 @@ export const INSTANCE: InstancePolicy = {
   allowListOnly: false,
   allowAdult: false,
   sharedMusic: true,
-  signer: "https://bitlogin.network/",
+  // BitLogin at an address under bitportal.network (BitLogin docs/one-site-login.md; the owner, 2026-12-09: "one login
+  // across all bitportal"): first-party to bitportal.network and every world under it, so no storage-access press.
+  // The same build as bitlogin.network, byte for byte; a visitor brings their sign-in over once, in BitLogin's panel.
+  signer: "https://login.bitportal.network/",
 };
 
 /** A policy with nothing switched on: every world, every list. What BitPortal did before it had one, and what tests of other things use. */

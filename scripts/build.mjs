@@ -184,7 +184,7 @@ if (shellMenu) {
 // signs what the visitor allowed in that address's own window (src/shared/session.ts). It is read from the
 // instance's own settings, so the two can't drift; a test pins that nothing else is ever named here.
 const instance = readFileSync(join(root, "src/shared/instance.ts"), "utf8");
-const named = /^\s*signer:\s*"(https:\/\/[^"]+)"/m.exec(instance)?.[1] ?? "https://bitlogin.network/";
+const named = /^\s*signer:\s*"(https:\/\/[^"]+)"/m.exec(instance)?.[1] ?? "https://login.bitportal.network/";
 const signInOrigin = new URL(named).origin;
 /**
  * A page's content rules. Every page of BitPortal may embed the one sign-in address and nothing else, and may be

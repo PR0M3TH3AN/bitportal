@@ -7,7 +7,7 @@
 //
 // SERVING THE ROOM
 //   Build BitPortal with its sign-in address at the case's SIGNIN. The address is compiled in (`signer` in
-//   src/shared/instance.ts, "https://bitlogin.network/"); there is no query or setting for it, on purpose. In a clone
+//   src/shared/instance.ts, "https://login.bitportal.network/"); there is no query or setting for it, on purpose. In a clone
 //   of your own (never a checkout someone else is working in), set that one line to "https://signin.localhost/" and
 //   `npm run build`; the content rules in dist/vercel.json follow from it. Never deploy that build.
 //   Route https://portal.bitblocks.network/** to dist/: a path ending "/" is its index.html. Content types as for any

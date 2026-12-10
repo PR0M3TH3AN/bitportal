@@ -33,7 +33,7 @@ const core = await import(`${NSWP}/packages/core/dist/index.js`);
 const PORTAL = "https://portal.bitblocks.network";
 // The worlds, from the kit's own builds of them (npm run build in its checkout).
 const WORLDS = Object.fromEntries(["arcade", "grove", "gallery", "tour", "observatory", "workshop", "library"].map((n) => [`https://${n}.bitblocks.network`, join(NSWP, "sites", n, "dist")]));
-const SIGN_IN = "https://bitlogin.network";
+const SIGN_IN = "https://login.bitportal.network";
 const DIST = join(dirname(fileURLToPath(import.meta.url)), "..", "dist");
 if (!existsSync(join(DIST, "walk", "index.html"))) throw new Error("Build first: npm run build");
 // Each build served with the headers its own host sends (trials/served.mjs).

@@ -80,7 +80,7 @@ async function visitor(name) {
     if (url.protocol === "data:" || url.protocol === "blob:") return route.continue();
     if (url.origin === WORLD && url.pathname === "/.well-known/nswp.json") return route.fulfill({ status: 200, contentType: "application/json", headers: { "access-control-allow-origin": "*" }, body: JSON.stringify(MANIFEST) });
     if (url.origin === WORLD) return route.fulfill({ status: 200, contentType: "text/html", headers: { "content-security-policy": `frame-ancestors 'self' ${PORTAL} https://www.bitportal.network https://portal.bitblocks.network` }, body: worldPage });
-    if (url.origin === "https://bitlogin.network") return route.fulfill({ status: 200, contentType: "text/html", body: "<!doctype html><title>stand-in</title><p>BitLogin stand-in</p>" });
+    if (url.origin === "https://login.bitportal.network") return route.fulfill({ status: 200, contentType: "text/html", body: "<!doctype html><title>stand-in</title><p>BitLogin stand-in</p>" });
     if (url.origin !== PORTAL) return route.abort();
     return portal(route, url.pathname);
   });
@@ -149,7 +149,7 @@ try {
     return out;
   }).catch((e) => String(e));
   seen["3. the panel"] = { hadRow: !!hadRow, panel, ...(sheet ? { sheet } : {}) };
-  check("3. the panel: the room's own \"Sign in, at …\" brings the sign-in address's panel up over it", !!panel && panel.from === "https://bitlogin.network", seen["3. the panel"]);
+  check("3. the panel: the room's own \"Sign in, at …\" brings the sign-in address's panel up over it", !!panel && panel.from === "https://login.bitportal.network", seen["3. the panel"]);
   await ada.page.keyboard.press("Escape");
 
   // 4. The frame: through the Airlock to one of our worlds at its new name.
