@@ -41,7 +41,7 @@ import { loadSettings } from "./settings.js";
 import { placeKind } from "./plate.js";
 import { carriedOn } from "./travel.js";
 import { keptSettings, settingsToCarry } from "./prefs.js";
-import { accessFor, accessQueries, denyRead, keepAccess, keptItemsRefused, listRelays, loadKeptAccess } from "./access-lists.js";
+import { accessFor, askAccess, denyRead, keepAccess, keptItemsRefused, listRelays, loadKeptAccess } from "./access-lists.js";
 import { loadSaved } from "./saved.js";
 import { blockedToCarry, loadBlockedEverywhere, roomBlocks } from "./blocked.js";
 import { crossingFor, type Crossing, type CrossingFacts } from "./crossing.js";
@@ -217,9 +217,10 @@ export async function operatorsSay(world: World | null, origin: string, starter:
   const relays = listRelays(loadSettings().relays);
   /** The lists from relays, `ms` at most: kept beside what was kept (the newest copy of each wins), and whether any relay answered. */
   const ask = async (ms: number) => {
-    const got = await Promise.all(accessQueries().map((f) => queryRelays(relays, f as Parameters<typeof queryRelays>[1], ms).catch(() => ({ events: [], relays: {} as Record<string, string> }))));
-    const answered = got.some((r) => Object.values(r.relays).some((said) => said === "eose"));
-    return { kept: keepAccess(got.flatMap((r) => r.events)), answered };
+    // How many relays answered the whole request is counted too (BitFeed's `relaysAnswered`): with two or more, a list
+    // no relay had is its operator's unpublished one, and read.
+    const got = await askAccess(queryRelays as never, relays, ms);
+    return { kept: keepAccess(got.events), answered: got.relaysAnswered > 0 };
   };
   // The door page is where a block must be freshest: the relays are asked every time, and waited for a moment even
   // where a kept copy reads (a block made since it was kept takes hold here). The kept copy alone only if no relay

@@ -1,4 +1,4 @@
-/* BitFeed 0.5.0 — headless, application-defined feed composition.
+/* BitFeed 0.11.0 — headless, application-defined feed composition.
  * Single-file browser build of @bitfeed/core. MIT license.
  * https://github.com/PR0M3TH3AN/bitfeed */
 var __create = Object.create;
@@ -73,7 +73,7 @@ var require_canonicalize = __commonJS({
 });
 
 // ../core/src/version.ts
-var ENGINE_VERSION = "0.4.0";
+var ENGINE_VERSION = "0.4.1";
 var RECIPE_SPEC = "bitfeed/1";
 
 // ../core/src/types.ts
@@ -87,6 +87,7 @@ var BITFEED_STAGES = [
   "filter",
   "policy",
   "score",
+  "dedupe",
   "mix",
   "constrain",
   "insert",
@@ -216,6 +217,7 @@ var KNOWN_RECIPE_FIELDS = /* @__PURE__ */ new Set([
   "filters",
   "policy",
   "scorers",
+  "dedupe",
   "mix",
   "constraints",
   "inserts",
@@ -348,6 +350,13 @@ function validateRecipe(input) {
       checkProviderEntry(entry, `${field}[${index}]`, issues);
     });
   }
+  if (Array.isArray(recipe.filters)) {
+    recipe.filters.forEach((entry, index) => {
+      if (isPlainObject(entry) && entry.alsoInserts !== void 0 && typeof entry.alsoInserts !== "boolean") {
+        issues.push(`filters[${index}].alsoInserts must be a boolean when present`);
+      }
+    });
+  }
   if (recipe.policy !== void 0) {
     checkProviderEntry(recipe.policy, "policy", issues);
   }
@@ -362,11 +371,17 @@ function validateRecipe(input) {
       });
     }
   }
+  if (recipe.dedupe !== void 0) {
+    if (!isPlainObject(recipe.dedupe) || typeof recipe.dedupe.field !== "string" || recipe.dedupe.field.length === 0) {
+      issues.push("dedupe must be an object with a non-empty string field when present");
+    }
+  }
   if (recipe.mix !== void 0) {
     if (!Array.isArray(recipe.mix)) {
       issues.push("mix must be an array when present");
     } else {
       const seen = /* @__PURE__ */ new Set();
+      const fills = [];
       recipe.mix.forEach((raw, index) => {
         const path = `mix[${index}]`;
         if (!isPlainObject(raw)) {
@@ -388,7 +403,17 @@ function validateRecipe(input) {
           }
         }
         checkRatio(entry.ratio, `${path}.ratio`, issues);
+        if (entry.fill !== void 0 && typeof entry.fill !== "boolean") {
+          issues.push(`${path}.fill must be a boolean when present`);
+        }
+        if (entry.fill === true) fills.push(index);
       });
+      if (fills.length > 1) {
+        issues.push(`mix has ${fills.length} fill lanes (mix[${fills.join("], mix[")}]); at most one is allowed`);
+      }
+      if (fills.length > 0 && fills.length === recipe.mix.length) {
+        issues.push("mix needs at least one lane without fill");
+      }
     }
   }
   if (recipe.inserts !== void 0) {
@@ -1340,6 +1365,84 @@ function seededShuffle(items, random) {
   return out;
 }
 
+// ../core/src/providers/fields.ts
+var NOT_FIELDS = /* @__PURE__ */ new Set(["__proto__", "constructor", "prototype"]);
+function readPath(source, path, from = 0) {
+  let current = source;
+  for (let i = from; i < path.length; i += 1) {
+    if (current === null || current === void 0 || typeof current !== "object") return void 0;
+    const segment = path[i];
+    if (NOT_FIELDS.has(segment)) return void 0;
+    current = Reflect.get(current, segment);
+  }
+  return current;
+}
+var SPLIT = /* @__PURE__ */ new Map();
+function split(field) {
+  let segments = SPLIT.get(field);
+  if (segments === void 0) {
+    segments = field.split(".");
+    if (SPLIT.size >= 1024) SPLIT.clear();
+    SPLIT.set(field, segments);
+  }
+  return segments;
+}
+function readField(candidate, field) {
+  if (field.length === 0) return void 0;
+  const segments = split(field);
+  const head = segments[0];
+  if (head === "id") return segments.length === 1 ? candidate.id : void 0;
+  if (head === "type") return segments.length === 1 ? candidate.type : void 0;
+  if (head === "metadata") return readPath(candidate.metadata, segments, 1);
+  if (head === "value") return readPath(candidate.value, segments, 1);
+  const fromMetadata = readPath(candidate.metadata, segments);
+  if (fromMetadata !== void 0) return fromMetadata;
+  return readPath(candidate.value, segments);
+}
+function readKey(candidate, field) {
+  const value = readField(candidate, field);
+  if (typeof value === "string") return value;
+  if (typeof value === "number" && Number.isFinite(value)) return String(value);
+  if (typeof value === "boolean") return String(value);
+  return null;
+}
+function readKeys(candidate, field) {
+  const value = readField(candidate, field);
+  if (value === void 0 || value === null) return [];
+  const raw = Array.isArray(value) ? value : [value];
+  const out = [];
+  for (const item of raw) {
+    if (typeof item === "string" && item.length > 0) out.push(item);
+    else if (typeof item === "number" && Number.isFinite(item)) out.push(String(item));
+  }
+  return out;
+}
+function readTimestamp(candidate, field) {
+  const value = readField(candidate, field);
+  if (typeof value === "number" && Number.isFinite(value)) {
+    return value > 1e11 ? Math.floor(value / 1e3) : value;
+  }
+  if (typeof value === "string") {
+    const parsed = Date.parse(value);
+    if (Number.isFinite(parsed)) return Math.floor(parsed / 1e3);
+  }
+  return null;
+}
+function numberParam(params, key, fallback) {
+  const value = params[key];
+  return typeof value === "number" && Number.isFinite(value) ? value : fallback;
+}
+function stringParam(params, key, fallback) {
+  const value = params[key];
+  return typeof value === "string" && value.length > 0 ? value : fallback;
+}
+function readSignal(candidate, signalId) {
+  const signals = candidate.metadata?.["signals"];
+  if (typeof signals !== "object" || signals === null) return null;
+  const value = signals[signalId];
+  return typeof value === "number" && Number.isFinite(value) ? value : null;
+}
+
 // ../core/src/pipeline/insert.ts
 function insertionSlots(entry, limit) {
   if (entry.at !== void 0) {
@@ -1380,18 +1483,20 @@ function weaveInserts(organic, inserts, limit) {
 }
 
 // ../core/src/pipeline/mix.ts
+var FILL_REASON_LABEL = "fills the page: the other lanes ran short";
 function normalizeRatios(entries) {
-  const total = entries.reduce((sum, entry) => sum + entry.ratio, 0);
+  const total = entries.reduce((sum, entry) => sum + (entry.fill === true ? 0 : entry.ratio), 0);
   const out = /* @__PURE__ */ new Map();
   if (total <= 0) return out;
-  for (const entry of entries) out.set(entry.lane, entry.ratio / total);
+  for (const entry of entries) out.set(entry.lane, entry.fill === true ? 0 : entry.ratio / total);
   return out;
 }
 function mixLanes(lanes, limit) {
   if (limit <= 0 || lanes.length === 0) return [];
-  const total = lanes.reduce((sum, lane) => sum + lane.ratio, 0);
-  if (total <= 0) return [];
-  const shares = lanes.map((lane) => lane.ratio / total);
+  const isFill = lanes.map((lane) => lane.fill === true);
+  const total = lanes.reduce((sum, lane, index) => sum + (isFill[index] === true ? 0 : lane.ratio), 0);
+  if (total <= 0 && !isFill.includes(true)) return [];
+  const shares = lanes.map((lane, index) => isFill[index] === true || total <= 0 ? 0 : lane.ratio / total);
   const pointers = new Array(lanes.length).fill(0);
   const taken = new Array(lanes.length).fill(0);
   const used = /* @__PURE__ */ new Set();
@@ -1409,19 +1514,26 @@ function mixLanes(lanes, limit) {
     let chosen = -1;
     let bestDeficit = Number.NEGATIVE_INFINITY;
     for (let index = 0; index < lanes.length; index += 1) {
-      if (peek(index) === void 0) continue;
+      if (isFill[index] === true || peek(index) === void 0) continue;
       const deficit = shares[index] * (position + 1) - taken[index];
       if (deficit > bestDeficit) {
         bestDeficit = deficit;
         chosen = index;
       }
     }
+    if (chosen === -1) chosen = isFill.findIndex((fill, index) => fill && peek(index) !== void 0);
     if (chosen === -1) break;
     const item = peek(chosen);
     used.add(item.candidate.id);
     pointers[chosen] = pointers[chosen] + 1;
     taken[chosen] = taken[chosen] + 1;
-    out.push({ ...item, lanes: [lanes[chosen]?.lane ?? item.lanes[0] ?? ""] });
+    const lane = lanes[chosen]?.lane ?? item.lanes[0] ?? "";
+    if (isFill[chosen] === true) {
+      const reason = { provider: "mix", label: FILL_REASON_LABEL, metadata: { fill: true, lane } };
+      out.push({ ...item, lanes: [lane], reasons: [...item.reasons, reason] });
+    } else {
+      out.push({ ...item, lanes: [lane] });
+    }
   }
   return out;
 }
@@ -1434,15 +1546,59 @@ function tiebreak(seed, id, cache) {
   cache.set(id, value);
   return value;
 }
-function rankDeterministically(candidates, seed) {
+function comparator(seed) {
   const cache = /* @__PURE__ */ new Map();
-  return candidates.slice().sort((a, b) => {
+  return (a, b) => {
     if (b.score !== a.score) return b.score - a.score;
     const ta = tiebreak(seed, a.candidate.id, cache);
     const tb = tiebreak(seed, b.candidate.id, cache);
     if (ta !== tb) return ta < tb ? -1 : 1;
     return a.candidate.id < b.candidate.id ? -1 : a.candidate.id > b.candidate.id ? 1 : 0;
-  });
+  };
+}
+function rankDeterministically(candidates, seed) {
+  return candidates.slice().sort(comparator(seed));
+}
+function rankTop(candidates, seed, count) {
+  if (count <= 0) return [];
+  const compare = comparator(seed);
+  if (count >= candidates.length) return candidates.slice().sort(compare);
+  const heap = [];
+  const worse = (i, j) => compare(heap[i], heap[j]) > 0;
+  const swap = (i, j) => {
+    const held = heap[i];
+    heap[i] = heap[j];
+    heap[j] = held;
+  };
+  const down = (from) => {
+    let i = from;
+    for (; ; ) {
+      const left = 2 * i + 1;
+      const right = left + 1;
+      let worst = i;
+      if (left < heap.length && worse(left, worst)) worst = left;
+      if (right < heap.length && worse(right, worst)) worst = right;
+      if (worst === i) return;
+      swap(i, worst);
+      i = worst;
+    }
+  };
+  for (const candidate of candidates) {
+    if (heap.length < count) {
+      heap.push(candidate);
+      let i = heap.length - 1;
+      while (i > 0) {
+        const parent = i - 1 >> 1;
+        if (!worse(i, parent)) break;
+        swap(i, parent);
+        i = parent;
+      }
+    } else if (compare(candidate, heap[0]) < 0) {
+      heap[0] = candidate;
+      down(0);
+    }
+  }
+  return heap.sort(compare);
 }
 
 // ../core/src/pipeline/setops.ts
@@ -1500,6 +1656,14 @@ var RUNTIME_KEYS = {
   /** Hash of the recipe being executed. */
   recipeHash: "bitfeed:recipeHash"
 };
+var COMPOSED = /* @__PURE__ */ new WeakSet();
+function markComposed(context) {
+  COMPOSED.add(context);
+  return context;
+}
+function isComposed(context) {
+  return COMPOSED.has(context);
+}
 function withRuntime(context, runtime) {
   return {
     ...context,
@@ -1533,6 +1697,10 @@ function viewerSeedPart(viewer) {
   if (viewer === void 0 || viewer === null) return "";
   if (typeof viewer === "string") return viewer;
   try {
+    if (typeof viewer === "object" && !Array.isArray(viewer) && "session" in viewer) {
+      const { session: _session, ...rest } = viewer;
+      return hashObject(rest);
+    }
     return hashObject(viewer);
   } catch {
     return "";
@@ -1616,7 +1784,13 @@ var BitFeed = class {
     const enforced = this.enforcedStages();
     const warnings = [];
     const stages = [];
-    const collectDiagnostics = request.diagnostics === true;
+    const collectDiagnostics = request.diagnostics === true || typeof request.diagnostics === "object" && request.diagnostics !== null;
+    const collectDropReasons = typeof request.diagnostics === "object" && request.diagnostics !== null && request.diagnostics.dropReasons === true;
+    const dropReasons = {};
+    const dropped = (id, stage, provider) => {
+      if (!collectDropReasons || id in dropReasons) return;
+      dropReasons[id] = { stage, ...provider !== void 0 ? { provider } : {} };
+    };
     const baseContext = request.viewer !== void 0 && request.context?.viewer === void 0 ? { ...request.context, viewer: request.viewer } : request.context ?? {};
     const now = resolveNow(baseContext, this.clock);
     if (recipe.expires !== void 0 && recipe.expires <= now) {
@@ -1634,12 +1808,12 @@ var BitFeed = class {
       surface: baseContext.surface ?? "",
       session: baseContext.session ?? ""
     });
-    const context = withRuntime({ ...baseContext, now }, {
+    const context = markComposed(withRuntime({ ...baseContext, now }, {
       seed,
       exploration: recipe.exploration ?? 0,
       recipeHash: parsed.hash,
       candidates: request.candidates ?? []
-    });
+    }));
     const limit = request.limit ?? recipe.limit ?? this.defaultLimit;
     const missing = new Set(resolution.missingOptionalRefs.map((ref) => `${ref.kind}:${ref.id}`));
     const track = async (stage, inCount, run, describe) => {
@@ -1661,6 +1835,7 @@ var BitFeed = class {
     const vet = async (candidate) => {
       if (enforced === void 0) return { keep: true };
       for (const { entry, filter } of enforced.filters) {
+        const by = `filter:${entry.provider}`;
         let keep;
         try {
           keep = await filter.evaluate(candidate, context, entry.params ?? {}) === true;
@@ -1668,29 +1843,36 @@ var BitFeed = class {
           warnings.push(
             `Enforced filter "${entry.provider}" failed for ${candidate.id}; it was left out: ${describeError(error)}`
           );
-          return { keep: false };
+          return { keep: false, by };
         }
-        if (!keep) return { keep: false };
+        if (!keep) return { keep: false, by };
       }
       let decision;
       if (enforced.policy !== void 0) {
         const { entry, policy } = enforced.policy;
+        const by = `policy:${entry.provider}`;
         try {
           decision = await policy.decide(candidate, context, entry.params ?? {});
         } catch (error) {
           warnings.push(
             `Enforced policy "${entry.provider}" failed for ${candidate.id}; it was left out: ${describeError(error)}`
           );
-          return { keep: false };
+          return { keep: false, by };
         }
-        if (decision?.effect === "deny") return { keep: false, decision };
+        if (decision?.effect === "deny") return { keep: false, decision, by };
       }
       vetted.add(candidate);
       return { keep: true, ...decision !== void 0 ? { decision } : {} };
     };
     let enforcedOut = 0;
+    const enforcedOutBy = {};
+    const leftOut = (vetting) => {
+      enforcedOut += 1;
+      if (vetting.by !== void 0) enforcedOutBy[vetting.by] = (enforcedOutBy[vetting.by] ?? 0) + 1;
+    };
     const pool = /* @__PURE__ */ new Map();
     const lanes = /* @__PURE__ */ new Map();
+    const inLane = /* @__PURE__ */ new Map();
     const laneStats = {};
     const sourceCursorKey = (index, entry) => `${index}:${entry.provider}`;
     const sourced = await track(
@@ -1752,6 +1934,8 @@ var BitFeed = class {
         warnings.push(`Normalizer "${entry.normalizer}" is not registered; source "${entry.provider}" passed through unnormalized.`);
       }
       const laneIds = lanes.get(lane) ?? [];
+      const laneSet = inLane.get(lane) ?? /* @__PURE__ */ new Set();
+      inLane.set(lane, laneSet);
       let sourcedCount = 0;
       for (const raw of candidates) {
         let candidate = raw;
@@ -1781,7 +1965,10 @@ var BitFeed = class {
           if (!existing.lanes.includes(lane)) existing.lanes.push(lane);
           if (!existing.sources.includes(entry.provider)) existing.sources.push(entry.provider);
         }
-        if (!laneIds.includes(candidate.id)) laneIds.push(candidate.id);
+        if (!laneSet.has(candidate.id)) {
+          laneSet.add(candidate.id);
+          laneIds.push(candidate.id);
+        }
       }
       lanes.set(lane, laneIds);
       const stat = laneStats[lane] ?? { sourced: 0, eligible: 0, returned: 0 };
@@ -1797,18 +1984,18 @@ var BitFeed = class {
           const verdicts = await Promise.all(
             [...pool.values()].map(async (working) => ({ working, vetting: await vet(working.candidate) }))
           );
-          const dropped = /* @__PURE__ */ new Set();
+          const dropped2 = /* @__PURE__ */ new Set();
           for (const { working, vetting } of verdicts) {
             if (!vetting.keep) {
-              dropped.add(working.candidate.id);
+              dropped2.add(working.candidate.id);
               pool.delete(working.candidate.id);
+              leftOut(vetting);
             } else if (vetting.decision !== void 0) {
               working.enforcedPolicy = vetting.decision;
             }
           }
-          if (dropped.size > 0) {
-            enforcedOut += dropped.size;
-            for (const [lane, ids] of lanes) lanes.set(lane, ids.filter((id) => !dropped.has(id)));
+          if (dropped2.size > 0) {
+            for (const [lane, ids] of lanes) lanes.set(lane, ids.filter((id) => !dropped2.has(id)));
           }
           return pool.size;
         },
@@ -1829,10 +2016,14 @@ var BitFeed = class {
       }
       const surviving = new Set([...workingLanes.values()].flat());
       for (const id of [...pool.keys()]) {
-        if (!surviving.has(id)) pool.delete(id);
+        if (!surviving.has(id)) {
+          pool.delete(id);
+          dropped(id, "setops");
+        }
       }
+      const members = [...workingLanes.entries()].map(([lane, ids]) => [lane, new Set(ids)]);
       for (const [id, working] of pool) {
-        working.lanes = [...workingLanes.entries()].filter(([, ids]) => ids.includes(id)).map(([lane]) => lane);
+        working.lanes = members.filter(([, ids]) => ids.has(id)).map(([lane]) => lane);
       }
     }
     if (cursorState?.seen !== void 0 && cursorState.seen.length > 0) {
@@ -1933,24 +2124,23 @@ var BitFeed = class {
         "filter",
         before,
         async () => {
-          const verdicts = await Promise.all(
-            [...pool.values()].map(async (working) => {
-              try {
-                const keep = await filter.evaluate(working.candidate, context, entry.params ?? {});
-                return { id: working.candidate.id, keep };
-              } catch (error) {
-                if (entry.optional === true) {
-                  warnings.push(
-                    `Optional filter "${entry.provider}" failed for ${working.candidate.id}: ${describeError(error)}`
-                  );
-                  return { id: working.candidate.id, keep: true };
-                }
-                throw new ProviderError(entry.provider, error);
-              }
-            })
+          const items2 = [...pool.values()];
+          const params = entry.params ?? {};
+          const keeps = await eachCandidate(
+            items2,
+            (working) => filter.evaluate(working.candidate, context, params),
+            entry,
+            (working, error) => {
+              warnings.push(`Optional filter "${entry.provider}" failed for ${working.candidate.id}: ${describeError(error)}`);
+              return true;
+            }
           );
-          for (const verdict of verdicts) {
-            if (!verdict.keep) pool.delete(verdict.id);
+          for (let i = 0; i < items2.length; i += 1) {
+            if (!keeps[i]) {
+              const id = items2[i].candidate.id;
+              pool.delete(id);
+              dropped(id, "filter", entry.provider);
+            }
           }
           return pool.size;
         },
@@ -1967,25 +2157,25 @@ var BitFeed = class {
           "policy",
           pool.size,
           async () => {
-            const decisions = await Promise.all(
-              [...pool.values()].map(async (working) => {
-                try {
-                  const decision = await policy.decide(working.candidate, context, entry.params ?? {});
-                  return { working, decision };
-                } catch (error) {
-                  if (entry.optional === true) {
-                    warnings.push(`Optional policy "${entry.provider}" failed: ${describeError(error)}`);
-                    return { working, decision: void 0 };
-                  }
-                  throw new ProviderError(entry.provider, error);
-                }
-              })
+            const items2 = [...pool.values()];
+            const params = entry.params ?? {};
+            const decisions = await eachCandidate(
+              items2,
+              (working) => policy.decide(working.candidate, context, params),
+              entry,
+              (_working, error) => {
+                warnings.push(`Optional policy "${entry.provider}" failed: ${describeError(error)}`);
+                return void 0;
+              }
             );
-            for (const { working, decision } of decisions) {
+            for (let i = 0; i < items2.length; i += 1) {
+              const working = items2[i];
+              const decision = decisions[i];
               if (decision === void 0) continue;
               working.policy = decision;
               if (decision.effect === "deny") {
                 pool.delete(working.candidate.id);
+                dropped(working.candidate.id, "policy", entry.provider);
               }
             }
             return pool.size;
@@ -1995,6 +2185,7 @@ var BitFeed = class {
       }
     }
     const eligibleCount = pool.size;
+    const eligibleIds = [...pool.keys()];
     const scorers = (recipe.scorers ?? []).filter((entry) => !missing.has(`scorer:${entry.provider}`)).flatMap((entry) => {
       const scorer = this.registry.getScorer(entry.provider);
       if (scorer === void 0) {
@@ -2008,58 +2199,86 @@ var BitFeed = class {
       "score",
       pool.size,
       async () => {
-        await Promise.all(
-          [...pool.values()].map(async (working) => {
-            const reasons = [];
-            let total = 0;
-            for (const { entry, scorer } of scorers) {
-              let result;
-              try {
-                result = await scorer.score(working.candidate, context, entry.params ?? {});
-              } catch (error) {
-                if (entry.optional !== true) throw new ProviderError(entry.provider, error);
-                warnings.push(`Optional scorer "${entry.provider}" failed: ${describeError(error)}`);
-                continue;
-              }
-              const weight = weightTotal > 0 ? entry.weight / weightTotal : 0;
-              const contribution = weight * result.score;
-              total += contribution;
-              const label = reasonLabel(entry.params, result);
-              reasons.push({
-                provider: entry.provider,
-                contribution,
-                ...label !== void 0 ? { label } : {},
-                ...result.metadata !== void 0 ? { metadata: result.metadata } : {}
-              });
+        const items2 = [...pool.values()];
+        const totals = new Float64Array(items2.length);
+        const reasonLists = items2.map(() => []);
+        for (const { entry, scorer } of scorers) {
+          const params = entry.params ?? {};
+          const results = await eachCandidate(
+            items2,
+            (working) => scorer.score(working.candidate, context, params),
+            entry,
+            (_working, error) => {
+              warnings.push(`Optional scorer "${entry.provider}" failed: ${describeError(error)}`);
+              return void 0;
             }
-            if (working.policy?.effect === "downrank") {
-              const modifier = clamp01(working.policy.modifier ?? 1);
-              const penalty = total * modifier - total;
-              total *= modifier;
-              reasons.push({
-                provider: recipe.policy?.provider ?? "policy",
-                contribution: penalty,
-                label: working.policy.label ?? "policy downrank"
-              });
-            }
-            if (working.enforcedPolicy?.effect === "downrank") {
-              const modifier = clamp01(working.enforcedPolicy.modifier ?? 1);
-              const penalty = total * modifier - total;
-              total *= modifier;
-              reasons.push({
-                provider: enforced?.policy?.entry.provider ?? "policy",
-                contribution: penalty,
-                label: working.enforcedPolicy.label ?? "policy downrank"
-              });
-            }
-            working.score = total;
-            working.reasons = reasons;
-          })
-        );
+          );
+          const weight = weightTotal > 0 ? entry.weight / weightTotal : 0;
+          for (let i = 0; i < items2.length; i += 1) {
+            const result = results[i];
+            if (result === void 0) continue;
+            const contribution = weight * result.score;
+            totals[i] = totals[i] + contribution;
+            const reason = { provider: entry.provider, contribution };
+            const label = reasonLabel(entry.params, result);
+            if (label !== void 0) reason.label = label;
+            if (result.metadata !== void 0) reason.metadata = result.metadata;
+            reasonLists[i].push(reason);
+          }
+        }
+        for (let i = 0; i < items2.length; i += 1) {
+          const working = items2[i];
+          const reasons = reasonLists[i];
+          let total = totals[i];
+          if (working.policy?.effect === "downrank") {
+            const modifier = clamp01(working.policy.modifier ?? 1);
+            const penalty = total * modifier - total;
+            total *= modifier;
+            reasons.push({
+              provider: recipe.policy?.provider ?? "policy",
+              contribution: penalty,
+              label: working.policy.label ?? "policy downrank"
+            });
+          }
+          if (working.enforcedPolicy?.effect === "downrank") {
+            const modifier = clamp01(working.enforcedPolicy.modifier ?? 1);
+            const penalty = total * modifier - total;
+            total *= modifier;
+            reasons.push({
+              provider: enforced?.policy?.entry.provider ?? "policy",
+              contribution: penalty,
+              label: working.enforcedPolicy.label ?? "policy downrank"
+            });
+          }
+          working.score = total;
+          working.reasons = reasons;
+        }
         return pool.size;
       },
       (out) => ({ out, notes: `${scorers.length} scorer(s)` })
     );
+    if (recipe.dedupe !== void 0) {
+      const field = recipe.dedupe.field;
+      await track(
+        "dedupe",
+        pool.size,
+        async () => {
+          const seen = /* @__PURE__ */ new Set();
+          for (const working of rankDeterministically([...pool.values()], seed)) {
+            const key = readKey(working.candidate, field);
+            if (key === null) continue;
+            if (seen.has(key)) {
+              pool.delete(working.candidate.id);
+              dropped(working.candidate.id, "dedupe");
+            } else {
+              seen.add(key);
+            }
+          }
+          return pool.size;
+        },
+        (out) => ({ out, notes: `by ${field}` })
+      );
+    }
     const overfetchLimit = limit * this.overfetch;
     const all = [...pool.values()];
     let composed;
@@ -2070,7 +2289,12 @@ var BitFeed = class {
         const stat = laneStats[entry.lane] ?? { sourced: 0, eligible: 0, returned: 0 };
         stat.eligible = members.length;
         laneStats[entry.lane] = stat;
-        return { lane: entry.lane, ratio: entry.ratio, items: rankDeterministically(members, seed) };
+        return {
+          lane: entry.lane,
+          ratio: entry.ratio,
+          items: rankTop(members, seed, overfetchLimit),
+          ...entry.fill === true ? { fill: true } : {}
+        };
       });
       composed = await track(
         "mix",
@@ -2082,7 +2306,7 @@ var BitFeed = class {
         warnings.push("Mix produced no items even though eligible candidates exist \u2014 check that mix lanes match the lanes your sources and setOps produce.");
       }
     } else {
-      composed = rankDeterministically(all, seed).slice(0, overfetchLimit);
+      composed = rankTop(all, seed, overfetchLimit);
       for (const lane of workingLanes.keys()) {
         const stat = laneStats[lane] ?? { sourced: 0, eligible: 0, returned: 0 };
         stat.eligible = (workingLanes.get(lane) ?? []).length;
@@ -2096,6 +2320,7 @@ var BitFeed = class {
         warnings.push(`Constraint "${entry.provider}" is not registered; skipped.`);
         continue;
       }
+      const beforeConstraint = composed;
       composed = await track(
         "constrain",
         composed.length,
@@ -2112,8 +2337,41 @@ var BitFeed = class {
         },
         (result) => ({ out: result.length, provider: entry.provider })
       );
+      if (collectDropReasons) {
+        const kept = new Set(composed.map((working) => working.candidate.id));
+        for (const working of beforeConstraint) {
+          if (!kept.has(working.candidate.id)) dropped(working.candidate.id, "constrain", entry.provider);
+        }
+      }
     }
     const organic = composed.slice(0, limit).map((working) => toItem(working));
+    if (collectDropReasons) {
+      const inOrganic = new Set(organic.map((item) => item.candidate.id));
+      for (const id of eligibleIds) if (!inOrganic.has(id)) dropped(id, "mix");
+    }
+    const insertFilters = (recipe.filters ?? []).flatMap((entry) => {
+      if (entry.alsoInserts !== true || missing.has(`filter:${entry.provider}`)) return [];
+      const filter = this.registry.getFilter(entry.provider);
+      return filter === void 0 ? [] : [{ entry, filter }];
+    });
+    const refuseInsert = async (candidate) => {
+      for (const { entry, filter } of insertFilters) {
+        const field = entry.params?.field;
+        if (typeof field === "string" && field.length > 0 && readField(candidate, field) == null) continue;
+        let keep;
+        try {
+          keep = await filter.evaluate(candidate, context, entry.params ?? {}) === true;
+        } catch (error) {
+          if (entry.optional === true) {
+            warnings.push(`Optional filter "${entry.provider}" failed for inserted ${candidate.id}: ${describeError(error)}`);
+            continue;
+          }
+          throw new ProviderError(entry.provider, error);
+        }
+        if (!keep) return entry.provider;
+      }
+      return null;
+    };
     const placements = [];
     for (const entry of recipe.inserts ?? []) {
       if (missing.has(`insert:${entry.provider}`)) continue;
@@ -2124,30 +2382,43 @@ var BitFeed = class {
       }
       const slots = insertionSlots(entry, limit);
       if (slots.length === 0) continue;
+      let filled;
       try {
-        const filled = await provider.insert(
+        filled = await provider.insert(
           { organicCount: organic.length, slots, params: entry.params ?? {} },
           context
         );
-        for (const [slot, candidate] of filled) {
-          if (!slots.includes(slot)) continue;
-          if (!(await vet(candidate)).keep) {
-            enforcedOut += 1;
-            continue;
-          }
-          placements.push({
-            slot,
-            provider: entry.provider,
-            candidate,
-            sponsored: entry.params?.sponsored !== false
-          });
-        }
       } catch (error) {
         if (entry.optional !== true) throw new ProviderError(entry.provider, error);
         warnings.push(`Optional insert "${entry.provider}" failed: ${describeError(error)}`);
+        continue;
+      }
+      for (const [slot, candidate] of filled) {
+        if (!slots.includes(slot)) continue;
+        const vetting = await vet(candidate);
+        if (!vetting.keep) {
+          leftOut(vetting);
+          continue;
+        }
+        const refusedBy = await refuseInsert(candidate);
+        if (refusedBy !== null) {
+          dropped(candidate.id, "filter", refusedBy);
+          continue;
+        }
+        placements.push({
+          slot,
+          provider: entry.provider,
+          candidate,
+          sponsored: entry.params?.sponsored !== false
+        });
       }
     }
     let items = weaveInserts(organic, placements, limit);
+    const organicIds = (list) => new Set(list.filter((item) => item.placement === void 0 || item.placement.type === "organic").map((item) => item.candidate.id));
+    if (collectDropReasons && placements.length > 0) {
+      const woven = organicIds(items);
+      for (const item of organic) if (!woven.has(item.candidate.id)) dropped(item.candidate.id, "insert");
+    }
     for (const entry of recipe.postProcessors ?? []) {
       if (missing.has(`postProcessor:${entry.provider}`)) continue;
       const processor = this.registry.getPostProcessor(entry.provider);
@@ -2155,6 +2426,7 @@ var BitFeed = class {
         warnings.push(`Post-processor "${entry.provider}" is not registered; skipped.`);
         continue;
       }
+      const beforeProcessor = items;
       items = await track(
         "postprocess",
         items.length,
@@ -2171,12 +2443,21 @@ var BitFeed = class {
         },
         (result) => ({ out: result.length, provider: entry.provider })
       );
+      if (collectDropReasons) {
+        const after = new Set(items.map((item) => item.candidate.id));
+        for (const id of organicIds(beforeProcessor)) if (!after.has(id)) dropped(id, "postprocess", entry.provider);
+      }
     }
     if (enforced !== void 0) {
       const checked = [];
       for (const item of items) {
-        if (vetted.has(item.candidate) || (await vet(item.candidate)).keep) checked.push(item);
-        else enforcedOut += 1;
+        if (vetted.has(item.candidate)) {
+          checked.push(item);
+          continue;
+        }
+        const vetting = await vet(item.candidate);
+        if (vetting.keep) checked.push(item);
+        else leftOut(vetting);
       }
       items = checked;
     }
@@ -2197,7 +2478,13 @@ var BitFeed = class {
       ...baseContext.session !== void 0 ? { session: baseContext.session } : {}
     };
     const nextCursor = advanceCursor(previousCursor, deliveredOrganic, sourceCursors);
-    const diagnostics = collectDiagnostics ? { stages, missingOptional: resolution.missingOptional, warnings, lanes: laneStats } : warnings.length > 0 ? { stages: [], missingOptional: resolution.missingOptional, warnings, lanes: laneStats } : void 0;
+    const diagnostics = collectDiagnostics ? {
+      stages,
+      missingOptional: resolution.missingOptional,
+      warnings,
+      lanes: laneStats,
+      ...collectDropReasons ? { dropReasons } : {}
+    } : warnings.length > 0 ? { stages: [], missingOptional: resolution.missingOptional, warnings, lanes: laneStats } : void 0;
     if (warnings.length > 0) {
       this.logger?.warn?.(`BitFeed composed "${recipe.name}" with ${warnings.length} warning(s)`, warnings);
     }
@@ -2226,7 +2513,11 @@ var BitFeed = class {
         eligibleCount,
         returned: items.length,
         providers: resolution.satisfied,
-        ...enforced !== void 0 ? { enforced: enforced.names, enforcedOut } : {}
+        ...enforced !== void 0 ? {
+          enforced: enforced.names,
+          enforcedOut,
+          enforcedOutBy: Object.fromEntries(enforced.names.map((name) => [name, enforcedOutBy[name] ?? 0]))
+        } : {}
       },
       ...diagnostics !== void 0 ? { diagnostics } : {}
     };
@@ -2256,6 +2547,28 @@ function explainItem(item) {
     placement: item.placement?.type ?? "organic"
   };
 }
+async function eachCandidate(items, call, entry, onOptionalFailure) {
+  const optional = entry.optional === true;
+  const pending = new Array(items.length);
+  for (let i = 0; i < items.length; i += 1) {
+    const working = items[i];
+    let answer;
+    try {
+      answer = call(working);
+    } catch (error) {
+      answer = Promise.reject(error);
+    }
+    pending[i] = optional && isThenable(answer) ? answer.then(void 0, (error) => onOptionalFailure(working, error)) : answer;
+  }
+  try {
+    return await Promise.all(pending);
+  } catch (error) {
+    throw new ProviderError(entry.provider, error);
+  }
+}
+function isThenable(value) {
+  return typeof value?.then === "function";
+}
 function reasonLabel(params, result) {
   const template = params?.reason;
   if (typeof template !== "string") return result.reason;
@@ -2282,21 +2595,29 @@ function prettifyProvider(id) {
   return spaced.charAt(0).toUpperCase() + spaced.slice(1).toLowerCase();
 }
 function explanationRows(item) {
-  const byProvider = /* @__PURE__ */ new Map();
+  const folded = [];
   for (const reason of item.reasons ?? []) {
     const contribution = typeof reason.contribution === "number" && Number.isFinite(reason.contribution) ? reason.contribution : 0;
-    const existing = byProvider.get(reason.provider);
-    if (existing) {
-      existing.contribution += contribution;
-      if (!existing.label && reason.label !== void 0) existing.label = reason.label;
+    const label = reason.label;
+    const row = label === void 0 ? (
+      // No label says nothing of its own: it folds into its provider's row.
+      folded.find((r) => r.provider === reason.provider)
+    ) : (
+      // A label folds into the row that says the same thing, or names the
+      // provider's unlabelled row; another label is another row.
+      folded.find((r) => r.provider === reason.provider && r.label === label) ?? folded.find((r) => r.provider === reason.provider && r.label === void 0)
+    );
+    if (row) {
+      row.contribution += contribution;
+      if (row.label === void 0 && label !== void 0) row.label = label;
     } else {
-      byProvider.set(reason.provider, { contribution, ...reason.label !== void 0 ? { label: reason.label } : {} });
+      folded.push({ provider: reason.provider, contribution, ...label !== void 0 ? { label } : {} });
     }
   }
-  const magnitude = [...byProvider.values()].reduce((sum, r) => sum + Math.abs(r.contribution), 0);
-  return [...byProvider.entries()].map(([provider, r]) => ({
-    provider,
-    label: r.label ?? prettifyProvider(provider),
+  const magnitude = folded.reduce((sum, r) => sum + Math.abs(r.contribution), 0);
+  return folded.map((r) => ({
+    provider: r.provider,
+    label: r.label ?? prettifyProvider(r.provider),
     contribution: r.contribution,
     share: magnitude > 0 ? Math.abs(r.contribution) / magnitude : 0
   })).sort((a, b) => Math.abs(b.contribution) - Math.abs(a.contribution));
@@ -2325,6 +2646,281 @@ function formatExplanation(item, options = {}) {
   return `${parts.join(" \xB7 ")} \u2192 ${total}${suffix}`;
 }
 
+// ../core/src/worker/index.ts
+var TAG = "bitfeed-worker/1";
+function isTagged(data) {
+  return typeof data === "object" && data !== null && data.tag === TAG;
+}
+function toWire(error) {
+  if (error instanceof RecipeValidationError) return { name: error.name, message: error.message, code: error.code, issues: error.issues };
+  if (error instanceof MissingCapabilityError) return { name: error.name, message: error.message, code: error.code, missing: error.missing };
+  if (error instanceof ProviderError) {
+    const cause = error.cause instanceof Error ? error.cause.message : String(error.cause);
+    return { name: error.name, message: error.message, code: error.code, provider: error.provider, cause };
+  }
+  if (error instanceof BitFeedError) return { name: error.name, message: error.message, code: error.code };
+  if (error instanceof Error) return { name: error.name, message: error.message };
+  return { name: "Error", message: String(error) };
+}
+function fromWire(wire) {
+  if (wire.name === "RecipeValidationError" && wire.issues !== void 0) return new RecipeValidationError(wire.issues);
+  if (wire.name === "MissingCapabilityError" && wire.missing !== void 0) return new MissingCapabilityError(wire.missing);
+  if (wire.name === "ProviderError" && wire.provider !== void 0) return new ProviderError(wire.provider, new Error(wire.cause ?? ""));
+  if (wire.code !== void 0) {
+    const error2 = new BitFeedError(wire.code, wire.message);
+    error2.name = wire.name;
+    return error2;
+  }
+  const error = new Error(wire.message);
+  error.name = wire.name;
+  return error;
+}
+function listen(port, onMessage, onError) {
+  if (typeof port.addEventListener === "function") {
+    const message = (event) => onMessage(event.data);
+    const error = (event) => onError?.(event);
+    port.addEventListener("message", message);
+    if (onError !== void 0) {
+      port.addEventListener("error", error);
+      port.addEventListener("messageerror", error);
+    }
+    port.start?.();
+    return () => {
+      port.removeEventListener?.("message", message);
+      port.removeEventListener?.("error", error);
+      port.removeEventListener?.("messageerror", error);
+    };
+  }
+  if (typeof port.on === "function") {
+    const error = (reason) => onError?.(reason);
+    port.on("message", onMessage);
+    if (onError !== void 0) {
+      port.on("error", error);
+      port.on("messageerror", error);
+    }
+    return () => {
+      port.off?.("message", onMessage);
+      port.off?.("error", error);
+      port.off?.("messageerror", error);
+    };
+  }
+  port.onmessage = (event) => onMessage(event.data);
+  if (onError !== void 0) port.onerror = (event) => onError(event);
+  return () => {
+    port.onmessage = null;
+    if (onError !== void 0) port.onerror = null;
+  };
+}
+function applyChange(list, change) {
+  const gone = new Set(change.remove ?? []);
+  for (const candidate of change.add ?? []) gone.add(candidate.id);
+  return [...list.filter((candidate) => !gone.has(candidate.id)), ...change.add ?? []];
+}
+function firstById(list) {
+  const byId = /* @__PURE__ */ new Map();
+  for (const candidate of list) if (!byId.has(candidate.id)) byId.set(candidate.id, candidate);
+  return byId;
+}
+function requestInvalid(message) {
+  return new BitFeedError("worker-request-invalid", message);
+}
+function workerFailed(message) {
+  return new BitFeedError("worker-failed", message);
+}
+function checkRequest(request) {
+  if (request.candidates !== void 0) {
+    throw requestInvalid("A worker feed composes over the candidates it was sent: pass them to setCandidates or updateCandidates, not to compose.");
+  }
+}
+function checkCopyable(what, value) {
+  const clone = globalThis.structuredClone;
+  if (clone === void 0) return;
+  try {
+    clone(value);
+  } catch (error) {
+    throw requestInvalid(`The ${what} cannot be sent to a worker (${error instanceof Error ? error.message : String(error)}). Functions and class instances with private state do not copy; register providers in the worker's setup instead.`);
+  }
+}
+function serveWorkerFeed(port, setup) {
+  let list = [];
+  let byId = /* @__PURE__ */ new Map();
+  let feed;
+  const reply = (message) => {
+    try {
+      port.postMessage(message);
+    } catch (error) {
+      port.postMessage({
+        tag: TAG,
+        id: message.id,
+        ok: false,
+        error: toWire(workerFailed(`The worker's answer could not be sent back (${error instanceof Error ? error.message : String(error)}). A provider put something that does not copy into the result.`))
+      });
+    }
+  };
+  const handle = async (envelope) => {
+    if (envelope.op === "set") {
+      list = envelope.candidates;
+      byId = firstById(list);
+      reply({ tag: TAG, id: envelope.id, ok: true });
+      return;
+    }
+    if (envelope.op === "update") {
+      list = applyChange(list, envelope.change);
+      byId = firstById(list);
+      reply({ tag: TAG, id: envelope.id, ok: true });
+      return;
+    }
+    const candidates = list;
+    const kept = byId;
+    try {
+      feed ??= Promise.resolve().then(setup);
+      const result = await (await feed).compose({ ...envelope.request, candidates });
+      const items = result.items.map((item) => {
+        const own = kept.get(item.candidate.id);
+        if (own === void 0 || own.value !== item.candidate.value) return item;
+        const { value: _value, ...rest } = item.candidate;
+        return { ...item, candidate: rest, kept: true };
+      });
+      reply({ tag: TAG, id: envelope.id, ok: true, result: { ...result, items } });
+    } catch (error) {
+      reply({ tag: TAG, id: envelope.id, ok: false, error: toWire(error) });
+    }
+  };
+  const stop = listen(port, (data) => {
+    if (isTagged(data)) void handle(data);
+  });
+  return () => {
+    stop();
+    list = [];
+    byId = /* @__PURE__ */ new Map();
+  };
+}
+var timers = globalThis;
+function createWorkerFeed(port, options = {}) {
+  let list = [];
+  let byId = /* @__PURE__ */ new Map();
+  let next = 1;
+  const pending = /* @__PURE__ */ new Map();
+  let closed = false;
+  let local;
+  let failure;
+  let channel;
+  let stop;
+  const unavailable = () => workerFailed(failure ?? "The worker is not available.");
+  const composeHere = async (request, candidates) => {
+    const fallback = options.fallback;
+    if (fallback === void 0) throw unavailable();
+    local ??= Promise.resolve().then(fallback);
+    return (await local).compose({ ...request, candidates });
+  };
+  const changeHere = async () => {
+    if (options.fallback === void 0) throw unavailable();
+    return void 0;
+  };
+  const giveUp = (reason) => {
+    if (failure !== void 0 || closed) return;
+    failure = reason;
+    stop?.();
+    try {
+      channel?.terminate?.();
+    } catch {
+    }
+    channel = void 0;
+    for (const [id, waiting] of pending) {
+      pending.delete(id);
+      if (waiting.timer !== void 0) timers.clearTimeout(waiting.timer);
+      waiting.here().then((result) => waiting.resolve({ from: "here", result }), waiting.reject);
+    }
+  };
+  const restore = (result, kept) => ({
+    ...result,
+    items: result.items.map(
+      ({ kept: wasKept, ...item }) => wasKept === true ? { ...item, candidate: { ...item.candidate, value: kept.get(item.candidate.id)?.value } } : item
+    )
+  });
+  try {
+    channel = typeof port === "function" ? port() : port ?? void 0;
+    if (channel === void 0) failure = "No worker was given.";
+  } catch (error) {
+    failure = `The worker could not be made (${error instanceof Error ? error.message : String(error)}).`;
+  }
+  if (channel !== void 0) {
+    stop = listen(
+      channel,
+      (data) => {
+        if (!isTagged(data)) return;
+        const reply = data;
+        const waiting = pending.get(reply.id);
+        if (waiting === void 0) return;
+        pending.delete(reply.id);
+        if (waiting.timer !== void 0) timers.clearTimeout(waiting.timer);
+        if (!reply.ok) waiting.reject(fromWire(reply.error));
+        else waiting.resolve({ from: "worker", result: reply.result });
+      },
+      (event) => {
+        const message = event?.message;
+        giveUp(`The worker failed${typeof message === "string" && message !== "" ? ` (${message})` : ""}.`);
+      }
+    );
+  }
+  const send = (call, here) => {
+    if (closed) return Promise.reject(workerFailed("This worker feed is closed."));
+    if (failure !== void 0 || channel === void 0) return here().then((result) => ({ from: "here", result }));
+    const target = channel;
+    const id = next++;
+    return new Promise((resolve, reject) => {
+      try {
+        target.postMessage({ ...call, tag: TAG, id });
+      } catch (error) {
+        reject(requestInvalid(`This cannot be sent to a worker (${error instanceof Error ? error.message : String(error)}).`));
+        return;
+      }
+      const waiting = { here, resolve, reject };
+      pending.set(id, waiting);
+      if (options.timeout !== void 0) {
+        const limit = options.timeout;
+        waiting.timer = timers.setTimeout(() => giveUp(`The worker did not answer within ${limit} ms.`), limit);
+      }
+    });
+  };
+  return {
+    async setCandidates(candidates) {
+      list = [...candidates];
+      byId = firstById(list);
+      await send({ op: "set", candidates: list }, changeHere);
+    },
+    async updateCandidates(change) {
+      list = applyChange(list, change);
+      byId = firstById(list);
+      await send({ op: "update", change }, changeHere);
+    },
+    async compose(request) {
+      checkRequest(request);
+      checkCopyable("compose request", request);
+      const kept = byId;
+      const candidates = list;
+      const answer = await send({ op: "compose", request }, () => composeHere(request, candidates));
+      if (answer.from === "here") return answer.result;
+      return restore(answer.result, kept);
+    },
+    close() {
+      if (closed) return;
+      closed = true;
+      stop?.();
+      for (const [id, waiting] of pending) {
+        pending.delete(id);
+        if (waiting.timer !== void 0) timers.clearTimeout(waiting.timer);
+        waiting.reject(workerFailed("This worker feed was closed."));
+      }
+      try {
+        channel?.terminate?.() ?? channel?.close?.();
+      } catch {
+      }
+      channel = void 0;
+    }
+  };
+}
+
 // ../core/src/providers/index.ts
 var providers_exports = {};
 __export(providers_exports, {
@@ -2351,71 +2947,6 @@ __export(providers_exports, {
   stringParam: () => stringParam
 });
 
-// ../core/src/providers/fields.ts
-var NOT_FIELDS = /* @__PURE__ */ new Set(["__proto__", "constructor", "prototype"]);
-function readPath(source, path) {
-  return path.reduce((current, segment) => {
-    if (current === null || current === void 0 || typeof current !== "object") return void 0;
-    if (NOT_FIELDS.has(segment)) return void 0;
-    return Reflect.get(current, segment);
-  }, source);
-}
-function readField(candidate, field) {
-  if (field.length === 0) return void 0;
-  const segments = field.split(".");
-  const [head, ...rest] = segments;
-  if (head === "id") return rest.length === 0 ? candidate.id : void 0;
-  if (head === "type") return rest.length === 0 ? candidate.type : void 0;
-  if (head === "metadata") return readPath(candidate.metadata, rest);
-  if (head === "value") return readPath(candidate.value, rest);
-  const fromMetadata = readPath(candidate.metadata, segments);
-  if (fromMetadata !== void 0) return fromMetadata;
-  return readPath(candidate.value, segments);
-}
-function readKey(candidate, field) {
-  const value = readField(candidate, field);
-  if (typeof value === "string") return value;
-  if (typeof value === "number" && Number.isFinite(value)) return String(value);
-  if (typeof value === "boolean") return String(value);
-  return null;
-}
-function readKeys(candidate, field) {
-  const value = readField(candidate, field);
-  if (value === void 0 || value === null) return [];
-  const raw = Array.isArray(value) ? value : [value];
-  const out = [];
-  for (const item of raw) {
-    if (typeof item === "string" && item.length > 0) out.push(item);
-    else if (typeof item === "number" && Number.isFinite(item)) out.push(String(item));
-  }
-  return out;
-}
-function readTimestamp(candidate, field) {
-  const value = readField(candidate, field);
-  if (typeof value === "number" && Number.isFinite(value)) {
-    return value > 1e11 ? Math.floor(value / 1e3) : value;
-  }
-  if (typeof value === "string") {
-    const parsed = Date.parse(value);
-    if (Number.isFinite(parsed)) return Math.floor(parsed / 1e3);
-  }
-  return null;
-}
-function numberParam(params, key, fallback) {
-  const value = params[key];
-  return typeof value === "number" && Number.isFinite(value) ? value : fallback;
-}
-function stringParam(params, key, fallback) {
-  const value = params[key];
-  return typeof value === "string" && value.length > 0 ? value : fallback;
-}
-function readSignal(candidate, signalId) {
-  const signals = candidate.metadata?.["signals"];
-  if (typeof signals !== "object" || signals === null) return null;
-  const value = signals[signalId];
-  return typeof value === "number" && Number.isFinite(value) ? value : null;
-}
-
 // ../core/src/providers/standard.ts
 var PREFERENCE_CONTEXT_KEY = "bitfeed:preferences";
 function readPreferenceProfile(context) {
@@ -2427,6 +2958,18 @@ function readPreferenceProfile(context) {
     ...Array.isArray(profile.exclusions) ? { exclusions: profile.exclusions } : {},
     ...typeof profile.snoozed === "object" && profile.snoozed !== null ? { snoozed: profile.snoozed } : {}
   };
+}
+var VIEWS = /* @__PURE__ */ new WeakMap();
+function profileView(context) {
+  const composed = isComposed(context);
+  if (composed) {
+    const kept = VIEWS.get(context);
+    if (kept !== void 0) return kept;
+  }
+  const profile = readPreferenceProfile(context);
+  const view = { profile, excluded: new Set(profile.exclusions ?? []) };
+  if (composed) VIEWS.set(context, view);
+  return view;
 }
 var inputSource = {
   id: "bitfeed.input",
@@ -2466,7 +3009,7 @@ var preferenceScorer = {
   async score(candidate, context, params) {
     const field = stringParam(params, "field", "topics");
     const unit = params.scale === "unit";
-    const profile = readPreferenceProfile(context);
+    const { profile } = profileView(context);
     const keys = readKeys(candidate, field);
     if (keys.length === 0) return { score: unit ? 0.5 : 0, reason: "no topics" };
     let sum = 0;
@@ -2545,10 +3088,9 @@ var excludeFilter = {
   id: "bitfeed.exclude",
   async evaluate(candidate, context, params) {
     const field = stringParam(params, "field", "topics");
-    const profile = readPreferenceProfile(context);
+    const { profile, excluded } = profileView(context);
     const keys = readKeys(candidate, field);
     if (keys.length === 0) return true;
-    const excluded = new Set(profile.exclusions ?? []);
     if (keys.some((key) => excluded.has(key))) return false;
     const snoozed = profile.snoozed;
     if (snoozed !== void 0) {
@@ -2627,11 +3169,17 @@ var maxPerKeyConstraint = {
     return [...out, ...deferred];
   }
 };
+function fatigueLabel(field) {
+  const name = field.split(".").pop() || field;
+  return `repeated ${name === "topics" ? "topic" : name} penalty`;
+}
 var sessionFatigueConstraint = {
   id: "bitfeed.sessionFatigue",
   async apply(candidates, context, params) {
     const field = stringParam(params, "field", "topic");
     const decay = Math.min(1, Math.max(0, numberParam(params, "decay", 0.6)));
+    const given = params.label;
+    const label = typeof given === "string" && given.trim().length > 0 ? given : fatigueLabel(field);
     const seen = /* @__PURE__ */ new Map();
     const penalized = candidates.map((working) => {
       const keys = readKeys(working.candidate, field);
@@ -2652,7 +3200,7 @@ var sessionFatigueConstraint = {
           {
             provider: "bitfeed.sessionFatigue",
             contribution: working.score * factor - working.score,
-            label: "repeated topic penalty"
+            label
           }
         ]
       };
@@ -2924,6 +3472,7 @@ export {
   createBitFeed,
   createRegistry,
   createSeededRandom,
+  createWorkerFeed,
   decodeCursor,
   encodeCursor,
   explainItem,
@@ -2949,6 +3498,7 @@ export {
   runtimeExploration,
   runtimeSeed,
   seededShuffle,
+  serveWorkerFeed,
   sha256Hex,
   sourceLane,
   validateRecipe,

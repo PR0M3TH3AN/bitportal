@@ -1,4 +1,4 @@
-/* BitFeed 0.5.0: type declarations for bitfeed-nostr.js (@bitfeed/nostr). MIT license. */
+/* BitFeed 0.11.0: type declarations for bitfeed-nostr.js (@bitfeed/nostr). MIT license. */
 import * as __external0 from "./bitfeed.js";
 
 interface AbortSignal {
@@ -68,6 +68,36 @@ declare namespace __types {
       pubkey: string;
       /** Relays to prefer for this viewer's own state. */
       relays?: string[];
+  }
+  /**
+   * BitViewer v1 (BitBlocks convention D10): one viewer object an application
+   * builds once and hands to BitFeed and BitGate alike, as `context.viewer`.
+   *
+   * Every field is optional. A missing field means "unknown", so BitFeed reads
+   * that list from the viewer's relays as before. `[]` means "known empty", so
+   * nothing is read for it. A list the object carries is used as given.
+   *
+   * `mutes` is NIP-51's mute list (kind 10000) one to one: `p`, `t`, `e` and
+   * `word` tags. Hashtags and muted words are matched case-insensitively.
+   */
+  export interface BitViewer {
+      /** 64 hex. Missing for a signed-out viewer. */
+      pubkey?: string;
+      /** Relays to prefer for this viewer's own lists. */
+      relays?: string[];
+      /** Hex pubkeys the viewer follows (kind 3). */
+      follows?: string[];
+      /** Hashtags the viewer is interested in (kind 10015 `t` tags). */
+      interests?: string[];
+      /** The viewer's mute list; each part missing is unknown, `[]` known empty. */
+      mutes?: {
+          pubkeys?: string[];
+          hashtags?: string[];
+          events?: string[];
+          words?: string[];
+      };
+      /** The application's own. BitFeed carries it and never reads, logs or sends it. */
+      session?: unknown;
   }
 }
 
@@ -235,6 +265,22 @@ declare namespace __viewer {
   /** Relay hints the viewer carries, if any. */
   export function viewerRelays(context: BitFeedContext): string[];
   export function isValidPubkey(value: string): boolean;
+  /** The lists a BitViewer carries (D10); a field left out is unknown. */
+  export interface GivenViewerLists {
+      follows?: string[];
+      interests?: string[];
+      mutes: {
+          pubkeys?: string[];
+          hashtags?: string[];
+          events?: string[];
+          words?: string[];
+      };
+  }
+  /**
+   * The lists the viewer object carries, read field by field. Only `follows`,
+   * `interests` and `mutes` are looked at: `session` is never read.
+   */
+  export function givenViewerLists(context: BitFeedContext): GivenViewerLists;
 }
 
 declare namespace __lists_parse {
@@ -354,6 +400,13 @@ declare namespace __lists_loader {
    * loudly can check `state.follows.length` itself.
    */
   export function loadViewerState(options: LoadViewerStateOptions): Promise<ViewerState>;
+  /**
+   * The same, without asking for the kinds in `skip`: lists the application
+   * already handed over (a BitViewer's, D10). Their fields come back empty, for
+   * the caller to fill. Cached under its own key, so a full read never finds a
+   * partial one. Internal: not exported from the package.
+   */
+  export function loadViewerStateWithout(options: LoadViewerStateOptions, skip: readonly number[]): Promise<ViewerState>;
   export function parseViewerState(pubkey: string, events: readonly NostrEvent[]): ViewerState;
   /**
    * Every hashtag the viewer has expressed interest in, from the interests list
@@ -483,7 +536,13 @@ declare namespace __sources_index {
    * gathered from their interests list and every interest set they keep (§33).
    */
   export function interestsSource(adapter: NostrAdapter): SourceProvider<NostrEvent>;
-  /** `nostr.followSets` — content from a named follow set (`params.set` = its `d`). */
+  /**
+   * `nostr.followSets` — content from a named follow set (`params.set` = its `d`).
+   *
+   * With `params.curators` (hex keys or npubs, at most 50), the sets are those
+   * the curators published (kind 30000), not the viewer's: the newest version
+   * of each, newest set first, their members taken up to the lane's limit.
+   */
   export function followSetsSource(adapter: NostrAdapter): SourceProvider<NostrEvent>;
   /**
    * `nostr.curationSets` — the events a curation set points at (§31).
@@ -491,6 +550,12 @@ declare namespace __sources_index {
    * Curation sets reference content two ways: by event id and by addressable
    * coordinate. Both are resolved, because a set that silently dropped its
    * long-form entries would look like a curator's mistake rather than ours.
+   * Entries are taken in set order up to the lane's limit, ids and addresses
+   * together.
+   *
+   * With `params.curators` (hex keys or npubs, at most 50), the sets are those
+   * the curators published (kinds 30004 and 30005), not the viewer's: the
+   * newest version of each, newest set first.
    */
   export function curationSetsSource(adapter: NostrAdapter): SourceProvider<NostrEvent>;
   /** `nostr.events` — explicit event ids named by the recipe. */
@@ -854,6 +919,31 @@ declare namespace __presets {
   /** Discover — deliberately outside the follow graph, exploration-forward. */
   export function discoverRecipe(options?: NostrRecipeOptions): FeedRecipe;
   /**
+   * Curated discovery — discovery from curators the application names.
+   *
+   * Instead of a global "latest" lane, the outside-the-graph supply is the
+   * NIP-51 sets the named curators published: their curation sets ("curated")
+   * and the people in their follow sets ("curatedPeople"), mixed with the
+   * viewer's follows. A person vouches for every entry, which is what keeps
+   * spam out; the viewer's mutes and the operator's lists still apply.
+   *
+   * `curators` are hex keys or npubs, at most 50. A key that can't be read, or
+   * an empty list, throws a RecipeValidationError naming each problem.
+   * `options.set` keeps only the curators' sets with those `d` identifiers.
+   * `options.kinds` applies to every lane: to keep long-form entries a curator
+   * picked, include their kind (for example 30023).
+   *
+   * Never an empty feed: when the lanes above come back with too little
+   * (curators who have published nothing yet, slow relays), a "global" lane of
+   * the latest posts fills the rest of the page. It's a fill lane, so it never
+   * takes a place while another lane has items, and each post it places says
+   * so in its explanation. `fillFromGlobal: false` turns it off.
+   */
+  export function curatedDiscoveryRecipe(curators: readonly string[], options?: NostrRecipeOptions & {
+      set?: string[];
+      fillFromGlobal?: boolean;
+  }): FeedRecipe;
+  /**
    * For You — everything at once (§52).
    *
    * Follows, interests, curation, and discovery in declared proportions; social
@@ -898,11 +988,29 @@ declare namespace __clients_index {
           rawEvent?: () => NostrEvent;
       } & Partial<NostrEvent>>>;
   }
+  /** The parameters this adapter passes to nostr-tools' `subscribeMany`. */
+  export interface SubscribeManyParamsLike {
+      /** Asked for each id a relay sends, before its signature is checked. */
+      alreadyHaveEvent?: (id: string) => boolean;
+      /** Called only for a copy that matched the filter and passed the signature check. */
+      onevent?: (event: NostrEvent) => void;
+      oneose?: () => void;
+      onclose?: (reasons: unknown) => void;
+      maxWait?: number;
+  }
   /** The slice of nostr-tools' `SimplePool` this adapter uses. */
   export interface SimplePoolLike {
       querySync(relays: string[], filter: NostrFilter, options?: {
           maxWait?: number;
       }): Promise<NostrEvent[]>;
+      /**
+       * Used when present, one relay at a time, so each relay's copies are read
+       * and checked. Without it the adapter asks each relay with its own
+       * `querySync`, which checks every relay's copy of every id.
+       */
+      subscribeMany?(relays: string[], filter: NostrFilter, params: SubscribeManyParamsLike): {
+          close(reason?: string): unknown;
+      };
   }
   export interface ClientOptions {
       /** Relays used when a query names none. */
@@ -921,14 +1029,20 @@ declare namespace __clients_index {
    *
    * NDK returns its own event class; `rawEvent()` gets back to a plain NIP-01
    * object, which is what the rest of this package expects to hand to providers.
+   * A copy whose id is not the hash of its own content is refused.
    */
   export function createNdkClient(ndk: NdkLike, options?: ClientOptions): NostrClient;
   /**
    * Wraps a nostr-tools `SimplePool`.
    *
-   * `querySync` takes one filter at a time, so several filters fan out into
-   * concurrent queries and merge. A failing relay set resolves to nothing rather
-   * than rejecting the batch: a feed missing one lane beats a feed that threw.
+   * Each relay's copies are read and checked; the first answer no longer
+   * decides. This adapter reads each relay on its own and skips an id only once
+   * a copy of it has passed the pool's checks, which keeps signature checks to
+   * about one per id.
+   *
+   * Several filters fan out into concurrent reads and merge. A failing relay
+   * resolves to nothing rather than rejecting the batch: a feed missing one lane
+   * beats a feed that threw.
    */
   export function createNostrToolsClient(pool: SimplePoolLike, options?: ClientOptions): NostrClient;
   /**
@@ -940,6 +1054,88 @@ declare namespace __clients_index {
    * §44's determinism guarantee starts *after* candidate collection.
    */
   export function withTimeout(client: NostrClient, timeoutMs?: number): NostrClient;
+}
+
+declare namespace __local_index {
+  /**
+   * Local-first reads: a store of events this device has already fetched, and a
+   * client that answers from it at once while the relays fill in what's new.
+   *
+   * `localFirstClient` wraps the application's `NostrClient`, so every provider,
+   * enricher and list loader that reads through the client gains from it with
+   * no recipe change. What it answers goes through composition exactly as a
+   * relay's answer does: normalizing, the application's `enforce` (access
+   * lists, mutes) and every filter run on it, so a stored event that is now
+   * denied is never shown. The store answers before enforcement, never instead
+   * of it.
+   */
+  import NostrClient = __types.NostrClient;
+  import NostrEvent = __types.NostrEvent;
+  import NostrFilter = __types.NostrFilter;
+  /**
+   * Where fetched events are kept. `memoryEventStore` here, and
+   * `@bitfeed/web`'s `createIndexedDbEventStore` for a browser, follow the same
+   * rules:
+   * - Replaceable events (kinds 0, 3, 10000–19999) keep only the newest copy
+   *   per author, and addressable ones (30000–39999) per author and `d` tag;
+   *   on a tie, the lowest id (NIP-01).
+   * - A deletion (kind 5) removes the events it names by `e` tag, and the
+   *   addressable versions it names by `a` tag up to its own `created_at`, when
+   *   it is signed by their author (NIP-09). It is remembered, so a deleted
+   *   event that a relay sends again is not kept.
+   * - Ephemeral events (kinds 20000–29999) are not kept.
+   * - Past the cap, the oldest by `created_at` go first.
+   * - `query` matches NIP-01 filters (`ids`, `authors`, `kinds`, `since`,
+   *   `until`, `#x` tags, `limit`, newest first). A filter with `search` matches
+   *   nothing: a store can't answer it.
+   */
+  export interface NostrEventStore {
+      put(events: readonly NostrEvent[]): Promise<void>;
+      query(filters: readonly NostrFilter[]): Promise<NostrEvent[]>;
+  }
+  export interface MemoryEventStoreOptions {
+      /** The most events kept. Default 5,000. */
+      maxEvents?: number;
+  }
+  export interface LocalFirstOptions {
+      /**
+       * Called when the relays' answer to a query that was served from the store
+       * brought something new: events the store didn't have, or deletions of
+       * ones it served. `fresh` counts them. Recompose here to show them.
+       */
+      onFresh?: (fresh: number) => void;
+  }
+  /** The address that only one version of an event may hold, or null for a regular event. */
+  export function versionAddress(event: NostrEvent): string | null;
+  /** True when `a` should replace `b` at the same address: newer, or as new with a lower id. */
+  export function supersedes(a: NostrEvent, b: NostrEvent): boolean;
+  export function matchesFilter(event: NostrEvent, filter: NostrFilter): boolean;
+  /** Newest first; on a tie, the lowest id. */
+  export function newestFirst(a: NostrEvent, b: NostrEvent): number;
+  /** What a deletion names: ids by `e` tag, and addresses by `a` tag that are its author's own. */
+  export function deletionTargets(deletion: NostrEvent): {
+      ids: string[];
+      addresses: string[];
+  };
+  /** Applies each filter's own limit, newest first, and merges without repeats. */
+  export function answer(events: Iterable<NostrEvent>, filters: readonly NostrFilter[]): NostrEvent[];
+  /** An event store in memory: for Node, tests, or a page that needn't remember. */
+  export function memoryEventStore(options?: MemoryEventStoreOptions): NostrEventStore;
+  /**
+   * A client that answers from `store` when it can, and asks the relays too.
+   *
+   * - **The store has events for the query:** they are the answer, at once. The
+   *   relays are asked in the background, with a check for deletions of what
+   *   was served; their answer goes into the store, and `onFresh` is told when
+   *   it brought something new. The next compose shows it.
+   * - **The store has none:** the relays' answer, as without a store, and it is
+   *   kept.
+   * - **A query with `search`** always goes to the relays.
+   *
+   * So the first feed of a return visit may be a little old, until `onFresh`.
+   * A failing store never fails a query: it answers as the relays do.
+   */
+  export function localFirstClient(client: NostrClient, store: NostrEventStore, options?: LocalFirstOptions): NostrClient;
 }
 
 declare namespace __endorsements_index {
@@ -1105,6 +1301,7 @@ declare namespace __index {
    * lists, sets, hashtags, zaps, reactions, and the social graph into the generic
    * providers Core already knows how to run.
    */
+  export import BitViewer = __types.BitViewer;
   export import NostrClient = __types.NostrClient;
   export import NostrEvent = __types.NostrEvent;
   export import NostrFilter = __types.NostrFilter;
@@ -1195,6 +1392,7 @@ declare namespace __index {
   export import registerNostrProviders = __register.registerNostrProviders;
   export import RegisterNostrOptions = __register.RegisterNostrOptions;
   export import NOSTR_RECIPES = __presets.NOSTR_RECIPES;
+  export import curatedDiscoveryRecipe = __presets.curatedDiscoveryRecipe;
   export import discoverRecipe = __presets.discoverRecipe;
   export import followingRecipe = __presets.followingRecipe;
   export import forYouRecipe = __presets.forYouRecipe;
@@ -1209,6 +1407,11 @@ declare namespace __index {
   export import createNdkClient = __clients_index.createNdkClient;
   export import createNostrToolsClient = __clients_index.createNostrToolsClient;
   export import withTimeout = __clients_index.withTimeout;
+  export import localFirstClient = __local_index.localFirstClient;
+  export import memoryEventStore = __local_index.memoryEventStore;
+  export import LocalFirstOptions = __local_index.LocalFirstOptions;
+  export import MemoryEventStoreOptions = __local_index.MemoryEventStoreOptions;
+  export import NostrEventStore = __local_index.NostrEventStore;
   export import ClientOptions = __clients_index.ClientOptions;
   export import NdkLike = __clients_index.NdkLike;
   export import SimplePoolLike = __clients_index.SimplePoolLike;
@@ -1249,6 +1452,7 @@ declare namespace __index {
   export import ViewerState = __lists_index.ViewerState;
 }
 
+export import BitViewer = __index.BitViewer;
 export import ClientOptions = __index.ClientOptions;
 export import CurationSet = __index.CurationSet;
 export import ENDORSEMENTS_CONTEXT_KEY = __index.ENDORSEMENTS_CONTEXT_KEY;
@@ -1278,6 +1482,8 @@ export import KIND_VIDEO_CURATION_SET = __index.KIND_VIDEO_CURATION_SET;
 export import KIND_ZAP_RECEIPT = __index.KIND_ZAP_RECEIPT;
 export import KIND_ZAP_REQUEST = __index.KIND_ZAP_REQUEST;
 export import LoadViewerStateOptions = __index.LoadViewerStateOptions;
+export import LocalFirstOptions = __index.LocalFirstOptions;
+export import MemoryEventStoreOptions = __index.MemoryEventStoreOptions;
 export import MuteState = __index.MuteState;
 export import NOSTR_PROVIDER_IDS = __index.NOSTR_PROVIDER_IDS;
 export import NOSTR_RECIPES = __index.NOSTR_RECIPES;
@@ -1287,6 +1493,7 @@ export import NostrAdapterOptions = __index.NostrAdapterOptions;
 export import NostrCandidateMetadata = __index.NostrCandidateMetadata;
 export import NostrClient = __index.NostrClient;
 export import NostrEvent = __index.NostrEvent;
+export import NostrEventStore = __index.NostrEventStore;
 export import NostrFilter = __index.NostrFilter;
 export import NostrQueryOptions = __index.NostrQueryOptions;
 export import NostrRecipeOptions = __index.NostrRecipeOptions;
@@ -1311,6 +1518,7 @@ export import createNdkClient = __index.createNdkClient;
 export import createNostrToolsClient = __index.createNostrToolsClient;
 export import createScorers = __index.createScorers;
 export import createSources = __index.createSources;
+export import curatedDiscoveryRecipe = __index.curatedDiscoveryRecipe;
 export import curationSetsSource = __index.curationSetsSource;
 export import dTag = __index.dTag;
 export import dedupeEvents = __index.dedupeEvents;
@@ -1344,7 +1552,9 @@ export import kindsSource = __index.kindsSource;
 export import latestRecipe = __index.latestRecipe;
 export import listRecipe = __index.listRecipe;
 export import loadViewerState = __index.loadViewerState;
+export import localFirstClient = __index.localFirstClient;
 export import mediaFollowsSource = __index.mediaFollowsSource;
+export import memoryEventStore = __index.memoryEventStore;
 export import mergePrivateEntries = __index.mergePrivateEntries;
 export import muteListFilter = __index.muteListFilter;
 export import notRepliesFilter = __index.notRepliesFilter;

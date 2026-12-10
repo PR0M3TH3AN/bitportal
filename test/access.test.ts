@@ -1,10 +1,10 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { finalizeEvent, getPublicKey, getTagValue, type NostrEvent } from "@nswp/core";
 import { resolveAccess } from "bitfeed/access";
 import { verifyEvent } from "@nswp/core";
 import bundleJson from "../src/starter/starter-set.json";
 import { buildCatalog, type StarterBundle } from "../src/shared/catalog.js";
-import { accessFor, accessRoot, listTroubles, STARTER_SET, throughAccess } from "../src/shared/access.js";
+import { accessFor, accessRoot, denyRead, listTroubles, loadKnownEmpty, relaysAnsweredOf, resetAccessReading, STARTER_SET, throughAccess } from "../src/shared/access.js";
 import { rankShelves } from "../src/shared/rank.js";
 import { rankFeed } from "../src/shared/feed.js";
 import { INSTANCE } from "../src/shared/instance.js";
@@ -41,14 +41,16 @@ describe("the operators' lists, as BitFeed resolves them", () => {
 
 describe("a world an operator blocks is never shown", () => {
   // A throwaway operator, and worlds by someone else; one of them on the operator's block list. (Since BitFeed 0.3.0
-  // an address block never drops an operator's own world, so the blocked world is another maker's.)
+  // an address block never drops an operator's own world, so the blocked world is another maker's.) Two relays
+  // answered (BitFeed 0.7.0's `relaysAnswered`), so the lists the operator never published are known empty and read:
+  // otherwise strangers wait until they are, which is the next test's.
   const OP_SK = new Uint8Array(32).fill(7);
   const OP = getPublicKey(OP_SK);
   const MAKER = getPublicKey(new Uint8Array(32).fill(8));
   const T = 1_800_000_000;
   const at = (d: string) => `37300:${MAKER}:${d}`;
   const blockList = finalizeEvent({ kind: 30078, created_at: T, content: "", tags: [["d", "bitportal:governance:address-deny:v1"], ["a", at("bad")]] }, OP_SK);
-  const access = resolveAccess({ events: [blockList], operators: [OP], namespace: "bitportal", verify: (e) => verifyEvent(e as NostrEvent), now: T + 60 });
+  const access = resolveAccess({ events: [blockList], operators: [OP], namespace: "bitportal", verify: (e) => verifyEvent(e as NostrEvent), now: T + 60, relaysAnswered: 2 });
 
   it("resolves the block list", () => {
     expect(access.addresses.deny).toEqual([at("bad")]);
@@ -57,7 +59,7 @@ describe("a world an operator blocks is never shown", () => {
 
   it("never drops an operator's own world, even when their block list names it (BitFeed 0.3.0)", async () => {
     const own = `37300:${OP}:mine`;
-    const blocksOwn = resolveAccess({ events: [finalizeEvent({ kind: 30078, created_at: T, content: "", tags: [["d", "bitportal:governance:address-deny:v1"], ["a", own]] }, OP_SK)], operators: [OP], namespace: "bitportal", verify: (e) => verifyEvent(e as NostrEvent), now: T + 60 });
+    const blocksOwn = resolveAccess({ events: [finalizeEvent({ kind: 30078, created_at: T, content: "", tags: [["d", "bitportal:governance:address-deny:v1"], ["a", own]] }, OP_SK)], operators: [OP], namespace: "bitportal", verify: (e) => verifyEvent(e as NostrEvent), now: T + 60, relaysAnswered: 2 });
     const kept = await throughAccess([{ id: own }, { id: at("good") }], blocksOwn);
     expect(kept.map((x) => x.id)).toEqual([own, at("good")]);
   });
@@ -86,9 +88,61 @@ describe("a world an operator blocks is never shown", () => {
   it("among strangers' worlds too, where only blocks apply", async () => {
     const stranger = getPublicKey(new Uint8Array(32).fill(9));
     const theirs = ["x", "y"].map((d) => ({ id: `37300:${stranger}:${d}` }));
-    const withBlock = resolveAccess({ events: [finalizeEvent({ kind: 30078, created_at: T, content: "", tags: [["d", "bitportal:governance:address-deny:v1"], ["a", theirs[1]!.id]] }, OP_SK)], operators: [OP], namespace: "bitportal", verify: (e) => verifyEvent(e as NostrEvent), now: T + 60 });
+    const withBlock = resolveAccess({ events: [finalizeEvent({ kind: 30078, created_at: T, content: "", tags: [["d", "bitportal:governance:address-deny:v1"], ["a", theirs[1]!.id]] }, OP_SK)], operators: [OP], namespace: "bitportal", verify: (e) => verifyEvent(e as NostrEvent), now: T + 60, relaysAnswered: 2 });
     // Not on any list, so the copy's own allow-only rule would leave them out; for strangers only the blocks apply.
     expect((await throughAccess(theirs, withBlock, { blocksOnly: true })).map((r) => r.id)).toEqual([theirs[0]!.id]);
+  });
+});
+
+describe("the operators' block lists, read or not (BitFeed 0.7.0)", () => {
+  const OP_SK = new Uint8Array(32).fill(7);
+  const OP = getPublicKey(OP_SK);
+  const T = 1_800_000_000;
+  const stranger = `37300:${getPublicKey(new Uint8Array(32).fill(9))}:x`;
+  const only = (relaysAnswered?: number, knownEmpty?: string[]) => resolveAccess({ events: [], operators: [OP], namespace: "bitportal", verify: (e) => verifyEvent(e as NostrEvent), now: T, ...(relaysAnswered !== undefined ? { relaysAnswered } : {}), ...(knownEmpty ? { knownEmpty } : {}) });
+  it("holds strangers while a block list no relay had might yet exist: one relay, or none, isn't enough", async () => {
+    for (const n of [undefined, 0, 1]) {
+      expect(denyRead(only(n), [OP])).toBe(false);
+      expect(await throughAccess([{ id: stranger }], only(n), { blocksOnly: true })).toEqual([]);
+    }
+  });
+  it("reads a list two relays answered without as known empty, names it to keep, and shows strangers", async () => {
+    const snap = only(2);
+    expect(denyRead(snap, [OP])).toBe(true);
+    expect(snap.knownEmpty).toEqual(expect.arrayContaining([`${OP}:bitportal:governance:address-deny:v1`, `${OP}:bitportal:governance:user-deny:v1`]));
+    expect((await throughAccess([{ id: stranger }], snap, { blocksOnly: true })).map((r) => r.id)).toEqual([stranger]);
+    // Kept, it reads next time before any relay answers.
+    expect(denyRead(only(undefined, snap.knownEmpty), [OP])).toBe(true);
+  });
+  it("counts a relay as answering only if it answered every filter of the request", () => {
+    expect(relaysAnsweredOf([{ relays: { a: "eose", b: "eose", c: "timeout" } }, { relays: { a: "eose", b: "timeout" } }])).toBe(1);
+    expect(relaysAnsweredOf([{ relays: { a: "eose", b: "eose" } }, { relays: { a: "eose", b: "eose" } }])).toBe(2);
+    expect(relaysAnsweredOf([])).toBe(0);
+  });
+  it("keeps what it finds known empty on this device, and says BitFeed's line once", async () => {
+    const m = new Map<string, string>();
+    const store = { getItem: (k: string) => m.get(k) ?? null, setItem: (k: string, v: string) => void m.set(k, v), removeItem: (k: string) => void m.delete(k) };
+    const g = globalThis as { localStorage?: unknown };
+    const was = g.localStorage;
+    g.localStorage = store;
+    const info = vi.spyOn(console, "info").mockImplementation(() => {});
+    try {
+      resetAccessReading();
+      accessFor([], T, 3);
+      const kept = loadKnownEmpty(store);
+      expect(kept.length).toBeGreaterThan(0);
+      expect(kept.every((k) => accessRoot().includes(k.slice(0, 64)))).toBe(true);
+      const lines = info.mock.calls.length;
+      expect(lines).toBeGreaterThan(0);
+      accessFor([], T, 3);
+      expect(info.mock.calls.length).toBe(lines);
+      // Read from what was kept, with no relay asked.
+      resetAccessReading();
+      expect(denyRead(accessFor([], T))).toBe(true);
+    } finally {
+      info.mockRestore();
+      g.localStorage = was;
+    }
   });
 });
 
@@ -100,13 +154,13 @@ describe("BitFeed, taken by its release", () => {
     expect(vendor).toContain("if (upstream.commit !== src.commit) throw new Error(");
     expect(vendor).toContain('if (sum !== upstream.files?.[name]?.sha256) throw new Error(');
     const recorded = JSON.parse(await read("vendor/integrity.json")).packages.bitfeed;
-    expect(recorded.version).toBe("0.5.0");
-    expect(recorded.engineVersion).toBe("0.4.0");
-    expect(recorded.source.commit).toBe("098b1bc463e409400dbd3d9118fbed932254d643");
-    expect(recorded.files["bitfeed.js"]).toBe("8822735918ff53438cb5054ff63122b756e1255528daf43ffe8ebbc601f8bce6");
-    expect(recorded.files["bitfeed-access.js"]).toBe("db1ba917350e4a2819a0546845d4d79717f1845a86e13c27841bd8abe9f9aa55");
+    expect(recorded.version).toBe("0.11.0");
+    expect(recorded.engineVersion).toBe("0.4.1");
+    expect(recorded.source.commit).toBe("287a6c0db38cba59927c1c772be9c833c9769f42");
+    expect(recorded.files["bitfeed.js"]).toBe("ece73c4808b3114fca5d64c21995872ff7449fe7c634eb087a99096ccc8dcbf9");
+    expect(recorded.files["bitfeed-access.js"]).toBe("d33ded2dfcf2ca980e1712935cbc17294a42c86ab1eed55b82953950abc321ef");
     // Its Nostr providers too (since 0.4.0), and every bundle's type declarations.
-    expect(recorded.files["bitfeed-nostr.js"]).toBe("b1a7937583a120bdba2de01661345f05bab67b2f2ebe1b3442526882471715f6");
+    expect(recorded.files["bitfeed-nostr.js"]).toBe("a3dd9e2e157b50151c5b5026c3748a746c53b356bda06a2cfc9ba2bfd255479c");
     expect(Object.keys(recorded.files)).toEqual(expect.arrayContaining(["bitfeed.d.ts", "bitfeed-access.d.ts", "bitfeed-nostr.d.ts"]));
   });
 
@@ -192,7 +246,7 @@ describe("strangers' worlds, through their own engine", () => {
 
   it("leaves out a world for adults and one the operators block, keeps the rest in their order, and needs no allow list", async () => {
     const { strangersThrough } = await import("../src/shared/access.js");
-    const blocks = resolveAccess({ events: [finalizeEvent({ kind: 30078, created_at: T, content: "", tags: [["d", "bitportal:governance:address-deny:v1"], ["a", at("blocked")]] }, OP_SK), noPeople], operators: [OP], namespace: "bitportal", verify: (e) => verifyEvent(e as NostrEvent), now: T + 60 });
+    const blocks = resolveAccess({ events: [finalizeEvent({ kind: 30078, created_at: T, content: "", tags: [["d", "bitportal:governance:address-deny:v1"], ["a", at("blocked")]] }, OP_SK), noPeople], operators: [OP], namespace: "bitportal", verify: (e) => verifyEvent(e as NostrEvent), now: T + 60, relaysAnswered: 2 });
     const rows = [
       { id: at("one"), adult: false },
       { id: at("grown-ups"), adult: true },
@@ -204,7 +258,7 @@ describe("strangers' worlds, through their own engine", () => {
 
   it("leaves out a stranger the operators block by person, for every world of theirs", async () => {
     const { strangersThrough } = await import("../src/shared/access.js");
-    const byPerson = resolveAccess({ events: [finalizeEvent({ kind: 30078, created_at: T, content: "", tags: [["d", "bitportal:governance:user-deny:v1"], ["p", stranger]] }, OP_SK), noWorlds], operators: [OP], namespace: "bitportal", verify: (e) => verifyEvent(e as NostrEvent), now: T + 60 });
+    const byPerson = resolveAccess({ events: [finalizeEvent({ kind: 30078, created_at: T, content: "", tags: [["d", "bitportal:governance:user-deny:v1"], ["p", stranger]] }, OP_SK), noWorlds], operators: [OP], namespace: "bitportal", verify: (e) => verifyEvent(e as NostrEvent), now: T + 60, relaysAnswered: 2 });
     expect(await strangersThrough([{ id: at("one"), adult: false }, { id: at("two"), adult: false }], byPerson, T + 60, [OP])).toEqual([]);
   });
 
@@ -257,7 +311,7 @@ describe("the operators' item lists (bitportal.items, BitFeed 0.5.0; the orchest
     list("bitportal.items:governance:user-deny:v1", [["p", OTHER], ["p", OP]]),
     list("bitportal:governance:user-deny:v1", [["p", PERSON]]),
   ];
-  const snap = resolveAccess({ events, operators: [OP], namespace: "bitportal", itemNamespace: "bitportal.items", verify: (e) => verifyEvent(e as NostrEvent), now: T + 60 });
+  const snap = resolveAccess({ events, operators: [OP], namespace: "bitportal", itemNamespace: "bitportal.items", verify: (e) => verifyEvent(e as NostrEvent), now: T + 60, relaysAnswered: 2 });
 
   it("refuse an item on items-blocked, every item of a blocked maker or person, and never an operator's own", async () => {
     const { itemsRefused } = await import("../src/shared/access.js");

@@ -200,7 +200,7 @@ const signInOrigin = new URL(named).origin;
  */
 const shellWorlds = JSON.parse(readFileSync(join(root, "src/shared/shell-worlds.json"), "utf8"));
 if (!Array.isArray(shellWorlds) || shellWorlds.some((o) => typeof o !== "string" || new URL(o).origin !== o || !o.startsWith("https://"))) throw new Error("src/shared/shell-worlds.json must be a list of https origins, each written as an origin and nothing more.");
-const rulesFor = ({ frames = [], framedBy = "'none'", models = false } = {}) =>
+const rulesFor = ({ frames = [], framedBy = "'none'", models = false, media = [] } = {}) =>
   [
     "default-src 'self'",
     // No page of BitPortal runs WebAssembly or takes a password: signing in is done at the sign-in address.
@@ -210,7 +210,7 @@ const rulesFor = ({ frames = [], framedBy = "'none'", models = false } = {}) =>
     "style-src 'self'",
     "font-src 'self'",
     "img-src 'self' data: blob:",
-    "media-src 'self' blob: mediastream:",
+    ["media-src 'self' blob: mediastream:", ...media].join(" "),
     // A page that draws a model reads the pictures packed inside it by `fetch(blob:)` in Chromium (three's model
     // loader). A blob: address is made by the page's own script from bytes it already holds, so this opens no new
     // place to reach: without it, other people's figures are not drawn at all, only what they hold (2026-12-01).
@@ -230,13 +230,18 @@ const cspComputers = rulesFor({ framedBy: "'self'", models: true });
 // The room alone frames a page of this site: the kit's locked box, where what an item does of its own runs, with
 // nothing to reach (`ITEM_BOX_CSP`). Nothing else of BitPortal's is ever framed by it.
 const cspRoom = rulesFor({ frames: ["'self'"], framedBy: "'self'", models: true });
-const cspShell = rulesFor({ frames: ["'self'", "https:"] });
+// The visitor's music is played by this page, so it doesn't stop at a door; Wavlake's songs (the kit's
+// addWavlakeControls, kit 0.149.0) come from Wavlake's stream host, which this page alone may play from. The owner,
+// through the orchestrator, 2026-12-10: "Yes, allow them" (https://stream.wavlake.com in media-src, the shell's
+// rules only). Its catalog is read from its relay, wss://relay.wavlake.com, which connect-src already lets.
+const WAVLAKE_STREAM = "https://stream.wavlake.com";
+const cspShell = rulesFor({ frames: ["'self'", "https:"], media: [WAVLAKE_STREAM] });
 // The page that keeps the screen is trusted by name by the sign-in address, and draws the visitor's menu over other
 // people's worlds. Its rules are written out here a second time, word for word, and the build stops if what
 // `rulesFor` made differs: a change to the rules every page shares can't loosen this page's without being made here
 // too, where it is seen (NSWP docs/plans/the-clients-menu.md, 17.1). Only whom it frames comes from elsewhere: this
 // site, the worlds named in shell-worlds.json, and the sign-in address.
-const cspShellWritten = `default-src 'self'; script-src 'self'; worker-src 'self'; frame-src 'self' https: ${signInOrigin}; style-src 'self'; font-src 'self'; img-src 'self' data: blob:; media-src 'self' blob: mediastream:; connect-src 'self' https: wss:; base-uri 'none'; form-action 'none'; frame-ancestors 'none'`;
+const cspShellWritten = `default-src 'self'; script-src 'self'; worker-src 'self'; frame-src 'self' https: ${signInOrigin}; style-src 'self'; font-src 'self'; img-src 'self' data: blob:; media-src 'self' blob: mediastream: https://stream.wavlake.com; connect-src 'self' https: wss:; base-uri 'none'; form-action 'none'; frame-ancestors 'none'`;
 if (cspShell !== cspShellWritten) throw new Error(`The rules for /shell/ differ from the ones written out for it in scripts/build.mjs.\n  made:    ${cspShell}\n  written: ${cspShellWritten}\nIf the change is meant, it needs the owner's word: that page frames the sign-in address's panel.`);
 /**
  * The page that draws the Bag's things for `/shell/` (src/shell/pictures/main.ts), under rules of its own and no

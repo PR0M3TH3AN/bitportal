@@ -15,7 +15,7 @@
  *
  * It is loaded after the frame has been sent on its way, so a place is never slower to come up for it.
  */
-import { addDeskControls, addSoundControls, arriveWith, askDeskMoving, changeSettings, chatSwitch, unseenSwitch, createSounds, deskMovingSwitch, helpWords, modelsSwitch, mountMenu, picturesSwitch, portBelow, signInRows, watchEscape, type MenuBelow, type Sounds, type TravelSettings } from "nswp-sdk/menu";
+import { addDeskControls, addSoundControls, addWavlakeControls, arriveWith, askDeskMoving, changeSettings, chatSwitch, unseenSwitch, createSounds, deskMovingSwitch, helpWords, modelsSwitch, mountMenu, picturesSwitch, portBelow, signInRows, watchEscape, type MenuBelow, type Sounds, type TravelSettings } from "nswp-sdk/menu";
 import type { MenuRoomWord } from "@nswp/core";
 import { MAIN_PLACE_TITLE } from "../shared/main-place.js";
 import { isMenuKey } from "../shared/menu-keys.js";
@@ -277,6 +277,11 @@ export function startMenu(o: ShellMenuOptions): ShellMenu {
   // set of volumes and one list of songs, in the room and in every world. This page has no music or hum of its own.
   sounds = createSounds({ kit: "/sounds/kit/", theme: { music: null, hum: null }, keep: { levels: "bitportal:sound", songs: "bitportal:jukebox" } });
   addSoundControls(controls, sounds, { hasHum: () => below.world?.state.hum === true, hasEcho: () => below.world?.state.echo === true });
+  // Wavlake, in the same music (kit 0.149.0): a tab of its own beside Sound, to search its catalog and play what is
+  // found through the visitor's own player, heard only by them. Here only: this page plays the music, so this page alone
+  // may play from Wavlake's stream host (scripts/build.mjs, the owner's word of 2026-12-10). A song Wavlake asks a cent a
+  // play for plays its preview, and says so: nothing here pays.
+  addWavlakeControls(controls, sounds);
 
   // Your computers: the visitor's own, over every world (computers-window.ts). A terminal is this site's
   // `/computers/` in a frame of this page's own beside the world's, so no world sees it and it stays through doors.

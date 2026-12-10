@@ -1,4 +1,4 @@
-/* BitFeed 0.5.0: @bitfeed/access, single-file browser build. MIT license.
+/* BitFeed 0.11.0: @bitfeed/access, single-file browser build. MIT license.
  * Imports the engine from ./bitfeed.js, which must sit beside it.
  * https://github.com/PR0M3TH3AN/bitfeed */
 
@@ -6,6 +6,7 @@
 import { providers } from "./bitfeed.js";
 
 // ../access/src/lists.ts
+import { sha256Hex } from "./bitfeed.js";
 var GOVERNANCE_KIND = 30078;
 var CURATION_SET_KIND = 30004;
 var WORLD_KIND = 37300;
@@ -50,12 +51,50 @@ function isSignedShape(event) {
   const e = event;
   return Number.isInteger(e.kind) && e.kind >= 0 && Number.isInteger(e.created_at) && typeof e.content === "string" && Array.isArray(e.tags) && e.tags.every((tag) => Array.isArray(tag) && tag.every((part) => typeof part === "string")) && isHex64(e.id) && isHex64(e.pubkey) && typeof e.sig === "string" && HEX128.test(e.sig);
 }
-function checks(verify, event) {
-  try {
-    return verify({ ...event, tags: event.tags.map((tag) => [...tag]) }) === true;
-  } catch {
-    return false;
+function eventFields(value) {
+  if (typeof value !== "object" || value === null) return null;
+  const v = value;
+  const tags = v.tags;
+  return {
+    id: v.id,
+    pubkey: v.pubkey,
+    created_at: v.created_at,
+    kind: v.kind,
+    tags: Array.isArray(tags) ? tags.map((tag) => Array.isArray(tag) ? [...tag] : tag) : tags,
+    content: v.content,
+    sig: v.sig
+  };
+}
+function signedCopy(value) {
+  const copy = eventFields(value);
+  return copy !== null && isSignedShape(copy) ? copy : null;
+}
+var GOOD_LIMIT = 4096;
+var goodSignatures = /* @__PURE__ */ new WeakMap();
+function goodKey(copy) {
+  const id = sha256Hex(JSON.stringify([0, copy.pubkey, copy.created_at, copy.kind, copy.tags, copy.content]));
+  return id === copy.id ? `${copy.id}:${copy.sig}:${copy.pubkey}` : null;
+}
+function remember(verify, key) {
+  let good = goodSignatures.get(verify);
+  if (good === void 0) {
+    good = /* @__PURE__ */ new Map();
+    goodSignatures.set(verify, good);
   }
+  good.set(key, true);
+  if (good.size > GOOD_LIMIT) good.delete(good.keys().next().value);
+}
+function checks(verify, copy) {
+  const key = goodKey(copy);
+  if (key !== null && goodSignatures.get(verify)?.has(key) === true) return true;
+  let ok;
+  try {
+    ok = verify(copy) === true;
+  } catch {
+    ok = false;
+  }
+  if (ok && key !== null) remember(verify, key);
+  return ok;
 }
 function newest(events) {
   let best = null;
@@ -109,8 +148,9 @@ function candidatesFor(events, q) {
   const candidates = [];
   const futureDated = [];
   const seen = /* @__PURE__ */ new Set();
-  for (const event of events) {
-    if (!isSignedShape(event)) continue;
+  for (const raw of events) {
+    const event = signedCopy(raw);
+    if (event === null) continue;
     if (event.kind !== q.kind || event.pubkey !== q.signer || seen.has(event.id)) continue;
     const ds = tagsNamed(event, "d");
     if (ds.length !== 1 || ds[0]?.[1] !== q.d) continue;
@@ -172,11 +212,12 @@ function parseCurationSet(input, o = {}) {
     warnings: [...warnings].sort(),
     list: errors.size === 0 ? list : null
   });
-  if (typeof input !== "object" || input === null) {
+  const copy = eventFields(input);
+  if (copy === null) {
     errors.add("not_an_event");
     return done(null);
   }
-  const e = input;
+  const e = copy;
   if (e.kind !== CURATION_SET_KIND) errors.add("wrong_kind");
   if (!Array.isArray(e.tags) || !e.tags.every((tag) => Array.isArray(tag) && tag.every((part) => typeof part === "string"))) {
     errors.add("invalid_tags");
@@ -225,12 +266,13 @@ function parseCurationSet(input, o = {}) {
 }
 function readCurationSet(event, o) {
   if (typeof o?.verify !== "function") return { ok: false, reason: "no_verifier" };
-  const parsed = parseCurationSet(event, { requireSigned: true, ...o.addressKind !== void 0 ? { addressKind: o.addressKind } : {} });
+  const copy = eventFields(event);
+  const parsed = parseCurationSet(copy, { requireSigned: true, ...o.addressKind !== void 0 ? { addressKind: o.addressKind } : {} });
   if (!parsed.valid || parsed.list === null) return { ok: false, reason: "invalid", errors: parsed.errors };
-  if (!checks(o.verify, event)) return { ok: false, reason: "bad_signature" };
+  if (!checks(o.verify, copy)) return { ok: false, reason: "bad_signature" };
   return {
     ok: true,
-    id: event.id,
+    id: copy.id,
     list: parsed.list,
     warnings: parsed.warnings
   };
@@ -296,6 +338,184 @@ function matchesWord(entry, text) {
 }
 function prepareHashtags(hashtags) {
   return hashtags.map((tag) => tag.toLowerCase());
+}
+
+// ../access/src/snapshot.ts
+import { hashObject } from "./bitfeed.js";
+var ITEM_SCOPES = ["address-allow", "address-deny", "user-allow", "user-deny"];
+var MAX_OPERATORS = 4;
+var sorted = (values) => [...new Set(values)].sort();
+var DENY_SCOPES = ["address-deny", "user-deny"];
+function isRead(row) {
+  return row !== void 0 && (row.status === "ok" || row.status === "empty" || row.status === "known_empty") && row.futureDated.length === 0;
+}
+function parseKnownEmpty(entry) {
+  return typeof entry === "string" && /^[0-9a-f]{64}:[\s\S]+$/.test(entry) ? entry : null;
+}
+function unreadOf(lists, operators) {
+  const denyDs = sorted(lists.filter((row) => DENY_SCOPES.includes(row.list)).map((row) => row.d));
+  return Object.fromEntries(
+    operators.map((key) => [key, denyDs.filter((d) => !isRead(lists.find((row) => row.signer === key && row.d === d)))])
+  );
+}
+function parseListCoordinate(coordinate) {
+  if (typeof coordinate !== "string") return null;
+  const match = /^(\d+):([0-9a-f]{64}):([\s\S]+)$/.exec(coordinate);
+  if (match === null || Number(match[1]) !== CURATION_SET_KIND) return null;
+  return { signer: match[2], d: match[3] };
+}
+function statusOf(list, signer, d, result, knownEmpty) {
+  if (result.ok) {
+    return {
+      list,
+      signer,
+      d,
+      status: result.entries.length > 0 ? "ok" : "empty",
+      id: result.id,
+      entries: result.entries.length,
+      skipped: result.skipped,
+      futureDated: result.futureDated,
+      warnings: result.warnings
+    };
+  }
+  if (result.reason === "not_found") {
+    const status = result.futureDated.length === 0 && knownEmpty(signer, d) ? "known_empty" : "not_found";
+    return { list, signer, d, status, entries: 0, skipped: 0, futureDated: result.futureDated, warnings: [] };
+  }
+  return {
+    list,
+    signer,
+    d,
+    status: "unreadable",
+    reason: result.errors !== void 0 && result.errors.length > 0 ? `${result.reason}:${result.errors.join(",")}` : result.reason,
+    id: result.id,
+    entries: 0,
+    skipped: 0,
+    futureDated: result.futureDated,
+    warnings: []
+  };
+}
+function resolveAccess(options) {
+  if (typeof options?.verify !== "function") {
+    throw new TypeError("resolveAccess needs a signature check: pass { verify }. There is no unverified mode.");
+  }
+  if (!isNamespace(options.namespace)) {
+    throw new TypeError(`Not a list namespace: ${JSON.stringify(options.namespace)}`);
+  }
+  if (options.itemNamespace !== void 0 && (!isNamespace(options.itemNamespace) || options.itemNamespace === options.namespace)) {
+    throw new TypeError(`Not an item namespace (and not the main one): ${JSON.stringify(options.itemNamespace)}`);
+  }
+  const operators = sorted(options.operators ?? []);
+  if (operators.length < 1 || operators.length > MAX_OPERATORS || !operators.every(isHex64)) {
+    throw new TypeError(`operators must be 1 to ${MAX_OPERATORS} keys, each 64 lowercase hex`);
+  }
+  if (!Number.isInteger(options.now)) {
+    throw new TypeError("now must be an integer number of unix seconds");
+  }
+  const { relaysAnswered } = options;
+  if (relaysAnswered !== void 0 && !(Number.isInteger(relaysAnswered) && relaysAnswered >= 0)) {
+    throw new TypeError("relaysAnswered must be a whole number of relays, 0 or more");
+  }
+  if (options.knownEmpty !== void 0 && !Array.isArray(options.knownEmpty)) {
+    throw new TypeError('knownEmpty must be an array of "<signer-hex>:<d>" strings');
+  }
+  const savedEmpty = new Set((options.knownEmpty ?? []).map(parseKnownEmpty).filter((entry) => entry !== null));
+  const knownEmpty = (signer, d) => (relaysAnswered ?? 0) >= 2 || savedEmpty.has(`${signer}:${d}`);
+  const curationSets = (options.curationSets ?? []).map((coordinate) => {
+    const parsed = parseListCoordinate(coordinate);
+    if (parsed === null) throw new TypeError(`Not a curation set's coordinate (30004:<64 hex>:<d>): ${JSON.stringify(coordinate)}`);
+    if (!operators.includes(parsed.signer)) {
+      throw new TypeError(`${coordinate} is signed by a key that is not in operators; put its signer in the root first`);
+    }
+    return parsed;
+  });
+  const events = (Array.isArray(options.events) ? options.events : []).map(signedCopy).filter((event) => event !== null);
+  const { verify, now, namespace } = options;
+  const people = { allow: /* @__PURE__ */ new Set(), deny: /* @__PURE__ */ new Set() };
+  const addresses = { allow: /* @__PURE__ */ new Set(), deny: /* @__PURE__ */ new Set() };
+  const topics = { allow: /* @__PURE__ */ new Set(), deny: /* @__PURE__ */ new Set() };
+  const words = { deny: /* @__PURE__ */ new Set() };
+  const items = { allow: /* @__PURE__ */ new Set(), deny: /* @__PURE__ */ new Set(), makersAllow: /* @__PURE__ */ new Set(), makersDeny: /* @__PURE__ */ new Set() };
+  const lists = [];
+  const worldEntry = coordinateOfKind(options.addressKind ?? WORLD_KIND);
+  const itemEntry = coordinateOfKind(ITEM_KIND);
+  for (const signer of operators) {
+    for (const scope of ACCESS_SCOPES) {
+      const result = resolveGovernanceList(events, { namespace, scope, signer, verify, now, cleanAddress: worldEntry });
+      lists.push(statusOf(scope, signer, governanceD(namespace, scope), result, knownEmpty));
+      if (!result.ok) continue;
+      const target = {
+        "user-allow": people.allow,
+        "user-deny": people.deny,
+        "address-allow": addresses.allow,
+        "address-deny": addresses.deny,
+        "topic-allow": topics.allow,
+        "topic-deny": topics.deny,
+        "word-deny": words.deny
+      }[scope];
+      for (const entry of result.entries) target.add(entry);
+    }
+    if (options.allowList !== void 0) {
+      const result = resolveCurationSet(events, {
+        signer,
+        d: options.allowList,
+        verify,
+        now,
+        addressKind: options.addressKind ?? WORLD_KIND
+      });
+      lists.push(statusOf("curation-set", signer, options.allowList, result, knownEmpty));
+      if (result.ok) for (const entry of result.entries) addresses.allow.add(entry);
+    }
+    if (options.itemNamespace !== void 0) {
+      for (const scope of ITEM_SCOPES) {
+        const result = resolveGovernanceList(events, { namespace: options.itemNamespace, scope, signer, verify, now, cleanAddress: itemEntry });
+        lists.push(statusOf(scope, signer, governanceD(options.itemNamespace, scope), result, knownEmpty));
+        if (!result.ok) continue;
+        const target = { "address-allow": items.allow, "address-deny": items.deny, "user-allow": items.makersAllow, "user-deny": items.makersDeny }[scope];
+        for (const entry of result.entries) target.add(entry);
+      }
+    }
+  }
+  const read = new Set(options.allowList !== void 0 ? operators.map((key) => `${key}:${options.allowList}`) : []);
+  for (const { signer, d } of curationSets) {
+    if (read.has(`${signer}:${d}`)) continue;
+    read.add(`${signer}:${d}`);
+    const result = resolveCurationSet(events, { signer, d, verify, now, addressKind: options.addressKind ?? WORLD_KIND });
+    lists.push(statusOf("curation-set", signer, d, result, knownEmpty));
+    if (result.ok) for (const entry of result.entries) addresses.allow.add(entry);
+  }
+  const body = {
+    v: 1,
+    namespace,
+    operators,
+    people: { allow: sorted(people.allow), deny: sorted(people.deny) },
+    addresses: { allow: sorted(addresses.allow), deny: sorted(addresses.deny) },
+    topics: { allow: sorted(topics.allow), deny: sorted(topics.deny) },
+    words: { deny: sorted(words.deny) },
+    items: {
+      allow: sorted(items.allow),
+      deny: sorted(items.deny),
+      makersAllow: sorted(items.makersAllow),
+      makersDeny: sorted(items.makersDeny)
+    },
+    lists,
+    unread: unreadOf(lists, operators),
+    ...relaysAnswered !== void 0 ? { relaysAnswered } : {},
+    ...relaysAnswered !== void 0 || options.knownEmpty !== void 0 ? { knownEmpty: sorted(lists.filter((row) => row.status === "known_empty").map((row) => `${row.signer}:${row.d}`)) } : {}
+  };
+  return { ...body, hash: hashObject(body) };
+}
+function listFilters(o) {
+  const authors = sorted(o.operators);
+  return [
+    { kinds: [GOVERNANCE_KIND], authors, "#d": ACCESS_SCOPES.map((scope) => governanceD(o.namespace, scope)) },
+    ...o.itemNamespace !== void 0 ? [{ kinds: [GOVERNANCE_KIND], authors, "#d": ITEM_SCOPES.map((scope) => governanceD(o.itemNamespace, scope)) }] : [],
+    ...o.allowList !== void 0 ? [{ kinds: [CURATION_SET_KIND], authors, "#d": [o.allowList] }] : [],
+    ...(o.curationSets ?? []).flatMap((coordinate) => {
+      const parsed = parseListCoordinate(coordinate);
+      return parsed === null ? [] : [{ kinds: [CURATION_SET_KIND], authors: [parsed.signer], "#d": [parsed.d] }];
+    })
+  ];
 }
 
 // ../access/src/filter.ts
@@ -446,157 +666,113 @@ var accessMutesFilter = {
     return !anyWord(mutes.words, keys.texts);
   }
 };
+var HOLD_FILTER_ID = "access.hold";
+var holdPrepared = /* @__PURE__ */ new WeakMap();
+function holdOf(context) {
+  const snapshot = context[ACCESS_CONTEXT_KEY];
+  if (typeof snapshot !== "object" || snapshot === null) {
+    throw new Error("no access snapshot in context.access: resolve one with resolveAccess and pass it with withAccess");
+  }
+  const cached = holdPrepared.get(snapshot);
+  if (cached !== void 0) return cached;
+  if (!isStringArray(snapshot.operators) || !Array.isArray(snapshot.lists) || typeof snapshot.namespace !== "string") {
+    throw new Error("context.access is not an access snapshot (v1)");
+  }
+  const rows = snapshot.lists.map((row) => ({
+    list: String(row.list),
+    signer: String(row.signer),
+    d: String(row.d),
+    status: String(row.status),
+    futureDated: isStringArray(row.futureDated) ? row.futureDated : []
+  }));
+  const main = (scope) => `${snapshot.namespace}:governance:${scope}:v1`;
+  const itemAddress = rows.find((r) => r.list === "address-deny" && !r.d.startsWith(`${snapshot.namespace}:`))?.d;
+  const itemUser = rows.find((r) => r.list === "user-deny" && !r.d.startsWith(`${snapshot.namespace}:`))?.d;
+  const state = {
+    operators: new Set(snapshot.operators),
+    rows,
+    mainDeny: { address: main("address-deny"), user: main("user-deny") },
+    itemDeny: itemAddress !== void 0 && itemUser !== void 0 ? { address: itemAddress, user: itemUser } : null
+  };
+  holdPrepared.set(snapshot, state);
+  return state;
+}
+var rowRead = (state, key, d) => isRead(state.rows.find((r) => r.signer === key && r.d === d));
+var accessHoldFilter = {
+  id: HOLD_FILTER_ID,
+  async evaluate(candidate, context, params) {
+    const state = holdOf(context);
+    const sets = accessOf(context);
+    const keys = accessKeysOf(candidate, params);
+    if (keys.people.some((person) => state.operators.has(person))) return true;
+    const items = keys.addresses.filter((address) => address.startsWith(`${ITEM_KIND}:`));
+    const others = keys.addresses.filter((address) => !address.startsWith(`${ITEM_KIND}:`));
+    if (others.some((address) => sets.addressAllow.has(address)) || items.some((item) => sets.itemAllow.has(item)) || keys.people.some((person) => sets.peopleAllow.has(person) || items.length > 0 && sets.makerAllow.has(person))) {
+      return true;
+    }
+    const required = [];
+    if (keys.people.length > 0) required.push(state.mainDeny.user);
+    if (others.length > 0) required.push(state.mainDeny.address);
+    if (items.length > 0 && state.itemDeny !== null) required.push(state.itemDeny.address, state.itemDeny.user);
+    const holdFor = isStringArray(params.holdFor) && params.holdFor.length > 0 ? params.holdFor : null;
+    const read = (d) => holdFor !== null ? holdFor.every((key) => rowRead(state, key, d)) : [...state.operators].some((key) => rowRead(state, key, d));
+    return required.every(read);
+  }
+};
 
-// ../access/src/snapshot.ts
-import { hashObject } from "./bitfeed.js";
-var ITEM_SCOPES = ["address-allow", "address-deny", "user-allow", "user-deny"];
-var MAX_OPERATORS = 4;
-var sorted = (values) => [...new Set(values)].sort();
-function parseListCoordinate(coordinate) {
-  if (typeof coordinate !== "string") return null;
-  const match = /^(\d+):([0-9a-f]{64}):([\s\S]+)$/.exec(coordinate);
-  if (match === null || Number(match[1]) !== CURATION_SET_KIND) return null;
-  return { signer: match[2], d: match[3] };
+// ../access/src/notices.ts
+var CHARSET = "qpzry9x8gf2tvdw0s3jn54khce6mua7l";
+function polymod(values) {
+  const generators = [996825010, 642813549, 513874426, 1027748829, 705979059];
+  let chk = 1;
+  for (const value of values) {
+    const top = chk >>> 25;
+    chk = (chk & 33554431) << 5 ^ value;
+    for (let i = 0; i < 5; i++) if (top >>> i & 1) chk ^= generators[i];
+  }
+  return chk;
 }
-function statusOf(list, signer, d, result) {
-  if (result.ok) {
-    return {
-      list,
-      signer,
-      d,
-      status: result.entries.length > 0 ? "ok" : "empty",
-      id: result.id,
-      entries: result.entries.length,
-      skipped: result.skipped,
-      futureDated: result.futureDated,
-      warnings: result.warnings
-    };
+function npubOf(hex) {
+  if (!/^[0-9a-f]{64}$/.test(hex)) throw new TypeError("npubOf needs a key of 64 lowercase hex");
+  const bytes = hex.match(/../g).map((pair) => parseInt(pair, 16));
+  const words = [];
+  let acc = 0;
+  let bits = 0;
+  for (const byte of bytes) {
+    acc = acc << 8 | byte;
+    bits += 8;
+    while (bits >= 5) {
+      bits -= 5;
+      words.push(acc >>> bits & 31);
+    }
   }
-  if (result.reason === "not_found") {
-    return { list, signer, d, status: "not_found", entries: 0, skipped: 0, futureDated: result.futureDated, warnings: [] };
-  }
-  return {
-    list,
-    signer,
-    d,
-    status: "unreadable",
-    reason: result.errors !== void 0 && result.errors.length > 0 ? `${result.reason}:${result.errors.join(",")}` : result.reason,
-    id: result.id,
-    entries: 0,
-    skipped: 0,
-    futureDated: result.futureDated,
-    warnings: []
-  };
+  if (bits > 0) words.push(acc << 5 - bits & 31);
+  const hrp = "npub";
+  const expanded = [...[...hrp].map((c) => c.charCodeAt(0) >>> 5), 0, ...[...hrp].map((c) => c.charCodeAt(0) & 31)];
+  const mod = polymod([...expanded, ...words, 0, 0, 0, 0, 0, 0]) ^ 1;
+  const checksum = Array.from({ length: 6 }, (_, i) => mod >>> 5 * (5 - i) & 31);
+  return `${hrp}1${[...words, ...checksum].map((w) => CHARSET[w]).join("")}`;
 }
-function resolveAccess(options) {
-  if (typeof options?.verify !== "function") {
-    throw new TypeError("resolveAccess needs a signature check: pass { verify }. There is no unverified mode.");
+function knownEmptyNotices(snapshot) {
+  const lines = [];
+  const answered = snapshot.relaysAnswered;
+  for (const key of snapshot.operators) {
+    const blockEmpty = snapshot.lists.some(
+      (row) => row.signer === key && DENY_SCOPES.includes(row.list) && row.status === "known_empty"
+    );
+    if (!blockEmpty) continue;
+    const how = (answered ?? 0) >= 2 ? `${answered} relays answered` : "known from an earlier load";
+    lines.push(`No block list published for ${npubOf(key)} (${how}); showing everyone. Publish one with \`bitgate lists new\`.`);
   }
-  if (!isNamespace(options.namespace)) {
-    throw new TypeError(`Not a list namespace: ${JSON.stringify(options.namespace)}`);
-  }
-  if (options.itemNamespace !== void 0 && (!isNamespace(options.itemNamespace) || options.itemNamespace === options.namespace)) {
-    throw new TypeError(`Not an item namespace (and not the main one): ${JSON.stringify(options.itemNamespace)}`);
-  }
-  const operators = sorted(options.operators ?? []);
-  if (operators.length < 1 || operators.length > MAX_OPERATORS || !operators.every(isHex64)) {
-    throw new TypeError(`operators must be 1 to ${MAX_OPERATORS} keys, each 64 lowercase hex`);
-  }
-  if (!Number.isInteger(options.now)) {
-    throw new TypeError("now must be an integer number of unix seconds");
-  }
-  const curationSets = (options.curationSets ?? []).map((coordinate) => {
-    const parsed = parseListCoordinate(coordinate);
-    if (parsed === null) throw new TypeError(`Not a curation set's coordinate (30004:<64 hex>:<d>): ${JSON.stringify(coordinate)}`);
-    if (!operators.includes(parsed.signer)) {
-      throw new TypeError(`${coordinate} is signed by a key that is not in operators; put its signer in the root first`);
-    }
-    return parsed;
-  });
-  const events = Array.isArray(options.events) ? options.events : [];
-  const { verify, now, namespace } = options;
-  const people = { allow: /* @__PURE__ */ new Set(), deny: /* @__PURE__ */ new Set() };
-  const addresses = { allow: /* @__PURE__ */ new Set(), deny: /* @__PURE__ */ new Set() };
-  const topics = { allow: /* @__PURE__ */ new Set(), deny: /* @__PURE__ */ new Set() };
-  const words = { deny: /* @__PURE__ */ new Set() };
-  const items = { allow: /* @__PURE__ */ new Set(), deny: /* @__PURE__ */ new Set(), makersAllow: /* @__PURE__ */ new Set(), makersDeny: /* @__PURE__ */ new Set() };
-  const lists = [];
-  const worldEntry = coordinateOfKind(options.addressKind ?? WORLD_KIND);
-  const itemEntry = coordinateOfKind(ITEM_KIND);
-  for (const signer of operators) {
-    for (const scope of ACCESS_SCOPES) {
-      const result = resolveGovernanceList(events, { namespace, scope, signer, verify, now, cleanAddress: worldEntry });
-      lists.push(statusOf(scope, signer, governanceD(namespace, scope), result));
-      if (!result.ok) continue;
-      const target = {
-        "user-allow": people.allow,
-        "user-deny": people.deny,
-        "address-allow": addresses.allow,
-        "address-deny": addresses.deny,
-        "topic-allow": topics.allow,
-        "topic-deny": topics.deny,
-        "word-deny": words.deny
-      }[scope];
-      for (const entry of result.entries) target.add(entry);
-    }
-    if (options.allowList !== void 0) {
-      const result = resolveCurationSet(events, {
-        signer,
-        d: options.allowList,
-        verify,
-        now,
-        addressKind: options.addressKind ?? WORLD_KIND
-      });
-      lists.push(statusOf("curation-set", signer, options.allowList, result));
-      if (result.ok) for (const entry of result.entries) addresses.allow.add(entry);
-    }
-    if (options.itemNamespace !== void 0) {
-      for (const scope of ITEM_SCOPES) {
-        const result = resolveGovernanceList(events, { namespace: options.itemNamespace, scope, signer, verify, now, cleanAddress: itemEntry });
-        lists.push(statusOf(scope, signer, governanceD(options.itemNamespace, scope), result));
-        if (!result.ok) continue;
-        const target = { "address-allow": items.allow, "address-deny": items.deny, "user-allow": items.makersAllow, "user-deny": items.makersDeny }[scope];
-        for (const entry of result.entries) target.add(entry);
-      }
+  if (answered === void 0 && snapshot.knownEmpty === void 0) {
+    const unread = snapshot.lists.filter((row) => DENY_SCOPES.includes(row.list) && !isRead(row));
+    if (unread.length > 0) {
+      lines.push(
+        "resolveAccess was given neither relaysAnswered nor knownEmpty, so a block list no relay had stays unread: strangers stay hidden until the operators publish lists. Unread: " + unread.map((row) => `${npubOf(row.signer)} ${row.d}`).join(", ") + "."
+      );
     }
   }
-  const read = new Set(options.allowList !== void 0 ? operators.map((key) => `${key}:${options.allowList}`) : []);
-  for (const { signer, d } of curationSets) {
-    if (read.has(`${signer}:${d}`)) continue;
-    read.add(`${signer}:${d}`);
-    const result = resolveCurationSet(events, { signer, d, verify, now, addressKind: options.addressKind ?? WORLD_KIND });
-    lists.push(statusOf("curation-set", signer, d, result));
-    if (result.ok) for (const entry of result.entries) addresses.allow.add(entry);
-  }
-  const body = {
-    v: 1,
-    namespace,
-    operators,
-    people: { allow: sorted(people.allow), deny: sorted(people.deny) },
-    addresses: { allow: sorted(addresses.allow), deny: sorted(addresses.deny) },
-    topics: { allow: sorted(topics.allow), deny: sorted(topics.deny) },
-    words: { deny: sorted(words.deny) },
-    items: {
-      allow: sorted(items.allow),
-      deny: sorted(items.deny),
-      makersAllow: sorted(items.makersAllow),
-      makersDeny: sorted(items.makersDeny)
-    },
-    lists
-  };
-  return { ...body, hash: hashObject(body) };
-}
-function listFilters(o) {
-  const authors = sorted(o.operators);
-  return [
-    { kinds: [GOVERNANCE_KIND], authors, "#d": ACCESS_SCOPES.map((scope) => governanceD(o.namespace, scope)) },
-    ...o.itemNamespace !== void 0 ? [{ kinds: [GOVERNANCE_KIND], authors, "#d": ITEM_SCOPES.map((scope) => governanceD(o.itemNamespace, scope)) }] : [],
-    ...o.allowList !== void 0 ? [{ kinds: [CURATION_SET_KIND], authors, "#d": [o.allowList] }] : [],
-    ...(o.curationSets ?? []).flatMap((coordinate) => {
-      const parsed = parseListCoordinate(coordinate);
-      return parsed === null ? [] : [{ kinds: [CURATION_SET_KIND], authors: [parsed.signer], "#d": [parsed.d] }];
-    })
-  ];
+  return lines;
 }
 
 // ../access/src/mutes.ts
@@ -611,8 +787,9 @@ function resolveMutes(options) {
   const candidates = [];
   const futureDated = [];
   const seen = /* @__PURE__ */ new Set();
-  for (const event of Array.isArray(options.events) ? options.events : []) {
-    if (!isSignedShape(event) || event.kind !== MUTE_LIST_KIND || event.pubkey !== options.viewer || seen.has(event.id)) continue;
+  for (const raw of Array.isArray(options.events) ? options.events : []) {
+    const event = signedCopy(raw);
+    if (event === null || event.kind !== MUTE_LIST_KIND || event.pubkey !== options.viewer || seen.has(event.id)) continue;
     if (!checks(options.verify, event)) continue;
     seen.add(event.id);
     if (event.created_at > options.now + LIST_LIMITS.ahead) futureDated.push(event.id);
@@ -657,9 +834,10 @@ function resolveMutes(options) {
 
 // ../access/src/index.ts
 function registerAccessProviders(registry) {
-  return registry.registerFilter(ACCESS_FILTER_ID, accessListsFilter).registerFilter(MUTES_FILTER_ID, accessMutesFilter);
+  return registry.registerFilter(ACCESS_FILTER_ID, accessListsFilter).registerFilter(MUTES_FILTER_ID, accessMutesFilter).registerFilter(HOLD_FILTER_ID, accessHoldFilter);
 }
 function accessEnforce(options = {}) {
+  const hold = options.holdWhileUnread !== false;
   const fields = {
     ...options.address !== void 0 ? { address: [...options.address] } : {},
     ...options.people !== void 0 ? { people: [...options.people] } : {},
@@ -677,13 +855,20 @@ function accessEnforce(options = {}) {
           ...fields
         }
       },
+      ...hold ? [{ provider: HOLD_FILTER_ID, params: { ...fields, ...options.holdFor !== void 0 ? { holdFor: [...options.holdFor] } : {} } }] : [],
       ...options.mutes === true ? [
         {
           provider: MUTES_FILTER_ID,
           params: { ...fields, ...options.events !== void 0 ? { events: [...options.events] } : {} }
         }
       ] : []
-    ]
+    ],
+    // The default holds: say so once, so an application that never passes
+    // relaysAnswered or knownEmpty learns why strangers stay hidden. An
+    // explicit holdWhileUnread (true or false) is a choice made, and says nothing.
+    notices: options.holdWhileUnread === void 0 ? [
+      "access.hold is on by default: strangers are held while the operators' block lists are unread. If you pass neither relaysAnswered nor knownEmpty to resolveAccess, strangers stay hidden until the operators publish lists. Pass holdWhileUnread: true or false to choose, and silence this."
+    ] : []
   };
 }
 function withMutes(context, mutes) {
@@ -703,6 +888,7 @@ export {
   DEFAULT_TEXT_FIELDS,
   DEFAULT_TOPIC_FIELDS,
   GOVERNANCE_KIND,
+  HOLD_FILTER_ID,
   ITEM_KIND,
   LIST_LIMITS,
   MAX_OPERATORS,
@@ -713,17 +899,21 @@ export {
   TERM_SCOPES,
   WORLD_KIND,
   accessEnforce,
+  accessHoldFilter,
   accessKeysOf,
   accessListsFilter,
   accessMutesFilter,
   cleanCoordinate,
   governanceD,
   isHex64,
+  isRead,
   isSignedShape,
+  knownEmptyNotices,
   listFilters,
   matchesWord,
   newest,
   normalizeTerm,
+  npubOf,
   parseCurationSet,
   parseListCoordinate,
   prepareHashtags,
@@ -735,6 +925,7 @@ export {
   resolveCurationSet,
   resolveGovernanceList,
   resolveMutes,
+  unreadOf,
   withAccess,
   withMutes,
   wordMatcher

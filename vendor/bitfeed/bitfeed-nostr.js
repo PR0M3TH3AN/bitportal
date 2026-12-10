@@ -1,4 +1,4 @@
-/* BitFeed 0.5.0: @bitfeed/nostr, single-file browser build. MIT license.
+/* BitFeed 0.11.0: @bitfeed/nostr, single-file browser build. MIT license.
  * Imports the engine from ./bitfeed.js, which must sit beside it.
  * https://github.com/PR0M3TH3AN/bitfeed */
 
@@ -186,6 +186,40 @@ function viewerRelays(context) {
 function isValidPubkey(value) {
   return HEX_64.test(value.toLowerCase());
 }
+function stringList(value, lower) {
+  if (!Array.isArray(value)) return void 0;
+  const out = /* @__PURE__ */ new Set();
+  for (const entry of value) {
+    if (typeof entry !== "string") continue;
+    const trimmed = entry.trim();
+    if (trimmed === "") continue;
+    out.add(lower ? trimmed.toLowerCase() : trimmed);
+  }
+  return [...out];
+}
+function givenViewerLists(context) {
+  const viewer = context.viewer;
+  if (typeof viewer !== "object" || viewer === null || Array.isArray(viewer)) return { mutes: {} };
+  const record = viewer;
+  const given = { mutes: {} };
+  const follows = stringList(record.follows, true);
+  if (follows !== void 0) given.follows = follows;
+  const interests = stringList(record.interests, true);
+  if (interests !== void 0) given.interests = interests;
+  const mutes = record.mutes;
+  if (typeof mutes === "object" && mutes !== null && !Array.isArray(mutes)) {
+    const parts = mutes;
+    const pubkeys = stringList(parts.pubkeys, true);
+    if (pubkeys !== void 0) given.mutes.pubkeys = pubkeys;
+    const hashtags2 = stringList(parts.hashtags, true);
+    if (hashtags2 !== void 0) given.mutes.hashtags = hashtags2;
+    const events = stringList(parts.events, true);
+    if (events !== void 0) given.mutes.events = events;
+    const words = stringList(parts.words, true);
+    if (words !== void 0) given.mutes.words = words;
+  }
+  return given;
+}
 
 // ../nostr/src/lists/parse.ts
 function parseFollows(event) {
@@ -311,8 +345,25 @@ function newest(events, kind) {
   return best;
 }
 async function loadViewerState(options) {
+  return loadViewerStateWithout(options, []);
+}
+var VIEWER_KINDS = [
+  KIND_CONTACTS,
+  KIND_MUTE_LIST,
+  KIND_RELAY_LIST,
+  KIND_INTERESTS,
+  KIND_MEDIA_FOLLOWS,
+  KIND_FOLLOW_SET,
+  KIND_INTEREST_SET,
+  KIND_RELAY_SET,
+  KIND_CURATION_SET,
+  KIND_VIDEO_CURATION_SET
+];
+async function loadViewerStateWithout(options, skip) {
   const { client, pubkey, cache, ttl = 300 } = options;
-  const cacheKey = `bitfeed:nostr:viewer:${pubkey}`;
+  const skipped = [...new Set(skip)].filter((kind) => VIEWER_KINDS.includes(kind)).sort((x, y) => x - y);
+  const kinds = VIEWER_KINDS.filter((kind) => !skipped.includes(kind));
+  const cacheKey = skipped.length === 0 ? `bitfeed:nostr:viewer:${pubkey}` : `bitfeed:nostr:viewer:${pubkey}:without:${skipped.join(",")}`;
   if (cache !== void 0) {
     const cached = await cache.get(cacheKey);
     if (cached !== void 0 && Array.isArray(cached.events)) {
@@ -325,18 +376,7 @@ async function loadViewerState(options) {
       [
         {
           authors: [pubkey],
-          kinds: [
-            KIND_CONTACTS,
-            KIND_MUTE_LIST,
-            KIND_RELAY_LIST,
-            KIND_INTERESTS,
-            KIND_MEDIA_FOLLOWS,
-            KIND_FOLLOW_SET,
-            KIND_INTEREST_SET,
-            KIND_RELAY_SET,
-            KIND_CURATION_SET,
-            KIND_VIDEO_CURATION_SET
-          ]
+          kinds
         }
       ],
       {
@@ -402,6 +442,29 @@ function withViewerState(context, state) {
     metadata: { ...context.metadata, [VIEWER_STATE_KEY]: state }
   };
 }
+function givenKinds(given) {
+  const kinds = [];
+  if (given.follows !== void 0) kinds.push(KIND_CONTACTS);
+  if (given.interests !== void 0) kinds.push(KIND_INTERESTS);
+  const { pubkeys, hashtags: hashtags2, events, words } = given.mutes;
+  if (pubkeys !== void 0 && hashtags2 !== void 0 && events !== void 0 && words !== void 0) {
+    kinds.push(KIND_MUTE_LIST);
+  }
+  return kinds;
+}
+function withGivenLists(state, given) {
+  return {
+    ...state,
+    follows: given.follows ?? state.follows,
+    interests: given.interests ?? state.interests,
+    mutes: {
+      pubkeys: given.mutes.pubkeys ?? state.mutes.pubkeys,
+      hashtags: given.mutes.hashtags ?? state.mutes.hashtags,
+      events: given.mutes.events ?? state.mutes.events,
+      words: given.mutes.words ?? state.mutes.words
+    }
+  };
+}
 function createAdapter(options) {
   const perRun = /* @__PURE__ */ new WeakMap();
   const relaysFor2 = (context) => {
@@ -414,20 +477,24 @@ function createAdapter(options) {
     relaysFor: relaysFor2,
     async viewerState(context) {
       const pubkey = viewerPubkey(context);
-      if (pubkey === null) return emptyViewerState("");
+      const given = givenViewerLists(context);
+      if (pubkey === null) return withGivenLists(emptyViewerState(""), given);
       const prefetched = prefetchedState(context, pubkey);
-      if (prefetched !== null) return prefetched;
+      if (prefetched !== null) return withGivenLists(prefetched, given);
       const key = context;
       const existing = perRun.get(key);
       if (existing !== void 0) return existing;
       const relays = relaysFor2(context);
-      const pending = loadViewerState({
-        client: options.client,
-        pubkey,
-        ...relays.length > 0 ? { relays } : {},
-        ...options.cache !== void 0 ? { cache: options.cache } : {},
-        ...options.viewerStateTtl !== void 0 ? { ttl: options.viewerStateTtl } : {}
-      });
+      const pending = loadViewerStateWithout(
+        {
+          client: options.client,
+          pubkey,
+          ...relays.length > 0 ? { relays } : {},
+          ...options.cache !== void 0 ? { cache: options.cache } : {},
+          ...options.viewerStateTtl !== void 0 ? { ttl: options.viewerStateTtl } : {}
+        },
+        givenKinds(given)
+      ).then((state) => withGivenLists(state, given));
       perRun.set(key, pending);
       return pending;
     },
@@ -440,6 +507,68 @@ function createAdapter(options) {
 }
 function resolveLimit(requested, options) {
   return requested ?? options.limit ?? 200;
+}
+
+// ../nostr/src/curators.ts
+var MAX_CURATORS = 50;
+var HEX_642 = /^[0-9a-f]{64}$/;
+var CHARSET = "qpzry9x8gf2tvdw0s3jn54khce6mua7l";
+function polymod(values) {
+  const generators = [996825010, 642813549, 513874426, 1027748829, 705979059];
+  let chk = 1;
+  for (const value of values) {
+    const top = chk >>> 25;
+    chk = (chk & 33554431) << 5 ^ value;
+    for (let i = 0; i < 5; i += 1) if ((top >>> i & 1) === 1) chk ^= generators[i];
+  }
+  return chk >>> 0;
+}
+function npubToHex(value) {
+  const text = value.trim();
+  if (text !== text.toLowerCase() && text !== text.toUpperCase()) return null;
+  const lower = text.toLowerCase();
+  if (!lower.startsWith("npub1") || lower.length !== 63) return null;
+  const words = [];
+  for (const char of lower.slice(5)) {
+    const word = CHARSET.indexOf(char);
+    if (word === -1) return null;
+    words.push(word);
+  }
+  const hrp = [..."npub"].map((c) => c.charCodeAt(0));
+  const expanded = [...hrp.map((c) => c >>> 5), 0, ...hrp.map((c) => c & 31)];
+  if (polymod([...expanded, ...words]) !== 1) return null;
+  const data = words.slice(0, -6);
+  const bytes = [];
+  let acc = 0;
+  let bits = 0;
+  for (const word of data) {
+    acc = acc << 5 | word;
+    bits += 5;
+    while (bits >= 8) {
+      bits -= 8;
+      bytes.push(acc >>> bits & 255);
+    }
+  }
+  if (bytes.length !== 32 || bits >= 5 || (acc & (1 << bits) - 1) !== 0) return null;
+  return bytes.map((b) => b.toString(16).padStart(2, "0")).join("");
+}
+function normalizeCurators(value, path = "curators") {
+  const entries = typeof value === "string" ? [value] : Array.isArray(value) ? value : null;
+  if (entries === null) return { curators: [], issues: [`${path} must be an array of hex keys or npubs`] };
+  const issues = [];
+  const curators = [];
+  entries.forEach((entry, index) => {
+    const hex = typeof entry !== "string" ? null : HEX_642.test(entry.trim().toLowerCase()) ? entry.trim().toLowerCase() : npubToHex(entry);
+    if (hex === null) {
+      issues.push(`${path}[${index}] is not a 64-character hex key or an npub`);
+      return;
+    }
+    if (!curators.includes(hex)) curators.push(hex);
+  });
+  if (curators.length > MAX_CURATORS) {
+    issues.push(`${path} names ${curators.length} curators; at most ${MAX_CURATORS} are read`);
+  }
+  return { curators, issues };
 }
 
 // ../nostr/src/params.ts
@@ -515,6 +644,22 @@ function relaysFor(state, params) {
   if (name === "") return void 0;
   const resolved = relaysForSet(state, name);
   return resolved.length > 0 ? resolved : void 0;
+}
+function curatorsParam(params, provider) {
+  if (params.curators === void 0) return null;
+  const { curators, issues } = normalizeCurators(params.curators, "params.curators");
+  if (issues.length > 0) throw new TypeError(`${provider}: ${issues.join("; ")}`);
+  return curators;
+}
+var CURATOR_SET_LIMIT = 500;
+async function curatorSets(adapter, curators, kinds, names, context) {
+  if (curators.length === 0) return [];
+  const filter = { authors: [...curators], kinds: [...kinds], limit: CURATOR_SET_LIMIT };
+  if (names.length > 0) filter["#d"] = [...names];
+  const events = await adapter.query([filter], context);
+  return dedupeEvents(
+    events.filter((event) => kinds.includes(event.kind) && curators.includes(event.pubkey) && dTag(event) !== null)
+  ).sort((a, b) => b.created_at - a.created_at || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
 }
 function followingSource(adapter) {
   return {
@@ -594,8 +739,19 @@ function followSetsSource(adapter) {
     id: "nostr.followSets",
     async load(input, context) {
       const limit = resolveLimit(input.limit, adapter.options);
-      const state = await adapter.viewerState(context);
       const names = stringArrayParam(input.params, "set");
+      const curators = curatorsParam(input.params, "nostr.followSets");
+      if (curators !== null) {
+        const people = [];
+        for (const set of await curatorSets(adapter, curators, [KIND_FOLLOW_SET], names, context)) {
+          for (const member of referencedPubkeys(set)) {
+            if (people.length >= limit) break;
+            if (!people.includes(member)) people.push(member);
+          }
+        }
+        return toCandidates(await queryByAuthors(adapter, people, input.params, limit, context), limit);
+      }
+      const state = await adapter.viewerState(context);
       const authors = /* @__PURE__ */ new Set();
       for (const [identifier, members] of state.followSets) {
         if (names.length > 0 && !names.includes(identifier)) continue;
@@ -620,17 +776,28 @@ function curationSetsSource(adapter) {
     id: "nostr.curationSets",
     async load(input, context) {
       const limit = resolveLimit(input.limit, adapter.options);
-      const state = await adapter.viewerState(context);
       const names = stringArrayParam(input.params, "set");
+      const curators = curatorsParam(input.params, "nostr.curationSets");
       const ids = /* @__PURE__ */ new Set();
       const addresses = /* @__PURE__ */ new Set();
-      for (const [identifier, set] of state.curationSets) {
-        if (names.length > 0 && !names.includes(identifier)) continue;
-        for (const id of set.events) ids.add(id);
-        for (const address of set.addresses) addresses.add(address);
+      const take = (events, coordinates) => {
+        for (const id of events) if (ids.size + addresses.size < limit) ids.add(id);
+        for (const address of coordinates) if (ids.size + addresses.size < limit) addresses.add(address);
+      };
+      if (curators !== null) {
+        const kinds = [KIND_CURATION_SET, KIND_VIDEO_CURATION_SET];
+        for (const set of await curatorSets(adapter, curators, kinds, names, context)) {
+          take([...new Set(referencedEvents(set))], [...new Set(referencedAddresses(set))]);
+        }
+      } else {
+        const state = await adapter.viewerState(context);
+        for (const [identifier, set] of state.curationSets) {
+          if (names.length > 0 && !names.includes(identifier)) continue;
+          take(set.events, set.addresses);
+        }
       }
       const filters = [];
-      if (ids.size > 0) filters.push({ ids: [...ids].slice(0, limit) });
+      if (ids.size > 0) filters.push({ ids: [...ids] });
       for (const address of addresses) {
         const parsed = parseAddress(address);
         if (parsed === null) continue;
@@ -805,6 +972,26 @@ function chunk2(items, size) {
   for (let i = 0; i < items.length; i += size) out.push(items.slice(i, i + size));
   return out;
 }
+var PAGES_IN_FLIGHT = 4;
+async function inPages(pages, ask) {
+  const answers = new Array(pages.length);
+  let next = 0;
+  let failed = false;
+  const worker = async () => {
+    while (!failed && next < pages.length) {
+      const index = next;
+      next += 1;
+      try {
+        answers[index] = await ask(pages[index]);
+      } catch (error) {
+        failed = true;
+        throw error;
+      }
+    }
+  };
+  await Promise.all(Array.from({ length: Math.min(PAGES_IN_FLIGHT, pages.length) }, worker));
+  return answers;
+}
 function emptyEngagement() {
   return {
     zapSats: 0,
@@ -833,10 +1020,9 @@ function engagementEnricher(adapter) {
       const follows = new Set(state.follows);
       let events;
       try {
-        const batches = await Promise.all(
-          chunk2(ids, ID_CHUNK).map(
-            (slice) => adapter.query([{ kinds: [...wanted], "#e": [...slice] }], context)
-          )
+        const batches = await inPages(
+          chunk2(ids, ID_CHUNK),
+          (slice) => adapter.query([{ kinds: [...wanted], "#e": [...slice] }], context)
         );
         events = batches.flat();
       } catch {
@@ -907,10 +1093,9 @@ function socialGraphEnricher(adapter) {
         );
         if (authors.length > 0) {
           try {
-            const batches = await Promise.all(
-              chunk2([...follows], 250).map(
-                (slice) => adapter.query([{ kinds: [KIND_CONTACTS], authors: slice }], context)
-              )
+            const batches = await inPages(
+              chunk2([...follows], 250),
+              (slice) => adapter.query([{ kinds: [KIND_CONTACTS], authors: slice }], context)
             );
             const wanted = new Set(authors);
             for (const contactList of batches.flat()) {
@@ -1085,7 +1270,8 @@ async function withNostrViewerState(adapter, context) {
 // ../nostr/src/endorsements/index.ts
 import {
   hashObject,
-  providers as providers3
+  providers as providers3,
+  sha256Hex
 } from "./bitfeed.js";
 var CURATION_SET_KIND = 30004;
 var HEX64 = /^[0-9a-f]{64}$/;
@@ -1096,12 +1282,47 @@ var isEvent = (value) => {
   const e = value;
   return typeof e.id === "string" && HEX64.test(e.id) && typeof e.pubkey === "string" && HEX64.test(e.pubkey) && typeof e.sig === "string" && HEX128.test(e.sig) && Number.isInteger(e.kind) && Number.isInteger(e.created_at) && typeof e.content === "string" && Array.isArray(e.tags) && e.tags.every((t) => Array.isArray(t) && t.every((p) => typeof p === "string"));
 };
-var checks = (verify, event) => {
-  try {
-    return verify({ ...event, tags: event.tags.map((t) => [...t]) }) === true;
-  } catch {
-    return false;
+var copyOf = (value) => {
+  if (typeof value !== "object" || value === null) return null;
+  const v = value;
+  const tags = v.tags;
+  const copy = {
+    id: v.id,
+    pubkey: v.pubkey,
+    created_at: v.created_at,
+    kind: v.kind,
+    tags: Array.isArray(tags) ? tags.map((tag) => Array.isArray(tag) ? [...tag] : tag) : tags,
+    content: v.content,
+    sig: v.sig
+  };
+  return isEvent(copy) ? copy : null;
+};
+var GOOD_LIMIT = 4096;
+var goodSignatures = /* @__PURE__ */ new WeakMap();
+function goodKey(copy) {
+  const id = sha256Hex(JSON.stringify([0, copy.pubkey, copy.created_at, copy.kind, copy.tags, copy.content]));
+  return id === copy.id ? `${copy.id}:${copy.sig}:${copy.pubkey}` : null;
+}
+function remember(verify, key) {
+  let good = goodSignatures.get(verify);
+  if (good === void 0) {
+    good = /* @__PURE__ */ new Map();
+    goodSignatures.set(verify, good);
   }
+  good.set(key, true);
+  if (good.size > GOOD_LIMIT) good.delete(good.keys().next().value);
+}
+var checks = (verify, copy) => {
+  const key = goodKey(copy);
+  if (key !== null && goodSignatures.get(verify)?.has(key) === true) return true;
+  let ok;
+  try {
+    ok = verify(copy) === true;
+  } catch {
+    ok = false;
+  }
+  if (ok && key !== null) remember(verify, key);
+  return ok;
 };
 function resolveEndorsements(options) {
   if (typeof options?.verify !== "function") {
@@ -1112,8 +1333,9 @@ function resolveEndorsements(options) {
   const counted = [.../* @__PURE__ */ new Set([...follows, ...(options.counted ?? []).filter((k) => HEX64.test(k))])].sort();
   const countedSet = new Set(counted);
   const listedBy = /* @__PURE__ */ new Map();
-  for (const event of options.lists ?? []) {
-    if (!isEvent(event) || event.kind !== CURATION_SET_KIND || !followSet.has(event.pubkey)) continue;
+  for (const raw of options.lists ?? []) {
+    const event = copyOf(raw);
+    if (event === null || event.kind !== CURATION_SET_KIND || !followSet.has(event.pubkey)) continue;
     if (!checks(options.verify, event)) continue;
     for (const tag of event.tags) {
       if (tag[0] !== "a" || typeof tag[1] !== "string" || tag[1] === "") continue;
@@ -1286,7 +1508,7 @@ var NOSTR_PROVIDER_IDS = [
 ];
 
 // ../nostr/src/presets.ts
-import { RECIPE_SPEC } from "./bitfeed.js";
+import { RECIPE_SPEC, RecipeValidationError } from "./bitfeed.js";
 function contentFilters(options) {
   const kinds = options.kinds ?? [KIND_TEXT_NOTE];
   return [
@@ -1442,6 +1664,48 @@ function discoverRecipe(options = {}) {
     exploration: 0.4
   };
 }
+function curatedDiscoveryRecipe(curators, options = {}) {
+  const normalized = normalizeCurators(curators);
+  const issues = [...normalized.issues];
+  if (normalized.curators.length === 0 && issues.length === 0) issues.push("curators must name at least one curator");
+  if (issues.length > 0) throw new RecipeValidationError(issues);
+  const kinds = options.kinds ?? [KIND_TEXT_NOTE];
+  const fill = options.fillFromGlobal !== false;
+  const curated = { curators: normalized.curators, ...options.set !== void 0 ? { set: [...options.set] } : {} };
+  return {
+    ...base("Curated discovery", options),
+    sources: [
+      { provider: "nostr.following", lane: "following", optional: true, input: { kinds } },
+      { provider: "nostr.curationSets", lane: "curated", optional: true, input: curated },
+      { provider: "nostr.followSets", lane: "curatedPeople", optional: true, input: { ...curated, kinds } },
+      ...fill ? [{ provider: "nostr.kinds", lane: "global", optional: true, input: { kinds } }] : []
+    ],
+    enrichers: [
+      { provider: "nostr.socialGraph", optional: true },
+      { provider: "nostr.engagement", optional: true }
+    ],
+    filters: [...contentFilters(options) ?? [], { provider: "bitfeed.exclude", params: { field: "topics" } }],
+    scorers: [
+      { provider: "bitfeed.recency", weight: 0.35, params: { halfLife: 172800 } },
+      { provider: "bitfeed.preference", weight: 0.3 },
+      { provider: "nostr.zaps", weight: 0.2, optional: true },
+      { provider: "bitfeed.random", weight: 0.15 }
+    ],
+    mix: [
+      { lane: "following", ratio: 0.4 },
+      { lane: "curated", ratio: 0.4 },
+      { lane: "curatedPeople", ratio: 0.2 },
+      // This engine ignores a fill lane's ratio; an engine older than `fill`
+      // mixes the lane at this small share instead.
+      ...fill ? [{ lane: "global", ratio: 0.05, fill: true }] : []
+    ],
+    constraints: [
+      { provider: "bitfeed.maxPerKey", params: { field: "creator", max: 1, window: 12 } },
+      { provider: "bitfeed.sessionFatigue", params: { field: "topics", decay: 0.5 } }
+    ],
+    exploration: 0.2
+  };
+}
 function forYouRecipe(options = {}) {
   const kinds = options.kinds ?? [KIND_TEXT_NOTE];
   return {
@@ -1520,9 +1784,13 @@ var NOSTR_RECIPES = {
 };
 
 // ../nostr/src/clients/index.ts
+import { sha256Hex as sha256Hex2 } from "./bitfeed.js";
 var DEFAULT_TIMEOUT_MS = 4e3;
 function isUsable(event) {
   return typeof event.id === "string" && typeof event.pubkey === "string" && typeof event.created_at === "number" && typeof event.kind === "number" && Array.isArray(event.tags) && typeof event.content === "string";
+}
+function idIsOwnHash(event) {
+  return sha256Hex2(JSON.stringify([0, event.pubkey, event.created_at, event.kind, event.tags, event.content])) === event.id;
 }
 function createNdkClient(ndk, options = {}) {
   const timeoutMs = options.timeoutMs ?? DEFAULT_TIMEOUT_MS;
@@ -1546,11 +1814,58 @@ function createNdkClient(ndk, options = {}) {
       const events = [];
       for (const item of results) {
         const raw = typeof item.rawEvent === "function" ? item.rawEvent() : item;
-        if (isUsable(raw)) events.push(raw);
+        if (isUsable(raw) && idIsOwnHash(raw)) events.push(raw);
       }
       return dedupeEvents(events);
     }
   };
+}
+function closeQuietly(sub, reason) {
+  try {
+    const closing = sub.close(reason);
+    if (closing instanceof Promise) closing.catch(() => void 0);
+  } catch {
+  }
+}
+function readRelay(pool, url, filter, maxWait, verifiedIds) {
+  return new Promise((resolve) => {
+    const events = [];
+    let sub;
+    let ended = false;
+    let settled = false;
+    const finish = () => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      resolve(events);
+    };
+    const end = (reason) => {
+      if (ended) return;
+      ended = true;
+      if (sub !== void 0) closeQuietly(sub, reason);
+    };
+    const timer = setTimeout(() => {
+      end("timed out");
+      finish();
+    }, maxWait * 2);
+    try {
+      sub = pool.subscribeMany?.([url], filter, {
+        maxWait,
+        alreadyHaveEvent: (id) => verifiedIds.has(id),
+        onevent: (event) => {
+          if (settled || verifiedIds.has(event.id)) return;
+          verifiedIds.add(event.id);
+          events.push(event);
+        },
+        oneose: () => end("closed automatically on eose"),
+        onclose: () => finish()
+      });
+      if (sub === void 0) finish();
+      else if (ended) closeQuietly(sub, "closed automatically on eose");
+    } catch {
+      finish();
+    }
+  });
 }
 function createNostrToolsClient(pool, options = {}) {
   const fallbackRelays = options.relays ?? [];
@@ -1559,15 +1874,20 @@ function createNostrToolsClient(pool, options = {}) {
     async query(filters, queryOptions) {
       const relays = queryOptions?.relays ?? fallbackRelays;
       if (filters.length === 0 || relays.length === 0) return [];
-      const batches = await Promise.all(
-        filters.map(async (filter) => {
+      const verifiedIds = /* @__PURE__ */ new Set();
+      const reads = filters.flatMap(
+        (filter) => relays.map(async (url) => {
+          if (typeof pool.subscribeMany === "function") {
+            return readRelay(pool, url, filter, maxWait, verifiedIds);
+          }
           try {
-            return await pool.querySync(relays, filter, { maxWait });
+            return await pool.querySync([url], filter, { maxWait });
           } catch {
             return [];
           }
         })
       );
+      const batches = await Promise.all(reads);
       return dedupeEvents(batches.flat().filter(isUsable));
     }
   };
@@ -1584,6 +1904,204 @@ function withTimeout(client, timeoutMs = DEFAULT_TIMEOUT_MS) {
       } finally {
         if (timer !== void 0) clearTimeout(timer);
       }
+    }
+  };
+}
+
+// ../nostr/src/local/index.ts
+var isReplaceableKind = (kind) => kind === 0 || kind === 3 || kind >= 1e4 && kind < 2e4;
+var isAddressableKind = (kind) => kind >= 3e4 && kind < 4e4;
+var isEphemeralKind = (kind) => kind >= 2e4 && kind < 3e4;
+var KIND_DELETION = 5;
+function versionAddress(event) {
+  if (isAddressableKind(event.kind)) {
+    const d = event.tags.find((tag) => tag[0] === "d")?.[1] ?? "";
+    return `${event.kind}:${event.pubkey}:${d}`;
+  }
+  if (isReplaceableKind(event.kind)) return `${event.kind}:${event.pubkey}`;
+  return null;
+}
+function supersedes(a, b) {
+  return a.created_at > b.created_at || a.created_at === b.created_at && a.id < b.id;
+}
+function matchesFilter(event, filter) {
+  if (filter.search !== void 0) return false;
+  if (filter.ids !== void 0 && !filter.ids.includes(event.id)) return false;
+  if (filter.authors !== void 0 && !filter.authors.includes(event.pubkey)) return false;
+  if (filter.kinds !== void 0 && !filter.kinds.includes(event.kind)) return false;
+  if (filter.since !== void 0 && event.created_at < filter.since) return false;
+  if (filter.until !== void 0 && event.created_at > filter.until) return false;
+  for (const key of Object.keys(filter)) {
+    if (key[0] !== "#" || key.length !== 2) continue;
+    const wanted = filter[key];
+    if (wanted === void 0) continue;
+    const name = key[1];
+    if (!event.tags.some((tag) => tag[0] === name && tag[1] !== void 0 && wanted.includes(tag[1]))) return false;
+  }
+  return true;
+}
+function newestFirst(a, b) {
+  return b.created_at - a.created_at || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
+}
+function deletionTargets(deletion) {
+  const ids = [];
+  const addresses = [];
+  for (const tag of deletion.tags) {
+    if (tag[0] === "e" && typeof tag[1] === "string") ids.push(tag[1]);
+    if (tag[0] === "a" && typeof tag[1] === "string" && tag[1].split(":")[1] === deletion.pubkey) addresses.push(tag[1]);
+  }
+  return { ids, addresses };
+}
+function answer(events, filters) {
+  const all = [...events];
+  const out = /* @__PURE__ */ new Map();
+  for (const filter of filters) {
+    const matched = all.filter((event) => matchesFilter(event, filter)).sort(newestFirst);
+    const kept = filter.limit === void 0 ? matched : matched.slice(0, Math.max(0, filter.limit));
+    for (const event of kept) out.set(event.id, event);
+  }
+  return [...out.values()].sort(newestFirst);
+}
+function memoryEventStore(options = {}) {
+  const maxEvents = Math.max(1, Math.floor(options.maxEvents ?? 5e3));
+  const events = /* @__PURE__ */ new Map();
+  const byAddress = /* @__PURE__ */ new Map();
+  const deletedIds = /* @__PURE__ */ new Map();
+  const deletedAddresses = /* @__PURE__ */ new Map();
+  const remove = (id) => {
+    const event = events.get(id);
+    if (event === void 0) return;
+    events.delete(id);
+    const address = versionAddress(event);
+    if (address !== null && byAddress.get(address) === id) byAddress.delete(address);
+  };
+  const forget = (map) => {
+    while (map.size > maxEvents) {
+      const oldest = map.keys().next();
+      if (oldest.done === true) break;
+      map.delete(oldest.value);
+    }
+  };
+  return {
+    async put(incoming) {
+      for (const event of incoming) {
+        if (isEphemeralKind(event.kind) || events.has(event.id)) continue;
+        if (deletedIds.get(event.id) === event.pubkey) continue;
+        const address = versionAddress(event);
+        if (address !== null && isAddressableKind(event.kind)) {
+          const until = deletedAddresses.get(address);
+          if (until !== void 0 && event.created_at <= until) continue;
+        }
+        if (event.kind === KIND_DELETION) {
+          const targets = deletionTargets(event);
+          for (const id of targets.ids) {
+            deletedIds.set(id, event.pubkey);
+            if (events.get(id)?.pubkey === event.pubkey) remove(id);
+          }
+          for (const target of targets.addresses) {
+            deletedAddresses.set(target, Math.max(deletedAddresses.get(target) ?? 0, event.created_at));
+            const current = byAddress.get(target);
+            if (current !== void 0 && events.get(current).created_at <= event.created_at) remove(current);
+          }
+          forget(deletedIds);
+          forget(deletedAddresses);
+        }
+        if (address !== null) {
+          const current = byAddress.get(address);
+          if (current !== void 0) {
+            if (!supersedes(event, events.get(current))) continue;
+            remove(current);
+          }
+          byAddress.set(address, event.id);
+        }
+        events.set(event.id, event);
+      }
+      if (events.size > maxEvents) {
+        const oldest = [...events.values()].sort(newestFirst).slice(maxEvents);
+        for (const event of oldest) remove(event.id);
+      }
+    },
+    async query(filters) {
+      return answer(events.values(), filters);
+    }
+  };
+}
+var CHECK_CHUNK = 250;
+function deletionChecks(served) {
+  const ids = served.map((event) => event.id);
+  const addresses = [...new Set(served.filter((event) => isAddressableKind(event.kind)).map((event) => versionAddress(event)))];
+  const checks2 = [];
+  for (let i = 0; i < ids.length; i += CHECK_CHUNK) checks2.push({ kinds: [KIND_DELETION], "#e": ids.slice(i, i + CHECK_CHUNK) });
+  for (let i = 0; i < addresses.length; i += CHECK_CHUNK) checks2.push({ kinds: [KIND_DELETION], "#a": addresses.slice(i, i + CHECK_CHUNK) });
+  return checks2;
+}
+function withoutDeleted(events) {
+  const deletions = events.filter((event) => event.kind === KIND_DELETION);
+  if (deletions.length === 0) return [...events];
+  const ids = /* @__PURE__ */ new Map();
+  const addresses = /* @__PURE__ */ new Map();
+  for (const deletion of deletions) {
+    const targets = deletionTargets(deletion);
+    for (const id of targets.ids) ids.set(id, deletion.pubkey);
+    for (const address of targets.addresses) addresses.set(address, Math.max(addresses.get(address) ?? 0, deletion.created_at));
+  }
+  return events.filter((event) => {
+    if (ids.get(event.id) === event.pubkey) return false;
+    const address = isAddressableKind(event.kind) ? versionAddress(event) : null;
+    const until = address === null ? void 0 : addresses.get(address);
+    return until === void 0 || event.created_at > until;
+  });
+}
+function localFirstClient(client, store, options = {}) {
+  const refreshing = /* @__PURE__ */ new Set();
+  const keep = async (events) => {
+    try {
+      await store.put(events);
+    } catch {
+    }
+  };
+  const refresh = (filters, queryOptions, served) => {
+    const key = JSON.stringify([filters, queryOptions?.relays ?? null]);
+    if (refreshing.has(key)) return;
+    refreshing.add(key);
+    void (async () => {
+      try {
+        const fresh = await client.query([...filters, ...deletionChecks(served)], queryOptions);
+        const had = new Set(served.map((event) => event.id));
+        const unseen = fresh.filter((event) => !had.has(event.id)).map((event) => event.id);
+        if (unseen.length > 0) {
+          const known = await store.query([{ ids: unseen }]).catch(() => []);
+          for (const event of known) had.add(event.id);
+        }
+        await keep(fresh);
+        const count = fresh.filter((event) => !had.has(event.id)).length;
+        if (count > 0) options.onFresh?.(count);
+      } catch {
+      } finally {
+        refreshing.delete(key);
+      }
+    })();
+  };
+  return {
+    async query(filters, queryOptions) {
+      if (filters.some((filter) => filter.search !== void 0)) {
+        const events2 = await client.query(filters, queryOptions);
+        await keep(events2);
+        return withoutDeleted(events2);
+      }
+      let stored = [];
+      try {
+        stored = await store.query(filters);
+      } catch {
+        stored = [];
+      }
+      if (stored.length > 0) {
+        refresh(filters, queryOptions, stored);
+        return stored;
+      }
+      const events = await client.query(filters, queryOptions);
+      await keep(events);
+      return withoutDeleted(events);
     }
   };
 }
@@ -1624,6 +2142,7 @@ export {
   createNostrToolsClient,
   createScorers,
   createSources,
+  curatedDiscoveryRecipe,
   curationSetsSource,
   dTag,
   dedupeEvents,
@@ -1657,7 +2176,9 @@ export {
   latestRecipe,
   listRecipe,
   loadViewerState,
+  localFirstClient,
   mediaFollowsSource,
+  memoryEventStore,
   mergePrivateEntries,
   muteListFilter,
   notRepliesFilter,

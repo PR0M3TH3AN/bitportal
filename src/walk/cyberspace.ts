@@ -1295,6 +1295,8 @@ export function createCyberspace(deps: CyberspaceDeps): Cyberspace {
     const more = ranked.filter((r) => !feedHas.has(r.entry.id) && !feedGone.has(r.entry.id));
     if (!more.length) return;
     for (const r of more) feedHas.set(r.entry.id, r);
+    // For trials, as when laid out: the strangers' worlds the Feed holds now.
+    state.feedStrangers = [...feedHas.values()].filter((r) => r.stranger && !feedGone.has(r.entry.id)).map((r) => r.entry.world.title);
     feedAdd(more);
   };
   /**
