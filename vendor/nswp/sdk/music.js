@@ -10,6 +10,10 @@ import {
   docentPlan,
   torsoAt
 } from "./shared-LURF4TS5.js";
+import {
+  LATENCY_MOST_S,
+  heardLatency
+} from "./shared-PEFTM6FP.js";
 import "./shared-QLSLERQ3.js";
 
 // packages/sdk/src/music-performance.ts
@@ -1018,6 +1022,7 @@ var StandInVoice = class {
     this.gain.gain.cancelScheduledValues(t);
     this.gain.gain.setValueAtTime(0, t);
     this.osc.frequency.cancelScheduledValues(t);
+    for (const b of this.bands) b.frequency.cancelScheduledValues(t);
   }
   dispose() {
     this.stop();
@@ -1362,6 +1367,60 @@ var InSceneCaption = class {
     this.mesh.geometry.dispose();
     this.material.dispose();
     this.texture.dispose();
+  }
+};
+
+// packages/sdk/src/music-in-step.ts
+var IN_STEP_WITHIN_S = 0.05;
+var IN_STEP_SAMPLES = 4;
+var InStep = class {
+  where;
+  within;
+  samples;
+  gaps = [];
+  /** Moves made, and their sum in seconds (+: the player was ahead and was moved later). */
+  moves = 0;
+  moved = 0;
+  /** The last reading, in seconds (the player's position less the timeline's), or null before the first. */
+  gap = null;
+  /**
+   * `where`: where the shared timeline is now, in the same seconds as the player's position (for a work, its seconds
+   * since its start by the room's clock); null while there is none to keep to.
+   */
+  constructor(where, o = {}) {
+    this.where = where;
+    this.within = o.within ?? IN_STEP_WITHIN_S;
+    this.samples = Math.max(1, o.samples ?? IN_STEP_SAMPLES);
+  }
+  /** Where the timeline is now, or null. */
+  get now() {
+    const w = this.where();
+    return w === null || !Number.isFinite(w) ? null : w;
+  }
+  /**
+   * One look, `at` the player's position now (null: not playing). Returns how far the player is to move, in seconds
+   * (its position less the timeline's: add it to the clock time of its second 0), or null to stay.
+   */
+  look(at) {
+    const w = this.now;
+    if (at === null || w === null) {
+      this.gaps = [];
+      return null;
+    }
+    this.gaps.push(at - w);
+    if (this.gaps.length < this.samples) return null;
+    const sorted = [...this.gaps].sort((a, b) => a - b);
+    this.gaps = [];
+    const m = sorted.length % 2 ? sorted[(sorted.length - 1) / 2] : (sorted[sorted.length / 2 - 1] + sorted[sorted.length / 2]) / 2;
+    this.gap = m;
+    if (Math.abs(m) <= this.within) return null;
+    this.moves++;
+    this.moved += m;
+    return m;
+  }
+  /** Forgets what it has noted (a player started again, or moved: the next reading is of where it is now). */
+  reset() {
+    this.gaps = [];
   }
 };
 
@@ -1713,15 +1772,56 @@ var SWITCH_FADE_S = 0.02;
 var WINDOW_RATE = 48e3;
 var EARLY_S = 0.05;
 var RUN_ON_S = 0.02;
+var MOVE_DIP_S = 4e-3;
 var PartPlayer = class {
   ctx;
   out;
-  startAt;
+  origin;
   now = null;
   constructor(ctx, out, startAt) {
     this.ctx = ctx;
     this.out = out;
-    this.startAt = startAt;
+    this.origin = startAt;
+  }
+  /** The audio clock's time at the work's second 0. */
+  get startAt() {
+    return this.origin;
+  }
+  /**
+   * Plays on from a new `startAt` (a part kept to a timeline it has slipped from: `InStep`): from a moment
+   * `SWITCH_AHEAD_S` ahead, past this render's audio, every window placed is placed again on the new clock from what it
+   * decoded (nothing waits on a decode), dipping for `MOVE_DIP_S` either side so the jump makes no click. Moved later, a
+   * little of the music is heard again (from each window's pre-roll); moved earlier, a little is left out. Returns that
+   * moment on the clock, or null when nothing sounds.
+   */
+  moveTo(startAt) {
+    this.origin = startAt;
+    const sd = this.now;
+    if (!sd) return null;
+    const { ctx } = this;
+    const cut = Math.max(ctx.currentTime + SWITCH_AHEAD_S, sd.from);
+    if (cut >= sd.until) return null;
+    const again = [];
+    for (const [i, w] of sd.windows) {
+      if (w.last <= cut) continue;
+      try {
+        w.source.stop(cut);
+      } catch {
+      }
+      sd.windows.delete(i);
+      again.push([i, w.d]);
+    }
+    sd.from = cut;
+    const g = sd.fade.gain;
+    g.setValueAtTime(1, Math.max(ctx.currentTime, cut - MOVE_DIP_S));
+    g.linearRampToValueAtTime(0, cut);
+    g.linearRampToValueAtTime(1, cut + MOVE_DIP_S);
+    const firstOf = (i, d) => startAt + sd.part.windows[i].start + (d.late ?? 0);
+    const spans = again.some(([i, d]) => firstOf(i, d) <= cut);
+    const fill = spans ? -1 : again.reduce((b, [i, d]) => b < 0 || firstOf(i, d) < firstOf(b, again.find(([j]) => j === b)[1]) ? i : b, -1);
+    for (const [i, d] of again) this.place(sd, i, d, i === fill);
+    void this.look();
+    return cut;
   }
   /** The part it plays now. */
   get part() {
@@ -1787,7 +1887,7 @@ var PartPlayer = class {
    * A window decoded, placed on the clock: from its first sample to the next window's (the last: to the end of what
    * decoded). Where it comes late (decoded after its time), the rest of it from now on, still on the music's clock.
    */
-  place(sd, i, d) {
+  place(sd, i, d, fill = false) {
     const { ctx, startAt } = this;
     const w = sd.part.windows[i];
     const rate = d.buffer.sampleRate;
@@ -1796,7 +1896,8 @@ var PartPlayer = class {
     const toEnd = w.end === null && sd.until === Number.POSITIVE_INFINITY;
     const last = Math.min(sd.until, w.end === null ? first + (d.buffer.length - Math.round(d.skip * rate)) / rate : on(startAt + w.end));
     const soonest = ctx.currentTime + 0.01;
-    const begin = Math.max(first, sd.from, soonest);
+    let begin = Math.max(first, sd.from, soonest);
+    if (fill && first > sd.from && first - sd.from <= d.skip && i > 0) begin = Math.max(sd.from, soonest);
     if (begin >= last) return;
     const from = d.skip + (begin - first);
     const source = ctx.createBufferSource();
@@ -1816,7 +1917,7 @@ var PartPlayer = class {
     } else source.connect(sd.fade);
     source.start(begin - early, from - early);
     if (!toEnd) source.stop(last + runOn);
-    sd.windows.set(i, { source, gate });
+    sd.windows.set(i, { source, gate, d, last });
     source.onended = () => {
       source.disconnect();
       gate?.disconnect();
@@ -1904,6 +2005,8 @@ var Choir = class {
   level = 1;
   audio = null;
   looking = null;
+  /** The timeline it is kept to, while it plays (`start(…, { keep })`), and how it has kept to it. */
+  keeping = null;
   /** Disposed: a part handed on later (a fetch still on its way) is not held. */
   disposed = false;
   heardFrom = null;
@@ -2037,6 +2140,16 @@ var Choir = class {
     return this.startAt === null || !this.audio ? null : this.audio.ctx.currentTime - this.startAt;
   }
   /**
+   * Where the performance is as the visitor hears it: `at` less the time a sound takes to reach their ears
+   * (`heardLatency`: about 50 ms on a desk's speakers, 150 to 250 ms more over Bluetooth). Each frame's figures (mouths,
+   * hands, keys, bows) and the words on screen go by this, so they are seen with the sound, not before it. Null when it
+   * is not playing.
+   */
+  get heardAt() {
+    const at = this.at;
+    return at === null ? null : at - heardLatency(this.audio?.ctx);
+  }
+  /**
    * Starts `from` seconds into the performance. `ctx` and `out` are the world's: on the kit, `ctx.audio.context` and
    * `ctx.audio.music`, so it is heard at the visitor's music level, rings with the place's echo, goes quiet at "All
    * sound off" and passes the kit's limiter (do not also `setLevel` it then). It brings no echo of its own. `echo`: the
@@ -2044,12 +2157,14 @@ var Choir = class {
    */
   start(ctx, out, from = 0, o = {}) {
     this.stop();
+    this.keeping = o.keep ? new InStep(o.keep) : null;
+    const there = this.keeping?.now ?? null;
     const gain = ctx.createGain();
     gain.gain.value = this.level;
     gain.connect(out);
     this.carry = o.echo ? { ...this.room, heardTo: this.room.heardTo * 2 } : this.room;
     this.audio = { ctx, out: gain };
-    const begins = ctx.currentTime + 0.15 - from;
+    const begins = there !== null ? ctx.currentTime - there : ctx.currentTime + 0.15 - from;
     this.startAt = ctx.sampleRate > 0 ? Math.round(begins * ctx.sampleRate) / ctx.sampleRate : begins;
     this.group.updateMatrixWorld(true);
     if (!("startRendering" in ctx)) this.looking = setInterval(() => void this.look(), PLAY_LOOK_S * 1e3);
@@ -2061,7 +2176,33 @@ var Choir = class {
         s.voice = new StandInVoice(ctx, this.gainOf(s), { room: this.carry });
         this.voiceAt(s);
         s.voice.at(this.world.x, this.world.y, this.world.z);
-        s.voice.play(sungNotes(s.performer, FORMANT_SCALE[s.part] ?? 1, Math.max(0, from)), this.startAt);
+        s.voice.play(sungNotes(s.performer, FORMANT_SCALE[s.part] ?? 1, Math.max(0, there ?? from)), this.startAt);
+      }
+    }
+  }
+  /**
+   * How it has kept to the timeline it was started on (`start(…, { keep })`): its last reading (its position less the
+   * timeline's, in seconds), and the moves it made and their sum. Null when it keeps to none.
+   */
+  get inStep() {
+    const k = this.keeping;
+    return k ? { gap: k.gap, moves: k.moves, moved: k.moved } : null;
+  }
+  /**
+   * Moved `by` seconds on the audio clock (its position less the timeline's): its second 0 that much later, every part
+   * placed again from a moment a little ahead (`PartPlayer.moveTo`), every stand-in's notes again from where it is now.
+   */
+  moveBy(by) {
+    if (!this.audio || this.startAt === null) return;
+    const { ctx } = this.audio;
+    const to = this.startAt + by;
+    this.startAt = ctx.sampleRate > 0 ? Math.round(to * ctx.sampleRate) / ctx.sampleRate : to;
+    const at = Math.max(0, ctx.currentTime - this.startAt);
+    for (const s of this.performers) {
+      s.playing?.moveTo(this.startAt);
+      if (s.voice) {
+        s.voice.stop();
+        s.voice.play(sungNotes(s.performer, FORMANT_SCALE[s.part] ?? 1, at), this.startAt);
       }
     }
   }
@@ -2245,6 +2386,9 @@ var Choir = class {
    * offline render asks for it itself (at each `suspend`), and awaits it.
    */
   async look() {
+    const at = this.at;
+    const by = this.keeping?.look(at !== null && at >= 0 && at <= this.performance.seconds ? at : null) ?? null;
+    if (by !== null) this.moveBy(by);
     await Promise.all(this.performers.map((s) => s.playing?.look()));
   }
   stop() {
@@ -2263,6 +2407,7 @@ var Choir = class {
     this.audio?.out.disconnect();
     this.audio = null;
     this.startAt = null;
+    this.keeping = null;
   }
   /**
    * Lets every performer's own part go (what it holds, as it came, and any window decoded), after stopping: the figures
@@ -2284,7 +2429,7 @@ var Choir = class {
    * scene).
    */
   update(dt, head) {
-    const t = this.at;
+    const t = this.heardAt;
     if (head) this.heardFrom = (this.heardFrom ?? new THREE5.Vector3()).copy(head.at);
     let shown = true;
     for (let o = this.group; o; o = o.parent) if (!o.visible) shown = false;
@@ -3335,11 +3480,29 @@ var JUKE = {
   /** How many the board shows next: the queue's first, then the music's own choices. The menu lists the whole queue. */
   shown: 3,
   /** The longest word the room carries. */
-  longest: 200
+  longest: 200,
+  /** How many times a member asks the host's time on choosing a host, how far apart, and then how often. */
+  pings: 3,
+  pingApartMs: 100,
+  pingEveryMs: 2e4,
+  /** How many answers a member keeps (the one that came back soonest is its reading), and the longest round trip taken. */
+  pongsKept: 8,
+  longestTripMs: 5e3,
+  /**
+   * How long a member holds the host's word for its first answers (all of the first few: one round trip can be slow one
+   * way, and the work is begun by what is read then), at most.
+   */
+  holdForTimeMs: 1e3
 };
 var WORK = /^[a-z0-9-]{3,120}$/;
 var SECONDS = /^\d{1,12}$/;
 var MS = /^\d{1,15}$/;
+function jukePing(sent) {
+  return `juke:ping:${Math.max(0, Math.floor(sent))}`;
+}
+function jukePong(sent, host) {
+  return `juke:pong:${Math.max(0, Math.floor(sent))}:${Math.max(0, Math.floor(host))}`;
+}
 function jukeHere(since, ask) {
   return `juke:here:${Math.max(0, Math.floor(since))}:${ask ? `${ask.work}@${Math.floor(ask.at)}` : ""}`;
 }
@@ -3363,6 +3526,10 @@ function readJukeWord(said) {
     if (!a || !WORK.test(a[1]) || !MS.test(a[2])) return null;
     return { t: "here", since: Number(m[1]), ask: { work: a[1], at: Number(a[2]) } };
   }
+  m = /^juke:ping:(\d+)$/.exec(said);
+  if (m) return MS.test(m[1]) ? { t: "ping", sent: Number(m[1]) } : null;
+  m = /^juke:pong:(\d+):(\d+)$/.exec(said);
+  if (m) return MS.test(m[1]) && MS.test(m[2]) ? { t: "pong", sent: Number(m[1]), host: Number(m[2]) } : null;
   m = /^juke:now:([^@]+)@(\d+)(?:;(.*))?$/.exec(said);
   if (m) {
     if (!WORK.test(m[1]) || !MS.test(m[2])) return null;
@@ -3408,7 +3575,7 @@ function roomJukeboxChannel(room) {
   return {
     me: () => room.self.pubkey,
     since: () => room.joinedSince,
-    send: (word, to) => room.tellJuke(word, to),
+    send: (word, to, o) => room.tellJuke(word, to, o),
     members: () => room.members,
     listen(o) {
       const offs = [room.on("juke", (m, said) => o.heard(m.pubkey, said)), room.on("member", (m) => o.came(m.pubkey)), room.on("leave", (m) => o.gone(m.pubkey))];
@@ -3459,6 +3626,19 @@ var Jukebox = class {
   changeFns = [];
   clock;
   works;
+  /** The host whose time this member reads (null: it hosts, or is alone), and what it has heard of it. */
+  timeOf = null;
+  timeRound = 0;
+  pongs = [];
+  asked = /* @__PURE__ */ new Set();
+  /** The host's clock less this one's, in milliseconds, by its quickest answer; null before the first. */
+  offsetMs = null;
+  /** The host gave no answer in time (an older kit): its word is followed at once, by this member's own clock. */
+  unanswered = false;
+  /** The first few answers are in (or the time to wait for them is up): the host's word is followed at once. */
+  settledTime = false;
+  /** The host's word, held for a first answer. */
+  held = null;
   /** The room, or null out of one (the visitor alone is their own host). Again whenever the room changes. */
   setChannel(channel) {
     this.unlisten?.();
@@ -3466,6 +3646,12 @@ var Jukebox = class {
     this.channel = channel;
     this.members.clear();
     this.nowOf.clear();
+    this.timeOf = null;
+    this.timeRound++;
+    this.offsetMs = null;
+    this.pongs = [];
+    this.asked.clear();
+    this.held = null;
     this.settledAt = this.clock() + (channel ? JUKE.settleMs : 0);
     if (channel) {
       this.unlisten = channel.listen({
@@ -3514,6 +3700,24 @@ var Jukebox = class {
   get hosting() {
     return this.leading();
   }
+  /**
+   * Where `work` is now by the room's time (the host's clock, as this member reads it), in seconds; null unless it is
+   * the one playing here. For a performer kept to the room (`Choir.start(…, { keep })`): it follows each new reading.
+   */
+  position(work) {
+    const c = this.current;
+    if (!c || c.work !== work || this.runner.playing !== work) return null;
+    return (this.roomNow() - c.start) / 1e3;
+  }
+  /**
+   * The host's time as this member reads it: its clock less this one's (ms; 0 hosting or alone), the round trip of the
+   * answer that says so, and whether the host has answered at all (null: nothing to read).
+   */
+  get time() {
+    if (this.timeOf === null) return this.channel ? { offsetMs: 0, tripMs: null, answered: true } : null;
+    const best = this.pongs.length ? this.pongs.reduce((a, b) => b.trip < a.trip ? b : a) : null;
+    return { offsetMs: this.offsetMs ?? 0, tripMs: best?.trip ?? null, answered: this.offsetMs !== null };
+  }
   /** What plays, what comes next, and this visitor's own ask. */
   get board() {
     const titled = (q) => ({ work: q.work, title: this.titleOf(q.work), askedBy: q.askers.map((k) => this.nameOf(k)), chosen: "asked" });
@@ -3536,6 +3740,7 @@ var Jukebox = class {
   }
   dispose() {
     this.disposed = true;
+    this.timeRound++;
     this.unlisten?.();
     if (this.startTimer) clearTimeout(this.startTimer);
     for (const t of this.timers) clearTimeout(t);
@@ -3575,6 +3780,64 @@ var Jukebox = class {
     all.push({ key: this.me(), since: this.mySince() });
     return jukeboxHost(all) ?? this.me();
   }
+  /** Now by the room's time: the host's clock, as this member reads it. */
+  roomNow() {
+    return this.clock() + (this.timeOf !== null && this.offsetMs !== null ? this.offsetMs : 0);
+  }
+  /**
+   * The host whose time to read: on choosing another, everything heard of the last is let go, and its time is asked a
+   * few times and then every `pingEveryMs`, each to it alone and said once.
+   */
+  watchTime() {
+    const host = this.channel && !this.leading() && this.electedHost() !== this.me() ? this.electedHost() : null;
+    if (host === this.timeOf) return;
+    this.timeOf = host;
+    this.pongs = [];
+    this.asked.clear();
+    this.offsetMs = null;
+    this.unanswered = false;
+    this.settledTime = false;
+    const round = ++this.timeRound;
+    if (host === null) {
+      this.release();
+      return;
+    }
+    const ask = () => {
+      if (round !== this.timeRound) return;
+      const t = Math.floor(this.clock());
+      this.asked.add(t);
+      if (this.asked.size > JUKE.pongsKept * 2) this.asked.delete(this.asked.values().next().value);
+      this.channel?.send(jukePing(t), host, { once: true });
+    };
+    for (let i = 0; i < JUKE.pings; i++) this.later(i * JUKE.pingApartMs, ask);
+    const every = () => {
+      if (round !== this.timeRound) return;
+      ask();
+      this.later(JUKE.pingEveryMs, every);
+    };
+    this.later(JUKE.pingEveryMs, every);
+    this.later(JUKE.holdForTimeMs, () => {
+      if (round !== this.timeRound) return;
+      if (this.offsetMs === null) this.unanswered = true;
+      this.settledTime = true;
+      this.release();
+    });
+  }
+  /** The host's word: followed now, or held for a first reading of its time (`holdForTimeMs` at most). */
+  followSoon(w) {
+    if (this.timeOf !== null && !this.settledTime) {
+      this.held = w;
+      return;
+    }
+    this.held = null;
+    this.follow(w);
+  }
+  /** A held word followed, if it is still the host's last. */
+  release() {
+    const w = this.held;
+    this.held = null;
+    if (w && !this.leading() && this.nowOf.get(this.electedHost()) === w) this.follow(w);
+  }
   leading() {
     if (!this.channel) return true;
     return this.electedHost() === this.me() && this.clock() >= this.settledAt;
@@ -3585,9 +3848,10 @@ var Jukebox = class {
     const lead = this.leading();
     const became = lead && !this.wasLeading;
     this.wasLeading = lead;
+    this.watchTime();
     if (!lead) {
       const word = this.nowOf.get(this.electedHost());
-      if (word) this.follow(word);
+      if (word) this.followSoon(word);
     } else if (this.begun && !this.runner.playing && (!this.current || became)) {
       if (this.current && !this.runner.playing) this.current = null;
       this.runner.next();
@@ -3597,6 +3861,24 @@ var Jukebox = class {
   heard(from, said) {
     const w = readJukeWord(said);
     if (!w || this.disposed) return;
+    if (w.t === "ping") {
+      this.channel?.send(jukePong(w.sent, this.clock()), from, { once: true });
+      return;
+    }
+    if (w.t === "pong") {
+      if (from !== this.timeOf || !this.asked.delete(w.sent)) return;
+      const now = this.clock();
+      const trip = now - w.sent;
+      if (trip < 0 || trip > JUKE.longestTripMs) return;
+      this.pongs.push({ trip, offset: w.host + trip / 2 - now });
+      if (this.pongs.length > JUKE.pongsKept) this.pongs.shift();
+      this.offsetMs = this.pongs.reduce((a, b) => b.trip < a.trip ? b : a).offset;
+      if (!this.settledTime && this.pongs.length >= JUKE.pings) {
+        this.settledTime = true;
+        this.release();
+      }
+      return;
+    }
     if (w.t === "here") {
       const after = this.channel?.members().find((m) => m.pubkey === from)?.joinedAfterYou;
       const since = after && w.since <= this.mySince() ? this.mySince() + 1 : w.since;
@@ -3606,12 +3888,12 @@ var Jukebox = class {
     }
     this.nowOf.set(from, w);
     if (!this.members.has(from)) return;
-    if (from === this.electedHost() && from !== this.me()) this.follow(w);
+    if (from === this.electedHost() && from !== this.me()) this.followSoon(w);
   }
   came(key) {
     this.later(Math.random() * 600, () => this.channel?.send(this.hereWord(), key));
     const c = this.current;
-    if (this.leading() && c && (this.runner.playing === c.work || c.start > this.clock())) this.channel?.send(jukeNow(c.work, c.start, this.nextWords(c.work)), key);
+    if (this.leading() && c && (this.runner.playing === c.work || c.start > this.roomNow())) this.channel?.send(jukeNow(c.work, c.start, this.nextWords(c.work)), key);
   }
   gone(key) {
     this.members.delete(key);
@@ -3653,12 +3935,12 @@ var Jukebox = class {
   }
   /** The runner began a work: the performers begin at its start, or now, as far into it as it has got. */
   beginNow(work) {
-    const start = this.current?.work === work ? this.current.start : this.clock();
-    const wait = start - this.clock();
+    const start = this.current?.work === work ? this.current.start : this.roomNow();
+    const wait = start - this.roomNow();
     if (wait > 0) {
       this.startTimer = setTimeout(() => {
         this.startTimer = null;
-        if (!this.disposed && this.runner.playing === work) this.o.begin(work, 0);
+        if (!this.disposed && this.runner.playing === work) this.o.begin(work, Math.max(0, this.roomNow() - start) / 1e3);
       }, wait);
     } else this.o.begin(work, Math.max(0, -wait) / 1e3);
   }
@@ -3870,16 +4152,21 @@ export {
   HOST_LINES,
   INSTRUMENTS,
   IN_SCENE,
+  IN_STEP_SAMPLES,
+  IN_STEP_WITHIN_S,
   InSceneCaption,
+  InStep,
   JUKE,
   Jukebox,
   KEEP_DB,
+  LATENCY_MOST_S,
   LEAD_IN,
   LEAN_MOST,
   LIFT_MOST,
   LINGER,
   LONG_REST,
   LoudnessMeter,
+  MOVE_DIP_S,
   MUSIC_CALLS,
   MUSIC_EVENTS,
   NEAR,
@@ -3937,6 +4224,7 @@ export {
   gesture,
   handsFor,
   hash01,
+  heardLatency,
   heldFromKept,
   heldModel,
   heldMoment,
@@ -3952,6 +4240,8 @@ export {
   instrumentSeat,
   jukeHere,
   jukeNow,
+  jukePing,
+  jukePong,
   jukeboxBoard,
   jukeboxChoices,
   jukeboxHost,

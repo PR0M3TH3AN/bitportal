@@ -33,6 +33,11 @@ export interface PerformancePerformer {
         file: string;
         sha256: string;
     };
+    /**
+     * The performer rests the whole work, and says so: no notes, and nothing missing. Without it, a performer with no notes
+     * (or a singer with notes and no words) is taken for a fault (`unheardPerformers`, `nswp music check`).
+     */
+    rests?: true;
 }
 export interface PerformancePart {
     id: string;
@@ -75,7 +80,18 @@ export interface Performance {
  * Reads a performance. Errors (it is not performed): not an object; a format it isn't; no length, or one past four
  * hours; no timeline to beat by (no tempo, or neither beats to a bar nor each bar's beats); no parts; a part that is neither a singer's nor an instrument's, or has no id; a
  * performer's id twice; a note out of order, with no length, or no pitch; a syllable with no words or out of time;
- * an instrument with syllables. Warnings (it is performed as read): the first format name; a field this version
+ * an instrument with syllables; a performer that says it rests and has notes. Warnings (it is performed as read): the first format name; a field this version
  * doesn't know; dynamics outside 0 to 1 or out of order (that point dropped); a stress that isn't 0, 1 or 2 (none).
  */
 export declare function parsePerformance(input: unknown): Result<Performance>;
+/**
+ * The performers of a performance nobody would hear or see perform, where nothing says they rest
+ * (docs/backlog/music-check-refuses-silent-singers.md: three of the Cathedral's carols went live with every singer at no
+ * notes and no syllables; they sang from their served parts, and no face ever moved): a performer with no notes, and a
+ * singer with notes and no words. A performer that rests the whole work says `"rests": true`, and isn't one.
+ */
+export declare function unheardPerformers(perf: Performance): {
+    part: string;
+    performer: string;
+    why: "no_notes" | "no_syllables";
+}[];
