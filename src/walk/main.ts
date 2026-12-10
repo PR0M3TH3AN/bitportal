@@ -87,6 +87,17 @@ import type { Cyberspace } from "./cyberspace.js";
 import { VERSION } from "../shared/version.js";
 import type { FeedRequest, FeedResponse } from "../lobby/feed-worker.js";
 import { handOver } from "../shared/moved.js";
+import { wordsOf } from "../shared/room-words.js";
+import { searchesAlone, setSearchesAlone } from "../shared/shared-halls.js";
+
+/** This site's storage, or null where it can't be had. */
+const storeHere = (): Storage | null => {
+  try {
+    return localStorage;
+  } catch {
+    return null;
+  }
+};
 
 /**
  * Where a door stands: in one of the Room's shortcut frames (`shortcuts`: one of the visitor's own saved doors), or
@@ -190,6 +201,8 @@ interface TestHooks {
   panels?: Panels;
   /** Where a named thing is on the page, in pixels. */
   screenOf?: (name: string) => number[] | null;
+  /** Where a point of the scene is on the screen, or null behind the eye. */
+  screenAt?: (x: number, y: number, z: number) => number[] | null;
   /** Where a Cyberspace hall's door to this world (by its title, the one nearest `near` if given) is on the screen, at the middle of its opening. */
   gateOnScreen?: (title: string, near?: [number, number]) => number[] | null;
   /** In a headset, which hand holds the item now ("left" or "right"), or null. */
@@ -224,6 +237,8 @@ interface TestHooks {
   cyberRankOut?: (title: string) => Promise<void>;
   /** Cyberspace's walls and their detail shown or not, for measuring what they cost. */
   cyberWalls?: (on: boolean) => void;
+  cyberHear?: (word: "hall" | "in", by: string, value: unknown) => void;
+  cyberIds?: () => { id: string; title: string }[];
   cyberspaceBench?: (size: number, query: string) => number;
   renderInfo?: () => { calls: number; triangles: number; geometries: number; textures: number };
   coverOf?: (name: string) => number | null;
@@ -1373,7 +1388,8 @@ async function start(): Promise<void> {
     return visitEntry(door.entry, how, true);
   };
   /** To a world, whether its door is on a wall or only on the list. */
-  const visitEntry = async (entry: Entry, how: "chosen" | "walked" = "chosen", rippled = false) => {
+  /** `ask`: someone else chose this door (it stands in a companion's search): the Airlock shows the whole card. */
+  const visitEntry = async (entry: Entry, how: "chosen" | "walked" = "chosen", rippled = false, ask = false) => {
     if (leaving) return;
     leaving = true;
     state.leaving = entry.id;
@@ -1395,7 +1411,7 @@ async function start(): Promise<void> {
       await crossing.leave({ title: w.title, address: w.url });
       const naddr = encodeNaddr({ kind: WORLD_KIND, pubkey: entry.event.pubkey, identifier: w.d, relays: settings.relays.slice(0, 2) });
       const going = departing();
-      const airlock = buildAirlockUrl(new URL("/go/", location.origin).href, { naddr, url: w.url }, { immersive: true, joined: travelling().joined, mic: travelling().mic, ...going });
+      const airlock = buildAirlockUrl(new URL("/go/", location.origin).href, { naddr, url: w.url }, { immersive: true, joined: travelling().joined, mic: travelling().mic, ...(ask ? { ask: true } : {}), ...going });
       const done = await crossInVr({ crossing, airlock, self: await fromLocal(new URL("/go/", location.origin).href), move: moveHeld }).catch(() => ({ flat: "failed" }) as const);
       state.vrAirlock = "went" in done ? "went" : "back" in done ? "back" : `flat:${done.flat}`;
       if ("went" in done) return;
@@ -1430,7 +1446,7 @@ async function start(): Promise<void> {
       /* already ended */
     }
     // In the room here, and heard: that goes along, so the world at the other end needn't ask again.
-    location.assign(buildAirlockUrl(new URL("/go/", location.origin).href, { naddr, url: w.url }, { immersive, joined: travelling().joined, mic: travelling().mic, ...going }));
+    location.assign(buildAirlockUrl(new URL("/go/", location.origin).href, { naddr, url: w.url }, { immersive, joined: travelling().joined, mic: travelling().mic, ...(ask ? { ask: true } : {}), ...going }));
   };
 
   const raycaster = new THREE.Raycaster();
@@ -1546,6 +1562,10 @@ async function start(): Promise<void> {
     camera.getWorldPosition(raycaster.ray.origin);
     raycaster.ray.direction.set(x, 0, z).sub(raycaster.ray.origin).normalize();
     if (!under()) stepToFloor();
+  };
+  hooks.screenAt = (x, y, z) => {
+    const at = new THREE.Vector3(x, y, z).project(camera);
+    return at.z > 1 ? null : [Math.round(((at.x + 1) / 2) * innerWidth), Math.round(((1 - at.y) / 2) * innerHeight)];
   };
   hooks.screenOf = (name) => {
     const object = scene.getObjectByName(name);
@@ -2735,9 +2755,9 @@ async function start(): Promise<void> {
         // Searched for on arriving, once: going in again later starts with nothing searched, as ever.
         searching: searchOnArrival ?? "",
         hallDoor: (entry, why, stranger) => hallDoorOf(entry, why, stranger),
-        addGate: (gate, entry) => {
+        addGate: (gate, entry, ask) => {
           const to = hostParts(entry.world.url);
-          const made: Clickable = { mesh: gate.target, reach: gate.group, say: `${entry.world.title}, at ${to.prefix}${to.domain}`, act: () => void visitEntry(entry, "chosen") };
+          const made: Clickable = { mesh: gate.target, reach: gate.group, say: `${entry.world.title}, at ${to.prefix}${to.domain}`, act: () => void visitEntry(entry, "chosen", false, ask) };
           gateClicks.set(gate, made);
           standing.push(made);
           clickables.push(made);
@@ -2749,13 +2769,14 @@ async function start(): Promise<void> {
           if (standing.includes(made)) standing.splice(standing.indexOf(made), 1);
           clickables = clickables.filter((x) => x !== made);
         },
-        travel: (entry, how) => void visitEntry(entry, how),
+        travel: (entry, how, ask) => void visitEntry(entry, how, false, ask === true),
         pointedMesh: () => pointedNow,
         device: () => (renderer.xr.isPresenting ? "headset" : currentForm() === "touch" ? "phone" : "desk"),
         motion: () => controls.theme.motion,
         ratings: { me: () => signedInKey, counted: () => countedFor(curators(), keptFollows(signedInKey)), relays: settings.relays },
         addClickable: (c) => {
-          const made: Clickable = { mesh: c.mesh, say: c.say, act: c.act };
+          // What it says is read as it is pointed at: a row of the searches board says what it holds now.
+          const made: Clickable = { mesh: c.mesh, get say() { return c.say; }, act: c.act };
           standing.push(made);
           clickables.push(made);
           cyberClicks.push(made);
@@ -2783,6 +2804,25 @@ async function start(): Promise<void> {
         ask: (title, value) => panels!.keyboard.ask({ title, value, maxLength: 80 }),
         presenting: () => renderer.xr.isPresenting,
         leave: () => leaveCyber(),
+        // Searches seen by the others in Cyberspace's room: through the kit's room words, once it has them.
+        shared: {
+          words: () => (presence.session && presence.roomName === CYBER_ROOM ? wordsOf(presence) : null),
+          me: () => presence.session?.self.pubkey ?? null,
+          alone: () => searchesAlone(storeHere()) || arrivesUnseenHere(),
+          setAlone: (on) => setSearchesAlone(on, storeHere()),
+          people: () => {
+            const heads = new Map(presence.drawn().map((d) => [d.pubkey, d.label.getWorldPosition(new THREE.Vector3())]));
+            return presence.people().map((m) => ({ pubkey: m.pubkey, name: m.name, ...(m.identity ? { identity: m.identity } : {}), head: heads.get(m.pubkey) ?? null }));
+          },
+          follows: () => follows.people.follows(),
+          entryOf: (id) => {
+            const { known, strangers } = cyberWorlds();
+            const own = known.find((e) => e.id === id);
+            if (own) return { entry: own, stranger: false };
+            const theirs = strangers.find((e) => e.id === id);
+            return theirs ? { entry: theirs, stranger: true } : null;
+          },
+        },
       });
       searchOnArrival = null;
       stroll.stop();
@@ -2872,6 +2912,9 @@ async function start(): Promise<void> {
     await cyber?.feedChanged();
   };
   hooks.cyberWalls = (on: boolean) => cyber?.showWalls(on);
+  // Shared searches, for trials: told what the room would say (no kit words yet), and the worlds there are by id.
+  hooks.cyberHear = (word: "hall" | "in", by: string, value: unknown) => (word === "hall" ? cyber?.heardHall(by, value) : cyber?.heardIn(by, value));
+  hooks.cyberIds = () => cyberWorlds().known.map((e) => ({ id: e.id, title: e.world.title }));
   hooks.cyberspace = () => (cyber ? { inside: true, ...cyber.state, halls: cyber.halls(), walls: cyber.walls(), doorsAt: cyber.doorsAt(), searchEnd: cyber.endOf("search") } : { inside: false });
   // For trials: what drawing a frame costs now (the kit's hall trial reads the same numbers).
   hooks.renderInfo = () => ({ calls: renderer.info.render.calls, triangles: renderer.info.render.triangles, geometries: renderer.info.memory.geometries, textures: renderer.info.memory.textures });
