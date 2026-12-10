@@ -65,7 +65,7 @@ async function visitor(name) {
   await ctx.route("**/*", (route) => {
     const url = new URL(route.request().url());
     if (url.protocol === "data:" || url.protocol === "blob:") return route.continue();
-    if (url.origin === "https://bitlogin.network") return route.fulfill({ status: 200, contentType: "text/html", body: "<!doctype html><title>stand-in</title>" });
+    if (url.origin === "https://login.bitportal.network") return route.fulfill({ status: 200, contentType: "text/html", body: "<!doctype html><title>stand-in</title>" });
     if (url.origin !== PORTAL) return route.abort();
     // The Airlock: a door was opened. A stand-in page; what the door tells it is in the address's hash, which a request
     // never carries, so it is read from the page's address once there (below).

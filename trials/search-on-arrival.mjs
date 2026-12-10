@@ -65,7 +65,7 @@ try {
       // As text it could be sent as: the address's query and the body. (A door's own address and pictures name its world
       // whatever is searched for: that's the door, not the search.)
       asked.push(`${url.search} ${req.postData() ?? ""}`);
-      if (url.origin === "https://bitlogin.network") return route.fulfill({ status: 200, contentType: "text/html", body: "<!doctype html><title>stand-in</title>" });
+      if (url.origin === "https://login.bitportal.network") return route.fulfill({ status: 200, contentType: "text/html", body: "<!doctype html><title>stand-in</title>" });
       if (url.origin !== PORTAL) return route.fulfill({ status: 404, contentType: "text/plain", headers: { "access-control-allow-origin": "*" }, body: "" });
       return portal(route, url.pathname);
     });

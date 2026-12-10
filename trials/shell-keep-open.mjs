@@ -91,7 +91,7 @@ for (const engine of ENGINES.filter((e) => !only || e.name === only)) {
       if (route.request().isNavigationRequest() && route.request().frame() === route.request().frame().page().mainFrame()) navigations.push(url.href);
       if (url.origin === PORTAL) return portal(route, url.pathname);
       if (worlds[url.origin]) return worlds[url.origin](route, url.pathname);
-      if (url.origin === "https://bitlogin.network") return route.fulfill({ status: 200, contentType: "text/html", body: "<!doctype html><title>stand-in</title>" });
+      if (url.origin === "https://login.bitportal.network") return route.fulfill({ status: 200, contentType: "text/html", body: "<!doctype html><title>stand-in</title>" });
       // The rooms' connection service, stood in (served.mjs): asked as a room is joined, since kit 0.138.0.
       if (url.origin === ICE_FROM) return iceStandIn(route);
       elsewhere.add(url.origin);

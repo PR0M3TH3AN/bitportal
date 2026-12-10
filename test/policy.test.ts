@@ -131,8 +131,8 @@ describe("what is shown", () => {
 describe("where this copy's visitors sign from inside a world", () => {
   it("is BitLogin's own site, an https address, and every arrival says so", async () => {
     const { signerAt } = await import("@nswp/core");
-    expect(INSTANCE.signer).toBe("https://bitlogin.network/");
-    expect(signerAt(INSTANCE.signer)).toEqual({ origin: "https://bitlogin.network", signer: "https://bitlogin.network/signer/", window: "https://bitlogin.network/connect/" });
+    expect(INSTANCE.signer).toBe("https://login.bitportal.network/");
+    expect(signerAt(INSTANCE.signer)).toEqual({ origin: "https://login.bitportal.network", signer: "https://login.bitportal.network/signer/", window: "https://login.bitportal.network/connect/" });
     // Both ways the Airlock sends someone to a world carry it: through a door, and home.
     const { readFileSync } = (await import(/* @vite-ignore */ ["node", "fs"].join(":"))) as { readFileSync(path: URL, encoding: string): string };
     const airlock = readFileSync(new URL("../src/go/airlock.ts", import.meta.url), "utf8");
@@ -276,7 +276,7 @@ describe("where a visitor signs in to BitPortal itself (owner's decision, 2026-1
     expect(panel).not.toMatch(/postMessage\([^)]*,\s*"\*"\)/);
     // The address is the instance's own sign-in address, as it is reached from here.
     const shell = readFileSync(new URL("../src/shell/main.ts", import.meta.url), "utf8");
-    expect(shell).toContain('const SIGN_IN = new URL(INSTANCE.signer ?? "https://bitlogin.network/").origin;');
+    expect(shell).toContain('const SIGN_IN = new URL(INSTANCE.signer ?? "https://login.bitportal.network/").origin;');
     expect(shell).toContain("void toLocal(`${SIGN_IN}/`)");
     // Shown only at a press, and only for a place that may be in the frame.
     expect(shell).toContain("if (!panel || panel.open || !pressed()) return;");
@@ -295,7 +295,7 @@ describe("where a visitor signs in to BitPortal itself (owner's decision, 2026-1
 
 describe("who says who a visitor is, at a world (NSWP-10, A pass from the signer)", () => {
   it("is their sign-in address, where this host names one: the Airlock sends no pass", () => {
-    expect(INSTANCE.signer).toBe("https://bitlogin.network/");
+    expect(INSTANCE.signer).toBe("https://login.bitportal.network/");
     expect(sendsPass()).toBe(false);
     // A host that names none vouches for its visitors at each door, as before.
     expect(sendsPass({})).toBe(true);

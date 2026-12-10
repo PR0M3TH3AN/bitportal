@@ -1486,7 +1486,8 @@ sign-in form. That file, and what it imports from the same folder, runs
 same-origin with BitPortal, so
 it is part of what BitPortal has to trust. The vendor script refuses a copy
 that doesn't match BitLogin's own `integrity.json`, and then one that differs,
-file by file, from what bitlogin.network itself serves at `/vendor/bitlogin/`
+file by file, from what the sign-in address the instance names
+(`signer` in `src/shared/instance.ts`) itself serves at `/vendor/bitlogin/`
 (`BITLOGIN_LIVE` names another site): a release built on a damaged disk is
 described faithfully by its own `integrity.json` (2026-12-04, one flipped bit),
 so only the live site's files show it. The count compared is kept in

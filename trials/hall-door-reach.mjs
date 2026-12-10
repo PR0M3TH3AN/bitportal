@@ -34,7 +34,7 @@ const NSWP = process.env.NSWP ?? `${process.env.HOME}/Documents/GitHub/Nostr-Spa
 const pw = await import(`${NSWP}/node_modules/playwright-core/index.mjs`);
 const core = await import(`${NSWP}/packages/core/dist/index.js`);
 const PORTAL = "https://portal.bitblocks.network";
-const SIGN_IN = "https://bitlogin.network";
+const SIGN_IN = "https://login.bitportal.network";
 const DIST = join(dirname(fileURLToPath(import.meta.url)), "..", "dist");
 // HALL_SITE=live: the live portal's own pages (GET and HEAD only) and the items' own file host, in place of this
 // checkout's build. The relays and BitLogin stay stand-ins, so nothing is sent to a real relay and no account is made.

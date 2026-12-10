@@ -6,7 +6,7 @@
 //
 // At a desk, in the made-up headset the case uses (ROOM_URL, `?xr=emulate`), a guest of nobody (BitLogin a blank page):
 //   - roomReady: the room says it is ready and its menu is there;
-//   - roomMenu: You is there, its sign-in row reads "Sign in, at bitlogin.network" (the address compiled in), and
+//   - roomMenu: You is there, its sign-in row reads "Sign in, at login.bitportal.network" (the address compiled in), and
 //     nothing of the VR way (Wallet, Files, Asks, "Use BitLogin inside VR: on") is shown to nobody;
 //   - expectRoom(…, "signed-out"): the case's own expectations for nobody signed in hold;
 //   - enterVr: into the headset by the room's own Enter VR, presenting;
@@ -31,7 +31,7 @@ const pw = await import(`${NSWP}/node_modules/playwright-core/index.mjs`);
 const DIST = process.env.ROOM_DIST ?? join(dirname(fileURLToPath(import.meta.url)), "..", "dist");
 if (!existsSync(join(DIST, "walk", "index.html"))) throw new Error("Build first: npm run build");
 const portal = servedFrom(DIST);
-const SIGNIN = "https://bitlogin.network";
+const SIGNIN = "https://login.bitportal.network";
 
 const fail = [];
 let total = 0;
@@ -76,7 +76,7 @@ try {
   if (ready) {
     check("roomReady: the room says it is ready and its menu is there", true);
     const menu = await checks.roomMenu(page);
-    check('roomMenu: You is there, its sign-in row reads "Sign in, at bitlogin.network"', menu.tabs.includes("you") && /^Sign in, at bitlogin\.network/.test(menu.signIn ?? ""), menu);
+    check('roomMenu: You is there, its sign-in row reads "Sign in, at login.bitportal.network"', menu.tabs.includes("you") && /^Sign in, at login\.bitportal\.network/.test(menu.signIn ?? ""), menu);
     check("roomMenu: nothing of the VR way is shown to nobody", !menu.wallet && !menu.files && !menu.asks && !menu.vrOn, menu);
     let out = null;
     try {

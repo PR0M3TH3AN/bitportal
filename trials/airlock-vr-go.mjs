@@ -80,7 +80,7 @@ try {
       return portal(route, url.pathname);
     }
     if (url.origin === ICE_FROM) return iceStandIn(route);
-    if (url.origin === "https://bitlogin.network") return route.fulfill({ status: 200, contentType: "text/html", body: "<!doctype html><title>stand-in</title>" });
+    if (url.origin === "https://login.bitportal.network") return route.fulfill({ status: 200, contentType: "text/html", body: "<!doctype html><title>stand-in</title>" });
     const worlds = worldsAt(url.origin);
     if (worlds.length && url.pathname === "/.well-known/nswp.json") {
       const publishers = {};
