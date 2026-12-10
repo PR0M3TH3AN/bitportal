@@ -37,7 +37,9 @@ const HERE = dirname(fileURLToPath(import.meta.url));
 const DIST = join(HERE, "..", "dist");
 if (!existsSync(join(DIST, "carry", "index.html"))) throw new Error("Build first: BITPORTAL_MOVED_TO=https://bitportal.network npm run build");
 // The switch is set when the site is built: a build without it hands nobody over.
-const builtWith = [join(DIST, "carry", "main.js"), ...readdirSync(join(DIST, "chunks")).map((f) => join(DIST, "chunks", f))].some((f) => readFileSync(f, "utf8").includes(`"${NEW}"`));
+// The switch is where `movedTo` (src/shared/moved.ts) tests it: a plain build tests "" there. The new address alone is in
+// every build (the addresses this site knows as its own), so it says nothing of the switch.
+const builtWith = [join(DIST, "carry", "main.js"), ...readdirSync(join(DIST, "chunks")).map((f) => join(DIST, "chunks", f))].some((f) => readFileSync(f, "utf8").includes(`.test("${NEW}")`));
 if (!builtWith) throw new Error("This build has no switch: BITPORTAL_MOVED_TO=https://bitportal.network npm run build");
 const portal = servedFrom(DIST);
 // Our worlds at both their names, each with the kit's own carry (kit 0.138.0, `carryScript`), built as the switch builds
