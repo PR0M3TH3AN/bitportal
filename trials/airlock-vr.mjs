@@ -165,7 +165,18 @@ try {
     const sz = z - (z / len) * 1.6;
     await ev(([sx, sz, a]) => { window.__bitportalTest.teleport(sx, sz); window.__bitportalTest.face(a); }, [sx, sz, (Math.atan2(-(x - sx), -(z - sz)) * 180) / Math.PI]);
     await wait(700);
-    await pointAndPress([x, 1.3, z]);
+    // Pressed again if nothing starts: just after Enter VR the made-up controllers can take a moment to be pointed
+    // with (since 466 the walls are up sooner, so the first press comes sooner).
+    for (let tries = 0; tries < 3; tries++) {
+      await pointAndPress([x, 1.3, z]);
+      // Started, or the page has moved on: done. Only a room still there that says "none" is pressed again.
+      const started = await until(async () => {
+        const r = room();
+        if (!r) return "gone";
+        try { return (await r.evaluate(() => window.__bitportalTest.crossing())) !== "none" ? "started" : null; } catch { return "gone"; }
+      }, 3000);
+      if (started) return;
+    }
   };
   const card = () => ev(() => window.__bitportalTest.card.read());
   /** A button on the card, pressed with the trigger once the card's guard has let go. */
