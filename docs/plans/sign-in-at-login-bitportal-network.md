@@ -68,3 +68,9 @@ the sign-in address isn't bitlogin.network (`src/walk/you.ts`, `identity-bring`)
   - the menu's Sign in brings up the new address's panel, under the panel's own frame-ancestors;
   - the panel's "Already have a BitLogin account?" opens BitLogin's window at bitlogin.network (#bring);
   - BitPortal's pages ask nothing else of bitlogin.network.
+- `trials/headset-bring.mjs`, in a made-up Quest 3 (iwer), nobody signed in, real input only: Enter VR by a mouse press;
+  the left palm turned up, and the menu's arch, the You tab and the row pressed with the right trigger, the hands placed
+  from the camera (iwer's camera sits 3.15 cm off the head). 28/28, in three headsets:
+  - windows shown in VR (`nswp.can("windows")`): BitLogin's sign-in window at login.bitportal.network, the session kept;
+  - the Quest's own browser: BitLogin's `/headset/` there, out of VR for a moment, in the same room;
+  - a client without the phone's ways: no window, the words of what to do, the session kept.
