@@ -111,7 +111,7 @@ try {
   await pressNamed("cyberspace-searches-1");
   await until(async () => (await cyber()).viewing, 10000);
   await wait(2500);
-  const door = (await cyber()).doorsAt.find((d) => d.arm === "search" && d.title === picked[0].title);
+  const door = await until(async () => (await cyber()).doorsAt.find((d) => d.arm === "search" && d.title === picked[0].title), 15000);
   let pressedDoor = false;
   if (door) {
     const sx = door.x + door.fx * 2.6;
@@ -125,8 +125,9 @@ try {
       pressedDoor = true;
     }
   }
-  const went = await until(() => { const u = page.url(); return u.includes("/go/") && /[#&]ask=1(&|$)/.test(u) ? u : null; }, 25000);
-  check("a door of their search, pressed: through their own Airlock with ask=1", pressedDoor && !!went, { door, pressedDoor, now: page.url() });
+  // The room is the shell's frame here: the Airlock comes in the page, or in its frame.
+  const went = await until(() => [page.url(), ...page.frames().map((f) => f.url())].find((u) => u.includes("/go/") && /[#&]ask=1(&|$)/.test(u)) ?? null, 25000);
+  check("a door of their search, pressed: through their own Airlock with ask=1", pressedDoor && !!went, { door, pressedDoor, urls: [page.url(), ...page.frames().map((f) => f.url().slice(0, 120))], leaving: await ev(() => window.__bitportalTest.state.leaving).catch(() => "gone") });
   check("no page errors", errors.length === 0, errors);
 } finally {
   await browser.close();

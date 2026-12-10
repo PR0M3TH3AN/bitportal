@@ -40,7 +40,7 @@ describe("the Feed's hall stays as it was laid out", () => {
     // Asked of what decides whether a world may be shown, never of the ranking: a world ranked lower stays.
     expect(cyber).toContain("const gone = await mayNotShow([...feedHas.values()]);");
     expect(cyber).not.toMatch(/feedHas\]?\.?(?:keys\(\))?\]?\.filter\(\(id\) => !now\.has/);
-    expect(cyber).toContain("if (entry && !goneFrom(arm, g)) deps.travel(entry, \"chosen\");");
+    expect(cyber).toContain("if (entry && !goneFrom(arm, g)) deps.travel(entry, \"chosen\", asksAt(arm));");
     expect(cyber).toContain("const gone = (d: { entry: Entry }) => arm === \"feed\" && feedGone.has(d.entry.id);");
     // Hidden however the hall poses it, and dropped: it can't be pressed or walked into.
     expect(cyber).toContain("for (const g of halls.feed.hall.gates()) if (goneFrom(\"feed\", g)) g.group.visible = false;");
