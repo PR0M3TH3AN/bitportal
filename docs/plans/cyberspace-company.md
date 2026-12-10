@@ -33,7 +33,8 @@ and follow a friend down a hall. Their own switch to arrive unseen stays theirs 
 2. **The crossing is shared; a hall is shared by place, not by doors.** Everyone stands in the same crossing, and sees
    everyone there. In a hall, a person is drawn by which arm they are in and how far along it, in each viewer's own
    version of that hall: a friend 20 metres down the Feed is 20 metres down your Feed, between doors that may be
-   different from theirs. What anyone searched for is never sent; only "in the search arm, this far along".
+   different from theirs. What anyone searched for was never sent; only "in the search arm, this far along". (Changed by the owner,
+   2026-12-09: in the search hall, a search is seen by the others in the room. `cyberspace-shared-searches.md`.)
    Standing at a door says which world they are looking at only where the door is the same for both (a listed world in
    the same place); otherwise it is shown as "at a door", never the door's name.
 3. **How many are drawn.** The nearest are drawn in full, with their own models up to the kit's `LOOK_MODELS_AT_ONCE`,

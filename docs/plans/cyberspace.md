@@ -17,7 +17,7 @@ room word is taken here.
   A page of its own (`/cyberspace/`) would need a new row in the site's rules, framed by the shell, which is the
   owner's to say (section 4).
 - **Search** runs on the device, over announced worlds already fetched by the same broad question the lobby asks
-  (`kinds: [37300]`, at most a few hundred). **What is typed is never sent anywhere**: not to a relay's search
+  (`kinds: [37300]`, at most a few hundred). **What is typed is never sent anywhere** (except, from 2026-12-09 at the owner's word, to the others in the visitor's own Cyberspace room, unless they search on their own: `cyberspace-shared-searches.md`): not to a relay's search
   (NIP-50), and not as a hashtag filter (`#t`), since either would tell a relay what the visitor looks for.
 - **The feed's three sorts** ("Hash tags", "Friends saves", "User rating"; the owner wrote "User raiting"; the sign spells it "rating") are BitFeed recipes, as the lobby's
   shelves already are. **"Friends saves" can't mean what it says today**: a saved door is kept on the device, and its

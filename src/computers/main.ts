@@ -90,9 +90,29 @@ async function start(): Promise<void> {
   });
   hooks.computers = computers;
   // A link its Bridge printed: offered to add, never added by the link alone.
-  if (location.hash) computers.fromAddress(location.hash);
-  // And one opened while the page is up (in a headset, from the browser's own list of links, say).
-  addEventListener("hashchange", () => void computers.fromAddress(location.hash));
+  /**
+   * `#open=<key>`, from the shell's menu over a world (src/shell/computers-window.ts): a terminal on that computer,
+   * only one of theirs already on the list, by its own row, once the list is drawn (it waits for who is signed
+   * in). The address is put back without it, so the same computer named again is heard again.
+   */
+  const openFrom = (hash: string): boolean => {
+    const key = new URLSearchParams(hash.replace(/^#/, "")).get("open");
+    if (key === null) return false;
+    history.replaceState(null, "", location.pathname + location.search);
+    if (!/^[0-9a-f]{64}$/.test(key)) return true;
+    const id = `terminal-${key.slice(0, 12)}`;
+    const until = Date.now() + 8000;
+    const tryIt = (): void => {
+      if (controls.has(id)) void controls.run(id);
+      else if (Date.now() < until) setTimeout(tryIt, 150);
+    };
+    tryIt();
+    return true;
+  };
+  if (location.hash && !openFrom(location.hash)) computers.fromAddress(location.hash);
+  // And an address said while the page is up: a computer's link (in a headset, from the browser's own list of
+  // links, say), or the shell's menu naming a computer to open a terminal on.
+  addEventListener("hashchange", () => void (openFrom(location.hash) || computers.fromAddress(location.hash)));
 
   // ------------------------------------------------------------- presses: a mouse at a desk, a hand in a headset
   const raycaster = new THREE.Raycaster();
