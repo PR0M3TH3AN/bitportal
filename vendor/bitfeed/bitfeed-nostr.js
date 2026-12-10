@@ -1,4 +1,4 @@
-/* BitFeed 0.11.0: @bitfeed/nostr, single-file browser build. MIT license.
+/* BitFeed 0.12.0: @bitfeed/nostr, single-file browser build. MIT license.
  * Imports the engine from ./bitfeed.js, which must sit beside it.
  * https://github.com/PR0M3TH3AN/bitfeed */
 
@@ -1006,6 +1006,55 @@ function emptyEngagement() {
     repostsFromFollows: 0
   };
 }
+var NEAR_SAMPLE_MAX = 500;
+var NEAR_RING_MAX = 1e4;
+var NEAR_TIMEOUT_MS = 3e3;
+async function nearRing(adapter, state, context, sample) {
+  if (state.follows.length === 0 || state.pubkey === "") return null;
+  const cache = adapter.options.cache;
+  const cacheKey = `bitfeed:nostr:near:${state.pubkey}:${sample}`;
+  if (cache !== void 0) {
+    const cached = await cache.get(cacheKey);
+    if (Array.isArray(cached)) return new Set(cached.filter((key) => typeof key === "string"));
+  }
+  const sampled = state.follows.slice(-sample);
+  const controller = new AbortController();
+  let timer;
+  let lists;
+  try {
+    const relays = adapter.relaysFor(context);
+    const read = adapter.options.client.query([{ kinds: [KIND_CONTACTS], authors: sampled, limit: sampled.length }], {
+      ...relays.length > 0 ? { relays } : {},
+      signal: controller.signal
+    });
+    const late = new Promise((_, reject) => {
+      timer = setTimeout(() => reject(new Error("near ring timed out")), NEAR_TIMEOUT_MS);
+    });
+    lists = await Promise.race([read, late]);
+  } catch {
+    return null;
+  } finally {
+    if (timer !== void 0) clearTimeout(timer);
+    controller.abort();
+  }
+  const byAuthor = /* @__PURE__ */ new Map();
+  for (const list of dedupeEvents(lists)) {
+    if (list.kind === KIND_CONTACTS) byAuthor.set(list.pubkey, list);
+  }
+  if (byAuthor.size === 0) return null;
+  const follows = new Set(state.follows);
+  const ring = /* @__PURE__ */ new Set();
+  for (const author of [...sampled].reverse()) {
+    const list = byAuthor.get(author);
+    if (list === void 0) continue;
+    for (const key of referencedPubkeys(list)) {
+      if (ring.size >= NEAR_RING_MAX) break;
+      if (key !== state.pubkey && !follows.has(key)) ring.add(key);
+    }
+  }
+  if (cache !== void 0) await cache.set(cacheKey, [...ring], adapter.options.viewerStateTtl ?? 300);
+  return ring;
+}
 function engagementEnricher(adapter) {
   return {
     id: "nostr.engagement",
@@ -1018,6 +1067,9 @@ function engagementEnricher(adapter) {
       );
       const state = await adapter.viewerState(context);
       const follows = new Set(state.follows);
+      const hops = Math.max(1, Math.min(2, intParam(params, "hops", 1)));
+      const sample = Math.max(1, Math.min(NEAR_SAMPLE_MAX, intParam(params, "nearSample", 100)));
+      const ringPending = hops === 2 ? nearRing(adapter, state, context, sample) : Promise.resolve(null);
       let events;
       try {
         const batches = await inPages(
@@ -1026,8 +1078,10 @@ function engagementEnricher(adapter) {
         );
         events = batches.flat();
       } catch {
+        await ringPending;
         return out;
       }
+      const ring = await ringPending;
       const totals = /* @__PURE__ */ new Map();
       const zappers = /* @__PURE__ */ new Map();
       const reactors = /* @__PURE__ */ new Map();
@@ -1040,16 +1094,26 @@ function engagementEnricher(adapter) {
         if (counted.has(dedupeKey)) continue;
         counted.add(dedupeKey);
         const entry = totals.get(target) ?? emptyEngagement();
+        if (ring !== null && entry.zapSatsFromNear === void 0) {
+          entry.zapSatsFromNear = 0;
+          entry.reactionsFromNear = 0;
+          entry.repostsFromNear = 0;
+          entry.repliesFromFollows = 0;
+          entry.repliesFromNear = 0;
+        }
         const fromFollow = follows.has(event.pubkey);
+        const fromNear = ring !== null && ring.has(event.pubkey);
         if (event.kind === KIND_REACTION) {
           entry.reactionCount += 1;
           if (fromFollow) entry.reactionsFromFollows += 1;
+          if (fromNear) entry.reactionsFromNear = (entry.reactionsFromNear ?? 0) + 1;
           const set = reactors.get(target) ?? /* @__PURE__ */ new Set();
           set.add(event.pubkey);
           reactors.set(target, set);
         } else if (event.kind === KIND_REPOST || event.kind === KIND_GENERIC_REPOST) {
           entry.repostCount += 1;
           if (fromFollow) entry.repostsFromFollows += 1;
+          if (fromNear) entry.repostsFromNear = (entry.repostsFromNear ?? 0) + 1;
         } else if (event.kind === KIND_ZAP_RECEIPT) {
           const sats = zapSats(event) ?? 0;
           const sender = zapSender(event);
@@ -1060,9 +1124,12 @@ function engagementEnricher(adapter) {
             set.add(sender);
             zappers.set(target, set);
             if (follows.has(sender)) entry.zapSatsFromFollows += sats;
+            else if (ring !== null && ring.has(sender)) entry.zapSatsFromNear = (entry.zapSatsFromNear ?? 0) + sats;
           }
         } else if (event.kind === KIND_TEXT_NOTE) {
           entry.replyCount += 1;
+          if (ring !== null && fromFollow) entry.repliesFromFollows = (entry.repliesFromFollows ?? 0) + 1;
+          if (fromNear) entry.repliesFromNear = (entry.repliesFromNear ?? 0) + 1;
         }
         totals.set(target, entry);
       }
@@ -1139,6 +1206,23 @@ function metadataNumber(metadata, key) {
   const value = metadata?.[key];
   return typeof value === "number" && Number.isFinite(value) ? value : 0;
 }
+var NEAR_REASON = "engaged with by people near you";
+function ringShare(metadata, total, fromFollows, nearKey, params) {
+  const near = metadata?.[nearKey];
+  if (typeof near !== "number" || !Number.isFinite(near) || total <= 0) return 1;
+  const clamp = (value) => Math.min(1, Math.max(0, value));
+  const nearWeight = clamp(numberParam(params, "nearWeight", 1));
+  const strangerWeight = clamp(numberParam(params, "strangerWeight", 1));
+  if (nearWeight === 1 && strangerWeight === 1) return 1;
+  const follows = Math.min(total, Math.max(0, fromFollows));
+  const nearAmount = Math.min(total - follows, Math.max(0, near));
+  const others = total - follows - nearAmount;
+  return (follows + nearAmount * nearWeight + others * strangerWeight) / total;
+}
+function nearEngaged(metadata, nearKey) {
+  const near = metadata?.[nearKey];
+  return typeof near === "number" && near > 0;
+}
 function logScale(value, cap) {
   if (value <= 0) return 0;
   if (cap <= 0) return 0;
@@ -1155,12 +1239,13 @@ var zapsScorer = {
     const uniqueZappers = metadataNumber(candidate.metadata, "uniqueZappers");
     const fromFollows = metadataNumber(candidate.metadata, "zapSatsFromFollows");
     const diversity = zapCount > 0 ? Math.min(1, uniqueZappers / zapCount) : 0;
-    const base2 = logScale(sats, cap) * (0.5 + 0.5 * diversity);
+    const share = ringShare(candidate.metadata, sats, fromFollows, "zapSatsFromNear", params);
+    const base2 = logScale(sats, cap) * share * (0.5 + 0.5 * diversity);
     const trust = sats > 0 ? Math.min(1, fromFollows / sats) : 0;
     const score = Math.min(1, base2 * (1 + followsWeight * trust));
     return {
       score,
-      reason: fromFollows > 0 ? "zapped by people you follow" : "zapped",
+      reason: fromFollows > 0 ? "zapped by people you follow" : nearEngaged(candidate.metadata, "zapSatsFromNear") ? NEAR_REASON : "zapped",
       metadata: { sats, uniqueZappers, satsFromFollows: fromFollows }
     };
   }
@@ -1176,9 +1261,10 @@ var reactionsScorer = {
     if (counted <= 0) return { score: 0, reason: "no reactions" };
     const fromFollows = metadataNumber(candidate.metadata, "reactionsFromFollows");
     const trust = total > 0 ? Math.min(1, fromFollows / total) : 0;
+    const share = ringShare(candidate.metadata, total, fromFollows, "reactionsFromNear", params);
     return {
-      score: Math.min(1, logScale(counted, cap) * (1 + followsWeight * trust)),
-      reason: "reactions",
+      score: Math.min(1, logScale(counted, cap) * share * (1 + followsWeight * trust)),
+      reason: nearEngaged(candidate.metadata, "reactionsFromNear") && fromFollows === 0 ? NEAR_REASON : "reactions",
       metadata: { uniqueReactors: counted }
     };
   }
@@ -1192,9 +1278,10 @@ var repostsScorer = {
     if (count <= 0) return { score: 0, reason: "no reposts" };
     const fromFollows = metadataNumber(candidate.metadata, "repostsFromFollows");
     const trust = Math.min(1, fromFollows / count);
+    const share = ringShare(candidate.metadata, count, fromFollows, "repostsFromNear", params);
     return {
-      score: Math.min(1, logScale(count, cap) * (1 + followsWeight * trust)),
-      reason: "reposts",
+      score: Math.min(1, logScale(count, cap) * share * (1 + followsWeight * trust)),
+      reason: nearEngaged(candidate.metadata, "repostsFromNear") && fromFollows === 0 ? NEAR_REASON : "reposts",
       metadata: { reposts: count }
     };
   }
@@ -1205,7 +1292,13 @@ var repliesScorer = {
     const cap = numberParam(params, "cap", 25);
     const count = metadataNumber(candidate.metadata, "replyCount");
     if (count <= 0) return { score: 0, reason: "no replies" };
-    return { score: logScale(count, cap), reason: "conversation activity", metadata: { replies: count } };
+    const fromFollows = metadataNumber(candidate.metadata, "repliesFromFollows");
+    const share = ringShare(candidate.metadata, count, fromFollows, "repliesFromNear", params);
+    return {
+      score: logScale(count, cap) * share,
+      reason: nearEngaged(candidate.metadata, "repliesFromNear") && fromFollows === 0 ? NEAR_REASON : "conversation activity",
+      metadata: { replies: count }
+    };
   }
 };
 var socialDistanceScorer = {
@@ -1519,6 +1612,9 @@ function contentFilters(options) {
     ...options.topLevelOnly === true ? [{ provider: "nostr.notReplies" }] : []
   ];
 }
+var nearEngagement = () => ({ provider: "nostr.engagement", optional: true, params: { hops: 2 } });
+var TRENDING_RINGS = { nearWeight: 0.8, strangerWeight: 0.5 };
+var DISCOVERY_RINGS = { nearWeight: 0.6, strangerWeight: 0.2 };
 function base(name, options) {
   return {
     spec: RECIPE_SPEC,
@@ -1573,8 +1669,8 @@ function interestsRecipe(options = {}) {
       { lane: "curated", ratio: 0.2 }
     ],
     constraints: [
-      { provider: "bitfeed.maxPerKey", params: { field: "creator", max: 2, window: 10 } },
-      { provider: "bitfeed.sessionFatigue", params: { field: "topics", decay: 0.6 } }
+      { provider: "bitfeed.sessionFatigue", params: { field: "topics", decay: 0.6 } },
+      { provider: "bitfeed.maxPerKey", params: { field: "creator", max: 2, window: 10 } }
     ]
   };
 }
@@ -1622,12 +1718,12 @@ function trendingRecipe(options = {}) {
     sources: [
       { provider: "nostr.kinds", lane: "trending", optional: true, input: { kinds: options.kinds ?? [KIND_TEXT_NOTE] } }
     ],
-    enrichers: [{ provider: "nostr.engagement", optional: true }],
+    enrichers: [nearEngagement()],
     filters: contentFilters(options),
     scorers: [
-      { provider: "nostr.zaps", weight: 0.3 },
-      { provider: "nostr.reactions", weight: 0.2 },
-      { provider: "nostr.reposts", weight: 0.15 },
+      { provider: "nostr.zaps", weight: 0.3, params: { ...TRENDING_RINGS } },
+      { provider: "nostr.reactions", weight: 0.2, params: { ...TRENDING_RINGS } },
+      { provider: "nostr.reposts", weight: 0.15, params: { ...TRENDING_RINGS } },
       { provider: "bitfeed.recency", weight: 0.35, params: { halfLife: 21600 } }
     ],
     constraints: [
@@ -1644,22 +1740,22 @@ function discoverRecipe(options = {}) {
     ],
     enrichers: [
       { provider: "nostr.socialGraph", optional: true },
-      { provider: "nostr.engagement", optional: true }
+      nearEngagement()
     ],
     filters: [...contentFilters(options) ?? [], { provider: "bitfeed.exclude", params: { field: "topics" } }],
     scorers: [
       { provider: "bitfeed.random", weight: 0.35 },
       { provider: "bitfeed.preference", weight: 0.25 },
       { provider: "bitfeed.recency", weight: 0.2, params: { halfLife: 172800 } },
-      { provider: "nostr.zaps", weight: 0.2, optional: true }
+      { provider: "nostr.zaps", weight: 0.2, optional: true, params: { ...DISCOVERY_RINGS } }
     ],
     mix: [
       { lane: "interests", ratio: 0.6 },
       { lane: "global", ratio: 0.4 }
     ],
     constraints: [
-      { provider: "bitfeed.maxPerKey", params: { field: "creator", max: 1, window: 12 } },
-      { provider: "bitfeed.sessionFatigue", params: { field: "topics", decay: 0.5 } }
+      { provider: "bitfeed.sessionFatigue", params: { field: "topics", decay: 0.5 } },
+      { provider: "bitfeed.maxPerKey", params: { field: "creator", max: 1, window: 12 } }
     ],
     exploration: 0.4
   };
@@ -1682,13 +1778,13 @@ function curatedDiscoveryRecipe(curators, options = {}) {
     ],
     enrichers: [
       { provider: "nostr.socialGraph", optional: true },
-      { provider: "nostr.engagement", optional: true }
+      nearEngagement()
     ],
     filters: [...contentFilters(options) ?? [], { provider: "bitfeed.exclude", params: { field: "topics" } }],
     scorers: [
       { provider: "bitfeed.recency", weight: 0.35, params: { halfLife: 172800 } },
       { provider: "bitfeed.preference", weight: 0.3 },
-      { provider: "nostr.zaps", weight: 0.2, optional: true },
+      { provider: "nostr.zaps", weight: 0.2, optional: true, params: { ...DISCOVERY_RINGS } },
       { provider: "bitfeed.random", weight: 0.15 }
     ],
     mix: [
@@ -1700,8 +1796,8 @@ function curatedDiscoveryRecipe(curators, options = {}) {
       ...fill ? [{ lane: "global", ratio: 0.05, fill: true }] : []
     ],
     constraints: [
-      { provider: "bitfeed.maxPerKey", params: { field: "creator", max: 1, window: 12 } },
-      { provider: "bitfeed.sessionFatigue", params: { field: "topics", decay: 0.5 } }
+      { provider: "bitfeed.sessionFatigue", params: { field: "topics", decay: 0.5 } },
+      { provider: "bitfeed.maxPerKey", params: { field: "creator", max: 1, window: 12 } }
     ],
     exploration: 0.2
   };
@@ -1718,7 +1814,7 @@ function forYouRecipe(options = {}) {
     ],
     enrichers: [
       { provider: "nostr.socialGraph", optional: true },
-      { provider: "nostr.engagement", optional: true }
+      nearEngagement()
     ],
     filters: [...contentFilters(options) ?? [], { provider: "bitfeed.exclude", params: { field: "topics" } }],
     policy: { provider: "bitgate.policy", optional: true },
@@ -1726,7 +1822,7 @@ function forYouRecipe(options = {}) {
       { provider: "bitfeed.preference", weight: 0.3 },
       { provider: "nostr.socialDistance", weight: 0.2 },
       { provider: "bitfeed.recency", weight: 0.2 },
-      { provider: "nostr.zaps", weight: 0.15, optional: true },
+      { provider: "nostr.zaps", weight: 0.15, optional: true, params: { ...DISCOVERY_RINGS } },
       { provider: "bitfeed.random", weight: 0.15 }
     ],
     mix: [
@@ -1736,8 +1832,8 @@ function forYouRecipe(options = {}) {
       { lane: "discovery", ratio: 0.15 }
     ],
     constraints: [
-      { provider: "bitfeed.maxPerKey", params: { field: "creator", max: 2, window: 10 } },
-      { provider: "bitfeed.sessionFatigue", params: { field: "topics", decay: 0.6 } }
+      { provider: "bitfeed.sessionFatigue", params: { field: "topics", decay: 0.6 } },
+      { provider: "bitfeed.maxPerKey", params: { field: "creator", max: 2, window: 10 } }
     ],
     inserts: [{ provider: "adzap.feed", every: 12, optional: true }],
     exploration: 0.15

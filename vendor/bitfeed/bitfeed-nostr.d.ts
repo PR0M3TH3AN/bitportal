@@ -1,4 +1,4 @@
-/* BitFeed 0.11.0: type declarations for bitfeed-nostr.js (@bitfeed/nostr). MIT license. */
+/* BitFeed 0.12.0: type declarations for bitfeed-nostr.js (@bitfeed/nostr). MIT license. */
 import * as __external0 from "./bitfeed.js";
 
 interface AbortSignal {
@@ -634,12 +634,29 @@ declare namespace __enrichers_index {
       zapSatsFromFollows: number;
       reactionsFromFollows: number;
       repostsFromFollows: number;
+      /**
+       * With `hops: 2`, engagement from the "near" ring: people the viewer's
+       * follows follow, who aren't followed by the viewer. Present only when the
+       * ring could be read, so a scorer can tell "nobody near engaged" from "not
+       * known". Replies are split by follows and near only in that mode.
+       */
+      zapSatsFromNear?: number;
+      reactionsFromNear?: number;
+      repostsFromNear?: number;
+      repliesFromFollows?: number;
+      repliesFromNear?: number;
   }
   /**
    * `nostr.engagement` — counts zaps, reactions, reposts, and replies.
    *
    * `params.kinds` narrows which engagement types are fetched, since an
    * application that only scores zaps should not pay for reaction traffic.
+   *
+   * `params.hops: 2` (default 1) also counts engagement from the viewer's near
+   * ring (see `nearRing`), reading the contact lists of their `params.nearSample`
+   * (default 100, at most 500) most recently followed. It adds the `*FromNear`
+   * fields and splits replies, which the scorers' `nearWeight` and
+   * `strangerWeight` read.
    */
   export function engagementEnricher(adapter: NostrAdapter): Enricher;
   /**
@@ -678,6 +695,12 @@ declare namespace __scorers_index {
    * - **Score caps**, so no single signal can dominate a composed score.
    * - **Trust weighting**, so engagement from people the viewer actually follows
    *   counts for more than engagement from strangers.
+   * - **Social-distance weighting** (opt-in): with `nostr.engagement`'s
+   *   `hops: 2`, `params.nearWeight` and `params.strangerWeight` (each 0–1,
+   *   default 1) weigh engagement from the near ring and from everyone else, so
+   *   sock puppets nobody near the viewer follows count for little. When the
+   *   rings aren't known (a signed-out viewer, one who follows no one, a slow
+   *   read) the weights don't apply and the score is as without them.
    *
    * None of this is turned on by BitFeed's own authority — a recipe chooses these
    * scorers and their weights, and §76 stands: popularity is one optional signal,

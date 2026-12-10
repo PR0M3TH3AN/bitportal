@@ -1460,7 +1460,7 @@ file hashes in `vendor/integrity.json` (BitBlocks convention D7):
 | Package | From | Where |
 |---|---|---|
 | `@nswp/core` | the NSWP repo | `vendor/nswp/` |
-| BitFeed standalone (0.11.0, engine 0.4.1): `bitfeed.js`, `bitfeed-access.js`, `bitfeed-nostr.js` (`@bitfeed/nostr`) and their type declarations, which `tsconfig.json` reads | the BitFeed repo's `release/bitfeed-v<version>/` folder, by `BITFEED_VERSION` | `vendor/bitfeed/` |
+| BitFeed standalone (0.12.0, engine 0.4.2): `bitfeed.js`, `bitfeed-access.js`, `bitfeed-nostr.js` (`@bitfeed/nostr`) and their type declarations, which `tsconfig.json` reads | the BitFeed repo's `release/bitfeed-v<version>/` folder, by `BITFEED_VERSION` | `vendor/bitfeed/` |
 | `nswp-sdk/three` (avatars, voice, rooms, the headset console), `nswp-sdk/home` (the room's furniture), `nswp-sdk/ui` (the HUD) and `nswp-sdk/terminal` (the terminal panel, fetched only when one is opened) | the NSWP repo | `vendor/nswp/` |
 | The Docent (`docent.glb`, and the faces its eye shows), everyone's body where they wear no model of their own (kit 0.116.0), served at `/docent/kit/` where the kit looks for it, as the kit's sounds are at `/sounds/kit/` and its hands at `/hands/kit/`. Without it everyone in the room is a plain stand-in | the NSWP repo (`packages/sdk/assets/docent`) | `vendor/nswp/docent/` |
 | BitLogin's build (BitPortal loads its client, `bitlogin-client.js`) | the bitlogin repo's `release/` folder | `public/vendor/bitlogin/` |
