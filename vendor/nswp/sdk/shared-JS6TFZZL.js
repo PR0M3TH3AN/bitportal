@@ -372,13 +372,13 @@ function songClock(seconds) {
   const [h, m, sec] = [Math.floor(s / 3600), Math.floor(s % 3600 / 60), s % 60];
   return h ? `${h}:${two(m)}:${two(sec)}` : `${m}:${two(sec)}`;
 }
-function shuffledSongs(ids, first, random = Math.random) {
-  const rest = ids.filter((id) => id !== first);
+function shuffledSongs(ids, first2, random = Math.random) {
+  const rest = ids.filter((id) => id !== first2);
   for (let i = rest.length - 1; i > 0; i--) {
     const j = Math.floor(random() * (i + 1));
     [rest[i], rest[j]] = [rest[j], rest[i]];
   }
-  return first !== null && ids.includes(first) ? [first, ...rest] : rest;
+  return first2 !== null && ids.includes(first2) ? [first2, ...rest] : rest;
 }
 function songBeside(order, current, step, round) {
   if (order.length === 0) return null;
@@ -957,10 +957,10 @@ function createSounds(o = {}) {
         opts.onFail?.();
       });
     }
-    const first = decks[0];
-    first.audio.src = tracks[0];
-    void first.audio.play().then(
-      () => first.gain.gain.setTargetAtTime(1, ctx.currentTime, 0.8),
+    const first2 = decks[0];
+    first2.audio.src = tracks[0];
+    void first2.audio.play().then(
+      () => first2.gain.gain.setTargetAtTime(1, ctx.currentTime, 0.8),
       () => {
       }
     );
@@ -1111,6 +1111,7 @@ function createSounds(o = {}) {
   const player = () => {
     if (!juke.audio || !juke.tap) {
       juke.audio = new Audio();
+      juke.audio.crossOrigin = "anonymous";
       const source = ctx.createMediaElementSource(juke.audio);
       source.connect(ownMusic);
       juke.tap = ctx.createMediaStreamDestination();
@@ -1127,14 +1128,32 @@ function createSounds(o = {}) {
     return { audio: juke.audio, tap: juke.tap };
   };
   let chance = [];
+  let queue = [];
+  const streamed = (s) => !!s && typeof s === "object" && typeof s.id === "string" && /^[a-z0-9-]{4,48}$/.test(s.id) && typeof s.src === "string" && s.src.startsWith("https://");
+  const heardSong = (s) => ({ id: s.id, title: songTitle(s.title), size: 0, at: 0, src: s.src, ...s.by ? { by: songTitle(s.by) } : {}, ...s.preview ? { preview: true } : {}, ...s.preview && typeof s.whole === "string" && s.whole.startsWith("https://") ? { whole: s.whole } : {} });
   const order = () => {
-    const ids = songs.map((s) => s.id);
+    const ids = (juke.current?.src ? queue : songs).map((s) => s.id);
     if (!how.shuffle) return ids;
     if (chance.length !== ids.length || ids.some((id) => !chance.includes(id))) chance = shuffledSongs(ids, juke.current?.id ?? null);
     return chance;
   };
   const jukebox = {
     list: () => [...songs],
+    queued: () => [...queue],
+    async listen(list, from) {
+      const heard = list.filter(streamed).slice(0, 200).map(heardSong);
+      if (!heard.length) return false;
+      queue = heard.filter((s, i) => heard.findIndex((x) => x.id === s.id) === i);
+      chance = [];
+      changed();
+      return jukebox.play(from && queue.some((s) => s.id === from) ? from : queue[0].id);
+    },
+    queueUp(list) {
+      const heard = list.filter(streamed).map(heardSong).filter((s) => !queue.some((q) => q.id === s.id));
+      if (!heard.length) return;
+      queue = [...queue, ...heard].slice(0, 200);
+      changed();
+    },
     async add(file) {
       const refusal = songRefusal({ type: file.type, size: file.size, ...file.name ? { name: file.name } : {} }, songs.length);
       if (refusal) return refusal;
@@ -1157,14 +1176,18 @@ function createSounds(o = {}) {
       changed();
     },
     async play(id) {
-      const song = id ? songs.find((s) => s.id === id) : juke.current ?? songs[0];
+      const song = id ? songs.find((s) => s.id === id) ?? queue.find((s) => s.id === id) : juke.current ?? songs[0] ?? queue[0];
       if (!song || disposed) return false;
       player();
       if (juke.current?.id !== song.id || !juke.url) {
-        const file = await fileStore("readonly", (s) => s.get(`song:${song.id}`));
-        if (!file) return false;
-        if (juke.url) URL.revokeObjectURL(juke.url);
-        juke.url = URL.createObjectURL(file);
+        let url = song.src ?? "";
+        if (!url) {
+          const file = await fileStore("readonly", (s) => s.get(`song:${song.id}`));
+          if (!file) return false;
+          url = URL.createObjectURL(file);
+        }
+        if (juke.url.startsWith("blob:")) URL.revokeObjectURL(juke.url);
+        juke.url = url;
         juke.audio.src = juke.url;
         juke.current = song;
       }
@@ -1324,7 +1347,7 @@ function createSounds(o = {}) {
       stopMusic?.();
       stopHum?.();
       juke.audio?.pause();
-      if (juke.url) URL.revokeObjectURL(juke.url);
+      if (juke.url.startsWith("blob:")) URL.revokeObjectURL(juke.url);
       master.disconnect();
       placeOut.disconnect();
       ui.disconnect();
@@ -1356,13 +1379,19 @@ function addSoundControls(controls, sounds, opts = {}) {
   const juke = sounds.jukebox;
   const clock = () => juke.duration ? `${songClock(juke.position)} of ${songClock(juke.duration)}` : songClock(juke.position);
   const REPEAT_WORDS = { off: "Repeat: off", all: "Repeat: all your songs", one: "Repeat: this song" };
+  const none = () => juke.list().length === 0 && juke.queued().length === 0;
+  const going = () => juke.current?.src ? juke.queued() : juke.list();
+  const playingNow = () => {
+    const c = juke.current;
+    return c ? `${c.title}${c.by ? `, by ${c.by}` : ""}${c.preview ? " (a preview)" : ""}` : "";
+  };
   const playRow = () => ({
     id: "juke-play",
     section: "sound",
     icon: () => juke.playing ? "pause" : "play",
     on: () => juke.playing,
-    hidden: () => juke.list().length === 0,
-    hotbar: juke.how.bar && juke.list().length > 0,
+    hidden: none,
+    hotbar: juke.how.bar && !none(),
     label: () => juke.playing ? "Pause your music" : "Play your music",
     short: () => juke.current?.title ?? "Your music",
     act: async () => {
@@ -1370,9 +1399,9 @@ function addSoundControls(controls, sounds, opts = {}) {
       if (!await juke.play()) controls.say("Your music couldn't be played.");
     }
   });
-  let barWas = juke.how.bar && juke.list().length > 0;
+  let barWas = juke.how.bar && !none();
   const refresh = () => {
-    const bar = juke.how.bar && juke.list().length > 0;
+    const bar = juke.how.bar && !none();
     if (bar !== barWas) {
       barWas = bar;
       controls.add(playRow());
@@ -1480,7 +1509,7 @@ function addSoundControls(controls, sounds, opts = {}) {
       hidden: () => !juke.current,
       on: () => juke.playing,
       // "Your music", since the place may be playing a piece of its own, named in the row above.
-      label: () => `${juke.playing ? "Your music" : "Your music, paused"}: ${juke.current?.title ?? ""}`,
+      label: () => `${juke.playing ? "Your music" : "Your music, paused"}: ${playingNow()}`,
       slider: { value: () => juke.position, max: () => juke.duration, text: clock },
       act: (to) => juke.seek(Number(to))
     },
@@ -1498,7 +1527,7 @@ function addSoundControls(controls, sounds, opts = {}) {
       id: "juke-next",
       section: "sound",
       icon: "next",
-      hidden: () => juke.list().length < 2,
+      hidden: () => going().length < 2,
       label: "Next song",
       short: "Next",
       act: () => void juke.next()
@@ -1524,7 +1553,7 @@ function addSoundControls(controls, sounds, opts = {}) {
       section: "sound",
       icon: "shuffle",
       on: () => juke.how.shuffle,
-      hidden: () => juke.list().length < 2,
+      hidden: () => going().length < 2,
       label: () => juke.how.shuffle ? "Shuffle: on" : "Shuffle: off",
       act: () => juke.setHow({ shuffle: !juke.how.shuffle })
     },
@@ -1533,7 +1562,7 @@ function addSoundControls(controls, sounds, opts = {}) {
       section: "sound",
       icon: "repeat",
       on: () => juke.how.repeat !== "off",
-      hidden: () => juke.list().length === 0,
+      hidden: none,
       label: () => REPEAT_WORDS[juke.how.repeat],
       act: () => juke.setHow({ repeat: JUKE_REPEATS[(JUKE_REPEATS.indexOf(juke.how.repeat) + 1) % JUKE_REPEATS.length] })
     },
@@ -1542,7 +1571,7 @@ function addSoundControls(controls, sounds, opts = {}) {
       section: "sound",
       icon: "pin",
       on: () => juke.how.bar,
-      hidden: () => juke.list().length === 0,
+      hidden: none,
       label: () => juke.how.bar ? "Play and pause on your bar: on" : "Play and pause on your bar: off",
       act: () => juke.setHow({ bar: !juke.how.bar })
     },
@@ -1557,7 +1586,8 @@ function addSoundControls(controls, sounds, opts = {}) {
       id: "juke-remove",
       section: "sound",
       icon: "exit",
-      hidden: () => !sounds.jukebox.current,
+      // Only a song kept in this browser can be taken out of it: one heard from a service was never kept.
+      hidden: () => !sounds.jukebox.current || !!sounds.jukebox.current.src,
       label: () => `Take out ${sounds.jukebox.current?.title ?? "this song"}`,
       act: async () => {
         const song = sounds.jukebox.current;
@@ -1575,6 +1605,375 @@ function addSoundControls(controls, sounds, opts = {}) {
   controls.onSay(() => void (opts.quiet?.("notice") || sounds.play("notice")));
   sounds.onChange(() => refresh());
   return { refresh };
+}
+
+// packages/sdk/src/wavlake-store.ts
+var WAVLAKE = {
+  /** Wavlake's relay: its catalog, signed. Reads are open, writes are Wavlake's (NIP-11 `restricted_writes`). */
+  relay: "wss://relay.wavlake.com",
+  /** Where its tracks are played from: the one host a world's content rules let for it (`media-src`). */
+  stream: "https://stream.wavlake.com",
+  /** Its own site: a track's page is `/track/<d>` there (it answers with the track's page, 2026-12-09). */
+  site: "https://wavlake.com",
+  kinds: { release: 34139, track: 36787 },
+  /** How long a paywalled track's preview plays (its events say `preview_duration` 40). */
+  previewSeconds: 40,
+  /** How many a page of the relay's answer holds at most (its NIP-11 `max_limit`). */
+  page: 100,
+  /** How many pages of each kind are read at most: far beyond its catalog today (8 of releases, 18 of tracks). */
+  pages: 60,
+  /** How many of each are shown for a search. */
+  shown: 8,
+  /** The longest words a search is made with. */
+  searchChars: 80
+};
+var HEX64 = /^[0-9a-f]{64}$/;
+var D = /^[A-Za-z0-9-]{1,64}$/;
+function wavlakeWords(v, most = 120) {
+  if (typeof v !== "string") return "";
+  const one = v.normalize("NFC").replace(/[\u0000-\u001f\u007f-\u009f\u00ad\u061c\u115f\u1160\u17b4\u17b5\u180e\u200b-\u200f\u202a-\u202e\u2060-\u206f\u3164\ufe00-\ufe0f\ufeff\uffa0\ufff0-\ufffb]/g, " ").replace(/\s+/g, " ").trim();
+  return one.length > most ? `${one.slice(0, most - 1).trimEnd()}\u2026` : one;
+}
+var tagsOf = (e) => Array.isArray(e.tags) ? e.tags.filter((t) => Array.isArray(t) && t.every((x) => typeof x === "string")) : [];
+var first = (tags, name) => tags.find((t) => t[0] === name)?.[1] ?? "";
+function cleanRelease(e) {
+  if (!e || typeof e !== "object") return null;
+  const ev = e;
+  if (ev.kind !== WAVLAKE.kinds.release || typeof ev.pubkey !== "string" || !HEX64.test(ev.pubkey)) return null;
+  const tags = tagsOf(ev);
+  const d = first(tags, "d");
+  const title = wavlakeWords(first(tags, "title"));
+  if (!D.test(d) || !title) return null;
+  const tracks = [];
+  for (const t of tags) {
+    if (t[0] !== "a") continue;
+    const [kind, pubkey, td] = (t[1] ?? "").split(":");
+    const key = `${pubkey}:${td}`;
+    if (kind === String(WAVLAKE.kinds.track) && HEX64.test(pubkey ?? "") && D.test(td ?? "") && !tracks.includes(key)) tracks.push(key);
+    if (tracks.length >= 200) break;
+  }
+  const released = first(tags, "released");
+  return { key: `${ev.pubkey}:${d}`, title, artist: wavlakeWords(first(tags, "artist")), released: /^\d{4}-\d{2}-\d{2}$/.test(released) ? released : "", tracks };
+}
+function cleanTrack(e) {
+  if (!e || typeof e !== "object") return null;
+  const ev = e;
+  if (ev.kind !== WAVLAKE.kinds.track || typeof ev.pubkey !== "string" || !HEX64.test(ev.pubkey)) return null;
+  const tags = tagsOf(ev);
+  const d = first(tags, "d");
+  const title = wavlakeWords(first(tags, "title"));
+  if (!D.test(d) || !title) return null;
+  const free = first(tags, "access_mode") === "free";
+  const seconds = Number(first(tags, "duration"));
+  return {
+    key: `${ev.pubkey}:${d}`,
+    d,
+    title,
+    artist: wavlakeWords(first(tags, "artist")),
+    album: wavlakeWords(first(tags, "album")),
+    seconds: Number.isFinite(seconds) && seconds > 0 && seconds < 86400 ? Math.round(seconds) : 0,
+    free,
+    src: `${WAVLAKE.stream}/v1/audio/${d}${free ? "" : "?preview=true"}`,
+    page: `${WAVLAKE.site}/track/${d}`
+  };
+}
+function wavlakeSong(t) {
+  return { id: `wl-${t.d.toLowerCase()}`, title: t.title, size: 0, at: 0, src: t.src, by: t.artist, ...t.free ? {} : { preview: true, whole: t.page } };
+}
+function wavlakeFold(s) {
+  return s.normalize("NFKD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim();
+}
+function wavlakeMatch(name, typed, artist = "") {
+  const want = wavlakeFold(typed).split(" ").filter(Boolean);
+  if (!want.length) return 0;
+  const own = wavlakeFold(name);
+  const words = `${own} ${wavlakeFold(artist)}`.split(" ").filter(Boolean);
+  if (!want.every((w) => words.some((x) => x.startsWith(w)))) return 0;
+  const joined = want.join(" ");
+  return own === joined ? 3 : own.startsWith(joined) ? 2 : 1;
+}
+function searchWavlake(typed, releases, tracks, most = WAVLAKE.shown) {
+  const words = wavlakeWords(typed, WAVLAKE.searchChars);
+  const rank = (all, score, name) => all.map((x) => ({ x, s: score(x) })).filter((m) => m.s > 0).sort((a, b) => b.s - a.s || name(a.x).localeCompare(name(b.x))).slice(0, most).map((m) => m.x);
+  const ofRelease = (r) => Math.max(wavlakeMatch(r.title, words, r.artist), wavlakeMatch(r.artist, words));
+  const ofTrack = (t) => Math.max(wavlakeMatch(t.title, words, t.artist), wavlakeMatch(t.artist, words) - 1);
+  return { releases: rank(releases, ofRelease, (r) => r.title), tracks: rank(tracks, ofTrack, (t) => t.title) };
+}
+function releaseTracks(r, byKey) {
+  return r.tracks.map((k) => byKey.get(k)).filter((t) => !!t);
+}
+function wavlakeClock(seconds) {
+  const s = Math.max(0, Math.round(seconds));
+  return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
+}
+
+// packages/sdk/src/wavlake.ts
+import { queryRelays } from "@nswp/core";
+function createWavlake(o = {}) {
+  const relay = o.relay ?? WAVLAKE.relay;
+  const query = o.query ?? ((relays, filter, ms) => queryRelays(relays, filter, ms));
+  const releases = /* @__PURE__ */ new Map();
+  const tracks = /* @__PURE__ */ new Map();
+  let reading = null;
+  let busy = false;
+  const readKind = async (kind, take) => {
+    const seen = /* @__PURE__ */ new Set();
+    let until;
+    for (let page = 0; page < WAVLAKE.pages; page++) {
+      let got;
+      try {
+        got = (await query(
+          [relay],
+          {
+            kinds: [kind],
+            limit: WAVLAKE.page,
+            ...until !== void 0 ? { until } : {}
+          },
+          6e3
+        )).events;
+      } catch {
+        return false;
+      }
+      const fresh = got.filter((e) => e.kind === kind && !seen.has(e.id));
+      if (!fresh.length) return page > 0 || got.length === 0;
+      for (const e of fresh) {
+        seen.add(e.id);
+        take(e);
+      }
+      const oldest = Math.min(...fresh.map((e) => e.created_at));
+      if (got.length < WAVLAKE.page / 2 || until === oldest) return true;
+      until = oldest;
+    }
+    return true;
+  };
+  const read = () => {
+    if (reading) return reading;
+    busy = true;
+    reading = Promise.all([
+      readKind(WAVLAKE.kinds.release, (e) => {
+        const r = cleanRelease(e);
+        if (r && (releases.get(r.key)?.at ?? -1) < e.created_at) releases.set(r.key, { at: e.created_at, r });
+      }),
+      readKind(WAVLAKE.kinds.track, (e) => {
+        const t = cleanTrack(e);
+        if (t && (tracks.get(t.key)?.at ?? -1) < e.created_at) tracks.set(t.key, { at: e.created_at, t });
+      })
+    ]).then(([a, b]) => {
+      busy = false;
+      const done = {
+        releases: releases.size,
+        tracks: tracks.size,
+        whole: a && b
+      };
+      if (!releases.size && !tracks.size) reading = null;
+      return done;
+    });
+    return reading;
+  };
+  const trackMap = () => new Map([...tracks].map(([k, v]) => [k, v.t]));
+  return {
+    read,
+    get reading() {
+      return busy;
+    },
+    get releases() {
+      return [...releases.values()].map((v) => v.r);
+    },
+    search: (words) => searchWavlake(
+      words,
+      [...releases.values()].map((v) => v.r).filter((r) => r.tracks.length > 0),
+      [...tracks.values()].map((v) => v.t)
+    ),
+    tracksOf: (r) => releaseTracks(r, trackMap())
+  };
+}
+var WAVLAKE_PREVIEW_SAID = `Wavlake asks a cent a play for that song. Here, its first ${WAVLAKE.previewSeconds} seconds play. The whole song is on Wavlake: its link is in the Wavlake tab while the preview plays.`;
+function addWavlakeControls(controls, sounds, opts = {}) {
+  const catalog = opts.catalog ?? createWavlake();
+  const section = opts.section ?? "wavlake";
+  const juke = sounds.jukebox;
+  let shown = { t: "none" };
+  let listed = [];
+  let toldPreview = false;
+  const playingThis = (t) => juke.playing && juke.current?.id === wavlakeSong(t).id;
+  const trackWords = (t, n) => `${n ? `${n}. ` : ""}${t.title}${n ? "" : t.artist ? `, by ${t.artist}` : ""}${t.seconds ? ` (${wavlakeClock(t.free ? t.seconds : Math.min(t.seconds, WAVLAKE.previewSeconds))}${t.free ? "" : ", a preview"})` : t.free ? "" : " (a preview)"}`;
+  const played = (ok, t) => {
+    if (!ok) controls.say(`${t.title} couldn't be played. Wavlake may be out of reach; try again in a moment.`);
+  };
+  const press = async (t, withThese) => {
+    const song = wavlakeSong(t);
+    if (playingThis(t)) return juke.pause();
+    const queued = juke.queued().some((s) => s.id === song.id);
+    if (queued) return played(await juke.play(song.id), t);
+    if (juke.playing && juke.current?.src) {
+      juke.queueUp([song]);
+      return controls.say(`${t.title} plays after what is queued. Press it again to play it now.`);
+    }
+    played(await juke.listen(withThese.map(wavlakeSong), song.id), t);
+  };
+  const trackRow = (id, t, withThese, n) => ({
+    id,
+    section,
+    icon: () => playingThis(t) ? "pause" : "note",
+    on: () => playingThis(t),
+    label: () => playingThis(t) ? `Playing: ${trackWords(t, n)}` : trackWords(t, n),
+    act: () => press(t, withThese)
+  });
+  const away = () => opts.hidden?.() === true;
+  sounds.onChange(() => {
+    if (toldPreview || away() || !juke.playing || !juke.current?.src || !juke.current.preview) return;
+    toldPreview = true;
+    controls.say(WAVLAKE_PREVIEW_SAID);
+  });
+  const gated = (row) => ({
+    ...row,
+    hidden: () => away() || row.hidden?.() === true
+  });
+  const refresh = () => {
+    for (const id of listed) controls.remove(id);
+    const rows = [];
+    if (shown.t === "found") {
+      const { found } = shown;
+      found.releases.forEach(
+        (r, i) => rows.push({
+          id: `wavlake-release-${i}`,
+          section,
+          icon: "music",
+          label: `${r.title}${r.artist ? `, by ${r.artist}` : ""}: ${r.tracks.length === 1 ? "1 song" : `${r.tracks.length} songs`}`,
+          act: () => {
+            if (shown.t !== "found") return;
+            shown = {
+              t: "release",
+              words: shown.words,
+              found: shown.found,
+              release: r,
+              tracks: catalog.tracksOf(r)
+            };
+            refresh();
+          }
+        })
+      );
+      found.tracks.forEach((t, i) => rows.push(trackRow(`wavlake-track-${i}`, t, [t])));
+    } else if (shown.t === "release") {
+      const { release: r, tracks: list, words } = shown;
+      rows.push(
+        {
+          id: "wavlake-back",
+          section,
+          icon: "previous",
+          label: `Back to what Wavlake has for \u201C${words}\u201D`,
+          act: () => {
+            if (shown.t !== "release") return;
+            shown = { t: "found", words: shown.words, found: shown.found };
+            refresh();
+          }
+        },
+        {
+          id: "wavlake-all",
+          section,
+          icon: "play",
+          hidden: () => list.length === 0,
+          label: `Play ${r.title}${r.artist ? `, by ${r.artist}` : ""}, in order`,
+          act: async () => {
+            const firstOne = list[0];
+            if (firstOne) played(await juke.listen(list.map(wavlakeSong)), firstOne);
+          }
+        },
+        {
+          id: "wavlake-after",
+          section,
+          icon: "list",
+          hidden: () => list.length === 0 || !(juke.playing && juke.current?.src),
+          label: `Play ${r.title} after what is queued`,
+          act: () => {
+            juke.queueUp(list.map(wavlakeSong));
+            controls.say(`${r.title} plays after what is queued.`);
+          }
+        }
+      );
+      list.forEach((t, i) => rows.push(trackRow(`wavlake-track-${i}`, t, list.slice(i), i + 1)));
+    }
+    listed = rows.map((r) => r.id);
+    if (rows.length) controls.add(...rows.map(gated));
+  };
+  const search = async (typed) => {
+    const words = wavlakeWords(typed ?? "", WAVLAKE.searchChars);
+    if (!words) return controls.say("Type an artist, an album or a song to look for on Wavlake.");
+    if (!catalog.releases.length) controls.say("Looking on Wavlake\u2026");
+    const read = await catalog.read();
+    if (!read.releases && !read.tracks) return controls.say("Wavlake couldn't be reached. Try again in a moment.");
+    const found = catalog.search(words);
+    shown = { t: "found", words, found };
+    refresh();
+    const n = found.releases.length + found.tracks.length;
+    controls.say(
+      n ? `Wavlake has ${[found.releases.length && (found.releases.length === 1 ? "1 album" : `${found.releases.length} albums`), found.tracks.length && (found.tracks.length === 1 ? "1 song" : `${found.tracks.length} songs`)].filter(Boolean).join(" and ")} for \u201C${words}\u201D, below.` : `Nothing on Wavlake for \u201C${words}\u201D.${read.whole ? "" : " Not all of it could be read: try again in a moment."}`
+    );
+  };
+  if (!opts.section)
+    controls.addSection({
+      id: "wavlake",
+      label: "Wavlake",
+      icon: "music",
+      // No note while it is left out, so the tab isn't shown with nothing in it.
+      note: () => away() ? "" : `Music from Wavlake, heard only by you, as your own music is. A song Wavlake asks a cent a play for plays its first ${WAVLAKE.previewSeconds} seconds here; the whole song is on Wavlake.`
+    });
+  const fromHere = () => !!juke.current?.src;
+  const own = [
+    {
+      id: "wavlake-search",
+      section,
+      kind: "field",
+      icon: "music",
+      label: "Search Wavlake: an artist, an album or a song",
+      short: "Wavlake",
+      act: (typed) => search(typed)
+    },
+    // What plays from Wavlake now, to pause and play again, and the next of what is queued: here as well as in Sound.
+    {
+      id: "wavlake-playing",
+      section,
+      icon: () => juke.playing ? "pause" : "play",
+      on: () => juke.playing,
+      hidden: () => !fromHere(),
+      label: () => {
+        const c = juke.current;
+        const what = c ? `${c.title}${c.by ? `, by ${c.by}` : ""}${c.preview ? " (a preview)" : ""}` : "";
+        return juke.playing ? `Pause: ${what}` : `Play: ${what}`;
+      },
+      act: async () => {
+        if (juke.playing) return juke.pause();
+        if (!await juke.play()) controls.say("That couldn't be played. Wavlake may be out of reach; try again in a moment.");
+      }
+    },
+    {
+      id: "wavlake-next",
+      section,
+      icon: "next",
+      hidden: () => !fromHere() || juke.queued().length < 2,
+      label: "Next song",
+      act: () => void juke.next()
+    },
+    // A preview playing: the page where the whole song is, on Wavlake, to copy. Copied, not opened: nobody is taken
+    // out of the world to a flat page.
+    {
+      id: "wavlake-whole",
+      section,
+      kind: "copy",
+      icon: "link",
+      hidden: () => !fromHere() || !juke.current?.whole,
+      label: () => `The whole of ${juke.current?.title ?? "this song"} is on Wavlake: copy its link`,
+      copy: () => juke.current?.whole ?? "",
+      act: () => controls.say("The link to the whole song on Wavlake is copied.")
+    }
+  ];
+  controls.add(...own.map(gated));
+  return {
+    refresh,
+    get shown() {
+      return shown;
+    }
+  };
 }
 
 export {
@@ -1603,5 +2002,15 @@ export {
   sizeSwitch,
   fileStore,
   createSounds,
-  addSoundControls
+  addSoundControls,
+  WAVLAKE,
+  cleanRelease,
+  cleanTrack,
+  wavlakeSong,
+  wavlakeMatch,
+  searchWavlake,
+  releaseTracks,
+  createWavlake,
+  WAVLAKE_PREVIEW_SAID,
+  addWavlakeControls
 };

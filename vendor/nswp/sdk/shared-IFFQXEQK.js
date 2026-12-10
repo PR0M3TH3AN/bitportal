@@ -893,6 +893,17 @@ function onOwnLookChange(fn) {
 
 // packages/sdk/src/ui/model.ts
 var KIT_QUESTION_TABS = ["how-you-move-desk", "how-you-move"];
+var WORLD_TILE_REFUSED = { names: ["bitportal", "menu", "bitportal's menu", "bitportal menu"], icons: ["menu", "door"], nameMost: 24 };
+var worldTileRefusal = (m, standard) => {
+  const name = typeof m?.name === "string" ? m.name.replace(/[\u0000-\u001f\u007f-\u009f\u200b-\u200f\u2028-\u202e\u2060-\u206f\ufeff]/g, "").trim() : "";
+  if (!name) return "a world's tile needs a name";
+  if (WORLD_TILE_REFUSED.names.includes(name.toLowerCase().replace(/\s+/g, " "))) return `"${name}" is BitPortal's menu's name, and a world's tile can't take it`;
+  if (m.icon && WORLD_TILE_REFUSED.icons.includes(m.icon)) return `the "${m.icon}" icon is the arch's, and a world's tile can't take it`;
+  const taken = (m.tabs ?? []).filter((t) => standard.includes(t));
+  if (taken.length) return `${taken.map((t) => `"${t}"`).join(", ")} ${taken.length === 1 ? "is" : "are"} BitPortal's own tab${taken.length === 1 ? "" : "s"}, and stay${taken.length === 1 ? "s" : ""} behind the arch`;
+  if (!m.press && !(m.tabs ?? []).length) return "a world's tile needs tabs of its own, or a press";
+  return "";
+};
 var CONTROLS_MOVING = ["headset", "intense", "casual", "touch"];
 var PRESENCES = ["full", "quiet", "hidden"];
 var CORNERS = ["top-left", "top-right", "bottom-left", "bottom-right"];
@@ -1133,6 +1144,9 @@ function createControls(opts) {
     if (i === -1) sections.push({ ...s });
     else sections[i] = { ...sections[i], ...s };
   }
+  let worldTile = null;
+  let menuOf = "kit";
+  const worldTabs = () => worldTile && !worldTile.press ? worldTile.tabs ?? [] : [];
   let offers = null;
   const controls = {
     get theme() {
@@ -1153,6 +1167,37 @@ function createControls(opts) {
     remove(id) {
       const i = actions.findIndex((x) => x.id === id);
       if (i !== -1) actions.splice(i, 1);
+      changed();
+    },
+    worldMenu(m) {
+      if (m === null) {
+        if (!worldTile) return true;
+        worldTile = null;
+        menuOf = "kit";
+        changed();
+        return true;
+      }
+      const why = worldTileRefusal(m, STANDARD_TABS);
+      if (why) {
+        console.warn(`NSWP: controls.worldMenu refused: ${why}. The arch beside it is the visitor's way out of any world, and nothing may pass for it.`);
+        return false;
+      }
+      const name = m.name.replace(/[\u0000-\u001f\u007f-\u009f\u200b-\u200f\u2028-\u202e\u2060-\u206f\ufeff]/g, "").trim().slice(0, WORLD_TILE_REFUSED.nameMost);
+      worldTile = { ...m, name, ...m.tabs ? { tabs: [...new Set(m.tabs)] } : {} };
+      for (const id of worldTile.tabs ?? []) tellOfTab(id);
+      changed();
+      return true;
+    },
+    get worldTile() {
+      return worldTile;
+    },
+    get menuOf() {
+      return menuOf;
+    },
+    set menuOf(next) {
+      const to = next === "world" && worldTile ? "world" : "kit";
+      if (to === menuOf) return;
+      menuOf = to;
       changed();
     },
     addSection(s) {
@@ -1182,7 +1227,7 @@ function createControls(opts) {
     setPlaying(on2) {
       if (on2 === playing) return;
       playing = on2;
-      if (on2 && presence !== "hidden") for (const fn of sayers) fn("Playing: the bar comes back when the round ends.");
+      if (on2 && presence !== "hidden") for (const fn of sayers) fn("Playing: your controls are behind the mark.");
       changed();
     },
     setPresence(next) {
@@ -1268,7 +1313,7 @@ function createControls(opts) {
       };
       const known = new Set(sections.map((s) => s.id));
       const extra = [...new Set(showing.filter((a) => !a.kept).map((a) => a.section ?? "travel").filter((id) => !known.has(id)))].map((id) => ({ id, label: id }));
-      const shown3 = [...sections, ...extra].map((s) => ({ id: s.id, label: s.label, icon: s.icon ?? null, note: read(s.note), card: s.card?.() ?? null, items: showing.filter((a) => !a.kept && (a.section ?? "travel") === s.id).map(item), pinned: (pins ?? []).includes(s.id) })).filter((s) => s.items.length > 0 || s.note || s.card);
+      const shown3 = [...sections, ...extra].map((s) => ({ id: s.id, label: s.label, icon: s.icon ?? null, note: read(s.note), card: s.card?.() ?? null, items: showing.filter((a) => !a.kept && (a.section ?? "travel") === s.id).map(item), pinned: (pins ?? []).includes(s.id), ...worldTabs().includes(s.id) ? { world: true } : {} })).filter((s) => s.items.length > 0 || s.note || s.card);
       return {
         title: opts.title,
         address: opts.address ?? "",
@@ -1298,6 +1343,7 @@ function createControls(opts) {
         corner: hudNow() === "own" ? skin.mark.corner : corner,
         // Claimed, or a quiet world's: the keyboard is the world's (the summons is the visitor's still).
         keys: claimed || presence === "quiet" ? { menu: null, hotbar: false, chat: null } : keys,
+        world: worldTile ? { name: worldTile.name, icon: worldTile.icon ?? null, ...worldTile.picture ? { picture: worldTile.picture } : {}, accent: worldColours().accent, tabs: worldTabs().filter((id) => shown3.some((x) => x.id === id)), press: !!worldTile.press } : null,
         chat: chat.view(),
         feed: feed.view(),
         letters: letters.view()
@@ -1420,9 +1466,11 @@ function createControls(opts) {
       id: "look-wrist",
       section: "look",
       icon: "menu",
-      label: () => theme.wrist === "off" ? "Wrist console: off" : `Wrist console: ${theme.wrist} hand`,
+      // In a headset the menu is on the arm, on either hand turned palm up (console.ts): on, or off. "left" and
+      // "right" are both on, as they are kept in every world's settings (settings.ts).
+      label: () => theme.wrist === "off" ? "Menu on your arm: off" : "Menu on your arm: on",
       on: () => theme.wrist !== "off",
-      act: () => keep4({ wrist: theme.wrist === "left" ? "right" : theme.wrist === "right" ? "off" : "left" })
+      act: () => keep4({ wrist: theme.wrist === "off" ? "left" : "off" })
     },
     { id: "look-reset", section: "look", icon: "turn", label: "Back to this world's look", hidden: () => Object.keys(visitor).length === 0, act: () => {
       visitor = {};
@@ -1471,6 +1519,7 @@ function viewCovers(kinds) {
 
 // packages/sdk/src/ui/summon.ts
 var SUMMON_KEY = "Backquote";
+var isSummons = (e, plain) => e.code === SUMMON_KEY && !e.shiftKey && plain(e);
 var SUMMON_HOLD = 600;
 var SUMMON_SLOP = 18;
 function createHoldWatch(o) {
@@ -1559,6 +1608,7 @@ export {
   keepAboveBars,
   viewCovers,
   SUMMON_KEY,
+  isSummons,
   SUMMON_HOLD,
   SUMMON_SLOP,
   createHoldWatch,

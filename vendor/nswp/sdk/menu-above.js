@@ -3,16 +3,16 @@ import {
 } from "./shared-EGXGKKYY.js";
 import {
   visitorsOwnRow
-} from "./shared-5Y5PCRLW.js";
+} from "./shared-THYCFACS.js";
 import {
   KIT_QUESTION_TABS,
   OFFER_ROW,
-  SUMMON_KEY,
   addViewCover,
+  isSummons,
   loadPicture,
   plainPress,
   viewCovers
-} from "./shared-AOHI6EZQ.js";
+} from "./shared-IFFQXEQK.js";
 import "./shared-W7K55XR5.js";
 import {
   changeSettings,
@@ -246,6 +246,8 @@ function describeWorld(view, state = {}, help = "", own = false) {
       // Not the visitor's own rows, and not a bar that is moved along: no word of these carries one.
       rows: s.items.filter((i) => !(s.id === "travel" && !own && VISITORS_ROWS.includes(i.id)) && !kits(i.id) && i.kind !== "slider").map((i) => rowOf(i, onBar.has(i.id) && !i.id.startsWith(OFFER_ROW)))
     })).filter((s) => s.rows.length > 0 || s.card || s.id === "help" && about),
+    // The world's own tile beside the client's arch (core `MenuTile`): its name and icon, and its tabs or its press.
+    ...view.world ? { tile: { name: view.world.name, ...view.world.icon ? { icon: view.world.icon } : {}, ...view.world.press ? { press: true } : { tabs: view.world.tabs } } } : {},
     // What is in the visitor's hand does on a press ("Fire", "Reload"): the keys that lead the world's own bar. They
     // stand in the Bag, the visitor's own tab, which is never said upward: so they go up as rows of no tab, and lead
     // the client's bar as they lead the world's (core `MenuWorld.hand`). None on a touch screen, where the world
@@ -466,6 +468,7 @@ function portAbove(controls, opts = {}) {
     if (word.what === "playing") return void hearPlaying(word.playing);
     if (word.what === "covers") return void (covers = word.covers);
     if (word.what === "mic") return void heardClientMic(word.mic);
+    if (word.what === "tile") return void (controls.view().world?.press && controls.worldTile?.press?.());
     if (word.what === "press") {
       const row = named.get(word.press);
       if (!row) return;
@@ -500,7 +503,7 @@ function portAbove(controls, opts = {}) {
   };
   const onKey = (e) => {
     if (!has || !plainPress(e) || typing(e)) return;
-    if (e.code === SUMMON_KEY) {
+    if (isSummons(e, plainPress)) {
       e.preventDefault();
       e.stopImmediatePropagation();
       if (!e.repeat) tell("summon");
@@ -516,7 +519,7 @@ function portAbove(controls, opts = {}) {
     if (name === "openMenu" && has) tell("menu");
   });
   const swallow = (e) => {
-    if (has && e.code === SUMMON_KEY && plainPress(e)) e.stopImmediatePropagation();
+    if (has && isSummons(e, plainPress)) e.stopImmediatePropagation();
   };
   const listening = { capture: true };
   keys?.addEventListener("keydown", onKey, listening);

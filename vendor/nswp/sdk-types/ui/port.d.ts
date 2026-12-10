@@ -43,6 +43,10 @@ export interface WorldPort {
     onSignal(fn: (name: string) => void): () => void;
     /** The visitor pins a tab to their bar, or takes it off. False where it couldn't be (the bar is full). */
     setPinned(tab: string, pinned: boolean): boolean;
+    /** Which menu the sheet shows: the world's own (its tile's tabs, `UiView.world`) or BitPortal's. */
+    menuOf: "world" | "kit";
+    /** The world's tile pressed, where it is a press of the world's own (`UiView.world.press`). */
+    pressWorld(): void;
     /** How much room the world gives the menu just now. */
     readonly presence: Presence;
     /** How the menu looks: the visitor's own choices over the world's colour. */

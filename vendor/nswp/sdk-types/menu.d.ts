@@ -19,6 +19,7 @@ export { portHere, type WorldPort } from "./ui/port.js";
 export { LOOK_FADE_MS, LOOK_WAIT_MS, mergeView, portBelow, signInRows, type MenuBelow, type MenuBelowOptions, type SavedAbout } from "./ui/port-below.js";
 export { addDeskControls } from "./desk.js";
 export { addSoundControls, createSounds, type SoundControlsOptions, type Sounds } from "./sound.js";
+export { addWavlakeControls, createWavlake, WAVLAKE, type WavlakeCatalog, type WavlakeControlsOptions } from "./wavlake.js";
 export { helpWords } from "./ui/help.js";
 export { arrivesUnseen, askDeskMoving, chatSwitch, deskMovingSwitch, modelsSwitch, picturesSwitch, setArrivesUnseen, unseenSwitch, VISITOR_SWITCHES } from "./visitor-switches.js";
 export { drawnAtOwnSize, keptSize, OWN_SIZE_TOLD, setDrawnAtOwnSize, sizeSwitch } from "./own-size.js";
