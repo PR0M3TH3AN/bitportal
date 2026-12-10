@@ -93,6 +93,8 @@ say({ t: "ready" });
 
 const kept = new Map();
 const elsewhere = new Set();
+// The kit's worlds, by their addresses: a door's world asked for straight from the room (see the route below).
+const WORLD_ORIGINS = ["arcade", "cathedral", "gallery", "grove", "library", "observatory", "tour", "workshop"].map((n) => `https://${n}.bitblocks.network`);
 const browser = await pw.chromium.launch({ channel: "chrome", headless: true, args: ["--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist"] });
 
 /** A page of its own: a desk, a touch screen or a made-up headset, with what it remembers from before. */
@@ -132,6 +134,16 @@ async function open(name, { touch = false, xr = false, fps = false, holding = nu
       const on = join(NSWP, "sites", "items", "models", url.pathname.slice("/items/".length).replace(/[^0-9a-f.a-z]/g, ""));
       return existsSync(on) ? route.fulfill({ status: 200, contentType: TYPES[extname(on)] ?? "application/octet-stream", headers: { "access-control-allow-origin": "*" }, body: readFileSync(on) }) : route.fulfill({ status: 404, headers: { "access-control-allow-origin": "*" }, body: "" });
     }
+    // The door's world itself, asked straight from the room: in a headset the crossing doesn't go by a /go/ page (the
+    // card is in the chamber, and since kit 0.148.0 a door goes straight through once its note is seen). Answered
+    // with nothing, like the airlock, so the page stays where it is.
+    if (WORLD_ORIGINS.includes(url.origin) && route.request().isNavigationRequest()) {
+      airlock.push(url.href);
+      return route.fulfill({ status: 204, body: "" });
+    }
+    // And what the room reads of a world before it goes straight through (its /.well-known/nswp.json): refused, as it
+    // always was, but part of the door's own crossing, not something asked of anywhere else.
+    if (WORLD_ORIGINS.includes(url.origin) && url.pathname === "/.well-known/nswp.json") return route.abort();
     if (url.origin !== PORTAL) {
       // The rooms' connection service, stood in (served.mjs): asked as a room is joined, since kit 0.138.0.
       if (url.origin === ICE_FROM) return iceStandIn(route);
@@ -236,9 +248,11 @@ async function open(name, { touch = false, xr = false, fps = false, holding = nu
   s.opened = async () => {
     await wait(1500);
     // A door chosen brings the crossing's walls up before the airlock is asked for: given the time it takes.
-    if (await ev(() => !!window.__bitportalTest.state.leaving)) await until(() => airlock.length > 0, 8000);
+    // In a headset the Airlock may instead be the card in the chamber: that counts as the door opened too.
+    const cardUp = () => ev(() => !!window.__bitportalTest.card?.read?.()?.title).catch(() => false);
+    if (await ev(() => !!window.__bitportalTest.state.leaving)) await until(async () => airlock.length > 0 || (await cardUp()), 8000);
     const st = await ev(() => ({ leaving: window.__bitportalTest.state.leaving ?? null, left: window.__bitportalTest.state.left ?? null }));
-    const said = { ...st, airlock: airlock.length, chosen: !!st.leaving && st.left === "chosen" };
+    const said = { ...st, airlock: airlock.length + ((await cardUp()) ? 1 : 0), chosen: !!st.leaving && st.left === "chosen" };
     return said;
   };
   /** A press that must not open the door: if it did, the page is loaded again so the next press starts clean. */
