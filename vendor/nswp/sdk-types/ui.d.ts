@@ -11,7 +11,7 @@ export { signInHere } from "./ui/sign-in-here.js";
 export { mayFetchUnasked } from "./unasked.js";
 export { portHere, type WorldPort } from "./ui/port.js";
 export { addDoorControls, vouchedWords, type DoorControls, type DoorControlsOptions, type MenuDoor } from "./door-controls.js";
-export { CHAT_KEY, onChatChange, setShowsChat, showsChat, type ChatLine, type ChatView, type UiChat } from "./ui/chat.js";
+export { CHAT_KEY, chatParts, onChatChange, setShowsChat, showsChat, type ChatLine, type ChatPart, type ChatView, type UiChat } from "./ui/chat.js";
 export { ago, FEED_LIMITS, type FeedOptions, type FeedPost, type FeedSource, type FeedView, type UiFeed } from "./ui/feed.js";
 export { DEFAULT_THEME, UI_PRESETS, cleanTheme, coloursFromLook, contrastRatio, LOOK_CONTRAST, mixHex, resolveTheme, type UiTheme, type WorldColours } from "./ui/theme.js";
 export { markSvg } from "./ui/mark.js";

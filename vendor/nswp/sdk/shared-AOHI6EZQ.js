@@ -5,7 +5,162 @@ import {
   arrivedSettings,
   reportSettings,
   sayWorldLook
-} from "./shared-XRKZCN6C.js";
+} from "./shared-GREYRXEQ.js";
+
+// packages/sdk/src/ui/chat.ts
+import { CHAT_LIMITS, checkDestination, cleanChat } from "@nswp/core";
+var CHAT_KEY = "nswp:chat";
+var shown = null;
+var watchers = /* @__PURE__ */ new Set();
+function showsChat() {
+  if (shown !== null) return shown;
+  const came = arrivedSettings().chat;
+  let kept = null;
+  try {
+    kept = localStorage.getItem(CHAT_KEY);
+  } catch {
+  }
+  shown = came ?? kept !== "0";
+  if (came !== void 0) keep(shown);
+  reportSettings("chat", () => ({ chat: showsChat() }), (now) => void (now.chat !== void 0 && now.chat !== shown && setShowsChat(now.chat)));
+  return shown;
+}
+var keep = (on2) => {
+  try {
+    if (on2) localStorage.removeItem(CHAT_KEY);
+    else localStorage.setItem(CHAT_KEY, "0");
+  } catch {
+  }
+};
+function setShowsChat(on2) {
+  showsChat();
+  shown = on2;
+  keep(on2);
+  for (const w of watchers) w();
+}
+function onChatChange(cb) {
+  watchers.add(cb);
+  return () => void watchers.delete(cb);
+}
+var LINK = /https:\/\/[^\s<>"'`]+/g;
+function chatParts(text) {
+  const out = [];
+  let at = 0;
+  for (const m of text.matchAll(LINK)) {
+    let url = m[0];
+    for (; ; ) {
+      const last = url.at(-1);
+      const opens = { ")": "(", "]": "[", "}": "{" }[last];
+      if (/[.,;:!?]/.test(last)) url = url.slice(0, -1);
+      else if (opens && url.split(opens).length - 1 < url.split(last).length - 1) url = url.slice(0, -1);
+      else break;
+    }
+    if (!checkDestination(url).ok) continue;
+    if (m.index > at) out.push({ text: text.slice(at, m.index) });
+    out.push({ text: url, link: url });
+    at = m.index + url.length;
+  }
+  if (at < text.length) out.push({ text: text.slice(at) });
+  return out;
+}
+function createUiChat(changed) {
+  let send = null;
+  let follow = null;
+  let title = "Room chat";
+  let lines = [];
+  let unread = 0;
+  let version = 0;
+  let count = 0;
+  const bump = () => {
+    version++;
+    changed();
+  };
+  onChatChange(() => {
+    if (!showsChat()) {
+      lines = [];
+      unread = 0;
+    }
+    bump();
+  });
+  return {
+    attach(fn, opts = {}) {
+      send = fn;
+      title = opts.title ?? "Room chat";
+      lines = [];
+      unread = 0;
+      bump();
+    },
+    detach() {
+      if (!send && !lines.length) return;
+      send = null;
+      lines = [];
+      unread = 0;
+      bump();
+    },
+    add(line) {
+      if (!send || !showsChat()) return;
+      const text = cleanChat(line.text);
+      if (!text) return;
+      lines.push({ key: `${line.id ?? "n"}-${++count}`, who: line.note ? "" : cleanChat(line.who ?? "").slice(0, 48), text, mine: !!line.mine, note: !!line.note, color: line.color ?? "", at: Date.now() });
+      if (lines.length > CHAT_LIMITS.kept) lines = lines.slice(-CHAT_LIMITS.kept);
+      if (!line.mine && !line.note) unread++;
+      bump();
+    },
+    send(text) {
+      if (!send || !showsChat()) return "There is nobody to write to: join the room first.";
+      if (!cleanChat(text)) return null;
+      return send(text) ?? null;
+    },
+    seen() {
+      if (!unread) return;
+      unread = 0;
+      bump();
+    },
+    follow(url) {
+      const chk = checkDestination(url);
+      if (follow && chk.ok) follow(chk.value.url);
+    },
+    onFollow(fn) {
+      follow = fn;
+      bump();
+    },
+    view() {
+      return { ready: !!send && showsChat(), title, lines, unread, limit: CHAT_LIMITS.chars, follows: !!follow, version };
+    }
+  };
+}
+function wrapWords(text, measure, width, rows) {
+  const out = [];
+  let row = "";
+  const push = (word) => {
+    let rest = [...word];
+    while (rest.length) {
+      let n = rest.length;
+      while (n > 1 && measure(rest.slice(0, n).join("")) > width) n--;
+      const piece = rest.slice(0, n).join("");
+      rest = rest.slice(n);
+      if (rest.length) out.push(piece);
+      else row = piece;
+    }
+  };
+  for (const word of text.split(" ").filter(Boolean)) {
+    const tried = row ? `${row} ${word}` : word;
+    if (measure(tried) <= width) row = tried;
+    else {
+      if (row) out.push(row);
+      row = "";
+      if (measure(word) <= width) row = word;
+      else push(word);
+    }
+  }
+  if (row) out.push(row);
+  if (out.length <= rows) return out;
+  const kept = out.slice(0, rows);
+  let last = [...kept[rows - 1]];
+  while (last.length > 1 && measure(`${last.join("")}\u2026`) > width) last.pop();
+  kept[rows - 1] = `${last.join("").trimEnd()}\u2026`;
+  return kept;
+}
 
 // packages/sdk/src/ui/theme.ts
 var DEFAULT_THEME = { accent: "#ffb65c", ink: "#eef5fb", glass: "#0a1018", warn: "#ff7566", motion: true, scale: 1, wrist: "left" };
@@ -106,22 +261,22 @@ function coloursFromLook(word) {
 import { cleanPicture } from "@nswp/core";
 var PICTURES_KEY = "nswp:pictures";
 var PICTURE_LIMITS = { bytes: 3e6, size: 128, waitMs: 9e3 };
-var shown = null;
-var watchers = /* @__PURE__ */ new Set();
+var shown2 = null;
+var watchers2 = /* @__PURE__ */ new Set();
 function showsPictures() {
-  if (shown !== null) return shown;
+  if (shown2 !== null) return shown2;
   const came = arrivedSettings().pictures;
   let kept = null;
   try {
     kept = localStorage.getItem(PICTURES_KEY);
   } catch {
   }
-  shown = came ?? kept !== "0";
-  if (came !== void 0) keep(shown);
-  reportSettings("pictures", () => ({ pictures: showsPictures() }), (now) => void (now.pictures !== void 0 && now.pictures !== shown && setShowsPictures(now.pictures)));
-  return shown;
+  shown2 = came ?? kept !== "0";
+  if (came !== void 0) keep2(shown2);
+  reportSettings("pictures", () => ({ pictures: showsPictures() }), (now) => void (now.pictures !== void 0 && now.pictures !== shown2 && setShowsPictures(now.pictures)));
+  return shown2;
 }
-var keep = (on2) => {
+var keep2 = (on2) => {
   try {
     if (on2) localStorage.removeItem(PICTURES_KEY);
     else localStorage.setItem(PICTURES_KEY, "0");
@@ -130,13 +285,13 @@ var keep = (on2) => {
 };
 function setShowsPictures(on2) {
   showsPictures();
-  shown = on2;
-  keep(on2);
-  for (const w of watchers) w();
+  shown2 = on2;
+  keep2(on2);
+  for (const w of watchers2) w();
 }
 function onPicturesChange(cb) {
-  watchers.add(cb);
-  return () => void watchers.delete(cb);
+  watchers2.add(cb);
+  return () => void watchers2.delete(cb);
 }
 function badge(image, width, height) {
   const size = PICTURE_LIMITS.size;
@@ -514,131 +669,6 @@ ${e.o.says}`;
     tend();
     return made;
   };
-}
-
-// packages/sdk/src/ui/chat.ts
-import { CHAT_LIMITS, cleanChat } from "@nswp/core";
-var CHAT_KEY = "nswp:chat";
-var shown2 = null;
-var watchers2 = /* @__PURE__ */ new Set();
-function showsChat() {
-  if (shown2 !== null) return shown2;
-  const came = arrivedSettings().chat;
-  let kept = null;
-  try {
-    kept = localStorage.getItem(CHAT_KEY);
-  } catch {
-  }
-  shown2 = came ?? kept !== "0";
-  if (came !== void 0) keep2(shown2);
-  reportSettings("chat", () => ({ chat: showsChat() }), (now) => void (now.chat !== void 0 && now.chat !== shown2 && setShowsChat(now.chat)));
-  return shown2;
-}
-var keep2 = (on2) => {
-  try {
-    if (on2) localStorage.removeItem(CHAT_KEY);
-    else localStorage.setItem(CHAT_KEY, "0");
-  } catch {
-  }
-};
-function setShowsChat(on2) {
-  showsChat();
-  shown2 = on2;
-  keep2(on2);
-  for (const w of watchers2) w();
-}
-function onChatChange(cb) {
-  watchers2.add(cb);
-  return () => void watchers2.delete(cb);
-}
-function createUiChat(changed) {
-  let send = null;
-  let title = "Room chat";
-  let lines = [];
-  let unread = 0;
-  let version = 0;
-  let count = 0;
-  const bump = () => {
-    version++;
-    changed();
-  };
-  onChatChange(() => {
-    if (!showsChat()) {
-      lines = [];
-      unread = 0;
-    }
-    bump();
-  });
-  return {
-    attach(fn, opts = {}) {
-      send = fn;
-      title = opts.title ?? "Room chat";
-      lines = [];
-      unread = 0;
-      bump();
-    },
-    detach() {
-      if (!send && !lines.length) return;
-      send = null;
-      lines = [];
-      unread = 0;
-      bump();
-    },
-    add(line) {
-      if (!send || !showsChat()) return;
-      const text = cleanChat(line.text);
-      if (!text) return;
-      lines.push({ key: `${line.id ?? "n"}-${++count}`, who: line.note ? "" : cleanChat(line.who ?? "").slice(0, 48), text, mine: !!line.mine, note: !!line.note, color: line.color ?? "", at: Date.now() });
-      if (lines.length > CHAT_LIMITS.kept) lines = lines.slice(-CHAT_LIMITS.kept);
-      if (!line.mine && !line.note) unread++;
-      bump();
-    },
-    send(text) {
-      if (!send || !showsChat()) return "There is nobody to write to: join the room first.";
-      if (!cleanChat(text)) return null;
-      return send(text) ?? null;
-    },
-    seen() {
-      if (!unread) return;
-      unread = 0;
-      bump();
-    },
-    view() {
-      return { ready: !!send && showsChat(), title, lines, unread, limit: CHAT_LIMITS.chars, version };
-    }
-  };
-}
-function wrapWords(text, measure, width, rows) {
-  const out = [];
-  let row = "";
-  const push = (word) => {
-    let rest = [...word];
-    while (rest.length) {
-      let n = rest.length;
-      while (n > 1 && measure(rest.slice(0, n).join("")) > width) n--;
-      const piece = rest.slice(0, n).join("");
-      rest = rest.slice(n);
-      if (rest.length) out.push(piece);
-      else row = piece;
-    }
-  };
-  for (const word of text.split(" ").filter(Boolean)) {
-    const tried = row ? `${row} ${word}` : word;
-    if (measure(tried) <= width) row = tried;
-    else {
-      if (row) out.push(row);
-      row = "";
-      if (measure(word) <= width) row = word;
-      else push(word);
-    }
-  }
-  if (row) out.push(row);
-  if (out.length <= rows) return out;
-  const kept = out.slice(0, rows);
-  let last = [...kept[rows - 1]];
-  while (last.length > 1 && measure(`${last.join("")}\u2026`) > width) last.pop();
-  kept[rows - 1] = `${last.join("").trimEnd()}\u2026`;
-  return kept;
 }
 
 // packages/sdk/src/ui/feed.ts
@@ -1486,6 +1516,12 @@ function createHeldButton(hold = SUMMON_HOLD) {
 }
 
 export {
+  CHAT_KEY,
+  showsChat,
+  setShowsChat,
+  onChatChange,
+  chatParts,
+  wrapWords,
   DEFAULT_THEME,
   UI_PRESETS,
   cleanTheme,
@@ -1509,11 +1545,6 @@ export {
   plainPress,
   OFFER_WORDS,
   OFFER_ROW,
-  CHAT_KEY,
-  showsChat,
-  setShowsChat,
-  onChatChange,
-  wrapWords,
   FEED_LIMITS,
   ago,
   KIT_QUESTION_TABS,

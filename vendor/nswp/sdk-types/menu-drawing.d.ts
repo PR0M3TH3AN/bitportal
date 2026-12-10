@@ -92,6 +92,12 @@ export declare function layBar(view: UiView, o: {
     theirs: number | null;
 };
 /**
+ * How far, in the menu's CSS pixels, a tab's middle must stand clear of an arrow at the end of the strip before it is
+ * where a ray can press it: a press aimed at its middle, wobbling as a hand does, then lands on the tab and not on the
+ * arrow. A tab half under an arrow is not offered until the strip is slid on (BitPortal's 18th tab, Lists, 2026-12-09).
+ */
+export declare const TAB_CLEAR_OF_ARROW = 12;
+/**
  * Where a pressable thing is on the sheet just now, by its id: with the strip of tabs and the list as they are slid.
  * Null where it isn't on the sheet, or is slid out of sight.
  */
@@ -200,16 +206,28 @@ export interface ChatLayout {
     /** Words over the list (the feed's and a conversation's own), and what was last said about sending. */
     lead: string[];
     said: string[];
-    /** The lines that fit, newest at the foot (the feed's newest at the top, under where to write). */
+    /**
+     * The lines that fit, newest at the foot (the feed's newest at the top, under where to write). A room's line with a
+     * link in it has `parts` too: each of its rows in runs, a link's run naming its place in `links`.
+     */
     lines: {
         y: number;
         who: string;
         text: string[];
+        parts?: {
+            text: string;
+            link?: number;
+        }[][];
         small: string;
         mine: boolean;
         note: boolean;
         color: string;
         faint: boolean;
+    }[];
+    /** Each run of a link that is drawn, where a press on it lands, and where it leads: pressed, `chat-link:<n>`. */
+    links: {
+        box: MenuBox;
+        url: string;
     }[];
     /** Nothing written yet: what it says instead. */
     empty: string[];
@@ -232,6 +250,6 @@ export declare function sliderTrack(b: MenuBox, words: string, measure: Measure,
     left: number;
     wide: number;
 };
-/** What is at a point of the panel: a tab, the press that puts it away, or where to write. */
+/** What is at a point of the panel: a tab, the press that puts it away, where to write, or a link in a line. */
 export declare function chatAt(L: ChatLayout, x: number, y: number): string | null;
 export {};

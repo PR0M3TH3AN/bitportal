@@ -303,7 +303,7 @@ var chars = (row) => [...row].map((c) => ({ id: c, label: c, kind: "char", w: 1 
 var key = (id, label, kind, w) => ({ id, label, kind, w });
 function keyRows(layer, o = {}) {
   const bottom = [key("layer", layer === "letters" ? "123" : "ABC", "layer", 1.5), ...chars(","), key("space", "space", "space", 4.5), ...chars("."), key("enter", o.multiline ? "new line" : "done", "enter", 2)];
-  const actions = [key("cancel", "Cancel", "cancel", 3), ...o.mic ? [key("mic", "Speak", "mic", 2.4)] : [], ...o.system ? [key("system", "Headset's keyboard", "system", 4)] : [], key("done", "Done", "done", 3)];
+  const actions = [key("cancel", "Cancel", "cancel", 3), ...o.mic ? [key("mic", "Speak", "mic", 2.4)] : [], ...o.paste ? [key("paste", "Paste", "paste", 2.4)] : [], ...o.system ? [key("system", "Headset's keyboard", "system", 4)] : [], key("done", "Done", "done", 3)];
   if (layer === "letters") return [chars("qwertyuiop"), chars("asdfghjkl"), [key("shift", "shift", "shift", 1.5), ...chars("zxcvbnm"), key("back", "delete", "back", 1.5)], bottom, actions];
   return [chars("1234567890"), chars("-/:;()!?@"), [...chars(`'"_&#+=*`), key("back", "delete", "back", 2)], bottom, actions];
 }
@@ -356,7 +356,7 @@ var TextEntry = class {
     return k.kind === "char" && this.shift !== "off" ? k.label.toUpperCase() : k.label;
   }
   /** Press a key by its id. Returns what happened: still typing, finished, given up, or asked for the headset's own keyboard. */
-  press(id, keys = keyRows(this.layer, { multiline: this.multiline, system: true }).flat()) {
+  press(id, keys = keyRows(this.layer, { multiline: this.multiline, system: true, paste: true }).flat()) {
     const k = keys.find((x) => x.id === id);
     if (!k) return "typing";
     switch (k.kind) {
@@ -390,6 +390,8 @@ var TextEntry = class {
         return "system";
       case "mic":
         return "mic";
+      case "paste":
+        return "paste";
       default:
         return "typing";
     }

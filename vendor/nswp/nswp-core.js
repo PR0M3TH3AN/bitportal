@@ -9,7 +9,7 @@ var SCHEMAS = {
   arrival: "nswp/arrival/0.3"
 };
 var WELL_KNOWN_PATH = "/.well-known/nswp.json";
-var KIT_VERSION = "0.147.0";
+var KIT_VERSION = "0.148.0";
 function parseKitVersion(v) {
   const m = typeof v === "string" ? /^(\d{1,4})\.(\d{1,4})\.(\d{1,4})$/.exec(v) : null;
   return m ? [Number(m[1]), Number(m[2]), Number(m[3])] : null;
@@ -6018,6 +6018,8 @@ function cleanSettings(input) {
   }
   if (typeof s.ownSize === "boolean") out.ownSize = s.ownSize;
   if (typeof s.unseen === "boolean") out.unseen = s.unseen;
+  if (s.doors === "through" || s.doors === "ask") out.doors = s.doors;
+  if (s.doorsNoted === true) out.doorsNoted = true;
   if (s.wearing === "") out.wearing = "";
   else {
     const worn = thingThrough(s.wearing);
@@ -6539,7 +6541,7 @@ function buildAirlockUrl(airlock, dest, opts = {}) {
   const parts2 = [`to=${encodeURIComponent(to)}`];
   if (dest.naddr && dest.url) parts2.push(`url=${encodeURIComponent(dest.url)}`);
   if (dest.entryPoint) parts2.push(`entry=${encodeURIComponent(dest.entryPoint)}`);
-  parts2.push(...opts.who === "look" ? ["who=look"] : opts.who ? ["who=1"] : [], ...stateFlags(opts), ...isForm(opts.form) ? [`form=${opts.form}`] : [], ...settingsFlag(opts), ...blockedFlag(opts));
+  parts2.push(...opts.ask ? ["ask=1"] : [], ...opts.who === "look" ? ["who=look"] : opts.who ? ["who=1"] : [], ...stateFlags(opts), ...isForm(opts.form) ? [`form=${opts.form}`] : [], ...settingsFlag(opts), ...blockedFlag(opts));
   u.hash = parts2.join("&");
   return u.href;
 }
@@ -6594,6 +6596,7 @@ function parseAirlockFragment(hash) {
   const entry = params.get("entry");
   if (entry && ENTRY_POINT3.test(entry)) req.entryPoint = entry;
   if (params.get("xr") === "1") req.immersive = true;
+  if (params.get("ask") === "1") req.ask = true;
   if (params.get("who") === "1") req.who = "identity";
   else if (params.get("who") === "look") req.who = "look";
   if (params.get("joined") === "1") {
@@ -11860,6 +11863,18 @@ function setLocalMap(map) {
   loading = map ? Promise.resolve(map) : void 0;
 }
 
+// packages/core/src/doors.ts
+var DOORS_NOTE = "Doors that check out now take you straight through. To see this card at every door, turn on Ask at each door.";
+var ASK_AT_EACH_DOOR = "Ask at each door";
+function atTheDoor(settings, clean3, o = {}) {
+  if (!clean3 || o.ask || settings?.doors === "ask") return "card";
+  return settings?.doorsNoted === true ? "through" : "note";
+}
+function doorsSetting(kept, said2) {
+  const doors = kept?.doors === "ask" || said2?.doors === "ask" ? "ask" : said2?.doors ?? kept?.doors;
+  return { ...doors ? { doors } : {}, ...kept?.doorsNoted === true || said2?.doorsNoted === true ? { doorsNoted: true } : {} };
+}
+
 // packages/core/src/hands.ts
 var HANDS_OPEN = { left: { trigger: 0, squeeze: 0 }, right: { trigger: 0, squeeze: 0 } };
 var handStep = (v) => typeof v === "number" && Number.isFinite(v) ? Math.min(9, Math.max(0, Math.round(v * 10))) : 0;
@@ -12611,6 +12626,7 @@ export {
   ACCESS_MOST,
   ACHIEVEMENT_KIND,
   ACHIEVEMENT_LIMITS,
+  ASK_AT_EACH_DOOR,
   AUDIENCES,
   AVATAR_KIND,
   BAG_ADD_REFUSALS,
@@ -12651,6 +12667,7 @@ export {
   DEVICE_LIMITS,
   DISCOVERY,
   DISCOVERY_RELAYS,
+  DOORS_NOTE,
   DOOR_GLOW,
   DOOR_OFFERS,
   DOWNLOAD_WARN_MB,
@@ -12854,6 +12871,7 @@ export {
   applyChoices,
   arrivalParam,
   assertManifest,
+  atTheDoor,
   audienceOf,
   bagIn,
   bagTints,
@@ -12978,6 +12996,7 @@ export {
   doorGlowOf,
   doorLit,
   doorPictureOwed,
+  doorsSetting,
   emojiOnly,
   encodeArrival,
   encodeLook,

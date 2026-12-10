@@ -8,30 +8,31 @@ import {
   lengths,
   skinCss,
   skinnable
-} from "./shared-QZ56UIRI.js";
+} from "./shared-6X7DLYKK.js";
 import {
   SUMMON_KEY,
   addViewCover,
   ago,
+  chatParts,
   createHoldWatch,
   loadPicture,
   plainPress,
   rgb,
   sayStays,
   viewCovers
-} from "./shared-4BFXJO7P.js";
+} from "./shared-AOHI6EZQ.js";
 import {
   escapeDoes,
   escapeHeld,
   fullscreenButton,
   leaveFullscreen,
   onBrowserLeftFullscreen
-} from "./shared-XMV2RXTA.js";
+} from "./shared-DONHRLAS.js";
 import {
   onClientSignIn,
   setMenuPlace,
   startingForm
-} from "./shared-XRKZCN6C.js";
+} from "./shared-GREYRXEQ.js";
 
 // packages/sdk/src/ui/port.ts
 function portHere(controls) {
@@ -251,6 +252,8 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
 .chat li b { font-weight: 650; margin-right: .45em; color: var(--who, rgb(var(--accent))); }
 .chat li.mine b { color: rgba(var(--ink), .62); }
 .chat li.aside { color: rgba(var(--ink), .6); font-size: .93em; }
+.chat li .link { color: rgb(var(--accent)); text-decoration: underline; text-underline-offset: 2px; word-break: break-all; }
+.chat li a.link { cursor: pointer; }
 .chat .empty { margin: 0; padding: 14px; color: rgba(var(--ink), .7); }
 .chat form { display: flex; gap: 6px; padding: 8px; border-top: 1px solid rgba(var(--accent), .22); }
 .chat input { flex: 1; min-width: 0; font: inherit; font-size: max(16px, 1em); color: rgb(var(--ink)); background: rgba(var(--ink), .07);
@@ -1037,9 +1040,19 @@ function mountMenu(port, opts = {}) {
     }
     const lines = chatState === "peek" ? c.lines.slice(-PEEK_LINES) : c.lines;
     const atEnd = chatLines.scrollHeight - chatLines.scrollTop - chatLines.clientHeight < 40;
+    const linked = (text) => chatParts(text).map((p) => {
+      if (!p.link) return p.text;
+      if (!c.follows) return el("span", { class: "link" }, p.text);
+      const a = el("a", { class: "link", href: p.link, rel: "noreferrer" }, p.text);
+      a.addEventListener("click", (e) => {
+        e.preventDefault();
+        controls.chat.follow(p.link);
+      });
+      return a;
+    });
     chatLines.replaceChildren(
       ...lines.map((line) => {
-        const li = el("li", { class: line.note ? "aside" : line.mine ? "mine" : "" }, !line.note && el("b", {}, line.mine ? "You" : line.who), line.note ? "" : " ", line.text);
+        const li = el("li", { class: line.note ? "aside" : line.mine ? "mine" : "" }, !line.note && el("b", {}, line.mine ? "You" : line.who), line.note ? "" : " ", ...line.note ? [line.text] : linked(line.text));
         if (line.color && !line.mine) li.style.setProperty("--who", line.color);
         return li;
       })
