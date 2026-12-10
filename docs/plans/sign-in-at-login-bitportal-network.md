@@ -74,3 +74,11 @@ the sign-in address isn't bitlogin.network (`src/walk/you.ts`, `identity-bring`)
   - windows shown in VR (`nswp.can("windows")`): BitLogin's sign-in window at login.bitportal.network, the session kept;
   - the Quest's own browser: BitLogin's `/headset/` there, out of VR for a moment, in the same room;
   - a client without the phone's ways: no window, the words of what to do, the session kept.
+- `trials/carry-real-signer.mjs`, against login.bitportal.network live (BitLogin 166 on both addresses), with
+  `BITPORTAL_MOVED_TO=https://bitportal.network`: a guest made at the old address is the same key at the new one, at a
+  desk and on an upright phone, 10/10.
+
+## When the kit's leave-VR line names the way (the builder, 2026-12-10)
+
+The coming kit says which way sign-in goes in its leave-VR line (a window, or the phone). When it is vendored,
+`phoneSignInHere` must pass the reason `"phone"`, or the phone rows will say the window's line.
