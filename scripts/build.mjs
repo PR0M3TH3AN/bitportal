@@ -44,10 +44,10 @@ function cyberspacePage(room) {
 //   npm run build                             the site, with the menu
 //   BITPORTAL_SHELL_MENU=0 npm run build      a trial's comparison without it: never deployed
 const shellMenu = process.env.BITPORTAL_SHELL_MENU !== "0";
-// Where BitPortal has moved to (docs/plans/move-to-bitportal-network.md): empty until the switch, when the old address
-// starts handing visitors over (src/shared/moved.ts). Set here by whoever builds, never by a visitor or a page; a trial
-// sets it to try the hand-over before the switch.
-const movedTo = process.env.BITPORTAL_MOVED_TO ?? "";
+// Where BitPortal has moved to (docs/plans/move-to-bitportal-network.md): bitportal.network since the switch, when the old
+// address started handing visitors over (src/shared/moved.ts). Set here by whoever builds, never by a visitor or a page;
+// `BITPORTAL_MOVED_TO=` (empty) builds without the hand-over, for a trial's comparison.
+const movedTo = process.env.BITPORTAL_MOVED_TO ?? "https://bitportal.network";
 if (movedTo && !/^https:\/\/[a-z0-9.-]+$/.test(movedTo)) throw new Error("BITPORTAL_MOVED_TO must be an https origin, such as https://bitportal.network");
 
 const built = await build({

@@ -62,7 +62,7 @@ import { servedFrom } from "./served.mjs";
 const NSWP = process.env.NSWP ?? `${process.env.HOME}/Documents/GitHub/Nostr-Spatial-Web-Protocol--NSWP-`;
 const pw = await import(`${NSWP}/node_modules/playwright-core/index.mjs`);
 const core = await import(`${NSWP}/packages/core/dist/index.js`);
-const PORTAL = "https://portal.bitblocks.network";
+const PORTAL = "https://bitportal.network";
 // SOAK_DIST: another build to run against, e.g. the live commit's, to compare.
 const DIST = process.env.SOAK_DIST ?? join(dirname(fileURLToPath(import.meta.url)), "..", "dist");
 // SOAK_SITE=live: the live portal itself, read only (its pages, the relays it asks with SOAK_RELAYS=live): nothing of

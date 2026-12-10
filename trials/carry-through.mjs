@@ -30,7 +30,7 @@ const NSWP = process.env.NSWP ?? `${process.env.HOME}/Documents/GitHub/Nostr-Spa
 const pw = await import(`${NSWP}/node_modules/playwright-core/index.mjs`);
 const core = await import(`${NSWP}/packages/core/dist/index.js`);
 
-const PORTAL = "https://portal.bitblocks.network";
+const PORTAL = "https://bitportal.network";
 // The worlds, from the kit's own builds of them (npm run build in its checkout).
 const WORLDS = Object.fromEntries(["arcade", "grove", "gallery", "tour", "observatory", "workshop", "library"].map((n) => [`https://${n}.bitblocks.network`, join(NSWP, "sites", n, "dist")]));
 const SIGN_IN = "https://bitlogin.network";
