@@ -327,7 +327,8 @@ export async function crossInVr(o: {
     return { went: true };
   };
 
-  const crossing = crossingOf(a, { asking: asking.length, fit: fit.tone, doors: doorsOf(loadSettings()), held, unmet: going.unmet, store: o.store });
+  // A door someone else chose (`ask=1`): the whole card, whatever their setting.
+  const crossing = crossingOf(a, { asking: asking.length, fit: fit.tone, doors: doorsOf(loadSettings()), ask: req.ask === true, held, unmet: going.unmet, store: o.store });
   if (crossing === "straight" && !held) return go();
   // The first door that checks out: the card, once, with the kit's note on what straight through means and where to
   // turn it off. Shown, it is not shown again.
