@@ -1349,6 +1349,15 @@ the visitor's tastes, which go to BitFeed as a preference profile in the
 ranking's context, never in a recipe: a recipe can be shared, and what someone
 likes is theirs.
 
+The shelves are composed off the page, in `/feed-worker.js`, by BitFeed's own
+worker calls (BitFeed 0.10.0): the worker is `serveWorkerFeed` over the
+lobby's feed (`shelfFeed`, the operators' lists and mutes enforced), and the
+page's `createWorkerFeed` sends the worlds once, then only those added, changed
+or gone, and composes each shelf by its request alone (`composeShelves`,
+`src/shared/rank.ts`). The room's walls take only the "Good places to start"
+shelf from it. Where there is no worker, or it fails or is slow, the lobby
+shows its plain list, as before.
+
 **The viewer** (BitViewer v1, BitFeed 0.8.0; `src/shared/viewer.ts`): one object
 for who is looking, handed to BitFeed as `context.viewer` in the shelves and the
 Feed, and to nothing else: never to a world, never off the device. It carries
