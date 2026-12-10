@@ -19,6 +19,7 @@ import { servedFrom } from "./served.mjs";
 
 const NSWP = process.env.NSWP ?? `${process.env.HOME}/Documents/GitHub/Nostr-Spatial-Web-Protocol--NSWP-`;
 const pw = await import(`${NSWP}/node_modules/playwright-core/index.mjs`);
+const core = await import(`${NSWP}/packages/core/dist/index.js`);
 const PORTAL = "https://portal.bitblocks.network";
 const DIST = join(dirname(fileURLToPath(import.meta.url)), "..", "dist");
 if (!existsSync(join(DIST, "walk", "index.html"))) throw new Error("Build first: npm run build");
@@ -37,10 +38,24 @@ setTimeout(() => {
 }, 8 * 60 * 1000).unref();
 
 const COMPANION = "c".repeat(64);
+// A world in the companion's search that this visitor's pool doesn't hold: only on the relays, asked for by id.
+const AWAY = core.finalizeEvent(core.buildWorldEvent({ d: "far-hall", title: "The Far Hall", summary: "Only on the relays.", url: "https://far-hall.example/", topics: ["jazz"], createdAt: Math.floor(Date.now() / 1000) - 7200 }), new Uint8Array(32).fill(9));
+const AWAY_ID = `${AWAY.kind}:${AWAY.pubkey}:far-hall`;
+/** Every filter the page asked the relays with. */
+const asked = [];
 const browser = await pw.chromium.launch({ channel: "chrome", headless: true, args: ["--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist"] });
 try {
   const ctx = await browser.newContext({ ignoreHTTPSErrors: true, viewport: { width: 1280, height: 800 } });
-  await ctx.routeWebSocket(/^wss?:\/\//, (ws) => ws.onMessage((raw) => { let m; try { m = JSON.parse(String(raw)); } catch { return; } if (m[0] === "REQ") ws.send(JSON.stringify(["EOSE", m[1]])); }));
+  await ctx.routeWebSocket(/^wss?:\/\//, (ws) => ws.onMessage((raw) => {
+    let m;
+    try { m = JSON.parse(String(raw)); } catch { return; }
+    if (m[0] !== "REQ") return;
+    const filters = m.slice(2);
+    asked.push(...filters);
+    // The far world, to a filter that names it by its coordinate (its author and its d).
+    if (filters.some((f) => f.authors?.includes(AWAY.pubkey) && f["#d"]?.includes("far-hall"))) ws.send(JSON.stringify(["EVENT", m[1], AWAY]));
+    ws.send(JSON.stringify(["EOSE", m[1]]));
+  }));
   await ctx.route("**/*", (route) => {
     const url = new URL(route.request().url());
     if (url.protocol === "data:" || url.protocol === "blob:") return route.continue();
@@ -85,8 +100,10 @@ try {
 
   // A companion's search, heard: three worlds in an order of their own.
   const ids = await ev(() => window.__bitportalTest.cyberIds());
-  const picked = ids.slice(0, 3).reverse();
-  await ev(([by, value]) => window.__bitportalTest.cyberHear("hall", by, value), [COMPANION, { words: "jazz", topic: "", doors: picked.map((p) => p.id), at: 1 }]);
+  const picked = ids.filter((i) => !i.stranger).slice(0, 3).reverse();
+  check("the far world isn't here before", !ids.some((i) => i.id === AWAY_ID));
+  const askedBefore = asked.length;
+  await ev(([by, value]) => window.__bitportalTest.cyberHear("hall", by, value), [COMPANION, { words: "jazz", topic: "", doors: [...picked.map((p) => p.id), AWAY_ID], at: 1 }]);
   await wait(400);
   const listed = await cyber();
   check("the companion's search is listed on the board, under their own", listed.heard.length === 1 && /jazz/.test(listed.heard[0]), listed.heard);
@@ -96,6 +113,10 @@ try {
   const theirs = await until(async () => { const c = await cyber(); return c.viewing && c.halls?.search?.doors >= picked.length ? c : null; }, 15000);
   check("pressed: their doors stand in the arm, in their order", rowPressed && !!theirs && JSON.stringify(theirs.shown.slice(0, picked.length)) === JSON.stringify(picked.map((p) => p.title)), theirs ? { shown: theirs.shown, want: picked.map((p) => p.title) } : { rowPressed });
   check("and the panel says whose", !!theirs && /jazz/.test(theirs.panelSays), theirs?.panelSays);
+  // The door of theirs not here: asked for by its coordinate (never by what was searched), and now here.
+  const byId = asked.slice(askedBefore).filter((f) => f.authors?.includes(AWAY.pubkey) && f["#d"]?.includes("far-hall"));
+  const nowHere = await until(async () => (await ev(() => window.__bitportalTest.cyberIds())).find((i) => i.id === AWAY_ID), 10000);
+  check("a door of theirs not in the pool is asked for by id, and is here after", byId.length > 0 && byId.every((f) => !JSON.stringify(f).includes("jazz") && !f.search) && !!nowHere, { byId, nowHere });
   check("they still say their own search: looking at another's doesn't change what they searched", theirs?.saidHall?.words === "grove" && theirs.saidIn?.by === COMPANION, theirs && { said: theirs.saidHall?.words, in: theirs.saidIn });
 
   // Back to their own.
@@ -121,6 +142,9 @@ try {
     const at = await ev(([x, z]) => window.__bitportalTest.screenAt(x, 1.3, z), [door.x, door.z]);
     if (at) {
       const f = await frameAt();
+      // The mouse comes to the door first, as a hand does: the room aims at what is under it as it moves.
+      await page.mouse.move(f[0] + at[0], f[1] + at[1], { steps: 4 });
+      await wait(400);
       await page.mouse.click(f[0] + at[0], f[1] + at[1]);
       pressedDoor = true;
     }

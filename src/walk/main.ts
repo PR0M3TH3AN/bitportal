@@ -17,7 +17,7 @@
  */
 import * as THREE from "three";
 import { menuDoor } from "../shared/menu-door.js";
-import { ASK_AT_EACH_DOOR, type Offer } from "@nswp/core";
+import { ASK_AT_EACH_DOOR, latestAddressable, verifyEvent, type Offer } from "@nswp/core";
 import { prototypeNotice } from "../shared/notice.js";
 import { audienceOf, itemAllowed, shortNpub, encodeNpub, fromLocal, toLocal, buildAirlockUrl, buildWayUrl, checkDestination, CURATION_SET_KIND, encodeNaddr, parseAirlockFragment, WORLD_KIND, type NostrEvent, type Tally, ENTRY_PLACES_ROOMS, entryPlaces, doorLit, floorFar, pressOf, type PressDoes, type PressHit, type PressWay } from "@nswp/core";
 import { guestName, SECURE, SECURE_ELSEWHERE, SECURE_FIRST } from "../shared/guest.js";
@@ -87,7 +87,7 @@ import type { Cyberspace } from "./cyberspace.js";
 import { VERSION } from "../shared/version.js";
 import type { FeedRequest, FeedResponse } from "../lobby/feed-worker.js";
 import { handOver } from "../shared/moved.js";
-import { wordsOf } from "../shared/room-words.js";
+import { wordsOf, type RoomWords } from "../shared/room-words.js";
 import { searchesAlone, setSearchesAlone } from "../shared/shared-halls.js";
 
 /** This site's storage, or null where it can't be had. */
@@ -238,7 +238,7 @@ interface TestHooks {
   /** Cyberspace's walls and their detail shown or not, for measuring what they cost. */
   cyberWalls?: (on: boolean) => void;
   cyberHear?: (word: "hall" | "in", by: string, value: unknown) => void;
-  cyberIds?: () => { id: string; title: string }[];
+  cyberIds?: () => { id: string; title: string; stranger: boolean }[];
   cyberspaceBench?: (size: number, query: string) => number;
   renderInfo?: () => { calls: number; triangles: number; geometries: number; textures: number };
   coverOf?: (name: string) => number | null;
@@ -2629,6 +2629,26 @@ async function start(): Promise<void> {
   // Further back (src/shared/cyberspace.ts, FURTHER_PAGES): asked only when the pool came back full and the visitor
   // searches, once for each pool, the pool's own question `until` the oldest held. Kept for this visit only.
   let cyberFurther: NostrEvent[] = [];
+  /**
+   * Worlds asked for by id for a companion's search (docs/plans/cyberspace-shared-searches.md): public announcements
+   * from the usual relays, asked for by coordinate (the words searched are never sent). Kept for the visit, read as what
+   * was found further back is, under the same policy, so the same doors stand for both of them.
+   */
+  let cyberAsked: NostrEvent[] = [];
+  const askedIds = new Set<string>();
+  const askByIds = async (ids: string[]): Promise<void> => {
+    const want = ids.filter((id) => !askedIds.has(id) && /^37300:[0-9a-f]{64}:[^\s]{1,100}$/.test(id));
+    if (!want.length) return;
+    for (const id of want) askedIds.add(id);
+    const parts = want.map((id) => id.split(":"));
+    const res = await queryRelays(settings.relays, { kinds: [WORLD_KIND], authors: [...new Set(parts.map((p) => p[1]!))], "#d": [...new Set(parts.map((p) => p.slice(2).join(":")))], limit: 200 }, 5000).catch(() => null);
+    if (!res) return;
+    const wanted = new Set(want);
+    const got = latestAddressable(res.events.filter((e) => e.kind === WORLD_KIND && verifyEvent(e))).filter((e) => wanted.has(`${e.kind}:${e.pubkey}:${e.tags.find((t) => t[0] === "d")?.[1] ?? ""}`));
+    if (!got.length) return;
+    cyberAsked = latestAddressable([...cyberAsked, ...got]);
+    furtherCatalog = null;
+  };
   let furtherFor = -1;
   let furtherCatalog: Catalog | null = null;
   const askFurther = async (): Promise<void> => {
@@ -2655,9 +2675,9 @@ async function start(): Promise<void> {
   /** What there is to search: their own (saved, their lists, the curator's, the people they follow) and strangers'. */
   const cyberWorlds = (): { known: Entry[]; strangers: Entry[]; listedOnly: boolean; further: Set<string> } => {
     const now = poolWorlds();
-    if (!cyberFurther.length) return { ...now, further: new Set() };
+    if (!cyberFurther.length && !cyberAsked.length) return { ...now, further: new Set() };
     // What was found further back, after what the pool holds: read as the pool is, under the same policy.
-    furtherCatalog ??= buildCatalog(bundleJson as unknown as StarterBundle, cyberFurther, { followed, showStarter: false, operatorLists: loadOperatorLists(), policy: { ...catalog.policy, allowListOnly: false, allowAdult: false } });
+    furtherCatalog ??= buildCatalog(bundleJson as unknown as StarterBundle, [...cyberFurther, ...cyberAsked], { followed, showStarter: false, operatorLists: loadOperatorLists(), policy: { ...catalog.policy, allowListOnly: false, allowAdult: false } });
     const had = new Set([...now.known, ...now.strangers].map((e) => e.id));
     const follows = new Set(keptFollows(signedInKey));
     const older = [...furtherCatalog.entries, ...furtherCatalog.unlisted].filter((e) => !had.has(e.id));
@@ -2795,6 +2815,7 @@ async function start(): Promise<void> {
       document.title = "Cyberspace · BitPortal";
       scene.fog = new THREE.Fog(0x03050a, 30, 150);
       scene.background = new THREE.Color(0x03050a);
+      let wordsFor: { session: unknown; words: RoomWords } | null = null;
       cyber = createCyberspace({
         scene,
         camera,
@@ -2853,7 +2874,14 @@ async function start(): Promise<void> {
         leave: () => leaveCyber(),
         // Searches seen by the others in Cyberspace's room: through the kit's room words, once it has them.
         shared: {
-          words: () => (presence.session && presence.roomName === CYBER_ROOM ? wordsOf(presence) : null),
+          // One object per room session: a new one (joined again) is heard afresh, and told their search again.
+          words: () => {
+            const w = presence.session && presence.roomName === CYBER_ROOM ? wordsOf(presence) : null;
+            if (!w) return null;
+            if (wordsFor?.session !== presence.session) wordsFor = { session: presence.session, words: { say: (n, v) => w.say(n, v), heard: (n, fn) => w.heard(n, fn) } };
+            return wordsFor.words;
+          },
+          fetch: askByIds,
           me: () => presence.session?.self.pubkey ?? null,
           alone: () => searchesAlone(storeHere()) || arrivesUnseenHere(),
           setAlone: (on) => setSearchesAlone(on, storeHere()),
@@ -2961,7 +2989,10 @@ async function start(): Promise<void> {
   hooks.cyberWalls = (on: boolean) => cyber?.showWalls(on);
   // Shared searches, for trials: told what the room would say (no kit words yet), and the worlds there are by id.
   hooks.cyberHear = (word: "hall" | "in", by: string, value: unknown) => (word === "hall" ? cyber?.heardHall(by, value) : cyber?.heardIn(by, value));
-  hooks.cyberIds = () => cyberWorlds().known.map((e) => ({ id: e.id, title: e.world.title }));
+  hooks.cyberIds = () => {
+    const { known, strangers } = cyberWorlds();
+    return [...known.map((e) => ({ id: e.id, title: e.world.title, stranger: false })), ...strangers.map((e) => ({ id: e.id, title: e.world.title, stranger: true }))];
+  };
   hooks.cyberspace = () => (cyber ? { inside: true, ...cyber.state, halls: cyber.halls(), walls: cyber.walls(), doorsAt: cyber.doorsAt(), searchEnd: cyber.endOf("search") } : { inside: false });
   // For trials: what drawing a frame costs now (the kit's hall trial reads the same numbers).
   hooks.renderInfo = () => ({ calls: renderer.info.render.calls, triangles: renderer.info.render.triangles, geometries: renderer.info.memory.geometries, textures: renderer.info.memory.textures });

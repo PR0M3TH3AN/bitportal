@@ -49,6 +49,8 @@ export const LECTERN_WALKED_AROUND = false;
  * relays at most, six seconds each (src/walk/main.ts, askFurther). Its sign says more doors are on their way meanwhile.
  */
 const LATE_WAIT_MS = 20_000;
+/** How long a companion's search waits for its doors asked for by id before it stands with what there is. */
+const FETCH_WAIT_MS = 6_000;
 /** How near a doorway they must stand for the bar's Save to be about it: about four steps, as in the room. */
 const KEEP_NEAR = 3.4;
 // The caps on asking strangers' sites (src/shared/verify.ts): a page of a hall at a time, four pages a visit.
@@ -158,6 +160,8 @@ export interface SharedDeps {
   follows(): readonly string[] | null;
   /** A world by its id, from what there is here to search, and whether it is a stranger's. */
   entryOf(id: string): { entry: Entry; stranger: boolean } | null;
+  /** Ask the relays for worlds by id, for those of a companion's search not here: `entryOf` has them after. */
+  fetch?(ids: string[]): Promise<void>;
 }
 
 export interface Cyberspace {
@@ -925,6 +929,14 @@ export function createCyberspace(deps: CyberspaceDeps): Cyberspace {
     const v = heard.viewing();
     if (!v) return;
     const run = ++viewRun;
+    // Doors of theirs not here are asked for by id first, a few seconds at most, so the same doors stand for both.
+    const missing = v.doors.filter((id) => !deps.shared?.entryOf(id));
+    if (missing.length && deps.shared?.fetch) {
+      status = `Bringing ${hallTitle(v, nameOf(v.by))}…`;
+      draw();
+      await Promise.race([deps.shared.fetch(missing).catch(() => {}), new Promise<void>((r) => setTimeout(r, FETCH_WAIT_MS))]);
+      if (run !== viewRun || heard.viewing() !== v) return;
+    }
     const rows: Searched[] = [];
     for (const id of v.doors) {
       const got = deps.shared?.entryOf(id);
