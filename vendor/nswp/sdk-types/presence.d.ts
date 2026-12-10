@@ -1,5 +1,5 @@
 import * as THREE from "three";
-import { type ItemLists, type EntryPlace } from "@nswp/core";
+import { type ItemLists, type EntryPlace, type Pose } from "@nswp/core";
 import { type Figure, type FigureStyle } from "./figure.js";
 import { docentStance } from "./docent.js";
 import { type HowHeld } from "./held.js";
@@ -221,7 +221,24 @@ export interface RoomHead {
     id: string;
     /** Their head, in the world's own space: x, height, z (metres). */
     at: [number, number, number];
+    /**
+     * Where their head faces: its turn about up, in radians, in the world's own space (`headYaw`, -π to π), as three.js turns
+     * things: 0 looking along -z, a quarter turn (π/2) looking along -x. Forward on the floor is
+     * `[-Math.sin(yaw), -Math.cos(yaw)]` (x, z). From the head's rotation the room already sends; nothing more on the wire.
+     */
+    yaw: number;
+    /**
+     * Whether they are in a headset: the room's pose packet carries a hand (its float 21 isn't 0). At a desk or on a
+     * phone it never does. In a headset with neither hand seen (both controllers put down and hands not tracked) it is
+     * false until a hand is.
+     */
+    headset: boolean;
 }
+/**
+ * Whether a member's latest pose says they are in a headset (`RoomHead.headset`): it carries a hand, which the room's
+ * pose packet does only from a headset (its float 21 not 0). None yet, or at a desk or on a phone: false.
+ */
+export declare function inHeadset(pose: Pose | null | undefined): boolean;
 /**
  * This page's own names for the room's members: `m1`, `m2`, ... in the order they were first seen, the same for each
  * while the page is open (one who leaves and comes back keeps theirs). Nothing of the key is in it.
@@ -329,6 +346,21 @@ export interface Presence {
     join(name: string | null, options?: {
         open?: boolean;
     }): Promise<void>;
+    /**
+     * Say a value of the world's own to everyone in the room, and to anyone who joins later (protocol/06-rooms.md, "A
+     * world's own values"): `name` is `<world>:<word>` (a-z, 0-9 and -, 32 characters at most, never the kit's own
+     * `juke:` or `room:`), `value` anything JSON of 4096 bytes at most; `null` holds it no more. Only the latest of each
+     * name goes, at most one a second (said oftener, the latest goes at the second), over the room's own connections and
+     * never a relay. Kept for the next room joined, and said there by itself. False, and nothing said, for a name or
+     * value outside those limits, or with no room joined.
+     */
+    say(name: string, value: unknown): boolean;
+    /**
+     * Be told each member's value of `name` (their session key, and the value): at once for each held now, then each
+     * new one, and `null` when they hold it no more, leave or drop (as `onGone`), or when this visitor leaves the room.
+     * Of a name, the 64 most recent members' are held. Stays through `leave()` and the next `join`. Returns how to stop.
+     */
+    heard(name: string, fn: (sessionPubkey: string, value: unknown) => void): () => void;
     /** The world's rules for its rooms have changed (its gate read a newer list): the room here takes them at once. */
     rulesChanged(): void;
     leave(): void;
@@ -618,7 +650,8 @@ export interface Presence {
     heads(): [number, number][];
     /**
      * Where each of the room's other members is now, for a world's own scene (the template's `ctx.presence.heads()`):
-     * this page's own id for each (`RoomHead`) and their head in the world's space. Read only. Only those drawn here (a
+     * this page's own id for each (`RoomHead`), their head in the world's space, where it faces, and whether they are in a
+     * headset. Read only. Only those drawn here (a
      * member arriving unseen isn't), never the visitor themselves, and nothing presence doesn't already show: no key, no
      * name.
      */

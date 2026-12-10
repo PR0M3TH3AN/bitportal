@@ -50,7 +50,8 @@ const look = async (world, title, throughDoor = false, playRound = false) => {
     if (url.protocol === "data:" || url.protocol === "blob:") return route.continue();
     if (url.origin === PORTAL) return serve(route, DIST, url.pathname);
     if (WORLDS[url.origin]) return serve(route, WORLDS[url.origin], url.pathname);
-    if (url.origin === "https://bitlogin.network") return route.fulfill({ status: 200, contentType: "text/html", body: "<!doctype html><title>stand-in</title>" });
+    // Ours is login.bitportal.network; the worlds still sign in at bitlogin.network until the kit points them here.
+    if (url.origin === "https://login.bitportal.network" || url.origin === "https://bitlogin.network") return route.fulfill({ status: 200, contentType: "text/html", body: "<!doctype html><title>stand-in</title>" });
     // The rooms' connection service, stood in (served.mjs): asked as a room is joined, since kit 0.138.0.
     if (url.origin === ICE_FROM) return iceStandIn(route);
     elsewhere.add(url.origin);

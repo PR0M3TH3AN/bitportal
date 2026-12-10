@@ -84,7 +84,7 @@ async function visit(name, held) {
       if (url.pathname === "/.well-known/nswp.json" && i === LIGHTHOUSE) return route.fulfill({ status: 200, contentType: "application/json", headers: cors, body: JSON.stringify(manifestFor(i)) });
       return route.fulfill({ status: 404, contentType: "text/plain", headers: cors, body: "" });
     }
-    if (url.origin === "https://bitlogin.network") return route.fulfill({ status: 200, contentType: "text/html", body: "<!doctype html><title>stand-in</title>" });
+    if (url.origin === "https://login.bitportal.network") return route.fulfill({ status: 200, contentType: "text/html", body: "<!doctype html><title>stand-in</title>" });
     if (url.origin !== PORTAL) return route.abort();
     return portal(route, url.pathname);
   });

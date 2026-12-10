@@ -75,7 +75,7 @@ import {
   setKeptElsewhere,
   sizeSwitch,
   stepsHeard
-} from "./shared-JS6TFZZL.js";
+} from "./shared-TK72JRDG.js";
 import {
   FAINT_KEY,
   ICONS,
@@ -120,6 +120,8 @@ import {
 } from "./shared-IFFQXEQK.js";
 import {
   ITEM_BUDGET,
+  VALUE_EVERY_MS,
+  VALUE_MEMBERS,
   addBagControls,
   arrival,
   createItemStore,
@@ -137,8 +139,11 @@ import {
   scriptAllowed,
   setOwnHostsOnly,
   showsItems,
-  tellRefused
-} from "./shared-5OCCKJZ6.js";
+  tellRefused,
+  valueJson,
+  valueName,
+  valueWord
+} from "./shared-P75C7VUT.js";
 import {
   askOwn,
   askWell,
@@ -3244,7 +3249,7 @@ function addOwnersScreen(controls, gate, opts) {
   const nameOf = (key) => profiles?.get(key)?.name || shortNpub2(key);
   const typed = [];
   const rows = /* @__PURE__ */ new Set();
-  const inHeadset = () => !!opts.presenting?.();
+  const inHeadset2 = () => !!opts.presenting?.();
   const stepOut = "Take the headset off to change who comes in: your sign-in window can't be shown in here.";
   controls.addSection({
     id: "guests",
@@ -3255,13 +3260,13 @@ function addOwnersScreen(controls, gate, opts) {
       const lists = [];
       if (gate.byInvitation) lists.push(gate.invites === "read" ? `${count(gate.guests?.length ?? 0, "person", "people")} invited` : gate.invites === "not-found" ? "nobody invited yet" : "who is invited couldn't be read just now");
       lists.push(gate.lists === "read" || gate.lists === "not-found" ? `${count(gate.ownerBlocked.length, "person", "people")} kept out` : "who is kept out couldn't be read just now");
-      return `Anyone can read this list. ${capital(lists.join(", "))}.${inHeadset() ? ` ${stepOut}` : ""}`;
+      return `Anyone can read this list. ${capital(lists.join(", "))}.${inHeadset2() ? ` ${stepOut}` : ""}`;
     }
   });
   const listed = () => [...gate.guests ?? [], ...gate.ownerBlocked];
   const isGuest = (key) => (gate.guests ?? []).includes(key);
   const change = (key, what) => {
-    if (inHeadset()) return controls.say(stepOut);
+    if (inHeadset2()) return controls.say(stepOut);
     const name = nameOf(key);
     const asking = what === "allow" ? `let ${name} in` : what === "unallow" ? `take ${name} off the list` : what === "block" ? `block ${name}` : `unblock ${name}`;
     controls.say(`${gate.host || "Your sign-in address"} is asking you to ${asking}. Say yes there.`);
@@ -6889,6 +6894,129 @@ function heldModelOn(grip) {
   return group?.userData.nswpHeldModel ?? null;
 }
 
+// packages/sdk/src/room-say.ts
+function createRoomSay(o = {}) {
+  const now = o.now ?? (() => Date.now());
+  const later = o.later ?? ((fn, ms) => setTimeout(fn, ms));
+  const cancel = o.cancel ?? ((t) => clearTimeout(t));
+  let count2 = 0;
+  let line = null;
+  const own = /* @__PURE__ */ new Map();
+  const sentAt = /* @__PURE__ */ new Map();
+  const pending = /* @__PURE__ */ new Map();
+  const held = /* @__PURE__ */ new Map();
+  const handlers = /* @__PURE__ */ new Map();
+  const tell = (name, pubkey, value) => {
+    for (const fn of [...handlers.get(name) ?? []]) {
+      try {
+        fn(pubkey, value);
+      } catch (err) {
+        console.error("nswp-sdk heard listener failed", err);
+      }
+    }
+  };
+  const send = (name) => {
+    pending.delete(name);
+    if (!line) return;
+    const mine = own.get(name);
+    sentAt.set(name, now());
+    line.tellValue(valueWord(++count2, name, mine ? mine.json : "null"));
+  };
+  const soon2 = (name) => {
+    if (pending.has(name)) return;
+    const wait = (sentAt.get(name) ?? -Infinity) + VALUE_EVERY_MS - now();
+    if (wait <= 0) return send(name);
+    pending.set(name, later(() => send(name), wait));
+  };
+  const forgetHeard = () => {
+    for (const [name, members] of held) {
+      for (const pubkey of [...members.keys()]) {
+        members.delete(pubkey);
+        tell(name, pubkey, null);
+      }
+    }
+    held.clear();
+  };
+  return {
+    say(name, value) {
+      if (!line || !valueName(name)) return false;
+      const json = valueJson(value);
+      if (json === null) return false;
+      const was = own.get(name);
+      if (json === "null") {
+        if (!was) return true;
+        own.delete(name);
+      } else {
+        if (was?.json === json) return true;
+        own.set(name, { json, changedAt: now() });
+      }
+      soon2(name);
+      return true;
+    },
+    heard(name, fn) {
+      if (!valueName(name) || typeof fn !== "function") return () => {
+      };
+      const set = handlers.get(name) ?? /* @__PURE__ */ new Set();
+      handlers.set(name, set);
+      set.add(fn);
+      for (const [pubkey, h] of [...held.get(name) ?? []]) {
+        try {
+          fn(pubkey, h.value);
+        } catch (err) {
+          console.error("nswp-sdk heard listener failed", err);
+        }
+      }
+      return () => void set.delete(fn);
+    },
+    attach(session) {
+      forgetHeard();
+      for (const t of pending.values()) cancel(t);
+      pending.clear();
+      line = session;
+      const mine = () => line === session;
+      for (const name of own.keys()) send(name);
+      session.on("value", (m, name, value) => {
+        if (!mine()) return;
+        const members = held.get(name) ?? /* @__PURE__ */ new Map();
+        if (value === null) {
+          if (members.delete(m.pubkey)) tell(name, m.pubkey, null);
+          return;
+        }
+        held.set(name, members);
+        members.set(m.pubkey, { value, at: now() });
+        if (members.size > VALUE_MEMBERS) {
+          let oldest = null;
+          let at2 = Infinity;
+          for (const [k, h] of members) if (k !== m.pubkey && h.at < at2) [oldest, at2] = [k, h.at];
+          if (oldest !== null) {
+            members.delete(oldest);
+            tell(name, oldest, null);
+          }
+        }
+        tell(name, m.pubkey, value);
+      });
+      session.on("member", (m) => {
+        if (!mine()) return;
+        for (const [name, h] of own) {
+          let newer = 0;
+          for (const other of held.get(name)?.values() ?? []) if (other.at > h.changedAt) newer++;
+          if (newer < VALUE_MEMBERS) session.tellValue(valueWord(++count2, name, h.json), m.pubkey);
+        }
+      });
+      session.on("leave", (m) => {
+        if (!mine()) return;
+        for (const [name, members] of held) if (members.delete(m.pubkey)) tell(name, m.pubkey, null);
+      });
+    },
+    left() {
+      line = null;
+      for (const t of pending.values()) cancel(t);
+      pending.clear();
+      forgetHeard();
+    }
+  };
+}
+
 // packages/sdk/src/held-tag.ts
 import * as THREE11 from "three";
 var HELD_TAG = {
@@ -9014,6 +9142,9 @@ function chooseLooks(people, world, shows, most = LOOK_MODELS_AT_ONCE) {
 import { LOOK_HEIGHT, lookHeight, markGrid as markGrid2 } from "@nswp/core";
 var ARRIVING_SECONDS = 6;
 var SWAP_REACH = 0.06;
+function inHeadset(pose) {
+  return !!(pose?.left || pose?.right);
+}
 function createRoomIds() {
   const ids = /* @__PURE__ */ new Map();
   return (key) => {
@@ -9176,6 +9307,7 @@ function createPresence(d) {
   const roomId = createRoomIds();
   const pendingStreams = /* @__PURE__ */ new Map();
   let session = null;
+  const roomSay = createRoomSay();
   const goneFns = /* @__PURE__ */ new Set();
   let quitting = false;
   let roomName = null;
@@ -9423,8 +9555,8 @@ function createPresence(d) {
     if (!own) return;
     const thing = own.thing;
     own = null;
-    letGoOwn();
     outOfHand(thing);
+    letGoOwn();
     drawnOver(thing, false);
     inHand = -2;
     changed();
@@ -9433,8 +9565,8 @@ function createPresence(d) {
     if (!own) return;
     drawnOver(own.thing, now < 0);
     if (now >= 0 && holdInOwnHand(now, own.thing, own.how)) return;
-    letGoOwn();
     outOfHand(own.thing);
+    letGoOwn();
   };
   const placeMine = (dt = 0) => {
     const now = hand();
@@ -10099,6 +10231,7 @@ function createPresence(d) {
       quitting = false;
     }
     session = null;
+    roomSay.left();
     stopScreen();
     screens.clear();
     tuneTrack = null;
@@ -10138,6 +10271,7 @@ function createPresence(d) {
     if (identity?.device) void devicesOut().ask(whose);
     const s = await room.join({ devicesOut: devicesOut(), ...name ? { name } : {}, ...roomOpen ? { open: true } : {}, ...look ? { look } : {}, ...identity ? { identity } : {}, ...avatar ? { avatar } : {}, blocked: blockedKeys(), ownerBlocked: rules.blocked, namedOnly: rules.namedOnly, invited: invitedOnly, ...rules.takesGuests === false ? { takesGuests: false } : {} });
     session = s;
+    roomSay.attach(s);
     if (!offsetApplied) {
       offsetApplied = true;
       const at2 = d.arrival?.() ?? null;
@@ -10605,6 +10739,8 @@ function createPresence(d) {
       const pan = THREE16.MathUtils.clamp(to.normalize().dot(right), -1, 1) * Math.min(1, distance / 1.5);
       return { distance: Math.round(distance * 100) / 100, pan: Math.round(pan * 100) / 100 };
     },
+    say: (name, value) => roomSay.say(name, value),
+    heard: (name, fn) => roomSay.heard(name, fn),
     onGone(fn) {
       goneFns.add(fn);
       return () => goneFns.delete(fn);
@@ -10864,9 +11000,16 @@ function createPresence(d) {
     },
     roomHeads() {
       const at2 = new THREE16.Vector3();
+      const turn3 = new THREE16.Quaternion();
       return [...avatars.values()].filter((a) => a.root.visible).map((a) => {
         a.head.getWorldPosition(at2);
-        return { id: roomId(a.member.pubkey), at: [at2.x, at2.y, at2.z] };
+        a.head.getWorldQuaternion(turn3);
+        return {
+          id: roomId(a.member.pubkey),
+          at: [at2.x, at2.y, at2.z],
+          yaw: headYaw(turn3),
+          headset: inHeadset(a.target)
+        };
       });
     },
     setSeated(seated) {

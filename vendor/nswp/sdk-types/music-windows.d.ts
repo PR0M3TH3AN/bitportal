@@ -116,6 +116,8 @@ export declare const WINDOW_RATE = 48000;
  * there; a moment early, no more than anywhere else in the part).
  */
 export declare const EARLY_S = 0.05;
+/** How long a part moved on the clock (`moveTo`) dips, either side of the moment it jumps, in seconds: no click there. */
+export declare const MOVE_DIP_S = 0.004;
 /**
  * One performer's part played into `out` from `startAt` (the audio clock's time at the work's second 0, on a sample of
  * it), a window at a time: each decoded up to `PLAY_AHEAD_S` before it is due (`look`, asked again and again), placed
@@ -124,9 +126,19 @@ export declare const EARLY_S = 0.05;
 export declare class PartPlayer {
     private readonly ctx;
     private readonly out;
-    readonly startAt: number;
+    private origin;
     private now;
     constructor(ctx: BaseAudioContext, out: AudioNode, startAt: number);
+    /** The audio clock's time at the work's second 0. */
+    get startAt(): number;
+    /**
+     * Plays on from a new `startAt` (a part kept to a timeline it has slipped from: `InStep`): from a moment
+     * `SWITCH_AHEAD_S` ahead, past this render's audio, every window placed is placed again on the new clock from what it
+     * decoded (nothing waits on a decode), dipping for `MOVE_DIP_S` either side so the jump makes no click. Moved later, a
+     * little of the music is heard again (from each window's pre-roll); moved earlier, a little is left out. Returns that
+     * moment on the clock, or null when nothing sounds.
+     */
+    moveTo(startAt: number): number | null;
     /** The part it plays now. */
     get part(): HeldPart | null;
     /** Windows decoded and held now (placed on the clock, not yet played). */

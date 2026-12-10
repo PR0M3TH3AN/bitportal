@@ -138,7 +138,7 @@ async function contextFor(options, { record = false } = {}) {
       return route.fulfill({ status: got.status, headers, body: Buffer.from(await got.arrayBuffer()) });
     }
     if (url.origin === "https://elsewhere.example") return route.fulfill({ status: 200, contentType: "text/html", body: "<!doctype html><title>Elsewhere</title><h1>Sign in to your wallet</h1><input placeholder=password>" });
-    if (url.origin === "https://bitlogin.network") return route.fulfill({ status: 200, contentType: "text/html", body: "<!doctype html><title>stand-in</title>" });
+    if (url.origin === "https://login.bitportal.network") return route.fulfill({ status: 200, contentType: "text/html", body: "<!doctype html><title>stand-in</title>" });
     if (url.origin === "https://starter.bitblocks.network") return route.continue();
     if (url.origin !== PORTAL) return route.abort();
     return portal(route, url.pathname);

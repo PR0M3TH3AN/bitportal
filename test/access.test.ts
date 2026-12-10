@@ -154,13 +154,13 @@ describe("BitFeed, taken by its release", () => {
     expect(vendor).toContain("if (upstream.commit !== src.commit) throw new Error(");
     expect(vendor).toContain('if (sum !== upstream.files?.[name]?.sha256) throw new Error(');
     const recorded = JSON.parse(await read("vendor/integrity.json")).packages.bitfeed;
-    expect(recorded.version).toBe("0.8.0");
+    expect(recorded.version).toBe("0.11.0");
     expect(recorded.engineVersion).toBe("0.4.1");
-    expect(recorded.source.commit).toBe("abe9fc9880c8cf30fde15e8b1e0e8d74119ed292");
-    expect(recorded.files["bitfeed.js"]).toBe("3f1d5f6ea423fd031bf8ab52689fbc21779d5fcb0fd1a7c878ed153c02e2c8cf");
-    expect(recorded.files["bitfeed-access.js"]).toBe("31fade6b41ce5410c60e968cf26dcb1fddbc606bf16077de43f0ffc32c684fa6");
+    expect(recorded.source.commit).toBe("287a6c0db38cba59927c1c772be9c833c9769f42");
+    expect(recorded.files["bitfeed.js"]).toBe("ece73c4808b3114fca5d64c21995872ff7449fe7c634eb087a99096ccc8dcbf9");
+    expect(recorded.files["bitfeed-access.js"]).toBe("d33ded2dfcf2ca980e1712935cbc17294a42c86ab1eed55b82953950abc321ef");
     // Its Nostr providers too (since 0.4.0), and every bundle's type declarations.
-    expect(recorded.files["bitfeed-nostr.js"]).toBe("46035db8d2e4c66874d4aa203a810baf6c99169f82080989994edc64e742e9dd");
+    expect(recorded.files["bitfeed-nostr.js"]).toBe("a3dd9e2e157b50151c5b5026c3748a746c53b356bda06a2cfc9ba2bfd255479c");
     expect(Object.keys(recorded.files)).toEqual(expect.arrayContaining(["bitfeed.d.ts", "bitfeed-access.d.ts", "bitfeed-nostr.d.ts"]));
   });
 

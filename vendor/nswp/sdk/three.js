@@ -161,7 +161,7 @@ import {
   worldSaves,
   worldSigner,
   youCard
-} from "./shared-77SRZ6SS.js";
+} from "./shared-ODHBLPXV.js";
 import {
   DOCENT_LIMITS,
   DOOR_REACH,
@@ -206,7 +206,8 @@ import {
   searchWavlake,
   wavlakeMatch,
   wavlakeSong
-} from "./shared-JS6TFZZL.js";
+} from "./shared-TK72JRDG.js";
+import "./shared-PEFTM6FP.js";
 import "./shared-CLEJCUQW.js";
 import {
   CROUCH_DROP,
@@ -288,7 +289,7 @@ import {
   setShowsItems,
   showsBought,
   showsItems
-} from "./shared-5OCCKJZ6.js";
+} from "./shared-P75C7VUT.js";
 import {
   askOwn,
   askWell,

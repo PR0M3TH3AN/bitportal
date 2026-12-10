@@ -1,4 +1,7 @@
 import {
+  heardLatency
+} from "./shared-PEFTM6FP.js";
+import {
   arrivedSettings,
   handUp,
   reportSettings
@@ -1467,6 +1470,15 @@ function addSoundControls(controls, sounds, opts = {}) {
       }
     },
     level("sound-voices", "Voices", "voices"),
+    {
+      // How long sound takes to reach this visitor's ears, as their browser says (Bluetooth adds much): one number
+      // they can read to us. The kit's figures already wait for it; pressing says so.
+      id: "sound-delay",
+      section: "sound",
+      icon: "sound",
+      label: () => `Sound reaches you after: ${Math.round(heardLatency(sounds.context) * 1e3)} ms`,
+      act: () => controls.say(`Your browser says sound takes ${Math.round(heardLatency(sounds.context) * 1e3)} ms to reach you. Singers' mouths and hands wait that long, so you see them as you hear them.`)
+    },
     {
       id: "sound-hum",
       section: "sound",

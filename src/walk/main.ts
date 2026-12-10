@@ -85,7 +85,8 @@ import { searchFromHash } from "../shared/search-arrival.js";
 import { drawnSmall, keepDoorLook } from "./door-look.js";
 import type { Cyberspace } from "./cyberspace.js";
 import { VERSION } from "../shared/version.js";
-import type { FeedRequest, FeedResponse } from "../lobby/feed-worker.js";
+import { createWorkerFeed } from "bitfeed";
+import { composeShelves, shelfCandidates } from "../shared/rank.js";
 import { handOver } from "../shared/moved.js";
 import { askViewer, mutedWorld, type Viewer } from "../shared/viewer.js";
 import { wordsOf, type RoomWords } from "../shared/room-words.js";
@@ -392,28 +393,30 @@ async function orderEntries(entries: Entry[], device: Device, ranking: boolean, 
     intensity: e.world.comfort.intensity ?? null,
   }));
   return new Promise((resolve) => {
-    let worker: Worker;
-    try {
-      worker = new Worker("/feed-worker.js", { type: "module" });
-    } catch {
+    if (typeof Worker === "undefined") {
       resolve(plain);
       return;
     }
-    const timer = setTimeout(() => resolve(plain), 5000);
-    worker.onerror = () => {
-      clearTimeout(timer);
+    // BitFeed in the lobby's worker (src/lobby/feed-worker.ts, `serveWorkerFeed`): the worlds sent once, and only the
+    // "Good places to start" shelf composed, which is the walls' order.
+    const wf = createWorkerFeed(() => new Worker("/feed-worker.js", { type: "module" }));
+    const timer = setTimeout(() => {
+      wf.close();
       resolve(plain);
-    };
-    worker.onmessage = (e: MessageEvent<FeedResponse>) => {
-      clearTimeout(timer);
-      worker.terminate();
-      const start = e.data.ok ? e.data.shelves.find((s) => s.id === "start") : undefined;
-      if (!start) return resolve(plain);
-      const byId = new Map(entries.map((x) => [x.id, x]));
-      resolve(start.items.map((i) => ({ entry: byId.get(i.id)!, why: i.why })).filter((x) => x.entry));
-    };
-    const req: FeedRequest = { candidates, now: Math.floor(Date.now() / 1000), daySeed: new Date().toISOString().slice(0, 10), access };
-    worker.postMessage(req);
+    }, 5000);
+    wf.setCandidates(shelfCandidates(candidates))
+      .then(() => composeShelves((request) => wf.compose(request), Math.floor(Date.now() / 1000), new Date().toISOString().slice(0, 10), { like: [] }, access, null, ["start"]))
+      .then((shelves) => {
+        const start = shelves.find((s) => s.id === "start");
+        if (!start) return resolve(plain);
+        const byId = new Map(entries.map((x) => [x.id, x]));
+        resolve(start.items.map((i) => ({ entry: byId.get(i.id)!, why: i.why })).filter((x) => x.entry));
+      })
+      .catch(() => resolve(plain))
+      .finally(() => {
+        clearTimeout(timer);
+        wf.close();
+      });
   });
 }
 
@@ -2168,6 +2171,30 @@ async function start(): Promise<void> {
     if (said === "secured") return readAgain();
     if (said === "no-panel") controls.say(SECURE_ELSEWHERE);
   };
+  /**
+   * "Already have a BitLogin account?" in a headset (the orchestrator, 2026-12-10: "never hide the line"). Where the
+   * browser shows a page's windows in VR (`nswp.can("windows")`, BitBrowser; the kit's `windowsShownInVr`, kit 1461),
+   * BitLogin's window, as Sign in opens it, with the line in it, and VR kept. Elsewhere their phone: the pairing that
+   * exists, whose phone half is at bitlogin.network, where their account is, so they stay in the room.
+   */
+  const bringHere = (): void => {
+    let windows = false;
+    try {
+      windows = (globalThis as { nswp?: { can?: (name: string) => unknown } }).nswp?.can?.("windows") === true;
+    } catch {
+      windows = false;
+    }
+    if (windows) return void signInHere();
+    if (canSignInFromPhone()) return phoneSignInHere();
+    controls.say(`${signInHost()} can't bring your BitLogin account from a phone just now. At a screen, press Sign in and then "Already have a BitLogin account?".`);
+  };
+  const bringOffered = (): boolean => {
+    try {
+      return new URL(signInAddress()).origin !== "https://bitlogin.network";
+    } catch {
+      return false;
+    }
+  };
   const signOutHere = async (): Promise<void> => {
     await signOut();
     readAgain();
@@ -2201,6 +2228,8 @@ async function start(): Promise<void> {
     presenting: () => renderer.xr.isPresenting,
     phoneSignIn: () => void phoneSignInHere(),
     canPhone: canSignInFromPhone,
+    bring: bringHere,
+    bringOffered,
     phoneCreate: () => void phoneSignInHere(true),
     canCreate: canCreateFromPhone,
     needsAllow,

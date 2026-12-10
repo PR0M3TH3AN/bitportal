@@ -130,7 +130,7 @@ try {
     if (/^w\d+\.example$/.test(url.hostname)) return route.fallback();
     // Anything that would reach a private address, or where a redirect pointed: kept, and refused.
     if (/^192\.168\./.test(url.hostname) || url.hostname === "elsewhere.example") return leaked.push(url.href), route.abort();
-    if (url.origin === "https://bitlogin.network") return route.fulfill({ status: 200, contentType: "text/html", body: "<!doctype html><title>stand-in</title>" });
+    if (url.origin === "https://login.bitportal.network") return route.fulfill({ status: 200, contentType: "text/html", body: "<!doctype html><title>stand-in</title>" });
     if (url.origin !== PORTAL) return route.abort();
     return portal(route, url.pathname);
   });
@@ -277,7 +277,7 @@ try {
       return route.fulfill({ status: 404, contentType: "text/plain", headers: cors, body: "" });
     }
     if (/^192\.168\./.test(url.hostname) || url.hostname === "elsewhere.example") return leaked.push(url.href), route.abort();
-    if (url.origin === "https://bitlogin.network") return route.fulfill({ status: 200, contentType: "text/html", body: "<!doctype html><title>stand-in</title>" });
+    if (url.origin === "https://login.bitportal.network") return route.fulfill({ status: 200, contentType: "text/html", body: "<!doctype html><title>stand-in</title>" });
     if (url.origin !== PORTAL) return route.abort();
     return portal(route, url.pathname);
   });

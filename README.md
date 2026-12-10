@@ -1349,6 +1349,15 @@ the visitor's tastes, which go to BitFeed as a preference profile in the
 ranking's context, never in a recipe: a recipe can be shared, and what someone
 likes is theirs.
 
+The shelves are composed off the page, in `/feed-worker.js`, by BitFeed's own
+worker calls (BitFeed 0.10.0): the worker is `serveWorkerFeed` over the
+lobby's feed (`shelfFeed`, the operators' lists and mutes enforced), and the
+page's `createWorkerFeed` sends the worlds once, then only those added, changed
+or gone, and composes each shelf by its request alone (`composeShelves`,
+`src/shared/rank.ts`). The room's walls take only the "Good places to start"
+shelf from it. Where there is no worker, or it fails or is slow, the lobby
+shows its plain list, as before.
+
 **The viewer** (BitViewer v1, BitFeed 0.8.0; `src/shared/viewer.ts`): one object
 for who is looking, handed to BitFeed as `context.viewer` in the shelves and the
 Feed, and to nothing else: never to a world, never off the device. It carries
@@ -1451,7 +1460,7 @@ file hashes in `vendor/integrity.json` (BitBlocks convention D7):
 | Package | From | Where |
 |---|---|---|
 | `@nswp/core` | the NSWP repo | `vendor/nswp/` |
-| BitFeed standalone (0.8.0, engine 0.4.1): `bitfeed.js`, `bitfeed-access.js`, `bitfeed-nostr.js` (`@bitfeed/nostr`) and their type declarations, which `tsconfig.json` reads | the BitFeed repo's `release/bitfeed-v<version>/` folder, by `BITFEED_VERSION` | `vendor/bitfeed/` |
+| BitFeed standalone (0.11.0, engine 0.4.1): `bitfeed.js`, `bitfeed-access.js`, `bitfeed-nostr.js` (`@bitfeed/nostr`) and their type declarations, which `tsconfig.json` reads | the BitFeed repo's `release/bitfeed-v<version>/` folder, by `BITFEED_VERSION` | `vendor/bitfeed/` |
 | `nswp-sdk/three` (avatars, voice, rooms, the headset console), `nswp-sdk/home` (the room's furniture), `nswp-sdk/ui` (the HUD) and `nswp-sdk/terminal` (the terminal panel, fetched only when one is opened) | the NSWP repo | `vendor/nswp/` |
 | The Docent (`docent.glb`, and the faces its eye shows), everyone's body where they wear no model of their own (kit 0.116.0), served at `/docent/kit/` where the kit looks for it, as the kit's sounds are at `/sounds/kit/` and its hands at `/hands/kit/`. Without it everyone in the room is a plain stand-in | the NSWP repo (`packages/sdk/assets/docent`) | `vendor/nswp/docent/` |
 | BitLogin's build (BitPortal loads its client, `bitlogin-client.js`) | the bitlogin repo's `release/` folder | `public/vendor/bitlogin/` |
@@ -1477,7 +1486,8 @@ sign-in form. That file, and what it imports from the same folder, runs
 same-origin with BitPortal, so
 it is part of what BitPortal has to trust. The vendor script refuses a copy
 that doesn't match BitLogin's own `integrity.json`, and then one that differs,
-file by file, from what bitlogin.network itself serves at `/vendor/bitlogin/`
+file by file, from what the sign-in address the instance names
+(`signer` in `src/shared/instance.ts`) itself serves at `/vendor/bitlogin/`
 (`BITLOGIN_LIVE` names another site): a release built on a damaged disk is
 described faithfully by its own `integrity.json` (2026-12-04, one flipped bit),
 so only the live site's files show it. The count compared is kept in

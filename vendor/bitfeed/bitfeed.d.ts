@@ -1,4 +1,4 @@
-/* BitFeed 0.8.0: type declarations for bitfeed.js (@bitfeed/core). MIT license. */
+/* BitFeed 0.11.0: type declarations for bitfeed.js (@bitfeed/core). MIT license. */
 
 declare namespace __version {
   /**
@@ -182,7 +182,7 @@ declare namespace __types {
       diagnostics?: BitFeedDiagnostics;
   }
   /** §6 — the pipeline stages, in execution order. */
-  export const BITFEED_STAGES: readonly ["source", "normalize", "enforce", "setops", "enrich", "signal", "filter", "policy", "score", "mix", "constrain", "insert", "postprocess", "output"];
+  export const BITFEED_STAGES: readonly ["source", "normalize", "enforce", "setops", "enrich", "signal", "filter", "policy", "score", "dedupe", "mix", "constrain", "insert", "postprocess", "output"];
   export type BitFeedStage = (typeof BITFEED_STAGES)[number];
   /**
    * A candidate as it moves through the pipeline: the application's candidate
@@ -360,7 +360,7 @@ declare namespace __errors {
    * matching. Anything a host is expected to handle differently gets its own
    * class; everything else is a plain BitFeedError with a code.
    */
-  export type BitFeedErrorCode = "recipe-invalid" | "recipe-unsupported-spec" | "recipe-expired" | "capability-missing" | "enforce-missing" | "provider-duplicate" | "provider-failed" | "cursor-invalid" | "cursor-mismatch";
+  export type BitFeedErrorCode = "recipe-invalid" | "recipe-unsupported-spec" | "recipe-expired" | "capability-missing" | "enforce-missing" | "provider-duplicate" | "provider-failed" | "cursor-invalid" | "cursor-mismatch" | "worker-failed" | "worker-request-invalid";
   export class BitFeedError extends Error {
       readonly code: BitFeedErrorCode;
       readonly detail?: unknown;
@@ -449,6 +449,15 @@ declare namespace __recipe_types {
       lane: string;
       /** Relative share. Normalized across all entries, so shares need not sum to 1. */
       ratio: number;
+      /**
+       * A fill lane takes a place only once every other lane has run out, so it
+       * fills a page that would otherwise come up short. Each item it places
+       * carries an explanation line saying so. At most one per mix, and a mix
+       * needs at least one lane without it. Its `ratio` is still required, and
+       * this engine ignores it: an engine older than `fill` ignores the field and
+       * mixes the lane at that share, so keep it small.
+       */
+      fill?: boolean;
   }
   /** §19 — non-organic placement. */
   export interface InsertEntry extends ProviderEntry {
@@ -503,9 +512,28 @@ declare namespace __recipe_types {
        * filtering, so filters and scorers can both act on them.
        */
       signals?: ProviderEntry[];
-      filters?: ProviderEntry[];
+      /**
+       * §13. A filter runs on the organic pool. With `alsoInserts: true` it also
+       * vets each inserted candidate (§19), after the host's enforced rules; an
+       * insert it refuses is dropped and its slot goes back to the organic feed.
+       * An insert that lacks the field the filter's `params.field` names is let
+       * through, so an application's own cards survive a filter written for
+       * listings. Off by default: a recipe without it composes as before.
+       */
+      filters?: (ProviderEntry & {
+          alsoInserts?: boolean;
+      })[];
       policy?: PolicyEntry;
       scorers?: ScorerEntry[];
+      /**
+       * Of candidates sharing a key at `field`, keep the highest-scored and drop
+       * the rest, across lanes, after scoring and before the mix. The mix then
+       * plans each lane's share from unique candidates, so the page fills to its
+       * limit. A candidate without the field is never a duplicate. Off unless set.
+       */
+      dedupe?: {
+          field: string;
+      };
       mix?: MixEntry[];
       constraints?: ProviderEntry[];
       inserts?: InsertEntry[];
@@ -887,9 +915,12 @@ declare namespace __pipeline_explain_format {
       precision?: number;
   }
   /**
-   * The item's contributions, one row per provider, aggregated and sorted by
-   * magnitude (largest influence first). DOM-free and stable: derived from the
-   * item alone, so it works on any item from any page or engine instance.
+   * The item's contributions, one row per provider and label, aggregated and
+   * sorted by magnitude (largest influence first). Two entries of one provider
+   * that say different things (`bitfeed.fieldScore` on two fields) are two
+   * rows; a reason with no label folds into its provider's row. DOM-free and
+   * stable: derived from the item alone, so it works on any item from any page
+   * or engine instance.
    */
   export function explanationRows(item: BitFeedItem): ExplanationRow[];
   /**
@@ -908,6 +939,14 @@ declare namespace __pipeline_ordering {
    * Returns a new array; the input is untouched so diagnostics can compare.
    */
   export function rankDeterministically<T>(candidates: readonly WorkingCandidate<T>[], seed: string): WorkingCandidate<T>[];
+  /**
+   * The first `count` of `rankDeterministically(candidates, seed)`, without
+   * sorting the rest. The order is total, so the top `count` are the same
+   * candidates in the same order either way; this keeps a heap of `count` and
+   * compares each other candidate once against the worst of them, so the
+   * tiebreak hash is computed only for ties near the cut.
+   */
+  export function rankTop<T>(candidates: readonly WorkingCandidate<T>[], seed: string, count: number): WorkingCandidate<T>[];
 }
 
 declare namespace __pipeline_setops {
@@ -962,6 +1001,10 @@ declare namespace __pipeline_mix {
    * behind its target share takes the slot. That spreads lanes evenly through the
    * output instead of emitting them in blocks, degrades gracefully when a lane
    * runs dry (the remaining lanes absorb its share), and is fully deterministic.
+   *
+   * A fill lane stays out of that schedule: it takes a place only when no other
+   * lane has anything left, so it can top up a short page but never crowd out
+   * a lane that still has items. Its ratio is ignored.
    */
   import MixEntry = __recipe_types.MixEntry;
   import WorkingCandidate = __types.WorkingCandidate;
@@ -970,7 +1013,11 @@ declare namespace __pipeline_mix {
       ratio: number;
       /** Lane members, already ranked. */
       items: WorkingCandidate<T>[];
+      /** Takes places only once every other lane is exhausted (`MixEntry.fill`). */
+      fill?: boolean;
   }
+  /** The explanation line on every item a fill lane places. */
+  export const FILL_REASON_LABEL = "fills the page: the other lanes ran short";
   /**
    * Normalizes ratios to sum to 1. Recipes may write shares as percentages,
    * fractions, or arbitrary weights; all three should mean the same thing.
@@ -982,6 +1029,9 @@ declare namespace __pipeline_mix {
    * A candidate present in several lanes is emitted once, credited to whichever
    * lane drew it first — double-counting it would quietly inflate that lane's
    * share of the output.
+   *
+   * Fill lanes are drawn from only when every other lane is exhausted, in the
+   * order given (a recipe may have only one).
    */
   export function mixLanes<T = unknown>(lanes: readonly MixInput<T>[], limit: number): WorkingCandidate<T>[];
 }
@@ -1053,7 +1103,8 @@ declare namespace __pipeline_runtime {
       recipeHash: string;
       candidates: BitFeedCandidate[];
   }
-  /** Returns a context carrying the run's reserved keys alongside the caller's own metadata. */
+  export function markComposed(context: BitFeedContext): BitFeedContext;
+  export function isComposed(context: BitFeedContext): boolean;
   export function withRuntime(context: BitFeedContext, runtime: RuntimeInfo): BitFeedContext;
   export function runtimeSeed(context: BitFeedContext): string;
   export function runtimeExploration(context: BitFeedContext): number;
@@ -1234,6 +1285,71 @@ declare namespace __cursor_index {
   export function advanceCursor(previous: CursorState, deliveredIds: string[], sources?: Record<string, string>): CursorState;
 }
 
+declare namespace __worker_index {
+  import BitFeed = __pipeline_compose.BitFeed;
+  import ComposeRequest = __pipeline_compose.ComposeRequest;
+  import BitFeedCandidate = __types.BitFeedCandidate;
+  import BitFeedResult = __types.BitFeedResult;
+  /** What either end needs of the channel between the page and the worker. */
+  export interface WorkerFeedPort {
+      postMessage(message: unknown): void;
+      /** A browser `Worker`, `self` in a worker, or a `MessagePort`: listeners receive an event with `data`. */
+      addEventListener?(type: string, listener: (event: any) => void): void;
+      removeEventListener?(type: string, listener: (event: any) => void): void;
+      /** Node's `worker_threads`: listeners receive the message itself. */
+      on?(type: string, listener: (value: any) => void): unknown;
+      off?(type: string, listener: (value: any) => void): unknown;
+      /** Anything else: one handler, set as a property. */
+      onmessage?: ((event: any) => void) | null;
+      onerror?: ((event: any) => void) | null;
+      /** A `MessagePort` delivers nothing until started. */
+      start?(): void;
+      terminate?(): unknown;
+      close?(): unknown;
+  }
+  /** A compose sent to the worker: everything but the candidates, which already live there. */
+  export type WorkerComposeRequest = Omit<ComposeRequest, "candidates">;
+  /** Candidates to add (replacing any with the same id) and ids to remove. */
+  export interface WorkerCandidateChange<T = unknown> {
+      add?: BitFeedCandidate<T>[];
+      remove?: string[];
+  }
+  export interface WorkerFeedOptions {
+      /**
+       * Makes the same `BitFeed` the worker's setup makes. When the port cannot be
+       * had, fails to load, or misses `timeout`, every call composes on this thread
+       * with it from then on, calls already waiting included. Without it, those
+       * calls fail with a `worker-failed` error.
+       */
+      fallback?: () => BitFeed | Promise<BitFeed>;
+      /** Milliseconds a call may wait for the worker's answer. No limit unless set. */
+      timeout?: number;
+  }
+  export interface WorkerFeed {
+      /** Sends the candidates once; they replace any sent before. */
+      setCandidates<T>(candidates: BitFeedCandidate<T>[]): Promise<void>;
+      /** Adds and removes candidates by id, sending only the change. */
+      updateCandidates<T>(change: WorkerCandidateChange<T>): Promise<void>;
+      /** Composes over the candidates sent so far. */
+      compose<T = unknown>(request: WorkerComposeRequest): Promise<BitFeedResult<T>>;
+      /** Ends the worker. Calls still waiting fail. */
+      close(): void;
+  }
+  /**
+   * Answers a page's `createWorkerFeed` on `port` (in a browser worker, `self`).
+   * `setup` makes the `BitFeed` (registry, enforced stages, clock) once, on the
+   * first compose. Returns a function that stops answering and drops the
+   * candidates.
+   */
+  export function serveWorkerFeed(port: WorkerFeedPort, setup: () => BitFeed | Promise<BitFeed>): () => void;
+  /**
+   * Composes in the worker on `port`, where `serveWorkerFeed` answers. `port`
+   * may be a function that makes it (`() => new Worker(...)`), so a browser
+   * without workers reaches `options.fallback` instead of throwing.
+   */
+  export function createWorkerFeed(port: WorkerFeedPort | (() => WorkerFeedPort) | null | undefined, options?: WorkerFeedOptions): WorkerFeed;
+}
+
 declare namespace __providers_standard {
   import ProviderRegistry = __registry_index.ProviderRegistry;
   import BitFeedContext = __types.BitFeedContext;
@@ -1391,7 +1507,14 @@ declare namespace __providers_standard {
    * (default 0.6) raised to N. It fades fast and never touches the viewer's
    * stated preferences — fatigue is about "enough of this for now", not "I don't
    * like this" (§47).
+   *
+   * The reason names what repeated: "repeated author penalty" on `author`,
+   * "repeated hashtags penalty" on `hashtags`. The field's last dotted segment
+   * is used as written, except that `topics` reads "topic", as the default
+   * field `topic` does. A recipe that wants other words gives `params.label`
+   * ("repeated hashtag penalty"): core names no domain's plurals itself (§86).
    */
+  export function fatigueLabel(field: string): string;
   export const sessionFatigueConstraint: Constraint;
   /**
    * `bitfeed.dedupe` — collapses items sharing a key (§20).
@@ -1749,6 +1872,13 @@ declare namespace __index {
   export import decodeCursor = __cursor_index.decodeCursor;
   export import encodeCursor = __cursor_index.encodeCursor;
   export import CursorState = __cursor_index.CursorState;
+  export import createWorkerFeed = __worker_index.createWorkerFeed;
+  export import serveWorkerFeed = __worker_index.serveWorkerFeed;
+  export import WorkerCandidateChange = __worker_index.WorkerCandidateChange;
+  export import WorkerComposeRequest = __worker_index.WorkerComposeRequest;
+  export import WorkerFeed = __worker_index.WorkerFeed;
+  export import WorkerFeedOptions = __worker_index.WorkerFeedOptions;
+  export import WorkerFeedPort = __worker_index.WorkerFeedPort;
   export import providers = __providers_index;
   export import presets = __presets_index;
   export import canonicalJson = __util_hash.canonicalJson;
@@ -1837,6 +1967,11 @@ export import SourceInput = __index.SourceInput;
 export import SourceProvider = __index.SourceProvider;
 export import SourceResult = __index.SourceResult;
 export import StageDiagnostic = __index.StageDiagnostic;
+export import WorkerCandidateChange = __index.WorkerCandidateChange;
+export import WorkerComposeRequest = __index.WorkerComposeRequest;
+export import WorkerFeed = __index.WorkerFeed;
+export import WorkerFeedOptions = __index.WorkerFeedOptions;
+export import WorkerFeedPort = __index.WorkerFeedPort;
 export import WorkingCandidate = __index.WorkingCandidate;
 export import advanceCursor = __index.advanceCursor;
 export import applySetOps = __index.applySetOps;
@@ -1845,6 +1980,7 @@ export import canonicalJson = __index.canonicalJson;
 export import createBitFeed = __index.createBitFeed;
 export import createRegistry = __index.createRegistry;
 export import createSeededRandom = __index.createSeededRandom;
+export import createWorkerFeed = __index.createWorkerFeed;
 export import decodeCursor = __index.decodeCursor;
 export import encodeCursor = __index.encodeCursor;
 export import explainItem = __index.explainItem;
@@ -1870,6 +2006,7 @@ export import recipeWarnings = __index.recipeWarnings;
 export import runtimeExploration = __index.runtimeExploration;
 export import runtimeSeed = __index.runtimeSeed;
 export import seededShuffle = __index.seededShuffle;
+export import serveWorkerFeed = __index.serveWorkerFeed;
 export import sha256Hex = __index.sha256Hex;
 export import sourceLane = __index.sourceLane;
 export import validateRecipe = __index.validateRecipe;

@@ -1,6 +1,6 @@
 // Sign in, pressed in a headset (the orchestrator, 2026-12-10: a trial that presses Sign in in the made-up headset and
 // reaches the after-sign-in step), in the portal's own room in a made-up Quest 3 (iwer, the room's `?xr=emulate`),
-// nobody signed in. The You row "Sign in, at bitlogin.network", pressed: the kit says why they're leaving VR, holds a
+// nobody signed in. The You row "Sign in, at login.bitportal.network", pressed: the kit says why they're leaving VR, holds a
 // moment, ends the session and opens BitLogin's sign-in window (its `outOfVr`); the window, closed with nobody signed in,
 // and the room says so plainly: the step after sign-in. Before PR 464 the press threw ("Cannot read properties of null
 // (reading 'done')", asideFor reading what the kit hadn't started yet) and that step never came.
@@ -23,11 +23,11 @@ import { servedFrom, ICE_FROM, iceStandIn } from "./served.mjs";
 const NSWP = process.env.NSWP ?? `${process.env.HOME}/Documents/GitHub/Nostr-Spatial-Web-Protocol--NSWP-`;
 const pw = await import(`${NSWP}/node_modules/playwright-core/index.mjs`);
 const PORTAL = "https://portal.bitblocks.network";
-const SIGN_IN = "https://bitlogin.network";
+const SIGN_IN = "https://login.bitportal.network";
 const DIST = join(dirname(fileURLToPath(import.meta.url)), "..", "dist");
 if (!existsSync(join(DIST, "walk", "index.html"))) throw new Error("Build first: npm run build");
 const portal = servedFrom(DIST);
-const ROW = "Sign in, at bitlogin.network";
+const ROW = "Sign in, at login.bitportal.network";
 
 const results = {};
 const fail = [];
@@ -152,8 +152,18 @@ async function headset(name) {
     return [p.x, p.y, p.z];
   });
   const menu = () => ev(() => window.__bitportalTest.console.describe());
+  /** Pressed once its place stands still (the same place twice, a moment apart): just after a tab is pressed, the sheet
+   * can still be settling, and a press there lands nowhere. */
   const pressOnMenu = async (label) => {
-    const at = await until(() => ev((l) => window.__bitportalTest.console.sheet?.whereIs(l) ?? null, label), 8000);
+    let was = "";
+    const at = await until(async () => {
+      const got = await ev((l) => window.__bitportalTest.console.sheet?.whereIs(l) ?? null, label);
+      const here = got ? got.map((v) => v.toFixed(3)).join(",") : "";
+      const still = got && here === was;
+      was = here;
+      if (!still) await wait(250);
+      return still ? got : null;
+    }, 8000);
     if (!at) return false;
     await pointAndPress(at);
     return true;
@@ -190,7 +200,7 @@ async function headset(name) {
   // The window closed with nobody signed in: the step after sign-in says so.
   await win?.close();
   await page.bringToFront();
-  const after = await until(async () => { const s = await ev(() => window.__said.slice()); return s.some((w) => /^You weren't signed in: the window at bitlogin\.network was closed/.test(w)) ? s : null; }, 10000);
+  const after = await until(async () => { const s = await ev(() => window.__said.slice()); return s.some((w) => /^You weren't signed in: the window at login\.bitportal\.network was closed/.test(w)) ? s : null; }, 10000);
   check(n("closed with nobody signed in, the room says so: the step after sign-in is reached"), !!after, await ev(() => window.__said.slice()));
   check(n("the visitor stays in the room"), room().url() === roomAt, room().url());
   check(n("nothing went wrong on the page"), errors.length === 0, errors);
