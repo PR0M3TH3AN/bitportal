@@ -167,6 +167,8 @@ export declare class Choir implements PartTaker {
     private level;
     private audio;
     private looking;
+    /** The timeline it is kept to, while it plays (`start(…, { keep })`), and how it has kept to it. */
+    private keeping;
     /** Disposed: a part handed on later (a fetch still on its way) is not held. */
     private disposed;
     private heardFrom;
@@ -218,6 +220,13 @@ export declare class Choir implements PartTaker {
     /** Where the performance is now, in its seconds; null when it is not playing. */
     get at(): number | null;
     /**
+     * Where the performance is as the visitor hears it: `at` less the time a sound takes to reach their ears
+     * (`heardLatency`: about 50 ms on a desk's speakers, 150 to 250 ms more over Bluetooth). Each frame's figures (mouths,
+     * hands, keys, bows) and the words on screen go by this, so they are seen with the sound, not before it. Null when it
+     * is not playing.
+     */
+    get heardAt(): number | null;
+    /**
      * Starts `from` seconds into the performance. `ctx` and `out` are the world's: on the kit, `ctx.audio.context` and
      * `ctx.audio.music`, so it is heard at the visitor's music level, rings with the place's echo, goes quiet at "All
      * sound off" and passes the kit's limiter (do not also `setLevel` it then). It brings no echo of its own. `echo`: the
@@ -225,7 +234,22 @@ export declare class Choir implements PartTaker {
      */
     start(ctx: BaseAudioContext, out: AudioNode, from?: number, o?: {
         echo?: boolean;
+        keep?: () => number | null;
     }): void;
+    /**
+     * How it has kept to the timeline it was started on (`start(…, { keep })`): its last reading (its position less the
+     * timeline's, in seconds), and the moves it made and their sum. Null when it keeps to none.
+     */
+    get inStep(): {
+        gap: number | null;
+        moves: number;
+        moved: number;
+    } | null;
+    /**
+     * Moved `by` seconds on the audio clock (its position less the timeline's): its second 0 that much later, every part
+     * placed again from a moment a little ahead (`PartPlayer.moveTo`), every stand-in's notes again from where it is now.
+     */
+    private moveBy;
     /**
      * A performer's own part (mono, from the performance's second 0), in place of its stand-in: as `makeParts` and
      * `fetchServedParts` hand each (pass the choir itself), held as it came and decoded a window at a time as it is due.

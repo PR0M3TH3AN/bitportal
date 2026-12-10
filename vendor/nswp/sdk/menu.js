@@ -10,7 +10,8 @@ import {
   keptSize,
   setDrawnAtOwnSize,
   sizeSwitch
-} from "./shared-JS6TFZZL.js";
+} from "./shared-TK72JRDG.js";
+import "./shared-PEFTM6FP.js";
 import {
   mountMenu,
   portHere,

@@ -192,6 +192,11 @@ interface Events {
     play: (member: Member, said: string) => void;
     /** A member said something of the room's jukebox (`juke:`, NSWP-18, "A jukebox"): their ask, or what plays. */
     juke: (member: Member, said: string) => void;
+    /**
+     * A member said a value of the world's own (`val:`, protocol/06-rooms.md, "A world's own values"; room-values.ts):
+     * its name and what it is now, `null` where they hold it no more. Only a newer one of theirs than the last is told.
+     */
+    value: (member: Member, name: string, value: unknown) => void;
     audio: (member: Member, stream: MediaStream) => void;
     /** A member started or stopped offering their screen. */
     screen: (member: Member, on: boolean) => void;
@@ -227,6 +232,10 @@ export declare const JUKE_SAID: {
     readonly burst: 8;
     readonly perSecond: 1;
     readonly longest: 200;
+};
+export declare const JUKE_TIME_SAID: {
+    readonly burst: 4;
+    readonly perSecond: 1;
 };
 /**
  * The kit's own place to ask for TURN servers (`JoinOptions.iceFrom`): the owner's bitblocks-ice (services/ice/),
@@ -543,9 +552,18 @@ export declare class RoomSession {
     tellPlay(said: string): void;
     /**
      * Say something of the room's jukebox (NSWP-18, "A jukebox"): to everyone, or to one member by their key (a newcomer
-     * told what plays). Anything that isn't a jukebox's word is not sent. Said twice, as the channel doesn't try again.
+     * told what plays). Anything that isn't a jukebox's word is not sent. Said twice, as the channel doesn't try again;
+     * `once`, said once (the host's time: a copy 90 ms later would only read its round trip wrong).
      */
-    tellJuke(said: string, to?: string): void;
+    tellJuke(said: string, to?: string, o?: {
+        once?: boolean;
+    }): void;
+    /**
+     * Say a value of the world's own (`val:`, room-values.ts): a word made by `valueWord`, to everyone, or to one member
+     * by their key (a newcomer told what this visitor holds). Said twice to everyone, as the channel doesn't try again;
+     * once to a newcomer, whose channel has just opened. Anything that isn't such a word is not sent.
+     */
+    tellValue(word: string, to?: string): void;
     /** When this visitor joined this room (its lobby), in unix seconds, as its joining hello says. */
     get joinedSince(): number;
     setRecording(on: boolean): void;

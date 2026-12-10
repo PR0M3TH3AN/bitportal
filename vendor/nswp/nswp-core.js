@@ -9,7 +9,7 @@ var SCHEMAS = {
   arrival: "nswp/arrival/0.3"
 };
 var WELL_KNOWN_PATH = "/.well-known/nswp.json";
-var KIT_VERSION = "0.149.0";
+var KIT_VERSION = "0.150.0";
 function parseKitVersion(v) {
   const m = typeof v === "string" ? /^(\d{1,4})\.(\d{1,4})\.(\d{1,4})$/.exec(v) : null;
   return m ? [Number(m[1]), Number(m[2]), Number(m[3])] : null;
@@ -12100,7 +12100,7 @@ var str = (v) => typeof v === "string";
 var KNOWN = {
   performance: ["format", "work", "seconds", "timeline", "parts"],
   part: ["id", "label", "kind", "sound", "performers", "dynamics"],
-  performer: ["id", "notes", "syllables", "seed", "stem"],
+  performer: ["id", "notes", "syllables", "seed", "stem", "rests"],
   syllable: ["text", "vowel", "start", "end", "wordEnd", "phraseEnd", "stress"]
 };
 function parsePerformance(input) {
@@ -12176,7 +12176,10 @@ function parsePerformance(input) {
       }
       const seed = num4(fo.seed) ? fo.seed : void 0;
       const stem = isPlainObject(fo.stem) && str(fo.stem.file) && str(fo.stem.sha256) ? { file: fo.stem.file, sha256: fo.stem.sha256 } : void 0;
-      return { id: id2, notes, syllables, ...seed !== void 0 ? { seed } : {}, ...stem ? { stem } : {} };
+      if (fo.rests !== void 0 && fo.rests !== true) c.warn("rests_invalid", `${fp}.rests`, 'A performer that rests the whole work says "rests": true: read as not resting.');
+      const rests = fo.rests === true;
+      if (rests && Array.isArray(fo.notes) && fo.notes.length) c.error("rests_with_notes", `${fp}.rests`, "A performer that rests the whole work has no notes.");
+      return { id: id2, notes, syllables, ...seed !== void 0 ? { seed } : {}, ...stem ? { stem } : {}, ...rests ? { rests: true } : {} };
     });
     let dynamics;
     if (o.dynamics !== void 0) {
@@ -12194,6 +12197,17 @@ function parsePerformance(input) {
     return { id: str(o.id) ? o.id : "", label: str(o.label) ? o.label : "", kind: kind ?? "singer", sound: str(o.sound) ? o.sound : "", performers, ...dynamics ? { dynamics } : {} };
   });
   return c.result({ format: PERFORMANCE_FORMAT, work, seconds: num4(seconds) ? seconds : 0, timeline, parts: parts2 });
+}
+function unheardPerformers(perf) {
+  const out = [];
+  for (const part of perf.parts) {
+    for (const f of part.performers) {
+      if (f.rests) continue;
+      if (!f.notes.length) out.push({ part: part.id, performer: f.id, why: "no_notes" });
+      else if (part.kind === "singer" && !f.syllables.length) out.push({ part: part.id, performer: f.id, why: "no_syllables" });
+    }
+  }
+  return out;
 }
 
 // packages/core/src/cast.ts
@@ -13251,6 +13265,7 @@ export {
   uiHudNow,
   uiLookOf,
   uiProblems,
+  unheardPerformers,
   unpackPose,
   verifyBridgeGrant,
   verifyCounts,

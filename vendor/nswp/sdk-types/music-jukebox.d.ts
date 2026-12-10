@@ -11,10 +11,16 @@
  *   word on who came after whom), and on their leaving the next. Alone, the visitor is their own host. Only the host
  *   begins a work: it says which, and the moment it begins, by the wall clock, a second and a half ahead, so everyone
  *   begins it together; anyone coming later joins it where it has got to.
- * - **What travels** is the room's own channel, two words (protocol/06-rooms.md): `juke:here:` (each member's joining
- *   time and their ask, said to all when it changes and to each newcomer) and `juke:now:` (the host's: what plays,
- *   its start, and the next few, one message to all at each start and to each newcomer). Someone blocked is never
- *   heard, so neither are their asks. The host's next few are the asks, then what the music would choose if nobody
+ * - **What travels** is the room's own channel (protocol/06-rooms.md): `juke:here:` (each member's joining time and
+ *   their ask, said to all when it changes and to each newcomer) and `juke:now:` (the host's: what plays, its start,
+ *   and the next few, one message to all at each start and to each newcomer); and, for the host's time,
+ *   `juke:ping:`/`juke:pong:` (each member's to the host alone and its answer: a few on choosing a host, then one every
+ *   20 s, so the host answers as many as there are members, never their square). Someone blocked is never heard, so
+ *   neither are their asks.
+ * - **One time:** the host's clock. Each member reads how far theirs is from it from its answers (the one that came back
+ *   soonest of the last few: half its round trip each way) and begins and joins by it, so a phone whose clock is off
+ *   still hears the work with everyone. A member holds the host's word until its first few answers are in (1 s at
+ *   most); a host that never answers (an older kit) is followed by the member's own clock, as before. The host's next few are the asks, then what the music would choose if nobody
  *   asks (`jukeboxChoices`), one plain list: a kit that knows only asks reads it as before.
  *
  *   const juke = new Jukebox(programme, { begin: (w, from) => choirs.get(w)!.start(ctx, dest, from), stop: (w) => choirs.get(w)!.stop() });
@@ -39,6 +45,18 @@ export declare const JUKE: {
     readonly shown: 3;
     /** The longest word the room carries. */
     readonly longest: 200;
+    /** How many times a member asks the host's time on choosing a host, how far apart, and then how often. */
+    readonly pings: 3;
+    readonly pingApartMs: 100;
+    readonly pingEveryMs: 20000;
+    /** How many answers a member keeps (the one that came back soonest is its reading), and the longest round trip taken. */
+    readonly pongsKept: 8;
+    readonly longestTripMs: 5000;
+    /**
+     * How long a member holds the host's word for its first answers (all of the first few: one round trip can be slow one
+     * way, and the work is begun by what is read then), at most.
+     */
+    readonly holdForTimeMs: 1000;
 };
 export interface JukeAsk {
     work: string;
@@ -54,7 +72,22 @@ export type JukeWord = {
     work: string;
     start: number;
     next: string[];
+}
+/** A member asking the host's time: its own clock when it asked, in milliseconds. */
+ | {
+    t: "ping";
+    sent: number;
+}
+/** The host's answer: the asker's time, given back, and the host's own when it answered. */
+ | {
+    t: "pong";
+    sent: number;
+    host: number;
 };
+/** A member asking the host's time (to the host alone). */
+export declare function jukePing(sent: number): string;
+/** The host's answer to `jukePing` (to the asker alone): their time, given back, and its own. */
+export declare function jukePong(sent: number, host: number): string;
 /** A member's word: when they joined the room (unix seconds), and their ask, if any. */
 export declare function jukeHere(since: number, ask: JukeAsk | null): string;
 /** The host's word: what plays and when it began (or begins), and as many of the next as fit in one message. */
@@ -95,8 +128,13 @@ export interface JukeboxChannel {
     me(): string;
     /** When this visitor joined the room, in unix seconds. */
     since(): number;
-    /** Say a word to everyone, or to one member by key. */
-    send(word: string, to?: string): void;
+    /**
+     * Say a word to everyone, or to one member by key. `once`: said once only (the host's time, which a copy said again
+     * later would only make wrong); otherwise as the channel says words.
+     */
+    send(word: string, to?: string, o?: {
+        once?: boolean;
+    }): void;
     /** Who is in the room now, but this visitor: their key, their name as the room shows it, and whether they came after. */
     members(): {
         pubkey: string;
@@ -121,7 +159,9 @@ interface RoomLike {
         name: string;
         joinedAfterYou?: boolean;
     }[];
-    tellJuke(said: string, to?: string): void;
+    tellJuke(said: string, to?: string, o?: {
+        once?: boolean;
+    }): void;
     on(event: "juke" | "member" | "leave", fn: (m: {
         pubkey: string;
     }, said: string) => void): () => void;
@@ -192,6 +232,19 @@ export declare class Jukebox {
     private readonly changeFns;
     private readonly clock;
     private readonly works;
+    /** The host whose time this member reads (null: it hosts, or is alone), and what it has heard of it. */
+    private timeOf;
+    private timeRound;
+    private pongs;
+    private readonly asked;
+    /** The host's clock less this one's, in milliseconds, by its quickest answer; null before the first. */
+    private offsetMs;
+    /** The host gave no answer in time (an older kit): its word is followed at once, by this member's own clock. */
+    private unanswered;
+    /** The first few answers are in (or the time to wait for them is up): the host's word is followed at once. */
+    private settledTime;
+    /** The host's word, held for a first answer. */
+    private held;
     constructor(programme: Programme, o: JukeboxOptions);
     /** The room, or null out of one (the visitor alone is their own host). Again whenever the room changes. */
     setChannel(channel: JukeboxChannel | null): void;
@@ -207,6 +260,20 @@ export declare class Jukebox {
     onChange(fn: () => void): () => void;
     /** Whether this visitor chooses for the room now. */
     get hosting(): boolean;
+    /**
+     * Where `work` is now by the room's time (the host's clock, as this member reads it), in seconds; null unless it is
+     * the one playing here. For a performer kept to the room (`Choir.start(…, { keep })`): it follows each new reading.
+     */
+    position(work: string): number | null;
+    /**
+     * The host's time as this member reads it: its clock less this one's (ms; 0 hosting or alone), the round trip of the
+     * answer that says so, and whether the host has answered at all (null: nothing to read).
+     */
+    get time(): {
+        offsetMs: number;
+        tripMs: number | null;
+        answered: boolean;
+    } | null;
     /** What plays, what comes next, and this visitor's own ask. */
     get board(): JukeboxBoard;
     titleOf(work: string): string;
@@ -221,6 +288,17 @@ export declare class Jukebox {
     /** The host's next few, for its word: the queue, then the music's own choices after `work`. */
     private nextWords;
     private electedHost;
+    /** Now by the room's time: the host's clock, as this member reads it. */
+    private roomNow;
+    /**
+     * The host whose time to read: on choosing another, everything heard of the last is let go, and its time is asked a
+     * few times and then every `pingEveryMs`, each to it alone and said once.
+     */
+    private watchTime;
+    /** The host's word: followed now, or held for a first reading of its time (`holdForTimeMs` at most). */
+    private followSoon;
+    /** A held word followed, if it is still the host's last. */
+    private release;
     private leading;
     /** Who hosts now: a newly chosen host follows on; anyone else follows the host's last word. */
     private elect;
