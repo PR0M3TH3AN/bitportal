@@ -28,7 +28,7 @@ const pw = await import(`${NSWP}/node_modules/playwright-core/index.mjs`);
 const core = await import(`${NSWP}/packages/core/dist/index.js`);
 
 const PORTAL = "https://portal.bitblocks.network";
-const SIGN_IN = "https://bitlogin.network";
+const SIGN_IN = "https://login.bitportal.network";
 const DIST = join(dirname(fileURLToPath(import.meta.url)), "..", "dist");
 if (!existsSync(join(DIST, "walk", "index.html"))) throw new Error("Build first: npm run build");
 // Served with the headers the live site sends (trials/served.mjs).

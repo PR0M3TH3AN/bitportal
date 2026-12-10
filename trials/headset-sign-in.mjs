@@ -1,11 +1,11 @@
 // BitLogin from a headset, in the portal's own room, in a made-up Quest 3 (iwer, the room's `?xr=emulate`). The room
 // opened as a visitor's is, inside the page that keeps the screen (/shell/), nobody signed in:
 //   - a real mouse press on Enter VR starts a session;
-//   - "Sign in, at bitlogin.network" pressed in the headset: the session ends, BitLogin's sign-in window is opened in
+//   - "Sign in, at login.bitportal.network" pressed in the headset: the session ends, BitLogin's sign-in window is opened in
 //     that same press (by its own name, "bitlogin-connect", then BitLogin's client puts /connect/ in it), not the
 //     panel, and nothing says "Leave VR for a moment" in place of doing it;
 //   - "Back into VR" is up, and can't be pressed while that window is open; closed, one real press goes back in;
-//   - "Your account, at bitlogin.network" pressed in the headset: out of VR too, and BitLogin's panel is asked for
+//   - "Your account, at login.bitportal.network" pressed in the headset: out of VR too, and BitLogin's panel is asked for
 //     (the kit's identity rows do the same); "Be someone else" opens the window, as Sign in does.
 //
 // What it can't say: whether a real controller press inside a real headset counts as a press for a window. The rows
@@ -27,7 +27,7 @@ const NSWP = process.env.NSWP ?? `${process.env.HOME}/Documents/GitHub/Nostr-Spa
 const pw = await import(`${NSWP}/node_modules/playwright-core/index.mjs`);
 
 const PORTAL = "https://portal.bitblocks.network";
-const SIGN_IN = "https://bitlogin.network";
+const SIGN_IN = "https://login.bitportal.network";
 const DIST = join(dirname(fileURLToPath(import.meta.url)), "..", "dist");
 if (!existsSync(join(DIST, "walk", "index.html"))) throw new Error("Build first: npm run build");
 // Served with the headers the live site sends (trials/served.mjs).
@@ -118,7 +118,7 @@ try {
 
   // ---- Sign in, pressed in the headset.
   const signRow = await room().evaluate(() => window.__bitportalTest.controls.view().sections.find((s) => s.id === "you")?.items.find((i) => /^Sign in, at /.test(i.label))?.label ?? null);
-  check("You's row reads Sign in, at bitlogin.network", signRow === "Sign in, at bitlogin.network", signRow);
+  check("You's row reads Sign in, at login.bitportal.network", signRow === "Sign in, at login.bitportal.network", signRow);
   opened.length = 0;
   const before = popups.length;
   const ran = await room().evaluate(() => window.__bitportalTest.controls.run("identity"));
@@ -141,7 +141,7 @@ try {
   const ready = await until(async () => { const o = await offer(); return o && !o.disabled ? o : null; }, 10000);
   check("closed, Back into VR can be pressed", !!ready && ready.go === "Back into VR", ready ?? (await offer()));
   const after = await said();
-  check("and the room says nobody was signed in, plainly", after.some((w) => /^You weren't signed in: the window at bitlogin\.network was closed/.test(w)), after);
+  check("and the room says nobody was signed in, plainly", after.some((w) => /^You weren't signed in: the window at login\.bitportal\.network was closed/.test(w)), after);
   await pressOffer();
   check("one real press on it goes back into VR", await until(presenting, 15000), await room().evaluate(() => window.__bitportalTest.state.xr));
 
