@@ -207,6 +207,15 @@ describe("a door that needs the card", () => {
     expect(again.asked).toEqual([]);
   });
 
+  it("shows the whole card at a door someone else chose (a link's ask=1), however they go through doors", async () => {
+    doorsAre({ doors: "through", doorsNoted: true });
+    const chosen = buildAirlockUrl("https://portal.bitblocks.network/go/", { naddr: undefined as unknown as string, url: world.url }, { immersive: true, ask: true });
+    const c = card([{ button: BUTTONS.back }]);
+    expect(await run(c, door(), memory(), chosen)).toEqual({ back: true });
+    expect(c.asked).toHaveLength(1);
+    expect(c.asked[0]!.countdown).toBeUndefined();
+  });
+
   it("counts down to a world they ticked, goes at the end, and Cancel leaves the card as they left it", async () => {
     // With Ask at each door on: otherwise a door that checks out goes straight through.
     doorsAre({ doors: "ask", doorsNoted: true });

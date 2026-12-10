@@ -1433,6 +1433,53 @@ async function start(): Promise<void> {
     location.assign(buildAirlockUrl(new URL("/go/", location.origin).href, { naddr, url: w.url }, { immersive, joined: travelling().joined, mic: travelling().mic, ...going }));
   };
 
+  /**
+   * A link someone wrote in the room's chat, pressed (the kit's `controls.chat.onFollow`, 0.148.0). Someone else
+   * chose this door, so it goes through the visitor's own Airlock with `ask`: the whole card, whatever "Ask at each
+   * door" says, showing where it really leads (protocol/02-doors.md, "Doors straight through"). Only an https address;
+   * a page that isn't a world is said so on the card, as for any unlisted address.
+   */
+  const followLink = async (raw: string) => {
+    if (leaving) return;
+    let url: URL;
+    try {
+      url = new URL(raw);
+    } catch {
+      return;
+    }
+    if (url.protocol !== "https:") return void controls.say("Only an https link can be followed.");
+    leaving = true;
+    state.leaving = "link";
+    everyDoor?.close();
+    sounds.play("cross");
+    const going = departing();
+    const to = hostParts(url.href);
+    if (renderer.xr.isPresenting) {
+      await crossing.leave({ title: url.host, address: url.href });
+      const airlock = buildAirlockUrl(new URL("/go/", location.origin).href, { url: url.href }, { immersive: true, joined: travelling().joined, mic: travelling().mic, ask: true, ...going });
+      const done = await crossInVr({ crossing, airlock, self: await fromLocal(new URL("/go/", location.origin).href), move: moveHeld }).catch(() => ({ flat: "failed" }) as const);
+      state.vrAirlock = "went" in done ? "went" : "back" in done ? "back" : `flat:${done.flat}`;
+      if ("went" in done) return;
+      if ("back" in done) {
+        leaving = false;
+        state.leaving = null;
+        return;
+      }
+      document.body.classList.add("leaving");
+      try {
+        await renderer.xr.getSession()?.end();
+      } catch {
+        /* already ended */
+      }
+      location.assign(airlock);
+      return;
+    }
+    await crossing.leave({ title: url.host, address: `${to.prefix}${to.domain}` });
+    document.body.classList.add("leaving");
+    location.assign(buildAirlockUrl(new URL("/go/", location.origin).href, { url: url.href }, { immersive: false, joined: travelling().joined, mic: travelling().mic, ask: true, ...going }));
+  };
+  controls.chat.onFollow((url) => void followLink(url));
+
   const raycaster = new THREE.Raycaster();
   raycaster.camera = camera; // rays from a hand don't set it, and signs need it
 
