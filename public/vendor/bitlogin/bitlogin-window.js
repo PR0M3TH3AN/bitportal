@@ -1,46 +1,48 @@
-import { w as T, y as j, M as I, aE as ne, ac as se, O as _, Q as U, J as M, x as re, W as Y, aF as oe, aq as ie, aw as A, X as ae, Y as le } from "./bitlogin-shared-B8YGawD_.js";
-import { aG as _e, ai as Me, a9 as Ce, aH as Te, a7 as Re, aI as Fe, aJ as He, a8 as xe, aK as Ke, aL as je, aa as Ve } from "./bitlogin-shared-B8YGawD_.js";
-import { f as ce } from "./bitlogin-shared-DyvQZiqY.js";
-import { d as Je } from "./bitlogin-shared-DyvQZiqY.js";
-import { a as Ye, b as Ge, g as $e, s as Be } from "./bitlogin-shared-D5XTqJvL.js";
-import { a as Xe, b as qe, d as ze, n as Ze, c as et, p as tt } from "./bitlogin-shared-ocKLywae.js";
-import { renderQrSvg as st } from "./bitlogin-qr.js";
-import { e as ot, f as it, g as at, k as lt, v as ct } from "./bitlogin-shared-lzEZNit_.js";
-import { a as dt } from "./bitlogin-shared-CnLchn3w.js";
-const R = "bitlogin-panel", F = 1, ue = [
+import { w as F, y as R, M as P, aM as oe, ac as ie, O as M, Q as $, J as C, x as ae, W as G, aC as le, aJ as ce, at as ue, aA as O, X as de, Y as fe } from "./bitlogin-shared-CsT30SkX.js";
+import { aN as Xe, al as ze, a9 as qe, aj as Ze, a7 as et, aO as tt, aP as nt, a8 as st, aQ as rt, aR as ot, aa as it } from "./bitlogin-shared-CsT30SkX.js";
+import { f as me } from "./bitlogin-shared-Bv4UO2rc.js";
+import { d as lt } from "./bitlogin-shared-Bv4UO2rc.js";
+import { a as ut, b as dt, g as ft, c as mt } from "./bitlogin-shared-B4PX-w19.js";
+import { a as wt, b as yt, d as gt, n as ht, c as kt, p as vt } from "./bitlogin-shared-CZB8sVaI.js";
+import { renderQrSvg as At } from "./bitlogin-qr.js";
+import { e as Et, f as St, g as Ot, k as It, v as Pt } from "./bitlogin-shared-D8P5ARUb.js";
+import { P as V, a as pe, l as we, b as ye, c as ge, C as he } from "./bitlogin-shared-OFpQgvwI.js";
+import { d as Tt, p as Nt } from "./bitlogin-shared-OFpQgvwI.js";
+import { m as Q, a as ke, M as X } from "./bitlogin-shared-C5A1keQZ.js";
+const K = "bitlogin-panel", j = 1, ve = [
   "https://portal.bitblocks.network",
   // BitPortal's new address (the owner, 2026-12-04/05), and its www name.
   "https://bitportal.network",
   "https://www.bitportal.network"
 ];
-function be(t, e) {
-  const n = T(t);
-  return n ? j(e) ? j(n) : ue.includes(n) : !1;
+function Fe(t, e) {
+  const n = F(t);
+  return n ? R(e) ? R(n) : ve.includes(n) : !1;
 }
-function he(t) {
+function Ke(t) {
   if (!t || typeof t != "object") return null;
   const e = t;
-  if (e.bitlogin !== R || e.v !== F) return null;
+  if (e.bitlogin !== K || e.v !== j) return null;
   if (e.t === "hide") return { t: "hide" };
   if (e.t !== "show") return null;
-  const n = de({ ...e, t: "hello" });
+  const n = be({ ...e, t: "hello" });
   if (!n) return null;
   const { t: s, ...r } = n;
   return { t: "show", ...r };
 }
-function ke(t) {
-  return { bitlogin: R, v: F, ...t };
+function je(t) {
+  return { bitlogin: K, v: j, ...t };
 }
-function de(t) {
+function be(t) {
   if (!t || typeof t != "object") return null;
   const e = t;
-  if (e.bitlogin !== R || e.v !== F || e.t !== "hello") return null;
+  if (e.bitlogin !== K || e.v !== j || e.t !== "hello") return null;
   const n = e.mode === void 0 ? e.world === void 0 ? "account" : "ask" : e.mode;
   if (n !== "ask" && n !== "switch" && n !== "account" && n !== "files" && n !== "wallet" && n !== "library" && n !== "secure") return null;
   let s;
-  return e.world !== void 0 && (s = T(e.world), !s) || (n === "ask" || n === "switch") && !s ? null : { t: "hello", mode: n, ...s ? { world: s } : {} };
+  return e.world !== void 0 && (s = F(e.world), !s) || (n === "ask" || n === "switch") && !s ? null : { t: "hello", mode: n, ...s ? { world: s } : {} };
 }
-function V(t) {
+function W(t) {
   const e = [];
   try {
     const n = t.parent;
@@ -48,14 +50,14 @@ function V(t) {
       const r = n.frames[s];
       if (r !== t) {
         e.push(r);
-        for (let i = 0; i < r.frames.length; i++) e.push(r.frames[i]);
+        for (let o = 0; o < r.frames.length; o++) e.push(r.frames[o]);
       }
     }
   } catch {
   }
   return e;
 }
-const G = "bitlogin:allowed-sites:v1", L = {
+const z = "bitlogin:allowed-sites:v1", I = {
   /** No more entries than this are kept: the oldest go first. */
   entries: 200,
   /** How long an entry is kept after it has ended, in seconds. */
@@ -64,19 +66,19 @@ const G = "bitlogin:allowed-sites:v1", L = {
   familyDeclineSec: 720 * 3600,
   /** No more sites than this are listed under a family. */
   members: 20
-}, W = /^[0-9a-f]{64}$/u, fe = /^[0-9a-f]{32}$/u, J = (t, e) => t.site === e.site && t.pubkey === e.pubkey && (t.device ?? "") === (e.device ?? "");
-function C(t) {
+}, Y = /^[0-9a-f]{64}$/u, Ae = /^[0-9a-f]{32}$/u, J = (t, e) => t.site === e.site && t.pubkey === e.pubkey && (t.device ?? "") === (e.device ?? "");
+function B(t) {
   if (!t || typeof t != "object") return null;
-  const e = t, n = I(e.site), s = n || (typeof e.site == "string" && e.site.includes("*") ? "" : T(e.site));
-  if (!s || s !== e.site || typeof e.pubkey != "string" || !W.test(e.pubkey) || typeof e.at != "number" || typeof e.until != "number" || !Number.isFinite(e.at) || !Number.isFinite(e.until) || e.until < e.at) return null;
-  const r = e.wants === void 0 ? void 0 : re(e.wants);
+  const e = t, n = P(e.site), s = n || (typeof e.site == "string" && e.site.includes("*") ? "" : F(e.site));
+  if (!s || s !== e.site || typeof e.pubkey != "string" || !Y.test(e.pubkey) || typeof e.at != "number" || typeof e.until != "number" || !Number.isFinite(e.at) || !Number.isFinite(e.until) || e.until < e.at) return null;
+  const r = e.wants === void 0 ? void 0 : ae(e.wants);
   if (n && e.wants !== void 0) return null;
-  const i = r === null || r !== void 0 && !Y(s, r), d = e.wants?.appData, l = i && Array.isArray(d) ? d.filter((p) => typeof p == "string").map((p) => oe(p)).filter(Boolean).slice(0, 8) : [], v = n && Array.isArray(e.members) ? [...new Set(e.members.filter((p) => M(p, n)))].slice(0, L.members) : [], f = typeof e.device == "string" && fe.test(e.device) ? e.device : void 0;
+  const o = r === null || r !== void 0 && !G(s, r), d = e.wants?.appData, i = o && Array.isArray(d) ? d.filter((w) => typeof w == "string").map((w) => le(w)).filter(Boolean).slice(0, 8) : [], y = n && Array.isArray(e.members) ? [...new Set(e.members.filter((w) => C(w, n)))].slice(0, I.members) : [], f = typeof e.device == "string" && Ae.test(e.device) ? e.device : void 0;
   if (e.device !== void 0 && !f) return null;
-  const S = f && typeof e.deviceKey == "string" && W.test(e.deviceKey) ? e.deviceKey : void 0, E = f && typeof e.deviceLabel == "string" && e.deviceLabel.length <= 48 && /^[\p{L}\p{N} ._()-]+$/u.test(e.deviceLabel) ? e.deviceLabel : void 0;
-  return { site: s, ...v.length ? { members: v } : {}, pubkey: e.pubkey, at: Math.floor(e.at), until: Math.floor(e.until), remembered: e.remembered === !0, ...r && !i ? { wants: r } : {}, ...i ? { refused: !0, ...l.length ? { hadNames: l } : {} } : {}, ...f ? { device: f, ...E ? { deviceLabel: E } : {}, ...S ? { deviceKey: S } : {}, ...e.vr === !0 ? { vr: !0 } : {} } : {} };
+  const c = f && typeof e.deviceKey == "string" && Y.test(e.deviceKey) ? e.deviceKey : void 0, p = f && typeof e.deviceLabel == "string" && e.deviceLabel.length <= 48 && /^[\p{L}\p{N} ._()-]+$/u.test(e.deviceLabel) ? e.deviceLabel : void 0;
+  return { site: s, ...y.length ? { members: y } : {}, pubkey: e.pubkey, at: Math.floor(e.at), until: Math.floor(e.until), remembered: e.remembered === !0, ...r && !o ? { wants: r } : {}, ...o ? { refused: !0, ...i.length ? { hadNames: i } : {} } : {}, ...f ? { device: f, ...p ? { deviceLabel: p } : {}, ...c ? { deviceKey: c } : {}, ...e.vr === !0 ? { vr: !0 } : {} } : {} };
 }
-function me(t, e) {
+function Le(t, e) {
   if (!t) return [];
   let n;
   try {
@@ -84,24 +86,24 @@ function me(t, e) {
   } catch {
     return [];
   }
-  return Array.isArray(n) ? n.slice(0, L.entries * 2).map(C).filter((s) => s !== null && s.until + L.keepEndedSec > e).sort((s, r) => r.at - s.at).slice(0, L.entries) : [];
+  return Array.isArray(n) ? n.slice(0, I.entries * 2).map(B).filter((s) => s !== null && s.until + I.keepEndedSec > e).sort((s, r) => r.at - s.at).slice(0, I.entries) : [];
 }
-function we(t, e) {
-  const n = C(e);
+function Ee(t, e) {
+  const n = B(e);
   if (!n) return [...t];
-  const s = t.find((i) => J(i, n));
-  return [I(n.site) && s?.members ? C({ ...n, members: [...n.members ?? [], ...s.members] }) ?? n : n, ...t.filter((i) => !J(i, n))].slice(0, L.entries);
+  const s = t.find((o) => J(o, n));
+  return [P(n.site) && s?.members ? B({ ...n, members: [...n.members ?? [], ...s.members] }) ?? n : n, ...t.filter((o) => !J(o, n))].slice(0, I.entries);
 }
-function Ae(t, e, n, s) {
-  return !I(n) || !M(e, n) ? null : t.find((r) => r.pubkey === s && r.remembered && !r.device && r.site !== e && M(r.site, n)) ?? null;
+function xe(t, e, n, s) {
+  return !P(n) || !C(e, n) ? null : t.find((r) => r.pubkey === s && r.remembered && !r.device && r.site !== e && C(r.site, n)) ?? null;
 }
-function Le(t, e, n, s) {
+function He(t, e, n, s) {
   return t.filter((r) => !(r.site === e && r.pubkey === n && (r.device ?? "") === (s ?? "")));
 }
-function Se(t, e) {
-  const n = t.refused === !0 || t.until <= e, s = ne(t.site) || null, r = t.remembered && t.until >= se.openUntil;
+function Ue(t, e) {
+  const n = t.refused === !0 || t.until <= e, s = oe(t.site) || null, r = t.remembered && t.until >= ie.openUntil;
   return {
-    known: s ? _(t.site) ? `every site at ${s}` : null : U(t.site),
+    known: s ? M(t.site) ? `every site at ${s}` : null : $(t.site),
     family: s,
     ended: n,
     ends: n || r ? null : t.until,
@@ -115,176 +117,273 @@ const D = () => {
     return null;
   }
 };
-function pe(t = Date.now() / 1e3, e = D()) {
+function Se(t = Date.now() / 1e3, e = D()) {
   try {
-    return me(e?.getItem(G), t);
+    return Le(e?.getItem(z), t);
   } catch {
     return [];
   }
 }
-function ge(t, e = D()) {
+function Oe(t, e = D()) {
   try {
-    return e?.setItem(G, JSON.stringify(t)), !!e;
+    return e?.setItem(z, JSON.stringify(t)), !!e;
   } catch {
     return !1;
   }
 }
-function Ee(t, e = D()) {
-  return ge(we(pe(t.at, e), t), e);
+function Ve(t, e = D()) {
+  return Oe(Ee(Se(t.at, e), t), e);
 }
-const $ = "bitlogin:family-declined:v1", B = (t) => {
+const q = "bitlogin:family-declined:v1", Z = (t) => {
   try {
-    const e = JSON.parse(t?.getItem($) ?? "{}");
+    const e = JSON.parse(t?.getItem(q) ?? "{}");
     return e && typeof e == "object" && !Array.isArray(e) ? e : {};
   } catch {
     return {};
   }
 };
-function Oe(t, e = Date.now() / 1e3, n = D()) {
-  if (!I(t)) return !1;
-  const s = Math.floor(e), r = Object.fromEntries(Object.entries(B(n)).filter(([i, d]) => I(i) && typeof d == "number" && d > s));
-  r[t] = s + L.familyDeclineSec;
+function We(t, e = Date.now() / 1e3, n = D()) {
+  if (!P(t)) return !1;
+  const s = Math.floor(e), r = Object.fromEntries(Object.entries(Z(n)).filter(([o, d]) => P(o) && typeof d == "number" && d > s));
+  r[t] = s + I.familyDeclineSec;
   try {
-    return n?.setItem($, JSON.stringify(r)), !!n;
+    return n?.setItem(q, JSON.stringify(r)), !!n;
   } catch {
     return !1;
   }
 }
-function Ie(t, e = Date.now() / 1e3, n = D()) {
-  const s = B(n)[t];
+function Ye(t, e = Date.now() / 1e3, n = D()) {
+  const s = Z(n)[t];
   return typeof s == "number" && s > e;
 }
-function De(t = {}) {
+function Ie(t) {
+  if (!t || typeof t != "object") return null;
+  const e = t;
+  if (typeof e.ask != "string" || !ge.includes(e.ask)) return null;
+  const n = e.ask;
+  return n === "lock-open" ? typeof e.id == "string" && he.test(e.id) ? { ask: n, id: e.id } : null : { ask: n };
+}
+function Pe(t) {
+  if (t === X) return "BitPortal (login.bitportal.network)";
+  try {
+    return new URL(t).host;
+  } catch {
+    return "A page";
+  }
+}
+function De(t, e) {
+  const n = {
+    "sign-in": "to sign you in",
+    "sign-up": "to make your BitLogin account with a new passkey",
+    "lock-open": "to open your BitLogin lock",
+    "lock-add": "to add this device's unlock to your BitLogin lock"
+  };
+  return `${Pe(t)} is asking to use your BitLogin passkey ${n[e]}.`;
+}
+async function Te(t, e) {
+  if (t === "sign-in" || t === "sign-up") {
+    const s = await pe(t === "sign-in" ? "get" : "create");
+    if (!s) return null;
+    try {
+      return { prf: ce(s) };
+    } finally {
+      s.fill(0);
+    }
+  }
+  if (t === "lock-open") {
+    const s = e ? await we(e) : null;
+    return s ? { prf: s } : null;
+  }
+  const n = await ye();
+  return n ? { prf: n.prfOutput, credentialId: n.credentialId } : null;
+}
+const Ne = 400;
+function _e(t, e) {
+  if (t === ke) return X;
+  if (e && R(t) && R(e))
+    try {
+      const n = new URL(e).origin;
+      return n !== t && Q(t, n) ? n : "";
+    } catch {
+      return "";
+    }
+  return "";
+}
+function Je(t, e = window, n = Te) {
+  const s = e.opener;
+  if (!s || e.parent !== e) {
+    t.say("This window is opened by BitLogin at BitPortal, when you use your passkey there. There is nothing to do here on its own.");
+    return;
+  }
+  const r = e.location.origin, o = _e(r, e.document?.documentElement?.dataset?.passkeyAsker);
+  if (!o) {
+    t.say("BitLogin's passkey window answers only BitLogin's own pages.");
+    return;
+  }
+  let d = !1;
+  const i = (c, p) => e.opener !== s || s.closed ? !1 : (s.postMessage({ bitlogin: V, ...c }, p), !0), y = setInterval(() => {
+    i({ t: "ready" }, o) || (clearInterval(y), t.close());
+  }, 300), f = () => {
+    clearInterval(y), setTimeout(() => t.close(), 600);
+  };
+  e.addEventListener("message", (c) => {
+    if (d || c.source !== s || !c.data || typeof c.data != "object" || c.data.bitlogin !== V || c.data.t !== "ask" || c.origin !== o || !Q(r, c.origin)) return;
+    d = !0, clearInterval(y);
+    const p = c.origin, w = Ie(c.data);
+    if (!w)
+      return i({ t: "failed", why: "That isn't something BitLogin's passkey window does." }, p), f();
+    t.say(De(p, w.ask));
+    let T = !1;
+    const b = async () => {
+      const v = Date.now();
+      try {
+        const g = await n(w.ask, w.id);
+        i(g ? { t: "done", ...g } : { t: "failed", why: "This passkey or browser doesn't give what BitLogin needs. Use your password or PIN." }, p), t.say(g ? "Done. This window closes." : "This passkey can't be used for that."), f();
+      } catch (g) {
+        const u = g instanceof Error ? g.name : "";
+        if (u === "NotAllowedError" && !T && Date.now() - v < Ne) {
+          T = !0, t.needPress(() => void b());
+          return;
+        }
+        i({ t: "failed", name: u, why: u === "NotAllowedError" ? "The passkey prompt was cancelled or timed out." : g instanceof Error ? g.message : "The passkey didn't work." }, p), t.say("Nothing was used. This window closes."), f();
+      }
+    };
+    b();
+  }), i({ t: "ready" }, o);
+}
+function $e(t = {}) {
   if (typeof window > "u") return Promise.resolve(null);
   const e = t.inClient ? null : window.opener;
   if (t.inClient ? window.parent === window : !e) return Promise.resolve(null);
-  const n = () => t.inClient ? V(window) : t.viaPanel ? V(e) : Array.from({ length: e.frames.length }, (d, l) => e.frames[l]), s = location.origin, r = crypto.getRandomValues(new Uint8Array(12)), i = Array.from(r, (d) => d.toString(16).padStart(2, "0")).join("");
+  const n = () => t.inClient ? W(window) : t.viaPanel ? W(e) : Array.from({ length: e.frames.length }, (d, i) => e.frames[i]), s = location.origin, r = crypto.getRandomValues(new Uint8Array(12)), o = Array.from(r, (d) => d.toString(16).padStart(2, "0")).join("");
   return new Promise((d) => {
-    let l = null, v = !1, f = null, S = null;
-    const E = () => {
-      if (!l)
+    let i = null, y = !1, f = null, c = null;
+    const p = () => {
+      if (!i)
         try {
-          for (const u of n()) u.postMessage(A({ t: "hello", nonce: i }), s);
+          for (const u of n()) u.postMessage(O({ t: "hello", nonce: o }), s);
         } catch {
         }
-    }, p = setInterval(E, 350), Q = setTimeout(() => {
-      clearInterval(p), v || (v = !0, window.removeEventListener("message", O), d(null));
-    }, t.timeoutMs ?? 6e3), O = (u) => {
+    }, w = setInterval(p, 350), T = setTimeout(() => {
+      clearInterval(w), y || (y = !0, window.removeEventListener("message", b), d(null));
+    }, t.timeoutMs ?? 6e3), b = (u) => {
       if (u.origin !== s || !u.source || u.source === window) return;
-      const o = ie(u.data);
-      if (!(!o || o.nonce !== i)) {
-        if (o.t === "done" && l && u.source === l) return void f?.(o.ok);
-        if (o.t === "guestSealed" && l && u.source === l) return void S?.(o.sealed);
-        o.t !== "frame" || l || t.world && o.world !== t.world || y.some((c) => c.source === u.source) || (y.push({ source: u.source, msg: o }), y.length === 1 && setTimeout(X, 250));
+      const a = ue(u.data);
+      if (!(!a || a.nonce !== o)) {
+        if (a.t === "done" && i && u.source === i) return void f?.(a.ok);
+        if (a.t === "guestSealed" && i && u.source === i) return void c?.(a.sealed);
+        a.t !== "frame" || i || t.world && a.world !== t.world || v.some((m) => m.source === u.source) || (v.push({ source: u.source, msg: a }), v.length === 1 && setTimeout(g, 250));
       }
-    }, y = [], X = () => {
-      if (l || v) return;
-      const u = (t.prefer === "world" ? y.find((a) => !a.msg.wants) : y.find((a) => a.msg.ask) ?? y.find((a) => a.msg.wants)) ?? y[0], o = u.msg;
-      l = u.source, clearInterval(p), clearTimeout(Q), v = !0;
-      const { world: c, recipient: H } = o, m = o.wants && Y(c, o.wants) ? o.wants : null, q = o.turnedDown === !0 || !!o.wants && !m, k = m ? [] : o.has ?? [], N = m ? [] : (o.more ?? []).filter((a) => !k.includes(a)), P = ce(c), b = m ? o.family === !0 && P && _(P) ? P : "" : N.length || k.length ? "" : P;
+    }, v = [], g = () => {
+      if (i || y) return;
+      const u = (t.prefer === "world" ? v.find((l) => !l.msg.wants) : v.find((l) => l.msg.ask) ?? v.find((l) => l.msg.wants)) ?? v[0], a = u.msg;
+      i = u.source, clearInterval(w), clearTimeout(T), y = !0;
+      const { world: m, recipient: x } = a, h = a.wants && G(m, a.wants) ? a.wants : null, ee = a.turnedDown === !0 || !!a.wants && !h, S = h ? [] : a.has ?? [], N = h ? [] : (a.more ?? []).filter((l) => !S.includes(l)), _ = me(m), L = h ? a.family === !0 && _ && M(_) ? _ : "" : N.length || S.length ? "" : _;
       d({
-        site: c,
-        wants: m,
-        known: U(c) !== null,
-        family: b,
-        knownFamily: b ? _(b) : !1,
+        site: m,
+        wants: h,
+        known: $(m) !== null,
+        family: L,
+        knownFamily: L ? M(L) : !1,
         // Worked out again on this page: its own family, by the browser's address for it, and one BitLogin knows.
-        familyAsked: o.family === !0 && !!b && _(b),
-        turnedDown: q,
+        familyAsked: a.family === !0 && !!L && M(L),
+        turnedDown: ee,
         more: N,
-        has: k,
-        local: !!m && ae(c) && [...m.sign, ...m.read].some((a) => le.includes(a)),
-        ask: o.ask ?? null,
-        askedAs: o.ask ? o.pubkey ?? null : null,
-        async answer(a) {
-          const g = new Promise((h) => {
-            f = h, setTimeout(() => h(!1), 8e3);
+        has: S,
+        local: !!h && de(m) && [...h.sign, ...h.read].some((l) => fe.includes(l)),
+        ask: a.ask ?? null,
+        askedAs: a.ask ? a.pubkey ?? null : null,
+        async answer(l) {
+          const A = new Promise((E) => {
+            f = E, setTimeout(() => E(!1), 8e3);
           });
-          l.postMessage(A({ t: "answer", nonce: i, world: c, ...a ?? {} }), s);
-          const w = await g;
-          return window.removeEventListener("message", O), w;
+          i.postMessage(O({ t: "answer", nonce: o, world: m, ...l ?? {} }), s);
+          const k = await A;
+          return window.removeEventListener("message", b), k;
         },
-        recipient: H,
-        guest: o.guest === !0,
-        vr: o.vr === !0,
-        sealGuest(a) {
-          const g = new Promise((w) => {
-            S = w, setTimeout(() => w(null), 8e3);
+        recipient: x,
+        guest: a.guest === !0,
+        vr: a.vr === !0,
+        sealGuest(l) {
+          const A = new Promise((k) => {
+            c = k, setTimeout(() => k(null), 8e3);
           });
-          return l.postMessage(A({ t: "guestSeal", nonce: i, world: c, to: a }), s), g;
+          return i.postMessage(O({ t: "guestSeal", nonce: o, world: m, to: l }), s), A;
         },
-        async passOn(a) {
-          const g = new Promise((h) => {
-            f = h, setTimeout(() => h(!1), 8e3);
+        async passOn(l) {
+          const A = new Promise((E) => {
+            f = E, setTimeout(() => E(!1), 8e3);
           });
-          l.postMessage(A({ t: "grant", nonce: i, world: c, sealed: a }), s);
-          const w = await g;
-          return w && window.removeEventListener("message", O), w;
+          i.postMessage(O({ t: "grant", nonce: o, world: m, sealed: l }), s);
+          const k = await A;
+          return k && window.removeEventListener("message", b), k;
         },
-        hold(a) {
-          l.postMessage(A({ t: "held", nonce: i, world: c, receipts: a }), s);
+        hold(l) {
+          i.postMessage(O({ t: "held", nonce: o, world: m, receipts: l }), s);
         },
-        async grant(a, g, w, h, z) {
-          const x = h === !0 && w === !0 && !!b, Z = await a.exportHandoff(H, m ? { site: c, permissions: m } : void 0, c, w === !0, x ? b : void 0, x ? void 0 : z === !0 && N.length ? [...k, ...N] : k.length ? k : void 0), ee = new Promise((K) => {
-            f = K, setTimeout(() => K(!1), 8e3);
+        async grant(l, A, k, E, te) {
+          const H = E === !0 && k === !0 && !!L, ne = await l.exportHandoff(x, h ? { site: m, permissions: h } : void 0, m, k === !0, H ? L : void 0, H ? void 0 : te === !0 && N.length ? [...S, ...N] : S.length ? S : void 0), se = new Promise((U) => {
+            f = U, setTimeout(() => U(!1), 8e3);
           });
-          l.postMessage(A({ t: "grant", nonce: i, world: c, sealed: Z, ...g ? { name: g } : {} }), s);
-          const te = await ee;
-          return window.removeEventListener("message", O), te;
+          i.postMessage(O({ t: "grant", nonce: o, world: m, sealed: ne, ...A ? { name: A } : {} }), s);
+          const re = await se;
+          return window.removeEventListener("message", b), re;
         }
       });
     };
-    window.addEventListener("message", O), E();
+    window.addEventListener("message", b), p();
   });
 }
 export {
-  _e as LOOK_PARTS,
-  Me as LOOK_WORDS,
-  Xe as PAIRING_PAUSED,
-  ue as PANEL_CLIENTS,
-  qe as PAUSED_WORDS,
-  se as SIGN_LIMITS,
-  ot as VR_CHOICES,
-  it as VR_WAY,
-  at as VR_WITH_SET,
-  Ce as applyChange,
-  dt as askLockDevice,
-  Ye as askStorageAccess,
-  Ge as askStorageHandle,
-  Oe as declineFamily,
-  Se as describeAllowed,
-  Je as describeAsked,
-  Te as describePermissions,
-  ze as deviceLabel,
-  Ie as familyDeclined,
-  ne as familyDomain,
-  ce as familyOf,
-  Ae as familyOffer,
-  De as findEmbeddedSigner,
-  $e as grantedStorageHandle,
-  M as inFamily,
-  Re as keepersOf,
-  U as knownAppName,
-  lt as knownAppsIn,
-  _ as knownFamily,
-  pe as loadAllowed,
-  Fe as lookLines,
-  Ze as normalizeCode,
-  et as numberChoices,
-  tt as pairUrl,
-  be as panelClientAllowed,
-  ke as panelMessage,
-  He as readLookNote,
-  xe as readOwnerList,
-  he as readPanelControl,
-  de as readPanelHello,
-  Ke as readTypedAddress,
-  Ee as recordAllowed,
-  Le as removeAllowed,
-  st as renderQrSvg,
-  je as resolveOwnerList,
-  ge as saveAllowed,
-  Ve as scopeOf,
-  Be as storageAccessState,
-  ct as vrAllowedFor
+  Xe as LOOK_PARTS,
+  ze as LOOK_WORDS,
+  wt as PAIRING_PAUSED,
+  ve as PANEL_CLIENTS,
+  yt as PAUSED_WORDS,
+  ie as SIGN_LIMITS,
+  Et as VR_CHOICES,
+  St as VR_WAY,
+  Ot as VR_WITH_SET,
+  qe as applyChange,
+  Tt as askLockDevice,
+  ut as askStorageAccess,
+  dt as askStorageHandle,
+  We as declineFamily,
+  Ue as describeAllowed,
+  lt as describeAsked,
+  Ze as describePermissions,
+  gt as deviceLabel,
+  Ye as familyDeclined,
+  oe as familyDomain,
+  me as familyOf,
+  xe as familyOffer,
+  $e as findEmbeddedSigner,
+  ft as grantedStorageHandle,
+  C as inFamily,
+  et as keepersOf,
+  $ as knownAppName,
+  It as knownAppsIn,
+  M as knownFamily,
+  Se as loadAllowed,
+  tt as lookLines,
+  ht as normalizeCode,
+  kt as numberChoices,
+  vt as pairUrl,
+  Fe as panelClientAllowed,
+  je as panelMessage,
+  Nt as passkeyStoresLine,
+  nt as readLookNote,
+  st as readOwnerList,
+  Ke as readPanelControl,
+  be as readPanelHello,
+  rt as readTypedAddress,
+  Ve as recordAllowed,
+  He as removeAllowed,
+  At as renderQrSvg,
+  ot as resolveOwnerList,
+  Oe as saveAllowed,
+  it as scopeOf,
+  Je as servePasskeyWindow,
+  mt as storageAccessState,
+  Pt as vrAllowedFor
 };

@@ -1,4 +1,4 @@
-import { w as Q, x as G, y as X, l as Z, z as E, c as N, p as _, A as ee, h as te, d as ne, B as re, C as ie, D as se, E as oe, F as J, G as F, k as ae, U as j, H as ce, I as ue } from "./bitlogin-shared-B8YGawD_.js";
+import { w as Q, x as G, y as X, l as Z, z as E, c as N, p as _, A as ee, h as te, d as ne, B as re, C as ie, D as se, E as oe, F as J, G as F, k as ae, U as j, H as ce, I as ue } from "./bitlogin-shared-CsT30SkX.js";
 class b extends Error {
   constructor(o) {
     super(`BitLogin refused to ${o}. The application may not be allowed to, or the user may have signed out.`), this.name = "BitLoginRefused";

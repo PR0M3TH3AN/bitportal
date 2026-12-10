@@ -52,7 +52,7 @@ async function f() {
 export {
   i as a,
   o as b,
-  n as c,
+  f as c,
   s as g,
-  f as s
+  n as s
 };
