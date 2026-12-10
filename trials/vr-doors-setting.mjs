@@ -1,6 +1,8 @@
 // "Ask at each door" in the room's headset menu, by the kit's one rule for every Airlock (`atTheDoor`, protocol/02-doors.md,
-// "Doors straight through"). In the made-up headset, every press a real one (the left hand's Y brings the menu up;
-// the trigger, pointed, presses its tab, its row, the door and the card):
+// "Doors straight through"). In the made-up headset, every press a real one (the left palm turned up shows the menu's
+// arch on its wrist, and the right trigger, pointed, presses the arch, its tab, its row, the door and the card; the
+// palm turned down puts the menu away: kit 0.149.0, where the Y button no longer brings it). The hands are placed from
+// the camera's world position, never the head's (iwer's camera sits 3.15 cm off the head):
 //   - the row is there in a headset, in the kit's own words, off;
 //   - pressed, it is on: kept as the lobby keeps it, and a door that checks out stops at the card;
 //   - off again: the first door that checks out shows the card once, with the kit's note, and the note is kept as seen;
@@ -113,9 +115,14 @@ try {
     await until(() => pressEnter(), 15000);
     return !!(await until(() => ev(() => window.__bitportalTest.state.xr === "presenting"), 30000));
   };
-  /** Both controllers just below the eyes, pointed at a place in the world; then the right hand's trigger. */
-  const pointAndPress = async (at) => {
-    await ev((at) => {
+  /**
+   * The made-up hands, from the camera's world position. The left: held before the eyes palm up while the menu is
+   * wanted (its grip's +X up: the kit's `palmOf`), which shows the arch on its wrist and keeps a wrist menu up; else
+   * just below the eyes, palm down. The right: just below and beside the eyes, pointed at a place, its trigger pressed.
+   */
+  let palmUp = false;
+  const placeHands = async (at) => {
+    await ev(([at, palmUp]) => {
       const h = window.__bitportalTest;
       let top = h.console.group;
       while (top.parent) top = top.parent;
@@ -124,24 +131,42 @@ try {
       const rig = cam.parent;
       rig.updateMatrixWorld(true);
       const eyes = cam.getWorldPosition(cam.position.clone());
-      for (const [side, dx] of [["left", -0.12], ["right", 0.12]]) {
-        const a = rig.worldToLocal(eyes.clone().set(eyes.x + dx, eyes.y - 0.2, eyes.z));
-        const b = rig.worldToLocal(eyes.clone().set(at[0], at[1], at[2]));
-        const v = b.clone().sub(a).normalize();
-        const vq = { x: v.y, y: -v.x, z: 0 };
-        const w = 1 - v.z;
-        const len = Math.hypot(vq.x, vq.y, vq.z, w) || 1;
-        const ctl = h.device.controllers[side];
-        ctl.position.x = a.x; ctl.position.y = a.y; ctl.position.z = a.z;
-        ctl.quaternion.x = vq.x / len; ctl.quaternion.y = vq.y / len; ctl.quaternion.z = vq.z / len; ctl.quaternion.w = w / len;
-      }
-    }, at);
+      const ahead = cam.getWorldDirection(cam.position.clone()).setY(0).normalize();
+      const left = h.device.controllers.left;
+      const l = rig.worldToLocal(palmUp ? eyes.clone().addScaledVector(ahead, 0.35).setY(eyes.y - 0.18) : eyes.clone().set(eyes.x - 0.12, eyes.y - 0.2, eyes.z));
+      left.position.x = l.x; left.position.y = l.y; left.position.z = l.z;
+      left.quaternion.x = 0; left.quaternion.y = 0; left.quaternion.z = palmUp ? Math.SQRT1_2 : 0; left.quaternion.w = palmUp ? Math.SQRT1_2 : 1;
+      if (!at) return;
+      const right = h.device.controllers.right;
+      const a = rig.worldToLocal(eyes.clone().set(eyes.x + 0.12, eyes.y - 0.2, eyes.z));
+      const b = rig.worldToLocal(eyes.clone().set(at[0], at[1], at[2]));
+      const v = b.clone().sub(a).normalize();
+      const vq = { x: v.y, y: -v.x, z: 0 };
+      const w = 1 - v.z;
+      const len = Math.hypot(vq.x, vq.y, vq.z, w) || 1;
+      right.position.x = a.x; right.position.y = a.y; right.position.z = a.z;
+      right.quaternion.x = vq.x / len; right.quaternion.y = vq.y / len; right.quaternion.z = vq.z / len; right.quaternion.w = w / len;
+    }, [at ?? null, palmUp]);
+  };
+  const pointAndPress = async (at) => {
+    await placeHands(at);
     await wait(400);
     await ev(() => window.__bitportalTest.device.controllers.right.updateButtonValue("trigger", 1));
     await wait(150);
     await ev(() => window.__bitportalTest.device.controllers.right.updateButtonValue("trigger", 0));
     await wait(300);
   };
+  /** Where the menu's arch is drawn now, on the wrist of the hand turned up; null while it isn't shown. */
+  const archAt = () => ev(() => {
+    let top = window.__bitportalTest.console.group;
+    while (top.parent) top = top.parent;
+    const arch = top.getObjectByName("nswp-arch");
+    let shown = !!arch;
+    for (let o = arch; o && shown; o = o.parent) shown = o.visible;
+    if (!shown) return null;
+    const p = arch.getWorldPosition(arch.position.clone());
+    return [p.x, p.y, p.z];
+  });
   /** Stand 1.6 m in front of the door, facing it, and press it. */
   const pressDoor = async (door) => {
     const [x, , z] = door.position;
@@ -196,14 +221,26 @@ try {
   const menu = () => ev(() => window.__bitportalTest.console.describe());
   const kept = () => ev(() => JSON.parse(localStorage.getItem("bitportal:settings") ?? "{}"));
   const setting = async () => (await kept()).doors ?? "through";
-  /** The menu up, or away, by the left hand's Y: a real press of the made-up controller. */
-  const pressY = async () => {
-    await ev(() => window.__bitportalTest.device.controllers.left.updateButtonValue("y-button", 1));
-    await wait(150);
-    await ev(() => window.__bitportalTest.device.controllers.left.updateButtonValue("y-button", 0));
+  /**
+   * The menu up: the left palm turned up, and the arch on its wrist pressed with the right trigger once it stands still
+   * there (the same place twice, a moment apart), again if the menu didn't come. Away: the palm turned down.
+   */
+  const menuUp = async () => {
+    palmUp = true;
+    await placeHands(null);
+    for (let tries = 0; tries < 3; tries++) {
+      let was = "";
+      const arch = await until(async () => { const at = await archAt(); const here = at ? at.map((v) => v.toFixed(3)).join(",") : ""; const still = at && here === was; was = here; return still ? at : null; }, 8000);
+      if (arch) await pointAndPress(arch);
+      if (await until(async () => (await menu()).open, 4000)) return true;
+    }
+    return false;
   };
-  const menuUp = async () => (await pressY(), !!(await until(async () => (await menu()).open, 8000)));
-  const menuAway = async () => (await pressY(), !!(await until(async () => !(await menu()).open, 8000)));
+  const menuAway = async () => {
+    palmUp = false;
+    await placeHands(null);
+    return !!(await until(async () => !(await menu()).open, 8000));
+  };
   /** A thing on the menu with these words, pointed at and pressed with the trigger. */
   const pressOnMenu = async (label) => {
     const at = await until(() => ev((l) => window.__bitportalTest.console.sheet?.whereIs(l) ?? null, label), 8000);
@@ -221,13 +258,13 @@ try {
     await until(() => ev(() => window.__bitportalTest.crossing() === "none"), 15000);
   };
 
-  check("the menu comes up at the left hand's Y", await menuUp(), await menu());
+  check("the menu comes up: the left palm turned up, its arch pressed with the right trigger", await menuUp(), await menu());
   check("its Travel tab, pressed", (await pressOnMenu("Travel")) && !!(await until(async () => (await menu()).section === "travel", 8000)), await menu());
   const before = await menu();
   check("Ask at each door, the kit's own words, is a row there, in a headset", before.buttons.some((b) => b.includes(LABEL)), before.buttons);
   check("and it starts off: a door that checks out goes straight through", (await setting()) === "through", await kept());
   check("pressed: on, kept as the lobby keeps it", (await pressOnMenu(LABEL)) && (await until(async () => (await setting()) === "ask", 8000)), await kept());
-  check("the menu goes at the left hand's Y again", await menuAway(), await menu());
+  check("the menu goes as the palm turns down", await menuAway(), await menu());
 
   // ---- With it on: the whole card, no note and no countdown.
   const asked = await cardAtDoor();
