@@ -58,6 +58,9 @@ try {
   });
   // A visitor who saved these doors, so they stand on the room's walls (as trials/every-door-alike.mjs has them).
   const saved = STARTER.worlds.filter((e) => TRY.includes(tag(e, "d"))).map((event, slot) => ({ id: `${event.kind}:${event.pubkey}:${tag(event, "d")}`, event, savedAt: 1, slot }));
+  // "Ask at each door" (the kit's one rule since 0.148.0, `atTheDoor`): the card at every door, as these checks are of the
+  // card itself. Without it a door shows the card once, then goes straight through (trials/vr-doors-setting.mjs has that).
+  await ctx.addInitScript(() => { try { if (location.origin === "https://portal.bitblocks.network" && !localStorage.getItem("bitportal:settings")) localStorage.setItem("bitportal:settings", JSON.stringify({ doors: "ask" })); } catch {} });
   await ctx.addInitScript((saved) => { try { if (location.origin === "https://portal.bitblocks.network" && !localStorage.getItem("bitportal:saved")) localStorage.setItem("bitportal:saved", saved); } catch {} }, JSON.stringify(saved));
   // How the room stands at the moment it moves (its test aid's `state.moved`, set just before the page is moved):
   // presenting still, or not, where to, and what the chamber's card shows. Said by the page itself as it happens.
@@ -103,6 +106,11 @@ try {
   const wait = (ms) => page.waitForTimeout(ms);
   const until = async (ask, ms = 15000) => { const end = Date.now() + ms; for (;;) { const got = await Promise.resolve().then(ask).catch(() => null); if (got || Date.now() > end) return got; await wait(150); } };
   const room = () => page.frames().find((f) => { try { return new URL(f.url()).pathname.startsWith("/walk/"); } catch { return false; } });
+  /** Back to the kit's default (doors straight through, the note already seen): set at the portal's own address. */
+  const doorsThrough = async () => {
+    await page.goto(`${PORTAL}/version.json`, { timeout: 60000 });
+    await page.evaluate(() => localStorage.setItem("bitportal:settings", JSON.stringify({ ...JSON.parse(localStorage.getItem("bitportal:settings") ?? "{}"), doors: "through", doorsNoted: true })));
+  };
   const ev = async (fn, a) => (await until(() => room(), 15000)).evaluate(fn, a);
 
   /** The room, in the made-up headset, presenting: by a real press on Enter VR. */
@@ -157,7 +165,18 @@ try {
     const sz = z - (z / len) * 1.6;
     await ev(([sx, sz, a]) => { window.__bitportalTest.teleport(sx, sz); window.__bitportalTest.face(a); }, [sx, sz, (Math.atan2(-(x - sx), -(z - sz)) * 180) / Math.PI]);
     await wait(700);
-    await pointAndPress([x, 1.3, z]);
+    // Pressed again if nothing starts: just after Enter VR the made-up controllers can take a moment to be pointed
+    // with (since 466 the walls are up sooner, so the first press comes sooner).
+    for (let tries = 0; tries < 3; tries++) {
+      await pointAndPress([x, 1.3, z]);
+      // Started, or the page has moved on: done. Only a room still there that says "none" is pressed again.
+      const started = await until(async () => {
+        const r = room();
+        if (!r) return "gone";
+        try { return (await r.evaluate(() => window.__bitportalTest.crossing())) !== "none" ? "started" : null; } catch { return "gone"; }
+      }, 3000);
+      if (started) return;
+    }
   };
   const card = () => ev(() => window.__bitportalTest.card.read());
   /** A button on the card, pressed with the trigger once the card's guard has let go. */
@@ -236,7 +255,9 @@ try {
   const atWorld = () => page.waitForURL((u) => u.origin === new URL(address).origin, { timeout: 30000 }).catch(() => {});
   await atWorld();
 
-  // ---- Home again, and the same door: a known world, straight through, with only Stop.
+  // ---- Home again, and the same door: a known world, straight through, with only Stop. The doors set straight through
+  // again (the kit's default), as a visitor who never turned "Ask at each door" on has them.
+  await doorsThrough();
   check("home again: presenting", await intoVr(`${PORTAL}/walk/?xr=emulate`), null);
   const again = (await ev(() => window.__bitportalTest.doors())).find((d) => d.id === door.id);
   const before = worldAsked.length;
