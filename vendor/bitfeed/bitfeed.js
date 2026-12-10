@@ -1,4 +1,4 @@
-/* BitFeed 0.11.0 — headless, application-defined feed composition.
+/* BitFeed 0.12.0 — headless, application-defined feed composition.
  * Single-file browser build of @bitfeed/core. MIT license.
  * https://github.com/PR0M3TH3AN/bitfeed */
 var __create = Object.create;
@@ -73,7 +73,7 @@ var require_canonicalize = __commonJS({
 });
 
 // ../core/src/version.ts
-var ENGINE_VERSION = "0.4.1";
+var ENGINE_VERSION = "0.4.2";
 var RECIPE_SPEC = "bitfeed/1";
 
 // ../core/src/types.ts
@@ -1800,7 +1800,15 @@ var BitFeed = class {
       );
     }
     warnings.push(...parsed.warnings ?? []);
-    const cursorState = request.cursor === void 0 ? void 0 : decodeCursor(request.cursor, parsed.hash);
+    let cursorState;
+    if (request.cursor !== void 0) {
+      try {
+        cursorState = decodeCursor(request.cursor, parsed.hash);
+      } catch (error) {
+        if (!(error instanceof BitFeedError) || error.code !== "cursor-mismatch") throw error;
+        warnings.push("The cursor was issued for a different version of this recipe, so this is page one.");
+      }
+    }
     const seed = cursorState?.seed ?? buildSeed({
       explicit: recipe.seed,
       recipeHash: parsed.hash,
@@ -3175,7 +3183,7 @@ function fatigueLabel(field) {
 }
 var sessionFatigueConstraint = {
   id: "bitfeed.sessionFatigue",
-  async apply(candidates, context, params) {
+  async apply(candidates, _context, params) {
     const field = stringParam(params, "field", "topic");
     const decay = Math.min(1, Math.max(0, numberParam(params, "decay", 0.6)));
     const given = params.label;
@@ -3205,9 +3213,33 @@ var sessionFatigueConstraint = {
         ]
       };
     });
-    return rankDeterministically(penalized, runtimeSeed(context));
+    return demoteInPlace(candidates, penalized);
   }
 };
+function isFiller(working) {
+  return working.reasons.some((reason) => reason.provider === "mix" && reason.metadata?.fill === true);
+}
+function demoteInPlace(original, penalized) {
+  const out = [];
+  let held = [];
+  const release = (atLeast) => {
+    const ready = held.filter((item) => item.score >= atLeast);
+    if (ready.length === 0) return;
+    held = held.filter((item) => item.score < atLeast);
+    out.push(...ready.sort((a, b) => b.score - a.score));
+  };
+  penalized.forEach((item, index) => {
+    if (isFiller(item) && held.some((waiting) => !isFiller(waiting))) release(Number.NEGATIVE_INFINITY);
+    if (item === original[index]) {
+      release(item.score);
+      out.push(item);
+    } else {
+      held.push(item);
+    }
+  });
+  release(Number.NEGATIVE_INFINITY);
+  return out;
+}
 var dedupePostProcessor = {
   id: "bitfeed.dedupe",
   async process(items, _context, params) {
@@ -3347,11 +3379,11 @@ function discoveryRecipe(options = {}) {
       { provider: "bitfeed.preference", weight: 0.15, params: { field: topicField } }
     ],
     constraints: [
+      { provider: "bitfeed.sessionFatigue", params: { field: topicField, decay: 0.5 } },
       {
         provider: "bitfeed.maxPerKey",
         params: { field: options.diversityField ?? "creator", max: 1, window: 8 }
-      },
-      { provider: "bitfeed.sessionFatigue", params: { field: topicField, decay: 0.5 } }
+      }
     ],
     exploration: 0.5,
     ...options.limit !== void 0 ? { limit: options.limit } : {}
