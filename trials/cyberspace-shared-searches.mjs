@@ -1,0 +1,136 @@
+// Searches shared in Cyberspace's room (docs/plans/cyberspace-shared-searches.md; the orchestrator, 2026-12-09: "their
+// search laid into your search arm"). One visitor at a desk, every press a real one:
+//   - they search "grove": what they would say to the room is "grove" and the doors it found;
+//   - a companion's search is heard ("jazz", three worlds in an order of their own): the board over the search arm shows
+//     it under their own row;
+//   - pressing its row lays it into their search arm: the same doors in the same order, and the panel says whose;
+//   - "Back to yours" (their own row) brings their own search back;
+//   - into the companion's again, and a door pressed: their own Airlock, with ask=1 (someone else chose it).
+//
+// What is real: this checkout's build, the kit, a real Chrome, the presses. Made up: the relays, and the companion:
+// the kit's room words aren't in the kit yet (the builder's next), so what the room would say is handed to the page
+// (`cyberHear`), keeping the kit's limits.
+//
+//   npm run build && npm run trial -- trials/cyberspace-shared-searches.mjs
+import { existsSync } from "node:fs";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
+import { servedFrom } from "./served.mjs";
+
+const NSWP = process.env.NSWP ?? `${process.env.HOME}/Documents/GitHub/Nostr-Spatial-Web-Protocol--NSWP-`;
+const pw = await import(`${NSWP}/node_modules/playwright-core/index.mjs`);
+const PORTAL = "https://portal.bitblocks.network";
+const DIST = join(dirname(fileURLToPath(import.meta.url)), "..", "dist");
+if (!existsSync(join(DIST, "walk", "index.html"))) throw new Error("Build first: npm run build");
+const portal = servedFrom(DIST);
+
+const fail = [];
+let total = 0;
+const check = (name, ok, got) => {
+  total++;
+  if (!ok) fail.push(name);
+  console.log(`${ok ? "ok  " : "FAIL"} ${name}${ok ? "" : ` ${JSON.stringify(got ?? null).slice(0, 900)}`}`);
+};
+setTimeout(() => {
+  console.error("cyberspace-shared-searches: over eight minutes, stopped");
+  process.exit(2);
+}, 8 * 60 * 1000).unref();
+
+const COMPANION = "c".repeat(64);
+const browser = await pw.chromium.launch({ channel: "chrome", headless: true, args: ["--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist"] });
+try {
+  const ctx = await browser.newContext({ ignoreHTTPSErrors: true, viewport: { width: 1280, height: 800 } });
+  await ctx.routeWebSocket(/^wss?:\/\//, (ws) => ws.onMessage((raw) => { let m; try { m = JSON.parse(String(raw)); } catch { return; } if (m[0] === "REQ") ws.send(JSON.stringify(["EOSE", m[1]])); }));
+  await ctx.route("**/*", (route) => {
+    const url = new URL(route.request().url());
+    if (url.protocol === "data:" || url.protocol === "blob:") return route.continue();
+    if (url.origin === "https://bitlogin.network") return route.fulfill({ status: 200, contentType: "text/html", body: "<!doctype html><title>stand-in</title>" });
+    if (url.origin !== PORTAL) return route.abort();
+    return portal(route, url.pathname);
+  });
+  const page = await ctx.newPage();
+  const errors = [];
+  page.on("pageerror", (e) => errors.push(String(e).slice(0, 200)));
+  const wait = (ms) => page.waitForTimeout(ms);
+  const until = async (ask, ms = 15000) => { const end = Date.now() + ms; for (;;) { const got = await Promise.resolve().then(ask).catch(() => null); if (got || Date.now() > end) return got; await wait(150); } };
+  await page.goto(`${PORTAL}/walk/cyberspace/`, { timeout: 120000 });
+  const room = () => page.frames().find((f) => { try { return new URL(f.url()).pathname.startsWith("/walk/"); } catch { return false; } });
+  await until(() => room()?.evaluate(() => window.__bitportalTest?.cyberspace?.()?.inside === true), 120000);
+  const ev = async (fn, a) => (await until(() => room(), 10000)).evaluate(fn, a);
+  await until(() => ev(() => typeof window.__bitportalTest.state.relays === "number"), 30000);
+  await wait(1500);
+  const cyber = () => ev(() => window.__bitportalTest.cyberspace());
+  const frameAt = () => page.evaluate(() => { const f = document.querySelector("iframe"); const r = f?.getBoundingClientRect(); return r ? [r.x, r.y] : [0, 0]; });
+  /** A real press on a named thing of the scene, where it is on the screen now. */
+  const pressNamed = async (name) => {
+    const at = await ev((n) => window.__bitportalTest.screenOf?.(n) ?? null, name);
+    if (!at) return false;
+    const f = await frameAt();
+    await page.mouse.click(f[0] + at[0], f[1] + at[1]);
+    await wait(500);
+    return true;
+  };
+  const atCrossing = () => ev(() => { window.__bitportalTest.teleport(0, 602.4); window.__bitportalTest.face(0); });
+
+  // Their own search, typed and searched by real presses.
+  await atCrossing();
+  await wait(600);
+  const boxPressed = await pressNamed("cyberspace-box");
+  for (let i = 0; i < 20; i++) await page.keyboard.press("Backspace");
+  await page.keyboard.type("grove", { delay: 60 });
+  await page.keyboard.press("Enter");
+  const own = await until(async () => { const c = await cyber(); return c.query === "grove" && c.halls?.search?.doors > 0 ? c : null; }, 20000);
+  check("their own search, by real presses, stands in the arm", boxPressed && !!own && own.shown.some((s) => /Grove/.test(s)), own && { shown: own.shown });
+  check("and what they'd say to the room is that search and the doors it found", own?.saidHall?.words === "grove" && own.saidHall.doors.length === own.found && own.saidIn?.at === own.saidHall.at, own && { said: own.saidHall, in: own.saidIn });
+
+  // A companion's search, heard: three worlds in an order of their own.
+  const ids = await ev(() => window.__bitportalTest.cyberIds());
+  const picked = ids.slice(0, 3).reverse();
+  await ev(([by, value]) => window.__bitportalTest.cyberHear("hall", by, value), [COMPANION, { words: "jazz", topic: "", doors: picked.map((p) => p.id), at: 1 }]);
+  await wait(400);
+  const listed = await cyber();
+  check("the companion's search is listed on the board, under their own", listed.heard.length === 1 && /jazz/.test(listed.heard[0]), listed.heard);
+  await atCrossing();
+  await wait(400);
+  const rowPressed = await pressNamed("cyberspace-searches-1");
+  const theirs = await until(async () => { const c = await cyber(); return c.viewing && c.halls?.search?.doors >= picked.length ? c : null; }, 15000);
+  check("pressed: their doors stand in the arm, in their order", rowPressed && !!theirs && JSON.stringify(theirs.shown.slice(0, picked.length)) === JSON.stringify(picked.map((p) => p.title)), theirs ? { shown: theirs.shown, want: picked.map((p) => p.title) } : { rowPressed });
+  check("and the panel says whose", !!theirs && /jazz/.test(theirs.panelSays), theirs?.panelSays);
+  check("they still say their own search: looking at another's doesn't change what they searched", theirs?.saidHall?.words === "grove" && theirs.saidIn?.by === COMPANION, theirs && { said: theirs.saidHall?.words, in: theirs.saidIn });
+
+  // Back to their own.
+  await atCrossing();
+  await wait(400);
+  const backPressed = await pressNamed("cyberspace-searches-0");
+  const back = await until(async () => { const c = await cyber(); return !c.viewing && c.shown.some((s) => /Grove/.test(s)) ? c : null; }, 15000);
+  check("their own row, pressed: their own search is back", backPressed && !!back, { backPressed });
+
+  // Into the companion's again, and through a door of it: their own Airlock, told someone else chose it.
+  await atCrossing();
+  await wait(400);
+  await pressNamed("cyberspace-searches-1");
+  await until(async () => (await cyber()).viewing, 10000);
+  await wait(2500);
+  const door = await until(async () => (await cyber()).doorsAt.find((d) => d.arm === "search" && d.title === picked[0].title), 15000);
+  let pressedDoor = false;
+  if (door) {
+    const sx = door.x + door.fx * 2.6;
+    const sz = door.z + door.fz * 2.6;
+    await ev(([x, z, deg]) => { window.__bitportalTest.teleport(x, z); window.__bitportalTest.face(deg); }, [sx, sz, (Math.atan2(door.fx, door.fz) * 180) / Math.PI]);
+    await wait(800);
+    const at = await ev(([x, z]) => window.__bitportalTest.screenAt(x, 1.3, z), [door.x, door.z]);
+    if (at) {
+      const f = await frameAt();
+      await page.mouse.click(f[0] + at[0], f[1] + at[1]);
+      pressedDoor = true;
+    }
+  }
+  // The room is the shell's frame here: the Airlock comes in the page, or in its frame.
+  const went = await until(() => [page.url(), ...page.frames().map((f) => f.url())].find((u) => u.includes("/go/") && /[#&]ask=1(&|$)/.test(u)) ?? null, 25000);
+  check("a door of their search, pressed: through their own Airlock with ask=1", pressedDoor && !!went, { door, pressedDoor, urls: [page.url(), ...page.frames().map((f) => f.url().slice(0, 120))], leaving: await ev(() => window.__bitportalTest.state.leaving).catch(() => "gone") });
+  check("no page errors", errors.length === 0, errors);
+} finally {
+  await browser.close();
+}
+console.log(fail.length ? `\n${fail.length} of ${total} checks failed: ${fail.join("; ")}` : `\nall ${total} checks passed`);
+process.exit(fail.length ? 1 : 0);

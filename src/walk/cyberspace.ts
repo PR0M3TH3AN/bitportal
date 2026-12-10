@@ -23,6 +23,8 @@ import { drawnSmall, keepDoorLook, windowsOf } from "./door-look.js";
 import type { Entry } from "../shared/catalog.js";
 import { commonTopics } from "../shared/find.js";
 import { PAGE_DOORS, search, type Searched } from "../shared/cyberspace.js";
+import type { RoomWords } from "../shared/room-words.js";
+import { createHeardHalls, HALL_WORD, hallTitle, hallToSay, IN_WORD, type HallSaid, type HeardHall } from "../shared/shared-halls.js";
 import { FEED_SORTS, type FeedSort } from "../shared/feed.js";
 import { STRANGER_CHECKS_PAGE, STRANGER_CHECKS_VISIT } from "../shared/verify.js";
 // Where each arm's hall begins, and which arm a point is in: one with the place a visitor is said to be (cyberspace-place.ts).
@@ -77,11 +79,12 @@ export interface CyberspaceDeps {
   /** A door as the kit's hall takes it: where it leads, its name, why it is here, its picture, and what is signed about it. */
   hallDoor(entry: Entry, why: string, stranger: boolean): HallDoor;
   /** A doorway of a hall came: the room's page takes it for walking into and pointing at, as `entry`. */
-  addGate(gate: PortalGate, entry: Entry): void;
+  /** `ask`: a door someone else chose (in a companion's search): the Airlock shows the whole card. */
+  addGate(gate: PortalGate, entry: Entry, ask: boolean): void;
   /** A doorway went (told before the hall disposes it). */
   dropGate(gate: PortalGate): void;
   /** Go through a door: the room's own way, by the Airlock. */
-  travel(entry: Entry, how: "chosen" | "walked"): void;
+  travel(entry: Entry, how: "chosen" | "walked", ask?: boolean): void;
   /** What is pointed at now, for a doorway's glow. */
   pointedMesh(): THREE.Object3D | null;
   /** How the visitor plays, for how many doors stand at once. */
@@ -132,6 +135,29 @@ export interface CyberspaceDeps {
   addClickable(c: { mesh: THREE.Mesh; say: string; act(): void }): void;
   /** Back to the room. */
   leave(): void;
+  /**
+   * Searches seen by the others in Cyberspace's room (docs/plans/cyberspace-shared-searches.md). Left out: every search
+   * is the visitor's own, as before.
+   */
+  shared?: SharedDeps;
+}
+
+/** What Cyberspace needs of the room for shared searches. */
+export interface SharedDeps {
+  /** The room's words (the kit's `presence.say`/`heard`), while in the room and the kit has them. */
+  words(): RoomWords | null;
+  /** This visitor's own key in the room. */
+  me(): string | null;
+  /** "Search on my own", or arriving unseen: nothing of their search is said. */
+  alone(): boolean;
+  /** "Search on my own", kept on this device. */
+  setAlone(on: boolean): void;
+  /** Everyone else in the room as drawn: their key in the room, name, identity once proven, and head. */
+  people(): { pubkey: string; name: string; identity?: string; head: THREE.Vector3 | null }[];
+  /** The identities the visitor follows, or null while unknown. */
+  follows(): readonly string[] | null;
+  /** A world by its id, from what there is here to search, and whether it is a stranger's. */
+  entryOf(id: string): { entry: Entry; stranger: boolean } | null;
 }
 
 export interface Cyberspace {
@@ -186,9 +212,18 @@ export interface Cyberspace {
     strangersShown: string[];
     strangersLeftOut: number;
     capReached: boolean;
+    heard: string[];
+    viewing: string;
+    tracking: string;
+    labels: string[];
+    saidHall: HallSaid | null;
+    saidIn: { by: string; at: number } | null;
   };
   /** The halls, for trials: how each one stands. */
   halls(): Record<Arm, ReturnType<DoorHall["info"]> | null>;
+  /** Shared searches, for trials: be told what the room says, as the room's words would (when no kit words are given). */
+  heardHall(by: string, value: unknown): void;
+  heardIn(by: string, value: unknown): void;
   /** For trials: where a hall's end arch stands now (world x, z), or null where it shows none. */
   endOf(arm: Arm): [number, number] | null;
   /** For trials: each standing doorway, where it stands and which way it faces (x, z in the world). */
@@ -335,6 +370,14 @@ export function createCyberspace(deps: CyberspaceDeps): Cyberspace {
     strangersShown: [] as string[],
     strangersLeftOut: 0,
     capReached: false,
+    /** Shared searches: the panel's list (newest first), whose search the arm shows ("" for their own), and labels. */
+    heard: [] as string[],
+    viewing: "",
+    tracking: "",
+    labels: [] as string[],
+    /** What this visitor last said of their search, and of which search they are in. */
+    saidHall: null as HallSaid | null,
+    saidIn: null as { by: string; at: number } | null,
   };
   let typing = false;
   /** What an empty search hall is for, said on the panel so it isn't read as nothing found. */
@@ -367,7 +410,8 @@ export function createCyberspace(deps: CyberspaceDeps): Cyberspace {
     search: [40, 330, 280, 110],
     topic: [372, 330, 280, 110],
     clear: [704, 330, 280, 110],
-    strangers: [40, 490, 944, 100],
+    strangers: [40, 490, 640, 100],
+    alone: [704, 490, 280, 100],
   } as const;
   type Part = keyof typeof parts;
   /** One face of the panel: its picture, and a target for each part, named as the part (the back's with "-back"). */
@@ -446,8 +490,21 @@ export function createCyberspace(deps: CyberspaceDeps): Cyberspace {
     x.lineWidth = 4;
     x.strokeRect(sx, sy, sw, sh);
     x.fillStyle = "#9fb4c8";
-    x.font = "400 38px system-ui, sans-serif";
-    x.fillText("Strangers' worlds: where their own site vouches", sx + 24, sy + sh / 2);
+    x.font = "400 29px system-ui, sans-serif";
+    x.fillText("Strangers' worlds: where their own site vouches", sx + 20, sy + sh / 2);
+    // "Search on my own" (docs/plans/cyberspace-shared-searches.md): off, people in this room see what is searched.
+    if (deps.shared) {
+      const [ax, ay, aw, ah] = parts.alone;
+      const on = deps.shared.alone();
+      x.strokeStyle = on ? LIME : DIM;
+      x.lineWidth = on ? 6 : 4;
+      x.strokeRect(ax, ay, aw, ah);
+      x.fillStyle = on ? LIME : "#9fb4c8";
+      x.font = `${on ? 600 : 400} 29px system-ui, sans-serif`;
+      x.textAlign = "center";
+      x.fillText(`On my own: ${on ? "on" : "off"}`, ax + aw / 2, ay + ah / 2);
+      x.textAlign = "left";
+    }
     map.needsUpdate = true;
   };
 
@@ -471,7 +528,7 @@ export function createCyberspace(deps: CyberspaceDeps): Cyberspace {
     if (e.key === "Enter") {
       e.preventDefault();
       input.blur();
-      void runSearch();
+      void ownSearch();
     } else if (e.key === "Escape") {
       e.preventDefault();
       input.blur();
@@ -498,7 +555,7 @@ export function createCyberspace(deps: CyberspaceDeps): Cyberspace {
       state.query = got.slice(0, 80);
       input.value = state.query;
       draw();
-      await runSearch();
+      await ownSearch();
       return;
     }
     input.value = state.query;
@@ -611,7 +668,7 @@ export function createCyberspace(deps: CyberspaceDeps): Cyberspace {
         }
         gates.add(g);
         const entry = entryOf(arm, g);
-        if (entry) deps.addGate(g, entry);
+        if (entry) deps.addGate(g, entry, asksAt(arm));
         state.standing[arm] = gates.size;
       },
       drop: (g) => {
@@ -621,7 +678,7 @@ export function createCyberspace(deps: CyberspaceDeps): Cyberspace {
       },
       travel: (g) => {
         const entry = entryOf(arm, g);
-        if (entry && !goneFrom(arm, g)) deps.travel(entry, "chosen");
+        if (entry && !goneFrom(arm, g)) deps.travel(entry, "chosen", asksAt(arm));
       },
       controls: deps.controls,
       section: ARMS[arm].section,
@@ -746,6 +803,8 @@ export function createCyberspace(deps: CyberspaceDeps): Cyberspace {
   // 2026-12-04: "can we have the search hall be empty until the user searches for something? … the feed and the saved
   // doors kinda already cover favorites and a social feed algo"). Empty, the hall is its end arch at its mouth.
   let found: Searched[] = [];
+  /** What their own search found, kept while someone else's stands in the arm. */
+  let ownFound: Searched[] = [];
   /** The search the hall stands for now, and what it was handed: the same search again only adds to its end. */
   let standing: { key: string; ids: Set<string>; add: (rows: Row[]) => void } | null = null;
   /** A page from further back being asked for this search: the hall's last page waits for it rather than ending. */
@@ -753,7 +812,9 @@ export function createCyberspace(deps: CyberspaceDeps): Cyberspace {
   /** The search older pages were last asked for: set at once, so the same search again doesn't ask (or wait) anew. */
   let furtherFor = "";
   const rowOf = (s: Searched): Row => ({ entry: s.entry, why: s.why, stranger: s.stranger });
-  const runSearch = async () => {
+  const runSearch = async (): Promise<void> => {
+    // Someone else's search in the arm: theirs stands until the visitor goes back to their own.
+    if (heard.viewing()) return showViewing();
     const searching = !!(state.query || state.topic);
     const { known, strangers, further } = deps.worlds();
     state.pool = known.length + strangers.length;
@@ -774,6 +835,8 @@ export function createCyberspace(deps: CyberspaceDeps): Cyberspace {
     // Through the operators' lists, keeping the search's order: what they block is never found here.
     found = await deps.allowed(matched);
     state.searched++;
+    ownFound = found;
+    sayMine(searching ? found.map((s) => s.entry.id) : null);
     state.found = found.length;
     state.foundOwn = found.filter((s) => !s.stranger).length;
     state.foundFurther = further ? found.filter((s) => further.has(s.entry.id)).length : 0;
@@ -806,6 +869,305 @@ export function createCyberspace(deps: CyberspaceDeps): Cyberspace {
       () => furtherComing ?? Promise.resolve(),
     );
     standing = { key, ids: new Set(found.map((s) => s.entry.id)), add: made.add };
+  };
+
+  // ---- Searches shared in Cyberspace's room (docs/plans/cyberspace-shared-searches.md; the orchestrator, 2026-12-09:
+  // "their search laid into your search arm"). Each visitor's search is said to the others in the room, over its mesh
+  // only; the last three heard are listed on the board over the search arm, and one pressed is laid into the visitor's
+  // own search arm: the same doors in the same order, each through their own Airlock with the whole card, as someone
+  // else chose it. "Back to yours" (the board's first row) returns. Over a companion standing in the search arm, which
+  // search they are in; pressed, the arm shows it. Following them keeps up with theirs.
+  const heard = createHeardHalls();
+  const nameOf = (by: string) => deps.shared?.people().find((p) => p.pubkey === by)?.name ?? "Someone";
+  /** Whether the doors an arm stands now were chosen by someone else. */
+  const asksAt = (arm: Arm) => arm === "search" && !!heard.viewing();
+  const alone = () => !deps.shared || deps.shared.alone();
+  const sayIn = () => {
+    const words = deps.shared?.words();
+    const me = deps.shared?.me();
+    const v = heard.viewing();
+    const now = alone() || !me ? null : v ? { by: v.by, at: v.at } : state.saidHall ? { by: me, at: state.saidHall.at } : null;
+    if (JSON.stringify(now) === JSON.stringify(state.saidIn)) return;
+    state.saidIn = now;
+    words?.say(IN_WORD, now);
+  };
+  /** Their own search, said to the room (null: nothing searched). The same words again keep when it was made. */
+  const sayMine = (ids: string[] | null) => {
+    const words = deps.shared?.words();
+    if (alone()) {
+      if (state.saidHall) words?.say(HALL_WORD, null);
+      state.saidHall = null;
+      sayIn();
+      return;
+    }
+    const was = state.saidHall;
+    const same = was && ids && was.words === state.query.trim().replace(/\s+/g, " ").slice(0, 80) && was.topic === state.topic.toLowerCase();
+    const next = ids ? hallToSay(state.query, state.topic, ids, same ? was!.at : Date.now()) : null;
+    if (JSON.stringify(next) !== JSON.stringify(was)) {
+      state.saidHall = next;
+      words?.say(HALL_WORD, next);
+    }
+    sayIn();
+  };
+  /** Back to their own search, as they press Search, a hashtag, Clear, or their own row. */
+  const ownSearch = async () => {
+    const was = heard.viewing();
+    heard.view(null);
+    if (was) standing = null;
+    // The arm is laid out here, below: not again as the board changes.
+    shownRef = "";
+    syncHeard();
+    await runSearch();
+  };
+  /** A companion's search, laid into the arm: their doors in their order, of those there are here and allowed. */
+  let viewRun = 0;
+  const showViewing = async () => {
+    const v = heard.viewing();
+    if (!v) return;
+    const run = ++viewRun;
+    const rows: Searched[] = [];
+    for (const id of v.doors) {
+      const got = deps.shared?.entryOf(id);
+      if (got) rows.push({ entry: got.entry, why: `In ${nameOf(v.by)}'s search`, stranger: got.stranger } as Searched);
+    }
+    const shown = await deps.allowed(rows);
+    if (run !== viewRun || heard.viewing() !== v) return;
+    standing = null;
+    found = shown;
+    state.found = shown.length;
+    const left = v.doors.length - shown.length;
+    status = `${hallTitle(v, nameOf(v.by))}: ${shown.length} door${shown.length === 1 ? "" : "s"}${left ? `, ${left} not here` : ""}.`;
+    draw();
+    state.shown = [];
+    state.searchWhy = [];
+    putHall("search", shown.map(rowOf), (doors) => {
+      state.shown = [...state.shown, ...doors.map((d) => d.label)];
+      state.searchWhy = [...state.searchWhy, ...doors.map((d) => d.why ?? "")];
+    });
+  };
+  /** After anything heard or chosen: the board, the state, what they say they're in, and the arm if its search changed. */
+  let shownRef = "";
+  const syncHeard = () => {
+    const v = heard.viewing();
+    const ref = v ? `${v.by}:${v.at}` : "";
+    state.heard = heard.heard().map((h) => hallTitle(h, nameOf(h.by)));
+    state.viewing = v ? hallTitle(v, nameOf(v.by)) : "";
+    state.tracking = heard.tracking() ?? "";
+    drawSearches();
+    sayIn();
+    if (ref !== shownRef) {
+      const fromOther = shownRef !== "";
+      shownRef = ref;
+      if (v) void showViewing();
+      else if (fromOther) {
+        standing = null;
+        void runSearch();
+      }
+    }
+  };
+  const hear = {
+    hall: (by: string, value: unknown) => {
+      heard.hall(by, value);
+      syncHeard();
+    },
+    in: (by: string, value: unknown) => {
+      heard.in(by, value);
+      syncHeard();
+    },
+  };
+  // The room's words come once the room is joined (and the kit has them): heard from then, and again on a new room.
+  let listening: { words: RoomWords; stop: () => void } | null = null;
+  const listen = () => {
+    const words = deps.shared?.words() ?? null;
+    if (words === (listening?.words ?? null)) return;
+    listening?.stop();
+    listening = null;
+    if (!words) return;
+    const a = words.heard(HALL_WORD, hear.hall);
+    const b = words.heard(IN_WORD, hear.in);
+    listening = { words, stop: () => (a(), b()) };
+    // A new room: what they search is said there afresh.
+    state.saidIn = null;
+    if (state.saidHall && !alone()) words.say(HALL_WORD, state.saidHall);
+    sayIn();
+  };
+
+  // The board over the search arm's mouth: "Searches here". Their own row first, then the last three heard. Shown once
+  // there is something heard to choose.
+  const QW = 1024;
+  const QH = 440;
+  const searchesCanvas = document.createElement("canvas");
+  searchesCanvas.width = QW;
+  searchesCanvas.height = QH;
+  const searchesMap = new THREE.CanvasTexture(searchesCanvas);
+  searchesMap.colorSpace = THREE.SRGBColorSpace;
+  const searchesBoard = new THREE.Group();
+  searchesBoard.position.set(0, 0, -HALL_FROM + 0.6);
+  searchesBoard.name = "cyberspace-searches";
+  searchesBoard.visible = false;
+  const QBW = 3.2;
+  const QBH = QBW * (QH / QW);
+  const QBY = 3.5;
+  const searchesFace = new THREE.Mesh(new THREE.PlaneGeometry(QBW, QBH), new THREE.MeshBasicMaterial({ map: searchesMap, transparent: true, fog: false }));
+  searchesFace.position.y = QBY;
+  searchesBoard.add(searchesFace);
+  group.add(searchesBoard);
+  const rowAt = (i: number): [number, number, number, number] => [30, 92 + i * 86, 964, 76];
+  /** What each row is, as drawn: their own (null) or a heard search. */
+  let rows: (HeardHall | null)[] = [null];
+  const drawSearches = () => {
+    rows = [null, ...heard.heard()];
+    searchesBoard.visible = rows.length > 1 || !!heard.viewing();
+    const x = searchesCanvas.getContext("2d")!;
+    x.clearRect(0, 0, QW, QH);
+    x.fillStyle = "rgba(3,12,22,0.9)";
+    x.fillRect(0, 0, QW, QH);
+    x.strokeStyle = CYAN;
+    x.lineWidth = 8;
+    x.strokeRect(4, 4, QW - 8, QH - 8);
+    x.textBaseline = "middle";
+    x.fillStyle = "#9fd8ea";
+    x.font = "400 38px system-ui, sans-serif";
+    x.fillText("Searches here: people in this room see yours", 34, 48);
+    const v = heard.viewing();
+    rows.forEach((h, i) => {
+      const [bx, by, bw, bh] = rowAt(i);
+      const on = h ? v?.by === h.by && v.at === h.at : !v;
+      x.beginPath();
+      x.roundRect(bx, by, bw, bh, 24);
+      if (on) {
+        x.fillStyle = "rgba(46,230,255,0.2)";
+        x.fill();
+      }
+      x.strokeStyle = CYAN;
+      x.lineWidth = on ? 6 : 3;
+      x.stroke();
+      x.fillStyle = on ? "#ffffff" : CYAN;
+      x.font = `${on ? 600 : 400} 38px system-ui, sans-serif`;
+      const mine = state.query || state.topic ? `Yours: ${hallTitle({ words: state.query, topic: state.topic }, "you").replace(/ · you$/, "")}` : "Yours";
+      const words = h ? hallTitle(h, nameOf(h.by)) : v ? "Back to yours" : mine;
+      x.fillText(words.length > 44 ? `${words.slice(0, 43)}…` : words, bx + 26, by + bh / 2);
+    });
+    searchesMap.needsUpdate = true;
+  };
+  const searchesHits = [0, 1, 2, 3].map((i) => {
+    const [bx, by, bw, bh] = rowAt(i);
+    const mesh = new THREE.Mesh(new THREE.PlaneGeometry((bw / QW) * QBW, (bh / QH) * QBH), new THREE.MeshBasicMaterial({ transparent: true, opacity: 0, depthWrite: false }));
+    mesh.position.set(((bx + bw / 2) / QW - 0.5) * QBW, QBY + (0.5 - (by + bh / 2) / QH) * QBH, 0.01);
+    mesh.name = `cyberspace-searches-${i}`;
+    searchesBoard.add(mesh);
+    return {
+      mesh,
+      get say() {
+        const h = rows[i];
+        return i >= rows.length ? "" : h ? `Walk ${nameOf(h.by)}'s search: ${hallTitle(h, nameOf(h.by))}` : "Back to your own search";
+      },
+      act: () => {
+        if (!searchesBoard.visible || i >= rows.length) return;
+        const h = rows[i];
+        if (!h) return void ownSearch();
+        heard.view({ by: h.by, at: h.at });
+        syncHeard();
+      },
+    };
+  });
+  // Hidden rows aren't pressed: only those drawn are there to be pointed at.
+  const showHits = () => searchesHits.forEach((h, i) => (h.mesh.visible = searchesBoard.visible && i < rows.length));
+
+  // Over a companion standing in the search arm: which search they are in ("Alex · “jazz”"). Pressed: the arm shows it,
+  // and keeps up with it while the visitor follows them.
+  const LABEL_W = 1.4;
+  const labels = [0, 1, 2, 3].map((i) => {
+    const c = document.createElement("canvas");
+    c.width = 512;
+    c.height = 96;
+    const tex = new THREE.CanvasTexture(c);
+    tex.colorSpace = THREE.SRGBColorSpace;
+    const mesh = new THREE.Mesh(new THREE.PlaneGeometry(LABEL_W, LABEL_W * (96 / 512)), new THREE.MeshBasicMaterial({ map: tex, transparent: true, depthWrite: false, fog: false }));
+    mesh.name = `cyberspace-in-${i}`;
+    mesh.visible = false;
+    mesh.renderOrder = 2;
+    group.add(mesh);
+    return { mesh, tex, canvas: c, who: "", text: "" };
+  });
+  const drawLabel = (l: (typeof labels)[number], text: string) => {
+    if (l.text === text) return;
+    l.text = text;
+    const x = l.canvas.getContext("2d")!;
+    x.clearRect(0, 0, 512, 96);
+    x.fillStyle = "rgba(3,12,22,0.85)";
+    x.beginPath();
+    x.roundRect(2, 2, 508, 92, 40);
+    x.fill();
+    x.strokeStyle = CYAN;
+    x.lineWidth = 4;
+    x.stroke();
+    x.fillStyle = INK;
+    x.font = "500 36px system-ui, sans-serif";
+    x.textAlign = "center";
+    x.textBaseline = "middle";
+    x.fillText(text.length > 26 ? `${text.slice(0, 25)}…` : text, 256, 50);
+    l.tex.needsUpdate = true;
+  };
+  const followed = (identity?: string) => !!identity && !!deps.shared?.follows()?.includes(identity);
+  const labelHits = labels.map((l) => ({
+    mesh: l.mesh,
+    get say() {
+      return l.who ? `Walk the search ${l.text} is in` : "";
+    },
+    act: () => {
+      if (!l.who || !l.mesh.visible) return;
+      const p = deps.shared?.people().find((q) => q.pubkey === l.who);
+      if (heard.join(l.who, followed(p?.identity))) syncHeard();
+    },
+  }));
+  // Following someone (their card's Follow) while here: the arm goes to their search, and keeps up while followed.
+  let wasFollowed = new Map<string, boolean>();
+  let sharedTick = 0;
+  const here = new THREE.Vector3();
+  const eyeAt = new THREE.Vector3();
+  const updateShared = (dt: number, eye: THREE.Vector3) => {
+    if (!deps.shared) return;
+    sharedTick += dt;
+    if (sharedTick < 0.2) return;
+    sharedTick = 0;
+    listen();
+    showHits();
+    const people = deps.shared.people();
+    const now = new Map<string, boolean>();
+    for (const p of people) {
+      const f = followed(p.identity);
+      now.set(p.pubkey, f);
+      const was = wasFollowed.get(p.pubkey);
+      if (was === false && f) {
+        if (heard.join(p.pubkey, true)) syncHeard();
+      } else if (was && !f && heard.tracking() === p.pubkey) {
+        heard.untrack(p.pubkey);
+        syncHeard();
+      }
+    }
+    wasFollowed = now;
+    // The labels: over those in the search arm whose search is known.
+    eyeAt.copy(eye);
+    let n = 0;
+    for (const p of people) {
+      if (n >= labels.length || !p.head) continue;
+      here.copy(p.head).sub(ORIGIN);
+      if (armAt(here.x, here.z) !== "search") continue;
+      const in_ = heard.searchOf(p.pubkey);
+      if (!in_) continue;
+      const l = labels[n++]!;
+      l.who = p.pubkey;
+      drawLabel(l, hallTitle(in_, p.name).replace(/^(.*) · (.*)$/, "$2 · $1"));
+      l.mesh.position.set(here.x, here.y + 0.62, here.z);
+      l.mesh.lookAt(group.worldToLocal(eyeAt.clone()).setY(here.y + 0.62));
+      l.mesh.visible = true;
+    }
+    for (; n < labels.length; n++) {
+      labels[n]!.mesh.visible = false;
+      labels[n]!.who = "";
+    }
+    state.labels = labels.filter((l) => l.mesh.visible).map((l) => l.text);
   };
 
   // ---- The Feed arm: every world there is to show, in the sort chosen on its board, each door saying why.
@@ -1035,14 +1397,14 @@ export function createCyberspace(deps: CyberspaceDeps): Cyberspace {
   const tags = () => commonTopics([...deps.worlds().known, ...(state.strangers ? deps.worlds().strangers : [])].map((e) => e.world), 8);
   const panelActs: Record<Part, { say: string; act(): void }> = {
     box: { say: "Type what to search for", act: () => void type() },
-    search: { say: "Search", act: () => void runSearch() },
+    search: { say: "Search", act: () => void ownSearch() },
     topic: {
       say: "Only worlds with a hashtag: press again for the next",
       act: () => {
         const list = tags();
         const at = list.indexOf(state.topic);
         state.topic = at + 1 < list.length ? list[at + 1]! : "";
-        void runSearch();
+        void ownSearch();
       },
     },
     clear: {
@@ -1051,12 +1413,24 @@ export function createCyberspace(deps: CyberspaceDeps): Cyberspace {
         state.query = "";
         state.topic = "";
         input.value = "";
-        void runSearch();
+        void ownSearch();
       },
     },
     strangers: {
       say: "Strangers' worlds: where their own site vouches",
       act: () => deps.say("Worlds from people you don't follow are here too, where their own site vouches for them.\nA site is asked only as you walk near its door. Worlds for adults, and what this site blocks, never are."),
+    },
+    alone: {
+      say: "Search on my own: nobody here sees what you search",
+      act: () => {
+        if (!deps.shared) return;
+        const on = !deps.shared.alone();
+        deps.shared.setAlone(on);
+        // Turned on: what was said is taken back. Off: the search as it stands is said.
+        sayMine(on || !(state.query || state.topic) ? null : ownFound.map((s) => s.entry.id));
+        draw();
+        deps.say(on ? "Searching on your own: nobody here sees what you search." : "People in this room see what you search, and can walk it.");
+      },
     },
   };
   // Both faces of the panel do the same.
@@ -1064,6 +1438,7 @@ export function createCyberspace(deps: CyberspaceDeps): Cyberspace {
   deps.addClickable({ mesh: backHit, say: "Back to your room", act: () => deps.leave() });
   for (const c of sortHits) deps.addClickable(c);
   deps.addClickable(refreshHit);
+  for (const c of [...searchesHits, ...labelHits]) deps.addClickable(c);
 
   // Arrived with something to search for: in the box, and searched, as if typed there and Search pressed.
   if (deps.searching) {
@@ -1072,6 +1447,7 @@ export function createCyberspace(deps: CyberspaceDeps): Cyberspace {
   }
   draw();
   drawFeed();
+  drawSearches();
   void runSearch();
   void standFeed();
   standSaved();
@@ -1163,6 +1539,7 @@ export function createCyberspace(deps: CyberspaceDeps): Cyberspace {
       // A door taken out of the Feed stays hidden however the hall poses it.
       if (feedGone.size && halls.feed) for (const g of halls.feed.hall.gates()) if (goneFrom("feed", g)) g.group.visible = false;
       walls.update(dt);
+      updateShared(dt, eye);
       for (const arm of ARM_LIST) {
         const h = halls[arm];
         if (!h) continue;
@@ -1172,7 +1549,7 @@ export function createCyberspace(deps: CyberspaceDeps): Cyberspace {
           gate.group.worldToLocal(local.copy(eye));
           if (Math.abs(local.x) < 0.55 && Math.abs(local.z) < 0.25 && local.y < 2.6) {
             const entry = entryOf(arm, gate);
-            if (entry) deps.travel(entry, "walked");
+            if (entry) deps.travel(entry, "walked", asksAt(arm));
           }
         }
       }
@@ -1218,6 +1595,8 @@ export function createCyberspace(deps: CyberspaceDeps): Cyberspace {
       return [at.x, at.z];
     },
     search: runSearch,
+    heardHall: (by, value) => hear.hall(by, value),
+    heardIn: (by, value) => hear.in(by, value),
     feedChanged,
     walls: () => walls.info(),
     showWalls: (on) => void (walls.group.visible = pool.visible = on),
@@ -1230,6 +1609,10 @@ export function createCyberspace(deps: CyberspaceDeps): Cyberspace {
       standSaved();
     },
     dispose: () => {
+      // Leaving Cyberspace: what they said of their search goes with them.
+      if (listening && state.saidHall) listening.words.say(HALL_WORD, null);
+      if (listening && state.saidIn) listening.words.say(IN_WORD, null);
+      listening?.stop();
       dropHalls();
       drawn.dispose();
       walls.dispose();

@@ -30,6 +30,36 @@
 7. **Every door still goes through the visitor's own Airlock** (`atTheDoor`, kit 0.148.0+): a door in someone else's
    hall is one someone else chose, so it gets the card (`ask: true`), as a link in chat does.
 
+## Built (step 2): their search laid into your search arm
+
+**This replaces "a new arch off the crossing" (shape 1 to 3).** The crossing has three arms and the way in, and a kit
+hall is several metres wide: a hall on a diagonal would cut through its neighbours for its first metres, and more halls
+mean more to walk and more to draw on a phone. The orchestrator, 2026-12-09: "go with 1, their search laid into your
+search arm". So:
+
+- **Said:** each search is said to the room under `cyberspace:hall` (its words or hashtag, the doors it found in order,
+  trimmed to fit 4 KB, and when it was made); which search they are in, under `cyberspace:in` (`{ by, at }`: their own,
+  or a companion's). Nothing is said while "On my own" is on or they arrived unseen, and leaving Cyberspace takes it back.
+- **The board over the search arm, "Searches here":** their own row first ("Yours", or "Back to yours" while another's
+  stands), then the last 3 heard, newest first, each "“jazz” · Alex". Shown once something is heard. A row pressed lays
+  that search into their own search arm: the same doors in the same order, of those there are here and their own rules
+  allow. A door not here (not in their pool) or refused is left out for now, and the panel counts it ("2 not here");
+  fetching it by id is next. Their own search comes back with their own row, Search, a hashtag or Clear.
+- **Over a companion in the search arm,** which search they are in ("Alex · “jazz”"). Pressed, the arm shows it.
+  (Pressing the person themself still opens their card, as everywhere: the card's Follow does the rest.)
+- **Following** (the room's Follow, on their card): the arm goes to the search they are in, and keeps up with them while
+  followed, their next search or the one they move to. Unfollowing leaves the arm where it is, with "Back to yours".
+  Pressing the label over someone already followed keeps up with them too.
+- **Every door of a companion's search** goes through the visitor's own Airlock with `ask=1`: the whole card.
+- **"On my own"** is on the panel beside the strangers' row: off by default, kept on this device
+  (`bitportal:search-alone`).
+- Same at a desk, on a phone and in a headset: the board, the labels and the panel are pressed as anything in Cyberspace
+  is.
+
+Until the kit has `presence.say`/`heard`, nothing is said or heard (`wordsOf` finds none), and a search is the visitor's
+own as before. `src/shared/room-words.ts` holds a stand-in with the kit's limits for tests;
+`trials/cyberspace-shared-searches.mjs` hands the page what the room would say.
+
 ## It must not
 
 - Say a search to anyone outside the room it was made in, put it on a relay, or keep it after the room ends.
@@ -53,7 +83,8 @@ same limits.
 ## Steps
 
 1. The kit's piece (the builder).
-2. Search halls shared, with the box's words and switch, and following into a companion's hall (BitPortal).
+2. Search halls shared, with the box's words and switch, and following into a companion's hall (BitPortal). Built,
+   laid into the visitor's own search arm (above); it works once the kit's piece is in.
 3. The Feed followed. 4. Saved doors by choice.
 
 Done looks like: two people in Cyberspace; one searches "jazz", the other sees "jazz · Alice" appear, walks in, sees the
