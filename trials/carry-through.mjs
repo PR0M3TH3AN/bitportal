@@ -34,6 +34,8 @@ const PORTAL = "https://portal.bitblocks.network";
 // The worlds, from the kit's own builds of them (npm run build in its checkout).
 const WORLDS = Object.fromEntries(["arcade", "grove", "gallery", "tour", "observatory", "workshop", "library"].map((n) => [`https://${n}.bitblocks.network`, join(NSWP, "sites", n, "dist")]));
 const SIGN_IN = "https://login.bitportal.network";
+// The kit's own worlds still name BitLogin's own address for their signer: both are stood in, the same page.
+const SIGN_INS = [SIGN_IN, "https://bitlogin.network"];
 const DIST = join(dirname(fileURLToPath(import.meta.url)), "..", "dist");
 if (!existsSync(join(DIST, "walk", "index.html"))) throw new Error("Build first: npm run build");
 // Each build served with the headers its own host sends (trials/served.mjs).
@@ -120,7 +122,7 @@ try {
   await ctx.route("**/*", (route) => {
     const url = new URL(route.request().url());
     if (url.protocol === "data:" || url.protocol === "blob:") return route.continue();
-    if (url.origin === SIGN_IN) {
+    if (SIGN_INS.includes(url.origin)) {
       if (url.pathname === "/signer/") return route.fulfill({ status: 200, contentType: "text/html; charset=utf-8", body: signerPage });
       return route.fulfill({ status: 200, contentType: "text/html; charset=utf-8", body: "<!doctype html><title>stand-in BitLogin page</title>" });
     }
@@ -288,7 +290,13 @@ try {
   await wait(1500);
   if (await hud.getByRole("button", { name: /^Travel here(, from .+)?$/ }).isVisible().catch(() => false)) await press(hud.getByRole("button", { name: /^Travel here(, from .+)?$/ }));
   const go2 = await until(() => page.frames().find((f) => f.url().includes("/go/")), 20000);
-  if (go2) await pressThere(go2.getByRole("button", { name: /^Continue to/ }).or(go2.getByRole("link", { name: /^Continue to/ })));
+  // The Airlock's card shows once (kit 0.148.0's `atTheDoor`, with its note), and a door that checks out goes straight
+  // through after that: "Continue" is pressed only if it is there, before the Grove is.
+  if (go2) {
+    const cont = go2.getByRole("button", { name: /^Continue to/ }).or(go2.getByRole("link", { name: /^Continue to/ }));
+    await until(async () => ((await cont.first().isVisible().catch(() => false)) || (await view()).origin === "https://grove.bitblocks.network" ? true : null), 30000);
+    if (await cont.first().isVisible().catch(() => false)) await pressThere(cont);
+  }
   await arrived("https://grove.bitblocks.network", "the Grove");
   // And home, by the bar's Home.
   await press(hud.getByRole("button", { name: /^Home/ }));
