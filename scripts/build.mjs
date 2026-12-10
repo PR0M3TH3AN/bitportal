@@ -196,7 +196,7 @@ const signInOrigin = new URL(named).origin;
  *   What stands in its frame is decided by the page itself, not by this rule: only a world BitPortal shows a door to,
  *   whose own rules let BitPortal frame it, proven by the browser's word for where it came from, and anything else
  *   cleared (src/shell/main.ts). Only `/shell/`: every other page frames what it framed before.
- * - `/walk/` and `/go/` may be framed by this site itself, which is `/shell/` framing them. By nobody else.
+ * - `/walk/`, `/go/` and `/computers/` may be framed by this site itself, which is `/shell/` framing them. By nobody else.
  */
 const shellWorlds = JSON.parse(readFileSync(join(root, "src/shared/shell-worlds.json"), "utf8"));
 if (!Array.isArray(shellWorlds) || shellWorlds.some((o) => typeof o !== "string" || new URL(o).origin !== o || !o.startsWith("https://"))) throw new Error("src/shared/shell-worlds.json must be a list of https origins, each written as an origin and nothing more.");
@@ -223,6 +223,9 @@ const rulesFor = ({ frames = [], framedBy = "'none'", models = false } = {}) =>
 // rules that draw none (the landing, start, starter, publish) are given the same, as one set of rules for all.
 const csp = rulesFor({ models: true });
 const cspFramed = rulesFor({ framedBy: "'self'" });
+// Your computers (`/computers/`): the landing's rules, but for who may frame it, which is this site itself: the page
+// that keeps the screen, beside a world (src/shell/computers-window.ts). By nobody else.
+const cspComputers = rulesFor({ framedBy: "'self'", models: true });
 // The Airlock (`/go/`) draws no model, and is left as it was.
 // The room alone frames a page of this site: the kit's locked box, where what an item does of its own runs, with
 // nothing to reach (`ITEM_BOX_CSP`). Nothing else of BitPortal's is ever framed by it.
@@ -284,7 +287,8 @@ writeFileSync(
       headers: [
         // One set of rules for each path, and no path under two: where two rules set the same header a browser
         // holds a page to both, and the page that frames worlds would be held to the rule that frames none.
-        { source: "/((?!(?:walk|go|shell|item-box)(?:/|$)).*)", headers: guards(csp) },
+        { source: "/((?!(?:walk|go|shell|item-box|computers)(?:/|$)).*)", headers: guards(csp) },
+        { source: "/computers(/.*)?", headers: guards(cspComputers) },
         { source: "/walk(/.*)?", headers: guards(cspRoom) },
         { source: "/go(/.*)?", headers: guards(cspFramed) },
         // The kit's locked box for what an item does of its own, under the kit's own rules and no others: it reaches

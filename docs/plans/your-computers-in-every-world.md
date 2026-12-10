@@ -13,9 +13,13 @@ The list, adding a computer and the terminal are the room's own (`src/walk/compu
   a panel, at a desk and in a headset. BitBrowser opens it in a tab of its own over the world, which no world can
   reach. A small 3D view of its own holds the panel, since the kit's terminal is a 3D panel. At a desk a press is a
   ray from the mouse; in a headset, from a hand, with the console's own Menu button to open the menu.
-- **The shell's menu over every world** (next): the same rows in a tab "Your computers". Its terminal is opened in a
-  frame of the shell's own beside the world's, as BitLogin's panel is, so it stays open through a door and the world
-  can't reach it.
+- **The shell's menu over every world** (built, `src/shell/computers-window.ts`): a tab "Your computers" with a row
+  for each of the signed-in visitor's computers. A press opens `/computers/` (with `#open=<key>`, so the terminal on
+  that computer opens at once) in a window of the shell's own, a frame beside the world's on the right, under the
+  menu. So no world can reach it, and it stays as it is when a door changes the world. Its bar has "Put away" (hidden,
+  its terminals kept open; "Show your computers" brings it back) and "Close". In a headset the rows give way to a line
+  saying where the computers are there. `/computers/` may now be framed by this site itself, and by nobody else
+  (`scripts/build.mjs`, `cspComputers`); nothing else about its rules changed.
 - **The room** keeps them under Panels (it has many tabs).
 
 ## Decided (the orchestrator, on the owner's standing rule of least friction, 2026-12-09)
@@ -44,4 +48,4 @@ The list, adding a computer and the terminal are the room's own (`src/walk/compu
 1. `/computers/` (built): `trials/computers-page.mjs` opens a terminal from its menu at a desk and in the made-up headset.
 2. Computers sync, sealed (built): `test/sync.test.ts`, "their computers, kept with their profile".
 3. The pairing card in VR (built): `trials/computers-page.mjs` opens a computer's link in the made-up headset and adds it there.
-4. The shell's tab, and its terminal frame through doors.
+4. The shell's tab, and its terminal frame through doors (built): `trials/shell-computers.mjs` opens a terminal from the shell's menu over the room, goes through a door, and finds it still open.
