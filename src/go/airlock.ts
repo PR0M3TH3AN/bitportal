@@ -262,7 +262,7 @@ async function render(): Promise<void> {
       navigate,
       // Straight through only where the kit's rule says so: with "Ask at each door" on, or the first such door (its
       // note), the chamber below shows the card.
-      clean: (a): a is DoorAssessment => doorIsClean(a, { allowAdult: INSTANCE.allowAdult }) && atTheDoor(doorsOf(loadSettings()), true) === "through",
+      clean: (a): a is DoorAssessment => doorIsClean(a, { allowAdult: INSTANCE.allowAdult }) && atTheDoor(doorsOf(loadSettings()), true, { ask: req.ask === true }) === "through",
       take: () => takeGranted(),
       carry: (a) => carryOf(req, a, { stay: true, mic: micMayTravel(), micRecorded: roomRecordHeld(), pressed: pressedWith }),
       went: (a) => {
@@ -724,8 +724,11 @@ async function render(): Promise<void> {
 
   // How much of this screen the crossing needs (crossing.ts). A place they know, with nothing changed and nothing to
   // answer, needs none of it: they are shown where they are going, and they go.
-  const crossing = crossingOf(a, { asking: asking.length, fit: fit.tone, doors: doorsOf(loadSettings()), held, unmet });
+  // A door someone else chose (a link's `ask=1`, a link pressed in a room's chat): the whole card, whatever their setting.
+  const crossing = crossingOf(a, { asking: asking.length, fit: fit.tone, doors: doorsOf(loadSettings()), ask: req.ask === true, held, unmet });
   document.body.dataset.crossing = crossing;
+  // Said on the page as the crossing is: this door was chosen by someone else (a link's `ask=1`).
+  if (req.ask === true) document.body.dataset.chosenFor = "1";
   // The first door that checks out: the card, once, with the kit's note on what straight through means and where to
   // turn it off. Shown, it is not shown again.
   if (crossing === "note") {

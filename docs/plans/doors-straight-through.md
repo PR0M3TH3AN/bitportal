@@ -50,3 +50,12 @@ The room's and `/go/`'s own doors on the kit's rule (`atTheDoor`, `src/shared/cr
 
 `trials/vr-doors-setting.mjs` presses the row in a headset, and finds the card with it on, the note once with it off,
 and straight through after.
+
+## 3. A link someone else chose (built, on kit 0.148.0)
+
+A link someone wrote in the room's chat can be pressed (the kit's `controls.chat.onFollow`), at a desk and in a
+headset. Someone else chose that door, so it goes through the visitor's own Airlock with `ask=1`, and the Airlock shows
+the whole card whatever "Ask at each door" says (`atTheDoor(…, { ask })`): `/go/` flat, the chamber's card in a
+headset, and `/go/`'s headset path in BitBrowser. Only an https address is followed. Anyone can add `ask=1` to a link;
+it only ever makes the Airlock ask. A door given by its address alone, as a link is, has no announcement to prove its
+publisher against, so today it shows the card anyway. `trials/chat-link.mjs` presses a link in the room's chat.
