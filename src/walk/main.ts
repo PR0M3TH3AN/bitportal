@@ -73,7 +73,7 @@ import { loadSettings, saveSettings } from "../shared/settings.js";
 import type { Candidate } from "../shared/shelves.js";
 import { askVouch, cachedVerification, vouchedNow } from "../shared/verify.js";
 import { rankFeed, type FeedSort } from "../shared/feed.js";
-import { accessFor, accessQueries, denyRead, denyUnread, itemsRefused, keepAccess, listRelays, loadKeptAccess, strangersThrough, throughAccess, type AccessSnapshot } from "../shared/access.js";
+import { accessFor, askAccess, denyRead, denyUnread, itemsRefused, keepAccess, listRelays, loadKeptAccess, strangersThrough, throughAccess, type AccessSnapshot } from "../shared/access.js";
 /** Said entering Cyberspace while the operators' block lists are unread, and once if no relay ever gives the operators' block lists this visit. */
 /** How long after walking into Cyberspace a line of its own waits, so it goes up under Cyberspace's name. */
 /** Once the operators' lists are read, how often the room reads them again during a visit, in seconds. */
@@ -87,6 +87,7 @@ import type { Cyberspace } from "./cyberspace.js";
 import { VERSION } from "../shared/version.js";
 import type { FeedRequest, FeedResponse } from "../lobby/feed-worker.js";
 import { handOver } from "../shared/moved.js";
+import { askViewer, mutedWorld, type Viewer } from "../shared/viewer.js";
 import { wordsOf, type RoomWords } from "../shared/room-words.js";
 import { searchesAlone, setSearchesAlone } from "../shared/shared-halls.js";
 
@@ -931,8 +932,7 @@ async function start(): Promise<void> {
    * sees "Not allowed here" on it, in their bag.
    */
   /** The operators' lists from relays, by name: the visitor's own relays and the kit's defaults, four seconds at most. */
-  const askLists = async (): Promise<unknown[]> =>
-    (await Promise.all(accessQueries().map((f) => queryRelays(listRelays(settings.relays), f as Parameters<typeof queryRelays>[1], 4000).then((r) => r.events).catch(() => [])))).flat();
+  const askLists = async (): Promise<unknown[]> => (await askAccess(queryRelays as never, listRelays(settings.relays), 4000)).events;
   state.listsUnread = denyUnread(roomAccess()).map((l) => l.d.split(":")[2]);
   /**
    * The operators' lists, for the whole visit: until every deny list is read, asked again after 5, 10, 20 and 40 seconds
@@ -2712,21 +2712,33 @@ async function start(): Promise<void> {
   // The Feed (src/shared/feed.ts): the worlds there are to show, in one of its three sorts. Lists that name these
   // worlds are asked for by world, never by person, and only the ones by people they follow are counted.
   let friendLists: NostrEvent[] = [];
+  /**
+   * The visitor as BitFeed takes them (BitViewer v1, src/shared/viewer.ts): asked of their relays once per key signed
+   * in, and handed to the Feed with their mutes. Never to a world.
+   */
+  let viewerFor: { key: string | null; viewer: Promise<Viewer> } | null = null;
+  const viewerNow = (): Promise<Viewer> => {
+    if (viewerFor?.key !== signedInKey) viewerFor = { key: signedInKey, viewer: askViewer(queryRelays as never, { pubkey: signedInKey, relays: settings.relays, follows: signedInKey ? keptFollows(signedInKey) : null }) };
+    return viewerFor.viewer;
+  };
   const cyberFeed = async (sort: FeedSort, withStrangers: boolean): Promise<{ entry: Entry; why: string; stranger: boolean }[]> => {
     const { known, strangers } = cyberWorlds();
+    const viewer = await viewerNow();
     const tastes = loadTastes();
     const byId = new Map(known.map((e) => [e.id, e]));
     const ranked = await rankFeed(
-      known.map((e) => ({ id: e.id, createdAt: e.world.createdAt, topics: e.world.topics, url: e.world.url, pubkey: e.event.pubkey })),
+      known.map((e) => ({ id: e.id, createdAt: e.world.createdAt, topics: e.world.topics, url: e.world.url, pubkey: e.event.pubkey, title: e.world.title, summary: e.world.summary ?? "" })),
       sort,
       { like: tastes.like, dislike: tastes.dislike, savedTopics: savedEntries(saved, catalog).flatMap((e) => e.world.topics), follows: keptFollows(signedInKey), lists: friendLists, ratings: ratingEvents, counted: [...(signedInKey ? [signedInKey] : []), ...countedFor(curators(), keptFollows(signedInKey))] },
       Math.floor(Date.now() / 1000),
       roomAccess(),
+      viewer,
     );
     const own = ranked.flatMap((r) => (byId.has(r.id) ? [{ entry: byId.get(r.id)!, why: r.why, stranger: false }] : []));
     if (!withStrangers) return own;
     // After the visitor's own: strangers' worlds, newest first, through their own engine (no block, nothing for adults).
-    const theirs = await strangersThrough(strangers.map((e) => ({ id: e.id, adult: audienceOf(e.world) === "adult", e })), roomAccess());
+    // Never someone they muted, nor a hashtag they muted (their mute list, as for their own).
+    const theirs = await strangersThrough(strangers.filter((e) => !mutedWorld(viewer.mutes, { pubkey: e.event.pubkey, topics: e.world.topics })).map((e) => ({ id: e.id, adult: audienceOf(e.world) === "adult", e })), roomAccess());
     return [...own, ...theirs.map((x) => ({ entry: x.e, why: "From someone you don't follow", stranger: true }))];
   };
   /** Worlds a trial refused (a late block) or ranked out of the Feed (`hooks.cyberBlockLate`, `cyberRankOut`). Empty for a visitor. */

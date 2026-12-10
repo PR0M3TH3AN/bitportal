@@ -5,7 +5,7 @@
  * Airlock) don't load one. src/shared/access.ts says the rules, re-exports all of this, and runs the lists through
  * BitFeed's engines.
  */
-import { listFilters, resolveAccess, type ListStatus as AccessListStatus, type AccessSnapshot } from "bitfeed/access";
+import { isRead, knownEmptyNotices, listFilters, resolveAccess, type ListStatus as AccessListStatus, type AccessSnapshot } from "bitfeed/access";
 import { DEFAULT_RELAYS, getTagValue, verifyEvent, type NostrEvent } from "@nswp/core";
 import bundleJson from "../starter/starter-set.json";
 import type { StarterBundle } from "./catalog.js";
@@ -26,9 +26,83 @@ export const accessRoot = (): string[] => [...new Set([...INSTANCE.operators, bu
 /** What to ask relays for, to know what the lists say now: each root key's allow and block lists, by name. */
 export const accessQueries = (): Record<string, unknown>[] => listFilters({ operators: accessRoot(), namespace: ACCESS_NAMESPACE, allowList: INSTANCE.allowList, curationSets: [STARTER_SET], itemNamespace: ITEM_NAMESPACE });
 
-/** Resolve what the lists say, from the shipped set and whatever signed events are at hand (relays', kept ones). */
-export function accessFor(events: readonly unknown[], now: number = Math.floor(Date.now() / 1000)): AccessSnapshot {
-  return resolveAccess({
+/**
+ * How many relays answered the lists request last time it was asked here (each sent end-of-results for every one of
+ * `accessQueries()`): BitFeed's `relaysAnswered` (0.7.0). With two or more, a list no relay had is the operator's
+ * unpublished one, `known_empty`, and read. Unset until asked on this page.
+ */
+let lastAnswered: number | undefined;
+
+/** The relays that sent end-of-results for every one of a request's filters. */
+export function relaysAnsweredOf(results: readonly { relays: Record<string, string> }[]): number {
+  if (!results.length) return 0;
+  const all = new Set(results.flatMap((r) => Object.keys(r.relays)));
+  let n = 0;
+  for (const relay of all) if (results.every((r) => r.relays[relay] === "eose")) n++;
+  return n;
+}
+
+type Query = (relays: string[], filter: never, ms: number) => Promise<{ events: unknown[]; relays: Record<string, string> }>;
+/**
+ * Ask relays for the operators' lists, `ms` at most: the events, and how many relays answered the whole request,
+ * which is remembered for `accessFor` here.
+ */
+export async function askAccess(query: Query, relays: string[], ms: number): Promise<{ events: unknown[]; relaysAnswered: number }> {
+  const got = await Promise.all(accessQueries().map((f) => query(relays, f as never, ms).catch(() => ({ events: [] as unknown[], relays: {} as Record<string, string> }))));
+  const relaysAnswered = relaysAnsweredOf(got);
+  lastAnswered = Math.max(lastAnswered ?? 0, relaysAnswered);
+  return { events: got.flatMap((r) => r.events), relaysAnswered };
+}
+
+/**
+ * The lists found known empty, kept on this device (BitFeed's `knownEmpty`, 0.7.0), so a list its operator never
+ * published counts as read from the start of the next visit, before any relay answers. Each `"<signer-hex>:<d>"`,
+ * only for this copy's root keys, and replaced whole by what each reading says.
+ */
+export const KNOWN_EMPTY_KEY = "bitportal:access-known-empty";
+const KNOWN_EMPTY_MOST = 32;
+export function loadKnownEmpty(storage: Pick<Storage, "getItem"> | null = safeStorage(), root: readonly string[] = accessRoot()): string[] {
+  try {
+    const raw = JSON.parse(storage?.getItem(KNOWN_EMPTY_KEY) ?? "[]") as unknown;
+    return Array.isArray(raw) ? raw.filter((x): x is string => typeof x === "string" && /^[0-9a-f]{64}:\S{1,200}$/.test(x) && root.includes(x.slice(0, 64))).slice(0, KNOWN_EMPTY_MOST) : [];
+  } catch {
+    return [];
+  }
+}
+function keepKnownEmpty(now: readonly string[] | undefined, storage: Pick<Storage, "getItem" | "setItem" | "removeItem"> | null = safeStorage()): void {
+  if (!now) return;
+  const next = [...now].filter((x) => accessRoot().includes(x.slice(0, 64))).slice(0, KNOWN_EMPTY_MOST);
+  try {
+    if (JSON.stringify(next) === JSON.stringify(loadKnownEmpty(storage))) return;
+    if (next.length) storage?.setItem(KNOWN_EMPTY_KEY, JSON.stringify(next));
+    else storage?.removeItem(KNOWN_EMPTY_KEY);
+  } catch {
+    /* kept for this page only */
+  }
+}
+/** BitFeed's console lines for lists known empty, each said once a page (the same words as BitGate's). */
+const said = new Set<string>();
+function sayNotices(snapshot: AccessSnapshot): void {
+  for (const line of knownEmptyNotices(snapshot)) {
+    if (said.has(line)) continue;
+    said.add(line);
+    console.info(line);
+  }
+}
+
+/** For tests: forget what this page asked and said. */
+export function resetAccessReading(): void {
+  lastAnswered = undefined;
+  said.clear();
+}
+
+/**
+ * Resolve what the lists say, from the shipped set and whatever signed events are at hand (relays', kept ones), with
+ * how many relays answered (the last ask here, unless given) and the lists kept as known empty. What it finds known
+ * empty now is kept for next time, and BitFeed's line for each is said once.
+ */
+export function accessFor(events: readonly unknown[], now: number = Math.floor(Date.now() / 1000), answered: number | undefined = lastAnswered): AccessSnapshot {
+  const snapshot = resolveAccess({
     events: [bundle.set, ...events],
     operators: accessRoot(),
     namespace: ACCESS_NAMESPACE,
@@ -37,7 +111,12 @@ export function accessFor(events: readonly unknown[], now: number = Math.floor(D
     itemNamespace: ITEM_NAMESPACE,
     verify: (e) => verifyEvent(e as NostrEvent),
     now,
+    ...(answered !== undefined ? { relaysAnswered: answered } : {}),
+    knownEmpty: loadKnownEmpty(),
   });
+  keepKnownEmpty(snapshot.knownEmpty);
+  sayNotices(snapshot);
+  return snapshot;
 }
 
 // ---------------------------------------------------------------- read, or not yet
@@ -59,9 +138,8 @@ export function denyUnread(snapshot: AccessSnapshot, operators: readonly string[
     for (const scope of DENY_SCOPES) {
       const d = `${ACCESS_NAMESPACE}:governance:${scope}:v1`;
       const row = snapshot.lists.find((l) => l.signer === signer && l.d === d);
-      // Read: `ok` or `empty`, and no copy of it dated in the future (BitFeed's `isRead`, word for word).
-      if (!row || (row.status !== "ok" && row.status !== "empty")) out.push({ signer, d, status: row?.status ?? "not_found" });
-      else if (row.futureDated.length) out.push({ signer, d, status: "future_dated" });
+      // Read: BitFeed's own `isRead` (0.7.0): `ok`, `empty` or `known_empty`, with no copy dated in the future.
+      if (!isRead(row)) out.push({ signer, d, status: !row ? "not_found" : row.futureDated.length && (row.status === "ok" || row.status === "empty" || row.status === "known_empty") ? "future_dated" : row.status });
     }
   }
   return out;

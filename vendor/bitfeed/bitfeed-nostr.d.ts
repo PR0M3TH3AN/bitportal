@@ -1,4 +1,4 @@
-/* BitFeed 0.5.0: type declarations for bitfeed-nostr.js (@bitfeed/nostr). MIT license. */
+/* BitFeed 0.8.0: type declarations for bitfeed-nostr.js (@bitfeed/nostr). MIT license. */
 import * as __external0 from "./bitfeed.js";
 
 interface AbortSignal {
@@ -68,6 +68,36 @@ declare namespace __types {
       pubkey: string;
       /** Relays to prefer for this viewer's own state. */
       relays?: string[];
+  }
+  /**
+   * BitViewer v1 (BitBlocks convention D10): one viewer object an application
+   * builds once and hands to BitFeed and BitGate alike, as `context.viewer`.
+   *
+   * Every field is optional. A missing field means "unknown", so BitFeed reads
+   * that list from the viewer's relays as before. `[]` means "known empty", so
+   * nothing is read for it. A list the object carries is used as given.
+   *
+   * `mutes` is NIP-51's mute list (kind 10000) one to one: `p`, `t`, `e` and
+   * `word` tags. Hashtags and muted words are matched case-insensitively.
+   */
+  export interface BitViewer {
+      /** 64 hex. Missing for a signed-out viewer. */
+      pubkey?: string;
+      /** Relays to prefer for this viewer's own lists. */
+      relays?: string[];
+      /** Hex pubkeys the viewer follows (kind 3). */
+      follows?: string[];
+      /** Hashtags the viewer is interested in (kind 10015 `t` tags). */
+      interests?: string[];
+      /** The viewer's mute list; each part missing is unknown, `[]` known empty. */
+      mutes?: {
+          pubkeys?: string[];
+          hashtags?: string[];
+          events?: string[];
+          words?: string[];
+      };
+      /** The application's own. BitFeed carries it and never reads, logs or sends it. */
+      session?: unknown;
   }
 }
 
@@ -235,6 +265,22 @@ declare namespace __viewer {
   /** Relay hints the viewer carries, if any. */
   export function viewerRelays(context: BitFeedContext): string[];
   export function isValidPubkey(value: string): boolean;
+  /** The lists a BitViewer carries (D10); a field left out is unknown. */
+  export interface GivenViewerLists {
+      follows?: string[];
+      interests?: string[];
+      mutes: {
+          pubkeys?: string[];
+          hashtags?: string[];
+          events?: string[];
+          words?: string[];
+      };
+  }
+  /**
+   * The lists the viewer object carries, read field by field. Only `follows`,
+   * `interests` and `mutes` are looked at: `session` is never read.
+   */
+  export function givenViewerLists(context: BitFeedContext): GivenViewerLists;
 }
 
 declare namespace __lists_parse {
@@ -354,6 +400,13 @@ declare namespace __lists_loader {
    * loudly can check `state.follows.length` itself.
    */
   export function loadViewerState(options: LoadViewerStateOptions): Promise<ViewerState>;
+  /**
+   * The same, without asking for the kinds in `skip`: lists the application
+   * already handed over (a BitViewer's, D10). Their fields come back empty, for
+   * the caller to fill. Cached under its own key, so a full read never finds a
+   * partial one. Internal: not exported from the package.
+   */
+  export function loadViewerStateWithout(options: LoadViewerStateOptions, skip: readonly number[]): Promise<ViewerState>;
   export function parseViewerState(pubkey: string, events: readonly NostrEvent[]): ViewerState;
   /**
    * Every hashtag the viewer has expressed interest in, from the interests list
@@ -898,11 +951,29 @@ declare namespace __clients_index {
           rawEvent?: () => NostrEvent;
       } & Partial<NostrEvent>>>;
   }
+  /** The parameters this adapter passes to nostr-tools' `subscribeMany`. */
+  export interface SubscribeManyParamsLike {
+      /** Asked for each id a relay sends, before its signature is checked. */
+      alreadyHaveEvent?: (id: string) => boolean;
+      /** Called only for a copy that matched the filter and passed the signature check. */
+      onevent?: (event: NostrEvent) => void;
+      oneose?: () => void;
+      onclose?: (reasons: unknown) => void;
+      maxWait?: number;
+  }
   /** The slice of nostr-tools' `SimplePool` this adapter uses. */
   export interface SimplePoolLike {
       querySync(relays: string[], filter: NostrFilter, options?: {
           maxWait?: number;
       }): Promise<NostrEvent[]>;
+      /**
+       * Used when present, one relay at a time, so each relay's copies are read
+       * and checked. Without it the adapter asks each relay with its own
+       * `querySync`, which checks every relay's copy of every id.
+       */
+      subscribeMany?(relays: string[], filter: NostrFilter, params: SubscribeManyParamsLike): {
+          close(reason?: string): unknown;
+      };
   }
   export interface ClientOptions {
       /** Relays used when a query names none. */
@@ -921,14 +992,20 @@ declare namespace __clients_index {
    *
    * NDK returns its own event class; `rawEvent()` gets back to a plain NIP-01
    * object, which is what the rest of this package expects to hand to providers.
+   * A copy whose id is not the hash of its own content is refused.
    */
   export function createNdkClient(ndk: NdkLike, options?: ClientOptions): NostrClient;
   /**
    * Wraps a nostr-tools `SimplePool`.
    *
-   * `querySync` takes one filter at a time, so several filters fan out into
-   * concurrent queries and merge. A failing relay set resolves to nothing rather
-   * than rejecting the batch: a feed missing one lane beats a feed that threw.
+   * Each relay's copies are read and checked; the first answer no longer
+   * decides. This adapter reads each relay on its own and skips an id only once
+   * a copy of it has passed the pool's checks, which keeps signature checks to
+   * about one per id.
+   *
+   * Several filters fan out into concurrent reads and merge. A failing relay
+   * resolves to nothing rather than rejecting the batch: a feed missing one lane
+   * beats a feed that threw.
    */
   export function createNostrToolsClient(pool: SimplePoolLike, options?: ClientOptions): NostrClient;
   /**
@@ -1105,6 +1182,7 @@ declare namespace __index {
    * lists, sets, hashtags, zaps, reactions, and the social graph into the generic
    * providers Core already knows how to run.
    */
+  export import BitViewer = __types.BitViewer;
   export import NostrClient = __types.NostrClient;
   export import NostrEvent = __types.NostrEvent;
   export import NostrFilter = __types.NostrFilter;
@@ -1249,6 +1327,7 @@ declare namespace __index {
   export import ViewerState = __lists_index.ViewerState;
 }
 
+export import BitViewer = __index.BitViewer;
 export import ClientOptions = __index.ClientOptions;
 export import CurationSet = __index.CurationSet;
 export import ENDORSEMENTS_CONTEXT_KEY = __index.ENDORSEMENTS_CONTEXT_KEY;
