@@ -75,7 +75,7 @@ import {
   setKeptElsewhere,
   sizeSwitch,
   stepsHeard
-} from "./shared-P35TCQG6.js";
+} from "./shared-JS6TFZZL.js";
 import {
   FAINT_KEY,
   ICONS,
@@ -83,7 +83,7 @@ import {
   SHEET_LOOK,
   paintMark,
   skinOf
-} from "./shared-6X7DLYKK.js";
+} from "./shared-CLEJCUQW.js";
 import {
   RUN,
   addDeskControls,
@@ -99,7 +99,7 @@ import {
   showsModels,
   unseenSwitch,
   watchFov
-} from "./shared-5Y5PCRLW.js";
+} from "./shared-THYCFACS.js";
 import {
   FEED_LIMITS,
   addViewCover,
@@ -117,7 +117,7 @@ import {
   showsPictures,
   viewCovers,
   wrapWords
-} from "./shared-AOHI6EZQ.js";
+} from "./shared-IFFQXEQK.js";
 import {
   ITEM_BUDGET,
   addBagControls,
@@ -1964,6 +1964,13 @@ var toldBefore = () => {
   }
   return false;
 };
+function windowsShownInVr() {
+  try {
+    return globalThis.nswp?.can?.("windows") === true;
+  } catch {
+    return false;
+  }
+}
 var leaving = /* @__PURE__ */ new WeakMap();
 function outOfVr(controls, open, why) {
   if (!VR_ASIDE.includes(why)) throw new Error(`outOfVr: ${why} is not one of VR_ASIDE`);
@@ -1971,6 +1978,13 @@ function outOfVr(controls, open, why) {
   if (!host || !host.presenting()) return open();
   const already = leaving.get(controls);
   if (already) return already;
+  if (why !== "file" && windowsShownInVr()) {
+    const opened = open();
+    if (opened.shown) return opened;
+    setTimeout(() => controls.say(VR_ASIDE_SAYS[why]), 0);
+    void host.end().then(() => host.openFromHere(open));
+    return opened;
+  }
   const hold = toldBefore() ? VR_ASIDE_HOLD.laterMs : VR_ASIDE_HOLD.firstMs;
   let gone = () => {
   };
@@ -5285,17 +5299,37 @@ function createConsole(controls, opts) {
   const group = new THREE5.Group();
   group.name = "nswp-console";
   group.visible = false;
-  const sm = createSheetMenu(controls, { menuOrder: MENU_ORDER2, motion: () => controls.theme.motion, shown: () => group.visible, ...opts.ask ? { ask: opts.ask } : {}, open: () => setOpen(true, "floating") });
+  const ofMenu = (v) => {
+    if (controls.menuOf !== "world" || !v.world) return { ...v, sections: v.sections.filter((x) => !x.world) };
+    return { ...v, sections: v.sections.filter((x) => x.world), theme: { ...v.theme, accent: v.world.accent } };
+  };
+  const sheetControls = new Proxy(controls, { get: (t, k) => k === "view" ? () => ofMenu(t.view()) : Reflect.get(t, k, t) });
+  const sm = createSheetMenu(sheetControls, { menuOrder: MENU_ORDER2, motion: () => controls.theme.motion, shown: () => group.visible, ...opts.ask ? { ask: opts.ask } : {}, open: () => setOpen(true, "floating") });
   sm.root.visible = false;
   group.add(sm.root);
-  const openerCanvas = document.createElement("canvas");
-  openerCanvas.width = 256;
-  openerCanvas.height = 300;
-  const openerTexture = new THREE5.CanvasTexture(openerCanvas);
-  openerTexture.colorSpace = THREE5.SRGBColorSpace;
-  const opener = new THREE5.Mesh(new THREE5.PlaneGeometry(0.15, 0.15 * 300 / 256), new THREE5.MeshBasicMaterial({ map: openerTexture, transparent: true, depthTest: false }));
-  opener.renderOrder = MENU_ORDER2;
-  group.add(opener);
+  const tileCanvas = () => {
+    const c = document.createElement("canvas");
+    c.width = 256;
+    c.height = 280;
+    return c;
+  };
+  const archCanvas = tileCanvas();
+  const worldCanvas = tileCanvas();
+  const tileMesh = (canvas, name) => {
+    const texture = new THREE5.CanvasTexture(canvas);
+    texture.colorSpace = THREE5.SRGBColorSpace;
+    const m = new THREE5.Mesh(new THREE5.PlaneGeometry(1, canvas.height / canvas.width), new THREE5.MeshBasicMaterial({ map: texture, transparent: true, depthTest: false }));
+    m.name = name;
+    m.renderOrder = MENU_ORDER2;
+    m.visible = false;
+    return { mesh: m, texture };
+  };
+  const arch = tileMesh(archCanvas, "nswp-arch");
+  const worldTile = tileMesh(worldCanvas, "nswp-world-tile");
+  const onArm = new THREE5.Group();
+  onArm.name = "nswp-on-arm";
+  onArm.add(arch.mesh, worldTile.mesh);
+  group.add(onArm);
   const said = createSaidLine(controls);
   group.add(said.object);
   const menuBox = new THREE5.Box3();
@@ -5304,9 +5338,9 @@ function createConsole(controls, opts) {
     if (!open || !said.showing) return null;
     menuBox.setFromObject(sm.root);
     if (menuBox.isEmpty()) return null;
-    beside.up = mount === "wrist";
-    beside.at.set(group.position.x, beside.up ? menuBox.max.y + 0.02 : menuBox.min.y - 0.02, group.position.z).lerp(head2, 0.03);
-    beside.at.y = beside.up ? menuBox.max.y + 0.02 : menuBox.min.y - 0.02;
+    beside.up = false;
+    beside.at.set((menuBox.min.x + menuBox.max.x) / 2, menuBox.min.y - 0.02, (menuBox.min.z + menuBox.max.z) / 2).lerp(head2, 0.03);
+    beside.at.y = menuBox.min.y - 0.02;
     return beside;
   };
   let open = false;
@@ -5315,24 +5349,74 @@ function createConsole(controls, opts) {
   let sinceRead = 0;
   let placed = false;
   let settling = false;
-  let wristFor = 0;
-  let wristAway = 0;
-  let openerAimed = false;
-  const paintOpener = (hot) => {
+  let arm = "";
+  let palmUpFor = 0;
+  let palmDownFor = 0;
+  let upHand = "";
+  let aimedTile = null;
+  const paintArch = (hot) => {
     const t = controls.theme;
-    const c = openerCanvas.getContext("2d");
-    const w = openerCanvas.width;
-    const h = openerCanvas.height;
-    c.clearRect(0, 0, w, h);
-    const scale = Math.min((w - 8) / MARK.tile.w, (h - 8) / MARK.tile.h);
-    paintMark(c, { x: (w - MARK.tile.w * scale) / 2, y: (h - MARK.tile.h * scale) / 2, scale, accent: t.accent, ink: t.ink, glass: t.glass, lit: hot, glassAlpha: 0.86 });
-    openerTexture.needsUpdate = true;
+    const c = archCanvas.getContext("2d");
+    c.clearRect(0, 0, archCanvas.width, archCanvas.height);
+    const scale = Math.min((archCanvas.width - 8) / MARK.tile.w, (archCanvas.height - 8) / MARK.tile.h);
+    paintMark(c, { x: (archCanvas.width - MARK.tile.w * scale) / 2, y: (archCanvas.height - MARK.tile.h * scale) / 2, scale, accent: t.accent, ink: t.ink, glass: t.glass, lit: hot, glassAlpha: 0.86 });
+    arch.texture.needsUpdate = true;
+  };
+  let worldPainted = "";
+  const paintWorld = (hot) => {
+    const v = controls.view();
+    const w = v.world;
+    const picture = w?.picture?.() ?? null;
+    const sig = JSON.stringify([w?.name, w?.icon, w?.accent, hot, v.theme.glass, picture ? 1 : 0]);
+    if (sig === worldPainted && !picture) return;
+    worldPainted = sig;
+    const c = worldCanvas.getContext("2d");
+    c.clearRect(0, 0, worldCanvas.width, worldCanvas.height);
+    if (!w) return void (worldTile.texture.needsUpdate = true);
+    const scale = Math.min((worldCanvas.width - 8) / MARK.tile.w, (worldCanvas.height - 8) / MARK.tile.h);
+    const x = (worldCanvas.width - MARK.tile.w * scale) / 2;
+    const y = (worldCanvas.height - MARK.tile.h * scale) / 2;
+    paintMark(c, { x, y, scale, accent: w.accent, ink: v.theme.ink, glass: v.theme.glass, lit: hot, glassAlpha: 0.86 });
+    const face = MARK.tile.w * 0.6 * scale;
+    const fx = x + (MARK.tile.w * scale - face) / 2;
+    const fy = y + (MARK.tile.h * scale - face) / 2;
+    c.save();
+    c.beginPath();
+    c.roundRect(fx - 6, fy - 6, face + 12, face + 12, 10);
+    c.fillStyle = v.theme.glass;
+    c.fill();
+    c.restore();
+    if (picture) {
+      try {
+        c.save();
+        c.beginPath();
+        c.roundRect(fx, fy, face, face, 12);
+        c.clip();
+        c.drawImage(picture, fx, fy, face, face);
+        c.restore();
+        return void (worldTile.texture.needsUpdate = true);
+      } catch {
+        c.restore();
+      }
+    }
+    const path = new Path2D(ICONS[w.icon ?? "list"]);
+    c.save();
+    c.translate(fx, fy);
+    c.scale(face / 24, face / 24);
+    c.strokeStyle = w.accent;
+    c.lineWidth = 1.8;
+    c.lineCap = "round";
+    c.lineJoin = "round";
+    c.stroke(path);
+    c.restore();
+    worldTile.texture.needsUpdate = true;
   };
   const grips = [0, 1].map((i) => {
     const grip = opts.renderer.xr.getControllerGrip(i);
     const info = { grip, hand: "" };
     grip.addEventListener("connected", ((e) => {
-      info.hand = e.data?.handedness ?? "";
+      const h = e.data?.handedness;
+      info.hand = h === "left" || h === "right" ? h : "";
     }));
     grip.addEventListener("disconnected", (() => {
       info.hand = "";
@@ -5345,10 +5429,30 @@ function createConsole(controls, opts) {
   const want = new THREE5.Vector3();
   const hand = new THREE5.Vector3();
   const toHand = new THREE5.Vector3();
+  const palm = new THREE5.Vector3();
+  const along = new THREE5.Vector3();
+  const across = new THREE5.Vector3();
+  const turned = new THREE5.Quaternion();
+  const UP = new THREE5.Vector3(0, 1, 0);
+  const palmOf = (grip, side, out) => {
+    grip.getWorldQuaternion(turned);
+    return out.set(side === "left" ? 1 : -1, 0, 0).applyQuaternion(turned);
+  };
+  const handBusy = (side) => {
+    if (opts.busy?.(side)) return true;
+    const session = opts.renderer.xr.getSession();
+    for (const source of session?.inputSources ?? []) {
+      if (source.handedness !== side || !source.gamepad) continue;
+      if (source.gamepad.buttons.some((b) => b.pressed)) return true;
+    }
+    return false;
+  };
   controls.onSignal((name) => {
     if (!name.startsWith("show:") || !opts.renderer.xr.isPresenting) return;
+    const tab = controls.view().sections.find((x) => x.id === name.slice(5));
+    controls.menuOf = tab?.world ? "world" : "kit";
     sm.section = name.slice(5);
-    setOpen(true, "floating");
+    setOpen(true, arm ? "wrist" : "floating");
   });
   const setOpen = (next, where = "floating") => {
     if (open === next && mount === where) return;
@@ -5356,19 +5460,46 @@ function createConsole(controls, opts) {
     open = next;
     mount = where;
     placed = false;
-    openerAimed = false;
+    aimedTile = null;
     unfold = controls.theme.motion && next ? 0 : 1;
     sm.root.visible = next;
     sm.aim(null);
-    opener.visible = !next;
-    if (next) sm.paint(where);
+    if (next) sm.paint("floating");
+    paintArch(false);
+    paintWorld(false);
+  };
+  const openMenu = (which) => {
+    const w = controls.view().world;
+    if (which === "world" && w?.press) {
+      controls.worldTile?.press?.();
+      return;
+    }
+    if (which === "world" && !w) return;
+    if (open && controls.menuOf === which) return setOpen(false, mount);
+    controls.menuOf = which;
+    sm.section = which === "world" ? w?.tabs[0] ?? "" : "";
+    if (open) sm.paint("floating");
+    else setOpen(true, arm ? "wrist" : "floating");
   };
   const stop = controls.subscribe(() => {
-    if (open) sm.paint(mount);
-    paintOpener(openerAimed);
+    if (open) sm.paint("floating");
+    paintArch(aimedTile === "open");
+    paintWorld(aimedTile === "world");
   });
   void stop;
-  paintOpener(false);
+  paintArch(false);
+  const FOUND_ARM = "nswp.console.found-arm";
+  let toldArm = false;
+  const tellOfArm = () => {
+    if (toldArm) return;
+    toldArm = true;
+    try {
+      if (localStorage.getItem(FOUND_ARM)) return;
+      localStorage.setItem(FOUND_ARM, "1");
+    } catch {
+    }
+    controls.say("Turn a hand palm up to find your menu.");
+  };
   const con = {
     group,
     get open() {
@@ -5389,21 +5520,29 @@ function createConsole(controls, opts) {
         return sm.state;
       }
     },
-    setOpen: (next) => setOpen(next, "floating"),
+    setOpen: (next) => setOpen(next, arm ? "wrist" : "floating"),
     pick(raycaster) {
       if (!group.visible) return null;
-      if (!open) return opener.visible && raycaster.intersectObject(opener, false).length ? "open" : null;
-      return sm.pick(raycaster);
+      if (open) {
+        const onSheet = sm.pick(raycaster);
+        if (onSheet) return onSheet;
+      }
+      if (worldTile.mesh.visible && raycaster.intersectObject(worldTile.mesh, false).length) return "world";
+      if (arch.mesh.visible && raycaster.intersectObject(arch.mesh, false).length) return "open";
+      return null;
     },
     aim(hit) {
-      if (open) return sm.aim(hit);
-      const next = hit === "open";
-      if (next === openerAimed) return;
-      openerAimed = next;
-      paintOpener(openerAimed);
+      if (open && hit !== "open" && hit !== "world") sm.aim(hit);
+      else if (open) sm.aim(null);
+      const next = hit === "open" || hit === "world" ? hit : null;
+      if (next === aimedTile) return;
+      aimedTile = next;
+      paintArch(aimedTile === "open");
+      paintWorld(aimedTile === "world");
     },
     press(hit) {
-      if (hit === "open") return setOpen(true, "floating");
+      if (hit === "open") return openMenu("kit");
+      if (hit === "world") return openMenu("world");
       if (!open || hit === "pane") return;
       if (sm.press(hit) === "close") setOpen(false, mount);
       sinceRead = 1;
@@ -5413,39 +5552,72 @@ function createConsole(controls, opts) {
         said.update(dt, head2, facing2, group, false);
         if (group.visible) {
           group.visible = false;
+          arm = "";
           setOpen(false);
         }
         return;
       }
+      tellOfArm();
       camera.getWorldPosition(head2);
       camera.getWorldDirection(facing2);
       const t = controls.theme;
       const presence = controls.presence;
+      const view = controls.view();
       const own = controls.hud === "own";
-      const tracked = t.wrist === "off" || presence === "hidden" || own ? void 0 : grips.find((x) => x.hand === t.wrist && x.grip.visible);
-      if (tracked) {
-        tracked.grip.getWorldPosition(hand);
-        toHand.copy(hand).sub(head2);
-        const far = toHand.length();
-        const inView = toHand.normalize().dot(facing2);
-        if (far < 0.48 && inView > 0.88) {
-          wristFor += dt;
-          wristAway = 0;
-        } else if (far > 0.6 || inView < 0.72) {
-          wristAway += dt;
-          wristFor = 0;
+      const armsOn = t.wrist !== "off" && presence !== "hidden" && !own;
+      const tracked = grips.filter((g) => g.hand && g.grip.visible);
+      let nowUp = "";
+      if (armsOn) {
+        for (const g of tracked) {
+          const side = g.hand;
+          g.grip.getWorldPosition(hand);
+          toHand.copy(hand).sub(head2);
+          const far = toHand.length();
+          const inView = toHand.normalize().dot(facing2);
+          const keep = side === arm;
+          const up = palmOf(g.grip, side, palm).dot(UP);
+          if (far < (keep ? 0.8 : 0.7) && inView > (keep ? 0.35 : 0.5) && up > (keep ? 0.35 : 0.6) && !(!keep && handBusy(side))) {
+            nowUp = side;
+            if (keep) break;
+          }
         }
-        if (!open && wristFor > 0.35) setOpen(true, "wrist");
-        if (open && mount === "wrist" && wristAway > 0.4) setOpen(false, "wrist");
-      } else if (open && mount === "wrist") setOpen(false, "wrist");
+      }
+      if (nowUp && nowUp === upHand) palmUpFor += dt;
+      else palmUpFor = nowUp ? dt : 0;
+      upHand = nowUp;
+      if (nowUp) palmDownFor = 0;
+      else palmDownFor += dt;
+      if (!arm && nowUp && palmUpFor > 0.3) arm = nowUp;
+      else if (arm && nowUp && nowUp !== arm && palmUpFor > 0.3) arm = nowUp;
+      else if (arm && !nowUp && palmDownFor > 0.5) {
+        arm = "";
+        if (open && mount === "wrist") setOpen(false, "wrist");
+      }
+      const armGrip = arm ? tracked.find((g) => g.hand === arm)?.grip : void 0;
+      if (arm && !armGrip) arm = "";
+      const floats = tracked.length === 0 && presence !== "hidden" && !own;
+      const showTiles = !!armGrip || floats && !open;
+      arch.mesh.visible = showTiles;
+      worldTile.mesh.visible = showTiles && !!armGrip && !!view.world;
       const flat = Math.hypot(facing2.x, facing2.z) || 1;
-      if (open && mount === "wrist" && tracked) {
-        want.set(hand.x, hand.y + 0.16, hand.z);
+      if (open && mount === "wrist" && armGrip) {
+        armGrip.getWorldPosition(hand);
+        want.copy(hand).addScaledVector(along, 0.1);
+        want.y += ARM_MENU.above;
+        want.lerp(head2, ARM_MENU.towardEyes);
         if (!placed) group.position.copy(want);
         else group.position.lerp(want, Math.min(1, dt * 14));
         placed = true;
         group.lookAt(head2);
+        group.scale.setScalar(ARM_MENU.scale);
+      } else if (!open && armGrip) {
+        armGrip.getWorldPosition(hand);
+        group.position.copy(hand);
+        group.quaternion.identity();
+        group.scale.setScalar(1);
+        placed = false;
       } else {
+        group.scale.setScalar(1);
         const reach = open ? 1.05 : 0.75;
         want.set(head2.x + facing2.x / flat * reach, Math.max(0.4, head2.y - (open ? 0.18 : 0.52)), head2.z + facing2.z / flat * reach);
         if (!placed) {
@@ -5463,31 +5635,61 @@ function createConsole(controls, opts) {
         }
         group.rotation.set(0, Math.atan2(head2.x - group.position.x, head2.z - group.position.z), 0);
       }
+      group.updateMatrixWorld(true);
+      if (armGrip) {
+        armGrip.getWorldPosition(hand);
+        armGrip.getWorldQuaternion(turned);
+        along.set(0, 0, 1).applyQuaternion(turned);
+        palmOf(armGrip, arm, palm);
+        want.copy(hand).addScaledVector(along, 0.1).addScaledVector(palm, 0.035);
+        onArm.position.copy(group.worldToLocal(want));
+        onArm.scale.setScalar(1 / group.scale.x);
+        onArm.lookAt(head2);
+        const archW = ARM_TILE.width;
+        arch.mesh.scale.setScalar(archW * (aimedTile === "open" ? 1.08 : 1));
+        worldTile.mesh.scale.setScalar(archW * (aimedTile === "world" ? 1.08 : 1));
+        across.copy(along).projectOnPlane(facing2).normalize();
+        onArm.updateMatrixWorld(true);
+        const elbowSide = Math.sign(across.dot(new THREE5.Vector3(1, 0, 0).applyQuaternion(onArm.getWorldQuaternion(new THREE5.Quaternion())))) || 1;
+        arch.mesh.position.set(0, 0, 0);
+        worldTile.mesh.position.set(elbowSide * (archW + ARM_TILE.gap), 0, 0);
+      } else {
+        onArm.position.set(0, 0, 0);
+        onArm.quaternion.identity();
+        onArm.scale.setScalar(1);
+        arch.mesh.scale.setScalar(0.15 * (aimedTile === "open" ? 1.1 : 1));
+        arch.mesh.position.set(0, 0, 0);
+      }
+      if (open && !armGrip) arch.mesh.visible = false;
       group.visible = true;
       said.update(dt, head2, facing2, group, true, besideMenu());
       if (open) {
         unfold = Math.min(1, unfold + dt * 4.5);
         sm.root.scale.set(1, t.motion ? 0.2 + 0.8 * (1 - (1 - unfold) ** 2) : 1, 1);
-        sm.update(dt, opts.renderer.xr.getSession(), mount, presence);
+        sm.update(dt, opts.renderer.xr.getSession(), "floating", presence);
         if ((sinceRead += dt) > 0.3) {
           sinceRead = 0;
-          sm.paint(mount);
+          sm.paint("floating");
         }
-      } else {
-        opener.visible = !own && (presence === "full" || presence === "quiet" && !tracked);
-        opener.scale.setScalar((presence === "quiet" ? 0.7 : 1) * (openerAimed ? 1.1 : 1));
       }
     },
     describe() {
       const said2 = sm.describe();
-      return { showing: group.visible, open, mount, section: open ? said2.section : "", sections: open ? said2.sections : [], buttons: open ? said2.buttons : opener.visible ? ["Menu"] : [], lines: open ? said2.lines : [], linesPage: { page: open ? 1 : 0, pages: open ? 1 : 0 }, note: open ? said2.note : "", card: open ? said2.card : "" };
+      const w = controls.view().world;
+      const tiles2 = [...arch.mesh.visible ? ["Menu"] : [], ...worldTile.mesh.visible && w ? [w.name] : []];
+      return { showing: group.visible, open, mount, section: open ? said2.section : "", sections: open ? said2.sections : [], buttons: open ? [...said2.buttons, ...tiles2] : tiles2, lines: open ? said2.lines : [], linesPage: { page: open ? 1 : 0, pages: open ? 1 : 0 }, note: open ? said2.note : "", card: open ? said2.card : "", arm, menu: controls.menuOf };
     },
     pressLabelled(label) {
-      if (!open) {
-        if (label !== "Menu" || !opener.visible) return false;
+      const w = controls.view().world;
+      if (label === "Menu" && arch.mesh.visible) {
         con.press("open");
         return true;
       }
+      if (w && label === w.name && worldTile.mesh.visible) {
+        con.press("world");
+        return true;
+      }
+      if (!open) return false;
       if (label === "Close") {
         setOpen(false, mount);
         return true;
@@ -5497,6 +5699,8 @@ function createConsole(controls, opts) {
   };
   return con;
 }
+var ARM_TILE = { width: 0.045, gap: 0.01 };
+var ARM_MENU = { scale: 0.5, above: 0.12, towardEyes: 0.2 };
 
 // packages/sdk/src/panorama.ts
 import * as THREE6 from "three";
@@ -14114,7 +14318,7 @@ var Locomotion = class {
    * menu, as it always was.
    */
   frame(dt, pads, comfort, holding = -1) {
-    const intent = { turn: 0, walk: [0, 0], stepFrom: [], aiming: [], menu: false, second: [], jump: false, summon: false, running: false, narrow: 0 };
+    const intent = { turn: 0, walk: [0, 0], stepFrom: [], aiming: [], menu: false, upper: [], second: [], jump: false, summon: false, running: false, narrow: 0 };
     let pushed = false;
     const roles = stickRoles(pads, comfort.moveHand);
     const seen = /* @__PURE__ */ new Set();
@@ -14170,6 +14374,7 @@ var Locomotion = class {
       if (p.index === holding) intent.second.push(p.index);
       else {
         intent.menu = true;
+        intent.upper.push(p.index);
         this.menuHand ??= p.index;
       }
     }
@@ -14746,13 +14951,12 @@ function createXrInput(opts) {
           opts.stepFrom?.(slot);
           pulse(slot, 0.35, 20);
         }
-        if (intent.menu) opts.onMenu?.();
+        for (const slot of intent.upper) opts.onUpper?.(slot);
         for (const slot of intent.second) {
           opts.onSecond?.(slot);
           pulse(slot, 0.3, 20);
         }
         if (intent.jump) opts.onJump?.();
-        if (intent.summon) opts.onSummon?.();
         aiming = intent.aiming;
         narrow += (intent.narrow - narrow) * Math.min(1, dt * (intent.narrow > narrow ? 12 : 3));
         vignette.material.uniforms.uAmount.value = narrow * 0.85;

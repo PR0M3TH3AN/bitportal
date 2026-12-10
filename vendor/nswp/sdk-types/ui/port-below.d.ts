@@ -47,6 +47,7 @@ export declare function mergeView(base: UiView, world: MenuWorld | null, from: {
     pins: readonly string[];
     pictures?: ReadonlyMap<string, unknown>;
     micLent?: boolean;
+    accent?: string;
 }): UiView;
 export interface MenuBelowOptions {
     /** The client's own controls: the visitor's own tabs, and the way home. */

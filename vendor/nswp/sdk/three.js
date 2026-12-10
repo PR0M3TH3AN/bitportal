@@ -161,7 +161,7 @@ import {
   worldSaves,
   worldSigner,
   youCard
-} from "./shared-WOOG74PG.js";
+} from "./shared-77SRZ6SS.js";
 import {
   DOCENT_LIMITS,
   DOOR_REACH,
@@ -193,11 +193,21 @@ import {
 } from "./shared-3VO5KTE2.js";
 import {
   CUES,
+  WAVLAKE,
+  WAVLAKE_PREVIEW_SAID,
   addSoundControls,
+  addWavlakeControls,
+  cleanRelease,
+  cleanTrack,
   createSounds,
-  saveFile
-} from "./shared-P35TCQG6.js";
-import "./shared-6X7DLYKK.js";
+  createWavlake,
+  releaseTracks,
+  saveFile,
+  searchWavlake,
+  wavlakeMatch,
+  wavlakeSong
+} from "./shared-JS6TFZZL.js";
+import "./shared-CLEJCUQW.js";
 import {
   CROUCH_DROP,
   CROUCH_EASE_S,
@@ -237,7 +247,7 @@ import {
   strideOf,
   visitorFov,
   watchFov
-} from "./shared-5Y5PCRLW.js";
+} from "./shared-THYCFACS.js";
 import {
   CLICKED_MEANINGS,
   MEANT_THINGS_MOST,
@@ -253,7 +263,7 @@ import {
   setShowsPictures,
   showsPictures,
   viewCovers
-} from "./shared-AOHI6EZQ.js";
+} from "./shared-IFFQXEQK.js";
 import {
   ADD_REFUSED,
   CANCELLED_FRESH_SECONDS,
@@ -394,6 +404,8 @@ export {
   TRYING_WORDS,
   VR_WAY_TABS,
   WALK_SPEED,
+  WAVLAKE,
+  WAVLAKE_PREVIEW_SAID,
   WORLD_BODIES_MOST,
   WORLD_PART_STOPPED,
   addAchievementControls,
@@ -414,6 +426,7 @@ export {
   addViewControls,
   addViewCover,
   addVrWayControls,
+  addWavlakeControls,
   allowScript,
   arriveWith,
   arrivedSettings,
@@ -425,6 +438,8 @@ export {
   canRecord,
   capturePanorama,
   checkHallDoor,
+  cleanRelease,
+  cleanTrack,
   clearParts,
   clientPanelOpen,
   clientSignsInAt,
@@ -471,6 +486,7 @@ export {
   createStroll,
   createTouchPad,
   createVoice,
+  createWavlake,
   createWorldSigner,
   createXrInput,
   currentForm,
@@ -551,6 +567,7 @@ export {
   refusedWords,
   relayBackup,
   relaysWell,
+  releaseTracks,
   reportSettings,
   resumeFullscreen,
   ripplePortal,
@@ -558,6 +575,7 @@ export {
   salePrice,
   saveFile,
   scriptAllowed,
+  searchWavlake,
   seekPass,
   sendWell,
   setLookScale,
@@ -592,6 +610,8 @@ export {
   wasRefreshed,
   watchFov,
   watchFresh,
+  wavlakeMatch,
+  wavlakeSong,
   whenSessionGranted,
   whenWindowGone,
   withinBudget,

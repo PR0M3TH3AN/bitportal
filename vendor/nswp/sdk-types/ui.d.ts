@@ -16,6 +16,6 @@ export { ago, FEED_LIMITS, type FeedOptions, type FeedPost, type FeedSource, typ
 export { DEFAULT_THEME, UI_PRESETS, cleanTheme, coloursFromLook, contrastRatio, LOOK_CONTRAST, mixHex, resolveTheme, type UiTheme, type WorldColours } from "./ui/theme.js";
 export { markSvg } from "./ui/mark.js";
 export { ICONS, type IconName } from "./ui/icons.js";
-export { createHeldButton, createHoldWatch, SUMMON_HOLD, SUMMON_KEY, SUMMON_SLOP } from "./ui/summon.js";
+export { createHeldButton, createHoldWatch, isSummons, SUMMON_HOLD, SUMMON_KEY, SUMMON_SLOP } from "./ui/summon.js";
 export { loadPicture, onPicturesChange, PICTURE_LIMITS, PICTURES_KEY, setShowsPictures, showsPictures } from "./picture.js";
 export { askWell, foundRelays, learnFrom, publishBacked, queryBacked, relayBackup, relaysWell, sendWell, type SentWell } from "./relay-book.js";

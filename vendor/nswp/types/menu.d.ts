@@ -273,7 +273,28 @@ export interface MenuWorld {
      * most. Left out while there are none.
      */
     buttons?: MenuBox[];
+    /**
+     * The world's own tile beside the client's arch (protocol/02-doors.md, "The world's tile"): its name and icon, and
+     * either the tabs of its own it opens (in the client's sheet, in the world's colour) or a press of the world's own
+     * (`press`, answered by `{ tile: true }`). A client that doesn't know it ignores it and shows the arch alone. Never
+     * the arch's own name or icon (`MENU_TILE_REFUSED`), and only tabs of the world's own, never the visitor's.
+     */
+    tile?: MenuTile;
 }
+/** A world's tile as a client keeps it (`MenuWorld.tile`). */
+export interface MenuTile {
+    name: string;
+    icon?: string;
+    /** Tabs of the world's own in this description, in its order. Absent where it is a press. */
+    tabs?: string[];
+    press?: true;
+}
+/** What a world's tile may not be: anything that could pass for the arch, the visitor's way out of any world. */
+export declare const MENU_TILE_REFUSED: {
+    readonly names: readonly ["bitportal", "menu", "bitportal's menu", "bitportal menu"];
+    readonly icons: readonly ["menu", "door"];
+    readonly nameMost: 24;
+};
 /** A box in pixels of a page, from its top left: whole numbers, within `MENU_LIMITS.covers`. */
 export interface MenuBox {
     x: number;
@@ -412,6 +433,10 @@ export type MenuWordDown = {
     press: string;
     field?: string;
     file?: undefined;
+}
+/** The world's tile pressed, where it is a press of the world's own (`MenuTile.press`). */
+ | {
+    what: "tile";
 } | {
     what: "press";
     press: string;
