@@ -1,4 +1,4 @@
-/* BitFeed 0.11.0: type declarations for bitfeed.js (@bitfeed/core). MIT license. */
+/* BitFeed 0.12.0: type declarations for bitfeed.js (@bitfeed/core). MIT license. */
 
 declare namespace __version {
   /**
@@ -10,7 +10,7 @@ declare namespace __version {
    * Bump this whenever composition semantics change — ordering, mixing,
    * constraint application, tiebreaks — even if no public type changes.
    */
-  export const ENGINE_VERSION = "0.4.1";
+  export const ENGINE_VERSION = "0.4.2";
   /** The recipe schema BitFeed Core understands (§23). */
   export const RECIPE_SPEC = "bitfeed/1";
 }
@@ -1502,11 +1502,18 @@ declare namespace __providers_standard {
   /**
    * `bitfeed.sessionFatigue` — temporary repetition penalties (§47).
    *
-   * Unlike `bitfeed.maxPerKey` this reorders by score rather than by position: the
-   * Nth appearance of a key within the page is multiplied by `params.decay`
-   * (default 0.6) raised to N. It fades fast and never touches the viewer's
-   * stated preferences — fatigue is about "enough of this for now", not "I don't
-   * like this" (§47).
+   * The Nth appearance of a key within the page has its score multiplied by
+   * `params.decay` (default 0.6) raised to N. It fades fast and never touches
+   * the viewer's stated preferences — fatigue is about "enough of this for now",
+   * not "I don't like this" (§47).
+   *
+   * It demotes in place rather than re-sorting: items it doesn't penalize keep
+   * the order they arrived in (the mix's interleaving, its shares, a fill lane
+   * last), and a penalized item moves later only past the unpenalized items
+   * after it that now outscore it. On a list ranked by score alone that is the
+   * same order a re-sort gives, but for exact ties. Filler from a fill lane
+   * (§16) never passes a demoted item: it takes a place only when the other
+   * lanes ran short, and a demoted item is still one of theirs.
    *
    * The reason names what repeated: "repeated author penalty" on `author`,
    * "repeated hashtags penalty" on `hashtags`. The field's last dotted segment

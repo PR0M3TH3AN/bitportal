@@ -57,16 +57,21 @@ try {
   });
   // A visitor who saved these doors, so they stand on the room's walls (as trials/every-door-alike.mjs has them).
   const saved = STARTER.worlds.filter((e) => TRY.includes(tag(e, "d"))).map((event, slot) => ({ id: `${event.kind}:${event.pubkey}:${tag(event, "d")}`, event, savedAt: 1, slot }));
+  // "Ask at each door" (the kit's one rule since 0.148.0, `atTheDoor`): the card at every door, as these checks are of the
+  // card itself. Without it a door shows the card once, then goes straight through (trials/vr-doors-setting.mjs has that).
+  await ctx.addInitScript(() => { try { if (location.origin === "https://portal.bitblocks.network" && !localStorage.getItem("bitportal:settings")) localStorage.setItem("bitportal:settings", JSON.stringify({ doors: "ask" })); } catch {} });
   await ctx.addInitScript((saved) => { try { if (location.origin === "https://portal.bitblocks.network" && !localStorage.getItem("bitportal:saved")) localStorage.setItem("bitportal:saved", saved); } catch {} }, JSON.stringify(saved));
   // How the room stands at the moment it moves (its test aid's `state.moved`, set just before the page is moved):
   // presenting still, or not, where to, and what the chamber's card shows. Said by the page itself as it happens.
   const reports = [];
   await ctx.exposeFunction("__trialSaw", (r) => void reports.push(r));
+  // The relays answer every ask with nothing (EOSE), until `relaysQuiet`: then none answers at all.
+  let relaysQuiet = false;
   await ctx.routeWebSocket(/^wss?:\/\//, (ws) => ws.onMessage((raw) => {
     let m;
     try { m = JSON.parse(String(raw)); } catch { return; }
     if (m[0] === "EVENT") return ws.send(JSON.stringify(["OK", m[1]?.id, true, ""]));
-    if (m[0] === "REQ") ws.send(JSON.stringify(["EOSE", m[1]]));
+    if (m[0] === "REQ" && !relaysQuiet) ws.send(JSON.stringify(["EOSE", m[1]]));
   }));
   /** Every page of the Airlock asked for, every world page asked for, and the world's answer held until let go. */
   const goAsked = [];
@@ -103,6 +108,11 @@ try {
   page.on("request", (r) => { if (r.resourceType() === "script") scripts.push(r.url()); });
   const wait = (ms) => page.waitForTimeout(ms);
   const until = async (ask, ms = 15000) => { const end = Date.now() + ms; for (;;) { const got = await Promise.resolve().then(ask).catch(() => null); if (got || Date.now() > end) return got; await wait(150); } };
+  /** Back to the kit's default (doors straight through, the note already seen): set at the portal's own address. */
+  const doorsThrough = async () => {
+    await page.goto(`${PORTAL}/version.json`, { timeout: 60000 });
+    await page.evaluate(() => localStorage.setItem("bitportal:settings", JSON.stringify({ ...JSON.parse(localStorage.getItem("bitportal:settings") ?? "{}"), doors: "through", doorsNoted: true })));
+  };
   const ev = (fn, a) => page.evaluate(fn, a);
   const core = await import(join(HERE, "..", "vendor", "nswp", "nswp-core.js"));
 
@@ -207,7 +217,9 @@ try {
   check("to its arrival address, told it comes from a headset, never by BitBrowser's own Airlock", !!said && said.immersive === true && new URL(went.moved.to).origin === new URL(address).origin && went.navigated.length === 0, { said: said && { immersive: said.immersive }, navigated: went?.navigated });
   await page.waitForURL((u) => u.origin === new URL(address).origin, { timeout: 30000 }).catch(() => {});
 
-  // ---- A known world: straight through, with only Stop.
+  // ---- A known world: straight through, with only Stop. The doors set straight through again (the kit's default), as
+  // a visitor who never turned "Ask at each door" on has them.
+  await doorsThrough();
   check("again, a known world: presenting", await intoGo(), null);
   await watchMove();
   const n2 = worldAsked.length;
@@ -239,6 +251,11 @@ try {
   check("its Back: to the world they came from", brokenBack && !!(await until(() => (new URL(page.url()).origin === new URL(address).origin ? page.url() : null), 20000)), page.url());
   // A site nobody lists, with no relay answering: it waits for this copy's block list, as on `/go/` (a site that hasn't
   // adopted the protocol is past that list, and is the unit tests': vr-airlock.test.ts).
+  // Since BitFeed 0.8.0 two relays that answer with nothing make a list known empty, which is read: here none answers,
+  // and what this copy kept of lists known empty before is gone.
+  relaysQuiet = true;
+  await page.goto(`${PORTAL}/version.json`, { timeout: 60000 });
+  await page.evaluate(() => localStorage.removeItem("bitportal:access-known-empty"));
   check("a site nobody lists, with the block list unread: presenting", await intoGoFor("https://plain.example/"), null);
   const held = await until(async () => { const c = await card(); return c && c.title ? c : null; }, 30000);
   check("its card says it waits for this copy's block list, with only Back, and no flat page", held?.title === "Waiting for this copy's block list" && held.buttons.map((b) => b.id).join() === "back" && held.lines.at(-1)?.text === "Reason: block_list_unread" && (await flatCard()) === 0, held && { title: held.title, lines: held.lines.map((l) => l.text), buttons: held.buttons.map((b) => b.id) });
