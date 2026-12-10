@@ -1,4 +1,4 @@
-import { V as P, w as R, x as E, W as _, X as b, Y as $ } from "./bitlogin-shared-B8YGawD_.js";
+import { V as P, w as R, x as E, W as _, X as b, Y as $ } from "./bitlogin-shared-CsT30SkX.js";
 const O = !0, I = "Signing in a headset from your phone is paused while we make it safe. Sign in on the headset with the sign-in window instead.";
 function V() {
   throw Object.assign(new Error(I), { code: "paused" });
