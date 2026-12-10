@@ -1,7 +1,8 @@
 // The visitor's own computers, a page of their own (src/computers/main.ts; NSWP docs/backlog/your-computers-in-every-world.md).
 // Every press a real one: a mouse at a desk, the made-up headset's trigger, pointed, in VR.
 //   - at a desk: the menu's "Your computers" tab, then "A terminal on <name>": a terminal panel opens on the page;
-//   - in the made-up headset: Enter VR, the console's Menu, its "Your computers" tab, the terminal row: one opens there.
+//   - in the made-up headset: Enter VR, the console's Menu, its "Your computers" tab, the terminal row: one opens there;
+//   - then a computer's link opened in the headset: its key whole on the menu, and Add this computer, pressed there.
 //
 // What is real: this checkout's build (trials/served.mjs), the kit, a real Chrome, every press. Made up: the visitor
 // (a key made here, standing in for their sign-in), their computer (a key with nothing listening: the panel opens and
@@ -152,6 +153,17 @@ try {
     if (row) await pressOnMenu(row);
     const opened = await v.until(() => v.ev(() => window.__bitportalTest.computers.terminals().length === 1), 15000);
     check("A terminal on Trial box, pressed in VR: a terminal opens there", !!row && !!opened, { row, d: await describe() });
+    // ---- A computer's link, opened in the headset: its key whole on the menu, read and added there.
+    const NEW = core.getPublicKey(new Uint8Array(32).fill(23));
+    const npub = core.encodeNpub(NEW);
+    await v.ev((h) => { location.hash = h; }, `#bridge=${npub}`);
+    const asked = await v.until(async () => { const d = await describe(); return d.open && d.buttons.includes("Add this computer") ? d : null; }, 10000);
+    const groups = npub.match(/.{1,4}/g);
+    const shown = (asked?.lines ?? []).join(" ");
+    check("a computer's link in the headset: the menu asks, with its key whole in groups of four", !!asked && groups.every((g) => shown.includes(g)), { d: await describe() });
+    if (asked) await pressOnMenu("Add this computer");
+    const added = await v.until(() => v.ev((k) => window.__bitportalTest.computers.list().some((c) => c.pubkey === k), NEW), 8000);
+    check("Add this computer, pointed at and pressed in VR: it is one of theirs, and the asking rows are gone", !!added && !(await describe()).buttons.includes("Add this computer"), { list: await v.ev(() => window.__bitportalTest.computers.list().map((c) => c.name)), d: await describe() });
     check("no page errors in VR", v.errors.length === 0, v.errors);
     await v.ctx.close();
   }

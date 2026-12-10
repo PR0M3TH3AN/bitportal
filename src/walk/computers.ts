@@ -6,8 +6,9 @@
  * A terminal runs commands on the visitor's computer, so this is the most
  * careful part of the room:
  *
- * - A computer is added only on a flat screen, where its whole key can be
- *   read, and only by the visitor pressing the button. A link can ask; it
+ * - A computer is added only where its whole key can be read, and only by the
+ *   visitor pressing the button: on a flat screen in a sheet, and in a headset
+ *   on the menu, its key in groups of four (`pairLines`). A link can ask; it
  *   can't add.
  * - Each terminal needs a grant signed by the visitor's key. The signer is
  *   BitLogin's headless one, which restores a session and can't start one;
@@ -105,6 +106,17 @@ const el = <K extends keyof HTMLElementTagNameMap>(tag: K, props: Partial<HTMLEl
   return node;
 };
 
+/**
+ * A computer's key as it is read in a headset: whole, in groups of four, a few groups to a line, so it can be checked
+ * against what its Bridge printed letter for letter. Nothing of it is left out.
+ */
+export function pairLines(npub: string, perLine = 4): string[] {
+  const groups = npub.match(/.{1,4}/g) ?? [];
+  const lines: string[] = [];
+  for (let i = 0; i < groups.length; i += perLine) lines.push(groups.slice(i, i + perLine).join(" "));
+  return lines;
+}
+
 export function addComputers(o: ComputersOptions): Computers {
   const { controls } = o;
   const section = o.section ?? "panels";
@@ -153,7 +165,64 @@ export function addComputers(o: ComputersOptions): Computers {
     );
   };
 
+  // A link's computer, waiting for the visitor's answer in a headset (`pairRows`): on the menu, where the sheet can't be seen.
+  let pending: { ask: PairingRequest; owner: string } | null = null;
+  const PAIR_ROWS = 8;
+  const addPending = () => {
+    if (!pending) return;
+    const { ask, owner } = pending;
+    const known = computersOf(loadComputers(), owner).find((c) => c.pubkey === ask.pubkey);
+    const next = addComputer(loadComputers(), { pubkey: ask.pubkey, owner, name: known?.name ?? "My computer", relays: ask.relays, addedAt: Math.floor(Date.now() / 1000) });
+    if (!next) return void controls.say("You have as many computers as are kept. Forget one first, at a desk.");
+    storeComputers(next);
+    pending = null;
+    if (dialog.open) dialog.close();
+    pairRows();
+    refresh();
+    controls.say(known ? "Kept." : "Added. Open a terminal on it from this tab.");
+  };
+  /** The rows that ask, in a headset: what it is, its key whole, the warning, and the two answers. Gone once answered. */
+  const pairRows = () => {
+    for (let i = 0; i < PAIR_ROWS; i++) controls.remove(`pair-line-${i}`);
+    controls.remove("pair-add");
+    controls.remove("pair-not");
+    if (!pending) return;
+    const { ask, owner } = pending;
+    const known = computersOf(loadComputers(), owner).some((c) => c.pubkey === ask.pubkey);
+    const flat = () => !o.presenting();
+    const words = [
+      known ? "This computer is already yours. Its key:" : "Add this computer? Its key, to read against what its Bridge printed, letter for letter:",
+      ...pairLines(encodeNpub(ask.pubkey)),
+      `Only add a computer you started the Bridge on yourself. It will answer ${shortNpub(owner)} and nobody else, and asks at the computer before each terminal opens.`,
+    ].slice(0, PAIR_ROWS);
+    controls.add(
+      ...words.map((label, i) => ({ id: `pair-line-${i}`, section, kind: "line" as const, icon: "key" as const, label, hidden: flat, act: () => {} })),
+      { id: "pair-add", section, tone: "primary" as const, icon: "check" as const, label: known ? "Keep it" : "Add this computer", short: "Add", hidden: flat, act: addPending },
+      {
+        id: "pair-not",
+        section,
+        icon: "close" as const,
+        label: "Not now",
+        short: "Not now",
+        hidden: flat,
+        act: () => {
+          pending = null;
+          if (dialog.open) dialog.close();
+          pairRows();
+        },
+      },
+    );
+  };
+
   const offer = (ask: PairingRequest) => {
+    if (who) {
+      pending = { ask, owner: who };
+      pairRows();
+      if (o.presenting()) {
+        controls.openMenu();
+        controls.say(`A computer to add, under ${section === "panels" ? "Panels" : "Your computers"}: read its key there.`);
+      }
+    } else if (o.presenting()) controls.say("This link adds a computer of yours. Sign in first (You, then Sign in), then open the link again.");
     if (!who) {
       return sheet(
         el("h2", { textContent: "Sign in first" }),
@@ -174,6 +243,8 @@ export function addComputers(o: ComputersOptions): Computers {
         return;
       }
       storeComputers(next);
+      pending = null;
+      pairRows();
       dialog.close();
       refresh();
       controls.say("Added. It is under Your computers.");
