@@ -15,6 +15,7 @@
  * `_chimeraModule`, `choirParts`) are its own names at the hash in provenance.json.
  */
 import { type Kept } from "./music-keep.js";
+import type { MadeParts } from "@nswp/core";
 import { type OnPartSamples } from "./music-served.js";
 import { type PartTaker } from "./music-windows.js";
 /** Where the library and its engine are served in the world, and where a work's files are. */
@@ -39,6 +40,11 @@ export interface MakeFrom {
     distance?: (singer: string) => number;
     /** Whether to fetch the parts the world serves made (`music/<work>/parts.json`) before making any here. Left out: yes. */
     served?: boolean;
+    /**
+     * The work's parts list, asked for already (`askServedList`, beside the work's performance): no list is asked for
+     * again, and the first parts are asked for at once. Left out: asked for when called.
+     */
+    servedList?: Promise<MadeParts | null>;
 }
 export interface MakeProgress {
     /** Singers ready so far (read from what is kept, or made now), and in all. */

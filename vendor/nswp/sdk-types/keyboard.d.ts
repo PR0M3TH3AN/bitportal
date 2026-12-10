@@ -6,7 +6,10 @@
  * joined to the headset types into it as well, and so does a paste. Where a
  * headset's browser offers its own keyboard to a page, one key hands over to
  * it; that is the visitor's choice, because few browsers have it and it has
- * been tried on none here.
+ * been tried on none here. A Paste key types what is on the headset's
+ * clipboard, where the browser gives it to the page; where it won't, the
+ * keyboard says so in the headset and hands over to the headset's own
+ * keyboard, whose paste is the browser's own. Never by ending the session.
  *
  *   const keyboard = createKeyboard({ scene, camera, accent });
  *   const text = await keyboard.ask({ title: "A note", multiline: true });   // null if they gave up
@@ -86,4 +89,16 @@ export interface Keyboard {
     update(t: number): void;
     dispose(): void;
 }
+/**
+ * What the keyboard says when Paste gets nothing, in the headset, in place of its title. Refused with no keyboard of
+ * the headset's own to hand over to, it says what every row that reads what was copied says (`copiedRefused`,
+ * client-frame.ts): in a world shown inside another page, why, and what does work.
+ */
+export declare const PASTE_SAID: {
+    readonly empty: "Nothing to paste: the clipboard is empty.";
+    /** The browser refused, and the headset has its own keyboard: handed over to it. */
+    readonly toSystem: "This browser keeps its clipboard from the page. Paste with the headset's keyboard, open now.";
+    /** The browser refused, and there is no keyboard of the headset's own: `copiedRefused`'s words, for "the words". */
+    readonly refused: (inFrame?: boolean) => string;
+};
 export declare function createKeyboard(o: KeyboardOptions): Keyboard;

@@ -17,6 +17,12 @@ export interface Portal {
 export declare function parsePortal(input: unknown): Result<Portal>;
 export interface AirlockUrlOptions {
     /**
+     * Someone other than the visitor chose this door for them: a link written in a room's chat (`ask=1`). Their
+     * Airlock shows the whole card, whatever "Ask at each door" says, so they see where it really leads before going
+     * (protocol/02-doors.md, "Doors straight through"). Anyone can add it to a link: it only ever makes an Airlock ask.
+     */
+    ask?: boolean;
+    /**
      * The visitor is in a headset session as they leave. The Airlock passes it
      * on, so the destination can offer the way back into one at once
      * (protocol/02-doors.md, "How many actions a crossing takes").
@@ -93,6 +99,8 @@ export interface AirlockRequest {
     };
     url?: string;
     entryPoint?: string;
+    /** Someone other than the visitor chose this door for them (`ask=1`): the whole card, whatever their setting. */
+    ask?: boolean;
     /** The visitor left a headset session to come here (`xr=1`). */
     immersive?: boolean;
     /** The link says they were in the open room where they came from (`joined=1`). A claim, not a fact. */

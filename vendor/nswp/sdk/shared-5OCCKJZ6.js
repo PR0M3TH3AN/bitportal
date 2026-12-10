@@ -10,7 +10,7 @@ import {
 } from "./shared-BH2M6AY3.js";
 import {
   resumeFullscreen
-} from "./shared-XMV2RXTA.js";
+} from "./shared-DONHRLAS.js";
 import {
   CLIENT_WORD_MS,
   arriveAs,
@@ -22,7 +22,7 @@ import {
   framed,
   onClientHas,
   reportSettings
-} from "./shared-XRKZCN6C.js";
+} from "./shared-GREYRXEQ.js";
 
 // packages/sdk/src/index.ts
 import {
@@ -4109,6 +4109,7 @@ var arrival = {
   }
 };
 var carried = (opts, immersive) => ({
+  ...opts.ask ? { ask: true } : {},
   immersive,
   ...opts.joined ? { joined: true, ...opts.mic ? { mic: true } : {} } : {},
   ...opts.blocked?.length ? { blocked: opts.blocked } : {},
