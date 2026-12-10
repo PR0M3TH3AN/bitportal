@@ -12,7 +12,7 @@
 // and no event kept), and a probe page the trial serves to ask BitLogin's client for the family's guest.
 //
 //   BITPORTAL_MOVED_TO=https://bitportal.network npm run build && npm run trial -- trials/carry-real-signer.mjs
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { servedFrom } from "./served.mjs";
@@ -26,6 +26,9 @@ const SIGN_IN = "https://login.bitportal.network";
 const STAND_IN = "https://partition-probe.example";
 const DIST = join(dirname(fileURLToPath(import.meta.url)), "..", "dist");
 if (!existsSync(join(DIST, "carry", "index.html"))) throw new Error("Build first: BITPORTAL_MOVED_TO=https://bitportal.network npm run build");
+// The switch is set when the site is built, where `movedTo` (src/shared/moved.ts) tests it: a plain build tests "" there.
+const builtWith = [join(DIST, "carry", "main.js"), ...readdirSync(join(DIST, "chunks")).map((f) => join(DIST, "chunks", f))].some((f) => readFileSync(f, "utf8").includes(`.test("${NEW}")`));
+if (!builtWith) throw new Error("This build has no switch: BITPORTAL_MOVED_TO=https://bitportal.network npm run build");
 const portal = servedFrom(DIST);
 // Our worlds at both names, each with the kit's own carry, as the switch builds them: the first carry goes through them
 // after BitPortal's own (trials/carry.mjs holds that part).
