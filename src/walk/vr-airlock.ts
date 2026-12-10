@@ -15,7 +15,7 @@
  * made while presenting into the next page, and not one made more than 2 s after an end. Elsewhere nothing carries
  * the session, and the room ends it as before.
  */
-import { parseAirlockFragment, toLocal, WORLD_KIND, worldDownload, type AirlockRequest, type Issue } from "@nswp/core";
+import { DOORS_NOTE, parseAirlockFragment, toLocal, WORLD_KIND, worldDownload, type AirlockRequest, type Issue } from "@nswp/core";
 import { goFrom, inShell, markShown } from "../shared/shell.js";
 import { inBitBrowser } from "../shared/shell-way.js";
 import type { CrossingAnswer, CrossingCard } from "nswp-sdk/three";
@@ -48,7 +48,7 @@ import { goesAsGuest, goMode, inlineLook, loadLook, setGoesAsGuest, setGoMode, t
 import { label } from "../shared/profiles.js";
 import { roomRecordHeld } from "../shared/room-record.js";
 import { knownSignedIn } from "../shared/session.js";
-import { loadSettings } from "../shared/settings.js";
+import { doorsOf, loadSettings, noteDoors } from "../shared/settings.js";
 import { micMayTravel, setMicMayTravel } from "../shared/travel.js";
 import { kitNote } from "../shared/kit.js";
 
@@ -327,8 +327,13 @@ export async function crossInVr(o: {
     return { went: true };
   };
 
-  const crossing = crossingOf(a, { asking: asking.length, fit: fit.tone, setting: loadSettings().airlock, held, unmet: going.unmet, store: o.store });
+  const crossing = crossingOf(a, { asking: asking.length, fit: fit.tone, doors: doorsOf(loadSettings()), held, unmet: going.unmet, store: o.store });
   if (crossing === "straight" && !held) return go();
+  // The first door that checks out: the card, once, with the kit's note on what straight through means and where to
+  // turn it off. Shown, it is not shown again.
+  const note = crossing === "note";
+  if (note) noteDoors();
+  const noted = (lines: CrossingCard["lines"]): CrossingCard["lines"] => (note ? [{ text: DOORS_NOTE }, ...(lines ?? [])] : lines);
   // Each change on the card is said back on it (how they go, the microphone's switch with staying), and holds the
   // countdown: nobody is taken through while they are changing what goes with them.
   const onChange = (now: { switches: Record<string, boolean>; choices: Record<string, string> }): void => {
@@ -339,9 +344,12 @@ export async function crossInVr(o: {
     if (chosen.stay !== null) chosen.stay = now.switches.stay ?? chosen.stay;
     chosen.mic = now.switches.mic ?? chosen.mic;
     chosen.block = now.switches.block ?? chosen.block;
-    o.crossing.update({ lines: cardLines(a, { fit, visitor: v, chosen, offer }), switches: cardSwitches({ chosen, offer, asking }), countdown: undefined });
+    o.crossing.update({ lines: noted(cardLines(a, { fit, visitor: v, chosen, offer })), switches: cardSwitches({ chosen, offer, asking }), countdown: undefined });
   };
-  const card = (countdown: boolean): CrossingCard => ({ ...cardFor(a, { fit, visitor: v, chosen, offer, asking, countdown, checkedMs }), onChange });
+  const card = (countdown: boolean): CrossingCard => {
+    const made = cardFor(a, { fit, visitor: v, chosen, offer, asking, countdown, checkedMs });
+    return { ...made, lines: noted(made.lines), onChange };
+  };
   let answer = await o.crossing.ask(card(crossing === "countdown" && !held));
   // Cancel stops the countdown and leaves the card, as they left it: they choose again on it.
   while (answer.button === "cancel") answer = await o.crossing.ask(card(false));

@@ -25,7 +25,7 @@ describe("saying how old a world's controls are", () => {
     expect(kitNote("0.1.0", false, "0.21.0")).toBeNull();
   });
   it("is no part of deciding a crossing: nothing about a kit is among the facts that do", () => {
-    const facts: CrossingFacts = { verified: true, onList: true, beenBefore: true, approved: false, askAlways: false, publisherChanged: false, warnings: 0, asking: 0, fit: "ok", setting: "known", held: false };
+    const facts: CrossingFacts = { verified: true, onList: true, beenBefore: true, approved: false, askAlways: false, publisherChanged: false, warnings: 0, asking: 0, fit: "ok", doors: { doors: "through", doorsNoted: true }, held: false };
     expect(Object.keys(facts).some((k) => /kit/i.test(k))).toBe(false);
     expect(crossingFor(facts)).toBe("straight");
   });

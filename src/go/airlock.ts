@@ -11,6 +11,8 @@
 import {
   audienceOf,
   wayWithoutDestination,
+  atTheDoor,
+  DOORS_NOTE,
   fragmentSaysImmersive,
   finalizeEvent,
   getPublicKey,
@@ -35,7 +37,7 @@ import { forgetWhoDoor, keepWhoDoor, tabStore, takeOnce, whoDoorFrom } from "../
 import { issuePass } from "../shared/pass.js";
 import { checkedSigner, knownSignedIn, quietSigner, type Signer } from "../shared/session.js";
 import { fetchProfiles, label, profileOf } from "../shared/profiles.js";
-import { loadSettings } from "../shared/settings.js";
+import { doorsOf, loadSettings, noteDoors } from "../shared/settings.js";
 import { ARRIVED_JOINED, ARRIVED_MOVING, ARRIVED_SETTINGS, carriedOn, micMayTravel, setMicMayTravel } from "../shared/travel.js";
 import { roomRecordHeld } from "../shared/room-record.js";
 import { enterShell, goFrom, helloShell, inShell, linksLeaveWhole, markShown, refusesFrame } from "../shared/shell.js";
@@ -59,6 +61,7 @@ import {
   hostOf,
   DEAD_END_WORDS,
   doorIsClean,
+  type DoorAssessment,
   pinPublisher,
   starterCatalog,
   GO_AS_NOTES,
@@ -257,7 +260,9 @@ async function render(): Promise<void> {
       req,
       assessing,
       navigate,
-      clean: (a) => doorIsClean(a, { allowAdult: INSTANCE.allowAdult }),
+      // Straight through only where the kit's rule says so: with "Ask at each door" on, or the first such door (its
+      // note), the chamber below shows the card.
+      clean: (a): a is DoorAssessment => doorIsClean(a, { allowAdult: INSTANCE.allowAdult }) && atTheDoor(doorsOf(loadSettings()), true) === "through",
       take: () => takeGranted(),
       carry: (a) => carryOf(req, a, { stay: true, mic: micMayTravel(), micRecorded: roomRecordHeld(), pressed: pressedWith }),
       went: (a) => {
@@ -719,8 +724,14 @@ async function render(): Promise<void> {
 
   // How much of this screen the crossing needs (crossing.ts). A place they know, with nothing changed and nothing to
   // answer, needs none of it: they are shown where they are going, and they go.
-  const crossing = crossingOf(a, { asking: asking.length, fit: fit.tone, setting: loadSettings().airlock, held, unmet });
+  const crossing = crossingOf(a, { asking: asking.length, fit: fit.tone, doors: doorsOf(loadSettings()), held, unmet });
   document.body.dataset.crossing = crossing;
+  // The first door that checks out: the card, once, with the kit's note on what straight through means and where to
+  // turn it off. Shown, it is not shown again.
+  if (crossing === "note") {
+    card.prepend(el("p", { class: "doors-note", id: "doors-note", role: "note" }, DOORS_NOTE));
+    noteDoors();
+  }
   if (crossing === "straight") {
     card.hidden = true;
     const halt = el("button", { class: "button", id: "stop-passing", type: "button" }, "Stop");
@@ -729,7 +740,7 @@ async function render(): Promise<void> {
       { class: "card passing", id: "passing", role: "status" },
       el("p", { class: "leaving" }, "Going to"),
       el("p", { class: "host" }, el("span", { class: "prefix" }, a.hostPrefix), el("strong", {}, a.domain)),
-      el("p", { class: "small muted" }, `${w?.title ?? ""}. A place you have been before, and nothing about it has changed.`),
+      el("p", { class: "small muted" }, `${w?.title ?? ""}. It checks out, so you go straight through.`),
       // Who they are going as, said where it can be seen: it is the one thing about a crossing that is theirs to change.
       el("p", { class: "small", id: "passing-as" }, going.textContent ?? ""),
       el("div", { class: "actions" }, halt),

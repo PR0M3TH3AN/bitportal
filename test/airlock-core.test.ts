@@ -125,7 +125,7 @@ describe("the door, checked", () => {
 
 describe("how much of the Airlock a crossing needs", () => {
   const known = { url: world.url, origin, world, verification: { verified: true }, onList: true, beenBefore: true, publisherChanged: false, warnings: [] } as unknown as Parameters<typeof crossingOf>[0];
-  const visitor = { asking: 0, fit: "ok" as const, setting: "known" as const, held: false, unmet: false };
+  const visitor = { asking: 0, fit: "ok" as const, doors: { doors: "through" as const, doorsNoted: true as const }, held: false, unmet: false };
 
   it("is none for a place they know", () => {
     expect(crossingOf(known, { ...visitor, store: memory() })).toBe("straight");
@@ -133,8 +133,11 @@ describe("how much of the Airlock a crossing needs", () => {
   it("is all of it where they said to always stop for this world", () => {
     expect(crossingOf(known, { ...visitor, store: memory({ [ASK_ALWAYS]: { [approvalKeyOf(known)!]: true } }) })).toBe("ask");
   });
-  it("is a countdown for a world they ticked, that isn't on the list", () => {
-    expect(crossingOf({ ...known, onList: false }, { ...visitor, store: memory({ [APPROVED]: { [approvalKeyOf(known)!]: true } }) })).toBe("countdown");
+  it("is a countdown for a world they ticked, when they ask at each door", () => {
+    expect(crossingOf({ ...known, onList: false }, { ...visitor, doors: { doors: "ask" }, store: memory({ [APPROVED]: { [approvalKeyOf(known)!]: true } }) })).toBe("countdown");
+  });
+  it("is the card once, with the kit's note, at the first door that checks out", () => {
+    expect(crossingOf(known, { ...visitor, doors: {}, store: memory() })).toBe("note");
   });
   it("is all of it with a question waiting, or Stop pressed", () => {
     expect(crossingOf(known, { ...visitor, asking: 1, store: memory() })).toBe("ask");

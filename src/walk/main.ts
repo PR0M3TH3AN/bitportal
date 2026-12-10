@@ -17,7 +17,7 @@
  */
 import * as THREE from "three";
 import { menuDoor } from "../shared/menu-door.js";
-import type { Offer } from "@nswp/core";
+import { ASK_AT_EACH_DOOR, type Offer } from "@nswp/core";
 import { prototypeNotice } from "../shared/notice.js";
 import { audienceOf, itemAllowed, shortNpub, encodeNpub, fromLocal, toLocal, buildAirlockUrl, buildWayUrl, checkDestination, CURATION_SET_KIND, encodeNaddr, parseAirlockFragment, WORLD_KIND, type NostrEvent, type Tally, ENTRY_PLACES_ROOMS, entryPlaces, doorLit, floorFar, pressOf, type PressDoes, type PressHit, type PressWay } from "@nswp/core";
 import { guestName, SECURE, SECURE_ELSEWHERE, SECURE_FIRST } from "../shared/guest.js";
@@ -844,14 +844,15 @@ async function start(): Promise<void> {
     // (docs/plans/everything-in-vr-portal.md, 1). The same setting, kept the same way: changed here, it is changed
     // there, and goes to their other devices with the rest. Read afresh at every door.
     {
+      // "Ask at each door" (the kit's `ASK_AT_EACH_DOOR`): the one setting, said the same in every client.
       id: "airlock-straight",
       section: "travel",
       icon: "door",
-      label: "Go straight through doors to places I've been before",
-      on: () => loadSettings().airlock === "known",
+      label: ASK_AT_EACH_DOOR,
+      on: () => loadSettings().doors === "ask",
       act: () => {
         const now = loadSettings();
-        saveSettings({ ...now, airlock: now.airlock === "known" ? "ask" : "known" });
+        saveSettings({ ...now, doors: now.doors === "ask" ? "through" : "ask" });
       },
     },
   );

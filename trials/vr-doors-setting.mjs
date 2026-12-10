@@ -1,10 +1,10 @@
-// The lobby's Doors setting in the room's headset menu (docs/plans/everything-in-vr-portal.md, 1): "Go straight
-// through doors to places I've been before", in the Travel tab. In the made-up headset, every press a real one (the
-// left hand's Y brings the menu up; the trigger, pointed, presses its tab and its row):
-//   - the row is there in a headset, on, as the lobby's default;
-//   - pressed, it is off: the setting is kept as the lobby keeps it ("ask"), and the row says so;
-//   - then a door to a place they have been goes to the chamber's card, not straight through;
-//   - pressed again, it is on.
+// "Ask at each door" in the room's headset menu, by the kit's one rule for every Airlock (`atTheDoor`, protocol/02-doors.md,
+// "Doors straight through"). In the made-up headset, every press a real one (the left hand's Y brings the menu up;
+// the trigger, pointed, presses its tab, its row, the door and the card):
+//   - the row is there in a headset, in the kit's own words, off;
+//   - pressed, it is on: kept as the lobby keeps it, and a door that checks out stops at the card;
+//   - off again: the first door that checks out shows the card once, with the kit's note, and the note is kept as seen;
+//   - and the next goes straight through, with no card.
 //
 // What is real: this checkout's build (trials/served.mjs), the kit, a real Chrome, every press. Made up: the relays,
 // the doors the visitor saved, a place they have been before (the Airlock's own note of it), the headset (iwer).
@@ -191,16 +191,19 @@ try {
   // A place they have been: the Airlock's own note that it saw this site's publisher there.
   await ev(([origin, pubkey]) => localStorage.setItem("bitportal:publisher-pins", JSON.stringify({ [origin]: pubkey })), [new URL(tag(world, "r")).origin, world.pubkey]);
 
-  const LABEL = "Go straight through doors to places I've been before";
+  const LABEL = "Ask at each door";
+  const NOTE = "Doors that check out now take you straight through. To see this card at every door, turn on Ask at each door.";
   const menu = () => ev(() => window.__bitportalTest.console.describe());
-  const setting = () => ev(() => JSON.parse(localStorage.getItem("bitportal:settings") ?? "{}").airlock ?? "known");
-  /** The menu up, by the left hand's Y: a real press of the made-up controller. */
-  const menuUp = async () => {
+  const kept = () => ev(() => JSON.parse(localStorage.getItem("bitportal:settings") ?? "{}"));
+  const setting = async () => (await kept()).doors ?? "through";
+  /** The menu up, or away, by the left hand's Y: a real press of the made-up controller. */
+  const pressY = async () => {
     await ev(() => window.__bitportalTest.device.controllers.left.updateButtonValue("y-button", 1));
     await wait(150);
     await ev(() => window.__bitportalTest.device.controllers.left.updateButtonValue("y-button", 0));
-    return !!(await until(async () => (await menu()).open, 8000));
   };
+  const menuUp = async () => (await pressY(), !!(await until(async () => (await menu()).open, 8000)));
+  const menuAway = async () => (await pressY(), !!(await until(async () => !(await menu()).open, 8000)));
   /** A thing on the menu with these words, pointed at and pressed with the trigger. */
   const pressOnMenu = async (label) => {
     const at = await until(() => ev((l) => window.__bitportalTest.console.sheet?.whereIs(l) ?? null, label), 8000);
@@ -208,29 +211,46 @@ try {
     await pointAndPress(at);
     return true;
   };
+  /** The door pressed, and the card it brings, if it brings one. */
+  const cardAtDoor = async () => {
+    await pressDoor(door);
+    return until(async () => { const c = await card(); return c && c.title ? c : null; }, 30000);
+  };
+  const back = async () => {
+    await pressCard("button:back");
+    await until(() => ev(() => window.__bitportalTest.crossing() === "none"), 15000);
+  };
+
   check("the menu comes up at the left hand's Y", await menuUp(), await menu());
   check("its Travel tab, pressed", (await pressOnMenu("Travel")) && !!(await until(async () => (await menu()).section === "travel", 8000)), await menu());
   const before = await menu();
-  check("the Doors setting is a row there, in a headset", before.buttons.some((b) => b.includes(LABEL)), before.buttons);
-  check("and it starts on, as the lobby's", (await setting()) === "known", await setting());
-  check("pressed: off, kept as the lobby keeps it", (await pressOnMenu(LABEL)) && (await until(async () => (await setting()) === "ask", 8000)), await setting());
+  check("Ask at each door, the kit's own words, is a row there, in a headset", before.buttons.some((b) => b.includes(LABEL)), before.buttons);
+  check("and it starts off: a door that checks out goes straight through", (await setting()) === "through", await kept());
+  check("pressed: on, kept as the lobby keeps it", (await pressOnMenu(LABEL)) && (await until(async () => (await setting()) === "ask", 8000)), await kept());
+  check("the menu goes at the left hand's Y again", await menuAway(), await menu());
 
-  // ---- A place they have been, with it off: the card, not straight through.
-  // The menu put away by the same Y.
-  await ev(() => window.__bitportalTest.device.controllers.left.updateButtonValue("y-button", 1));
-  await wait(150);
-  await ev(() => window.__bitportalTest.device.controllers.left.updateButtonValue("y-button", 0));
-  check("the menu goes at the left hand's Y again", !!(await until(async () => !(await menu()).open, 8000)), await menu());
-  await pressDoor(door);
-  const asked = await until(async () => { const c = await card(); return c && c.title ? c : null; }, 30000);
-  check("then a door to a place they have been stops at the card", !!asked && asked.title === tag(world, "title") && !asked.countdown, asked && { title: asked.title, countdown: asked.countdown });
-  await pressCard("button:back");
-  await until(() => ev(() => window.__bitportalTest.crossing() === "none"), 15000);
+  // ---- With it on: the whole card, no note and no countdown.
+  const asked = await cardAtDoor();
+  check("with Ask at each door on, a door that checks out stops at the card", !!asked && asked.title === tag(world, "title") && !asked.countdown && !(asked.lines ?? []).some((l) => (l.text ?? l) === NOTE), asked && { title: asked.title, countdown: asked.countdown, lines: asked.lines });
+  await back();
 
-  // ---- And on again.
+  // ---- Off again, and nothing noted yet: the first door that checks out shows the card once, with the kit's note.
   await menuUp();
   await pressOnMenu("Travel");
-  check("pressed again: on", (await pressOnMenu(LABEL)) && (await until(async () => (await setting()) === "known", 8000)), await setting());
+  check("pressed again: off", (await pressOnMenu(LABEL)) && (await until(async () => (await setting()) === "through", 8000)), await kept());
+  await menuAway();
+  const first = await cardAtDoor();
+  check("then the first door that checks out shows the card once, with the kit's note on it", !!first && (first.lines ?? []).some((l) => (l.text ?? l) === NOTE), first && first.lines);
+  check("and the note is kept as seen", (await kept()).doorsNoted === true, await kept());
+  await back();
+
+  // ---- After the note: straight through, no card.
+  const n = worldAsked.length;
+  await pressDoor(door);
+  const went = await until(() => worldAsked.length > n, 30000);
+  // Gone through, the room's page has left: no card is what that is.
+  const carded = await card().catch(() => null);
+  check("and the next goes straight through, with no card", !!went && !(carded && carded.title && carded.asking), { went, card: carded && { title: carded.title, asking: carded.asking } });
 
   check("no page errors", errors.length === 0, errors);
 } finally {
