@@ -1,4 +1,4 @@
-/* BitFeed 0.5.0 — headless, application-defined feed composition.
+/* BitFeed 0.8.0 — headless, application-defined feed composition.
  * Single-file browser build of @bitfeed/core. MIT license.
  * https://github.com/PR0M3TH3AN/bitfeed */
 var __create = Object.create;
@@ -73,7 +73,7 @@ var require_canonicalize = __commonJS({
 });
 
 // ../core/src/version.ts
-var ENGINE_VERSION = "0.4.0";
+var ENGINE_VERSION = "0.4.1";
 var RECIPE_SPEC = "bitfeed/1";
 
 // ../core/src/types.ts
@@ -1533,6 +1533,10 @@ function viewerSeedPart(viewer) {
   if (viewer === void 0 || viewer === null) return "";
   if (typeof viewer === "string") return viewer;
   try {
+    if (typeof viewer === "object" && !Array.isArray(viewer) && "session" in viewer) {
+      const { session: _session, ...rest } = viewer;
+      return hashObject(rest);
+    }
     return hashObject(viewer);
   } catch {
     return "";
@@ -1616,7 +1620,13 @@ var BitFeed = class {
     const enforced = this.enforcedStages();
     const warnings = [];
     const stages = [];
-    const collectDiagnostics = request.diagnostics === true;
+    const collectDiagnostics = request.diagnostics === true || typeof request.diagnostics === "object" && request.diagnostics !== null;
+    const collectDropReasons = typeof request.diagnostics === "object" && request.diagnostics !== null && request.diagnostics.dropReasons === true;
+    const dropReasons = {};
+    const dropped = (id, stage, provider) => {
+      if (!collectDropReasons || id in dropReasons) return;
+      dropReasons[id] = { stage, ...provider !== void 0 ? { provider } : {} };
+    };
     const baseContext = request.viewer !== void 0 && request.context?.viewer === void 0 ? { ...request.context, viewer: request.viewer } : request.context ?? {};
     const now = resolveNow(baseContext, this.clock);
     if (recipe.expires !== void 0 && recipe.expires <= now) {
@@ -1661,6 +1671,7 @@ var BitFeed = class {
     const vet = async (candidate) => {
       if (enforced === void 0) return { keep: true };
       for (const { entry, filter } of enforced.filters) {
+        const by = `filter:${entry.provider}`;
         let keep;
         try {
           keep = await filter.evaluate(candidate, context, entry.params ?? {}) === true;
@@ -1668,29 +1679,36 @@ var BitFeed = class {
           warnings.push(
             `Enforced filter "${entry.provider}" failed for ${candidate.id}; it was left out: ${describeError(error)}`
           );
-          return { keep: false };
+          return { keep: false, by };
         }
-        if (!keep) return { keep: false };
+        if (!keep) return { keep: false, by };
       }
       let decision;
       if (enforced.policy !== void 0) {
         const { entry, policy } = enforced.policy;
+        const by = `policy:${entry.provider}`;
         try {
           decision = await policy.decide(candidate, context, entry.params ?? {});
         } catch (error) {
           warnings.push(
             `Enforced policy "${entry.provider}" failed for ${candidate.id}; it was left out: ${describeError(error)}`
           );
-          return { keep: false };
+          return { keep: false, by };
         }
-        if (decision?.effect === "deny") return { keep: false, decision };
+        if (decision?.effect === "deny") return { keep: false, decision, by };
       }
       vetted.add(candidate);
       return { keep: true, ...decision !== void 0 ? { decision } : {} };
     };
     let enforcedOut = 0;
+    const enforcedOutBy = {};
+    const leftOut = (vetting) => {
+      enforcedOut += 1;
+      if (vetting.by !== void 0) enforcedOutBy[vetting.by] = (enforcedOutBy[vetting.by] ?? 0) + 1;
+    };
     const pool = /* @__PURE__ */ new Map();
     const lanes = /* @__PURE__ */ new Map();
+    const inLane = /* @__PURE__ */ new Map();
     const laneStats = {};
     const sourceCursorKey = (index, entry) => `${index}:${entry.provider}`;
     const sourced = await track(
@@ -1752,6 +1770,8 @@ var BitFeed = class {
         warnings.push(`Normalizer "${entry.normalizer}" is not registered; source "${entry.provider}" passed through unnormalized.`);
       }
       const laneIds = lanes.get(lane) ?? [];
+      const laneSet = inLane.get(lane) ?? /* @__PURE__ */ new Set();
+      inLane.set(lane, laneSet);
       let sourcedCount = 0;
       for (const raw of candidates) {
         let candidate = raw;
@@ -1781,7 +1801,10 @@ var BitFeed = class {
           if (!existing.lanes.includes(lane)) existing.lanes.push(lane);
           if (!existing.sources.includes(entry.provider)) existing.sources.push(entry.provider);
         }
-        if (!laneIds.includes(candidate.id)) laneIds.push(candidate.id);
+        if (!laneSet.has(candidate.id)) {
+          laneSet.add(candidate.id);
+          laneIds.push(candidate.id);
+        }
       }
       lanes.set(lane, laneIds);
       const stat = laneStats[lane] ?? { sourced: 0, eligible: 0, returned: 0 };
@@ -1797,18 +1820,18 @@ var BitFeed = class {
           const verdicts = await Promise.all(
             [...pool.values()].map(async (working) => ({ working, vetting: await vet(working.candidate) }))
           );
-          const dropped = /* @__PURE__ */ new Set();
+          const dropped2 = /* @__PURE__ */ new Set();
           for (const { working, vetting } of verdicts) {
             if (!vetting.keep) {
-              dropped.add(working.candidate.id);
+              dropped2.add(working.candidate.id);
               pool.delete(working.candidate.id);
+              leftOut(vetting);
             } else if (vetting.decision !== void 0) {
               working.enforcedPolicy = vetting.decision;
             }
           }
-          if (dropped.size > 0) {
-            enforcedOut += dropped.size;
-            for (const [lane, ids] of lanes) lanes.set(lane, ids.filter((id) => !dropped.has(id)));
+          if (dropped2.size > 0) {
+            for (const [lane, ids] of lanes) lanes.set(lane, ids.filter((id) => !dropped2.has(id)));
           }
           return pool.size;
         },
@@ -1829,10 +1852,14 @@ var BitFeed = class {
       }
       const surviving = new Set([...workingLanes.values()].flat());
       for (const id of [...pool.keys()]) {
-        if (!surviving.has(id)) pool.delete(id);
+        if (!surviving.has(id)) {
+          pool.delete(id);
+          dropped(id, "setops");
+        }
       }
+      const members = [...workingLanes.entries()].map(([lane, ids]) => [lane, new Set(ids)]);
       for (const [id, working] of pool) {
-        working.lanes = [...workingLanes.entries()].filter(([, ids]) => ids.includes(id)).map(([lane]) => lane);
+        working.lanes = members.filter(([, ids]) => ids.has(id)).map(([lane]) => lane);
       }
     }
     if (cursorState?.seen !== void 0 && cursorState.seen.length > 0) {
@@ -1950,7 +1977,10 @@ var BitFeed = class {
             })
           );
           for (const verdict of verdicts) {
-            if (!verdict.keep) pool.delete(verdict.id);
+            if (!verdict.keep) {
+              pool.delete(verdict.id);
+              dropped(verdict.id, "filter", entry.provider);
+            }
           }
           return pool.size;
         },
@@ -1986,6 +2016,7 @@ var BitFeed = class {
               working.policy = decision;
               if (decision.effect === "deny") {
                 pool.delete(working.candidate.id);
+                dropped(working.candidate.id, "policy", entry.provider);
               }
             }
             return pool.size;
@@ -1995,6 +2026,7 @@ var BitFeed = class {
       }
     }
     const eligibleCount = pool.size;
+    const eligibleIds = [...pool.keys()];
     const scorers = (recipe.scorers ?? []).filter((entry) => !missing.has(`scorer:${entry.provider}`)).flatMap((entry) => {
       const scorer = this.registry.getScorer(entry.provider);
       if (scorer === void 0) {
@@ -2096,6 +2128,7 @@ var BitFeed = class {
         warnings.push(`Constraint "${entry.provider}" is not registered; skipped.`);
         continue;
       }
+      const beforeConstraint = composed;
       composed = await track(
         "constrain",
         composed.length,
@@ -2112,8 +2145,18 @@ var BitFeed = class {
         },
         (result) => ({ out: result.length, provider: entry.provider })
       );
+      if (collectDropReasons) {
+        const kept = new Set(composed.map((working) => working.candidate.id));
+        for (const working of beforeConstraint) {
+          if (!kept.has(working.candidate.id)) dropped(working.candidate.id, "constrain", entry.provider);
+        }
+      }
     }
     const organic = composed.slice(0, limit).map((working) => toItem(working));
+    if (collectDropReasons) {
+      const inOrganic = new Set(organic.map((item) => item.candidate.id));
+      for (const id of eligibleIds) if (!inOrganic.has(id)) dropped(id, "mix");
+    }
     const placements = [];
     for (const entry of recipe.inserts ?? []) {
       if (missing.has(`insert:${entry.provider}`)) continue;
@@ -2131,8 +2174,9 @@ var BitFeed = class {
         );
         for (const [slot, candidate] of filled) {
           if (!slots.includes(slot)) continue;
-          if (!(await vet(candidate)).keep) {
-            enforcedOut += 1;
+          const vetting = await vet(candidate);
+          if (!vetting.keep) {
+            leftOut(vetting);
             continue;
           }
           placements.push({
@@ -2148,6 +2192,11 @@ var BitFeed = class {
       }
     }
     let items = weaveInserts(organic, placements, limit);
+    const organicIds = (list) => new Set(list.filter((item) => item.placement === void 0 || item.placement.type === "organic").map((item) => item.candidate.id));
+    if (collectDropReasons && placements.length > 0) {
+      const woven = organicIds(items);
+      for (const item of organic) if (!woven.has(item.candidate.id)) dropped(item.candidate.id, "insert");
+    }
     for (const entry of recipe.postProcessors ?? []) {
       if (missing.has(`postProcessor:${entry.provider}`)) continue;
       const processor = this.registry.getPostProcessor(entry.provider);
@@ -2155,6 +2204,7 @@ var BitFeed = class {
         warnings.push(`Post-processor "${entry.provider}" is not registered; skipped.`);
         continue;
       }
+      const beforeProcessor = items;
       items = await track(
         "postprocess",
         items.length,
@@ -2171,12 +2221,21 @@ var BitFeed = class {
         },
         (result) => ({ out: result.length, provider: entry.provider })
       );
+      if (collectDropReasons) {
+        const after = new Set(items.map((item) => item.candidate.id));
+        for (const id of organicIds(beforeProcessor)) if (!after.has(id)) dropped(id, "postprocess", entry.provider);
+      }
     }
     if (enforced !== void 0) {
       const checked = [];
       for (const item of items) {
-        if (vetted.has(item.candidate) || (await vet(item.candidate)).keep) checked.push(item);
-        else enforcedOut += 1;
+        if (vetted.has(item.candidate)) {
+          checked.push(item);
+          continue;
+        }
+        const vetting = await vet(item.candidate);
+        if (vetting.keep) checked.push(item);
+        else leftOut(vetting);
       }
       items = checked;
     }
@@ -2197,7 +2256,13 @@ var BitFeed = class {
       ...baseContext.session !== void 0 ? { session: baseContext.session } : {}
     };
     const nextCursor = advanceCursor(previousCursor, deliveredOrganic, sourceCursors);
-    const diagnostics = collectDiagnostics ? { stages, missingOptional: resolution.missingOptional, warnings, lanes: laneStats } : warnings.length > 0 ? { stages: [], missingOptional: resolution.missingOptional, warnings, lanes: laneStats } : void 0;
+    const diagnostics = collectDiagnostics ? {
+      stages,
+      missingOptional: resolution.missingOptional,
+      warnings,
+      lanes: laneStats,
+      ...collectDropReasons ? { dropReasons } : {}
+    } : warnings.length > 0 ? { stages: [], missingOptional: resolution.missingOptional, warnings, lanes: laneStats } : void 0;
     if (warnings.length > 0) {
       this.logger?.warn?.(`BitFeed composed "${recipe.name}" with ${warnings.length} warning(s)`, warnings);
     }
@@ -2226,7 +2291,11 @@ var BitFeed = class {
         eligibleCount,
         returned: items.length,
         providers: resolution.satisfied,
-        ...enforced !== void 0 ? { enforced: enforced.names, enforcedOut } : {}
+        ...enforced !== void 0 ? {
+          enforced: enforced.names,
+          enforcedOut,
+          enforcedOutBy: Object.fromEntries(enforced.names.map((name) => [name, enforcedOutBy[name] ?? 0]))
+        } : {}
       },
       ...diagnostics !== void 0 ? { diagnostics } : {}
     };

@@ -22,7 +22,8 @@ import { decidePreview, loadedPreview, loadPreview, type PreviewDecision } from 
 import { attachJumpList } from "../shared/jump.js";
 import { saveRoomText, storedRoomText } from "../shared/room.js";
 import { addSaved, isSaved, loadSaved, readLeft, refreshSaved, rememberLeft, removeSaved, savedEntries, savedUrls, storeSaved, type SavedPlace } from "../shared/saved.js";
-import { countedFor, fetchRatings, followsOf, ratingMark, talliesFor } from "../shared/ratings.js";
+import { countedFor, fetchRatings, followsOf, keptFollows, ratingMark, talliesFor } from "../shared/ratings.js";
+import { askViewer, mutedWorld, type Viewer } from "../shared/viewer.js";
 import { quietSigner, readSignedIn } from "../shared/session.js";
 import { label, pictureOf, profileOf, PROFILES_EVENT, wantProfiles } from "../shared/profiles.js";
 import { changedAllowList, isOperator, loadOperatorLists, publishAllowList, storeOperatorLists } from "../shared/operator.js";
@@ -32,7 +33,7 @@ import { checkHome, homeOf, loadHome, storeHome, type HomeChoice } from "../shar
 import { cleanRelays, loadSettings, saveSettings, type Settings } from "../shared/settings.js";
 import { FOV_CHOICES, loadPrefs, LOOK_CHOICES, storePrefs } from "../shared/prefs.js";
 import { plainShelf, type Candidate, type Shelf } from "../shared/shelves.js";
-import { accessFor, accessQueries, keepAccess, listRelays, listTroubles, loadKeptAccess, strangersThrough, throughAccess, type AccessSnapshot } from "../shared/access.js";
+import { accessFor, askAccess, keepAccess, listRelays, listTroubles, loadKeptAccess, strangersThrough, throughAccess, type AccessSnapshot } from "../shared/access.js";
 import { POOL_MOST } from "../shared/cyberspace.js";
 import { askVouch, cachedVerification, STRANGER_CHECKS_PAGE, STRANGER_CHECKS_VISIT, untilNoneAsked, verifyWorld, vouchedNow, type VerificationResult } from "../shared/verify.js";
 import { VERSION } from "../shared/version.js";
@@ -99,6 +100,8 @@ let engine = "";
 let notice = "";
 let relayNote = "";
 let signedIn: { pubkey: string; name?: string } | null = null;
+/** The visitor as BitFeed takes them (BitViewer v1, src/shared/viewer.ts), once known: handed to the shelves only. */
+let viewer: Viewer | null = null;
 const OPTOUT_KEY = "bitportal:optout";
 /** The room at the top of the page, once it is up. The page is whole without it. */
 let hero: import("./hero.js").Hero | null = null;
@@ -142,7 +145,8 @@ async function sortStrangers(): Promise<void> {
     strangers = [];
     return;
   }
-  const loose = catalog.unlisted.filter((e) => !isSaved(saved, e.id));
+  // Never someone they muted, nor a hashtag they muted.
+  const loose = catalog.unlisted.filter((e) => !isSaved(saved, e.id) && !mutedWorld(viewer?.mutes ?? null, { pubkey: e.event.pubkey, topics: e.world.topics }));
   strangers = (await strangersThrough(loose.map((entry) => ({ id: entry.id, adult: audienceOf(entry.world) === "adult", entry })), access())).map((x) => x.entry);
 }
 
@@ -189,7 +193,7 @@ function rankShelves(): Promise<void> {
       clearTimeout(timer);
       fallback("Ranking couldn't load, so this is the plain list.");
     };
-    const req: FeedRequest = { candidates: input, now: Math.floor(Date.now() / 1000), daySeed: new Date().toISOString().slice(0, 10), liked: tastes.like, disliked: tastes.dislike, access: lists };
+    const req: FeedRequest = { candidates: input, now: Math.floor(Date.now() / 1000), daySeed: new Date().toISOString().slice(0, 10), liked: tastes.like, disliked: tastes.dislike, access: lists, viewer };
     worker.postMessage(req);
   });
 }
@@ -1213,10 +1217,10 @@ async function refresh(): Promise<void> {
     // doors page can show every stranger Cyberspace can.
     queryRelays(settings.relays, { kinds: [WORLD_KIND], limit: POOL_MOST }, 4000),
     // And the operators' own lists, by name: their allow lists and their block lists.
-    Promise.all(accessQueries().map((f) => queryRelays(listRelays(settings.relays), f as Parameters<typeof queryRelays>[1], 4000).then((r) => r.events).catch(() => []))),
+    askAccess(queryRelays as never, listRelays(settings.relays), 4000).then((r) => r.events),
   ]);
   // Kept for the next visit: a blocked world doesn't come back while relays are slow.
-  accessEvents = keepAccess(lists.flat());
+  accessEvents = keepAccess(lists);
   const fresher = refreshSaved(saved, known.events);
   if (fresher !== saved) {
     saved = fresher;
@@ -1324,6 +1328,11 @@ async function start(): Promise<void> {
   void readSignedIn().then((who) => {
     signedIn = who;
     startSync();
+    // Their mute and interests lists, asked of their relays; the shelves ranked again with them where any are known.
+    void askViewer(queryRelays as never, { pubkey: who?.pubkey ?? null, relays: settings.relays, follows: who ? keptFollows(who.pubkey) : null }).then((v) => {
+      viewer = v;
+      if (v.mutes) void rank().then(() => draw());
+    });
     if (!who) return;
     const link = $("account-link");
     // By the name they chose for themselves, with their picture: never a string of hex.

@@ -825,9 +825,15 @@ repository holds no key.
 (a stranger's: not an operator's own, not on the starter set or an allow list,
 not one of the visitor's saved doors) is held until both of each operator's
 block lists have been read: the worlds block and the people block, each saying
-`ok` or `empty` with no copy of it dated in the future (BitFeed's own rule,
-word for word). Until then it is shown nowhere, rather than shown and then
-taken away; the starter set and saved doors don't wait. The lists are asked of
+`ok`, `empty` or `known_empty` with no copy of it dated in the future (BitFeed's
+own `isRead`, since 0.7.0). Until then it is shown nowhere, rather than shown and
+then taken away; the starter set and saved doors don't wait. **Known empty:**
+when two or more relays answer the whole request for the lists (each sends its
+end of results for every filter) and none has a copy of one, its operator keeps
+none: it reads as `known_empty`. Those lists are kept on the device
+(`bitportal:access-known-empty`, at most 32 `"<operator key>:<d>"`, only this
+copy's root keys, replaced whole at each reading), so they read at once on the
+next visit, and BitFeed's console line for each is said once a page. The lists are asked of
 the visitor's own relays and the kit's default relays, for the whole visit:
 while they are unread, again after 5, 10, 20 and 40 seconds and then each
 minute; once read, every five minutes, so a block made during a visit takes
@@ -1329,6 +1335,19 @@ the visitor's tastes, which go to BitFeed as a preference profile in the
 ranking's context, never in a recipe: a recipe can be shared, and what someone
 likes is theirs.
 
+**The viewer** (BitViewer v1, BitFeed 0.8.0; `src/shared/viewer.ts`): one object
+for who is looking, handed to BitFeed as `context.viewer` in the shelves and the
+Feed, and to nothing else: never to a world, never off the device. It carries
+their key (left out for a guest), their relays, who they follow, the hashtags of
+their interests list (NIP-51 kind 10015, lowercased) and their mute list (NIP-51
+kind 10000, one to one: `p` people, `t` hashtags, `e` events, `word` words; only
+its public tags, since the private part is sealed to their key). A field left
+out is unknown, and `[]` is known empty: the two lists are asked of their
+relays once a page, and are known only once a relay answers. What they mute is
+left out of every shelf and every sort of the Feed (BitFeed's `access.mutes`,
+words matched in a world's name and summary), and a muted person's or
+hashtag's world is never among strangers' worlds either.
+
 ## How a world gets a door
 
 On the copy at bitblocks.network nobody has to ask: a world that announces
@@ -1418,7 +1437,7 @@ file hashes in `vendor/integrity.json` (BitBlocks convention D7):
 | Package | From | Where |
 |---|---|---|
 | `@nswp/core` | the NSWP repo | `vendor/nswp/` |
-| BitFeed standalone (0.5.0, engine 0.4.0): `bitfeed.js`, `bitfeed-access.js`, `bitfeed-nostr.js` (`@bitfeed/nostr`) and their type declarations, which `tsconfig.json` reads | the BitFeed repo's `release/bitfeed-v<version>/` folder, by `BITFEED_VERSION` | `vendor/bitfeed/` |
+| BitFeed standalone (0.8.0, engine 0.4.1): `bitfeed.js`, `bitfeed-access.js`, `bitfeed-nostr.js` (`@bitfeed/nostr`) and their type declarations, which `tsconfig.json` reads | the BitFeed repo's `release/bitfeed-v<version>/` folder, by `BITFEED_VERSION` | `vendor/bitfeed/` |
 | `nswp-sdk/three` (avatars, voice, rooms, the headset console), `nswp-sdk/home` (the room's furniture), `nswp-sdk/ui` (the HUD) and `nswp-sdk/terminal` (the terminal panel, fetched only when one is opened) | the NSWP repo | `vendor/nswp/` |
 | The Docent (`docent.glb`, and the faces its eye shows), everyone's body where they wear no model of their own (kit 0.116.0), served at `/docent/kit/` where the kit looks for it, as the kit's sounds are at `/sounds/kit/` and its hands at `/hands/kit/`. Without it everyone in the room is a plain stand-in | the NSWP repo (`packages/sdk/assets/docent`) | `vendor/nswp/docent/` |
 | BitLogin's build (BitPortal loads its client, `bitlogin-client.js`) | the bitlogin repo's `release/` folder | `public/vendor/bitlogin/` |

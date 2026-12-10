@@ -5,6 +5,7 @@
 import { ENGINE_VERSION, rankShelves } from "../shared/rank.js";
 import type { Candidate, Shelf } from "../shared/shelves.js";
 import type { AccessSnapshot } from "../shared/access.js";
+import type { Viewer } from "../shared/viewer.js";
 
 export interface FeedRequest {
   candidates: Candidate[];
@@ -16,6 +17,8 @@ export interface FeedRequest {
   disliked?: string[];
   /** What the operators' lists say, resolved on the page (plain data: it crosses to here as it is). */
   access: AccessSnapshot;
+  /** The visitor as BitFeed takes them (BitViewer v1, src/shared/viewer.ts), and their mutes: plain data too. */
+  viewer?: Viewer | null;
 }
 export interface FeedResponse {
   ok: boolean;
@@ -25,10 +28,10 @@ export interface FeedResponse {
 }
 
 self.onmessage = async (e: MessageEvent<FeedRequest>) => {
-  const { candidates, now, daySeed, liked, disliked, access } = e.data;
+  const { candidates, now, daySeed, liked, disliked, access, viewer } = e.data;
   let res: FeedResponse;
   try {
-    res = { ok: true, shelves: await rankShelves(candidates, now, daySeed, { like: liked ?? [], dislike: disliked ?? [] }, access), engine: ENGINE_VERSION };
+    res = { ok: true, shelves: await rankShelves(candidates, now, daySeed, { like: liked ?? [], dislike: disliked ?? [] }, access, viewer ?? null), engine: ENGINE_VERSION };
   } catch (err) {
     res = { ok: false, shelves: [], engine: ENGINE_VERSION, error: err instanceof Error ? err.message : String(err) };
   }

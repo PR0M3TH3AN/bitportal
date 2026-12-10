@@ -19,11 +19,12 @@
  * from signed events checked with `verifyEvent` (`resolveEndorsements`). Both travel in the context, never a recipe.
  */
 import { createBitFeed, createRegistry, explanationRows, presets, providers, type FeedRecipe as Recipe } from "bitfeed";
-import { accessEnforce, registerAccessProviders, withAccess, type AccessSnapshot } from "bitfeed/access";
+import { accessEnforce, registerAccessProviders, withAccess, withMutes, type AccessSnapshot } from "bitfeed/access";
 import { friendsSortRecipe, ratedSortRecipe, registerEndorsementProviders, resolveEndorsements, withEndorsements, type ParsedRating } from "bitfeed/nostr";
 import { INSTANCE } from "./instance.js";
 import { preferenceProfile } from "./tastes.js";
 import { whySentence } from "./shelves.js";
+import type { Viewer } from "./viewer.js";
 import { parseRating, verifyEvent, type NostrEvent } from "@nswp/core";
 
 /** A world in the Feed, with what the sorts weigh. */
@@ -36,6 +37,9 @@ export interface FeedCandidate {
   url: string;
   /** Who announced it. */
   pubkey: string;
+  /** Its name and what it says of itself: where the visitor's muted words are looked for. */
+  title?: string;
+  summary?: string;
 }
 
 /** What the visitor has that the sorts weigh. All of it is on this device already, or public. */
@@ -76,7 +80,8 @@ export const FEED_SORTS: readonly FeedSortDef[] = [
 
 // The operators' lists are a stage of BitFeed's own (`access.lists`, src/shared/access.ts), enforced in every sort.
 const registry = registerEndorsementProviders(registerAccessProviders(providers.registerStandardProviders(createRegistry())));
-const engine = createBitFeed({ registry, enforce: accessEnforce({ allowOnly: INSTANCE.allowListOnly }) });
+// And the visitor's own mute list (BitViewer's `mutes`, read into `context.mutes`), where it is known.
+const engine = createBitFeed({ registry, enforce: accessEnforce({ allowOnly: INSTANCE.allowListOnly, mutes: true }) });
 
 /** Ratings as BitFeed reads them: only those whose signature checks out, parsed by NSWP's own reader. */
 function parsedRatings(events: readonly NostrEvent[]): ParsedRating[] {
@@ -89,13 +94,14 @@ function parsedRatings(events: readonly NostrEvent[]): ParsedRating[] {
 }
 
 /** The Feed in one sort: every world, best first, each with why it is there ("Here because …", or ""). */
-export async function rankFeed(candidates: readonly FeedCandidate[], sort: FeedSort, signals: FeedSignals, now: number, access: AccessSnapshot): Promise<{ id: string; why: string }[]> {
+export async function rankFeed(candidates: readonly FeedCandidate[], sort: FeedSort, signals: FeedSignals, now: number, access: AccessSnapshot, viewer: Viewer | null = null): Promise<{ id: string; why: string }[]> {
   const def = FEED_SORTS.find((d) => d.id === sort) ?? FEED_SORTS[0]!;
   // Where they like nothing, the hashtags of places they saved stand in, said as such.
   const recipe: Recipe = sort === "tags" && signals.like.length === 0 && signals.savedTopics.length > 0 ? { ...presets.tasteRecipe({ reasons: { "bitfeed.preference": LIKE_SAVED } }), name: def.recipe.name } : def.recipe;
   const input = candidates.map((c) => ({ id: c.id, value: c.id, metadata: { ...c } as unknown as Record<string, unknown> }));
   const endorsements = resolveEndorsements({ follows: signals.follows, lists: signals.lists, ratings: parsedRatings(signals.ratings), counted: signals.counted, verify: (e) => verifyEvent(e as NostrEvent) });
-  const context = withEndorsements(withAccess({ now, metadata: { [providers.PREFERENCE_CONTEXT_KEY]: preferenceProfile(signals, signals.savedTopics) } }, access), endorsements);
+  const base = withEndorsements(withAccess({ now, ...(viewer ? { viewer: viewer.viewer } : {}), metadata: { [providers.PREFERENCE_CONTEXT_KEY]: preferenceProfile(signals, signals.savedTopics) } }, access), endorsements);
+  const context = viewer?.mutes ? withMutes(base, viewer.mutes) : base;
   const result = await engine.compose({ recipe, candidates: input, context });
   // Each door's reason is its sort's own words, where it has any; how new a world is only breaks ties and says nothing.
   return result.items.map((item) => ({ id: item.candidate.id, why: whySentence(explanationRows(item)) }));

@@ -1,4 +1,4 @@
-/* BitFeed 0.5.0: type declarations for bitfeed.js (@bitfeed/core). MIT license. */
+/* BitFeed 0.8.0: type declarations for bitfeed.js (@bitfeed/core). MIT license. */
 
 declare namespace __version {
   /**
@@ -10,7 +10,7 @@ declare namespace __version {
    * Bump this whenever composition semantics change — ordering, mixing,
    * constraint application, tiebreaks — even if no public type changes.
    */
-  export const ENGINE_VERSION = "0.4.0";
+  export const ENGINE_VERSION = "0.4.1";
   /** The recipe schema BitFeed Core understands (§23). */
   export const RECIPE_SPEC = "bitfeed/1";
 }
@@ -108,6 +108,13 @@ declare namespace __types {
        * post-processed alike. A count, never ids. Present with `enforced`.
        */
       enforcedOut?: number;
+      /**
+       * The same count, split by the enforced stage that left each candidate out,
+       * keyed as in `enforced` (`{ "filter:access.lists": 3, "filter:access.hold": 12 }`).
+       * Every enforced stage is listed, with 0 where it left nothing out. Present
+       * with `enforced`.
+       */
+      enforcedOutBy?: Record<string, number>;
   }
   export interface StageDiagnostic {
       stage: BitFeedStage;
@@ -119,6 +126,15 @@ declare namespace __types {
       /** Milliseconds. Wall-clock, so it is reporting only — never an input to composition. */
       durationMs?: number;
       notes?: string;
+  }
+  /**
+   * Why a candidate is not in the feed: the first stage of the recipe that left
+   * it out, and its provider when that stage has one. See
+   * `BitFeedDiagnostics.dropReasons`.
+   */
+  export interface DropReason {
+      stage: BitFeedStage;
+      provider?: string;
   }
   export interface BitFeedDiagnostics {
       stages: StageDiagnostic[];
@@ -132,6 +148,19 @@ declare namespace __types {
           eligible: number;
           returned: number;
       }>;
+      /**
+       * Present only when asked for with `diagnostics: { dropReasons: true }`: for
+       * each candidate the recipe's stages left out, the first stage that did.
+       * - `filter` / `policy` (with the provider): it refused the candidate.
+       * - `setops`: the recipe's set operations removed it.
+       * - `mix`: eligible, but cut at the limit (or in no lane the mix draws on).
+       * - `constrain` (with the provider): a constraint removed it.
+       * - `insert`: its place went to an inserted item.
+       * - `postprocess` (with the provider): a post-processor removed it.
+       * The host's enforced stages are never listed here (`receipt.enforcedOut`
+       * stays a count), nor are items an earlier page of the cursor delivered.
+       */
+      dropReasons?: Record<string, DropReason>;
   }
   /** §69 */
   export interface BitFeedResult<T = unknown> {
@@ -765,8 +794,14 @@ declare namespace __pipeline_compose {
       viewer?: unknown;
       limit?: number;
       cursor?: string;
-      /** Collect per-stage diagnostics. Off by default; it costs timing calls. */
-      diagnostics?: boolean;
+      /**
+       * Collect per-stage diagnostics. Off by default; it costs timing calls.
+       * `{ dropReasons: true }` turns them on and also says, per candidate the
+       * recipe left out, the first stage that did (`diagnostics.dropReasons`).
+       */
+      diagnostics?: boolean | {
+          dropReasons?: boolean;
+      };
   }
   export class BitFeed {
       private readonly registry;
@@ -1605,6 +1640,7 @@ declare namespace __index {
   export import BitFeedCandidate = __types.BitFeedCandidate;
   export import BitFeedContext = __types.BitFeedContext;
   export import BitFeedDiagnostics = __types.BitFeedDiagnostics;
+  export import DropReason = __types.DropReason;
   export import BitFeedItem = __types.BitFeedItem;
   export import BitFeedReceipt = __types.BitFeedReceipt;
   export import BitFeedResult = __types.BitFeedResult;
@@ -1739,6 +1775,7 @@ export import CapabilityResolution = __index.CapabilityResolution;
 export import ComposeRequest = __index.ComposeRequest;
 export import Constraint = __index.Constraint;
 export import CursorState = __index.CursorState;
+export import DropReason = __index.DropReason;
 export import ENGINE_VERSION = __index.ENGINE_VERSION;
 export import EnforceOptions = __index.EnforceOptions;
 export import EnforcedEntry = __index.EnforcedEntry;

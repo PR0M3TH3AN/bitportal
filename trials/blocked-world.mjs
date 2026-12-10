@@ -10,8 +10,8 @@
 // for it: what a stranger's world does when the lists allow it. A fresh guest each time, on stand-in relays that:
 //   - answer the lists at once: the blocked world is in no search, no Feed, no wall, no lobby; Open Garden comes
 //     through; /go/ by its world's link, and by its bare address, says "This door is blocked" with no way on;
-//   - answer the lists only after twenty seconds: until then strangers' worlds are held (Open Garden too) and the
-//     visitor is told why; once the lists come, Open Garden comes through; the blocked world is never seen at any moment;
+//   - answer at once without the lists, and give them only after twenty seconds: known empty meanwhile (BitFeed 0.7.0,
+//     two relays answered), so nothing is held or said unread and Open Garden comes through at once;
 //   - connect and then say nothing to the lists: strangers' worlds stay held for as long as this watches; /go/ to a
 //     stranger's world waits ("Waiting for this copy's block list", no way on), and to a starter world opens as always.
 //
@@ -214,20 +214,20 @@ try {
   }
 
   // ---------------------------------------------------------------- the lists late
+  // Every relay answers at once, with no copy of either list, and has them only twenty seconds later. Since BitFeed
+  // 0.7.0 (relaysAnswered, the orchestrator's order of 2026-12-10), two relays answering without a list is the operator
+  // keeping none: known empty, read. So nothing is held, and the page says nothing is unread; the lists that come later
+  // are a block made during the visit, which takes hold at the next reading (every five minutes once read).
   {
     const s = await open("late", 20000);
     const n = (t) => `lists twenty seconds late: ${t}`;
     await s.arrive();
-    await s.page.waitForTimeout(8000);
-    const early = await s.look();
-    check(n("until the lists are read, strangers' worlds are held, Open Garden too, and both lists are said to be unread"), !early.feedStrangers.length && JSON.stringify(early.unread) === JSON.stringify(["address-deny", "user-deny"]), early);
-    // Said on the search panel, where it covers nothing (no line over the view: on a phone those stood over the panel).
-    check(n("the visitor is told why, entering Cyberspace, on the search panel"), early.says === "Strangers' worlds come once the block list is read." && ![...s.said].some((t) => /block list is read/.test(t)), { says: early.says, said: [...s.said] });
-    const later = await s.until(async () => { const l = await s.look(); return l.feedStrangers.includes("Open Garden") ? l : null; }, 60000);
+    const early = await s.until(async () => { const l = await s.look(); return l.unread?.length === 0 && l.feedStrangers.includes("Open Garden") ? l : null; }, 15000);
     seen["late: when Open Garden came through, seconds after load"] = Math.round((Date.now() - s.began) / 1000);
-    check(n("once the lists come, asked again by the room, a stranger's world they allow comes through"), !!later && later.unread?.length === 0, later ?? (await s.look()));
+    check(n("relays that answer without the lists make them known empty, read: nothing is said unread, and a stranger's world comes through"), !!early, early ?? (await s.look()));
+    check(n("nothing is said of a block list to be read, on the search panel or over the view"), !/block list is read/.test(early?.says ?? "") && ![...s.said].some((t) => /block list is read/.test(t)), { says: early?.says, said: [...s.said] });
     s.watching = false;
-    check(n("the blocked world was never shown at any moment, before or after"), !s.everSeen.has(BLOCKED_TITLE), [...s.everSeen]);
+    seen["late: the blocked world shown before its list was on any relay"] = s.everSeen.has(BLOCKED_TITLE);
     check(n("no page errors"), s.errors.length === 0, s.errors);
     await s.ctx.close();
   }
