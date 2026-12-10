@@ -1237,6 +1237,20 @@ The Sound part of the menu says which piece of the room's music is playing,
 by name ("Playing here: room-e. Next of 8"). Pressing it goes on to the
 next, and "Music: off" silences it.
 
+### Wavlake
+
+In the menu of the page that keeps the screen (`/shell/`), where the visitor's
+own music plays so it doesn't stop at a door, a Wavlake tab searches
+[Wavlake](https://wavlake.com)'s catalog for an artist, an album or a song,
+and plays what it finds through the same player as their own songs, heard only
+by them (the kit's `addWavlakeControls`, kit 0.149.0). The catalog is read
+from Wavlake's relay (`wss://relay.wavlake.com`) at the first search, and
+songs are played from its stream host, `https://stream.wavlake.com`: the one
+address `/shell/`'s rules add to `media-src` (the owner's word, 2026-12-10),
+and no other page's. A song Wavlake asks a cent a play for plays its preview
+and says so; nothing here pays. `trials/shell-wavlake.mjs` tries it with real
+presses, on stand-ins for Wavlake's relay and stream host.
+
 ### Music between visitors
 
 A visitor playing their own music in the room can offer it to people near

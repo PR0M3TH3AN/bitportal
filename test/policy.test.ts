@@ -175,7 +175,7 @@ describe("where a visitor signs in to BitPortal itself (owner's decision, 2026-1
     expect(build.split("frame-src").length - 1).toBe(3);
     expect(build.split("frame-src").slice(1).map((after) => after.startsWith(" 'self' https: ${signInOrigin}") || after.startsWith(' ${[...frames, signInOrigin].join(" ")}`') || after.startsWith(" 'none';"))).toEqual([true, true, true]);
     expect(build.split("frame-src 'none'").length - 1).toBe(1);
-    expect(build).toContain(`const rulesFor = ({ frames = [], framedBy = "'none'", models = false } = {}) =>`);
+    expect(build).toContain(`const rulesFor = ({ frames = [], framedBy = "'none'", models = false, media = [] } = {}) =>`);
     expect(build).toContain("const csp = rulesFor({ models: true });");
     // A page that draws a model may read the pictures inside it from a blob: address it made itself (three's loader
     // in Chromium): that is all `models` adds, and it adds no address to reach.
@@ -202,11 +202,18 @@ describe("where a visitor signs in to BitPortal itself (owner's decision, 2026-1
     expect(build.split("rulesFor(").length - 1).toBe(5);
     expect(build).toContain(`const cspFramed = rulesFor({ framedBy: "'self'" });`);
     expect(build).toContain(`const cspRoom = rulesFor({ frames: ["'self'"], framedBy: "'self'", models: true });`);
-    expect(build).toContain(`const cspShell = rulesFor({ frames: ["'self'", "https:"] });`);
+    expect(build).toContain(`const cspShell = rulesFor({ frames: ["'self'", "https:"], media: [WAVLAKE_STREAM] });`);
+    // Wavlake's stream host may be played from by the shell alone, where the visitor's music plays (the owner's "Yes,
+    // allow them", 2026-12-10): no other page's rules name it, and the room's menu has no Wavlake rows.
+    expect(build).toContain('const WAVLAKE_STREAM = "https://stream.wavlake.com";');
+    expect(build.split("media: [").length - 1).toBe(1);
+    expect(build.split("WAVLAKE_STREAM").length - 1).toBe(2);
+    expect(readFileSync(new URL("../src/shell/menu.ts", import.meta.url), "utf8")).toContain("addWavlakeControls(controls, sounds);");
+    expect(readFileSync(new URL("../src/walk/main.ts", import.meta.url), "utf8")).not.toContain("addWavlakeControls");
     // Its rules are written out a second time, whole, and the build stops if the two differ: the page draws the
     // visitor's menu over other people's worlds and frames the sign-in address's panel, so none of these words may
     // change by a change made somewhere else (NSWP docs/plans/the-clients-menu.md, 17.1).
-    expect(build).toContain("const cspShellWritten = `default-src 'self'; script-src 'self'; worker-src 'self'; frame-src 'self' https: ${signInOrigin}; style-src 'self'; font-src 'self'; img-src 'self' data: blob:; media-src 'self' blob: mediastream:; connect-src 'self' https: wss:; base-uri 'none'; form-action 'none'; frame-ancestors 'none'`;");
+    expect(build).toContain("const cspShellWritten = `default-src 'self'; script-src 'self'; worker-src 'self'; frame-src 'self' https: ${signInOrigin}; style-src 'self'; font-src 'self'; img-src 'self' data: blob:; media-src 'self' blob: mediastream: https://stream.wavlake.com; connect-src 'self' https: wss:; base-uri 'none'; form-action 'none'; frame-ancestors 'none'`;");
     expect(build).toContain("if (cspShell !== cspShellWritten) throw new Error(");
     expect(build.indexOf("if (cspShell !== cspShellWritten)")).toBeLessThan(build.indexOf('"/shell(/.*)?"'));
     expect(build).toContain('{ source: "/walk(/.*)?", headers: guards(cspRoom) },');
