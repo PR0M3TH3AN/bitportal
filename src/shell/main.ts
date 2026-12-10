@@ -46,7 +46,7 @@ const HELLO_MS = 4000;
 const AT_MOST_MS = 15_000;
 
 /** The sign-in address: the real one, which is what a world knows its own signer by. */
-const SIGN_IN = new URL(INSTANCE.signer ?? "https://bitlogin.network/").origin;
+const SIGN_IN = new URL(INSTANCE.signer ?? "https://login.bitportal.network/").origin;
 const filled = (): boolean => !!document.fullscreenElement;
 /** Asked, by the front page's "Enter Cyberspace", to fill the screen at the visitor's first press (fillAtFirstPress). */
 let fillWanted = false;

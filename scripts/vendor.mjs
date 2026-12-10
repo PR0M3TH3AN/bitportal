@@ -174,8 +174,10 @@ if (take("bitlogin", "@bitlogin/widget")) {
   // And against what BitLogin's own site serves, file by file: the release's integrity.json describes the build that was
   // made, and a build made on a damaged disk is described faithfully (2026-12-04: one flipped bit in an installed
   // package reached every release built there, and every check above passed). bitlogin.network serves the same files
-  // at /vendor/bitlogin/. Nothing is taken where one differs. BITLOGIN_LIVE names another site to compare with.
-  const live = (process.env.BITLOGIN_LIVE || "https://bitlogin.network/vendor/bitlogin/").replace(/\/?$/, "/");
+  // at /vendor/bitlogin/, and login.bitportal.network (the sign-in address BitPortal names) the same files again: it is
+  // read there, as what BitPortal's visitors are served. Nothing is taken where one differs. BITLOGIN_LIVE names
+  // another site to compare with.
+  const live = (process.env.BITLOGIN_LIVE || "https://login.bitportal.network/vendor/bitlogin/").replace(/\/?$/, "/");
   const differ = [];
   for (const [name, f] of Object.entries(upstream.files)) {
     const res = await fetch(new URL(name, live), { redirect: "error", cache: "no-store" });

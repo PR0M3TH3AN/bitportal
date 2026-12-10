@@ -69,7 +69,7 @@ describe("what BitPortal asks its sign-in address to let it do", () => {
   });
   it("is asked of the same address a world is told to sign in at: one sign-in", () => {
     expect(signInAddress()).toBe(INSTANCE.signer);
-    expect(signInHost()).toBe("bitlogin.network");
+    expect(signInHost()).toBe("login.bitportal.network");
   });
 });
 
