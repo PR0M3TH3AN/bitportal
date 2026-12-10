@@ -7,15 +7,15 @@ import {
   keptSize,
   setDrawnAtOwnSize,
   sizeSwitch
-} from "./shared-YBKKAKZX.js";
+} from "./shared-P35TCQG6.js";
 import {
   mountMenu,
   portHere,
   sheetOf
-} from "./shared-VF4JSACJ.js";
+} from "./shared-EEAGFJG6.js";
 import {
   ICONS
-} from "./shared-QZ56UIRI.js";
+} from "./shared-6X7DLYKK.js";
 import {
   helpWords
 } from "./shared-EGXGKKYY.js";
@@ -30,7 +30,7 @@ import {
   picturesSwitch,
   setArrivesUnseen,
   unseenSwitch
-} from "./shared-TDD5ZA5V.js";
+} from "./shared-5Y5PCRLW.js";
 import {
   BAR_FIRST,
   STANDARD_TABS,
@@ -38,17 +38,17 @@ import {
   coloursFromLook,
   mixHex,
   standardTab
-} from "./shared-4BFXJO7P.js";
+} from "./shared-AOHI6EZQ.js";
 import "./shared-W7K55XR5.js";
 import {
   fullscreenAction,
   watchEscape
-} from "./shared-XMV2RXTA.js";
+} from "./shared-DONHRLAS.js";
 import {
   arriveWith,
   changeSettings,
   currentSettings
-} from "./shared-XRKZCN6C.js";
+} from "./shared-GREYRXEQ.js";
 import "./shared-QLSLERQ3.js";
 
 // packages/sdk/src/ui/port-below.ts

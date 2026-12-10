@@ -32,6 +32,7 @@ import {
   PAD_SIZES,
   PANEL_LIMITS,
   PANEL_LOOKS,
+  PASTE_SAID,
   PORTAL_PICTURE_FADE_S,
   PORTAL_SOFT_WATER,
   PORTAL_WATER,
@@ -160,7 +161,7 @@ import {
   worldSaves,
   worldSigner,
   youCard
-} from "./shared-LVMBPX7G.js";
+} from "./shared-WOOG74PG.js";
 import {
   DOCENT_LIMITS,
   DOOR_REACH,
@@ -189,14 +190,14 @@ import {
   recordVoice,
   toPcm16,
   wasRefreshed
-} from "./shared-UBZ34GUM.js";
+} from "./shared-3VO5KTE2.js";
 import {
   CUES,
   addSoundControls,
   createSounds,
   saveFile
-} from "./shared-YBKKAKZX.js";
-import "./shared-QZ56UIRI.js";
+} from "./shared-P35TCQG6.js";
+import "./shared-6X7DLYKK.js";
 import {
   CROUCH_DROP,
   CROUCH_EASE_S,
@@ -236,7 +237,7 @@ import {
   strideOf,
   visitorFov,
   watchFov
-} from "./shared-TDD5ZA5V.js";
+} from "./shared-5Y5PCRLW.js";
 import {
   CLICKED_MEANINGS,
   MEANT_THINGS_MOST,
@@ -252,7 +253,7 @@ import {
   setShowsPictures,
   showsPictures,
   viewCovers
-} from "./shared-4BFXJO7P.js";
+} from "./shared-AOHI6EZQ.js";
 import {
   ADD_REFUSED,
   CANCELLED_FRESH_SECONDS,
@@ -277,7 +278,7 @@ import {
   setShowsItems,
   showsBought,
   showsItems
-} from "./shared-PDNQV3X5.js";
+} from "./shared-5OCCKJZ6.js";
 import {
   askOwn,
   askWell,
@@ -295,7 +296,7 @@ import {
   fullscreenWaiting,
   prefersFullscreen,
   resumeFullscreen
-} from "./shared-XMV2RXTA.js";
+} from "./shared-DONHRLAS.js";
 import {
   arriveWith,
   arrivedSettings,
@@ -310,7 +311,7 @@ import {
   reportSettings,
   startingForm,
   usedForm
-} from "./shared-XRKZCN6C.js";
+} from "./shared-GREYRXEQ.js";
 import "./shared-QLSLERQ3.js";
 export {
   ADD_REFUSED,
@@ -372,6 +373,7 @@ export {
   PAD_SIZES,
   PANEL_LIMITS,
   PANEL_LOOKS,
+  PASTE_SAID,
   PATH_MOST,
   PERSON_FACES,
   PICTURE_LIMITS,

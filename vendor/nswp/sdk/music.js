@@ -2534,6 +2534,21 @@ var Choir = class {
 import { madePartSoFar, nextPart, parseMadeParts } from "@nswp/core";
 var SERVED_AT_ONCE = 3;
 var SERVED_AT_ONCE_MOST = 6;
+function askServedList(workBase, o = {}) {
+  const get = o.fetch ?? fetch;
+  const base = new URL(workBase, globalThis.location?.href ?? "http://localhost/");
+  return (async () => {
+    try {
+      if (o.signal?.aborted) return null;
+      const res = await get(new URL("parts.json", base).href, { cache: "no-cache", ...o.signal ? { signal: o.signal } : {} });
+      if (!res.ok) return null;
+      const read = parseMadeParts(await res.json());
+      return read.ok ? read.value : null;
+    } catch {
+      return null;
+    }
+  })();
+}
 var hex = (b) => [...new Uint8Array(b)].map((x) => x.toString(16).padStart(2, "0")).join("");
 var sha256 = async (b) => hex(await crypto.subtle.digest("SHA-256", b));
 var decodesSoFar = true;
@@ -2649,17 +2664,10 @@ async function fetchAll(workBase, onPart, o, openings) {
     if (signal?.aborted) throw signal.reason ?? new Error("aborted");
   };
   const base = new URL(workBase, globalThis.location?.href ?? "http://localhost/");
-  let parts;
-  try {
-    if (signal?.aborted) return r;
-    const res = await get(new URL("parts.json", base).href, { cache: "no-cache", ...asked });
-    if (!res.ok) return r;
-    const read = parseMadeParts(await res.json());
-    if (!read.ok) return r;
-    parts = o.kind ? read.value.parts.filter((p) => (p.kind ?? "singer") === o.kind) : read.value.parts;
-  } catch {
-    return r;
-  }
+  if (signal?.aborted) return r;
+  const list = await (o.list ?? askServedList(workBase, { fetch: get, ...asked }));
+  if (!list || signal?.aborted) return r;
+  const parts = o.kind ? list.parts.filter((p) => (p.kind ?? "singer") === o.kind) : list.parts;
   r.listed = true;
   r.total = parts.length;
   const tell = () => o.onEach?.({ ...r, got: new Set(r.got), failed: [...r.failed], begunEarly: new Set(r.begunEarly) });
@@ -2867,6 +2875,7 @@ async function makeSingerParts(from, onPart, onProgress = () => {
     kind: "singer",
     ...o.onOpenings ? { onOpenings: o.onOpenings } : {},
     ...from.distance ? { distance: from.distance } : {},
+    ...from.servedList ? { list: from.servedList } : {},
     ...signal ? { signal } : {},
     onEach: (r2) => {
       Object.assign(state, { made: r2.got.size, total: Math.max(state.total, r2.total), fromWorld: r2.got.size, keptBytes: r2.keptBytes, codec: r2.got.size ? "webm" : state.codec, keptHere: r2.keptHere });
@@ -3005,7 +3014,7 @@ async function makeParts(from, onPart, onProgress = () => {
   let playing = null;
   const play = () => playing ??= (async () => {
     if (from.instruments !== void 0 && !from.instruments.length || signal?.aborted) return;
-    const served = from.served === false ? null : await fetchServedParts(from.workBase, take, { kind: "instrument", ...signal ? { signal } : {} });
+    const served = from.served === false ? null : await fetchServedParts(from.workBase, take, { kind: "instrument", ...from.servedList ? { list: from.servedList } : {}, ...signal ? { signal } : {} });
     if (signal?.aborted) return;
     if (served) players.total = Math.max(players.total, served.total);
     const all = from.instruments ? from.instruments.every((id) => had.has(id)) : !!served?.listed && served.total > 0 && !served.failed.length && had.size === served.total;
@@ -3890,6 +3899,7 @@ export {
   WORKERS_DEFAULT,
   WORKERS_MOST,
   WebmPart,
+  askServedList,
   beatAt,
   boardLayout,
   boardLetterHeight,

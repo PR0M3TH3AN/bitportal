@@ -3,7 +3,7 @@ import {
 } from "./shared-EGXGKKYY.js";
 import {
   visitorsOwnRow
-} from "./shared-TDD5ZA5V.js";
+} from "./shared-5Y5PCRLW.js";
 import {
   KIT_QUESTION_TABS,
   OFFER_ROW,
@@ -12,7 +12,7 @@ import {
   loadPicture,
   plainPress,
   viewCovers
-} from "./shared-4BFXJO7P.js";
+} from "./shared-AOHI6EZQ.js";
 import "./shared-W7K55XR5.js";
 import {
   changeSettings,
@@ -25,7 +25,7 @@ import {
   setSaver,
   sinceHere,
   speakMenu
-} from "./shared-XRKZCN6C.js";
+} from "./shared-GREYRXEQ.js";
 import "./shared-QLSLERQ3.js";
 
 // packages/sdk/src/menu-above.ts
