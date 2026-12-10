@@ -182,8 +182,11 @@ describe("where a visitor signs in to BitPortal itself (owner's decision, 2026-1
     expect(build).toContain('`connect-src \'self\'${models ? " blob:" : ""} https: wss:`');
     expect(build).toContain(`"script-src 'self'"`);
     expect(build).not.toContain("wasm-unsafe-eval");
-    // Every page but four is under those rules, and each path is under one set of rules only.
-    expect(build).toContain('{ source: "/((?!(?:walk|go|shell|item-box)(?:/|$)).*)", headers: guards(csp) },');
+    // Every page but five is under those rules, and each path is under one set of rules only.
+    expect(build).toContain('{ source: "/((?!(?:walk|go|shell|item-box|computers)(?:/|$)).*)", headers: guards(csp) },');
+    // Your computers: the same rules, but that this site itself may frame it (the shell, beside a world). Nobody else.
+    expect(build).toContain(`const cspComputers = rulesFor({ framedBy: "'self'", models: true });`);
+    expect(build).toContain('{ source: "/computers(/.*)?", headers: guards(cspComputers) },');
     // The address in the policy is read from this instance's own settings, as the one named to worlds.
     expect(/^\s*signer:\s*"(https:\/\/[^"]+)"/m.exec(readFileSync(new URL("../src/shared/instance.ts", import.meta.url), "utf8"))?.[1]).toBe(INSTANCE.signer);
   });
@@ -193,9 +196,10 @@ describe("where a visitor signs in to BitPortal itself (owner's decision, 2026-1
   it("lets one page keep the screen, framing its own room, its Airlock and any https world (2026-11-20, 2026-12-04)", async () => {
     const { readFileSync } = (await import(/* @vite-ignore */ ["node", "fs"].join(":"))) as { readFileSync(path: URL, encoding: string): string };
     const build = readFileSync(new URL("../scripts/build.mjs", import.meta.url), "utf8");
-    // The exceptions, and no more: the page that holds the screen, the two it shows of this site's own, and the
-    // room's own, which frames the kit's locked item box (below).
-    expect(build.split("rulesFor(").length - 1).toBe(4);
+    // The exceptions, and no more: the page that holds the screen, the three it shows of this site's own (the
+    // Airlock, the room, and Your computers beside a world), the room's being the one that frames the kit's locked
+    // item box (below).
+    expect(build.split("rulesFor(").length - 1).toBe(5);
     expect(build).toContain(`const cspFramed = rulesFor({ framedBy: "'self'" });`);
     expect(build).toContain(`const cspRoom = rulesFor({ frames: ["'self'"], framedBy: "'self'", models: true });`);
     expect(build).toContain(`const cspShell = rulesFor({ frames: ["'self'", "https:"] });`);

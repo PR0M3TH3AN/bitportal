@@ -90,7 +90,25 @@ async function start(): Promise<void> {
   });
   hooks.computers = computers;
   // A link its Bridge printed: offered to add, never added by the link alone.
-  if (location.hash) computers.fromAddress(location.hash);
+  /**
+   * `#open=<key>`: a terminal on that computer, by its own row, once the list is drawn (it waits for who is signed
+   * in). The address is put back without it, so the same computer named again is heard again.
+   */
+  const openFrom = (hash: string): boolean => {
+    const key = new URLSearchParams(hash.replace(/^#/, "")).get("open");
+    if (key === null) return false;
+    history.replaceState(null, "", location.pathname + location.search);
+    if (!/^[0-9a-f]{64}$/.test(key)) return true;
+    const id = `terminal-${key.slice(0, 12)}`;
+    const until = Date.now() + 8000;
+    const tryIt = (): void => {
+      if (controls.has(id)) void controls.run(id);
+      else if (Date.now() < until) setTimeout(tryIt, 150);
+    };
+    tryIt();
+    return true;
+  };
+  if (location.hash && !openFrom(location.hash)) computers.fromAddress(location.hash);
 
   // ------------------------------------------------------------- presses: a mouse at a desk, a hand in a headset
   const raycaster = new THREE.Raycaster();
@@ -158,6 +176,9 @@ async function start(): Promise<void> {
   });
 
   // ------------------------------------------------------------- the headset: granted with no press, or offered
+  // From the shell's menu over a world (src/shell/computers-window.ts): `#open=<key>` opens a terminal on that
+  // computer, as its row here does. Only a computer of theirs already on the list; anything else is nothing.
+  addEventListener("hashchange", () => void openFrom(location.hash));
   void addViewControls(controls, { renderer, rig, camera, arrived: { title: "Your computers" }, onState: (s) => (hooks.state.xr = s) });
   hooks.state.ready = true;
 }

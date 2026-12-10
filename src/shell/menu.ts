@@ -29,6 +29,8 @@ import { addShellBag } from "./bag.js";
 import { framedPictures, type FramedPictures } from "./bag-pictures.js";
 import { keepReport, keptReport, shellSettings, storage } from "./settings.js";
 import { asOurOwn } from "./own-labels.js";
+import { computersOf, loadComputers } from "../shared/computers.js";
+import { createComputersWindow } from "./computers-window.js";
 import type { PanelMode } from "./panel.js";
 
 export interface ShellMenuOptions {
@@ -275,6 +277,34 @@ export function startMenu(o: ShellMenuOptions): ShellMenu {
   // set of volumes and one list of songs, in the room and in every world. This page has no music or hum of its own.
   sounds = createSounds({ kit: "/sounds/kit/", theme: { music: null, hum: null }, keep: { levels: "bitportal:sound", songs: "bitportal:jukebox" } });
   addSoundControls(controls, sounds, { hasHum: () => below.world?.state.hum === true, hasEcho: () => below.world?.state.echo === true });
+
+  // Your computers: the visitor's own, over every world (computers-window.ts). A terminal is this site's
+  // `/computers/` in a frame of this page's own beside the world's, so no world sees it and it stays through doors.
+  const computersWindow = createComputersWindow();
+  controls.addSection({ id: "computers", label: "Your computers", icon: "panel", note: () => "A terminal on a computer of your own, beside whatever world you are in. No world sees it, and it stays open through doors." });
+  let computerRows: string[] = [];
+  const listComputers = (): void => {
+    for (const id of computerRows) controls.remove(id);
+    const who = knownSignedIn()?.pubkey ?? null;
+    const mine = who ? computersOf(loadComputers(), who) : [];
+    const rows = [
+      ...mine.map((c) => ({ id: `shell-terminal-${c.pubkey.slice(0, 12)}`, section: "computers", icon: "panel" as const, label: `A terminal on ${c.name}`, short: "Terminal", hidden: presenting, act: () => computersWindow.show(c.pubkey) })),
+      { id: "shell-computers-show", section: "computers", icon: "panel" as const, label: computersWindow.kept ? "Show your computers" : mine.length ? "Your computers, beside this world" : "Add a computer", short: "Computers", hidden: () => presenting() || computersWindow.open, act: () => computersWindow.show() },
+      { id: "shell-computers-away", section: "computers", icon: "close" as const, label: "Put your computers away (their terminals stay open)", short: "Put away", hidden: () => presenting() || !computersWindow.open, act: () => computersWindow.hide() },
+      { id: "shell-computers-close", section: "computers", icon: "close" as const, label: "Close your computers, and their terminals", short: "Close", hidden: () => presenting() || !computersWindow.kept, act: () => computersWindow.close() },
+      { id: "shell-computers-headset", section: "computers", kind: "line" as const, icon: "help" as const, label: "In a headset, your computers are in your room (under Panels), and in BitBrowser.", hidden: () => !presenting(), act: () => {} },
+    ];
+    computerRows = rows.map((r) => r.id);
+    controls.add(...rows);
+  };
+  listComputers();
+  computersWindow.onChange(listComputers);
+  // Clear of what the menu covers, as a world's view is: nothing of the window's under the menu's marks.
+  computersWindow.clear(controls.cover());
+  controls.onCover((c) => computersWindow.clear(c));
+  addEventListener("storage", (e: StorageEvent) => {
+    if (e.key === null || e.key === "bitportal:computers" || e.key === "bitportal:signed-in") listComputers();
+  });
 
   // Help: how to move and how to bring these controls up. What a world says of itself comes after, under its name.
   controls.addSection({ id: "help", label: "Help", icon: "help", note: helpWords("client") });
