@@ -12,8 +12,10 @@
   the room's signer frame, the shell's panel, the Airlock's arrival (`signer`), and the built rules' `frame-src`
   (`scripts/build.mjs` reads it from there, so the two can't drift).
 - `src/shared/session.ts` `SIGN_IN_ADDRESS`, the fallback where a host names none: the same.
-- `scripts/vendor.mjs` `BITLOGIN_LIVE`'s default: BitLogin's release is compared, file by file, with what
-  login.bitportal.network serves, since that is what BitPortal's visitors get. (bitlogin.network serves the same files.)
+- `scripts/vendor.mjs` `BITLOGIN_LIVE`'s default follows the instance's `signer`, as the build reads it: BitLogin's
+  release is compared, file by file, with what the named sign-in address serves, since that is what BitPortal's
+  visitors get. On main that is still bitlogin.network; with this switch it becomes login.bitportal.network, and never
+  before it (the orchestrator, 2026-12-10: "make it follow the switch, not lead it").
 - The shell's `frame-src` still has `https:` for what it frames, bitlogin.network included. Every other page frames
   login.bitportal.network only.
 
@@ -25,10 +27,26 @@ signed-in account, the accounts kept, the lock, bitportal.network's guest and it
 That is all BitLogin's. BitPortal frames the panel, and the press opens the window as any BitLogin window opens.
 Nothing at bitlogin.network is deleted, and someone who never presses can sign in again with their name and password.
 
-**In a headset, that press opens a window, which ends the immersive session.** That is the same drop out of VR the
-owner saw signing in with a phone. A headset visitor who has a BitLogin account and isn't signed in at the new address
-meets it once. For the orchestrator, with BitLogin: is the press offered in a headset at all, or saved for when they
-are at a desk ("Bring your sign-in when you're next at a screen"), or done by the phone pairing that already exists?
+**In a headset, the line is never hidden** (the orchestrator, 2026-12-10). The kit draws no panel in VR, so the room's
+You keeps it as a row of its own, "Already have a BitLogin account?", shown in a headset to nobody signed in wherever
+the sign-in address isn't bitlogin.network (`src/walk/you.ts`, `identity-bring`). Its press:
+
+- where the browser shows a page's windows in VR (`nswp.can("windows")`, BitBrowser; the kit's `windowsShownInVr`,
+  NSWP 1461): BitLogin's window, as Sign in opens it in a headset, VR kept;
+- elsewhere (the Quest's own browser): the phone pairing that exists (`signInFromPhone`, BitLogin's `/headset/`), so
+  the visitor stays in the room. Its phone half is at `bitlogin.network/pair/`, where their account already is;
+- where the address can do neither, it says to bring it at a screen, never nothing.
+
+**What this needs of BitLogin** (passed on by the orchestrator):
+
+1. login.bitportal.network serves `/headset/`, and its client's `signInFromPhone` works there, opened by a page of
+   bitportal.network.
+2. The code's QR and link there point at `https://bitlogin.network/pair/`, where existing accounts are, and the phone's
+   answer from bitlogin.network signs in the signer at login.bitportal.network (its offer's `to`).
+3. `/headset/`'s first line names the address it is really at ("Check that the address bar says
+   login.bitportal.network"), and the phone's question names it too.
+4. BitLogin's sign-in window at login.bitportal.network shows "Already have a BitLogin account?" as its panel does, for
+   BitBrowser, where that window is what a headset gets.
 
 ## What else is someone else's
 

@@ -2163,6 +2163,30 @@ async function start(): Promise<void> {
     if (said === "secured") return readAgain();
     if (said === "no-panel") controls.say(SECURE_ELSEWHERE);
   };
+  /**
+   * "Already have a BitLogin account?" in a headset (the orchestrator, 2026-12-10: "never hide the line"). Where the
+   * browser shows a page's windows in VR (`nswp.can("windows")`, BitBrowser; the kit's `windowsShownInVr`, kit 1461),
+   * BitLogin's window, as Sign in opens it, with the line in it, and VR kept. Elsewhere their phone: the pairing that
+   * exists, whose phone half is at bitlogin.network, where their account is, so they stay in the room.
+   */
+  const bringHere = (): void => {
+    let windows = false;
+    try {
+      windows = (globalThis as { nswp?: { can?: (name: string) => unknown } }).nswp?.can?.("windows") === true;
+    } catch {
+      windows = false;
+    }
+    if (windows) return void signInHere();
+    if (canSignInFromPhone()) return phoneSignInHere();
+    controls.say(`${signInHost()} can't bring your BitLogin account from a phone just now. At a screen, press Sign in and then "Already have a BitLogin account?".`);
+  };
+  const bringOffered = (): boolean => {
+    try {
+      return new URL(signInAddress()).origin !== "https://bitlogin.network";
+    } catch {
+      return false;
+    }
+  };
   const signOutHere = async (): Promise<void> => {
     await signOut();
     readAgain();
@@ -2196,6 +2220,8 @@ async function start(): Promise<void> {
     presenting: () => renderer.xr.isPresenting,
     phoneSignIn: () => void phoneSignInHere(),
     canPhone: canSignInFromPhone,
+    bring: bringHere,
+    bringOffered,
     phoneCreate: () => void phoneSignInHere(true),
     canCreate: canCreateFromPhone,
     needsAllow,

@@ -21,6 +21,18 @@ describe("signing in from a phone, in a headset", () => {
     const you = await read("src/walk/you.ts");
     expect(you).toContain('{ id: "identity-phone", section: "you", icon: "you", tone: "primary", label: "Sign In using Phone", short: "Phone", hidden: () => !(o.phoneSignIn && o.canPhone?.() && o.presenting?.() && !o.signedInAs()), act: () => o.phoneSignIn?.() },');
   });
+  it("never hides \"Already have a BitLogin account?\" in a headset at a sign-in address that isn't bitlogin.network", async () => {
+    const you = await read("src/walk/you.ts");
+    // Shown to nobody signed in, in a headset, wherever the address needs it: not hidden where the phone can't.
+    expect(you).toContain('{ id: "identity-bring", section: "you", icon: "you", tone: "primary", label: "Already have a BitLogin account?", short: "Have one", hidden: () => !(o.bring && o.bringOffered?.() && o.presenting?.() && !o.signedInAs()), act: () => o.bring?.() },');
+    const room = await read("src/walk/main.ts");
+    expect(room).toContain('return new URL(signInAddress()).origin !== "https://bitlogin.network";');
+    // BitLogin's window, VR kept, where windows are shown in VR (kit 1461); else the phone; else said, never silent.
+    expect(room).toContain('windows = (globalThis as { nswp?: { can?: (name: string) => unknown } }).nswp?.can?.("windows") === true;');
+    expect(room).toContain("if (windows) return void signInHere();");
+    expect(room).toContain("if (canSignInFromPhone()) return phoneSignInHere();");
+    expect(room).toContain("bring: bringHere,");
+  });
   it("offers making an account from the phone beside it, to a guest in a headset, where the sign-in address can", async () => {
     const you = await read("src/walk/you.ts");
     expect(you).toContain('label: "Create an account using Phone", short: "New", hidden: () => !(o.phoneCreate && o.canCreate?.() && o.presenting?.() && !o.signedInAs() && !!o.guest?.())');
