@@ -1,4 +1,4 @@
-/* BitFeed 0.8.0: @bitfeed/nostr, single-file browser build. MIT license.
+/* BitFeed 0.11.0: @bitfeed/nostr, single-file browser build. MIT license.
  * Imports the engine from ./bitfeed.js, which must sit beside it.
  * https://github.com/PR0M3TH3AN/bitfeed */
 
@@ -509,6 +509,68 @@ function resolveLimit(requested, options) {
   return requested ?? options.limit ?? 200;
 }
 
+// ../nostr/src/curators.ts
+var MAX_CURATORS = 50;
+var HEX_642 = /^[0-9a-f]{64}$/;
+var CHARSET = "qpzry9x8gf2tvdw0s3jn54khce6mua7l";
+function polymod(values) {
+  const generators = [996825010, 642813549, 513874426, 1027748829, 705979059];
+  let chk = 1;
+  for (const value of values) {
+    const top = chk >>> 25;
+    chk = (chk & 33554431) << 5 ^ value;
+    for (let i = 0; i < 5; i += 1) if ((top >>> i & 1) === 1) chk ^= generators[i];
+  }
+  return chk >>> 0;
+}
+function npubToHex(value) {
+  const text = value.trim();
+  if (text !== text.toLowerCase() && text !== text.toUpperCase()) return null;
+  const lower = text.toLowerCase();
+  if (!lower.startsWith("npub1") || lower.length !== 63) return null;
+  const words = [];
+  for (const char of lower.slice(5)) {
+    const word = CHARSET.indexOf(char);
+    if (word === -1) return null;
+    words.push(word);
+  }
+  const hrp = [..."npub"].map((c) => c.charCodeAt(0));
+  const expanded = [...hrp.map((c) => c >>> 5), 0, ...hrp.map((c) => c & 31)];
+  if (polymod([...expanded, ...words]) !== 1) return null;
+  const data = words.slice(0, -6);
+  const bytes = [];
+  let acc = 0;
+  let bits = 0;
+  for (const word of data) {
+    acc = acc << 5 | word;
+    bits += 5;
+    while (bits >= 8) {
+      bits -= 8;
+      bytes.push(acc >>> bits & 255);
+    }
+  }
+  if (bytes.length !== 32 || bits >= 5 || (acc & (1 << bits) - 1) !== 0) return null;
+  return bytes.map((b) => b.toString(16).padStart(2, "0")).join("");
+}
+function normalizeCurators(value, path = "curators") {
+  const entries = typeof value === "string" ? [value] : Array.isArray(value) ? value : null;
+  if (entries === null) return { curators: [], issues: [`${path} must be an array of hex keys or npubs`] };
+  const issues = [];
+  const curators = [];
+  entries.forEach((entry, index) => {
+    const hex = typeof entry !== "string" ? null : HEX_642.test(entry.trim().toLowerCase()) ? entry.trim().toLowerCase() : npubToHex(entry);
+    if (hex === null) {
+      issues.push(`${path}[${index}] is not a 64-character hex key or an npub`);
+      return;
+    }
+    if (!curators.includes(hex)) curators.push(hex);
+  });
+  if (curators.length > MAX_CURATORS) {
+    issues.push(`${path} names ${curators.length} curators; at most ${MAX_CURATORS} are read`);
+  }
+  return { curators, issues };
+}
+
 // ../nostr/src/params.ts
 function stringArrayParam(params, key) {
   const value = params[key];
@@ -582,6 +644,22 @@ function relaysFor(state, params) {
   if (name === "") return void 0;
   const resolved = relaysForSet(state, name);
   return resolved.length > 0 ? resolved : void 0;
+}
+function curatorsParam(params, provider) {
+  if (params.curators === void 0) return null;
+  const { curators, issues } = normalizeCurators(params.curators, "params.curators");
+  if (issues.length > 0) throw new TypeError(`${provider}: ${issues.join("; ")}`);
+  return curators;
+}
+var CURATOR_SET_LIMIT = 500;
+async function curatorSets(adapter, curators, kinds, names, context) {
+  if (curators.length === 0) return [];
+  const filter = { authors: [...curators], kinds: [...kinds], limit: CURATOR_SET_LIMIT };
+  if (names.length > 0) filter["#d"] = [...names];
+  const events = await adapter.query([filter], context);
+  return dedupeEvents(
+    events.filter((event) => kinds.includes(event.kind) && curators.includes(event.pubkey) && dTag(event) !== null)
+  ).sort((a, b) => b.created_at - a.created_at || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
 }
 function followingSource(adapter) {
   return {
@@ -661,8 +739,19 @@ function followSetsSource(adapter) {
     id: "nostr.followSets",
     async load(input, context) {
       const limit = resolveLimit(input.limit, adapter.options);
-      const state = await adapter.viewerState(context);
       const names = stringArrayParam(input.params, "set");
+      const curators = curatorsParam(input.params, "nostr.followSets");
+      if (curators !== null) {
+        const people = [];
+        for (const set of await curatorSets(adapter, curators, [KIND_FOLLOW_SET], names, context)) {
+          for (const member of referencedPubkeys(set)) {
+            if (people.length >= limit) break;
+            if (!people.includes(member)) people.push(member);
+          }
+        }
+        return toCandidates(await queryByAuthors(adapter, people, input.params, limit, context), limit);
+      }
+      const state = await adapter.viewerState(context);
       const authors = /* @__PURE__ */ new Set();
       for (const [identifier, members] of state.followSets) {
         if (names.length > 0 && !names.includes(identifier)) continue;
@@ -687,17 +776,28 @@ function curationSetsSource(adapter) {
     id: "nostr.curationSets",
     async load(input, context) {
       const limit = resolveLimit(input.limit, adapter.options);
-      const state = await adapter.viewerState(context);
       const names = stringArrayParam(input.params, "set");
+      const curators = curatorsParam(input.params, "nostr.curationSets");
       const ids = /* @__PURE__ */ new Set();
       const addresses = /* @__PURE__ */ new Set();
-      for (const [identifier, set] of state.curationSets) {
-        if (names.length > 0 && !names.includes(identifier)) continue;
-        for (const id of set.events) ids.add(id);
-        for (const address of set.addresses) addresses.add(address);
+      const take = (events, coordinates) => {
+        for (const id of events) if (ids.size + addresses.size < limit) ids.add(id);
+        for (const address of coordinates) if (ids.size + addresses.size < limit) addresses.add(address);
+      };
+      if (curators !== null) {
+        const kinds = [KIND_CURATION_SET, KIND_VIDEO_CURATION_SET];
+        for (const set of await curatorSets(adapter, curators, kinds, names, context)) {
+          take([...new Set(referencedEvents(set))], [...new Set(referencedAddresses(set))]);
+        }
+      } else {
+        const state = await adapter.viewerState(context);
+        for (const [identifier, set] of state.curationSets) {
+          if (names.length > 0 && !names.includes(identifier)) continue;
+          take(set.events, set.addresses);
+        }
       }
       const filters = [];
-      if (ids.size > 0) filters.push({ ids: [...ids].slice(0, limit) });
+      if (ids.size > 0) filters.push({ ids: [...ids] });
       for (const address of addresses) {
         const parsed = parseAddress(address);
         if (parsed === null) continue;
@@ -1408,7 +1508,7 @@ var NOSTR_PROVIDER_IDS = [
 ];
 
 // ../nostr/src/presets.ts
-import { RECIPE_SPEC } from "./bitfeed.js";
+import { RECIPE_SPEC, RecipeValidationError } from "./bitfeed.js";
 function contentFilters(options) {
   const kinds = options.kinds ?? [KIND_TEXT_NOTE];
   return [
@@ -1562,6 +1662,48 @@ function discoverRecipe(options = {}) {
       { provider: "bitfeed.sessionFatigue", params: { field: "topics", decay: 0.5 } }
     ],
     exploration: 0.4
+  };
+}
+function curatedDiscoveryRecipe(curators, options = {}) {
+  const normalized = normalizeCurators(curators);
+  const issues = [...normalized.issues];
+  if (normalized.curators.length === 0 && issues.length === 0) issues.push("curators must name at least one curator");
+  if (issues.length > 0) throw new RecipeValidationError(issues);
+  const kinds = options.kinds ?? [KIND_TEXT_NOTE];
+  const fill = options.fillFromGlobal !== false;
+  const curated = { curators: normalized.curators, ...options.set !== void 0 ? { set: [...options.set] } : {} };
+  return {
+    ...base("Curated discovery", options),
+    sources: [
+      { provider: "nostr.following", lane: "following", optional: true, input: { kinds } },
+      { provider: "nostr.curationSets", lane: "curated", optional: true, input: curated },
+      { provider: "nostr.followSets", lane: "curatedPeople", optional: true, input: { ...curated, kinds } },
+      ...fill ? [{ provider: "nostr.kinds", lane: "global", optional: true, input: { kinds } }] : []
+    ],
+    enrichers: [
+      { provider: "nostr.socialGraph", optional: true },
+      { provider: "nostr.engagement", optional: true }
+    ],
+    filters: [...contentFilters(options) ?? [], { provider: "bitfeed.exclude", params: { field: "topics" } }],
+    scorers: [
+      { provider: "bitfeed.recency", weight: 0.35, params: { halfLife: 172800 } },
+      { provider: "bitfeed.preference", weight: 0.3 },
+      { provider: "nostr.zaps", weight: 0.2, optional: true },
+      { provider: "bitfeed.random", weight: 0.15 }
+    ],
+    mix: [
+      { lane: "following", ratio: 0.4 },
+      { lane: "curated", ratio: 0.4 },
+      { lane: "curatedPeople", ratio: 0.2 },
+      // This engine ignores a fill lane's ratio; an engine older than `fill`
+      // mixes the lane at this small share instead.
+      ...fill ? [{ lane: "global", ratio: 0.05, fill: true }] : []
+    ],
+    constraints: [
+      { provider: "bitfeed.maxPerKey", params: { field: "creator", max: 1, window: 12 } },
+      { provider: "bitfeed.sessionFatigue", params: { field: "topics", decay: 0.5 } }
+    ],
+    exploration: 0.2
   };
 }
 function forYouRecipe(options = {}) {
@@ -1765,6 +1907,204 @@ function withTimeout(client, timeoutMs = DEFAULT_TIMEOUT_MS) {
     }
   };
 }
+
+// ../nostr/src/local/index.ts
+var isReplaceableKind = (kind) => kind === 0 || kind === 3 || kind >= 1e4 && kind < 2e4;
+var isAddressableKind = (kind) => kind >= 3e4 && kind < 4e4;
+var isEphemeralKind = (kind) => kind >= 2e4 && kind < 3e4;
+var KIND_DELETION = 5;
+function versionAddress(event) {
+  if (isAddressableKind(event.kind)) {
+    const d = event.tags.find((tag) => tag[0] === "d")?.[1] ?? "";
+    return `${event.kind}:${event.pubkey}:${d}`;
+  }
+  if (isReplaceableKind(event.kind)) return `${event.kind}:${event.pubkey}`;
+  return null;
+}
+function supersedes(a, b) {
+  return a.created_at > b.created_at || a.created_at === b.created_at && a.id < b.id;
+}
+function matchesFilter(event, filter) {
+  if (filter.search !== void 0) return false;
+  if (filter.ids !== void 0 && !filter.ids.includes(event.id)) return false;
+  if (filter.authors !== void 0 && !filter.authors.includes(event.pubkey)) return false;
+  if (filter.kinds !== void 0 && !filter.kinds.includes(event.kind)) return false;
+  if (filter.since !== void 0 && event.created_at < filter.since) return false;
+  if (filter.until !== void 0 && event.created_at > filter.until) return false;
+  for (const key of Object.keys(filter)) {
+    if (key[0] !== "#" || key.length !== 2) continue;
+    const wanted = filter[key];
+    if (wanted === void 0) continue;
+    const name = key[1];
+    if (!event.tags.some((tag) => tag[0] === name && tag[1] !== void 0 && wanted.includes(tag[1]))) return false;
+  }
+  return true;
+}
+function newestFirst(a, b) {
+  return b.created_at - a.created_at || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
+}
+function deletionTargets(deletion) {
+  const ids = [];
+  const addresses = [];
+  for (const tag of deletion.tags) {
+    if (tag[0] === "e" && typeof tag[1] === "string") ids.push(tag[1]);
+    if (tag[0] === "a" && typeof tag[1] === "string" && tag[1].split(":")[1] === deletion.pubkey) addresses.push(tag[1]);
+  }
+  return { ids, addresses };
+}
+function answer(events, filters) {
+  const all = [...events];
+  const out = /* @__PURE__ */ new Map();
+  for (const filter of filters) {
+    const matched = all.filter((event) => matchesFilter(event, filter)).sort(newestFirst);
+    const kept = filter.limit === void 0 ? matched : matched.slice(0, Math.max(0, filter.limit));
+    for (const event of kept) out.set(event.id, event);
+  }
+  return [...out.values()].sort(newestFirst);
+}
+function memoryEventStore(options = {}) {
+  const maxEvents = Math.max(1, Math.floor(options.maxEvents ?? 5e3));
+  const events = /* @__PURE__ */ new Map();
+  const byAddress = /* @__PURE__ */ new Map();
+  const deletedIds = /* @__PURE__ */ new Map();
+  const deletedAddresses = /* @__PURE__ */ new Map();
+  const remove = (id) => {
+    const event = events.get(id);
+    if (event === void 0) return;
+    events.delete(id);
+    const address = versionAddress(event);
+    if (address !== null && byAddress.get(address) === id) byAddress.delete(address);
+  };
+  const forget = (map) => {
+    while (map.size > maxEvents) {
+      const oldest = map.keys().next();
+      if (oldest.done === true) break;
+      map.delete(oldest.value);
+    }
+  };
+  return {
+    async put(incoming) {
+      for (const event of incoming) {
+        if (isEphemeralKind(event.kind) || events.has(event.id)) continue;
+        if (deletedIds.get(event.id) === event.pubkey) continue;
+        const address = versionAddress(event);
+        if (address !== null && isAddressableKind(event.kind)) {
+          const until = deletedAddresses.get(address);
+          if (until !== void 0 && event.created_at <= until) continue;
+        }
+        if (event.kind === KIND_DELETION) {
+          const targets = deletionTargets(event);
+          for (const id of targets.ids) {
+            deletedIds.set(id, event.pubkey);
+            if (events.get(id)?.pubkey === event.pubkey) remove(id);
+          }
+          for (const target of targets.addresses) {
+            deletedAddresses.set(target, Math.max(deletedAddresses.get(target) ?? 0, event.created_at));
+            const current = byAddress.get(target);
+            if (current !== void 0 && events.get(current).created_at <= event.created_at) remove(current);
+          }
+          forget(deletedIds);
+          forget(deletedAddresses);
+        }
+        if (address !== null) {
+          const current = byAddress.get(address);
+          if (current !== void 0) {
+            if (!supersedes(event, events.get(current))) continue;
+            remove(current);
+          }
+          byAddress.set(address, event.id);
+        }
+        events.set(event.id, event);
+      }
+      if (events.size > maxEvents) {
+        const oldest = [...events.values()].sort(newestFirst).slice(maxEvents);
+        for (const event of oldest) remove(event.id);
+      }
+    },
+    async query(filters) {
+      return answer(events.values(), filters);
+    }
+  };
+}
+var CHECK_CHUNK = 250;
+function deletionChecks(served) {
+  const ids = served.map((event) => event.id);
+  const addresses = [...new Set(served.filter((event) => isAddressableKind(event.kind)).map((event) => versionAddress(event)))];
+  const checks2 = [];
+  for (let i = 0; i < ids.length; i += CHECK_CHUNK) checks2.push({ kinds: [KIND_DELETION], "#e": ids.slice(i, i + CHECK_CHUNK) });
+  for (let i = 0; i < addresses.length; i += CHECK_CHUNK) checks2.push({ kinds: [KIND_DELETION], "#a": addresses.slice(i, i + CHECK_CHUNK) });
+  return checks2;
+}
+function withoutDeleted(events) {
+  const deletions = events.filter((event) => event.kind === KIND_DELETION);
+  if (deletions.length === 0) return [...events];
+  const ids = /* @__PURE__ */ new Map();
+  const addresses = /* @__PURE__ */ new Map();
+  for (const deletion of deletions) {
+    const targets = deletionTargets(deletion);
+    for (const id of targets.ids) ids.set(id, deletion.pubkey);
+    for (const address of targets.addresses) addresses.set(address, Math.max(addresses.get(address) ?? 0, deletion.created_at));
+  }
+  return events.filter((event) => {
+    if (ids.get(event.id) === event.pubkey) return false;
+    const address = isAddressableKind(event.kind) ? versionAddress(event) : null;
+    const until = address === null ? void 0 : addresses.get(address);
+    return until === void 0 || event.created_at > until;
+  });
+}
+function localFirstClient(client, store, options = {}) {
+  const refreshing = /* @__PURE__ */ new Set();
+  const keep = async (events) => {
+    try {
+      await store.put(events);
+    } catch {
+    }
+  };
+  const refresh = (filters, queryOptions, served) => {
+    const key = JSON.stringify([filters, queryOptions?.relays ?? null]);
+    if (refreshing.has(key)) return;
+    refreshing.add(key);
+    void (async () => {
+      try {
+        const fresh = await client.query([...filters, ...deletionChecks(served)], queryOptions);
+        const had = new Set(served.map((event) => event.id));
+        const unseen = fresh.filter((event) => !had.has(event.id)).map((event) => event.id);
+        if (unseen.length > 0) {
+          const known = await store.query([{ ids: unseen }]).catch(() => []);
+          for (const event of known) had.add(event.id);
+        }
+        await keep(fresh);
+        const count = fresh.filter((event) => !had.has(event.id)).length;
+        if (count > 0) options.onFresh?.(count);
+      } catch {
+      } finally {
+        refreshing.delete(key);
+      }
+    })();
+  };
+  return {
+    async query(filters, queryOptions) {
+      if (filters.some((filter) => filter.search !== void 0)) {
+        const events2 = await client.query(filters, queryOptions);
+        await keep(events2);
+        return withoutDeleted(events2);
+      }
+      let stored = [];
+      try {
+        stored = await store.query(filters);
+      } catch {
+        stored = [];
+      }
+      if (stored.length > 0) {
+        refresh(filters, queryOptions, stored);
+        return stored;
+      }
+      const events = await client.query(filters, queryOptions);
+      await keep(events);
+      return withoutDeleted(events);
+    }
+  };
+}
 export {
   ENDORSEMENTS_CONTEXT_KEY,
   KIND_BOOKMARKS,
@@ -1802,6 +2142,7 @@ export {
   createNostrToolsClient,
   createScorers,
   createSources,
+  curatedDiscoveryRecipe,
   curationSetsSource,
   dTag,
   dedupeEvents,
@@ -1835,7 +2176,9 @@ export {
   latestRecipe,
   listRecipe,
   loadViewerState,
+  localFirstClient,
   mediaFollowsSource,
+  memoryEventStore,
   mergePrivateEntries,
   muteListFilter,
   notRepliesFilter,
