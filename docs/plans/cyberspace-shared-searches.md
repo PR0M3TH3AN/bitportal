@@ -79,6 +79,10 @@ seen by your lobby.
 **The builder's answer (2026-12-09):** the shape suits the kit, and comes after the one HUD on every device. Names are
 `<world>:<word>`, lowercase, 32 characters at most, never the kit's own (`juke:`, `room:`). A value is JSON of at most
 4 KB written out; over that, `say` returns false and sends nothing. The kit only parses: cleaning is BitPortal's.
+The orchestrator's two choices passed with it (2026-12-10): handlers survive a rejoin, and the kit
+says a member's values again by itself after one; a late joiner in a big room is told at most the 64 most recent
+members' values per name. (BitPortal's own saying again on a new room session is then only the same latest value
+twice, which the kit keeps once.)
 So a hall carries at most a page of ids that fits in 4 KB (64-hex ids: about 50), and BitPortal's stand-in keeps the
 same limits.
 
