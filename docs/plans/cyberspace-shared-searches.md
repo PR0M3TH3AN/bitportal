@@ -43,8 +43,10 @@ search arm". So:
 - **The board over the search arm, "Searches here":** their own row first ("Yours", or "Back to yours" while another's
   stands), then the last 3 heard, newest first, each "“jazz” · Alex". Shown once something is heard. A row pressed lays
   that search into their own search arm: the same doors in the same order, of those there are here and their own rules
-  allow. A door not here (not in their pool) or refused is left out for now, and the panel counts it ("2 not here");
-  fetching it by id is next. Their own search comes back with their own row, Search, a hashtag or Clear.
+  allow. A door not in their pool is asked for by id first (public announcements, by coordinate, from the usual
+  relays: the words searched are never sent; six seconds at most, then the hall stands with what there is), and kept
+  for the visit, read under the same policy as what is found further back. One refused (a block, a stranger's site
+  that doesn't vouch) or not found is left out, and the panel counts it ("1 not here"). Their own search comes back with their own row, Search, a hashtag or Clear.
 - **Over a companion in the search arm,** which search they are in ("Alex · “jazz”"). Pressed, the arm shows it.
   (Pressing the person themself still opens their card, as everywhere: the card's Follow does the rest.)
 - **Following** (the room's Follow, on their card): the arm goes to the search they are in, and keeps up with them while
@@ -57,7 +59,7 @@ search arm". So:
   is.
 
 Until the kit has `presence.say`/`heard`, nothing is said or heard (`wordsOf` finds none), and a search is the visitor's
-own as before. `src/shared/room-words.ts` holds a stand-in with the kit's limits for tests;
+own as before. Each room session is heard afresh, and their search said again on joining. `src/shared/room-words.ts` holds a stand-in with the kit's limits for tests;
 `trials/cyberspace-shared-searches.mjs` hands the page what the room would say.
 
 ## It must not
@@ -77,6 +79,10 @@ seen by your lobby.
 **The builder's answer (2026-12-09):** the shape suits the kit, and comes after the one HUD on every device. Names are
 `<world>:<word>`, lowercase, 32 characters at most, never the kit's own (`juke:`, `room:`). A value is JSON of at most
 4 KB written out; over that, `say` returns false and sends nothing. The kit only parses: cleaning is BitPortal's.
+The orchestrator's two choices passed with it (2026-12-10): handlers survive a rejoin, and the kit
+says a member's values again by itself after one; a late joiner in a big room is told at most the 64 most recent
+members' values per name. (BitPortal's own saying again on a new room session is then only the same latest value
+twice, which the kit keeps once.)
 So a hall carries at most a page of ids that fits in 4 KB (64-hex ids: about 50), and BitPortal's stand-in keeps the
 same limits.
 
