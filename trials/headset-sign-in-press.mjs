@@ -152,8 +152,18 @@ async function headset(name) {
     return [p.x, p.y, p.z];
   });
   const menu = () => ev(() => window.__bitportalTest.console.describe());
+  /** Pressed once its place stands still (the same place twice, a moment apart): just after a tab is pressed, the sheet
+   * can still be settling, and a press there lands nowhere. */
   const pressOnMenu = async (label) => {
-    const at = await until(() => ev((l) => window.__bitportalTest.console.sheet?.whereIs(l) ?? null, label), 8000);
+    let was = "";
+    const at = await until(async () => {
+      const got = await ev((l) => window.__bitportalTest.console.sheet?.whereIs(l) ?? null, label);
+      const here = got ? got.map((v) => v.toFixed(3)).join(",") : "";
+      const still = got && here === was;
+      was = here;
+      if (!still) await wait(250);
+      return still ? got : null;
+    }, 8000);
     if (!at) return false;
     await pointAndPress(at);
     return true;
