@@ -24,8 +24,10 @@ export interface WornThrough {
 /** What goes with a visitor. Every part is optional: what isn't said is the next world's to decide. */
 export interface TravelSettings {
     /**
-     * Their volumes, each from 0 to 1, and whether everything is off; the room's hum and echo; and `words`, "Words of what
-     * is sung" (protocol/18-performances.md, "The words on screen"): false where they turned the words off.
+     * Their volumes, each from 0 to 1, and whether everything is off; the room's hum and echo; `words`, "Words of what
+     * is sung" (protocol/18-performances.md, "The words on screen"): false where they turned the words off; and `nudge`,
+     * "Sound comes late? Nudge", in milliseconds (`SOUND_NUDGE`): what this device's sound takes to reach them beyond
+     * what their browser says, which mouths and hands drawn to go with a sound wait for as well.
      */
     sound?: {
         off?: boolean;
@@ -35,6 +37,7 @@ export interface TravelSettings {
         hum?: boolean;
         echo?: boolean;
         words?: boolean;
+        nudge?: number;
     };
     /** The size of text and controls, 1 being normal. */
     text?: number;
@@ -169,6 +172,18 @@ export declare const LOOK_RANGE: readonly [0.25, 3];
 export declare const FOV_RANGE: readonly [50, 110];
 /** The longest a set of settings may be on a link, in characters. */
 export declare const SETTINGS_LINK_LIMIT = 900;
+/**
+ * "Sound comes late? Nudge" (protocol/11-the-visitors-console.md): milliseconds added to what the visitor's browser says
+ * its sound takes to reach them, for a browser that says too little (Bluetooth headphones, often). From `least` to
+ * `most`, in steps of `step`.
+ */
+export declare const SOUND_NUDGE: {
+    readonly least: -100;
+    readonly most: 400;
+    readonly step: 50;
+};
+/** A nudge as it was said, on its nearest step within its range; undefined for anything not a number. */
+export declare function cleanSoundNudge(v: unknown): number | undefined;
 /** Settings as they were said, with everything unknown or out of range left out. Never throws. */
 export declare function cleanSettings(input: unknown): TravelSettings;
 /** Whether there is anything in them. */

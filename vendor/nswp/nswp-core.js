@@ -9,7 +9,7 @@ var SCHEMAS = {
   arrival: "nswp/arrival/0.3"
 };
 var WELL_KNOWN_PATH = "/.well-known/nswp.json";
-var KIT_VERSION = "0.150.0";
+var KIT_VERSION = "0.151.0";
 function parseKitVersion(v) {
   const m = typeof v === "string" ? /^(\d{1,4})\.(\d{1,4})\.(\d{1,4})$/.exec(v) : null;
   return m ? [Number(m[1]), Number(m[2]), Number(m[3])] : null;
@@ -5950,6 +5950,12 @@ var FOV_RANGE = [50, 110];
 var SETTINGS_LINK_LIMIT = 900;
 var TINT_SLOT = /^[a-z][a-z0-9-]{0,15}$/;
 var TINT_COLOR = /^#[0-9a-f]{6}$/;
+var SOUND_NUDGE = { least: -100, most: 400, step: 50 };
+function cleanSoundNudge(v) {
+  if (typeof v !== "number" || !Number.isFinite(v)) return void 0;
+  const { least, most, step } = SOUND_NUDGE;
+  return Math.min(most, Math.max(least, Math.round(v / step) * step)) || 0;
+}
 var level = (v) => typeof v === "number" && Number.isFinite(v) ? Math.round(Math.min(1, Math.max(0, v)) * 100) / 100 : void 0;
 function thingThrough(said2) {
   if (!said2 || typeof said2 !== "object" || Array.isArray(said2)) return null;
@@ -5980,6 +5986,8 @@ function cleanSettings(input) {
     if (typeof from.hum === "boolean") sound.hum = from.hum;
     if (typeof from.echo === "boolean") sound.echo = from.echo;
     if (typeof from.words === "boolean") sound.words = from.words;
+    const nudge = cleanSoundNudge(from.nudge);
+    if (nudge !== void 0) sound.nudge = nudge;
     if (Object.keys(sound).length) out.sound = sound;
   }
   if (typeof s.text === "number" && Number.isFinite(s.text)) out.text = Math.round(Math.min(1.5, Math.max(0.85, s.text)) * 100) / 100;
@@ -12870,6 +12878,7 @@ export {
   SIGN_LIMITS,
   SITE_MARKS,
   SIZE_LIMITS,
+  SOUND_NUDGE,
   STATUSES,
   STOCK_TAG,
   TINT_PALETTE,
@@ -12993,6 +13002,7 @@ export {
   cleanShareLabel,
   cleanSize,
   cleanSlot,
+  cleanSoundNudge,
   cleanSpeechText,
   cleanStars,
   cleanStock,

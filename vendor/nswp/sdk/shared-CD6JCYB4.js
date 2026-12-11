@@ -623,13 +623,171 @@ function emojiDots(emoji, dots = EYE_DOTS) {
 }
 
 // packages/sdk/src/docent.ts
-import * as THREE7 from "three";
+import * as THREE8 from "three";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { clone as cloneSkinned } from "three/examples/jsm/utils/SkeletonUtils.js";
+
+// packages/sdk/src/docent-far.ts
+import * as THREE6 from "three";
+var PARTS = { body: 0, eye: 1, screen: 2 };
+var LED = (p) => `uniform sampler2D ${p}Atlas; uniform vec2 ${p}Grid; uniform float ${p}Cols, ${p}Tile, ${p}FaceU, ${p}RimOn, ${p}Rough, ${p}Metal; uniform vec3 ${p}Rim;`;
+var LED_CALL = (p) => `ledAt(vMapUv, ${p}Atlas, ${p}Grid, ${p}Cols, ${p}Tile, ${p}FaceU, ${p}RimOn, ${p}Rim, ledDiffuse, ledEmit)`;
+function farDocentMaterial(body, eye, screen) {
+  const paint = body.userData.paint;
+  const eyeLed = eye.userData.led;
+  const screenLed = screen.userData.led;
+  if (!paint || !eyeLed || !screenLed) return null;
+  const m = body.clone();
+  m.userData = {};
+  m.name = "far";
+  const own = (p, led, of) => ({
+    [`${p}Atlas`]: led.ledAtlas,
+    [`${p}Grid`]: led.ledGrid,
+    [`${p}Cols`]: led.ledCols,
+    [`${p}Tile`]: led.ledTile,
+    [`${p}FaceU`]: led.ledFaceU,
+    [`${p}Rim`]: led.ledRim,
+    [`${p}RimOn`]: led.ledRimOn,
+    [`${p}Rough`]: { value: of.roughness },
+    [`${p}Metal`]: { value: of.metalness }
+  });
+  const uniforms = { ...paint, ...own("e", eyeLed, eye), ...own("c", screenLed, screen) };
+  m.userData.uniforms = uniforms;
+  m.onBeforeCompile = (s) => {
+    Object.assign(s.uniforms, uniforms);
+    s.vertexShader = s.vertexShader.replace("#include <common>", "#include <common>\nattribute float part;\nvarying float vPart;").replace("#include <begin_vertex>", "#include <begin_vertex>\nvPart = part;");
+    s.fragmentShader = s.fragmentShader.replace(
+      "#include <common>",
+      `#include <common>
+varying float vPart;
+uniform vec3 pShell, pTrim, pGlow; uniform float pMetal, pRough;
+${LED("e")}
+${LED("c")}
+void ledAt(vec2 muv, sampler2D atlas, vec2 grid, float cols, float tile, float faceU, float rimOn, vec3 rim, out vec3 diffuse, out vec3 emit) {
+  vec2 fuv = vec2(muv.x / faceU, muv.y);
+  if (fuv.x <= 1.0) {
+    vec2 p = fuv * grid;
+    vec2 cell = floor(p);
+    vec2 t = vec2(mod(tile, cols), floor(tile / cols));
+    vec4 c = texture2D(atlas, (t + (cell + 0.5) / grid) / vec2(cols));
+    float dot_ = 1.0 - smoothstep(0.36, 0.48, length(fract(p) - 0.5));
+    vec3 led = c.rgb * c.a * (0.25 + 0.75 * dot_);
+    diffuse = led * 0.35;
+    emit = led * dot_ * 1.6;
+  } else {
+    diffuse = mix(vec3(0.05), rim, rimOn);
+    emit = rim * rimOn * 1.2;
+  }
+}`
+    ).replace(
+      "#include <map_fragment>",
+      `#include <map_fragment>
+int region = int(step(0.5, vMapUv.x)) + 2 * int(step(0.5, vMapUv.y)); // 0 shell, 1 trim, 2 and 3 glow
+if (region == 0) diffuseColor.rgb = pShell;
+else if (region == 1) diffuseColor.rgb = pTrim;
+else diffuseColor.rgb = pGlow * 0.3;`
+    ).replace(
+      "#include <metalnessmap_fragment>",
+      "#include <metalnessmap_fragment>\nif (vPart > 1.5) metalnessFactor = cMetal; else if (vPart > 0.5) metalnessFactor = eMetal; else if (region == 0) metalnessFactor = pMetal; else if (region >= 2) metalnessFactor = 0.0;"
+    ).replace(
+      "#include <roughnessmap_fragment>",
+      "#include <roughnessmap_fragment>\nif (vPart > 1.5) roughnessFactor = cRough; else if (vPart > 0.5) roughnessFactor = eRough; else if (region == 0) roughnessFactor = pRough; else if (region >= 2) roughnessFactor = 0.25;"
+    ).replace("#include <normal_fragment_maps>", "if (vPart < 0.5) {\n#include <normal_fragment_maps>\n}").replace("#include <aomap_fragment>", "if (vPart < 0.5) {\n#include <aomap_fragment>\n}").replace(
+      "#include <emissivemap_fragment>",
+      `#include <emissivemap_fragment>
+vec3 ledDiffuse = diffuseColor.rgb;
+vec3 ledEmit = vec3(0.0);
+if (vPart > 1.5) { ${LED_CALL("c")}; diffuseColor.rgb = ledDiffuse; totalEmissiveRadiance = ledEmit; }
+else if (vPart > 0.5) { ${LED_CALL("e")}; diffuseColor.rgb = ledDiffuse; totalEmissiveRadiance = ledEmit; }
+else totalEmissiveRadiance = region >= 2 ? pGlow * 0.7 : vec3(0.0);`
+    ).replace(
+      "#include <lights_physical_fragment>",
+      `#include <lights_physical_fragment>
+if (vPart > 0.5) {
+#ifdef USE_CLEARCOAT
+  material.clearcoat = 0.0;
+#endif
+#ifdef USE_SHEEN
+  material.sheenColor = vec3(0.0);
+#endif
+}`
+    );
+  };
+  m.customProgramCacheKey = () => "nswp-docent-far";
+  return m;
+}
+function oneFarMesh(level, material) {
+  const parts = level.children.filter((o) => {
+    const m = o.material;
+    return !!o.isSkinnedMesh && !Array.isArray(m) && m.name in PARTS;
+  });
+  if (parts.length !== 3) return null;
+  const first = parts[0];
+  if (!parts.every((p) => p.skeleton === first.skeleton && p.bindMatrix.equals(first.bindMatrix) && p.matrix.equals(first.matrix) && p.geometry.index)) return null;
+  const names = ["position", "normal", "uv", "skinIndex", "skinWeight"];
+  if (!parts.every((p) => names.every((n) => p.geometry.attributes[n]))) return null;
+  const geometry = farGeometry(parts, names);
+  const mesh = new THREE6.SkinnedMesh(geometry, material);
+  mesh.name = `${level.name}-one`;
+  mesh.position.copy(first.position);
+  mesh.quaternion.copy(first.quaternion);
+  mesh.scale.copy(first.scale);
+  mesh.frustumCulled = first.frustumCulled;
+  mesh.userData = { ...first.userData };
+  mesh.bind(first.skeleton, first.bindMatrix);
+  for (const p of parts) p.removeFromParent();
+  level.add(mesh);
+  return mesh;
+}
+var farShapes = /* @__PURE__ */ new WeakMap();
+function farGeometry(parts, names) {
+  const first = parts[0];
+  const made = farShapes.get(first.geometry);
+  if (made) return made;
+  let vertices = 0;
+  let indices = 0;
+  for (const p of parts) {
+    vertices += p.geometry.attributes.position.count;
+    indices += p.geometry.index.count;
+  }
+  const geometry = new THREE6.BufferGeometry();
+  for (const n of names) {
+    const a0 = first.geometry.attributes[n];
+    const Out = a0.array.constructor;
+    const out = new Out(vertices * a0.itemSize);
+    let at2 = 0;
+    for (const p of parts) {
+      const a = p.geometry.attributes[n];
+      for (let i = 0; i < a.count; i++) for (let c = 0; c < a.itemSize; c++) out[(at2 + i) * a.itemSize + c] = a.getComponent(i, c);
+      at2 += a.count;
+    }
+    geometry.setAttribute(n, new THREE6.BufferAttribute(out, a0.itemSize, a0.normalized));
+  }
+  const part = new Float32Array(vertices);
+  const index = vertices > 65535 ? new Uint32Array(indices) : new Uint16Array(indices);
+  let at = 0;
+  let ai = 0;
+  for (const p of parts) {
+    const n = p.geometry.attributes.position.count;
+    part.fill(PARTS[p.material.name], at, at + n);
+    const idx = p.geometry.index;
+    for (let i = 0; i < idx.count; i++) index[ai + i] = idx.getX(i) + at;
+    at += n;
+    ai += idx.count;
+  }
+  geometry.setAttribute("part", new THREE6.BufferAttribute(part, 1));
+  geometry.setIndex(new THREE6.BufferAttribute(index, 1));
+  geometry.computeBoundingBox();
+  geometry.computeBoundingSphere();
+  farShapes.set(first.geometry, geometry);
+  return geometry;
+}
+
+// packages/sdk/src/docent.ts
 import { emojiOnly, generatedLook } from "@nswp/core";
 
 // packages/sdk/src/docent-walk.ts
-import * as THREE6 from "three";
+import * as THREE7 from "three";
 var NECK = { turn: 80, up: 45, down: 60 };
 var WALK_STANDING = 0.995;
 var WALK_BOB = 0.018;
@@ -852,9 +1010,9 @@ function torsoAt(p, t) {
 }
 var LIMB_DEG = Math.PI / 180;
 var MOST_BEND = 150 * LIMB_DEG;
-var limbA = new THREE6.Vector3();
-var limbB = new THREE6.Vector3();
-var limbC = new THREE6.Vector3();
+var limbA = new THREE7.Vector3();
+var limbB = new THREE7.Vector3();
+var limbC = new THREE7.Vector3();
 function limbAtLength(from, p, length) {
   limbA.subVectors(p, from);
   if (limbA.lengthSq() < 1e-12) limbA.set(0, -1, 0);
@@ -895,14 +1053,14 @@ function limbHinge(root, mid, end, lower, bendsToward) {
   const down = limbC.subVectors(end, mid);
   if (down.lengthSq() < 1e-12) return;
   down.normalize();
-  let bend = Math.acos(THREE6.MathUtils.clamp(up.dot(down), -1, 1));
-  const across = new THREE6.Vector3().subVectors(end, root);
-  const fromRoot = new THREE6.Vector3().subVectors(mid, root);
+  let bend = Math.acos(THREE7.MathUtils.clamp(up.dot(down), -1, 1));
+  const across = new THREE7.Vector3().subVectors(end, root);
+  const fromRoot = new THREE7.Vector3().subVectors(mid, root);
   const off = fromRoot.clone().sub(across.clone().multiplyScalar(fromRoot.dot(across) / Math.max(1e-9, across.lengthSq())));
   const wrongWay = off.lengthSq() > 1e-6 && off.dot(bendsToward) < 0;
   if (!wrongWay && bend <= MOST_BEND) return;
   if (bend > MOST_BEND) bend = MOST_BEND;
-  const axis = new THREE6.Vector3().crossVectors(up, bendsToward);
+  const axis = new THREE7.Vector3().crossVectors(up, bendsToward);
   if (axis.lengthSq() < 1e-9) axis.set(1, 0, 0);
   axis.normalize();
   end.copy(mid).addScaledVector(up.clone().applyAxisAngle(axis, -bend), lower);
@@ -915,7 +1073,7 @@ function limitArm(side, shoulder, elbow, hand, upper, fore, torso) {
     if (!reElbow(shoulder, elbow, hand, upper, fore, pushed) || insideTorso(elbow, torso, 0.02)) elbow.copy(pushed);
   }
   limbAtLength(shoulder, elbow, upper);
-  const bendsToward = new THREE6.Vector3(side * 0.6, -0.4, -0.7).normalize();
+  const bendsToward = new THREE7.Vector3(side * 0.6, -0.4, -0.7).normalize();
   for (let n = 0; n < 3; n++) {
     if (outOfTorsoAt(hand, side, torso)) {
       const before = elbow.clone();
@@ -949,17 +1107,17 @@ function forearmInside(elbow, hand, side, torso) {
   return most && most.lengthSq() > 1e-8 ? most.multiplyScalar(1.05) : null;
 }
 function limitLeg(side, hip, knee, foot, thigh, shin) {
-  const d = new THREE6.Vector3().subVectors(knee, hip);
+  const d = new THREE7.Vector3().subVectors(knee, hip);
   if (d.lengthSq() > 1e-12) {
     d.normalize();
     const forward = Math.atan2(d.z, -d.y);
     const out = Math.atan2(d.x * side, -d.y);
-    const f = THREE6.MathUtils.clamp(forward, -40 * LIMB_DEG, 125 * LIMB_DEG);
-    const o = THREE6.MathUtils.clamp(out, -20 * LIMB_DEG, 50 * LIMB_DEG);
-    if (f !== forward || o !== out) knee.copy(hip).addScaledVector(new THREE6.Vector3(Math.tan(o) * side, -1, Math.tan(f)).normalize(), thigh);
+    const f = THREE7.MathUtils.clamp(forward, -40 * LIMB_DEG, 125 * LIMB_DEG);
+    const o = THREE7.MathUtils.clamp(out, -20 * LIMB_DEG, 50 * LIMB_DEG);
+    if (f !== forward || o !== out) knee.copy(hip).addScaledVector(new THREE7.Vector3(Math.tan(o) * side, -1, Math.tan(f)).normalize(), thigh);
   }
   limbAtLength(hip, knee, thigh);
-  limbHinge(hip, knee, foot, shin, new THREE6.Vector3(0, 0, 1));
+  limbHinge(hip, knee, foot, shin, new THREE7.Vector3(0, 0, 1));
   limbAtLength(knee, foot, shin);
 }
 
@@ -985,11 +1143,11 @@ var DOCENT_SEAT = { radius: 0.17, belowHips: 0.06, feetForward: 0.9 };
 var DOCENT_AIMED_AT = { out: 0.1, down: 0.4, before: 0.08 };
 var DOCENT_HANG_FORWARD = 0.05;
 var DOCENT_HANG_PLUMB = 0.7;
-var DOCENT_DOWN = new THREE7.Vector3(0, -1, 0);
+var DOCENT_DOWN = new THREE8.Vector3(0, -1, 0);
 var DOCENT_HANG_DOWN = Math.cos(Math.PI / 6);
-var DOCENT_TURNED_ROUND = new THREE7.Quaternion().setFromAxisAngle(new THREE7.Vector3(0, 1, 0), Math.PI);
+var DOCENT_TURNED_ROUND = new THREE8.Quaternion().setFromAxisAngle(new THREE8.Vector3(0, 1, 0), Math.PI);
 var DOCENT_RAY_IN_GRIP = [-0.1219, -0.7018, -0.7018];
-var DOCENT_RAY_IN_PALM = new THREE7.Vector3(DOCENT_RAY_IN_GRIP[2], DOCENT_RAY_IN_GRIP[0], DOCENT_RAY_IN_GRIP[1]).normalize();
+var DOCENT_RAY_IN_PALM = new THREE8.Vector3(DOCENT_RAY_IN_GRIP[2], DOCENT_RAY_IN_GRIP[0], DOCENT_RAY_IN_GRIP[1]).normalize();
 var DOCENT_JUMP = 1.5;
 var DOCENT_LIMBS = {
   legs: [
@@ -1079,7 +1237,7 @@ function docentTorso(model) {
   const si = geo.attributes.skinIndex;
   const sw = geo.attributes.skinWeight;
   if (!torsoBones.size || !si || !sw) return null;
-  const toModel = new THREE7.Matrix4().copy(model.matrixWorld).invert().multiply(skinned.matrixWorld).multiply(skinned.bindMatrix);
+  const toModel = new THREE8.Matrix4().copy(model.matrixWorld).invert().multiply(skinned.matrixWorld).multiply(skinned.bindMatrix);
   const pts = [];
   for (let i = 0; i < pos.count; i++) {
     let best = -1;
@@ -1089,7 +1247,7 @@ function docentTorso(model) {
         w = sw.getComponent(i, k);
         best = si.getComponent(i, k);
       }
-    if (torsoBones.has(best)) pts.push(new THREE7.Vector3().fromBufferAttribute(pos, i).applyMatrix4(toModel));
+    if (torsoBones.has(best)) pts.push(new THREE8.Vector3().fromBufferAttribute(pos, i).applyMatrix4(toModel));
   }
   if (pts.length < 20) return null;
   const halfX = Math.max(...pts.map((p) => Math.abs(p.x)));
@@ -1118,7 +1276,7 @@ function measureDocent(scene, clips, extras) {
   if (typeof hipsBone.userData.nswpRestY === "number") hipsBone.position.y = hipsBone.userData.nswpRestY;
   else hipsBone.userData.nswpRestY = hipsBone.position.y;
   scene.updateMatrixWorld(true);
-  const at = (name) => scene.worldToLocal(scene.getObjectByName(name).getWorldPosition(new THREE7.Vector3()));
+  const at = (name) => scene.worldToLocal(scene.getObjectByName(name).getWorldPosition(new THREE8.Vector3()));
   const hipY = at("leftUpperLeg").y;
   const ankleY = at("leftFoot").y;
   const thigh = at("leftUpperLeg").distanceTo(at("leftLowerLeg"));
@@ -1156,45 +1314,45 @@ function docentPlan(distances, limits = DOCENT_LIMITS) {
   }
   return plan;
 }
-var docQ = new THREE7.Quaternion();
-var docP = new THREE7.Vector3();
-var docD = new THREE7.Vector3();
-var headEuler = new THREE7.Euler();
+var docQ = new THREE8.Quaternion();
+var docP = new THREE8.Vector3();
+var docD = new THREE8.Vector3();
+var headEuler = new THREE8.Euler();
 var wrapTurn = (a) => Math.atan2(Math.sin(a), Math.cos(a));
-var docVec = (v) => new THREE7.Vector3(v.x, v.y, v.z);
-var docS = new THREE7.Vector3();
-var docentPlaceOf = (o, v = new THREE7.Vector3()) => v.setFromMatrixPosition(o.matrixWorld);
-var docentTurnOf = (o, q = new THREE7.Quaternion()) => (o.matrixWorld.decompose(docP, q, docS), q);
+var docVec = (v) => new THREE8.Vector3(v.x, v.y, v.z);
+var docS = new THREE8.Vector3();
+var docentPlaceOf = (o, v = new THREE8.Vector3()) => v.setFromMatrixPosition(o.matrixWorld);
+var docentTurnOf = (o, q = new THREE8.Quaternion()) => (o.matrixWorld.decompose(docP, q, docS), q);
 function aimBone(bone, rest, target) {
   bone.updateWorldMatrix(false, false);
-  docD.subVectors(target, docentPlaceOf(bone, new THREE7.Vector3()));
+  docD.subVectors(target, docentPlaceOf(bone, new THREE8.Vector3()));
   if (docD.lengthSq() < 1e-10) return;
   docD.normalize().applyQuaternion(docentTurnOf(bone.parent, docQ).invert());
   bone.quaternion.setFromUnitVectors(rest, docD);
   bone.updateWorldMatrix(false, false);
 }
-var heldWay = (way) => new THREE7.Vector3(-way[0], way[1], -way[2]).normalize();
+var heldWay = (way) => new THREE8.Vector3(-way[0], way[1], -way[2]).normalize();
 var hangsAtSide = (how) => how.carry === "side" || how.carry === "shoulder";
 function carriedGrip(side, grip, inPalm, shoulder, b, model, scale, socket) {
   if (side !== inPalm.by) {
     socket.updateWorldMatrix(true, true);
-    const toModel = docentTurnOf(model, new THREE7.Quaternion()).invert();
-    const way = (wayIn) => new THREE7.Vector3(...wayIn).transformDirection(inPalm.thing.matrixWorld).applyQuaternion(toModel);
-    return { at: model.worldToLocal(inPalm.thing.localToWorld(new THREE7.Vector3(...grip.at))), fingers: way(grip.fingers), palm: way(grip.palm) };
+    const toModel = docentTurnOf(model, new THREE8.Quaternion()).invert();
+    const way = (wayIn) => new THREE8.Vector3(...wayIn).transformDirection(inPalm.thing.matrixWorld).applyQuaternion(toModel);
+    return { at: model.worldToLocal(inPalm.thing.localToWorld(new THREE8.Vector3(...grip.at))), fingers: way(grip.fingers), palm: way(grip.palm) };
   }
   const fingers = heldWay(grip.fingers);
   const palm = heldWay(grip.palm);
   const { upper } = b.arms;
   if (inPalm.how.carry === "front") {
     const depth = (inPalm.box.max.z - inPalm.box.min.z) / scale;
-    const place = new THREE7.Vector3(0, shoulder.y - upper - 0.06, b.file.torso.halfZ + 0.04 + depth * 0.25);
-    return { at: place.add(new THREE7.Vector3(-grip.at[0], grip.at[1], -grip.at[2]).divideScalar(scale)), fingers, palm };
+    const place = new THREE8.Vector3(0, shoulder.y - upper - 0.06, b.file.torso.halfZ + 0.04 + depth * 0.25);
+    return { at: place.add(new THREE8.Vector3(-grip.at[0], grip.at[1], -grip.at[2]).divideScalar(scale)), fingers, palm };
   }
-  return { at: new THREE7.Vector3(shoulder.x * DOCENT_AIMED_AT.out, shoulder.y - upper * DOCENT_AIMED_AT.down, b.file.torso.halfZ + DOCENT_AIMED_AT.before), fingers, palm };
+  return { at: new THREE8.Vector3(shoulder.x * DOCENT_AIMED_AT.out, shoulder.y - upper * DOCENT_AIMED_AT.down, b.file.torso.halfZ + DOCENT_AIMED_AT.before), fingers, palm };
 }
-var DOCENT_UNSEEN = new THREE7.MeshBasicMaterial({ visible: false });
+var DOCENT_UNSEEN = new THREE8.MeshBasicMaterial({ visible: false });
 var docentPlace = () => {
-  const m = new THREE7.Mesh(new THREE7.BufferGeometry(), DOCENT_UNSEEN);
+  const m = new THREE8.Mesh(new THREE8.BufferGeometry(), DOCENT_UNSEEN);
   m.userData.nswpNoHit = true;
   return m;
 };
@@ -1237,7 +1395,7 @@ function makeDocentBody(file, look) {
       });
     }
   }
-  const fingerWant = new THREE7.Quaternion();
+  const fingerWant = new THREE8.Quaternion();
   const closeHand = (side, pose, amount, k) => {
     const tracks = fingerTracks[side]?.[pose] ?? fingerTracks[side]?.relaxed ?? [];
     for (const t of tracks) {
@@ -1260,7 +1418,7 @@ function makeDocentBody(file, look) {
   for (const [side, name] of [[1, "leftPalm"], [-1, "rightPalm"]]) {
     let node = model.getObjectByName(name);
     if (!node) {
-      node = new THREE7.Group();
+      node = new THREE8.Group();
       node.name = name;
       node.position.set(side * palms[side].along, -palms[side].out, 0);
       node.rotation.y = -side * Math.PI / 2;
@@ -1282,6 +1440,17 @@ function makeDocentBody(file, look) {
   const rests = /* @__PURE__ */ new Map();
   const moved = (r) => ["left", "right"].flatMap((side) => r.moves.map((m) => model.getObjectByName(m.replace("<side>", side))).filter((o) => !!o));
   for (const r of Object.values(file.ranges)) for (const o of moved(r)) rests.set(o, o.position.clone());
+  const eye = own.get("eye") ? ledPanel(own.get("eye"), EYE_DOTS, 0.75, new THREE8.Color(look.light)) : null;
+  const chest = own.get("screen") ? ledPanel(own.get("screen"), CHEST_DOTS) : null;
+  const farLevel = model.getObjectByName("LOD2");
+  let far = null;
+  if (farLevel && eye && chest && own.get("body") instanceof THREE8.MeshPhysicalMaterial) {
+    far = farDocentMaterial(own.get("body"), own.get("eye"), own.get("screen"));
+    if (far && !oneFarMesh(farLevel, far)) {
+      far.dispose();
+      far = null;
+    }
+  }
   return {
     model,
     file,
@@ -1315,20 +1484,19 @@ function makeDocentBody(file, look) {
     palmNodes,
     closeHand,
     accessory,
-    materials: [...own.values()],
-    // Its eye, a face in its ring that glows the look's light; its chest, 36 by 24 dots.
-    eye: own.get("eye") ? ledPanel(own.get("eye"), EYE_DOTS, 0.75, new THREE7.Color(look.light)) : null,
-    chest: own.get("screen") ? ledPanel(own.get("screen"), CHEST_DOTS) : null,
+    materials: [...own.values(), ...far ? [far] : []],
+    eye,
+    chest,
     // At rest a left hand's fingers run along +x and a right hand's along -x, the palms down.
     turnHand(side, fingers, palm) {
       const f = fingers.clone().normalize();
       const p = palm.clone().sub(f.clone().multiplyScalar(palm.dot(f)));
       if (p.lengthSq() < 1e-9) return;
       p.normalize();
-      const restX = new THREE7.Vector3(side, 0, 0);
-      const rest = new THREE7.Matrix4().makeBasis(restX, new THREE7.Vector3(0, -1, 0), restX.clone().cross(new THREE7.Vector3(0, -1, 0)));
-      const want = new THREE7.Matrix4().makeBasis(f, p, f.clone().cross(p));
-      const inModel = new THREE7.Quaternion().setFromRotationMatrix(want.multiply(rest.transpose()));
+      const restX = new THREE8.Vector3(side, 0, 0);
+      const rest = new THREE8.Matrix4().makeBasis(restX, new THREE8.Vector3(0, -1, 0), restX.clone().cross(new THREE8.Vector3(0, -1, 0)));
+      const want = new THREE8.Matrix4().makeBasis(f, p, f.clone().cross(p));
+      const inModel = new THREE8.Quaternion().setFromRotationMatrix(want.multiply(rest.transpose()));
       const h = hands[side];
       const world = docentTurnOf(model).multiply(inModel);
       h.quaternion.copy(docentTurnOf(h.parent).invert().multiply(world));
@@ -1338,14 +1506,14 @@ function makeDocentBody(file, look) {
 }
 function createDocent(look, options = {}) {
   const wearing = typeof look === "string" ? generatedLook(look) : look;
-  const group = new THREE7.Group();
-  const head = new THREE7.Group();
+  const group = new THREE8.Group();
+  const head = new THREE8.Group();
   const torso = docentPlace();
   const hands = [docentPlace(), docentPlace()];
   hands.forEach((h) => h.visible = false);
-  const holder = new THREE7.Group();
+  const holder = new THREE8.Group();
   holder.userData.nswpNoHit = true;
-  const headSocket = new THREE7.Group();
+  const headSocket = new THREE8.Group();
   headSocket.name = "head-socket";
   group.add(head, torso, ...hands, holder);
   let body = null;
@@ -1354,13 +1522,13 @@ function createDocent(look, options = {}) {
   let turning = false;
   let wait = 0;
   let posed = false;
-  const walkedAt = new THREE7.Vector3();
+  const walkedAt = new THREE8.Vector3();
   let disposed = false;
   const materials = [];
   let sized = null;
   let floorSaid = null;
   let seatSaid = null;
-  const seatUnder = new THREE7.Mesh(new THREE7.CylinderGeometry(DOCENT_SEAT.radius, DOCENT_SEAT.radius * 1.15, 1, 24), new THREE7.MeshStandardMaterial({ color: new THREE7.Color(wearing.light), emissive: new THREE7.Color(wearing.light), emissiveIntensity: 0.25, roughness: 0.6 }));
+  const seatUnder = new THREE8.Mesh(new THREE8.CylinderGeometry(DOCENT_SEAT.radius, DOCENT_SEAT.radius * 1.15, 1, 24), new THREE8.MeshStandardMaterial({ color: new THREE8.Color(wearing.light), emissive: new THREE8.Color(wearing.light), emissiveIntensity: 0.25, roughness: 0.6 }));
   seatUnder.name = "seat-under";
   seatUnder.userData.nswpNoHit = true;
   seatUnder.visible = false;
@@ -1376,7 +1544,7 @@ function createDocent(look, options = {}) {
     heldSocket.position.copy(inPalm.at).applyQuaternion(turnedBy).negate().divideScalar(scale);
     heldSocket.scale.setScalar(1 / scale);
   };
-  const heldSocket = new THREE7.Group();
+  const heldSocket = new THREE8.Group();
   heldSocket.name = "held-socket";
   heldSocket.userData.nswpNoHit = true;
   let fitted = null;
@@ -1462,7 +1630,7 @@ function createDocent(look, options = {}) {
   };
   const now = docentFileNow(options.at);
   const ready = now !== void 0 ? Promise.resolve(now !== null) : docentFile(options.at).then(dress);
-  const local = (v, at, rise) => docVec(v).sub(at).setY(v.y - rise).applyAxisAngle(THREE7.Object3D.DEFAULT_UP, -heading).divideScalar(scale);
+  const local = (v, at, rise) => docVec(v).sub(at).setY(v.y - rise).applyAxisAngle(THREE8.Object3D.DEFAULT_UP, -heading).divideScalar(scale);
   let performWant = null;
   const performNow = { sway: 0, breath: 0, nod: 0, lean: 0 };
   let performBones = null;
@@ -1480,10 +1648,10 @@ function createDocent(look, options = {}) {
       });
       performBones = { body: b, bones };
     }
-    const turn = new THREE7.Quaternion();
+    const turn = new THREE8.Quaternion();
     const upper = performBones.bones.some((x) => x.name === "upperChest");
     for (const { bone, rest, name } of performBones.bones) {
-      const e = name === "chest" ? new THREE7.Euler(upper ? 0 : -0.08 * performNow.breath, 0, performNow.sway) : name === "upperChest" ? new THREE7.Euler(-0.08 * performNow.breath, 0, 0) : new THREE7.Euler(0, 0, (name === "leftShoulder" ? 1 : -1) * 0.1 * performNow.breath);
+      const e = name === "chest" ? new THREE8.Euler(upper ? 0 : -0.08 * performNow.breath, 0, performNow.sway) : name === "upperChest" ? new THREE8.Euler(-0.08 * performNow.breath, 0, 0) : new THREE8.Euler(0, 0, (name === "leftShoulder" ? 1 : -1) * 0.1 * performNow.breath);
       bone.quaternion.copy(rest).multiply(turn.setFromEuler(e));
     }
     b.neck.rotation.x += performNow.nod;
@@ -1519,7 +1687,7 @@ function createDocent(look, options = {}) {
     }
     heading = wrapTurn(heading);
     const eyes = sized ? sized.eye : DOCENT_STANDING_EYES;
-    const at = new THREE7.Vector3(head.position.x - Math.sin(heading) * file.eyeZ * scale, head.position.y - eyes, head.position.z - Math.cos(heading) * file.eyeZ * scale);
+    const at = new THREE8.Vector3(head.position.x - Math.sin(heading) * file.eyeZ * scale, head.position.y - eyes, head.position.z - Math.cos(heading) * file.eyeZ * scale);
     if (!walker || Math.hypot(at.x - walkedAt.x, at.z - walkedAt.z) > DOCENT_JUMP) {
       walker = new Walker({ x: at.x, z: at.z }, heading, worldLegs);
       walkedAt.copy(at);
@@ -1549,8 +1717,8 @@ function createDocent(look, options = {}) {
     model.rotation.set(0, heading, 0);
     b.spine.rotation.x = seated ? 0 : pose.lean;
     model.updateWorldMatrix(true, true);
-    const ground = new THREE7.Vector3(at.x, 0, at.z);
-    const lift = new THREE7.Vector3(0, file.ankleY, 0);
+    const ground = new THREE8.Vector3(at.x, 0, at.z);
+    const lift = new THREE8.Vector3(0, file.ankleY, 0);
     const jointAt = (o) => model.worldToLocal(docentPlaceOf(o));
     seatUnder.visible = seated && seatSaid === null;
     if (seated) {
@@ -1563,10 +1731,10 @@ function createDocent(look, options = {}) {
       const seatTop = hipsWorld.y - DOCENT_SEAT.belowHips * scale;
       const natural = seatTop - (b.legs.shin + file.ankleY) * scale;
       const floor = Math.min(seatTop - 0.05 * scale, floorSaid ?? natural);
-      const floorLocal = model.worldToLocal(new THREE7.Vector3(hipsWorld.x, floor, hipsWorld.z)).y;
+      const floorLocal = model.worldToLocal(new THREE8.Vector3(hipsWorld.x, floor, hipsWorld.z)).y;
       b.limbs.legs.forEach((m) => {
         const hip = jointAt(m.up);
-        const foot = new THREE7.Vector3(hip.x, Math.min(hip.y - 0.05, floorLocal + file.ankleY), hip.z + b.legs.thigh * DOCENT_SEAT.feetForward);
+        const foot = new THREE8.Vector3(hip.x, Math.min(hip.y - 0.05, floorLocal + file.ankleY), hip.z + b.legs.thigh * DOCENT_SEAT.feetForward);
         const solved = twoBone(hip, foot, b.legs.thigh, b.legs.shin, { x: 0, y: 1, z: 1 });
         aimBone(m.up, m.upRest, model.localToWorld(docVec(solved.mid)));
         aimBone(m.low, m.lowRest, model.localToWorld(docVec(solved.end)));
@@ -1574,7 +1742,7 @@ function createDocent(look, options = {}) {
       });
       const tall = Math.max(0.05, seatTop - floor);
       seatUnder.scale.set(scale, tall, scale);
-      seatUnder.position.copy(group.worldToLocal(new THREE7.Vector3(hipsWorld.x, floor + tall / 2, hipsWorld.z)));
+      seatUnder.position.copy(group.worldToLocal(new THREE8.Vector3(hipsWorld.x, floor + tall / 2, hipsWorld.z)));
       seatUnder.rotation.set(0, heading, 0);
     } else pose.legs.forEach((l, i) => {
       const m = b.limbs.legs.find((x) => x.side === (i === 0 ? -1 : 1));
@@ -1609,9 +1777,9 @@ function createDocent(look, options = {}) {
         hand = docVec(solved.end);
         gripped = { fingers: palmTo.fingers, palm: palmTo.palm };
       } else if (tracked.visible) {
-        const toModel = docentTurnOf(model, new THREE7.Quaternion()).invert().multiply(docentTurnOf(group)).multiply(tracked.quaternion);
-        const fingers = new THREE7.Vector3(0, -1, 0).applyQuaternion(toModel);
-        const palm = new THREE7.Vector3(m.side, 0, 0).applyQuaternion(toModel);
+        const toModel = docentTurnOf(model, new THREE8.Quaternion()).invert().multiply(docentTurnOf(group)).multiply(tracked.quaternion);
+        const fingers = new THREE8.Vector3(0, -1, 0).applyQuaternion(toModel);
+        const palm = new THREE8.Vector3(m.side, 0, 0).applyQuaternion(toModel);
         gripped = { fingers, palm };
         const reach = b.palms[m.side];
         const to = model.worldToLocal(group.localToWorld(tracked.position.clone())).addScaledVector(fingers, -reach.along).addScaledVector(palm, -reach.out);
@@ -1640,14 +1808,14 @@ function createDocent(look, options = {}) {
       else if (hangsPalm && hangsFingers) {
         const fingers = hangsFingers.dot(DOCENT_DOWN) > DOCENT_HANG_DOWN ? hand.clone().sub(elbow).normalize().lerp(hangsFingers, DOCENT_HANG_PLUMB) : hangsFingers;
         b.turnHand(m.side, fingers, hangsPalm);
-      } else b.turnHand(m.side, hand.clone().sub(elbow), new THREE7.Vector3(-m.side, 0, -0.35));
+      } else b.turnHand(m.side, hand.clone().sub(elbow), new THREE8.Vector3(-m.side, 0, -0.35));
     });
     if (inPalm && trackedOf(inPalm.by).visible && inPalm.how.carry !== "aimed") {
       const palm = b.palmNodes[inPalm.by];
       palm.updateWorldMatrix(true, false);
-      const upright = docentTurnOf(model, new THREE7.Quaternion()).multiply(DOCENT_TURNED_ROUND);
+      const upright = docentTurnOf(model, new THREE8.Quaternion()).multiply(DOCENT_TURNED_ROUND);
       const place = docentPlaceOf(palm).sub(inPalm.at.clone().applyQuaternion(upright));
-      heldSocket.quaternion.copy(docentTurnOf(palm, new THREE7.Quaternion()).invert().multiply(upright));
+      heldSocket.quaternion.copy(docentTurnOf(palm, new THREE8.Quaternion()).invert().multiply(upright));
       heldSocket.position.copy(palm.worldToLocal(place));
       heldSocket.updateMatrixWorld(true);
     }
@@ -1665,8 +1833,8 @@ function createDocent(look, options = {}) {
       closing[name] = handPose;
       if (level < 2) b.closeHand(side, handPose.pose, handPose.amount, closeBy);
     }
-    const yaw = THREE7.MathUtils.clamp(wrapTurn(want - heading), -NECK.turn * Math.PI / 180, NECK.turn * Math.PI / 180);
-    const pitch = THREE7.MathUtils.clamp(headEuler.x, -NECK.down * Math.PI / 180, NECK.up * Math.PI / 180);
+    const yaw = THREE8.MathUtils.clamp(wrapTurn(want - heading), -NECK.turn * Math.PI / 180, NECK.turn * Math.PI / 180);
+    const pitch = THREE8.MathUtils.clamp(headEuler.x, -NECK.down * Math.PI / 180, NECK.up * Math.PI / 180);
     b.neck.rotation.set(-pitch * DOCENT_NECK_SHARE, yaw * DOCENT_NECK_SHARE, 0);
     b.head.rotation.set(-pitch * (1 - DOCENT_NECK_SHARE), yaw * (1 - DOCENT_NECK_SHARE), 0);
     if (performWant || performNow.sway || performNow.breath || performNow.nod || performNow.lean) performOn(b, dt, seated);
@@ -1719,12 +1887,12 @@ function createDocent(look, options = {}) {
       thing.quaternion.identity();
       thing.scale.setScalar(1);
       thing.updateMatrixWorld(true);
-      const box = new THREE7.Box3().setFromObject(thing);
+      const box = new THREE8.Box3().setFromObject(thing);
       const turn = heldTurn(how.grips[0]);
-      const front = new THREE7.Vector3(0, 0, -1).applyQuaternion(turn);
-      const aimTurn = new THREE7.Quaternion().setFromUnitVectors(front, DOCENT_RAY_IN_PALM).multiply(turn);
+      const front = new THREE8.Vector3(0, 0, -1).applyQuaternion(turn);
+      const aimTurn = new THREE8.Quaternion().setFromUnitVectors(front, DOCENT_RAY_IN_PALM).multiply(turn);
       heldSocket.add(thing);
-      inPalm = { thing, how, said, by, box, at: new THREE7.Vector3(...how.grips[0].at), turn, aimTurn };
+      inPalm = { thing, how, said, by, box, at: new THREE8.Vector3(...how.grips[0].at), turn, aimTurn };
       socketBy(turn);
     },
     get held() {
@@ -1758,7 +1926,7 @@ function createDocent(look, options = {}) {
         hatStill = o.still ?? (() => false);
         const idle = o.clips?.find((c) => c.name === (o.idle ?? "idle"));
         if (idle) {
-          hatMoves = new THREE7.AnimationMixer(next);
+          hatMoves = new THREE8.AnimationMixer(next);
           hatMoves.clipAction(idle).play();
         }
       }
@@ -1821,7 +1989,7 @@ function docentStance(figure) {
   };
   const arm = (side) => {
     const d = at(`${side}LowerArm`).sub(at(`${side}UpperArm`)).normalize();
-    return deg(Math.asin(THREE7.MathUtils.clamp(d.y, -1, 1)));
+    return deg(Math.asin(THREE8.MathUtils.clamp(d.y, -1, 1)));
   };
   const feet = at("rightFoot").add(at("leftFoot")).multiplyScalar(0.5);
   const hips = at("hips");
@@ -1845,20 +2013,20 @@ function docentStance(figure) {
     // forearm. Measured in the world, so a hand turned by the body's own turn twice over would show here.
     handAngle: ["left", "right"].map((side, i) => {
       const hand = model.getObjectByName(`${side}Hand`);
-      const fingers = new THREE7.Vector3(i === 0 ? 1 : -1, 0, 0).applyQuaternion(docentTurnOf(hand, new THREE7.Quaternion()));
+      const fingers = new THREE8.Vector3(i === 0 ? 1 : -1, 0, 0).applyQuaternion(docentTurnOf(hand, new THREE8.Quaternion()));
       return deg(fingers.angleTo(at(`${side}Hand`).sub(at(`${side}LowerArm`))));
     }),
     // How far its body is turned from where its head faces, in degrees: the neck takes a turn up to 45° before the
     // body follows.
     bodyOffHead: (() => {
-      const body = new THREE7.Vector3(0, 0, 1).applyQuaternion(docentTurnOf(model, new THREE7.Quaternion())).setY(0);
-      const look = new THREE7.Vector3(0, 0, -1).applyQuaternion(figure.head.getWorldQuaternion(new THREE7.Quaternion())).setY(0);
+      const body = new THREE8.Vector3(0, 0, 1).applyQuaternion(docentTurnOf(model, new THREE8.Quaternion())).setY(0);
+      const look = new THREE8.Vector3(0, 0, -1).applyQuaternion(figure.head.getWorldQuaternion(new THREE8.Quaternion())).setY(0);
       return body.lengthSq() && look.lengthSq() ? deg(body.angleTo(look)) : 0;
     })(),
     // The seat under it, while seated: whether it shows, and the world heights of its top and its foot, of its hips
     // (between the two hip joints) and of its lower sole.
     seat: (() => {
-      const box = new THREE7.Box3().setFromObject(figure.seatUnder);
+      const box = new THREE8.Box3().setFromObject(figure.seatUnder);
       const r = (n) => Math.round(n * 1e3) / 1e3;
       const hipJoints = at("leftUpperLeg").add(at("rightUpperLeg")).multiplyScalar(0.5);
       return { shown: figure.seatUnder.visible, top: r(box.max.y), bottom: r(box.min.y), hips: r(hipJoints.y), feet: r(Math.min(at("rightFoot").y, at("leftFoot").y) - (Number(model.userData.ankleY) || 0) * model.scale.y) };
@@ -1868,20 +2036,20 @@ function docentStance(figure) {
       if (!h) return null;
       const r = (n) => Math.round(n * 1e3) / 1e3;
       h.thing.updateWorldMatrix(true, true);
-      const turn = h.thing.getWorldQuaternion(new THREE7.Quaternion());
-      const up = new THREE7.Vector3(0, 1, 0).applyQuaternion(turn);
-      const front = new THREE7.Vector3(0, 0, -1).applyQuaternion(turn).setY(0);
-      const body = new THREE7.Vector3(0, 0, 1).applyQuaternion(docentTurnOf(model, new THREE7.Quaternion())).setY(0);
+      const turn = h.thing.getWorldQuaternion(new THREE8.Quaternion());
+      const up = new THREE8.Vector3(0, 1, 0).applyQuaternion(turn);
+      const front = new THREE8.Vector3(0, 0, -1).applyQuaternion(turn).setY(0);
+      const body = new THREE8.Vector3(0, 0, 1).applyQuaternion(docentTurnOf(model, new THREE8.Quaternion())).setY(0);
       const grips = h.side === "left" ? h.how.grips.map(mirroredGrip) : h.how.grips;
-      const gripAt = (i) => h.thing.localToWorld(new THREE7.Vector3(...grips[i].at));
+      const gripAt = (i) => h.thing.localToWorld(new THREE8.Vector3(...grips[i].at));
       const [mainPalm, otherPalm] = h.side === "left" ? ["leftPalm", "rightPalm"] : ["rightPalm", "leftPalm"];
       const second = grips[1] ? gripAt(1).distanceTo(at(otherPalm)) : null;
-      const ahead = new THREE7.Vector3(0, 0, -1).applyQuaternion(turn);
+      const ahead = new THREE8.Vector3(0, 0, -1).applyQuaternion(turn);
       return {
         front: [r(ahead.x), r(ahead.y), r(ahead.z)],
-        tilt: deg(up.angleTo(new THREE7.Vector3(0, 1, 0))),
+        tilt: deg(up.angleTo(new THREE8.Vector3(0, 1, 0))),
         facing: front.lengthSq() && body.lengthSq() ? deg(front.angleTo(body)) : 0,
-        lowest: r(new THREE7.Box3().setFromObject(h.thing).min.y - floor),
+        lowest: r(new THREE8.Box3().setFromObject(h.thing).min.y - floor),
         side: h.side,
         palmOff: r(gripAt(0).distanceTo(at(mainPalm))),
         support: second === null ? null : r(second)
@@ -1913,7 +2081,7 @@ var DOOR_GLOW_FADE_S = 0.6;
 var DOOR_GLOW_STRENGTH = 1.8;
 
 // packages/sdk/src/models.ts
-import * as THREE8 from "three";
+import * as THREE9 from "three";
 function mouldingProfile(hw, hd, bev, c, cd) {
   return [
     [-hw, -hd + bev],
@@ -2121,8 +2289,8 @@ function addPictureFrame(b, w, h) {
   b.line([-w / 2, -h / 2 - bar - 1e-3, 0.02], [w / 2, -h / 2 - bar - 1e-3, 0.02], 0.014, [0, -1, 0], { glow: 0.8 });
 }
 function loopFrames(at, steps) {
-  const pts = Array.from({ length: steps }, (_, i) => new THREE8.Vector3(...at(i / steps)));
-  const middle = pts.reduce((sum, p) => sum.add(p), new THREE8.Vector3()).multiplyScalar(1 / steps);
+  const pts = Array.from({ length: steps }, (_, i) => new THREE9.Vector3(...at(i / steps)));
+  const middle = pts.reduce((sum, p) => sum.add(p), new THREE9.Vector3()).multiplyScalar(1 / steps);
   let length = 0;
   return pts.map((p, i) => {
     const next = pts[(i + 1) % steps];
@@ -2140,7 +2308,7 @@ function bandProfile(wide, thick) {
   return [[-t, -w + e], [-t + e, -w], [t - e, -w], [t, -w + e], [t, -0.012], [t + 4e-3, -0.012], [t + 4e-3, 0.012], [t, 0.012], [t, w - e], [t - e, w], [-t + e, w], [-t, w - e]];
 }
 function metalTone(ground) {
-  return new THREE8.Color(ground).multiplyScalar(2.4).lerp(new THREE8.Color(1450542), 0.5);
+  return new THREE9.Color(ground).multiplyScalar(2.4).lerp(new THREE9.Color(1450542), 0.5);
 }
 function addKnot(b, size = 0.7, p = 2, q = 3) {
   const [R, r] = [1, 0.48];
@@ -2163,8 +2331,8 @@ function addHelix(b, size = 0.8) {
       const u = i / steps;
       const a = start + u * turns * Math.PI * 2;
       const out = radius * (0.25 + 0.75 * Math.sin(u * Math.PI));
-      const x = new THREE8.Vector3(Math.cos(a), 0, Math.sin(a));
-      const travel = new THREE8.Vector3(-Math.sin(a) * out * turns * Math.PI * 2, size, Math.cos(a) * out * turns * Math.PI * 2).normalize();
+      const x = new THREE9.Vector3(Math.cos(a), 0, Math.sin(a));
+      const travel = new THREE9.Vector3(-Math.sin(a) * out * turns * Math.PI * 2, size, Math.cos(a) * out * turns * Math.PI * 2).normalize();
       const y = travel.clone().cross(x).normalize();
       frames.push({ p: [x.x * out, size * (u - 0.5), x.z * out], x: [x.x, x.y, x.z], y: [y.x, y.y, y.z], t: u * size * 3 });
     }
@@ -2174,7 +2342,7 @@ function addHelix(b, size = 0.8) {
     const u = i / 9;
     const a = u * turns * Math.PI * 2;
     const out = radius * (0.25 + 0.75 * Math.sin(u * Math.PI));
-    b.place(new THREE8.Matrix4().makeRotationY(-a).setPosition(0, size * (u - 0.5), 0));
+    b.place(new THREE9.Matrix4().makeRotationY(-a).setPosition(0, size * (u - 0.5), 0));
     b.box([out * 2, size * 0.012, size * 0.012], [0, 0, 0], { glow: 0.8 });
   }
   b.at();
@@ -2186,8 +2354,8 @@ function addGyro(b, size = 0.7) {
     [0.28, [0.8, 0, 0.6], [-0.3, 0.87, 0.4]]
   ];
   for (const [radius, e1raw, e2raw] of hoops) {
-    const e12 = new THREE8.Vector3(...e1raw).normalize();
-    const n = e12.clone().cross(new THREE8.Vector3(...e2raw)).normalize();
+    const e12 = new THREE9.Vector3(...e1raw).normalize();
+    const n = e12.clone().cross(new THREE9.Vector3(...e2raw)).normalize();
     const e22 = n.clone().cross(e12);
     const frames = [];
     const steps = 48;
@@ -2204,9 +2372,9 @@ function addGyro(b, size = 0.7) {
 function addCrystal(b, size = 0.8, seed = 1, at = [0, 0, 0], degrees = 0) {
   let s = seed * 9301 + 49297;
   const rand = () => (s = (s * 9301 + 49297) % 233280) / 233280;
-  const base = new THREE8.Matrix4().makeRotationY(THREE8.MathUtils.degToRad(degrees)).setPosition(...at);
+  const base = new THREE9.Matrix4().makeRotationY(THREE9.MathUtils.degToRad(degrees)).setPosition(...at);
   const shard = (lean, turn, long, thick, sides) => {
-    const m = new THREE8.Matrix4().makeRotationY(turn).multiply(new THREE8.Matrix4().makeRotationZ(lean));
+    const m = new THREE9.Matrix4().makeRotationY(turn).multiply(new THREE9.Matrix4().makeRotationZ(lean));
     b.place(base.clone().multiply(m));
     const lit = 0.1 + rand() * 0.15;
     b.lathe([[5e-4, 0], [thick, long * 0.1], [thick * 0.92, long * 0.72], [5e-4, long]], [0, 0, 0], sides, (row) => row === 2 ? { shade: 1.5, glow: lit } : row === 0 ? { shade: 0.7 } : { shade: 0.95 + rand() * 0.3 }, { turn: rand() * 3 });
@@ -2221,7 +2389,7 @@ function addSpiral(b, size = 0.8) {
   for (let i = 0; i < count; i++) {
     const u = i / (count - 1);
     const half = size * (0.1 + 0.2 * Math.sin(u * Math.PI));
-    b.place(new THREE8.Matrix4().makeRotationY(u * 2.4).setPosition(0, size * (u - 0.5), 0));
+    b.place(new THREE9.Matrix4().makeRotationY(u * 2.4).setPosition(0, size * (u - 0.5), 0));
     const lit = i % 3 === 1 ? { glow: 0.9 } : { bevel: bar * 0.3, shade: 1 + i % 2 * 0.25 };
     for (const k of [1, -1]) {
       b.box([half * 2 + bar, bar, bar], [0, 0, k * half], lit);

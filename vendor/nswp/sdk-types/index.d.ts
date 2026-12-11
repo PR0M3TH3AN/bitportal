@@ -12,6 +12,7 @@ import { type Arrival, type MainPlace, type Issue, type NostrEvent, type Airlock
 import { type Form } from "./form.js";
 export { arrivedSettings, arriveWith, currentSettings, reportSettings, type TravelSettings } from "./settings.js";
 export { mayFetchUnasked } from "./unasked.js";
+export { BITLOGIN, BITLOGIN_ON_BITPORTAL, signerForPage, underBitPortal } from "./signer-site.js";
 export { addressesFor, fetchByHash, fetchByHashSaying, fileFaultLine, fileHosts, filesAnywhere, forgetFileHosts, hintAsked, keptElsewhere, learnFileHosts, onFileHostsChange, ownHostsOnly, setFilesAnywhere, setOwnHostsOnly, type FetchByHashOptions, type Fetched, type FileCause, type FileFault, type FileHostsOptions } from "./file-hosts.js";
 export type { Arrival, PortalDestination } from "@nswp/core";
 export { currentForm, startingForm, type Form } from "./form.js";
@@ -25,7 +26,9 @@ export declare function configure(opts: {
     /**
      * Where the signer is that this world offers someone who opened its address themselves, with no client to
      * say where theirs is: an https address with `signer/` and `connect/` under it. Null or "" for none. A
-     * visitor a client brought is never given this one: their client's word stands, whatever it was.
+     * visitor a client brought is never given this one: their client's word stands, whatever it was. BitLogin's own
+     * address (bitlogin.network) is taken as login.bitportal.network on a page under bitportal.network
+     * (`signerForPage`).
      */
     defaultSigner?: string | null;
     /**
