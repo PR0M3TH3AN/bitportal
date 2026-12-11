@@ -5,7 +5,7 @@
  * headset, where the sign-in address says `allowInVr`, it is asked inside VR instead (NSWP-10, "The VR way").
  */
 import type { SignerMore } from "@nswp/core";
-import type { Controls } from "./ui/model.js";
+import { type Controls } from "./ui/model.js";
 export type SignerAsk = (what: SignerMore, to: string, then: () => void) => string;
 /** The asking for these controls, made once. `presenting` says whether the visitor is in a headset now. Kit-internal. */
 export declare function askWorldSigner(controls: Controls, opts: {

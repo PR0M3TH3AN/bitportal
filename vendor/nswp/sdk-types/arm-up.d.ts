@@ -10,17 +10,25 @@ export interface ArmHand {
     busy: boolean;
 }
 /**
- * How near, how much in view and how far turned up a hand must be. A hand that is the arm already is held on to a
- * little less up and a little further (`keep`), so the arch doesn't flicker at the edge.
+ * How near, how much in view and how far turned a hand must be: its palm up (`up`, of the palm's way, straight up being
+ * 1), or the back of its wrist to the eyes (`back`, straight at them being 1: held thumb up with the back of the hand
+ * seen, the owner's drawing, about 0.4 to 0.6; a watch checked, 0.8 or more), or the inside of it (`inside`: held
+ * further, since a hand held naturally a little to the left of the eyes, palm in, is about 0.4 that way). A hand that
+ * is the arm already is held on to more loosely (`keep`, either face), so the arch doesn't flicker at the edge, and the
+ * menu stays as the forearm is turned from palm up to be read.
  */
 export declare const ARM_UP: {
     readonly far: 0.7;
     readonly inView: 0.5;
     readonly up: 0.6;
+    readonly back: 0.5;
+    readonly inside: 0.75;
     readonly keep: {
         readonly far: 0.8;
         readonly inView: 0.35;
         readonly up: 0.35;
+        readonly back: 0.35;
+        readonly inside: 0.35;
     };
     /** Seconds a palm is up before the arch comes, and down before it goes. */
     readonly showAfter: 0.3;
@@ -36,21 +44,136 @@ export declare const ARM_TILE: {
     readonly gap: 0.01;
 };
 /**
- * The menu opened on the arm: the same horizontal menu with its bar, at 0.5 of its floating size, 12 cm above the
- * forearm and a fifth of the way to the eyes. Floating, it is 1.0 m wide at about 1.05 m: 51° across. On the arm it is
- * 0.5 m wide at about 0.45 m: 58° across, so its text is a little larger in view than the floating menu's, which was
- * sized to be read on a Quest 3S (SHEET_LOOK; docs/plans/headset-menu.md).
+ * The menu opened on the arm: the same horizontal menu with its bar, at 0.3 of its floating size, so 0.3 m wide, about
+ * the forearm's length (the owner's drawing, 2026-12-11), lying flat beside the forearm in its own plane (`armPlace`).
+ * At the 40 to 50 cm a forearm turned to the eyes is from them, that is 34° to 40° across: its words about seven
+ * tenths the size of the floating menu's. `above` and `towardEyes` are what an engine script before version 30 placed
+ * it by (12 cm above the forearm, a fifth of the way to the eyes); `hands()` now answers `armPlace` instead.
  */
 export declare const ARM_MENU: {
-    readonly scale: 0.5;
+    readonly scale: 0.3;
     readonly above: 0.12;
     readonly towardEyes: 0.2;
 };
+/**
+ * The forearm, from a hand's grip (docs/backlog/headset-menu-on-the-arm.md, "Where it sits, from the owner's Quest").
+ * In WebXR's grip space, which the artist's hands are authored in (packages/sdk/assets/hands): x runs across the palm,
+ * out of the left palm and into the right; the fingers close round z, and -z is the way the thumb points, as a sword
+ * held in the fist would; the wrist is 5.6 cm along +y from the grip and 3.8 cm toward the back of the hand. The
+ * forearm runs from the wrist back along the controller's ray, which Meta lines up with it: in a Quest's grip space
+ * (its grip turned 45° down from its ray) that is 0.70 of +y and 0.70 of +z, a little toward the back of the hand.
+ * Until 2026-12-11 the kit started from the grip and went 10 cm along +z: that put the arch below the knuckles, on the
+ * controller's underside (the owner's Quest 3S, in BitBrowser), and pulled the menu toward the face.
+ *
+ * Everything on the arm lies in the forearm's own plane, on the face of it the eyes see (the back of the wrist, or
+ * the inside of it turned up), and turns with the forearm's roll, like a screen strapped along the arm: never turned
+ * to the eyes (the owner, 2026-12-11: "it should be aligned with the arm. Not angled to the face").
+ */
+export declare const FOREARM: {
+    /** The wrist from the grip, in the grip's own space: toward the back of the hand (against `palm`), along y, along z. */
+    readonly wrist: {
+        readonly back: 0.038;
+        readonly y: 0.056;
+        readonly z: 0.008;
+    };
+    /** The way up the forearm from the wrist, in the grip's own space: against `palm`, along y, along z. */
+    readonly elbow: {
+        readonly back: 0.122;
+        readonly y: 0.702;
+        readonly z: 0.702;
+    };
+    /**
+     * The arch, a watch face just behind the wrist: this far up the forearm from the wrist, and this far off its
+     * middle, on the face seen.
+     */
+    readonly tiles: {
+        readonly up: 0.05;
+        readonly off: 0.035;
+    };
+    /**
+     * The menu, beside the forearm on its edge that is up as the eyes see it (the owner's drawing: up and away from the
+     * arm), its bar along that edge and the sheet beyond it, so its words are upright: the middle of its lower edge this
+     * far up the forearm from the wrist (`along`), this far from the forearm's middle toward that edge (`edge`, past
+     * half a forearm's width), and this far off its middle on the face seen (`lift`, about the forearm's surface).
+     */
+    readonly menu: {
+        readonly along: 0.14;
+        readonly edge: 0.045;
+        readonly lift: 0.02;
+    };
+    /**
+     * How far past edge-on the other face must be turned to the eyes before everything moves to it; and how far the
+     * other edge must be seen above the one the menu is on before it moves there.
+     */
+    readonly turnOver: 0.2;
+};
+/** A grip, as `armPlace` needs it: where it is, the way its palm faces (unit), and its own z axis (unit). */
+export interface ArmGrip {
+    at: Vec3;
+    palm: Vec3;
+    z: Vec3;
+}
+/** Which face of the forearm the eyes see: the back of the wrist (a watch's side), or the inside of it. */
+export type ArmFace = "back" | "inside";
+/** Which edge of the forearm the menu is beside: its thumb's, or its little finger's. */
+export type ArmEdge = "thumb" | "little";
+/** What `armPlace` keeps from one frame to the next, so that neither the face nor the edge flickers. */
+export interface ArmKept {
+    seen: ArmFace;
+    edge: ArmEdge;
+}
+/** Where the arch and the menu go on a forearm, in the room. Every way is a unit vector. */
+export interface ArmPlace {
+    /** The wrist, and the way up the forearm from it, toward the elbow. */
+    wrist: Vec3;
+    elbow: Vec3;
+    /** The face of the forearm the eyes see (`seen`): the way out of it, square to the forearm. */
+    top: Vec3;
+    seen: ArmFace;
+    /** Across the forearm, in its plane, toward the edge the menu is beside (`edge`): up, as the eyes see it. */
+    out: Vec3;
+    edge: ArmEdge;
+    /** Where the arch goes, and where the world's tile goes beside it, toward the elbow. */
+    tiles: Vec3;
+    world: Vec3;
+    /**
+     * The arch's own ways, and the world's tile's: flat on the face seen (`face` is `top`), its up `out`, as a watch
+     * face is read.
+     */
+    arch: {
+        right: Vec3;
+        up: Vec3;
+        face: Vec3;
+    };
+    /**
+     * The menu lying beside the forearm in its plane (the owner's drawing, 2026-12-11): flat on the face seen, its
+     * bar along the forearm's edge that is up as seen and its sheet beyond, its words upright. `foot` is the middle of
+     * its lower edge: a world puts its own menu there, its lower edge along `right`. Then its right (along the
+     * forearm), its up (`out`), and its face (`top`).
+     */
+    menu: {
+        foot: Vec3;
+        right: Vec3;
+        up: Vec3;
+        face: Vec3;
+    };
+}
+/**
+ * Where the arch and the menu go on the forearm of the hand whose grip this is, seen from `head`. The same in every
+ * world: console.ts places by it, and `hands()` answers it to an engine. `was` is what it chose last frame (`seen`
+ * and `edge`): the other face is taken only once it is turned `turnOver` past edge-on to the eyes, and the other edge
+ * once it is seen that much higher, so nothing flickers between them. Which face and which edge are the only things
+ * the eyes choose: the plane and its turn are the forearm's.
+ */
+export declare function armPlace(grip: ArmGrip, side: "left" | "right", head: Vec3, was?: ArmKept): ArmPlace;
 /** The line said once, the first time a visitor is in a headset: how to find the menu. */
-export declare const FIND_ARM_LINE = "Turn a hand palm up to find your menu.";
+export declare const FIND_ARM_LINE = "Look at your wrist, as at a watch, or turn a hand palm up, to find your menu.";
 /** Where it is kept that it was said, so it is said once. */
 export declare const FOUND_ARM = "nswp.console.found-arm";
-/** The hand turned palm up this frame, or "": `arm` is the one the arch is on now, held on to more loosely. */
+/**
+ * The hand turned palm up, or with a face of its wrist to the eyes, this frame, or "": `arm` is the one the arch is
+ * on now, held on to more loosely.
+ */
 export declare function palmUpNow(hands: readonly ArmHand[], head: Vec3, facing: Vec3, arm: "left" | "right" | ""): "left" | "right" | "";
 /**
  * The arch's arm from frame to frame: up a moment and it comes, to the other hand if that one is turned up a moment,

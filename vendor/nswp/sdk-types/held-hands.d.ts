@@ -45,6 +45,8 @@ export interface HeldModel {
         amount: number;
         clip: boolean;
     } | null;
+    /** Whether it is closed round something now: `holding !== null`, with no copy made, to be asked every frame. */
+    readonly closed: boolean;
 }
 /** Which control the thumb is on, from the xr-standard buttons: A/X lower, B/Y upper, the stick, the thumb rest, or none. */
 export declare function thumbOn(b: PadLike["buttons"]): "lower" | "upper" | "stick" | "rest" | "up";

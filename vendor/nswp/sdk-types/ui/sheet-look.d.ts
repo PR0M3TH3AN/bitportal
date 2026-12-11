@@ -68,10 +68,12 @@ export declare const SHEET_LOOK: {
         };
     };
     /** The list of rows under the strip: its gap, its room, and the line over it. */
+    /** The list of rows; where more of it is above or below what shows, that edge fades into the glass over `fade`. */
     readonly rows: {
         readonly gap: 6;
         readonly pad: 12;
         readonly line: 0.22;
+        readonly fade: 28;
     };
     /** A row to press. */
     readonly row: {
@@ -254,3 +256,12 @@ export declare const lengths: (p: readonly number[]) => string;
  * here; the room's keys while it is joined): at a desk (hud.ts) and on a headset's bar (menu-drawing.ts) the same.
  */
 export declare const FAINT_KEY = 0.45;
+/**
+ * Whether a list scrolled `scroll` into `content`, in a room `room` high, has more of it above and below what shows:
+ * the edge where it has fades (`SHEET_LOOK.rows.fade`), in both drawings, so a tab longer than the sheet is seen to
+ * go on. Half a pixel either way is nothing more: a browser's scroll stops a fraction short.
+ */
+export declare const scrollMore: (scroll: number, room: number, content: number) => {
+    above: boolean;
+    below: boolean;
+};

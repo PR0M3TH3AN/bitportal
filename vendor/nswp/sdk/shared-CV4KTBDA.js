@@ -6,9 +6,10 @@ import {
   SHEET_LOOK,
   alpha,
   lengths,
+  scrollMore,
   skinCss,
   skinnable
-} from "./shared-JMWZQBLT.js";
+} from "./shared-KFTDKRCP.js";
 import {
   addViewCover,
   ago,
@@ -20,7 +21,7 @@ import {
   rgb,
   sayStays,
   viewCovers
-} from "./shared-O4BHF2OM.js";
+} from "./shared-VZ46BYEP.js";
 import {
   escapeDoes,
   escapeHeld,
@@ -72,6 +73,43 @@ function portHere(controls) {
 
 // packages/sdk/src/ui/hud.ts
 import { MENU_LIMITS, MENU_SHOW_KEEP_MS, menuFileKind } from "@nswp/core";
+
+// packages/sdk/src/ui/rows-kept.ts
+function rowsKept() {
+  let last = /* @__PURE__ */ new Map();
+  let now = /* @__PURE__ */ new Map();
+  return {
+    begin() {
+      now = /* @__PURE__ */ new Map();
+    },
+    keep(key, make) {
+      const had = now.has(key) ? void 0 : last.get(key);
+      const made = had ?? make();
+      if (!now.has(key)) now.set(key, made);
+      return made;
+    },
+    end() {
+      last = now;
+    }
+  };
+}
+function placeAll(parent, want) {
+  const wanted = new Set(want);
+  for (let i = parent.childNodes.length - 1; i >= 0; i--) {
+    const child = parent.childNodes[i];
+    if (!wanted.has(child)) parent.removeChild(child);
+  }
+  let moved = 0;
+  for (let i = 0; i < want.length; i++) {
+    const node = want[i];
+    const at = parent.childNodes[i] ?? null;
+    if (at === node) continue;
+    parent.insertBefore(node, at);
+    moved++;
+  }
+  while (parent.childNodes.length > want.length) parent.removeChild(parent.childNodes[parent.childNodes.length - 1]);
+  return moved;
+}
 
 // packages/sdk/src/ui/sheet-box.ts
 var sheets = /* @__PURE__ */ new WeakMap();
@@ -349,6 +387,12 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
    the rows are scrolled out of sight there, and none is squeezed (a squeezed row moves every row under it). */
 .rows { display: grid; gap: ${SHEET_LOOK.rows.gap}px; grid-auto-rows: max-content; padding: ${SHEET_LOOK.rows.pad}px; overflow-y: auto; border-top: 1px solid rgba(var(--accent), ${alpha(SHEET_LOOK.rows.line)});
   scrollbar-width: thin; scrollbar-color: rgba(var(--accent), .5) transparent; }
+/* More of the list above or below what shows: that edge fades into the glass, as the tab strip's ends do. */
+.rows.more-above { --above: ${SHEET_LOOK.rows.fade}px; }
+.rows.more-below { --below: ${SHEET_LOOK.rows.fade}px; }
+.rows.more-above, .rows.more-below {
+  -webkit-mask-image: linear-gradient(to bottom, transparent 0, #000 var(--above, 0px), #000 calc(100% - var(--below, 0px)), transparent 100%);
+  mask-image: linear-gradient(to bottom, transparent 0, #000 var(--above, 0px), #000 calc(100% - var(--below, 0px)), transparent 100%); }
 /* A choice of colour is a row of small doorways, each lit in its own. */
 .swatches { display: flex; flex-wrap: wrap; gap: ${SHEET_LOOK.swatches.gap[0]}px ${SHEET_LOOK.swatches.gap[1]}px; padding: ${lengths(SHEET_LOOK.swatches.pad)}; }
 .swatch { width: ${SHEET_LOOK.swatch.width}px; display: grid; justify-items: center; gap: ${SHEET_LOOK.swatch.gap}px; font-size: ${alpha(SHEET_LOOK.swatch.text)}em; color: rgba(var(--ink), ${alpha(SHEET_LOOK.swatch.ink)}); }
@@ -660,6 +704,16 @@ function mountMenu(port, opts = {}) {
   const asWho = el("div", { class: "as glass", role: "status" }, asFace, el("span", { class: "who" }, asLead, asName));
   const full = el("button", { class: "full glass", type: "button", hidden: "" }, icon("full"), el("span", {}, fullscreenButton.label));
   const tabs = el("div", { class: "tabs", role: "tablist" });
+  tabs.addEventListener("click", (e) => {
+    const b = e.target?.closest?.("button[data-tab]");
+    const id2 = b?.dataset.tab;
+    if (!b || id2 === void 0 || !tabs.contains(b)) return;
+    wanted = null;
+    section = id2;
+    chose = true;
+    draw();
+    tabs.querySelector('[aria-selected="true"]')?.focus();
+  });
   const tabsBack = el("button", { class: "more left", type: "button", "aria-label": "Earlier sections", hidden: "" }, "\u2039");
   const tabsOn = el("button", { class: "more right", type: "button", "aria-label": "More sections", hidden: "" }, "\u203A");
   const tabbar = el("div", { class: "tabbar" }, tabsBack, tabs, tabsOn);
@@ -733,6 +787,14 @@ function mountMenu(port, opts = {}) {
   let barLed = "";
   let barDrawn = "";
   const rows = el("div", { class: "rows" });
+  const cue = () => {
+    const more = scrollMore(rows.scrollTop, rows.clientHeight, rows.scrollHeight);
+    rows.classList.toggle("more-above", more.above);
+    rows.classList.toggle("more-below", more.below);
+  };
+  rows.addEventListener("scroll", cue, { passive: true });
+  const rowsSized = typeof ResizeObserver === "function" ? new ResizeObserver(cue) : null;
+  rowsSized?.observe(rows);
   const note = el("p", { class: "note" });
   const said = el("p", { class: "note said", hidden: "" });
   const close = el("button", { class: "close", type: "button" }, "Close");
@@ -919,6 +981,8 @@ function mountMenu(port, opts = {}) {
     return [...fields.values()].find((f) => f.input === at);
   };
   let measuringOnly = false;
+  const kept = rowsKept();
+  const keepRow = (item, make, also = "") => measuringOnly ? make() : kept.keep(JSON.stringify([item.kind, item.id, item.label, item.icon, item.on, item.tone, item.key, item.copy ?? "", item.accept ?? [], item.world ?? "", item.from ?? "", also]), make);
   const drawField = (item, whose) => {
     if (measuringOnly) return el("form", { class: "field" }, el("input", { type: "text" }), el("button", { type: "submit" }, item.label), el("p", { class: "to" }, whose ? `What you type here goes to ${whose}.` : ""));
     let f = fields.get(item.id);
@@ -1409,6 +1473,7 @@ function mountMenu(port, opts = {}) {
   const sizeSheet = (view, layOut) => {
     lastView = view;
     lastLayOut = layOut;
+    const scrolled = rows.scrollTop;
     sheet.style.height = "";
     says.classList.remove("one");
     if (sheet.hidden) {
@@ -1455,6 +1520,8 @@ function mountMenu(port, opts = {}) {
     heldTall = Math.max(heldTall, Math.ceil(around + most));
     sheet.style.height = `${heldTall}px`;
     if (inSheet) says.classList.remove("one");
+    rows.scrollTop = scrolled;
+    cue();
   };
   let resized = null;
   const onWindowSize = () => {
@@ -1580,6 +1647,10 @@ function mountMenu(port, opts = {}) {
       toldTab = section;
       controls.signal("menuTab");
     } else if (!open) toldTab = "";
+    if (chatOnly || host.hidden) {
+      drawn = "";
+      return;
+    }
     const inSight = open ? view.sections.find((s) => s.id === section) : void 0;
     const pictured = inSight ? [inSight.card?.face ? markOf(inSight.card.face) : 0, ...inSight.items.map((i) => i.picture ? markOf(i.picture()) : 0)] : [];
     const now = JSON.stringify([view.hotbar, view.pins, view.pinsFull, view.sections, section, open, view.presence, pictured, controls.menuOf, whole.world?.name ?? "", whole.world?.tabs ?? []]);
@@ -1652,15 +1723,7 @@ function mountMenu(port, opts = {}) {
     tabs.replaceChildren(
       ...switchTab(whole),
       ...view.sections.map((s) => {
-        const b = el("button", { class: "tab", type: "button", role: "tab", "aria-selected": String(s.id === section), tabindex: s.id === section ? "0" : "-1" }, icon(s.icon), s.label);
-        b.addEventListener("click", () => {
-          wanted = null;
-          section = s.id;
-          chose = true;
-          draw();
-          tabs.querySelector('[aria-selected="true"]')?.focus();
-        });
-        return b;
+        return el("button", { class: "tab", type: "button", role: "tab", "data-tab": s.id, "aria-selected": String(s.id === section), tabindex: s.id === section ? "0" : "-1" }, icon(s.icon), s.label);
       })
     );
     const showing = open ? section : "";
@@ -1731,17 +1794,17 @@ function mountMenu(port, opts = {}) {
         const alone = ((kind) => {
           switch (kind) {
             case "line":
-              return drawLine(item);
+              return keepRow(item, () => drawLine(item));
             case "field":
               return drawField(item, view.title);
             case "file":
-              return drawFile(item, view.title);
+              return keepRow(item, () => drawFile(item, view.title), view.title);
             case "slider":
               return drawSlider(item);
             case "button":
             case "copy":
             case "save":
-              return drawRow(item);
+              return keepRow(item, () => drawRow(item));
             case "swatch":
             case "tile":
               return null;
@@ -1765,14 +1828,20 @@ function mountMenu(port, opts = {}) {
       return laid2;
     };
     const inCard = new Set(current?.card?.draw ? current.card.acts ?? [] : []);
+    kept.begin();
     const laid = lay((current?.items ?? []).filter((item) => !inCard.has(item.id)));
     const beside = lay((current?.items ?? []).filter((item) => inCard.has(item.id)));
+    kept.end();
     const about = current?.card ? `${section}:${current.card.title}` : "";
     const fresh = about !== cardShown;
     cardShown = about;
     const typingIn = typingNow();
     const at = typingIn ? [typingIn.input.selectionStart, typingIn.input.selectionEnd] : null;
-    rows.replaceChildren(current?.card ? drawCard(current.card, beside) : "", ...laid);
+    const scrolled = rows.scrollTop;
+    const anotherTab = section !== rowsFor || !rowsOpen;
+    placeAll(rows, [...current?.card ? [drawCard(current.card, beside)] : [], ...laid].filter((n) => typeof n !== "string"));
+    rows.scrollTop = anotherTab ? 0 : scrolled;
+    cue();
     if (open && (section !== rowsFor || !rowsOpen) && controls.theme.motion) {
       [...rows.children].forEach((row, n) => row.style.setProperty("--n", String(n)));
       rows.classList.remove("arriving");
@@ -2090,11 +2159,12 @@ function mountMenu(port, opts = {}) {
     },
     pressKey,
     setHidden(hidden) {
+      const was = host.hidden;
       host.hidden = hidden;
       if (hidden) {
         setOpen(false);
         setChatOpen(false);
-      }
+      } else if (was) draw();
     },
     remove() {
       clearInterval(tick);
@@ -2123,6 +2193,7 @@ function mountMenu(port, opts = {}) {
       document.removeEventListener("fullscreenchange", draw);
       removeEventListener("keydown", onSummonKey, listening);
       removeEventListener("pointerdown", onGamePress, true);
+      rowsSized?.disconnect();
       removeEventListener("keydown", onTabKey, true);
       removeEventListener("keyup", swallow, listening);
       for (const type of ["touchstart", "touchmove", "touchend", "touchcancel"]) removeEventListener(type, onTouch, watching);

@@ -130,6 +130,13 @@ export interface WorldSigner {
     /** True while it is being asked again because the visitor pressed for it (`retry`), and hasn't answered yet. */
     readonly asking: boolean;
     /**
+     * True while the visitor is signing in here: from the press that opened the sign-in address's window, its panel or
+     * its phone page (`unlock`, `signInFromPhone`, `createFromPhone`, `secureInWindow`), until they are signed in as an
+     * account, the window it opened has been shut a few seconds, or five minutes pass. Meanwhile the page is not to be
+     * reloaded (fresh.ts asks `signingIn()` in signing-in.ts), and this signer's frame is never loaded again by itself.
+     */
+    readonly signingIn: boolean;
+    /**
      * Where the signer is being asked for on this page, when that is a
      * development server's copy and not the real address: something to name
      * when it didn't answer. Null on a real site.

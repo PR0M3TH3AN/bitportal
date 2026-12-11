@@ -1,5 +1,9 @@
-/** Run this when the browser says a session may start with no press at all: now, if it already has. */
-export declare function whenSessionGranted(fn: () => void): void;
+/**
+ * Run this each time the browser says a session may start with no press at all, and now if it already has.
+ * `again` is false for the first time on this page (a session carried through a door) and true for each after it (a
+ * session given back on the same page, as after a sign-in window over it closed). Returns how to stop.
+ */
+export declare function whenSessionGranted(fn: (again: boolean) => void): () => void;
 export interface HeadsetOffer {
     remove(): void;
     /** The press that was taken didn't start a session. The next one is tried. */

@@ -1,4 +1,4 @@
-import type { Controls, UiCard, UiItemView, UiSectionView, UiView } from "./ui/model.js";
+import { type Controls, type UiCard, type UiItemView, type UiSectionView, type UiView } from "./ui/model.js";
 /** How wide words are, in CSS pixels, in a CSS font (`"500 13px …"`). A browser's canvas measures; a test counts. */
 export type Measure = (text: string, font: string) => number;
 /** A thing on the menu, where it is, in the flat menu's CSS pixels from the sheet's (or the bar's) own top left. */
@@ -71,8 +71,16 @@ export interface LayOptions {
      * world's presence is "full" (a quiet world, a game, keeps the bar away). Left out, so.
      */
     bar?: boolean;
+    /**
+     * The line said just now, as the flat sheet's strip shows it (its newest), or nothing. The strip is as tall as the
+     * line wraps, to four lines (`line-clamp: 4` in ui/hud.ts), and the rows give it the room, as the flat sheet's do:
+     * the sheet's own height is still found with the strip one line high, so it stays the size it was as lines come
+     * and go. Left out, the strip is one line high.
+     */
+    says?: string;
 }
-/** The sheet laid out for the tab `section` (its id), with every tab measured for the sheet's one size. */
+/** The most lines a said line takes in the sheet's strip, as the flat strip's `line-clamp`. */
+export declare const SAYS_MOST_LINES = 4;
 export declare function laySheet(view: UiView, sectionId: string, o: LayOptions): SheetLayout;
 /** The bar laid out: the place's own keys, then the tabs kept on it, as at a desk. */
 /**

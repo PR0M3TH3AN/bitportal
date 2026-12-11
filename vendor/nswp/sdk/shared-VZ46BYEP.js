@@ -162,224 +162,6 @@ function wrapWords(text, measure, width, rows) {
   return kept;
 }
 
-// packages/sdk/src/ui/theme.ts
-var DEFAULT_THEME = { accent: "#ffb65c", ink: "#eef5fb", glass: "#0a1018", warn: "#ff7566", motion: true, scale: 1, wrist: "left" };
-var UI_PRESETS = [
-  { id: "lantern", label: "Lantern", accent: "#ffb65c" },
-  { id: "ion", label: "Ion", accent: "#62d9ff" },
-  { id: "verdant", label: "Verdant", accent: "#4fd08b" },
-  { id: "rose", label: "Rose", accent: "#ff8fb1" },
-  { id: "paper", label: "Paper", accent: "#f2f3f6" }
-];
-var KEY = "nswp:ui";
-var HEX = /^#[0-9a-f]{6}$/i;
-function cleanTheme(input) {
-  const out = {};
-  if (!input || typeof input !== "object") return out;
-  const t = input;
-  for (const k of ["accent", "ink", "glass", "warn"]) if (typeof t[k] === "string" && HEX.test(t[k])) out[k] = t[k].toLowerCase();
-  if (typeof t.motion === "boolean") out.motion = t.motion;
-  if (typeof t.scale === "number" && Number.isFinite(t.scale)) out.scale = Math.min(1.5, Math.max(0.85, t.scale));
-  if (t.wrist === "left" || t.wrist === "right" || t.wrist === "off") out.wrist = t.wrist;
-  return out;
-}
-function loadVisitorTheme() {
-  try {
-    return cleanTheme(JSON.parse(globalThis.localStorage?.getItem(KEY) ?? "{}"));
-  } catch {
-    return {};
-  }
-}
-function saveVisitorTheme(theme) {
-  try {
-    globalThis.localStorage?.setItem(KEY, JSON.stringify(cleanTheme(theme)));
-  } catch {
-  }
-}
-function prefersStill() {
-  try {
-    return globalThis.matchMedia?.("(prefers-reduced-motion: reduce)").matches ?? false;
-  } catch {
-    return false;
-  }
-}
-function resolveTheme(world = {}, visitor = loadVisitorTheme()) {
-  return { ...DEFAULT_THEME, ...prefersStill() ? { motion: false } : {}, ...cleanTheme(world), ...cleanTheme(visitor) };
-}
-function rgb(hex) {
-  const n = Number.parseInt(hex.slice(1), 16);
-  return `${n >> 16 & 255}, ${n >> 8 & 255}, ${n & 255}`;
-}
-var LOOK_CONTRAST = { ink: 4.5, accent: 3, warn: 3 };
-var channel = (v) => {
-  const c = v / 255;
-  return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
-};
-var parts = (hex) => {
-  const n = Number.parseInt(hex.slice(1), 16);
-  return [n >> 16 & 255, n >> 8 & 255, n & 255];
-};
-var luminance = (hex) => {
-  const [r, g, b] = parts(hex);
-  return 0.2126 * channel(r) + 0.7152 * channel(g) + 0.0722 * channel(b);
-};
-function contrastRatio(a, b) {
-  const [x, y] = [luminance(a), luminance(b)].sort((p, q) => q - p);
-  return (x + 0.05) / (y + 0.05);
-}
-function mixHex(a, b, t) {
-  const p = parts(a);
-  const q = parts(b);
-  return `#${p.map((v, i) => Math.round(v + (q[i] - v) * t).toString(16).padStart(2, "0")).join("")}`;
-}
-function readableOn(colour, glass, floor) {
-  return readable(colour, glass, floor);
-}
-function readable(colour, glass, floor) {
-  if (contrastRatio(colour, glass) >= floor) return colour;
-  const away = contrastRatio("#ffffff", glass) >= contrastRatio("#000000", glass) ? "#ffffff" : "#000000";
-  for (let t = 0.05; t < 1; t += 0.05) {
-    const moved = mixHex(colour, away, t);
-    if (contrastRatio(moved, glass) >= floor) return moved;
-  }
-  return away;
-}
-function coloursFromLook(word) {
-  if (!word || typeof word !== "object") return null;
-  const w = word;
-  const said = {};
-  for (const k of ["accent", "ink", "glass", "warn"]) {
-    const v = w[k];
-    if (typeof v !== "string" || !HEX.test(v)) return null;
-    said[k] = v.toLowerCase();
-  }
-  const glass = said.glass;
-  return { glass, ink: readable(said.ink, glass, LOOK_CONTRAST.ink), accent: readable(said.accent, glass, LOOK_CONTRAST.accent), warn: readable(said.warn, glass, LOOK_CONTRAST.warn) };
-}
-
-// packages/sdk/src/picture.ts
-import { cleanPicture } from "@nswp/core";
-var PICTURES_KEY = "nswp:pictures";
-var PICTURE_LIMITS = { bytes: 3e6, size: 128, waitMs: 9e3 };
-var shown2 = null;
-var watchers2 = /* @__PURE__ */ new Set();
-function showsPictures() {
-  if (shown2 !== null) return shown2;
-  const came = arrivedSettings().pictures;
-  let kept = null;
-  try {
-    kept = localStorage.getItem(PICTURES_KEY);
-  } catch {
-  }
-  shown2 = came ?? kept !== "0";
-  if (came !== void 0) keep2(shown2);
-  reportSettings("pictures", () => ({ pictures: showsPictures() }), (now) => void (now.pictures !== void 0 && now.pictures !== shown2 && setShowsPictures(now.pictures)));
-  return shown2;
-}
-var keep2 = (on2) => {
-  try {
-    if (on2) localStorage.removeItem(PICTURES_KEY);
-    else localStorage.setItem(PICTURES_KEY, "0");
-  } catch {
-  }
-};
-function setShowsPictures(on2) {
-  showsPictures();
-  shown2 = on2;
-  keep2(on2);
-  for (const w of watchers2) w();
-}
-function onPicturesChange(cb) {
-  watchers2.add(cb);
-  return () => void watchers2.delete(cb);
-}
-function badge(image, width, height) {
-  const size = PICTURE_LIMITS.size;
-  const canvas = document.createElement("canvas");
-  canvas.width = canvas.height = size;
-  const g = canvas.getContext("2d");
-  g.beginPath();
-  g.arc(size / 2, size / 2, size / 2 - 1, 0, Math.PI * 2);
-  g.closePath();
-  g.clip();
-  const side = Math.min(width, height);
-  g.drawImage(image, (width - side) / 2, (height - side) / 2, side, side, 0, 0, size, size);
-  return canvas;
-}
-function cropToDots(width, height) {
-  return (image, w, h) => {
-    const canvas = document.createElement("canvas");
-    canvas.width = width;
-    canvas.height = height;
-    const g = canvas.getContext("2d");
-    const scale = Math.min(w / width, h / height);
-    const [sw, sh] = [width * scale, height * scale];
-    g.imageSmoothingQuality = "high";
-    g.drawImage(image, (w - sw) / 2, (h - sh) / 2, sw, sh, 0, 0, width, height);
-    return canvas;
-  };
-}
-async function byFetch(url, shape = badge) {
-  const res = await fetch(url, { mode: "cors", credentials: "omit", referrerPolicy: "no-referrer", redirect: "follow", signal: AbortSignal.timeout(PICTURE_LIMITS.waitMs) });
-  if (!res.ok) return null;
-  const type = res.headers.get("content-type") ?? "";
-  if (!/^image\/(png|jpeg|webp|gif|avif)\b/i.test(type)) return null;
-  if (Number(res.headers.get("content-length") ?? 0) > PICTURE_LIMITS.bytes) return null;
-  const blob = await res.blob();
-  if (blob.size > PICTURE_LIMITS.bytes) return null;
-  const bitmap = await createImageBitmap(blob);
-  try {
-    return shape(bitmap, bitmap.width, bitmap.height);
-  } finally {
-    bitmap.close();
-  }
-}
-function byImage(url, shape = badge) {
-  return new Promise((done) => {
-    const img = new Image();
-    const timer = setTimeout(() => done(null), PICTURE_LIMITS.waitMs);
-    img.crossOrigin = "anonymous";
-    img.referrerPolicy = "no-referrer";
-    img.decoding = "async";
-    img.onload = () => {
-      clearTimeout(timer);
-      try {
-        done(img.naturalWidth > 0 && img.naturalWidth <= 8192 && img.naturalHeight <= 8192 ? shape(img, img.naturalWidth, img.naturalHeight) : null);
-      } catch {
-        done(null);
-      }
-    };
-    img.onerror = () => {
-      clearTimeout(timer);
-      done(null);
-    };
-    img.src = url;
-  });
-}
-var loaded = /* @__PURE__ */ new Map();
-function loadPicture(address) {
-  const url = cleanPicture(address);
-  if (!url || !showsPictures() || typeof document === "undefined" || !mayFetchUnasked(url)) return Promise.resolve(null);
-  let asked = loaded.get(url);
-  if (!asked) {
-    asked = byFetch(url).catch(() => null).then((got) => got ?? byImage(url)).catch(() => null);
-    loaded.set(url, asked);
-  }
-  return asked;
-}
-function loadPictureDots(address, width, height) {
-  const url = cleanPicture(address);
-  const [w, h] = [Math.max(1, Math.min(64, Math.round(width))), Math.max(1, Math.min(64, Math.round(height)))];
-  if (!url || !showsPictures() || typeof document === "undefined" || !mayFetchUnasked(url)) return Promise.resolve(null);
-  const key = `${w}x${h} ${url}`;
-  let asked = loaded.get(key);
-  if (!asked) {
-    asked = byFetch(url, cropToDots(w, h)).catch(() => null).then((got) => got ?? byImage(url, cropToDots(w, h))).catch(() => null);
-    loaded.set(key, asked);
-  }
-  return asked;
-}
-
 // packages/sdk/src/means.ts
 import { CHOOSE_KEYS, isMeaning, MEANINGS, meaningsOfKey, PRESS } from "@nswp/core";
 var CLICKED_MEANINGS = ["use", "interact", "take", "let-go", "fire", "strike", "choose"];
@@ -784,6 +566,101 @@ function ago(at, nowSec) {
   return new Date(at * 1e3).toISOString().slice(0, 10);
 }
 
+// packages/sdk/src/ui/theme.ts
+var DEFAULT_THEME = { accent: "#ffb65c", ink: "#eef5fb", glass: "#0a1018", warn: "#ff7566", motion: true, scale: 1, wrist: "left" };
+var UI_PRESETS = [
+  { id: "lantern", label: "Lantern", accent: "#ffb65c" },
+  { id: "ion", label: "Ion", accent: "#62d9ff" },
+  { id: "verdant", label: "Verdant", accent: "#4fd08b" },
+  { id: "rose", label: "Rose", accent: "#ff8fb1" },
+  { id: "paper", label: "Paper", accent: "#f2f3f6" }
+];
+var KEY = "nswp:ui";
+var HEX = /^#[0-9a-f]{6}$/i;
+function cleanTheme(input) {
+  const out = {};
+  if (!input || typeof input !== "object") return out;
+  const t = input;
+  for (const k of ["accent", "ink", "glass", "warn"]) if (typeof t[k] === "string" && HEX.test(t[k])) out[k] = t[k].toLowerCase();
+  if (typeof t.motion === "boolean") out.motion = t.motion;
+  if (typeof t.scale === "number" && Number.isFinite(t.scale)) out.scale = Math.min(1.5, Math.max(0.85, t.scale));
+  if (t.wrist === "left" || t.wrist === "right" || t.wrist === "off") out.wrist = t.wrist;
+  return out;
+}
+function loadVisitorTheme() {
+  try {
+    return cleanTheme(JSON.parse(globalThis.localStorage?.getItem(KEY) ?? "{}"));
+  } catch {
+    return {};
+  }
+}
+function saveVisitorTheme(theme) {
+  try {
+    globalThis.localStorage?.setItem(KEY, JSON.stringify(cleanTheme(theme)));
+  } catch {
+  }
+}
+function prefersStill() {
+  try {
+    return globalThis.matchMedia?.("(prefers-reduced-motion: reduce)").matches ?? false;
+  } catch {
+    return false;
+  }
+}
+function resolveTheme(world = {}, visitor = loadVisitorTheme()) {
+  return { ...DEFAULT_THEME, ...prefersStill() ? { motion: false } : {}, ...cleanTheme(world), ...cleanTheme(visitor) };
+}
+function rgb(hex) {
+  const n = Number.parseInt(hex.slice(1), 16);
+  return `${n >> 16 & 255}, ${n >> 8 & 255}, ${n & 255}`;
+}
+var LOOK_CONTRAST = { ink: 4.5, accent: 3, warn: 3 };
+var channel = (v) => {
+  const c = v / 255;
+  return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
+};
+var parts = (hex) => {
+  const n = Number.parseInt(hex.slice(1), 16);
+  return [n >> 16 & 255, n >> 8 & 255, n & 255];
+};
+var luminance = (hex) => {
+  const [r, g, b] = parts(hex);
+  return 0.2126 * channel(r) + 0.7152 * channel(g) + 0.0722 * channel(b);
+};
+function contrastRatio(a, b) {
+  const [x, y] = [luminance(a), luminance(b)].sort((p, q) => q - p);
+  return (x + 0.05) / (y + 0.05);
+}
+function mixHex(a, b, t) {
+  const p = parts(a);
+  const q = parts(b);
+  return `#${p.map((v, i) => Math.round(v + (q[i] - v) * t).toString(16).padStart(2, "0")).join("")}`;
+}
+function readableOn(colour, glass, floor) {
+  return readable(colour, glass, floor);
+}
+function readable(colour, glass, floor) {
+  if (contrastRatio(colour, glass) >= floor) return colour;
+  const away = contrastRatio("#ffffff", glass) >= contrastRatio("#000000", glass) ? "#ffffff" : "#000000";
+  for (let t = 0.05; t < 1; t += 0.05) {
+    const moved = mixHex(colour, away, t);
+    if (contrastRatio(moved, glass) >= floor) return moved;
+  }
+  return away;
+}
+function coloursFromLook(word) {
+  if (!word || typeof word !== "object") return null;
+  const w = word;
+  const said = {};
+  for (const k of ["accent", "ink", "glass", "warn"]) {
+    const v = w[k];
+    if (typeof v !== "string" || !HEX.test(v)) return null;
+    said[k] = v.toLowerCase();
+  }
+  const glass = said.glass;
+  return { glass, ink: readable(said.ink, glass, LOOK_CONTRAST.ink), accent: readable(said.accent, glass, LOOK_CONTRAST.accent), warn: readable(said.warn, glass, LOOK_CONTRAST.warn) };
+}
+
 // packages/sdk/src/ui/model.ts
 import { cleanMenuWorld, cleanSettings, cleanUi, PINS_MOST, UI_SKIN, uiHudNow } from "@nswp/core";
 
@@ -854,9 +731,9 @@ function createUiLetters(changed, now = () => Date.now()) {
 
 // packages/sdk/src/ui/own-look.ts
 var KEY2 = "nswp:own-look";
-var watchers3 = /* @__PURE__ */ new Set();
+var watchers2 = /* @__PURE__ */ new Set();
 var on = null;
-var keep3 = (yes) => {
+var keep2 = (yes) => {
   try {
     if (yes) globalThis.localStorage?.setItem(KEY2, "on");
     else globalThis.localStorage?.removeItem(KEY2);
@@ -872,7 +749,7 @@ function ownLookOn() {
   } catch {
   }
   on = came === true || kept === "on";
-  if (came === true) keep3(true);
+  if (came === true) keep2(true);
   reportSettings(
     "own-look",
     () => ownLookOn() ? { ownLook: true } : {},
@@ -883,12 +760,12 @@ function ownLookOn() {
 function setOwnLook(yes) {
   const was = ownLookOn();
   on = yes;
-  keep3(yes);
-  if (was !== yes) for (const fn of watchers3) fn();
+  keep2(yes);
+  if (was !== yes) for (const fn of watchers2) fn();
 }
 function onOwnLookChange(fn) {
-  watchers3.add(fn);
-  return () => void watchers3.delete(fn);
+  watchers2.add(fn);
+  return () => void watchers2.delete(fn);
 }
 
 // packages/sdk/src/ui/model.ts
@@ -981,13 +858,15 @@ function cleanLoading(state) {
   const fraction = typeof f === "number" && Number.isFinite(f) ? Math.min(1, Math.max(0, f)) : null;
   return { fraction, words };
 }
+var SELF = /* @__PURE__ */ Symbol("nswp-controls");
+var controlsOf = (controls) => controls[SELF] ?? controls;
 var hubs = /* @__PURE__ */ new WeakMap();
 function padMeanings(controls) {
-  return hubs.get(controls) ?? { give: () => {
+  return hubs.get(controlsOf(controls)) ?? { give: () => {
   }, meant: () => [] };
 }
 function heldMeaning(controls, meaning) {
-  return hubs.get(controls)?.held(meaning) ?? false;
+  return hubs.get(controlsOf(controls))?.held(meaning) ?? false;
 }
 var BAR_FIRST = ["main", "home", "go-home", "room-join", "room-mic"];
 function barInOrder(keys) {
@@ -1166,7 +1045,8 @@ function createControls(opts) {
     has: (id) => actions.some((x) => x.id === id),
     remove(id) {
       const i = actions.findIndex((x) => x.id === id);
-      if (i !== -1) actions.splice(i, 1);
+      if (i === -1) return;
+      actions.splice(i, 1);
       changed();
     },
     worldMenu(m) {
@@ -1479,7 +1359,131 @@ function createControls(opts) {
     } }
   );
   hubs.set(controls, meansHub);
+  Object.defineProperty(controls, SELF, { value: controls });
   return controls;
+}
+
+// packages/sdk/src/picture.ts
+import { cleanPicture } from "@nswp/core";
+var PICTURES_KEY = "nswp:pictures";
+var PICTURE_LIMITS = { bytes: 3e6, size: 128, waitMs: 9e3 };
+var shown2 = null;
+var watchers3 = /* @__PURE__ */ new Set();
+function showsPictures() {
+  if (shown2 !== null) return shown2;
+  const came = arrivedSettings().pictures;
+  let kept = null;
+  try {
+    kept = localStorage.getItem(PICTURES_KEY);
+  } catch {
+  }
+  shown2 = came ?? kept !== "0";
+  if (came !== void 0) keep3(shown2);
+  reportSettings("pictures", () => ({ pictures: showsPictures() }), (now) => void (now.pictures !== void 0 && now.pictures !== shown2 && setShowsPictures(now.pictures)));
+  return shown2;
+}
+var keep3 = (on2) => {
+  try {
+    if (on2) localStorage.removeItem(PICTURES_KEY);
+    else localStorage.setItem(PICTURES_KEY, "0");
+  } catch {
+  }
+};
+function setShowsPictures(on2) {
+  showsPictures();
+  shown2 = on2;
+  keep3(on2);
+  for (const w of watchers3) w();
+}
+function onPicturesChange(cb) {
+  watchers3.add(cb);
+  return () => void watchers3.delete(cb);
+}
+function badge(image, width, height) {
+  const size = PICTURE_LIMITS.size;
+  const canvas = document.createElement("canvas");
+  canvas.width = canvas.height = size;
+  const g = canvas.getContext("2d");
+  g.beginPath();
+  g.arc(size / 2, size / 2, size / 2 - 1, 0, Math.PI * 2);
+  g.closePath();
+  g.clip();
+  const side = Math.min(width, height);
+  g.drawImage(image, (width - side) / 2, (height - side) / 2, side, side, 0, 0, size, size);
+  return canvas;
+}
+function cropToDots(width, height) {
+  return (image, w, h) => {
+    const canvas = document.createElement("canvas");
+    canvas.width = width;
+    canvas.height = height;
+    const g = canvas.getContext("2d");
+    const scale = Math.min(w / width, h / height);
+    const [sw, sh] = [width * scale, height * scale];
+    g.imageSmoothingQuality = "high";
+    g.drawImage(image, (w - sw) / 2, (h - sh) / 2, sw, sh, 0, 0, width, height);
+    return canvas;
+  };
+}
+async function byFetch(url, shape = badge) {
+  const res = await fetch(url, { mode: "cors", credentials: "omit", referrerPolicy: "no-referrer", redirect: "follow", signal: AbortSignal.timeout(PICTURE_LIMITS.waitMs) });
+  if (!res.ok) return null;
+  const type = res.headers.get("content-type") ?? "";
+  if (!/^image\/(png|jpeg|webp|gif|avif)\b/i.test(type)) return null;
+  if (Number(res.headers.get("content-length") ?? 0) > PICTURE_LIMITS.bytes) return null;
+  const blob = await res.blob();
+  if (blob.size > PICTURE_LIMITS.bytes) return null;
+  const bitmap = await createImageBitmap(blob);
+  try {
+    return shape(bitmap, bitmap.width, bitmap.height);
+  } finally {
+    bitmap.close();
+  }
+}
+function byImage(url, shape = badge) {
+  return new Promise((done) => {
+    const img = new Image();
+    const timer = setTimeout(() => done(null), PICTURE_LIMITS.waitMs);
+    img.crossOrigin = "anonymous";
+    img.referrerPolicy = "no-referrer";
+    img.decoding = "async";
+    img.onload = () => {
+      clearTimeout(timer);
+      try {
+        done(img.naturalWidth > 0 && img.naturalWidth <= 8192 && img.naturalHeight <= 8192 ? shape(img, img.naturalWidth, img.naturalHeight) : null);
+      } catch {
+        done(null);
+      }
+    };
+    img.onerror = () => {
+      clearTimeout(timer);
+      done(null);
+    };
+    img.src = url;
+  });
+}
+var loaded = /* @__PURE__ */ new Map();
+function loadPicture(address) {
+  const url = cleanPicture(address);
+  if (!url || !showsPictures() || typeof document === "undefined" || !mayFetchUnasked(url)) return Promise.resolve(null);
+  let asked = loaded.get(url);
+  if (!asked) {
+    asked = byFetch(url).catch(() => null).then((got) => got ?? byImage(url)).catch(() => null);
+    loaded.set(url, asked);
+  }
+  return asked;
+}
+function loadPictureDots(address, width, height) {
+  const url = cleanPicture(address);
+  const [w, h] = [Math.max(1, Math.min(64, Math.round(width))), Math.max(1, Math.min(64, Math.round(height)))];
+  if (!url || !showsPictures() || typeof document === "undefined" || !mayFetchUnasked(url)) return Promise.resolve(null);
+  const key = `${w}x${h} ${url}`;
+  let asked = loaded.get(key);
+  if (!asked) {
+    asked = byFetch(url, cropToDots(w, h)).catch(() => null).then((got) => got ?? byImage(url, cropToDots(w, h))).catch(() => null);
+    loaded.set(key, asked);
+  }
+  return asked;
 }
 
 // packages/sdk/src/view-covers.ts
@@ -1572,6 +1576,14 @@ export {
   onChatChange,
   chatParts,
   wrapWords,
+  CLICKED_MEANINGS,
+  MEAN_REACH,
+  MEANT_THINGS_MOST,
+  plainPress,
+  OFFER_WORDS,
+  OFFER_ROW,
+  FEED_LIMITS,
+  ago,
   DEFAULT_THEME,
   UI_PRESETS,
   cleanTheme,
@@ -1582,6 +1594,15 @@ export {
   mixHex,
   readableOn,
   coloursFromLook,
+  KIT_QUESTION_TABS,
+  STANDARD_TABS,
+  standardTab,
+  sayStays,
+  controlsOf,
+  padMeanings,
+  heldMeaning,
+  BAR_FIRST,
+  createControls,
   PICTURES_KEY,
   PICTURE_LIMITS,
   showsPictures,
@@ -1589,22 +1610,6 @@ export {
   onPicturesChange,
   loadPicture,
   loadPictureDots,
-  CLICKED_MEANINGS,
-  MEAN_REACH,
-  MEANT_THINGS_MOST,
-  plainPress,
-  OFFER_WORDS,
-  OFFER_ROW,
-  FEED_LIMITS,
-  ago,
-  KIT_QUESTION_TABS,
-  STANDARD_TABS,
-  standardTab,
-  sayStays,
-  padMeanings,
-  heldMeaning,
-  BAR_FIRST,
-  createControls,
   addViewCover,
   keepAboveBars,
   viewCovers,

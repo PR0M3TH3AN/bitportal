@@ -26,6 +26,7 @@
  */
 import { BACK_STEP, type Intent } from "./actions.js";
 import type { Controls } from "./ui/model.js";
+import { type ArmPlace } from "./arm-up.js";
 /**
  * Keep how the visitor moves in a headset, with the rows in Moving that change it, for this world's controls. Called
  * once, as the engine script makes its menu. Without it `hands()` still answers, by what was kept and carried.
@@ -52,6 +53,15 @@ export interface HandsAnswer extends Intent {
     arm?: "left" | "right" | "";
     /** Given grips: the arch went this frame, and a menu opened on that arm is put away. */
     armDropped?: boolean;
+    /**
+     * Where the arch and the menu go on that forearm (arm-up.ts `armPlace`; engine script 30), where the arm's grip
+     * came with its `along` (the grip's own z). Everything lies flat on the face of the forearm the eyes see (`seen`,
+     * its way out `top`) and turns with it, never toward the eyes: the arch at `tiles` and the world's tile at `world`,
+     * each turned by `arch` (`right`, `up` toward the thumb's side, `face`); the menu beside the forearm, its lower
+     * edge's middle at `menu.foot`, turned by `menu.right`, `up` and `face`, at `kit().armMenu.scale`. Draw them there,
+     * as every world of the kit's own does.
+     */
+    armPlace?: ArmPlace;
 }
 /**
  * What the hands mean this frame, as JSON, from JSON: `dt` (seconds since the last frame), `pads` (each controller

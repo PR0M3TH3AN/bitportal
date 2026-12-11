@@ -1,9 +1,9 @@
 import * as THREE from "three";
 import { type Comfort, type Handedness, type PadState } from "./actions.js";
-import { MOVE_QUESTION } from "./comfort-controls.js";
+import { MOVE_NOTE, MOVE_QUESTION } from "./comfort-controls.js";
 import { type HandThrow } from "./throw.js";
 import { type Strike } from "./swing.js";
-export { MOVE_QUESTION };
+export { MOVE_NOTE, MOVE_QUESTION };
 import type { Controls } from "./ui/model.js";
 export interface GrabOptions {
     /** How close a hand must be, in metres from the thing's surface. Default 0.1. */

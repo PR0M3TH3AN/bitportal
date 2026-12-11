@@ -13,7 +13,7 @@
  * that, the wallet's, Files', buying's and an Allow's go away from here. Handed on from `nswp-sdk/three` (`outOfVr`,
  * `whenWindowGone`, `Opened`, `VrAsideWhy`), for a world's own presses that need BitLogin's screens.
  */
-import type { Controls } from "./model.js";
+import { type Controls } from "./model.js";
 /** Why a press goes out of VR: the few things only BitLogin's own screens can do. */
 /**
  * `file`: a file from the headset's own storage, for a row that takes one. No browser lets a page pick one inside

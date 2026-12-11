@@ -2,16 +2,16 @@ import {
   addDoorControls,
   signInHere,
   vouchedWords
-} from "./shared-OVTRXCLD.js";
+} from "./shared-OVA6DOLG.js";
 import {
   mountHud,
   mountMenu,
   portHere
-} from "./shared-BIEXG7XK.js";
+} from "./shared-CV4KTBDA.js";
 import {
   ICONS,
   markSvg
-} from "./shared-JMWZQBLT.js";
+} from "./shared-KFTDKRCP.js";
 import {
   CHAT_KEY,
   CLICKED_MEANINGS,
@@ -45,7 +45,7 @@ import {
   setShowsPictures,
   showsChat,
   showsPictures
-} from "./shared-O4BHF2OM.js";
+} from "./shared-VZ46BYEP.js";
 import {
   askWell,
   foundRelays,

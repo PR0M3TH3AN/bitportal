@@ -598,6 +598,7 @@ export declare function cleanLoading(state: {
     fraction?: unknown;
     words?: unknown;
 } | null | undefined): UiLoading | null;
+export declare const controlsOf: <C extends object>(controls: C) => C;
 /**
  * For the kit's own touch pad, which the page makes (touch-pad.ts): which meanings some world means now, for which
  * buttons to show, and a button's meaning given as a key gives it. Not on `Controls`: a world has `means.mean` and its
