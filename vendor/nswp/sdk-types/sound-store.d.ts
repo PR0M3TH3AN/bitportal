@@ -1,13 +1,4 @@
 /**
- * What the kit's sounds are made of, with nothing that needs a browser:
- * the list of cues and how each default is built, what a world may put in
- * their place, the visitor's volumes, the music a place makes when nobody
- * gave it any, and the list of a visitor's own songs.
- *
- * Kept apart from the part that makes noise (sound.ts) so every rule here
- * can be tested without one.
- */
-/**
  * Every sound the kit makes for something that happened. A closed list: a
  * world can replace or silence any of them, and can't add to it, so a
  * visitor's "effects" volume always covers everything a world plays through
@@ -218,12 +209,22 @@ export interface SoundLevels {
      * they are sung, on the screen and in a headset. On unless they turned it off, and it goes with them.
      */
     words: boolean;
+    /**
+     * "Sound comes late? Nudge", in milliseconds (core's `SOUND_NUDGE`): how much later this device's sound reaches them
+     * than their browser says, so mouths and hands drawn to go with it wait that much more. 0 until they nudge it; kept
+     * in this browser, and it goes with them, so it stays this device's.
+     */
+    nudge: number;
 }
 export declare const DEFAULT_LEVELS: SoundLevels;
 /** The steps a volume goes through when its control is pressed. */
 export declare const LEVEL_STEPS: readonly [0, 0.35, 0.7, 1];
 export declare const LEVEL_WORDS: readonly ["off", "low", "medium", "high"];
 export declare function cleanLevels(input: unknown): SoundLevels;
+/** The next nudge up, a step at a time, going round to the least after the most. */
+export declare function nextNudge(ms: number): number;
+/** A nudge in words: "+150 ms", "0 ms", "−50 ms". */
+export declare function nudgeWords(ms: number): string;
 /** Which step a volume is nearest, from 0 to 3. */
 export declare function levelStep(v: number): number;
 /** The next volume up, going round to off after the highest. */

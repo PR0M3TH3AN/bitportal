@@ -36,7 +36,7 @@ import {
   mouldingProfile,
   palmOnGrip,
   shareSkeletons
-} from "./shared-LURF4TS5.js";
+} from "./shared-CD6JCYB4.js";
 import {
   OFFER_ICONS,
   addDoorControls,
@@ -75,7 +75,7 @@ import {
   setKeptElsewhere,
   sizeSwitch,
   stepsHeard
-} from "./shared-TK72JRDG.js";
+} from "./shared-Y23LS3OQ.js";
 import {
   FAINT_KEY,
   ICONS,
@@ -99,7 +99,7 @@ import {
   showsModels,
   unseenSwitch,
   watchFov
-} from "./shared-THYCFACS.js";
+} from "./shared-ZOFYK3J4.js";
 import {
   FEED_LIMITS,
   addViewCover,
@@ -143,7 +143,7 @@ import {
   valueJson,
   valueName,
   valueWord
-} from "./shared-P75C7VUT.js";
+} from "./shared-S7TUPROM.js";
 import {
   askOwn,
   askWell,
@@ -1945,19 +1945,31 @@ function chatAt(L, x, y) {
 import { MENU_LIMITS, menuFileKind } from "@nswp/core";
 
 // packages/sdk/src/ui/vr-aside.ts
-var VR_ASIDE = ["sign-in", "secure", "wallet", "files", "buy", "allow", "file"];
+var VR_ASIDE = ["sign-in", "phone", "secure", "wallet", "files", "buy", "allow", "file"];
 var hosts = /* @__PURE__ */ new WeakMap();
 function hostVrAside(controls, host) {
   hosts.set(controls, host);
 }
 var VR_ASIDE_SAYS = {
-  "sign-in": "Taking you out of VR to finish on your phone. You'll come back signed in: press Back into VR.",
+  // BitLogin's sign-in window, as a desk gets it: the visitor signs in in that window, on this device.
+  "sign-in": "Taking you out of VR to sign in, in BitLogin's own window. Press Back into VR when you're done.",
+  // BitLogin's /headset/ page, pairing a phone (`signInFromPhone`, `createFromPhone`): the visitor finishes on the phone.
+  phone: "Taking you out of VR to finish on your phone. You'll come back signed in: press Back into VR.",
   secure: "Taking you out of VR to secure your account on BitLogin's page. Press Back into VR when you're done.",
   wallet: "Taking you out of VR to BitLogin's page for your account. Press Back into VR when you're done.",
   files: "Taking you out of VR to your files on BitLogin's page. Press Back into VR when you're done.",
   buy: "Taking you out of VR to say yes to paying, on BitLogin's page. Press Back into VR when you're done.",
   allow: "Taking you out of VR to answer BitLogin about this world. Press Back into VR when you're done.",
   file: "Taking you out of VR to choose a file on this device. Press Back into VR when you're done."
+};
+var VR_WINDOW_SAYS = {
+  "sign-in": "BitLogin's window is open, here in VR. Sign in there, and you stay where you are.",
+  phone: "BitLogin's page is open, here in VR. Finish on your phone, then press Back into VR on it.",
+  secure: "BitLogin's page is open, here in VR, to secure your account. Close it when you're done.",
+  wallet: "BitLogin's page for your account is open, here in VR. Close it when you're done.",
+  files: "Your files on BitLogin's page are open, here in VR. Close it when you're done.",
+  buy: "BitLogin's page is open, here in VR, to say yes to paying. Close it when you're done.",
+  allow: "BitLogin's page is open, here in VR, to answer about this world. Close it when you're done."
 };
 var VR_ASIDE_HOLD = { firstMs: 2500, laterMs: 1500 };
 var TOLD_KEY = "nswp:vr-aside-told";
@@ -1985,7 +1997,10 @@ function outOfVr(controls, open, why) {
   if (already) return already;
   if (why !== "file" && windowsShownInVr()) {
     const opened = open();
-    if (opened.shown) return opened;
+    if (opened.shown) {
+      setTimeout(() => controls.say(VR_WINDOW_SAYS[why]), 0);
+      return opened;
+    }
     setTimeout(() => controls.say(VR_ASIDE_SAYS[why]), 0);
     void host.end().then(() => host.openFromHere(open));
     return opened;
@@ -2616,7 +2631,7 @@ function vrWayActions(controls, opts = {}) {
             void phone.done.then((signedIn) => signedIn && controls.say(`You are signed in as ${signer.name ?? "your account"}.`));
             return { shown: phone.opened, gone: phone.done.then(() => void 0) };
           },
-          "sign-in"
+          "phone"
         );
       }
     },
@@ -2636,7 +2651,7 @@ function vrWayActions(controls, opts = {}) {
             void phone.done.then((made2) => made2 && controls.say("Your account is made, with everything this guest had. You are signed in as it."));
             return { shown: phone.opened, gone: phone.done.then(() => void 0) };
           },
-          "secure"
+          "phone"
         );
       }
     }
@@ -4535,7 +4550,7 @@ function signerAction(controls, opts = {}) {
           const phone = signer.signInFromPhone();
           return { shown: phone.opened, gone: phone.done.then(() => void 0) };
         },
-        "sign-in"
+        "phone"
       );
       return;
     }

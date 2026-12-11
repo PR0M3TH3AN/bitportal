@@ -114,3 +114,18 @@ export declare const stringX: (h: HeldDecl, k: number) => number;
 export declare function heldModel(d: InstrumentDecl): THREE.Group | null;
 /** A bowed string's bow, in its own frame: its origin at the frog where the hand holds it, +y along its stick to the tip, its hair on its -z side. */
 export declare function bowModel(d: InstrumentDecl): THREE.Group | null;
+/**
+ * The one material every stand-in is drawn in: each piece's colour, roughness and metalness read from a texel of a
+ * small palette (`STAND_IN_SLOTS` wide), so a whole instrument, bow or console is one draw and looks as it did in a
+ * material of its own for each part. Shared by every choir; never let go.
+ */
+export declare const STAND_IN_SLOTS = 64;
+/** Whether `m` is the stand-ins' shared material (not to be let go with one choir). */
+export declare const isStandInMaterial: (m: THREE.Material) => boolean;
+/**
+ * Everything under `g` that is drawn in one material (and doesn't move apart from the rest) put into one mesh for that
+ * material, each piece where it was in `g`'s frame, keeping every attribute the pieces share: so a stage of stands and
+ * consoles is one draw, and its seats another. `g` keeps its name and place; the pieces' geometries are let go, and the
+ * names of those merged are kept in the new mesh's `userData.names`. Pieces in several materials are left as they are.
+ */
+export declare function onePerMaterial<T extends THREE.Object3D>(g: T): T;

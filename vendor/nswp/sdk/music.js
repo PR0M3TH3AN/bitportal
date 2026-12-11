@@ -9,11 +9,14 @@ import {
   docentFileNow,
   docentPlan,
   torsoAt
-} from "./shared-LURF4TS5.js";
+} from "./shared-CD6JCYB4.js";
 import {
   LATENCY_MOST_S,
-  heardLatency
-} from "./shared-PEFTM6FP.js";
+  heardLatency,
+  saidLatency,
+  setSoundNudge,
+  soundNudge
+} from "./shared-FS7S2K2X.js";
 import "./shared-QLSLERQ3.js";
 
 // packages/sdk/src/music-performance.ts
@@ -517,15 +520,16 @@ function instrumentModel(d, o = {}) {
   } else {
     const top = seatTop(d);
     const deskY = top === null ? 1.1 : top + 0.5;
-    const stand = new THREE2.Mesh(new THREE2.CylinderGeometry(0.015, 0.015, deskY - 0.05, 8), new THREE2.MeshStandardMaterial({ color: 2236962 }));
+    const black = new THREE2.MeshStandardMaterial({ color: 2236962 });
+    const stand = new THREE2.Mesh(new THREE2.CylinderGeometry(0.015, 0.015, deskY - 0.05, 8), black);
     stand.position.set(0, (deskY - 0.05) / 2, 0.5);
     g.add(stand);
-    const desk = new THREE2.Mesh(new THREE2.BoxGeometry(0.45, 0.32, 0.02), new THREE2.MeshStandardMaterial({ color: 2236962 }));
+    const desk = new THREE2.Mesh(new THREE2.BoxGeometry(0.45, 0.32, 0.02), black);
     desk.position.set(0, deskY, 0.5);
     desk.rotation.x = -0.4;
     g.add(desk);
   }
-  return g;
+  return oneStandIn(g);
 }
 var BOWED = { bridge: 0.27, nut: 0.8, tail: 0.08, lowerBout: 0.17, upperBout: 0.43, board: 0.45 };
 var bodyLength = (h) => h.length - (h.spike ?? 0);
@@ -559,7 +563,7 @@ function heldModel(d) {
       key.position.set(0, 0.14 + i * 0.055, 0.012);
       g.add(key);
     }
-    return g;
+    return oneStandIn(g);
   }
   const e = h.spike ?? 0;
   const B = bodyLength(h);
@@ -604,7 +608,7 @@ function heldModel(d) {
     st.position.set(stringX(h, k), e + (BOWED.tail + BOWED.nut) / 2 * B, top + stringsOver(h) * 0.9);
     g.add(st);
   });
-  return g;
+  return oneStandIn(g);
 }
 function bowModel(d) {
   const len = d.held?.bow;
@@ -620,6 +624,116 @@ function bowModel(d) {
   const frog = new THREE2.Mesh(new THREE2.BoxGeometry(0.012, 0.04, 0.018), new THREE2.MeshStandardMaterial({ color: 1118481, roughness: 0.4 }));
   frog.position.set(0, 0.01, -8e-3);
   g.add(frog);
+  return oneStandIn(g);
+}
+var STAND_IN_SLOTS = 64;
+var palette = null;
+function standInPalette() {
+  if (palette) return palette;
+  const texture = (space) => {
+    const t = new THREE2.DataTexture(new Uint8Array(STAND_IN_SLOTS * 4), STAND_IN_SLOTS, 1, THREE2.RGBAFormat);
+    t.magFilter = t.minFilter = THREE2.NearestFilter;
+    t.generateMipmaps = false;
+    t.colorSpace = space;
+    t.needsUpdate = true;
+    return t;
+  };
+  const color = texture(THREE2.SRGBColorSpace);
+  const surface = texture(THREE2.NoColorSpace);
+  const material = new THREE2.MeshStandardMaterial({ map: color, roughnessMap: surface, metalnessMap: surface, roughness: 1, metalness: 1 });
+  material.name = "stand-ins";
+  palette = { material, color, surface, slots: /* @__PURE__ */ new Map() };
+  return palette;
+}
+var isStandInMaterial = (m) => m === palette?.material;
+function paletteU(m) {
+  const p = standInPalette();
+  const hex2 = m.color.getHex(THREE2.SRGBColorSpace);
+  const key = `${hex2}:${Math.round(m.roughness * 255)}:${Math.round(m.metalness * 255)}`;
+  let slot = p.slots.get(key);
+  if (slot === void 0) {
+    slot = p.slots.size;
+    if (slot >= STAND_IN_SLOTS) throw new Error("the stand-ins' palette is full");
+    p.slots.set(key, slot);
+    p.color.image.data.set([hex2 >> 16 & 255, hex2 >> 8 & 255, hex2 & 255, 255], slot * 4);
+    p.surface.image.data.set([0, Math.round(m.roughness * 255), Math.round(m.metalness * 255), 255], slot * 4);
+    p.color.needsUpdate = p.surface.needsUpdate = true;
+  }
+  return (slot + 0.5) / STAND_IN_SLOTS;
+}
+function oneStandIn(g) {
+  g.traverse((o) => {
+    const m = o;
+    if (!m.isMesh || !(m.material instanceof THREE2.MeshStandardMaterial)) return;
+    const u = paletteU(m.material);
+    const n = m.geometry.attributes.position.count;
+    const uv = new Float32Array(n * 2);
+    for (let i = 0; i < n; i++) uv.set([u, 0.5], i * 2);
+    m.geometry.setAttribute("uv", new THREE2.BufferAttribute(uv, 2));
+    m.material.dispose();
+    m.material = standInPalette().material;
+  });
+  return onePerMaterial(g);
+}
+function onePerMaterial(g) {
+  g.updateMatrixWorld(true);
+  const toG = new THREE2.Matrix4().copy(g.matrixWorld).invert();
+  const byMaterial = /* @__PURE__ */ new Map();
+  g.traverse((o) => {
+    const m = o;
+    if (!m.isMesh || Array.isArray(m.material) || !m.geometry.attributes.position) return;
+    byMaterial.set(m.material, [...byMaterial.get(m.material) ?? [], m]);
+  });
+  const many = [...byMaterial].filter(([, list]) => list.length > 1);
+  if (!many.length) return g;
+  for (const [material, pieces] of many) {
+    const matrices = pieces.map((m) => new THREE2.Matrix4().multiplyMatrices(toG, m.matrixWorld));
+    for (const m of pieces) m.removeFromParent();
+    const names = Object.keys(pieces[0].geometry.attributes).filter((a) => pieces.every((m) => m.geometry.attributes[a]?.itemSize === pieces[0].geometry.attributes[a].itemSize));
+    let vertices = 0;
+    let indices = 0;
+    for (const m of pieces) {
+      vertices += m.geometry.attributes.position.count;
+      indices += m.geometry.index ? m.geometry.index.count : m.geometry.attributes.position.count;
+    }
+    const out = new Map(names.map((a) => [a, new Float32Array(vertices * pieces[0].geometry.attributes[a].itemSize)]));
+    const index = vertices > 65535 ? new Uint32Array(indices) : new Uint16Array(indices);
+    const v3 = new THREE2.Vector3();
+    const normals = new THREE2.Matrix3();
+    let at = 0;
+    let ai = 0;
+    pieces.forEach((m, k) => {
+      const geo = m.geometry;
+      const count = geo.attributes.position.count;
+      normals.getNormalMatrix(matrices[k]);
+      for (const a of names) {
+        const src = geo.attributes[a];
+        const dst = out.get(a);
+        const size = src.itemSize;
+        for (let i = 0; i < count; i++) {
+          if (a === "position") v3.fromBufferAttribute(src, i).applyMatrix4(matrices[k]), dst.set([v3.x, v3.y, v3.z], (at + i) * 3);
+          else if (a === "normal") v3.fromBufferAttribute(src, i).applyMatrix3(normals).normalize(), dst.set([v3.x, v3.y, v3.z], (at + i) * 3);
+          else for (let c = 0; c < size; c++) dst[(at + i) * size + c] = src.getComponent(i, c);
+        }
+      }
+      if (geo.index) for (let i = 0; i < geo.index.count; i++) index[ai + i] = geo.index.getX(i) + at;
+      else for (let i = 0; i < count; i++) index[ai + i] = at + i;
+      ai += geo.index ? geo.index.count : count;
+      at += count;
+      geo.dispose();
+    });
+    const geometry = new THREE2.BufferGeometry();
+    for (const a of names) geometry.setAttribute(a, new THREE2.BufferAttribute(out.get(a), pieces[0].geometry.attributes[a].itemSize));
+    geometry.setIndex(new THREE2.BufferAttribute(index, 1));
+    geometry.computeBoundingBox();
+    geometry.computeBoundingSphere();
+    const mesh = new THREE2.Mesh(geometry, material);
+    mesh.userData.names = pieces.map((m) => m.name).filter(Boolean);
+    g.add(mesh);
+  }
+  const empty = [];
+  g.traverse((o) => o !== g && !o.isMesh && o.children.length === 0 && empty.push(o));
+  for (const o of empty) o.removeFromParent();
   return g;
 }
 
@@ -2028,15 +2142,18 @@ var Choir = class {
     this.wordsAs = cap;
     const words = cap && typeof document !== "undefined" ? captionedPerformer(performance2, cap.part) : null;
     this.words = words && cap ? new Captions(words, document.body, cap) : null;
+    const still = new THREE5.Group();
+    still.name = "stage";
+    const riserPaint = new THREE5.MeshStandardMaterial({ color: 3813189, roughness: 0.8 });
     layout.rows.forEach((r, i) => {
       if (r.up <= 0) return;
       const spans = Object.values(layout.parts).filter((p) => p.row === i);
       if (!spans.length) return;
       const from = Math.min(...spans.map((p) => p.from)) - 0.7;
       const to = Math.max(...spans.map((p) => p.to)) + 0.7;
-      const riser = new THREE5.Mesh(new THREE5.BoxGeometry(to - from, r.up, 1.2), new THREE5.MeshStandardMaterial({ color: 3813189, roughness: 0.8 }));
+      const riser = new THREE5.Mesh(new THREE5.BoxGeometry(to - from, r.up, 1.2), riserPaint);
       riser.position.set((from + to) / 2, r.up / 2, -r.back);
-      this.group.add(riser);
+      still.add(riser);
     });
     const own = new Set(performance2.parts.map((p) => `${p.kind}:${p.id}`));
     const quiet = (o.waiting ?? []).filter((p) => !own.has(`${p.kind}:${p.id}`)).map((p) => ({ ...p, performers: p.performers.map((f) => ({ ...f, notes: [], syllables: [] })), dynamics: void 0 }));
@@ -2053,12 +2170,12 @@ var Choir = class {
         const model = instrumentModel(decl, { front: -spot.facing });
         model.position.set(spot.x, 0, spot.z);
         model.rotation.y = spot.facing;
-        this.group.add(model);
+        still.add(model);
         const seat = instrumentSeat(decl, this.furniture ?? (this.ownFurniture ??= createAlloy("#ffd27f", { gloss: 0.5 })));
         if (seat) {
           seat.position.set(spot.x, 0, spot.z);
           seat.rotation.y = spot.facing;
-          this.group.add(seat);
+          still.add(seat);
         }
         this.add(part, performer, look(part, performer), { emoji: decl.kind === "keys" ? "\u{1F3B9}" : ["violin", "viola", "cello", "contrabass"].includes(decl.id) ? "\u{1F3BB}" : "\u{1F3B5}", title: part.label }, new THREE5.Vector3(spot.x, 0, spot.z), spot.facing, "player", decl, n++, waits, o.at);
         const top = seatTop(decl);
@@ -2073,6 +2190,7 @@ var Choir = class {
         this.add(part, performer, look(part, performer), { emoji: "\u{1F3B5}", title: `${part.label} ${k + 1}` }, new THREE5.Vector3(x, row.up, -row.back), 0, "singer", null, n++, waits, o.at);
       });
     }
+    this.group.add(onePerMaterial(still));
     this.singersLeveled();
   }
   /**
@@ -2666,7 +2784,7 @@ var Choir = class {
         o?.traverse((m) => {
           if (!(m instanceof THREE5.Mesh)) return;
           m.geometry.dispose();
-          (Array.isArray(m.material) ? m.material : [m.material]).forEach((x) => x.dispose());
+          (Array.isArray(m.material) ? m.material : [m.material]).forEach((x) => !isStandInMaterial(x) && x.dispose());
         });
       s.figure.dispose();
     }
@@ -3937,12 +4055,13 @@ var Jukebox = class {
   beginNow(work) {
     const start = this.current?.work === work ? this.current.start : this.roomNow();
     const wait = start - this.roomNow();
+    const keep2 = () => this.position(work);
     if (wait > 0) {
       this.startTimer = setTimeout(() => {
         this.startTimer = null;
-        if (!this.disposed && this.runner.playing === work) this.o.begin(work, Math.max(0, this.roomNow() - start) / 1e3);
+        if (!this.disposed && this.runner.playing === work) this.o.begin(work, Math.max(0, this.roomNow() - start) / 1e3, keep2);
       }, wait);
-    } else this.o.begin(work, Math.max(0, -wait) / 1e3);
+    } else this.o.begin(work, Math.max(0, -wait) / 1e3, keep2);
   }
   later(ms, fn) {
     const t = setTimeout(() => {
@@ -4183,6 +4302,7 @@ export {
   SERVED_AT_ONCE,
   SINGER_LEVEL,
   SINGING_WAYS,
+  STAND_IN_SLOTS,
   SWAY_MOST,
   SWITCH_AHEAD_S,
   SWITCH_FADE_S,
@@ -4238,6 +4358,7 @@ export {
   instrumentFor,
   instrumentModel,
   instrumentSeat,
+  isStandInMaterial,
   jukeHere,
   jukeNow,
   jukePing,
@@ -4261,6 +4382,7 @@ export {
   makeParts,
   makeSingerParts,
   moveHand,
+  onePerMaterial,
   orchestraLayout,
   partLoudness,
   performerLook,
@@ -4272,12 +4394,15 @@ export {
   recall,
   rolloffFor,
   roomJukeboxChannel,
+  saidLatency,
   seatTop,
   sectionsFirst,
   servedBytes,
+  setSoundNudge,
   singHandsAt,
   singerLevel,
   singerPose,
+  soundNudge,
   soundingAt,
   stopAlong,
   stringFor,

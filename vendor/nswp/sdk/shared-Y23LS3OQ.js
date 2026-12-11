@@ -1,6 +1,8 @@
 import {
-  heardLatency
-} from "./shared-PEFTM6FP.js";
+  heardLatency,
+  saidLatency,
+  setSoundNudge
+} from "./shared-FS7S2K2X.js";
 import {
   arrivedSettings,
   handUp,
@@ -36,6 +38,7 @@ function keepElsewhere(blob, name) {
 }
 
 // packages/sdk/src/sound-store.ts
+import { cleanSoundNudge, SOUND_NUDGE } from "@nswp/core";
 var CUES = [
   "step",
   // a footstep, walking
@@ -264,7 +267,7 @@ function nextVariant(count, last, random = Math.random) {
   const i = Math.floor(random() * (count - 1));
   return i >= last ? i + 1 : i;
 }
-var DEFAULT_LEVELS = { off: false, effects: 0.7, music: 0.45, voices: 1, hearShared: false, shared: 0.7, hum: true, echo: true, words: true };
+var DEFAULT_LEVELS = { off: false, effects: 0.7, music: 0.45, voices: 1, hearShared: false, shared: 0.7, hum: true, echo: true, words: true, nudge: 0 };
 var LEVEL_STEPS = [0, 0.35, 0.7, 1];
 var LEVEL_WORDS = ["off", "low", "medium", "high"];
 var unit = (v, fallback) => typeof v === "number" && Number.isFinite(v) ? Math.min(1, Math.max(0, v)) : fallback;
@@ -279,8 +282,17 @@ function cleanLevels(input) {
     shared: unit(i.shared, DEFAULT_LEVELS.shared),
     hum: i.hum !== false,
     echo: i.echo !== false,
-    words: i.words !== false
+    words: i.words !== false,
+    nudge: cleanSoundNudge(i.nudge) ?? 0
   };
+}
+function nextNudge(ms) {
+  const { least, most, step } = SOUND_NUDGE;
+  const now = cleanSoundNudge(ms) ?? 0;
+  return now >= most ? least : now + step;
+}
+function nudgeWords(ms) {
+  return ms > 0 ? `+${ms} ms` : ms < 0 ? `\u2212${-ms} ms` : "0 ms";
 }
 function levelStep(v) {
   let best = 0;
@@ -665,7 +677,7 @@ function createSounds(o = {}) {
   if (came) write(levelsKey, levels);
   const stopReporting = reportSettings(
     "sound",
-    () => ({ sound: { off: levels.off, effects: levels.effects, music: levels.music, voices: levels.voices, hum: levels.hum, echo: levels.echo, words: levels.words } }),
+    () => ({ sound: { off: levels.off, effects: levels.effects, music: levels.music, voices: levels.voices, hum: levels.hum, echo: levels.echo, words: levels.words, nudge: levels.nudge } }),
     // Their client's menu changed a volume (settings.ts, `changeSettings`): as their own hand on it here would.
     (now) => {
       if (!now.sound || disposed) return;
@@ -720,6 +732,7 @@ function createSounds(o = {}) {
     effects.gain.setTargetAtTime(levels.effects, t, 0.05);
     ui.gain.setTargetAtTime(levels.effects, t, 0.05);
     room.setHeard(levels.echo);
+    setSoundNudge(levels.nudge);
     placeMusic.gain.setTargetAtTime(levels.music * (juke.playing || holds.held ? 0.1 : 1), t, 0.4);
     ownMusic.gain.setTargetAtTime(levels.music, t, 0.05);
     humGain.gain.setTargetAtTime(levels.hum ? 1 : 0, t, 0.3);
@@ -1471,13 +1484,41 @@ function addSoundControls(controls, sounds, opts = {}) {
     },
     level("sound-voices", "Voices", "voices"),
     {
-      // How long sound takes to reach this visitor's ears, as their browser says (Bluetooth adds much): one number
-      // they can read to us. The kit's figures already wait for it; pressing says so.
+      // How long sound takes to reach this visitor's ears, as their browser says (Bluetooth adds much) and with their
+      // nudge: one number they can read to us. The kit's figures already wait for it; pressing says so.
       id: "sound-delay",
       section: "sound",
       icon: "sound",
       label: () => `Sound reaches you after: ${Math.round(heardLatency(sounds.context) * 1e3)} ms`,
-      act: () => controls.say(`Your browser says sound takes ${Math.round(heardLatency(sounds.context) * 1e3)} ms to reach you. Singers' mouths and hands wait that long, so you see them as you hear them.`)
+      act: () => {
+        const said = Math.round(saidLatency(sounds.context) * 1e3);
+        const all = Math.round(heardLatency(sounds.context) * 1e3);
+        const nudge = sounds.levels.nudge;
+        controls.say(
+          nudge ? `Your browser says sound takes ${said} ms to reach you, and you nudged it ${nudgeWords(nudge)}: ${all} ms. Singers' mouths and hands wait that long, so you see them as you hear them.` : `Your browser says sound takes ${said} ms to reach you. Singers' mouths and hands wait that long, so you see them as you hear them.`
+        );
+      }
+    },
+    {
+      // For a browser that says too little (Bluetooth headphones, often): the visitor's own nudge on top of what it
+      // says, a step a press, round to the least after the most. Kept in this browser, and it goes with them.
+      id: "sound-nudge",
+      section: "sound",
+      icon: "sound",
+      label: () => `Sound comes late? Nudge: ${nudgeWords(sounds.levels.nudge)}`,
+      act: () => {
+        sounds.setLevels({ nudge: nextNudge(sounds.levels.nudge) });
+        controls.say(`Sound nudged ${nudgeWords(sounds.levels.nudge)}: singers' mouths and hands now wait ${Math.round(heardLatency(sounds.context) * 1e3)} ms.`);
+      }
+    },
+    {
+      id: "sound-nudge-hint",
+      section: "sound",
+      kind: "line",
+      icon: "sound",
+      label: "Mouths and hands move before you hear them? Nudge until they match.",
+      act: () => {
+      }
     },
     {
       id: "sound-hum",

@@ -20,7 +20,7 @@ import type { Controls } from "./model.js";
  * immersive VR, the same kind of limit as going from site to site (given 2026-11-25). For a visitor who chose BitLogin's
  * VR way, their BitLogin Files will be offered in VR instead, once BitLogin's half is released.
  */
-export declare const VR_ASIDE: readonly ["sign-in", "secure", "wallet", "files", "buy", "allow", "file"];
+export declare const VR_ASIDE: readonly ["sign-in", "phone", "secure", "wallet", "files", "buy", "allow", "file"];
 export type VrAsideWhy = (typeof VR_ASIDE)[number];
 /**
  * What the press opened. `shown`: whether BitLogin's screen is up (false: the browser refused a window). `gone`: when
@@ -48,6 +48,12 @@ export declare function hostVrAside(controls: Controls, host: VrAsideHost): void
  */
 export declare const VR_ASIDE_SAYS: Record<VrAsideWhy, string>;
 /**
+ * What is said where the browser shows the page's window in the headset (`windowsShownInVr`) and it opened there: the
+ * visitor stays in VR, so nothing about leaving, and only the phone's says to finish elsewhere. A file from the device
+ * is never such a window.
+ */
+export declare const VR_WINDOW_SAYS: Record<Exclude<VrAsideWhy, "file">, string>;
+/**
  * How long the line is up in VR before the session ends: long enough to read the first time on a device, shorter
  * after. Both well inside the few seconds a browser lets a press open a window.
  */
@@ -63,7 +69,8 @@ export declare const VR_ASIDE_HOLD: {
 export declare function windowsShownInVr(): boolean;
 /**
  * Open BitLogin's screen for `why`, from the visitor's press. Out of a headset it just opens, and in one where the
- * browser shows a page's window in the headset (`windowsShownInVr`) it opens there, the session kept. In one
+ * browser shows a page's window in the headset (`windowsShownInVr`) it opens there, the session kept, and says so
+ * (`VR_WINDOW_SAYS`). In one
  * elsewhere, it says why in VR (`VR_ASIDE_SAYS`) and holds that line up (`VR_ASIDE_HOLD`); then the screen is
  * opened, still from the press, the session ended, and "Back into VR" put up. Where a window was refused, one press on the flat page opens it. In a
  * headset what comes back says `shown: true` at once (it is on its way), and `gone` when the screen opened has gone.

@@ -712,6 +712,10 @@ var VISITOR_SWITCHES = [
   "sound-voices",
   "sound-hum",
   "sound-words",
+  // "Sound comes late? Nudge" travels as the volumes do, so it is the client's too; its line goes with it. How long
+  // sound takes to reach them stays the world's: it is what this world's page hears.
+  "sound-nudge",
+  "sound-nudge-hint",
   "juke-add",
   "juke-play",
   "juke-next",
