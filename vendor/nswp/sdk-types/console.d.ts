@@ -108,23 +108,4 @@ export declare function createConsole(controls: Controls, opts: {
      */
     busy?: (hand: "left" | "right") => boolean;
 }): XrConsole;
-/**
- * The arch and the world's tile on the forearm: each 4.5 cm wide, 1 cm apart. At the 45 cm or so a forearm turned up
- * is from the eyes, that is 5.7° across: the floating arch's 15 cm at 75 cm was 11.4°, a pointing target of the same
- * order as the bar's keys.
- */
-export declare const ARM_TILE: {
-    readonly width: 0.045;
-    readonly gap: 0.01;
-};
-/**
- * The menu opened on the arm: the same horizontal menu with its bar, at 0.5 of its floating size, 12 cm above the
- * forearm and a fifth of the way to the eyes. Floating, it is 1.0 m wide at about 1.05 m: 51° across. On the arm it is
- * 0.5 m wide at about 0.45 m: 58° across, so its text is a little larger in view than the floating menu's, which was
- * sized to be read on a Quest 3S (SHEET_LOOK; docs/plans/headset-menu.md).
- */
-export declare const ARM_MENU: {
-    readonly scale: 0.5;
-    readonly above: 0.12;
-    readonly towardEyes: 0.2;
-};
+export { ARM_MENU, ARM_TILE } from "./arm-up.js";

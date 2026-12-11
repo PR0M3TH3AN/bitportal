@@ -9,7 +9,7 @@ import {
   docentFileNow,
   docentPlan,
   torsoAt
-} from "./shared-CD6JCYB4.js";
+} from "./shared-LZTVSMVJ.js";
 import {
   LATENCY_MOST_S,
   heardLatency,
@@ -738,6 +738,7 @@ function onePerMaterial(g) {
 }
 
 // packages/sdk/src/music-orchestra.ts
+import { hypot } from "@nswp/core";
 var ORCHESTRA = { apart: 1.2, firstRing: 2.3, ringsApart: 1.2, spread: 61 * Math.PI / 180, widest: 88 * Math.PI / 180, clearOfChoir: 0.8, hidden: 0.4 };
 var STRINGS = ["violin", "viola", "cello", "contrabass"];
 var family = (d) => d.kind === "keys" ? 2 : STRINGS.includes(d.id) ? 0 : 1;
@@ -763,7 +764,7 @@ function orchestraLayout(stage, parts) {
   const seated = sorted.filter((p) => p.instrument.kind !== "keys");
   const keys = sorted.filter((p) => p.instrument.kind === "keys");
   const taken = [...Object.values(own)];
-  const free = (x, z) => taken.every((t) => Math.hypot(t.x - x, t.z - z) >= ORCHESTRA.apart - 1e-9);
+  const free = (x, z) => taken.every((t) => hypot(t.x - x, t.z - z) >= ORCHESTRA.apart - 1e-9);
   const placesOn = (r) => {
     for (const span of [ORCHESTRA.spread, ORCHESTRA.widest]) {
       const step = 2 * Math.asin(Math.min(1, ORCHESTRA.apart / (2 * r)));

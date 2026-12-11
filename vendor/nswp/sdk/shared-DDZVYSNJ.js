@@ -5,7 +5,7 @@ import {
   setShowsPictures,
   showsChat,
   showsPictures
-} from "./shared-IFFQXEQK.js";
+} from "./shared-O4BHF2OM.js";
 import {
   arrivedSettings,
   clientPanelOpen,
@@ -153,6 +153,7 @@ function createCrouch(controls) {
 }
 
 // packages/sdk/src/stroll.ts
+import { hypot } from "@nswp/core";
 var WALK_SPEED = 2.4;
 var RUN = 1.75;
 var KEY_TURN = 1.9;
@@ -208,7 +209,7 @@ function createDragLook(o) {
 function reachOf(fromX, fromZ, toX, toZ, reach = TAP_REACH) {
   const dx = toX - fromX;
   const dz = toZ - fromZ;
-  const far = Math.hypot(dx, dz);
+  const far = hypot(dx, dz);
   if (!Number.isFinite(far) || far <= reach || far === 0) return [toX, toZ];
   return [fromX + dx / far * reach, fromZ + dz / far * reach];
 }
@@ -219,7 +220,7 @@ function dotsBetween(fromX, fromZ, toX, toZ, opts = {}) {
   const most = opts.most ?? 40;
   const dx = toX - fromX;
   const dz = toZ - fromZ;
-  const far = Math.hypot(dx, dz);
+  const far = hypot(dx, dz);
   const out = [];
   if (!Number.isFinite(far) || far <= clear + short || !(gap > 0)) return out;
   for (let d = far - short; d >= clear && out.length < most; d -= gap) out.push([fromX + dx / far * d, fromZ + dz / far * d]);
@@ -256,7 +257,7 @@ function createStroll(o) {
   const aim = (fx, fz, tx, tz) => {
     const dx = tx - fx;
     const dz = tz - fz;
-    if (Math.hypot(dx, dz) > 0.3) heading = Math.atan2(-dx, -dz);
+    if (hypot(dx, dz) > 0.3) heading = Math.atan2(-dx, -dz);
   };
   const halt = () => {
     path = [];
@@ -289,7 +290,7 @@ function createStroll(o) {
       }
       const end = path[path.length - 1];
       const next = reachOf(end[0], end[1], x, z, reach);
-      if (path.length < PATH_MOST && Math.hypot(next[0] - end[0], next[1] - end[1]) > 0.3) path.push(next);
+      if (path.length < PATH_MOST && hypot(next[0] - end[0], next[1] - end[1]) > 0.3) path.push(next);
     },
     reach(x, z) {
       const from = path.length ? path[path.length - 1] : o.where();
@@ -302,7 +303,7 @@ function createStroll(o) {
       const [x, z] = o.where();
       const dx = next[0] - x;
       const dz = next[1] - z;
-      const far = Math.hypot(dx, dz);
+      const far = hypot(dx, dz);
       aim(x, z, next[0], next[1]);
       const crouched = o.crouched?.() ?? false;
       if (crouched) running = false;
@@ -360,6 +361,7 @@ function mayAskHowTheyMove() {
 }
 
 // packages/sdk/src/fps.ts
+import { hypot as hypot2 } from "@nswp/core";
 var LOOK_SPEED = 22e-4;
 var PITCH_LIMIT = 85 * Math.PI / 180;
 var SPRINT = RUN;
@@ -371,7 +373,7 @@ function strideOf(held, yaw, speed, dt, sprint = SPRINT) {
   const f = (held.forward ? 1 : 0) - (held.back ? 1 : 0);
   const s = (held.right ? 1 : 0) - (held.left ? 1 : 0);
   if (!f && !s) return [0, 0];
-  const pace = speed * (held.sprint ? sprint : 1) * Math.max(0, dt) / Math.hypot(f, s);
+  const pace = speed * (held.sprint ? sprint : 1) * Math.max(0, dt) / hypot2(f, s);
   const sin = Math.sin(yaw);
   const cos = Math.cos(yaw);
   return [(s * cos - f * sin) * pace, (-s * sin - f * cos) * pace];

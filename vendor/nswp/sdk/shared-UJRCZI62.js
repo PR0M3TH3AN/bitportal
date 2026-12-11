@@ -36,7 +36,7 @@ import {
   mouldingProfile,
   palmOnGrip,
   shareSkeletons
-} from "./shared-CD6JCYB4.js";
+} from "./shared-LZTVSMVJ.js";
 import {
   OFFER_ICONS,
   addDoorControls,
@@ -83,7 +83,7 @@ import {
   SHEET_LOOK,
   paintMark,
   skinOf
-} from "./shared-CLEJCUQW.js";
+} from "./shared-JMWZQBLT.js";
 import {
   RUN,
   addDeskControls,
@@ -99,7 +99,7 @@ import {
   showsModels,
   unseenSwitch,
   watchFov
-} from "./shared-ZOFYK3J4.js";
+} from "./shared-DDZVYSNJ.js";
 import {
   FEED_LIMITS,
   addViewCover,
@@ -117,7 +117,7 @@ import {
   showsPictures,
   viewCovers,
   wrapWords
-} from "./shared-IFFQXEQK.js";
+} from "./shared-O4BHF2OM.js";
 import {
   ITEM_BUDGET,
   VALUE_EVERY_MS,
@@ -143,7 +143,7 @@ import {
   valueJson,
   valueName,
   valueWord
-} from "./shared-S7TUPROM.js";
+} from "./shared-3YOPWANU.js";
 import {
   askOwn,
   askWell,
@@ -2619,11 +2619,16 @@ function vrWayActions(controls, opts = {}) {
       id: "sign-in-from-phone",
       section: "you",
       icon: "key",
-      label: "Sign In using Phone",
+      // BitLogin's own window over the world where the browser shows windows in VR (BitBrowser), else the phone.
+      label: () => windowsShownInVr() ? "Sign In" : "Sign In using Phone",
       short: "Sign in",
       // For the guest a headset is using, who has an account of their own already: it takes the guest's place here.
       hidden: () => !opts.presenting?.() || signer.state !== "unlocked" || signer.guest !== true,
       act: () => {
+        if (windowsShownInVr()) {
+          outOfVr(controls, () => ({ shown: signer.unlock(), gone: whenScreenGone(signer.panel) }), "sign-in");
+          return;
+        }
         outOfVr(
           controls,
           () => {
@@ -2639,11 +2644,17 @@ function vrWayActions(controls, opts = {}) {
       id: "create-from-phone",
       section: "you",
       icon: "key",
-      label: "Create an account using Phone",
+      // BitLogin's own window over the world, securing this guest, where the browser shows windows in VR (BitBrowser);
+      // else the phone.
+      label: () => windowsShownInVr() ? "Create an account" : "Create an account using Phone",
       short: "Create",
       // For the guest a headset is using: the pairing is one of the two things that leave VR.
       hidden: () => !opts.presenting?.() || signer.state !== "unlocked" || signer.guest !== true,
       act: () => {
+        if (windowsShownInVr()) {
+          outOfVr(controls, () => ({ shown: signer.secureInWindow(), gone: whenScreenGone(signer.panel) }), "secure");
+          return;
+        }
         outOfVr(
           controls,
           () => {
@@ -3350,7 +3361,7 @@ function addOwnersScreen(controls, gate, opts) {
   const refresh = () => {
     const now = people();
     if (now.length && !profiles) {
-      profiles = createProfiles();
+      profiles = createProfiles(opts.names ? { query: opts.names } : {});
       profiles.onChange(() => controls.signal("gate"));
     }
     if (now.length) void profiles?.fetch(now);
@@ -3625,6 +3636,7 @@ var NONE = {
   unlock: () => false,
   signInFromPhone: () => ({ opened: false, done: Promise.resolve(false) }),
   createFromPhone: () => ({ opened: false, done: Promise.resolve(false) }),
+  secureInWindow: () => false,
   propose: () => Promise.resolve(null),
   wallet: () => Promise.resolve(null),
   pay: () => Promise.resolve(null),
@@ -4016,6 +4028,14 @@ function createWorldSigner(opts) {
     createFromPhone() {
       if (state !== "unlocked" || guest !== true || !windowAt) return { opened: false, done: Promise.resolve(false) };
       return fromPhone("#create", () => state === "unlocked" && guest !== true);
+    },
+    secureInWindow() {
+      if (state !== "unlocked" || guest !== true || !windowAt) return false;
+      try {
+        return !!window.open(`${windowAt}${test ? "?signer=test" : ""}#secure`, "nswp-connect", "popup,width=460,height=660");
+      } catch {
+        return false;
+      }
     },
     get vr() {
       return vr;
@@ -4533,8 +4553,9 @@ function signerAction(controls, opts = {}) {
   });
   onHereAs(() => controls.signal("signer"));
   const signedOut = () => (
-    // In a headset, signing in is from their phone: the owner's words for the press.
-    opts.presenting?.() && !signer.asking && !signer.unanswered ? "Sign In using Phone" : signer.asking ? `Asking ${signer.host ?? "your signer"} again\u2026` : signer.unanswered ? `${signer.host ?? "Your signer"} didn't answer. Press to ask again` : `Sign in${signer.host ? `, at ${signer.host}` : ""}`
+    // In a headset, signing in is from their phone (the owner's words for the press), or, where the browser shows
+    // windows in VR (BitBrowser), in BitLogin's own window, as at a desk.
+    opts.presenting?.() && !signer.asking && !signer.unanswered ? headsetSignInLabel() : signer.asking ? `Asking ${signer.host ?? "your signer"} again\u2026` : signer.unanswered ? `${signer.host ?? "Your signer"} didn't answer. Press to ask again` : `Sign in${signer.host ? `, at ${signer.host}` : ""}`
   );
   const signIn = () => {
     const host = signer.host ?? "your own client";
@@ -4542,6 +4563,10 @@ function signerAction(controls, opts = {}) {
     if (signer.unanswered) {
       if (signer.retry()) return controls.say(`Asking ${host} again. It has ten seconds to answer.`);
       return controls.say(unansweredWords(signer));
+    }
+    if (opts.presenting?.() && windowsShownInVr()) {
+      outOfVr(controls, () => ({ shown: signer.unlock(), gone: whenScreenGone(signer.panel) }), "sign-in");
+      return;
     }
     if (opts.presenting?.()) {
       outOfVr(
@@ -4590,6 +4615,9 @@ function signerAction(controls, opts = {}) {
     hidden: () => signer.state === "none" && !signer.unanswered && !signer.asking,
     act: () => isGuest() ? secure() : signer.state === "unlocked" ? signer.lock() : signIn()
   };
+}
+function headsetSignInLabel() {
+  return windowsShownInVr() ? "Sign In" : "Sign In using Phone";
 }
 var GUEST_WORDS = "You're a guest. Every world in BitPortal knows it's the same guest. This account lives in this browser only: secure it, under You, to keep it.";
 function accountAction(controls, opts = {}) {
@@ -5131,6 +5159,7 @@ function createSheetMenu(controls, opts) {
 
 // packages/sdk/src/said-line.ts
 import * as THREE4 from "three";
+import { hypot } from "@nswp/core";
 var SAID_LINE = {
   /** How far ahead of the eyes, and how far below them, in metres. */
   ahead: 0.8,
@@ -5271,13 +5300,13 @@ function createSaidLine(controls) {
       if (beside) {
         size = Math.max(
           0.5,
-          Math.hypot(beside.at.x - head2.x, beside.at.z - head2.z) / SAID_LINE.ahead
+          hypot(beside.at.x - head2.x, beside.at.z - head2.z) / SAID_LINE.ahead
         );
         at2.copy(beside.at);
         if (beside.up) at2.y += painted * tall * size;
         placed = false;
       } else {
-        const flat = Math.hypot(facing2.x, facing2.z) || 1;
+        const flat = hypot(facing2.x, facing2.z) || 1;
         want.set(
           head2.x + facing2.x / flat * SAID_LINE.ahead,
           head2.y - SAID_LINE.below,
@@ -5314,6 +5343,127 @@ function createSaidLine(controls) {
 }
 
 // packages/sdk/src/console.ts
+import { hypot as hypot2 } from "@nswp/core";
+
+// packages/sdk/src/arm-tiles.ts
+var ARM_TILE_PX = { w: 256, h: 280 };
+function paintArchTile(c, w, h, theme, hot) {
+  c.clearRect(0, 0, w, h);
+  const scale = Math.min((w - 8) / MARK.tile.w, (h - 8) / MARK.tile.h);
+  paintMark(c, { x: (w - MARK.tile.w * scale) / 2, y: (h - MARK.tile.h * scale) / 2, scale, accent: theme.accent, ink: theme.ink, glass: theme.glass, lit: hot, glassAlpha: 0.86 });
+}
+function paintWorldTile(c, w, h, v, hot) {
+  const world = v.world;
+  c.clearRect(0, 0, w, h);
+  if (!world) return;
+  const picture = world.picture?.() ?? null;
+  const scale = Math.min((w - 8) / MARK.tile.w, (h - 8) / MARK.tile.h);
+  const x = (w - MARK.tile.w * scale) / 2;
+  const y = (h - MARK.tile.h * scale) / 2;
+  paintMark(c, { x, y, scale, accent: world.accent, ink: v.theme.ink, glass: v.theme.glass, lit: hot, glassAlpha: 0.86 });
+  const face = MARK.tile.w * 0.6 * scale;
+  const fx = x + (MARK.tile.w * scale - face) / 2;
+  const fy = y + (MARK.tile.h * scale - face) / 2;
+  c.save();
+  c.beginPath();
+  c.roundRect(fx - 6, fy - 6, face + 12, face + 12, 10);
+  c.fillStyle = v.theme.glass;
+  c.fill();
+  c.restore();
+  if (picture) {
+    try {
+      c.save();
+      c.beginPath();
+      c.roundRect(fx, fy, face, face, 12);
+      c.clip();
+      c.drawImage(picture, fx, fy, face, face);
+      c.restore();
+      return;
+    } catch {
+      c.restore();
+    }
+  }
+  const path = new Path2D(ICONS[world.icon ?? "list"]);
+  c.save();
+  c.translate(fx, fy);
+  c.scale(face / 24, face / 24);
+  c.strokeStyle = world.accent;
+  c.lineWidth = 1.8;
+  c.lineCap = "round";
+  c.lineJoin = "round";
+  c.stroke(path);
+  c.restore();
+}
+
+// packages/sdk/src/arm-up.ts
+import { hypot3 } from "@nswp/core";
+var ARM_UP = {
+  far: 0.7,
+  inView: 0.5,
+  up: 0.6,
+  keep: { far: 0.8, inView: 0.35, up: 0.35 },
+  /** Seconds a palm is up before the arch comes, and down before it goes. */
+  showAfter: 0.3,
+  hideAfter: 0.5
+};
+var ARM_TILE = { width: 0.045, gap: 0.01 };
+var ARM_MENU = { scale: 0.5, above: 0.12, towardEyes: 0.2 };
+var FIND_ARM_LINE = "Turn a hand palm up to find your menu.";
+var FOUND_ARM = "nswp.console.found-arm";
+function palmUpNow(hands, head2, facing2, arm) {
+  let now = "";
+  for (const h of hands) {
+    const keep = h.side === arm;
+    const to = [h.at[0] - head2[0], h.at[1] - head2[1], h.at[2] - head2[2]];
+    const far = hypot3(to[0], to[1], to[2]);
+    const inView = far > 0 ? (to[0] * facing2[0] + to[1] * facing2[1] + to[2] * facing2[2]) / far : 0;
+    const up = h.palm[1];
+    const t = keep ? ARM_UP.keep : ARM_UP;
+    if (far < t.far && inView > t.inView && up > t.up && !(!keep && h.busy)) {
+      now = h.side;
+      if (keep) break;
+    }
+  }
+  return now;
+}
+function createArmKeeper() {
+  let arm = "";
+  let upHand = "";
+  let upFor = 0;
+  let downFor = 0;
+  return {
+    get arm() {
+      return arm;
+    },
+    frame(dt, nowUp) {
+      if (nowUp && nowUp === upHand) upFor += dt;
+      else upFor = nowUp ? dt : 0;
+      upHand = nowUp;
+      if (nowUp) downFor = 0;
+      else downFor += dt;
+      let dropped = false;
+      if (!arm && nowUp && upFor > ARM_UP.showAfter) arm = nowUp;
+      else if (arm && nowUp && nowUp !== arm && upFor > ARM_UP.showAfter) arm = nowUp;
+      else if (arm && !nowUp && downFor > ARM_UP.hideAfter) {
+        arm = "";
+        dropped = true;
+      }
+      return { arm, dropped };
+    },
+    /** No arm now (its hand is gone, or the session ended), the timers left as they are. */
+    drop() {
+      arm = "";
+    },
+    reset() {
+      arm = "";
+      upHand = "";
+      upFor = 0;
+      downFor = 0;
+    }
+  };
+}
+
+// packages/sdk/src/console.ts
 var MENU_ORDER2 = 30;
 function createConsole(controls, opts) {
   const group = new THREE5.Group();
@@ -5329,8 +5479,8 @@ function createConsole(controls, opts) {
   group.add(sm.root);
   const tileCanvas = () => {
     const c = document.createElement("canvas");
-    c.width = 256;
-    c.height = 280;
+    c.width = ARM_TILE_PX.w;
+    c.height = ARM_TILE_PX.h;
     return c;
   };
   const archCanvas = tileCanvas();
@@ -5370,16 +5520,10 @@ function createConsole(controls, opts) {
   let placed = false;
   let settling = false;
   let arm = "";
-  let palmUpFor = 0;
-  let palmDownFor = 0;
-  let upHand = "";
+  const armKeeper = createArmKeeper();
   let aimedTile = null;
   const paintArch = (hot) => {
-    const t = controls.theme;
-    const c = archCanvas.getContext("2d");
-    c.clearRect(0, 0, archCanvas.width, archCanvas.height);
-    const scale = Math.min((archCanvas.width - 8) / MARK.tile.w, (archCanvas.height - 8) / MARK.tile.h);
-    paintMark(c, { x: (archCanvas.width - MARK.tile.w * scale) / 2, y: (archCanvas.height - MARK.tile.h * scale) / 2, scale, accent: t.accent, ink: t.ink, glass: t.glass, lit: hot, glassAlpha: 0.86 });
+    paintArchTile(archCanvas.getContext("2d"), archCanvas.width, archCanvas.height, controls.theme, hot);
     arch.texture.needsUpdate = true;
   };
   let worldPainted = "";
@@ -5390,45 +5534,7 @@ function createConsole(controls, opts) {
     const sig = JSON.stringify([w?.name, w?.icon, w?.accent, hot, v.theme.glass, picture ? 1 : 0]);
     if (sig === worldPainted && !picture) return;
     worldPainted = sig;
-    const c = worldCanvas.getContext("2d");
-    c.clearRect(0, 0, worldCanvas.width, worldCanvas.height);
-    if (!w) return void (worldTile.texture.needsUpdate = true);
-    const scale = Math.min((worldCanvas.width - 8) / MARK.tile.w, (worldCanvas.height - 8) / MARK.tile.h);
-    const x = (worldCanvas.width - MARK.tile.w * scale) / 2;
-    const y = (worldCanvas.height - MARK.tile.h * scale) / 2;
-    paintMark(c, { x, y, scale, accent: w.accent, ink: v.theme.ink, glass: v.theme.glass, lit: hot, glassAlpha: 0.86 });
-    const face = MARK.tile.w * 0.6 * scale;
-    const fx = x + (MARK.tile.w * scale - face) / 2;
-    const fy = y + (MARK.tile.h * scale - face) / 2;
-    c.save();
-    c.beginPath();
-    c.roundRect(fx - 6, fy - 6, face + 12, face + 12, 10);
-    c.fillStyle = v.theme.glass;
-    c.fill();
-    c.restore();
-    if (picture) {
-      try {
-        c.save();
-        c.beginPath();
-        c.roundRect(fx, fy, face, face, 12);
-        c.clip();
-        c.drawImage(picture, fx, fy, face, face);
-        c.restore();
-        return void (worldTile.texture.needsUpdate = true);
-      } catch {
-        c.restore();
-      }
-    }
-    const path = new Path2D(ICONS[w.icon ?? "list"]);
-    c.save();
-    c.translate(fx, fy);
-    c.scale(face / 24, face / 24);
-    c.strokeStyle = w.accent;
-    c.lineWidth = 1.8;
-    c.lineCap = "round";
-    c.lineJoin = "round";
-    c.stroke(path);
-    c.restore();
+    paintWorldTile(worldCanvas.getContext("2d"), worldCanvas.width, worldCanvas.height, v, hot);
     worldTile.texture.needsUpdate = true;
   };
   const grips = [0, 1].map((i) => {
@@ -5448,12 +5554,10 @@ function createConsole(controls, opts) {
   const facing2 = new THREE5.Vector3();
   const want = new THREE5.Vector3();
   const hand = new THREE5.Vector3();
-  const toHand = new THREE5.Vector3();
   const palm = new THREE5.Vector3();
   const along = new THREE5.Vector3();
   const across = new THREE5.Vector3();
   const turned = new THREE5.Quaternion();
-  const UP = new THREE5.Vector3(0, 1, 0);
   const palmOf = (grip, side, out) => {
     grip.getWorldQuaternion(turned);
     return out.set(side === "left" ? 1 : -1, 0, 0).applyQuaternion(turned);
@@ -5508,7 +5612,6 @@ function createConsole(controls, opts) {
   });
   void stop;
   paintArch(false);
-  const FOUND_ARM = "nswp.console.found-arm";
   let toldArm = false;
   const tellOfArm = () => {
     if (toldArm) return;
@@ -5518,7 +5621,7 @@ function createConsole(controls, opts) {
       localStorage.setItem(FOUND_ARM, "1");
     } catch {
     }
-    controls.say("Turn a hand palm up to find your menu.");
+    controls.say(FIND_ARM_LINE);
   };
   const con = {
     group,
@@ -5572,6 +5675,7 @@ function createConsole(controls, opts) {
         said.update(dt, head2, facing2, group, false);
         if (group.visible) {
           group.visible = false;
+          armKeeper.drop();
           arm = "";
           setOpen(false);
         }
@@ -5588,38 +5692,27 @@ function createConsole(controls, opts) {
       const tracked = grips.filter((g) => g.hand && g.grip.visible);
       let nowUp = "";
       if (armsOn) {
-        for (const g of tracked) {
+        const seen = tracked.map((g) => {
           const side = g.hand;
           g.grip.getWorldPosition(hand);
-          toHand.copy(hand).sub(head2);
-          const far = toHand.length();
-          const inView = toHand.normalize().dot(facing2);
-          const keep = side === arm;
-          const up = palmOf(g.grip, side, palm).dot(UP);
-          if (far < (keep ? 0.8 : 0.7) && inView > (keep ? 0.35 : 0.5) && up > (keep ? 0.35 : 0.6) && !(!keep && handBusy(side))) {
-            nowUp = side;
-            if (keep) break;
-          }
-        }
+          palmOf(g.grip, side, palm);
+          return { side, at: [hand.x, hand.y, hand.z], palm: [palm.x, palm.y, palm.z], busy: handBusy(side) };
+        });
+        nowUp = palmUpNow(seen, [head2.x, head2.y, head2.z], [facing2.x, facing2.y, facing2.z], arm);
       }
-      if (nowUp && nowUp === upHand) palmUpFor += dt;
-      else palmUpFor = nowUp ? dt : 0;
-      upHand = nowUp;
-      if (nowUp) palmDownFor = 0;
-      else palmDownFor += dt;
-      if (!arm && nowUp && palmUpFor > 0.3) arm = nowUp;
-      else if (arm && nowUp && nowUp !== arm && palmUpFor > 0.3) arm = nowUp;
-      else if (arm && !nowUp && palmDownFor > 0.5) {
-        arm = "";
-        if (open && mount === "wrist") setOpen(false, "wrist");
-      }
+      const step = armKeeper.frame(dt, nowUp);
+      arm = step.arm;
+      if (step.dropped && open && mount === "wrist") setOpen(false, "wrist");
       const armGrip = arm ? tracked.find((g) => g.hand === arm)?.grip : void 0;
-      if (arm && !armGrip) arm = "";
+      if (arm && !armGrip) {
+        armKeeper.drop();
+        arm = "";
+      }
       const floats = tracked.length === 0 && presence !== "hidden" && !own;
       const showTiles = !!armGrip || floats && !open;
       arch.mesh.visible = showTiles;
       worldTile.mesh.visible = showTiles && !!armGrip && !!view.world;
-      const flat = Math.hypot(facing2.x, facing2.z) || 1;
+      const flat = hypot2(facing2.x, facing2.z) || 1;
       if (open && mount === "wrist" && armGrip) {
         armGrip.getWorldPosition(hand);
         want.copy(hand).addScaledVector(along, 0.1);
@@ -5645,7 +5738,7 @@ function createConsole(controls, opts) {
           placed = true;
           settling = false;
         } else if (open) {
-          if (Math.hypot(head2.x - group.position.x, head2.z - group.position.z) > 2.6) setOpen(false);
+          if (hypot2(head2.x - group.position.x, head2.z - group.position.z) > 2.6) setOpen(false);
         } else {
           if (group.position.distanceTo(want) > 0.6) settling = true;
           if (settling) {
@@ -5719,8 +5812,6 @@ function createConsole(controls, opts) {
   };
   return con;
 }
-var ARM_TILE = { width: 0.045, gap: 0.01 };
-var ARM_MENU = { scale: 0.5, above: 0.12, towardEyes: 0.2 };
 
 // packages/sdk/src/panorama.ts
 import * as THREE6 from "three";
@@ -6497,7 +6588,7 @@ function pinchTaken(source) {
 
 // packages/sdk/src/presence.ts
 import * as THREE16 from "three";
-import { bubbleSeconds, canBeWorn as canBeWorn2, docentScreens, emojiOnly, FACE_EMOJI_MS, buildTints, cleanItemsRule as cleanItemsRule2, itemAllowed as itemAllowed2, cleanTints, ENTRY_CLEAR, itemCoordinate as itemCoordinate2, isTryingItem, parseTints, pickEntryPlace, decodeLook, spawnOffset } from "@nswp/core";
+import { hypot as hypot5, bubbleSeconds, canBeWorn as canBeWorn2, docentScreens, emojiOnly, FACE_EMOJI_MS, buildTints, cleanItemsRule as cleanItemsRule2, itemAllowed as itemAllowed2, cleanTints, ENTRY_CLEAR, itemCoordinate as itemCoordinate2, isTryingItem, parseTints, pickEntryPlace, decodeLook, spawnOffset } from "@nswp/core";
 
 // packages/sdk/src/figure.ts
 import * as THREE8 from "three";
@@ -7521,6 +7612,7 @@ function createItems(opts = {}) {
 
 // packages/sdk/src/play.ts
 import {
+  hypot3 as hypot32,
   buildDid,
   buildHit,
   buildShot,
@@ -8012,7 +8104,7 @@ function createPlay(o) {
     for (let t = 0; t <= end; t += 1 / 60) {
       const [x, y, z] = shotAt(thing.shot, t);
       const dy = y < lo ? lo - y : y > hi ? y - hi : 0;
-      if (Math.hypot(x - shape.feet.x, dy, z - shape.feet.z) <= most) return true;
+      if (hypot32(x - shape.feet.x, dy, z - shape.feet.z) <= most) return true;
     }
     return false;
   };
@@ -8829,6 +8921,7 @@ function createPlay(o) {
 }
 
 // packages/sdk/src/size-reader.ts
+import { hypot as hypot4, hypot3 as hypot33 } from "@nswp/core";
 var SIZE_READING = {
   /** Upright and steady enough to count. */
   pitch: 25,
@@ -8929,7 +9022,7 @@ function createSizeReader(from = null) {
     const [x, y, z, w] = q;
     const lx = -(1 - 2 * (y * y + z * z));
     const lz = -(2 * (x * z - w * y));
-    const n = Math.hypot(lx, lz) || 1;
+    const n = hypot4(lx, lz) || 1;
     return [lx / n, lz / n];
   };
   const reading = () => {
@@ -8966,7 +9059,7 @@ function createSizeReader(from = null) {
         const out = R2.shoulder.out * k * side;
         const back = R2.shoulder.back * k;
         const shoulder = [head2[0] + lx * out + lz * back, head2[1] - R2.shoulder.down * k, head2[2] + lz * out - lx * back];
-        const d = Math.hypot(hand[0] - shoulder[0], hand[1] - shoulder[1], hand[2] - shoulder[2]) - R2.wrist;
+        const d = hypot33(hand[0] - shoulder[0], hand[1] - shoulder[1], hand[2] - shoulder[2]) - R2.wrist;
         if (d > 0.1 && d < 1.2) reaches.add(d);
       });
       const now = reading();
@@ -9335,12 +9428,12 @@ function createPresence(d) {
   const tendArrival = () => {
     if (!arriving) return;
     const head2 = d.camera.getWorldPosition(new THREE16.Vector3());
-    if (clock > arriving.until || Math.hypot(head2.x - arriving.from.x, head2.z - arriving.from.z) > ENTRY_CLEAR) return void (arriving = null);
+    if (clock > arriving.until || hypot5(head2.x - arriving.from.x, head2.z - arriving.from.z) > ENTRY_CLEAR) return void (arriving = null);
     const others = [...avatars.values()].filter((a) => a.target && !a.member.joinedAfterYou).map((a) => {
       const h = a.head.getWorldPosition(new THREE16.Vector3());
       return [h.x, h.z];
     });
-    if (!others.some(([x, z]) => Math.hypot(x - head2.x, z - head2.z) < ENTRY_CLEAR)) return;
+    if (!others.some(([x, z]) => hypot5(x - head2.x, z - head2.z) < ENTRY_CLEAR)) return;
     if (arriving.moving?.()) return;
     const i = pickEntryPlace(arriving.places, others, arriving.canStand);
     const to = arriving.places[i];
@@ -9446,7 +9539,7 @@ function createPresence(d) {
   const walked = { at: new THREE16.Vector3(), has: false, far: 0, k: 0 };
   const sway = (dt, still) => {
     const at2 = d.rig.getWorldPosition(new THREE16.Vector3());
-    const moved = walked.has ? Math.hypot(at2.x - walked.at.x, at2.z - walked.at.z) : 0;
+    const moved = walked.has ? hypot5(at2.x - walked.at.x, at2.z - walked.at.z) : 0;
     walked.at.copy(at2);
     walked.has = true;
     const speed = dt > 0 ? moved / dt : 0;
@@ -10229,7 +10322,7 @@ function createPresence(d) {
     d.camera.getWorldPosition(v);
     const dx = v.x - pose.head.position[0];
     const dz = v.z - pose.head.position[2];
-    const dist = Math.hypot(dx, dz);
+    const dist = hypot5(dx, dz);
     if (dist >= TOO_CLOSE) return;
     const ux = dist > 0.01 ? dx / dist : 1;
     const uz = dist > 0.01 ? dz / dist : 0;
@@ -10935,7 +11028,7 @@ function createPresence(d) {
         a.placed = true;
         a.root.visible = !hiddenAll;
         const was = a.stepWas;
-        const moved = was ? Math.hypot(a.head.position.x - was.x, a.head.position.z - was.z) : 0;
+        const moved = was ? hypot5(a.head.position.x - was.x, a.head.position.z - was.z) : 0;
         if (was) {
           was.x = a.head.position.x;
           was.z = a.head.position.z;
@@ -13015,6 +13108,7 @@ function floorIsClear(raycaster, floorPoint, roots, o = {}) {
 }
 
 // packages/sdk/src/touch-pad.ts
+import { hypot as hypot6 } from "@nswp/core";
 var RUN_PAST = 0.85;
 var STICK_REST = 0.18;
 var PAD_SIZES = { ring: 120, knob: 52, fire: 78, small: 54, gap: 12, edge: 18, foot: 18 };
@@ -13069,7 +13163,7 @@ function createTouchPad(o) {
     const reach = r.width / 2;
     let dx = (e.clientX - (r.left + reach)) / reach;
     let dy = (e.clientY - (r.top + reach)) / reach;
-    const far = Math.hypot(dx, dy);
+    const far = hypot6(dx, dy);
     if (far > 1) dx /= far, dy /= far;
     const out = Math.min(1, far);
     knob.style.transform = `translate(${dx * reach * 0.6}px, ${dy * reach * 0.6}px)`;
@@ -13220,6 +13314,7 @@ import { checkPreviewBytes, doorGlowOf, findable, hasEventShape, LED_THROUGH, PR
 
 // packages/sdk/src/glow-walls.ts
 import * as THREE20 from "three";
+import { hypot as hypot7 } from "@nswp/core";
 var GLOW_WALL_HEIGHT = 3.2;
 var GLOW_WALL_COLOR = "#1f9dff";
 var GLOW_WALL_LANE = 0.6;
@@ -13346,7 +13441,7 @@ function createGlowWalls(o) {
   };
   let walls = 0;
   const wall = (parent, x0, z0, x1, z1) => {
-    const length = Math.hypot(x1 - x0, z1 - z0);
+    const length = hypot7(x1 - x0, z1 - z0);
     const mesh = new THREE20.Mesh(unit, material(length));
     mesh.position.set(x0, 0, z0);
     mesh.rotation.y = Math.atan2(-(z1 - z0), x1 - x0);
@@ -13362,7 +13457,7 @@ function createGlowWalls(o) {
   for (const s of o.segments ?? []) {
     if (![...s.from, ...s.to].every(finite)) continue;
     wall(group, s.from[0], s.from[1], s.to[0], s.to[1]);
-    const len = Math.hypot(s.to[0] - s.from[0], s.to[1] - s.from[1]) || 1;
+    const len = hypot7(s.to[0] - s.from[0], s.to[1] - s.from[1]) || 1;
     moteLines.push({ x0: s.from[0], z0: s.from[1], x1: s.to[0], z1: s.to[1], ix: -(s.to[1] - s.from[1]) / len, iz: (s.to[0] - s.from[0]) / len, both: true });
   }
   const runs = [];
@@ -14367,10 +14462,11 @@ function followHall(hall, page) {
 import * as THREE22 from "three";
 
 // packages/sdk/src/actions.ts
+import { hypot as hypot8 } from "@nswp/core";
 var NO_PAD = { stick: [0, 0], from: "none", trigger: 0, squeeze: 0, primary: false, secondary: false, press: false };
 function deadzone(x, y, inner = 0.2) {
   if (!Number.isFinite(x) || !Number.isFinite(y)) return [0, 0];
-  const far = Math.hypot(x, y);
+  const far = hypot8(x, y);
   if (far <= inner) return [0, 0];
   const scale = Math.min(1, (far - inner) / (1 - inner)) / far;
   return [x * scale, y * scale];
@@ -14504,7 +14600,7 @@ var Locomotion = class {
         if (strafe !== 0 || y !== 0) {
           pushed = true;
           if (p.pad.press) this.running = true;
-          const pace = WALK_SPEED * (this.running ? RUN_FACTOR : 1) * dt / Math.max(1, Math.hypot(strafe, y));
+          const pace = WALK_SPEED * (this.running ? RUN_FACTOR : 1) * dt / Math.max(1, hypot8(strafe, y));
           intent.walk[0] += strafe * pace;
           intent.walk[1] += y * pace;
           sliding = true;
@@ -14680,7 +14776,7 @@ function keepComfort(o) {
 }
 
 // packages/sdk/src/throw.ts
-import { SEND_FLIGHT_LIMITS } from "@nswp/core";
+import { hypot3 as hypot34, SEND_FLIGHT_LIMITS } from "@nswp/core";
 var THROW_WINDOW = 0.1;
 var THROW_MOST = SEND_FLIGHT_LIMITS.speed;
 var SPIN_MOST = 40;
@@ -14693,7 +14789,7 @@ function handThrow(samples) {
   const dt = last.t - first.t;
   if (!(dt > 1e-4)) return still;
   let velocity = [(last.at[0] - first.at[0]) / dt, (last.at[1] - first.at[1]) / dt, (last.at[2] - first.at[2]) / dt];
-  let speed = Math.hypot(...velocity);
+  let speed = hypot34(velocity[0], velocity[1], velocity[2]);
   if (!Number.isFinite(speed)) return still;
   if (speed > THROW_MOST) {
     velocity = velocity.map((v) => v * THROW_MOST / speed);
@@ -14706,7 +14802,7 @@ function handThrow(samples) {
   let z = bw * -az + bx * -ay - by * -ax + bz * aw;
   let w = bw * aw - bx * -ax - by * -ay - bz * -az;
   if (w < 0) [x, y, z, w] = [-x, -y, -z, -w];
-  const sin = Math.hypot(x, y, z);
+  const sin = hypot34(x, y, z);
   const angle = 2 * Math.atan2(sin, w);
   const rate = Math.min(SPIN_MOST, angle / dt);
   const spin = sin > 1e-9 && Number.isFinite(rate) ? [x / sin * rate, y / sin * rate, z / sin * rate] : [0, 0, 0];
@@ -14714,14 +14810,15 @@ function handThrow(samples) {
 }
 
 // packages/sdk/src/swing.ts
+import { hypot as hypot9, hypot3 as hypot35 } from "@nswp/core";
 var STRIKE_LEAST = 1;
 var STRIKE_AGAIN = 0.3;
 var BLOCK_ACROSS = Math.PI / 6;
 var BLOCK_AHEAD = { least: 0.1, most: 0.7 };
 var BLOCK_BELOW = { least: 0.05, most: 0.9 };
 function isBlocking(eyes, facing2, middle, length) {
-  const fl = Math.hypot(facing2[0], facing2[2]);
-  const ll = Math.hypot(length[0], length[1], length[2]);
+  const fl = hypot9(facing2[0], facing2[2]);
+  const ll = hypot35(length[0], length[1], length[2]);
   if (fl < 1e-6 || ll < 1e-6) return false;
   const ahead = [facing2[0] / fl, 0, facing2[2] / fl];
   const across = [-ahead[2], 0, ahead[0]];
@@ -14735,7 +14832,7 @@ function isBlocking(eyes, facing2, middle, length) {
 function strikeOf(from, to, dt, hit) {
   if (!(dt > 1e-4)) return null;
   const velocity = [(to[0] - from[0]) / dt, (to[1] - from[1]) / dt, (to[2] - from[2]) / dt];
-  const speed = Math.hypot(...velocity);
+  const speed = hypot35(velocity[0], velocity[1], velocity[2]);
   if (!Number.isFinite(speed) || speed < STRIKE_LEAST) return null;
   return { at: [hit[0], hit[1], hit[2]], speed, velocity };
 }
@@ -14759,6 +14856,7 @@ ${error instanceof Error ? `${error.name}: ${error.message}` : String(error)}`;
 }
 
 // packages/sdk/src/input.ts
+import { hypot as hypot10 } from "@nswp/core";
 var unpointable = (root) => root.traverse((o) => void (o.raycast = () => {
 }));
 var HANDS_ORDER = 40;
@@ -15100,7 +15198,7 @@ function createXrInput(opts) {
           }
         }
         const stepped = keeper.comfort.move === "steps";
-        if ((intent.walk[0] !== 0 || intent.walk[1] !== 0) && (!stepped || !opts.pace || opts.pace.take(Math.hypot(intent.walk[0], intent.walk[1])))) {
+        if ((intent.walk[0] !== 0 || intent.walk[1] !== 0) && (!stepped || !opts.pace || opts.pace.take(hypot10(intent.walk[0], intent.walk[1])))) {
           const [x, z] = intent.walk;
           if (stepped) jump(() => walk(x, z));
           else walk(x, z);
@@ -15382,6 +15480,7 @@ import * as THREE25 from "three";
 import * as THREE23 from "three";
 
 // packages/sdk/src/panel-store.ts
+import { hypot as hypot11, hypot3 as hypot36 } from "@nswp/core";
 var PANEL_LOOKS = [
   { name: "Solid", opacity: 1, dark: 1 },
   { name: "Dark parts see-through", opacity: 1, dark: 0.4 },
@@ -15470,7 +15569,7 @@ function tagAlong(now, head2, dt, o = {}) {
   const off = turn(now.yaw, head2.yaw);
   const turning = Math.abs(off) > (o.turn ?? 38) || now.turning && Math.abs(off) > 3;
   const [dx, dy, dz] = [head2.position[0] - now.position[0], head2.position[1] - now.position[1], head2.position[2] - now.position[2]];
-  const far = Math.hypot(dx, dy, dz);
+  const far = hypot36(dx, dy, dz);
   const moving = far > (o.reach ?? 0.4) || now.moving && far > 0.03;
   return {
     yaw: turning ? ((now.yaw + off * ease) % 360 + 360) % 360 : now.yaw,
@@ -15481,7 +15580,7 @@ function tagAlong(now, head2, dt, o = {}) {
 }
 function facing(at2, head2) {
   const [dx, dy, dz] = [head2[0] - at2[0], head2[1] - at2[1], head2[2] - at2[2]];
-  const flat = Math.hypot(dx, dz);
+  const flat = hypot11(dx, dz);
   if (flat < 1e-6) return { yaw: 0, pitch: 0 };
   const deg = 180 / Math.PI;
   return { yaw: (Math.atan2(dx, dz) * deg % 360 + 360) % 360, pitch: clamp(-Math.atan2(dy, flat) * deg, -35, 35) };
@@ -16857,6 +16956,7 @@ function createFloorMarks(accent, opts = {}) {
 }
 
 // packages/sdk/src/door-layout.ts
+import { hypot as hypot12 } from "@nswp/core";
 var SLACK = 1e-6;
 function doorRow(count2, apart = DOOR_SPACING) {
   const step = Math.max(apart, DOOR_SPACING);
@@ -16878,7 +16978,7 @@ function doorsTooClose(doors) {
     const [ax, az] = xz(doors[a]);
     for (let b = a + 1; b < doors.length; b++) {
       const [bx, bz] = xz(doors[b]);
-      const apart = Math.hypot(ax - bx, az - bz);
+      const apart = hypot12(ax - bx, az - bz);
       if (apart < DOOR_SPACING - SLACK) close.push({ a, b, apart });
     }
   }
@@ -18382,6 +18482,7 @@ function drawCard2(g, L, o) {
 }
 
 // packages/sdk/src/chamber.ts
+import { hypot as hypot13 } from "@nswp/core";
 var R = 1.8;
 var CROSSING_HOLD = { inside: R - 0.35, followPast: 25 * Math.PI / 180, ease: 4, away: 1.05 };
 var H2 = 2.8;
@@ -18677,9 +18778,9 @@ function createCrossing(o) {
     const middle = chamber.group.position;
     const dx = at2.x - middle.x;
     const dz = at2.z - middle.z;
-    const far = Math.hypot(dx, dz);
+    const far = hypot13(dx, dz);
     if (far <= CROSSING_HOLD.inside) return;
-    const own = Math.hypot(dx - moved.x, dz - moved.z);
+    const own = hypot13(dx - moved.x, dz - moved.z);
     const most = Math.max(CROSSING_HOLD.inside, own);
     if (far > most + 1e-6 && (moved.x || moved.z)) {
       const back = (far - most) / far;
@@ -18733,7 +18834,7 @@ function createCrossing(o) {
     if (!cardMesh?.visible || !model.up) return;
     o.camera.getWorldPosition(at2);
     o.camera.getWorldDirection(facing2);
-    if (Math.hypot(facing2.x, facing2.z) < 1e-3) return;
+    if (hypot13(facing2.x, facing2.z) < 1e-3) return;
     const want = Math.atan2(-facing2.x, -facing2.z);
     let off = want - cardTurn;
     off = Math.atan2(Math.sin(off), Math.cos(off));
@@ -18827,7 +18928,7 @@ function createCrossing(o) {
     },
     allows(x, z) {
       if (!chamber || (state === "none" || state === "opening" && !model.up)) return true;
-      return Math.hypot(x - chamber.group.position.x, z - chamber.group.position.z) <= CROSSING_HOLD.inside;
+      return hypot13(x - chamber.group.position.x, z - chamber.group.position.z) <= CROSSING_HOLD.inside;
     },
     update(tOrPart, dtIn) {
       if (typeof tOrPart !== "number") {
@@ -19916,6 +20017,7 @@ function createSeats() {
 }
 
 // packages/sdk/src/seating.ts
+import { hypot as hypot14 } from "@nswp/core";
 var SEAT_TAKEN_M = 0.3;
 var SEAT_NEAR_M = 3;
 var SEAT_FRONT_M = 0.55;
@@ -19928,7 +20030,7 @@ function facingStep(facing2) {
   return [Math.sin(a), Math.cos(a)];
 }
 function taken(place, others) {
-  return others.some(([x, z]) => Math.hypot(x - place.at[0], z - place.at[2]) <= SEAT_TAKEN_M);
+  return others.some(([x, z]) => hypot14(x - place.at[0], z - place.at[2]) <= SEAT_TAKEN_M);
 }
 function freePlace(seats, others, from, seat) {
   let best = null;
@@ -19936,7 +20038,7 @@ function freePlace(seats, others, from, seat) {
   for (const p of placesOf(seats)) {
     if (seat !== void 0 && p.seat !== seat) continue;
     if (taken(p, others)) continue;
-    const far = Math.hypot(p.at[0] - from[0], p.at[2] - from[1]);
+    const far = hypot14(p.at[0] - from[0], p.at[2] - from[1]);
     if (far < bestFar) {
       best = p;
       bestFar = far;

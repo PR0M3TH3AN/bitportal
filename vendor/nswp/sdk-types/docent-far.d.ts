@@ -1,5 +1,5 @@
 /**
- * A Docent at its far level of detail (level 2) drawn in one call: its body, eye and chest, three skinned meshes on one
+ * A Docent drawn in one call at each level of detail (the far one, level 2, first; the near two since 2026-12-11): its body, eye and chest, three skinned meshes on one
  * skeleton, put into one mesh whose one material paints each part as its own material does. The body in its paint
  * (the shell, trim and glow its picture's quarters say, its finish's metalness and roughness, its clearcoat and sheen);
  * the eye and the chest as their LED panels, reading the same uniforms as theirs, so a new face or chest picture shows
@@ -13,8 +13,10 @@ import * as THREE from "three";
  */
 export declare function farDocentMaterial(body: THREE.MeshPhysicalMaterial, eye: THREE.MeshStandardMaterial, screen: THREE.MeshStandardMaterial): THREE.MeshPhysicalMaterial | null;
 /**
- * The far level's body, eye and chest (skinned meshes on one skeleton, in `level`) put into one skinned mesh in
- * `material`, each point told its part. The three are taken out; the new one is bound as the first was. Returns the new
- * mesh, or null where the level isn't three such meshes (it is then left as it was).
+ * A level's body, eye and chest (skinned meshes on one skeleton, in `level`) put into one skinned mesh in `material`,
+ * each point told its part: the body's points first, so the eye and the chest, which lie on it, are drawn after it (as
+ * one mesh fades, its triangles draw in their own order). The three are taken out; the new one is bound as the first
+ * was. Returns the new mesh, or null where the level isn't three such meshes (it is then left as it was). Every level
+ * of detail is joined so, the far one first (its name).
  */
 export declare function oneFarMesh(level: THREE.Object3D, material: THREE.Material): THREE.SkinnedMesh | null;

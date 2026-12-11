@@ -13,6 +13,13 @@
  *   // intent.aiming / intent.stepFrom (which hands are choosing where to step, and which let go),
  *   // intent.menu, intent.summon, intent.jump, intent.narrow (0 to 1), intent.fade, intent.mayStep, intent.stepping
  *
+ * **The menu on the arm.** An engine that gives each pad its `grip` (`{ at: [x, y, z], palm: [x, y, z] }`: where the
+ * grip is in the room and the way its palm faces) and the `head` (`{ at, facing }`) is answered with `arm`: the hand
+ * turned palm up, near and in view, held a moment, whose forearm the arch and the world's tile go on, or "" (arm-up.ts,
+ * the same test as the kit's own worlds). `armDropped` is true the frame it went: a menu opened there is put away. Such
+ * an engine opens the menu from the arch, never from a button: `menu` is then the world's. One that gives no grips is
+ * answered without `arm`, and opens the menu on `menu` (B or Y) as it always has.
+ *
  * A stick is `[x, y]`, x to the right and y forward, each -1 to 1, as it was read: the dead middle is taken out
  * here. `stepped`, in the next call, says how many metres a step that was just made covered, so that the next is
  * paced as in every world: no sooner than someone running would have covered the same ground.
@@ -41,6 +48,10 @@ export interface HandsAnswer extends Intent {
      * someone who fades. Otherwise `walk` is how far to walk this frame, and is never faded.
      */
     stepping: boolean;
+    /** Given grips: the hand whose forearm the arch is on, or "". Absent where no grip was given. */
+    arm?: "left" | "right" | "";
+    /** Given grips: the arch went this frame, and a menu opened on that arm is put away. */
+    armDropped?: boolean;
 }
 /**
  * What the hands mean this frame, as JSON, from JSON: `dt` (seconds since the last frame), `pads` (each controller

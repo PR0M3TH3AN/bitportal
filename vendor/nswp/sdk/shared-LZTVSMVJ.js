@@ -90,6 +90,7 @@ function createAlloy(accent, opts = {}) {
 
 // packages/sdk/src/mesh.ts
 import * as THREE2 from "three";
+import { hypot3 } from "@nswp/core";
 var va = new THREE2.Vector3();
 var vb = new THREE2.Vector3();
 var vc = new THREE2.Vector3();
@@ -141,7 +142,7 @@ var MeshBuilder = class {
   /** How much the frame now placed is scaled (`at`'s `scale`): a piece's size in metres is its own times this. */
   placedScale() {
     const e = this.matrix.elements;
-    return Math.hypot(e[0], e[1], e[2]);
+    return hypot3(e[0], e[1], e[2]);
   }
   /** A flat four-sided face. Pass `out`, roughly which way it faces, and the corners may be given in either order. */
   quad(a, b, c, d, paint = {}, out) {
@@ -370,6 +371,7 @@ function shareSkeletons(root) {
 
 // packages/sdk/src/held.ts
 import * as THREE3 from "three";
+import { hypot } from "@nswp/core";
 import { howHeld, HELD_CLOSED, HELD_ONE_HAND } from "@nswp/core";
 function heldTurn(grip) {
   const p = new THREE3.Vector3(...grip.palm).normalize();
@@ -393,7 +395,7 @@ function heldInPalm(thing, palm, grip, o = {}) {
   if (o.along && o.along.lengthSq() > 1e-9) {
     const front = new THREE3.Vector3(0, 0, -1).applyQuaternion(turn);
     turn = new THREE3.Quaternion().setFromUnitVectors(front, o.along.clone().normalize()).multiply(turn);
-  } else if (o.facing && Math.hypot(o.facing.x, o.facing.z) > 1e-6) {
+  } else if (o.facing && hypot(o.facing.x, o.facing.z) > 1e-6) {
     turn = new THREE3.Quaternion().setFromAxisAngle(new THREE3.Vector3(0, 1, 0), Math.atan2(-o.facing.x, -o.facing.z));
   }
   const at = inPalmP.clone().sub(new THREE3.Vector3(...grip.at).applyQuaternion(turn));
@@ -639,7 +641,7 @@ function farDocentMaterial(body, eye, screen) {
   if (!paint || !eyeLed || !screenLed) return null;
   const m = body.clone();
   m.userData = {};
-  m.name = "far";
+  m.name = "one";
   const own = (p, led, of) => ({
     [`${p}Atlas`]: led.ledAtlas,
     [`${p}Grid`]: led.ledGrid,
@@ -713,14 +715,15 @@ if (vPart > 0.5) {
 }`
     );
   };
-  m.customProgramCacheKey = () => "nswp-docent-far";
+  m.customProgramCacheKey = () => "nswp-docent-one";
   return m;
 }
 function oneFarMesh(level, material) {
+  const partOf = (o) => PARTS[o.material.name];
   const parts = level.children.filter((o) => {
     const m = o.material;
     return !!o.isSkinnedMesh && !Array.isArray(m) && m.name in PARTS;
-  });
+  }).sort((a, b) => partOf(a) - partOf(b));
   if (parts.length !== 3) return null;
   const first = parts[0];
   if (!parts.every((p) => p.skeleton === first.skeleton && p.bindMatrix.equals(first.bindMatrix) && p.matrix.equals(first.matrix) && p.geometry.index)) return null;
@@ -784,17 +787,18 @@ function farGeometry(parts, names) {
 }
 
 // packages/sdk/src/docent.ts
-import { emojiOnly, generatedLook } from "@nswp/core";
+import { hypot as hypot4, emojiOnly, generatedLook } from "@nswp/core";
 
 // packages/sdk/src/docent-walk.ts
 import * as THREE7 from "three";
+import { hypot as hypot2, hypot3 as hypot32 } from "@nswp/core";
 var NECK = { turn: 80, up: 45, down: 60 };
 var WALK_STANDING = 0.995;
 var WALK_BOB = 0.018;
 var vAdd = (a, b) => ({ x: a.x + b.x, y: a.y + b.y, z: a.z + b.z });
 var vSub = (a, b) => ({ x: a.x - b.x, y: a.y - b.y, z: a.z - b.z });
 var vMul = (a, k) => ({ x: a.x * k, y: a.y * k, z: a.z * k });
-var vLen = (a) => Math.hypot(a.x, a.y, a.z);
+var vLen = (a) => hypot32(a.x, a.y, a.z);
 var vMix = (a, b, t) => vAdd(a, vMul(vSub(b, a), t));
 var walkClamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
 var walkSmooth = (lo, hi, v) => {
@@ -874,13 +878,13 @@ var Walker = class {
     return vAdd(this.position, vMul(this.left, side * this.shape.hipWidth));
   }
   get speed() {
-    return Math.hypot(this.velocity.x, this.velocity.z);
+    return hypot2(this.velocity.x, this.velocity.z);
   }
   /** Whether both feet are on the ground under their hips: standing still. */
   get settled() {
     return this.legs.every((l) => {
       const home = this.homeOf(l.side);
-      return l.planted && Math.hypot(l.at.x - home.x, l.at.z - home.z) <= 0.07;
+      return l.planted && hypot2(l.at.x - home.x, l.at.z - home.z) <= 0.07;
     });
   }
   /** The body is here now, facing this way: where its legs are, `dt` seconds on. */
@@ -909,7 +913,7 @@ var Walker = class {
       const other = this.legs.find((l) => l !== leg);
       let local = (this.phase + leg.offset) % 1;
       if (moving) {
-        if (leg.planted && other.planted && local < gait.duty && Math.hypot(leg.at.x - home.x, leg.at.z - home.z) > Math.min(half + 0.12, outOfReach)) {
+        if (leg.planted && other.planted && local < gait.duty && hypot2(leg.at.x - home.x, leg.at.z - home.z) > Math.min(half + 0.12, outOfReach)) {
           this.phase = (gait.duty - leg.offset + 1) % 1;
           local = gait.duty;
         }
@@ -924,7 +928,7 @@ var Walker = class {
           else leg.at = this.arc(leg.from, target, leg.swing);
         }
       } else if (leg.planted) {
-        if (Math.hypot(leg.at.x - home.x, leg.at.z - home.z) > 0.06 && other.planted) this.lift(leg);
+        if (hypot2(leg.at.x - home.x, leg.at.z - home.z) > 0.06 && other.planted) this.lift(leg);
       } else {
         leg.swing = Math.min(1, leg.swing + dt / swingTime);
         if (leg.swing >= 1) this.plant(leg, home);
@@ -1442,11 +1446,15 @@ function makeDocentBody(file, look) {
   for (const r of Object.values(file.ranges)) for (const o of moved(r)) rests.set(o, o.position.clone());
   const eye = own.get("eye") ? ledPanel(own.get("eye"), EYE_DOTS, 0.75, new THREE8.Color(look.light)) : null;
   const chest = own.get("screen") ? ledPanel(own.get("screen"), CHEST_DOTS) : null;
-  const farLevel = model.getObjectByName("LOD2");
   let far = null;
-  if (farLevel && eye && chest && own.get("body") instanceof THREE8.MeshPhysicalMaterial) {
+  if (eye && chest && own.get("body") instanceof THREE8.MeshPhysicalMaterial) {
     far = farDocentMaterial(own.get("body"), own.get("eye"), own.get("screen"));
-    if (far && !oneFarMesh(farLevel, far)) {
+    let joined = 0;
+    for (const name of ["LOD0", "LOD1", "LOD2"]) {
+      const level = model.getObjectByName(name);
+      if (far && level && oneFarMesh(level, far)) joined++;
+    }
+    if (far && !joined) {
       far.dispose();
       far = null;
     }
@@ -1688,7 +1696,7 @@ function createDocent(look, options = {}) {
     heading = wrapTurn(heading);
     const eyes = sized ? sized.eye : DOCENT_STANDING_EYES;
     const at = new THREE8.Vector3(head.position.x - Math.sin(heading) * file.eyeZ * scale, head.position.y - eyes, head.position.z - Math.cos(heading) * file.eyeZ * scale);
-    if (!walker || Math.hypot(at.x - walkedAt.x, at.z - walkedAt.z) > DOCENT_JUMP) {
+    if (!walker || hypot4(at.x - walkedAt.x, at.z - walkedAt.z) > DOCENT_JUMP) {
       walker = new Walker({ x: at.x, z: at.z }, heading, worldLegs);
       walkedAt.copy(at);
     }
@@ -1998,7 +2006,7 @@ function docentStance(figure) {
   return {
     knees: [knee("right"), knee("left")],
     arms: [arm("right"), arm("left")],
-    hipsOff: Math.round(Math.hypot(hips.x - feet.x, hips.z - feet.z) * 1e3) / 1e3,
+    hipsOff: Math.round(hypot4(hips.x - feet.x, hips.z - feet.z) * 1e3) / 1e3,
     feetUp: Math.round((Math.min(at("rightFoot").y, at("leftFoot").y) - (Number(model.userData.ankleY) || 0) * model.scale.y - floor) * 1e3) / 1e3,
     // How high its eye is above that floor: its own height, as drawn.
     eye: Math.round((docentPlaceOf(eye).y - floor) * 1e3) / 1e3,
@@ -2082,6 +2090,7 @@ var DOOR_GLOW_STRENGTH = 1.8;
 
 // packages/sdk/src/models.ts
 import * as THREE9 from "three";
+import { hypot as hypot5 } from "@nswp/core";
 function mouldingProfile(hw, hd, bev, c, cd) {
   return [
     [-hw, -hd + bev],
@@ -2125,7 +2134,7 @@ function addArchFrame(b) {
   let t = 0;
   const add = (p, x) => {
     const prev = frames[frames.length - 1];
-    if (prev) t += Math.hypot(p[0] - prev.p[0], p[1] - prev.p[1]);
+    if (prev) t += hypot5(p[0] - prev.p[0], p[1] - prev.p[1]);
     frames.push({ p, x, y: [0, 0, 1], t });
   };
   add([-R, foot, 0], [-1, 0, 0]);
