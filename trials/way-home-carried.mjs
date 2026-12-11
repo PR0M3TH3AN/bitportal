@@ -6,8 +6,9 @@
 //   - in any other browser: nothing is asked for, and the room comes at once, as before.
 //
 // What is real: this checkout's build under its built rules (trials/served.mjs), a real Chrome, `/go/`'s own code.
-// Made up: the headset (`navigator.xr`, which grants and records what it is asked), BitBrowser (`window.nswp`), and the
-// room (a stand-in page: only that it was asked for, and when, matters here).
+// Made up: the headset (`navigator.xr`, which grants and records what it is asked, and tells a grant again to a page that
+// listens after it came, as BitBrowser does), BitBrowser (`window.nswp`), and the room (a stand-in page: only that it
+// was asked for, and when, matters here).
 //
 //   npm run build && npm run trial -- trials/way-home-carried.mjs
 import { existsSync } from "node:fs";
@@ -45,13 +46,21 @@ const wayHome = async ({ bitBrowser, grant, hash = "#xr=1" }) => {
   await ctx.addInitScript(({ bitBrowser, grant }) => {
     if (bitBrowser) window.nswp = { navigate: () => {} };
     const xr = new EventTarget();
+    // As BitBrowser does (patches/chromium/0001, XRSystem::AddedEventListener): a grant that came before the page
+    // listened for it is told again when it does, so a page whose code loads after the grant still hears it.
+    let granted = false;
+    const listen = xr.addEventListener.bind(xr);
+    xr.addEventListener = (type, ...rest) => {
+      listen(type, ...rest);
+      if (type === "sessiongranted" && granted) setTimeout(() => xr.dispatchEvent(new Event("sessiongranted")), 0);
+    };
     xr.isSessionSupported = async () => true;
     xr.requestSession = async (mode) => {
       window.__trialSaw(`session ${mode} at ${location.pathname}`);
       return { end: async () => {}, addEventListener() {} };
     };
     Object.defineProperty(navigator, "xr", { value: xr, configurable: true });
-    if (grant && location.pathname.startsWith("/go/")) setTimeout(() => xr.dispatchEvent(new Event("sessiongranted")), 100);
+    if (grant && location.pathname.startsWith("/go/")) setTimeout(() => { granted = true; xr.dispatchEvent(new Event("sessiongranted")); }, 100);
   }, { bitBrowser, grant });
   await ctx.route("**/*", async (route) => {
     const url = new URL(route.request().url());
