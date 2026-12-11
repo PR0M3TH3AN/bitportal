@@ -8,10 +8,10 @@ export { board, docent, DOCENT_POSE_FLOATS, figure, people, peopleInfo } from ".
 export { capturePreview, previewFaces, previewViews } from "./engine-panorama.js";
 export { doorGlow } from "./engine-glow.js";
 export { roomHear, roomHeard, roomSay, roomUnhear } from "./engine-room-values.js";
-/** Bumped when what the functions take or give changes, so an engine's side can tell. 20: `cover()` and `bounds()`. 21: `playing()`. 22: `press()`. 23: `held.at`, where to draw the held thing. 24: `main()`, the client's main place. 25: `files` in a frame, grown when models that failed may come now. 26: `acoustics()`, the room's echo. 27: `doorGlow()` and its `glow` event, a door's light in its picture's colour. 28: `worldMenu()`, the world's own tile, and its `world-row` and `world-menu` events. 29: the menu on the arm: `hands()` takes grips and the head and answers `arm`; `armTiles()` and `armTilesPixels()`; `kit().armTile` and `armMenu`. */
-export declare const VERSION = 29;
+/** Bumped when what the functions take or give changes, so an engine's side can tell. 20: `cover()` and `bounds()`. 21: `playing()`. 22: `press()`. 23: `held.at`, where to draw the held thing. 24: `main()`, the client's main place. 25: `files` in a frame, grown when models that failed may come now. 26: `acoustics()`, the room's echo. 27: `doorGlow()` and its `glow` event, a door's light in its picture's colour. 28: `worldMenu()`, the world's own tile, and its `world-row` and `world-menu` events. 29: the menu on the arm: `hands()` takes grips and the head and answers `arm`; `armTiles()` and `armTilesPixels()`; `kit().armTile` and `armMenu`. 30: `hands()` answers `armPlace`, where the arch and the menu go on the forearm, given each grip's `along`. */
+export declare const VERSION = 30;
 /** The kit this script was built from, as a world's manifest should say it (`"kit": NSWP.KIT`). */
-export declare const KIT = "0.152.0";
+export declare const KIT = "0.153.0";
 /** Where the crossing's room is: "arriving" (doors shut, the world loading), "opening", "none", "leaving", "shut", or "failed". */
 export declare function crossing(): string;
 /**

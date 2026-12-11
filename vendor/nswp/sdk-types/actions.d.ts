@@ -52,14 +52,17 @@ export interface Comfort {
     moveHand: "left" | "right";
 }
 /**
- * The defaults are the comfortable ones: nothing slides. Smooth movement is
- * there for people who know they want it.
+ * The default in a headset is the intense way: one stick walks, the other turns, smoothly, with the whole view (the
+ * owner, 2026-12-11: "make smooth turning and the more intense motion controls the default ... people can tone it
+ * down with the teleport and turn if they prefer"). The first time in a headset a note says so, with a press that
+ * switches to steps (comfort-controls.ts). Someone who already chose keeps their choice. A phone and a desk don't use
+ * these.
  */
 export declare const DEFAULT_COMFORT: Comfort;
 /**
  * Two ways of moving, by name, so that one switch can choose between them.
- * Casual is the comfortable one and the default: nothing slides. Intense is
- * what people who play games expect: walking and turning smoothly, with the
+ * Casual is the comfortable one: nothing slides. Intense is what people who
+ * play games expect, and the default: walking and turning smoothly, with the
  * whole view. Each setting can still be changed by itself afterwards.
  */
 export declare const CASUAL_COMFORT: Partial<Comfort>;

@@ -77,6 +77,23 @@ export declare const CAPTION_GONE_DB = -36;
 /** How strongly the words show where the voices are heard at `level` (a gain, 1 near them), eased at both ends. */
 export declare function captionStrengthOfLevel(level: number): number;
 /**
+ * When the words let go of a place that has stopped telling them. They used to let go after half a second untold,
+ * for "the place stopped, or the visitor went too far for it to be asked". But a place far off may be told only on
+ * its turn, every dozen frames or so: past half a second on a device drawing under about 24 frames a second, and on
+ * any world that tells its choir less often. There the words blinked on and off about once a second while the singers
+ * were still heard well. Now: after a second, or twice the longest of the last eight gaps between tells (each counted
+ * up to 3 s), whichever is longer. A place told every frame still lets go after a second; one told every 0.75 s keeps
+ * its words. The same rule as nswp-agents' (its D312, 2026-12-11).
+ */
+export declare class ToldEvery {
+    private at;
+    private readonly gaps;
+    /** Told at `ms` (the page's clock). */
+    tell(ms: number): void;
+    /** Untold long enough, at `ms`, to let go (and never told). */
+    stale(ms: number): boolean;
+}
+/**
  * The captions drawn in the page, over the world: one line at a time, at the foot of the screen above the controls,
  * words sung already bright, the word being sung filling as it goes, words to come dimmer. For a screen reader, each
  * line is said once as it comes up (not every syllable), in a polite live region.
@@ -110,7 +127,7 @@ export declare class Captions {
     private strength;
     /** What it is fading toward, and when it was last told (a place far off is told less often, or not at all). */
     private want;
-    private toldAt;
+    private readonly told;
     private frame;
     constructor(performer: Performer, parent?: HTMLElement, o?: {
         near?: number;
@@ -142,8 +159,8 @@ export declare class Captions {
     } | null, level?: number): void;
     /**
      * Its own fade, each frame of the page while it shows (told only now and then by a place far off, it was once left
-     * at a tenth): toward what it was last told, a quarter-second ease, and toward nothing if not told for over half a
-     * second (the place stopped, or the visitor went too far for it to be asked).
+     * at a tenth): toward what it was last told, a quarter-second ease, and toward nothing once the place has stopped
+     * telling it (`ToldEvery`: not half a second, which a far place's turns outlast on a slow device).
      */
     private last;
     private xr;

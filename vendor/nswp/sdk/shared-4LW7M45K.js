@@ -44,7 +44,7 @@ import {
   offerSignIn,
   signInFirst,
   signInHere
-} from "./shared-OVTRXCLD.js";
+} from "./shared-OVA6DOLG.js";
 import {
   LiveKeys,
   TextEntry,
@@ -75,15 +75,16 @@ import {
   setKeptElsewhere,
   sizeSwitch,
   stepsHeard
-} from "./shared-Y23LS3OQ.js";
+} from "./shared-6EDY4GMY.js";
 import {
   FAINT_KEY,
   ICONS,
   MARK,
   SHEET_LOOK,
   paintMark,
+  scrollMore,
   skinOf
-} from "./shared-JMWZQBLT.js";
+} from "./shared-KFTDKRCP.js";
 import {
   RUN,
   addDeskControls,
@@ -99,11 +100,12 @@ import {
   showsModels,
   unseenSwitch,
   watchFov
-} from "./shared-DDZVYSNJ.js";
+} from "./shared-3ET6QCWW.js";
 import {
   FEED_LIMITS,
   addViewCover,
   chatParts,
+  controlsOf,
   createHeldButton,
   keepAboveBars,
   loadPicture,
@@ -117,7 +119,7 @@ import {
   showsPictures,
   viewCovers,
   wrapWords
-} from "./shared-O4BHF2OM.js";
+} from "./shared-VZ46BYEP.js";
 import {
   ITEM_BUDGET,
   VALUE_EVERY_MS,
@@ -752,6 +754,7 @@ function kindLaid(item) {
       return unreachable(item.kind);
   }
 }
+var SAYS_MOST_LINES = 4;
 function rowParts(measure, scale, item, w) {
   const P = SHEET_LOOK.row;
   const icon = item.icon ? SHEET_LOOK.text.icon * S * scale : 0;
@@ -883,6 +886,8 @@ function layCard(m, scale, card, inner, two) {
   const now = card.now.length ? C.gap[0] + 5 + 0.9 * S * scale * LH : 0;
   return { id: "card", kind: "card", card, h: 2 + 2 * C.pad + top + quote + now, lines: text };
 }
+var SAY_PAD = [8, 12];
+var SAY_EDGE = 2;
 function laySheet(view, sectionId, o) {
   useSkin(view, "console");
   const scale = (view.theme.scale || 1) * skinNow.size;
@@ -928,6 +933,9 @@ function laySheet(view, sectionId, o) {
     return { r, h: 1 + 2 * SHEET_LOOK.rows.pad + r.height + noteH(noteLines(s)) + noteH(saidLines(s)) };
   };
   const saysH = S * scale * LH + SHEET_LOOK.says.pad;
+  const saysW = width - 2 - 2 * SHEET_LOOK.rows.pad;
+  const saysLines = o.says ? wrapWords2(m, o.says, font(scale), saysW - 2 * SAY_PAD[1] - SAY_EDGE).slice(0, SAYS_MOST_LINES) : [];
+  const saysNow = Math.max(saysH, 2 * SAY_PAD[0] + saysLines.length * S * scale * LH);
   const footH = Math.max(SHEET_LOOK.foot.close.height, 2 + 2 * SHEET_LOOK.foot.pin.pad[0] + Math.max(SHEET_LOOK.foot.pin.icon, SHEET_LOOK.foot.pin.text * S * scale * LH)) + SHEET_LOOK.foot.pad[2];
   const around = stripBottom + saysH + SHEET_LOOK.says.after + footH + 1;
   const tallest = Math.max(0, ...view.sections.map((s) => needs(s).h));
@@ -936,7 +944,7 @@ function laySheet(view, sectionId, o) {
   const nLines = section ? noteLines(section) : [];
   const sLines = section ? saidLines(section) : [];
   const footTop = height - 1 - footH;
-  const saysTop = footTop - SHEET_LOOK.says.after - saysH;
+  const saysTop = footTop - SHEET_LOOK.says.after - saysNow;
   const room2 = saysTop - stripBottom - noteH(nLines) - noteH(sLines);
   const rowsH = Math.max(0, Math.min(1 + 2 * SHEET_LOOK.rows.pad + here.r.height, room2));
   const rowsAt = { y: stripBottom, h: rowsH };
@@ -966,7 +974,7 @@ function laySheet(view, sectionId, o) {
     rows,
     note,
     said,
-    says: { id: "says", kind: "says", x: 1 + SHEET_LOOK.rows.pad, y: saysTop, w: width - 2 - 2 * SHEET_LOOK.rows.pad, h: saysH },
+    says: { id: "says", kind: "says", x: 1 + SHEET_LOOK.rows.pad, y: saysTop, w: saysW, h: saysNow, ...saysLines.length ? { lines: saysLines } : {} },
     pin,
     close
   };
@@ -984,7 +992,7 @@ function layBar(view, o) {
   const keys = [];
   let x = B.pad[1];
   const name = font(scale, K.name);
-  const lines = (words) => wrapWords2(o.measure, words, name, K.width);
+  const wide = (words) => Math.max(K.width, K.arch[0], K.sill[0], ...words.split(/\s+/).map((w) => o.measure(w, name)));
   const all = [...view.hotbar.map((h) => ({ id: `act:${h.id}`, words: h.short || h.label, item: h })), ...view.pins.map((p) => ({ id: `tab:${p.id}`, words: p.label, item: void 0 }))];
   let theirs = null;
   all.forEach((k, i) => {
@@ -992,9 +1000,10 @@ function layBar(view, o) {
       theirs = x + 2;
       x += 1 + 4 + B.gap;
     }
-    const l = lines(k.words);
-    keys.push({ id: k.id, kind: "key", x, y: B.pad[0], w: K.width, h: K.arch[1] + K.gap + Math.max(0, K.sill[1] + K.sillAt) + K.gap + l.length * K.name * S * scale * K.line, lines: l, ...k.item ? { item: k.item } : {} });
-    x += K.width + B.gap;
+    const w = wide(k.words);
+    const l = wrapWords2(o.measure, k.words, name, w);
+    keys.push({ id: k.id, kind: "key", x, y: B.pad[0], w, h: K.arch[1] + K.gap + Math.max(0, K.sill[1] + K.sillAt) + K.gap + l.length * K.name * S * scale * K.line, lines: l, ...k.item ? { item: k.item } : {} });
+    x += w + B.gap;
   });
   const width = x - B.gap + B.pad[1];
   const height = B.pad[0] + Math.max(0, ...keys.map((k) => k.h)) + B.pad[2];
@@ -1146,6 +1155,17 @@ function drawSheet(g, view, L, o) {
     g.translate(0, -scroll);
     for (const b of L.rows) drawBox(g, view, b, o, { acc, ink, glass, warn: (a) => `rgba(${Wn}, ${a})`, box, textAt, scale });
     g.restore();
+    const more = scrollMore(scroll, L.rowsAt.h, L.rowsContent);
+    const F = Math.min(SHEET_LOOK.rows.fade, (L.rowsAt.h - 1) / 2);
+    for (const edge of ["above", "below"]) {
+      if (!more[edge]) continue;
+      const y0 = edge === "above" ? L.rowsAt.y + 1 : L.rowsAt.y + L.rowsAt.h - F;
+      const fade = g.createLinearGradient(0, y0, 0, y0 + F);
+      fade.addColorStop(0, glass(edge === "above" ? 1 : 0));
+      fade.addColorStop(1, glass(edge === "above" ? 0 : 1));
+      g.fillStyle = fade;
+      g.fillRect(1, y0, L.width - 2, F);
+    }
     if (L.rowsContent > L.rowsAt.h + 0.5) {
       const room2 = L.rowsAt.h - 2;
       const bh = Math.max(24, room2 * room2 / L.rowsContent);
@@ -1527,7 +1547,7 @@ function drawBar(g, view, L, o) {
     const hot = o.hot === key.id;
     const primary = item?.tone === "primary";
     const warn = item?.tone === "warn";
-    const ax = key.x + (K.width - K.arch[0]) / 2;
+    const ax = key.x + (key.w - K.arch[0]) / 2;
     const ay = key.y - (hot ? 2 : 0);
     box(ax, ay, K.arch[0], K.arch[1], [K.corners[0], K.corners[0], K.corners[1], K.corners[1]]);
     g.fillStyle = primary ? acc(1) : on ? acc(K.onFill) : hot ? acc(K.hoverFill) : warn ? `rgba(${Wn}, 0.08)` : acc(K.fill);
@@ -1539,19 +1559,19 @@ function drawBar(g, view, L, o) {
     const name = pin ? view.pins.find((p) => `tab:${p.id}` === key.id)?.icon ?? "menu" : item?.icon ?? null;
     iconAt(g, name, ax + (K.arch[0] - icon) / 2, ay + (K.arch[1] - icon) / 2, icon, primary ? `rgba(${Gl}, 1)` : on ? acc(1) : warn ? `rgba(${Wn}, 1)` : ink(1));
     g.fillStyle = on || hot ? acc(1) : ink(K.sillInk);
-    g.fillRect(key.x + (K.width - K.sill[0]) / 2, key.y + K.arch[1] + K.gap + K.sillAt, K.sill[0], K.sill[1]);
+    g.fillRect(key.x + (key.w - K.sill[0]) / 2, key.y + K.arch[1] + K.gap + K.sillAt, K.sill[0], K.sill[1]);
     g.textAlign = "center";
     g.textBaseline = "top";
     g.font = font(scale, K.name);
     g.fillStyle = ink(K.ink);
-    (key.lines ?? []).forEach((line, i) => g.fillText(line, key.x + K.width / 2, key.y + K.arch[1] + K.gap + Math.max(0, K.sill[1] + K.sillAt) + K.gap + i * K.name * S * scale * K.line));
+    (key.lines ?? []).forEach((line, i) => g.fillText(line, key.x + key.w / 2, key.y + K.arch[1] + K.gap + Math.max(0, K.sill[1] + K.sillAt) + K.gap + i * K.name * S * scale * K.line));
     g.textAlign = "left";
     const num = item?.key ?? view.pins.find((p) => `tab:${p.id}` === key.id)?.key ?? "";
     if (num) {
       const f = font(scale, 0.82, 400, true);
       g.font = f;
       const nw = Math.max(1.6 * 0.82 * S * scale, g.measureText(num).width + 10);
-      box(key.x + K.width + 2 - nw, key.y - 6, nw, 18, [5, 5, 5, 5]);
+      box(key.x + key.w + 2 - nw, key.y - 6, nw, 18, [5, 5, 5, 5]);
       g.fillStyle = `rgba(${Gl}, 1)`;
       g.fill();
       g.strokeStyle = ink(0.3);
@@ -1559,7 +1579,7 @@ function drawBar(g, view, L, o) {
       g.textAlign = "center";
       g.textBaseline = "middle";
       g.fillStyle = ink(0.85);
-      g.fillText(num, key.x + K.width + 2 - nw / 2, key.y + 3 + 0.5);
+      g.fillText(num, key.x + key.w + 2 - nw / 2, key.y + 3 + 0.5);
       g.textAlign = "left";
     }
   }
@@ -1581,6 +1601,13 @@ function createMenuDrawing(controls, opts = {}) {
   let sheetLayout = null;
   let shownTab = "";
   let barLayout = null;
+  let says = "";
+  let saysUntil = 0;
+  controls.onSay((text) => {
+    says = String(text ?? "");
+    saysUntil = performance.now() + sayStays(says);
+  });
+  const saidNow = () => says && performance.now() < saysUntil ? says : "";
   const d = {
     sheet,
     bar,
@@ -1603,11 +1630,12 @@ function createMenuDrawing(controls, opts = {}) {
       if (!view.sections.some((s) => s.id === d.section)) d.section = view.sections[0]?.id ?? "";
       const look = { aimed: d.aimed, hollow: d.hollow, rows: d.rowsScroll, tabs: d.tabsScroll, section: d.section };
       const slid = (s) => ({ ...s, items: s.items.map((i) => i.slider ? { ...i, at: [i.slider.value(), i.slider.max(), i.slider.text?.() ?? ""] } : i) });
-      const sig = JSON.stringify([view.title, view.theme, view.looks, view.pins, view.pinsFull, view.sections.map(slid), look]);
+      const now = saidNow();
+      const sig = JSON.stringify([view.title, view.theme, view.looks, view.pins, view.pinsFull, view.sections.map(slid), look, now]);
       let drew = false;
       if (sig !== sheetDrawn) {
         sheetDrawn = sig;
-        sheetLayout = laySheet(view, d.section, { measure, width: opts.width ?? SHEET_LOOK.sheet.wide, most: opts.most ?? SHEET_LOOK.sheet.tall.desk, title: view.title, tabsScroll: d.tabsScroll, bring: d.section !== shownTab });
+        sheetLayout = laySheet(view, d.section, { measure, width: opts.width ?? SHEET_LOOK.sheet.wide, most: opts.most ?? SHEET_LOOK.sheet.tall.desk, title: view.title, tabsScroll: d.tabsScroll, bring: d.section !== shownTab, ...now ? { says: now } : {} });
         shownTab = d.section;
         d.tabsScroll = sheetLayout.tabsScroll;
         sheet.width = Math.round(sheetLayout.width * k);
@@ -1948,7 +1976,7 @@ import { MENU_LIMITS, menuFileKind } from "@nswp/core";
 var VR_ASIDE = ["sign-in", "phone", "secure", "wallet", "files", "buy", "allow", "file"];
 var hosts = /* @__PURE__ */ new WeakMap();
 function hostVrAside(controls, host) {
-  hosts.set(controls, host);
+  hosts.set(controlsOf(controls), host);
 }
 var VR_ASIDE_SAYS = {
   // BitLogin's sign-in window, as a desk gets it: the visitor signs in in that window, on this device.
@@ -1991,9 +2019,9 @@ function windowsShownInVr() {
 var leaving = /* @__PURE__ */ new WeakMap();
 function outOfVr(controls, open, why) {
   if (!VR_ASIDE.includes(why)) throw new Error(`outOfVr: ${why} is not one of VR_ASIDE`);
-  const host = hosts.get(controls);
+  const host = hosts.get(controlsOf(controls));
   if (!host || !host.presenting()) return open();
-  const already = leaving.get(controls);
+  const already = leaving.get(controlsOf(controls));
   if (already) return already;
   if (why !== "file" && windowsShownInVr()) {
     const opened = open();
@@ -2009,10 +2037,10 @@ function outOfVr(controls, open, why) {
   let gone = () => {
   };
   const going2 = { shown: true, gone: new Promise((done) => gone = done) };
-  leaving.set(controls, going2);
+  leaving.set(controlsOf(controls), going2);
   setTimeout(() => controls.say(VR_ASIDE_SAYS[why]), 0);
   setTimeout(() => {
-    leaving.delete(controls);
+    leaving.delete(controlsOf(controls));
     const opened = open();
     void opened.gone.then(gone, gone);
     void (host.presenting() ? host.end() : Promise.resolve()).then(() => opened.shown ? host.back(opened.gone) : host.openFromHere(open));
@@ -3595,6 +3623,16 @@ function createSaves(opts = {}) {
   return { load, save, clear: (slot) => save("", slot) };
 }
 
+// packages/sdk/src/signing-in.ts
+var signingInWho = /* @__PURE__ */ new Set();
+function markSigningIn(who, on) {
+  if (on) signingInWho.add(who);
+  else signingInWho.delete(who);
+}
+function signingIn() {
+  return signingInWho.size > 0;
+}
+
 // packages/sdk/src/signer.ts
 import { checkDestination, isBagAdded, itemCoordinate, isListSubject, isOwnerListAsked as isOwnerListAsked2, isAchievementAsked, cleanFileBytes, cleanFileName, cleanFileType, cleanInvoice, cleanListing as cleanListing2, cleanThingSold, cleanMessage, cleanTip, readReceipt as readReceipt2, fileUrlNames, cleanMore, cleanWalletUri, PROPOSE_KINDS, provesPayment, cleanOrigin, cleanSlot as cleanSlot2, fitsInSave as fitsInSave2, isFollowAsked as isFollowAsked2, isHex64 as isHex644, isReachAsked, isScoreAsked, isSealAsked, looksLikeWrap, isWhatWasAsked, looksLikeSave, readSignerReply, signerAddresses, signerAt, signerMessage, toLocal, verifyEvent as verifyEvent4, verifyRoomPass, WORLD_TAG } from "@nswp/core";
 import { VR_CONFIRM as VR_CONFIRM2, VR_TOKEN } from "@nswp/core";
@@ -3631,6 +3669,7 @@ var NONE = {
   offers: null,
   unanswered: false,
   asking: false,
+  signingIn: false,
   retry: () => false,
   copy: null,
   unlock: () => false,
@@ -3681,6 +3720,7 @@ function namedAddresses(at2) {
   }
 }
 var ASK_PERSON_MS = 5 * 6e4;
+var SIGN_IN_GRACE_MS = 3e3;
 function createWorldSigner(opts) {
   const real = opts.at ? namedAddresses(opts.at) : signerAt(opts.under) ?? signerAddresses(opts.airlock);
   if (!real || typeof document === "undefined") return NONE;
@@ -3738,6 +3778,34 @@ function createWorldSigner(opts) {
   let asking = false;
   let again = 0;
   let waiting;
+  const signInToken = {};
+  let signingInNow = false;
+  let signInCap;
+  let signInLook;
+  let signInGrace;
+  const endSignIn = () => {
+    clearTimeout(signInCap);
+    clearInterval(signInLook);
+    clearTimeout(signInGrace);
+    markSigningIn(signInToken, false);
+    if (!signingInNow) return;
+    signingInNow = false;
+    changed();
+  };
+  const beginSignIn = (opened) => {
+    if (disposed) return;
+    endSignIn();
+    signingInNow = true;
+    markSigningIn(signInToken, true);
+    signInCap = setTimeout(endSignIn, ASK_PERSON_MS);
+    if (opened)
+      signInLook = setInterval(() => {
+        if (!opened.closed) return;
+        clearInterval(signInLook);
+        signInGrace = setTimeout(endSignIn, SIGN_IN_GRACE_MS);
+      }, 400);
+    changed();
+  };
   let signerUrl = "";
   const reload = () => {
     if (frame && signerUrl) frame.src = signerUrl;
@@ -3747,6 +3815,7 @@ function createWorldSigner(opts) {
     clearTimeout(waiting);
     waiting = setTimeout(() => {
       if (state !== "none" || disposed) return;
+      if (signingInNow) return wait();
       if (again === 0) {
         again = 1;
         reload();
@@ -3765,11 +3834,16 @@ function createWorldSigner(opts) {
     for (const fn of watchers) fn();
   };
   const tell = (message) => frame?.contentWindow?.postMessage(signerMessage(message), origin);
-  const showPage = () => {
+  const showPage = (signIn = false) => {
     if (!windowAt) return false;
-    if (!test && clientSignsInAt() === real.origin && askClientForSignIn("ask")) return true;
+    if (!test && clientSignsInAt() === real.origin && askClientForSignIn("ask")) {
+      if (signIn) beginSignIn(null);
+      return true;
+    }
     try {
-      return !!window.open(`${windowAt}${test ? "?signer=test" : ""}`, "nswp-connect", "popup,width=460,height=660");
+      const opened = window.open(`${windowAt}${test ? "?signer=test" : ""}`, "nswp-connect", "popup,width=460,height=660");
+      if (opened && signIn) beginSignIn(opened);
+      return !!opened;
     } catch {
       return false;
     }
@@ -3820,6 +3894,7 @@ function createWorldSigner(opts) {
       if (typeof reply.familyTaken === "boolean") family = reply.familyTaken;
       guest = reply.unlocked && typeof reply.guest === "boolean" ? reply.guest : null;
       device = reply.unlocked && reply.device === true;
+      if (state === "unlocked" && guest !== true) endSignIn();
       vr = reply.unlocked ? [...reply.vr ?? []] : [];
       allowInVr = reply.allowInVr === true;
       if (confirming && !vr.length && !(allowInVr && confirming.what === "allow")) confirming = null;
@@ -3932,6 +4007,7 @@ function createWorldSigner(opts) {
     }
     if (!win) return nothing;
     const opened = win;
+    beginSignIn(opened);
     const done = new Promise((answer) => {
       const look = setInterval(() => {
         if (!opened.closed || disposed) return;
@@ -3995,6 +4071,9 @@ function createWorldSigner(opts) {
     get asking() {
       return asking && state === "none" && !disposed;
     },
+    get signingIn() {
+      return signingInNow && !disposed;
+    },
     retry() {
       if (!named || state !== "none" || disposed || !frame) return false;
       again++;
@@ -4019,7 +4098,7 @@ function createWorldSigner(opts) {
       return !test && clientSignsInAt() === real.origin;
     },
     unlock() {
-      return state !== "none" && showPage();
+      return state !== "none" && showPage(true);
     },
     signInFromPhone() {
       if (state === "none" || state === "unlocked" && guest !== true || !windowAt) return { opened: false, done: Promise.resolve(false) };
@@ -4032,7 +4111,9 @@ function createWorldSigner(opts) {
     secureInWindow() {
       if (state !== "unlocked" || guest !== true || !windowAt) return false;
       try {
-        return !!window.open(`${windowAt}${test ? "?signer=test" : ""}#secure`, "nswp-connect", "popup,width=460,height=660");
+        const opened = window.open(`${windowAt}${test ? "?signer=test" : ""}#secure`, "nswp-connect", "popup,width=460,height=660");
+        if (opened) beginSignIn(opened);
+        return !!opened;
       } catch {
         return false;
       }
@@ -4281,6 +4362,7 @@ function createWorldSigner(opts) {
       });
     },
     dispose() {
+      endSignIn();
       disposed = true;
       for (const go of [...firstAnswer]) go();
       clearTimeout(waiting);
@@ -5401,14 +5483,76 @@ var ARM_UP = {
   far: 0.7,
   inView: 0.5,
   up: 0.6,
-  keep: { far: 0.8, inView: 0.35, up: 0.35 },
+  back: 0.5,
+  inside: 0.75,
+  keep: { far: 0.8, inView: 0.35, up: 0.35, back: 0.35, inside: 0.35 },
   /** Seconds a palm is up before the arch comes, and down before it goes. */
   showAfter: 0.3,
   hideAfter: 0.5
 };
 var ARM_TILE = { width: 0.045, gap: 0.01 };
-var ARM_MENU = { scale: 0.5, above: 0.12, towardEyes: 0.2 };
-var FIND_ARM_LINE = "Turn a hand palm up to find your menu.";
+var ARM_MENU = { scale: 0.3, above: 0.12, towardEyes: 0.2 };
+var FOREARM = {
+  /** The wrist from the grip, in the grip's own space: toward the back of the hand (against `palm`), along y, along z. */
+  wrist: { back: 0.038, y: 0.056, z: 8e-3 },
+  /** The way up the forearm from the wrist, in the grip's own space: against `palm`, along y, along z. */
+  elbow: { back: 0.122, y: 0.702, z: 0.702 },
+  /**
+   * The arch, a watch face just behind the wrist: this far up the forearm from the wrist, and this far off its
+   * middle, on the face seen.
+   */
+  tiles: { up: 0.05, off: 0.035 },
+  /**
+   * The menu, beside the forearm on its edge that is up as the eyes see it (the owner's drawing: up and away from the
+   * arm), its bar along that edge and the sheet beyond it, so its words are upright: the middle of its lower edge this
+   * far up the forearm from the wrist (`along`), this far from the forearm's middle toward that edge (`edge`, past
+   * half a forearm's width), and this far off its middle on the face seen (`lift`, about the forearm's surface).
+   */
+  menu: { along: 0.14, edge: 0.045, lift: 0.02 },
+  /**
+   * How far past edge-on the other face must be turned to the eyes before everything moves to it; and how far the
+   * other edge must be seen above the one the menu is on before it moves there.
+   */
+  turnOver: 0.2
+};
+var armSub = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
+var armDot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+var armCross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+var armNorm = (a, or) => {
+  const n = hypot3(a[0], a[1], a[2]);
+  return n > 1e-6 ? [a[0] / n, a[1] / n, a[2] / n] : [or[0], or[1], or[2]];
+};
+var armOff = (from, by, k) => [from[0] + by[0] * k, from[1] + by[1] * k, from[2] + by[2] * k];
+var armAcross = (v, along, or) => armNorm(armOff(v, along, -armDot(v, along)), or);
+function armPlace(grip, side, head2, was) {
+  const x = side === "left" ? grip.palm : [-grip.palm[0], -grip.palm[1], -grip.palm[2]];
+  const z = grip.z;
+  const y = armNorm(armCross(z, x), [0, 1, 0]);
+  const w = FOREARM.wrist;
+  const wrist = armOff(armOff(armOff(grip.at, grip.palm, -w.back), y, w.y), z, w.z);
+  const e = FOREARM.elbow;
+  const elbow = armNorm(armOff(armOff(armOff([0, 0, 0], grip.palm, -e.back), y, e.y), z, e.z), y);
+  const back = armAcross([-grip.palm[0], -grip.palm[1], -grip.palm[2]], elbow, y);
+  const toEyes = armNorm(armSub(head2, wrist), back);
+  const turned = armDot(back, toEyes);
+  const t = FOREARM.turnOver;
+  const seen = was?.seen === "inside" ? turned > t ? "back" : "inside" : was?.seen === "back" ? turned < -t ? "inside" : "back" : turned >= 0 ? "back" : "inside";
+  const top = seen === "back" ? back : [-back[0], -back[1], -back[2]];
+  const across = armNorm(armCross(top, elbow), y);
+  const thumb = armDot(across, z) <= 0 ? across : [-across[0], -across[1], -across[2]];
+  const seenUp = armAcross([0, 1, 0], toEyes, [0, 1, 0]);
+  const thumbUp = armDot(thumb, seenUp);
+  const edge = was?.edge === "little" ? thumbUp > t ? "thumb" : "little" : was?.edge === "thumb" ? thumbUp < -t ? "little" : "thumb" : thumbUp >= 0 ? "thumb" : "little";
+  const out = edge === "thumb" ? thumb : [-thumb[0], -thumb[1], -thumb[2]];
+  const right = armCross(out, top);
+  const flat = { right, up: out, face: top };
+  const tiles2 = armOff(armOff(wrist, elbow, FOREARM.tiles.up), top, FOREARM.tiles.off);
+  const world = armOff(tiles2, elbow, ARM_TILE.width + ARM_TILE.gap);
+  const m = FOREARM.menu;
+  const foot = armOff(armOff(armOff(wrist, elbow, m.along), out, m.edge), top, m.lift);
+  return { wrist, elbow, top, seen, out, edge, tiles: tiles2, world, arch: flat, menu: { foot, ...flat } };
+}
+var FIND_ARM_LINE = "Look at your wrist, as at a watch, or turn a hand palm up, to find your menu.";
 var FOUND_ARM = "nswp.console.found-arm";
 function palmUpNow(hands, head2, facing2, arm) {
   let now = "";
@@ -5418,8 +5562,9 @@ function palmUpNow(hands, head2, facing2, arm) {
     const far = hypot3(to[0], to[1], to[2]);
     const inView = far > 0 ? (to[0] * facing2[0] + to[1] * facing2[1] + to[2] * facing2[2]) / far : 0;
     const up = h.palm[1];
+    const back = far > 0 ? (h.palm[0] * to[0] + h.palm[1] * to[1] + h.palm[2] * to[2]) / far : 0;
     const t = keep ? ARM_UP.keep : ARM_UP;
-    if (far < t.far && inView > t.inView && up > t.up && !(!keep && h.busy)) {
+    if (far < t.far && inView > t.inView && (up > t.up || back > t.back || -back > t.inside) && !(!keep && h.busy)) {
       now = h.side;
       if (keep) break;
     }
@@ -5558,6 +5703,39 @@ function createConsole(controls, opts) {
   const along = new THREE5.Vector3();
   const across = new THREE5.Vector3();
   const turned = new THREE5.Quaternion();
+  const menuTurn = new THREE5.Quaternion();
+  const basis = new THREE5.Matrix4();
+  const gripZ = new THREE5.Vector3();
+  const menuUp = new THREE5.Vector3();
+  const part = new THREE5.Box3();
+  let armSeen;
+  let armSeenOn = "";
+  const flatTurn = new THREE5.Quaternion();
+  const groupTurn = new THREE5.Quaternion();
+  const menuFoot = () => {
+    let low = 0;
+    sm.root.updateMatrix();
+    for (const c of sm.root.children) {
+      const g = c.geometry;
+      if (!c.visible || !g) continue;
+      if (!g.boundingBox) g.computeBoundingBox();
+      c.updateMatrix();
+      part.copy(g.boundingBox).applyMatrix4(c.matrix).applyMatrix4(sm.root.matrix);
+      low = Math.min(low, part.min.y);
+    }
+    return low;
+  };
+  const placeOnArm = (grip, side) => {
+    grip.getWorldPosition(hand);
+    grip.getWorldQuaternion(turned);
+    palmOf(grip, side, palm);
+    gripZ.set(0, 0, 1).applyQuaternion(turned);
+    if (armSeenOn !== side) armSeen = void 0;
+    const place = armPlace({ at: [hand.x, hand.y, hand.z], palm: [palm.x, palm.y, palm.z], z: [gripZ.x, gripZ.y, gripZ.z] }, side, [head2.x, head2.y, head2.z], armSeen);
+    armSeen = { seen: place.seen, edge: place.edge };
+    armSeenOn = side;
+    return place;
+  };
   const palmOf = (grip, side, out) => {
     grip.getWorldQuaternion(turned);
     return out.set(side === "left" ? 1 : -1, 0, 0).applyQuaternion(turned);
@@ -5572,6 +5750,10 @@ function createConsole(controls, opts) {
     return false;
   };
   controls.onSignal((name) => {
+    if (name.startsWith("hide:")) {
+      if (open && sm.section === name.slice(5)) setOpen(false, mount);
+      return;
+    }
     if (!name.startsWith("show:") || !opts.renderer.xr.isPresenting) return;
     const tab = controls.view().sections.find((x) => x.id === name.slice(5));
     controls.menuOf = tab?.world ? "world" : "kit";
@@ -5713,15 +5895,21 @@ function createConsole(controls, opts) {
       arch.mesh.visible = showTiles;
       worldTile.mesh.visible = showTiles && !!armGrip && !!view.world;
       const flat = hypot2(facing2.x, facing2.z) || 1;
-      if (open && mount === "wrist" && armGrip) {
-        armGrip.getWorldPosition(hand);
-        want.copy(hand).addScaledVector(along, 0.1);
-        want.y += ARM_MENU.above;
-        want.lerp(head2, ARM_MENU.towardEyes);
-        if (!placed) group.position.copy(want);
-        else group.position.lerp(want, Math.min(1, dt * 14));
+      const onForearm = armGrip ? placeOnArm(armGrip, arm) : null;
+      if (open && mount === "wrist" && onForearm) {
+        const m = onForearm.menu;
+        menuUp.set(...m.up);
+        want.set(...m.foot).addScaledVector(menuUp, -menuFoot() * ARM_MENU.scale);
+        basis.makeBasis(new THREE5.Vector3(...m.right), menuUp, new THREE5.Vector3(...m.face));
+        menuTurn.setFromRotationMatrix(basis);
+        if (!placed) {
+          group.position.copy(want);
+          group.quaternion.copy(menuTurn);
+        } else {
+          group.position.lerp(want, Math.min(1, dt * 14));
+          group.quaternion.slerp(menuTurn, Math.min(1, dt * 14));
+        }
         placed = true;
-        group.lookAt(head2);
         group.scale.setScalar(ARM_MENU.scale);
       } else if (!open && armGrip) {
         armGrip.getWorldPosition(hand);
@@ -5749,21 +5937,20 @@ function createConsole(controls, opts) {
         group.rotation.set(0, Math.atan2(head2.x - group.position.x, head2.z - group.position.z), 0);
       }
       group.updateMatrixWorld(true);
-      if (armGrip) {
-        armGrip.getWorldPosition(hand);
-        armGrip.getWorldQuaternion(turned);
-        along.set(0, 0, 1).applyQuaternion(turned);
-        palmOf(armGrip, arm, palm);
-        want.copy(hand).addScaledVector(along, 0.1).addScaledVector(palm, 0.035);
+      if (armGrip && onForearm) {
+        along.set(...onForearm.elbow);
+        want.set(...onForearm.tiles);
         onArm.position.copy(group.worldToLocal(want));
         onArm.scale.setScalar(1 / group.scale.x);
-        onArm.lookAt(head2);
+        const a = onForearm.arch;
+        basis.makeBasis(across.set(...a.right), menuUp.set(...a.up), new THREE5.Vector3(...a.face));
+        flatTurn.setFromRotationMatrix(basis);
+        group.getWorldQuaternion(groupTurn);
+        onArm.quaternion.copy(groupTurn.invert().multiply(flatTurn));
         const archW = ARM_TILE.width;
         arch.mesh.scale.setScalar(archW * (aimedTile === "open" ? 1.08 : 1));
         worldTile.mesh.scale.setScalar(archW * (aimedTile === "world" ? 1.08 : 1));
-        across.copy(along).projectOnPlane(facing2).normalize();
-        onArm.updateMatrixWorld(true);
-        const elbowSide = Math.sign(across.dot(new THREE5.Vector3(1, 0, 0).applyQuaternion(onArm.getWorldQuaternion(new THREE5.Quaternion())))) || 1;
+        const elbowSide = Math.sign(along.dot(across)) || 1;
         arch.mesh.position.set(0, 0, 0);
         worldTile.mesh.position.set(elbowSide * (archW + ARM_TILE.gap), 0, 0);
       } else {
@@ -5888,21 +6075,22 @@ function paintPanorama(renderer, width) {
 }
 
 // packages/sdk/src/ui/headset.ts
-var granted = false;
+var grants = 0;
 var waitingForGrant = /* @__PURE__ */ new Set();
 try {
   if (typeof navigator !== "undefined" && navigator.xr && !/WebXRViewer\//i.test(navigator.userAgent)) {
     navigator.xr.addEventListener("sessiongranted", () => {
-      granted = true;
-      for (const fn of [...waitingForGrant]) fn();
-      waitingForGrant.clear();
+      const again = grants > 0;
+      grants++;
+      for (const fn of [...waitingForGrant]) fn(again);
     });
   }
 } catch {
 }
 function whenSessionGranted(fn) {
-  if (granted) fn();
-  else waitingForGrant.add(fn);
+  waitingForGrant.add(fn);
+  if (grants > 0) fn(false);
+  return () => void waitingForGrant.delete(fn);
 }
 var NOT_A_PRESS = /* @__PURE__ */ new Set(["Tab", "Shift", "Control", "Alt", "Meta", "CapsLock", "ContextMenu"]);
 var TRYING_MS = 2e3;
@@ -6123,9 +6311,12 @@ var writing = () => {
   const at2 = typeof document !== "undefined" ? document.activeElement : null;
   return !!at2 && (at2.tagName === "INPUT" || at2.tagName === "TEXTAREA" || at2.isContentEditable === true);
 };
+function reloadWouldBreak(controls, busy) {
+  return controls.view().chat.ready || writing() || signingIn() || busy?.() === true;
+}
 function freshAction(controls, opts = {}) {
   const fresh = opts.fresh ?? watchFresh({
-    busy: () => controls.view().chat.ready || writing() || opts.busy?.() === true,
+    busy: () => reloadWouldBreak(controls, opts.busy),
     onStale: () => {
       controls.say("This place has been updated since you opened it. Reload for the latest: it is on your bar, and under Help.");
       controls.signal("fresh");
@@ -6947,6 +7138,9 @@ function buildHeldHand(ctl, hand, side, finish) {
     palm: hand.scene.getObjectByName("palm") ?? null,
     get holding() {
       return holding ? { ...holding } : null;
+    },
+    get closed() {
+      return holding !== null;
     },
     hold(grip) {
       ctl.scene.visible = !grip;
@@ -9576,6 +9770,8 @@ function createPresence(d) {
     if (!ownHeld) {
       heldHand2?.hold({ pose: handGrip.trigger ? "trigger" : handGrip.close, amount: handGrip.closed });
       ownHeld = { palm, model: heldHand2 };
+    } else if (heldHand2 && !heldHand2.closed) {
+      heldHand2.hold({ pose: handGrip.trigger ? "trigger" : handGrip.close, amount: handGrip.closed });
     }
     return true;
   };
@@ -11193,7 +11389,7 @@ import { emojiOnly as emojiOnly2, cleanLightningAddress, DEFAULT_RELAYS as DEFAU
 // packages/sdk/src/signer-ask.ts
 var askers = /* @__PURE__ */ new WeakMap();
 function askWorldSigner(controls, opts) {
-  const made2 = askers.get(controls);
+  const made2 = askers.get(controlsOf(controls));
   if (made2) return made2;
   const waitingFor = /* @__PURE__ */ new Map();
   let watchingSigner = false;
@@ -11228,7 +11424,7 @@ function askWorldSigner(controls, opts) {
     if (inVr) return `This world needs your say before it can ${to}: once. ${where} asks it outside VR for a moment.`;
     return shown ? here ? `This world needs your say before it can ${to}: once. ${where} is asking, here.` : `This world needs your say before it can ${to}: once, in the window of ${where} that has opened.` : `The window of ${where} couldn't be opened. Allow this site to open windows, and press again.`;
   };
-  askers.set(controls, askSigner);
+  askers.set(controlsOf(controls), askSigner);
   return askSigner;
 }
 
@@ -13629,12 +13825,14 @@ function pictureStore(o) {
     }
     const stop = new AbortController();
     const late = setTimeout(() => stop.abort(), giveUpS * 1e3);
+    const on = { promise: null, wanted: 1, stop, answered: false };
     const promise = (async () => {
       try {
         const res = await fetchFn(picture.url, { credentials: "omit", referrerPolicy: "no-referrer", redirect: "error", signal: stop.signal });
         if (!res.ok) return null;
+        on.answered = true;
         const bytes = new Uint8Array(await res.arrayBuffer());
-        if (stop.signal.aborted || !await matches(picture.url, sha, bytes)) return null;
+        if (!await matches(picture.url, sha, bytes)) return null;
         const texture = await decodePanorama(bytes, o.size);
         const average = pictureAverage(texture.image);
         const glow = average ? doorGlowOf(average) : null;
@@ -13653,14 +13851,15 @@ function pictureStore(o) {
         coming.delete(sha);
       }
     })();
-    coming.set(sha, { promise, wanted: 1, stop });
+    on.promise = promise;
+    coming.set(sha, on);
     return promise;
   };
   const release = (sha) => {
     const c = coming.get(sha.toLowerCase());
     if (!c) return;
     c.wanted--;
-    if (c.wanted <= 0) c.stop.abort();
+    if (c.wanted <= 0 && !c.answered) c.stop.abort();
   };
   return { kept: kept2, coming, take, give, fetchOne, release };
 }
@@ -14500,7 +14699,7 @@ function readPad(pad) {
   }
   return { stick, from, trigger: value(0), squeeze: value(1), primary: !!button(4)?.pressed, secondary: !!button(5)?.pressed, press: from === "thumbstick" && !!button(3)?.pressed };
 }
-var DEFAULT_COMFORT = { move: "steps", turn: "steps", turnStep: 30, narrow: true, fade: true, moveHand: "left" };
+var DEFAULT_COMFORT = { move: "smooth", turn: "smooth", turnStep: 30, narrow: false, fade: false, moveHand: "left" };
 var CASUAL_COMFORT = { move: "steps", turn: "steps", narrow: true, fade: true };
 var INTENSE_COMFORT = { move: "smooth", turn: "smooth", narrow: false, fade: false };
 var isIntense = (comfort) => comfort.move === "smooth" && comfort.turn === "smooth";
@@ -14645,9 +14844,11 @@ var Locomotion = class {
 };
 
 // packages/sdk/src/comfort-controls.ts
-var MOVE_QUESTION = {
-  casual: "Casual: point to step, turn in notches",
-  intense: "Intense: walk and turn smoothly with the sticks"
+var MOVE_NOTE = {
+  says: "You walk and turn smoothly with the sticks. If that makes you feel unwell, move in steps: point at the floor to step there, and turn a notch at a time. Moving, in this menu, changes it whenever you like.",
+  steps: "Move in steps instead",
+  smooth: "Keep moving smoothly",
+  stays: 15
 };
 function keepComfort(o) {
   const came = arrivedSettings();
@@ -14737,31 +14938,38 @@ function keepComfort(o) {
         act: () => change({ fade: !comfort.fade })
       }
     );
-    let asking = false;
-    const answer = (intense) => {
-      asking = false;
+    let telling = false;
+    let goesBy;
+    const answer = (intense, said = true) => {
+      if (!telling) return;
+      telling = false;
+      clearTimeout(goesBy);
       setComfort(intense ? INTENSE_COMFORT : CASUAL_COMFORT, true);
-      controls.say(intense ? "Intense: one stick walks, the other turns, smoothly. You can change it in Moving." : "Casual: point at the floor to step there, and turn a notch at a time. You can change it in Moving.");
+      if (!intense) controls.say("Casual: point at the floor to step there, and turn a notch at a time. You can change it in Moving.");
+      else if (said) controls.say("Moving smoothly. You can change it in Moving.");
+      controls.signal("hide:how-you-move");
     };
-    controls.addSection({ id: "how-you-move", label: "How you move", icon: "step", note: () => asking ? "You can change this whenever you like, in Moving." : "" });
+    controls.addSection({ id: "how-you-move", label: "How you move", icon: "motion", note: () => telling ? MOVE_NOTE.says : "" });
     controls.add(
-      { id: "how-casual", section: "how-you-move", icon: "step", hidden: () => !asking, label: MOVE_QUESTION.casual, act: () => answer(false) },
-      { id: "how-intense", section: "how-you-move", icon: "motion", hidden: () => !asking, label: MOVE_QUESTION.intense, act: () => answer(true) }
+      { id: "how-casual", section: "how-you-move", icon: "step", hidden: () => !telling, label: MOVE_NOTE.steps, act: () => answer(false) },
+      { id: "how-intense", section: "how-you-move", icon: "motion", hidden: () => !telling, label: MOVE_NOTE.smooth, act: () => answer(true) }
     );
-    let askedAt = 0;
-    const stopAsking = controls.onSignal((name) => {
-      if (name === "menuClose" && asking && o.presenting() && performance.now() - askedAt > 1500) answer(false);
+    let toldAt = 0;
+    const stopTelling = controls.onSignal((name) => {
+      if (name === "menuClose" && telling && o.presenting() && performance.now() - toldAt > 1500) answer(true, false);
     });
-    const ask = () => {
-      if (answered || asking || !mayAskHowTheyMove()) return;
-      asking = true;
-      askedAt = performance.now();
+    const tell = () => {
+      if (answered || telling || !mayAskHowTheyMove()) return;
+      telling = true;
+      toldAt = performance.now();
       controls.signal("show:how-you-move");
+      goesBy = setTimeout(() => answer(true, false), MOVE_NOTE.stays * 1e3);
     };
-    const stopStart = o.onSessionStart?.(ask);
+    const stopStart = o.onSessionStart?.(tell);
     stops.push(() => {
       stopStart?.();
-      stopAsking();
+      stopTelling();
+      clearTimeout(goesBy);
     });
   }
   return {
@@ -19699,7 +19907,7 @@ async function addViewControls(controls, d) {
     } catch {
     }
   };
-  whenSessionGranted(() => void enter(true));
+  whenSessionGranted((again) => void enter(!again));
   propose();
   const title = () => controls.view().title || "this world";
   const back = (waiting) => {

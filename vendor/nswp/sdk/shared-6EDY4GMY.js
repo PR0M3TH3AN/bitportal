@@ -507,6 +507,26 @@ var sizeSwitch = (controls) => [
 // packages/sdk/src/sound.ts
 import { cleanAcoustics } from "@nswp/core";
 
+// packages/sdk/src/sound-note.ts
+var SOUND_PLACE_WORDS = {
+  none: "This place has no music of its own.",
+  world: "This place plays its own music.",
+  kit: "This place plays the music every world starts with.",
+  made: "This place's music is made by your browser, from its name."
+};
+var SOUND_OWN_WORDS = "Your own music is kept in this browser, for this site, and only you hear it.";
+var SOUND_OFF_WORDS = "All sound is off.";
+function soundNote(music, off) {
+  return `${off ? `${SOUND_OFF_WORDS} ` : ""}${SOUND_PLACE_WORDS[music]} ${SOUND_OWN_WORDS}`;
+}
+var without = (note, words) => words.reduce((n, w) => n.split(w).join(""), note).replace(/\s+/g, " ").trim();
+function soundNoteAbove(clients, worlds) {
+  return {
+    clients: without(clients, Object.values(SOUND_PLACE_WORDS)),
+    worlds: without(worlds, [SOUND_OWN_WORDS, SOUND_OFF_WORDS])
+  };
+}
+
 // packages/sdk/src/file-store.ts
 var DB = "nswp-panels";
 function files() {
@@ -1429,7 +1449,8 @@ function addSoundControls(controls, sounds, opts = {}) {
       id: "sound",
       label: "Sound",
       icon: "sound",
-      note: () => `${sounds.levels.off ? "All sound is off. " : ""}${sounds.music === "none" ? "This place has no music of its own." : sounds.music === "world" ? "This place plays its own music." : sounds.music === "kit" ? "This place plays the music every world starts with." : "This place's music is made by your browser, from its name."} Your own music is kept in this browser, for this site, and only you hear it.`
+      // Under a client's menu, the client's own page and the world each keep only their own part (sound-note.ts).
+      note: () => soundNote(sounds.music, sounds.levels.off)
     });
     songs.forEach(
       (s, i) => controls.add({
@@ -2054,6 +2075,7 @@ export {
   onOwnSizeChange,
   sizeSwitch,
   fileStore,
+  soundNoteAbove,
   createSounds,
   addSoundControls,
   WAVLAKE,

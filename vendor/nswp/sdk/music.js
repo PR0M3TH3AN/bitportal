@@ -1215,6 +1215,22 @@ function captionStrengthOfLevel(level) {
   const x = (db - CAPTION_GONE_DB) / (CAPTION_FULL_DB - CAPTION_GONE_DB);
   return x * x * (3 - 2 * x);
 }
+var ToldEvery = class {
+  at = null;
+  gaps = [];
+  /** Told at `ms` (the page's clock). */
+  tell(ms) {
+    if (this.at !== null) {
+      this.gaps.push(Math.min(3e3, Math.max(0, ms - this.at)));
+      if (this.gaps.length > 8) this.gaps.shift();
+    }
+    this.at = ms;
+  }
+  /** Untold long enough, at `ms`, to let go (and never told). */
+  stale(ms) {
+    return this.at === null || ms - this.at > Math.max(1e3, 2 * Math.max(0, ...this.gaps));
+  }
+};
 var CAPTION_BOX = {
   position: "fixed",
   left: "50%",
@@ -1259,7 +1275,7 @@ var Captions = class {
   strength = 0;
   /** What it is fading toward, and when it was last told (a place far off is told less often, or not at all). */
   want = 0;
-  toldAt = 0;
+  told = new ToldEvery();
   frame = 0;
   unfollow = null;
   /**
@@ -1273,7 +1289,7 @@ var Captions = class {
     const byDistance = level === void 0 || this.o.near !== void 0 || this.o.far !== void 0 ? captionStrength(distance, this.o.near, this.o.far) : 0;
     const want = now ? Math.max(byDistance, level === void 0 ? 0 : captionStrengthOfLevel(level)) : 0;
     this.want = want;
-    this.toldAt = performance.now();
+    this.told.tell(performance.now());
     this.xr = xr ?? null;
     this.now = now;
     if (xr) {
@@ -1313,8 +1329,8 @@ var Captions = class {
   }
   /**
    * Its own fade, each frame of the page while it shows (told only now and then by a place far off, it was once left
-   * at a tenth): toward what it was last told, a quarter-second ease, and toward nothing if not told for over half a
-   * second (the place stopped, or the visitor went too far for it to be asked).
+   * at a tenth): toward what it was last told, a quarter-second ease, and toward nothing once the place has stopped
+   * telling it (`ToldEvery`: not half a second, which a far place's turns outlast on a slow device).
    */
   last = 0;
   xr = null;
@@ -1323,7 +1339,7 @@ var Captions = class {
   fade(ms, loop = true) {
     const dt = this.last ? Math.min(0.5, (ms - this.last) / 1e3) : 1 / 60;
     this.last = ms;
-    const want = ms - this.toldAt > 500 ? 0 : this.want;
+    const want = this.told.stale(ms) ? 0 : this.want;
     this.strength += (want - this.strength) * (1 - Math.exp(-dt / 0.25));
     if (Math.abs(this.strength - want) < 0.01) this.strength = want;
     const page = this.xr ? 0 : this.strength;

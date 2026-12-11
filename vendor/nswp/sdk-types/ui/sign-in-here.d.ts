@@ -1,4 +1,4 @@
-import type { Controls, UiAction } from "./model.js";
+import { type Controls, type UiAction } from "./model.js";
 /**
  * A "Sign in" press wherever a tab says to sign in (the owner, 2026-11-25: "can we have a "sign in" button anywhere
  * in the menus that we say something like "sign into bitlogin to use this feature""). It does what You's sign-in row

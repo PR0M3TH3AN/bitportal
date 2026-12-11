@@ -3,7 +3,7 @@ import {
   LOOK_CONTRAST,
   readableOn,
   rgb
-} from "./shared-O4BHF2OM.js";
+} from "./shared-VZ46BYEP.js";
 
 // packages/sdk/src/ui/icons.ts
 var ICONS = {
@@ -174,7 +174,8 @@ var SHEET_LOOK = {
   /** The strip of tabs: its room, and each tab. A tab brought into sight is kept `clear` of the arrows at the ends. */
   tabs: { pad: [12, 12, 0], gap: 4, clear: 46, more: { width: 40, inset: 9, fade: 45 }, tab: { pad: [9, 13, 8], gap: 7, corners: 14, under: 2, ink: 0.72, on: 0.1 } },
   /** The list of rows under the strip: its gap, its room, and the line over it. */
-  rows: { gap: 6, pad: 12, line: 0.22 },
+  /** The list of rows; where more of it is above or below what shows, that edge fades into the glass over `fade`. */
+  rows: { gap: 6, pad: 12, line: 0.22, fade: 28 },
   /** A row to press. */
   row: { height: 46, pad: [8, 12], corners: 10, gap: 12, edge: 0.12, fill: 0.03, hoverFill: 0.13, hoverEdge: 0.7, onEdge: 0.8, primaryFill: 0.16, primaryEdge: 0.75, state: 0.86, stateInk: 0.6 },
   /** A line to read. */
@@ -208,6 +209,10 @@ var SHEET_LOOK = {
 var alpha = (a) => String(a).replace(/^0\./, ".");
 var lengths = (p) => p.map((n) => n ? `${n}px` : "0").join(" ");
 var FAINT_KEY = 0.45;
+var scrollMore = (scroll, room, content) => {
+  const most = Math.max(0, content - room);
+  return { above: most > 0.5 && scroll > 0.5, below: most > 0.5 && scroll < most - 0.5 };
+};
 
 // packages/sdk/src/ui/skin.ts
 import { UI_TYPE_STACKS } from "@nswp/core";
@@ -269,6 +274,7 @@ export {
   alpha,
   lengths,
   FAINT_KEY,
+  scrollMore,
   skinnable,
   PIECE_SELECTORS,
   skinCss,

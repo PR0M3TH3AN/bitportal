@@ -21,6 +21,12 @@ import type { WorldPort } from "./port.js";
 /** Before the id of everything that is the world's, in what the menu draws: so a world's id can never be one of the client's own. */
 export declare const WORLDS = "world:";
 /**
+ * Rows a world of an earlier kit describes that are the visitor's own, and so drawn by the client itself in the same
+ * tab: left out of the world's where the client has its own, so the tab has one. A world of this kit no longer says
+ * them (visitor-switches.ts). "Sound reaches you after" (since 2026-12-10, f97218dc) stood twice under the BitPortal client.
+ */
+export declare const KEPT_ABOVE: readonly string[];
+/**
  * The id of a world's microphone row (the kit's room controls): the one row a press on which may lend the frame the
  * microphone (protocol/02-doors.md, "Staying joined"). Drawn in this client's own words and icon, whatever the world
  * calls it, so that what the visitor pressed is what it says: a world can't dress another row as it, or it as another.
