@@ -17,6 +17,7 @@
 // Exit 0 is every check passed and nothing skipped; exit 1 is a check failed.
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { SEALED } from "./sealed.mjs";
 const NSWP = process.env.NSWP ?? `${process.env.HOME}/Documents/GitHub/Nostr-Spatial-Web-Protocol--NSWP-`;
 const pw = await import(`${NSWP}/node_modules/playwright-core/index.mjs`);
 const BASE = process.env.BASE ?? "https://192.168.68.84:4800";
@@ -31,7 +32,7 @@ const GIVES_UP_MS = 8000;
 /** The latest a held file is let go, so the menu has time to start before the shell gives it up. */
 const LET_GO_BY_MS = 5500;
 const check = (name, ok, more) => { checks.push({ name, ok: !!ok, ...(more === undefined ? {} : { more }) }); console.log(`${ok ? "ok  " : "FAIL"} ${name}${more === undefined ? "" : ` ${JSON.stringify(more)}`}`); };
-const browser = await pw.chromium.launch({ channel: "chrome", headless: true, args: ["--use-angle=swiftshader", "--enable-unsafe-swiftshader"] });
+const browser = await pw.chromium.launch({ channel: "chrome", headless: true, args: [...SEALED(), "--use-angle=swiftshader", "--enable-unsafe-swiftshader"] });
 
 const GROVE = process.env.WORLD ?? "https://192.168.68.84:4802";
 /**

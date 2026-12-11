@@ -25,6 +25,7 @@ import { existsSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { servedFrom, ICE_FROM, iceStandIn } from "./served.mjs";
+import { SEALED_LAUNCH } from "./sealed.mjs";
 
 const NSWP = process.env.NSWP ?? `${process.env.HOME}/Documents/GitHub/Nostr-Spatial-Web-Protocol--NSWP-`;
 const pw = await import(`${NSWP}/node_modules/playwright-core/index.mjs`);
@@ -63,7 +64,7 @@ const only = process.argv[2];
 
 for (const engine of ENGINES.filter((e) => !only || e.name === only)) {
   const n = (s) => `${engine.name}: ${s}`;
-  const browser = await engine.type.launch(engine.opts);
+  const browser = await engine.type.launch(SEALED_LAUNCH(engine.type, engine.opts));
   try {
     const ctx = await browser.newContext({ ignoreHTTPSErrors: true, viewport: { width: 1100, height: 700 } });
     await ctx.addInitScript(() => {
