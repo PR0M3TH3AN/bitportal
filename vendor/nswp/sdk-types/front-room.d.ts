@@ -27,6 +27,7 @@
  * visitor's console, so it is the same on a flat screen and in a headset.
  */
 import { publishEvent, type OwnerListChange, type Filter, type QueryResult, type Receipt } from "@nswp/core";
+import { type ProfilesOptions } from "./profiles.js";
 import type { WorldSigner } from "./signer.js";
 import type { Controls } from "./ui/model.js";
 /**
@@ -186,6 +187,8 @@ export declare function addGateControls(controls: Controls, gate: PaidGate, opts
     follows?: () => readonly string[] | null;
     /** For tests: what reads what the visitor copied. Left out, the browser's clipboard. */
     copied?: () => Promise<string>;
+    /** For tests: what asks relays for the names of the people on the owner's screen. Left out, the relays. */
+    names?: ProfilesOptions["query"];
 }): {
     refresh(): void;
     press(listing?: string): void;

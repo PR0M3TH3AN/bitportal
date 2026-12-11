@@ -56,5 +56,21 @@ export declare function engineConsole(input?: string): string;
  * top row down. Null while the console is put away. Take it only when `stamp` has changed: it is about 4 MB.
  */
 export declare function consolePixels(): Uint8ClampedArray | null;
+/**
+ * The two tiles on the forearm, for an engine that draws the menu on the arm (`hands()` answers `arm`): the arch, and
+ * the world's own tile beside it where the world has one. `input` is JSON, every part optional:
+ *
+ * - `aimed`: `"open"` (the arch) or `"world"` (the world's tile) while a hand points at it, else `""`: it is lit.
+ * - `press`: `"open"` or `"world"`, at a trigger on it. The arch opens BitPortal's menu, or puts it away; the world's
+ *   tile opens the world's own tabs, or is the world's press (`world_menu_pressed`).
+ * - `have`: the `stamp` of the picture the engine already holds.
+ *
+ * It answers with JSON: `stamp` (take `NSWP.armTilesPixels()` again when it changes), `w` and `h` (the picture: the
+ * arch's tile on the left half, the world's on the right), `world` (whether there is a world's tile to show) and `open`
+ * (whether the menu is open now, after a press: open it on the arm, as `armMenu` says).
+ */
+export declare function armTiles(input?: string): string;
+/** The two tiles' picture as it now is: `w` by `h` pixels, four bytes each, from the top row down. About 570 kB. */
+export declare function armTilesPixels(): Uint8ClampedArray | null;
 /** For tests: forget the console that was made. */
 export declare function resetConsole(): void;

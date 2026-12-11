@@ -8,7 +8,7 @@ import {
   lengths,
   skinCss,
   skinnable
-} from "./shared-CLEJCUQW.js";
+} from "./shared-JMWZQBLT.js";
 import {
   addViewCover,
   ago,
@@ -20,7 +20,7 @@ import {
   rgb,
   sayStays,
   viewCovers
-} from "./shared-IFFQXEQK.js";
+} from "./shared-O4BHF2OM.js";
 import {
   escapeDoes,
   escapeHeld,

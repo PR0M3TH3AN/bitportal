@@ -2353,6 +2353,7 @@ var schnorr = /* @__PURE__ */ (() => {
 // packages/sdk/src/room.ts
 import {
   buildHello,
+  isLocalHost,
   buildSay,
   buildSignal,
   CHAT_LIMITS,
@@ -2451,6 +2452,10 @@ var JUKE_TIME_WORD = /^juke:(ping|pong):/;
 var JUKE_TIME_SAID = { burst: 4, perSecond: 1 };
 var DEFAULT_ICE = [{ urls: ["stun:stun.cloudflare.com:3478", "stun:stun.l.google.com:19302"] }];
 var ICE_FROM = "https://bitblocks-ice.bitunlock.workers.dev/";
+function trialAsksNoIce() {
+  if (typeof window === "undefined" || typeof location === "undefined") return false;
+  return window.__nswpTrial?.iceFrom === null && isLocalHost(String(location.hostname ?? ""));
+}
 var ICE_FROM_WAIT_MS = 3e3;
 async function askIce(url) {
   try {
@@ -2677,7 +2682,7 @@ var RoomSession = class {
     this.relays = opts.relays ?? [...ROOM_RELAYS];
     this.maxMembers = opts.maxMembers ?? ROOM_LIMITS.defaultMaxMembers;
     this.iceServers = opts.iceServers ?? DEFAULT_ICE;
-    this.iceFrom = opts.iceFrom === void 0 ? ICE_FROM : opts.iceFrom;
+    this.iceFrom = trialAsksNoIce() ? null : opts.iceFrom === void 0 ? ICE_FROM : opts.iceFrom;
     for (const k of opts.blocked ?? []) if (/^[0-9a-f]{64}$/.test(k)) this.blocked.add(k);
     for (const k of opts.ownerBlocked ?? []) if (/^[0-9a-f]{64}$/.test(k)) this.ownerBlocked.add(k);
     this.invited = opts.invited ? new Set([...opts.invited].filter((k) => /^[0-9a-f]{64}$/.test(k))) : null;

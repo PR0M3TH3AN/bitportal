@@ -165,6 +165,14 @@ export interface WorldSigner {
         done: Promise<boolean>;
     };
     /**
+     * Make an account for the guest in the sign-in address's own window, `<its window>#secure` (BitLogin's "secure the
+     * guest that opened it", BitLogin 170): for a browser that shows windows over a headset's world (BitBrowser), where
+     * the phone isn't needed. The window finds this signer through its opener, as `unlock()`'s does, and makes the
+     * guest it uses an account with the same key and everything it has. Call it from a press. False for anyone but a
+     * guest, where there is no signer, or where no window could be opened. The signer says when they are an account.
+     */
+    secureInWindow(): boolean;
+    /**
      * Put a note of a careful kind to the visitor themselves: their profile
      * (0), a deletion (5) or their relay list (10002). The signer signs none
      * of these on a world's word: the sign-in address shows the visitor what

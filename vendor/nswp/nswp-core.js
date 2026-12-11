@@ -9,7 +9,7 @@ var SCHEMAS = {
   arrival: "nswp/arrival/0.3"
 };
 var WELL_KNOWN_PATH = "/.well-known/nswp.json";
-var KIT_VERSION = "0.151.0";
+var KIT_VERSION = "0.152.0";
 function parseKitVersion(v) {
   const m = typeof v === "string" ? /^(\d{1,4})\.(\d{1,4})\.(\d{1,4})$/.exec(v) : null;
   return m ? [Number(m[1]), Number(m[2]), Number(m[3])] : null;
@@ -7562,6 +7562,56 @@ function unpackPose(data) {
   return pose;
 }
 
+// packages/core/src/hypot.ts
+function hypot(a, b) {
+  const x = Math.abs(a), y = Math.abs(b);
+  const xNaN = x !== x, yNaN = y !== y;
+  let max = 0;
+  if (!xNaN && x > max) max = x;
+  if (!yNaN && y > max) max = y;
+  if (max === Infinity) return Infinity;
+  if (xNaN || yNaN) return NaN;
+  if (max === 0) return 0;
+  let sum = 0, compensation = 0;
+  let n = x / max;
+  let summand = n * n - compensation;
+  let preliminary = sum + summand;
+  compensation = preliminary - sum - summand;
+  sum = preliminary;
+  n = y / max;
+  summand = n * n - compensation;
+  preliminary = sum + summand;
+  sum = preliminary;
+  return Math.sqrt(sum) * max;
+}
+function hypot3(a, b, c) {
+  const x = Math.abs(a), y = Math.abs(b), z = Math.abs(c);
+  const xNaN = x !== x, yNaN = y !== y, zNaN = z !== z;
+  let max = 0;
+  if (!xNaN && x > max) max = x;
+  if (!yNaN && y > max) max = y;
+  if (!zNaN && z > max) max = z;
+  if (max === Infinity) return Infinity;
+  if (xNaN || yNaN || zNaN) return NaN;
+  if (max === 0) return 0;
+  let sum = 0, compensation = 0;
+  let n = x / max;
+  let summand = n * n - compensation;
+  let preliminary = sum + summand;
+  compensation = preliminary - sum - summand;
+  sum = preliminary;
+  n = y / max;
+  summand = n * n - compensation;
+  preliminary = sum + summand;
+  compensation = preliminary - sum - summand;
+  sum = preliminary;
+  n = z / max;
+  summand = n * n - compensation;
+  preliminary = sum + summand;
+  sum = preliminary;
+  return Math.sqrt(sum) * max;
+}
+
 // packages/core/src/entry-places.ts
 var ENTRY_PLACES_LEAST = 4;
 var ENTRY_PLACES_ROOMS = 8;
@@ -7585,7 +7635,7 @@ function entryPlaces(point, least = ENTRY_PLACES_LEAST) {
 }
 function pickEntryPlace(places, others = [], canStand = () => true) {
   if (!places.length) return -1;
-  const near2 = (p) => others.reduce((best, [x, z]) => Math.min(best, Math.hypot(p.position[0] - x, p.position[2] - z)), Number.POSITIVE_INFINITY);
+  const near2 = (p) => others.reduce((best, [x, z]) => Math.min(best, hypot(p.position[0] - x, p.position[2] - z)), Number.POSITIVE_INFINITY);
   const standing = places.map((p, i) => ({ i, room: near2(p), ok: safe(canStand, p) })).filter((p) => p.ok);
   if (!standing.length) return 0;
   const clear = standing.find((p) => p.room >= ENTRY_CLEAR);
@@ -7617,7 +7667,7 @@ function checkEntryPlaces(entryPoints, opts = {}) {
     if (places.length < least) issues.push({ level: "error", code: "too_few", entry, message: `Entry point "${entry}" has ${places.length} place${places.length === 1 ? "" : "s"}, counting its own spot; it needs at least ${least}.` });
     for (let i = 0; i < places.length; i++) {
       for (let j = i + 1; j < places.length; j++) {
-        const d = Math.hypot(places[i].position[0] - places[j].position[0], places[i].position[2] - places[j].position[2]);
+        const d = hypot(places[i].position[0] - places[j].position[0], places[i].position[2] - places[j].position[2]);
         if (d < ENTRY_CLEAR) {
           issues.push({ level: "error", code: "too_close", entry, message: `Entry point "${entry}": places ${i + 1} and ${j + 1} are ${d.toFixed(2)} m apart; they must be at least ${ENTRY_CLEAR} m apart.` });
         }
@@ -9409,7 +9459,7 @@ function itemBox(item) {
 }
 var itemPoint = (point) => Array.isArray(point) && point.length === 3 && point.every((x) => typeof x === "number" && Number.isFinite(x) && Math.abs(x) <= ITEM_LIMITS.metres);
 var nearItemBox = (p, box) => p.every((x, i) => x >= box.min[i] - ITEM_LIMITS.gripReach - 1e-9 && x <= box.max[i] + ITEM_LIMITS.gripReach + 1e-9);
-var gripLength = (way) => Math.hypot(way[0], way[1], way[2]);
+var gripLength = (way) => hypot3(way[0], way[1], way[2]);
 var gripsApart = (a, b) => {
   const la = gripLength(a);
   const lb = gripLength(b);
@@ -10103,7 +10153,7 @@ function cleanShot(o) {
   if (!o || !Number.isInteger(o.id) || o.id < 0 || o.id > 4294967295 || typeof o.name !== "string" || !NAME4.test(o.name)) return null;
   if (!Array.isArray(o.from) || o.from.length !== 3 || !finite2(o.from, PLAY_LIMITS.far)) return null;
   if (!Array.isArray(o.velocity) || o.velocity.length !== 3 || !finite2(o.velocity, 1e6)) return null;
-  const speed = Math.hypot(...o.velocity);
+  const speed = hypot3(o.velocity[0], o.velocity[1], o.velocity[2]);
   if (speed < 0.01) return null;
   const k = Math.min(1, PLAY_LIMITS.speed / speed);
   const stick = Number.isFinite(o.stick) ? Math.min(PLAY_LIMITS.stick, Math.max(0, o.stick)) : 0;
@@ -10226,12 +10276,12 @@ function meetsPerson(a, b, feet, height, radius) {
   const hi = Math.max(lo, feet[1] + height - radius);
   const d = [b[0] - a[0], b[1] - a[1], b[2] - a[2]];
   let best = null;
-  const steps = Math.max(1, Math.ceil(Math.hypot(d[0], d[1], d[2]) / (radius / 2)));
+  const steps = Math.max(1, Math.ceil(hypot3(d[0], d[1], d[2]) / (radius / 2)));
   for (let i = 0; i <= steps; i++) {
     const t = i / steps;
     const p = [a[0] + d[0] * t, a[1] + d[1] * t, a[2] + d[2] * t];
     const y = Math.min(hi, Math.max(lo, p[1]));
-    if (Math.hypot(p[0] - feet[0], p[1] - y, p[2] - feet[2]) <= radius) {
+    if (hypot3(p[0] - feet[0], p[1] - y, p[2] - feet[2]) <= radius) {
       best = t;
       break;
     }
@@ -12096,7 +12146,7 @@ function pressOf(way, hit) {
 }
 var doorLit = (far) => near(far, PRESS.doorReach);
 function floorFar(from, to) {
-  return Math.hypot(to.x - from.x, to.z - from.z);
+  return hypot(to.x - from.x, to.z - from.z);
 }
 
 // packages/core/src/performance.ts
@@ -13069,6 +13119,8 @@ export {
   hasSettings,
   hintProblem,
   howHeld,
+  hypot,
+  hypot3,
   invoicePaymentHash,
   isAchievementAsked,
   isBagAdded,
