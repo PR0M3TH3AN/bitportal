@@ -4,10 +4,11 @@ import { resolveAccess } from "bitfeed/access";
 import { verifyEvent } from "@nswp/core";
 import bundleJson from "../src/starter/starter-set.json";
 import { buildCatalog, type StarterBundle } from "../src/shared/catalog.js";
-import { accessFor, accessRoot, denyRead, listTroubles, loadKnownEmpty, relaysAnsweredOf, resetAccessReading, STARTER_SET, throughAccess } from "../src/shared/access.js";
+import { accessFor, accessRoot, denyRead, listTroubles, loadKnownEmpty, relaysAnsweredOf, resetAccessReading, STARTER_SET, throughAccess, keepAccess, ACCESS_KEY, loadKeptAccess, KEPT_AHEAD_MOST, strangersThrough, denyUnread, itemsRefused, accessQueries, ITEM_NAMESPACE } from "../src/shared/access.js";
 import { rankShelves } from "../src/shared/rank.js";
 import { rankFeed } from "../src/shared/feed.js";
 import { INSTANCE } from "../src/shared/instance.js";
+import { keptItemsRefused } from "../src/shared/access-lists.js";
 
 // BitFeed 0.2.0's access lists, applied (src/shared/access.ts; the orchestrator's brief of 2026-12-02).
 const bundle = bundleJson as unknown as StarterBundle;
@@ -187,7 +188,6 @@ describe("the operators' lists, kept on the device (bitportal:access)", () => {
   const W = (n: string) => `37300:${ROOT}:${n}`;
 
   it("keeps only the root's lists, by their own names, and only the signed events", async () => {
-    const { keepAccess, ACCESS_KEY } = await import("../src/shared/access.js");
     const { kept, storage } = store();
     const mine = deny(T, [W("a")]);
     keepAccess([mine, deny(T, [W("b")], OTHER_SK), deny(T, [W("c")], ROOT_SK, "bitportal/settings"), { kind: 1, pubkey: ROOT }], storage, [ROOT], T + 60);
@@ -198,7 +198,6 @@ describe("the operators' lists, kept on the device (bitportal:access)", () => {
   });
 
   it("a newer copy replaces a kept one", async () => {
-    const { keepAccess, loadKeptAccess } = await import("../src/shared/access.js");
     const { storage } = store();
     keepAccess([deny(T, [W("a")])], storage, [ROOT], T + 60);
     const newer = deny(T + 10, [W("a"), W("b")]);
@@ -208,7 +207,6 @@ describe("the operators' lists, kept on the device (bitportal:access)", () => {
   });
 
   it("is checked again when it is read: a kept copy that was changed is dropped, and so is one not from the current root", async () => {
-    const { keepAccess, loadKeptAccess, ACCESS_KEY } = await import("../src/shared/access.js");
     const { kept, storage } = store();
     keepAccess([deny(T, [W("a")])], storage, [ROOT], T + 60);
     const tampered = JSON.parse(kept.get(ACCESS_KEY)!);
@@ -221,7 +219,6 @@ describe("the operators' lists, kept on the device (bitportal:access)", () => {
   });
 
   it("doesn't keep a copy dated more than ten minutes ahead, so it can't push out the good current one", async () => {
-    const { keepAccess, loadKeptAccess, KEPT_AHEAD_MOST } = await import("../src/shared/access.js");
     expect(KEPT_AHEAD_MOST).toBe(600);
     const { storage } = store();
     const good = deny(T, [W("a")]);
@@ -245,7 +242,6 @@ describe("strangers' worlds, through their own engine", () => {
   const noPeople = finalizeEvent({ kind: 30078, created_at: T, content: "", tags: [["d", "bitportal:governance:user-deny:v1"]] }, OP_SK);
 
   it("leaves out a world for adults and one the operators block, keeps the rest in their order, and needs no allow list", async () => {
-    const { strangersThrough } = await import("../src/shared/access.js");
     const blocks = resolveAccess({ events: [finalizeEvent({ kind: 30078, created_at: T, content: "", tags: [["d", "bitportal:governance:address-deny:v1"], ["a", at("blocked")]] }, OP_SK), noPeople], operators: [OP], namespace: "bitportal", verify: (e) => verifyEvent(e as NostrEvent), now: T + 60, relaysAnswered: 2 });
     const rows = [
       { id: at("one"), adult: false },
@@ -257,7 +253,6 @@ describe("strangers' worlds, through their own engine", () => {
   });
 
   it("leaves out a stranger the operators block by person, for every world of theirs", async () => {
-    const { strangersThrough } = await import("../src/shared/access.js");
     const byPerson = resolveAccess({ events: [finalizeEvent({ kind: 30078, created_at: T, content: "", tags: [["d", "bitportal:governance:user-deny:v1"], ["p", stranger]] }, OP_SK), noWorlds], operators: [OP], namespace: "bitportal", verify: (e) => verifyEvent(e as NostrEvent), now: T + 60, relaysAnswered: 2 });
     expect(await strangersThrough([{ id: at("one"), adult: false }, { id: at("two"), adult: false }], byPerson, T + 60, [OP])).toEqual([]);
   });
@@ -265,7 +260,6 @@ describe("strangers' worlds, through their own engine", () => {
   // Not knowing is not allowed (the orchestrator's rule of 2026-12-03, BitFeed 0.6.0's holdWhileUnread): a stranger's
   // world is held until each operator's worlds block and people block are read, `ok` or `empty`.
   it("holds every stranger's world while either block list is unread: none, only one, or one that doesn't read", async () => {
-    const { strangersThrough, denyUnread } = await import("../src/shared/access.js");
     const rows = [{ id: at("one"), adult: false }];
     const snap = (events: NostrEvent[]) => resolveAccess({ events, operators: [OP], namespace: "bitportal", verify: (e) => verifyEvent(e as NostrEvent), now: T + 60 });
     // Nothing yet: BitFeed alone would let everything through here (block-only, `not_found`).
@@ -289,7 +283,6 @@ describe("strangers' worlds, through their own engine", () => {
   });
 
   it("asks this copy's own operators, INSTANCE.operators, and no other root key", async () => {
-    const { denyUnread } = await import("../src/shared/access.js");
     // Read for the throwaway operator, and still unread for this copy's: held.
     const snap = resolveAccess({ events: [noWorlds, noPeople], operators: [OP, ...INSTANCE.operators], namespace: "bitportal", verify: (e) => verifyEvent(e as NostrEvent), now: T + 60 });
     expect(denyUnread(snap).map((l) => l.signer)).toEqual([...INSTANCE.operators, ...INSTANCE.operators]);
@@ -314,12 +307,10 @@ describe("the operators' item lists (bitportal.items, BitFeed 0.5.0; the orchest
   const snap = resolveAccess({ events, operators: [OP], namespace: "bitportal", itemNamespace: "bitportal.items", verify: (e) => verifyEvent(e as NostrEvent), now: T + 60, relaysAnswered: 2 });
 
   it("refuse an item on items-blocked, every item of a blocked maker or person, and never an operator's own", async () => {
-    const { itemsRefused } = await import("../src/shared/access.js");
     expect(itemsRefused(snap)).toEqual([item(MAKER, "sword"), OTHER, PERSON].sort());
   });
 
   it("refuse, through the kit's own reading of a world's lists, exactly what BitFeed's access.lists leaves out", async () => {
-    const { itemsRefused, throughAccess } = await import("../src/shared/access.js");
     const { itemAllowed } = await import("@nswp/core");
     const refused = { items_refused: itemsRefused(snap) };
     const items = [item(MAKER, "sword"), item(MAKER, "shield"), item(OTHER, "hat"), item(PERSON, "lamp"), item(OP, "own-torch"), item(OP, "drum"), item(getPublicKey(new Uint8Array(32).fill(25)), "kite")];
@@ -328,7 +319,6 @@ describe("the operators' item lists (bitportal.items, BitFeed 0.5.0; the orchest
   });
 
   it("are asked for and kept on the device, beside the world lists", async () => {
-    const { accessQueries, keepAccess, loadKeptAccess, ITEM_NAMESPACE } = await import("../src/shared/access.js");
     expect(ITEM_NAMESPACE).toBe("bitportal.items");
     expect(JSON.stringify(accessQueries())).toContain("bitportal.items:governance:address-deny:v1");
     const kept = new Map<string, string>();
@@ -338,7 +328,6 @@ describe("the operators' item lists (bitportal.items, BitFeed 0.5.0; the orchest
   });
 
   it("read from what is kept, for the shell and the Airlock, and worked out again only when that changes", async () => {
-    const { keptItemsRefused } = await import("../src/shared/access-lists.js");
     let reads = 0;
     const storage = { getItem: () => (reads++, null) };
     expect(keptItemsRefused(storage)).toEqual([]);

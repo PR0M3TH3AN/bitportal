@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { nameAllowed, roomBus, valueFits, VALUE_MOST, wordsOf } from "../src/shared/room-words.js";
-import { HALL_WORD, hallHeard, hallTitle, hallToSay, searchesAlone, setSearchesAlone } from "../src/shared/shared-halls.js";
+import { HALL_WORD, hallHeard, hallTitle, hallToSay, searchesAlone, setSearchesAlone, createHeardHalls } from "../src/shared/shared-halls.js";
 
 const id = (n: number, d = `world-${n}`) => `37300:${n.toString(16).padStart(64, "0")}:${d}`;
 
@@ -76,7 +76,6 @@ describe("the searches heard in a Cyberspace room", () => {
   const B = "b".repeat(64);
   const said = (words: string, at: number) => ({ words, topic: "", doors: [id(at)], at });
   it("lists the last three, newest first, and one who leaves takes theirs", async () => {
-    const { createHeardHalls } = await import("../src/shared/shared-halls.js");
     const h = createHeardHalls();
     h.hall(A, said("jazz", 1));
     h.hall(B, said("chess", 2));
@@ -92,7 +91,6 @@ describe("the searches heard in a Cyberspace room", () => {
     expect(h.viewing()).toBeNull();
   });
   it("says which search someone is in: the one they say, else their latest", async () => {
-    const { createHeardHalls } = await import("../src/shared/shared-halls.js");
     const h = createHeardHalls();
     h.hall(A, said("jazz", 1));
     h.hall(A, said("folk", 2));
@@ -106,7 +104,6 @@ describe("the searches heard in a Cyberspace room", () => {
     expect(h.searchOf(A)?.words).toBe("folk");
   });
   it("keeps up with someone followed, and stopping leaves the arm where it is", async () => {
-    const { createHeardHalls } = await import("../src/shared/shared-halls.js");
     const h = createHeardHalls();
     h.hall(A, said("jazz", 1));
     expect(h.join(A, true)).toBe(true);

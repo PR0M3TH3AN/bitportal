@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { oldLinkTarget } from "../src/landing/forward.js";
 
 const read = async (path: string) => {
   const { readFileSync } = (await import(/* @vite-ignore */ ["node", "fs"].join(":"))) as { readFileSync(path: URL, encoding: string): string };
@@ -32,7 +33,6 @@ describe("the lobby's own page (/doors/; landing-01)", () => {
 
 describe("an old link to the lobby, from when it was the front page", () => {
   it("lands on the same thing at /doors/, with what came after the ? and the #", async () => {
-    const { oldLinkTarget } = await import("../src/landing/forward.js");
     expect(oldLinkTarget("", "")).toBeNull();
     expect(oldLinkTarget("", "#shelves")).toBe("/doors/#shelves");
     expect(oldLinkTarget("?list=naddr1abc", "")).toBe("/doors/?list=naddr1abc");
@@ -40,14 +40,12 @@ describe("an old link to the lobby, from when it was the front page", () => {
   });
 
   it("leaves what only the front page reads where it is", async () => {
-    const { oldLinkTarget } = await import("../src/landing/forward.js");
     expect(oldLinkTarget("?notice=1", "")).toBeNull();
     expect(oldLinkTarget("?plain=1&notice=1", "")).toBeNull();
     expect(oldLinkTarget("?notice=1&list=a", "")).toBe("/doors/?list=a");
   });
 
   it("only ever sends someone to this site's own /doors/", async () => {
-    const { oldLinkTarget } = await import("../src/landing/forward.js");
     for (const [search, hash] of [["?x=//evil.example", "#//evil.example"], ["", "#https://evil.example/"], ["?a=javascript:alert(1)", ""]]) expect(oldLinkTarget(search!, hash!)!.startsWith("/doors/")).toBe(true);
   });
 });
