@@ -206,6 +206,10 @@ async function open(name, { touch = false, xr = false, fps = false, holding = nu
       was = now;
       await wait(250);
     }
+    // And until no walk is going: standing still for a moment isn't enough (a walk can be between frames), and the
+    // kit's stroll keeps its path through a teleport, so a walk an earlier press began would carry them on from
+    // where they are put, into reach, before the next press is let go.
+    await until(async () => ((await ev(() => window.__bitportalTest.path?.().length ?? 0)) === 0 ? true : null), 15000);
     // Where the door stands now: the hall stands its doors again as the visitor moves, so it is read each time.
     // Until the door stands still where they stand: a hall stands its doors again as the visitor moves.
     const doorNow = () => until(async () => (await ev(() => window.__bitportalTest.cyberspace().doorsAt)).find((x) => x.arm === s.door.arm && x.title === s.door.title) ?? null, 8000);
@@ -290,6 +294,9 @@ async function mousePress(s, held) {
   await s.page.mouse.down();
   // A quick click is let go at once: on a slowed machine a wait here can stretch past 320 ms, and it is a held press.
   if (held) await s.wait(600);
+  // Where they are as it is let go: a press is the page's at its end (pointerup), from where they stand then.
+  const [rx, rz] = await s.ev(() => window.__bitportalTest.where());
+  s.releasedFrom = Math.round(Math.hypot(rx - s.door.x, rz - s.door.z) * 100) / 100;
   await s.page.mouse.up();
   return true;
 }
@@ -357,7 +364,7 @@ try {
       await s.standAt(...FAR);
       const pressed = await mousePress(s, held);
       const o = await s.shut();
-      check(n(`from ${FAR_SAYS} m, a ${held ? "press held past 320 ms" : "quick click"} on the door doesn't open it`), pressed && !o.leaving && !o.airlock, { pressed, from: s.pressedFrom, ...o });
+      check(n(`from ${FAR_SAYS} m, a ${held ? "press held past 320 ms" : "quick click"} on the door doesn't open it`), pressed && Math.abs(s.releasedFrom - FAR[0]) <= 0.3 && !o.leaving && !o.airlock, { pressed, from: s.pressedFrom, letGoAt: s.releasedFrom, ...o });
     }
     // Within reach: lit; the quick click opens it with nothing in hand, and fires (never opens) with the blaster.
     const near = await s.standAt(NEAR);
