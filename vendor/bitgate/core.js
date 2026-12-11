@@ -1,3 +1,7 @@
+// vendor/.bitgate-tree/packages/core/src/version.js
+var VERSION = "0.1.0";
+var BUILD = null;
+
 // vendor/.bitgate-tree/packages/core/src/identifiers.js
 function normalizePubkey(pubkey) {
   if (typeof pubkey !== "string") return "";
@@ -361,8 +365,16 @@ function createEmptyAdminState() {
     addressAllow: /* @__PURE__ */ new Set(),
     trustSeeds: /* @__PURE__ */ new Set(),
     contributors: /* @__PURE__ */ new Map(),
+    denyContributors: /* @__PURE__ */ new Map(),
+    allowContributors: /* @__PURE__ */ new Map(),
     communitySources: /* @__PURE__ */ new Map()
   };
+}
+function addActor(map, key, actor) {
+  if (!map) return;
+  const actors = map.get(key) ?? [];
+  if (!actors.includes(actor)) actors.push(actor);
+  map.set(key, actors);
 }
 function reduceAdminState(contributions, authority) {
   const state = createEmptyAdminState();
@@ -424,6 +436,11 @@ function reduceAdminState(contributions, authority) {
           existing.push(contribution.actor);
         }
         state.contributors.set(key, existing);
+        addActor(
+          contribution.kind.endsWith("-allow") ? state.allowContributors : state.denyContributors,
+          key,
+          contribution.actor
+        );
         if (typeof contribution.source === "string" && contribution.source.trim()) {
           const sources = state.communitySources.get(key) ?? [];
           if (!sources.includes(contribution.source)) {
@@ -442,6 +459,7 @@ function protectActors(state, authority) {
     const key = `user:${pubkey}`;
     state.userDeny.delete(key);
     state.contributors.delete(key);
+    state.denyContributors?.delete(key);
     state.communitySources.delete(key);
   }
   return state;
@@ -457,6 +475,9 @@ function mergeCommunitySource(state, contribution, authority) {
       }
     }
     state.contributors.set(key, contributors);
+    for (const actor of merged.denyContributors?.get(key) ?? []) {
+      addActor(state.denyContributors, key, actor);
+    }
     const sources = state.communitySources.get(key) ?? [];
     for (const source of merged.communitySources.get(key) ?? []) {
       if (!sources.includes(source)) {
@@ -523,7 +544,9 @@ var REASON_IDS = Object.freeze([
   "allowlist-miss",
   "protected-target",
   "surface-policy-bypass",
-  "policy-disabled"
+  "policy-disabled",
+  "lists-unread",
+  "allow-overruled"
 ]);
 var REASON_ID_SET = new Set(REASON_IDS);
 function isReasonId(value) {
@@ -553,13 +576,16 @@ function createReason(id, detail = {}) {
   }
   return reason;
 }
+function reasonKey(reason) {
+  return `${reason.id}|${reason.category ?? ""}|${reason.threshold ?? ""}`;
+}
 function dedupeReasons(reasons) {
   const byKey = /* @__PURE__ */ new Map();
   for (const reason of reasons) {
     if (!reason || !isReasonId(reason.id)) {
       continue;
     }
-    const key = `${reason.id}|${reason.category ?? ""}|${reason.threshold ?? ""}`;
+    const key = reasonKey(reason);
     const existing = byKey.get(key);
     if (!existing) {
       byKey.set(key, { ...reason });
@@ -616,13 +642,17 @@ function freezeEvidence(evidence) {
     trustedMutesByCategory: mutesByCategory,
     trustedReporterPubkeys: [...evidence.trustedReporterPubkeys].sort(),
     trustedMuterPubkeys: [...evidence.trustedMuterPubkeys].sort(),
-    thresholds: { ...evidence.thresholds }
+    thresholds: { ...evidence.thresholds },
+    ...evidence.blockedBy ? { blockedBy: [...evidence.blockedBy].sort() } : {},
+    ...evidence.allowedBy ? { allowedBy: [...evidence.allowedBy].sort() } : {}
   };
 }
 function mergeEvidence(records) {
   const merged = createEmptyEvidence();
   const reporters = /* @__PURE__ */ new Set();
   const muters = /* @__PURE__ */ new Set();
+  let blockers = null;
+  let allowers = null;
   for (const record of records ?? []) {
     if (!record) {
       continue;
@@ -643,6 +673,14 @@ function mergeEvidence(records) {
     for (const pubkey of record.trustedMuterPubkeys ?? []) {
       muters.add(pubkey);
     }
+    if (record.blockedBy) {
+      blockers ??= /* @__PURE__ */ new Set();
+      for (const pubkey of record.blockedBy) blockers.add(pubkey);
+    }
+    if (record.allowedBy) {
+      allowers ??= /* @__PURE__ */ new Set();
+      for (const pubkey of record.allowedBy) allowers.add(pubkey);
+    }
     merged.personalBlock ||= record.personalBlock === true;
     merged.personalMute ||= record.personalMute === true;
     merged.userDenied ||= record.userDenied === true;
@@ -654,14 +692,61 @@ function mergeEvidence(records) {
   }
   merged.trustedReporterPubkeys = Array.from(reporters);
   merged.trustedMuterPubkeys = Array.from(muters);
+  if (blockers) merged.blockedBy = Array.from(blockers);
+  if (allowers) merged.allowedBy = Array.from(allowers);
   return freezeEvidence(merged);
 }
 function redactEvidence(evidence) {
   return {
     ...freezeEvidence(evidence),
     trustedReporterPubkeys: [],
-    trustedMuterPubkeys: []
+    trustedMuterPubkeys: [],
+    ...evidence.blockedBy ? { blockedBy: [] } : {},
+    ...evidence.allowedBy ? { allowedBy: [] } : {}
   };
+}
+
+// vendor/.bitgate-tree/packages/core/src/actions.js
+var DECISION_AXES = Object.freeze(["visibility", "ranking", "interaction", "transaction"]);
+var ACTION_AXES = Object.freeze({
+  view: "visibility",
+  reply: "interaction",
+  react: "interaction",
+  repost: "interaction",
+  quote: "interaction",
+  buy: "transaction",
+  zap: "transaction",
+  tip: "transaction"
+});
+function isDecisionAxis(value) {
+  return typeof value === "string" && /** @type {readonly string[]} */
+  DECISION_AXES.includes(value);
+}
+function axisForAction(action, profile) {
+  const own = profile?.actionAxes;
+  if (own && Object.hasOwn(own, action)) {
+    return own[action];
+  }
+  return Object.hasOwn(ACTION_AXES, action) ? ACTION_AXES[action] : "visibility";
+}
+function normalizeActionAxes(value, location) {
+  if (value === void 0) {
+    return void 0;
+  }
+  if (value === null || typeof value !== "object" || Array.isArray(value)) {
+    throw new Error(`${location}: actionAxes must be an object`);
+  }
+  const normalized = {};
+  for (const [action, axis] of Object.entries(value)) {
+    if (!action.trim()) {
+      throw new Error(`${location}: actionAxes has an empty action`);
+    }
+    if (!isDecisionAxis(axis)) {
+      throw new Error(`${location}: actionAxes.${action} must be one of ${DECISION_AXES.join(", ")}`);
+    }
+    normalized[action] = axis;
+  }
+  return Object.freeze(normalized);
 }
 
 // vendor/.bitgate-tree/packages/core/src/policy.js
@@ -682,6 +767,7 @@ function effectSeverity(dimension, effect) {
   }
   return ladder.indexOf(effect);
 }
+var UNREAD_LISTS_EFFECTS = Object.freeze({ visibility: "hide", interaction: "deny", transaction: "deny" });
 function maxEffect(dimension, a, b) {
   const severityA = effectSeverity(dimension, a);
   const severityB = effectSeverity(dimension, b);
@@ -800,6 +886,13 @@ function normalizePolicyProfile(profile) {
     }
     normalized.muteWindowSeconds = Math.floor(window);
   }
+  if (profile.unreadLists !== void 0) {
+    normalized.unreadLists = normalizeDimensionEffects(profile.unreadLists, location);
+  }
+  const actionAxes = normalizeActionAxes(profile.actionAxes, location);
+  if (actionAxes) {
+    normalized.actionAxes = actionAxes;
+  }
   if (profile.bypassHideCeiling !== void 0) {
     if (effectSeverity("visibility", profile.bypassHideCeiling) < 0) {
       throw new Error(`${location}: invalid bypassHideCeiling "${String(profile.bypassHideCeiling)}"`);
@@ -902,6 +995,35 @@ function applyThresholds(count, thresholds) {
   }
   return { effects, firedGates };
 }
+function mergeReasons(reasons) {
+  const merged = /* @__PURE__ */ new Map();
+  for (const reason of reasons) {
+    if (!reason?.effects) continue;
+    const key = reasonKey(reason);
+    const into = merged.get(key) ?? {};
+    for (const [dimension, effect] of Object.entries(reason.effects)) {
+      const current = (
+        /** @type {Record<string, string>} */
+        into[dimension]
+      );
+      into[dimension] = current ? maxEffect(
+        /** @type {any} */
+        dimension,
+        current,
+        /** @type {string} */
+        effect
+      ) : (
+        /** @type {string} */
+        effect
+      );
+    }
+    merged.set(key, into);
+  }
+  return dedupeReasons(reasons).map((reason) => {
+    const effects = merged.get(reasonKey(reason));
+    return effects ? { ...reason, effects: { ...effects } } : reason;
+  });
+}
 function applyEffects(decision, effects, reasons = []) {
   if (effects.ranking) {
     const next = maxEffect("ranking", decision.ranking.effect, effects.ranking);
@@ -929,7 +1051,18 @@ function applyEffects(decision, effects, reasons = []) {
     maxEffect("transaction", decision.transaction.effect, effects.transaction);
   }
   if (reasons.length) {
-    decision.reasons = dedupeReasons([...decision.reasons, ...reasons]);
+    const asked = {};
+    for (
+      const dimension of
+      /** @type {const} */
+      ["ranking", "visibility", "interaction", "transaction"]
+    ) {
+      if (effects[dimension]) {
+        asked[dimension] = effects[dimension];
+      }
+    }
+    const tagged = Object.keys(asked).length ? reasons.map((reason) => ({ ...reason, effects: { ...asked } })) : reasons;
+    decision.reasons = mergeReasons([...decision.reasons, ...tagged]);
   }
   return decision;
 }
@@ -967,7 +1100,7 @@ function composeDecisions(decisions) {
     }
     composed.reasons = [...composed.reasons, ...decision.reasons];
   }
-  composed.reasons = dedupeReasons(composed.reasons);
+  composed.reasons = mergeReasons(composed.reasons);
   const evidence = decisions.map((decision) => decision.evidence).filter(Boolean);
   if (evidence.length) {
     composed.evidence = mergeEvidence(
@@ -998,6 +1131,134 @@ var NEUTRAL_POLICY = normalizePolicyDefinition({
     }
   }
 });
+
+// vendor/.bitgate-tree/packages/core/src/explain.js
+var EXPLANATION_WORDS = Object.freeze({
+  effects: Object.freeze({
+    visibility: Object.freeze({
+      allow: "Shown",
+      warn: "Shown with a warning",
+      restrict: "Shown blurred",
+      hide: "Hidden",
+      deny: "Not shown"
+    }),
+    ranking: Object.freeze({ normal: "Ranked normally", downrank: "Ranked lower" }),
+    interaction: Object.freeze({
+      allow: "Replies and reactions are open",
+      "require-explicit-action": "Asks you to confirm before replying or reacting",
+      deny: "Replies and reactions are off"
+    }),
+    transaction: Object.freeze({
+      allow: "Payment is open",
+      "require-review": "Payment needs a review",
+      deny: "Payment is off"
+    }),
+    ungoverned: Object.freeze({ transaction: "Nothing here governs payment" })
+  }),
+  reasons: Object.freeze({
+    "viewer-block": "you blocked this person",
+    "viewer-mute": "you muted this",
+    "viewer-override": "you chose to show it anyway",
+    "admin-user-deny": "the operator blocked this person",
+    "admin-event-deny": "the operator blocked this note",
+    "admin-address-deny": "the operator blocked this",
+    "community-user-deny": "a community list blocks this person",
+    "trusted-report": "{count} {people} you trust reported this",
+    "trusted-report-threshold": "{count} {people} you trust reported this[ for {category}]",
+    "trusted-mute": "{count} {people} you trust muted this person",
+    "trusted-mute-threshold": "{count} {people} you trust muted this person[ ({category})]",
+    "allowlist-miss": "only listed people are shown here",
+    "protected-target": "this person is protected here, so a block does not apply",
+    "allow-overruled": "an allow list also names it, and the block wins",
+    "surface-policy-bypass": "this page blurs rather than hides",
+    "policy-disabled": "moderation is off here",
+    "lists-unread": "the operator's {category} hasn't been read yet"
+  })
+});
+var SOFTENING = /* @__PURE__ */ new Set(["viewer-override", "surface-policy-bypass"]);
+var SPOKEN_NOTES = /* @__PURE__ */ new Set(["allow-overruled"]);
+var NEUTRAL = (
+  /** @type {const} */
+  { visibility: "allow", ranking: "normal", interaction: "allow", transaction: "allow" }
+);
+function fill(template, reason) {
+  const fields = {
+    count: reason.count,
+    people: reason.count === 1 ? "person" : "people",
+    category: reason.id === "lists-unread" ? String(reason.category ?? "list").replace("-", " ") : reason.category,
+    threshold: reason.threshold,
+    source: reason.source
+  };
+  const present = (name) => fields[name] !== void 0 && fields[name] !== "";
+  return template.replace(
+    /\[([^\]]*)\]/g,
+    (_, inner) => [...inner.matchAll(/\{(\w+)\}/g)].every(([, name]) => present(name)) ? inner : ""
+  ).replace(/\{(\w+)\}/g, (_, name) => present(name) ? String(fields[name]) : "").replace(/\s+/g, " ").trim();
+}
+function explain(decision, options = {}) {
+  if (!decision || typeof decision !== "object" || !Array.isArray(decision.reasons)) {
+    throw new TypeError("explain takes a decision");
+  }
+  const action = options.action ?? decision.action ?? "view";
+  const axis = options.axis ?? (options.action ? void 0 : decision.axis) ?? axisForAction(action);
+  const dimension = (
+    /** @type {{ effect: string } | undefined} */
+    /** @type {any} */
+    decision[axis]
+  );
+  const governed = dimension !== void 0;
+  const effect = dimension?.effect ?? NEUTRAL[axis];
+  const severity = effectSeverity(axis, effect);
+  const reasonWords = { ...EXPLANATION_WORDS.reasons, ...options.words?.reasons };
+  const effectWords = {
+    .../** @type {Record<string, string>} */
+    EXPLANATION_WORDS.effects[axis] ?? {},
+    ...options.words?.effects?.[axis]
+  };
+  const ungovernedWords = { ...EXPLANATION_WORDS.effects.ungoverned, ...options.words?.effects?.ungoverned };
+  const described = (reason) => {
+    const out = { id: reason.id, text: fill(reasonWords[reason.id] ?? reason.id, reason) };
+    for (
+      const field of
+      /** @type {const} */
+      ["category", "count", "threshold", "source"]
+    ) {
+      if (reason[field] !== void 0) out[field] = reason[field];
+    }
+    return Object.freeze(out);
+  };
+  const causes = [];
+  const softened = [];
+  const notes = [];
+  for (const reason of decision.reasons) {
+    const asked = (
+      /** @type {Record<string, string> | undefined} */
+      reason.effects?.[axis]
+    );
+    if (severity > 0 && asked !== void 0 && effectSeverity(axis, asked) >= severity) {
+      causes.push(described(reason));
+    } else if (SOFTENING.has(reason.id)) {
+      softened.push(described(reason));
+    } else {
+      notes.push(described(reason));
+    }
+  }
+  let text = governed ? effectWords[effect] ?? effect : ungovernedWords[axis] ?? effectWords[effect] ?? effect;
+  if (causes.length) text += ` because ${causes.map((reason) => reason.text).join("; ")}`;
+  if (softened.length) text += `; ${softened.map((reason) => reason.text).join("; ")}`;
+  const spoken = causes.length ? notes.filter((reason) => SPOKEN_NOTES.has(reason.id)) : [];
+  if (spoken.length) text += `; ${spoken.map((reason) => reason.text).join("; ")}`;
+  return Object.freeze({
+    action,
+    axis,
+    effect,
+    governed,
+    causes: Object.freeze(causes),
+    softened: Object.freeze(softened),
+    notes: Object.freeze(notes),
+    text: `${text}.`
+  });
+}
 
 // vendor/.bitgate-tree/packages/core/src/adapter.js
 function createApplicationAdapter(adapter) {
@@ -1262,17 +1523,21 @@ function canonicalStringify(value, seen) {
   return `{${parts.join(",")}}`;
 }
 function hashString(input) {
-  let high = 2166136261;
-  let low = 16777619;
+  return digest(hashFrom(input));
+}
+function hashFrom(input, from = { high: 2166136261, low: 16777619, length: 0 }) {
+  let { high, low } = from;
+  const offset = from.length;
   for (let index = 0; index < input.length; index += 1) {
     const code = input.charCodeAt(index);
     high ^= code;
     high = Math.imul(high, 16777619) >>> 0;
-    low ^= code + index;
+    low ^= code + offset + index;
     low = Math.imul(low, 2246822507) >>> 0;
   }
-  return high.toString(16).padStart(8, "0") + low.toString(16).padStart(8, "0");
+  return { high, low, length: offset + input.length };
 }
+var digest = (state) => state.high.toString(16).padStart(8, "0") + state.low.toString(16).padStart(8, "0");
 function fingerprint(value) {
   return hashString(canonicalStringify(value));
 }
@@ -1285,6 +1550,27 @@ function snapshotFingerprint(snapshot) {
     overrides: snapshot.overrides ?? null,
     policy: snapshot.policy ?? null
   });
+}
+function createSnapshotFingerprinter() {
+  let lists = null;
+  return (snapshot) => {
+    const admin = snapshot.admin ?? null;
+    const authority = snapshot.authority ?? null;
+    if (!lists || lists.admin !== admin || lists.authority !== authority) {
+      const seen2 = /* @__PURE__ */ new WeakSet();
+      const head = `{"admin":${canonicalStringify(admin, seen2)},"authority":${canonicalStringify(authority, seen2)},`;
+      lists = { admin, authority, state: hashFrom(head), seen: seen2 };
+    }
+    const kept = lists.seen;
+    const local = /* @__PURE__ */ new WeakSet();
+    const seen = { has: (value) => kept.has(value) || local.has(value), add: (value) => local.add(value) };
+    const rest = ["overrides", "policy", "reports", "trustedMutes"].map((key) => `${JSON.stringify(key)}:${canonicalStringify(
+      /** @type {Record<string, unknown>} */
+      snapshot[key] ?? null,
+      seen
+    )}`).join(",");
+    return digest(hashFrom(`${rest}}`, lists.state));
+  };
 }
 
 // vendor/.bitgate-tree/packages/core/src/evaluator.js
@@ -1382,6 +1668,21 @@ function authorChain(target) {
   );
   return typeof author === "string" && author ? [author] : [];
 }
+var ADMIN_DENY_REASONS = /* @__PURE__ */ new Set(["admin-user-deny", "admin-event-deny", "admin-address-deny"]);
+function heldFor(target, authors, unread, { allowed, isProtected, denied, requireAllowlist }) {
+  if (!unread?.size || isProtected || allowed || denied) {
+    return void 0;
+  }
+  const own = target.type === "user" ? "user" : target.type;
+  const lists = (side) => {
+    const kinds = [`${own}-${side}`];
+    if (target.type !== "user" && authors.length) kinds.push(`user-${side}`);
+    return kinds;
+  };
+  if (lists("deny").some((kind) => unread.has(kind))) return "block-list";
+  if (requireAllowlist && lists("allow").some((kind) => unread.has(kind))) return "allow-list";
+  return void 0;
+}
 function evaluateTarget(target, snapshot, context = { surface: "default" }, viewerState = {}) {
   if (!isValidTarget(target)) {
     throw new Error(`Invalid governance target: ${JSON.stringify(target)}`);
@@ -1398,6 +1699,7 @@ function evaluateTarget(target, snapshot, context = { surface: "default" }, view
   const decision = createNeutralDecision({ key, target, includeTransaction });
   decision.policyProfile = profile.name;
   decision.policyVersion = policy.version;
+  decision.visibility.overridable = context.enforcement?.allowOverrides !== false && profile.allowViewerOverride !== false;
   decision.evaluatedAt = now;
   decision.snapshotFingerprint = context.snapshotFingerprint ?? snapshotFingerprint({
     authority: snapshot.authority,
@@ -1424,7 +1726,8 @@ function evaluateTarget(target, snapshot, context = { surface: "default" }, view
       [createReason("viewer-block")]
     );
   }
-  if (authors.some((pubkey) => viewer.mutes?.has(pubkey))) {
+  const mutedEvent = target.type === "event" && viewer.mutedEvents?.has(target.id) === true;
+  if (mutedEvent || authors.some((pubkey) => viewer.mutes?.has(pubkey))) {
     evidence.personalMute = true;
     decision.reasons = dedupeReasons([...decision.reasons, createReason("viewer-mute")]);
   }
@@ -1461,9 +1764,22 @@ function evaluateTarget(target, snapshot, context = { surface: "default" }, view
   }
   const authorAllowed = authors.some((pubkey) => snapshot.admin.userAllow.has(`user:${pubkey}`));
   const allowed = authorAllowed || target.type !== "user" && isAllowed(target, snapshot.admin);
+  if (allowed && decision.reasons.some((reason) => ADMIN_DENY_REASONS.has(reason.id))) {
+    decision.reasons = dedupeReasons([...decision.reasons, createReason("allow-overruled")]);
+    const keys = [key, ...authors.map((pubkey) => `user:${pubkey}`)];
+    const actorsOn = (map) => [...new Set(keys.flatMap((entry) => map?.get(entry) ?? []))];
+    evidence.blockedBy = actorsOn(snapshot.admin.denyContributors);
+    evidence.allowedBy = actorsOn(snapshot.admin.allowContributors);
+  }
+  const waitingOn = heldFor(target, authors, snapshot.unread, {
+    allowed,
+    isProtected,
+    denied: decision.reasons.some((reason) => ADMIN_DENY_REASONS.has(reason.id)),
+    requireAllowlist: profile.requireAllowlist === true
+  });
   if (profile.requireAllowlist && !isProtected) {
     evidence.userAllowed = authorAllowed;
-    if (!allowed) {
+    if (!allowed && waitingOn !== "allow-list") {
       applyEffects(
         decision,
         profile.allowlistMiss ?? { visibility: "hide", interaction: "deny" },
@@ -1472,6 +1788,11 @@ function evaluateTarget(target, snapshot, context = { surface: "default" }, view
     }
   } else {
     evidence.userAllowed = authorAllowed;
+  }
+  if (waitingOn) {
+    applyEffects(decision, profile.unreadLists ?? UNREAD_LISTS_EFFECTS, [
+      createReason("lists-unread", { category: waitingOn })
+    ]);
   }
   const trustSet = resolveTrustSet(snapshot.trust);
   const mutes = aggregateMutes(key, snapshot, viewer, trustSet, now, profile.muteWindowSeconds);
@@ -1534,8 +1855,7 @@ function evaluateTarget(target, snapshot, context = { surface: "default" }, view
   }
   evidence.thresholds = summarizeThresholds(profile);
   const override = viewer.overrides?.get(key);
-  const overridesAllowed = context.enforcement?.allowOverrides !== false && profile.allowViewerOverride !== false;
-  if (override && overridesAllowed && decision.visibility.overridable) {
+  if (override && decision.visibility.overridable) {
     const requested = override.visibility;
     if (effectSeverity("visibility", requested) >= 0) {
       const isSoftening = effectSeverity("visibility", requested) < effectSeverity("visibility", decision.visibility.effect);
@@ -1650,10 +1970,14 @@ function createViewerState(parts = {}) {
   };
 }
 export {
+  ACTION_AXES,
   ADMIN_ONLY_POLICY,
   ALLOWLIST_POLICY,
+  BUILD,
   COMMERCE_POLICY,
+  DECISION_AXES,
   DEFAULT_ROLE_CAPABILITIES,
+  EXPLANATION_WORDS,
   GOVERNANCE_CAPABILITIES,
   INTERACTION_LADDER,
   NEUTRAL_POLICY,
@@ -1662,12 +1986,15 @@ export {
   REASON_IDS,
   SOCIAL_POLICY,
   TRANSACTION_LADDER,
+  UNREAD_LISTS_EFFECTS,
+  VERSION,
   VISIBILITY_LADDER,
   aggregateMutes,
   aggregateReports,
   applyEffects,
   applyThresholds,
   areTargetsEqual,
+  axisForAction,
   canonicalStringify,
   collectTargets,
   composeDecisions,
@@ -1681,6 +2008,7 @@ export {
   createReason,
   createRoleDefinition,
   createSnapshot,
+  createSnapshotFingerprinter,
   createTarget,
   createUserTarget,
   createViewerState,
@@ -1690,6 +2018,7 @@ export {
   evaluateObject,
   evaluateObjects,
   evaluateTarget,
+  explain,
   fingerprint,
   freezeEvidence,
   getActorCapabilities,
@@ -1701,6 +2030,7 @@ export {
   hasRole,
   hashString,
   isAllowed,
+  isDecisionAxis,
   isDenied,
   isDescendantOf,
   isGovernanceCapability,
@@ -1710,6 +2040,8 @@ export {
   maxEffect,
   mergeCommunitySource,
   mergeEvidence,
+  mergeReasons,
+  normalizeActionAxes,
   normalizeAddress,
   normalizeCategoryThresholds,
   normalizeDimensionEffects,

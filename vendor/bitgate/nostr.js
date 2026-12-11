@@ -127,6 +127,109 @@ function normalizeEventIdInput(value) {
   }
   return decodeNote(trimmed);
 }
+function bech32Encode(hrp, words) {
+  const values = hrpExpand(hrp).concat(words, [0, 0, 0, 0, 0, 0]);
+  const checksum = polymod(values) ^ 1;
+  let out = `${hrp}1`;
+  for (const word of words) {
+    out += CHARSET[word];
+  }
+  for (let index = 0; index < 6; index += 1) {
+    out += CHARSET[checksum >>> 5 * (5 - index) & 31];
+  }
+  return out;
+}
+function encodeNpub(hex) {
+  if (typeof hex !== "string" || !/^[0-9a-f]{64}$/.test(hex)) {
+    return "";
+  }
+  const bytes = [];
+  for (let index = 0; index < 64; index += 2) {
+    bytes.push(parseInt(hex.slice(index, index + 2), 16));
+  }
+  const words = convertBits(bytes, 8, 5, true);
+  return words ? bech32Encode("npub", words) : "";
+}
+function decodeNaddr(naddr) {
+  const decoded = bech32Decode(naddr);
+  if (!decoded || decoded.hrp !== "naddr") {
+    return null;
+  }
+  const bytes = convertBits(decoded.words, 5, 8, false);
+  if (!bytes) {
+    return null;
+  }
+  let identifier = null;
+  let pubkey = "";
+  let kind = -1;
+  let index = 0;
+  while (index + 2 <= bytes.length) {
+    const type = bytes[index];
+    const length = bytes[index + 1];
+    const value = bytes.slice(index + 2, index + 2 + length);
+    if (value.length !== length) {
+      return null;
+    }
+    if (type === 0 && identifier === null) {
+      identifier = value;
+    } else if (type === 2 && !pubkey && length === 32) {
+      pubkey = value.map((byte) => byte.toString(16).padStart(2, "0")).join("");
+    } else if (type === 3 && kind < 0 && length === 4) {
+      kind = (value[0] << 24 >>> 0) + (value[1] << 16) + (value[2] << 8) + value[3];
+    }
+    index += 2 + length;
+  }
+  if (identifier === null || !pubkey || kind < 0) {
+    return null;
+  }
+  const text = decodeUtf8(identifier);
+  if (text === null) {
+    return null;
+  }
+  return { kind, pubkey, identifier: text };
+}
+function decodeUtf8(bytes) {
+  let out = "";
+  let index = 0;
+  while (index < bytes.length) {
+    const first = bytes[index];
+    let need = 0;
+    let codePoint = 0;
+    let min = 0;
+    if (first < 128) {
+      out += String.fromCharCode(first);
+      index += 1;
+      continue;
+    } else if (first >= 194 && first <= 223) {
+      need = 1;
+      codePoint = first & 31;
+      min = 128;
+    } else if (first >= 224 && first <= 239) {
+      need = 2;
+      codePoint = first & 15;
+      min = 2048;
+    } else if (first >= 240 && first <= 244) {
+      need = 3;
+      codePoint = first & 7;
+      min = 65536;
+    } else {
+      return null;
+    }
+    for (let k = 1; k <= need; k += 1) {
+      const next = bytes[index + k];
+      if (next === void 0 || (next & 192) !== 128) {
+        return null;
+      }
+      codePoint = codePoint << 6 | next & 63;
+    }
+    if (codePoint < min || codePoint > 1114111 || codePoint >= 55296 && codePoint <= 57343) {
+      return null;
+    }
+    out += String.fromCodePoint(codePoint);
+    index += need + 1;
+  }
+  return out;
+}
 
 // vendor/.bitgate-tree/packages/nostr/src/replaceable.js
 function getTagValue(event, name) {
@@ -177,17 +280,56 @@ function selectLatest(events) {
   }
   return winner;
 }
+var EVENT_FIELDS = ["id", "pubkey", "created_at", "kind", "tags", "content", "sig"];
+function eventFields(event) {
+  if (!event || typeof event !== "object") {
+    return null;
+  }
+  const source = (
+    /** @type {Record<string, unknown>} */
+    event
+  );
+  const copy = {};
+  for (const field of EVENT_FIELDS) {
+    const value = source[field];
+    if (value === void 0) {
+      continue;
+    }
+    copy[field] = field === "tags" && Array.isArray(value) ? value.map((tag) => Array.isArray(tag) ? [...tag] : tag) : value;
+  }
+  return (
+    /** @type {NostrEvent} */
+    /** @type {unknown} */
+    copy
+  );
+}
+function eventCopyKey(event) {
+  const fresh = eventFields(event);
+  return fresh ? JSON.stringify(fresh) : null;
+}
 async function verifyEvents(events, verify) {
   if (typeof verify !== "function") {
     return [...events ?? []];
   }
   const verified = [];
+  const verdicts = /* @__PURE__ */ new Map();
   for (const event of events ?? []) {
-    try {
-      if (await verify(event)) {
-        verified.push(event);
+    const fresh = eventFields(event);
+    if (!fresh) {
+      continue;
+    }
+    const key = JSON.stringify(fresh);
+    let ok = verdicts.get(key);
+    if (ok === void 0) {
+      try {
+        ok = await verify(fresh) === true;
+      } catch {
+        ok = false;
       }
-    } catch {
+      verdicts.set(key, ok);
+    }
+    if (ok) {
+      verified.push(fresh);
     }
   }
   return verified;
@@ -353,6 +495,10 @@ function decodePolicy(event) {
   }
   const parsed = parseIdentifier(getTagValue(event, "d"));
   if (parsed?.scope !== "policy") {
+    return null;
+  }
+  const scopeTag = getTagValue(event, "scope");
+  if (scopeTag && scopeTag !== "policy") {
     return null;
   }
   const content = typeof event.content === "string" ? event.content : "";
@@ -1221,12 +1367,13 @@ function decodeScopedList(event, { verify, root, now } = (
     return { ok: false, reason: "no_verifier" };
   }
   const at = clock(now);
-  if (!isEventShape(event)) {
+  const fresh = eventFields(event);
+  if (!isEventShape(fresh)) {
     return { ok: false, reason: "not_an_event" };
   }
   const e = (
     /** @type {NostrEvent} */
-    event
+    fresh
   );
   if (e.kind !== CANONICAL_KIND) {
     return { ok: false, reason: "wrong_kind" };
@@ -1305,12 +1452,13 @@ function resolveScopedList(events, { namespace, scope, subject, verify, root, no
   const candidates = [];
   const futureDated = /* @__PURE__ */ new Set();
   for (const event of Array.isArray(events) ? events : []) {
-    if (!isEventShape(event)) {
+    const fresh = eventFields(event);
+    if (!isEventShape(fresh)) {
       continue;
     }
     const e = (
       /** @type {NostrEvent} */
-      event
+      fresh
     );
     if (e.kind !== CANONICAL_KIND || !keys.includes(e.pubkey)) {
       continue;
@@ -1469,13 +1617,14 @@ function parseCurationSet(input, { requireSigned = false, addressKind = NSWP_WOR
   }
   return done(list);
 }
-function readCurationSet(event, { verify, addressKind } = (
+function readCurationSet(handed, { verify, addressKind } = (
   /** @type {any} */
   {}
 )) {
   if (typeof verify !== "function") {
     return { ok: false, reason: "no_verifier" };
   }
+  const event = eventFields(handed) ?? handed;
   const parsed = parseCurationSet(event, { requireSigned: true, addressKind });
   if (!parsed.valid || !parsed.list) {
     return { ok: false, reason: "invalid", errors: parsed.errors };
@@ -1528,12 +1677,13 @@ function resolveCurationSet(events, { coordinate, pubkey, d, verify, now, addres
   const futureDated = [];
   const seen = /* @__PURE__ */ new Set();
   for (const event of Array.isArray(events) ? events : []) {
-    if (!isSignedShape(event)) {
+    const fresh = eventFields(event);
+    if (!isSignedShape(fresh)) {
       continue;
     }
     const e = (
       /** @type {NostrEvent} */
-      event
+      fresh
     );
     if (e.kind !== CURATION_SET_KIND || e.pubkey !== pubkey || seen.has(e.id)) {
       continue;
@@ -1603,13 +1753,75 @@ var NAMED_LISTS = Object.freeze({
     namespace: "bitunlock.people",
     scope: "user-deny",
     answers: "Is this person blocked from selling and from being paid?"
+  }),
+  // Worlds that may be shops: a world on it may be paid a share for what is
+  // sold in it, where a platform's terms say `br:shops bitgate:<root>`. Being
+  // on it sells nothing and shows nothing by itself. Name given 2026-12-03.
+  shops: Object.freeze({
+    namespace: "bitunlock.shops",
+    scope: "address-allow",
+    answers: "May this world be a shop: be paid a share for what is sold in it?"
+  }),
+  // Items (NSWP-17, kind 37303): the portal operator's lists, one namespace
+  // per kind of thing. Names given by the orchestrator, 2026-12-03.
+  "items-allowed": Object.freeze({
+    namespace: "bitportal.items",
+    scope: "address-allow",
+    answers: "Is this item on the curated list? (Read only where items are curated.)"
+  }),
+  "items-blocked": Object.freeze({
+    namespace: "bitportal.items",
+    scope: "address-deny",
+    answers: "Is this item blocked?"
+  }),
+  "item-makers-allowed": Object.freeze({
+    namespace: "bitportal.items",
+    scope: "user-allow",
+    answers: "Are this maker's items on the curated list? (Read only where items are curated.)"
+  }),
+  "item-makers-blocked": Object.freeze({
+    namespace: "bitportal.items",
+    scope: "user-deny",
+    answers: "Are this maker's items blocked?"
+  }),
+  // The portal's own people-blocked (bitportal:governance:user-deny:v1), the
+  // list `bitgate lists` writes as `people-blocked`. Named apart here because
+  // `people-blocked` in this vocabulary is BitUnlock's. It also blocks that
+  // person's items.
+  // The portal's worlds blocked (NSWP world announcements, kind 37300): the
+  // same word and list `bitgate lists` writes as `worlds-blocked`.
+  "worlds-blocked": Object.freeze({
+    namespace: "bitportal",
+    scope: "address-deny",
+    answers: "Is this world blocked?"
+  }),
+  "portal-people-blocked": Object.freeze({
+    namespace: "bitportal",
+    scope: "user-deny",
+    answers: "Is this person blocked on the portal (their items too)?"
   })
 });
 var NAMED_DECISIONS = Object.freeze({
   "may-sell": Object.freeze(["sellers", "people-blocked"]),
   "may-be-paid": Object.freeze(["payees", "people-blocked"]),
   "may-sell-listing": Object.freeze(["listings-blocked", "people-blocked"]),
-  "may-sell-listing-curated": Object.freeze(["listings-allowed", "listings-blocked", "people-blocked"])
+  "may-sell-listing-curated": Object.freeze(["listings-allowed", "listings-blocked", "people-blocked"]),
+  // Items (the portal operator's lists). Answered on visibility; a block
+  // beats an allow, a people-block reaches a person's items, and no
+  // people-block applies to an operator (the root's protected keys).
+  "item-shown": Object.freeze(["items-blocked", "item-makers-blocked", "portal-people-blocked"]),
+  // Worlds: shown unless the world or its publisher is blocked; nothing an
+  // operator published can be blocked. Answered on visibility.
+  "world-shown": Object.freeze(["worlds-blocked", "portal-people-blocked"]),
+  // Curated: an item is shown only if it, or its maker, is allowed and it is
+  // not blocked. An operator's own items pass as allowed.
+  "item-shown-curated": Object.freeze([
+    "items-allowed",
+    "item-makers-allowed",
+    "items-blocked",
+    "item-makers-blocked",
+    "portal-people-blocked"
+  ])
 });
 var NAMED_LIST_ROLES = Object.freeze({
   ...DEFAULT_ROLE_CAPABILITIES,
@@ -1630,10 +1842,20 @@ function namedListIdentifier(name) {
   }
   return canonicalIdentifier(definition.namespace, definition.scope);
 }
-var LISTING_COORDINATE = /^30078:([0-9a-f]{64}):([^:\r\n][^\r\n]{0,255})$/;
+var LISTING_COORDINATE = /^(3[0-9]{4}):([0-9a-f]{64}):([^:\r\n][^\r\n]{0,255})$/;
 function parseListingCoordinate(value) {
   const match = typeof value === "string" ? LISTING_COORDINATE.exec(value) : null;
-  return match ? { type: "address", kind: "30078", pubkey: match[1], identifier: match[2] } : null;
+  return match ? { type: "address", kind: match[1], pubkey: match[2], identifier: match[3] } : null;
+}
+var ITEM_COORDINATE = /^37303:([0-9a-f]{64}):([^\u0000-\u001f\u007f]{1,128})$/su;
+function parseItemCoordinate(value) {
+  const match = typeof value === "string" ? ITEM_COORDINATE.exec(value) : null;
+  return match && match[2].length <= 128 ? { type: "address", kind: "37303", pubkey: match[1], identifier: match[2] } : null;
+}
+var WORLD_COORDINATE = /^37300:([0-9a-f]{64}):([^\u0000-\u001f\u007f]{1,128})$/su;
+function parseWorldCoordinate(value) {
+  const match = typeof value === "string" ? WORLD_COORDINATE.exec(value) : null;
+  return match && match[2].length <= 128 ? { type: "address", kind: "37300", pubkey: match[1], identifier: match[2] } : null;
 }
 var NAME_BY_D = new Map(Object.keys(NAMED_LISTS).map((name) => [namedListIdentifier(name), name]));
 function namedListOf(event) {
@@ -1656,13 +1878,14 @@ function encodeNamedList(name, targets) {
   namedListIdentifier(name);
   return encodeContribution({ actor: "", kind: definition.scope, targets }, definition.namespace);
 }
-function readNamedList(event, { verify } = (
+function readNamedList(handed, { verify } = (
   /** @type {any} */
   {}
 )) {
   if (typeof verify !== "function") {
     return { ok: false, reason: "no_verifier" };
   }
+  const event = eventFields(handed);
   const name = namedListOf(event);
   if (!name) {
     return { ok: false, reason: "not_a_named_list" };
@@ -1688,6 +1911,7 @@ function readNamedList(event, { verify } = (
   }
   const definition = NAMED_LISTS[name];
   const isListingList = definition.scope === "address-allow" || definition.scope === "address-deny";
+  const parseAddress = definition.namespace === "bitportal.items" ? parseItemCoordinate : definition.namespace === "bitportal" || definition.namespace === "bitunlock.shops" ? parseWorldCoordinate : parseListingCoordinate;
   const tagName = isListingList ? "a" : "p";
   const values = getTags(
     /** @type {NostrEvent} */
@@ -1697,7 +1921,7 @@ function readNamedList(event, { verify } = (
   const targets = /* @__PURE__ */ new Map();
   let skipped = 0;
   for (const value of values) {
-    const target = isListingList ? parseListingCoordinate(value) : typeof value === "string" && /^[0-9a-f]{64}$/.test(value) ? (
+    const target = isListingList ? parseAddress(value) : typeof value === "string" && /^[0-9a-f]{64}$/.test(value) ? (
       /** @type {GovernanceTarget} */
       { type: "user", pubkey: value }
     ) : null;
@@ -1708,6 +1932,47 @@ function readNamedList(event, { verify } = (
     }
   }
   return { ok: true, name, contribution: { ...contribution, targets: Array.from(targets.values()) }, skipped };
+}
+function resolveNamedLists(events, { verify } = (
+  /** @type {any} */
+  {}
+)) {
+  if (typeof verify !== "function") {
+    throw new TypeError("resolveNamedLists needs a signature check: pass { verify }. There is no unverified mode.");
+  }
+  const candidates = [];
+  let unverified = 0;
+  for (const handed of Array.isArray(events) ? events : []) {
+    const event = eventFields(handed);
+    if (!namedListOf(event)) {
+      continue;
+    }
+    let ok = false;
+    try {
+      ok = verify(
+        /** @type {NostrEvent} */
+        event
+      ) === true;
+    } catch {
+      ok = false;
+    }
+    if (ok) {
+      candidates.push(
+        /** @type {NostrEvent} */
+        event
+      );
+    } else {
+      unverified += 1;
+    }
+  }
+  const lists = [];
+  for (const event of selectReplaceable(candidates).values()) {
+    const read = readNamedList(event, { verify });
+    if (read.ok) {
+      lists.push({ name: read.name, contribution: read.contribution, skipped: read.skipped });
+    }
+  }
+  return { lists, dropped: { unverified } };
 }
 function contributionsForDecision(decision, lists) {
   const names = Object.hasOwn(NAMED_DECISIONS, decision) ? NAMED_DECISIONS[decision] : void 0;
@@ -1729,21 +1994,28 @@ function keepVerified(events, verify) {
   requireVerifier(verify, "keepVerified");
   const kept = [];
   let unverified = 0;
+  const verdicts = /* @__PURE__ */ new Map();
   for (const event of Array.isArray(events) ? events : []) {
-    let ok = false;
-    try {
-      ok = verify(
-        /** @type {NostrEvent} */
-        event
-      ) === true;
-    } catch {
-      ok = false;
-    }
-    if (ok) {
-      kept.push(
-        /** @type {NostrEvent} */
-        event
+    const fresh = eventFields(event);
+    const key = fresh === null ? null : JSON.stringify(fresh);
+    let ok = key === null ? false : verdicts.get(key);
+    if (ok === void 0) {
+      try {
+        ok = verify(
+          /** @type {NostrEvent} */
+          fresh
+        ) === true;
+      } catch {
+        ok = false;
+      }
+      verdicts.set(
+        /** @type {string} */
+        key,
+        ok
       );
+    }
+    if (ok && fresh) {
+      kept.push(fresh);
     } else {
       unverified += 1;
     }
@@ -1783,18 +2055,564 @@ function resolveVerifiedRoster(events, { verify, ...options } = (
   const { events: trusted, dropped } = keepVerified(events, verify);
   return { ...resolveAuthorityRoster(trusted, options), dropped };
 }
+
+// vendor/.bitgate-tree/packages/nostr/src/termLists.js
+var TERM_SCOPES = Object.freeze({
+  "topic-deny": "t",
+  "topic-allow": "t",
+  "word-deny": "word"
+});
+var TERM_MAX_LENGTH = Object.freeze({ t: 64, word: 100 });
+function normalizeTerm(tag, value) {
+  if (typeof value !== "string" || value.length === 0 || value.length > TERM_MAX_LENGTH[tag]) {
+    return null;
+  }
+  if (/[\u0000-\u001f\u007f]/.test(value)) {
+    return null;
+  }
+  if (tag === "t" && (/\s/.test(value) || value.startsWith("#"))) {
+    return null;
+  }
+  if (tag === "word" && (/^\s|\s$/.test(value) || /\s\s/.test(value) || /[^\S ]/.test(value))) {
+    return null;
+  }
+  return value.toLowerCase();
+}
+function decodeTermList(event) {
+  const e = (
+    /** @type {any} */
+    event
+  );
+  if (!e || typeof e !== "object" || e.kind !== CANONICAL_KIND || !Array.isArray(e.tags)) {
+    return null;
+  }
+  if (typeof e.pubkey !== "string" || !/^[0-9a-f]{64}$/.test(e.pubkey)) {
+    return null;
+  }
+  const ds = getTags(e, "d");
+  if (ds.length !== 1) {
+    return null;
+  }
+  const parsed = parseIdentifier(ds[0][1]);
+  if (!parsed || !Object.hasOwn(TERM_SCOPES, parsed.scope) || parsed.version !== "1") {
+    return null;
+  }
+  const scopeTag = getTagValue(e, "scope");
+  if (scopeTag && scopeTag !== parsed.scope) {
+    return null;
+  }
+  const scope = (
+    /** @type {"topic-deny"|"topic-allow"|"word-deny"} */
+    parsed.scope
+  );
+  const tag = (
+    /** @type {"t"|"word"} */
+    TERM_SCOPES[scope]
+  );
+  const terms = /* @__PURE__ */ new Set();
+  let skipped = 0;
+  for (const entry of getTags(e, tag)) {
+    const term = normalizeTerm(tag, entry[1]);
+    if (term === null) {
+      skipped += 1;
+    } else {
+      terms.add(term);
+    }
+  }
+  return {
+    actor: e.pubkey,
+    namespace: parsed.namespace,
+    scope,
+    terms: Array.from(terms).sort(),
+    skipped,
+    createdAt: Number.isInteger(e.created_at) ? e.created_at : 0
+  };
+}
+function encodeTermList({ namespace, scope, terms }) {
+  if (typeof namespace !== "string" || !namespace || namespace.includes(":")) {
+    throw new TypeError(`Invalid namespace: ${JSON.stringify(namespace)}`);
+  }
+  if (!Object.hasOwn(TERM_SCOPES, scope)) {
+    throw new TypeError(`Not a term scope: ${JSON.stringify(scope)}`);
+  }
+  const tag = (
+    /** @type {"t"|"word"} */
+    TERM_SCOPES[scope]
+  );
+  const normalized = /* @__PURE__ */ new Set();
+  for (const term of terms ?? []) {
+    const value = normalizeTerm(tag, term);
+    if (value === null) {
+      throw new TypeError(`Not a ${tag === "t" ? "hashtag" : "word"}: ${JSON.stringify(term)}`);
+    }
+    normalized.add(value);
+  }
+  return {
+    kind: CANONICAL_KIND,
+    content: "",
+    tags: [
+      ["d", `${namespace}:governance:${scope}:v1`],
+      ["v", "1"],
+      ["client", "bitgate"],
+      ["scope", scope],
+      ...Array.from(normalized).sort().map((value) => [tag, value])
+    ]
+  };
+}
+function resolveTermLists(events, { verify, namespace } = (
+  /** @type {any} */
+  {}
+)) {
+  if (typeof verify !== "function") {
+    throw new TypeError("resolveTermLists needs a signature check: pass { verify }. There is no unverified mode.");
+  }
+  const candidates = [];
+  let unverified = 0;
+  for (const handed of Array.isArray(events) ? events : []) {
+    const event = eventFields(handed);
+    const list = event && decodeTermList(event);
+    if (!list || namespace !== void 0 && list.namespace !== namespace) {
+      continue;
+    }
+    let ok = false;
+    try {
+      ok = verify(
+        /** @type {NostrEvent} */
+        event
+      ) === true;
+    } catch {
+      ok = false;
+    }
+    if (ok) {
+      candidates.push(
+        /** @type {NostrEvent} */
+        event
+      );
+    } else {
+      unverified += 1;
+    }
+  }
+  const lists = [];
+  for (const event of selectReplaceable(candidates).values()) {
+    const list = decodeTermList(event);
+    if (list) {
+      lists.push(list);
+    }
+  }
+  return { lists, dropped: { unverified } };
+}
+
+// vendor/.bitgate-tree/packages/nostr/src/listChange.js
+var WORLD_KIND = 37300;
+var ITEM_KIND = 37303;
+var LIST_MAX_FUTURE_SECONDS = 600;
+var OPERATOR_LISTS = Object.freeze({
+  "worlds-allowed": Object.freeze({ kind: CURATION_SET_KIND, scope: null, tag: "a", what: "worlds shown", suffix: "", addressKind: WORLD_KIND, noun: "world" }),
+  "worlds-blocked": Object.freeze({ kind: CANONICAL_KIND, scope: "address-deny", tag: "a", what: "worlds blocked", suffix: "", addressKind: WORLD_KIND, noun: "world" }),
+  "people-allowed": Object.freeze({ kind: CANONICAL_KIND, scope: "user-allow", tag: "p", what: "people allowed", suffix: "" }),
+  "people-blocked": Object.freeze({ kind: CANONICAL_KIND, scope: "user-deny", tag: "p", what: "people blocked (their items too)", suffix: "" }),
+  "topics-allowed": Object.freeze({ kind: CANONICAL_KIND, scope: "topic-allow", tag: "t", what: "hashtags allowed", suffix: "" }),
+  "topics-blocked": Object.freeze({ kind: CANONICAL_KIND, scope: "topic-deny", tag: "t", what: "hashtags blocked", suffix: "" }),
+  "words-blocked": Object.freeze({ kind: CANONICAL_KIND, scope: "word-deny", tag: "word", what: "words blocked", suffix: "" }),
+  "items-allowed": Object.freeze({ kind: CANONICAL_KIND, scope: "address-allow", tag: "a", what: "items allowed (read only where items are curated)", suffix: ".items", addressKind: ITEM_KIND, noun: "item" }),
+  "items-blocked": Object.freeze({ kind: CANONICAL_KIND, scope: "address-deny", tag: "a", what: "items blocked", suffix: ".items", addressKind: ITEM_KIND, noun: "item" }),
+  "item-makers-allowed": Object.freeze({ kind: CANONICAL_KIND, scope: "user-allow", tag: "p", what: "item makers allowed (read only where items are curated)", suffix: ".items" }),
+  "item-makers-blocked": Object.freeze({ kind: CANONICAL_KIND, scope: "user-deny", tag: "p", what: "item makers blocked", suffix: ".items" }),
+  shops: Object.freeze({
+    kind: CANONICAL_KIND,
+    scope: "address-allow",
+    tag: "a",
+    what: "worlds that may be shops (paid a share for what is sold in them); it sells and shows nothing by itself",
+    suffix: "",
+    fixedNamespace: "bitunlock.shops",
+    addressKind: WORLD_KIND,
+    noun: "world"
+  })
+});
+function listOf(word) {
+  const list = Object.hasOwn(OPERATOR_LISTS, word) ? OPERATOR_LISTS[word] : void 0;
+  if (!list) {
+    throw new TypeError(`Not a list: ${JSON.stringify(word)}. Lists: ${Object.keys(OPERATOR_LISTS).join(", ")}`);
+  }
+  return list;
+}
+function operatorListAddress(word, { namespace, operator }) {
+  const list = listOf(word);
+  if (typeof namespace !== "string" || !/^[a-z0-9][a-z0-9._-]{0,63}$/.test(namespace)) {
+    throw new TypeError(`Invalid namespace: ${JSON.stringify(namespace)}`);
+  }
+  if (typeof operator !== "string" || !/^[0-9a-f]{64}$/.test(operator)) {
+    throw new TypeError("The operator must be a 64-character lowercase hex pubkey");
+  }
+  const d = list.scope ? `${list.fixedNamespace ?? namespace + list.suffix}:governance:${list.scope}:v1` : namespace;
+  return { kind: list.kind, d, filter: { kinds: [list.kind], authors: [operator], "#d": [d] } };
+}
+function normalizeListEntry(word, input) {
+  const list = listOf(word);
+  if (typeof input !== "string" || input.length === 0) {
+    throw new TypeError("An entry is needed");
+  }
+  if (list.tag === "a") {
+    let kind;
+    let pubkey;
+    let identifier;
+    if (input.startsWith("naddr1")) {
+      const decoded = decodeNaddr(input);
+      if (!decoded) {
+        throw new TypeError("Not a valid naddr");
+      }
+      ({ kind, pubkey, identifier } = decoded);
+    } else {
+      const match = /^(\d+):([0-9a-f]{64}):(.+)$/s.exec(input);
+      if (!match) {
+        throw new TypeError(`A${list.noun === "item" ? "n item" : " world"} is a coordinate ${list.addressKind}:<64 lowercase hex>:<name>, or an naddr`);
+      }
+      kind = Number(match[1]);
+      pubkey = match[2];
+      identifier = match[3];
+    }
+    if (kind !== list.addressKind) {
+      throw new TypeError(`A${list.noun === "item" ? "n item" : " world"} is kind ${list.addressKind}, not ${kind}`);
+    }
+    if (!isAddressName(identifier)) {
+      throw new TypeError(`A${list.noun === "item" ? "n item" : " world"}'s name is 1 to 128 characters with no control characters`);
+    }
+    return `${list.addressKind}:${pubkey}:${identifier}`;
+  }
+  if (list.tag === "p") {
+    const hex = normalizePubkeyInput(input);
+    if (!hex) {
+      throw new TypeError("A person is an npub or a 64-character hex key");
+    }
+    return hex;
+  }
+  const term = normalizeTerm(
+    /** @type {"t"|"word"} */
+    list.tag,
+    input
+  );
+  if (term === null) {
+    throw new TypeError(
+      list.tag === "t" ? "A hashtag is one word, up to 64 characters, without # or control characters" : "A word or phrase is up to 100 characters, single spaces inside, none at either end"
+    );
+  }
+  return term;
+}
+function isAddressName(identifier) {
+  return typeof identifier === "string" && identifier.length > 0 && identifier.length <= 128 && !/[\u0000-\u001f\u007f]/.test(identifier);
+}
+function isReadable(word, event) {
+  const list = listOf(word);
+  if (list.kind === CURATION_SET_KIND) {
+    return parseCurationSet(event, { requireSigned: true }).valid;
+  }
+  if (list.tag === "t" || list.tag === "word") {
+    return decodeTermList(event) !== null;
+  }
+  const contribution = decodeContribution(
+    /** @type {NostrEvent} */
+    event
+  );
+  return contribution !== null && contribution.kind === list.scope;
+}
+function readListEntries(word, event) {
+  const list = listOf(word);
+  const entries = [];
+  for (const tag of event.tags ?? []) {
+    if (tag[0] !== list.tag) {
+      continue;
+    }
+    const value = entryValue(word, tag[1]);
+    if (value !== null && !entries.includes(value)) {
+      entries.push(value);
+    }
+  }
+  return entries;
+}
+function entryValue(word, value) {
+  const list = listOf(word);
+  if (typeof value !== "string") {
+    return null;
+  }
+  if (list.tag === "a") {
+    const match = /^(\d+):([0-9a-f]{64}):(.+)$/s.exec(value);
+    if (!match || Number(match[1]) !== list.addressKind || !isAddressName(match[3])) {
+      return null;
+    }
+    return `${list.addressKind}:${match[2]}:${match[3]}`;
+  }
+  if (list.tag === "p") {
+    return /^[0-9a-f]{64}$/.test(value) ? value : null;
+  }
+  return normalizeTerm(
+    /** @type {"t"|"word"} */
+    list.tag,
+    value
+  );
+}
+function chooseCurrentList(word, events, { namespace, operator, verify, now }) {
+  if (typeof verify !== "function") {
+    throw new TypeError("chooseCurrentList needs a signature check: pass { verify }");
+  }
+  if (!Number.isInteger(now)) {
+    throw new TypeError("now must be an integer number of unix seconds");
+  }
+  const { kind, d } = operatorListAddress(word, { namespace, operator });
+  const candidates = [];
+  const futureDated = [];
+  let unverified = 0;
+  const seen = /* @__PURE__ */ new Set();
+  for (const event of Array.isArray(events) ? events : []) {
+    const e = (
+      /** @type {any} */
+      eventFields(event)
+    );
+    if (!e || typeof e !== "object" || e.kind !== kind || e.pubkey !== operator || !Array.isArray(e.tags)) {
+      continue;
+    }
+    if (typeof e.id !== "string" || seen.has(e.id) || !Number.isInteger(e.created_at)) {
+      continue;
+    }
+    const ds = e.tags.filter((tag) => Array.isArray(tag) && tag[0] === "d");
+    if (ds.length !== 1 || ds[0][1] !== d) {
+      continue;
+    }
+    let ok = false;
+    try {
+      ok = verify(e) === true;
+    } catch {
+      ok = false;
+    }
+    if (!ok) {
+      unverified += 1;
+      continue;
+    }
+    seen.add(e.id);
+    if (e.created_at > now + LIST_MAX_FUTURE_SECONDS) {
+      futureDated.push(e.id);
+    } else {
+      candidates.push(e);
+    }
+  }
+  const current = selectLatest(candidates);
+  if (!current) {
+    return { current: null, readable: true, entries: [], futureDated, unverified };
+  }
+  const readable = isReadable(word, current);
+  return { current, readable, entries: readable ? readListEntries(word, current) : [], futureDated, unverified };
+}
+function planListChange(current, { word, op, entry, namespace, operator, now }) {
+  const list = listOf(word);
+  const { kind, d } = operatorListAddress(word, { namespace, operator });
+  if (op !== "add" && op !== "remove") {
+    throw new TypeError(`op must be "add" or "remove", not ${JSON.stringify(op)}`);
+  }
+  if (normalizeListEntry(word, entry) !== entry) {
+    throw new TypeError("Pass the entry as normalizeListEntry returns it");
+  }
+  if (!Number.isInteger(now)) {
+    throw new TypeError("now must be an integer number of unix seconds");
+  }
+  if (current && (current.kind !== kind || current.pubkey !== operator)) {
+    throw new TypeError("The current copy is not this operator's list");
+  }
+  const before = current ? readListEntries(word, current) : [];
+  const has = before.includes(entry);
+  if (op === "add" && has || op === "remove" && !has) {
+    return { status: "unchanged", before };
+  }
+  let tags = current ? current.tags.map((tag) => [...tag]) : startingTags(word, { namespace, d });
+  if (op === "add") {
+    tags.push([list.tag, entry]);
+  } else {
+    tags = tags.filter((tag) => !(tag[0] === list.tag && entryValue(word, tag[1]) === entry));
+  }
+  const template = {
+    kind,
+    content: current ? current.content : "",
+    tags,
+    created_at: current ? Math.max(now, current.created_at + 1) : now
+  };
+  const after = readListEntries(
+    word,
+    /** @type {NostrEvent} */
+    { ...template, id: "", pubkey: operator, sig: "" }
+  );
+  return {
+    status: "changed",
+    template,
+    before,
+    after,
+    added: op === "add" ? [entry] : [],
+    removed: op === "remove" ? [entry] : [],
+    created: !current
+  };
+}
+function startingTags(word, { namespace, d }) {
+  const list = listOf(word);
+  if (list.kind === CURATION_SET_KIND) {
+    return [["d", d], ["title", namespace], ["alt", `A list of spatial worlds: ${namespace}`]];
+  }
+  return [["d", d], ["v", "1"], ["client", "bitgate"], [
+    "scope",
+    /** @type {string} */
+    list.scope
+  ]];
+}
+function planNewList({ word, namespace, operator, now }) {
+  const { kind, d } = operatorListAddress(word, { namespace, operator });
+  if (!Number.isInteger(now)) {
+    throw new TypeError("now must be an integer number of unix seconds");
+  }
+  return {
+    status: "changed",
+    template: { kind, content: "", tags: startingTags(word, { namespace, d }), created_at: now },
+    before: [],
+    after: [],
+    added: [],
+    removed: [],
+    created: true
+  };
+}
+function checkPlannedList(word, handed, plan, { namespace, operator, verify }) {
+  const signed = eventFields(handed);
+  if (!signed) {
+    return { ok: false, reason: "the signed event does not pass its signature check" };
+  }
+  let verified = false;
+  try {
+    verified = verify(signed) === true;
+  } catch {
+    verified = false;
+  }
+  if (!verified) {
+    return { ok: false, reason: "the signed event does not pass its signature check" };
+  }
+  const chosen = chooseCurrentList(word, [signed], { namespace, operator, verify, now: signed.created_at });
+  if (chosen.current?.id !== signed.id || !chosen.readable) {
+    return { ok: false, reason: "the signed event does not read back as this list" };
+  }
+  const got = [...chosen.entries].sort();
+  const want = [...plan.after].sort();
+  if (got.length !== want.length || got.some((value, index) => value !== want[index])) {
+    return { ok: false, reason: "the signed event's entries differ from the planned list" };
+  }
+  return { ok: true };
+}
+
+// vendor/.bitgate-tree/packages/nostr/src/listsRead.js
+var LIST_KINDS = Object.freeze([
+  "user-deny",
+  "event-deny",
+  "address-deny",
+  "user-allow",
+  "event-allow",
+  "address-allow"
+]);
+var DENY_LIST_KINDS = Object.freeze(["user-deny", "event-deny", "address-deny"]);
+function listKindOf(event, namespace) {
+  const d = Array.isArray(event?.tags) ? event.tags.find((tag) => tag?.[0] === "d")?.[1] : void 0;
+  if (typeof d !== "string") return void 0;
+  if (event.kind === CANONICAL_KIND) {
+    return LIST_KINDS.find((kind) => canonicalIdentifier(namespace, kind) === d);
+  }
+  if (event.kind === LEGACY_KIND) {
+    const kind = (
+      /** @type {Record<string, string>} */
+      LEGACY_IDENTIFIERS[d]
+    );
+    return kind && LIST_KINDS.includes(kind) ? kind : void 0;
+  }
+  return void 0;
+}
+function isListRead(row) {
+  return row !== void 0 && (row.status === "ok" || row.status === "empty" || row.status === "known_empty") && row.futureDated.length === 0;
+}
+function resolveListsRead(events, options) {
+  const { signer, namespace, now, isVerified, relaysAnswered, knownEmpty } = options ?? /** @type {any} */
+  {};
+  if (typeof signer !== "string" || !/^[0-9a-f]{64}$/.test(signer)) {
+    throw new TypeError("resolveListsRead needs the operator key, 64 lowercase hex, as signer");
+  }
+  if (typeof isVerified !== "function") {
+    throw new TypeError("resolveListsRead needs isVerified; pass () => true only for events you checked yourself");
+  }
+  if (relaysAnswered !== void 0 && !(Number.isInteger(relaysAnswered) && relaysAnswered >= 0)) {
+    throw new TypeError("relaysAnswered must be a whole number of relays, 0 or more");
+  }
+  if (knownEmpty !== void 0 && !Array.isArray(knownEmpty)) {
+    throw new TypeError('knownEmpty must be an array of "<signer-hex>:<d>" strings');
+  }
+  const saved = new Set(
+    (knownEmpty ?? []).filter((entry) => typeof entry === "string" && /^[0-9a-f]{64}:[\s\S]+$/.test(entry))
+  );
+  const copies = /* @__PURE__ */ new Map();
+  for (const event of Array.isArray(events) ? events : []) {
+    if (event?.pubkey !== signer) continue;
+    const kind = listKindOf(event, namespace);
+    if (!kind) continue;
+    if (isVerified(event) !== true) continue;
+    copies.set(kind, [...copies.get(kind) ?? [], event]);
+  }
+  const lists = LIST_KINDS.map((kind) => {
+    const d = canonicalIdentifier(namespace, kind);
+    const all = copies.get(kind) ?? [];
+    const ahead = all.filter((event) => Number(event.created_at) > now + LIST_MAX_FUTURE_SECONDS);
+    const current = all.filter((event) => !ahead.includes(event)).sort((a, b) => Number(b.created_at) - Number(a.created_at) || String(a.id).localeCompare(String(b.id)));
+    const futureDated = ahead.map((event) => String(event.id));
+    const newest = current[0];
+    if (newest) {
+      const decoded = newest.kind === LEGACY_KIND ? decodeLegacyList(newest) : decodeContribution(newest);
+      if (!decoded) return { list: kind, signer, d, status: "unreadable", futureDated };
+      return { list: kind, signer, d, status: decoded.targets.length ? "ok" : "empty", futureDated };
+    }
+    const empty = futureDated.length === 0 && ((relaysAnswered ?? 0) >= 2 || saved.has(`${signer}:${d}`));
+    return { list: kind, signer, d, status: empty ? "known_empty" : "not_found", futureDated };
+  });
+  const result = {
+    signer,
+    lists,
+    unread: new Set(lists.filter((row) => !isListRead(row)).map((row) => row.list))
+  };
+  if (relaysAnswered !== void 0) result.relaysAnswered = relaysAnswered;
+  if (relaysAnswered !== void 0 || knownEmpty !== void 0) {
+    result.knownEmpty = lists.filter((row) => row.status === "known_empty").map((row) => `${row.signer}:${row.d}`).sort();
+  }
+  return result;
+}
+function knownEmptyNotices(read) {
+  const lines = [];
+  const deny = read.lists.filter((row) => DENY_LIST_KINDS.includes(row.list));
+  if (deny.some((row) => row.status === "known_empty")) {
+    const answered = read.relaysAnswered ?? 0;
+    const how = answered >= 2 ? `${answered} relays answered` : "known from an earlier load";
+    lines.push(
+      `No block list published for ${encodeNpub(read.signer)} (${how}); showing everyone. Publish one with \`bitgate lists new\`.`
+    );
+  }
+  if (read.relaysAnswered === void 0 && read.knownEmpty === void 0 && deny.some((row) => !isListRead(row))) {
+    lines.push(
+      `resolveListsRead was given neither relaysAnswered nor knownEmpty, so a block list no relay had stays unread: strangers stay held until ${encodeNpub(read.signer)} publishes one.`
+    );
+  }
+  return lines;
+}
 export {
   CANONICAL_KIND,
   CANONICAL_VERSION,
   CONTACT_LIST_KIND,
   CURATION_SET_KIND,
   CURATION_SET_LIMITS,
+  DENY_LIST_KINDS,
+  ITEM_COORDINATE,
   LABEL_KIND,
   LEGACY_COMMUNITY_SOURCES_IDENTIFIER,
   LEGACY_EDITORS_IDENTIFIER,
   LEGACY_IDENTIFIERS,
   LEGACY_KIND,
   LISTING_COORDINATE,
+  LIST_KINDS,
+  LIST_MAX_FUTURE_SECONDS,
   MAX_FUTURE_SECONDS,
   MAX_POLICY_BYTES,
   MAX_ROOT_KEYS,
@@ -1805,14 +2623,21 @@ export {
   NAMED_LISTS,
   NAMED_LIST_ROLES,
   NSWP_WORLD_KIND,
+  OPERATOR_LISTS,
   RELAY_LIST_KIND,
   REPORT_KIND,
   ROLE_SET_KIND,
   SCOPED_LIST_REFUSALS,
   SCOPED_LIST_SCOPES,
   SCOPED_LIST_VERSION,
+  TERM_MAX_LENGTH,
+  TERM_SCOPES,
+  WORLD_COORDINATE,
   bech32Decode,
+  bech32Encode,
   canonicalIdentifier,
+  checkPlannedList,
+  chooseCurrentList,
   contributionToLabel,
   contributionsForDecision,
   convertBits,
@@ -1827,6 +2652,7 @@ export {
   decodeLegacyList,
   decodeMixedContributions,
   decodeMuteList,
+  decodeNaddr,
   decodeNote,
   decodeNpub,
   decodePolicy,
@@ -1835,16 +2661,21 @@ export {
   decodeReport,
   decodeRoles,
   decodeScopedList,
+  decodeTermList,
   encodeAddressCoordinate,
   encodeContactList,
   encodeContribution,
   encodeLabel,
   encodeMuteList,
   encodeNamedList,
+  encodeNpub,
   encodeRelayList,
   encodeReport,
   encodeRoles,
   encodeScopedList,
+  encodeTermList,
+  eventCopyKey,
+  eventFields,
   extractMuteCategory,
   extractReportType,
   formatSubjectCoordinate,
@@ -1853,30 +2684,44 @@ export {
   groupAuthorsByWriteRelay,
   isCanonicalGovernanceEvent,
   isLegacyAdminEvent,
+  isListRead,
   isRelayHint,
   isSubjectIdentifier,
   isWireHex64,
   keepVerified,
+  knownEmptyNotices,
   labelTargets,
   labelsToContributions,
+  listKindOf,
   namedListIdentifier,
   namedListOf,
   normalizeCategory,
   normalizeEventIdInput,
+  normalizeListEntry,
   normalizePubkeyInput,
   normalizeRelayUrl,
+  normalizeTerm,
+  operatorListAddress,
   parseCurationSet,
   parseIdentifier,
+  parseItemCoordinate,
   parseListingCoordinate,
   parseScopedListIdentifier,
   parseSubjectCoordinate,
+  parseWorldCoordinate,
+  planListChange,
+  planNewList,
   readContributionLists,
   readCurationSet,
   readLabelContributions,
+  readListEntries,
   readNamedList,
   resolveAuthorityRoster,
   resolveCurationSet,
+  resolveListsRead,
+  resolveNamedLists,
   resolveScopedList,
+  resolveTermLists,
   resolveVerifiedRoster,
   scopedListAuthority,
   scopedListIdentifier,

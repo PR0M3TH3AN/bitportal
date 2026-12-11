@@ -213,12 +213,15 @@ if (take("fonts", "bitblocks-fonts")) {
 }
 
 // --- BitGate: its readers, for the operator's shadow comparison (scripts/shadow-bitgate.mjs) only ----------------
-// Nothing BitPortal serves uses it. Built from BitGate's committed tree at a pinned commit, read with `git archive`,
-// which changes nothing in its checkout: that checkout is BitGate's session's, read only, and its working files may
-// be mid-edit. BITGATE_COMMIT takes a newer commit; it must contain ace04a7 (the readers the shadow plan names).
-const BITGATE_COMMIT = process.env.BITGATE_COMMIT || "2220c95ebb70fadae746f0c88a482cafb92f9d32";
+// Nothing BitPortal serves uses it: BitGate in visitors' pages (its runtime, `setViewer`) is the owner's switch, never
+// this step's (BitGate docs/shadow-comparison.md, "BitPortal"; the orchestrator, 2026-12-11). Built from BitGate's
+// committed tree at a pinned commit, read with `git archive`, which changes nothing in the checkout it reads: beside
+// this repo that is BitGate's session's, read only, so BITGATE_CHECKOUT names a clean clone instead. The pin is the
+// release, v0.1.0 (78803ee). BITGATE_COMMIT takes another commit; it must contain ace04a7 (the readers the shadow plan
+// names).
+const BITGATE_COMMIT = process.env.BITGATE_COMMIT || "78803ee6cb25fe02a31532c456532bfad6b3f46f";
 if (take("bitgate", "@bitgate/readers")) {
-  const repo = join(siblings, "bitgate");
+  const repo = process.env.BITGATE_CHECKOUT || join(siblings, "bitgate");
   const commit = git(repo, "rev-parse", "--verify", `${BITGATE_COMMIT}^{commit}`);
   try {
     git(repo, "merge-base", "--is-ancestor", "ace04a7", commit);
