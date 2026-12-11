@@ -468,13 +468,13 @@
       "version": "0.1.0",
       "license": "MIT",
       "source": {
-        "commit": "2220c95ebb70fadae746f0c88a482cafb92f9d32",
+        "commit": "78803ee6cb25fe02a31532c456532bfad6b3f46f",
         "remote": "https://github.com/PR0M3TH3AN/bitgate.git"
       },
       "files": {
         "LICENSE": "23e1f76916d6a20d0e370fc6ac6288b3e68f4a2c426db6b7389260f2c5ab9396",
-        "core.js": "081602b8c64bc3d40069373b5b7e40e80f01609b965d1c88145765c1fb4d8d83",
-        "nostr.js": "c23dd83789c9286ec0828bd130fd1e3ccdae33b35df202779552b6213215fb39"
+        "core.js": "5bb4e1ff20b7b768d1fffd49830beaf8005622730b1e2712fd269ac4fd3a33b4",
+        "nostr.js": "6f2c6e5240d28d88041789895564580afdf08b153374639f10f64a36d3e81b6c"
       }
     }
   }
