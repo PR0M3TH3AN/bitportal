@@ -2132,34 +2132,40 @@ async function start(): Promise<void> {
   };
   // "Sign In using Phone", in a headset, for nobody signed in or a guest: BitLogin's own /headset/ page, where its
   // code, QR and the number to match are shown, never on this site. Once someone is signed in, the room is read again.
-  // In a headset, out of VR for a moment in the same press (the kit's `outOfVr`), then "Back into VR".
+  // In a headset, out of VR for a moment in the same press (the kit's `outOfVr`, its "phone" words), then "Back into VR".
+  // The kit runs the opening when it's ready, not always at once (in a browser that doesn't show windows in VR it says
+  // why first and holds a moment), so all that follows the page's opening is done in it, never after `outOfVr` returns.
   const phoneSignInHere = (create = false): void => {
-    let started: ReturnType<typeof signInFromPhone> = null;
+    if (!(create ? canCreateFromPhone() : canSignInFromPhone())) {
+      return void controls.say(create ? `${signInHost()} can't make an account from a phone just now.` : `${signInHost()} can't sign you in from a phone just now.`);
+    }
     outOfVr(
       controls,
       () => {
-        started = create ? createFromPhone() : signInFromPhone();
-        return { shown: !!started?.opened, gone: started ? started.done.then(() => {}) : Promise.resolve() };
-      },
-      "sign-in",
-    );
-    const said = started as ReturnType<typeof signInFromPhone>;
-    if (!said) return void controls.say(create ? `${signInHost()} can't make an account from a phone just now.` : `${signInHost()} can't sign you in from a phone just now.`);
-    void said.done.then((signedIn) => {
-      if (signedIn) return readAgain();
-      // The phone signed this device in as a site, without BitPortal's own set: one more Allow, here, gives the rest.
-      // The room is read again first, so the guest it was is gone from You (an account now, made or signed in), and
-      // says so once it is back.
-      if (needsAllow()) {
-        try {
-          sessionStorage.setItem(PHONE_SAID, create ? "made" : "signed");
-        } catch {
-          /* said generally once it is back */
+        const said = create ? createFromPhone() : signInFromPhone();
+        if (!said) {
+          controls.say(create ? `${signInHost()} can't make an account from a phone just now.` : `${signInHost()} can't sign you in from a phone just now.`);
+          return { shown: false, gone: Promise.resolve() };
         }
-        return readAgain();
-      }
-      controls.say(create ? `No account was made from a phone: the page at ${signInHost()} was closed first. Press Create an account using Phone to try again.` : `Nobody was signed in from a phone: the page at ${signInHost()} was closed first. Press Sign In using Phone to try again.`);
-    });
+        void said.done.then((signedIn) => {
+          if (signedIn) return readAgain();
+          // The phone signed this device in as a site, without BitPortal's own set: one more Allow, here, gives the rest.
+          // The room is read again first, so the guest it was is gone from You (an account now, made or signed in), and
+          // says so once it is back.
+          if (needsAllow()) {
+            try {
+              sessionStorage.setItem(PHONE_SAID, create ? "made" : "signed");
+            } catch {
+              /* said generally once it is back */
+            }
+            return readAgain();
+          }
+          controls.say(create ? `No account was made from a phone: the page at ${signInHost()} was closed first. Press Create an account using Phone to try again.` : `Nobody was signed in from a phone: the page at ${signInHost()} was closed first. Press Sign In using Phone to try again.`);
+        });
+        return { shown: said.opened, gone: said.done.then(() => {}) };
+      },
+      "phone",
+    );
   };
   // "Secure this account", for the guest: BitLogin's panel, over the room. Drawn by the page that keeps the screen
   // where one does, else by the room itself at BitPortal's own address (own-panel.ts); never a window, which can't

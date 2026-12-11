@@ -40,17 +40,19 @@ describe("signing in from a phone, in a headset", () => {
     expect(session).toContain("if (!made?.createFromPhone) return null;");
     expect(session).toContain('return typeof made?.createFromPhone === "function";');
     const room = await read("src/walk/main.ts");
-    // In the press that leaves VR, as signing in from the phone is.
-    expect(room).toContain("started = create ? createFromPhone() : signInFromPhone();");
+    // In the opening the kit runs as it leaves VR, as signing in from the phone is.
+    expect(room).toContain("const said = create ? createFromPhone() : signInFromPhone();");
     expect(room).toContain("phoneCreate: () => void phoneSignInHere(true),");
     expect(room).toContain("canCreate: canCreateFromPhone,");
     expect(room).toContain('sessionStorage.setItem(PHONE_SAID, create ? "made" : "signed");');
   });
   it("reads the room again once someone is signed in, and says so where nobody was", async () => {
     const room = await read("src/walk/main.ts");
-    // Out of VR in the same press, by the kit's own way, with whether the window really opened and when it has gone.
-    expect(room).toContain('return { shown: !!started?.opened, gone: started ? started.done.then(() => {}) : Promise.resolve() };');
-    expect(room).toContain('"sign-in",');
+    // Out of VR in the same press, by the kit's own way and its phone words, with whether the window really opened and
+    // when it has gone; the room waits on the phone in that opening, which the kit may run only after its hold.
+    expect(room).toContain("return { shown: said.opened, gone: said.done.then(() => {}) };");
+    expect(room).toContain('"phone",');
+    expect(room).not.toContain("const said = started as ReturnType<typeof signInFromPhone>;");
     expect(room).toContain("void said.done.then((signedIn) => {");
     expect(room).toContain("if (signedIn) return readAgain();");
     expect(room).toContain("Nobody was signed in from a phone");
