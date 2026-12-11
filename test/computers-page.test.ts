@@ -1,4 +1,6 @@
 import { describe, expect, it } from "vitest";
+// Imported with the file, not inside a test: its first import is slow on a busy machine, and a test's 5 s would pay it.
+import { pairLines } from "../src/walk/computers.js";
 
 // The visitor's computers, a page of their own (src/computers/main.ts), on the room's own code (src/walk/computers.ts).
 const read = async (path: string): Promise<string> => {
@@ -62,8 +64,7 @@ describe("Your computers in the shell's menu, over every world (shell/computers-
 });
 
 describe("adding a computer in a headset (walk/computers.ts, pairLines and the rows that ask)", () => {
-  it("shows its key whole, in groups of four, nothing left out", async () => {
-    const { pairLines } = await import("../src/walk/computers.js");
+  it("shows its key whole, in groups of four, nothing left out", () => {
     const npub = "npub1" + "qpzry9x8gf2tvdw0s3jn54khce6mua7l".repeat(2).slice(0, 58);
     const lines = pairLines(npub);
     expect(lines.join(" ").replace(/ /g, "")).toBe(npub);
