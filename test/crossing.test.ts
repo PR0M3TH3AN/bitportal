@@ -1,5 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { crossingFor, type CrossingFacts } from "../src/shared/crossing.js";
+import { loadSettings, noteDoors } from "../src/shared/settings.js";
+import { keptSettings, settingsToCarry } from "../src/shared/prefs.js";
 
 // The kit's one rule for every Airlock (`atTheDoor`, protocol/02-doors.md, "Doors straight through"), as BitPortal
 // takes it: a door that checks out goes straight through; the first one shows the card once with the kit's note;
@@ -45,7 +47,6 @@ describe("the visitor's door settings, kept and carried (settings.ts, prefs.ts)"
     const store = new Map<string, string>();
     const local = { getItem: (k: string) => store.get(k) ?? null, setItem: (k: string, v: string) => void store.set(k, v), removeItem: (k: string) => void store.delete(k) };
     vi.stubGlobal("localStorage", local);
-    const { loadSettings, noteDoors } = await import("../src/shared/settings.js");
     store.set("bitportal:settings", JSON.stringify({ airlock: "ask" }));
     expect(loadSettings("").doors).toBe("ask");
     store.set("bitportal:settings", JSON.stringify({ airlock: "known" }));
@@ -58,7 +59,6 @@ describe("the visitor's door settings, kept and carried (settings.ts, prefs.ts)"
   });
 
   it("carries Ask at each door to a world, and a world's word never turns it off", async () => {
-    const { keptSettings, settingsToCarry } = await import("../src/shared/prefs.js");
     const reader = (v: object) => ({ getItem: (k: string) => (k === "bitportal:settings" ? JSON.stringify(v) : null) });
     expect(keptSettings(reader({ doors: "ask" })).doors).toBe("ask");
     expect(keptSettings(reader({ airlock: "ask" })).doors).toBe("ask");

@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { publicAddressProblem } from "@nswp/core";
+import { untilNoneAsked } from "../src/shared/verify.js";
 
 const publicAddress = (a: string): boolean => publicAddressProblem(a) === null;
 
@@ -40,7 +41,6 @@ describe("an address from an announcement, fetched unasked", () => {
 
 describe("the lobby's checks of strangers' sites, pass after pass", () => {
   it("stops at the first pass that asks nobody, so it can't spin, and after its most passes whatever happens", async () => {
-    const { untilNoneAsked } = await import("../src/shared/verify.js");
     const left = [12, 12, 5, 0, 12];
     let passes = 0;
     expect(await untilNoneAsked(async () => { passes++; return left.shift() ?? 0; })).toBe(29);

@@ -4,7 +4,11 @@
 import { afterEach, describe, expect, it } from "vitest";
 import { getPublicKey } from "@nswp/core";
 import { guestOf, knownGuest } from "../src/shared/session.js";
-import { homeBag } from "../src/shared/bag.js";
+import { homeBag, startGuestBag } from "../src/shared/bag.js";
+import { guestName as ours, SECURE, SECURE_FIRST, guestNote, isBrave } from "../src/shared/guest.js";
+import { issueGuestPass } from "../src/shared/pass.js";
+import { isPanelMode } from "../src/shell/panel.js";
+import { ownPanelOffered } from "../src/shared/own-panel.js";
 
 const key = (n: number) => getPublicKey(new Uint8Array(32).fill(n));
 const guest = key(7);
@@ -90,7 +94,6 @@ describe("a guest's bag at home", () => {
 describe("a guest is themselves in the room (the owner: \"the same guest in every world\")", () => {
   it("is named by the kit's own words for its key, the same in the room and every world", async () => {
     const { guestName: kits } = await import("@nswp/core");
-    const { guestName: ours } = await import("../src/shared/guest.js");
     expect(ours).toBe(kits);
     expect(ours(guest)).toBe(ours(guest));
     const room = await read("src/walk/main.ts");
@@ -103,7 +106,6 @@ describe("a guest is themselves in the room (the owner: \"the same guest in ever
     expect(room).toContain("homeNotes.setWho(guestKey);");
   });
   it("is told to secure the account first where a lasting account is needed, with the press right there", async () => {
-    const { SECURE, SECURE_FIRST } = await import("../src/shared/guest.js");
     expect(SECURE_FIRST).toBe("Secure this account first");
     expect(SECURE).toBe("Secure this account");
     const room = await read("src/walk/main.ts");
@@ -120,7 +122,6 @@ describe("a guest is themselves in the room (the owner: \"the same guest in ever
     expect(computers).toContain("onclick: () => (dialog.close(), o.secure?.())");
   });
   it("is told who it is under You in BitLogin's words, and in Brave that the browser forgets guests", async () => {
-    const { guestNote, isBrave } = await import("../src/shared/guest.js");
     expect(guestNote(false)).toBe("You're a guest. Every world in BitPortal knows it's the same guest. This account lives in this browser only. Clearing this site's data loses it.");
     expect(guestNote(true)).toBe("You're a guest. Every world in BitPortal knows it's the same guest. This browser forgets guests when it closes. Secure this account to keep it.");
     expect(isBrave({ brave: {} })).toBe(true);
@@ -132,7 +133,6 @@ describe("a guest is themselves in the room (the owner: \"the same guest in ever
 describe("the guest's pass in the room, made by BitLogin", () => {
   it("is BitLogin's own pass for the session key, checked as any pass is, and refused as anyone else's", async () => {
     const { buildRoomPass, finalizeEvent } = await import("@nswp/core");
-    const { issueGuestPass } = await import("../src/shared/pass.js");
     const secret = new Uint8Array(32).fill(7);
     const origin = "https://portal.bitblocks.network";
     // A stand-in for BitLogin's `roomPass`: the whole pass, made and signed there, saying it is a guest.
@@ -160,13 +160,11 @@ describe("the guest's pass in the room, made by BitLogin", () => {
 
 describe("\"Secure this account\", in BitLogin's panel and never a window", () => {
   it("is the panel's own mode, for no world in particular", async () => {
-    const { isPanelMode } = await import("../src/shell/panel.js");
     expect(isPanelMode("secure")).toBe(true);
     const panel = await read("src/shell/panel.ts");
     expect(panel).toContain('const ownPage = (mode: PanelMode): boolean => mode === "account" || mode === "files" || mode === "wallet" || mode === "library" || mode === "secure";');
   });
   it("is drawn by BitPortal's own page itself only at BitPortal's own address, with nothing framing it", async () => {
-    const { ownPanelOffered } = await import("../src/shared/own-panel.js");
     expect(ownPanelOffered({ origin: "https://portal.bitblocks.network", framed: false })).toBe(true);
     expect(ownPanelOffered({ origin: "https://portal.bitblocks.network", framed: true })).toBe(false);
     expect(ownPanelOffered({ origin: "https://arcade.bitblocks.network", framed: false })).toBe(false);
@@ -198,7 +196,6 @@ describe("a guest's first bag, with the starter items in it (the kit's bag.start
     const store = { getItem: (k: string) => kept.get(k) ?? null, setItem: (k: string, v: string) => void kept.set(k, v) };
     const asked: string[][] = [];
     const said: string[] = [];
-    const { startGuestBag } = await import("../src/shared/bag.js");
     const bag = { start: async (items: string[]) => (asked.push(items), results.shift() as never) };
     const go = () => startGuestBag({ bag, guest, items: ["37303:a:x", "37303:a:y"], say: (t) => said.push(t) }, store);
     return { go, asked, said, kept };
