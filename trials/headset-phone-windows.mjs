@@ -237,11 +237,13 @@ async function headset(name, { windows = true, phoneSignsIn = false }) {
     // reads itself again, as whoever is signed in now, and says who that is on You.
     phoneDone = true;
     if (win) await win.close().catch(() => {});
-    const again = await until(async () => { try { return (await page.evaluate(() => performance.getEntriesByType("navigation")[0]?.type)) === "reload" && (await ev(() => window.__bitportalTest?.state?.ready === true)) ? true : null; } catch { return null; } }, 30000);
+    // The room is a frame of the page that keeps the screen (/shell/): it is that frame that reads itself again.
+    const again = await until(async () => { try { return (await ev(() => performance.getEntriesByType("navigation")[0]?.type)) === "reload" && (await ev(() => window.__bitportalTest?.state?.ready === true)) ? true : null; } catch { return null; } }, 30000);
     check(n("the phone signed them in: the room reads itself again"), !!again, null);
-    await ev(() => window.__bitportalTest.hud?.setOpen?.(true, "you"));
-    const you = await until(async () => { const t = await room().locator("body").innerText().catch(() => ""); return /Phone Person/.test(t) && /Sign out/.test(t) ? t : null; }, 20000);
-    check(n("and says who is signed in: their name on You, with Sign out"), !!you, (await room().locator("body").innerText().catch(() => "")).slice(0, 600));
+    // Who they are, on You: read from the menu's own model (the kit's `controls.view()`), what the menu draws.
+    const view = () => ev(() => JSON.stringify(window.__bitportalTest.controls.view())).catch(() => "");
+    const you = await until(async () => { const v = await view(); return /Phone Person/.test(v) && /Sign out/.test(v) && !/Sign In using Phone/.test(v) ? true : null; }, 20000);
+    check(n("and says who is signed in: their name on You, with Sign out, and no Sign In using Phone"), !!you, (await view()).slice(0, 600));
     check(n("no page errors"), errors.length === 0, errors);
     await ctx.close();
     return;
