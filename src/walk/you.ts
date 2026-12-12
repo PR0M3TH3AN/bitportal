@@ -117,6 +117,21 @@ export function addYou(o: YouOptions): You {
     },
   });
   controls.add(
+    // Signed in at the sign-in address for less than BitPortal asks (what a phone gives: BitLogin's needsMore, its
+    // pair-a-headset P1), they are nobody here until one more press allows the rest. Said once, that is easily missed
+    // in a headset (the owner, 2026-12-11), so it is the first row of You, on the bar too, until they press it. A guest
+    // is told of securing instead (the note above): BitLogin's guest is held for less than BitPortal asks, too.
+    {
+      id: "identity-allow",
+      section: "you",
+      icon: "you",
+      tone: "primary",
+      label: () => `Allow BitPortal at ${signInHost()}: one more press`,
+      short: "Allow",
+      hotbar: true,
+      hidden: () => !o.needsAllow?.() || !!o.signedInAs() || !!o.guest?.(),
+      act: () => o.signIn(),
+    },
     { id: "figure", section: "you", icon: "look", label: "Change how you look", short: "Look", act: () => openLook() },
     {
       id: "identity",
