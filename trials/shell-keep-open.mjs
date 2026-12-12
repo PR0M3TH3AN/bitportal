@@ -15,13 +15,14 @@
 // repository (NSWP, at the release the site is on) under its own, every press and key, each browser's own full
 // screen, Keyboard Lock and "Leave site?". Stand-ins: the world's code saying a round is played (one evaluate, as a
 // world's code calls `setPlaying`), that the page has a mouse (a headless browser reports none), the relays (closed)
-// and BitLogin (a blank page). What a trial can't show: whether Ctrl+W really stays inside the page, since a scripted
+// and BitLogin (a blank page, at each address of its family, as the vendored client lists it). What a trial can't
+// show: whether Ctrl+W really stays inside the page, since a scripted
 // press never reaches the browser's own shortcuts. That is for the owner's own browser.
 //
 //   npm run build && npm run trial -- trials/shell-keep-open.mjs [chrome|firefox|webkit]
 //   (NSWP: a checkout of the kit with its sites built; PW_OTHER: the folder of a playwright-core whose own Firefox and
 //   WebKit are on this machine, as the kit's trials/keep-open.mjs takes it)
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { servedFrom, ICE_FROM, iceStandIn } from "./served.mjs";
@@ -43,6 +44,24 @@ for (const [at, dir] of Object.entries(WORLDS)) if (!existsSync(join(dir, "index
 const kit = readFileSync(join(DIST, "..", "vendor", "nswp", "sdk-types", "keep-open.d.ts"), "utf8");
 const GAME_KEYS = [...kit.match(/GAME_KEYS: readonly \[([^\]]*)\]/)[1].matchAll(/"([A-Za-z0-9]+)"/g)].map((m) => m[1]);
 const CANT_HOLD_KEYS = kit.match(/CANT_HOLD_KEYS = "([^"]+)"/)[1];
+// BitLogin's family, read from the vendored client (public/vendor/bitlogin): the addresses that are one BitLogin, its
+// passkeys' "bitlogin.network" (`const $ = "bitlogin.network", U = [...]`). Each is stood in for by a blank page: a
+// world outside bitportal.network rightly asks bitlogin.network for its own signer (the kit's signer-site.ts
+// `signerForPage`), the Grove's hidden "Signer" frame among them, and BitPortal asks login.bitportal.network. Anything
+// outside the family is still "asked of anywhere else".
+const BITLOGIN_FAMILY = (() => {
+  const dir = join(DIST, "..", "public", "vendor", "bitlogin");
+  const found = new Set();
+  for (const f of readdirSync(dir).filter((f) => f.endsWith(".js"))) {
+    for (const m of readFileSync(join(dir, f), "utf8").matchAll(/=\s*"bitlogin\.network",\s*[\w$]+\s*=\s*\[([^\]]*)\]/g)) {
+      for (const o of m[1].matchAll(/"(https:\/\/[^"]+)"/g)) found.add(o[1]);
+    }
+  }
+  if (!found.has("https://bitlogin.network") || !found.has("https://login.bitportal.network")) {
+    throw new Error(`BitLogin's family wasn't found in the vendored client as it was: ${JSON.stringify([...found])}`);
+  }
+  return [...found];
+})();
 const portal = servedFrom(DIST);
 const worlds = Object.fromEntries(Object.entries(WORLDS).map(([at, dir]) => [at, servedFrom(dir)]));
 
@@ -92,7 +111,7 @@ for (const engine of ENGINES.filter((e) => !only || e.name === only)) {
       if (route.request().isNavigationRequest() && route.request().frame() === route.request().frame().page().mainFrame()) navigations.push(url.href);
       if (url.origin === PORTAL) return portal(route, url.pathname);
       if (worlds[url.origin]) return worlds[url.origin](route, url.pathname);
-      if (url.origin === "https://login.bitportal.network") return route.fulfill({ status: 200, contentType: "text/html", body: "<!doctype html><title>stand-in</title>" });
+      if (BITLOGIN_FAMILY.includes(url.origin)) return route.fulfill({ status: 200, contentType: "text/html", body: "<!doctype html><title>stand-in</title>" });
       // The rooms' connection service, stood in (served.mjs): asked as a room is joined, since kit 0.138.0.
       if (url.origin === ICE_FROM) return iceStandIn(route);
       elsewhere.add(url.origin);
