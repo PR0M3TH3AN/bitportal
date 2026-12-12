@@ -480,6 +480,14 @@ never takes a way back from its own address.
 
 Signed in, your profile takes the width of the page.
 
+A phone signs a headset in to BitLogin without what BitPortal asks for
+(BitLogin's pair-a-headset P1, and its "Create an account using Phone"), so
+BitPortal sees nobody until one more press here allows the rest. Until it is
+made, "Allow BitPortal at *the sign-in address*: one more press" is the
+first row of You, on the bar as well, and the line saying so is said again
+each time the menu opens. A line said once is easily missed in a headset
+(the owner, 2026-12-11). Not for a guest, who is told of securing instead.
+
 ### BitLogin's case in the real room
 
 BitLogin tries the room with both of its signers, paired from a phone, in its

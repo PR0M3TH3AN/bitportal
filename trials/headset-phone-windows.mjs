@@ -8,6 +8,9 @@
 //   2. a browser that doesn't say it (the Quest's own): the kit's way out of VR for a moment, said first, then the phone
 //      page, and the session ends, as it must for the page to be seen.
 //   3. as 2, and the phone signs them in: the room reads itself again and says who is signed in, on You.
+//   4. as 3, for less than BitPortal asks (what a phone gives: BitLogin's needsMore; the owner's Quest, 2026-12-11, came
+//      back with nobody): the row for the one more press is first in You, said again as the menu opens, back in VR, and
+//      on You in the headset, until it is pressed.
 // On the owner's Quest the session ended as in 2: BitBrowser either didn't say `windows` or gave the page nothing back
 // for the panel it drew (a page that can't see its window can't tell it stayed up, so the kit leaves VR). That is
 // BitBrowser's to answer (the orchestrator, 2026-12-10); this trial keeps BitPortal's half as it is.
@@ -18,6 +21,10 @@
 //
 // What is real: this checkout's build of the room and its shell, the kit in it, BitLogin's client as vendored. Made up:
 // the headset, `nswp.can`, BitLogin's signer (nobody is signed in) and a blank stand-in for its /headset/ page.
+//
+// The right hand points at the arch or a row from out in front of the face it is drawn on: since kit 0.153.0 the arch and
+// the menu lie flat on the forearm, and a ray from the height of the hands grazes them (main at kit 0.153.0 failed 21 of
+// 32 for it).
 //
 //   npm run build && npm run trial -- trials/headset-phone-windows.mjs
 import { existsSync } from "node:fs";
@@ -47,7 +54,7 @@ const check = (name, ok, got) => {
  * asked of the trial): then an account, holding what BitPortal asked for in its "want", as a phone pairing that gave it.
  */
 const ACCOUNT = "a1".repeat(32);
-const signerPage = `<!doctype html><meta charset="utf-8"><script>
+const signerPage = (less) => `<!doctype html><meta charset="utf-8"><script>
 const SITE = ${JSON.stringify(PORTAL)};
 let wanted = null;
 const say = (m) => parent.postMessage({ nswp: "nswp-signer", v: 1, ...m }, SITE);
@@ -58,7 +65,7 @@ addEventListener("message", async (e) => {
   if (!wanted) { try { wanted = JSON.parse(sessionStorage.getItem("wanted") || "null"); } catch {} }
   const done = (await window.__phoneDone?.()) === true && wanted;
   say(done
-    ? { t: "state", ...(d.id ? { id: d.id } : {}), unlocked: true, pubkey: ${JSON.stringify(ACCOUNT)}, name: "Phone Person", until: Math.floor(Date.now() / 1000) + 86400, remembered: true, taken: true, permissions: wanted }
+    ? { t: "state", ...(d.id ? { id: d.id } : {}), unlocked: true, pubkey: ${JSON.stringify(ACCOUNT)}, name: "Phone Person", until: Math.floor(Date.now() / 1000) + 86400, remembered: true, taken: true, permissions: ${less ? "[]" : "wanted"} }
     : { t: "state", ...(d.id ? { id: d.id } : {}), unlocked: false, taken: true });
 });
 say({ t: "ready" });
@@ -67,7 +74,7 @@ say({ t: "ready" });
 const browser = await pw.chromium.launch({ channel: "chrome", headless: true, args: ["--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist"] });
 
 /** One made-up headset: `windows`, whether the browser says it shows windows in VR. */
-async function headset(name, { windows = true, phoneSignsIn = false }) {
+async function headset(name, { windows = true, phoneSignsIn = false, less = false }) {
   const n = (t) => `${name}: ${t}`;
   const ctx = await browser.newContext({ ignoreHTTPSErrors: true, viewport: { width: 1100, height: 700 } });
   let phoneDone = false;
@@ -80,7 +87,7 @@ async function headset(name, { windows = true, phoneSignsIn = false }) {
     const url = new URL(route.request().url());
     if (url.protocol === "data:" || url.protocol === "blob:") return route.continue();
     if (url.origin === SIGN_IN) {
-      if (url.pathname === "/signer/") return route.fulfill({ status: 200, contentType: "text/html; charset=utf-8", body: signerPage });
+      if (url.pathname === "/signer/") return route.fulfill({ status: 200, contentType: "text/html; charset=utf-8", body: signerPage(less) });
       opened.push(url.pathname);
       return route.fulfill({ status: 200, contentType: "text/html; charset=utf-8", body: `<!doctype html><title>stand-in BitLogin ${url.pathname}</title>` });
     }
@@ -140,9 +147,22 @@ async function headset(name, { windows = true, phoneSignsIn = false }) {
       left.quaternion.x = 0; left.quaternion.y = 0; left.quaternion.z = Math.SQRT1_2; left.quaternion.w = Math.SQRT1_2;
       if (!at) return;
       const right = h.device.controllers.right;
-      const r0 = eyes.clone().set(eyes.x + 0.15, eyes.y - 0.2, eyes.z);
-      const a = rig.worldToLocal(r0.clone());
-      const b = rig.worldToLocal(eyes.clone().set(at[0], at[1], at[2]));
+      // From out in front of the face it is drawn on, straight at it: since kit 0.153.0 the arch, and the menu opened
+      // from it, lie flat on the forearm (its arm-up.ts \`armPlace\`), small, and a ray from the height of the hands
+      // grazes them and misses (main at kit 0.153.0 failed 21 of 32 for it). The face's normal, toward the eyes.
+      const target = eyes.clone().set(at[0], at[1], at[2]);
+      let face = null;
+      for (const name of ["nswp-menu-sheet", "nswp-arch"]) {
+        let o = null;
+        h.console.group.traverse((n) => { if (n.name === name && n.visible) o = n; });
+        if (!o) continue;
+        face = eyes.clone().set(0, 0, 1).applyQuaternion(o.getWorldQuaternion(top.quaternion.clone())).normalize();
+        break;
+      }
+      if (!face) face = eyes.clone().sub(target).normalize();
+      if (face.dot(eyes.clone().sub(target)) < 0) face.negate();
+      const a = rig.worldToLocal(target.clone().addScaledVector(face, 0.3));
+      const b = rig.worldToLocal(target.clone());
       const v = b.clone().sub(a).normalize();
       const vq = { x: v.y, y: -v.x, z: 0 };
       const w = 1 - v.z;
@@ -242,8 +262,35 @@ async function headset(name, { windows = true, phoneSignsIn = false }) {
     check(n("the phone signed them in: the room reads itself again"), !!again, null);
     // Who they are, on You: read from the menu's own model (the kit's `controls.view()`), what the menu draws.
     const view = () => ev(() => JSON.stringify(window.__bitportalTest.controls.view())).catch(() => "");
-    const you = await until(async () => { const v = await view(); return /Phone Person/.test(v) && /Sign out/.test(v) && !/Sign In using Phone/.test(v) ? true : null; }, 20000);
-    check(n("and says who is signed in: their name on You, with Sign out, and no Sign In using Phone"), !!you, (await view()).slice(0, 600));
+    if (!less) {
+      const you = await until(async () => { const v = await view(); return /Phone Person/.test(v) && /Sign out/.test(v) && !/Sign In using Phone/.test(v) ? true : null; }, 20000);
+      check(n("and says who is signed in: their name on You, with Sign out, and no Sign In using Phone"), !!you, (await view()).slice(0, 600));
+    } else {
+      // Signed in at BitLogin for less than BitPortal asks: nobody here until one more press, which stays in sight.
+      const ALLOW = `Allow BitPortal at ${new URL(SIGN_IN).host}: one more press`;
+      const first = await until(async () => { const v = await view(); const at = v.indexOf(ALLOW); return at >= 0 && at < v.indexOf("Change how you look") ? true : null; }, 20000);
+      check(n(`for less than BitPortal asks: "${ALLOW}" is the first row of You`), !!first, (await view()).slice(0, 600));
+      await ev(() => { window.__said = []; window.__bitportalTest.controls.onSay((t) => window.__said.push(t)); });
+      // Back into VR by a real press, and the menu brought up on the wrist as before: the line is said again.
+      await until(() => pressEnter(), 15000);
+      check(n("back in VR by a real press on Enter VR"), await until(presenting, 30000), await ev(() => window.__bitportalTest.state.xr));
+      await placeHands(null);
+      let up2 = false;
+      for (let tries = 0; tries < 3 && !up2; tries++) {
+        let was = "";
+        const at = await until(async () => { const a = await archAt(); const here = a ? a.map((v) => v.toFixed(3)).join(",") : ""; const still = a && here === was; was = here; return still ? a : null; }, 8000);
+        if (at) await pointAndPress(at);
+        up2 = !!(await until(async () => (await menu()).open, 4000));
+      }
+      check(n("the menu comes up on the wrist again"), up2, await menu());
+      const ASKS = "BitPortal asks for more than a world does: press Sign in here to see what, and allow it.";
+      const said2 = await until(async () => ((await ev(() => window.__said.slice())).some((t) => t.endsWith(ASKS)) ? true : null), 6000);
+      check(n("and as it opens, the one more press is said again"), !!said2, await ev(() => window.__said.slice()));
+      if ((await menu()).section !== "you") await pressOnMenu("You");
+      const onYou2 = await until(async () => ((await menu()).section === "you" ? true : null), 8000);
+      const row = onYou2 && (await until(() => ev((l) => window.__bitportalTest.console.sheet?.whereIs(l) ?? null, ALLOW), 8000));
+      check(n("and the row is there on You, in the headset, to be pressed"), !!row, await menu());
+    }
     check(n("no page errors"), errors.length === 0, errors);
     await ctx.close();
     return;
@@ -259,6 +306,7 @@ try {
   await headset("a browser that shows windows in VR", {});
   await headset("the Quest's own browser", { windows: false });
   await headset("the Quest's own browser, the phone signs them in", { windows: false, phoneSignsIn: true });
+  await headset("the Quest's own browser, the phone signs them in for less than BitPortal asks", { windows: false, phoneSignsIn: true, less: true });
 } finally {
   await browser.close();
 }

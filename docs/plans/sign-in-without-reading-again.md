@@ -1,0 +1,47 @@
+# Signing in without reading the room again (later)
+
+Held, 2026-12-11 (the orchestrator): written up here, not built.
+
+## Why it came up
+
+On the owner's Quest (BitBrowser, kit 0.153.0), "Create an account using Phone" finished, BitLogin's panel closed,
+and the room read itself again (`readAgain`: `location.reload()`, src/walk/main.ts) 40 ms later. It came back with
+nobody. Two causes:
+
+- **The real one, being fixed by BitLogin:** its create-by-phone carried no set for BitPortal, so the state was
+  `needsMore`, and BitPortal sees nobody until one more press allows the rest. BitPortal now keeps that press in
+  sight (the Allow row, first in You, said again as the menu opens).
+- **A second one:** BitLogin's frame in BitBrowser has no storage, so a grant there is for this visit only
+  (`remembered: false` in its signer's state). Reading the room again throws it away at once. Leaving the room and
+  coming back throws it away anyway, so only storage for the frame (BitBrowser's) makes it last.
+
+## What reading again protects
+
+The room is set up once, at load, for whoever `readSignedIn()` says. Reading again sets all of it up afresh:
+
+1. `signedInKey`, `signedInAs` and the guest key (`guestKey`);
+2. the room pass the people with them see them by (`nameMe` / `nameGuest`), signed again every three hours by a timer;
+3. their home world's frame (`homeOf`, `buildDoors`);
+4. their profile's settings, synced (`startSync`, once a page);
+5. notes (`homeNotes.setWho`);
+6. follows and messages (`homeFollows`, `homeMessages`: read `me()` live, but hold what they loaded);
+7. ratings (`refreshRatings`, counted from their follows);
+8. the bag, theirs or the guest's (`homeBag`; a guest's first bag, `startBag`);
+9. the You card and rows;
+10. the room they are in: a pass is asked for at each join, so the people there see the old one until they rejoin.
+
+## What it would take
+
+- **In place, for a sign-in that makes someone of nobody or a guest** (window, panel, phone, Secure): run the load
+  path's signed-in steps again instead of reading again. One timer for the pass, stopped when who they are changes;
+  the guest let go; bag and follows loaded afresh (`load(true)`); ratings and home frame again; the room joined again
+  under the new pass (the kit's `join` leaves first and asks for the identity afresh; whether the microphone stays on
+  is to be checked).
+- **Reading again stays for signing out and changing account**, where the old account's state would have to be
+  unwound.
+- **Only where BitLogin says the sign-in isn't kept** (`remembered: false`), at first: BitLogin's client 166 doesn't
+  pass `remembered` on in its state (its `take()` leaves it out); the orchestrator has asked BitLogin to.
+
+A first cut of this (in place only where `remembered === false`, with a trial case that wraps BitLogin's client to
+pass `remembered` on) was written and set aside on 2026-12-11. The risk is the ten parts above; it is worth it only if
+BitBrowser's reload (it carries VR through it, in 666 ms) or frame storage proves short.
