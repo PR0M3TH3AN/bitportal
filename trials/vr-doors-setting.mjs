@@ -138,8 +138,21 @@ try {
       left.quaternion.x = 0; left.quaternion.y = 0; left.quaternion.z = palmUp ? Math.SQRT1_2 : 0; left.quaternion.w = palmUp ? Math.SQRT1_2 : 1;
       if (!at) return;
       const right = h.device.controllers.right;
-      const a = rig.worldToLocal(eyes.clone().set(eyes.x + 0.12, eyes.y - 0.2, eyes.z));
-      const b = rig.worldToLocal(eyes.clone().set(at[0], at[1], at[2]));
+      // A press on the arm, from out in front of the face it is drawn on, straight at it: since kit 0.153.0 the arch,
+      // and the menu opened from it, lie flat on the forearm (its arm-up.ts \`armPlace\`), small, and a ray from the
+      // height of the hands grazes them and misses. Anything else (a door, out in the room) is pointed at as before.
+      const target = eyes.clone().set(at[0], at[1], at[2]);
+      let face = null;
+      for (const name of ["nswp-menu-sheet", "nswp-arch"]) {
+        let o = null;
+        h.console.group.traverse((n) => { if (n.name === name && n.visible) o = n; });
+        if (!o || o.getWorldPosition(eyes.clone()).distanceTo(target) > 0.4) continue;
+        face = eyes.clone().set(0, 0, 1).applyQuaternion(o.getWorldQuaternion(top.quaternion.clone())).normalize();
+        if (face.dot(eyes.clone().sub(target)) < 0) face.negate();
+        break;
+      }
+      const a = rig.worldToLocal(face ? target.clone().addScaledVector(face, 0.3) : eyes.clone().set(eyes.x + 0.12, eyes.y - 0.2, eyes.z));
+      const b = rig.worldToLocal(target.clone());
       const v = b.clone().sub(a).normalize();
       const vq = { x: v.y, y: -v.x, z: 0 };
       const w = 1 - v.z;
