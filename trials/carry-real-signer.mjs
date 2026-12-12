@@ -17,6 +17,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { servedFrom } from "./served.mjs";
 import { CARRY_CSP, CARRY_HTML, carryScript } from "../vendor/nswp/nswp-core.js";
+import { SEALED } from "./sealed.mjs";
 
 const NSWP = process.env.NSWP ?? `${process.env.HOME}/Documents/GitHub/Nostr-Spatial-Web-Protocol--NSWP-`;
 const pw = await import(`${NSWP}/node_modules/playwright-core/index.mjs`);
@@ -58,7 +59,8 @@ const browser = await pw.chromium.launch({
   channel: "chrome",
   headless: true,
   ignoreDefaultArgs: [`--disable-features=${disabled.join(",")}`],
-  args: ["--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist", `--disable-features=${disabled.filter((f) => f !== "ThirdPartyStoragePartitioning").join(",")}`],
+  // Sealed, with the seal's own feature in this list: Chrome keeps only one --disable-features.
+  args: [...SEALED().filter((a) => !a.startsWith("--disable-features=")), "--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist", `--disable-features=${[...disabled.filter((f) => f !== "ThirdPartyStoragePartitioning"), "WebRtcHideLocalIpsWithMdns"].join(",")}`],
 });
 
 /** A page of the trial's own at an address: BitLogin's client there, asked for the family's guest, as BitPortal asks. */

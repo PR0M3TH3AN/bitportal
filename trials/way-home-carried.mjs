@@ -15,6 +15,7 @@ import { existsSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { servedFrom } from "./served.mjs";
+import { SEALED } from "./sealed.mjs";
 
 const NSWP = process.env.NSWP ?? `${process.env.HOME}/Documents/GitHub/Nostr-Spatial-Web-Protocol--NSWP-`;
 const pw = await import(`${NSWP}/node_modules/playwright-core/index.mjs`);
@@ -36,7 +37,7 @@ setTimeout(() => {
   process.exit(2);
 }, 4 * 60 * 1000).unref();
 
-const browser = await pw.chromium.launch({ channel: "chrome", headless: true });
+const browser = await pw.chromium.launch({ channel: "chrome", headless: true, args: [...SEALED()] });
 /** One visitor's way home: what the made-up headset was asked, and when the room was asked for, in one log. */
 const wayHome = async ({ bitBrowser, grant, hash = "#xr=1" }) => {
   const ctx = await browser.newContext({ ignoreHTTPSErrors: true });

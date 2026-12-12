@@ -31,6 +31,7 @@
 // Every press is the mouse at a place on the screen. Pages are only read from.
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { extname, join, normalize } from "node:path";
+import { SEALED } from "./sealed.mjs";
 const NSWP = process.env.NSWP ?? `${process.env.HOME}/Documents/GitHub/Nostr-Spatial-Web-Protocol--NSWP-`;
 const pw = await import(`${NSWP}/node_modules/playwright-core/index.mjs`);
 const core = await import(`${NSWP}/packages/core/dist/index.js`);
@@ -56,7 +57,7 @@ const bag = core.finalizeEvent({ kind: core.BAG_KIND, created_at: T, tags: [["d"
 // against BitFeed's own reading.)
 const STAND_IN_BLOCK = core.finalizeEvent({ kind: 30078, created_at: T, tags: [["d", "bitportal.items:governance:address-deny:v1"], ["a", COORD]], content: "" }, key);
 const TYPES = { ".glb": "model/gltf-binary", ".js": "text/javascript", ".json": "application/json", ".ogg": "audio/ogg", ".webp": "image/webp", ".png": "image/png" };
-const browser = await pw.chromium.launch({ channel: "chrome", headless: true, args: ["--use-angle=swiftshader", "--enable-unsafe-swiftshader"] });
+const browser = await pw.chromium.launch({ channel: "chrome", headless: true, args: [...SEALED(), "--use-angle=swiftshader", "--enable-unsafe-swiftshader"] });
 const asked = [];
 /** Each request a visit makes: its address, the address of the frame that made it, and when. */
 const visit = async ({ signedIn, named, has = true, refuseFrame = false, wrongModel = false, standInBlock = false }) => {
