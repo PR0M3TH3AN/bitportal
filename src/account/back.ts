@@ -16,7 +16,7 @@ export interface WayBack {
   href: string | null;
   /** What the way back is called. */
   label: string;
-  /** The same, for someone who chose to stay anonymous. */
+  /** The same, for someone who chose to go as a guest. */
   guest: string;
   /** The world they asked to come back to, when that is where this leads. */
   door?: WhoDoor;

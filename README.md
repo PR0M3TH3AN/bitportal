@@ -390,7 +390,8 @@ only a software renderer or a made-up headset might get wrong.
 ## Who you are
 
 `/account/` is the one page where anyone starts signing in. It offers three
-things, each as easy as the others: stay anonymous, sign in or make a
+things, each as easy as the others: go as a guest (the same guest in every
+world, with what they carry, in that browser), sign in or make a
 profile, and, once signed in, be someone else or sign out. Signing in is
 done at BitLogin's own address (bitlogin.network), in a window of its own
 that the page's button opens, with "Powered by BitLogin" under the button.
