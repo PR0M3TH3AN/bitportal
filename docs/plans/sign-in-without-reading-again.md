@@ -17,12 +17,18 @@ Held, 2026-12-11 (the orchestrator). Built 2026-12-14 (the orchestrator: "start 
      (`doorsWhenFree`, each second);
   4. one `runSync()`;
   5. `homeNotes.setWho`;
-  6. follows `load(true)`, while messages are drawn again by the kit, keyed to who is signed in;
+  6. follows `load(true)`; messages, never loaded for nobody or a guest, are loaded by the kit's Messages tab as it
+     is drawn again for them;
   7. `refreshRatings()`;
   8. the bag `load(true)`;
   9. You, the menu and the room's rows drawn again;
   10. the room joined again with the kit's `rejoinAsSignedIn()`, which keeps the microphone and says who the room
       sees. A plain sentence is said where they weren't in a room.
+
+Trial: trials/sign-in-in-place.mjs, in a made-up headset with BitLogin's client stood in so it can say `remembered`.
+It covers the sign-in taken in place (no reload, a pass signed, the room rejoined under a new session naming them),
+a late answer to an earlier sign-in let go, and a sign-in saying nothing of `remembered` read again. Run with the
+turn guard switched off, the let-go case fails, as it should.
 
 The plan as held follows.
 

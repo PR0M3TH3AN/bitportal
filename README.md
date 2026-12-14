@@ -503,7 +503,12 @@ Signing out and changing account still read the Room again. An answer to an
 earlier sign-in, arriving after a later one began, is let go. Who is signed
 in is asked of BitLogin again before it is taken, and the Room is read again
 if it's someone else by then
-(docs/plans/sign-in-without-reading-again.md).
+(docs/plans/sign-in-without-reading-again.md). `trials/sign-in-in-place.mjs`
+checks it in the made-up headset, with BitLogin's client stood in:
+
+```
+npm run build && npm run trial -- trials/sign-in-in-place.mjs
+```
 
 ### BitLogin's case in the real room
 
