@@ -158,12 +158,20 @@ async function headset(name, { windows = false, old = false }) {
       right.quaternion.x = vq.x / len; right.quaternion.y = vq.y / len; right.quaternion.z = vq.z / len; right.quaternion.w = w / len;
     }, at ?? null);
   };
+  // The kit reads a controller once a frame, and a busy machine with software drawing gives a frame every 170 ms to 1 s
+  // (the desktop runner's measure, 2026-12-14): a trigger let go 150 ms after it was pulled can fall between two
+  // frames and never be seen. So each step waits for frames, not for time: the aim, drawn; the trigger held through two
+  // frames; let go, and drawn again. iwer draws the session's frames on the page's own.
+  const frames = (n) => ev((n) => new Promise((done) => { const next = (k) => (k ? requestAnimationFrame(() => next(k - 1)) : done(true)); next(n); }), n);
   const pointAndPress = async (at) => {
     await placeHands(at);
     await wait(400);
+    await frames(2);
     await ev(() => window.__bitportalTest.device.controllers.right.updateButtonValue("trigger", 1));
     await wait(150);
+    await frames(2);
     await ev(() => window.__bitportalTest.device.controllers.right.updateButtonValue("trigger", 0));
+    await frames(2);
     await wait(400);
   };
   /** Where the menu's arch is drawn now, on the wrist of the hand turned up; null while it isn't shown. */
@@ -178,8 +186,18 @@ async function headset(name, { windows = false, old = false }) {
     return [p.x, p.y, p.z];
   });
   const menu = () => ev(() => window.__bitportalTest.console.describe());
+  // Pressed once its place on the menu stands still (the same twice running): just after the menu opens its tab bar is
+  // still being laid out, and the You tab is told 4 cm from where it comes to rest, within the next 0.5-0.8 s; a press
+  // aimed there lands beside it (headset-bring, 2026-12-14: 4 of 28 failed on the You tab, now and then).
   const pressOnMenu = async (label) => {
-    const at = await until(() => ev((l) => window.__bitportalTest.console.sheet?.whereIs(l) ?? null, label), 8000);
+    let was = "";
+    const at = await until(async () => {
+      const here = await ev((l) => window.__bitportalTest.console.sheet?.whereIs(l) ?? null, label);
+      const key = here ? here.map((v) => v.toFixed(3)).join(",") : "";
+      const still = !!here && key === was;
+      was = key;
+      return still ? here : null;
+    }, 8000);
     if (!at) return false;
     await pointAndPress(at);
     return true;
