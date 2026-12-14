@@ -1145,10 +1145,12 @@ in the middle of the view, and Escape brings up the menu. In a headset,
 casual is stepping and intense is walking and turning smoothly. Each device
 keeps its own choice.
 
-Your controls are always one gesture away, here and in every world, whatever
-that world is showing on screen: the key left of 1 at a desk, two fingers
-held still on a touch screen, or B or Y held in a headset. The same gesture
-puts them away, and leaves the world's own screen as it was.
+Use the key left of 1 at a desk or hold two fingers still on a touch
+screen to summon the menu. In a headset, turn your palm up and select
+the Arch on your forearm. In [games with their own interface](docs/world-owned-interface.md),
+the key and hold bring up the game's menu first. Select the Arch to switch
+to BitPortal, then the game mark to return. A direct visit has the same
+game UI and optional sign-in as a visit through a door.
 
 You arrive in a world the way you left the last one: laid out for touch if
 you were tapping, for a mouse and keys if you were at a desk, and offered the
