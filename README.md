@@ -724,6 +724,19 @@ re-signing, the owner publishes each new event with the NSWP repo's CLI:
 node ../Nostr-Spatial-Web-Protocol--NSWP-/packages/cli/dist/nswp.mjs publish <event.json>
 ```
 
+### One place for BitBrowser's permissions
+
+BitBrowser treats BitPortal's worlds as one place, so one yes to the
+microphone covers them all, and BitLogin's frame gets its saved data without
+asking again. It learns which sites those are from a plain file at
+`/.well-known/bitbrowser-place.json`: `{"version": 1, "origins": [...]}`.
+Every build makes it afresh (`scripts/place-file.mjs`) from the starter set
+above, keeping only worlds whose signatures check as BitPortal's. Beside them
+it lists each of our worlds at its new bitportal.network name, BitPortal's own
+address, and BitLogin's addresses. A world announced by anyone else isn't
+in it. A newly listed world gets in once the owner signs it into the starter
+set, the next build after that, and the deploy that follows.
+
 ## Following people
 
 Choose someone in your home room (People, in the menu, or the picture over their head) and their card has **Follow**
