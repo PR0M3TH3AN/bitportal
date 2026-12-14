@@ -68,10 +68,10 @@ lobby or a world would need to agree with it on is in
   replaced in Settings. Click, tap or point at the floor and select to step
   closer to a door. The room's controls come from the NSWP controls kit, the
   same as every world's: on a flat screen a HUD with a row of keys along the
-  bottom (1 to 6 press them) and a Menu; in a headset a console that comes up
-  above your left wrist, or from the small **Menu** button low in front of
-  you. With controllers of any make, a stick turns you and steps you where
-  you point, and B or Y opens the console; tracked hands work by pinching.
+  bottom (1 to 6 press them) and a Menu. In a headset turn a hand palm up
+  and select the Arch on that forearm to open the console. Controller face
+  buttons stay available to the world. With controllers a stick turns you
+  and steps you where you point. Tracked hands work by pinching.
   Smooth walking is a choice under **Moving**. All of it is extra: pointing
   and selecting does everything. It has Turn around (the other wall is behind you), the room and
   microphone, the list, and a Display section for its colours. Any tab of
@@ -1145,10 +1145,12 @@ in the middle of the view, and Escape brings up the menu. In a headset,
 casual is stepping and intense is walking and turning smoothly. Each device
 keeps its own choice.
 
-Your controls are always one gesture away, here and in every world, whatever
-that world is showing on screen: the key left of 1 at a desk, two fingers
-held still on a touch screen, or B or Y held in a headset. The same gesture
-puts them away, and leaves the world's own screen as it was.
+Use the key left of 1 at a desk or hold two fingers still on a touch
+screen to summon the menu. In a headset, turn your palm up and select
+the Arch on your forearm. In [games with their own interface](docs/world-owned-interface.md),
+the key and hold bring up the game's menu first. Select the Arch to switch
+to BitPortal, then the game mark to return. A direct visit has the same
+game UI and optional sign-in as a visit through a door.
 
 You arrive in a world the way you left the last one: laid out for touch if
 you were tapping, for a mouse and keys if you were at a desk, and offered the

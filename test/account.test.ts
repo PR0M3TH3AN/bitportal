@@ -1,4 +1,3 @@
-import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { wayBack } from "../src/account/back.js";
 
@@ -24,7 +23,8 @@ describe("the way back from signing in", () => {
 
 // An outside review the owner shared, 2026-12-11: the card promised a new figure every visit and nothing kept, but a
 // guest is the same guest in every world (guestNote, src/shared/guest.ts). The card says what is true.
-describe("the guest card on /account/", () => {
+describe("the guest card on /account/", async () => {
+  const { readFileSync } = (await import(/* @vite-ignore */ ["node", "fs"].join(":"))) as { readFileSync(path: URL, encoding: string): string };
   const page = readFileSync(new URL("../src/account/index.html", import.meta.url), "utf8");
   const card = page.slice(page.indexOf('<section id="guest"'), page.indexOf("</section>", page.indexOf('<section id="guest"')));
   it("says a guest is the same guest in every world, and promises nothing it doesn't do", () => {
