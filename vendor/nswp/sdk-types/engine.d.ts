@@ -8,10 +8,10 @@ export { board, docent, DOCENT_POSE_FLOATS, figure, people, peopleInfo } from ".
 export { capturePreview, previewFaces, previewViews } from "./engine-panorama.js";
 export { doorGlow } from "./engine-glow.js";
 export { roomHear, roomHeard, roomSay, roomUnhear } from "./engine-room-values.js";
-/** Bumped when what the functions take or give changes, so an engine's side can tell. 20: `cover()` and `bounds()`. 21: `playing()`. 22: `press()`. 23: `held.at`, where to draw the held thing. 24: `main()`, the client's main place. 25: `files` in a frame, grown when models that failed may come now. 26: `acoustics()`, the room's echo. 27: `doorGlow()` and its `glow` event, a door's light in its picture's colour. 28: `worldMenu()`, the world's own tile, and its `world-row` and `world-menu` events. 29: the menu on the arm: `hands()` takes grips and the head and answers `arm`; `armTiles()` and `armTilesPixels()`; `kit().armTile` and `armMenu`. 30: `hands()` answers `armPlace`, where the arch and the menu go on the forearm, given each grip's `along`. */
-export declare const VERSION = 30;
+/** Bumped when what the functions take or give changes, so an engine's side can tell. 20: `cover()` and `bounds()`. 21: `playing()`. 22: `press()`. 23: `held.at`, where to draw the held thing. 24: `main()`, the client's main place. 25: `files` in a frame, grown when models that failed may come now. 26: `acoustics()`, the room's echo. 27: `doorGlow()` and its `glow` event, a door's light in its picture's colour. 28: `worldMenu()`, the world's own tile, and its `world-row` and `world-menu` events. 29: the menu on the arm: `hands()` takes grips and the head and answers `arm`; `armTiles()` and `armTilesPixels()`; `kit().armTile` and `armMenu`. 30: `hands()` answers `armPlace`, where the arch and the menu go on the forearm, given each grip's `along`. 31: `mainDoor()` and `still()`, and `kit().mainDoor`: the door to the main place drawn as its own. */
+export declare const VERSION = 31;
 /** The kit this script was built from, as a world's manifest should say it (`"kit": NSWP.KIT`). */
-export declare const KIT = "0.153.0";
+export declare const KIT = "0.154.0";
 /** Where the crossing's room is: "arriving" (doors shut, the world loading), "opening", "none", "leaving", "shut", or "failed". */
 export declare function crossing(): string;
 /**
@@ -83,6 +83,18 @@ export declare function go(destination: string, state?: string): string;
  * where there is none.
  */
 export declare function main(state?: string): boolean;
+/**
+ * Whether a door to `url` is the door to the visitor's main place, to be drawn as that door and no other (taller, warm
+ * neon, hyperspace inside: `kit().mainDoor`, docs/plans/the-cyberspace-door.md), as the Three.js kit draws its own.
+ */
+export declare function mainDoor(url: string): boolean;
+/**
+ * Whether the visitor wants things still: their look's Motion is off, or their system asks for less motion. What
+ * moves by itself, as the hyperspace in the main place's door does, holds still while this is true. Cheap to ask; ask
+ * it a few times a second at most.
+ */
+declare function wantsStill(): boolean;
+export { wantsStill as still };
 /** Take the visitor home: their own client's start. Returns false, and does nothing, when there is no way there. */
 export declare function home(state?: string): boolean;
 /**

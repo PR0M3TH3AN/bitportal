@@ -9,7 +9,7 @@ import {
   scrollMore,
   skinCss,
   skinnable
-} from "./shared-KFTDKRCP.js";
+} from "./shared-44M2LUTD.js";
 import {
   addViewCover,
   ago,
@@ -21,7 +21,7 @@ import {
   rgb,
   sayStays,
   viewCovers
-} from "./shared-VZ46BYEP.js";
+} from "./shared-P5YD43GN.js";
 import {
   escapeDoes,
   escapeHeld,

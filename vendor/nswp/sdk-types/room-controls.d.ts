@@ -138,7 +138,21 @@ export declare function addRoomControls(controls: Controls, presence: Presence, 
     travelling(): Travelling;
     following: Following;
     messaging: Messaging;
+    rejoinAsSignedIn(): Promise<boolean>;
 };
+/** What `joinAgain` needs of the room: the visitor's place in it, and leaving and joining. */
+export type RoomToJoinAgain = Pick<Presence, "session" | "micOn" | "roomName" | "roomPrivate" | "leave" | "join">;
+/**
+ * Leave the room the visitor is in and join it again, as whoever signs for them now: the same room, open or private,
+ * the screens they were watching let go first, and their microphone turned on again if it was on. Says who the room
+ * sees now, or that the microphone couldn't come back, or that joining again didn't work. False where they are in no
+ * room, or joining again failed.
+ */
+export declare function joinAgain(room: RoomToJoinAgain, steps: {
+    stopWatching: () => void;
+    microphone: () => Promise<boolean>;
+    tell: (words: string) => void;
+}): Promise<boolean>;
 /** How a visitor came into this page still among people: from the world before (`there`), or a refresh of this one. */
 export interface Carried {
     /** From the world before (`there`), a refresh of this page, or simply arriving here (`arrived`). */

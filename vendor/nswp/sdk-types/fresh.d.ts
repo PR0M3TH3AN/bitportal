@@ -24,7 +24,17 @@ export interface FreshOptions {
     now?: () => number;
     /** For tests: watch nothing by itself, and wait to be asked. */
     manual?: boolean;
+    /**
+     * Word of a new build, from whoever has it: calls `fn` each time, and returns what stops it. Left out: on a page
+     * on a local host, its development server's (`localBuilds`); everywhere else, none.
+     */
+    builds?: (fn: () => void) => () => void;
 }
+/**
+ * A development server's word of each new build of this site (`LOCAL_BUILD_PATH`; scripts/serve-local.mjs), for a
+ * page on a local host. A server without it answers with nothing, and nothing more is asked. A deployed site never.
+ */
+export declare function localBuilds(fn: () => void): () => void;
 /**
  * Load the page again, having first asked for it afresh. A plain reload asks the site whether the page has
  * changed, and where its HTML hasn't, the browser goes on with the copy it kept and the headers that copy came

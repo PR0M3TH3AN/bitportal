@@ -1,0 +1,185 @@
+/**
+ * The headset meter: one fixed run of a world's VR frames, measured in the page and reported by itself. Off unless the
+ * page's address asks for it (`?meter`, or `?meter=180` for 180 seconds), so a visitor never meets it.
+ *
+ * It counts every frame the page's VR session asks for, whatever draws them (three, Godot, a game's own engine): the
+ * time between frames (median, p95, p99, the worst), frames missed at the session's own rate (an interval k display
+ * periods long missed k − 1), the page's own script time inside its frame callbacks, long tasks, and the GPU's time
+ * where the browser gives a timer query. It starts 5 s after VR begins, counts for the run's length in 30-s parts with a
+ * short buzz on the controllers at each part and at the end, and stops early, saying so, if VR ends first.
+ *
+ * The report, which names no one (the browser, the page's address without its query, the frame rate, the device's cores
+ * and memory, the eye buffer's size), goes to the console as one line, `NSWP-METER {...}`, and to
+ * `globalThis.__nswpMeter`. With `meterTo=<address on this network>` in the address too, a "Send meter report" button
+ * opens that address's `/meter` page with the report after its "#" (a test laptop's drop page, which saves it): a
+ * visit, which an https page may make to a computer on the same network where it may not send to one.
+ *
+ * One line turns it on in any world: `startMeter({ label: "my-world" })` before VR starts. The kit's worlds do already.
+ */
+/** The meter's fixed numbers. */
+export declare const METER: {
+    /** Frames from VR's first this long are not counted: the session settling, the first uploads. */
+    readonly warmupMs: 5000;
+    /** A run's length when `?meter` names none. */
+    readonly defaultSeconds: 120;
+    readonly leastSeconds: 10;
+    readonly mostSeconds: 600;
+    /** Each part of a run, with a buzz at its start. */
+    readonly partSeconds: 30;
+    /** The display's rate where the session doesn't say (Quest 3S's own). */
+    readonly assumedHz: 72;
+    /** Seen, then reported, this long after the run ends: long tasks are told a little late. */
+    readonly settleMs: 600;
+};
+export declare const METER_FORMAT = "nswp-meter/1";
+/** One part of a run, or the whole of it. Times in ms; null where nothing was given. */
+export interface MeterPart {
+    part?: number;
+    frames: number;
+    medianMs: number | null;
+    p95Ms: number | null;
+    p99Ms: number | null;
+    worstMs: number | null;
+    missed: number;
+    missedPct: number | null;
+    scriptMedianMs: number | null;
+    scriptP95Ms: number | null;
+    longTasks: number;
+    longTaskMs: number;
+    gpuMedianMs: number | null;
+    gpuP95Ms: number | null;
+    calls: number | null;
+    triangles: number | null;
+}
+export interface MeterReport {
+    format: typeof METER_FORMAT;
+    label: string;
+    /** "BitBrowser", "Quest Browser" or another browser's short name. */
+    browser: string;
+    userAgent: string;
+    /** The page's address without its query or "#". */
+    page: string;
+    kit?: string;
+    hz: number;
+    hzSource: "session" | "assumed";
+    /** The run's length as asked, and what was counted. */
+    asked: number;
+    seconds: number;
+    endedEarly: boolean;
+    endReason: "time" | "vr-ended" | "stopped";
+    /** Times the session was hidden (the headset's own menu): those gaps are not counted as frames. */
+    hidden: number;
+    gpu: "given" | "not given";
+    device: {
+        cores?: number;
+        memoryGb?: number;
+        eyeWidth?: number;
+        eyeHeight?: number;
+        foveation?: number;
+        frameRates?: number[];
+    };
+    parts: MeterPart[];
+    whole: MeterPart;
+}
+/** What `?meter` and `?meterTo` ask for, or null when the meter isn't asked for. */
+export declare function meterAsked(search: string): {
+    seconds: number;
+    to: string | null;
+} | null;
+/**
+ * A `meterTo` address, if it is a computer on this network (a private or loopback IPv4 address, or a `.local` name,
+ * with a port or not), else null. Anyone can write a link, so a report is never offered to a public address.
+ */
+export declare function meterAddress(given: string | null): string | null;
+export interface MeterFrame {
+    /** The page's own time inside this frame's callbacks, ms. */
+    scriptMs?: number;
+    /** The session's frame rate, if it says. */
+    hz?: number;
+    calls?: number;
+    triangles?: number;
+}
+/**
+ * The counting, apart from any browser: fed each VR frame's time (the callback's own timestamp, ms), it says where the
+ * run stands. Frames with the same time are one frame (two callbacks in it): their script times add up.
+ */
+export declare class MeterCount {
+    readonly seconds: number;
+    readonly warmupMs: number;
+    readonly partMs: number;
+    state: "waiting" | "warming" | "counting" | "done";
+    endReason: MeterReport["endReason"] | null;
+    hz: number;
+    hzSource: MeterReport["hzSource"];
+    hidden: number;
+    private first;
+    private countStart;
+    private last;
+    private lastAt;
+    private endAt;
+    private part;
+    private readonly parts;
+    private lastScript;
+    constructor(o: {
+        seconds: number;
+        warmupMs?: number;
+        partSeconds?: number;
+    });
+    /** One frame. Says which part began with it (1-based), and whether the run finished with it. */
+    frame(t: number, f?: MeterFrame): {
+        partStarted?: number;
+        finished?: boolean;
+    };
+    /** The session was hidden (its menu up): the gap until the next frame isn't counted. */
+    hide(): void;
+    /** A long task (from a PerformanceObserver), timed on the same clock as the frames. */
+    longTask(start: number, durationMs: number): void;
+    /** The GPU's time for the frame at `t`, once the browser has it. */
+    gpu(t: number, ms: number): void;
+    /** VR ended, or the world stopped the meter. Before the run's end, the report says it ended early. */
+    end(reason: "vr-ended" | "stopped"): void;
+    private finish;
+    /** Seconds counted. */
+    counted(): number;
+    /** The parts that were reached, and the whole run. */
+    summary(): {
+        parts: MeterPart[];
+        whole: MeterPart;
+    };
+}
+/** The browser, by its own name. */
+export declare function browserName(ua: string): string;
+export interface MeterOptions {
+    /** The world's name in the report, or how to read it when the run ends. */
+    label?: string | (() => string);
+    /** The kit's version, where a world has it. */
+    kit?: string;
+    /** Calls and triangles drawn in the frame just ended (three: `() => renderer.info.render`). */
+    stats?: () => {
+        calls: number;
+        triangles: number;
+    } | undefined;
+    /** The context VR draws with, for the GPU's time where the browser gives a timer query. */
+    gl?: WebGLRenderingContext | WebGL2RenderingContext | null;
+    /** The page's query; `location.search` when left out. */
+    search?: string;
+    /** Called with the report as well as the console line. */
+    onReport?: (report: MeterReport) => void;
+}
+export interface MeterHandle {
+    readonly seconds: number;
+    /** Measures this session, if no run is on (the same session twice is one run). */
+    watch(session: object): void;
+    /** Ends the run now (the report says it was stopped). */
+    stop(): void;
+}
+/** The address a report is offered at: the `/meter` page of `to`, with the report after its "#". */
+export declare function meterLink(to: string, report: MeterReport): string;
+/**
+ * Turns the meter on when the page's address asks for it (`?meter`), and does nothing otherwise. Call once, before VR
+ * starts: it measures each immersive session the page starts or is offered from then on, one run each. A world that
+ * is handed its sessions some other way passes each to `watch` (the kit does, for every session it begins).
+ */
+export declare function startMeter(o?: MeterOptions): MeterHandle | null;
+/** For tests: lets `startMeter` be called again. */
+export declare function resetMeterForTests(): void;

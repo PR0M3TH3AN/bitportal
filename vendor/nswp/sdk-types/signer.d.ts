@@ -1,5 +1,6 @@
 import { type BagAddRefusal, type OwnerListChange, type Receipt, type NostrEvent, type Message, type SealedMessage, type SignerMore } from "@nswp/core";
 import { type VrConfirm, type VrFile, type VrPart, type VrWallet } from "@nswp/core";
+import { type SessionsRumor } from "@nswp/core";
 /** "none": the visitor has no client here that offers one. "locked": there is one, and it hasn't been unlocked for this world. */
 export type SignerState = "none" | "locked" | "unlocked";
 export interface WorldSigner {
@@ -382,6 +383,28 @@ export interface WorldSigner {
     unwrap(wrap: NostrEvent): Promise<Message | null>;
     /** Have the list of where their private messages reach them signed. Null as for `seal`. */
     reach(relays: readonly string[]): Promise<NostrEvent | null>;
+    /**
+     * The owner's Sessions relay (BitLogin's `docs/sessions-relay.md`, R5a; sessions.ts), for a page served from the
+     * relay's own address. Its sign-in (NIP-42) for `relay`, the address this page connected to, and its challenge:
+     * the signed kind 22242 to send as `["AUTH", event]`. Null if it is locked, or refused (the relay isn't the one
+     * their person set, or is off, or this isn't its site), or what came back isn't exactly that.
+     */
+    sessionsAuth(relay: string, challenge: string): Promise<NostrEvent | null>;
+    /**
+     * A message to one of their sessions, written and sealed by the signer: to the session, and to the visitor for
+     * their own copy. This page wraps each (kind 1059) and sends them. Null as for `sessionsAuth`, or for a session
+     * the signer hasn't seen announce itself.
+     */
+    sessionsSeal(to: string, text: string, replyTo?: string): Promise<{
+        message: SessionsRumor;
+        seals: [NostrEvent, NostrEvent];
+    } | null>;
+    /**
+     * A wrap from the Sessions relay, opened: the message read at a session thread's length, with its reply, subject
+     * and start. "not-sessions" for a wrap that isn't of the threads (or a reply whose session hasn't been opened yet:
+     * open the announcements first, or ask again). Null as for `sessionsAuth`.
+     */
+    sessionsOpen(wrap: NostrEvent): Promise<Message | "not-sessions" | null>;
     /**
      * Have the visitor's score signed (protocol/15-scores.md): for this world, on one of its boards. Any world its
      * visitor has unlocked may ask; a score is public, so ask only when the visitor has said to post it. What

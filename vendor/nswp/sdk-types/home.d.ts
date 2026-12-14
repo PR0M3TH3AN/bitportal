@@ -38,6 +38,12 @@ export interface PortalGateOptions {
      * lines on dark, for a place with a neon look. The opening, its glow and its sign are the same either way.
      */
     frame?: "alloy" | "wire";
+    /**
+     * Whether this is the door to the visitor's main place (main-door.ts): taller, warm neon round it, hyperspace inside,
+     * the same in every world, whatever `color` and `frame` say. Left out: whether its address is the main place the kit
+     * offers (`arrival.mainPlace()`).
+     */
+    main?: boolean;
 }
 export interface PortalGate {
     /** Place and turn this. The doorway stands on the floor at the group's origin and faces its local +Z. */
@@ -45,6 +51,8 @@ export interface PortalGate {
     /** The surface to aim at: test rays against this. */
     target: THREE.Mesh;
     destination: PortalDestination;
+    /** Whether it is the door to the visitor's main place, drawn as that door (`PortalGateOptions.main`). */
+    readonly main: boolean;
     /** 1 while a visitor is aiming at the portal, 0 otherwise. The glow follows it. */
     aimed: number;
     setLabel(label: string): void;

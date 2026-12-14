@@ -9,7 +9,7 @@ var SCHEMAS = {
   arrival: "nswp/arrival/0.3"
 };
 var WELL_KNOWN_PATH = "/.well-known/nswp.json";
-var KIT_VERSION = "0.153.0";
+var KIT_VERSION = "0.154.0";
 function parseKitVersion(v) {
   const m = typeof v === "string" ? /^(\d{1,4})\.(\d{1,4})\.(\d{1,4})$/.exec(v) : null;
   return m ? [Number(m[1]), Number(m[2]), Number(m[3])] : null;
@@ -1514,11 +1514,11 @@ var ScalarMultiplier = class {
       table[i] = table[i - 1].add(point);
     const windows = Math.ceil(bits / W);
     let acc = this.ZERO;
-    for (let window = windows - 1; window >= 0; window--) {
-      if (window !== windows - 1)
+    for (let window2 = windows - 1; window2 >= 0; window2--) {
+      if (window2 !== windows - 1)
         for (let d = 0; d < W; d++)
           acc = acc.double();
-      const digit = Number(n >> BigInt(window * W) & mask);
+      const digit = Number(n >> BigInt(window2 * W) & mask);
       let sel = table[0];
       for (let i = 1; i < size; i++)
         sel = i === digit ? table[i] : sel;
@@ -8142,6 +8142,13 @@ var MESSAGE_LIMITS = {
   /** No more than this many relays are taken from someone's list. */
   relays: 4
 };
+var SESSION_LIMITS = {
+  chars: 8e3,
+  /** The most characters of a session's name, its folder and its branch, as a reader keeps them. */
+  name: 100,
+  folder: 300,
+  branch: 200
+};
 var UNSEEN2 = [
   [0, 9],
   [11, 31],
@@ -8153,16 +8160,17 @@ var UNSEEN2 = [
   [65279, 65279],
   [65529, 65531]
 ];
-function cleanMessage(text3) {
+function cleanMessage(text3, chars = MESSAGE_LIMITS.chars) {
   if (typeof text3 !== "string") return "";
   let out = "";
-  for (const ch of text3.slice(0, MESSAGE_LIMITS.chars * 8).normalize("NFC")) {
+  for (const ch of text3.slice(0, chars * 8).normalize("NFC")) {
     const code = ch.codePointAt(0);
     out += UNSEEN2.some(([from, to]) => code >= from && code <= to) ? " " : ch;
   }
   out = out.replace(/[^\S\n]+/g, " ").replace(/ ?\n ?/g, "\n").replace(/\n{3,}/g, "\n\n").trim();
-  return [...out].slice(0, MESSAGE_LIMITS.chars).join("").trim();
+  return [...out].slice(0, chars).join("").trim();
 }
+var oneLine = (text3, chars) => cleanMessage(text3, chars).replace(/\n+/g, " ");
 function buildMessage(o) {
   const text3 = cleanMessage(o.text);
   if (!isHex64(o.from) || !isHex64(o.to) || o.from === o.to || !text3) return null;
@@ -8196,7 +8204,7 @@ function readSeal(opened) {
   if (!verifyEvent(seal) || seal.kind !== SEAL_KIND || seal.tags.length !== 0) return null;
   return seal;
 }
-function readMessage(opened, seal, reader) {
+function readMessage(opened, seal, reader, o = {}) {
   let m;
   try {
     m = JSON.parse(opened);
@@ -8207,22 +8215,27 @@ function readMessage(opened, seal, reader) {
   if (typeof m.content !== "string" || typeof m.created_at !== "number" || !Number.isInteger(m.created_at) || !Array.isArray(m.tags)) return null;
   if (!m.tags.every((t) => Array.isArray(t) && t.every((item) => typeof item === "string"))) return null;
   const to = [...new Set(m.tags.filter((t) => t[0] === "p" && isHex64(t[1])).map((t) => t[1]))];
-  const text3 = cleanMessage(m.content);
+  const text3 = cleanMessage(m.content, o.chars);
   if (to.length === 0 || !text3 || m.pubkey !== reader && !to.includes(reader)) return null;
   const id2 = getEventHash({ kind: MESSAGE_KIND, pubkey: m.pubkey, created_at: m.created_at, tags: m.tags, content: m.content });
-  return { id: id2, from: m.pubkey, to, text: text3, at: m.created_at };
+  const replyTo = m.tags.find((t) => t[0] === "e" && t[3] === "reply" && isHex64(t[1]))?.[1];
+  const subject = oneLine(m.tags.find((t) => t[0] === "subject")?.[1], SESSION_LIMITS.name);
+  const started = m.tags.find((t) => t[0] === "nswp-session" && t[1] === "start");
+  const name = started ? oneLine(started[2], SESSION_LIMITS.name) : "";
+  const session = name ? { name, folder: oneLine(started[3], SESSION_LIMITS.folder), branch: oneLine(started[4], SESSION_LIMITS.branch) } : null;
+  return { id: id2, from: m.pubkey, to, text: text3, at: m.created_at, ...replyTo ? { replyTo } : {}, ...subject ? { subject } : {}, ...session ? { session } : {} };
 }
 function writtenWith(message, reader) {
   const others = [.../* @__PURE__ */ new Set([message.from, ...message.to])].filter((k) => k !== reader);
   return others.length === 1 ? others[0] : "";
 }
-function openWrap(wrap, secretKey) {
+function openWrap(wrap, secretKey, o = {}) {
   const reader = getPublicKey(secretKey);
   if (!looksLikeWrap(wrap, reader)) return null;
   try {
     const seal = readSeal(nip44Decrypt(wrap.content, getConversationKey(secretKey, wrap.pubkey)));
     if (!seal) return null;
-    return readMessage(nip44Decrypt(seal.content, getConversationKey(secretKey, seal.pubkey)), seal, reader);
+    return readMessage(nip44Decrypt(seal.content, getConversationKey(secretKey, seal.pubkey)), seal, reader, o);
   } catch {
     return null;
   }
@@ -8273,6 +8286,39 @@ function buildMessageRelays(relays, now) {
   if (clean3.length === 0) return null;
   return { kind: MESSAGE_RELAYS_KIND, created_at: Math.floor(now), tags: clean3.map((url) => ["relay", url]), content: "" };
 }
+
+// packages/core/src/sessions.ts
+var RELAY_AUTH_KIND = 22242;
+function cleanChallenge(input) {
+  return typeof input === "string" && input.length >= 1 && input.length <= 256 && /^[\x20-\x7e]+$/.test(input) ? input : "";
+}
+function isSessionsAuthAsked(signed, o) {
+  if (!o.pubkey || !verifyEvent(signed) || signed.kind !== RELAY_AUTH_KIND || signed.pubkey !== o.pubkey || signed.content !== "") return false;
+  const tags = signed.tags;
+  return tags.length === 2 && tags.some((t) => t.length === 2 && t[0] === "relay" && t[1] === o.relay) && tags.some((t) => t.length === 2 && t[0] === "challenge" && t[1] === o.challenge);
+}
+function isSessionsSealAsked(sealed, o) {
+  const s = sealed;
+  if (!o.pubkey || !s || typeof s !== "object" || !Array.isArray(s.seals) || s.seals.length !== 2) return false;
+  const m = s.message;
+  if (!m || typeof m !== "object" || m.kind !== MESSAGE_KIND || m.pubkey !== o.pubkey || !m.content || m.content !== o.text || typeof m.created_at !== "number") return false;
+  const want = [["p", o.to], ...o.replyTo ? [["e", o.replyTo, "", "reply"]] : []];
+  if (JSON.stringify(m.tags) !== JSON.stringify(want)) return false;
+  if (m.id !== getEventHash({ kind: MESSAGE_KIND, pubkey: o.pubkey, created_at: m.created_at, tags: m.tags, content: m.content })) return false;
+  return s.seals.every((seal) => verifyEvent(seal) && seal.kind === SEAL_KIND && seal.pubkey === o.pubkey && seal.tags.length === 0);
+}
+function readSessionsMessage(rumor, reader) {
+  const r = rumor;
+  if (!r || typeof r !== "object" || !isHex64(r.pubkey) || !isHex64(r.id)) return null;
+  let read;
+  try {
+    read = readMessage(JSON.stringify(r), { pubkey: r.pubkey }, reader, { chars: SESSION_LIMITS.chars });
+  } catch {
+    return null;
+  }
+  return read && read.id === r.id ? read : null;
+}
+var cleanSessionsText = (text3) => cleanMessage(text3, SESSION_LIMITS.chars);
 
 // packages/core/src/score.ts
 var SCORE_KIND = 37306;
@@ -8743,6 +8789,9 @@ function readSignerRequest(data) {
   const listing = d.t === "buy" || d.t === "have" ? cleanListing(d.listing) || cleanThingSold(d.listing) : "";
   if ((d.t === "buy" || d.t === "have") && listing) return { t: d.t, id: d.id, listing };
   if (d.t === "file-save" && cleanFileName(d.name) && cleanFileBytes(d.bytes)) return { t: "file-save", id: d.id, name: cleanFileName(d.name), type: cleanFileType(d.type), bytes: cleanFileBytes(d.bytes), private: d.private !== false };
+  if (d.t === "sessionsAuth" && typeof d.relay === "string" && d.relay.length <= 300 && cleanChallenge(d.challenge)) return { t: "sessionsAuth", id: d.id, relay: d.relay, challenge: d.challenge };
+  if (d.t === "sessionsSeal" && isHex64(d.to) && cleanSessionsText(d.text) && (d.replyTo === void 0 || isHex64(d.replyTo))) return { t: "sessionsSeal", id: d.id, to: d.to, text: cleanSessionsText(d.text), ...isHex64(d.replyTo) ? { replyTo: d.replyTo } : {} };
+  if (d.t === "sessionsOpen" && hasEventShape(d.event)) return { t: "sessionsOpen", id: d.id, event: d.event };
   if (d.t === "follow" && (d.list === null || d.list && typeof d.list === "object") && isHex64(d.add) !== isHex64(d.remove)) {
     return { t: "follow", id: d.id, list: d.list, ...isHex64(d.add) ? { add: d.add } : { remove: d.remove } };
   }
@@ -8798,7 +8847,7 @@ function readSignerReply(data) {
     const asked = readVrConfirm(d);
     return asked ? { t: "confirm", id: d.id, ...asked } : null;
   }
-  if (d.t === "refused") return { t: "refused", id: d.id, ...cleanLine(d.words, REFUSED_WORDS) ? { words: cleanLine(d.words, REFUSED_WORDS) } : {}, ...BAG_ADD_REFUSALS.includes(d.why) ? { why: d.why } : {} };
+  if (d.t === "refused") return { t: "refused", id: d.id, ...cleanLine(d.words, REFUSED_WORDS) ? { words: cleanLine(d.words, REFUSED_WORDS) } : {}, ...BAG_ADD_REFUSALS.includes(d.why) ? { why: d.why } : d.why === "not-sessions" ? { why: "not-sessions" } : {} };
   if (d.t === "bagAdded" && hasEventShape(d.event)) return { t: "bagAdded", id: d.id, event: d.event, ...d.had === true ? { had: true } : {} };
   if (d.t === "asking") return { t: "asking", id: d.id };
   if (d.t === "wallet" && cleanWalletUri(d.uri)) return { t: "wallet", id: d.id, uri: cleanWalletUri(d.uri) };
@@ -8817,6 +8866,8 @@ function readSignerReply(data) {
   if (d.t === "signed" && d.event && typeof d.event === "object") return { t: "signed", id: d.id, event: d.event, ...hasEventShape(d.device) ? { device: d.device } : {} };
   if (d.t === "found" && isHex64(d.d)) return { t: "found", id: d.id, d: d.d };
   if (d.t === "sealed" && d.message && typeof d.message === "object" && Array.isArray(d.seals) && d.seals.length === 2) return { t: "sealed", id: d.id, message: d.message, seals: d.seals };
+  if (d.t === "sessionsSealed" && d.message && typeof d.message === "object" && Array.isArray(d.seals) && d.seals.length === 2 && d.seals.every(hasEventShape)) return { t: "sessionsSealed", id: d.id, message: d.message, seals: d.seals };
+  if (d.t === "sessionsMessage" && d.message && typeof d.message === "object") return { t: "sessionsMessage", id: d.id, message: d.message };
   if (d.t === "message" && cleanRead(d.message)) return { t: "message", id: d.id, message: cleanRead(d.message) };
   if (d.t === "opened" && cleanSlot(d.slot) && fitsInSave(d.data) && typeof d.at === "number" && Number.isFinite(d.at)) return { t: "opened", id: d.id, slot: cleanSlot(d.slot), data: d.data, at: d.at };
   return null;
@@ -11837,6 +11888,7 @@ function parseSpeechControl(text3) {
 
 // packages/core/src/local.ts
 var LOCAL_MAP_PATH = "/.well-known/nswp-local.json";
+var LOCAL_BUILD_PATH = "/.well-known/nswp-build";
 var LOCAL_MAP_WAIT = 2e3;
 var LOCAL_MAP_LIMIT = 64;
 var FOLLOWED_MOST = 16384;
@@ -11897,6 +11949,20 @@ function mapFromLocal(url, map) {
 }
 var NONE = /* @__PURE__ */ new Map();
 var loading;
+var localServerSaid;
+function localSaid() {
+  if (localServerSaid) return localServerSaid;
+  if (!onLocalHost() || typeof fetch !== "function") return localServerSaid = Promise.resolve(null);
+  localServerSaid = (async () => {
+    try {
+      const res = await fetch(LOCAL_MAP_PATH, { cache: "no-store", credentials: "omit" });
+      return res.ok ? await res.json() : null;
+    } catch {
+      return null;
+    }
+  })();
+  return localServerSaid;
+}
 function onLocalHost() {
   try {
     return typeof location !== "undefined" && (location.protocol === "http:" || location.protocol === "https:") && isLocalHost(location.hostname);
@@ -11906,16 +11972,21 @@ function onLocalHost() {
 }
 function localMap() {
   if (loading) return loading;
-  if (!onLocalHost() || typeof fetch !== "function") return loading = Promise.resolve(NONE);
-  loading = (async () => {
-    try {
-      const res = await fetch(LOCAL_MAP_PATH, { cache: "no-store", credentials: "omit" });
-      return res.ok ? cleanLocalMap(await res.json()) : NONE;
-    } catch {
-      return NONE;
-    }
-  })();
-  return loading;
+  return loading = localSaid().then((d) => d ? cleanLocalMap(d) : NONE);
+}
+function sessionsRelayAt(served, page) {
+  const path = served && typeof served === "object" && !Array.isArray(served) ? served.sessionsRelay : void 0;
+  if (typeof path !== "string" || !/^\/[a-z0-9-]{1,40}$/.test(path)) return null;
+  if (page.protocol !== "https:" || !isLocalHost(page.hostname)) return null;
+  return `wss://${page.host}${path}`;
+}
+async function sessionsRelayHere() {
+  const d = await localSaid();
+  try {
+    return sessionsRelayAt(d, location);
+  } catch {
+    return null;
+  }
 }
 function mapSoon() {
   const asked = localMap();
@@ -11928,8 +11999,9 @@ async function toLocal(url) {
 async function fromLocal(url) {
   return mapFromLocal(url, await mapSoon());
 }
-function setLocalMap(map) {
+function setLocalMap(map, o = {}) {
   loading = map ? Promise.resolve(map) : void 0;
+  localServerSaid = map ? Promise.resolve(o.sessionsRelay ? { sessionsRelay: o.sessionsRelay } : null) : void 0;
 }
 
 // packages/core/src/doors.ts
@@ -12266,6 +12338,409 @@ function unheardPerformers(perf) {
     }
   }
   return out;
+}
+
+// packages/core/src/meter.ts
+var METER = {
+  /** Frames from VR's first this long are not counted: the session settling, the first uploads. */
+  warmupMs: 5e3,
+  /** A run's length when `?meter` names none. */
+  defaultSeconds: 120,
+  leastSeconds: 10,
+  mostSeconds: 600,
+  /** Each part of a run, with a buzz at its start. */
+  partSeconds: 30,
+  /** The display's rate where the session doesn't say (Quest 3S's own). */
+  assumedHz: 72,
+  /** Seen, then reported, this long after the run ends: long tasks are told a little late. */
+  settleMs: 600
+};
+var METER_FORMAT = "nswp-meter/1";
+function meterAsked(search) {
+  const q = new URLSearchParams(search);
+  if (!q.has("meter")) return null;
+  const given = q.get("meter") ?? "";
+  const n = given === "" || given === "1" ? METER.defaultSeconds : Number(given);
+  if (!Number.isFinite(n) || n <= 0) return null;
+  const seconds = Math.round(Math.min(METER.mostSeconds, Math.max(METER.leastSeconds, n)));
+  return { seconds, to: meterAddress(q.get("meterTo")) };
+}
+function meterAddress(given) {
+  if (!given) return null;
+  const m = /^([a-z0-9.-]+?)(?::(\d{1,5}))?$/i.exec(given.trim());
+  if (!m) return null;
+  const host = m[1].toLowerCase();
+  const port = m[2] ? Number(m[2]) : null;
+  if (port !== null && (port < 1 || port > 65535)) return null;
+  const v4 = /^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/.exec(host);
+  let near2 = false;
+  if (v4) {
+    const [a, b] = [Number(v4[1]), Number(v4[2])];
+    if ([v4[1], v4[2], v4[3], v4[4]].some((x) => Number(x) > 255)) return null;
+    near2 = a === 10 || a === 127 || a === 172 && b >= 16 && b <= 31 || a === 192 && b === 168;
+  } else near2 = /^[a-z0-9-]+(\.[a-z0-9-]+)*\.local$/.test(host);
+  return near2 ? port !== null ? `${host}:${port}` : host : null;
+}
+var emptyPart = () => ({ intervals: [], script: [], gpu: [], calls: [], triangles: [], missed: 0, longTasks: 0, longTaskMs: 0 });
+var quantile = (sorted, q) => sorted.length ? sorted[Math.min(sorted.length - 1, Math.max(0, Math.ceil(q * sorted.length) - 1))] : null;
+var round1 = (x) => x === null ? null : Math.round(x * 10) / 10;
+function summarise(s) {
+  const iv = [...s.intervals].sort((a, b) => a - b);
+  const sc = [...s.script].sort((a, b) => a - b);
+  const gp = [...s.gpu].sort((a, b) => a - b);
+  const median = (xs) => {
+    const t = [...xs].sort((a, b) => a - b);
+    return quantile(t, 0.5);
+  };
+  return {
+    frames: iv.length,
+    medianMs: round1(quantile(iv, 0.5)),
+    p95Ms: round1(quantile(iv, 0.95)),
+    p99Ms: round1(quantile(iv, 0.99)),
+    worstMs: round1(iv.length ? iv[iv.length - 1] : null),
+    missed: s.missed,
+    missedPct: iv.length ? round1(100 * s.missed / (iv.length + s.missed)) : null,
+    scriptMedianMs: round1(quantile(sc, 0.5)),
+    scriptP95Ms: round1(quantile(sc, 0.95)),
+    longTasks: s.longTasks,
+    longTaskMs: Math.round(s.longTaskMs),
+    gpuMedianMs: round1(quantile(gp, 0.5)),
+    gpuP95Ms: round1(quantile(gp, 0.95)),
+    calls: median(s.calls),
+    triangles: median(s.triangles)
+  };
+}
+var MeterCount = class {
+  seconds;
+  warmupMs;
+  partMs;
+  state = "waiting";
+  endReason = null;
+  hz = METER.assumedHz;
+  hzSource = "assumed";
+  hidden = 0;
+  first = null;
+  countStart = null;
+  last = null;
+  lastAt = null;
+  endAt = null;
+  part = -1;
+  parts;
+  lastScript = null;
+  constructor(o) {
+    this.seconds = o.seconds;
+    this.warmupMs = o.warmupMs ?? METER.warmupMs;
+    this.partMs = (o.partSeconds ?? METER.partSeconds) * 1e3;
+    this.parts = Array.from({ length: Math.max(1, Math.ceil(this.seconds * 1e3 / this.partMs)) }, emptyPart);
+  }
+  /** One frame. Says which part began with it (1-based), and whether the run finished with it. */
+  frame(t, f = {}) {
+    if (this.state === "done" || !Number.isFinite(t)) return {};
+    if (this.first === null) {
+      this.first = t;
+      this.state = "warming";
+    }
+    if (this.state === "warming") {
+      if (t < this.first + this.warmupMs) return {};
+      this.state = "counting";
+      this.countStart = this.last = this.lastAt = t;
+      this.part = 0;
+      return { partStarted: 1 };
+    }
+    if (t === this.lastAt) {
+      if (this.lastScript && f.scriptMs !== void 0) this.lastScript.list[this.lastScript.index] += f.scriptMs;
+      return {};
+    }
+    if (this.lastAt !== null && t < this.lastAt) return {};
+    this.lastAt = t;
+    if (this.last === null) {
+      this.last = t;
+      return {};
+    }
+    const interval = t - this.last;
+    this.last = t;
+    const elapsed = t - this.countStart;
+    const i = Math.min(this.parts.length - 1, Math.floor(elapsed / this.partMs));
+    const s = this.parts[i];
+    if (f.hz !== void 0 && Number.isFinite(f.hz) && f.hz > 0) {
+      this.hz = f.hz;
+      this.hzSource = "session";
+    }
+    s.intervals.push(interval);
+    s.missed += Math.max(0, Math.round(interval * this.hz / 1e3) - 1);
+    if (f.scriptMs !== void 0) {
+      s.script.push(f.scriptMs);
+      this.lastScript = { list: s.script, index: s.script.length - 1 };
+    } else this.lastScript = null;
+    if (f.calls !== void 0) s.calls.push(f.calls);
+    if (f.triangles !== void 0) s.triangles.push(f.triangles);
+    const out = {};
+    if (i !== this.part) {
+      this.part = i;
+      out.partStarted = i + 1;
+    }
+    if (elapsed >= this.seconds * 1e3) {
+      this.finish("time", t);
+      out.finished = true;
+    }
+    return out;
+  }
+  /** The session was hidden (its menu up): the gap until the next frame isn't counted. */
+  hide() {
+    if (this.state !== "counting") return;
+    this.hidden++;
+    this.last = null;
+  }
+  /** A long task (from a PerformanceObserver), timed on the same clock as the frames. */
+  longTask(start, durationMs) {
+    if (this.countStart === null || start < this.countStart) return;
+    if (this.endAt !== null && start > this.endAt) return;
+    const i = Math.min(this.parts.length - 1, Math.floor((start - this.countStart) / this.partMs));
+    this.parts[i].longTasks++;
+    this.parts[i].longTaskMs += durationMs;
+  }
+  /** The GPU's time for the frame at `t`, once the browser has it. */
+  gpu(t, ms) {
+    if (this.countStart === null || t < this.countStart || !Number.isFinite(ms)) return;
+    if (this.endAt !== null && t > this.endAt) return;
+    const i = Math.min(this.parts.length - 1, Math.floor((t - this.countStart) / this.partMs));
+    this.parts[i].gpu.push(ms);
+  }
+  /** VR ended, or the world stopped the meter. Before the run's end, the report says it ended early. */
+  end(reason) {
+    if (this.state === "done") return;
+    this.finish(reason, this.lastAt);
+  }
+  finish(reason, at) {
+    this.state = "done";
+    this.endReason = reason;
+    this.endAt = at;
+  }
+  /** Seconds counted. */
+  counted() {
+    return this.countStart === null || this.endAt === null ? 0 : Math.round((this.endAt - this.countStart) / 100) / 10;
+  }
+  /** The parts that were reached, and the whole run. */
+  summary() {
+    const reached = this.part < 0 ? [] : this.parts.slice(0, this.part + 1);
+    const all = emptyPart();
+    for (const p of reached) {
+      all.intervals.push(...p.intervals);
+      all.script.push(...p.script);
+      all.gpu.push(...p.gpu);
+      all.calls.push(...p.calls);
+      all.triangles.push(...p.triangles);
+      all.missed += p.missed;
+      all.longTasks += p.longTasks;
+      all.longTaskMs += p.longTaskMs;
+    }
+    return { parts: reached.map((p, i) => ({ part: i + 1, ...summarise(p) })), whole: summarise(all) };
+  }
+};
+function browserName(ua) {
+  if (/BitBrowser|Wolvic/i.test(ua)) return "BitBrowser";
+  if (/OculusBrowser/i.test(ua)) return "Quest Browser";
+  if (/Firefox\//.test(ua)) return "Firefox";
+  if (/Edg\//.test(ua)) return "Edge";
+  if (/Chrome\//.test(ua)) return "Chrome";
+  if (/Safari\//.test(ua)) return "Safari";
+  return "other";
+}
+function buzz(session, times = 1) {
+  const once = () => {
+    for (const source of session.inputSources ?? []) {
+      const pad = source.gamepad;
+      try {
+        if (pad?.hapticActuators?.[0]?.pulse) void pad.hapticActuators[0].pulse(0.6, 70);
+        else void pad?.vibrationActuator?.playEffect?.("dual-rumble", { duration: 70, strongMagnitude: 0.6, weakMagnitude: 0.6 });
+      } catch {
+      }
+    }
+  };
+  once();
+  for (let k = 1; k < times; k++) setTimeout(once, 180 * k);
+}
+function gpuTimer(gl, given) {
+  const g = gl && typeof gl.createQuery === "function" ? gl : null;
+  const ext = g?.getExtension("EXT_disjoint_timer_query_webgl2");
+  if (!g || !ext) return null;
+  const pending = [];
+  let open = null;
+  return {
+    begin(t) {
+      if (open || pending.length >= 8) return;
+      try {
+        if (g.getQuery(ext.TIME_ELAPSED_EXT, g.CURRENT_QUERY)) return;
+        const q = g.createQuery();
+        if (!q) return;
+        g.beginQuery(ext.TIME_ELAPSED_EXT, q);
+        open = { q, t };
+      } catch {
+        open = null;
+      }
+    },
+    end() {
+      if (!open) return;
+      try {
+        g.endQuery(ext.TIME_ELAPSED_EXT);
+        pending.push(open);
+      } catch {
+      }
+      open = null;
+    },
+    poll() {
+      const disjoint = !!g.getParameter(ext.GPU_DISJOINT_EXT);
+      while (pending.length) {
+        const { q, t } = pending[0];
+        if (!g.getQueryParameter(q, g.QUERY_RESULT_AVAILABLE)) break;
+        if (!disjoint) given(t, g.getQueryParameter(q, g.QUERY_RESULT) / 1e6);
+        g.deleteQuery(q);
+        pending.shift();
+      }
+    }
+  };
+}
+function meterLink(to, report) {
+  return `http://${to}/meter#${encodeURIComponent("NSWP-METER " + JSON.stringify(report))}`;
+}
+function offerSend(to, report) {
+  if (typeof document === "undefined" || !document.body) return;
+  const box = document.createElement("div");
+  box.setAttribute("style", "position:fixed;left:50%;bottom:24px;transform:translateX(-50%);z-index:2147483647;display:flex;gap:8px;font:20px system-ui,sans-serif");
+  const send = document.createElement("button");
+  send.textContent = "Send meter report";
+  send.setAttribute("style", "padding:16px 26px;border:0;border-radius:12px;background:#f7931a;color:#111;font:inherit;cursor:pointer");
+  const close = document.createElement("button");
+  close.textContent = "\xD7";
+  close.setAttribute("aria-label", "Close");
+  close.setAttribute("style", "padding:16px 20px;border:0;border-radius:12px;background:#2a3140;color:#e8ecf2;font:inherit;cursor:pointer");
+  send.onclick = () => {
+    window.open(meterLink(to, report), "_blank", "noopener");
+    send.textContent = "Sent? Send again";
+  };
+  close.onclick = () => box.remove();
+  box.append(send, close);
+  document.body.append(box);
+}
+var meterStarted = false;
+function startMeter(o = {}) {
+  const search = o.search ?? (typeof location !== "undefined" ? location.search : "");
+  const asked = meterAsked(search);
+  if (!asked || meterStarted) return null;
+  meterStarted = true;
+  let current = null;
+  const watch = (session) => {
+    if (!session || typeof session.requestAnimationFrame !== "function" || current) return;
+    const run = meterRun(session, asked, o, () => {
+      if (current === run) current = null;
+    });
+    current = run;
+  };
+  const XRSystemClass = globalThis.XRSystem;
+  const xr = globalThis.navigator?.xr;
+  const target = XRSystemClass?.prototype ?? xr;
+  for (const name of ["requestSession", "offerSession"]) {
+    const given = target?.[name];
+    if (!target || typeof given !== "function") continue;
+    target[name] = function(mode, init) {
+      return given.call(this, mode, init).then((session) => {
+        if (mode !== "inline") watch(session);
+        return session;
+      });
+    };
+  }
+  console.info(`NSWP meter on: ${asked.seconds} s from 5 s after VR starts${asked.to ? `, report offered to ${asked.to}` : ""}.`);
+  return { seconds: asked.seconds, watch: (session) => watch(session), stop: () => current?.stop() };
+}
+function meterRun(session, asked, o, done) {
+  const count2 = new MeterCount({ seconds: asked.seconds });
+  const timer = gpuTimer(o.gl, (t, ms) => count2.gpu(t, ms));
+  let reported = false;
+  const observer = typeof PerformanceObserver !== "undefined" && PerformanceObserver.supportedEntryTypes?.includes("longtask") ? new PerformanceObserver((list) => {
+    for (const e of list.getEntries()) count2.longTask(e.startTime, e.duration);
+  }) : null;
+  try {
+    observer?.observe({ type: "longtask" });
+  } catch {
+  }
+  const raf = session.requestAnimationFrame.bind(session);
+  session.requestAnimationFrame = (callback) => raf((t, frame) => {
+    const s = performance.now();
+    if (count2.state !== "done") timer?.begin(t);
+    try {
+      callback(t, frame);
+    } finally {
+      timer?.end();
+      const scriptMs = performance.now() - s;
+      try {
+        timer?.poll();
+      } catch {
+      }
+      const stats = o.stats?.();
+      const step = count2.frame(t, {
+        scriptMs,
+        ...session.frameRate ? { hz: session.frameRate } : {},
+        ...stats ? { calls: stats.calls, triangles: stats.triangles } : {}
+      });
+      if (step.finished) {
+        buzz(session, 2);
+        report();
+      } else if (step.partStarted) buzz(session);
+    }
+  });
+  const onVisibility = () => {
+    if (session.visibilityState !== "visible") count2.hide();
+  };
+  session.addEventListener("visibilitychange", onVisibility);
+  session.addEventListener("end", () => {
+    count2.end("vr-ended");
+    report();
+  });
+  function report() {
+    if (reported) return;
+    reported = true;
+    setTimeout(() => {
+      observer?.disconnect();
+      const { parts: parts2, whole: whole3 } = count2.summary();
+      const layer = session.renderState?.baseLayer;
+      const nav = navigator;
+      const ua = nav.userAgent ?? "";
+      const r = {
+        format: METER_FORMAT,
+        label: (typeof o.label === "function" ? o.label() : o.label) ?? "",
+        browser: browserName(ua),
+        userAgent: ua.slice(0, 200),
+        page: typeof location !== "undefined" ? location.origin + location.pathname : "",
+        ...o.kit ? { kit: o.kit } : {},
+        hz: count2.hz,
+        hzSource: count2.hzSource,
+        asked: asked.seconds,
+        seconds: count2.counted(),
+        endedEarly: count2.endReason !== "time",
+        endReason: count2.endReason ?? "stopped",
+        hidden: count2.hidden,
+        gpu: whole3.gpuMedianMs === null ? "not given" : "given",
+        device: {
+          ...nav.hardwareConcurrency ? { cores: nav.hardwareConcurrency } : {},
+          ...nav.deviceMemory ? { memoryGb: nav.deviceMemory } : {},
+          ...layer?.framebufferWidth ? { eyeWidth: Math.round(layer.framebufferWidth / 2), eyeHeight: layer.framebufferHeight } : {},
+          ...typeof layer?.fixedFoveation === "number" ? { foveation: layer.fixedFoveation } : {},
+          ...session.supportedFrameRates ? { frameRates: Array.from(session.supportedFrameRates) } : {}
+        },
+        parts: parts2,
+        whole: whole3
+      };
+      console.info("NSWP-METER " + JSON.stringify(r));
+      globalThis.__nswpMeter = r;
+      o.onReport?.(r);
+      if (asked.to) offerSend(asked.to, r);
+      done();
+    }, METER.settleMs);
+  }
+  return { session, stop: () => (count2.end("stopped"), report()) };
+}
+function resetMeterForTests() {
+  meterStarted = false;
 }
 
 // packages/core/src/cast.ts
@@ -12809,6 +13284,7 @@ export {
   LIST_KIND,
   LIST_LIMITS,
   LIST_NAMESPACE,
+  LOCAL_BUILD_PATH,
   LOCAL_MAP_LIMIT,
   LOCAL_MAP_PATH,
   LOCAL_MAP_WAIT,
@@ -12854,9 +13330,12 @@ export {
   MESSAGE_LIMITS,
   MESSAGE_RELAYS_KIND,
   MESSAGE_WORLD_LIMITS,
+  METER,
+  METER_FORMAT,
   MODEL_BUDGET,
   MODES,
   MORE_OFFERS,
+  MeterCount,
   NEVER_KINDS,
   NswpError,
   OFFERS,
@@ -12893,6 +13372,7 @@ export {
   RECEIPT_KIND,
   REFUSED_WORDS,
   RELAY_ANSWER_MS,
+  RELAY_AUTH_KIND,
   RELAY_DISCOVERY_KIND,
   RELAY_KEEP_MS,
   RELAY_LIST_KIND,
@@ -12916,6 +13396,7 @@ export {
   SEAL_KIND,
   SELLING_OPEN,
   SEND_FLIGHT_LIMITS,
+  SESSION_LIMITS,
   SETTINGS_LINK_LIMIT,
   SHARE_CLIENT,
   SHARE_LIMITS,
@@ -12961,6 +13442,7 @@ export {
   bagIn,
   bagTints,
   bridgeTopic,
+  browserName,
   bubbleSeconds,
   buildAchievement,
   buildAirlockUrl,
@@ -13016,6 +13498,7 @@ export {
   cleanAcoustics,
   cleanAsk,
   cleanBoard,
+  cleanChallenge,
   cleanChat,
   cleanChest,
   cleanEye,
@@ -13048,6 +13531,7 @@ export {
   cleanRelayUrl,
   cleanRoot,
   cleanScore,
+  cleanSessionsText,
   cleanSettings,
   cleanShareLabel,
   cleanSize,
@@ -13138,6 +13622,8 @@ export {
   isReachAsked,
   isScoreAsked,
   isSealAsked,
+  isSessionsAuthAsked,
+  isSessionsSealAsked,
   isTryingHost,
   isTryingItem,
   isWhatWasAsked,
@@ -13185,6 +13671,9 @@ export {
   menuFileName,
   menuSaveType,
   menuVersionOf,
+  meterAddress,
+  meterAsked,
+  meterLink,
   newestBag,
   newestFollows,
   nextPart,
@@ -13271,6 +13760,7 @@ export {
   readRelayFinding,
   readRelayList,
   readSeal,
+  readSessionsMessage,
   readShares,
   readSignerReply,
   readSignerRequest,
@@ -13280,6 +13770,7 @@ export {
   relayCounts,
   relayScore,
   reportedSettings,
+  resetMeterForTests,
   resolveList,
   resolveOwnerList,
   roomImpulse,
@@ -13296,6 +13787,8 @@ export {
   sealTemplate,
   serializeEvent,
   servedFresh,
+  sessionsRelayAt,
+  sessionsRelayHere,
   setLocalMap,
   shortNpub,
   shotAt,
@@ -13309,6 +13802,7 @@ export {
   spawnOffset,
   splitPrice,
   stampPage,
+  startMeter,
   stayedWords,
   stockIssue,
   stocks,
