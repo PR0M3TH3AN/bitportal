@@ -1,9 +1,9 @@
 import { describe, expect, it } from "vitest";
 
 /**
- * Signing in without reading the room again (docs/plans/sign-in-without-reading-again.md): only where BitLogin says the
- * sign-in is for this visit only (`remembered: false`), for someone who was nobody or a guest. Everywhere else the room
- * is read again, as always; signing out and changing account are always read again.
+ * Signing in without reading the room again (docs/plans/sign-in-without-reading-again.md): for someone who was nobody or
+ * a guest, kept or not, wherever BitLogin's client says which (`remembered`). A client that says nothing, signing out
+ * and changing account are read again, as always.
  */
 const read = async (path: string): Promise<string> => {
   const { readFileSync } = (await import(/* @vite-ignore */ ["node", "fs"].join(":"))) as { readFileSync(path: URL, encoding: string): string };
@@ -11,12 +11,13 @@ const read = async (path: string): Promise<string> => {
 };
 
 describe("a sign-in taken in place", () => {
-  it("is only for a sign-in BitLogin says isn't kept, and a missing word is taken as kept", async () => {
+  it("is for every sign-in from nobody or a guest, kept or not, where BitLogin's client says which; one that says nothing is read again", async () => {
     const session = await read("src/shared/session.ts");
     expect(session).toContain("remembered?: boolean;");
-    expect(session).toContain("return made?.state().remembered !== false;");
+    expect(session).toContain('return typeof made?.state().remembered === "boolean";');
     const room = await read("src/walk/main.ts");
-    expect(room).toContain("if (signedInKey || keptHere()) return readAgain();");
+    expect(room).toContain("if (signedInKey || !saysRemembered()) return readAgain();");
+    expect(room).toContain("The people here still see your guest name until you leave and join the room again.");
   });
   it("asks BitLogin's client again who it is, and reads the room again if it's someone else by then", async () => {
     const session = await read("src/shared/session.ts");

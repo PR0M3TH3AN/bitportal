@@ -489,17 +489,18 @@ first row of You, on the bar as well, and the line saying so is said again
 each time the menu opens. A line said once is easily missed in a headset
 (the owner, 2026-12-11). Not for a guest, who is told of securing instead.
 
-Signing in in the Room usually reads the Room again, so all of it is set up
-for who you are now. A sign-in kept only for this visit would be thrown away
-by that: BitLogin says so (`remembered: false`), as in BitBrowser, whose
-frame for BitLogin keeps nothing. So, for nobody or a guest signed in that
-way, the Room takes you in place:
+Signing in from nobody or a guest doesn't reload the Room. Reloading
+would take a headset visitor out of VR and out of the room. It would also
+throw away a sign-in kept only for this visit (BitLogin's `remembered:
+false`), as in BitBrowser, whose frame for BitLogin keeps nothing. So the
+Room takes you in place, kept or not, wherever BitLogin's client says which:
 - your pass, bag, follows, messages, ratings and settings are set up afresh;
 - your home's frame is laid out again only where it changed, never while
   you're in a hall or at a door's card;
 - the room you're in is joined again under your own pass, the kit's way,
   microphone and all.
-Signing out and changing account still read the Room again. An answer to an
+Signing out, changing account, and a BitLogin client too old to say
+`remembered` still reload the Room. An answer to an
 earlier sign-in, arriving after a later one began, is let go. Who is signed
 in is asked of BitLogin again before it is taken, and the Room is read again
 if it's someone else by then

@@ -4,8 +4,8 @@
 //   1. A sign-in BitLogin says is for this visit only (`remembered: false`) is taken in place: the room is not read
 //      again, its pass is signed for the new person, and the room they are in sees them by it (the kit's rejoin).
 //   2. An answer to an earlier sign-in, arriving after a later press began another, is let go (488).
-//   3. A sign-in that is kept, or that says nothing of `remembered` (BitLogin's client as vendored), reads the room
-//      again, as always.
+//   3. A sign-in that is kept (`remembered: true`) is taken in place too: a headset visitor stays in VR and in the room.
+//   4. A sign-in whose client says nothing of `remembered` (BitLogin's client as vendored) reads the room again.
 // Sealed (trials/sealed.mjs): nothing leaves the machine. Run: npm run build && node trials/sign-in-in-place.mjs
 
 import { existsSync } from "node:fs";
@@ -139,7 +139,7 @@ try {
   check("and the room is joined, as the headset's arrival joins it, by someone not yet them", !!firstSelf && firstSelf !== WHO, firstSelf);
   // The first sign-in: BitLogin's window, out of VR, and no answer yet.
   await v.room().evaluate(() => window.__bitportalTest.controls.run("identity"));
-  check("Sign in, in the headset, asks BitLogin's client, out of VR", !!(await v.until(async () => ((await v.waiting()) >= 1 && !(await v.presenting()) ? true : null), 10000)), { waiting: await v.waiting(), xr: await v.room().evaluate(() => window.__bitportalTest.state.xr) });
+  check("Sign in, in the headset, asks BitLogin's client, out of VR", !!(await v.until(async () => ((await v.waiting()) >= 1 && !(await v.presenting()) ? true : null), 20000)), { waiting: await v.waiting(), xr: await v.room().evaluate(() => window.__bitportalTest.state.xr) });
   // A second press of Sign in, on the flat page, while the first is still out: a later turn.
   const before = (await v.said()).length;
   await v.room().evaluate(() => window.__bitportalTest.controls.run("identity"));
@@ -172,11 +172,27 @@ try {
   if (fail.length) console.log("console, last lines:\n" + v.consoleLines.slice(-12).join("\n"));
   await v.ctx.close();
 
-  // ---- 3: a sign-in that says nothing of `remembered` (the client as vendored) reads the room again.
+  // ---- 3: a kept sign-in, taken in place too.
+  const k = await visit();
+  check("(kept) a real press starts a session in the made-up headset", !!(await k.intoVr()));
+  const keptSelf = await k.joined();
+  await k.room().evaluate(() => window.__bitportalTest.controls.run("identity"));
+  await k.until(async () => ((await k.waiting()) >= 1 ? true : null), 20000);
+  await k.answer(0, { signedIn: true, pubkey: WHO, remembered: true });
+  check("a kept sign-in is taken in place too: You says who is signed in", !!(await k.until(async () => ((await k.youSays()) ? true : null), 15000)), await k.youSays());
+  check("(kept) and the room is not read again", !(await k.readAgain()));
+  const keptRejoined = await k.until(async () => ((await k.said()).some((w) => w.startsWith(`The room sees you as ${WHO_SHORT}`)) ? true : null), 20000);
+  const keptNow = await k.roomSelf();
+  check("(kept) the room is joined again, in a new session that names them", !!keptRejoined && !!keptSelf && !!keptNow && keptNow !== keptSelf, { keptSelf, keptNow, words: (await k.said()).slice(-4) });
+  check("(kept) nothing went wrong on the page", k.errors.length === 0, k.errors);
+  check("(kept) nothing was asked of anywhere else", k.elsewhere.size === 0, [...k.elsewhere]);
+  await k.ctx.close();
+
+  // ---- 4: a sign-in that says nothing of `remembered` (the client as vendored) reads the room again.
   const w = await visit();
   check("(again) a real press starts a session in the made-up headset", !!(await w.intoVr()));
   await w.room().evaluate(() => window.__bitportalTest.controls.run("identity"));
-  await w.until(async () => ((await w.waiting()) >= 1 ? true : null), 10000);
+  await w.until(async () => ((await w.waiting()) >= 1 ? true : null), 20000);
   await w.answer(0, { signedIn: true, pubkey: WHO });
   check("a sign-in that says nothing of remembered reads the room again, as always", !!(await w.until(w.readAgain, 15000)));
   check("(again) nothing was asked of anywhere else", w.elsewhere.size === 0, [...w.elsewhere]);

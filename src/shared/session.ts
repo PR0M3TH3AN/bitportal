@@ -694,12 +694,12 @@ export function needsAllow(): boolean {
 }
 
 /**
- * Whether the sign-in held here is kept for later visits. False only where BitLogin says it is for this visit only
- * (`remembered: false`): the one case where the room takes the sign-in in place rather than reading itself again,
- * which would throw it away (docs/plans/sign-in-without-reading-again.md).
+ * Whether BitLogin's client says if the sign-in held here is kept (`remembered`, true or false): a client that does
+ * is one the room takes a sign-in from in place, kept or not, so a headset visitor stays in VR and in the room. One
+ * too old to say is read again from the start, as always (docs/plans/sign-in-without-reading-again.md).
  */
-export function keptHere(): boolean {
-  return made?.state().remembered !== false;
+export function saysRemembered(): boolean {
+  return typeof made?.state().remembered === "boolean";
 }
 
 /** Who the sign-in address says is signed in here now, read at once from its client: null for nobody, or a guest. */

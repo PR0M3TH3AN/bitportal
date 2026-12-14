@@ -4,9 +4,12 @@ Held, 2026-12-11 (the orchestrator). Built 2026-12-14 (the orchestrator: "start 
 `remembered` (BitLogin PR 185), on kit 0.154.0's `rejoinAsSignedIn()`. As built (src/walk/main.ts, `signedInHere` and
 `takeWho`):
 
-- **When:** a sign-in by window, panel, phone or Secure that makes someone of nobody or a guest, where BitLogin's
-  client says `remembered: false`. A missing `remembered` is taken as kept. Anything else, and signing out or changing
-  account, reads the room again as before.
+- **When:** a sign-in by window, panel, phone or Secure that makes someone of nobody or a guest, kept or not
+  (the orchestrator, 2026-12-14: a reload takes a headset visitor out of VR and the room, against the owner's "stay
+  in the 3D world"), wherever BitLogin's client says `remembered`. Read again, as before: a client that says nothing
+  of it (one too old to), signing out, and changing account.
+- **Where the rejoin fails:** "You're signed in as X. The people here still see your guest name until you leave and
+  join the room again."
 - **Turns (488):** each sign-in, change of account and sign-out takes a turn. An answer to an earlier one, arriving
   after a later one began, is let go. Who is signed in is asked of BitLogin's client again (`signedInNow`) before it
   is taken, and the room is read again if it's someone else by then.
@@ -26,8 +29,9 @@ Held, 2026-12-11 (the orchestrator). Built 2026-12-14 (the orchestrator: "start 
       sees. A plain sentence is said where they weren't in a room.
 
 Trial: trials/sign-in-in-place.mjs, in a made-up headset with BitLogin's client stood in so it can say `remembered`.
-It covers the sign-in taken in place (no reload, a pass signed, the room rejoined under a new session naming them),
-a late answer to an earlier sign-in let go, and a sign-in saying nothing of `remembered` read again. Run with the
+It covers a this-visit sign-in taken in place (no reload, a pass signed, the room rejoined under a new session naming
+them), a late answer to an earlier sign-in let go, a kept sign-in taken in place too, and a sign-in saying nothing of
+`remembered` read again. Run with the
 turn guard switched off, the let-go case fails, as it should.
 
 The plan as held follows.

@@ -56,7 +56,7 @@ import { homeMessages } from "../shared/messages.js";
 import { homeFollows } from "../shared/people.js";
 import { homePersonLines } from "../shared/person-lines.js";
 import { countedFor, fetchRatings, followsOf, giveRating, keepFollows, keptFollows, ratingMark, ratingWords, talliesFor } from "../shared/ratings.js";
-import { keptHere, signedInNow, signInWindow, canSignInFromPhone, canCreateFromPhone, createFromPhone, holdsReserved, proposeToPerson, quietGuestPass, secureAccount, signInFromPhone, needsAllow, quietGuestSigner, quietSigner, quietVault, readGuest, readSignedIn, signIn, signInAddress, signInHost, signOut, switchAccount, tipPerson, usePanel } from "../shared/session.js";
+import { saysRemembered, signedInNow, signInWindow, canSignInFromPhone, canCreateFromPhone, createFromPhone, holdsReserved, proposeToPerson, quietGuestPass, secureAccount, signInFromPhone, needsAllow, quietGuestSigner, quietSigner, quietVault, readGuest, readSignedIn, signIn, signInAddress, signInHost, signOut, switchAccount, tipPerson, usePanel } from "../shared/session.js";
 import { createHomeNotes } from "./notes.js";
 import { issueGuestPass, issuePass } from "../shared/pass.js";
 import { fetchProfiles, label, profileOf } from "../shared/profiles.js";
@@ -2072,14 +2072,15 @@ async function start(): Promise<void> {
   const beginSignIn = (): number => ++signInTurn;
   const staleTurn = (turn: number): boolean => turn !== signInTurn || leaving;
   /**
-   * Someone signed in, from nobody or a guest. Where BitLogin says the sign-in is for this visit only (`remembered:
-   * false`: BitLogin's frame in BitBrowser keeps nothing), reading the room again would throw it away, so the room takes
-   * them in place (`takeWho`, docs/plans/sign-in-without-reading-again.md). Anywhere else, and for whoever was already
-   * signed in, the room is read again, as always.
+   * Someone signed in, from nobody or a guest: taken in place (`takeWho`, docs/plans/sign-in-without-reading-again.md),
+   * kept or not, so a headset visitor stays in VR and in the room (the owner's "stay in the 3D world"); and a sign-in
+   * for this visit only (`remembered: false`, BitLogin's frame in BitBrowser) isn't thrown away by reading the room
+   * again. Read again, as always: where BitLogin's client says nothing of `remembered` (one too old to), and for
+   * whoever was already signed in.
    */
   const signedInHere = async (turn: number): Promise<void> => {
     if (staleTurn(turn)) return;
-    if (signedInKey || keptHere()) return readAgain();
+    if (signedInKey || !saysRemembered()) return readAgain();
     const who = await readSignedIn();
     if (staleTurn(turn)) return;
     // Who it is, asked of BitLogin's client again at once: someone else by now (another tab, another sign-in) is read
@@ -2123,7 +2124,7 @@ async function start(): Promise<void> {
     refreshRoom();
     if (travelling().joined) {
       // The kit leaves and joins again as whoever signs for them now, and says who the room sees them as.
-      if (!(await rejoinRoom())) controls.say(`You're signed in as ${signedInAs}. Leave and Join the room again for the people here to see you by it.`);
+      if (!(await rejoinRoom())) controls.say(`You're signed in as ${signedInAs}. The people here still see your guest name until you leave and join the room again.`);
       return;
     }
     controls.say(`You're signed in as ${signedInAs}.`);
