@@ -145,6 +145,11 @@ interface Performing {
         pose: HeldPose | null;
         body?: HeldBody;
     };
+    /** Its instrument and bow, made with the choir and drawn with every other player's in one call, until they are in its hands. */
+    heldModels?: {
+        instrument: THREE.Object3D;
+        bow: THREE.Object3D | null;
+    };
 }
 export declare class Choir implements PartTaker {
     /** Put this in the scene where the stage is: its +z faces the audience. */
@@ -179,6 +184,8 @@ export declare class Choir implements PartTaker {
     /** What its players' seats are drawn in: the world's, or its own alloy (made at its first seat). */
     private readonly furniture;
     private ownFurniture;
+    /** Every held instrument and bow, in one draw (`music-held-batch.ts`). */
+    private heldBatch;
     private readonly levels;
     constructor(performance: Performance, layout?: StageLayout, o?: {
         /** Where the world serves the kit's Docent files. Left out, "/docent/kit/". */

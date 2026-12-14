@@ -1,11 +1,11 @@
-import { p as I, R as F, i as C } from "./bitlogin-shared-Bkgdy__2.js";
-import { z as D, aK as W, ai as c } from "./bitlogin-shared-CsT30SkX.js";
+import { p as I, R as F, i as C } from "./bitlogin-shared-BNihKf3G.js";
+import { z as D, aK as W, ai as c } from "./bitlogin-shared-DnuFy-hy.js";
 import { r as H } from "./bitlogin-shared-PTIqjWaJ.js";
-import { W as V, i as P } from "./bitlogin-shared-B7dxsaI5.js";
-import { c as Ke } from "./bitlogin-shared-B7dxsaI5.js";
-import { u as z, e as j, a as _, f as Y, d as G, g as Z, h as J, p as X } from "./bitlogin-shared-OFpQgvwI.js";
-import { readCachedSession as ee } from "./bitlogin-session.js";
-function te(n, e) {
+import { W as z, i as P } from "./bitlogin-shared-CZhvFBKR.js";
+import { c as Oe } from "./bitlogin-shared-CZhvFBKR.js";
+import { u as V, e as j, a as _, f as Y, d as G, g as Z, h as J, i as X, p as ee } from "./bitlogin-shared-CIRS7Oqz.js";
+import { readCachedSession as te } from "./bitlogin-session.js";
+function se(n, e) {
   return {
     getPublicKey: () => n.getPublicKey(),
     signEvent: (t) => n.signEvent(t),
@@ -25,13 +25,13 @@ function te(n, e) {
     _bitlogin: !0
   };
 }
-const se = "BitLogin: no identity is unlocked yet. Add <bitlogin-auth> to the page and let the user sign in, or call it programmatically before invoking window.nostr.";
+const ie = "BitLogin: no identity is unlocked yet. Add <bitlogin-auth> to the page and let the user sign in, or call it programmatically before invoking window.nostr.";
 function u(n) {
   return n.catch((e) => {
-    throw e.message.includes("No identity is unlocked") ? new Error(se) : e;
+    throw e.message.includes("No identity is unlocked") ? new Error(ie) : e;
   });
 }
-function Te(n, e) {
+function Me(n, e) {
   return {
     async getPublicKey() {
       const { publicKey: t } = await u(n.getPublicKey());
@@ -68,14 +68,14 @@ function Te(n, e) {
     _bitlogin: !0
   };
 }
-function ie(n) {
+function ne(n) {
   const e = n.getAttribute("vault-relays"), t = n.getAttribute("discovery-relays");
   return {
     vaultRelayUrls: e ? e.split(",").map((s) => s.trim()).filter(Boolean) : void 0,
     discoveryRelayUrls: t ? t.split(",").map((s) => s.trim()).filter(Boolean) : void 0
   };
 }
-const ne = (
+const re = (
   /* css */
   `
 :host {
@@ -293,6 +293,14 @@ button.link {
   font-size: 13px;
 }
 button:focus-visible { outline: 2px solid var(--bl-accent); outline-offset: 2px; }
+[hidden] { display: none !important; }
+/* A headset (2026-12-10, BitLogin's window as a panel in BitBrowser, about 0.6 m wide at 1.2 m and laid out at 480 by
+   760): everything a fifth larger, so it reads at that distance, and every target taken by a laser pointer, which a
+   browser may count as a fine pointer. Set by BitLogin's own page, as data-headset. */
+:host([data-headset]) { zoom: 1.2; --bl-max-width: none; }
+:host([data-headset]) button { min-height: 44px; min-width: 44px; }
+:host([data-headset]) button.link { display: flex; align-items: center; min-height: 44px; margin-top: 4px; }
+:host([data-headset]) input[type="text"], :host([data-headset]) input[type="password"], :host([data-headset]) input:not([type]), :host([data-headset]) textarea { font-size: 16px; min-height: 44px; }
 /* A finger (2026-12-09, docs/panel-on-phones-and-headsets.md): wherever the screen can be touched, everything pressed
    is at least 44 px, and a field's text is 16 px, under which Safari on an iPhone zooms the page into the field. A
    desktop's mouse keeps the sizes above. */
@@ -486,9 +494,9 @@ button.account-row:hover { border-color: var(--bl-fg); }
 }
 .qr-wrap svg { display: block; width: 100%; height: auto; }
 `
-), T = "bc:config", re = /^nostr\+walletconnect:\/\//iu;
+), T = "bc:config", oe = /^nostr\+walletconnect:\/\//iu;
 let v = null;
-function oe(n) {
+function ae(n) {
   if (!v) {
     try {
       localStorage.removeItem(T);
@@ -514,19 +522,19 @@ function oe(n) {
   }
   return v;
 }
-function ae(n) {
+function le(n) {
   const e = n instanceof Error ? n.message : String(n);
   return /closed|cancell?ed|dismissed|aborted/iu.test(e);
 }
-async function le(n) {
-  const e = await oe(n);
+async function ce(n) {
+  const e = await ae(n);
   try {
     const t = await e.requestProvider(), s = e.getConnectorConfig()?.nwcUrl, i = t.client?.nostrWalletConnectUrl, o = typeof s == "string" ? s : typeof i == "string" ? i : "";
-    if (!re.test(o.trim()))
+    if (!oe.test(o.trim()))
       throw new Error("The wallet did not return an NWC connection. Try again or paste one manually.");
     return o.trim();
   } catch (t) {
-    if (ae(t)) return null;
+    if (le(t)) return null;
     throw t;
   } finally {
     try {
@@ -539,7 +547,7 @@ async function le(n) {
     }
   }
 }
-function ce(n) {
+function he(n) {
   const e = [];
   return n.rollbackWarnings.length > 0 && e.push(
     `${n.rollbackWarnings.length} wallet record${n.rollbackWarnings.length === 1 ? " was" : "s were"} withheld because relays served an older version than this device previously accepted.`
@@ -551,8 +559,8 @@ function ce(n) {
     `${n.unreadable.length} encrypted wallet record${n.unreadable.length === 1 ? " was" : "s were"} unreadable and omitted.`
   ), e;
 }
-const he = 2;
-function de(n) {
+const de = 2;
+function ue(n) {
   const { totalCount: e, reachableCount: t, credentialCurrentCount: s, recoveryCurrentCount: i } = n, o = `Sign-in copy on ${s} of ${e} relays, recovery copy on ${i} of ${e}.`;
   if (t === 0 && s === 0 && i === 0)
     return {
@@ -574,7 +582,7 @@ function de(n) {
     headline: "Relays have dropped your account",
     detail: `${o} Until this is fixed, ${s === 0 && i === 0 ? "neither your password nor your recovery phrase" : s === 0 ? "your password" : "your recovery phrase"} can find it from a new device. This device still has it: re-send it now, and keep your private key saved.`,
     repairUseful: !0
-  } : a < he ? {
+  } : a < de ? {
     level: "at-risk",
     headline: "Your account is down to one relay",
     detail: `${o} Re-send it to the others before that one drops it too.`,
@@ -591,7 +599,7 @@ function de(n) {
     repairUseful: !1
   };
 }
-function ue(n) {
+function pe(n) {
   switch (n) {
     case "current":
       return "stored";
@@ -610,7 +618,7 @@ function L(n) {
   const e = n.replace(/[\u0000-\u001f\u007f-\u009f\u2028\u2029]+/gu, " ").replace(/\s+/gu, " ").trim();
   return e.length > R ? `${e.slice(0, R - 1)}…` : e;
 }
-function pe(n, e) {
+function ye(n, e) {
   const t = [], s = [
     ["sign-in", n.credential, e?.credential],
     ["recovery", n.recovery, e?.recovery]
@@ -623,7 +631,7 @@ function pe(n, e) {
       } else a?.ok && o === "missing" && t.push(`Said it accepted the ${i} copy, but does not return it`);
   return t.length === 0 && n.error && (n.credential === "unreachable" || n.recovery === "unreachable") && t.push(`No answer: ${L(n.error)}`), [...new Set(t)];
 }
-function ye(n) {
+function ge(n) {
   return [
     "BitLogin private key backup",
     `Saved: ${n.createdAt.toISOString()}`,
@@ -647,7 +655,7 @@ class w extends Error {
     super(`The active signer (${t}) does not support ${e}.`), this.name = "SignerUnsupportedError";
   }
 }
-class ge extends Error {
+class be extends Error {
   constructor(e, t) {
     super(
       `The signer did not answer ${e} within ${Math.round(t / 1e3)}s. It may be waiting for your approval in another window, or unavailable -- check your signer and try again.`
@@ -658,10 +666,10 @@ function N(n = window) {
   const e = n.nostr;
   return !e || typeof e != "object" || e._bitlogin === !0 || typeof e.getPublicKey != "function" || typeof e.signEvent != "function" ? null : e;
 }
-const be = 12e4;
+const fe = 12e4;
 function p(n, e, t) {
   return new Promise((s, i) => {
-    const o = setTimeout(() => i(new ge(e, t)), t);
+    const o = setTimeout(() => i(new be(e, t)), t);
     n.then(
       (a) => {
         clearTimeout(o), s(a);
@@ -672,13 +680,13 @@ function p(n, e, t) {
     );
   });
 }
-class fe {
+class ve {
   method = "nip07";
   capabilities;
   provider;
   timeoutMs;
   constructor(e, t = {}) {
-    this.provider = e, this.timeoutMs = t.timeoutMs ?? be, this.capabilities = {
+    this.provider = e, this.timeoutMs = t.timeoutMs ?? fe, this.capabilities = {
       nip44: typeof e.nip44?.encrypt == "function" && typeof e.nip44?.decrypt == "function",
       nip04: typeof e.nip04?.encrypt == "function" && typeof e.nip04?.decrypt == "function",
       getRelays: typeof e.getRelays == "function"
@@ -726,7 +734,7 @@ class fe {
     return p(this.provider.nip04.decrypt(e, t), "nip04.decrypt", this.timeoutMs);
   }
 }
-class ve {
+class we {
   constructor(e, t) {
     this.worker = e, this.userPubkey = t;
   }
@@ -759,13 +767,13 @@ class ve {
     return (await this.worker.nip46Nip04Decrypt({ peerPublicKey: e, payload: t })).plaintext;
   }
 }
-let x, M, we = 0, S, $, me = 0;
+let x, M, me = 0, S, $, ke = 0;
 function U(n, e) {
   const t = new URL([".", n].join("/"), import.meta.url);
   return t.searchParams.set("retry", String(e)), t.href;
 }
 function K() {
-  const n = we++;
+  const n = me++;
   return x ??= (n === 0 ? import("./bitlogin-passphrase.js") : import(
     /* @vite-ignore */
     U("bitlogin-passphrase.js", n)
@@ -777,7 +785,7 @@ function K() {
   ), x;
 }
 function O() {
-  const n = me++;
+  const n = ke++;
   return S ??= (n === 0 ? import("./bitlogin-qr.js") : import(
     /* @vite-ignore */
     U("bitlogin-qr.js", n)
@@ -788,15 +796,15 @@ function O() {
     }
   ), S;
 }
-async function ke() {
+async function xe() {
   return (M ?? await K()).generatePassphrase().secret;
 }
-function xe(n, e, t) {
+function Se(n, e, t) {
   return $ ? $.renderQrSvg(n, e) : (O().then(t, () => {
   }), null);
 }
 let E = !1;
-function Se() {
+function $e() {
   if (E) return;
   E = !0;
   const n = typeof requestIdleCallback == "function" ? (t) => void requestIdleCallback(t, { timeout: 3e3 }) : (t) => void setTimeout(t, 200);
@@ -809,7 +817,7 @@ function Se() {
   );
 }
 let f = null;
-function $e(n, e) {
+function Qe(n, e) {
   f = { owner: n, info: e };
 }
 function b(n) {
@@ -821,8 +829,8 @@ function B() {
 const q = {
   /** A file larger than this is not read. An export is a few kilobytes. */
   bytes: 2e6
-}, Qe = /nsec1[023456789acdefghjklmnpqrstuvwxyz]{58}(?![023456789acdefghjklmnpqrstuvwxyz])/gu;
-function Ce(n) {
+}, Ce = /nsec1[023456789acdefghjklmnpqrstuvwxyz]{58}(?![023456789acdefghjklmnpqrstuvwxyz])/gu;
+function Pe(n) {
   if (typeof n != "string" || n.length === 0) return { kind: "unknown", why: "The file is empty." };
   if (n.length > q.bytes) return { kind: "unknown", why: "The file is too large to be a BitLogin export." };
   const e = n.trim();
@@ -832,11 +840,11 @@ function Ce(n) {
     } catch (s) {
       return { kind: "unknown", why: `It looks like a recovery export, but it can't be read: ${s instanceof Error ? s.message : String(s)}` };
     }
-  const t = [...new Set(e.match(Qe) ?? [])];
+  const t = [...new Set(e.match(Ce) ?? [])];
   return t.length === 1 ? { kind: "key", key: t[0] } : t.length > 1 ? { kind: "unknown", why: 'The file holds more than one private key. Paste the one you mean under "Import a Nostr key".' } : { kind: "unknown", why: `This is not a file BitLogin's "Export identity" made: it holds neither a recovery export nor a private key.` };
 }
 const m = (n) => {
-  const e = X(typeof navigator > "u" ? "" : navigator.userAgent);
+  const e = ee(typeof navigator > "u" ? "" : navigator.userAgent);
   return e ? `${n} ${e}` : n;
 }, y = {
   extension: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 9h18"/><path d="M6.5 6.7h.01"/><path d="M9.3 6.7h.01"/></svg>',
@@ -844,7 +852,7 @@ const m = (n) => {
   importKey: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="8" cy="12" r="3.5"/><path d="M11.5 12H21"/><path d="M18 12v3.2"/><path d="M14.8 12v2.2"/></svg>',
   recover: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2.5 5v5h5"/><path d="M4.2 14a8 8 0 1 0 1.9-8.3L2.5 10"/></svg>',
   passkey: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3.5c-3 0-5.5 2.4-5.5 5.4v2.3c0 3.4-.7 5.3-1.6 6.8"/><path d="M12 7.2a2.9 2.9 0 0 0-2.9 2.9v2.1c0 2.6-.5 4.6-1.3 6.3"/><path d="M12 10.5v2.2c0 2.7-.4 4.9-1.1 6.8"/><path d="M15 9.6c.3.7.4 1.5.4 2.4 0 2.9-.3 5.3-.9 7.3"/><path d="M17.5 8.9c.6 3.4.4 7.1-.4 10.2"/></svg>'
-}, Pe = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg>', Re = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 18l-6-6 6-6"/></svg>';
+}, Re = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg>', Le = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 18l-6-6 6-6"/></svg>';
 class Q extends HTMLElement {
   root;
   worker;
@@ -868,6 +876,16 @@ class Q extends HTMLElement {
   /** Welcome-screen disclosure for non-primary sign-in paths; survives
    *  re-renders so an open menu doesn't snap shut on an error render. */
   moreOptionsOpen = !1;
+  /**
+   * `start="sign-in"` (2026-12-10, BitLogin's window as a panel in a headset): open at the password form, its first
+   * field focused, where nobody is signed in and no account is kept here; offer a passkey only where the platform says
+   * one can be used (a Quest has no Google Play services). Without the attribute nothing changes.
+   */
+  get startAtSignIn() {
+    return this.getAttribute("start") === "sign-in";
+  }
+  /** Whether the platform says a passkey can be used here, once asked: null until then. Asked only with `start`. */
+  passkeyHere = null;
   loginName = "";
   generatedCredential = "";
   savedCheckbox = !1;
@@ -999,7 +1017,7 @@ class Q extends HTMLElement {
   constructor() {
     super(), this.root = this.attachShadow({ mode: "open" });
     const e = new CSSStyleSheet();
-    e.replaceSync(ne), this.root.adoptedStyleSheets = [e], this.worker = new V(), this.worker.onSignedOut = () => {
+    e.replaceSync(re), this.root.adoptedStyleSheets = [e], this.worker = new z(), this.worker.onSignedOut = () => {
       if (!(!this.session || this.altSigner)) {
         if (this.busy) return void (this.clearedPending = !0);
         this.applyCleared();
@@ -1014,8 +1032,8 @@ class Q extends HTMLElement {
     };
   }
   connectedCallback() {
-    const e = ie(this);
-    if (this.vaultRelayUrls = e.vaultRelayUrls ?? [], this.discoveryRelayUrls = e.discoveryRelayUrls ?? [], this.worker.configure({ vaultRelayUrls: this.vaultRelayUrls, discoveryRelayUrls: this.discoveryRelayUrls, ...P() ? { ownPage: !0 } : {} }).then(() => this.tryRestoreSession()), this.root.addEventListener("click", (t) => this.onClick(t)), this.root.addEventListener("submit", (t) => this.onSubmit(t)), this.root.addEventListener("change", (t) => void this.onFileChange(t)), this.root.addEventListener("input", (t) => this.keepGeneratedPassword(t)), this.lockWatch = setInterval(() => void this.noticeLocked(), 3e4), this.render(), Se(), this.installedProvider = te(this, () => this.vaultRelayUrls), !window.nostr)
+    const e = ne(this);
+    if (this.vaultRelayUrls = e.vaultRelayUrls ?? [], this.discoveryRelayUrls = e.discoveryRelayUrls ?? [], this.worker.configure({ vaultRelayUrls: this.vaultRelayUrls, discoveryRelayUrls: this.discoveryRelayUrls, ...P() ? { ownPage: !0 } : {} }).then(() => this.tryRestoreSession()), this.root.addEventListener("click", (t) => this.onClick(t)), this.root.addEventListener("submit", (t) => this.onSubmit(t)), this.root.addEventListener("change", (t) => void this.onFileChange(t)), this.root.addEventListener("input", (t) => this.keepGeneratedPassword(t)), this.lockWatch = setInterval(() => void this.noticeLocked(), 3e4), this.render(), this.startAtSignIn && this.askPasskeyHere(), $e(), this.installedProvider = se(this, () => this.vaultRelayUrls), !window.nostr)
       try {
         window.nostr = this.installedProvider;
       } catch {
@@ -1278,7 +1296,7 @@ class Q extends HTMLElement {
     if (e) {
       this.setBusy(!0);
       try {
-        const t = await le(e.appName);
+        const t = await ce(e.appName);
         if (t === null) {
           this.setBusy(!1);
           return;
@@ -1314,7 +1332,7 @@ class Q extends HTMLElement {
     this.vaultConnections = null, this.vaultIntegrityWarnings = [], this.goto("vault-manage");
     try {
       const e = await this.worker.vaultList();
-      this.vaultConnections = e.connections, this.vaultIntegrityWarnings = ce(e);
+      this.vaultConnections = e.connections, this.vaultIntegrityWarnings = he(e);
     } catch (e) {
       this.errorMessage = e instanceof Error ? e.message : String(e), this.vaultConnections = [];
     }
@@ -1379,7 +1397,7 @@ class Q extends HTMLElement {
       nip04: !0,
       getRelays: !0
     };
-    this.session && $e(this, {
+    this.session && Qe(this, {
       method: this.session.method,
       publicKey: this.session.publicKey,
       npub: this.session.npub
@@ -1484,7 +1502,7 @@ class Q extends HTMLElement {
   async makeCredential(e) {
     let t;
     try {
-      t = await ke();
+      t = await xe();
     } catch {
       this.credentialUnmade = e, this.render();
       return;
@@ -1818,7 +1836,7 @@ class Q extends HTMLElement {
       return this.errorMessage = "That file is too large to be a BitLogin export.", this.render();
     let s;
     try {
-      s = Ce(await t.text());
+      s = Pe(await t.text());
     } catch {
       s = { kind: "unknown", why: "The file could not be read." };
     }
@@ -1870,7 +1888,7 @@ class Q extends HTMLElement {
   async runPasskeyCeremony(e) {
     try {
       let t;
-      if (z()) {
+      if (V()) {
         const s = await j(e === "get" ? "sign-in" : "sign-up");
         if (!s) throw Object.assign(new Error("The passkey window was closed."), { name: "NotAllowedError" });
         t = W(s.prf);
@@ -2041,7 +2059,7 @@ class Q extends HTMLElement {
     }
     this.setBusy(!0);
     try {
-      const t = new fe(e), s = await t.getPublicKey();
+      const t = new ve(e), s = await t.getPublicKey();
       this.pendingExtensionSigner = t, this.extensionPreviewPubkey = s, this.extensionPreviewNpub = c(s), this.busy = !1, this.goto("extension-confirm");
     } catch (t) {
       this.pendingExtensionSigner = null, this.fail(t);
@@ -2105,7 +2123,7 @@ class Q extends HTMLElement {
       this.goto("welcome");
       return;
     }
-    this.pendingBunker = null, this.altSigner = new ve(this.worker, e.userPubkey), this.session = { publicKey: e.userPubkey, npub: e.npub, method: "nip46" }, this.sessionWarnings = [], this.vaultRequest && this.finishVaultRequest(null), this.noteSignerClaim(this.claimSigner()), this.dispatchLogin(), this.flashSuccess("dashboard", "Signed in");
+    this.pendingBunker = null, this.altSigner = new we(this.worker, e.userPubkey), this.session = { publicKey: e.userPubkey, npub: e.npub, method: "nip46" }, this.sessionWarnings = [], this.vaultRequest && this.finishVaultRequest(null), this.noteSignerClaim(this.claimSigner()), this.dispatchLogin(), this.flashSuccess("dashboard", "Signed in");
   }
   /**
    * Called once per connectedCallback, right after "configure" -- restores whatever
@@ -2208,7 +2226,7 @@ class Q extends HTMLElement {
       const e = await this.worker.restoreSession();
       if (this.lock = await this.worker.lockStatus().catch(() => null), this.refreshAccounts(), this.session) return;
       if (e.locked) return this.goto("unlock");
-      if (!e.restored || !e.everydayPublicKey) return;
+      if (!e.restored || !e.everydayPublicKey) return void this.openAtSignIn();
       this.session = {
         publicKey: e.everydayPublicKey,
         npub: c(e.everydayPublicKey),
@@ -2216,7 +2234,24 @@ class Q extends HTMLElement {
         method: "bitlogin"
       }, this.phraseRebuildsIdentity = e.everydayKeyDerived ?? !1, this.noteSignerClaim(this.claimSigner()), this.takingUpKept = !0, this.dispatchLogin(), this.takingUpKept = !1, this.goto("dashboard");
     } catch {
+      this.openAtSignIn();
     }
+  }
+  /**
+   * With `start="sign-in"`: from the welcome screen to the password form, its login name focused, so a headset's
+   * keyboard comes up at once. Not where an account is kept here (its "Continue as" is quicker), nor once the visitor
+   * has pressed anything that left the welcome screen.
+   */
+  async openAtSignIn() {
+    !this.startAtSignIn || this.session || this.screen !== "welcome" || (await this.refreshAccounts(), !(this.accounts.length > 0 || this.session || this.screen !== "welcome") && (this.goto("login"), this.root.querySelector("#loginName")?.focus()));
+  }
+  /**
+   * Asks the platform once whether a passkey can be used here, then shows or keeps hidden the passkey ways already
+   * drawn. Not by drawing the screen again: that would empty a field being typed in.
+   */
+  async askPasskeyHere() {
+    this.passkeyHere = await J();
+    for (const e of this.root.querySelectorAll("[data-passkey-here]")) e.hidden = !this.passkeyHere;
   }
   /**
    * Shared by the login form and the "continue anyway" rollback-confirmation step so both
@@ -2338,7 +2373,7 @@ class Q extends HTMLElement {
   handleDownloadKeyBackup() {
     !this.exportedNsec || !this.session || this.downloadTextFile(
       "bitlogin-private-key.txt",
-      ye({ npub: this.session.npub, nsec: this.exportedNsec, createdAt: /* @__PURE__ */ new Date() }),
+      ge({ npub: this.session.npub, nsec: this.exportedNsec, createdAt: /* @__PURE__ */ new Date() }),
       "text/plain"
     );
   }
@@ -2387,13 +2422,13 @@ class Q extends HTMLElement {
         ${e ? "" : '<button class="secondary" type="button" data-action="health-recheck">Check again</button>'}
         ${i}
       `;
-    const o = de(t), a = o.level === "healthy" ? "info" : o.level === "lost" || o.level === "at-risk" ? "error" : "warn", l = (h, d) => `<span class="health-cell ${d === "current" ? "ok" : "bad"}">${h}: ${r(ue(d))}</span>`, g = t.relays.map(
+    const o = ue(t), a = o.level === "healthy" ? "info" : o.level === "lost" || o.level === "at-risk" ? "error" : "warn", l = (h, d) => `<span class="health-cell ${d === "current" ? "ok" : "bad"}">${h}: ${r(pe(d))}</span>`, g = t.relays.map(
       (h) => `
         <div class="health-row">
           <span class="health-relay">${r(h.relayUrl.replace(/^wss?:\/\//u, ""))}</span>
           ${l("Sign-in", h.credential)}
           ${l("Recovery", h.recovery)}
-          ${pe(
+          ${ye(
         h,
         this.replicaRepairReplies?.find((d) => d.relayUrl === h.relayUrl)
       ).map((d) => `<span class="health-note">${r(d)}</span>`).join("")}
@@ -2531,7 +2566,7 @@ class Q extends HTMLElement {
   renderScreenHead(e, t = "goto-welcome") {
     return `
       <div class="screen-head">
-        <button class="icon-back" type="button" data-action="${t}" aria-label="Back">${Re}</button>
+        <button class="icon-back" type="button" data-action="${t}" aria-label="Back">${Le}</button>
         <h2>${e}</h2>
       </div>`;
   }
@@ -2560,7 +2595,7 @@ class Q extends HTMLElement {
           this.busy ? "Asking your extension…" : "Nostr extension",
           "Use the signer extension in this browser",
           this.busy
-        ) : "", s = J() ? e(
+        ) : "", s = X() && (!this.startAtSignIn || this.passkeyHere === !0) ? e(
           "goto-passkey",
           y.passkey,
           "Continue with a passkey",
@@ -2586,7 +2621,7 @@ class Q extends HTMLElement {
           <button class="primary" data-action="goto-login">Sign in</button>
           <button class="secondary" data-action="goto-create">Create account</button>
           <button class="options-toggle ${this.moreOptionsOpen ? "open" : ""}" type="button" data-action="toggle-more" aria-expanded="${this.moreOptionsOpen}">
-            More sign-in options ${Pe}
+            More sign-in options ${Re}
           </button>
           ${i}
         `;
@@ -2632,7 +2667,7 @@ class Q extends HTMLElement {
           } catch {
             e = "";
           }
-        const t = this.bunkerConnectUri ? `<div class="qr-wrap" aria-live="polite">${xe(this.bunkerConnectUri, "Nostr Connect QR code", () => this.render()) ?? '<span class="spinner"></span>'}</div>
+        const t = this.bunkerConnectUri ? `<div class="qr-wrap" aria-live="polite">${Se(this.bunkerConnectUri, "Nostr Connect QR code", () => this.render()) ?? '<span class="spinner"></span>'}</div>
              <button class="secondary" type="button" data-action="copy-bunker-uri">Copy connection code</button>
              <p class="small">Waiting for your signer to connect…</p>` : this.errorMessage ? '<button class="secondary" type="button" data-action="goto-bunker">Generate a new code</button>' : '<p class="sub"><span class="spinner"></span>Preparing connection code…</p>';
         return `
@@ -2806,6 +2841,8 @@ class Q extends HTMLElement {
               ${this.busy ? '<span class="spinner"></span>Signing in…' : "Sign in"}
             </button>
           </form>
+          ${this.startAtSignIn ? `<button class="secondary" type="button" data-action="goto-passkey" data-passkey-here ${this.passkeyHere === !0 ? "" : "hidden"}>Use a passkey instead</button>
+                 <button class="link" type="button" data-action="goto-create">New here? Create an account</button>` : ""}
         `;
       case "recover-phrase":
         return `
@@ -3111,12 +3148,12 @@ window.bitlogin = {
   activeSession() {
     return B();
   },
-  readCachedSession: ee
+  readCachedSession: te
 };
 export {
   Q as BitLoginAuthElement,
-  V as WorkerClient,
-  Ke as createHeadlessSigner,
-  Te as createNip07Provider,
-  ee as readCachedSession
+  z as WorkerClient,
+  Oe as createHeadlessSigner,
+  Me as createNip07Provider,
+  te as readCachedSession
 };

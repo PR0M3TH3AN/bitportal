@@ -1,4 +1,5 @@
-import { w as Q, x as G, y as X, l as Z, z as E, c as N, p as _, A as ee, h as te, d as ne, B as re, C as ie, D as se, E as oe, F as J, G as F, k as ae, U as j, H as ce, I as ue } from "./bitlogin-shared-CsT30SkX.js";
+import { w as Q, x as G, y as X, l as Z, z as E, c as C, p as _, A as ee, h as te, d as ne, B as re, C as ie, D as se, E as oe, F as J, G as F, k as ae, U as j, H as ce, I as ue } from "./bitlogin-shared-DnuFy-hy.js";
+import { A as we, a as me } from "./bitlogin-shared-XoKArAuT.js";
 class b extends Error {
   constructor(o) {
     super(`BitLogin refused to ${o}. The application may not be allowed to, or the user may have signed out.`), this.name = "BitLoginRefused";
@@ -10,7 +11,7 @@ function fe(c) {
   if (!o) throw new Error("`at` must be the sign-in address's origin, such as https://bitlogin.network");
   const u = G(c.permissions);
   if (!u) throw new Error("`permissions` is not a permission set BitLogin will show a user. See docs/sign-in-window.md §SW9.2.");
-  const V = c.timeoutMs ?? 2e4, B = X(o) ? Z(c.localUnlockService) : null, L = (e) => ae(e, B ? [...j, B] : j), d = document.createElement("iframe");
+  const V = c.timeoutMs ?? 2e4, $ = X(o) ? Z(c.localUnlockService) : null, T = (e) => ae(e, $ ? [...j, $] : j), d = document.createElement("iframe");
   d.src = `${o}/signer/`, d.title = "BitLogin signer", d.setAttribute("aria-hidden", "true"), d.tabIndex = -1, d.style.cssText = "position:absolute;width:1px;height:1px;left:-9999px;top:0;border:0;opacity:0;pointer-events:none";
   let l = { signedIn: !1 };
   const q = (e) => {
@@ -19,8 +20,8 @@ function fe(c) {
   };
   let y = { unlocked: !1 }, P, h;
   const k = typeof c.family == "string" ? c.family : void 0, z = k !== void 0 && c.guest === !0, m = /* @__PURE__ */ new Set(), f = /* @__PURE__ */ new Map();
-  let C = !1;
-  const I = /* @__PURE__ */ new Map(), T = () => Array.from(crypto.getRandomValues(new Uint8Array(12)), (e) => e.toString(16).padStart(2, "0")).join(""), H = (e) => {
+  let M = !1;
+  const I = /* @__PURE__ */ new Map(), x = () => Array.from(crypto.getRandomValues(new Uint8Array(12)), (e) => e.toString(16).padStart(2, "0")).join(""), H = (e) => {
     const t = e.unlocked === !0 && typeof e.pubkey == "string";
     typeof e.taken == "boolean" && (P = e.taken), k !== void 0 && typeof e.familyTaken == "boolean" && (h = e.familyTaken);
     const n = t ? G(e.permissions) ?? void 0 : void 0, r = t && le(n, u);
@@ -41,44 +42,44 @@ function fe(c) {
       ...r ? {} : q(e.known)
     }, s = JSON.stringify(i) !== JSON.stringify(l);
     if (l = i, s) for (const a of m) a(l);
-  }, M = (e) => {
+  }, B = (e) => {
     if (e.source !== d.contentWindow || e.origin !== o) return;
     const t = e.data;
     if (!t || typeof t != "object" || t.nswp !== J || t.v !== F) return;
-    if (t.t === "ready") return void x();
+    if (t.t === "ready") return void L();
     if (t.t === "state" && H(t), typeof t.id != "string") return;
     const n = I.get(t.id);
     if (n) return n(t);
     const r = f.get(t.id);
     r && (f.delete(t.id), clearTimeout(r.timer), r.resolve(t));
-  }, S = (e) => d.contentWindow?.postMessage({ nswp: J, v: F, ...e }, o), p = (e) => new Promise((t, n) => {
-    if (C) return n(new Error("This BitLogin client was destroyed."));
-    const r = T(), i = setTimeout(() => {
+  }, A = (e) => d.contentWindow?.postMessage({ nswp: J, v: F, ...e }, o), p = (e) => new Promise((t, n) => {
+    if (M) return n(new Error("This BitLogin client was destroyed."));
+    const r = x(), i = setTimeout(() => {
       f.delete(r), n(new Error("BitLogin's signer did not answer."));
     }, V);
-    f.set(r, { resolve: t, reject: n, timer: i }), R.then(() => S({ ...e, id: r }));
+    f.set(r, { resolve: t, reject: n, timer: i }), R.then(() => A({ ...e, id: r }));
   });
-  let x = () => {
+  let L = () => {
   };
   const R = new Promise((e) => {
-    x = e;
+    L = e;
   });
   let D = null;
   const g = () => D ??= (async () => (await R, k !== void 0 && (!await Promise.race([p({ t: "want", family: k, ...z ? { guest: !0 } : {} }).then(() => !0, () => !1), new Promise((t) => setTimeout(() => t(!1), pe))]) || h === void 0) && (h = !1), await p({ t: "want", permissions: u }), l))().catch((e) => {
     throw D = null, e;
   });
-  window.addEventListener("message", M), d.addEventListener("load", () => x()), (c.mount ?? document.body).append(d), g().catch(() => {
+  window.addEventListener("message", B), d.addEventListener("load", () => L()), (c.mount ?? document.body).append(d), g().catch(() => {
   });
   const O = async (e, t) => {
     const n = await p(e);
     if (n.t !== "text" || typeof n.text != "string") throw new b(t);
     return n.text;
-  }, K = (e) => ({
+  }, U = (e) => ({
     encrypt: (t, n) => O({ t: "encrypt", peer: t, text: n, scheme: e }, "encrypt that"),
     decrypt: (t, n) => O({ t: "decrypt", peer: t, text: n, scheme: e }, "decrypt that")
   });
   let w = null;
-  const U = (e, t) => {
+  const K = (e, t) => {
     if (w && !w.window.closed && w.mode === e) {
       try {
         w.window.focus();
@@ -121,10 +122,10 @@ function fe(c) {
       }) : !1;
     },
     signInFromPhone() {
-      return U("", () => l.signedIn);
+      return K("", () => l.signedIn);
     },
     createFromPhone() {
-      return U("#create", () => l.signedIn && !l.guest);
+      return K("#create", () => l.signedIn && !l.guest);
     },
     async switchAccount() {
       await g();
@@ -146,7 +147,7 @@ function fe(c) {
       await p({ t: "lock" });
     },
     pair(e) {
-      const t = T();
+      const t = x();
       let n = () => {
       };
       const r = new Promise((i) => {
@@ -161,10 +162,10 @@ function fe(c) {
         }
         if (i.t === "paired") return n(!0);
         if (i.t === "pairing-expired" || i.t === "refused") return n(!1);
-      }), g().then(() => S({ t: "pair", id: t })).catch(() => n(!1)), {
+      }), g().then(() => A({ t: "pair", id: t })).catch(() => n(!1)), {
         done: r,
         cancel() {
-          I.has(t) && (S({ t: "pairCancel", id: t }), n(!1));
+          I.has(t) && (A({ t: "pairCancel", id: t }), n(!1));
         }
       };
     },
@@ -194,22 +195,22 @@ function fe(c) {
       return r?.t !== "paid" ? null : typeof r.preimage == "string" && /^[0-9a-f]{64}$/u.test(r.preimage) ? { preimage: r.preimage } : {};
     },
     async buy(e, t) {
-      const n = N(e);
+      const n = C(e);
       if (!n || !ee(o)) return null;
-      const r = await v({ t: "buy", listing: n }, t), i = r?.t === "bought" ? L(r.receipt) : null;
+      const r = await v({ t: "buy", listing: n }, t), i = r?.t === "bought" ? T(r.receipt) : null;
       return _(i, { buyer: y.pubkey ?? "", listing: n, now: Date.now() / 1e3 }) ? { receipt: i.event, ...typeof r.delivery == "string" ? { delivery: r.delivery } : {} } : null;
     },
     async have(e) {
-      const t = N(e);
+      const t = C(e);
       if (!t) return null;
-      const n = await p({ t: "have", listing: t }).catch(() => null), r = n?.t === "receipt" ? L(n.receipt) : null;
+      const n = await p({ t: "have", listing: t }).catch(() => null), r = n?.t === "receipt" ? T(n.receipt) : null;
       return _(r, { buyer: y.pubkey ?? "", listing: t, now: Date.now() / 1e3 }) ? r.event : null;
     },
     async haveAll(e) {
-      const t = [...new Set((Array.isArray(e) ? e : []).map(N).filter((s) => !!s))].slice(0, 100);
+      const t = [...new Set((Array.isArray(e) ? e : []).map(C).filter((s) => !!s))].slice(0, 100);
       if (t.length === 0) return [];
       const n = await p({ t: "have", listings: t }).catch(() => null), r = n?.t === "receipts" && Array.isArray(n.receipts) ? n.receipts : [], i = Date.now() / 1e3;
-      return r.map((s) => L(s)).filter((s) => !!s && t.includes(s.listing) && _(s, { buyer: y.pubkey ?? "", listing: s.listing, now: i })).map((s) => s.event);
+      return r.map((s) => T(s)).filter((s) => !!s && t.includes(s.listing) && _(s, { buyer: y.pubkey ?? "", listing: s.listing, now: i })).map((s) => s.event);
     },
     async getPublicKey() {
       if (!l.signedIn || !l.pubkey) throw new b("say who is signed in");
@@ -221,11 +222,11 @@ function fe(c) {
       if (n.pubkey !== y.pubkey || n.kind !== e.kind || n.content !== e.content) throw new b("sign that");
       return n;
     },
-    nip44: K("nip44"),
-    nip04: K("nip04"),
+    nip44: U("nip44"),
+    nip04: U("nip04"),
     decryptEvent: (e) => O({ t: "read", event: e }, "read that"),
     destroy() {
-      C = !0, window.removeEventListener("message", M);
+      M = !0, window.removeEventListener("message", B);
       for (const e of f.values())
         clearTimeout(e.timer), e.reject(new Error("This BitLogin client was destroyed."));
       f.clear(), m.clear(), d.remove();
@@ -234,13 +235,13 @@ function fe(c) {
   async function v(e, t) {
     if (!y.unlocked) return null;
     await g();
-    const n = T(), r = (A) => new Promise(($) => {
+    const n = x(), r = (S) => new Promise((N) => {
       const Y = setTimeout(() => {
-        f.delete(n), $(null);
-      }, A);
-      f.set(n, { resolve: $, reject: () => $(null), timer: Y });
+        f.delete(n), N(null);
+      }, S);
+      f.set(n, { resolve: N, reject: () => N(null), timer: Y });
     }), i = r(8e3);
-    if (S({ ...e, id: n }), (await i)?.t !== "asking") return null;
+    if (A({ ...e, id: n }), (await i)?.t !== "asking") return null;
     const s = r(ue + 1e4);
     let a = !1;
     try {
@@ -249,8 +250,8 @@ function fe(c) {
       a = !1;
     }
     if (!a && !window.open(`${o}/connect/`, "bitlogin-connect", "popup,width=480,height=760")) {
-      const A = f.get(n);
-      return A && (clearTimeout(A.timer), f.delete(n)), null;
+      const S = f.get(n);
+      return S && (clearTimeout(S.timer), f.delete(n)), null;
     }
     return s;
   }
@@ -262,6 +263,8 @@ function fe(c) {
   }
 }
 export {
+  we as ACCOUNT_NAME,
+  me as ACCOUNT_OPEN,
   b as BitLoginRefused,
   fe as createBitLoginClient
 };

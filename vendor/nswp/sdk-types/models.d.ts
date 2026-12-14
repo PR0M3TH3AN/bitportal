@@ -24,6 +24,13 @@ export declare function mouldingPaint(side: number): {
     shade?: number;
 };
 export declare function addArchFrame(b: MeshBuilder): void;
+/**
+ * The door to the visitor's main place (main-door.ts; docs/plans/the-cyberspace-door.md): a round arch 1.25 times as
+ * tall as the standard door's, its moulding with a line of neon round the opening front and back; a lower arch either
+ * side like wings, curving in to meet its sides; three stepped spires on its crown, each with neon up its face; and
+ * the blocks and threshold it stands on. Its lights are the alloy's: drawn in the door's warm neon.
+ */
+export declare function addMainDoorFrame(b: MeshBuilder): void;
 /** A run of wall, `length` long and `height` high, standing along x with its face to +Z. Bays of panels between posts with a seam of light. */
 export declare function addWall(b: MeshBuilder, length: number, height: number, o?: {
     color?: THREE.ColorRepresentation;

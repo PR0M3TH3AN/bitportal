@@ -6,7 +6,8 @@ function cleanStood(input, now, maxAgeSec = 12 * 3600) {
   if (!finite(s.x) || !finite(s.z) || !finite(s.yaw) || !finite(s.at)) return null;
   if (Math.abs(s.x) > 1e4 || Math.abs(s.z) > 1e4) return null;
   if (s.at > now + 60 || now - s.at > maxAgeSec) return null;
-  return { x: s.x, z: s.z, yaw: (s.yaw % 360 + 360) % 360, headset: s.headset === true, at: s.at };
+  const y = finite(s.y) && Math.abs(s.y) <= 1e3 ? { y: s.y } : {};
+  return { x: s.x, ...y, z: s.z, yaw: (s.yaw % 360 + 360) % 360, headset: s.headset === true, at: s.at };
 }
 function wasRefreshed() {
   try {
