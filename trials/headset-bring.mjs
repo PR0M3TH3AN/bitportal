@@ -178,8 +178,18 @@ async function headset(name, { windows = false, old = false }) {
     return [p.x, p.y, p.z];
   });
   const menu = () => ev(() => window.__bitportalTest.console.describe());
+  // Pressed once its place on the menu stands still (the same twice running): just after the menu opens its tab bar is
+  // still being laid out, and the You tab is told 4 cm from where it comes to rest, within the next 0.5-0.8 s; a press
+  // aimed there lands beside it (headset-bring, 2026-12-14: 4 of 28 failed on the You tab, now and then).
   const pressOnMenu = async (label) => {
-    const at = await until(() => ev((l) => window.__bitportalTest.console.sheet?.whereIs(l) ?? null, label), 8000);
+    let was = "";
+    const at = await until(async () => {
+      const here = await ev((l) => window.__bitportalTest.console.sheet?.whereIs(l) ?? null, label);
+      const key = here ? here.map((v) => v.toFixed(3)).join(",") : "";
+      const still = !!here && key === was;
+      was = key;
+      return still ? here : null;
+    }, 8000);
     if (!at) return false;
     await pointAndPress(at);
     return true;
