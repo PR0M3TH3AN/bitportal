@@ -198,7 +198,7 @@ async function headset(name, { windows = false, old = false }) {
     if (arch) {
       await placeHands(arch);
       await wait(400);
-      // From the press on, every ~16 ms for 1.2 s: the menu group, the sheet mesh (its world place and scale: the scale's y
+      // From the press on, every ~16 ms, until 2 s after it opens: the menu group, the sheet mesh (its world place and scale: the scale's y
       // is the drawn sheet's height, which the kit's menuFoot() follows) and the You tab's spot (whereIs).
       await ev(() => {
         const c = window.__bitportalTest.console;
@@ -213,14 +213,16 @@ async function headset(name, { windows = false, old = false }) {
           const ss = sh ? sh.getWorldScale(sh.scale.clone()) : null;
           const you = c.sheet?.whereIs("You") ?? null;
           out.push({ ms: Math.round(performance.now() - t0), open: c.describe().open, group: [gp.x, gp.y, gp.z].map(r), sheet: sp ? [sp.x, sp.y, sp.z].map(r) : null, sheetScale: ss ? [ss.x, ss.y].map(r) : null, you: you ? you.map(r) : null });
-          if (performance.now() - t0 < 1200) setTimeout(tick, 16);
+          // Until 2 s after the menu is first seen open (or 6 s in all): the shift is in the first second after it opens.
+          const opened = out.find((x) => x.open);
+          if ((opened ? performance.now() - t0 - opened.ms < 2000 : true) && performance.now() - t0 < 6000) setTimeout(tick, 16);
         };
         tick();
       });
       await ev(() => window.__bitportalTest.device.controllers.right.updateButtonValue("trigger", 1));
       await wait(150);
       await ev(() => window.__bitportalTest.device.controllers.right.updateButtonValue("trigger", 0));
-      await wait(1300);
+      await until(async () => (await ev(() => { const o = window.__settle; const f = o.find((x) => x.open); return f ? o.at(-1).ms - f.ms >= 1900 : o.at(-1).ms >= 5900; })) || null, 8000);
       console.log("SETTLE " + JSON.stringify(await ev(() => window.__settle)));
     }
     up = !!(await until(async () => (await menu()).open, 4000));
