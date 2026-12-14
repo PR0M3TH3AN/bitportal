@@ -38,6 +38,29 @@ export declare const DOCENT_LIMITS: {
     glide: number;
     farHz: number;
 };
+/**
+ * Which of its three meshes a Docent is drawn with, by how tall it is on the screen, in the screen's pixels (a
+ * headset's: its eye buffer's). What it wears and does keeps to `DOCENT_LIMITS` by distance: its hat, its accessory,
+ * its hands closing, how often its limbs are set. Only the mesh is chosen here, and never finer than its level.
+ * From `finest` pixels tall the finest mesh, from `middle` the middle one, under that the plainest: a Docent across
+ * the room is a hundred pixels tall, where the plainest mesh draws as the finest does (the Cathedral's stage,
+ * 2026-12-14), and one up close keeps the middle mesh at least. A mesh changes only once its size is `hysteresis`
+ * past the threshold, so a Docent standing at one, or a head swaying in a headset, doesn't flip between two.
+ * `height` is the Docent's own standing height in metres. Read afresh each frame, as the limits are.
+ */
+export { docentPixelsPerMetre, watchDocentView } from "./docent-view.js";
+export declare const DOCENT_MESH: {
+    height: number;
+    finest: number;
+    middle: number;
+    hysteresis: number;
+};
+/** The mesh for a Docent this many pixels tall, given the mesh it was last drawn with (the size's own choice). */
+export declare function docentMeshBySize(pixels: number, previous?: 0 | 1 | 2, m?: {
+    finest: number;
+    middle: number;
+    hysteresis: number;
+}): 0 | 1 | 2;
 /** What an agent's chest says it is (the agents' `designation`): drawn on its chest screen. A person never has one. */
 export interface DocentDesignation {
     emoji: string;
@@ -94,9 +117,10 @@ export interface DocentFigure extends Figure {
     readonly options: DocentOptions;
     /**
      * Stand, walk and look from where the head is now, `dt` seconds on. `level` is the level of detail to draw, 0 the
-     * finest; `moves` how much of it to work out (`docentPlan`).
+     * finest; `moves` how much of it to work out; `onScreen` how many pixels tall it is, which chooses its mesh where
+     * given (`docentPlan`, `DOCENT_MESH`).
      */
-    step(dt: number, level?: 0 | 1 | 2, moves?: DocentMoves): void;
+    step(dt: number, level?: 0 | 1 | 2, moves?: DocentMoves, onScreen?: number): void;
     /**
      * What its eye shows: a picture already in dots (24 by 24: their profile picture, `loadPictureDots`), or null for
      * the face from the artist's set their mark chooses.
@@ -286,15 +310,18 @@ export declare function resetDocentFiles(): void;
 /**
  * Which level of detail each Docent is drawn at and how much of it moves, given how far each is from the viewer, in
  * the same order: the nearest `rigs` within `lod2` move fully, the rest a few times a second, and the far ones glide.
+ * Where the view is known (`watchDocentView`; or `perMetre`, `docentPixelsPerMetre`'s), `onScreen` says how many
+ * pixels tall each is, for `step` to choose its mesh by (`DOCENT_MESH`).
  */
 export declare function docentPlan(distances: readonly number[], limits?: {
     rigs: number;
     lod1: number;
     lod2: number;
     glide: number;
-}): {
+}, perMetre?: number): {
     level: 0 | 1 | 2;
     moves: DocentMoves;
+    onScreen?: number;
 }[];
 /**
  * The Docent for a look (or a key or seed to generate one from). It is made at once; its body is drawn when the
@@ -347,4 +374,3 @@ export declare function docentStance(figure: DocentFigure): {
 } | null;
 /** Whether a figure is a Docent. */
 export declare function isDocent(figure: Figure): figure is DocentFigure;
-export {};

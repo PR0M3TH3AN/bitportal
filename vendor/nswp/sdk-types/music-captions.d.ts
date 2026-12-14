@@ -44,6 +44,11 @@ export declare const LINGER = 1.2;
  * sings the same words; where they differ, the melody's are the ones to follow).
  */
 export declare function captionedPerformer(p: Performance, part?: string): Performer | null;
+/**
+ * A syllable that only holds the one before it on a further note: the archive's works write one for each held note of
+ * a melisma, `~`. It adds no letters; the syllable it holds lasts until it ends ("Emman~~uel" was on screen).
+ */
+export declare const HELD_SYLLABLE = "~";
 /** A performer's words, line by line: syllables joined into words, words into lines at each phrase's end. */
 export declare function captionLines(f: Performer): CaptionLine[];
 export type WordState = "sung" | "now" | "coming";

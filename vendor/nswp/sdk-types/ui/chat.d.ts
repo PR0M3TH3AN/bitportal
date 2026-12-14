@@ -38,6 +38,11 @@ export interface ChatLine {
 export interface ChatView {
     /** There is somewhere to write: a room is joined, and the visitor sees chat. */
     ready: boolean;
+    /**
+     * A room is joined and they aren't alone in it as far as anyone could tell: someone else is there, or their
+     * microphone is open (what the room says, `attach`). A reload now would be noticed. Whether they see chat or not.
+     */
+    company: boolean;
     /** What the panel is called. */
     title: string;
     lines: ChatLine[];
@@ -58,6 +63,7 @@ export interface UiChat {
      */
     attach(send: (text: string) => string | null | void, opts?: {
         title?: string;
+        company?: () => boolean;
     }): void;
     /** The room was left: there is nowhere to write, and what was written is forgotten. */
     detach(): void;
