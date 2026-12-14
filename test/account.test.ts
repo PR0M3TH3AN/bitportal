@@ -20,3 +20,17 @@ describe("the way back from signing in", () => {
     expect(wayBack("?back=walk").guest).toContain("as a guest");
   });
 });
+
+// An outside review the owner shared, 2026-12-11: the card promised a new figure every visit and nothing kept, but a
+// guest is the same guest in every world (guestNote, src/shared/guest.ts). The card says what is true.
+describe("the guest card on /account/", async () => {
+  const { readFileSync } = (await import(/* @vite-ignore */ ["node", "fs"].join(":"))) as { readFileSync(path: URL, encoding: string): string };
+  const page = readFileSync(new URL("../src/account/index.html", import.meta.url), "utf8");
+  const card = page.slice(page.indexOf('<section id="guest"'), page.indexOf("</section>", page.indexOf('<section id="guest"')));
+  it("says a guest is the same guest in every world, and promises nothing it doesn't do", () => {
+    expect(card).toContain('<h2 id="guest-title">Go as a guest</h2>');
+    expect(card).toContain("You're the same guest in every world, with what you carry, in this browser.");
+    expect(card).not.toMatch(/anonymous|different figure|nothing about you is kept/i);
+    expect(page).not.toMatch(/Stay anonymous/);
+  });
+});

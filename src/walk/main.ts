@@ -695,6 +695,11 @@ async function start(): Promise<void> {
       /* no pass yet: they are a guest with no name in the room, as before */
     }
   };
+  // And said again each time the menu opens, until they allow it, beside its row first in You (you.ts): a line said
+  // once is easily missed in a headset (the owner, 2026-12-11).
+  controls.onSignal((name) => {
+    if (name === "menuOpen" && whoKnown && !signedInKey && !guestKey && needsAllow()) sayNeedsAllow();
+  });
   /** Said where the sign-in address holds someone here for less than BitPortal asks: after a phone, most often. */
   const sayNeedsAllow = (): void => {
     let phone: string | null = null;

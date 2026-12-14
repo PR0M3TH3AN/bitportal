@@ -1,7 +1,7 @@
 /**
  * Who you are: BitPortal's sign-in page.
  *
- * Three choices, each as easy as the others: stay anonymous, sign in, or
+ * Three choices, each as easy as the others: go as a guest, sign in, or
  * be someone else. Signing in is done at BitLogin's own address, in a window
  * of its own: this page has a button that opens it, and nothing to type
  * into. BitPortal holds no key, no password and no account server. It is an
