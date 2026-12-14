@@ -112,6 +112,7 @@ import {
   heldModelOn,
   heldTagLines,
   hereAs,
+  hyperspaceMaterial,
   identityAction,
   identityHost,
   identitySection,
@@ -120,6 +121,9 @@ import {
   isIntense,
   keyIn,
   laySign,
+  leadsToMainPlace,
+  mainDoorDetail,
+  mainDoorFrameGeometry,
   offerItemFor,
   onHereAs,
   ordinal,
@@ -161,13 +165,19 @@ import {
   worldSaves,
   worldSigner,
   youCard
-} from "./shared-4LW7M45K.js";
+} from "./shared-4NYN2EB2.js";
 import {
   DOCENT_LIMITS,
   DOOR_REACH,
   DOOR_SPACING,
   HELD_CLOSED,
   HELD_ONE_HAND,
+  MAIN_DOOR_HEIGHT,
+  MAIN_DOOR_HYPERSPACE,
+  MAIN_DOOR_NEON,
+  MAIN_DOOR_SCALE,
+  MAIN_DOOR_SIGN_HEIGHT,
+  MAIN_DOOR_SPRING,
   PERSON_FACES,
   createDocent,
   heldInPalm,
@@ -177,11 +187,11 @@ import {
   mirroredGrip,
   palmOnGrip,
   shareSkeletons
-} from "./shared-LZTVSMVJ.js";
+} from "./shared-C3V2RPUZ.js";
 import {
   addDoorControls,
   vouchedWords
-} from "./shared-OVA6DOLG.js";
+} from "./shared-636S5GHX.js";
 import {
   browserVoice,
   computerVoice,
@@ -190,7 +200,7 @@ import {
   recordVoice,
   toPcm16,
   wasRefreshed
-} from "./shared-3VO5KTE2.js";
+} from "./shared-GE2YBMGN.js";
 import {
   CUES,
   WAVLAKE,
@@ -208,7 +218,7 @@ import {
   wavlakeSong
 } from "./shared-6EDY4GMY.js";
 import "./shared-FS7S2K2X.js";
-import "./shared-KFTDKRCP.js";
+import "./shared-44M2LUTD.js";
 import {
   CROUCH_DROP,
   CROUCH_EASE_S,
@@ -248,7 +258,7 @@ import {
   strideOf,
   visitorFov,
   watchFov
-} from "./shared-3ET6QCWW.js";
+} from "./shared-RPTKH5LQ.js";
 import {
   CLICKED_MEANINGS,
   MEANT_THINGS_MOST,
@@ -264,7 +274,7 @@ import {
   setShowsPictures,
   showsPictures,
   viewCovers
-} from "./shared-VZ46BYEP.js";
+} from "./shared-P5YD43GN.js";
 import {
   ADD_REFUSED,
   CANCELLED_FRESH_SECONDS,
@@ -377,6 +387,12 @@ export {
   LOOK_BESIDE_GAP,
   LOOK_SPEED,
   LOOK_STEPS,
+  MAIN_DOOR_HEIGHT,
+  MAIN_DOOR_HYPERSPACE,
+  MAIN_DOOR_NEON,
+  MAIN_DOOR_SCALE,
+  MAIN_DOOR_SIGN_HEIGHT,
+  MAIN_DOOR_SPRING,
   MEANT_THINGS_MOST,
   MEAN_REACH,
   OFFER_WORDS,
@@ -523,6 +539,7 @@ export {
   hereAs,
   holdInHand,
   howHeld,
+  hyperspaceMaterial,
   identityAction,
   identityHost,
   identitySection,
@@ -532,12 +549,15 @@ export {
   itemIn,
   keyIn,
   laySign,
+  leadsToMainPlace,
   learnFrom,
   levelled,
   loadPicture,
   loadPictureDots,
   lookAfter,
   lookScale,
+  mainDoorDetail,
+  mainDoorFrameGeometry,
   mayHold,
   mirroredGrip,
   offerItemFor,

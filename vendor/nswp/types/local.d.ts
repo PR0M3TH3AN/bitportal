@@ -25,6 +25,11 @@
  */
 /** Where a development server publishes its map. */
 export declare const LOCAL_MAP_PATH = "/.well-known/nswp-local.json";
+/**
+ * Where a development server tells its pages that a site's build has changed (`scripts/serve-local.mjs`): server-sent
+ * events, one `built` each time. A deployed site has nothing there, and only a page on a local host asks.
+ */
+export declare const LOCAL_BUILD_PATH = "/.well-known/nswp-build";
 /** How long a door waits for a map that hasn't come, in milliseconds. */
 export declare const LOCAL_MAP_WAIT = 2000;
 /** The most entries a map may have. */
@@ -64,9 +69,24 @@ export declare function onLocalHost(): boolean;
  * this, so that it is there by the time a door is taken.
  */
 export declare function localMap(): Promise<LocalMap>;
+/**
+ * Where the owner's Sessions relay is carried on this page's own address (`scripts/serve-local.mjs
+ * --sessions-relay`; docs/local-server.md), as the map's `sessionsRelay` names it: `wss://<this host>/<path>`. Only
+ * for a page on a local host over https (a page's browser refuses plain ws), and only a short path of letters,
+ * figures and dashes. Null everywhere else, a deployed site above all.
+ */
+export declare function sessionsRelayAt(served: unknown, page: {
+    protocol: string;
+    host: string;
+    hostname: string;
+}): string | null;
+/** This page's Sessions relay, if its own server carries one (`sessionsRelayAt`); null where it doesn't. */
+export declare function sessionsRelayHere(): Promise<string | null>;
 /** Where to really send the browser for `url`: its local copy on a development server, itself everywhere else. */
 export declare function toLocal(url: string): Promise<string>;
 /** What a local copy's address stands for: the real one. Everywhere else, the address itself. */
 export declare function fromLocal(url: string): Promise<string>;
 /** For tests: forget what was loaded, or say what the map is. */
-export declare function setLocalMap(map: LocalMap | undefined): void;
+export declare function setLocalMap(map: LocalMap | undefined, o?: {
+    sessionsRelay?: string;
+}): void;

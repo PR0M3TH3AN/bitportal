@@ -16,10 +16,23 @@ export declare const MESSAGE_LIMITS: {
     readonly relays: 4;
 };
 /**
+ * A session thread (nswp-agents docs/sessions-thread-format.md; docs/backlog/build-from-inside-a-world.md, part 3):
+ * the owner's messages to one Claude Code session and its replies. A reply is often longer than a message between
+ * two people, so a reader of these threads takes more of it: 8,000 characters, which keeps a message, sealed and
+ * wrapped, inside what NIP-44 can encrypt in one piece (65,535 bytes) whatever the characters are.
+ */
+export declare const SESSION_LIMITS: {
+    readonly chars: 8000;
+    /** The most characters of a session's name, its folder and its branch, as a reader keeps them. */
+    readonly name: 100;
+    readonly folder: 300;
+    readonly branch: 200;
+};
+/**
  * A message's words, as they may be sent and shown: plain text, new lines kept (no more than two together),
  * nothing invisible that reorders or hides text, at most `MESSAGE_LIMITS.chars`. "" when nothing is left.
  */
-export declare function cleanMessage(text: unknown): string;
+export declare function cleanMessage(text: unknown, chars?: number): string;
 /** A message, written and not signed: what is sealed. It has an id so that it can be told from another. */
 export type WrittenMessage = UnsignedEvent & {
     id: string;
@@ -74,6 +87,18 @@ export interface Message {
     text: string;
     /** When they say they wrote it, in seconds. */
     at: number;
+    /** The id of the message this one answers (an `e` tag marked "reply"), where it says. A session's replies do. */
+    replyTo?: string;
+    /** Its subject (a `subject` tag), on one line, where it has one. A session names itself here. */
+    subject?: string;
+    /** A session saying it has started (`["nswp-session", "start", name, folder, branch]`): its name, where it runs. */
+    session?: SessionStart;
+}
+/** A session's announcement, once each time it starts: its name, its folder, and its git branch ("" if none). */
+export interface SessionStart {
+    name: string;
+    folder: string;
+    branch: string;
 }
 /**
  * What a seal held, once the reader's signer has opened it: the message. Null unless it is a message, written by
@@ -82,14 +107,18 @@ export interface Message {
  * The first of those is the one that matters. A message that says it is from one person, sealed by another, is
  * somebody passing themselves off: it is dropped.
  */
-export declare function readMessage(opened: string, seal: Pick<NostrEvent, "pubkey">, reader: string): Message | null;
+export declare function readMessage(opened: string, seal: Pick<NostrEvent, "pubkey">, reader: string, o?: {
+    chars?: number;
+}): Message | null;
 /** The other person in a message between two, as the reader sees it; "" for a message among several. */
 export declare function writtenWith(message: Pick<Message, "from" | "to">, reader: string): string;
 /**
  * Open a wrap with the reader's key in hand: every check `readSeal` and `readMessage` make. For a client that
  * holds a key, and for the test vectors. A client whose key is in a signer asks the signer to open each layer.
  */
-export declare function openWrap(wrap: NostrEvent | null | undefined, secretKey: Uint8Array): Message | null;
+export declare function openWrap(wrap: NostrEvent | null | undefined, secretKey: Uint8Array, o?: {
+    chars?: number;
+}): Message | null;
 /**
  * Where someone's private messages reach them: the relays in their newest kind 10050, cleaned, none twice, a few
  * at most. Empty when they have published none: they can't be sent a message this way until they have.

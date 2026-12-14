@@ -15,6 +15,7 @@
 import type { EventTemplate, NostrEvent } from "./event.js";
 import { type VrConfirm, type VrFile, type VrPart, type VrWallet } from "./vr-way.js";
 import { type Message, type SealedMessage } from "./message.js";
+import { type SessionsRumor } from "./sessions.js";
 import { type BagAddRefusal } from "./bag.js";
 export declare const SIGNER_PROTOCOL = "nswp-signer";
 export declare const SIGNER_VERSION = 1;
@@ -391,6 +392,29 @@ export type SignerRequest = {
     type: string;
     bytes: Uint8Array;
     private: boolean;
+}
+/**
+ * The owner's Sessions relay (BitLogin's `docs/sessions-relay.md`, R5a; sessions.ts), for a page served from the
+ * relay's own address and nothing else. The signer makes each event itself: the relay's sign-in for that relay and
+ * challenge (answered `signed`), a message to a session it has seen announce itself, sealed to it and to the
+ * visitor (answered `sessionsSealed`; this page wraps and sends), and a wrap of the threads opened (answered
+ * `sessionsMessage`, or `refused` with `why: "not-sessions"` for one that isn't of them).
+ */
+ | {
+    t: "sessionsAuth";
+    id: string;
+    relay: string;
+    challenge: string;
+} | {
+    t: "sessionsSeal";
+    id: string;
+    to: string;
+    text: string;
+    replyTo?: string;
+} | {
+    t: "sessionsOpen";
+    id: string;
+    event: NostrEvent;
 };
 /**
  * The careful kinds a world may put to its visitor, to be signed at their own press on the sign-in address's page:
@@ -548,7 +572,7 @@ export type SignerReply = {
     t: "refused";
     id: string;
     words?: string;
-    why?: BagAddRefusal;
+    why?: BagAddRefusal | "not-sessions";
 }
 /**
  * Answers `bagAdd`: the visitor's bag with the item in it, signed, for the world to publish; `had` where it was in
@@ -583,6 +607,19 @@ export type SignerReply = {
     t: "files";
     id: string;
     files: VrFile[];
+}
+/** Answers `sessionsSeal`: the message as written (never signed), and its two seals, for the session and then for the visitor. */
+ | {
+    t: "sessionsSealed";
+    id: string;
+    message: SessionsRumor;
+    seals: [NostrEvent, NostrEvent];
+}
+/** Answers `sessionsOpen`: a message of the threads, whole. */
+ | {
+    t: "sessionsMessage";
+    id: string;
+    message: SessionsRumor;
 };
 export declare const signerMessage: <T extends SignerRequest | SignerReply>(message: T) => T & {
     nswp: string;

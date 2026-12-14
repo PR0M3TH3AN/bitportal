@@ -37,6 +37,14 @@ export interface LettersOptions {
     }>;
     /** The visitor is looking at it. */
     seen?(): void;
+    /** The most characters a message may have: a person's 2,000 (`MESSAGE_LIMITS`), unless said (a session's 8,000). */
+    limit?: number;
+    /** What the panel is called, given who it is with: "Ada, privately" unless said. */
+    title?(name: string): string;
+    /** What it says where they write, given who it is with: who can read it. */
+    lead?(name: string): string;
+    /** `lines` comes in the order to draw it (a session's replies under what they answer), not to be put in time order. */
+    ordered?: boolean;
 }
 export interface UiLetters {
     /** Put a conversation up. */
