@@ -2087,6 +2087,12 @@ var DOOR_REACH = PRESS.doorReach;
 var DOOR_SPACING = 2.5;
 var DOOR_GLOW_FADE_S = 0.6;
 var DOOR_GLOW_STRENGTH = 1.8;
+var MAIN_DOOR_SCALE = 1.25;
+var MAIN_DOOR_HEIGHT = PORTAL_HEIGHT * MAIN_DOOR_SCALE;
+var MAIN_DOOR_SPRING = MAIN_DOOR_HEIGHT - PORTAL_WIDTH / 2;
+var MAIN_DOOR_SIGN_HEIGHT = MAIN_DOOR_HEIGHT + 1.12;
+var MAIN_DOOR_NEON = "#ffb45c";
+var MAIN_DOOR_HYPERSPACE = "#5aa8ff";
 
 // packages/sdk/src/models.ts
 import * as THREE9 from "three";
@@ -2157,6 +2163,72 @@ function addArchFrame(b) {
   b.box([0.24, 0.26, 0.28], [0, top + 0.02, 0], { bevel: 0.03, shade: 1.15 });
   for (const z of [0.141, -0.141])
     b.quad([0, top + 0.09, z], [0.05, top + 0.02, z], [0, top - 0.05, z], [-0.05, top + 0.02, z], { glow: 1 }, [0, 0, z > 0 ? 1 : -1]);
+}
+var MD_HW = 0.09;
+var MD_HD = 0.12;
+var MD_R = PORTAL_WIDTH / 2 + MD_HW;
+var MD_FOOT = 0.2;
+var MD_WING_R = MD_R + MD_HW + 0.2;
+var MD_WING_SPRING = 1.02;
+var MD_WING_HW = 0.05;
+var MD_WING_HD = 0.08;
+function addMainDoorFrame(b) {
+  b.tone.set(3291716);
+  const arch = [];
+  let t = 0;
+  const add = (path, p, x) => {
+    const prev = path[path.length - 1];
+    if (prev) t += Math.hypot(p[0] - prev.p[0], p[1] - prev.p[1]);
+    path.push({ p, x, y: [0, 0, 1], t });
+  };
+  add(arch, [-MD_R, MD_FOOT, 0], [-1, 0, 0]);
+  const STEPS = 32;
+  for (let i = 0; i <= STEPS; i++) {
+    const a = Math.PI - i / STEPS * Math.PI;
+    add(arch, [Math.cos(a) * MD_R, MAIN_DOOR_SPRING + Math.sin(a) * MD_R, 0], [Math.cos(a), Math.sin(a), 0]);
+  }
+  add(arch, [MD_R, MD_FOOT, 0], [1, 0, 0]);
+  b.sweep(mouldingProfile(MD_HW, MD_HD, 0.028, 0.017, 0.022), arch, mouldingPaint);
+  for (const z of [MD_HD + 1e-3, -MD_HD - 1e-3]) {
+    const r = PORTAL_WIDTH / 2 + 0.012;
+    let prev = [-r, MD_FOOT, z];
+    const lit = (to) => {
+      b.line(prev, to, 0.014, [0, 0, Math.sign(z)]);
+      prev = to;
+    };
+    lit([-r, MAIN_DOOR_SPRING, z]);
+    for (let i = 1; i <= STEPS; i++) {
+      const a = Math.PI - i / STEPS * Math.PI;
+      lit([Math.cos(a) * r, MAIN_DOOR_SPRING + Math.sin(a) * r, z]);
+    }
+    lit([r, MD_FOOT, z]);
+  }
+  const meet = Math.acos(-(MD_R + MD_HW) / MD_WING_R);
+  for (const side of [-1, 1]) {
+    const points = [[[-MD_WING_R, 0.06, -0.02], [-1, 0, 0]]];
+    const W = 14;
+    for (let i = 0; i <= W; i++) {
+      const a = Math.PI - i / W * (Math.PI - meet);
+      points.push([[Math.cos(a) * MD_WING_R, MD_WING_SPRING + Math.sin(a) * MD_WING_R, -0.02], [Math.cos(a), Math.sin(a), 0]]);
+    }
+    const placed = side < 0 ? points : points.map(([p, x]) => [[-p[0], p[1], p[2]], [-x[0], x[1], x[2]]]).reverse();
+    const wing = [];
+    t = 0;
+    for (const [p, x] of placed) add(wing, p, x);
+    b.sweep(mouldingProfile(MD_WING_HW, MD_WING_HD, 0.016, 0.01, 0.014), wing, mouldingPaint);
+    b.box([0.3, 0.06, 0.3], [side * MD_WING_R, 0.03, -0.02], { bevel: 0.012, shade: 1.2 });
+  }
+  for (const x of [-MD_R, MD_R]) {
+    b.box([0.3, MD_FOOT, 0.4], [x, MD_FOOT / 2, 0], { bevel: 0.025, panel: { margin: 0.05, depth: 0.018, faces: "z+ z-" } });
+    b.box([0.34, 0.03, 0.44], [x, MD_FOOT + 5e-3, 0], { bevel: 0.01, shade: 1.3 });
+  }
+  b.box([PORTAL_WIDTH + 0.02, 0.05, 0.46], [0, 0.025, 0], { bevel: 0.015 });
+  for (const z of [0.19, -0.19]) b.line([-PORTAL_WIDTH / 2, 0.051, z], [PORTAL_WIDTH / 2, 0.051, z], 0.03, [0, 1, 0]);
+  const crown = MAIN_DOOR_SPRING + MD_R + MD_HW;
+  for (const [x, w, h] of [[-0.1, 0.05, 0.3], [0, 0.07, 0.46], [0.1, 0.05, 0.3]]) {
+    b.box([w, h, 0.12], [x, crown - 0.05 + h / 2, 0], { bevel: 0.01, shade: 1.1 });
+    for (const z of [0.0605, -0.0605]) b.line([x, crown - 0.02, z], [x, crown - 0.05 + h - 0.015, z], 0.012, [0, 0, Math.sign(z)]);
+  }
 }
 function addWall(b, length, height, o = {}) {
   const bays = Math.max(1, Math.round(length / 2));
@@ -2474,9 +2546,16 @@ export {
   DOOR_SPACING,
   DOOR_GLOW_FADE_S,
   DOOR_GLOW_STRENGTH,
+  MAIN_DOOR_SCALE,
+  MAIN_DOOR_HEIGHT,
+  MAIN_DOOR_SPRING,
+  MAIN_DOOR_SIGN_HEIGHT,
+  MAIN_DOOR_NEON,
+  MAIN_DOOR_HYPERSPACE,
   mouldingProfile,
   mouldingPaint,
   addArchFrame,
+  addMainDoorFrame,
   addWall,
   addPlinth,
   BENCH_LENGTH,

@@ -10,8 +10,12 @@
  *
  *   const stay = createStay();
  *   const stood = arrivedThroughADoor ? null : stay.before;
- *   if (stood) { rig.position.set(stood.x, 0, stood.z); rig.rotation.y = stood.yaw * Math.PI / 180; }
- *   // now and then, and as the page goes:  stay.keep({ x, z, yaw, headset })
+ *   if (stood) { rig.position.set(stood.x, stood.y ?? 0, stood.z); rig.rotation.y = stood.yaw * Math.PI / 180; }
+ *   // now and then, and as the page goes:  stay.keep({ x, y: floor, z, yaw, headset })
+ *
+ * `y` is the height of the floor they stood on: the rig's, without a jump, a crouch or a seat on top. Their head is
+ * that floor and their own height above it (in a headset, as it reads them), so keeping the floor keeps the head.
+ * An entrance may be higher or lower than the main one, and a reload must not drop them to its height.
  *
  * A refresh always ends a headset session: that is the browser's rule, not
  * ours. `headset` says they were in one, so the way back in can be offered
@@ -19,6 +23,8 @@
  */
 export interface Stood {
     x: number;
+    /** The height of the floor they stood on, in metres. Left out by a page that doesn't say: the world's own then. */
+    y?: number;
     z: number;
     /** Which way they faced, in degrees round the vertical. */
     yaw: number;
@@ -36,6 +42,7 @@ export interface Stay {
     readonly before: Stood | null;
     keep(now: {
         x: number;
+        y?: number;
         z: number;
         yaw: number;
         headset: boolean;

@@ -9,7 +9,7 @@ import {
   docentFileNow,
   docentPlan,
   torsoAt
-} from "./shared-LZTVSMVJ.js";
+} from "./shared-C3V2RPUZ.js";
 import {
   LATENCY_MOST_S,
   heardLatency,
@@ -1147,7 +1147,7 @@ var StandInVoice = class {
 };
 
 // packages/sdk/src/music-choir.ts
-import * as THREE5 from "three";
+import * as THREE6 from "three";
 import { castMisfits, generatedLook } from "@nswp/core";
 
 // packages/sdk/src/music-captions.ts
@@ -2075,6 +2075,67 @@ var PartPlayer = class {
   }
 };
 
+// packages/sdk/src/music-held-batch.ts
+import * as THREE5 from "three";
+function heldInOneDraw(models, under) {
+  const meshes = [];
+  let names = null;
+  let indexed = null;
+  for (const model of models)
+    model.traverse((o) => {
+      const m = o;
+      if (!m.isMesh || !m.parent || Array.isArray(m.material) || !isStandInMaterial(m.material)) return;
+      const own = Object.keys(m.geometry.attributes).sort().join(",");
+      if ((names ??= own) !== own || (indexed ??= !!m.geometry.index) !== !!m.geometry.index) return;
+      meshes.push(m);
+    });
+  if (meshes.length < 2) return null;
+  let vertices = 0;
+  let indices = 0;
+  for (const m of meshes) {
+    vertices += m.geometry.attributes.position.count;
+    indices += m.geometry.index?.count ?? 0;
+  }
+  const batch = new THREE5.BatchedMesh(meshes.length, vertices, indices, meshes[0].material);
+  batch.name = "held-batch";
+  batch.frustumCulled = false;
+  batch.perObjectFrustumCulled = true;
+  batch.sortObjects = false;
+  const held = [];
+  for (const m of meshes) {
+    const copy = batch.addInstance(batch.addGeometry(m.geometry));
+    batch.setVisibleAt(copy, false);
+    const at = new THREE5.Object3D();
+    at.name = m.name;
+    at.position.copy(m.position);
+    at.quaternion.copy(m.quaternion);
+    at.scale.copy(m.scale);
+    at.visible = m.visible;
+    const parent = m.parent;
+    parent.children.splice(parent.children.indexOf(m), 1, at);
+    at.parent = parent;
+    m.parent = null;
+    m.geometry.dispose();
+    held.push({ at, copy });
+  }
+  const toUnder = new THREE5.Matrix4();
+  const place = new THREE5.Matrix4();
+  const draw = batch.onBeforeRender.bind(batch);
+  batch.onBeforeRender = (renderer, scene, camera, geometry, material, group) => {
+    toUnder.copy(under.matrixWorld).invert();
+    for (const h of held) {
+      let shown = true;
+      let o = h.at;
+      for (; o && o !== under; o = o.parent) if (!o.visible) shown = false;
+      if (o !== under) shown = false;
+      if (batch.getVisibleAt(h.copy) !== shown) batch.setVisibleAt(h.copy, shown);
+      if (shown) batch.setMatrixAt(h.copy, place.multiplyMatrices(toUnder, h.at.matrixWorld));
+    }
+    draw(renderer, scene, camera, geometry, material, group);
+  };
+  return batch;
+}
+
 // packages/sdk/src/music-choir.ts
 var LONG_REST = 6;
 var MEASURE_AT_ONCE_S = 10;
@@ -2095,8 +2156,8 @@ function performerLook(part, performer) {
   const accent = part.kind === "instrument" ? "#ffd27f" : part.id === "S" || part.id === "T" ? "#b48cff" : "#7ff5c4";
   return { ...base, color: "#e8e2f2", accent, light: accent, accessory: "halo", body: "robe", finish: "matte" };
 }
-var at0 = () => ({ at: new THREE5.Vector3(), fingers: new THREE5.Vector3(0, -1, 0.2).normalize(), palm: new THREE5.Vector3(1, 0, 0) });
-var Stage = class extends THREE5.Group {
+var at0 = () => ({ at: new THREE6.Vector3(), fingers: new THREE6.Vector3(0, -1, 0.2).normalize(), palm: new THREE6.Vector3(1, 0, 0) });
+var Stage = class extends THREE6.Group {
   updateMatrixWorld(force) {
     for (let o = this; o; o = o.parent) {
       if (o.visible) continue;
@@ -2142,12 +2203,14 @@ var Choir = class {
   disposed = false;
   heardFrom = null;
   rows = null;
-  world = new THREE5.Vector3();
+  world = new THREE6.Vector3();
   /** Where the world serves the kit's Docent files. */
   docentAt;
   /** What its players' seats are drawn in: the world's, or its own alloy (made at its first seat). */
   furniture;
   ownFurniture = null;
+  /** Every held instrument and bow, in one draw (`music-held-batch.ts`). */
+  heldBatch = null;
   levels;
   constructor(performance2, layout = SATB_LAYOUT, o = {}) {
     this.work = performance2;
@@ -2159,16 +2222,16 @@ var Choir = class {
     this.wordsAs = cap;
     const words = cap && typeof document !== "undefined" ? captionedPerformer(performance2, cap.part) : null;
     this.words = words && cap ? new Captions(words, document.body, cap) : null;
-    const still = new THREE5.Group();
+    const still = new THREE6.Group();
     still.name = "stage";
-    const riserPaint = new THREE5.MeshStandardMaterial({ color: 3813189, roughness: 0.8 });
+    const riserPaint = new THREE6.MeshStandardMaterial({ color: 3813189, roughness: 0.8 });
     layout.rows.forEach((r, i) => {
       if (r.up <= 0) return;
       const spans = Object.values(layout.parts).filter((p) => p.row === i);
       if (!spans.length) return;
       const from = Math.min(...spans.map((p) => p.from)) - 0.7;
       const to = Math.max(...spans.map((p) => p.to)) + 0.7;
-      const riser = new THREE5.Mesh(new THREE5.BoxGeometry(to - from, r.up, 1.2), riserPaint);
+      const riser = new THREE6.Mesh(new THREE6.BoxGeometry(to - from, r.up, 1.2), riserPaint);
       riser.position.set((from + to) / 2, r.up / 2, -r.back);
       still.add(riser);
     });
@@ -2194,7 +2257,7 @@ var Choir = class {
           seat.rotation.y = spot.facing;
           still.add(seat);
         }
-        this.add(part, performer, look(part, performer), { emoji: decl.kind === "keys" ? "\u{1F3B9}" : ["violin", "viola", "cello", "contrabass"].includes(decl.id) ? "\u{1F3BB}" : "\u{1F3B5}", title: part.label }, new THREE5.Vector3(spot.x, 0, spot.z), spot.facing, "player", decl, n++, waits, o.at);
+        this.add(part, performer, look(part, performer), { emoji: decl.kind === "keys" ? "\u{1F3B9}" : ["violin", "viola", "cello", "contrabass"].includes(decl.id) ? "\u{1F3BB}" : "\u{1F3B5}", title: part.label }, new THREE6.Vector3(spot.x, 0, spot.z), spot.facing, "player", decl, n++, waits, o.at);
         const top = seatTop(decl);
         if (seat && top !== null) this.performers.at(-1).seat = top;
         continue;
@@ -2204,10 +2267,16 @@ var Choir = class {
       const row = layout.rows[at.row] ?? { back: 0, up: 0 };
       part.performers.forEach((performer, k) => {
         const x = part.performers.length === 1 ? (at.from + at.to) / 2 : at.from + (at.to - at.from) * k / (part.performers.length - 1);
-        this.add(part, performer, look(part, performer), { emoji: "\u{1F3B5}", title: `${part.label} ${k + 1}` }, new THREE5.Vector3(x, row.up, -row.back), 0, "singer", null, n++, waits, o.at);
+        this.add(part, performer, look(part, performer), { emoji: "\u{1F3B5}", title: `${part.label} ${k + 1}` }, new THREE6.Vector3(x, row.up, -row.back), 0, "singer", null, n++, waits, o.at);
       });
     }
     this.group.add(onePerMaterial(still));
+    for (const s of this.performers) {
+      const h = s.kind === "player" && s.instrument?.held ? heldModel(s.instrument) : null;
+      if (h) s.heldModels = { instrument: h, bow: bowModel(s.instrument) };
+    }
+    this.heldBatch = heldInOneDraw(this.performers.flatMap((s) => s.heldModels ? [s.heldModels.instrument, ...s.heldModels.bow ? [s.heldModels.bow] : []] : []), this.group);
+    if (this.heldBatch) this.group.add(this.heldBatch);
     this.singersLeveled();
   }
   /**
@@ -2461,7 +2530,7 @@ var Choir = class {
   /** How loud the loudest of its performers is at `from` (a gain, 1 near them), by the room's fall-off for its voices. */
   heardLevel(from) {
     let most = 0;
-    const at = new THREE5.Vector3();
+    const at = new THREE6.Vector3();
     for (const s of this.performers) {
       if (s.waits) continue;
       most = Math.max(most, levelAt(this.carry, s.figure.group.getWorldPosition(at).distanceTo(from)));
@@ -2474,7 +2543,7 @@ var Choir = class {
    */
   distanceTo(performer, from) {
     const s = this.performers.find((x) => x.performer.id === performer);
-    return s ? s.figure.group.getWorldPosition(new THREE5.Vector3()).distanceTo(from) : Number.POSITIVE_INFINITY;
+    return s ? s.figure.group.getWorldPosition(new THREE6.Vector3()).distanceTo(from) : Number.POSITIVE_INFINITY;
   }
   /** Its level, 0 to 1, for a world playing it on its own output. On the kit's `ctx.audio.music` leave it at 1. */
   setLevel(v3) {
@@ -2490,7 +2559,7 @@ var Choir = class {
   }
   /** Where a performer's voice comes from: its head, in the world. */
   voiceAt(s) {
-    this.world.copy(s.place).add(new THREE5.Vector3(0, DOCENT_STANDING_EYES, 0));
+    this.world.copy(s.place).add(new THREE6.Vector3(0, DOCENT_STANDING_EYES, 0));
     this.group.localToWorld(this.world);
   }
   /**
@@ -2565,7 +2634,7 @@ var Choir = class {
    */
   update(dt, head) {
     const t = this.heardAt;
-    if (head) this.heardFrom = (this.heardFrom ?? new THREE5.Vector3()).copy(head.at);
+    if (head) this.heardFrom = (this.heardFrom ?? new THREE6.Vector3()).copy(head.at);
     let shown = true;
     for (let o = this.group; o; o = o.parent) if (!o.visible) shown = false;
     if (shown !== this.seen) {
@@ -2580,7 +2649,7 @@ var Choir = class {
     let root = this.group;
     while (root.parent) root = root.parent;
     const xr = head?.immersive && root !== this.group ? { at: head.at, forward: head.forward, root } : null;
-    if (this.captions) this.captions.update(this.heardFrom ? t : null, this.heardFrom ? this.heardFrom.distanceTo(this.group.getWorldPosition(new THREE5.Vector3())) : Infinity, xr, this.heardFrom ? this.heardLevel(this.heardFrom) : 0);
+    if (this.captions) this.captions.update(this.heardFrom ? t : null, this.heardFrom ? this.heardFrom.distanceTo(this.group.getWorldPosition(new THREE6.Vector3())) : Infinity, xr, this.heardFrom ? this.heardLevel(this.heardFrom) : 0);
     this.heard(head);
     const file = docentFileNow(this.docentAt);
     const beat = t === null ? null : beatAt(this.performance.timeline, Math.max(0, t));
@@ -2588,7 +2657,7 @@ var Choir = class {
     const now = Date.now() / 1e3 % 86400;
     const talks = waiting ? this.talking(now) : null;
     this.group.updateMatrixWorld(true);
-    const eyes = this.performers.map((s) => this.group.localToWorld(s.place.clone().add(new THREE5.Vector3(0, DOCENT_STANDING_EYES, 0))));
+    const eyes = this.performers.map((s) => this.group.localToWorld(s.place.clone().add(new THREE6.Vector3(0, DOCENT_STANDING_EYES, 0))));
     const plan = docentPlan(eyes.map((e) => this.heardFrom ? e.distanceTo(this.heardFrom) : 0), DOCENT_LIMITS);
     this.performers.forEach((s, i) => {
       const rest = waiting ? 0 : s.waits ? Infinity : s.kind === "singer" ? doingAt(s.performer, t).next : 0;
@@ -2598,21 +2667,20 @@ var Choir = class {
       let k = 1 - Math.exp(-dt / 0.45);
       const torso = file?.torso;
       const bodyEyes = file?.eyes ?? DOCENT_STANDING_EYES;
-      const held = s.kind === "player" && s.instrument?.held && file ? s.instrument.held : null;
+      const held = s.kind === "player" && s.instrument?.held && s.heldModels && file ? s.instrument.held : null;
       if (held && file) {
         const body = s.figure.model.getObjectByName("docent") ?? s.figure.model;
         const unit = 1 / (body.scale.y || 1);
         body.updateWorldMatrix(true, true);
         const joint = (name) => {
           const b = body.getObjectByName(name);
-          return b ? body.worldToLocal(b.getWorldPosition(new THREE5.Vector3())) : new THREE5.Vector3();
+          return b ? body.worldToLocal(b.getWorldPosition(new THREE6.Vector3())) : new THREE6.Vector3();
         };
         const floor = body.worldToLocal(this.group.localToWorld(s.place.clone())).y;
         const heldBody = { neck: joint("neck"), eye: joint("eye"), shoulder: { left: joint("leftUpperArm"), right: joint("rightUpperArm") }, knee: { left: joint("leftLowerLeg"), right: joint("rightLowerLeg") }, reach: file.arms.upper + file.arms.fore, floor, unit };
         const pose = heldPose(held, heldBody, s.waits ? null : s.performer, waiting ? null : t);
         if (!s.held) {
-          const instrument = heldModel(s.instrument);
-          const bow = bowModel(s.instrument);
+          const { instrument, bow } = s.heldModels;
           body.add(instrument);
           if (bow) body.add(bow);
           s.held = { instrument, bow, pose: null };
@@ -2649,10 +2717,10 @@ var Choir = class {
       } else if (t !== null && beat && s.kind === "player" && s.instrument?.kind === "keys" && s.instrument.keyboard) {
         const notes = soundingAt(s.performer, t);
         const kb = s.instrument.keyboard;
-        const down = { fingers: new THREE5.Vector3(0, -0.6, 1).normalize(), palm: new THREE5.Vector3(0, -1, 0.1).normalize() };
+        const down = { fingers: new THREE6.Vector3(0, -0.6, 1).normalize(), palm: new THREE6.Vector3(0, -1, 0.1).normalize() };
         const body = s.figure.model.getObjectByName("docent") ?? s.figure.model;
         const ownY = (y) => s.seat === void 0 ? y : (s.place.y + y - body.position.y) / (body.scale.y || 1);
-        const place = (x, y) => ({ at: new THREE5.Vector3(x, ownY(y), kb.z), fingers: down.fingers.clone(), palm: down.palm.clone() });
+        const place = (x, y) => ({ at: new THREE6.Vector3(x, ownY(y), kb.z), fingers: down.fingers.clone(), palm: down.palm.clone() });
         if (notes.length) {
           const lo = notes.reduce((a, b) => b[2] < a[2] ? b : a);
           const hi = notes.reduce((a, b) => b[2] > a[2] ? b : a);
@@ -2687,11 +2755,11 @@ var Choir = class {
       }
       if (s.seat !== void 0 && file) {
         if (!s.figure.size?.sitting) s.figure.setSize({ eye: DOCENT_STANDING_EYES, reach: file.arms.upper + file.arms.fore, sitting: true });
-        s.figure.setSeat(this.group.localToWorld(new THREE5.Vector3(s.place.x, s.place.y + s.seat, s.place.z)).y);
+        s.figure.setSeat(this.group.localToWorld(new THREE6.Vector3(s.place.x, s.place.y + s.seat, s.place.z)).y);
         s.figure.setFloor(this.group.localToWorld(s.place.clone()).y);
       }
-      s.figure.head.position.copy(s.place).add(new THREE5.Vector3(0, DOCENT_STANDING_EYES, 0));
-      s.figure.head.quaternion.setFromEuler(new THREE5.Euler(gaze.pitch * Math.PI / 180, s.facing + Math.PI + gaze.yaw * Math.PI / 180, 0, "YXZ"));
+      s.figure.head.position.copy(s.place).add(new THREE6.Vector3(0, DOCENT_STANDING_EYES, 0));
+      s.figure.head.quaternion.setFromEuler(new THREE6.Euler(gaze.pitch * Math.PI / 180, s.facing + Math.PI + gaze.yaw * Math.PI / 180, 0, "YXZ"));
       const p = plan[i] ?? { level: 0, moves: "full" };
       s.figure.step(dt, p.level, p.moves);
       if (to && torso) {
@@ -2705,8 +2773,8 @@ var Choir = class {
         const palm = body.getObjectByName("rightPalm");
         if (palm) {
           body.updateWorldMatrix(true, true);
-          const frog = body.worldToLocal(palm.getWorldPosition(new THREE5.Vector3()));
-          const top = new THREE5.Vector3(0, 0, 1).applyQuaternion(s.held.instrument.quaternion);
+          const frog = body.worldToLocal(palm.getWorldPosition(new THREE6.Vector3()));
+          const top = new THREE6.Vector3(0, 0, 1).applyQuaternion(s.held.instrument.quaternion);
           const unit = 1 / (body.scale.y || 1);
           const placed = bowThrough(frog, s.held.pose.contact, top, s.instrument.held.bow, unit);
           if (placed) {
@@ -2736,9 +2804,9 @@ var Choir = class {
     const model = s.figure.model.getObjectByName("docent") ?? s.figure.model;
     model.updateWorldMatrix(true, false);
     s.figure.group.updateWorldMatrix(true, false);
-    const modelTurn = new THREE5.Quaternion();
-    const groupTurn = new THREE5.Quaternion();
-    const v3 = new THREE5.Vector3();
+    const modelTurn = new THREE6.Quaternion();
+    const groupTurn = new THREE6.Quaternion();
+    const v3 = new THREE6.Vector3();
     model.matrixWorld.decompose(v3, modelTurn, v3.clone());
     s.figure.group.matrixWorld.decompose(v3, groupTurn, v3.clone());
     const toGroup = groupTurn.clone().invert().multiply(modelTurn);
@@ -2748,8 +2816,8 @@ var Choir = class {
       x.addScaledVector(y, -x.dot(y));
       if (x.lengthSq() < 1e-9) x.set(side, 0, 0);
       x.normalize();
-      const z = new THREE5.Vector3().crossVectors(x, y);
-      const inModel = new THREE5.Quaternion().setFromRotationMatrix(new THREE5.Matrix4().makeBasis(x, y, z));
+      const z = new THREE6.Vector3().crossVectors(x, y);
+      const inModel = new THREE6.Quaternion().setFromRotationMatrix(new THREE6.Matrix4().makeBasis(x, y, z));
       tracked.quaternion.copy(toGroup).multiply(inModel);
       tracked.position.copy(s.figure.group.worldToLocal(model.localToWorld(h.at.clone())));
       tracked.visible = true;
@@ -2797,15 +2865,16 @@ var Choir = class {
     this.forget();
     this.captions?.dispose();
     for (const s of this.performers) {
-      for (const o of [s.held?.instrument, s.held?.bow])
+      for (const o of [s.heldModels?.instrument, s.heldModels?.bow])
         o?.traverse((m) => {
-          if (!(m instanceof THREE5.Mesh)) return;
+          if (!(m instanceof THREE6.Mesh)) return;
           m.geometry.dispose();
           (Array.isArray(m.material) ? m.material : [m.material]).forEach((x) => !isStandInMaterial(x) && x.dispose());
         });
       s.figure.dispose();
     }
     this.ownFurniture?.dispose();
+    this.heldBatch?.dispose();
     this.group.removeFromParent();
   }
 };
@@ -3390,7 +3459,7 @@ function inOrder(jobs, budget, make, signal) {
 }
 
 // packages/sdk/src/music-jukebox.ts
-import * as THREE6 from "three";
+import * as THREE7 from "three";
 
 // packages/sdk/src/music-programme.ts
 var MUSIC_EVENTS = ["music.generating", "music.ready", "music.begun", "music.ended", "music.waiting", "music.interval", "music.finished"];
@@ -4207,10 +4276,10 @@ function jukeboxBoard(juke, o = {}) {
   const next = o.next ?? JUKE.shown;
   const heightEm = boardLayout({ now: null, next: [], queue: [], mine: null }, widthEm - 2, () => 0, next).tallest;
   const height = heightEm * em;
-  const geometry = new THREE6.PlaneGeometry(width, height);
+  const geometry = new THREE7.PlaneGeometry(width, height);
   const size = { width, height, letters: em };
   if (typeof document === "undefined") {
-    const blank = new THREE6.Mesh(geometry, new THREE6.MeshBasicMaterial({ color: 1776162 }));
+    const blank = new THREE7.Mesh(geometry, new THREE7.MeshBasicMaterial({ color: 1776162 }));
     blank.userData.size = size;
     return blank;
   }
@@ -4218,10 +4287,10 @@ function jukeboxBoard(juke, o = {}) {
   const canvas = document.createElement("canvas");
   canvas.width = Math.round(widthEm * perEm);
   canvas.height = Math.round(heightEm * perEm);
-  const texture = new THREE6.CanvasTexture(canvas);
-  texture.colorSpace = THREE6.SRGBColorSpace;
+  const texture = new THREE7.CanvasTexture(canvas);
+  texture.colorSpace = THREE7.SRGBColorSpace;
   texture.anisotropy = 4;
-  const mesh = new THREE6.Mesh(geometry, new THREE6.MeshBasicMaterial({ map: texture, toneMapped: false, alphaTest: 0.5 }));
+  const mesh = new THREE7.Mesh(geometry, new THREE7.MeshBasicMaterial({ map: texture, toneMapped: false, alphaTest: 0.5 }));
   mesh.name = "jukebox-board";
   mesh.userData.size = size;
   const raycast = mesh.raycast.bind(mesh);

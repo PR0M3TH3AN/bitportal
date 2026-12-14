@@ -697,7 +697,7 @@ function createUiLetters(changed, now = () => Date.now()) {
     send(text) {
       const mine = opts;
       if (!mine) return "There is nobody to write to: choose someone first.";
-      const words = cleanMessage(text);
+      const words = cleanMessage(text, mine.limit ?? MESSAGE_LIMITS.chars);
       if (!words) return null;
       const line = { key: `new-${++count}`, mine: true, who: "You", text: words, at: Math.floor(now() / 1e3), state: "sending" };
       waiting.push(line);
@@ -714,15 +714,24 @@ function createUiLetters(changed, now = () => Date.now()) {
     },
     view() {
       const name = typeof opts?.with === "function" ? opts.with() : opts?.with ?? "";
-      const lines = opts ? [...opts.lines().map((l) => ({ ...l, state: "out" })), ...waiting].sort((a, b) => a.at - b.at) : [];
+      const given = opts ? opts.lines().map((l) => ({ ...l, state: "out" })) : [];
+      let lines;
+      if (opts?.ordered) {
+        lines = given;
+        for (const w of waiting) {
+          let i = lines.length;
+          while (i > 0 && lines[i - 1].at > w.at) i--;
+          lines.splice(i, 0, w);
+        }
+      } else lines = opts ? [...given, ...waiting].sort((a, b) => a.at - b.at) : [];
       return {
         ready: !!opts,
-        title: name ? `${name}, privately` : "Private messages",
+        title: name && opts?.title ? opts.title(name) : name ? `${name}, privately` : "Private messages",
         with: name,
         lines,
         said,
-        lead: name ? `Private: only you and ${name} can read what is written here. A relay is told who it is for, and nothing more.` : "",
-        limit: MESSAGE_LIMITS.chars,
+        lead: name && opts?.lead ? opts.lead(name) : name ? `Private: only you and ${name} can read what is written here. A relay is told who it is for, and nothing more.` : "",
+        limit: opts?.limit ?? MESSAGE_LIMITS.chars,
         version
       };
     }
@@ -805,6 +814,8 @@ var STANDARD = [
   { id: "following", label: "Following", icon: "list" },
   // Their private messages (messaging.ts). Empty, and not shown, for a guest.
   { id: "messages", label: "Messages", icon: "chat" },
+  // The owner's Claude Code sessions (sessions-tab.ts): only where this page's own server carries his Sessions relay.
+  { id: "sessions", label: "Sessions", icon: "chat" },
   // A world's boards, where it keeps score (scoring.ts). Added by the world; empty, and not shown, otherwise.
   { id: "scores", label: "Scores", icon: "list" },
   // What a world marks, and which of it the visitor has earned (achieving.ts). Added by the world, like Scores.

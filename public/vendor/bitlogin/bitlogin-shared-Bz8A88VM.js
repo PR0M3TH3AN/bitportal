@@ -1,4 +1,4 @@
-import { y as n } from "./bitlogin-shared-CsT30SkX.js";
+import { y as n } from "./bitlogin-shared-DnuFy-hy.js";
 const v = "https://login.bitportal.network", i = "https://bitlogin.network", s = "bitportal.network", u = "bitlogin:moved-in:v1", d = (e) => e === v || n(e), b = (e, t) => typeof t == "string" && (e === i && t === v || n(e) && n(t) && e !== t), r = (e) => Array.from(e, (t) => t.toString(16).padStart(2, "0")).join(""), c = (e) => typeof e == "string" && /^[0-9a-f]{64}$/u.test(e) ? Uint8Array.from(e.match(/.{2}/gu), (t) => Number.parseInt(t, 16)) : null, a = (e) => !!e && typeof e == "object" && typeof e.id == "string";
 function E(e) {
   return {
@@ -32,8 +32,8 @@ function f(e) {
 }
 const p = r, K = c;
 export {
-  v as M,
-  i as a,
+  i as M,
+  v as a,
   u as b,
   s as c,
   E as d,
