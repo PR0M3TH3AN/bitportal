@@ -21,6 +21,7 @@ import { existsSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { servedFrom, ICE_FROM, iceStandIn } from "./served.mjs";
+import { SEALED } from "./sealed.mjs";
 
 const NSWP = process.env.NSWP ?? `${process.env.HOME}/Documents/GitHub/Nostr-Spatial-Web-Protocol--NSWP-`;
 const pw = await import(`${NSWP}/node_modules/playwright-core/index.mjs`);
@@ -58,7 +59,7 @@ export function createBitLoginClient(o) {
   return new Proxy(c, { get: (t, k) => (k === "signInFromPhone" || k === "createFromPhone" ? undefined : typeof t[k] === "function" ? t[k].bind(t) : t[k]) });
 }`;
 
-const browser = await pw.chromium.launch({ channel: "chrome", headless: true, args: ["--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist"] });
+const browser = await pw.chromium.launch({ channel: "chrome", headless: true, args: [...SEALED(), "--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist"] });
 
 /** One made-up headset: `windows`, whether the browser says it shows windows in VR; `old`, the client without phone ways. */
 async function headset(name, { windows = false, old = false }) {

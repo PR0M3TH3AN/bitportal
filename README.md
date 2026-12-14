@@ -1427,6 +1427,15 @@ npm run build
 `dist/` is a complete static site; any static host can serve it. `BITPORTAL_MINIFY=0 npm run build` keeps
 function names, for a profile; never deploy that build.
 
+The trials under `trials/` are sealed: each launches its browser with `SEALED` from `trials/sealed.mjs`
+(as NSWP's trials do), so no name resolves, Chrome asks nothing of anywhere in the background, and only what the
+trial's own routes and stand-ins answer reaches the page. A page's routes alone don't cover Chrome's own lookups.
+`npm test` fails on a launch that isn't sealed (`test/trials-sealed.test.ts`), and the owner's desktop test runner
+refuses one. Only an explicit live mode (`SOAK_RELAYS=live`, `SOAK_SITE=live`, `HALL_SITE=live`) goes unsealed, and
+only read only.
+`trials/carry-real-signer.mjs` is live: it is sealed but for one host, login.bitportal.network, whose real
+signer it uses, so it runs on the ThinkPad only, not on the desktop runner.
+
 A long stay in Cyberspace, measured before each release (what grows, what stops
 the main thread, at a desk, a phone and a made-up headset; see its header):
 

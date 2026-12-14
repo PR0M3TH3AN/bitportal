@@ -27,6 +27,7 @@
 // own; pages are only read. Nobody signs in. FULL SCREEN IS NOT TRIED: the scripted browser does not go full screen.
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { SEALED } from "./sealed.mjs";
 const NSWP = process.env.NSWP ?? `${process.env.HOME}/Documents/GitHub/Nostr-Spatial-Web-Protocol--NSWP-`;
 const pw = await import(`${NSWP}/node_modules/playwright-core/index.mjs`);
 const BASE = process.env.BASE ?? "https://192.168.68.84:4800";
@@ -37,7 +38,7 @@ const checks = [];
 /** Checks that could not be judged on this run, and why: counted and printed, never passes. */
 const notJudged = [];
 const check = (name, ok, more) => { checks.push({ name, ok: !!ok, ...(more === undefined ? {} : { more }) }); console.log(`${ok ? "ok  " : "FAIL"} ${name}${more === undefined ? "" : ` ${JSON.stringify(more)}`}`); };
-const browser = await pw.chromium.launch({ channel: "chrome", headless: true, args: ["--use-angle=swiftshader", "--enable-unsafe-swiftshader"] });
+const browser = await pw.chromium.launch({ channel: "chrome", headless: true, args: [...SEALED(), "--use-angle=swiftshader", "--enable-unsafe-swiftshader"] });
 
 /** The rows of the shell's own menu, under You, that bring the sign-in address's panel up over a world. */
 const ROWS = [

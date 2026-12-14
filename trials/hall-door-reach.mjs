@@ -29,6 +29,7 @@ import { existsSync, readFileSync } from "node:fs";
 import { dirname, extname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { servedFrom, TYPES, ICE_FROM, iceStandIn } from "./served.mjs";
+import { SEALED } from "./sealed.mjs";
 
 const NSWP = process.env.NSWP ?? `${process.env.HOME}/Documents/GitHub/Nostr-Spatial-Web-Protocol--NSWP-`;
 const pw = await import(`${NSWP}/node_modules/playwright-core/index.mjs`);
@@ -95,7 +96,7 @@ const kept = new Map();
 const elsewhere = new Set();
 // The kit's worlds, by their addresses: a door's world asked for straight from the room (see the route below).
 const WORLD_ORIGINS = ["arcade", "cathedral", "gallery", "grove", "library", "observatory", "tour", "workshop"].map((n) => `https://${n}.bitblocks.network`);
-const browser = await pw.chromium.launch({ channel: "chrome", headless: true, args: ["--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist"] });
+const browser = await pw.chromium.launch({ channel: "chrome", headless: true, args: [...(LIVE_SITE ? [] : SEALED()), "--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist"] });
 
 /** A page of its own: a desk, a touch screen or a made-up headset, with what it remembers from before. */
 async function open(name, { touch = false, xr = false, fps = false, holding = null } = {}) {

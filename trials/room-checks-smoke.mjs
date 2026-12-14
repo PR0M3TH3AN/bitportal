@@ -23,6 +23,7 @@ import { existsSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { servedFrom } from "./served.mjs";
+import { SEALED } from "./sealed.mjs";
 // ROOM_CHECKS=<a room-checks.mjs>: try another copy of the helpers (main's, as the control).
 const checks = await import(process.env.ROOM_CHECKS ?? "./room-checks.mjs");
 
@@ -50,7 +51,7 @@ const expect = (got, said) => ({
   toMatch: (re) => { if (typeof got !== "string" || !re.test(got)) throw new Error(`${said}: ${JSON.stringify(got)} doesn't match ${re}`); },
 });
 
-const browser = await pw.chromium.launch({ channel: "chrome", headless: true, args: ["--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist"] });
+const browser = await pw.chromium.launch({ channel: "chrome", headless: true, args: [...SEALED(), "--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist"] });
 try {
   const ctx = await browser.newContext({ ignoreHTTPSErrors: true, viewport: { width: 1280, height: 800 } });
   await ctx.routeWebSocket(/^wss?:\/\//, (ws) => ws.onMessage((raw) => { try { const m = JSON.parse(String(raw)); if (m[0] === "REQ") ws.send(JSON.stringify(["EOSE", m[1]])); } catch {} }));

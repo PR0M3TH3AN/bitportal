@@ -13,6 +13,7 @@ import { existsSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { servedFrom } from "./served.mjs";
+import { SEALED } from "./sealed.mjs";
 
 const NSWP = process.env.NSWP ?? `${process.env.HOME}/Documents/GitHub/Nostr-Spatial-Web-Protocol--NSWP-`;
 const pw = await import(`${NSWP}/node_modules/playwright-core/index.mjs`);
@@ -40,7 +41,7 @@ const OWNER = core.getPublicKey(OWNER_KEY);
 const BOX = core.getPublicKey(new Uint8Array(32).fill(22));
 const COMPUTERS = JSON.stringify([{ pubkey: BOX, owner: OWNER, name: "Trial box", relays: [], addedAt: 1 }]);
 
-const browser = await pw.chromium.launch({ channel: "chrome", headless: true, args: ["--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist"] });
+const browser = await pw.chromium.launch({ channel: "chrome", headless: true, args: [...SEALED(), "--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist"] });
 const visit = async (path) => {
   const ctx = await browser.newContext({ ignoreHTTPSErrors: true, viewport: { width: 1280, height: 800 }, reducedMotion: "reduce" });
   await ctx.addInitScript((list) => { try { if (location.origin === "https://portal.bitblocks.network") localStorage.setItem("bitportal:computers", list); } catch {} }, COMPUTERS);

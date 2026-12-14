@@ -1,3 +1,7 @@
+// LIVE: run on the ThinkPad only, not the desktop runner (it refuses public hosts). Sealed but for one host,
+// login.bitportal.network, which it reaches live; every other name fails to resolve and every other address is refused
+// by its routes.
+//
 // The move's hand-over with BitLogin's real signer (login.bitportal.network's own, live: the same build as
 // bitlogin.network), not a stand-in: a guest made at the old address is the same guest at the new one (docs/plans/move-to-bitportal-network.md, "The carry"; BitLogin's guest
 // carry, its PR 105, released 31ed501). At a desk and on an upright phone:
@@ -17,6 +21,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { servedFrom } from "./served.mjs";
 import { CARRY_CSP, CARRY_HTML, carryScript } from "../vendor/nswp/nswp-core.js";
+import { SEALED } from "./sealed.mjs";
 
 const NSWP = process.env.NSWP ?? `${process.env.HOME}/Documents/GitHub/Nostr-Spatial-Web-Protocol--NSWP-`;
 const pw = await import(`${NSWP}/node_modules/playwright-core/index.mjs`);
@@ -58,7 +63,9 @@ const browser = await pw.chromium.launch({
   channel: "chrome",
   headless: true,
   ignoreDefaultArgs: [`--disable-features=${disabled.join(",")}`],
-  args: ["--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist", `--disable-features=${disabled.filter((f) => f !== "ThirdPartyStoragePartitioning").join(",")}`],
+  // Sealed but for BitLogin's live signer, the one host let through (the orchestrator, 2026-12-11), with the seal's own
+  // feature in this list: Chrome keeps only one --disable-features. The routes still fail anything else.
+  args: [...SEALED(new URL(SIGN_IN).hostname).filter((a) => !a.startsWith("--disable-features=")), "--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist", `--disable-features=${[...disabled.filter((f) => f !== "ThirdPartyStoragePartitioning"), "WebRtcHideLocalIpsWithMdns"].join(",")}`],
 });
 
 /** A page of the trial's own at an address: BitLogin's client there, asked for the family's guest, as BitPortal asks. */

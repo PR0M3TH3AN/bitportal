@@ -22,6 +22,7 @@ import { existsSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { servedFrom } from "./served.mjs";
+import { SEALED } from "./sealed.mjs";
 
 const NSWP = process.env.NSWP ?? `${process.env.HOME}/Documents/GitHub/Nostr-Spatial-Web-Protocol--NSWP-`;
 const pw = await import(`${NSWP}/node_modules/playwright-core/index.mjs`);
@@ -100,7 +101,7 @@ const mossPage = () => `<!doctype html><meta charset="utf-8"><title>Moss Hollow<
 // it has gone to this page's own site (a world's link to BitPortal's Airlock), so those reach the live site instead of
 // this build and the trial is no longer sealed (found 2026-12-04, scratchpad probe: the page is routed, its modules
 // aren't). A real browser fetches them from the same site as the page, so nothing a visitor meets differs.
-const browser = await pw.chromium.launch({ channel: "chrome", headless: true, args: ["--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist", "--use-fake-ui-for-media-stream", "--use-fake-device-for-media-stream", "--disable-site-isolation-trials"] });
+const browser = await pw.chromium.launch({ channel: "chrome", headless: true, args: [...SEALED(), "--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist", "--use-fake-ui-for-media-stream", "--use-fake-device-for-media-stream", "--disable-site-isolation-trials"] });
 
 async function contextFor(options, { record = false } = {}) {
   const ctx = await browser.newContext({ ignoreHTTPSErrors: true, ...options });
