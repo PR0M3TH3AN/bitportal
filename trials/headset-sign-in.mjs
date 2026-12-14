@@ -18,11 +18,21 @@
 // Nothing is fetched from anywhere else.
 //
 //   npm run build && npm run trial -- trials/headset-sign-in.mjs
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { dirname, extname, join, normalize } from "node:path";
 import { fileURLToPath } from "node:url";
 import { servedFrom, TYPES, ICE_FROM, iceStandIn } from "./served.mjs";
 import { SEALED } from "./sealed.mjs";
+
+/** The kit's line as it leaves VR for BitLogin's sign-in window (its VR_ASIDE_SAYS["sign-in"]), from the vendored kit. */
+const ASIDE_SIGN_IN = (() => {
+  const dir = join(dirname(fileURLToPath(import.meta.url)), "..", "vendor", "nswp", "sdk");
+  for (const f of readdirSync(dir).filter((f) => f.endsWith(".js"))) {
+    const m = /var VR_ASIDE_SAYS = \{[^}]*?"sign-in":\s*"([^"]+)"/s.exec(readFileSync(join(dir, f), "utf8"));
+    if (m) return m[1];
+  }
+  throw new Error("The kit's VR_ASIDE_SAYS[\"sign-in\"] wasn't found in vendor/nswp/sdk as it was");
+})();
 
 const NSWP = process.env.NSWP ?? `${process.env.HOME}/Documents/GitHub/Nostr-Spatial-Web-Protocol--NSWP-`;
 const pw = await import(`${NSWP}/node_modules/playwright-core/index.mjs`);
@@ -134,8 +144,10 @@ try {
   check("not the panel", !opened.some((p) => p.startsWith("/connect/panel")), opened);
   const words = await said();
   check("nothing says Leave VR in place of doing it", !words.some((w) => /Leave VR for a moment/.test(w)), words);
-  // The kit's own line for it (VR_ASIDE_SAYS["sign-in"], since kit 0.145.0); other lines may be said beside it.
-  check("the first time, one line says what this is", words.includes("Taking you out of VR to finish on your phone. You'll come back signed in: press Back into VR."), words);
+  // The kit's own line for it (VR_ASIDE_SAYS["sign-in"], since kit 0.145.0), read from the vendored kit so the trial
+  // can't keep an old wording: BitLogin's own window, since the window sign-in left the phone's way; other lines may be
+  // said beside it.
+  check("the first time, one line says what this is", words.includes(ASIDE_SIGN_IN), { want: ASIDE_SIGN_IN, words });
   const dimmed = await offer();
   check("Back into VR is up, and can't be pressed while the window is open", dimmed?.go === "Back into VR" && dimmed.disabled === true, dimmed);
   await win?.close();

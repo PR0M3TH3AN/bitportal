@@ -145,12 +145,20 @@ async function headset(name) {
       right.quaternion.x = vq.x / len; right.quaternion.y = vq.y / len; right.quaternion.z = vq.z / len; right.quaternion.w = w / len;
     }, at ?? null);
   };
+  // The kit reads a controller once a frame, and a busy machine with software drawing gives a frame every 170 ms to 1 s
+  // (the desktop runner's measure, 2026-12-14): a trigger let go 150 ms after it was pulled can fall between two
+  // frames and never be seen. So each step waits for frames, not for time: the aim, drawn; the trigger held through two
+  // frames; let go, and drawn again. iwer draws the session's frames on the page's own.
+  const frames = (n) => ev((n) => new Promise((done) => { const next = (k) => (k ? requestAnimationFrame(() => next(k - 1)) : done(true)); next(n); }), n);
   const pointAndPress = async (at) => {
     await placeHands(at);
     await wait(400);
+    await frames(2);
     await ev(() => window.__bitportalTest.device.controllers.right.updateButtonValue("trigger", 1));
     await wait(150);
+    await frames(2);
     await ev(() => window.__bitportalTest.device.controllers.right.updateButtonValue("trigger", 0));
+    await frames(2);
     await wait(400);
   };
   /** Where the menu's arch is drawn now, on the wrist of the hand turned up; null while it isn't shown. */
