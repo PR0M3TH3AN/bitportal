@@ -338,6 +338,15 @@ writeFileSync(
 // whenever any of them does. A host answers "not modified" for a page whose HTML is the same, and a browser then
 // keeps the content rules it first had with that page: a change to the rules above would never reach anyone who
 // had been here before (NSWP-09; the kit's `stampPage`).
+// BitBrowser's place file: the origins that share a browser's permissions with this one (scripts/place-file.mjs), made
+// afresh from the starter set's signed worlds on every build.
+{
+  const core = await import(join(root, "vendor/nswp/nswp-core.js"));
+  const { placeFile, PLACE_FILE } = await import("./place-file.mjs");
+  const { text } = placeFile(JSON.parse(readFileSync(join(root, "src/starter/starter-set.json"), "utf8")), core);
+  mkdirSync(join(out, ".well-known"), { recursive: true });
+  writeFileSync(join(out, PLACE_FILE), text);
+}
 const { stampPage } = await import(join(root, "vendor/nswp/nswp-core.js"));
 const served = readFileSync(join(out, "vercel.json"), "utf8");
 const pages = (dir) => readdirSync(dir).flatMap((name) => (statSync(join(dir, name)).isDirectory() ? pages(join(dir, name)) : name.endsWith(".html") ? [join(dir, name)] : []));
