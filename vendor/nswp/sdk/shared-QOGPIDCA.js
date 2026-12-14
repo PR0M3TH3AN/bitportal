@@ -1,3 +1,24 @@
+// packages/sdk/src/docent-view.ts
+var docentView = null;
+function watchDocentView(renderer, camera) {
+  docentView = { renderer, camera };
+}
+function docentPixelsPerMetre(view = docentView) {
+  if (!view) return 0;
+  const { renderer, camera } = view;
+  const xr = renderer.xr;
+  if (xr.isPresenting) {
+    const eye = xr.getCamera().cameras[0];
+    const layer = xr.getBaseLayer?.();
+    const tall2 = layer?.framebufferHeight ?? layer?.textureHeight ?? 0;
+    const p2 = eye?.projectionMatrix.elements[5] ?? 0;
+    return p2 > 0 && tall2 > 0 ? p2 * tall2 / 2 : 0;
+  }
+  const p = camera.projectionMatrix?.elements[5] ?? 0;
+  const tall = renderer.domElement?.clientHeight ?? 0;
+  return p > 0 && tall > 0 ? p * tall / 2 : 0;
+}
+
 // packages/sdk/src/alloy.ts
 import * as THREE from "three";
 var SKY_GLSL = `
@@ -785,6 +806,113 @@ function farGeometry(parts, names) {
   farShapes.set(first.geometry, geometry);
   return geometry;
 }
+function accessoryInOneDraw(levels, accessory) {
+  const meshes = [];
+  accessory.traverse((o) => {
+    const m = o;
+    if (m.isMesh) meshes.push(m);
+  });
+  const fits = (m) => !m.isSkinnedMesh && !Array.isArray(m.material) && m.material.name === "body" && !!m.geometry.index && ["position", "normal", "uv"].every((n) => m.geometry.attributes[n]);
+  if (!meshes.length || !meshes.every(fits) || !levels.length) return null;
+  accessory.updateWorldMatrix(true, true);
+  const views = [];
+  for (const level of levels) {
+    if (level.bindMode !== THREE6.AttachedBindMode || !level.geometry.index || !level.geometry.attributes.part) return null;
+    let bone = accessory;
+    while (bone && !level.skeleton.bones.includes(bone)) bone = bone.parent;
+    if (!bone) return null;
+    const b = level.skeleton.bones.indexOf(bone);
+    const shape = withAccessory(level, accessory.name, meshes, bone, b);
+    const view = new THREE6.BufferGeometry();
+    for (const [n, a] of Object.entries(shape.geometry.attributes)) view.setAttribute(n, a);
+    view.setIndex(shape.geometry.index);
+    view.boundingBox = shape.geometry.boundingBox;
+    view.boundingSphere = shape.geometry.boundingSphere;
+    views.push({ view, body: shape.body, all: shape.geometry.index.count });
+  }
+  levels.forEach((level, i) => level.geometry = views[i].view);
+  let node = accessory;
+  if (accessory.isMesh && accessory.parent) {
+    node = new THREE6.Object3D();
+    node.name = accessory.name;
+    node.position.copy(accessory.position);
+    node.quaternion.copy(accessory.quaternion);
+    node.scale.copy(accessory.scale);
+    node.visible = accessory.visible;
+    const parent = accessory.parent;
+    parent.children.splice(parent.children.indexOf(accessory), 1, node);
+    node.parent = parent;
+    accessory.parent = null;
+    accessory.position.set(0, 0, 0);
+    accessory.quaternion.identity();
+    accessory.scale.set(1, 1, 1);
+    accessory.name = `${node.name}-shape`;
+    node.add(accessory);
+    node.updateMatrixWorld(true);
+  }
+  for (const m of meshes) m.visible = false;
+  return {
+    node,
+    show: (shown) => {
+      for (const v of views) v.view.setDrawRange(0, shown ? v.all : v.body);
+    }
+  };
+}
+var withAccessories = /* @__PURE__ */ new WeakMap();
+function withAccessory(level, name, meshes, bone, b) {
+  const one = level.geometry;
+  let made = withAccessories.get(one);
+  if (!made) withAccessories.set(one, made = /* @__PURE__ */ new Map());
+  const had = made.get(name);
+  if (had) return had;
+  const toBone = new THREE6.Matrix4().copy(bone.matrixWorld).invert();
+  const into = new THREE6.Matrix4().copy(level.bindMatrix).invert().multiply(new THREE6.Matrix4().copy(level.skeleton.boneInverses[b]).invert());
+  const body = one.attributes.position.count;
+  const added = meshes.reduce((n, m) => n + m.geometry.attributes.position.count, 0);
+  const geometry = new THREE6.BufferGeometry();
+  for (const [n, a] of Object.entries(one.attributes)) {
+    const Out = a.array.constructor;
+    const out = new Out((body + added) * a.itemSize);
+    out.set(a.array);
+    geometry.setAttribute(n, new THREE6.BufferAttribute(out, a.itemSize, a.normalized));
+  }
+  const at = new THREE6.Matrix4();
+  const turn = new THREE6.Matrix3();
+  const v = new THREE6.Vector3();
+  let k = body;
+  const indices = [];
+  for (const m of meshes) {
+    at.multiplyMatrices(toBone, m.matrixWorld).premultiply(into);
+    turn.getNormalMatrix(at);
+    const g = m.geometry;
+    const n = g.attributes.position.count;
+    const set = (attr, i, ...c) => c.forEach((x, j) => geometry.attributes[attr].setComponent(k + i, j, x));
+    for (let i = 0; i < n; i++) {
+      v.fromBufferAttribute(g.attributes.position, i).applyMatrix4(at);
+      set("position", i, v.x, v.y, v.z);
+      v.fromBufferAttribute(g.attributes.normal, i).applyMatrix3(turn).normalize();
+      set("normal", i, v.x, v.y, v.z);
+      const uv = g.attributes.uv;
+      set("uv", i, uv.getX(i), uv.getY(i));
+      set("skinIndex", i, b, 0, 0, 0);
+      set("skinWeight", i, 1, 0, 0, 0);
+      set("part", i, PARTS.body);
+    }
+    for (let i = 0; i < g.index.count; i++) indices.push(g.index.getX(i) + k);
+    k += n;
+  }
+  const oneIndex = one.index;
+  const all = oneIndex.count + indices.length;
+  const index = body + added > 65535 ? new Uint32Array(all) : new Uint16Array(all);
+  index.set(oneIndex.array);
+  index.set(indices, oneIndex.count);
+  geometry.setIndex(new THREE6.BufferAttribute(index, 1));
+  geometry.computeBoundingBox();
+  geometry.computeBoundingSphere();
+  const shape = { geometry, body: oneIndex.count };
+  made.set(name, shape);
+  return shape;
+}
 
 // packages/sdk/src/docent.ts
 import { hypot as hypot4, emojiOnly, generatedLook } from "@nswp/core";
@@ -1127,6 +1255,16 @@ function limitLeg(side, hip, knee, foot, thigh, shin) {
 
 // packages/sdk/src/docent.ts
 var DOCENT_LIMITS = { rigs: 16, lod1: 4, lod2: 12, glide: 30, farHz: 5 };
+var DOCENT_MESH = { height: 1.75, finest: 600, middle: 160, hysteresis: 0.1 };
+function docentMeshBySize(pixels, previous, m = DOCENT_MESH) {
+  if (!(pixels >= 0)) return previous ?? 0;
+  const at = (k2) => k2 === 0 ? m.finest : m.middle;
+  if (previous === void 0) return pixels >= m.finest ? 0 : pixels >= m.middle ? 1 : 2;
+  let k = previous;
+  while (k > 0 && pixels >= at(k - 1) * (1 + m.hysteresis)) k = k - 1;
+  while (k < 2 && pixels < at(k) * (1 - m.hysteresis)) k = k + 1;
+  return k;
+}
 var DOCENT_HAND_REST = { pose: "relaxed", amount: 0.5 };
 function docentHandPose(c, holdsTrigger = false) {
   const t = Math.min(1, Math.max(0, c.trigger / 0.9));
@@ -1306,15 +1444,16 @@ function measureDocent(scene, clips, extras) {
   const eye = scene.getObjectByName("eye") ? at("eye") : at("head");
   return { scene, clips, legs, arms, torso, ankleY, eyes: eye.y, eyeZ: Math.max(0, eye.z), ranges: docentRanges(extras) };
 }
-function docentPlan(distances, limits = DOCENT_LIMITS) {
+function docentPlan(distances, limits = DOCENT_LIMITS, perMetre = docentPixelsPerMetre()) {
   const order = distances.map((d, i) => [d, i]).sort((a, b) => a[0] - b[0]);
   const plan = new Array(distances.length);
+  const tall = (d) => perMetre > 0 ? { onScreen: d > 0 ? DOCENT_MESH.height * perMetre / d : Infinity } : {};
   let full = 0;
   for (const [d, i] of order) {
     if (d < limits.lod2 && full < limits.rigs) {
       full++;
-      plan[i] = { level: d < limits.lod1 ? 0 : 1, moves: "full" };
-    } else plan[i] = { level: 2, moves: d < limits.glide ? "far" : "glide" };
+      plan[i] = { level: d < limits.lod1 ? 0 : 1, moves: "full", ...tall(d) };
+    } else plan[i] = { level: 2, moves: d < limits.glide ? "far" : "glide", ...tall(d) };
   }
   return plan;
 }
@@ -1447,16 +1586,24 @@ function makeDocentBody(file, look) {
   const eye = own.get("eye") ? ledPanel(own.get("eye"), EYE_DOTS, 0.75, new THREE8.Color(look.light)) : null;
   const chest = own.get("screen") ? ledPanel(own.get("screen"), CHEST_DOTS) : null;
   let far = null;
+  let accessoryDrawn = null;
   if (eye && chest && own.get("body") instanceof THREE8.MeshPhysicalMaterial) {
     far = farDocentMaterial(own.get("body"), own.get("eye"), own.get("screen"));
-    let joined = 0;
+    const joined = [];
     for (const name of ["LOD0", "LOD1", "LOD2"]) {
       const level = model.getObjectByName(name);
-      if (far && level && oneFarMesh(level, far)) joined++;
+      const one2 = far && level ? oneFarMesh(level, far) : null;
+      if (one2) joined.push(one2);
     }
-    if (far && !joined) {
+    if (far && !joined.length) {
       far.dispose();
       far = null;
+    }
+    const one = accessory && joined.length === 3 ? accessoryInOneDraw(joined, accessory) : null;
+    if (one) {
+      accessory = one.node;
+      accessoryDrawn = one.show;
+      one.show(one.node.visible);
     }
   }
   return {
@@ -1492,6 +1639,7 @@ function makeDocentBody(file, look) {
     palmNodes,
     closeHand,
     accessory,
+    accessoryDrawn,
     materials: [...own.values(), ...far ? [far] : []],
     eye,
     chest,
@@ -1579,8 +1727,12 @@ function createDocent(look, options = {}) {
   let hatMoves = null;
   let hatStill = () => false;
   let drawnAt = 0;
+  let sizedMesh;
   const showWorn = (level) => {
-    if (body?.accessory) body.accessory.visible = level < 2 && !hat;
+    if (body?.accessory) {
+      body.accessory.visible = level < 2 && !hat;
+      body.accessoryDrawn?.(body.accessory.visible);
+    }
     if (hat) hat.visible = level < 2;
   };
   let faceWanted = null;
@@ -1665,11 +1817,13 @@ function createDocent(look, options = {}) {
     b.neck.rotation.x += performNow.nod;
     b.spine.rotation.x += performNow.lean;
   };
-  const step = (dt, level = 0, moves = "full") => {
+  const step = (dt, level = 0, moves = "full", onScreen) => {
     const b = body;
     if (!b) return;
     const { file, model } = b;
-    b.lods.forEach((l, i) => l && (l.visible = i === level));
+    if (onScreen !== void 0) sizedMesh = docentMeshBySize(onScreen, sizedMesh);
+    const mesh = onScreen === void 0 ? level : Math.max(level, sizedMesh);
+    b.lods.forEach((l, i) => l && (l.visible = i === mesh));
     drawnAt = level;
     showWorn(level);
     if (hatMoves && level < 2 && !hatStill()) hatMoves.update(dt);
@@ -2512,6 +2666,7 @@ function addTree(b, leaf, seed = 1, tall = 2.4) {
 }
 
 export {
+  watchDocentView,
   SKY_GLSL,
   createAlloy,
   MeshBuilder,
@@ -2531,6 +2686,8 @@ export {
   CHEST_DOTS,
   emojiDots,
   DOCENT_LIMITS,
+  DOCENT_MESH,
+  docentMeshBySize,
   DOCENT_STANDING_EYES,
   docentFile,
   docentFileNow,

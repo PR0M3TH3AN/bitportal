@@ -9,7 +9,7 @@ import {
   docentFileNow,
   docentPlan,
   torsoAt
-} from "./shared-C3V2RPUZ.js";
+} from "./shared-QOGPIDCA.js";
 import {
   LATENCY_MOST_S,
   heardLatency,
@@ -1159,6 +1159,7 @@ function captionedPerformer(p, part) {
   for (const x of parts) for (const f of x.performers) if (f.syllables.length) return f;
   return null;
 }
+var HELD_SYLLABLE = "~";
 function captionLines(f) {
   const lines = [];
   let words = [];
@@ -1170,6 +1171,22 @@ function captionLines(f) {
     words = [];
   };
   for (const s of f.syllables) {
+    if (s.text.trim() === HELD_SYLLABLE) {
+      const line = !word && !words.length ? lines.at(-1) : void 0;
+      const on = word ?? words.at(-1) ?? line?.words.at(-1);
+      if (on) {
+        on.end = Math.max(on.end, s.end);
+        const last = on.syllables.at(-1);
+        if (last) last.end = Math.max(last.end, s.end);
+        if (line) line.end = Math.max(line.end, s.end);
+      }
+      if (s.wordEnd && word) {
+        words.push(word);
+        word = null;
+      }
+      if (s.phraseEnd) endLine();
+      continue;
+    }
     if (!word) word = { text: "", syllables: [], start: s.start, end: s.end };
     word.text += s.text;
     word.syllables.push({ start: s.start, end: s.end });
@@ -2761,7 +2778,7 @@ var Choir = class {
       s.figure.head.position.copy(s.place).add(new THREE6.Vector3(0, DOCENT_STANDING_EYES, 0));
       s.figure.head.quaternion.setFromEuler(new THREE6.Euler(gaze.pitch * Math.PI / 180, s.facing + Math.PI + gaze.yaw * Math.PI / 180, 0, "YXZ"));
       const p = plan[i] ?? { level: 0, moves: "full" };
-      s.figure.step(dt, p.level, p.moves);
+      s.figure.step(dt, p.level, p.moves, p.onScreen);
       if (to && torso) {
         moveHand(s.hands.right, to.right, k, torso, -1);
         moveHand(s.hands.left, to.left, k, torso, 1);

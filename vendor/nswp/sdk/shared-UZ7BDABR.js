@@ -41,8 +41,9 @@ import {
   mouldingPaint,
   mouldingProfile,
   palmOnGrip,
-  shareSkeletons
-} from "./shared-C3V2RPUZ.js";
+  shareSkeletons,
+  watchDocentView
+} from "./shared-QOGPIDCA.js";
 import {
   OFFER_ICONS,
   addDoorControls,
@@ -50,7 +51,7 @@ import {
   offerSignIn,
   signInFirst,
   signInHere
-} from "./shared-636S5GHX.js";
+} from "./shared-2K2B54OQ.js";
 import {
   LiveKeys,
   TextEntry,
@@ -90,7 +91,7 @@ import {
   paintMark,
   scrollMore,
   skinOf
-} from "./shared-44M2LUTD.js";
+} from "./shared-3U3L7H2U.js";
 import {
   RUN,
   addDeskControls,
@@ -106,7 +107,7 @@ import {
   showsModels,
   unseenSwitch,
   watchFov
-} from "./shared-RPTKH5LQ.js";
+} from "./shared-X73OKJSN.js";
 import {
   FEED_LIMITS,
   addViewCover,
@@ -127,7 +128,7 @@ import {
   showsPictures,
   viewCovers,
   wrapWords
-} from "./shared-P5YD43GN.js";
+} from "./shared-SFTUG6UO.js";
 import {
   ITEM_BUDGET,
   VALUE_EVERY_MS,
@@ -5944,7 +5945,8 @@ function createConsole(controls, opts) {
     mount = where;
     placed = false;
     aimedTile = null;
-    unfold = controls.theme.motion && next ? 0 : 1;
+    unfold = controls.theme.motion && next && where !== "wrist" ? 0 : 1;
+    sm.root.scale.set(1, unfold < 1 ? 0.2 : 1, 1);
     sm.root.visible = next;
     sm.aim(null);
     if (next) sm.paint("floating");
@@ -6515,7 +6517,7 @@ var writing = () => {
   return !!at2 && (at2.tagName === "INPUT" || at2.tagName === "TEXTAREA" || at2.isContentEditable === true);
 };
 function reloadWouldBreak(controls, busy) {
-  return controls.view().chat.ready || writing() || signingIn() || busy?.() === true;
+  return controls.view().chat.company || writing() || signingIn() || busy?.() === true;
 }
 function freshAction(controls, opts = {}) {
   const fresh = opts.fresh ?? watchFresh({
@@ -7298,12 +7300,8 @@ function buildHeldHand(ctl, hand, side, finish) {
   group.name = "nswp-held-hand";
   group.add(ctl.scene, hand.scene);
   const edges = new THREE11.LineBasicMaterial({ color: 10479871, transparent: true, opacity: 0.55 });
-  ctl.scene.traverse((o) => {
-    const mesh = o;
-    if (!mesh.isMesh) return;
-    mesh.material = rimMaterial({ color: 13163762, rim: 15268863, opacity: 0.16, rimPower: 3 });
-    mesh.add(new THREE11.LineSegments(new THREE11.EdgesGeometry(mesh.geometry, 35), edges));
-  });
+  const shell = rimMaterial({ color: 13163762, rim: 15268863, opacity: 0.16, rimPower: 3 });
+  mergedController(ctl.scene, shell, edges);
   hand.scene.traverse((o) => {
     const mesh = o;
     if (!mesh.isMesh) return;
@@ -7391,6 +7389,85 @@ function buildHeldHand(ctl, hand, side, finish) {
   };
   group.userData.nswpHeldModel = model;
   return model;
+}
+function mergedController(root, shell, edgeLook) {
+  const parts = [];
+  root.traverse((o) => o.isMesh && parts.push(o));
+  const pieces = parts.map((mesh) => ({ g: mesh.geometry, edges: ownEdges(mesh) ?? new THREE11.EdgesGeometry(mesh.geometry, 35) }));
+  const count2 = (g) => g.getAttribute("position").count;
+  const points = pieces.reduce((n, p) => n + count2(p.g), 0);
+  const edgePoints = pieces.reduce((n, p) => n + count2(p.edges), 0);
+  const indices = pieces.reduce((n, p) => n + (p.g.index ? p.g.index.count : count2(p.g)), 0);
+  const position = new Float32Array(points * 3);
+  const normal = new Float32Array(points * 3);
+  const part = new Float32Array(points);
+  const index = new (points > 65535 ? Uint32Array : Uint16Array)(indices);
+  const linePosition = new Float32Array(edgePoints * 3);
+  const linePart = new Float32Array(edgePoints);
+  let from = 0;
+  let i = 0;
+  let edgeFrom = 0;
+  pieces.forEach((p, k) => {
+    const n = count2(p.g);
+    position.set(p.g.getAttribute("position").array, from * 3);
+    normal.set(p.g.getAttribute("normal").array, from * 3);
+    part.fill(k, from, from + n);
+    if (p.g.index) for (let j = 0; j < p.g.index.count; j++) index[i++] = from + p.g.index.getX(j);
+    else for (let j = 0; j < n; j++) index[i++] = from + j;
+    linePosition.set(p.edges.getAttribute("position").array, edgeFrom * 3);
+    linePart.fill(k, edgeFrom, edgeFrom + count2(p.edges));
+    from += n;
+    edgeFrom += count2(p.edges);
+    p.edges.dispose();
+  });
+  root.traverse((o) => o.isLineSegments && (o.visible = false));
+  const geometry = new THREE11.BufferGeometry();
+  geometry.setAttribute("position", new THREE11.BufferAttribute(position, 3));
+  geometry.setAttribute("normal", new THREE11.BufferAttribute(normal, 3));
+  geometry.setAttribute("heldPart", new THREE11.BufferAttribute(part, 1));
+  geometry.setIndex(new THREE11.BufferAttribute(index, 1));
+  const lines = new THREE11.BufferGeometry();
+  lines.setAttribute("position", new THREE11.BufferAttribute(linePosition, 3));
+  lines.setAttribute("heldPart", new THREE11.BufferAttribute(linePart, 1));
+  const at2 = parts.map(() => new THREE11.Matrix4());
+  const toRoot = new THREE11.Matrix4();
+  const place = () => {
+    toRoot.copy(root.matrixWorld).invert();
+    parts.forEach((p, k) => at2[k].multiplyMatrices(toRoot, p.matrixWorld));
+  };
+  movedByPart(shell, at2);
+  movedByPart(edgeLook, at2);
+  const one = new THREE11.Mesh(geometry, shell);
+  one.name = "nswp-held-controller";
+  one.userData.nswpHeldParts = at2;
+  one.frustumCulled = false;
+  const edges = new THREE11.LineSegments(lines, edgeLook);
+  edges.frustumCulled = false;
+  one.onBeforeRender = place;
+  edges.onBeforeRender = place;
+  one.add(edges);
+  for (const p of parts) p.visible = false;
+  root.add(one);
+  root.updateMatrixWorld(true);
+  place();
+}
+function ownEdges(mesh) {
+  const lines = mesh.parent?.children.find((o) => o.isLineSegments && o.position.equals(mesh.position) && o.quaternion.equals(mesh.quaternion) && o.scale.equals(mesh.scale));
+  if (!lines) return null;
+  const edges = new THREE11.BufferGeometry();
+  edges.setAttribute("position", lines.geometry.getAttribute("position"));
+  return edges;
+}
+function movedByPart(m, at2) {
+  const before = m.onBeforeCompile.bind(m);
+  m.onBeforeCompile = (s, r) => {
+    before(s, r);
+    s.uniforms.heldAt = { value: at2 };
+    s.vertexShader = s.vertexShader.replace("#include <common>", `#include <common>
+attribute float heldPart;
+uniform mat4 heldAt[${at2.length}];`).replace("#include <beginnormal_vertex>", "#include <beginnormal_vertex>\nobjectNormal = mat3(heldAt[int(heldPart + 0.5)]) * objectNormal;").replace("#include <begin_vertex>", "#include <begin_vertex>\ntransformed = (heldAt[int(heldPart + 0.5)] * vec4(transformed, 1.0)).xyz;");
+  };
+  m.customProgramCacheKey = () => `nswp-held-parts-${at2.length}-${m.type}`;
 }
 function heldModelOn(grip) {
   const group = grip?.children.find((c) => c.name === "nswp-held-hand");
@@ -11479,7 +11556,7 @@ function createPresence(d) {
         }
       }
       const plan = docentPlan(docents.map((x) => x.far));
-      docents.forEach(({ a }, i) => isDocent(a.figure) && a.figure.step(dt, plan[i].level, plan[i].moves));
+      docents.forEach(({ a }, i) => isDocent(a.figure) && a.figure.step(dt, plan[i].level, plan[i].moves, plan[i].onScreen));
       tendModels(dt);
       play?.update(dt);
     },
@@ -12882,7 +12959,12 @@ function addRoomControls(controls, presence, opts = {}) {
         if (how === "said" && s.members.length === 0) controls.chat.add({ note: true, text: "Nobody else is in the room yet, so nobody read that." });
         return null;
       },
-      { title: presence.roomPrivate ? "Private room chat" : "Room chat" }
+      {
+        title: presence.roomPrivate ? "Private room chat" : "Room chat",
+        // Someone would notice them go and come back: anyone else here, or their own microphone open. Alone with it
+        // shut, a reload puts them back in the room as they were (JOINED_KEY), and nobody is any the wiser.
+        company: () => (presence.session?.members.length ?? 0) > 0 || presence.people().length > 0 || presence.micOn
+      }
     );
     chatStops.push(
       s.on("said", (m, line) => {
@@ -20462,6 +20544,7 @@ async function addViewControls(controls, d) {
   } catch {
   }
   const presenting = () => d.renderer.xr.isPresenting;
+  watchDocentView(d.renderer, d.camera);
   d.renderer.xr.addEventListener("sessionstart", () => d.hud?.setHidden(true));
   d.renderer.xr.addEventListener("sessionend", () => d.hud?.setHidden(false));
   let offer = null;

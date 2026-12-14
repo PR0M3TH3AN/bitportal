@@ -7,8 +7,10 @@
 import { type Fresh } from "../fresh.js";
 import type { Controls, UiAction } from "./model.js";
 /**
- * Whether a reload now would break what they are doing: in a room, writing, signing in (BitLogin's grant would go to a
- * page that is gone), or what `busy` adds (in a headset, say).
+ * Whether a reload now would break what they are doing: in a room with someone else, or with their microphone open;
+ * writing; signing in (BitLogin's grant would go to a page that is gone); or what `busy` adds (in a headset, say).
+ * In a room alone, it is not: everyone joins the open room as they arrive (protocol/06), and a reload puts them back
+ * in it, so counting that as busy left every world with rooms never loading a new build by itself.
  */
 export declare function reloadWouldBreak(controls: Pick<Controls, "view">, busy?: () => boolean): boolean;
 /**

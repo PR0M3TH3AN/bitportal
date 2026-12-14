@@ -20,3 +20,17 @@ export declare function farDocentMaterial(body: THREE.MeshPhysicalMaterial, eye:
  * of detail is joined so, the far one first (its name).
  */
 export declare function oneFarMesh(level: THREE.Object3D, material: THREE.Material): THREE.SkinnedMesh | null;
+/**
+ * The look's accessory (its halo, hat, crest, fins or antenna: `accessory-<name>` under `headTop`, painted from the
+ * body) drawn in its body's one draw at each level, not as a draw of its own: Worlds' count of the Cathedral in a
+ * headset, 2026-12-14, where every Docent within 12 m was two draws for each eye. Its points go after the body's in
+ * the level's one shape, held by the head's bone as they were held by `headTop`, so they move as they did; the same
+ * triangles, painted as the body is. Each Docent draws its own copy of the shape (its buffers shared), so that whether
+ * its accessory shows is how far that copy is drawn. Returns that showing, and the accessory's node to show or hide
+ * (an accessory that is one mesh is put under a bare node of its name and place, so that showing the node doesn't draw
+ * the mesh); or null where the accessory or a level can't be put together this way (it is then drawn on its own).
+ */
+export declare function accessoryInOneDraw(levels: readonly THREE.SkinnedMesh[], accessory: THREE.Object3D): {
+    node: THREE.Object3D;
+    show: (shown: boolean) => void;
+} | null;
