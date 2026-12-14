@@ -68,10 +68,10 @@ lobby or a world would need to agree with it on is in
   replaced in Settings. Click, tap or point at the floor and select to step
   closer to a door. The room's controls come from the NSWP controls kit, the
   same as every world's: on a flat screen a HUD with a row of keys along the
-  bottom (1 to 6 press them) and a Menu; in a headset a console that comes up
-  above your left wrist, or from the small **Menu** button low in front of
-  you. With controllers of any make, a stick turns you and steps you where
-  you point, and B or Y opens the console; tracked hands work by pinching.
+  bottom (1 to 6 press them) and a Menu. In a headset turn a hand palm up
+  and select the Arch on that forearm to open the console. Controller face
+  buttons stay available to the world. With controllers a stick turns you
+  and steps you where you point. Tracked hands work by pinching.
   Smooth walking is a choice under **Moving**. All of it is extra: pointing
   and selecting does everything. It has Turn around (the other wall is behind you), the room and
   microphone, the list, and a Display section for its colours. Any tab of
