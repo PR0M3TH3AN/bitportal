@@ -54,7 +54,7 @@ describe("signing in from a phone, in a headset", () => {
     expect(room).toContain('"phone",');
     expect(room).not.toContain("const said = started as ReturnType<typeof signInFromPhone>;");
     expect(room).toContain("void said.done.then((signedIn) => {");
-    expect(room).toContain("if (signedIn) return readAgain();");
+    expect(room).toContain("if (signedIn) return signedInHere(turn);");
     expect(room).toContain("Nobody was signed in from a phone");
     expect(room).toContain("phoneSignIn: () => void phoneSignInHere(),");
   });

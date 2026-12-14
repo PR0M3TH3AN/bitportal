@@ -1,6 +1,30 @@
-# Signing in without reading the room again (later)
+# Signing in without reading the room again
 
-Held, 2026-12-11 (the orchestrator): written up here, not built.
+Held, 2026-12-11 (the orchestrator). Built 2026-12-14 (the orchestrator: "start now"), once BitLogin's client said
+`remembered` (BitLogin PR 185), on kit 0.154.0's `rejoinAsSignedIn()`. As built (src/walk/main.ts, `signedInHere` and
+`takeWho`):
+
+- **When:** a sign-in by window, panel, phone or Secure that makes someone of nobody or a guest, where BitLogin's
+  client says `remembered: false`. A missing `remembered` is taken as kept. Anything else, and signing out or changing
+  account, reads the room again as before.
+- **Turns (488):** each sign-in, change of account and sign-out takes a turn. An answer to an earlier one, arriving
+  after a later one began, is let go. Who is signed in is asked of BitLogin's client again (`signedInNow`) before it
+  is taken, and the room is read again if it's someone else by then.
+- **The ten parts:**
+  1. who: the guest is let go;
+  2. one pass timer (`keepPass`), the guest's stopped;
+  3. the home frame laid out again only where it changed, and held while in a hall or at a door's card
+     (`doorsWhenFree`, each second);
+  4. one `runSync()`;
+  5. `homeNotes.setWho`;
+  6. follows `load(true)`, while messages are drawn again by the kit, keyed to who is signed in;
+  7. `refreshRatings()`;
+  8. the bag `load(true)`;
+  9. You, the menu and the room's rows drawn again;
+  10. the room joined again with the kit's `rejoinAsSignedIn()`, which keeps the microphone and says who the room
+      sees. A plain sentence is said where they weren't in a room.
+
+The plan as held follows.
 
 ## Why it came up
 

@@ -56,11 +56,11 @@ import { homeMessages } from "../shared/messages.js";
 import { homeFollows } from "../shared/people.js";
 import { homePersonLines } from "../shared/person-lines.js";
 import { countedFor, fetchRatings, followsOf, giveRating, keepFollows, keptFollows, ratingMark, ratingWords, talliesFor } from "../shared/ratings.js";
-import { signInWindow, canSignInFromPhone, canCreateFromPhone, createFromPhone, holdsReserved, proposeToPerson, quietGuestPass, secureAccount, signInFromPhone, needsAllow, quietGuestSigner, quietSigner, quietVault, readGuest, readSignedIn, signIn, signInAddress, signInHost, signOut, switchAccount, tipPerson, usePanel } from "../shared/session.js";
+import { keptHere, signedInNow, signInWindow, canSignInFromPhone, canCreateFromPhone, createFromPhone, holdsReserved, proposeToPerson, quietGuestPass, secureAccount, signInFromPhone, needsAllow, quietGuestSigner, quietSigner, quietVault, readGuest, readSignedIn, signIn, signInAddress, signInHost, signOut, switchAccount, tipPerson, usePanel } from "../shared/session.js";
 import { createHomeNotes } from "./notes.js";
 import { issueGuestPass, issuePass } from "../shared/pass.js";
 import { fetchProfiles, label, profileOf } from "../shared/profiles.js";
-import { startSync } from "../shared/sync-run.js";
+import { runSync, startSync } from "../shared/sync-run.js";
 import { createJumpList } from "../shared/jump.js";
 import { addComputers, type Computers } from "./computers.js";
 import { doorOffers, plateMarks } from "../shared/plate.js";
@@ -683,6 +683,13 @@ async function start(): Promise<void> {
       quiet.close();
     }
   };
+  // A pass lasts four hours: someone who stays longer is signed for again before it runs out. One timer, for whoever
+  // they are now: a sign-in taken in place (`takeWho`) stops the guest's.
+  let passTimer: ReturnType<typeof setInterval> | undefined;
+  const keepPass = (again: () => Promise<void>): void => {
+    if (passTimer !== undefined) clearInterval(passTimer);
+    passTimer = setInterval(() => void again(), 3 * 3600 * 1000);
+  };
   // A guest's pass, made and signed by BitLogin (its client's `roomPass`), saying it is a guest: they go by it in
   // the room, under the same name in every world. Nothing on it is written here.
   const nameGuest = async (pubkey: string): Promise<void> => {
@@ -738,7 +745,7 @@ async function start(): Promise<void> {
       // Their first bag, with the starter things in it, written by the kit in one note where there is surely none.
       startBag(guest);
       await nameGuest(guest);
-      setInterval(() => void nameGuest(guest), 3 * 3600 * 1000);
+      keepPass(() => nameGuest(guest));
       return;
     }
     whoKnown = true;
@@ -748,8 +755,7 @@ async function start(): Promise<void> {
     controls.setTarget("");
     homeNotes.setWho(who.pubkey);
     await nameMe(who.pubkey);
-    // A pass lasts four hours. Someone who stays longer is signed for again before it runs out.
-    setInterval(() => void nameMe(who.pubkey), 3 * 3600 * 1000);
+    keepPass(() => nameMe(who.pubkey));
   });
   addEventListener("bitportal:synced", (e) => {
     const took = ((e as CustomEvent).detail as { took?: string[] } | undefined)?.took ?? [];
@@ -896,6 +902,24 @@ async function start(): Promise<void> {
         /* not made yet: it is laid out with it */
       }
   });
+  /**
+   * Their home again, for someone signed in here in place (`takeWho`): the frames are laid out again only where it
+   * changed, and never under them while they are in Cyberspace's halls or at a door's card, where the doors they see
+   * would be pulled away. Then once they have stepped away (checked each second, with where they stand).
+   */
+  let doorsWaiting = false;
+  const homeAgain = (pubkey: string): void => {
+    const now = homeOf(loadHome(), pubkey);
+    if ((now?.url ?? null) === (ownHome?.url ?? null)) return;
+    ownHome = now;
+    doorsWaiting = true;
+    doorsWhenFree();
+  };
+  const doorsWhenFree = (): void => {
+    if (!doorsWaiting || cyber || atDoor) return;
+    doorsWaiting = false;
+    void buildDoors();
+  };
   /** To their own home world, through the Airlock as any door goes (its frame's "Go there"): Home itself is the Room. */
   const goHomeWorld = (): void => {
     if (!ownHome) return;
@@ -2040,6 +2064,70 @@ async function start(): Promise<void> {
     }
     location.reload();
   };
+  /**
+   * Each sign-in, change of account or sign-out begun here takes a turn. An answer to an earlier one that arrives after
+   * a later one began is let go, never taken: a window closed late, or a phone that answered after they pressed again.
+   */
+  let signInTurn = 0;
+  const beginSignIn = (): number => ++signInTurn;
+  const staleTurn = (turn: number): boolean => turn !== signInTurn || leaving;
+  /**
+   * Someone signed in, from nobody or a guest. Where BitLogin says the sign-in is for this visit only (`remembered:
+   * false`: BitLogin's frame in BitBrowser keeps nothing), reading the room again would throw it away, so the room takes
+   * them in place (`takeWho`, docs/plans/sign-in-without-reading-again.md). Anywhere else, and for whoever was already
+   * signed in, the room is read again, as always.
+   */
+  const signedInHere = async (turn: number): Promise<void> => {
+    if (staleTurn(turn)) return;
+    if (signedInKey || keptHere()) return readAgain();
+    const who = await readSignedIn();
+    if (staleTurn(turn)) return;
+    // Who it is, asked of BitLogin's client again at once: someone else by now (another tab, another sign-in) is read
+    // again from the start, never taken for the one this press signed in.
+    const now = signedInNow();
+    if (!who || now?.pubkey !== who.pubkey) return readAgain();
+    await takeWho(who, turn);
+  };
+  /**
+   * The load path's signed-in steps, again, for someone signed in here in place (the plan's ten parts): who they are,
+   * the guest let go; their notes; their pass and its timer; their settings; their bag, follows and messages loaded
+   * afresh; ratings; their home frame where it changed; You and the room's menu; and the room they are in joined again
+   * under their own pass, the kit's way, microphone and all.
+   */
+  const takeWho = async (who: { pubkey: string; name?: string }, turn: number): Promise<void> => {
+    const nameNow = () => profileOf(who.pubkey)?.name || who.name || label(who.pubkey);
+    guestKey = null;
+    signedInKey = who.pubkey;
+    signedInAs = nameNow();
+    whoKnown = true;
+    // The guest's pass is not theirs, and its timer stops: theirs is signed below.
+    roomIdentity = undefined;
+    if (passTimer !== undefined) clearInterval(passTimer);
+    passTimer = undefined;
+    homeNotes.setWho(who.pubkey);
+    controls.setTarget("");
+    refreshFollowing();
+    await fetchProfiles([who.pubkey], settings.relays);
+    if (staleTurn(turn)) return;
+    signedInAs = nameNow();
+    await nameMe(who.pubkey);
+    if (staleTurn(turn)) return;
+    keepPass(() => nameMe(who.pubkey));
+    // Their settings, kept with their profile: one sync, as a page's load starts (its listener is already there).
+    void runSync();
+    void carried.bag.load(true).then(() => refreshFollowing());
+    void follows.people.load(true).then(() => refreshFollowing());
+    void refreshRatings();
+    homeAgain(who.pubkey);
+    refreshFollowing();
+    refreshRoom();
+    if (travelling().joined) {
+      // The kit leaves and joins again as whoever signs for them now, and says who the room sees them as.
+      if (!(await rejoinRoom())) controls.say(`You're signed in as ${signedInAs}. Leave and Join the room again for the people here to see you by it.`);
+      return;
+    }
+    controls.say(`You're signed in as ${signedInAs}.`);
+  };
   // Shown inside the page that keeps the screen, BitLogin's own panel is drawn over the room in place of its window
   // (src/shell/panel.ts; the owner: "Keep all of it in app and not in a separate window"). The room asks for it in
   // the kit's words, as a world does, and learns who is signed in from the signer, as it always did.
@@ -2123,14 +2211,18 @@ async function start(): Promise<void> {
   const carefulHere = <T,>(why: VrAsideWhy, ask: () => Promise<T>): Promise<T> =>
     renderer.xr.isPresenting ? asideFor(why, () => ({ shown: true, done: ask() })) : ask();
   const signInHere = async (): Promise<void> => {
+    const turn = beginSignIn();
     // In a headset: BitLogin's window, out of VR in this press, and "Back into VR" once it has gone.
     if (renderer.xr.isPresenting) {
       const signedIn = await asideFor("sign-in", () => signInWindow("ask") ?? { shown: false, done: Promise.resolve(false) });
-      if (signedIn) return readAgain();
+      if (staleTurn(turn)) return;
+      if (signedIn) return signedInHere(turn);
       return void controls.say(`You weren't signed in: the window at ${signInHost()} was closed before you allowed BitPortal, or your browser didn't let it open. Press Sign in to try again.`);
     }
     const here = panelHere();
-    if (await signIn()) return readAgain();
+    const signedIn = await signIn();
+    if (staleTurn(turn)) return;
+    if (signedIn) return signedInHere(turn);
     // A panel that never came up is said by the menu itself, with what to do next.
     if (here && !panelHere()) return;
     controls.say(here ? `You weren't signed in: ${signInHost()} was closed before you allowed BitPortal. Press Sign in to try again.` : `You weren't signed in: the window at ${signInHost()} was closed before you allowed BitPortal, or your browser didn't let it open. Press Sign in to try again.`);
@@ -2144,6 +2236,7 @@ async function start(): Promise<void> {
     if (!(create ? canCreateFromPhone() : canSignInFromPhone())) {
       return void controls.say(create ? `${signInHost()} can't make an account from a phone just now.` : `${signInHost()} can't sign you in from a phone just now.`);
     }
+    const turn = beginSignIn();
     outOfVr(
       controls,
       () => {
@@ -2153,7 +2246,8 @@ async function start(): Promise<void> {
           return { shown: false, gone: Promise.resolve() };
         }
         void said.done.then((signedIn) => {
-          if (signedIn) return readAgain();
+          if (staleTurn(turn)) return;
+          if (signedIn) return signedInHere(turn);
           // The phone signed this device in as a site, without BitPortal's own set: one more Allow, here, gives the rest.
           // The room is read again first, so the guest it was is gone from You (an account now, made or signed in), and
           // says so once it is back.
@@ -2177,9 +2271,11 @@ async function start(): Promise<void> {
   // see the guest. Once secured, the room is read again: they are an account now, by the same key.
   const secureHere = async (): Promise<void> => {
     // Never a window, even in a headset: a window can't see the guest (BitLogin G6). Out of VR, the panel instead.
+    const turn = beginSignIn();
     const secure = () => secureAccount({ offered: ownPanelOffered, show: (mode) => showOwnPanel(mode) });
     const said = renderer.xr.isPresenting ? await asideFor("secure", () => ({ shown: true, done: secure() })) : await secure();
-    if (said === "secured") return readAgain();
+    if (staleTurn(turn)) return;
+    if (said === "secured") return signedInHere(turn);
     if (said === "no-panel") controls.say(SECURE_ELSEWHERE);
   };
   /**
@@ -2207,17 +2303,22 @@ async function start(): Promise<void> {
     }
   };
   const signOutHere = async (): Promise<void> => {
+    beginSignIn();
     await signOut();
     readAgain();
   };
   const beSomeoneElse = async (): Promise<void> => {
+    const turn = beginSignIn();
     if (renderer.xr.isPresenting) {
       const changed = await asideFor("sign-in", () => signInWindow("switch") ?? { shown: false, done: Promise.resolve(false) });
+      if (staleTurn(turn)) return;
       if (changed) return readAgain();
       return void controls.say(`Nothing changed: the window at ${signInHost()} was closed, or your browser didn't let it open.`);
     }
     const here = panelHere();
-    if (await switchAccount()) return readAgain();
+    const changed = await switchAccount();
+    if (staleTurn(turn)) return;
+    if (changed) return readAgain();
     if (here && !panelHere()) return;
     controls.say(here ? `Nothing changed: ${signInHost()} was closed.` : `Nothing changed: the window at ${signInHost()} was closed, or your browser didn't let it open.`);
   };
@@ -2384,7 +2485,9 @@ async function start(): Promise<void> {
   about.onChange(() => refreshRoom());
   let followingTab: ReturnType<typeof addRoomControls>["following"];
   let messagingTab: ReturnType<typeof addRoomControls>["messaging"];
-  ({ refresh: refreshRoom, travelling, following: followingTab, messaging: messagingTab } = addRoomControls(controls, presence, { onState: (s) => {
+  /** Leave the room and join it again as whoever signs for them now (the kit's, kit 0.154.0): for a sign-in taken in place. */
+  let rejoinRoom: () => Promise<boolean> = async () => false;
+  ({ refresh: refreshRoom, travelling, following: followingTab, messaging: messagingTab, rejoinAsSignedIn: rejoinRoom } = addRoomControls(controls, presence, { onState: (s) => {
       state.room = s;
       // Opened at Cyberspace's own address, the kit's arrival joins the room's default room: in Cyberspace, its own.
       if (cyber && presence.session && presence.roomName !== CYBER_ROOM) void presence.join(CYBER_ROOM, CYBER_OPEN).catch(() => {});
@@ -3118,6 +3221,7 @@ async function start(): Promise<void> {
   }
   // Where they arrived, for the places they may be stepped to if they join inside someone.
   arrivedAt = { x: rig.position.x, z: rig.position.z, yaw: THREE.MathUtils.radToDeg(rig.rotation.y) };
+  setInterval(doorsWhenFree, 1000);
   const keepPlace = () => stay.keep({ x: rig.position.x, z: rig.position.z, yaw: THREE.MathUtils.radToDeg(rig.rotation.y), headset: renderer.xr.isPresenting });
   addEventListener("pagehide", keepPlace);
   setInterval(keepPlace, 1000);

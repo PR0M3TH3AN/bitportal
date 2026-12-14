@@ -196,6 +196,12 @@ export interface SignInState {
    * everything but its bag, which BitLogin signs for it with no press (G4).
    */
   guest?: boolean;
+  /**
+   * Whether the sign-in is kept for later visits (BitLogin's `remembered`), present only with `signedIn`: false for
+   * this visit only ("remember" unticked, the lock on, or nowhere to keep it). Left out by a client too old to say,
+   * and taken then as kept.
+   */
+  remembered?: boolean;
 }
 
 /** BitLogin's client for an application (`bitlogin-client.js`), as far as BitPortal uses it. */
@@ -685,6 +691,21 @@ export function signInFromPhone(): { opened: boolean; done: Promise<boolean> } |
  */
 export function needsAllow(): boolean {
   return made?.state().needsMore === true;
+}
+
+/**
+ * Whether the sign-in held here is kept for later visits. False only where BitLogin says it is for this visit only
+ * (`remembered: false`): the one case where the room takes the sign-in in place rather than reading itself again,
+ * which would throw it away (docs/plans/sign-in-without-reading-again.md).
+ */
+export function keptHere(): boolean {
+  return made?.state().remembered !== false;
+}
+
+/** Who the sign-in address says is signed in here now, read at once from its client: null for nobody, or a guest. */
+export function signedInNow(): { pubkey: string } | null {
+  const state = made?.state();
+  return state?.signedIn && isHex64(state.pubkey) ? { pubkey: state.pubkey } : null;
 }
 
 /** Whether this page's sign-in address can make an account from the person's phone (a client that has it). */
