@@ -48,6 +48,11 @@ describe("/go/ arriving from a headset", () => {
     expect(await askThroughKit(kit, async () => (asked.push("asked"), session("own")))()).toBe(held);
     expect(asked).toEqual([]);
   });
+  it("asks itself where the kit's session came to nothing: refused, or ended before it was taken", async () => {
+    const own = session("own");
+    expect(await askThroughKit({ arriveImmersive: () => {}, takeArrival: () => Promise.resolve(null) }, async () => own)()).toBe(own);
+    expect(await askThroughKit({ arriveImmersive: () => {}, takeArrival: () => Promise.reject(new Error("no")) }, async () => own)()).toBe(own);
+  });
   it("asks itself where the kit asked for nothing, or there is no kit", async () => {
     const own = session("own");
     const kit: ArriveKit = { arriveImmersive: () => {}, takeArrival: () => null };

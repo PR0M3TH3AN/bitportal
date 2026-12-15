@@ -52,11 +52,14 @@ const FROM = `${new URL(address).origin}/a-door-here/`;
 
 const browser = await pw.chromium.launch({ channel: "chrome", headless: true, args: [...SEALED(), "--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist"] });
 /** One crossing from a world's door in a headset, in the made-up BitBrowser: what it was handed, and what the headset was asked. */
-const cross = async ({ grant = true, answer, manifest = true, url = address }) => {
+const cross = async ({ grant = true, answer, manifest = true, url = address, noted = true }) => {
   const ctx = await browser.newContext({ ignoreHTTPSErrors: true, viewport: { width: 1280, height: 800 } });
   const log = [];
   const t0 = Date.now();
   await ctx.exposeFunction("__trialSaw", (what) => void log.push({ what, ms: Date.now() - t0 }));
+  // A visitor who has seen the kit's note on their first door's card (`doorsNoted`): every door after it goes straight
+  // through. A first-time visitor (noted: false) is shown the card, with its note, once.
+  if (noted) await ctx.addInitScript(() => { if (location.origin === "https://portal.bitblocks.network" && !localStorage.getItem("bitportal:settings")) localStorage.setItem("bitportal:settings", JSON.stringify({ doors: "through", doorsNoted: true })); });
   await ctx.addInitScript(({ grant, answer }) => {
     window.nswp = {
       can: (name) => name === "navigate",
@@ -128,9 +131,14 @@ try {
   const sessionAt = clean.log.findIndex((l) => l.what === "session immersive-vr at /go/");
   const navAt = clean.log.findIndex((l) => l.what.startsWith("navigate"));
   check("a clean door, granted: the session is taken at /go/ first, then BitBrowser is handed it", sessionAt >= 0 && navAt > sessionAt, clean.log);
+  // The kit asks at the grant first thing (arriveImmersive, go/arrive.ts), and that session is the one passed on.
+  check("the headset is asked for a session once at /go/, never twice", clean.log.filter((l) => l.what === "session immersive-vr at /go/").length === 1, clean.log);
   check("handed once: the world's own address, from a headset", n.length === 1 && n[0].dest.url === address && n[0].carried.immersive === true, n);
   check(`saying "Finding ${tag(world, "title")}…" while it is found`, clean.log.some((l) => l.what === `says Finding ${tag(world, "title")}…`), clean.log);
   check("and no page errors", clean.errors.length === 0, clean.errors);
+
+  const first = await cross({ noted: false });
+  check("a first-time visitor's first door: the card, with the kit's note, never handed to BitBrowser", handed(first).length === 0 && first.log.some((l) => l.what === "says Checking where this door leads."), first.log);
 
   const noGrant = await cross({ grant: false });
   check("no grant: BitBrowser is never handed it, and nothing is asked of the headset at the door", handed(noGrant).length === 0 && !noGrant.log.some((l) => l.what === "session immersive-vr at /go/" && l.ms < 1000), noGrant.log);

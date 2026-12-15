@@ -53,12 +53,14 @@ export function arriveFromHeadset(o: { w?: Window; load?: () => Promise<ArriveKi
 /**
  * How a page passing the session on (go/through.ts) asks for it, where the kit may hold it already: the kit's held
  * session where it asked, else its own request. A tick first, so that at a grant the kit, listening too, has asked.
+ * Where the kit's comes to nothing (refused, or ended before it was taken), asked for here after all: the door is
+ * still handed on in the headset where a session can be had (desktop run of PR 502, go-straight-through).
  */
 export function askThroughKit(kit: ArriveKit | null, ask: () => Promise<XRSession | null>): () => Promise<XRSession | null> {
   return async () => {
     if (!kit) return ask();
     await new Promise((r) => setTimeout(r, 0));
     const held = kit.takeArrival();
-    return held ? await held : ask();
+    return (held ? await held.catch(() => null) : null) ?? ask();
   };
 }
