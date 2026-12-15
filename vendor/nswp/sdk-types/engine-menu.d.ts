@@ -225,7 +225,9 @@ export declare function claim(on: unknown): void;
  * `{ name, icon, tabs: [{ id, label, icon, rows: [{ id, label, icon }] }], press }`, or "null" to take it away. An
  * engine that draws no menu of its own gives its tabs here, and the kit draws them in the world's colour, the same at a
  * desk, on a phone and on the arm; a press on a row tells the engine `{"type":"world-row","id":...}`. With `press`
- * true and no tabs, the tile is a press of the world's own, for a menu it draws itself: `{"type":"world-menu"}`.
+ * true and no tabs, the tile is a press of the world's own, for a menu it draws itself: `{"type":"world-menu"}`. With
+ * `toggle` true as well, the arch is a toggle with the game's own interface: no tile beside it, and while BitPortal's
+ * menu is open the arch's own spot shows the tile, whose press puts that menu away (the menu's close, as Close).
  * Returns whether the tile was taken: one that could pass for BitPortal's ("BitPortal", "Menu", the arch's icon) or
  * names BitPortal's own tabs is refused.
  */

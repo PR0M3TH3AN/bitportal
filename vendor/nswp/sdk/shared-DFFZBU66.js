@@ -1,6 +1,5 @@
 import {
   FAINT_KEY,
-  ICONS,
   MARK,
   PIECE_SELECTORS,
   SHEET_LOOK,
@@ -9,8 +8,9 @@ import {
   scrollMore,
   skinCss,
   skinnable
-} from "./shared-3U3L7H2U.js";
+} from "./shared-R56WZOMS.js";
 import {
+  ICONS,
   addViewCover,
   ago,
   chatParts,
@@ -21,7 +21,7 @@ import {
   rgb,
   sayStays,
   viewCovers
-} from "./shared-SFTUG6UO.js";
+} from "./shared-EN42QN6W.js";
 import {
   escapeDoes,
   escapeHeld,
@@ -175,6 +175,12 @@ svg { width: ${SHEET_LOOK.text.icon}em; height: ${SHEET_LOOK.text.icon}em; fill:
   pointer-events: auto; display: grid; place-items: center; width: ${T.w}px; height: ${T.h}px; padding: 0; border-radius: ${T.top}px ${T.top}px ${T.bottom}px ${T.bottom}px; }
 .menu .mark { margin-bottom: ${T.h - A.h - 2 * A.y}px; }
 .menu:hover, .menu[aria-expanded="true"] { border-color: rgb(var(--accent)); }
+/* The arch as a toggle: while BitPortal's menu is open, its spot wears the game's face, in the game's colour. */
+.back-face { display: none; place-items: center; width: ${Math.round(T.w * 0.6)}px; height: ${Math.round(T.w * 0.6)}px; border-radius: 7px; overflow: hidden; color: rgb(var(--world)); }
+.back-face svg { width: 78%; height: 78%; }
+:is(.menu, .quiet).back .mark { display: none; }
+:is(.menu, .quiet).back .back-face { display: grid; }
+:is(.menu, .quiet).back { border-color: rgb(var(--world)); }
 /* The hint: on hover with a mouse, and nowhere else. Below the tile, or above it in a bottom corner; its own corner's side. */
 .hint { display: none; position: absolute; top: calc(100% + 6px); right: 0; white-space: nowrap; pointer-events: none;
   padding: 4px 8px; border-radius: 7px; font-size: .82em; font-weight: 600; letter-spacing: .01em;
@@ -680,8 +686,9 @@ function mountMenu(port, opts = {}) {
   const id = el("div", { class: "id glass" }, el("span", { class: "mark", "aria-hidden": "true" }), el("div", {}, title, address));
   const barShown = (presence, pad = false) => !pad && presence === "full";
   const hint = () => el("span", { class: "hint", "aria-hidden": "true" }, "Menu, M");
-  const menu = el("button", { class: "menu glass", type: "button", "aria-label": "Menu", "aria-haspopup": "dialog", "aria-expanded": "false" }, el("span", { class: "mark", "aria-hidden": "true" }), hint());
-  const quiet = el("button", { class: "quiet glass", type: "button", "aria-label": "Menu", "aria-haspopup": "dialog", "aria-expanded": "false" }, el("span", { class: "mark", "aria-hidden": "true" }), hint());
+  const backFace = () => el("span", { class: "back-face", "aria-hidden": "true" });
+  const menu = el("button", { class: "menu glass", type: "button", "aria-label": "Menu", "aria-haspopup": "dialog", "aria-expanded": "false" }, el("span", { class: "mark", "aria-hidden": "true" }), backFace(), hint());
+  const quiet = el("button", { class: "quiet glass", type: "button", "aria-label": "Menu", "aria-haspopup": "dialog", "aria-expanded": "false" }, el("span", { class: "mark", "aria-hidden": "true" }), backFace(), hint());
   const worldFace = el("span", { class: "face", "aria-hidden": "true" });
   const worldHint = el("span", { class: "hint", "aria-hidden": "true" });
   const worldTile = el("button", { class: "world-tile glass", type: "button", "aria-haspopup": "dialog", "aria-expanded": "false", hidden: "" }, worldFace, worldHint);
@@ -837,9 +844,23 @@ function mountMenu(port, opts = {}) {
   const drawWorldTile = (whole) => {
     const w = whole.world;
     host.style.setProperty("--world", rgb(w?.accent ?? whole.theme.accent));
-    worldTile.hidden = !w || whole.presence === "hidden";
+    worldTile.hidden = !w || whole.presence === "hidden" || w.toggle;
     worldTile.setAttribute("aria-expanded", String(open && controls.menuOf === "world"));
     menu.setAttribute("aria-expanded", String(open && controls.menuOf === "kit"));
+    const back = backToGame(whole);
+    for (const b of [menu, quiet]) {
+      b.classList.toggle("back", back);
+      b.setAttribute("aria-label", back && w ? `Back to ${w.name}` : "Menu");
+      if (back && w) {
+        const words = b.querySelector(".hint");
+        if (words) words.textContent = `Back to ${w.name}`;
+        const face2 = b.querySelector(".back-face");
+        if (face2 && face2.getAttribute("data-icon") !== (w.icon ?? "list")) {
+          face2.setAttribute("data-icon", w.icon ?? "list");
+          face2.replaceChildren(...[icon(w.icon ?? "list")].filter((x) => !!x));
+        }
+      }
+    }
     if (!w) return void (worldDrawn = "");
     const picture = w.picture?.() ?? null;
     const said2 = JSON.stringify([w.name, w.icon, w.press, picture ? markOf(picture) : 0]);
@@ -877,6 +898,11 @@ function mountMenu(port, opts = {}) {
     }
     controls.say("BitPortal's menu: the arch, or \u2190 then Enter.");
   };
+  const backToGame = (whole) => !!whole.world?.toggle && open && controls.menuOf === "kit";
+  const goBack = () => {
+    if (up) stepOut();
+    else setOpen(false);
+  };
   const openWorld = (first = false) => {
     const w = controls.view().world;
     if (!w) return;
@@ -913,7 +939,7 @@ function mountMenu(port, opts = {}) {
     if (w) openWorld(true);
     else openKit();
   };
-  const stepIn = () => {
+  const stepIn = (then = openFirst) => {
     if (up) return;
     up = true;
     try {
@@ -921,7 +947,7 @@ function mountMenu(port, opts = {}) {
     } catch {
     }
     draw();
-    openFirst();
+    then();
   };
   const stepOut = () => {
     if (!up) return;
@@ -1612,7 +1638,7 @@ function mountMenu(port, opts = {}) {
     const quietWords = "Menu, ~";
     for (const [b, w] of [[menu, hintWords], [quiet, quietWords]]) {
       const words = b.querySelector(".hint");
-      if (words && words.textContent !== w) words.textContent = w;
+      if (!b.classList.contains("back") && words && words.textContent !== w) words.textContent = w;
     }
     title.textContent = view.title;
     address.textContent = view.address;
@@ -1953,9 +1979,9 @@ function mountMenu(port, opts = {}) {
       setOpen(true, back);
     }
   });
-  menu.addEventListener("click", () => open && controls.menuOf === "kit" ? setOpen(false) : openKit());
+  menu.addEventListener("click", () => backToGame(controls.view()) ? goBack() : open && controls.menuOf === "kit" ? setOpen(false) : openKit());
   worldTile.addEventListener("click", () => open && controls.menuOf === "world" ? setOpen(false) : openWorld());
-  quiet.addEventListener("click", () => up ? stepOut() : stepIn());
+  quiet.addEventListener("click", () => backToGame(controls.view()) ? goBack() : up ? stepOut() : controls.view().world?.toggle ? stepIn(openKit) : stepIn());
   let markRest = null;
   quiet.addEventListener("pointerenter", (e) => {
     if (e.pointerType !== "mouse" || document.pointerLockElement) return;
@@ -2027,6 +2053,16 @@ function mountMenu(port, opts = {}) {
     if (pin) openPin(pin.id);
   };
   addEventListener("keydown", onKey);
+  const onEscapeFirst = (e) => {
+    if (e.key !== "Escape" || !open || chatOnly || host.hidden || !plainPress(e)) return;
+    const at = e.composedPath()[0];
+    if (at && (at.tagName === "INPUT" || at.tagName === "TEXTAREA" || at.isContentEditable)) return;
+    if (escapeDoes({ menuOpen: open, held: escapeHeld() }) !== "close-menu") return;
+    e.preventDefault();
+    e.stopImmediatePropagation();
+    setOpen(false);
+  };
+  addEventListener("keydown", onEscapeFirst, true);
   full.addEventListener("click", () => {
     void fullscreenButton.press(controls).then(draw);
   });
@@ -2189,6 +2225,7 @@ function mountMenu(port, opts = {}) {
       stopSay();
       if (saysClear) clearInterval(saysClear);
       removeEventListener("keydown", onKey);
+      removeEventListener("keydown", onEscapeFirst, true);
       stopLeft();
       document.removeEventListener("fullscreenchange", draw);
       removeEventListener("keydown", onSummonKey, listening);
