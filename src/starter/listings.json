@@ -3,7 +3,7 @@
   "set": {
     "d": "bitportal-starter-test",
     "title": "BitPortal's starter set",
-    "description": "The first doors in BitPortal's room: eleven worlds made for it, each for a reason, and four existing WebXR sites."
+    "description": "The first doors in BitPortal's room: twelve worlds made for it, each for a reason, and four existing WebXR sites."
   },
   "referenceWorlds": [
     "tour",
@@ -16,6 +16,7 @@
     {
       "event": "src/starter/announcements/cathedral.event.json"
     },
+    "forge",
     "foundry",
     "starter",
     {

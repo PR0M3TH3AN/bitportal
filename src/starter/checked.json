@@ -80,6 +80,12 @@
       "phone": "works",
       "desk": "works",
       "headset": "works"
+    },
+    "37300:546f9f791aba0984777051d93605b66e87ce0dc88fb0053fbe8475eec19aa00c:forge": {
+      "at": "2026-12-15",
+      "phone": "works",
+      "desk": "works",
+      "headset": "works"
     }
   }
 }

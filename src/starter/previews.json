@@ -95,6 +95,18 @@
     "bytes": 3686,
     "world": "The Cathedral"
   },
+  "278cc060ca53d57d00cfff5ad05d14638cd7b5afcdcdfc06515d94c9bd0e19b4": {
+    "file": "278cc060ca53d57d00cfff5ad05d14638cd7b5afcdcdfc06515d94c9bd0e19b4.webp",
+    "mime": "image/webp",
+    "bytes": 27340,
+    "world": "The Forge"
+  },
+  "9907067d1f52ba2083954590fc947093f8552d62d48f21baecbd724b9f253864": {
+    "file": "9907067d1f52ba2083954590fc947093f8552d62d48f21baecbd724b9f253864.webp",
+    "mime": "image/webp",
+    "bytes": 1464,
+    "world": "The Forge"
+  },
   "095384b8781a9413b733ec091bbb810b114d3ca9af9a707b973e4707044f292a": {
     "file": "095384b8781a9413b733ec091bbb810b114d3ca9af9a707b973e4707044f292a.webp",
     "mime": "image/webp",
