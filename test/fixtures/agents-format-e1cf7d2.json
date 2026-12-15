@@ -1,0 +1,59 @@
+{
+ "from": "nswp-agents e1cf7d2691a5158e66d5bb35ac45deeb37e251cf, sessions-channel/agents-format.mjs message(), nostr-tools 2.26.1",
+ "owner": "5c4e0dec7215e26833938730e5e505aa62504da85ba57106a46b5a2404fc9d8e",
+ "host": "5be5e9478209674a96e60f1f037f6176540fd001fa1d64694770c56a7709c42c",
+ "command": {
+  "created_at": 1797377100,
+  "content": "{\"session\":\"a1111111-1111-4111-8111-111111111111\",\"text\":\"Run the gate, please.\"}",
+  "tags": [
+   [
+    "p",
+    "5be5e9478209674a96e60f1f037f6176540fd001fa1d64694770c56a7709c42c"
+   ],
+   [
+    "v",
+    "1"
+   ],
+   [
+    "verb",
+    "send"
+   ],
+   [
+    "nonce",
+    "e2e98db8b0dcdf42b936e0d02b2b9fdc"
+   ]
+  ],
+  "kind": 24140,
+  "pubkey": "5c4e0dec7215e26833938730e5e505aa62504da85ba57106a46b5a2404fc9d8e",
+  "id": "477785e8efe9b3d85fc819d79b3721ccc40644d0a83bd03c6770557dad25c5e2"
+ },
+ "state": {
+  "created_at": 1797377100,
+  "content": "{\"host\":\"laptop\",\"at\":1797377105,\"sessions\":[{\"id\":\"a1111111-1111-4111-8111-111111111111\",\"kind\":\"claude\",\"where\":\"saved\",\"title\":\"Saved: the menu text\",\"folder\":\"/home/x/project\",\"state\":\"stopped\",\"updated\":1797373500,\"can\":[\"send\",\"wake\"]}]}",
+  "tags": [
+   [
+    "p",
+    "5c4e0dec7215e26833938730e5e505aa62504da85ba57106a46b5a2404fc9d8e"
+   ],
+   [
+    "v",
+    "1"
+   ],
+   [
+    "verb",
+    "state"
+   ],
+   [
+    "nonce",
+    "e7c242a2bd63ea8976f0c6b4aa29c730"
+   ],
+   [
+    "e",
+    "477785e8efe9b3d85fc819d79b3721ccc40644d0a83bd03c6770557dad25c5e2"
+   ]
+  ],
+  "kind": 24140,
+  "pubkey": "5be5e9478209674a96e60f1f037f6176540fd001fa1d64694770c56a7709c42c",
+  "id": "54d2d3bdf0e9ac440545700eff471f9743039ca4e64db55ad799b632f80386d0"
+ }
+}

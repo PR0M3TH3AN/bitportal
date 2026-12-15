@@ -1,0 +1,248 @@
+/**
+ * The Agents tab (NSWP docs/plans/bitportal-agents.md, "The panel"): the visitor's computers, each with its Claude
+ * Code and Codex sessions, and a session's conversation, to read and write in. Drawn by the kit as any tab is: the
+ * HUD at a desk, the console in a headset; a session's conversation is the kit's letters view, as the kit's own
+ * Sessions tab draws a thread (`addSessionsControls`). So it is one tab for every way of playing.
+ *
+ * The shell's menu has it over every world at a desk (shell/menu.ts); BitPortal's own room and Cyberspace have it in
+ * their menu, in a headset too (walk/main.ts). A world never sees it: it is BitPortal's page's alone.
+ */
+import { shortNpub } from "@nswp/core";
+import { signInHere, type Controls, type UiAction } from "nswp-sdk/ui";
+import { AGENTS_MOST_TEXT, kindWords, stateWords, type AgentSession } from "./agents-format.js";
+import type { Agents, HostView } from "./agents.js";
+import { addAgentHost, loadAgentHosts, readHostLine, removeAgentHost, storeAgentHosts } from "./agent-hosts.js";
+
+export interface AgentsTabOptions {
+  agents: Agents;
+  /** Who is signed in, or null. */
+  pubkey(): string | null;
+  /** Whether their signer may seal to their computers yet (the "messages" permission). */
+  allowed(): boolean;
+  /** Ask for that permission; resolves to a few words for the visitor. */
+  allow(): Promise<string> | string;
+  /** Where the visitor can't type in the menu (a headset): ask for words their own way. Null for nothing typed. */
+  ask?(title: string, value: string): Promise<string | null>;
+  /** In a headset now. */
+  presenting(): boolean;
+  /** Where this menu isn't in a headset's reach (the shell's, over a world): what the tab says there instead. */
+  elsewhere?: string;
+  /**
+   * Whether another menu shows Agents here just now: the room's, while the shell's menu over it has its own (at a
+   * desk). Its rows and words are then left out, so the shell's menu shows Agents once.
+   */
+  quiet?(): boolean;
+  /** The tab's id: "agents" unless said. */
+  section?: string;
+  now?: () => number;
+}
+
+export interface AgentsTab {
+  /** Who is signed in, or what the signer may do, has changed. */
+  refresh(): void;
+}
+
+type Show = "all" | "asks" | "working";
+
+/** How long ago, in a few words. */
+function ago(sec: number, nowSec: number): string {
+  const d = Math.max(0, nowSec - sec);
+  if (d < 90) return "just now";
+  if (d < 3600) return `${Math.round(d / 60)} min ago`;
+  if (d < 86400 * 2) return `${Math.round(d / 3600)} h ago`;
+  return `${Math.round(d / 86400)} days ago`;
+}
+
+/** A computer's line: its name, and whether it is there. */
+export function computerWords(v: HostView, nowMs: number): string {
+  const name = v.state?.host || v.host.name;
+  if (v.trouble) return `${name}: ${v.trouble}`;
+  if (!v.state) return `${name}: not heard from yet`;
+  const n = v.state.sessions.length;
+  const heard = nowMs - v.heardAt < 10 * 60_000 ? "online" : `last heard ${ago(Math.floor(v.heardAt / 1000), Math.floor(nowMs / 1000))}`;
+  const missing = Object.values(v.state.missing);
+  return `${name}: ${heard}, ${n} session${n === 1 ? "" : "s"}${v.state.cut ? " (more than fit)" : ""}${missing.length ? `. ${missing.join(" ")}` : ""}`;
+}
+
+/** A session's row: its name, its kind, and its state. */
+export function sessionWords(s: AgentSession, open: boolean): string {
+  const name = s.title || "A session with no name";
+  const reach = s.can.includes("send") ? "" : s.where === "app" ? ", in the Claude app" : s.where === "terminal" ? ", in a terminal" : s.where === "cli" ? ", held by another Codex" : "";
+  return `${name}, ${kindWords(s.kind)}, ${stateWords(s.state)}${reach}${open ? ", open" : ""}`;
+}
+
+export function addAgentsControls(controls: Controls, o: AgentsTabOptions): AgentsTab {
+  const a = o.agents;
+  const id = o.section ?? "agents";
+  const now = o.now ?? (() => Date.now());
+  let shown: string[] = [];
+  let wasMe: string | null | undefined;
+  let show: Show = "all";
+  let open: { host: string; session: string } | null = null;
+  const quiet = (): boolean => o.quiet?.() ?? false;
+
+  const openSession = (host: string, session: string): void => {
+    open = { host, session };
+    const nameOf = () => a.session(host, session)?.title || "A session";
+    const computer = () => a.computers().find((c) => c.host.pubkey === host);
+    controls.letters.attach({
+      with: nameOf,
+      lines: () => a.lines(host, session).map((l) => ({ key: l.key, mine: l.who === "you", who: l.who === "you" ? "You" : l.who === "user" ? "Sent in" : l.who === "agent" ? nameOf() : "Its computer", text: l.text, at: l.at })),
+      ordered: true,
+      send: (text) => a.send(host, session, text),
+      seen: () => a.looking(),
+      limit: AGENTS_MOST_TEXT,
+      title: (name) => `${name}, on ${computer()?.state?.host || computer()?.host.name || "your computer"}`,
+      lead: () => {
+        const s = a.session(host, session);
+        const c = computer();
+        const where = s ? `${kindWords(s.kind)} on ${c?.state?.host || c?.host.name}${s.folder ? `, in ${s.folder}` : ""}, ${stateWords(s.state)}.` : "";
+        const can = !s ? "" : s.can.includes("send") ? " What you write goes in as if you typed it there, privately, to that computer alone." : ` It can't be written to from here now${s.where === "app" ? ": it's open in the Claude app. Write to it there, or give it the Sessions channel" : s.where === "terminal" ? ": it's open in a terminal. Write to it there, or give it the Sessions channel" : s.where === "cli" ? ": another Codex holds it. Write to it there" : s.state === "unknown" ? ": its computer can't tell what it is doing" : ""}.`;
+        return `${where}${can}`;
+      },
+    });
+    controls.signal("open:letters");
+    void a.open(host, session);
+    a.looking();
+    refresh();
+  };
+
+  const refresh = (): void => {
+    for (const x of shown) controls.remove(x);
+    shown = [];
+    const me = o.pubkey();
+    if (me !== wasMe) {
+      wasMe = me;
+      if (open) controls.letters.detach(), a.close();
+      open = null;
+      if (me) a.start();
+      else a.stop();
+    }
+    const asking = me ? a.asking() : 0;
+    const views = me ? a.computers() : [];
+    controls.addSection({
+      id,
+      label: asking ? `Agents · ${asking} need${asking === 1 ? "s" : ""} you` : "Agents",
+      icon: "chat",
+      note: () =>
+        quiet()
+          ? ""
+          : !me
+          ? "Sign in to see the Claude Code and Codex sessions on your computers."
+          : !o.allowed()
+            ? "Agents sends what you write to your own computers privately, through your sign-in address. It asks you once."
+            : views.length === 0
+              ? "Every Claude Code and Codex session on your computers, in every world. Add a computer by the npub its host prints when it starts."
+              : "Your computers and their sessions. What you write goes privately to that computer alone; relays see that a message reached it, never what it says.",
+    });
+    // Where this menu isn't the one in a headset's reach, every row but the one saying where Agents is goes away
+    // while they are in one, and back when they aren't, with nothing to draw again.
+    const away = (): boolean => quiet() || (!!o.elsewhere && o.presenting());
+    const add = (...actions: UiAction[]): void => {
+      for (const x of actions) shown.push(x.id);
+      controls.add(...actions.map((x) => ({ section: id, ...x, hidden: () => away() || (x.hidden?.() ?? false) })));
+    };
+    if (o.elsewhere) {
+      shown.push(`${id}-elsewhere`);
+      controls.add({ id: `${id}-elsewhere`, section: id, kind: "line", icon: "help", label: o.elsewhere, hidden: () => quiet() || !o.presenting(), act: () => {} });
+    }
+    if (!me) return add(signInHere(controls, id));
+    if (!o.allowed())
+      return add({
+        id: `${id}-allow`,
+        icon: "key",
+        tone: "primary",
+        label: "Let BitPortal send private messages to your computers",
+        short: "Allow",
+        act: async () => controls.say(await o.allow()),
+      });
+
+    for (const offer of a.offers())
+      add(
+        { id: `${id}-offer-${offer.pubkey.slice(0, 12)}`, kind: "line", icon: "help", label: `A computer says it's yours: ${offer.name} (${shortNpub(offer.pubkey)}). Add it only if you started a host there.`, act: () => {} },
+        { id: `${id}-offer-add-${offer.pubkey.slice(0, 12)}`, icon: "check", label: `Add ${offer.name}`, act: () => keep(offer.pubkey, offer.name, []) },
+        { id: `${id}-offer-no-${offer.pubkey.slice(0, 12)}`, icon: "close", label: `Ignore ${offer.name}`, act: () => a.ignore(offer.pubkey) },
+      );
+
+    if (views.length) {
+      const all = views.flatMap((v) => v.state?.sessions ?? []);
+      const count = (f: (s: AgentSession) => boolean) => all.filter(f).length;
+      add(
+        { id: `${id}-show-all`, icon: "list", label: `All (${all.length})`, short: "All", on: () => show === "all", act: () => ((show = "all"), refresh()) },
+        { id: `${id}-show-asks`, icon: "help", label: `Waiting on you (${count((s) => s.state === "asks")})`, short: "Waiting", on: () => show === "asks", act: () => ((show = "asks"), refresh()) },
+        { id: `${id}-show-working`, icon: "turn", label: `Working (${count((s) => s.state === "working")})`, short: "Working", on: () => show === "working", act: () => ((show = "working"), refresh()) },
+      );
+    }
+    for (const v of views) {
+      const key = v.host.pubkey.slice(0, 12);
+      add({ id: `${id}-computer-${key}`, kind: "line", icon: "panel", label: computerWords(v, now()), on: () => !!v.state && !v.trouble, act: () => {} });
+      const sessions = (v.state?.sessions ?? []).filter((s) => show === "all" || s.state === show);
+      // Waiting on you first, then working, then the rest, newest first within each.
+      const rank = (s: AgentSession) => (s.state === "asks" ? 0 : s.state === "working" ? 1 : 2);
+      sessions.sort((x, y) => rank(x) - rank(y) || y.updated - x.updated);
+      for (const s of sessions.slice(0, 30)) {
+        const isOpen = open?.host === v.host.pubkey && open.session === s.id;
+        add({ id: `${id}-s-${key}-${s.id.slice(0, 8)}`, icon: "chat", tone: s.state === "asks" ? "warn" : "normal", label: sessionWords(s, isOpen), act: () => openSession(v.host.pubkey, s.id) });
+        // What it waits on the visitor for, by its record: each choice, or the plan, a row of its own. Answering from
+        // here is the hosts' phase 3: for now a press says where to answer.
+        const waits = isOpen ? a.asks(v.host.pubkey, s.id) : null;
+        const elsewhere = () => controls.say("Answer it on the computer. Answering from here comes later.");
+        if (waits?.kind === "question")
+          waits.questions.forEach((q, i) =>
+            q.options.forEach((opt, j) => add({ id: `${id}-ask-${s.id.slice(0, 8)}-${i}-${j}`, icon: "help", label: `${opt}: ${q.question}`, short: opt, act: elsewhere })),
+          );
+        if (waits?.kind === "plan") add({ id: `${id}-ask-${s.id.slice(0, 8)}-plan`, icon: "help", label: "Approve its plan", short: "Approve", act: elsewhere });
+        if (isOpen && s.can.includes("wake")) add({ id: `${id}-wake-${s.id.slice(0, 8)}`, icon: "turn", label: `Wake ${s.title || "it"}: it reads its messages`, short: "Wake", act: async () => controls.say((await a.wake(v.host.pubkey, s.id)).said || "Sent.") });
+      }
+    }
+    if (views.length) add({ id: `${id}-again`, icon: "turn", label: "Ask your computers again", short: "Again", act: () => void a.list() });
+    add({
+      id: `${id}-add`,
+      kind: "field",
+      icon: "panel",
+      label: "Add a computer: paste its npub, then its relays",
+      short: "Add",
+      act: async (typed) => {
+        const text = typed ?? (o.ask ? await o.ask("A computer's npub, then its relays", "") : null);
+        if (text === null || text === undefined) return controls.say("In a headset, add a computer at a desk, or from your phone.");
+        const line = readHostLine(text);
+        if ("why" in line) return controls.say(line.why);
+        keep(line.pubkey, "", line.relays);
+      },
+    });
+    for (const v of views) add({ id: `${id}-forget-${v.host.pubkey.slice(0, 12)}`, icon: "close", label: `Forget ${v.state?.host || v.host.name} here`, act: () => forget(v.host.pubkey) });
+  };
+
+  const keep = (pubkey: string, name: string, relays: string[]): void => {
+    const me = o.pubkey();
+    if (!me) return;
+    const got = addAgentHost(loadAgentHosts(), { pubkey, owner: me, name: name || "A computer", relays }, now() / 1000);
+    if ("why" in got) return controls.say(got.why);
+    if (!storeAgentHosts(got.list)) return controls.say("This browser won't keep it: is it a private window?");
+    controls.say(`Added. Asking it for its sessions.`);
+    a.start();
+    void a.list(pubkey);
+    refresh();
+  };
+  const forget = (pubkey: string): void => {
+    const me = o.pubkey();
+    if (!me) return;
+    storeAgentHosts(removeAgentHost(loadAgentHosts(), me, pubkey));
+    if (open?.host === pubkey) controls.letters.detach(), a.close(), (open = null);
+    a.start();
+    refresh();
+  };
+
+  let drawing = false;
+  a.onChange(() => {
+    if (drawing) return;
+    drawing = true;
+    queueMicrotask(() => {
+      drawing = false;
+      refresh();
+      controls.letters.touch();
+    });
+  });
+  refresh();
+  return { refresh };
+}

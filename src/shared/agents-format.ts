@@ -1,0 +1,280 @@
+/**
+ * BitPortal Agents: the messages between the visitor's panel and the host on each of their computers (NSWP
+ * docs/plans/bitportal-agents.md; nswp-agents docs/plans/agents-hosts.md, section 2, and its
+ * `sessions-channel/agents-format.mjs`, which this follows: test/agents-format.test.ts checks it against that file's
+ * pinned copy).
+ *
+ * Every message is a NIP-17 gift wrap: a seal signed by its sender, and inside it an unsigned rumor of kind 24140
+ * whose own time is the only time that counts. Here: the rumor a command is written as, and what a host's answer
+ * may say, read field by field. Nothing here signs, seals or opens: that is the visitor's signer's (agents.ts).
+ *
+ * This belongs in the kit beside its sessions (`@nswp/core`), so every client reads hosts alike: the builder's to move.
+ */
+import { getEventHash, isHex64, type UnsignedEvent } from "@nswp/core";
+
+export const AGENTS_KIND = 24140;
+/** What the panel asks of a host. `open` is a session's live words (phase 3 on the hosts' list, brought forward). */
+export type AgentVerb = "list" | "send" | "wake" | "open";
+export const AGENT_VERBS: readonly AgentVerb[] = ["list", "send", "wake", "open"];
+/** What a host says back. */
+export type ReplyVerb = "state" | "result" | "messages";
+const REPLY_VERBS: readonly ReplyVerb[] = ["state", "result", "messages"];
+/** A command's time may be this far from the host's clock, either way: the host refuses one older. */
+export const AGENTS_WINDOW_S = 120;
+/** The most of the visitor's words in one send, as a host takes them. */
+export const AGENTS_MOST_TEXT = 8000;
+/** A state holds at most this many sessions; a title is cut at this many characters (agents-hosts.md, section 2). */
+export const AGENTS_MOST_SESSIONS = 60;
+export const AGENTS_TITLE_CHARS = 120;
+
+/** A session's state. "asks": waiting on an answer or a permission from the visitor (the orchestrator, 2026-12-15). */
+export type SessionState = "working" | "asks" | "idle" | "stopped" | "unknown";
+const STATES: readonly SessionState[] = ["working", "asks", "idle", "stopped", "unknown"];
+
+/** One session on a computer, as its host says it. */
+export interface AgentSession {
+  id: string;
+  kind: "claude" | "codex";
+  /** Where it runs: Claude's app, terminal or saved; Codex's desktop, cli or saved; or unknown. */
+  where: string;
+  title: string;
+  folder: string;
+  state: SessionState;
+  /** When it last changed, in seconds. */
+  updated: number;
+  /** What the host can do with it now: "send", "wake". */
+  can: string[];
+}
+
+/** A host's list: its computer's name, when, its sessions, and what it couldn't read. */
+export interface HostState {
+  host: string;
+  at: number;
+  sessions: AgentSession[];
+  /** It has just started. */
+  started: boolean;
+  /** What couldn't be read, by kind, in the host's words. */
+  missing: Record<string, string>;
+  /** Fewer sessions than there are: the rest wouldn't fit. */
+  cut: boolean;
+}
+
+/** A host's answer to a command, or a later word on it (started, completed). */
+export interface HostResult {
+  ok: boolean;
+  how: string;
+  /** queued, started, completed, failed, stopped or unknown. */
+  delivery: string;
+  why: string;
+}
+
+/** One turn of a session, as its host reads it: who, their words, the agent's steps, and a question if it asks one. */
+/** What a session waits on the visitor for (agents-hosts.md §2): a question with its choices, or a plan to approve. */
+export type AgentAsks = { kind: "question"; questions: { question: string; options: string[] }[] } | { kind: "plan"; words: string };
+/**
+ * An entry of a session's record. "user": what was typed or sent into it (the visitor's words, a waker's line, a
+ * peer's message: the record doesn't say who). "agent": its reply, with a line for each step it took.
+ */
+export interface AgentTurn {
+  who: "agent" | "user";
+  /** Seconds; 0 where the host gave no time. */
+  at: number;
+  words: string;
+  /** Characters the host left off words over 8,000. */
+  cut: number;
+  steps: string[];
+  asks: AgentAsks | null;
+}
+export interface HostMessages {
+  session: string;
+  /** When the host read it, in seconds. */
+  at: number;
+  state: SessionState | null;
+  turns: AgentTurn[];
+  /** Entries left out, older than these. */
+  earlier: number;
+  /** Why there are none, where its record can't be read. */
+  why: string;
+}
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+/** A session's id as a host names one: Claude's session id or Codex's thread id. */
+export const isSessionId = (v: unknown): v is string => typeof v === "string" && UUID.test(v);
+
+/** Words from a host, shown as words: one line, nothing invisible, at most `chars`. */
+export function plainWords(v: unknown, chars: number): string {
+  if (typeof v !== "string") return "";
+  // eslint-disable-next-line no-control-regex
+  const flat = v.replace(/[\u0000-\u0008\u000b-\u001f\u007f​-‏‪-‮⁦-⁩﻿]/g, "").replace(/\s+/g, " ").trim();
+  return flat.length > chars ? `${flat.slice(0, chars - 1)}…` : flat;
+}
+/** Words that may run over lines (an agent's reply): new lines kept, two together at most. */
+export function plainText(v: unknown, chars: number): string {
+  if (typeof v !== "string") return "";
+  // eslint-disable-next-line no-control-regex
+  const kept = v.replace(/\r\n?/g, "\n").replace(/[\u0000-\u0008\u000b-\u001f\u007f​-‏‪-‮⁦-⁩﻿]/g, "").replace(/\n{3,}/g, "\n\n").trim();
+  return kept.length > chars ? `${kept.slice(0, chars - 1)}…` : kept;
+}
+
+/** 16 random bytes as hex: a command's one-time number. */
+export function newNonce(random: (n: number) => Uint8Array = (n) => crypto.getRandomValues(new Uint8Array(n))): string {
+  return [...random(16)].map((b) => b.toString(16).padStart(2, "0")).join("");
+}
+
+/**
+ * A command from the visitor to a host, written and not signed: what their signer seals. Null if a key isn't one or
+ * the content isn't an object. `now` in seconds.
+ */
+export function buildCommand(o: { from: string; to: string; verb: AgentVerb; content?: Record<string, unknown>; now: number; nonce: string }): (UnsignedEvent & { id: string }) | null {
+  if (!isHex64(o.from) || !isHex64(o.to) || o.from === o.to || !AGENT_VERBS.includes(o.verb) || !/^[0-9a-f]{32}$/.test(o.nonce)) return null;
+  const content = o.content ?? {};
+  if (typeof content !== "object" || Array.isArray(content)) return null;
+  const rumor: UnsignedEvent = {
+    kind: AGENTS_KIND,
+    pubkey: o.from,
+    created_at: Math.floor(o.now),
+    tags: [
+      ["p", o.to],
+      ["v", "1"],
+      ["verb", o.verb],
+      ["nonce", o.nonce],
+    ],
+    content: JSON.stringify(content),
+  };
+  return { ...rumor, id: getEventHash(rumor) };
+}
+
+/** A host's answer, read: who said it, the verb, its content, which command it answers, its own time. */
+export interface Reply {
+  id: string;
+  from: string;
+  verb: ReplyVerb;
+  content: Record<string, unknown>;
+  answers: string | null;
+  at: number;
+}
+
+/**
+ * A rumor as the signer handed it over, read as a host's answer to `me`. Null unless it is one: kind 24140, its id its
+ * own hash, written by `signer` (the seal's key: NIP-17 leaves the rumor unsigned, so the seal is its signature),
+ * addressed to `me`, a verb a host says, and content that is a JSON object.
+ */
+export function readReply(rumor: unknown, me: string, signer: string): Reply | null {
+  const r = rumor as Partial<UnsignedEvent & { id: string }> | null;
+  if (!r || typeof r !== "object" || r.kind !== AGENTS_KIND || typeof r.pubkey !== "string" || r.pubkey !== signer || !isHex64(r.pubkey)) return null;
+  if (!Array.isArray(r.tags) || typeof r.content !== "string" || !Number.isFinite(r.created_at) || typeof r.id !== "string") return null;
+  if (!r.tags.every((t) => Array.isArray(t) && t.every((x) => typeof x === "string"))) return null;
+  try {
+    if (getEventHash(r as UnsignedEvent) !== r.id) return null;
+  } catch {
+    return null;
+  }
+  const tag = (name: string) => r.tags!.find((t) => t[0] === name)?.[1];
+  if (!r.tags.some((t) => t[0] === "p" && t[1] === me)) return null;
+  const verb = tag("verb") as ReplyVerb | undefined;
+  if (!verb || !REPLY_VERBS.includes(verb)) return null;
+  let content: unknown;
+  try {
+    content = JSON.parse(r.content);
+  } catch {
+    return null;
+  }
+  if (!content || typeof content !== "object" || Array.isArray(content)) return null;
+  const answers = tag("e");
+  return { id: r.id, from: r.pubkey, verb, content: content as Record<string, unknown>, answers: answers && isHex64(answers) ? answers : null, at: r.created_at! };
+}
+
+const num = (v: unknown): number => (typeof v === "number" && Number.isFinite(v) && v >= 0 ? v : 0);
+
+/** A session as a host said it, kept only where it reads as one. */
+export function readSession(v: unknown): AgentSession | null {
+  const s = v as Record<string, unknown> | null;
+  if (!s || typeof s !== "object" || !isSessionId(s.id) || (s.kind !== "claude" && s.kind !== "codex")) return null;
+  const state = STATES.includes(s.state as SessionState) ? (s.state as SessionState) : "unknown";
+  const can = Array.isArray(s.can) ? [...new Set(s.can.filter((c): c is string => c === "send" || c === "wake"))] : [];
+  return {
+    id: s.id,
+    kind: s.kind,
+    where: plainWords(s.where, 20) || "unknown",
+    title: plainWords(s.title, AGENTS_TITLE_CHARS),
+    folder: plainWords(s.folder, 300),
+    state,
+    updated: num(s.updated),
+    // Nothing is offered for a session whose state can't be told: a host never sends to one (agents-hosts.md).
+    can: state === "unknown" ? [] : can,
+  };
+}
+
+/** A host's state, read. Null where it isn't one. */
+export function readState(c: Record<string, unknown>): HostState | null {
+  if (!Array.isArray(c.sessions)) return null;
+  const sessions: AgentSession[] = [];
+  const ids = new Set<string>();
+  for (const v of c.sessions.slice(0, AGENTS_MOST_SESSIONS)) {
+    const s = readSession(v);
+    if (s && !ids.has(s.id)) ids.add(s.id), sessions.push(s);
+  }
+  const missing: Record<string, string> = {};
+  if (c.missing && typeof c.missing === "object" && !Array.isArray(c.missing)) {
+    for (const [k, v] of Object.entries(c.missing).slice(0, 4)) {
+      const w = plainWords(v, 200);
+      if (w && /^[a-z]{1,20}$/.test(k)) missing[k] = w;
+    }
+  }
+  return { host: plainWords(c.host, 40), at: num(c.at), sessions, started: c.started === true, missing, cut: c.cut === true };
+}
+
+/** A host's result, read. */
+export function readResult(c: Record<string, unknown>): HostResult {
+  return { ok: c.ok === true, how: plainWords(c.how, 20), delivery: plainWords(c.delivery, 20), why: plainWords(c.why, 300) };
+}
+
+/** A session's latest turns, read. Null where it isn't for a session. */
+const count = (v: unknown, most: number): number => (typeof v === "number" && Number.isInteger(v) && v > 0 ? Math.min(v, most) : 0);
+function readAsks(v: unknown): AgentAsks | null {
+  const a = v as Record<string, unknown> | null | undefined;
+  if (!a || typeof a !== "object") return null;
+  if (a.kind === "plan") return { kind: "plan", words: plainText(a.words, AGENTS_MOST_TEXT) };
+  if (a.kind !== "question" || !Array.isArray(a.questions)) return null;
+  const questions = a.questions
+    .slice(0, 4)
+    .map((q) => {
+      const x = q as Record<string, unknown> | null;
+      return { question: plainWords(x?.question, 300), options: Array.isArray(x?.options) ? x.options.map((o) => plainWords(o, 80)).filter(Boolean).slice(0, 6) : [] };
+    })
+    .filter((q) => q.question);
+  return questions.length ? { kind: "question", questions } : null;
+}
+
+/** A session's newest entries, as a host sends them answering `open` (agents-hosts.md §2). */
+export function readMessages(c: Record<string, unknown>): HostMessages | null {
+  if (!isSessionId(c.session) || !Array.isArray(c.turns)) return null;
+  const turns: AgentTurn[] = [];
+  for (const v of c.turns.slice(-40)) {
+    const t = v as Record<string, unknown> | null;
+    if (!t || typeof t !== "object" || (t.who !== "agent" && t.who !== "user")) continue;
+    const steps = Array.isArray(t.steps) ? t.steps.map((x) => plainWords(x, 200)).filter(Boolean).slice(0, 30) : [];
+    const asks = t.who === "agent" ? readAsks(t.asks) : null;
+    const words = plainText(t.words, AGENTS_MOST_TEXT);
+    const ms = typeof t.at === "string" ? Date.parse(t.at) : NaN;
+    if (words || steps.length || asks) turns.push({ who: t.who, at: Number.isFinite(ms) ? Math.floor(ms / 1000) : 0, words, cut: count(t.cut, 1e9), steps, asks });
+  }
+  const state = c.state === "working" || c.state === "asks" || c.state === "idle" || c.state === "stopped" || c.state === "unknown" ? c.state : null;
+  return { session: c.session, at: typeof c.at === "number" && Number.isFinite(c.at) ? Math.floor(c.at) : 0, state, turns, earlier: count(c.earlier, 1e6), why: plainWords(c.why, 300) };
+}
+
+/** How a state reads to a person. */
+export function stateWords(s: SessionState): string {
+  return s === "asks" ? "asks you" : s === "unknown" ? "can't tell" : s;
+}
+
+/** A session's kind as a person says it. */
+export const kindWords = (k: AgentSession["kind"]): string => (k === "claude" ? "Claude Code" : "Codex");
+
+/** How a delivery step reads, for the visitor's own words to a session. */
+export function deliveryWords(r: HostResult): string {
+  if (!r.ok) return r.why ? `Not sent: ${r.why}` : "Not sent.";
+  const step =
+    r.delivery === "queued" ? "Waiting in its queue" : r.delivery === "started" ? "It has started on it" : r.delivery === "completed" ? "It has finished its turn" : r.delivery === "failed" ? "Its turn failed" : r.delivery === "stopped" ? "Its turn was stopped" : r.delivery === "unknown" ? "It may have been queued: the computer can't tell" : "Taken";
+  return r.why ? `${step}. ${r.why}` : `${step}.`;
+}

@@ -55,6 +55,7 @@ import { INSTANCE } from "../shared/instance.js";
 import { loadOperatorLists, storeOperatorLists } from "../shared/operator.js";
 import { homeBag, STARTER_ITEMS, startGuestBag } from "../shared/bag.js";
 import { homeMessages } from "../shared/messages.js";
+import { homeAgents } from "../shared/agents-home.js";
 import { homeFollows } from "../shared/people.js";
 import { homePersonLines } from "../shared/person-lines.js";
 import { countedFor, fetchRatings, followsOf, giveRating, keepFollows, keptFollows, ratingMark, ratingWords, talliesFor } from "../shared/ratings.js";
@@ -2304,6 +2305,19 @@ async function start(): Promise<void> {
     say: (text) => controls.say(...oneLine(text)),
     presenting: () => renderer.xr.isPresenting,
   });
+  // Agents (agents-home.ts): the sessions on their computers, in this room's menu, so in a headset too: the kit's
+  // console draws the tab, and a session's conversation is its letters view.
+  const agentsHere = homeAgents({
+    controls,
+    me: () => (goesAsGuest() ? null : signedInKey),
+    relays: () => settings.relays,
+    presenting: () => renderer.xr.isPresenting,
+    ask: (title, value) => (panels ? panels.keyboard.ask({ title, value, maxLength: 300 }) : Promise.resolve(null)),
+    // Under the shell at a desk, the shell's menu has Agents over every world: this room's then shows it in a headset.
+    quiet: () => inShell() && !renderer.xr.isPresenting,
+  });
+  renderer.xr.addEventListener("sessionstart", () => agentsHere.again());
+  renderer.xr.addEventListener("sessionend", () => agentsHere.again());
   // Their bag (NSWP-17): looked through and changed here, at home, and the one thing they hold is taken from it.
   // Whose bag: who is signed in, or, where nobody is, this browser's guest account (BitLogin's), whose bag is its own.
   const bagKey = (): string | null => (signedInKey ? (goesAsGuest() ? null : signedInKey) : guestKey);
@@ -2406,6 +2420,7 @@ async function start(): Promise<void> {
     followingTab.refresh();
     messagingTab.refresh();
     baggingTab.refresh();
+    agentsHere.tab.refresh();
   };
   showMaker = (pubkey) => {
     followingTab.choose(pubkey);

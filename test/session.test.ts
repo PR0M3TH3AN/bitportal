@@ -31,10 +31,13 @@ describe("what BitPortal asks its sign-in address to let it do", () => {
   it("asks to send and read private messages only where a visitor has pressed for it", () => {
     for (const kind of [13, 1059, 10050]) expect([...permissionsFor(true).sign, ...permissionsFor(true).read]).not.toContain(kind);
     const more = permissionsFor(true, ["messages"]);
-    expect(more.sign).toEqual([1, 13, 10050, 27300, 27302, 27303, 30004, 30078, 37300, 37305]);
+    // With a relay's sign-in (NIP-42), for relays that let in only who signs in: asked with messages, never at sign-in.
+    expect(more.sign).toEqual([1, 13, 10050, 22242, 27300, 27302, 27303, 30004, 30078, 37300, 37305]);
     expect(more.read).toEqual([13, 1059, 30078]);
+    expect(permissionsFor(true).sign).not.toContain(22242);
+    expect(permissionsFor(false).sign).not.toContain(22242);
     // Not who they follow, unless that was asked for too; and never the older kind of message, a profile or a deletion.
-    for (const kind of [0, 3, 4, 5, 10000, 10002, 22242]) expect([...more.sign, ...more.read]).not.toContain(kind);
+    for (const kind of [0, 3, 4, 5, 10000, 10002]) expect([...more.sign, ...more.read]).not.toContain(kind);
     expect(permissionsFor(true, ["people", "messages"]).sign).toContain(3);
   });
   it("asks to change their bag only where a visitor has pressed for it, and for nothing else beside", () => {

@@ -848,12 +848,53 @@ People, or from Following.
 
 - A conversation is on a panel of its own, named for who it is with, beside the room's chat. Only you and they can
   read it. A relay is told who a message is for, and nothing of who sent it or what it says.
-- The first time, your sign-in address asks whether BitPortal may send and read your private messages. It is not part
-  of what you are asked when you sign in, and it is asked apart from following.
+- The first time, your sign-in address asks whether BitPortal may send and read your private messages, and sign in
+  to a relay that asks (NIP-42). It is not part of what you are asked when you sign in, and it is asked apart from
+  following. Messages doesn't sign in to relays yet: that waits on the kit's Messages answering a relay that asks.
 - You say where messages should reach you (a short public list of relays) before you send your first. Someone who
   hasn't said where theirs reach them can't be written to this way, and BitPortal says so.
 - A message from someone you don't follow and haven't written to waits apart, as a request.
 - Nothing you read is kept on the device once the page is closed.
+
+## Agents: your Claude Code and Codex sessions
+
+The menu has an **Agents** tab: every Claude Code and Codex session on your own computers, and a conversation with
+each, in every world. At a desk it is in the menu over whatever world you are in. In a headset it is in your room's
+menu and Cyberspace's; another world's menu doesn't have it yet, so a world's own headset view says nothing of it.
+A computer shows here once it runs BitPortal Agents' host (nswp-agents, `sessions-channel/host.mjs`).
+
+- **Your computers.** Add one by pasting the npub its host prints when it starts, then the relays it listens on, in
+  the box at the bottom of the tab. They are kept on this device, for whoever is signed in. Nothing is added by a message alone:
+  a computer that writes to say it is yours is shown as a question, Add or Ignore.
+- **Its sessions,** grouped under it: those waiting on you first, then those working, then the rest. Each says which
+  it is (Claude Code or Codex) and what it is doing. All, Waiting on you and Working pick which are shown. A session
+  that can't be written to from here (one the Claude app or a terminal has open, or that another Codex holds) says
+  so, and where it can be.
+- **A conversation.** Press a session to open it: its newest entries come from its computer (what was sent in, its
+  replies, and a line for each step it took), and again as they change while you look. Write, and your words go to
+  that session as you typed them; its computer says how it went (waiting, started, finished, or why not). Wake starts
+  an idle session's turn with the hosts' fixed prompt, which has none of your words.
+- **When it asks you.** A session waiting on your answer (a Claude Code question, or a plan to approve) is listed first
+  and counted on the tab ("Agents · 1 needs you"). Opened, its question is in the conversation and each choice is a
+  row; answering from here comes later, so for now a choice says to answer on the computer.
+- **Sealed.** Everything you send is sealed by your sign-in address to that computer alone, and only you can open what
+  it sends back. The relays see that a message reached it, never what it says, and BitPortal holds no key. The first
+  time, your sign-in address asks whether BitPortal may send private messages (the same permission as Messages).
+- **A relay that wants you signed in** (NIP-42), as the hosts' own relay does: Agents signs in, for that relay and its
+  challenge alone, on any relay it uses that asks. Signing in to relays is asked for with private messages, the first
+  time either is used, never at sign-in (the owner's word, 2026-12-15). A sign-in address that won't sign it leaves
+  the computer saying so, and Ask your computers again tries once more.
+- **How often.** Your computers are asked what they have when you open Agents, when you press Ask your computers
+  again, and once a minute while you are looking at it: never while it is shut. Each ask is a sealed message that
+  public relays see go by.
+
+`trials/agents.mjs` runs it against the real hosts, sealed: nswp-agents' host and relay at a pinned commit
+(`trials/stand-ins/agents/SOURCE.md`, now at `e1cf7d2`), on this machine, with stand-ins for Claude Code and Codex and the visitor's
+signer, and every press a real one, at a desk over the room and in a made-up headset.
+
+```bash
+npm run build && npm run trial -- trials/agents.mjs
+```
 
 ## What people thought of a place
 

@@ -126,16 +126,22 @@ export interface AppPermissions {
  * decision of 2026-11-20: "only when someone first uses People or Messages"):
  *
  * - "people": 3, who they follow (NSWP-14). BitLogin lists it apart, under a warning.
- * - "messages": private messages (NSWP-14; NIP-17). To send: 13, a sealed message, and 10050, where their own
- *   reach them. To read: 13 and 1059. BitLogin lists reading messages, and 10050, apart under a warning.
+ * - "messages": private messages (NSWP-14; NIP-17), and what Agents sends to their computers. To send: 13, a sealed
+ *   message, and 10050, where their own reach them. To read: 13 and 1059. And 22242: signing in to a relay that
+ *   asks (NIP-42), for that relay and its challenge alone, so messages reach relays that let in only who signs in
+ *   (the owner's word of 2026-12-15: "Yes please cover as much as possible"). BitLogin lists reading messages,
+ *   10050 and relay sign-in apart under a warning.
  * - "bag": 37308, the items they have (NSWP-17). Asked the first time they put something in their bag or take
  *   something out. A bag is public, and nothing else is signed with it.
  *
  * Nobody is asked for these at sign-in unless this device has already been let.
  */
+/** A sign-in to a relay that asks for one (NIP-42). */
+export const RELAY_SIGN_IN_KIND = 22242;
+
 export function permissionsFor(reserved: boolean, more: readonly Ask[] = []): AppPermissions {
   const messages = more.includes("messages");
-  const sign = [1, ...(more.includes("people") ? [FOLLOWS_KIND] : []), ...(more.includes("bag") ? [BAG_KIND] : []), ...(messages ? [SEAL_KIND, MESSAGE_RELAYS_KIND] : []), ...(reserved ? RESERVED_KINDS : []), 30004, 30078, 37300, RATING_KIND].sort((a, b) => a - b);
+  const sign = [1, ...(more.includes("people") ? [FOLLOWS_KIND] : []), ...(more.includes("bag") ? [BAG_KIND] : []), ...(messages ? [SEAL_KIND, MESSAGE_RELAYS_KIND, RELAY_SIGN_IN_KIND] : []), ...(reserved ? RESERVED_KINDS : []), 30004, 30078, 37300, RATING_KIND].sort((a, b) => a - b);
   return { name: "BitPortal", sign, appData: ["bitportal/"], read: [...(messages ? [SEAL_KIND, WRAP_KIND] : []), 30078] };
 }
 

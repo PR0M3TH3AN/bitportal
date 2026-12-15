@@ -23,7 +23,9 @@ describe("the shell's menu is the kit's, from this site's own copy, and nothing 
     // ../shared/computers.js and ./computers-window.js: the visitor's computers listed, and their window beside the
     // world (2026-12-09, Your computers in every world). The list's parser, and a frame of this site's own page.
     // ../shared/one-line.js: one function, a long line of its own said as the kit's one line with More (kit 0.158.0).
-    expect(from.sort()).toEqual(["../shared/computers.js", "./computers-window.js", "../shared/look.js", "../shared/main-place.js", "../shared/menu-keys.js", "../shared/one-line.js", "../shared/prefs.js", "../shared/session.js", "../shared/settings.js", "./bag-pictures.js", "./bag.js", "./own-labels.js", "./panel.js", "./settings.js", "@nswp/core", "nswp-sdk/keep-open", "nswp-sdk/menu", "nswp-sdk/ui"].sort());
+    // ../shared/agents-home.js: Agents, the sessions on the visitor's computers, a tab of the kit's controls drawn
+    // here over every world (2026-12-15, BitPortal Agents phase 2).
+    expect(from.sort()).toEqual(["../shared/agents-home.js", "../shared/computers.js", "./computers-window.js", "../shared/look.js", "../shared/main-place.js", "../shared/menu-keys.js", "../shared/one-line.js", "../shared/prefs.js", "../shared/session.js", "../shared/settings.js", "./bag-pictures.js", "./bag.js", "./own-labels.js", "./panel.js", "./settings.js", "@nswp/core", "nswp-sdk/keep-open", "nswp-sdk/menu", "nswp-sdk/ui"].sort());
     // The panel's code stays apart: the menu knows its modes by name, as a type, and asks this page to show it.
     expect(menu).toContain('import type { PanelMode } from "./panel.js";');
   });
