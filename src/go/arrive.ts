@@ -44,7 +44,9 @@ export function arriveFromHeadset(o: { w?: Window; load?: () => Promise<ArriveKi
   const load = o.load ?? (() => import("nswp-sdk/three"));
   return load()
     .then((kit) => {
-      kit.arriveImmersive(ARRIVE_AS);
+      // Only a headset visitor's /go/ gets here (the Airlock's own fragment says `immersive`): asked for at once, with
+      // no grant, as well as at one (kit 0.159.3), and held the same.
+      kit.arriveImmersive({ ...ARRIVE_AS, immersive: true });
       return kit;
     })
     .catch(() => null);

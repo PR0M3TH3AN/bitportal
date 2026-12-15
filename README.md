@@ -329,10 +329,16 @@ holds the visitor in the headset only a moment for that page to ask.
   `scripts/vendor.mjs`), served from the site's root by the build. A file, not
   inline, so `script-src 'self'` runs it, and asked for each time like the
   pages (the root's `no-cache` rule).
-- **Not yet: the ask on the arrival alone.** Kit 0.159.1 also asks with no
-  grant where the address's `#nswp=` arrival says the visitor left a headset.
-  BitPortal's pages are reached with their own words (`xr=1`, the Airlock's
-  `immersive`), not `#nswp=`, so for now they ask at a grant only.
+- **On the arrival alone, with no grant** (kit 0.159.3,
+  `arriveImmersive({ immersive })`): where the page's own address says the
+  visitor left a headset session to come, the session is asked for at once,
+  held the same as at a grant. BitBrowser grants that first ask with no press;
+  any other browser refuses it, and nothing more comes of it (asked again at a
+  grant, if one comes). The room reads it from `#back&xr=1` (or `look`), the
+  one reading in `shared/came-from-headset.ts` that also offers the way back
+  into a headset; the Airlock passes it for a headset visitor going on, the
+  only one its `arriveFromHeadset` is called for. With no such word (a desk
+  visitor's `#back`) nothing is asked.
 
 `trials/arrive-in-vr.mjs` checks it: VR entered and left with real presses in
 the room and in Cyberspace, and the room carried in with a grant asks once,
@@ -344,7 +350,16 @@ there until the kit's fix (0.159.2). BitPortal doesn't work round it. And
 granted before any module (the grant the moment `/early.js` has run), the
 early listener must have heard it, and the room and Cyberspace are in VR with
 no press, their presses, menu and Leave VR as before. With the listener taken
-out, nothing hears that grant and the visitor stays out of VR. For `/go/` with a grant, see
+out, nothing hears that grant and the visitor stays out of VR. Come home
+from a headset with no grant at all, the room is in VR with no press, the
+same presses, menu and Leave VR; a headset that refuses is asked once before
+the room is ready, and the room is still made; refused and then granted, the
+arrival's ask alone comes before the grant, and the grant is asked on again
+(by the kit, and once by the room's view where the kit's is refused too); and
+come home with no word of a
+headset, nothing is asked. Built without the flag, every one of those fails
+(nothing asked, the room out of VR), and so does `/go/`'s ask on the arrival
+alone in `trials/go-straight-through.mjs`. For `/go/` with a grant, see
 `trials/go-straight-through.mjs` and `trials/way-home-carried.mjs`.
 
 ### Full screen in every world

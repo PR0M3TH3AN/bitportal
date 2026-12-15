@@ -10,6 +10,11 @@
 //     the trigger, squeeze, menu and Leave VR as above. Without the early listener nothing hears that grant.
 //   - the room carried in from another site (a stand-in headset that grants, as BitBrowser does): the session is asked
 //     for once, at the grant, before the room is ready, with no press, and the room is still made.
+//   - the room come home from a headset (`#back&xr=1`) with no grant (kit 0.159.3, `immersive`): the made-up headset is
+//     asked on the arrival alone, in VR with no press, and its presses, menu and Leave VR as above. A stand-in that
+//     refuses: asked once, before the room is ready, and the room still made; and with a grant after the refusal, asked
+//     again at the grant (the kit's own fallback), the arrival's the only ask before it. And come home with no word of a headset
+//     (`#back`) and no grant: nothing is asked.
 // /go/ with a grant dispatched is trials/go-straight-through.mjs and trials/way-home-carried.mjs.
 // Run: npm run build && npm run trial -- trials/arrive-in-vr.mjs
 import { existsSync, readFileSync } from "node:fs";
@@ -68,14 +73,14 @@ async function context(init) {
  * DOMContentLoaded: the room is in VR with no press, and its trigger and squeeze must reach three.js's controllers
  * (three r180 connects only controllers that come after setSession: kit 0.159.2, the builder).
  */
-async function inAndOut(name, path, { carried = false, early = false } = {}) {
+async function inAndOut(name, path, { carried = false, early = false, grant = true } = {}) {
   const n = (t) => `${name}: ${t}`;
   const ctx = await context(carried ? async (c) => {
     await c.addInitScript(`if (location.pathname.startsWith("/walk/")) {
 ${IWER};
 window.__xr = new IWER.XRDevice(IWER.metaQuest3, { stereoEnabled: false });
 window.__xr.installRuntime({ forceInstall: true });
-${early ? "" : 'document.addEventListener("DOMContentLoaded", () => navigator.xr.dispatchEvent(new Event("sessiongranted")));'}
+${early || !grant ? "" : 'document.addEventListener("DOMContentLoaded", () => navigator.xr.dispatchEvent(new Event("sessiongranted")));'}
 }`);
   } : undefined);
   // Granted before any module: the moment the kit's early listener has run, as the page's parser reaches it. The
@@ -266,13 +271,13 @@ ${early ? "" : 'document.addEventListener("DOMContentLoaded", () => navigator.xr
 }
 
 /** Carried in from another site: a headset that grants the room a session once it listens, as BitBrowser does. */
-async function carriedIn() {
-  const n = (t) => `room carried in with a grant: ${t}`;
+async function carriedIn({ name = "room carried in with a grant", hash = "#back", grant = true, asks = 1 } = {}) {
+  const n = (t) => `${name}: ${t}`;
   const log = [];
   const t0 = Date.now();
   const ctx = await context(async (c) => {
     await c.exposeFunction("__trialSaw", (what) => void log.push({ what, ms: Date.now() - t0 }));
-    await c.addInitScript(() => {
+    await c.addInitScript((grant) => {
       const xr = new EventTarget();
       // As BitBrowser does (patches/chromium/0001): a grant that came before the page listened is told again when it does.
       let granted = false;
@@ -282,25 +287,40 @@ async function carriedIn() {
         if (type === "sessiongranted" && granted) setTimeout(() => xr.dispatchEvent(new Event("sessiongranted")), 0);
       };
       xr.isSessionSupported = async () => true;
+      let asked = 0;
       xr.requestSession = async (mode) => {
         window.__trialSaw(`session ${mode}`);
+        // Granted only after the first ask (the arrival's), and refused: what the kit does with a grant that comes then.
+        if (grant === "after" && ++asked === 1 && location.pathname.startsWith("/walk/")) setTimeout(() => { granted = true; window.__trialSaw("grant"); xr.dispatchEvent(new Event("sessiongranted")); }, 50);
         // A session that ends at once: what is checked is when, and how often, it was asked for.
         return Promise.reject(new DOMException("stood in", "NotSupportedError"));
       };
       Object.defineProperty(navigator, "xr", { value: xr, configurable: true });
-      if (location.pathname.startsWith("/walk/")) { granted = true; xr.dispatchEvent(new Event("sessiongranted")); }
-    });
+      if (grant === true && location.pathname.startsWith("/walk/")) { granted = true; xr.dispatchEvent(new Event("sessiongranted")); }
+    }, grant);
   });
   const page = await ctx.newPage();
   const until = async (ask, ms = 15000) => { const end = Date.now() + ms; for (;;) { const got = await Promise.resolve().then(ask).catch(() => null); if (got || Date.now() > end) return got; await page.waitForTimeout(150); } };
   const room = () => page.frames().find((f) => { try { return new URL(f.url()).pathname.startsWith("/walk/"); } catch { return false; } }) ?? page.mainFrame();
-  await page.goto(`${PORTAL}/walk/#back&xr=1`, { timeout: 90000 });
+  await page.goto(`${PORTAL}/walk/${hash}`, { timeout: 90000 });
   const ready = await until(() => room().evaluate(() => window.__bitportalTest?.state?.ready === true), 90000);
   if (ready) log.push({ what: "room ready", ms: Date.now() - t0 });
   const asked = log.filter((l) => l.what.startsWith("session "));
-  check(n("the session is asked for, with no press"), asked.length >= 1, log);
-  check(n("asked once, never twice"), asked.length === 1, log);
-  check(n("asked before the room is ready: first thing"), !!ready && asked.length > 0 && asked[0].ms < log.find((l) => l.what === "room ready").ms, log);
+  if (asks === 0) check(n("nothing is asked of the headset"), asked.length === 0, log);
+  else if (grant === "after") {
+    // This stand-in refuses every ask, even after its grant, as no browser that grants does: so after the kit's ask at
+    // the grant is refused, the room's view asks once itself, as before (kit three.ts, addViewControls), if it was up
+    // by then. What matters: the arrival's ask alone came before the grant, and the grant was asked on again.
+    const at = log.find((l) => l.what === "grant")?.ms ?? Infinity;
+    check(n("asked on the arrival alone, once, before the grant"), asked.filter((l) => l.ms < at).length === 1, log);
+    check(n("asked again at the grant, after the refusal"), asked.some((l) => l.ms >= at), log);
+    check(n("never more than the kit's two asks and the view's own"), asked.length <= 3, log);
+    check(n("asked before the room is ready: first thing"), !!ready && asked.length > 0 && asked[0].ms < log.find((l) => l.what === "room ready").ms, log);
+  } else {
+    check(n("the session is asked for, with no press"), asked.length >= 1, log);
+    check(n(asks === 1 ? "asked once, never twice" : `asked ${asks} times, no more`), asked.length === asks, log);
+    check(n("asked before the room is ready: first thing"), !!ready && asked.length > 0 && asked[0].ms < log.find((l) => l.what === "room ready").ms, log);
+  }
   check(n("the room is still made, where the session can't be had"), !!ready, log);
   await ctx.close();
 }
@@ -310,9 +330,15 @@ try {
   await inAndOut("Cyberspace", "/walk/cyberspace/");
   await inAndOut("the room, carried in", "/walk/#back&xr=1", { carried: true });
   await inAndOut("Cyberspace, carried in", "/walk/cyberspace/", { carried: true });
-  await inAndOut("the room, granted before any module", "/walk/#back&xr=1", { carried: true, early: true });
+  // At #back, with no word of a headset: the grant, heard early, is the only way in (xr=1 would ask on the arrival alone).
+  await inAndOut("the room, granted before any module", "/walk/#back", { carried: true, early: true });
   await inAndOut("Cyberspace, granted before any module", "/walk/cyberspace/", { carried: true, early: true });
   await carriedIn();
+  await inAndOut("the room, come home from a headset with no grant", "/walk/#back&xr=1", { carried: true, grant: false });
+  await carriedIn({ name: "room come home from a headset, refused, no grant", hash: "#back&xr=1", grant: false });
+  await carriedIn({ name: "room come home from a headset, refused, then granted", hash: "#back&xr=1", grant: "after" });
+  // The control: come home with no word of a headset (no xr=1) and no grant, nothing is asked.
+  await carriedIn({ name: "room come home, not from a headset, no grant", hash: "#back", grant: false, asks: 0 });
 } finally {
   await browser.close();
 }

@@ -16,6 +16,7 @@
  * hand pinches and gaze-and-pinch alike (spec §21.2).
  */
 import * as THREE from "three";
+import { cameFromHeadset } from "../shared/came-from-headset.js";
 import { menuDoor } from "../shared/menu-door.js";
 import { ASK_AT_EACH_DOOR, latestAddressable, verifyEvent, type Offer } from "@nswp/core";
 import { prototypeNotice } from "../shared/notice.js";
@@ -458,7 +459,11 @@ async function start(): Promise<void> {
   // Carried in from another site in a headset (BitBrowser's `sessiongranted`): the session asked for first thing,
   // before the room is built, and held in the kit's quiet room until addViewControls takes it over (kit 0.159.0).
   // Travel from site to site stays in VR (the owner, 2026-12-15). Nothing happens where nothing is granted.
-  arriveImmersive({ title: /^\/walk\/cyberspace\/?$/.test(location.pathname) || location.hash.replace(/^#/, "").split("&").includes("cyberspace") ? "Cyberspace" : "Your room", accent: `#${ACCENT.toString(16).padStart(6, "0")}` });
+  // And where the address says they left a headset session to come (`#back&xr=1`: shared/came-from-headset.ts), it is
+  // asked for at once, with no grant (kit 0.159.3, `immersive`): BitBrowser grants that first ask with no press.
+  // Anywhere else it is refused, and nothing more comes of it: asked again at a grant, or offered as before.
+  const fromHeadset = cameFromHeadset(location.hash);
+  arriveImmersive({ title: /^\/walk\/cyberspace\/?$/.test(location.pathname) || location.hash.replace(/^#/, "").split("&").includes("cyberspace") ? "Cyberspace" : "Your room", accent: `#${ACCENT.toString(16).padStart(6, "0")}`, immersive: fromHeadset });
   fillAtPressWhenAsked();
   const settings = loadSettings();
   const params = new URLSearchParams(location.search);
@@ -2475,7 +2480,6 @@ async function start(): Promise<void> {
   // Or to sign in: the menu comes up on who they are, where the one press that opens the sign-in window is.
   const cameToSignIn = back.includes("you");
   const cameBack = back.includes("back") || cameForLook;
-  const cameFromHeadset = cameBack && back.includes("xr=1");
   // A link the Bridge printed asks to add a computer. It is taken off the address too, so a reload doesn't ask again.
   const pairing = computers.fromAddress(location.hash);
   if (cameBack || pairing || cameToSignIn) history.replaceState(history.state, "", location.pathname + location.search);
@@ -2483,7 +2487,7 @@ async function start(): Promise<void> {
   // ended a headset session, the way back into one is offered first, as it is to someone coming home.
   const stay = createStay();
   const stood = cameBack ? null : stay.before;
-  const backToHeadset = cameFromHeadset || !!stood?.headset;
+  const backToHeadset = fromHeadset || !!stood?.headset;
   let offered = backToHeadset;
   void addViewControls(controls, {
     renderer,
