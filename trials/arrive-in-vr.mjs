@@ -105,6 +105,18 @@ ${early ? "" : 'document.addEventListener("DOMContentLoaded", () => navigator.xr
       return spaces.length;
     }), 15000);
     check(n("three.js's controller spaces are in the scene"), !!heard, heard);
+    // Pressed only once three.js has connected both hands and drawn them where they are (a space is visible only after
+    // connect() and a pose: WebXRController). Pressed sooner, a trigger can come before its hand is connected, and is
+    // heard by nothing: the desktop run of PR 506, where the right trigger, pressed first, was missed while the
+    // right hand's "connected" came after it.
+    const tracked = await until(() => ev(() => {
+      let top = window.__bitportalTest.console.group;
+      while (top.parent) top = top.parent;
+      const spaces = [];
+      top.traverse((o) => { if ("hasLinearVelocity" in o) spaces.push(o); });
+      return spaces.length > 0 && spaces.every((o) => o.visible);
+    }), 15000);
+    check(n("both hands connected and tracked by three.js before a press"), !!tracked, tracked);
     const frames = (k) => ev((k) => new Promise((done) => { const next = (j) => (j ? requestAnimationFrame(() => next(j - 1)) : done(true)); next(k); }), k);
     for (const hand of ["right", "left"]) {
       for (const b of ["trigger", "squeeze"]) {
