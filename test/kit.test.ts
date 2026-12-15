@@ -63,6 +63,8 @@ describe("no entry of the kit's is left out without a word", () => {
     expect(sdkEntries(kit)).toEqual(["./src/three.ts", "./src/home.ts", "./src/ui.ts", "./src/terminal.ts", "./src/menu.ts", "./src/menu-above.ts", "./src/bag-entry.ts", "./src/keep-open.ts", "./src/music.ts"]);
     // A file the kit renames is followed, since the name comes from the kit.
     expect(sdkEntries({ ...kit, "./bag": "./src/bag.entry.ts" })).toContain("./src/bag.entry.ts");
+    // The light ./arrive (NSWP 1666, kit 0.159.0) is left: BitPortal takes the same from ./three.
+    expect(sdkEntries({ ...kit, "./arrive": "./src/arrive.ts" })).not.toContain("./src/arrive.ts");
   });
 
   it("stops where the kit has an entry this site hasn't named, and where one it takes is gone", async () => {
@@ -87,6 +89,6 @@ describe("no entry of the kit's is left out without a word", () => {
       expect(build, name).toContain(`"nswp-sdk/${name.slice(2)}": join(root, "vendor/nswp/sdk/`);
       expect(types, name).toContain(`"nswp-sdk/${name.slice(2)}": ["./vendor/nswp/sdk-types/`);
     }
-    expect(Object.keys(SDK_LEFT)).toEqual(["."]);
+    expect(Object.keys(SDK_LEFT)).toEqual([".", "./arrive"]);
   });
 });
