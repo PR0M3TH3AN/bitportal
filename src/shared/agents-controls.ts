@@ -87,7 +87,7 @@ export function addAgentsControls(controls: Controls, o: AgentsTabOptions): Agen
     const computer = () => a.computers().find((c) => c.host.pubkey === host);
     controls.letters.attach({
       with: nameOf,
-      lines: () => a.lines(host, session).map((l) => ({ key: l.key, mine: l.who === "you", who: l.who === "you" ? "You" : l.who === "agent" ? nameOf() : "Its computer", text: l.text, at: l.at })),
+      lines: () => a.lines(host, session).map((l) => ({ key: l.key, mine: l.who === "you", who: l.who === "you" ? "You" : l.who === "user" ? "Sent in" : l.who === "agent" ? nameOf() : "Its computer", text: l.text, at: l.at })),
       ordered: true,
       send: (text) => a.send(host, session, text),
       seen: () => a.looking(),
@@ -97,7 +97,7 @@ export function addAgentsControls(controls: Controls, o: AgentsTabOptions): Agen
         const s = a.session(host, session);
         const c = computer();
         const where = s ? `${kindWords(s.kind)} on ${c?.state?.host || c?.host.name}${s.folder ? `, in ${s.folder}` : ""}, ${stateWords(s.state)}.` : "";
-        const can = !s ? "" : s.can.includes("send") ? " What you write goes in as if you typed it there, sealed to that computer alone." : ` It can't be written to from here now${s.where === "app" ? ": it's open in the Claude app. Write to it there, or give it the Sessions channel" : s.where === "terminal" ? ": it's open in a terminal. Write to it there, or give it the Sessions channel" : s.where === "cli" ? ": another Codex holds it. Write to it there" : s.state === "unknown" ? ": its computer can't tell what it is doing" : ""}.`;
+        const can = !s ? "" : s.can.includes("send") ? " What you write goes in as if you typed it there, privately, to that computer alone." : ` It can't be written to from here now${s.where === "app" ? ": it's open in the Claude app. Write to it there, or give it the Sessions channel" : s.where === "terminal" ? ": it's open in a terminal. Write to it there, or give it the Sessions channel" : s.where === "cli" ? ": another Codex holds it. Write to it there" : s.state === "unknown" ? ": its computer can't tell what it is doing" : ""}.`;
         return `${where}${can}`;
       },
     });
@@ -113,7 +113,7 @@ export function addAgentsControls(controls: Controls, o: AgentsTabOptions): Agen
     const me = o.pubkey();
     if (me !== wasMe) {
       wasMe = me;
-      if (open) controls.letters.detach();
+      if (open) controls.letters.detach(), a.close();
       open = null;
       if (me) a.start();
       else a.stop();
@@ -122,7 +122,7 @@ export function addAgentsControls(controls: Controls, o: AgentsTabOptions): Agen
     const views = me ? a.computers() : [];
     controls.addSection({
       id,
-      label: asking ? `Agents (${asking} ask${asking === 1 ? "s" : ""} you)` : "Agents",
+      label: asking ? `Agents · ${asking} need${asking === 1 ? "s" : ""} you` : "Agents",
       icon: "chat",
       note: () =>
         quiet()
@@ -130,10 +130,10 @@ export function addAgentsControls(controls: Controls, o: AgentsTabOptions): Agen
           : !me
           ? "Sign in to see the Claude Code and Codex sessions on your computers."
           : !o.allowed()
-            ? "Agents seals what you send to your own computers, through your sign-in address. It asks you once."
+            ? "Agents sends what you write to your own computers privately, through your sign-in address. It asks you once."
             : views.length === 0
               ? "Every Claude Code and Codex session on your computers, in every world. Add a computer by the npub its host prints when it starts."
-              : "Your computers and their sessions. What you write is sealed to that computer alone; relays see that a message reached it, never what it says.",
+              : "Your computers and their sessions. What you write goes privately to that computer alone; relays see that a message reached it, never what it says.",
     });
     // Where this menu isn't the one in a headset's reach, every row but the one saying where Agents is goes away
     // while they are in one, and back when they aren't, with nothing to draw again.
@@ -152,7 +152,7 @@ export function addAgentsControls(controls: Controls, o: AgentsTabOptions): Agen
         id: `${id}-allow`,
         icon: "key",
         tone: "primary",
-        label: "Let BitPortal seal messages to your computers",
+        label: "Let BitPortal send private messages to your computers",
         short: "Allow",
         act: async () => controls.say(await o.allow()),
       });
@@ -183,6 +183,15 @@ export function addAgentsControls(controls: Controls, o: AgentsTabOptions): Agen
       for (const s of sessions.slice(0, 30)) {
         const isOpen = open?.host === v.host.pubkey && open.session === s.id;
         add({ id: `${id}-s-${key}-${s.id.slice(0, 8)}`, icon: "chat", tone: s.state === "asks" ? "warn" : "normal", label: sessionWords(s, isOpen), act: () => openSession(v.host.pubkey, s.id) });
+        // What it waits on the visitor for, by its record: each choice, or the plan, a row of its own. Answering from
+        // here is the hosts' phase 3: for now a press says where to answer.
+        const waits = isOpen ? a.asks(v.host.pubkey, s.id) : null;
+        const elsewhere = () => controls.say("Answer it on the computer. Answering from here comes later.");
+        if (waits?.kind === "question")
+          waits.questions.forEach((q, i) =>
+            q.options.forEach((opt, j) => add({ id: `${id}-ask-${s.id.slice(0, 8)}-${i}-${j}`, icon: "help", label: `${opt}: ${q.question}`, short: opt, act: elsewhere })),
+          );
+        if (waits?.kind === "plan") add({ id: `${id}-ask-${s.id.slice(0, 8)}-plan`, icon: "help", label: "Approve its plan", short: "Approve", act: elsewhere });
         if (isOpen && s.can.includes("wake")) add({ id: `${id}-wake-${s.id.slice(0, 8)}`, icon: "turn", label: `Wake ${s.title || "it"}: it reads its messages`, short: "Wake", act: async () => controls.say((await a.wake(v.host.pubkey, s.id)).said || "Sent.") });
       }
     }
@@ -191,7 +200,7 @@ export function addAgentsControls(controls: Controls, o: AgentsTabOptions): Agen
       id: `${id}-add`,
       kind: "field",
       icon: "panel",
-      label: "Add a computer: its npub, then its relays",
+      label: "Add a computer: paste its npub, then its relays",
       short: "Add",
       act: async (typed) => {
         const text = typed ?? (o.ask ? await o.ask("A computer's npub, then its relays", "") : null);
@@ -219,7 +228,7 @@ export function addAgentsControls(controls: Controls, o: AgentsTabOptions): Agen
     const me = o.pubkey();
     if (!me) return;
     storeAgentHosts(removeAgentHost(loadAgentHosts(), me, pubkey));
-    if (open?.host === pubkey) controls.letters.detach(), (open = null);
+    if (open?.host === pubkey) controls.letters.detach(), a.close(), (open = null);
     a.start();
     refresh();
   };

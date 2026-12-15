@@ -92,13 +92,15 @@ const CODEX = cfg.codex ?? (fs.existsSync(DESKTOP_CODEX) ? DESKTOP_CODEX : "code
 for (const [k, v] of [["claude", CLAUDE], ["codex", CODEX]])
   if (!path.isAbsolute(v) && !/^[\w.-]+$/.test(v)) fail(`${k}: a program name or an absolute path`);
 
-// The wake link (D323) is ChatGPT Desktop's own, and may change with it: used only on versions it was seen to work on.
-const WAKE_LINK = cfg.wakeLinkVersions ?? ["0.177.3"];
+// The wake link (D323) is ChatGPT Desktop's own, and may change with it: used only on versions it was seen to work on
+// (0.177.3 in D323; 0.178.0-alpha.5 on 2026-12-15, D327).
+const WAKE_LINK = cfg.wakeLinkVersions ?? ["0.177.3", "0.178.0-alpha.5"];
 if (!Array.isArray(WAKE_LINK) || !WAKE_LINK.every((v) => typeof v === "string" && /^[\w.+-]+$/.test(v))) fail("wakeLinkVersions: a list of codex versions");
-const DESKTOP_VERSION = /(\d+\.\d+\.\d+[\w.+-]*)/.exec(spawnSync(CODEX, ["--version"], { encoding: "utf8", timeout: 10000 }).stdout ?? "")?.[1] ?? null;
 
 const key = loadKey(cfg.key ?? path.join(DIR, "host.key"));
 if (OWNERS.has(key.me)) fail("the host's key is one of the owners': never used");
+// Only after every check that can refuse the start: a host that won't start runs no program at all (D328).
+const DESKTOP_VERSION = /(\d+\.\d+\.\d+[\w.+-]*)/.exec(spawnSync(CODEX, ["--version"], { encoding: "utf8", timeout: 10000 }).stdout ?? "")?.[1] ?? null;
 writeNpub(cfg.key ?? path.join(DIR, "host.key"), key.me);
 
 const line = (o) => {
@@ -155,6 +157,25 @@ function tailRead(file, bytes = 512 * 1024) {
   }
 }
 const tailLines = (file) => tailRead(file).lines;
+/** The first `bytes` of a JSON-lines file, parsed (the last, partial line dropped). */
+function headLines(file, bytes = 64 * 1024) {
+  const fd = fs.openSync(file, "r");
+  try {
+    const buf = Buffer.alloc(bytes);
+    const n = fs.readSync(fd, buf, 0, bytes, 0);
+    const lines = buf.subarray(0, n).toString("utf8").split("\n");
+    if (n === bytes) lines.pop();
+    return lines.flatMap((l) => {
+      try {
+        return l.trim() ? [JSON.parse(l)] : [];
+      } catch {
+        return [];
+      }
+    });
+  } finally {
+    fs.closeSync(fd);
+  }
+}
 const alive = (pid) => {
   try {
     process.kill(Number(pid), 0);
@@ -226,15 +247,25 @@ function claudeSessions() {
   const out = [];
   for (const { id, f, m } of files.slice(0, MOST_SESSIONS * 2)) {
     let title = "", folder = "", app = false;
-    for (const e of tailLines(f)) {
+    const lines = tailLines(f);
+    for (const e of lines) {
       if (e.type === "custom-title" && e.customTitle) title = e.customTitle;
       if (e.cwd) folder = e.cwd;
       if (e.entrypoint === "claude-desktop") app = true;
     }
+    // A long transcript's title may be only near its start.
+    if (!title)
+      for (const e of headLines(f)) {
+        if (e.type === "custom-title" && e.customTitle) title = e.customTitle;
+        if (!folder && e.cwd) folder = e.cwd;
+        if (e.entrypoint === "claude-desktop") app = true;
+      }
     const run = running.get(id);
     if (run?.entrypoint === "claude-desktop") app = true;
     const where = !known ? "unknown" : app ? "app" : run ? "terminal" : "saved";
-    const state = !known ? "unknown" : run ? (run.status === "busy" ? "working" : "idle") : "stopped";
+    // "asks" only on a sign that can't mislead: a running session whose question to the owner (AskUserQuestion, or a
+    // plan to approve) has no answer yet. A permission prompt looks like a tool still running, so it isn't "asks".
+    const state = !known ? "unknown" : run ? (asking(lines) ? "asks" : run.status === "busy" ? "working" : "idle") : "stopped";
     out.push({
       id,
       kind: "claude",
@@ -245,9 +276,26 @@ function claudeSessions() {
       updated: Math.floor(m / 1000),
       can: where === "saved" && !turns.has(id) ? ["send", "wake"] : [],
       unknownWhy: known ? undefined : "neither `claude agents` nor Claude's sessions folder could be read",
+      file: f,
     });
   }
   return { sessions: out, missing: known ? undefined : "which Claude sessions are running can't be told now" };
+}
+
+/** Claude Code's tools that ask the owner and wait: a question, or a plan to approve. */
+const ASKING_TOOLS = new Set(["AskUserQuestion", "ExitPlanMode"]);
+/** The newest question in a transcript's lines that has no answer yet, as its tool_use block; or null. */
+function asking(lines) {
+  const asked = new Map();
+  for (const e of lines) {
+    const c = e.message?.content;
+    if (!Array.isArray(c)) continue;
+    for (const b of c) {
+      if (b?.type === "tool_use" && ASKING_TOOLS.has(b.name)) asked.set(b.id, b);
+      else if (b?.type === "tool_result") asked.delete(b.tool_use_id);
+    }
+  }
+  return [...asked.values()].at(-1) ?? null;
 }
 
 /** Inode → the pid holding a kernel lock on it (/proc/locks); null when that can't be read. */
@@ -393,7 +441,7 @@ function codexThreads() {
 function listing() {
   const codex = codexThreads(), claude = claudeSessions();
   const all = [...claude.sessions, ...codex.sessions];
-  const rank = (s) => (s.state === "working" ? 0 : s.state === "idle" ? 1 : s.state === "unknown" ? 2 : 3);
+  const rank = (s) => ({ asks: 0, working: 1, idle: 2, unknown: 3 })[s.state] ?? 4;
   all.sort((a, b) => rank(a) - rank(b) || b.updated - a.updated);
   const missing = Object.fromEntries(Object.entries({ codex: codex.missing, claude: claude.missing }).filter(([, v]) => v));
   return { sessions: all.slice(0, MOST_SESSIONS), missing };
@@ -404,6 +452,152 @@ const stateOf = (extra = {}) => {
   const { sessions, missing } = listing();
   return { host: NAME, at: nowS(), sessions: sessions.map(shown), ...(Object.keys(missing).length ? { missing } : {}), ...extra };
 };
+
+// ---- Reading a session's latest messages (`open`): read only, the newest first to stay, sealed to the asker alone ----
+
+/** Entries kept in `messages`, and the most of one entry's words before it is cut (saying how much). */
+const MOST_ENTRIES = 20;
+const MOST_WORDS = 8000;
+const STEP = 160;
+const words = (s) => {
+  const t = String(s ?? "");
+  return t.length > MOST_WORDS ? { words: t.slice(0, MOST_WORDS), cut: t.length - MOST_WORDS } : { words: t };
+};
+const brief = (s) => {
+  const t = String(s ?? "").replace(/\s+/g, " ").trim();
+  return t.length > STEP ? t.slice(0, STEP - 1) + "…" : t;
+};
+/** One line for a tool call: its name, and the one argument that says what it did. */
+function stepOf(name, input) {
+  let i = input;
+  if (typeof i === "string")
+    try {
+      i = JSON.parse(i);
+    } catch {
+      return brief(`${name}: ${i}`);
+    }
+  const what = i && typeof i === "object" ? (i.command ?? i.cmd ?? i.file_path ?? i.path ?? i.pattern ?? i.url ?? i.query ?? i.description ?? i.prompt) : undefined;
+  return brief(what === undefined ? name : `${name}: ${Array.isArray(what) ? what.join(" ") : what}`);
+}
+
+/** Claude Code's transcript as entries: what was typed or sent in ("user"), and each agent reply with its steps. */
+function claudeEntries(file) {
+  const lines = tailLines(file);
+  const out = [];
+  let agent = null;
+  const flush = () => agent && (agent.words || agent.steps.length) && out.push(agent);
+  for (const e of lines) {
+    if (e.isMeta || e.isSidechain) continue;
+    const c = e.message?.content;
+    if (e.type === "user") {
+      const blocks = typeof c === "string" ? [{ type: "text", text: c }] : Array.isArray(c) ? c : [];
+      const typed = blocks.filter((b) => b?.type === "text").map((b) => b.text).join("\n");
+      if (!typed || blocks.some((b) => b?.type === "tool_result")) continue;
+      flush();
+      agent = null;
+      out.push({ who: "user", at: e.timestamp, ...words(typed) });
+    } else if (e.type === "assistant" && Array.isArray(c)) {
+      agent ??= { who: "agent", at: e.timestamp, words: "", steps: [] };
+      for (const b of c) {
+        if (b?.type === "text" && b.text) agent.words += (agent.words ? "\n\n" : "") + b.text;
+        else if (b?.type === "tool_use") agent.steps.push(stepOf(b.name, b.input));
+      }
+    }
+  }
+  flush();
+  for (const x of out) if (x.who === "agent") Object.assign(x, words(x.words));
+  const q = asking(lines);
+  if (q) {
+    const last = out.findLast((x) => x.who === "agent") ?? (out.push({ who: "agent", words: "", steps: [] }), out.at(-1));
+    last.asks =
+      q.name === "ExitPlanMode"
+        ? { kind: "plan", ...words(q.input?.plan) }
+        : { kind: "question", questions: (q.input?.questions ?? []).map((x) => ({ question: String(x.question ?? ""), options: (x.options ?? []).map((o) => String(o.label ?? o)) })) };
+  }
+  return out;
+}
+
+/** A Codex rollout as entries: the items it recorded as done (each typed message, agent message and tool call); for
+ *  a rollout without them, its messages. Codex's own context (instructions, environment) isn't shown. */
+function codexEntries(file) {
+  const lines = tailLines(file);
+  const out = [];
+  let agent = null;
+  const user = (text, at) => {
+    agent = null;
+    out.push({ who: "user", at, ...words(text) });
+  };
+  const toAgent = (at) => (agent ??= (out.push({ who: "agent", at, words: "", steps: [] }), out.at(-1)));
+  const items = lines.filter((e) => e.type === "event_msg" && e.payload?.type === "item_completed" && e.payload.item);
+  if (items.length)
+    for (const e of items) {
+      const it = e.payload.item;
+      const text = (it.content ?? []).map((b) => b?.text ?? "").join("\n");
+      if (it.type === "UserMessage") user(text, e.timestamp);
+      else if (it.type === "AgentMessage") toAgent(e.timestamp).words += (agent.words ? "\n\n" : "") + text;
+      else if (it.type === "Reasoning") continue;
+      else toAgent(e.timestamp).steps.push(stepOf(it.tool ? `${it.server ?? ""}${it.server ? "." : ""}${it.tool}` : it.type, it.arguments ?? it.command ?? it.changes));
+    }
+  else
+    for (const e of lines) {
+      if (e.type !== "response_item") continue;
+      const p = e.payload ?? {};
+      const text = (p.content ?? []).map((b) => b?.text ?? "").join("\n");
+      if (p.type === "message" && p.role === "user" && !/^\s*</.test(text)) user(text, e.timestamp);
+      else if (p.type === "message" && p.role === "assistant" && text) toAgent(e.timestamp).words += (agent.words ? "\n\n" : "") + text;
+      else if (/(function|custom_tool|local_shell)_call$/.test(p.type ?? "")) toAgent(e.timestamp).steps.push(stepOf(p.name ?? p.type, p.arguments ?? p.input ?? p.action?.command));
+    }
+  for (const x of out) if (x.who === "agent") Object.assign(x, words(x.words));
+  return out;
+}
+
+/** `messages` for a session: its newest entries, as many as fit in one wrap to `to`. */
+function messagesOf(s, to) {
+  let entries = [];
+  try {
+    entries = s.kind === "claude" ? claudeEntries(s.file) : codexEntries(s.rollout);
+  } catch (e) {
+    return { session: s.id, at: nowS(), state: s.state, turns: [], why: `its record can't be read now (${e.code ?? e.message})` };
+  }
+  let keep = entries.slice(-MOST_ENTRIES);
+  const content = () => ({ session: s.id, at: nowS(), state: s.state, turns: keep, ...(keep.length < entries.length ? { earlier: entries.length - keep.length } : {}) });
+  while (keep.length > 1 && JSON.stringify(message(key.sk, to, "messages", content()).wrap).length > MOST_BYTES) keep = keep.slice(1);
+  return content();
+}
+
+/** Open sessions being followed, by owner and session: when to stop, and the file's size when last sent. */
+const watching = new Map();
+const MOST_WATCHED = 8;
+function watch(owner, s, seconds, send) {
+  const k = `${owner}:${s.id}`;
+  const file = s.kind === "claude" ? s.file : s.rollout;
+  clearInterval(watching.get(k)?.timer);
+  let last = sizeOf(file), sentAt = Date.now();
+  const until = Date.now() + seconds * 1000;
+  const timer = setInterval(() => {
+    if (Date.now() > until) return clearInterval(timer), watching.delete(k);
+    const now = sizeOf(file);
+    if (now === last || Date.now() - sentAt < 5000) return;
+    last = now;
+    sentAt = Date.now();
+    const fresh = listing().sessions.find((x) => x.id === s.id) ?? s;
+    send(messagesOf(fresh, owner));
+  }, 1000);
+  watching.set(k, { timer });
+  while (watching.size > MOST_WATCHED) {
+    const [first, w] = watching.entries().next().value;
+    clearInterval(w.timer);
+    watching.delete(first);
+  }
+}
+function sizeOf(file) {
+  try {
+    const st = fs.statSync(file);
+    return `${st.size}:${st.mtimeMs}`;
+  } catch {
+    return null;
+  }
+}
 
 // ---- Doing: a turn in a session, with the owner's words or the waker's fixed line ----
 
@@ -522,13 +716,19 @@ function whyNot(s, verb) {
   return "not now";
 }
 
-async function obey(verb, content, tell) {
+async function obey(verb, content, tell, from) {
   if (!BUILT.has(verb)) return { verb: "result", content: { ok: false, why: `${verb} is not built yet (phase 3)` } };
   if (verb === "list") return { verb: "state", content: stateOf() };
   const id = content.session;
   if (typeof id !== "string" || !UUID.test(id)) return { verb: "result", content: { ok: false, why: "no session named" } };
   const s = listing().sessions.find((x) => x.id === id);
   if (!s) return { verb: "result", content: { ok: false, why: `no such session on ${NAME}` } };
+  if (verb === "open") {
+    // Read only, and only to the key that asked: its latest messages now, and again as they change, for `for` seconds.
+    const seconds = Math.min(600, Math.max(30, Number(content.for) || 300));
+    watch(from, s, seconds, (c) => tell(c, "messages"));
+    return { verb: "messages", content: messagesOf(s, from) };
+  }
   if (!s.can.includes(verb)) return { verb: "result", content: { ok: false, why: whyNot(s, verb) } };
   const text = verb === "wake" ? WAKE_PROMPT : content.text;
   if (typeof text !== "string" || !text.trim() || text.length > MOST_TEXT) return { verb: "result", content: { ok: false, why: `send needs text, at most ${MOST_TEXT} characters` } };
@@ -567,21 +767,21 @@ async function onWrap(wrap) {
   // Later results (started, completed) answer the same command, after the first.
   const later = [];
   let first = false;
-  const tell = async (c) => {
-    if (!first) return void later.push(c);
-    const n = await say(rumor.pubkey, "result", c, rumor.id);
-    line({ from: short(rumor.pubkey), verb, session: content.session, ok: c.ok, how: c.how, delivery: c.delivery, why: c.why, answeredOn: n });
+  const tell = async (c, as = "result") => {
+    if (!first) return void later.push([c, as]);
+    const n = await say(rumor.pubkey, as, c, rumor.id);
+    line({ from: short(rumor.pubkey), verb, session: content.session, ...(as === "messages" ? { messages: c.turns.length } : { ok: c.ok, how: c.how, delivery: c.delivery, why: c.why }), answeredOn: n });
   };
   let reply;
   try {
-    reply = await obey(verb, content, tell);
+    reply = await obey(verb, content, tell, rumor.pubkey);
   } catch (e) {
     reply = { verb: "result", content: { ok: false, why: `the host could not: ${e.message}` } };
   }
   const on = await say(rumor.pubkey, reply.verb, reply.content, rumor.id);
   first = true;
-  for (const c of later.splice(0)) await tell(c);
-  line({ from: short(rumor.pubkey), verb, session: content.session, ok: reply.verb === "state" ? true : reply.content.ok, how: reply.content.how, delivery: reply.content.delivery, why: reply.content.why, sessions: reply.content.sessions?.length, answeredOn: on });
+  for (const [c, as] of later.splice(0)) await tell(c, as);
+  line({ from: short(rumor.pubkey), verb, session: content.session, ok: reply.verb === "result" ? reply.content.ok : true, messages: reply.content.turns?.length, how: reply.content.how, delivery: reply.content.delivery, why: reply.content.why, sessions: reply.content.sessions?.length, answeredOn: on });
 }
 
 // Once, when it starts: its list, to each owner, so his panel knows this computer is back.

@@ -126,7 +126,7 @@ async function turn(id) {
   if (has(id, "lazy") || !has(id, "json")) return;
   const env = JSON.parse(fs.readFileSync(path.join(DIR, `${id}.json`), "utf8"));
   const p = spawn(process.execPath, ["--import", path.join(HERE, "seal.mjs"), path.join(HERE, "mailbox.mjs")], {
-    env: { PATH: process.env.PATH, HOME: process.env.HOME, ...env },
+    env: { PATH: process.env.PATH, HOME: process.env.HOME, ...(process.env.NSWP_SEAL_EXEC ? { NSWP_SEAL_EXEC: process.env.NSWP_SEAL_EXEC } : {}), ...env },
     stdio: ["pipe", "pipe", "pipe"],
   });
   p.stderr.on("data", (d) => fs.appendFileSync(path.join(DIR, "stand-in-err.log"), d));

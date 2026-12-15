@@ -64,8 +64,8 @@ const OWNER = core.getPublicKey(OWNER_KEY);
 const RELAY_KEYS = mk("relay-keys");
 const relay = await startRelay({ port: 0, owners: [core.encodeNpub(OWNER)], sessionsDir: RELAY_KEYS, urls: [RELAY] });
 const STANDIN = mk("stand-in");
-const ids = { saved: "a1111111-1111-4111-8111-111111111111", app: "a2222222-2222-4222-8222-222222222222", cx: "a4444444-4444-4444-8444-444444444444" };
-const titles = { saved: "Saved: the menu text", app: "App: lighting pass", cx: "Codex: door art" };
+const ids = { saved: "a1111111-1111-4111-8111-111111111111", app: "a2222222-2222-4222-8222-222222222222", ask: "a3333333-3333-4333-8333-333333333333", cx: "a4444444-4444-4444-8444-444444444444" };
+const titles = { saved: "Saved: the menu text", app: "App: lighting pass", ask: "Terminal: door art", cx: "Codex: door art" };
 const home = mk("laptop");
 const bin = mk("laptop", "bin");
 for (const b of ["codex", "claude", "xdg-open", "notify-send"])
@@ -81,8 +81,16 @@ const claudeHome = mk("laptop", ".claude");
 const proj = mk("laptop", "project");
 for (const [id, title, entrypoint] of [[ids.saved, titles.saved, "cli"], [ids.app, titles.app, "claude-desktop"]])
   fs.writeFileSync(path.join(mk("laptop", ".claude", "projects", "-project"), `${id}.jsonl`), line({ type: "user", cwd: proj, entrypoint, timestamp: iso(Date.now() - 3600e3), message: { role: "user", content: "an earlier prompt" } }) + line({ type: "custom-title", customTitle: title, sessionId: id }));
+// A session open in a terminal, whose question to the visitor (AskUserQuestion) has no answer yet: it asks.
+fs.writeFileSync(
+  path.join(mk("laptop", ".claude", "projects", "-project"), `${ids.ask}.jsonl`),
+  line({ type: "user", cwd: proj, entrypoint: "cli", timestamp: iso(Date.now() - 600e3), message: { role: "user", content: "Paint the door." } }) +
+    line({ type: "custom-title", customTitle: titles.ask, sessionId: ids.ask }) +
+    line({ type: "assistant", timestamp: iso(Date.now() - 500e3), message: { role: "assistant", content: [{ type: "text", text: "Two kinds of art would suit it." }, { type: "tool_use", id: "toolu_1", name: "AskUserQuestion", input: { questions: [{ question: "Which door art?", options: [{ label: "Oak" }, { label: "Iron" }] }] } }] } }),
+);
 mk("laptop", ".claude", "sessions");
 fs.writeFileSync(path.join(claudeHome, "sessions", "1.json"), JSON.stringify({ pid: process.pid, sessionId: ids.app, cwd: proj, status: "busy", entrypoint: "claude-desktop", name: titles.app }));
+fs.writeFileSync(path.join(claudeHome, "sessions", "2.json"), JSON.stringify({ pid: process.pid, sessionId: ids.ask, cwd: proj, status: "busy", entrypoint: "cli", name: titles.ask }));
 {
   const db = new DatabaseSync(path.join(codexHome, "state_5.sqlite"));
   db.exec("create table threads (id text primary key, rollout_path text, updated_at integer, source text, cwd text, title text, name text, archived integer default 0)");
@@ -107,8 +115,8 @@ const calls = () => {
 
 // ---- BitLogin's client, stood in: the visitor's key, signing and opening only what BitPortal asked BitLogin for ----
 // As BitLogin's worker does: a kind is signed only if it is asked for (`permissions.sign`), sealing to someone else
-// only with 13 asked for, and opening only kinds asked to be read. A relay's sign-in (22242) is signed only once the
-// trial says so (`trial:auth`), standing in for BitLogin signing it for BitPortal, which it doesn't yet.
+// only with 13 asked for, and opening only kinds asked to be read. A relay's sign-in (22242), asked for with messages,
+// is signed only once the trial says so (`trial:auth`): first it stands in for a sign-in address that won't.
 const STAND_IN_CLIENT = `import * as core from "/trial/nswp-core.js";
 const SK = Uint8Array.from(${JSON.stringify([...OWNER_KEY])});
 const ME = core.getPublicKey(SK);
@@ -117,7 +125,9 @@ const note = (what) => { const l = kept("trial:signer") ?? []; l.push(what); loc
 export function createBitLoginClient({ permissions }) {
   const state = { signedIn: true, pubkey: ME, canAsk: true };
   const fns = new Set();
-  const may = (kind) => permissions.sign.includes(kind) || (kind === 22242 && kept("trial:auth") === true);
+  // A relay's sign-in, though asked for, is refused until the trial says (a sign-in address that still won't sign it).
+  const may = (kind) => permissions.sign.includes(kind) && (kind !== 22242 || kept("trial:auth") === true);
+  note("asked to sign " + permissions.sign.join(","));
   return {
     ready: async () => state,
     state: () => state,
@@ -204,6 +214,8 @@ const hud = page.locator(".shell-menu");
 const press = async (locator) => {
   const one = locator.first();
   if (!(await until(() => one.isVisible(), 20000))) return false;
+  // Scrolled to, as the visitor would with the wheel, where the tab is longer than the sheet.
+  await one.scrollIntoViewIfNeeded().catch(() => {});
   let b = await one.boundingBox();
   for (let i = 0; i < 20; i++) {
     await wait(120);
@@ -376,8 +388,10 @@ async function headset() {
   check("headset: the menu comes up, the left palm turned up and its arch pressed with the right trigger", up, await menu());
   // The tab's name carries the count of sessions waiting on the visitor: none here.
   // Agents is far along the wrist's tabs: its right arrow, pressed until it is in sight.
-  for (let n = 0; n < 10 && !(await whereIs("Agents")); n++) await pressOnMenu("tabs-right");
-  const tab = await pressOnMenu("Agents");
+  const agentsTab = (await until(async () => (await menu()).sections.find((t) => /^Agents · 1 needs you$/.test(t)) ?? null, 30000)) ?? "Agents";
+  check("headset: the tab says one session needs the visitor", agentsTab === "Agents · 1 needs you", (await menu()).sections);
+  for (let n = 0; n < 10 && !(await whereIs(agentsTab)); n++) await pressOnMenu("tabs-right");
+  const tab = await pressOnMenu(agentsTab);
   check("headset: the Agents tab, pointed at and pressed", tab && !!(await until(async () => ((await menu()).section === "agents" ? true : null), 8000)), await menu());
   const SESSION_ROW = `${titles.saved}, Claude Code, stopped`;
   check("headset: the computer and its sessions, listed for the visitor", !!(await until(() => whereIs(SESSION_ROW), 30000)), await menu());
@@ -406,15 +420,16 @@ try {
   check("its Agents tab, pressed", await goTab(/^Agents/), { tab: await chosen() });
 
   // ---- Asked once, then a computer added by its npub, typed.
-  check("it asks once to seal messages to the visitor's computers", await until(() => row(/^Let BitPortal seal messages/).first().isVisible(), 10000));
-  await press(row(/^Let BitPortal seal messages/));
+  check("it asks once to send private messages to the visitor's computers", await until(() => row(/^Let BitPortal send private messages/).first().isVisible(), 10000));
+  await press(row(/^Let BitPortal send private messages/));
   // BitLogin's window, asked (its stand-in says yes at once, as a visitor would press Allow there).
-  check("allowed: it asks for nothing more, and BitPortal now asks BitLogin for sealing and opening messages", await until(() => page.evaluate(() => JSON.parse(localStorage.getItem("bitportal:asks") ?? "[]").includes("messages")), 15000), { asks: await page.evaluate(() => localStorage.getItem("bitportal:asks")), said: (await menuText()).slice(0, 600), frames: page.frames().map((f) => f.url()).filter((u) => !u.startsWith("about")) });
+  check("allowed: it asks for nothing more, and BitPortal now asks BitLogin for private messages (and relay sign-in)", await until(() => page.evaluate(() => JSON.parse(localStorage.getItem("bitportal:asks") ?? "[]").includes("messages")), 15000), { asks: await page.evaluate(() => localStorage.getItem("bitportal:asks")), said: (await menuText()).slice(0, 600), frames: page.frames().map((f) => f.url()).filter((u) => !u.startsWith("about")) });
   const field = hud.getByRole("textbox", { name: /Add a computer/ });
   check("a box to add a computer by its npub", await until(() => field.isVisible(), 10000));
   await press(field);
   await page.keyboard.type(`${core.encodeNpub(HOST)} ${RELAY}`);
   await page.keyboard.press("Enter");
+  check("BitLogin is asked for a relay's sign-in with messages (22242, beside 13)", (await signer()).some((n) => /^asked to sign .*\b13\b.*\b22242\b/.test(n)), (await signer()).filter((n) => n.startsWith("asked")));
   const signedBefore = (await signer()).length;
   check("added: the computer is listed, and can be forgotten", await until(() => row(/^Forget A computer here/).first().isVisible(), 10000), await hud.locator("button:visible").allInnerTexts());
   check(
@@ -426,23 +441,24 @@ try {
   // ---- The signer signs a relay's sign-in now (the change asked of BitLogin): asked again, it comes up.
   await page.evaluate(() => localStorage.setItem("trial:auth", "true"));
   await press(row(/^Ask your computers again/));
-  check("asked again, signed in: the computer is online, with its three sessions", await until(async () => /laptop: online, 3 sessions/.test(await menuText()), 30000), { menu: (await menuText()).slice(0, 900), log: hostLog.slice(-600) });
+  check("asked again, signed in: the computer is online, with its four sessions", await until(async () => /laptop: online, 4 sessions/.test(await menuText()), 30000), { menu: (await menuText()).slice(0, 900), log: hostLog.slice(-600) });
   check("shown once: the room's own Agents keeps quiet under the shell's at a desk", (await row(/^Ask your computers again/).count()) === 1 && (await row(new RegExp(`^${titles.saved}`)).count()) === 1, await hud.locator("button:visible").allInnerTexts());
   check("a saved Claude session: stopped", await until(() => row(`${titles.saved}, Claude Code, stopped`).first().isVisible(), 5000), await hud.locator("button:visible").allInnerTexts());
   check("one the Claude app holds: working, in the Claude app", await row(`${titles.app}, Claude Code, working, in the Claude app`).first().isVisible());
   check("a Codex thread", await row(new RegExp(`^${titles.cx}, Codex`)).first().isVisible());
+  check("one waiting on the visitor's answer: it asks you, and the tab says one needs them", (await row(`${titles.ask}, Claude Code, asks you, in a terminal`).first().isVisible()) && /Agents · 1 needs you/.test(await menuText()), (await menuText()).slice(0, 600));
 
   // ---- Working: only what is working.
   await press(row(/^Working \(1\)/));
   check("Working, pressed: only the session that is working", await until(async () => (await row(titles.app).count()) === 1 && (await row(titles.saved).count()) === 0, 5000));
-  await press(row(/^All \(3\)/));
+  await press(row(/^All \(4\)/));
 
   // ---- A session, opened: a conversation, written in.
   await press(row(new RegExp(`^${titles.saved}`)));
   const box = hud.getByRole("textbox", { name: /^Write to Saved: the menu text/ });
   check("the session opens as a conversation, with a box to write in", await until(() => box.isVisible(), 10000), { boxes: await hud.getByRole("textbox").evaluateAll((l) => l.map((e) => [e.tagName, e.getAttribute("aria-label"), e.getAttribute("placeholder"), e.getClientRects().length])) });
-  check("it says where it is, and that what is written goes in as typed, sealed to that computer", await until(async () => /Claude Code on laptop/.test(await menuText()) && /sealed to that computer alone/.test(await menuText()), 5000), (await menuText()).slice(0, 900));
-  check("its own words, which no host sends yet, are said to be not shown yet", await until(async () => /aren't shown here yet/.test(await menuText()), 15000), (await menuText()).slice(0, 900));
+  check("it says where it is, and that what is written goes in as typed, privately, to that computer", await until(async () => /Claude Code on laptop/.test(await menuText()) && /privately, to that computer alone/.test(await menuText()), 5000), (await menuText()).slice(0, 900));
+  check("its record comes with it, from its computer: what was sent in before", await until(async () => /Sent in an earlier prompt/.test(await menuText()), 20000), (await menuText()).slice(0, 900));
   const WORDS = "Run the gate, please. Then tell me how it went.";
   await press(box);
   await page.keyboard.type(WORDS);
@@ -463,10 +479,23 @@ try {
   await page.keyboard.press("Escape");
   await wait(400);
 
+  // ---- A session that asks: its choices, each a row; answering from here comes later.
+  await goTab(/^Agents/);
+  await press(row(new RegExp(`^${titles.ask}`)));
+  check("a session that asks: its question shows in its conversation", await until(async () => /It asks you: Which door art\? \(Oak, Iron\)/.test(await menuText()), 20000), (await menuText()).slice(0, 900));
+  await page.keyboard.press("Escape");
+  await wait(400);
+  await goTab(/^Agents/);
+  check("and each choice is a row of its own", await until(() => row(/^Oak: Which door art\?/).first().isVisible(), 10000), await hud.locator("button:visible").allInnerTexts());
+  await press(row(/^Oak: Which door art\?/));
+  check("pressed, a choice says to answer on the computer, and nothing is sent", await until(async () => /Answer it on the computer/.test(await menuText()), 5000) && !calls().some((c) => c.id === ids.ask && c.step === "turn"), (await menuText()).slice(-400));
+  await page.keyboard.press("Escape");
+  await wait(400);
+
   // ---- Forget.
   await goTab(/^Agents/);
   await press(row(/^Forget laptop here/));
-  check("Forget, pressed: the computer and its sessions are gone", await until(async () => (await row(/^laptop:/).count()) === 0 && (await row(titles.saved).count()) === 0, 5000));
+  check("Forget, pressed: the computer and its sessions are gone", await until(async () => !/laptop: online/.test(await menuText()) && (await row(titles.saved).count()) === 0, 5000), (await menuText()).slice(0, 700));
 
   const refused = [];
   for (const f of page.frames()) refused.push(...(await f.evaluate(() => window.__refused ?? []).catch(() => [])));

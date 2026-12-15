@@ -69,15 +69,32 @@ export interface HostResult {
 }
 
 /** One turn of a session, as its host reads it: who, their words, the agent's steps, and a question if it asks one. */
+/** What a session waits on the visitor for (agents-hosts.md §2): a question with its choices, or a plan to approve. */
+export type AgentAsks = { kind: "question"; questions: { question: string; options: string[] }[] } | { kind: "plan"; words: string };
+/**
+ * An entry of a session's record. "user": what was typed or sent into it (the visitor's words, a waker's line, a
+ * peer's message: the record doesn't say who). "agent": its reply, with a line for each step it took.
+ */
 export interface AgentTurn {
-  who: "agent" | "owner";
+  who: "agent" | "user";
+  /** Seconds; 0 where the host gave no time. */
+  at: number;
   words: string;
+  /** Characters the host left off words over 8,000. */
+  cut: number;
   steps: string[];
-  asks: { prompt: string; text: string } | null;
+  asks: AgentAsks | null;
 }
 export interface HostMessages {
   session: string;
+  /** When the host read it, in seconds. */
+  at: number;
+  state: SessionState | null;
   turns: AgentTurn[];
+  /** Entries left out, older than these. */
+  earlier: number;
+  /** Why there are none, where its record can't be read. */
+  why: string;
 }
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
@@ -213,19 +230,37 @@ export function readResult(c: Record<string, unknown>): HostResult {
 }
 
 /** A session's latest turns, read. Null where it isn't for a session. */
+const count = (v: unknown, most: number): number => (typeof v === "number" && Number.isInteger(v) && v > 0 ? Math.min(v, most) : 0);
+function readAsks(v: unknown): AgentAsks | null {
+  const a = v as Record<string, unknown> | null | undefined;
+  if (!a || typeof a !== "object") return null;
+  if (a.kind === "plan") return { kind: "plan", words: plainText(a.words, AGENTS_MOST_TEXT) };
+  if (a.kind !== "question" || !Array.isArray(a.questions)) return null;
+  const questions = a.questions
+    .slice(0, 4)
+    .map((q) => {
+      const x = q as Record<string, unknown> | null;
+      return { question: plainWords(x?.question, 300), options: Array.isArray(x?.options) ? x.options.map((o) => plainWords(o, 80)).filter(Boolean).slice(0, 6) : [] };
+    })
+    .filter((q) => q.question);
+  return questions.length ? { kind: "question", questions } : null;
+}
+
+/** A session's newest entries, as a host sends them answering `open` (agents-hosts.md §2). */
 export function readMessages(c: Record<string, unknown>): HostMessages | null {
   if (!isSessionId(c.session) || !Array.isArray(c.turns)) return null;
   const turns: AgentTurn[] = [];
   for (const v of c.turns.slice(-40)) {
     const t = v as Record<string, unknown> | null;
-    if (!t || typeof t !== "object" || (t.who !== "agent" && t.who !== "owner")) continue;
-    const steps = Array.isArray(t.steps) ? t.steps.map((s) => plainWords(s, 200)).filter(Boolean).slice(0, 20) : [];
-    const a = t.asks as Record<string, unknown> | null | undefined;
-    const asks = a && typeof a === "object" ? { prompt: plainWords(a.prompt, 80), text: plainText(a.text, 2000) } : null;
+    if (!t || typeof t !== "object" || (t.who !== "agent" && t.who !== "user")) continue;
+    const steps = Array.isArray(t.steps) ? t.steps.map((x) => plainWords(x, 200)).filter(Boolean).slice(0, 30) : [];
+    const asks = t.who === "agent" ? readAsks(t.asks) : null;
     const words = plainText(t.words, AGENTS_MOST_TEXT);
-    if (words || steps.length || asks) turns.push({ who: t.who, words, steps, asks });
+    const ms = typeof t.at === "string" ? Date.parse(t.at) : NaN;
+    if (words || steps.length || asks) turns.push({ who: t.who, at: Number.isFinite(ms) ? Math.floor(ms / 1000) : 0, words, cut: count(t.cut, 1e9), steps, asks });
   }
-  return { session: c.session, turns };
+  const state = c.state === "working" || c.state === "asks" || c.state === "idle" || c.state === "stopped" || c.state === "unknown" ? c.state : null;
+  return { session: c.session, at: typeof c.at === "number" && Number.isFinite(c.at) ? Math.floor(c.at) : 0, state, turns, earlier: count(c.earlier, 1e6), why: plainWords(c.why, 300) };
 }
 
 /** How a state reads to a person. */

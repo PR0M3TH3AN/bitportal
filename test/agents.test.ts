@@ -6,7 +6,7 @@ import { AGENTS_KIND, buildCommand, deliveryWords, readMessages, readReply, read
 import { addAgentHost, hostsOf, parseAgentHosts, readHostLine, removeAgentHost, AGENT_HOST_LIMIT } from "../src/shared/agent-hosts.js";
 import { createAgents, type AgentsSocket, type AgentsVault } from "../src/shared/agents.js";
 import { computerWords, sessionWords } from "../src/shared/agents-controls.js";
-import pinned from "./fixtures/agents-format-d4e191c.json";
+import pinned from "./fixtures/agents-format-e1cf7d2.json";
 
 const OWNER_SK = new Uint8Array(32).fill(41);
 const HOST_SK = new Uint8Array(32).fill(42);
@@ -14,11 +14,12 @@ const OWNER = core.getPublicKey(OWNER_SK);
 const HOST = core.getPublicKey(HOST_SK);
 const SESSION = "a1111111-1111-4111-8111-111111111111";
 
-describe("the messages, as nswp-agents writes them (its pinned agents-format.mjs)", () => {
+describe("the messages, as nswp-agents writes them (its own message(), at e1cf7d2)", () => {
   it("writes a command exactly as the hosts' own format does: kind, tags in order, content, and so the same id", () => {
     expect(pinned.owner).toBe(OWNER);
     expect(pinned.host).toBe(HOST);
-    const made = buildCommand({ from: OWNER, to: HOST, verb: "send", content: { session: SESSION, text: "Run the gate, please." }, now: 1797370000, nonce: "0123456789abcdef0123456789abcdef" })!;
+    const nonce = pinned.command.tags.find((t) => t[0] === "nonce")![1]!;
+    const made = buildCommand({ from: OWNER, to: HOST, verb: "send", content: { session: SESSION, text: "Run the gate, please." }, now: pinned.command.created_at, nonce })!;
     expect(made.kind).toBe(AGENTS_KIND);
     expect(made.tags).toEqual(pinned.command.tags);
     expect(made.content).toBe(pinned.command.content);
@@ -55,11 +56,26 @@ describe("the messages, as nswp-agents writes them (its pinned agents-format.mjs
     expect(st.sessions[0]).toMatchObject({ title: "Door art now", state: "unknown", can: [] });
     expect(st.sessions[1]).toMatchObject({ state: "asks", can: ["send"] });
   });
-  it("reads a session's turns: the agent's words and steps, and a question it asks", () => {
-    const m = readMessages({ session: SESSION, turns: [{ who: "owner", words: "Hello" }, { who: "agent", words: "Ran it.", steps: ["Ran kit-status · 11 of 11 sites on 0.160.1"] }, { who: "agent", asks: { prompt: "p1", text: "Merge 1703?" } }, { who: "robot", words: "no" }] })!;
-    expect(m.turns.map((t) => t.who)).toEqual(["owner", "agent", "agent"]);
-    expect(m.turns[1]!.steps).toEqual(["Ran kit-status · 11 of 11 sites on 0.160.1"]);
-    expect(m.turns[2]!.asks).toEqual({ prompt: "p1", text: "Merge 1703?" });
+  it("reads a session's record as the hosts send it: what was sent in, replies with their steps, and what it asks", () => {
+    const m = readMessages({
+      session: SESSION,
+      at: 1797370100,
+      state: "asks",
+      earlier: 3,
+      turns: [
+        { who: "user", at: "2026-12-15T08:00:00.000Z", words: "Hello" },
+        { who: "agent", at: "2026-12-15T08:00:05.000Z", words: "Ran it.", cut: 120, steps: ["Bash: npm run kit-status"] },
+        { who: "agent", at: "2026-12-15T08:00:09.000Z", words: "Which one?", asks: { kind: "question", questions: [{ question: "Which door art?", options: ["Oak", "Iron", ""] }] } },
+        { who: "owner", words: "not a who the hosts send" },
+      ],
+    })!;
+    expect(m.turns.map((t) => t.who)).toEqual(["user", "agent", "agent"]);
+    expect(m.turns[0]!.at).toBe(Date.parse("2026-12-15T08:00:00.000Z") / 1000);
+    expect(m.turns[1]).toMatchObject({ steps: ["Bash: npm run kit-status"], cut: 120 });
+    expect(m.turns[2]!.asks).toEqual({ kind: "question", questions: [{ question: "Which door art?", options: ["Oak", "Iron"] }] });
+    expect(m).toMatchObject({ at: 1797370100, state: "asks", earlier: 3 });
+    expect(readMessages({ session: SESSION, turns: [{ who: "agent", words: "", asks: { kind: "plan", words: "1. Paint\n2. Hang" } }] })!.turns[0]!.asks).toEqual({ kind: "plan", words: "1. Paint\n2. Hang" });
+    expect(readMessages({ session: SESSION, turns: [] })!.turns).toEqual([]);
     expect(readMessages({ session: "x", turns: [] })).toBeNull();
   });
   it("says each delivery step in words", () => {
@@ -125,6 +141,10 @@ function standIns(o: { authFirst?: boolean } = {}) {
     const content = JSON.parse(rumor.content);
     heard.push({ verb, content });
     if (verb === "list") await reply(rumor.pubkey, "state", { host: "laptop", at: now(), sessions: [{ id: SESSION, kind: "claude", where: "saved", title: "Saved: the menu text", folder: "/home/x", state: "stopped", updated: now() - 60, can: ["send", "wake"] }, { id: "b2222222-2222-4222-8222-222222222222", kind: "codex", where: "desktop", title: "Asks", folder: "/home/x", state: "asks", updated: now(), can: ["send"] }] }, rumor.id);
+    if (verb === "open") {
+      await reply(rumor.pubkey, "result", { ok: true }, rumor.id);
+      await reply(rumor.pubkey, "messages", { session: content.session, at: now(), state: "asks", turns: [{ who: "user", at: new Date((now() - 60) * 1000).toISOString(), words: "Paint the door." }, { who: "agent", at: new Date((now() - 30) * 1000).toISOString(), words: "Which art?", steps: ["Read: doors/art.md"], asks: { kind: "question", questions: [{ question: "Which door art?", options: ["Oak", "Iron"] }] } }] }, rumor.id);
+    }
     if (verb === "send") {
       await reply(rumor.pubkey, "result", { ok: true, how: "resume", delivery: "started" }, rumor.id);
       await reply(rumor.pubkey, "result", { ok: true, how: "resume", delivery: "completed" }, rumor.id);
@@ -174,7 +194,7 @@ const until = async (f: () => boolean, ms = 3000) => {
 
 describe("a whole exchange with a computer, sealed for real", () => {
   const hosts = () => [{ pubkey: HOST, owner: OWNER, name: "A computer", relays: ["wss://relay.stand-in.test"], addedAt: 1 }];
-  it("lists, sends the visitor's words as typed, and shows each delivery step; asks no host for open, which none takes yet", async () => {
+  it("lists, sends the visitor's words as typed, shows each delivery step, and follows a session's record", async () => {
     const s = standIns({ authFirst: true });
     const agents = createAgents({ me: () => OWNER, vault: async () => vaultOf(OWNER_SK), hosts, relays: () => [], socket: s.socket });
     agents.start();
@@ -195,9 +215,24 @@ describe("a whole exchange with a computer, sealed for real", () => {
       ["note", "It has finished its turn."],
     ]);
     await agents.open(HOST, SESSION);
-    await agents.open(HOST, SESSION);
-    expect(agents.lines(HOST, SESSION).filter((l) => /aren't shown here yet/.test(l.text))).toHaveLength(1);
-    expect(s.heard.filter((h) => h.verb === "open")).toHaveLength(0);
+    expect(s.heard.find((h) => h.verb === "open")?.content).toEqual({ session: SESSION, for: 300 });
+    expect(await until(() => agents.asks(HOST, SESSION) !== null)).toBe(true);
+    expect(agents.asks(HOST, SESSION)).toEqual({ kind: "question", questions: [{ question: "Which door art?", options: ["Oak", "Iron"] }] });
+    const lines = agents.lines(HOST, SESSION);
+    // The record, in time order, with this page's own delivery steps kept; its words sent before the record are in it.
+    expect(lines.map((l) => [l.who, l.text])).toEqual([
+      ["user", "Paint the door."],
+      ["agent", "Which art?"],
+      ["note", "Read: doors/art.md"],
+      ["you", "Run the gate, please."],
+      ["note", "It has started on it."],
+      ["note", "It has finished its turn."],
+      ["note", "It asks you: Which door art? (Oak, Iron)"],
+    ]);
+    // Once its record has the visitor's words, they are shown once, from the record; and nothing asks any more.
+    await s.reply(OWNER, "messages", { session: SESSION, at: Math.floor(Date.now() / 1000) + 1, state: "idle", turns: [{ who: "user", at: new Date().toISOString(), words: "Run the gate, please." }] });
+    expect(await until(() => agents.asks(HOST, SESSION) === null)).toBe(true);
+    expect(agents.lines(HOST, SESSION).filter((l) => l.text === "Run the gate, please.").map((l) => l.who)).toEqual(["user"]);
     agents.stop();
   });
   it("never sends to a session its computer says can't take it, and sends nothing for nobody signed in", async () => {

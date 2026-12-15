@@ -49,16 +49,16 @@ export function homeAgents(o: HomeAgentsOptions): { agents: Agents; tab: AgentsT
     ...(o.quiet ? { quiet: o.quiet } : {}),
     allow: async () => {
       const where = signInHost();
-      if (o.presenting()) return `Sealing messages to your computers is one more thing ${where} asks you about, once, in a window that can't be seen from in here. Step out of the headset and press this again.`;
+      if (o.presenting()) return `Sending private messages to your computers is one more thing ${where} asks you about, once, in a window that can't be seen from in here. Step out of the headset and press this again.`;
       // The signer's client, made if nothing on this page has asked who is signed in yet (the shell's): it is what asks.
       await readSignedIn();
       const answer = await askFor("messages");
       if (answer === "allowed") {
         agents.start();
         tab.refresh();
-        return "Allowed. Add a computer by the npub its host prints when it starts.";
+        return "Allowed. Add a computer: paste the npub its host prints when it starts.";
       }
-      return answer === "blocked" ? `The window of ${where} is ready now. Press again to open it.` : "Nothing was changed: BitPortal can't seal messages to your computers.";
+      return answer === "blocked" ? `The window of ${where} is ready now. Press again to open it.` : "Nothing was changed: BitPortal can't send private messages to your computers.";
     },
   });
   // Their computers changed on another page of this site (the room, the shell): read again.

@@ -4,6 +4,10 @@
 import net from "node:net";
 import dns from "node:dns";
 import dc from "node:diagnostics_channel";
+import cp from "node:child_process";
+import fs from "node:fs";
+import path from "node:path";
+import { syncBuiltinESMExports } from "node:module";
 
 const HERE = new Set(["127.0.0.1", "::1", "localhost"]);
 const say = (h) => process.stderr.write(`sealed: refused ${h}\n`);
@@ -69,3 +73,58 @@ dc.subscribe("undici:client:beforeConnect", ({ connectParams: p }) => {
     process.exit(3);
   }
 });
+
+// Programs (D328): where a proof names its folders in NSWP_SEAL_EXEC (separated by ":"), this process may run only
+// what is inside them, node itself, and flock and sleep from the system. Anything else, the owner's real claude or
+// codex above all, is refused as `sealed: refused exec <path>`, which fails the proof, and it does not run.
+if (process.env.NSWP_SEAL_EXEC) {
+  const real = (p) => {
+    try {
+      return fs.realpathSync(p);
+    } catch {
+      return p;
+    }
+  };
+  const ROOTS = process.env.NSWP_SEAL_EXEC.split(":").filter(Boolean).map((d) => real(d) + path.sep);
+  const NODE = real(process.execPath);
+  const SYSTEM = new Set(["flock", "sleep"]);
+  const found = (file, env) => {
+    if (file.includes("/")) return real(path.resolve(file));
+    for (const d of String(env?.PATH ?? process.env.PATH ?? "").split(":").filter(Boolean)) {
+      const f = path.join(d, file);
+      try {
+        fs.accessSync(f, fs.constants.X_OK);
+        return real(f);
+      } catch {}
+    }
+    return null;
+  };
+  const allowed = (f) => f !== null && (f === NODE || ROOTS.some((r) => f.startsWith(r)) || (SYSTEM.has(path.basename(f)) && ["/usr/bin", "/bin"].includes(path.dirname(f))));
+  const check = (file, options) => {
+    const f = found(String(file), options?.env);
+    if (!allowed(f)) {
+      say(`exec ${f ?? file}`);
+      throw new Error(`sealed: ${f ?? file} is not one of this proof's programs`);
+    }
+  };
+  const opts = (args) => args.find((a) => a && typeof a === "object" && !Array.isArray(a));
+  for (const name of ["spawn", "spawnSync", "execFile", "execFileSync"]) {
+    const was = cp[name];
+    cp[name] = function (file, ...args) {
+      check(file, opts(args));
+      return was.call(this, file, ...args);
+    };
+  }
+  for (const name of ["exec", "execSync"])
+    cp[name] = (line) => {
+      say(`exec a shell line: ${String(line).slice(0, 80)}`);
+      throw new Error("sealed: no shell lines in a proof");
+    };
+  const forkWas = cp.fork;
+  cp.fork = function (mod, ...args) {
+    const o = opts(args);
+    check(o?.execPath ?? process.execPath, o);
+    return forkWas.call(this, mod, ...args);
+  };
+  syncBuiltinESMExports();
+}

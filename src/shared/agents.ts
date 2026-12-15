@@ -16,7 +16,7 @@
  *   while it is shut, as each one is a sealed message that public relays see go by.
  */
 import { readSeal, sealTemplate, verifyEvent, WRAP_KIND, wrapSeal, type EventTemplate, type NostrEvent } from "@nswp/core";
-import { AGENTS_MOST_TEXT, buildCommand, deliveryWords, newNonce, plainText, readMessages, readReply, readResult, readState, type AgentSession, type AgentVerb, type HostState } from "./agents-format.js";
+import { AGENTS_MOST_TEXT, buildCommand, type AgentAsks, deliveryWords, newNonce, plainText, readMessages, readReply, readResult, readState, type AgentSession, type AgentVerb, type HostState } from "./agents-format.js";
 import { cleanHostName, type AgentHost } from "./agent-hosts.js";
 
 /** What signs, seals and opens for the visitor: `quietVault`'s. */
@@ -57,8 +57,12 @@ export interface AgentsOptions {
 /** A line of a session's conversation, as Agents shows it. */
 export interface AgentLine {
   key: string;
-  /** "you": the visitor's words. "agent": the session's. "note": a step, or how a send went. */
-  who: "you" | "agent" | "note";
+  /**
+   * "you": the visitor's words, sent from this page. "user": what its record says was typed or sent into the session
+   * (theirs, a waker's line, a peer's message: the record doesn't say who). "agent": the session's reply. "note": a
+   * step it took, how a send went, or what is missing.
+   */
+  who: "you" | "user" | "agent" | "note";
   text: string;
   /** Seconds. */
   at: number;
@@ -89,6 +93,8 @@ export interface Agents {
   lines(host: string, session: string): AgentLine[];
   /** A session as its computer last said it. */
   session(host: string, session: string): AgentSession | null;
+  /** What the session waits on the visitor for, by its record: a question and its choices, or a plan. */
+  asks(host: string, session: string): AgentAsks | null;
   /** How many sessions are waiting on the visitor, over every computer. */
   asking(): number;
   /** Computers that wrote to say they are the visitor's. */
@@ -96,8 +102,10 @@ export interface Agents {
   ignore(pubkey: string): void;
   /** Ask each computer (or one) for its list, with changes to follow while the visitor looks. */
   list(host?: string): Promise<void>;
-  /** Ask a session's computer for its latest words. */
+  /** Follow a session's record: now, and as it changes, while it is shown. */
   open(host: string, session: string): Promise<void>;
+  /** No session is shown: none is followed any more. */
+  close(): void;
   /** The visitor's words for a session, as they typed them. */
   send(host: string, session: string, text: string): Promise<{ ok: boolean; said: string }>;
   /** Start an idle session's turn, with the waker's fixed line. */
@@ -110,6 +118,9 @@ export interface Agents {
   stop(): void;
 }
 
+/** How long a session's record is followed for (`open`), and how often it is asked again while shown. */
+const OPEN_S = 300;
+const REOPEN_MS = 240_000;
 /** How long a list stays fresh enough not to be asked again, while the visitor looks. */
 export const RELIST_MS = 60_000;
 /** Looking, for this long after the visitor last looked. */
@@ -142,6 +153,10 @@ export function createAgents(o: AgentsOptions): Agents {
   const sent = new Map<string, { host: string; session: string | null; verb: AgentVerb }>();
   /** The newest messages heard for each session, by its host's time, so an older answer doesn't replace a newer. */
   const messagesAt = new Map<string, number>();
+  /** Each session's record, as its host last sent it (`messages`), and what it waits on the visitor for. */
+  const record = new Map<string, { lines: AgentLine[]; asks: AgentAsks | null; waiting: AgentLine | null }>();
+  /** The session followed now (`open`), and when it was last asked for. */
+  let following: { key: string; host: string; session: string; at: number } | null = null;
   let lookedAt = 0;
   const keyOf = (host: string, session: string) => `${host}:${session}`;
   const push = (host: string, session: string, line: Omit<AgentLine, "key">, key?: string) => {
@@ -226,22 +241,34 @@ export function createAgents(o: AgentsOptions): Agents {
       // Only for a command sent from this page: an older page's results have nothing here to answer.
       if (!asked || !asked.session) return;
       const r = readResult(reply.content);
-      push(host, asked.session, { who: "note", text: deliveryWords(r), at: reply.at }, reply.id);
+      if (asked.verb !== "open") push(host, asked.session, { who: "note", text: deliveryWords(r), at: reply.at }, reply.id);
+      else if (!r.ok) {
+        // A host that doesn't send a session's record (older than nswp-agents' phase 2): said once, not asked again.
+        openRefused.add(keyOf(host, asked.session));
+        push(host, asked.session, { who: "note", text: `Its own words can't be shown here: ${r.why || "its computer doesn't send them"}. What you send, and how it went, show here.`, at: reply.at }, reply.id);
+      }
     } else if (reply.verb === "messages") {
       const m = readMessages(reply.content);
       if (!m) return;
       const k = keyOf(host, m.session);
       if ((messagesAt.get(k) ?? 0) > reply.at) return;
       messagesAt.set(k, reply.at);
-      // The session's own record replaces what this page had drawn from its own sends: theirs is the whole of it.
-      const mine = (lineMap.get(k) ?? []).filter((l) => l.who !== "agent" && l.at > reply.at);
+      // The session's own record: what was sent in (the visitor's words among it), its replies and their steps.
+      const at = m.at || reply.at;
       const lines: AgentLine[] = [];
+      if (m.earlier) lines.push({ key: `${k}-earlier`, who: "note", text: `${m.earlier} earlier ${m.earlier === 1 ? "entry" : "entries"} not shown.`, at: 0 });
+      if (m.why) lines.push({ key: `${k}-why`, who: "note", text: `Its record can't be shown: ${m.why}`, at });
+      let asks: AgentAsks | null = null;
       m.turns.forEach((t, i) => {
-        for (const [j, s] of t.steps.entries()) lines.push({ key: `${reply.id}-${i}-s${j}`, who: "note", text: s, at: reply.at });
-        if (t.words) lines.push({ key: `${reply.id}-${i}`, who: t.who === "owner" ? "you" : "agent", text: t.words, at: reply.at });
-        if (t.asks) lines.push({ key: `${reply.id}-${i}-a`, who: "note", text: `It asks you: ${t.asks.text || t.asks.prompt}. Answering here comes in a later step: answer it on the computer.`, at: reply.at });
+        const when = t.at || at;
+        if (t.words) lines.push({ key: `${k}-${when}-${i}`, who: t.who, text: t.cut ? `${t.words} (${t.cut} more characters on the computer)` : t.words, at: when });
+        for (const [j, step] of t.steps.entries()) lines.push({ key: `${k}-${when}-${i}-s${j}`, who: "note", text: step, at: when });
+        if (t.asks && i === m.turns.length - 1) asks = t.asks;
       });
-      lineMap.set(k, [...lines, ...mine]);
+      const a = asks as AgentAsks | null;
+      // What it waits on the visitor for comes last, whatever came after it here: it is what is so now.
+      const waiting: AgentLine | null = !a ? null : { key: `${k}-asks-${at}`, who: "note", text: a.kind === "plan" ? `It asks you to approve its plan: ${a.words}` : `It asks you: ${a.questions.map((q) => `${q.question}${q.options.length ? ` (${q.options.join(", ")})` : ""}`).join(" ")}`, at };
+      record.set(k, { lines, asks: a, waiting });
     }
     changed();
   };
@@ -391,18 +418,18 @@ export function createAgents(o: AgentsOptions): Agents {
     const me = o.me();
     if (!me) return { ok: false, said: "Sign in first." };
     const vault = await o.vault(me);
-    if (!vault) return { ok: false, said: "Your sign-in address hasn't let BitPortal seal messages to your computers yet." };
+    if (!vault) return { ok: false, said: "Your sign-in address hasn't let BitPortal send private messages to your computers yet." };
     const rumor = buildCommand({ from: me, to: host.pubkey, verb, content, now: sec(), nonce: newNonce(o.random) });
     if (!rumor) return { ok: false, said: "That couldn't be written." };
     let wrap: NostrEvent | null;
     try {
       const seal = await vault.sign(sealTemplate(await vault.sealTo(host.pubkey, JSON.stringify(rumor)), sec()));
-      if (seal.pubkey !== me) return { ok: false, said: "Your signer sealed it as someone else." };
+      if (seal.pubkey !== me) return { ok: false, said: "Your sign-in address signed it as someone else." };
       wrap = wrapSeal(seal, host.pubkey, { now: sec() });
     } catch {
-      return { ok: false, said: "Your sign-in address wouldn't seal it." };
+      return { ok: false, said: "Your sign-in address wouldn't send it." };
     }
-    if (!wrap) return { ok: false, said: "That couldn't be sealed." };
+    if (!wrap) return { ok: false, said: "That couldn't be sent privately." };
     sent.set(rumor.id, { host: host.pubkey, session, verb });
     const urls = relaysOf(host);
     await waitOpen(urls);
@@ -439,7 +466,17 @@ export function createAgents(o: AgentsOptions): Agents {
         const trouble = !cs.length ? "No relay to reach it on." : cs.some((c) => c?.open && !c.refused) ? "" : (cs.find((c) => c?.refused)?.refused ?? (cs.some((c) => c?.open) ? "" : "Its relays can't be reached just now. They are tried again."));
         return { host, state: st?.state ?? null, heardAt: st?.heardAt ?? 0, trouble };
       }),
-    lines: (host, session) => lineMap.get(keyOf(host, session)) ?? [],
+    lines: (host, session) => {
+      const k = keyOf(host, session);
+      const r = record.get(k);
+      // The visitor's own words, once the session's record has them: shown once, from the record. Words its record
+      // doesn't have (still queued, or not taken) stay as this page sent them.
+      const said = new Set((r?.lines ?? []).filter((l) => l.who === "user").map((l) => l.text));
+      const mine = (lineMap.get(k) ?? []).filter((l) => l.who !== "you" || !said.has(l.text));
+      const all = [...(r?.lines ?? []), ...mine].map((l, i) => ({ l, i })).sort((x, y) => x.l.at - y.l.at || x.i - y.i).map((x) => x.l);
+      return r?.waiting ? [...all, r.waiting] : all;
+    },
+    asks: (host, session) => record.get(keyOf(host, session))?.asks ?? null,
     session: (host, session) => states.get(host)?.state.sessions.find((s) => s.id === session) ?? null,
     asking: () => [...states.entries()].filter(([h]) => hostKeys().has(h)).reduce((n, [, s]) => n + s.state.sessions.filter((x) => x.state === "asks").length, 0),
     offers: () => [...offered.values()].filter((x) => !hostKeys().has(x.pubkey) && !ignored.has(x.pubkey)),
@@ -450,15 +487,16 @@ export function createAgents(o: AgentsOptions): Agents {
     },
     list,
     open: async (host, session) => {
-      if (!hostBy(host)) return;
+      const h = hostBy(host);
+      if (!h) return;
       lookedAt = now();
-      // A session's own words come with the hosts' `open` (agents-hosts.md, phase 3), which no host takes yet: asked
-      // for, it is refused as no verb at all. Until hosts say they take it, nothing is asked, and the conversation
-      // says so once. Its `messages` are drawn whenever a host sends them.
-      if (openRefused.has(keyOf(host, session)) || messagesAt.has(keyOf(host, session))) return;
-      openRefused.add(keyOf(host, session));
-      push(host, session, { who: "note", text: "Its own words aren't shown here yet: its computer doesn't send them. What you send, and how it went, show here.", at: sec() }, "no-open");
-      changed();
+      // Its record, now and as it changes, for OPEN_S (agents-hosts.md §2, `open`); asked again while it is shown.
+      const k = keyOf(host, session);
+      following = { key: k, host, session, at: now() };
+      if (!openRefused.has(k)) await command(h, "open", { session, for: OPEN_S }, session);
+    },
+    close: () => {
+      following = null;
     },
     send: async (host, session, text) => {
       const h = hostBy(host);
@@ -496,6 +534,12 @@ export function createAgents(o: AgentsOptions): Agents {
       sync();
       ticker ??= setInterval(() => {
         if (!running || now() - lookedAt > LOOKING_MS) return;
+        const f = following;
+        if (f && now() - f.at >= REOPEN_MS && !openRefused.has(f.key)) {
+          f.at = now();
+          const h = hostBy(f.host);
+          if (h) void command(h, "open", { session: f.session, for: OPEN_S }, f.session);
+        }
         for (const h of o.hosts()) if (now() - (listedAt.get(h.pubkey) ?? 0) >= RELIST_MS) void list(h.pubkey);
       }, 5_000);
       changed();
@@ -507,6 +551,9 @@ export function createAgents(o: AgentsOptions): Agents {
       ticker = null;
       states.clear();
       lineMap.clear();
+      record.clear();
+      messagesAt.clear();
+      following = null;
       offered.clear();
       changed();
     },
