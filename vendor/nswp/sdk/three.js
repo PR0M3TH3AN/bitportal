@@ -170,7 +170,7 @@ import {
   worldSaves,
   worldSigner,
   youCard
-} from "./shared-NKAAH5RA.js";
+} from "./shared-LSPZ5OT2.js";
 import {
   DOCENT_LIMITS,
   DOCENT_MESH,
