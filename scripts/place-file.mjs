@@ -10,6 +10,10 @@
 // site vouches, is not in it: sharing a browser's permissions is for the worlds BitPortal itself lists. Beside them:
 // each of our worlds' new name (its bitportal.network address, where the move takes it), BitPortal's own address and
 // BitLogin's family. The door's own origin (portal.bitblocks.network) is always in without being listed.
+//
+// `signin`: the origins whose sign-in BitBrowser keeps for every world of the place, so a visitor signed in once is
+// known in each without a press (the owner, 2026-12-09: "No press"). BitLogin at both of its names, as BitPortal's
+// pages frame both. At most 8. A BitBrowser without the key's support (before 0056) reads past it.
 
 /** The file's place under the site. */
 export const PLACE_FILE = ".well-known/bitbrowser-place.json";
@@ -18,6 +22,9 @@ export const PLACE_MOST_ORIGINS = 5000;
 export const PLACE_MOST_BYTES = 512 * 1024;
 /** Always listed: BitPortal's own address, and BitLogin's at both of its names. */
 export const PLACE_ALWAYS = Object.freeze(["https://bitportal.network", "https://login.bitportal.network", "https://bitlogin.network"]);
+/** The sign-in origins BitBrowser keeps for the place, and the most it takes. */
+export const PLACE_SIGNIN = Object.freeze(["https://bitlogin.network", "https://login.bitportal.network"]);
+export const PLACE_MOST_SIGNIN = 8;
 /** The door's own origin: in without being listed. */
 export const PLACE_DOOR = "https://portal.bitblocks.network";
 
@@ -55,9 +62,11 @@ export function placeFile(bundle, { verifyEvent, parseListEvent, parseWorldEvent
     if (ours && ours[1] !== "portal") origins.add(`https://${ours[1]}.bitportal.network`);
   }
   origins.delete(PLACE_DOOR);
-  const file = { version: 1, origins: [...origins].sort() };
+  const file = { version: 1, origins: [...origins].sort(), signin: [...PLACE_SIGNIN] };
   const text = `${JSON.stringify(file, null, 1)}\n`;
   if (file.origins.length > PLACE_MOST_ORIGINS) throw new Error(`place file: ${file.origins.length} origins, more than ${PLACE_MOST_ORIGINS}`);
+  if (file.signin.length > PLACE_MOST_SIGNIN) throw new Error(`place file: ${file.signin.length} sign-in origins, more than ${PLACE_MOST_SIGNIN}`);
+  for (const o of file.signin) if (!origins.has(o)) throw new Error(`place file: sign-in origin ${o} isn't one of the place's origins`);
   if (Buffer.byteLength(text) >= PLACE_MOST_BYTES) throw new Error("place file: 512 KB or more");
   return { file, text };
 }
