@@ -135,6 +135,14 @@ export interface DocentFigure extends Figure {
      */
     showFace(name: string | null): void;
     /**
+     * Speak for `seconds`: the eye shows the set's speaking faces in turn (`DOCENT_SPEAKING`: its mouth shut, then
+     * open), then settles back to what it showed. Each call starts the time again; 0 stops at once. For figures a world
+     * makes (a character talking, `addTalk`'s `face`), as `showFace`; a named face shown while it speaks comes after.
+     */
+    speaking(seconds: number): void;
+    /** Whether it is speaking now. */
+    readonly isSpeaking: boolean;
+    /**
      * A performer's body over the step, from a world's own reading of its music (nswp-sdk/music): each number eased in
      * over a few frames, laid on the bones' stepped pose every step so nothing piles up from one frame to the next, and
      * nothing at all at null. `sway`: the chest's roll, radians, + to its left, within ±0.25. `breath`: 0 to 1, the chest
@@ -240,6 +248,11 @@ export declare const DOCENT_PERFORM_MOST: {
 };
 /** Where a person's eyes are above the floor they stand on, as worlds set it: the Docent's feet go this far below. */
 export declare const DOCENT_STANDING_EYES = 1.6;
+/** The set's faces a speaking Docent's eye shows in turn (its mouth shut, then open), and how long each stays, seconds. */
+export declare const DOCENT_SPEAKING: {
+    readonly faces: readonly ["smile", "curious"];
+    readonly flip: 0.16;
+};
 /**
  * The small seat a seated Docent sits on (`seatUnder`): its radius, and how far its top is below the hips, in metres
  * at the Docent's own size. Where its feet go from the hips: forward by this share of the thigh.

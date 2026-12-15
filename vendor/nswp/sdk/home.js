@@ -41,7 +41,7 @@ import {
   seatWords,
   taken,
   wireFrameGeometry
-} from "./shared-RVWG2NQU.js";
+} from "./shared-FD5PCBMN.js";
 import {
   BENCH_LENGTH,
   BENCH_LONGEST,
@@ -73,7 +73,7 @@ import {
   metalTone,
   mouldingPaint,
   mouldingProfile
-} from "./shared-QOGPIDCA.js";
+} from "./shared-EHBOIYE2.js";
 import {
   OFFER_ICONS
 } from "./shared-FWPDYWEO.js";

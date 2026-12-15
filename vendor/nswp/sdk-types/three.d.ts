@@ -179,7 +179,7 @@ export declare function addViewControls(controls: Controls, d: {
 }): Promise<boolean>;
 export { createFigure, type Figure, type FigureFacts, type FigureStyle } from "./figure.js";
 export { addLookEditor, createLookPreview, LOOK_BESIDE_GAP, type LookBeside, type LookEditorOptions, type LookHats, type LookPreview, type WornHat } from "./look-editor.js";
-export { createDocent, DOCENT_LIMITS, DOCENT_MESH, docentMeshBySize, type DocentDesignation, type DocentFigure, type DocentMoves, type DocentOptions } from "./docent.js";
+export { createDocent, DOCENT_LIMITS, DOCENT_MESH, DOCENT_SPEAKING, DOCENT_STANDING_EYES, docentMeshBySize, type DocentDesignation, type DocentFigure, type DocentMoves, type DocentOptions } from "./docent.js";
 export { shareSkeletons } from "./skeletons.js";
 export { floorIsClear, type FloorClearOptions } from "./floor-clear.js";
 export { PERSON_FACES } from "./docent-screens.js";
@@ -269,3 +269,4 @@ export { createLibrary, type Library, type LibraryOptions } from "./library.js";
 export { CHAMBER_ORDER, createChamber, createCrossing, laySign, SIGN, type ArriveOptions, type Chamber, type Crossing, type CrossingOptions, type CrossingRead, type CrossingState, type SignRow } from "./chamber.js";
 export { CARD, type CardRead, type CrossingAnswer, type CrossingCard } from "./crossing-card.js";
 export { addCameraControls, canRecord, recordClip, saveFile, takePicture, takeSelfie, type Camera, type CameraOptions, type Capture, type Clip } from "./camera.js";
+export { addTalk, lineSeconds, talkLines, TALK_HINT, TALK_PANEL, WALK_AWAY, OPENING_MS, ENDED_STAYS_S, type AddTalkOptions, type Talk, type TalkView } from "./talk.js";

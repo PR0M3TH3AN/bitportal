@@ -43,7 +43,7 @@ import {
   palmOnGrip,
   shareSkeletons,
   watchDocentView
-} from "./shared-QOGPIDCA.js";
+} from "./shared-EHBOIYE2.js";
 import {
   OFFER_ICONS,
   addDoorControls,
@@ -111,6 +111,7 @@ import {
   DEFAULT_THEME,
   FEED_LIMITS,
   ICONS,
+  MEAN_REACH,
   addViewCover,
   ago,
   archSwaps,
@@ -199,7 +200,7 @@ import {
 } from "./shared-GREYRXEQ.js";
 
 // packages/sdk/src/home.ts
-import * as THREE34 from "three";
+import * as THREE35 from "three";
 import { categoryWords, itemsWords, checkDestination as checkDestination2, checkPictureBytes, encodeNaddr, LAYOUT_LIMITS, portalTarget, WORLD_KIND as WORLD_KIND3 } from "@nswp/core";
 
 // packages/sdk/src/environment.ts
@@ -811,7 +812,7 @@ function mainDoorStill() {
 }
 
 // packages/sdk/src/three.ts
-import * as THREE32 from "three";
+import * as THREE33 from "three";
 import { KIT_VERSION, startMeter } from "@nswp/core";
 
 // packages/sdk/src/turn.ts
@@ -942,13 +943,13 @@ function layRows(o, s, scale, inner) {
     const r = run;
     run = null;
     if (r.kind === "swatch") {
-      const W3 = SHEET_LOOK.swatch;
+      const W4 = SHEET_LOOK.swatch;
       const pad = SHEET_LOOK.swatches.pad;
-      const per = Math.max(1, Math.floor((inner - pad[1] * 2 + SHEET_LOOK.swatches.gap[1]) / (W3.width + SHEET_LOOK.swatches.gap[1])));
-      const each = W3.arch[1] + W3.gap + Math.max(0, W3.sill[1] + W3.sillAt) + W3.gap + W3.text * S * scale * LH;
+      const per = Math.max(1, Math.floor((inner - pad[1] * 2 + SHEET_LOOK.swatches.gap[1]) / (W4.width + SHEET_LOOK.swatches.gap[1])));
+      const each = W4.arch[1] + W4.gap + Math.max(0, W4.sill[1] + W4.sillAt) + W4.gap + W4.text * S * scale * LH;
       const rows = Math.ceil(r.items.length / per);
       const box = full2({ id: `swatches:${r.items[0].id}`, kind: "swatches", h: pad[0] + rows * each + (rows - 1) * SHEET_LOOK.swatches.gap[0] + pad[2] });
-      r.items.forEach((item, i) => boxes.push({ id: `act:${item.id}`, kind: "swatch", item, x: box.x + pad[1] + i % per * (W3.width + SHEET_LOOK.swatches.gap[1]), y: box.y + pad[0] + Math.floor(i / per) * (each + SHEET_LOOK.swatches.gap[0]), w: W3.width, h: each, lines: [item.label] }));
+      r.items.forEach((item, i) => boxes.push({ id: `act:${item.id}`, kind: "swatch", item, x: box.x + pad[1] + i % per * (W4.width + SHEET_LOOK.swatches.gap[1]), y: box.y + pad[0] + Math.floor(i / per) * (each + SHEET_LOOK.swatches.gap[0]), w: W4.width, h: each, lines: [item.label] }));
     } else {
       const T = SHEET_LOOK.tile;
       const min = two ? SHEET_LOOK.tiles.min : SHEET_LOOK.tiles.narrowMin;
@@ -1482,16 +1483,16 @@ function drawBox(g, view, b, o, p) {
       return;
     }
     case "swatch": {
-      const W3 = SHEET_LOOK.swatch;
+      const W4 = SHEET_LOOK.swatch;
       const item = b.item;
       if (o.hollow === b.id) return;
       const color = item.color || "#888888";
-      const ax = b.x + (W3.width - W3.arch[0]) / 2;
+      const ax = b.x + (W4.width - W4.arch[0]) / 2;
       const ay = b.y - (hot ? 2 : 0);
-      const fill = g.createLinearGradient(0, ay, 0, ay + W3.arch[1]);
+      const fill = g.createLinearGradient(0, ay, 0, ay + W4.arch[1]);
       fill.addColorStop(0, color);
       fill.addColorStop(1, `${color}4d`);
-      box(ax, ay, W3.arch[0], W3.arch[1], [W3.corners[0], W3.corners[0], W3.corners[1], W3.corners[1]]);
+      box(ax, ay, W4.arch[0], W4.arch[1], [W4.corners[0], W4.corners[0], W4.corners[1], W4.corners[1]]);
       g.fillStyle = fill;
       g.fill();
       g.strokeStyle = color;
@@ -1503,10 +1504,10 @@ function drawBox(g, view, b, o, p) {
         g.stroke();
         g.restore();
       } else g.stroke();
-      g.fillStyle = item.on ? color : ink(W3.sillInk);
-      g.fillRect(b.x + (W3.width - W3.sill[0]) / 2, b.y + W3.arch[1] + W3.gap + W3.sillAt, W3.sill[0], W3.sill[1]);
+      g.fillStyle = item.on ? color : ink(W4.sillInk);
+      g.fillRect(b.x + (W4.width - W4.sill[0]) / 2, b.y + W4.arch[1] + W4.gap + W4.sillAt, W4.sill[0], W4.sill[1]);
       g.textAlign = "center";
-      textAt(item.label, b.x + W3.width / 2, b.y + W3.arch[1] + W3.gap + Math.max(0, W3.sill[1] + W3.sillAt) + W3.gap, font(scale, W3.text), item.on ? ink(1) : ink(W3.ink), false);
+      textAt(item.label, b.x + W4.width / 2, b.y + W4.arch[1] + W4.gap + Math.max(0, W4.sill[1] + W4.sillAt) + W4.gap, font(scale, W4.text), item.on ? ink(1) : ink(W4.ink), false);
       g.textAlign = "left";
       return;
     }
@@ -4495,9 +4496,9 @@ function createWorldSigner(opts) {
       if (state !== "unlocked" || !frame || !more.includes("messages") || !isHex644(to) || !words) return Promise.resolve(null);
       return askAbout({ t: "seal", id: `m${++n}`, to, text: words }, (reply) => reply.t === "sealed" && isSealAsked(reply, { pubkey, to, text: words }) ? { message: reply.message, seals: reply.seals } : null);
     },
-    unwrap(wrap) {
-      if (state !== "unlocked" || !frame || !more.includes("messages") || !looksLikeWrap(wrap, pubkey ?? "")) return Promise.resolve(null);
-      return askAbout({ t: "unwrap", id: `m${++n}`, event: wrap }, (reply) => reply.t === "message" && (reply.message.from === pubkey || reply.message.to.includes(pubkey ?? "")) ? reply.message : null);
+    unwrap(wrap2) {
+      if (state !== "unlocked" || !frame || !more.includes("messages") || !looksLikeWrap(wrap2, pubkey ?? "")) return Promise.resolve(null);
+      return askAbout({ t: "unwrap", id: `m${++n}`, event: wrap2 }, (reply) => reply.t === "message" && (reply.message.from === pubkey || reply.message.to.includes(pubkey ?? "")) ? reply.message : null);
     },
     reach(relays) {
       if (state !== "unlocked" || !frame || !more.includes("messages")) return Promise.resolve(null);
@@ -4513,9 +4514,9 @@ function createWorldSigner(opts) {
       const asked2 = { pubkey, to, text: words, ...replyTo ? { replyTo } : {} };
       return askAbout({ t: "sessionsSeal", id: `s${++n}`, to, text: words, ...replyTo ? { replyTo } : {} }, (reply) => reply.t === "sessionsSealed" && isSessionsSealAsked(reply, asked2) ? { message: reply.message, seals: reply.seals } : null);
     },
-    sessionsOpen(wrap) {
-      if (state !== "unlocked" || !frame || !looksLikeWrap(wrap, pubkey ?? "")) return Promise.resolve(null);
-      return askAbout({ t: "sessionsOpen", id: `s${++n}`, event: wrap }, (reply) => {
+    sessionsOpen(wrap2) {
+      if (state !== "unlocked" || !frame || !looksLikeWrap(wrap2, pubkey ?? "")) return Promise.resolve(null);
+      return askAbout({ t: "sessionsOpen", id: `s${++n}`, event: wrap2 }, (reply) => {
         if (reply.t === "refused") return reply.why === "not-sessions" ? "not-sessions" : null;
         return reply.t === "sessionsMessage" && pubkey ? readSessionsMessage(reply.message, pubkey) : null;
       });
@@ -10077,17 +10078,17 @@ function textSprite(text, color, width) {
 }
 function speechSprite(text, width = 0.8) {
   const FULL = 768;
-  const PAD3 = 30;
+  const PAD4 = 30;
   const LINE3 = 54;
   const TAIL = 22;
   const canvas = document.createElement("canvas");
   const g = canvas.getContext("2d");
   const font2 = "500 42px system-ui, sans-serif";
   g.font = font2;
-  const rows = wrapWords(text, (t) => g.measureText(t).width, FULL - PAD3 * 2, 5);
-  const wide = Math.ceil(Math.max(80, ...rows.map((r) => g.measureText(r).width))) + PAD3 * 2;
+  const rows = wrapWords(text, (t) => g.measureText(t).width, FULL - PAD4 * 2, 5);
+  const wide = Math.ceil(Math.max(80, ...rows.map((r) => g.measureText(r).width))) + PAD4 * 2;
   canvas.width = Math.min(FULL, wide);
-  canvas.height = rows.length * LINE3 + PAD3 * 1.4 + TAIL;
+  canvas.height = rows.length * LINE3 + PAD4 * 1.4 + TAIL;
   const h = canvas.height - TAIL;
   g.fillStyle = "rgba(246,248,251,0.95)";
   g.beginPath();
@@ -10099,7 +10100,7 @@ function speechSprite(text, width = 0.8) {
   g.fillStyle = "#141a22";
   g.font = font2;
   g.textBaseline = "middle";
-  rows.forEach((row, i) => g.fillText(row, PAD3, PAD3 * 0.7 + LINE3 * (i + 0.5), canvas.width - PAD3 * 2));
+  rows.forEach((row, i) => g.fillText(row, PAD4, PAD4 * 0.7 + LINE3 * (i + 0.5), canvas.width - PAD4 * 2));
   const tex = new THREE17.CanvasTexture(canvas);
   tex.colorSpace = THREE17.SRGBColorSpace;
   const sprite = new THREE17.Sprite(new THREE17.SpriteMaterial({ map: tex, depthWrite: false, transparent: true }));
@@ -12096,9 +12097,9 @@ function createMessages(opts) {
     if (hand.pubkey() !== me) return;
     if (got) learnFrom(got.relays, now());
     const wraps = (got?.events ?? []).filter((e) => !tried.has(e.id) && looksLikeWrap2(e, me)).slice(0, MOST2);
-    for (const wrap of wraps) {
-      tried.add(wrap.id);
-      const message = await hand.open(wrap).catch(() => null);
+    for (const wrap2 of wraps) {
+      tried.add(wrap2.id);
+      const message = await hand.open(wrap2).catch(() => null);
       if (hand.pubkey() !== me) return;
       if (!message || read.has(message.id)) continue;
       read.set(message.id, message);
@@ -12397,10 +12398,10 @@ function createSessions(o) {
     try {
       while (queue.length) {
         const known = announced.size;
-        const wrap = queue.shift();
-        const read = await o.hand.open(wrap);
+        const wrap2 = queue.shift();
+        const read = await o.hand.open(wrap2);
         if (read === "not-sessions") {
-          if (waiting.length < SESSIONS_KEPT.waiting) waiting.push(wrap);
+          if (waiting.length < SESSIONS_KEPT.waiting) waiting.push(wrap2);
         } else if (read) {
           keep(read);
           changed();
@@ -12791,7 +12792,7 @@ function addRoomControls(controls, presence, opts = {}) {
         pubkey: signedInHere,
         ready: () => worldSigner().more.includes("messages"),
         seal: (to, text) => worldSigner().seal(to, text),
-        open: (wrap) => worldSigner().unwrap(wrap),
+        open: (wrap2) => worldSigner().unwrap(wrap2),
         reach: (relays) => worldSigner().reach(relays)
       },
       known: (pubkey) => !!follows().people.follows()?.includes(pubkey),
@@ -12881,7 +12882,7 @@ function addRoomControls(controls, presence, opts = {}) {
           pubkey: signedInHere,
           auth: (relay, challenge) => worldSigner().sessionsAuth(relay, challenge),
           seal: (to, text, replyTo) => worldSigner().sessionsSeal(to, text, replyTo),
-          open: (wrap) => worldSigner().sessionsOpen(wrap)
+          open: (wrap2) => worldSigner().sessionsOpen(wrap2)
         }
       });
       sessionsTab = addSessionsControls(controls, { sessions, pubkey: signedInHere });
@@ -17428,21 +17429,21 @@ function canvasTexture(width, height, draw2) {
   return texture;
 }
 function noteTexture(source, ink) {
-  const W3 = 1024;
+  const W4 = 1024;
   const pad = 56;
   const measure = document.createElement("canvas").getContext("2d");
   measure.font = "40px system-ui, sans-serif";
-  const lines = wrapText(source.text, W3 - pad * 2, (s) => measure.measureText(s).width);
+  const lines = wrapText(source.text, W4 - pad * 2, (s) => measure.measureText(s).width);
   const H3 = Math.round(Math.min(2048, Math.max(360, pad * 2 + lines.length * 56 + 12)));
-  const texture = canvasTexture(W3, H3, (g) => {
+  const texture = canvasTexture(W4, H3, (g) => {
     g.fillStyle = "#0a1018";
-    g.fillRect(0, 0, W3, H3);
+    g.fillRect(0, 0, W4, H3);
     g.fillStyle = ink;
     g.textBaseline = "top";
     g.font = "40px system-ui, sans-serif";
     lines.forEach((line, i) => g.fillText(line, pad, pad + i * 56));
   });
-  return { texture, aspect: W3 / H3 };
+  return { texture, aspect: W4 / H3 };
 }
 function glyphTexture(glyph, ink) {
   return canvasTexture(128, 128, (g) => {
@@ -17983,12 +17984,12 @@ function askForNote(done) {
   dialog.setAttribute("aria-label", "Write a note");
   Object.assign(dialog.style, { width: "min(92vw, 520px)", padding: "20px", border: "1px solid #2a3a4a", borderRadius: "14px", background: "#0a1018", color: "#eef5fb", font: "16px/1.5 system-ui, sans-serif" });
   const field = (el, label) => {
-    const wrap = document.createElement("label");
-    wrap.textContent = label;
-    Object.assign(wrap.style, { display: "grid", gap: "6px", marginBottom: "14px" });
+    const wrap2 = document.createElement("label");
+    wrap2.textContent = label;
+    Object.assign(wrap2.style, { display: "grid", gap: "6px", marginBottom: "14px" });
     Object.assign(el.style, { font: "inherit", padding: "10px", color: "inherit", background: "#101a26", border: "1px solid #2a3a4a", borderRadius: "8px" });
-    wrap.append(el);
-    return wrap;
+    wrap2.append(el);
+    return wrap2;
   };
   const title = document.createElement("input");
   title.maxLength = PANEL_LIMITS.titleChars;
@@ -19484,18 +19485,18 @@ function wrapWhole(measure, text, f, width) {
   return out;
 }
 function layCard2(m, countdown, measure) {
-  const W3 = CARD.width;
+  const W4 = CARD.width;
   const P = CARD.pad;
-  const inner = W3 - 2 * P;
+  const inner = W4 - 2 * P;
   const boxes = [];
   const lineH = (f) => Number.parseFloat(f.split(" ")[1]) * LH2;
   if (m.stopLabel !== null) {
     const h = CARD.button + 2 * P;
     boxes.push({ id: "stop", kind: "stop", x: P, y: P, w: inner, h: CARD.button, lines: [m.stopLabel], enabled: true, scrolls: false });
-    return { width: W3, height: h, view: { y: 0, h: 0 }, content: 0, boxes };
+    return { width: W4, height: h, view: { y: 0, h: 0 }, content: 0, boxes };
   }
   const card = m.card;
-  if (!card) return { width: W3, height: 0, view: { y: 0, h: 0 }, content: 0, boxes };
+  if (!card) return { width: W4, height: 0, view: { y: 0, h: 0 }, content: 0, boxes };
   let y = 0;
   const text = (id, kind, words, f, extra = {}) => {
     const lines = wrapWhole(measure, words, f, inner);
@@ -19569,7 +19570,7 @@ function layCard2(m, countdown, measure) {
   const viewH = Math.min(content, CARD.most - footH);
   for (const b of foot) b.y += viewH;
   boxes.push(...foot);
-  return { width: W3, height: viewH + footH, view: { y: 0, h: viewH }, content, boxes };
+  return { width: W4, height: viewH + footH, view: { y: 0, h: viewH }, content, boxes };
 }
 function cardAt(L, x, y, scroll) {
   if (x < 0 || y < 0 || x > L.width || y > L.height) return null;
@@ -19701,7 +19702,7 @@ var SIGN = { w: 1024, h: 384, across: 944, pad: 22, title: [84, 72, 60], address
 function laySign(measure, lines) {
   const font2 = (px, bold = false) => `${bold ? "bold " : ""}${px}px system-ui, sans-serif`;
   const [title = "", address = "", note = ""] = lines;
-  const rowsOf = (text, px, bold, alpha) => text ? wrapWhole(measure, text, font2(px, bold), SIGN.across).map((t) => ({ text: t, px, bold, alpha })) : [];
+  const rowsOf = (text, px, bold, alpha2) => text ? wrapWhole(measure, text, font2(px, bold), SIGN.across).map((t) => ({ text: t, px, bold, alpha: alpha2 })) : [];
   const room2 = SIGN.h - 2 * SIGN.pad;
   const tall = (rs) => rs.reduce((h, r) => h + r.px * 1.18, 0);
   let rows = [];
@@ -20546,6 +20547,676 @@ function addCameraControls(controls, d) {
   };
 }
 
+// packages/sdk/src/talk.ts
+import * as THREE32 from "three";
+
+// packages/sdk/src/dialogue.ts
+var emptyStory = () => ({
+  flags: {},
+  attitude: {},
+  saw: [],
+  visited: [],
+  chosen: [],
+  quest: {}
+});
+var STOP = /* @__PURE__ */ new Set([
+  "a",
+  "an",
+  "the",
+  "i",
+  "you",
+  "me",
+  "my",
+  "to",
+  "of",
+  "is",
+  "it",
+  "do",
+  "please",
+  "and",
+  "can",
+  "could",
+  "would",
+  "what",
+  "s"
+]);
+var tokens = (s) => s.toLowerCase().replace(/[^a-z0-9' ]+/g, " ").split(/\s+/).map((w) => w.replace(/'s?$/, "")).filter((w) => w && !STOP.has(w));
+function matchOption(said, options) {
+  const mine = new Set(tokens(said));
+  if (!mine.size) return null;
+  const scored = options.map((o, i) => {
+    const theirs = tokens(o);
+    const shared = theirs.filter((w) => mine.has(w)).length;
+    return {
+      i,
+      score: theirs.length ? shared / Math.sqrt(theirs.length * mine.size) : 0
+    };
+  });
+  scored.sort((a, b) => b.score - a.score);
+  const [best, next] = scored;
+  if (!best || best.score < 0.34) return null;
+  if (next && best.score - next.score < 0.1) return null;
+  return best.i;
+}
+var meets = (have, want = "claimed") => have !== null && (want === "claimed" || have === "granted");
+var DialogueRunner = class {
+  constructor(conversation, host) {
+    this.conversation = conversation;
+    this.host = host;
+    this.story = host.store.load(host.world, host.visitor) ?? emptyStory();
+    this.shared = host.store.loadShared(host.world);
+  }
+  conversation;
+  host;
+  story;
+  shared;
+  point = null;
+  shown = [];
+  /** Where it is, or null when not talking. */
+  get at() {
+    return this.point;
+  }
+  /** How the character feels about the visitor. */
+  get attitude() {
+    return this.story.attitude[this.conversation.id] ?? this.conversation.attitude ?? 0;
+  }
+  /** The visitor's quest log, open lines first. */
+  get quest() {
+    return Object.entries(this.story.quest).map(([id, q]) => ({ id, ...q })).sort((a, b) => Number(a.done) - Number(b.done));
+  }
+  /** A copy of the visitor's story here. */
+  get saved() {
+    return structuredClone(this.story);
+  }
+  /** The world saw the visitor do something ("served:tea"). */
+  note(event) {
+    this.reload();
+    if (!this.story.saw.includes(event)) {
+      this.story.saw.push(event);
+      this.keep();
+    }
+  }
+  /** Opens the conversation at its start. */
+  open() {
+    this.reload();
+    return this.go(this.conversation.start);
+  }
+  /** The visitor picks an option shown; null when the conversation ends. */
+  choose(index) {
+    const op = this.shown[index];
+    if (!op || this.point === null)
+      return this.point === null ? null : this.view();
+    if (op.once)
+      this.story.chosen.push(
+        `${this.conversation.id}/${this.point}/${this.indexOf(op)}`
+      );
+    this.apply(op.do ?? []);
+    if (op.to === "end") {
+      this.point = null;
+      this.shown = [];
+      this.keep();
+      return null;
+    }
+    return this.go(op.to);
+  }
+  /** The visitor's own words, matched to an option shown; else the unmatched line, and nothing changes. */
+  answer(words) {
+    if (this.point === null) return null;
+    const i = matchOption(
+      words,
+      this.shown.map((o) => o.say)
+    );
+    if (i === null) {
+      this.host.say(this.conversation.unmatched ?? "Sorry, what was that?");
+      return this.view();
+    }
+    return this.choose(i);
+  }
+  /**
+   * The visitor's own words, at any tier (D148): the free matcher first;
+   * where it cannot place them and there is a voice, the voice is asked
+   * which shown option they meant, by its number; meaning none, a reply in
+   * character that changes nothing. With no voice, as `answer`.
+   */
+  async answerFreely(words) {
+    if (this.point === null) return null;
+    this.heard = words;
+    const shown = this.shown.map((o) => o.say);
+    const free = matchOption(words, shown);
+    if (free !== null) return this.choose(free);
+    const v = this.host.voice;
+    if (!v) return this.answer(words);
+    const at2 = this.point;
+    const picked = await this.timed(v.match({ said: words, options: shown }));
+    if (this.point !== at2) return this.point === null ? null : this.view();
+    if (picked !== null && picked >= 0 && picked < this.shown.length)
+      return this.choose(picked);
+    const reply = await this.timed(
+      v.chat({
+        said: words,
+        attitude: this.attitude,
+        lastLine: this.lineAt(at2).text
+      })
+    );
+    this.host.say(
+      reply ?? this.conversation.unmatched ?? "Sorry, what was that?"
+    );
+    return this.point === null ? null : this.view();
+  }
+  /** The visitor walks off: the conversation ends where it is. */
+  leave() {
+    this.point = null;
+    this.shown = [];
+  }
+  go(point) {
+    const n = this.conversation.nodes[point];
+    this.point = point;
+    const key = `${this.conversation.id}/${point}`;
+    if (!this.story.visited.includes(key)) this.story.visited.push(key);
+    this.apply(n.do ?? []);
+    const says = this.lineAt(point);
+    this.speak(says.text, says.key);
+    this.shown = (n.options ?? []).filter(
+      (o) => this.all(o.when) && !(o.once && this.story.chosen.includes(`${key}/${this.indexOf(o)}`))
+    );
+    this.keep();
+    const ended2 = !(n.options ?? []).length;
+    if (ended2) this.point = null;
+    if (this.host.expect) {
+      const next = [...new Set(this.shown.map((o) => o.to).filter((to) => to !== "end" && this.conversation.nodes[to]))];
+      if (next.length)
+        this.host.expect(
+          next.map((to) => {
+            const l = this.lineAt(to);
+            return this.host.baked?.[l.key] ?? l.text;
+          })
+        );
+    }
+    return {
+      point,
+      // What is said: the baked line where the world ships one.
+      says: this.host.baked?.[says.key] ?? says.text,
+      options: this.shown.map((o, index) => ({ index, say: o.say })),
+      ...ended2 ? { ended: true } : {}
+    };
+  }
+  view() {
+    return {
+      point: this.point,
+      says: (() => {
+        const l = this.lineAt(this.point);
+        return this.host.baked?.[l.key] ?? l.text;
+      })(),
+      options: this.shown.map((o, index) => ({ index, say: o.say }))
+    };
+  }
+  /** The line said at a point: its text, and its key for a baked line. */
+  lineAt(point) {
+    const n = this.conversation.nodes[point];
+    if (typeof n.says === "string") return { text: n.says, key: `${point}/0` };
+    const i = n.says.findIndex((s) => this.all(s.when));
+    const k = i >= 0 ? i : n.says.length - 1;
+    return { text: n.says[k].text, key: `${point}/${k}` };
+  }
+  /** The visitor's last own words, for the voice to hear. */
+  heard;
+  /** Says a line: baked if shipped; else by the voice, as written if it is slow or refuses. */
+  speak(authored, key) {
+    const baked = this.host.baked?.[key];
+    if (baked) return this.host.say(baked);
+    const v = this.host.voice;
+    if (!v) return this.host.say(authored);
+    const heard = this.heard;
+    this.heard = void 0;
+    void this.timed(
+      v.line({
+        authored,
+        attitude: this.attitude,
+        ...heard ? { heard } : {}
+      })
+    ).then((line) => this.host.say(line ?? authored));
+  }
+  /** A voice's answer, or null if it fails or takes longer than it may. */
+  timed(p) {
+    return new Promise((done) => {
+      const t = setTimeout(() => done(null), this.host.voiceMs ?? 2500);
+      p.then(
+        (v) => {
+          clearTimeout(t);
+          done(v);
+        },
+        () => {
+          clearTimeout(t);
+          done(null);
+        }
+      );
+    });
+  }
+  indexOf(o) {
+    return (this.conversation.nodes[this.point].options ?? []).indexOf(o);
+  }
+  all(conds) {
+    return (conds ?? []).every((c) => this.holds(c));
+  }
+  holds(c) {
+    if ("flag" in c)
+      return (this.story.flags[c.flag] ?? this.shared[c.flag] ?? false) === (c.is ?? true);
+    if ("attitude" in c)
+      return (c.attitude.atLeast === void 0 || this.attitude >= c.attitude.atLeast) && (c.attitude.atMost === void 0 || this.attitude <= c.attitude.atMost);
+    if ("state" in c)
+      return this.host.state?.(c.state.thing, c.state.key) === c.state.is;
+    if ("saw" in c) return this.story.saw.includes(c.saw);
+    if ("carries" in c)
+      return meets(this.host.carries?.(c.carries) ?? null, c.grade);
+    if ("achievement" in c)
+      return (this.conversation.takesFrom ?? []).includes(c.from) && meets(this.host.achievement?.(c.achievement, c.from) ?? null, c.grade);
+    const v = c.visited.includes("/") ? c.visited : `${this.conversation.id}/${c.visited}`;
+    return this.story.visited.includes(v);
+  }
+  apply(effects) {
+    for (const e of effects) {
+      if ("set" in e) {
+        if (e.shared) {
+          this.shared[e.set] = e.to ?? true;
+          this.host.store.saveShared(this.host.world, this.shared);
+        } else this.story.flags[e.set] = e.to ?? true;
+      } else if ("attitude" in e) {
+        this.story.attitude[this.conversation.id] = Math.max(
+          -10,
+          Math.min(10, this.attitude + e.attitude)
+        );
+      } else if ("quest" in e) {
+        this.story.quest[e.quest] = {
+          line: e.line,
+          done: !!e.done,
+          from: this.conversation.speaker
+        };
+      } else if ("order" in e) this.host.order?.(e.order);
+      else if ("play" in e) this.host.play?.(e.play);
+    }
+  }
+  /** Another character's conversation may have changed the visitor's story since: start from the save. */
+  reload() {
+    if (this.point !== null) return;
+    this.story = this.host.store.load(this.host.world, this.host.visitor) ?? this.story;
+    this.shared = this.host.store.loadShared(this.host.world);
+  }
+  keep() {
+    this.host.store.save(this.host.world, this.host.visitor, this.story);
+    this.host.changed?.(this.saved);
+  }
+};
+
+// packages/sdk/src/talk.ts
+var WALK_AWAY = 4.5;
+var OPENING_MS = 400;
+var ENDED_STAYS_S = 3;
+function lineSeconds(text) {
+  const n = text.replace(/\s+/g, " ").trim().length;
+  return Math.min(6, Math.max(0.8, n / 15));
+}
+var TALK_PANEL = { wide: 0.62, far: 1.05, phoneFar: 0.78, below: 0.14, beside: 0.46, underFace: 0.06 };
+var TALK_HINT = {
+  intense: "\u2191 \u2193 or the wheel, then F to say it",
+  casual: "Click a line, or \u2191 \u2193 and F. Esc leaves",
+  touch: "Tap a line",
+  headset: "Point at a line and pull the trigger"
+};
+var BYE = /^(good)?bye\b|^farewell|^see you/i;
+function talkLines(turn3) {
+  const own = turn3 && !turn3.ended ? turn3.options.map((x) => x.say) : [];
+  const lines = own.some((l) => BYE.test(l)) ? own : [...own, "Goodbye."];
+  return { lines, own: own.length };
+}
+var PX2 = 2;
+var W3 = SHEET_LOOK.sheet.narrow;
+var PAD3 = 16;
+var ROW = SHEET_LOOK.row.height;
+var GAP2 = SHEET_LOOK.rows.gap;
+var ORDER = 25;
+function alpha(css, a) {
+  const c = new THREE32.Color(css);
+  return `rgba(${Math.round(c.r * 255)},${Math.round(c.g * 255)},${Math.round(c.b * 255)},${a})`;
+}
+function wrap(g, text, most, max) {
+  const out = [];
+  let line = "";
+  for (const word of text.split(/\s+/).filter(Boolean)) {
+    const next = line ? `${line} ${word}` : word;
+    if (g.measureText(next).width <= most || !line) line = next;
+    else {
+      out.push(line);
+      line = word;
+    }
+  }
+  if (line) out.push(line);
+  if (out.length > max) {
+    out.length = max;
+    out[max - 1] = `${out[max - 1].replace(/\s*\S*$/, "")}\u2026`;
+  }
+  return out;
+}
+function addTalk(controls, o) {
+  const panel = new THREE32.Group();
+  panel.name = "nswp-talk";
+  panel.visible = false;
+  o.parent.add(panel);
+  const material = new THREE32.MeshBasicMaterial({ transparent: true, depthTest: false, depthWrite: false });
+  const sheet = new THREE32.Mesh(new THREE32.PlaneGeometry(1, 1), material);
+  sheet.renderOrder = ORDER;
+  panel.add(sheet);
+  const canvas = typeof document !== "undefined" ? document.createElement("canvas") : null;
+  const g = canvas?.getContext("2d") ?? null;
+  let texture = null;
+  let rows = [];
+  const hit = new THREE32.MeshBasicMaterial({ visible: false });
+  let runner = null;
+  let store = null;
+  void Promise.resolve(o.host.store).then(
+    (s) => void (store = s),
+    () => void 0
+  );
+  let turn3 = null;
+  let said = "";
+  let marked = 0;
+  let open = false;
+  let openedAt = -Infinity;
+  let endsIn = 0;
+  let menuUp = false;
+  let lineMeans = null;
+  const placedFrom = new THREE32.Vector3(Infinity, 0, 0);
+  const eyes = new THREE32.Vector3();
+  const there = new THREE32.Vector3();
+  const now = () => typeof performance !== "undefined" ? performance.now() : Date.now();
+  const way = () => o.presenting() ? "headset" : controls.moving();
+  const shown = (line) => o.show ? o.show(line) : line;
+  const runnerOf = () => {
+    if (runner || !store) return runner;
+    const s = store;
+    runner = new DialogueRunner(o.conversation, {
+      ...o.host,
+      store: s,
+      say: (text) => {
+        said = text;
+        draw2();
+        o.face?.speaking(lineSeconds(shown(text)));
+        o.host.say?.(text);
+      }
+    });
+    return runner;
+  };
+  const draw2 = () => {
+    if (!open) return;
+    const t = controls.theme;
+    const { lines } = talkLines(turn3);
+    const hint = TALK_HINT[way()];
+    const textW = W3 - PAD3 * 2;
+    let theirs = [];
+    const font2 = (size, weight = 400) => `${weight} ${size}px ${SHEET_LOOK.text.family}`;
+    if (g) {
+      g.font = font2(17);
+      theirs = wrap(g, shown(said || turn3?.says || "\u2026"), textW, 5);
+    } else theirs = [shown(said || turn3?.says || "\u2026")];
+    const top = PAD3 + 18 + 8;
+    const lineH = 23;
+    const rowsTop = top + theirs.length * lineH + 12;
+    const height = Math.ceil(rowsTop + lines.length * (ROW + GAP2) + 8 + 18 + PAD3);
+    if (g && canvas) {
+      canvas.width = W3 * PX2;
+      canvas.height = height * PX2;
+      g.setTransform(PX2, 0, 0, PX2, 0, 0);
+      g.clearRect(0, 0, W3, height);
+      const box = (x, y, w, h, r) => {
+        g.beginPath();
+        g.roundRect(x, y, w, h, r);
+      };
+      box(0.5, 0.5, W3 - 1, height - 1, SHEET_LOOK.sheet.corners[0]);
+      g.fillStyle = alpha(t.glass, 0.88);
+      g.fill();
+      g.strokeStyle = alpha(t.ink, SHEET_LOOK.glass.edge);
+      g.lineWidth = 1;
+      g.stroke();
+      g.fillStyle = t.accent;
+      g.fillRect(SHEET_LOOK.sheet.corners[0], 0, W3 - SHEET_LOOK.sheet.corners[0] * 2, SHEET_LOOK.sheet.top.line);
+      g.textBaseline = "middle";
+      g.font = font2(12, 700);
+      g.fillStyle = t.accent;
+      g.fillText(o.name.toUpperCase().slice(0, 40), PAD3, PAD3 + 9);
+      g.font = font2(17);
+      g.fillStyle = t.ink;
+      theirs.forEach((l, i) => g.fillText(l, PAD3, top + i * lineH + lineH / 2));
+      g.font = font2(15);
+      lines.forEach((l, i) => {
+        const y = rowsTop + i * (ROW + GAP2);
+        const on = i === marked;
+        box(PAD3, y, textW, ROW, SHEET_LOOK.row.corners);
+        g.fillStyle = on ? alpha(t.accent, SHEET_LOOK.row.primaryFill) : alpha(t.ink, SHEET_LOOK.row.fill);
+        g.fill();
+        g.strokeStyle = on ? alpha(t.accent, SHEET_LOOK.row.primaryEdge) : alpha(t.ink, SHEET_LOOK.row.edge);
+        g.stroke();
+        g.fillStyle = t.accent;
+        if (on) g.fillText("\u25B8", PAD3 + 10, y + ROW / 2);
+        g.fillStyle = t.ink;
+        const words = wrap(g, l, textW - 40, 1)[0] ?? "";
+        g.fillText(words, PAD3 + 28, y + ROW / 2);
+      });
+      g.font = font2(12);
+      g.fillStyle = alpha(t.ink, 0.6);
+      g.fillText(hint, PAD3, height - PAD3 - 9);
+      if (!texture || texture.image !== canvas || texture.userData.h !== canvas.height) {
+        texture?.dispose();
+        texture = new THREE32.CanvasTexture(canvas);
+        texture.colorSpace = THREE32.SRGBColorSpace;
+        texture.userData = { h: canvas.height };
+        material.map = texture;
+        material.needsUpdate = true;
+      } else texture.needsUpdate = true;
+    }
+    const perPx = TALK_PANEL.wide / W3;
+    const grew = Math.abs(sheet.scale.y - height * perPx) > 1e-4;
+    sheet.scale.set(TALK_PANEL.wide, height * perPx, 1);
+    if (grew && open) place(true);
+    view = { open, name: o.name, says: shown(said || turn3?.says || ""), lines, marked, hint, way: way() };
+    const key = `${height}
+${lines.join("\n")}`;
+    if (key === rowsKey) return;
+    rowsKey = key;
+    for (const r of rows) r.removeFromParent(), r.geometry.dispose();
+    rows = lines.map((_, i) => {
+      const mesh = new THREE32.Mesh(new THREE32.PlaneGeometry(textW * perPx, ROW * perPx), hit);
+      mesh.name = `nswp-talk-line-${i}`;
+      const y = rowsTop + i * (ROW + GAP2) + ROW / 2;
+      mesh.position.set(0, (height / 2 - y) * perPx, 2e-3);
+      panel.add(mesh);
+      return mesh;
+    });
+    sayLines();
+  };
+  let rowsKey = "";
+  let view = { open: false, name: o.name, says: "", lines: [], marked: 0, hint: "", way: "casual" };
+  const sayLines = () => {
+    lineMeans?.done();
+    lineMeans = controls.means([{ meaning: "interact", says: "Say this", things: rows }]);
+    lineMeans.on("interact", (v, thing) => {
+      const i = rows.indexOf(thing);
+      if (v === true && i >= 0 && now() - openedAt >= OPENING_MS) sayLine(i);
+    });
+  };
+  const mark = (i) => {
+    const n = talkLines(turn3).lines.length;
+    marked = (i % n + n) % n;
+    draw2();
+  };
+  const sayLine = (i) => {
+    const r = runner;
+    if (!open || !r) return;
+    if (i >= talkLines(turn3).own) return close();
+    said = "";
+    turn3 = r.choose(turn3.options[i].index);
+    marked = 0;
+    if (!turn3) return close();
+    if (turn3.ended) endsIn = ENDED_STAYS_S;
+    draw2();
+  };
+  const typing = (e) => e.composedPath().some((n) => {
+    const el = n;
+    return el.tagName === "INPUT" || el.tagName === "TEXTAREA" || el.isContentEditable === true;
+  });
+  const onKey = (e) => {
+    if (!open || o.presenting() || menuUp || e.ctrlKey || e.metaKey || e.altKey || typing(e)) return;
+    const w = controls.moving();
+    if (e.code === "Escape") {
+      if (w === "intense") return;
+      e.stopPropagation();
+      e.preventDefault();
+      return close();
+    }
+    if (!["ArrowUp", "ArrowDown", "KeyF", "Enter", "NumpadEnter"].includes(e.code)) return;
+    e.stopPropagation();
+    e.preventDefault();
+    if (e.repeat) return;
+    if (e.code === "ArrowUp") mark(marked - 1);
+    else if (e.code === "ArrowDown") mark(marked + 1);
+    else sayLine(marked);
+  };
+  let wheelAt = -Infinity;
+  const onWheel = (e) => {
+    if (!open || o.presenting() || menuUp) return;
+    if (e.composedPath().some((n) => n.tagName === "NSWP-HUD")) return;
+    e.stopPropagation();
+    const t = now();
+    if (Math.abs(e.deltaY) < 4 || t - wheelAt < 120) return;
+    wheelAt = t;
+    mark(marked + Math.sign(e.deltaY));
+  };
+  const stopMenu = controls.onSignal((name) => {
+    if (name === "menuOpen") menuUp = true;
+    else if (name === "menuClose") menuUp = false;
+  });
+  const listen = (on) => {
+    if (typeof addEventListener !== "function") return;
+    if (on) {
+      addEventListener("keydown", onKey, true);
+      addEventListener("wheel", onWheel, { capture: true, passive: true });
+    } else {
+      removeEventListener("keydown", onKey, true);
+      removeEventListener("wheel", onWheel, { capture: true });
+    }
+  };
+  const ray = new THREE32.Raycaster();
+  const ahead = () => {
+    ray.setFromCamera(new THREE32.Vector2(0, 0), o.camera);
+    const met = ray.intersectObject(o.who, true)[0];
+    return !!met && met.distance <= MEAN_REACH + 0.75;
+  };
+  const useMeans = controls.means([{ meaning: "use", says: (o.says ?? `Talk to ${o.name}`).slice(0, 60), things: [o.who] }]);
+  useMeans.on("use", (v, thing) => {
+    if (v !== true || open) return;
+    if (thing === o.who || thing === void 0 && controls.moving() === "intense" && !o.presenting() && ahead()) openIt();
+  });
+  let placedAspect = 0;
+  const place = (force = false) => {
+    o.camera.getWorldPosition(eyes);
+    const cam = o.camera;
+    const aspect = cam.isPerspectiveCamera ? cam.aspect : 0;
+    if (!force && eyes.distanceTo(placedFrom) < 0.4 && aspect === placedAspect) return;
+    placedFrom.copy(eyes);
+    placedAspect = aspect;
+    o.who.getWorldPosition(there);
+    const to = new THREE32.Vector3(there.x - eyes.x, 0, there.z - eyes.z);
+    if (to.lengthSq() < 1e-6) o.camera.getWorldDirection(to).setY(0);
+    to.normalize();
+    const right = new THREE32.Vector3(-to.z, 0, to.x);
+    let far = Math.min(way() === "touch" ? TALK_PANEL.phoneFar : TALK_PANEL.far, Math.max(0.5, Math.hypot(there.x - eyes.x, there.z - eyes.z) * 0.7));
+    let beside = TALK_PANEL.beside;
+    if (cam.isPerspectiveCamera && !o.presenting()) {
+      const halfView = Math.tan(THREE32.MathUtils.degToRad(cam.fov) / 2) * cam.aspect * 0.92;
+      const half = TALK_PANEL.wide / 2;
+      if (half > far * halfView) far = half / halfView;
+      beside = Math.max(0, Math.min(beside, far * halfView - half));
+    }
+    const at2 = eyes.clone().addScaledVector(to, far).addScaledVector(right, beside);
+    at2.y = eyes.y - TALK_PANEL.below;
+    if (beside < TALK_PANEL.beside - 1e-3) at2.y = Math.min(at2.y, eyes.y - TALK_PANEL.underFace - sheet.scale.y / 2);
+    panel.parent?.updateWorldMatrix(true, false);
+    const local3 = panel.parent ? panel.parent.worldToLocal(at2.clone()) : at2;
+    panel.position.copy(local3);
+    panel.lookAt(eyes.x, at2.y, eyes.z);
+  };
+  const openIt = () => {
+    const r = runnerOf();
+    if (!r || open) return open;
+    open = true;
+    openedAt = now();
+    said = "";
+    marked = 0;
+    endsIn = 0;
+    turn3 = r.open();
+    if (turn3.ended) endsIn = ENDED_STAYS_S;
+    panel.visible = true;
+    place(true);
+    listen(true);
+    draw2();
+    return true;
+  };
+  const close = () => {
+    if (!open) return;
+    open = false;
+    runner?.leave();
+    o.face?.speaking(0);
+    turn3 = null;
+    panel.visible = false;
+    listen(false);
+    lineMeans?.done();
+    lineMeans = null;
+    rowsKey = "";
+    view = { ...view, open: false };
+    void store?.flush?.()?.catch?.(() => {
+    });
+  };
+  return {
+    get isOpen() {
+      return open;
+    },
+    open: openIt,
+    close,
+    get runner() {
+      return runnerOf();
+    },
+    panel,
+    update(dt) {
+      if (!open) return;
+      o.camera.getWorldPosition(eyes);
+      o.who.getWorldPosition(there);
+      if (Math.hypot(there.x - eyes.x, there.z - eyes.z) > WALK_AWAY) return close();
+      if (endsIn > 0 && (endsIn -= dt) <= 0) return close();
+      if (view.way !== way()) draw2();
+      place();
+    },
+    describe: () => ({ ...view, lines: [...view.lines] }),
+    whereIs(line) {
+      if (!open) return null;
+      const i = typeof line === "number" ? line : view.lines.indexOf(line);
+      const r = rows[i];
+      if (!r) return null;
+      r.updateWorldMatrix(true, false);
+      const p = r.getWorldPosition(new THREE32.Vector3());
+      return [p.x, p.y, p.z];
+    },
+    dispose() {
+      close();
+      useMeans.done();
+      stopMenu();
+      panel.removeFromParent();
+      for (const r of rows) r.geometry.dispose();
+      sheet.geometry.dispose();
+      material.dispose();
+      hit.dispose();
+      texture?.dispose();
+    }
+  };
+}
+
 // packages/sdk/src/three.ts
 async function capturePanorama(renderer, scene, position, opts = {}) {
   const width = panoramaWidth(opts.width);
@@ -20554,8 +21225,8 @@ async function capturePanorama(renderer, scene, position, opts = {}) {
   const previousTarget = renderer.getRenderTarget();
   const autoClearWas = renderer.autoClear;
   const fog = scene.fog;
-  const faceTarget = new THREE32.WebGLRenderTarget(Math.min(2048, width / 2), Math.min(2048, width / 2), { type: THREE32.HalfFloatType });
-  const faceCamera = new THREE32.PerspectiveCamera(90, 1, 0.05, 700);
+  const faceTarget = new THREE33.WebGLRenderTarget(Math.min(2048, width / 2), Math.min(2048, width / 2), { type: THREE33.HalfFloatType });
+  const faceCamera = new THREE33.PerspectiveCamera(90, 1, 0.05, 700);
   faceCamera.position.copy(position);
   let painter = null;
   try {
@@ -20565,7 +21236,7 @@ async function capturePanorama(renderer, scene, position, opts = {}) {
     painter = paintPanorama(renderer, width);
     PANORAMA_VIEWS.forEach((view, i) => {
       faceCamera.up.fromArray(view.up);
-      faceCamera.lookAt(position.clone().add(new THREE32.Vector3().fromArray(view.forward)));
+      faceCamera.lookAt(position.clone().add(new THREE33.Vector3().fromArray(view.forward)));
       faceCamera.updateMatrixWorld(true);
       renderer.autoClear = true;
       renderer.setRenderTarget(faceTarget);
@@ -20608,12 +21279,12 @@ async function decodePanorama(file, size) {
   return panoramaTexture(image);
 }
 function panoramaTexture(image) {
-  const texture = new THREE32.Texture(image);
-  texture.colorSpace = THREE32.SRGBColorSpace;
-  texture.wrapS = THREE32.RepeatWrapping;
+  const texture = new THREE33.Texture(image);
+  texture.colorSpace = THREE33.SRGBColorSpace;
+  texture.wrapS = THREE33.RepeatWrapping;
   texture.generateMipmaps = false;
-  texture.minFilter = THREE32.LinearFilter;
-  texture.magFilter = THREE32.LinearFilter;
+  texture.minFilter = THREE33.LinearFilter;
+  texture.magFilter = THREE33.LinearFilter;
   texture.needsUpdate = true;
   return texture;
 }
@@ -20623,14 +21294,14 @@ var PORTAL_SOFT_WATER = { bend: 45e-4, light: 0.04, sparkle: 0.12 };
 var noPicture = null;
 var blank = () => {
   if (!noPicture) {
-    noPicture = new THREE32.DataTexture(new Uint8Array([0, 0, 0, 255]), 1, 1);
+    noPicture = new THREE33.DataTexture(new Uint8Array([0, 0, 0, 255]), 1, 1);
     noPicture.userData.shared = true;
     noPicture.needsUpdate = true;
   }
   return noPicture;
 };
 var fadeNow = (hold, a) => {
-  const k = a.s <= 0 ? 1 : THREE32.MathUtils.clamp((hold.clock() - a.at) / a.s, 0, 1);
+  const k = a.s <= 0 ? 1 : THREE33.MathUtils.clamp((hold.clock() - a.at) / a.s, 0, 1);
   const e = k * k * (3 - 2 * k);
   return a.from + (a.to - a.from) * e;
 };
@@ -20662,8 +21333,8 @@ function ripplePortal(window2, at2, strength = 1) {
   window2.updateWorldMatrix(true, false);
   const local3 = window2.worldToLocal(at2.clone());
   const { min, max } = hold.box;
-  const u = THREE32.MathUtils.clamp((local3.x - min.x) / Math.max(1e-6, max.x - min.x), 0, 1);
-  const v = THREE32.MathUtils.clamp((local3.y - min.y) / Math.max(1e-6, max.y - min.y), 0, 1);
+  const u = THREE33.MathUtils.clamp((local3.x - min.x) / Math.max(1e-6, max.x - min.x), 0, 1);
+  const v = THREE33.MathUtils.clamp((local3.y - min.y) / Math.max(1e-6, max.y - min.y), 0, 1);
   const slots = hold.material.uniforms.ripples.value;
   slots[hold.next % PORTAL_WATER.ripples].set(u, v, hold.clock(), Math.max(0, Math.min(3, strength)));
   hold.next++;
@@ -20682,17 +21353,17 @@ function createPortalWindow(geometry, pano, opts = {}) {
     }
   };
   const motion = opts.motion ?? (() => !reduced());
-  const material = new THREE32.ShaderMaterial({
+  const material = new THREE33.ShaderMaterial({
     uniforms: {
       pano: { value: pano ?? blank() },
       amount: { value: pano ? 1 : 0 },
       soft: { value: blank() },
       softAmount: { value: 0 },
-      field: { value: new THREE32.Color(opts.field ?? 1915474) },
+      field: { value: new THREE33.Color(opts.field ?? 1915474) },
       mask: { value: opts.mask ?? null },
       useMask: { value: opts.mask ? 1 : 0 },
-      toLocal: { value: new THREE32.Matrix3() },
-      center: { value: new THREE32.Vector3() },
+      toLocal: { value: new THREE33.Matrix3() },
+      center: { value: new THREE33.Vector3() },
       reach: { value: Number.isFinite(reach) ? reach : 0 },
       flatPicture: { value: opts.picture === "flat" ? 1 : 0 },
       water: { value: water ? 1 : 0 },
@@ -20701,7 +21372,7 @@ function createPortalWindow(geometry, pano, opts = {}) {
       aspect: { value: aspect },
       rippleS: { value: PORTAL_WATER.rippleS },
       rippling: { value: 0 },
-      ripples: { value: Array.from({ length: PORTAL_WATER.ripples }, () => new THREE32.Vector4(0, 0, -1e4, 0)) }
+      ripples: { value: Array.from({ length: PORTAL_WATER.ripples }, () => new THREE33.Vector4(0, 0, -1e4, 0)) }
     },
     vertexShader: `varying vec3 vWorld; varying vec2 vUv;
       void main(){ vUv = uv; vec4 w = modelMatrix * vec4(position, 1.0); vWorld = w.xyz; gl_Position = projectionMatrix * viewMatrix * w; }`,
@@ -20810,10 +21481,10 @@ function createPortalWindow(geometry, pano, opts = {}) {
         gl_FragColor = vec4(colour, 1.0);
         #include <colorspace_fragment>
       }`,
-    side: THREE32.DoubleSide
+    side: THREE33.DoubleSide
   });
-  const mesh = new THREE32.Mesh(geometry, material);
-  const rotation = new THREE32.Matrix4();
+  const mesh = new THREE33.Mesh(geometry, material);
+  const rotation = new THREE33.Matrix4();
   const born = performance.now();
   const clock = () => (performance.now() - born) / 1e3;
   const hold = { material, clock, box, next: 0, amount: { from: pano ? 1 : 0, to: pano ? 1 : 0, at: 0, s: 0 }, soft: { from: 0, to: 0, at: 0, s: 0 } };
@@ -21011,17 +21682,17 @@ async function addViewControls(controls, d) {
 }
 
 // packages/sdk/src/door-offers.ts
-import * as THREE33 from "three";
+import * as THREE34 from "three";
 import { DOOR_OFFERS } from "@nswp/core";
 var OFFER_TILE = 0.24;
-var GAP2 = 0.03;
+var GAP3 = 0.03;
 var OFFER_COLUMN_X = -(PORTAL_WIDTH / 2 + 0.34);
 var FOOT2 = 0.32;
 function doorOfferPlaces(count2) {
   const n = Math.max(0, Math.floor(count2));
-  return Array.from({ length: n }, (_, i) => [OFFER_COLUMN_X, FOOT2 + (n - 1 - i) * (OFFER_TILE + GAP2), 0.05]);
+  return Array.from({ length: n }, (_, i) => [OFFER_COLUMN_X, FOOT2 + (n - 1 - i) * (OFFER_TILE + GAP3), 0.05]);
 }
-var tileGeo = new THREE33.PlaneGeometry(OFFER_TILE, OFFER_TILE);
+var tileGeo = new THREE34.PlaneGeometry(OFFER_TILE, OFFER_TILE);
 var OFFER_TILES_KEPT = 64;
 var tiles = /* @__PURE__ */ new Map();
 var tileKey = (icon, on, color, pointed) => `${icon}|${on ? 1 : 0}|${pointed ? 1 : 0}|${color.getHexString()}`;
@@ -21076,15 +21747,15 @@ function tileTexture(icon, on, color, pointed) {
   pen.lineJoin = "round";
   pen.strokeStyle = on ? pointed ? "#ffffff" : css : pointed ? "rgba(214, 226, 236, 0.8)" : "rgba(160, 174, 186, 0.42)";
   pen.stroke(new Path2D(ICONS[icon]));
-  const texture = new THREE33.CanvasTexture(canvas);
-  texture.colorSpace = THREE33.SRGBColorSpace;
+  const texture = new THREE34.CanvasTexture(canvas);
+  texture.colorSpace = THREE34.SRGBColorSpace;
   texture.anisotropy = 4;
   return texture;
 }
 function createDoorOffers(offers = [], opts = {}) {
-  const color = new THREE33.Color(opts.color ?? 5032432);
+  const color = new THREE34.Color(opts.color ?? 5032432);
   const textColor = opts.textColor ?? "#f2f3f6";
-  const group = new THREE33.Group();
+  const group = new THREE34.Group();
   group.name = "door-offers";
   const targets = [];
   let shown = [];
@@ -21154,7 +21825,7 @@ ${shown.find((o) => o.id === next).words}` : "";
       pointed = null;
       dropLabel();
       doorOfferPlaces(shown.length).forEach((at2, i) => {
-        const mesh = new THREE33.Mesh(tileGeo, new THREE33.MeshBasicMaterial({ transparent: true, toneMapped: false }));
+        const mesh = new THREE34.Mesh(tileGeo, new THREE34.MeshBasicMaterial({ transparent: true, toneMapped: false }));
         mesh.name = `offer:${shown[i].id}`;
         mesh.position.set(...at2);
         paint(mesh, shown[i]);
@@ -21331,7 +22002,7 @@ function archMaskTexture() {
   g.closePath();
   g.fillStyle = "#ffffff";
   g.fill();
-  archMask = new THREE34.CanvasTexture(canvas);
+  archMask = new THREE35.CanvasTexture(canvas);
   return archMask;
 }
 var frameGeometry2 = null;
@@ -21344,9 +22015,9 @@ function archFrameGeometry() {
   return frameGeometry2;
 }
 function veilMaterial(color) {
-  return new THREE34.ShaderMaterial({
-    side: THREE34.DoubleSide,
-    uniforms: { uTime: { value: 0 }, uColor: { value: color }, uAim: { value: 0 }, uSize: { value: new THREE34.Vector2(PORTAL_WIDTH, PORTAL_HEIGHT) }, uSpring: { value: PORTAL_SPRING } },
+  return new THREE35.ShaderMaterial({
+    side: THREE35.DoubleSide,
+    uniforms: { uTime: { value: 0 }, uColor: { value: color }, uAim: { value: 0 }, uSize: { value: new THREE35.Vector2(PORTAL_WIDTH, PORTAL_HEIGHT) }, uSpring: { value: PORTAL_SPRING } },
     vertexShader: "varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }",
     fragmentShader: `uniform float uTime; uniform vec3 uColor; uniform float uAim; uniform vec2 uSize; uniform float uSpring; varying vec2 vUv;
       float hash(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
@@ -21390,34 +22061,34 @@ function gateGlowGeometry() {
   const [w, h] = [PORTAL_WIDTH + 2.6, PORTAL_HEIGHT + 1.7];
   const parts = [];
   for (const z of [0.125, -0.125]) {
-    const sheet = new THREE34.PlaneGeometry(w, h);
+    const sheet = new THREE35.PlaneGeometry(w, h);
     sheet.translate(0, h / 2 - 0.2, z);
-    sheet.setAttribute("floor", new THREE34.Float32BufferAttribute([0, 0, 0, 0], 1));
+    sheet.setAttribute("floor", new THREE35.Float32BufferAttribute([0, 0, 0, 0], 1));
     parts.push(sheet);
   }
   const [pw, pd] = [3.4, 4.8];
-  const pool = new THREE34.PlaneGeometry(pw, pd);
-  pool.setAttribute("floor", new THREE34.Float32BufferAttribute([1, 1, 1, 1], 1));
+  const pool = new THREE35.PlaneGeometry(pw, pd);
+  pool.setAttribute("floor", new THREE35.Float32BufferAttribute([1, 1, 1, 1], 1));
   parts.push(pool);
   const names = ["position", "normal", "uv", "floor"];
-  const merged = new THREE34.BufferGeometry();
+  const merged = new THREE35.BufferGeometry();
   for (const name of names) {
     const size = parts[0].getAttribute(name).itemSize;
-    merged.setAttribute(name, new THREE34.Float32BufferAttribute(parts.flatMap((g) => Array.from(g.getAttribute(name).array)), size));
+    merged.setAttribute(name, new THREE35.Float32BufferAttribute(parts.flatMap((g) => Array.from(g.getAttribute(name).array)), size));
   }
   merged.setIndex(parts.flatMap((g, k) => Array.from(g.getIndex().array).map((i) => i + k * 4)));
   for (const g of parts) g.dispose();
-  merged.boundingBox = new THREE34.Box3(new THREE34.Vector3(-Math.max(w, pw) / 2, -0.2, -pd / 2), new THREE34.Vector3(Math.max(w, pw) / 2, h - 0.2, pd / 2));
-  merged.boundingSphere = merged.boundingBox.getBoundingSphere(new THREE34.Sphere());
+  merged.boundingBox = new THREE35.Box3(new THREE35.Vector3(-Math.max(w, pw) / 2, -0.2, -pd / 2), new THREE35.Vector3(Math.max(w, pw) / 2, h - 0.2, pd / 2));
+  merged.boundingSphere = merged.boundingBox.getBoundingSphere(new THREE35.Sphere());
   glowGeometry = merged;
   return merged;
 }
 function gateGlow(color, o = {}) {
-  const material = new THREE34.ShaderMaterial({
+  const material = new THREE35.ShaderMaterial({
     transparent: true,
     depthWrite: false,
-    blending: THREE34.AdditiveBlending,
-    side: THREE34.DoubleSide,
+    blending: THREE35.AdditiveBlending,
+    side: THREE35.DoubleSide,
     uniforms: { uColor: { value: color }, uPool: { value: o.pool ?? color }, uAim: { value: 0 }, uSpring: { value: o.spring ?? PORTAL_SPRING }, uRadius: { value: PORTAL_WIDTH / 2 + 0.09 }, uStrength: { value: DOOR_GLOW_STRENGTH } },
     vertexShader: "attribute float floor; varying vec2 vAt; varying float vFloor; void main(){ vAt = position.xy; vFloor = floor; vec3 p = floor > 0.5 ? vec3(position.x, 0.014, position.y) : position; gl_Position = projectionMatrix * modelViewMatrix * vec4(p, 1.0); }",
     fragmentShader: `uniform vec3 uColor; uniform vec3 uPool; uniform float uAim; uniform float uSpring; uniform float uRadius; uniform float uStrength; varying vec2 vAt; varying float vFloor;
@@ -21437,8 +22108,8 @@ function gateGlow(color, o = {}) {
         #include <colorspace_fragment>
       }`
   });
-  const group = new THREE34.Group();
-  const glow = new THREE34.Mesh(gateGlowGeometry(), material);
+  const group = new THREE35.Group();
+  const glow = new THREE35.Mesh(gateGlowGeometry(), material);
   glow.name = "gate-glow";
   group.add(glow);
   return { group, material };
@@ -21449,19 +22120,19 @@ function wireFrameGeometry() {
   const tube = 0.014;
   const sides = 4;
   const parts = [];
-  const line = (a, b) => parts.push(new THREE34.TubeGeometry(new THREE34.LineCurve3(a, b), 1, tube, sides, false));
+  const line = (a, b) => parts.push(new THREE35.TubeGeometry(new THREE35.LineCurve3(a, b), 1, tube, sides, false));
   const arch = (r, z) => {
-    line(new THREE34.Vector3(-r, 0, z), new THREE34.Vector3(-r, PORTAL_SPRING, z));
-    line(new THREE34.Vector3(r, 0, z), new THREE34.Vector3(r, PORTAL_SPRING, z));
-    const arc = new THREE34.EllipseCurve(0, PORTAL_SPRING, r, r, Math.PI, 0, true);
-    const head2 = new THREE34.CatmullRomCurve3(arc.getPoints(20).map((p) => new THREE34.Vector3(p.x, p.y, z)));
-    parts.push(new THREE34.TubeGeometry(head2, 20, tube, sides, false));
+    line(new THREE35.Vector3(-r, 0, z), new THREE35.Vector3(-r, PORTAL_SPRING, z));
+    line(new THREE35.Vector3(r, 0, z), new THREE35.Vector3(r, PORTAL_SPRING, z));
+    const arc = new THREE35.EllipseCurve(0, PORTAL_SPRING, r, r, Math.PI, 0, true);
+    const head2 = new THREE35.CatmullRomCurve3(arc.getPoints(20).map((p) => new THREE35.Vector3(p.x, p.y, z)));
+    parts.push(new THREE35.TubeGeometry(head2, 20, tube, sides, false));
   };
   const inner = PORTAL_WIDTH / 2;
   const outer = inner + 0.16;
   for (const z of [0.07, -0.07]) for (const r of [inner, outer]) arch(r, z);
-  for (const x of [-inner, inner, -outer, outer]) line(new THREE34.Vector3(x, 5e-3, 0.07), new THREE34.Vector3(x, 5e-3, -0.07));
-  for (const side of [-1, 1]) for (const z of [0.07, -0.07]) line(new THREE34.Vector3(side * inner, 5e-3, z), new THREE34.Vector3(side * outer, 5e-3, z));
+  for (const x of [-inner, inner, -outer, outer]) line(new THREE35.Vector3(x, 5e-3, 0.07), new THREE35.Vector3(x, 5e-3, -0.07));
+  for (const side of [-1, 1]) for (const z of [0.07, -0.07]) line(new THREE35.Vector3(side * inner, 5e-3, z), new THREE35.Vector3(side * outer, 5e-3, z));
   const positions = [];
   const normals = [];
   for (const g of parts) {
@@ -21471,32 +22142,32 @@ function wireFrameGeometry() {
     if (flat !== g) flat.dispose();
     g.dispose();
   }
-  wireGeometry = new THREE34.BufferGeometry();
-  wireGeometry.setAttribute("position", new THREE34.Float32BufferAttribute(positions, 3));
-  wireGeometry.setAttribute("normal", new THREE34.Float32BufferAttribute(normals, 3));
+  wireGeometry = new THREE35.BufferGeometry();
+  wireGeometry.setAttribute("position", new THREE35.Float32BufferAttribute(positions, 3));
+  wireGeometry.setAttribute("normal", new THREE35.Float32BufferAttribute(normals, 3));
   wireGeometry.computeBoundingBox();
   wireGeometry.computeBoundingSphere();
   return wireGeometry;
 }
 function createPortalGate(destination, opts = {}) {
   const main = opts.main ?? leadsToMainPlace(destination.url);
-  const color = new THREE34.Color(main ? MAIN_DOOR_NEON : opts.color ?? 5032432);
+  const color = new THREE35.Color(main ? MAIN_DOOR_NEON : opts.color ?? 5032432);
   const textColor = main ? "#ffd9a6" : opts.textColor ?? "#f2f3f6";
   const height = main ? MAIN_DOOR_HEIGHT : PORTAL_HEIGHT;
-  const group = new THREE34.Group();
+  const group = new THREE35.Group();
   const wire = !main && opts.frame === "wire";
   const alloy = wire ? null : createAlloy(color, main ? { gloss: 0.9 } : { gloss: 0.75 });
-  const wireMaterial = wire ? new THREE34.MeshBasicMaterial({ color, toneMapped: false }) : null;
-  const frame = new THREE34.Mesh(main ? mainDoorFrameGeometry() : wire ? wireFrameGeometry() : archFrameGeometry(), alloy ?? wireMaterial);
+  const wireMaterial = wire ? new THREE35.MeshBasicMaterial({ color, toneMapped: false }) : null;
+  const frame = new THREE35.Mesh(main ? mainDoorFrameGeometry() : wire ? wireFrameGeometry() : archFrameGeometry(), alloy ?? wireMaterial);
   const veil = main ? hyperspaceMaterial(mainDoorDetail()) : veilMaterial(color);
   const still = main ? mainDoorStill() : null;
   let hyperTime = 0;
-  const plane = new THREE34.PlaneGeometry(PORTAL_WIDTH, height);
-  const target = new THREE34.Mesh(plane, veil);
+  const plane = new THREE35.PlaneGeometry(PORTAL_WIDTH, height);
+  const target = new THREE35.Mesh(plane, veil);
   target.name = "portal";
   target.position.y = height / 2;
   const glowColor = color.clone();
-  const glow = gateGlow(glowColor, main ? { spring: MAIN_DOOR_SPRING, pool: new THREE34.Color(MAIN_DOOR_HYPERSPACE) } : {});
+  const glow = gateGlow(glowColor, main ? { spring: MAIN_DOOR_SPRING, pool: new THREE35.Color(MAIN_DOOR_HYPERSPACE) } : {});
   const glowEase = { from: color.clone(), to: color.clone(), left: 0, s: 0 };
   const offers = createDoorOffers(opts.offers ?? [], { color, textColor });
   if (main) offers.group.position.x = -0.32;
@@ -21574,7 +22245,7 @@ ${items}` : ""}`, textColor, 2.2);
     },
     setGlow(next, o = {}) {
       if (gone || main) return;
-      const to = next === null ? color : new THREE34.Color(next);
+      const to = next === null ? color : new THREE35.Color(next);
       const s = Math.max(0, o.fade ?? DOOR_GLOW_FADE_S);
       glowEase.from.copy(glowColor);
       glowEase.to.copy(to);
@@ -21618,7 +22289,7 @@ ${items}` : ""}`, textColor, 2.2);
       for (const w of windows) {
         const material = w.material;
         for (const u of Object.values(material.uniforms ?? {}))
-          if (u.value instanceof THREE34.Texture && u.value !== archMask && !u.value.userData.shared && !(w.userData.keepPicture && (u.value === material.uniforms.pano?.value || u.value === material.uniforms.soft?.value))) u.value.dispose();
+          if (u.value instanceof THREE35.Texture && u.value !== archMask && !u.value.userData.shared && !(w.userData.keepPicture && (u.value === material.uniforms.pano?.value || u.value === material.uniforms.soft?.value))) u.value.dispose();
         material.dispose();
       }
       windows.length = 0;
@@ -21648,12 +22319,12 @@ async function hangPicture(url, sha256, picture, maxW, maxH) {
     const image = new Image();
     image.src = URL.createObjectURL(new Blob([bytes]));
     await image.decode();
-    const texture = new THREE34.Texture(image);
-    texture.colorSpace = THREE34.SRGBColorSpace;
+    const texture = new THREE35.Texture(image);
+    texture.colorSpace = THREE35.SRGBColorSpace;
     texture.needsUpdate = true;
     const fit = Math.min(maxW / image.naturalWidth, maxH / image.naturalHeight);
     picture.scale.set(image.naturalWidth * fit / maxW, image.naturalHeight * fit / maxH, 1);
-    picture.material = new THREE34.MeshBasicMaterial({ map: texture });
+    picture.material = new THREE35.MeshBasicMaterial({ map: texture });
   } catch {
   }
 }
@@ -21670,42 +22341,42 @@ function createHalo(color, size) {
     fade.addColorStop(1, "rgba(255,255,255,0)");
     g.fillStyle = fade;
     g.fillRect(0, 0, 128, 128);
-    haloTexture = new THREE34.CanvasTexture(canvas);
+    haloTexture = new THREE35.CanvasTexture(canvas);
   }
-  const halo = new THREE34.Sprite(new THREE34.SpriteMaterial({ map: haloTexture, color, transparent: true, depthWrite: false, blending: THREE34.AdditiveBlending }));
+  const halo = new THREE35.Sprite(new THREE35.SpriteMaterial({ map: haloTexture, color, transparent: true, depthWrite: false, blending: THREE35.AdditiveBlending }));
   halo.scale.setScalar(size);
   return halo;
 }
 function buildRoom(layout, b) {
   if (layout.room.template !== "hall") return;
-  const W3 = 16;
+  const W4 = 16;
   const D = 14;
   const H3 = 4.5;
   const mid = -D / 2 + 5;
-  addWall(b.at([0, 0, mid - D / 2 - 0.1]), W3 + 0.6, H3);
-  addWall(b.at([-W3 / 2 - 0.1, 0, mid], 90), D, H3);
-  addWall(b.at([W3 / 2 + 0.1, 0, mid], -90), D, H3);
+  addWall(b.at([0, 0, mid - D / 2 - 0.1]), W4 + 0.6, H3);
+  addWall(b.at([-W4 / 2 - 0.1, 0, mid], 90), D, H3);
+  addWall(b.at([W4 / 2 + 0.1, 0, mid], -90), D, H3);
 }
 function buildItem(p, layout, b, soft, opts, portals, index, made2) {
-  const accent = new THREE34.Color(layout.room.accent);
+  const accent = new THREE35.Color(layout.room.accent);
   const textColor = opts.textColor ?? "#f2f3f6";
-  const g = new THREE34.Group();
+  const g = new THREE35.Group();
   b.at(p.position, p.rotation);
   if (p.source === "published") {
-    const box = new THREE34.LineSegments(new THREE34.EdgesGeometry(new THREE34.BoxGeometry(0.5, 0.5, 0.5)), new THREE34.LineBasicMaterial({ color: accent }));
+    const box = new THREE35.LineSegments(new THREE35.EdgesGeometry(new THREE35.BoxGeometry(0.5, 0.5, 0.5)), new THREE35.LineBasicMaterial({ color: accent }));
     box.position.y = 0.25;
     g.add(box);
     return g;
   }
   switch (p.type) {
     case "frame": {
-      const W3 = 1.2;
+      const W4 = 1.2;
       const H3 = 0.9;
-      addPictureFrame(b, W3, H3);
-      const picture = new THREE34.Mesh(new THREE34.PlaneGeometry(W3, H3), new THREE34.MeshBasicMaterial({ color: 857632 }));
+      addPictureFrame(b, W4, H3);
+      const picture = new THREE35.Mesh(new THREE35.PlaneGeometry(W4, H3), new THREE35.MeshBasicMaterial({ color: 857632 }));
       picture.position.z = 0.012;
       g.add(picture);
-      void hangPicture(p.args[0], p.args[1], picture, W3, H3);
+      void hangPicture(p.args[0], p.args[1], picture, W4, H3);
       return g;
     }
     case "portal": {
@@ -21729,7 +22400,7 @@ function buildItem(p, layout, b, soft, opts, portals, index, made2) {
       const halo = createHalo(accent, 1.5);
       halo.position.y = 1.64;
       const pool = createHalo(accent, 1);
-      const disc = new THREE34.Mesh(new THREE34.CircleGeometry(2.6, 40), new THREE34.MeshBasicMaterial({ map: pool.material.map, color: accent, transparent: true, opacity: 0.55, depthWrite: false, blending: THREE34.AdditiveBlending }));
+      const disc = new THREE35.Mesh(new THREE35.CircleGeometry(2.6, 40), new THREE35.MeshBasicMaterial({ map: pool.material.map, color: accent, transparent: true, opacity: 0.55, depthWrite: false, blending: THREE35.AdditiveBlending }));
       disc.rotation.x = -Math.PI / 2;
       disc.position.y = 0.012;
       g.add(halo, disc);
@@ -21752,13 +22423,13 @@ function buildItem(p, layout, b, soft, opts, portals, index, made2) {
   }
 }
 function createHome(layout, opts = {}) {
-  const group = new THREE34.Group();
+  const group = new THREE35.Group();
   group.name = `home:${layout.d}`;
-  const accent = new THREE34.Color(layout.room.accent);
-  const ground = new THREE34.Color(layout.room.color);
+  const accent = new THREE35.Color(layout.room.accent);
+  const ground = new THREE35.Color(layout.room.color);
   if (opts.lights !== false) {
-    group.add(new THREE34.HemisphereLight(16777215, ground, 0.9));
-    const key = new THREE34.DirectionalLight(16777215, 0.8);
+    group.add(new THREE35.HemisphereLight(16777215, ground, 0.9));
+    const key = new THREE35.DirectionalLight(16777215, 0.8);
     key.position.set(3, 9, 5);
     group.add(key);
   }
@@ -21769,7 +22440,7 @@ function createHome(layout, opts = {}) {
   const soft = b.tone.clone().lerp(accent, 0.03);
   buildRoom(layout, b);
   if (layout.room.template === "open") {
-    const edge = new THREE34.Mesh(new THREE34.RingGeometry(11.94, 12, 96), new THREE34.MeshBasicMaterial({ color: accent }));
+    const edge = new THREE35.Mesh(new THREE35.RingGeometry(11.94, 12, 96), new THREE35.MeshBasicMaterial({ color: accent }));
     edge.rotation.x = -Math.PI / 2;
     edge.position.y = 0.012;
     group.add(edge);
@@ -21782,7 +22453,7 @@ function createHome(layout, opts = {}) {
     if (p.source === "published") markers++;
     if (!object) return;
     object.position.set(...p.position);
-    object.rotation.y = THREE34.MathUtils.degToRad(p.rotation);
+    object.rotation.y = THREE35.MathUtils.degToRad(p.rotation);
     group.add(object);
   });
   let alloy = null;
@@ -22008,6 +22679,14 @@ export {
   canRecord,
   recordClip,
   addCameraControls,
+  WALK_AWAY,
+  OPENING_MS,
+  ENDED_STAYS_S,
+  lineSeconds,
+  TALK_PANEL,
+  TALK_HINT,
+  talkLines,
+  addTalk,
   capturePanorama,
   decodePanorama,
   panoramaTexture,
