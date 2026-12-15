@@ -221,7 +221,7 @@ export { DOOR_STAYED, fromDoorway, stepOutOfDoor } from "./door-stayed.js";
  * on the page, true after. Returns how to stop. Starting a session while one is on is the caller's to skip.
  */
 export { whenSessionGranted } from "./ui/headset.js";
-export { arriveImmersive, arrivalTimes, takeArrival, ARRIVE_CARD, ARRIVE_SESSION_INIT, type ArriveImmersiveOptions, type ArrivalTimes } from "./arrive.js";
+export { arriveImmersive, arrivalTimes, sayInputSources, takeArrival, ARRIVE_CARD, ARRIVE_SESSION_INIT, type ArriveImmersiveOptions, type ArrivalTimes } from "./arrive.js";
 export { loadPicture, loadPictureDots, onPicturesChange, PICTURE_LIMITS, setShowsPictures, showsPictures } from "./picture.js";
 export { addDeskControls, FOV_STEPS, LOOK_STEPS, lookScale, onDeskChange, setLookScale, setVisitorFov, visitorFov, watchFov } from "./desk.js";
 export { byName, figureAction, hereAs, identityAction, identityHost, identitySection, identityWords, onHereAs, seekPass, signerAction, signerNamed, useWorldSigner, worldGate, worldPeople, worldSaves, worldSigner, youCard, type Leaving } from "./ui/identity.js";
