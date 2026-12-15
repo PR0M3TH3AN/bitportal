@@ -21,10 +21,11 @@ describe("catalogue", () => {
   it("builds from the bundled starter set, in the curator's order", () => {
     const c = buildCatalog(starter);
     // Twelve worlds made for BitPortal (the nine, the Agent Playground since 2026-12-03, The Cathedral since 2026-12-04
-    // and The Forge since 2026-12-14) and four existing sites the curator lists.
+    // and The Forge since 2026-12-14, Astra's, announced by its own key) and four existing sites the curator lists.
     expect(c.entries.length).toBe(16);
     expect(c.entries.map((e) => e.rank)).toEqual([0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15]);
-    expect(c.entries[8]!.world.title).toBe("The Forge");
+    expect(c.entries[8]!.world.title).toBe("The Forge · Alpha");
+    expect(c.entries[8]!.event.pubkey).toBe("1ebcbe55ca4870feb5a864fa57d041b4e2980c927771c70d9e8cffbaa91f1396");
     expect(c.entries[0]!.world.title).toBe("The Tour");
     expect(c.curator.title).toContain("starter set");
     expect(c.entries.filter((e) => e.curatorListing).length).toBe(4);

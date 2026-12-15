@@ -36,6 +36,12 @@ describe("BitBrowser's place file", () => {
     const forged = { ...bundle.worlds[0], tags: bundle.worlds[0].tags.map((t: string[]) => (t[0] === "r" || t[0] === "url" ? [t[0], "https://forged.example/"] : t)) };
     const { origins } = (placeFile({ ...bundle, worlds: [...bundle.worlds, forged] }, core) as { file: { origins: string[] } }).file;
     expect(origins).not.toContain("https://forged.example");
+    // Signed well, by a key the list doesn't name for it (the Forge's own d, a stranger's key): not on the list.
+    const stranger = Uint8Array.from({ length: 32 }, (_, i) => (i === 0 ? 5 : 17));
+    const astra = bundle.worlds.find((w: { tags: string[][] }) => w.tags.some((t) => t[0] === "d" && t[1] === "forge"));
+    const impostor = core.finalizeEvent({ kind: astra.kind, content: astra.content, created_at: astra.created_at + 1, tags: astra.tags.map((t: string[]) => (t[0] === "r" ? ["r", "https://impostor.example/"] : t)) }, stranger);
+    const withImpostor = (placeFile({ ...bundle, worlds: [...bundle.worlds, impostor] }, core) as { file: { origins: string[] } }).file.origins;
+    expect(withImpostor).not.toContain("https://impostor.example");
     expect(() => placeFile({ ...bundle, set: { ...bundle.set, sig: "0".repeat(128) } }, core)).toThrow(/isn't signed/);
   });
 });

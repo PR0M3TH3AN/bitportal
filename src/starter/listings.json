@@ -16,7 +16,9 @@
     {
       "event": "src/starter/announcements/cathedral.event.json"
     },
-    "forge",
+    {
+      "event": "src/starter/announcements/forge.event.json"
+    },
     "foundry",
     "starter",
     {

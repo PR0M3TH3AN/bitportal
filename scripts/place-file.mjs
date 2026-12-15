@@ -36,8 +36,11 @@ export function placeFile(bundle, { verifyEvent, parseListEvent, parseWorldEvent
   if (!list.ok) throw new Error("place file: the starter set's list doesn't read as a list");
   const onList = new Set(list.value.worlds);
   const origins = new Set(PLACE_ALWAYS);
+  // Every world the curator's signed list names, each by its own signed announcement: by the curator's key (ours, and
+  // the listings it wrote), or by the key the list names for it (The Forge, Astra's own, the owner, 2026-12-14). The
+  // list's coordinate carries the key, so an announcement by any other key is not on it.
   for (const event of bundle.worlds ?? []) {
-    if (!verifyEvent(event) || event.pubkey !== curator) continue;
+    if (!verifyEvent(event)) continue;
     const world = parseWorldEvent(event);
     if (!world.ok || !onList.has(world.value.coordinate)) continue;
     let origin;
