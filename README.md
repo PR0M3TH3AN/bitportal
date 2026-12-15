@@ -321,6 +321,11 @@ holds the visitor in the headset only a moment for that page to ask.
     passed on is the kit's held one where it asked, never asked for twice
     (`go/arrive.ts`, `askThroughKit`).
 
+`trials/arrive-in-vr.mjs` checks it: VR entered and left with real presses in
+the room and in Cyberspace, and the room carried in with a grant asks once,
+with no press, before it is ready. For `/go/` with a grant, see
+`trials/go-straight-through.mjs` and `trials/way-home-carried.mjs`.
+
 ### Full screen in every world
 
 BitPortal is one place (the owner, 2026-12-04): a filled screen stays filled
