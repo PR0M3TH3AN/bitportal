@@ -16,6 +16,7 @@
  * (`held-<id>`, its bow `bow-<id>`).
  */
 import * as THREE from "three";
+import { MeshBuilder } from "./mesh.js";
 export interface InstrumentDecl {
     /** Its id, as the archive names its sound ("church-organ", "violin"). */
     id: string;
@@ -80,8 +81,16 @@ export declare const instrumentFor: (sound: string) => InstrumentDecl;
  */
 export declare function keyX(d: InstrumentDecl, key: number): number;
 /**
- * What its player sits on, in the player's own frame (+z the way it faces): a kit bench, solid and in the kit's own
- * style, drawn in `material` (a world's own alloy, so it matches its other benches), or null where its player stands.
+ * An orchestra player's chair, plain: `addBench`'s seat (0.6 m), back and legs as unbevelled boxes, with its line of
+ * light under the seat's front. A band's chairs are seen from the nave under their players, where a bench's bevels,
+ * slats and rails don't show, and seven of those were 4,382 triangles a view, as much as the hall's next mesh (the
+ * Messiah's band in a headset, 2026-12-14). This is 74 a chair; the top of its seat is the bench's (`BENCH_TOP`).
+ */
+export declare function addOrchestraChair(b: MeshBuilder, soft: THREE.ColorRepresentation): void;
+/**
+ * What its player sits on, in the player's own frame (+z the way it faces): a kit bench or stool, solid and in the
+ * kit's own style, or an orchestra's plain chair (`addOrchestraChair`), drawn in `material` (a world's own alloy, so it
+ * matches its other benches), or null where its player stands.
  */
 export declare function instrumentSeat(d: InstrumentDecl, material: THREE.Material): THREE.Mesh | null;
 /**

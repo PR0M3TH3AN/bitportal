@@ -17,10 +17,8 @@ import {
   mountMenu,
   portHere,
   sheetOf
-} from "./shared-SI447EXP.js";
-import {
-  ICONS
-} from "./shared-3U3L7H2U.js";
+} from "./shared-DFFZBU66.js";
+import "./shared-R56WZOMS.js";
 import {
   helpWords
 } from "./shared-EGXGKKYY.js";
@@ -35,15 +33,16 @@ import {
   picturesSwitch,
   setArrivesUnseen,
   unseenSwitch
-} from "./shared-X73OKJSN.js";
+} from "./shared-5M364TCE.js";
 import {
   BAR_FIRST,
+  ICONS,
   STANDARD_TABS,
   addViewCover,
   coloursFromLook,
   mixHex,
   standardTab
-} from "./shared-SFTUG6UO.js";
+} from "./shared-EN42QN6W.js";
 import "./shared-W7K55XR5.js";
 import {
   fullscreenAction,
@@ -170,7 +169,7 @@ function mergeView(base, world, from) {
   for (const s of shown) if (tileTabs.includes(s.id)) s.world = true;
   return {
     ...base,
-    world: tile && (tile.press || tileTabs.length) ? { name: tile.name, icon: iconOf(tile.icon), accent: from.accent ?? base.theme.accent, tabs: tileTabs, press: !!tile.press } : null,
+    world: tile && (tile.press || tileTabs.length) ? { name: tile.name, icon: iconOf(tile.icon), accent: from.accent ?? base.theme.accent, tabs: tileTabs, press: !!tile.press, toggle: !!tile.press && tile.toggle === true } : null,
     title: world.title || base.title,
     address: from.address,
     target: world.target[0] ?? "",

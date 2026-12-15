@@ -18,7 +18,7 @@ import { type PlaceOffer, type PlaceOffered } from "../offer.js";
 import { type ChatView, type UiChat } from "./chat.js";
 import { type FeedView, type UiFeed } from "./feed.js";
 import { type LettersView, type UiLetters } from "./letters.js";
-import type { IconName } from "./icons.js";
+import { type IconName } from "./icons.js";
 import { DEFAULT_THEME, type UiTheme } from "./theme.js";
 /**
  * The kit's one-time questions on how a visitor moves (fps.ts, visitor-switches.ts, comfort-controls.ts). At a
@@ -178,6 +178,15 @@ export interface UiWorldMenu {
     tabs?: string[];
     /** Instead of tabs: what pressing the tile does, for a menu the world draws itself. */
     press?: () => void;
+    /**
+     * With `press`: the arch is a toggle with the world's own interface, for a game that draws its own (the owner,
+     * 2026-12-14: "I see the arch icon as a toggle"; docs/world-owned-interface.md, "The Arch is a toggle"). No tile
+     * beside the arch: while BitPortal's menu is open, the arch's own spot shows this tile, and pressing it puts
+     * BitPortal's menu away, as Close does: the game hears `menuClose` and shows its own view again. The summons calls
+     * `press`; the arch, the quiet mark among them, opens BitPortal's menu. At a desk, on a phone and on the arm alike.
+     * Without `press` it is not read.
+     */
+    toggle?: boolean;
 }
 /** The world's tile as drawn (`UiView.world`). */
 export interface UiWorldView {
@@ -190,6 +199,8 @@ export interface UiWorldView {
     tabs: string[];
     /** The tile is a press of the world's own (`press`), not tabs. */
     press: boolean;
+    /** The arch is a toggle with the world's own interface (`UiWorldMenu.toggle`): the tile is drawn only in the arch's spot, while BitPortal's menu is open. */
+    toggle: boolean;
 }
 /** Names a world's tile may not take: the arch is BitPortal's, and nothing passes for it. */
 export declare const WORLD_TILE_REFUSED: {

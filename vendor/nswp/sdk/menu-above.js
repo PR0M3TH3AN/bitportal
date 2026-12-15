@@ -3,7 +3,7 @@ import {
 } from "./shared-EGXGKKYY.js";
 import {
   visitorsOwnRow
-} from "./shared-X73OKJSN.js";
+} from "./shared-5M364TCE.js";
 import {
   KIT_QUESTION_TABS,
   OFFER_ROW,
@@ -12,7 +12,7 @@ import {
   loadPicture,
   plainPress,
   viewCovers
-} from "./shared-SFTUG6UO.js";
+} from "./shared-EN42QN6W.js";
 import "./shared-W7K55XR5.js";
 import {
   changeSettings,
@@ -247,7 +247,7 @@ function describeWorld(view, state = {}, help = "", own = false) {
       rows: s.items.filter((i) => !(s.id === "travel" && !own && VISITORS_ROWS.includes(i.id)) && !kits(i.id) && i.kind !== "slider").map((i) => rowOf(i, onBar.has(i.id) && !i.id.startsWith(OFFER_ROW)))
     })).filter((s) => s.rows.length > 0 || s.card || s.id === "help" && about),
     // The world's own tile beside the client's arch (core `MenuTile`): its name and icon, and its tabs or its press.
-    ...view.world ? { tile: { name: view.world.name, ...view.world.icon ? { icon: view.world.icon } : {}, ...view.world.press ? { press: true } : { tabs: view.world.tabs } } } : {},
+    ...view.world ? { tile: { name: view.world.name, ...view.world.icon ? { icon: view.world.icon } : {}, ...view.world.press ? { press: true, ...view.world.toggle ? { toggle: true } : {} } : { tabs: view.world.tabs } } } : {},
     // What is in the visitor's hand does on a press ("Fire", "Reload"): the keys that lead the world's own bar. They
     // stand in the Bag, the visitor's own tab, which is never said upward: so they go up as rows of no tab, and lead
     // the client's bar as they lead the world's (core `MenuWorld.hand`). None on a touch screen, where the world
