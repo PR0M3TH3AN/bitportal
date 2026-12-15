@@ -15,6 +15,8 @@ export const SDK_LEFT = {
   ".": "the world's own entry, which this site doesn't use by itself",
   // NSWP 1666 (kit 0.159.0): arriveImmersive, takeArrival and arrivalTimes, with no three.js.
   "./arrive": "the light entry for pages with no three.js; BitPortal takes arriveImmersive and takeArrival from ./three",
+  // NSWP 1687: a world's conversations (nswp-sdk/dialogue), with no three.js.
+  "./dialogue": "a world's conversations; the portal draws none yet",
 };
 /** The source files to build, from the kit's own list. Throws where the two lists disagree, saying how. */
 export function sdkEntries(exported) {
