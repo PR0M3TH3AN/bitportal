@@ -1627,6 +1627,31 @@ npm run release:all
 npm run release:all -- --go
 ```
 
+Vercel builds nothing: the site is built here and Vercel is sent only what
+is published (the owner, 2026-12-15: "We should always build the sites
+ourselves. And send vercel only the publish version."). `npm run
+vercel-output` builds `dist/.vercel/output` from `dist/` with `vercel build`,
+using the project's settings as Vercel records them (all left at their
+defaults), and checks it: every file of `dist/` is there, and every header
+and redirect of `vercel.json` is in its routes, unchanged. That output, and
+only that, is what is deployed (`vercel deploy --prebuilt`, from `dist/`).
+`scripts/deploy.mjs` does both. It reads no keys.
+
+Whether the headers served are the same, address by address (pages, the
+room, the Airlock, the shell and its pictures, the item box, chunks, fonts,
+previews, the redirects), read only:
+
+```bash
+node scripts/compare-headers.mjs --output dist/.vercel/output https://portal.bitblocks.network
+```
+
+```bash
+node scripts/compare-headers.mjs https://before-preview.vercel.app https://after-preview.vercel.app
+```
+
+The first checks a built output against a deployment. The second compares
+two deployments, every header except those that differ on each request.
+
 ## Not built yet
 
 Profile pages,
