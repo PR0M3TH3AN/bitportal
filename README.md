@@ -700,8 +700,7 @@ A world whose announcement is to be signed by the same hand as the list (The
 Forge, made in NSWP, 2026-12-14) can be named in the list before it is signed:
 the first step takes its coordinate (key and `d`) from the unsigned
 announcement and says so. `--from-signed` checks every signature, so the
-bundle is never written until it is signed. The list's input waiting to be
-signed is kept in `src/starter/to-sign/` until the bundle is assembled.
+bundle is never written until it is signed.
 
 Until 2026-12-03 the set and its listings were signed by a separate curator key
 (`4bf82a93…`). Its events stay on the relays; nothing here reads them any more.
