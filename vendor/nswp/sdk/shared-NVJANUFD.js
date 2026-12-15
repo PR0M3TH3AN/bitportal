@@ -5,7 +5,7 @@ import {
   setShowsPictures,
   showsChat,
   showsPictures
-} from "./shared-EN42QN6W.js";
+} from "./shared-CQHDM6WR.js";
 import {
   arrivedSettings,
   clientPanelOpen,
@@ -450,7 +450,7 @@ function createFps(o) {
   let shown = false;
   const looking = () => document.pointerLockElement === o.dom;
   let lockedBefore = typeof document !== "undefined" && looking();
-  const active = () => enabled && !o.presenting();
+  const active = () => enabled && !o.presenting() && !o.freeCursor?.();
   const dot = document.createElement("div");
   dot.setAttribute("aria-hidden", "true");
   dot.style.cssText = "position:fixed;left:50%;top:50%;width:6px;height:6px;margin:-3px 0 0 -3px;border-radius:50%;background:#fff;opacity:.75;box-shadow:0 0 0 1px rgba(0,0,0,.55);pointer-events:none;z-index:5;display:none";
@@ -488,7 +488,7 @@ function createFps(o) {
     if (now === lockedBefore) return;
     lockedBefore = now;
     if (now) {
-      if (panelUp() || o.hud?.open) letGo();
+      if (!active() || panelUp() || o.hud?.open) letGo();
       return;
     }
     for (const k of Object.keys(held)) held[k] = false;
@@ -610,7 +610,7 @@ function createFps(o) {
   const at = o.camera.position.clone();
   return {
     get enabled() {
-      return enabled;
+      return enabled && !o.freeCursor?.();
     },
     setEnabled,
     get looking() {
@@ -620,6 +620,7 @@ function createFps(o) {
       if (!active()) {
         if (looking()) letGo();
         if (shown) {
+          onBlur();
           shown = false;
           dot.style.display = "none";
           o.dom.style.cursor = "";

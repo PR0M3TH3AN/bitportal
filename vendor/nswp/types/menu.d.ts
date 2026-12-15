@@ -40,6 +40,8 @@ export declare const MENU_LIMITS: {
     readonly hand: 2;
     /** Characters in words shown for a moment. */
     readonly say: 200;
+    /** Characters in the rest of them, shown only when the visitor presses More beside them (`more`). */
+    readonly sayMore: 300;
     /** Characters of text a `copy` row carries. */
     readonly copy: 2000;
     /** Characters typed into a `field` row. */
@@ -102,7 +104,7 @@ export declare const MENU_VISITOR_TABS: readonly ["you", "figure", "bag", "walle
  */
 export declare const MENU_WORLD_TABS: readonly ["travel", "room", "people", "camera", "panels", "view", "scores", "achievements", "guests", "sound", "help", "moving"];
 /** The few keys that are the visitor's, which a world forwards while it has the keyboard. Never any other. */
-export declare const MENU_KEYS: readonly ["summon", "escape", "menu", "1", "2", "3", "4", "5", "6", "7", "8", "9"];
+export declare const MENU_KEYS: readonly ["summon", "escape", "menu", "bar-next", "bar-prev", "bar-choose", "1", "2", "3", "4", "5", "6", "7", "8", "9"];
 export type MenuKey = (typeof MENU_KEYS)[number];
 /**
  * Before a tab's id, for the picture of the card at its head: a card has no id of its own, so its picture is sent
@@ -480,6 +482,7 @@ export type MenuWordUp = {
 } | {
     what: "say";
     say: string;
+    more?: string;
 } | {
     what: "settings";
     settings: TravelSettings;

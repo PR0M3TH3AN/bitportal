@@ -177,6 +177,17 @@ export declare function carriedOver(arrived: {
 /** What a visitor is told once they are among people again: where their microphone stands, and the one press. */
 export declare function carriedWords(carried: Carried, heard: boolean): string;
 /**
+ * The same words as one line and the rest (the orchestrator, 2026-12-15: "It becomes one line, "You are in the
+ * room", with a "More" that opens the rest in place. Sign in must never need a scroll on a phone or at a desk"). The
+ * line is where they stand; the rest, behind More, is what others see and hear and the one press for the microphone.
+ * In the menu's strip the line takes one line, so a tab's rows are never pushed out of sight by it
+ * (docs/backlog/room-notice-one-line.md).
+ */
+export declare function carriedLine(carried: Carried, heard: boolean): {
+    line: string;
+    more: string;
+};
+/**
  * The controls every world's view needs: enter or leave VR, and turn around.
  * Returns whether this device can enter VR at all.
  *

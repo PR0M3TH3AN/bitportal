@@ -17,8 +17,8 @@ import {
   mountMenu,
   portHere,
   sheetOf
-} from "./shared-DFFZBU66.js";
-import "./shared-R56WZOMS.js";
+} from "./shared-G7PRDOTX.js";
+import "./shared-2SKOVWM3.js";
 import {
   helpWords
 } from "./shared-EGXGKKYY.js";
@@ -33,7 +33,8 @@ import {
   picturesSwitch,
   setArrivesUnseen,
   unseenSwitch
-} from "./shared-5M364TCE.js";
+} from "./shared-NVJANUFD.js";
+import "./shared-36B4AUSG.js";
 import {
   BAR_FIRST,
   ICONS,
@@ -42,7 +43,7 @@ import {
   coloursFromLook,
   mixHex,
   standardTab
-} from "./shared-EN42QN6W.js";
+} from "./shared-CQHDM6WR.js";
 import "./shared-W7K55XR5.js";
 import {
   fullscreenAction,
@@ -528,7 +529,7 @@ function portBelow(frame, opts) {
     }
     if (word.what === "say") {
       const text = `${world?.title || new URL(origin).host}: ${word.say}`;
-      for (const fn of [...sayers]) fn(text);
+      for (const fn of [...sayers]) fn(text, word.more);
       return;
     }
     if (word.what === "settings") return void (world?.state.headset.presenting && (opts.onReported ?? changeSettings)(word.settings));
@@ -652,7 +653,7 @@ function portBelow(frame, opts) {
       say({ press: row.id, ...row.kind === "field" && typed !== void 0 ? { field: typed.slice(0, MENU_LIMITS.field) } : {} });
       return true;
     },
-    say: (text) => controls.say(text),
+    say: (text, more) => controls.say(text, more),
     onSay(fn) {
       sayers.add(fn);
       const stop = controls.onSay(fn);

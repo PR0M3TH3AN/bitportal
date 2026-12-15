@@ -8,7 +8,11 @@ import {
   scrollMore,
   skinCss,
   skinnable
-} from "./shared-R56WZOMS.js";
+} from "./shared-2SKOVWM3.js";
+import {
+  barWheel,
+  overWorld
+} from "./shared-36B4AUSG.js";
 import {
   ICONS,
   addViewCover,
@@ -21,7 +25,7 @@ import {
   rgb,
   sayStays,
   viewCovers
-} from "./shared-EN42QN6W.js";
+} from "./shared-CQHDM6WR.js";
 import {
   escapeDoes,
   escapeHeld,
@@ -41,7 +45,7 @@ function portHere(controls) {
     view: () => controls.view(),
     subscribe: (fn) => controls.subscribe(fn),
     run: (id, typed, file) => controls.run(id, typed, file),
-    say: (text) => controls.say(text),
+    say: (text, more) => controls.say(text, more),
     onSay: (fn) => controls.onSay(fn),
     signal: (name) => controls.signal(name),
     onSignal: (fn) => controls.onSignal(fn),
@@ -256,6 +260,9 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
 .key[aria-pressed="true"] .arch { background: rgba(var(--accent), ${alpha(SHEET_LOOK.key.onFill)}); color: rgb(var(--accent)); border-color: rgb(var(--accent)); }
 .key.primary .arch { background: rgb(var(--accent)); color: rgb(var(--glass)); border-color: rgb(var(--accent)); box-shadow: 0 0 18px rgba(var(--accent), .45); }
 .key.warn .arch { border-color: rgba(var(--warn), .7); color: rgb(var(--warn)); background: rgba(var(--warn), .08); }
+.key[aria-current="true"] .arch { outline: 3px solid rgb(var(--accent)); outline-offset: 2px; transform: translateY(-2px); }
+.key[aria-current="true"] .num { background: rgb(var(--accent)); color: rgb(var(--glass)); }
+.key[aria-current="true"] .name { color: rgb(var(--accent)); }
 .key:disabled { opacity: .5; cursor: default; }
 
 /* ---- a few words for a moment: bottom left */
@@ -285,6 +292,9 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
 .sheet > .says.one { height: calc(${SHEET_LOOK.text.line}em + ${SHEET_LOOK.says.pad}px); overflow: hidden; }
 .sheet > .says .say { line-height: 1.35; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 4; overflow: hidden; pointer-events: auto; cursor: pointer; }
 .sheet > .says .say:not(:last-child) { display: none; }
+/* More, beside a line that has the rest of its words behind it: pressed, the rest shows in place. */
+.say-more { margin-left: .35em; padding: 0 .25em; border: 0; background: none; color: rgb(var(--accent)); font: inherit; font-weight: 600; text-decoration: underline; cursor: pointer; pointer-events: auto; }
+.sheet > .says .say.opened { -webkit-line-clamp: 8; }
 
 /* ---- what the room writes: at the right-hand side. Put away, the newest lines pass by; open, a list and a place to write. */
 .chat { position: absolute; right: max(12px, env(safe-area-inset-right)); top: calc(max(12px, env(safe-area-inset-top)) + 54px);
@@ -785,7 +795,8 @@ function mountMenu(port, opts = {}) {
   bar.addEventListener(
     "wheel",
     (e) => {
-      if (Math.abs(e.deltaY) <= Math.abs(e.deltaX) || hotbar.scrollWidth <= hotbar.clientWidth) return;
+      if (startingForm() === "desk" && !open && !chatOnly && !host.classList.contains("no-hotbar-keys")) return;
+      if (e.ctrlKey || e.metaKey || Math.abs(e.deltaY) <= Math.abs(e.deltaX) || hotbar.scrollWidth <= hotbar.clientWidth) return;
       e.preventDefault();
       hotbar.scrollLeft += e.deltaY;
     },
@@ -1690,6 +1701,7 @@ function mountMenu(port, opts = {}) {
     pinIt.title = here?.pinned ? "" : view.pinsFull ? "Take a tab off your bar to keep another on it." : "It stays on your bar in every world that has this tab.";
     const barNow = JSON.stringify([view.hotbar, view.pins, open ? section : "", view.hotbar.map((i) => i.kept && i.picture ? markOf(i.picture()) : 0)]);
     if (barNow !== barDrawn) {
+      clearChoice();
       barDrawn = barNow;
       const firstKept = view.hotbar.findIndex((i) => i.kept);
       const firstWorld = view.hotbar.findIndex((i) => !!i.world && !i.kept);
@@ -2006,8 +2018,49 @@ function mountMenu(port, opts = {}) {
     if (!controls.setPinned(here.id, !here.pinned)) return controls.say("Your bar is full. Take a tab off it to keep another on it.");
     controls.say(here.pinned ? `${here.label} is off your bar.` : `${here.label} is on your bar, here and in every world that has it.`);
   });
+  let choice, choiceTimer = 0;
+  function clearChoice() {
+    if (!choice) return;
+    choice.removeAttribute("aria-current");
+    choice = void 0;
+    clearTimeout(choiceTimer);
+  }
+  const canBrowse = () => !host.hidden && (up || host.dataset.presence === "full") && !chatOnly && !open && chatState !== "open" && !bar.hidden && host.hasAttribute("data-bar") && !host.classList.contains("no-hotbar-keys") && startingForm() === "desk";
+  const browse = (dir) => {
+    if (!canBrowse()) return;
+    const keys = Array.from(hotbar.querySelectorAll("button.key:not(:disabled)"));
+    if (!keys.length) return;
+    let i = choice ? keys.indexOf(choice) : -1;
+    if (i < 0) i = dir > 0 ? -1 : 0;
+    clearChoice();
+    choice = keys[(i + dir + keys.length) % keys.length];
+    choice.setAttribute("aria-current", "true");
+    stopSliding();
+    choice.scrollIntoView({ block: "nearest", inline: "nearest", behavior: "instant" });
+    choiceTimer = window.setTimeout(clearChoice, 2500);
+  };
+  const choose = () => {
+    const b = choice;
+    clearChoice();
+    if (!b || !canBrowse() || !hotbar.contains(b)) return;
+    b.click();
+  };
+  const notch = barWheel();
+  const wheel = (e) => {
+    if (e.defaultPrevented || !overWorld(e) && !e.composedPath().includes(bar) || !canBrowse()) return;
+    const dir = notch(e);
+    if (!dir) return;
+    e.preventDefault();
+    browse(dir);
+  };
+  addEventListener("wheel", wheel, { passive: false });
+  addEventListener("pointerdown", clearChoice, true);
+  addEventListener("blur", clearChoice);
   const pressKey = (key) => {
     if (host.hidden || chatOnly) return;
+    if (key === "bar-next" || key === "bar-prev") return browse(key === "bar-next" ? 1 : -1);
+    if (key === "bar-choose") return choose();
+    clearChoice();
     if (key === "summon") return summon();
     if (key === "escape" && up && !open) return stepOut();
     if (key === "escape") {
@@ -2028,7 +2081,12 @@ function mountMenu(port, opts = {}) {
   const onKey = (e) => {
     if (host.hidden || !plainPress(e)) return;
     const at = e.composedPath()[0];
-    if (at && (at.tagName === "INPUT" || at.tagName === "TEXTAREA" || at.isContentEditable)) return;
+    if (at && (at.tagName === "INPUT" || at.tagName === "TEXTAREA" || at.tagName === "SELECT" || at.isContentEditable)) return clearChoice();
+    if (choice && e.key === "Enter" && !e.repeat && !e.ctrlKey && !e.shiftKey && canBrowse()) {
+      e.preventDefault();
+      return choose();
+    }
+    clearChoice();
     if (e.key === "Escape" && !chatOnly && up && !open) {
       e.preventDefault();
       return stepOut();
@@ -2128,26 +2186,51 @@ function mountMenu(port, opts = {}) {
   addEventListener("keydown", onSummonKey, listening);
   addEventListener("keyup", swallow, listening);
   for (const type of ["touchstart", "touchmove", "touchend", "touchcancel"]) addEventListener(type, onTouch, watching);
-  const stopSay = controls.onSay((text) => {
+  const stopSay = controls.onSay((text, more) => {
     const line = el("div", { class: "say glass coming" }, text);
     line.addEventListener("animationend", () => line.classList.remove("coming"), { once: true });
-    line.title = text;
+    const whole = more ? `${text}. ${more}` : text;
+    line.title = whole;
+    let going;
+    let gone;
     const away = () => {
+      clearTimeout(going);
+      clearTimeout(gone);
       line.remove();
       fitSays();
       keepSaysClear();
+    };
+    const stay = (words) => {
+      clearTimeout(going);
+      clearTimeout(gone);
+      line.classList.remove("going");
+      const stays = sayStays(words);
+      going = setTimeout(() => line.classList.add("going"), stays - 600);
+      gone = setTimeout(away, stays);
     };
     line.addEventListener("click", (e) => {
       e.stopPropagation();
       away();
     });
+    if (more) {
+      const words = el("span", {}, text);
+      const open2 = el("button", { class: "say-more", type: "button" }, "More");
+      open2.addEventListener("click", (e) => {
+        e.stopPropagation();
+        words.textContent = whole;
+        open2.remove();
+        line.classList.add("opened");
+        fitSays();
+        keepSaysClear();
+        stay(whole);
+      });
+      line.replaceChildren(words, " ", open2);
+    }
     says.append(line);
     while (says.childElementCount > 3) says.firstElementChild?.remove();
     fitSays();
     keepSaysClear();
-    const stays = sayStays(text);
-    setTimeout(() => line.classList.add("going"), stays - 600);
-    setTimeout(away, stays);
+    stay(whole);
   });
   const stop = controls.subscribe(draw);
   const onPageFocus = () => {
@@ -2224,6 +2307,10 @@ function mountMenu(port, opts = {}) {
       document.removeEventListener("visibilitychange", pressOver);
       stopSay();
       if (saysClear) clearInterval(saysClear);
+      clearChoice();
+      removeEventListener("wheel", wheel);
+      removeEventListener("pointerdown", clearChoice, true);
+      removeEventListener("blur", clearChoice);
       removeEventListener("keydown", onKey);
       removeEventListener("keydown", onEscapeFirst, true);
       stopLeft();

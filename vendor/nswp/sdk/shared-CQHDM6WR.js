@@ -1228,8 +1228,8 @@ function createControls(opts) {
       detail = next;
       changed();
     },
-    say(text) {
-      for (const fn of sayers) fn(text);
+    say(text, more) {
+      for (const fn of sayers) fn(text, more || void 0);
     },
     run(id, typed, file) {
       const a = actions.find((x) => x.id === id);

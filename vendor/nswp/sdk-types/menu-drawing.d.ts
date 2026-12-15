@@ -78,6 +78,12 @@ export interface LayOptions {
      * and go. Left out, the strip is one line high.
      */
     says?: string;
+    /**
+     * The line said has the rest of its words behind More, not yet pressed: the strip is pressable, as `says-more`
+     * (`sheetAt`, `boxAt`), and a press shows the rest in place (`said:more`). Opened, `says` is the whole, and the strip
+     * takes the room it wraps to, as the flat strip's does.
+     */
+    saysMore?: boolean;
 }
 /** The most lines a said line takes in the sheet's strip, as the flat strip's `line-clamp`. */
 export declare const SAYS_MOST_LINES = 4;

@@ -3,7 +3,11 @@ import {
 } from "./shared-EGXGKKYY.js";
 import {
   visitorsOwnRow
-} from "./shared-5M364TCE.js";
+} from "./shared-NVJANUFD.js";
+import {
+  barWheel,
+  overWorld
+} from "./shared-36B4AUSG.js";
 import {
   KIT_QUESTION_TABS,
   OFFER_ROW,
@@ -12,7 +16,7 @@ import {
   loadPicture,
   plainPress,
   viewCovers
-} from "./shared-EN42QN6W.js";
+} from "./shared-CQHDM6WR.js";
 import "./shared-W7K55XR5.js";
 import {
   changeSettings,
@@ -24,7 +28,8 @@ import {
   sayToClient,
   setSaver,
   sinceHere,
-  speakMenu
+  speakMenu,
+  startingForm
 } from "./shared-GREYRXEQ.js";
 import "./shared-QLSLERQ3.js";
 
@@ -371,8 +376,8 @@ function portAbove(controls, opts = {}) {
     if (has && name.startsWith("show:")) above.say({ show: name.slice(5) });
   });
   const tick = setInterval(changed, 400);
-  const stopSay = controls.onSay((text) => {
-    if (has && text) above.say({ say: text.slice(0, MENU_LIMITS.say) });
+  const stopSay = controls.onSay((text, more) => {
+    if (has && text) above.say({ say: text.slice(0, MENU_LIMITS.say), ...more ? { more: more.slice(0, MENU_LIMITS.sayMore) } : {} });
   });
   const setHas = (next) => {
     if (next === has) return know();
@@ -499,10 +504,34 @@ function portAbove(controls, opts = {}) {
   const tell = (key) => above.say({ key });
   const typing = (e) => {
     const at = e.composedPath?.()[0];
-    return !!at && (at.tagName === "INPUT" || at.tagName === "TEXTAREA" || at.isContentEditable === true);
+    return !!at && (at.tagName === "INPUT" || at.tagName === "TEXTAREA" || at.tagName === "SELECT" || at.isContentEditable === true);
+  };
+  const notch = barWheel();
+  let browsingUntil = 0;
+  const canBrowse = () => {
+    if (!has || open || startingForm() !== "desk" || controls.hud === "own" || controls.presence !== "full") return false;
+    return controls.view().keys.hotbar;
+  };
+  const wheel = (e) => {
+    if (!has || open || !overWorld(e)) return;
+    const dir = notch(e);
+    if (!dir || !canBrowse()) return;
+    e.preventDefault();
+    browsingUntil = performance.now() + 2400;
+    tell(dir > 0 ? "bar-next" : "bar-prev");
+  };
+  const cancelBrowse = () => {
+    browsingUntil = 0;
   };
   const onKey = (e) => {
     if (!has || !plainPress(e) || typing(e)) return;
+    const choose = e.key === "Enter" && !e.repeat && !e.shiftKey && !e.ctrlKey && performance.now() < browsingUntil;
+    cancelBrowse();
+    if (choose && canBrowse()) {
+      e.preventDefault();
+      e.stopImmediatePropagation();
+      return tell("bar-choose");
+    }
     if (isSummons(e, plainPress)) {
       e.preventDefault();
       e.stopImmediatePropagation();
@@ -522,6 +551,9 @@ function portAbove(controls, opts = {}) {
     if (has && isSummons(e, plainPress)) e.stopImmediatePropagation();
   };
   const listening = { capture: true };
+  keys?.addEventListener("wheel", wheel, { passive: false });
+  keys?.addEventListener("pointerdown", cancelBrowse, listening);
+  keys?.addEventListener("blur", cancelBrowse);
   keys?.addEventListener("keydown", onKey, listening);
   keys?.addEventListener("keyup", swallow, listening);
   const since = above.sinceHere();
@@ -580,6 +612,9 @@ function portAbove(controls, opts = {}) {
       above.hear(null);
       setSaver(null);
       hearPlaying(false);
+      keys?.removeEventListener("wheel", wheel);
+      keys?.removeEventListener("pointerdown", cancelBrowse, listening);
+      keys?.removeEventListener("blur", cancelBrowse);
       keys?.removeEventListener("keydown", onKey, listening);
       keys?.removeEventListener("keyup", swallow, listening);
       stopOpening();
