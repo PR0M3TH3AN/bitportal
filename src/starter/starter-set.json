@@ -2,7 +2,7 @@
   "curator": "546f9f791aba0984777051d93605b66e87ce0dc88fb0053fbe8475eec19aa00c",
   "set": {
     "kind": 30004,
-    "created_at": 1797300052,
+    "created_at": 1797304469,
     "tags": [
       [
         "d",
@@ -50,7 +50,7 @@
       ],
       [
         "a",
-        "37300:546f9f791aba0984777051d93605b66e87ce0dc88fb0053fbe8475eec19aa00c:forge"
+        "37300:1ebcbe55ca4870feb5a864fa57d041b4e2980c927771c70d9e8cffbaa91f1396:forge"
       ],
       [
         "a",
@@ -87,8 +87,8 @@
     ],
     "content": "",
     "pubkey": "546f9f791aba0984777051d93605b66e87ce0dc88fb0053fbe8475eec19aa00c",
-    "id": "31132562a301bd821dd052bfa2db86e87209ca0e72e98a220cc21ab90aad9f11",
-    "sig": "130a4b7f93b337203b2f1378f759a0eb324d40c5da101d11d04c83197abfd2b4ff35b66ab18cd10454021eaf6aba09a224e33fe620051f28cb3878af1105655f"
+    "id": "5a1a03255e8ae134fa311e0e4868b826b28239106f249ed82b7495cf3679e1bd",
+    "sig": "8c7464337fd03376afd2be486812a64b5ab17a147c109d2d16e2fdd8844ba20ee022bf2c8859ccb1a1f18ffd580b9a03abadbbdf2eaa6aa50aceae09f9540e7e"
   },
   "worlds": [
     {
@@ -1288,8 +1288,12 @@
       "sig": "1a4ab57839cbc6aaaa7cee86da9632d79faccdcc2def04bcac11628980a465e814e964ff48a2c249a1a21c2c4f52d749a9b64356f06a349494e9c977c4b93e03"
     },
     {
+      "content": "An early world editor for VR and desktop. Choose Add ground or Dig and hold the trigger or drag. Use B or Y to undo. Your terrain is stored in this browser only. Other visitors do not share your edits yet. Editing the ground under you can move your viewpoint.",
+      "created_at": 1797299717,
+      "id": "9834775bbe5e6d13f15c127c2eaa961c816b72650252af3e73444f0971bb0208",
       "kind": 37300,
-      "created_at": 1797301881,
+      "pubkey": "1ebcbe55ca4870feb5a864fa57d041b4e2980c927771c70d9e8cffbaa91f1396",
+      "sig": "43b9d8ea1bb1f5b39d90934606003c1c7c3b3b9a2a07858f4645a3f77973c5b1cf4442060dbd8a00a52b7a33370096185eab838c5605878dbd168eccb64ad779",
       "tags": [
         [
           "d",
@@ -1297,11 +1301,11 @@
         ],
         [
           "title",
-          "The Forge"
+          "The Forge · Alpha"
         ],
         [
           "summary",
-          "Rolling hills you sculpt by hand, kept as a recipe and named by its hash."
+          "Sculpt rolling hills, dig caves and walk through your own voxel landscape."
         ],
         [
           "r",
@@ -1309,16 +1313,16 @@
         ],
         [
           "preview",
-          "https://forge.bitblocks.network/previews/278cc060ca53d57d00cfff5ad05d14638cd7b5afcdcdfc06515d94c9bd0e19b4.webp",
+          "https://forge.bitblocks.network/previews/b7e2e68c152d8cd9a26be8166c597fc2983bc12aef1f51c1645591554ac0bf27.webp",
           "pano",
-          "278cc060ca53d57d00cfff5ad05d14638cd7b5afcdcdfc06515d94c9bd0e19b4",
+          "b7e2e68c152d8cd9a26be8166c597fc2983bc12aef1f51c1645591554ac0bf27",
           "2048x1024"
         ],
         [
           "preview",
-          "https://forge.bitblocks.network/previews/9907067d1f52ba2083954590fc947093f8552d62d48f21baecbd724b9f253864.webp",
+          "https://forge.bitblocks.network/previews/817f848d5e8008ee96ed829c94222f48c31aed23c1410177f45fd7ef8140f8b1.webp",
           "pano-soft",
-          "9907067d1f52ba2083954590fc947093f8552d62d48f21baecbd724b9f253864",
+          "817f848d5e8008ee96ed829c94222f48c31aed23c1410177f45fd7ef8140f8b1",
           "256x128"
         ],
         [
@@ -1373,8 +1377,16 @@
           "keyboard-mouse"
         ],
         [
-          "perf",
-          "standalone"
+          "input",
+          "touch"
+        ],
+        [
+          "t",
+          "forge"
+        ],
+        [
+          "t",
+          "voxel"
         ],
         [
           "t",
@@ -1382,11 +1394,15 @@
         ],
         [
           "t",
-          "sculpting"
+          "building"
         ],
         [
           "t",
-          "procedural"
+          "editor"
+        ],
+        [
+          "t",
+          "alpha"
         ],
         [
           "L",
@@ -1403,7 +1419,7 @@
         ],
         [
           "category",
-          "experience"
+          "app"
         ],
         [
           "items",
@@ -1415,13 +1431,9 @@
         ],
         [
           "alt",
-          "Spatial world listing: The Forge"
+          "Spatial world listing: The Forge · Alpha"
         ]
-      ],
-      "content": "Choose Add ground or Dig and drag across the hills, or hold the trigger in a headset. Every stroke can be undone and redone. The world is kept as a recipe, a seed and your strokes in order, named by the hash of that recipe, and your own device makes the terrain from it: reopen any state you made here from its hash. Doors lead on to the Gallery and the Workshop. An early experiment: what you sculpt stays on your device, so others in the room walk their own hills, not yours.",
-      "pubkey": "546f9f791aba0984777051d93605b66e87ce0dc88fb0053fbe8475eec19aa00c",
-      "id": "c2f8b11f68974ed52499665763710bd4f3885779dc3d624d78dfc9b12f6790f5",
-      "sig": "7afadf315564a901b8f5b6d336c3302b63924c75ee41cd7848db4a124420f9c36b3c7b466cb4c728e169996060b268d394d81c523eb045fdbb5c48557870143a"
+      ]
     },
     {
       "kind": 37300,

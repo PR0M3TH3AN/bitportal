@@ -647,10 +647,12 @@ A signed-out visitor sees a **starter set**: a hand-picked list signed by
 BitPortal's official key (`npub123he77g6hgycgams28vnvpdkd6ruurwg37cq20a7s367asv65qxqlm2xat`),
 bundled in `src/starter/starter-set.json`. It currently holds the twelve worlds made for
 BitPortal (the Agent Playground since 2026-12-03, The Cathedral since
-2026-12-04, and The Forge since 2026-12-14) and four existing WebXR sites. The four are described by the
+2026-12-04, and The Forge since 2026-12-14) and four existing WebXR sites.
+The Forge is Astra's, announced by its own key (`1ebcbe55…`), which the set
+names (the owner, 2026-12-14: "Keep Astra's Alpha"). The four are described by the
 curator (the same key) and always shown as "listed by", never as verified: the
 bundle names them in `listings`, because the key that signs the set also
-announces the twelve worlds as their own.
+announces eleven of the twelve worlds as their own.
 
 Every door must show a 360° picture (NSWP-04), the four listings' too. BitPortal
 takes each from the site's own scene, where a visitor arrives, by script, and
@@ -692,12 +694,13 @@ four listings stay exactly as signed, as long as each still says what
 `listings.json` says of it. A world of ours made outside NSWP is kept here as its
 signed announcement, as published, in `src/starter/announcements/`, and named in
 `listings.json`'s `referenceWorlds` as `{ "event": "<path>" }` (the Agent
-Playground's comes from nswp-agents `worlds/playground/signed/world.event.json`).
+Playground's comes from nswp-agents `worlds/playground/signed/world.event.json`;
+The Forge's is Astra's, as published, read back from the four default relays).
 `npm run previews` and `npm run probe` cover those too, so its picture is
 mirrored and it is tried before the set names it.
 
-A world whose announcement is to be signed by the same hand as the list (The
-Forge, made in NSWP, 2026-12-14) can be named in the list before it is signed:
+A world whose announcement is to be signed by the same hand as the list can
+be named in the list before it is signed:
 the first step takes its coordinate (key and `d`) from the unsigned
 announcement and says so. `--from-signed` checks every signature, so the
 bundle is never written until it is signed.
