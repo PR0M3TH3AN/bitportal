@@ -6311,7 +6311,10 @@ function paintPanorama(renderer, width) {
 }
 
 // packages/sdk/src/ui/headset.ts
-var grants = 0;
+var grants = (() => {
+  const early = globalThis.nswpGranted;
+  return typeof early === "number" && Number.isInteger(early) && early > 0 ? early : 0;
+})();
 var waitingForGrant = /* @__PURE__ */ new Set();
 try {
   if (typeof navigator !== "undefined" && navigator.xr && !/WebXRViewer\//i.test(navigator.userAgent)) {
@@ -6428,16 +6431,30 @@ var wanted = false;
 var asked = null;
 var taken = false;
 var holding = null;
-var times = { called: null, asked: null, given: null, taken: null };
+var times = { called: null, asked: null, given: null, taken: null, why: null };
+var granted = false;
+var ARRIVAL_CHARS = 16 * 1024;
+var cameImmersive = (() => {
+  try {
+    if (typeof location === "undefined" || typeof location.hash !== "string") return false;
+    const value = new URLSearchParams(location.hash.slice(1)).get("nswp");
+    if (!value || value.length > ARRIVAL_CHARS) return false;
+    const bytes = Uint8Array.from(atob(value.replace(/-/g, "+").replace(/_/g, "/")), (c) => c.charCodeAt(0));
+    const json = JSON.parse(new TextDecoder().decode(bytes));
+    return typeof json?.v === "string" && json.v.startsWith("nswp/arrival/") && json.immersive === true;
+  } catch {
+    return false;
+  }
+})();
 function arriveImmersive(o = {}) {
   if (wanted) return;
   wanted = true;
   times.called = performance.now();
   const xr = typeof navigator !== "undefined" ? navigator.xr : void 0;
   if (!xr) return;
-  whenSessionGranted((again) => {
-    if (again || asked || taken) return;
+  const ask = (why) => {
     times.asked = performance.now();
+    times.why = why;
     asked = xr.requestSession("immersive-vr", ARRIVE_SESSION_INIT).then(
       (session) => {
         times.given = performance.now();
@@ -6448,9 +6465,22 @@ function arriveImmersive(o = {}) {
         if (!taken) holding = holdArrival(session, o.title || (typeof document !== "undefined" ? document.title : "") || location.hostname, o.accent);
         return session;
       },
-      () => null
+      () => {
+        if (why === "arrival" && !taken) {
+          asked = null;
+          times.asked = times.why = null;
+          if (granted) ask("grant");
+        }
+        return null;
+      }
     );
+  };
+  whenSessionGranted((again) => {
+    if (again) return;
+    granted = true;
+    if (!asked && !taken) ask("grant");
   });
+  if (!asked && cameImmersive) ask("arrival");
 }
 function takeArrival() {
   if (!asked || taken) return null;
