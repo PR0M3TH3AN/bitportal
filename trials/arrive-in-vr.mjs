@@ -5,6 +5,9 @@
 //     where nothing is granted.
 //   - the room, and Cyberspace, carried in (the made-up headset granting at DOMContentLoaded): in VR with no press; each
 //     hand's trigger and squeeze heard by three.js's controllers; then the menu by the trigger, and Leave VR.
+//   - the room, and Cyberspace, granted before any module has loaded (the grant at the moment the kit's early listener,
+//     /early.js, has run: kit 0.159.1): heard by it, the session asked for when the kit loads, in VR with no press, and
+//     the trigger, squeeze, menu and Leave VR as above. Without the early listener nothing hears that grant.
 //   - the room carried in from another site (a stand-in headset that grants, as BitBrowser does): the session is asked
 //     for once, at the grant, before the room is ready, with no press, and the room is still made.
 //   - the room come home from a headset (`#back&xr=1`) with no grant (kit 0.159.3, `immersive`): the made-up headset is
@@ -70,16 +73,19 @@ async function context(init) {
  * DOMContentLoaded: the room is in VR with no press, and its trigger and squeeze must reach three.js's controllers
  * (three r180 connects only controllers that come after setSession: kit 0.159.2, the builder).
  */
-async function inAndOut(name, path, { carried = false, grant = true } = {}) {
+async function inAndOut(name, path, { carried = false, early = false, grant = true } = {}) {
   const n = (t) => `${name}: ${t}`;
   const ctx = await context(carried ? async (c) => {
     await c.addInitScript(`if (location.pathname.startsWith("/walk/")) {
 ${IWER};
 window.__xr = new IWER.XRDevice(IWER.metaQuest3, { stereoEnabled: false });
 window.__xr.installRuntime({ forceInstall: true });
-${grant ? 'document.addEventListener("DOMContentLoaded", () => navigator.xr.dispatchEvent(new Event("sessiongranted")));' : ""}
+${early || !grant ? "" : 'document.addEventListener("DOMContentLoaded", () => navigator.xr.dispatchEvent(new Event("sessiongranted")));'}
 }`);
   } : undefined);
+  // Granted before any module: the moment the kit's early listener has run, as the page's parser reaches it. The
+  // listener as served, with the grant after it (a route of the trial's own, over the site's).
+  if (early) await ctx.route(`${PORTAL}/early.js`, (route) => route.fulfill({ status: 200, contentType: "text/javascript; charset=utf-8", body: `${readFileSync(join(DIST, "early.js"), "utf8")}\nnavigator.xr.dispatchEvent(new Event("sessiongranted"));\n` }));
   const page = await ctx.newPage();
   const errors = [];
   page.on("pageerror", (e) => errors.push(String(e).slice(0, 200)));
@@ -104,6 +110,18 @@ ${grant ? 'document.addEventListener("DOMContentLoaded", () => navigator.xr.disp
       return spaces.length;
     }), 15000);
     check(n("three.js's controller spaces are in the scene"), !!heard, heard);
+    // Pressed only once three.js has connected both hands and drawn them where they are (a space is visible only after
+    // connect() and a pose: WebXRController). Pressed sooner, a trigger can come before its hand is connected, and is
+    // heard by nothing: the desktop run of PR 506, where the right trigger, pressed first, was missed while the
+    // right hand's "connected" came after it.
+    const tracked = await until(() => ev(() => {
+      let top = window.__bitportalTest.console.group;
+      while (top.parent) top = top.parent;
+      const spaces = [];
+      top.traverse((o) => { if ("hasLinearVelocity" in o) spaces.push(o); });
+      return spaces.length > 0 && spaces.every((o) => o.visible);
+    }), 15000);
+    check(n("both hands connected and tracked by three.js before a press"), !!tracked, tracked);
     const frames = (k) => ev((k) => new Promise((done) => { const next = (j) => (j ? requestAnimationFrame(() => next(j - 1)) : done(true)); next(k); }), k);
     for (const hand of ["right", "left"]) {
       for (const b of ["trigger", "squeeze"]) {
@@ -122,6 +140,7 @@ ${grant ? 'document.addEventListener("DOMContentLoaded", () => navigator.xr.disp
   };
   if (carried) {
     await ev(() => { window.__bitportalTest.device = window.__xr; });
+    if (early) check(n("the early listener heard the grant, before any module"), (await ev(() => window.nswpGranted)) === 1, await ev(() => window.nswpGranted ?? null));
     check(n("in VR with no press: the carried session, taken over"), await until(presenting, 30000), await ev(() => window.__bitportalTest.state.xr));
     await pressesReachThree();
   } else {
@@ -299,6 +318,9 @@ try {
   await inAndOut("Cyberspace", "/walk/cyberspace/");
   await inAndOut("the room, carried in", "/walk/#back&xr=1", { carried: true });
   await inAndOut("Cyberspace, carried in", "/walk/cyberspace/", { carried: true });
+  // At #back, with no word of a headset: the grant, heard early, is the only way in (xr=1 would ask on the arrival alone).
+  await inAndOut("the room, granted before any module", "/walk/#back", { carried: true, early: true });
+  await inAndOut("Cyberspace, granted before any module", "/walk/cyberspace/", { carried: true, early: true });
   await carriedIn();
   await inAndOut("the room, come home from a headset with no grant", "/walk/#back&xr=1", { carried: true, grant: false });
   await carriedIn({ name: "room come home from a headset, refused, no grant", hash: "#back&xr=1", grant: false });

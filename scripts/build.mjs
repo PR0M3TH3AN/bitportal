@@ -138,6 +138,10 @@ cpSync(join(root, "vendor/nswp/hands"), join(out, "hands/kit"), { recursive: tru
 // And the Docent, everyone's body where they wear no model of their own (kit 0.116.0): the kit loads it from the page's
 // own /docent/kit/ (docent.glb, and the faces its eye shows). Without it everyone is a plain stand-in.
 cpSync(join(root, "vendor/nswp/docent"), join(out, "docent/kit"), { recursive: true });
+// And the kit's early listener (kit 0.159.1), first in the head of /walk/ and /go/, before any module: a headset
+// session the browser grants before the page's modules load is still heard, and the kit asks for it when it loads.
+// A file at the root, so `script-src 'self'` runs it; asked for each time, like the pages (the no-cache rule below).
+cpSync(join(root, "vendor/nswp/sdk/early.js"), join(out, "early.js"));
 // The front page is the way in, and only that (landing-01, the owner's "keeping users on the landing is not
 // necessary"). The lobby has a page of its own: every door as a list, search, lists, Settings, announcing a world.
 cpSync(join(root, "src/landing/index.html"), join(out, "index.html"));
