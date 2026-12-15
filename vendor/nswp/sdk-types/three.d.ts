@@ -162,7 +162,11 @@ export declare function addViewControls(controls: Controls, d: {
     arrived?: {
         title: string;
     };
-    /** The offer above has gone up, or been answered. */
+    /**
+     * The offer above has gone up, or been answered. `false` also comes whenever a session starts with no offer up
+     * (one asked for at once on arrival, `arriveImmersive`, or a grant), so a world holding its doors for the offer
+     * (`crossing.arrive({ hold })`) lets them open: a visitor back in VR is waiting on nothing.
+     */
     onOffer?: (showing: boolean) => void;
     /**
      * The visitor's state as they leave to say who they are (in a room, their microphone on, moving the intense
