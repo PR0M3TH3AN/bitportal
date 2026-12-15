@@ -323,7 +323,11 @@ holds the visitor in the headset only a moment for that page to ask.
 
 `trials/arrive-in-vr.mjs` checks it: VR entered and left with real presses in
 the room and in Cyberspace, and the room carried in with a grant asks once,
-with no press, before it is ready. For `/go/` with a grant, see
+with no press, before it is ready. Carried in to the room and to Cyberspace
+(the made-up headset granting on arrival), each hand's trigger and squeeze
+must reach three.js's controllers, as they do after Enter VR: three r180
+connects only controllers that come after `setSession`, so they are dead
+there until the kit's fix (0.159.2). BitPortal doesn't work round it. For `/go/` with a grant, see
 `trials/go-straight-through.mjs` and `trials/way-home-carried.mjs`.
 
 ### Full screen in every world

@@ -3,11 +3,13 @@
 //   - the room, and Cyberspace: a real press on Enter VR starts a session; the menu on the left wrist, and its bar's
 //     Leave VR key pressed with the right trigger, end it. The kit's arriveImmersive, called first thing, changes nothing
 //     where nothing is granted.
+//   - the room, and Cyberspace, carried in (the made-up headset granting at DOMContentLoaded): in VR with no press; each
+//     hand's trigger and squeeze heard by three.js's controllers; then the menu by the trigger, and Leave VR.
 //   - the room carried in from another site (a stand-in headset that grants, as BitBrowser does): the session is asked
 //     for once, at the grant, before the room is ready, with no press, and the room is still made.
 // /go/ with a grant dispatched is trials/go-straight-through.mjs and trials/way-home-carried.mjs.
 // Run: npm run build && npm run trial -- trials/arrive-in-vr.mjs
-import { existsSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { servedFrom, ICE_FROM, iceStandIn } from "./served.mjs";
@@ -20,6 +22,7 @@ const SIGN_IN = "https://login.bitportal.network";
 const DIST = join(dirname(fileURLToPath(import.meta.url)), "..", "dist");
 if (!existsSync(join(DIST, "walk", "index.html"))) throw new Error("Build first: npm run build");
 const portal = servedFrom(DIST);
+const IWER = readFileSync(join(NSWP, "node_modules", "iwer", "build", "iwer.min.js"), "utf8");
 
 const fail = [];
 const check = (name, ok, got) => {
@@ -56,10 +59,22 @@ async function context(init) {
   return ctx;
 }
 
-/** In and out of VR with real presses, at `path`. */
-async function inAndOut(name, path) {
+/**
+ * In and out of VR with real presses, at `path`. Carried: the made-up headset is installed by the trial before the
+ * page's code (as the kit's trials/arrive-immersive.mjs does) and grants the room a session as BitBrowser does, at
+ * DOMContentLoaded: the room is in VR with no press, and its trigger and squeeze must reach three.js's controllers
+ * (three r180 connects only controllers that come after setSession: kit 0.159.2, the builder).
+ */
+async function inAndOut(name, path, { carried = false } = {}) {
   const n = (t) => `${name}: ${t}`;
-  const ctx = await context();
+  const ctx = await context(carried ? async (c) => {
+    await c.addInitScript(`if (location.pathname.startsWith("/walk/")) {
+${IWER};
+window.__xr = new IWER.XRDevice(IWER.metaQuest3, { stereoEnabled: false });
+window.__xr.installRuntime({ forceInstall: true });
+document.addEventListener("DOMContentLoaded", () => navigator.xr.dispatchEvent(new Event("sessiongranted")));
+}`);
+  } : undefined);
   const page = await ctx.newPage();
   const errors = [];
   page.on("pageerror", (e) => errors.push(String(e).slice(0, 200)));
@@ -68,9 +83,44 @@ async function inAndOut(name, path) {
   const room = () => page.frames().find((f) => { try { return new URL(f.url()).pathname.startsWith("/walk/"); } catch { return false; } }) ?? page.mainFrame();
   const ev = (fn, a) => room().evaluate(fn, a);
   const presenting = () => ev(() => window.__bitportalTest.state.xr === "presenting");
-  await page.goto(`${PORTAL}${path}?xr=emulate`, { timeout: 90000 });
+  await page.goto(`${PORTAL}${path}${carried ? "" : "?xr=emulate"}`, { timeout: 90000 });
   check(n("the page is made"), await until(() => ev(() => window.__bitportalTest?.state?.ready === true), 90000), null);
-  check(n("nothing granted: no session before a press"), !(await presenting()), await ev(() => window.__bitportalTest.state.xr));
+  /** Each hand's trigger and squeeze, through the made-up headset: heard by three.js's own controllers? */
+  const pressesReachThree = async () => {
+    // three.js's own controller spaces (WebXRController: `hasLinearVelocity`), heard for the trigger and the squeeze.
+    const heard = await until(() => ev(() => {
+      let top = window.__bitportalTest.console.group;
+      while (top.parent) top = top.parent;
+      const spaces = [];
+      top.traverse((o) => { if ("hasLinearVelocity" in o && !spaces.includes(o)) spaces.push(o); });
+      if (!spaces.length) return null;
+      window.__heard = [];
+      for (const o of spaces) for (const t of ["selectstart", "squeezestart", "connected"]) o.addEventListener(t, (e) => window.__heard.push(`${t} ${e.data?.handedness ?? ""}`));
+      return spaces.length;
+    }), 15000);
+    check(n("three.js's controller spaces are in the scene"), !!heard, heard);
+    const frames = (k) => ev((k) => new Promise((done) => { const next = (j) => (j ? requestAnimationFrame(() => next(j - 1)) : done(true)); next(k); }), k);
+    for (const hand of ["right", "left"]) {
+      for (const b of ["trigger", "squeeze"]) {
+        await ev(([hand, b]) => window.__bitportalTest.device.controllers[hand].updateButtonValue(b, 1), [hand, b]);
+        await frames(3);
+        await wait(200);
+        await ev(([hand, b]) => window.__bitportalTest.device.controllers[hand].updateButtonValue(b, 0), [hand, b]);
+        await frames(3);
+      }
+    }
+    const got = await ev(() => window.__heard);
+    for (const hand of ["right", "left"]) {
+      check(n(`the ${hand} trigger reaches three.js's controller (selectstart)`), got.includes(`selectstart ${hand}`), got);
+      check(n(`the ${hand} squeeze reaches three.js's controller (squeezestart)`), got.includes(`squeezestart ${hand}`), got);
+    }
+  };
+  if (carried) {
+    await ev(() => { window.__bitportalTest.device = window.__xr; });
+    check(n("in VR with no press: the carried session, taken over"), await until(presenting, 30000), await ev(() => window.__bitportalTest.state.xr));
+    await pressesReachThree();
+  } else {
+    check(n("nothing granted: no session before a press"), !(await presenting()), await ev(() => window.__bitportalTest.state.xr));
   const pressEnter = async () => {
     for (const f of [page.mainFrame(), room()]) {
       for (const b of [f.getByRole("button", { name: /Enter VR/ }).first(), f.locator("#nswp-enter-vr")]) {
@@ -79,9 +129,11 @@ async function inAndOut(name, path) {
     }
     return false;
   };
-  await ev(() => window.__bitportalTest.hud?.setOpen?.(true, "view"));
-  await until(() => pressEnter(), 15000);
-  check(n("a real press on Enter VR starts a session"), await until(presenting, 30000), await ev(() => window.__bitportalTest.state.xr));
+    await ev(() => window.__bitportalTest.hud?.setOpen?.(true, "view"));
+    await until(() => pressEnter(), 15000);
+    check(n("a real press on Enter VR starts a session"), await until(presenting, 30000), await ev(() => window.__bitportalTest.state.xr));
+    await pressesReachThree();
+  }
   /**
    * The made-up hands, placed from the camera's world position, never the head's (iwer's camera sits 3.15 cm off the
    * head). The left: held before the eyes, palm up (its grip's +X up: the kit's `palmOf`), which puts the menu's arch on
@@ -237,6 +289,8 @@ async function carriedIn() {
 try {
   await inAndOut("the room", "/walk/");
   await inAndOut("Cyberspace", "/walk/cyberspace/");
+  await inAndOut("the room, carried in", "/walk/#back&xr=1", { carried: true });
+  await inAndOut("Cyberspace, carried in", "/walk/cyberspace/", { carried: true });
   await carriedIn();
 } finally {
   await browser.close();
