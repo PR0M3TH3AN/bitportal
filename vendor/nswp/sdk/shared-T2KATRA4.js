@@ -6492,6 +6492,19 @@ function takeArrival() {
     return session && !ended.has(session) ? session : null;
   });
 }
+function sayInputSources(session) {
+  const added = [...session.inputSources ?? []];
+  if (!added.length) return;
+  const Change = globalThis.XRInputSourcesChangeEvent;
+  const plain = () => Object.assign(new Event("inputsourceschange"), { session, added, removed: [] });
+  let event;
+  try {
+    event = Change ? new Change("inputsourceschange", { session, added, removed: [] }) : plain();
+  } catch {
+    event = plain();
+  }
+  session.dispatchEvent(event);
+}
 function arrivalTimes() {
   return { ...times };
 }
@@ -20857,6 +20870,7 @@ async function addViewControls(controls, d) {
   const begin = async (session, carried = false) => {
     meter?.watch(session);
     await d.renderer.xr.setSession(session);
+    sayInputSources(session);
     if (carried) faceRoom(session);
     d.onState?.("presenting");
     session.addEventListener("end", () => {
@@ -21824,6 +21838,7 @@ export {
   ARRIVE_CARD,
   arriveImmersive,
   takeArrival,
+  sayInputSources,
   arrivalTimes,
   watchFresh,
   freshAction,
