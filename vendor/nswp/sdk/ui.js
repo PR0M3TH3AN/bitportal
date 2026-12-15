@@ -2,15 +2,15 @@ import {
   addDoorControls,
   signInHere,
   vouchedWords
-} from "./shared-DJOOTQL7.js";
+} from "./shared-FWPDYWEO.js";
 import {
   mountHud,
   mountMenu,
   portHere
-} from "./shared-G7PRDOTX.js";
+} from "./shared-B3PL76WV.js";
 import {
   markSvg
-} from "./shared-2SKOVWM3.js";
+} from "./shared-O5BSY6R6.js";
 import "./shared-36B4AUSG.js";
 import {
   CHAT_KEY,
@@ -42,11 +42,12 @@ import {
   onChatChange,
   onPicturesChange,
   resolveTheme,
+  sayWhole,
   setShowsChat,
   setShowsPictures,
   showsChat,
   showsPictures
-} from "./shared-CQHDM6WR.js";
+} from "./shared-FLL4QPSF.js";
 import {
   askWell,
   foundRelays,
@@ -106,6 +107,7 @@ export {
   relayBackup,
   relaysWell,
   resolveTheme,
+  sayWhole,
   sendWell,
   setShowsChat,
   setShowsPictures,

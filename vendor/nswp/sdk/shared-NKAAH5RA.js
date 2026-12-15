@@ -51,7 +51,7 @@ import {
   offerSignIn,
   signInFirst,
   signInHere
-} from "./shared-DJOOTQL7.js";
+} from "./shared-FWPDYWEO.js";
 import {
   LiveKeys,
   TextEntry,
@@ -90,7 +90,7 @@ import {
   paintMark,
   scrollMore,
   skinOf
-} from "./shared-2SKOVWM3.js";
+} from "./shared-O5BSY6R6.js";
 import {
   RUN,
   addDeskControls,
@@ -106,12 +106,14 @@ import {
   showsModels,
   unseenSwitch,
   watchFov
-} from "./shared-NVJANUFD.js";
+} from "./shared-RZW6QWT4.js";
 import {
+  DEFAULT_THEME,
   FEED_LIMITS,
   ICONS,
   addViewCover,
   ago,
+  archSwaps,
   chatParts,
   controlsOf,
   createHeldButton,
@@ -124,11 +126,12 @@ import {
   resolveTheme,
   rgb,
   sayStays,
+  sayWhole,
   showsChat,
   showsPictures,
   viewCovers,
   wrapWords
-} from "./shared-CQHDM6WR.js";
+} from "./shared-FLL4QPSF.js";
 import {
   ITEM_BUDGET,
   VALUE_EVERY_MS,
@@ -791,12 +794,12 @@ function hyperspaceMaterial(detail = "full") {
   });
 }
 function mainDoorStill() {
-  let asked = -Infinity;
+  let asked2 = -Infinity;
   let still = false;
   return () => {
     const now = typeof performance !== "undefined" ? performance.now() : Date.now();
-    if (now - asked > 1e3) {
-      asked = now;
+    if (now - asked2 > 1e3) {
+      asked2 = now;
       try {
         still = !resolveTheme().motion;
       } catch {
@@ -1745,14 +1748,14 @@ function createMenuDrawing(controls, opts = {}) {
     says = String(text ?? "");
     saysRest = String(rest ?? "").trim();
     saysOpened = false;
-    saysUntil = performance.now() + sayStays(saysRest ? `${says}. ${saysRest}` : says);
+    saysUntil = performance.now() + sayStays(sayWhole(says, saysRest));
   });
   controls.onSignal((name) => {
     if (name !== "said:more" || !saysRest || saysOpened || !saidNow()) return;
     saysOpened = true;
-    saysUntil = performance.now() + sayStays(`${says}. ${saysRest}`);
+    saysUntil = performance.now() + sayStays(sayWhole(says, saysRest));
   });
-  const saidNow = () => says && performance.now() < saysUntil ? saysOpened ? `${says}. ${saysRest}` : says : "";
+  const saidNow = () => says && performance.now() < saysUntil ? saysOpened ? sayWhole(says, saysRest) : says : "";
   const saysMore = () => !!saysRest && !saysOpened && !!saidNow();
   const d = {
     sheet,
@@ -2319,20 +2322,20 @@ function createProfiles(opts = {}) {
     get: (pubkey) => all()[pubkey] ?? null,
     async fetch(pubkeys, o = {}) {
       const book = all();
-      const wanted = [...new Set(pubkeys)].filter((k) => isHex64(k) && !noAnswer.asking(k) && (o.fresh || now() - (book[k]?.asked ?? 0) > FRESH_MS && !noAnswer.held(k))).slice(0, AT_ONCE);
-      if (wanted.length === 0) return;
-      for (const k of wanted) noAnswer.ask(k);
-      const got = await askWell({ kinds: [0], authors: wanted, limit: wanted.length * 2 }, { own: [], usual: opts.relays ?? DEFAULT_RELAYS, query, timeoutMs: 4e3, now }).catch(() => null);
+      const wanted2 = [...new Set(pubkeys)].filter((k) => isHex64(k) && !noAnswer.asking(k) && (o.fresh || now() - (book[k]?.asked ?? 0) > FRESH_MS && !noAnswer.held(k))).slice(0, AT_ONCE);
+      if (wanted2.length === 0) return;
+      for (const k of wanted2) noAnswer.ask(k);
+      const got = await askWell({ kinds: [0], authors: wanted2, limit: wanted2.length * 2 }, { own: [], usual: opts.relays ?? DEFAULT_RELAYS, query, timeoutMs: 4e3, now }).catch(() => null);
       const answered = !!got && Object.values(got.relays).some((said) => said === "eose");
       let changed = false;
       for (const e of got?.events ?? []) {
-        if (e.kind !== 0 || !wanted.includes(e.pubkey) || !verifyEvent(e)) continue;
+        if (e.kind !== 0 || !wanted2.includes(e.pubkey) || !verifyEvent(e)) continue;
         const had = book[e.pubkey];
         if (had && had.at >= e.created_at) continue;
         book[e.pubkey] = { ...readProfile(e), asked: now() };
         changed = true;
       }
-      for (const k of wanted) {
+      for (const k of wanted2) {
         if (answered) {
           book[k] = { ...book[k] ?? { name: "", picture: "", about: "", at: 0 }, asked: now() };
           noAnswer.forget(k);
@@ -2959,7 +2962,7 @@ function createPaidGate(opts) {
   const unread = /* @__PURE__ */ new Map();
   let held = null;
   const takenBack = /* @__PURE__ */ new Set();
-  const asked = /* @__PURE__ */ new Map();
+  const asked2 = /* @__PURE__ */ new Map();
   let endsAt = 0;
   let buying = false;
   let changing = false;
@@ -3035,7 +3038,7 @@ function createPaidGate(opts) {
     set("ending", "run-out");
   };
   const askAbout = async (r) => {
-    asked.set(r.fulfillment, now());
+    asked2.set(r.fulfillment, now());
     const said = await (opts.status ?? askService)(r).catch(() => "unknown");
     if (said === "stands") keepGood(r.fulfillment, now());
     if (said === "taken-back") takenBack.add(r.fulfillment);
@@ -3044,7 +3047,7 @@ function createPaidGate(opts) {
   const take = async (r, mine) => {
     const last = Math.max(goodAt()[r.fulfillment] ?? 0, r.issuedAt * 1e3);
     const fresh = now() - last < GATE_TIMES.goodFor * 1e3;
-    const due = now() - (asked.get(r.fulfillment) ?? 0) >= GATE_TIMES.look * 1e3;
+    const due = now() - (asked2.get(r.fulfillment) ?? 0) >= GATE_TIMES.look * 1e3;
     if (fresh) {
       openUp(r);
       if (!due) return;
@@ -3059,7 +3062,7 @@ function createPaidGate(opts) {
     if (said === "stands") return openUp(r);
     if (state !== "ending") shut(said === "taken-back" ? "taken-back" : "unchecked");
   };
-  const look = async (ended = false) => {
+  const look = async (ended2 = false) => {
     if (disposed || state === "free") return;
     const mine = ++round;
     const signer = opts.signer();
@@ -3088,7 +3091,7 @@ function createPaidGate(opts) {
     const found = best([...got, held && !takenBack.has(held.fulfillment) ? held : null]);
     if (found) return take(found, mine);
     if (state === "ending") return;
-    if (ended && state === "open") return ending();
+    if (ended2 && state === "open") return ending();
     shut(reason === "taken-back" || reason === "unchecked" || reason === "run-out" ? reason : "nothing-held");
   };
   const readOffers = async () => {
@@ -3351,15 +3354,15 @@ function createPaidGate(opts) {
       return { ok: true, said: `${done} Anyone can read this list.` };
     },
     async buy(listing) {
-      const wanted = cleanListing(listing ?? offerList()[0]?.listing ?? "");
+      const wanted2 = cleanListing(listing ?? offerList()[0]?.listing ?? "");
       const signer = opts.signer();
-      if (disposed || buying || !wanted || !offers.has(wanted) || !signer || signer.state !== "unlocked") return false;
+      if (disposed || buying || !wanted2 || !offers.has(wanted2) || !signer || signer.state !== "unlocked") return false;
       if (state === "free" || state === "open" || reason === "blocked" || isBlocked(signer.pubkey)) return false;
       buying = true;
       changed();
-      const got = await signer.buy(wanted).catch(() => null);
+      const got = await signer.buy(wanted2).catch(() => null);
       buying = false;
-      const receipt = got ? believe(got.event, wanted, opts.signer()?.state === "unlocked" ? opts.signer().pubkey : null) : null;
+      const receipt = got ? believe(got.event, wanted2, opts.signer()?.state === "unlocked" ? opts.signer().pubkey : null) : null;
       if (!receipt || disposed) {
         changed();
         return false;
@@ -3369,7 +3372,7 @@ function createPaidGate(opts) {
         return false;
       }
       keepGood(receipt.fulfillment, now());
-      asked.set(receipt.fulfillment, now());
+      asked2.set(receipt.fulfillment, now());
       round++;
       openUp(receipt);
       return true;
@@ -3681,9 +3684,9 @@ function createPeople(opts) {
     offered = null;
     const follows = followsIn(list).includes(pubkey);
     if (adding === follows) return { ok: true, why: "already", said: adding ? `You already follow ${them}.` : `You don't follow ${them}.` };
-    const asked = adding ? { add: pubkey } : { remove: pubkey };
-    const signed = await hand.change(list, asked).catch(() => null);
-    if (!signed || !isFollowAsked(signed, { list, ...asked, pubkey: who })) return { ok: false, why: "refused", said: signed ? "It couldn't be signed. Who you follow is as it was." : refusedWords("It couldn't be signed. Who you follow is as it was.") };
+    const asked2 = adding ? { add: pubkey } : { remove: pubkey };
+    const signed = await hand.change(list, asked2).catch(() => null);
+    if (!signed || !isFollowAsked(signed, { list, ...asked2, pubkey: who })) return { ok: false, why: "refused", said: signed ? "It couldn't be signed. Who you follow is as it was." : refusedWords("It couldn't be signed. Who you follow is as it was.") };
     keep(signed);
     known = { who, list: signed, answered: true, own: known?.own ?? [], at: now() };
     changed();
@@ -4100,10 +4103,10 @@ function createWorldSigner(opts) {
         personal.finish(answer);
       };
       if (reply.t === "confirm" && askedFor === void 0) {
-        const { t: _t, id: _id, ...asked } = reply;
+        const { t: _t, id: _id, ...asked2 } = reply;
         clearTimeout(personal.timer);
         personal.timer = setTimeout(() => end(null), VR_CONFIRM2.withinMs);
-        confirming = { ...asked, ask: forAsk, shown: Date.now() };
+        confirming = { ...asked2, ask: forAsk, shown: Date.now() };
         personal.drawn?.();
         changed();
         return;
@@ -4356,14 +4359,14 @@ function createWorldSigner(opts) {
       return askAbout({ t: "walletClaim", id: `wc${++n}`, quote }, (reply) => reply.t === "wallet-state" ? walletOf(reply) : null);
     },
     walletSend(invoice) {
-      const asked = cleanInvoice(invoice);
-      if (!vrAsk("wallet") || !asked) return Promise.resolve(null);
-      return putToThem({ t: "walletSend", id: `wp${++n}`, invoice: asked }, (reply) => reply.t === "paid" ? { preimage: reply.preimage ?? null } : null);
+      const asked2 = cleanInvoice(invoice);
+      if (!vrAsk("wallet") || !asked2) return Promise.resolve(null);
+      return putToThem({ t: "walletSend", id: `wp${++n}`, invoice: asked2 }, (reply) => reply.t === "paid" ? { preimage: reply.preimage ?? null } : null);
     },
     walletTake(token) {
-      const asked = token.trim();
-      if (!vrAsk("wallet") || !VR_TOKEN.test(asked)) return Promise.resolve(null);
-      return putToThem({ t: "walletTake", id: `wt${++n}`, token: asked }, (reply) => reply.t === "wallet-state" ? walletOf(reply) : null);
+      const asked2 = token.trim();
+      if (!vrAsk("wallet") || !VR_TOKEN.test(asked2)) return Promise.resolve(null);
+      return putToThem({ t: "walletTake", id: `wt${++n}`, token: asked2 }, (reply) => reply.t === "wallet-state" ? walletOf(reply) : null);
     },
     filesList() {
       if (!vrAsk("files")) return Promise.resolve(null);
@@ -4380,13 +4383,13 @@ function createWorldSigner(opts) {
       return putToThem({ t: "fileSave", id: `fv${++n}`, name: name2, type: cleanFileType(file.type), bytes, private: file.private !== false }, (reply) => reply.t === "file-saved" ? { name: reply.name, size: reply.size, private: reply.private } : null);
     },
     propose(note) {
-      const asked = { kind: note.kind, content: note.content, tags: note.tags ?? [] };
-      if (state !== "unlocked" || !frame || !PROPOSE_KINDS.includes(asked.kind)) return Promise.resolve(null);
-      return putToThem({ t: "propose", id: `r${++n}`, event: asked }, (reply) => {
+      const asked2 = { kind: note.kind, content: note.content, tags: note.tags ?? [] };
+      if (state !== "unlocked" || !frame || !PROPOSE_KINDS.includes(asked2.kind)) return Promise.resolve(null);
+      return putToThem({ t: "propose", id: `r${++n}`, event: asked2 }, (reply) => {
         if (reply.t !== "signed") return null;
         const signed = reply.event;
         const marked = Array.isArray(signed?.tags) && signed.tags.some((t) => t[0] === WORLD_TAG && t[1] === cleanOrigin(location.origin));
-        return verifyEvent4(signed) && signed.pubkey === pubkey && marked && isWhatWasAsked(asked, signed) ? signed : null;
+        return verifyEvent4(signed) && signed.pubkey === pubkey && marked && isWhatWasAsked(asked2, signed) ? signed : null;
       });
     },
     wallet() {
@@ -4415,42 +4418,42 @@ function createWorldSigner(opts) {
       return putToThem({ t: "tip", id: `t${++n}`, sats, ...o.to ? { to: o.to } : {} }, (reply) => reply.t === "paid" ? true : null).then((paid) => paid === true);
     },
     buy(listing) {
-      const asked = cleanListing2(listing) || cleanThingSold(listing);
-      if (state !== "unlocked" || !frame || !asked) return Promise.resolve(null);
-      return putToThem({ t: "buy", id: `b${++n}`, listing: asked }, (reply) => {
+      const asked2 = cleanListing2(listing) || cleanThingSold(listing);
+      if (state !== "unlocked" || !frame || !asked2) return Promise.resolve(null);
+      return putToThem({ t: "buy", id: `b${++n}`, listing: asked2 }, (reply) => {
         if (reply.t !== "bought") return null;
-        const checked = readReceipt2(reply.receipt, { listing: asked, buyer: pubkey ?? "" });
+        const checked = readReceipt2(reply.receipt, { listing: asked2, buyer: pubkey ?? "" });
         return checked.ok ? { ...checked.receipt, event: reply.receipt, delivery: reply.delivery ?? null, proof: reply.proof ?? null } : null;
       });
     },
     have(listing) {
-      const asked = cleanListing2(listing) || cleanThingSold(listing);
-      if (state !== "unlocked" || !frame || !asked) return Promise.resolve(null);
-      return askAbout({ t: "have", id: `h${++n}`, listing: asked }, (reply) => {
+      const asked2 = cleanListing2(listing) || cleanThingSold(listing);
+      if (state !== "unlocked" || !frame || !asked2) return Promise.resolve(null);
+      return askAbout({ t: "have", id: `h${++n}`, listing: asked2 }, (reply) => {
         if (reply.t !== "receipt") return null;
-        const checked = readReceipt2(reply.receipt, { listing: asked, buyer: pubkey ?? "" });
+        const checked = readReceipt2(reply.receipt, { listing: asked2, buyer: pubkey ?? "" });
         return checked.ok ? { ...checked.receipt, event: reply.receipt, proof: reply.proof ?? null } : null;
       });
     },
     pay(invoice) {
-      const asked = cleanInvoice(invoice);
-      if (state !== "unlocked" || !frame || !asked) return Promise.resolve(null);
-      return putToThem({ t: "pay", id: `y${++n}`, invoice: asked }, (reply) => reply.t === "paid" ? { preimage: reply.preimage ?? null, proven: !!reply.preimage && provesPayment(asked, reply.preimage) } : null);
+      const asked2 = cleanInvoice(invoice);
+      if (state !== "unlocked" || !frame || !asked2) return Promise.resolve(null);
+      return putToThem({ t: "pay", id: `y${++n}`, invoice: asked2 }, (reply) => reply.t === "paid" ? { preimage: reply.preimage ?? null, proven: !!reply.preimage && provesPayment(asked2, reply.preimage) } : null);
     },
     lock() {
       if (state === "unlocked") tell({ t: "lock", id: `l${++n}` });
     },
     sign(note) {
       if (state !== "unlocked" || !frame) return Promise.resolve(null);
-      const asked = { kind: note.kind, content: note.content, tags: note.tags ?? [] };
+      const asked2 = { kind: note.kind, content: note.content, tags: note.tags ?? [] };
       const id = `q${++n}`;
       return new Promise((done) => {
         const timer = setTimeout(() => {
           pending.delete(id);
           done(null);
         }, 8e3);
-        pending.set(id, { asked, done, timer });
-        tell({ t: "sign", id, event: asked });
+        pending.set(id, { asked: asked2, done, timer });
+        tell({ t: "sign", id, event: asked2 });
       });
     },
     pass(session) {
@@ -4469,10 +4472,10 @@ function createWorldSigner(opts) {
       if (state !== "unlocked" || !frame || !verifyEvent4(event) || !looksLikeSave(event, pubkey)) return Promise.resolve(null);
       return askAbout({ t: "open", id: `o${++n}`, event }, (reply) => reply.t === "opened" ? { slot: reply.slot, data: reply.data, at: reply.at } : null);
     },
-    want(asked) {
-      const wanted = cleanMore([...asked]).filter((name2) => !offers || offers.includes(name2));
-      if (state === "none" || !frame || wanted.length === 0) return false;
-      tell({ t: "want", id: `w${++n}`, more: wanted });
+    want(asked2) {
+      const wanted2 = cleanMore([...asked2]).filter((name2) => !offers || offers.includes(name2));
+      if (state === "none" || !frame || wanted2.length === 0) return false;
+      tell({ t: "want", id: `w${++n}`, more: wanted2 });
       return true;
     },
     follow(list, change) {
@@ -4484,8 +4487,8 @@ function createWorldSigner(opts) {
     guests(o) {
       if (state !== "unlocked" || !frame || !pubkey || !isListSubject(o.world) || !isHex644(o.key)) return Promise.resolve(null);
       if (o.list === null && o.none !== true) return Promise.resolve(null);
-      const asked = { list: o.list, subject: o.world, change: o.change, key: o.key, pubkey };
-      return putToThem({ t: "guests", id: `g${++n}`, world: o.world, list: o.list, change: o.change, key: o.key, ...o.none === true ? { none: true } : {} }, (reply) => reply.t === "signed" && isOwnerListAsked2(reply.event, asked) ? reply.event : null);
+      const asked2 = { list: o.list, subject: o.world, change: o.change, key: o.key, pubkey };
+      return putToThem({ t: "guests", id: `g${++n}`, world: o.world, list: o.list, change: o.change, key: o.key, ...o.none === true ? { none: true } : {} }, (reply) => reply.t === "signed" && isOwnerListAsked2(reply.event, asked2) ? reply.event : null);
     },
     seal(to, text) {
       const words = cleanMessage(text);
@@ -4507,8 +4510,8 @@ function createWorldSigner(opts) {
     sessionsSeal(to, text, replyTo) {
       const words = cleanSessionsText(text);
       if (state !== "unlocked" || !frame || !isHex644(to) || !words || replyTo !== void 0 && !isHex644(replyTo)) return Promise.resolve(null);
-      const asked = { pubkey, to, text: words, ...replyTo ? { replyTo } : {} };
-      return askAbout({ t: "sessionsSeal", id: `s${++n}`, to, text: words, ...replyTo ? { replyTo } : {} }, (reply) => reply.t === "sessionsSealed" && isSessionsSealAsked(reply, asked) ? { message: reply.message, seals: reply.seals } : null);
+      const asked2 = { pubkey, to, text: words, ...replyTo ? { replyTo } : {} };
+      return askAbout({ t: "sessionsSeal", id: `s${++n}`, to, text: words, ...replyTo ? { replyTo } : {} }, (reply) => reply.t === "sessionsSealed" && isSessionsSealAsked(reply, asked2) ? { message: reply.message, seals: reply.seals } : null);
     },
     sessionsOpen(wrap) {
       if (state !== "unlocked" || !frame || !looksLikeWrap(wrap, pubkey ?? "")) return Promise.resolve(null);
@@ -4523,11 +4526,11 @@ function createWorldSigner(opts) {
       return askAbout({ t: "score", id: `c${++n}`, world, board, score, ...more2 }, (reply) => reply.t === "signed" && isScoreAsked(reply.event, { pubkey, world, board, score, ...more2, origin: location.origin }) ? reply.event : null);
     },
     bagAdd(item, bag) {
-      const asked = itemCoordinate(item);
-      if (state !== "unlocked" || !frame || !asked || !(guest === true || more.includes("items"))) return Promise.resolve({ refused: null });
+      const asked2 = itemCoordinate(item);
+      if (state !== "unlocked" || !frame || !asked2 || !(guest === true || more.includes("items"))) return Promise.resolve({ refused: null });
       return askAbout(
-        { t: "bagAdd", id: `ba${++n}`, item: asked, ...bag ? { bag } : {} },
-        (reply) => reply.t === "bagAdded" ? isBagAdded(reply.event, { pubkey, item: asked }) ? { event: reply.event, had: reply.had === true } : { refused: null } : reply.t === "refused" ? { refused: reply.why === "not-sessions" ? null : reply.why ?? null } : null,
+        { t: "bagAdd", id: `ba${++n}`, item: asked2, ...bag ? { bag } : {} },
+        (reply) => reply.t === "bagAdded" ? isBagAdded(reply.event, { pubkey, item: asked2 }) ? { event: reply.event, had: reply.had === true } : { refused: null } : reply.t === "refused" ? { refused: reply.why === "not-sessions" ? null : reply.why ?? null } : null,
         BAG_ADD_WAIT_MS
       ).then((got) => got ?? { refused: null });
     },
@@ -5564,13 +5567,13 @@ function createSaidLine(controls) {
     words = next;
     more = String(rest ?? "").trim();
     opened = false;
-    until = now() + sayStays(more ? `${next}. ${more}` : next) / 1e3;
+    until = now() + sayStays(sayWhole(next, more)) / 1e3;
     paint();
   });
   controls.onSignal((name) => {
     if (name !== "said:more" || !more || opened || !words) return;
     opened = true;
-    words = `${words}. ${more}`;
+    words = sayWhole(words, more);
     until = now() + sayStays(words) / 1e3;
     paint();
   });
@@ -5894,7 +5897,7 @@ function createConsole(controls, opts) {
   let arm = "";
   const armKeeper = createArmKeeper();
   let aimedTile = null;
-  const backToGame = () => !!controls.view().world?.toggle && open && controls.menuOf === "kit";
+  const backToGame = () => open && controls.menuOf === "kit" && archSwaps(controls.view());
   const paintArch = (hot) => {
     if (backToGame()) paintWorldTile(archCanvas.getContext("2d"), archCanvas.width, archCanvas.height, controls.view(), hot);
     else paintArchTile(archCanvas.getContext("2d"), archCanvas.width, archCanvas.height, controls.theme, hot);
@@ -6126,7 +6129,7 @@ function createConsole(controls, opts) {
       const floats = tracked.length === 0 && presence !== "hidden" && !own;
       const showTiles = !!armGrip || floats && !open;
       arch.mesh.visible = showTiles;
-      worldTile.mesh.visible = showTiles && !!armGrip && !!view.world && !view.world.toggle;
+      worldTile.mesh.visible = showTiles && !!armGrip && !!view.world && !view.world.toggle && !(open && controls.menuOf === "kit" && archSwaps(view));
       const flat = hypot2(facing2.x, facing2.z) || 1;
       const onForearm = armGrip ? placeOnArm(armGrip, arm) : null;
       if (open && mount === "wrist" && onForearm) {
@@ -6243,7 +6246,7 @@ var PANORAMA_VIEWS = [
   { forward: [0, 1, 0], up: [0, 0, 1] },
   { forward: [0, -1, 0], up: [0, 0, -1] }
 ];
-var panoramaWidth = (asked) => Math.min(4096, Math.max(256, Math.round((asked ?? 2048) / 2) * 2));
+var panoramaWidth = (asked2) => Math.min(4096, Math.max(256, Math.round((asked2 ?? 2048) / 2) * 2));
 function paintPanorama(renderer, width) {
   const height = width / 2;
   const flatTarget = new THREE7.WebGLRenderTarget(width, height);
@@ -6329,14 +6332,14 @@ var NOT_A_PRESS = /* @__PURE__ */ new Set(["Tab", "Shift", "Control", "Alt", "Me
 var TRYING_MS = 2e3;
 var GIVE_UP_MS = 12e3;
 function offerHeadset(title, enter, stay, opts = {}) {
-  const asked = opts.asked === true;
+  const asked2 = opts.asked === true;
   const back = opts.back === true;
   const opening = opts.open === true;
   let waiting = !!opts.waiting;
   const scrim = document.createElement("div");
   scrim.id = "nswp-enter";
   scrim.setAttribute("role", "dialog");
-  scrim.setAttribute("aria-label", asked ? `Launch VR in ${title}` : `You've arrived at ${title}`);
+  scrim.setAttribute("aria-label", asked2 ? `Launch VR in ${title}` : `You've arrived at ${title}`);
   Object.assign(scrim.style, { position: "fixed", inset: "0", zIndex: "50", display: "grid", placeContent: "center", justifyItems: "center", gap: "18px", padding: "24px", background: "rgba(4, 7, 11, 0.62)", textAlign: "center", cursor: "pointer" });
   const heading = document.createElement("p");
   heading.textContent = title;
@@ -6349,7 +6352,7 @@ function offerHeadset(title, enter, stay, opts = {}) {
   const hint = document.createElement("p");
   hint.id = "nswp-enter-hint";
   hint.setAttribute("aria-live", "polite");
-  const ready = opening ? "Press anywhere to open BitLogin, then come back here." : back ? "Press anywhere, with anything, to go back into VR." : asked ? "Press anywhere, with anything, to start VR." : "Press anywhere, with anything, to go back in.";
+  const ready = opening ? "Press anywhere to open BitLogin, then come back here." : back ? "Press anywhere, with anything, to go back into VR." : asked2 ? "Press anywhere, with anything, to start VR." : "Press anywhere, with anything, to go back in.";
   hint.textContent = waiting ? "Back into VR, as soon as BitLogin is done." : ready;
   Object.assign(hint.style, { margin: "0", font: "500 clamp(18px, 3vw, 24px)/1.3 system-ui, sans-serif", color: "#eef5fb" });
   const flat = document.createElement("button");
@@ -6414,6 +6417,195 @@ function offerHeadset(title, enter, stay, opts = {}) {
       scrim.remove();
     },
     failed
+  };
+}
+
+// packages/sdk/src/arrive.ts
+var ARRIVE_SESSION_INIT = { optionalFeatures: ["local-floor", "hand-tracking"] };
+var ARRIVE_CARD = { wide: 1.2, tall: 0.3, ahead: 2, px: [1024, 256] };
+var ended = /* @__PURE__ */ new WeakSet();
+var wanted = false;
+var asked = null;
+var taken = false;
+var holding = null;
+var times = { called: null, asked: null, given: null, taken: null };
+function arriveImmersive(o = {}) {
+  if (wanted) return;
+  wanted = true;
+  times.called = performance.now();
+  const xr = typeof navigator !== "undefined" ? navigator.xr : void 0;
+  if (!xr) return;
+  whenSessionGranted((again) => {
+    if (again || asked || taken) return;
+    times.asked = performance.now();
+    asked = xr.requestSession("immersive-vr", ARRIVE_SESSION_INIT).then(
+      (session) => {
+        times.given = performance.now();
+        session.addEventListener("end", () => {
+          holding?.stop();
+          holding = null;
+        });
+        if (!taken) holding = holdArrival(session, o.title || (typeof document !== "undefined" ? document.title : "") || location.hostname, o.accent);
+        return session;
+      },
+      () => null
+    );
+  });
+}
+function takeArrival() {
+  if (!asked || taken) return null;
+  taken = true;
+  return asked.then((session) => {
+    times.taken = performance.now();
+    holding?.stop();
+    holding = null;
+    return session && !ended.has(session) ? session : null;
+  });
+}
+function arrivalTimes() {
+  return { ...times };
+}
+function holdArrival(session, title, own) {
+  session.addEventListener("end", () => ended.add(session));
+  if (typeof document === "undefined") return null;
+  const canvas = document.createElement("canvas");
+  const gl = canvas.getContext("webgl2", { xrCompatible: true, alpha: false, antialias: false, depth: false });
+  if (!gl || typeof XRWebGLLayer === "undefined") return null;
+  let stopped = false;
+  let mine;
+  try {
+    mine = new XRWebGLLayer(session, gl);
+    void session.updateRenderState({ baseLayer: mine });
+  } catch {
+    return null;
+  }
+  const t = { ...DEFAULT_THEME, ...own && /^#[0-9a-f]{6}$/i.test(own) ? { accent: own } : {} };
+  const shade = (hex2) => [1, 3, 5].map((i) => parseInt(hex2.slice(i, i + 2), 16) / 255);
+  const glass = shade(t.glass);
+  const accent = shade(t.accent);
+  const [pw, ph] = ARRIVE_CARD.px;
+  const paper = document.createElement("canvas");
+  paper.width = pw;
+  paper.height = ph;
+  const c = paper.getContext("2d");
+  if (c) {
+    c.fillStyle = t.glass;
+    c.beginPath();
+    c.roundRect(4, 4, pw - 8, ph - 8, 28);
+    c.fill();
+    c.lineWidth = 3;
+    c.strokeStyle = t.accent;
+    c.globalAlpha = 0.6;
+    c.stroke();
+    c.globalAlpha = 1;
+    c.fillStyle = t.ink;
+    c.textAlign = "center";
+    c.textBaseline = "middle";
+    const family = 'ui-sans-serif, system-ui, "Segoe UI", Roboto, "Helvetica Neue", sans-serif';
+    let size = 64;
+    const words = `Arriving at ${title}`;
+    do
+      c.font = `600 ${size}px ${family}`;
+    while (c.measureText(words).width > pw - 96 && (size -= 4) > 28);
+    c.fillText(words, pw / 2, ph * 0.44);
+  }
+  const shader = (type, src) => {
+    const s = gl.createShader(type);
+    gl.shaderSource(s, src);
+    gl.compileShader(s);
+    return s;
+  };
+  const program = gl.createProgram();
+  gl.attachShader(program, shader(gl.VERTEX_SHADER, `#version 300 es
+in vec2 corner;
+uniform mat4 proj, view;
+uniform vec3 at;
+uniform vec2 size;
+out vec2 uv;
+void main() {
+  uv = vec2(corner.x + 0.5, 0.5 - corner.y);
+  gl_Position = proj * view * vec4(at + vec3(corner * size, 0.0), 1.0);
+}`));
+  gl.attachShader(program, shader(gl.FRAGMENT_SHADER, `#version 300 es
+precision mediump float;
+in vec2 uv;
+uniform sampler2D words;
+uniform vec3 accent;
+uniform float time;
+out vec4 colour;
+void main() {
+  vec4 w = texture(words, uv);
+  // The line that moves: a short bar running along under the words, so a held moment never looks stuck.
+  float along = fract(time * 0.45);
+  float bar = step(0.74, uv.y) * step(uv.y, 0.78) * step(0.12, uv.x) * step(uv.x, 0.88);
+  float lit = bar * (1.0 - smoothstep(0.0, 0.12, abs(uv.x - (0.12 + along * 0.76))));
+  vec3 rgb = mix(w.rgb, accent, max(lit, bar * 0.18));
+  if (w.a < 0.02) discard;
+  colour = vec4(rgb, 1.0);
+}`));
+  gl.bindAttribLocation(program, 0, "corner");
+  gl.linkProgram(program);
+  const ok = gl.getProgramParameter(program, gl.LINK_STATUS);
+  const buffer = gl.createBuffer();
+  gl.bindBuffer(gl.ARRAY_BUFFER, buffer);
+  gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-0.5, -0.5, 0.5, -0.5, -0.5, 0.5, 0.5, 0.5]), gl.STATIC_DRAW);
+  const texture = gl.createTexture();
+  gl.bindTexture(gl.TEXTURE_2D, texture);
+  gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, paper);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+  const where = (n) => gl.getUniformLocation(program, n);
+  const u = { proj: where("proj"), view: where("view"), at: where("at"), size: where("size"), words: where("words"), accent: where("accent"), time: where("time") };
+  let space = null;
+  session.requestReferenceSpace("local").then(
+    (s) => space = s,
+    () => session.requestReferenceSpace("viewer").then((s) => space = s, () => {
+    })
+  );
+  const start = performance.now();
+  const frame = (_now, f) => {
+    if (stopped) return;
+    session.requestAnimationFrame(frame);
+    const layer = session.renderState.baseLayer;
+    if (!layer) return;
+    gl.bindFramebuffer(gl.FRAMEBUFFER, layer.framebuffer);
+    gl.clearColor(glass[0] * 0.35, glass[1] * 0.35, glass[2] * 0.35, 1);
+    gl.clear(gl.COLOR_BUFFER_BIT);
+    const pose = space ? f.getViewerPose(space) : null;
+    if (!pose || !ok) return;
+    gl.useProgram(program);
+    gl.bindBuffer(gl.ARRAY_BUFFER, buffer);
+    gl.enableVertexAttribArray(0);
+    gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
+    gl.activeTexture(gl.TEXTURE0);
+    gl.bindTexture(gl.TEXTURE_2D, texture);
+    gl.uniform1i(u.words, 0);
+    gl.uniform3f(u.at, 0, 0, -ARRIVE_CARD.ahead);
+    gl.uniform2f(u.size, ARRIVE_CARD.wide, ARRIVE_CARD.tall);
+    gl.uniform3f(u.accent, accent[0], accent[1], accent[2]);
+    gl.uniform1f(u.time, (performance.now() - start) / 1e3);
+    for (const view of pose.views) {
+      const vp = layer.getViewport(view);
+      if (!vp) continue;
+      gl.viewport(vp.x, vp.y, vp.width, vp.height);
+      gl.uniformMatrix4fv(u.proj, false, view.projectionMatrix);
+      gl.uniformMatrix4fv(u.view, false, view.transform.inverse.matrix);
+      gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+    }
+  };
+  session.requestAnimationFrame(frame);
+  return {
+    stop() {
+      stopped = true;
+      let tries = 40;
+      const release = () => {
+        if (session.renderState.baseLayer === mine && !ended.has(session) && --tries > 0) return void setTimeout(release, 250);
+        canvas.remove();
+        gl.getExtension("WEBGL_lose_context")?.loseContext();
+      };
+      setTimeout(release, 0);
+    }
   };
 }
 
@@ -6491,7 +6683,7 @@ function watchFresh(o = {}) {
   let first;
   let stale = false;
   let told = false;
-  let asked = -Infinity;
+  let asked2 = -Infinity;
   let asking = null;
   let stopped = false;
   const check = (returning = false) => {
@@ -6501,8 +6693,8 @@ function watchFresh(o = {}) {
       return Promise.resolve(true);
     }
     if (asking) return asking;
-    if (now() - asked < LEAST_MS && first !== void 0) return Promise.resolve(false);
-    asked = now();
+    if (now() - asked2 < LEAST_MS && first !== void 0) return Promise.resolve(false);
+    asked2 = now();
     asking = stamp2().catch(() => null).then((mark) => {
       asking = null;
       if (stopped) return stale;
@@ -7387,19 +7579,19 @@ function buildHeldHand(ctl, hand, side, finish) {
   }
   const w = (n, v) => actions[n]?.setEffectiveWeight(v);
   for (const [n, a] of Object.entries(actions)) if (n.startsWith("hand-")) a.paused = true;
-  let holding = null;
+  let holding2 = null;
   const model = {
     group,
     palm: hand.scene.getObjectByName("palm") ?? null,
     get holding() {
-      return holding ? { ...holding } : null;
+      return holding2 ? { ...holding2 } : null;
     },
     get closed() {
-      return holding !== null;
+      return holding2 !== null;
     },
     hold(grip) {
       ctl.scene.visible = !grip;
-      holding = grip ? { pose: grip.pose, amount: Math.min(1, Math.max(0, grip.amount)), clip: !!actions[`hand-${grip.pose}-${side}`] } : null;
+      holding2 = grip ? { pose: grip.pose, amount: Math.min(1, Math.max(0, grip.amount)), clip: !!actions[`hand-${grip.pose}-${side}`] } : null;
     },
     pose(pad) {
       const b = pad?.buttons ?? [];
@@ -7409,15 +7601,15 @@ function buildHeldHand(ctl, hand, side, finish) {
       const thumb = thumbOn(b);
       w("hold", 1);
       for (const n of Object.keys(actions)) if (n.startsWith("hand-")) w(n, 0);
-      if (holding) {
+      if (holding2) {
         for (const n of Object.keys(actions)) if (n.startsWith("index-") || n.startsWith("fingers-") || n.startsWith("thumb-")) w(n, 0);
-        const clip = actions[`hand-${holding.pose}-${side}`];
+        const clip = actions[`hand-${holding2.pose}-${side}`];
         if (clip) {
-          clip.time = holding.amount * clip.getClip().duration;
-          w(`hand-${holding.pose}-${side}`, 1);
+          clip.time = holding2.amount * clip.getClip().duration;
+          w(`hand-${holding2.pose}-${side}`, 1);
         } else {
-          w("fingers-squeezed", holding.amount);
-          w("fingers-open", 1 - holding.amount);
+          w("fingers-squeezed", holding2.amount);
+          w("fingers-open", 1 - holding2.amount);
           w("index-rest", 1);
           w("thumb-rest", 1);
         }
@@ -7572,7 +7764,8 @@ function createRoomSay(o = {}) {
     held.clear();
   };
   return {
-    say(name, value) {
+    say(name, value, options) {
+      const roomOnly = !!options?.roomOnly;
       if (!line || !valueName(name)) return false;
       const json = valueJson(value);
       if (json === null) return false;
@@ -7581,8 +7774,8 @@ function createRoomSay(o = {}) {
         if (!was) return true;
         own.delete(name);
       } else {
-        if (was?.json === json) return true;
-        own.set(name, { json, changedAt: now() });
+        if (was?.json === json && was.roomOnly === roomOnly) return true;
+        own.set(name, { json, changedAt: now(), roomOnly });
       }
       soon2(name);
       return true;
@@ -7603,6 +7796,9 @@ function createRoomSay(o = {}) {
       return () => void set.delete(fn);
     },
     attach(session) {
+      if (line) {
+        for (const [name, h] of own) if (h.roomOnly) own.delete(name);
+      }
       forgetHeard();
       for (const t of pending.values()) cancel(t);
       pending.clear();
@@ -7644,6 +7840,7 @@ function createRoomSay(o = {}) {
     },
     left() {
       line = null;
+      for (const [name, h] of own) if (h.roomOnly) own.delete(name);
       for (const t of pending.values()) cancel(t);
       pending.clear();
       forgetHeard();
@@ -8331,7 +8528,7 @@ function createPlay(o) {
   let lastAt = null;
   let sent2 = 0;
   let landed = 0;
-  let taken2 = 0;
+  let taken3 = 0;
   let nextId = Math.floor(Math.random() * 1e3);
   const active = () => cleanItemsRule(o.rule()) !== "none" && showsItems();
   const muted = (pubkey) => cleanItemsRule(o.rule()) === "allowed" && !!o.itemsMuted?.(pubkey);
@@ -8638,7 +8835,7 @@ function createPlay(o) {
   };
   const reached = (thing, at2) => {
     const me = self();
-    taken2++;
+    taken3++;
     const effect = thing.item.effects.find((e) => e.of === thing.shot.name && e.state === "health");
     const said = buildHit({ by: thing.by, id: thing.shot.id, at: [at2.x - me.feet.x, at2.y - me.feet.y, at2.z - me.feet.z] });
     if (said) o.tell(said);
@@ -8834,7 +9031,7 @@ function createPlay(o) {
     drawn2.updateWorldMatrix(true, false);
     return drawn2.localToWorld(new THREE15.Vector3(...at2));
   };
-  const asked = (ask) => {
+  const asked2 = (ask) => {
     if (!item || !active()) return;
     if (ask.ask === "show") return showWords(ask.text);
     if (ask.ask === "reload") return void reloadSoon();
@@ -9032,7 +9229,7 @@ function createPlay(o) {
       const run = await runInBox(
         text,
         {
-          ask: (ask) => void (no === holdingNo && asked(ask)),
+          ask: (ask) => void (no === holdingNo && asked2(ask)),
           stopped: (why) => {
             if (no !== holdingNo) return;
             scriptState = "stopped";
@@ -9152,11 +9349,11 @@ function createPlay(o) {
           for (const [key, at2] of heardShots) if (clock - at2 > 10) heardShots.delete(key);
         }
       }
-      const does = (holding) => {
-        if (!holding) return;
-        if (did?.kind === "sound") hear(holding, holding.sounds[did.name] ? did.name : void 0, person.head);
-        else if (did) animate(holding, person.held, did.name, from);
-        else if (shot) void launch(from, holding, shot);
+      const does = (holding2) => {
+        if (!holding2) return;
+        if (did?.kind === "sound") hear(holding2, holding2.sounds[did.name] ? did.name : void 0, person.head);
+        else if (did) animate(holding2, person.held, did.name, from);
+        else if (shot) void launch(from, holding2, shot);
       };
       const known = o.items.known(person.holding);
       if (known) does(known);
@@ -9357,7 +9554,7 @@ function createPlay(o) {
         muzzle: muzzleNow()?.toArray().map((n) => Math.round(n * 1e3) / 1e3) ?? null,
         sent: sent2,
         landed,
-        taken: taken2,
+        taken: taken3,
         health: { value: own.value, full: own.full },
         words,
         script: scriptState,
@@ -9392,13 +9589,13 @@ function createPlay(o) {
     sentBy(pubkey) {
       return sentCount.get(pubkey) ?? 0;
     },
-    bodyHolds(body, holding) {
+    bodyHolds(body, holding2) {
       bodiesShaped = null;
-      if (!holding) return void bodies.delete(body.id);
-      const r = holding.rounds[0];
-      const e = { body, item: holding, load: r ? { left: r.count, until: 0, lastAt: -1e9, taking: 0 } : null };
+      if (!holding2) return void bodies.delete(body.id);
+      const r = holding2.rounds[0];
+      const e = { body, item: holding2, load: r ? { left: r.count, until: 0, lastAt: -1e9, taking: 0 } : null };
       bodies.set(body.id, e);
-      for (const s of holding.sends) void o.items.sent(holding, s.name);
+      for (const s of holding2.sends) void o.items.sent(holding2, s.name);
       bodyMoment(e, "held");
     },
     sendFor(id, { at: at2, name }) {
@@ -9640,8 +9837,8 @@ function createLookModels(opts = {}) {
       }
   });
   const keyOf = (model, budget) => `${model.sha256}:${budget.bytes}:${budget.triangles}`;
-  const forgetSoon = (kept2, key, asked) => setTimeout(() => {
-    if (kept2.get(key) === asked) kept2.delete(key);
+  const forgetSoon = (kept2, key, asked2) => setTimeout(() => {
+    if (kept2.get(key) === asked2) kept2.delete(key);
   }, AGAIN_MS);
   const bytes = (model, budget = LOOK_BUDGET) => {
     const key = keyOf(model, budget);
@@ -11377,7 +11574,7 @@ function createPresence(d) {
       const pan = THREE17.MathUtils.clamp(to.normalize().dot(right), -1, 1) * Math.min(1, distance / 1.5);
       return { distance: Math.round(distance * 100) / 100, pan: Math.round(pan * 100) / 100 };
     },
-    say: (name, value) => roomSay.say(name, value),
+    say: (name, value, options) => roomSay.say(name, value, options),
     heard: (name, fn) => roomSay.heard(name, fn),
     onGone(fn) {
       goneFns.add(fn);
@@ -11747,8 +11944,8 @@ function askWorldSigner(controls, opts) {
     const inVr = opts.presenting();
     const toWindow = () => outOfVr(controls, () => ({ shown: signer.unlock(), gone: whenScreenGone(here) }), "allow").shown;
     if (inVr && signer.allowInVr) {
-      void signer.askAllow().then((asked) => {
-        if (asked === "drawn") return;
+      void signer.askAllow().then((asked2) => {
+        if (asked2 === "drawn") return;
         controls.say(`${where} asks it outside VR for a moment.`);
         toWindow();
       });
@@ -11918,10 +12115,10 @@ function createMessages(opts) {
       if (!me || !hand.ready()) return { ok: false, said: "Sign in to write to people." };
       if (!isHex645(to) || to === me) return { ok: false, said: "That isn't someone who can be written to." };
       if (!inbox.length) return { ok: false, said: "Say where your own messages reach you first: without that you couldn't read back what you sent, or be answered." };
-      const asked = await askWell({ kinds: [MESSAGE_RELAYS_KIND], authors: [to], limit: 4 }, { own: inbox, usual: usual(), query, timeoutMs: 3500, now }).catch(() => null);
-      const theirs = readMessageRelays(asked?.events ?? [], to);
+      const asked2 = await askWell({ kinds: [MESSAGE_RELAYS_KIND], authors: [to], limit: 4 }, { own: inbox, usual: usual(), query, timeoutMs: 3500, now }).catch(() => null);
+      const theirs = readMessageRelays(asked2?.events ?? [], to);
       if (!theirs.length) {
-        const answered = !!asked && Object.values(asked.relays).some((said) => said === "eose");
+        const answered = !!asked2 && Object.values(asked2.relays).some((said) => said === "eose");
         return { ok: false, said: answered ? `${name || "They"} ${name ? "hasn't" : "haven't"} said where private messages reach them, so one can't be sent. Nothing was sent.` : "No relay could be reached. Nothing was sent." };
       }
       const sealed = await hand.seal(to, text).catch(() => null);
@@ -12116,7 +12313,7 @@ var TAKEN_MS = 8e3;
 function createSessions(o) {
   const now = o.now ?? (() => Date.now());
   const open = o.socket ?? ((url) => new WebSocket(url));
-  const againMs = o.againMs ?? ((times2) => Math.min(6e4, 2e3 * 2 ** Math.min(times2, 5)));
+  const againMs = o.againMs ?? ((times3) => Math.min(6e4, 2e3 * 2 ** Math.min(times3, 5)));
   const watchers = /* @__PURE__ */ new Set();
   const changed = () => {
     for (const fn of watchers) fn();
@@ -12130,8 +12327,8 @@ function createSessions(o) {
   let socket = null;
   let me = null;
   let authId = "";
-  let wanted = false;
-  let times = 0;
+  let wanted2 = false;
+  let times2 = 0;
   let again = null;
   let caughtUp = false;
   const messages = /* @__PURE__ */ new Map();
@@ -12142,7 +12339,7 @@ function createSessions(o) {
   let waiting = [];
   const queue = [];
   let opening = false;
-  const taken2 = /* @__PURE__ */ new Map();
+  const taken3 = /* @__PURE__ */ new Map();
   const keep = (m) => {
     if (messages.has(m.id)) return;
     if (messages.size >= SESSIONS_KEPT.messages) messages.delete(messages.keys().next().value);
@@ -12192,7 +12389,7 @@ function createSessions(o) {
       const event = await o.hand.auth(o.url, frame[1]);
       if (socket !== here) return;
       if (!event) {
-        wanted = false;
+        wanted2 = false;
         set("refused");
         return socket?.close();
       }
@@ -12203,15 +12400,15 @@ function createSessions(o) {
       const ok = frame[2] === true;
       if (frame[1] === authId) {
         if (!ok) {
-          wanted = false;
+          wanted2 = false;
           set("refused");
           return socket?.close();
         }
-        times = 0;
+        times2 = 0;
         set("ready");
         return send(["REQ", SUB, { kinds: [WRAP_KIND2], "#p": [me] }]);
       }
-      taken2.get(frame[1])?.(ok);
+      taken3.get(frame[1])?.(ok);
       return;
     }
     if (what === "EVENT" && frame[1] === SUB) {
@@ -12236,7 +12433,7 @@ function createSessions(o) {
     again = null;
     me = o.hand.pubkey();
     if (!me) return set("off");
-    if (!wanted || socket) return;
+    if (!wanted2 || socket) return;
     set("connecting");
     let s;
     try {
@@ -12249,17 +12446,17 @@ function createSessions(o) {
     s.onclose = () => {
       if (socket !== s) return;
       socket = null;
-      for (const fn of taken2.values()) fn(false);
-      taken2.clear();
+      for (const fn of taken3.values()) fn(false);
+      taken3.clear();
       if (state !== "refused") gone();
     };
     s.onerror = () => {
     };
   };
   const gone = () => {
-    if (!wanted) return set("off");
+    if (!wanted2) return set("off");
     set("gone");
-    again = setTimeout(connect, againMs(times++));
+    again = setTimeout(connect, againMs(times2++));
   };
   return {
     url: o.url,
@@ -12293,12 +12490,12 @@ function createSessions(o) {
       if (!forThem || !forMe) return { ok: false, said: "That couldn't be wrapped to send." };
       const went = new Promise((done) => {
         const timer = setTimeout(() => {
-          taken2.delete(forThem.id);
+          taken3.delete(forThem.id);
           done(false);
         }, TAKEN_MS);
-        taken2.set(forThem.id, (ok) => {
+        taken3.set(forThem.id, (ok) => {
           clearTimeout(timer);
-          taken2.delete(forThem.id);
+          taken3.delete(forThem.id);
           done(ok);
         });
       });
@@ -12324,7 +12521,7 @@ function createSessions(o) {
       return () => watchers.delete(fn);
     },
     start() {
-      wanted = true;
+      wanted2 = true;
       const who = o.hand.pubkey();
       if (who !== me && me !== null) {
         messages.clear();
@@ -12340,7 +12537,7 @@ function createSessions(o) {
       connect();
     },
     stop() {
-      wanted = false;
+      wanted2 = false;
       if (again) clearTimeout(again);
       again = null;
       const s = socket;
@@ -12520,7 +12717,7 @@ function addRoomControls(controls, presence, opts = {}) {
   let reloadingForMic = false;
   let last = invited ? "You were invited to a private room. Joining shows your IP address to the others in it." : "Joining lets you see and hear others here. It shows your IP address to them.";
   const tell = (text, more) => {
-    last = more ? `${text}. ${more}` : text;
+    last = sayWhole(text, more);
     controls.say(text, more);
   };
   const status = () => {
@@ -13001,8 +13198,8 @@ function addRoomControls(controls, presence, opts = {}) {
       (text) => {
         const face = /^\/face(?:\s+(.*))?$/su.exec(text.trim());
         if (face) {
-          const asked = (face[1] ?? "").trim();
-          const emoji = asked ? emojiOnly2(asked)?.[0] : "";
+          const asked2 = (face[1] ?? "").trim();
+          const emoji = asked2 ? emojiOnly2(asked2)?.[0] : "";
           if (emoji === void 0) return "Only an emoji goes on your face: /face \u{1F600}, or /face alone to clear it.";
           s.setFace(emoji);
           controls.chat.add({ note: true, text: emoji ? `Your face shows ${emoji} to everyone here until you change it: /face alone clears it.` : "Your face is your own again." });
@@ -13088,18 +13285,18 @@ function addRoomControls(controls, presence, opts = {}) {
   const removeNote = async (id) => {
     const host = notes.host?.() ?? "your sign-in address";
     const key = notes.pubkey?.();
-    let asked = Promise.resolve(null);
+    let asked2 = Promise.resolve(null);
     const opened = vrOrAside(
       controls,
       "post",
       () => {
-        asked = (notes.propose?.({ kind: DELETION_KIND, content: "", tags: [["e", id], ["k", "1"]] }) ?? Promise.resolve(null)).catch(() => null);
-        return { shown: true, gone: asked.then(() => void 0) };
+        asked2 = (notes.propose?.({ kind: DELETION_KIND, content: "", tags: [["e", id], ["k", "1"]] }) ?? Promise.resolve(null)).catch(() => null);
+        return { shown: true, gone: asked2.then(() => void 0) };
       },
       "allow"
     );
     await opened.gone;
-    const signed = await asked;
+    const signed = await asked2;
     const names = signed ? signed.tags.filter((t) => t[0] === "e" || t[0] === "a") : [];
     const note = signed && verifyEvent6(signed) && signed.kind === DELETION_KIND && (!key || signed.pubkey === key) && names.length === 1 && names[0][1] === id ? signed : null;
     if (!note) return { ok: false, said: refusedWords(`Not deleted: ${host} didn't sign it. Either you said no there, or it can't do this yet.`) };
@@ -13132,10 +13329,10 @@ function addRoomControls(controls, presence, opts = {}) {
     refresh();
   });
   let turning = false;
-  const asWhoTheyAre = async (asked = false) => {
+  const asWhoTheyAre = async (asked2 = false) => {
     const s = presence.session;
     if (!s || busy || turning) return false;
-    if (!asked && !!hereAs() === !s.self.guest) return false;
+    if (!asked2 && !!hereAs() === !s.self.guest) return false;
     turning = busy = true;
     try {
       return await joinAgain(presence, { stopWatching: () => [...watching.keys()].forEach((key) => stopWatching(key)), microphone, tell });
@@ -14361,8 +14558,8 @@ var NOWHERE = () => {
 };
 var finite = (n) => typeof n === "number" && Number.isFinite(n);
 var lengthOf = (run) => {
-  const asked = typeof run.length === "function" ? run.length() : run.length;
-  return Math.max(GLOW_RUN_SHORTEST, finite(asked) ? asked : 0);
+  const asked2 = typeof run.length === "function" ? run.length() : run.length;
+  return Math.max(GLOW_RUN_SHORTEST, finite(asked2) ? asked2 : 0);
 };
 function createGlowWalls(o) {
   const group = new THREE21.Group();
@@ -14645,7 +14842,7 @@ function createDoorHall(o) {
   let disposed = false;
   const standing = /* @__PURE__ */ new Map();
   const doorAt = /* @__PURE__ */ new Map();
-  const asked = /* @__PURE__ */ new Set();
+  const asked2 = /* @__PURE__ */ new Set();
   const windows = /* @__PURE__ */ new Map();
   const pictures = /* @__PURE__ */ new Map();
   const softOf = /* @__PURE__ */ new Map();
@@ -14842,7 +15039,7 @@ function createDoorHall(o) {
   };
   const label = (index) => {
     const door = doors[index];
-    const held = !!door.picture && !door.pictureNow && !asked.has(index);
+    const held = !!door.picture && !door.pictureNow && !asked2.has(index);
     return [door.label, door.why, held ? HALL_WORDS.see : ""].filter(Boolean).join("\n");
   };
   const stand = (index) => {
@@ -14985,11 +15182,11 @@ function createDoorHall(o) {
         }
     drawEnd();
     const where = new THREE22.Vector3();
-    const byNear = [...standing.entries()].map(([index, gate]) => ({ index, far: gate.group.getWorldPosition(where).distanceTo(head2), asked: asked.has(index) })).sort((a, b) => a.asked === b.asked ? a.far - b.far : a.asked ? -1 : 1);
+    const byNear = [...standing.entries()].map(([index, gate]) => ({ index, far: gate.group.getWorldPosition(where).distanceTo(head2), asked: asked2.has(index) })).sort((a, b) => a.asked === b.asked ? a.far - b.far : a.asked ? -1 : 1);
     const moves = o.waterMost ?? HALL_WATER_MOST[device()];
     stillWater.clear();
     byNear.forEach((n, rank) => rank >= moves && stillWater.add(n.index));
-    const mayLoad = (index) => doors[index].pictureNow || asked.has(index);
+    const mayLoad = (index) => doors[index].pictureNow || asked2.has(index);
     let softsComing = [...softOf.values()].filter((s) => s.loading).length;
     let softsWaiting = 0;
     for (const { index } of byNear) {
@@ -15004,13 +15201,13 @@ function createDoorHall(o) {
       void load(index, "soft");
     }
     const most = HALL_PICTURES_MOST[device()];
-    const fullOk = (index) => !!doors[index].picture && mayLoad(index) && (o.sharpen === "near" || !doors[index].soft || asked.has(index));
-    const wanted = byNear.filter((n) => fullOk(n.index));
-    const edge = wanted.length ? wanted[Math.min(most, wanted.length) - 1].far : 0;
+    const fullOk = (index) => !!doors[index].picture && mayLoad(index) && (o.sharpen === "near" || !doors[index].soft || asked2.has(index));
+    const wanted2 = byNear.filter((n) => fullOk(n.index));
+    const edge = wanted2.length ? wanted2[Math.min(most, wanted2.length) - 1].far : 0;
     const keep = /* @__PURE__ */ new Set();
-    for (const n of wanted) if (keep.size < most && pictures.get(n.index)?.sha && (n.asked || n.far <= edge + HALL_PICTURE_HOLD_M)) keep.add(n.index);
-    for (const n of wanted) if (keep.size < most && !keep.has(n.index)) keep.add(n.index);
-    const near = wanted.filter((n) => keep.has(n.index));
+    for (const n of wanted2) if (keep.size < most && pictures.get(n.index)?.sha && (n.asked || n.far <= edge + HALL_PICTURE_HOLD_M)) keep.add(n.index);
+    for (const n of wanted2) if (keep.size < most && !keep.has(n.index)) keep.add(n.index);
+    const near = wanted2.filter((n) => keep.has(n.index));
     for (const index of [...pictures.keys()]) if (!keep.has(index)) dropPicture(index, PORTAL_PICTURE_FADE_S);
     let fullComing = [...pictures.values()].filter((p) => p.loading).length;
     if (softsWaiting === 0)
@@ -15055,8 +15252,8 @@ function createDoorHall(o) {
     },
     seeWhereItLeads(gate) {
       const index = doorAt.get(gate);
-      if (index === void 0 || asked.has(index) || !doors[index]?.picture) return;
-      asked.add(index);
+      if (index === void 0 || asked2.has(index) || !doors[index]?.picture) return;
+      asked2.add(index);
       gate.setLabel(label(index));
       if (!pictures.has(index)) {
         pictures.set(index, { sha: null, loading: false, wants: null });
@@ -15092,7 +15289,7 @@ function createDoorHall(o) {
       doorAt.clear();
       for (const l of leaving2) doorAt.delete(l.gate);
       doors.length = 0;
-      asked.clear();
+      asked2.clear();
       fresh.clear();
       pictures.clear();
       softOf.clear();
@@ -15160,7 +15357,7 @@ function createDoorRatings(opts) {
   const doors = new Map(opts.doors.map((d) => [worldCoordinate(d.world), d.url]).filter(([world]) => world));
   const watchers = /* @__PURE__ */ new Set();
   let events = [];
-  let asked = 0;
+  let asked2 = 0;
   let askedFor = null;
   const tally = (worldIn) => {
     const world = worldCoordinate(worldIn);
@@ -15177,13 +15374,13 @@ function createDoorRatings(opts) {
         if (events.length || askedFor) {
           events = [];
           askedFor = null;
-          asked = 0;
+          asked2 = 0;
           for (const fn of watchers) fn();
         }
         return;
       }
-      if (!fresh && askedFor === me && now() - asked < FRESH_MS4) return;
-      asked = now();
+      if (!fresh && askedFor === me && now() - asked2 < FRESH_MS4) return;
+      asked2 = now();
       askedFor = me;
       const got = await askWell({ kinds: [RATING_KIND], "#a": [...doors.keys()], limit: 500 }, { own: [], usual: opts.relays ?? DEFAULT_RELAYS8, query, timeoutMs: 4e3, now }).catch(() => null);
       if (opts.me() !== me) return;
@@ -15321,7 +15518,7 @@ function followHall(hall, page) {
     });
     void ratings.load();
   };
-  const asked = /* @__PURE__ */ new WeakSet();
+  const asked2 = /* @__PURE__ */ new WeakSet();
   const checking = /* @__PURE__ */ new WeakSet();
   const answers = /* @__PURE__ */ new WeakMap();
   const vouchedOf = (door) => {
@@ -15351,8 +15548,8 @@ function followHall(hall, page) {
       if (!gate || !door) return [];
       const c = checkOf(door);
       const out = [];
-      if (door.picture && !door.pictureNow && !asked.has(door))
-        out.push({ id: `hall-see-${d.id}`, icon: "turn", label: HALL_WORDS.see, act: () => (asked.add(door), hall.seeWhereItLeads(gate), menu.refresh()) });
+      if (door.picture && !door.pictureNow && !asked2.has(door))
+        out.push({ id: `hall-see-${d.id}`, icon: "turn", label: HALL_WORDS.see, act: () => (asked2.add(door), hall.seeWhereItLeads(gate), menu.refresh()) });
       if (c.world && answers.get(door) === void 0 && keptAnswer(c.world) === null)
         out.push({ id: `hall-check-${d.id}`, icon: "check", label: checking.has(door) ? "Checking this site\u2026" : "Check this site", act: () => void checkSite(gate) });
       return out;
@@ -15527,7 +15724,7 @@ var Locomotion = class {
    * out, or -1 (nothing held, or the console open, where it still closes the console), B or Y on either hand is the
    * menu, as it always was.
    */
-  frame(dt, pads, comfort, holding = -1) {
+  frame(dt, pads, comfort, holding2 = -1) {
     const intent = { turn: 0, walk: [0, 0], stepFrom: [], aiming: [], menu: false, upper: [], second: [], jump: false, summon: false, running: false, narrow: 0 };
     let pushed = false;
     const roles = stickRoles(pads, comfort.moveHand);
@@ -15581,7 +15778,7 @@ var Locomotion = class {
       const was = this.secondaryWas.get(p.index) ?? false;
       this.secondaryWas.set(p.index, now);
       if (!now || was) continue;
-      if (p.index === holding) intent.second.push(p.index);
+      if (p.index === holding2) intent.second.push(p.index);
       else {
         intent.menu = true;
         intent.upper.push(p.index);
@@ -16353,7 +16550,7 @@ var PERSON_KEY = /^[0-9a-f]{64}$/i;
 function worldPlay(play, o) {
   const get = () => typeof play === "function" ? play() : play;
   const fns = /* @__PURE__ */ new Set();
-  const holding = /* @__PURE__ */ new Map();
+  const holding2 = /* @__PURE__ */ new Map();
   const places = /* @__PURE__ */ new Set();
   const calls = /* @__PURE__ */ new Map();
   const bodies = /* @__PURE__ */ new Set();
@@ -16407,8 +16604,8 @@ function worldPlay(play, o) {
       const at2 = { id, head: body.head, ...body.eye ? { eye: body.eye } : {} };
       if (!item) {
         p.bodyHolds({ ...at2, held: null }, null);
-        holding.get(id)?.removeFromParent();
-        holding.delete(id);
+        holding2.get(id)?.removeFromParent();
+        holding2.delete(id);
         places.delete(id);
         return null;
       }
@@ -16417,7 +16614,7 @@ function worldPlay(play, o) {
         places.add(id);
       }
       const refused = () => {
-        if (newest() && !holding.has(id)) places.delete(id);
+        if (newest() && !holding2.has(id)) places.delete(id);
         return null;
       };
       const described = await o.items.describe(item).catch(() => null);
@@ -16426,9 +16623,9 @@ function worldPlay(play, o) {
       const model = await o.items.model(described).catch(() => null);
       if (!newest()) return null;
       if (!model) return refused();
-      holding.get(id)?.removeFromParent();
+      holding2.get(id)?.removeFromParent();
       body.hand.add(model);
-      holding.set(id, model);
+      holding2.set(id, model);
       p.bodyHolds({ ...at2, held: model }, described);
       return model;
     },
@@ -18128,11 +18325,11 @@ function createScores(opts) {
   };
   const ownRelays = (key) => relaysOf(key, { usual: usual(), mine: true, query, publish, now });
   let events = [];
-  let asked = 0;
+  let asked2 = 0;
   let answered = false;
   const fetchAll = async (fresh) => {
-    if (!fresh && asked && now() - asked < 6e4) return;
-    asked = now();
+    if (!fresh && asked2 && now() - asked2 < 6e4) return;
+    asked2 = now();
     const got = await askWell({ kinds: [SCORE_KIND], "#a": [world], limit: 500 }, { own: [], usual: usual(), query, timeoutMs: 4e3, now }).catch(() => null);
     answered = !!got && Object.values(got.relays).some((said) => said === "eose");
     const byId = new Map([...events, ...got?.events ?? []].map((e) => [e.id, e]));
@@ -18310,8 +18507,8 @@ function offerItemFor(controls, o) {
     if (thing == null) return false;
     takeAway(thing);
     if (item === "") return false;
-    const asked = itemCoordinate3(item) || (typeof item === "string" ? offeredCoordinate(item) : "");
-    const listed = !!asked && o.offered().some((e) => offeredCoordinate(e) === asked);
+    const asked2 = itemCoordinate3(item) || (typeof item === "string" ? offeredCoordinate(item) : "");
+    const listed = !!asked2 && o.offered().some((e) => offeredCoordinate(e) === asked2);
     if (!listed) {
       const said = String(item).slice(0, 120);
       if (!warned.has(said)) {
@@ -18322,7 +18519,7 @@ function offerItemFor(controls, o) {
     }
     const means = controls.means([{ meaning: "take", says: "Take it", things: [thing] }]);
     means.on("take", (on, which) => {
-      if (on && which === thing) void o.press(asked);
+      if (on && which === thing) void o.press(asked2);
     });
     offers.set(thing, means);
     return true;
@@ -18603,14 +18800,14 @@ function addItemControls(controls, o) {
     }
     const key = now ? `${now.use}|${now.second}|${onTouch}` : "";
     if (key === shown) return;
-    const taken2 = !shown.startsWith(`${now?.use ?? ""}|${now?.second ?? ""}|`) || !shown;
+    const taken3 = !shown.startsWith(`${now?.use ?? ""}|${now?.second ?? ""}|`) || !shown;
     shown = key;
     controls.remove("item-use");
     controls.remove("item-second");
     if (!now) return void sight(false);
     if (now.use) controls.add({ id: "item-use", section: "bag", icon: "check", tone: "primary", hotbar: !onTouch, lead: !onTouch, label: now.use, short: now.use, act: () => o.play()?.use() });
     if (now.second) controls.add({ id: "item-second", section: "bag", icon: "turn", hotbar: !onTouch, lead: !onTouch, label: now.second, short: now.second, act: () => o.play()?.second() });
-    if (now.use && taken2) {
+    if (now.use && taken3) {
       if (o.presenting?.()) return;
       if (onTouch) controls.say(touchHint(now.use));
       else controls.say(`Click where you want to ${now.use.toLowerCase()}. Hold a press to walk.`);
@@ -18725,10 +18922,10 @@ function worldPersonLines(o) {
   const changed = () => {
     for (const fn of watchers) fn();
   };
-  let asked = 0;
+  let asked2 = 0;
   const read = () => {
-    if (asked && Date.now() - asked < 6e4) return;
-    asked = Date.now();
+    if (asked2 && Date.now() - asked2 < 6e4) return;
+    asked2 = Date.now();
     const reads = [];
     for (const b of o.scores?.boards ?? []) reads.push(o.scores.standings(b.id, true).catch(() => null));
     if (o.achievements?.list.length) reads.push(o.achievements.holders(true).catch(() => null));
@@ -18807,7 +19004,7 @@ function createAchievements(opts) {
   };
   const ownRelays = (key) => relaysOf(key, { usual: usual(), mine: true, query, publish, now });
   let events = [];
-  let asked = 0;
+  let asked2 = 0;
   let answered = false;
   return {
     list,
@@ -18851,8 +19048,8 @@ function createAchievements(opts) {
     },
     async holders(fresh = false) {
       if (!world) return null;
-      if (fresh || !asked || now() - asked >= 6e4) {
-        asked = now();
+      if (fresh || !asked2 || now() - asked2 >= 6e4) {
+        asked2 = now();
         const got = await askWell({ kinds: [ACHIEVEMENT_KIND], "#a": [world], limit: 500 }, { own: [], usual: usual(), query, timeoutMs: 4e3, now }).catch(() => null);
         answered = !!got && Object.values(got.relays).some((said) => said === "eose");
         const byId = new Map([...events, ...got?.events ?? []].map((e) => [e.id, e]));
@@ -19938,13 +20135,13 @@ function createCrossing(o) {
     },
     ask(card) {
       roomForCard(card.title, card.address);
-      const asked = model.ask(card, now());
+      const asked2 = model.ask(card, now());
       if (!cardMesh?.visible) {
         scroll = 0;
         standCard();
       }
       paintCard();
-      return asked;
+      return asked2;
     },
     stop(label) {
       roomForCard("", "");
@@ -20615,7 +20812,7 @@ async function addViewControls(controls, d) {
     offer = null;
     d.onOffer?.(false);
   };
-  const init = { optionalFeatures: ["local-floor", "hand-tracking"] };
+  const init = ARRIVE_SESSION_INIT;
   const FACE_FRAMES = 90;
   const faceRoom = (session) => {
     let frames = 0;
@@ -20649,6 +20846,9 @@ async function addViewControls(controls, d) {
     if (presenting() || entering) return;
     entering = true;
     try {
+      const held = takeArrival();
+      const arrived = held ? await held : null;
+      if (arrived) return void await begin(arrived, true);
       await begin(await xr.requestSession("immersive-vr", init), carried);
     } catch (err) {
       d.onState?.(`error: ${err instanceof Error ? err.message : String(err)}`);
@@ -20672,8 +20872,21 @@ async function addViewControls(controls, d) {
     } catch {
     }
   };
+  const arriving = takeArrival();
+  if (arriving) {
+    entering = true;
+    void arriving.then((session) => session && !presenting() ? begin(session, true) : void 0).catch((err) => d.onState?.(`error: ${err instanceof Error ? err.message : String(err)}`)).finally(() => {
+      entering = false;
+      if (presenting()) return;
+      propose();
+      if (supported && d.arrived && !offer) {
+        offer = offerHeadset(d.arrived.title, () => void enter(), answered);
+        d.onOffer?.(true);
+      }
+    });
+  }
   whenSessionGranted((again) => void enter(!again));
-  propose();
+  if (!arriving) propose();
   const title = () => controls.view().title || "this world";
   const back = (waiting) => {
     if (!supported) return;
@@ -20704,7 +20917,7 @@ async function addViewControls(controls, d) {
       d.onOffer?.(true);
     }
   });
-  if (supported && d.arrived && !presenting()) {
+  if (supported && d.arrived && !presenting() && !arriving) {
     offer = offerHeadset(d.arrived.title, () => void enter(), answered);
     d.onOffer?.(true);
   }
@@ -21002,7 +21215,7 @@ function facingStep(facing2) {
   const a = facing2 * Math.PI / 180;
   return [Math.sin(a), Math.cos(a)];
 }
-function taken(place, others) {
+function taken2(place, others) {
   return others.some(([x, z]) => hypot14(x - place.at[0], z - place.at[2]) <= SEAT_TAKEN_M);
 }
 function freePlace(seats, others, from, seat) {
@@ -21010,7 +21223,7 @@ function freePlace(seats, others, from, seat) {
   let bestFar = Infinity;
   for (const p of placesOf(seats)) {
     if (seat !== void 0 && p.seat !== seat) continue;
-    if (taken(p, others)) continue;
+    if (taken2(p, others)) continue;
     const far = hypot14(p.at[0] - from[0], p.at[2] - from[1]);
     if (far < bestFar) {
       best = p;
@@ -21577,6 +21790,11 @@ export {
   figureAction,
   createConsole,
   whenSessionGranted,
+  ARRIVE_SESSION_INIT,
+  ARRIVE_CARD,
+  arriveImmersive,
+  takeArrival,
+  arrivalTimes,
   watchFresh,
   freshAction,
   VR_WAY_TABS,
@@ -21653,7 +21871,7 @@ export {
   SEAT_FRONT_M,
   placesOf,
   facingStep,
-  taken,
+  taken2 as taken,
   freePlace,
   frontOf,
   routeTo,

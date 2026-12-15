@@ -6,7 +6,10 @@
  */
 export interface RoomSay {
     /** Say `value` under `name` to everyone in the room now, and to later joiners; `null` holds it no more. */
-    say(name: string, value: unknown): boolean;
+    /** With roomOnly the value expires when leaving, before a new room can hear it. */
+    say(name: string, value: unknown, options?: {
+        roomOnly?: boolean;
+    }): boolean;
     /** Be told each member's value of `name`: at once for each held now, then each new one, `null` when it goes. */
     heard(name: string, fn: (sessionPubkey: string, value: unknown) => void): () => void;
     /** A room joined: what this page holds is said in it, and its members' values are read from it. */

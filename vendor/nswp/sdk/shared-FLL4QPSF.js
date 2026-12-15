@@ -926,6 +926,13 @@ function savePins(pins) {
 }
 var LOADING_WORDS = 80;
 var SAY_STAYS = { least: 4200, most: 1e4, easy: 60, each: 70 };
+var sayWhole = (text, more) => {
+  const line = String(text ?? "").trimEnd();
+  const rest = String(more ?? "").trim();
+  if (!rest) return line;
+  if (!line) return rest;
+  return /[.!?…:;,]["'”’»)\]]*$/u.test(line) ? `${line} ${rest}` : `${line}. ${rest}`;
+};
 var sayStays = (text) => Math.min(SAY_STAYS.most, SAY_STAYS.least + Math.max(0, [...text].length - SAY_STAYS.easy) * SAY_STAYS.each);
 function cleanLoading(state) {
   if (!state || typeof state !== "object") return null;
@@ -1441,6 +1448,7 @@ function createControls(opts) {
   Object.defineProperty(controls, SELF, { value: controls });
   return controls;
 }
+var archSwaps = (v) => !!v.world && (v.world.toggle || v.presence === "quiet" && v.level === "quiet" && v.world.tabs.length > 0);
 
 // packages/sdk/src/picture.ts
 import { cleanPicture } from "@nswp/core";
@@ -1677,12 +1685,14 @@ export {
   KIT_QUESTION_TABS,
   STANDARD_TABS,
   standardTab,
+  sayWhole,
   sayStays,
   controlsOf,
   padMeanings,
   heldMeaning,
   BAR_FIRST,
   createControls,
+  archSwaps,
   PICTURES_KEY,
   PICTURE_LIMITS,
   showsPictures,

@@ -17,8 +17,8 @@ import {
   mountMenu,
   portHere,
   sheetOf
-} from "./shared-G7PRDOTX.js";
-import "./shared-2SKOVWM3.js";
+} from "./shared-B3PL76WV.js";
+import "./shared-O5BSY6R6.js";
 import {
   helpWords
 } from "./shared-EGXGKKYY.js";
@@ -33,7 +33,7 @@ import {
   picturesSwitch,
   setArrivesUnseen,
   unseenSwitch
-} from "./shared-NVJANUFD.js";
+} from "./shared-RZW6QWT4.js";
 import "./shared-36B4AUSG.js";
 import {
   BAR_FIRST,
@@ -43,7 +43,7 @@ import {
   coloursFromLook,
   mixHex,
   standardTab
-} from "./shared-CQHDM6WR.js";
+} from "./shared-FLL4QPSF.js";
 import "./shared-W7K55XR5.js";
 import {
   fullscreenAction,

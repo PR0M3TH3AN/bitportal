@@ -1,5 +1,5 @@
 import { type NostrEvent } from "@nswp/core";
-import type { Controls } from "./ui/model.js";
+import { type Controls } from "./ui/model.js";
 import { type Following, type FollowingHand } from "./following.js";
 import type { PersonLines } from "./person-lines.js";
 import { type Messaging, type MessagingHand } from "./messaging.js";

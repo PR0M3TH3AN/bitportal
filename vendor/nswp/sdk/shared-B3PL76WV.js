@@ -8,7 +8,7 @@ import {
   scrollMore,
   skinCss,
   skinnable
-} from "./shared-2SKOVWM3.js";
+} from "./shared-O5BSY6R6.js";
 import {
   barWheel,
   overWorld
@@ -17,6 +17,7 @@ import {
   ICONS,
   addViewCover,
   ago,
+  archSwaps,
   chatParts,
   createHoldWatch,
   isSummons,
@@ -24,8 +25,9 @@ import {
   plainPress,
   rgb,
   sayStays,
+  sayWhole,
   viewCovers
-} from "./shared-CQHDM6WR.js";
+} from "./shared-FLL4QPSF.js";
 import {
   escapeDoes,
   escapeHeld,
@@ -855,7 +857,7 @@ function mountMenu(port, opts = {}) {
   const drawWorldTile = (whole) => {
     const w = whole.world;
     host.style.setProperty("--world", rgb(w?.accent ?? whole.theme.accent));
-    worldTile.hidden = !w || whole.presence === "hidden" || w.toggle;
+    worldTile.hidden = !w || whole.presence === "hidden" || archSwaps(whole);
     worldTile.setAttribute("aria-expanded", String(open && controls.menuOf === "world"));
     menu.setAttribute("aria-expanded", String(open && controls.menuOf === "kit"));
     const back = backToGame(whole);
@@ -893,7 +895,7 @@ function mountMenu(port, opts = {}) {
   };
   const switchTab = (whole) => {
     const w = whole.world;
-    if (!w || w.press || !w.tabs.length) return [];
+    if (!w || w.press || !w.tabs.length || archSwaps(whole)) return [];
     const toKit = controls.menuOf === "world";
     const b = el("button", { class: `tab switch ${toKit ? "to-kit" : "to-world"}`, type: "button", role: "tab", "aria-selected": "false", tabindex: "-1", "data-switch": "" }, toKit ? el("span", { class: "mark", "aria-hidden": "true" }) : icon(w.icon ?? "list"), toKit ? "BitPortal" : w.name);
     b.setAttribute("aria-label", toKit ? "BitPortal's menu" : `${w.name}: this world's menu`);
@@ -909,7 +911,7 @@ function mountMenu(port, opts = {}) {
     }
     controls.say("BitPortal's menu: the arch, or \u2190 then Enter.");
   };
-  const backToGame = (whole) => !!whole.world?.toggle && open && controls.menuOf === "kit";
+  const backToGame = (whole) => archSwaps(whole) && open && controls.menuOf === "kit";
   const goBack = () => {
     if (up) stepOut();
     else setOpen(false);
@@ -930,7 +932,7 @@ function mountMenu(port, opts = {}) {
     if (open) draw();
     else setOpen(true);
     focusTab();
-    if (first) tellOfArch();
+    if (first && !archSwaps(controls.view())) tellOfArch();
   };
   const openKit = () => {
     const was = controls.menuOf;
@@ -968,7 +970,8 @@ function mountMenu(port, opts = {}) {
   };
   const summon = () => {
     if (up) return stepOut();
-    if (controls.view().presence === "quiet") return stepIn();
+    const v = controls.view();
+    if (v.presence === "quiet" && (!archSwaps(v) || v.world?.press)) return stepIn();
     if (open) return setOpen(false);
     openFirst();
   };
@@ -1654,7 +1657,7 @@ function mountMenu(port, opts = {}) {
     title.textContent = view.title;
     address.textContent = view.address;
     sayWho(whole.sections.find((section2) => section2.id === "you")?.card ?? null);
-    full.hidden = !fullscreenButton.shown() || view.presence === "hidden" || asWho.classList.contains("shown");
+    full.hidden = view.presence === "quiet" && !whole.world?.press && archSwaps(whole) || !fullscreenButton.shown() || view.presence === "hidden" || asWho.classList.contains("shown");
     const loads = view.loading;
     loadingLine.hidden = !loads || open;
     if (loads) {
@@ -1930,7 +1933,10 @@ function mountMenu(port, opts = {}) {
   let wanted = null;
   const setOpen = (next, at) => {
     if (chatOnly) return;
-    if (!next) wanted = null;
+    if (!next) {
+      wanted = null;
+      if (up && archSwaps(controls.view())) up = false;
+    }
     if (next && at) {
       const tab = controls.view().sections.find((s) => s.id === at);
       if (tab) controls.menuOf = tab.world ? "world" : "kit";
@@ -1993,10 +1999,11 @@ function mountMenu(port, opts = {}) {
   });
   menu.addEventListener("click", () => backToGame(controls.view()) ? goBack() : open && controls.menuOf === "kit" ? setOpen(false) : openKit());
   worldTile.addEventListener("click", () => open && controls.menuOf === "world" ? setOpen(false) : openWorld());
-  quiet.addEventListener("click", () => backToGame(controls.view()) ? goBack() : up ? stepOut() : controls.view().world?.toggle ? stepIn(openKit) : stepIn());
+  quiet.addEventListener("click", () => backToGame(controls.view()) ? goBack() : up ? stepOut() : archSwaps(controls.view()) ? stepIn(openKit) : stepIn());
   let markRest = null;
   quiet.addEventListener("pointerenter", (e) => {
     if (e.pointerType !== "mouse" || document.pointerLockElement) return;
+    if (archSwaps(controls.view())) return;
     markRest = setTimeout(() => {
       markRest = null;
       stepIn();
@@ -2189,7 +2196,7 @@ function mountMenu(port, opts = {}) {
   const stopSay = controls.onSay((text, more) => {
     const line = el("div", { class: "say glass coming" }, text);
     line.addEventListener("animationend", () => line.classList.remove("coming"), { once: true });
-    const whole = more ? `${text}. ${more}` : text;
+    const whole = sayWhole(text, more);
     line.title = whole;
     let going;
     let gone;
