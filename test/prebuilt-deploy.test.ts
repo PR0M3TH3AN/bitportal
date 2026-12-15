@@ -1,12 +1,13 @@
 import { describe, expect, it } from "vitest";
 
 /**
- * The site is built here and Vercel is sent only what is published (the owner, 2026-12-15): scripts/prebuilt.mjs (the
- * NSWP repo's, unchanged) lays dist/ out as Vercel's Build Output and checks it keeps vercel.json's rules,
+ * The site is built here and Vercel is sent only what is published (the owner, 2026-12-15): vendor/nswp/prebuilt.mjs (the
+ * NSWP repo's scripts/prebuilt.mjs, vendored with the kit) lays dist/ out as Vercel's Build Output and checks it keeps vercel.json's rules,
  * scripts/deploy.mjs sends it with --prebuilt, and scripts/compare-headers.mjs says whether the headers served are the same.
  */
 type Fs = { readFileSync(path: URL, encoding: string): string };
 const node = async <T>(name: string): Promise<T> => (await import(/* @vite-ignore */ ["node", name].join(":"))) as T;
+const kit = async <T>(): Promise<T> => (await import(/* @vite-ignore */ ["..", "vendor", "nswp", "prebuilt.mjs"].join("/"))) as T;
 const script = async <T>(name: string): Promise<T> => (await import(/* @vite-ignore */ ["..", "scripts", name].join("/"))) as T;
 type Route = { src?: string; handle?: string; status?: number; headers?: Record<string, string>; continue?: boolean; has?: { type: string; value: string }[] };
 
@@ -25,9 +26,9 @@ const routes: Route[] = [
   { handle: "filesystem" },
 ];
 
-describe("the Build Output, checked against vercel.json (scripts/prebuilt.mjs, the NSWP repo's)", () => {
+describe("the Build Output, checked against vercel.json (the NSWP repo's prebuilt.mjs, vendored)", () => {
   it("keeps every header rule and the redirect, and the clean addresses and trailing slash are known", async () => {
-    const { headersKept } = await script<{ headersKept(v: unknown, c: unknown): string[] }>("prebuilt.mjs");
+    const { headersKept } = await kit<{ headersKept(v: unknown, c: unknown): string[] }>();
     expect(headersKept({ ...vercel, cleanUrls: true, trailingSlash: true }, { routes })).toEqual([]);
     // A header rule changed on the way, or the redirect lost: named.
     const changed = routes.map((r) => (r.src === "^/walk(/.*)?$" ? { ...r, headers: { "Content-Security-Policy": "default-src *" } } : r)).filter((r) => r.status !== 307);
@@ -37,7 +38,7 @@ describe("the Build Output, checked against vercel.json (scripts/prebuilt.mjs, t
   });
 
   it("is built with the settings of a folder that is already the site", async () => {
-    const { STATIC_SETTINGS } = await script<{ STATIC_SETTINGS: Record<string, unknown> }>("prebuilt.mjs");
+    const { STATIC_SETTINGS } = await kit<{ STATIC_SETTINGS: Record<string, unknown> }>();
     expect(Object.values(STATIC_SETTINGS).every((v) => v === null)).toBe(true);
   });
 });
@@ -47,9 +48,14 @@ describe("deploying", () => {
     const fs = await node<Fs>("fs");
     const deploy = fs.readFileSync(new URL("../scripts/deploy.mjs", import.meta.url), "utf8");
     expect(deploy).toContain("const stage = prebuild(dist, { orgId: project.orgId, projectId: project.projectId });");
-    expect(deploy).toMatch(/try \{\n  console\.log\(deployPrebuilt\(stage\)\);\n\} finally \{\n  rmSync\(stage, \{ recursive: true, force: true \}\);\n\}/);
+    expect(deploy).toMatch(/const stage = prebuild\(dist, [^\n]*\);\ntry \{\n[\s\S]*console\.log\(deployPrebuilt\(stage\)\);\n\} finally \{\n  rmSync\(stage, \{ recursive: true, force: true \}\);\n\}\n$/);
     expect(deploy).not.toMatch(/"vercel", \["deploy"/);
+    // One way, the kit's: the NSWP repo's own, vendored, never a copy of this site's.
+    expect(deploy).toContain('import { deployPrebuilt, prebuild } from "../vendor/nswp/prebuilt.mjs";');
     expect(deploy.indexOf("prebuild(dist")).toBeGreaterThan(deploy.indexOf("keptForGoodFaults(dist)"));
+    // Every file of the site's checked in the output before it is sent: by the kit where it can, else here.
+    expect(deploy).toContain('if (typeof kit.filesKept !== "function") {');
+    expect(deploy.indexOf("missing.length) throw")).toBeLessThan(deploy.indexOf("console.log(deployPrebuilt(stage));"));
   });
 });
 

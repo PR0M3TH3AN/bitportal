@@ -6,7 +6,7 @@
       "version": "0.1.0",
       "license": "MIT",
       "source": {
-        "commit": "e9fdb45defa0c43914731f3310b6c07ca8b96e3a",
+        "commit": "6c2721e0cfd2ffc09298f6614a35b9fc03055272",
         "remote": "https://github.com/PR0M3TH3AN/Nostr-Spatial-Web-Protocol--NSWP-.git"
       },
       "files": {
@@ -24,6 +24,7 @@
         "hands/hand-left.glb": "0b90da655af1e4e15e33360c33dc924c817248a7f4373cf2ccea116f88a7013a",
         "hands/hand-right.glb": "d6aeada5568943e27986750071d2e72e192697341320cd37c888ec67a562b29f",
         "nswp-core.js": "5e2d52cb2513940b48885947adb781dbb755ce5bc4352ddcf11a002c64873425",
+        "prebuilt.mjs": "c1d10772ceb0bab397898cc05468feba485ce7610e332f00793cfd13698aba56",
         "sdk-types/achievements.d.ts": "8bc8881a70f1155f385b064f998fc4eec44a8a4ab9656a1cee4c26349ff2b3e8",
         "sdk-types/achieving.d.ts": "b77adcdc4abf978aee8384cc622033210e244d48bc6c1340ddc645c790c7f55b",
         "sdk-types/actions.d.ts": "62d16963189307b4dc2ecf7179652e1e91c9f156da55baffc1ff04d4ee8b5e75",
@@ -54,6 +55,7 @@
         "sdk-types/crouch.d.ts": "de762d87c55238c9ba127e75be81b9fd4bf7a23e66ddd71bab2e9752bc23b3cb",
         "sdk-types/desk.d.ts": "0b712bccc2edd6dedc3eb08a879a5be818c0de3e0f236baacd521a3795a64705",
         "sdk-types/devices-out.d.ts": "902ce35e3eefb2f94b516babacdbef23f9d7c1f2e1a231c3023707e1a28c12c7",
+        "sdk-types/dialogue.d.ts": "f8a1e0854287be14d34509bb81abe4bbce46148aaee20c3a56f64a87f969787d",
         "sdk-types/docent-far.d.ts": "6cdcb8b259f59b28b1f43e420cba7cf7ca374013beb36606a25357c79df16e5e",
         "sdk-types/docent-paint.d.ts": "dff2fcb68075eef5a172c5111066d06af0ee4bd1f1f99efc07e5496fa472df0b",
         "sdk-types/docent-screens.d.ts": "4b3f27f4ff5059aaa8ca41235ca54cc3f0027a2cbfaaed10e0b38b790c0cbe3e",
