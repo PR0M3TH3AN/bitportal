@@ -143,6 +143,7 @@ import {
   recordClip,
   ripplePortal,
   runInBox,
+  sayInputSources,
   seekPass,
   setPortalPicture,
   signerAction,
@@ -170,7 +171,7 @@ import {
   worldSaves,
   worldSigner,
   youCard
-} from "./shared-LSPZ5OT2.js";
+} from "./shared-T2KATRA4.js";
 import {
   DOCENT_LIMITS,
   DOCENT_MESH,
@@ -608,6 +609,7 @@ export {
   runInBox,
   salePrice,
   saveFile,
+  sayInputSources,
   scriptAllowed,
   searchWavlake,
   seekPass,
