@@ -171,7 +171,7 @@ import {
   worldSaves,
   worldSigner,
   youCard
-} from "./shared-T2KATRA4.js";
+} from "./shared-RVWG2NQU.js";
 import {
   DOCENT_LIMITS,
   DOCENT_MESH,
