@@ -353,8 +353,10 @@ no press, their presses, menu and Leave VR as before. With the listener taken
 out, nothing hears that grant and the visitor stays out of VR. Come home
 from a headset with no grant at all, the room is in VR with no press, the
 same presses, menu and Leave VR; a headset that refuses is asked once before
-the room is ready, and the room is still made; refused and then granted, asked
-once more at the grant, never a third time; and come home with no word of a
+the room is ready, and the room is still made; refused and then granted, the
+arrival's ask alone comes before the grant, and the grant is asked on again
+(by the kit, and once by the room's view where the kit's is refused too); and
+come home with no word of a
 headset, nothing is asked. Built without the flag, every one of those fails
 (nothing asked, the room out of VR), and so does `/go/`'s ask on the arrival
 alone in `trials/go-straight-through.mjs`. For `/go/` with a grant, see
