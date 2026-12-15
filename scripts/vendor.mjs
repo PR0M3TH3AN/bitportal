@@ -115,6 +115,10 @@ if (take("nswp", "@nswp/core")) {
   // The kit's held hands for a headset's controllers (from kit 0.93.0), served beside the room as the sounds are, with
   // their licence and a note of where each came from.
   if (existsSync(join(repo, "packages", "sdk", "assets", "hands"))) cpSync(join(repo, "packages", "sdk", "assets", "hands"), join(out, "hands"), { recursive: true });
+  // The kit's early listener (kit 0.159.1): a plain script, first in a page's head before any module, so a headset
+  // session the browser grants before the page's modules have loaded is still heard. A file, not inline, so
+  // `script-src 'self'` runs it; the build serves it at the site's root as /early.js.
+  cpSync(join(repo, "packages", "sdk", "assets", "early.js"), join(out, "sdk", "early.js"));
   const version = JSON.parse(readFileSync(join(repo, "packages/core/package.json"), "utf8")).version;
   packages["@nswp/core"] = { path: "vendor/nswp", version, license: "MIT", source: src, files: hashDir(out) };
 }

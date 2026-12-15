@@ -320,6 +320,19 @@ holds the visitor in the headset only a moment for that page to ask.
   - where BitBrowser takes the door itself (`go/through.ts`), the session
     passed on is the kit's held one where it asked, never asked for twice
     (`go/arrive.ts`, `askThroughKit`).
+- **However early the grant:** the kit's early listener (`/early.js`, kit
+  0.159.1) is the first thing in the head of `/walk/`, `/walk/cyberspace/` and
+  `/go/`, a plain script before any module. A grant that comes before the
+  page's modules have loaded would otherwise be lost for good, and the page
+  would never ask; the listener counts it, and the kit asks when it loads. It
+  is the kit's own file (`vendor/nswp/sdk/early.js`, copied by
+  `scripts/vendor.mjs`), served from the site's root by the build. A file, not
+  inline, so `script-src 'self'` runs it, and asked for each time like the
+  pages (the root's `no-cache` rule).
+- **Not yet: the ask on the arrival alone.** Kit 0.159.1 also asks with no
+  grant where the address's `#nswp=` arrival says the visitor left a headset.
+  BitPortal's pages are reached with their own words (`xr=1`, the Airlock's
+  `immersive`), not `#nswp=`, so for now they ask at a grant only.
 
 `trials/arrive-in-vr.mjs` checks it: VR entered and left with real presses in
 the room and in Cyberspace, and the room carried in with a grant asks once,
@@ -327,7 +340,11 @@ with no press, before it is ready. Carried in to the room and to Cyberspace
 (the made-up headset granting on arrival), each hand's trigger and squeeze
 must reach three.js's controllers, as they do after Enter VR: three r180
 connects only controllers that come after `setSession`, so they are dead
-there until the kit's fix (0.159.2). BitPortal doesn't work round it. For `/go/` with a grant, see
+there until the kit's fix (0.159.2). BitPortal doesn't work round it. And
+granted before any module (the grant the moment `/early.js` has run), the
+early listener must have heard it, and the room and Cyberspace are in VR with
+no press, their presses, menu and Leave VR as before. With the listener taken
+out, nothing hears that grant and the visitor stays out of VR. For `/go/` with a grant, see
 `trials/go-straight-through.mjs` and `trials/way-home-carried.mjs`.
 
 ### Full screen in every world
