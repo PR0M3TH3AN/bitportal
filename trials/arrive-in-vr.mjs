@@ -10,7 +10,8 @@
 //   - the room come home from a headset (`#back&xr=1`) with no grant (kit 0.159.3, `immersive`): the made-up headset is
 //     asked on the arrival alone, in VR with no press, and its presses, menu and Leave VR as above. A stand-in that
 //     refuses: asked once, before the room is ready, and the room still made; and with a grant after the refusal, asked
-//     again at the grant, once (the kit's own fallback), never a third time.
+//     again at the grant, once (the kit's own fallback), never a third time. And come home with no word of a headset
+//     (`#back`) and no grant: nothing is asked.
 // /go/ with a grant dispatched is trials/go-straight-through.mjs and trials/way-home-carried.mjs.
 // Run: npm run build && npm run trial -- trials/arrive-in-vr.mjs
 import { existsSync, readFileSync } from "node:fs";
@@ -283,9 +284,12 @@ async function carriedIn({ name = "room carried in with a grant", hash = "#back"
   const ready = await until(() => room().evaluate(() => window.__bitportalTest?.state?.ready === true), 90000);
   if (ready) log.push({ what: "room ready", ms: Date.now() - t0 });
   const asked = log.filter((l) => l.what.startsWith("session "));
-  check(n("the session is asked for, with no press"), asked.length >= 1, log);
-  check(n(asks === 1 ? "asked once, never twice" : `asked ${asks} times, no more`), asked.length === asks, log);
-  check(n("asked before the room is ready: first thing"), !!ready && asked.length > 0 && asked[0].ms < log.find((l) => l.what === "room ready").ms, log);
+  if (asks === 0) check(n("nothing is asked of the headset"), asked.length === 0, log);
+  else {
+    check(n("the session is asked for, with no press"), asked.length >= 1, log);
+    check(n(asks === 1 ? "asked once, never twice" : `asked ${asks} times, no more`), asked.length === asks, log);
+    check(n("asked before the room is ready: first thing"), !!ready && asked.length > 0 && asked[0].ms < log.find((l) => l.what === "room ready").ms, log);
+  }
   check(n("the room is still made, where the session can't be had"), !!ready, log);
   await ctx.close();
 }
@@ -299,6 +303,8 @@ try {
   await inAndOut("the room, come home from a headset with no grant", "/walk/#back&xr=1", { carried: true, grant: false });
   await carriedIn({ name: "room come home from a headset, refused, no grant", hash: "#back&xr=1", grant: false });
   await carriedIn({ name: "room come home from a headset, refused, then granted", hash: "#back&xr=1", asks: 2 });
+  // The control: come home with no word of a headset (no xr=1) and no grant, nothing is asked.
+  await carriedIn({ name: "room come home, not from a headset, no grant", hash: "#back", grant: false, asks: 0 });
 } finally {
   await browser.close();
 }
