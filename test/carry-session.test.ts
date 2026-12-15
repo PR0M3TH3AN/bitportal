@@ -50,3 +50,15 @@ describe("passing a headset session on through /go/", () => {
     expect(airlock).not.toMatch(/location\.replace\(/);
   });
 });
+
+describe("passing on a session the kit asked for first thing", () => {
+  it("takes it with the page's own ask, not the browser's", async () => {
+    const b = browser();
+    const kitHeld = { end: async () => {} } as unknown as XRSession;
+    await carry.releaseHeld();
+    carry.grantForTest();
+    expect(await carry.takeGranted({ xr: b.xr, ask: async () => kitHeld })).toBe(kitHeld);
+    expect(b.said).toEqual([]);
+    await carry.releaseHeld();
+  });
+});

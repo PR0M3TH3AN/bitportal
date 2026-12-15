@@ -47,7 +47,7 @@ export async function moveOnCarried(href: string, carry: boolean, o: { wait?: nu
  * The session the browser grants with no press, taken and held: where it is granted within `wait`. Null where none
  * is, or it couldn't be started. Held until the page goes, so that what it moves to is carried in the headset.
  */
-export async function takeGranted(o: { wait?: number; xr?: XRSystem | undefined } = {}): Promise<XRSession | null> {
+export async function takeGranted(o: { wait?: number; xr?: XRSystem | undefined; ask?: () => Promise<XRSession | null> } = {}): Promise<XRSession | null> {
   const xr = o.xr ?? (typeof navigator !== "undefined" ? navigator.xr : undefined);
   if (!xr) return null;
   if (holding) return holding;
@@ -59,7 +59,9 @@ export async function takeGranted(o: { wait?: number; xr?: XRSystem | undefined 
       resolve(granted);
     }, o.wait ?? GRANT_WAIT_MS);
   }));
-  if (now) holding = await xr.requestSession("immersive-vr", { optionalFeatures: ["local-floor"] }).catch(() => null);
+  // Asked for here, or (`ask`) taken from the kit where it asked first thing on arriving (go/arrive.ts).
+  const ask = o.ask ?? (() => xr.requestSession("immersive-vr", { optionalFeatures: ["local-floor"] }));
+  if (now) holding = await ask().catch(() => null);
   return holding;
 }
 

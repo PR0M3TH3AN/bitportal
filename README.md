@@ -297,6 +297,39 @@ asked for while the room is still presenting:
 npm run build && npm run trial -- trials/airlock-vr.mjs
 ```
 
+### Arriving in VR at once
+
+Travel from site to site stays in VR (the owner, 2026-12-15). A browser that
+carries a headset session into the next page (BitBrowser, `sessiongranted`)
+holds the visitor in the headset only a moment for that page to ask.
+
+- **The room (`/walk/`)** calls the kit's `arriveImmersive()` (from
+  `nswp-sdk/three`, kit 0.159.0) first thing, before the room is built. At the
+  grant the kit asks for the session at once and holds it in its quiet room
+  ("Arriving at Your room", or Cyberspace), until `addViewControls` takes it
+  over. Nothing happens where nothing is granted.
+- **The Airlock (`/go/`),** for a headset visitor going on into a world (not
+  on the ways home, which move on at once holding the session):
+  - BitBrowser's `window.nswp.showArrival()` is asked first, where it has it
+    (`nswp.can("showArrival")`, chromium 0026), so the Airlock is shown in VR
+    at once rather than after BitBrowser's 3-second wait, and isn't given up
+    on;
+  - then the kit's `arriveImmersive()`, loaded from the same chunk the chamber
+    is drawn with, so the chamber's `addViewControls` takes the same held
+    session. A desk or phone visitor's `/go/` never loads it;
+  - where BitBrowser takes the door itself (`go/through.ts`), the session
+    passed on is the kit's held one where it asked, never asked for twice
+    (`go/arrive.ts`, `askThroughKit`).
+
+`trials/arrive-in-vr.mjs` checks it: VR entered and left with real presses in
+the room and in Cyberspace, and the room carried in with a grant asks once,
+with no press, before it is ready. Carried in to the room and to Cyberspace
+(the made-up headset granting on arrival), each hand's trigger and squeeze
+must reach three.js's controllers, as they do after Enter VR: three r180
+connects only controllers that come after `setSession`, so they are dead
+there until the kit's fix (0.159.2). BitPortal doesn't work round it. For `/go/` with a grant, see
+`trials/go-straight-through.mjs` and `trials/way-home-carried.mjs`.
+
 ### Full screen in every world
 
 BitPortal is one place (the owner, 2026-12-04): a filled screen stays filled
