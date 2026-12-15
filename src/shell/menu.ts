@@ -32,6 +32,7 @@ import { asOurOwn } from "./own-labels.js";
 import { computersOf, loadComputers } from "../shared/computers.js";
 import { createComputersWindow } from "./computers-window.js";
 import type { PanelMode } from "./panel.js";
+import { oneLine } from "../shared/one-line.js";
 
 export interface ShellMenuOptions {
   /** The frame every place is shown in. */
@@ -186,7 +187,7 @@ export function startMenu(o: ShellMenuOptions): ShellMenu {
     },
     home: (left) => {
       // A page of this site's own (the Airlock) holds nothing of theirs to leave behind.
-      if (left && below.origin !== location.origin) controls.say("You are home. What was in your hand was left behind: the place you were in didn't answer.");
+      if (left && below.origin !== location.origin) controls.say("You are home", "What was in your hand was left behind: the place you were in didn't answer.");
       o.goHome();
     },
   });
@@ -240,11 +241,11 @@ export function startMenu(o: ShellMenuOptions): ShellMenu {
   // How they move at a desk: kept under the name the room keeps it by, so one choice is theirs in the room and over
   // every world, and the one reader of the settings this page says (settings.ts) reads it there.
   controls.add(deskMovingSwitch(controls, { presenting, keep: INTENSE_KEY }));
-  controls.add({ ...picturesSwitch(controls), hidden: () => !worldFills("people") }, { ...modelsSwitch(controls), hidden: () => !worldFills("people") }, { ...chatSwitch((text) => controls.say(text)), hidden: () => !worldFills("room") });
+  controls.add({ ...picturesSwitch(controls), hidden: () => !worldFills("people") }, { ...modelsSwitch(controls), hidden: () => !worldFills("people") }, { ...chatSwitch((text) => controls.say(...oneLine(text))), hidden: () => !worldFills("room") });
   // "Arrive unseen", the client's own row in Room (kit 0.132.0): how they arrive in the next world, so it is shown over
   // every world, one with no room of its own included; not over a page between places (the Airlock, quiet: its sheet
   // is the way home and the visitor's own tabs only). Said both ways in this page's word (prefs.ts).
-  controls.add({ ...unseenSwitch((text) => controls.say(text)), hidden: () => !below.speaks || below.world?.level === "quiet" });
+  controls.add({ ...unseenSwitch((text) => controls.say(...oneLine(text))), hidden: () => !below.speaks || below.world?.level === "quiet" });
 
   // Bag: theirs, over a world where they are named (bag.ts).
   // Who they are is this browser's own note of who is signed in to BitPortal, kept by this site: read, with
@@ -390,7 +391,7 @@ export function startMenu(o: ShellMenuOptions): ShellMenu {
   // frame, so only the world's own report says it is on.
   const atDesk = (): boolean => (controls.moving() === "intense" || controls.moving() === "casual") && !presenting();
   const played = (): boolean => below.world?.playing === true;
-  const kept = keepOpen({ playing: played, keysInUse: () => atDesk() && played(), atDesk, say: (words) => controls.say(words) });
+  const kept = keepOpen({ playing: played, keysInUse: () => atDesk() && played(), atDesk, say: (words) => controls.say(...oneLine(words)) });
   controls.onMoving(() => kept.check());
   below.onChange(() => kept.check());
 

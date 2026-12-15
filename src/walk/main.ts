@@ -27,6 +27,7 @@ import { queryBacked as queryRelays } from "nswp-sdk/ui";
 import { ARRIVED_JOINED, ARRIVED_MOVING, ARRIVED_SETTINGS } from "../shared/travel.js";
 import { forgetRoomRecord } from "../shared/room-record.js";
 import { enterShell, goFrom, hereAgain, inShell, linksLeaveWhole, markShown } from "../shared/shell.js";
+import { linesAsOne, oneLine } from "../shared/one-line.js";
 import { inBitBrowser } from "../shared/shell-way.js";
 import { crossInVr, moveWhileHeld } from "./vr-airlock.js";
 import { isMenuKey } from "../shared/menu-keys.js";
@@ -710,7 +711,7 @@ async function start(): Promise<void> {
       /* said generally */
     }
     const how = phone === "made" ? "Your phone made your account and signed you in." : phone === "signed" ? "Your phone signed you in." : `You are signed in at ${signInHost()}.`;
-    controls.say(`${how} BitPortal asks for more than a world does: press Sign in here to see what, and allow it.`);
+    controls.say(how.replace(/\.$/, ""), "BitPortal asks for more than a world does: press Sign in here to see what, and allow it.");
   };
   void readSignedIn().then(async (who) => {
     // By the name they chose for themselves: never a string of hex.
@@ -907,7 +908,7 @@ async function start(): Promise<void> {
     const note = sessionStorage.getItem("bitportal:home-note");
     if (note) {
       sessionStorage.removeItem("bitportal:home-note");
-      setTimeout(() => controls.say(note), 1200);
+      setTimeout(() => controls.say(...oneLine(note)), 1200);
     }
   } catch {
     /* nothing to say */
@@ -1247,8 +1248,8 @@ async function start(): Promise<void> {
   const say = (text: string) => {
     state.said = text;
     // As one line, each of its parts a sentence of its own: "Saved The Grove. It's kept on your wall in your room".
-    const lines = text.split("\n").filter(Boolean);
-    controls.say(lines.map((l, i) => (i < lines.length - 1 && !/[.!?:,]$/.test(l) ? `${l}.` : l)).join(" "));
+    // Past about one line, the first part, with the rest behind the kit's More.
+    controls.say(...linesAsOne(text.split("\n")));
     // In Cyberspace at a desk or on a phone, the line is enough. In a headset the card in front of them is the only
     // thing they see, there as in the room.
     if (cyber && !renderer.xr.isPresenting) return;
@@ -1923,7 +1924,7 @@ async function start(): Promise<void> {
       }),
     hang: (texture, aspect, onPress, onClose) => panels!.open({ kind: "custom", title: "Every door", texture, aspect, onPress, onClose }, { id: "every-door", keep: false }),
     ask: (title, value) => panels!.keyboard.ask({ title, value, maxLength: 80 }),
-    say: (text) => controls.say(text),
+    say: (text) => controls.say(...oneLine(text)),
     onChoose: (id) => {
       const found = listed.find((x) => x.entry.id === id);
       if (found) void visitEntry(found.entry, "chosen");
@@ -2127,13 +2128,13 @@ async function start(): Promise<void> {
     if (renderer.xr.isPresenting) {
       const signedIn = await asideFor("sign-in", () => signInWindow("ask") ?? { shown: false, done: Promise.resolve(false) });
       if (signedIn) return readAgain();
-      return void controls.say(`You weren't signed in: the window at ${signInHost()} was closed before you allowed BitPortal, or your browser didn't let it open. Press Sign in to try again.`);
+      return void controls.say("You weren't signed in", `The window at ${signInHost()} was closed before you allowed BitPortal, or your browser didn't let it open. Press Sign in to try again.`);
     }
     const here = panelHere();
     if (await signIn()) return readAgain();
     // A panel that never came up is said by the menu itself, with what to do next.
     if (here && !panelHere()) return;
-    controls.say(here ? `You weren't signed in: ${signInHost()} was closed before you allowed BitPortal. Press Sign in to try again.` : `You weren't signed in: the window at ${signInHost()} was closed before you allowed BitPortal, or your browser didn't let it open. Press Sign in to try again.`);
+    controls.say("You weren't signed in", here ? `${signInHost()} was closed before you allowed BitPortal. Press Sign in to try again.` : `The window at ${signInHost()} was closed before you allowed BitPortal, or your browser didn't let it open. Press Sign in to try again.`);
   };
   // "Sign In using Phone", in a headset, for nobody signed in or a guest: BitLogin's own /headset/ page, where its
   // code, QR and the number to match are shown, never on this site. Once someone is signed in, the room is read again.
@@ -2165,7 +2166,8 @@ async function start(): Promise<void> {
             }
             return readAgain();
           }
-          controls.say(create ? `No account was made from a phone: the page at ${signInHost()} was closed first. Press Create an account using Phone to try again.` : `Nobody was signed in from a phone: the page at ${signInHost()} was closed first. Press Sign In using Phone to try again.`);
+          if (create) controls.say("No account was made from a phone", `The page at ${signInHost()} was closed first. Press Create an account using Phone to try again.`);
+          else controls.say("Nobody was signed in from a phone", `The page at ${signInHost()} was closed first. Press Sign In using Phone to try again.`);
         });
         return { shown: said.opened, gone: said.done.then(() => {}) };
       },
@@ -2197,7 +2199,7 @@ async function start(): Promise<void> {
     }
     if (windows) return void signInHere();
     if (canSignInFromPhone()) return phoneSignInHere();
-    controls.say(`${signInHost()} can't bring your BitLogin account from a phone just now. At a screen, press Sign in and then "Already have a BitLogin account?".`);
+    controls.say(`${signInHost()} can't bring your BitLogin account from a phone just now`, 'At a screen, press Sign in and then "Already have a BitLogin account?".');
   };
   const bringOffered = (): boolean => {
     try {
@@ -2214,12 +2216,13 @@ async function start(): Promise<void> {
     if (renderer.xr.isPresenting) {
       const changed = await asideFor("sign-in", () => signInWindow("switch") ?? { shown: false, done: Promise.resolve(false) });
       if (changed) return readAgain();
-      return void controls.say(`Nothing changed: the window at ${signInHost()} was closed, or your browser didn't let it open.`);
+      return void controls.say("Nothing changed", `The window at ${signInHost()} was closed, or your browser didn't let it open.`);
     }
     const here = panelHere();
     if (await switchAccount()) return readAgain();
     if (here && !panelHere()) return;
-    controls.say(here ? `Nothing changed: ${signInHost()} was closed.` : `Nothing changed: the window at ${signInHost()} was closed, or your browser didn't let it open.`);
+    if (here) controls.say(`Nothing changed: ${signInHost()} was closed.`);
+    else controls.say("Nothing changed", `The window at ${signInHost()} was closed, or your browser didn't let it open.`);
   };
   const you: You = addYou({
     controls,
@@ -2273,10 +2276,10 @@ async function start(): Promise<void> {
   }
   // Someone they blocked in a world, reported on the way home, is waiting for their answer.
   const waiting = loadPendingBlocks().length;
-  if (waiting) setTimeout(() => controls.say(`You blocked ${waiting === 1 ? "1 person" : `${waiting} people`} in a world. To block them everywhere you go, say so in Settings on the lobby page, or at your next door.`), 3000);
+  if (waiting) setTimeout(() => controls.say(`You blocked ${waiting === 1 ? "1 person" : `${waiting} people`} in a world`, "To block them everywhere you go, say so in Settings on the lobby page, or at your next door."), 3000);
   // Following someone from their card in this room (NSWP-14): their own follow list, changed by their own signer.
   // What ratings are counted from follows at once.
-  const follows = homeFollows({ me: () => (goesAsGuest() ? null : signedInKey), relays: settings.relays, signerFor: quietSigner, say: (text) => controls.say(text), presenting: () => renderer.xr.isPresenting });
+  const follows = homeFollows({ me: () => (goesAsGuest() ? null : signedInKey), relays: settings.relays, signerFor: quietSigner, say: (text) => controls.say(...oneLine(text)), presenting: () => renderer.xr.isPresenting });
   follows.people.onChange(() => {
     const now = follows.people.follows();
     if (!now || !signedInKey) return;
@@ -2289,13 +2292,13 @@ async function start(): Promise<void> {
     relays: settings.relays,
     vaultFor: quietVault,
     known: (pubkey) => !!follows.people.follows()?.includes(pubkey),
-    say: (text) => controls.say(text),
+    say: (text) => controls.say(...oneLine(text)),
     presenting: () => renderer.xr.isPresenting,
   });
   // Their bag (NSWP-17): looked through and changed here, at home, and the one thing they hold is taken from it.
   // Whose bag: who is signed in, or, where nobody is, this browser's guest account (BitLogin's), whose bag is its own.
   const bagKey = (): string | null => (signedInKey ? (goesAsGuest() ? null : signedInKey) : guestKey);
-  const carried = homeBag({ me: bagKey, guest: () => !signedInKey && !!guestKey, relays: settings.relays, signerFor: quietSigner, guestSignerFor: quietGuestSigner, say: (text) => controls.say(text), presenting: () => renderer.xr.isPresenting });
+  const carried = homeBag({ me: bagKey, guest: () => !signedInKey && !!guestKey, relays: settings.relays, signerFor: quietSigner, guestSignerFor: quietGuestSigner, say: (text) => controls.say(...oneLine(text)), presenting: () => renderer.xr.isPresenting });
   // Until it is known who they are, the Bag says it is looking, and not that no bag is kept: a guest's key is on
   // its way from BitLogin, and the kit's words for a visit with no key are for a visit that has none.
   const bagControls = Object.create(controls, {
@@ -2389,7 +2392,7 @@ async function start(): Promise<void> {
       // Opened at Cyberspace's own address, the kit's arrival joins the room's default room: in Cyberspace, its own.
       if (cyber && presence.session && presence.roomName !== CYBER_ROOM) void presence.join(CYBER_ROOM, CYBER_OPEN).catch(() => {});
     }, arrived, panels, sounds, sharedMusic: INSTANCE.sharedMusic !== false, notes: homeNotes, tip: (o) => carefulHere("wallet", () => tipPerson(o)), tipsWorld: false, noteRelays: settings.relays, follows, messages, about, presenting: () => renderer.xr.isPresenting }));
-  startBag = (guest) => void startGuestBag({ bag: carried.bag, guest, items: STARTER_ITEMS.filter((item) => itemAllowed(operatorItemLists(), item)), say: (text) => controls.say(text) }).then(() => baggingTab.refresh());
+  startBag = (guest) => void startGuestBag({ bag: carried.bag, guest, items: STARTER_ITEMS.filter((item) => itemAllowed(operatorItemLists(), item)), say: (text) => controls.say(...oneLine(text)) }).then(() => baggingTab.refresh());
   refreshFollowing = () => {
     followingTab.refresh();
     messagingTab.refresh();

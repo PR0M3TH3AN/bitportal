@@ -1156,6 +1156,26 @@ Nothing of it is kept after the visit. With fewer than 500 announcements (about
 npm run build && npm run trial -- trials/cyberspace-further.mjs
 ```
 
+## Words for a moment, one line with More
+
+What BitPortal says in the strip (the room, Cyberspace, the shell's menu) is
+one line. A line that runs past about one line, 90 characters
+(`src/shared/one-line.ts`), goes as the kit's one line with **More** (kit
+0.158.0, `controls.say(text, more)`): its first words, and the rest behind
+More. On a phone that keeps Sign in and the menu's last rows in sight without a
+scroll. In a headset the ray and trigger on More show the rest in place.
+
+- **Lines written here** are split by hand where the first words say what
+  happened. Examples: "You weren't signed in" with why behind More; "You are
+  home" with what was left behind. The kit says them opened as "line. rest",
+  so the line goes without its full stop, as the kit's own "You are in the
+  room".
+- **Lines from elsewhere** (a module's line, a note kept for the next page, the
+  room's two-part lines such as Cyberspace's Strangers' worlds) are split at
+  their first full stop or after their first part. They're kept whole where there's nothing
+  to split at, or a part would pass the kit's limits (200 characters for the
+  line, 300 behind More).
+
 ## Moving in the room
 
 There are two ways to move, called the same thing at a desk and in a

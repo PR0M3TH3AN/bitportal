@@ -14,7 +14,7 @@ describe("the page that keeps the screen keeps a played world open", () => {
     expect(menu).toContain('import { keepOpen, leavingOnPurpose } from "nswp-sdk/keep-open";');
     expect(menu).toContain("const played = (): boolean => below.world?.playing === true;");
     expect(menu).toContain('const atDesk = (): boolean => (controls.moving() === "intense" || controls.moving() === "casual") && !presenting();');
-    expect(menu).toContain("const kept = keepOpen({ playing: played, keysInUse: () => atDesk() && played(), atDesk, say: (words) => controls.say(words) });");
+    expect(menu).toContain("const kept = keepOpen({ playing: played, keysInUse: () => atDesk() && played(), atDesk, say: (words) => controls.say(...oneLine(words)) });");
     // Looked at again whenever the way of playing or the world's report changes (a headset put on or off).
     expect(menu).toContain("controls.onMoving(() => kept.check());");
     expect(menu).toContain("below.onChange(() => kept.check());");
