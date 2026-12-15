@@ -44,4 +44,12 @@ export interface EnvironmentOptions {
 }
 /** The ground colour this look is drawn on unless a place asks for another. */
 export declare const GROUND = 263947;
+/**
+ * When the sky is drawn: after everything opaque, and before the Airlock chamber's own parts (`CHAMBER_ORDER`, 10,000,
+ * drawn on a depth cleared for them). It lies at the far plane and is tested against what is already drawn, so it is
+ * worked out only where it shows: through a hall's windows, not under its walls. Drawn first, it was worked out for
+ * every pixel of both eyes and then covered: a fifth of the Cathedral's frame on the graphics card (2026-12-15).
+ * Overlays that ignore depth are all transparent, so they are drawn after it whatever their order.
+ */
+export declare const SKY_ORDER = 9999;
 export declare function createEnvironment(accent: THREE.ColorRepresentation, opts?: EnvironmentOptions): Environment;

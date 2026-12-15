@@ -16,6 +16,11 @@
  *
  * One line turns it on in any world: `startMeter({ label: "my-world" })` before VR starts. The kit's worlds do already.
  *
+ * In a browser that takes it (BitBrowser: `window.nswp.can("meter")`), every visit is metered without being asked, for
+ * the browser's own test log: nothing on screen, no buzz, no console report. When the page is hidden or left, the
+ * visit's summary (its start-up track and each VR run, the one going on ended there) is handed to `nswp.meter` as one
+ * line of JSON, `nswp-meter-visit/1`, at most 60,000 bytes. The page sends nothing anywhere itself.
+ *
  * Where the time goes, by the world's own phases (Astra's lessons from the COMBATRIG port, 2026-12-14): a world names
  * each phase as it begins, `meterPhase("briefing")`, any name it likes. The report then has a start-up track (every
  * phase's and the kit's own marks, VR's start, its first frame and its first input, each with its time from the page's
@@ -46,6 +51,10 @@ export declare const METER: {
     readonly nameChars: 40;
     /** Long tasks kept for the start-up track. */
     readonly mostLongTasks: 4000;
+    /** A run's length in a visit the browser meters (`nswp.can("meter")`): the most of a play test, in 60 parts. */
+    readonly visitSeconds: 1800;
+    /** A visit's summary handed to the browser, in UTF-8 bytes (the laptop's drop page takes 64 KB at a time). */
+    readonly visitBytes: 60000;
     /**
      * Reports kept in the tab until sent, with `meterTo`: the newest this many, and this many characters in all (the
      * laptop's drop page takes 64 KB a visit).
@@ -107,7 +116,8 @@ export interface MeterReport {
     asked: number;
     seconds: number;
     endedEarly: boolean;
-    endReason: "time" | "vr-ended" | "stopped";
+    /** "left": the page was hidden or left with VR still on (a visit the browser meters). */
+    endReason: "time" | "vr-ended" | "stopped" | "left";
     /** Times the session was hidden (the headset's own menu): those gaps are not counted as frames. */
     hidden: number;
     gpu: "given" | "not given";
@@ -203,7 +213,7 @@ export declare class MeterCount {
     /** The GPU's time for the frame at `t`, once the browser has it. */
     gpu(t: number, ms: number): void;
     /** VR ended, or the world stopped the meter. Before the run's end, the report says it ended early. */
-    end(reason: "vr-ended" | "stopped"): void;
+    end(reason: "vr-ended" | "stopped" | "left"): void;
     private finish;
     /** Seconds counted. */
     counted(): number;
@@ -249,6 +259,31 @@ export declare function meterLink(to: string, report: MeterReport): string;
 export declare function meterLinkFor(to: string, lines: readonly string[]): string;
 /** The reports kept in this tab and not yet sent, oldest first, as their `NSWP-METER {...}` lines. */
 export declare function keptReports(): string[];
+export declare const METER_VISIT_FORMAT = "nswp-meter-visit/1";
+/** A visit's summary, handed to a browser that takes it: the page's start-up track and each VR run's report. */
+export interface MeterVisit {
+    format: typeof METER_VISIT_FORMAT;
+    label: string;
+    version?: string;
+    kit?: string;
+    browser: string;
+    /** The page's address without its query. */
+    page: string;
+    /** Seconds from the page's start to the summary. */
+    atS: number;
+    startup: MeterMark[];
+    runs: MeterReport[];
+    /** Runs left out, oldest first, to keep the line to `METER.visitBytes`. */
+    runsLeftOut?: number;
+    /** Runs whose 30-s parts were left out (their whole and phases kept), for the same reason. */
+    partsLeftOut?: number;
+}
+/**
+ * A visit's summary as one line, at most `METER.visitBytes`: past that, the oldest runs lose their 30-s parts first (each
+ * keeps its whole and its phases), then the oldest runs go, then the start-up track's oldest marks. Null if even that
+ * can't be made small enough.
+ */
+export declare function meterVisitLine(visit: MeterVisit): string | null;
 /**
  * The world's phase from now, by any name it likes (`"briefing"`, `"Deploy"`, `"cockpit"`): the meter's report gives
  * each phase's time from the page's start and its long tasks, and its VR frames if it had any. Call it as each phase

@@ -179,7 +179,7 @@ import {
   worldSaves,
   worldSigner,
   youCard
-} from "./shared-MTXVRSJC.js";
+} from "./shared-FDEA2PM7.js";
 import {
   DOCENT_LIMITS,
   DOCENT_MESH,

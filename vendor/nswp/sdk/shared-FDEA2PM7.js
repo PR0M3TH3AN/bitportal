@@ -241,13 +241,13 @@ function planSky(seed, ask = {}) {
   const band = new THREE.Vector3(Math.cos(lean) * 0.75, 0.62, Math.sin(lean) * 0.75).normalize();
   return { planet, right, up, size: (0.12 + rand() * 0.03) * (ask.size ?? 1), side, band };
 }
+var SKY_ORDER = 9999;
 function createSky(glow, ground, seed, plan) {
   const sky = new THREE.Mesh(
     new THREE.SphereGeometry(1, 48, 24),
     new THREE.ShaderMaterial({
       side: THREE.BackSide,
       depthWrite: false,
-      depthTest: false,
       fog: false,
       uniforms: {
         uAccent: { value: glow },
@@ -264,7 +264,8 @@ function createSky(glow, ground, seed, plan) {
         uRing: { value: new THREE.Vector3(0.3 * plan.side, 0.88, 0.37).normalize() },
         uBand: { value: plan.band }
       },
-      // The dome is drawn round the eye wherever it is, so the sky never comes closer.
+      // The dome is drawn round the eye wherever it is, so the sky never comes closer: at the far plane (z = w), where it
+      // passes the depth test only where nothing nearer was drawn.
       vertexShader: "varying vec3 vDir; void main(){ vDir = position; vec4 p = projectionMatrix * vec4(mat3(viewMatrix) * position, 1.0); gl_Position = p.xyww; }",
       fragmentShader: `uniform vec3 uAccent; uniform vec3 uGround; uniform float uTime; uniform float uSeed;
         uniform vec3 uPlanet; uniform vec3 uRight; uniform vec3 uUp; uniform float uSize; uniform vec3 uLight; uniform vec3 uRing; uniform vec3 uBand;
@@ -361,7 +362,7 @@ function createSky(glow, ground, seed, plan) {
     })
   );
   sky.frustumCulled = false;
-  sky.renderOrder = -10;
+  sky.renderOrder = SKY_ORDER;
   return sky;
 }
 function createConstellations(glow, seed, plan) {
@@ -7137,6 +7138,18 @@ function addVrWayControls(controls, opts = {}) {
   controls.addSection(vrWalletSection());
   controls.addSection(vrFilesSection());
   controls.add(...vrWalletActions(controls), ...vrFilesActions(controls));
+}
+
+// packages/sdk/src/reduced-motion.ts
+var reducedMotionQuery = null;
+function prefersReducedMotion() {
+  try {
+    if (typeof matchMedia !== "function") return false;
+    if (reducedMotionQuery?.from !== matchMedia) reducedMotionQuery = { from: matchMedia, query: matchMedia("(prefers-reduced-motion: reduce)") };
+    return reducedMotionQuery.query.matches;
+  } catch {
+    return false;
+  }
 }
 
 // packages/sdk/src/own-grips.ts
@@ -21345,14 +21358,7 @@ function createPortalWindow(geometry, pano, opts = {}) {
   const box = geometry.boundingBox.clone();
   const aspect = (box.max.x - box.min.x) / Math.max(1e-6, box.max.y - box.min.y);
   const water = (opts.surface ?? "water") === "water";
-  const reduced = () => {
-    try {
-      return matchMedia("(prefers-reduced-motion: reduce)").matches;
-    } catch {
-      return false;
-    }
-  };
-  const motion = opts.motion ?? (() => !reduced());
+  const motion = opts.motion ?? (() => !prefersReducedMotion());
   const material = new THREE33.ShaderMaterial({
     uniforms: {
       pano: { value: pano ?? blank() },
