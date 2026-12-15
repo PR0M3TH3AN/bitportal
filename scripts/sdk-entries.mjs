@@ -13,6 +13,8 @@ export const SDK_TAKEN = ["./three", "./home", "./ui", "./terminal", "./menu", "
 export const SDK_LEFT = {
   // A world's own way in (portals, arrival). BitPortal isn't a world: what it uses of that comes with the others.
   ".": "the world's own entry, which this site doesn't use by itself",
+  // NSWP 1666 (kit 0.159.0): arriveImmersive, takeArrival and arrivalTimes, with no three.js.
+  "./arrive": "the light entry for pages with no three.js; BitPortal takes arriveImmersive and takeArrival from ./three",
 };
 /** The source files to build, from the kit's own list. Throws where the two lists disagree, saying how. */
 export function sdkEntries(exported) {
