@@ -9,7 +9,7 @@ var SCHEMAS = {
   arrival: "nswp/arrival/0.3"
 };
 var WELL_KNOWN_PATH = "/.well-known/nswp.json";
-var KIT_VERSION = "0.157.0";
+var KIT_VERSION = "0.158.0";
 function parseKitVersion(v) {
   const m = typeof v === "string" ? /^(\d{1,4})\.(\d{1,4})\.(\d{1,4})$/.exec(v) : null;
   return m ? [Number(m[1]), Number(m[2]), Number(m[3])] : null;
@@ -9016,6 +9016,8 @@ var MENU_LIMITS = {
   hand: 2,
   /** Characters in words shown for a moment. */
   say: 200,
+  /** Characters in the rest of them, shown only when the visitor presses More beside them (`more`). */
+  sayMore: 300,
   /** Characters of text a `copy` row carries. */
   copy: 2e3,
   /** Characters typed into a `field` row. */
@@ -9044,7 +9046,7 @@ var MENU_SAVE_MS = 1e4;
 var MENU_MAKING_MS = 6e4;
 var MENU_VISITOR_TABS = ["you", "figure", "bag", "wallet", "files", "following", "messages", "look"];
 var MENU_WORLD_TABS = ["travel", "room", "people", "camera", "panels", "view", "scores", "achievements", "guests", "sound", "help", "moving"];
-var MENU_KEYS = ["summon", "escape", "menu", "1", "2", "3", "4", "5", "6", "7", "8", "9"];
+var MENU_KEYS = ["summon", "escape", "menu", "bar-next", "bar-prev", "bar-choose", "1", "2", "3", "4", "5", "6", "7", "8", "9"];
 var MENU_CARD_PICTURE = "card:";
 var MENU_TURNING_HZ = 5;
 var MENU_ROW_KINDS = ["button", "swatch", "tile", "line", "copy", "field", "file", "save"];
@@ -9314,7 +9316,7 @@ var naddrOfLook = (text3) => {
 };
 var isMenu = (data) => isObject(data) && data.nswp === "menu";
 var DOWN_ONLY = ["has", "v", "press", "field", "file", "open", "tab", "go", "sign", "playing", "covers", "room", "look", "avatar"];
-var UP_ONLY = ["world", "key", "say", "picture", "save", "id", "making", "show"];
+var UP_ONLY = ["world", "key", "say", "more", "picture", "save", "id", "making", "show"];
 var hasAny = (data, names) => names.some((n) => data[n] !== void 0);
 function readMenuWordDown(data) {
   if (!isMenu(data) || hasAny(data, UP_ONLY)) return null;
@@ -9367,7 +9369,10 @@ function readMenuWordUp(data, opts = {}) {
   if (data.key !== void 0) return MENU_KEYS.includes(data.key) ? { what: "key", key: data.key } : null;
   if (data.say !== void 0) {
     const text3 = line2(data.say, MENU_LIMITS.say);
-    return text3 ? { what: "say", say: text3 } : null;
+    if (!text3) return null;
+    if (data.more === void 0) return { what: "say", say: text3 };
+    const more = line2(data.more, MENU_LIMITS.sayMore);
+    return more ? { what: "say", say: text3, more } : null;
   }
   if (data.settings !== void 0) return isObject(data.settings) ? { what: "settings", settings: reportedSettings(data.settings) } : null;
   if (data.picture !== void 0) {
@@ -12746,7 +12751,7 @@ function trackFor(search) {
     if (search === void 0) trackRefused = true;
     return null;
   }
-  const t = { marks: [], longTasks: [], observer: null, run: null };
+  const t = { marks: [{ name: "page start", by: "kit", at: 0 }], longTasks: [], observer: null, run: null };
   if (typeof PerformanceObserver !== "undefined" && PerformanceObserver.supportedEntryTypes?.includes("longtask")) {
     t.observer = new PerformanceObserver((list) => {
       for (const e of list.getEntries()) {

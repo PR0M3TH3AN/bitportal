@@ -51,7 +51,7 @@ import {
   offerSignIn,
   signInFirst,
   signInHere
-} from "./shared-CTIUZKXK.js";
+} from "./shared-DJOOTQL7.js";
 import {
   LiveKeys,
   TextEntry,
@@ -90,7 +90,7 @@ import {
   paintMark,
   scrollMore,
   skinOf
-} from "./shared-R56WZOMS.js";
+} from "./shared-2SKOVWM3.js";
 import {
   RUN,
   addDeskControls,
@@ -106,7 +106,7 @@ import {
   showsModels,
   unseenSwitch,
   watchFov
-} from "./shared-5M364TCE.js";
+} from "./shared-NVJANUFD.js";
 import {
   FEED_LIMITS,
   ICONS,
@@ -128,7 +128,7 @@ import {
   showsPictures,
   viewCovers,
   wrapWords
-} from "./shared-EN42QN6W.js";
+} from "./shared-CQHDM6WR.js";
 import {
   ITEM_BUDGET,
   VALUE_EVERY_MS,
@@ -1109,7 +1109,7 @@ function laySheet(view, sectionId, o) {
     rows,
     note,
     said,
-    says: { id: "says", kind: "says", x: 1 + SHEET_LOOK.rows.pad, y: saysTop, w: saysW, h: saysNow, ...saysLines.length ? { lines: saysLines } : {} },
+    says: { id: o.saysMore && saysLines.length ? "says-more" : "says", kind: "says", x: 1 + SHEET_LOOK.rows.pad, y: saysTop, w: saysW, h: saysNow, ...saysLines.length ? { lines: saysLines } : {} },
     pin,
     close
   };
@@ -1165,6 +1165,7 @@ function boxAt(L, id, rowsScroll) {
   }
   if (L.pin?.id === id) return L.pin;
   if (L.close.id === id) return L.close;
+  if (id === "says-more" && L.says.id === id) return L.says;
   const row = L.rows.find((b) => b.id === id && b.kind !== "line");
   if (!row || !L.rowsAt) return null;
   const scroll = Math.max(0, Math.min(rowsScroll, L.rowsContent - L.rowsAt.h));
@@ -1738,11 +1739,21 @@ function createMenuDrawing(controls, opts = {}) {
   let barLayout = null;
   let says = "";
   let saysUntil = 0;
-  controls.onSay((text) => {
+  let saysRest = "";
+  let saysOpened = false;
+  controls.onSay((text, rest) => {
     says = String(text ?? "");
-    saysUntil = performance.now() + sayStays(says);
+    saysRest = String(rest ?? "").trim();
+    saysOpened = false;
+    saysUntil = performance.now() + sayStays(saysRest ? `${says}. ${saysRest}` : says);
   });
-  const saidNow = () => says && performance.now() < saysUntil ? says : "";
+  controls.onSignal((name) => {
+    if (name !== "said:more" || !saysRest || saysOpened || !saidNow()) return;
+    saysOpened = true;
+    saysUntil = performance.now() + sayStays(`${says}. ${saysRest}`);
+  });
+  const saidNow = () => says && performance.now() < saysUntil ? saysOpened ? `${says}. ${saysRest}` : says : "";
+  const saysMore = () => !!saysRest && !saysOpened && !!saidNow();
   const d = {
     sheet,
     bar,
@@ -1770,7 +1781,7 @@ function createMenuDrawing(controls, opts = {}) {
       let drew = false;
       if (sig !== sheetDrawn) {
         sheetDrawn = sig;
-        sheetLayout = laySheet(view, d.section, { measure, width: opts.width ?? SHEET_LOOK.sheet.wide, most: opts.most ?? SHEET_LOOK.sheet.tall.desk, title: view.title, tabsScroll: d.tabsScroll, bring: d.section !== shownTab, ...now ? { says: now } : {} });
+        sheetLayout = laySheet(view, d.section, { measure, width: opts.width ?? SHEET_LOOK.sheet.wide, most: opts.most ?? SHEET_LOOK.sheet.tall.desk, title: view.title, tabsScroll: d.tabsScroll, bring: d.section !== shownTab, ...now ? { says: now, ...saysMore() ? { saysMore: true } : {} } : {} });
         shownTab = d.section;
         d.tabsScroll = sheetLayout.tabsScroll;
         sheet.width = Math.round(sheetLayout.width * k);
@@ -1810,6 +1821,7 @@ function createMenuDrawing(controls, opts = {}) {
         return null;
       }
       for (const b of [L.pin, L.close]) if (b && within(b)) return b.id;
+      if (L.says.id === "says-more" && within(L.says)) return L.says.id;
       return null;
     },
     barAt(x, y) {
@@ -4995,6 +5007,7 @@ function pressMenu(controls, d, id, o) {
     return;
   }
   if (id === "close") return "close";
+  if (id === "says-more") return void controls.signal("said:more");
   if (id.startsWith("tab:")) return o.setSection(id.slice(4));
   if (id === "tabs-left" || id === "tabs-right") {
     d.tabsScroll = Math.max(0, d.tabsScroll + (id === "tabs-left" ? -240 : 240));
@@ -5429,6 +5442,8 @@ var SAID_LINE = {
   px: 360,
   /** The most rows a long line wraps to; past that it ends in "…". */
   rows: 3,
+  /** The most rows the whole of a line takes once its More is pressed (the room's notice is six). */
+  opened: 8,
   /** Seconds to come up, and to go. */
   fadeIn: 0.15,
   fadeOut: 0.3,
@@ -5444,7 +5459,7 @@ var LINE = TEXT * SHEET_LOOK.text.line;
 function createSaidLine(controls) {
   const canvas = document.createElement("canvas");
   canvas.width = SAID_LINE.px * SHARP;
-  canvas.height = Math.ceil((PAD[0] * 2 + LINE * SAID_LINE.rows) * SHARP);
+  canvas.height = Math.ceil((PAD[0] * 2 + LINE * Math.max(SAID_LINE.rows, SAID_LINE.opened)) * SHARP);
   const texture = new THREE5.CanvasTexture(canvas);
   texture.colorSpace = THREE5.SRGBColorSpace;
   const material = new THREE5.MeshBasicMaterial({
@@ -5464,6 +5479,8 @@ function createSaidLine(controls) {
   object.raycast = () => {
   };
   let words = "";
+  let more = "";
+  let opened = false;
   let painted = 1;
   let since = 0;
   let until = 0;
@@ -5485,7 +5502,9 @@ function createSaidLine(controls) {
     const room2 = SAID_LINE.px - 2 * PAD[1] - 4;
     const rows = [];
     let line = "";
-    for (const word of words.replace(/\s+/g, " ").trim().split(" ")) {
+    const asks = !!more && !opened;
+    const most = opened ? SAID_LINE.opened : SAID_LINE.rows;
+    for (const word of `${words}${asks ? " More" : ""}`.replace(/\s+/g, " ").trim().split(" ")) {
       const next = line ? `${line} ${word}` : word;
       if (!line || c.measureText(next).width <= room2) line = next;
       else {
@@ -5494,12 +5513,12 @@ function createSaidLine(controls) {
       }
     }
     if (line) rows.push(line);
-    if (rows.length > SAID_LINE.rows) {
-      rows.length = SAID_LINE.rows;
-      let last = rows[SAID_LINE.rows - 1];
+    if (rows.length > most) {
+      rows.length = most;
+      let last = rows[most - 1];
       while (last && c.measureText(`${last}\u2026`).width > room2)
         last = last.slice(0, -1);
-      rows[SAID_LINE.rows - 1] = `${last.trimEnd()}\u2026`;
+      rows[most - 1] = `${last.trimEnd()}\u2026`;
     }
     const widest = Math.max(...rows.map((r) => c.measureText(r).width));
     const w = Math.min(SAID_LINE.px, widest + 2 * PAD[1] + 4);
@@ -5521,24 +5540,54 @@ function createSaidLine(controls) {
     c.fillRect(x + 1, 10, 3, h - 20);
     c.fillStyle = t.ink;
     c.textBaseline = "middle";
-    rows.forEach(
-      (r, i) => c.fillText(r, x + PAD[1] + 4, PAD[0] + LINE * (i + 0.5))
-    );
+    rows.forEach((r, i) => {
+      const y = PAD[0] + LINE * (i + 0.5);
+      const tail = asks && i === rows.length - 1 && r.endsWith("More");
+      const head2 = tail ? r.slice(0, -4) : r;
+      c.fillStyle = t.ink;
+      c.fillText(head2, x + PAD[1] + 4, y);
+      if (!tail) return;
+      const at3 = x + PAD[1] + 4 + c.measureText(head2).width;
+      c.font = `700 ${TEXT}px ${SHEET_LOOK.text.family}`;
+      c.fillStyle = t.accent;
+      c.fillText("More", at3, y);
+      c.fillRect(at3, y + TEXT * 0.55, c.measureText("More").width, 1.5);
+      c.font = `500 ${TEXT}px ${SHEET_LOOK.text.family}`;
+    });
     texture.needsUpdate = true;
   };
-  controls.onSay((text) => {
+  controls.onSay((text, rest) => {
     const next = String(text ?? "").trim();
     if (!next) return;
     if (!words) placed = false;
     if (!words || next !== words) since = now();
     words = next;
-    until = now() + sayStays(next) / 1e3;
+    more = String(rest ?? "").trim();
+    opened = false;
+    until = now() + sayStays(more ? `${next}. ${more}` : next) / 1e3;
     paint();
   });
+  controls.onSignal((name) => {
+    if (name !== "said:more" || !more || opened || !words) return;
+    opened = true;
+    words = `${words}. ${more}`;
+    until = now() + sayStays(words) / 1e3;
+    paint();
+  });
+  const hits2 = [];
   return {
     object,
     get showing() {
       return words;
+    },
+    get pressable() {
+      return !!more && !opened && !!words && object.visible;
+    },
+    hit(raycaster) {
+      if (!(more && !opened && words && object.visible)) return false;
+      hits2.length = 0;
+      THREE5.Mesh.prototype.raycast.call(object, raycaster, hits2);
+      return hits2.some((h) => !!h.uv && h.uv.y >= 1 - painted);
     },
     update(dt, head2, facing2, parent, presenting, beside) {
       if (!presenting || !words) {
@@ -6010,6 +6059,7 @@ function createConsole(controls, opts) {
     setOpen: (next) => setOpen(next, arm ? "wrist" : "floating"),
     pick(raycaster) {
       if (!group.visible) return null;
+      if (said.hit(raycaster)) return "said-more";
       if (open) {
         const onSheet = sm.pick(raycaster);
         if (onSheet) return onSheet;
@@ -6019,7 +6069,7 @@ function createConsole(controls, opts) {
       return null;
     },
     aim(hit) {
-      if (open && hit !== "open" && hit !== "world") sm.aim(hit);
+      if (open && hit !== "open" && hit !== "world" && hit !== "said-more") sm.aim(hit);
       else if (open) sm.aim(null);
       const next = hit === "open" || hit === "world" ? hit : null;
       if (next === aimedTile) return;
@@ -6028,6 +6078,7 @@ function createConsole(controls, opts) {
       paintWorld(aimedTile === "world");
     },
     press(hit) {
+      if (hit === "said-more") return controls.signal("said:more");
       if (hit === "open") return openMenu("kit");
       if (hit === "world") return openMenu("world");
       if (!open || hit === "pane") return;
@@ -12468,9 +12519,9 @@ function addRoomControls(controls, presence, opts = {}) {
   }
   let reloadingForMic = false;
   let last = invited ? "You were invited to a private room. Joining shows your IP address to the others in it." : "Joining lets you see and hear others here. It shows your IP address to them.";
-  const tell = (text) => {
-    last = text;
-    controls.say(text);
+  const tell = (text, more) => {
+    last = more ? `${text}. ${more}` : text;
+    controls.say(text, more);
   };
   const status = () => {
     const s = presence.session;
@@ -13341,7 +13392,8 @@ function addRoomControls(controls, presence, opts = {}) {
         if (heard) refresh();
         const early = 2500 - performance.now();
         if (early > 0) await new Promise((done) => setTimeout(done, early));
-        tell(carriedWords(open && !lent ? { from: carried.from, mic: false, offerMic: true } : word?.mic && carried.from === "there" ? { from: carried.from, mic: true } : carried, heard));
+        const said = carriedLine(open && !lent ? { from: carried.from, mic: false, offerMic: true } : word?.mic && carried.from === "there" ? { from: carried.from, mic: true } : carried, heard);
+        tell(said.line, said.more);
       } catch (err) {
         const why = `${carried.from === "arrived" ? "Couldn't join" : "Couldn't stay joined"}: ${err instanceof Error ? err.message : String(err)}`;
         if (/Sign in, then join\.$/.test(why)) {
@@ -13399,6 +13451,12 @@ function carriedWords(carried, heard) {
   const there = carried.from === "there" ? ", as you were where you came from" : "";
   if (heard) return `You are still in the room${there}: others here can see and hear you. Your microphone is on. Leave is where Join was.`;
   return `You are still in the room${there}: others here can see you.${carried.mic ? " Your microphone is off here: the browser didn't allow it." : ""}${carried.offerMic ? " Your microphone is off here: Mic, beside Leave, turns it on." : ""} Leave is where Join was.`;
+}
+function carriedLine(carried, heard) {
+  const words = carriedWords(carried, heard);
+  const line = carried.from === "arrived" ? "You are in the room" : "You are still in the room";
+  const rest = words.slice(line.length).replace(/^[,:]\s*/, "");
+  return { line, more: rest.charAt(0).toUpperCase() + rest.slice(1) };
 }
 
 // packages/sdk/src/picture-average.ts

@@ -421,8 +421,12 @@ export interface Controls {
      * the thing is, so that a world needn't hang a sign in front of it.
      */
     setTarget(text: string, detail?: string[]): void;
-    /** A few words shown for a moment. */
-    say(text: string): void;
+    /**
+     * A few words shown for a moment. `more`, where given, is the rest of them: the line shows alone, with a More
+     * press beside it that shows the rest in place (the room's notice: "You are in the room", and More). So a long
+     * notice takes one line of the menu's strip, and never pushes a tab's rows out of sight.
+     */
+    say(text: string, more?: string): void;
     /**
      * The world is still loading, though the visitor is in it: a slim line in the HUD and the headset console says so,
      * in the world's own words (plain text, at most 80 characters) and with how far along it is (0 to 1) where it can
@@ -504,8 +508,8 @@ export interface Controls {
     view(): UiView;
     /** Be told when something changed: a new action, the theme, the target. Returns how to stop being told. */
     subscribe(fn: () => void): () => void;
-    /** Be told when there is something to say. */
-    onSay(fn: (text: string) => void): () => void;
+    /** Be told when there is something to say: the line, and the rest behind More where there is one. */
+    onSay(fn: (text: string, more?: string) => void): () => void;
     /**
      * Say that something happened, by a short name: a control was pressed
      * (`press`, which `run` says itself), the menu opened, a room was joined.

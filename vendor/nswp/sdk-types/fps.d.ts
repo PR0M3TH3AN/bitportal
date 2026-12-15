@@ -93,6 +93,8 @@ export interface FpsOptions {
      * (visitor-switches.ts, `askDeskMoving`). Left out, it is this page's.
      */
     mayAsk?: () => boolean;
+    /** A local editor needs a free cursor. Keep the saved movement choice for exploration. */
+    freeCursor?: () => boolean;
     canStand(x: number, z: number): boolean;
     /** In a headset: this stands down. */
     presenting(): boolean;

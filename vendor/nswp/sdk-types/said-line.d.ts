@@ -11,7 +11,10 @@
  *
  * Where: low in front of the eyes, `SAID_LINE.ahead` out and `below` down (about 24 degrees under the line of sight),
  * just above the console's Menu button while the menu is put away, and under the open menu's bar: below what is
- * aimed at, which is mostly ahead. It can't be pointed at or pressed: it is never picked.
+ * aimed at, which is mostly ahead. It is never in the way of a ray: what is pointed at through it is what is pressed.
+ * Only a line with the rest of its words behind More (`controls.say(text, more)`, the room's notice) can be pointed
+ * at and pressed, by the console's own `pick` (`hit`): pressed, the rest shows in place, as the flat strip's More does
+ * (the orchestrator, 2026-12-15: "VR is the point: the headset should be able to read the rest too").
  *
  * The console owns it (console.ts), so every world with the kit's console has it, with nothing for the world to do.
  */
@@ -26,6 +29,8 @@ export declare const SAID_LINE: {
     readonly px: 360;
     /** The most rows a long line wraps to; past that it ends in "…". */
     readonly rows: 3;
+    /** The most rows the whole of a line takes once its More is pressed (the room's notice is six). */
+    readonly opened: 8;
     /** Seconds to come up, and to go. */
     readonly fadeIn: 0.15;
     readonly fadeOut: 0.3;
@@ -38,6 +43,10 @@ export interface SaidLine {
     object: THREE.Mesh;
     /** The words up now, or "" (for tests). */
     readonly showing: string;
+    /** Up now with the rest of its words behind More, not yet pressed: the console picks it then (`hit`). */
+    readonly pressable: boolean;
+    /** Whether a ray falls on the painted line (only while `pressable`): the console's `pick` asks. */
+    hit(raycaster: THREE.Raycaster): boolean;
     /**
      * Each frame, with the eyes, the way they face (level part used), and the object it hangs in (the console's group),
      * or with `presenting` false to put it away.
