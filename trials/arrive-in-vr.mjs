@@ -7,6 +7,10 @@
 //     hand's trigger and squeeze heard by three.js's controllers; then the menu by the trigger, and Leave VR.
 //   - the room carried in from another site (a stand-in headset that grants, as BitBrowser does): the session is asked
 //     for once, at the grant, before the room is ready, with no press, and the room is still made.
+//   - the room come home from a headset (`#back&xr=1`) with no grant (kit 0.159.3, `immersive`): the made-up headset is
+//     asked on the arrival alone, in VR with no press, and its presses, menu and Leave VR as above. A stand-in that
+//     refuses: asked once, before the room is ready, and the room still made; and with a grant after the refusal, asked
+//     again at the grant, once (the kit's own fallback), never a third time.
 // /go/ with a grant dispatched is trials/go-straight-through.mjs and trials/way-home-carried.mjs.
 // Run: npm run build && npm run trial -- trials/arrive-in-vr.mjs
 import { existsSync, readFileSync } from "node:fs";
@@ -65,14 +69,14 @@ async function context(init) {
  * DOMContentLoaded: the room is in VR with no press, and its trigger and squeeze must reach three.js's controllers
  * (three r180 connects only controllers that come after setSession: kit 0.159.2, the builder).
  */
-async function inAndOut(name, path, { carried = false } = {}) {
+async function inAndOut(name, path, { carried = false, grant = true } = {}) {
   const n = (t) => `${name}: ${t}`;
   const ctx = await context(carried ? async (c) => {
     await c.addInitScript(`if (location.pathname.startsWith("/walk/")) {
 ${IWER};
 window.__xr = new IWER.XRDevice(IWER.metaQuest3, { stereoEnabled: false });
 window.__xr.installRuntime({ forceInstall: true });
-document.addEventListener("DOMContentLoaded", () => navigator.xr.dispatchEvent(new Event("sessiongranted")));
+${grant ? 'document.addEventListener("DOMContentLoaded", () => navigator.xr.dispatchEvent(new Event("sessiongranted")));' : ""}
 }`);
   } : undefined);
   const page = await ctx.newPage();
@@ -247,13 +251,13 @@ document.addEventListener("DOMContentLoaded", () => navigator.xr.dispatchEvent(n
 }
 
 /** Carried in from another site: a headset that grants the room a session once it listens, as BitBrowser does. */
-async function carriedIn() {
-  const n = (t) => `room carried in with a grant: ${t}`;
+async function carriedIn({ name = "room carried in with a grant", hash = "#back", grant = true, asks = 1 } = {}) {
+  const n = (t) => `${name}: ${t}`;
   const log = [];
   const t0 = Date.now();
   const ctx = await context(async (c) => {
     await c.exposeFunction("__trialSaw", (what) => void log.push({ what, ms: Date.now() - t0 }));
-    await c.addInitScript(() => {
+    await c.addInitScript((grant) => {
       const xr = new EventTarget();
       // As BitBrowser does (patches/chromium/0001): a grant that came before the page listened is told again when it does.
       let granted = false;
@@ -269,18 +273,18 @@ async function carriedIn() {
         return Promise.reject(new DOMException("stood in", "NotSupportedError"));
       };
       Object.defineProperty(navigator, "xr", { value: xr, configurable: true });
-      if (location.pathname.startsWith("/walk/")) { granted = true; xr.dispatchEvent(new Event("sessiongranted")); }
-    });
+      if (grant && location.pathname.startsWith("/walk/")) { granted = true; xr.dispatchEvent(new Event("sessiongranted")); }
+    }, grant);
   });
   const page = await ctx.newPage();
   const until = async (ask, ms = 15000) => { const end = Date.now() + ms; for (;;) { const got = await Promise.resolve().then(ask).catch(() => null); if (got || Date.now() > end) return got; await page.waitForTimeout(150); } };
   const room = () => page.frames().find((f) => { try { return new URL(f.url()).pathname.startsWith("/walk/"); } catch { return false; } }) ?? page.mainFrame();
-  await page.goto(`${PORTAL}/walk/#back&xr=1`, { timeout: 90000 });
+  await page.goto(`${PORTAL}/walk/${hash}`, { timeout: 90000 });
   const ready = await until(() => room().evaluate(() => window.__bitportalTest?.state?.ready === true), 90000);
   if (ready) log.push({ what: "room ready", ms: Date.now() - t0 });
   const asked = log.filter((l) => l.what.startsWith("session "));
   check(n("the session is asked for, with no press"), asked.length >= 1, log);
-  check(n("asked once, never twice"), asked.length === 1, log);
+  check(n(asks === 1 ? "asked once, never twice" : `asked ${asks} times, no more`), asked.length === asks, log);
   check(n("asked before the room is ready: first thing"), !!ready && asked.length > 0 && asked[0].ms < log.find((l) => l.what === "room ready").ms, log);
   check(n("the room is still made, where the session can't be had"), !!ready, log);
   await ctx.close();
@@ -292,6 +296,9 @@ try {
   await inAndOut("the room, carried in", "/walk/#back&xr=1", { carried: true });
   await inAndOut("Cyberspace, carried in", "/walk/cyberspace/", { carried: true });
   await carriedIn();
+  await inAndOut("the room, come home from a headset with no grant", "/walk/#back&xr=1", { carried: true, grant: false });
+  await carriedIn({ name: "room come home from a headset, refused, no grant", hash: "#back&xr=1", grant: false });
+  await carriedIn({ name: "room come home from a headset, refused, then granted", hash: "#back&xr=1", asks: 2 });
 } finally {
   await browser.close();
 }

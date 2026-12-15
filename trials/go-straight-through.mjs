@@ -3,7 +3,8 @@
 // it and, if it is clean, hands it to BitBrowser's `navigate` once the session BitBrowser grants is taken: no chamber.
 //   - a clean door, granted: the session is taken at /go/, then navigate is handed the world's own address, from a
 //     headset, saying "Finding <title>…" meanwhile;
-//   - no grant: navigate is never called (the chamber asks, as before);
+//   - no grant: navigate is never called; the session is asked for once at /go/ on the arrival alone (the Airlock's
+//     fragment says `immersive`: kit 0.159.3), held for the chamber;
 //   - a door with a warning (its site has no manifest): navigate is never called;
 //   - BitBrowser answers no: back to the page they came from.
 //
@@ -141,7 +142,10 @@ try {
   check("a first-time visitor's first door: the card, with the kit's note, never handed to BitBrowser", handed(first).length === 0 && first.log.some((l) => l.what === "says Checking where this door leads."), first.log);
 
   const noGrant = await cross({ grant: false });
-  check("no grant: BitBrowser is never handed it, and nothing is asked of the headset at the door", handed(noGrant).length === 0 && !noGrant.log.some((l) => l.what === "session immersive-vr at /go/" && l.ms < 1000), noGrant.log);
+  check("no grant: BitBrowser is never handed it", handed(noGrant).length === 0, noGrant.log);
+  // Asked on the arrival alone (kit 0.159.3, `immersive`): BitBrowser grants that first ask with no press, and the kit
+  // holds it for the chamber. Once, and never again for the grant that never comes.
+  check("no grant: the session is asked for once at /go/, on the arrival alone", noGrant.log.filter((l) => l.what === "session immersive-vr at /go/").length === 1, noGrant.log);
 
   const warned = await cross({ manifest: false });
   check("a door with a warning (no manifest at its site): BitBrowser is never handed it", handed(warned).length === 0, warned.log);

@@ -2,6 +2,7 @@
 // for a headset visitor going on into a world, in /go/, with BitBrowser's showArrival hint (go/arrive.ts).
 import { describe, expect, it } from "vitest";
 import { ARRIVE_AS, arriveFromHeadset, askThroughKit, showArrivalNow, type ArriveKit } from "../src/go/arrive";
+import { cameFromHeadset } from "../src/shared/came-from-headset";
 
 const read = async (path: string) => {
   const { readFileSync } = (await import(/* @vite-ignore */ ["node", "fs"].join(":"))) as { readFileSync(path: URL, encoding: string): string };
@@ -33,10 +34,11 @@ describe("BitBrowser's showArrival", () => {
 describe("/go/ arriving from a headset", () => {
   it("shows itself, then asks the kit first thing, as the Airlock", async () => {
     const said: string[] = [];
-    const kit: ArriveKit = { arriveImmersive: (o) => void said.push(`arrive ${o?.title} ${o?.accent}`), takeArrival: () => null };
+    const kit: ArriveKit = { arriveImmersive: (o) => void said.push(`arrive ${o?.title} ${o?.accent} ${o?.immersive}`), takeArrival: () => null };
     const w = { nswp: { can: () => true, showArrival: async () => (said.push("shown"), true) } } as unknown as Window;
     expect(await arriveFromHeadset({ w, load: async () => kit })).toBe(kit);
-    expect(said).toEqual(["shown", `arrive ${ARRIVE_AS.title} ${ARRIVE_AS.accent}`]);
+    // Asked on the arrival alone too (kit 0.159.3): only a headset visitor's /go/ gets here.
+    expect(said).toEqual(["shown", `arrive ${ARRIVE_AS.title} ${ARRIVE_AS.accent} true`]);
   });
   it("a kit that can't be loaded leaves the page as it was", async () => {
     expect(await arriveFromHeadset({ w: {} as Window, load: () => Promise.reject(new Error("offline")) })).toBeNull();
@@ -73,6 +75,22 @@ describe("/go/ arriving from a headset", () => {
 });
 
 describe("/walk/ arriving from a headset", () => {
+  it("is read from the room's own address: back (or look) from a headset", () => {
+    expect(cameFromHeadset("#back&xr=1")).toBe(true);
+    expect(cameFromHeadset("back&you&xr=1")).toBe(true);
+    expect(cameFromHeadset("#look&xr=1")).toBe(true);
+    expect(cameFromHeadset("#back")).toBe(false);
+    expect(cameFromHeadset("#xr=1")).toBe(false);
+    expect(cameFromHeadset("#back&xr=10")).toBe(false);
+    expect(cameFromHeadset("")).toBe(false);
+  });
+  it("asks on the arrival alone where it says so, and the same reading offers the way back in", async () => {
+    const main = await read("src/walk/main.ts");
+    expect(main).toContain("const fromHeadset = cameFromHeadset(location.hash);");
+    expect(main).toMatch(/arriveImmersive\(\{ title: [^\n]*, immersive: fromHeadset \}\);/);
+    expect(main.indexOf("const fromHeadset =")).toBeLessThan(main.indexOf("  arriveImmersive({ title: "));
+    expect(main).toContain("const backToHeadset = fromHeadset || !!stood?.headset;");
+  });
   it("asks first thing, before the room is built", async () => {
     const main = await read("src/walk/main.ts");
     const at = main.indexOf("  arriveImmersive({ title: ");
