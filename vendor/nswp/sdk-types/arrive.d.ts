@@ -20,6 +20,8 @@ export interface ArrivalTimes {
     given: number | null;
     /** When the world took it over, or null. */
     taken: number | null;
+    /** What it was asked for on: the browser's grant, or the arrival saying they were in a headset; null if not asked. */
+    why: "grant" | "arrival" | null;
 }
 /**
  * Ask for a carried headset session the moment the browser grants one, and hold it until the world takes it over.

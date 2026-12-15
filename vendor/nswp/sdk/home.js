@@ -41,7 +41,7 @@ import {
   seatWords,
   taken,
   wireFrameGeometry
-} from "./shared-NKAAH5RA.js";
+} from "./shared-LSPZ5OT2.js";
 import {
   BENCH_LENGTH,
   BENCH_LONGEST,
