@@ -164,7 +164,7 @@ describe("the menu is on, and the switch is kept the other way round for a trial
     expect(scripts["shell-menu:off"]).toBeUndefined();
     const deploy = await read("scripts/deploy.mjs");
     expect(deploy.indexOf("const menuMissing = shellMenuMissing(dist);")).toBeGreaterThan(0);
-    expect(deploy.indexOf("if (menuMissing.length) throw new Error(")).toBeLessThan(deploy.indexOf('execFileSync("vercel"'));
+    expect(deploy.indexOf("if (menuMissing.length) throw new Error(")).toBeLessThan(deploy.indexOf("prebuild(dist"));
   });
 
   it("finds a build that hasn't all of the menu: its file, the shell naming it, the Bag's page and its rules", async () => {

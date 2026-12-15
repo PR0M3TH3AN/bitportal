@@ -19,6 +19,7 @@
     "previews:check": "node scripts/mirror-previews.mjs --check",
     "shell-menu:on": "node scripts/check-shell-menu.mjs",
     "trial": "sh scripts/heavy.sh node",
+    "compare-headers": "node scripts/compare-headers.mjs",
     "deploy": "node scripts/deploy.mjs"
   },
   "devDependencies": {
