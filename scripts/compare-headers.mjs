@@ -5,7 +5,7 @@
 //   node scripts/compare-headers.mjs https://before.example https://after.example
 //       two deployments, address by address (a preview of each, say): every header but those that differ each time
 //   node scripts/compare-headers.mjs --output dist/.vercel/output https://portal.bitblocks.network
-//       a built output (scripts/vercel-output.mjs), not yet deployed: the headers its routes set, and each redirect,
+//       a built output (prebuild, scripts/prebuilt.mjs), not yet deployed: the headers its routes set, and each redirect,
 //       against what the deployment serves
 import { readFileSync, readdirSync, existsSync } from "node:fs";
 import { join, relative } from "node:path";

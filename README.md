@@ -1629,27 +1629,29 @@ npm run release:all -- --go
 
 Vercel builds nothing: the site is built here and Vercel is sent only what
 is published (the owner, 2026-12-15: "We should always build the sites
-ourselves. And send vercel only the publish version."). `npm run
-vercel-output` builds `dist/.vercel/output` from `dist/` with `vercel build`,
-using the project's settings as Vercel records them (all left at their
-defaults), and checks it: every file of `dist/` is there, and every header
-and redirect of `vercel.json` is in its routes, unchanged. That output, and
-only that, is what is deployed (`vercel deploy --prebuilt`, from `dist/`).
-`scripts/deploy.mjs` does both. It reads no keys.
+ourselves. And send vercel only the publish version."). `release:all`, and
+`scripts/deploy.mjs` here, lay the built `dist/` out as Vercel's Build Output
+in a folder of their own (`vercel build`, offline, with the settings of a
+folder that is already the site), check that every header and redirect of
+`vercel.json` is in its routes, and send that, and only that
+(`vercel deploy --prebuilt`). `scripts/prebuilt.mjs` is the NSWP repo's,
+taken unchanged, so the two deploy BitPortal the same way. Neither reads keys.
 
 Whether the headers served are the same, address by address (pages, the
 room, the Airlock, the shell and its pictures, the item box, chunks, fonts,
 previews, the redirects), read only:
 
 ```bash
-node scripts/compare-headers.mjs --output dist/.vercel/output https://portal.bitblocks.network
+node -e 'import("./scripts/prebuilt.mjs").then(({ prebuild }) => console.log(prebuild("dist", require("./vercel-project.json"))))'
+node scripts/compare-headers.mjs --output <that folder>/.vercel/output https://portal.bitblocks.network
 ```
 
 ```bash
 node scripts/compare-headers.mjs https://before-preview.vercel.app https://after-preview.vercel.app
 ```
 
-The first checks a built output against a deployment. The second compares
+The first lays the build out (offline; nothing is deployed) and checks its
+routes against a deployment. The second compares
 two deployments, every header except those that differ on each request.
 
 ## Not built yet

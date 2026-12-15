@@ -62,6 +62,6 @@ describe("only hashed scripts are kept for good under /chunks/", () => {
     expect(build).toContain('chunkNames: "chunks/[name]-[hash]"');
     const deploy = fs.readFileSync(new URL("../scripts/deploy.mjs", import.meta.url), "utf8");
     expect(deploy.indexOf("const chunkFaults = keptForGoodFaults(dist);")).toBeGreaterThan(0);
-    expect(deploy.indexOf("if (chunkFaults.length) throw new Error(")).toBeLessThan(deploy.indexOf('execFileSync("vercel"'));
+    expect(deploy.indexOf("if (chunkFaults.length) throw new Error(")).toBeLessThan(deploy.indexOf("prebuild(dist"));
   });
 });
