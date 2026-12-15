@@ -803,13 +803,19 @@ node ../Nostr-Spatial-Web-Protocol--NSWP-/packages/cli/dist/nswp.mjs publish <ev
 BitBrowser treats BitPortal's worlds as one place, so one yes to the
 microphone covers them all, and BitLogin's frame gets its saved data without
 asking again. It learns which sites those are from a plain file at
-`/.well-known/bitbrowser-place.json`: `{"version": 1, "origins": [...]}`.
+`/.well-known/bitbrowser-place.json`: `{"version": 1, "origins": [...], "signin": [...]}`.
 Every build makes it afresh (`scripts/place-file.mjs`) from the starter set
 above, keeping only worlds whose signatures check as BitPortal's. Beside them
 it lists each of our worlds at its new bitportal.network name, BitPortal's own
 address, and BitLogin's addresses. A world announced by anyone else isn't
 in it. A newly listed world gets in once the owner signs it into the starter
 set, the next build after that, and the deploy that follows.
+
+`signin` names BitLogin at both its addresses, `https://bitlogin.network`
+and `https://login.bitportal.network`, because BitPortal's pages frame both.
+BitBrowser keeps a sign-in at those for every world of the place, so someone
+signed in once is known in each world without a press (the owner's "No
+press", 2026-12-09). A BitBrowser without that support ignores the key.
 
 ## Following people
 

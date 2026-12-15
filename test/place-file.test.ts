@@ -3,16 +3,16 @@ import { describe, expect, it } from "vitest";
 import * as core from "@nswp/core";
 import bundleJson from "../src/starter/starter-set.json";
 // @ts-expect-error: a build script, plain JavaScript
-import { placeFile, PLACE_ALWAYS, PLACE_DOOR, PLACE_FILE, PLACE_MOST_BYTES, PLACE_MOST_ORIGINS } from "../scripts/place-file.mjs";
+import { placeFile, PLACE_ALWAYS, PLACE_DOOR, PLACE_MOST_SIGNIN, PLACE_SIGNIN, PLACE_FILE, PLACE_MOST_BYTES, PLACE_MOST_ORIGINS } from "../scripts/place-file.mjs";
 
 const bundle = bundleJson as any;
-const made = () => placeFile(bundle, core) as { file: { version: number; origins: string[] }; text: string };
+const made = () => placeFile(bundle, core) as { file: { version: number; origins: string[]; signin: string[] }; text: string };
 
 describe("BitBrowser's place file", () => {
   it("is where BitBrowser reads it, in its shape: version 1, https origins with no path, sorted, none twice", () => {
     expect(PLACE_FILE).toBe(".well-known/bitbrowser-place.json");
     const { file, text } = made();
-    expect(Object.keys(file)).toEqual(["version", "origins"]);
+    expect(Object.keys(file)).toEqual(["version", "origins", "signin"]);
     expect(file.version).toBe(1);
     expect(JSON.parse(text)).toEqual(file);
     for (const o of file.origins) expect(o).toBe(new URL(o).origin), expect(o.startsWith("https://")).toBe(true);
@@ -31,6 +31,13 @@ describe("BitBrowser's place file", () => {
     expect(origins).toContain("https://grove.bitblocks.network");
     expect(origins).toContain("https://grove.bitportal.network");
     expect(origins).not.toContain(PLACE_DOOR);
+  });
+  it("names BitLogin at both its names as the place's sign-in (the owner's \"No press\"), each an origin of the place", () => {
+    const { signin, origins } = made().file;
+    expect(signin).toEqual(["https://bitlogin.network", "https://login.bitportal.network"]);
+    expect(signin).toEqual([...PLACE_SIGNIN]);
+    expect(signin.length).toBeLessThanOrEqual(PLACE_MOST_SIGNIN);
+    for (const o of signin) expect(o).toBe(new URL(o).origin), expect(origins).toContain(o);
   });
   it("leaves out a world whose signature fails or that another key signed, and refuses a set that isn't the curator's", () => {
     const forged = { ...bundle.worlds[0], tags: bundle.worlds[0].tags.map((t: string[]) => (t[0] === "r" || t[0] === "url" ? [t[0], "https://forged.example/"] : t)) };
