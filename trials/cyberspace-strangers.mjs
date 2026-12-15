@@ -24,6 +24,7 @@
 // manifests vouch, every other has none), and BitLogin (blank pages: a guest). Nothing reaches the network.
 //
 //   npm run build && npm run trial -- trials/cyberspace-strangers.mjs
+//   npm run trial -- trials/cyberspace-strangers.mjs --arrival  (search before relay results)
 import { existsSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -96,9 +97,12 @@ const manifestFor = (i) => ({ schema: "nswp/manifest/0.3", listing: "allow", pub
 const browser = await pw.chromium.launch({ channel: "chrome", headless: true, args: [...SEALED(), "--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist"] });
 try {
   const ctx = await browser.newContext({ ignoreHTTPSErrors: true, viewport: { width: 1280, height: 800 } });
+  const arrival = process.argv.includes("--arrival");
+  let releasePool;
+  const poolReady = new Promise((resolve) => { releasePool = resolve; });
   const asked = [];
   await ctx.routeWebSocket(/^wss?:\/\//, (ws) =>
-    ws.onMessage((raw) => {
+    ws.onMessage(async (raw) => {
       let m;
       try { m = JSON.parse(String(raw)); } catch { return; }
       if (m[0] === "EVENT") return ws.send(JSON.stringify(["OK", m[1]?.id, true, ""]));
@@ -107,6 +111,7 @@ try {
         asked.push(f);
         for (const e of listsFor(f)) ws.send(JSON.stringify(["EVENT", m[1], e]));
         if (!f.kinds?.includes(37300) || f.authors || f.ids || f["#d"]) continue;
+        if (arrival) await poolReady;
         for (const e of POOL.slice(0, f.limit ?? POOL.length)) ws.send(JSON.stringify(["EVENT", m[1], e]));
       }
       ws.send(JSON.stringify(["EOSE", m[1]]));
@@ -139,13 +144,21 @@ try {
   const errors = [];
   page.on("pageerror", (e) => errors.push(String(e).slice(0, 200)));
   const until = async (ask, ms = 15000) => { const end = Date.now() + ms; for (;;) { const got = await Promise.resolve().then(ask).catch(() => null); if (got || Date.now() > end) return got; await page.waitForTimeout(150); } };
-  await page.goto(`${PORTAL}/walk/cyberspace/`, { timeout: 120000 });
+  await page.goto(`${PORTAL}/walk/cyberspace/${arrival ? "#q=garden" : ""}`, { timeout: 120000 });
   const room = () => page.frames().find((f) => { try { return new URL(f.url()).pathname.startsWith("/walk/"); } catch { return false; } });
   await until(() => room()?.evaluate(() => window.__bitportalTest?.state?.ready === true && window.__bitportalTest.crossing?.() === "none"), 120000);
   // Read in the room's frame, once it is there (it can be between loads for a moment).
   const ev = async (fn, a) => (await until(() => room(), 10000)).evaluate(fn, a);
   const cyber = () => ev(() => window.__bitportalTest.cyberspace?.() ?? null);
   await until(async () => ((await cyber())?.inside ? true : null), 30000);
+  if (arrival) {
+    const empty = await until(async () => {
+      const c = await cyber();
+      return c?.query === "garden" && c.found === 0 && c.halls?.search?.state === "done";
+    }, 4000);
+    releasePool();
+    check("the arrival search ended empty before the relays answered", !!empty);
+  }
   const press = async (name) => {
     for (let i = 0; i < 10; i++) {
       await ev((n) => { const h = window.__bitportalTest; const at = h.thing?.(n)?.world; const [x, z] = h.where(); if (at) h.face?.((Math.atan2(-(at[0] - x), -(at[2] - z)) * 180) / Math.PI); }, name);
@@ -168,12 +181,17 @@ try {
   const on = await until(async () => { const c = await cyber(); return c?.strangers && c.pool > 13 ? c : null; }, 20000);
   await page.waitForTimeout(1500);
   check("on the way in, the pool's one broad question is asked, and nothing else of it", !!on && pools().length >= 1 && pools().every((f) => JSON.stringify(Object.keys(f).sort()) === JSON.stringify(["kinds", "limit"])), { on: !!on, pools: pools().slice(0, 2) });
-  check("no stranger's site is asked anything while the visitor stands at the panel, with nothing searched", sites.length === 0, sites.slice(0, 3));
-  await press("cyberspace-box");
-  await page.waitForTimeout(300);
-  await page.keyboard.type("garden");
-  await page.keyboard.press("Enter");
-  await until(async () => ((await cyber())?.query === "garden" ? true : null), 8000);
+  if (arrival) {
+    check("the same search gained matches without typing again", !!await until(async () => (await cyber())?.found > 0));
+    check("late matches stay private until walking into the hall", sites.length === 0, sites.slice(0, 3));
+  } else {
+    check("no stranger's site is asked anything while the visitor stands at the panel, with nothing searched", sites.length === 0, sites.slice(0, 3));
+    await press("cyberspace-box");
+    await page.waitForTimeout(300);
+    await page.keyboard.type("garden");
+    await page.keyboard.press("Enter");
+    await until(async () => ((await cyber())?.query === "garden" ? true : null), 8000);
+  }
 
   // ---- Walking the search hall (stand-in moves to where the keys would take them, a metre at a time).
   for (let m = 2; m <= 80; m += 1) {
