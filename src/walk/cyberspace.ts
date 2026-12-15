@@ -751,7 +751,7 @@ export function createCyberspace(deps: CyberspaceDeps): Cyberspace {
       const page: HallDoor[] = slice.filter((d) => !gone(d)).map((d) => d.door);
       const o1 = o0 + slice.length;
       // The first page, and any page the visitor's own still fill, hold no stranger.
-      if (cursor === null || slice.length === PAGE_DOORS) return { doors: page, next: o1 < own.length || theirs.length ? `${o1}:${s0}` : null };
+      if (cursor === null || slice.length === PAGE_DOORS) return { doors: page, next: o1 < own.length || theirs.length || (arm === "feed" && cursor === null) ? `${o1}:${s0}` : null };
       let s = s0;
       let asked = 0;
       while (page.length < PAGE_DOORS && s < theirs.length) {
@@ -787,18 +787,29 @@ export function createCyberspace(deps: CyberspaceDeps): Cyberspace {
       }
       return { doors: page, next: s < theirs.length ? `${o1}:${s}` : null };
     };
+    // A short Feed can finish before the first relay reply. Give its
+    // last page a chance to accept more, without moving standing doors.
+    const discoveryUntil = performance.now() + 8500;
+    let wake: (() => void) | undefined;
     return {
       // Run out, and more may come: wait for it (bounded), then carry on from the end of what there was.
       feed: async (cursor: string | null): Promise<HallPage> => {
-        const got = await pageAt(cursor);
-        if (got.next !== null || !wait || state.capReached) return got;
         const [ownWas, theirsWas] = [own.length, theirs.length];
-        await Promise.race([wait(), new Promise<void>((r) => setTimeout(r, LATE_WAIT_MS))]);
+        const got = await pageAt(cursor);
+        if (got.next !== null || state.capReached) return got;
+        if (arm === "feed" && cursor !== null && !theirs.length && own.length === ownWas && performance.now() < discoveryUntil) {
+          await new Promise<void>((resolve) => {
+            const timeout = setTimeout(resolve, discoveryUntil - performance.now());
+            wake = () => { clearTimeout(timeout); resolve(); };
+          });
+          wake = undefined;
+        } else if (wait) await Promise.race([wait(), new Promise<void>((r) => setTimeout(r, LATE_WAIT_MS))]);
         return own.length + theirs.length > ownWas + theirsWas ? { doors: got.doors, next: `${ownWas}:${theirsWas}` } : got;
       },
       /** More to stand after what is there: the visitor's own after their own, strangers' after strangers'. */
       add: (more: { door: HallDoor; entry: Entry; stranger: boolean }[]) => {
         for (const d of more) (d.stranger ? theirs : own).push(d);
+        wake?.();
       },
     };
   };
@@ -816,7 +827,9 @@ export function createCyberspace(deps: CyberspaceDeps): Cyberspace {
   /** The search older pages were last asked for: set at once, so the same search again doesn't ask (or wait) anew. */
   let furtherFor = "";
   const rowOf = (s: Searched): Row => ({ entry: s.entry, why: s.why, stranger: s.stranger });
+  let searchRun = 0;
   const runSearch = async (): Promise<void> => {
+    const run = ++searchRun;
     // Someone else's search in the arm: theirs stands until the visitor goes back to their own.
     if (heard.viewing()) return showViewing();
     const searching = !!(state.query || state.topic);
@@ -837,7 +850,9 @@ export function createCyberspace(deps: CyberspaceDeps): Cyberspace {
     }
     state.took = performance.now() - t0;
     // Through the operators' lists, keeping the search's order: what they block is never found here.
-    found = await deps.allowed(matched);
+    const allowed = await deps.allowed(matched);
+    if (run !== searchRun || heard.viewing()) return;
+    found = allowed;
     state.searched++;
     ownFound = found;
     sayMine(searching ? found.map((s) => s.entry.id) : null);
@@ -852,7 +867,12 @@ export function createCyberspace(deps: CyberspaceDeps): Cyberspace {
         ? `Nothing found${state.strangers ? "" : " among your own. Strangers' worlds are off"}.`
         : `${found.length} found${state.foundFurther ? `, ${state.foundFurther} further back` : ""}. Walk on: they are beyond this panel.`;
     draw();
-    if (standing && standing.key === key && halls.search) {
+    // A search may have ended with only a starter door (or none) before
+    // discovery or the block lists returned. Appending to an exhausted
+    // feeder cannot wake it. Reuse the hall and start its pages again.
+    const exhausted = halls.search?.hall.info().state === "done";
+    if (standing && standing.key === key && halls.search &&
+        !(exhausted && found.some(s => !standing!.ids.has(s.entry.id)))) {
       // The same search again (a page from further back came, the pool was asked again): only what is new joins, at
       // the end, as later pages. Nothing standing moves.
       const fresh = found.filter((s) => !standing!.ids.has(s.entry.id));

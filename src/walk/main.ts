@@ -2971,11 +2971,11 @@ async function start(): Promise<void> {
       // never as a line over the view, which on a phone stood over the panel's own words.
       // What the people they follow have made public about these worlds: their lists, asked for by world.
       void askFriendLists();
-      // The pool is asked for again when it is older than an hour: one broad question, the same whatever they search.
-      // Not on a copy that shows only its operator's list: nothing the pool brought could be shown.
+      // Show the cache immediately. Revalidate on a new trip even if a
+      // partial relay answer marked the cache fresh on the previous visit.
+      // Avoid repeat work on quick returns and never send the search text.
       cyberPoolAt = kept.at;
-      // The pool's one broad question, if what is kept is older than an hour: strangers' worlds are part of what is shown.
-      void askPool();
+      void askPool(Date.now() - kept.at > 60_000);
     } finally {
       cyberGoing = false;
       renderer.domElement.style.visibility = "";

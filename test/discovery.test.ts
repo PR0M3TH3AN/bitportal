@@ -2,7 +2,7 @@
 import { beforeAll, describe, expect, it } from "vitest";
 import { buildListEvent, buildWorldEvent, encodeNaddr, finalizeEvent, getPublicKey, type NostrEvent } from "@nswp/core";
 import bundle from "../src/starter/starter-set.json";
-import { buildCatalog as buildWithPolicy, UNLISTED_LIMITS, type CatalogOptions, type StarterBundle } from "../src/shared/catalog.js";
+import { buildCatalog as buildWithPolicy, publisherLimit, UNLISTED_LIMITS, type CatalogOptions, type StarterBundle } from "../src/shared/catalog.js";
 import { OPEN_POLICY } from "../src/shared/instance.js";
 
 // These are about finding worlds where a copy of BitPortal lets everything be found. What this site's own policy
@@ -196,6 +196,18 @@ describe("a catalogue of several lists", () => {
 });
 
 describe("worlds nobody has listed", () => {
+  it("budgets the extra places only for Forge on its own HTTPS origin", () => {
+    const key = "1ebcbe55ca4870feb5a864fa57d041b4e2980c927771c70d9e8cffbaa91f1396";
+    const url = "https://forge.bitblocks.network/woodland";
+    expect(publisherLimit(key, url)).toBe(32);
+    expect(publisherLimit(alice, url)).toBe(3);
+    for (const host of ["http://forge.bitblocks.network", "https://forge.bitblocks.network:123", "https://forge.bitblocks.network.example", "https://forge.bitblocks.network@other.example"])
+      expect(publisherLimit(key, host)).toBe(3);
+    const tagged = { title: "Forest", url, topics: ["forge"], languages: [] };
+    expect(matchesQuery(tagged, "#forge forest")).toBe(true);
+    expect(matchesQuery(tagged, "#for")).toBe(false);
+  });
+
   it("shows them apart, newest first, a few per key", () => {
     const flood = Array.from({ length: 7 }, (_, i) => world(`spam${i}`, BOB, {}, T + i));
     const c = buildCatalog(starter, [...flood, world("cave", ALICE, {}, T - 100)]);

@@ -25,7 +25,9 @@ export function matchesQuery(w: Findable, query: string): boolean {
   const words = fold(query).split(/\s+/).filter(Boolean);
   if (words.length === 0) return true;
   const text = haystack(w);
-  return words.every((word) => text.includes(word));
+  return words.every((word) => word.startsWith("#") && word.length > 1
+    ? w.topics.some((t) => fold(t) === word.slice(1))
+    : text.includes(word));
 }
 
 export interface Find {

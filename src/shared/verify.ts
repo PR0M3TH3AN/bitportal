@@ -72,7 +72,7 @@ export const STRANGER_CHECKS_PAGE = 12;
 /**
  * The most strangers' sites newly asked in one visit to a page (the owner, 2026-12-04, "Take your picks": a few hundred,
  * up from 48). Each is one small request for a site's manifest. The pool's limits on worlds no list names are three a
- * key and 300 in all (UNLISTED_LIMITS, the owner's "Yes, 300" of the same day), so every stranger in the pool can be
+ * key (32 for the Forge publisher on its own origin) and 300 in all (UNLISTED_LIMITS, the owner's "Yes, 300" of the same day), so every stranger in the pool can be
  * checked in one visit, and no more.
  */
 export const STRANGER_CHECKS_VISIT = 300;

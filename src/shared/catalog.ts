@@ -101,6 +101,14 @@ export interface CatalogOptions {
  */
 export const UNLISTED_LIMITS = { perKey: 3, total: 300 } as const;
 
+// The Forge hosts separately reviewed worlds at distinct routes. This changes
+// only the candidate budget. Every world still needs its own origin check and
+// goes through the same access, audience and block-list checks.
+export function publisherLimit(key: string, url: string): number {
+  if (key !== "1ebcbe55ca4870feb5a864fa57d041b4e2980c927771c70d9e8cffbaa91f1396") return UNLISTED_LIMITS.perKey;
+  return url.startsWith("https://forge.bitblocks.network/") ? 32 : UNLISTED_LIMITS.perKey;
+}
+
 export class CatalogError extends Error {
   readonly code: string;
   readonly retryable = false;
@@ -236,7 +244,7 @@ export function buildCatalog(bundle: StarterBundle, relayEvents: unknown[] = [],
       continue;
     }
     const n = perKey.get(hit.event.pubkey) ?? 0;
-    if (n >= UNLISTED_LIMITS.perKey || unlisted.length >= UNLISTED_LIMITS.total) {
+    if (n >= publisherLimit(hit.event.pubkey, hit.world.url) || unlisted.length >= UNLISTED_LIMITS.total) {
       unlistedHeld++;
       continue;
     }
