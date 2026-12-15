@@ -46,6 +46,12 @@ export declare const METER: {
     readonly nameChars: 40;
     /** Long tasks kept for the start-up track. */
     readonly mostLongTasks: 4000;
+    /**
+     * Reports kept in the tab until sent, with `meterTo`: the newest this many, and this many characters in all (the
+     * laptop's drop page takes 64 KB a visit).
+     */
+    readonly keptReports: 10;
+    readonly keptChars: 60000;
 };
 export declare const METER_FORMAT = "nswp-meter/1";
 /** One part of a run, or the whole of it. Times in ms; null where nothing was given. */
@@ -87,6 +93,8 @@ export interface MeterReport {
     label: string;
     /** The world's or the game's own version, where it gives one. */
     version?: string;
+    /** What the link that opened the page called this run (`&meterNote`): a build's name, say. */
+    note?: string;
     /** "BitBrowser", "Quest Browser" or another browser's short name. */
     browser: string;
     userAgent: string;
@@ -120,11 +128,17 @@ export interface MeterReport {
     /** Each of the world's phases that had VR frames or long tasks in the run. */
     phases: MeterPhase[];
 }
-/** What `?meter` and `?meterTo` ask for, or null when the meter isn't asked for. */
+/** What `?meter`, `?meterTo` and `?meterNote` ask for, or null when the meter isn't asked for. */
 export declare function meterAsked(search: string): {
     seconds: number;
     to: string | null;
+    note: string | null;
 } | null;
+/**
+ * A run's name from its link (`&meterNote=B optimised`), carried into the report: letters, digits, spaces and
+ * `. , : _ + -` only, the rest left out, 40 characters at most. Null for none.
+ */
+export declare function meterNote(given: string | null): string | null;
 /**
  * A `meterTo` address, if it is a computer on this network (a private or loopback IPv4 address, or a `.local` name,
  * with a port or not), else null. Anyone can write a link, so a report is never offered to a public address.
@@ -231,6 +245,10 @@ export interface MeterHandle {
 }
 /** The address a report is offered at: the `/meter` page of `to`, with the report after its "#". */
 export declare function meterLink(to: string, report: MeterReport): string;
+/** The same for several reports' lines at once, one a line: the drop page saves them together. */
+export declare function meterLinkFor(to: string, lines: readonly string[]): string;
+/** The reports kept in this tab and not yet sent, oldest first, as their `NSWP-METER {...}` lines. */
+export declare function keptReports(): string[];
 /**
  * The world's phase from now, by any name it likes (`"briefing"`, `"Deploy"`, `"cockpit"`): the meter's report gives
  * each phase's time from the page's start and its long tasks, and its VR frames if it had any. Call it as each phase
