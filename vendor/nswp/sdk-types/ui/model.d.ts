@@ -608,6 +608,13 @@ export declare const SAY_STAYS: {
     readonly easy: 60;
     readonly each: 70;
 };
+/**
+ * A said line and the rest behind its More (`say(text, more)`), as one: the whole words that More shows. Joined with
+ * ". " only where the line doesn't already end in a mark of its own (. ! ? … : ; , and any closing quote or bracket
+ * after one), so "You are in the room." and its rest read "room. Others", never "room.. Others" (BitPortal,
+ * 2026-12-15). Every place in the kit that shows the whole uses this; a client drawing its own words should too.
+ */
+export declare const sayWhole: (text: string, more?: string) => string;
 export declare const sayStays: (text: string) => number;
 export declare function cleanLoading(state: {
     fraction?: unknown;
@@ -646,3 +653,5 @@ export declare function barInOrder<T extends {
 }>(keys: readonly T[]): T[];
 export declare function createControls(opts: ControlsOptions): Controls;
 export { DEFAULT_THEME };
+/** Quiet tab worlds have their own always-available controls. The arch hands the screen to the kit. */
+export declare const archSwaps: (v: UiView) => boolean;

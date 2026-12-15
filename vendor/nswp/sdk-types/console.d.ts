@@ -36,7 +36,7 @@
  *   // on select:         if (hit) xrConsole.press(hit);
  */
 import * as THREE from "three";
-import type { Controls } from "./ui/model.js";
+import { type Controls } from "./ui/model.js";
 export interface XrConsole {
     /** Add this to the scene (not to the camera or the rig). */
     group: THREE.Group;

@@ -1,4 +1,6 @@
 import {
+  ARRIVE_CARD,
+  ARRIVE_SESSION_INIT,
   BAG_ADD_WAIT_MS,
   CARD,
   CASUAL_COMFORT,
@@ -58,6 +60,8 @@ import {
   addScoreControls,
   addViewControls,
   addVrWayControls,
+  arrivalTimes,
+  arriveImmersive,
   byName,
   canRecord,
   capturePanorama,
@@ -146,6 +150,7 @@ import {
   someOf,
   speechSprite,
   stepOutOfDoor,
+  takeArrival,
   takePicture,
   takeSelfie,
   textSprite,
@@ -165,7 +170,7 @@ import {
   worldSaves,
   worldSigner,
   youCard
-} from "./shared-UWT6B2CE.js";
+} from "./shared-NKAAH5RA.js";
 import {
   DOCENT_LIMITS,
   DOCENT_MESH,
@@ -193,7 +198,7 @@ import {
 import {
   addDoorControls,
   vouchedWords
-} from "./shared-DJOOTQL7.js";
+} from "./shared-FWPDYWEO.js";
 import {
   browserVoice,
   computerVoice,
@@ -220,7 +225,7 @@ import {
   wavlakeSong
 } from "./shared-6EDY4GMY.js";
 import "./shared-FS7S2K2X.js";
-import "./shared-2SKOVWM3.js";
+import "./shared-O5BSY6R6.js";
 import {
   CROUCH_DROP,
   CROUCH_EASE_S,
@@ -260,7 +265,7 @@ import {
   strideOf,
   visitorFov,
   watchFov
-} from "./shared-NVJANUFD.js";
+} from "./shared-RZW6QWT4.js";
 import {
   CLICKED_MEANINGS,
   MEANT_THINGS_MOST,
@@ -276,7 +281,7 @@ import {
   setShowsPictures,
   showsPictures,
   viewCovers
-} from "./shared-CQHDM6WR.js";
+} from "./shared-FLL4QPSF.js";
 import {
   ADD_REFUSED,
   CANCELLED_FRESH_SECONDS,
@@ -338,6 +343,8 @@ import {
 import "./shared-QLSLERQ3.js";
 export {
   ADD_REFUSED,
+  ARRIVE_CARD,
+  ARRIVE_SESSION_INIT,
   BAG_ADD_WAIT_MS,
   CANCELLED_FRESH_SECONDS,
   CANCELLED_RETRY_SEC,
@@ -448,6 +455,8 @@ export {
   addVrWayControls,
   addWavlakeControls,
   allowScript,
+  arrivalTimes,
+  arriveImmersive,
   arriveWith,
   arrivedSettings,
   askClientForSignIn,
@@ -620,6 +629,7 @@ export {
   startingForm,
   stepOutOfDoor,
   strideOf,
+  takeArrival,
   takePicture,
   takeSelfie,
   textSprite,
