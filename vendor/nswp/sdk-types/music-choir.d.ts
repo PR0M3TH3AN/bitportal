@@ -150,6 +150,11 @@ interface Performing {
         instrument: THREE.Object3D;
         bow: THREE.Object3D | null;
     };
+    /** Its body's joints by name, found once for the body it has (a search of its every part, each frame, otherwise). */
+    joints?: {
+        body: THREE.Object3D;
+        byName: Map<string, THREE.Object3D | null>;
+    };
 }
 export declare class Choir implements PartTaker {
     /** Put this in the scene where the stage is: its +z faces the audience. */

@@ -2682,7 +2682,7 @@ var Choir = class {
     const waiting = t === null || !beat || t > this.performance.seconds + 1;
     const now = Date.now() / 1e3 % 86400;
     const talks = waiting ? this.talking(now) : null;
-    this.group.updateMatrixWorld(true);
+    this.group.updateWorldMatrix(true, false);
     const eyes = this.performers.map((s) => this.group.localToWorld(s.place.clone().add(new THREE6.Vector3(0, DOCENT_STANDING_EYES, 0))));
     const plan = docentPlan(eyes.map((e) => this.heardFrom ? e.distanceTo(this.heardFrom) : 0), DOCENT_LIMITS);
     this.performers.forEach((s, i) => {
@@ -2698,9 +2698,12 @@ var Choir = class {
         const body = s.figure.model.getObjectByName("docent") ?? s.figure.model;
         const unit = 1 / (body.scale.y || 1);
         body.updateWorldMatrix(true, true);
+        if (s.joints?.body !== body) s.joints = { body, byName: /* @__PURE__ */ new Map() };
+        const byName = s.joints.byName;
         const joint = (name) => {
-          const b = body.getObjectByName(name);
-          return b ? body.worldToLocal(b.getWorldPosition(new THREE6.Vector3())) : new THREE6.Vector3();
+          if (!byName.has(name)) byName.set(name, body.getObjectByName(name) ?? null);
+          const b = byName.get(name);
+          return b ? body.worldToLocal(new THREE6.Vector3().setFromMatrixPosition(b.matrixWorld)) : new THREE6.Vector3();
         };
         const floor = body.worldToLocal(this.group.localToWorld(s.place.clone())).y;
         const heldBody = { neck: joint("neck"), eye: joint("eye"), shoulder: { left: joint("leftUpperArm"), right: joint("rightUpperArm") }, knee: { left: joint("leftLowerLeg"), right: joint("rightLowerLeg") }, reach: file.arms.upper + file.arms.fore, floor, unit };
