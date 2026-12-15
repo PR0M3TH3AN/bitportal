@@ -43,6 +43,7 @@ import { roomRecordHeld } from "../shared/room-record.js";
 import { enterShell, goFrom, helloShell, inShell, linksLeaveWhole, markShown, refusesFrame } from "../shared/shell.js";
 import { inBitBrowser } from "../shared/shell-way.js";
 import { moveOnCarried, releaseHeld, takeGranted } from "../shared/carry-session.js";
+import { arriveFromHeadset, askThroughKit } from "./arrive.js";
 import { shellNavigate, throughShell } from "./through.js";
 import { controls } from "./menu.js";
 import { kitNote } from "../shared/kit.js";
@@ -239,6 +240,8 @@ async function render(): Promise<void> {
   }
   $("landing").hidden = true;
   $("checking").hidden = false;
+  // From a headset, on the way into a world: shown in VR at once, and the session asked for first thing (go/arrive.ts).
+  const arriving = req.immersive ? arriveFromHeadset() : Promise.resolve(null);
   // A way to stop, while the door is being checked: a crossing to a place they know goes straight through, and this
   // is how they say "not this time". Pressed, the whole screen is shown and they are asked.
   let held = false;
@@ -263,7 +266,7 @@ async function render(): Promise<void> {
       // Straight through only where the kit's rule says so: with "Ask at each door" on, or the first such door (its
       // note), the chamber below shows the card.
       clean: (a): a is DoorAssessment => doorIsClean(a, { allowAdult: INSTANCE.allowAdult }) && atTheDoor(doorsOf(loadSettings()), true, { ask: req.ask === true }) === "through",
-      take: () => takeGranted(),
+      take: async () => takeGranted({ ask: askThroughKit(await arriving, () => navigator.xr!.requestSession("immersive-vr", { optionalFeatures: ["local-floor"] })) }),
       carry: (a) => carryOf(req, a, { stay: true, mic: micMayTravel(), micRecorded: roomRecordHeld(), pressed: pressedWith }),
       went: (a) => {
         pinPublisher(a);

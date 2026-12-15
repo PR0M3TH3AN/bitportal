@@ -34,7 +34,7 @@ import { isMenuKey } from "../shared/menu-keys.js";
 import { MAIN_PLACE_TITLE } from "../shared/main-place.js";
 import { loadBlockedEverywhere, loadPendingBlocks } from "../shared/blocked.js";
 import { createDoorOffers, createHome, type Alloy, type DoorOffers, type PortalGate } from "nswp-sdk/home";
-import { askClientForSignIn, portalPictureShown, clientSignsInAt, onClientSignIn, addBagControls, addCameraControls, addPanelControls, addRoomControls, createItems, addItemControls, type ItemControls, createDragLook, lookScale, onDeskChange, visitorFov, viewScale, createFps, type Fps, addSoundControls, createSounds, addJump, arriveWith, resumeFullscreen, currentSettings, currentForm, createFloorMarks, createStepPace, createStroll, RUN, KEY_TURN, WALK_SPEED, TAP_REACH, addViewControls, createConsole, createPanels, type Panels, createCrossing, addLookEditor, createDocent, createPortalWindow, ripplePortal, createWorldSigner, useWorldSigner, addVrWayControls, createPresence, createStay, createXrInput, panoramaTexture, textSprite, type LookBeside, type XrConsole, type XrInput, type ClientPanelMode, outOfVr, OWN_PAGE_WORDS, type VrAsideWhy, type HallDoor } from "nswp-sdk/three";
+import { arriveImmersive, askClientForSignIn, portalPictureShown, clientSignsInAt, onClientSignIn, addBagControls, addCameraControls, addPanelControls, addRoomControls, createItems, addItemControls, type ItemControls, createDragLook, lookScale, onDeskChange, visitorFov, viewScale, createFps, type Fps, addSoundControls, createSounds, addJump, arriveWith, resumeFullscreen, currentSettings, currentForm, createFloorMarks, createStepPace, createStroll, RUN, KEY_TURN, WALK_SPEED, TAP_REACH, addViewControls, createConsole, createPanels, type Panels, createCrossing, addLookEditor, createDocent, createPortalWindow, ripplePortal, createWorldSigner, useWorldSigner, addVrWayControls, createPresence, createStay, createXrInput, panoramaTexture, textSprite, type LookBeside, type XrConsole, type XrInput, type ClientPanelMode, outOfVr, OWN_PAGE_WORDS, type VrAsideWhy, type HallDoor } from "nswp-sdk/three";
 import { forgetLook, goesAsGuest, inlineLook, keptOf, loadLook, lookOf, newSeed, storeLook, type KeptLook } from "../shared/look.js";
 import { OUR_HATS } from "../shared/hats.js";
 import { readWhoDoor, tabStore } from "../shared/who.js";
@@ -455,6 +455,10 @@ async function start(): Promise<void> {
   if (enterShell()) return;
   // Inside the page that keeps the screen, a link to a page that won't be framed opens in the whole page.
   linksLeaveWhole();
+  // Carried in from another site in a headset (BitBrowser's `sessiongranted`): the session asked for first thing,
+  // before the room is built, and held in the kit's quiet room until addViewControls takes it over (kit 0.159.0).
+  // Travel from site to site stays in VR (the owner, 2026-12-15). Nothing happens where nothing is granted.
+  arriveImmersive({ title: /^\/walk\/cyberspace\/?$/.test(location.pathname) || location.hash.replace(/^#/, "").split("&").includes("cyberspace") ? "Cyberspace" : "Your room", accent: `#${ACCENT.toString(16).padStart(6, "0")}` });
   fillAtPressWhenAsked();
   const settings = loadSettings();
   const params = new URLSearchParams(location.search);

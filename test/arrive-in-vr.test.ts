@@ -1,0 +1,78 @@
+// Travel from site to site stays in VR (the owner, 2026-12-15): the kit's arriveImmersive first thing in /walk/ and,
+// for a headset visitor going on into a world, in /go/, with BitBrowser's showArrival hint (go/arrive.ts).
+import { describe, expect, it } from "vitest";
+import { ARRIVE_AS, arriveFromHeadset, askThroughKit, showArrivalNow, type ArriveKit } from "../src/go/arrive";
+
+const read = async (path: string) => {
+  const { readFileSync } = (await import(/* @vite-ignore */ ["node", "fs"].join(":"))) as { readFileSync(path: URL, encoding: string): string };
+  return readFileSync(new URL(`../${path}`, import.meta.url), "utf8");
+};
+const session = (name: string) => ({ name, end: async () => {} }) as unknown as XRSession;
+
+describe("BitBrowser's showArrival", () => {
+  it("is asked where the browser has it, with nothing else", () => {
+    const said: string[] = [];
+    const w = { nswp: { can: (n: string) => n === "showArrival", showArrival: async () => (said.push("shown"), true) } } as unknown as Window;
+    expect(showArrivalNow(w)).toBe(true);
+    expect(said).toEqual(["shown"]);
+  });
+  it("is never called where the browser doesn't say it has it, or has no nswp at all", () => {
+    const said: string[] = [];
+    expect(showArrivalNow({ nswp: { can: () => false, showArrival: async () => (said.push("shown"), true) } } as unknown as Window)).toBe(false);
+    expect(showArrivalNow({ nswp: { can: () => true } } as unknown as Window)).toBe(false);
+    expect(showArrivalNow({} as Window)).toBe(false);
+    expect(said).toEqual([]);
+  });
+  it("a hint that throws or refuses changes nothing", () => {
+    const w = { nswp: { can: () => true, showArrival: () => Promise.reject(new Error("no")) } } as unknown as Window;
+    expect(showArrivalNow(w)).toBe(true);
+    expect(showArrivalNow({ nswp: { can: () => { throw new Error("no"); } } } as unknown as Window)).toBe(false);
+  });
+});
+
+describe("/go/ arriving from a headset", () => {
+  it("shows itself, then asks the kit first thing, as the Airlock", async () => {
+    const said: string[] = [];
+    const kit: ArriveKit = { arriveImmersive: (o) => void said.push(`arrive ${o?.title} ${o?.accent}`), takeArrival: () => null };
+    const w = { nswp: { can: () => true, showArrival: async () => (said.push("shown"), true) } } as unknown as Window;
+    expect(await arriveFromHeadset({ w, load: async () => kit })).toBe(kit);
+    expect(said).toEqual(["shown", `arrive ${ARRIVE_AS.title} ${ARRIVE_AS.accent}`]);
+  });
+  it("a kit that can't be loaded leaves the page as it was", async () => {
+    expect(await arriveFromHeadset({ w: {} as Window, load: () => Promise.reject(new Error("offline")) })).toBeNull();
+  });
+  it("passing the session on takes the kit's held session, never asking twice", async () => {
+    const asked: string[] = [];
+    const held = session("held");
+    const kit: ArriveKit = { arriveImmersive: () => {}, takeArrival: () => Promise.resolve(held) };
+    expect(await askThroughKit(kit, async () => (asked.push("asked"), session("own")))()).toBe(held);
+    expect(asked).toEqual([]);
+  });
+  it("asks itself where the kit asked for nothing, or there is no kit", async () => {
+    const own = session("own");
+    const kit: ArriveKit = { arriveImmersive: () => {}, takeArrival: () => null };
+    expect(await askThroughKit(kit, async () => own)()).toBe(own);
+    expect(await askThroughKit(null, async () => own)()).toBe(own);
+  });
+  it("is wired in /go/ only for a headset visitor going on, and its session passed on through the kit", async () => {
+    const go = await read("src/go/airlock.ts");
+    expect(go).toContain("const arriving = req.immersive ? arriveFromHeadset() : Promise.resolve(null);");
+    expect(go).toContain("take: async () => takeGranted({ ask: askThroughKit(await arriving,");
+    // After the ways home and to the room, which move on at once holding the session themselves.
+    expect(go.indexOf("const arriving =")).toBeGreaterThan(go.indexOf('await moveOnCarried(`/walk/#back${xr1 ? "&xr=1" : ""}`'));
+    // From the chunk the chamber is drawn with: one held session for both, and none of it for a desk or phone.
+    const arrive = await read("src/go/arrive.ts");
+    expect(arrive).toContain('import("nswp-sdk/three")');
+    expect(arrive).not.toMatch(/^import (?!type)[^\n]*nswp-sdk\/three/m);
+  });
+});
+
+describe("/walk/ arriving from a headset", () => {
+  it("asks first thing, before the room is built", async () => {
+    const main = await read("src/walk/main.ts");
+    const at = main.indexOf("  arriveImmersive({ title: ");
+    expect(at).toBeGreaterThan(main.indexOf("if (enterShell()) return;"));
+    expect(at).toBeLessThan(main.indexOf("const renderer = new THREE.WebGLRenderer("));
+    expect(at).toBeLessThan(main.indexOf("await Promise.all([document.fonts.load("));
+  });
+});
