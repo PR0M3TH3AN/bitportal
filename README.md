@@ -1649,15 +1649,16 @@ ourselves. And send vercel only the publish version."). `release:all`, and
 in a folder of their own (`vercel build`, offline, with the settings of a
 folder that is already the site), check that every header and redirect of
 `vercel.json` is in its routes, and send that, and only that
-(`vercel deploy --prebuilt`). `scripts/prebuilt.mjs` is the NSWP repo's,
-taken unchanged, so the two deploy BitPortal the same way. Neither reads keys.
+(`vercel deploy --prebuilt`). That is the NSWP repo's `scripts/prebuilt.mjs`,
+vendored with the kit (`vendor/nswp/prebuilt.mjs`), so the two deploy
+BitPortal the same way, with one check. Neither reads keys.
 
 Whether the headers served are the same, address by address (pages, the
 room, the Airlock, the shell and its pictures, the item box, chunks, fonts,
 previews, the redirects), read only:
 
 ```bash
-node -e 'import("./scripts/prebuilt.mjs").then(({ prebuild }) => console.log(prebuild("dist", require("./vercel-project.json"))))'
+node -e 'import("./vendor/nswp/prebuilt.mjs").then(({ prebuild }) => console.log(prebuild("dist", require("./vercel-project.json"))))'
 node scripts/compare-headers.mjs --output <that folder>/.vercel/output https://portal.bitblocks.network
 ```
 
