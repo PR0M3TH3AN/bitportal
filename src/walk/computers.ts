@@ -27,6 +27,7 @@ import { addComputer, computersOf, loadComputers, pairingRequest, removeComputer
 import { addMyWorld, cleanWorldUrl, loadMyWorlds, myWorldsOf, removeMyWorld, storeMyWorlds, type MyWorld } from "../shared/my-worlds.js";
 import { checkedSigner, holdsReserved, quietSigner, readSignedIn, type Signer } from "../shared/session.js";
 import { SECURE, SECURE_FIRST } from "../shared/guest.js";
+import { oneLine } from "../shared/one-line.js";
 
 const GUIDE = "https://github.com/PR0M3TH3AN/Nostr-Spatial-Web-Protocol--NSWP-/blob/main/browser/bridge.md";
 
@@ -222,7 +223,7 @@ export function addComputers(o: ComputersOptions): Computers {
         controls.openMenu();
         controls.say(`A computer to add, under ${section === "panels" ? "Panels" : "Your computers"}: read its key there.`);
       }
-    } else if (o.presenting()) controls.say("This link adds a computer of yours. Sign in first (You, then Sign in), then open the link again.");
+    } else if (o.presenting()) controls.say("This link adds a computer of yours", "Sign in first (You, then Sign in), then open the link again.");
     if (!who) {
       return sheet(
         el("h2", { textContent: "Sign in first" }),
@@ -279,7 +280,7 @@ export function addComputers(o: ComputersOptions): Computers {
   const openTerminal = async (c: Computer, as?: Hung): Promise<TerminalPanel | null> => {
     const panels = o.panels();
     const no = (why: string) => {
-      controls.say(why);
+      controls.say(...oneLine(why));
       return null;
     };
     if (!panels) return null;
@@ -375,7 +376,7 @@ export function addComputers(o: ComputersOptions): Computers {
    */
   const bringTo = async (origin: string, stay = false): Promise<string | null> => {
     const no = (why: string) => {
-      controls.say(why);
+      controls.say(...oneLine(why));
       return null;
     };
     const owner = await identify();
