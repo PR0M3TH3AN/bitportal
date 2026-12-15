@@ -10,6 +10,7 @@
   "https://starter.bitblocks.network",
   "https://playground.bitblocks.network",
   "https://cathedral.bitblocks.network",
+  "https://forge.bitblocks.network",
   "https://tour.bitportal.network",
   "https://gallery.bitportal.network",
   "https://grove.bitportal.network",
@@ -20,5 +21,6 @@
   "https://foundry.bitportal.network",
   "https://starter.bitportal.network",
   "https://playground.bitportal.network",
-  "https://cathedral.bitportal.network"
+  "https://cathedral.bitportal.network",
+  "https://forge.bitportal.network"
 ]

@@ -46,11 +46,20 @@ const fail = (why) => {
   process.exit(1);
 };
 
-/** The reference worlds announce themselves: their published events, each checked, in listings.json's order. */
-function referenceWorlds() {
+/**
+ * The reference worlds announce themselves: their published events, each checked, in listings.json's order. Writing
+ * the list's input (`--inputs`) needs only each world's coordinate, its key and `d`, so a world whose announcement is
+ * still to be signed by the same hand may be named in it (`unsigned`: said, never bundled). Assembling the bundle
+ * (`--from-signed`) and `--reference-only` check every signature.
+ */
+function referenceWorlds({ unsigned = false } = {}) {
   return input.referenceWorlds.map((ref) => {
     const name = typeof ref === "string" ? ref : ref.event;
     const event = readJson(typeof ref === "string" ? join(nswpAnnouncements, `${ref}.event.json`) : join(root, ref.event));
+    if (unsigned && !event.sig && event.kind === WORLD_KIND && /^[0-9a-f]{64}$/.test(event.pubkey ?? "") && dOf(event)) {
+      console.log(`  ${name}: not signed yet; named in the list by its coordinate, to be signed before --from-signed`);
+      return event;
+    }
     if (!verifyEvent(event)) fail(`${name}: bad signature`);
     if (event.kind !== WORLD_KIND || !parseWorldEvent(event, { requireSigned: true }).ok) fail(`${name}: not a world's announcement`);
     return event;
@@ -99,7 +108,7 @@ if (args.includes("--reference-only")) {
       if (!signed || !listingIsAsListed(signed, l)) fail(`${l.d}: the bundle's signed listing isn't what listings.json says; sign it anew (leave out --list-only)`);
     }
   } else for (const l of input.listings) writeFileSync(join(dir, `${l.d}.world-input.json`), `${JSON.stringify(listingInput(l, now), null, 2)}\n`);
-  const worlds = [...referenceWorlds().map((e) => worldCoordinate(e.pubkey, dOf(e))), ...input.listings.map((l) => worldCoordinate(curator, l.d))];
+  const worlds = [...referenceWorlds({ unsigned: true }).map((e) => worldCoordinate(e.pubkey, dOf(e))), ...input.listings.map((l) => worldCoordinate(curator, l.d))];
   writeFileSync(join(dir, "set.list-input.json"), `${JSON.stringify({ ...input.set, worlds, createdAt: now }, null, 2)}\n`);
   console.log(`ready to sign, in ${dir}:`);
   if (!listOnly) for (const l of input.listings) console.log(`  ${l.d}.world-input.json  →  sign-world, --out ${l.d}.world.event.json`);
