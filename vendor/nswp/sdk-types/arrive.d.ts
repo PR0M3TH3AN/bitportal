@@ -12,6 +12,13 @@ export interface ArriveImmersiveOptions {
     title?: string;
     /** The card's colour, as `#rrggbb`: the world's own accent. The kit's own, if not given. */
     accent?: string;
+    /**
+     * The page's own arrival says the visitor left a headset session to come (BitPortal's `#…&xr=1`, an Airlock's own
+     * fragment): asked for at once, with no grant, exactly as on a `#nswp=` arrival that says `immersive`. The same held
+     * session, and a refusal the same: asked again at a grant. Leave it out (or false) and only `#nswp=` is read; false
+     * never stops that.
+     */
+    immersive?: boolean;
 }
 export interface ArrivalTimes {
     /** When `arriveImmersive` was called, and when the session was asked for and given (ms from the page's start), or null. */
@@ -40,8 +47,10 @@ export declare function takeArrival(): Promise<XRSession | null> | null;
  * and with it every select and squeeze) only when the session says a source was added, after `setSession`. A session
  * held before the world's view took it over (`arriveImmersive`) had said so already, to no one: the visitor
  * arrived in VR with nothing they pressed reaching the world (Worlds, COMBATRIG, 2026-12-15). So it is said again, once,
- * for the sources there are now. three takes no source twice, and a session just started has none yet.
+ * for the sources there are now. A session just started has none yet. `heard`: sources the session has said it added
+ * since just before `setSession`, which three heard itself: they are left out, as three would tell its controllers of
+ * them again ("connected" a second time).
  */
-export declare function sayInputSources(session: XRSession): void;
+export declare function sayInputSources(session: XRSession, heard?: Iterable<XRInputSource>): void;
 /** When each step of arriving came, for a trial or a meter. */
 export declare function arrivalTimes(): ArrivalTimes;
