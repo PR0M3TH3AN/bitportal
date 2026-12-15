@@ -247,6 +247,7 @@
         "sdk-types/wavlake.d.ts": "dc238f1c8919a08b378568f133f2e01bd1b408bfa4749aa48d4773ba21f1c566",
         "sdk-types/world-play.d.ts": "ed6ab4c5a23ef3a2dea2091da4247f681c22145db08a23a1a474ad555267e09c",
         "sdk/bag-entry.js": "660b74663116d70be11186ce0dae7b6036d1112c050edd823a29486da31d484f",
+        "sdk/early.js": "af4ae27b35a127f3d8b02aca52f6614271a0df37073a64519efcdcbbbeeecb55",
         "sdk/home.js": "7883f33b0446a618d5922efdc9d29e8baf81bb153942a08ca1a2b499cb2287eb",
         "sdk/keep-open.js": "619b96d751a90cd4160fe5ef50d4e553d287b5cb55902d875c8bdcd00917a2de",
         "sdk/menu-above.js": "6505ebc810ed6220189f8133064e444f263041feb8afe1d34acb9aa492689b11",
