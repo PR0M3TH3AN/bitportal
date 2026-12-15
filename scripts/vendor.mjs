@@ -119,6 +119,10 @@ if (take("nswp", "@nswp/core")) {
   // session the browser grants before the page's modules have loaded is still heard. A file, not inline, so
   // `script-src 'self'` runs it; the build serves it at the site's root as /early.js.
   cpSync(join(repo, "packages", "sdk", "assets", "early.js"), join(out, "sdk", "early.js"));
+  // How a site is deployed: laid out as Vercel's Build Output here and sent prebuilt (the owner, 2026-12-15: "send
+  // vercel only the publish version"). The NSWP repo's own, which release:all deploys BitPortal with too, so there is
+  // one way and one check: scripts/deploy.mjs takes it from here. Not served: it is no file of the site's.
+  if (existsSync(join(repo, "scripts", "prebuilt.mjs"))) cpSync(join(repo, "scripts", "prebuilt.mjs"), join(out, "prebuilt.mjs"));
   const version = JSON.parse(readFileSync(join(repo, "packages/core/package.json"), "utf8")).version;
   packages["@nswp/core"] = { path: "vendor/nswp", version, license: "MIT", source: src, files: hashDir(out) };
 }
