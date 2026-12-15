@@ -6480,7 +6480,7 @@ function arriveImmersive(o = {}) {
     granted = true;
     if (!asked && !taken) ask("grant");
   });
-  if (!asked && cameImmersive) ask("arrival");
+  if (!asked && (cameImmersive || o.immersive === true)) ask("arrival");
 }
 function takeArrival() {
   if (!asked || taken) return null;
@@ -6492,8 +6492,9 @@ function takeArrival() {
     return session && !ended.has(session) ? session : null;
   });
 }
-function sayInputSources(session) {
-  const added = [...session.inputSources ?? []];
+function sayInputSources(session, heard = []) {
+  const known = new Set(heard);
+  const added = [...session.inputSources ?? []].filter((s) => !known.has(s));
   if (!added.length) return;
   const Change = globalThis.XRInputSourcesChangeEvent;
   const plain = () => Object.assign(new Event("inputsourceschange"), { session, added, removed: [] });
@@ -20869,8 +20870,15 @@ async function addViewControls(controls, d) {
   };
   const begin = async (session, carried = false) => {
     meter?.watch(session);
-    await d.renderer.xr.setSession(session);
-    sayInputSources(session);
+    const heard = /* @__PURE__ */ new Set();
+    const hear = (e) => void e.added?.forEach((s) => heard.add(s));
+    session.addEventListener("inputsourceschange", hear);
+    try {
+      await d.renderer.xr.setSession(session);
+    } finally {
+      session.removeEventListener("inputsourceschange", hear);
+    }
+    sayInputSources(session, heard);
     if (carried) faceRoom(session);
     d.onState?.("presenting");
     session.addEventListener("end", () => {
