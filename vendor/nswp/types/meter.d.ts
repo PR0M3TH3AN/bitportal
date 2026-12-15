@@ -15,6 +15,17 @@
  * visit, which an https page may make to a computer on the same network where it may not send to one.
  *
  * One line turns it on in any world: `startMeter({ label: "my-world" })` before VR starts. The kit's worlds do already.
+ *
+ * Where the time goes, by the world's own phases (Astra's lessons from the COMBATRIG port, 2026-12-14): a world names
+ * each phase as it begins, `meterPhase("briefing")`, any name it likes. The report then has a start-up track (every
+ * phase's and the kit's own marks, VR's start, its first frame and its first input, each with its time from the page's
+ * start and the long tasks until the next) and each phase's VR frames, the first included: the steady run (5 s on, in
+ * 30-s parts) hides early hitches and mixes a briefing with play. Without `?meter`, `meterPhase` does nothing.
+ *
+ * Its frame times are the page's own frame callbacks: how often the page was asked for a frame and how long it took.
+ * What the headset delivered (frames shown, stale or dropped by the compositor) isn't seen from a page; BitBrowser's
+ * own trace says that. A rate the session doesn't give is assumed (`hzSource: "assumed"`), and a GPU time not given is
+ * `"not given"`, never a guess. Each run has an id of its own, made up on the spot, to match it with the device's trace.
  */
 /** The meter's fixed numbers. */
 export declare const METER: {
@@ -30,6 +41,11 @@ export declare const METER: {
     readonly assumedHz: 72;
     /** Seen, then reported, this long after the run ends: long tasks are told a little late. */
     readonly settleMs: 600;
+    /** Marks kept in a page (the world's phases and the kit's own), and a phase's name's length. */
+    readonly mostMarks: 64;
+    readonly nameChars: 40;
+    /** Long tasks kept for the start-up track. */
+    readonly mostLongTasks: 4000;
 };
 export declare const METER_FORMAT = "nswp-meter/1";
 /** One part of a run, or the whole of it. Times in ms; null where nothing was given. */
@@ -51,9 +67,26 @@ export interface MeterPart {
     calls: number | null;
     triangles: number | null;
 }
+/** A mark on the start-up track: a world's phase or one of the kit's own, its time from the page's start, and the long tasks from it until the next mark. */
+export interface MeterMark {
+    name: string;
+    by: "world" | "kit";
+    atMs: number;
+    longTasks: number;
+    longTaskMs: number;
+}
+/** A world's phase and its VR frames (the first frame on, warm-up included): the same numbers as a part. */
+export interface MeterPhase extends MeterPart {
+    name: string;
+    atMs: number;
+}
 export interface MeterReport {
     format: typeof METER_FORMAT;
+    /** This run's own id, made up when it began: nothing about who or where. */
+    run: string;
     label: string;
+    /** The world's or the game's own version, where it gives one. */
+    version?: string;
     /** "BitBrowser", "Quest Browser" or another browser's short name. */
     browser: string;
     userAgent: string;
@@ -80,6 +113,12 @@ export interface MeterReport {
     };
     parts: MeterPart[];
     whole: MeterPart;
+    /** What the frame times are: the page's own frame callbacks, not the frames the headset delivered. */
+    cadence: "page";
+    /** The kit's marks and the world's phases, in time order. */
+    startup: MeterMark[];
+    /** Each of the world's phases that had VR frames or long tasks in the run. */
+    phases: MeterPhase[];
 }
 /** What `?meter` and `?meterTo` ask for, or null when the meter isn't asked for. */
 export declare function meterAsked(search: string): {
@@ -120,6 +159,11 @@ export declare class MeterCount {
     private part;
     private readonly parts;
     private lastScript;
+    /** The world's phases, by when each began, and the frames since VR's first in each. */
+    private readonly phaseMarks;
+    private phaseLast;
+    private phaseLastAt;
+    private phaseScript;
     constructor(o: {
         seconds: number;
         warmupMs?: number;
@@ -130,6 +174,14 @@ export declare class MeterCount {
         partStarted?: number;
         finished?: boolean;
     };
+    /** A world's phase began at `at` (on the frames' clock): the frames from then are its, until the next. */
+    phase(name: string, at: number): void;
+    /** The phase going at `t`: the last to begin by then. */
+    private phaseOf;
+    /** A frame for its phase: every frame from VR's first, the warm-up's too. */
+    private phaseFrame;
+    /** Each of the world's phases with frames or long tasks in it, and when it began. */
+    phases(): MeterPhase[];
     /** The session was hidden (its menu up): the gap until the next frame isn't counted. */
     hide(): void;
     /** A long task (from a PerformanceObserver), timed on the same clock as the frames. */
@@ -154,6 +206,8 @@ export interface MeterOptions {
     label?: string | (() => string);
     /** The kit's version, where a world has it. */
     kit?: string;
+    /** The world's or the game's own version, to match reports across builds. */
+    version?: string;
     /** Calls and triangles drawn in the frame just ended (three: `() => renderer.info.render`). */
     stats?: () => {
         calls: number;
@@ -172,13 +226,25 @@ export interface MeterHandle {
     watch(session: object): void;
     /** Ends the run now (the report says it was stopped). */
     stop(): void;
+    /** The same as `meterPhase`. */
+    phase(name: string): void;
 }
 /** The address a report is offered at: the `/meter` page of `to`, with the report after its "#". */
 export declare function meterLink(to: string, report: MeterReport): string;
 /**
- * Turns the meter on when the page's address asks for it (`?meter`), and does nothing otherwise. Call once, before VR
- * starts: it measures each immersive session the page starts or is offered from then on, one run each. A world that
+ * The world's phase from now, by any name it likes (`"briefing"`, `"Deploy"`, `"cockpit"`): the meter's report gives
+ * each phase's time from the page's start and its long tasks, and its VR frames if it had any. Call it as each phase
+ * begins, before VR or in it. Nothing at all unless the address asks for the meter (`?meter`).
+ */
+export declare function meterPhase(name: string): void;
+/**
+ * Turns the meter on when the page's address asks for it (`?meter`), and does nothing otherwise (null). Call it before
+ * VR starts: it measures each immersive session the page starts or is offered from then on, one run each. A world that
  * is handed its sessions some other way passes each to `watch` (the kit does, for every session it begins).
+ *
+ * Every call gets the same handle, in whatever order: a game that calls it as well as the kit (every kit world does)
+ * shares the one run. The first caller's options stand; a later caller's fill in any it left out (label, kit,
+ * version, stats, gl), and every caller's `onReport` is told.
  */
 export declare function startMeter(o?: MeterOptions): MeterHandle | null;
 /** For tests: lets `startMeter` be called again. */

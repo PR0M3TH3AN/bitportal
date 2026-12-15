@@ -288,6 +288,12 @@ export interface MenuTile {
     /** Tabs of the world's own in this description, in its order. Absent where it is a press. */
     tabs?: string[];
     press?: true;
+    /**
+     * With `press` alone: the arch is a toggle with the world's own interface (protocol/02-doors.md, "`tile`"). The
+     * tile isn't drawn beside the arch; while the client's menu is open, the arch's own spot shows it, and a press there
+     * puts the client's menu away (`{ open: false }`), back to the world's.
+     */
+    toggle?: true;
 }
 /** What a world's tile may not be: anything that could pass for the arch, the visitor's way out of any world. */
 export declare const MENU_TILE_REFUSED: {

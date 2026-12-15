@@ -484,11 +484,20 @@ function keyX(d, key) {
   const w = d.keyboard?.width ?? 0.9;
   return (0.5 - (Math.max(lo, Math.min(hi, key)) - lo) / (hi - lo)) * w;
 }
+function addOrchestraChair(b, soft) {
+  b.box([0.6, 0.07, 0.46], [0, 0.45, 0], { color: soft });
+  b.line([-0.26, 0.412, 0.2], [0.26, 0.412, 0.2], 0.018, [0, -1, 0], { glow: 0.9 });
+  b.box([0.5, 0.3, 0.03], [0, 0.69, -0.2], { color: soft });
+  for (const x of [-0.24, 0.24]) {
+    b.box([0.05, 0.86, 0.05], [x, 0.45, -0.2], {});
+    b.box([0.05, 0.42, 0.05], [x, 0.21, 0.18], {});
+  }
+}
 function instrumentSeat(d, material) {
   if (!d.seat) return null;
   const b = new MeshBuilder().at();
   if (d.seat.kind === "stool") addStool(b, "#3a2f45", { height: d.seat.height });
-  else if (d.seat.kind === "chair") addBench(b, "#3a2f45", { length: 0.6 });
+  else if (d.seat.kind === "chair") addOrchestraChair(b, "#3a2f45");
   else addBench(b, "#3a2f45", { length: d.seat.length, back: false });
   const bench = b.build(material);
   bench.name = `seat-${d.id}`;
@@ -4418,6 +4427,7 @@ export {
   WORKERS_DEFAULT,
   WORKERS_MOST,
   WebmPart,
+  addOrchestraChair,
   askServedList,
   beatAt,
   boardLayout,

@@ -9,7 +9,7 @@ var SCHEMAS = {
   arrival: "nswp/arrival/0.3"
 };
 var WELL_KNOWN_PATH = "/.well-known/nswp.json";
-var KIT_VERSION = "0.155.0";
+var KIT_VERSION = "0.156.0";
 function parseKitVersion(v) {
   const m = typeof v === "string" ? /^(\d{1,4})\.(\d{1,4})\.(\d{1,4})$/.exec(v) : null;
   return m ? [Number(m[1]), Number(m[2]), Number(m[3])] : null;
@@ -9271,7 +9271,7 @@ function cleanMenuWorld(input, opts = {}) {
     const icon = typeof t.icon === "string" && ICON_NAME.test(t.icon) && !MENU_TILE_REFUSED.icons.includes(t.icon) ? t.icon : void 0;
     const ownTabs = new Set(world.sections.filter((x) => x.label !== void 0).map((x) => x.id));
     const tabs2 = Array.isArray(t.tabs) ? [...new Set(t.tabs.slice(0, MENU_LIMITS.sections).filter((id2) => typeof id2 === "string" && ownTabs.has(id2)))] : [];
-    if (!refused && name && (t.press === true || tabs2.length)) world.tile = { name, ...icon ? { icon } : {}, ...t.press === true ? { press: true } : { tabs: tabs2 } };
+    if (!refused && name && (t.press === true || tabs2.length)) world.tile = { name, ...icon ? { icon } : {}, ...t.press === true ? { press: true, ...t.toggle === true ? { toggle: true } : {} } : { tabs: tabs2 } };
   }
   return menuBytes(world) > MENU_LIMITS.bytes ? null : world;
 }
@@ -12353,7 +12353,12 @@ var METER = {
   /** The display's rate where the session doesn't say (Quest 3S's own). */
   assumedHz: 72,
   /** Seen, then reported, this long after the run ends: long tasks are told a little late. */
-  settleMs: 600
+  settleMs: 600,
+  /** Marks kept in a page (the world's phases and the kit's own), and a phase's name's length. */
+  mostMarks: 64,
+  nameChars: 40,
+  /** Long tasks kept for the start-up track. */
+  mostLongTasks: 4e3
 };
 var METER_FORMAT = "nswp-meter/1";
 function meterAsked(search) {
@@ -12427,6 +12432,11 @@ var MeterCount = class {
   part = -1;
   parts;
   lastScript = null;
+  /** The world's phases, by when each began, and the frames since VR's first in each. */
+  phaseMarks = [];
+  phaseLast = null;
+  phaseLastAt = null;
+  phaseScript = null;
   constructor(o) {
     this.seconds = o.seconds;
     this.warmupMs = o.warmupMs ?? METER.warmupMs;
@@ -12440,6 +12450,11 @@ var MeterCount = class {
       this.first = t;
       this.state = "warming";
     }
+    if (f.hz !== void 0 && Number.isFinite(f.hz) && f.hz > 0) {
+      this.hz = f.hz;
+      this.hzSource = "session";
+    }
+    this.phaseFrame(t, f);
     if (this.state === "warming") {
       if (t < this.first + this.warmupMs) return {};
       this.state = "counting";
@@ -12462,10 +12477,6 @@ var MeterCount = class {
     const elapsed = t - this.countStart;
     const i = Math.min(this.parts.length - 1, Math.floor(elapsed / this.partMs));
     const s = this.parts[i];
-    if (f.hz !== void 0 && Number.isFinite(f.hz) && f.hz > 0) {
-      this.hz = f.hz;
-      this.hzSource = "session";
-    }
     s.intervals.push(interval);
     s.missed += Math.max(0, Math.round(interval * this.hz / 1e3) - 1);
     if (f.scriptMs !== void 0) {
@@ -12485,24 +12496,70 @@ var MeterCount = class {
     }
     return out;
   }
+  /** A world's phase began at `at` (on the frames' clock): the frames from then are its, until the next. */
+  phase(name, at) {
+    if (this.phaseMarks.length >= METER.mostMarks || !Number.isFinite(at)) return;
+    this.phaseMarks.push({ name, at, s: emptyPart() });
+    this.phaseMarks.sort((a, b) => a.at - b.at);
+  }
+  /** The phase going at `t`: the last to begin by then. */
+  phaseOf(t) {
+    let found = null;
+    for (const p of this.phaseMarks) if (p.at <= t) found = p.s;
+    return found;
+  }
+  /** A frame for its phase: every frame from VR's first, the warm-up's too. */
+  phaseFrame(t, f) {
+    if (t === this.phaseLastAt) {
+      if (this.phaseScript && f.scriptMs !== void 0) this.phaseScript.list[this.phaseScript.index] += f.scriptMs;
+      return;
+    }
+    if (this.phaseLastAt !== null && t < this.phaseLastAt) return;
+    this.phaseLastAt = t;
+    const before = this.phaseLast;
+    this.phaseLast = t;
+    this.phaseScript = null;
+    const s = before === null ? null : this.phaseOf(t);
+    if (!s || before === null) return;
+    const interval = t - before;
+    s.intervals.push(interval);
+    s.missed += Math.max(0, Math.round(interval * this.hz / 1e3) - 1);
+    if (f.scriptMs !== void 0) {
+      s.script.push(f.scriptMs);
+      this.phaseScript = { list: s.script, index: s.script.length - 1 };
+    }
+    if (f.calls !== void 0) s.calls.push(f.calls);
+    if (f.triangles !== void 0) s.triangles.push(f.triangles);
+  }
+  /** Each of the world's phases with frames or long tasks in it, and when it began. */
+  phases() {
+    return this.phaseMarks.filter((p) => p.s.intervals.length || p.s.longTasks).map((p) => ({ name: p.name, atMs: Math.round(p.at), ...summarise(p.s) }));
+  }
   /** The session was hidden (its menu up): the gap until the next frame isn't counted. */
   hide() {
+    if (this.state !== "done") this.phaseLast = null;
     if (this.state !== "counting") return;
     this.hidden++;
     this.last = null;
   }
   /** A long task (from a PerformanceObserver), timed on the same clock as the frames. */
   longTask(start, durationMs) {
-    if (this.countStart === null || start < this.countStart) return;
     if (this.endAt !== null && start > this.endAt) return;
+    const phase = this.first !== null && start >= this.first ? this.phaseOf(start) : null;
+    if (phase) {
+      phase.longTasks++;
+      phase.longTaskMs += durationMs;
+    }
+    if (this.countStart === null || start < this.countStart) return;
     const i = Math.min(this.parts.length - 1, Math.floor((start - this.countStart) / this.partMs));
     this.parts[i].longTasks++;
     this.parts[i].longTaskMs += durationMs;
   }
   /** The GPU's time for the frame at `t`, once the browser has it. */
   gpu(t, ms) {
-    if (this.countStart === null || t < this.countStart || !Number.isFinite(ms)) return;
-    if (this.endAt !== null && t > this.endAt) return;
+    if (!Number.isFinite(ms) || this.endAt !== null && t > this.endAt) return;
+    if (this.first !== null && t >= this.first) this.phaseOf(t)?.gpu.push(ms);
+    if (this.countStart === null || t < this.countStart) return;
     const i = Math.min(this.parts.length - 1, Math.floor((t - this.countStart) / this.partMs));
     this.parts[i].gpu.push(ms);
   }
@@ -12622,16 +12679,84 @@ function offerSend(to, report) {
   box.append(send, close);
   document.body.append(box);
 }
-var meterStarted = false;
+var meterOn = null;
+function fillIn(on, o) {
+  const into = on.o;
+  for (const name of ["label", "kit", "version", "stats", "gl"]) if (into[name] === void 0 && o[name] !== void 0) into[name] = o[name];
+  if (o.onReport && !on.told.includes(o.onReport)) on.told.push(o.onReport);
+}
+var meterTrack = null;
+var trackRefused = false;
+function trackFor(search) {
+  if (meterTrack) return meterTrack;
+  if (trackRefused && search === void 0) return null;
+  const asked = meterAsked(search ?? (typeof location !== "undefined" ? location.search : ""));
+  if (!asked) {
+    if (search === void 0) trackRefused = true;
+    return null;
+  }
+  const t = { marks: [], longTasks: [], observer: null, run: null };
+  if (typeof PerformanceObserver !== "undefined" && PerformanceObserver.supportedEntryTypes?.includes("longtask")) {
+    t.observer = new PerformanceObserver((list) => {
+      for (const e of list.getEntries()) {
+        if (t.longTasks.length < METER.mostLongTasks) t.longTasks.push({ start: e.startTime, ms: e.duration });
+        t.run?.longTask(e.startTime, e.duration);
+      }
+    });
+    try {
+      t.observer.observe({ type: "longtask", buffered: true });
+    } catch {
+      t.observer = null;
+    }
+  }
+  return meterTrack = t;
+}
+var pageNow = () => typeof performance !== "undefined" ? performance.now() : Date.now();
+function markOn(t, name, by, at = pageNow()) {
+  if (t.marks.length >= METER.mostMarks) return;
+  const named = String(name).slice(0, METER.nameChars);
+  t.marks.push({ name: named, by, at });
+  if (by === "world") t.run?.phase(named, at);
+  try {
+    performance.mark?.(`nswp-meter:${named}`);
+  } catch {
+  }
+}
+function meterPhase(name) {
+  const t = trackFor();
+  if (t) markOn(t, name, "world");
+}
+function startupTrack(t) {
+  const marks = [...t.marks].sort((a, b) => a.at - b.at);
+  return marks.map((m, i) => {
+    const until = marks[i + 1]?.at ?? Infinity;
+    const tasks = t.longTasks.filter((l) => l.start >= m.at && l.start < until);
+    return { name: m.name, by: m.by, atMs: Math.round(m.at), longTasks: tasks.length, longTaskMs: Math.round(tasks.reduce((n, l) => n + l.ms, 0)) };
+  });
+}
+function runId() {
+  const bytes = new Uint8Array(8);
+  const c = globalThis.crypto;
+  if (c?.getRandomValues) c.getRandomValues(bytes);
+  else for (let i = 0; i < bytes.length; i++) bytes[i] = Math.floor(Math.random() * 256);
+  return Array.from(bytes, (b) => b.toString(16).padStart(2, "0")).join("");
+}
 function startMeter(o = {}) {
   const search = o.search ?? (typeof location !== "undefined" ? location.search : "");
   const asked = meterAsked(search);
-  if (!asked || meterStarted) return null;
-  meterStarted = true;
+  if (meterOn) {
+    fillIn(meterOn, o);
+    return meterOn.handle;
+  }
+  if (!asked) return null;
+  const told = o.onReport ? [o.onReport] : [];
+  const shared = { ...o, onReport: (report) => told.forEach((tell) => tell(report)) };
+  const t = trackFor(search);
   let current = null;
   const watch = (session) => {
     if (!session || typeof session.requestAnimationFrame !== "function" || current) return;
-    const run = meterRun(session, asked, o, () => {
+    markOn(t, "vr start", "kit");
+    const run = meterRun(session, asked, shared, t, () => {
       if (current === run) current = null;
     });
     current = run;
@@ -12650,19 +12775,26 @@ function startMeter(o = {}) {
     };
   }
   console.info(`NSWP meter on: ${asked.seconds} s from 5 s after VR starts${asked.to ? `, report offered to ${asked.to}` : ""}.`);
-  return { seconds: asked.seconds, watch: (session) => watch(session), stop: () => current?.stop() };
+  const handle = { seconds: asked.seconds, watch: (session) => watch(session), stop: () => current?.stop(), phase: (name) => markOn(t, name, "world") };
+  meterOn = { handle, o: shared, told };
+  return handle;
 }
-function meterRun(session, asked, o, done) {
+function meterRun(session, asked, o, track, done) {
   const count2 = new MeterCount({ seconds: asked.seconds });
+  const run = runId();
   const timer = gpuTimer(o.gl, (t, ms) => count2.gpu(t, ms));
   let reported = false;
-  const observer = typeof PerformanceObserver !== "undefined" && PerformanceObserver.supportedEntryTypes?.includes("longtask") ? new PerformanceObserver((list) => {
-    for (const e of list.getEntries()) count2.longTask(e.startTime, e.duration);
-  }) : null;
-  try {
-    observer?.observe({ type: "longtask" });
-  } catch {
-  }
+  for (const m of track.marks) if (m.by === "world") count2.phase(m.name, m.at);
+  track.run = count2;
+  let firstFrame = true;
+  let firstInput = true;
+  const input = () => {
+    if (!firstInput) return;
+    firstInput = false;
+    markOn(track, "first input", "kit");
+  };
+  session.addEventListener("selectstart", input);
+  session.addEventListener("squeezestart", input);
   const raf = session.requestAnimationFrame.bind(session);
   session.requestAnimationFrame = (callback) => raf((t, frame) => {
     const s = performance.now();
@@ -12675,6 +12807,10 @@ function meterRun(session, asked, o, done) {
       try {
         timer?.poll();
       } catch {
+      }
+      if (firstFrame) {
+        firstFrame = false;
+        markOn(track, "first frame", "kit", t);
       }
       const stats = o.stats?.();
       const step = count2.frame(t, {
@@ -12700,14 +12836,16 @@ function meterRun(session, asked, o, done) {
     if (reported) return;
     reported = true;
     setTimeout(() => {
-      observer?.disconnect();
+      if (track.run === count2) track.run = null;
       const { parts: parts2, whole: whole3 } = count2.summary();
       const layer = session.renderState?.baseLayer;
       const nav = navigator;
       const ua = nav.userAgent ?? "";
       const r = {
         format: METER_FORMAT,
+        run,
         label: (typeof o.label === "function" ? o.label() : o.label) ?? "",
+        ...o.version ? { version: String(o.version).slice(0, METER.nameChars) } : {},
         browser: browserName(ua),
         userAgent: ua.slice(0, 200),
         page: typeof location !== "undefined" ? location.origin + location.pathname : "",
@@ -12728,7 +12866,10 @@ function meterRun(session, asked, o, done) {
           ...session.supportedFrameRates ? { frameRates: Array.from(session.supportedFrameRates) } : {}
         },
         parts: parts2,
-        whole: whole3
+        whole: whole3,
+        cadence: "page",
+        startup: startupTrack(track),
+        phases: count2.phases()
       };
       console.info("NSWP-METER " + JSON.stringify(r));
       globalThis.__nswpMeter = r;
@@ -12740,7 +12881,10 @@ function meterRun(session, asked, o, done) {
   return { session, stop: () => (count2.end("stopped"), report()) };
 }
 function resetMeterForTests() {
-  meterStarted = false;
+  meterOn = null;
+  meterTrack?.observer?.disconnect();
+  meterTrack = null;
+  trackRefused = false;
 }
 
 // packages/core/src/cast.ts
@@ -13674,6 +13818,7 @@ export {
   meterAddress,
   meterAsked,
   meterLink,
+  meterPhase,
   newestBag,
   newestFollows,
   nextPart,

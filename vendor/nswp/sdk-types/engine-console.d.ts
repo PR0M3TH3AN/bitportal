@@ -62,7 +62,9 @@ export declare function consolePixels(): Uint8ClampedArray | null;
  *
  * - `aimed`: `"open"` (the arch) or `"world"` (the world's tile) while a hand points at it, else `""`: it is lit.
  * - `press`: `"open"` or `"world"`, at a trigger on it. The arch opens BitPortal's menu, or puts it away; the world's
- *   tile opens the world's own tabs, or is the world's press (`world_menu_pressed`).
+ *   tile opens the world's own tabs, or is the world's press (`world_menu_pressed`). Where the arch is a toggle with
+ *   the game's own interface (`worldMenu`'s `toggle`), there is no world's tile (`world` false), and while BitPortal's
+ *   menu is open the arch's half shows the world's tile and its press puts the menu away (`menu_toggled(false)`).
  * - `have`: the `stamp` of the picture the engine already holds.
  *
  * It answers with JSON: `stamp` (take `NSWP.armTilesPixels()` again when it changes), `w` and `h` (the picture: the

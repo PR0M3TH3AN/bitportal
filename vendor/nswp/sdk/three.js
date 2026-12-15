@@ -165,7 +165,7 @@ import {
   worldSaves,
   worldSigner,
   youCard
-} from "./shared-UZ7BDABR.js";
+} from "./shared-KRJJO25O.js";
 import {
   DOCENT_LIMITS,
   DOCENT_MESH,
@@ -193,7 +193,7 @@ import {
 import {
   addDoorControls,
   vouchedWords
-} from "./shared-2K2B54OQ.js";
+} from "./shared-CTIUZKXK.js";
 import {
   browserVoice,
   computerVoice,
@@ -220,7 +220,7 @@ import {
   wavlakeSong
 } from "./shared-6EDY4GMY.js";
 import "./shared-FS7S2K2X.js";
-import "./shared-3U3L7H2U.js";
+import "./shared-R56WZOMS.js";
 import {
   CROUCH_DROP,
   CROUCH_EASE_S,
@@ -260,7 +260,7 @@ import {
   strideOf,
   visitorFov,
   watchFov
-} from "./shared-X73OKJSN.js";
+} from "./shared-5M364TCE.js";
 import {
   CLICKED_MEANINGS,
   MEANT_THINGS_MOST,
@@ -276,7 +276,7 @@ import {
   setShowsPictures,
   showsPictures,
   viewCovers
-} from "./shared-SFTUG6UO.js";
+} from "./shared-EN42QN6W.js";
 import {
   ADD_REFUSED,
   CANCELLED_FRESH_SECONDS,
