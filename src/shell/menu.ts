@@ -31,6 +31,7 @@ import { keepReport, keptReport, shellSettings, storage } from "./settings.js";
 import { asOurOwn } from "./own-labels.js";
 import { computersOf, loadComputers } from "../shared/computers.js";
 import { createComputersWindow } from "./computers-window.js";
+import { homeAgents } from "../shared/agents-home.js";
 import type { PanelMode } from "./panel.js";
 import { oneLine } from "../shared/one-line.js";
 
@@ -310,6 +311,16 @@ export function startMenu(o: ShellMenuOptions): ShellMenu {
   controls.onCover((c) => computersWindow.clear(c));
   addEventListener("storage", (e: StorageEvent) => {
     if (e.key === null || e.key === "bitportal:computers" || e.key === "bitportal:signed-in") listComputers();
+  });
+
+  // Agents: every Claude Code and Codex session on the visitor's computers, over every world (agents-home.ts). This
+  // page's alone: no world sees it. In a headset this menu isn't drawn in the world's view, so it says where it is.
+  homeAgents({
+    controls,
+    me: () => (goesAsGuest() ? null : (knownSignedIn()?.pubkey ?? null)),
+    relays: () => loadSettings().relays,
+    presenting,
+    elsewhere: "In a headset, Agents is in your room and in Cyberspace, in their menu.",
   });
 
   // Help: how to move and how to bring these controls up. What a world says of itself comes after, under its name.

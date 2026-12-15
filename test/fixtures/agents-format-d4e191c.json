@@ -1,0 +1,59 @@
+{
+ "from": "nswp-agents d4e191c50c256fe0113aa9a6e209b0d8394b85c6, sessions-channel/agents-format.mjs message(), nostr-tools 2.26.1 createRumor",
+ "owner": "5c4e0dec7215e26833938730e5e505aa62504da85ba57106a46b5a2404fc9d8e",
+ "host": "5be5e9478209674a96e60f1f037f6176540fd001fa1d64694770c56a7709c42c",
+ "command": {
+  "created_at": 1797370000,
+  "content": "{\"session\":\"a1111111-1111-4111-8111-111111111111\",\"text\":\"Run the gate, please.\"}",
+  "tags": [
+   [
+    "p",
+    "5be5e9478209674a96e60f1f037f6176540fd001fa1d64694770c56a7709c42c"
+   ],
+   [
+    "v",
+    "1"
+   ],
+   [
+    "verb",
+    "send"
+   ],
+   [
+    "nonce",
+    "0123456789abcdef0123456789abcdef"
+   ]
+  ],
+  "kind": 24140,
+  "pubkey": "5c4e0dec7215e26833938730e5e505aa62504da85ba57106a46b5a2404fc9d8e",
+  "id": "ae6dddfaa611432ca891e56ed476f38a806039cbf21afebb14a1614f68197693"
+ },
+ "state": {
+  "created_at": 1797370005,
+  "content": "{\"host\":\"laptop\",\"at\":1797370005,\"sessions\":[{\"id\":\"a1111111-1111-4111-8111-111111111111\",\"kind\":\"claude\",\"where\":\"saved\",\"title\":\"Saved: the menu text\",\"folder\":\"/home/x/project\",\"state\":\"stopped\",\"updated\":1797366405,\"can\":[\"send\",\"wake\"]}]}",
+  "tags": [
+   [
+    "p",
+    "5c4e0dec7215e26833938730e5e505aa62504da85ba57106a46b5a2404fc9d8e"
+   ],
+   [
+    "v",
+    "1"
+   ],
+   [
+    "verb",
+    "state"
+   ],
+   [
+    "nonce",
+    "fedcba9876543210fedcba9876543210"
+   ],
+   [
+    "e",
+    "ae6dddfaa611432ca891e56ed476f38a806039cbf21afebb14a1614f68197693"
+   ]
+  ],
+  "kind": 24140,
+  "pubkey": "5be5e9478209674a96e60f1f037f6176540fd001fa1d64694770c56a7709c42c",
+  "id": "a1da4d0fef13829c1d0b25ad8cdbff15af983dac3b470494ccc208e649cdfc94"
+ }
+}

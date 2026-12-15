@@ -1,0 +1,488 @@
+// BitPortal Agents in the shell's menu, over the room, against the real hosts of nswp-agents (trials/stand-ins/agents,
+// pinned and unchanged), sealed. Every press a real one: the mouse at a place on the screen, and the keyboard.
+//   - Agents asks once to seal messages to the visitor's computers, and a computer is added by its npub, typed;
+//   - its relay wants them signed in (NIP-42): while their signer won't sign that, the computer says so; once it does
+//     (the signer here signs it once the trial says to: the change asked of BitLogin), the computer and its sessions
+//     come up: a saved Claude session, one the Claude app holds, and a Codex thread;
+//   - a session opens as a conversation; words typed there reach that session as typed, and how it went is shown, as
+//     the host says it: started, then finished; a session the app holds says it can't be written to from here;
+//   - Working shows only what is working; Forget takes the computer away.
+//
+// What is real: this checkout's build (trials/served.mjs), the kit, a real Chrome, every press; nswp-agents' host and
+// relay, run here as the owner would run them, with its stand-ins for Claude Code and Codex. Made up: the visitor's key
+// (a stand-in for BitLogin's signer, which signs and opens only what BitPortal asked for), their sessions, and the
+// relay's address (the relay itself runs on this machine; the browser reaches it through the trial).
+//
+//   npm run build && npm run trial -- trials/agents.mjs
+import { spawn } from "node:child_process";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+import { servedFrom } from "./served.mjs";
+import { SEALED } from "./sealed.mjs";
+
+const HERE = path.dirname(fileURLToPath(import.meta.url));
+const HOSTS = path.join(HERE, "stand-ins", "agents");
+await import(path.join(HOSTS, "nostr-tools.mjs"));
+const { startRelay } = await import(path.join(HOSTS, "relay.mjs"));
+const { loadKey } = await import(path.join(HOSTS, "thread.mjs"));
+const { WAKE_PROMPT } = await import(path.join(HOSTS, "agents-format.mjs"));
+process.emitWarning = ((emit) => (w, ...r) => (String(w).includes("SQLite") ? undefined : emit.call(process, w, ...r)))(process.emitWarning);
+const { DatabaseSync } = await import("node:sqlite");
+
+const NSWP = process.env.NSWP ?? `${process.env.HOME}/Documents/GitHub/Nostr-Spatial-Web-Protocol--NSWP-`;
+const pw = await import(`${NSWP}/node_modules/playwright-core/index.mjs`);
+const PORTAL = "https://portal.bitblocks.network";
+const RELAY = "wss://relay.agents.test";
+const DIST = path.join(HERE, "..", "dist");
+if (!fs.existsSync(path.join(DIST, "shell", "index.html"))) throw new Error("Build first: npm run build");
+const portal = servedFrom(DIST);
+const CORE = path.join(HERE, "..", "vendor", "nswp", "nswp-core.js");
+const core = await import(CORE);
+
+const fail = [];
+let total = 0;
+const check = (name, ok, got) => {
+  total++;
+  if (!ok) fail.push(name);
+  console.log(`${ok ? "ok  " : "FAIL"} ${name}${ok ? "" : ` ${JSON.stringify(got ?? null).slice(0, 900)}`}`);
+};
+setTimeout(() => {
+  console.error("agents: over eight minutes, stopped");
+  process.exit(2);
+}, 8 * 60 * 1000).unref();
+
+// ---- The visitor, their computer, its sessions, its host and its relay: as nswp-agents' own proof makes them ----
+const OUT = fs.mkdtempSync(path.join(os.tmpdir(), "bitportal-agents-"));
+const mk = (...p) => (fs.mkdirSync(path.join(OUT, ...p), { recursive: true }), path.join(OUT, ...p));
+const line = (o) => JSON.stringify(o) + "\n";
+const iso = (ms = Date.now()) => new Date(ms).toISOString();
+const nowS = () => Math.floor(Date.now() / 1000);
+const OWNER_KEY = new Uint8Array(32).fill(31);
+const OWNER = core.getPublicKey(OWNER_KEY);
+const RELAY_KEYS = mk("relay-keys");
+const relay = await startRelay({ port: 0, owners: [core.encodeNpub(OWNER)], sessionsDir: RELAY_KEYS, urls: [RELAY] });
+const STANDIN = mk("stand-in");
+const ids = { saved: "a1111111-1111-4111-8111-111111111111", app: "a2222222-2222-4222-8222-222222222222", cx: "a4444444-4444-4444-8444-444444444444" };
+const titles = { saved: "Saved: the menu text", app: "App: lighting pass", cx: "Codex: door art" };
+const home = mk("laptop");
+const bin = mk("laptop", "bin");
+for (const b of ["codex", "claude", "xdg-open", "notify-send"])
+  fs.writeFileSync(path.join(bin, b), `#!/bin/sh\nexec "${process.execPath}" --import "${path.join(HOSTS, "seal.mjs")}" "${path.join(HOSTS, "stand-in-agent.mjs")}" ${b} "$@"\n`, { mode: 0o755 });
+const conf = mk("laptop", ".config", "nswp-sessions");
+const hostKey = loadKey(path.join(conf, "host.key"));
+const HOST = hostKey.me;
+fs.writeFileSync(path.join(RELAY_KEYS, "host-laptop.key.npub"), core.encodeNpub(HOST) + "\n");
+const config = path.join(conf, "host.json");
+fs.writeFileSync(config, JSON.stringify({ name: "laptop", owners: [core.encodeNpub(OWNER)], relays: [relay.url], claude: path.join(bin, "claude"), codex: path.join(bin, "codex") }));
+const codexHome = mk("laptop", ".codex");
+const claudeHome = mk("laptop", ".claude");
+const proj = mk("laptop", "project");
+for (const [id, title, entrypoint] of [[ids.saved, titles.saved, "cli"], [ids.app, titles.app, "claude-desktop"]])
+  fs.writeFileSync(path.join(mk("laptop", ".claude", "projects", "-project"), `${id}.jsonl`), line({ type: "user", cwd: proj, entrypoint, timestamp: iso(Date.now() - 3600e3), message: { role: "user", content: "an earlier prompt" } }) + line({ type: "custom-title", customTitle: title, sessionId: id }));
+mk("laptop", ".claude", "sessions");
+fs.writeFileSync(path.join(claudeHome, "sessions", "1.json"), JSON.stringify({ pid: process.pid, sessionId: ids.app, cwd: proj, status: "busy", entrypoint: "claude-desktop", name: titles.app }));
+{
+  const db = new DatabaseSync(path.join(codexHome, "state_5.sqlite"));
+  db.exec("create table threads (id text primary key, rollout_path text, updated_at integer, source text, cwd text, title text, name text, archived integer default 0)");
+  const f = path.join(mk("laptop", ".codex", "sessions", "2026", "12", "15"), `rollout-2026-12-15T08-00-00-${ids.cx}.jsonl`);
+  fs.writeFileSync(f, line({ timestamp: iso(Date.now() - 3600e3), type: "session_meta", payload: { id: ids.cx, cwd: proj } }));
+  db.prepare("insert into threads (id, rollout_path, updated_at, source, cwd, title, name) values (?, ?, ?, ?, ?, ?, null)").run(ids.cx, f, nowS() - 3600, "cli", proj, titles.cx);
+  db.close();
+}
+const host = spawn(process.execPath, ["--import", path.join(HOSTS, "seal.mjs"), "--import", path.join(HOSTS, "nostr-tools.mjs"), path.join(HOSTS, "host.mjs"), "--config", config], {
+  env: { PATH: `${bin}:${process.env.PATH}`, HOME: home, CODEX_HOME: codexHome, CLAUDE_CONFIG_DIR: claudeHome, NSWP_STANDIN_DIR: STANDIN, NSWP: NSWP },
+  stdio: ["ignore", "ignore", "pipe"],
+});
+let hostLog = "";
+host.stderr.on("data", (d) => (hostLog += d));
+const calls = () => {
+  try {
+    return fs.readFileSync(path.join(STANDIN, "calls.jsonl"), "utf8").trim().split("\n").filter(Boolean).map((l) => JSON.parse(l));
+  } catch {
+    return [];
+  }
+};
+
+// ---- BitLogin's client, stood in: the visitor's key, signing and opening only what BitPortal asked BitLogin for ----
+// As BitLogin's worker does: a kind is signed only if it is asked for (`permissions.sign`), sealing to someone else
+// only with 13 asked for, and opening only kinds asked to be read. A relay's sign-in (22242) is signed only once the
+// trial says so (`trial:auth`), standing in for BitLogin signing it for BitPortal, which it doesn't yet.
+const STAND_IN_CLIENT = `import * as core from "/trial/nswp-core.js";
+const SK = Uint8Array.from(${JSON.stringify([...OWNER_KEY])});
+const ME = core.getPublicKey(SK);
+const kept = (k) => { try { return JSON.parse(localStorage.getItem(k) ?? "null"); } catch { return null; } };
+const note = (what) => { const l = kept("trial:signer") ?? []; l.push(what); localStorage.setItem("trial:signer", JSON.stringify(l)); };
+export function createBitLoginClient({ permissions }) {
+  const state = { signedIn: true, pubkey: ME, canAsk: true };
+  const fns = new Set();
+  const may = (kind) => permissions.sign.includes(kind) || (kind === 22242 && kept("trial:auth") === true);
+  return {
+    ready: async () => state,
+    state: () => state,
+    onChange: (fn) => (fns.add(fn), () => fns.delete(fn)),
+    signIn: async () => true,
+    signOut: async () => {},
+    destroy: () => fns.clear(),
+    signEvent: async (t) => {
+      if (!may(t.kind)) { note("refused " + t.kind); throw new Error("not allowed"); }
+      note("signed " + t.kind);
+      return core.finalizeEvent({ kind: t.kind, created_at: t.created_at, tags: t.tags, content: t.content }, SK);
+    },
+    nip44: {
+      encrypt: async (peer, text) => {
+        if (!permissions.sign.includes(13)) { note("refused sealing"); throw new Error("not allowed"); }
+        note("sealed to " + peer.slice(0, 8));
+        return core.nip44Encrypt(text, core.getConversationKey(SK, peer));
+      },
+    },
+    decryptEvent: async (e) => {
+      if (!permissions.read.includes(e.kind)) { note("refused opening " + e.kind); throw new Error("not allowed"); }
+      return core.nip44Decrypt(e.content, core.getConversationKey(SK, e.pubkey));
+    },
+  };
+}
+`;
+
+const browser = await pw.chromium.launch({ channel: "chrome", headless: true, args: [...SEALED(), "--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist"] });
+// The relay's address, reached through the trial: each socket a page opens to it is one to the relay on this machine.
+const relayed = { opened: 0 };
+/** A browser context of the trial's: its pages served from this build, the relay reached, `seed` kept for the site. */
+async function contextWith(seed, viewport) {
+  const ctx = await browser.newContext({ ignoreHTTPSErrors: true, viewport, reducedMotion: "reduce" });
+  await ctx.addInitScript((seed) => {
+    window.__refused = [];
+    addEventListener("securitypolicyviolation", (e) => window.__refused.push(`${e.violatedDirective} ${e.blockedURI}`.slice(0, 140)));
+    try {
+      if (location.origin === "https://portal.bitblocks.network" && !sessionStorage.getItem("seeded")) {
+        sessionStorage.setItem("seeded", "1");
+        for (const [k, v] of Object.entries(seed)) localStorage.setItem(k, v);
+      }
+    } catch {}
+  }, seed);
+  await ctx.routeWebSocket(/^wss?:\/\//, (ws) => {
+    if (!ws.url().startsWith(RELAY)) {
+      ws.onMessage((raw) => {
+        let m;
+        try { m = JSON.parse(String(raw)); } catch { return; }
+        if (m[0] === "EVENT") return ws.send(JSON.stringify(["OK", m[1]?.id, true, ""]));
+        if (m[0] === "REQ") ws.send(JSON.stringify(["EOSE", m[1]]));
+      });
+      return;
+    }
+    relayed.opened++;
+    const up = new WebSocket(relay.url);
+    const held = [];
+    up.onopen = () => { for (const m of held.splice(0)) up.send(m); };
+    up.onmessage = (e) => ws.send(String(e.data));
+    up.onclose = () => ws.close();
+    ws.onMessage((m) => (up.readyState === 1 ? up.send(String(m)) : held.push(String(m))));
+    ws.onClose(() => up.close());
+  });
+  await ctx.route("**/*", async (route) => {
+    const u = new URL(route.request().url());
+    if (u.protocol === "data:" || u.protocol === "blob:") return route.continue();
+    if (u.origin === PORTAL && u.pathname === "/vendor/bitlogin/bitlogin-client.js") return route.fulfill({ status: 200, contentType: "text/javascript; charset=utf-8", body: STAND_IN_CLIENT });
+    if (u.origin === PORTAL && u.pathname === "/trial/nswp-core.js") return route.fulfill({ status: 200, contentType: "text/javascript; charset=utf-8", body: fs.readFileSync(CORE) });
+    if (u.origin === PORTAL) return portal(route, u.pathname);
+    if (u.origin === "https://login.bitportal.network" || u.origin === "https://bitlogin.network") return route.fulfill({ status: 200, contentType: "text/html", body: "<!doctype html><title>stand-in</title>" });
+    return route.abort();
+  });
+  return ctx;
+}
+// Who the signer last said was signed in, as the shell reads it (session.ts, knownSignedIn): the key made here.
+const SIGNED_IN = { "bitportal:signed-in": JSON.stringify({ pubkey: OWNER, until: 0 }) };
+const ctx = await contextWith(SIGNED_IN, { width: 1440, height: 900 });
+const page = await ctx.newPage();
+const errors = [];
+page.on("pageerror", (e) => errors.push(String(e).slice(0, 200)));
+const wait = (ms) => page.waitForTimeout(ms);
+const until = async (ask, ms = 15000) => { const end = Date.now() + ms; for (;;) { const got = await Promise.resolve().then(ask).catch(() => null); if (got || Date.now() > end) return got; await wait(150); } };
+const hud = page.locator(".shell-menu");
+/** A real press at the middle of something, once it stands still. */
+const press = async (locator) => {
+  const one = locator.first();
+  if (!(await until(() => one.isVisible(), 20000))) return false;
+  let b = await one.boundingBox();
+  for (let i = 0; i < 20; i++) {
+    await wait(120);
+    const next = await one.boundingBox();
+    if (b && next && Math.abs(next.x - b.x) < 0.5 && Math.abs(next.y - b.y) < 0.5) break;
+    b = next;
+  }
+  if (!b) return false;
+  await page.mouse.click(b.x + b.width / 2, b.y + b.height / 2);
+  await wait(350);
+  return true;
+};
+const sheetOpen = () => hud.getByRole("button", { name: "Close", exact: true }).isVisible().catch(() => false);
+const openSheet = async () => {
+  for (let n = 0; n < 3 && !(await sheetOpen()); n++) {
+    await press(hud.getByRole("button", { name: /^Menu/ }));
+    await until(sheetOpen, 12000);
+  }
+  return sheetOpen();
+};
+const chosen = () => hud.locator('[role="tab"][aria-selected="true"]:visible').first().innerText({ timeout: 1500 }).then((t) => t.trim()).catch(() => "");
+/** A tab, by a real press on the chosen one and then the keyboard's arrows, wherever the bar has scrolled to. */
+const goTab = async (name) => {
+  for (let attempt = 0; attempt < 3; attempt++) {
+    if (!(await openSheet())) continue;
+    if (name.test((await chosen()) || "\u0000")) return true;
+    await press(hud.locator('[role="tab"][aria-selected="true"]:visible'));
+    for (let n = 0; n < 30 && !name.test(await chosen()); n++) {
+      const was = await chosen();
+      await page.keyboard.press("ArrowRight");
+      for (let i = 0; i < 60 && (await chosen()) === was; i++) await wait(100);
+    }
+    if (name.test(await chosen())) return true;
+  }
+  return false;
+};
+const row = (text) => hud.locator("button:visible").filter({ hasText: text });
+/** What the menu says, shadow roots and all (the kit draws it in its own). */
+const menuText = () =>
+  page.evaluate(() => {
+    const out = [];
+    const walk = (n) => {
+      if (n.nodeType === 3) return void out.push(n.textContent);
+      if (n.nodeType !== 1 && n.nodeType !== 11) return;
+      if (n.nodeType === 1 && (getComputedStyle(n).display === "none" || getComputedStyle(n).visibility === "hidden")) return;
+      if (n.shadowRoot) walk(n.shadowRoot);
+      for (const c of n.childNodes) walk(c);
+    };
+    const m = document.querySelector(".shell-menu");
+    if (m) walk(m);
+    return out.join(" ").replace(/\s+/g, " ");
+  }).catch(() => "");
+const signer = () => page.evaluate(() => JSON.parse(localStorage.getItem("trial:signer") ?? "[]"));
+
+
+/**
+ * In a headset: the room alone (no shell over it), in a made-up Quest 3 (iwer, the room's `?xr=emulate`), its menu
+ * opened and pressed as headset-sign-in-press.mjs does it: the left palm turned up shows the arch on its wrist, and the
+ * arch, the tab and the rows are pointed at and pressed with the right hand's trigger. The computer is already the
+ * visitor's here, and BitPortal already let seal to it (a second visit).
+ */
+async function headset() {
+  const hosts = [{ pubkey: HOST, owner: OWNER, name: "laptop", relays: [RELAY], addedAt: nowS() }];
+  const ctx = await contextWith({ ...SIGNED_IN, "bitportal:asks": JSON.stringify(["messages"]), "bitportal:agent-hosts": JSON.stringify(hosts), "trial:auth": "true" }, { width: 1100, height: 700 });
+  const page = await ctx.newPage();
+  const errors = [];
+  page.on("pageerror", (e) => errors.push(String(e).slice(0, 200)));
+  const wait = (ms) => page.waitForTimeout(ms);
+  const until = async (ask, ms = 15000) => { const end = Date.now() + ms; for (;;) { const got = await Promise.resolve().then(ask).catch(() => null); if (got || Date.now() > end) return got; await wait(150); } };
+  // The room opened at its own address comes up inside the shell: its frame is the room's.
+  const room = () => page.frames().find((f) => { try { return new URL(f.url()).pathname.startsWith("/walk/"); } catch { return false; } }) ?? page.mainFrame();
+  const ev = (fn, a) => room().evaluate(fn, a);
+  const presenting = () => ev(() => window.__bitportalTest.state.xr === "presenting");
+  await page.goto(`${PORTAL}/walk/?xr=emulate`, { timeout: 90000 });
+  await until(() => ev(() => window.__bitportalTest?.state?.ready === true), 90000);
+  const pressEnter = async () => {
+    for (const f of [page.mainFrame(), room()]) {
+      for (const b of [f.getByRole("button", { name: /Enter VR/ }).first(), f.locator("#nswp-enter-vr")]) {
+        if (await b.isVisible().catch(() => false)) { const box = await b.boundingBox(); if (box) { await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2); return true; } }
+      }
+    }
+    return false;
+  };
+  await ev(() => window.__bitportalTest.hud?.setOpen?.(true, "view"));
+  await until(() => pressEnter(), 15000);
+  check("headset: a real press on Enter VR starts a session", await until(presenting, 30000), await ev(() => window.__bitportalTest.state.xr));
+  const placeHands = async (at) => {
+    await ev((at) => {
+      const h = window.__bitportalTest;
+      let top = h.console.group;
+      while (top.parent) top = top.parent;
+      let cam = null;
+      top.traverse((o) => { if (!cam && o.isPerspectiveCamera && o.parent && o.parent !== top) cam = o; });
+      const rig = cam.parent;
+      rig.updateMatrixWorld(true);
+      const eyes = cam.getWorldPosition(cam.position.clone());
+      const ahead = cam.getWorldDirection(cam.position.clone()).setY(0).normalize();
+      const left = h.device.controllers.left;
+      const l = rig.worldToLocal(eyes.clone().addScaledVector(ahead, 0.35).setY(eyes.y - 0.18));
+      left.position.x = l.x; left.position.y = l.y; left.position.z = l.z;
+      left.quaternion.x = 0; left.quaternion.y = 0; left.quaternion.z = Math.SQRT1_2; left.quaternion.w = Math.SQRT1_2;
+      if (!at) return;
+      const right = h.device.controllers.right;
+      const target = eyes.clone().set(at[0], at[1], at[2]);
+      let face = null;
+      for (const name of ["nswp-menu-sheet", "nswp-arch"]) {
+        let o = null;
+        h.console.group.traverse((n) => { if (n.name === name && n.visible) o = n; });
+        if (!o || o.getWorldPosition(eyes.clone()).distanceTo(target) > 0.4) continue;
+        face = eyes.clone().set(0, 0, 1).applyQuaternion(o.getWorldQuaternion(top.quaternion.clone())).normalize();
+        if (face.dot(eyes.clone().sub(target)) < 0) face.negate();
+        break;
+      }
+      const a = rig.worldToLocal(face ? target.clone().addScaledVector(face, 0.3) : eyes.clone().set(eyes.x + 0.15, eyes.y - 0.2, eyes.z));
+      const b = rig.worldToLocal(target.clone());
+      const v = b.clone().sub(a).normalize();
+      const vq = { x: v.y, y: -v.x, z: 0 };
+      const w = 1 - v.z;
+      const len = Math.hypot(vq.x, vq.y, vq.z, w) || 1;
+      right.position.x = a.x; right.position.y = a.y; right.position.z = a.z;
+      right.quaternion.x = vq.x / len; right.quaternion.y = vq.y / len; right.quaternion.z = vq.z / len; right.quaternion.w = w / len;
+    }, at ?? null);
+  };
+  const frames = (n) => ev((n) => new Promise((done) => { const next = (k) => (k ? requestAnimationFrame(() => next(k - 1)) : done(true)); next(n); }), n);
+  const pointAndPress = async (at) => {
+    await placeHands(at);
+    await wait(400);
+    await frames(2);
+    await ev(() => window.__bitportalTest.device.controllers.right.updateButtonValue("trigger", 1));
+    await wait(150);
+    await frames(2);
+    await ev(() => window.__bitportalTest.device.controllers.right.updateButtonValue("trigger", 0));
+    await frames(2);
+    await wait(400);
+  };
+  const archAt = () => ev(() => {
+    let top = window.__bitportalTest.console.group;
+    while (top.parent) top = top.parent;
+    const arch = top.getObjectByName("nswp-arch");
+    let shown = !!arch;
+    for (let o = arch; o && shown; o = o.parent) shown = o.visible;
+    if (!shown) return null;
+    const p = arch.getWorldPosition(arch.position.clone());
+    return [p.x, p.y, p.z];
+  });
+  const menu = () => ev(() => window.__bitportalTest.console.describe());
+  const whereIs = (label) => ev((l) => window.__bitportalTest.console.sheet?.whereIs(l) ?? null, label);
+  const pressOnMenu = async (label) => {
+    let was = "";
+    const at = await until(async () => {
+      const got = await whereIs(label);
+      const here = got ? got.map((v) => v.toFixed(3)).join(",") : "";
+      const still = got && here === was;
+      was = here;
+      if (!still) await wait(250);
+      return still ? got : null;
+    }, 8000);
+    if (!at) return false;
+    await pointAndPress(at);
+    return true;
+  };
+  await placeHands(null);
+  let up = false;
+  for (let tries = 0; tries < 3 && !up; tries++) {
+    let was = "";
+    const arch = await until(async () => { const at = await archAt(); const here = at ? at.map((v) => v.toFixed(3)).join(",") : ""; const still = at && here === was; was = here; return still ? at : null; }, 8000);
+    if (arch) await pointAndPress(arch);
+    up = !!(await until(async () => (await menu()).open, 4000));
+  }
+  check("headset: the menu comes up, the left palm turned up and its arch pressed with the right trigger", up, await menu());
+  // The tab's name carries the count of sessions waiting on the visitor: none here.
+  // Agents is far along the wrist's tabs: its right arrow, pressed until it is in sight.
+  for (let n = 0; n < 10 && !(await whereIs("Agents")); n++) await pressOnMenu("tabs-right");
+  const tab = await pressOnMenu("Agents");
+  check("headset: the Agents tab, pointed at and pressed", tab && !!(await until(async () => ((await menu()).section === "agents" ? true : null), 8000)), await menu());
+  const SESSION_ROW = `${titles.saved}, Claude Code, stopped`;
+  check("headset: the computer and its sessions, listed for the visitor", !!(await until(() => whereIs(SESSION_ROW), 30000)), await menu());
+  await pressOnMenu(SESSION_ROW);
+  // The kit draws a conversation in its chat panel, beside the menu (its letters side), with a place to write.
+  const chatState = () => ev(() => ({ ...window.__bitportalTest.console.sheet.state, write: window.__bitportalTest.console.sheet.whereIs("chat:write") }));
+  const conversation = await until(async () => { const st = await chatState(); return st.chat && st.chat !== "none" && st.write ? st : null; }, 10000);
+  check("headset: a session, pointed at and pressed, opens as a conversation beside the menu, with a place to write", !!conversation, await chatState());
+  check("headset: and the session is marked open, with Wake beside it", (await menu()).buttons.includes(`${titles.saved}, Claude Code, stopped, open`), await menu());
+  const turnsBefore = calls().filter((c) => c.id === ids.saved && c.step === "turn").length;
+  await pressOnMenu(`Wake ${titles.saved}: it reads its messages`);
+  check(
+    "headset: Wake, pointed at and pressed: the session's turn starts with the hosts' fixed prompt, and nothing of the visitor's",
+    await until(() => calls().filter((c) => c.id === ids.saved && c.step === "turn").length > turnsBefore && calls().filter((c) => c.id === ids.saved && c.step === "turn").at(-1).prompt === WAKE_PROMPT, 30000),
+    calls().slice(-3),
+  );
+  check("headset: no page errors", errors.length === 0, errors);
+  await ctx.close();
+}
+
+try {
+  check("the host starts, on the relay here, for the visitor alone", !!(await until(() => /on 1 relay/.test(hostLog), 30000)), hostLog.slice(-400));
+  await page.goto(`${PORTAL}/shell/#to=${encodeURIComponent("/walk/")}`, { timeout: 60000 });
+  check("the shell, over the room, with its menu", await until(() => hud.getByRole("button", { name: /^Menu/ }).isVisible(), 60000));
+  await until(() => page.evaluate(() => (window.__bitportalShell?.below?.world?.sections?.length ?? 0) > 3), 60000);
+  check("its Agents tab, pressed", await goTab(/^Agents/), { tab: await chosen() });
+
+  // ---- Asked once, then a computer added by its npub, typed.
+  check("it asks once to seal messages to the visitor's computers", await until(() => row(/^Let BitPortal seal messages/).first().isVisible(), 10000));
+  await press(row(/^Let BitPortal seal messages/));
+  // BitLogin's window, asked (its stand-in says yes at once, as a visitor would press Allow there).
+  check("allowed: it asks for nothing more, and BitPortal now asks BitLogin for sealing and opening messages", await until(() => page.evaluate(() => JSON.parse(localStorage.getItem("bitportal:asks") ?? "[]").includes("messages")), 15000), { asks: await page.evaluate(() => localStorage.getItem("bitportal:asks")), said: (await menuText()).slice(0, 600), frames: page.frames().map((f) => f.url()).filter((u) => !u.startsWith("about")) });
+  const field = hud.getByRole("textbox", { name: /Add a computer/ });
+  check("a box to add a computer by its npub", await until(() => field.isVisible(), 10000));
+  await press(field);
+  await page.keyboard.type(`${core.encodeNpub(HOST)} ${RELAY}`);
+  await page.keyboard.press("Enter");
+  const signedBefore = (await signer()).length;
+  check("added: the computer is listed, and can be forgotten", await until(() => row(/^Forget A computer here/).first().isVisible(), 10000), await hud.locator("button:visible").allInnerTexts());
+  check(
+    "its relay wants the visitor signed in, and their signer won't sign that: the computer says so",
+    await until(async () => /A computer: This relay wants you signed in to it, and your sign-in address won't sign that yet/.test(await menuText()), 20000),
+    { menu: (await menuText()).slice(0, 900), signer: await signer() },
+  );
+
+  // ---- The signer signs a relay's sign-in now (the change asked of BitLogin): asked again, it comes up.
+  await page.evaluate(() => localStorage.setItem("trial:auth", "true"));
+  await press(row(/^Ask your computers again/));
+  check("asked again, signed in: the computer is online, with its three sessions", await until(async () => /laptop: online, 3 sessions/.test(await menuText()), 30000), { menu: (await menuText()).slice(0, 900), log: hostLog.slice(-600) });
+  check("shown once: the room's own Agents keeps quiet under the shell's at a desk", (await row(/^Ask your computers again/).count()) === 1 && (await row(new RegExp(`^${titles.saved}`)).count()) === 1, await hud.locator("button:visible").allInnerTexts());
+  check("a saved Claude session: stopped", await until(() => row(`${titles.saved}, Claude Code, stopped`).first().isVisible(), 5000), await hud.locator("button:visible").allInnerTexts());
+  check("one the Claude app holds: working, in the Claude app", await row(`${titles.app}, Claude Code, working, in the Claude app`).first().isVisible());
+  check("a Codex thread", await row(new RegExp(`^${titles.cx}, Codex`)).first().isVisible());
+
+  // ---- Working: only what is working.
+  await press(row(/^Working \(1\)/));
+  check("Working, pressed: only the session that is working", await until(async () => (await row(titles.app).count()) === 1 && (await row(titles.saved).count()) === 0, 5000));
+  await press(row(/^All \(3\)/));
+
+  // ---- A session, opened: a conversation, written in.
+  await press(row(new RegExp(`^${titles.saved}`)));
+  const box = hud.getByRole("textbox", { name: /^Write to Saved: the menu text/ });
+  check("the session opens as a conversation, with a box to write in", await until(() => box.isVisible(), 10000), { boxes: await hud.getByRole("textbox").evaluateAll((l) => l.map((e) => [e.tagName, e.getAttribute("aria-label"), e.getAttribute("placeholder"), e.getClientRects().length])) });
+  check("it says where it is, and that what is written goes in as typed, sealed to that computer", await until(async () => /Claude Code on laptop/.test(await menuText()) && /sealed to that computer alone/.test(await menuText()), 5000), (await menuText()).slice(0, 900));
+  check("its own words, which no host sends yet, are said to be not shown yet", await until(async () => /aren't shown here yet/.test(await menuText()), 15000), (await menuText()).slice(0, 900));
+  const WORDS = "Run the gate, please. Then tell me how it went.";
+  await press(box);
+  await page.keyboard.type(WORDS);
+  await press(hud.getByRole("button", { name: /^Send/ }));
+  check("the words reach that session, as typed: a turn of Claude Code's, resumed with them", await until(() => calls().some((c) => c.kind === "claude" && c.id === ids.saved && c.step === "turn" && c.prompt === WORDS), 30000), calls().slice(-4));
+  check("they are shown as the visitor's", await until(async () => (await menuText()).includes(WORDS), 5000));
+  check("and how it went, as the host says: started, then finished", await until(async () => /started on it/.test(await menuText()) && /finished its turn/.test(await menuText()), 30000), (await menuText()).slice(-900));
+  const kinds = (await signer()).slice(signedBefore);
+  check("for Agents, the signer signed only seals and the relay's sign-in, and sealed only to the computer", kinds.length > 0 && kinds.filter((k) => k.startsWith("signed")).every((k) => /^signed (13|22242)$/.test(k)) && kinds.filter((k) => k.startsWith("sealed")).every((k) => k === `sealed to ${HOST.slice(0, 8)}`), kinds);
+  await page.keyboard.press("Escape");
+  await wait(400);
+
+  // ---- A session the app holds says it can't be written to from here.
+  await goTab(/^Agents/);
+  await press(row(new RegExp(`^${titles.app}`)));
+  check("a session the Claude app holds says it can't be written to from here, and where it can", await until(async () => /open in the Claude app/.test(await menuText()), 10000), (await menuText()).slice(0, 900));
+  check("and nothing was sent it", !calls().some((c) => c.id === ids.app && c.step === "turn"));
+  await page.keyboard.press("Escape");
+  await wait(400);
+
+  // ---- Forget.
+  await goTab(/^Agents/);
+  await press(row(/^Forget laptop here/));
+  check("Forget, pressed: the computer and its sessions are gone", await until(async () => (await row(/^laptop:/).count()) === 0 && (await row(titles.saved).count()) === 0, 5000));
+
+  const refused = [];
+  for (const f of page.frames()) refused.push(...(await f.evaluate(() => window.__refused ?? []).catch(() => [])));
+  check("nothing refused by any page's rules", refused.length === 0, refused);
+  check("no page errors", errors.length === 0, errors);
+  check("the browser reached the relay only through the trial", relayed.opened > 0);
+  await ctx.close();
+  await headset();
+  check("the host refused nothing it was sent", !/refused|not an owner|replay/i.test(hostLog), hostLog.split("\n").filter((l) => /refused|owner|replay/i.test(l)).slice(0, 6));
+} catch (e) {
+  check("ran to the end", false, String(e).slice(0, 400));
+} finally {
+  await browser.close();
+  host.kill();
+  await relay.close?.();
+  fs.rmSync(OUT, { recursive: true, force: true });
+}
+console.log(fail.length ? `${fail.length} of ${total} checks failed` : `all ${total} checks passed`);
+process.exit(fail.length ? 1 : 0);

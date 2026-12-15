@@ -1,0 +1,124 @@
+/**
+ * The computers whose agents a visitor sees in Agents (NSWP docs/plans/bitportal-agents.md): each computer's host,
+ * by its key, and the relays it listens on. A host's key is its own (nswp-agents `~/.config/nswp-sessions/host.key`),
+ * not the Bridge's that Your computers keeps (computers.ts), so this is a list of its own.
+ *
+ * A computer is added only by the visitor's press: from its npub, or from a host that wrote to say it is theirs
+ * (agents.ts, `offers`). Never by itself: anyone can seal a message to a visitor's key and say they are a computer.
+ * Kept on this device; which computers someone has is nobody's business, and nothing here is published.
+ */
+import { cleanName, decodeNpub, isPublicKey } from "@nswp/core";
+
+export interface AgentHost {
+  /** The host's public key, hex: what it seals with, and what the visitor's commands are sealed to. */
+  pubkey: string;
+  /** Whoever was signed in when it was added: it answers their key. */
+  owner: string;
+  /** The computer's name, as its host says it or the visitor gave it. */
+  name: string;
+  /** Where it listens: encrypted relays, a few. None: the visitor's own and the usual ones. */
+  relays: string[];
+  /** Seconds since 1970. */
+  addedAt: number;
+}
+
+const KEY = "bitportal:agent-hosts";
+/** The most computers kept for one visitor. */
+export const AGENT_HOST_LIMIT = 12;
+/** A host takes one to eight relays (agents-hosts.md, section 1). */
+const RELAY_LIMIT = 8;
+
+/** Relay addresses as they may be kept: encrypted connections only, no name or password in them, a few. */
+export function cleanHostRelays(input: unknown): string[] {
+  if (!Array.isArray(input)) return [];
+  const out: string[] = [];
+  for (const r of input) {
+    if (typeof r !== "string" || r.length > 200) continue;
+    try {
+      const u = new URL(r);
+      if (u.protocol !== "wss:" || u.username || u.password || u.search || u.hash) continue;
+      const tidy = u.href.replace(/\/$/, "");
+      if (!out.includes(tidy)) out.push(tidy);
+    } catch {
+      /* not an address */
+    }
+    if (out.length === RELAY_LIMIT) break;
+  }
+  return out;
+}
+
+/** A computer's name as it is kept. */
+export const cleanHostName = (v: unknown): string => (typeof v === "string" && cleanName(v).slice(0, 32)) || "A computer";
+
+/** Read what was kept, dropping anything that isn't what it claims to be. */
+export function parseAgentHosts(raw: unknown): AgentHost[] {
+  if (!Array.isArray(raw)) return [];
+  const out: AgentHost[] = [];
+  for (const item of raw as Partial<AgentHost>[]) {
+    if (!item || typeof item !== "object" || !isPublicKey(item.pubkey) || !isPublicKey(item.owner) || item.pubkey === item.owner) continue;
+    if (out.some((h) => h.pubkey === item.pubkey && h.owner === item.owner)) continue;
+    out.push({ pubkey: item.pubkey, owner: item.owner, name: cleanHostName(item.name), relays: cleanHostRelays(item.relays), addedAt: typeof item.addedAt === "number" && Number.isFinite(item.addedAt) ? item.addedAt : 0 });
+  }
+  return out;
+}
+
+export function loadAgentHosts(store: Pick<Storage, "getItem"> | null = safeStorage()): AgentHost[] {
+  try {
+    return parseAgentHosts(JSON.parse(store?.getItem(KEY) ?? "[]"));
+  } catch {
+    return [];
+  }
+}
+
+export function storeAgentHosts(list: readonly AgentHost[], store: Pick<Storage, "setItem"> | null = safeStorage()): boolean {
+  try {
+    store?.setItem(KEY, JSON.stringify(list));
+    return !!store;
+  } catch {
+    return false;
+  }
+}
+
+/** The computers that answer `owner`. */
+export const hostsOf = (list: readonly AgentHost[], owner: string): AgentHost[] => list.filter((h) => h.owner === owner);
+
+/** Add or update one: its name and relays, if it was there. Null with why, where it can't be. */
+export function addAgentHost(list: readonly AgentHost[], host: Omit<AgentHost, "addedAt">, now: number): { list: AgentHost[] } | { why: string } {
+  if (!isPublicKey(host.pubkey) || !isPublicKey(host.owner)) return { why: "That isn't a computer's key." };
+  if (host.pubkey === host.owner) return { why: "That's your own key, not a computer's." };
+  const rest = list.filter((h) => !(h.pubkey === host.pubkey && h.owner === host.owner));
+  if (rest.length === list.length && hostsOf(list, host.owner).length >= AGENT_HOST_LIMIT) return { why: `You have ${AGENT_HOST_LIMIT} computers here already. Forget one first.` };
+  const was = list.find((h) => h.pubkey === host.pubkey && h.owner === host.owner);
+  const made: AgentHost = { pubkey: host.pubkey, owner: host.owner, name: cleanHostName(host.name), relays: cleanHostRelays(host.relays), addedAt: was?.addedAt ?? Math.floor(now) };
+  return { list: [...rest, made] };
+}
+
+export const removeAgentHost = (list: readonly AgentHost[], owner: string, pubkey: string): AgentHost[] => list.filter((h) => !(h.owner === owner && h.pubkey === pubkey));
+
+/**
+ * What a visitor typed to add a computer: its npub (or hex key), then any relays it listens on, with spaces or
+ * commas between. `{ pubkey, relays }`, or why not.
+ */
+export function readHostLine(text: string): { pubkey: string; relays: string[] } | { why: string } {
+  const parts = text.trim().split(/[\s,]+/).filter(Boolean);
+  if (!parts.length) return { why: "Paste the computer's npub, as its host printed it." };
+  let pubkey = "";
+  try {
+    pubkey = parts[0]!.startsWith("npub1") ? decodeNpub(parts[0]!) : parts[0]!.toLowerCase();
+  } catch {
+    /* said below */
+  }
+  if (!isPublicKey(pubkey)) return { why: "That isn't a computer's npub. Its host prints it when it starts." };
+  const asked = parts.slice(1);
+  const relays = cleanHostRelays(asked);
+  if (relays.length < asked.length) return { why: "A relay has to be a wss:// address, with nothing after it." };
+  return { pubkey, relays };
+}
+
+function safeStorage(): Storage | null {
+  try {
+    return localStorage;
+  } catch {
+    return null;
+  }
+}
