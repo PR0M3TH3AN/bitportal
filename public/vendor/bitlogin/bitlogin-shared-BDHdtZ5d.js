@@ -1,6 +1,6 @@
 import { a } from "./bitlogin-shared-PTIqjWaJ.js";
 import { aH as w, aI as x, aJ as I, aK as v, aL as u, y as A, aM as R } from "./bitlogin-shared-CjnXlfWT.js";
-import { M as N, a as D } from "./bitlogin-shared-BG6OTsrK.js";
+import { M as N, a as D } from "./bitlogin-shared-BvD8HCGj.js";
 function se(e) {
   return /\b(?:BitBrowser|Wolvic|OculusBrowser|PicoBrowser)\//u.test(e) || /\bQuest\b/u.test(e);
 }

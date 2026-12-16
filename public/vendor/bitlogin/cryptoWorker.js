@@ -4,7 +4,7 @@ import { aT as P, aU as ke, aV as Cn, aW as va, aJ as dt, z as D, aX as rt, aY a
 import { K as Qd, a as zd, b as ce, D as dc, c as sr, d as br, e as Sn, f as Rs, S as xr, g as Ur, h as Jt, j as Dn, n as $r, k as Xd } from "./bitlogin-shared-HfR4p15U.js";
 import { n as Zd, a as ey, B as ty, d as ny } from "./bitlogin-shared-CXbqrlGD.js";
 import { f as ry, c as oy, w as sy, t as tt, k as ay, r as Pe, d as iy, e as ar, g as cy, h as ir, i as ly, j as qn, s as Fe, o as uy, l as dy, m as lo, n as yy, p as fy, q as hy } from "./bitlogin-shared-y5roEam0.js";
-import { k as py, l as yc, o as wy, t as fc, u as hc, n as Uo, v as gy, w as vy, x as my, y as pc, Q as $o, z as Bo, A as wc, B as by, C as ky, D as Ce, E as Ey, P as Sy, F as _y, G as Go, H as Py, I as Ky, j as Ay, J as Ga, K as Va, L as Fa, N as Ry, O as qa, R as bt, m as Ty, S as Wa, T as Oy } from "./bitlogin-shared-BG6OTsrK.js";
+import { l as py, o as yc, t as wy, u as fc, v as hc, n as Uo, x as gy, y as vy, z as my, A as pc, Q as $o, B as Bo, C as wc, D as by, E as ky, F as Ce, G as Ey, P as Sy, H as _y, I as Go, J as Py, K as Ky, k as Ay, L as Ga, N as Va, O as Fa, R as Ry, U as qa, V as bt, m as Ty, W as Wa, X as Oy } from "./bitlogin-shared-BvD8HCGj.js";
 import { a as Ny, c as gc, D as Ja, b as Wn, e as Cy, r as uo, V as J, F as Dy, i as My, f as Iy, g as Ly, h as xy, j as Uy, l as $y, p as By, m as Gy, n as Vy, o as Fy } from "./bitlogin-shared-C5TGRzNq.js";
 import { v as vc, h as qy, f as Wy } from "./bitlogin-shared-WpQJ5PXo.js";
 import { a as Ts, D as Os, b as Ns } from "./bitlogin-shared-Dk94j-Nc.js";
@@ -6676,26 +6676,26 @@ async function au(e, t, o) {
 const Q = () => Math.floor(Date.now() / 1e3), iu = 2e3, Ni = 9e4, Zw = 3e4;
 async function an(e, t, o, n = iu) {
   const r = /* @__PURE__ */ new Set(), s = [], a = [], i = setInterval(() => {
-    for (const l of s) l.connect().catch(() => {
+    for (const c of s) c.connect().catch(() => {
     });
   }, n);
   return await Promise.all(
-    e.map(async (l) => {
+    e.map(async (c) => {
       try {
-        const c = new jt(l);
-        s.push(c), a.push(
-          await c.subscribeLive(t, (d) => {
-            r.has(d.id) || (r.add(d.id), o(d));
+        const d = new jt(c);
+        s.push(d), a.push(
+          await d.subscribeLive(t, (y) => {
+            r.has(y.id) || (r.add(y.id), o(y));
           })
         );
       } catch {
       }
     })
-  ), () => {
+  ), Object.assign(() => {
     clearInterval(i);
-    for (const l of a) l.close();
-    for (const l of s) l.close();
-  };
+    for (const c of a) c.close();
+    for (const c of s) c.close();
+  }, { reached: a.length });
 }
 const yr = (e) => {
   const t = Number(e.tags.find((o) => o[0] === "expiration")?.[1]);
@@ -6914,7 +6914,7 @@ function Di(e) {
           w.settled = !0, w.close();
         }, ky));
       });
-      return s !== w ? g() : w.close = g, { text: wy(d, t.getPublicKey(), y), expires: p };
+      return s !== w ? g() : w.close = g, g.reached === 0 ? (s === w && (a(), s = null), { unreachable: !0 }) : { text: wy(d, t.getPublicKey(), y), expires: p };
     },
     qrPoll() {
       if (!s) return { status: "expired" };

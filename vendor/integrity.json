@@ -436,7 +436,7 @@
       "version": "0.1.0",
       "license": "MIT",
       "source": {
-        "commit": "083e54ed57be28211eac4321bce041dea917668e",
+        "commit": "8acf23f67de9515eea5b814ee3e72ca12881f2cb",
         "remote": "https://github.com/PR0M3TH3AN/bitlogin.git"
       },
       "live": {
@@ -455,14 +455,14 @@
         "bitlogin-qr.js": "7b1ef3139eb5913cbe98beb4752e27319c7091d62a76b591c57061921a3980f0",
         "bitlogin-session.js": "6bbcca0e29149fd1dd73502596e85be95ac6b35c708a5a57301896ca29bc7322",
         "bitlogin-shared-B4PX-w19.js": "7f956dc6029b75b384a2e45db80cec819cdef390b28ae98ad78fdf723f01f005",
+        "bitlogin-shared-BDHdtZ5d.js": "9a8464e08aba71a8c7e6a1931f73ee4397b84444b81f84c81873857c4a1a00b4",
         "bitlogin-shared-BFH8gojY.js": "2eda2f673c432fd26e217a4cae1c56182b2dd72b015c99f77e75983a35f12a89",
-        "bitlogin-shared-BG6OTsrK.js": "165b9405a4a822e31d0fe81280994b28df987f9e44ba354d5a66c05e3fcb25e7",
         "bitlogin-shared-BooorIKj.js": "8bbfdefeeb954b19c36ba87707faf25734920fd5ab94284d59f08527fda038e6",
         "bitlogin-shared-BpAHiuvX.js": "fcd2eb3c8ad81279c71df0676c881349b31518a48c96110ff1e33cfe566dbf72",
+        "bitlogin-shared-BvD8HCGj.js": "465fcd926e3bb0521de1157aa02e1e6452d906883246c9a09565a4d1fc787439",
         "bitlogin-shared-C5TGRzNq.js": "ada3a75b000884dcbfba53a26ee113af00fa337238ef90a02265766d37666cd3",
         "bitlogin-shared-CCvlKZHe.js": "8be934bde51778f45c8394032012728b0e11bfe2f2f82fdd1ef58d560e00d746",
         "bitlogin-shared-CXbqrlGD.js": "fadc3627543d7d0b895b20ee38bf3c32e356e4d0d504b45cc6176eca493b8429",
-        "bitlogin-shared-CYmb4FBD.js": "8b68dfbd703cfb3582cdd777c20babf3e69d44ce9805862c10d15f158679afb2",
         "bitlogin-shared-CjnXlfWT.js": "2d2c7ab7909db04c078523fa9cc71f561e02113d563bd616d5c921034277a7f0",
         "bitlogin-shared-D-txhV5p.js": "10a6395c32c15d35ceb03f6f121eb394e891df86e3f5947c812e7c48c8b10c70",
         "bitlogin-shared-DA074vEC.js": "9dcd5ac8fd33680f139acbb14382feade998de6439e25a9205db998092650607",
@@ -479,11 +479,11 @@
         "bitlogin-shared-y5roEam0.js": "8a0c291cb493c039539754d0b43866482c5957d8a39e48b6dbd6569d0242d3ea",
         "bitlogin-shared-zfPpCngK.js": "5772a0ae18aa9e21672684ae023b902574069cc632fab8a44933b281afebfcd4",
         "bitlogin-signer.js": "c3a632c784cf6765a67792baa286a6861c75cb07889ac09945a22323e54dff1b",
-        "bitlogin-speed.js": "2f90cba456bb40cb4dfc4094d2d925333b4480c60c137aa9c0b81455ab8e791f",
-        "bitlogin-window.js": "d6e2abaf4857149d09f12d4e07d55ee2d5083fc2305db63e36504f50066f66b4",
-        "bitlogin.js": "e041bb4adde9cd0f8aa02e6ea6e609cd7c63c267b24bcfa47f52248d0276ac78",
-        "cryptoWorker.js": "c51cca5b1a701fd29ebc18f43919c5db498772a41c3203242179d72c213f3a25",
-        "integrity.json": "a4818ff64288b8c8b22124fbbf19c88d3783afe9056e01938dddbcb5d8ed6b7e"
+        "bitlogin-speed.js": "125b22e27c3f80bd183fde326bce59f173a212d69a242bd9d2d89249c8d27f47",
+        "bitlogin-window.js": "cbe0b0d1dcafdf94111eb1117ba3c63f784604b873b1ce99bb59d3e208da816c",
+        "bitlogin.js": "bf7f1bdfdd463ac783d565f014bdaf8e1331db6fc3813f2273923d02607b6550",
+        "cryptoWorker.js": "772833a82f97c68137684d110c9819b3b0938327fcea0e941d9794ced32f0a94",
+        "integrity.json": "74aff0a9b544558208a13d0ee6667c828ae1f8058007e8299ed063bc50500a0c"
       }
     },
     "bitblocks-fonts": {
