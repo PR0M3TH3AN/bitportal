@@ -19,10 +19,16 @@ const KEY = "bitportal:operator-lists";
 export const isOperator = (pubkey: string | null | undefined, policy: InstancePolicy = INSTANCE): boolean => !!pubkey && policy.operators.includes(pubkey);
 
 /** The allow lists seen on an earlier visit. They are checked again wherever they are used: nothing is trusted for having been kept. */
+// Read once for each time what is kept changes: the same events, as the same objects, until then (src/shared/verified.ts).
+let lastRead: { raw: string | null; lists: unknown[] } | undefined;
 export function loadOperatorLists(storage: Pick<Storage, "getItem"> = localStorage): unknown[] {
   try {
-    const kept: unknown = JSON.parse(storage.getItem(KEY) ?? "[]");
-    return Array.isArray(kept) ? kept.slice(0, 8) : [];
+    const raw = storage.getItem(KEY);
+    if (lastRead && lastRead.raw === raw) return lastRead.lists;
+    const kept: unknown = JSON.parse(raw ?? "[]");
+    const lists = Array.isArray(kept) ? kept.slice(0, 8) : [];
+    lastRead = { raw, lists };
+    return lists;
   } catch {
     return [];
   }

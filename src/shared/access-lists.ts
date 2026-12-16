@@ -7,6 +7,7 @@
  */
 import { isRead, knownEmptyNotices, listFilters, resolveAccess, type ListStatus as AccessListStatus, type AccessSnapshot } from "bitfeed/access";
 import { DEFAULT_RELAYS, getTagValue, verifyEvent, type NostrEvent } from "@nswp/core";
+import { verifiedEvent } from "./verified.js";
 import bundleJson from "../starter/starter-set.json";
 import type { StarterBundle } from "./catalog.js";
 import { INSTANCE } from "./instance.js";
@@ -109,13 +110,31 @@ export function accessFor(events: readonly unknown[], now: number = Math.floor(D
     allowList: INSTANCE.allowList,
     curationSets: [STARTER_SET],
     itemNamespace: ITEM_NAMESPACE,
-    verify: (e) => verifyEvent(e as NostrEvent),
+    verify: (e) => verifiedEvent(e),
     now,
     ...(answered !== undefined ? { relaysAnswered: answered } : {}),
     knownEmpty: loadKnownEmpty(),
   });
   keepKnownEmpty(snapshot.knownEmpty);
   sayNotices(snapshot);
+  return snapshot;
+}
+
+/** How long a reading of the same lists is kept: a list's expiry is in seconds, and is seen within this. */
+export const ACCESS_KEPT_MS = 30_000;
+let lastAccess: { parts: readonly (readonly unknown[])[]; answered: number | undefined; knownEmpty: string; at: number; snapshot: AccessSnapshot } | undefined;
+/**
+ * `accessFor` over the events in `parts`, worked out once while each part is the same array (a page replaces its
+ * arrays when new events come and never changes one in place), the same relays had answered, the same lists were known
+ * empty, and for `ACCESS_KEPT_MS` at most. The room asks this many times a second in a search, and each answer had
+ * BitFeed hash every list again (2.2 ms in a search's frame at a Quest's speed: the performance session, 2026-12-16).
+ */
+export function accessOf(parts: readonly (readonly unknown[])[], nowMs: number = Date.now()): AccessSnapshot {
+  const knownEmpty = JSON.stringify(loadKnownEmpty());
+  const was = lastAccess;
+  if (was && was.answered === lastAnswered && was.knownEmpty === knownEmpty && nowMs - was.at >= 0 && nowMs - was.at < ACCESS_KEPT_MS && was.parts.length === parts.length && was.parts.every((p, i) => p === parts[i])) return was.snapshot;
+  const snapshot = accessFor(parts.flat(), Math.floor(nowMs / 1000));
+  lastAccess = { parts: [...parts], answered: lastAnswered, knownEmpty: JSON.stringify(loadKnownEmpty()), at: nowMs, snapshot };
   return snapshot;
 }
 

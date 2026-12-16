@@ -77,7 +77,7 @@ import { loadSettings, saveSettings } from "../shared/settings.js";
 import type { Candidate } from "../shared/shelves.js";
 import { askVouch, cachedVerification, vouchedNow } from "../shared/verify.js";
 import { rankFeed, type FeedSort } from "../shared/feed.js";
-import { accessFor, askAccess, denyRead, denyUnread, itemsRefused, keepAccess, listRelays, loadKeptAccess, strangersThrough, throughAccess, type AccessSnapshot } from "../shared/access.js";
+import { accessOf, askAccess, denyRead, denyUnread, itemsRefused, keepAccess, listRelays, loadKeptAccess, strangersThrough, throughAccess, type AccessSnapshot } from "../shared/access.js";
 /** Said entering Cyberspace while the operators' block lists are unread, and once if no relay ever gives the operators' block lists this visit. */
 /** How long after walking into Cyberspace a line of its own waits, so it goes up under Cyberspace's name. */
 /** Once the operators' lists are read, how often the room reads them again during a visit, in seconds. */
@@ -998,7 +998,8 @@ async function start(): Promise<void> {
   // them), and their block lists as relays gave them this visit. Every wall and arm that shows worlds runs them.
   let relayEventsHere: unknown[] = [];
   let accessEvents: unknown[] = loadKeptAccess();
-  const roomAccess = (): AccessSnapshot => accessFor([...relayEventsHere, ...loadOperatorLists(), ...accessEvents]);
+  // Worked out again only when one of these is replaced (`accessOf`): many times a second in a search, otherwise.
+  const roomAccess = (): AccessSnapshot => accessOf([relayEventsHere, loadOperatorLists(), accessEvents]);
   /**
    * The items this copy refuses (src/shared/access.ts, `itemsRefused`): worked out once, and again as the lists come
    * from relays, since the kit asks for them each time it draws or offers. Given to the presence (the room and
@@ -2939,6 +2940,20 @@ async function start(): Promise<void> {
   const roomThings = (): (THREE.Object3D | null)[] => [walls.shortcuts, furniture.group, doorway];
   let roomLook: { fog: THREE.Scene["fog"]; background: THREE.Scene["background"] } | null = null;
   let cyberGoing = false;
+  const warmCyber = async (group: THREE.Object3D): Promise<void> => {
+    // As the kit's `warmPrograms`: not in a headset, where it leaves the first frame to make them.
+    if (renderer.xr.isPresenting || typeof renderer.compileAsync !== "function") return;
+    try {
+      group.visible = true;
+      const made = renderer.compileAsync(group, camera, scene);
+      group.visible = false;
+      await Promise.race([made, new Promise((done) => setTimeout(done, 1000))]);
+    } catch {
+      /* drawn as before, its programs made in its first frame */
+    } finally {
+      group.visible = true;
+    }
+  };
   const enterCyber = async () => {
     if (cyber || cyberGoing || leaving) return;
     cyberGoing = true;
@@ -3042,6 +3057,10 @@ async function start(): Promise<void> {
         },
       });
       searchOnArrival = null;
+      // Cyberspace is built after the room's warm-up (`warm`, below the loop's start), so every program it draws (the
+      // floor grid and its lines, the boards) was made inside a drawn frame: 20–69 ms for the lines' alone at a Quest's
+      // speed (the performance session, 2026-12-16). Made here while it is hidden, for a second at most; then shown.
+      await warmCyber(cyber.group);
       stroll.stop();
       hooks.teleport(cyber.spawn.x, cyber.spawn.z);
       rig.rotation.y = cyber.spawn.facing;

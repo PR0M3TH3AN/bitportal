@@ -1196,6 +1196,13 @@ hall as later pages, so nothing standing moves; a hall that has run out while a
 page from further back is still coming waits for it under the kit's "More doors
 are on their way".
 
+A search costs little in a frame. An event object found good once isn't hashed
+again (`src/shared/verified.ts`; a copy is checked in full). The room's reading of
+the operators' lists is worked out once while its events stay the same, for 30 s
+at most (`accessOf`). Cyberspace's own shader programs are made as you enter, before
+it is shown (for a second at most, and not in a headset, as the kit's
+`warmPrograms`). `test/search-cheaper.test.ts` pins the first two.
+
 ### The Feed hall stays as it was laid out
 
 The Feed is fetched and laid out once, on arriving, and again only at the
