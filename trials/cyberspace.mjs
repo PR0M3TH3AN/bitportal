@@ -85,6 +85,9 @@ try {
         if (!f.kinds?.includes(37300) || f.authors || f.ids || f["#d"]) continue;
         for (const e of POOL.slice(0, f.limit ?? POOL.length)) ws.send(JSON.stringify(["EVENT", m[1], e]));
       }
+      // An empty, completed response is a real answer. Two such relays mark
+      // an unpublished list as known empty. Simulate a pending request instead.
+      if (!listsOpen && m.slice(2).some((f) => f.kinds?.includes(30078))) return;
       ws.send(JSON.stringify(["EOSE", m[1]]));
     }),
   );
@@ -242,6 +245,28 @@ try {
   const cleared = await until(async () => { const c = await cyber(); return c?.query === "" && c.halls?.search?.doors === 0 && c.halls.search.settled ? c : null; }, 15000);
   seen["the hall, cleared"] = cleared && { doors: cleared.halls.search.doors, arch: cleared.searchEnd, says: cleared.panelSays };
   check("clearing the search empties the hall again, its arch back up close, and the panel says what it is for", !!cleared && cleared.halls.search.gates === 0 && !!cleared.searchEnd && Math.abs(cleared.searchEnd[1] - emptyHall.arch[1]) < 0.01 && SAYS_EMPTY.includes(cleared.panelSays), seen["the hall, cleared"]);
+
+  // A bundled Forge door must work on the first visit, before any relay supplies an update.
+  const editor = JSON.parse(readFileSync(join(dirname(fileURLToPath(import.meta.url)), "..", "src", "starter", "announcements", "forge.event.json"), "utf8"));
+  const softHash = editor.tags.find((t) => t[0] === "preview" && t[2] === "pano-soft")[3];
+  await turnTo("cyberspace-panel");
+  await press("cyberspace-box");
+  await page.waitForTimeout(300);
+  await page.keyboard.type("forge.bitblocks.network");
+  await page.keyboard.press("Enter");
+  const forge = await until(async () => {
+    const c = await cyber();
+    return c?.query === "forge.bitblocks.network" && c.shown.includes("The Forge · Alpha") &&
+      c.halls.search.settled && c.halls.search.softs > 0 && ownPictures.includes("/previews/" + softHash + ".webp") ? c : null;
+  }, 20000);
+  check("Forge stands in the search hall with the current mirrored soft panorama", !!forge, { softHash, shown: forge?.shown });
+  await turnTo("cyberspace-panel");
+  await press("cyberspace-box");
+  await page.waitForTimeout(300);
+  await page.keyboard.press("Control+A");
+  await page.keyboard.press("Backspace");
+  await page.keyboard.press("Enter");
+  await until(async () => (await cyber())?.query === "", 10000);
 
   // ---- What the place is called, and what it says: "Cyberspace", once.
   const title = await ev(() => window.__bitportalTest.controls?.view?.().title ?? null);
