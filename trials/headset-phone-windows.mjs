@@ -98,6 +98,9 @@ async function headset(name, { windows = true, phoneSignsIn = false, less = fals
     return portal(route, url.pathname);
   });
   const page = await ctx.newPage();
+  // The room's own word of who it chose (src/walk/main.ts, `chooseWho`): "[bitportal] who (why): …; the room chose …".
+  const whoLines = [];
+  page.on("console", (m) => { if (m.text().startsWith("[bitportal] who (")) whoLines.push(m.text()); });
   const errors = [];
   page.on("pageerror", (e) => errors.push(String(e).slice(0, 200)));
   const popups = [];
@@ -252,16 +255,19 @@ async function headset(name, { windows = true, phoneSignsIn = false, less = fals
     check(n(`and the way out was said first: "${LEAVING}"`), said.some((t) => t.startsWith(LEAVING)), said);
   }
   check(n("never said it can't sign them in from a phone, as the page opens"), !said.some((t) => /can't sign you in from a phone/.test(t)), said);
-  // The phone page closed with nobody signed in: the room heard how it ended, so it is waiting on it and would read
-  // itself again had the phone signed them in.
+  // The phone page closed with nobody signed in: the room heard how it ended, so it is waiting on it and would take
+  // who they are again had the phone signed them in.
   if (phoneSignsIn) {
     // The phone finished: the signer now holds an account with BitPortal's set, and the phone page closes. The room
-    // reads itself again, as whoever is signed in now, and says who that is on You.
+    // takes whoever is signed in now, in place, and says who that is on You.
     phoneDone = true;
     if (win) await win.close().catch(() => {});
-    // The room is a frame of the page that keeps the screen (/shell/): it is that frame that reads itself again.
-    const again = await until(async () => { try { return (await ev(() => performance.getEntriesByType("navigation")[0]?.type)) === "reload" && (await ev(() => window.__bitportalTest?.state?.ready === true)) ? true : null; } catch { return null; } }, 30000);
-    check(n("the phone signed them in: the room reads itself again"), !!again, null);
+    // The room takes who they are now in place (PR 538): it chooses again, and says so on its console, with no reload,
+    // which in a headset would leave VR and come back by a crossing.
+    const seen = whoLines.length;
+    const again = await until(() => (whoLines.slice(seen).some((l) => /^\[bitportal\] who \(after a press of theirs\)/.test(l)) ? true : null), 30000);
+    const reloaded = await ev(() => performance.getEntriesByType("navigation")[0]?.type).catch(() => null);
+    check(n("the phone signed them in: the room chooses who they are again, in place, with no reload"), !!again && reloaded !== "reload", { who: whoLines.slice(seen), navigation: reloaded });
     // Who they are, on You: read from the menu's own model (the kit's `controls.view()`), what the menu draws.
     const view = () => ev(() => JSON.stringify(window.__bitportalTest.controls.view())).catch(() => "");
     if (!less) {
