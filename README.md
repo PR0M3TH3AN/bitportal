@@ -1205,12 +1205,12 @@ hall as later pages, so nothing standing moves; a hall that has run out while a
 page from further back is still coming waits for it under the kit's "More doors
 are on their way".
 
-A search costs little in a frame. An event object found good once isn't hashed
-again (`src/shared/verified.ts`; a copy is checked in full). The room's reading of
-the operators' lists is worked out once while its events stay the same, for 30 s
-at most (`accessOf`). Cyberspace's own shader programs are made as you enter, before
-it is shown (for a second at most, and not in a headset, as the kit's
-`warmPrograms`). `test/search-cheaper.test.ts` pins the first two.
+A search costs little in a frame. An event object found good once, and unchanged
+since, isn't hashed again (the kit's `verifyEvent`, 0.165.0; a copy is checked in
+full). The room's reading of the operators' lists is worked out once while its
+events stay the same, for 30 s at most (`accessOf`). Cyberspace is held undrawn as
+you enter until its shader programs are made, for a second at most (the kit's
+`holdUntilWarm`). `test/search-cheaper.test.ts` pins the first two.
 
 Doors in the search arm hold still under a visitor. A search of their own that finishes after they chose someone
 else's leaves that search standing. The same search of someone else's, with the same doors, isn't laid again when
