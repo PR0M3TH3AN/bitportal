@@ -20,6 +20,9 @@
  * - **Headset:** point at a line and pull the trigger, as the kit's menus are pressed. The stick isn't taken: it
  *   walks, and the wrist menu is as it always is.
  *
+ * Given a `voice` (`nswp-sdk/voice`, where the world switches it on), each line is also heard, in the character's own
+ * voice, from where they stand; the lines they may say next are made while the visitor chooses, and closing stops it.
+ *
  * Walking away (`WALK_AWAY`) ends it. A line is text: drawn, never run. A conversation can't press the visitor's menu
  * or ask anything of their signer: its effects are the runner's few, and an order is the world's to check.
  *
@@ -97,7 +100,32 @@ export interface AddTalkOptions {
     face?: {
         speaking(seconds: number): void;
     };
+    /**
+     * Their voice: each line heard as it is shown (`nswp-sdk/voice`'s `createVoice`, or anything with the same calls).
+     * It may be on its way (the world loads it when first wanted): lines said before it is here are only shown.
+     */
+    voice?: TalkVoice | Promise<TalkVoice>;
 }
+/** What a talk asks of a voice: `nswp-sdk/voice`'s `Voice` is one. */
+export interface TalkVoice {
+    /** Say a line as `who`, from `where` (`pan` -1 left to 1 right, `gain` 0 to 1). True if it was heard. */
+    say(who: string, text: string, where?: {
+        pan: number;
+        gain: number;
+    }): Promise<boolean>;
+    /** Lines `who` may say soon: made ahead. */
+    expect?(who: string, lines: readonly string[]): void;
+    /** Stop whatever is being said. */
+    hush?(): void;
+}
+/**
+ * Where a character is heard from, by a listener's ears: `pan` -1 full left to 1 full right, by the side they are on
+ * from the way `camera` faces. Near enough to talk to, they are heard at full loudness.
+ */
+export declare function talkHeardFrom(camera: THREE.Object3D, who: THREE.Object3D): {
+    pan: number;
+    gain: number;
+};
 /** What the panel shows now, for a test or a world that draws its own. */
 export interface TalkView {
     open: boolean;

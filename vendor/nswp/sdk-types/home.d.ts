@@ -166,6 +166,8 @@ export declare function createHalo(color: THREE.ColorRepresentation, size: numbe
  */
 export declare function createHome(layout: Layout, opts?: HomeOptions): Home;
 export { PORTAL_WIDTH, PORTAL_HEIGHT } from "./models.js";
+export { leadsToMainPlace } from "./main-door.js";
+export { mainDoorCandidates, mainDoorSpot, mainDoorTries, MAIN_DOOR_ROOM, MAIN_DOOR_SPOTS, type MainDoorCandidate, type MainDoorSpot, type MainDoorSpotOptions, type MainDoorTry } from "./main-door-spot.js";
 export { createDoorOffers, doorOfferPlaces, OFFER_COLUMN_X, OFFER_ICONS, OFFER_TILE, OFFER_TILES_KEPT, offerTilesInfo, type DoorOffers, type DoorOffersOptions } from "./door-offers.js";
 export { createEnvironment, GROUND, type Environment, type EnvironmentOptions } from "./environment.js";
 export { createGlowWalls, GLOW_MOTES_MOST, GLOW_RUN_SHORTEST, GLOW_WALL_COLOR, GLOW_WALL_DENSITY, GLOW_WALL_FADE, GLOW_WALL_HEIGHT, GLOW_WALL_LANE, type GlowRun, type GlowSegment, type GlowWalls, type GlowWallsOptions } from "./glow-walls.js";

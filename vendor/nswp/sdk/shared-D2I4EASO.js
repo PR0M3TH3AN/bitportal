@@ -2373,7 +2373,7 @@ function addMainDoorFrame(b) {
     path.push({ p, x, y: [0, 0, 1], t });
   };
   add(arch, [-MD_R, MD_FOOT, 0], [-1, 0, 0]);
-  const STEPS = 32;
+  const STEPS = 20;
   for (let i = 0; i <= STEPS; i++) {
     const a = Math.PI - i / STEPS * Math.PI;
     add(arch, [Math.cos(a) * MD_R, MAIN_DOOR_SPRING + Math.sin(a) * MD_R, 0], [Math.cos(a), Math.sin(a), 0]);
@@ -2397,7 +2397,7 @@ function addMainDoorFrame(b) {
   const meet = Math.acos(-(MD_R + MD_HW) / MD_WING_R);
   for (const side of [-1, 1]) {
     const points = [[[-MD_WING_R, 0.06, -0.02], [-1, 0, 0]]];
-    const W = 14;
+    const W = 8;
     for (let i = 0; i <= W; i++) {
       const a = Math.PI - i / W * (Math.PI - meet);
       points.push([[Math.cos(a) * MD_WING_R, MD_WING_SPRING + Math.sin(a) * MD_WING_R, -0.02], [Math.cos(a), Math.sin(a), 0]]);

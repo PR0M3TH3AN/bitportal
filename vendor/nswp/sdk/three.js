@@ -34,6 +34,8 @@ import {
   JUMP_SPEED,
   LIBRARY_LIMITS,
   LOOK_BESIDE_GAP,
+  MAIN_DOOR_ROOM,
+  MAIN_DOOR_SPOTS,
   OPENING_MS,
   OWN_PAGE_WORDS,
   PAD_SIZES,
@@ -141,8 +143,11 @@ import {
   laySign,
   leadsToMainPlace,
   lineSeconds,
+  mainDoorCandidates,
   mainDoorDetail,
   mainDoorFrameGeometry,
+  mainDoorSpot,
+  mainDoorTries,
   offerItemFor,
   onHereAs,
   ordinal,
@@ -160,6 +165,8 @@ import {
   runInBox,
   sayInputSources,
   seekPass,
+  sessionFeatures,
+  sessionInit,
   setLabelText,
   setPortalPicture,
   signerAction,
@@ -171,6 +178,7 @@ import {
   takeArrival,
   takePicture,
   takeSelfie,
+  talkHeardFrom,
   talkLines,
   textSprite,
   turnAbout,
@@ -191,7 +199,7 @@ import {
   worldSaves,
   worldSigner,
   youCard
-} from "./shared-FICC6XWD.js";
+} from "./shared-GSVK2UXQ.js";
 import {
   DOCENT_LIMITS,
   DOCENT_MESH,
@@ -217,7 +225,7 @@ import {
   mirroredGrip,
   palmOnGrip,
   shareSkeletons
-} from "./shared-EHBOIYE2.js";
+} from "./shared-D2I4EASO.js";
 import {
   addDoorControls,
   vouchedWords
@@ -331,7 +339,7 @@ import {
   setShowsItems,
   showsBought,
   showsItems
-} from "./shared-WPEILUMO.js";
+} from "./shared-5TD7SWQL.js";
 import {
   askOwn,
   askWell,
@@ -431,8 +439,10 @@ export {
   MAIN_DOOR_HEIGHT,
   MAIN_DOOR_HYPERSPACE,
   MAIN_DOOR_NEON,
+  MAIN_DOOR_ROOM,
   MAIN_DOOR_SCALE,
   MAIN_DOOR_SIGN_HEIGHT,
+  MAIN_DOOR_SPOTS,
   MAIN_DOOR_SPRING,
   MEANT_THINGS_MOST,
   MEAN_REACH,
@@ -612,8 +622,11 @@ export {
   loadPictureDots,
   lookAfter,
   lookScale,
+  mainDoorCandidates,
   mainDoorDetail,
   mainDoorFrameGeometry,
+  mainDoorSpot,
+  mainDoorTries,
   markComingBack,
   mayHold,
   mirroredGrip,
@@ -657,6 +670,8 @@ export {
   searchWavlake,
   seekPass,
   sendWell,
+  sessionFeatures,
+  sessionInit,
   setLabelText,
   setLookScale,
   setPortalPicture,
@@ -679,6 +694,7 @@ export {
   takeArrival,
   takePicture,
   takeSelfie,
+  talkHeardFrom,
   talkLines,
   textSprite,
   toPcm16,

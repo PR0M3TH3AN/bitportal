@@ -32,6 +32,20 @@ export declare function mainDoorFrameGeometry(): THREE.BufferGeometry;
  * wants things still), `uAim`, and `uLayers`, how many walls of streaks (3 full, 2 light).
  */
 export declare function hyperspaceMaterial(detail?: MainDoorDetail): THREE.ShaderMaterial;
+/**
+ * The frame with its neon and the opening, as one geometry, so the door is drawn in one call where it was two (the
+ * orchestrator, 2026-12-15: a door the kit stands in every world should cost as little as it can). A vertex attribute,
+ * `part`, says which: 0 the frame, 1 the opening (a plane `PORTAL_WIDTH` by `MAIN_DOOR_HEIGHT`, standing on the floor).
+ * Drawn in `mainDoorMaterial`. Built once and shared.
+ */
+export declare function mainDoorGeometry(): THREE.BufferGeometry;
+/**
+ * The main place's door in one material: the frame in alloy (alloy.ts, lit warm, its neon pulsing), the opening in
+ * hyperspace (`hyperspaceMaterial`), chosen by `part` (`mainDoorGeometry`). Its uniforms are both of theirs, the
+ * hyperspace's clock as `uHyperTime` (held while the visitor wants things still) beside the alloy's `uTime`, and one
+ * `uAim` for both. Drawn on both sides, as the opening is.
+ */
+export declare function mainDoorMaterial(detail?: MainDoorDetail): THREE.ShaderMaterial;
 /** Whether the visitor wants things still (`prefers-reduced-motion`, or the motion setting in their look): asked a few times a second at most. */
 export declare function mainDoorStill(): () => boolean;
 /** The warm neon, as a colour. */

@@ -52,4 +52,13 @@ export declare const GROUND = 263947;
  * Overlays that ignore depth are all transparent, so they are drawn after it whatever their order.
  */
 export declare const SKY_ORDER = 9999;
+/**
+ * Shapes placed many times, as one geometry: each copy's positions turned by its placement, its normals by the
+ * placement's own 3 × 3 (as the alloy's `mat3(modelMatrix * instanceMatrix) * normal` did, so it shades exactly as an
+ * InstancedMesh of it did), and everything else copied. Every shape has the same attributes, and none is indexed.
+ */
+export declare function bakePlaced(parts: {
+    geometry: THREE.BufferGeometry;
+    at: THREE.Matrix4[];
+}[]): THREE.BufferGeometry;
 export declare function createEnvironment(accent: THREE.ColorRepresentation, opts?: EnvironmentOptions): Environment;

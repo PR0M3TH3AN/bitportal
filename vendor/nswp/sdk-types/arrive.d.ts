@@ -1,5 +1,20 @@
-/** What the kit asks a headset session for, here and in `addViewControls`: the same, so the one may stand for the other. */
+/**
+ * What the kit asks a headset session for, here and in `addViewControls`: the same, so the one may stand for the other.
+ * These are the kit's own; a world adds its own to every ask with `sessionFeatures`, and `sessionInit()` is what is
+ * asked with.
+ */
 export declare const ARRIVE_SESSION_INIT: XRSessionInit;
+/**
+ * Ask every headset session the kit asks for, from now on, for these WebXR features too: `"layers"` (projection layers,
+ * which multiview needs), `"depth-sensing"`, `"hit-test"`, `"anchors"`, any the browser knows. In place of wrapping
+ * `navigator.xr.requestSession`. Always optional: a browser without one still gives the session, and the session's
+ * `enabledFeatures` says what it was given. Call it first thing, before `arriveImmersive` (or give them to it as
+ * `features`), so the session asked for on arriving has them too: a session already asked for keeps what it was
+ * asked with. A name given twice is asked for once.
+ */
+export declare function sessionFeatures(...names: string[]): void;
+/** What the kit asks a headset session for now: `ARRIVE_SESSION_INIT`, with any feature a world added. */
+export declare function sessionInit(): XRSessionInit;
 /** The quiet room's card: its size in metres, how far ahead it hangs, and its picture's pixels. */
 export declare const ARRIVE_CARD: {
     readonly wide: 1.2;
@@ -19,6 +34,8 @@ export interface ArriveImmersiveOptions {
      * never stops that.
      */
     immersive?: boolean;
+    /** WebXR features to ask every headset session for, this one first (`sessionFeatures`): `["layers"]`, say. */
+    features?: string[];
 }
 export interface ArrivalTimes {
     /** When `arriveImmersive` was called, and when the session was asked for and given (ms from the page's start), or null. */
