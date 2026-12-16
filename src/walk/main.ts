@@ -2138,13 +2138,14 @@ async function start(): Promise<void> {
     if (renderer.xr.isPresenting) {
       const signedIn = await asideFor("sign-in", () => signInWindow("ask") ?? { shown: false, done: Promise.resolve(false) });
       if (signedIn) return readAgain();
-      return void controls.say("You weren't signed in", `The window at ${signInHost()} was closed before you allowed BitPortal, or your browser didn't let it open. Press Sign in to try again.`);
+      // What to do next on the line itself, out of VR and in a hurry; why, behind More.
+      return void controls.say("You weren't signed in. Press Sign in to try again", `The window at ${signInHost()} was closed before you allowed BitPortal, or your browser didn't let it open.`);
     }
     const here = panelHere();
     if (await signIn()) return readAgain();
     // A panel that never came up is said by the menu itself, with what to do next.
     if (here && !panelHere()) return;
-    controls.say("You weren't signed in", here ? `${signInHost()} was closed before you allowed BitPortal. Press Sign in to try again.` : `The window at ${signInHost()} was closed before you allowed BitPortal, or your browser didn't let it open. Press Sign in to try again.`);
+    controls.say("You weren't signed in. Press Sign in to try again", here ? `${signInHost()} was closed before you allowed BitPortal.` : `The window at ${signInHost()} was closed before you allowed BitPortal, or your browser didn't let it open.`);
   };
   // "Sign In using Phone", in a headset, for nobody signed in or a guest: BitLogin's own /headset/ page, where its
   // code, QR and the number to match are shown, never on this site. Once someone is signed in, the room is read again.
