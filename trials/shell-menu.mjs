@@ -154,12 +154,13 @@ const pressUntil = async (locator, follows, tries = 4) => {
   return false;
 };
 /** Wait for something to be so, for as long as a busy machine may need. */
-const until = async (so, ms = 15000) => { for (const end = Date.now() + ms; Date.now() < end; ) { now(`waiting until ${String(so).replace(/\s+/g, " ").slice(0, 90)}`); if (await so().catch(() => false)) return true; await wait(100); } return false; };
+const until = async (so, ms = 15000) => { for (const end = Date.now() + ms; Date.now() < end; ) { now(`waiting until ${String(so).replace(/\s+/g, " ").slice(0, 90)}`); if (await Promise.resolve().then(so).catch(() => false)) return true; await wait(100); } return false; };
 /**
  * Whether something comes to be so and stays so. Not the same as catching it once: the keys can be given to the
  * frame and taken back two thousandths of a second later, and a look at the right moment would call that a pass.
  */
-const holds = async (so) => (await until(so)) && (await wait(500), await so().catch(() => false));
+// A thing looked for may throw before it is even a promise (a frame between two pages): counted as not so, never a stop.
+const holds = async (so) => (await until(so)) && (await wait(500), await Promise.resolve().then(so).catch(() => false));
 /** A real press, at the middle of something of the shell's. */
 /**
  * What is at a place on the screen, looked for through the menu's own roots, against the thing meant to be pressed
@@ -545,7 +546,8 @@ await page.evaluate(() => localStorage.removeItem("bitportal:reported"));
 // ---- through a door: the Airlock, and the next world, under the same menu
 const OTHER = process.env.OTHER ?? WORLD.replace(/:(\d+)$/, (_, p) => `:${Number(p) - 1}`);
 const airlock = () => frameNamed("/go/");
-const continueOn = () => airlock().getByRole("button", { name: /^Continue to / });
+// Nothing while the Airlock's frame is between pages: a locator that matches nothing, not a throw (runner job 27d).
+const continueOn = () => (airlock() ?? page.locator("#no-airlock-frame")).getByRole("button", { name: /^Continue to / });
 /** From the world, by a door of its own in the shell's menu, as far as the Airlock's question. Returns the door's name. */
 const toTheAirlock = async () => {
   await page.goto("about:blank");
@@ -598,6 +600,7 @@ if (airlock()) {
   // Again, and on through the door this time, by a real press on the Airlock's own button.
   doorName = await toTheAirlock();
   if (airlock()) {
+    await until(() => continueOn().isVisible(), 20000);
     await pressInView(continueOn());
     // The world the door leads to: OTHER where it was given, else whatever world comes into the frame that isn't
     // this site, the world left, or the sign-in address (live, worlds have no port to count OTHER from).
