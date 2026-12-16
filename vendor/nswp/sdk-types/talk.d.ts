@@ -79,6 +79,8 @@ export interface AddTalkOptions {
         say?(text: string): void;
         store: StoryStore | Promise<StoryStore>;
     };
+    /** Keep the choices in view on flat screens even when summoned from a menu facing away. */
+    frameReplies?: boolean;
     camera: THREE.Camera;
     /** Where the panel hangs: the scene, or the world's root. */
     parent: THREE.Object3D;

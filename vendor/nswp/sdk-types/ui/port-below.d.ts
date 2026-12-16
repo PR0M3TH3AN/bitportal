@@ -18,6 +18,7 @@
 import { type MenuRoomWord, type MenuSaveType, type MenuSettings, type MenuWorld, type TravelSettings } from "@nswp/core";
 import { type Controls, type UiAction, type UiView } from "./model.js";
 import type { WorldPort } from "./port.js";
+import { type LendOptions } from "./lend-tab.js";
 /** Before the id of everything that is the world's, in what the menu draws: so a world's id can never be one of the client's own. */
 export declare const WORLDS = "world:";
 /**
@@ -218,6 +219,14 @@ export interface MenuBelow {
         tints?: Record<string, string>;
         script?: string;
     }): Promise<boolean>;
+    /**
+     * Lend a tab of the client's own to the page in the frame, to draw in its own menu where the client's can't be seen
+     * (a headset session), or take it back (null): protocol/02-doors.md, "A tab the client lends". Only to the page
+     * that said `here`, and only until another comes up: lend again for each page that may have it. Whatever is lent,
+     * that page can read and press, so lend only to one trusted as the visitor's own (BitPortal: a world announced by
+     * a key they listed as theirs). Its conversation goes with it only where `letters` says it is the tab's.
+     */
+    lendTab(section: string | null, o?: LendOptions): void;
     dispose(): void;
 }
 /** The client's end of the port, for the frame the world is shown in. */

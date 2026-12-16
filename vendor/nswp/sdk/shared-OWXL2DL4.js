@@ -9,6 +9,22 @@ function cleanStood(input, now, maxAgeSec = 12 * 3600) {
   const y = finite(s.y) && Math.abs(s.y) <= 1e3 ? { y: s.y } : {};
   return { x: s.x, ...y, z: s.z, yaw: (s.yaw % 360 + 360) % 360, headset: s.headset === true, at: s.at };
 }
+var STAY_BACK_SEC = 30 * 60;
+var pathNow = () => typeof location === "undefined" ? "" : location.pathname;
+var sessionOrNull = () => {
+  try {
+    return sessionStorage;
+  } catch {
+    return null;
+  }
+};
+function markComingBack(o = {}) {
+  const storage = o.storage === void 0 ? sessionOrNull() : o.storage;
+  try {
+    storage?.setItem(`nswp:stood-back:${o.name ?? pathNow()}`, String((o.now ?? (() => Math.floor(Date.now() / 1e3)))()));
+  } catch {
+  }
+}
 function wasRefreshed() {
   try {
     const nav = performance.getEntriesByType("navigation")[0];
@@ -24,16 +40,26 @@ function createStay(o = {}) {
     storage = o.storage === void 0 ? sessionStorage : o.storage;
   } catch {
   }
-  const key3 = `nswp:stood:${o.name ?? (typeof location === "undefined" ? "" : location.pathname)}`;
+  const key3 = `nswp:stood:${o.name ?? pathNow()}`;
+  const backKey = `nswp:stood-back:${o.name ?? pathNow()}`;
+  let cameBack = false;
+  try {
+    const marked = Number(storage?.getItem(backKey));
+    if (storage?.getItem(backKey) != null) storage.removeItem(backKey);
+    cameBack = Number.isFinite(marked) && marked > 0 && marked <= now() + 60 && now() - marked <= STAY_BACK_SEC;
+  } catch {
+  }
   let before = null;
-  if (o.refreshed ?? wasRefreshed()) {
+  if (cameBack || (o.refreshed ?? wasRefreshed())) {
     try {
       before = cleanStood(JSON.parse(storage?.getItem(key3) ?? "null"), now());
     } catch {
     }
   }
+  if (!before) cameBack = false;
   return {
     before,
+    cameBack,
     keep(s) {
       const stood = cleanStood({ ...s, at: now() }, now());
       if (!stood) return;
@@ -531,6 +557,8 @@ var LiveKeys = class {
 };
 
 export {
+  STAY_BACK_SEC,
+  markComingBack,
   wasRefreshed,
   createStay,
   placeKeys,

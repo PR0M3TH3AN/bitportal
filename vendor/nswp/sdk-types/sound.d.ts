@@ -156,10 +156,10 @@ export interface Sounds {
      * Where a world's own sound goes in, to be heard as the place's (a choir of its own singers, each through its own
      * panner; a machine's hum): it rings with the room's echo and passes the one limiter, as the kit's own sounds do.
      * "music" is heard at the visitor's music volume, and steps back while their own music plays, as the place's music
-     * does; "effects" at their effects volume. "All sound off" silences both. Connect nodes made in `context` to it;
+     * does; "effects" at their effects volume. "All sound off" silences all three. Character speech uses "voices" at the Voices level. Connect nodes made in `context` to it;
      * never to the context's own destination, where nothing of the visitor's rules them.
      */
-    input(layer: "music" | "effects"): AudioNode;
+    input(layer: "music" | "effects" | "voices"): AudioNode;
     /** How loud everything going out is right now, from 0. For tests. */
     loudness(): number;
     /**

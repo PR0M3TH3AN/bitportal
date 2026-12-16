@@ -3,7 +3,7 @@ import {
 } from "./shared-EGXGKKYY.js";
 import {
   visitorsOwnRow
-} from "./shared-RZW6QWT4.js";
+} from "./shared-3W6VF3GT.js";
 import {
   barWheel,
   overWorld
@@ -16,7 +16,7 @@ import {
   loadPicture,
   plainPress,
   viewCovers
-} from "./shared-FLL4QPSF.js";
+} from "./shared-HNOBJK4Z.js";
 import "./shared-W7K55XR5.js";
 import {
   changeSettings,
@@ -160,6 +160,86 @@ function keepMenu(controls, above, mount) {
   };
 }
 
+// packages/sdk/src/ui/lent-tab.ts
+var LENT = "lent:";
+function createLentTab(controls, say) {
+  let tab = null;
+  let section = "";
+  let rows = [];
+  let letters = null;
+  const up = (id, typed) => say({ tabPress: id, ...typed === void 0 ? {} : { typed } });
+  const putAway = () => {
+    for (const id of rows) controls.remove(id);
+    rows = [];
+    if (letters !== null) {
+      letters = null;
+      controls.letters.detach();
+    }
+  };
+  return {
+    take(next) {
+      if (!next) {
+        tab = null;
+        putAway();
+        return;
+      }
+      const sectionNow = `${LENT}${next.id}`;
+      if (sectionNow !== section) putAway();
+      section = sectionNow;
+      tab = next;
+      for (const id of rows) controls.remove(id);
+      controls.addSection({ id: section, label: next.label, ...next.icon ? { icon: next.icon } : {}, note: () => tab && `${LENT}${tab.id}` === section ? tab.note ?? "" : "" });
+      rows = next.rows.map((r) => `${LENT}${r.id}`);
+      controls.add(
+        ...next.rows.map(
+          (r) => ({
+            id: `${LENT}${r.id}`,
+            section,
+            label: r.label,
+            ...r.short ? { short: r.short } : {},
+            ...r.icon ? { icon: r.icon } : {},
+            kind: r.kind,
+            ...r.on === void 0 ? {} : { on: () => r.on === true },
+            ...r.tone ? { tone: r.tone } : {},
+            ...r.kind === "copy" ? { copy: r.copy ?? "" } : {},
+            // A line is read, and a copy row is copied here: neither goes up. A field goes up with what was typed.
+            act: (typed) => {
+              if (r.kind === "button") up(r.id);
+              else if (r.kind === "field" && typed !== void 0) up(r.id, typed);
+            }
+          })
+        )
+      );
+      const l = next.letters;
+      if (!l) {
+        if (letters !== null) letters = null, controls.letters.detach();
+        return;
+      }
+      if (letters === l.id) return void controls.letters.touch();
+      letters = l.id;
+      const now = () => tab?.letters;
+      controls.letters.attach({
+        with: () => now()?.with ?? "",
+        lines: () => (now()?.lines ?? []).map((x) => ({ key: x.key, mine: x.mine, who: x.who, text: x.text, at: x.at, ...x.state ? { state: x.state } : {} })),
+        ordered: true,
+        limit: l.limit,
+        title: (name) => now()?.title || name,
+        lead: () => now()?.lead ?? "",
+        said: () => now()?.said ?? "",
+        suggestion: () => now()?.suggestion ?? "",
+        // Sent up as words; the client sends it, and its next words show it on its way, or gone.
+        send: async (text) => {
+          const id = now()?.id;
+          if (!id) return { ok: false, said: "That conversation has gone." };
+          up(id, text);
+          return { ok: true, said: "" };
+        }
+      });
+      controls.signal("open:letters");
+    }
+  };
+}
+
 // packages/sdk/src/menu-above.ts
 speakMenu(MENU_VERSION);
 async function bitmapOf(from) {
@@ -189,7 +269,7 @@ var CLIENTS = [
   "bl-files"
 ];
 var ASKS_FIRST = "bl-asks";
-var VISITORS_ROWS = ["back", "main", "home", "go-home", "doors", "list"];
+var VISITORS_ROWS = ["back", "main", "home", "go-home", "doors", "list", "agents"];
 var COLOR = /^#[0-9a-f]{6}$/;
 var EVERY_MS = 125;
 var rowOf = (item, onBar) => ({
@@ -240,7 +320,7 @@ function describeWorld(view, state = {}, help = "", own = false) {
     state: view.heldSide === "left" ? { ...state, heldSide: "left" } : state,
     target: view.target ? [view.target, ...view.detail].slice(0, 6) : [],
     loading: view.loading,
-    sections: [...view.sections].sort((a, b) => Number(b.id === ASKS_FIRST) - Number(a.id === ASKS_FIRST)).filter((s) => !leftOut.includes(s.id)).map((s) => ({
+    sections: [...view.sections].sort((a, b) => Number(b.id === ASKS_FIRST) - Number(a.id === ASKS_FIRST)).filter((s) => !leftOut.includes(s.id) && !s.id.startsWith(LENT)).map((s) => ({
       id: s.id,
       label: s.label,
       ...s.icon ? { icon: s.icon } : {},
@@ -389,6 +469,7 @@ function portAbove(controls, opts = {}) {
     covers = null;
     if (has) describe();
     else {
+      lent.take(null);
       if (waiting) clearTimeout(waiting);
       waiting = null;
       named = /* @__PURE__ */ new Map();
@@ -456,6 +537,7 @@ function portAbove(controls, opts = {}) {
   };
   let leaving = null;
   let open = false;
+  const lent = createLentTab(controls, (word) => has && above.say(word));
   let covers = null;
   const viewSize = () => opts.view?.() ?? { w: typeof innerWidth === "number" ? innerWidth : 0, h: typeof innerHeight === "number" ? innerHeight : 0 };
   above.hear((data) => {
@@ -473,6 +555,7 @@ function portAbove(controls, opts = {}) {
     if (word.what === "playing") return void hearPlaying(word.playing);
     if (word.what === "covers") return void (covers = word.covers);
     if (word.what === "mic") return void heardClientMic(word.mic);
+    if (word.what === "clientTab") return void lent.take(word.tab);
     if (word.what === "tile") return void (controls.view().world?.press && controls.worldTile?.press?.());
     if (word.what === "press") {
       const row = named.get(word.press);
@@ -618,6 +701,7 @@ function portAbove(controls, opts = {}) {
       keys?.removeEventListener("keydown", onKey, listening);
       keys?.removeEventListener("keyup", swallow, listening);
       stopOpening();
+      lent.take(null);
       watchers.clear();
       know();
       stopCover();

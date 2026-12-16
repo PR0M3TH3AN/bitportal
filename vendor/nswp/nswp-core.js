@@ -9,7 +9,7 @@ var SCHEMAS = {
   arrival: "nswp/arrival/0.3"
 };
 var WELL_KNOWN_PATH = "/.well-known/nswp.json";
-var KIT_VERSION = "0.160.2";
+var KIT_VERSION = "0.161.0";
 function parseKitVersion(v) {
   const m = typeof v === "string" ? /^(\d{1,4})\.(\d{1,4})\.(\d{1,4})$/.exec(v) : null;
   return m ? [Number(m[1]), Number(m[2]), Number(m[3])] : null;
@@ -6549,7 +6549,7 @@ function buildAirlockUrl(airlock, dest, opts = {}) {
   const parts2 = [`to=${encodeURIComponent(to)}`];
   if (dest.naddr && dest.url) parts2.push(`url=${encodeURIComponent(dest.url)}`);
   if (dest.entryPoint) parts2.push(`entry=${encodeURIComponent(dest.entryPoint)}`);
-  parts2.push(...opts.ask ? ["ask=1"] : [], ...opts.who === "look" ? ["who=look"] : opts.who ? ["who=1"] : [], ...stateFlags(opts), ...isForm(opts.form) ? [`form=${opts.form}`] : [], ...settingsFlag(opts), ...blockedFlag(opts));
+  parts2.push(...opts.ask ? ["ask=1"] : [], ...opts.who === "look" ? ["who=look"] : opts.who === "agents" ? ["who=agents"] : opts.who ? ["who=1"] : [], ...stateFlags(opts), ...isForm(opts.form) ? [`form=${opts.form}`] : [], ...settingsFlag(opts), ...blockedFlag(opts));
   u.hash = parts2.join("&");
   return u.href;
 }
@@ -6607,6 +6607,7 @@ function parseAirlockFragment(hash) {
   if (params.get("ask") === "1") req.ask = true;
   if (params.get("who") === "1") req.who = "identity";
   else if (params.get("who") === "look") req.who = "look";
+  else if (params.get("who") === "agents") req.who = "agents";
   if (params.get("joined") === "1") {
     req.joined = true;
     if (params.get("mic") === "1") req.mic = true;
@@ -6750,12 +6751,69 @@ function pickRelays(o) {
 var RELAY_ANSWER_MS = 1500;
 var RELAY_KEEP_MS = 3e4;
 var RELAY_SUBS_PER_SOCKET = 8;
+var AUTH_KIND = 22242;
+var RELAY_AUTH_MS = 4e3;
+function isRelayAuthFor(event, relay, challenge2) {
+  if (!verifyEvent(event) || event.kind !== AUTH_KIND || event.content !== "") return false;
+  const one = (name) => event.tags.filter((t) => t[0] === name);
+  const r = one("relay"), c = one("challenge");
+  return r.length === 1 && c.length === 1 && r[0][1] === relay && c[0][1] === challenge2;
+}
+function signInOn(c, auth) {
+  if (c.signIn) return c.signIn;
+  if (c.ended) return Promise.resolve(false);
+  const attempt = (async () => {
+    if (!c.challenge)
+      await new Promise((resolve) => {
+        const waiters = c.challengeWait ??= /* @__PURE__ */ new Set();
+        const go = () => {
+          clearTimeout(timer);
+          waiters.delete(go);
+          resolve();
+        };
+        const timer = setTimeout(go, RELAY_ANSWER_MS);
+        waiters.add(go);
+      });
+    const challenge2 = c.challenge;
+    if (!challenge2 || c.ended) return false;
+    let event = null;
+    try {
+      event = await auth(c.url, challenge2);
+    } catch {
+      event = null;
+    }
+    if (!event || !isRelayAuthFor(event, c.url, challenge2) || c.ended || c.challenge !== challenge2) return false;
+    const sent = event;
+    return new Promise((resolve) => {
+      const timer = setTimeout(() => finish(false), RELAY_AUTH_MS);
+      const finish = (ok) => {
+        clearTimeout(timer);
+        if (c.authWait?.id === sent.id) c.authWait = void 0;
+        resolve(ok);
+      };
+      c.authWait = { id: sent.id, done: finish };
+      try {
+        c.ws.send(JSON.stringify(["AUTH", sent]));
+      } catch {
+        finish(false);
+      }
+    });
+  })();
+  c.signIn = attempt;
+  void attempt.then((ok) => {
+    if (!ok && c.signIn === attempt) c.signIn = void 0;
+  });
+  return attempt;
+}
+var wantsAuth = (words) => typeof words === "string" && words.startsWith("auth-required:");
 var conns = /* @__PURE__ */ new Map();
 var keepMs = () => typeof document !== "undefined" ? RELAY_KEEP_MS : 0;
 var relayCounts = { opened: 0, shared: 0 };
 function endConn(c, status) {
   if (c.ended) return;
   c.ended = true;
+  c.authWait?.done(false);
+  for (const go of [...c.challengeWait ?? []]) go();
   clearTimeout(c.idle);
   const list = conns.get(c.url)?.filter((x) => x !== c) ?? [];
   if (list.length) conns.set(c.url, list);
@@ -6798,6 +6856,13 @@ function joinRelay(url, user) {
         return;
       }
       if (!Array.isArray(data)) return;
+      if (data[0] === "AUTH" && typeof data[1] === "string") {
+        if (made.challenge !== data[1] && made.challenge) made.signIn = void 0;
+        made.challenge = data[1];
+        for (const go of [...made.challengeWait ?? []]) go();
+        return;
+      }
+      if (data[0] === "OK" && made.authWait && data[1] === made.authWait.id) return made.authWait.done(data[2] === true);
       for (const u of [...made.users]) u.heard(data);
     };
   }
@@ -6828,6 +6893,7 @@ async function queryRelays(relays, filter, timeoutMs = 4e3, o = {}) {
         let deadline = joinedAt + timeoutMs;
         let hardest = deadline;
         let heardBefore = 0;
+        let signing = false;
         const done = (s) => {
           if (status[url]) return;
           status[url] = s;
@@ -6877,7 +6943,26 @@ async function queryRelays(relays, filter, timeoutMs = 4e3, o = {}) {
               }
               deadline = Math.max(deadline, Math.min(Date.now() + fair, hardest));
             } else if (data[0] === "EOSE") done("eose");
-            else if (data[0] === "CLOSED") done(`closed: ${String(data[2] ?? "")}`);
+            else if (data[0] === "CLOSED") {
+              const c = conn;
+              if (!o.auth || signing || !c || !wantsAuth(data[2])) return done(`closed: ${String(data[2] ?? "")}`);
+              signing = true;
+              const refused = `closed: ${String(data[2] ?? "")}`;
+              clearTimeout(timer);
+              void signInOn(c, o.auth).then((ok) => {
+                if (status[url]) return;
+                if (!ok || c.ended) return done(refused);
+                try {
+                  c.ws.send(JSON.stringify(["REQ", subId, ...filters]));
+                } catch {
+                  return done(refused);
+                }
+                const now = Date.now();
+                deadline = now + timeoutMs;
+                hardest = now + timeoutMs + fair;
+                timer = setTimeout(due, timeoutMs);
+              });
+            }
           },
           ended: (s) => done(s)
         };
@@ -6901,13 +6986,14 @@ function latestAddressable(events) {
   }
   return [...best.values()];
 }
-async function publishEvent(relays, event, timeoutMs = 6e3) {
+async function publishEvent(relays, event, timeoutMs = 6e3, o = {}) {
   const status = {};
   await Promise.all(
     [...new Set(relays)].map(
       (url) => new Promise((resolve) => {
         let conn = null;
         let sent = false;
+        let signing = false;
         const done = (s) => {
           if (status[url]) return;
           status[url] = s;
@@ -6915,7 +7001,7 @@ async function publishEvent(relays, event, timeoutMs = 6e3) {
           if (conn && !conn.ended) leaveRelay(conn, user);
           resolve();
         };
-        const timer = setTimeout(() => done("timeout"), timeoutMs);
+        let timer = setTimeout(() => done("timeout"), timeoutMs);
         const user = {
           opened() {
             if (status[url] || sent || !conn) return;
@@ -6923,7 +7009,23 @@ async function publishEvent(relays, event, timeoutMs = 6e3) {
             conn.ws.send(JSON.stringify(["EVENT", event]));
           },
           heard(data) {
-            if (data[0] === "OK" && data[1] === event.id) done(data[2] ? "ok" : `rejected: ${String(data[3] ?? "")}`);
+            if (data[0] !== "OK" || data[1] !== event.id) return;
+            if (data[2]) return done("ok");
+            const refused = `rejected: ${String(data[3] ?? "")}`;
+            const c = conn;
+            if (!o.auth || signing || !c || !wantsAuth(data[3])) return done(refused);
+            signing = true;
+            clearTimeout(timer);
+            void signInOn(c, o.auth).then((ok) => {
+              if (status[url]) return;
+              if (!ok || c.ended) return done(refused);
+              try {
+                c.ws.send(JSON.stringify(["EVENT", event]));
+              } catch {
+                return done(refused);
+              }
+              timer = setTimeout(() => done("timeout"), timeoutMs);
+            });
           },
           // As before: a connection that fails says so; one closed with no OK is waited out to the bound.
           ended: (s) => void (s.startsWith("error") && done(s))
@@ -9037,7 +9139,11 @@ var MENU_LIMITS = {
   /** Pixels, for any number in what a client says its menu covers of a world's view, and in a world's `buttons`. */
   covers: 8192,
   /** Boxes in a world's `buttons`: the buttons it draws over its view, which a client's lines keep clear of. */
-  buttons: 8
+  buttons: 8,
+  /** Characters in a message of a conversation a client lends a world (`clientTab.letters`): a session's 8,000. */
+  letter: 8e3,
+  /** Lines of that conversation, the newest: older ones stay with the client. */
+  letterLines: 60
 };
 var MENU_WAIT_MS = 100;
 var MENU_SHOW_KEEP_MS = 2e3;
@@ -9314,9 +9420,73 @@ var naddrOfLook = (text3) => {
     return false;
   }
 };
+var LENT_KINDS = ["button", "line", "field", "copy"];
+var UNSEEN_BUT_LINES_ALL = new RegExp(UNSEEN_BUT_LINES.source, "g");
+var shownText = (v, most) => {
+  if (typeof v !== "string") return void 0;
+  const s = v.slice(0, most * 4).replace(UNSEEN_BUT_LINES_ALL, "");
+  if (!s.trim()) return void 0;
+  return count(s) <= most ? s : `${[...s].slice(0, most - 1).join("")}\u2026`;
+};
+function cleanMenuClientTab(input) {
+  if (!isObject(input)) return null;
+  const tabId = id(input.id);
+  const label = line2(input.label, MENU_LIMITS.label);
+  if (!tabId || !label) return null;
+  const tab = { id: tabId, label, rows: [] };
+  if (typeof input.icon === "string" && ICON_NAME.test(input.icon)) tab.icon = input.icon;
+  const note = line2(input.note, MENU_LIMITS.note);
+  if (note) tab.note = note;
+  const seen = /* @__PURE__ */ new Set();
+  for (const raw of (Array.isArray(input.rows) ? input.rows : []).slice(0, MENU_LIMITS.rows)) {
+    const row = readRow(raw, true, false, {});
+    if (!row || !LENT_KINDS.includes(row.kind) || seen.has(row.id)) continue;
+    seen.add(row.id);
+    delete row.picture;
+    delete row.bar;
+    tab.rows.push(row);
+  }
+  if (isObject(input.letters)) {
+    const l = input.letters;
+    const lettersId = id(l.id);
+    if (lettersId && !seen.has(lettersId)) {
+      const limit = typeof l.limit === "number" && Number.isInteger(l.limit) && l.limit > 0 ? Math.min(l.limit, MENU_LIMITS.letter) : MENU_LIMITS.letter;
+      const letters = {
+        id: lettersId,
+        with: line2(l.with, MENU_LIMITS.label) ?? "",
+        title: line2(l.title, MENU_LIMITS.label) ?? "",
+        lead: line2(l.lead, MENU_LIMITS.note) ?? "",
+        said: line2(l.said, MENU_LIMITS.label) ?? "",
+        suggestion: shownText(l.suggestion, limit) ?? "",
+        limit,
+        lines: []
+      };
+      const sent = Array.isArray(l.lines) ? l.lines.slice(-MENU_LIMITS.letterLines) : [];
+      const lines = [];
+      for (const raw of sent) {
+        if (!isObject(raw)) continue;
+        const key = id(raw.key);
+        const text3 = shownText(raw.text, MENU_LIMITS.letter);
+        if (!key || !text3 || typeof raw.at !== "number" || !Number.isFinite(raw.at)) continue;
+        lines.push({ key, mine: raw.mine === true, who: line2(raw.who, MENU_LIMITS.label) ?? "", text: text3, at: Math.max(0, Math.floor(raw.at)), ...raw.state === "sending" || raw.state === "failed" ? { state: raw.state } : {} });
+      }
+      let room = MENU_LIMITS.bytes - JSON.stringify({ ...tab, letters }).length;
+      let from = lines.length;
+      while (from > 0) {
+        const size = JSON.stringify(lines[from - 1]).length + 1;
+        if (size > room) break;
+        room -= size;
+        from--;
+      }
+      letters.lines = lines.slice(from);
+      tab.letters = letters;
+    }
+  }
+  return JSON.stringify(tab).length <= MENU_LIMITS.bytes ? tab : null;
+}
 var isMenu = (data) => isObject(data) && data.nswp === "menu";
-var DOWN_ONLY = ["has", "v", "press", "field", "file", "open", "tab", "go", "sign", "playing", "covers", "room", "look", "avatar"];
-var UP_ONLY = ["world", "key", "say", "more", "picture", "save", "id", "making", "show"];
+var DOWN_ONLY = ["has", "v", "press", "field", "file", "open", "tab", "go", "sign", "playing", "covers", "room", "look", "avatar", "clientTab"];
+var UP_ONLY = ["world", "key", "say", "more", "picture", "save", "id", "making", "show", "tabPress", "typed"];
 var hasAny = (data, names) => names.some((n) => data[n] !== void 0);
 function readMenuWordDown(data) {
   if (!isMenu(data) || hasAny(data, UP_ONLY)) return null;
@@ -9329,6 +9499,11 @@ function readMenuWordDown(data) {
     return { what: "has", has: true, v, settings: cleanMenuSettings(data.settings), ...room, ...look, ...avatar };
   }
   if (data.has === false) return { what: "has", has: false };
+  if (data.clientTab !== void 0) {
+    if (data.clientTab === null) return { what: "clientTab", tab: null };
+    const tab = cleanMenuClientTab(data.clientTab);
+    return tab ? { what: "clientTab", tab } : null;
+  }
   if (data.settings !== void 0) return isObject(data.settings) ? { what: "settings", settings: cleanMenuSettings(data.settings) } : null;
   if (data.tile === true) return { what: "tile" };
   if (data.press !== void 0) {
@@ -9394,6 +9569,13 @@ function readMenuWordUp(data, opts = {}) {
     return tab ? { what: "show", show: tab } : { what: "show" };
   }
   if (data.mic !== void 0) return data.mic === "wanted" ? { what: "mic", mic: "wanted" } : null;
+  if (data.tabPress !== void 0) {
+    const press = id(data.tabPress);
+    if (!press) return null;
+    if (data.typed === void 0) return { what: "tabPress", id: press };
+    const typed = whole(data.typed, MENU_LIMITS.letter);
+    return typed ? { what: "tabPress", id: press, typed } : null;
+  }
   return null;
 }
 function menuVersionOf(here) {
@@ -11126,6 +11308,81 @@ function isFollowAsked(signed, o) {
   const want = changeFollows(o.list, { ...o.add ? { add: o.add } : {}, ...o.remove ? { remove: o.remove } : {}, now: signed.created_at, fromNothing: o.list === null });
   if (!want || signed.content !== want.content || o.list && signed.created_at <= o.list.created_at) return false;
   return JSON.stringify(signed.tags.filter((t) => !SITE_MARKS.includes(t[0] ?? ""))) === JSON.stringify(want.tags);
+}
+
+// packages/core/src/agents.ts
+var AGENTS_KIND = 24140;
+var AGENTS_COMMANDS = ["list", "send", "wake", "start", "stop", "attach", "detach", "answer"];
+var AGENTS_REPLIES = ["state", "result", "turn"];
+var AGENTS_VERSION = "1";
+var AGENTS_LIMITS = {
+  /** How far a command's own time may be from the host's clock, either way. */
+  windowSec: 120,
+  /** How long a host remembers each command it took, by rumor id and by one-time number. */
+  rememberSec: 600,
+  /** A wrap's most, as JSON (48 KiB): under what public relays take. A host's `state` that would be more lists fewer sessions. */
+  wrapBytes: 49152
+};
+var AGENTS_WAKE_PROMPT = "New messages on the Sessions thread: call read_messages and act on them.";
+var NONCE = /^[0-9a-f]{32}$/;
+var isAgentsCommand = (verb) => AGENTS_COMMANDS.includes(verb);
+var isAgentsReply = (verb) => AGENTS_REPLIES.includes(verb);
+function buildAgentsRumor(o) {
+  const content = o.content ?? {};
+  if (!isHex64(o.from) || !isHex64(o.to) || !(isAgentsCommand(o.verb) || isAgentsReply(o.verb)) || !NONCE.test(o.nonce)) return null;
+  if (o.answers !== void 0 && !isHex64(o.answers)) return null;
+  if (!content || typeof content !== "object" || Array.isArray(content)) return null;
+  const tags = [["p", o.to], ["v", AGENTS_VERSION], ["verb", o.verb], ["nonce", o.nonce], ...o.answers ? [["e", o.answers]] : []];
+  const rumor = { kind: AGENTS_KIND, pubkey: o.from, created_at: Math.floor(o.now), tags, content: JSON.stringify(content) };
+  return { ...rumor, id: getEventHash(rumor) };
+}
+var tagOf = (r, name) => {
+  const v = r.tags.find((t) => Array.isArray(t) && t[0] === name)?.[1];
+  return typeof v === "string" ? v : "";
+};
+function readAgentsRumor(rumor, reader) {
+  const r = rumor;
+  if (!r || typeof r !== "object" || !Array.isArray(r.tags) || typeof r.content !== "string" || !isHex64(r.pubkey) || typeof r.created_at !== "number") return { drop: "not a rumor" };
+  if (r.kind !== AGENTS_KIND) return { drop: "another kind" };
+  if (getEventHash({ kind: r.kind, pubkey: r.pubkey, created_at: r.created_at, tags: r.tags, content: r.content }) !== r.id) return { drop: "forged" };
+  if (!r.tags.some((t) => Array.isArray(t) && t[0] === "p" && t[1] === reader)) return { drop: "not ours" };
+  const v = tagOf(r, "v");
+  if (v && v !== AGENTS_VERSION) return { drop: "another version" };
+  let content;
+  try {
+    content = JSON.parse(r.content);
+  } catch {
+    return { drop: "not JSON" };
+  }
+  if (!content || typeof content !== "object" || Array.isArray(content)) return { drop: "not an object" };
+  const answers = tagOf(r, "e");
+  return { rumor: r, from: r.pubkey, verb: tagOf(r, "verb"), nonce: tagOf(r, "nonce"), answers: isHex64(answers) ? answers : "", content };
+}
+var isAgentsFresh = (rumor, now) => Number.isFinite(rumor.created_at) && Math.abs(now - rumor.created_at) <= AGENTS_LIMITS.windowSec;
+var isAgentsNonce = (nonce) => typeof nonce === "string" && NONCE.test(nonce);
+function wrapAgentsRumor(rumor, secretKey, to, o) {
+  if (!isHex64(to) || getPublicKey(secretKey) !== rumor.pubkey) return null;
+  try {
+    const seal = finalizeEvent(sealTemplate(nip44Encrypt(JSON.stringify(rumor), getConversationKey(secretKey, to), o.nonce), o.now), secretKey, o.auxRand);
+    return wrapSeal(seal, to, { now: o.now, ...o.once ? { secretKey: o.once } : {}, ...o.wrapNonce ? { nonce: o.wrapNonce } : {}, ...o.random !== void 0 ? { random: o.random } : {}, ...o.auxRand ? { auxRand: o.auxRand } : {} });
+  } catch {
+    return null;
+  }
+}
+function openAgentsWrap(wrap, secretKey) {
+  if (wrap?.kind !== 1059) return { drop: "not a wrap" };
+  const reader = getPublicKey(secretKey);
+  if (!looksLikeWrap(wrap, reader)) return { drop: "unopened" };
+  let rumor;
+  try {
+    const seal = readSeal(nip44Decrypt(wrap.content, getConversationKey(secretKey, wrap.pubkey)));
+    if (!seal) return { drop: "unopened" };
+    rumor = JSON.parse(nip44Decrypt(seal.content, getConversationKey(secretKey, seal.pubkey)));
+    if (!rumor || typeof rumor !== "object" || rumor.pubkey !== seal.pubkey) return { drop: "unopened" };
+  } catch {
+    return { drop: "unopened" };
+  }
+  return readAgentsRumor(rumor, reader);
 }
 
 // packages/core/src/list.ts
@@ -13464,6 +13721,12 @@ export {
   ACCESS_MOST,
   ACHIEVEMENT_KIND,
   ACHIEVEMENT_LIMITS,
+  AGENTS_COMMANDS,
+  AGENTS_KIND,
+  AGENTS_LIMITS,
+  AGENTS_REPLIES,
+  AGENTS_VERSION,
+  AGENTS_WAKE_PROMPT,
   ASK_AT_EACH_DOOR,
   AUDIENCES,
   AVATAR_KIND,
@@ -13654,6 +13917,7 @@ export {
   REFUSED_WORDS,
   RELAY_ANSWER_MS,
   RELAY_AUTH_KIND,
+  RELAY_AUTH_MS,
   RELAY_DISCOVERY_KIND,
   RELAY_KEEP_MS,
   RELAY_LIST_KIND,
@@ -13726,6 +13990,7 @@ export {
   browserName,
   bubbleSeconds,
   buildAchievement,
+  buildAgentsRumor,
   buildAirlockUrl,
   buildArrivalUrl,
   buildAvatarEvent,
@@ -13799,6 +14064,7 @@ export {
   cleanListingName,
   cleanLocalMap,
   cleanMark,
+  cleanMenuClientTab,
   cleanMenuSettings,
   cleanMenuWorld,
   cleanMessage,
@@ -13888,6 +14154,10 @@ export {
   hypot3,
   invoicePaymentHash,
   isAchievementAsked,
+  isAgentsCommand,
+  isAgentsFresh,
+  isAgentsNonce,
+  isAgentsReply,
   isBagAdded,
   isFollowAsked,
   isForm,
@@ -13901,6 +14171,7 @@ export {
   isPose,
   isPublicKey,
   isReachAsked,
+  isRelayAuthFor,
   isScoreAsked,
   isSealAsked,
   isSessionsAuthAsked,
@@ -13972,6 +14243,7 @@ export {
   onFileHost,
   onLocalHost,
   onceEachHost,
+  openAgentsWrap,
   openBridgeSignal,
   openSave,
   openSignal,
@@ -14027,6 +14299,7 @@ export {
   queryRelays,
   randomNonce,
   rankScores,
+  readAgentsRumor,
   readBrought,
   readCancelled,
   readGlb,
@@ -14126,6 +14399,7 @@ export {
   worldDownload,
   worldOffers,
   worldSubject,
+  wrapAgentsRumor,
   wrapSeal,
   writeRelaysFor,
   writtenWith

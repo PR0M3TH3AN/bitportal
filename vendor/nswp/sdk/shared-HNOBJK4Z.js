@@ -738,15 +738,28 @@ function createUiLetters(changed, now = () => Date.now()) {
   let said = "";
   let version = 0;
   let count = 0;
+  let taken = "";
+  const suggested = () => {
+    const mine = opts;
+    if (!mine?.suggestion) return "";
+    let words = "";
+    try {
+      words = cleanMessage(mine.suggestion(), mine.limit ?? MESSAGE_LIMITS.chars);
+    } catch {
+      return "";
+    }
+    return words && words !== taken ? words : "";
+  };
   const bump = () => {
     version++;
     changed();
   };
-  return {
+  const ui = {
     attach(next) {
       opts = next;
       waiting = [];
       said = "";
+      taken = "";
       bump();
     },
     detach() {
@@ -759,6 +772,12 @@ function createUiLetters(changed, now = () => Date.now()) {
     touch: bump,
     seen() {
       opts?.seen?.();
+    },
+    take() {
+      const words = suggested();
+      if (!words) return null;
+      taken = words;
+      return ui.send(words);
     },
     send(text) {
       const mine = opts;
@@ -780,7 +799,7 @@ function createUiLetters(changed, now = () => Date.now()) {
     },
     view() {
       const name = typeof opts?.with === "function" ? opts.with() : opts?.with ?? "";
-      const given = opts ? opts.lines().map((l) => ({ ...l, state: "out" })) : [];
+      const given = opts ? opts.lines().map((l) => ({ ...l, state: l.state ?? "out" })) : [];
       let lines;
       if (opts?.ordered) {
         lines = given;
@@ -795,13 +814,15 @@ function createUiLetters(changed, now = () => Date.now()) {
         title: name && opts?.title ? opts.title(name) : name ? `${name}, privately` : "Private messages",
         with: name,
         lines,
-        said,
+        said: said || (opts?.said?.() ?? ""),
         lead: name && opts?.lead ? opts.lead(name) : name ? `Private: only you and ${name} can read what is written here. A relay is told who it is for, and nothing more.` : "",
         limit: opts?.limit ?? MESSAGE_LIMITS.chars,
+        suggestion: suggested(),
         version
       };
     }
   };
+  return ui;
 }
 
 // packages/sdk/src/ui/own-look.ts

@@ -720,6 +720,7 @@ function createSounds(o = {}) {
   limiter.connect(meter);
   limiter.connect(ctx.destination);
   const effects = ctx.createGain();
+  let voices;
   const placeMusic = ctx.createGain();
   const ownMusic = ctx.createGain();
   const placeOut = ctx.createGain();
@@ -750,6 +751,7 @@ function createSounds(o = {}) {
     master.gain.setTargetAtTime(levels.off ? 0 : 1, t, 0.05);
     placeOut.gain.setTargetAtTime(levels.off ? 0 : 1, t, 0.05);
     effects.gain.setTargetAtTime(levels.effects, t, 0.05);
+    voices?.gain.setTargetAtTime(levels.voices, t, 0.05);
     ui.gain.setTargetAtTime(levels.effects, t, 0.05);
     room.setHeard(levels.echo);
     setSoundNudge(levels.nudge);
@@ -1338,7 +1340,15 @@ function createSounds(o = {}) {
     },
     room,
     context: ctx,
-    input: (layer) => layer === "music" ? placeMusic : effects,
+    input(layer) {
+      if (layer !== "voices") return layer === "music" ? placeMusic : effects;
+      if (!voices) {
+        voices = ctx.createGain();
+        voices.gain.value = levels.voices;
+        voices.connect(placeOut);
+      }
+      return voices;
+    },
     setAcoustics(acoustics) {
       room.set(cleanAcoustics(acoustics).reverb);
       changed();
@@ -1385,6 +1395,7 @@ function createSounds(o = {}) {
       juke.audio?.pause();
       if (juke.url.startsWith("blob:")) URL.revokeObjectURL(juke.url);
       master.disconnect();
+      voices?.disconnect();
       placeOut.disconnect();
       ui.disconnect();
       room.dispose();

@@ -214,9 +214,15 @@ export interface ChatLayout {
     tabs: MenuBox[];
     title: string;
     close: MenuBox;
-    /** The box to write in and its button, pressed together: the kit's keyboard asks for the words. */
+    /**
+     * The box to write in and its button, pressed together: the kit's keyboard asks for the words. Where a
+     * conversation has a suggestion, the box shows it faded and the button is "Send it" (`chat-suggestion`), which
+     * sends it with one press; the box still asks for other words.
+     */
     write: MenuBox;
     send: MenuBox;
+    /** The box shows a suggestion, not what to write. */
+    suggested: boolean;
     /** Words over the list (the feed's and a conversation's own), and what was last said about sending. */
     lead: string[];
     said: string[];
