@@ -272,6 +272,7 @@ const visit = async ({ signedIn, named, has = true, refuseFrame = false, wrongMo
   const again = await v.until(async () => (await v.shownAs(v.hud.getByRole("button", { name: /blaster/i }).first())) === "picture", 8000);
   await v.wait(1500);
   check("opened again, the picture is there at once from what the shell kept, and no page is framed for it", again && v.ofPictures().length === askedBefore && (await v.framed()).frames === 0, { shownAs: await v.shownAs(v.hud.getByRole("button", { name: /blaster/i }).first()), askedSince: v.ofPictures().length - askedBefore, ...(await v.framed()) });
+  check("no frame was refused its own storage by the shell's sandbox (a sign-in address in a world: a guest there)", !v.faults.some((f) => /requestStorageAccess|allow-storage-access-by-user-activation/.test(f)), v.faults.filter((f) => /StorageAccess|storage-access/.test(f)));
   check("nothing was refused by the shell's policy, and no page error", (await v.shell(() => window.__refused)).length === 0 && v.faults.length === 0, { refused: await v.shell(() => window.__refused), faults: v.faults });
   await v.ctx.close();
 }

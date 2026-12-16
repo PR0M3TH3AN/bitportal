@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<meta name="robots" content="noindex">
+<title>Report a world · BitPortal</title>
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="stylesheet" href="/bitportal.css">
+</head>
+<body>
+<!-- Reporting a world (src/report/main.ts): the visitor's own report, signed at their own press. -->
+<main class="frame page report-page">
+  <h1 id="title">Report a world</h1>
+  <p id="about" class="muted">Finding the world…</p>
+  <form id="form" hidden>
+    <fieldset>
+      <legend>What's wrong with it?</legend>
+      <div id="reasons"></div>
+    </fieldset>
+    <label for="words">Anything to add (optional)</label>
+    <textarea id="words" rows="4" maxlength="1000"></textarea>
+    <p class="small muted" id="public">A report is public: it is signed with your key and sent to BitRelay and a few public relays, where operators and anyone else can read it.</p>
+    <p><button id="send" class="button primary" type="submit">Send report</button> <button id="sign-in" class="button" type="button" hidden>Sign in</button></p>
+  </form>
+  <p id="said" role="status" aria-live="polite"></p>
+</main>
+<script type="module" src="/report/main.js"></script>
+</body>
+</html>

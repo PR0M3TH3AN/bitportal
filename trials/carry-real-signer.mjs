@@ -1,9 +1,10 @@
-// LIVE: run on the ThinkPad only, not the desktop runner (it refuses public hosts). Sealed but for one host,
-// login.bitportal.network, which it reaches live; every other name fails to resolve and every other address is refused
+// LIVE: run on the ThinkPad only, not the desktop runner (it refuses public hosts). Sealed but for one host, the
+// sign-in address the instance names (src/shared/instance.ts, `signer`: bitlogin.network since 2026-12-16), which it
+// reaches live; every other name fails to resolve and every other address is refused
 // by its routes.
 //
-// The move's hand-over with BitLogin's real signer (login.bitportal.network's own, live: the same build as
-// bitlogin.network), not a stand-in: a guest made at the old address is the same guest at the new one (docs/plans/move-to-bitportal-network.md, "The carry"; BitLogin's guest
+// The move's hand-over with BitLogin's real signer (the sign-in address's own, live), not a stand-in. A framed sign-in
+// address keeps its storage apart by the top site, so its guest at the old portal is not the new portal's until carried: a guest made at the old address is the same guest at the new one (docs/plans/move-to-bitportal-network.md, "The carry"; BitLogin's guest
 // carry, its PR 105, released 31ed501). At a desk and on an upright phone:
 //   0. this Chrome keeps a framed site's storage apart by the top site, as browsers do (Playwright turns that off by
 //      default; here it is on again), so the new address starts with no guest of its own;
@@ -12,7 +13,7 @@
 //   3. at the new address BitLogin's guest is the same key, and the old address still has it;
 //   4. no page errors.
 // What is real: this checkout's build (served at both addresses with the switch on), BitLogin's signer and client as
-// login.bitportal.network serves them, the browser's storage kept by site. Made up: the relays (nothing but the starter set,
+// the sign-in address serves them, the browser's storage kept by site. Made up: the relays (nothing but the starter set,
 // and no event kept), and a probe page the trial serves to ask BitLogin's client for the family's guest.
 //
 //   BITPORTAL_MOVED_TO=https://bitportal.network npm run build && npm run trial -- trials/carry-real-signer.mjs
@@ -27,7 +28,8 @@ const NSWP = process.env.NSWP ?? `${process.env.HOME}/Documents/GitHub/Nostr-Spa
 const pw = await import(`${NSWP}/node_modules/playwright-core/index.mjs`);
 const OLD = "https://portal.bitblocks.network";
 const NEW = "https://bitportal.network";
-const SIGN_IN = "https://login.bitportal.network";
+// The sign-in address the instance names, read as the build reads it.
+const SIGN_IN = new URL(/^\s*signer:\s*"(https:\/\/[^"]+)"/m.exec(readFileSync(join(dirname(fileURLToPath(import.meta.url)), "..", "src/shared/instance.ts"), "utf8"))[1]).origin;
 const STAND_IN = "https://partition-probe.example";
 const DIST = join(dirname(fileURLToPath(import.meta.url)), "..", "dist");
 if (!existsSync(join(DIST, "carry", "index.html"))) throw new Error("Build first: BITPORTAL_MOVED_TO=https://bitportal.network npm run build");

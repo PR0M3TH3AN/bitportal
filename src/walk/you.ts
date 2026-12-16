@@ -82,6 +82,8 @@ export interface YouOptions {
    * this device in, or made its account. Nobody here yet, and no guest either: Sign in here is the way on.
    */
   needsAllow?(): boolean;
+  /** Known here by the world signer and not yet by BitPortal's own client (main.ts, `fromWorldSigner`): Allow is wanted. */
+  allowWanted?(): boolean;
   /**
    * Who they are signed in as, as the card every world shows at the head of You: their picture, name and key
    * (the kit's `UiCard`). Null for a guest, or someone going about as one.
@@ -110,7 +112,9 @@ export function addYou(o: YouOptions): You {
       // to an account of their own is still there.
       const who = guest
         ? ` ${guestNote()} You are ${guestName(guest)} here. Signing in to an account of your own, at ${signInHost()}, is still under You.`
-        : o.needsAllow?.()
+        : o.allowWanted?.()
+          ? ` You are signed in at ${signInHost()}, and known here. Following, your bag and your name in the room need BitPortal allowed there, once: the first row of You.`
+          : o.needsAllow?.()
           ? ` You are signed in at ${signInHost()}, but BitPortal hasn't been allowed what it asks for yet. "Sign in, at ${signInHost()}" shows you what that is.`
           : signingIn();
       return `How you look is kept here, by ${location.host}, and is the same in every world you go to.${who}${o.door ? ` When you are done, Back takes you to ${o.door.host || "the world you came from"}.` : ""}`;
@@ -129,7 +133,7 @@ export function addYou(o: YouOptions): You {
       label: () => `Allow BitPortal at ${signInHost()}: one more press`,
       short: "Allow",
       hotbar: true,
-      hidden: () => !o.needsAllow?.() || !!o.signedInAs() || !!o.guest?.(),
+      hidden: () => !(o.allowWanted?.() || (o.needsAllow?.() && !o.signedInAs() && !o.guest?.())),
       act: () => o.signIn(),
     },
     { id: "figure", section: "you", icon: "look", label: "Change how you look", short: "Look", act: () => openLook() },

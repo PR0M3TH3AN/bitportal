@@ -38,7 +38,8 @@ export declare function arriveImmersive(o?: ArriveImmersiveOptions): void;
 /**
  * The session asked for on arriving, for the world's renderer to take over (`renderer.xr.setSession`, then
  * `sayInputSources(session)`, so its controllers reach the world): null if none
- * was asked for, or it was taken already. Once taken, the kit's quiet room stops drawing; the promise is null if the
+ * was asked for, or it was taken already. The kit's quiet room draws on until the world's own layer takes its place,
+ * so it is still up, and still moving, while the world makes its shader programs (warm.ts); the promise is null if the
  * browser refused it, or it ended before it was taken.
  */
 export declare function takeArrival(): Promise<XRSession | null> | null;
