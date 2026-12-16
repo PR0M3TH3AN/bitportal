@@ -154,7 +154,10 @@ export interface Home {
     seats: Seat[];
     update(t: number, dt: number): void;
 }
-/** A soft round glow, to put round something that gives off light. */
+/**
+ * A soft round glow, to put round something that gives off light. Drawn from the shared label atlas: added light
+ * comes out the same in any order, so a world's halos are one draw together, where each was a draw of its own.
+ */
 export declare function createHalo(color: THREE.ColorRepresentation, size: number): THREE.Sprite;
 /**
  * Draw a home layout. Positions are metres from the home's origin, which is

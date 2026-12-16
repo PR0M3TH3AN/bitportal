@@ -247,6 +247,8 @@ describe("where a visitor signs in to BitPortal itself (owner's decision, 2026-1
     expect(shell).toContain("const allow = !theirs ? OWN_ALLOW : roomRecordHeld() ? STRANGER_ALLOW_MIC : STRANGER_ALLOW;");
     expect(shell).toMatch(/const STRANGER_SANDBOX = "[^"]*"/);
     expect(/const STRANGER_SANDBOX = "([^"]*)"/.exec(shell)![1]).not.toMatch(/allow-top-navigation/);
+    // The sign-in address's frame in their world may ask for its own storage, at a press: or they are a guest there.
+    expect(/const STRANGER_SANDBOX = "([^"]*)"/.exec(shell)![1].split(" ")).toContain("allow-storage-access-by-user-activation");
     // And each is a world this copy itself shows a door to: it frames nothing it doesn't already send people to.
     const shown = new Set((JSON.parse(readFileSync(new URL("../src/starter/starter-set.json", import.meta.url), "utf8")) as { worlds: { tags: string[][] }[] }).worlds.map((w) => new URL(w.tags.find((t) => t[0] === "r")![1]!).origin));
     // While BitPortal moves to bitportal.network (docs/plans/move-to-bitportal-network.md), a world of ours is named by

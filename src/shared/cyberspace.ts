@@ -13,8 +13,32 @@
  * near (src/walk/cyberspace.ts).
  */
 import { coordinate, parseWorldEvent, verifyEvent, WORLD_KIND, type NostrEvent } from "@nswp/core";
-import type { Entry } from "./catalog.js";
+import type { Catalog, Entry } from "./catalog.js";
 import { matchesQuery } from "./find.js";
+
+/**
+ * A coordinate keeps its first slot and provenance. Only its signed revision can
+ * change. Neither a stale saved door nor a stale bundle can mask a withdrawal.
+ * Candidates come from the existing allowed lists, saves and followed authors.
+ */
+export function currentDoors(entries: readonly Entry[], room: Catalog, pool: Catalog): Entry[] {
+  const doors = new Map<string, Entry>();
+  for (const entry of entries) {
+    const held = doors.get(entry.id);
+    if (!held) doors.set(entry.id, entry);
+    else if (entry.event.created_at > held.event.created_at) doors.set(entry.id, { ...held, world: entry.world, event: entry.event });
+  }
+  const result: Entry[] = [];
+  for (const slot of doors.values()) {
+    let latest = slot;
+    for (const source of [room, pool]) {
+      const revision = source.revision(slot.id);
+      if (revision && revision.event.created_at > latest.event.created_at) latest = { ...slot, ...revision };
+    }
+    if (latest.world.status !== "retired" && room.permits(slot.id, latest.world)) result.push(latest);
+  }
+  return result;
+}
 
 /** How many announcements the pool keeps: the newest, one per world. */
 export const POOL_MOST = 500;

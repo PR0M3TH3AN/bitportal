@@ -1,26 +1,26 @@
-import { y as S, aD as k } from "./bitlogin-shared-CjnXlfWT.js";
+import { y as S, aE as k } from "./bitlogin-shared-BnB8zwHL.js";
 import { s as m, g as P } from "./bitlogin-shared-B4PX-w19.js";
-import { K as g, C as O, a as R, L as b, b as v } from "./bitlogin-shared-y5roEam0.js";
-const L = ["/connect/", "/sites/", "/pair/", "/signer/", "/headset/", "/speed/", "/demo.html"];
-function E() {
+import { K as g, C as O, a as R, L as A, b as v } from "./bitlogin-shared-vuPnnp-M.js";
+const b = ["/connect/", "/sites/", "/pair/", "/signer/", "/headset/", "/speed/", "/demo.html"];
+function L() {
   try {
-    return S(location.origin) && L.some((c) => location.pathname.startsWith(c));
+    return S(location.origin) && b.some((c) => location.pathname.startsWith(c));
   } catch {
     return !1;
   }
 }
-const y = 6e4, h = 26e4, A = 32e4, D = /* @__PURE__ */ new Set(["ecashLoad", "driveLoad", "receiptsLoad", "paySettingsLoad", "blossomServers", "ecashMints"]), K = /* @__PURE__ */ new Set(["ecashPeek", "drivePeek", "receiptsPeek", "lockStatus"]);
+const y = 6e4, h = 26e4, E = 32e4, K = /* @__PURE__ */ new Set(["ecashLoad", "driveLoad", "receiptsLoad", "paySettingsLoad", "blossomServers", "ecashMints"]), D = /* @__PURE__ */ new Set(["ecashPeek", "drivePeek", "receiptsPeek", "lockStatus"]);
 function f(c, e, n) {
   try {
-    const i = c(new URL(R, e), { name: b, extendedLifetime: !0 });
+    const i = c(new URL(R, e), { name: A, extendedLifetime: !0 });
     return i.addEventListener("error", n, { once: !0 }), i.port;
   } catch {
     return null;
   }
 }
-const C = () => typeof SharedWorker == "function" && typeof location < "u" && k(location.origin);
+const F = () => typeof SharedWorker == "function" && typeof location < "u" && k(location.origin);
 function p(c) {
-  const e = new Worker(c, { type: "module" }), n = C() ? f((i, a) => new SharedWorker(i, a), c, () => e.postMessage({ t: v })) : null;
+  const e = new Worker(c, { type: "module" }), n = F() ? f((i, a) => new SharedWorker(i, a), c, () => e.postMessage({ t: v })) : null;
   return n && e.postMessage({ t: g }, [n]), {
     post: (i) => e.postMessage(i),
     listen: (i) => e.addEventListener("message", i),
@@ -46,34 +46,34 @@ function w(c, e) {
     }
   };
 }
-const N = { id: "bitlogin-worker-started", action: "bitlogin-worker-started" };
-function B(c, e, n) {
+const C = { id: "bitlogin-worker-started", action: "bitlogin-worker-started" };
+function N(c, e, n) {
   let i = c, a = !1, t = [], r = null, s = null, o = null;
-  const l = () => {
+  const d = () => {
     if (!(a || i !== c)) {
       c.end(), i = e(), n(!1), r && i.listen(r), s && o && i.failed(s, o);
       for (const u of t.splice(0)) i.post(u);
     }
   };
   return c.failed(
-    () => a ? s?.() : l(),
+    () => a ? s?.() : d(),
     () => o?.()
   ), c.listen((u) => {
     i === c && (a || (a = !0, t = [], n(!0)), r?.(u));
-  }), c.post(N), {
+  }), c.post(C), {
     post: (u) => {
       !a && i === c && t.push(u), i.post(u);
     },
     listen: (u) => {
       r = u, i !== c && i.listen(u);
     },
-    failed: (u, d) => {
-      s = u, o = d, i !== c && i.failed(u, d);
+    failed: (u, l) => {
+      s = u, o = l, i !== c && i.failed(u, l);
     },
     end: () => i.end()
   };
 }
-class F {
+class B {
   /**
    * The worker, once it is known whether this frame has BitLogin's own storage: at once where that can't apply (not
    * framed, or not a browser that gives a handle); otherwise after the browser has said. Messages wait for it, in order.
@@ -114,7 +114,7 @@ class F {
       let s = null;
       if (r)
         try {
-          s = B(w(r, i), () => p(i), t);
+          s = N(w(r, i), () => p(i), t);
         } catch {
         }
       s || t(!1), this.attach(s ?? p(i));
@@ -174,8 +174,8 @@ class F {
   /** Calls to be told when their ecash is sealed in this browser, by call id. */
   sealed = /* @__PURE__ */ new Map();
   call(e, n, i = y) {
-    if (!D.has(e))
-      return K.has(e) ? this.send(e, n, i) : (this.inFlight.clear(), this.send(e, n, i));
+    if (!K.has(e))
+      return D.has(e) ? this.send(e, n, i) : (this.inFlight.clear(), this.send(e, n, i));
     const a = `${e}:${JSON.stringify(n ?? null)}`, t = this.inFlight.get(a);
     if (t) return t;
     const r = this.send(e, n, i);
@@ -188,13 +188,13 @@ class F {
       return Promise.reject(new Error(this.deadReason));
     const t = `${Date.now().toString(36)}-${(this.counter++).toString(36)}`;
     a && this.sealed.set(t, a);
-    const r = new Promise((o, l) => {
+    const r = new Promise((o, d) => {
       const u = setTimeout(() => {
-        this.pending.delete(t), l(new Error(`BitLogin's ${e} call timed out.`));
+        this.pending.delete(t), d(new Error(`BitLogin's ${e} call timed out.`));
       }, i);
-      this.pending.set(t, { resolve: o, reject: l, timer: u });
-      const d = { id: t, action: e, payload: n };
-      this.channel ? this.channel.post(d) : this.early.push(d);
+      this.pending.set(t, { resolve: o, reject: d, timer: u });
+      const l = { id: t, action: e, payload: n };
+      this.channel ? this.channel.post(l) : this.early.push(l);
     });
     if (!a) return r;
     const s = () => this.sealed.delete(t);
@@ -406,6 +406,15 @@ class F {
   }
   knownVisitor() {
     return this.call("knownVisitor", {});
+  }
+  noAskSet() {
+    return this.call("noAskSet", {});
+  }
+  noAskList() {
+    return this.call("noAskList", {});
+  }
+  noAskForget(e, n) {
+    return this.call("noAskForget", { site: e, ...n ? { pubkey: n } : {} });
   }
   guestStatus(e) {
     return this.call("guestStatus", { family: e });
@@ -672,7 +681,7 @@ class F {
     return this.call("nip46NostrconnectStart", e);
   }
   nip46NostrconnectAwait() {
-    return this.call("nip46NostrconnectAwait", {}, A);
+    return this.call("nip46NostrconnectAwait", {}, E);
   }
   nip46SignEvent(e) {
     return this.call("nip46SignEvent", e, h);
@@ -701,13 +710,13 @@ class F {
 }
 const T = "BitLogin: no session is unlocked. Call restore() first, or have the user sign in once via <bitlogin-auth>.";
 async function _(c = {}) {
-  const e = new F(c.storageHandle ? { handle: c.storageHandle } : c.ownStorage === !1 ? { ownStorage: !1 } : {});
+  const e = new B(c.storageHandle ? { handle: c.storageHandle } : c.ownStorage === !1 ? { ownStorage: !1 } : {});
   await e.configure({
     vaultRelayUrls: c.vaultRelays ?? [],
     discoveryRelayUrls: c.discoveryRelays ?? [],
     ...c.deviceKeys === !0 ? { deviceKeys: !0 } : {},
     ...c.vrWay === !0 ? { vrWay: !0 } : {},
-    ...E() ? { ownPage: !0 } : {}
+    ...L() ? { ownPage: !0 } : {}
   });
   let n = null, i;
   const a = async () => {
@@ -767,8 +776,8 @@ async function _(c = {}) {
     async beginHandoff() {
       return (await e.handoffBegin()).recipientPublicKey;
     },
-    async exportHandoff(t, r, s, o, l, u) {
-      return await a(), e.handoffExport({ recipientPublicKey: t, ...r ? { app: r } : {}, ...s ? { site: s } : {}, ...o ? { remember: !0 } : {}, ...l ? { family: l } : {}, ...u?.length ? { more: [...u] } : {} });
+    async exportHandoff(t, r, s, o, d, u) {
+      return await a(), e.handoffExport({ recipientPublicKey: t, ...r ? { app: r } : {}, ...s ? { site: s } : {}, ...o ? { remember: !0 } : {}, ...d ? { family: d } : {}, ...u?.length ? { more: [...u] } : {} });
     },
     async lockStatus() {
       return e.lockStatus();
@@ -989,8 +998,8 @@ async function _(c = {}) {
     async keepSignerGrant(t) {
       return (await e.signerKeep(t)).kept;
     },
-    async restoreSignerGrant(t, r, s, o) {
-      const l = await e.signerRestore({ site: t, ...r ? { family: r } : {}, ...s ? { guest: !0 } : {}, ...o ? { asApplication: !0 } : {} });
+    async restoreSignerGrant(t, r, s, o, d, u) {
+      const l = await e.signerRestore({ site: t, ...r ? { family: r } : {}, ...s ? { guest: !0 } : {}, ...o ? { asApplication: !0 } : {}, ...d ? { visitor: !0 } : {}, ...o && u ? { permissions: u } : {} });
       return !l.restored || !l.everydayPublicKey || typeof l.until != "number" ? null : (n = l.identity ?? l.everydayPublicKey, {
         pubkey: n,
         ...l.deviceGrant ? { deviceGrant: l.deviceGrant, devicePubkey: l.everydayPublicKey } : {},
@@ -1005,7 +1014,9 @@ async function _(c = {}) {
         ...l.memberOf ? { memberOf: l.memberOf } : {},
         ...l.more?.length ? { more: l.more } : {},
         ...l.permissions ? { permissions: l.permissions, signedSensitive: l.signedSensitive ?? [] } : {},
-        ...l.guest ? { guest: !0 } : {}
+        ...l.guest ? { guest: !0 } : {},
+        ...l.visitor ? { visitor: !0 } : {},
+        ...l.noAsk ? { noAsk: !0 } : {}
       });
     },
     async touchSignerGrant(t, r, s, o) {
@@ -1054,6 +1065,15 @@ async function _(c = {}) {
     moveOpen(t) {
       return e.moveOpen(t);
     },
+    async noAskSet() {
+      return (await e.noAskSet()).kept;
+    },
+    async noAskList() {
+      return (await e.noAskList()).list;
+    },
+    async noAskForget(t, r) {
+      await e.noAskForget(t, r);
+    },
     async knownVisitor() {
       const t = await e.knownVisitor();
       return t.pubkey ? { pubkey: t.pubkey, ...t.name ? { name: t.name } : {}, ...t.picture ? { picture: t.picture } : {} } : null;
@@ -1071,8 +1091,8 @@ async function _(c = {}) {
     async pairCancel() {
       await e.pairCancel();
     },
-    async headsetBegin(t, r, s, o, l, u, d) {
-      return e.headsetBegin(t, r, s, o, l, u, d);
+    async headsetBegin(t, r, s, o, d, u, l) {
+      return e.headsetBegin(t, r, s, o, d, u, l);
     },
     async acceptAccount(t) {
       return e.accountAccept(t);
@@ -1157,7 +1177,7 @@ async function _(c = {}) {
   };
 }
 export {
-  F as W,
+  B as W,
   _ as c,
-  E as i
+  L as i
 };

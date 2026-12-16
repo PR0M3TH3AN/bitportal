@@ -11,6 +11,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { servedFrom, ICE_FROM, iceStandIn } from "./served.mjs";
 import { SEALED } from "./sealed.mjs";
+import { SIGN_IN_ORIGIN } from "./served.mjs";
 const NSWP = process.env.NSWP ?? `${process.env.HOME}/Documents/GitHub/Nostr-Spatial-Web-Protocol--NSWP-`;
 const pw = await import(`${NSWP}/node_modules/playwright-core/index.mjs`);
 const core = await import(`${NSWP}/packages/core/dist/index.js`);
@@ -61,7 +62,7 @@ await ctx.route("**/*", (route) => {
     streamAsked.push(url.pathname + url.search);
     return route.fulfill({ status: 200, contentType: "audio/wav", headers: { "access-control-allow-origin": "*", "accept-ranges": "none" }, body: wav });
   }
-  if (url.origin === "https://bitlogin.network" || url.origin === "https://login.bitportal.network") return route.fulfill({ status: 200, contentType: "text/html", body: "<!doctype html><title>stand-in</title>" });
+  if (url.origin === "https://bitlogin.network" || (url.origin === SIGN_IN_ORIGIN || url.origin === "https://login.bitportal.network")) return route.fulfill({ status: 200, contentType: "text/html", body: "<!doctype html><title>stand-in</title>" });
   if (url.origin === ICE_FROM) return iceStandIn(route);
   if (url.origin !== PORTAL) { elsewhere.add(url.origin); return route.abort(); }
   return portal(route, url.pathname);

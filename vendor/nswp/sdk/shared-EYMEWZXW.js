@@ -117,6 +117,36 @@ function placeAll(parent, want) {
   return moved;
 }
 
+// packages/sdk/src/ui/bar-keys.ts
+function keysKept(keyOf, make, patch) {
+  let nodes = /* @__PURE__ */ new Map();
+  let slotsNow = /* @__PURE__ */ new Map();
+  let held = /* @__PURE__ */ new Set();
+  return {
+    lay(parent, slots) {
+      const next = /* @__PURE__ */ new Map();
+      const nextSlots = /* @__PURE__ */ new Map();
+      const order = [];
+      for (const slot of slots) {
+        const base = keyOf(slot);
+        let key = base;
+        for (let n = 2; next.has(key); n++) key = `${base}\0${n}`;
+        const node = nodes.get(key) ?? make(key);
+        patch(node, slot);
+        next.set(key, node);
+        nextSlots.set(key, slot);
+        order.push(node);
+      }
+      nodes = next;
+      slotsNow = nextSlots;
+      held = new Set(order);
+      return placeAll(parent, order);
+    },
+    now: (key) => slotsNow.get(key),
+    holds: (node) => held.has(node)
+  };
+}
+
 // packages/sdk/src/ui/sheet-box.ts
 var sheets = /* @__PURE__ */ new WeakMap();
 function keepSheet(menu, now) {
@@ -806,6 +836,57 @@ function mountMenu(port, opts = {}) {
   );
   let barLed = "";
   let barDrawn = "";
+  const barFaces = /* @__PURE__ */ new WeakMap();
+  const setAttr = (e, name, v) => {
+    if (v === null) e.removeAttribute(name);
+    else if (e.getAttribute(name) !== v) e.setAttribute(name, v);
+  };
+  const setText = (e, v) => {
+    if (e && e.textContent !== v) e.textContent = v;
+  };
+  const patchKey = (b, s) => {
+    const item = s.item;
+    const pin = s.pin;
+    if (!item && !pin) return;
+    setAttr(b, "class", item ? `key ${item.tone}${item.kept ? " kept" : ""}${item.faint ? " faint" : ""}${item.world ? " world" : ""}` : "key pin normal");
+    setAttr(b, "aria-label", item ? item.world ? `${item.label}, from ${item.world}` : item.label : `${pin.label}: a tab you keep on your bar`);
+    setAttr(b, "aria-pressed", item ? item.on === null ? null : String(item.on) : String(!!s.on));
+    if (b.style.getPropertyValue("--i") !== String(s.at)) b.style.setProperty("--i", String(s.at));
+    setText(b.querySelector(".name"), item ? item.short : pin.label);
+    setText(b.querySelector("kbd"), item ? item.key : pin.key);
+    const arch = b.querySelector(".arch");
+    if (!arch) return;
+    const picture = item?.kept ? item.picture?.() ?? null : null;
+    const name = item ? item.icon ?? "door" : pin.icon ?? "menu";
+    const drawnFrom = picture ? `picture ${markOf(picture)}` : `icon ${name}`;
+    if (barFaces.get(arch) === drawnFrom) return;
+    barFaces.set(arch, drawnFrom);
+    let face = icon(name);
+    if (picture) {
+      const c = document.createElement("canvas");
+      c.width = c.height = 96;
+      try {
+        c.getContext("2d")?.drawImage(picture, 0, 0, 96, 96);
+        face = c;
+      } catch {
+      }
+    }
+    arch.replaceChildren(...face ? [face] : []);
+  };
+  const barKeys = keysKept(
+    (s) => s.key,
+    (key) => {
+      if (key.startsWith("|")) return el("i", { class: "theirs", "aria-hidden": "true" });
+      const b = el("button", { class: "key", type: "button" }, el("span", { class: "arch" }), el("span", { class: "sill" }), el("span", { class: "name" }), el("kbd", { class: "num mono" }));
+      b.addEventListener("click", () => {
+        const s = barKeys.now(key);
+        if (s?.item) press(s.item);
+        else if (s?.pin) openPin(s.pin.id);
+      });
+      return b;
+    },
+    (node, s) => patchKey(node, s)
+  );
   const rows = el("div", { class: "rows" });
   const cue = () => {
     const more = scrollMore(rows.scrollTop, rows.clientHeight, rows.scrollHeight);
@@ -1713,51 +1794,19 @@ function mountMenu(port, opts = {}) {
     pinIt.title = here?.pinned ? "" : view.pinsFull ? "Take a tab off your bar to keep another on it." : "It stays on your bar in every world that has this tab.";
     const barNow = JSON.stringify([view.hotbar, view.pins, open ? section : "", view.hotbar.map((i) => i.kept && i.picture ? markOf(i.picture()) : 0)]);
     if (barNow !== barDrawn) {
-      clearChoice();
       barDrawn = barNow;
       const firstKept = view.hotbar.findIndex((i) => i.kept);
       const firstWorld = view.hotbar.findIndex((i) => !!i.world && !i.kept);
-      hotbar.replaceChildren(
-        ...view.hotbar.flatMap((item, i) => {
-          const picture = item.kept ? item.picture?.() ?? null : null;
-          let face = icon(item.icon ?? "door");
-          if (picture) {
-            const c = document.createElement("canvas");
-            c.width = c.height = 96;
-            try {
-              c.getContext("2d")?.drawImage(picture, 0, 0, 96, 96);
-              face = c;
-            } catch {
-            }
-          }
-          const b = el(
-            "button",
-            { class: `key ${item.tone}${item.kept ? " kept" : ""}${item.faint ? " faint" : ""}${item.world ? " world" : ""}`, type: "button", "aria-label": item.world ? `${item.label}, from ${item.world}` : item.label, ...item.on === null ? {} : { "aria-pressed": String(item.on) } },
-            el("span", { class: "arch" }, face),
-            el("span", { class: "sill" }),
-            el("span", { class: "name" }, item.short),
-            el("kbd", { class: "num mono" }, item.key)
-          );
-          b.style.setProperty("--i", String(i));
-          b.addEventListener("click", () => press(item));
-          if (i === firstWorld && i > 0) return [el("i", { class: "theirs", "aria-hidden": "true" }), b];
-          return i === firstKept && i > 0 ? [el("i", { class: "theirs", "aria-hidden": "true" }), b] : [b];
-        }),
-        ...view.pins.length && view.hotbar.length ? [el("i", { class: "theirs", "aria-hidden": "true" })] : [],
-        ...view.pins.map((pin, i) => {
-          const b = el(
-            "button",
-            { class: "key pin normal", type: "button", "aria-label": `${pin.label}: a tab you keep on your bar`, "aria-pressed": String(open && section === pin.id) },
-            el("span", { class: "arch" }, icon(pin.icon ?? "menu")),
-            el("span", { class: "sill" }),
-            el("span", { class: "name" }, pin.label),
-            el("kbd", { class: "num mono" }, pin.key)
-          );
-          b.style.setProperty("--i", String(view.hotbar.length + i));
-          b.addEventListener("click", () => openPin(pin.id));
-          return b;
-        })
-      );
+      const slots = [];
+      view.hotbar.forEach((item, i) => {
+        if (i === firstWorld && i > 0) slots.push({ key: "|world", at: i });
+        else if (i === firstKept && i > 0) slots.push({ key: "|kept", at: i });
+        slots.push({ key: `key ${item.id}`, at: i, item });
+      });
+      if (view.pins.length && view.hotbar.length) slots.push({ key: "|pins", at: view.hotbar.length });
+      view.pins.forEach((pin, i) => slots.push({ key: `pin ${pin.id}`, at: view.hotbar.length + i, pin, on: open && section === pin.id }));
+      barKeys.lay(hotbar, slots);
+      if (choice && !barKeys.holds(choice)) clearChoice();
       bar.hidden = view.hotbar.length === 0 && view.pins.length === 0;
       const led = view.hotbar[0]?.id ?? "";
       if (led !== barLed && led) {
@@ -2248,13 +2297,12 @@ function mountMenu(port, opts = {}) {
     keepSaysClear();
     stay(whole);
   });
-  let framed = false;
+  let framed;
   let queued = false;
   const drawSoon = () => {
     if (framed) return void (queued = true);
-    framed = true;
-    setTimeout(() => {
-      framed = false;
+    framed = setTimeout(() => {
+      framed = void 0;
       if (!queued) return;
       queued = false;
       drawSoon();
@@ -2326,6 +2374,9 @@ function mountMenu(port, opts = {}) {
       vv?.removeEventListener("resize", onViewport);
       vv?.removeEventListener("scroll", onViewport);
       stop();
+      clearTimeout(framed);
+      framed = void 0;
+      queued = false;
       stopAsking();
       removeEventListener("focus", onPageFocus);
       removeEventListener("resize", onWindowSize);

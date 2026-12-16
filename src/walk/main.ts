@@ -84,7 +84,7 @@ import { accessFor, askAccess, denyRead, denyUnread, itemsRefused, keepAccess, l
 const LISTS_REFRESH_S = 300;
 const LISTS_UNREAD_WORDS = "This copy's block list couldn't be read from any relay, so worlds from people you don't follow aren't shown. The starter set and your saved doors are here as always.";
 import { loadTastes } from "../shared/tastes.js";
-import { FURTHER_PAGES, furtherFilter, furtherPage, loadPool, POOL_FILTER, POOL_MOST, POOL_RETRY_MS, poolAnswered, poolFull, poolStale, search as searchWorlds, storePool, tidyPool } from "../shared/cyberspace.js";
+import { currentDoors, FURTHER_PAGES, furtherFilter, furtherPage, loadPool, POOL_FILTER, POOL_MOST, POOL_RETRY_MS, poolAnswered, poolFull, poolStale, search as searchWorlds, storePool, tidyPool } from "../shared/cyberspace.js";
 import { searchFromHash } from "../shared/search-arrival.js";
 import { drawnSmall, keepDoorLook } from "./door-look.js";
 import type { Cyberspace } from "./cyberspace.js";
@@ -275,6 +275,8 @@ const PLATE_W = 1.7 * (ROOM_RADIUS / 8);
 const USED_A_DOOR = "bitportal:used-a-door";
 /** What the phone did, kept over the room's reload after it: "signed" or "made". */
 const PHONE_SAID = "bitportal:phone-said";
+/** Read again once in a tab for whom the world signer knew late (`fromWorldSigner`), by their key. */
+const KNOWN_LATE = "bitportal:known-late";
 /** How long a visitor who walked into a door sees its ripple go out before they go: a moment, under the kit's 2.5 s. */
 const WALKED_RIPPLE_MS = 450;
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
@@ -638,6 +640,8 @@ async function start(): Promise<void> {
   let guestKey: string | null = null;
   /** Whether it is known yet who this visitor is here: someone signed in, this browser's guest, or nobody. */
   let whoKnown = false;
+  /** Known by the kit's world signer, and not yet by BitPortal's own client: BitPortal's Allow is one press away. */
+  let knownByWorldOnly = false;
   facts.named = () => !!signedInKey && !goesAsGuest();
   // Who they are in their own room: signed in is signed in here too (NSWP-10). A pass for this site is signed the
   // way the Airlock signs one for a world, with the name and picture from their own profile, so the people they
@@ -726,7 +730,36 @@ async function start(): Promise<void> {
     const how = phone === "made" ? "Your phone made your account and signed you in." : phone === "signed" ? "Your phone signed you in." : `You are signed in at ${signInHost()}.`;
     controls.say(how.replace(/\.$/, ""), "BitPortal asks for more than a world does: press Sign in here to see what, and allow it.");
   };
-  void readSignedIn().then(async (who) => {
+  /**
+   * Who the kit's world signer knows them as, where BitPortal's own client knows nobody: a signed-in visitor is known
+   * in every world with no press (BitLogin's No-Allow, its docs/storage-access.md SA4a), and the room is one of their
+   * worlds. BitPortal's own client knows them only where BitPortal itself was let, with its larger set; since the
+   * signer moved to bitlogin.network (PR 528) nobody has been let there yet, so the room made them a guest while
+   * every other world knew them (the owner, 2026-12-16: "the signin issue seems to be with cyberspace now"). Known
+   * this way, they are who they are here; what only BitPortal's own client signs asks its one Allow (You's first row).
+   */
+  const fromWorldSigner = async (): Promise<{ pubkey: string; name?: string } | null> => {
+    await vrSigner.whenAnswered(4000).catch(() => {});
+    const key = vrSigner.pubkey;
+    if (vrSigner.state !== "unlocked" || vrSigner.guest !== false || !key || !/^[0-9a-f]{64}$/.test(key)) return null;
+    return vrSigner.name ? { pubkey: key, name: vrSigner.name } : { pubkey: key };
+  };
+  // Known by the world signer once the room had made them a guest (it answered late): the room is read again, out of
+  // VR, once for them in this tab. In VR the room keeps on, and knows them at its next load.
+  vrSigner.onChange(() => {
+    const key = vrSigner.pubkey;
+    if (!whoKnown || signedInKey || vrSigner.state !== "unlocked" || vrSigner.guest !== false || !key || renderer.xr.isPresenting) return;
+    try {
+      if (sessionStorage.getItem(KNOWN_LATE) === key) return;
+      sessionStorage.setItem(KNOWN_LATE, key);
+    } catch {
+      return;
+    }
+    location.reload();
+  });
+  void readSignedIn().then(async (own) => {
+    const who = own ?? (await fromWorldSigner());
+    knownByWorldOnly = !own && !!who;
     // By the name they chose for themselves: never a string of hex.
     const sayWho = () => {
       signedInKey = who?.pubkey ?? null;
@@ -1355,7 +1388,16 @@ async function start(): Promise<void> {
     const title = door.entry.world.title;
     if (!signedInKey && guestKey) return say(`${SECURE_FIRST} to rate a place.`);
     if (!signedInKey) return say("Sign in to rate a place.");
-    const quiet = await quietSigner(signedInKey);
+    let quiet = await quietSigner(signedInKey);
+    // Known here, and BitPortal not yet allowed at the sign-in address: what's missing is BitPortal's own permission,
+    // asked for now, in this press, in BitLogin's panel (out of VR for it in a headset), and the rating is then sent.
+    // Not "your sign-in didn't answer", which it did (BitBrowser's review of b0945db).
+    if (!quiet && (knownByWorldOnly || needsAllow())) {
+      say(`A rating is signed by BitPortal at ${signInHost()}. Allow BitPortal there, once, and it is sent.`);
+      const allowed = renderer.xr.isPresenting ? await asideFor("sign-in", () => ({ shown: true, done: signIn() })) : await signIn();
+      if (allowed) quiet = await quietSigner(signedInKey);
+      if (!quiet) return say(`BitPortal wasn't allowed at ${signInHost()}.\nNothing was sent. Press your rating again to allow it.`);
+    }
     if (!quiet) return say("Your sign-in didn't answer.\nNothing was sent.");
     try {
       const given = await giveRating(quiet.signer, settings.relays, door.entry.id, stars);
@@ -2261,6 +2303,7 @@ async function start(): Promise<void> {
     phoneCreate: () => void phoneSignInHere(true),
     canCreate: canCreateFromPhone,
     needsAllow,
+    allowWanted: () => knownByWorldOnly,
     // Their own profile, as this browser read it from their signed kind 0: the card a world shows them, here too.
     // A guest's is the kit's name for it, the same in every world.
     card: () => {
@@ -2763,15 +2806,16 @@ async function start(): Promise<void> {
     poolCatalog ??= buildCatalog(bundleJson as unknown as StarterBundle, cyberPool, { followed, showStarter: settings.showStarter, operatorLists: loadOperatorLists(), policy: { ...catalog.policy, allowListOnly: false, allowAdult: false } });
     // A copy that shows only what its operator lists shows nothing else as the visitor's own: not one of someone they
     // follow that no list here names (src/shared/instance.ts, `allowListOnly`). Those are strangers' here.
-    if (catalog.policy.allowListOnly) {
-      const own = new Map<string, Entry>();
-      for (const e of [...savedEntries(saved, catalog), ...catalog.entries]) if (!own.has(e.id) && catalog.permits(e.id, e.world)) own.set(e.id, e);
-      return { known: [...own.values()], strangers: poolCatalog.unlisted.filter((u) => !own.has(u.id)), listedOnly: true };
+    const listedOnly = catalog.policy.allowListOnly;
+    const entries = [...savedEntries(saved, catalog), ...catalog.entries];
+    if (!listedOnly) {
+      const follows = new Set(keptFollows(signedInKey));
+      entries.push(...poolCatalog.entries, ...poolCatalog.unlisted.filter((u) => follows.has(u.event.pubkey)));
     }
-    const follows = new Set(keptFollows(signedInKey));
-    const known = new Map<string, Entry>();
-    for (const e of [...savedEntries(saved, catalog), ...catalog.entries, ...poolCatalog.entries, ...poolCatalog.unlisted.filter((u) => follows.has(u.event.pubkey))]) if (!known.has(e.id)) known.set(e.id, e);
-    return { known: [...known.values()], strangers: poolCatalog.unlisted.filter((u) => !known.has(u.id)), listedOnly: false };
+    const known = currentDoors(entries, catalog, poolCatalog);
+    const held = new Set(entries.map((e) => e.id));
+    const strangers = poolCatalog.unlisted.filter((u) => !held.has(u.id));
+    return { known, strangers, listedOnly };
   };
   // The Feed (src/shared/feed.ts): the worlds there are to show, in one of its three sorts. Lists that name these
   // worlds are asked for by world, never by person, and only the ones by people they follow are counted.
@@ -2822,9 +2866,9 @@ async function start(): Promise<void> {
   // stands there that they didn't put there themselves (the owner, 2026-12-07: "the saved doors comes prepopulated.
   // These should be empty until the user actualy saves some doors"). The starter set is the Feed's.
   const cyberSaved = (): { stretches: { title: string; entries: Entry[] }[]; hint: string } => {
-    const byId = new Map(catalog.entries.map((e) => [e.id, e]));
+    const byId = new Map(poolWorlds().known.map((e) => [e.id, e]));
     const entriesOf = (ids: string[]) => ids.flatMap((id) => (byId.has(id) ? [byId.get(id)!] : []));
-    const mine = savedEntries(saved, catalog);
+    const mine = entriesOf(savedEntries(saved, catalog).map((s) => s.id));
     const followedLists = catalog.lists.filter((l) => !l.starter && !l.operator);
     const stretches = [
       ...(mine.length ? [{ title: "Your saved places", entries: mine }] : []),

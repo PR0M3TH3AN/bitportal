@@ -816,7 +816,7 @@ export function createCyberspace(deps: CyberspaceDeps): Cyberspace {
   /** The search older pages were last asked for: set at once, so the same search again doesn't ask (or wait) anew. */
   let furtherFor = "";
   const rowOf = (s: Searched): Row => ({ entry: s.entry, why: s.why, stranger: s.stranger });
-  const runSearch = async (): Promise<void> => {
+  const runSearch = async (explicit = false): Promise<void> => {
     // Someone else's search in the arm: theirs stands until the visitor goes back to their own.
     if (heard.viewing()) return showViewing();
     const searching = !!(state.query || state.topic);
@@ -852,6 +852,13 @@ export function createCyberspace(deps: CyberspaceDeps): Cyberspace {
         ? `Nothing found${state.strangers ? "" : " among your own. Strangers' worlds are off"}.`
         : `${found.length} found${state.foundFurther ? `, ${state.foundFurther} further back` : ""}. Walk on: they are beyond this panel.`;
     draw();
+    // A repeat press can pick up a new signed revision. Background pages still
+    // only append, so nobody has a hall rebuilt around them as they walk.
+    if (explicit && standing?.key === key && halls.search) {
+      const entries = halls.search.entries;
+      const shown = new Map([...entries.values()].map((e) => [e.id, e.event.id]));
+      if (shown.size !== found.length || found.some(({ entry }) => shown.get(entry.id) !== entry.event.id)) standing = null;
+    }
     if (standing && standing.key === key && halls.search) {
       // The same search again (a page from further back came, the pool was asked again): only what is new joins, at
       // the end, as later pages. Nothing standing moves.
@@ -921,7 +928,7 @@ export function createCyberspace(deps: CyberspaceDeps): Cyberspace {
     // The arm is laid out here, below: not again as the board changes.
     shownRef = "";
     syncHeard();
-    await runSearch();
+    await runSearch(true);
   };
   /** A companion's search, laid into the arm: their doors in their order, of those there are here and allowed. */
   let viewRun = 0;
@@ -1335,6 +1342,13 @@ export function createCyberspace(deps: CyberspaceDeps): Cyberspace {
     try {
       await deps.askAgain().catch(() => {});
       await standFeed();
+      if (standing && (state.query || state.topic) && !heard.viewing()) await runSearch(true);
+      const before = halls.saved?.entries;
+      if (before?.size) {
+        const saved = deps.saved().stretches.flatMap((s) => s.entries);
+        const ids = new Set(saved.map((e) => e.event.id));
+        if ([...before.values()].some((e) => !ids.has(e.event.id))) standSaved();
+      }
     } finally {
       state.feedRefreshing = false;
       drawFeed();

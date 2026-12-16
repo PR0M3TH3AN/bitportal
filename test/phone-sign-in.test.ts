@@ -74,7 +74,8 @@ describe("signing in from a phone, in a headset", () => {
     expect(you.indexOf('id: "identity-allow",')).toBeLessThan(you.indexOf('{ id: "figure", section: "you"'));
     expect(you).toContain("label: () => `Allow BitPortal at ${signInHost()}: one more press`,");
     expect(you).toContain('short: "Allow",\n      hotbar: true,');
-    expect(you).toContain("hidden: () => !o.needsAllow?.() || !!o.signedInAs() || !!o.guest?.(),");
+    // Or for someone the world signer knows and BitPortal's own client doesn't yet (allowWanted): never for a guest.
+    expect(you).toContain("hidden: () => !(o.allowWanted?.() || (o.needsAllow?.() && !o.signedInAs() && !o.guest?.())),");
     const room = await read("src/walk/main.ts");
     expect(room).toContain('if (name === "menuOpen" && whoKnown && !signedInKey && !guestKey && needsAllow()) sayNeedsAllow();');
   });

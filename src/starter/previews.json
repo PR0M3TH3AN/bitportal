@@ -154,5 +154,17 @@
     "mime": "image/webp",
     "bytes": 42660,
     "world": "Moon Rider"
+  },
+  "caa6b28410a26bdf6ab3094a49462d93323979f89c4bcd6c721dea3eca04ce9d": {
+    "file": "caa6b28410a26bdf6ab3094a49462d93323979f89c4bcd6c721dea3eca04ce9d.webp",
+    "mime": "image/webp",
+    "bytes": 38368,
+    "world": "The Forge · Alpha"
+  },
+  "2067f6728c14631c46d980c56a42859d417fa3f8b052a6d497386a04aeb9ab3d": {
+    "file": "2067f6728c14631c46d980c56a42859d417fa3f8b052a6d497386a04aeb9ab3d.webp",
+    "mime": "image/webp",
+    "bytes": 788,
+    "world": "The Forge · Alpha"
   }
 }

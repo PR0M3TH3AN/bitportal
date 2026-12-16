@@ -26,6 +26,7 @@ import { dirname, extname, join, normalize } from "node:path";
 import { fileURLToPath } from "node:url";
 import { servedFrom, TYPES, ICE_FROM, iceStandIn } from "./served.mjs";
 import { SEALED } from "./sealed.mjs";
+import { SIGN_IN_ORIGIN } from "./served.mjs";
 
 const NSWP = process.env.NSWP ?? `${process.env.HOME}/Documents/GitHub/Nostr-Spatial-Web-Protocol--NSWP-`;
 const pw = await import(`${NSWP}/node_modules/playwright-core/index.mjs`);
@@ -34,7 +35,7 @@ const core = await import(`${NSWP}/packages/core/dist/index.js`);
 const PORTAL = "https://portal.bitblocks.network";
 // The worlds, from the kit's own builds of them (npm run build in its checkout).
 const WORLDS = Object.fromEntries(["arcade", "grove", "gallery", "tour", "observatory", "workshop", "library"].map((n) => [`https://${n}.bitblocks.network`, join(NSWP, "sites", n, "dist")]));
-const SIGN_IN = "https://login.bitportal.network";
+const SIGN_IN = SIGN_IN_ORIGIN;
 // The kit's own worlds still name BitLogin's own address for their signer: both are stood in, the same page.
 const SIGN_INS = [SIGN_IN, "https://bitlogin.network"];
 const DIST = join(dirname(fileURLToPath(import.meta.url)), "..", "dist");
