@@ -173,6 +173,19 @@ export declare const RELAY_KEEP_MS = 30000;
  * connection meets no more on one than it can take (many allow 10 to 20).
  */
 export declare const RELAY_SUBS_PER_SOCKET = 8;
+/**
+ * Signing in to a relay that asks (NIP-42): given the relay's address and the challenge it sent on this connection,
+ * the visitor's signed kind 22242 for exactly that relay and challenge, or null where they won't or can't. Asked
+ * only when a relay refuses an asking or a publishing with "auth-required:", once for each connection.
+ */
+export type RelayAuth = (relay: string, challenge: string) => Promise<NostrEvent | null>;
+/**
+ * How long a relay is given to say whether it took a sign-in, from when it was sent. The signer's own time is not
+ * counted: an asking waits for it as long as it would for the relay's answer (its own bound, again).
+ */
+export declare const RELAY_AUTH_MS = 4000;
+/** Whether a signed event is a sign-in for exactly this relay and this challenge: nothing more is sent to it. */
+export declare function isRelayAuthFor(event: unknown, relay: string, challenge: string): event is NostrEvent;
 /** How many connections have been opened, and how many askings have used one already open: for trials and tests. */
 export declare const relayCounts: {
     opened: number;
@@ -185,9 +198,14 @@ export declare const relayCounts: {
  * `onEvent`, where given, is handed each new one at once, so a caller that can act on the first answer doesn't wait
  * for the slowest relay (bag-timing: a Bag tile waited 1.8 s for its note, which the fastest relay had sent in 0.25).
  * Askings of the same relay share its connection (`RELAY_KEEP_MS`), each under its own subscription.
+ *
+ * `auth`, where given, answers a relay that refuses the asking until the visitor signs in (NIP-42: "auth-required:"):
+ * it is handed that relay's address and the challenge it sent, and the asking is made again once the relay takes the
+ * sign-in. Without it, such a relay's status says it was refused, as before.
  */
 export declare function queryRelays(relays: string[], filter: Filter | Filter[], timeoutMs?: number, o?: {
     onEvent?: (event: NostrEvent) => void;
+    auth?: RelayAuth;
 }): Promise<QueryResult>;
 /** For addressable events: keep only the newest event per (pubkey, kind, d). */
 export declare function latestAddressable(events: NostrEvent[]): NostrEvent[];
@@ -195,4 +213,11 @@ export interface PublishResult {
     relays: Record<string, string>;
 }
 /** Send an event to relays and wait for each one's OK (or `timeoutMs`), on the relay's shared connection. */
-export declare function publishEvent(relays: string[], event: NostrEvent, timeoutMs?: number): Promise<PublishResult>;
+/**
+ * Send an event to relays, and wait for each to say whether it took it (or for `timeoutMs`). `auth`, where given,
+ * signs in to a relay that refuses it until the visitor does (NIP-42: "auth-required:"), and the event is sent again
+ * once the relay takes the sign-in, with the bound given again.
+ */
+export declare function publishEvent(relays: string[], event: NostrEvent, timeoutMs?: number, o?: {
+    auth?: RelayAuth;
+}): Promise<PublishResult>;

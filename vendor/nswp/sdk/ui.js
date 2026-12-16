@@ -1,16 +1,24 @@
 import {
   addDoorControls,
+  corners,
+  decodeGameLayout,
+  displayed,
+  gameActions,
+  gamePiece,
+  gameRoles,
+  gauge,
+  pigments,
   signInHere,
   vouchedWords
-} from "./shared-FWPDYWEO.js";
+} from "./shared-VUZODNW7.js";
 import {
   mountHud,
   mountMenu,
   portHere
-} from "./shared-B3PL76WV.js";
+} from "./shared-UDNMFRYU.js";
 import {
   markSvg
-} from "./shared-O5BSY6R6.js";
+} from "./shared-5QBWNRCJ.js";
 import "./shared-36B4AUSG.js";
 import {
   CHAT_KEY,
@@ -47,7 +55,7 @@ import {
   setShowsPictures,
   showsChat,
   showsPictures
-} from "./shared-FLL4QPSF.js";
+} from "./shared-HNOBJK4Z.js";
 import {
   askWell,
   foundRelays,
@@ -87,10 +95,17 @@ export {
   cleanTheme,
   coloursFromLook,
   contrastRatio,
+  corners,
   createControls,
   createHeldButton,
   createHoldWatch,
+  decodeGameLayout,
+  displayed,
   foundRelays,
+  gameActions,
+  gamePiece,
+  gameRoles,
+  gauge,
   isSummons,
   learnFrom,
   loadPicture,
@@ -101,6 +116,7 @@ export {
   mountMenu,
   onChatChange,
   onPicturesChange,
+  pigments,
   portHere,
   publishBacked,
   queryBacked,

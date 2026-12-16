@@ -228,7 +228,7 @@ export declare const portal: {
      * (protocol/03-arrival.md, "What a page believes of an arrival"). False, and nothing done, for any other. Any Airlock
      * may still be their way home.
      */
-    ask(what: "identity" | "look", opts?: GoOptions): Promise<boolean>;
+    ask(what: "identity" | "look" | "agents", opts?: GoOptions): Promise<boolean>;
     /**
      * Take the visitor to their doors: their client's own place for them. For
      * most visitors that is where home is too. It is a different place for one

@@ -1,4 +1,5 @@
 import {
+  AGENTS_ROW,
   ARRIVE_CARD,
   ARRIVE_SESSION_INIT,
   BAG_ADD_WAIT_MS,
@@ -66,6 +67,7 @@ import {
   addTalk,
   addViewControls,
   addVrWayControls,
+  agentsAction,
   arrivalTimes,
   arriveImmersive,
   byName,
@@ -75,6 +77,7 @@ import {
   clearParts,
   createAchievements,
   createChamber,
+  createChimera,
   createConsole,
   createCrossing,
   createDoorHall,
@@ -82,6 +85,7 @@ import {
   createFigure,
   createFloorMarks,
   createFrameGuard,
+  createGameHud,
   createHeldTag,
   createItemPreviews,
   createItems,
@@ -157,6 +161,7 @@ import {
   signerNamed,
   someOf,
   speechSprite,
+  speechVoice,
   stepOutOfDoor,
   takeArrival,
   takePicture,
@@ -167,6 +172,7 @@ import {
   turnVisitor,
   useWorldSigner,
   viewScale,
+  voiceRanges,
   watchFresh,
   whenSessionGranted,
   whenWindowGone,
@@ -179,7 +185,7 @@ import {
   worldSaves,
   worldSigner,
   youCard
-} from "./shared-FDEA2PM7.js";
+} from "./shared-ZW4TRP5O.js";
 import {
   DOCENT_LIMITS,
   DOCENT_MESH,
@@ -209,16 +215,18 @@ import {
 import {
   addDoorControls,
   vouchedWords
-} from "./shared-FWPDYWEO.js";
+} from "./shared-VUZODNW7.js";
 import {
+  STAY_BACK_SEC,
   browserVoice,
   computerVoice,
   createStay,
   createVoice,
+  markComingBack,
   recordVoice,
   toPcm16,
   wasRefreshed
-} from "./shared-GE2YBMGN.js";
+} from "./shared-OWXL2DL4.js";
 import {
   CUES,
   WAVLAKE,
@@ -234,9 +242,9 @@ import {
   searchWavlake,
   wavlakeMatch,
   wavlakeSong
-} from "./shared-6EDY4GMY.js";
+} from "./shared-YLPSXEBY.js";
 import "./shared-FS7S2K2X.js";
-import "./shared-O5BSY6R6.js";
+import "./shared-5QBWNRCJ.js";
 import {
   CROUCH_DROP,
   CROUCH_EASE_S,
@@ -276,7 +284,7 @@ import {
   strideOf,
   visitorFov,
   watchFov
-} from "./shared-RZW6QWT4.js";
+} from "./shared-3W6VF3GT.js";
 import {
   CLICKED_MEANINGS,
   MEANT_THINGS_MOST,
@@ -292,7 +300,7 @@ import {
   setShowsPictures,
   showsPictures,
   viewCovers
-} from "./shared-FLL4QPSF.js";
+} from "./shared-HNOBJK4Z.js";
 import {
   ADD_REFUSED,
   CANCELLED_FRESH_SECONDS,
@@ -317,7 +325,7 @@ import {
   setShowsItems,
   showsBought,
   showsItems
-} from "./shared-3YOPWANU.js";
+} from "./shared-WPEILUMO.js";
 import {
   askOwn,
   askWell,
@@ -354,6 +362,7 @@ import {
 import "./shared-QLSLERQ3.js";
 export {
   ADD_REFUSED,
+  AGENTS_ROW,
   ARRIVE_CARD,
   ARRIVE_SESSION_INIT,
   BAG_ADD_WAIT_MS,
@@ -438,6 +447,7 @@ export {
   SIGN,
   SITE_CHECK_KEPT_MS,
   SPRINT,
+  STAY_BACK_SEC,
   STICK_REST,
   TALK_HINT,
   TALK_PANEL,
@@ -473,6 +483,7 @@ export {
   addViewCover,
   addVrWayControls,
   addWavlakeControls,
+  agentsAction,
   allowScript,
   arrivalTimes,
   arriveImmersive,
@@ -496,6 +507,7 @@ export {
   createBag,
   createCancelled,
   createChamber,
+  createChimera,
   createConsole,
   createControls,
   createCrossing,
@@ -508,6 +520,7 @@ export {
   createFloorMarks,
   createFps,
   createFrameGuard,
+  createGameHud,
   createHeldTag,
   createItemPreviews,
   createItems,
@@ -591,6 +604,7 @@ export {
   lookScale,
   mainDoorDetail,
   mainDoorFrameGeometry,
+  markComingBack,
   mayHold,
   mirroredGrip,
   offerItemFor,
@@ -647,6 +661,7 @@ export {
   signerNamed,
   someOf,
   speechSprite,
+  speechVoice,
   startingForm,
   stepOutOfDoor,
   strideOf,
@@ -663,6 +678,7 @@ export {
   viewCovers,
   viewScale,
   visitorFov,
+  voiceRanges,
   vouchedWords,
   wasRefreshed,
   watchFov,

@@ -38,6 +38,7 @@
 import * as THREE from "three";
 import { type Controls } from "./ui/model.js";
 export interface XrConsole {
+    readonly gameAnchor?: THREE.Group;
     /** Add this to the scene (not to the camera or the rig). */
     group: THREE.Group;
     readonly open: boolean;

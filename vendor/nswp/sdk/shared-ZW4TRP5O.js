@@ -47,20 +47,24 @@ import {
 import {
   OFFER_ICONS,
   addDoorControls,
+  corners,
+  gauge,
   guestHere,
   offerSignIn,
+  pigments,
   signInFirst,
   signInHere
-} from "./shared-FWPDYWEO.js";
+} from "./shared-VUZODNW7.js";
 import {
   LiveKeys,
   TextEntry,
   createVoice,
   keyAt,
+  markComingBack,
   placeKeys,
   placeLiveKeys,
   wasRefreshed
-} from "./shared-GE2YBMGN.js";
+} from "./shared-OWXL2DL4.js";
 import {
   LEVEL_WORDS,
   MUSIC_DUCK,
@@ -82,7 +86,7 @@ import {
   setKeptElsewhere,
   sizeSwitch,
   stepsHeard
-} from "./shared-6EDY4GMY.js";
+} from "./shared-YLPSXEBY.js";
 import {
   FAINT_KEY,
   MARK,
@@ -90,7 +94,7 @@ import {
   paintMark,
   scrollMore,
   skinOf
-} from "./shared-O5BSY6R6.js";
+} from "./shared-5QBWNRCJ.js";
 import {
   RUN,
   addDeskControls,
@@ -106,7 +110,7 @@ import {
   showsModels,
   unseenSwitch,
   watchFov
-} from "./shared-RZW6QWT4.js";
+} from "./shared-3W6VF3GT.js";
 import {
   DEFAULT_THEME,
   FEED_LIMITS,
@@ -132,7 +136,7 @@ import {
   showsPictures,
   viewCovers,
   wrapWords
-} from "./shared-FLL4QPSF.js";
+} from "./shared-HNOBJK4Z.js";
 import {
   ITEM_BUDGET,
   VALUE_EVERY_MS,
@@ -158,7 +162,7 @@ import {
   valueJson,
   valueName,
   valueWord
-} from "./shared-3YOPWANU.js";
+} from "./shared-WPEILUMO.js";
 import {
   askOwn,
   askWell,
@@ -841,6 +845,398 @@ function faceAsMeant(rig, head2) {
   return Math.round(THREE3.MathUtils.radToDeg(-yaw) * 10) / 10;
 }
 
+// packages/sdk/src/chimera-profile.ts
+var voiceRanges = {
+  pitch: [85, 240],
+  pace: [80, 125],
+  shape: [0, 100],
+  breath: [0, 35],
+  roughness: [0, 25]
+};
+function speechVoice(value) {
+  const v = value;
+  if (v?.engine !== "chimera-60ae9f9" || v.language !== "en" || Object.keys(v).some((k) => k !== "engine" && k !== "language" && !Object.hasOwn(voiceRanges, k)))
+    throw Error("Unknown voice profile");
+  for (const k of Object.keys(voiceRanges)) {
+    const [min, max] = voiceRanges[k];
+    if (!Number.isInteger(v[k]) || v[k] < min || v[k] > max) throw Error("Invalid voice " + k);
+  }
+  return {
+    engine: v.engine,
+    language: v.language,
+    pitch: v.pitch,
+    pace: v.pace,
+    shape: v.shape,
+    breath: v.breath,
+    roughness: v.roughness
+  };
+}
+function checkLine(line) {
+  if (typeof line.text !== "string" || line.text.length > 120 || !/[a-z]/i.test(line.text) || /[\x00-\x1f<>]/.test(line.text) || !["neutral", "urgent"].includes(line.mood))
+    throw Error("Invalid voice line");
+  return { text: line.text.trim(), voice: speechVoice(line.voice), mood: line.mood };
+}
+
+// packages/sdk/src/chimera.ts
+var MAX_PCM = 2 * 1024 * 1024;
+function createChimera(mix, createWorker = () => new Worker("/chimera/60ae9f9/worker.js", { type: "module" })) {
+  const ctx = mix.context;
+  const cache = /* @__PURE__ */ new Map();
+  let size = 0, generation = 0, worker, stopSource;
+  let pending;
+  let timer;
+  const audible = () => ctx.state === "running" && mix.audible();
+  function retire() {
+    clearTimeout(timer);
+    worker?.terminate();
+    worker = void 0;
+    pending?.done();
+    pending = void 0;
+  }
+  function load(request) {
+    const line = checkLine(request), key = JSON.stringify(line);
+    if (pending?.key === key) return pending.promise;
+    if (pending) retire();
+    const hit = cache.get(key);
+    if (hit) {
+      cache.delete(key);
+      cache.set(key, hit);
+      return Promise.resolve(hit);
+    }
+    const w = worker ??= createWorker();
+    let done;
+    const promise = new Promise((resolve) => {
+      done = resolve;
+    });
+    const job = pending = { key, done, promise };
+    const fail = () => {
+      if (pending === job) retire();
+    };
+    timer = setTimeout(fail, 6e3);
+    w.onerror = w.onmessageerror = fail;
+    w.onmessage = ({ data }) => {
+      if (pending !== job) return;
+      try {
+        const { samples, rate } = data;
+        if (!(samples instanceof Float32Array) || rate !== 24e3 || !samples.length || samples.length > rate * 11)
+          return fail();
+        const buf = ctx.createBuffer(1, samples.length, rate);
+        buf.getChannelData(0).set(samples);
+        while (size + samples.byteLength > MAX_PCM) {
+          const first = cache.keys().next().value;
+          size -= cache.get(first).length * 4;
+          cache.delete(first);
+        }
+        cache.set(key, buf);
+        size += samples.byteLength;
+        clearTimeout(timer);
+        pending = void 0;
+        done(buf);
+      } catch {
+        fail();
+      }
+    };
+    try {
+      w.postMessage(line);
+    } catch {
+      fail();
+    }
+    return promise;
+  }
+  function stop() {
+    generation++;
+    stopSource?.();
+    if (pending) retire();
+  }
+  function dispose() {
+    stop();
+    retire();
+    cache.clear();
+    size = 0;
+  }
+  async function speak(line, next, speaker) {
+    const id = ++generation;
+    stopSource?.();
+    if (!audible()) {
+      if (pending) retire();
+      return "silent";
+    }
+    try {
+      let end2 = function() {
+        if (stopSource !== halt2) return;
+        stopSource = void 0;
+        source.onended = null;
+        source.disconnect();
+        lift();
+        speaker?.speaking(0);
+      }, halt2 = function() {
+        end2();
+        try {
+          source.stop();
+        } catch {
+        }
+      };
+      var end = end2, halt = halt2;
+      const buf = await load(line);
+      if (id !== generation) return "cancelled";
+      if (!buf) return "unavailable";
+      if (!audible()) return "silent";
+      const source = ctx.createBufferSource();
+      source.buffer = buf;
+      source.connect(speaker?.output ?? mix.voices);
+      const lift = mix.holdMusicBack("character");
+      stopSource = halt2;
+      source.onended = end2;
+      source.start();
+      speaker?.speaking(buf.duration);
+      if (next)
+        void Promise.resolve().then(() => {
+          if (id === generation && audible()) return load(next);
+        }).catch(() => {
+        });
+      return "played";
+    } catch {
+      if (id === generation) stop();
+      return "unavailable";
+    }
+  }
+  return {
+    speak,
+    stop,
+    dispose,
+    get speaking() {
+      return !!stopSource;
+    },
+    get cachedBytes() {
+      return size;
+    }
+  };
+}
+
+// packages/sdk/src/game-hud.ts
+import { CanvasTexture, Mesh as Mesh2, MeshBasicMaterial, PlaneGeometry as PlaneGeometry2, SRGBColorSpace, LinearFilter } from "three";
+var css = [
+  ":host{position:fixed;inset:max(64px,env(safe-area-inset-top)) max(82px,env(safe-area-inset-right)) max(157px,env(safe-area-inset-bottom)) max(16px,env(safe-area-inset-left));display:grid;grid-template:1fr 1fr/1fr 1fr;gap:10px;z-index:9;pointer-events:none;color:#faf9ec;font:600 calc(14px * var(--scale,1))/1.25 system-ui;letter-spacing:.01em}",
+  ":host([hidden]),[hidden]{display:none!important}:host([data-preview]){right:440px;bottom:154px;top:86px;border:1px dashed #fff9;background:#0b262530;padding:10px;border-radius:22px}",
+  ":host([data-preview])::after{content:'HUD   /   PREVIEW';position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);font:700 11px monospace;letter-spacing:.17em;background:#102c29e0;padding:7px 13px;border-radius:24px}",
+  "section{display:flex;flex-direction:column;align-items:flex-start;gap:6px;min-width:0;min-height:0}section:nth-of-type(even){align-items:flex-end}section:nth-of-type(n+3){justify-content:flex-end}",
+  "article,button{border:1px solid #b5eed13d;background:#102825f2;box-shadow:0 3px 10px #061c2040;border-radius:15px;box-sizing:border-box;color:inherit;max-width:100%}",
+  "article{width:15em;padding:.65em .9em .8em;font-variant-numeric:tabular-nums}article[data-size=small]{font-size:.85em}article[data-size=large]{font-size:1.18em}",
+  "header{display:flex;align-items:center;gap:.45em}b{color:var(--ink);font-weight:650;white-space:nowrap}span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;flex:1}i{font-style:normal;color:var(--ink);font-size:1.1em}",
+  "div{margin-top:.48em;border-radius:8px;background:#e0fff227;overflow:hidden}em{display:block;height:.43em;background:var(--ink);border-radius:8px;transform-origin:left}div.segment{background:repeating-linear-gradient(90deg,transparent 0 calc(10% - 2px),#102825 0 10%),#e0fff227}div.segment em{background:repeating-linear-gradient(90deg,var(--ink) 0 calc(10% - 2px),transparent 0 10%)}",
+  "nav{display:flex;align-items:center;gap:5px;max-width:100%;overflow:auto;overscroll-behavior:contain;pointer-events:auto;scrollbar-width:thin;scrollbar-color:#99c0af #132827;scroll-snap-type:x proximity}",
+  "button{font:inherit;padding:.6em .88em;cursor:pointer;flex:none;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-height:44px;scroll-snap-align:start;border-color:var(--ink)}button:is(:focus-visible,:hover,[aria-pressed=true]){background:var(--ink);color:#152e29;outline:none}",
+  ":host([data-preview]) article{pointer-events:auto;touch-action:none;cursor:grab}:host([data-preview]) article:focus-visible{outline:2px solid #fff}",
+  "@media(max-width:780px){:host{inset:106px 10px 150px;font-size:12px}:host([data-preview]){inset:8px 71px auto 8px;height:145px;z-index:12;padding:5px;font-size:10px;gap:4px}:host([data-preview]) article{padding:4px 8px}:host([data-preview]) button{min-height:32px}:host([data-preview])::after{display:none}}",
+  "@media(max-height:500px){:host{inset:68px 80px 82px;font-size:11px}:host([data-preview]){inset:6px min(430px,55vw) 78px 5px;height:auto}article{padding:4px 9px}}"
+].join("");
+var icon = { health: "\u271A", stamina: "\u03DF", other: "\u25C9" };
+function meter(piece, move) {
+  const el = document.createElement("article"), head2 = document.createElement("header"), symbol = document.createElement("i"), name = document.createElement("span"), num = document.createElement("b"), track = document.createElement("div"), fill = document.createElement("em");
+  el.dataset.id = piece.id;
+  el.dataset.size = piece.size;
+  name.textContent = piece.label;
+  head2.append(symbol, name, num);
+  track.append(fill);
+  track.classList.toggle("segment", !!piece.segments);
+  el.append(head2, track);
+  el.setAttribute("role", "meter");
+  el.setAttribute("aria-label", piece.label);
+  if (move) {
+    el.tabIndex = 0;
+    el.title = "Drag to a corner or press Enter to move";
+    el.onkeydown = (e) => {
+      if (e.key === "Enter") move(piece.id, corners[(corners.indexOf(piece.slot) + 1) % 4]);
+    };
+    el.onpointerdown = (e) => {
+      el.setPointerCapture(e.pointerId);
+      e.stopPropagation();
+    };
+    el.onpointerup = (e) => {
+      if (!el.hasPointerCapture(e.pointerId)) return;
+      const box = el.getRootNode().host.getBoundingClientRect();
+      move(
+        piece.id,
+        corners[(e.clientY > box.y + box.height / 2 ? 2 : 0) + (e.clientX > box.x + box.width / 2 ? 1 : 0)]
+      );
+    };
+  }
+  let last = "";
+  return {
+    el,
+    update(view) {
+      const v = gauge(piece, view);
+      if (el.hidden === !!v) el.hidden = !v;
+      if (!v || v.text === last) return;
+      last = v.text;
+      el.style.setProperty("--ink", v.low ? "#ffab82" : pigments[piece.style]);
+      num.textContent = (v.low ? "Low " : "") + v.text;
+      symbol.textContent = v.low ? "\u26A0" : icon[piece.id];
+      fill.style.transform = piece.segments ? "" : "scaleX(" + v.percent / 100 + ")";
+      if (piece.segments) fill.style.clipPath = "inset(0 " + (100 - v.percent) + "% 0 0)";
+      el.setAttribute("aria-valuenow", String(v.percent));
+      el.setAttribute("aria-valuetext", num.textContent);
+    }
+  };
+}
+function strip() {
+  const nav = document.createElement("nav");
+  nav.setAttribute("aria-label", "Game actions");
+  nav.onkeydown = (e) => {
+    if (e.key === "ArrowLeft" || e.key === "ArrowRight") {
+      const list = [...nav.querySelectorAll("button")];
+      list[(list.indexOf(e.target) + (e.key === "ArrowRight" ? 1 : -1) + list.length) % list.length]?.focus();
+      e.preventDefault();
+      e.stopPropagation();
+    } else if (e.key === "Escape") {
+      e.target.blur();
+      e.stopPropagation();
+    }
+  };
+  nav.onwheel = (e) => {
+    if (nav.scrollWidth > nav.clientWidth && e.deltaY) {
+      nav.scrollLeft += e.deltaY;
+      e.preventDefault();
+      e.stopPropagation();
+    }
+  };
+  return nav;
+}
+function createGameHud(layout, move) {
+  const host = document.createElement("aside");
+  host.hidden = true;
+  host.setAttribute("aria-label", "Game HUD");
+  host.toggleAttribute("data-preview", !!move);
+  const root = host.attachShadow({ mode: "open" }), style = document.createElement("style");
+  style.textContent = css;
+  root.append(style);
+  const slots = corners.map(() => {
+    const el = document.createElement("section");
+    root.append(el);
+    return el;
+  });
+  const meters = layout.pieces.filter((p) => p.value).map((p) => {
+    const m = meter(p, move);
+    slots[corners.indexOf(p.slot)].append(m.el);
+    return m;
+  });
+  const strips = slots.map((s) => {
+    const n = strip();
+    s.append(n);
+    return n;
+  });
+  const controls = /* @__PURE__ */ new Map();
+  for (const event of ["pointerdown", "pointerup", "click", "mousedown", "touchstart", "touchend"])
+    host.addEventListener(event, (e) => e.stopPropagation());
+  document.body.append(host);
+  let panel, ctx, signature = "";
+  function hide() {
+    if (!host.hidden) host.hidden = true;
+    if (panel) panel.visible = false;
+  }
+  function destroy() {
+    host.remove();
+    panel?.removeFromParent();
+    panel?.material.map?.dispose();
+    panel?.material.dispose();
+    panel?.geometry.dispose();
+  }
+  function update(view, buttons, xr, arm, scale = 1) {
+    if (xr) {
+      if (!host.hidden) host.hidden = true;
+      if (!arm?.visible) {
+        if (panel) panel.visible = false;
+        return;
+      }
+      const lines = layout.pieces.filter((p) => p.value).map((p) => ({ p, v: gauge(p, view) })).filter((l) => l.v);
+      if (!lines.length) {
+        if (panel) panel.visible = false;
+        return;
+      }
+      if (!panel) {
+        const canvas = document.createElement("canvas");
+        canvas.width = 448;
+        canvas.height = 192;
+        ctx = canvas.getContext("2d");
+        const texture = new CanvasTexture(canvas);
+        texture.colorSpace = SRGBColorSpace;
+        texture.generateMipmaps = false;
+        texture.minFilter = LinearFilter;
+        panel = new Mesh2(
+          new PlaneGeometry2(0.21, 0.09),
+          new MeshBasicMaterial({
+            map: texture,
+            transparent: true,
+            depthTest: false,
+            depthWrite: false,
+            toneMapped: false,
+            fog: false
+          })
+        );
+        panel.name = "game-wrist";
+        panel.renderOrder = 29;
+        arm.add(panel);
+      }
+      panel.visible = true;
+      const key = lines.map(({ p, v }) => p.id + v.text).join("|");
+      if (signature === key) return;
+      signature = key;
+      const g = ctx;
+      g.clearRect(0, 0, 448, 192);
+      g.fillStyle = "#102825";
+      g.beginPath();
+      g.roundRect(0, 192 - lines.length * 64, 448, lines.length * 64, 22);
+      g.fill();
+      lines.forEach(({ p, v }, i) => {
+        const y = 192 - 64 * (lines.length - i);
+        g.font = "bold 28px sans-serif";
+        g.fillStyle = "#fff";
+        g.textAlign = "left";
+        g.fillText(p.label, 16, y + 33, 252);
+        g.fillStyle = v.low ? "#ffab82" : pigments[p.style];
+        g.textAlign = "right";
+        g.fillText((v.low ? "! Low " : "") + v.text, 432, y + 33, 156);
+        g.fillRect(16, y + 44, 416 * v.percent / 100, 9);
+        if (p.segments) {
+          g.fillStyle = "#102825";
+          for (let j = 1; j < 10; j++) g.fillRect(16 + 41.6 * j, y + 44, 4, 9);
+        }
+      });
+      panel.material.map.needsUpdate = true;
+      return;
+    }
+    if (panel) panel.visible = false;
+    if (host.hidden) host.hidden = false;
+    host.style.setProperty("--scale", String(scale));
+    for (const m of meters) m.update(view);
+    for (const [id, b] of controls)
+      if (!buttons.some((x) => x.id === id)) {
+        b.remove();
+        controls.delete(id);
+      }
+    const next = [0, 0, 0, 0];
+    for (const a of buttons) {
+      const p = layout.pieces.find((p2) => p2.id === a.id) ?? layout.pieces.find((p2) => p2.id === "toolbar");
+      const index = p ? corners.indexOf(p.slot) : 2, nav = strips[index];
+      let b = controls.get(a.id);
+      if (!b) {
+        b = document.createElement("button");
+        b.dataset.id = a.id;
+        controls.set(a.id, b);
+      }
+      const before = nav.children[next[index]++];
+      if (b !== before) nav.insertBefore(b, before ?? null);
+      if (b.textContent !== a.label) b.textContent = a.label;
+      b.onclick = a.press;
+      b.style.setProperty("--ink", pigments[p?.style ?? "mint"]);
+      b.style.fontSize = p?.size === "large" ? "1.16em" : p?.size === "small" ? ".88em" : "1em";
+      if (a.selected !== void 0 && b.getAttribute("aria-pressed") !== String(a.selected))
+        b.setAttribute("aria-pressed", String(a.selected));
+    }
+  }
+  return { update, hide, destroy };
+}
+
 // packages/sdk/src/console.ts
 import * as THREE6 from "three";
 
@@ -897,13 +1293,13 @@ function kindLaid(item) {
 var SAYS_MOST_LINES = 4;
 function rowParts(measure, scale, item, w) {
   const P = SHEET_LOOK.row;
-  const icon = item.icon ? SHEET_LOOK.text.icon * S * scale : 0;
+  const icon2 = item.icon ? SHEET_LOOK.text.icon * S * scale : 0;
   const state = item.on === null ? 0 : measure(item.on ? "On" : "Off", font(scale, P.state));
   const key = item.key ? Math.max(1.6 * 0.82 * S * scale, measure(item.key, font(scale, 0.82, 400, true)) + 10) : 0;
-  const room2 = w - 2 - 2 * P.pad[1] - (icon ? icon + P.gap : 0) - (state ? state + P.gap : 0) - (key ? key + P.gap : 0);
+  const room2 = w - 2 - 2 * P.pad[1] - (icon2 ? icon2 + P.gap : 0) - (state ? state + P.gap : 0) - (key ? key + P.gap : 0);
   const lines = wrapWords2(measure, item.label, font(scale), room2);
-  const h = Math.max(P.height, 2 + 2 * P.pad[0] + Math.max(icon, lines.length * S * scale * LH));
-  return { lines, h, icon, state, key };
+  const h = Math.max(P.height, 2 + 2 * P.pad[0] + Math.max(icon2, lines.length * S * scale * LH));
+  return { lines, h, icon: icon2, state, key };
 }
 function layRows(o, s, scale, inner) {
   const m = o.measure;
@@ -1036,12 +1432,12 @@ function laySheet(view, sectionId, o) {
   const section = view.sections.find((x) => x.id === sectionId) ?? view.sections[0] ?? null;
   const inner = width - 2 - 2 * SHEET_LOOK.rows.pad;
   const T = SHEET_LOOK.tabs.tab;
-  const icon = SHEET_LOOK.text.icon * S * scale;
-  const tabH = T.pad[0] + Math.max(icon, S * scale * LH) + T.pad[2] + T.under;
+  const icon2 = SHEET_LOOK.text.icon * S * scale;
+  const tabH = T.pad[0] + Math.max(icon2, S * scale * LH) + T.pad[2] + T.under;
   const tabs = [];
   let tx = 1 + SHEET_LOOK.tabs.pad[1];
   for (const t of view.sections) {
-    const w = T.pad[1] + (t.icon ? icon + T.gap : 0) + m(t.label, font(scale)) + T.pad[1];
+    const w = T.pad[1] + (t.icon ? icon2 + T.gap : 0) + m(t.label, font(scale)) + T.pad[1];
     tabs.push({ id: `tab:${t.id}`, kind: "tab", x: tx, y: 1 + SHEET_LOOK.tabs.pad[0], w, h: tabH, lines: [t.label] });
     tx += w + SHEET_LOOK.tabs.gap;
   }
@@ -1190,7 +1586,7 @@ function iconAt(g, name, x, y, size, color) {
   g.stroke(new Path2D(ICONS[name]));
   g.restore();
 }
-var corners = (r) => (typeof r === "number" ? [r, r, r, r] : [...r]).map((n) => n * skinNow.roundness);
+var corners2 = (r) => (typeof r === "number" ? [r, r, r, r] : [...r]).map((n) => n * skinNow.roundness);
 function drawSheet(g, view, L, o) {
   const C0 = useSkin(view, "console");
   const k = o.scale;
@@ -1204,7 +1600,7 @@ function drawSheet(g, view, L, o) {
   const glass = (a) => `rgba(${Gl}, ${a})`;
   const box = (x, y, w, h, r) => {
     g.beginPath();
-    g.roundRect(x + 0.5, y + 0.5, w - 1, h - 1, corners(r));
+    g.roundRect(x + 0.5, y + 0.5, w - 1, h - 1, corners2(r));
   };
   g.setTransform(k, 0, 0, k, 0, 0);
   g.clearRect(0, 0, L.width, L.height);
@@ -1231,7 +1627,7 @@ function drawSheet(g, view, L, o) {
     g.textBaseline = middle ? "middle" : "top";
     g.fillText(words, x, y);
   };
-  const icon = SHEET_LOOK.text.icon * S * scale;
+  const icon2 = SHEET_LOOK.text.icon * S * scale;
   const stripBottom = L.tabs[0] ? L.tabs[0].y + L.tabs[0].h : 1 + SHEET_LOOK.tabs.pad[0];
   g.save();
   g.beginPath();
@@ -1257,8 +1653,8 @@ function drawSheet(g, view, L, o) {
     const mid = t.y + T.pad[0] + (t.h - T.pad[0] - T.pad[2] - T.under) / 2;
     let left = x + T.pad[1];
     if (sec?.icon) {
-      iconAt(g, sec.icon, left, mid - icon / 2, icon, color);
-      left += icon + T.gap;
+      iconAt(g, sec.icon, left, mid - icon2 / 2, icon2, color);
+      left += icon2 + T.gap;
     }
     textAt(t.lines?.[0] ?? "", left, mid, font(scale), color);
   }
@@ -1353,7 +1749,7 @@ function drawSheet(g, view, L, o) {
 function drawBox(g, view, b, o, p) {
   const { acc, ink, glass, box, textAt, scale } = p;
   const R2 = SHEET_LOOK.row;
-  const icon = SHEET_LOOK.text.icon * S * scale;
+  const icon2 = SHEET_LOOK.text.icon * S * scale;
   const hot = o.hot === b.id;
   const slot = (h, r) => {
     box(b.x, b.y, b.w, h, r);
@@ -1379,8 +1775,8 @@ function drawBox(g, view, b, o, p) {
     const mid = b.y + h / 2;
     let left = b.x + 1 + R2.pad[1];
     if (item.icon) {
-      iconAt(g, item.icon, left, mid - icon / 2, icon, color);
-      left += icon + R2.gap;
+      iconAt(g, item.icon, left, mid - icon2 / 2, icon2, color);
+      left += icon2 + R2.gap;
     }
     let right = b.x + b.w - 1 - R2.pad[1];
     if (item.key) {
@@ -1420,8 +1816,8 @@ function drawBox(g, view, b, o, p) {
       const item = b.item;
       const on = item.on === true;
       const L = SHEET_LOOK.line;
-      iconAt(g, item.icon, b.x + L.pad[1], b.y + L.pad[0] + L.iconAt, icon, on ? acc(1) : ink(L.iconDim * L.dim));
-      (b.lines ?? []).forEach((line, i) => textAt(line, b.x + L.pad[1] + icon + L.gap, b.y + L.pad[0] + i * S * scale * LH, font(scale), on ? ink(1) : ink(L.dim), false));
+      iconAt(g, item.icon, b.x + L.pad[1], b.y + L.pad[0] + L.iconAt, icon2, on ? acc(1) : ink(L.iconDim * L.dim));
+      (b.lines ?? []).forEach((line, i) => textAt(line, b.x + L.pad[1] + icon2 + L.gap, b.y + L.pad[0] + i * S * scale * LH, font(scale), on ? ink(1) : ink(L.dim), false));
       return;
     }
     case "field": {
@@ -1460,9 +1856,9 @@ function drawBox(g, view, b, o, p) {
       g.strokeStyle = item.on ? acc(D.onEdge) : ink(R2.edge);
       g.stroke();
       const top = b.y + 1 + D.pad[0];
-      const rowH = Math.max(icon, S * scale * LH);
-      iconAt(g, item.icon, b.x + 1 + D.pad[1], top + (rowH - icon) / 2, icon, item.on ? acc(1) : ink(1));
-      textAt(item.label, b.x + 1 + D.pad[1] + icon + D.gap[1], top + rowH / 2, font(scale), ink(1));
+      const rowH = Math.max(icon2, S * scale * LH);
+      iconAt(g, item.icon, b.x + 1 + D.pad[1], top + (rowH - icon2) / 2, icon2, item.on ? acc(1) : ink(1));
+      textAt(item.label, b.x + 1 + D.pad[1] + icon2 + D.gap[1], top + rowH / 2, font(scale), ink(1));
       const at2 = item.slider ? Math.max(0, Math.min(1, item.slider.value() / Math.max(1, item.slider.max()))) : 0;
       const words = item.slider?.text?.() ?? "";
       const tf = font(scale, D.time, 400, true);
@@ -1662,7 +2058,7 @@ function drawBar(g, view, L, o) {
   const ink = (a) => `rgba(${I}, ${a})`;
   const box = (x, y, w, h, r) => {
     g.beginPath();
-    g.roundRect(x + 0.5, y + 0.5, w - 1, h - 1, corners(r));
+    g.roundRect(x + 0.5, y + 0.5, w - 1, h - 1, corners2(r));
   };
   const B = SHEET_LOOK.bar;
   const K = SHEET_LOOK.key;
@@ -1678,7 +2074,7 @@ function drawBar(g, view, L, o) {
     g.fillStyle = ink(B.theirs);
     g.fillRect(L.theirs, B.pad[0] + 2, 1, L.height - B.pad[0] - B.pad[2] - 10);
   }
-  const icon = SHEET_LOOK.text.icon * S * scale;
+  const icon2 = SHEET_LOOK.text.icon * S * scale;
   for (const key of L.keys) {
     if (o.hollow === key.id) continue;
     const pin = key.id.startsWith("tab:");
@@ -1698,7 +2094,7 @@ function drawBar(g, view, L, o) {
     g.stroke();
     g.setLineDash([]);
     const name = pin ? view.pins.find((p) => `tab:${p.id}` === key.id)?.icon ?? "menu" : item?.icon ?? null;
-    iconAt(g, name, ax + (K.arch[0] - icon) / 2, ay + (K.arch[1] - icon) / 2, icon, primary ? `rgba(${Gl}, 1)` : on ? acc(1) : warn ? `rgba(${Wn}, 1)` : ink(1));
+    iconAt(g, name, ax + (K.arch[0] - icon2) / 2, ay + (K.arch[1] - icon2) / 2, icon2, primary ? `rgba(${Gl}, 1)` : on ? acc(1) : warn ? `rgba(${Wn}, 1)` : ink(1));
     g.fillStyle = on || hot ? acc(1) : ink(K.sillInk);
     g.fillRect(key.x + (key.w - K.sill[0]) / 2, key.y + K.arch[1] + K.gap + K.sillAt, K.sill[0], K.sill[1]);
     g.textAlign = "center";
@@ -1913,11 +2309,21 @@ function layChat(view, side, o) {
   const saidH = said.length ? said.length * 0.9 * S * scale * LH + 8 : 0;
   const formH = 2 * C.form.pad + C.form.box + 1;
   const feed = side === "feed";
-  const sendWords = feed ? "Send out a post" : "Send";
+  const suggestion = side === "letters" ? view.letters.suggestion : "";
+  const sendWords = feed ? "Send out a post" : suggestion ? "Send it" : "Send";
   const sendW = 26 + m(sendWords, font(scale, 1, feed ? 650 : 500)) + 2;
   const formY = feed ? headH + leadH : o.height - 1 - formH;
-  const write = { id: "chat-write", kind: "field", x: 1 + C.form.pad, y: formY + 1 + C.form.pad, w: width - 2 - 2 * C.form.pad - C.form.gap - sendW, h: C.form.box, lines: [feed ? "Write a post" : side === "letters" ? `Write to ${view.letters.with}, privately` : "Write to the room"] };
-  const send = { id: "chat-write", kind: "row", x: write.x + write.w + C.form.gap, y: write.y, w: sendW, h: C.form.box, lines: [sendWords] };
+  const writeW = width - 2 - 2 * C.form.pad - C.form.gap - sendW;
+  const fitted = (words) => {
+    const f = font(scale, 16 / (S * scale) * scale);
+    const room2 = writeW - 22;
+    if (m(words, f) <= room2) return words;
+    let n = words.length;
+    while (n > 1 && m(`${words.slice(0, n).trimEnd()}\u2026`, f) > room2) n--;
+    return `${words.slice(0, n).trimEnd()}\u2026`;
+  };
+  const write = { id: "chat-write", kind: "field", x: 1 + C.form.pad, y: formY + 1 + C.form.pad, w: writeW, h: C.form.box, lines: [feed ? "Write a post" : suggestion ? fitted(suggestion.replace(/\s+/g, " ")) : side === "letters" ? `Write to ${view.letters.with}, privately` : "Write to the room"] };
+  const send = { id: suggestion ? "chat-suggestion" : "chat-write", kind: "row", x: write.x + write.w + C.form.gap, y: write.y, w: sendW, h: C.form.box, lines: [sendWords] };
   const listTop = feed ? formY + formH + saidH : headH + leadH;
   const listBottom = feed ? o.height - 1 : formY - saidH;
   const LHpx = S * scale * LH;
@@ -1972,7 +2378,7 @@ function layChat(view, side, o) {
     }
   const emptyWords = side === "room" ? "Nobody has written anything yet. What is written here goes to the people in this room, and is kept nowhere." : side === "feed" ? view.feed.loading ? "Finding your posts." : "You haven't sent out a post yet." : "Nothing written yet.";
   const empty = raw.length ? [] : wrapWords2(m, emptyWords, font(scale), width - 2 - 28);
-  return { width, height: o.height, side, tabs, title, close, write, send, lead, said, lines, links, empty };
+  return { width, height: o.height, side, tabs, title, close, write, send, suggested: !!suggestion, lead, said, lines, links, empty };
 }
 function drawChat(g, view, L, o) {
   const C0 = useSkin(view, "panels");
@@ -1986,7 +2392,7 @@ function drawChat(g, view, L, o) {
   const C = CHAT_LOOK;
   const box = (x, y, w, h, r) => {
     g.beginPath();
-    g.roundRect(x + 0.5, y + 0.5, w - 1, h - 1, corners(r));
+    g.roundRect(x + 0.5, y + 0.5, w - 1, h - 1, corners2(r));
   };
   const text = (words, x, y, f, color) => {
     g.font = f;
@@ -2041,11 +2447,11 @@ function drawChat(g, view, L, o) {
   g.fillRect(1, headH, L.width - 2, 1);
   const small = font(scale, 0.9);
   L.lead.forEach((line, i) => text(line, 1 + 14, headH + 1 + 8 + i * 0.9 * LHpx, small, ink(0.7)));
-  const hot = o.hot === "chat-write";
+  const hot = o.hot === L.send.id;
   box(L.write.x, L.write.y, L.write.w, L.write.h, 9);
   g.fillStyle = ink(0.07);
   g.fill();
-  g.strokeStyle = hot ? acc(1) : ink(0.22);
+  g.strokeStyle = o.hot === L.write.id ? acc(1) : ink(0.22);
   g.stroke();
   g.textBaseline = "middle";
   g.font = font(scale, 16 / (S * scale) * scale);
@@ -2210,8 +2616,8 @@ function outOfVr(controls, open, why) {
   const hold = toldBefore() ? VR_ASIDE_HOLD.laterMs : VR_ASIDE_HOLD.firstMs;
   let gone = () => {
   };
-  const going2 = { shown: true, gone: new Promise((done) => gone = done) };
-  leaving.set(controlsOf(controls), going2);
+  const going3 = { shown: true, gone: new Promise((done) => gone = done) };
+  leaving.set(controlsOf(controls), going3);
   setTimeout(() => controls.say(VR_ASIDE_SAYS[why]), 0);
   setTimeout(() => {
     leaving.delete(controlsOf(controls));
@@ -2219,7 +2625,7 @@ function outOfVr(controls, open, why) {
     void opened.gone.then(gone, gone);
     void (host.presenting() ? host.end() : Promise.resolve()).then(() => opened.shown ? host.back(opened.gone) : host.openFromHere(open));
   }, hold);
-  return going2;
+  return going3;
 }
 function whenWindowGone(win) {
   if (!win) return Promise.resolve();
@@ -5186,7 +5592,7 @@ function createSheetMenu(controls, opts) {
     const show = !!chatSide && mount === "floating" && !!L;
     chat.visible = show;
     if (!show || !chatSide || !L) return;
-    const sig = JSON.stringify([chatSide, view.theme, view.chat.version, view.feed.version, view.letters.version, sides, chatHot, L.height, Math.floor(Date.now() / 6e4)]);
+    const sig = JSON.stringify([chatSide, view.theme, view.chat.version, view.feed.version, view.letters.version, view.letters.suggestion, sides, chatHot, L.height, Math.floor(Date.now() / 6e4)]);
     if (sig === chatDrawn) return;
     chatDrawn = sig;
     chatLayout = layChat(view, chatSide, { measure, height: L.height });
@@ -5302,7 +5708,10 @@ function createSheetMenu(controls, opts) {
         if (id.startsWith("chat-tab:")) chatSide = id.slice(9);
         else if (id === "chat-close") chatSide = null;
         else if (id === "chat-write") writeInChat();
-        else if (id.startsWith("chat-link:")) {
+        else if (id === "chat-suggestion") {
+          const trouble = controls.letters.take();
+          if (trouble) controls.say(trouble);
+        } else if (id.startsWith("chat-link:")) {
           const url = chatLayout?.links.find((k) => k.box.id === id)?.url;
           if (url) controls.chat.follow(url);
         }
@@ -5876,6 +6285,10 @@ function createConsole(controls, opts) {
   const onArm = new THREE6.Group();
   onArm.name = "nswp-on-arm";
   onArm.add(arch.mesh, worldTile.mesh);
+  const gameAnchor = new THREE6.Group();
+  gameAnchor.visible = false;
+  gameAnchor.position.set(0, 0.088, 0);
+  onArm.add(gameAnchor);
   group.add(onArm);
   const said = createSaidLine(controls);
   group.add(said.object);
@@ -6043,6 +6456,7 @@ function createConsole(controls, opts) {
   };
   const con = {
     group,
+    gameAnchor,
     get open() {
       return open;
     },
@@ -6106,7 +6520,6 @@ function createConsole(controls, opts) {
       camera.getWorldDirection(facing2);
       const t = controls.theme;
       const presence = controls.presence;
-      const view = controls.view();
       const own = controls.hud === "own";
       const armsOn = t.wrist !== "off" && presence !== "hidden" && !own;
       const tracked = grips.filter((g) => g.hand && g.grip.visible);
@@ -6131,9 +6544,11 @@ function createConsole(controls, opts) {
       const floats = tracked.length === 0 && presence !== "hidden" && !own;
       const showTiles = !!armGrip || floats && !open;
       arch.mesh.visible = showTiles;
-      worldTile.mesh.visible = showTiles && !!armGrip && !!view.world && !view.world.toggle && !(open && controls.menuOf === "kit" && archSwaps(view));
+      const tile = controls.worldTile;
+      worldTile.mesh.visible = showTiles && !!armGrip && !!tile && !(!!tile.press && tile.toggle === true) && !(open && controls.menuOf === "kit" && archSwaps(controls.view()));
       const flat = hypot2(facing2.x, facing2.z) || 1;
       const onForearm = armGrip ? placeOnArm(armGrip, arm) : null;
+      gameAnchor.visible = !!onForearm && !open;
       if (open && mount === "wrist" && onForearm) {
         const m = onForearm.menu;
         menuUp.set(...m.up);
@@ -6829,6 +7244,33 @@ function freshAction(controls, opts = {}) {
     short: "Reload",
     hidden: () => !fresh.stale,
     act: () => fresh.reload()
+  };
+}
+
+// packages/sdk/src/ui/agents-row.ts
+var AGENTS_ROW = { label: "Agents \xB7 opens in your room", short: "Agents" };
+var going2 = false;
+function agentsAction(controls, leaving2 = () => ({})) {
+  return {
+    id: "agents",
+    section: "travel",
+    icon: "chat",
+    label: AGENTS_ROW.label,
+    short: AGENTS_ROW.short,
+    hidden: () => portal.airlockFor() === null || !namedHere(portal.airlockFor()),
+    act: async () => {
+      if (going2) return;
+      going2 = true;
+      const host = identityHost() ?? "your own client";
+      controls.say(`Taking you to your room at ${host}, with your agents open. Its way back brings you here, where you stand.`);
+      try {
+        const to = await leaving2({ title: "Your agents", address: host });
+        markComingBack();
+        if (await portal.ask("agents", to)) return;
+      } catch {
+      }
+      going2 = false;
+    }
   };
 }
 
@@ -8848,8 +9290,8 @@ function createPlay(o) {
   };
   const stick = (thing, at2, onto, on) => {
     thing.object.position.copy(at2);
-    const going2 = new THREE15.Vector3(thing.shot.velocity[0], thing.shot.velocity[1] - GRAVITY * thing.t, thing.shot.velocity[2]);
-    if (going2.lengthSq() > 1e-6) thing.object.lookAt(w.copy(at2).add(going2));
+    const going3 = new THREE15.Vector3(thing.shot.velocity[0], thing.shot.velocity[1] - GRAVITY * thing.t, thing.shot.velocity[2]);
+    if (going3.lengthSq() > 1e-6) thing.object.lookAt(w.copy(at2).add(going3));
     if (onto) onto.attach(thing.object);
     thing.state = "stuck";
     thing.on = on;
@@ -8992,8 +9434,8 @@ function createPlay(o) {
       return done();
     }
     thing.object.position.copy(b);
-    const going2 = new THREE15.Vector3(thing.shot.velocity[0], thing.shot.velocity[1] - GRAVITY * thing.t, thing.shot.velocity[2]);
-    thing.object.lookAt(w.copy(b).add(going2));
+    const going3 = new THREE15.Vector3(thing.shot.velocity[0], thing.shot.velocity[1] - GRAVITY * thing.t, thing.shot.velocity[2]);
+    thing.object.lookAt(w.copy(b).add(going3));
     if (thing.t > PLAY_LIMITS.life) gone(thing);
   };
   let item = null;
@@ -10942,12 +11384,12 @@ function createPresence(d) {
     pa.setRefDistance(MUSIC_RANGE);
     pa.setVolume(0);
     a.head.add(pa);
-    const meter = listener.context.createAnalyser();
-    meter.fftSize = 512;
-    listener.context.createMediaStreamSource(stream).connect(meter);
+    const meter2 = listener.context.createAnalyser();
+    meter2.fftSize = 512;
+    listener.context.createMediaStreamSource(stream).connect(meter2);
     a.tune = pa;
     a.tuneElement = el;
-    a.tuneMeter = meter;
+    a.tuneMeter = meter2;
     a.tuneVolume = 0;
   };
   const stopTune = (a) => {
@@ -10959,9 +11401,9 @@ function createPresence(d) {
     delete a.tuneMeter;
     a.tuneVolume = 0;
   };
-  const rms = (meter, buf) => {
-    if (!meter) return 0;
-    meter.getFloatTimeDomainData(buf);
+  const rms = (meter2, buf) => {
+    if (!meter2) return 0;
+    meter2.getFloatTimeDomainData(buf);
     return meterLevel(buf);
   };
   const levelBuf = new Float32Array(512);
@@ -12024,8 +12466,9 @@ var FRESH_MS3 = 45e3;
 function createMessages(opts) {
   const { hand } = opts;
   const now = opts.now ?? (() => Date.now());
-  const query = opts.query ?? queryRelays5;
-  const publish = opts.publish ?? publishEvent4;
+  const auth = hand.auth ? (relay, challenge) => hand.auth(relay, challenge) : void 0;
+  const query = opts.query ?? (auth ? (relays, filter, timeoutMs, o = {}) => queryRelays5(relays, filter, timeoutMs, { ...o, auth }) : queryRelays5);
+  const publish = opts.publish ?? (auth ? (relays, event, timeoutMs, o = {}) => publishEvent4(relays, event, timeoutMs, { ...o, auth }) : publishEvent4);
   const usual = () => opts.relays ?? DEFAULT_RELAYS6;
   const store = (() => {
     if (opts.storage !== void 0) return opts.storage;
@@ -12828,8 +13271,8 @@ function addRoomControls(controls, presence, opts = {}) {
     outOfVr(
       controls,
       () => {
-        const going2 = tipper({ sats, ...to ? { to } : {} }).catch(() => false).then((went) => tell(went ? `${sats} sats went to ${name}.` : `The tip to ${name} didn't go.`));
-        return { shown: true, gone: going2 };
+        const going3 = tipper({ sats, ...to ? { to } : {} }).catch(() => false).then((went) => tell(went ? `${sats} sats went to ${name}.` : `The tip to ${name} didn't go.`));
+        return { shown: true, gone: going3 };
       },
       "buy"
     );
@@ -20887,8 +21330,8 @@ var PAD3 = 16;
 var ROW = SHEET_LOOK.row.height;
 var GAP2 = SHEET_LOOK.rows.gap;
 var ORDER = 25;
-function alpha(css, a) {
-  const c = new THREE32.Color(css);
+function alpha(css2, a) {
+  const c = new THREE32.Color(css2);
   return `rgba(${Math.round(c.r * 255)},${Math.round(c.g * 255)},${Math.round(c.b * 255)},${a})`;
 }
 function wrap(g, text, most, max) {
@@ -21127,11 +21570,34 @@ ${lines.join("\n")}`;
     if (v !== true || open) return;
     if (thing === o.who || thing === void 0 && controls.moving() === "intense" && !o.presenting() && ahead()) openIt();
   });
-  let placedAspect = 0;
+  const forward2 = new THREE32.Vector3(), rightward = new THREE32.Vector3(), orientation = new THREE32.Quaternion();
+  let placedAspect = 0, side = 1;
   const place = (force = false) => {
     o.camera.getWorldPosition(eyes);
     const cam = o.camera;
     const aspect = cam.isPerspectiveCamera ? cam.aspect : 0;
+    if (o.frameReplies && cam.isPerspectiveCamera && !o.presenting()) {
+      cam.getWorldQuaternion(orientation);
+      const halfHeight = Math.tan(THREE32.MathUtils.degToRad(cam.fov) / 2);
+      const halfWidth = halfHeight * aspect;
+      const far2 = Math.max(
+        way() === "touch" ? TALK_PANEL.phoneFar : TALK_PANEL.far,
+        TALK_PANEL.wide / (1.8 * halfWidth),
+        sheet.scale.y / (1.5 * halfHeight)
+      );
+      if (force || placedAspect !== aspect) {
+        o.who.getWorldPosition(there);
+        rightward.set(1, 0, 0).applyQuaternion(orientation);
+        side = there.sub(eyes).dot(rightward) > 0 ? -1 : 1;
+        placedAspect = aspect;
+      }
+      const offset = Math.min(TALK_PANEL.beside, Math.max(0, far2 * halfWidth * 0.9 - TALK_PANEL.wide / 2));
+      forward2.set(side * offset, -Math.min(0.1, far2 * halfHeight * 0.1), -far2).applyQuaternion(orientation).add(eyes);
+      panel.position.copy(panel.parent ? panel.parent.worldToLocal(forward2) : forward2);
+      if (panel.parent) panel.parent.getWorldQuaternion(panel.quaternion).invert().multiply(orientation);
+      else panel.quaternion.copy(orientation);
+      return;
+    }
     if (!force && eyes.distanceTo(placedFrom) < 0.4 && aspect === placedAspect) return;
     placedFrom.copy(eyes);
     placedAspect = aspect;
@@ -21511,7 +21977,7 @@ function createPortalWindow(geometry, pano, opts = {}) {
 async function addViewControls(controls, d) {
   if (!controls.has("fresh")) controls.add(freshAction(controls, { busy: () => d.renderer.xr.isPresenting }));
   const xr = navigator.xr;
-  const meter = startMeter({
+  const meter2 = startMeter({
     label: () => controls.view().title || location.hostname,
     kit: KIT_VERSION,
     stats: () => d.renderer.info.render,
@@ -21546,7 +22012,7 @@ async function addViewControls(controls, d) {
     session.requestAnimationFrame(look);
   };
   const begin = async (session, carried = false) => {
-    meter?.watch(session);
+    meter2?.watch(session);
     const heard = /* @__PURE__ */ new Set();
     const hear = (e) => void e.added?.forEach((s) => heard.add(s));
     session.addEventListener("inputsourceschange", hear);
@@ -21672,8 +22138,9 @@ async function addViewControls(controls, d) {
   );
   addDeskControls(controls, { presenting });
   if (d.fov !== false && d.camera.isPerspectiveCamera) watchFov(d.camera, { presenting });
+  const leaving2 = async (to) => ({ ...await d.leaving?.(to), xrSession: d.renderer.xr.getSession() });
+  if (!controls.has("agents") && portal.airlockFor() !== null) controls.add(agentsAction(controls, leaving2));
   if (!controls.has("identity") && portal.airlockFor() !== null) {
-    const leaving2 = async (to) => ({ ...await d.leaving?.(to), xrSession: d.renderer.xr.getSession() });
     controls.addSection(identitySection());
     controls.add(figureAction(controls, leaving2), identityAction(controls, leaving2), signerAction(controls, { presenting: () => d.renderer.xr.isPresenting }), accountAction(controls, { presenting: () => d.renderer.xr.isPresenting }), filesAction(controls, { presenting: () => d.renderer.xr.isPresenting }), libraryAction(controls, { presenting: () => d.renderer.xr.isPresenting }));
     addVrWayControls(controls, { presenting: () => d.renderer.xr.isPresenting });
@@ -21702,12 +22169,12 @@ function doorOfferPlaces(count2) {
 var tileGeo = new THREE34.PlaneGeometry(OFFER_TILE, OFFER_TILE);
 var OFFER_TILES_KEPT = 64;
 var tiles = /* @__PURE__ */ new Map();
-var tileKey = (icon, on, color, pointed) => `${icon}|${on ? 1 : 0}|${pointed ? 1 : 0}|${color.getHexString()}`;
-function takeTile(icon, on, color, pointed) {
-  const key = tileKey(icon, on, color, pointed);
+var tileKey = (icon2, on, color, pointed) => `${icon2}|${on ? 1 : 0}|${pointed ? 1 : 0}|${color.getHexString()}`;
+function takeTile(icon2, on, color, pointed) {
+  const key = tileKey(icon2, on, color, pointed);
   let tile = tiles.get(key);
   if (tile) tiles.delete(key);
-  else tile = { texture: tileTexture(icon, on, color, pointed), users: 0 };
+  else tile = { texture: tileTexture(icon2, on, color, pointed), users: 0 };
   tile.users++;
   tiles.set(key, tile);
   return { key, texture: tile.texture };
@@ -21729,22 +22196,22 @@ function giveTile(key) {
 function offerTilesInfo() {
   return { drawn: tiles.size, idle: [...tiles.values()].filter((t) => t.users === 0).length };
 }
-function tileTexture(icon, on, color, pointed) {
+function tileTexture(icon2, on, color, pointed) {
   const size = 128;
   const canvas = document.createElement("canvas");
   canvas.width = canvas.height = size;
   const pen = canvas.getContext("2d");
-  const css = `#${color.getHexString()}`;
+  const css2 = `#${color.getHexString()}`;
   pen.fillStyle = on ? "rgba(6, 12, 14, 0.86)" : "rgba(6, 10, 12, 0.6)";
   pen.fillRect(0, 0, size, size);
   if (on) {
     pen.globalAlpha = pointed ? 0.34 : 0.2;
-    pen.fillStyle = css;
+    pen.fillStyle = css2;
     pen.fillRect(0, 0, size, size);
     pen.globalAlpha = 1;
   }
   pen.lineWidth = on || pointed ? 6 : 3;
-  pen.strokeStyle = on ? css : pointed ? "rgba(214, 226, 236, 0.75)" : "rgba(160, 174, 186, 0.34)";
+  pen.strokeStyle = on ? css2 : pointed ? "rgba(214, 226, 236, 0.75)" : "rgba(160, 174, 186, 0.34)";
   pen.strokeRect(3, 3, size - 6, size - 6);
   const scale = size * 0.66 / 24;
   pen.translate(size * 0.17, size * 0.17);
@@ -21752,8 +22219,8 @@ function tileTexture(icon, on, color, pointed) {
   pen.lineWidth = on ? 2 : 1.6;
   pen.lineCap = "round";
   pen.lineJoin = "round";
-  pen.strokeStyle = on ? pointed ? "#ffffff" : css : pointed ? "rgba(214, 226, 236, 0.8)" : "rgba(160, 174, 186, 0.42)";
-  pen.stroke(new Path2D(ICONS[icon]));
+  pen.strokeStyle = on ? pointed ? "#ffffff" : css2 : pointed ? "rgba(214, 226, 236, 0.8)" : "rgba(160, 174, 186, 0.42)";
+  pen.stroke(new Path2D(ICONS[icon2]));
   const texture = new THREE34.CanvasTexture(canvas);
   texture.colorSpace = THREE34.SRGBColorSpace;
   texture.anisotropy = 4;
@@ -22487,6 +22954,10 @@ export {
   turnAbout,
   headYaw,
   faceAsMeant,
+  voiceRanges,
+  speechVoice,
+  createChimera,
+  createGameHud,
   outOfVr,
   whenWindowGone,
   readProfile,
@@ -22528,6 +22999,8 @@ export {
   arrivalTimes,
   watchFresh,
   freshAction,
+  AGENTS_ROW,
+  agentsAction,
   VR_WAY_TABS,
   addVrWayControls,
   createFigure,

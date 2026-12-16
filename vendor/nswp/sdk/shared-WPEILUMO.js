@@ -4370,7 +4370,7 @@ var portal = {
       } catch {
       }
     }
-    const to = await toLocal(buildAirlockUrl(airlock, here, { ...carried(opts, immersive), who: what === "look" ? "look" : true }));
+    const to = await toLocal(buildAirlockUrl(airlock, here, { ...carried(opts, immersive), who: what === "identity" ? true : what }));
     leavingOnPurpose();
     location.assign(to);
     return true;
