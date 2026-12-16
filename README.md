@@ -127,7 +127,9 @@ lobby or a world would need to agree with it on is in
   your voice to the browser's maker. What you say is typed; Enter is yours.
 - **Your room is home.** Home, in every menu, is your room (`/walk/`): one
   row, never a Home and a Room. On the wall in front of you stand six frames:
-  the first is Cyberspace, always; then your saved doors, in your own order;
+  the first is Cyberspace, always, through the door every world shows for it
+  (the kit's door to the main place: taller, warm neon round it, hyperspace
+  inside that turns as you walk round it); then your saved doors, in your own order;
   the rest blank, "Save a door and it goes here". Save a door anywhere
   (a Cyberspace hall's door, the list of every door) and it takes the next
   frame; Remove, at the door in your room, empties it. Saved doors past the

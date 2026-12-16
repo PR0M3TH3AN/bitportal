@@ -1,0 +1,200 @@
+// The Room's door to Cyberspace is the kit's door to the main place (NSWP docs/backlog/the-cyberspace-door.md; the
+// owner, 2026-12-08: "a cyber art-deco hyperspace door", "with the warm neon", "consistent from the home or any other
+// world that links to it"). In a real Chrome, a guest, every press real:
+//   - at a desk, arriving in the Room: the door stands where they face, in the middle of the wall ahead; it is the
+//     kit's main door (`createPortalGate`, `main`), to Cyberspace's address, taller than a standard door;
+//   - pointed at with the mouse, it is aimed at; pressed, they are in Cyberspace; Home brings them back, in front of it;
+//   - walked into, on foot with the keys, it takes them in too;
+//   - in the made-up headset: presenting, the door ahead; pointed at with the right hand and its trigger pressed, they
+//     are in Cyberspace;
+//   - pictures (desk straight on, at an angle and close; the headset) to SHOTS, never committed.
+//
+// What is real: this checkout's build under its built rules, the kit in it, every press. Made up: the relays (the
+// operators' real lists from trials/fixtures, nothing else), BitLogin (blank pages: a guest), the headset (iwer).
+//
+//   npm run build && SHOTS=/some/folder node trials/room-cyberspace-door.mjs
+import { existsSync, mkdirSync, readFileSync } from "node:fs";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
+import { servedFrom } from "./served.mjs";
+import { SEALED } from "./sealed.mjs";
+
+const NSWP = process.env.NSWP ?? `${process.env.HOME}/Documents/GitHub/Nostr-Spatial-Web-Protocol--NSWP-`;
+const pw = await import(`${NSWP}/node_modules/playwright-core/index.mjs`);
+const PORTAL = "https://portal.bitblocks.network";
+const HERE = dirname(fileURLToPath(import.meta.url));
+const DIST = join(HERE, "..", "dist");
+if (!existsSync(join(DIST, "walk", "index.html"))) throw new Error("Build first: npm run build");
+const portal = servedFrom(DIST);
+const SHOTS = process.env.SHOTS ?? "/tmp";
+mkdirSync(SHOTS, { recursive: true });
+const LISTS = JSON.parse(readFileSync(join(HERE, "fixtures", "blocked-world.json"), "utf8")).lists;
+// A standard door's height (the kit's PORTAL_HEIGHT) and the main door's scale (MAIN_DOOR_SCALE).
+const STANDARD = 2.1;
+const SCALE = 1.25;
+
+const results = {};
+const fail = [];
+const seen = {};
+const shots = [];
+const check = (name, ok, got) => {
+  results[name] = ok ? "ok" : { failed: got ?? null };
+  if (!ok) fail.push(name);
+  console.log(`${ok ? "ok  " : "FAIL"} ${name}${ok ? "" : ` ${JSON.stringify(got ?? null).slice(0, 700)}`}`);
+};
+const matches = (f, e) => (!f.kinds || f.kinds.includes(e.kind)) && (!f.authors || f.authors.includes(e.pubkey)) && (!f["#d"] || f["#d"].includes(e.tags.find((t) => t[0] === "d")?.[1]));
+
+const browser = await pw.chromium.launch({ channel: "chrome", headless: true, args: [...SEALED(), "--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist"] });
+async function open(options, path = "/walk/") {
+  const ctx = await browser.newContext({ ignoreHTTPSErrors: true, ...options });
+  await ctx.routeWebSocket(/^wss?:\/\//, (ws) =>
+    ws.onMessage((raw) => {
+      let m;
+      try { m = JSON.parse(String(raw)); } catch { return; }
+      if (m[0] === "EVENT") return ws.send(JSON.stringify(["OK", m[1]?.id, true, ""]));
+      if (m[0] !== "REQ") return;
+      for (const f of m.slice(2)) for (const e of LISTS) if (matches(f, e)) ws.send(JSON.stringify(["EVENT", m[1], e]));
+      ws.send(JSON.stringify(["EOSE", m[1]]));
+    }),
+  );
+  await ctx.route("**/*", (route) => {
+    const url = new URL(route.request().url());
+    if (url.protocol === "data:" || url.protocol === "blob:") return route.continue();
+    if (url.origin === "https://login.bitportal.network") return route.fulfill({ status: 200, contentType: "text/html", body: "<!doctype html><title>stand-in</title>" });
+    if (url.origin !== PORTAL) return route.abort();
+    return portal(route, url.pathname);
+  });
+  const page = await ctx.newPage();
+  const errors = [];
+  page.on("pageerror", (e) => errors.push(String(e).slice(0, 200)));
+  const until = async (ask, ms = 15000) => { const end = Date.now() + ms; for (;;) { const got = await Promise.resolve().then(ask).catch(() => null); if (got || Date.now() > end) return got; await page.waitForTimeout(150); } };
+  await page.goto(`${PORTAL}${path}`, { timeout: 120000 });
+  const room = () => page.frames().find((f) => { try { return new URL(f.url()).pathname.startsWith("/walk/"); } catch { return false; } });
+  await until(() => room()?.evaluate(() => window.__bitportalTest?.state?.ready === true), 120000);
+  const ev = async (fn, a) => (await until(() => room(), 10000)).evaluate(fn, a);
+  const inside = () => ev(() => !!window.__bitportalTest.cyberspace?.()?.inside);
+  return { ctx, page, errors, until, room, ev, inside };
+}
+const shot = async (page, name) => {
+  const path = join(SHOTS, name);
+  await page.screenshot({ path });
+  shots.push(path);
+};
+
+try {
+  // ---- At a desk.
+  const d = await open({ viewport: { width: 1280, height: 800 } });
+  const door = await d.until(() => d.ev(() => window.__bitportalTest.cyberDoor?.() ?? null), 15000);
+  seen["the door"] = door;
+  check("the Room's door to Cyberspace is the kit's main door, to Cyberspace's own address", !!door && door.main === true && door.url === `${PORTAL}/walk/cyberspace/`, door);
+  check("it stands taller than a standard door, as the main door does", !!door && door.height >= STANDARD * SCALE, { height: door?.height, standard: STANDARD, scale: SCALE });
+  await d.page.waitForTimeout(1500);
+  const ahead = await d.ev(() => window.__bitportalTest.screenOf?.("cyberspace-doorway-press") ?? null);
+  check("arriving, it is where they face: on screen, near the middle", !!ahead && Math.abs(ahead[0] - 640) < 260 && ahead[1] > 0 && ahead[1] < 800, ahead);
+  await shot(d.page, "cyberspace-door-desk.png");
+  // Closer, and from the side: the tunnel turns as they walk round.
+  const at = (await d.ev(() => window.__bitportalTest.thing("cyberspace-doorway").world));
+  const faceDoor = () => d.ev(() => { const h = window.__bitportalTest; const a = h.thing("cyberspace-doorway-press").world; const [x, z] = h.where(); h.face((Math.atan2(-(a[0] - x), -(a[2] - z)) * 180) / Math.PI); });
+  await d.ev(([x, z]) => window.__bitportalTest.teleport(x, z), [at[0] + 2.2, at[2] + 2.6]);
+  await faceDoor();
+  await d.page.waitForTimeout(1200);
+  await shot(d.page, "cyberspace-door-desk-angle.png");
+  await d.ev(([x, z]) => window.__bitportalTest.teleport(x, z), [at[0], at[2] + 2.2]);
+  await faceDoor();
+  await d.page.waitForTimeout(1200);
+  await shot(d.page, "cyberspace-door-desk-close.png");
+
+  // Pointed at with the mouse: aimed; pressed: in Cyberspace.
+  const onScreen = await d.ev(() => window.__bitportalTest.screenOf("cyberspace-doorway-press"));
+  await d.page.mouse.move(onScreen[0], onScreen[1] + 40, { steps: 4 });
+  const aimed = await d.until(async () => ((await d.ev(() => window.__bitportalTest.cyberDoor().aimed)) === 1 ? true : null), 5000);
+  check("pointed at with the mouse, the door is aimed at", !!aimed, await d.ev(() => window.__bitportalTest.cyberDoor()));
+  await d.page.mouse.down();
+  await d.page.mouse.up();
+  check("pressed, they are in Cyberspace", !!(await d.until(() => d.inside(), 20000)), null);
+
+  // Home, from the bar: back in the Room, in front of the door.
+  const homeKey = d.page.locator(".shell-menu").getByRole("button", { name: /^Home/ }).first();
+  const hb = (await d.until(() => homeKey.isVisible(), 8000)) ? await homeKey.boundingBox() : null;
+  if (hb) { await d.page.mouse.move(hb.x + hb.width / 2, hb.y + hb.height / 2); await d.page.waitForTimeout(150); await d.page.mouse.down(); await d.page.mouse.up(); }
+  const back = await d.until(async () => ((await d.inside()) ? null : await d.ev(() => window.__bitportalTest.where())), 20000);
+  const doorAt = await d.ev(() => window.__bitportalTest.thing("cyberspace-doorway").world);
+  check("Home brings them back to the Room, in front of the door", !!back && Math.hypot(back[0] - doorAt[0], back[1] - doorAt[2]) < 3, { back, doorAt });
+
+  // On foot, with the keys: walked into, it takes them in.
+  await d.ev(([x, z]) => window.__bitportalTest.teleport(x, z), [doorAt[0], doorAt[2] + 2.4]);
+  await faceDoor();
+  await d.page.waitForTimeout(600);
+  await d.page.mouse.move(640, 760);
+  await d.page.keyboard.down("w");
+  const walkedIn = await d.until(() => d.inside(), 15000);
+  await d.page.keyboard.up("w");
+  check("walked into on foot, with the keys, it takes them in too", !!walkedIn, await d.ev(() => window.__bitportalTest.where()));
+  check("no page errors at a desk", d.errors.length === 0, d.errors);
+  await d.ctx.close();
+
+  // ---- The made-up headset.
+  const h = await open({ viewport: { width: 1280, height: 800 } }, "/walk/?xr=emulate");
+  await h.ev(() => window.__bitportalTest.hud?.setOpen?.(true, "view"));
+  const pressEnter = async () => {
+    for (const f of [h.page.mainFrame(), ...h.page.frames()]) {
+      const b = f.getByRole("button", { name: /Enter VR/ }).first();
+      if (await b.isVisible().catch(() => false)) { const bb = await b.boundingBox(); if (bb) { await h.page.mouse.click(bb.x + bb.width / 2, bb.y + bb.height / 2); return true; } }
+      const offer = f.locator("#nswp-enter-vr");
+      if (await offer.isVisible().catch(() => false)) { const bb = await offer.boundingBox(); if (bb) { await h.page.mouse.click(bb.x + bb.width / 2, bb.y + bb.height / 2); return true; } }
+    }
+    return false;
+  };
+  await h.until(() => pressEnter(), 10000);
+  const presenting = await h.until(() => h.ev(() => window.__bitportalTest.state.xr === "presenting"), 30000);
+  await h.ev(() => window.__bitportalTest.hud?.setOpen?.(false));
+  check("a real press on Enter VR starts a session in the made-up headset", !!presenting, await h.ev(() => window.__bitportalTest.state.xr));
+  await h.ev(() => { window.__bitportalTest.device.position.y = 1.6; });
+  await h.page.waitForTimeout(1500);
+  const hDoor = await h.ev(() => window.__bitportalTest.cyberDoor());
+  check("in the headset, the same door: the kit's main door", hDoor.main === true && hDoor.height >= STANDARD * SCALE, hDoor);
+  await shot(h.page, "cyberspace-door-headset.png");
+
+  // The right hand pointed at the door, from beside the eyes, and its trigger pressed and let go, a frame at a time.
+  const frames = (n) => h.ev((n) => new Promise((done) => { const next = (k) => (k ? requestAnimationFrame(() => next(k - 1)) : done(true)); next(n); }), n);
+  await h.ev(() => {
+    const t = window.__bitportalTest;
+    const target = t.thing("cyberspace-doorway-press");
+    let top = t.console.group;
+    while (top.parent) top = top.parent;
+    let cam = null;
+    top.traverse((o) => { if (!cam && o.isPerspectiveCamera && o.parent && o.parent !== top) cam = o; });
+    const rig = cam.parent;
+    rig.updateMatrixWorld(true);
+    const eyes = cam.getWorldPosition(cam.position.clone());
+    const goal = eyes.clone().set(target.world[0], target.world[1], target.world[2]);
+    const a = rig.worldToLocal(eyes.clone().set(eyes.x + 0.15, eyes.y - 0.2, eyes.z));
+    const b = rig.worldToLocal(goal.clone());
+    const v = b.clone().sub(a).normalize();
+    const vq = { x: v.y, y: -v.x, z: 0 };
+    const w = 1 - v.z;
+    const len = Math.hypot(vq.x, vq.y, vq.z, w) || 1;
+    const right = t.device.controllers.right;
+    right.position.x = a.x; right.position.y = a.y; right.position.z = a.z;
+    right.quaternion.x = vq.x / len; right.quaternion.y = vq.y / len; right.quaternion.z = vq.z / len; right.quaternion.w = w / len;
+  });
+  await h.page.waitForTimeout(400);
+  await frames(2);
+  const hAimed = await h.until(async () => ((await h.ev(() => window.__bitportalTest.cyberDoor().aimed)) === 1 ? true : null), 8000);
+  check("pointed at with the right hand, the door is aimed at", !!hAimed, await h.ev(() => window.__bitportalTest.cyberDoor()));
+  await shot(h.page, "cyberspace-door-headset-aimed.png");
+  await h.ev(() => window.__bitportalTest.device.controllers.right.updateButtonValue("trigger", 1));
+  await h.page.waitForTimeout(150);
+  await frames(2);
+  await h.ev(() => window.__bitportalTest.device.controllers.right.updateButtonValue("trigger", 0));
+  await frames(2);
+  check("its trigger pressed, they are in Cyberspace, still in the headset", !!(await h.until(() => h.inside(), 20000)) && (await h.ev(() => window.__bitportalTest.state.xr)) === "presenting", await h.ev(() => window.__bitportalTest.state.xr));
+  check("no page errors in the headset", h.errors.length === 0, h.errors);
+  await h.ctx.close();
+} finally {
+  await browser.close();
+}
+console.log(JSON.stringify({ seen, shots }, null, 1).slice(0, 3000));
+const total = Object.keys(results).length;
+console.log(fail.length ? `\n${fail.length} of ${total} checks failed: ${fail.join("; ")}` : `\nall ${total} checks passed`);
+process.exit(fail.length ? 1 : 0);
