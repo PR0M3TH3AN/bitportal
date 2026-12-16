@@ -33,7 +33,7 @@ import { followedAuthors, loadFollowed } from "../shared/lists.js";
 import { countedFor, fetchRatings, keptFollows, ratingWords } from "../shared/ratings.js";
 import { checkedFor, fitFor, formOf } from "../shared/fit.js";
 import { goesAsGuest, goMode, inlineLook, loadLook, setGoesAsGuest, setGoMode, type GoMode } from "../shared/look.js";
-import { forgetWhoDoor, keepWhoDoor, tabStore, takeOnce, whoDoorFrom } from "../shared/who.js";
+import { forgetWhoDoor, keepWhoDoor, tabStore, takeOnce, whoDoorFrom, withAgents } from "../shared/who.js";
 import { issuePass } from "../shared/pass.js";
 import { checkedSigner, knownSignedIn, quietSigner, type Signer } from "../shared/session.js";
 import { fetchProfiles, label, profileOf } from "../shared/profiles.js";
@@ -152,7 +152,7 @@ async function render(): Promise<void> {
   // "refused to connect" and the visitor is stranded (the owner, 2026-11-21).
   linksLeaveWhole();
   const main = $("main");
-  const req = parseAirlockFragment(location.hash);
+  const req = withAgents(parseAirlockFragment(location.hash), location.hash);
   // Asked, from inside a world, for something of their own first: to say who they are, or to change how they look
   // (who.ts). Both are kept here, so they are brought here to do it, with the door kept for the way back: to the
   // place they sign in, or to the room, where a look is changed. Either way they step out of the crossing's room
@@ -170,7 +170,9 @@ async function render(): Promise<void> {
       }
       // To the room, either way, with its menu up on what they came for: their look, or who they are. Signing
       // in is done there as in every world, in the sign-in address's own window. No other place is gone to.
-      await moveOnCarried(`/walk/#${req.who === "look" ? "look" : "back&you"}${req.immersive ? "&xr=1" : ""}`, carriesOn(!!req.immersive));
+      // Or to their agents (NSWP docs/plans/agents-panel-in-every-worlds-vr.md, way 3): the room's menu on Agents.
+      const what = req.who === "look" ? "look" : (req.who as string) === "agents" ? "back&agents" : "back&you";
+      await moveOnCarried(`/walk/#${what}${req.immersive ? "&xr=1" : ""}`, carriesOn(!!req.immersive));
       return;
     }
   }
@@ -826,3 +828,4 @@ void document.fonts?.ready.then(fitAddresses);
 
 addEventListener("hashchange", () => location.reload());
 void render();
+
