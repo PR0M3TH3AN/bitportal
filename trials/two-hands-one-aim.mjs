@@ -122,13 +122,18 @@ try {
   const open = await until(async () => (await describe()).open && (await describe()).sections.length > 1, 8000);
   check(`the menu open, by ${openedBy}`, !!open, { opener, d: await describe() });
 
-  // Two of its tabs, a little apart.
-  const tabs = [];
-  for (const label of (await describe()).sections) {
-    const at = await ev((l) => window.__bitportalTest.console.sheet?.whereIs(l) ?? null, label);
-    if (at && tabs.every((t) => Math.hypot(t.at[0] - at[0], t.at[1] - at[1], t.at[2] - at[2]) > 0.04)) tabs.push({ label, at });
-    if (tabs.length === 2) break;
-  }
+  // Two of its tabs, a little apart: asked for until the opened menu has laid them out (on a loaded machine its state
+  // says open a moment before its sheet has places for them: runner job 29, tabs []).
+  let tabs = [];
+  await until(async () => {
+    tabs = [];
+    for (const label of (await describe()).sections) {
+      const at = await ev((l) => window.__bitportalTest.console.sheet?.whereIs(l) ?? null, label);
+      if (at && tabs.every((t) => Math.hypot(t.at[0] - at[0], t.at[1] - at[1], t.at[2] - at[2]) > 0.04)) tabs.push({ label, at });
+      if (tabs.length === 2) break;
+    }
+    return tabs.length === 2;
+  }, 10000);
   check("two of the menu's tabs, apart, to point at", tabs.length === 2, { sections: (await describe()).sections, tabs });
   if (tabs.length === 2) {
     const [A, B] = tabs;
