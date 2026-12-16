@@ -433,9 +433,9 @@ if (await goTab("Sound")) {
     const play = hud.getByRole("button", { name: /Play your music/ });
     if (await play.isVisible().catch(() => false)) await press(play);
     await wait(800);
-    music = await page.evaluate(() => window.__bitportalShell.sounds.jukebox.playing);
+    music = await page.evaluate(() => window.__bitportalShell?.sounds?.jukebox?.playing);
   }
-  check("Sound: a song added from this device plays in this page", music, await page.evaluate(() => ({ songs: window.__bitportalShell.sounds.jukebox.list().length, playing: window.__bitportalShell.sounds.jukebox.playing })));
+  check("Sound: a song added from this device plays in this page", music, await page.evaluate(() => ({ songs: window.__bitportalShell.sounds.jukebox.list().length, playing: window.__bitportalShell?.sounds?.jukebox?.playing })));
 } else check("Sound: its tab", false);
 await openSheet();
 // ---- 17.1 (4) and 17.2 (4): a world's markup is shown as letters, and what is typed in the menu stays in it
@@ -476,7 +476,7 @@ await press(hud.getByRole("button", { name: /^Home/ }).last());
 for (let i = 0; i < 60 && !frameNamed("/walk/"); i++) await wait(250);
 check("Home: the frame is at the room", !!frameNamed("/walk/"), page.frames().map((f) => f.url().replace(/^https?:\/\/[^/]+/, "") || "(empty)"));
 await wait(5000);
-check("the visitor's music is still playing after the door", (await page.evaluate(() => window.__bitportalShell.sounds.jukebox.playing)) === music && music);
+check("the visitor's music is still playing after the door", (await page.evaluate(() => window.__bitportalShell?.sounds?.jukebox?.playing)) === music && music);
 check("over the room the shell draws the menu too", await until(() => hud.getByRole("button", { name: /^Menu/ }).isVisible()));
 check("a door crossed: the frame has the keys", (await active()) === "frame", await active());
 await page.screenshot({ path: join(SHOTS, "shell-menu-room.png") });
@@ -554,7 +554,7 @@ const mark = () => hud.locator("button:visible").first();
 let doorName = await toTheAirlock();
 check("a door of the world's, pressed in the shell's menu, leads to the Airlock", !!airlock(), doorName);
 if (airlock()) {
-  const over = await page.evaluate(() => { const b = window.__bitportalShell.below; return { speaks: b.speaks, own: b.origin === location.origin, title: b.world?.title, level: b.world?.level, tabs: b.world?.sections.length }; });
+  const over = await page.evaluate(() => { const b = window.__bitportalShell?.below; if (!b) return { menu: "the shell's menu isn't on the page" }; return { speaks: b.speaks, own: b.origin === location.origin, title: b.world?.title, level: b.world?.level, tabs: b.world?.sections.length }; });
   check("the Airlock speaks the words, as a page of this site's own, and describes no tab", over.speaks && over.own && over.title === "The Airlock" && over.tabs === 0, over);
   check("over it the menu is one small mark: no bar, and the sheet is down", over.level === "quiet" && !(await sheetOpen()) && !(await hud.getByRole("button", { name: /^Home/ }).isVisible().catch(() => false)));
   check("the Airlock has the keys as it arrives", (await active()) === "frame", await active());
@@ -589,7 +589,7 @@ if (airlock()) {
     for (let i = 0; i < 80 && !next(); i++) await wait(250);
     for (let i = 0; i < 100 && !(await hud.getByRole("button", { name: /^Menu/ }).isVisible().catch(() => false)); i++) await wait(200);
     await wait(2000);
-    const then = await page.evaluate(() => { const b = window.__bitportalShell.below; return { speaks: b.speaks, title: b.world?.title, level: b.world?.level }; });
+    const then = await page.evaluate(() => { const b = window.__bitportalShell?.below; if (!b) return { menu: "the shell's menu isn't on the page" }; return { speaks: b.speaks, title: b.world?.title, level: b.world?.level }; });
     check("the next world is under the same menu, with its own name", !!next() && then.speaks && then.title === doorName && then.level === "full", then);
     check("and has the keys as it arrives, with the sheet down", (await active()) === "frame" && !(await sheetOpen()), await active());
     await page.screenshot({ path: join(SHOTS, "shell-menu-next-world.png") });
@@ -605,9 +605,9 @@ await until(async () => !!room(), 30000);
 await until(() => hud.getByRole("button", { name: /^Menu/ }).isVisible(), 40000);
 // The room's doors come in a moment after the room does: until its tabs have them.
 // Every door is on Doors, its own tab (from kit 0.94.0, a place may say sixteen tabs to the menu above it).
-await until(() => page.evaluate(() => ["you", "your-look", "travel", "doors"].every((t) => window.__bitportalShell.below.world?.sections.some((x) => x.id === t)) && (window.__bitportalShell.below.world?.sections.find((x) => x.id === "doors")?.items?.length ?? 0) > 6), 60000);
+await until(() => page.evaluate(() => ["you", "your-look", "travel", "doors"].every((t) => window.__bitportalShell?.below.world?.sections.some((x) => x.id === t)) && (window.__bitportalShell?.below.world?.sections.find((x) => x.id === "doors")?.items?.length ?? 0) > 6), 60000);
 await wait(1500);
-const overRoom = await page.evaluate(() => { const b = window.__bitportalShell.below; return { speaks: b.speaks, own: b.origin === location.origin, title: b.world?.title, tabs: b.world?.sections.map((s) => s.id) }; });
+const overRoom = await page.evaluate(() => { const b = window.__bitportalShell?.below; if (!b) return { menu: "the shell's menu isn't on the page" }; return { speaks: b.speaks, own: b.origin === location.origin, title: b.world?.title, tabs: b.world?.sections.map((s) => s.id) }; });
 check("the room speaks the words, as a page of this site's own", overRoom.speaks && overRoom.own && overRoom.title === "Your room", overRoom);
 check("and says the visitor's own tabs up: who they are, how they look, and its doors", ["you", "your-look", "travel", "doors"].every((t) => overRoom.tabs?.includes(t)), overRoom.tabs);
 // The kit's menu takes at most MENU_LIMITS.sections tabs from a place (sixteen from kit 0.94.0; twelve before, when
@@ -677,15 +677,15 @@ if (await goTab("Sound")) {
     await wait(1500);
     const play = hud.getByRole("button", { name: /Play your music/ });
     if (await play.isVisible().catch(() => false)) await press(play);
-    await until(() => page.evaluate(() => window.__bitportalShell.sounds.jukebox.playing));
-    playing = await page.evaluate(() => (window.__bitportalShell.sounds.jukebox.playing ? window.__bitportalShell.sounds.jukebox.current?.id ?? "" : ""));
+    await until(() => page.evaluate(() => window.__bitportalShell?.sounds?.jukebox?.playing));
+    playing = await page.evaluate(() => (window.__bitportalShell?.sounds?.jukebox?.playing ? window.__bitportalShell.sounds.jukebox.current?.id ?? "" : ""));
   }
 }
 check("the visitor's own music, started in the room, plays in this page", !!playing);
 check("and the room's own music steps back for it", await until(() => room().evaluate(() => window.__bitportalTest?.sounds?.steppedBack === true)));
 // From here to the end of the walk the music is watched, five times a second, and may never be found stopped.
 await page.evaluate(() => (window.__music = { looks: 0, stopped: 0, watching: true }));
-const stillPlaying = () => page.evaluate(() => window.__bitportalShell.sounds.jukebox.playing);
+const stillPlaying = () => page.evaluate(() => window.__bitportalShell?.sounds?.jukebox?.playing);
 // Out through a door of the room's, pressed in this page's menu.
 for (let n = 0; n < 6 && !(await until(() => hud.locator("button:visible").filter({ hasText: /^The Grove$/ }).first().isVisible(), 8000)); n++) await goTab("Doors");
 await pressUntil(hud.locator("button:visible").filter({ hasText: /^The Grove$/ }).first(), hud.getByRole("button", { name: "Travel here" }));
@@ -694,17 +694,17 @@ await until(async () => !!airlock(), 20000);
 if (airlock()) {
   await until(() => continueOn().isVisible(), 20000);
   await wait(800);
-  check("from the room, the Airlock is under the same menu, with the music still playing", (await page.evaluate(() => window.__bitportalShell.below.world?.title)) === "The Airlock" && (await stillPlaying()));
+  check("from the room, the Airlock is under the same menu, with the music still playing", (await page.evaluate(() => window.__bitportalShell?.below.world?.title)) === "The Airlock" && (await stillPlaying()));
   await pressInView(continueOn());
   await until(async () => !!world(), 30000);
-  await until(async () => (await page.evaluate(() => window.__bitportalShell.below.world?.title)) === "The Grove", 40000);
+  await until(async () => (await page.evaluate(() => window.__bitportalShell?.below.world?.title)) === "The Grove", 40000);
   await wait(2000);
   check("and the world's own music steps back for it, told only that music is playing", await until(() => world().evaluate(() => window.__nswpTest?.sounds?.steppedBack === true)), await world().evaluate(() => window.__told.filter((w) => "playing" in w).map((w) => Object.keys(w))));
-  check("in the world, the same menu, and the music still playing", (await hud.getByRole("button", { name: /^Menu/ }).isVisible()) && (await stillPlaying()), await page.evaluate(() => ({ title: window.__bitportalShell.below.world?.title, playing: window.__bitportalShell.sounds.jukebox.playing })));
+  check("in the world, the same menu, and the music still playing", (await hud.getByRole("button", { name: /^Menu/ }).isVisible()) && (await stillPlaying()), await page.evaluate(() => ({ title: window.__bitportalShell?.below.world?.title, playing: window.__bitportalShell?.sounds?.jukebox?.playing })));
   // And home again, by the visitor's own Home.
   await press(hud.getByRole("button", { name: /^Home/ }).last());
-  await until(async () => !!room() && (await page.evaluate(() => window.__bitportalShell.below.world?.title)) === "Your room", 40000);
-  check("home again by the menu's Home: the room, the same menu, and the music still playing", !!room() && (await stillPlaying()), await page.evaluate(() => ({ title: window.__bitportalShell.below.world?.title, playing: window.__bitportalShell.sounds.jukebox.playing })));
+  await until(async () => !!room() && (await page.evaluate(() => window.__bitportalShell?.below.world?.title)) === "Your room", 40000);
+  check("home again by the menu's Home: the room, the same menu, and the music still playing", !!room() && (await stillPlaying()), await page.evaluate(() => ({ title: window.__bitportalShell?.below.world?.title, playing: window.__bitportalShell?.sounds?.jukebox?.playing })));
   check("and the room has the keys", await holds(async () => (await active()) === "frame"), await active());
   const watched = await page.evaluate(() => window.__music);
   check("through the room, the Airlock, the world and home, the music was never found stopped", watched.looks >= 20 && watched.stopped === 0, watched);

@@ -24,10 +24,13 @@ const BASE = process.env.BASE ?? "https://192.168.68.84:4800";
 const SHOTS = process.env.SHOTS ?? ".shots";
 mkdirSync(SHOTS, { recursive: true });
 /**
- * How many menus of its own a place has on its page: its `nswp-hud` elements, less the chat's pane alone, which the
- * kit's menu-keeper keeps in the place's frame while its client has the rest (`chatPane`).
+ * How many menus of its own a place has on its page: its `nswp-hud` elements with the menu's own key, "Menu". The
+ * chat's pane alone, which the kit's menu-keeper keeps in a place's frame while its client has the rest (`chatPane`;
+ * `mountMenu(…, { only: "chat" })`), has no bar and no Menu, and is no menu of its own. Told the same way in BitPortal's
+ * room and in a kit world, which has no room's hooks to ask.
  */
-const ownMenuOn = (frame) => frame.evaluate(() => document.querySelectorAll("nswp-hud").length - (window.__bitportalTest?.hud?.chatPane === true ? 1 : 0));
+const MENU_KEY = (hud) => [...(hud.shadowRoot ?? hud).querySelectorAll("button")].some((b) => /^Menu/.test((b.getAttribute("aria-label") ?? b.textContent ?? "").trim()));
+const ownMenuOn = (frame) => frame.evaluate(`[...document.querySelectorAll("nswp-hud")].filter(${MENU_KEY.toString()}).length`);
 const checks = [];
 /** Sections that could not be tried on this run, and why. Never a pass. */
 const skipped = [];
@@ -70,7 +73,8 @@ const visit = async (hold, to = "/walk/") => {
           for (const n of c.addedNodes)
             if (n.nodeName === "NSWP-HUD") {
               const at = clock();
-              setTimeout(() => (window.__bitportalTest?.hud?.chatPane === true ? window.__chatPanes : window.__ownMenus).push(at), 300);
+              // Looked at once it has drawn: a menu has its Menu key; the chat's pane alone has none.
+              setTimeout(() => ([...(n.shadowRoot ?? n).querySelectorAll("button")].some((b) => /^Menu/.test((b.getAttribute("aria-label") ?? b.textContent ?? "").trim())) ? window.__ownMenus : window.__chatPanes).push(at), 300);
             }
       }).observe(document, { childList: true, subtree: true });
     }
