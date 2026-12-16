@@ -67,6 +67,13 @@ addEventListener("message", (e) => {
 say({ t: "ready" });
 </script>`;
 
+const panelPage = `<!doctype html><meta charset="utf-8"><title>stand-in BitLogin panel</title><script>
+const tell = (m) => parent.postMessage({ bitlogin: "bitlogin-panel", v: 1, ...m }, ${JSON.stringify(PORTAL)});
+tell({ t: "ready" });
+tell({ t: "size", size: "menu", height: 320 });
+addEventListener("keydown", (e) => { if (e.key === "Escape") tell({ t: "close", allowed: false }); });
+</script>`;
+
 const browser = await pw.chromium.launch({ channel: "chrome", headless: true, args: [...SEALED(), "--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist"] });
 try {
   const ctx = await browser.newContext({ ignoreHTTPSErrors: true, viewport: { width: 1100, height: 700 } });
@@ -81,6 +88,9 @@ try {
     if (url.origin === SIGN_IN) {
       if (url.pathname === "/signer/") return route.fulfill({ status: 200, contentType: "text/html; charset=utf-8", body: signerPage });
       opened.push(url.pathname);
+      // BitLogin's panel, stood in as far as the shell hears it (src/shell/panel.ts): it says it is up, and closes
+      // with nobody allowed at Escape. Nobody is signed in by it.
+      if (url.pathname.startsWith("/connect/panel")) return route.fulfill({ status: 200, contentType: "text/html; charset=utf-8", body: panelPage });
       return route.fulfill({ status: 200, contentType: "text/html; charset=utf-8", body: `<!doctype html><title>stand-in BitLogin ${url.pathname}</title>` });
     }
     if (url.origin !== PORTAL) {
@@ -137,30 +147,34 @@ try {
   const before = popups.length;
   const ran = await room().evaluate(() => window.__bitportalTest.controls.run("identity"));
   await until(async () => !(await presenting()), 8000);
-  await until(() => (popups.length > before ? true : null), 5000);
-  const win = popups.at(-1);
-  await until(() => (win && new URL(win.url()).pathname === "/connect/" ? true : null), 8000);
+  await until(() => (opened.some((p) => p.startsWith("/connect/panel")) ? true : null), 8000);
   check("the press is taken", ran === true, ran);
   check("the session is ended for it", !(await presenting()), await room().evaluate(() => window.__bitportalTest.state.xr));
-  check("BitLogin's sign-in window is opened, one window, in that press", popups.length === before + 1, popups.map((p) => p.url()));
-  check("and BitLogin's client puts its /connect/ page in it", !!win && win.url() === `${SIGN_IN}/connect/`, win?.url());
-  check("not the panel", !opened.some((p) => p.startsWith("/connect/panel")), opened);
+  // Under the page that keeps the screen, BitLogin's panel over the room, as every world's sign-in (the orchestrator,
+  // 2026-12-16: never /headset/ and never a new window for it).
+  check("BitLogin's panel is asked for, over the room", opened.some((p) => p.startsWith("/connect/panel")), opened);
+  check("no window is opened for it", popups.length === before, popups.map((p) => p.url()));
+  check("never BitLogin's /headset/ page", !opened.some((p) => p.startsWith("/headset/")) && !popups.some((p) => /\/headset\//.test(p.url())), opened);
   const words = await said();
   check("nothing says Leave VR in place of doing it", !words.some((w) => /Leave VR for a moment/.test(w)), words);
-  // The kit's own line for it (VR_ASIDE_SAYS["sign-in"], since kit 0.145.0), read from the vendored kit so the trial
-  // can't keep an old wording: BitLogin's own window, since the window sign-in left the phone's way; other lines may be
-  // said beside it.
   check("the first time, one line says what this is", words.includes(ASIDE_SIGN_IN), { want: ASIDE_SIGN_IN, words });
-  const dimmed = await offer();
-  check("Back into VR is up, and can't be pressed while the window is open", dimmed?.go === "Back into VR" && dimmed.disabled === true, dimmed);
-  await win?.close();
-  await page.bringToFront();
+  // The stand-in panel's page is blank, so it never says it is up: the shell says so in its own words, or the room
+  // says nobody was signed in. Waited for before anything is pressed, then put away by Escape.
+  const outcome = new RegExp(`^(You weren't signed in\\. Press Sign in to try again\\. \\| ${SIGN_IN_RE} was closed|The sign-in panel didn't come up)`);
+  await until(async () => ((await said()).some((w) => outcome.test(w)) ? true : null), 15000);
+  await page.keyboard.press("Escape");
   const ready = await until(async () => { const o = await offer(); return o && !o.disabled ? o : null; }, 10000);
   check("closed, Back into VR can be pressed", !!ready && ready.go === "Back into VR", ready ?? (await offer()));
   const after = await said();
-  check("and the room says nobody was signed in, plainly, and what to do next; why behind More", after.some((w) => new RegExp(`^You weren't signed in\\. Press Sign in to try again\\. \\| The window at ${SIGN_IN_RE} was closed`).test(w)), after);
+  check("and they are told plainly that nobody was signed in, and what to do next (the room's words, or the shell's for a panel that never came up)", after.some((w) => outcome.test(w)), after);
+  // The shell's menu comes back on You when the panel closes, where it was open as the panel came (this trial opened it
+  // to press Enter VR; in a headset it isn't): put away first, as a visitor would, so the press lands on the offer.
+  if (await page.evaluate(() => [...document.querySelectorAll("nswp-hud")].some((h) => h.getBoundingClientRect().height > 100))) await page.keyboard.press("Escape");
+  await page.waitForTimeout(400);
+  const beforePress = { offer: await offer(), xr: await room().evaluate(() => window.__bitportalTest.state.xr) };
+  console.log("before the press:", JSON.stringify(beforePress));
   await pressOffer();
-  check("one real press on it goes back into VR", await until(presenting, 15000), await room().evaluate(() => window.__bitportalTest.state.xr));
+  check("one real press on it goes back into VR", await until(presenting, 15000), { xr: await room().evaluate(() => window.__bitportalTest.state.xr), offer: await offer(), atOffer: await (async () => { const f = room(); const box = await f.locator("#nswp-enter-vr").boundingBox({ timeout: 1000 }).catch(() => null); if (!box) return "no offer on the page"; return page.evaluate(([x, y]) => { const e = document.elementFromPoint(x, y); return e ? `${e.tagName}.${e.className}#${e.id} ${(e.getAttribute("src") ?? "").slice(0, 60)}` : null; }, [box.x + box.width / 2, box.y + box.height / 2]); })(), frames: await page.evaluate(() => [...document.querySelectorAll("iframe")].map((f) => { const r = f.getBoundingClientRect(); const cs = getComputedStyle(f); return `${f.src.slice(0, 50)} ${Math.round(r.width)}x${Math.round(r.height)} ${cs.visibility} pe=${cs.pointerEvents}`; })) });
 
   // ---- Your account, pressed in the headset: out of VR, and BitLogin's panel asked for.
   const accountRan = await room().evaluate(() => window.__bitportalTest.controls.run("account"));
