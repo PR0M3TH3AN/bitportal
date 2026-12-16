@@ -299,6 +299,13 @@ asked for while the room is still presenting:
 npm run build && npm run trial -- trials/airlock-vr.mjs
 ```
 
+### Your hands' rays
+
+In a headset each hand points with a white ray. Both rays are one draw an eye, a
+segment for each hand set from the controllers every frame (`src/walk/rays.ts`):
+a Line on each controller was a draw an eye for each hand. A hand that isn't
+tracked has no ray. `test/rays.test.ts` pins it.
+
 ### Arriving in VR at once
 
 Travel from site to site stays in VR (the owner, 2026-12-15). A browser that
