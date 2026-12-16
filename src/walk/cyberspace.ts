@@ -862,6 +862,8 @@ export function createCyberspace(deps: CyberspaceDeps): Cyberspace {
   let ownFound: Searched[] = [];
   /** The search the hall stands for now, and what it was handed: the same search again only adds to its end. */
   let standing: { key: string; ids: Set<string>; add: (rows: Row[]) => void } | null = null;
+  /** Which search of someone else's the arm stands now, and its doors: "" while it stands their own (or nothing). */
+  let viewLaid = "";
   /** A page from further back being asked for this search: the hall's last page waits for it rather than ending. */
   let furtherComing: Promise<void> | null = null;
   /** The search older pages were last asked for: set at once, so the same search again doesn't ask (or wait) anew. */
@@ -888,10 +890,14 @@ export function createCyberspace(deps: CyberspaceDeps): Cyberspace {
     }
     state.took = performance.now() - t0;
     // Through the operators' lists, keeping the search's order: what they block is never found here.
-    found = await deps.allowed(matched);
+    const mine = await deps.allowed(matched);
     state.searched++;
-    ownFound = found;
-    sayMine(searching ? found.map((s) => s.entry.id) : null);
+    ownFound = mine;
+    sayMine(searching ? mine.map((s) => s.entry.id) : null);
+    // Someone else's search was chosen while this one was being checked: theirs stands in the arm, and this one, kept
+    // above, waits for "Back to yours". Laid now, it would take the arm from under a visitor about to press a door.
+    if (heard.viewing()) return;
+    found = mine;
     state.found = found.length;
     state.foundOwn = found.filter((s) => !s.stranger).length;
     state.foundFurther = further ? found.filter((s) => further.has(s.entry.id)).length : 0;
@@ -918,6 +924,7 @@ export function createCyberspace(deps: CyberspaceDeps): Cyberspace {
       if (fresh.length) standing.add(fresh.map(rowOf));
       return;
     }
+    viewLaid = "";
     // What was found is said on the panel, and only there.
     state.shown = [];
     state.searchWhy = [];
@@ -1008,8 +1015,13 @@ export function createCyberspace(deps: CyberspaceDeps): Cyberspace {
     const left = v.doors.length - shown.length;
     status = `${hallTitle(v, nameOf(v.by))}: ${shown.length} door${shown.length === 1 ? "" : "s"}${left ? `, ${left} not here` : ""}.`;
     draw();
+    // The same search of theirs, with the same doors, already standing (the pool asked again, a page from further back,
+    // the Feed refreshed): nothing standing moves, as for their own search. Laid again, every door went and came back.
+    const laid = `${v.by}:${v.at}:${shown.map((s) => s.entry.id).join(",")}`;
+    if (laid === viewLaid && halls.search) return;
     state.shown = [];
     state.searchWhy = [];
+    viewLaid = laid;
     putHall("search", shown.map(rowOf), (doors) => {
       state.shown = [...state.shown, ...doors.map((d) => d.label)];
       state.searchWhy = [...state.searchWhy, ...doors.map((d) => d.why ?? "")];

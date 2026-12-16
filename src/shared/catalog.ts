@@ -2,7 +2,8 @@
  * The lobby's catalogue: the lists a visitor sees, the worlds those lists
  * name, and the worlds nobody has listed (NSWP-08; spec §5.4, §14).
  */
-import { audienceOf, CURATION_SET_KIND, coordinate, getTagValue, parseCoordinate, parseWorldEvent, resolveList, verifyEvent, WORLD_KIND, type NostrEvent, type World } from "@nswp/core";
+import { audienceOf, CURATION_SET_KIND, coordinate, getTagValue, parseCoordinate, parseWorldEvent, resolveList, WORLD_KIND, type NostrEvent, type World } from "@nswp/core";
+import { verifiedEvent } from "./verified.js";
 import { INSTANCE, type InstancePolicy } from "./instance.js";
 import { readList, type FollowedList } from "./lists.js";
 
@@ -114,7 +115,7 @@ export class CatalogError extends Error {
 }
 
 function isValidSet(e: unknown, curator: string): e is NostrEvent {
-  return verifyEvent(e) && e.kind === CURATION_SET_KIND && e.pubkey === curator;
+  return verifiedEvent(e) && e.kind === CURATION_SET_KIND && e.pubkey === curator;
 }
 
 /**
@@ -186,7 +187,7 @@ export function buildCatalog(bundle: StarterBundle, relayEvents: unknown[] = [],
   // Newest valid event per coordinate.
   const newest = new Map<string, { event: NostrEvent; world: World }>();
   for (const e of [...bundle.worlds, ...followed.flatMap((f) => f.worlds), ...relayEvents]) {
-    if (!verifyEvent(e) || e.kind !== WORLD_KIND) continue;
+    if (!verifiedEvent(e) || e.kind !== WORLD_KIND) continue;
     const parsed = parseWorldEvent(e);
     if (!parsed.ok || !parsed.value.coordinate) continue;
     const id = coordinate({ kind: WORLD_KIND, pubkey: e.pubkey, identifier: parsed.value.d });
