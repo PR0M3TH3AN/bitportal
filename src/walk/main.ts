@@ -1388,7 +1388,16 @@ async function start(): Promise<void> {
     const title = door.entry.world.title;
     if (!signedInKey && guestKey) return say(`${SECURE_FIRST} to rate a place.`);
     if (!signedInKey) return say("Sign in to rate a place.");
-    const quiet = await quietSigner(signedInKey);
+    let quiet = await quietSigner(signedInKey);
+    // Known here, and BitPortal not yet allowed at the sign-in address: what's missing is BitPortal's own permission,
+    // asked for now, in this press, in BitLogin's panel (out of VR for it in a headset), and the rating is then sent.
+    // Not "your sign-in didn't answer", which it did (BitBrowser's review of b0945db).
+    if (!quiet && (knownByWorldOnly || needsAllow())) {
+      say(`A rating is signed by BitPortal at ${signInHost()}. Allow BitPortal there, once, and it is sent.`);
+      const allowed = renderer.xr.isPresenting ? await asideFor("sign-in", () => ({ shown: true, done: signIn() })) : await signIn();
+      if (allowed) quiet = await quietSigner(signedInKey);
+      if (!quiet) return say(`BitPortal wasn't allowed at ${signInHost()}.\nNothing was sent. Press your rating again to allow it.`);
+    }
     if (!quiet) return say("Your sign-in didn't answer.\nNothing was sent.");
     try {
       const given = await giveRating(quiet.signer, settings.relays, door.entry.id, stars);
