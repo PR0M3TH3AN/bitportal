@@ -1156,8 +1156,11 @@ Feed board are hit by your aim but never drawn (`visible: false` on their
 material: a ray tests shape, not whether it's drawn). Its still lines (the way in,
 the rings, the way back's arch, the lectern's feet) are drawn together, one draw
 for each opacity (`mergeStillLines` in `src/walk/cyberspace.ts`). The halls' lines
-and the floor grid are left as they are. `test/cyberspace-draws.test.ts` pins
-both.
+and the floor grid are left as they are. The lectern's two faces show one picture
+and are drawn as one mesh (`stillPlanes`); each face stays as an undrawn shape
+with its own name. `test/cyberspace-draws.test.ts` pins all three. The boards
+(the searches, the Feed, Saved) each face their own way, so they aren't put on one
+picture: it would save about a draw, and redraw one bigger picture at each key.
 
 ### The walls
 

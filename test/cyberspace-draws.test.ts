@@ -1,6 +1,6 @@
 import * as THREE from "three";
 import { describe, expect, it } from "vitest";
-import { mergeStillLines } from "../src/walk/cyberspace";
+import { mergeStillLines, stillPlanes } from "../src/walk/cyberspace";
 
 describe("Cyberspace in fewer draws", () => {
   it("a place a ray can press, never drawn, is still hit by the ray (three's Mesh.raycast)", () => {
@@ -48,5 +48,43 @@ describe("Cyberspace in fewer draws", () => {
     let left = 0;
     root.traverse((o) => (o.userData.still ? left++ : 0));
     expect(left).toBe(0);
+  });
+
+  it("the lectern's two faces, one picture, become one mesh: each face where it was, facing its own way, its picture whole", () => {
+    const root = new THREE.Group();
+    root.position.set(5, 0, 0);
+    const faceAt = (turn: number, name: string) => {
+      const side = new THREE.Group();
+      side.rotation.y = turn;
+      const lean = new THREE.Group();
+      lean.position.set(0, 1.15, 0);
+      lean.rotation.x = -0.6;
+      side.add(lean);
+      const board = new THREE.Mesh(new THREE.PlaneGeometry(1.8, 1.125), new THREE.MeshBasicMaterial({ visible: false }));
+      board.position.set(0, -0.5625, 0.005);
+      board.name = name;
+      lean.add(board);
+      root.add(side);
+      return board;
+    };
+    const front = faceAt(0, "cyberspace-panel");
+    const back = faceAt(Math.PI, "cyberspace-panel-back");
+    const merged = stillPlanes(root, ["cyberspace-panel", "cyberspace-panel-back", "not-there"]);
+    expect(merged.getAttribute("position").count).toBe(8);
+    expect(merged.getIndex()!.count).toBe(12);
+    root.add(new THREE.Mesh(merged, new THREE.MeshBasicMaterial()));
+    root.updateMatrixWorld(true);
+    // Where a ray meets each face, it meets the one mesh at the same point, the same corner of the picture.
+    for (const board of [front, back]) {
+      const centre = board.getWorldPosition(new THREE.Vector3());
+      const facing = new THREE.Vector3(0, 0, 1).applyQuaternion(board.getWorldQuaternion(new THREE.Quaternion()));
+      const from = centre.clone().addScaledVector(facing, 2).add(new THREE.Vector3(0.3, 0, 0));
+      const ray = new THREE.Raycaster(from, facing.clone().negate());
+      const one = ray.intersectObject(root.children.at(-1)!)[0]!;
+      const wanted = ray.intersectObject(board, false)[0]!;
+      expect(one.point.distanceTo(wanted.point)).toBeLessThan(1e-6);
+      expect(one.uv!.distanceTo(wanted.uv!)).toBeLessThan(1e-6);
+      expect(one.face!.normal.clone().transformDirection(root.matrixWorld).dot(facing)).toBeGreaterThan(0.999);
+    }
   });
 });

@@ -282,6 +282,35 @@ const lineOf = (points: [number, number, number][], color: string, opacity = 1):
   return line;
 };
 /**
+ * The planes named in `names`, under `root`, as one geometry in `root`'s frame: their places, their pictures' corners
+ * and their facing kept. For faces that show the same picture and never move from where they were placed.
+ */
+export function stillPlanes(root: THREE.Object3D, names: readonly string[]): THREE.BufferGeometry {
+  root.updateMatrixWorld(true);
+  const toRoot = new THREE.Matrix4().copy(root.matrixWorld).invert();
+  const at: number[] = [];
+  const uv: number[] = [];
+  const normal: number[] = [];
+  const index: number[] = [];
+  for (const name of names) {
+    const mesh = root.getObjectByName(name) as THREE.Mesh | undefined;
+    if (!mesh) continue;
+    const g = (mesh.geometry as THREE.BufferGeometry).clone().applyMatrix4(new THREE.Matrix4().multiplyMatrices(toRoot, mesh.matrixWorld));
+    const from = at.length / 3;
+    at.push(...(g.getAttribute("position").array as Float32Array));
+    uv.push(...(g.getAttribute("uv").array as Float32Array));
+    normal.push(...(g.getAttribute("normal").array as Float32Array));
+    for (const i of g.getIndex()!.array) index.push(from + i);
+    g.dispose();
+  }
+  const merged = new THREE.BufferGeometry();
+  merged.setAttribute("position", new THREE.Float32BufferAttribute(at, 3));
+  merged.setAttribute("uv", new THREE.Float32BufferAttribute(uv, 2));
+  merged.setAttribute("normal", new THREE.Float32BufferAttribute(normal, 3));
+  merged.setIndex(index);
+  return merged;
+}
+/**
  * Cyberspace's own still lines (the way in, the rings, the way back's arch, the lectern's feet), each one draw an eye,
  * made one draw for each opacity: each a run of segments in `root`'s frame, coloured as it was. Called once all are
  * placed; none of them moves after. Lines anything else adds (the halls', the gates') are left as they are.
@@ -478,7 +507,8 @@ export function createCyberspace(deps: CyberspaceDeps): Cyberspace {
     lean.position.set(0, PANEL_TOP, 0);
     lean.rotation.x = -PANEL_LEAN;
     side.add(lean);
-    const board = new THREE.Mesh(new THREE.PlaneGeometry(PANEL_W, PANEL_H), new THREE.MeshBasicMaterial({ map, transparent: true, fog: false }));
+    // The face's place and name, never drawn itself: both faces are drawn as one (`faces`, below).
+    const board = new THREE.Mesh(new THREE.PlaneGeometry(PANEL_W, PANEL_H), hitArea());
     board.position.set(0, -PANEL_H / 2, 0.005);
     board.name = `cyberspace-panel${suffix}`;
     lean.add(board);
@@ -500,6 +530,10 @@ export function createCyberspace(deps: CyberspaceDeps): Cyberspace {
   };
   const front = face(0, "");
   const behind = face(Math.PI, "-back");
+  // Both faces show the one picture: drawn as one mesh, one draw where there were two (`stillPlanes`).
+  const faces = new THREE.Mesh(stillPlanes(panel, ["cyberspace-panel", "cyberspace-panel-back"]), new THREE.MeshBasicMaterial({ map, transparent: true, fog: false }));
+  faces.name = "cyberspace-panel-faces";
+  panel.add(faces);
   const draw = () => {
     const x = canvas.getContext("2d")!;
     x.clearRect(0, 0, PW, PH);
