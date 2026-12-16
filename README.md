@@ -882,6 +882,11 @@ A computer shows here once it runs BitPortal Agents' host (nswp-agents, `session
   idle session's turn with the hosts' fixed prompt, which has none of your words.
 - **In step.** A session's state comes with its record and with each change its computer sends (it pushes changes
   while you look), so a question answered in the app stops counting on the tab at once.
+- **A page of its own, `/agents/`.** The same tab, alone, for the visitor's own client to open over anything:
+  BitBrowser's Agents button opens it as its trusted panel (NSWP docs/backlog/all-my-agents-in-bitportal.md). It
+  fits a window 480 wide and 760 tall, opens on Agents and stays there, and signs in at your sign-in address with its
+  own "Sign in" row on the tab. No page frames it (`frame-ancestors 'none'`), and nothing on it is told to a world.
+  Tried by `trials/agents.mjs` ("page:").
 - **From inside any world, in a headset.** A world's menu has "Agents · opens in your room" (the kit's, from its
   release after NSWP 1726). It takes you through the Airlock (`who=agents`) to your room, in VR, with its menu up on
   Agents; "Back to <world>" on the menu's bar takes you through the Airlock to the same door, and the world puts you
