@@ -82,3 +82,20 @@ the sign-in address isn't bitlogin.network (`src/walk/you.ts`, `identity-bring`)
 
 The coming kit says which way sign-in goes in its leave-VR line (a window, or the phone). When it is vendored,
 `phoneSignInHere` must pass the reason `"phone"`, or the phone rows will say the window's line.
+
+## Put back to bitlogin.network, 2026-12-16, until the move
+
+The owner signed in through BitBrowser's Settings › BitLogin and through the world's "Sign In using Phone", and the
+world stayed a guest. Every sign-in he made was at bitlogin.network, and BitBrowser lets only bitlogin.network keep
+what it holds, while the world's signer was login.bitportal.network. From portal.bitblocks.network that is a third
+party's store, empty, and no sign-in ever reached it. It is first-party only to pages under bitportal.network, and
+the portal isn't there yet. So `INSTANCE.signer` is bitlogin.network again (the owner: "then do that"), and the
+fallbacks in session.ts, the shell and the build follow it. vendor.mjs compares BitLogin's release with whatever the
+instance names, so it follows too.
+
+What stays: the room's "Already have a BitLogin account?" line (`bringOffered`) still shows wherever the sign-in
+address isn't bitlogin.network, so it comes back with login.bitportal.network after the move. At bitlogin.network
+there is nothing to bring from, and the line is hidden. Someone who made an account at login.bitportal.network
+brings it over in BitLogin's own window there. The trials follow the instance's signer: sign-in-at-login-bitportal,
+headset-sign-in and headset-sign-in-press. headset-bring says "not tried" (exit 2) while the signer is
+bitlogin.network.
