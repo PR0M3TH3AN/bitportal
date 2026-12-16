@@ -76,6 +76,7 @@ import { morePlace, ROOM_RADIUS, wallPlace } from "../shared/wall.js";
 import { followedAuthors, loadFollowed, refreshFollowed, storeFollowed } from "../shared/lists.js";
 import { loadSettings, saveSettings } from "../shared/settings.js";
 import type { Candidate } from "../shared/shelves.js";
+import { createRays } from "./rays.js";
 import { askVouch, cachedVerification, vouchedNow } from "../shared/verify.js";
 import { rankFeed, type FeedSort } from "../shared/feed.js";
 import { accessOf, askAccess, denyRead, denyUnread, itemsRefused, keepAccess, listRelays, loadKeptAccess, strangersThrough, throughAccess, type AccessSnapshot } from "../shared/access.js";
@@ -1945,12 +1946,6 @@ async function start(): Promise<void> {
   const lead = kitThree.createLeadHand();
   for (let i = 0; i < 2; i++) {
     const c = renderer.xr.getController(i);
-    c.add(
-      new THREE.Line(
-        new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(0, 0, 0), new THREE.Vector3(0, 0, -6)]),
-        new THREE.LineBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.55 }),
-      ),
-    );
     c.addEventListener("selectstart", () => lead.pressed(i));
     c.addEventListener("select", () => {
       aimFrom(c); // leaves the ray pointing where this hand points
@@ -1963,6 +1958,9 @@ async function start(): Promise<void> {
     rig.add(c);
     controllers.push(c);
   }
+  // Both hands' pointer rays, one draw an eye (src/walk/rays.ts): set from the controllers each frame, below.
+  const rays = createRays(controllers);
+  rig.add(rays.object);
   // Sticks and buttons, for visitors who have them, from any make of controller (the NSWP kit's input
   // layer). They add to pointing and selecting and never replace it: a stick's step is the same step.
   // Nothing in this room is picked up. A Quest's controllers are drawn as the kit's held hands, served by this site
@@ -3286,6 +3284,7 @@ async function start(): Promise<void> {
     let hover: [number, number] | null = null;
     let going: readonly (readonly [number, number])[] | null = null;
     reticle.visible = false;
+    rays.update();
     if (renderer.xr.isPresenting) {
       dragLook.update(dt, { walking: false, active: false });
       // The lead hand first, the other only where the lead points at nothing: one thing lit, the first found.
