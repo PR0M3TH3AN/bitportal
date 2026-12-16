@@ -100,7 +100,9 @@ const askedBy = (r) => {
 };
 page.on("requestfailed", (r) => { if (r.resourceType() === "document") framesFailed.push(`${r.failure()?.errorText ?? "failed"} ${r.url().slice(0, 120)} (asked by ${askedBy(r)})`); });
 page.on("response", (r) => { if (r.request().resourceType() === "document" && r.status() >= 400) framesFailed.push(`${r.status()} ${r.url().slice(0, 120)} (asked by ${askedBy(r.request())})`); });
-page.on("console", (m) => { if (/^\[bitportal\] (shell|airlock):/.test(m.text())) shellSaid.push(m.text()); });
+// And the kit's own word that a page's local map came late (NSWP 1831: `toLocal` and `fromLocal` wait for it, never
+// falling back to the live address): which frame was kept waiting, and for what, when a frame comes up slow.
+page.on("console", (m) => { if (/^\[bitportal\] (shell|airlock):|^\[nswp\] local map late:/.test(m.text())) shellSaid.push(m.text()); });
 const faults = [];
 page.on("pageerror", (e) => faults.push(String(e).slice(0, 200)));
 page.on("console", (m) => /Content Security Policy|Refused to/i.test(m.text()) && faults.push(m.text().slice(0, 200)));
@@ -772,7 +774,12 @@ if (airlock()) {
 
 const refused = await page.evaluate(() => window.__refused);
 check("17.1 (2): nothing was refused by the shell's policy", refused.length === 0, refused);
-check("no page error, and no refusal in the console", faults.length === 0, faults);
+check("no page error, and no refusal in the console", faults.length === 0, { faults, mapLate: shellSaid.filter((t) => t.startsWith("[nswp] local map late")) });
+// Not a fault: the kit waited, as it should. Said, so a slow run says why.
+for (const t of new Set(shellSaid.filter((x) => x.startsWith("[nswp] local map late")))) {
+  notes.push(t);
+  console.log(`note ${t}`);
+}
 const failed = checks.filter((c) => !c.ok);
 writeFileSync(join(SHOTS, "shell-menu.json"), JSON.stringify({ checks, notes, tabs }, null, 1));
 if (framesFailed.length) console.log("frame loads that failed:", JSON.stringify(framesFailed));
