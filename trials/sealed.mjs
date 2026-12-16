@@ -34,30 +34,3 @@ export const SEALED_LAUNCH = (type, opts = {}, ...hosts) =>
         ...(type.name() === "firefox" ? { firefoxUserPrefs: { "network.dns.disablePrefetch": true, "network.predictor.enabled": false, "network.prefetch-next": false, ...(opts.firefoxUserPrefs ?? {}) } } : {}),
       };
 
-/**
- * BitPortal's sign-in address (src/shared/session.ts, `SIGN_IN_ADDRESS`), which a sealed browser can't reach, answered
- * from a local copy of BitLogin's own site instead: NSWP's `scripts/serve-local.mjs` serves it, beside the sites it
- * serves, from a BitLogin checkout built with `npm run build:demo` (eleven ports above BitPortal's: 4811 beside 4800).
- * Its pages keep the sign-in address's own origin, so the shell's rules and its panel see what a visitor's would; only
- * the bytes come from this machine. `copy` names the copy: `SIGN_IN_COPY`, else eleven ports above `base`.
- */
-export const SIGN_IN = "https://login.bitportal.network";
-export const signInCopyOf = (base, copy = process.env.SIGN_IN_COPY) => {
-  if (copy) return new URL(copy).origin;
-  const u = new URL(base);
-  u.port = String(Number(u.port || 443) + 11);
-  return u.origin;
-};
-export async function signInFromCopy(ctx, base) {
-  const copy = signInCopyOf(base);
-  await ctx.route((url) => url.origin === SIGN_IN, async (route) => {
-    const from = new URL(route.request().url());
-    try {
-      const got = await route.fetch({ url: `${copy}${from.pathname}${from.search}`, maxRedirects: 0 });
-      await route.fulfill({ response: got });
-    } catch {
-      await route.abort();
-    }
-  });
-  return copy;
-}
