@@ -138,8 +138,16 @@ try {
       const l = rig.worldToLocal(palmUp ? eyes.clone().addScaledVector(ahead, 0.35).setY(eyes.y - 0.18) : eyes.clone().set(eyes.x - 0.12, eyes.y - 0.2, eyes.z));
       left.position.x = l.x; left.position.y = l.y; left.position.z = l.z;
       left.quaternion.x = 0; left.quaternion.y = 0; left.quaternion.z = palmUp ? Math.SQRT1_2 : 0; left.quaternion.w = palmUp ? Math.SQRT1_2 : 1;
-      if (!at) return;
       const right = h.device.controllers.right;
+      if (at === "rest") {
+        // Down by the side, pointing ahead, as the left: a right hand left where it last pressed, over the menu, can turn
+        // its wrist to the eyes enough for the kit to put the menu on it (runner job 44: "arm":"right" as the left dropped).
+        const r = rig.worldToLocal(eyes.clone().set(eyes.x + 0.12, eyes.y - 0.2, eyes.z));
+        right.position.x = r.x; right.position.y = r.y; right.position.z = r.z;
+        right.quaternion.x = 0; right.quaternion.y = 0; right.quaternion.z = 0; right.quaternion.w = 1;
+        return;
+      }
+      if (!at) return;
       // A press on the arm, from out in front of the face it is drawn on, straight at it: since kit 0.153.0 the arch,
       // and the menu opened from it, lie flat on the forearm (its arm-up.ts \`armPlace\`), small, and a ray from the
       // height of the hands grazes them and misses. Anything else (a door, out in the room) is pointed at as before.
@@ -253,8 +261,9 @@ try {
   };
   const menuAway = async () => {
     palmUp = false;
-    await placeHands(null);
-    return !!(await until(async () => !(await menu()).open, 8000));
+    // Both hands down: the left turned over, and the right that pressed, back from over the menu.
+    await placeHands("rest");
+    return !!(await until(async () => { const m = await menu(); return !m.open && !m.arm; }, 8000));
   };
   /** A thing on the menu with these words, pointed at and pressed with the trigger. */
   const pressOnMenu = async (label) => {
