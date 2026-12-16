@@ -40,6 +40,7 @@ import {
   mainDoorSpot,
   mainDoorTries,
   offerTilesInfo,
+  offerTilesOf,
   onFootprint,
   placesOf,
   routeTo,
@@ -48,7 +49,7 @@ import {
   taken,
   throughDoorway,
   wireFrameGeometry
-} from "./shared-FNAIQ3WP.js";
+} from "./shared-6PSUGQXF.js";
 import {
   BENCH_LENGTH,
   BENCH_LONGEST,
@@ -90,7 +91,7 @@ import "./shared-FS7S2K2X.js";
 import "./shared-5QBWNRCJ.js";
 import "./shared-3W6VF3GT.js";
 import "./shared-HNOBJK4Z.js";
-import "./shared-743L2I3B.js";
+import "./shared-HNYYDND2.js";
 import "./shared-BLLATBJB.js";
 import "./shared-W7K55XR5.js";
 import "./shared-BH2M6AY3.js";
@@ -170,6 +171,7 @@ export {
   mouldingPaint,
   mouldingProfile,
   offerTilesInfo,
+  offerTilesOf,
   onFootprint,
   placesOf,
   routeTo,

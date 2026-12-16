@@ -2502,7 +2502,8 @@ var DEFAULT_ICE = [{ urls: ["stun:stun.cloudflare.com:3478", "stun:stun.l.google
 var ICE_FROM = "https://bitblocks-ice.bitunlock.workers.dev/";
 function trialAsksNoIce() {
   if (typeof window === "undefined" || typeof location === "undefined") return false;
-  return window.__nswpTrial?.iceFrom === null && isLocalHost(String(location.hostname ?? ""));
+  const host = String(location.hostname ?? "").toLowerCase();
+  return window.__nswpTrial?.iceFrom === null && (isLocalHost(host) || host.endsWith(".test"));
 }
 var ICE_FROM_WAIT_MS = 3e3;
 async function askIce(url) {
@@ -4681,13 +4682,13 @@ function createItemKeep(o = {}) {
 }
 
 // packages/sdk/src/item-store.ts
-import { DEFAULT_RELAYS as DEFAULT_RELAYS3, ITEM_KIND as ITEM_KIND2, isTryingHost as isTryingHost2, isTryingItem as isTryingItem2, itemCoordinate as itemCoordinate2, MODEL_BUDGET, parseItem as parseItem2, queryRelays as queryRelays3, readGlb, SCRIPT_LIMITS, tryingItem, verifyEvent as verifyEvent3 } from "@nswp/core";
+import { DEFAULT_RELAYS as DEFAULT_RELAYS3, ITEM_KIND as ITEM_KIND2, ITEM_THUMB_MOST, isTryingHost as isTryingHost2, isTryingItem as isTryingItem2, itemCoordinate as itemCoordinate2, MODEL_BUDGET, parseItem as parseItem2, queryRelays as queryRelays3, readGlb, SCRIPT_LIMITS, tryingItem, verifyEvent as verifyEvent3 } from "@nswp/core";
 var ITEM_BUDGET = {
   ...MODEL_BUDGET,
   /** The most one of an item's sounds may weigh, in bytes. */
   sound: 15e4,
   /** The most an item's own small picture (`thumb`) may weigh, in bytes: shown only until its model is drawn. */
-  thumb: 2e5
+  thumb: ITEM_THUMB_MOST
 };
 var ITEMS_KEY = "nswp:items";
 var watchers2 = /* @__PURE__ */ new Set();

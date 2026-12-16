@@ -18,7 +18,7 @@
  * Fetching a model tells the place that keeps it the visitor's address, as fetching a picture does. A visitor
  * who would rather not has one switch for all items (`showsItems`).
  */
-import { type GlbCount, type Item } from "@nswp/core";
+import { type Item } from "@nswp/core";
 import * as THREE from "three";
 import { type ItemStore, type ItemStoreOptions } from "./item-store.js";
 export { forgetItemsSwitch, ITEM_BUDGET, onItemsChange, setShowsItems, showsItems } from "./item-store.js";
@@ -51,8 +51,8 @@ export type Worn = {
     ok: false;
     said: string;
 };
-/** Why a hat's file is over the hat's limits, in a few plain words: "1,200 triangles of 800 at most". */
-export declare function overHatLimits(bytes: number, count: GlbCount): string;
+/** Why a hat's file is over the hat's limits, in a few plain words: the core's, which a maker is told too (`makeItem`). */
+export { overHatLimits } from "@nswp/core";
 /**
  * Colour the parts of a drawn item that its holder may choose (protocol/17-items.md, "A holder's own colours"):
  * every material named `tint:<slot>` takes the colour chosen for that tint, or the one its maker gave it. A part

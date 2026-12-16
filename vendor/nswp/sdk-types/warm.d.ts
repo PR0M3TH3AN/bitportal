@@ -31,6 +31,13 @@ export declare const WARM: {
      * sees no hands reads it as broken, so past this they are shown and the rest of their programs is made in a frame.
      */
     readonly handsWithinMs: 150;
+    /**
+     * The longest `holdUntilWarm` keeps a hall's doorways, each kind of the doors' shared draws (veils, lights, frames)
+     * and a door's offer tiles undrawn, in ms: a visitor looks at the hall first, and bare doors for half a second (81 to
+     * 473 ms at a Quest's speed, uncapped) read as broken. Past it they are shown, and what three hadn't finished is made
+     * in a frame: a shorter hitch than before, the browser having compiled for this long already.
+     */
+    readonly doorsWithinMs: 200;
 };
 export interface Warmed {
     /** How many new programs three made. */

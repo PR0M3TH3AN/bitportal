@@ -201,7 +201,7 @@ import {
   worldSaves,
   worldSigner,
   youCard
-} from "./shared-FNAIQ3WP.js";
+} from "./shared-6PSUGQXF.js";
 import {
   DOCENT_LIMITS,
   DOCENT_MESH,
@@ -343,7 +343,7 @@ import {
   setShowsItems,
   showsBought,
   showsItems
-} from "./shared-743L2I3B.js";
+} from "./shared-HNYYDND2.js";
 import {
   askOwn,
   askWell,
