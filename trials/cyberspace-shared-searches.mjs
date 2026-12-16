@@ -134,14 +134,27 @@ try {
   await pressNamed("cyberspace-searches-1");
   await until(async () => (await cyber()).viewing, 10000);
   await wait(2500);
-  const door = await until(async () => (await cyber()).doorsAt.find((d) => d.arm === "search" && d.title === picked[0].title), 15000);
+  // The door, once it stands still: the arm lays its doors again as what was heard is checked, and a door read while
+  // they move was pressed where it no longer stood (job 31b: two runs in three, "leaving" never set).
+  const searchDoor = async () => (await cyber()).doorsAt.find((d) => d.arm === "search" && d.title === picked[0].title);
+  let door = null;
+  for (let tries = 0, last = null; tries < 40 && !door; tries++) {
+    const now = await searchDoor().catch(() => null);
+    if (now && last && now.object === last.object && Math.hypot(now.x - last.x, now.z - last.z) < 0.01) door = now;
+    last = now;
+    if (!door) await wait(300);
+  }
   let pressedDoor = false;
+  let pressedAt = null;
   if (door) {
     const sx = door.x + door.fx * 2.6;
     const sz = door.z + door.fz * 2.6;
     await ev(([x, z, deg]) => { window.__bitportalTest.teleport(x, z); window.__bitportalTest.face(deg); }, [sx, sz, (Math.atan2(door.fx, door.fz) * 180) / Math.PI]);
     await wait(800);
-    const at = await ev(([x, z]) => window.__bitportalTest.screenAt(x, 1.3, z), [door.x, door.z]);
+    // Where its press area is on the screen now (the kit's gate target, as the other Cyberspace trials press it), not a
+    // point guessed at a height on where it stood.
+    const at = await ev(([title, x, z]) => window.__bitportalTest.gateOnScreen(title, [x, z]), [door.title, door.x, door.z]);
+    pressedAt = at;
     if (at) {
       const f = await frameAt();
       // The mouse comes to the door first, as a hand does: the room aims at what is under it as it moves.
@@ -153,7 +166,9 @@ try {
   }
   // The room is the shell's frame here: the Airlock comes in the page, or in its frame.
   const went = await until(() => [page.url(), ...page.frames().map((f) => f.url())].find((u) => u.includes("/go/") && /[#&]ask=1(&|$)/.test(u)) ?? null, 25000);
-  check("a door of their search, pressed: through their own Airlock with ask=1", pressedDoor && !!went, { door, pressedDoor, urls: [page.url(), ...page.frames().map((f) => f.url().slice(0, 120))], leaving: await ev(() => window.__bitportalTest.state.leaving).catch(() => "gone") });
+  // On a miss, where that door is now and where they stand: whether it moved, or the press met something else.
+  const after = went ? null : { doorNow: await searchDoor().catch(() => "gone"), where: await ev(() => window.__bitportalTest.where()).catch(() => "gone"), crossing: await ev(() => window.__bitportalTest.crossing()).catch(() => "gone") };
+  check("a door of their search, pressed: through their own Airlock with ask=1", pressedDoor && !!went, { door, pressedAt, after, pressedDoor, urls: [page.url(), ...page.frames().map((f) => f.url().slice(0, 120))], leaving: await ev(() => window.__bitportalTest.state.leaving).catch(() => "gone") });
   check("no page errors", errors.length === 0, errors);
 } finally {
   await browser.close();
