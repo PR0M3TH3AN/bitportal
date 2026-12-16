@@ -32,9 +32,9 @@ import { linesAsOne, oneLine } from "../shared/one-line.js";
 import { inBitBrowser } from "../shared/shell-way.js";
 import { crossInVr, moveWhileHeld } from "./vr-airlock.js";
 import { isMenuKey } from "../shared/menu-keys.js";
-import { MAIN_PLACE_TITLE } from "../shared/main-place.js";
+import { MAIN_PLACE_PATH, MAIN_PLACE_TITLE } from "../shared/main-place.js";
 import { loadBlockedEverywhere, loadPendingBlocks } from "../shared/blocked.js";
-import { createDoorOffers, createHome, type Alloy, type DoorOffers, type PortalGate } from "nswp-sdk/home";
+import { createDoorOffers, createHome, createPortalGate, type Alloy, type DoorOffers, type PortalGate } from "nswp-sdk/home";
 import { arriveImmersive, askClientForSignIn, portalPictureShown, clientSignsInAt, onClientSignIn, addBagControls, addCameraControls, addPanelControls, addRoomControls, createItems, addItemControls, type ItemControls, createDragLook, lookScale, onDeskChange, visitorFov, viewScale, createFps, type Fps, addSoundControls, createSounds, addJump, arriveWith, resumeFullscreen, currentSettings, currentForm, createFloorMarks, createStepPace, createStroll, RUN, KEY_TURN, WALK_SPEED, TAP_REACH, addViewControls, createConsole, createPanels, type Panels, createCrossing, addLookEditor, createDocent, createPortalWindow, ripplePortal, createWorldSigner, useWorldSigner, addVrWayControls, createPresence, createStay, createXrInput, panoramaTexture, textSprite, type LookBeside, type XrConsole, type XrInput, type ClientPanelMode, outOfVr, OWN_PAGE_WORDS, type VrAsideWhy, type HallDoor } from "nswp-sdk/three";
 import { forgetLook, goesAsGuest, inlineLook, keptOf, loadLook, lookOf, newSeed, storeLook, type KeptLook } from "../shared/look.js";
 import { OUR_HATS } from "../shared/hats.js";
@@ -210,6 +210,8 @@ interface TestHooks {
   screenAt?: (x: number, y: number, z: number) => number[] | null;
   /** Where a Cyberspace hall's door to this world (by its title, the one nearest `near` if given) is on the screen, at the middle of its opening. */
   gateOnScreen?: (title: string, near?: [number, number]) => number[] | null;
+  /** The Room's door to Cyberspace: whether the kit draws it as the main place's door, how tall it stands, whether it is aimed at. */
+  cyberDoor?: () => { main: boolean; height: number; aimed: number; url: string };
   /** In a headset, which hand holds the item now ("left" or "right"), or null. */
   heldSide?: () => string | null;
   /** Where a named thing is, in the space a headset's controllers are placed in. */
@@ -2633,31 +2635,21 @@ async function start(): Promise<void> {
   // ---- Cyberspace (docs/plans/cyberspace.md): search, the feed and the visitor's saved doors, as a crossroads off
   // the room, through a doorway of its own. A second scene of this page, loaded only on the way in: it has
   // everything the room has (their saved doors, follows, the signer, the menu), and nothing new is reached or allowed.
-  const doorway = new THREE.Group();
+  // The door is the kit's door to the main place (docs/backlog/the-cyberspace-door.md in NSWP): taller than a door,
+  // warm neon round it, hyperspace inside, the same door every world that links to Cyberspace shows.
+  const cyberDoor = createPortalGate({ url: new URL(MAIN_PLACE_PATH, location.origin).href }, { label: MAIN_PLACE_TITLE, main: true });
+  const doorway = cyberDoor.group;
   doorway.name = "cyberspace-doorway";
+  cyberDoor.target.name = "cyberspace-doorway-press";
   // The first of the Room's frames (FRAMES, above): the middle of the wall they arrive facing, always Cyberspace.
   place(doorway, 0);
-  {
-    const arch: THREE.Vector3[] = [new THREE.Vector3(-0.85, 0, 0), new THREE.Vector3(-0.85, 1.9, 0)];
-    for (let i = 0; i <= 24; i++) {
-      const a = Math.PI - (i / 24) * Math.PI;
-      arch.push(new THREE.Vector3(Math.cos(a) * 0.85, 1.9 + Math.sin(a) * 0.85, 0));
-    }
-    arch.push(new THREE.Vector3(0.85, 0, 0));
-    for (const [color, inset] of [[0x2ee6ff, 0], [0xff3df2, 0.12]] as const) {
-      const pts = arch.map((p) => new THREE.Vector3(p.x === 0 ? 0 : p.x - Math.sign(p.x) * inset, Math.max(0, p.y - (p.y > 1.9 ? inset : 0)), 0));
-      doorway.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints(pts), new THREE.LineBasicMaterial({ color })));
-    }
-    const glow = new THREE.Mesh(new THREE.PlaneGeometry(1.7, 2.75), new THREE.MeshBasicMaterial({ color: 0x2ee6ff, transparent: true, opacity: 0.1, side: THREE.DoubleSide }));
-    glow.position.y = 1.375;
-    glow.name = "cyberspace-doorway-press";
-    doorway.add(glow);
-    const words = textSprite("Cyberspace\nSearch, the feed, your saved doors", INK, 2.2);
-    words.position.set(0, 3.25, 0);
-    doorway.add(words);
-    scene.add(doorway);
-    standing.push({ mesh: glow, say: "Cyberspace: search, the feed, your saved doors", act: () => void enterCyber() });
-  }
+  scene.add(doorway);
+  standing.push({ mesh: cyberDoor.target, say: "Cyberspace: search, the feed, your saved doors", act: () => void enterCyber() });
+  hooks.cyberDoor = () => {
+    doorway.updateMatrixWorld(true);
+    const box = new THREE.Box3().setFromObject(doorway, true);
+    return { main: cyberDoor.main, height: Math.round(box.max.y * 100) / 100, aimed: cyberDoor.aimed, url: cyberDoor.destination.url ?? "" };
+  };
   const atDoorway = new THREE.Vector3();
   /** Walked into the doorway: in, as a door is chosen on foot. */
   const walkedIntoDoorway = (head: THREE.Vector3): boolean => {
@@ -3206,6 +3198,10 @@ async function start(): Promise<void> {
     if (busy && !wasBusy) xrConsole.setOpen(false);
     wasBusy = busy;
     crossing.update(t, dt);
+    if (doorway.visible) {
+      cyberDoor.aimed = pointedNow === cyberDoor.target ? 1 : 0;
+      cyberDoor.update(t, dt);
+    }
     // Shut in the crossing's room, nobody else is in it with the visitor, wherever they happen to be standing.
     presence.setHidden(crossing.state !== "none");
     presence.update(dt);
@@ -3256,10 +3252,9 @@ async function start(): Promise<void> {
       going = fps!.enabled ? null : stroll.path;
     }
     camera.getWorldPosition(headNow);
-    if (cyber) {
-      pointedNow = pointed?.mesh ?? null;
-      cyber.update(dt, headNow);
-    }
+    // What is pointed at, for a doorway's glow: a hall's in Cyberspace, and the Room's own door to it.
+    pointedNow = pointed?.mesh ?? null;
+    if (cyber) cyber.update(dt, headNow);
     else if (state.ready && walkedIntoDoorway(headNow)) void enterCyber();
     marks.update({ hover, from: [headNow.x, headNow.z], path: going, t });
     if (aimed) pointed = clickables.find((c) => c.door?.entry.id === aimed && c.mesh === c.door.view) ?? pointed;

@@ -45,7 +45,9 @@ This is the "for now". The personal space as a whole is his to rethink later.
      the middle of the room, on a phone too. Your wall holds twelve today; six is my recommendation for a room that
      is a room and not a hall, his to change.
    - **The first frame is Cyberspace,** always filled. It *is* the doorway: Cyberspace's doorway moves into it, so
-     there's one way in, not two. It can't be emptied or replaced, "for now".
+     there's one way in, not two. It can't be emptied or replaced, "for now". Since 2026-12-15 it is the kit's door to
+     the main place (`createPortalGate` with `main`, NSWP docs/backlog/the-cyberspace-door.md), the same door any world
+     that links to Cyberspace shows; it was a neon outline of BitPortal's own.
    - **The other five are blank frames**, each saying "Save a door and it goes here". The visitor's saved doors fill
      them in their wall order: a saved door *is* a shortcut, kept where saved doors are kept today (their device and,
      signed in, their profile), so nothing new is stored and nothing they saved is lost.
