@@ -170,8 +170,8 @@ const keepAsks = (list: readonly Ask[]): void => {
   }
 };
 
-/** Where a visitor signs in when the host names nowhere: BitLogin, at its address under bitportal.network. */
-const SIGN_IN_ADDRESS = "https://login.bitportal.network/";
+/** Where a visitor signs in when the host names nowhere: BitLogin's own site (instance.ts, `signer`, says why). */
+const SIGN_IN_ADDRESS = "https://bitlogin.network/";
 
 /** The address BitPortal's visitors sign in at: the one this host names for worlds too, so there is one sign-in. */
 export const signInAddress = (): string => INSTANCE.signer ?? SIGN_IN_ADDRESS;

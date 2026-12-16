@@ -1,20 +1,21 @@
-// BitPortal signing in at login.bitportal.network (BitLogin docs/one-site-login.md; the owner, 2026-12-09: "one login
-// across all bitportal"): BitLogin's frames under bitportal.network, so first-party to it, with no storage-access press.
-// At a desk in a real Chrome, a guest, every press real, BitLogin's side sending its live headers by path:
-//   - BitPortal's built rules let its pages frame login.bitportal.network, and nothing of bitlogin.network but the shell's
-//     own `https:` (kept for what it frames, as ever);
-//   - the room's signer frame loads from login.bitportal.network, under its live headers;
-//   - the menu's Sign in brings up login.bitportal.network's panel, which its live frame-ancestors let the shell frame;
-//   - the panel's "Already have a BitLogin account?" opens BitLogin's own window at bitlogin.network (#bring), as its
-//     press: the carry is BitLogin's, between that window and the panel;
-//   - BitPortal's own pages ask nothing of bitlogin.network.
+// BitPortal signing in at the address its instance names (src/shared/instance.ts, `signer`): bitlogin.network since
+// 2026-12-16, until BitPortal itself is at bitportal.network ("then do that"), and login.bitportal.network from then
+// (BitLogin docs/one-site-login.md). The trial follows the instance. At a desk in a real Chrome, a guest, every press real:
+//   - BitPortal's built rules let its pages frame the sign-in address, and nothing of the other but the shell's own
+//     `https:` (kept for what it frames, as ever);
+//   - the room's signer frame, the world's signer, loads from the sign-in address, under its live headers;
+//   - the menu's Sign in brings up that address's panel, which its live frame-ancestors let the shell frame;
+//   - at login.bitportal.network only: the panel's "Already have a BitLogin account?" opens BitLogin's own window at
+//     bitlogin.network (#bring), as its press;
+//   - BitPortal's own pages ask nothing of the other address.
 //
 // What is real: this checkout's build under its built rules (trials/served.mjs), the kit, BitLogin's headers (its
-// vercel.json at 80eb9ed, BitLogin PR 166: the same at both addresses). Made up: the relays, and BitLogin's pages: a
-// panel that answers as BitLogin's does, a blank signer, a blank window.
+// vercel.json at 80eb9ed, the same at both addresses). Made up: the relays, and BitLogin's pages: a panel that answers
+// as BitLogin's does, a blank signer, a blank window. With LIVE=1, BitLogin's pages are its real ones, from the sign-in
+// address itself: the seal lets that one host through, and nothing else.
 //
-//   npm run build && npm run trial -- trials/sign-in-at-login-bitportal.mjs
-import { existsSync } from "node:fs";
+//   npm run build && npm run trial -- trials/sign-in-at-login-bitportal.mjs          (LIVE=1: BitLogin's real pages)
+import { existsSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { servedFrom } from "./served.mjs";
@@ -23,9 +24,14 @@ import { SEALED } from "./sealed.mjs";
 const NSWP = process.env.NSWP ?? `${process.env.HOME}/Documents/GitHub/Nostr-Spatial-Web-Protocol--NSWP-`;
 const pw = await import(`${NSWP}/node_modules/playwright-core/index.mjs`);
 const PORTAL = "https://bitportal.network";
-const AT = "https://login.bitportal.network";
-const OLD = "https://bitlogin.network";
 const HERE = dirname(fileURLToPath(import.meta.url));
+// The sign-in address, as the build reads it (scripts/build.mjs), and the other one.
+const AT = new URL(/^\s*signer:\s*"(https:\/\/[^"]+)"/m.exec(readFileSync(join(HERE, "..", "src/shared/instance.ts"), "utf8"))[1]).origin;
+const OLD = AT === "https://bitlogin.network" ? "https://login.bitportal.network" : "https://bitlogin.network";
+const BRINGS = AT !== "https://bitlogin.network";
+const LIVE_PAGES = process.env.LIVE === "1";
+const AT_NAME = new URL(AT).host;
+const OLD_NAME = new URL(OLD).host;
 const DIST = join(HERE, "..", "dist");
 if (!existsSync(join(DIST, "shell", "index.html"))) throw new Error("Build first: npm run build");
 const portal = servedFrom(DIST);
@@ -80,7 +86,7 @@ addEventListener("message", (e) => {
 });
 document.getElementById("bring").addEventListener("click", () => void open("${OLD}/connect/#bring", "bitlogin-bring"));`;
 
-const browser = await pw.chromium.launch({ channel: "chrome", headless: true, args: [...SEALED(), "--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist"] });
+const browser = await pw.chromium.launch({ channel: "chrome", headless: true, args: [...SEALED(...(LIVE_PAGES ? [AT_NAME] : [])), "--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist"] });
 try {
   const ctx = await browser.newContext({ ignoreHTTPSErrors: true, viewport: { width: 1280, height: 800 }, reducedMotion: "reduce" });
   await ctx.routeWebSocket(/^wss?:\/\//, (ws) => ws.onMessage((raw) => {
@@ -99,6 +105,7 @@ try {
     if (url.protocol === "data:" || url.protocol === "blob:") return route.continue();
     if (url.origin === AT || url.origin === OLD) {
       toLogin.push({ url: url.href, type: req.resourceType(), from: (() => { try { return new URL(req.frame().parentFrame()?.url() ?? req.frame().url()).origin; } catch { return ""; } })() });
+      if (LIVE_PAGES && url.origin === AT) return route.continue();
       const html = (body, h) => route.fulfill({ status: 200, contentType: "text/html; charset=utf-8", headers: h, body });
       if (url.pathname === "/connect/panel/stand-in.js") return route.fulfill({ status: 200, contentType: "text/javascript", body: panelScript });
       if (url.pathname.startsWith("/connect/panel/")) return html(panelPage, LIVE.panel);
@@ -148,33 +155,36 @@ try {
   const frameSrc = (csp) => (/frame-src ([^;]*)/.exec(csp ?? "")?.[1] ?? "").split(/\s+/);
   const walk = frameSrc(rules["/walk/"]);
   const shell = frameSrc(rules["/shell/"]);
-  check("the room's rules frame login.bitportal.network, and not bitlogin.network", walk.includes(AT) && !walk.includes(OLD), { walk: rules["/walk/"] });
-  check("the shell's rules frame login.bitportal.network, and keep https: for what it frames", shell.includes(AT) && shell.includes("https:"), { shell: rules["/shell/"] });
+  check(`the room's rules frame ${AT_NAME}, and not ${OLD_NAME}`, walk.includes(AT) && !walk.includes(OLD), { walk: rules["/walk/"] });
+  check(`the shell's rules frame ${AT_NAME}, and keep https: for what it frames`, shell.includes(AT) && shell.includes("https:"), { shell: rules["/shell/"] });
 
   // ---- The room's signer frame, from the new address.
   const signer = await until(() => page.frames().find((f) => f.url().startsWith(`${AT}/signer/`)), 30000);
-  check("the room's signer frame loads from login.bitportal.network, under its live headers", !!signer && !!(await signer.title().catch(() => "")), toLogin);
+  check(`the room's signer frame, the world's signer, loads from ${AT_NAME}${LIVE_PAGES ? ", its real page" : ", under its live headers"}`, !!signer && !!(await signer.title().catch(() => "")), toLogin);
 
   // ---- The menu's Sign in: login.bitportal.network's panel, framed by the shell under the panel's own frame-ancestors.
   if (rowThere) await press(row);
   const bring = page.frameLocator(".shell-panel iframe").locator("#bring");
-  const shown = await until(async () => (await page.locator(".shell-panel:not([data-kept])").count()) === 1 && (await bring.isVisible()), 15000);
+  // BitLogin's real panel has its own words; the stand-in's has its bring button. Either way, up and shown.
+  const shown = await until(async () => (await page.locator(".shell-panel:not([data-kept])").count()) === 1 && (LIVE_PAGES ? (await page.frameLocator(".shell-panel iframe").locator("body").innerText().catch(() => "")).trim().length > 0 : await bring.isVisible()), LIVE_PAGES ? 30000 : 15000);
   const panelAt = await page.locator(".shell-panel iframe").getAttribute("src").catch(() => null);
-  check("the menu's Sign in brings up login.bitportal.network's panel", !!rowThere && !!shown && (panelAt ?? "").startsWith(`${AT}/connect/panel/`), { rowThere, shown, panelAt });
+  check(`the menu's Sign in brings up ${AT_NAME}'s panel`, !!rowThere && !!shown && (panelAt ?? "").startsWith(`${AT}/connect/panel/`), { rowThere, shown, panelAt });
 
-  // ---- Bringing a sign-in over: BitLogin's own window at its other address, at the panel's press.
-  if (shown) {
-    const box = await bring.boundingBox();
-    if (box) void page.mouse.click(box.x + box.width / 2, box.y + box.height / 2).catch(() => {});
+  // ---- Bringing a sign-in over (at login.bitportal.network only): BitLogin's own window at bitlogin.network.
+  if (BRINGS && !LIVE_PAGES) {
+    if (shown) {
+      const box = await bring.boundingBox();
+      if (box) void page.mouse.click(box.x + box.width / 2, box.y + box.height / 2).catch(() => {});
+    }
+    const win = await until(() => opened[0], 10000);
+    const winAt = win ? await until(() => (win.url().startsWith(OLD) ? win.url() : null), 5000) : null;
+    check("its press opens BitLogin's window at bitlogin.network, to bring the sign-in over", !!winAt && winAt.endsWith("#bring"), opened.map((p) => p.url()));
   }
-  const win = await until(() => opened[0], 10000);
-  const winAt = win ? await until(() => (win.url().startsWith(OLD) ? win.url() : null), 5000) : null;
-  check("its press opens BitLogin's window at bitlogin.network, to bring the sign-in over", !!winAt && winAt.endsWith("#bring"), opened.map((p) => p.url()));
 
-  // ---- Nothing else of bitlogin.network.
+  // ---- Nothing of the other address.
   const old = toLogin.filter((r) => r.url.startsWith(OLD) && r.type !== "document");
-  const oldFrames = toLogin.filter((r) => r.url.startsWith(OLD) && r.type === "document" && !r.url.includes("#bring") && !r.url.startsWith(`${OLD}/connect/`));
-  check("BitPortal's pages ask nothing else of bitlogin.network", old.length === 0 && oldFrames.length === 0, { old, oldFrames });
+  const oldFrames = toLogin.filter((r) => r.url.startsWith(OLD) && r.type === "document" && !(BRINGS && (r.url.includes("#bring") || r.url.startsWith(`${OLD}/connect/`))));
+  check(`BitPortal's pages ask nothing of ${OLD_NAME}${BRINGS ? " but the bring window" : ""}`, old.length === 0 && oldFrames.length === 0, { old, oldFrames });
   check("the tab is still at the portal, and no page errors", new URL(page.url()).origin === PORTAL && errors.length === 0, { tab: page.url(), errors });
 } finally {
   await browser.close();

@@ -26,7 +26,14 @@ import { SEALED } from "./sealed.mjs";
 const NSWP = process.env.NSWP ?? `${process.env.HOME}/Documents/GitHub/Nostr-Spatial-Web-Protocol--NSWP-`;
 const pw = await import(`${NSWP}/node_modules/playwright-core/index.mjs`);
 const PORTAL = "https://portal.bitblocks.network";
-const SIGN_IN = "https://login.bitportal.network";
+// The sign-in address the instance names (src/shared/instance.ts, `signer`, read as the build reads it).
+const SIGN_IN = new URL(/^\s*signer:\s*"(https:\/\/[^"]+)"/m.exec(readFileSync(join(dirname(fileURLToPath(import.meta.url)), "..", "src/shared/instance.ts"), "utf8"))[1]).origin;
+// At bitlogin.network itself there is nothing to bring from it: the room offers no line for it (src/walk/main.ts,
+// `bringOffered`). Said, and not counted as a pass.
+if (SIGN_IN === "https://bitlogin.network") {
+  console.log("not tried: the instance's sign-in address is bitlogin.network, where there is nothing to bring a sign-in over from");
+  process.exit(2);
+}
 const DIST = join(dirname(fileURLToPath(import.meta.url)), "..", "dist");
 if (!existsSync(join(DIST, "walk", "index.html"))) throw new Error("Build first: npm run build");
 const portal = servedFrom(DIST);
