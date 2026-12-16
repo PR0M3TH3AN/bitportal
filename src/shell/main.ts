@@ -138,7 +138,11 @@ const STRANGER_ALLOW = "xr-spatial-tracking *; autoplay *; gamepad *; fullscreen
 const STRANGER_ALLOW_MIC = "xr-spatial-tracking *; microphone *; autoplay *; gamepad *; fullscreen 'none'";
 /** Whether the frame's `allow` hands it the microphone now. */
 const micLent = (): boolean => /\bmicrophone\b/.test(view.getAttribute("allow") ?? "");
-const STRANGER_SANDBOX = "allow-scripts allow-same-origin allow-pointer-lock allow-forms allow-popups allow-popups-to-escape-sandbox allow-modals allow-downloads";
+// `allow-storage-access-by-user-activation`: a frame in their world (the sign-in address's, signing for them there)
+// may ask the browser, at a press, for its own storage, as it may anywhere else. Without it the browser refuses
+// ("The document is sandboxed"), and the visitor is a guest in every such world (runner job 10c, 2026-12-16). It lets
+// a frame reach only its own site's storage, and nothing of this page's.
+const STRANGER_SANDBOX = "allow-scripts allow-same-origin allow-pointer-lock allow-forms allow-popups allow-popups-to-escape-sandbox allow-modals allow-downloads allow-storage-access-by-user-activation";
 const dressFor = (to: string): void => {
   const theirs = strangersSite(to);
   const allow = !theirs ? OWN_ALLOW : roomRecordHeld() ? STRANGER_ALLOW_MIC : STRANGER_ALLOW;
