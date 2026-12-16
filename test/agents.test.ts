@@ -141,7 +141,7 @@ function standIns(o: { authFirst?: boolean; authLate?: boolean } = {}) {
     const content = JSON.parse(rumor.content);
     heard.push({ verb, content });
     if (verb === "list") await reply(rumor.pubkey, "state", { host: "laptop", at: now(), sessions: [{ id: SESSION, kind: "claude", where: "saved", title: "Saved: the menu text", folder: "/home/x", state: "stopped", updated: now() - 60, can: ["send", "wake"] }, { id: "b2222222-2222-4222-8222-222222222222", kind: "codex", where: "desktop", title: "Asks", folder: "/home/x", state: "asks", updated: now(), can: ["send"] }] }, rumor.id);
-    if (verb === "open") {
+    if (verb === "open" && !content.before) {
       await reply(rumor.pubkey, "result", { ok: true }, rumor.id);
       await reply(rumor.pubkey, "messages", { session: content.session, at: now(), state: "asks", turns: [{ who: "user", at: new Date((now() - 60) * 1000).toISOString(), words: "Paint the door." }, { who: "agent", at: new Date((now() - 30) * 1000).toISOString(), words: "Which art?", steps: ["Read: doors/art.md"], asks: { kind: "question", questions: [{ question: "Which door art?", options: ["Oak", "Iron"] }] } }] }, rumor.id);
     }
@@ -284,5 +284,78 @@ describe("a whole exchange with a computer, sealed for real", () => {
     expect(withRelay.offers()).toEqual([]);
     agents.stop();
     withRelay.stop();
+  });
+});
+
+describe("a session's record, in step with its app (D337)", () => {
+  const hosts = () => [{ pubkey: HOST, owner: OWNER, name: "A computer", relays: ["wss://relay.stand-in.test"], addedAt: 1 }];
+  const iso = (s: number) => new Date(s * 1000).toISOString();
+  const now = () => Math.floor(Date.now() / 1000);
+  const ready = async () => {
+    const s = standIns();
+    const agents = createAgents({ me: () => OWNER, vault: async () => vaultOf(OWNER_SK), hosts, relays: () => [], socket: s.socket });
+    agents.start();
+    await agents.list();
+    await until(() => !!agents.computers()[0]?.state);
+    await agents.open(HOST, SESSION);
+    await until(() => agents.lines(HOST, SESSION).length > 0);
+    return { s, agents };
+  };
+  const shown = (agents: ReturnType<typeof createAgents>) => agents.lines(HOST, SESSION).map((l) => [l.sent ?? l.who, l.text]);
+
+  it("draws the record in its host's order, whatever its times say, and the state it gives in the list", async () => {
+    const { s, agents } = await ready();
+    expect(agents.asking()).toBe(2);
+    // The laptop's clock an hour behind: its order is kept, not sorted by time.
+    await s.reply(OWNER, "messages", { session: SESSION, at: now() + 2, state: "idle", turns: [{ who: "user", at: iso(now() - 3600), words: "First." }, { who: "agent", at: iso(now() - 7200), words: "Second.", interrupted: true }, { who: "user", at: iso(now() - 3500), words: "/model opus", command: true }] });
+    await until(() => agents.lines(HOST, SESSION).some((l) => l.text === "First."));
+    expect(shown(agents)).toEqual([["user", "First."], ["agent", "Second."], ["note", "Stopped here."], ["user", "/model opus"]]);
+    expect(agents.lines(HOST, SESSION).find((l) => l.text === "/model opus")?.command).toBe(true);
+    // Answered in the app: the list says so at once, and nobody is waiting.
+    expect(agents.session(HOST, SESSION)?.state).toBe("idle");
+    expect(agents.asking()).toBe(1);
+    agents.stop();
+  });
+
+  it("marks the visitor's words once its record has them, by count and by what a cut kept, and drops their notes", async () => {
+    const { s, agents } = await ready();
+    const long = "x".repeat(8000);
+    await agents.send(HOST, SESSION, "Again.");
+    await agents.send(HOST, SESSION, "Again.");
+    await agents.send(HOST, SESSION, long);
+    await until(() => agents.lines(HOST, SESSION).filter((l) => l.text === "It has finished its turn.").length === 3);
+    expect(agents.lines(HOST, SESSION).filter((l) => l.sent === "waiting").length).toBe(3);
+    // Its record has one "Again." so far, and the long one cut.
+    await s.reply(OWNER, "messages", { session: SESSION, at: now() + 2, state: "working", turns: [{ who: "user", at: iso(now()), words: "Again." }, { who: "user", at: iso(now()), words: long.slice(0, 7000), cut: 1000 }] });
+    await until(() => agents.lines(HOST, SESSION).some((l) => l.sent === "here"));
+    const lines = agents.lines(HOST, SESSION);
+    expect(lines.filter((l) => l.sent === "here").map((l) => l.text.slice(0, 7))).toEqual(["Again.", "xxxxxxx"]);
+    // The second "Again." is still waiting, after the record, with its own notes; the matched ones' notes are gone.
+    expect(lines.filter((l) => l.sent === "waiting").map((l) => l.text)).toEqual(["Again."]);
+    expect(lines.filter((l) => l.text === "It has finished its turn.").length).toBe(1);
+    expect(lines.findIndex((l) => l.sent === "waiting")).toBeGreaterThan(lines.findIndex((l) => l.sent === "here" && l.text.startsWith("x")));
+    agents.stop();
+  });
+
+  it("asks for the page before what is shown, once, and keeps it before", async () => {
+    const { s, agents } = await ready();
+    await s.reply(OWNER, "messages", { session: SESSION, at: now() + 2, state: "idle", older: 5000, earlier: 3, turns: [{ who: "user", at: iso(now()), words: "Newest." }] });
+    await until(() => agents.earlier(HOST, SESSION));
+    await agents.showEarlier(HOST, SESSION);
+    expect(s.heard.at(-1)).toEqual({ verb: "open", content: { session: SESSION, before: 5000 } });
+    // A page for somewhere else is not taken.
+    await s.reply(OWNER, "messages", { session: SESSION, at: now() + 3, state: "idle", before: 1234, turns: [{ who: "user", at: iso(now() - 99), words: "Not this." }] });
+    await s.reply(OWNER, "messages", { session: SESSION, at: now() + 3, state: "idle", before: 5000, turns: [{ who: "user", at: iso(now() - 60), words: "Oldest." }] });
+    await until(() => agents.lines(HOST, SESSION).some((l) => l.text === "Oldest."));
+    expect(shown(agents)).toEqual([["user", "Oldest."], ["user", "Newest."]]);
+    expect(agents.earlier(HOST, SESSION)).toBe(false);
+    // A newer record that still joins the page keeps it; one past it lets it go, so nothing between is missing.
+    await s.reply(OWNER, "messages", { session: SESSION, at: now() + 4, state: "idle", older: 5000, turns: [{ who: "user", at: iso(now()), words: "Newest." }, { who: "agent", at: iso(now()), words: "Reply." }] });
+    await until(() => agents.lines(HOST, SESSION).some((l) => l.text === "Reply."));
+    expect(shown(agents)[0]).toEqual(["user", "Oldest."]);
+    await s.reply(OWNER, "messages", { session: SESSION, at: now() + 5, state: "idle", older: 6000, turns: [{ who: "agent", at: iso(now()), words: "Reply." }] });
+    await until(() => !agents.lines(HOST, SESSION).some((l) => l.text === "Oldest."));
+    expect(agents.earlier(HOST, SESSION)).toBe(true);
+    agents.stop();
   });
 });

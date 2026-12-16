@@ -87,7 +87,9 @@ if (process.env.NSWP_SEAL_EXEC) {
   };
   const ROOTS = process.env.NSWP_SEAL_EXEC.split(":").filter(Boolean).map((d) => real(d) + path.sep);
   const NODE = real(process.execPath);
-  const SYSTEM = new Set(["flock", "sleep"]);
+  // A proof may add system programs by name in NSWP_SEAL_SYSTEM (the hosts' proof adds git, run on repositories it
+  // makes in its own folder, D338); still only from /usr/bin or /bin.
+  const SYSTEM = new Set(["flock", "sleep", ...String(process.env.NSWP_SEAL_SYSTEM ?? "").split(":").filter((x) => /^[\w.-]+$/.test(x))]);
   const found = (file, env) => {
     if (file.includes("/")) return real(path.resolve(file));
     for (const d of String(env?.PATH ?? process.env.PATH ?? "").split(":").filter(Boolean)) {

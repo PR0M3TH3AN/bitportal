@@ -18,6 +18,7 @@
 //                      the second `claude agents` after it list that session as running
 //   CODEX_HOME         where the desktop stand-in finds the thread's file, to write the turn into
 import { spawn } from "node:child_process";
+import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -71,7 +72,7 @@ if (as === "claude" && args[0] === "agents") {
   console.log(JSON.stringify(out));
   process.exit(0);
 }
-if (as === "codex") {
+if (as === "codex" && args[0] === "queue") {
   const id = after("--thread"), prompt = after("--message");
   call({ kind: "codex", step: "queue", id, prompt });
   if (args[0] !== "queue" || has(id, "noqueue")) process.exit(1);
@@ -79,10 +80,83 @@ if (as === "codex") {
   if (has(id, "loaded")) spawn(process.execPath, [...process.execArgv, process.argv[1], "desktop", id], { detached: true, stdio: "ignore" }).unref();
   process.exit(0);
 }
+if (as === "claude" && args.includes("--session-id")) {
+  // A new session (D338): its transcript where Claude Code keeps it, in the folder it was started in.
+  const id = after("--session-id");
+  call({ kind: "claude", step: "start", id, prompt: after("-p"), mode: after("--permission-mode"), model: args.includes("--model") ? after("--model") : null });
+  if (has("start", "fail")) process.exit(1);
+  const dir = path.join(process.env.CLAUDE_CONFIG_DIR, "projects", process.cwd().replace(/[^a-zA-Z0-9]/g, "-"));
+  fs.mkdirSync(dir, { recursive: true });
+  const at = new Date().toISOString();
+  fs.writeFileSync(
+    path.join(dir, `${id}.jsonl`),
+    JSON.stringify({ type: "user", timestamp: at, cwd: process.cwd(), sessionId: id, message: { role: "user", content: after("-p") } }) +
+      "\n" +
+      JSON.stringify({ type: "assistant", timestamp: at, cwd: process.cwd(), sessionId: id, message: { role: "assistant", content: [{ type: "text", text: "Started here." }] } }) +
+      "\n",
+  );
+  // A slow first turn: its transcript is there at once, as Claude Code's is, and the process runs on.
+  if (has("start", "hang")) await new Promise((r) => setTimeout(r, 4000));
+  process.exit(0);
+}
+if (as === "codex" && args[0] === "app-server") {
+  // The host's own app-server (D338): a new thread in the folder it was started in, one turn, approvals asked once.
+  call({ kind: "codex", step: "app-server" });
+  let buf = "", threadId = null, cwd = null;
+  const write = (o) => process.stdout.write(JSON.stringify(o) + "\n");
+  process.stdin.on("data", async (d) => {
+    buf += d;
+    let nl;
+    while ((nl = buf.indexOf("\n")) >= 0) {
+      const m = JSON.parse(buf.slice(0, nl));
+      buf = buf.slice(nl + 1);
+      if (m.method === "initialize") write({ id: m.id, result: { userAgent: "stand-in" } });
+      else if (m.method === "model/list") write({ id: m.id, result: { data: [{ id: "gpt-stand-in", model: "gpt-stand-in" }] } });
+      else if (m.method === "thread/start") {
+        threadId = crypto.randomUUID();
+        cwd = m.params.cwd;
+        call({ kind: "codex", step: "thread/start", id: threadId, params: m.params });
+        const day = path.join(process.env.CODEX_HOME, "sessions", "2026", "12", "15");
+        fs.mkdirSync(day, { recursive: true });
+        fs.writeFileSync(
+          path.join(day, `rollout-2026-12-15T09-00-00-${threadId}.jsonl`),
+          JSON.stringify({ timestamp: new Date().toISOString(), type: "session_meta", payload: { id: threadId, cwd, source: "vscode", originator: "nswp-host" } }) + "\n",
+        );
+        // Listed as Codex lists its threads: a row in its state database, source "vscode" as the app-server's are.
+        const { DatabaseSync } = await import("node:sqlite");
+        const db = new DatabaseSync(path.join(process.env.CODEX_HOME, "state_5.sqlite"));
+        db.prepare("insert into threads (id, rollout_path, updated_at, source, cwd, title, name) values (?, ?, ?, ?, ?, ?, null)").run(
+          threadId, path.join(day, `rollout-2026-12-15T09-00-00-${threadId}.jsonl`), Math.floor(Date.now() / 1000), "vscode", cwd, "Started from VR");
+        db.close();
+        write({ id: m.id, result: { thread: { id: threadId }, model: m.params.model ?? "gpt-stand-in" } });
+      } else if (m.method === "turn/start") {
+        const prompt = m.params.input?.[0]?.text;
+        call({ kind: "codex", step: "turn", how: "app-server", id: m.params.threadId, prompt });
+        write({ id: m.id, result: { turn: { id: "t1" } } });
+        // One command approval, which the host declines while `answer` isn't built; then the turn ends.
+        write({ id: 900, method: "item/commandExecution/requestApproval", params: { threadId, command: "touch probe.txt" } });
+      } else if (m.id === 900) {
+        call({ kind: "codex", step: "approval", id: threadId, decision: m.result?.decision });
+        write({ method: "turn/completed", params: { threadId, turn: { id: "t1", status: "completed" } } });
+      }
+    }
+  });
+  process.stdin.on("end", () => process.exit(0));
+  await new Promise(() => {});
+}
 if (as === "claude") {
   const id = after("--resume");
   call({ kind: "claude", step: "turn", id, prompt: after("-p") });
   await turn(id);
+  process.exit(0);
+}
+if (as === "xdg-open" && /^claude:\/\/resume\?session=/.test(args[0] ?? "")) {
+  // The Claude app adopts the session (D338): it's then running, from the app, as the same session.
+  const id = /^claude:\/\/resume\?session=([0-9a-f-]{36})$/.exec(args[0])?.[1];
+  call({ step: "adopt", id });
+  if (!id || has(id, "nolink")) process.exit(3);
+  if (!has(id, "noadopt"))
+    fs.writeFileSync(path.join(process.env.CLAUDE_CONFIG_DIR, "sessions", `adopt-${id}.json`), JSON.stringify({ pid: process.ppid, sessionId: id, cwd: process.cwd(), status: "idle", entrypoint: "claude-desktop", name: "adopted" }));
   process.exit(0);
 }
 if (as === "xdg-open") {

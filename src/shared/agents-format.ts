@@ -84,6 +84,10 @@ export interface AgentTurn {
   cut: number;
   steps: string[];
   asks: AgentAsks | null;
+  /** A slash command, as typed (`/model opus`), not words of his own (D337). */
+  command: boolean;
+  /** A reply he stopped (D337). */
+  interrupted: boolean;
 }
 export interface HostMessages {
   session: string;
@@ -93,6 +97,10 @@ export interface HostMessages {
   turns: AgentTurn[];
   /** Entries left out, older than these. */
   earlier: number;
+  /** Where in the record the first of these starts, while there is more before it: asked for with `open`'s `before`. 0: none. */
+  older: number;
+  /** The place asked for, where this is a page before it (`open` with `before`), not the newest. 0: the newest. */
+  before: number;
   /** Why there are none, where its record can't be read. */
   why: string;
 }
@@ -257,10 +265,14 @@ export function readMessages(c: Record<string, unknown>): HostMessages | null {
     const asks = t.who === "agent" ? readAsks(t.asks) : null;
     const words = plainText(t.words, AGENTS_MOST_TEXT);
     const ms = typeof t.at === "string" ? Date.parse(t.at) : NaN;
-    if (words || steps.length || asks) turns.push({ who: t.who, at: Number.isFinite(ms) ? Math.floor(ms / 1000) : 0, words, cut: count(t.cut, 1e9), steps, asks });
+    // A reply with no words of its own that asks takes its question's time (D337).
+    const askedAt = t.asks && typeof (t.asks as Record<string, unknown>).at === "string" ? Date.parse((t.asks as Record<string, string>).at) : NaN;
+    const when = Number.isFinite(ms) ? ms : askedAt;
+    if (words || steps.length || asks)
+      turns.push({ who: t.who, at: Number.isFinite(when) ? Math.floor(when / 1000) : 0, words, cut: count(t.cut, 1e9), steps, asks, command: t.who === "user" && t.command === true, interrupted: t.who === "agent" && t.interrupted === true });
   }
   const state = c.state === "working" || c.state === "asks" || c.state === "idle" || c.state === "stopped" || c.state === "unknown" ? c.state : null;
-  return { session: c.session, at: typeof c.at === "number" && Number.isFinite(c.at) ? Math.floor(c.at) : 0, state, turns, earlier: count(c.earlier, 1e6), why: plainWords(c.why, 300) };
+  return { session: c.session, at: typeof c.at === "number" && Number.isFinite(c.at) ? Math.floor(c.at) : 0, state, turns, earlier: count(c.earlier, 1e6), older: count(c.older, Number.MAX_SAFE_INTEGER), before: count(c.before, Number.MAX_SAFE_INTEGER), why: plainWords(c.why, 300) };
 }
 
 /** How a state reads to a person. */

@@ -12,6 +12,7 @@
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { randomUUID } from "node:crypto";
 import { spawn, spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { npubEncode } from "nostr-tools/nip19";
@@ -38,6 +39,8 @@ const DESKTOP_CODEX = "/usr/lib/chatgpt/resources/codex";
 /** A minute, in milliseconds (the proof runs faster). */
 const MINUTE = Number(process.env.NSWP_HOST_MINUTE_MS) || 60000;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+/** A Remote Control id as Claude Code writes it in a running session's file (`bridgeSessionId`), and nothing else. */
+const BRIDGE = /^session_[0-9A-Za-z]{10,64}$/;
 /** The most sessions a `state` lists, and the longest title. */
 const MOST_SESSIONS = 60;
 const TITLE = 120;
@@ -96,6 +99,23 @@ for (const [k, v] of [["claude", CLAUDE], ["codex", CODEX]])
 // (0.177.3 in D323; 0.178.0-alpha.5 on 2026-12-15, D327).
 const WAKE_LINK = cfg.wakeLinkVersions ?? ["0.177.3", "0.178.0-alpha.5"];
 if (!Array.isArray(WAKE_LINK) || !WAKE_LINK.every((v) => typeof v === "string" && /^[\w.+-]+$/.test(v))) fail("wakeLinkVersions: a list of codex versions");
+
+// Starting a session from VR (D338, plan 10.3 and 11.3): only in his own folders, within his ceiling, each in a worktree.
+const tilde = (p) => (typeof p === "string" && (p === "~" || p.startsWith("~/")) ? path.join(HOME, p.slice(1)) : p);
+const START_IN = (Array.isArray(cfg.startIn) ? cfg.startIn : [path.join(HOME, "Documents", "GitHub")]).map(tilde);
+if (!START_IN.every((p) => typeof p === "string" && path.isAbsolute(p))) fail("startIn: a list of folders, each absolute or under ~/");
+const WORKTREES = tilde(cfg.worktrees ?? path.join(HOME, ".local", "share", "nswp-host", "worktrees"));
+if (typeof WORKTREES !== "string" || !path.isAbsolute(WORKTREES)) fail("worktrees: a folder, absolute or under ~/");
+/** How far a session goes on its own, least first (plan 10.5); `plan` is Claude's alone. Never past `auto`: no level
+ *  maps to bypassPermissions, dontAsk, --dangerously-* or danger-full-access, at any setting. */
+const LEVELS = ["plan", "ask", "edits", "auto"];
+const MOST_AUTONOMY = cfg.mostAutonomy ?? "auto";
+if (!LEVELS.includes(MOST_AUTONOMY)) fail(`mostAutonomy: one of ${LEVELS.join(", ")}`);
+const MOST_RUN = Number.isInteger(cfg.mostRun) && cfg.mostRun > 0 && cfg.mostRun <= 16 ? cfg.mostRun : 4;
+const CLAUDE_MODE = { plan: "plan", ask: "manual", edits: "acceptEdits", auto: "auto" };
+const CODEX_POLICY = { ask: "untrusted", edits: "on-request", auto: "never" };
+const GIT = cfg.git ?? "git";
+if (!path.isAbsolute(GIT) && !/^[\w.-]+$/.test(GIT)) fail("git: a program name or an absolute path");
 
 const key = loadKey(cfg.key ?? path.join(DIR, "host.key"));
 if (OWNERS.has(key.me)) fail("the host's key is one of the owners': never used");
@@ -157,6 +177,37 @@ function tailRead(file, bytes = 512 * 1024) {
   }
 }
 const tailLines = (file) => tailRead(file).lines;
+/** The JSON lines that end before byte `end` of a file, from at most `bytes` before it, each with the byte it starts at
+ *  (H5: the panel pages back by that byte). `start` is where the window began; above 0, there's more before it. */
+function windowRows(file, end, bytes = 512 * 1024) {
+  const start = Math.max(0, end - bytes);
+  const fd = fs.openSync(file, "r");
+  try {
+    const buf = Buffer.alloc(end - start);
+    fs.readSync(fd, buf, 0, end - start, start);
+    const rows = [];
+    let at = 0;
+    if (start > 0) {
+      const nl = buf.indexOf(10);
+      at = nl < 0 ? buf.length : nl + 1; // a line cut by the window's edge: left for the next page back
+    }
+    while (at < buf.length) {
+      let nl = buf.indexOf(10, at);
+      if (nl < 0) nl = buf.length;
+      const text = buf.toString("utf8", at, nl);
+      if (text.trim())
+        try {
+          rows.push({ e: JSON.parse(text), off: start + at });
+        } catch {
+          /* a line being written */
+        }
+      at = nl + 1;
+    }
+    return { rows, start };
+  } finally {
+    fs.closeSync(fd);
+  }
+}
 /** The first `bytes` of a JSON-lines file, parsed (the last, partial line dropped). */
 function headLines(file, bytes = 64 * 1024) {
   const fd = fs.openSync(file, "r");
@@ -210,12 +261,18 @@ function claudeRunning() {
     } catch {}
   }
   for (const s of list) if (UUID.test(s.sessionId ?? "")) running.set(s.sessionId, s);
-  // Which of them the Claude app runs: its sessions folder says so (`entrypoint`).
+  // Which of them the Claude app runs: its sessions folder says so (`entrypoint`). And each one's Remote Control link
+  // (D336): read from the session's own file alone, the file of the process that runs it, and only a well-formed id. It
+  // opens that same session at claude.ai, for whoever is signed in to his account there.
   try {
     for (const n of fs.readdirSync(path.join(CLAUDE_DIR, "sessions")).filter((x) => x.endsWith(".json")))
       try {
         const s = JSON.parse(fs.readFileSync(path.join(CLAUDE_DIR, "sessions", n), "utf8"));
-        if (running.has(s.sessionId) && s.entrypoint) running.get(s.sessionId).entrypoint = s.entrypoint;
+        const run = running.get(s.sessionId);
+        if (!run) continue;
+        if (s.entrypoint) run.entrypoint = s.entrypoint;
+        const ours = Number.isInteger(s.pid) && alive(s.pid) && (run.pid === undefined || run.pid === s.pid);
+        if (ours && typeof s.bridgeSessionId === "string" && BRIDGE.test(s.bridgeSessionId)) run.remote = `https://claude.ai/code/${s.bridgeSessionId}`;
       } catch {}
   } catch {}
   return { running, known };
@@ -275,6 +332,7 @@ function claudeSessions() {
       state,
       updated: Math.floor(m / 1000),
       can: where === "saved" && !turns.has(id) ? ["send", "wake"] : [],
+      remote: known && run?.remote ? run.remote : undefined,
       unknownWhy: known ? undefined : "neither `claude agents` nor Claude's sessions folder could be read",
       file: f,
     });
@@ -291,7 +349,7 @@ function asking(lines) {
     const c = e.message?.content;
     if (!Array.isArray(c)) continue;
     for (const b of c) {
-      if (b?.type === "tool_use" && ASKING_TOOLS.has(b.name)) asked.set(b.id, b);
+      if (b?.type === "tool_use" && ASKING_TOOLS.has(b.name)) asked.set(b.id, { ...b, at: e.timestamp });
       else if (b?.type === "tool_result") asked.delete(b.tool_use_id);
     }
   }
@@ -447,7 +505,7 @@ function listing() {
   return { sessions: all.slice(0, MOST_SESSIONS), missing };
 }
 /** A session as the panel gets it: no pids, paths or reasons kept for the host's own use. */
-const shown = ({ id, kind, where, title, folder, state, updated, can }) => ({ id, kind, where, title, folder, state, updated, can });
+const shown = ({ id, kind, where, title, folder, state, updated, can, remote }) => ({ id, kind, where, title, folder, state, updated, can, ...(remote ? { remote } : {}) });
 const stateOf = (extra = {}) => {
   const { sessions, missing } = listing();
   return { host: NAME, at: nowS(), sessions: sessions.map(shown), ...(Object.keys(missing).length ? { missing } : {}), ...extra };
@@ -480,24 +538,46 @@ function stepOf(name, input) {
   return brief(what === undefined ? name : `${name}: ${Array.isArray(what) ? what.join(" ") : what}`);
 }
 
-/** Claude Code's transcript as entries: what was typed or sent in ("user"), and each agent reply with its steps. */
-function claudeEntries(file) {
-  const lines = tailLines(file);
+/** Claude Code's own lines in a user entry, not his words (H3): a slash command's wrapper, its output, caveats. */
+const WRAPPED = /^\s*<(command-name|command-message|command-args|local-command-stdout|local-command-stderr|local-command-caveat|bash-input|bash-stdout|bash-stderr|system-reminder)>/;
+const INTERRUPTED = /^\s*\[Request interrupted by user/;
+/** "/name args" from a slash command's wrapper, as the app shows it; or null. */
+function commandOf(text) {
+  const name = /<command-name>\s*([^<]*?)\s*<\/command-name>/.exec(text)?.[1];
+  if (!name) return null;
+  const args = /<command-args>([\s\S]*?)<\/command-args>/.exec(text)?.[1]?.trim();
+  return (name.startsWith("/") ? name : "/" + name) + (args ? " " + args : "");
+}
+
+/** Claude Code's transcript as entries: what was typed or sent in ("user"), and each agent reply with its steps. Each
+ *  entry keeps the byte its first line starts at (`off`), for paging back; `newest` adds the open question, if any. */
+function claudeEntries(rows, newest = true) {
   const out = [];
   let agent = null;
   const flush = () => agent && (agent.words || agent.steps.length) && out.push(agent);
-  for (const e of lines) {
-    if (e.isMeta || e.isSidechain) continue;
+  for (const { e, off } of rows) {
+    if (e.isMeta || e.isSidechain || e.isCompactSummary) continue; // the /compact summary is Claude's, not his
     const c = e.message?.content;
     if (e.type === "user") {
       const blocks = typeof c === "string" ? [{ type: "text", text: c }] : Array.isArray(c) ? c : [];
-      const typed = blocks.filter((b) => b?.type === "text").map((b) => b.text).join("\n");
-      if (!typed || blocks.some((b) => b?.type === "tool_result")) continue;
+      if (blocks.some((b) => b?.type === "tool_result")) continue;
+      const texts = blocks.filter((b) => b?.type === "text").map((b) => String(b.text ?? ""));
+      if (texts.some((t) => INTERRUPTED.test(t))) {
+        // As the app shows it: the reply it cut short is marked, and no words of his are made up.
+        const last = agent ?? out.findLast((x) => x.who === "agent");
+        if (last) last.interrupted = true;
+        continue;
+      }
+      // A slash command shows as typed; a command's output, a caveat or a reminder isn't his, block by block.
+      const command = texts.map(commandOf).find(Boolean) ?? null;
+      const pictures = blocks.filter((b) => b?.type === "image").length;
+      const typed = command ?? [...texts.filter((t) => !WRAPPED.test(t)), ...Array(pictures).fill("[picture]")].filter(Boolean).join("\n");
+      if (!typed) continue;
       flush();
       agent = null;
-      out.push({ who: "user", at: e.timestamp, ...words(typed) });
+      out.push({ who: "user", at: e.timestamp, off, ...words(typed), ...(command ? { command: true } : {}) });
     } else if (e.type === "assistant" && Array.isArray(c)) {
-      agent ??= { who: "agent", at: e.timestamp, words: "", steps: [] };
+      agent ??= { who: "agent", at: e.timestamp, off, words: "", steps: [] };
       for (const b of c) {
         if (b?.type === "text" && b.text) agent.words += (agent.words ? "\n\n" : "") + b.text;
         else if (b?.type === "tool_use") agent.steps.push(stepOf(b.name, b.input));
@@ -506,83 +586,141 @@ function claudeEntries(file) {
   }
   flush();
   for (const x of out) if (x.who === "agent") Object.assign(x, words(x.words));
-  const q = asking(lines);
+  const q = newest ? asking(rows.map((r) => r.e)) : null;
   if (q) {
-    const last = out.findLast((x) => x.who === "agent") ?? (out.push({ who: "agent", words: "", steps: [] }), out.at(-1));
+    // On the agent entry that asked; one with no words of its own is timed by the question itself (H4).
+    let last = out.at(-1);
+    if (last?.who !== "agent") out.push((last = { who: "agent", at: q.at, words: "", steps: [] }));
+    if (!last.words) last.at = q.at ?? last.at;
     last.asks =
       q.name === "ExitPlanMode"
-        ? { kind: "plan", ...words(q.input?.plan) }
-        : { kind: "question", questions: (q.input?.questions ?? []).map((x) => ({ question: String(x.question ?? ""), options: (x.options ?? []).map((o) => String(o.label ?? o)) })) };
+        ? { kind: "plan", at: q.at, ...words(q.input?.plan) }
+        : { kind: "question", at: q.at, questions: (q.input?.questions ?? []).map((x) => ({ question: String(x.question ?? ""), options: (x.options ?? []).map((o) => String(o.label ?? o)) })) };
   }
   return out;
 }
 
 /** A Codex rollout as entries: the items it recorded as done (each typed message, agent message and tool call); for
  *  a rollout without them, its messages. Codex's own context (instructions, environment) isn't shown. */
-function codexEntries(file) {
-  const lines = tailLines(file);
+/** A message's words, with "[picture]" for each picture in it (H3). */
+const withPictures = (content) =>
+  (content ?? [])
+    .map((b) => (/image/i.test(b?.type ?? "") ? "[picture]" : (b?.text ?? "")))
+    .filter(Boolean)
+    .join("\n");
+function codexEntries(rows) {
   const out = [];
   let agent = null;
-  const user = (text, at) => {
+  const user = (text, at, off) => {
     agent = null;
-    out.push({ who: "user", at, ...words(text) });
+    if (text) out.push({ who: "user", at, off, ...words(text) });
   };
-  const toAgent = (at) => (agent ??= (out.push({ who: "agent", at, words: "", steps: [] }), out.at(-1)));
-  const items = lines.filter((e) => e.type === "event_msg" && e.payload?.type === "item_completed" && e.payload.item);
+  const toAgent = (at, off) => (agent ??= (out.push({ who: "agent", at, off, words: "", steps: [] }), out.at(-1)));
+  const items = rows.filter(({ e }) => e.type === "event_msg" && e.payload?.type === "item_completed" && e.payload.item);
   if (items.length)
-    for (const e of items) {
+    for (const { e, off } of items) {
       const it = e.payload.item;
       const text = (it.content ?? []).map((b) => b?.text ?? "").join("\n");
-      if (it.type === "UserMessage") user(text, e.timestamp);
-      else if (it.type === "AgentMessage") toAgent(e.timestamp).words += (agent.words ? "\n\n" : "") + text;
+      if (it.type === "UserMessage") user(withPictures(it.content), e.timestamp, off);
+      else if (it.type === "AgentMessage") toAgent(e.timestamp, off).words += (agent.words ? "\n\n" : "") + text;
       else if (it.type === "Reasoning") continue;
-      else toAgent(e.timestamp).steps.push(stepOf(it.tool ? `${it.server ?? ""}${it.server ? "." : ""}${it.tool}` : it.type, it.arguments ?? it.command ?? it.changes));
+      else toAgent(e.timestamp, off).steps.push(stepOf(it.tool ? `${it.server ?? ""}${it.server ? "." : ""}${it.tool}` : it.type, it.arguments ?? it.command ?? it.changes));
     }
   else
-    for (const e of lines) {
+    for (const { e, off } of rows) {
       if (e.type !== "response_item") continue;
       const p = e.payload ?? {};
       const text = (p.content ?? []).map((b) => b?.text ?? "").join("\n");
-      if (p.type === "message" && p.role === "user" && !/^\s*</.test(text)) user(text, e.timestamp);
-      else if (p.type === "message" && p.role === "assistant" && text) toAgent(e.timestamp).words += (agent.words ? "\n\n" : "") + text;
-      else if (/(function|custom_tool|local_shell)_call$/.test(p.type ?? "")) toAgent(e.timestamp).steps.push(stepOf(p.name ?? p.type, p.arguments ?? p.input ?? p.action?.command));
+      if (p.type === "message" && p.role === "user" && !/^\s*</.test(text)) user(withPictures(p.content), e.timestamp, off);
+      else if (p.type === "message" && p.role === "assistant" && text) toAgent(e.timestamp, off).words += (agent.words ? "\n\n" : "") + text;
+      else if (/(function|custom_tool|local_shell)_call$/.test(p.type ?? "")) toAgent(e.timestamp, off).steps.push(stepOf(p.name ?? p.type, p.arguments ?? p.input ?? p.action?.command));
     }
   for (const x of out) if (x.who === "agent") Object.assign(x, words(x.words));
   return out;
 }
 
-/** `messages` for a session: its newest entries, as many as fit in one wrap to `to`. */
-function messagesOf(s, to) {
-  let entries = [];
+/** `messages` for a session: its newest entries, as many as fit in one wrap to `to`; or, with `before` (a byte of its
+ *  record, from an earlier `older`), the entries just before that byte (H5). `older` says where to page back from next,
+ *  and is left out once the start is shown. */
+function messagesOf(s, to, before) {
+  const file = s.kind === "claude" ? s.file : s.rollout;
+  let entries = [], start = 0;
   try {
-    entries = s.kind === "claude" ? claudeEntries(s.file) : codexEntries(s.rollout);
+    const size = fs.statSync(file).size;
+    if (before !== undefined && before > size) return { session: s.id, at: nowS(), state: s.state, turns: [], before, why: "no such place in its record" };
+    const w = windowRows(file, before ?? size);
+    start = w.start;
+    entries = s.kind === "claude" ? claudeEntries(w.rows, before === undefined) : codexEntries(w.rows);
+    // A window that begins inside the record may begin inside an entry: that one waits for the page before it.
+    if (start > 0 && entries.length > 1) entries = entries.slice(1);
   } catch (e) {
     return { session: s.id, at: nowS(), state: s.state, turns: [], why: `its record can't be read now (${e.code ?? e.message})` };
   }
+  const bare = (x) => {
+    const { off, ...rest } = x;
+    return rest;
+  };
   let keep = entries.slice(-MOST_ENTRIES);
-  const content = () => ({ session: s.id, at: nowS(), state: s.state, turns: keep, ...(keep.length < entries.length ? { earlier: entries.length - keep.length } : {}) });
+  const content = () => {
+    const first = keep[0];
+    const more = keep.length < entries.length || start > 0;
+    return {
+      session: s.id,
+      at: nowS(),
+      state: s.state,
+      turns: keep.map(bare),
+      ...(keep.length < entries.length ? { earlier: entries.length - keep.length } : {}),
+      ...(more && first ? { older: first.off } : {}),
+      ...(before !== undefined ? { before } : {}),
+    };
+  };
   while (keep.length > 1 && JSON.stringify(message(key.sk, to, "messages", content()).wrap).length > MOST_BYTES) keep = keep.slice(1);
   return content();
 }
 
-/** Open sessions being followed, by owner and session: when to stop, and the file's size when last sent. */
+/** Open sessions being followed, by owner and session: when to stop, and what was last sent. */
 const watching = new Map();
 const MOST_WATCHED = 8;
+/** The least time between two `messages` to one open session (H6). 2 s: a reply Claude Code writes in many lines
+ *  reaches the panel within about 3 s of the app, at most 30 wraps a minute to each of his relays per open session.
+ *  If no relay takes one (a rate limit), that session goes back to 5 s, the D327 pace. */
+const FOLLOW_MS = 2000;
+const FOLLOW_SLOW_MS = 5000;
+/** A Claude session's running status alone, from its own file in Claude's sessions folder: a cheap look each second, so
+ *  a change of state with no new line (working to idle) is sent too (H2). */
+function claudeStatus(id) {
+  try {
+    for (const n of fs.readdirSync(path.join(CLAUDE_DIR, "sessions")).filter((x) => x.endsWith(".json")))
+      try {
+        const f = JSON.parse(fs.readFileSync(path.join(CLAUDE_DIR, "sessions", n), "utf8"));
+        if (f.sessionId === id && alive(f.pid)) return String(f.status ?? "running");
+      } catch {}
+  } catch {}
+  return "stopped";
+}
 function watch(owner, s, seconds, send) {
   const k = `${owner}:${s.id}`;
   const file = s.kind === "claude" ? s.file : s.rollout;
+  const mark = () => `${sizeOf(file)}|${s.kind === "claude" ? claudeStatus(s.id) : ""}`;
   clearInterval(watching.get(k)?.timer);
-  let last = sizeOf(file), sentAt = Date.now();
+  let last = mark(), sentAt = Date.now(), gap = FOLLOW_MS, sending = false;
   const until = Date.now() + seconds * 1000;
-  const timer = setInterval(() => {
+  const timer = setInterval(async () => {
     if (Date.now() > until) return clearInterval(timer), watching.delete(k);
-    const now = sizeOf(file);
-    if (now === last || Date.now() - sentAt < 5000) return;
+    if (sending || Date.now() - sentAt < gap) return;
+    const now = mark();
+    if (now === last) return;
     last = now;
     sentAt = Date.now();
-    const fresh = listing().sessions.find((x) => x.id === s.id) ?? s;
-    send(messagesOf(fresh, owner));
-  }, 1000);
+    sending = true;
+    try {
+      const fresh = listing().sessions.find((x) => x.id === s.id) ?? s;
+      const took = await send(messagesOf(fresh, owner));
+      gap = took === 0 ? FOLLOW_SLOW_MS : FOLLOW_MS;
+    } finally {
+      sending = false;
+    }
+  }, 500);
   watching.set(k, { timer });
   while (watching.size > MOST_WATCHED) {
     const [first, w] = watching.entries().next().value;
@@ -597,6 +735,34 @@ function sizeOf(file) {
   } catch {
     return null;
   }
+}
+
+// ---- `list` with `watch`: `state` pushed on each change (H2) ----
+
+/** The least time between two `state`s from this host, pushed or answered: at most one every 30 s (the plan, section
+ *  2), since each is a sealed wrap to his key that the relays see. A change inside that time goes when it ends. */
+const STATE_GAP_MS = 30000;
+const STATE_LOOK_MS = 5000;
+let stateSentAt = 0;
+/** Each owner's panel watching, by key: until when, and how to answer its `list`. A newer watch replaces his older. */
+const stateWatchers = new Map();
+let stateTimer = null, stateLast = null;
+/** What a change is: any session's fields but `updated`, which moves with every line written. */
+const stateMark = (c) => JSON.stringify(c.sessions.map(({ updated, ...rest }) => rest).sort((a, b) => (a.id < b.id ? -1 : 1)));
+function watchState(owner, seconds, first, send) {
+  stateWatchers.set(owner, { until: Date.now() + seconds * 1000, send });
+  stateLast = stateMark(first);
+  stateTimer ??= setInterval(async () => {
+    for (const [k, w] of stateWatchers) if (Date.now() > w.until) stateWatchers.delete(k);
+    if (!stateWatchers.size) return clearInterval(stateTimer), (stateTimer = null);
+    if (Date.now() - stateSentAt < STATE_GAP_MS) return;
+    const c = stateOf();
+    const m = stateMark(c);
+    if (m === stateLast) return;
+    stateLast = m;
+    stateSentAt = Date.now();
+    for (const w of stateWatchers.values()) await w.send(c);
+  }, STATE_LOOK_MS);
 }
 
 // ---- Doing: a turn in a session, with the owner's words or the waker's fixed line ----
@@ -628,7 +794,7 @@ function changedSince(s) {
   if (s.kind === "claude") {
     const { running, known } = claudeRunning();
     if (!known) return "its state can't be told now";
-    return running.has(s.id) ? "it was opened just now: send there, or through its Sessions channel" : null;
+    return running.has(s.id) ? "it was opened just now: send there" : null;
   }
   const held = lockHolders();
   const no = noLockEvidence(held);
@@ -703,13 +869,224 @@ async function turn(s, text, verb, tell) {
   return { ok: true, how: "queue", delivery: "queued", ...(why ? { why } : {}) };
 }
 
+// ---- `start`: a new session, its first turn run here, kept in VR (D335, D338) ----
+
+const gitP = (args, cwd) =>
+  new Promise((ok) => {
+    const p = spawn(GIT, args, { cwd, env: { ...process.env, GIT_TERMINAL_PROMPT: "0" }, stdio: ["ignore", "pipe", "pipe"] });
+    let out = "";
+    p.stdout.on("data", (d) => (out += d));
+    p.stderr.resume();
+    p.on("error", () => ok({ code: "could not start", out: "" }));
+    p.on("exit", (code) => ok({ code, out }));
+  });
+
+/** The folder he named, if it's inside one he allows starting in: its real path, or why not. */
+function startFolder(folder) {
+  if (typeof folder !== "string" || !folder.trim()) return { why: "start needs a folder" };
+  let f;
+  try {
+    f = fs.realpathSync(path.resolve(HOME, tilde(folder)));
+  } catch {
+    return { why: "no such folder here" };
+  }
+  if (!fs.statSync(f).isDirectory()) return { why: "not a folder" };
+  const inside = START_IN.some((r) => {
+    let root;
+    try {
+      root = fs.realpathSync(r);
+    } catch {
+      return false;
+    }
+    return f === root || f.startsWith(root + path.sep);
+  });
+  return inside ? { folder: f } : { why: "not one of the folders it may start in (startIn)" };
+}
+
+/** A worktree for the new session, from the folder's committed HEAD, outside the repository (plan 10.3). */
+async function makeWorktree(folder, id, name) {
+  const top = await gitP(["rev-parse", "--show-toplevel"], folder);
+  if (top.code !== 0) return { why: "not a git repository: start without a worktree?" };
+  const repo = top.out.trim();
+  const branch = `agents/${name ?? id.slice(0, 8)}`;
+  if ((await gitP(["rev-parse", "--verify", "--quiet", `refs/heads/${branch}`], repo)).code === 0) return { why: `that branch exists: ${branch}` };
+  if ((await gitP(["rev-parse", "--verify", "--quiet", "HEAD"], repo)).code !== 0) return { why: "the repository has no commit to start from" };
+  const left = (await gitP(["status", "--porcelain"], repo)).out.split("\n").filter(Boolean).length;
+  const where = path.join(WORKTREES, `${path.basename(repo)}-${id.slice(0, 8)}`);
+  fs.mkdirSync(WORKTREES, { recursive: true });
+  const sub = path.relative(repo, folder);
+  const made = await gitP(["worktree", "add", "-b", branch, where, "HEAD"], repo);
+  if (made.code !== 0) return { why: `git worktree add failed (${made.code})` };
+  return { worktree: { path: where, branch }, cwd: sub ? path.join(where, sub) : where, left };
+}
+
+/** One Codex turn in a new thread, through the host's own app-server, which ends after it, letting the thread go
+ *  (S5): ChatGPT Desktop then lists it and takes later turns by its queue. Approvals are declined, since `answer`
+ *  isn't built yet; the `result` counts them. */
+function codexFirstTurn(where, text, level, model, verb, tell) {
+  return new Promise((ok) => {
+    const p = spawn(CODEX, ["app-server"], { cwd: HOME, env: process.env, stdio: ["pipe", "pipe", "pipe"] });
+    p.stderr.resume();
+    const waiting = new Map();
+    let n = 0, buf = "", threadId = null, declined = 0, answered = false, started = Date.now();
+    const write = (o) => p.stdin.write(JSON.stringify(o) + "\n");
+    const call = (method, params) => new Promise((res, no) => (waiting.set(++n, { res, no }), write({ id: n, method, params })));
+    // `first` answers the start; `later` is the turn's end. The app-server ends only once the turn has, or the start
+    // failed: ending it is what lets the thread go (S5).
+    const end = (first, later) => {
+      if (!answered && first) (answered = true), ok(first);
+      if (!later && first?.ok) return;
+      if (later) {
+        if (threadId) turns.delete(threadId);
+        line({ verb, session: threadId, kind: "codex", how: "app-server", declined, seconds: Math.round((Date.now() - started) / 100) / 10 });
+        tell(later);
+      }
+      p.stdin.end();
+      setTimeout(() => p.kill("SIGTERM"), 2000).unref();
+    };
+    const stop = setTimeout(() => end({ ok: false, why: "codex didn't start the thread in time" }, threadId && { ok: false, how: "app-server", delivery: "failed", why: "the turn ran past 30 minutes" }), 30 * MINUTE);
+    p.on("error", (e) => (clearTimeout(stop), end({ ok: false, why: `no codex here (${e.code ?? e.message})` })));
+    p.on("exit", (code) => {
+      clearTimeout(stop);
+      if (!answered) (answered = true), ok({ ok: false, why: `codex app-server ended (${code})` });
+      else if (threadId && turns.has(threadId)) turns.delete(threadId), tell({ ok: false, how: "app-server", delivery: "failed", why: `codex app-server ended (${code})` });
+    });
+    p.stdout.on("data", (d) => {
+      buf += d;
+      let nl;
+      while ((nl = buf.indexOf("\n")) >= 0) {
+        let m;
+        try {
+          m = JSON.parse(buf.slice(0, nl));
+        } catch {
+          m = {};
+        }
+        buf = buf.slice(nl + 1);
+        if (m.id !== undefined && !m.method && waiting.has(m.id)) {
+          const w = waiting.get(m.id);
+          waiting.delete(m.id);
+          m.error ? w.no(new Error(m.error.message ?? JSON.stringify(m.error))) : w.res(m.result);
+        } else if (m.id !== undefined && m.method) {
+          declined++;
+          write({ id: m.id, result: { decision: /^(execCommand|applyPatch)Approval$/.test(m.method) ? "denied" : "decline" } });
+        } else if (m.method === "turn/completed") {
+          clearTimeout(stop);
+          const status = m.params?.turn?.status;
+          const why = declined ? `${declined} approval(s) declined: answering them from VR isn't built yet` : undefined;
+          end(null, status === "completed" ? { ok: true, how: "app-server", delivery: "completed", ...(why ? { why } : {}) } : { ok: false, how: "app-server", delivery: status === "interrupted" ? "stopped" : "failed", why: why ?? `the turn ended ${status ?? "without a status"}` });
+        }
+      }
+    });
+    (async () => {
+      await call("initialize", { clientInfo: { name: "nswp-host", title: "NSWP agents host", version: "1" }, capabilities: { experimentalApi: true } });
+      write({ method: "initialized" });
+      if (model) {
+        const list = await call("model/list", {});
+        const names = (list?.data ?? list?.models ?? []).flatMap((x) => [x?.id, x?.model, x?.slug]).filter(Boolean);
+        if (!names.includes(model)) return end({ ok: false, why: `no model by that name here: ${model}` });
+      }
+      // The worktree only once Codex is there and has the model: a refusal leaves nothing behind.
+      const w = await where();
+      if (w.why) return end(w);
+      const cwd = w.cwd;
+      const st = await call("thread/start", { cwd, approvalPolicy: CODEX_POLICY[level], sandbox: "workspace-write", approvalsReviewer: "user", ...(model ? { model } : {}) });
+      threadId = st?.thread?.id;
+      if (typeof threadId !== "string") return end({ ok: false, why: "codex started no thread" });
+      turns.set(threadId, Date.now());
+      await call("turn/start", { threadId, input: [{ type: "text", text, text_elements: [] }] });
+      end({ ok: true, session: threadId, how: "app-server", delivery: "started", ...w.said });
+    })().catch((e) => end({ ok: false, why: `codex refused: ${e.message}` }, threadId && { ok: false, how: "app-server", delivery: "failed", why: `codex refused: ${e.message}` }));
+  });
+}
+
+async function start(content, tell) {
+  const kind = content.kind;
+  if (kind !== "claude" && kind !== "codex") return { ok: false, why: "start needs kind: claude or codex" };
+  const text = content.text;
+  if (typeof text !== "string" || !text.trim() || text.length > MOST_TEXT) return { ok: false, why: `start needs text, at most ${MOST_TEXT} characters` };
+  const level = content.autonomy ?? "ask";
+  if (!LEVELS.includes(level) || (kind === "codex" && level === "plan")) return { ok: false, why: `autonomy: one of ${(kind === "codex" ? LEVELS.slice(1) : LEVELS).join(", ")}` };
+  if (LEVELS.indexOf(level) > LEVELS.indexOf(MOST_AUTONOMY)) return { ok: false, why: `past what you allowed on this computer (${MOST_AUTONOMY})` };
+  const name = content.name;
+  if (name !== undefined && (typeof name !== "string" || !/^[a-z0-9][a-z0-9._-]{0,39}$/i.test(name) || name.includes(".."))) return { ok: false, why: "name: letters, digits, . _ -, at most 40" };
+  const model = content.model;
+  if (model !== undefined && (typeof model !== "string" || !/^[\w.:\[\]-]{1,80}$/.test(model))) return { ok: false, why: "model: a model's name" };
+  if (turns.size >= MOST_RUN) return { ok: false, why: `at most ${MOST_RUN} running here` };
+  const f = startFolder(content.folder);
+  if (f.why) return { ok: false, why: f.why };
+  const id = randomUUID(); // Claude's session id; Codex names its own thread, and this names only its worktree
+  const where = async () => {
+    if (content.worktree === false) return { cwd: f.folder, said: { worktree: null, why: "started in the folder itself, without a worktree" } };
+    const w = await makeWorktree(f.folder, id, name);
+    return w.why ? { ok: false, why: w.why } : { cwd: w.cwd, said: { worktree: w.worktree, ...(w.left ? { left: w.left } : {}) } };
+  };
+  if (kind === "codex") {
+    const r = await codexFirstTurn(where, text, level, model, "start", tell);
+    return r.ok ? { ...r, kind, autonomy: level } : r;
+  }
+  const w = await where();
+  if (w.why) return w;
+  const cwd = w.cwd, worktree = w.said.worktree;
+  // Claude: one `-p` turn with a new session id, so the panel knows it before the first reply; then it ends, and the
+  // session is a saved one, kept in VR (D335) until he presses "Open in the Claude app" (`app`).
+  const started = Date.now();
+  turns.set(id, started);
+  const args = ["--session-id", id, "--permission-mode", CLAUDE_MODE[level], ...(model ? ["--model", model] : []), "-p", text];
+  let failedToStart = null;
+  run(CLAUDE, args, cwd, (exit) => {
+    turns.delete(id);
+    if (typeof exit === "string") failedToStart = exit;
+    line({ verb: "start", session: id, kind, how: "claude -p", autonomy: level, exit, seconds: Math.round((Date.now() - started) / 100) / 10 });
+    tell(exit === 0 ? { ok: true, how: "claude -p", delivery: "completed" } : { ok: false, how: "claude -p", delivery: "failed", why: `the turn ended with ${exit}` });
+  });
+  await new Promise((r) => setTimeout(r, 50));
+  if (failedToStart) return { ok: false, why: `no claude here (${failedToStart})`, ...(worktree ? { worktree } : {}) };
+  return { ok: true, session: id, how: "claude -p", delivery: "started", kind, autonomy: level, ...w.said };
+}
+
+// ---- `app`: hand a session to the app on this computer (D338) ----
+
+async function toApp(s, tell) {
+  if (turns.has(s.id)) return { ok: false, why: "it is taking a turn from you: open it in the app once that ends" };
+  if (s.state === "unknown") return { ok: false, why: `its state can't be told now (${s.unknownWhy ?? "unknown"})` };
+  if (s.kind === "claude") {
+    if (s.where === "app") return { ok: false, why: "it is in the Claude app already" };
+    if (s.where === "terminal") return { ok: false, why: "open in a running Claude Code: the app takes it once that ends" };
+    const changed = changedSince(s);
+    if (changed) return { ok: false, why: changed.replace("send there", "it is open elsewhere") };
+    const code = await runP("xdg-open", [`claude://resume?session=${s.id}`], HOME);
+    line({ verb: "app", session: s.id, kind: s.kind, link: code });
+    if (code !== 0) return { ok: false, how: "link", why: `the Claude app's link failed (${code}): is the Claude app installed here?` };
+    // The app adopts it as the same session and starts its own process for it (S2, S3): seen as running from the app.
+    const since = Date.now();
+    const t = setInterval(() => {
+      const r = claudeRunning();
+      const run = r.running.get(s.id);
+      if (run && run.entrypoint === "claude-desktop") clearInterval(t), tell({ ok: true, how: "link", delivery: "adopted" });
+      else if (Date.now() - since > MINUTE / 2) clearInterval(t), tell({ ok: false, how: "link", delivery: "opened", why: "the Claude app hasn't taken it within 30 s: is it running and signed in?" });
+    }, 1000);
+    return { ok: true, how: "link", delivery: "opened" };
+  }
+  // Codex: the host's app-server lets a thread go when its turn ends, so there's nothing of the host's to unload here;
+  // the wake link opens it in ChatGPT Desktop, on the versions it was seen to work on.
+  if (s.where === "desktop") return { ok: false, why: "it is in ChatGPT Desktop already" };
+  if (s.where === "cli") return { ok: false, why: "another Codex holds it, not ChatGPT Desktop: close it there first" };
+  if (!WAKE_LINK.includes(DESKTOP_VERSION ?? "")) return { ok: false, why: `the wake link isn't known to work on ChatGPT Desktop's codex ${DESKTOP_VERSION ?? "(version unknown)"}: open it there` };
+  const changed = changedSince(s);
+  if (changed) return { ok: false, why: changed };
+  const code = await runP("xdg-open", [`codex://threads/wake/${s.id}`], HOME);
+  line({ verb: "app", session: s.id, kind: s.kind, link: code });
+  return code === 0 ? { ok: true, how: "wake", delivery: "opened" } : { ok: false, how: "wake", why: `the wake link failed (${code})` };
+}
+
 // ---- Commands ----
 
 function whyNot(s, verb) {
   if (turns.has(s.id)) return "it is already taking a turn from you";
   if (s.state === "unknown") return `its state can't be told now (${s.unknownWhy ?? "unknown"}): nothing is sent until it can`;
-  if (s.kind === "claude" && s.where === "app") return "held by the Claude app: send there, or through its Sessions channel";
-  if (s.kind === "claude") return "open in a running Claude Code: send there, or through its Sessions channel";
+  // The Claude app loads no channel (D334): its sessions are typed into there, or on their Remote Control page.
+  if (s.kind === "claude" && s.where === "app") return s.remote ? "held by the Claude app: type it there, or Continue in Claude (its Remote Control page, remote)" : "held by the Claude app: type it there";
+  if (s.kind === "claude") return "open in a running Claude Code: send there, or through its Sessions channel if it loads one";
   if (s.where === "cli") return "another Codex holds it, not ChatGPT Desktop: send there";
   if (s.route === "exec" && queued[s.id]) return "a message is still queued for it in ChatGPT Desktop, which isn't running: nothing is sent another way meanwhile";
   if (verb === "wake" && s.state !== "idle") return `it is ${s.state}: a wake is only for an idle session`;
@@ -718,17 +1095,30 @@ function whyNot(s, verb) {
 
 async function obey(verb, content, tell, from) {
   if (!BUILT.has(verb)) return { verb: "result", content: { ok: false, why: `${verb} is not built yet (phase 3)` } };
-  if (verb === "list") return { verb: "state", content: stateOf() };
+  if (verb === "list") {
+    const c = stateOf();
+    stateSentAt = Date.now();
+    // With `watch` (30 to 600 s): `state` again on each change, to this key alone, answering this list (H2).
+    if (content.watch !== undefined) watchState(from, Math.min(600, Math.max(30, Number(content.watch) || 300)), c, (x) => tell(x, "state"));
+    return { verb: "state", content: c };
+  }
+  if (verb === "start") return { verb: "result", content: await start(content, tell) };
   const id = content.session;
   if (typeof id !== "string" || !UUID.test(id)) return { verb: "result", content: { ok: false, why: "no session named" } };
   const s = listing().sessions.find((x) => x.id === id);
   if (!s) return { verb: "result", content: { ok: false, why: `no such session on ${NAME}` } };
   if (verb === "open") {
     // Read only, and only to the key that asked: its latest messages now, and again as they change, for `for` seconds.
+    // With `before` (a byte from an earlier `older`): one page further back, and no following (H5).
+    if (content.before !== undefined) {
+      if (!Number.isSafeInteger(content.before) || content.before <= 0) return { verb: "result", content: { ok: false, why: "before is a place in its record, from an earlier older" } };
+      return { verb: "messages", content: messagesOf(s, from, content.before) };
+    }
     const seconds = Math.min(600, Math.max(30, Number(content.for) || 300));
     watch(from, s, seconds, (c) => tell(c, "messages"));
     return { verb: "messages", content: messagesOf(s, from) };
   }
+  if (verb === "app") return { verb: "result", content: await toApp(s, tell) };
   if (!s.can.includes(verb)) return { verb: "result", content: { ok: false, why: whyNot(s, verb) } };
   const text = verb === "wake" ? WAKE_PROMPT : content.text;
   if (typeof text !== "string" || !text.trim() || text.length > MOST_TEXT) return { verb: "result", content: { ok: false, why: `send needs text, at most ${MOST_TEXT} characters` } };
@@ -770,7 +1160,8 @@ async function onWrap(wrap) {
   const tell = async (c, as = "result") => {
     if (!first) return void later.push([c, as]);
     const n = await say(rumor.pubkey, as, c, rumor.id);
-    line({ from: short(rumor.pubkey), verb, session: content.session, ...(as === "messages" ? { messages: c.turns.length } : { ok: c.ok, how: c.how, delivery: c.delivery, why: c.why }), answeredOn: n });
+    line({ from: short(rumor.pubkey), verb, session: content.session, ...(as === "messages" ? { messages: c.turns.length } : as === "state" ? { pushed: c.sessions.length } : { ok: c.ok, how: c.how, delivery: c.delivery, why: c.why }), answeredOn: n });
+    return n;
   };
   let reply;
   try {

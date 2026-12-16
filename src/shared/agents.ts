@@ -66,6 +66,15 @@ export interface AgentLine {
   text: string;
   /** Seconds. */
   at: number;
+  /**
+   * The visitor's own words, sent from this page: "waiting" until the session's record has them, then "here" on the
+   * record's own line (D337's "marked once the host's record has it").
+   */
+  sent?: "waiting" | "here";
+  /** A slash command as typed, not words of the visitor's own. */
+  command?: boolean;
+  /** Which of this page's sends a line or a note belongs to. */
+  of?: string;
 }
 
 /** A computer, as Agents shows it. */
@@ -93,6 +102,10 @@ export interface Agents {
   lines(host: string, session: string): AgentLine[];
   /** A session as its computer last said it. */
   session(host: string, session: string): AgentSession | null;
+  /** Whether there is more of its record before what is shown, to ask for (`open` with `before`). */
+  earlier(host: string, session: string): boolean;
+  /** The page of its record just before what is shown. */
+  showEarlier(host: string, session: string): Promise<void>;
   /** What the session waits on the visitor for, by its record: a question and its choices, or a plan. */
   asks(host: string, session: string): AgentAsks | null;
   /** How many sessions are waiting on the visitor, over every computer. */
@@ -122,7 +135,7 @@ export interface Agents {
 const OPEN_S = 300;
 const REOPEN_MS = 240_000;
 /** How long a list stays fresh enough not to be asked again, while the visitor looks. */
-export const RELIST_MS = 60_000;
+export const RELIST_MS = 240_000;
 /** Looking, for this long after the visitor last looked. */
 const LOOKING_MS = 90_000;
 /** A host keeps sending changes this long after a list with `watch` (a host that builds watch). */
@@ -150,11 +163,17 @@ export function createAgents(o: AgentsOptions): Agents {
   const offered = new Map<string, HostOffer>();
   const ignored = new Set<string>();
   /** Commands sent from this page, by rumor id: whose, and for which session. */
-  const sent = new Map<string, { host: string; session: string | null; verb: AgentVerb }>();
+  const sent = new Map<string, { host: string; session: string | null; verb: AgentVerb; line?: string }>();
   /** The newest messages heard for each session, by its host's time, so an older answer doesn't replace a newer. */
   const messagesAt = new Map<string, number>();
   /** Each session's record, as its host last sent it (`messages`), and what it waits on the visitor for. */
-  const record = new Map<string, { lines: AgentLine[]; asks: AgentAsks | null; waiting: AgentLine | null }>();
+  /**
+   * Each session's record, as its host last sent it (`messages`): its newest entries, the pages before them asked for
+   * (`pages`, oldest first, ending where `latest` began when they were asked: `pagesTo`), where there is more before
+   * (`older`), and what it waits on the visitor for.
+   */
+  const record = new Map<string, { latest: AgentLine[]; latestFrom: number; pages: AgentLine[]; pagesTo: number; older: number; asks: AgentAsks | null; waiting: AgentLine | null }>();
+  let sends = 0;
   /** The session followed now (`open`), and when it was last asked for. */
   let following: { key: string; host: string; session: string; at: number } | null = null;
   let lookedAt = 0;
@@ -241,7 +260,8 @@ export function createAgents(o: AgentsOptions): Agents {
       // Only for a command sent from this page: an older page's results have nothing here to answer.
       if (!asked || !asked.session) return;
       const r = readResult(reply.content);
-      if (asked.verb !== "open") push(host, asked.session, { who: "note", text: deliveryWords(r), at: reply.at }, reply.id);
+      if (asked.verb !== "open") push(host, asked.session, { who: "note", text: deliveryWords(r), at: reply.at, ...(asked.line ? { of: asked.line } : {}) }, reply.id);
+      else if (!r.ok && asked.line === "page") push(host, asked.session, { who: "note", text: `Earlier entries can't be shown just now${r.why ? `: ${r.why}` : "."}`, at: reply.at }, reply.id);
       else if (!r.ok) {
         // A host that doesn't send a session's record (older than nswp-agents' phase 2): said once, not asked again.
         openRefused.add(keyOf(host, asked.session));
@@ -251,24 +271,57 @@ export function createAgents(o: AgentsOptions): Agents {
       const m = readMessages(reply.content);
       if (!m) return;
       const k = keyOf(host, m.session);
-      if ((messagesAt.get(k) ?? 0) > reply.at) return;
-      messagesAt.set(k, reply.at);
-      // The session's own record: what was sent in (the visitor's words among it), its replies and their steps.
+      // The session's own record: what was sent in (the visitor's words among it), its replies and their steps, in
+      // its host's order, which is the record's (never sorted here: the two clocks may differ).
       const at = m.at || reply.at;
       const lines: AgentLine[] = [];
-      if (m.earlier) lines.push({ key: `${k}-earlier`, who: "note", text: `${m.earlier} earlier ${m.earlier === 1 ? "entry" : "entries"} not shown.`, at: 0 });
       if (m.why) lines.push({ key: `${k}-why`, who: "note", text: `Its record can't be shown: ${m.why}`, at });
       let asks: AgentAsks | null = null;
+      const place = m.before || m.older || at;
       m.turns.forEach((t, i) => {
         const when = t.at || at;
-        if (t.words) lines.push({ key: `${k}-${when}-${i}`, who: t.who, text: t.cut ? `${t.words} (${t.cut} more characters on the computer)` : t.words, at: when });
-        for (const [j, step] of t.steps.entries()) lines.push({ key: `${k}-${when}-${i}-s${j}`, who: "note", text: step, at: when });
+        const id = `${k}-${place}-${i}`;
+        if (t.words) lines.push({ key: id, who: t.who, text: t.cut ? `${t.words} (${t.cut} more characters on the computer)` : t.words, at: when, ...(t.command ? { command: true } : {}) });
+        for (const [j, step] of t.steps.entries()) lines.push({ key: `${id}-s${j}`, who: "note", text: step, at: when });
+        if (t.interrupted) lines.push({ key: `${id}-stopped`, who: "note", text: "Stopped here.", at: when });
         if (t.asks && i === m.turns.length - 1) asks = t.asks;
       });
+      const was = record.get(k);
+      if (m.before) {
+        // A page before what is shown, asked for once: kept before it, where it joins what is shown.
+        if (!was || m.before !== (was.pages.length ? was.older : was.latestFrom)) return;
+        record.set(k, { ...was, pages: [...lines, ...was.pages], pagesTo: was.pages.length ? was.pagesTo : was.latestFrom, older: m.older });
+        return changed();
+      }
+      if ((messagesAt.get(k) ?? 0) > reply.at) return;
+      messagesAt.set(k, reply.at);
       const a = asks as AgentAsks | null;
       // What it waits on the visitor for comes last, whatever came after it here: it is what is so now.
       const waiting: AgentLine | null = !a ? null : { key: `${k}-asks-${at}`, who: "note", text: a.kind === "plan" ? `It asks you to approve its plan: ${a.words}` : `It asks you: ${a.questions.map((q) => `${q.question}${q.options.length ? ` (${q.options.join(", ")})` : ""}`).join(" ")}`, at };
-      record.set(k, { lines, asks: a, waiting });
+      // Pages asked for stay while they still join what is newest; once newer entries push past them, they are let go
+      // (asked for again with Show earlier), so nothing in between is ever missing.
+      const keep = !!was && was.pages.length > 0 && was.pagesTo === m.older;
+      const earlierNote: AgentLine[] = m.earlier && !m.older ? [{ key: `${k}-earlier`, who: "note", text: `${m.earlier} earlier ${m.earlier === 1 ? "entry" : "entries"} not shown.`, at: 0 }] : [];
+      record.set(k, {
+        latest: [...earlierNote, ...lines],
+        latestFrom: m.older,
+        pages: keep ? was!.pages : [],
+        pagesTo: keep ? was!.pagesTo : 0,
+        older: keep ? was!.older : m.older,
+        asks: a,
+        waiting,
+      });
+      // Its state, as the record says it now, in its computer's list too: answered in the app, it needs nobody.
+      const st = states.get(host);
+      if (m.state && st) {
+        const i = st.state.sessions.findIndex((x) => x.id === m.session);
+        const s0 = st.state.sessions[i];
+        if (s0 && s0.state !== m.state) {
+          const sessions = st.state.sessions.slice();
+          sessions[i] = { ...s0, state: m.state, can: m.state === "unknown" ? [] : s0.can };
+          states.set(host, { ...st, state: { ...st.state, sessions } });
+        }
+      }
     }
     changed();
   };
@@ -450,7 +503,7 @@ export function createAgents(o: AgentsOptions): Agents {
   };
 
   // ---- Commands ----
-  const command = async (host: AgentHost, verb: AgentVerb, content: Record<string, unknown>, session: string | null): Promise<{ ok: boolean; said: string }> => {
+  const command = async (host: AgentHost, verb: AgentVerb, content: Record<string, unknown>, session: string | null, line?: string): Promise<{ ok: boolean; said: string }> => {
     const me = o.me();
     if (!me) return { ok: false, said: "Sign in first." };
     const vault = await o.vault(me);
@@ -466,7 +519,7 @@ export function createAgents(o: AgentsOptions): Agents {
       return { ok: false, said: "Your sign-in address wouldn't send it." };
     }
     if (!wrap) return { ok: false, said: "That couldn't be sent privately." };
-    sent.set(rumor.id, { host: host.pubkey, session, verb });
+    sent.set(rumor.id, { host: host.pubkey, session, verb, ...(line ? { line } : {}) });
     const urls = relaysOf(host);
     await waitOpen(urls);
     const took = await publish(urls, wrap);
@@ -505,12 +558,51 @@ export function createAgents(o: AgentsOptions): Agents {
     lines: (host, session) => {
       const k = keyOf(host, session);
       const r = record.get(k);
-      // The visitor's own words, once the session's record has them: shown once, from the record. Words its record
-      // doesn't have (still queued, or not taken) stay as this page sent them.
-      const said = new Set((r?.lines ?? []).filter((l) => l.who === "user").map((l) => l.text));
-      const mine = (lineMap.get(k) ?? []).filter((l) => l.who !== "you" || !said.has(l.text));
-      const all = [...(r?.lines ?? []), ...mine].map((l, i) => ({ l, i })).sort((x, y) => x.l.at - y.l.at || x.i - y.i).map((x) => x.l);
-      return r?.waiting ? [...all, r.waiting] : all;
+      const local = lineMap.get(k) ?? [];
+      const recordLines = r ? [...r.pages, ...r.latest] : [];
+      // Each of this page's sends, matched in order to the record's lines of what was sent in: the same words (or,
+      // where the record cut them, the words it kept), no earlier than a few minutes before it was sent (the clocks
+      // may differ), each record line taken once. Matched, it is shown once, on the record's line, marked as sent from
+      // here; its delivery notes go, as the record says it now. Not yet matched, it stays as sent, after the record.
+      const matched = new Map<string, string>();
+      let from = 0;
+      for (const mine of local.filter((l) => l.who === "you")) {
+        for (let i = from; i < recordLines.length; i++) {
+          const l = recordLines[i]!;
+          if (l.who !== "user" || l.command || [...matched.values()].includes(l.key) || l.at < mine.at - 300) continue;
+          const kept = l.text.replace(/ \(\d+ more characters on the computer\)$/, "");
+          if (l.text === mine.text || (kept !== l.text && mine.text.startsWith(kept))) {
+            matched.set(mine.key, l.key);
+            from = i + 1;
+            break;
+          }
+        }
+      }
+      const here = new Set(matched.values());
+      const done = new Set(matched.keys());
+      const shown = recordLines.map((l) => (here.has(l.key) ? { ...l, sent: "here" as const } : l));
+      // This page's own lines not in the record, by their time among what came after the record's newest; a send not
+      // yet in the record, and its notes, last: it is newer than anything the record has.
+      const rest = local.filter((l) => !done.has(l.key) && !(l.of && done.has(l.of))).map((l) => (l.who === "you" ? { ...l, sent: "waiting" as const } : l));
+      const waitingSends = new Set(rest.filter((l) => l.who === "you").map((l) => l.key));
+      const loose = rest.filter((l) => !waitingSends.has(l.key) && !(l.of && waitingSends.has(l.of)));
+      const pending = rest.filter((l) => waitingSends.has(l.key) || (l.of && waitingSends.has(l.of)));
+      const out: AgentLine[] = [];
+      let j = 0;
+      const sortedLoose = loose.slice().sort((x, y) => x.at - y.at);
+      for (const l of shown) {
+        while (j < sortedLoose.length && sortedLoose[j]!.at < l.at) out.push(sortedLoose[j++]!);
+        out.push(l);
+      }
+      out.push(...sortedLoose.slice(j), ...pending);
+      return r?.waiting ? [...out, r.waiting] : out;
+    },
+    earlier: (host, session) => (record.get(keyOf(host, session))?.older ?? 0) > 0,
+    showEarlier: async (host, session) => {
+      const h = hostBy(host);
+      const r = record.get(keyOf(host, session));
+      if (!h || !r?.older) return;
+      await command(h, "open", { session, before: r.older }, session, "page");
     },
     asks: (host, session) => record.get(keyOf(host, session))?.asks ?? null,
     session: (host, session) => states.get(host)?.state.sessions.find((s) => s.id === session) ?? null,
@@ -542,10 +634,11 @@ export function createAgents(o: AgentsOptions): Agents {
       if (words.length > AGENTS_MOST_TEXT) return { ok: false, said: `At most ${AGENTS_MOST_TEXT} characters.` };
       const s = states.get(host)?.state.sessions.find((x) => x.id === session);
       if (s && !s.can.includes("send")) return { ok: false, said: "It can't be sent to from here just now: its computer says why under its name." };
-      push(host, session, { who: "you", text: words, at: sec() });
+      const line = `send-${++sends}-${sec()}`;
+      push(host, session, { who: "you", text: words, at: sec(), of: line }, line);
       changed();
-      const r = await command(h, "send", { session, text: words }, session);
-      if (!r.ok) push(host, session, { who: "note", text: `Not sent: ${r.said}`, at: sec() });
+      const r = await command(h, "send", { session, text: words }, session, line);
+      if (!r.ok) push(host, session, { who: "note", text: `Not sent: ${r.said}`, at: sec(), of: line });
       changed();
       return r;
     },

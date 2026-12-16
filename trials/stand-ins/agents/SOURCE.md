@@ -3,17 +3,17 @@
 `trials/agents.mjs` runs the real hosts of BitPortal Agents against BitPortal's panel, sealed: a stand-in relay on
 this machine, stand-in Claude Code and Codex programs, and stand-in sessions. Nothing here is used by the site.
 
-Taken unchanged from `PR0M3TH3AN/nswp-agents` at `e1cf7d2691a5158e66d5bb35ac45deeb37e251cf`, folder `sessions-channel/`
-(its `docs/plans/agents-hosts.md`: phase 1, and phase 2's `open`, `messages` and the `asks` state). `test/agents-trial-files.test.ts` holds each file to these hashes:
+Taken unchanged from `PR0M3TH3AN/nswp-agents` at `31775458c9f885e8e28efb9b8611142912a6dc35`, folder `sessions-channel/`
+(its `docs/plans/agents-hosts.md`: phase 1; phase 2's `open`, `messages` and the `asks` state; D336's `remote`; D337's live `list` watch, state in `messages`, `command`, `interrupted`, `[picture]` and paging; D338's `start` and `app`). `test/agents-trial-files.test.ts` holds each file to these hashes:
 
 | file | sha256 |
 | --- | --- |
-| agents-format.mjs | 44ea8c5d43fc0e275911a56ce8e10da651a1d24a26892fd433ce27c7770ccbb7 |
-| host.mjs | 6b0b817c37ee6ebc63512b390577d4b81e29eb184ce35ad389c583199d246a5b |
+| agents-format.mjs | 235f6892fe76b567a96c8863058355cb4d2b958451acda4a1b0735234a1e66bb |
+| host.mjs | b8a3556e68385b2606868420547af5002c6d3480c24061c3e1ed9f668c308fbd |
 | relay.mjs | 89711bb260a15098491fb61f0b8cb9c69c1987c0503f3500a5d5af51fa30ac97 |
-| seal.mjs | f95cb0912d99c712f3366cb59023ea4c36bbeb47c1dc63f616ce9179cfd0ff3f |
-| stand-in-agent.mjs | 20b554459c009403c119c640369cd7a944af97191aec5a67b1bf356c73478c08 |
-| thread.mjs | 27aa859ca02a63f129d5916fa38a42409fabf17081f2e2ad41e489e2e4984abd |
+| seal.mjs | e0b285fef6c8b1fa05f008f211ae092077366be56475beec512cceb38e098c2b |
+| stand-in-agent.mjs | 6ce4d75aaec16b00e92acf0f6ef0d4b5c00d72e6fa0163bd140b77db6f67e9ce |
+| thread.mjs | f3c1cf1c3e2289534f939110cc240787d6099aaf281217bc17852c6c1b9f2bae |
 
 `nostr-tools.mjs` is this site's own: it gives those files NSWP's copy of nostr-tools (2.26.1), which this site doesn't
 carry. To take a newer copy, fetch the same six files at the new commit, and change this table and the test together.

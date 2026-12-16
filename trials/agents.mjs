@@ -81,6 +81,12 @@ const claudeHome = mk("laptop", ".claude");
 const proj = mk("laptop", "project");
 for (const [id, title, entrypoint] of [[ids.saved, titles.saved, "cli"], [ids.app, titles.app, "claude-desktop"]])
   fs.writeFileSync(path.join(mk("laptop", ".claude", "projects", "-project"), `${id}.jsonl`), line({ type: "user", cwd: proj, entrypoint, timestamp: iso(Date.now() - 3600e3), message: { role: "user", content: "an earlier prompt" } }) + line({ type: "custom-title", customTitle: title, sessionId: id }));
+// The saved session goes on past what one page holds (its host sends the newest 20 entries): a slash command as Claude
+// Code writes one, then twelve prompts and their replies. "an earlier prompt" is then a page back.
+const SAVED = path.join(home, ".claude", "projects", "-project", `${ids.saved}.jsonl`);
+fs.appendFileSync(SAVED, line({ type: "user", cwd: proj, timestamp: iso(Date.now() - 3500e3), message: { role: "user", content: "<command-name>/model</command-name>\n<command-message>model</command-message>\n<command-args>opus</command-args>" } }));
+for (let i = 1; i <= 12; i++)
+  fs.appendFileSync(SAVED, line({ type: "user", cwd: proj, timestamp: iso(Date.now() - 3400e3 + i * 1000), message: { role: "user", content: `Step ${i}.` } }) + line({ type: "assistant", timestamp: iso(Date.now() - 3400e3 + i * 1000 + 500), message: { role: "assistant", content: [{ type: "text", text: `Done ${i}.` }] } }));
 // A session open in a terminal, whose question to the visitor (AskUserQuestion) has no answer yet: it asks.
 fs.writeFileSync(
   path.join(mk("laptop", ".claude", "projects", "-project"), `${ids.ask}.jsonl`),
@@ -533,14 +539,31 @@ try {
   const box = hud.getByRole("textbox", { name: /^Write to Saved: the menu text/ });
   check("the session opens as a conversation, with a box to write in", await until(() => box.isVisible(), 10000), { boxes: await hud.getByRole("textbox").evaluateAll((l) => l.map((e) => [e.tagName, e.getAttribute("aria-label"), e.getAttribute("placeholder"), e.getClientRects().length])) });
   check("it says where it is, and that what is written goes in as typed, privately, to that computer", await until(async () => /Claude Code on laptop/.test(await menuText()) && /privately, to that computer alone/.test(await menuText()), 5000), (await menuText()).slice(0, 900));
-  check("its record comes with it, from its computer: what was sent in before", await until(async () => /Sent in an earlier prompt/.test(await menuText()), 20000), (await menuText()).slice(0, 900));
+  check("its record comes with it, from its computer, newest first come: its last replies", await until(async () => /Done 12\./.test(await menuText()), 20000), (await menuText()).slice(0, 900));
+  check("only as much as one page holds: what was sent in first isn't shown yet", !/Sent in an earlier prompt/.test(await menuText()), (await menuText()).slice(0, 900));
+  // Show earlier is a row of the session's in Agents, beside its choices and Wake: back to the tab, and pressed.
+  await page.keyboard.press("Escape");
+  await wait(400);
+  await goTab(/^Agents/);
+  check("and Show earlier is on the open session, in Agents", await until(() => row(/^Show earlier/).first().isVisible(), 10000), await hud.locator("button:visible").allInnerTexts());
+  await press(row(/^Show earlier/));
+  await press(row(new RegExp(`^${titles.saved}`)));
+  check("Show earlier, pressed: the page before, in its place, first; with the slash command as typed", await until(async () => { const t = await menuText(); return /Sent in an earlier prompt/.test(t) && /Command \/model opus/.test(t) && t.indexOf("an earlier prompt") < t.indexOf("/model opus") && t.indexOf("/model opus") < t.indexOf("Done 12.") ? t : null; }, 20000), (await menuText()).slice(0, 1500));
   const WORDS = "Run the gate, please. Then tell me how it went.";
+  check("the box to write in is back with it", await until(() => box.isVisible(), 10000));
   await press(box);
   await page.keyboard.type(WORDS);
   await press(hud.getByRole("button", { name: /^Send/ }));
   check("the words reach that session, as typed: a turn of Claude Code's, resumed with them", await until(() => calls().some((c) => c.kind === "claude" && c.id === ids.saved && c.step === "turn" && c.prompt === WORDS), 30000), calls().slice(-4));
-  check("they are shown as the visitor's", await until(async () => (await menuText()).includes(WORDS), 5000));
+  check("they are shown as the visitor's, waiting for its record", await until(async () => (await menuText()).includes(`Sent from here · waiting for its record ${WORDS}`), 5000), (await menuText()).slice(-900));
   check("and how it went, as the host says: started, then finished", await until(async () => /started on it/.test(await menuText()) && /finished its turn/.test(await menuText()), 30000), (await menuText()).slice(-900));
+  // Claude Code writes them in its transcript, and its reply (the stand-in turn doesn't: written here, as it would).
+  fs.appendFileSync(SAVED, line({ type: "user", cwd: proj, timestamp: iso(Date.now()), message: { role: "user", content: WORDS } }) + line({ type: "assistant", timestamp: iso(Date.now() + 500), message: { role: "assistant", content: [{ type: "text", text: "The gate passed." }] } }));
+  check(
+    "its record has them now, followed live: marked sent from here, once, in its place before its reply, and the notes of how it went give way to it",
+    await until(async () => { const t = await menuText(); return t.includes(`Sent from here ${WORDS}`) && !t.includes("waiting for its record") && t.split(WORDS).length === 2 && t.indexOf(WORDS) < t.indexOf("The gate passed.") && !/finished its turn/.test(t) ? t : null; }, 30000),
+    (await menuText()).slice(-1200),
+  );
   const kinds = (await signer()).slice(signedBefore);
   check("for Agents, the signer signed only seals and the relay's sign-in, and sealed only to the computer", kinds.length > 0 && kinds.filter((k) => k.startsWith("signed")).every((k) => /^signed (13|22242)$/.test(k)) && kinds.filter((k) => k.startsWith("sealed")).every((k) => k === `sealed to ${HOST.slice(0, 8)}`), kinds);
   await page.keyboard.press("Escape");
