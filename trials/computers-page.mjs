@@ -130,14 +130,9 @@ try {
       await v.ev(() => window.__bitportalTest.device.controllers.right.updateButtonValue("trigger", 0));
       await v.wait(300);
     };
-    // The console's own Menu button, floating where the visitor can point at it.
-    const opener = await v.until(() => v.ev(() => {
-      let at = null;
-      window.__bitportalTest.console.group.traverse((o) => {
-        if (!at && o.isMesh && o.visible && o.geometry?.parameters?.width === 0.15) at = o.getWorldPosition(o.position.clone()).toArray();
-      });
-      return at;
-    }), 10000);
+    // The console's own Menu button, floating where the visitor can point at it: where the kit says it is (kit 0.165.0,
+    // NSWP 1812, found by its words). The old finder looked for a 0.15 m plane, which matched nothing from kit 0.159.0.
+    const opener = await v.until(() => v.ev(() => window.__bitportalTest.console.sheet?.whereIs("Menu") ?? null), 10000);
     if (opener) await pointAndPress(opener);
     check("the console's Menu, pointed at and pressed: the menu opens", !!opener && !!(await v.until(async () => (await describe()).open, 8000)), { opener, d: await describe() });
     const pressOnMenu = async (label) => {
