@@ -12,7 +12,7 @@ import { mkdirSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { servedFrom } from "./served.mjs";
-import { hostsOf, SEALED } from "./sealed.mjs";
+import { hostsOf, SEALED, signInFromCopy } from "./sealed.mjs";
 const NSWP = process.env.NSWP ?? `${process.env.HOME}/Documents/GitHub/Nostr-Spatial-Web-Protocol--NSWP-`;
 const pw = await import(`${NSWP}/node_modules/playwright-core/index.mjs`);
 const BASE = process.env.BASE ?? "https://192.168.68.84:4800";
@@ -28,6 +28,8 @@ const browser = await pw.chromium.launch({ channel: "chrome", headless: true, ar
 // A press is aimed at where a thing is, and on a busy machine a sliding sheet is somewhere else by the time the
 // mouse arrives: the press then lands outside the sheet, which closes it (a press outside does, from kit 0.85.0).
 const ctx = await browser.newContext({ ignoreHTTPSErrors: true, viewport: { width: 1440, height: 900 }, acceptDownloads: true, reducedMotion: "reduce" });
+// The sign-in address, which the seal keeps out, from BitLogin's local copy (sealed.mjs, `signInFromCopy`).
+await signInFromCopy(ctx, BASE);
 await ctx.addInitScript(() => {
   // What each page counted, to be read: refusals by its policy, and the keys it heard.
   window.__refused = [];

@@ -23,6 +23,11 @@ const pw = await import(`${NSWP}/node_modules/playwright-core/index.mjs`);
 const BASE = process.env.BASE ?? "https://192.168.68.84:4800";
 const SHOTS = process.env.SHOTS ?? ".shots";
 mkdirSync(SHOTS, { recursive: true });
+/**
+ * How many menus of its own a place has on its page: its `nswp-hud` elements, less the chat's pane alone, which the
+ * kit's menu-keeper keeps in the place's frame while its client has the rest (`chatPane`).
+ */
+const ownMenuOn = (frame) => frame.evaluate(() => document.querySelectorAll("nswp-hud").length - (window.__bitportalTest?.hud?.chatPane === true ? 1 : 0));
 const checks = [];
 /** Sections that could not be tried on this run, and why. Never a pass. */
 const skipped = [];
@@ -55,9 +60,19 @@ const visit = async (hold, to = "/walk/") => {
     } else if (parent !== window) {
       window.__told = [];
       addEventListener("message", (e) => { if (e.source === parent && e.data?.nswp === "menu") window.__told.push({ at: clock(), word: e.data }); }, true);
-      // Each time the place puts a menu of its own on its page, and when.
+      // Each time the place puts a menu of its own on its page, and when. The chat's pane alone (the kit's menu-keeper,
+      // `chatPane`: the place keeps the room's chat in its own frame while its client has the rest of the menu) is not
+      // a menu of its own, and is said apart: looked at once the keeper has settled which it mounted.
       window.__ownMenus = [];
-      new MutationObserver((changes) => { for (const c of changes) for (const n of c.addedNodes) if (n.nodeName === "NSWP-HUD") window.__ownMenus.push(clock()); }).observe(document, { childList: true, subtree: true });
+      window.__chatPanes = [];
+      new MutationObserver((changes) => {
+        for (const c of changes)
+          for (const n of c.addedNodes)
+            if (n.nodeName === "NSWP-HUD") {
+              const at = clock();
+              setTimeout(() => (window.__bitportalTest?.hud?.chatPane === true ? window.__chatPanes : window.__ownMenus).push(at), 300);
+            }
+      }).observe(document, { childList: true, subtree: true });
     }
   });
   let fileAt = null;
@@ -106,7 +121,7 @@ const answerMs = async (v) => { const heard = await v.shell(() => window.__heard
   // once it is known the work was done in time: after the shell has given the file up the room rightly draws its
   // own menu and takes the visitor's key itself, and that is the last section's story.
   const inTheGap = [];
-  inTheGap.push(["the room draws no menu of its own meanwhile: it was told the page above has it", (await v.until(() => v.room().evaluate(() => window.__bitportalTest?.menuAbove?.() === true), 10000)) && (await v.room().locator("nswp-hud").count()) === 0]);
+  inTheGap.push(["the room draws no menu of its own meanwhile: it was told the page above has it", (await v.until(() => v.room().evaluate(() => window.__bitportalTest?.menuAbove?.() === true), 10000)) && (await ownMenuOn(v.room())) === 0]);
   // In the gap the room describes itself, and the visitor presses the summons key, which the room forwards.
   await v.until(async () => (await v.shell(() => window.__up.filter((w) => w.names.includes("world")).length)) > 0, 10000);
   const before = await v.shell(() => window.__up.map((w) => w.names.join("+")));
@@ -192,7 +207,7 @@ const answerMs = async (v) => { const heard = await v.shell(() => window.__heard
     else if (changed > 0) skip(section, "the machine was too slow, or the room late: the room changed its own description just after the second answer, so this run can't say the answer did nothing", { ...facts, changedOfItsOwn: changed, msAfterTheAnswer: after.map((w) => Math.round(w.at - has[1].at)) });
     else check("after the second, the room describes itself no more than it had: no description is said again for it", true, { before: before.length, after: 0 });
     const own = await v.room().evaluate(() => window.__ownMenus.length);
-    check("and the room never put a menu of its own on its page: nothing to flicker", own === 0, { ownMenus: own });
+    check("and the room never put a menu of its own on its page: nothing to flicker", own === 0, { ownMenus: own, chatPanes: await v.room().evaluate(() => window.__chatPanes.length) });
     check("the shell's menu is the only one, with the room's tabs in it", (await v.shell(() => window.__bitportalShell?.below.world?.sections.length ?? 0)) > 5 && (await v.hud.getByRole("button", { name: /^Menu/ }).isVisible()));
   }
   await v.ctx.close();
@@ -220,7 +235,7 @@ const answerMs = async (v) => { const heard = await v.shell(() => window.__heard
     check("the first answer said the setting as it was, and the menu's own says it as it now is", first.word.settings.look === 1 && has[1]?.word.settings?.look === 0.5, { first: first.word.settings.look, second: has[1]?.word.settings?.look, answers: has.map((t) => t.word.has), fileHeldMs: heldMs });
     check("the later one holds: the world keeps the new setting as the visitor's", kept?.look === 0.5, kept);
     check("and it is said once: no word of settings follows it", !!has[1] && told.filter((t) => t.at > has[1].at && "settings" in t.word && !("has" in t.word)).length === 0, has[1] ? told.filter((t) => t.at > has[1].at).map((t) => Object.keys(t.word).filter((k) => k !== "nswp").join("+")) : "no second answer");
-    check("the world never put a menu of its own on its page", (await v.room().evaluate(() => window.__ownMenus.length)) === 0);
+    check("the world never put a menu of its own on its page", (await v.room().evaluate(() => window.__ownMenus.length)) === 0, await v.room().evaluate(() => ({ ownMenus: window.__ownMenus.length, chatPanes: window.__chatPanes.length })));
   }
   await v.ctx.close();
 }
@@ -252,9 +267,9 @@ const answerMs = async (v) => { const heard = await v.shell(() => window.__heard
   const ownSheetOpen = await v.until(() => v.room().getByRole("button", { name: "Close", exact: true }).isVisible(), 4000);
   check("(the visitor has the room's own sheet open as the file comes)", ownSheetOpen);
   check("when the file comes after all, the menu says it has it", await v.until(async () => JSON.stringify(await has()) === "[true,false,true]", 15000), await has());
-  check("the room puts its own menu away, and the shell's is the one on screen", (await v.until(async () => (await v.room().locator("nswp-hud").count()) === 0, 8000)) && (await v.until(() => v.hud.getByRole("button", { name: /^Menu/ }).isVisible(), 8000)));
+  check("the room puts its own menu away, and the shell's is the one on screen", (await v.until(async () => (await ownMenuOn(v.room())) === 0, 8000)) && (await v.until(() => v.hud.getByRole("button", { name: /^Menu/ }).isVisible(), 8000)));
   // Never both at once: looked at as soon as the room's own is gone.
-  const both = await v.room().evaluate(() => document.querySelectorAll("nswp-hud").length);
+  const both = await ownMenuOn(v.room());
   const shellSheet = await v.hud.getByRole("button", { name: "Close", exact: true }).isVisible().catch(() => false);
   check("nothing is shown twice: the room has no menu of its own left", both === 0);
   console.log(`note what a visitor with the room's own sheet open sees as the shell's menu comes: their sheet goes, and the shell's menu stands in its place with its sheet ${shellSheet ? "open" : "down"}`);

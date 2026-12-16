@@ -47,7 +47,7 @@
 // screen stays filled while the panel is used, with no Escape, is for a person to try by hand.
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { hostsOf, SEALED } from "./sealed.mjs";
+import { hostsOf, SEALED, signInFromCopy } from "./sealed.mjs";
 const NSWP = process.env.NSWP ?? `${process.env.HOME}/Documents/GitHub/Nostr-Spatial-Web-Protocol--NSWP-`;
 const pw = await import(`${NSWP}/node_modules/playwright-core/index.mjs`);
 const BASE = process.env.BASE ?? "https://192.168.68.84:4800";
@@ -70,6 +70,8 @@ const ROWS = [
 
 const visit = async () => {
   const ctx = await browser.newContext({ ignoreHTTPSErrors: true, viewport: { width: 1440, height: 900 }, reducedMotion: "reduce" });
+  // The sign-in address, which the seal keeps out, from BitLogin's local copy (sealed.mjs, `signInFromCopy`).
+  await signInFromCopy(ctx, BASE);
   // Each page notes the presses and keys it hears: read afterwards, to say which page a press landed in.
   await ctx.addInitScript(() => {
     window.__downs = 0;
