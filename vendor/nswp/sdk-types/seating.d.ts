@@ -9,6 +9,9 @@
  *   finding): from behind, past its nearer end (behind it, then level with its front), then to its front, each leg
  *   clear of it.
  * - They stand up just in front of it (`SEAT_FRONT_M`), facing as they sat.
+ * - The walk never goes through a doorway where another way round doesn't (`clear`): in the Grove, the nearer end of
+ *   the bench by the main door led through that door, and a click to sit took the visitor to Cyberspace (2026-12-16).
+ *   The page also takes no door by walking while the kit walks them to a seat.
  */
 import { type Seat } from "./solids.js";
 /** A place someone else's head is within this of, over the floor, is taken. */
@@ -40,8 +43,15 @@ export declare function frontOf(place: SeatPlace): [number, number];
 /**
  * The way to a place from `from`: straight to its front where they are on its sitting side; else past the seat's
  * nearer end, first behind it, then level with its front (so no leg clips its corner), then to its front. Points over
- * the floor.
+ * the floor. With `clear` (whether a straight leg from one point to the next goes through no doorway), the farther end
+ * where the nearer one's way isn't clear and the farther one's is.
  */
-export declare function routeTo(seats: readonly Seat[], place: SeatPlace, from: readonly [number, number]): [number, number][];
+export declare function routeTo(seats: readonly Seat[], place: SeatPlace, from: readonly [number, number], clear?: (a: readonly [number, number], b: readonly [number, number]) => boolean): [number, number][];
+/**
+ * Whether a straight walk from `a` to `b` (over the floor, in a doorway's own frame: x across it, z through it) goes
+ * through that doorway: it crosses the doorway's plane within its opening, or ends within `depth` of it there. As the
+ * page's own walk-in test reads a doorway (`walkedInto`), so what this calls clear is never taken by walking.
+ */
+export declare function throughDoorway(a: readonly [number, number], b: readonly [number, number], halfWidth: number, depth?: number): boolean;
 /** What a seat's row and its press say: the world's own words, else the kit's. */
 export declare function seatWords(says?: string | null): string;

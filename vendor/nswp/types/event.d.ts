@@ -29,10 +29,14 @@ export declare function getPublicKey(secretKey: Uint8Array): string;
 export declare function finalizeEvent(template: EventTemplate, secretKey: Uint8Array, auxRand?: Uint8Array): NostrEvent;
 /** True if `v` has the field types of a NIP-01 event (signature not checked). */
 export declare function hasEventShape(v: unknown): v is NostrEvent;
-/** How many signatures have been checked in full, and how many were found among those already good: for trials. */
+/**
+ * How many signatures have been checked in full; how many were found among those already good (the id hashed again);
+ * and how many events were the very object found good before, unchanged since (nothing hashed): for tests and trials.
+ */
 export declare const verifyCounts: {
     checked: number;
     remembered: number;
+    known: number;
 };
 /** Checks shape, that `id` is the event hash, and the BIP-340 signature. */
 export declare function verifyEvent(v: unknown): v is NostrEvent;

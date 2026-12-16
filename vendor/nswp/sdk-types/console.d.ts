@@ -79,7 +79,10 @@ export interface XrConsole {
      * the input layer (`createXrInput({ sticksTaken: () => xrConsole.scrolling })`).
      */
     readonly scrolling: boolean;
-    /** For tests: where a thing is in the room (console-sheet.ts, `whereIs`), and its state. */
+    /**
+     * For tests: where a thing is in the room, by the words `pressLabelled` takes: "Menu" (the arch), the world's tile by
+     * its name, or anything on the open menu (console-sheet.ts, `whereIs`); and the menu's state.
+     */
     sheet: {
         whereIs(label: string): [number, number, number] | null;
         readonly state: {

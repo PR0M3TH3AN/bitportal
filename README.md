@@ -1001,6 +1001,24 @@ device's clock is skipped. Only the operator, signed in, is told when one of
 their lists can't be found or read. The owner signs and publishes them; this
 repository holds no key.
 
+**The block lists as a file**, for a browser with no relay code (BitBrowser's
+Airlock) and for any world's page or tool:
+`https://portal.bitblocks.network/lists/blocked.json`, readable from any origin
+and asked for each time (an ETag answers 304 until it changes).
+`{v: 1, updated, operators, worlds, makers, origins, signedEvents, worldEvents}`:
+`signedEvents` are the operators' two block lists exactly as signed, and
+`worldEvents` each blocked world's own signed announcement, which says its
+address. `worlds`, `makers` and `origins` are what those say, for convenience.
+The server is trusted only for freshness. A reader pins the operator key
+itself, checks every signature, and matches a door by the world's coordinate,
+its maker, or the address its own announcement names, as the Airlock here does.
+Every build writes it from the relays (`scripts/blocked-lists.mjs`). Where no
+relay answers, the build keeps the live file and its `updated`, and never
+writes an empty list that looks fresh. Each hour the desktop runner runs
+`node scripts/check-blocked-lists.mjs`. When the lists changed, or the file is
+over five days old, it prints a line for the BitPortal Orchestrator, who
+deploys. Readers say a file over seven days old may be out of date.
+
 **Not knowing is not allowed.** A world from someone this copy doesn't list
 (a stranger's: not an operator's own, not on the starter set or an allow list,
 not one of the visitor's saved doors) is held until both of each operator's

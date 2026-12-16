@@ -332,6 +332,9 @@ writeFileSync(
         // The web app manifest (BitPortal can be added to a home screen, opening full screen): its own type. Its cache is
         // the rule for everything else here, asked for each time, so a change reaches an installed copy.
         { source: "/manifest.webmanifest", headers: [{ key: "Content-Type", value: "application/manifest+json" }] },
+        // The operators' block lists as a file (scripts/blocked-lists.mjs): for any page or tool to read, so any origin.
+        // Asked for each time, by the rule above, so a reader holding an ETag gets a 304 until the lists change.
+        { source: "/lists/(.*)", headers: [{ key: "Access-Control-Allow-Origin", value: "*" }] },
       ],
     },
     null,
@@ -358,6 +361,27 @@ writeFileSync(
   const { text } = placeFile(JSON.parse(readFileSync(join(root, "src/starter/starter-set.json"), "utf8")), core);
   mkdirSync(join(out, ".well-known"), { recursive: true });
   writeFileSync(join(out, PLACE_FILE), text);
+}
+// The operators' block lists, read from relays now (scripts/blocked-lists.mjs). Where no relay answers, the file the
+// site has now is kept as it is, its own `updated` with it; where there is none, none is written. Never an empty list
+// that looks fresh. BITPORTAL_LISTS=off leaves it out (a build that must not reach the network).
+{
+  const { BLOCKED_PATH, readBlocked } = await import("./blocked-lists.mjs");
+  const file = join(out, BLOCKED_PATH);
+  let lists = process.env.BITPORTAL_LISTS === "off" ? null : await readBlocked().catch(() => null);
+  let from = "relays";
+  if (!lists && process.env.BITPORTAL_LISTS !== "off") {
+    from = "the live file, kept as it was";
+    lists = await fetch(`https://portal.bitblocks.network${BLOCKED_PATH}`, { signal: AbortSignal.timeout(8000) })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((j) => (j?.v === 1 && Array.isArray(j.signedEvents) && Number.isInteger(j.updated) ? j : null))
+      .catch(() => null);
+  }
+  if (lists) {
+    mkdirSync(dirname(file), { recursive: true });
+    writeFileSync(file, `${JSON.stringify(lists)}\n`);
+    console.log(`block lists: ${lists.worlds.length} world(s), ${lists.makers.length} maker(s), from ${from} (updated ${new Date(lists.updated * 1000).toISOString()})`);
+  } else console.log(`block lists: not written (${process.env.BITPORTAL_LISTS === "off" ? "BITPORTAL_LISTS=off" : "no relay answered and the site has none"})`);
 }
 const { stampPage } = await import(join(root, "vendor/nswp/nswp-core.js"));
 const served = readFileSync(join(out, "vercel.json"), "utf8");

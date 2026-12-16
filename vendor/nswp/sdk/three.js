@@ -199,7 +199,7 @@ import {
   worldSaves,
   worldSigner,
   youCard
-} from "./shared-EAST37WF.js";
+} from "./shared-7LSEQGCQ.js";
 import {
   DOCENT_LIMITS,
   DOCENT_MESH,
