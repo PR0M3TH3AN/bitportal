@@ -112,7 +112,8 @@ try {
         const { rig, camera: cam } = h.view;
         rig.updateMatrixWorld(true);
         const eyes = cam.getWorldPosition(cam.position.clone());
-        for (const [side, dx] of [["left", -0.12], ["right", 0.12]]) {
+        // The right hand points and presses; the left stays palm up, holding the menu on its forearm (below).
+        for (const [side, dx] of [["right", 0.12]]) {
           const a = rig.worldToLocal(eyes.clone().set(eyes.x + dx, eyes.y - 0.2, eyes.z));
           const b = rig.worldToLocal(eyes.clone().set(at[0], at[1], at[2]));
           const d = b.clone().sub(a).normalize();
@@ -130,8 +131,26 @@ try {
       await v.ev(() => window.__bitportalTest.device.controllers.right.updateButtonValue("trigger", 0));
       await v.wait(300);
     };
-    // The console's own Menu button, floating where the visitor can point at it: where the kit says it is (kit 0.165.0,
-    // NSWP 1812, found by its words). The old finder looked for a 0.15 m plane, which matched nothing from kit 0.159.0.
+    // The Menu is on the forearm (kit 0.159.0 and later): with hands tracked, its arch is drawn only while a palm is
+    // turned up toward the eyes. So the visitor looks down a little and turns the left palm up, as the kit's own
+    // arm-menu-still trial does; then the arch is where the kit says (whereIs, NSWP 1812, by its words).
+    await v.ev(() => {
+      const h = window.__bitportalTest;
+      const s = Math.sin(Math.PI / 12);
+      const c = Math.cos(Math.PI / 12);
+      h.device.quaternion.x = -s; h.device.quaternion.y = 0; h.device.quaternion.z = 0; h.device.quaternion.w = c;
+    });
+    await v.wait(300);
+    await v.ev(() => {
+      const h = window.__bitportalTest;
+      const { rig, camera: cam } = h.view;
+      rig.updateMatrixWorld(true);
+      const eyes = cam.getWorldPosition(cam.position.clone());
+      const at = rig.worldToLocal(eyes.clone().set(eyes.x - 0.06, eyes.y - 0.3, eyes.z - 0.32));
+      const ctl = h.device.controllers.left;
+      ctl.position.x = at.x; ctl.position.y = at.y; ctl.position.z = at.z;
+      ctl.quaternion.x = 0; ctl.quaternion.y = 0; ctl.quaternion.z = Math.SQRT1_2; ctl.quaternion.w = Math.SQRT1_2;
+    });
     const opener = await v.until(() => v.ev(() => window.__bitportalTest.console.sheet?.whereIs("Menu") ?? null), 10000);
     if (opener) await pointAndPress(opener);
     check("the console's Menu, pointed at and pressed: the menu opens", !!opener && !!(await v.until(async () => (await describe()).open, 8000)), { opener, d: await describe() });
