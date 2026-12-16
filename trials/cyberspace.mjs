@@ -85,6 +85,9 @@ try {
         if (!f.kinds?.includes(37300) || f.authors || f.ids || f["#d"]) continue;
         for (const e of POOL.slice(0, f.limit ?? POOL.length)) ws.send(JSON.stringify(["EVENT", m[1], e]));
       }
+      // An empty, completed response is a real answer. Two such relays mark
+      // an unpublished list as known empty. Simulate a pending request instead.
+      if (!listsOpen && m.slice(2).some((f) => f.kinds?.includes(30078))) return;
       ws.send(JSON.stringify(["EOSE", m[1]]));
     }),
   );
