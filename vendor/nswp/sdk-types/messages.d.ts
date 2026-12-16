@@ -25,6 +25,13 @@ export interface MessageHand {
     open(wrap: NostrEvent): Promise<Message | null>;
     /** Sign the list of where their messages reach them. Null if it couldn't be. */
     reach(relays: readonly string[]): Promise<NostrEvent | null>;
+    /**
+     * Sign in to a relay that won't give or take their messages until they do (NIP-42), as the Sessions tab's hand
+     * does: the signed kind 22242 for exactly `relay` and its `challenge`, or null. Asked only when a relay refuses
+     * with "auth-required:", and only for that relay, with the challenge it sent. Left out, such a relay is passed
+     * over, as before. Many inbox relays keep private messages for the person they are for, and ask this first.
+     */
+    auth?(relay: string, challenge: string): Promise<NostrEvent | null>;
 }
 export interface MessagesOptions {
     hand: MessageHand;

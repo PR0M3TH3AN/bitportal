@@ -62,6 +62,10 @@ export declare const MENU_LIMITS: {
     readonly covers: 8192;
     /** Boxes in a world's `buttons`: the buttons it draws over its view, which a client's lines keep clear of. */
     readonly buttons: 8;
+    /** Characters in a message of a conversation a client lends a world (`clientTab.letters`): a session's 8,000. */
+    readonly letter: 8000;
+    /** Lines of that conversation, the newest: older ones stay with the client. */
+    readonly letterLines: 60;
 };
 /**
  * How long a framed world waits for a client to say it has the menu, before drawing its own. 100 ms (300 until
@@ -415,6 +419,53 @@ export interface MenuRoomWord {
  *   says the microphone is off here, and asks the browser for nothing.
  */
 export type MenuMicAnswer = "yours" | "again" | "no";
+/**
+ * A tab of the client's own, lent to the world in its frame to draw in the world's own menu, where the client's can't
+ * be seen (a headset session: protocol/02-doors.md, "A tab the client lends"). Rows of four kinds, and the
+ * conversation it has up, if any. The world draws it and sends presses back by id; the client acts on a press only
+ * for an id it last lent. Whatever is lent, the world can read and press: a client lends only to a world it trusts
+ * as the visitor's own.
+ */
+export interface MenuClientTab {
+    id: string;
+    label: string;
+    icon?: string;
+    note?: string;
+    /** `button`, `line`, `field` and `copy` rows only. */
+    rows: MenuRow[];
+    letters?: MenuClientLetters;
+}
+/** The conversation a lent tab has up (the kit's letters view), as words: the newest lines that fit. */
+export interface MenuClientLetters {
+    /** What a press to send is for: `{ tabPress: id, typed }`. */
+    id: string;
+    with: string;
+    title: string;
+    lead: string;
+    /** How the last thing sent went, in a few words. */
+    said: string;
+    /** A next message suggested, or "". */
+    suggestion: string;
+    /** The most characters a message may have. */
+    limit: number;
+    lines: MenuClientLine[];
+}
+export interface MenuClientLine {
+    key: string;
+    mine: boolean;
+    who: string;
+    /** Plain text: cut to `MENU_LIMITS.letter` characters, with anything unseen but line breaks and tabs taken out. */
+    text: string;
+    /** When, in seconds. */
+    at: number;
+    /** Still on its way, or not sent. Absent: sent, or arrived. */
+    state?: "sending" | "failed";
+}
+/**
+ * A lent tab as a world keeps it: everything unknown, over a limit or of another kind left out; the conversation's
+ * oldest lines left out until the whole is within `MENU_LIMITS.bytes`. Null if it isn't a tab at all. Never throws.
+ */
+export declare function cleanMenuClientTab(input: unknown): MenuClientTab | null;
 /** What a client may say to a world. */
 export type MenuWordDown = {
     what: "has";
@@ -471,6 +522,11 @@ export type MenuWordDown = {
 } | {
     what: "mic";
     mic: MenuMicAnswer;
+}
+/** A tab of the client's lent to the world to draw in its own menu, or null to take it back. */
+ | {
+    what: "clientTab";
+    tab: MenuClientTab | null;
 };
 /** What a world may say to a client. */
 export type MenuWordUp = {
@@ -504,6 +560,12 @@ export type MenuWordUp = {
 } | {
     what: "mic";
     mic: "wanted";
+}
+/** A press on a row of a lent tab, or a message sent in its conversation (`typed`), by id. */
+ | {
+    what: "tabPress";
+    id: string;
+    typed?: string;
 };
 /**
  * A word from the page above, as a world reads it, or null if it is none of these words. One word says one thing:

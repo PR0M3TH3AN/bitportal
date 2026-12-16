@@ -1,6 +1,100 @@
 import {
   controlsOf
-} from "./shared-FLL4QPSF.js";
+} from "./shared-HNOBJK4Z.js";
+
+// packages/sdk/src/ui/game-layout.ts
+var gameRoles = ["health", "stamina", "other", "toolbar", "inventory", "map", "craft", "menu"];
+var corners = ["top left", "top right", "bottom left", "bottom right"];
+var pigments = { mint: "#8ce2bb", ice: "#88dafa", honey: "#ffca74", rose: "#ffa291" };
+var gameActions = ["inventory", "map", "refill", "signal"];
+function gamePiece(id) {
+  const meter = id === "health" || id === "stamina" || id === "other";
+  return {
+    id,
+    label: id === "other" ? "Oxygen" : id === "craft" ? "Refill air" : id[0].toUpperCase() + id.slice(1),
+    slot: id === "other" ? "top right" : meter ? "top left" : "bottom left",
+    style: id === "health" ? "rose" : id === "other" ? "ice" : "mint",
+    size: "regular",
+    show: id === "other" ? "diving" : "always",
+    channel: 1,
+    ...meter ? { value: id === "other" ? "oxygen" : id, low: 25, segments: false } : {},
+    ...id === "menu" ? { rows: [{ label: "Open inventory", action: "inventory" }] } : {}
+  };
+}
+function valid(ok) {
+  if (!ok) throw Error("Unsupported game interface setting.");
+}
+function record(v, keys) {
+  valid(
+    typeof v === "object" && v !== null && !Array.isArray(v) && Object.getPrototypeOf(v) === Object.prototype && Object.keys(v).every((k) => keys.includes(k))
+  );
+}
+function choice(v, items) {
+  valid(items.includes(v));
+  return v;
+}
+function label(v) {
+  valid(
+    typeof v === "string" && v.length <= 28 && v.trim() && !/[\x00-\x1f<>\x7f-\x9f\u202a-\u202e\u2066-\u2069]/u.test(v)
+  );
+  return v;
+}
+function range(v, min = 1, max = 16) {
+  valid(typeof v === "number" && Number.isSafeInteger(v) && v >= min && v <= max && !Object.is(v, -0));
+  return v;
+}
+function decodeGameLayout(data) {
+  record(data, ["schema", "pieces"]);
+  valid(data.schema === "game-layout/1" && Array.isArray(data.pieces) && data.pieces.length <= gameRoles.length);
+  const ids = /* @__PURE__ */ new Set();
+  const pieces = data.pieces.map((p) => {
+    record(p, ["id", "slot", "style", "show", "size", "label", "channel", "value", "low", "segments", "rows"]);
+    const id = choice(p.id, gameRoles);
+    valid(!ids.has(id));
+    ids.add(id);
+    const piece = {
+      id,
+      label: label(p.label),
+      slot: choice(p.slot, corners),
+      style: choice(p.style, Object.keys(pigments)),
+      size: choice(p.size, ["small", "regular", "large"]),
+      show: choice(p.show, ["always", "diving", "signal"]),
+      channel: range(p.channel)
+    };
+    if (id === "health" || id === "stamina" || id === "other") {
+      piece.value = id === "other" ? choice(p.value, ["oxygen", "signal", "filters"]) : choice(p.value, [id]);
+      piece.low = range(p.low, 0, 100);
+      valid(typeof p.segments === "boolean");
+      piece.segments = p.segments;
+    } else valid(!("value" in p || "low" in p || "segments" in p));
+    if (id === "menu") {
+      valid(Array.isArray(p.rows) && p.rows.length <= 8);
+      piece.rows = p.rows.map((r) => {
+        record(r, ["label", "action", "channel"]);
+        const action = choice(r.action, gameActions);
+        valid(action === "signal" || !("channel" in r));
+        return { action, label: label(r.label), ...action === "signal" ? { channel: range(r.channel) } : {} };
+      });
+    } else valid(!("rows" in p));
+    return piece;
+  });
+  return { schema: data.schema, pieces };
+}
+function displayed(p, v) {
+  return p.show === "always" || (p.show === "diving" ? v.diving : v.signal(p.channel));
+}
+function gauge(p, v) {
+  if (!p.value || !displayed(p, v)) return;
+  const r = v.read(p.value, p.channel);
+  if (!r || !Number.isFinite(r.maximum) || !(r.maximum > 0) || !Number.isFinite(r.current) || r.current < 0 || r.current > r.maximum)
+    return;
+  const percent = Math.round(100 * r.current / r.maximum);
+  return {
+    percent,
+    low: percent <= (p.low ?? 0),
+    text: p.value === "filters" ? r.current + " / " + r.maximum : percent + "%"
+  };
+}
 
 // packages/sdk/src/ui/sign-in-here.ts
 var offers = /* @__PURE__ */ new WeakMap();
@@ -125,6 +219,14 @@ function addDoorControls(controls, opts) {
 }
 
 export {
+  gameRoles,
+  corners,
+  pigments,
+  gameActions,
+  gamePiece,
+  decodeGameLayout,
+  displayed,
+  gauge,
   offerSignIn,
   signInHere,
   signInFirst,
