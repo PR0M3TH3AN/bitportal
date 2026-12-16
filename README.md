@@ -1652,6 +1652,11 @@ only read only.
 `trials/carry-real-signer.mjs` is live: it is sealed but for one host, login.bitportal.network, whose real
 signer it uses, so it runs on the ThinkPad only, not on the desktop runner.
 
+A trial in the made-up headset reaches the Menu as a visitor does: `trials/arm-menu.mjs` turns the left palm up
+(the kit draws the Menu's arch only then, and closes the opened menu if that arm drops), finds the arch where the kit
+says it is, and points the right hand at it and pulls the trigger. That is a press, never `setOpen(true)`.
+`trials/computers-page.mjs` and `trials/your-look.mjs` use it.
+
 A long stay in Cyberspace, measured before each release (what grows, what stops
 the main thread, at a desk, a phone and a made-up headset; see its header):
 

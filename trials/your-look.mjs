@@ -29,6 +29,7 @@ import { fileURLToPath } from "node:url";
 import { servedFrom, TYPES } from "./served.mjs";
 import { SEALED } from "./sealed.mjs";
 import { SIGN_IN_ORIGIN } from "./served.mjs";
+import { openArmMenu, pointRight, trigger as pull, whereIs as whereOnSheet } from "./arm-menu.mjs";
 
 const NSWP = process.env.NSWP ?? `${process.env.HOME}/Documents/GitHub/Nostr-Spatial-Web-Protocol--NSWP-`;
 const NSWP_REPO = process.env.NSWP_REPO ?? `${process.env.HOME}/Documents/GitHub/Nostr-Spatial-Web-Protocol--NSWP-`;
@@ -247,33 +248,10 @@ try {
     await until(() => pressEnter(), 10000);
     check(`${where}: a real press on Enter VR starts a session in the made-up headset`, !!(await until(() => ev(() => window.__bitportalTest.state.xr === "presenting"), 30000)), null);
     await wait(800);
-    /** Point the right controller at a place in the room, from just below and beside the eyes, and pull the trigger. */
-    const aimAt = (target) => ev((target) => {
-      const h = window.__bitportalTest;
-      let top = h.console.group;
-      while (top.parent) top = top.parent;
-      let cam = null;
-      top.traverse((o) => { if (!cam && o.isPerspectiveCamera && o.parent && o.parent !== top) cam = o; });
-      const rig = cam.parent;
-      rig.updateMatrixWorld(true);
-      const eyes = cam.getWorldPosition(cam.position.clone());
-      const a = rig.worldToLocal(eyes.clone().set(eyes.x + 0.15, eyes.y - 0.25, eyes.z));
-      const b = rig.worldToLocal(eyes.clone().set(...target));
-      const d = b.clone().sub(a).normalize();
-      const vq = { x: d.y, y: -d.x, z: 0 };
-      const w = 1 - d.z;
-      const n = Math.hypot(vq.x, vq.y, vq.z, w) || 1;
-      const ctl = h.device.controllers.right;
-      ctl.position.x = a.x; ctl.position.y = a.y; ctl.position.z = a.z;
-      ctl.quaternion.x = vq.x / n; ctl.quaternion.y = vq.y / n; ctl.quaternion.z = vq.z / n; ctl.quaternion.w = w / n;
-    }, target);
-    const trigger = async () => {
-      await ev(() => window.__bitportalTest.device.controllers.right.updateButtonValue("trigger", 1));
-      await wait(150);
-      await ev(() => window.__bitportalTest.device.controllers.right.updateButtonValue("trigger", 0));
-      await wait(350);
-    };
-    const whereIs = (label) => ev((label) => window.__bitportalTest.console.sheet?.whereIs(label) ?? null, label);
+    /** Point the right controller at a place in the room, from just below and beside the eyes (trials/arm-menu.mjs). */
+    const aimAt = (target) => pointRight(ev, target, [0.15, -0.25]);
+    const trigger = () => pull(ev, wait);
+    const whereIs = (label) => whereOnSheet(ev, label);
     const pressTab = async (label) => {
       for (let i = 0; i < 12; i++) {
         const at = await whereIs(label);
@@ -286,9 +264,9 @@ try {
       }
       return false;
     };
-    await ev(() => { for (const side of ["left", "right"]) window.__bitportalTest.device.controllers[side].position.y = 0.6; });
-    await ev(() => window.__bitportalTest.console.setOpen(true));
-    await until(() => ev(() => window.__bitportalTest.console.open), 8000);
+    // The Menu on the forearm, opened by a press: the left palm up, its arch pointed at and the trigger pulled.
+    const opener = await openArmMenu(ev, wait, until);
+    check(`${where}: the Menu's arch, over the palm turned up, pointed at and pressed: the menu opens`, !!opener && !!(await until(() => ev(() => window.__bitportalTest.console.open), 8000)), { opener });
     await wait(700);
     check(`${where}: nothing stands beside the menu while another tab is up`, (await info())?.beside?.standing === false, (await info())?.beside);
     const pressed = await pressTab("Your look");
