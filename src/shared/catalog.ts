@@ -69,6 +69,8 @@ export interface Catalog {
   withheld: { adult: number; notListed: number; lists: number };
   /** Whether this copy will show a world, and go to it: the one question every page asks. */
   permits(id: string, world: Pick<World, "audience" | "contentWarning">): boolean;
+  /** Newest verified revision, including withdrawals. Never confers membership or permission. */
+  revision(id: string): Pick<Entry, "event" | "world"> | undefined;
   /** The newest allow list each operator has signed. */
   operatorLists: NostrEvent[];
 }
@@ -245,5 +247,5 @@ export function buildCatalog(bundle: StarterBundle, relayEvents: unknown[] = [],
   }
 
   withheld.adult = adultIds.size;
-  return { curator, lists, entries, unlisted, unlistedHeld, policy, allowed, withheld, permits, operatorLists };
+  return { curator, lists, entries, unlisted, unlistedHeld, policy, allowed, withheld, permits, operatorLists, revision: (id) => newest.get(id) };
 }

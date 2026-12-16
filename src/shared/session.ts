@@ -136,18 +136,20 @@ export interface AppPermissions {
  *
  * Nobody is asked for these at sign-in unless this device has already been let.
  */
+/** A report about a world (NIP-56; report.ts), asked for only when a visitor first reports one. */
+export const REPORT_SIGN_KIND = 1984;
 /** A sign-in to a relay that asks for one (NIP-42). */
 export const RELAY_SIGN_IN_KIND = 22242;
 
 export function permissionsFor(reserved: boolean, more: readonly Ask[] = []): AppPermissions {
   const messages = more.includes("messages");
-  const sign = [1, ...(more.includes("people") ? [FOLLOWS_KIND] : []), ...(more.includes("bag") ? [BAG_KIND] : []), ...(messages ? [SEAL_KIND, MESSAGE_RELAYS_KIND, RELAY_SIGN_IN_KIND] : []), ...(reserved ? RESERVED_KINDS : []), 30004, 30078, 37300, RATING_KIND].sort((a, b) => a - b);
+  const sign = [1, ...(more.includes("people") ? [FOLLOWS_KIND] : []), ...(more.includes("bag") ? [BAG_KIND] : []), ...(more.includes("report") ? [REPORT_SIGN_KIND] : []), ...(messages ? [SEAL_KIND, MESSAGE_RELAYS_KIND, RELAY_SIGN_IN_KIND] : []), ...(reserved ? RESERVED_KINDS : []), 30004, 30078, 37300, RATING_KIND].sort((a, b) => a - b);
   return { name: "BitPortal", sign, appData: ["bitportal/"], read: [...(messages ? [SEAL_KIND, WRAP_KIND] : []), 30078] };
 }
 
 /** What BitPortal asks a visitor for only when they first use it, by name. */
-export type Ask = "people" | "messages" | "bag";
-const ASKS: readonly Ask[] = ["people", "messages", "bag"];
+export type Ask = "people" | "messages" | "bag" | "report";
+const ASKS: readonly Ask[] = ["people", "messages", "bag", "report"];
 const ASKS_KEY = "bitportal:asks";
 
 /**

@@ -1,7 +1,10 @@
 import { describe, expect, it } from "vitest";
 import { buildWorldEvent, coordinate, finalizeEvent, parseWorldEvent, WORLD_KIND, type NostrEvent } from "@nswp/core";
-import type { Entry } from "../src/shared/catalog.js";
-import { FURTHER_PAGES, furtherFilter, furtherPage, pagesOf, POOL_FILTER, POOL_FRESH_MS, POOL_MOST, poolFull, poolStale, search, tidyPool } from "../src/shared/cyberspace.js";
+import { buildCatalog, type StarterBundle, type Entry } from "../src/shared/catalog.js";
+import bundle from "../src/starter/starter-set.json";
+import forge from "../src/starter/announcements/forge.event.json";
+import { hallPicture } from "../src/shared/preview.js";
+import { currentDoors, FURTHER_PAGES, furtherFilter, furtherPage, pagesOf, POOL_FILTER, POOL_FRESH_MS, POOL_MOST, poolFull, poolStale, search, tidyPool } from "../src/shared/cyberspace.js";
 
 const key = (n: number) => new Uint8Array(32).fill(n);
 const ALICE = key(1);
@@ -14,6 +17,45 @@ const entry = (e: NostrEvent): Entry => {
   return { id: coordinate({ kind: WORLD_KIND, pubkey: e.pubkey, identifier: parsed.value.d }), world: parsed.value, event: e, rank: null, curatorListing: false, listedBy: null };
 };
 const titles = (found: { entry: Entry }[]) => found.map((f) => f.entry.world.title);
+
+describe("current signed doors", () => {
+  const catalog = (...events: NostrEvent[]) => buildCatalog(bundle as unknown as StarterBundle, events);
+  const old = world("hill", ALICE);
+  const newer = world("hill", ALICE, { title: "New hill" }, T + 1);
+  const first = { ...entry(old), rank: 7, listedBy: "A list" };
+  const other = entry(world("lake", ALICE));
+
+  it("keeps the saved slot and attribution while updating the whole event in either arrival order", () => {
+    const fromPool = currentDoors([first, other, entry(newer)], catalog(old), catalog(newer));
+    const fromRoom = currentDoors([first, other], catalog(newer), catalog(old));
+    expect(fromPool).toEqual(fromRoom);
+    expect(fromPool.map((e) => e.event.id)).toEqual([newer.id, other.event.id]);
+    expect(fromPool[0]).toMatchObject({ rank: 7, listedBy: "A list", world: { title: "New hill" } });
+    expect(currentDoors([entry(newer)], catalog(old), catalog(old))[0]?.event.id).toBe(newer.id);
+  });
+
+  it("ignores forged updates and never revives a retired or excluded revision via an older copy", () => {
+    const room = catalog(old);
+    expect(currentDoors([first], room, catalog({ ...newer, sig: "00".repeat(64) }))).toEqual([first]);
+    for (const e of [world("hill", ALICE, { status: "retired" }, T + 1), world("hill", ALICE, { audience: "adult" }, T + 1)]) {
+      expect(currentDoors([first], room, catalog(e))).toEqual([]);
+      expect(currentDoors([first], catalog(e), room)).toEqual([]);
+    }
+  });
+
+  it("the offline Forge door uses the publisher's current full and soft mirrors", () => {
+    const listed = catalog().entries.find((e) => e.event.pubkey === forge.pubkey && e.world.d === "forge")!;
+    expect(listed.event).toEqual(forge);
+    const origin = "https://portal.bitblocks.network";
+    const art = hallPicture(listed.world, origin);
+    expect(art.pictureNow).toBe(true);
+    for (const [type, image] of [["pano", art.picture], ["pano-soft", art.soft]] as const) {
+      const hash = forge.tags.find((t) => t[0] === "preview" && t[2] === type)?.[3];
+      expect(hash).toBeTruthy();
+      expect(image).toEqual({ sha256: hash, url: origin + "/previews/" + hash + ".webp" });
+    }
+  });
+});
 
 describe("Cyberspace's pool: one broad question, kept on the device", () => {
   it("asks the same whatever is searched for: no word, no tag, no person", () => {

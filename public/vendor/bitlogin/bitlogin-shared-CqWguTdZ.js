@@ -1,4 +1,4 @@
-import { w as d, y, aF as L, x as k, ad as C, aG as I, aH as K } from "./bitlogin-shared-BbUOttxC.js";
+import { w as d, y, aG as L, x as k, ae as C, aH as I, aI as K } from "./bitlogin-shared-BnB8zwHL.js";
 const J = "nswp:pairq", N = "q1", x = 180, X = 2e3, Q = /^[0-9a-f]{64}$/u, H = /^[A-Za-z0-9_-]{22}$/u;
 function Y(t, e, n) {
   return `${t}/headset/#${N}.${e}.${n}`;
@@ -89,7 +89,7 @@ const gt = R, vt = _, bt = !0, B = "Signing in a headset from your phone is paus
 function ht() {
   throw Object.assign(new Error(B), { code: "paused" });
 }
-const V = 27304, F = 300, Et = 1200, mt = 120, W = "nswp:pair", D = "0123456789ABCDEFGHJKMNPQRSTVWXYZ";
+const V = 27304, W = 300, Et = 1200, mt = 120, F = "nswp:pair", D = "0123456789ABCDEFGHJKMNPQRSTVWXYZ";
 function wt() {
   const t = crypto.getRandomValues(new Uint8Array(8)), e = Array.from(t, (n) => D[n & 31]).join("");
   return `${e.slice(0, 4)}-${e.slice(4)}`;
@@ -131,8 +131,8 @@ const b = /^[0-9a-f]{64}$/u, m = (t, e) => Array.isArray(t) ? t.find((n) => Arra
 function Ct(t, e) {
   const n = t;
   if (!n || n.kind !== V || typeof n.id != "string" || typeof n.pubkey != "string" || !b.test(n.pubkey)) return null;
-  const r = m(n.tags, W), o = m(n.tags, "nswp:origin"), s = Number(m(n.tags, "expiration")), i = d(o);
-  if (!r || !b.test(r) || !i || i !== o || !Number.isSafeInteger(s) || s <= e || s > e + F + 30) return null;
+  const r = m(n.tags, F), o = m(n.tags, "nswp:origin"), s = Number(m(n.tags, "expiration")), i = d(o);
+  if (!r || !b.test(r) || !i || i !== o || !Number.isSafeInteger(s) || s <= e || s > e + W + 30) return null;
   let l = "a device", u, h = !1, f = "", p = "", c, E, g;
   try {
     const a = JSON.parse(String(n.content ?? ""));
@@ -196,13 +196,13 @@ const Ot = () => 10 + crypto.getRandomValues(new Uint32Array(1))[0] % 90;
 export {
   Rt as A,
   _t as B,
-  F as C,
+  W as C,
   J as D,
   It as E,
   X as F,
   V as G,
   Tt as H,
-  W as I,
+  F as I,
   mt as J,
   Et as K,
   Ct as L,
