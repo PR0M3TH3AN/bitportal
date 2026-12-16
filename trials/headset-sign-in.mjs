@@ -100,7 +100,7 @@ try {
   const room = () => page.frames().find((f) => { try { return new URL(f.url()).pathname.startsWith("/walk/"); } catch { return false; } }) ?? page.mainFrame();
   await until(() => room().evaluate(() => window.__bitportalTest?.state?.ready === true), 60000);
   check("the room is inside the page that keeps the screen, as a visitor's is", new URL(page.url()).pathname.startsWith("/shell/"), page.url());
-  await room().evaluate(() => { window.__said = []; window.__bitportalTest.controls.onSay((t) => window.__said.push(t)); });
+  await room().evaluate(() => { window.__said = []; window.__bitportalTest.controls.onSay((t, more) => window.__said.push(more ? `${t} | ${more}` : t)); });
   const said = () => room().evaluate(() => window.__said.slice());
   const presenting = () => room().evaluate(() => window.__bitportalTest.state.xr === "presenting");
   /** A real mouse press at a button's place, wherever it is drawn (the shell's menu, or the room's own page). */
@@ -155,7 +155,7 @@ try {
   const ready = await until(async () => { const o = await offer(); return o && !o.disabled ? o : null; }, 10000);
   check("closed, Back into VR can be pressed", !!ready && ready.go === "Back into VR", ready ?? (await offer()));
   const after = await said();
-  check("and the room says nobody was signed in, plainly", after.some((w) => /^You weren't signed in: the window at login\.bitportal\.network was closed/.test(w)), after);
+  check("and the room says nobody was signed in, plainly, and what to do next; why behind More", after.some((w) => /^You weren't signed in\. Press Sign in to try again\. \| The window at login\.bitportal\.network was closed/.test(w)), after);
   await pressOffer();
   check("one real press on it goes back into VR", await until(presenting, 15000), await room().evaluate(() => window.__bitportalTest.state.xr));
 

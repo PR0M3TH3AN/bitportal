@@ -38,7 +38,8 @@ describe("one line with More", () => {
     const { readFileSync } = (await import(/* @vite-ignore */ ["node", "fs"].join(":"))) as { readFileSync(path: URL, encoding: string): string };
     const main = readFileSync(new URL("../src/walk/main.ts", import.meta.url), "utf8");
     const menu = readFileSync(new URL("../src/shell/menu.ts", import.meta.url), "utf8");
-    expect(main).toContain('controls.say("You weren\'t signed in", `The window at ${signInHost()}');
+    // What to do next on the line itself; why, behind More.
+    expect(main).toContain('controls.say("You weren\'t signed in. Press Sign in to try again.", `The window at ${signInHost()}');
     expect(main).toContain("controls.say(...linesAsOne(text.split(");
     expect(main).not.toContain("controls.say(text)");
     expect(menu).toContain('controls.say("You are home", "What was in your hand');

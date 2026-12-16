@@ -83,7 +83,7 @@ async function headset(name) {
 
   await page.goto(`${PORTAL}/walk/?xr=emulate`, { timeout: 90000 });
   await until(() => ev(() => window.__bitportalTest?.state?.ready === true), 90000);
-  await ev(() => { window.__said = []; window.__bitportalTest.controls.onSay((t) => window.__said.push(t)); });
+  await ev(() => { window.__said = []; window.__bitportalTest.controls.onSay((t, more) => window.__said.push(more ? `${t} | ${more}` : t)); });
   const roomAt = room().url();
 
   // Enter VR: a real mouse press at its button, wherever it is drawn.
@@ -218,11 +218,12 @@ async function headset(name) {
   check(n("its press opens BitLogin's sign-in window, /connect/, one window"), popups.length === before + 1 && !!win && win.url() === `${SIGN_IN}/connect/`, { popups: popups.map((p) => p.url()), opened });
   check(n("out of VR for it"), !(await presenting()), await ev(() => window.__bitportalTest.state.xr));
   check(n("no page error from the press"), errors.length === 0, errors);
-  // The window closed with nobody signed in: the step after sign-in says so.
+  // The window closed with nobody signed in: the step after sign-in says so, and what to do next, on the line itself
+  // (the kit's one line with More: what a visitor just taken out of VR reads first); why, behind its More.
   await win?.close();
   await page.bringToFront();
-  const after = await until(async () => { const s = await ev(() => window.__said.slice()); return s.some((w) => /^You weren't signed in: the window at login\.bitportal\.network was closed/.test(w)) ? s : null; }, 10000);
-  check(n("closed with nobody signed in, the room says so: the step after sign-in is reached"), !!after, await ev(() => window.__said.slice()));
+  const after = await until(async () => { const s = await ev(() => window.__said.slice()); return s.some((w) => /^You weren't signed in\. Press Sign in to try again\. \| The window at login\.bitportal\.network was closed before you allowed BitPortal/.test(w)) ? s : null; }, 10000);
+  check(n("closed with nobody signed in, the room says so and what to do next, why behind More: the step after sign-in is reached"), !!after, await ev(() => window.__said.slice()));
   check(n("the visitor stays in the room"), room().url() === roomAt, room().url());
   check(n("nothing went wrong on the page"), errors.length === 0, errors);
   check(n("nothing was asked of anywhere else"), elsewhere.size === 0, [...elsewhere]);
