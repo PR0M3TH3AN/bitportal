@@ -37,6 +37,17 @@ const ownMenuOn = (frame) => frame.evaluate(`[...document.querySelectorAll("nswp
 const checks = [];
 /** Sections that could not be tried on this run, and why. Never a pass. */
 const skipped = [];
+/** Where two descriptions differ: each path, with what it was and what it is (the first dozen). */
+const diffOf = (a, b, at = "", out = []) => {
+  if (out.length >= 12) return out;
+  if (a === b) return out;
+  if (a && b && typeof a === "object" && typeof b === "object" && Array.isArray(a) === Array.isArray(b)) {
+    for (const k of [...new Set([...Object.keys(a), ...Object.keys(b)])]) diffOf(a[k], b[k], `${at}.${k}`, out);
+    return out;
+  }
+  out.push({ at: at || ".", was: JSON.stringify(a)?.slice(0, 80) ?? null, is: JSON.stringify(b)?.slice(0, 80) ?? null });
+  return out;
+};
 const skip = (section, why, more) => { skipped.push({ section, why, ...(more === undefined ? {} : { more }) }); console.log(`SKIP ${section}: ${why}${more === undefined ? "" : ` ${JSON.stringify(more)}`}`); };
 /** How long after asking for the menu's file the shell tells a place it hasn't the menu (src/shell/main.ts). */
 const GIVES_UP_MS = 8000;
@@ -220,14 +231,16 @@ const answerMs = async (v) => { const heard = await v.shell(() => window.__heard
     const last = before.at(-1)?.world;
     const again = after.filter((w, n) => w.world === (n === 0 ? last : after[n - 1].world)).length;
     const changed = after.length - again;
+    // What the room changed, field by field: whether it is a reaction to the answer or something of its own.
+    const changes = after.map((w, n) => ({ msAfter: Math.round(w.at - has[1].at), fields: diffOf(n === 0 ? last : after[n - 1].world, w.world) }));
     if (again === 0 && changed > 0 && tries < TRIES) {
-      console.log(`  (${section}: try ${tries} of ${TRIES} undecidable, the room changed its own description ${after.map((w) => Math.round(w.at - has[1].at)).join(", ")} ms after the answer, load ${loadavg()[0].toFixed(1)}: again)`);
+      console.log(`  (${section}: try ${tries} of ${TRIES} undecidable, the room changed its own description after the answer, load ${loadavg()[0].toFixed(1)}: again) ${JSON.stringify(changes)}`);
       await v.ctx.close();
       continue;
     }
     check("the two answers carry the same settings", JSON.stringify(has[0].word.settings) === JSON.stringify(has[1].word.settings), { ...facts, gapMs: Math.round(has[1].at - has[0].at) });
     if (again > 0) check("after the second, the room describes itself no more than it had: no description is said again for it", false, { saidAgain: again, changedOfItsOwn: changed, before: before.length });
-    else if (changed > 0) skip(section, "the machine was too slow, or the room late: the room changed its own description just after the second answer, on every try, so this run can't say the answer did nothing", { ...facts, tries, changedOfItsOwn: changed, msAfterTheAnswer: after.map((w) => Math.round(w.at - has[1].at)) });
+    else if (changed > 0) skip(section, "the machine was too slow, or the room late: the room changed its own description just after the second answer, on every try, so this run can't say the answer did nothing", { ...facts, tries, changes, changedOfItsOwn: changed, msAfterTheAnswer: after.map((w) => Math.round(w.at - has[1].at)) });
     else check("after the second, the room describes itself no more than it had: no description is said again for it", true, { before: before.length, after: 0 });
     const own = await v.room().evaluate(() => window.__ownMenus.length);
     check("and the room never put a menu of its own on its page: nothing to flicker", own === 0, { ownMenus: own, chatPanes: await v.room().evaluate(() => window.__chatPanes.length), which: await v.room().evaluate(() => window.__ownMenus.map((m) => ({ at: Math.round(m.at), buttons: m.buttons, still: m.still }))) });

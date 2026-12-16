@@ -607,7 +607,7 @@ if (airlock()) {
   // on (the kit's `atTheDoor`, protocol/02-doors.md). The walk below needs the card at every door, so the visitor turns
   // on "Ask at each door", the one setting for it, by a press on the room's row in this page's menu. (Until the
   // trial answered the worlds' manifests, no door checked out and the card came every time: runner job 27e.)
-  const askedAlready = () => room()?.evaluate(() => JSON.parse(localStorage.getItem("bitportal:settings") ?? "{}").doors === "ask");
+  const askedAlready = () => frameNamed("/walk/")?.evaluate(() => JSON.parse(localStorage.getItem("bitportal:settings") ?? "{}").doors === "ask");
   if (!(await askedAlready())) {
     await openSheet();
     await goTab("Travel");
