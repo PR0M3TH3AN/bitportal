@@ -35,4 +35,32 @@ describe("both hands' pointer rays, one draw", () => {
     rays.update();
     expect(new THREE.Vector3().fromBufferAttribute(at, 1).distanceTo(hand.position)).toBeCloseTo(RAY_LENGTH);
   });
+
+  it("culled by where its rays are now: drawn looking along them, not looking away", () => {
+    const rig = new THREE.Group();
+    const hand = new THREE.Group();
+    hand.position.set(0.15, 1.3, -0.3);
+    rig.add(hand);
+    const rays = createRays([hand]);
+    rig.add(rays.object);
+    rays.update();
+    rig.updateMatrixWorld(true);
+    expect(rays.object.frustumCulled).toBe(true);
+    const seen = (yaw: number) => {
+      const camera = new THREE.PerspectiveCamera(90, 1, 0.1, 100);
+      camera.position.set(0, 1.6, 0);
+      camera.rotation.y = yaw;
+      camera.updateMatrixWorld(true);
+      const frustum = new THREE.Frustum().setFromProjectionMatrix(new THREE.Matrix4().multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
+      return frustum.intersectsObject(rays.object);
+    };
+    expect(seen(0)).toBe(true); // ahead, along the ray
+    expect(seen(Math.PI)).toBe(false); // behind
+    // The hand goes behind the head and points that way: its ray, and its bounds, go with it.
+    hand.position.set(0.15, 1.3, 0.3);
+    hand.quaternion.setFromAxisAngle(new THREE.Vector3(0, 1, 0), Math.PI);
+    rays.update();
+    expect(seen(Math.PI)).toBe(true);
+    expect(seen(0)).toBe(false);
+  });
 });

@@ -23,8 +23,8 @@ export function createRays(controllers: readonly THREE.Object3D[], length = RAY_
   geometry.setAttribute("position", position);
   const object = new THREE.LineSegments(geometry, new THREE.LineBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.55 }));
   object.name = "pointer-rays";
-  // Its points move every frame with the hands: its bounds are never worked out again, so it is never culled by them.
-  object.frustumCulled = false;
+  // Culled as any mesh is, by bounds worked out again each frame from where its segments are now (`update`): drawn only
+  // where a ray is in view (job 42: never culled, it was a draw behind the visitor too).
   const end = new THREE.Vector3();
   return {
     object,
@@ -41,6 +41,7 @@ export function createRays(controllers: readonly THREE.Object3D[], length = RAY_
         at[o + 5] = end.z;
       });
       position.needsUpdate = true;
+      geometry.computeBoundingSphere();
     },
   };
 }

@@ -305,7 +305,8 @@ npm run build && npm run trial -- trials/airlock-vr.mjs
 ### Your hands' rays
 
 In a headset each hand points with a white ray. Both rays are one draw an eye, a
-segment for each hand set from the controllers every frame (`src/walk/rays.ts`):
+segment for each hand set from the controllers every frame (`src/walk/rays.ts`),
+culled by where the rays are now, so nothing is drawn where neither is in view:
 a Line on each controller was a draw an eye for each hand. A hand that isn't
 tracked has no ray. `test/rays.test.ts` pins it.
 
