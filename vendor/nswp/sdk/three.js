@@ -130,7 +130,9 @@ import {
   headYaw,
   heldModelOn,
   heldTagLines,
+  heldUntilWarm,
   hereAs,
+  holdUntilWarm,
   hyperspaceMaterial,
   identityAction,
   identityHost,
@@ -199,7 +201,7 @@ import {
   worldSaves,
   worldSigner,
   youCard
-} from "./shared-7LSEQGCQ.js";
+} from "./shared-FNAIQ3WP.js";
 import {
   DOCENT_LIMITS,
   DOCENT_MESH,
@@ -604,8 +606,10 @@ export {
   heldModelOn,
   heldTagLines,
   heldTurn,
+  heldUntilWarm,
   hereAs,
   holdInHand,
+  holdUntilWarm,
   howHeld,
   hyperspaceMaterial,
   identityAction,

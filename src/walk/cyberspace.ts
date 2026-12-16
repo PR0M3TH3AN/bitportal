@@ -269,8 +269,59 @@ const card = (lines: string[], color: string, w = 768, h = 160, size = 56): THRE
   map.colorSpace = THREE.SRGBColorSpace;
   return new THREE.Mesh(new THREE.PlaneGeometry(w / 180, h / 180), new THREE.MeshBasicMaterial({ map, transparent: true, fog: false }));
 };
-const lineOf = (points: [number, number, number][], color: string, opacity = 1): THREE.Line =>
-  new THREE.Line(new THREE.BufferGeometry().setFromPoints(points.map(([x, y, z]) => new THREE.Vector3(x, y, z))), new THREE.LineBasicMaterial({ color, transparent: opacity < 1, opacity }));
+/**
+ * The material of a place a ray can press and nothing is drawn: never drawn (no draw, where a fully clear plane was
+ * one draw an eye each: 16 of Cyberspace's, the performance session's count on 2026-12-16), and still hit, since a ray
+ * tests a mesh by its shape, not by whether it is drawn (three's Mesh.raycast).
+ */
+const hitArea = (): THREE.MeshBasicMaterial => new THREE.MeshBasicMaterial({ visible: false });
+const lineOf = (points: [number, number, number][], color: string, opacity = 1): THREE.Line => {
+  const line = new THREE.Line(new THREE.BufferGeometry().setFromPoints(points.map(([x, y, z]) => new THREE.Vector3(x, y, z))), new THREE.LineBasicMaterial({ color, transparent: opacity < 1, opacity }));
+  // Still for good once placed: drawn with the others like it, as one (`mergeStillLines`).
+  line.userData.still = true;
+  return line;
+};
+/**
+ * Cyberspace's own still lines (the way in, the rings, the way back's arch, the lectern's feet), each one draw an eye,
+ * made one draw for each opacity: each a run of segments in `root`'s frame, coloured as it was. Called once all are
+ * placed; none of them moves after. Lines anything else adds (the halls', the gates') are left as they are.
+ */
+export function mergeStillLines(root: THREE.Object3D): number {
+  root.updateMatrixWorld(true);
+  const toRoot = new THREE.Matrix4().copy(root.matrixWorld).invert();
+  const byOpacity = new Map<number, { at: number[]; colour: number[] }>();
+  const still: THREE.Line[] = [];
+  root.traverse((o) => {
+    if ((o as THREE.Line).isLine && !(o as THREE.LineSegments).isLineSegments && o.userData.still === true) still.push(o as THREE.Line);
+  });
+  const p = new THREE.Vector3();
+  for (const line of still) {
+    const material = line.material as THREE.LineBasicMaterial;
+    const into = byOpacity.get(material.opacity) ?? { at: [], colour: [] };
+    byOpacity.set(material.opacity, into);
+    const m = new THREE.Matrix4().multiplyMatrices(toRoot, line.matrixWorld);
+    const pos = line.geometry.getAttribute("position");
+    const c = material.color;
+    for (let i = 0; i + 1 < pos.count; i++)
+      for (const j of [i, i + 1]) {
+        p.fromBufferAttribute(pos, j).applyMatrix4(m);
+        into.at.push(p.x, p.y, p.z);
+        into.colour.push(c.r, c.g, c.b);
+      }
+    line.removeFromParent();
+    line.geometry.dispose();
+    material.dispose();
+  }
+  for (const [opacity, { at, colour }] of byOpacity) {
+    const geometry = new THREE.BufferGeometry();
+    geometry.setAttribute("position", new THREE.Float32BufferAttribute(at, 3));
+    geometry.setAttribute("color", new THREE.Float32BufferAttribute(colour, 3));
+    const merged = new THREE.LineSegments(geometry, new THREE.LineBasicMaterial({ vertexColors: true, transparent: opacity < 1, opacity }));
+    merged.name = "cyberspace-lines";
+    root.add(merged);
+  }
+  return still.length;
+}
 const ring = (r: number, color: string, y = 0.02): THREE.Line => {
   const pts: [number, number, number][] = [];
   for (let i = 0; i <= 96; i++) pts.push([Math.cos((i / 96) * Math.PI * 2) * r, y, Math.sin((i / 96) * Math.PI * 2) * r]);
@@ -434,7 +485,7 @@ export function createCyberspace(deps: CyberspaceDeps): Cyberspace {
     const out = {} as Record<Part, THREE.Mesh>;
     for (const name of Object.keys(parts) as Part[]) {
       const [x, y, w, h] = parts[name];
-      const mesh = new THREE.Mesh(new THREE.PlaneGeometry((w / PW) * PANEL_W, (h / PH) * PANEL_H), new THREE.MeshBasicMaterial({ transparent: true, opacity: 0, depthWrite: false }));
+      const mesh = new THREE.Mesh(new THREE.PlaneGeometry((w / PW) * PANEL_W, (h / PH) * PANEL_H), hitArea());
       mesh.position.set(((x + w / 2) / PW - 0.5) * PANEL_W, -PANEL_H / 2 + (0.5 - (y + h / 2) / PH) * PANEL_H, 0.015);
       mesh.name = `cyberspace-${name}${suffix}`;
       lean.add(mesh);
@@ -1071,7 +1122,7 @@ export function createCyberspace(deps: CyberspaceDeps): Cyberspace {
   };
   const searchesHits = [0, 1, 2, 3].map((i) => {
     const [bx, by, bw, bh] = rowAt(i);
-    const mesh = new THREE.Mesh(new THREE.PlaneGeometry((bw / QW) * QBW, (bh / QH) * QBH), new THREE.MeshBasicMaterial({ transparent: true, opacity: 0, depthWrite: false }));
+    const mesh = new THREE.Mesh(new THREE.PlaneGeometry((bw / QW) * QBW, (bh / QH) * QBH), hitArea());
     mesh.position.set(((bx + bw / 2) / QW - 0.5) * QBW, QBY + (0.5 - (by + bh / 2) / QH) * QBH, 0.01);
     mesh.name = `cyberspace-searches-${i}`;
     searchesBoard.add(mesh);
@@ -1356,7 +1407,7 @@ export function createCyberspace(deps: CyberspaceDeps): Cyberspace {
   };
   const refreshHit = (() => {
     const [bx, by, bw, bh] = REFRESH_AT;
-    const mesh = new THREE.Mesh(new THREE.PlaneGeometry((bw / FW) * FBW, (bh / FH) * FBH), new THREE.MeshBasicMaterial({ transparent: true, opacity: 0, depthWrite: false }));
+    const mesh = new THREE.Mesh(new THREE.PlaneGeometry((bw / FW) * FBW, (bh / FH) * FBH), hitArea());
     mesh.position.set(((bx + bw / 2) / FW - 0.5) * FBW, 3.6 + (0.5 - (by + bh / 2) / FH) * FBH, 0.01);
     mesh.name = "cyberspace-feed-refresh";
     feedBoard.add(mesh);
@@ -1364,7 +1415,7 @@ export function createCyberspace(deps: CyberspaceDeps): Cyberspace {
   })();
   const sortHits = FEED_SORTS.map((d, i) => {
     const [bx, by, bw, bh] = sortAt(i);
-    const mesh = new THREE.Mesh(new THREE.PlaneGeometry((bw / FW) * FBW, (bh / FH) * FBH), new THREE.MeshBasicMaterial({ transparent: true, opacity: 0, depthWrite: false }));
+    const mesh = new THREE.Mesh(new THREE.PlaneGeometry((bw / FW) * FBW, (bh / FH) * FBH), hitArea());
     mesh.position.set(((bx + bw / 2) / FW - 0.5) * FBW, 3.6 + (0.5 - (by + bh / 2) / FH) * FBH, 0.01);
     mesh.name = `cyberspace-feed-${d.id}`;
     feedBoard.add(mesh);
@@ -1535,6 +1586,7 @@ export function createCyberspace(deps: CyberspaceDeps): Cyberspace {
   pool.raycast = () => {};
   pool.name = "cyberspace-pool";
   group.add(pool);
+  mergeStillLines(group);
   const eyeHere = new THREE.Vector3();
   const gatesNow = (): { gate: PortalGate; arm: Arm }[] => (Object.keys(halls) as Arm[]).flatMap((arm) => [...(halls[arm]?.gates ?? [])].map((gate) => ({ gate, arm })));
   return {

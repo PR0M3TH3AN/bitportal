@@ -635,13 +635,13 @@ function createEnvironment(accent, opts = {}) {
     const rand = seeded(20261117 + seed);
     const alloy = createAlloy(glow, { ground, gloss: 0.6, speed: 0.25, reach: 5 });
     ticking.push(alloy);
-    const shapes = skylineShapes();
-    const each = shapes.towers.map(() => []);
+    const shapes2 = skylineShapes();
+    const each = shapes2.towers.map(() => []);
     const snap = (n) => Math.round(n / 2) * 2;
     const up = new THREE.Vector3(0, 1, 0);
     const place = (out, w, h) => {
       const angle = rand() * Math.PI * 2;
-      const kind = Math.floor(rand() * shapes.towers.length);
+      const kind = Math.floor(rand() * shapes2.towers.length);
       each[kind].push(
         new THREE.Matrix4().compose(
           new THREE.Vector3(snap(Math.sin(angle) * out), 0, snap(Math.cos(angle) * out)),
@@ -662,7 +662,7 @@ function createEnvironment(accent, opts = {}) {
       archAt.push(new THREE.Matrix4().compose(new THREE.Vector3(Math.sin(angle) * out, 0, Math.cos(angle) * out), new THREE.Quaternion().setFromAxisAngle(up, angle), new THREE.Vector3(size, size, size)));
     }
     const skyline = new THREE.Mesh(
-      bakePlaced([...shapes.towers.map((shape, k) => ({ geometry: shape.geometry(), at: each[k] })), { geometry: shapes.arch.geometry(), at: archAt }]),
+      bakePlaced([...shapes2.towers.map((shape, k) => ({ geometry: shape.geometry(), at: each[k] })), { geometry: shapes2.arch.geometry(), at: archAt }]),
       alloy
     );
     skyline.name = "skyline";
@@ -986,10 +986,10 @@ function createChimera(mix, createWorker = () => new Worker("/chimera/60ae9f9/wo
   const cache = /* @__PURE__ */ new Map();
   let size = 0, generation = 0, worker, stopSource;
   let pending;
-  let timer;
+  let timer2;
   const audible = () => ctx.state === "running" && mix.audible();
   function retire() {
-    clearTimeout(timer);
+    clearTimeout(timer2);
     worker?.terminate();
     worker = void 0;
     pending?.done();
@@ -1014,7 +1014,7 @@ function createChimera(mix, createWorker = () => new Worker("/chimera/60ae9f9/wo
     const fail = () => {
       if (pending === job) retire();
     };
-    timer = setTimeout(fail, 6e3);
+    timer2 = setTimeout(fail, 6e3);
     w.onerror = w.onmessageerror = fail;
     w.onmessage = ({ data }) => {
       if (pending !== job) return;
@@ -1031,7 +1031,7 @@ function createChimera(mix, createWorker = () => new Worker("/chimera/60ae9f9/wo
         }
         cache.set(key, buf);
         size += samples.byteLength;
-        clearTimeout(timer);
+        clearTimeout(timer2);
         pending = void 0;
         done(buf);
       } catch {
@@ -2277,10 +2277,10 @@ function createMenuDrawing(controls, opts = {}) {
       if (opts.shown && !opts.shown()) return false;
       const view = headsetBar(controls.view());
       if (!view.sections.some((s) => s.id === d.section)) d.section = view.sections[0]?.id ?? "";
-      const look = { aimed: d.aimed, hollow: d.hollow, rows: d.rowsScroll, tabs: d.tabsScroll, section: d.section };
+      const look2 = { aimed: d.aimed, hollow: d.hollow, rows: d.rowsScroll, tabs: d.tabsScroll, section: d.section };
       const slid = (s) => ({ ...s, items: s.items.map((i) => i.slider ? { ...i, at: [i.slider.value(), i.slider.max(), i.slider.text?.() ?? ""] } : i) });
       const now = saidNow();
-      const sig = JSON.stringify([view.title, view.theme, view.looks, view.pins, view.pinsFull, view.sections.map(slid), look, now]);
+      const sig = JSON.stringify([view.title, view.theme, view.looks, view.pins, view.pinsFull, view.sections.map(slid), look2, now]);
       let drew = false;
       if (sig !== sheetDrawn) {
         sheetDrawn = sig;
@@ -2685,17 +2685,17 @@ var backAfterOutsideEnd = (host, gone) => {
     offered = true;
     host.back(gone);
   };
-  const look = setInterval(() => {
+  const look2 = setInterval(() => {
     if (host.presenting()) return;
-    clearInterval(look);
+    clearInterval(look2);
     offer();
   }, OUTSIDE_END_LOOK_MS);
   void gone.then(
     () => {
-      clearInterval(look);
+      clearInterval(look2);
       if (!host.presenting()) offer();
     },
-    () => clearInterval(look)
+    () => clearInterval(look2)
   );
 };
 var leaving = /* @__PURE__ */ new WeakMap();
@@ -2733,9 +2733,9 @@ function outOfVr(controls, open, why) {
 function whenWindowGone(win) {
   if (!win) return Promise.resolve();
   return new Promise((done) => {
-    const look = setInterval(() => {
+    const look2 = setInterval(() => {
       if (!win.closed) return;
-      clearInterval(look);
+      clearInterval(look2);
       done();
     }, 400);
   });
@@ -3419,8 +3419,8 @@ async function askService(receipt) {
   if (typeof fetch !== "function") return "unknown";
   try {
     const ctl = new AbortController();
-    const timer = setTimeout(() => ctl.abort(), 6e3);
-    const res = await fetch(`${receipt.issuer.service}/entitlements/${encodeURIComponent(receipt.fulfillment)}/status`, { credentials: "omit", cache: "no-store", redirect: "error", referrerPolicy: "no-referrer", signal: ctl.signal }).finally(() => clearTimeout(timer));
+    const timer2 = setTimeout(() => ctl.abort(), 6e3);
+    const res = await fetch(`${receipt.issuer.service}/entitlements/${encodeURIComponent(receipt.fulfillment)}/status`, { credentials: "omit", cache: "no-store", redirect: "error", referrerPolicy: "no-referrer", signal: ctl.signal }).finally(() => clearTimeout(timer2));
     if (!res.ok) return "unknown";
     const said = await res.json();
     if (!said || typeof said !== "object") return "unknown";
@@ -3471,7 +3471,7 @@ function createPaidGate(opts) {
   let worldName = "";
   const offers = /* @__PURE__ */ new Map();
   const unread = /* @__PURE__ */ new Map();
-  let held = null;
+  let held2 = null;
   const takenBack = /* @__PURE__ */ new Set();
   const asked2 = /* @__PURE__ */ new Map();
   let endsAt = 0;
@@ -3518,7 +3518,7 @@ function createPaidGate(opts) {
     clearTimeout(endTimer);
     clearTimeout(graceTimer);
     endsAt = 0;
-    held = null;
+    held2 = null;
     set("shut", why2);
   };
   const believe = (event, listing, buyer) => {
@@ -3529,17 +3529,17 @@ function createPaidGate(opts) {
   const lasts = (r) => r.expiresAt === null || r.expiresAt * 1e3 > now();
   const best = (all) => all.filter((r) => !!r && lasts(r)).sort((a, b) => a.expiresAt === null ? -1 : b.expiresAt === null ? 1 : b.expiresAt - a.expiresAt)[0] ?? null;
   const openUp = (r) => {
-    held = r;
+    held2 = r;
     clearTimeout(endTimer);
     clearTimeout(graceTimer);
     endsAt = 0;
-    if (r.expiresAt !== null) endTimer = setTimeout(() => void look(true), Math.max(0, Math.min(r.expiresAt * 1e3 - now(), 2 ** 31 - 1)));
+    if (r.expiresAt !== null) endTimer = setTimeout(() => void look2(true), Math.max(0, Math.min(r.expiresAt * 1e3 - now(), 2 ** 31 - 1)));
     const was = state;
     set("open", "");
     if (was === "open") changed();
   };
   const ending = () => {
-    held = null;
+    held2 = null;
     clearTimeout(endTimer);
     clearTimeout(graceTimer);
     endsAt = now() + GATE_TIMES.grace * 1e3;
@@ -3563,7 +3563,7 @@ function createPaidGate(opts) {
       openUp(r);
       if (!due) return;
       const said2 = await askAbout(r);
-      if (disposed || held?.fulfillment !== r.fulfillment) return;
+      if (disposed || held2?.fulfillment !== r.fulfillment) return;
       if (said2 === "taken-back") return shut("taken-back");
       if (said2 === "unknown" && now() - Math.max(goodAt()[r.fulfillment] ?? 0, r.issuedAt * 1e3) >= GATE_TIMES.goodFor * 1e3) shut("unchecked");
       return;
@@ -3573,16 +3573,16 @@ function createPaidGate(opts) {
     if (said === "stands") return openUp(r);
     if (state !== "ending") shut(said === "taken-back" ? "taken-back" : "unchecked");
   };
-  const look = async (ended2 = false) => {
+  const look2 = async (ended2 = false) => {
     if (disposed || state === "free") return;
     const mine = ++round2;
     const signer = opts.signer();
-    if (signer && !unwatch) unwatch = signer.onChange(() => void look());
+    if (signer && !unwatch) unwatch = signer.onChange(() => void look2());
     const buyer = signer?.state === "unlocked" ? signer.pubkey : null;
     if (!signer && seeking2 < 10) {
       seeking2++;
       clearTimeout(seekTimer);
-      seekTimer = setTimeout(() => void look(), 3e3);
+      seekTimer = setTimeout(() => void look2(), 3e3);
     }
     if (isBlocked(buyer)) return shut("blocked");
     if (byInvitation) {
@@ -3596,10 +3596,10 @@ function createPaidGate(opts) {
       return set("open", "");
     }
     if (!signer || !buyer) return shut(signer ? "signed-out" : "no-signer");
-    if (held && held.buyer !== buyer) held = null;
+    if (held2 && held2.buyer !== buyer) held2 = null;
     const got = await Promise.all(listings.map((l) => signer.have(l).then((r) => r ? believe(r.event, l, buyer) : null).catch(() => null)));
     if (disposed || mine !== round2) return;
-    const found = best([...got, held && !takenBack.has(held.fulfillment) ? held : null]);
+    const found = best([...got, held2 && !takenBack.has(held2.fulfillment) ? held2 : null]);
     if (found) return take(found, mine);
     if (state === "ending") return;
     if (ended2 && state === "open") return ending();
@@ -3679,7 +3679,7 @@ function createPaidGate(opts) {
     applyLists(got?.events ?? [], answered);
     clearTimeout(listTimer);
     if (answered) listRetries = 0;
-    else listTimer = setTimeout(() => void readLists().then(() => look()), Math.min(2e4 * 2 ** listRetries++, GATE_TIMES.look * 1e3));
+    else listTimer = setTimeout(() => void readLists().then(() => look2()), Math.min(2e4 * 2 ** listRetries++, GATE_TIMES.look * 1e3));
   };
   const begin = async () => {
     let access = null;
@@ -3723,7 +3723,7 @@ function createPaidGate(opts) {
       const remembered = lists.subjects.some((s) => rememberedLists()[listD("user-deny", s)] || byInvitation && rememberedLists()[listD("user-allow", s)]);
       if (remembered) {
         applyLists([]);
-        void readLists().then(() => look());
+        void readLists().then(() => look2());
       } else await readLists();
       if (disposed) return;
     }
@@ -3731,9 +3731,9 @@ function createPaidGate(opts) {
     const signer = opts.signer();
     if (signer) await signer.whenAnswered(4e3).catch(() => void 0);
     if (disposed) return;
-    if (signer && !unwatch) unwatch = signer.onChange(() => void look());
-    lookTimer = setInterval(() => void (lists ? readLists().then(() => look()) : look()), GATE_TIMES.look * 1e3);
-    await look();
+    if (signer && !unwatch) unwatch = signer.onChange(() => void look2());
+    lookTimer = setInterval(() => void (lists ? readLists().then(() => look2()) : look2()), GATE_TIMES.look * 1e3);
+    await look2();
   };
   if (state !== "free") void begin();
   const offerList = () => listings.flatMap((l) => offers.has(l) ? [{ listing: l, name: offers.get(l).name, sats: offers.get(l).sats, term: offers.get(l).term, words: priceWords(offers.get(l)) }] : []);
@@ -3782,7 +3782,7 @@ function createPaidGate(opts) {
       return !paid || offers.size > 0 || unread.size > 0;
     },
     get until() {
-      return state === "open" && held ? held.expiresAt : null;
+      return state === "open" && held2 ? held2.expiresAt : null;
     },
     get signedIn() {
       return signedIn();
@@ -3858,7 +3858,7 @@ function createPaidGate(opts) {
       }
       rememberList(d, signed);
       applyLists([signed]);
-      void look();
+      void look2();
       const sent2 = await sendWell(signed, { own: ownRelays, usual: opts.relays ?? DEFAULT_RELAYS2, ...opts.publish ? { publish: opts.publish } : {}, ...opts.query ? { query: opts.query } : {}, now }).catch(() => null);
       const done = change === "allow" ? "Invited." : change === "unallow" ? "Taken off the list." : change === "block" ? "Kept out." : "No longer kept out.";
       if (!sent2 || sent2.took === 0) return { ok: true, said: `${done} It holds here, but no relay took the list yet, so nobody else sees the change.` };
@@ -3893,14 +3893,14 @@ function createPaidGate(opts) {
       if (reason === "no-manifest") return begin();
       retries = 0;
       await Promise.all([readOffers(), readLists()]);
-      await look();
+      await look2();
     },
     onChange(fn) {
       watchers.add(fn);
       return () => void watchers.delete(fn);
     },
     info() {
-      return { state, open: state === "free" || state === "open" || state === "ending", reason, why: why(), offers: offerList(), unread: Object.fromEntries(unread), until: state === "open" && held ? held.expiresAt : null, endsAt: endsAt ? Math.round(endsAt / 1e3) : null, signedIn: signedIn(), buying, listings: [...listings], lists: listState, changing, ownerBlocked: ownerBlocked.length, namedOnly, takesGuests, guestItems, byInvitation, invites: inviteState, invited: invited.length };
+      return { state, open: state === "free" || state === "open" || state === "ending", reason, why: why(), offers: offerList(), unread: Object.fromEntries(unread), until: state === "open" && held2 ? held2.expiresAt : null, endsAt: endsAt ? Math.round(endsAt / 1e3) : null, signedIn: signedIn(), buying, listings: [...listings], lists: listState, changing, ownerBlocked: ownerBlocked.length, namedOnly, takesGuests, guestItems, byInvitation, invites: inviteState, invited: invited.length };
     },
     dispose() {
       disposed = true;
@@ -4137,7 +4137,7 @@ function createPeople(opts) {
   let known = null;
   let looking = null;
   let offered = null;
-  const look = async (who) => {
+  const look2 = async (who) => {
     const kept2 = readKept(who);
     const onNewer = (later) => {
       const newer = newestFollows(later.events.filter((e) => verifyEvent2(e)), who);
@@ -4168,7 +4168,7 @@ function createPeople(opts) {
     }
     if (known && known.who !== who) known = null;
     if (!fresh && known && now() - known.at < FRESH_MS2) return followsIn(known.list);
-    looking ??= look(who).finally(() => {
+    looking ??= look2(who).finally(() => {
       looking = null;
     });
     await looking;
@@ -4415,12 +4415,13 @@ function createWorldSigner(opts) {
   const watchers = /* @__PURE__ */ new Set();
   const pending = /* @__PURE__ */ new Map();
   const kept2 = /* @__PURE__ */ new Map();
+  const shownFor = /* @__PURE__ */ new Set();
   const askAbout = (request, read, ms = 8e3) => new Promise((done) => {
-    const timer = setTimeout(() => {
+    const timer2 = setTimeout(() => {
       kept2.delete(request.id);
       done(null);
     }, ms);
-    kept2.set(request.id, { answer: (reply) => done(reply ? read(reply) : null), timer });
+    kept2.set(request.id, { answer: (reply) => done(reply ? read(reply) : null), timer: timer2 });
     tell(request);
   });
   const put = /* @__PURE__ */ new Map();
@@ -4545,11 +4546,11 @@ function createWorldSigner(opts) {
         changed();
       }
     }
-    const timer = setTimeout(() => {
+    const timer2 = setTimeout(() => {
       put.delete(request.id);
       done(null);
     }, o.within ?? 8e3);
-    put.set(request.id, { shown: false, finish: (reply) => done(reply ? read(reply) : null), timer, ...o.drawn ? { drawn: o.drawn } : {} });
+    put.set(request.id, { shown: false, finish: (reply) => done(reply ? read(reply) : null), timer: timer2, ...o.drawn ? { drawn: o.drawn } : {} });
     tell(request);
   });
   const onMessage = (e) => {
@@ -4631,6 +4632,32 @@ function createWorldSigner(opts) {
       if (!showPage()) end(null);
       return;
     }
+    if (reply.t === "asking") {
+      const asked2 = kept2.get(reply.id) ?? pending.get(reply.id);
+      if (!asked2 || shownFor.has(reply.id)) return;
+      shownFor.add(reply.id);
+      const giveUp = () => {
+        shownFor.delete(reply.id);
+        const q = kept2.get(reply.id);
+        if (q) {
+          kept2.delete(reply.id);
+          return q.answer(null);
+        }
+        const p = pending.get(reply.id);
+        if (p) {
+          pending.delete(reply.id);
+          p.done(null);
+        }
+      };
+      clearTimeout(asked2.timer);
+      asked2.timer = setTimeout(giveUp, ASK_PERSON_MS);
+      if (!showPage()) {
+        clearTimeout(asked2.timer);
+        giveUp();
+      }
+      return;
+    }
+    shownFor.delete(reply.id);
     const question = kept2.get(reply.id);
     if (question) {
       kept2.delete(reply.id);
@@ -4696,9 +4723,9 @@ function createWorldSigner(opts) {
     const opened = win;
     beginSignIn(opened);
     const done = new Promise((answer) => {
-      const look = setInterval(() => {
+      const look2 = setInterval(() => {
         if (!opened.closed || disposed) return;
-        clearInterval(look);
+        clearInterval(look2);
         tell({ t: "state", id: `s${++n}` });
         setTimeout(() => answer(ok()), 1500);
       }, 400);
@@ -4710,11 +4737,11 @@ function createWorldSigner(opts) {
     const id = `p${++n}`;
     return new Promise((answer) => {
       const done = (pass, grant) => answer(pass ? { pass, ...grant ? { device: grant } : {} } : null);
-      const timer = setTimeout(() => {
+      const timer2 = setTimeout(() => {
         pending.delete(id);
         done(null);
       }, 8e3);
-      pending.set(id, { session, done, timer });
+      pending.set(id, { session, done, timer: timer2 });
       tell({ t: "pass", id, session });
     });
   };
@@ -4959,11 +4986,11 @@ function createWorldSigner(opts) {
       const asked2 = { kind: note.kind, content: note.content, tags: note.tags ?? [] };
       const id = `q${++n}`;
       return new Promise((done) => {
-        const timer = setTimeout(() => {
+        const timer2 = setTimeout(() => {
           pending.delete(id);
           done(null);
         }, 8e3);
-        pending.set(id, { asked: asked2, done, timer });
+        pending.set(id, { asked: asked2, done, timer: timer2 });
         tell({ t: "sign", id, event: asked2 });
       });
     },
@@ -5057,11 +5084,11 @@ function createWorldSigner(opts) {
       if (answered || disposed) return Promise.resolve();
       return new Promise((done) => {
         const go = () => {
-          clearTimeout(timer);
+          clearTimeout(timer2);
           firstAnswer.delete(go);
           done();
         };
-        const timer = setTimeout(go, ms);
+        const timer2 = setTimeout(go, ms);
         firstAnswer.add(go);
       });
     },
@@ -5182,10 +5209,10 @@ var identitySection = () => ({
     const host = identityHost();
     if (!signerNamed()) return host ? `Who you are and how you look are kept by ${host}, the place you set out from, and are the same in every world. Changing either takes you there and brings you back here.` : "";
     const at3 = worldSigner().host ?? "your sign-in address";
-    const look = host ? `How you look is kept by ${host}, the place you set out from: changing it takes you there and brings you back.` : "";
+    const look2 = host ? `How you look is kept by ${host}, the place you set out from: changing it takes you there and brings you back.` : "";
     const visit = worldSigner().remembered === false ? ` It lasts for this visit: next time, ${at3} asks again. Whether it remembers this world is yours to choose when it asks.` : "";
-    if (worldSigner().state === "unlocked") return `You are signed in here by ${at3}.${visit} Signing out here makes you a guest in this world, and nowhere else. ${look}`.trim();
-    return `Signing in is done by ${at3}, which asks you itself: this world never sees a password. Until you sign in here, everyone sees a guest. ${look}`.trim();
+    if (worldSigner().state === "unlocked") return `You are signed in here by ${at3}.${visit} Signing out here makes you a guest in this world, and nowhere else. ${look2}`.trim();
+    return `Signing in is done by ${at3}, which asks you itself: this world never sees a password. Until you sign in here, everyone sees a guest. ${look2}`.trim();
   }
 });
 var going = false;
@@ -7210,12 +7237,12 @@ void main() {
       if (stopped) return;
       stopped = true;
       let tries = 40;
-      const release = () => {
-        if (session.renderState.baseLayer === mine && !ended.has(session) && --tries > 0) return void setTimeout(release, 250);
+      const release2 = () => {
+        if (session.renderState.baseLayer === mine && !ended.has(session) && --tries > 0) return void setTimeout(release2, 250);
         canvas.remove();
         gl.getExtension("WEBGL_lose_context")?.loseContext();
       };
-      setTimeout(release, 0);
+      setTimeout(release2, 0);
     }
   };
   return quiet;
@@ -7472,7 +7499,7 @@ var AtlasBatch = class {
     const mesh = this.mesh;
     const matrices = mesh.instanceMatrix.array;
     const uv = this.uv.array;
-    const look = this.look.array;
+    const look2 = this.look.array;
     const tint = this.tint.array;
     let changed = mesh.count !== n;
     let cx = 0;
@@ -7496,7 +7523,7 @@ var AtlasBatch = class {
       const top = 1 - (s.rect.y + s.padY) / p;
       changed = put4(uv, i, left, top - s.h / p, left + s.w / p, top) || changed;
       const mat = label.material;
-      changed = put4(look, i, label.center.x, label.center.y, mat.rotation, mat.sizeAttenuation ? 1 : 0) || changed;
+      changed = put4(look2, i, label.center.x, label.center.y, mat.rotation, mat.sizeAttenuation ? 1 : 0) || changed;
       changed = put4(tint, i, mat.color.r, mat.color.g, mat.color.b, mat.opacity) || changed;
     }
     mesh.count = n;
@@ -7834,7 +7861,12 @@ function repaint(sprite, maker, canvas, text) {
 // packages/sdk/src/warm.ts
 var WARM = {
   /** The longest the warm waits for the browser to finish compiling, in ms: past it, the rest is left to the first frame. */
-  withinMs: 3e3
+  withinMs: 3e3,
+  /**
+   * The longest `holdUntilWarm` keeps the held hands and controllers undrawn, in ms. A visitor entering a headset who
+   * sees no hands reads it as broken, so past this they are shown and the rest of their programs is made in a frame.
+   */
+  handsWithinMs: 150
 };
 async function warmPrograms(renderer, scene, camera, within = WARM.withinMs) {
   const start = performance.now();
@@ -7849,10 +7881,10 @@ async function warmPrograms(renderer, scene, camera, within = WARM.withinMs) {
     }
     const parallel = renderer.extensions?.has?.("KHR_parallel_shader_compile") ?? true;
     const made2 = parallel && typeof renderer.compileAsync === "function" ? renderer.compileAsync(scene, camera) : Promise.resolve(renderer.compile(scene, camera));
-    let timer;
-    const late = new Promise((done) => timer = setTimeout(() => done("late"), Math.max(0, within)));
+    let timer2;
+    const late = new Promise((done) => timer2 = setTimeout(() => done("late"), Math.max(0, within)));
     whole = await Promise.race([made2, late]) !== "late";
-    clearTimeout(timer);
+    clearTimeout(timer2);
   } catch {
     return counted(false);
   }
@@ -7875,6 +7907,99 @@ async function warmPrograms(renderer, scene, camera, within = WARM.withinMs) {
   }
   return counted(whole);
 }
+function holdUntilWarm(object, o = {}) {
+  if (held.has(object)) return;
+  const own = Object.getOwnPropertyDescriptor(object, "visible");
+  if (own && !("value" in own)) return;
+  const hold = { object, wanted: object.visible !== false, warming: false, cap: null };
+  held.set(object, hold);
+  hold.cap = setTimeout(() => release(hold), Math.max(0, o.withinMs ?? WARM.withinMs));
+  Object.defineProperty(object, "visible", {
+    configurable: true,
+    enumerable: true,
+    get: () => false,
+    set: (v) => void (hold.wanted = v)
+  });
+  look();
+  queueMicrotask(look);
+  timer ??= setInterval(look, 50);
+}
+function heldUntilWarm() {
+  return held.size;
+}
+var held = /* @__PURE__ */ new Map();
+var timer = null;
+var hooked2 = /* @__PURE__ */ new WeakSet();
+var sceneHolding = (o) => {
+  let top = o;
+  while (top.parent) top = top.parent;
+  return top.isScene ? top : null;
+};
+var release = (hold) => {
+  if (held.get(hold.object) !== hold) return;
+  held.delete(hold.object);
+  if (hold.cap) clearTimeout(hold.cap);
+  delete hold.object.visible;
+  hold.object.visible = hold.wanted;
+  if (!held.size && timer) {
+    clearInterval(timer);
+    timer = null;
+  }
+};
+var look = () => {
+  for (const hold of held.values()) {
+    const scene = sceneHolding(hold.object);
+    if (scene && !hooked2.has(scene)) {
+      hooked2.add(scene);
+      onSceneFrame(scene, pump);
+    }
+  }
+};
+var materialsIn = (o) => {
+  const seen = /* @__PURE__ */ new Set();
+  o.traverse((x) => {
+    const m = x.material;
+    if (!(x.isMesh || x.isPoints || x.isLine || x.isSprite)) return;
+    for (const material of Array.isArray(m) ? m : m ? [m] : []) seen.add(material);
+  });
+  return [...seen];
+};
+var programOf = (renderer, m) => renderer.properties.get(m).currentProgram;
+var pump = (renderer, scene, camera) => {
+  if (!held.size) return;
+  const r = renderer;
+  for (const hold of [...held.values()]) {
+    if (hold.warming || sceneHolding(hold.object) !== scene) continue;
+    const materials = materialsIn(hold.object);
+    const unmade = materials.filter((m) => !programOf(r, m));
+    const parallel = r.extensions?.has?.("KHR_parallel_shader_compile") ?? false;
+    if (!unmade.length || !parallel || typeof r.compileAsync !== "function") {
+      release(hold);
+      continue;
+    }
+    hold.warming = true;
+    setTimeout(() => {
+      if (held.get(hold.object) !== hold) return;
+      let made2;
+      try {
+        made2 = r.compileAsync(hold.object, camera, scene);
+      } catch {
+        return release(hold);
+      }
+      made2.then(() => {
+        for (const m of materials) {
+          const program = programOf(r, m);
+          if (!program || program.isReady?.() === false) continue;
+          try {
+            program.getUniforms?.();
+          } catch {
+          }
+        }
+      }).catch(() => {
+      }).finally(() => release(hold));
+    }, 0);
+  }
+};
 
 // packages/sdk/src/carried.ts
 import { CARRIED_KEY, stayedWords } from "@nswp/core";
@@ -7995,13 +8120,13 @@ function watchFresh(o = {}) {
   const onShow = (e) => {
     if (e.persisted) void check(true);
   };
-  let timer;
+  let timer2;
   const unhear = o.builds ? o.builds(built) : !o.manual ? localBuilds(built) : () => {
   };
   if (!o.manual && typeof document !== "undefined") {
     document.addEventListener("visibilitychange", onVisible);
     addEventListener("pageshow", onShow);
-    timer = setInterval(() => {
+    timer2 = setInterval(() => {
       if (document.visibilityState === "visible") void check(false);
     }, EVERY_MS);
     void check(false);
@@ -8015,7 +8140,7 @@ function watchFresh(o = {}) {
     stop() {
       stopped = true;
       unhear();
-      clearInterval(timer);
+      clearInterval(timer2);
       if (typeof document !== "undefined") {
         document.removeEventListener("visibilitychange", onVisible);
         removeEventListener("pageshow", onShow);
@@ -8453,19 +8578,19 @@ function createOwnGrips(o) {
   const slots = o.controllers.map((ray, i) => {
     const grip = o.grips?.[i] ?? o.renderer.xr.getControllerGrip?.(i) ?? ray;
     if (grip !== ray && !grip.parent) (ray.parent ?? o.rig).add(grip);
-    const held = new THREE10.Object3D();
-    held.name = "nswp-hand-grip";
-    held.matrixAutoUpdate = false;
-    held.visible = false;
-    (grip.parent ?? o.rig).add(held);
-    const slot = { grip, held, source: null, closed: null, pinch: null };
+    const held2 = new THREE10.Object3D();
+    held2.name = "nswp-hand-grip";
+    held2.matrixAutoUpdate = false;
+    held2.visible = false;
+    (grip.parent ?? o.rig).add(held2);
+    const slot = { grip, held: held2, source: null, closed: null, pinch: null };
     if (grip !== ray) {
       grip.addEventListener("connected", ((e) => void (slot.source = e.data ?? null)));
       grip.addEventListener("disconnected", (() => {
         slot.source = null;
         slot.closed = null;
         slot.pinch = null;
-        held.visible = false;
+        held2.visible = false;
       }));
     }
     return slot;
@@ -8552,10 +8677,10 @@ function nearest(color, palette) {
   }
   return best.clone();
 }
-function buildHead(b, look, main, accent, omit) {
+function buildHead(b, look2, main, accent, omit) {
   let fit;
   const shade = (row) => ({ color: main, shade: 0.85 + row * 0.1 });
-  switch (look.head) {
+  switch (look2.head) {
     case "square":
       b.box([0.24, 0.24, 0.24], [0, 0, 0], { color: main, bevel: 0.03, panel: { margin: 0.045, depth: 0.012, faces: "x+ x- z+ y+" } });
       fit = { front: 0.12, top: 0.12, half: 0.085 };
@@ -8582,11 +8707,11 @@ function buildHead(b, look, main, accent, omit) {
   }
   b.lathe([[0.06, -0.135], [0.075, -0.125]], [0, 0, 0], 8, () => ({ glow: 0.8 }), { turn: Math.PI / 8 });
   const { front, half } = fit;
-  const tallFace = look.face === "tee" || look.face === "wide";
+  const tallFace = look2.face === "tee" || look2.face === "wide";
   b.box([half * 2 + 0.03, tallFace ? 0.13 : 0.085, 0.03], [0, tallFace ? 0 : 0.02, -(front - 6e-3)], { color: DARK, bevel: 8e-3 });
   const z = -(front + 95e-4);
   const lit = (w, h, x, y) => b.quad([x - w / 2, y - h / 2, z], [x + w / 2, y - h / 2, z], [x + w / 2, y + h / 2, z], [x - w / 2, y + h / 2, z], { glow: 1 }, [0, 0, -1]);
-  switch (look.face) {
+  switch (look2.face) {
     case "split":
       lit(half * 0.72, 0.04, -half * 0.52, 0.02);
       lit(half * 0.72, 0.04, half * 0.52, 0.02);
@@ -8610,7 +8735,7 @@ function buildHead(b, look, main, accent, omit) {
   }
   if (omit.has("accessory")) return;
   const t = fit.top;
-  switch (look.accessory) {
+  switch (look2.accessory) {
     case "antenna":
       b.lathe([[0.012, t - 0.03], [6e-3, t + 0.2]], [fit.half * 0.8, 0, 0.02], 4, () => ({ color: accent }));
       b.box([0.024, 0.024, 0.024], [fit.half * 0.8, t + 0.21, 0.02], { glow: 1 });
@@ -8633,11 +8758,11 @@ function buildHead(b, look, main, accent, omit) {
       break;
   }
 }
-function buildBody(b, look, main, accent, omit, proven = false) {
-  const k = look.build === "slight" ? 0.86 : look.build === "broad" ? 1.2 : 1;
+function buildBody(b, look2, main, accent, omit, proven = false) {
+  const k = look2.build === "slight" ? 0.86 : look2.build === "broad" ? 1.2 : 1;
   const cloth = (row, rows, side, sides, turn3 = 0) => {
     const a = (side + 0.5) / sides * Math.PI * 2 + turn3;
-    switch (look.pattern) {
+    switch (look2.pattern) {
       case "halves":
         return Math.cos(a) > 0 ? accent : main;
       case "stripe":
@@ -8652,14 +8777,14 @@ function buildBody(b, look, main, accent, omit, proven = false) {
   };
   const turned = (profile, sides, band, turn3 = 0) => b.lathe(profile, [0, 0, 0], sides, (row, side) => row === 0 ? { glow: 0.4 } : row === band ? { glow: 0.75 } : { color: cloth(row, profile.length - 1, side, sides, turn3), shade: 0.9 + row % 2 * 0.18 }, { turn: turn3 });
   let chest;
-  switch (look.body) {
+  switch (look2.body) {
     case "coat":
       turned([[0.03, -0.24], [0.165 * k, -0.25], [0.18 * k, 0.1], [0.205 * k, 0.17], [0.205 * k, 0.195], [0.1, 0.25], [5e-4, 0.25]], 4, 3, Math.PI / 4);
       chest = 0.125 * k;
       break;
     case "plate":
       b.lathe([[0.03, -0.2], [0.11 * k, -0.25], [0.08 * k, -0.02]], [0, 0, 0], 8, (row) => row === 0 ? { glow: 0.4 } : { color: main, shade: 0.9 }, { turn: Math.PI / 8 });
-      b.box([0.31 * k, 0.26, 0.18], [0, 0.11, 0], { color: look.pattern === "plain" ? main : accent, bevel: 0.035, panel: { margin: 0.05, depth: 0.014, faces: "z+ x+ x-" } });
+      b.box([0.31 * k, 0.26, 0.18], [0, 0.11, 0], { color: look2.pattern === "plain" ? main : accent, bevel: 0.035, panel: { margin: 0.05, depth: 0.014, faces: "z+ x+ x-" } });
       b.box([0.33 * k, 0.012, 0.2], [0, -0.022, 0], { glow: 0.75 });
       chest = 0.09;
       break;
@@ -8672,7 +8797,7 @@ function buildBody(b, look, main, accent, omit, proven = false) {
       chest = 0.108 * k;
   }
   if (!omit.has("shoulders")) {
-    switch (look.shoulders) {
+    switch (look2.shoulders) {
       case "pads":
         for (const side of [-1, 1]) {
           b.box([0.12, 0.06, 0.15], [side * (0.17 * k + 0.03), 0.2, 0], { color: accent, bevel: 0.02 });
@@ -8700,7 +8825,7 @@ function buildBody(b, look, main, accent, omit, proven = false) {
       bar(-half, -half + band, -half + band, half - band);
       bar(half - band, -half + band, half, half - band);
     }
-    markGrid(look.mark).forEach(
+    markGrid(look2.mark).forEach(
       (row, r) => row.forEach((on, c) => {
         if (!on) return;
         const [cx, cy, cz] = [x + (c - 2) * pitch, y + (2 - r) * pitch, z + facing2 * 25e-4];
@@ -8711,8 +8836,8 @@ function buildBody(b, look, main, accent, omit, proven = false) {
   plate(0, 0.04, chest + 0.012, 0.026, 1);
   plate(-chest * 0.42, 0.105, -(chest + 4e-3), 95e-4, -1);
 }
-function createFigure(look, style = {}, facts = {}) {
-  const wearing = typeof look === "string" ? generatedLook(look) : look;
+function createFigure(look2, style = {}, facts = {}) {
+  const wearing = typeof look2 === "string" ? generatedLook(look2) : look2;
   const omit = new Set(style.omit ?? []);
   let [main, accent, light] = [new THREE11.Color(wearing.color), new THREE11.Color(wearing.accent), new THREE11.Color(wearing.light)];
   if (style.palette?.length) {
@@ -8766,8 +8891,8 @@ import { generatedLook as generatedLook2 } from "@nswp/core";
 import * as THREE12 from "three";
 var RADIUS = 0.2;
 var BELOW_EYES = 1.55;
-function createStandIn(look) {
-  const wearing = typeof look === "string" ? generatedLook2(look) : look;
+function createStandIn(look2) {
+  const wearing = typeof look2 === "string" ? generatedLook2(look2) : look2;
   const metal = new THREE12.MeshStandardMaterial({ color: new THREE12.Color(wearing.color).multiplyScalar(0.6), roughness: 0.8, metalness: 0, transparent: true, opacity: 0.55, depthWrite: false });
   const group = new THREE12.Group();
   group.name = "stand-in";
@@ -8851,6 +8976,7 @@ function buildHeldHand(ctl, hand, side, finish) {
   const group = new THREE13.Group();
   group.name = "nswp-held-hand";
   group.add(ctl.scene, hand.scene);
+  holdUntilWarm(group, { withinMs: WARM.handsWithinMs });
   const edges = new THREE13.LineBasicMaterial({ color: 10479871, transparent: true, opacity: 0.55 });
   const shell = rimMaterial({ color: 13163762, rim: 15268863, opacity: 0.16, rimPower: 3 });
   mergedController(ctl.scene, shell, edges);
@@ -9036,7 +9162,7 @@ function createRoomSay(o = {}) {
   const own = /* @__PURE__ */ new Map();
   const sentAt = /* @__PURE__ */ new Map();
   const pending = /* @__PURE__ */ new Map();
-  const held = /* @__PURE__ */ new Map();
+  const held2 = /* @__PURE__ */ new Map();
   const handlers = /* @__PURE__ */ new Map();
   const tell = (name, pubkey, value) => {
     for (const fn of [...handlers.get(name) ?? []]) {
@@ -9061,13 +9187,13 @@ function createRoomSay(o = {}) {
     pending.set(name, later(() => send(name), wait));
   };
   const forgetHeard = () => {
-    for (const [name, members] of held) {
+    for (const [name, members] of held2) {
       for (const pubkey of [...members.keys()]) {
         members.delete(pubkey);
         tell(name, pubkey, null);
       }
     }
-    held.clear();
+    held2.clear();
   };
   return {
     say(name, value, options) {
@@ -9092,7 +9218,7 @@ function createRoomSay(o = {}) {
       const set = handlers.get(name) ?? /* @__PURE__ */ new Set();
       handlers.set(name, set);
       set.add(fn);
-      for (const [pubkey, h] of [...held.get(name) ?? []]) {
+      for (const [pubkey, h] of [...held2.get(name) ?? []]) {
         try {
           fn(pubkey, h.value);
         } catch (err) {
@@ -9113,12 +9239,12 @@ function createRoomSay(o = {}) {
       for (const name of own.keys()) send(name);
       session.on("value", (m, name, value) => {
         if (!mine()) return;
-        const members = held.get(name) ?? /* @__PURE__ */ new Map();
+        const members = held2.get(name) ?? /* @__PURE__ */ new Map();
         if (value === null) {
           if (members.delete(m.pubkey)) tell(name, m.pubkey, null);
           return;
         }
-        held.set(name, members);
+        held2.set(name, members);
         members.set(m.pubkey, { value, at: now() });
         if (members.size > VALUE_MEMBERS) {
           let oldest = null;
@@ -9135,13 +9261,13 @@ function createRoomSay(o = {}) {
         if (!mine()) return;
         for (const [name, h] of own) {
           let newer = 0;
-          for (const other of held.get(name)?.values() ?? []) if (other.at > h.changedAt) newer++;
+          for (const other of held2.get(name)?.values() ?? []) if (other.at > h.changedAt) newer++;
           if (newer < VALUE_MEMBERS) session.tellValue(valueWord(++count2, name, h.json), m.pubkey);
         }
       });
       session.on("leave", (m) => {
         if (!mine()) return;
-        for (const [name, members] of held) if (members.delete(m.pubkey)) tell(name, m.pubkey, null);
+        for (const [name, members] of held2) if (members.delete(m.pubkey)) tell(name, m.pubkey, null);
       });
     },
     left() {
@@ -11436,8 +11562,8 @@ function createPresence(d) {
   d.sounds?.onChange?.(() => placeVoices());
   d.onLookChange?.(() => {
     if (!session) return;
-    const look = typeof d.look === "function" ? d.look() : d.look;
-    session.setLook(look ?? null);
+    const look2 = typeof d.look === "function" ? d.look() : d.look;
+    session.setLook(look2 ?? null);
     changed();
   });
   const stepTurn = new THREE19.Quaternion();
@@ -11805,8 +11931,8 @@ function createPresence(d) {
   }) : null;
   const closeHandsOf = (a) => {
     if (!a || !isDocent(a.figure)) return;
-    const held = a.heldItem ? d.items?.known(a.heldItem) : null;
-    a.figure.setHands(a.member.hands ?? null, { trigger: held?.aim ? a.member.heldSide ?? "right" : null });
+    const held2 = a.heldItem ? d.items?.known(a.heldItem) : null;
+    a.figure.setHands(a.member.hands ?? null, { trigger: held2?.aim ? a.member.heldSide ?? "right" : null });
   };
   const placeHeld = (a) => {
     const docent = isDocent(a.figure) ? a.figure : null;
@@ -11909,11 +12035,11 @@ function createPresence(d) {
     }
     if (mine === coordinate) void redrawMine(coordinate);
   });
-  const dress = (a, look) => {
+  const dress = (a, look2) => {
     const was = a.figure;
     const docent = wantsDocent() ? docentFileNow() : null;
     if (docent === void 0) waitForDocent();
-    const figure = docent ? createDocent(d.figureStyle?.palette?.length ? inPalette(look, d.figureStyle.palette) : look, { proven: !a.member.guest }) : wantsDocent() ? createStandIn(look) : createFigure(look, d.figureStyle, { proven: !a.member.guest });
+    const figure = docent ? createDocent(d.figureStyle?.palette?.length ? inPalette(look2, d.figureStyle.palette) : look2, { proven: !a.member.guest }) : wantsDocent() ? createStandIn(look2) : createFigure(look2, d.figureStyle, { proven: !a.member.guest });
     figure.head.position.copy(was?.head.position ?? figure.head.position);
     figure.head.quaternion.copy(was?.head.quaternion ?? figure.head.quaternion);
     figure.head.add(a.label);
@@ -11939,7 +12065,7 @@ function createPresence(d) {
     a.docentMark?.material.dispose();
     delete a.docentMark;
     if (isDocent(figure)) {
-      a.docentMark = markSprite(look.mark);
+      a.docentMark = markSprite(look2.mark);
       figure.head.add(a.docentMark);
     }
     if (isDocent(figure)) queueMicrotask(() => showDocentScreens(a));
@@ -12402,7 +12528,7 @@ function createPresence(d) {
       addEventListener("pointerdown", wake, true);
       addEventListener("keydown", wake, true);
     }
-    const look = typeof d.look === "function" ? d.look() : d.look;
+    const look2 = typeof d.look === "function" ? d.look() : d.look;
     const identity = await byName(typeof d.identity === "function" ? d.identity() : d.identity);
     const rules = rulesNow();
     const invitedOnly = rules.invited ?? null;
@@ -12415,7 +12541,7 @@ function createPresence(d) {
     if (asGuest && rules.takesGuests === false) throw new Error("this world doesn't take guests. Secure your account to come in.");
     const avatar = identity ? await (typeof d.avatar === "function" ? d.avatar() : d.avatar !== void 0 ? d.avatar : drawsModels() ? ownLookNote() : null) : null;
     if (identity?.device) void devicesOut().ask(whose);
-    const s = await room.join({ devicesOut: devicesOut(), ...name ? { name } : {}, ...roomOpen ? { open: true } : {}, ...look ? { look } : {}, ...identity ? { identity } : {}, ...avatar ? { avatar } : {}, blocked: blockedKeys(), ownerBlocked: rules.blocked, namedOnly: rules.namedOnly, invited: invitedOnly, ...rules.takesGuests === false ? { takesGuests: false } : {} });
+    const s = await room.join({ devicesOut: devicesOut(), ...name ? { name } : {}, ...roomOpen ? { open: true } : {}, ...look2 ? { look: look2 } : {}, ...identity ? { identity } : {}, ...avatar ? { avatar } : {}, blocked: blockedKeys(), ownerBlocked: rules.blocked, namedOnly: rules.namedOnly, invited: invitedOnly, ...rules.takesGuests === false ? { takesGuests: false } : {} });
     session = s;
     roomSay.attach(s);
     if (!offsetApplied) {
@@ -12468,9 +12594,9 @@ function createPresence(d) {
     s.on("proofs", (m) => regatePaid(avatars.get(m.pubkey)));
     s.on("play", (m, said) => said.startsWith("tint:") ? heardTints(avatars.get(m.pubkey), said) : play?.heard(m.pubkey, said));
     sayTints();
-    s.on("look", (m, look2) => {
+    s.on("look", (m, look3) => {
       const a = avatars.get(m.pubkey);
-      if (a) dress(a, look2);
+      if (a) dress(a, look3);
       sinceModels = 1;
       changed();
     });
@@ -13337,7 +13463,7 @@ function createMessages(opts) {
   };
   const unreadIn = (peer, list) => list.filter((m) => m.from === peer && m.at > (seenAt()[peer] ?? 0)).length;
   const knownTo = (peer, list) => !!opts.known?.(peer) || list.some((m) => m.from === who);
-  const look = async (me) => {
+  const look2 = async (me) => {
     const [lists, inboxNote] = await Promise.all([
       askWell({ kinds: [RELAY_LIST_KIND], authors: [me], limit: 4 }, { own: [], usual: usual(), query, timeoutMs: 3500, now }).catch(() => null),
       askOwn({ kinds: [MESSAGE_RELAYS_KIND], authors: [me], limit: 4 }, me, { usual: usual(), mine: { kept: null }, query, publish, timeoutMs: 3500, now }).catch(() => null)
@@ -13380,7 +13506,7 @@ function createMessages(opts) {
     }
     if (!me) return;
     if (!fresh && looked && now() - looked < FRESH_MS3) return;
-    looking ??= look(me).finally(() => {
+    looking ??= look2(me).finally(() => {
       looking = null;
     });
     await looking;
@@ -13796,12 +13922,12 @@ function createSessions(o) {
       const forMe = wrapSeal2(sealed.seals[1], me, { now: t });
       if (!forThem || !forMe) return { ok: false, said: "That couldn't be wrapped to send." };
       const went = new Promise((done) => {
-        const timer = setTimeout(() => {
+        const timer2 = setTimeout(() => {
           taken3.delete(forThem.id);
           done(false);
         }, TAKEN_MS);
         taken3.set(forThem.id, (ok) => {
-          clearTimeout(timer);
+          clearTimeout(timer2);
           taken3.delete(forThem.id);
           done(ok);
         });
@@ -14239,9 +14365,9 @@ function addRoomControls(controls, presence, opts = {}) {
       g.fillText(`A shared screen, frame ${++n}`, 80, 380);
     };
     draw2();
-    const timer = setInterval(draw2, 200);
+    const timer2 = setInterval(draw2, 200);
     const track = canvas.captureStream(10).getVideoTracks()[0];
-    track.addEventListener("ended", () => clearInterval(timer));
+    track.addEventListener("ended", () => clearInterval(timer2));
     return track;
   };
   let listed = [];
@@ -15004,8 +15130,8 @@ var pictureDots = (address, size) => {
   }
   return dotsKept.get(key) ?? null;
 };
-var paintScreens = (f, look, o) => {
-  const { eye, chest } = docentScreens2(look, { picture: o.picture, banner: o.banner }, Date.now());
+var paintScreens = (f, look2, o) => {
+  const { eye, chest } = docentScreens2(look2, { picture: o.picture, banner: o.banner }, Date.now());
   f.setFace(eye.shows === "emoji" ? emojiDots(eye.emoji) : eye.shows === "picture" ? pictureDots(o.picture, EYE_DOTS) : null);
   f.setChest(chest.shows === "emoji" ? emojiDots(chest.emoji, CHEST_DOTS) : chest.shows === "banner" ? pictureDots(o.banner, CHEST_DOTS) : chest.shows === "picture" ? pictureDots(o.picture, CHEST_DOTS) : null);
 };
@@ -15021,7 +15147,7 @@ var putHatOn = (f, worn, hat) => {
   f.wear(copy);
   return { item: want };
 };
-var docentKey = (look) => JSON.stringify([look.color, look.accent, look.light, look.finish, look.accessory]);
+var docentKey = (look2) => JSON.stringify([look2.color, look2.accent, look2.light, look2.finish, look2.accessory]);
 var PREVIEW_SIZE = [240, 320];
 var LOOK_DOCENT_EARLY_MS = 3e3;
 var PREVIEW_LET_GO_MS = 4e3;
@@ -15031,10 +15157,10 @@ function createLookPreview() {
   let out = null;
   let drawn3 = 0;
   let lastAt = 0;
-  let timer = null;
+  let timer2 = null;
   const letGo = () => {
-    timer = null;
-    if (performance.now() - lastAt < PREVIEW_LET_GO_MS) return void (timer = setTimeout(letGo, PREVIEW_LET_GO_MS));
+    timer2 = null;
+    if (performance.now() - lastAt < PREVIEW_LET_GO_MS) return void (timer2 = setTimeout(letGo, PREVIEW_LET_GO_MS));
     docent?.figure.dispose();
     docent = null;
     if (stage) {
@@ -15068,25 +15194,25 @@ function createLookPreview() {
     }
   };
   return {
-    turning(look, o = {}) {
+    turning(look2, o = {}) {
       lastAt = performance.now();
-      timer ??= setTimeout(letGo, PREVIEW_LET_GO_MS);
+      timer2 ??= setTimeout(letGo, PREVIEW_LET_GO_MS);
       const s = stageNow();
       if (!s) return null;
       let body;
       if (o.model) body = o.model;
       else {
         if (!docentFileNow()) return void docentFile(), null;
-        const key = docentKey(look);
+        const key = docentKey(look2);
         if (docent?.key !== key) {
           docent?.figure.dispose();
-          const figure = createDocent(look);
+          const figure = createDocent(look2);
           figure.head.position.set(0, 1.6, 0);
           for (let i = 0; i < 3; i++) figure.step(1 / 60, 0);
           docent = { key, figure, hat: null };
         }
         docent.hat = putHatOn(docent.figure, docent.hat, o.hat);
-        paintScreens(docent.figure, look, o);
+        paintScreens(docent.figure, look2, o);
         body = docent.figure.group;
       }
       s.pivot.clear();
@@ -15108,7 +15234,7 @@ function createLookPreview() {
     info: () => ({ drawn: drawn3, held: !!stage, hat: docent?.hat?.item ?? "" }),
     dispose() {
       lastAt = 0;
-      if (timer) clearTimeout(timer);
+      if (timer2) clearTimeout(timer2);
       letGo();
     }
   };
@@ -15183,14 +15309,14 @@ function createLookBeside(section, now, opts, wornHat) {
           standing = false;
           return;
         }
-        const look = now();
-        const key = docentKey(look);
+        const look2 = now();
+        const key = docentKey(look2);
         if (docent?.key !== key) {
           if (docent) {
             group.remove(docent.figure.group);
             docent.figure.dispose();
           }
-          docent = { key, figure: createDocent(look), hat: null };
+          docent = { key, figure: createDocent(look2), hat: null };
           group.add(docent.figure.group);
         }
         const f = docent.figure;
@@ -15199,7 +15325,7 @@ function createLookBeside(section, now, opts, wornHat) {
         if (f.size !== size) f.setSize(size);
         f.head.position.set(0, size ? size.eye : DOCENT_STANDING_EYES, 0);
         f.head.rotation.set(0, 0, 0);
-        paintScreens(f, look, opts.pictures?.() ?? {});
+        paintScreens(f, look2, opts.pictures?.() ?? {});
         f.group.visible = true;
         f.step(dt, 0);
       }
@@ -15236,12 +15362,12 @@ function addLookEditor(controls, opts) {
   let shown2 = [];
   const now = () => draft ?? opts.look() ?? generatedLook3("");
   const colourName = (list, hex2) => list.find(([, h]) => h === hex2)?.[0] ?? "your own";
-  const valueWords = (part, look) => {
-    if (part === "color" || part === "accent") return colourName(SHELLS, look[part]);
-    if (part === "light") return colourName(GLOWS, look.light);
-    if (part === "finish") return FINISHES[look.finish];
-    if (part === "accessory") return TOPS[look.accessory];
-    const v = part === "eye" ? cleanEye(look.eye) || "picture" : cleanChest(look.chest) || "banner";
+  const valueWords = (part, look2) => {
+    if (part === "color" || part === "accent") return colourName(SHELLS, look2[part]);
+    if (part === "light") return colourName(GLOWS, look2.light);
+    if (part === "finish") return FINISHES[look2.finish];
+    if (part === "accessory") return TOPS[look2.accessory];
+    const v = part === "eye" ? cleanEye(look2.eye) || "picture" : cleanChest(look2.chest) || "banner";
     return SCREEN_WORDS[v] ?? v;
   };
   let tryingHat = "";
@@ -15325,7 +15451,7 @@ function addLookEditor(controls, opts) {
     refresh();
   };
   const choices = (part) => {
-    const look = now();
+    const look2 = now();
     if (part === "color" || part === "accent" || part === "light") {
       const list = part === "light" ? GLOWS : SHELLS;
       const kept2 = (opts.look() ?? generatedLook3(""))[part];
@@ -15654,19 +15780,19 @@ function createTouchPad(o) {
   });
   for (const end of ["pointerup", "pointercancel", "lostpointercapture"]) stickEl.addEventListener(end, (e) => e.pointerId === touching && letGo());
   const press2 = (button, down, up) => {
-    let held = false;
+    let held2 = false;
     button.addEventListener("pointerdown", (e) => {
       e.preventDefault();
       e.stopPropagation();
       button.classList.add("down");
-      held = true;
+      held2 = true;
       down();
     });
     for (const end of ["pointerup", "pointercancel", "pointerleave"])
       button.addEventListener(end, () => {
         button.classList.remove("down");
-        if (held) up?.();
-        held = false;
+        if (held2) up?.();
+        held2 = false;
       });
     button.addEventListener("click", (e) => {
       if (e.detail === 0) down(), up?.();
@@ -16154,13 +16280,13 @@ function pictureStore(o) {
     coming.set(sha, on);
     return promise;
   };
-  const release = (sha) => {
+  const release2 = (sha) => {
     const c = coming.get(sha.toLowerCase());
     if (!c) return;
     c.wanted--;
     if (c.wanted <= 0 && !c.answered) c.stop.abort();
   };
-  return { kept: kept2, coming, take, give, fetchOne, release };
+  return { kept: kept2, coming, take, give, fetchOne, release: release2 };
 }
 var full = pictureStore({ keptMost: HALL_PICTURES_KEPT, size: HALL_PICTURE_SIZE, type: "pano" });
 var softs = pictureStore({ keptMost: HALL_SOFTS_KEPT, size: HALL_SOFT_SIZE, type: "pano-soft" });
@@ -16384,8 +16510,8 @@ function createDoorHall(o) {
   };
   const label = (index) => {
     const door = doors2[index];
-    const held = !!door.picture && !door.pictureNow && !asked2.has(index);
-    return [door.label, door.why, held ? HALL_WORDS.see : ""].filter(Boolean).join("\n");
+    const held2 = !!door.picture && !door.pictureNow && !asked2.has(index);
+    return [door.label, door.why, held2 ? HALL_WORDS.see : ""].filter(Boolean).join("\n");
   };
   const stand = (index) => {
     const door = doors2[index];
@@ -16397,6 +16523,7 @@ function createDoorHall(o) {
     gate.group.position.set(side * SIDE, 0, rowZ(Math.floor(index / 2)));
     gate.group.rotation.y = -side * Math.PI / 2;
     group.add(gate.group);
+    if (!was) holdUntilWarm(gate.group);
     standing.set(index, gate);
     doorAt.set(gate, index);
     windows.set(index, gate.showThrough(null, { motion: () => moving() && !stillWater.has(index), field: color, keepPicture: true }));
@@ -17437,18 +17564,18 @@ function createXrInput(opts) {
         void heldHand(opts.handsAt, side, (root) => {
           unpointable(root);
           drawnLast(root);
-        }).then((held2) => {
-          if (!held2 || slot.source !== source) return;
-          held2.group.parent?.remove(held2.group);
-          grip.add(held2.group);
-          slot.held = held2;
+        }).then((held3) => {
+          if (!held3 || slot.source !== source) return;
+          held3.group.parent?.remove(held3.group);
+          grip.add(held3.group);
+          slot.held = held3;
         });
     }));
     listen(ray, "disconnected", (() => {
       slot.source = null;
       if (slot.held) slot.held.group.parent?.remove(slot.held.group);
       slot.held = null;
-      release(i);
+      release2(i);
     }));
     for (const o of [ray, grip, hand]) if (!o.parent) rig.add(o);
     if (opts.models !== false) {
@@ -17555,7 +17682,7 @@ function createXrInput(opts) {
     else if (canStand(headAt.x, headAt.z + dz)) rig.position.z += dz;
   };
   const things = /* @__PURE__ */ new Map();
-  const held = /* @__PURE__ */ new Map();
+  const held2 = /* @__PURE__ */ new Map();
   const returning = [];
   let handClock = 0;
   const handSamples = /* @__PURE__ */ new Map();
@@ -17604,10 +17731,10 @@ function createXrInput(opts) {
   const turnOnly = new THREE25.Matrix4();
   const HOLD_AT = new THREE25.Vector3(0, 0, -0.06);
   const FAR_REACH = 6;
-  const isHeld = (object) => [...held.values()].some((h) => h.thing.object === object);
+  const isHeld = (object) => [...held2.values()].some((h) => h.thing.object === object);
   const grab = (slot, by) => {
     const s = slots[slot];
-    if (held.has(slot) || !s.source) return false;
+    if (held2.has(slot) || !s.source) return false;
     (s.grip.visible ? s.grip : s.ray).getWorldPosition(handAt);
     let best = null;
     let bestFar = Infinity;
@@ -17644,15 +17771,15 @@ function createXrInput(opts) {
     const home = { parent: object.parent, position: object.position.clone(), quaternion: object.quaternion.clone() };
     const hand = s.grip.visible ? s.grip : s.ray;
     hand.attach(object);
-    held.set(slot, { thing: best, by, home, ...pulled ? { pull: { from: object.position.clone(), t: 0 } } : {} });
+    held2.set(slot, { thing: best, by, home, ...pulled ? { pull: { from: object.position.clone(), t: 0 } } : {} });
     pulse(slot, 0.6, 35);
     best.onGrab?.(slot);
     return true;
   };
-  function release(slot) {
-    const h = held.get(slot);
+  function release2(slot) {
+    const h = held2.get(slot);
     if (!h) return;
-    held.delete(slot);
+    held2.delete(slot);
     const thrown = handThrow(handSamples.get(slot) ?? []);
     handSamples.delete(slot);
     swingWas.delete(slot);
@@ -17669,13 +17796,13 @@ function createXrInput(opts) {
   slots.forEach((s, i) => {
     listen(s.ray, "squeezestart", (() => void grab(i, "squeeze")));
     listen(s.ray, "squeezeend", (() => {
-      if (held.get(i)?.by === "squeeze") release(i);
+      if (held2.get(i)?.by === "squeeze") release2(i);
     }));
     listen(s.ray, "selectstart", (() => {
       if (kindOf(s) === "hand") grab(i, "pinch");
     }));
     listen(s.ray, "selectend", (() => {
-      if (held.get(i)?.by === "pinch") release(i);
+      if (held2.get(i)?.by === "pinch") release2(i);
     }));
   });
   let aiming = [];
@@ -17692,7 +17819,7 @@ function createXrInput(opts) {
         fading = null;
         dark = 0;
         sheet.visible = false;
-        for (const slot of [...held.keys()]) release(slot);
+        for (const slot of [...held2.keys()]) release2(slot);
       } else {
         const read_ = read();
         const pads = opts.sticksTaken?.() ? read_.map((p) => ({ ...p, pad: { ...p.pad, stick: [0, 0] } })) : read_;
@@ -17744,7 +17871,7 @@ function createXrInput(opts) {
     });
     handClock = typeof performance === "undefined" ? handClock + dt : performance.now() / 1e3;
     guardFrame("hands for a throw", () => {
-      for (const [slot] of held) {
+      for (const [slot] of held2) {
         const s = slots[slot];
         if (!s) continue;
         const hand = s.grip.visible ? s.grip : s.ray;
@@ -17757,7 +17884,7 @@ function createXrInput(opts) {
       }
     });
     guardFrame("strikes and blocks", () => {
-      for (const [slot, h] of held) {
+      for (const [slot, h] of held2) {
         const thing = h.thing;
         if (!thing.strikes && !thing.blocks) continue;
         box.setFromObject(thing.object).getBoundingSphere(ball);
@@ -17814,7 +17941,7 @@ function createXrInput(opts) {
       }
     });
     guardFrame("things carried", () => {
-      for (const h of held.values()) {
+      for (const h of held2.values()) {
         if (!h.pull) continue;
         h.pull.t = Math.min(1, h.pull.t + dt / 0.18);
         h.thing.object.position.lerpVectors(h.pull.from, HOLD_AT, 1 - (1 - h.pull.t) ** 3);
@@ -17852,12 +17979,12 @@ function createXrInput(opts) {
     grabbable(object, o = {}) {
       things.set(object, { object, reach: o.reach ?? 0.1, far: o.far ?? true, pull: o.pull ?? true, release: o.release ?? "stay", ...o.onGrab ? { onGrab: o.onGrab } : {}, ...o.onRelease ? { onRelease: o.onRelease } : {}, ...o.strikes ? { strikes: true } : {}, ...o.onStrike ? { onStrike: o.onStrike } : {}, ...o.blocks ? { blocks: true } : {}, ...o.onBlock ? { onBlock: o.onBlock } : {} });
       return () => {
-        for (const [slot, h] of held) if (h.thing.object === object) release(slot);
+        for (const [slot, h] of held2) if (h.thing.object === object) release2(slot);
         things.delete(object);
       };
     },
     // A pinch that picked something up, or one that took what the other hand held (pinch-taken.ts, presence.ts).
-    claimed: (slot) => held.get(slot)?.by === "pinch" || pinchTaken(slots[slot]?.source),
+    claimed: (slot) => held2.get(slot)?.by === "pinch" || pinchTaken(slots[slot]?.source),
     pulse,
     info() {
       const pads = renderer.xr.isPresenting ? read() : [];
@@ -17865,7 +17992,7 @@ function createXrInput(opts) {
         comfort: keeper.comfort,
         slots: slots.map((s, i) => ({ hand: handOf(s), kind: kindOf(s), pad: pads.find((p) => p.index === i)?.pad ?? NO_PAD })),
         aiming,
-        holding: [0, 1].map((i) => held.get(i)?.thing.object.name || (held.has(i) ? "(unnamed)" : null)),
+        holding: [0, 1].map((i) => held2.get(i)?.thing.object.name || (held2.has(i) ? "(unnamed)" : null)),
         narrow: Math.round(narrow * 100) / 100,
         dark: Math.round(dark * 100) / 100,
         jumped: [...jumped],
@@ -17874,7 +18001,7 @@ function createXrInput(opts) {
     },
     dispose() {
       for (const stop of stops.splice(0)) stop();
-      for (const slot of [...held.keys()]) release(slot);
+      for (const slot of [...held2.keys()]) release2(slot);
       for (const [target, type, fn] of listeners) target.removeEventListener(type, fn);
       camera.remove(vignette);
       vignette.geometry.dispose();
@@ -18058,9 +18185,9 @@ function cleanRecords(input) {
     const source = cleanSource(item.source);
     const place = cleanPlace(item.place);
     if (!source || !place || "src" in source && source.src.startsWith("blob:")) continue;
-    const look = item.look ? cleanLook(item.look) : null;
+    const look2 = item.look ? cleanLook(item.look) : null;
     const pin = cleanPin(item.pin);
-    out.push({ id: item.id, source, place, ...look && (look.opacity < 1 || look.dark < 1) ? { look } : {}, ...pin ? { pin } : {} });
+    out.push({ id: item.id, source, place, ...look2 && (look2.opacity < 1 || look2.dark < 1) ? { look: look2 } : {}, ...pin ? { pin } : {} });
     if (out.length === PANEL_LIMITS.count) break;
   }
   return out;
@@ -19013,8 +19140,8 @@ function createPanels(o) {
       get look() {
         return { ...p.seeThrough };
       },
-      setLook(look) {
-        p.seeThrough = cleanLook({ ...p.seeThrough, ...look });
+      setLook(look2) {
+        p.seeThrough = cleanLook({ ...p.seeThrough, ...look2 });
         applyLook(p);
         save();
       },
@@ -19771,11 +19898,11 @@ function createScores(opts) {
     } catch {
     }
   };
-  const held = /* @__PURE__ */ new Map();
+  const held2 = /* @__PURE__ */ new Map();
   const of = (who) => {
     const k = keyFor(who);
-    if (!held.has(k)) held.set(k, read(who));
-    return held.get(k);
+    if (!held2.has(k)) held2.set(k, read(who));
+    return held2.get(k);
   };
   const best = (id) => {
     const b = boardOf(id);
@@ -19864,7 +19991,7 @@ function addScoreControls(controls, opts) {
   const read = /* @__PURE__ */ new Map();
   const looking = /* @__PURE__ */ new Set();
   const nameOf = (pubkey) => opts.profiles?.get(pubkey)?.name || shortNpub8(pubkey);
-  const look = (board, fresh = false) => {
+  const look2 = (board, fresh = false) => {
     if (looking.has(board)) return;
     looking.add(board);
     void scores.standings(board, fresh).catch(() => null).then((got) => {
@@ -19906,16 +20033,16 @@ function addScoreControls(controls, opts) {
           if (!opts.signedIn() || guestHere(controls)) return signInFirst(controls, "Sign in to post a score.");
           const done = await scores.post(b.id);
           controls.say(done.said);
-          if (done.ok) look(b.id, true);
+          if (done.ok) look2(b.id, true);
           refresh();
         }
       });
       const got = read.get(b.id);
       if (got === void 0) {
-        look(b.id);
+        look2(b.id);
         continue;
       }
-      add({ id: `scores-look-${b.id}`, icon: "turn", label: got === null ? `${many}The board couldn't be reached. Look again` : `${many}Look again`, short: "Look", act: () => look(b.id, true) });
+      add({ id: `scores-look-${b.id}`, icon: "turn", label: got === null ? `${many}The board couldn't be reached. Look again` : `${many}Look again`, short: "Look", act: () => look2(b.id, true) });
       if (!got) continue;
       const row = (s) => ({
         // A row each, in order: a board is read from the top down, and who is known is told from who isn't by
@@ -20403,8 +20530,8 @@ function worldPersonLines(o) {
         const at3 = o.scores.standingOf(b.id, pubkey);
         if (at3) out.push(`${b.title}: ${o.scores.words(b.id, at3.score)}, ${ordinal(at3.rank)} of ${at3.of} here`);
       }
-      const held = o.achievements?.heldBy(pubkey) ?? [];
-      if (held.length) out.push(`Shows ${held.length} of ${o.achievements.list.length} achievements here: ${someOf(held.map((a) => a.title))}`);
+      const held2 = o.achievements?.heldBy(pubkey) ?? [];
+      if (held2.length) out.push(`Shows ${held2.length} of ${o.achievements.list.length} achievements here: ${someOf(held2.map((a) => a.title))}`);
       return out;
     },
     onChange(fn) {
@@ -20438,10 +20565,10 @@ function createAchievements(opts) {
     for (const fn of watchers) fn();
   };
   const keyFor = (who) => `nswp:achievements:${world}:${who ?? "guest"}`;
-  const held = /* @__PURE__ */ new Map();
+  const held2 = /* @__PURE__ */ new Map();
   const of = (who) => {
     const k = keyFor(who);
-    if (!held.has(k)) {
+    if (!held2.has(k)) {
       let kept2 = { earned: [], shown: [] };
       try {
         const read = JSON.parse(store?.getItem(k) ?? "{}");
@@ -20449,9 +20576,9 @@ function createAchievements(opts) {
         kept2 = { earned: ids(read?.earned), shown: ids(read?.shown) };
       } catch {
       }
-      held.set(k, kept2);
+      held2.set(k, kept2);
     }
-    return held.get(k);
+    return held2.get(k);
   };
   const write = (who) => {
     try {
@@ -20542,7 +20669,7 @@ function addAchievementControls(controls, opts) {
   let shown2 = [];
   let holders;
   let looking = false;
-  const look = (fresh = false) => {
+  const look2 = (fresh = false) => {
     if (looking) return;
     looking = true;
     void a.holders(fresh).catch(() => null).then((got) => {
@@ -20581,23 +20708,23 @@ function addAchievementControls(controls, opts) {
         if (!opts.signedIn() || guestHere(controls)) return signInFirst(controls, "Sign in to show what you have earned.");
         const done = await a.show();
         controls.say(done.said);
-        look(true);
+        look2(true);
         refresh();
       }
     });
-    if (holders === void 0) look();
+    if (holders === void 0) look2();
     for (const one of a.list) {
       const mine = earned.includes(one.id);
       const h = holders?.get(one.id);
       const title = one.hidden && !mine ? "Something not yet found" : one.title;
       const about = one.hidden && !mine ? "" : one.about ? `: ${one.about}` : "";
       const others = h ? h.holders - (h.mine ? 1 : 0) : 0;
-      const held = others > 0 ? ` Shown by ${others === 1 ? "1 other" : `${others} others`}${h.known.length ? `, ${h.known.length} you follow` : ""}.` : "";
+      const held2 = others > 0 ? ` Shown by ${others === 1 ? "1 other" : `${others} others`}${h.known.length ? `, ${h.known.length} you follow` : ""}.` : "";
       add({
         id: `achievements-${one.id}`,
         icon: mine ? "check" : "step",
         on: () => mine,
-        label: `${title}${about}.${held}`.replace(/\.\./g, "."),
+        label: `${title}${about}.${held2}`.replace(/\.\./g, "."),
         act: () => controls.say(mine ? `You earned "${one.title}"${out.includes(one.id) ? ", and it is shown as yours" : ". It is kept on this device until you show it"}.` : one.hidden ? "Not found yet." : `Not earned yet: ${one.about ?? one.title}.`)
       });
     }
@@ -21432,12 +21559,12 @@ function createCrossing(o) {
       c.width = 640;
       c.height = 80;
       const g = c.getContext("2d");
-      const look = o.look?.() ?? { accent: String(o.accent), ink: o.textColor ?? "#eef5fb", glass: "#0a1018", warn: "#ff7566" };
-      g.fillStyle = look.glass;
+      const look2 = o.look?.() ?? { accent: String(o.accent), ink: o.textColor ?? "#eef5fb", glass: "#0a1018", warn: "#ff7566" };
+      g.fillStyle = look2.glass;
       g.beginPath();
       g.roundRect?.(0, 0, 640, 80, 22);
       g.fill();
-      g.fillStyle = look.warn;
+      g.fillStyle = look2.warn;
       g.font = "bold 40px system-ui, sans-serif";
       g.textAlign = "center";
       g.textBaseline = "middle";
@@ -21492,8 +21619,8 @@ function createCrossing(o) {
     const c = canvas ??= document.createElement("canvas");
     c.width = Math.ceil(laid.width * K);
     c.height = Math.max(1, Math.ceil(laid.height * K));
-    const look = o.look?.() ?? { accent: String(o.accent), ink: o.textColor ?? "#eef5fb", glass: "#0a1018", warn: "#ff7566" };
-    drawCard2(c.getContext("2d"), laid, { scale: K, ...look, accent: typeof look.accent === "string" && look.accent.startsWith("#") ? look.accent : "#ffb65c", hot, scroll });
+    const look2 = o.look?.() ?? { accent: String(o.accent), ink: o.textColor ?? "#eef5fb", glass: "#0a1018", warn: "#ff7566" };
+    drawCard2(c.getContext("2d"), laid, { scale: K, ...look2, accent: typeof look2.accent === "string" && look2.accent.startsWith("#") ? look2.accent : "#ffb65c", hot, scroll });
     const material = cardMesh.material;
     material.map?.dispose();
     material.map = new THREE32.CanvasTexture(c);
@@ -21774,7 +21901,7 @@ async function toJpeg(drawn3, quality = 0.92) {
 async function takePicture(renderer, scene, camera, opts = {}) {
   return toJpeg(draw(renderer, scene, camera, opts), opts.quality);
 }
-async function takeSelfie(renderer, scene, head2, look, opts = {}) {
+async function takeSelfie(renderer, scene, head2, look2, opts = {}) {
   head2.updateWorldMatrix(true, false);
   const at3 = new THREE33.Vector3();
   const facing2 = new THREE33.Quaternion();
@@ -21782,7 +21909,7 @@ async function takeSelfie(renderer, scene, head2, look, opts = {}) {
   const ahead = new THREE33.Vector3(0, 0, -1).applyQuaternion(facing2).setY(0);
   if (ahead.lengthSq() < 1e-6) ahead.set(0, 0, -1);
   ahead.normalize();
-  const docent = await docentFile() ? createDocent(look) : null;
+  const docent = await docentFile() ? createDocent(look2) : null;
   let figure = null;
   if (docent) {
     docent.head.position.copy(at3);
@@ -21792,7 +21919,7 @@ async function takeSelfie(renderer, scene, head2, look, opts = {}) {
     if (hat) docent.wear(hat, { still: () => true });
     if (me.size) docent.setSize(me.size);
     for (let i = 0; i < 3; i++) docent.step(1 / 60, 0);
-    const chosen = typeof look === "string" ? { eye: "picture", chest: "banner" } : look;
+    const chosen = typeof look2 === "string" ? { eye: "picture", chest: "banner" } : look2;
     const { eye: eye2, chest } = docentScreens3(chosen, { picture: me.picture, banner: me.banner, face: me.face }, Date.now());
     const [face, banner, chestPicture] = await Promise.all([
       eye2.shows === "picture" && me.picture ? loadPictureDots(me.picture, 24, 24) : null,
@@ -22996,16 +23123,16 @@ async function addViewControls(controls, d) {
   const FACE_FRAMES = 90;
   const faceRoom = (session) => {
     let frames = 0;
-    const look = (_t, frame2) => {
+    const look2 = (_t, frame2) => {
       const space = d.renderer.xr.getReferenceSpace();
       const pose = space ? frame2.getViewerPose(space) : null;
       if (pose) return void d.onFaced?.(faceAsMeant(d.rig, pose.transform));
-      if (++frames < FACE_FRAMES) session.requestAnimationFrame(look);
+      if (++frames < FACE_FRAMES) session.requestAnimationFrame(look2);
     };
-    session.requestAnimationFrame(look);
+    session.requestAnimationFrame(look2);
   };
-  const begin = async (session, carried = false, held = false) => {
-    if (held) {
+  const begin = async (session, carried = false, held2 = false) => {
+    if (held2) {
       let over = false;
       const gone = () => void (over = true);
       session.addEventListener("end", gone);
@@ -23043,8 +23170,8 @@ async function addViewControls(controls, d) {
     if (presenting() || entering) return;
     entering = true;
     try {
-      const held = takeArrival();
-      const arrived = held ? await held : null;
+      const held2 = takeArrival();
+      const arrived = held2 ? await held2 : null;
       if (arrived) return void await begin(arrived, true, true);
       await begin(await xr.requestSession("immersive-vr", init()), carried);
     } catch (err) {
@@ -23342,6 +23469,7 @@ function createDoorOffers(offers = [], opts = {}) {
     column.geometry = geometry;
     column.material = used.map((p) => p.material);
     column.visible = quads.length > 0;
+    if (quads.length) holdUntilWarm(column);
   };
   const paint = (mesh, offer) => {
     const was = mesh.userData.tile;
@@ -23503,6 +23631,31 @@ function doorGlowMaterial() {
     ...GLOW_SHADER
   });
 }
+var frameMaterial = null;
+function doorFrameMaterial() {
+  if (frameMaterial) return frameMaterial;
+  const m = createAlloy(16777215, { gloss: 0.75 });
+  m.name = "nswp door frames";
+  m.uniforms.uTime = shared.time;
+  m.vertexShader = m.vertexShader.replace("attribute vec3 tone;", "attribute vec3 aColor; attribute float aAim; varying vec3 vAccent; varying float vAimed; attribute vec3 tone;").replace("vTone = tone;", "vTone = tone; vAccent = aColor; vAimed = aAim;");
+  const f = m.fragmentShader;
+  if (!f.includes("uniform vec3 uAccent; ") || !f.includes("uniform float uAim; ")) throw new Error("nswp-sdk: alloy's shader changed; door-batch.ts reads its accent and aim");
+  m.fragmentShader = `varying vec3 vAccent; varying float vAimed;
+#define uAccent vAccent
+#define uAim vAimed
+${f.replace("uniform vec3 uAccent; ", "").replace("uniform float uAim; ", "")}`;
+  return frameMaterial = m;
+}
+var wireMaterial = null;
+function doorWireMaterial() {
+  return wireMaterial ??= new THREE37.ShaderMaterial({
+    name: "nswp door neon",
+    vertexShader: `attribute vec3 aColor; varying vec3 vColor; void main(){ vColor = aColor; gl_Position = projectionMatrix * modelViewMatrix * instanceMatrix * vec4(position, 1.0); }`,
+    fragmentShader: `varying vec3 vColor; void main(){ gl_FragColor = vec4(vColor, 1.0);
+#include <colorspace_fragment>
+}`
+  });
+}
 var Batch = class {
   constructor(geometry, material, name, root) {
     this.geometry = geometry;
@@ -23589,9 +23742,15 @@ var Batch = class {
     }
   }
 };
+var KINDS = [
+  { name: "nswp door veils", material: doorVeilMaterial, shape: () => veilShape ??= new THREE37.PlaneGeometry(PORTAL_WIDTH, PORTAL_HEIGHT), mesh: (d) => d.veil, color: (d) => d.veilColor },
+  { name: "nswp door lights", material: doorGlowMaterial, shape: () => shapes.glow(), mesh: (d) => d.glow, color: (d) => d.glowColor },
+  { name: "nswp door frames", material: doorFrameMaterial, shape: () => shapes.arch(), mesh: (d) => d.frameKind === "alloy" ? d.frame : null, color: (d) => d.veilColor },
+  { name: "nswp door neon", material: doorWireMaterial, shape: () => shapes.wire(), mesh: (d) => d.frameKind === "wire" ? d.frame : null, color: (d) => d.veilColor }
+];
 var scenes = /* @__PURE__ */ new WeakMap();
 var veilShape = null;
-var glowShape = null;
+var shapes = null;
 function shownIn(mesh, scene) {
   let o = mesh;
   let top = mesh;
@@ -23601,7 +23760,7 @@ function shownIn(mesh, scene) {
   }
   return top === scene;
 }
-var drawn2 = { veils: [], veilColors: [], veilAims: [], glows: [], glowColors: [], glowAims: [] };
+var drawn2 = KINDS.map(() => ({ meshes: [], colors: [], aims: [] }));
 function frame(scene) {
   let own = scenes.get(scene);
   if (!own) {
@@ -23610,30 +23769,27 @@ function frame(scene) {
     root.matrixAutoUpdate = false;
     root.matrixWorldAutoUpdate = false;
     root.userData.nswpNoHit = true;
-    own = { root, veils: new Batch(() => veilShape ??= new THREE37.PlaneGeometry(PORTAL_WIDTH, PORTAL_HEIGHT), doorVeilMaterial(), "nswp door veils", root), glows: new Batch(glowShape, doorGlowMaterial(), "nswp door lights", root) };
+    holdUntilWarm(root);
+    own = { root, batches: KINDS.map((k) => new Batch(k.shape, k.material(), k.name, root)) };
     scenes.set(scene, own);
   }
   if (own.root.parent !== scene) scene.add(own.root);
-  const d = drawn2;
-  d.veils.length = d.veilColors.length = d.veilAims.length = d.glows.length = d.glowColors.length = d.glowAims.length = 0;
+  for (const d of drawn2) d.meshes.length = d.colors.length = d.aims.length = 0;
   for (const door of doors) {
-    if (shownIn(door.veil, scene)) {
-      d.veils.push(door.veil);
-      d.veilColors.push(door.veilColor);
-      d.veilAims.push(door.aim);
-    }
-    if (shownIn(door.glow, scene)) {
-      d.glows.push(door.glow);
-      d.glowColors.push(door.glowColor);
-      d.glowAims.push(door.aim);
+    for (let k = 0; k < KINDS.length; k++) {
+      const mesh = KINDS[k].mesh(door);
+      if (!mesh || !shownIn(mesh, scene)) continue;
+      const d = drawn2[k];
+      d.meshes.push(mesh);
+      d.colors.push(KINDS[k].color(door));
+      d.aims.push(door.aim);
     }
   }
-  own.veils.write(d.veils, d.veilColors, d.veilAims);
-  own.glows.write(d.glows, d.glowColors, d.glowAims);
+  for (let k = 0; k < KINDS.length; k++) own.batches[k].write(drawn2[k].meshes, drawn2[k].colors, drawn2[k].aims);
 }
 var run = (_renderer, scene) => frame(scene);
-function batchDoor(door, glowGeometry2) {
-  glowShape ??= glowGeometry2;
+function batchDoor(door, doorShapes) {
+  shapes ??= doorShapes;
   doors.add(door);
 }
 function unbatchDoor(door) {
@@ -24000,9 +24156,7 @@ function createPortalGate(destination, opts = {}) {
   const group = new THREE38.Group();
   const wire = !main && opts.frame === "wire";
   const oneDraw = main ? mainDoorMaterial(mainDoorDetail()) : null;
-  const alloy = wire || main ? null : createAlloy(color, { gloss: 0.75 });
-  const wireMaterial = wire ? new THREE38.MeshBasicMaterial({ color, toneMapped: false }) : null;
-  const frame2 = new THREE38.Mesh(main ? mainDoorGeometry() : wire ? wireFrameGeometry() : archFrameGeometry(), oneDraw ?? alloy ?? wireMaterial);
+  const frame2 = new THREE38.Mesh(main ? mainDoorGeometry() : wire ? wireFrameGeometry() : archFrameGeometry(), oneDraw ?? DRAWS_NOTHING);
   const still = main ? mainDoorStill() : null;
   let hyperTime = 0;
   const plane = new THREE38.PlaneGeometry(PORTAL_WIDTH, height);
@@ -24012,8 +24166,8 @@ function createPortalGate(destination, opts = {}) {
   const glowColor = color.clone();
   const mainLight = main ? mainDoorLight(glowColor, new THREE38.Color(MAIN_DOOR_HYPERSPACE)) : null;
   const glow = mainLight ?? gateGlow();
-  const batched = mainLight ? null : { veil: target, glow: glow.mesh, veilColor: color, glowColor, aim: 0 };
-  if (batched) batchDoor(batched, gateGlowGeometry);
+  const batched = mainLight ? null : { veil: target, glow: glow.mesh, frame: frame2, frameKind: wire ? "wire" : "alloy", veilColor: color, glowColor, aim: 0 };
+  if (batched) batchDoor(batched, { glow: gateGlowGeometry, arch: archFrameGeometry, wire: wireFrameGeometry });
   const glowEase = { from: color.clone(), to: color.clone(), left: 0, s: 0 };
   const offers = createDoorOffers(opts.offers ?? [], { color, textColor });
   if (main) offers.group.position.x = -0.32;
@@ -24126,10 +24280,6 @@ ${items}` : ""}`;
         mainLight.material.uniforms.uAim.value = aim;
         oneDraw.uniforms.uTime.value = t;
       }
-      if (alloy) {
-        alloy.tick(t);
-        alloy.aim(aim);
-      }
     },
     dispose() {
       if (gone) return;
@@ -24146,7 +24296,6 @@ ${items}` : ""}`;
       signMap?.dispose();
       if (mainLight) mainLight.group.children[0].geometry.dispose();
       offers.dispose();
-      (alloy ?? wireMaterial)?.dispose();
       if (main) target.material.dispose();
       for (const w of windows) {
         const material = w.material;
@@ -24403,6 +24552,8 @@ export {
   setLabelText,
   WARM,
   warmPrograms,
+  holdUntilWarm,
+  heldUntilWarm,
   watchFresh,
   freshAction,
   AGENTS_ROW,
