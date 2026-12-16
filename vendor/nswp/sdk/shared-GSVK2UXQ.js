@@ -43,7 +43,7 @@ import {
   palmOnGrip,
   shareSkeletons,
   watchDocentView
-} from "./shared-EHBOIYE2.js";
+} from "./shared-D2I4EASO.js";
 import {
   OFFER_ICONS,
   addDoorControls,
@@ -162,7 +162,7 @@ import {
   valueJson,
   valueName,
   valueWord
-} from "./shared-WPEILUMO.js";
+} from "./shared-5TD7SWQL.js";
 import {
   askOwn,
   askWell,
@@ -576,6 +576,43 @@ function skylineShapes() {
   arch.sweep(moulding, frames, mouldingPaint, { loop: true });
   return { towers: [spire, blade, twin, stack], arch };
 }
+function bakePlaced(parts) {
+  const names = Object.keys(parts[0].geometry.attributes);
+  let count2 = 0;
+  for (const { geometry, at: at2 } of parts) count2 += geometry.attributes.position.count * at2.length;
+  const out = new THREE.BufferGeometry();
+  const arrays = {};
+  for (const name of names) {
+    const size = parts[0].geometry.attributes[name].itemSize;
+    arrays[name] = new Float32Array(count2 * size);
+    out.setAttribute(name, new THREE.BufferAttribute(arrays[name], size));
+  }
+  const v = new THREE.Vector3();
+  const turn3 = new THREE.Matrix3();
+  let base = 0;
+  for (const { geometry, at: at2 } of parts) {
+    const n = geometry.attributes.position.count;
+    for (const m of at2) {
+      turn3.setFromMatrix4(m);
+      for (const name of names) {
+        const from = geometry.attributes[name];
+        const to = arrays[name];
+        const size = from.itemSize;
+        if (name === "position" || name === "normal") {
+          for (let i = 0; i < n; i++) {
+            v.fromBufferAttribute(from, i);
+            if (name === "position") v.applyMatrix4(m);
+            else v.applyMatrix3(turn3);
+            v.toArray(to, (base + i) * 3);
+          }
+        } else to.set(from.array, base * size);
+      }
+      base += n;
+    }
+  }
+  out.computeBoundingSphere();
+  return out;
+}
 function createEnvironment(accent, opts = {}) {
   const group = new THREE.Group();
   group.name = "environment";
@@ -615,25 +652,24 @@ function createEnvironment(accent, opts = {}) {
     };
     for (let i = 0; i < 18; i++) place(clear + 85 + rand() * 50, 7 + rand() * 6, 9 + rand() * rand() * 22);
     for (let i = 0; i < 60; i++) place(clear + 125 + rand() * 170, 11 + rand() * 9, 26 + rand() * rand() * 96);
-    shapes.towers.forEach((shape, k) => {
-      const towers = new THREE.InstancedMesh(shape.geometry(), alloy, each[k].length);
-      each[k].forEach((m, i) => towers.setMatrixAt(i, m));
-      towers.instanceMatrix.needsUpdate = true;
-      towers.frustumCulled = false;
-      group.add(towers);
-    });
     const ARCHES = 3;
-    const arches = new THREE.InstancedMesh(shapes.arch.geometry(), alloy, ARCHES);
+    const archAt = [];
     const turn3 = rand() * Math.PI * 2;
     for (let i = 0; i < ARCHES; i++) {
       const angle = turn3 + i / ARCHES * Math.PI * 2 + (rand() - 0.5) * 0.7;
       const out = clear + 200 + rand() * 90;
       const size = 110 + rand() * 70;
-      arches.setMatrixAt(i, new THREE.Matrix4().compose(new THREE.Vector3(Math.sin(angle) * out, 0, Math.cos(angle) * out), new THREE.Quaternion().setFromAxisAngle(up, angle), new THREE.Vector3(size, size, size)));
+      archAt.push(new THREE.Matrix4().compose(new THREE.Vector3(Math.sin(angle) * out, 0, Math.cos(angle) * out), new THREE.Quaternion().setFromAxisAngle(up, angle), new THREE.Vector3(size, size, size)));
     }
-    arches.instanceMatrix.needsUpdate = true;
-    arches.frustumCulled = false;
-    group.add(arches);
+    const skyline = new THREE.Mesh(
+      bakePlaced([...shapes.towers.map((shape, k) => ({ geometry: shape.geometry(), at: each[k] })), { geometry: shapes.arch.geometry(), at: archAt }]),
+      alloy
+    );
+    skyline.name = "skyline";
+    skyline.frustumCulled = false;
+    skyline.userData.nswpNoHit = true;
+    skyline.userData.nswpFar = true;
+    group.add(skyline);
   }
   if (opts.dust !== false) {
     const rand = seeded(7 + seed);
@@ -795,6 +831,72 @@ function hyperspaceMaterial(detail = "full") {
         c += uBlue * (exp(-d * 22.0) * 0.45 + exp(-p.y * 7.0) * 0.6);
         c *= 1.0 + uAim * 0.45;
         gl_FragColor = vec4(c, 1.0);
+        #include <colorspace_fragment>
+      }`
+  });
+}
+var oneDrawGeometry = null;
+function mainDoorGeometry() {
+  if (oneDrawGeometry) return oneDrawGeometry;
+  const frame = mainDoorFrameGeometry();
+  const n = frame.getAttribute("position").count;
+  const w = PORTAL_WIDTH / 2;
+  const h = MAIN_DOOR_HEIGHT;
+  const plane = [-w, 0, 0, w, 0, 0, w, h, 0, -w, 0, 0, w, h, 0, -w, h, 0];
+  const join = (name, size, extra) => {
+    const was = frame.getAttribute(name).array;
+    const out = new Float32Array(n * size + extra.length);
+    out.set(was, 0);
+    out.set(extra, n * size);
+    return new THREE2.Float32BufferAttribute(out, size);
+  };
+  const g = new THREE2.BufferGeometry();
+  g.setAttribute("position", join("position", 3, plane));
+  g.setAttribute("normal", join("normal", 3, Array.from({ length: 6 }, () => [0, 0, 1]).flat()));
+  g.setAttribute("tone", join("tone", 3, new Array(18).fill(0)));
+  g.setAttribute("glow", join("glow", 1, new Array(6).fill(0)));
+  g.setAttribute("flow", join("flow", 1, new Array(6).fill(0)));
+  g.setAttribute("color", join("color", 3, new Array(18).fill(0)));
+  const part = new Float32Array(n + 6);
+  part.fill(1, n);
+  g.setAttribute("part", new THREE2.Float32BufferAttribute(part, 1));
+  g.computeBoundingSphere();
+  oneDrawGeometry = g;
+  return g;
+}
+function mainDoorMaterial(detail = "full") {
+  const alloy = createAlloy(MAIN_DOOR_NEON, { gloss: 0.9 });
+  const hyper = hyperspaceMaterial(detail);
+  const alloyBody = alloy.fragmentShader.replace("void main(){", "vec4 alloyColor(){").replace(/gl_FragColor = vec4\(c, uOpacity\);\s*#include <colorspace_fragment>/, "return vec4(c, uOpacity);");
+  const hyperBody = hyper.fragmentShader.replace("uniform float uTime; uniform float uAim; ", "uniform float uHyperTime; ").replace(/\buTime\b/g, "uHyperTime").replace("void main(){", "vec4 hyperColor(){").replace(/gl_FragColor = vec4\(c, 1\.0\);\s*#include <colorspace_fragment>/, "return vec4(c, 1.0);");
+  if (alloyBody === alloy.fragmentShader || !alloyBody.includes("vec4 alloyColor(){") || !alloyBody.includes("return vec4(c, uOpacity);")) throw new Error("mainDoorMaterial: the alloy's shader isn't as expected");
+  if (!hyperBody.includes("vec4 hyperColor(){") || !hyperBody.includes("return vec4(c, 1.0);") || hyperBody.includes("uniform float uTime") || !hyperBody.includes("uniform float uHyperTime;")) throw new Error("mainDoorMaterial: hyperspace's shader isn't as expected");
+  alloy.dispose();
+  hyper.dispose();
+  return new THREE2.ShaderMaterial({
+    side: THREE2.DoubleSide,
+    uniforms: { ...THREE2.UniformsUtils.clone(alloy.uniforms), ...THREE2.UniformsUtils.clone(hyper.uniforms), uHyperTime: { value: 0 } },
+    vertexShader: `
+      attribute vec3 tone; attribute float glow; attribute float flow; attribute float part;
+      uniform float uH;
+      varying vec3 vWorld; varying vec3 vNormal; varying vec3 vTone; varying float vGlow; varying float vFlow;
+      varying vec3 vP; varying vec3 vEye; varying float vPart;
+      void main(){
+        vec4 w = modelMatrix * vec4(position, 1.0);
+        vWorld = w.xyz;
+        vNormal = normalize(mat3(modelMatrix) * normal);
+        vTone = tone; vGlow = glow; vFlow = flow; vPart = part;
+        // The opening's own space, centred on it, as hyperspace has it; and where the eye is in that space.
+        vec3 mid = vec3(0.0, uH * 0.5, 0.0);
+        vP = position - mid;
+        vEye = (inverse(modelViewMatrix) * vec4(0.0, 0.0, 0.0, 1.0)).xyz - mid;
+        gl_Position = projectionMatrix * viewMatrix * w;
+      }`,
+    fragmentShader: `${alloyBody}
+      ${hyperBody}
+      varying float vPart;
+      void main(){
+        gl_FragColor = vPart < 0.5 ? alloyColor() : hyperColor();
         #include <colorspace_fragment>
       }`
   });
@@ -2537,8 +2639,9 @@ function hostVrAside(controls, host) {
   hosts.set(controlsOf(controls), host);
 }
 var VR_ASIDE_SAYS = {
-  // BitLogin's sign-in window, as a desk gets it: the visitor signs in in that window, on this device.
-  "sign-in": "Taking you out of VR to sign in, in BitLogin's own window. Press Back into VR when you're done.",
+  // BitLogin's sign-in, as a desk gets it, on this device: its panel over the world where the client draws one
+  // (BitPortal), else its window. The line says neither: what they see is BitLogin, to sign in (2026-12-16).
+  "sign-in": "Taking you out of VR to sign in with BitLogin. Press Back into VR when you're done.",
   // BitLogin's /headset/ page, pairing a phone (`signInFromPhone`, `createFromPhone`): the visitor finishes on the phone.
   phone: "Taking you out of VR to finish on your phone. You'll come back signed in: press Back into VR.",
   secure: "Taking you out of VR to secure your account on BitLogin's page. Press Back into VR when you're done.",
@@ -2549,7 +2652,7 @@ var VR_ASIDE_SAYS = {
   file: "Taking you out of VR to choose a file on this device. Press Back into VR when you're done."
 };
 var VR_WINDOW_SAYS = {
-  "sign-in": "BitLogin's window is open, here in VR. Sign in there, and you stay where you are.",
+  "sign-in": "BitLogin is open, here in VR. Sign in there, and you stay where you are.",
   phone: "BitLogin's page is open, here in VR. Finish on your phone, then press Back into VR on it.",
   secure: "BitLogin's page is open, here in VR, to secure your account. Close it when you're done.",
   wallet: "BitLogin's page for your account is open, here in VR. Close it when you're done.",
@@ -3376,7 +3479,7 @@ function createPaidGate(opts) {
   let changing = false;
   let starting = null;
   let disposed = false;
-  let round = 0;
+  let round2 = 0;
   let endTimer;
   let graceTimer;
   let retryTimer;
@@ -3466,13 +3569,13 @@ function createPaidGate(opts) {
       return;
     }
     const said = due ? await askAbout(r) : "unknown";
-    if (disposed || mine !== round) return;
+    if (disposed || mine !== round2) return;
     if (said === "stands") return openUp(r);
     if (state !== "ending") shut(said === "taken-back" ? "taken-back" : "unchecked");
   };
   const look = async (ended2 = false) => {
     if (disposed || state === "free") return;
-    const mine = ++round;
+    const mine = ++round2;
     const signer = opts.signer();
     if (signer && !unwatch) unwatch = signer.onChange(() => void look());
     const buyer = signer?.state === "unlocked" ? signer.pubkey : null;
@@ -3495,7 +3598,7 @@ function createPaidGate(opts) {
     if (!signer || !buyer) return shut(signer ? "signed-out" : "no-signer");
     if (held && held.buyer !== buyer) held = null;
     const got = await Promise.all(listings.map((l) => signer.have(l).then((r) => r ? believe(r.event, l, buyer) : null).catch(() => null)));
-    if (disposed || mine !== round) return;
+    if (disposed || mine !== round2) return;
     const found = best([...got, held && !takenBack.has(held.fulfillment) ? held : null]);
     if (found) return take(found, mine);
     if (state === "ending") return;
@@ -3781,7 +3884,7 @@ function createPaidGate(opts) {
       }
       keepGood(receipt.fulfillment, now());
       asked2.set(receipt.fulfillment, now());
-      round++;
+      round2++;
       openUp(receipt);
       return true;
     },
@@ -6851,6 +6954,14 @@ function offerHeadset(title, enter, stay, opts = {}) {
 
 // packages/sdk/src/arrive.ts
 var ARRIVE_SESSION_INIT = { optionalFeatures: ["local-floor", "hand-tracking"] };
+var added = /* @__PURE__ */ new Set();
+function sessionFeatures(...names) {
+  for (const name of names) if (typeof name === "string" && name) added.add(name);
+}
+function sessionInit() {
+  const own = ARRIVE_SESSION_INIT.optionalFeatures ?? [];
+  return { ...ARRIVE_SESSION_INIT, optionalFeatures: [.../* @__PURE__ */ new Set([...own, ...added])] };
+}
 var ARRIVE_CARD = { wide: 1.2, tall: 0.3, ahead: 2, px: [1024, 256] };
 var ended = /* @__PURE__ */ new WeakSet();
 var wanted = false;
@@ -6873,6 +6984,7 @@ var cameImmersive = (() => {
   }
 })();
 function arriveImmersive(o = {}) {
+  if (o.features) sessionFeatures(...o.features);
   if (wanted) return;
   wanted = true;
   times.called = performance.now();
@@ -6881,7 +6993,7 @@ function arriveImmersive(o = {}) {
   const ask = (why) => {
     times.asked = performance.now();
     times.why = why;
-    asked = xr.requestSession("immersive-vr", ARRIVE_SESSION_INIT).then(
+    asked = xr.requestSession("immersive-vr", sessionInit()).then(
       (session) => {
         times.given = performance.now();
         session.addEventListener("end", () => {
@@ -6918,13 +7030,13 @@ function takeArrival() {
 }
 function sayInputSources(session, heard = []) {
   const known = new Set(heard);
-  const added = [...session.inputSources ?? []].filter((s) => !known.has(s));
-  if (!added.length) return;
+  const added2 = [...session.inputSources ?? []].filter((s) => !known.has(s));
+  if (!added2.length) return;
   const Change = globalThis.XRInputSourcesChangeEvent;
-  const plain = () => Object.assign(new Event("inputsourceschange"), { session, added, removed: [] });
+  const plain = () => Object.assign(new Event("inputsourceschange"), { session, added: added2, removed: [] });
   let event;
   try {
-    event = Change ? new Change("inputsourceschange", { session, added, removed: [] }) : plain();
+    event = Change ? new Change("inputsourceschange", { session, added: added2, removed: [] }) : plain();
   } catch {
     event = plain();
   }
@@ -10166,8 +10278,8 @@ function createPlay(o) {
       across.normalize();
       const over = new THREE16.Vector3().crossVectors(across, dir).normalize();
       const off = spread * Math.sqrt(Math.random());
-      const round = Math.random() * Math.PI * 2;
-      dir.applyAxisAngle(over, off * Math.cos(round)).applyAxisAngle(across, off * Math.sin(round)).normalize();
+      const round2 = Math.random() * Math.PI * 2;
+      dir.applyAxisAngle(over, off * Math.cos(round2)).applyAxisAngle(across, off * Math.sin(round2)).normalize();
     }
     return dir;
   };
@@ -15377,8 +15489,8 @@ function floorIsClear(raycaster, floorPoint, roots, o = {}) {
     return !blocksBy(boxOf, mesh);
   };
   const blocksBy = (box, mesh) => {
-    const round = box.containsPoint(ray.origin);
-    if (!round) {
+    const round2 = box.containsPoint(ray.origin);
+    if (!round2) {
       if (!ray.intersectBox(box, at) || ray.origin.distanceTo(at) >= reach) return false;
       const size = box.getSize(at);
       if (Math.max(size.x, size.y, size.z) < large) return true;
@@ -15391,7 +15503,7 @@ function floorIsClear(raycaster, floorPoint, roots, o = {}) {
     return crossedNearer(mesh, ray, reach, raycaster);
   };
   const walk = (obj) => {
-    if (!clear || !obj.visible || o.skip?.(obj)) return;
+    if (!clear || !obj.visible || obj.userData.nswpFar || o.skip?.(obj)) return;
     const mesh = obj;
     if (mesh.isMesh && !(mesh.material && mesh.material.transparent) && !tryOne(mesh)) {
       clear = false;
@@ -18835,8 +18947,8 @@ function createPanels(o) {
       },
       place() {
         const e = new THREE27.Euler().setFromQuaternion(group.quaternion, "YXZ");
-        const round = (n) => Math.round(n * 1e3) / 1e3;
-        return { position: group.position.toArray().map(round), yaw: round((e.y / DEG % 360 + 360) % 360), pitch: round(e.x / DEG), width: round(p.width) };
+        const round2 = (n) => Math.round(n * 1e3) / 1e3;
+        return { position: group.position.toArray().map(round2), yaw: round2((e.y / DEG % 360 + 360) % 360), pitch: round2(e.x / DEG), width: round2(p.width) };
       },
       moveTo(place) {
         setPlace(p, place);
@@ -19268,6 +19380,123 @@ function createFloorMarks(accent, opts = {}) {
     }
   };
 }
+
+// packages/sdk/src/main-door-spot.ts
+var MAIN_DOOR_SPOTS = [
+  [-30, 5],
+  [30, 5],
+  [-38, 5],
+  [38, 5],
+  [-45, 5],
+  [45, 5],
+  [-30, 6.5],
+  [30, 6.5],
+  [-40, 6.5],
+  [40, 6.5],
+  [-30, 3.8],
+  [30, 3.8],
+  [-42, 3.8],
+  [42, 3.8],
+  [-22, 7.5],
+  [22, 7.5],
+  [-14, 8.5],
+  [14, 8.5],
+  [0, 7]
+];
+var MAIN_DOOR_ROOM = { halfWide: 1.4, before: 1.6, fromDoors: DOOR_SPACING + 1, mainHalf: 1.28, doorHalf: 1.01, openingHalf: PORTAL_WIDTH / 2, hiddenMost: 0.25 };
+var RAD = Math.PI / 180;
+function spotsFor(o) {
+  const [ax, az] = o.at;
+  return MAIN_DOOR_SPOTS.map((spot) => {
+    const [deg, far] = spot;
+    const a = (o.yaw + deg) * RAD;
+    const x = ax - Math.sin(a) * far;
+    const z = az - Math.cos(a) * far;
+    const doors = o.doors ?? [];
+    const why = doors.some(([dx, dz]) => Math.hypot(dx - x, dz - z) < MAIN_DOOR_ROOM.fromDoors) ? "near a door" : doors.some((d) => hides([ax, az], d, [x, z])) ? "hides a door" : (o.keepSeen ?? []).some((k) => hides([ax, az], k.at, [x, z], k.half)) ? "hides the welcome" : null;
+    const facing2 = Math.atan2(ax - x, az - z) / RAD;
+    const { floor, between } = floorFor(ax, az, x, z);
+    return { x: round(x), z: round(z), facing: round(facing2), points: [...floor, ...between], floor, between, spot, why };
+  });
+}
+function mainDoorCandidates(o, which = "clear of the doors") {
+  return spotsFor(o).filter((c) => c.why === null === (which === "clear of the doors")).map(({ x, z, facing: facing2, points, floor, between }) => ({ x, z, facing: facing2, points, floor, between }));
+}
+function mainDoorTries(o) {
+  let taken3 = false;
+  const sees = o.canSee ?? o.canStand;
+  const clear = (points) => points.every(([px, pz]) => o.canStand(px, pz));
+  const seen = (points) => points.every(([px, pz]) => sees(px, pz));
+  const spots = spotsFor(o);
+  const tries = spots.map(({ x, z, spot, why, floor, between }) => {
+    if (taken3) return { x, z, spot, why: "not tried" };
+    const reason = why ?? (!clear(floor) ? "no floor" : !seen(between) ? "in the way" : null);
+    if (reason === null) taken3 = true;
+    return { x, z, spot, why: reason };
+  });
+  if (taken3 || spots.length === 0) return tries;
+  const tier = spots.some((c) => c.why === null) ? 0 : spots.some((c) => c.why === "hides the welcome") ? 1 : 2;
+  const inTier = (why) => tier === 0 ? why === null : tier === 1 ? why === "hides the welcome" : true;
+  let best = -1;
+  let fewest = Infinity;
+  spots.forEach((c, i) => {
+    if (!inTier(c.why)) return;
+    const blocked = c.floor.filter(([px, pz]) => !o.canStand(px, pz)).length + c.between.filter(([px, pz]) => !sees(px, pz)).length;
+    if (blocked < fewest) [best, fewest] = [i, blocked];
+  });
+  const was = tries[best].why;
+  tries[best] = { ...tries[best], why: null, leastBlocked: { was, blocked: fewest, of: spots[best].points.length } };
+  return tries;
+}
+function mainDoorSpot(o) {
+  const taken3 = mainDoorTries(o).find((t) => t.why === null);
+  if (!taken3) return null;
+  const c = [...mainDoorCandidates(o), ...mainDoorCandidates(o, "the rest")].find((k) => k.x === taken3.x && k.z === taken3.z);
+  return { x: c.x, z: c.z, facing: c.facing };
+}
+function floorFor(ax, az, x, z) {
+  const { halfWide, before } = MAIN_DOOR_ROOM;
+  const tx = ax - x;
+  const tz = az - z;
+  const len = Math.hypot(tx, tz) || 1;
+  const fx = tx / len;
+  const fz = tz / len;
+  const sx = -fz;
+  const sz = fx;
+  const points = [];
+  for (const back of [-0.35, 0, 0.35])
+    for (const k of [-1, -0.75, -0.5, -0.25, 0, 0.25, 0.5, 0.75, 1]) points.push([x + sx * halfWide * k + fx * back, z + sz * halfWide * k + fz * back]);
+  points.push(
+    [x + fx * before, z + fz * before],
+    [x + fx * before + sx * halfWide * 0.5, z + fz * before + sz * halfWide * 0.5],
+    [x + fx * before - sx * halfWide * 0.5, z + fz * before - sz * halfWide * 0.5]
+  );
+  const between = [];
+  const { openingHalf } = MAIN_DOOR_ROOM;
+  for (const k of [0, -0.5, 0.5, -1, 1]) {
+    const ex = x + sx * openingHalf * k;
+    const ez = z + sz * openingHalf * k;
+    const lx = ax - ex;
+    const lz = az - ez;
+    const steps = Math.max(2, Math.ceil(Math.hypot(lx, lz) / 0.25));
+    for (let i = 1; i < steps; i++) between.push([ex + lx * i / steps, ez + lz * i / steps]);
+  }
+  const r = (ps) => ps.map(([px, pz]) => [round(px), round(pz)]);
+  return { floor: r(points), between: r(between) };
+}
+function hides(at2, door, spot, doorHalf = MAIN_DOOR_ROOM.doorHalf) {
+  const lx = door[0] - at2[0];
+  const lz = door[1] - at2[1];
+  const len = Math.hypot(lx, lz);
+  if (len < 1e-6) return false;
+  const along = ((spot[0] - at2[0]) * lx + (spot[1] - at2[1]) * lz) / len;
+  if (along <= 0 || along >= len) return false;
+  const off = Math.abs((spot[0] - at2[0]) * lz - (spot[1] - at2[1]) * lx) / len;
+  const { mainHalf, hiddenMost } = MAIN_DOOR_ROOM;
+  const seen = doorHalf * along / len;
+  return off < mainHalf + seen * (1 - 2 * hiddenMost);
+}
+var round = (v) => Math.round(v * 1e3) / 1e3;
 
 // packages/sdk/src/door-layout.ts
 import { hypot as hypot12 } from "@nswp/core";
@@ -21975,6 +22204,17 @@ function talkLines(turn3) {
   const lines = own.some((l) => BYE.test(l)) ? own : [...own, "Goodbye."];
   return { lines, own: own.length };
 }
+function talkHeardFrom(camera, who) {
+  const ear = camera.getWorldPosition(new THREE33.Vector3());
+  const to = who.getWorldPosition(new THREE33.Vector3()).sub(ear);
+  to.y = 0;
+  if (to.lengthSq() < 0.09) return { pan: 0, gain: 1 };
+  const right = new THREE33.Vector3(1, 0, 0).applyQuaternion(camera.getWorldQuaternion(new THREE33.Quaternion()));
+  right.y = 0;
+  if (right.lengthSq() < 1e-6) return { pan: 0, gain: 1 };
+  const pan = right.normalize().dot(to.normalize());
+  return { pan: Math.round(Math.max(-1, Math.min(1, pan)) * 1e3) / 1e3, gain: 1 };
+}
 var PX2 = 2;
 var W3 = SHEET_LOOK.sheet.narrow;
 var PAD3 = 16;
@@ -22019,6 +22259,12 @@ function addTalk(controls, o) {
   const hit = new THREE33.MeshBasicMaterial({ visible: false });
   let runner = null;
   let store = null;
+  let voice = null;
+  if (o.voice)
+    void Promise.resolve(o.voice).then(
+      (v) => void (voice = v),
+      () => void 0
+    );
   void Promise.resolve(o.host.store).then(
     (s) => void (store = s),
     () => void 0
@@ -22048,6 +22294,15 @@ function addTalk(controls, o) {
         draw2();
         o.face?.speaking(lineSeconds(shown(text)));
         o.host.say?.(text);
+        if (voice) {
+          voice.hush?.();
+          void voice.say(o.name, text, talkHeardFrom(o.camera, o.who)).catch(() => false);
+        }
+      },
+      // What they may say next, made while the visitor chooses.
+      expect: (lines) => {
+        o.host.expect?.(lines);
+        voice?.expect?.(o.name, lines);
       }
     });
     return runner;
@@ -22294,6 +22549,7 @@ ${lines.join("\n")}`;
     open = false;
     runner?.leave();
     o.face?.speaking(0);
+    voice?.hush?.();
     turn3 = null;
     panel.visible = false;
     listen(false);
@@ -22655,7 +22911,7 @@ async function addViewControls(controls, d) {
     offer = null;
     d.onOffer?.(false);
   };
-  const init = ARRIVE_SESSION_INIT;
+  const init = () => sessionInit();
   const FACE_FRAMES = 90;
   const faceRoom = (session) => {
     let frames = 0;
@@ -22709,7 +22965,7 @@ async function addViewControls(controls, d) {
       const held = takeArrival();
       const arrived = held ? await held : null;
       if (arrived) return void await begin(arrived, true, true);
-      await begin(await xr.requestSession("immersive-vr", init), carried);
+      await begin(await xr.requestSession("immersive-vr", init()), carried);
     } catch (err) {
       d.onState?.(`error: ${err instanceof Error ? err.message : String(err)}`);
       if (offer) offer.failed();
@@ -22723,7 +22979,7 @@ async function addViewControls(controls, d) {
     const offers = xr;
     if (!supported || presenting() || typeof offers?.offerSession !== "function") return;
     try {
-      offers.offerSession("immersive-vr", init).then(
+      offers.offerSession("immersive-vr", init()).then(
         (session) => void begin(session).catch(() => {
         }),
         () => {
@@ -23252,6 +23508,94 @@ function gateGlow(color, o = {}) {
   group.add(glow);
   return { group, material };
 }
+function mainDoorLight(color, pool) {
+  const glow = gateGlowGeometry();
+  const n = glow.getAttribute("position").count;
+  const g = new THREE36.BufferGeometry();
+  const join = (name, size, extra) => new THREE36.Float32BufferAttribute([...Array.from(glow.getAttribute(name).array), ...extra], size);
+  g.setAttribute("position", join("position", 3, [-0.5, -0.5, 0, 0.5, -0.5, 0, 0.5, 0.5, 0, -0.5, 0.5, 0]));
+  g.setAttribute("uv", join("uv", 2, [0, 0, 1, 0, 1, 1, 0, 1]));
+  g.setAttribute("floor", join("floor", 1, [0, 0, 0, 0]));
+  g.setAttribute("part", new THREE36.Float32BufferAttribute([...new Array(n).fill(0), 1, 1, 1, 1], 1));
+  g.setIndex([...Array.from(glow.getIndex().array), n, n + 1, n + 2, n, n + 2, n + 3]);
+  const box = glow.boundingBox.clone();
+  box.expandByPoint(new THREE36.Vector3(-1.4, MAIN_DOOR_SIGN_HEIGHT + 0.8, -1.4)).expandByPoint(new THREE36.Vector3(1.4, MAIN_DOOR_SIGN_HEIGHT + 0.8, 1.4));
+  g.boundingBox = box;
+  g.boundingSphere = box.getBoundingSphere(new THREE36.Sphere());
+  const material = new THREE36.ShaderMaterial({
+    transparent: true,
+    depthWrite: false,
+    blending: THREE36.CustomBlending,
+    blendSrc: THREE36.OneFactor,
+    blendDst: THREE36.OneMinusSrcAlphaFactor,
+    blendSrcAlpha: THREE36.OneFactor,
+    blendDstAlpha: THREE36.OneMinusSrcAlphaFactor,
+    side: THREE36.DoubleSide,
+    uniforms: {
+      uColor: { value: color },
+      uPool: { value: pool },
+      uAim: { value: 0 },
+      uSpring: { value: MAIN_DOOR_SPRING },
+      uRadius: { value: PORTAL_WIDTH / 2 + 0.09 },
+      uStrength: { value: DOOR_GLOW_STRENGTH },
+      uSign: { value: null },
+      uSignSize: { value: new THREE36.Vector2(0, 0) },
+      uSignY: { value: MAIN_DOOR_SIGN_HEIGHT }
+    },
+    vertexShader: `attribute float floor; attribute float part; uniform vec2 uSignSize; uniform float uSignY;
+      varying vec2 vAt; varying float vFloor; varying float vPart; varying vec2 vUv;
+      void main(){
+        vAt = position.xy; vFloor = floor; vPart = part; vUv = uv;
+        if (part > 0.5) {
+          // The sign: its middle over the door, its corners laid out across the view, as a sprite's are.
+          vec4 mid = modelViewMatrix * vec4(0.0, uSignY, 0.0, 1.0);
+          mid.xy += position.xy * uSignSize;
+          gl_Position = projectionMatrix * mid;
+        } else {
+          vec3 p = floor > 0.5 ? vec3(position.x, 0.014, position.y) : position;
+          gl_Position = projectionMatrix * modelViewMatrix * vec4(p, 1.0);
+        }
+      }`,
+    fragmentShader: `uniform vec3 uColor; uniform vec3 uPool; uniform float uAim; uniform float uSpring; uniform float uRadius; uniform float uStrength; uniform sampler2D uSign;
+      varying vec2 vAt; varying float vFloor; varying float vPart; varying vec2 vUv;
+      void main(){
+        if (vPart > 0.5) {
+          vec4 s = texture2D(uSign, vUv);
+          vec3 c = s.rgb;
+          #ifdef TONE_MAPPING
+            c = toneMapping(c);
+          #endif
+          // Covers what is behind it, as the sign's sprite did: in the output's colours first, then by how solid it is.
+          gl_FragColor = vec4(linearToOutputTexel(vec4(c, 1.0)).rgb * s.a, s.a);
+        } else {
+          float a;
+          vec3 col = uColor;
+          if (vFloor > 0.5) {
+            col = uPool;
+            vec2 q = vAt / vec2(1.7, 2.4);
+            a = pow(max(1.0 - dot(q, q), 0.0), 2.0) * 0.2;
+          } else {
+            float d = vAt.y < uSpring ? abs(abs(vAt.x) - uRadius) : abs(length(vAt - vec2(0.0, uSpring)) - uRadius);
+            a = (exp(-d * 5.0) * 0.16 + exp(-d * 18.0) * 0.2) * smoothstep(-0.02, 0.5, vAt.y);
+          }
+          // Added to what is behind it, as the light always was (in the output's colours, then by how strong): no cover.
+          gl_FragColor = vec4(linearToOutputTexel(vec4(col, 1.0)).rgb * a * (0.8 + 0.6 * uAim) * uStrength, 0.0);
+        }
+      }`
+  });
+  const group = new THREE36.Group();
+  const mesh = new THREE36.Mesh(g, material);
+  mesh.name = "gate-glow";
+  group.add(mesh);
+  return {
+    group,
+    material,
+    setSign(map, w, h) {
+      material.uniforms.uSign.value = map;
+      material.uniforms.uSignSize.value.set(w, h);
+    }
+  };
+}
 var wireGeometry = null;
 function wireFrameGeometry() {
   if (wireGeometry) return wireGeometry;
@@ -23294,23 +23638,26 @@ function createPortalGate(destination, opts = {}) {
   const height = main ? MAIN_DOOR_HEIGHT : PORTAL_HEIGHT;
   const group = new THREE36.Group();
   const wire = !main && opts.frame === "wire";
-  const alloy = wire ? null : createAlloy(color, main ? { gloss: 0.9 } : { gloss: 0.75 });
+  const oneDraw = main ? mainDoorMaterial(mainDoorDetail()) : null;
+  const alloy = wire || main ? null : createAlloy(color, { gloss: 0.75 });
   const wireMaterial = wire ? new THREE36.MeshBasicMaterial({ color, toneMapped: false }) : null;
-  const frame = new THREE36.Mesh(main ? mainDoorFrameGeometry() : wire ? wireFrameGeometry() : archFrameGeometry(), alloy ?? wireMaterial);
-  const veil = main ? hyperspaceMaterial(mainDoorDetail()) : veilMaterial(color);
+  const frame = new THREE36.Mesh(main ? mainDoorGeometry() : wire ? wireFrameGeometry() : archFrameGeometry(), oneDraw ?? alloy ?? wireMaterial);
+  const veil = main ? oneDraw : veilMaterial(color);
   const still = main ? mainDoorStill() : null;
   let hyperTime = 0;
   const plane = new THREE36.PlaneGeometry(PORTAL_WIDTH, height);
-  const target = new THREE36.Mesh(plane, veil);
+  const target = new THREE36.Mesh(plane, main ? new THREE36.MeshBasicMaterial({ visible: false }) : veil);
   target.name = "portal";
   target.position.y = height / 2;
   const glowColor = color.clone();
-  const glow = gateGlow(glowColor, main ? { spring: MAIN_DOOR_SPRING, pool: new THREE36.Color(MAIN_DOOR_HYPERSPACE) } : {});
+  const mainLight = main ? mainDoorLight(glowColor, new THREE36.Color(MAIN_DOOR_HYPERSPACE)) : null;
+  const glow = mainLight ?? gateGlow(glowColor, {});
   const glowEase = { from: color.clone(), to: color.clone(), left: 0, s: 0 };
   const offers = createDoorOffers(opts.offers ?? [], { color, textColor });
   if (main) offers.group.position.x = -0.32;
   group.add(frame, target, glow.group, offers.group);
   let sign = null;
+  let signMap = null;
   let said = opts.label ?? "Portal";
   let category = opts.category ?? null;
   let rating = "";
@@ -23321,9 +23668,17 @@ function createPortalGate(destination, opts = {}) {
 ${addressLine(destination, category)}${rating ? `
 ${rating}` : ""}${items ? `
 ${items}` : ""}`;
+    if (mainLight) {
+      const made2 = textSprite(words, textColor, 2.2, { atlas: false });
+      signMap?.dispose();
+      signMap = made2.material.map;
+      made2.material.dispose();
+      mainLight.setSign(signMap, made2.scale.x, made2.scale.y);
+      return;
+    }
     if (sign && setLabelText(sign, words)) return;
     sign = textSprite(words, textColor, 2.2);
-    sign.position.set(0, main ? MAIN_DOOR_SIGN_HEIGHT : PORTAL_SIGN_HEIGHT, 0);
+    sign.position.set(0, PORTAL_SIGN_HEIGHT, 0);
     group.add(sign);
   };
   setLabel(said);
@@ -23399,10 +23754,11 @@ ${items}` : ""}`;
         glowColor.copy(glowEase.from).lerp(glowEase.to, k * k * (3 - 2 * k));
       }
       aim += (gate.aimed - aim) * Math.min(1, dt * 12);
-      if (still) veil.uniforms.uTime.value = hyperTime = still() ? hyperTime : hyperTime + Math.max(0, Math.min(dt, 0.1));
+      if (still) veil.uniforms.uHyperTime.value = hyperTime = still() ? hyperTime : hyperTime + Math.max(0, Math.min(dt, 0.1));
       else veil.uniforms.uTime.value = t;
       veil.uniforms.uAim.value = aim;
       glow.material.uniforms.uAim.value = aim;
+      if (oneDraw) oneDraw.uniforms.uTime.value = t;
       if (alloy) {
         alloy.tick(t);
         alloy.aim(aim);
@@ -23419,8 +23775,11 @@ ${items}` : ""}`;
       veil.dispose();
       plane.dispose();
       glow.material.dispose();
+      signMap?.dispose();
+      if (mainLight) mainLight.group.children[0].geometry.dispose();
       offers.dispose();
-      (alloy ?? wireMaterial).dispose();
+      (alloy ?? wireMaterial)?.dispose();
+      if (main) target.material.dispose();
       for (const w of windows) {
         const material = w.material;
         for (const u of Object.values(material.uniforms ?? {}))
@@ -23663,6 +24022,8 @@ export {
   createConsole,
   whenSessionGranted,
   ARRIVE_SESSION_INIT,
+  sessionFeatures,
+  sessionInit,
   ARRIVE_CARD,
   arriveImmersive,
   takeArrival,
@@ -23729,6 +24090,11 @@ export {
   OFFER_TILES_KEPT,
   offerTilesInfo,
   createDoorOffers,
+  MAIN_DOOR_SPOTS,
+  MAIN_DOOR_ROOM,
+  mainDoorCandidates,
+  mainDoorTries,
+  mainDoorSpot,
   GLOW_WALL_HEIGHT,
   GLOW_WALL_COLOR,
   GLOW_WALL_LANE,
@@ -23843,6 +24209,7 @@ export {
   TALK_PANEL,
   TALK_HINT,
   talkLines,
+  talkHeardFrom,
   addTalk,
   capturePanorama,
   decodePanorama,

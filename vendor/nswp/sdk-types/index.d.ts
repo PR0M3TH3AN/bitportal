@@ -21,6 +21,7 @@ export { createDevicesOut, devicesOut, DEVICES_OUT_EVERY_MS, type DevicesOut, ty
 export type { Pose, Transform } from "@nswp/core";
 export { guestName } from "@nswp/core";
 export { dropBrought, somethingBrought, takeBrought, watchBrought, type Brought } from "./bring.js";
+export { createLeadHand, LEAD_HAND, type HandPose, type LeadHand } from "./lead-hand.js";
 export declare function configure(opts: {
     defaultAirlock?: string;
     /**

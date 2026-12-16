@@ -27,5 +27,7 @@ export interface FloorClearOptions {
  * (2026-12-09).
  * A box is a little larger than what it holds: just round something, the ring may not show where a triangle would
  * have let it.
+ * Anything marked `userData.nswpFar` is passed over whole: scenery far off that is never between the eye and the
+ * floor, such as the environment's skyline (one shape round the whole place, whose box always holds the eye).
  */
 export declare function floorIsClear(raycaster: THREE.Raycaster, floorPoint: THREE.Vector3, roots: readonly THREE.Object3D[], o?: FloorClearOptions): boolean;
