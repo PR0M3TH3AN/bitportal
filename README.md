@@ -1150,6 +1150,15 @@ world, in the room and in Cyberspace:
 npm run build && npm run trial -- trials/main-place.mjs
 ```
 
+Cyberspace keeps its own draws few, for a headset's processor (the kit's budget
+for a world is 50 draws an eye). The places you press on the lectern and the
+Feed board are hit by your aim but never drawn (`visible: false` on their
+material: a ray tests shape, not whether it's drawn). Its still lines (the way in,
+the rings, the way back's arch, the lectern's feet) are drawn together, one draw
+for each opacity (`mergeStillLines` in `src/walk/cyberspace.ts`). The halls' lines
+and the floor grid are left as they are. `test/cyberspace-draws.test.ts` pins
+both.
+
 ### The walls
 
 Where walking ends in Cyberspace there is a wall (the owner, 2026-12-04: "a
