@@ -63,6 +63,8 @@ const built = await build({
     "shell/main": join(root, "src/shell/main.ts"),
     // The visitor's own computers, a page of their own (src/computers/main.ts).
     "computers/main": join(root, "src/computers/main.ts"),
+    // Agents, a page of its own (src/agents/main.ts): what BitBrowser opens as its trusted panel over anything.
+    "agents/main": join(root, "src/agents/main.ts"),
     // Reporting a world (src/report/main.ts): BitBrowser's "Report this world".
     "report/main": join(root, "src/report/main.ts"),
     // The move's hand-over, at both addresses (src/carry/main.ts).
@@ -149,6 +151,8 @@ cpSync(join(root, "vendor/nswp/sdk/early.js"), join(out, "early.js"));
 cpSync(join(root, "src/landing/index.html"), join(out, "index.html"));
 mkdirSync(join(out, "computers"), { recursive: true });
 cpSync(join(root, "src/computers/index.html"), join(out, "computers/index.html"));
+mkdirSync(join(out, "agents"), { recursive: true });
+cpSync(join(root, "src/agents/index.html"), join(out, "agents/index.html"));
 mkdirSync(join(out, "report"), { recursive: true });
 cpSync(join(root, "src/report/index.html"), join(out, "report/index.html"));
 mkdirSync(join(out, "carry"), { recursive: true });

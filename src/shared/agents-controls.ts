@@ -38,6 +38,12 @@ export interface AgentsTabOptions {
   quiet?(): boolean;
   /** The tab's id: "agents" unless said. */
   section?: string;
+  /**
+   * The "Sign in" row for nobody signed in, where this page has no world's signer to offer one (the Agents page,
+   * src/agents/main.ts): BitPortal's own client of the sign-in address, which is the one Agents signs with.
+   * Left out, the kit's row, as in every world.
+   */
+  signInRow?: { label(): string; press(): void };
   now?: () => number;
 }
 
@@ -174,6 +180,7 @@ export function addAgentsControls(controls: Controls, o: AgentsTabOptions): Agen
           if (!(await o.allowAgain!())) controls.say("Not allowed yet", "Your sign-in address was closed before you allowed BitPortal. Press Allow to try again.");
         },
       });
+    if (!me && o.signInRow) return add({ id: `${id}-sign-in`, icon: "you", tone: "primary", label: o.signInRow.label, short: "Sign in", act: () => o.signInRow!.press() });
     if (!me) return add(signInHere(controls, id));
     if (!o.allowed())
       return add({

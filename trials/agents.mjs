@@ -134,7 +134,8 @@ export function createBitLoginClient({ permissions }) {
   // nobody is signed in here and it wants them to allow the rest (its needsMore) until they press to.
   const held = () => kept("trial:grant");
   const short = () => !!held() && permissions.sign.some((k) => !held().includes(k));
-  const state = short() ? { signedIn: false, needsMore: true, canAsk: true } : { signedIn: true, pubkey: ME, canAsk: true };
+  // Signed out (\`trial:out\`): nobody is signed in here until they press to.
+  const state = short() ? { signedIn: false, needsMore: true, canAsk: true } : kept("trial:out") ? { signedIn: false, canAsk: true } : { signedIn: true, pubkey: ME, canAsk: true };
   const fns = new Set();
   // A raw relay sign-in through signEvent is refused, as BitLogin refuses it: a relay's sign-in is signed only by its own
   // way, messagesAuth (BitLogin docs/message-relay-sign-in.md), and that only where the trial says (a sign-in address
@@ -148,6 +149,7 @@ export function createBitLoginClient({ permissions }) {
     signIn: async () => {
       note("allowed " + permissions.sign.join(","));
       localStorage.setItem("trial:grant", JSON.stringify(permissions.sign));
+      localStorage.removeItem("trial:out");
       Object.assign(state, { signedIn: true, pubkey: ME, needsMore: false });
       for (const fn of fns) fn(state);
       return true;
@@ -357,6 +359,77 @@ async function allowAgain() {
   const notes = await page.evaluate(() => JSON.parse(localStorage.getItem("trial:signer") ?? "[]"));
   check("allow again: BitLogin was asked for 22242 and signed the relay's sign-in", notes.some((n) => /^allowed .*\b22242\b/.test(n)) && notes.includes("signed 22242"), notes);
   check("allow again: no page errors", errors.length === 0, errors);
+  await ctx.close();
+}
+
+/**
+ * Agents, a page of its own (src/agents/main.ts), as BitBrowser opens it: a window 480 wide and 760 tall, over
+ * nothing. Nobody is signed in at first, on a device that already has their computer: the tab says to sign in, with
+ * a row for it; one press signs in at the sign-in address, and the computer's sessions come with no other press.
+ * The tab stays up when put away, a session opens there, and it all fits the window.
+ */
+async function agentsPage() {
+  const hosts = [{ pubkey: HOST, owner: OWNER, name: "laptop", relays: [RELAY], addedAt: nowS() }];
+  const ctx = await contextWith({ "trial:out": "true", "bitportal:asks": JSON.stringify(["messages"]), "bitportal:agent-hosts": JSON.stringify(hosts), "trial:auth": "true" }, { width: 480, height: 760 });
+  const page = await ctx.newPage();
+  const errors = [];
+  page.on("pageerror", (e) => errors.push(String(e).slice(0, 200)));
+  const wait = (ms) => page.waitForTimeout(ms);
+  const until = async (ask, ms = 15000) => { const end = Date.now() + ms; for (;;) { const got = await Promise.resolve().then(ask).catch(() => null); if (got || Date.now() > end) return got; await wait(150); } };
+  const hud = page.locator(".agents-page-menu");
+  const text = () => page.evaluate(() => {
+    const out = [];
+    const walk = (n) => {
+      if (n.nodeType === 3) return void out.push(n.textContent);
+      if (n.nodeType !== 1 && n.nodeType !== 11) return;
+      if (n.nodeType === 1 && (getComputedStyle(n).display === "none" || getComputedStyle(n).visibility === "hidden")) return;
+      if (n.shadowRoot) walk(n.shadowRoot);
+      for (const c of n.childNodes) walk(c);
+    };
+    const m = document.querySelector(".agents-page-menu");
+    if (m) walk(m);
+    return out.join(" ").replace(/\s+/g, " ");
+  }).catch(() => "");
+  const press = async (locator) => {
+    const one = locator.first();
+    if (!(await until(() => one.isVisible(), 20000))) return false;
+    await one.scrollIntoViewIfNeeded().catch(() => {});
+    const b = await one.boundingBox();
+    if (!b) return false;
+    await page.mouse.click(b.x + b.width / 2, b.y + b.height / 2);
+    await wait(350);
+    return true;
+  };
+  const row = (t) => hud.locator("button:visible").filter({ hasText: t });
+  const chosen = () => hud.locator('[role="tab"][aria-selected="true"]:visible').first().innerText({ timeout: 1500 }).then((t) => t.trim()).catch(() => "");
+  const res = await page.goto(`${PORTAL}/agents/`, { timeout: 60000 });
+  check("page: /agents/ is served, and framed by nobody", res?.status() === 200 && /frame-ancestors 'none'/.test(res?.headers()["content-security-policy"] ?? ""), { status: res?.status(), csp: res?.headers()["content-security-policy"] });
+  check("page: it opens on Agents, with nothing else to choose", await until(async () => /^Agents/.test(await chosen()), 30000), { chosen: await chosen(), tabs: await hud.locator('[role="tab"]:visible').allInnerTexts() });
+  check("page: nobody signed in, it says to sign in", await until(async () => /Sign in to see the Claude Code and Codex sessions on your computers\./.test(await text()), 20000), (await text()).slice(0, 600));
+  const signInRow = row(/^Sign in, at /);
+  check("page: with a Sign in row naming the sign-in address", await until(() => signInRow.first().isVisible(), 10000), await hud.locator("button:visible").allInnerTexts());
+  await press(signInRow);
+  check(
+    "page: one press signs in there, and the computer's sessions come with no other press",
+    await until(async () => /laptop: online, 4 sessions/.test(await text()), 45000),
+    { menu: (await text()).slice(0, 700), signer: await page.evaluate(() => JSON.parse(localStorage.getItem("trial:signer") ?? "[]")).catch(() => null) },
+  );
+  check("page: the Sign in row is gone once they are", (await row(/^Sign in, at /).count()) === 0, await hud.locator("button:visible").allInnerTexts());
+  const fits = await page.evaluate(() => {
+    const m = document.querySelector(".agents-page-menu");
+    const r = [...(m?.shadowRoot ?? m)?.querySelectorAll("*") ?? []].map((e) => e.getBoundingClientRect()).filter((b) => b.width > 0 && b.height > 0);
+    return { wide: document.documentElement.scrollWidth, right: Math.max(0, ...r.map((b) => b.right)), w: innerWidth };
+  });
+  check("page: it fits a window 480 wide, nothing past its side", fits.wide <= 480 && fits.right <= 481, fits);
+  await page.keyboard.press("Escape");
+  await wait(600);
+  check("page: put away, it comes back up on Agents: the window is never empty", await until(async () => /^Agents/.test(await chosen()), 5000), await chosen());
+  await press(row(new RegExp(`^${titles.saved}`)));
+  check("page: a session opens there as a conversation, with a box to write in", await until(() => hud.getByRole("textbox").first().isVisible(), 15000), (await text()).slice(0, 600));
+  check("page: its record comes", await until(async () => /Done 12\./.test(await text()), 20000), { tail: (await text()).slice(-700), host: hostLog.slice(-800), signer: await page.evaluate(() => JSON.parse(localStorage.getItem("trial:signer") ?? "[]")).catch(() => null) });
+  const refused = await page.evaluate(() => window.__refused ?? []).catch(() => []);
+  check("page: nothing refused by its rules", refused.length === 0, refused);
+  check("page: no page errors", errors.length === 0, errors);
   await ctx.close();
 }
 
@@ -610,6 +683,7 @@ try {
   check("the browser reached the relay only through the trial", relayed.opened > 0);
   await ctx.close();
   await allowAgain();
+  await agentsPage();
   await headset();
   check("the host refused nothing it was sent", !/refused|not an owner|replay/i.test(hostLog), hostLog.split("\n").filter((l) => /refused|owner|replay/i.test(l)).slice(0, 6));
 } catch (e) {

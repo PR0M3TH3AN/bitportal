@@ -26,6 +26,8 @@ export interface HomeAgentsOptions {
   elsewhere?: string;
   /** Whether another menu shows Agents here just now (the room's, under the shell's at a desk): nothing then. */
   quiet?(): boolean;
+  /** This page's own "Sign in" row on the tab, where no world's signer offers one (agents-controls.ts, `signInRow`). */
+  signInRow?: { label(): string; press(): void };
 }
 
 export function homeAgents(o: HomeAgentsOptions): { agents: Agents; tab: AgentsTab; again(): void } {
@@ -60,6 +62,7 @@ export function homeAgents(o: HomeAgentsOptions): { agents: Agents; tab: AgentsT
     ...(o.ask ? { ask: o.ask } : {}),
     ...(o.elsewhere ? { elsewhere: o.elsewhere } : {}),
     ...(o.quiet ? { quiet: o.quiet } : {}),
+    ...(o.signInRow ? { signInRow: o.signInRow } : {}),
     allow: async () => {
       const where = signInHost();
       if (o.presenting()) return `Sending private messages to your computers is one more thing ${where} asks you about, once, in a window that can't be seen from in here. Step out of the headset and press this again.`;
