@@ -95,7 +95,9 @@ let awaited: { to: string; timer: ReturnType<typeof setTimeout> } | null = null;
  * site's own page asking for the whole tab). Not asked about, though a world below had said a round was being played.
  * (Before the menu has loaded, nothing is being played, and nothing is asked.)
  */
-const leave = (to: string): void => {
+const leave = (to: string, why = "asked"): void => {
+  // Said on the console, so a visitor's own log says why the page that keeps the screen was left.
+  console.info(`[bitportal] shell: the whole tab goes to ${to} (${why})`);
   shellMenu?.leaving();
   location.assign(to);
 };
@@ -112,7 +114,7 @@ const giveUp = (): void => {
   } catch {
     /* it goes all the same */
   }
-  leave(to);
+  leave(to, `it didn't say it came up within ${AT_MOST_MS / 1000} s`);
 };
 const await_ = (to: string): void => {
   if (awaited) clearTimeout(awaited.timer);
@@ -400,13 +402,17 @@ addEventListener("message", (e: MessageEvent) => {
     const to = webAddress(said.to);
     const real = typeof (said as { real?: unknown }).real === "string" ? webAddress((said as { real: string }).real) : to;
     if (!to || !real) return;
-    if (!showsInShell(real)) return void leave(to);
-    await_(to);
-    sendFrame(to, (said as { replace?: unknown }).replace === true);
+    const replace = (said as { replace?: unknown }).replace === true;
+    // By where it really leads: a local copy stands for its world (`mayShow`, as every other way into the frame).
+    void mayShow(real).then((may) => {
+      if (!may) return leave(to, "not one this page shows");
+      await_(to);
+      sendFrame(to, replace);
+    });
   } else if (said.nswp === "whole" && e.origin === location.origin && typeof said.to === "string") {
     // This site's own page asking for the whole tab to go somewhere the frame can't show (the front page, the lobby).
     const to = webAddress(said.to);
-    if (to) leave(to);
+    if (to) leave(to, "this site's own page asked for the whole tab");
   } else if (said.nswp === "going" && e.origin === location.origin && typeof said.to === "string") {
     // This site's own Airlock is sending the frame on: if the place doesn't come up here, it is gone to whole.
     // Only ever to a web address: what is kept here is what this whole page may be sent to.

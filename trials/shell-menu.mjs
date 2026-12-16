@@ -12,7 +12,7 @@ import { mkdirSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { servedFrom } from "./served.mjs";
-import { SEALED } from "./sealed.mjs";
+import { hostsOf, SEALED } from "./sealed.mjs";
 const NSWP = process.env.NSWP ?? `${process.env.HOME}/Documents/GitHub/Nostr-Spatial-Web-Protocol--NSWP-`;
 const pw = await import(`${NSWP}/node_modules/playwright-core/index.mjs`);
 const BASE = process.env.BASE ?? "https://192.168.68.84:4800";
@@ -23,7 +23,7 @@ const checks = [];
 const notes = [];
 const check = (name, ok, more) => { now(`after the check: ${name}`); checks.push({ name, ok: !!ok, ...(more === undefined ? {} : { more }) }); console.log(`${ok ? "ok  " : "FAIL"} ${name}${more === undefined ? "" : ` ${JSON.stringify(more)}`}`); };
 
-const browser = await pw.chromium.launch({ channel: "chrome", headless: true, args: [...SEALED(), "--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--autoplay-policy=no-user-gesture-required"] });
+const browser = await pw.chromium.launch({ channel: "chrome", headless: true, args: [...SEALED(...hostsOf(BASE, WORLD, process.env.OTHER)), "--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--autoplay-policy=no-user-gesture-required"] });
 // Motion is reduced, as a visitor's own device can ask: the menu's sheet then comes up in place and doesn't slide.
 // A press is aimed at where a thing is, and on a busy machine a sliding sheet is somewhere else by the time the
 // mouse arrives: the press then lands outside the sheet, which closes it (a press outside does, from kit 0.85.0).
@@ -70,7 +70,37 @@ if (process.env.SERVE_BUILD) {
   const base = new URL(BASE).origin;
   await ctx.route((url) => url.origin === base, (route) => portal(route, new URL(route.request().url()).pathname));
 }
+// The worlds' real manifests, read by the Airlock before it lets a door go in the frame (src/shared/airlock-core.ts,
+// `nswpAware`): a sealed browser resolves no real address, so each is answered from its local copy here, as the real
+// site answers it (with its CORS). Without this, every door looks like a site that hasn't adopted NSWP, and is gone to by
+// the whole tab (runner job 27c). Where no copy is served (live worlds, SERVE_BUILD), the request goes as it would.
+let localCopies = null;
+await ctx.route(/^https:\/\/[^/]+\/\.well-known\/nswp\.json$/, async (route) => {
+  const real = new URL(route.request().url()).origin;
+  localCopies ??= await ctx.request.get(`${WORLD}/.well-known/nswp-local.json`, { ignoreHTTPSErrors: true }).then((r) => (r.ok() ? r.json() : {})).catch(() => ({}));
+  const local = Object.entries(localCopies).find(([r]) => new URL(r).origin === real)?.[1];
+  if (!local) return route.continue();
+  const got = await route.fetch({ url: `${local}/.well-known/nswp.json` }).catch(() => null);
+  if (!got) return route.abort();
+  await route.fulfill({ response: got, headers: { ...got.headers(), "access-control-allow-origin": "*" } });
+});
 const page = await ctx.newPage();
+// The shell's own word of why it sent the whole tab away (src/shell/main.ts, `leave`).
+const shellSaid = [];
+// Every frame load that failed, with where and why: a frame left as chrome-error://chromewebdata/ has lost its address
+// by the time the frames are listed (runner job 27e).
+const framesFailed = [];
+// Each with the page that asked for it (the frame's parent), so a live address asked for under the shell can be traced.
+const askedBy = (r) => {
+  try {
+    return (r.frame()?.parentFrame()?.url() ?? "(the tab)").slice(0, 80);
+  } catch {
+    return "(unknown)";
+  }
+};
+page.on("requestfailed", (r) => { if (r.resourceType() === "document") framesFailed.push(`${r.failure()?.errorText ?? "failed"} ${r.url().slice(0, 120)} (asked by ${askedBy(r)})`); });
+page.on("response", (r) => { if (r.request().resourceType() === "document" && r.status() >= 400) framesFailed.push(`${r.status()} ${r.url().slice(0, 120)} (asked by ${askedBy(r.request())})`); });
+page.on("console", (m) => { if (/^\[bitportal\] (shell|airlock):/.test(m.text())) shellSaid.push(m.text()); });
 const faults = [];
 page.on("pageerror", (e) => faults.push(String(e).slice(0, 200)));
 page.on("console", (m) => /Content Security Policy|Refused to/i.test(m.text()) && faults.push(m.text().slice(0, 200)));
@@ -89,6 +119,7 @@ const stopEarly = async (why) => {
     await page.screenshot({ path: join(SHOTS, "shell-menu-stopped.png") });
     console.log("at stop:", JSON.stringify(await page.evaluate(() => { const b = window.__bitportalShell?.below; const host = document.querySelector(".shell-menu")?.firstElementChild; return { frames: [...document.querySelectorAll("iframe")].map((f) => f.className), origin: b?.origin, speaks: b?.speaks, title: b?.world?.title, tabs: b?.world?.sections.map((x) => x.id), menuHidden: host?.hidden, active: document.activeElement?.id || document.activeElement?.tagName, panel: [...document.querySelectorAll(".shell-panel")].map((p) => Object.keys(p.dataset)), scrims: document.querySelectorAll(".shell-scrim").length }; })));
     console.log("frames:", page.frames().map((f) => f.url().slice(0, 70)));
+    console.log("frame loads that failed:", JSON.stringify(framesFailed));
     console.log("now:", await page.evaluate(() => Math.round(performance.now())), "the last words said up, and where the keys went:\n  " + (await page.evaluate(() => window.__up.slice(-24))).join("\n  "));
     console.log("visible buttons of the shell's:", JSON.stringify((await page.locator(".shell-menu button:visible").allInnerTexts()).map((t) => t.replace(/\s+/g, " ").trim().slice(0, 30)).slice(0, 40)));
   } catch (e) {
@@ -137,12 +168,13 @@ const pressUntil = async (locator, follows, tries = 4) => {
   return false;
 };
 /** Wait for something to be so, for as long as a busy machine may need. */
-const until = async (so, ms = 15000) => { for (const end = Date.now() + ms; Date.now() < end; ) { now(`waiting until ${String(so).replace(/\s+/g, " ").slice(0, 90)}`); if (await so().catch(() => false)) return true; await wait(100); } return false; };
+const until = async (so, ms = 15000) => { for (const end = Date.now() + ms; Date.now() < end; ) { now(`waiting until ${String(so).replace(/\s+/g, " ").slice(0, 90)}`); if (await Promise.resolve().then(so).catch(() => false)) return true; await wait(100); } return false; };
 /**
  * Whether something comes to be so and stays so. Not the same as catching it once: the keys can be given to the
  * frame and taken back two thousandths of a second later, and a look at the right moment would call that a pass.
  */
-const holds = async (so) => (await until(so)) && (await wait(500), await so().catch(() => false));
+// A thing looked for may throw before it is even a promise (a frame between two pages): counted as not so, never a stop.
+const holds = async (so) => (await until(so)) && (await wait(500), await Promise.resolve().then(so).catch(() => false));
 /** A real press, at the middle of something of the shell's. */
 /**
  * What is at a place on the screen, looked for through the menu's own roots, against the thing meant to be pressed
@@ -433,9 +465,9 @@ if (await goTab("Sound")) {
     const play = hud.getByRole("button", { name: /Play your music/ });
     if (await play.isVisible().catch(() => false)) await press(play);
     await wait(800);
-    music = await page.evaluate(() => window.__bitportalShell.sounds.jukebox.playing);
+    music = await page.evaluate(() => window.__bitportalShell?.sounds?.jukebox?.playing);
   }
-  check("Sound: a song added from this device plays in this page", music, await page.evaluate(() => ({ songs: window.__bitportalShell.sounds.jukebox.list().length, playing: window.__bitportalShell.sounds.jukebox.playing })));
+  check("Sound: a song added from this device plays in this page", music, await page.evaluate(() => ({ songs: window.__bitportalShell.sounds.jukebox.list().length, playing: window.__bitportalShell?.sounds?.jukebox?.playing })));
 } else check("Sound: its tab", false);
 await openSheet();
 // ---- 17.1 (4) and 17.2 (4): a world's markup is shown as letters, and what is typed in the menu stays in it
@@ -476,7 +508,7 @@ await press(hud.getByRole("button", { name: /^Home/ }).last());
 for (let i = 0; i < 60 && !frameNamed("/walk/"); i++) await wait(250);
 check("Home: the frame is at the room", !!frameNamed("/walk/"), page.frames().map((f) => f.url().replace(/^https?:\/\/[^/]+/, "") || "(empty)"));
 await wait(5000);
-check("the visitor's music is still playing after the door", (await page.evaluate(() => window.__bitportalShell.sounds.jukebox.playing)) === music && music);
+check("the visitor's music is still playing after the door", (await page.evaluate(() => window.__bitportalShell?.sounds?.jukebox?.playing)) === music && music);
 check("over the room the shell draws the menu too", await until(() => hud.getByRole("button", { name: /^Menu/ }).isVisible()));
 check("a door crossed: the frame has the keys", (await active()) === "frame", await active());
 await page.screenshot({ path: join(SHOTS, "shell-menu-room.png") });
@@ -528,7 +560,8 @@ await page.evaluate(() => localStorage.removeItem("bitportal:reported"));
 // ---- through a door: the Airlock, and the next world, under the same menu
 const OTHER = process.env.OTHER ?? WORLD.replace(/:(\d+)$/, (_, p) => `:${Number(p) - 1}`);
 const airlock = () => frameNamed("/go/");
-const continueOn = () => airlock().getByRole("button", { name: /^Continue to / });
+// Nothing while the Airlock's frame is between pages: a locator that matches nothing, not a throw (runner job 27d).
+const continueOn = () => (airlock() ?? page.locator("#no-airlock-frame")).getByRole("button", { name: /^Continue to / });
 /** From the world, by a door of its own in the shell's menu, as far as the Airlock's question. Returns the door's name. */
 const toTheAirlock = async () => {
   await page.goto("about:blank");
@@ -554,7 +587,7 @@ const mark = () => hud.locator("button:visible").first();
 let doorName = await toTheAirlock();
 check("a door of the world's, pressed in the shell's menu, leads to the Airlock", !!airlock(), doorName);
 if (airlock()) {
-  const over = await page.evaluate(() => { const b = window.__bitportalShell.below; return { speaks: b.speaks, own: b.origin === location.origin, title: b.world?.title, level: b.world?.level, tabs: b.world?.sections.length }; });
+  const over = await page.evaluate(() => { const b = window.__bitportalShell?.below; if (!b) return { menu: "the shell's menu isn't on the page", tab: location.href }; return { speaks: b.speaks, own: b.origin === location.origin, title: b.world?.title, level: b.world?.level, tabs: b.world?.sections.length }; });
   check("the Airlock speaks the words, as a page of this site's own, and describes no tab", over.speaks && over.own && over.title === "The Airlock" && over.tabs === 0, over);
   check("over it the menu is one small mark: no bar, and the sheet is down", over.level === "quiet" && !(await sheetOpen()) && !(await hud.getByRole("button", { name: /^Home/ }).isVisible().catch(() => false)));
   check("the Airlock has the keys as it arrives", (await active()) === "frame", await active());
@@ -576,11 +609,26 @@ if (airlock()) {
   await goTab("Travel");
   await press(hud.getByRole("button", { name: /^Home/ }).last());
   for (let i = 0; i < 40 && !frameNamed("/walk/"); i++) await wait(250);
-  check("Home, pressed over the Airlock, is the room at once", !!frameNamed("/walk/"), page.frames().map((f) => f.url().replace(/^https?:\/\/[^/]+/, "") || "(empty)"));
+  check("Home, pressed over the Airlock, is the room at once", !!frameNamed("/walk/"), { frames: page.frames().map((f) => f.url().replace(/^https?:\/\/[^/]+/, "") || "(empty)"), framesFailed: framesFailed.slice(-6) });
+
+  // The Airlock showed this door's card once, with the note that doors which check out go straight through from now
+  // on (the kit's `atTheDoor`, protocol/02-doors.md). The walk below needs the card at every door, so the visitor turns
+  // on "Ask at each door", the one setting for it, by a press on the room's row in this page's menu. (Until the
+  // trial answered the worlds' manifests, no door checked out and the card came every time: runner job 27e.)
+  const askedAlready = () => frameNamed("/walk/")?.evaluate(() => JSON.parse(localStorage.getItem("bitportal:settings") ?? "{}").doors === "ask");
+  if (!(await askedAlready())) {
+    await openSheet();
+    await goTab("Travel");
+    await press(hud.getByRole("button", { name: /^Ask at each door/ }).first());
+  }
+  check("Ask at each door, pressed in this page's menu over the room, is on: the Airlock will show its card at every door", await until(askedAlready, 8000));
+  await page.keyboard.press("Escape");
+  await until(async () => !(await sheetOpen()), 4000);
 
   // Again, and on through the door this time, by a real press on the Airlock's own button.
   doorName = await toTheAirlock();
   if (airlock()) {
+    await until(() => continueOn().isVisible(), 20000);
     await pressInView(continueOn());
     // The world the door leads to: OTHER where it was given, else whatever world comes into the frame that isn't
     // this site, the world left, or the sign-in address (live, worlds have no port to count OTHER from).
@@ -589,8 +637,8 @@ if (airlock()) {
     for (let i = 0; i < 80 && !next(); i++) await wait(250);
     for (let i = 0; i < 100 && !(await hud.getByRole("button", { name: /^Menu/ }).isVisible().catch(() => false)); i++) await wait(200);
     await wait(2000);
-    const then = await page.evaluate(() => { const b = window.__bitportalShell.below; return { speaks: b.speaks, title: b.world?.title, level: b.world?.level }; });
-    check("the next world is under the same menu, with its own name", !!next() && then.speaks && then.title === doorName && then.level === "full", then);
+    const then = await page.evaluate(() => { const b = window.__bitportalShell?.below; if (!b) return { menu: "the shell's menu isn't on the page", tab: location.href }; return { speaks: b.speaks, title: b.world?.title, level: b.world?.level }; });
+    check("the next world is under the same menu, with its own name", !!next() && then.speaks && then.title === doorName && then.level === "full", { ...then, door: doorName, other: process.env.OTHER ?? null, shell: shellSaid.slice(-3), next: next()?.url() ?? null, frames: page.frames().map((f) => f.url()).filter((u) => u && u !== "about:blank").slice(0, 8) });
     check("and has the keys as it arrives, with the sheet down", (await active()) === "frame" && !(await sheetOpen()), await active());
     await page.screenshot({ path: join(SHOTS, "shell-menu-next-world.png") });
   } else check("the Airlock asks a second time", false);
@@ -605,9 +653,9 @@ await until(async () => !!room(), 30000);
 await until(() => hud.getByRole("button", { name: /^Menu/ }).isVisible(), 40000);
 // The room's doors come in a moment after the room does: until its tabs have them.
 // Every door is on Doors, its own tab (from kit 0.94.0, a place may say sixteen tabs to the menu above it).
-await until(() => page.evaluate(() => ["you", "your-look", "travel", "doors"].every((t) => window.__bitportalShell.below.world?.sections.some((x) => x.id === t)) && (window.__bitportalShell.below.world?.sections.find((x) => x.id === "doors")?.items?.length ?? 0) > 6), 60000);
+await until(() => page.evaluate(() => ["you", "your-look", "travel", "doors"].every((t) => window.__bitportalShell?.below.world?.sections.some((x) => x.id === t)) && (window.__bitportalShell?.below.world?.sections.find((x) => x.id === "doors")?.items?.length ?? 0) > 6), 60000);
 await wait(1500);
-const overRoom = await page.evaluate(() => { const b = window.__bitportalShell.below; return { speaks: b.speaks, own: b.origin === location.origin, title: b.world?.title, tabs: b.world?.sections.map((s) => s.id) }; });
+const overRoom = await page.evaluate(() => { const b = window.__bitportalShell?.below; if (!b) return { menu: "the shell's menu isn't on the page", tab: location.href }; return { speaks: b.speaks, own: b.origin === location.origin, title: b.world?.title, tabs: b.world?.sections.map((s) => s.id) }; });
 check("the room speaks the words, as a page of this site's own", overRoom.speaks && overRoom.own && overRoom.title === "Your room", overRoom);
 check("and says the visitor's own tabs up: who they are, how they look, and its doors", ["you", "your-look", "travel", "doors"].every((t) => overRoom.tabs?.includes(t)), overRoom.tabs);
 // The kit's menu takes at most MENU_LIMITS.sections tabs from a place (sixteen from kit 0.94.0; twelve before, when
@@ -677,15 +725,15 @@ if (await goTab("Sound")) {
     await wait(1500);
     const play = hud.getByRole("button", { name: /Play your music/ });
     if (await play.isVisible().catch(() => false)) await press(play);
-    await until(() => page.evaluate(() => window.__bitportalShell.sounds.jukebox.playing));
-    playing = await page.evaluate(() => (window.__bitportalShell.sounds.jukebox.playing ? window.__bitportalShell.sounds.jukebox.current?.id ?? "" : ""));
+    await until(() => page.evaluate(() => window.__bitportalShell?.sounds?.jukebox?.playing));
+    playing = await page.evaluate(() => (window.__bitportalShell?.sounds?.jukebox?.playing ? window.__bitportalShell.sounds.jukebox.current?.id ?? "" : ""));
   }
 }
 check("the visitor's own music, started in the room, plays in this page", !!playing);
 check("and the room's own music steps back for it", await until(() => room().evaluate(() => window.__bitportalTest?.sounds?.steppedBack === true)));
 // From here to the end of the walk the music is watched, five times a second, and may never be found stopped.
 await page.evaluate(() => (window.__music = { looks: 0, stopped: 0, watching: true }));
-const stillPlaying = () => page.evaluate(() => window.__bitportalShell.sounds.jukebox.playing);
+const stillPlaying = () => page.evaluate(() => window.__bitportalShell?.sounds?.jukebox?.playing);
 // Out through a door of the room's, pressed in this page's menu.
 for (let n = 0; n < 6 && !(await until(() => hud.locator("button:visible").filter({ hasText: /^The Grove$/ }).first().isVisible(), 8000)); n++) await goTab("Doors");
 await pressUntil(hud.locator("button:visible").filter({ hasText: /^The Grove$/ }).first(), hud.getByRole("button", { name: "Travel here" }));
@@ -694,17 +742,17 @@ await until(async () => !!airlock(), 20000);
 if (airlock()) {
   await until(() => continueOn().isVisible(), 20000);
   await wait(800);
-  check("from the room, the Airlock is under the same menu, with the music still playing", (await page.evaluate(() => window.__bitportalShell.below.world?.title)) === "The Airlock" && (await stillPlaying()));
+  check("from the room, the Airlock is under the same menu, with the music still playing", (await page.evaluate(() => window.__bitportalShell?.below.world?.title)) === "The Airlock" && (await stillPlaying()));
   await pressInView(continueOn());
   await until(async () => !!world(), 30000);
-  await until(async () => (await page.evaluate(() => window.__bitportalShell.below.world?.title)) === "The Grove", 40000);
+  await until(async () => (await page.evaluate(() => window.__bitportalShell?.below.world?.title)) === "The Grove", 40000);
   await wait(2000);
   check("and the world's own music steps back for it, told only that music is playing", await until(() => world().evaluate(() => window.__nswpTest?.sounds?.steppedBack === true)), await world().evaluate(() => window.__told.filter((w) => "playing" in w).map((w) => Object.keys(w))));
-  check("in the world, the same menu, and the music still playing", (await hud.getByRole("button", { name: /^Menu/ }).isVisible()) && (await stillPlaying()), await page.evaluate(() => ({ title: window.__bitportalShell.below.world?.title, playing: window.__bitportalShell.sounds.jukebox.playing })));
+  check("in the world, the same menu, and the music still playing", (await hud.getByRole("button", { name: /^Menu/ }).isVisible()) && (await stillPlaying()), await page.evaluate(() => ({ title: window.__bitportalShell?.below.world?.title, playing: window.__bitportalShell?.sounds?.jukebox?.playing })));
   // And home again, by the visitor's own Home.
   await press(hud.getByRole("button", { name: /^Home/ }).last());
-  await until(async () => !!room() && (await page.evaluate(() => window.__bitportalShell.below.world?.title)) === "Your room", 40000);
-  check("home again by the menu's Home: the room, the same menu, and the music still playing", !!room() && (await stillPlaying()), await page.evaluate(() => ({ title: window.__bitportalShell.below.world?.title, playing: window.__bitportalShell.sounds.jukebox.playing })));
+  await until(async () => !!room() && (await page.evaluate(() => window.__bitportalShell?.below.world?.title)) === "Your room", 40000);
+  check("home again by the menu's Home: the room, the same menu, and the music still playing", !!room() && (await stillPlaying()), await page.evaluate(() => ({ title: window.__bitportalShell?.below.world?.title, playing: window.__bitportalShell?.sounds?.jukebox?.playing })));
   check("and the room has the keys", await holds(async () => (await active()) === "frame"), await active());
   const watched = await page.evaluate(() => window.__music);
   check("through the room, the Airlock, the world and home, the music was never found stopped", watched.looks >= 20 && watched.stopped === 0, watched);
@@ -727,6 +775,7 @@ check("17.1 (2): nothing was refused by the shell's policy", refused.length === 
 check("no page error, and no refusal in the console", faults.length === 0, faults);
 const failed = checks.filter((c) => !c.ok);
 writeFileSync(join(SHOTS, "shell-menu.json"), JSON.stringify({ checks, notes, tabs }, null, 1));
+if (framesFailed.length) console.log("frame loads that failed:", JSON.stringify(framesFailed));
 console.log(`\n${checks.length - failed.length} of ${checks.length} checks passed`);
 await browser.close();
 process.exit(failed.length ? 1 : 0);

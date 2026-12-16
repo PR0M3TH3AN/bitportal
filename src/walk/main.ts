@@ -656,7 +656,10 @@ async function start(): Promise<void> {
   // address, where BitPortal is a plain family site, as any world is. The kit's VR tabs read it (`useWorldSigner`),
   // each shown only where the visitor chose that part at a pairing, on their phone. It names nobody here: who is
   // signed in is still BitPortal's own client's to say.
-  const signInBase = signInAddress().replace(/\/?$/, "/");
+  // Where the sign-in address is served: its local copy on a development server, as the page that keeps the screen
+  // finds it (the kit's `toLocal`), and the address itself everywhere else. Built from the real address alone, the
+  // room framed the live signer on a development server, beside the shell's local one (runner job 27f).
+  const signInBase = (await toLocal(signInAddress())).replace(/\/?$/, "/");
   const vrSigner = createWorldSigner({ at: { signer: new URL("signer/", signInBase).href, window: new URL("connect/", signInBase).href } });
   useWorldSigner(vrSigner);
   /**

@@ -31,7 +31,7 @@
 // Every press is the mouse at a place on the screen. Pages are only read from.
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { extname, join, normalize } from "node:path";
-import { SEALED } from "./sealed.mjs";
+import { hostsOf, SEALED } from "./sealed.mjs";
 const NSWP = process.env.NSWP ?? `${process.env.HOME}/Documents/GitHub/Nostr-Spatial-Web-Protocol--NSWP-`;
 const pw = await import(`${NSWP}/node_modules/playwright-core/index.mjs`);
 const core = await import(`${NSWP}/packages/core/dist/index.js`);
@@ -57,7 +57,7 @@ const bag = core.finalizeEvent({ kind: core.BAG_KIND, created_at: T, tags: [["d"
 // against BitFeed's own reading.)
 const STAND_IN_BLOCK = core.finalizeEvent({ kind: 30078, created_at: T, tags: [["d", "bitportal.items:governance:address-deny:v1"], ["a", COORD]], content: "" }, key);
 const TYPES = { ".glb": "model/gltf-binary", ".js": "text/javascript", ".json": "application/json", ".ogg": "audio/ogg", ".webp": "image/webp", ".png": "image/png" };
-const browser = await pw.chromium.launch({ channel: "chrome", headless: true, args: [...SEALED(), "--use-angle=swiftshader", "--enable-unsafe-swiftshader"] });
+const browser = await pw.chromium.launch({ channel: "chrome", headless: true, args: [...SEALED(...hostsOf(BASE, WORLD, process.env.OTHER)), "--use-angle=swiftshader", "--enable-unsafe-swiftshader"] });
 const asked = [];
 /** Each request a visit makes: its address, the address of the frame that made it, and when. */
 const visit = async ({ signedIn, named, has = true, refuseFrame = false, wrongModel = false, standInBlock = false }) => {
@@ -242,7 +242,9 @@ const visit = async ({ signedIn, named, has = true, refuseFrame = false, wrongMo
   // The second press is their yes: the world is told the item and the very script they let run, and says it is in hand.
   await v.pressUntil(letIt, async () => (await holding()) === COORD);
   check("taken up in this page's Bag, the world says it is in hand", await v.until(async () => (await holding()) === COORD, 30000), await holding());
-  check("an item list kept on this device but signed by someone who doesn't run this copy refuses nothing: the blaster it names was taken up", (await holding()) === COORD && (await v.shell(() => localStorage.getItem("bitportal:access") ?? "")).includes("bitportal.items:governance:address-deny:v1"), await holding());
+  // Read again until so: on a loaded machine the world's description can be read between two of its own sayings, with
+  // nothing in hand for that moment (runner job 27d, load 9: "" just after the check above saw it held).
+  check("an item list kept on this device but signed by someone who doesn't run this copy refuses nothing: the blaster it names was taken up", (await v.until(async () => (await holding()) === COORD, 10000)) && (await v.shell(() => localStorage.getItem("bitportal:access") ?? "")).includes("bitportal.items:governance:address-deny:v1"), { holding: await holding(), listKept: (await v.shell(() => localStorage.getItem("bitportal:access") ?? "")).includes("bitportal.items:governance:address-deny:v1") });
   const toldHold = await v.world().evaluate(() => window.__told.filter((w) => w.settings?.holding).map((w) => w.settings.holding).pop());
   check("the world was told which thing, and the mark of the script they let run", toldHold?.item === COORD && /^[0-9a-f]{64}$/.test(toldHold?.script ?? ""), toldHold && { item: toldHold.item === COORD, script: typeof toldHold.script === "string" ? `${toldHold.script.length} letters` : toldHold.script });
   const worldsBag = () => v.world().evaluate(() => window.__nswpTest.controls.view().sections.find((s) => s.id === "bag")?.items.map((i) => i.label) ?? []);
