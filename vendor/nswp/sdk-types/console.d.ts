@@ -58,6 +58,7 @@ export interface XrConsole {
         showing: boolean;
         open: boolean;
         mount: "wrist" | "floating";
+        scale: number;
         section: string;
         sections: string[];
         buttons: string[];
