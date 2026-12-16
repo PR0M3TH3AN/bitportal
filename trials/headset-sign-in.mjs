@@ -38,7 +38,10 @@ const NSWP = process.env.NSWP ?? `${process.env.HOME}/Documents/GitHub/Nostr-Spa
 const pw = await import(`${NSWP}/node_modules/playwright-core/index.mjs`);
 
 const PORTAL = "https://portal.bitblocks.network";
-const SIGN_IN = "https://login.bitportal.network";
+// The sign-in address the instance names (src/shared/instance.ts, `signer`, read as the build reads it).
+const SIGN_IN = new URL(/^\s*signer:\s*"(https:\/\/[^"]+)"/m.exec(readFileSync(join(dirname(fileURLToPath(import.meta.url)), "..", "src/shared/instance.ts"), "utf8"))[1]).origin;
+/** Its host, as a pattern: what the room's words name. */
+const SIGN_IN_RE = new URL(SIGN_IN).host.replace(/\./g, "\\.");
 const DIST = join(dirname(fileURLToPath(import.meta.url)), "..", "dist");
 if (!existsSync(join(DIST, "walk", "index.html"))) throw new Error("Build first: npm run build");
 // Served with the headers the live site sends (trials/served.mjs).
@@ -129,7 +132,7 @@ try {
 
   // ---- Sign in, pressed in the headset.
   const signRow = await room().evaluate(() => window.__bitportalTest.controls.view().sections.find((s) => s.id === "you")?.items.find((i) => /^Sign in, at /.test(i.label))?.label ?? null);
-  check("You's row reads Sign in, at login.bitportal.network", signRow === "Sign in, at login.bitportal.network", signRow);
+  check(`You's row reads Sign in, at ${new URL(SIGN_IN).host}`, signRow === `Sign in, at ${new URL(SIGN_IN).host}`, signRow);
   opened.length = 0;
   const before = popups.length;
   const ran = await room().evaluate(() => window.__bitportalTest.controls.run("identity"));
@@ -155,7 +158,7 @@ try {
   const ready = await until(async () => { const o = await offer(); return o && !o.disabled ? o : null; }, 10000);
   check("closed, Back into VR can be pressed", !!ready && ready.go === "Back into VR", ready ?? (await offer()));
   const after = await said();
-  check("and the room says nobody was signed in, plainly, and what to do next; why behind More", after.some((w) => /^You weren't signed in\. Press Sign in to try again\. \| The window at login\.bitportal\.network was closed/.test(w)), after);
+  check("and the room says nobody was signed in, plainly, and what to do next; why behind More", after.some((w) => new RegExp(`^You weren't signed in\\. Press Sign in to try again\\. \\| The window at ${SIGN_IN_RE} was closed`).test(w)), after);
   await pressOffer();
   check("one real press on it goes back into VR", await until(presenting, 15000), await room().evaluate(() => window.__bitportalTest.state.xr));
 
