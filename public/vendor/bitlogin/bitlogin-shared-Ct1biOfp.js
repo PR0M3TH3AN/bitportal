@@ -1,6 +1,6 @@
-import { y as S, aD as k } from "./bitlogin-shared-BbUOttxC.js";
+import { y as S, aE as k } from "./bitlogin-shared-BnB8zwHL.js";
 import { s as m, g as P } from "./bitlogin-shared-B4PX-w19.js";
-import { K as g, C as O, a as R, L as A, b as v } from "./bitlogin-shared-XFPXGcI0.js";
+import { K as g, C as O, a as R, L as A, b as v } from "./bitlogin-shared-vuPnnp-M.js";
 const b = ["/connect/", "/sites/", "/pair/", "/signer/", "/headset/", "/speed/", "/demo.html"];
 function L() {
   try {
@@ -9,7 +9,7 @@ function L() {
     return !1;
   }
 }
-const y = 6e4, h = 26e4, E = 32e4, D = /* @__PURE__ */ new Set(["ecashLoad", "driveLoad", "receiptsLoad", "paySettingsLoad", "blossomServers", "ecashMints"]), K = /* @__PURE__ */ new Set(["ecashPeek", "drivePeek", "receiptsPeek", "lockStatus"]);
+const y = 6e4, h = 26e4, E = 32e4, K = /* @__PURE__ */ new Set(["ecashLoad", "driveLoad", "receiptsLoad", "paySettingsLoad", "blossomServers", "ecashMints"]), D = /* @__PURE__ */ new Set(["ecashPeek", "drivePeek", "receiptsPeek", "lockStatus"]);
 function f(c, e, n) {
   try {
     const i = c(new URL(R, e), { name: A, extendedLifetime: !0 });
@@ -49,26 +49,26 @@ function w(c, e) {
 const C = { id: "bitlogin-worker-started", action: "bitlogin-worker-started" };
 function N(c, e, n) {
   let i = c, a = !1, t = [], r = null, s = null, o = null;
-  const u = () => {
+  const d = () => {
     if (!(a || i !== c)) {
       c.end(), i = e(), n(!1), r && i.listen(r), s && o && i.failed(s, o);
-      for (const l of t.splice(0)) i.post(l);
+      for (const u of t.splice(0)) i.post(u);
     }
   };
   return c.failed(
-    () => a ? s?.() : u(),
+    () => a ? s?.() : d(),
     () => o?.()
-  ), c.listen((l) => {
-    i === c && (a || (a = !0, t = [], n(!0)), r?.(l));
+  ), c.listen((u) => {
+    i === c && (a || (a = !0, t = [], n(!0)), r?.(u));
   }), c.post(C), {
-    post: (l) => {
-      !a && i === c && t.push(l), i.post(l);
+    post: (u) => {
+      !a && i === c && t.push(u), i.post(u);
     },
-    listen: (l) => {
-      r = l, i !== c && i.listen(l);
+    listen: (u) => {
+      r = u, i !== c && i.listen(u);
     },
-    failed: (l, d) => {
-      s = l, o = d, i !== c && i.failed(l, d);
+    failed: (u, l) => {
+      s = u, o = l, i !== c && i.failed(u, l);
     },
     end: () => i.end()
   };
@@ -174,8 +174,8 @@ class B {
   /** Calls to be told when their ecash is sealed in this browser, by call id. */
   sealed = /* @__PURE__ */ new Map();
   call(e, n, i = y) {
-    if (!D.has(e))
-      return K.has(e) ? this.send(e, n, i) : (this.inFlight.clear(), this.send(e, n, i));
+    if (!K.has(e))
+      return D.has(e) ? this.send(e, n, i) : (this.inFlight.clear(), this.send(e, n, i));
     const a = `${e}:${JSON.stringify(n ?? null)}`, t = this.inFlight.get(a);
     if (t) return t;
     const r = this.send(e, n, i);
@@ -188,13 +188,13 @@ class B {
       return Promise.reject(new Error(this.deadReason));
     const t = `${Date.now().toString(36)}-${(this.counter++).toString(36)}`;
     a && this.sealed.set(t, a);
-    const r = new Promise((o, u) => {
-      const l = setTimeout(() => {
-        this.pending.delete(t), u(new Error(`BitLogin's ${e} call timed out.`));
+    const r = new Promise((o, d) => {
+      const u = setTimeout(() => {
+        this.pending.delete(t), d(new Error(`BitLogin's ${e} call timed out.`));
       }, i);
-      this.pending.set(t, { resolve: o, reject: u, timer: l });
-      const d = { id: t, action: e, payload: n };
-      this.channel ? this.channel.post(d) : this.early.push(d);
+      this.pending.set(t, { resolve: o, reject: d, timer: u });
+      const l = { id: t, action: e, payload: n };
+      this.channel ? this.channel.post(l) : this.early.push(l);
     });
     if (!a) return r;
     const s = () => this.sealed.delete(t);
@@ -776,8 +776,8 @@ async function _(c = {}) {
     async beginHandoff() {
       return (await e.handoffBegin()).recipientPublicKey;
     },
-    async exportHandoff(t, r, s, o, u, l) {
-      return await a(), e.handoffExport({ recipientPublicKey: t, ...r ? { app: r } : {}, ...s ? { site: s } : {}, ...o ? { remember: !0 } : {}, ...u ? { family: u } : {}, ...l?.length ? { more: [...l] } : {} });
+    async exportHandoff(t, r, s, o, d, u) {
+      return await a(), e.handoffExport({ recipientPublicKey: t, ...r ? { app: r } : {}, ...s ? { site: s } : {}, ...o ? { remember: !0 } : {}, ...d ? { family: d } : {}, ...u?.length ? { more: [...u] } : {} });
     },
     async lockStatus() {
       return e.lockStatus();
@@ -998,8 +998,8 @@ async function _(c = {}) {
     async keepSignerGrant(t) {
       return (await e.signerKeep(t)).kept;
     },
-    async restoreSignerGrant(t, r, s, o, u) {
-      const l = await e.signerRestore({ site: t, ...r ? { family: r } : {}, ...s ? { guest: !0 } : {}, ...o ? { asApplication: !0 } : {}, ...u ? { visitor: !0 } : {} });
+    async restoreSignerGrant(t, r, s, o, d, u) {
+      const l = await e.signerRestore({ site: t, ...r ? { family: r } : {}, ...s ? { guest: !0 } : {}, ...o ? { asApplication: !0 } : {}, ...d ? { visitor: !0 } : {}, ...o && u ? { permissions: u } : {} });
       return !l.restored || !l.everydayPublicKey || typeof l.until != "number" ? null : (n = l.identity ?? l.everydayPublicKey, {
         pubkey: n,
         ...l.deviceGrant ? { deviceGrant: l.deviceGrant, devicePubkey: l.everydayPublicKey } : {},
@@ -1091,8 +1091,8 @@ async function _(c = {}) {
     async pairCancel() {
       await e.pairCancel();
     },
-    async headsetBegin(t, r, s, o, u, l, d) {
-      return e.headsetBegin(t, r, s, o, u, l, d);
+    async headsetBegin(t, r, s, o, d, u, l) {
+      return e.headsetBegin(t, r, s, o, d, u, l);
     },
     async acceptAccount(t) {
       return e.accountAccept(t);

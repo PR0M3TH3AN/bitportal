@@ -1,5 +1,5 @@
 import { a as b } from "./bitlogin-shared-PTIqjWaJ.js";
-import { aI as A, aJ as L, aK as $, aL as J, aM as K } from "./bitlogin-shared-BbUOttxC.js";
+import { aJ as A, aK as L, aL as $, aM as J, aN as K } from "./bitlogin-shared-BnB8zwHL.js";
 import { a as P } from "./bitlogin-shared-CXbqrlGD.js";
 const ke = "bitlogin-lock-keeper-2", Y = "bitlogin-lock-keeper", we = ["bitlogin-lock-keeper", ".js"].join(""), q = "bitlogin:lock-keeper-gone", H = 900, V = "bitlogin:lock-keeper-port", Z = 5 * 6e4, I = 2e4, Q = 3 * I, X = 32;
 function T(e) {
@@ -107,12 +107,12 @@ const M = "bitlogin:lock:v1", ie = "bitlogin/lock/device/v1", ae = A("bitlogin:l
   const t = new Uint8Array(e.byteLength);
   return t.set(e), t.buffer;
 };
-function R(e) {
+function N(e) {
   if (typeof e != "string") return null;
   const t = e.normalize("NFKC"), n = [...t].length;
   return n >= p.pinMin && n <= p.pinMax ? A(t) : null;
 }
-async function N(e, t) {
+async function R(e, t) {
   const n = b(12), r = await crypto.subtle.importKey("raw", d(e), "AES-GCM", !1, ["encrypt"]), s = await crypto.subtle.encrypt({ name: "AES-GCM", iv: d(n) }, r, d(t));
   return { iv: L(n), wrapped: L(new Uint8Array(s)) };
 }
@@ -160,12 +160,12 @@ async function ce(e) {
   }
 }
 async function Ke(e, t, n) {
-  const r = R(t);
+  const r = N(t);
   if (!r) throw new Error(`A PIN is ${p.pinMin} to ${p.pinMax} characters.`);
   const s = n ? n.slice() : b(32), o = b(16), c = await P(r, o);
   try {
     const k = n ? await v(e) : null;
-    await y(e, { v: 1, tries: 0, pin: { salt: L(o), ...await N(c, s) }, ...k?.device ? { device: k.device } : {} });
+    await y(e, { v: 1, tries: 0, pin: { salt: L(o), ...await R(c, s) }, ...k?.device ? { device: k.device } : {} });
   } finally {
     c.fill(0), r.fill(0);
   }
@@ -177,7 +177,7 @@ async function Me(e, t, n, r) {
   if (r.length !== 32 || !/^[A-Za-z0-9_-]{8,1400}$/u.test(n)) throw new Error("That is not a device unlock.");
   const o = D(r);
   try {
-    await y(e, { ...s, device: { credentialId: n, ...await N(o, t) } });
+    await y(e, { ...s, device: { credentialId: n, ...await R(o, t) } });
   } finally {
     o.fill(0);
   }
@@ -203,7 +203,7 @@ async function fe(e, t) {
 }
 function Se(e, t) {
   return x(e, async (n) => {
-    const r = R(t);
+    const r = N(t);
     if (!r) return null;
     const s = await P(r, K(n.pin.salt));
     try {

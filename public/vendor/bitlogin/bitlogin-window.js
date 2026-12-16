@@ -1,26 +1,26 @@
-import { w as G, y as W, ad as Q, M as K, aN as we, aa as pe, O as j, Q as oe, J as Y, x as ge, V as ye, aJ as he, as as ke, aA as P, aG as ve, aH as be } from "./bitlogin-shared-BbUOttxC.js";
-import { aO as ot, ak as at, a7 as it, ai as lt, ah as ct, aD as ut, a5 as dt, aP as ft, aQ as mt, a6 as wt, aR as pt, aS as gt, a8 as yt } from "./bitlogin-shared-BbUOttxC.js";
-import { f as Ae } from "./bitlogin-shared-BlybaYHt.js";
-import { d as kt, a as vt } from "./bitlogin-shared-BlybaYHt.js";
+import { w as Q, y as W, ae as G, O as K, aO as we, ab as pe, Q as H, V as oe, J as $, x as ge, W as ye, aK as he, at as ke, aB as I, aH as ve, aI as be } from "./bitlogin-shared-BnB8zwHL.js";
+import { aP as ot, al as at, a8 as it, aj as lt, ai as ct, aE as ut, a6 as dt, aQ as ft, aR as mt, a7 as wt, aS as pt, aT as gt, a9 as yt } from "./bitlogin-shared-BnB8zwHL.js";
+import { f as Ae } from "./bitlogin-shared-DbQULmqq.js";
+import { d as kt, a as vt } from "./bitlogin-shared-DbQULmqq.js";
 import { a as At, b as St, g as Et, c as Lt } from "./bitlogin-shared-B4PX-w19.js";
-import { A as Ot, a as Pt } from "./bitlogin-shared-XoKArAuT.js";
-import { P as ee, a as Se, l as Ee, b as Le, c as Te, C as Oe } from "./bitlogin-shared-C81IlToo.js";
-import { d as Nt, i as Dt, p as _t, t as Mt } from "./bitlogin-shared-C81IlToo.js";
-import { m as ae, M as Pe, a as ie } from "./bitlogin-shared-BA68jmaX.js";
-import { b as Rt, c as Bt, d as Ft, S as Kt, e as Ut, T as xt, f as Vt, g as Ht, h as jt, i as Wt, n as Jt, j as Yt, p as $t, k as Gt, q as Qt, r as qt, l as Xt, s as zt, w as Zt } from "./bitlogin-shared-BA68jmaX.js";
+import { A as Ot, a as It } from "./bitlogin-shared-XoKArAuT.js";
+import { P as ee, a as Se, l as Ee, b as Le, c as Te, C as Oe } from "./bitlogin-shared-DiGg7ss7.js";
+import { d as Nt, i as _t, p as Dt, t as Mt } from "./bitlogin-shared-DiGg7ss7.js";
+import { m as ae, M as Ie, a as ie } from "./bitlogin-shared-CqWguTdZ.js";
+import { b as Rt, c as Bt, d as Ft, S as Kt, e as Ut, T as xt, f as Vt, g as jt, h as Ht, i as Wt, n as Yt, j as $t, p as Jt, k as Qt, q as Gt, r as qt, l as Xt, s as zt, w as Zt } from "./bitlogin-shared-CqWguTdZ.js";
 import { renderQrSvg as tn } from "./bitlogin-qr.js";
-import { e as sn, f as rn, g as on, k as an, v as ln } from "./bitlogin-shared-Da2ck5dr.js";
-const q = "bitlogin-panel", X = 1, Ie = [
+import { e as sn, f as rn, g as on, k as an, v as ln } from "./bitlogin-shared-1khbuXLK.js";
+const q = "bitlogin-panel", X = 1, Pe = [
   "https://portal.bitblocks.network",
   // BitPortal's new address (the owner, 2026-12-04/05), and its www name.
   "https://bitportal.network",
   "https://www.bitportal.network"
 ];
-function Ye(t, e) {
-  const n = G(t);
-  return n ? W(e) ? W(n) : Ie.includes(n) : !1;
+function $e(t, e) {
+  const n = Q(t);
+  return n ? W(e) ? W(n) : Pe.includes(n) : !1;
 }
-function $e(t) {
+function Je(t) {
   if (!t || typeof t != "object") return null;
   const e = t;
   if (e.bitlogin !== q || e.v !== X) return null;
@@ -31,7 +31,7 @@ function $e(t) {
   const { t: s, ...o } = n;
   return { t: "show", ...o };
 }
-function Ge(t) {
+function Qe(t) {
   return { bitlogin: q, v: X, ...t };
 }
 function Ne(t) {
@@ -41,7 +41,7 @@ function Ne(t) {
   const n = e.mode === void 0 ? e.world === void 0 ? "account" : "ask" : e.mode;
   if (n !== "ask" && n !== "switch" && n !== "account" && n !== "files" && n !== "wallet" && n !== "library" && n !== "secure") return null;
   let s;
-  return e.world !== void 0 && (s = G(e.world), !s) || (n === "ask" || n === "switch") && !s ? null : { t: "hello", mode: n, ...s ? { world: s } : {} };
+  return e.world !== void 0 && (s = Q(e.world), !s) || (n === "ask" || n === "switch") && !s ? null : { t: "hello", mode: n, ...s ? { world: s } : {} };
 }
 function te(t) {
   const e = [];
@@ -60,7 +60,7 @@ function te(t) {
 }
 function ne(t, e, n = 0) {
   const s = e.filter((r) => r.world === t);
-  for (const r of s) if (r.wants && Q(t, r.wants)) return { t: "set", set: r.wants };
+  for (const r of s) if (r.wants && G(t, r.wants)) return { t: "set", set: r.wants };
   return s.some((r) => !r.wants && !r.family && !r.turnedDown && !r.more?.length && !r.has?.length) || n > 0 ? { t: "wait" } : { t: "none" };
 }
 const le = "bitlogin:allowed-sites:v1", M = {
@@ -72,19 +72,19 @@ const le = "bitlogin:allowed-sites:v1", M = {
   familyDeclineSec: 720 * 3600,
   /** No more sites than this are listed under a family. */
   members: 20
-}, se = /^[0-9a-f]{64}$/u, De = /^[0-9a-f]{32}$/u, re = (t, e) => t.site === e.site && t.pubkey === e.pubkey && (t.device ?? "") === (e.device ?? "");
-function $(t) {
+}, se = /^[0-9a-f]{64}$/u, _e = /^[0-9a-f]{32}$/u, re = (t, e) => t.site === e.site && t.pubkey === e.pubkey && (t.device ?? "") === (e.device ?? "");
+function J(t) {
   if (!t || typeof t != "object") return null;
-  const e = t, n = K(e.site), s = n || (typeof e.site == "string" && e.site.includes("*") ? "" : G(e.site));
+  const e = t, n = K(e.site), s = n || (typeof e.site == "string" && e.site.includes("*") ? "" : Q(e.site));
   if (!s || s !== e.site || typeof e.pubkey != "string" || !se.test(e.pubkey) || typeof e.at != "number" || typeof e.until != "number" || !Number.isFinite(e.at) || !Number.isFinite(e.until) || e.until < e.at) return null;
   const o = e.wants === void 0 ? void 0 : ge(e.wants);
   if (n && e.wants !== void 0) return null;
-  const r = o === null || o !== void 0 && !Q(s, o), p = e.wants?.appData, a = r && Array.isArray(p) ? p.filter((m) => typeof m == "string").map((m) => ye(m)).filter(Boolean).slice(0, 8) : [], b = n && Array.isArray(e.members) ? [...new Set(e.members.filter((m) => Y(m, n)))].slice(0, M.members) : [], g = typeof e.device == "string" && De.test(e.device) ? e.device : void 0;
+  const r = o === null || o !== void 0 && !G(s, o), p = e.wants?.appData, a = r && Array.isArray(p) ? p.filter((m) => typeof m == "string").map((m) => ye(m)).filter(Boolean).slice(0, 8) : [], b = n && Array.isArray(e.members) ? [...new Set(e.members.filter((m) => $(m, n)))].slice(0, M.members) : [], g = typeof e.device == "string" && _e.test(e.device) ? e.device : void 0;
   if (e.device !== void 0 && !g) return null;
   const d = g && typeof e.deviceKey == "string" && se.test(e.deviceKey) ? e.deviceKey : void 0, k = g && typeof e.deviceLabel == "string" && e.deviceLabel.length <= 48 && /^[\p{L}\p{N} ._()-]+$/u.test(e.deviceLabel) ? e.deviceLabel : void 0;
   return { site: s, ...b.length ? { members: b } : {}, pubkey: e.pubkey, at: Math.floor(e.at), until: Math.floor(e.until), remembered: e.remembered === !0, ...o && !r ? { wants: o } : {}, ...r ? { refused: !0, ...a.length ? { hadNames: a } : {} } : {}, ...g ? { device: g, ...k ? { deviceLabel: k } : {}, ...d ? { deviceKey: d } : {}, ...e.vr === !0 ? { vr: !0 } : {} } : {} };
 }
-function _e(t, e) {
+function De(t, e) {
   if (!t) return [];
   let n;
   try {
@@ -92,16 +92,16 @@ function _e(t, e) {
   } catch {
     return [];
   }
-  return Array.isArray(n) ? n.slice(0, M.entries * 2).map($).filter((s) => s !== null && s.until + M.keepEndedSec > e).sort((s, o) => o.at - s.at).slice(0, M.entries) : [];
+  return Array.isArray(n) ? n.slice(0, M.entries * 2).map(J).filter((s) => s !== null && s.until + M.keepEndedSec > e).sort((s, o) => o.at - s.at).slice(0, M.entries) : [];
 }
 function Me(t, e) {
-  const n = $(e);
+  const n = J(e);
   if (!n) return [...t];
   const s = t.find((r) => re(r, n));
-  return [K(n.site) && s?.members ? $({ ...n, members: [...n.members ?? [], ...s.members] }) ?? n : n, ...t.filter((r) => !re(r, n))].slice(0, M.entries);
+  return [K(n.site) && s?.members ? J({ ...n, members: [...n.members ?? [], ...s.members] }) ?? n : n, ...t.filter((r) => !re(r, n))].slice(0, M.entries);
 }
-function Qe(t, e, n, s) {
-  return !K(n) || !Y(e, n) ? null : t.find((o) => o.pubkey === s && o.remembered && !o.device && o.site !== e && Y(o.site, n)) ?? null;
+function Ge(t, e, n, s) {
+  return !K(n) || !$(e, n) ? null : t.find((o) => o.pubkey === s && o.remembered && !o.device && o.site !== e && $(o.site, n)) ?? null;
 }
 function qe(t, e, n, s) {
   return t.filter((o) => !(o.site === e && o.pubkey === n && (o.device ?? "") === (s ?? "")));
@@ -109,7 +109,7 @@ function qe(t, e, n, s) {
 function Xe(t, e) {
   const n = t.refused === !0 || t.until <= e, s = we(t.site) || null, o = t.remembered && t.until >= pe.openUntil;
   return {
-    known: s ? j(t.site) ? `every site at ${s}` : null : oe(t.site),
+    known: s ? H(t.site) ? `every site at ${s}` : null : oe(t.site),
     family: s,
     ended: n,
     ends: n || o ? null : t.until,
@@ -125,7 +125,7 @@ const U = () => {
 };
 function Ce(t = Date.now() / 1e3, e = U()) {
   try {
-    return _e(e?.getItem(le), t);
+    return De(e?.getItem(le), t);
   } catch {
     return [];
   }
@@ -205,7 +205,7 @@ async function Ue(t, e) {
 }
 const xe = 400;
 function Ve(t, e) {
-  if (t === Pe) return ie;
+  if (t === Ie) return ie;
   if (e && W(t) && W(e))
     try {
       const n = new URL(e).origin;
@@ -241,13 +241,13 @@ function tt(t, e = window, n = Ue) {
     t.say(Ke(k, m.ask));
     let C = !1;
     const R = async () => {
-      const J = Date.now();
+      const Y = Date.now();
       try {
         const y = await n(m.ask, m.id);
         a(y ? { t: "done", ...y } : { t: "failed", why: "This passkey or browser doesn't give what BitLogin needs. Use your password or PIN." }, k), t.say(y ? "Done. This window closes." : "This passkey can't be used for that."), g();
       } catch (y) {
         const L = y instanceof Error ? y.name : "";
-        if (L === "NotAllowedError" && !C && Date.now() - J < xe) {
+        if (L === "NotAllowedError" && !C && Date.now() - Y < xe) {
           C = !0, t.needPress(() => void R());
           return;
         }
@@ -267,10 +267,10 @@ function nt(t = {}) {
     const C = () => {
       if (!a)
         try {
-          for (const w of n()) w.postMessage(P({ t: "hello", nonce: r }), s);
+          for (const w of n()) w.postMessage(I({ t: "hello", nonce: r }), s);
         } catch {
         }
-    }, R = setInterval(C, 350), J = setTimeout(() => {
+    }, R = setInterval(C, 350), Y = setTimeout(() => {
       clearInterval(R), b || (b = !0, window.removeEventListener("message", y), p(null));
     }, t.timeoutMs ?? 6e3), y = (w) => {
       if (w.origin !== s || !w.source || w.source === window) return;
@@ -284,7 +284,7 @@ function nt(t = {}) {
     }, L = /* @__PURE__ */ new Map(), O = [], de = () => {
       if (a || b) return;
       const w = (t.prefer === "world" ? O.find((i) => !i.msg.wants && (i.msg.guest || i.msg.family)) ?? O.find((i) => !i.msg.wants) : O.find((i) => i.msg.ask) ?? O.find((i) => i.msg.wants)) ?? O[0], l = w.msg;
-      a = w.source, clearInterval(R), clearTimeout(J), b = !0;
+      a = w.source, clearInterval(R), clearTimeout(Y), b = !0;
       const { world: u } = l;
       let x = l.recipient, B = l;
       const z = (i) => t.prefer === "world" && !B.family && i.world === u && !i.wants && i.family === !0, fe = !!l.wants, Z = async (i) => {
@@ -293,21 +293,21 @@ function nt(t = {}) {
             A && (d = T), h(A ? "taken" : "refused");
           }, setTimeout(() => h("silent"), 8e3);
         });
-        a.postMessage(P({ t: "grant", nonce: r, world: u, sealed: i }), s);
+        a.postMessage(I({ t: "grant", nonce: r, world: u, sealed: i }), s);
         const f = await v;
         return f === "taken" && window.removeEventListener("message", y), f;
-      }, S = l.wants && Q(u, l.wants) ? l.wants : null, me = l.turnedDown === !0 || !!l.wants && !S, D = S ? [] : l.has ?? [], V = S ? [] : (l.more ?? []).filter((i) => !D.includes(i)), H = Ae(u), I = S ? l.family === !0 && H && j(H) ? H : "" : V.length || D.length ? "" : H;
+      }, S = l.wants && G(u, l.wants) ? l.wants : null, me = l.turnedDown === !0 || !!l.wants && !S, _ = S ? [] : l.has ?? [], V = S ? [] : (l.more ?? []).filter((i) => !_.includes(i)), j = Ae(u), P = S ? l.family === !0 && j && H(j) ? j : "" : V.length || _.length ? "" : j;
       p({
         site: u,
         wants: S,
         known: oe(u) !== null,
-        family: I,
-        knownFamily: I ? j(I) : !1,
+        family: P,
+        knownFamily: P ? H(P) : !1,
         // Worked out again on this page: its own family, by the browser's address for it, and one BitLogin knows.
-        familyAsked: l.family === !0 && !!I && j(I),
+        familyAsked: l.family === !0 && !!P && H(P),
         turnedDown: me,
         more: V,
-        has: D,
+        has: _,
         local: !!S && ve(u) && [...S.sign, ...S.read].some((i) => be.includes(i)),
         ask: l.ask ?? null,
         askedAs: l.ask ? l.pubkey ?? null : null,
@@ -315,7 +315,7 @@ function nt(t = {}) {
           const v = new Promise((h) => {
             g = h, setTimeout(() => h(!1), 8e3);
           });
-          a.postMessage(P({ t: "answer", nonce: r, world: u, ...i ?? {} }), s);
+          a.postMessage(I({ t: "answer", nonce: r, world: u, ...i ?? {} }), s);
           const f = await v;
           return window.removeEventListener("message", y), f;
         },
@@ -332,7 +332,7 @@ function nt(t = {}) {
           const v = new Promise((f) => {
             k = f, setTimeout(() => f(null), 8e3);
           });
-          return a.postMessage(P({ t: "guestSeal", nonce: r, world: u, to: i }), s), v;
+          return a.postMessage(I({ t: "guestSeal", nonce: r, world: u, to: i }), s), v;
         },
         async passOn(i) {
           return await Z(i) === "taken";
@@ -362,16 +362,16 @@ function nt(t = {}) {
             m = (c, N) => {
               c !== a && z(N) && (a = c, f = !1), c === a && N.world === u && (x = N.recipient, B = N, f = !0), A();
             };
-            const _ = () => {
+            const D = () => {
               try {
-                for (const c of n()) c.postMessage(P({ t: "hello", nonce: r }), s);
+                for (const c of n()) c.postMessage(I({ t: "hello", nonce: r }), s);
               } catch {
               }
-            }, F = setInterval(_, 350), E = setTimeout(() => {
+            }, F = setInterval(D, 350), E = setTimeout(() => {
               const c = ne(u, [...L.values()]);
               h(c.t === "set" ? c.set : null);
             }, i);
-            _();
+            D();
           });
         },
         get forVisit() {
@@ -381,7 +381,7 @@ function nt(t = {}) {
           return new Promise((v) => {
             let f = !1, h = null;
             const A = (E) => {
-              m = null, clearInterval(_), clearTimeout(F), h && clearTimeout(h), v(E);
+              m = null, clearInterval(D), clearTimeout(F), h && clearTimeout(h), v(E);
             };
             m = (E, c) => {
               if (c.world === u) {
@@ -393,21 +393,21 @@ function nt(t = {}) {
             };
             const T = () => {
               try {
-                for (const E of n()) E.postMessage(P({ t: "hello", nonce: r }), s);
+                for (const E of n()) E.postMessage(I({ t: "hello", nonce: r }), s);
               } catch {
               }
-            }, _ = setInterval(T, 350), F = setTimeout(() => A(f ? "new" : "none"), i);
+            }, D = setInterval(T, 350), F = setTimeout(() => A(f ? "new" : "none"), i);
             T();
           });
         },
         hold(i) {
-          a.postMessage(P({ t: "held", nonce: r, world: u, receipts: i }), s);
+          a.postMessage(I({ t: "held", nonce: r, world: u, receipts: i }), s);
         },
         async grant(i, v, f, h, A) {
-          const T = h === !0 && f === !0 && !!I, _ = await i.exportHandoff(x, S ? { site: u, permissions: S } : void 0, u, f === !0, T ? I : void 0, T ? void 0 : A === !0 && V.length ? [...D, ...V] : D.length ? D : void 0), F = new Promise((c) => {
+          const T = h === !0 && f === !0 && !!P, D = await i.exportHandoff(x, S ? { site: u, permissions: S } : void 0, u, f === !0, T ? P : void 0, T ? void 0 : A === !0 && V.length ? [..._, ...V] : _.length ? _ : void 0), F = new Promise((c) => {
             g = c, setTimeout(() => c(!1), 8e3);
           });
-          a.postMessage(P({ t: "grant", nonce: r, world: u, sealed: _, ...v ? { name: v } : {} }), s);
+          a.postMessage(I({ t: "grant", nonce: r, world: u, sealed: D, ...v ? { name: v } : {} }), s);
           const E = await F;
           return window.removeEventListener("message", y), E;
         }
@@ -418,12 +418,12 @@ function nt(t = {}) {
 }
 export {
   Ot as ACCOUNT_NAME,
-  Pt as ACCOUNT_OPEN,
+  It as ACCOUNT_OPEN,
   ot as LOOK_PARTS,
   at as LOOK_WORDS,
   Rt as MAKE_CODE_MS,
   Bt as PAIRING_PAUSED,
-  Ie as PANEL_CLIENTS,
+  Pe as PANEL_CLIENTS,
   Ft as PAUSED_WORDS,
   Kt as SCAN_NUDGE_MS,
   Ut as SCAN_WAIT_MS,
@@ -442,37 +442,37 @@ export {
   kt as describeAsked,
   vt as describeFollow,
   lt as describePermissions,
-  Ht as deviceLabel,
+  jt as deviceLabel,
   ct as encodeNpub,
   et as familyDeclined,
   we as familyDomain,
   Ae as familyOf,
-  Qe as familyOffer,
+  Ge as familyOffer,
   nt as findEmbeddedSigner,
   Et as grantedStorageHandle,
-  jt as headsetPagesFor,
+  Ht as headsetPagesFor,
   Wt as headsetPairUrl,
-  Y as inFamily,
-  Dt as inHeadsetBrowser,
+  $ as inFamily,
+  _t as inHeadsetBrowser,
   ut as isSignInAddress,
   dt as keepersOf,
   oe as knownAppName,
   an as knownAppsIn,
-  j as knownFamily,
+  H as knownFamily,
   Ce as loadAllowed,
   ft as lookLines,
-  Jt as normalizeCode,
-  Yt as numberChoices,
-  $t as pairUrl,
-  Ye as panelClientAllowed,
-  Ge as panelMessage,
-  _t as passkeyStoresLine,
-  Gt as phoneAddress,
-  Qt as qrNumberChoices,
+  Yt as normalizeCode,
+  $t as numberChoices,
+  Jt as pairUrl,
+  $e as panelClientAllowed,
+  Qe as panelMessage,
+  Dt as passkeyStoresLine,
+  Qt as phoneAddress,
+  Gt as qrNumberChoices,
   mt as readLookNote,
   wt as readOwnerList,
   qt as readPairLink,
-  $e as readPanelControl,
+  Je as readPanelControl,
   Ne as readPanelHello,
   Xt as readQrText,
   pt as readTypedAddress,
