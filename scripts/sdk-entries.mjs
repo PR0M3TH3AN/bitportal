@@ -17,6 +17,9 @@ export const SDK_LEFT = {
   "./arrive": "the light entry for pages with no three.js; BitPortal takes arriveImmersive and takeArrival from ./three",
   // NSWP 1687: a world's conversations (nswp-sdk/dialogue), with no three.js.
   "./dialogue": "a world's conversations; the portal draws none yet",
+  // The dialogue-voice PR (NSWP): a character's spoken voice (nswp-sdk/voice, `createVoice`). Named before the kit
+  // has it, so release:prepare's step 0 passes the release that brings it.
+  "./voice": "a character's spoken voice; the portal has no characters that speak yet",
 };
 /** The source files to build, from the kit's own list. Throws where the two lists disagree, saying how. */
 export function sdkEntries(exported) {
