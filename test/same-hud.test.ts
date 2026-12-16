@@ -21,7 +21,7 @@ describe("the visitor's HUD is the same in every world", () => {
   it("is what the shell's menu draws from, told whether the page is this site's own", async () => {
     const { readFileSync } = (await import(/* @vite-ignore */ ["node", "fs"].join(":"))) as { readFileSync(path: URL, encoding: string): string };
     const menu = readFileSync(new URL("../src/shell/menu.ts", import.meta.url), "utf8");
-    expect(menu).toContain("view: { value: () => sameHud(asksFirst(");
-    expect(menu).toContain("asksTrusted(below.origin, location.origin)), below.origin === location.origin) },");
+    expect(menu).toContain("sameHud(asksFirst(origin === location.origin && title !== null ? asOurOwn(view, title || location.host) : view, asksTrusted(origin, location.origin)), origin === location.origin),");
+    expect(menu).toContain("view: { value: () => shown(below.port.view(), below.origin, below.world ? below.world.title : null) },");
   });
 });

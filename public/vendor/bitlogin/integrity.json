@@ -1,7 +1,7 @@
 {
   "name": "@bitlogin/widget",
   "version": "0.1.0",
-  "commit": "e0151fc69ffef096f784bf2ab8707f84c8f785bc",
+  "commit": "083e54ed57be28211eac4321bce041dea917668e",
   "files": {
     "bitlogin-client.js": {
       "bytes": 12495,

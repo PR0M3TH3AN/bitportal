@@ -147,6 +147,21 @@ export function asksFirst<V extends { sections: readonly { id: string }[] }>(vie
   return { ...view, sections: [asks!, ...sections] };
 }
 
+/**
+ * The last answer again while what it was made from is the same, each argument by identity: the menu asks for its view
+ * at every redraw, and a world's view comes as the same object until the world says something new (the performance
+ * session, 2026-12-15: four or five redraws in the first seconds, each making the view anew).
+ */
+export function sameAsLast<A extends readonly unknown[], R>(make: (...args: A) => R): (...args: A) => R {
+  let last: { args: A; made: R } | null = null;
+  return (...args: A): R => {
+    if (last && last.args.length === args.length && last.args.every((a, i) => a === args[i])) return last.made;
+    const made = make(...args);
+    last = { args, made };
+    return made;
+  };
+}
+
 export function startMenu(o: ShellMenuOptions): ShellMenu {
   // Before any part of the kit starts here: what a world last reported is what each begins from. The kit cleans
   // it as it cleans a link's settings, so nothing kept here can turn on what a link couldn't.
@@ -332,8 +347,11 @@ export function startMenu(o: ShellMenuOptions): ShellMenu {
   o.view.after(place);
   // Over a page of this site's own, what the page fills is labelled as this site's own (own-labels.ts). Whether it
   // is, is the origin the browser reported for the page, compared exactly.
+  const shown = sameAsLast((view: ReturnType<typeof below.port.view>, origin: string | null | undefined, title: string | null) =>
+    sameHud(asksFirst(origin === location.origin && title !== null ? asOurOwn(view, title || location.host) : view, asksTrusted(origin, location.origin)), origin === location.origin),
+  );
   const port = Object.create(below.port, {
-    view: { value: () => sameHud(asksFirst(below.origin === location.origin && below.world ? asOurOwn(below.port.view(), below.world.title || location.host) : below.port.view(), asksTrusted(below.origin, location.origin)), below.origin === location.origin) },
+    view: { value: () => shown(below.port.view(), below.origin, below.world ? below.world.title : null) },
   }) as typeof below.port;
   const menu = mountMenu(port, { parent: place });
   sheetOpen = () => menu.open;

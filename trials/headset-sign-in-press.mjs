@@ -15,7 +15,7 @@
 // from anywhere else.
 //
 //   npm run build && npm run trial -- trials/headset-sign-in-press.mjs
-import { existsSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { servedFrom, ICE_FROM, iceStandIn } from "./served.mjs";
@@ -24,11 +24,13 @@ import { SEALED } from "./sealed.mjs";
 const NSWP = process.env.NSWP ?? `${process.env.HOME}/Documents/GitHub/Nostr-Spatial-Web-Protocol--NSWP-`;
 const pw = await import(`${NSWP}/node_modules/playwright-core/index.mjs`);
 const PORTAL = "https://portal.bitblocks.network";
-const SIGN_IN = "https://login.bitportal.network";
+// The sign-in address the instance names (src/shared/instance.ts, `signer`, read as the build reads it).
+const SIGN_IN = new URL(/^\s*signer:\s*"(https:\/\/[^"]+)"/m.exec(readFileSync(join(dirname(fileURLToPath(import.meta.url)), "..", "src/shared/instance.ts"), "utf8"))[1]).origin;
 const DIST = join(dirname(fileURLToPath(import.meta.url)), "..", "dist");
 if (!existsSync(join(DIST, "walk", "index.html"))) throw new Error("Build first: npm run build");
 const portal = servedFrom(DIST);
-const ROW = "Sign in, at login.bitportal.network";
+const ROW = `Sign in, at ${new URL(SIGN_IN).host}`;
+const SIGN_IN_RE = new URL(SIGN_IN).host.replace(/\./g, "\\.");
 
 const results = {};
 const fail = [];
@@ -222,7 +224,7 @@ async function headset(name) {
   // (the kit's one line with More: what a visitor just taken out of VR reads first); why, behind its More.
   await win?.close();
   await page.bringToFront();
-  const after = await until(async () => { const s = await ev(() => window.__said.slice()); return s.some((w) => /^You weren't signed in\. Press Sign in to try again\. \| The window at login\.bitportal\.network was closed before you allowed BitPortal/.test(w)) ? s : null; }, 10000);
+  const after = await until(async () => { const s = await ev(() => window.__said.slice()); return s.some((w) => new RegExp(`^You weren't signed in\\. Press Sign in to try again\\. \\| The window at ${SIGN_IN_RE} was closed before you allowed BitPortal`).test(w)) ? s : null; }, 10000);
   check(n("closed with nobody signed in, the room says so and what to do next, why behind More: the step after sign-in is reached"), !!after, await ev(() => window.__said.slice()));
   check(n("the visitor stays in the room"), room().url() === roomAt, room().url());
   check(n("nothing went wrong on the page"), errors.length === 0, errors);
