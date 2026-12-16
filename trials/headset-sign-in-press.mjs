@@ -222,7 +222,7 @@ async function headset(name) {
   // (the kit's one line with More: what a visitor just taken out of VR reads first); why, behind its More.
   await win?.close();
   await page.bringToFront();
-  const after = await until(async () => { const s = await ev(() => window.__said.slice()); return s.some((w) => /^You weren't signed in\. Press Sign in to try again \| The window at login\.bitportal\.network was closed before you allowed BitPortal/.test(w)) ? s : null; }, 10000);
+  const after = await until(async () => { const s = await ev(() => window.__said.slice()); return s.some((w) => /^You weren't signed in\. Press Sign in to try again\. \| The window at login\.bitportal\.network was closed before you allowed BitPortal/.test(w)) ? s : null; }, 10000);
   check(n("closed with nobody signed in, the room says so and what to do next, why behind More: the step after sign-in is reached"), !!after, await ev(() => window.__said.slice()));
   check(n("the visitor stays in the room"), room().url() === roomAt, room().url());
   check(n("nothing went wrong on the page"), errors.length === 0, errors);

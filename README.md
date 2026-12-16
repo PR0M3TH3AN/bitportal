@@ -1279,7 +1279,7 @@ scroll. In a headset the ray and trigger on More show the rest in place.
 
 - **Lines written here** are split by hand where the first words say what
   happened, and what to do next where there is something to do. Examples:
-  "You weren't signed in. Press Sign in to try again" with why behind More; "You are
+  "You weren't signed in. Press Sign in to try again." with why behind More; "You are
   home" with what was left behind. The kit says them opened as "line. rest",
   so the line goes without its full stop, as the kit's own "You are in the
   room".

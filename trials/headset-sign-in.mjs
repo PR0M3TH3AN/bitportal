@@ -155,7 +155,7 @@ try {
   const ready = await until(async () => { const o = await offer(); return o && !o.disabled ? o : null; }, 10000);
   check("closed, Back into VR can be pressed", !!ready && ready.go === "Back into VR", ready ?? (await offer()));
   const after = await said();
-  check("and the room says nobody was signed in, plainly, and what to do next; why behind More", after.some((w) => /^You weren't signed in\. Press Sign in to try again \| The window at login\.bitportal\.network was closed/.test(w)), after);
+  check("and the room says nobody was signed in, plainly, and what to do next; why behind More", after.some((w) => /^You weren't signed in\. Press Sign in to try again\. \| The window at login\.bitportal\.network was closed/.test(w)), after);
   await pressOffer();
   check("one real press on it goes back into VR", await until(presenting, 15000), await room().evaluate(() => window.__bitportalTest.state.xr));
 
