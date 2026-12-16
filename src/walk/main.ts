@@ -84,7 +84,7 @@ import { accessFor, askAccess, denyRead, denyUnread, itemsRefused, keepAccess, l
 const LISTS_REFRESH_S = 300;
 const LISTS_UNREAD_WORDS = "This copy's block list couldn't be read from any relay, so worlds from people you don't follow aren't shown. The starter set and your saved doors are here as always.";
 import { loadTastes } from "../shared/tastes.js";
-import { FURTHER_PAGES, furtherFilter, furtherPage, loadPool, POOL_FILTER, POOL_MOST, POOL_RETRY_MS, poolAnswered, poolFull, poolStale, search as searchWorlds, storePool, tidyPool } from "../shared/cyberspace.js";
+import { currentDoors, FURTHER_PAGES, furtherFilter, furtherPage, loadPool, POOL_FILTER, POOL_MOST, POOL_RETRY_MS, poolAnswered, poolFull, poolStale, search as searchWorlds, storePool, tidyPool } from "../shared/cyberspace.js";
 import { searchFromHash } from "../shared/search-arrival.js";
 import { drawnSmall, keepDoorLook } from "./door-look.js";
 import type { Cyberspace } from "./cyberspace.js";
@@ -2797,15 +2797,16 @@ async function start(): Promise<void> {
     poolCatalog ??= buildCatalog(bundleJson as unknown as StarterBundle, cyberPool, { followed, showStarter: settings.showStarter, operatorLists: loadOperatorLists(), policy: { ...catalog.policy, allowListOnly: false, allowAdult: false } });
     // A copy that shows only what its operator lists shows nothing else as the visitor's own: not one of someone they
     // follow that no list here names (src/shared/instance.ts, `allowListOnly`). Those are strangers' here.
-    if (catalog.policy.allowListOnly) {
-      const own = new Map<string, Entry>();
-      for (const e of [...savedEntries(saved, catalog), ...catalog.entries]) if (!own.has(e.id) && catalog.permits(e.id, e.world)) own.set(e.id, e);
-      return { known: [...own.values()], strangers: poolCatalog.unlisted.filter((u) => !own.has(u.id)), listedOnly: true };
+    const listedOnly = catalog.policy.allowListOnly;
+    const entries = [...savedEntries(saved, catalog), ...catalog.entries];
+    if (!listedOnly) {
+      const follows = new Set(keptFollows(signedInKey));
+      entries.push(...poolCatalog.entries, ...poolCatalog.unlisted.filter((u) => follows.has(u.event.pubkey)));
     }
-    const follows = new Set(keptFollows(signedInKey));
-    const known = new Map<string, Entry>();
-    for (const e of [...savedEntries(saved, catalog), ...catalog.entries, ...poolCatalog.entries, ...poolCatalog.unlisted.filter((u) => follows.has(u.event.pubkey))]) if (!known.has(e.id)) known.set(e.id, e);
-    return { known: [...known.values()], strangers: poolCatalog.unlisted.filter((u) => !known.has(u.id)), listedOnly: false };
+    const known = currentDoors(entries, catalog, poolCatalog);
+    const held = new Set(entries.map((e) => e.id));
+    const strangers = poolCatalog.unlisted.filter((u) => !held.has(u.id));
+    return { known, strangers, listedOnly };
   };
   // The Feed (src/shared/feed.ts): the worlds there are to show, in one of its three sorts. Lists that name these
   // worlds are asked for by world, never by person, and only the ones by people they follow are counted.
@@ -2856,9 +2857,9 @@ async function start(): Promise<void> {
   // stands there that they didn't put there themselves (the owner, 2026-12-07: "the saved doors comes prepopulated.
   // These should be empty until the user actualy saves some doors"). The starter set is the Feed's.
   const cyberSaved = (): { stretches: { title: string; entries: Entry[] }[]; hint: string } => {
-    const byId = new Map(catalog.entries.map((e) => [e.id, e]));
+    const byId = new Map(poolWorlds().known.map((e) => [e.id, e]));
     const entriesOf = (ids: string[]) => ids.flatMap((id) => (byId.has(id) ? [byId.get(id)!] : []));
-    const mine = savedEntries(saved, catalog);
+    const mine = entriesOf(savedEntries(saved, catalog).map((s) => s.id));
     const followedLists = catalog.lists.filter((l) => !l.starter && !l.operator);
     const stretches = [
       ...(mine.length ? [{ title: "Your saved places", entries: mine }] : []),
