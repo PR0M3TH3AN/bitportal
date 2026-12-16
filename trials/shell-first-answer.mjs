@@ -74,7 +74,11 @@ const visit = async (hold, to = "/walk/") => {
             if (n.nodeName === "NSWP-HUD") {
               const at = clock();
               // Looked at once it has drawn: a menu has its Menu key; the chat's pane alone has none.
-              setTimeout(() => ([...(n.shadowRoot ?? n).querySelectorAll("button")].some((b) => /^Menu/.test((b.getAttribute("aria-label") ?? b.textContent ?? "").trim())) ? window.__ownMenus : window.__chatPanes).push(at), 300);
+              // Each with what it was, for a run that fails: when, its first buttons, and whether it is still on the page.
+              setTimeout(() => {
+                const labels = [...(n.shadowRoot ?? n).querySelectorAll("button")].map((b) => (b.getAttribute("aria-label") ?? b.textContent ?? "").trim());
+                (labels.some((l) => /^Menu/.test(l)) ? window.__ownMenus : window.__chatPanes).push({ at, buttons: labels.slice(0, 6), get still() { return n.isConnected; } });
+              }, 300);
             }
       }).observe(document, { childList: true, subtree: true });
     }
@@ -211,7 +215,7 @@ const answerMs = async (v) => { const heard = await v.shell(() => window.__heard
     else if (changed > 0) skip(section, "the machine was too slow, or the room late: the room changed its own description just after the second answer, so this run can't say the answer did nothing", { ...facts, changedOfItsOwn: changed, msAfterTheAnswer: after.map((w) => Math.round(w.at - has[1].at)) });
     else check("after the second, the room describes itself no more than it had: no description is said again for it", true, { before: before.length, after: 0 });
     const own = await v.room().evaluate(() => window.__ownMenus.length);
-    check("and the room never put a menu of its own on its page: nothing to flicker", own === 0, { ownMenus: own, chatPanes: await v.room().evaluate(() => window.__chatPanes.length) });
+    check("and the room never put a menu of its own on its page: nothing to flicker", own === 0, { ownMenus: own, chatPanes: await v.room().evaluate(() => window.__chatPanes.length), which: await v.room().evaluate(() => window.__ownMenus.map((m) => ({ at: Math.round(m.at), buttons: m.buttons, still: m.still }))) });
     check("the shell's menu is the only one, with the room's tabs in it", (await v.shell(() => window.__bitportalShell?.below.world?.sections.length ?? 0)) > 5 && (await v.hud.getByRole("button", { name: /^Menu/ }).isVisible()));
   }
   await v.ctx.close();
@@ -239,7 +243,7 @@ const answerMs = async (v) => { const heard = await v.shell(() => window.__heard
     check("the first answer said the setting as it was, and the menu's own says it as it now is", first.word.settings.look === 1 && has[1]?.word.settings?.look === 0.5, { first: first.word.settings.look, second: has[1]?.word.settings?.look, answers: has.map((t) => t.word.has), fileHeldMs: heldMs });
     check("the later one holds: the world keeps the new setting as the visitor's", kept?.look === 0.5, kept);
     check("and it is said once: no word of settings follows it", !!has[1] && told.filter((t) => t.at > has[1].at && "settings" in t.word && !("has" in t.word)).length === 0, has[1] ? told.filter((t) => t.at > has[1].at).map((t) => Object.keys(t.word).filter((k) => k !== "nswp").join("+")) : "no second answer");
-    check("the world never put a menu of its own on its page", (await v.room().evaluate(() => window.__ownMenus.length)) === 0, await v.room().evaluate(() => ({ ownMenus: window.__ownMenus.length, chatPanes: window.__chatPanes.length })));
+    check("the world never put a menu of its own on its page", (await v.room().evaluate(() => window.__ownMenus.length)) === 0, await v.room().evaluate(() => ({ at: location.href, ownMenus: window.__ownMenus.length, chatPanes: window.__chatPanes.length, which: window.__ownMenus.map((m) => ({ at: Math.round(m.at), buttons: m.buttons, still: m.still })) })));
   }
   await v.ctx.close();
 }

@@ -554,7 +554,7 @@ const mark = () => hud.locator("button:visible").first();
 let doorName = await toTheAirlock();
 check("a door of the world's, pressed in the shell's menu, leads to the Airlock", !!airlock(), doorName);
 if (airlock()) {
-  const over = await page.evaluate(() => { const b = window.__bitportalShell?.below; if (!b) return { menu: "the shell's menu isn't on the page" }; return { speaks: b.speaks, own: b.origin === location.origin, title: b.world?.title, level: b.world?.level, tabs: b.world?.sections.length }; });
+  const over = await page.evaluate(() => { const b = window.__bitportalShell?.below; if (!b) return { menu: "the shell's menu isn't on the page", tab: location.href }; return { speaks: b.speaks, own: b.origin === location.origin, title: b.world?.title, level: b.world?.level, tabs: b.world?.sections.length }; });
   check("the Airlock speaks the words, as a page of this site's own, and describes no tab", over.speaks && over.own && over.title === "The Airlock" && over.tabs === 0, over);
   check("over it the menu is one small mark: no bar, and the sheet is down", over.level === "quiet" && !(await sheetOpen()) && !(await hud.getByRole("button", { name: /^Home/ }).isVisible().catch(() => false)));
   check("the Airlock has the keys as it arrives", (await active()) === "frame", await active());
@@ -589,8 +589,8 @@ if (airlock()) {
     for (let i = 0; i < 80 && !next(); i++) await wait(250);
     for (let i = 0; i < 100 && !(await hud.getByRole("button", { name: /^Menu/ }).isVisible().catch(() => false)); i++) await wait(200);
     await wait(2000);
-    const then = await page.evaluate(() => { const b = window.__bitportalShell?.below; if (!b) return { menu: "the shell's menu isn't on the page" }; return { speaks: b.speaks, title: b.world?.title, level: b.world?.level }; });
-    check("the next world is under the same menu, with its own name", !!next() && then.speaks && then.title === doorName && then.level === "full", then);
+    const then = await page.evaluate(() => { const b = window.__bitportalShell?.below; if (!b) return { menu: "the shell's menu isn't on the page", tab: location.href }; return { speaks: b.speaks, title: b.world?.title, level: b.world?.level }; });
+    check("the next world is under the same menu, with its own name", !!next() && then.speaks && then.title === doorName && then.level === "full", { ...then, door: doorName, other: process.env.OTHER ?? null, next: next()?.url() ?? null, frames: page.frames().map((f) => f.url()).filter((u) => u && u !== "about:blank").slice(0, 8) });
     check("and has the keys as it arrives, with the sheet down", (await active()) === "frame" && !(await sheetOpen()), await active());
     await page.screenshot({ path: join(SHOTS, "shell-menu-next-world.png") });
   } else check("the Airlock asks a second time", false);
@@ -607,7 +607,7 @@ await until(() => hud.getByRole("button", { name: /^Menu/ }).isVisible(), 40000)
 // Every door is on Doors, its own tab (from kit 0.94.0, a place may say sixteen tabs to the menu above it).
 await until(() => page.evaluate(() => ["you", "your-look", "travel", "doors"].every((t) => window.__bitportalShell?.below.world?.sections.some((x) => x.id === t)) && (window.__bitportalShell?.below.world?.sections.find((x) => x.id === "doors")?.items?.length ?? 0) > 6), 60000);
 await wait(1500);
-const overRoom = await page.evaluate(() => { const b = window.__bitportalShell?.below; if (!b) return { menu: "the shell's menu isn't on the page" }; return { speaks: b.speaks, own: b.origin === location.origin, title: b.world?.title, tabs: b.world?.sections.map((s) => s.id) }; });
+const overRoom = await page.evaluate(() => { const b = window.__bitportalShell?.below; if (!b) return { menu: "the shell's menu isn't on the page", tab: location.href }; return { speaks: b.speaks, own: b.origin === location.origin, title: b.world?.title, tabs: b.world?.sections.map((s) => s.id) }; });
 check("the room speaks the words, as a page of this site's own", overRoom.speaks && overRoom.own && overRoom.title === "Your room", overRoom);
 check("and says the visitor's own tabs up: who they are, how they look, and its doors", ["you", "your-look", "travel", "doors"].every((t) => overRoom.tabs?.includes(t)), overRoom.tabs);
 // The kit's menu takes at most MENU_LIMITS.sections tabs from a place (sixteen from kit 0.94.0; twelve before, when
