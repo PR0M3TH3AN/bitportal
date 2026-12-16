@@ -25,6 +25,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { servedFrom, ICE_FROM, iceStandIn } from "./served.mjs";
 import { SEALED } from "./sealed.mjs";
+import { SIGN_IN_ORIGIN } from "./served.mjs";
 
 const NSWP = process.env.NSWP ?? `${process.env.HOME}/Documents/GitHub/Nostr-Spatial-Web-Protocol--NSWP-`;
 const pw = await import(`${NSWP}/node_modules/playwright-core/index.mjs`);
@@ -94,7 +95,7 @@ async function open(lists, lateMs = 20000) {
       if (url.pathname === "/.well-known/nswp.json") return route.fulfill({ status: 200, contentType: "application/json", headers: cors, body: JSON.stringify(manifests[url.origin]) });
       return route.fulfill({ status: 404, headers: cors, body: "" });
     }
-    if (url.origin === "https://login.bitportal.network") return route.fulfill({ status: 200, contentType: "text/html", body: "<!doctype html><title>stand-in</title>" });
+    if ((url.origin === SIGN_IN_ORIGIN || url.origin === "https://login.bitportal.network")) return route.fulfill({ status: 200, contentType: "text/html", body: "<!doctype html><title>stand-in</title>" });
     if (url.origin !== PORTAL) {
       // The rooms' connection service, stood in (served.mjs): asked as a room is joined, since kit 0.138.0.
       if (url.origin === ICE_FROM) return iceStandIn(route);

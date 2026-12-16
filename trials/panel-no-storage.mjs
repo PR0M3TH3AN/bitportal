@@ -18,11 +18,12 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { servedFrom } from "./served.mjs";
 import { SEALED } from "./sealed.mjs";
+import { SIGN_IN_ORIGIN } from "./served.mjs";
 
 const NSWP = process.env.NSWP ?? `${process.env.HOME}/Documents/GitHub/Nostr-Spatial-Web-Protocol--NSWP-`;
 const pw = await import(`${NSWP}/node_modules/playwright-core/index.mjs`);
 const PORTAL = "https://portal.bitblocks.network";
-const AT = "https://login.bitportal.network";
+const AT = SIGN_IN_ORIGIN;
 const HERE = dirname(fileURLToPath(import.meta.url));
 const DIST = process.env.PANEL_DIST ?? join(HERE, "..", "dist");
 if (!existsSync(join(DIST, "shell", "index.html"))) throw new Error("Build first: npm run build");

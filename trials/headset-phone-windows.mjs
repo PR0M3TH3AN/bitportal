@@ -32,11 +32,12 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { servedFrom, ICE_FROM, iceStandIn } from "./served.mjs";
 import { SEALED } from "./sealed.mjs";
+import { SIGN_IN_ORIGIN } from "./served.mjs";
 
 const NSWP = process.env.NSWP ?? `${process.env.HOME}/Documents/GitHub/Nostr-Spatial-Web-Protocol--NSWP-`;
 const pw = await import(`${NSWP}/node_modules/playwright-core/index.mjs`);
 const PORTAL = "https://portal.bitblocks.network";
-const SIGN_IN = "https://login.bitportal.network";
+const SIGN_IN = SIGN_IN_ORIGIN;
 const DIST = join(dirname(fileURLToPath(import.meta.url)), "..", "dist");
 if (!existsSync(join(DIST, "walk", "index.html"))) throw new Error("Build first: npm run build");
 const portal = servedFrom(DIST);
@@ -109,7 +110,7 @@ async function headset(name, { windows = true, phoneSignsIn = false, less = fals
 
   await page.goto(`${PORTAL}/walk/?xr=emulate`, { timeout: 90000 });
   await until(() => ev(() => window.__bitportalTest?.state?.ready === true), 90000);
-  await ev(() => { window.__said = []; window.__bitportalTest.controls.onSay((t) => window.__said.push(t)); });
+  await ev(() => { window.__said = []; window.__bitportalTest.controls.onSay((t, more) => window.__said.push(more ? `${t} | ${more}` : t)); });
   const roomAt = room().url();
 
   // Enter VR: a real mouse press at its button, wherever it is drawn.
@@ -271,7 +272,7 @@ async function headset(name, { windows = true, phoneSignsIn = false, less = fals
       const ALLOW = `Allow BitPortal at ${new URL(SIGN_IN).host}: one more press`;
       const first = await until(async () => { const v = await view(); const at = v.indexOf(ALLOW); return at >= 0 && at < v.indexOf("Change how you look") ? true : null; }, 20000);
       check(n(`for less than BitPortal asks: "${ALLOW}" is the first row of You`), !!first, (await view()).slice(0, 600));
-      await ev(() => { window.__said = []; window.__bitportalTest.controls.onSay((t) => window.__said.push(t)); });
+      await ev(() => { window.__said = []; window.__bitportalTest.controls.onSay((t, more) => window.__said.push(more ? `${t} | ${more}` : t)); });
       // Back into VR by a real press, and the menu brought up on the wrist as before: the line is said again.
       await until(() => pressEnter(), 15000);
       check(n("back in VR by a real press on Enter VR"), await until(presenting, 30000), await ev(() => window.__bitportalTest.state.xr));
@@ -297,7 +298,7 @@ async function headset(name, { windows = true, phoneSignsIn = false, less = fals
     return;
   }
   if (win) await win.close().catch(() => {});
-  const heard = await until(async () => ((await ev(() => window.__said.slice())).some((t) => /^Nobody was signed in from a phone: the page at .+ was closed first\./.test(t)) ? true : null), 6000);
+  const heard = await until(async () => ((await ev(() => window.__said.slice())).some((t) => /^Nobody was signed in from a phone( \| The page at .+ was closed first\.|: the page at .+ was closed first\.)/.test(t)) ? true : null), 6000);
   check(n("the phone page closed: the room heard how it ended (nobody was signed in from a phone)"), !!heard, await ev(() => window.__said.slice()));
   check(n("no page errors"), errors.length === 0, errors);
   await ctx.close();

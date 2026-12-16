@@ -24,6 +24,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { servedFrom } from "./served.mjs";
 import { SEALED } from "./sealed.mjs";
+import { SIGN_IN_ORIGIN } from "./served.mjs";
 // ROOM_CHECKS=<a room-checks.mjs>: try another copy of the helpers (main's, as the control).
 const checks = await import(process.env.ROOM_CHECKS ?? "./room-checks.mjs");
 
@@ -32,7 +33,7 @@ const pw = await import(`${NSWP}/node_modules/playwright-core/index.mjs`);
 const DIST = process.env.ROOM_DIST ?? join(dirname(fileURLToPath(import.meta.url)), "..", "dist");
 if (!existsSync(join(DIST, "walk", "index.html"))) throw new Error("Build first: npm run build");
 const portal = servedFrom(DIST);
-const SIGNIN = "https://login.bitportal.network";
+const SIGNIN = SIGN_IN_ORIGIN;
 
 const fail = [];
 let total = 0;
