@@ -16,6 +16,7 @@
 // and is SKIPPED: counted, printed, and never a pass. A run with a skipped section ends "not a pass", exit 2.
 // Exit 0 is every check passed and nothing skipped; exit 1 is a check failed.
 import { mkdirSync, writeFileSync } from "node:fs";
+import { cpus, loadavg } from "node:os";
 import { join } from "node:path";
 import { hostsOf, SEALED } from "./sealed.mjs";
 const NSWP = process.env.NSWP ?? `${process.env.HOME}/Documents/GitHub/Nostr-Spatial-Web-Protocol--NSWP-`;
@@ -178,6 +179,12 @@ const answerMs = async (v) => { const heard = await v.shell(() => window.__heard
   const section = "told twice, a place does nothing the second time";
   const STOOD_MS = 1500;
   const SETTLES_AFTER_MS = 4000;
+  // Up to three tries, each on a quieter machine where it can wait for one (load under half its processors, up to a
+  // minute): a try the room's own late change makes undecidable is tried again, and only three such are a skip. A
+  // description said again is a fault on the first try it is seen (runner job 27e: one SKIP at load 12.7).
+  const TRIES = 3;
+  for (let tries = 1; ; tries++) {
+  for (let w = 0; w < 30 && loadavg()[0] > cpus().length / 2; w++) await new Promise((r) => setTimeout(r, 2000));
   const v = await visit("told");
   const described = () => v.shell(() => window.__up.filter((w) => w.world).map((w) => ({ at: w.at, world: w.world })));
   // Settled: the room has described itself, and its description has stood for a while. Not before the time its own
@@ -213,15 +220,22 @@ const answerMs = async (v) => { const heard = await v.shell(() => window.__heard
     const last = before.at(-1)?.world;
     const again = after.filter((w, n) => w.world === (n === 0 ? last : after[n - 1].world)).length;
     const changed = after.length - again;
+    if (again === 0 && changed > 0 && tries < TRIES) {
+      console.log(`  (${section}: try ${tries} of ${TRIES} undecidable, the room changed its own description ${after.map((w) => Math.round(w.at - has[1].at)).join(", ")} ms after the answer, load ${loadavg()[0].toFixed(1)}: again)`);
+      await v.ctx.close();
+      continue;
+    }
     check("the two answers carry the same settings", JSON.stringify(has[0].word.settings) === JSON.stringify(has[1].word.settings), { ...facts, gapMs: Math.round(has[1].at - has[0].at) });
     if (again > 0) check("after the second, the room describes itself no more than it had: no description is said again for it", false, { saidAgain: again, changedOfItsOwn: changed, before: before.length });
-    else if (changed > 0) skip(section, "the machine was too slow, or the room late: the room changed its own description just after the second answer, so this run can't say the answer did nothing", { ...facts, changedOfItsOwn: changed, msAfterTheAnswer: after.map((w) => Math.round(w.at - has[1].at)) });
+    else if (changed > 0) skip(section, "the machine was too slow, or the room late: the room changed its own description just after the second answer, on every try, so this run can't say the answer did nothing", { ...facts, tries, changedOfItsOwn: changed, msAfterTheAnswer: after.map((w) => Math.round(w.at - has[1].at)) });
     else check("after the second, the room describes itself no more than it had: no description is said again for it", true, { before: before.length, after: 0 });
     const own = await v.room().evaluate(() => window.__ownMenus.length);
     check("and the room never put a menu of its own on its page: nothing to flicker", own === 0, { ownMenus: own, chatPanes: await v.room().evaluate(() => window.__chatPanes.length), which: await v.room().evaluate(() => window.__ownMenus.map((m) => ({ at: Math.round(m.at), buttons: m.buttons, still: m.still }))) });
     check("the shell's menu is the only one, with the room's tabs in it", (await v.shell(() => window.__bitportalShell?.below.world?.sections.length ?? 0)) > 5 && (await v.hud.getByRole("button", { name: /^Menu/ }).isVisible()));
   }
   await v.ctx.close();
+  break;
+  }
 }
 
 // ---- if the two differ, the later (the menu's own) holds, and the place changes once

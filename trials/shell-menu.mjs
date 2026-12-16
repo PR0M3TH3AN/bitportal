@@ -87,6 +87,11 @@ await ctx.route(/^https:\/\/[^/]+\/\.well-known\/nswp\.json$/, async (route) => 
 const page = await ctx.newPage();
 // The shell's own word of why it sent the whole tab away (src/shell/main.ts, `leave`).
 const shellSaid = [];
+// Every frame load that failed, with where and why: a frame left as chrome-error://chromewebdata/ has lost its address
+// by the time the frames are listed (runner job 27e).
+const framesFailed = [];
+page.on("requestfailed", (r) => { if (r.resourceType() === "document") framesFailed.push(`${r.failure()?.errorText ?? "failed"} ${r.url().slice(0, 120)}`); });
+page.on("response", (r) => { if (r.request().resourceType() === "document" && r.status() >= 400) framesFailed.push(`${r.status()} ${r.url().slice(0, 120)}`); });
 page.on("console", (m) => { if (/^\[bitportal\] (shell|airlock):/.test(m.text())) shellSaid.push(m.text()); });
 const faults = [];
 page.on("pageerror", (e) => faults.push(String(e).slice(0, 200)));
@@ -106,6 +111,7 @@ const stopEarly = async (why) => {
     await page.screenshot({ path: join(SHOTS, "shell-menu-stopped.png") });
     console.log("at stop:", JSON.stringify(await page.evaluate(() => { const b = window.__bitportalShell?.below; const host = document.querySelector(".shell-menu")?.firstElementChild; return { frames: [...document.querySelectorAll("iframe")].map((f) => f.className), origin: b?.origin, speaks: b?.speaks, title: b?.world?.title, tabs: b?.world?.sections.map((x) => x.id), menuHidden: host?.hidden, active: document.activeElement?.id || document.activeElement?.tagName, panel: [...document.querySelectorAll(".shell-panel")].map((p) => Object.keys(p.dataset)), scrims: document.querySelectorAll(".shell-scrim").length }; })));
     console.log("frames:", page.frames().map((f) => f.url().slice(0, 70)));
+    console.log("frame loads that failed:", JSON.stringify(framesFailed));
     console.log("now:", await page.evaluate(() => Math.round(performance.now())), "the last words said up, and where the keys went:\n  " + (await page.evaluate(() => window.__up.slice(-24))).join("\n  "));
     console.log("visible buttons of the shell's:", JSON.stringify((await page.locator(".shell-menu button:visible").allInnerTexts()).map((t) => t.replace(/\s+/g, " ").trim().slice(0, 30)).slice(0, 40)));
   } catch (e) {
@@ -595,7 +601,21 @@ if (airlock()) {
   await goTab("Travel");
   await press(hud.getByRole("button", { name: /^Home/ }).last());
   for (let i = 0; i < 40 && !frameNamed("/walk/"); i++) await wait(250);
-  check("Home, pressed over the Airlock, is the room at once", !!frameNamed("/walk/"), page.frames().map((f) => f.url().replace(/^https?:\/\/[^/]+/, "") || "(empty)"));
+  check("Home, pressed over the Airlock, is the room at once", !!frameNamed("/walk/"), { frames: page.frames().map((f) => f.url().replace(/^https?:\/\/[^/]+/, "") || "(empty)"), framesFailed: framesFailed.slice(-6) });
+
+  // The Airlock showed this door's card once, with the note that doors which check out go straight through from now
+  // on (the kit's `atTheDoor`, protocol/02-doors.md). The walk below needs the card at every door, so the visitor turns
+  // on "Ask at each door", the one setting for it, by a press on the room's row in this page's menu. (Until the
+  // trial answered the worlds' manifests, no door checked out and the card came every time: runner job 27e.)
+  const askedAlready = () => room()?.evaluate(() => JSON.parse(localStorage.getItem("bitportal:settings") ?? "{}").doors === "ask");
+  if (!(await askedAlready())) {
+    await openSheet();
+    await goTab("Travel");
+    await press(hud.getByRole("button", { name: /^Ask at each door/ }).first());
+  }
+  check("Ask at each door, pressed in this page's menu over the room, is on: the Airlock will show its card at every door", await until(askedAlready, 8000));
+  await page.keyboard.press("Escape");
+  await until(async () => !(await sheetOpen()), 4000);
 
   // Again, and on through the door this time, by a real press on the Airlock's own button.
   doorName = await toTheAirlock();
@@ -747,6 +767,7 @@ check("17.1 (2): nothing was refused by the shell's policy", refused.length === 
 check("no page error, and no refusal in the console", faults.length === 0, faults);
 const failed = checks.filter((c) => !c.ok);
 writeFileSync(join(SHOTS, "shell-menu.json"), JSON.stringify({ checks, notes, tabs }, null, 1));
+if (framesFailed.length) console.log("frame loads that failed:", JSON.stringify(framesFailed));
 console.log(`\n${checks.length - failed.length} of ${checks.length} checks passed`);
 await browser.close();
 process.exit(failed.length ? 1 : 0);
