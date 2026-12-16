@@ -2948,6 +2948,15 @@ async function start(): Promise<void> {
       const made = renderer.compileAsync(group, camera, scene);
       group.visible = false;
       await Promise.race([made, new Promise((done) => setTimeout(done, 1000))]);
+      // Linked is not yet usable: the first look at a program (its uniforms) still waits on the driver, and in the first
+      // frame that draws it that was 53 ms (the performance session, 2026-12-16). Looked at here, between frames, as the
+      // kit's warmPrograms does.
+      const seen = new Set<THREE.Material>();
+      group.traverse((o) => {
+        const m = (o as THREE.Mesh).material;
+        for (const material of Array.isArray(m) ? m : m ? [m] : []) seen.add(material);
+      });
+      for (const material of seen) (renderer.properties.get(material) as { currentProgram?: { getUniforms?: () => unknown } }).currentProgram?.getUniforms?.();
     } catch {
       /* drawn as before, its programs made in its first frame */
     } finally {
