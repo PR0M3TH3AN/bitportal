@@ -91,7 +91,17 @@ export function addAgentsControls(controls: Controls, o: AgentsTabOptions): Agen
     const computer = () => a.computers().find((c) => c.host.pubkey === host);
     controls.letters.attach({
       with: nameOf,
-      lines: () => a.lines(host, session).map((l) => ({ key: l.key, mine: l.who === "you", who: l.who === "you" ? "You" : l.who === "user" ? "Sent in" : l.who === "agent" ? nameOf() : "Its computer", text: l.text, at: l.at })),
+      // Its record as its computer has it, in that order. The visitor's own words: "Sent from here", and "waiting for
+      // its record" until the session has them. A slash command as typed. Drawn as the record's (the kit names every
+      // line of the visitor's own "You", which would hide which have landed).
+      lines: () =>
+        a.lines(host, session).map((l) => ({
+          key: l.key,
+          mine: false,
+          who: l.sent === "waiting" ? "Sent from here · waiting for its record" : l.sent === "here" ? "Sent from here" : l.who === "user" ? (l.command ? "Command" : "Sent in") : l.who === "agent" ? nameOf() : "Its computer",
+          text: l.text,
+          at: l.at,
+        })),
       ordered: true,
       send: (text) => a.send(host, session, text),
       seen: () => a.looking(),
@@ -210,6 +220,8 @@ export function addAgentsControls(controls: Controls, o: AgentsTabOptions): Agen
             q.options.forEach((opt, j) => add({ id: `${id}-ask-${s.id.slice(0, 8)}-${i}-${j}`, icon: "help", label: `${opt}: ${q.question}`, short: opt, act: elsewhere })),
           );
         if (waits?.kind === "plan") add({ id: `${id}-ask-${s.id.slice(0, 8)}-plan`, icon: "help", label: "Approve its plan", short: "Approve", act: elsewhere });
+        // More of its record, before what is shown (the host's `older`): a page at a time, as he scrolls back in the app.
+        if (isOpen && a.earlier(v.host.pubkey, s.id)) add({ id: `${id}-earlier-${s.id.slice(0, 8)}`, icon: "list", label: "Show earlier", short: "Earlier", act: () => void a.showEarlier(v.host.pubkey, s.id) });
         if (isOpen && s.can.includes("wake")) add({ id: `${id}-wake-${s.id.slice(0, 8)}`, icon: "turn", label: `Wake ${s.title || "it"}: it reads its messages`, short: "Wake", act: async () => controls.say((await a.wake(v.host.pubkey, s.id)).said || "Sent.") });
       }
     }

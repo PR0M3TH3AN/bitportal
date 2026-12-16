@@ -870,10 +870,16 @@ A computer shows here once it runs BitPortal Agents' host (nswp-agents, `session
   it is (Claude Code or Codex) and what it is doing. All, Waiting on you and Working pick which are shown. A session
   that can't be written to from here (one the Claude app or a terminal has open, or that another Codex holds) says
   so, and where it can be.
-- **A conversation.** Press a session to open it: its newest entries come from its computer (what was sent in, its
-  replies, and a line for each step it took), and again as they change while you look. Write, and your words go to
-  that session as you typed them; its computer says how it went (waiting, started, finished, or why not). Wake starts
-  an idle session's turn with the hosts' fixed prompt, which has none of your words.
+- **A conversation, as the app shows it.** Press a session to open it: its newest entries come from its computer
+  (what was sent in, its replies, and a line for each step it took), in the order its record has them, and again as
+  they change while you look (about 2 s behind). A slash command shows as typed ("Command /model opus"), a reply you
+  stopped says so, and a picture is "[picture]". Show earlier brings the page before, as far back as the session goes.
+- **What you send.** Your words go to that session as you typed them, shown "Sent from here · waiting for its
+  record" with how it went (waiting, started, finished, or why not). Once the session's record has them, they are
+  shown once, in their place, "Sent from here", and the notes of how it went give way to the record. Wake starts an
+  idle session's turn with the hosts' fixed prompt, which has none of your words.
+- **In step.** A session's state comes with its record and with each change its computer sends (it pushes changes
+  while you look), so a question answered in the app stops counting on the tab at once.
 - **From inside any world, in a headset.** A world's menu has "Agents · opens in your room" (the kit's, from its
   release after NSWP 1726). It takes you through the Airlock (`who=agents`) to your room, in VR, with its menu up on
   Agents; "Back to <world>" on the menu's bar takes you through the Airlock to the same door, and the world puts you

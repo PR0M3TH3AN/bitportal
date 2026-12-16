@@ -223,7 +223,7 @@ export function openWrap(wrap, { sk, me, roleOf, notBefore, seen }) {
 
 // ---- The connection: signed in (NIP-42) before it reads or writes, and again after each drop ----
 
-export function connectThread({ url, sk, since, log, onEvent, onSignedIn, onEose, openWithoutSignInMs = 0 }) {
+export function connectThread({ url, sk, since, log, onEvent, onSignedIn, onEose, openWithoutSignInMs = 0, openTimeoutMs = 15000 }) {
   const me = getPublicKey(sk);
   let ws = null;
   let signedIn = false;
@@ -239,10 +239,37 @@ export function connectThread({ url, sk, since, log, onEvent, onSignedIn, onEose
     if (first) onSignedIn?.();
   };
   function connect() {
+    let why = "";
     ws = new WebSocket(url);
     signedIn = false;
     let asked = false;
+    // A connection that hangs (a relay this network can't reach, D339) is given up after a while, and tried again,
+    // rather than waiting forever with nothing in the log.
+    // Node's WebSocket, closed while connecting, says `error` but never `close`, and stays "closing": so giving up
+    // lets go of it and tries again from here, not from its close.
+    const here = ws;
+    let over = false;
+    const retry = (reason) => {
+      if (over) return;
+      over = true;
+      clearTimeout(opening);
+      signedIn = false;
+      if (stopped) return;
+      const wait = Math.min(30000, 1000 * 2 ** tries++);
+      // Said the first time, then every tenth try: a relay that won't connect is in the log, not silent (D339).
+      if (tries === 1 || tries % 10 === 0) log(`${url}: ${reason}; trying again in ${wait / 1000} s (try ${tries})`);
+      setTimeout(connect, wait);
+    };
+    const opening = setTimeout(() => {
+      if (here !== ws || here.readyState !== 0) return;
+      here.onopen = here.onmessage = here.onclose = here.onerror = null;
+      try {
+        here.close();
+      } catch {}
+      retry(`no connection within ${openTimeoutMs / 1000} s`);
+    }, openTimeoutMs);
     ws.onopen = () => {
+      clearTimeout(opening);
       tries = 0;
       // A relay that never asks for NIP-42 sign-in (many public ones): read and write without it, if allowed.
       if (openWithoutSignInMs > 0) {
@@ -273,13 +300,10 @@ export function connectThread({ url, sk, since, log, onEvent, onSignedIn, onEose
       else if (m[0] === "OK") pending.get(m[1])?.(m[2], m[3]);
       else if (m[0] === "CLOSED") log(`the relay closed ${m[1]}: ${m[2]}`);
     };
-    ws.onclose = () => {
-      signedIn = false;
-      if (stopped) return;
-      const wait = Math.min(30000, 1000 * 2 ** tries++);
-      setTimeout(connect, wait);
+    ws.onclose = (ev) => retry(why || `closed (${ev?.code ?? "?"})`);
+    ws.onerror = (ev) => {
+      why ||= String(ev?.message ?? ev?.error?.message ?? "could not connect").slice(0, 200);
     };
-    ws.onerror = () => {};
   }
   connect();
   return {
@@ -304,7 +328,7 @@ export function connectThread({ url, sk, since, log, onEvent, onSignedIn, onEose
 // ---- MCP over stdio, spoken by hand (no SDK) ----
 
 /** Reads JSON-RPC lines from stdin; `onRequest(m)` answers requests, `onInitialized()` runs once the client is ready. */
-export function serveMcp({ onRequest, onInitialized }) {
+export function serveMcp({ onRequest, onInitialized, onNotification }) {
   const out = (m) => process.stdout.write(JSON.stringify(m) + "\n");
   let inBuf = "";
   process.stdin.setEncoding("utf8");
@@ -323,6 +347,10 @@ export function serveMcp({ onRequest, onInitialized }) {
       }
       if (m.method === "notifications/initialized") {
         onInitialized?.();
+        continue;
+      }
+      if (m.id === undefined && m.method) {
+        onNotification?.(m);
         continue;
       }
       if (m.id === undefined || !m.method) continue;

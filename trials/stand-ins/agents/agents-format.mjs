@@ -8,9 +8,9 @@ import { nowS, wrapFor } from "./thread.mjs";
 
 export const KIND = 24140;
 /** From an owner: what a host does. */
-export const COMMANDS = new Set(["list", "send", "wake", "open", "start", "stop", "attach", "detach", "answer"]);
+export const COMMANDS = new Set(["list", "send", "wake", "open", "start", "app", "stop", "attach", "detach", "answer"]);
 /** The verbs built (phase 1, and `open` brought forward for the panel); the rest are answered "not yet". */
-export const BUILT = new Set(["list", "send", "wake", "open"]);
+export const BUILT = new Set(["list", "send", "wake", "open", "start", "app"]);
 /** From a host: what it says back. */
 export const REPLIES = new Set(["state", "result", "messages"]);
 /** A command's time may be this far from the host's clock, either way. */
