@@ -216,6 +216,8 @@ interface SignInClient {
   signEvent(e: EventTemplate): Promise<unknown>;
   nip44: { encrypt(peer: string, text: string): Promise<string> };
   decryptEvent(event: NostrEvent): Promise<string>;
+  /** A relay's sign-in (NIP-42), for a relay that asks: BitLogin's own way for it (docs/message-relay-sign-in.md). */
+  messagesAuth?(relay: string, challenge: string): Promise<unknown>;
   /**
    * Put a note of a careful kind (0, 5, 10002) to the person on BitLogin's own page, and resolve with it signed
    * and checked, or null (BitLogin `docs/sign-in-window.md` §SW20). `show` is called once, when the signer says
@@ -818,7 +820,7 @@ export async function quietSigner(expected: string): Promise<{ signer: Signer; c
  */
 export async function quietVault(
   expected: string,
-): Promise<{ pubkey: string; sign(t: EventTemplate): Promise<NostrEvent>; seal(text: string): Promise<string>; sealTo(peer: string, text: string): Promise<string>; open(note: NostrEvent): Promise<string>; close(): void } | null> {
+): Promise<{ pubkey: string; sign(t: EventTemplate): Promise<NostrEvent>; relayAuth?(relay: string, challenge: string): Promise<NostrEvent>; seal(text: string): Promise<string>; sealTo(peer: string, text: string): Promise<string>; open(note: NostrEvent): Promise<string>; close(): void } | null> {
   const c = await signInClient();
   const state = c ? await settled(c) : null;
   if (!c || !state?.signedIn || state.pubkey !== expected) return null;
@@ -826,6 +828,18 @@ export async function quietVault(
   return {
     pubkey: expected,
     sign: (t) => signer.signEvent(t),
+    // A relay's sign-in, by BitLogin's own way for it where its client has one: it refuses a raw 22242 through sign.
+    // What comes back is checked by the caller (agents.ts): a 22242, by them.
+    ...(c.messagesAuth
+      ? {
+          relayAuth: async (relay: string, challenge: string): Promise<NostrEvent> => {
+            const got = (await c.messagesAuth!(relay, challenge)) as { event?: unknown } | null;
+            const event = (got && typeof got === "object" && "event" in got ? got.event : got) as NostrEvent | null;
+            if (!event || typeof event !== "object" || event.kind !== RELAY_SIGN_IN_KIND || event.pubkey !== expected || !verifyEvent(event)) throw new Error("not a sign-in for this relay");
+            return event;
+          },
+        }
+      : {}),
     seal: (text) => c.nip44.encrypt(expected, text),
     // To someone else: BitLogin's worker allows it only where the visitor let BitPortal send private messages.
     sealTo: (peer, text) => c.nip44.encrypt(peer, text),

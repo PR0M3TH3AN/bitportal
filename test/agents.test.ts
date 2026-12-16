@@ -213,6 +213,25 @@ describe("a whole exchange with a computer, sealed for real", () => {
     expect(computerWords(agents.computers()[0]!, Date.now())).toBe("laptop: online, 2 sessions");
     agents.stop();
   }, 15000);
+  it("signs a relay's sign-in by the sign-in address's own way for it where it has one, never a raw 22242 through sign", async () => {
+    const s = standIns({ authFirst: true });
+    const asked: string[][] = [];
+    const vault: AgentsVault = {
+      ...vaultOf(OWNER_SK),
+      sign: async (t) => {
+        if (t.kind === 22242) throw new Error("refused");
+        return core.finalizeEvent(t, OWNER_SK);
+      },
+      relayAuth: async (relay, challenge) => (asked.push([relay, challenge]), core.finalizeEvent({ kind: 22242, created_at: Math.floor(Date.now() / 1000), tags: [["relay", relay], ["challenge", challenge]], content: "" }, OWNER_SK)),
+    };
+    const agents = createAgents({ me: () => OWNER, vault: async () => vault, hosts, relays: () => [], socket: s.socket });
+    agents.start();
+    await agents.list();
+    expect(await until(() => agents.computers()[0]?.state?.host === "laptop", 5000)).toBe(true);
+    expect(asked.length).toBeGreaterThan(0);
+    expect(asked[0]![1]).toBe("challenge-1");
+    agents.stop();
+  }, 15000);
   it("lists, sends the visitor's words as typed, shows each delivery step, and follows a session's record", async () => {
     const s = standIns({ authFirst: true });
     const agents = createAgents({ me: () => OWNER, vault: async () => vaultOf(OWNER_SK), hosts, relays: () => [], socket: s.socket });
