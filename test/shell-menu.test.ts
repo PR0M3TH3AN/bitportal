@@ -395,7 +395,9 @@ describe("over a page of this site's own, what the page fills is labelled as thi
 
   it("is used only where the browser says the page is of this site's own origin, exactly", async () => {
     const menu = await read("src/shell/menu.ts");
-    expect(menu).toContain("view: { value: () => sameHud(asksFirst(below.origin === location.origin && below.world ? asOurOwn(below.port.view(), below.world.title || location.host) : below.port.view(), asksTrusted(below.origin, location.origin)), below.origin === location.origin) },");
+    expect(menu).toContain("sameHud(asksFirst(origin === location.origin && title !== null ? asOurOwn(view, title || location.host) : view, asksTrusted(origin, location.origin)), origin === location.origin),");
+    // Made from what the browser said of the page below, each time it is asked: its origin and the world it announced.
+    expect(menu).toContain("view: { value: () => shown(below.port.view(), below.origin, below.world ? below.world.title : null) },");
     expect(menu.split("asOurOwn(").length - 1).toBe(1);
   });
 });
@@ -549,5 +551,21 @@ describe("the Bag in the shell's menu, over a world", () => {
     const build = await read("scripts/build.mjs");
     // The kit's Bag is named to the one build, which the menu's file is an entry of.
     expect(build.split('"nswp-sdk/bag": join(root, "vendor/nswp/sdk/bag-entry.js"),').length - 1).toBe(1);
+  });
+});
+
+describe("the menu's view, made again only when what it is made from changes (the performance session, 2026-12-15)", () => {
+  it("gives the same answer for the same arguments, by identity, and a new one when any changes", async () => {
+    const { sameAsLast } = await import("../src/shell/menu.js");
+    let made = 0;
+    const shown = sameAsLast((view: { n: number }, origin: string | null) => ({ ...view, origin, made: ++made }));
+    const a = { n: 1 };
+    const first = shown(a, "https://portal.example");
+    expect(shown(a, "https://portal.example")).toBe(first);
+    expect(made).toBe(1);
+    // A new view from the world, with the same contents, is a new answer: it is the world's word, said again.
+    expect(shown({ n: 1 }, "https://portal.example")).not.toBe(first);
+    expect(shown(a, "https://elsewhere.example").origin).toBe("https://elsewhere.example");
+    expect(made).toBe(3);
   });
 });

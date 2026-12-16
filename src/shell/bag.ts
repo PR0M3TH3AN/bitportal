@@ -82,6 +82,19 @@ export function addShellBag(o: ShellBagOptions): Bagging {
     },
   });
   // Who they are there, what is in hand and the place's rule are all the world's to say: looked at again as it speaks.
-  o.below.onChange(() => bagging.refresh());
+  // Looked at once a frame at most, however many times the world speaks in it (the performance session, 2026-12-15:
+  // four or five times in the first seconds of an arrival). A hidden page draws no frames: a short wait stands in.
+  let owed = false;
+  const refresh = (): void => {
+    if (!owed) return;
+    owed = false;
+    bagging.refresh();
+  };
+  o.below.onChange(() => {
+    if (owed) return;
+    owed = true;
+    requestAnimationFrame(refresh);
+    setTimeout(refresh, 100);
+  });
   return bagging;
 }
