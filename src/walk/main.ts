@@ -2940,29 +2940,6 @@ async function start(): Promise<void> {
   const roomThings = (): (THREE.Object3D | null)[] => [walls.shortcuts, furniture.group, doorway];
   let roomLook: { fog: THREE.Scene["fog"]; background: THREE.Scene["background"] } | null = null;
   let cyberGoing = false;
-  const warmCyber = async (group: THREE.Object3D): Promise<void> => {
-    // As the kit's `warmPrograms`: not in a headset, where it leaves the first frame to make them.
-    if (renderer.xr.isPresenting || typeof renderer.compileAsync !== "function") return;
-    try {
-      group.visible = true;
-      const made = renderer.compileAsync(group, camera, scene);
-      group.visible = false;
-      await Promise.race([made, new Promise((done) => setTimeout(done, 1000))]);
-      // Linked is not yet usable: the first look at a program (its uniforms) still waits on the driver, and in the first
-      // frame that draws it that was 53 ms (the performance session, 2026-12-16). Looked at here, between frames, as the
-      // kit's warmPrograms does.
-      const seen = new Set<THREE.Material>();
-      group.traverse((o) => {
-        const m = (o as THREE.Mesh).material;
-        for (const material of Array.isArray(m) ? m : m ? [m] : []) seen.add(material);
-      });
-      for (const material of seen) (renderer.properties.get(material) as { currentProgram?: { getUniforms?: () => unknown } }).currentProgram?.getUniforms?.();
-    } catch {
-      /* drawn as before, its programs made in its first frame */
-    } finally {
-      group.visible = true;
-    }
-  };
   const enterCyber = async () => {
     if (cyber || cyberGoing || leaving) return;
     cyberGoing = true;
@@ -3066,10 +3043,11 @@ async function start(): Promise<void> {
         },
       });
       searchOnArrival = null;
-      // Cyberspace is built after the room's warm-up (`warm`, below the loop's start), so every program it draws (the
-      // floor grid and its lines, the boards) was made inside a drawn frame: 20–69 ms for the lines' alone at a Quest's
-      // speed (the performance session, 2026-12-16). Made here while it is hidden, for a second at most; then shown.
-      await warmCyber(cyber.group);
+      // Cyberspace is built after the room's warm-up (`warmPrograms`, below the loop's start), so every program it draws
+      // (the floor grid and its lines, the boards) was made inside a drawn frame: 20–69 ms for the lines' alone at a
+      // Quest's speed (the performance session, 2026-12-16). The kit holds it undrawn until they are made, between
+      // frames, for a second at most (`holdUntilWarm`, 0.166.0); then it is shown.
+      kitThree.holdUntilWarm(cyber.group, { withinMs: 1000 });
       stroll.stop();
       hooks.teleport(cyber.spawn.x, cyber.spawn.z);
       rig.rotation.y = cyber.spawn.facing;
@@ -3270,11 +3248,9 @@ async function start(): Promise<void> {
   const jump = addJump(controls, { presenting: () => renderer.xr.isPresenting, sounds, hud, busy: () => !!panels?.keyboard.open });
   hooks.jump = jump;
   // Every program the first frame draws, made before it, while the canvas is still hidden: that frame made them itself,
-  // 260–420 ms at a quarter of a laptop's speed (the performance session, 2026-12-15). The kit's `warmPrograms` comes
-  // with its next release: until then it isn't there, and the first frame makes them as before. At most 3 s; it never
-  // throws.
-  const warm = (kitThree as unknown as { warmPrograms?: (r: THREE.WebGLRenderer, s: THREE.Object3D, c: THREE.Camera) => Promise<unknown> }).warmPrograms;
-  if (typeof warm === "function") await warm(renderer, scene, camera);
+  // 260–420 ms at a quarter of a laptop's speed (the performance session, 2026-12-15). The kit's `warmPrograms`: at most
+  // 3 s; it never throws.
+  await kitThree.warmPrograms(renderer, scene, camera);
   renderer.setAnimationLoop(() => {
     // How the visitor plays, said to the controls each frame, as the kit's own page and the template say it: what the
     // kit reads from it (the look editor leaves its card's small view out in a headset, where the body stands beside the

@@ -1,6 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { finalizeEvent, verifyCounts } from "@nswp/core";
-import { verifiedEvent } from "../src/shared/verified.js";
+import { finalizeEvent, verifyCounts, verifyEvent } from "@nswp/core";
 import { accessOf, ACCESS_KEPT_MS } from "../src/shared/access-lists.js";
 
 // A search in Cyberspace, cheaper each frame (the performance session's profile, 2026-12-16): an event object already
@@ -8,52 +7,38 @@ import { accessOf, ACCESS_KEPT_MS } from "../src/shared/access-lists.js";
 const SK = new Uint8Array(32).fill(11);
 const event = (content = "hello") => finalizeEvent({ kind: 1, created_at: 1_800_000_000, content, tags: [] }, SK);
 
-describe("an event already found good", () => {
-  it("the same object is good again with no work; a copy is checked in full; a changed copy is refused", () => {
+describe("an event already found good (the kit's verifyEvent, 0.165.0)", () => {
+  it("the same object, unchanged, is known: not hashed again; a copy is hashed; a changed copy is refused", () => {
     const e = event();
-    expect(verifiedEvent(e)).toBe(true);
+    expect(verifyEvent(e)).toBe(true);
     const counted = { ...verifyCounts };
-    expect(verifiedEvent(e)).toBe(true);
-    expect(verifyCounts).toEqual(counted); // not hashed, not looked up
-    const copy = { ...e };
-    expect(verifiedEvent(copy)).toBe(true);
-    expect(verifyCounts.remembered).toBe(counted.remembered + 1); // hashed, its signature remembered by the kit
-    expect(verifiedEvent({ ...e, content: "changed" })).toBe(false);
-    expect(verifiedEvent(null)).toBe(false);
-    expect(verifiedEvent({ id: "x" })).toBe(false);
+    expect(verifyEvent(e)).toBe(true);
+    expect(verifyCounts.known).toBe(counted.known + 1);
+    expect(verifyCounts.checked).toBe(counted.checked);
+    expect(verifyCounts.remembered).toBe(counted.remembered);
+    expect(verifyEvent({ ...e })).toBe(true);
+    expect(verifyCounts.remembered).toBe(counted.remembered + 1); // hashed, its signature remembered
+    expect(verifyEvent({ ...e, content: "changed" })).toBe(false);
+    expect(verifyEvent(null)).toBe(false);
+    expect(verifyEvent({ id: "x" })).toBe(false);
   });
 
-  it("an event found good can't be changed after: its fields and tags are frozen, and it is still the event signed", () => {
-    const e = event("signed") as { content: string; tags: string[][]; id: string };
-    e.tags = [["t", "x"]]; // before it is checked: an event as it came, which now doesn't match its id
-    expect(verifiedEvent(e)).toBe(false);
-    const good = event("signed");
-    expect(verifiedEvent(good)).toBe(true);
-    expect(Object.isFrozen(good) && Object.isFrozen(good.tags)).toBe(true);
-    expect(() => {
-      (good as { content: string }).content = "changed";
-    }).toThrow(TypeError);
-    expect(() => good.tags.push(["t", "added"])).toThrow(TypeError);
-    expect(good.content).toBe("signed");
-    expect(good.tags).toEqual([]);
-    expect(verifiedEvent(good)).toBe(true);
-    // A different body under the same id and signature, a new object: hashed by the kit, and refused.
-    expect(verifiedEvent({ ...good, content: "changed" })).toBe(false);
+  it("nothing is frozen, and an event changed in place after it was found good is refused", () => {
+    const e = event("signed");
+    expect(verifyEvent(e)).toBe(true);
+    expect(Object.isFrozen(e) || Object.isFrozen(e.tags)).toBe(false);
+    (e as { content: string }).content = "changed";
+    expect(verifyEvent(e)).toBe(false);
+    const t = finalizeEvent({ kind: 1, created_at: 1_800_000_000, content: "", tags: [["t", "a"]] }, SK);
+    expect(verifyEvent(t)).toBe(true);
+    t.tags[0]![1] = "b";
+    expect(verifyEvent(t)).toBe(false);
   });
 
-  it("an event found good with tags: each tag frozen too", () => {
-    const e = finalizeEvent({ kind: 1, created_at: 1_800_000_000, content: "", tags: [["t", "a"]] }, SK);
-    expect(verifiedEvent(e)).toBe(true);
-    expect(() => {
-      e.tags[0]![1] = "b";
-    }).toThrow(TypeError);
-    expect(e.tags[0]).toEqual(["t", "a"]);
-  });
-
-  it("a bad event is never remembered as good", () => {
+  it("a bad event is never known as good", () => {
     const bad = { ...event("x"), content: "y" };
-    expect(verifiedEvent(bad)).toBe(false);
-    expect(verifiedEvent(bad)).toBe(false);
+    expect(verifyEvent(bad)).toBe(false);
+    expect(verifyEvent(bad)).toBe(false);
   });
 });
 

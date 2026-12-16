@@ -7,7 +7,6 @@
  */
 import { isRead, knownEmptyNotices, listFilters, resolveAccess, type ListStatus as AccessListStatus, type AccessSnapshot } from "bitfeed/access";
 import { DEFAULT_RELAYS, getTagValue, verifyEvent, type NostrEvent } from "@nswp/core";
-import { verifiedEvent } from "./verified.js";
 import bundleJson from "../starter/starter-set.json";
 import type { StarterBundle } from "./catalog.js";
 import { INSTANCE } from "./instance.js";
@@ -110,7 +109,7 @@ export function accessFor(events: readonly unknown[], now: number = Math.floor(D
     allowList: INSTANCE.allowList,
     curationSets: [STARTER_SET],
     itemNamespace: ITEM_NAMESPACE,
-    verify: (e) => verifiedEvent(e),
+    verify: (e) => verifyEvent(e),
     now,
     ...(answered !== undefined ? { relaysAnswered: answered } : {}),
     knownEmpty: loadKnownEmpty(),
