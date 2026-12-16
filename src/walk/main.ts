@@ -275,6 +275,8 @@ const PLATE_W = 1.7 * (ROOM_RADIUS / 8);
 const USED_A_DOOR = "bitportal:used-a-door";
 /** What the phone did, kept over the room's reload after it: "signed" or "made". */
 const PHONE_SAID = "bitportal:phone-said";
+/** Read again once in a tab for whom the world signer knew late (`fromWorldSigner`), by their key. */
+const KNOWN_LATE = "bitportal:known-late";
 /** How long a visitor who walked into a door sees its ripple go out before they go: a moment, under the kit's 2.5 s. */
 const WALKED_RIPPLE_MS = 450;
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
@@ -638,6 +640,8 @@ async function start(): Promise<void> {
   let guestKey: string | null = null;
   /** Whether it is known yet who this visitor is here: someone signed in, this browser's guest, or nobody. */
   let whoKnown = false;
+  /** Known by the kit's world signer, and not yet by BitPortal's own client: BitPortal's Allow is one press away. */
+  let knownByWorldOnly = false;
   facts.named = () => !!signedInKey && !goesAsGuest();
   // Who they are in their own room: signed in is signed in here too (NSWP-10). A pass for this site is signed the
   // way the Airlock signs one for a world, with the name and picture from their own profile, so the people they
@@ -726,7 +730,36 @@ async function start(): Promise<void> {
     const how = phone === "made" ? "Your phone made your account and signed you in." : phone === "signed" ? "Your phone signed you in." : `You are signed in at ${signInHost()}.`;
     controls.say(how.replace(/\.$/, ""), "BitPortal asks for more than a world does: press Sign in here to see what, and allow it.");
   };
-  void readSignedIn().then(async (who) => {
+  /**
+   * Who the kit's world signer knows them as, where BitPortal's own client knows nobody: a signed-in visitor is known
+   * in every world with no press (BitLogin's No-Allow, its docs/storage-access.md SA4a), and the room is one of their
+   * worlds. BitPortal's own client knows them only where BitPortal itself was let, with its larger set; since the
+   * signer moved to bitlogin.network (PR 528) nobody has been let there yet, so the room made them a guest while
+   * every other world knew them (the owner, 2026-12-16: "the signin issue seems to be with cyberspace now"). Known
+   * this way, they are who they are here; what only BitPortal's own client signs asks its one Allow (You's first row).
+   */
+  const fromWorldSigner = async (): Promise<{ pubkey: string; name?: string } | null> => {
+    await vrSigner.whenAnswered(4000).catch(() => {});
+    const key = vrSigner.pubkey;
+    if (vrSigner.state !== "unlocked" || vrSigner.guest !== false || !key || !/^[0-9a-f]{64}$/.test(key)) return null;
+    return vrSigner.name ? { pubkey: key, name: vrSigner.name } : { pubkey: key };
+  };
+  // Known by the world signer once the room had made them a guest (it answered late): the room is read again, out of
+  // VR, once for them in this tab. In VR the room keeps on, and knows them at its next load.
+  vrSigner.onChange(() => {
+    const key = vrSigner.pubkey;
+    if (!whoKnown || signedInKey || vrSigner.state !== "unlocked" || vrSigner.guest !== false || !key || renderer.xr.isPresenting) return;
+    try {
+      if (sessionStorage.getItem(KNOWN_LATE) === key) return;
+      sessionStorage.setItem(KNOWN_LATE, key);
+    } catch {
+      return;
+    }
+    location.reload();
+  });
+  void readSignedIn().then(async (own) => {
+    const who = own ?? (await fromWorldSigner());
+    knownByWorldOnly = !own && !!who;
     // By the name they chose for themselves: never a string of hex.
     const sayWho = () => {
       signedInKey = who?.pubkey ?? null;
@@ -2261,6 +2294,7 @@ async function start(): Promise<void> {
     phoneCreate: () => void phoneSignInHere(true),
     canCreate: canCreateFromPhone,
     needsAllow,
+    allowWanted: () => knownByWorldOnly,
     // Their own profile, as this browser read it from their signed kind 0: the card a world shows them, here too.
     // A guest's is the kit's name for it, the same in every world.
     card: () => {
