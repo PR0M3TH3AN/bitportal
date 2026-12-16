@@ -321,7 +321,9 @@ holds the visitor in the headset only a moment for that page to ask.
     session. A desk or phone visitor's `/go/` never loads it;
   - where BitBrowser takes the door itself (`go/through.ts`), the session
     passed on is the kit's held one where it asked, never asked for twice
-    (`go/arrive.ts`, `askThroughKit`).
+    (`go/arrive.ts`, `askThroughKit`). Where this site asks for it itself, it
+    asks as the kit does (the kit's `sessionInit()`, else `SESSION_INIT`, the
+    kit's own `local-floor` and `hand-tracking`), so hands cross tracked.
 - **However early the grant:** the kit's early listener (`/early.js`, kit
   0.159.1) is the first thing in the head of `/walk/`, `/walk/cyberspace/` and
   `/go/`, a plain script before any module. A grant that comes before the

@@ -268,7 +268,7 @@ async function render(): Promise<void> {
       // Straight through only where the kit's rule says so: with "Ask at each door" on, or the first such door (its
       // note), the chamber below shows the card.
       clean: (a): a is DoorAssessment => doorIsClean(a, { allowAdult: INSTANCE.allowAdult }) && atTheDoor(doorsOf(loadSettings()), true, { ask: req.ask === true }) === "through",
-      take: async () => takeGranted({ ask: askThroughKit(await arriving, () => navigator.xr!.requestSession("immersive-vr", { optionalFeatures: ["local-floor"] })) }),
+      take: async () => takeGranted({ ask: askThroughKit(await arriving, (init) => navigator.xr!.requestSession("immersive-vr", init)) }),
       carry: (a) => carryOf(req, a, { stay: true, mic: micMayTravel(), micRecorded: roomRecordHeld(), pressed: pressedWith }),
       went: (a) => {
         pinPublisher(a);

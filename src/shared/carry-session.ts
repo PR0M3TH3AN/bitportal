@@ -60,7 +60,7 @@ export async function takeGranted(o: { wait?: number; xr?: XRSystem | undefined;
     }, o.wait ?? GRANT_WAIT_MS);
   }));
   // Asked for here, or (`ask`) taken from the kit where it asked first thing on arriving (go/arrive.ts).
-  const ask = o.ask ?? (() => xr.requestSession("immersive-vr", { optionalFeatures: ["local-floor"] }));
+  const ask = o.ask ?? (() => xr.requestSession("immersive-vr", { optionalFeatures: ["local-floor", "hand-tracking"] }));
   if (now) holding = await ask().catch(() => null);
   return holding;
 }
