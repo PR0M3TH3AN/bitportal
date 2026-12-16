@@ -6,8 +6,15 @@
 // Each rule that fits a path is applied, a later one over an earlier, as the host does; caching is left out
 // (nothing is cached here). NSWP's scripts/serve-local.mjs does the same for the trials that go through it.
 import { existsSync, readFileSync } from "node:fs";
-import { extname, join, normalize } from "node:path";
+import { dirname, extname, join, normalize } from "node:path";
+import { fileURLToPath } from "node:url";
 
+/**
+ * The sign-in address the instance names (src/shared/instance.ts, `signer`, read as build.mjs reads it), as an origin:
+ * bitlogin.network since PR 528 (2026-12-16), login.bitportal.network once BitPortal is at bitportal.network. Trials
+ * stand it in by this, never by a name written into them, so a switch of the instance's signer is followed.
+ */
+export const SIGN_IN_ORIGIN = new URL(/^\s*signer:\s*"(https:\/\/[^"]+)"/m.exec(readFileSync(join(dirname(fileURLToPath(import.meta.url)), "..", "src/shared/instance.ts"), "utf8"))[1]).origin;
 export const TYPES = { ".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8", ".json": "application/json", ".css": "text/css", ".png": "image/png", ".svg": "image/svg+xml", ".glb": "model/gltf-binary", ".ogg": "audio/ogg", ".webp": "image/webp", ".wav": "audio/wav", ".mp3": "audio/mpeg", ".woff2": "font/woff2", ".jpg": "image/jpeg", ".wasm": "application/wasm", ".md": "text/markdown; charset=utf-8", ".webmanifest": "application/manifest+json" };
 
 /** The headers `dir`'s host sends for a path. A build with no `vercel.json` stops the trial: it would meet no rules. */

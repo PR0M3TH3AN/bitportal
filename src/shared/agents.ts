@@ -22,6 +22,12 @@ import { cleanHostName, type AgentHost } from "./agent-hosts.js";
 /** What signs, seals and opens for the visitor: `quietVault`'s. */
 export interface AgentsVault {
   sign(t: EventTemplate): Promise<NostrEvent>;
+  /**
+   * A relay's sign-in (NIP-42), signed by the sign-in address's own way for it (BitLogin's `messagesAuth`; its
+   * docs/message-relay-sign-in.md), which signs only a 22242 for that relay and challenge: a raw 22242 through `sign`
+   * is refused there. Left out, `sign` is asked.
+   */
+  relayAuth?(relay: string, challenge: string): Promise<NostrEvent>;
   sealTo(peer: string, text: string): Promise<string>;
   open(note: NostrEvent): Promise<string>;
 }
@@ -431,7 +437,9 @@ export function createAgents(o: AgentsOptions): Agents {
     }
     let auth: NostrEvent;
     try {
-      auth = await vault.sign({ kind: 22242, created_at: sec(), tags: [["relay", c.url], ["challenge", challenge.slice(0, 256)]], content: "" });
+      auth = vault.relayAuth
+        ? await vault.relayAuth(c.url, challenge.slice(0, 256))
+        : await vault.sign({ kind: 22242, created_at: sec(), tags: [["relay", c.url], ["challenge", challenge.slice(0, 256)]], content: "" });
     } catch {
       c.refused = "This relay wants you signed in to it, and your sign-in address won't sign that yet.";
       changed();

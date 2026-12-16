@@ -20,6 +20,7 @@ export { createConsole, type XrConsole } from "./console.js";
 import type { Controls } from "./ui/model.js";
 import { agentsAction, AGENTS_ROW } from "./ui/agents-row.js";
 import { type GoOptions } from "./index.js";
+export { AtlasLabel, ATLAS_PAGE, labelAtlas, setLabelText, type LabelOptions } from "./label-atlas.js";
 export { createPresence, createRoomIds, speechSprite, textSprite, type AvatarInfo, type OwnHeldDoes, type OwnHold, type Presence, type PresenceOptions, type RoomHead } from "./presence.js";
 export { createHeldTag, heldTagLines, HELD_TAG, type HeldDoes, type HeldTag } from "./held-tag.js";
 export { addRoomControls, type RoomFollows, type RoomNotes, type Travelling } from "./room-controls.js";
@@ -229,6 +230,7 @@ export { DOOR_STAYED, fromDoorway, stepOutOfDoor } from "./door-stayed.js";
  */
 export { whenSessionGranted } from "./ui/headset.js";
 export { arriveImmersive, arrivalTimes, sayInputSources, takeArrival, ARRIVE_CARD, ARRIVE_SESSION_INIT, type ArriveImmersiveOptions, type ArrivalTimes } from "./arrive.js";
+export { warmPrograms, WARM, type Warmed } from "./warm.js";
 export { loadPicture, loadPictureDots, onPicturesChange, PICTURE_LIMITS, setShowsPictures, showsPictures } from "./picture.js";
 export { addDeskControls, FOV_STEPS, LOOK_STEPS, lookScale, onDeskChange, setLookScale, setVisitorFov, visitorFov, watchFov } from "./desk.js";
 export { agentsAction, AGENTS_ROW };

@@ -858,6 +858,16 @@ People, or from Following.
 - A message from someone you don't follow and haven't written to waits apart, as a request.
 - Nothing you read is kept on the device once the page is closed.
 
+## Reporting a world
+
+`/report/?world=<a world's address>` reports a world: BitBrowser's "Report this world" opens it. The page finds the
+world's publisher in the site's own manifest, and its announcement on the relays. The visitor picks a reason (NIP-56's
+types) and may add words, and their own press signs a NIP-56 report (kind 1984) at their sign-in address. It names the
+publisher (`p`) and the announcement (`e`), and goes to BitRelay (`wss://relay.bitblocks.network`), a few public relays
+and the visitor's own. BitGate reads it. Signing reports is asked of the sign-in address only at a visitor's first
+report (`askFor("report")`), so nobody else is asked to allow BitPortal again. A site that names no publisher has
+nobody to report, and the page says so. Tried by `trials/report.mjs`.
+
 ## Agents: your Claude Code and Codex sessions
 
 The menu has an **Agents** tab: every Claude Code and Codex session on your own computers, and a conversation with

@@ -32,11 +32,12 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { servedFrom, ICE_FROM, iceStandIn } from "./served.mjs";
 import { SEALED } from "./sealed.mjs";
+import { SIGN_IN_ORIGIN } from "./served.mjs";
 
 const NSWP = process.env.NSWP ?? `${process.env.HOME}/Documents/GitHub/Nostr-Spatial-Web-Protocol--NSWP-`;
 const pw = await import(`${NSWP}/node_modules/playwright-core/index.mjs`);
 const PORTAL = "https://portal.bitblocks.network";
-const SIGN_IN = "https://login.bitportal.network";
+const SIGN_IN = SIGN_IN_ORIGIN;
 const DIST = join(dirname(fileURLToPath(import.meta.url)), "..", "dist");
 if (!existsSync(join(DIST, "walk", "index.html"))) throw new Error("Build first: npm run build");
 const portal = servedFrom(DIST);
@@ -97,6 +98,9 @@ async function headset(name, { windows = true, phoneSignsIn = false, less = fals
     return portal(route, url.pathname);
   });
   const page = await ctx.newPage();
+  // The room's own word of who it chose (src/walk/main.ts, `chooseWho`): "[bitportal] who (why): …; the room chose …".
+  const whoLines = [];
+  page.on("console", (m) => { if (m.text().startsWith("[bitportal] who (")) whoLines.push(m.text()); });
   const errors = [];
   page.on("pageerror", (e) => errors.push(String(e).slice(0, 200)));
   const popups = [];
@@ -109,7 +113,7 @@ async function headset(name, { windows = true, phoneSignsIn = false, less = fals
 
   await page.goto(`${PORTAL}/walk/?xr=emulate`, { timeout: 90000 });
   await until(() => ev(() => window.__bitportalTest?.state?.ready === true), 90000);
-  await ev(() => { window.__said = []; window.__bitportalTest.controls.onSay((t) => window.__said.push(t)); });
+  await ev(() => { window.__said = []; window.__bitportalTest.controls.onSay((t, more) => window.__said.push(more ? `${t} | ${more}` : t)); });
   const roomAt = room().url();
 
   // Enter VR: a real mouse press at its button, wherever it is drawn.
@@ -251,16 +255,19 @@ async function headset(name, { windows = true, phoneSignsIn = false, less = fals
     check(n(`and the way out was said first: "${LEAVING}"`), said.some((t) => t.startsWith(LEAVING)), said);
   }
   check(n("never said it can't sign them in from a phone, as the page opens"), !said.some((t) => /can't sign you in from a phone/.test(t)), said);
-  // The phone page closed with nobody signed in: the room heard how it ended, so it is waiting on it and would read
-  // itself again had the phone signed them in.
+  // The phone page closed with nobody signed in: the room heard how it ended, so it is waiting on it and would take
+  // who they are again had the phone signed them in.
   if (phoneSignsIn) {
     // The phone finished: the signer now holds an account with BitPortal's set, and the phone page closes. The room
-    // reads itself again, as whoever is signed in now, and says who that is on You.
+    // takes whoever is signed in now, in place, and says who that is on You.
     phoneDone = true;
     if (win) await win.close().catch(() => {});
-    // The room is a frame of the page that keeps the screen (/shell/): it is that frame that reads itself again.
-    const again = await until(async () => { try { return (await ev(() => performance.getEntriesByType("navigation")[0]?.type)) === "reload" && (await ev(() => window.__bitportalTest?.state?.ready === true)) ? true : null; } catch { return null; } }, 30000);
-    check(n("the phone signed them in: the room reads itself again"), !!again, null);
+    // The room takes who they are now in place (PR 538): it chooses again, and says so on its console, with no reload,
+    // which in a headset would leave VR and come back by a crossing.
+    const seen = whoLines.length;
+    const again = await until(() => (whoLines.slice(seen).some((l) => /^\[bitportal\] who \(after a press of theirs\)/.test(l)) ? true : null), 30000);
+    const reloaded = await ev(() => performance.getEntriesByType("navigation")[0]?.type).catch(() => null);
+    check(n("the phone signed them in: the room chooses who they are again, in place, with no reload"), !!again && reloaded !== "reload", { who: whoLines.slice(seen), navigation: reloaded });
     // Who they are, on You: read from the menu's own model (the kit's `controls.view()`), what the menu draws.
     const view = () => ev(() => JSON.stringify(window.__bitportalTest.controls.view())).catch(() => "");
     if (!less) {
@@ -271,7 +278,7 @@ async function headset(name, { windows = true, phoneSignsIn = false, less = fals
       const ALLOW = `Allow BitPortal at ${new URL(SIGN_IN).host}: one more press`;
       const first = await until(async () => { const v = await view(); const at = v.indexOf(ALLOW); return at >= 0 && at < v.indexOf("Change how you look") ? true : null; }, 20000);
       check(n(`for less than BitPortal asks: "${ALLOW}" is the first row of You`), !!first, (await view()).slice(0, 600));
-      await ev(() => { window.__said = []; window.__bitportalTest.controls.onSay((t) => window.__said.push(t)); });
+      await ev(() => { window.__said = []; window.__bitportalTest.controls.onSay((t, more) => window.__said.push(more ? `${t} | ${more}` : t)); });
       // Back into VR by a real press, and the menu brought up on the wrist as before: the line is said again.
       await until(() => pressEnter(), 15000);
       check(n("back in VR by a real press on Enter VR"), await until(presenting, 30000), await ev(() => window.__bitportalTest.state.xr));
@@ -297,7 +304,7 @@ async function headset(name, { windows = true, phoneSignsIn = false, less = fals
     return;
   }
   if (win) await win.close().catch(() => {});
-  const heard = await until(async () => ((await ev(() => window.__said.slice())).some((t) => /^Nobody was signed in from a phone: the page at .+ was closed first\./.test(t)) ? true : null), 6000);
+  const heard = await until(async () => ((await ev(() => window.__said.slice())).some((t) => /^Nobody was signed in from a phone( \| The page at .+ was closed first\.|: the page at .+ was closed first\.)/.test(t)) ? true : null), 6000);
   check(n("the phone page closed: the room heard how it ended (nobody was signed in from a phone)"), !!heard, await ev(() => window.__said.slice()));
   check(n("no page errors"), errors.length === 0, errors);
   await ctx.close();

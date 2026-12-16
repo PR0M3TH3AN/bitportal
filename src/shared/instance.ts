@@ -66,10 +66,13 @@ export const INSTANCE: InstancePolicy = {
   allowListOnly: false,
   allowAdult: false,
   sharedMusic: true,
-  // BitLogin at an address under bitportal.network (BitLogin docs/one-site-login.md; the owner, 2026-12-09: "one login
-  // across all bitportal"): first-party to bitportal.network and every world under it, so no storage-access press.
-  // The same build as bitlogin.network, byte for byte; a visitor brings their sign-in over once, in BitLogin's panel.
-  signer: "https://login.bitportal.network/",
+  // BitLogin's own site, until BitPortal itself is at bitportal.network (the owner, 2026-12-16: "then do that"). From
+  // 2026-12-10 it was login.bitportal.network (BitLogin docs/one-site-login.md), first-party only to pages under
+  // bitportal.network; the portal is still at portal.bitblocks.network, where it was a third party's store that no
+  // sign-in ever reached: every sign-in, BitBrowser's and the phone's, is at bitlogin.network, and BitBrowser lets
+  // only bitlogin.network keep what it holds. So the world stayed a guest. Back to login.bitportal.network with the move
+  // (docs/plans/sign-in-at-login-bitportal-network.md).
+  signer: "https://bitlogin.network/",
 };
 
 /** A policy with nothing switched on: every world, every list. What BitPortal did before it had one, and what tests of other things use. */

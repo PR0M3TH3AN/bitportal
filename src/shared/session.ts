@@ -136,18 +136,20 @@ export interface AppPermissions {
  *
  * Nobody is asked for these at sign-in unless this device has already been let.
  */
+/** A report about a world (NIP-56; report.ts), asked for only when a visitor first reports one. */
+export const REPORT_SIGN_KIND = 1984;
 /** A sign-in to a relay that asks for one (NIP-42). */
 export const RELAY_SIGN_IN_KIND = 22242;
 
 export function permissionsFor(reserved: boolean, more: readonly Ask[] = []): AppPermissions {
   const messages = more.includes("messages");
-  const sign = [1, ...(more.includes("people") ? [FOLLOWS_KIND] : []), ...(more.includes("bag") ? [BAG_KIND] : []), ...(messages ? [SEAL_KIND, MESSAGE_RELAYS_KIND, RELAY_SIGN_IN_KIND] : []), ...(reserved ? RESERVED_KINDS : []), 30004, 30078, 37300, RATING_KIND].sort((a, b) => a - b);
+  const sign = [1, ...(more.includes("people") ? [FOLLOWS_KIND] : []), ...(more.includes("bag") ? [BAG_KIND] : []), ...(more.includes("report") ? [REPORT_SIGN_KIND] : []), ...(messages ? [SEAL_KIND, MESSAGE_RELAYS_KIND, RELAY_SIGN_IN_KIND] : []), ...(reserved ? RESERVED_KINDS : []), 30004, 30078, 37300, RATING_KIND].sort((a, b) => a - b);
   return { name: "BitPortal", sign, appData: ["bitportal/"], read: [...(messages ? [SEAL_KIND, WRAP_KIND] : []), 30078] };
 }
 
 /** What BitPortal asks a visitor for only when they first use it, by name. */
-export type Ask = "people" | "messages" | "bag";
-const ASKS: readonly Ask[] = ["people", "messages", "bag"];
+export type Ask = "people" | "messages" | "bag" | "report";
+const ASKS: readonly Ask[] = ["people", "messages", "bag", "report"];
 const ASKS_KEY = "bitportal:asks";
 
 /**
@@ -170,8 +172,8 @@ const keepAsks = (list: readonly Ask[]): void => {
   }
 };
 
-/** Where a visitor signs in when the host names nowhere: BitLogin, at its address under bitportal.network. */
-const SIGN_IN_ADDRESS = "https://login.bitportal.network/";
+/** Where a visitor signs in when the host names nowhere: BitLogin's own site (instance.ts, `signer`, says why). */
+const SIGN_IN_ADDRESS = "https://bitlogin.network/";
 
 /** The address BitPortal's visitors sign in at: the one this host names for worlds too, so there is one sign-in. */
 export const signInAddress = (): string => INSTANCE.signer ?? SIGN_IN_ADDRESS;
@@ -216,6 +218,8 @@ interface SignInClient {
   signEvent(e: EventTemplate): Promise<unknown>;
   nip44: { encrypt(peer: string, text: string): Promise<string> };
   decryptEvent(event: NostrEvent): Promise<string>;
+  /** A relay's sign-in (NIP-42), for a relay that asks: BitLogin's own way for it (docs/message-relay-sign-in.md). */
+  messagesAuth?(relay: string, challenge: string): Promise<unknown>;
   /**
    * Put a note of a careful kind (0, 5, 10002) to the person on BitLogin's own page, and resolve with it signed
    * and checked, or null (BitLogin `docs/sign-in-window.md` §SW20). `show` is called once, when the signer says
@@ -256,7 +260,8 @@ const GUEST_RECORD = "bitportal:guest";
 
 /** The guest account a signer's state says this browser is, or null: signed in to an account, or nobody at all. */
 export function guestOf(state: SignInState | null | undefined): string | null {
-  return state && !state.signedIn && state.guest === true && isHex64(state.pubkey) ? state.pubkey : null;
+  // A guest is a guest, whether or not BitLogin's client also says it holds the application's set for it.
+  return state && state.guest === true && isHex64(state.pubkey) ? state.pubkey : null;
 }
 
 /** Write down who the signer says is signed in, or which guest this browser is: public keys and a name, nothing that could sign. */
@@ -818,7 +823,7 @@ export async function quietSigner(expected: string): Promise<{ signer: Signer; c
  */
 export async function quietVault(
   expected: string,
-): Promise<{ pubkey: string; sign(t: EventTemplate): Promise<NostrEvent>; seal(text: string): Promise<string>; sealTo(peer: string, text: string): Promise<string>; open(note: NostrEvent): Promise<string>; close(): void } | null> {
+): Promise<{ pubkey: string; sign(t: EventTemplate): Promise<NostrEvent>; relayAuth?(relay: string, challenge: string): Promise<NostrEvent>; seal(text: string): Promise<string>; sealTo(peer: string, text: string): Promise<string>; open(note: NostrEvent): Promise<string>; close(): void } | null> {
   const c = await signInClient();
   const state = c ? await settled(c) : null;
   if (!c || !state?.signedIn || state.pubkey !== expected) return null;
@@ -826,6 +831,18 @@ export async function quietVault(
   return {
     pubkey: expected,
     sign: (t) => signer.signEvent(t),
+    // A relay's sign-in, by BitLogin's own way for it where its client has one: it refuses a raw 22242 through sign.
+    // What comes back is checked by the caller (agents.ts): a 22242, by them.
+    ...(c.messagesAuth
+      ? {
+          relayAuth: async (relay: string, challenge: string): Promise<NostrEvent> => {
+            const got = (await c.messagesAuth!(relay, challenge)) as { event?: unknown } | null;
+            const event = (got && typeof got === "object" && "event" in got ? got.event : got) as NostrEvent | null;
+            if (!event || typeof event !== "object" || event.kind !== RELAY_SIGN_IN_KIND || event.pubkey !== expected || !verifyEvent(event)) throw new Error("not a sign-in for this relay");
+            return event;
+          },
+        }
+      : {}),
     seal: (text) => c.nip44.encrypt(expected, text),
     // To someone else: BitLogin's worker allows it only where the visitor let BitPortal send private messages.
     sealTo: (peer, text) => c.nip44.encrypt(peer, text),
@@ -871,6 +888,12 @@ export function shortKey(pubkey: string): string {
  * out of it since. Null for a guest, and where the sign-in address doesn't answer. It can't sign anything.
  */
 /** The family's guest account this browser is (`guestOf`), or null: someone is signed in, or nobody at all. */
+/** Hear BitPortal's own client say again who is signed in (or that nobody is): a sign-in, a switch, a sign-out. */
+export async function onSignInChange(fn: () => void): Promise<() => void> {
+  const c = await signInClient();
+  return c ? c.onChange(fn) : () => {};
+}
+
 export async function readGuest(): Promise<string | null> {
   const c = await signInClient();
   return guestOf(c ? await settled(c) : null);
@@ -879,6 +902,8 @@ export async function readGuest(): Promise<string | null> {
 export async function readSignedIn(): Promise<{ pubkey: string; name?: string } | null> {
   const c = await signInClient();
   const state = c ? await settled(c) : null;
-  if (!state?.signedIn || !isHex64(state.pubkey)) return null;
+  // Never the family guest, even where the client says signed in for it: a guest is read by `readGuest`, and the
+  // account the world signer knows comes before it (walk/main.ts, `chooseWho`).
+  if (!state?.signedIn || state.guest === true || !isHex64(state.pubkey)) return null;
   return state.name ? { pubkey: state.pubkey, name: state.name } : { pubkey: state.pubkey };
 }

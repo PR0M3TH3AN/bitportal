@@ -59,6 +59,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { servedFrom } from "./served.mjs";
 import { SEALED } from "./sealed.mjs";
+import { SIGN_IN_ORIGIN } from "./served.mjs";
 
 const NSWP = process.env.NSWP ?? `${process.env.HOME}/Documents/GitHub/Nostr-Spatial-Web-Protocol--NSWP-`;
 const pw = await import(`${NSWP}/node_modules/playwright-core/index.mjs`);
@@ -251,7 +252,7 @@ try {
         if (url.pathname.endsWith(".webp")) return route.fulfill({ status: 200, contentType: "image/png", headers: cors, body: PNG });
         return route.fulfill({ status: 404, contentType: "text/plain", headers: cors, body: "" });
       }
-      if (url.origin === "https://login.bitportal.network") return route.fulfill({ status: 200, contentType: "text/html", body: "<!doctype html><title>stand-in</title>" });
+      if ((url.origin === SIGN_IN_ORIGIN || url.origin === "https://login.bitportal.network")) return route.fulfill({ status: 200, contentType: "text/html", body: "<!doctype html><title>stand-in</title>" });
       // The live site: read as a visitor's browser reads it, and anything it asks for (only reading: nothing is sent).
       if (LIVE_SITE) return route.request().method() === "GET" || route.request().method() === "HEAD" ? route.continue() : route.abort();
       if (url.origin !== PORTAL) return route.abort();

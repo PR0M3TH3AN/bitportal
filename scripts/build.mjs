@@ -65,6 +65,8 @@ const built = await build({
     "computers/main": join(root, "src/computers/main.ts"),
     // Agents, a page of its own (src/agents/main.ts): what BitBrowser opens as its trusted panel over anything.
     "agents/main": join(root, "src/agents/main.ts"),
+    // Reporting a world (src/report/main.ts): BitBrowser's "Report this world".
+    "report/main": join(root, "src/report/main.ts"),
     // The move's hand-over, at both addresses (src/carry/main.ts).
     "carry/main": join(root, "src/carry/main.ts"),
     // The visitor's menu, for the page that keeps the screen (src/shell/menu.ts): a file of its own, which that page
@@ -151,6 +153,8 @@ mkdirSync(join(out, "computers"), { recursive: true });
 cpSync(join(root, "src/computers/index.html"), join(out, "computers/index.html"));
 mkdirSync(join(out, "agents"), { recursive: true });
 cpSync(join(root, "src/agents/index.html"), join(out, "agents/index.html"));
+mkdirSync(join(out, "report"), { recursive: true });
+cpSync(join(root, "src/report/index.html"), join(out, "report/index.html"));
 mkdirSync(join(out, "carry"), { recursive: true });
 cpSync(join(root, "src/carry/index.html"), join(out, "carry/index.html"));
 mkdirSync(join(out, "doors"), { recursive: true });
@@ -192,7 +196,7 @@ if (shellMenu) {
 // signs what the visitor allowed in that address's own window (src/shared/session.ts). It is read from the
 // instance's own settings, so the two can't drift; a test pins that nothing else is ever named here.
 const instance = readFileSync(join(root, "src/shared/instance.ts"), "utf8");
-const named = /^\s*signer:\s*"(https:\/\/[^"]+)"/m.exec(instance)?.[1] ?? "https://login.bitportal.network/";
+const named = /^\s*signer:\s*"(https:\/\/[^"]+)"/m.exec(instance)?.[1] ?? "https://bitlogin.network/";
 const signInOrigin = new URL(named).origin;
 /**
  * A page's content rules. Every page of BitPortal may embed the one sign-in address and nothing else, and may be

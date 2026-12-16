@@ -28,12 +28,13 @@ import { fileURLToPath } from "node:url";
 import { servedFrom } from "./served.mjs";
 import { CARRY_CSP, CARRY_HTML, carryScript } from "../vendor/nswp/nswp-core.js";
 import { SEALED } from "./sealed.mjs";
+import { SIGN_IN_ORIGIN } from "./served.mjs";
 
 const NSWP = process.env.NSWP ?? `${process.env.HOME}/Documents/GitHub/Nostr-Spatial-Web-Protocol--NSWP-`;
 const pw = await import(`${NSWP}/node_modules/playwright-core/index.mjs`);
 const OLD = "https://portal.bitblocks.network";
 const NEW = "https://bitportal.network";
-const SIGN_IN = "https://login.bitportal.network";
+const SIGN_IN = SIGN_IN_ORIGIN;
 const HERE = dirname(fileURLToPath(import.meta.url));
 const DIST = join(HERE, "..", "dist");
 if (!existsSync(join(DIST, "carry", "index.html"))) throw new Error("Build first: BITPORTAL_MOVED_TO=https://bitportal.network npm run build");

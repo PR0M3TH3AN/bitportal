@@ -21,7 +21,9 @@ const read = async (path: string): Promise<string> => {
 describe("which guest this browser is", () => {
   it("is the guest BitLogin says, only where nobody is signed in, and only a public key", () => {
     expect(guestOf({ signedIn: false, guest: true, pubkey: guest })).toBe(guest);
-    expect(guestOf({ signedIn: true, guest: true, pubkey: guest })).toBeNull();
+    // A guest is a guest even where BitLogin's client says signed in for it (the owner's random npub, 2026-12-16):
+    // readSignedIn never names it, and the account the world signer knows comes first.
+    expect(guestOf({ signedIn: true, guest: true, pubkey: guest })).toBe(guest);
     expect(guestOf({ signedIn: false, pubkey: guest })).toBeNull();
     expect(guestOf({ signedIn: false, guest: true, pubkey: "not a key" })).toBeNull();
     expect(guestOf({ signedIn: false, guest: true })).toBeNull();
@@ -103,7 +105,7 @@ describe("a guest is themselves in the room (the owner: \"the same guest in ever
     const room = await read("src/walk/main.ts");
     expect(room).toContain("signerFor: (pubkey) => (isGuest(pubkey) ? quietGuestSigner(pubkey) : quietSigner(pubkey)),");
     expect(room).toContain("propose: (note) => (isGuest() ? Promise.resolve(null) : proposeHere(note)),");
-    expect(room).toContain("homeNotes.setWho(guestKey);");
+    expect(room).toContain("homeNotes.setWho(guest);");
   });
   it("is told to secure the account first where a lasting account is needed, with the press right there", async () => {
     expect(SECURE_FIRST).toBe("Secure this account first");
@@ -178,7 +180,7 @@ describe("\"Secure this account\", in BitLogin's panel and never a window", () =
     expect(room).toContain("const secure = () => secureAccount({ offered: ownPanelOffered, show: (mode) => showOwnPanel(mode) });");
     // In a headset, out of VR first, and still the panel: a window can't see the guest.
     expect(room).toContain('const said = renderer.xr.isPresenting ? await asideFor("secure", () => ({ shown: true, done: secure() })) : await secure();');
-    expect(room).toContain('if (said === "secured") return readAgain();');
+    expect(room).toContain('if (said === "secured") return void chooseAgain("after a press of theirs");');
     expect(room).toContain('if (said === "no-panel") controls.say(SECURE_ELSEWHERE);');
   });
 });

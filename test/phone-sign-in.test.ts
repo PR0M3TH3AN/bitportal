@@ -54,7 +54,7 @@ describe("signing in from a phone, in a headset", () => {
     expect(room).toContain('"phone",');
     expect(room).not.toContain("const said = started as ReturnType<typeof signInFromPhone>;");
     expect(room).toContain("void said.done.then((signedIn) => {");
-    expect(room).toContain("if (signedIn) return readAgain();");
+    expect(room).toContain('if (signedIn) return void chooseAgain("after a press of theirs");');
     expect(room).toContain("Nobody was signed in from a phone");
     expect(room).toContain("phoneSignIn: () => void phoneSignInHere(),");
   });
@@ -63,7 +63,7 @@ describe("signing in from a phone, in a headset", () => {
     expect(session).toContain("return made?.state().needsMore === true;");
     const room = await read("src/walk/main.ts");
     expect(room).toContain("if (needsAllow()) {");
-    expect(room).toContain("return readAgain();");
+    expect(room).toContain('return void chooseAgain("after a press of theirs");');
     expect(room).toContain('const how = phone === "made" ? "Your phone made your account and signed you in." : phone === "signed" ? "Your phone signed you in." : `You are signed in at ${signInHost()}.`;');
     expect(room).toContain("if (needsAllow()) sayNeedsAllow();");
   });
@@ -74,14 +74,17 @@ describe("signing in from a phone, in a headset", () => {
     expect(you.indexOf('id: "identity-allow",')).toBeLessThan(you.indexOf('{ id: "figure", section: "you"'));
     expect(you).toContain("label: () => `Allow BitPortal at ${signInHost()}: one more press`,");
     expect(you).toContain('short: "Allow",\n      hotbar: true,');
-    expect(you).toContain("hidden: () => !o.needsAllow?.() || !!o.signedInAs() || !!o.guest?.(),");
+    // Or for someone the world signer knows and BitPortal's own client doesn't yet (allowWanted): never for a guest.
+    expect(you).toContain("hidden: () => !(o.allowWanted?.() || (o.needsAllow?.() && !o.signedInAs() && !o.guest?.())),");
     const room = await read("src/walk/main.ts");
     expect(room).toContain('if (name === "menuOpen" && whoKnown && !signedInKey && !guestKey && needsAllow()) sayNeedsAllow();');
   });
   it("shows no guest once the phone signed in or made the account, and no Secure: Sign in here is the way on", async () => {
     const room = await read("src/walk/main.ts");
     // Read again after the phone: the guest it was is gone, since BitLogin's client then says nobody's guest.
-    expect(room).toContain("guestKey = await readGuest();\n      whoKnown = true;\n      if (!guestKey) {");
+    // Chosen again in place: an account first, the guest only where nobody's account is known.
+    expect(room).toContain("const guest = who ? null : await readGuest();");
+    expect(room).toContain("guestKey = who ? null : guest;");
     expect(room).toContain("    needsAllow,");
     const you = await read("src/walk/you.ts");
     expect(you).toContain(': o.needsAllow?.()\n          ? ` You are signed in at ${signInHost()}, but BitPortal hasn\'t been allowed what it asks for yet.');

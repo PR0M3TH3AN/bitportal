@@ -60,7 +60,7 @@ import { homeAgents } from "../shared/agents-home.js";
 import { homeFollows } from "../shared/people.js";
 import { homePersonLines } from "../shared/person-lines.js";
 import { countedFor, fetchRatings, followsOf, giveRating, keepFollows, keptFollows, ratingMark, ratingWords, talliesFor } from "../shared/ratings.js";
-import { signInWindow, canSignInFromPhone, canCreateFromPhone, createFromPhone, holdsReserved, proposeToPerson, quietGuestPass, secureAccount, signInFromPhone, needsAllow, quietGuestSigner, quietSigner, quietVault, readGuest, readSignedIn, signIn, signInAddress, signInHost, signOut, switchAccount, tipPerson, usePanel } from "../shared/session.js";
+import { signInWindow, canSignInFromPhone, canCreateFromPhone, createFromPhone, holdsReserved, proposeToPerson, quietGuestPass, secureAccount, signInFromPhone, needsAllow, quietGuestSigner, quietSigner, quietVault, onSignInChange, readGuest, readSignedIn, signIn, signInAddress, signInHost, signOut, switchAccount, tipPerson, usePanel } from "../shared/session.js";
 import { createHomeNotes } from "./notes.js";
 import { issueGuestPass, issuePass } from "../shared/pass.js";
 import { fetchProfiles, label, profileOf } from "../shared/profiles.js";
@@ -84,7 +84,7 @@ import { accessFor, askAccess, denyRead, denyUnread, itemsRefused, keepAccess, l
 const LISTS_REFRESH_S = 300;
 const LISTS_UNREAD_WORDS = "This copy's block list couldn't be read from any relay, so worlds from people you don't follow aren't shown. The starter set and your saved doors are here as always.";
 import { loadTastes } from "../shared/tastes.js";
-import { FURTHER_PAGES, furtherFilter, furtherPage, loadPool, POOL_FILTER, POOL_MOST, POOL_RETRY_MS, poolAnswered, poolFull, poolStale, search as searchWorlds, storePool, tidyPool } from "../shared/cyberspace.js";
+import { currentDoors, FURTHER_PAGES, furtherFilter, furtherPage, loadPool, POOL_FILTER, POOL_MOST, POOL_RETRY_MS, poolAnswered, poolFull, poolStale, search as searchWorlds, storePool, tidyPool } from "../shared/cyberspace.js";
 import { searchFromHash } from "../shared/search-arrival.js";
 import { drawnSmall, keepDoorLook } from "./door-look.js";
 import type { Cyberspace } from "./cyberspace.js";
@@ -638,6 +638,8 @@ async function start(): Promise<void> {
   let guestKey: string | null = null;
   /** Whether it is known yet who this visitor is here: someone signed in, this browser's guest, or nobody. */
   let whoKnown = false;
+  /** Known by the kit's world signer, and not yet by BitPortal's own client: BitPortal's Allow is one press away. */
+  let knownByWorldOnly = false;
   facts.named = () => !!signedInKey && !goesAsGuest();
   // Who they are in their own room: signed in is signed in here too (NSWP-10). A pass for this site is signed the
   // way the Airlock signs one for a world, with the name and picture from their own profile, so the people they
@@ -726,45 +728,95 @@ async function start(): Promise<void> {
     const how = phone === "made" ? "Your phone made your account and signed you in." : phone === "signed" ? "Your phone signed you in." : `You are signed in at ${signInHost()}.`;
     controls.say(how.replace(/\.$/, ""), "BitPortal asks for more than a world does: press Sign in here to see what, and allow it.");
   };
-  void readSignedIn().then(async (who) => {
+  /**
+   * Who they are in the room, chosen the way kit worlds choose (the owner, 2026-12-16: Cyberspace showed a random guest
+   * while the Cathedral and the Forge knew his account): an account first, from BitPortal's own client where it was
+   * let with BitPortal's set, else from the kit's world signer, which knows a signed-in visitor in every world with no
+   * press (BitLogin's No-Allow, its docs/storage-access.md SA4a); this browser's family guest only where neither knows
+   * an account. Chosen again, in place, whenever either says something new: a late answer, a sign-in, a switch, a
+   * sign-out. Never by reloading, which in a headset leaves VR (BitBrowser's review of b0945db). Each choice is said
+   * on the console, with what each signer answered, so a visitor's own log says why.
+   */
+  const short = (k: string | null | undefined): string => (k ? `${k.slice(0, 8)}…` : "none");
+  const worldAccount = (): { pubkey: string; name?: string } | null => {
+    const key = vrSigner.pubkey;
+    if (vrSigner.state !== "unlocked" || vrSigner.guest === true || !key || !/^[0-9a-f]{64}$/.test(key)) return null;
+    return vrSigner.name ? { pubkey: key, name: vrSigner.name } : { pubkey: key };
+  };
+  let chosen = "";
+  let choosing: Promise<void> = Promise.resolve();
+  /** One pass: what each says now, and who the room is for them. */
+  const chooseWho = async (why: string): Promise<void> => {
+    const own = await readSignedIn();
+    const world = own ? null : worldAccount();
+    const who = own ?? world;
+    const guest = who ? null : await readGuest();
+    const choice = who ? `${own ? "account (BitPortal's own client)" : "account (world signer)"} ${short(who.pubkey)}` : guest ? `guest ${short(guest)}` : "nobody";
+    console.info(
+      `[bitportal] who (${why}): own client ${own ? `account ${short(own.pubkey)}` : needsAllow() ? "signed in, BitPortal not yet allowed" : "nobody"}; world signer ${vrSigner.state}${vrSigner.state === "unlocked" ? ` ${vrSigner.guest === true ? "guest" : vrSigner.guest === false ? "account" : "unsaid"} ${short(vrSigner.pubkey)}` : ""}; the room chose ${choice}`,
+    );
+    knownByWorldOnly = !own && !!world;
+    const key = who?.pubkey ?? guest ?? "";
+    const same = whoKnown && `${who ? "a" : "g"}:${key}` === chosen;
+    chosen = `${who ? "a" : "g"}:${key}`;
+    if (same) {
+      refreshFollowing();
+      return;
+    }
+    const first = !whoKnown;
     // By the name they chose for themselves: never a string of hex.
-    const sayWho = () => {
-      signedInKey = who?.pubkey ?? null;
-      signedInAs = who ? profileOf(who.pubkey)?.name || who.name || label(who.pubkey) : "";
-      refreshFollowing();
-    };
-    sayWho();
+    signedInKey = who?.pubkey ?? null;
+    signedInAs = who ? profileOf(who.pubkey)?.name || who.name || label(who.pubkey) : "";
+    guestKey = who ? null : guest;
+    roomIdentity = undefined;
+    whoKnown = true;
+    refreshFollowing();
     // Settings kept with their profile: fetched behind the room, which has already started from this browser's own.
-    startSync();
-    if (!who) {
-      // Nobody signed in: this browser's guest account, where BitLogin made one, has its bag here.
-      guestKey = await readGuest();
-      whoKnown = true;
-      if (!guestKey) {
-        refreshFollowing();
-        if (needsAllow()) sayNeedsAllow();
-        return;
-      }
-      homeNotes.setWho(guestKey);
-      refreshFollowing();
-      controls.setTarget("");
-      const guest = guestKey;
+    if (first) startSync();
+    controls.setTarget("");
+    if (!who && !guest) {
+      if (needsAllow()) sayNeedsAllow();
+      return;
+    }
+    if (!who && guest) {
+      homeNotes.setWho(guest);
       // Their first bag, with the starter things in it, written by the kit in one note where there is surely none.
       startBag(guest);
       await nameGuest(guest);
-      setInterval(() => void nameGuest(guest), 3 * 3600 * 1000);
       return;
     }
-    whoKnown = true;
-    refreshFollowing();
-    await fetchProfiles([who.pubkey], settings.relays);
-    sayWho();
-    controls.setTarget("");
+    if (!who) return;
     homeNotes.setWho(who.pubkey);
+    if (!first) controls.say(`You are ${signedInAs} here.`);
+    await fetchProfiles([who.pubkey], settings.relays);
+    if (signedInKey !== who.pubkey) return;
+    signedInAs = profileOf(who.pubkey)?.name || who.name || label(who.pubkey);
+    refreshFollowing();
     await nameMe(who.pubkey);
-    // A pass lasts four hours. Someone who stays longer is signed for again before it runs out.
-    setInterval(() => void nameMe(who.pubkey), 3 * 3600 * 1000);
-  });
+  };
+  /** Chosen one pass at a time, in the order asked. */
+  const chooseAgain = (why: string): Promise<void> => (choosing = choosing.then(() => chooseWho(why)).catch(() => {}));
+  // First: BitPortal's own client, and the world signer's first answer (up to 4 s), before the room says who they are.
+  void vrSigner
+    .whenAnswered(4000)
+    .catch(() => {})
+    .then(() => chooseAgain("arrived"))
+    .then(() => {
+      // Then whenever either says something new.
+      let last = `${vrSigner.state}:${vrSigner.guest}:${vrSigner.pubkey}`;
+      vrSigner.onChange(() => {
+        const now = `${vrSigner.state}:${vrSigner.guest}:${vrSigner.pubkey}`;
+        if (now === last) return;
+        last = now;
+        void chooseAgain("the world signer said again");
+      });
+      void onSignInChange(() => void chooseAgain("BitPortal's own client said again"));
+    });
+  // A pass lasts four hours. Someone who stays longer is signed for again before it runs out, as whoever they are then.
+  setInterval(() => {
+    if (signedInKey) void nameMe(signedInKey);
+    else if (guestKey) void nameGuest(guestKey);
+  }, 3 * 3600 * 1000);
   addEventListener("bitportal:synced", (e) => {
     const took = ((e as CustomEvent).detail as { took?: string[] } | undefined)?.took ?? [];
     if (took.length) controls.say("Settings from your profile have arrived. They are used from your next door.");
@@ -1355,7 +1407,16 @@ async function start(): Promise<void> {
     const title = door.entry.world.title;
     if (!signedInKey && guestKey) return say(`${SECURE_FIRST} to rate a place.`);
     if (!signedInKey) return say("Sign in to rate a place.");
-    const quiet = await quietSigner(signedInKey);
+    let quiet = await quietSigner(signedInKey);
+    // Known here, and BitPortal not yet allowed at the sign-in address: what's missing is BitPortal's own permission,
+    // asked for now, in this press, in BitLogin's panel (out of VR for it in a headset), and the rating is then sent.
+    // Not "your sign-in didn't answer", which it did (BitBrowser's review of b0945db).
+    if (!quiet && (knownByWorldOnly || needsAllow())) {
+      say(`A rating is signed by BitPortal at ${signInHost()}. Allow BitPortal there, once, and it is sent.`);
+      const allowed = renderer.xr.isPresenting ? await asideFor("sign-in", () => ({ shown: true, done: signIn() })) : await signIn();
+      if (allowed) quiet = await quietSigner(signedInKey);
+      if (!quiet) return say(`BitPortal wasn't allowed at ${signInHost()}.\nNothing was sent. Press your rating again to allow it.`);
+    }
     if (!quiet) return say("Your sign-in didn't answer.\nNothing was sent.");
     try {
       const given = await giveRating(quiet.signer, settings.relays, door.entry.id, stars);
@@ -2042,18 +2103,6 @@ async function start(): Promise<void> {
   // room is then read again as whoever they now are, with them put back where they stood. (It used to be a place
   // of its own, gone to by the crossing's room. The owner: "i want every world to function the same for login".)
   // What they have set, and the room they were in, go on with them across that reading-again.
-  const readAgain = (): void => {
-    if (leaving) return;
-    leaving = true;
-    try {
-      sessionStorage.setItem(ARRIVED_SETTINGS, JSON.stringify(currentSettings()));
-      const now = travelling();
-      if (now.joined) sessionStorage.setItem(ARRIVED_JOINED, now.mic ? "mic" : "joined");
-    } catch {
-      /* the page keeps what it had */
-    }
-    location.reload();
-  };
   // Shown inside the page that keeps the screen, BitLogin's own panel is drawn over the room in place of its window
   // (src/shell/panel.ts; the owner: "Keep all of it in app and not in a separate window"). The room asks for it in
   // the kit's words, as a world does, and learns who is signed in from the signer, as it always did.
@@ -2137,15 +2186,25 @@ async function start(): Promise<void> {
   const carefulHere = <T,>(why: VrAsideWhy, ask: () => Promise<T>): Promise<T> =>
     renderer.xr.isPresenting ? asideFor(why, () => ({ shown: true, done: ask() })) : ask();
   const signInHere = async (): Promise<void> => {
-    // In a headset: BitLogin's window, out of VR in this press, and "Back into VR" once it has gone.
+    // In a headset, under the page that keeps the screen: BitLogin's panel over the room, out of VR in this press, as
+    // every world's sign-in is (the Forge's, 2026-12-16), and "Back into VR" once it has gone. Never a window: in
+    // BitBrowser a window is a page of its own beside the world, and a sign-in it holds isn't the panel's (the owner,
+    // 2026-12-16: "it makes the bit log in panel come back up again as if i was never logged in").
+    if (renderer.xr.isPresenting && panelHere()) {
+      const signedIn = await asideFor("sign-in", () => ({ shown: true, done: signIn() }));
+      if (signedIn) return void chooseAgain("after a press of theirs");
+      if (!panelHere()) return;
+      return void controls.say("You weren't signed in. Press Sign in to try again.", `${signInHost()} was closed before you allowed BitPortal.`);
+    }
+    // In a headset with no page above to draw the panel (the room opened as a page of its own): BitLogin's window.
     if (renderer.xr.isPresenting) {
       const signedIn = await asideFor("sign-in", () => signInWindow("ask") ?? { shown: false, done: Promise.resolve(false) });
-      if (signedIn) return readAgain();
+      if (signedIn) return void chooseAgain("after a press of theirs");
       // What to do next on the line itself, out of VR and in a hurry; why, behind More.
       return void controls.say("You weren't signed in. Press Sign in to try again.", `The window at ${signInHost()} was closed before you allowed BitPortal, or your browser didn't let it open.`);
     }
     const here = panelHere();
-    if (await signIn()) return readAgain();
+    if (await signIn()) return void chooseAgain("after a press of theirs");
     // A panel that never came up is said by the menu itself, with what to do next.
     if (here && !panelHere()) return;
     controls.say("You weren't signed in. Press Sign in to try again.", here ? `${signInHost()} was closed before you allowed BitPortal.` : `The window at ${signInHost()} was closed before you allowed BitPortal, or your browser didn't let it open.`);
@@ -2168,7 +2227,7 @@ async function start(): Promise<void> {
           return { shown: false, gone: Promise.resolve() };
         }
         void said.done.then((signedIn) => {
-          if (signedIn) return readAgain();
+          if (signedIn) return void chooseAgain("after a press of theirs");
           // The phone signed this device in as a site, without BitPortal's own set: one more Allow, here, gives the rest.
           // The room is read again first, so the guest it was is gone from You (an account now, made or signed in), and
           // says so once it is back.
@@ -2178,7 +2237,7 @@ async function start(): Promise<void> {
             } catch {
               /* said generally once it is back */
             }
-            return readAgain();
+            return void chooseAgain("after a press of theirs");
           }
           if (create) controls.say("No account was made from a phone", `The page at ${signInHost()} was closed first. Press Create an account using Phone to try again.`);
           else controls.say("Nobody was signed in from a phone", `The page at ${signInHost()} was closed first. Press Sign In using Phone to try again.`);
@@ -2195,7 +2254,7 @@ async function start(): Promise<void> {
     // Never a window, even in a headset: a window can't see the guest (BitLogin G6). Out of VR, the panel instead.
     const secure = () => secureAccount({ offered: ownPanelOffered, show: (mode) => showOwnPanel(mode) });
     const said = renderer.xr.isPresenting ? await asideFor("secure", () => ({ shown: true, done: secure() })) : await secure();
-    if (said === "secured") return readAgain();
+    if (said === "secured") return void chooseAgain("after a press of theirs");
     if (said === "no-panel") controls.say(SECURE_ELSEWHERE);
   };
   /**
@@ -2224,16 +2283,16 @@ async function start(): Promise<void> {
   };
   const signOutHere = async (): Promise<void> => {
     await signOut();
-    readAgain();
+    await chooseAgain("signed out");
   };
   const beSomeoneElse = async (): Promise<void> => {
     if (renderer.xr.isPresenting) {
       const changed = await asideFor("sign-in", () => signInWindow("switch") ?? { shown: false, done: Promise.resolve(false) });
-      if (changed) return readAgain();
+      if (changed) return void chooseAgain("after a press of theirs");
       return void controls.say("Nothing changed", `The window at ${signInHost()} was closed, or your browser didn't let it open.`);
     }
     const here = panelHere();
-    if (await switchAccount()) return readAgain();
+    if (await switchAccount()) return void chooseAgain("after a press of theirs");
     if (here && !panelHere()) return;
     if (here) controls.say(`Nothing changed: ${signInHost()} was closed.`);
     else controls.say("Nothing changed", `The window at ${signInHost()} was closed, or your browser didn't let it open.`);
@@ -2261,6 +2320,7 @@ async function start(): Promise<void> {
     phoneCreate: () => void phoneSignInHere(true),
     canCreate: canCreateFromPhone,
     needsAllow,
+    allowWanted: () => knownByWorldOnly,
     // Their own profile, as this browser read it from their signed kind 0: the card a world shows them, here too.
     // A guest's is the kit's name for it, the same in every world.
     card: () => {
@@ -2763,15 +2823,16 @@ async function start(): Promise<void> {
     poolCatalog ??= buildCatalog(bundleJson as unknown as StarterBundle, cyberPool, { followed, showStarter: settings.showStarter, operatorLists: loadOperatorLists(), policy: { ...catalog.policy, allowListOnly: false, allowAdult: false } });
     // A copy that shows only what its operator lists shows nothing else as the visitor's own: not one of someone they
     // follow that no list here names (src/shared/instance.ts, `allowListOnly`). Those are strangers' here.
-    if (catalog.policy.allowListOnly) {
-      const own = new Map<string, Entry>();
-      for (const e of [...savedEntries(saved, catalog), ...catalog.entries]) if (!own.has(e.id) && catalog.permits(e.id, e.world)) own.set(e.id, e);
-      return { known: [...own.values()], strangers: poolCatalog.unlisted.filter((u) => !own.has(u.id)), listedOnly: true };
+    const listedOnly = catalog.policy.allowListOnly;
+    const entries = [...savedEntries(saved, catalog), ...catalog.entries];
+    if (!listedOnly) {
+      const follows = new Set(keptFollows(signedInKey));
+      entries.push(...poolCatalog.entries, ...poolCatalog.unlisted.filter((u) => follows.has(u.event.pubkey)));
     }
-    const follows = new Set(keptFollows(signedInKey));
-    const known = new Map<string, Entry>();
-    for (const e of [...savedEntries(saved, catalog), ...catalog.entries, ...poolCatalog.entries, ...poolCatalog.unlisted.filter((u) => follows.has(u.event.pubkey))]) if (!known.has(e.id)) known.set(e.id, e);
-    return { known: [...known.values()], strangers: poolCatalog.unlisted.filter((u) => !known.has(u.id)), listedOnly: false };
+    const known = currentDoors(entries, catalog, poolCatalog);
+    const held = new Set(entries.map((e) => e.id));
+    const strangers = poolCatalog.unlisted.filter((u) => !held.has(u.id));
+    return { known, strangers, listedOnly };
   };
   // The Feed (src/shared/feed.ts): the worlds there are to show, in one of its three sorts. Lists that name these
   // worlds are asked for by world, never by person, and only the ones by people they follow are counted.
@@ -2822,9 +2883,9 @@ async function start(): Promise<void> {
   // stands there that they didn't put there themselves (the owner, 2026-12-07: "the saved doors comes prepopulated.
   // These should be empty until the user actualy saves some doors"). The starter set is the Feed's.
   const cyberSaved = (): { stretches: { title: string; entries: Entry[] }[]; hint: string } => {
-    const byId = new Map(catalog.entries.map((e) => [e.id, e]));
+    const byId = new Map(poolWorlds().known.map((e) => [e.id, e]));
     const entriesOf = (ids: string[]) => ids.flatMap((id) => (byId.has(id) ? [byId.get(id)!] : []));
-    const mine = savedEntries(saved, catalog);
+    const mine = entriesOf(savedEntries(saved, catalog).map((s) => s.id));
     const followedLists = catalog.lists.filter((l) => !l.starter && !l.operator);
     const stretches = [
       ...(mine.length ? [{ title: "Your saved places", entries: mine }] : []),

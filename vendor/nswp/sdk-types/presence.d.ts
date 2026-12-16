@@ -13,6 +13,7 @@ import type { FileFault } from "./file-hosts.js";
 import { type LookModels, type LookRefusal } from "./look-models.js";
 import { type NostrEvent } from "@nswp/core";
 import type { PaidShown } from "./paid-shown.js";
+import { type LabelOptions } from "./label-atlas.js";
 /**
  * How near the free hand's grip must be to what the other hand holds for its grip press to take it, in metres from the
  * thing's bounding ball: on it, or a finger's width off. A tracked hand's pinch takes it within the same, measured from
@@ -699,14 +700,14 @@ export interface PersonDrawn {
     wornTints: Record<string, string>;
     worn: THREE.Object3D | null;
 }
-/** A text panel that always faces the viewer. `width` is in metres. */
-export declare function textSprite(text: string, color: string, width: number): THREE.Sprite;
+/** A text panel that always faces the viewer. `width` is in metres. Drawn from the shared label atlas (label-atlas.ts): `{ atlas: false }` for a sprite of its own. */
+export declare function textSprite(text: string, color: string, width: number, opts?: LabelOptions): THREE.Sprite;
 /**
  * A few written words in a speech bubble, facing the viewer: light paper, dark ink, a small tail underneath. It is
  * as wide as its words need, up to `width` metres, and stands on its own bottom edge. The words are drawn as text
- * and as nothing else.
+ * and as nothing else. Drawn from the shared label atlas, as `textSprite`.
  */
-export declare function speechSprite(text: string, width?: number): THREE.Sprite;
+export declare function speechSprite(text: string, width?: number, opts?: LabelOptions): THREE.Sprite;
 /**
  * The parts of a held thing that matter to whoever holds it, in its own space as the kit draws it (stood on the middle
  * of its base): the eye of its sight, its muzzle, and its counter's card above it. Kept clear of the bar and the thumb

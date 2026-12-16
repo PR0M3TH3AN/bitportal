@@ -21,6 +21,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { servedFrom } from "./served.mjs";
 import { SEALED } from "./sealed.mjs";
+import { SIGN_IN_ORIGIN } from "./served.mjs";
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const HOSTS = path.join(HERE, "stand-ins", "agents");
@@ -136,8 +137,10 @@ export function createBitLoginClient({ permissions }) {
   // Signed out (\`trial:out\`): nobody is signed in here until they press to.
   const state = short() ? { signedIn: false, needsMore: true, canAsk: true } : kept("trial:out") ? { signedIn: false, canAsk: true } : { signedIn: true, pubkey: ME, canAsk: true };
   const fns = new Set();
-  // A relay's sign-in, though asked for, is refused until the trial says (a sign-in address that still won't sign it).
-  const may = (kind) => permissions.sign.includes(kind) && (kind !== 22242 || kept("trial:auth") === true);
+  // A raw relay sign-in through signEvent is refused, as BitLogin refuses it: a relay's sign-in is signed only by its own
+  // way, messagesAuth (BitLogin docs/message-relay-sign-in.md), and that only where the trial says (a sign-in address
+  // that still won't sign it), with 22242 among what was asked for.
+  const may = (kind) => permissions.sign.includes(kind) && kind !== 22242;
   note("asked to sign " + permissions.sign.join(","));
   return {
     ready: async () => state,
@@ -157,6 +160,11 @@ export function createBitLoginClient({ permissions }) {
       if (!may(t.kind)) { note("refused " + t.kind); throw new Error("not allowed"); }
       note("signed " + t.kind);
       return core.finalizeEvent({ kind: t.kind, created_at: t.created_at, tags: t.tags, content: t.content }, SK);
+    },
+    messagesAuth: async (relay, challenge) => {
+      if (!permissions.sign.includes(22242) || kept("trial:auth") !== true) { note("refused 22242"); throw new Error("not allowed"); }
+      note("signed 22242");
+      return { event: core.finalizeEvent({ kind: 22242, created_at: Math.floor(Date.now() / 1000), tags: [["relay", relay], ["challenge", challenge]], content: "" }, SK) };
     },
     nip44: {
       encrypt: async (peer, text) => {
@@ -214,7 +222,7 @@ async function contextWith(seed, viewport) {
     if (u.origin === PORTAL && u.pathname === "/vendor/bitlogin/bitlogin-client.js") return route.fulfill({ status: 200, contentType: "text/javascript; charset=utf-8", body: STAND_IN_CLIENT });
     if (u.origin === PORTAL && u.pathname === "/trial/nswp-core.js") return route.fulfill({ status: 200, contentType: "text/javascript; charset=utf-8", body: fs.readFileSync(CORE) });
     if (u.origin === PORTAL) return portal(route, u.pathname);
-    if (u.origin === "https://login.bitportal.network" || u.origin === "https://bitlogin.network") return route.fulfill({ status: 200, contentType: "text/html", body: "<!doctype html><title>stand-in</title>" });
+    if (u.origin === "https://login.bitportal.network" || u.origin === "https://bitlogin.network" || u.origin === SIGN_IN_ORIGIN) return route.fulfill({ status: 200, contentType: "text/html", body: "<!doctype html><title>stand-in</title>" });
     return route.abort();
   });
   return ctx;
