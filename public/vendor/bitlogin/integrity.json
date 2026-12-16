@@ -1,7 +1,7 @@
 {
   "name": "@bitlogin/widget",
   "version": "0.1.0",
-  "commit": "79261c59e71385439564a8153aec75c100b8baa2",
+  "commit": "e97895664de145e4f535467af92ba5706efdb984",
   "files": {
     "bitlogin-client.js": {
       "bytes": 12495,
@@ -169,9 +169,9 @@
       "sri": "sha384-kAbniQG21lA6fLeAnDzWRbeB153adt+RKP7yTvJZL0+x9HLWROuBdhouaoM1cmsd"
     },
     "bitlogin-signer.js": {
-      "bytes": 46526,
-      "sha256": "332fc972fcf2db18a085faa21fde97d85308a554914fb1628ac98c50728a9fd2",
-      "sri": "sha384-9bIaZP7aYnpjsBsIn+7x7sCY+G67GCyhHmbShMg9RHDAbcFl8ItuS8l0CxA6WVS9"
+      "bytes": 46565,
+      "sha256": "771658797dbd8b4dc6906bdeff91e871269b46b02f4f7c5b890b28f78a1b61da",
+      "sri": "sha384-w6nvuHn62vsR2PnTVSCmVrCAx4xQzSEreP2/HLQx6XnQ97zxV0VrVIMOH5rQkwtr"
     },
     "bitlogin-speed.js": {
       "bytes": 931,
