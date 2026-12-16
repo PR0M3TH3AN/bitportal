@@ -71,6 +71,9 @@ if (process.env.SERVE_BUILD) {
   await ctx.route((url) => url.origin === base, (route) => portal(route, new URL(route.request().url()).pathname));
 }
 const page = await ctx.newPage();
+// The shell's own word of why it sent the whole tab away (src/shell/main.ts, `leave`).
+const shellSaid = [];
+page.on("console", (m) => { if (m.text().startsWith("[bitportal] shell:")) shellSaid.push(m.text()); });
 const faults = [];
 page.on("pageerror", (e) => faults.push(String(e).slice(0, 200)));
 page.on("console", (m) => /Content Security Policy|Refused to/i.test(m.text()) && faults.push(m.text().slice(0, 200)));
@@ -590,7 +593,7 @@ if (airlock()) {
     for (let i = 0; i < 100 && !(await hud.getByRole("button", { name: /^Menu/ }).isVisible().catch(() => false)); i++) await wait(200);
     await wait(2000);
     const then = await page.evaluate(() => { const b = window.__bitportalShell?.below; if (!b) return { menu: "the shell's menu isn't on the page", tab: location.href }; return { speaks: b.speaks, title: b.world?.title, level: b.world?.level }; });
-    check("the next world is under the same menu, with its own name", !!next() && then.speaks && then.title === doorName && then.level === "full", { ...then, door: doorName, other: process.env.OTHER ?? null, next: next()?.url() ?? null, frames: page.frames().map((f) => f.url()).filter((u) => u && u !== "about:blank").slice(0, 8) });
+    check("the next world is under the same menu, with its own name", !!next() && then.speaks && then.title === doorName && then.level === "full", { ...then, door: doorName, other: process.env.OTHER ?? null, shell: shellSaid.slice(-3), next: next()?.url() ?? null, frames: page.frames().map((f) => f.url()).filter((u) => u && u !== "about:blank").slice(0, 8) });
     check("and has the keys as it arrives, with the sheet down", (await active()) === "frame" && !(await sheetOpen()), await active());
     await page.screenshot({ path: join(SHOTS, "shell-menu-next-world.png") });
   } else check("the Airlock asks a second time", false);

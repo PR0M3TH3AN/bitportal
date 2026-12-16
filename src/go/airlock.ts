@@ -696,7 +696,10 @@ async function render(): Promise<void> {
     // keeps the screen, as BitPortal's own are (docs/plans/full-screen-in-every-world.md): marked for this tab before
     // it goes. Anything else is gone to the ordinary way.
     if (a.onList || verified) markShown(target);
-    goFrom(await toLocal(arrivalOf(target, { entry, airlock: await selfForWorlds(), signer: INSTANCE.signer, look, pass, immersive: !!req.immersive, carry })), { real: target });
+    // `real` is where it really leads: a local copy's address stands for its world's (the kit's `fromLocal`), which is
+    // what says whether it is shown in the frame (on a development server, the door to a named world left the page
+    // that keeps the screen: runner job 27b, 2026-12-16).
+    goFrom(await toLocal(arrivalOf(target, { entry, airlock: await selfForWorlds(), signer: INSTANCE.signer, look, pass, immersive: !!req.immersive, carry })), { real: await fromLocal(target) });
     return true;
   };
   go.addEventListener("click", () => void leave());

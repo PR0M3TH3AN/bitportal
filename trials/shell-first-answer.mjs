@@ -29,7 +29,9 @@ mkdirSync(SHOTS, { recursive: true });
  * `mountMenu(…, { only: "chat" })`), has no bar and no Menu, and is no menu of its own. Told the same way in BitPortal's
  * room and in a kit world, which has no room's hooks to ask.
  */
-const MENU_KEY = (hud) => [...(hud.shadowRoot ?? hud).querySelectorAll("button")].some((b) => /^Menu/.test((b.getAttribute("aria-label") ?? b.textContent ?? "").trim()));
+// A Menu key that is drawn: the chat's pane alone keeps the menu's buttons in its markup, hidden (runner job 27b: its
+// buttons were "Menu, Menu, Full screen, Room chat, Private messages", and none of the Menu ones on screen).
+const MENU_KEY = (hud) => [...(hud.shadowRoot ?? hud).querySelectorAll("button")].some((b) => /^Menu/.test((b.getAttribute("aria-label") ?? b.textContent ?? "").trim()) && b.checkVisibility({ checkOpacity: true, checkVisibilityCSS: true }));
 const ownMenuOn = (frame) => frame.evaluate(`[...document.querySelectorAll("nswp-hud")].filter(${MENU_KEY.toString()}).length`);
 const checks = [];
 /** Sections that could not be tried on this run, and why. Never a pass. */
@@ -77,7 +79,8 @@ const visit = async (hold, to = "/walk/") => {
               // Each with what it was, for a run that fails: when, its first buttons, and whether it is still on the page.
               setTimeout(() => {
                 const labels = [...(n.shadowRoot ?? n).querySelectorAll("button")].map((b) => (b.getAttribute("aria-label") ?? b.textContent ?? "").trim());
-                (labels.some((l) => /^Menu/.test(l)) ? window.__ownMenus : window.__chatPanes).push({ at, buttons: labels.slice(0, 6), get still() { return n.isConnected; } });
+                const drawn = [...(n.shadowRoot ?? n).querySelectorAll("button")].some((b) => /^Menu/.test((b.getAttribute("aria-label") ?? b.textContent ?? "").trim()) && b.checkVisibility({ checkOpacity: true, checkVisibilityCSS: true }));
+                (drawn ? window.__ownMenus : window.__chatPanes).push({ at, buttons: labels.slice(0, 6), get still() { return n.isConnected; } });
               }, 300);
             }
       }).observe(document, { childList: true, subtree: true });
