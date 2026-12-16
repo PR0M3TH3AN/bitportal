@@ -95,8 +95,9 @@ say({ t: "ready" });
 
 const kept = new Map();
 const elsewhere = new Set();
-// The kit's worlds, by their addresses: a door's world asked for straight from the room (see the route below).
-const WORLD_ORIGINS = ["arcade", "cathedral", "gallery", "grove", "library", "observatory", "tour", "workshop"].map((n) => `https://${n}.bitblocks.network`);
+// The starter worlds, by their addresses: a door's world asked for straight from the room (see the route below).
+// Read from the starter set this build ships, so a world added to it (the Forge, runner job 29) is one of them too.
+const WORLD_ORIGINS = [...new Set(JSON.parse(readFileSync(new URL("../src/starter/starter-set.json", import.meta.url), "utf8")).worlds.flatMap((e) => e.tags.filter((t) => t[0] === "r").map((t) => { try { return new URL(t[1]).origin; } catch { return []; } })).flat())];
 const browser = await pw.chromium.launch({ channel: "chrome", headless: true, args: [...(LIVE_SITE ? [] : SEALED()), "--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist"] });
 
 /** A page of its own: a desk, a touch screen or a made-up headset, with what it remembers from before. */
