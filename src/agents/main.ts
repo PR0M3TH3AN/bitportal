@@ -51,8 +51,10 @@ hud.element.classList.add("agents-page-menu");
 hooks.hud = hud;
 // The whole window is Agents: the menu up on its tab from the start, and again whenever it is put away, so the window
 // is never empty.
+// Never over a session's conversation, though: opening one puts the menu away for the kit's letters pane, which holds
+// its record and the box to write in (runner job, 2026-12-16: the menu came back over it, and its record was hidden).
 const up = (): void => {
-  if (!hud.open) hud.setOpen(true, SECTION);
+  if (!hud.open && !controls.letters.view().ready) hud.setOpen(true, SECTION);
 };
 up();
 addEventListener("keyup", () => setTimeout(up, 0));

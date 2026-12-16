@@ -418,7 +418,7 @@ async function agentsPage() {
   check("page: put away, it comes back up on Agents: the window is never empty", await until(async () => /^Agents/.test(await chosen()), 5000), await chosen());
   await press(row(new RegExp(`^${titles.saved}`)));
   check("page: a session opens there as a conversation, with a box to write in", await until(() => hud.getByRole("textbox").first().isVisible(), 15000), (await text()).slice(0, 600));
-  check("page: its record comes", await until(async () => /Done 12\./.test(await text()), 20000), (await text()).slice(0, 600));
+  check("page: its record comes", await until(async () => /Done 12\./.test(await text()), 20000), { tail: (await text()).slice(-700), host: hostLog.slice(-800), signer: await page.evaluate(() => JSON.parse(localStorage.getItem("trial:signer") ?? "[]")).catch(() => null) });
   const refused = await page.evaluate(() => window.__refused ?? []).catch(() => []);
   check("page: nothing refused by its rules", refused.length === 0, refused);
   check("page: no page errors", errors.length === 0, errors);
