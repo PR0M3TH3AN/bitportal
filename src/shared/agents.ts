@@ -372,7 +372,7 @@ export function createAgents(o: AgentsOptions): Agents {
     if (!me || !c.ws) return false;
     if (!vault) {
       // Their sign-in address isn't signed in here as them yet (it may be asking them to allow BitPortal again).
-      c.refused = "This relay wants you signed in to it, and your sign-in address isn't signed in here yet. Once it is, ask your computers again.";
+      c.refused = "This relay wants you signed in. Your sign-in address hasn't done that here yet; once it has, ask your computers again.";
       changed();
       return false;
     }

@@ -331,7 +331,7 @@ async function allowAgain() {
     await page.keyboard.press("ArrowRight");
     for (let i = 0; i < 60 && (await chosen()) === was; i++) await wait(100);
   }
-  check("allow again: the Agents tab says the sign-in address wants BitPortal allowed once more, and why", await until(async () => /asks you to allow BitPortal once more/.test(await text()), 20000), (await text()).slice(0, 700));
+  check("allow again: the Agents tab says the sign-in address wants BitPortal allowed once more, and why", await until(async () => /Allow BitPortal once more at your sign-in address\. It now also signs you in to relays that ask/.test(await text()), 20000), (await text()).slice(0, 700));
   const allow = hud.locator("button:visible").filter({ hasText: /^Allow BitPortal at your sign-in address/ });
   check("allow again: with a row to press for it", await until(() => allow.first().isVisible(), 10000), await hud.locator("button:visible").allInnerTexts());
   await press(allow);

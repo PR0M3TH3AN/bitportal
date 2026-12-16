@@ -132,7 +132,7 @@ export function addAgentsControls(controls: Controls, o: AgentsTabOptions): Agen
         quiet()
           ? ""
           : o.again?.()
-          ? "Your sign-in address asks you to allow BitPortal once more: it now also signs you in to relays that ask, for your messages and your computers."
+          ? "Allow BitPortal once more at your sign-in address. It now also signs you in to relays that ask, for your messages and your computers."
           : !me
             ? "Sign in to see the Claude Code and Codex sessions on your computers."
             : !o.allowed()
