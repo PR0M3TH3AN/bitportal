@@ -1,17 +1,17 @@
 {
   "name": "@bitlogin/widget",
   "version": "0.1.0",
-  "commit": "3ebf3d07f18dfacceb36539d60247f28c5325812",
+  "commit": "e0151fc69ffef096f784bf2ab8707f84c8f785bc",
   "files": {
     "bitlogin-client.js": {
-      "bytes": 12411,
-      "sha256": "74b406979ae04eeee1a7730a513fb2b539a8a2234bafbefcca2a3f1afbf51eff",
-      "sri": "sha384-SIIg3C+6HqA4fG88WtWzYTEsJJV2JDuDvPGGCu+i3kVJ63mGthCcYxddJgbGFns4"
+      "bytes": 12495,
+      "sha256": "2db7e162ec7aaac747381e1dc67bf5f8032dcd22dc16bc22845ce8cc42a5abac",
+      "sri": "sha384-hHv5Q/wzbX4VVz3dssiIK4AQCf/EEM0JElLqnxvUTbMNrD6f0yEAUWHTyZIYArM9"
     },
     "bitlogin-ecash.js": {
       "bytes": 1489,
-      "sha256": "14db6c9016e77548d6ef820fd3c8209886f665819dfc7f357c01893e3fcad3f4",
-      "sri": "sha384-sFa2KSFxUapxdxP3n/sX7di/JXwGCLzqHMnECap7pRkhCrS36uMx+WXO107at2ub"
+      "sha256": "f56501d3268471cbd792877f52322c7555041d5e9e3bc1f9d77b719d748aeb54",
+      "sri": "sha384-hSlMnQhWsYEJjV9HPFjJIfTNa0SAlmrKhPzfjeAor+HAhqtrWENq/drZM5NS/Icj"
     },
     "bitlogin-files.js": {
       "bytes": 325,
@@ -20,8 +20,13 @@
     },
     "bitlogin-headless.js": {
       "bytes": 96,
-      "sha256": "905632ae7f90dc79fbcaabbeaa5c9db2a5715f0a3b2f89a9502b672a1e58d868",
-      "sri": "sha384-mQ5QvAcahtoVlYTIGGwS570vbbyrveWzPLByjZrfGgzr+x/RDFd0JeemI62cVO86"
+      "sha256": "f043f9adcbcb5eca9eb1f0be8778c1168490860c6f9cc7e1cfedb31ee04bce30",
+      "sri": "sha384-s74XvKYl7gDcOFv99i42WZ/TV/vfRGyZF+0DFvimUuu5J+uZi3xLFHZ0ijFzJGM3"
+    },
+    "bitlogin-lock-keeper.js": {
+      "bytes": 1205,
+      "sha256": "c9c314f59d7e9ef9480ba963b9313a9f921ab62734bf0206c20e6dda36bbcefe",
+      "sri": "sha384-drk84G1Aw3jF5jSGiZ1Hl2xBfPENVOEJgZ7PLkaHtede1WlhjtpWZFmsLKDUmghG"
     },
     "bitlogin-passphrase.js": {
       "bytes": 490,
@@ -38,11 +43,6 @@
       "sha256": "6bbcca0e29149fd1dd73502596e85be95ac6b35c708a5a57301896ca29bc7322",
       "sri": "sha384-leRNhdNIdyR87A9FPK01GASfpMdZEnJYcglFrEMt3tPB4mpc8JxAdIboFaQ/YWVq"
     },
-    "bitlogin-shared-B1I8munC.js": {
-      "bytes": 8376,
-      "sha256": "bb12553f95cdce390bb9f42e377107013cbe9cc568d2d78ddaad7221c9dd2915",
-      "sri": "sha384-dsqtrlK17LGJZEXaeU7YEZsqpYJg+/o8bBCz63OARtA+SWJyn8wd/U57WoCy4oQl"
-    },
     "bitlogin-shared-B4PX-w19.js": {
       "bytes": 1229,
       "sha256": "7f956dc6029b75b384a2e45db80cec819cdef390b28ae98ad78fdf723f01f005",
@@ -53,70 +53,50 @@
       "sha256": "2eda2f673c432fd26e217a4cae1c56182b2dd72b015c99f77e75983a35f12a89",
       "sri": "sha384-ZvLWieudHloWFUc8jNTgOZs3XPLRDXD1GP4heypGvwWwxRS628M6SzJE4f799fyJ"
     },
-    "bitlogin-shared-BNihKf3G.js": {
-      "bytes": 2881,
-      "sha256": "3b2e2c39c71ec95f8bf7cb1c687c9606f1321911d29ff176fcd2c1de8a252828",
-      "sri": "sha384-mdB8yD/S0lMdqMQTC2CfFZYb0a+5hlPQfNipE9x02nwLCOLP66CaNvijvZvc01Px"
-    },
-    "bitlogin-shared-BWUJoq--.js": {
-      "bytes": 2710,
-      "sha256": "7219ab863de14b5a9bd628394d8e3999c6d112e239af22da1feb558f0a177ef5",
-      "sri": "sha384-ZtDwPRu985DHBgXaqh12gImYb996b5IrTgv2HSp3elxxSxHKBvcJ0AGsKDRQ6GbE"
-    },
-    "bitlogin-shared-BXzo4s1E.js": {
-      "bytes": 5227,
-      "sha256": "e62bd0aba4105079a8532b4d18a818e97206b913f8d1c57466b08ec23b0a715c",
-      "sri": "sha384-EksrnGWOj0QMz7AxDHmF5l4iFmR5FNv1B8SkN1mzfOFxeLYvphvg5GRDTXbKLx32"
-    },
-    "bitlogin-shared-BjsZK6bc.js": {
-      "bytes": 6654,
-      "sha256": "f0d1888a9a993d6be8c6c79e17e2af6b9c292124d3a6538aad9efbf6190c625f",
-      "sri": "sha384-lz4Gvnf8ddUEqvQ8EAd+y4Y8V48Tp9liRzZbdBOATAWS8uKoYFSDd9J0eRSk4+hC"
+    "bitlogin-shared-BG6OTsrK.js": {
+      "bytes": 9556,
+      "sha256": "165b9405a4a822e31d0fe81280994b28df987f9e44ba354d5a66c05e3fcb25e7",
+      "sri": "sha384-WYc+PUVX7cqdsIzkAfwYmCWYg/UOVEs8zQ/+IQIQ4jP5vxPU5XeXTsmaKhydtczj"
     },
     "bitlogin-shared-BooorIKj.js": {
       "bytes": 375068,
       "sha256": "8bbfdefeeb954b19c36ba87707faf25734920fd5ab94284d59f08527fda038e6",
       "sri": "sha384-xCSKWINSN2giROY84nl0JjexFXYHID23lftZBYJmYgznth/crnHQ7gh+h1gKINDx"
     },
-    "bitlogin-shared-Bz8A88VM.js": {
-      "bytes": 1966,
-      "sha256": "bcecceb3d2bf8f535b143599d6792cda34d7cea78fbf7729eab6de41ea924612",
-      "sri": "sha384-P+Ft69uNhomuuYfHHPXns3ApX0XKr8Xrag+BKfozD6+canxJG3FCC9jkGMVxkuIP"
+    "bitlogin-shared-BpAHiuvX.js": {
+      "bytes": 13815,
+      "sha256": "fcd2eb3c8ad81279c71df0676c881349b31518a48c96110ff1e33cfe566dbf72",
+      "sri": "sha384-e+kfyRtpcZioeddBYlxrUCcj85GGUpfK39nQgDH9o5IlhHocGGu466Us+WC4oyqD"
     },
-    "bitlogin-shared-CIRS7Oqz.js": {
-      "bytes": 7996,
-      "sha256": "569379b70731f9c26a212dc9e9d3e59091ab8d52a5ff013bc86c2c7467fff495",
-      "sri": "sha384-dAXohyzbkQUWjzhPM5WXSyXGNBW6FSyOp3Y+zhiRkstvM931Kn0KLREDpxDd2cmw"
+    "bitlogin-shared-C5TGRzNq.js": {
+      "bytes": 5227,
+      "sha256": "ada3a75b000884dcbfba53a26ee113af00fa337238ef90a02265766d37666cd3",
+      "sri": "sha384-rTirpsAbFxpSRxJND6pPp4wMg/odocomnA8f9WkwHGiafgKC7txZ+WYlLWzHVn4L"
     },
-    "bitlogin-shared-CNciCXI_.js": {
-      "bytes": 17240,
-      "sha256": "aee287d325d3aad04552d40de4eedd54c060583e6b73645ab24acc156029816e",
-      "sri": "sha384-clhtufY4RQm5Qb0yImn/4Hwqdo8sBY4gBhTMg6P9M43f3RB5Pgm8tMoB/e3mVMbq"
-    },
-    "bitlogin-shared-CTz4A9mK.js": {
-      "bytes": 3101,
-      "sha256": "93b89fe9907ebb1633d7919765fac00812e8e0b7282021c68867371752307cfd",
-      "sri": "sha384-00znMCkZzbH/ro5oWd8Vt/mIoE0LPAGuL1tSyRf7oN6T3E+9hRCDEPD3pmbKTM4D"
+    "bitlogin-shared-CCvlKZHe.js": {
+      "bytes": 2708,
+      "sha256": "8be934bde51778f45c8394032012728b0e11bfe2f2f82fdd1ef58d560e00d746",
+      "sri": "sha384-ThgTY0DfuQtKffhx2y4RKQ0aJg0Cw24KCdkBUGiq1HQ8MBmev0LuXxVsO3OzECnk"
     },
     "bitlogin-shared-CXbqrlGD.js": {
       "bytes": 33071,
       "sha256": "fadc3627543d7d0b895b20ee38bf3c32e356e4d0d504b45cc6176eca493b8429",
       "sri": "sha384-Jpac1HfisMLDWhSxEsZYn7arksK9MFwyQc8KAkxTXhGdfUe/8qGkFO2ivkLmzSDC"
     },
-    "bitlogin-shared-CZHGP-e7.js": {
-      "bytes": 13538,
-      "sha256": "6e8a4070365d017ebc97f3df6b850813de859fa289a92d4133cb8e2039207da1",
-      "sri": "sha384-HlUTcXRS4ENna3i+4XOcv0NkScBp586SB96ZqImABKdJma86KmLTDr2z29qjblBa"
+    "bitlogin-shared-CYmb4FBD.js": {
+      "bytes": 8128,
+      "sha256": "8b68dfbd703cfb3582cdd777c20babf3e69d44ce9805862c10d15f158679afb2",
+      "sri": "sha384-pqeBM2g78tbDzZ3sVmx3L1kCfZiUwEKq8ivcsGeEEfnzOh8qqJ5BbIaZHwCXfCpa"
     },
-    "bitlogin-shared-CZhvFBKR.js": {
-      "bytes": 33984,
-      "sha256": "96f4b0931e5369c1e72367eb632097c482f0ff6ee1695562d1267e49097d5205",
-      "sri": "sha384-LHHMeNV6PlfKjhvMcJ+/mS3WrrQ6Pja5kEbi7/E3Fln7P3U/BoEH1WyRq72Mp3OB"
+    "bitlogin-shared-CjnXlfWT.js": {
+      "bytes": 187299,
+      "sha256": "2d2c7ab7909db04c078523fa9cc71f561e02113d563bd616d5c921034277a7f0",
+      "sri": "sha384-xAMbVyJkXvuJNlzTWR1zMpDFfDwaUl7SO62USswcOkCs5qOOAAr/HZ1k30l/wuBW"
     },
-    "bitlogin-shared-D9zwio-7.js": {
+    "bitlogin-shared-D-txhV5p.js": {
       "bytes": 156560,
-      "sha256": "c6823671a8d753cf35749ada7b54ed0cb73246d48541e8a065cc6d8e2b86405b",
-      "sri": "sha384-LKXkmE1tcTOJEVx7E6qvTrPwFTe0I0EXJvqt5jp7miGIXYQsZMCmPSYq6tDdbRV0"
+      "sha256": "10a6395c32c15d35ceb03f6f121eb394e891df86e3f5947c812e7c48c8b10c70",
+      "sri": "sha384-M7oUa/1oiiuUMhCqLkt90WXzQzlgdzayXK3SPyLIjFuIJ1ETPwS9x/tZ0oueDIcf"
     },
     "bitlogin-shared-DA074vEC.js": {
       "bytes": 10732,
@@ -128,35 +108,55 @@
       "sha256": "bca13e48289ae74714cd7fc63389e5336528e5786224fe00de142544ba52dc9f",
       "sri": "sha384-NCdduE7tTU1ndlErhJo+NXFl6oG5Bi/WfAbi1OudYC2V7GE7pGQCrrWqU0zTVuWz"
     },
-    "bitlogin-shared-DZ75MoBR.js": {
-      "bytes": 4390,
-      "sha256": "a2749e1762350301820f905a28f149b32b9383cde91f59ecda87190b1a08ddb1",
-      "sri": "sha384-tdA+nHtxvU6qZsYbksJwwnZxbUbhtRo9TJHwUcSojPOKGAZ+EO0blOLuY+CHPcLv"
+    "bitlogin-shared-DW4Nc1mp.js": {
+      "bytes": 3099,
+      "sha256": "f7d19a1c4840461a4a58422d4d05106e269efec53e3cad80eaf4dc45621e01b9",
+      "sri": "sha384-8rCiYRs5aBoFJPx1iWT0T/FXfF8hSgE22mQRA/4j6nhxqFpuoaG43MWIL0TlIcR8"
     },
-    "bitlogin-shared-DcmAdOw9.js": {
-      "bytes": 2485,
-      "sha256": "aba29ca17cbe39327cc927f2e7ad21b7772ed75000eb7a49929af8e3258bc724",
-      "sri": "sha384-tijmC2Y2siIvQqD4fL4q9ZvEDhZLMT331gKOkjFoHCouKNt2Xk4pmBKZd+vTVHxJ"
+    "bitlogin-shared-Djp4J3Mg.js": {
+      "bytes": 2483,
+      "sha256": "06f1cbbfd71c9bd9aeb3352d7ce716279911cff3836a015a57cb7348667f3189",
+      "sri": "sha384-wOYoNMDwZpJ6GNtatJI7mbSM+jH4FfJW1UbxNk999Sr2byXiVL4e5W1I9hrf25wT"
     },
     "bitlogin-shared-Dk94j-Nc.js": {
       "bytes": 9026,
       "sha256": "2e7dd64cf54f76ff6be601dc24a3a862083d7bc2c984c79e40d66313be25cbb2",
       "sri": "sha384-ntLavvfh3kvFnbPBv13umiaNltQXVv+MnrcHLMOfMXIkDpgb59neVNl3bwCYQqvO"
     },
-    "bitlogin-shared-DnuFy-hy.js": {
-      "bytes": 186116,
-      "sha256": "992a7ae3ac55d3c67736012d8c307aa1aec814bfbe0b759d8f486814a15afcc9",
-      "sri": "sha384-pDgBXOGuiQh3NISx6ys/Ht7EK78zOx5Icr56FaN+mYvGLeXVPqKGzvC5kE36HKHX"
+    "bitlogin-shared-DvtH2Tax.js": {
+      "bytes": 34777,
+      "sha256": "8290e4a33efe77a4aed856fa075da2556efa5424568d5db703ffde7ea9e0f006",
+      "sri": "sha384-kJ/fnOP7rl8M+N4vhUGQCzhK9bNsj+ppzRD/BxSJV36xfV43OLhh75TPlWfqYeeK"
+    },
+    "bitlogin-shared-HfR4p15U.js": {
+      "bytes": 2881,
+      "sha256": "db6db520a25203904fb96fad10a99ea56e8e1a8d7212f997bda77a498e5aa9cd",
+      "sri": "sha384-Sf7bJE+O1JeJqKSm3Fq8USvQpqdOpys6fJHO+ekf0o4TqnmeHMgoskWc02G5J4DP"
+    },
+    "bitlogin-shared-IAjt83OR.js": {
+      "bytes": 17240,
+      "sha256": "2441d8f8cdb385e464e01889db15c98302e3463f5ec1973432925cc28892f64c",
+      "sri": "sha384-kPuO+Lnjah2al8s7PgXK6vQ/gdo0gWtNUZ+b6hhwIvIgZho4HaH63j7yPyuj6DIT"
     },
     "bitlogin-shared-PTIqjWaJ.js": {
       "bytes": 948,
       "sha256": "0bcf7dc184ecca05e92b4ebff666c92758026677589222c3fcb34fac50b5f19c",
       "sri": "sha384-UskccfEwonHVS+CJgLvsp0xTB//1XTkiIQt+2XMpcK4EEc7A6HbEklBYQrAINmdz"
     },
+    "bitlogin-shared-WpQJ5PXo.js": {
+      "bytes": 6654,
+      "sha256": "1141fec64c7ec73fa23b97f2a5c7ab1aceb1bcbb19470580159d5108ac23f458",
+      "sri": "sha384-ibYgMjnur9ZJeRcAcvwF70KvUF6ewxoJuWQqJZbYc5AzI8U60gVIfq80zANaa+j4"
+    },
     "bitlogin-shared-XoKArAuT.js": {
       "bytes": 73,
       "sha256": "19eecf21405533e4926ea8c145028b2f9240e307c74f6a19b325ed9a7ae9756d",
       "sri": "sha384-x8GC/tY/FIvx9HO9sE4aPe/Awu1x1+ybkM2fj71sBjnTa22KvSGifnb5csHhgMEn"
+    },
+    "bitlogin-shared-y5roEam0.js": {
+      "bytes": 8678,
+      "sha256": "8a0c291cb493c039539754d0b43866482c5957d8a39e48b6dbd6569d0242d3ea",
+      "sri": "sha384-53ZkyivYB2zl4kTKpniHiVfbgyLnDHXM1qk2lB/lqm49zsHJC3aOVlcGxDMESuVE"
     },
     "bitlogin-shared-zfPpCngK.js": {
       "bytes": 171416,
@@ -164,29 +164,29 @@
       "sri": "sha384-kAbniQG21lA6fLeAnDzWRbeB153adt+RKP7yTvJZL0+x9HLWROuBdhouaoM1cmsd"
     },
     "bitlogin-signer.js": {
-      "bytes": 44037,
-      "sha256": "55058964ae7e80ab5ec09c03ee5e636d2def62a1d6bf42d59373fc830961028e",
-      "sri": "sha384-XkpQplks1P7NGeijdJWGyza78d6MYcuzuG6UOFmkdNqjkm0HLBodtVjuYSa8f+6j"
+      "bytes": 44973,
+      "sha256": "c3a632c784cf6765a67792baa286a6861c75cb07889ac09945a22323e54dff1b",
+      "sri": "sha384-zqPMWurxJR0g427IEHTlz+y5l2JkiuH2lICGbKbtbQOW2B3oKENKpl6DSZDtXuab"
     },
     "bitlogin-speed.js": {
       "bytes": 931,
-      "sha256": "2abffd1ca05de8779822f44e3483cb6575335eed02a20fb681cf177b922ad414",
-      "sri": "sha384-2zl2+SWHF75OvVr1QPVh5T9HS66mbqgwnbCJTtTc9SaYpANziJ9KrcACCO+s0rtl"
+      "sha256": "2f90cba456bb40cb4dfc4094d2d925333b4480c60c137aa9c0b81455ab8e791f",
+      "sri": "sha384-TS1Frxtw/bqC5H2FhBMWMZX4EOgRWdvlWRChR6EYR8gtX6mfUaGNYlktzlK1Gvf8"
     },
     "bitlogin-window.js": {
-      "bytes": 16485,
-      "sha256": "b7f24252f9acaee5177d4342a30eb5f088532586de161f849ab03e418a36b0d5",
-      "sri": "sha384-Dh3E4Ug1kwCVCXrL3SotRUdrflhRv6BshfaoXWzju844uXnrqcD4zXj9h3g7QP7Q"
+      "bytes": 19669,
+      "sha256": "d6e2abaf4857149d09f12d4e07d55ee2d5083fc2305db63e36504f50066f66b4",
+      "sri": "sha384-VyqYSZvLBmQNxsxBA6JtB890uaJ9NRGS0wuM7y3EtesJiP4upSa/K7r2kWgXRqnZ"
     },
     "bitlogin.js": {
-      "bytes": 169733,
-      "sha256": "2201bdfa343868e8b99815707b963821fa3a691b5f3322ef58687ba9b7c882ed",
-      "sri": "sha384-7z2lLkZzUutwjpWNwSxusXFH07NWpyAJGeUGzeCluX1fB4/BDL5MIjMm3huVASc3"
+      "bytes": 180925,
+      "sha256": "e041bb4adde9cd0f8aa02e6ea6e609cd7c63c267b24bcfa47f52248d0276ac78",
+      "sri": "sha384-PqalxoW4zcjckiq/tpLffaWheK4x8/4Ncn/0uJg+jlFKpMIqxOj/4sM1vJFr5SSM"
     },
     "cryptoWorker.js": {
-      "bytes": 347579,
-      "sha256": "4a440d7695d746c5c6a820d3fd27fd84ce41606d5905b733c4a99b1058c44086",
-      "sri": "sha384-T/nXyqE7Ft7ETk7ssghF8owjy4w9SiMm3mfquJLZKBbQI0Ail0DPo6xNPI1NpxiU"
+      "bytes": 360421,
+      "sha256": "c51cca5b1a701fd29ebc18f43919c5db498772a41c3203242179d72c213f3a25",
+      "sri": "sha384-YWYKL768lplWPkPXkHKnXM7eHIVZ4smoEBy+XMLUhzkTeH50F83ybZCfeUJ9efH6"
     }
   }
 }
