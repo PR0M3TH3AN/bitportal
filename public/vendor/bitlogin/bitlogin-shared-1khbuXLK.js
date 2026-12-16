@@ -1,5 +1,5 @@
-import { y, K as g, J as S, M as v, O as E, Q as R } from "./bitlogin-shared-BbUOttxC.js";
-const _ = !0, B = ["wallet", "files", "buy", "post", "lists"], V = !0, W = !0, L = "It can also find out what you bought elsewhere.", I = {
+import { y, K as g, J as S, O as v, Q as E, V as R } from "./bitlogin-shared-BnB8zwHL.js";
+const V = !0, _ = ["wallet", "files", "buy", "post", "lists"], B = !0, W = !0, L = "It can also find out what you bought elsewhere.", I = {
   inside: { label: "Use BitLogin inside VR", line: `Convenient. A world you're in could show you anything, and act on your wallet, read your files and save to them, change your profile and relay list, and delete what you've published, within your limits.${` ${L}`}` },
   out: { label: "Step out to BitLogin each time", line: "Safer. Your wallet and files open on BitLogin's own page." }
 }, k = {
@@ -99,7 +99,7 @@ function j(r) {
       r.navigator.sendBeacon = () => !1;
     }
 }
-function M(r, e) {
+function P(r, e) {
   return ((s, l) => {
     const i = typeof s == "string" ? s : s instanceof URL ? s.href : s.url;
     let n = null;
@@ -112,7 +112,7 @@ function M(r, e) {
   });
 }
 const d = { guardMs: 900, expiryMs: 6e4 };
-function P() {
+function U() {
   const r = /* @__PURE__ */ new Map();
   return {
     issue(e, s = Date.now()) {
@@ -139,14 +139,14 @@ function P() {
 }
 export {
   W as V,
-  P as a,
-  V as b,
+  U as a,
+  B as b,
   A as c,
-  B as d,
+  _ as d,
   I as e,
-  _ as f,
+  V as f,
   k as g,
-  M as h,
+  P as h,
   F as k,
   j as r,
   $ as v

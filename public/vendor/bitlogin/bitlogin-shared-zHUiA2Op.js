@@ -1,4 +1,4 @@
-import { z as f, M as N, w as b, J as h, H as d, aE as v } from "./bitlogin-shared-BbUOttxC.js";
+import { z as f, O as N, w as b, J as h, H as d, aF as v } from "./bitlogin-shared-BnB8zwHL.js";
 const I = !1, y = 27305, k = 37312, S = "nswp-devices-out", w = 30 * 86400, T = "Do this from your phone.", O = 200, g = /^[0-9a-f]{64}$/u, u = (n, e) => {
   const t = n.filter((s) => Array.isArray(s) && s[0] === e);
   return t.length === 1 && typeof t[0][1] == "string" ? t[0][1] : null;
@@ -11,7 +11,7 @@ function x(n) {
     content: ""
   };
 }
-function M(n, e) {
+function $(n, e) {
   const t = n;
   if (!t || typeof t != "object" || t.kind !== y || !Array.isArray(t.tags)) return { ok: !1, why: "not a device grant" };
   if (!f(t)) return { ok: !1, why: "not signed" };
@@ -21,17 +21,17 @@ function M(n, e) {
   const a = r ? N(r) : "", o = b(e.site);
   return !r || !o || !(r === o || a && a === r && h(o, a)) ? { ok: !1, why: "another site's" } : !Number.isSafeInteger(i) || i <= e.now || i - t.created_at > w || t.created_at > e.now + 120 ? { ok: !1, why: "out of date" } : { ok: !0, identity: t.pubkey, origin: r, expires: i };
 }
-function $(n, e) {
+function C(n, e) {
   const t = n;
   return !t || t.kind !== k || t.pubkey !== e || !Array.isArray(t.tags) || u(t.tags, "d") !== S || !f(t) ? [] : t.tags.filter((s) => s[0] === "nswp:device" && typeof s[1] == "string" && g.test(s[1]) && Number.isSafeInteger(Number(s[2]))).map((s) => ({ device: s[1], before: Number(s[2]) }));
 }
-function C(n, e) {
+function L(n, e) {
   const t = /* @__PURE__ */ new Map();
   for (const r of [...n, ...e]) g.test(r.device) && Number.isSafeInteger(r.before) && t.set(r.device, Math.max(t.get(r.device) ?? 0, r.before));
   const s = [...t].sort((r, i) => i[1] - r[1]).slice(0, O);
   return { kind: k, created_at: Math.floor(Date.now() / 1e3), tags: [["d", S], ...s.map(([r, i]) => ["nswp:device", r, String(i)])], content: "" };
 }
-const L = (n, e, t) => n.some((s) => s.device === e && s.before >= t);
+const M = (n, e, t) => n.some((s) => s.device === e && s.before >= t);
 function V(n, e, t, s) {
   const r = n;
   if (!r || r.kind !== y || !Array.isArray(r.tags) || !f(r)) return !1;
@@ -53,7 +53,7 @@ function R(n, e) {
     r in s ? t[r] = s[r] : delete t[r];
   return JSON.stringify(t);
 }
-function G(n, e) {
+function F(n, e) {
   const t = l(n), s = l(e);
   return !t || !s ? !1 : E.every((r) => JSON.stringify(t[r]) === JSON.stringify(s[r]));
 }
@@ -66,7 +66,7 @@ const m = (n) => {
     return "";
   }
 }, p = { added: 4, listed: 24 };
-function K(n, e) {
+function G(n, e) {
   const t = (o) => o.filter((c) => c[0] === "r").map((c) => `${m(c[1]) || String(c[1])} ${c[2] ?? ""}`), s = t(e), r = t(n);
   if (r.length < s.length || s.some((o, c) => r[c] !== o)) return !1;
   const i = r.slice(s.length);
@@ -74,7 +74,7 @@ function K(n, e) {
   const a = new Set(s.map((o) => o.split(" ")[0]));
   return i.length <= p.added && s.length < p.listed && r.length <= p.listed && i.every((o) => !!m(o.split(" ")[0]) && !a.has(o.split(" ")[0]));
 }
-function F(n) {
+function K(n) {
   const e = [];
   for (const t of n)
     if (!(t[0] === d || t[0] === "k")) {
@@ -134,22 +134,22 @@ export {
   P as V,
   V as a,
   k as b,
-  M as c,
-  F as d,
-  C as e,
+  $ as c,
+  K as d,
+  L as e,
   X as f,
   A as g,
   J as h,
-  L as i,
+  M as i,
   H as j,
   R as k,
   j as l,
   x as m,
-  G as n,
-  K as o,
+  F as n,
+  G as o,
   U as p,
   I as q,
-  $ as r,
+  C as r,
   B as s,
   w as t
 };
