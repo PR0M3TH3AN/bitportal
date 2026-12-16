@@ -9,12 +9,14 @@ import type { Controls } from "nswp-sdk/ui";
 import { hostsOf, loadAgentHosts } from "./agent-hosts.js";
 import { addAgentsControls, type AgentsTab } from "./agents-controls.js";
 import { createAgents, type Agents } from "./agents.js";
-import { askFor, asks, quietVault, readSignedIn, signInHost } from "./session.js";
+import { askFor, asks, needsAllow, quietVault, readSignedIn, signIn, signInHost } from "./session.js";
 
 export interface HomeAgentsOptions {
   controls: Controls;
   /** Who is signed in, or null: a guest, or someone going about as one. */
   me(): string | null;
+  /** This page's own sign-in press, where it has one (the room's, which reads the room again once they are in). */
+  signIn?(): Promise<unknown>;
   /** The visitor's own relays, tried as well as the usual ones for a computer that names none. */
   relays(): string[];
   presenting(): boolean;
@@ -27,7 +29,8 @@ export interface HomeAgentsOptions {
 }
 
 export function homeAgents(o: HomeAgentsOptions): { agents: Agents; tab: AgentsTab; again(): void } {
-  const allowed = () => asks().includes("messages");
+  // Let, and not held for less than BitPortal now asks (a sign-in address asking them to allow the grown set again).
+  const allowed = () => asks().includes("messages") && !needsAllow();
   const agents = createAgents({
     me: o.me,
     vault: async (me) => (allowed() ? await quietVault(me) : null),
@@ -43,6 +46,16 @@ export function homeAgents(o: HomeAgentsOptions): { agents: Agents; tab: AgentsT
     agents,
     pubkey: o.me,
     allowed,
+    again: needsAllow,
+    allowAgain: async () => {
+      const ok = o.signIn ? (await o.signIn(), !needsAllow()) : await signIn();
+      if (ok) {
+        agents.start();
+        tab.refresh();
+        void agents.list();
+      }
+      return ok;
+    },
     presenting: o.presenting,
     ...(o.ask ? { ask: o.ask } : {}),
     ...(o.elsewhere ? { elsewhere: o.elsewhere } : {}),
@@ -56,6 +69,8 @@ export function homeAgents(o: HomeAgentsOptions): { agents: Agents; tab: AgentsT
       if (answer === "allowed") {
         agents.start();
         tab.refresh();
+        // Their computers, asked at once: a relay that turned them away before is tried afresh, now they can sign in.
+        void agents.list();
         return "Allowed. Add a computer: paste the npub its host prints when it starts.";
       }
       return answer === "blocked" ? `The window of ${where} is ready now. Press again to open it.` : "Nothing was changed: BitPortal can't send private messages to your computers.";
@@ -68,6 +83,14 @@ export function homeAgents(o: HomeAgentsOptions): { agents: Agents; tab: AgentsT
       tab.refresh();
     }
   });
+  // Where they have computers here, the sign-in address is asked now who is signed in, and whether it holds them
+  // for all BitPortal asks: so a sign-in address that wants them to allow it again says so on the tab, not later,
+  // at a relay that turns them away.
+  if (loadAgentHosts().length)
+    void readSignedIn().then(() => {
+      agents.start();
+      tab.refresh();
+    });
   const again = (): void => {
     agents.start();
     tab.refresh();

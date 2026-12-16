@@ -884,6 +884,10 @@ A computer shows here once it runs BitPortal Agents' host (nswp-agents, `session
   challenge alone, on any relay it uses that asks. Signing in to relays is asked for with private messages, the first
   time either is used, never at sign-in (the owner's word, 2026-12-15). A sign-in address that won't sign it leaves
   the computer saying so, and Ask your computers again tries once more.
+  - Some relays (wss://auth.nostr1.com among them) ask only after turning a request away: Agents signs in when they
+    ask and sends what was turned away once more, so the first list still arrives.
+  - Allowed Messages before relay sign-in was part of it? Your sign-in address asks you to allow BitPortal once
+    more. The Agents tab says why, with an "Allow" row of its own (as You's), and lists your computers once you have.
 - **How often.** Your computers are asked what they have when you open Agents, when you press Ask your computers
   again, and once a minute while you are looking at it: never while it is shut. Each ask is a sealed message that
   public relays see go by.
