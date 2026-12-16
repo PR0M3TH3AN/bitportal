@@ -2496,6 +2496,9 @@ async function start(): Promise<void> {
   const cameForLook = back.includes("look");
   // Or to sign in: the menu comes up on who they are, where the one press that opens the sign-in window is.
   const cameToSignIn = back.includes("you");
+  // Or to their agents, from a world's "Agents · opens in your room" (NSWP 1726, way 3): the menu comes up on Agents,
+  // and the way back is the door the Airlock kept, offered as after a look.
+  const cameForAgents = back.includes("agents");
   const cameBack = back.includes("back") || cameForLook;
   // A link the Bridge printed asks to add a computer. It is taken off the address too, so a reload doesn't ask again.
   const pairing = computers.fromAddress(location.hash);
@@ -3348,12 +3351,27 @@ async function start(): Promise<void> {
     crossing.arrive({ title: "BitPortal", address: location.host, hold: () => offered });
   }
   // What they came for is put in front of them once the crossing's room has opened.
-  if (cameForLook || cameToSignIn) {
+  if (cameForLook || cameToSignIn || cameForAgents) {
     const wait = setInterval(() => {
       if (crossing.state !== "none") return;
       clearInterval(wait);
       if (cameForLook) you.openLook();
-      else hud.setOpen(true, "you");
+      else if (cameForAgents) {
+        // In a headset, its menu too, on Agents: now, or once the session they came home in has started.
+        const show = (): void => {
+          hud.setOpen(true, "agents");
+          // The kit's word for its headset menu: open, on this tab (its console's `show:`).
+          if (renderer.xr.isPresenting) controls.signal("show:agents");
+        };
+        show();
+        if (!renderer.xr.isPresenting) {
+          const once = (): void => {
+            renderer.xr.removeEventListener("sessionstart", once);
+            setTimeout(show, 0);
+          };
+          renderer.xr.addEventListener("sessionstart", once);
+        }
+      } else hud.setOpen(true, "you");
     }, 200);
   }
   // Cyberspace's own address leads straight in, once the crossing's room has opened (the landing's Enter Cyberspace,

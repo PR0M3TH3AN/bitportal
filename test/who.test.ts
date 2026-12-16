@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { buildAirlockUrl, parseAirlockFragment } from "@nswp/core";
 import { wayBack } from "../src/account/back.js";
 import { crossingFor, type CrossingFacts } from "../src/shared/crossing.js";
-import { chooseOnce, doorWithoutWho, forgetWhoDoor, GO_AS_ONCE, keepWhoDoor, readWhoDoor, takeOnce, WHO_DOOR, WHO_DOOR_LASTS, whoDoorFrom } from "../src/shared/who.js";
+import { chooseOnce, doorWithoutWho, forgetWhoDoor, GO_AS_ONCE, keepWhoDoor, readWhoDoor, takeOnce, WHO_DOOR, WHO_DOOR_LASTS, whoDoorFrom, withAgents } from "../src/shared/who.js";
 
 const store = () => {
   const kept = new Map<string, string>();
@@ -47,6 +47,30 @@ describe("a world's request to say who you are", () => {
       s.setItem(WHO_DOOR, sly);
       expect(readWhoDoor(s, T)).toBeNull();
     }
+  });
+});
+
+describe("a world's Agents row (who=agents, NSWP 1726, way 3)", () => {
+  const agentsLink = (opts = {}) => `${new URL(buildAirlockUrl("https://portal.example/go/", { url: "https://garden.example/" }, opts)).hash}&who=agents`;
+
+  it("is read where this core doesn't read it yet, and only the exact word", () => {
+    expect(withAgents(parseAirlockFragment(agentsLink({ immersive: true })), agentsLink({ immersive: true }))?.who).toBe("agents");
+    for (const not of ["who=agent", "who=Agents", "who=agents2", "xwho=agents"]) {
+      const hash = `${new URL(buildAirlockUrl("https://portal.example/go/", { url: "https://garden.example/" })).hash}&${not}`;
+      expect(withAgents(parseAirlockFragment(hash), hash)?.who).toBeUndefined();
+    }
+    // A request the core read (the last `who` on the link, as it reads any) is left as it is; no door is no request.
+    const both = `${agentsLink()}&who=1`;
+    expect(withAgents(parseAirlockFragment(both), both)?.who).toBe("identity");
+    expect(withAgents(parseAirlockFragment("#who=agents"), "#who=agents")).toBeNull();
+  });
+
+  it("keeps the door alone for the way back, with its state, and the request taken out", () => {
+    const door = whoDoorFrom(agentsLink({ immersive: true, joined: true }), T)!;
+    expect(door.host).toBe("garden.example");
+    expect(door.hash).not.toContain("who");
+    expect(parseAirlockFragment(door.hash)).toMatchObject({ url: "https://garden.example/", immersive: true, joined: true });
+    expect(whoDoorFrom("#who=agents&xr=1", T)).toBeNull();
   });
 });
 

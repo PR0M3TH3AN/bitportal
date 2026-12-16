@@ -874,6 +874,11 @@ A computer shows here once it runs BitPortal Agents' host (nswp-agents, `session
   replies, and a line for each step it took), and again as they change while you look. Write, and your words go to
   that session as you typed them; its computer says how it went (waiting, started, finished, or why not). Wake starts
   an idle session's turn with the hosts' fixed prompt, which has none of your words.
+- **From inside any world, in a headset.** A world's menu has "Agents · opens in your room" (the kit's, from its
+  release after NSWP 1726). It takes you through the Airlock (`who=agents`) to your room, in VR, with its menu up on
+  Agents; "Back to <world>" on the menu's bar takes you through the Airlock to the same door, and the world puts you
+  back where you stood. Nothing about your agents is on the link, and the world sees only that you left and came back.
+  The Airlock reads `who=agents` itself until its core does (`withAgents`, src/shared/who.ts).
 - **When it asks you.** A session waiting on your answer (a Claude Code question, or a plan to approve) is listed first
   and counted on the tab ("Agents · 1 needs you"). Opened, its question is in the conversation and each choice is a
   row; answering from here comes later, so for now a choice says to answer on the computer.
