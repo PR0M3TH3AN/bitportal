@@ -1212,6 +1212,10 @@ at most (`accessOf`). Cyberspace's own shader programs are made as you enter, be
 it is shown (for a second at most, and not in a headset, as the kit's
 `warmPrograms`). `test/search-cheaper.test.ts` pins the first two.
 
+Doors in the search arm hold still under a visitor. A search of their own that finishes after they chose someone
+else's leaves that search standing. The same search of someone else's, with the same doors, isn't laid again when
+the pool or the Feed is asked again (`trials/cyberspace-shared-searches.mjs`).
+
 ### The Feed hall stays as it was laid out
 
 The Feed is fetched and laid out once, on arriving, and again only at the
