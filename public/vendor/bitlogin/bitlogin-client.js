@@ -1,6 +1,6 @@
-import { w as Q, x as G, y as X, l as Z, z as E, c as C, p as _, A as ee, h as te, d as ne, B as re, C as ie, D as se, E as oe, F as J, G as F, k as ae, U as j, H as ce, I as ue } from "./bitlogin-shared-DnuFy-hy.js";
+import { w as Q, x as G, y as X, l as Z, z as E, c as C, p as _, A as ee, h as te, d as ne, B as re, C as ie, D as se, E as oe, F as J, G as F, k as ae, U as j, H as ce, I as ue } from "./bitlogin-shared-CjnXlfWT.js";
 import { A as we, a as me } from "./bitlogin-shared-XoKArAuT.js";
-class b extends Error {
+class v extends Error {
   constructor(o) {
     super(`BitLogin refused to ${o}. The application may not be allowed to, or the user may have signed out.`), this.name = "BitLoginRefused";
   }
@@ -34,6 +34,7 @@ function fe(c) {
       ...r && typeof e.about == "string" ? { about: e.about } : {},
       ...r && typeof e.banner == "string" ? { banner: e.banner } : {},
       ...r && typeof e.until == "number" ? { until: e.until } : {},
+      ...r && typeof e.remembered == "boolean" ? { remembered: e.remembered } : {},
       ...t && !r ? { needsMore: !0 } : {},
       ...P !== void 0 ? { canAsk: P } : {},
       ...h !== void 0 ? { familyTaken: h } : {},
@@ -72,7 +73,7 @@ function fe(c) {
   });
   const O = async (e, t) => {
     const n = await p(e);
-    if (n.t !== "text" || typeof n.text != "string") throw new b(t);
+    if (n.t !== "text" || typeof n.text != "string") throw new v(t);
     return n.text;
   }, U = (e) => ({
     encrypt: (t, n) => O({ t: "encrypt", peer: t, text: n, scheme: e }, "encrypt that"),
@@ -140,7 +141,7 @@ function fe(c) {
     async roomPass(e) {
       await g();
       const t = await p({ t: "pass", session: e });
-      if (t.t !== "signed" || !E(t.event)) throw new b("make a room pass");
+      if (t.t !== "signed" || !E(t.event)) throw new v("make a room pass");
       return t.event;
     },
     async signOut() {
@@ -171,7 +172,7 @@ function fe(c) {
     },
     async propose(e, t) {
       if (!oe.includes(e.kind)) return null;
-      const n = await v({ t: "propose", event: { kind: e.kind, content: e.content, tags: e.tags } }, t), r = n?.event;
+      const n = await b({ t: "propose", event: { kind: e.kind, content: e.content, tags: e.tags } }, t), r = n?.event;
       if (n?.t !== "signed" || !E(r)) return null;
       const i = (s) => JSON.stringify(s.filter((a) => a[0] !== ce));
       return r.pubkey !== y.pubkey || r.kind !== e.kind || r.content !== e.content || i(r.tags) !== i(e.tags) ? null : r;
@@ -179,25 +180,25 @@ function fe(c) {
     async look(e, t) {
       const n = re(e, t?.model);
       if ("why" in n) return null;
-      const { model: r, ...i } = t ?? {}, s = await v({ t: "look", look: n.parts, ...n.model ? { model: n.model } : {} }, i), a = s?.event;
+      const { model: r, ...i } = t ?? {}, s = await b({ t: "look", look: n.parts, ...n.model ? { model: n.model } : {} }, i), a = s?.event;
       return s?.t !== "signed" || !a || !E(a) || a.pubkey !== y.pubkey || !ie(a) ? null : JSON.stringify(se(n.parts, n.model, a.created_at).tags) === JSON.stringify(a.tags) ? a : null;
     },
     async pay(e, t) {
       const n = ne(e);
       if (!n) return null;
-      const r = await v({ t: "pay", invoice: n }, t);
+      const r = await b({ t: "pay", invoice: n }, t);
       return r?.t !== "paid" ? null : typeof r.preimage == "string" && /^[0-9a-f]{64}$/u.test(r.preimage) ? { preimage: r.preimage } : {};
     },
     async tip(e, t) {
       const n = te(e.sats);
       if (!n || e.to !== void 0 && !/^[0-9a-f]{64}$/u.test(e.to)) return null;
-      const r = await v({ t: "tip", sats: n, ...e.to ? { to: e.to } : {} }, t);
+      const r = await b({ t: "tip", sats: n, ...e.to ? { to: e.to } : {} }, t);
       return r?.t !== "paid" ? null : typeof r.preimage == "string" && /^[0-9a-f]{64}$/u.test(r.preimage) ? { preimage: r.preimage } : {};
     },
     async buy(e, t) {
       const n = C(e);
       if (!n || !ee(o)) return null;
-      const r = await v({ t: "buy", listing: n }, t), i = r?.t === "bought" ? T(r.receipt) : null;
+      const r = await b({ t: "buy", listing: n }, t), i = r?.t === "bought" ? T(r.receipt) : null;
       return _(i, { buyer: y.pubkey ?? "", listing: n, now: Date.now() / 1e3 }) ? { receipt: i.event, ...typeof r.delivery == "string" ? { delivery: r.delivery } : {} } : null;
     },
     async have(e) {
@@ -213,13 +214,13 @@ function fe(c) {
       return r.map((s) => T(s)).filter((s) => !!s && t.includes(s.listing) && _(s, { buyer: y.pubkey ?? "", listing: s.listing, now: i })).map((s) => s.event);
     },
     async getPublicKey() {
-      if (!l.signedIn || !l.pubkey) throw new b("say who is signed in");
+      if (!l.signedIn || !l.pubkey) throw new v("say who is signed in");
       return l.pubkey;
     },
     async signEvent(e) {
       const t = await p({ t: "sign", event: e }), n = t.event;
-      if (t.t !== "signed" || !E(n)) throw new b("sign that");
-      if (n.pubkey !== y.pubkey || n.kind !== e.kind || n.content !== e.content) throw new b("sign that");
+      if (t.t !== "signed" || !E(n)) throw new v("sign that");
+      if (n.pubkey !== y.pubkey || n.kind !== e.kind || n.content !== e.content) throw new v("sign that");
       return n;
     },
     nip44: U("nip44"),
@@ -232,7 +233,7 @@ function fe(c) {
       f.clear(), m.clear(), d.remove();
     }
   };
-  async function v(e, t) {
+  async function b(e, t) {
     if (!y.unlocked) return null;
     await g();
     const n = x(), r = (S) => new Promise((N) => {
@@ -265,6 +266,6 @@ function fe(c) {
 export {
   we as ACCOUNT_NAME,
   me as ACCOUNT_OPEN,
-  b as BitLoginRefused,
+  v as BitLoginRefused,
   fe as createBitLoginClient
 };
