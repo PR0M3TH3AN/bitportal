@@ -258,7 +258,8 @@ const GUEST_RECORD = "bitportal:guest";
 
 /** The guest account a signer's state says this browser is, or null: signed in to an account, or nobody at all. */
 export function guestOf(state: SignInState | null | undefined): string | null {
-  return state && !state.signedIn && state.guest === true && isHex64(state.pubkey) ? state.pubkey : null;
+  // A guest is a guest, whether or not BitLogin's client also says it holds the application's set for it.
+  return state && state.guest === true && isHex64(state.pubkey) ? state.pubkey : null;
 }
 
 /** Write down who the signer says is signed in, or which guest this browser is: public keys and a name, nothing that could sign. */
@@ -873,6 +874,12 @@ export function shortKey(pubkey: string): string {
  * out of it since. Null for a guest, and where the sign-in address doesn't answer. It can't sign anything.
  */
 /** The family's guest account this browser is (`guestOf`), or null: someone is signed in, or nobody at all. */
+/** Hear BitPortal's own client say again who is signed in (or that nobody is): a sign-in, a switch, a sign-out. */
+export async function onSignInChange(fn: () => void): Promise<() => void> {
+  const c = await signInClient();
+  return c ? c.onChange(fn) : () => {};
+}
+
 export async function readGuest(): Promise<string | null> {
   const c = await signInClient();
   return guestOf(c ? await settled(c) : null);
@@ -881,6 +888,8 @@ export async function readGuest(): Promise<string | null> {
 export async function readSignedIn(): Promise<{ pubkey: string; name?: string } | null> {
   const c = await signInClient();
   const state = c ? await settled(c) : null;
-  if (!state?.signedIn || !isHex64(state.pubkey)) return null;
+  // Never the family guest, even where the client says signed in for it: a guest is read by `readGuest`, and the
+  // account the world signer knows comes before it (walk/main.ts, `chooseWho`).
+  if (!state?.signedIn || state.guest === true || !isHex64(state.pubkey)) return null;
   return state.name ? { pubkey: state.pubkey, name: state.name } : { pubkey: state.pubkey };
 }

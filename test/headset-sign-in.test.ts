@@ -20,6 +20,8 @@ describe("BitLogin from a headset", () => {
   it("signs in and switches by the window, out of VR, and reads the room again", async () => {
     const room = await read("src/walk/main.ts");
     expect(room).toContain('const signedIn = await asideFor("sign-in", () => signInWindow("ask") ?? { shown: false, done: Promise.resolve(false) });');
+    // Under the page that keeps the screen, the panel first: never a window there.
+    expect(room).toContain('if (renderer.xr.isPresenting && panelHere()) {\n      const signedIn = await asideFor("sign-in", () => ({ shown: true, done: signIn() }));');
     expect(room).toContain('const changed = await asideFor("sign-in", () => signInWindow("switch") ?? { shown: false, done: Promise.resolve(false) });');
     expect(room).not.toContain("Leave VR for a moment to do it.");
     expect(room).not.toContain("windowed()");
