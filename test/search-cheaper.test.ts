@@ -23,6 +23,33 @@ describe("an event already found good", () => {
     expect(verifiedEvent({ id: "x" })).toBe(false);
   });
 
+  it("an event found good can't be changed after: its fields and tags are frozen, and it is still the event signed", () => {
+    const e = event("signed") as { content: string; tags: string[][]; id: string };
+    e.tags = [["t", "x"]]; // before it is checked: an event as it came, which now doesn't match its id
+    expect(verifiedEvent(e)).toBe(false);
+    const good = event("signed");
+    expect(verifiedEvent(good)).toBe(true);
+    expect(Object.isFrozen(good) && Object.isFrozen(good.tags)).toBe(true);
+    expect(() => {
+      (good as { content: string }).content = "changed";
+    }).toThrow(TypeError);
+    expect(() => good.tags.push(["t", "added"])).toThrow(TypeError);
+    expect(good.content).toBe("signed");
+    expect(good.tags).toEqual([]);
+    expect(verifiedEvent(good)).toBe(true);
+    // A different body under the same id and signature, a new object: hashed by the kit, and refused.
+    expect(verifiedEvent({ ...good, content: "changed" })).toBe(false);
+  });
+
+  it("an event found good with tags: each tag frozen too", () => {
+    const e = finalizeEvent({ kind: 1, created_at: 1_800_000_000, content: "", tags: [["t", "a"]] }, SK);
+    expect(verifiedEvent(e)).toBe(true);
+    expect(() => {
+      e.tags[0]![1] = "b";
+    }).toThrow(TypeError);
+    expect(e.tags[0]).toEqual(["t", "a"]);
+  });
+
   it("a bad event is never remembered as good", () => {
     const bad = { ...event("x"), content: "y" };
     expect(verifiedEvent(bad)).toBe(false);
