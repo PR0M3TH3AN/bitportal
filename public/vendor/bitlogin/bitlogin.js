@@ -3,7 +3,7 @@ import { z as j, aE as Q, aN as _, ai as c } from "./bitlogin-shared-BnB8zwHL.js
 import { r as Y } from "./bitlogin-shared-PTIqjWaJ.js";
 import { i as G, t as u, u as Z, e as J, a as X, f as ee, d as te, g as se, h as ie, j as ne, p as re } from "./bitlogin-shared-BmhLbVm_.js";
 import { W as oe, i as N } from "./bitlogin-shared-B7IoGzrq.js";
-import { c as Xe } from "./bitlogin-shared-B7IoGzrq.js";
+import { c as et } from "./bitlogin-shared-B7IoGzrq.js";
 import { k as L, S as ae, w as E, e as le, l as ce, g as he, b as de, i as ue, s as pe, T as ye } from "./bitlogin-shared-NuJrNLfc.js";
 import { readCachedSession as ge } from "./bitlogin-session.js";
 function fe(n, e) {
@@ -32,7 +32,7 @@ function p(n) {
     throw e.message.includes("No identity is unlocked") ? new Error(be) : e;
   });
 }
-function Ge(n, e) {
+function Ze(n, e) {
   return {
     async getPublicKey() {
       const { publicKey: t } = await p(n.getPublicKey());
@@ -866,6 +866,14 @@ const k = (n) => {
   recover: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2.5 5v5h5"/><path d="M4.2 14a8 8 0 1 0 1.9-8.3L2.5 10"/></svg>',
   passkey: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3.5c-3 0-5.5 2.4-5.5 5.4v2.3c0 3.4-.7 5.3-1.6 6.8"/><path d="M12 7.2a2.9 2.9 0 0 0-2.9 2.9v2.1c0 2.6-.5 4.6-1.3 6.3"/><path d="M12 10.5v2.2c0 2.7-.4 4.9-1.1 6.8"/><path d="M15 9.6c.3.7.4 1.5.4 2.4 0 2.9-.3 5.3-.9 7.3"/><path d="M17.5 8.9c.6 3.4.4 7.1-.4 10.2"/></svg>'
 }, qe = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg>', De = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 18l-6-6 6-6"/></svg>';
+function He() {
+  const n = window.nswp;
+  if (typeof n?.cancelScan == "function")
+    try {
+      n.cancelScan.call(n);
+    } catch {
+    }
+}
 class P extends HTMLElement {
   root;
   worker;
@@ -2196,7 +2204,7 @@ class P extends HTMLElement {
   /** The code is dropped here and in the worker: leaving the screen, a new code, or the element going. */
   stopPhone() {
     this.phoneTimer !== null && clearTimeout(this.phoneTimer), this.phoneTimer = null, this.phoneOffer && this.worker.headsetCancel().catch(() => {
-    }), this.phoneRun++, this.phoneOffer = null, this.phoneScanning = !1, this.phoneScanSlow = !1, this.phoneSlowTimer !== null && clearTimeout(this.phoneSlowTimer), this.phoneSlowTimer = null;
+    }), this.phoneRun++, this.phoneOffer = null, this.phoneScanning && He(), this.phoneScanning = !1, this.phoneScanSlow = !1, this.phoneSlowTimer !== null && clearTimeout(this.phoneSlowTimer), this.phoneSlowTimer = null;
   }
   async handleLoginSubmit() {
     const e = this.field("loginName").trim().toLowerCase(), t = this.field("password");
@@ -3346,7 +3354,7 @@ window.bitlogin = {
 export {
   P as BitLoginAuthElement,
   oe as WorkerClient,
-  Xe as createHeadlessSigner,
-  Ge as createNip07Provider,
+  et as createHeadlessSigner,
+  Ze as createNip07Provider,
   ge as readCachedSession
 };

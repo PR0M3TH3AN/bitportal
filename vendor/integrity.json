@@ -451,7 +451,7 @@
       "version": "0.1.0",
       "license": "MIT",
       "source": {
-        "commit": "aa6736a178de5c5ab6cd168c097fb36d51b2a63f",
+        "commit": "7854f9a66163e9687b78aedeef5b08fcd63d8224",
         "remote": "https://github.com/PR0M3TH3AN/bitlogin.git"
       },
       "live": {
@@ -497,9 +497,9 @@
         "bitlogin-signer.js": "337aaa56d0c00f976c11424be223dad72ad528b4f1f2f98303c33cf1a00b223c",
         "bitlogin-speed.js": "cf694b8de943581612478dd527a97c1d428944bb745b5e196175d40e965db456",
         "bitlogin-window.js": "da1952c6fb5e3ccf306818a135b1a590bbe2f0b0f18bbd901aae7c8a46fbd1a4",
-        "bitlogin.js": "2a652c9be183e553ff3d9d0630ab902d99038a5c30adcf57265715b399b59e3d",
+        "bitlogin.js": "0b9ddd43ac9b418075b20ebe841f411f749e69d0b621af3dcdbf2117d4b7cd81",
         "cryptoWorker.js": "ae19741ce6fae7516855d96a4e56c8d0a6b9422c8193316c3d53b80d12e01381",
-        "integrity.json": "223437aac9f540c98a79eb66743fe09258dcd1c2b5658ea5af7f3f0d78151701"
+        "integrity.json": "590fc49c5bd87b1d419ac4e410e5a29755275186f018726832e3df035e1ed3be"
       }
     },
     "bitblocks-fonts": {
