@@ -2310,6 +2310,7 @@ async function start(): Promise<void> {
   const agentsHere = homeAgents({
     controls,
     me: () => (goesAsGuest() ? null : signedInKey),
+    signIn: () => signInHere(),
     relays: () => settings.relays,
     presenting: () => renderer.xr.isPresenting,
     ask: (title, value) => (panels ? panels.keyboard.ask({ title, value, maxLength: 300 }) : Promise.resolve(null)),

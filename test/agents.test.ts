@@ -114,7 +114,7 @@ const vaultOf = (sk: Uint8Array): AgentsVault => ({
 });
 
 /** A relay in memory, and a host on it that answers as the hosts do (agents-hosts.md): sealed by its own key. */
-function standIns(o: { authFirst?: boolean } = {}) {
+function standIns(o: { authFirst?: boolean; authLate?: boolean } = {}) {
   const stored: core.NostrEvent[] = [];
   const subs: { ws: AgentsSocket & { deliver(m: unknown[]): void }; id: string; p: string }[] = [];
   const heard: { verb: string; content: Record<string, unknown> }[] = [];
@@ -151,7 +151,8 @@ function standIns(o: { authFirst?: boolean } = {}) {
     }
   };
   const socket = (url: string): AgentsSocket => {
-    let authed = !o.authFirst;
+    let authed = !o.authFirst && !o.authLate;
+    let asked = false;
     const ws = {
       readyState: 1,
       onopen: null as (() => void) | null,
@@ -166,7 +167,13 @@ function standIns(o: { authFirst?: boolean } = {}) {
           authed = core.verifyEvent(m[1]) && m[1].kind === 22242 && m[1].tags.some((t: string[]) => t[0] === "relay" && t[1] === url);
           return ws.deliver(["OK", m[1].id, authed, authed ? "" : "auth-required: wrong"]);
         }
-        if (!authed) return m[0] === "REQ" ? ws.deliver(["CLOSED", m[1], "auth-required: sign in first"]) : ws.deliver(["OK", m[1]?.id, false, "auth-required: sign in first"]);
+        if (!authed) {
+          if (m[0] === "REQ") ws.deliver(["CLOSED", m[1], "auth-required: sign in first"]);
+          else ws.deliver(["OK", m[1]?.id, false, "auth-required: sign in first"]);
+          // As some relays do: the challenge only after turning a request away.
+          if (o.authLate && !asked) (asked = true), setTimeout(() => ws.deliver(["AUTH", "challenge-late"]), 30);
+          return;
+        }
         if (m[0] === "REQ") {
           subs.push({ ws, id: m[1], p: m[2]["#p"][0] });
           for (const e of stored) if (e.tags.some((t) => t[0] === "p" && t[1] === m[2]["#p"][0])) ws.deliver(["EVENT", m[1], e]);
@@ -194,6 +201,18 @@ const until = async (f: () => boolean, ms = 3000) => {
 
 describe("a whole exchange with a computer, sealed for real", () => {
   const hosts = () => [{ pubkey: HOST, owner: OWNER, name: "A computer", relays: ["wss://relay.stand-in.test"], addedAt: 1 }];
+  it("signs in where a relay asks only after turning a request away, and sends what it turned away once more", async () => {
+    const s = standIns({ authLate: true });
+    const agents = createAgents({ me: () => OWNER, vault: async () => vaultOf(OWNER_SK), hosts, relays: () => [], socket: s.socket });
+    agents.start();
+    await agents.list();
+    expect(await until(() => agents.computers()[0]?.state?.host === "laptop", 5000)).toBe(true);
+    expect(s.heard.filter((h) => h.verb === "list")).toHaveLength(1);
+    // No line saying the relay hasn't asked, after the moment it is given to.
+    await new Promise((r) => setTimeout(r, 2800));
+    expect(computerWords(agents.computers()[0]!, Date.now())).toBe("laptop: online, 2 sessions");
+    agents.stop();
+  }, 15000);
   it("lists, sends the visitor's words as typed, shows each delivery step, and follows a session's record", async () => {
     const s = standIns({ authFirst: true });
     const agents = createAgents({ me: () => OWNER, vault: async () => vaultOf(OWNER_SK), hosts, relays: () => [], socket: s.socket });

@@ -284,6 +284,8 @@ export function createAgents(o: AgentsOptions): Agents {
     tries: number;
     /** It asked them to sign in, and that isn't settled yet: nothing is sent before. */
     authing: boolean;
+    /** Signed in on this socket (its OK came back true). */
+    authed: boolean;
     waiting: Map<string, (ok: boolean, why: string) => void>;
     timer: ReturnType<typeof setTimeout> | null;
   }
@@ -336,13 +338,22 @@ export function createAgents(o: AgentsOptions): Agents {
           if (!sent) c.authing = false;
         });
       }
-      else if (m[0] === "CLOSED" && m[1] === sub && /auth-required/.test(String(m[2] ?? ""))) {
-        // Asked again once signed in: the sign-in's OK comes before.
+      else if (m[0] === "CLOSED" && m[1] === sub && /^auth-required/.test(String(m[2] ?? ""))) {
+        // Asked again once signed in, where a sign-in is under way. Where none is (a relay that hasn't asked, or one
+        // the signer couldn't answer), it says so, and Ask your computers again tries afresh: never silent.
+        // A relay may ask (AUTH) just after it says so: given a moment to.
+        const ws0 = c.ws;
+        setTimeout(() => {
+          if (c.ws !== ws0 || c.authing || c.authed || c.refused || !c.ws) return;
+          c.refused = "This relay wants you signed in to it, and hasn't said how yet. Ask your computers again.";
+          changed();
+        }, 2500);
       }
     };
     ws.onclose = () => {
       c.open = false;
       c.authing = false;
+      c.authed = false;
       c.ws = null;
       for (const w of c.waiting.values()) w(false, "the relay went");
       c.waiting.clear();
@@ -358,7 +369,13 @@ export function createAgents(o: AgentsOptions): Agents {
   const signIn = async (c: Conn, challenge: string): Promise<boolean> => {
     const me = o.me();
     const vault = me ? await o.vault(me) : null;
-    if (!me || !vault || !c.ws) return false;
+    if (!me || !c.ws) return false;
+    if (!vault) {
+      // Their sign-in address isn't signed in here as them yet (it may be asking them to allow BitPortal again).
+      c.refused = "This relay wants you signed in to it, and your sign-in address isn't signed in here yet. Once it is, ask your computers again.";
+      changed();
+      return false;
+    }
     let auth: NostrEvent;
     try {
       auth = await vault.sign({ kind: 22242, created_at: sec(), tags: [["relay", c.url], ["challenge", challenge.slice(0, 256)]], content: "" });
@@ -373,6 +390,7 @@ export function createAgents(o: AgentsOptions): Agents {
       if (!ok) c.refused = `This relay wouldn't let you in${why ? `: ${why}` : ""}.`;
       else {
         c.refused = "";
+        c.authed = true;
         put(c.ws, ["REQ", sub, { kinds: [WRAP_KIND], "#p": [me], since: sec() - WRAPS_BACK_S }]);
       }
       changed();
@@ -390,7 +408,7 @@ export function createAgents(o: AgentsOptions): Agents {
     }
     for (const url of want) {
       if (conns.has(url)) continue;
-      const c: Conn = { url, ws: null, open: false, refused: "", tries: 0, authing: false, waiting: new Map(), timer: null };
+      const c: Conn = { url, ws: null, open: false, refused: "", tries: 0, authing: false, authed: false, waiting: new Map(), timer: null };
       conns.set(url, c);
       connect(c);
     }
@@ -402,8 +420,26 @@ export function createAgents(o: AgentsOptions): Agents {
           new Promise<boolean>((done) => {
             const c = conns.get(url);
             if (!c?.ws || !c.open) return done(false);
-            const t = setTimeout(() => (c.waiting.delete(wrap.id), done(false)), 10_000);
-            c.waiting.set(wrap.id, (ok) => (clearTimeout(t), done(ok)));
+            const t = setTimeout(() => (c.waiting.delete(wrap.id), done(false)), 15_000);
+            let again = true;
+            const heard = (ok: boolean, why: string): void => {
+              // Sent before the relay asked them to sign in: sent once more, once they have.
+              if (!ok && again && /^auth-required/.test(why)) {
+                again = false;
+                void (async () => {
+                  const end = now() + 8000;
+                  // Until it has signed in there: a relay may ask (AUTH) only after turning this away.
+                  while (now() < end && !c.authed && !c.refused && c.ws) await new Promise((r) => setTimeout(r, 100));
+                  if (!c.authed || !c.ws) return (clearTimeout(t), c.waiting.delete(wrap.id), done(false));
+                  c.waiting.set(wrap.id, heard);
+                  if (!put(c.ws, ["EVENT", wrap])) (clearTimeout(t), c.waiting.delete(wrap.id), done(false));
+                })();
+                return;
+              }
+              clearTimeout(t);
+              done(ok);
+            };
+            c.waiting.set(wrap.id, heard);
             if (!put(c.ws, ["EVENT", wrap])) (clearTimeout(t), c.waiting.delete(wrap.id), done(false));
           }),
       ),

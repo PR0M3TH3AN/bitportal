@@ -123,7 +123,11 @@ const ME = core.getPublicKey(SK);
 const kept = (k) => { try { return JSON.parse(localStorage.getItem(k) ?? "null"); } catch { return null; } };
 const note = (what) => { const l = kept("trial:signer") ?? []; l.push(what); localStorage.setItem("trial:signer", JSON.stringify(l)); };
 export function createBitLoginClient({ permissions }) {
-  const state = { signedIn: true, pubkey: ME, canAsk: true };
+  // What BitLogin holds them here for (\`trial:grant\`, the kinds it signs): where that is less than BitPortal asks,
+  // nobody is signed in here and it wants them to allow the rest (its needsMore) until they press to.
+  const held = () => kept("trial:grant");
+  const short = () => !!held() && permissions.sign.some((k) => !held().includes(k));
+  const state = short() ? { signedIn: false, needsMore: true, canAsk: true } : { signedIn: true, pubkey: ME, canAsk: true };
   const fns = new Set();
   // A relay's sign-in, though asked for, is refused until the trial says (a sign-in address that still won't sign it).
   const may = (kind) => permissions.sign.includes(kind) && (kind !== 22242 || kept("trial:auth") === true);
@@ -132,7 +136,13 @@ export function createBitLoginClient({ permissions }) {
     ready: async () => state,
     state: () => state,
     onChange: (fn) => (fns.add(fn), () => fns.delete(fn)),
-    signIn: async () => true,
+    signIn: async () => {
+      note("allowed " + permissions.sign.join(","));
+      localStorage.setItem("trial:grant", JSON.stringify(permissions.sign));
+      Object.assign(state, { signedIn: true, pubkey: ME, needsMore: false });
+      for (const fn of fns) fn(state);
+      return true;
+    },
     signOut: async () => {},
     destroy: () => fns.clear(),
     signEvent: async (t) => {
@@ -270,6 +280,71 @@ const menuText = () =>
   }).catch(() => "");
 const signer = () => page.evaluate(() => JSON.parse(localStorage.getItem("trial:signer") ?? "[]"));
 
+
+/**
+ * A visitor who let BitPortal have their private messages before relay sign-in was part of it: their sign-in address
+ * now holds them for less than BitPortal asks, and wants them to allow it again. Their computer is already added, on
+ * a relay that lets in only who signs in (as wss://auth.nostr1.com does). No dead end: the tab says why, one press
+ * allows the grown set, and the computer's sessions come with no other press.
+ */
+async function allowAgain() {
+  const hosts = [{ pubkey: HOST, owner: OWNER, name: "laptop", relays: [RELAY], addedAt: nowS() }];
+  const before = [1, 13, 10050, 27300, 27302, 27303, 30004, 30078, 37300, 37305];
+  const ctx = await contextWith({ ...SIGNED_IN, "bitportal:asks": JSON.stringify(["messages"]), "bitportal:agent-hosts": JSON.stringify(hosts), "trial:auth": "true", "trial:grant": JSON.stringify(before) }, { width: 1440, height: 900 });
+  const page = await ctx.newPage();
+  const errors = [];
+  page.on("pageerror", (e) => errors.push(String(e).slice(0, 200)));
+  const wait = (ms) => page.waitForTimeout(ms);
+  const until = async (ask, ms = 15000) => { const end = Date.now() + ms; for (;;) { const got = await Promise.resolve().then(ask).catch(() => null); if (got || Date.now() > end) return got; await wait(150); } };
+  const hud = page.locator(".shell-menu");
+  const text = () => page.evaluate(() => {
+    const out = [];
+    const walk = (n) => {
+      if (n.nodeType === 3) return void out.push(n.textContent);
+      if (n.nodeType !== 1 && n.nodeType !== 11) return;
+      if (n.nodeType === 1 && (getComputedStyle(n).display === "none" || getComputedStyle(n).visibility === "hidden")) return;
+      if (n.shadowRoot) walk(n.shadowRoot);
+      for (const c of n.childNodes) walk(c);
+    };
+    const m = document.querySelector(".shell-menu");
+    if (m) walk(m);
+    return out.join(" ").replace(/\s+/g, " ");
+  }).catch(() => "");
+  const press = async (locator) => {
+    const one = locator.first();
+    if (!(await until(() => one.isVisible(), 20000))) return false;
+    await one.scrollIntoViewIfNeeded().catch(() => {});
+    const b = await one.boundingBox();
+    if (!b) return false;
+    await page.mouse.click(b.x + b.width / 2, b.y + b.height / 2);
+    await wait(350);
+    return true;
+  };
+  const chosen = () => hud.locator('[role="tab"][aria-selected="true"]:visible').first().innerText({ timeout: 1500 }).then((t) => t.trim()).catch(() => "");
+  await page.goto(`${PORTAL}/shell/#to=${encodeURIComponent("/walk/")}`, { timeout: 60000 });
+  await until(() => hud.getByRole("button", { name: /^Menu/ }).isVisible(), 60000);
+  await until(() => page.evaluate(() => (window.__bitportalShell?.below?.world?.sections?.length ?? 0) > 3), 60000);
+  for (let n = 0; n < 3 && !(await hud.getByRole("button", { name: "Close", exact: true }).isVisible().catch(() => false)); n++) await press(hud.getByRole("button", { name: /^Menu/ }));
+  await press(hud.locator('[role="tab"][aria-selected="true"]:visible'));
+  for (let n = 0; n < 30 && !/^Agents/.test(await chosen()); n++) {
+    const was = await chosen();
+    await page.keyboard.press("ArrowRight");
+    for (let i = 0; i < 60 && (await chosen()) === was; i++) await wait(100);
+  }
+  check("allow again: the Agents tab says the sign-in address wants BitPortal allowed once more, and why", await until(async () => /asks you to allow BitPortal once more/.test(await text()), 20000), (await text()).slice(0, 700));
+  const allow = hud.locator("button:visible").filter({ hasText: /^Allow BitPortal at your sign-in address/ });
+  check("allow again: with a row to press for it", await until(() => allow.first().isVisible(), 10000), await hud.locator("button:visible").allInnerTexts());
+  await press(allow);
+  check(
+    "allow again: one press allows the grown set, relay sign-in with it, and the computer's sessions come with no other press",
+    await until(async () => /laptop: online, 4 sessions/.test(await text()), 45000),
+    { menu: (await text()).slice(0, 700), signer: await page.evaluate(() => JSON.parse(localStorage.getItem("trial:signer") ?? "[]")) },
+  );
+  const notes = await page.evaluate(() => JSON.parse(localStorage.getItem("trial:signer") ?? "[]"));
+  check("allow again: BitLogin was asked for 22242 and signed the relay's sign-in", notes.some((n) => /^allowed .*\b22242\b/.test(n)) && notes.includes("signed 22242"), notes);
+  check("allow again: no page errors", errors.length === 0, errors);
+  await ctx.close();
+}
 
 /**
  * In a headset: the room alone (no shell over it), in a made-up Quest 3 (iwer, the room's `?xr=emulate`), its menu
@@ -503,6 +578,7 @@ try {
   check("no page errors", errors.length === 0, errors);
   check("the browser reached the relay only through the trial", relayed.opened > 0);
   await ctx.close();
+  await allowAgain();
   await headset();
   check("the host refused nothing it was sent", !/refused|not an owner|replay/i.test(hostLog), hostLog.split("\n").filter((l) => /refused|owner|replay/i.test(l)).slice(0, 6));
 } catch (e) {

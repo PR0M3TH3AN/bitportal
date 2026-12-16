@@ -19,6 +19,10 @@ export interface AgentsTabOptions {
   pubkey(): string | null;
   /** Whether their signer may seal to their computers yet (the "messages" permission). */
   allowed(): boolean;
+  /** Whether their sign-in address holds them for less than BitPortal now asks, and wants them to allow it again. */
+  again?(): boolean;
+  /** Allow BitPortal the rest at their sign-in address, as You's "Allow" row does; resolves to whether they did. */
+  allowAgain?(): Promise<boolean>;
   /** Ask for that permission; resolves to a few words for the visitor. */
   allow(): Promise<string> | string;
   /** Where the visitor can't type in the menu (a headset): ask for words their own way. Null for nothing typed. */
@@ -127,9 +131,11 @@ export function addAgentsControls(controls: Controls, o: AgentsTabOptions): Agen
       note: () =>
         quiet()
           ? ""
+          : o.again?.()
+          ? "Your sign-in address asks you to allow BitPortal once more: it now also signs you in to relays that ask, for your messages and your computers."
           : !me
-          ? "Sign in to see the Claude Code and Codex sessions on your computers."
-          : !o.allowed()
+            ? "Sign in to see the Claude Code and Codex sessions on your computers."
+            : !o.allowed()
             ? "Agents sends what you write to your own computers privately, through your sign-in address. It asks you once."
             : views.length === 0
               ? "Every Claude Code and Codex session on your computers, in every world. Add a computer by the npub its host prints when it starts."
@@ -146,6 +152,18 @@ export function addAgentsControls(controls: Controls, o: AgentsTabOptions): Agen
       shown.push(`${id}-elsewhere`);
       controls.add({ id: `${id}-elsewhere`, section: id, kind: "line", icon: "help", label: o.elsewhere, hidden: () => quiet() || !o.presenting(), act: () => {} });
     }
+    // Held for less than BitPortal now asks: You's own "Allow" press, here too, so Agents is never a dead end.
+    if (o.again?.() && o.allowAgain)
+      return add({
+        id: `${id}-allow-again`,
+        icon: "key",
+        tone: "primary",
+        label: "Allow BitPortal at your sign-in address: one more press",
+        short: "Allow",
+        act: async () => {
+          if (!(await o.allowAgain!())) controls.say("Not allowed yet", "Your sign-in address was closed before you allowed BitPortal. Press Allow to try again.");
+        },
+      });
     if (!me) return add(signInHere(controls, id));
     if (!o.allowed())
       return add({
