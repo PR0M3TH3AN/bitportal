@@ -1,7 +1,8 @@
 // Travel from site to site stays in VR (the owner, 2026-12-15): the kit's arriveImmersive first thing in /walk/ and,
 // for a headset visitor going on into a world, in /go/, with BitBrowser's showArrival hint (go/arrive.ts).
 import { describe, expect, it } from "vitest";
-import { ARRIVE_AS, arriveFromHeadset, askThroughKit, showArrivalNow, type ArriveKit } from "../src/go/arrive";
+import { ARRIVE_SESSION_INIT } from "nswp-sdk/three";
+import { ARRIVE_AS, arriveFromHeadset, askThroughKit, SESSION_INIT, showArrivalNow, type ArriveKit } from "../src/go/arrive";
 import { cameFromHeadset } from "../src/shared/came-from-headset";
 
 const read = async (path: string) => {
@@ -97,5 +98,18 @@ describe("/walk/ arriving from a headset", () => {
     expect(at).toBeGreaterThan(main.indexOf("if (enterShell()) return;"));
     expect(at).toBeLessThan(main.indexOf("const renderer = new THREE.WebGLRenderer("));
     expect(at).toBeLessThan(main.indexOf("await Promise.all([document.fonts.load("));
+  });
+});
+
+describe("a session this site asks for itself", () => {
+  it("is asked for as the kit asks: the kit's own features where it isn't loaded, its sessionInit where it is", async () => {
+    // The kit's own, so a crossing from a headset keeps hand tracking (it was local-floor alone).
+    expect(SESSION_INIT).toEqual(ARRIVE_SESSION_INIT);
+    const asked: XRSessionInit[] = [];
+    const own = {} as XRSession;
+    await askThroughKit(null, async (init) => (asked.push(init), own))();
+    const added = { optionalFeatures: ["local-floor", "hand-tracking", "layers"] };
+    await askThroughKit({ arriveImmersive: () => {}, takeArrival: () => null, sessionInit: () => added }, async (init) => (asked.push(init), own))();
+    expect(asked).toEqual([SESSION_INIT, added]);
   });
 });

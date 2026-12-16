@@ -16,7 +16,16 @@ import type { ArriveImmersiveOptions } from "nswp-sdk/three";
 export interface ArriveKit {
   arriveImmersive(o?: ArriveImmersiveOptions): void;
   takeArrival(): Promise<XRSession | null> | null;
+  /** What the kit asks a headset session for (kit 0.163.0): its own features, and any a page added. */
+  sessionInit?(): XRSessionInit;
 }
+
+/**
+ * What a session is asked for where the kit isn't loaded (a desk or phone visitor's page never loads it): the kit's own
+ * `ARRIVE_SESSION_INIT`, kept the same by test/arrive-in-vr.test.ts. It was `local-floor` alone, so a session this
+ * site asked for itself had no hand tracking, and someone using their hands crossed with none.
+ */
+export const SESSION_INIT: XRSessionInit = { optionalFeatures: ["local-floor", "hand-tracking"] };
 
 type Hint = { can?: (name: string) => boolean; showArrival?: () => Promise<boolean> };
 
@@ -58,11 +67,13 @@ export function arriveFromHeadset(o: { w?: Window; load?: () => Promise<ArriveKi
  * Where the kit's comes to nothing (refused, or ended before it was taken), asked for here after all: the door is
  * still handed on in the headset where a session can be had (desktop run of PR 502, go-straight-through).
  */
-export function askThroughKit(kit: ArriveKit | null, ask: () => Promise<XRSession | null>): () => Promise<XRSession | null> {
+export function askThroughKit(kit: ArriveKit | null, ask: (init: XRSessionInit) => Promise<XRSession | null>): () => Promise<XRSession | null> {
+  // Asked for as the kit asks: the same features, its own and any a page added.
+  const init = (): XRSessionInit => kit?.sessionInit?.() ?? SESSION_INIT;
   return async () => {
-    if (!kit) return ask();
+    if (!kit) return ask(init());
     await new Promise((r) => setTimeout(r, 0));
     const held = kit.takeArrival();
-    return (held ? await held.catch(() => null) : null) ?? ask();
+    return (held ? await held.catch(() => null) : null) ?? ask(init());
   };
 }
