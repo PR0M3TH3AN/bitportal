@@ -162,7 +162,7 @@ import {
   valueJson,
   valueName,
   valueWord
-} from "./shared-743L2I3B.js";
+} from "./shared-HNYYDND2.js";
 import {
   askOwn,
   askWell,
@@ -4135,7 +4135,7 @@ function createPeople(opts) {
   };
   const ownRelays = (key) => relaysOf(key, { usual: usual(), mine: true, query, publish, now });
   let known = null;
-  let looking = null;
+  let looking2 = null;
   let offered = null;
   const look2 = async (who) => {
     const kept2 = readKept(who);
@@ -4168,10 +4168,10 @@ function createPeople(opts) {
     }
     if (known && known.who !== who) known = null;
     if (!fresh && known && now() - known.at < FRESH_MS2) return followsIn(known.list);
-    looking ??= look2(who).finally(() => {
-      looking = null;
+    looking2 ??= look2(who).finally(() => {
+      looking2 = null;
     });
-    await looking;
+    await looking2;
     return known && known.who === who ? followsIn(known.list) : null;
   };
   const change = async (pubkey, adding, name) => {
@@ -7253,15 +7253,34 @@ import * as THREE9 from "three";
 
 // packages/sdk/src/scene-frame.ts
 var hooked = /* @__PURE__ */ new WeakMap();
+var KEPT_MOST2 = 64;
 function onSceneFrame(scene, run2) {
   let runs = hooked.get(scene);
   if (!runs) {
     const list = [];
     runs = list;
     hooked.set(scene, list);
-    let own = scene.onBeforeRender;
+    const owns = [scene.onBeforeRender];
+    let depth = 0;
     const fire = function(...args) {
-      own.apply(this, args);
+      if (depth > 0) {
+        const older = owns[owns.length - 1 - depth];
+        if (!older) return;
+        const was = depth;
+        depth = was + 1;
+        try {
+          older.apply(this, args);
+        } finally {
+          depth = was;
+        }
+        return;
+      }
+      depth = 1;
+      try {
+        owns[owns.length - 1].apply(this, args);
+      } finally {
+        depth = 0;
+      }
       for (const r of list) r(args[0], scene, args[2]);
     };
     Object.defineProperty(scene, "onBeforeRender", {
@@ -7269,7 +7288,12 @@ function onSceneFrame(scene, run2) {
       enumerable: true,
       get: () => fire,
       set: (fn) => {
-        own = fn;
+        if (fn === fire) {
+          if (owns.length > 1) owns.pop();
+          return;
+        }
+        owns.push(fn);
+        if (owns.length > KEPT_MOST2) owns.shift();
       }
     });
   }
@@ -7497,7 +7521,7 @@ var AtlasBatch = class {
     }
     if (!this.mesh.parent) this.holder.add(this.mesh);
     const mesh = this.mesh;
-    const matrices = mesh.instanceMatrix.array;
+    const matrices2 = mesh.instanceMatrix.array;
     const uv = this.uv.array;
     const look2 = this.look.array;
     const tint = this.tint.array;
@@ -7509,8 +7533,8 @@ var AtlasBatch = class {
       const label = m[i];
       const e = label.matrixWorld.elements;
       for (let k = 0; k < 16; k++) {
-        if (matrices[i * 16 + k] !== e[k]) {
-          matrices[i * 16 + k] = e[k];
+        if (matrices2[i * 16 + k] !== e[k]) {
+          matrices2[i * 16 + k] = e[k];
           changed = true;
         }
       }
@@ -7866,7 +7890,14 @@ var WARM = {
    * The longest `holdUntilWarm` keeps the held hands and controllers undrawn, in ms. A visitor entering a headset who
    * sees no hands reads it as broken, so past this they are shown and the rest of their programs is made in a frame.
    */
-  handsWithinMs: 150
+  handsWithinMs: 150,
+  /**
+   * The longest `holdUntilWarm` keeps a hall's doorways, each kind of the doors' shared draws (veils, lights, frames)
+   * and a door's offer tiles undrawn, in ms: a visitor looks at the hall first, and bare doors for half a second (81 to
+   * 473 ms at a Quest's speed, uncapped) read as broken. Past it they are shown, and what three hadn't finished is made
+   * in a frame: a shorter hitch than before, the browser having compiled for this long already.
+   */
+  doorsWithinMs: 200
 };
 async function warmPrograms(renderer, scene, camera, within = WARM.withinMs) {
   const start = performance.now();
@@ -7911,9 +7942,10 @@ function holdUntilWarm(object, o = {}) {
   if (held.has(object)) return;
   const own = Object.getOwnPropertyDescriptor(object, "visible");
   if (own && !("value" in own)) return;
-  const hold = { object, wanted: object.visible !== false, warming: false, cap: null };
+  const within = Math.max(0, o.withinMs ?? WARM.withinMs);
+  const hold = { object, wanted: object.visible !== false, warming: false, cap: null, until: performance.now() + within };
   held.set(object, hold);
-  hold.cap = setTimeout(() => release(hold), Math.max(0, o.withinMs ?? WARM.withinMs));
+  hold.cap = setTimeout(() => release(hold), within);
   Object.defineProperty(object, "visible", {
     configurable: true,
     enumerable: true,
@@ -7969,7 +8001,12 @@ var pump = (renderer, scene, camera) => {
   if (!held.size) return;
   const r = renderer;
   for (const hold of [...held.values()]) {
-    if (hold.warming || sceneHolding(hold.object) !== scene) continue;
+    if (sceneHolding(hold.object) !== scene) continue;
+    if (performance.now() >= hold.until) {
+      release(hold);
+      continue;
+    }
+    if (hold.warming) continue;
     const materials = materialsIn(hold.object);
     const unmade = materials.filter((m) => !programOf(r, m));
     const parallel = r.extensions?.has?.("KHR_parallel_shader_compile") ?? false;
@@ -9596,20 +9633,10 @@ function storeBlocked(list, storage = local()) {
 }
 
 // packages/sdk/src/items.ts
-import { canBeWorn, HAT_BUDGET, readGlb, tintSlot } from "@nswp/core";
+import { canBeWorn, HAT_BUDGET, overHatLimits, readGlb, tintSlot } from "@nswp/core";
 import * as THREE16 from "three";
 import { GLTFLoader as GLTFLoader2 } from "three/examples/jsm/loaders/GLTFLoader.js";
-function overHatLimits(bytes, count2) {
-  const over = [];
-  if (bytes > HAT_BUDGET.bytes) over.push(`${Math.ceil(bytes / 1e3)} KB of ${HAT_BUDGET.bytes / 1e3} KB at most`);
-  if (count2.triangles > HAT_BUDGET.triangles) over.push(`${count2.triangles.toLocaleString("en")} triangles of ${HAT_BUDGET.triangles} at most`);
-  if (count2.meshes > HAT_BUDGET.meshes) over.push(`${count2.meshes} parts of ${HAT_BUDGET.meshes} at most`);
-  if (count2.materials > HAT_BUDGET.materials) over.push(`${count2.materials} materials of ${HAT_BUDGET.materials} at most`);
-  if (count2.texture > HAT_BUDGET.texture) over.push("a picture, which a hat may not have");
-  if (count2.joints > HAT_BUDGET.joints) over.push("a skeleton, which a hat may not have");
-  if (count2.morphs > HAT_BUDGET.morphs) over.push("shapes that morph, which a hat may not have");
-  return over.join(", ") || "more than a hat may have";
-}
+import { overHatLimits as overHatLimits2 } from "@nswp/core";
 function applyTints(root, item, tints = {}) {
   root.traverse((o) => {
     const mesh = o;
@@ -13423,7 +13450,7 @@ function createMessages(opts) {
   const read = /* @__PURE__ */ new Map();
   const tried = /* @__PURE__ */ new Set();
   let looked = 0;
-  let looking = null;
+  let looking2 = null;
   let first = true;
   const seenKey = (me) => `nswp:messages:seen:${me}`;
   let marks = null;
@@ -13506,10 +13533,10 @@ function createMessages(opts) {
     }
     if (!me) return;
     if (!fresh && looked && now() - looked < FRESH_MS3) return;
-    looking ??= look2(me).finally(() => {
-      looking = null;
+    looking2 ??= look2(me).finally(() => {
+      looking2 = null;
     });
-    await looking;
+    await looking2;
   };
   const offered = () => {
     const first2 = (own.read.length ? own.read : usual()).filter((r) => !monitors.closed.includes(r));
@@ -16523,7 +16550,7 @@ function createDoorHall(o) {
     gate.group.position.set(side * SIDE, 0, rowZ(Math.floor(index / 2)));
     gate.group.rotation.y = -side * Math.PI / 2;
     group.add(gate.group);
-    if (!was) holdUntilWarm(gate.group);
+    if (!was) holdUntilWarm(gate.group, { withinMs: WARM.doorsWithinMs });
     standing.set(index, gate);
     doorAt.set(gate, index);
     windows.set(index, gate.showThrough(null, { motion: () => moving() && !stillWater.has(index), field: color, keepPicture: true }));
@@ -19989,13 +20016,13 @@ function addScoreControls(controls, opts) {
   const { scores } = opts;
   let shown2 = [];
   const read = /* @__PURE__ */ new Map();
-  const looking = /* @__PURE__ */ new Set();
+  const looking2 = /* @__PURE__ */ new Set();
   const nameOf = (pubkey) => opts.profiles?.get(pubkey)?.name || shortNpub8(pubkey);
   const look2 = (board, fresh = false) => {
-    if (looking.has(board)) return;
-    looking.add(board);
+    if (looking2.has(board)) return;
+    looking2.add(board);
     void scores.standings(board, fresh).catch(() => null).then((got) => {
-      looking.delete(board);
+      looking2.delete(board);
       read.set(board, got);
       const people = [...got?.known ?? [], ...got?.others ?? []].map((s) => s.by);
       if (people.length) void opts.profiles?.fetch(people);
@@ -20668,12 +20695,12 @@ function addAchievementControls(controls, opts) {
   const a = opts.achievements;
   let shown2 = [];
   let holders;
-  let looking = false;
+  let looking2 = false;
   const look2 = (fresh = false) => {
-    if (looking) return;
-    looking = true;
+    if (looking2) return;
+    looking2 = true;
     void a.holders(fresh).catch(() => null).then((got) => {
-      looking = false;
+      looking2 = false;
       holders = got;
       refresh();
     });
@@ -23284,274 +23311,14 @@ async function addViewControls(controls, d) {
 }
 
 // packages/sdk/src/door-offers.ts
-import * as THREE36 from "three";
+import * as THREE37 from "three";
 import { DOOR_OFFERS } from "@nswp/core";
-var OFFER_TILE = 0.24;
-var GAP3 = 0.03;
-var OFFER_COLUMN_X = -(PORTAL_WIDTH / 2 + 0.34);
-var FOOT2 = 0.32;
-function doorOfferPlaces(count2) {
-  const n = Math.max(0, Math.floor(count2));
-  return Array.from({ length: n }, (_, i) => [OFFER_COLUMN_X, FOOT2 + (n - 1 - i) * (OFFER_TILE + GAP3), 0.05]);
-}
-var tileGeo = new THREE36.PlaneGeometry(OFFER_TILE, OFFER_TILE);
-var TARGET = new THREE36.MeshBasicMaterial({ visible: false });
-TARGET.name = "nswp offer tile (ray target)";
-var OFFER_TILES_KEPT = 64;
-var CELL = 128;
-var SHEET = 1024;
-var PER_ROW = SHEET / CELL;
-var pages = [];
-var tiles = /* @__PURE__ */ new Map();
-var tileKey = (icon2, on, color, pointed) => `${icon2}|${on ? 1 : 0}|${pointed ? 1 : 0}|${color.getHexString()}`;
-function newPage() {
-  const texture = new THREE36.DataTexture(null, SHEET, SHEET, THREE36.RGBAFormat, THREE36.UnsignedByteType);
-  texture.colorSpace = THREE36.SRGBColorSpace;
-  texture.flipY = true;
-  texture.unpackAlignment = 4;
-  texture.magFilter = THREE36.LinearFilter;
-  texture.minFilter = THREE36.LinearMipmapLinearFilter;
-  texture.generateMipmaps = true;
-  texture.anisotropy = 4;
-  texture.source.dataReady = false;
-  texture.name = `nswp offer tiles page ${pages.length}`;
-  texture.needsUpdate = true;
-  const material = new THREE36.MeshBasicMaterial({ map: texture, transparent: true, toneMapped: false });
-  material.name = "nswp offer tiles";
-  const page = { index: pages.length, texture, material, free: Array.from({ length: PER_ROW * PER_ROW }, (_, i) => i) };
-  pages.push(page);
-  return page;
-}
-function takeCell() {
-  for (const page2 of pages) if (page2.free.length) return { page: page2, cell: page2.free.shift() };
-  for (const [k, t] of tiles) {
-    if (t.users > 0) continue;
-    tiles.delete(k);
-    return { page: t.page, cell: t.cell };
-  }
-  const page = newPage();
-  return { page, cell: page.free.shift() };
-}
-function takeTile(icon2, on, color, pointed) {
-  const key = tileKey(icon2, on, color, pointed);
-  let tile = tiles.get(key);
-  if (tile) tiles.delete(key);
-  else tile = { canvas: tileCanvas(icon2, on, color, pointed), ...takeCell(), users: 0, sent: false };
-  tile.users++;
-  tiles.set(key, tile);
-  return { key, tile };
-}
-function giveTile(key) {
-  const tile = key ? tiles.get(key) : void 0;
-  if (!tile) return;
-  tile.users = Math.max(0, tile.users - 1);
-  let idle = 0;
-  for (const t of tiles.values()) if (t.users === 0) idle++;
-  for (const [k, t] of tiles) {
-    if (idle <= OFFER_TILES_KEPT) break;
-    if (t.users > 0) continue;
-    tiles.delete(k);
-    t.page.free.push(t.cell);
-    idle--;
-  }
-}
-function cellUV(cell) {
-  const x = cell % PER_ROW * CELL;
-  const y = Math.floor(cell / PER_ROW) * CELL;
-  const inset = 0.5;
-  return [(x + inset) / SHEET, 1 - (y + CELL - inset) / SHEET, (x + CELL - inset) / SHEET, 1 - (y + inset) / SHEET];
-}
-var scratch = null;
-var at2 = new THREE36.Vector2();
-var watched = /* @__PURE__ */ new WeakSet();
-function sendTiles(renderer, shown2) {
-  const canvas = renderer.domElement;
-  if (canvas && !watched.has(canvas)) {
-    watched.add(canvas);
-    canvas.addEventListener?.("webglcontextrestored", () => {
-      for (const t of tiles.values()) t.sent = false;
-    });
-  }
-  const unsent = [...shown2].filter((t) => !t.sent);
-  if (!unsent.length) return;
-  if (!scratch) {
-    const c = document.createElement("canvas");
-    c.width = c.height = CELL;
-    scratch = new THREE36.CanvasTexture(c);
-    scratch.colorSpace = THREE36.SRGBColorSpace;
-    scratch.flipY = true;
-    scratch.generateMipmaps = false;
-    scratch.minFilter = THREE36.LinearFilter;
-  }
-  const pen = scratch.image.getContext("2d");
-  unsent.forEach((t, i) => {
-    pen.clearRect(0, 0, CELL, CELL);
-    pen.drawImage(t.canvas, 0, 0);
-    scratch.needsUpdate = true;
-    t.page.texture.mipmapsAutoUpdate = !unsent.slice(i + 1).some((o) => o.page === t.page);
-    const x = t.cell % PER_ROW * CELL;
-    const y = Math.floor(t.cell / PER_ROW) * CELL;
-    renderer.copyTextureToTexture(scratch, t.page.texture, null, at2.set(x, SHEET - y - CELL));
-    t.page.texture.mipmapsAutoUpdate = true;
-    t.sent = true;
-  });
-}
-function offerTilesInfo() {
-  return { drawn: tiles.size, idle: [...tiles.values()].filter((t) => t.users === 0).length };
-}
-function tileCanvas(icon2, on, color, pointed) {
-  const size = CELL;
-  const canvas = document.createElement("canvas");
-  canvas.width = canvas.height = size;
-  const pen = canvas.getContext("2d");
-  const css2 = `#${color.getHexString()}`;
-  pen.fillStyle = on ? "rgba(6, 12, 14, 0.86)" : "rgba(6, 10, 12, 0.6)";
-  pen.fillRect(0, 0, size, size);
-  if (on) {
-    pen.globalAlpha = pointed ? 0.34 : 0.2;
-    pen.fillStyle = css2;
-    pen.fillRect(0, 0, size, size);
-    pen.globalAlpha = 1;
-  }
-  pen.lineWidth = on || pointed ? 6 : 3;
-  pen.strokeStyle = on ? css2 : pointed ? "rgba(214, 226, 236, 0.75)" : "rgba(160, 174, 186, 0.34)";
-  pen.strokeRect(3, 3, size - 6, size - 6);
-  const scale = size * 0.66 / 24;
-  pen.translate(size * 0.17, size * 0.17);
-  pen.scale(scale, scale);
-  pen.lineWidth = on ? 2 : 1.6;
-  pen.lineCap = "round";
-  pen.lineJoin = "round";
-  pen.strokeStyle = on ? pointed ? "#ffffff" : css2 : pointed ? "rgba(214, 226, 236, 0.8)" : "rgba(160, 174, 186, 0.42)";
-  pen.stroke(new Path2D(ICONS[icon2]));
-  return canvas;
-}
-function createDoorOffers(offers = [], opts = {}) {
-  const color = new THREE36.Color(opts.color ?? 5032432);
-  const textColor = opts.textColor ?? "#f2f3f6";
-  const group = new THREE36.Group();
-  group.name = "door-offers";
-  const targets = [];
-  let shown2 = [];
-  let pointed = null;
-  let label = null;
-  let labelled = "";
-  const column = new THREE36.Mesh(new THREE36.BufferGeometry(), []);
-  column.name = "offer-tiles";
-  column.onBeforeRender = (renderer) => sendTiles(renderer, shownTiles());
-  group.add(column);
-  const shownTiles = () => targets.map((t) => tiles.get(t.userData.tile)).filter((t) => !!t);
-  const drawColumn = () => {
-    const quads = targets.map((t) => ({ at: t.position, tile: tiles.get(t.userData.tile) })).filter((q) => q.tile);
-    const used = [...new Set(quads.map((q) => q.tile.page))].sort((a, b) => a.index - b.index);
-    const position = [];
-    const uv = [];
-    const index = [];
-    const geometry = new THREE36.BufferGeometry();
-    const h = OFFER_TILE / 2;
-    used.forEach((page, g) => {
-      const first = index.length;
-      for (const { at: at3, tile } of quads) {
-        if (tile.page !== page) continue;
-        const v = position.length / 3;
-        const [u0, v0, u1, v1] = cellUV(tile.cell);
-        position.push(at3.x - h, at3.y - h, at3.z, at3.x + h, at3.y - h, at3.z, at3.x + h, at3.y + h, at3.z, at3.x - h, at3.y + h, at3.z);
-        uv.push(u0, v0, u1, v0, u1, v1, u0, v1);
-        index.push(v, v + 1, v + 2, v, v + 2, v + 3);
-      }
-      geometry.addGroup(first, index.length - first, g);
-    });
-    geometry.setAttribute("position", new THREE36.Float32BufferAttribute(position, 3));
-    geometry.setAttribute("uv", new THREE36.Float32BufferAttribute(uv, 2));
-    geometry.setIndex(index);
-    geometry.computeBoundingSphere();
-    column.geometry.dispose();
-    column.geometry = geometry;
-    column.material = used.map((p) => p.material);
-    column.visible = quads.length > 0;
-    if (quads.length) holdUntilWarm(column);
-  };
-  const paint = (mesh, offer) => {
-    const was = mesh.userData.tile;
-    const { key } = takeTile(OFFER_ICONS[offer.id], offer.on, color, offer.id === pointed);
-    giveTile(was);
-    mesh.userData.tile = key;
-  };
-  const dropLabel = () => {
-    if (!label) return;
-    group.remove(label);
-    label.material.map?.dispose();
-    label.material.dispose();
-    label = null;
-    labelled = "";
-  };
-  const api = {
-    group,
-    targets,
-    offerOf(object) {
-      const i = object ? targets.indexOf(object) : -1;
-      return i >= 0 ? shown2[i] ?? null : null;
-    },
-    point(offer, words = false) {
-      const next = offer && shown2.some((o) => o.id === offer.id) ? offer.id : null;
-      if (next !== pointed) {
-        const before = pointed;
-        pointed = next;
-        shown2.forEach((o, i) => {
-          if (o.id === before || o.id === next) paint(targets[i], o);
-        });
-        drawColumn();
-      }
-      const say = words && next ? `${shown2.find((o) => o.id === next).name}
-${shown2.find((o) => o.id === next).words}` : "";
-      if (say === labelled) return;
-      dropLabel();
-      if (!say) return;
-      label = textSprite(say, textColor, 1.5);
-      label.position.set(0, 1.55, 0.4);
-      label.renderOrder = 5;
-      label.material.depthTest = false;
-      group.add(label);
-      labelled = say;
-    },
-    set(next) {
-      const door = new Set(DOOR_OFFERS);
-      const lines = next.filter((o) => door.has(o.id));
-      if (lines.length === shown2.length && lines.every((o, i) => o.id === shown2[i].id && o.on === shown2[i].on)) {
-        shown2 = lines;
-        return;
-      }
-      shown2 = lines;
-      for (const mesh of targets.splice(0)) {
-        group.remove(mesh);
-        giveTile(mesh.userData.tile);
-      }
-      pointed = null;
-      dropLabel();
-      doorOfferPlaces(shown2.length).forEach((at3, i) => {
-        const mesh = new THREE36.Mesh(tileGeo, TARGET);
-        mesh.name = `offer:${shown2[i].id}`;
-        mesh.position.set(...at3);
-        paint(mesh, shown2[i]);
-        targets.push(mesh);
-        group.add(mesh);
-      });
-      drawColumn();
-    },
-    dispose() {
-      api.set([]);
-      column.geometry.dispose();
-    }
-  };
-  api.set(offers);
-  return api;
-}
 
 // packages/sdk/src/door-batch.ts
-import * as THREE37 from "three";
+import * as THREE36 from "three";
 var doors = /* @__PURE__ */ new Set();
 var shared = { time: { value: 0 } };
-var DRAWS_NOTHING = new THREE37.MeshBasicMaterial({ visible: false });
+var DRAWS_NOTHING = new THREE36.MeshBasicMaterial({ visible: false });
 var VEIL_SHADER = {
   vertexShader: `attribute vec3 aColor; attribute float aAim; varying vec2 vUv; varying vec3 vColor; varying float vAim;
     void main(){ vUv = uv; vColor = aColor; vAim = aAim; gl_Position = projectionMatrix * modelViewMatrix * instanceMatrix * vec4(position, 1.0); }`,
@@ -23613,20 +23380,20 @@ var GLOW_SHADER = {
 var veilMaterial = null;
 var glowMaterial = null;
 function doorVeilMaterial() {
-  return veilMaterial ??= new THREE37.ShaderMaterial({
+  return veilMaterial ??= new THREE36.ShaderMaterial({
     name: "nswp door veils",
-    side: THREE37.DoubleSide,
-    uniforms: { uTime: shared.time, uSize: { value: new THREE37.Vector2(PORTAL_WIDTH, PORTAL_HEIGHT) }, uSpring: { value: PORTAL_SPRING } },
+    side: THREE36.DoubleSide,
+    uniforms: { uTime: shared.time, uSize: { value: new THREE36.Vector2(PORTAL_WIDTH, PORTAL_HEIGHT) }, uSpring: { value: PORTAL_SPRING } },
     ...VEIL_SHADER
   });
 }
 function doorGlowMaterial() {
-  return glowMaterial ??= new THREE37.ShaderMaterial({
+  return glowMaterial ??= new THREE36.ShaderMaterial({
     name: "nswp door lights",
     transparent: true,
     depthWrite: false,
-    blending: THREE37.AdditiveBlending,
-    side: THREE37.DoubleSide,
+    blending: THREE36.AdditiveBlending,
+    side: THREE36.DoubleSide,
     uniforms: { uSpring: { value: PORTAL_SPRING }, uRadius: { value: PORTAL_WIDTH / 2 + 0.09 }, uStrength: { value: DOOR_GLOW_STRENGTH } },
     ...GLOW_SHADER
   });
@@ -23648,7 +23415,7 @@ ${f.replace("uniform vec3 uAccent; ", "").replace("uniform float uAim; ", "")}`;
 }
 var wireMaterial = null;
 function doorWireMaterial() {
-  return wireMaterial ??= new THREE37.ShaderMaterial({
+  return wireMaterial ??= new THREE36.ShaderMaterial({
     name: "nswp door neon",
     vertexShader: `attribute vec3 aColor; varying vec3 vColor; void main(){ vColor = aColor; gl_Position = projectionMatrix * modelViewMatrix * instanceMatrix * vec4(position, 1.0); }`,
     fragmentShader: `varying vec3 vColor; void main(){ gl_FragColor = vec4(vColor, 1.0);
@@ -23663,6 +23430,7 @@ var Batch = class {
     this.name = name;
     this.root = root;
     this.mesh = this.make(4);
+    holdUntilWarm(this.mesh, { withinMs: WARM.doorsWithinMs });
     this.colors = this.mesh.geometry.getAttribute("aColor");
     this.aims = this.mesh.geometry.getAttribute("aAim");
   }
@@ -23673,17 +23441,17 @@ var Batch = class {
   mesh;
   colors;
   aims;
-  box = new THREE37.Box3();
-  sphere = new THREE37.Sphere();
-  corner = new THREE37.Vector3();
+  box = new THREE36.Box3();
+  sphere = new THREE36.Sphere();
+  corner = new THREE36.Vector3();
   make(size) {
     const shape = this.geometry();
-    const g = new THREE37.BufferGeometry();
+    const g = new THREE36.BufferGeometry();
     g.setIndex(shape.getIndex());
     for (const [name, attr] of Object.entries(shape.attributes)) g.setAttribute(name, attr);
-    g.setAttribute("aColor", new THREE37.InstancedBufferAttribute(new Float32Array(size * 3), 3));
-    g.setAttribute("aAim", new THREE37.InstancedBufferAttribute(new Float32Array(size), 1));
-    const mesh = new THREE37.InstancedMesh(g, this.material, size);
+    g.setAttribute("aColor", new THREE36.InstancedBufferAttribute(new Float32Array(size * 3), 3));
+    g.setAttribute("aAim", new THREE36.InstancedBufferAttribute(new Float32Array(size), 1));
+    const mesh = new THREE36.InstancedMesh(g, this.material, size);
     mesh.name = this.name;
     mesh.count = 0;
     mesh.visible = false;
@@ -23692,7 +23460,7 @@ var Batch = class {
     mesh.userData.nswpNoHit = true;
     mesh.raycast = () => {
     };
-    mesh.boundingSphere = new THREE37.Sphere();
+    mesh.boundingSphere = new THREE36.Sphere();
     return mesh;
   }
   /** Room for `n`: a bigger mesh in this one's place when it is full. */
@@ -23743,7 +23511,7 @@ var Batch = class {
   }
 };
 var KINDS = [
-  { name: "nswp door veils", material: doorVeilMaterial, shape: () => veilShape ??= new THREE37.PlaneGeometry(PORTAL_WIDTH, PORTAL_HEIGHT), mesh: (d) => d.veil, color: (d) => d.veilColor },
+  { name: "nswp door veils", material: doorVeilMaterial, shape: () => veilShape ??= new THREE36.PlaneGeometry(PORTAL_WIDTH, PORTAL_HEIGHT), mesh: (d) => d.veil, color: (d) => d.veilColor },
   { name: "nswp door lights", material: doorGlowMaterial, shape: () => shapes.glow(), mesh: (d) => d.glow, color: (d) => d.glowColor },
   { name: "nswp door frames", material: doorFrameMaterial, shape: () => shapes.arch(), mesh: (d) => d.frameKind === "alloy" ? d.frame : null, color: (d) => d.veilColor },
   { name: "nswp door neon", material: doorWireMaterial, shape: () => shapes.wire(), mesh: (d) => d.frameKind === "wire" ? d.frame : null, color: (d) => d.veilColor }
@@ -23764,12 +23532,11 @@ var drawn2 = KINDS.map(() => ({ meshes: [], colors: [], aims: [] }));
 function frame(scene) {
   let own = scenes.get(scene);
   if (!own) {
-    const root = new THREE37.Group();
+    const root = new THREE36.Group();
     root.name = "nswp-door-batch";
     root.matrixAutoUpdate = false;
     root.matrixWorldAutoUpdate = false;
     root.userData.nswpNoHit = true;
-    holdUntilWarm(root);
     own = { root, batches: KINDS.map((k) => new Batch(k.shape, k.material(), k.name, root)) };
     scenes.set(scene, own);
   }
@@ -23800,6 +23567,421 @@ function noticeDoor(door, t) {
   let root = door.veil;
   while (root.parent) root = root.parent;
   if (root.isScene) onSceneFrame(root, run);
+}
+
+// packages/sdk/src/door-offers.ts
+var OFFER_TILE = 0.24;
+var GAP3 = 0.03;
+var OFFER_COLUMN_X = -(PORTAL_WIDTH / 2 + 0.34);
+var FOOT2 = 0.32;
+function doorOfferPlaces(count2) {
+  const n = Math.max(0, Math.floor(count2));
+  return Array.from({ length: n }, (_, i) => [OFFER_COLUMN_X, FOOT2 + (n - 1 - i) * (OFFER_TILE + GAP3), 0.05]);
+}
+var tileGeo = new THREE37.PlaneGeometry(OFFER_TILE, OFFER_TILE);
+var TARGET = new THREE37.MeshBasicMaterial({ visible: false });
+TARGET.name = "nswp offer tile (ray target)";
+var OFFER_TILES_KEPT = 64;
+var CELL = 128;
+var SHEET = 1024;
+var PER_ROW = SHEET / CELL;
+var pages = [];
+var tiles = /* @__PURE__ */ new Map();
+var tileKey = (icon2, on, color, pointed) => `${icon2}|${on ? 1 : 0}|${pointed ? 1 : 0}|${color.getHexString()}`;
+function newPage() {
+  const texture = new THREE37.DataTexture(null, SHEET, SHEET, THREE37.RGBAFormat, THREE37.UnsignedByteType);
+  texture.colorSpace = THREE37.SRGBColorSpace;
+  texture.flipY = true;
+  texture.unpackAlignment = 4;
+  texture.magFilter = THREE37.LinearFilter;
+  texture.minFilter = THREE37.LinearMipmapLinearFilter;
+  texture.generateMipmaps = true;
+  texture.anisotropy = 4;
+  texture.source.dataReady = false;
+  texture.name = `nswp offer tiles page ${pages.length}`;
+  texture.needsUpdate = true;
+  const material = new THREE37.MeshBasicMaterial({ map: texture, transparent: true, toneMapped: false });
+  material.name = "nswp offer tiles";
+  material.onBeforeCompile = (shader) => {
+    shader.vertexShader = shader.vertexShader.replace("#include <common>", "#include <common>\nattribute vec4 aRect;").replace("#include <uv_vertex>", "#include <uv_vertex>\n	vMapUv = ( mapTransform * vec3( mix( aRect.xy, aRect.zw, uv ), 1.0 ) ).xy;");
+  };
+  material.customProgramCacheKey = () => "nswp offer tiles, a quad an instance";
+  const page = { index: pages.length, texture, material, free: Array.from({ length: PER_ROW * PER_ROW }, (_, i) => i) };
+  pages.push(page);
+  return page;
+}
+function takeCell() {
+  for (const page2 of pages) if (page2.free.length) return { page: page2, cell: page2.free.shift() };
+  for (const [k, t] of tiles) {
+    if (t.users > 0) continue;
+    tiles.delete(k);
+    return { page: t.page, cell: t.cell };
+  }
+  const page = newPage();
+  return { page, cell: page.free.shift() };
+}
+function takeTile(icon2, on, color, pointed) {
+  const key = tileKey(icon2, on, color, pointed);
+  let tile = tiles.get(key);
+  if (tile) tiles.delete(key);
+  else tile = { canvas: tileCanvas(icon2, on, color, pointed), ...takeCell(), users: 0, sent: false };
+  tile.users++;
+  tiles.set(key, tile);
+  return { key, tile };
+}
+function giveTile(key) {
+  const tile = key ? tiles.get(key) : void 0;
+  if (!tile) return;
+  tile.users = Math.max(0, tile.users - 1);
+  let idle = 0;
+  for (const t of tiles.values()) if (t.users === 0) idle++;
+  for (const [k, t] of tiles) {
+    if (idle <= OFFER_TILES_KEPT) break;
+    if (t.users > 0) continue;
+    tiles.delete(k);
+    t.page.free.push(t.cell);
+    idle--;
+  }
+}
+function cellUV(cell) {
+  const x = cell % PER_ROW * CELL;
+  const y = Math.floor(cell / PER_ROW) * CELL;
+  const inset = 0.5;
+  return [(x + inset) / SHEET, 1 - (y + CELL - inset) / SHEET, (x + CELL - inset) / SHEET, 1 - (y + inset) / SHEET];
+}
+var scratch = null;
+var at2 = new THREE37.Vector2();
+var watched = /* @__PURE__ */ new WeakSet();
+function sendTiles(renderer, shown2) {
+  const canvas = renderer.domElement;
+  if (canvas && !watched.has(canvas)) {
+    watched.add(canvas);
+    canvas.addEventListener?.("webglcontextrestored", () => {
+      for (const t of tiles.values()) t.sent = false;
+    });
+  }
+  const unsent = [...new Set(shown2)].filter((t) => !t.sent);
+  if (!unsent.length) return;
+  if (!scratch) {
+    const c = document.createElement("canvas");
+    c.width = c.height = CELL;
+    scratch = new THREE37.CanvasTexture(c);
+    scratch.colorSpace = THREE37.SRGBColorSpace;
+    scratch.flipY = true;
+    scratch.generateMipmaps = false;
+    scratch.minFilter = THREE37.LinearFilter;
+  }
+  const pen = scratch.image.getContext("2d");
+  unsent.forEach((t, i) => {
+    pen.clearRect(0, 0, CELL, CELL);
+    pen.drawImage(t.canvas, 0, 0);
+    scratch.needsUpdate = true;
+    t.page.texture.mipmapsAutoUpdate = !unsent.slice(i + 1).some((o) => o.page === t.page);
+    const x = t.cell % PER_ROW * CELL;
+    const y = Math.floor(t.cell / PER_ROW) * CELL;
+    renderer.copyTextureToTexture(scratch, t.page.texture, null, at2.set(x, SHEET - y - CELL));
+    t.page.texture.mipmapsAutoUpdate = true;
+    t.sent = true;
+  });
+}
+var liveColumns = /* @__PURE__ */ new Set();
+var quadShape = new THREE37.PlaneGeometry(OFFER_TILE, OFFER_TILE);
+var quadReach = Math.SQRT1_2 * OFFER_TILE;
+var PageTiles = class {
+  constructor(page, root) {
+    this.page = page;
+    this.root = root;
+    this.mesh = this.make(16);
+    this.rects = this.mesh.geometry.getAttribute("aRect");
+    root.add(this.mesh);
+    holdUntilWarm(this.mesh, { withinMs: WARM.doorsWithinMs });
+  }
+  page;
+  root;
+  mesh;
+  rects;
+  box = new THREE37.Box3();
+  point = new THREE37.Vector3();
+  make(size) {
+    const g = new THREE37.BufferGeometry();
+    g.setIndex(quadShape.getIndex());
+    for (const [name, attr] of Object.entries(quadShape.attributes)) g.setAttribute(name, attr);
+    g.setAttribute("aRect", new THREE37.InstancedBufferAttribute(new Float32Array(size * 4), 4));
+    const mesh = new THREE37.InstancedMesh(g, this.page.material, size);
+    mesh.name = "nswp offer tiles";
+    mesh.count = 0;
+    mesh.visible = false;
+    mesh.matrixAutoUpdate = false;
+    mesh.matrixWorldAutoUpdate = false;
+    mesh.userData.nswpNoHit = true;
+    mesh.raycast = () => {
+    };
+    mesh.boundingSphere = new THREE37.Sphere();
+    return mesh;
+  }
+  /** These tiles, where these matrices put them, drawn this frame. */
+  write(at3, cells) {
+    const n = at3.length;
+    if (n > this.rects.count) {
+      let next = this.rects.count;
+      while (next < n) next *= 2;
+      const old = this.mesh;
+      this.mesh = this.make(next);
+      this.rects = this.mesh.geometry.getAttribute("aRect");
+      old.removeFromParent();
+      old.dispose();
+    }
+    const mesh = this.mesh;
+    if (mesh.parent !== this.root) this.root.add(mesh);
+    const r = this.rects.array;
+    const box = this.box.makeEmpty();
+    for (let i = 0; i < n; i++) {
+      mesh.setMatrixAt(i, at3[i]);
+      const [u0, v0, u1, v1] = cellUV(cells[i]);
+      r[i * 4] = u0;
+      r[i * 4 + 1] = v0;
+      r[i * 4 + 2] = u1;
+      r[i * 4 + 3] = v1;
+      this.point.setFromMatrixPosition(at3[i]);
+      box.expandByPoint(this.point);
+    }
+    mesh.count = n;
+    mesh.visible = n > 0;
+    if (n > 0) {
+      mesh.instanceMatrix.needsUpdate = true;
+      this.rects.needsUpdate = true;
+      box.getBoundingSphere(mesh.boundingSphere);
+      mesh.boundingSphere.radius += quadReach;
+    }
+  }
+};
+var tileScenes = /* @__PURE__ */ new WeakMap();
+function shownIn2(o, scene) {
+  let top = null;
+  for (; o; o = o.parent) {
+    if (!o.visible) return false;
+    top = o;
+  }
+  return top === scene;
+}
+var matrices = /* @__PURE__ */ new Map();
+var spare = [];
+var frameTiles = (renderer, scene) => {
+  let own = tileScenes.get(scene);
+  if (!own && !liveColumns.size) return;
+  if (!own) {
+    const root = new THREE37.Group();
+    root.name = "nswp-offer-tiles";
+    root.matrixAutoUpdate = false;
+    root.matrixWorldAutoUpdate = false;
+    root.userData.nswpNoHit = true;
+    own = { root, pages: /* @__PURE__ */ new Map() };
+    tileScenes.set(scene, own);
+  }
+  if (own.root.parent !== scene) scene.add(own.root);
+  for (const m of matrices.values()) {
+    spare.push(...m.at.splice(0));
+    m.cells.length = 0;
+  }
+  const shown2 = [];
+  for (const { column, quads } of liveColumns) {
+    if (!shownIn2(column, scene)) continue;
+    for (const { at: at3, tile } of quads) {
+      let m = matrices.get(tile.page);
+      if (!m) matrices.set(tile.page, m = { at: [], cells: [] });
+      m.at.push((spare.pop() ?? new THREE37.Matrix4()).copy(column.matrixWorld).multiply(TRANSLATE.makeTranslation(at3.x, at3.y, at3.z)));
+      m.cells.push(tile.cell);
+      shown2.push(tile);
+    }
+  }
+  sendTiles(renderer, shown2);
+  for (const page of pages) {
+    const m = matrices.get(page);
+    let p = own.pages.get(page);
+    if (!p && !m?.at.length) continue;
+    if (!p) own.pages.set(page, p = new PageTiles(page, own.root));
+    p.write(m?.at ?? [], m?.cells ?? []);
+  }
+};
+var TRANSLATE = new THREE37.Matrix4();
+var looking = null;
+var hookedScenes = /* @__PURE__ */ new WeakSet();
+function lookForScenes() {
+  const look2 = () => {
+    let waiting = false;
+    for (const { column } of liveColumns) {
+      let top = column;
+      while (top.parent) top = top.parent;
+      if (!top.isScene) {
+        waiting = true;
+        continue;
+      }
+      if (hookedScenes.has(top)) continue;
+      hookedScenes.add(top);
+      onSceneFrame(top, frameTiles);
+    }
+    if (!waiting && looking) {
+      clearInterval(looking);
+      looking = null;
+    } else if (waiting && !looking) looking = setInterval(look2, 250);
+  };
+  look2();
+  queueMicrotask(look2);
+}
+function offerTilesOf(scene) {
+  return [...tileScenes.get(scene)?.pages.values() ?? []].map((p) => p.mesh);
+}
+function offerTilesInfo() {
+  return { drawn: tiles.size, idle: [...tiles.values()].filter((t) => t.users === 0).length };
+}
+function tileCanvas(icon2, on, color, pointed) {
+  const size = CELL;
+  const canvas = document.createElement("canvas");
+  canvas.width = canvas.height = size;
+  const pen = canvas.getContext("2d");
+  const css2 = `#${color.getHexString()}`;
+  pen.fillStyle = on ? "rgba(6, 12, 14, 0.86)" : "rgba(6, 10, 12, 0.6)";
+  pen.fillRect(0, 0, size, size);
+  if (on) {
+    pen.globalAlpha = pointed ? 0.34 : 0.2;
+    pen.fillStyle = css2;
+    pen.fillRect(0, 0, size, size);
+    pen.globalAlpha = 1;
+  }
+  pen.lineWidth = on || pointed ? 6 : 3;
+  pen.strokeStyle = on ? css2 : pointed ? "rgba(214, 226, 236, 0.75)" : "rgba(160, 174, 186, 0.34)";
+  pen.strokeRect(3, 3, size - 6, size - 6);
+  const scale = size * 0.66 / 24;
+  pen.translate(size * 0.17, size * 0.17);
+  pen.scale(scale, scale);
+  pen.lineWidth = on ? 2 : 1.6;
+  pen.lineCap = "round";
+  pen.lineJoin = "round";
+  pen.strokeStyle = on ? pointed ? "#ffffff" : css2 : pointed ? "rgba(214, 226, 236, 0.8)" : "rgba(160, 174, 186, 0.42)";
+  pen.stroke(new Path2D(ICONS[icon2]));
+  return canvas;
+}
+function createDoorOffers(offers = [], opts = {}) {
+  const color = new THREE37.Color(opts.color ?? 5032432);
+  const textColor = opts.textColor ?? "#f2f3f6";
+  const group = new THREE37.Group();
+  group.name = "door-offers";
+  const targets = [];
+  let shown2 = [];
+  let pointed = null;
+  let label = null;
+  let labelled = "";
+  const column = new THREE37.Mesh(new THREE37.BufferGeometry(), DRAWS_NOTHING);
+  column.name = "offer-tiles";
+  group.add(column);
+  const live = { column, quads: [] };
+  const drawColumn = () => {
+    const quads = targets.map((t) => ({ at: t.position, tile: tiles.get(t.userData.tile) })).filter((q) => q.tile);
+    live.quads = quads;
+    if (quads.length) liveColumns.add(live);
+    else liveColumns.delete(live);
+    lookForScenes();
+    const used = [...new Set(quads.map((q) => q.tile.page))].sort((a, b) => a.index - b.index);
+    const position = [];
+    const uv = [];
+    const index = [];
+    const geometry = new THREE37.BufferGeometry();
+    const h = OFFER_TILE / 2;
+    used.forEach((page, g) => {
+      const first = index.length;
+      for (const { at: at3, tile } of quads) {
+        if (tile.page !== page) continue;
+        const v = position.length / 3;
+        const [u0, v0, u1, v1] = cellUV(tile.cell);
+        position.push(at3.x - h, at3.y - h, at3.z, at3.x + h, at3.y - h, at3.z, at3.x + h, at3.y + h, at3.z, at3.x - h, at3.y + h, at3.z);
+        uv.push(u0, v0, u1, v0, u1, v1, u0, v1);
+        index.push(v, v + 1, v + 2, v, v + 2, v + 3);
+      }
+      geometry.addGroup(first, index.length - first, g);
+    });
+    geometry.setAttribute("position", new THREE37.Float32BufferAttribute(position, 3));
+    geometry.setAttribute("uv", new THREE37.Float32BufferAttribute(uv, 2));
+    geometry.setIndex(index);
+    geometry.computeBoundingSphere();
+    column.geometry.dispose();
+    column.geometry = geometry;
+    column.visible = quads.length > 0;
+  };
+  const paint = (mesh, offer) => {
+    const was = mesh.userData.tile;
+    const { key } = takeTile(OFFER_ICONS[offer.id], offer.on, color, offer.id === pointed);
+    giveTile(was);
+    mesh.userData.tile = key;
+  };
+  const dropLabel = () => {
+    if (!label) return;
+    group.remove(label);
+    label.material.map?.dispose();
+    label.material.dispose();
+    label = null;
+    labelled = "";
+  };
+  const api = {
+    group,
+    targets,
+    offerOf(object) {
+      const i = object ? targets.indexOf(object) : -1;
+      return i >= 0 ? shown2[i] ?? null : null;
+    },
+    point(offer, words = false) {
+      const next = offer && shown2.some((o) => o.id === offer.id) ? offer.id : null;
+      if (next !== pointed) {
+        const before = pointed;
+        pointed = next;
+        shown2.forEach((o, i) => {
+          if (o.id === before || o.id === next) paint(targets[i], o);
+        });
+        drawColumn();
+      }
+      const say = words && next ? `${shown2.find((o) => o.id === next).name}
+${shown2.find((o) => o.id === next).words}` : "";
+      if (say === labelled) return;
+      dropLabel();
+      if (!say) return;
+      label = textSprite(say, textColor, 1.5);
+      label.position.set(0, 1.55, 0.4);
+      label.renderOrder = 5;
+      label.material.depthTest = false;
+      group.add(label);
+      labelled = say;
+    },
+    set(next) {
+      const door = new Set(DOOR_OFFERS);
+      const lines = next.filter((o) => door.has(o.id));
+      if (lines.length === shown2.length && lines.every((o, i) => o.id === shown2[i].id && o.on === shown2[i].on)) {
+        shown2 = lines;
+        return;
+      }
+      shown2 = lines;
+      for (const mesh of targets.splice(0)) {
+        group.remove(mesh);
+        giveTile(mesh.userData.tile);
+      }
+      pointed = null;
+      dropLabel();
+      doorOfferPlaces(shown2.length).forEach((at3, i) => {
+        const mesh = new THREE37.Mesh(tileGeo, TARGET);
+        mesh.name = `offer:${shown2[i].id}`;
+        mesh.position.set(...at3);
+        paint(mesh, shown2[i]);
+        targets.push(mesh);
+        group.add(mesh);
+      });
+      drawColumn();
+    },
+    dispose() {
+      api.set([]);
+      liveColumns.delete(live);
+      column.geometry.dispose();
+    }
+  };
+  api.set(offers);
+  return api;
 }
 
 // packages/sdk/src/solids.ts
@@ -24574,10 +24756,10 @@ export {
   HELD_OVER,
   isDrawnOver,
   drawnOver,
-  overHatLimits,
   withinBudget,
   fitToSize,
   createItems,
+  overHatLimits2 as overHatLimits,
   runInBox,
   paintHealth,
   createPlay,
@@ -24607,6 +24789,7 @@ export {
   OFFER_COLUMN_X,
   doorOfferPlaces,
   OFFER_TILES_KEPT,
+  offerTilesOf,
   offerTilesInfo,
   createDoorOffers,
   MAIN_DOOR_SPOTS,

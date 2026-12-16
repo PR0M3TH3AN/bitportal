@@ -53,6 +53,8 @@ export interface DoorOffers {
  * (BitPortal's soak trial, 2026-12-03: 140 to 1,160 new canvases a minute before).
  */
 export declare const OFFER_TILES_KEPT = 64;
+/** This scene's meshes of tiles, a page each: for tests and the draw-budget trial. */
+export declare function offerTilesOf(scene: THREE.Scene): THREE.InstancedMesh[];
 /** How many tile pictures are drawn, and how many no door shows: for tests. */
 export declare function offerTilesInfo(): {
     drawn: number;

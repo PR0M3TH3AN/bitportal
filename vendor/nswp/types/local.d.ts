@@ -30,7 +30,10 @@ export declare const LOCAL_MAP_PATH = "/.well-known/nswp-local.json";
  * events, one `built` each time. A deployed site has nothing there, and only a page on a local host asks.
  */
 export declare const LOCAL_BUILD_PATH = "/.well-known/nswp-build";
-/** How long a door waits for a map that hasn't come, in milliseconds. */
+/**
+ * How long a map may be in coming before the console says so, in milliseconds. On a local host the map is always
+ * waited for: never given up on for the real address (2026-12-16, below).
+ */
 export declare const LOCAL_MAP_WAIT = 2000;
 /** The most entries a map may have. */
 export declare const LOCAL_MAP_LIMIT = 64;
