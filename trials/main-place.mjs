@@ -18,6 +18,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { servedFrom, ICE_FROM, iceStandIn } from "./served.mjs";
 import { SEALED } from "./sealed.mjs";
+import { SIGN_IN_ORIGIN } from "./served.mjs";
 
 const NSWP = process.env.NSWP ?? `${process.env.HOME}/Documents/GitHub/Nostr-Spatial-Web-Protocol--NSWP-`;
 const pw = await import(`${NSWP}/node_modules/playwright-core/index.mjs`);
@@ -60,7 +61,7 @@ try {
     const url = new URL(route.request().url());
     if (url.protocol === "data:" || url.protocol === "blob:") return route.continue();
     // Ours is login.bitportal.network; the worlds still sign in at bitlogin.network until the kit points them here.
-    if (url.origin === "https://login.bitportal.network" || url.origin === "https://bitlogin.network") return route.fulfill({ status: 200, contentType: "text/html", body: "<!doctype html><title>stand-in</title>" });
+    if (url.origin === "https://login.bitportal.network" || url.origin === "https://bitlogin.network" || url.origin === SIGN_IN_ORIGIN) return route.fulfill({ status: 200, contentType: "text/html", body: "<!doctype html><title>stand-in</title>" });
     // The world, as it is live: read only.
     if (url.origin === WORLD) return ["GET", "HEAD"].includes(route.request().method()) ? route.continue() : route.abort();
     if (url.origin !== PORTAL) {

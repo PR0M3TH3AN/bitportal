@@ -21,6 +21,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { servedFrom } from "./served.mjs";
 import { SEALED } from "./sealed.mjs";
+import { SIGN_IN_ORIGIN } from "./served.mjs";
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const HOSTS = path.join(HERE, "stand-ins", "agents");
@@ -212,7 +213,7 @@ async function contextWith(seed, viewport) {
     if (u.origin === PORTAL && u.pathname === "/vendor/bitlogin/bitlogin-client.js") return route.fulfill({ status: 200, contentType: "text/javascript; charset=utf-8", body: STAND_IN_CLIENT });
     if (u.origin === PORTAL && u.pathname === "/trial/nswp-core.js") return route.fulfill({ status: 200, contentType: "text/javascript; charset=utf-8", body: fs.readFileSync(CORE) });
     if (u.origin === PORTAL) return portal(route, u.pathname);
-    if (u.origin === "https://login.bitportal.network" || u.origin === "https://bitlogin.network") return route.fulfill({ status: 200, contentType: "text/html", body: "<!doctype html><title>stand-in</title>" });
+    if (u.origin === "https://login.bitportal.network" || u.origin === "https://bitlogin.network" || u.origin === SIGN_IN_ORIGIN) return route.fulfill({ status: 200, contentType: "text/html", body: "<!doctype html><title>stand-in</title>" });
     return route.abort();
   });
   return ctx;
