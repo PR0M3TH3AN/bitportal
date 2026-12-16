@@ -1,7 +1,7 @@
 import { a as b } from "./bitlogin-shared-PTIqjWaJ.js";
-import { aH as A, aL as L, aK as $, aI as H, aM as K } from "./bitlogin-shared-CjnXlfWT.js";
+import { aI as A, aJ as L, aK as $, aL as J, aM as K } from "./bitlogin-shared-BbUOttxC.js";
 import { a as P } from "./bitlogin-shared-CXbqrlGD.js";
-const ke = "bitlogin-lock-keeper-2", Y = "bitlogin-lock-keeper", we = ["bitlogin-lock-keeper", ".js"].join(""), q = "bitlogin:lock-keeper-gone", J = 900, V = "bitlogin:lock-keeper-port", Z = 5 * 6e4, I = 2e4, Q = 3 * I, X = 32;
+const ke = "bitlogin-lock-keeper-2", Y = "bitlogin-lock-keeper", we = ["bitlogin-lock-keeper", ".js"].join(""), q = "bitlogin:lock-keeper-gone", H = 900, V = "bitlogin:lock-keeper-port", Z = 5 * 6e4, I = 2e4, Q = 3 * I, X = 32;
 function T(e) {
   return e instanceof Uint8Array && e.length === X ? e.slice() : null;
 }
@@ -102,7 +102,7 @@ const M = "bitlogin:lock:v1", ie = "bitlogin/lock/device/v1", ae = A("bitlogin:l
   /** Wrong tries, with the PIN or the device, before the record is removed. */
   tries: 5,
   /** Unused for this long, an unlocked session locks itself. In seconds. */
-  idleSec: J
+  idleSec: H
 }, d = (e) => {
   const t = new Uint8Array(e.byteLength);
   return t.set(e), t.buffer;
@@ -124,7 +124,7 @@ async function G(e, t) {
     return null;
   }
 }
-const D = (e) => $(H(ae, e), ie, 32), _ = (e) => !!e && typeof e == "object" && typeof e.iv == "string" && typeof e.wrapped == "string";
+const D = (e) => $(J(ae, e), ie, 32), _ = (e) => !!e && typeof e == "object" && typeof e.iv == "string" && typeof e.wrapped == "string";
 async function v(e) {
   let t;
   try {

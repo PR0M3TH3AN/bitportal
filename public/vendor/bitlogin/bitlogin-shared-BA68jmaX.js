@@ -1,7 +1,7 @@
-import { w as d, y, aE as M, x as k, ad as C, aF as I, aG as K } from "./bitlogin-shared-CjnXlfWT.js";
-const J = "nswp:pairq", O = "q1", x = 180, X = 2e3, Q = /^[0-9a-f]{64}$/u, j = /^[A-Za-z0-9_-]{22}$/u;
+import { w as d, y, aF as L, x as k, ad as C, aG as I, aH as K } from "./bitlogin-shared-BbUOttxC.js";
+const J = "nswp:pairq", N = "q1", x = 180, X = 2e3, Q = /^[0-9a-f]{64}$/u, H = /^[A-Za-z0-9_-]{22}$/u;
 function Y(t, e, n) {
-  return `${t}/headset/#${O}.${e}.${n}`;
+  return `${t}/headset/#${N}.${e}.${n}`;
 }
 function Z(t) {
   if (typeof t != "string" || t.length > 300) return null;
@@ -10,14 +10,14 @@ function Z(t) {
   const n = t.slice(0, e);
   if (!n || d(n) !== n) return null;
   const r = t.slice(e + 10).split(".");
-  return r.length !== 3 || r[0] !== O || !Q.test(r[1]) || !j.test(r[2]) ? null : { phoneAt: n, phoneKey: r[1], secret: r[2] };
+  return r.length !== 3 || r[0] !== N || !Q.test(r[1]) || !H.test(r[2]) ? null : { phoneAt: n, phoneKey: r[1], secret: r[2] };
 }
-const N = async (t) => new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(t))), H = (t) => Array.from(t, (e) => e.toString(16).padStart(2, "0")).join("");
+const O = async (t) => new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(t))), j = (t) => Array.from(t, (e) => e.toString(16).padStart(2, "0")).join("");
 async function tt(t) {
-  return H((await N(`bitlogin-pairq${t}`)).slice(0, 16));
+  return j((await O(`bitlogin-pairq${t}`)).slice(0, 16));
 }
 async function et(t, e, n, r, o) {
-  const s = await N(`bitlogin-pair-check${t}${e}${n}${r}${o}`);
+  const s = await O(`bitlogin-pair-check${t}${e}${n}${r}${o}`);
   return ((s[0] << 24 >>> 0) + (s[1] << 16) + (s[2] << 8) + s[3]) % 1e4;
 }
 const nt = (t) => String(t).padStart(4, "0");
@@ -35,13 +35,13 @@ function ot() {
   const t = crypto.getRandomValues(new Uint8Array(16));
   return btoa(String.fromCharCode(...t)).replace(/\+/gu, "-").replace(/\//gu, "_").replace(/=+$/u, "");
 }
-const st = 12e4, at = 3e4;
+const st = 12e4, at = 2e4, it = 3e4;
 class q extends Error {
   constructor() {
     super("That took too long."), this.name = "TookTooLong";
   }
 }
-function it(t, e) {
+function ct(t, e) {
   return new Promise((n, r) => {
     const o = setTimeout(() => r(new q()), e);
     t.then(
@@ -54,8 +54,8 @@ function it(t, e) {
     );
   });
 }
-const A = "https://login.bitportal.network", w = "https://bitlogin.network", ct = "bitportal.network", ut = "bitlogin:moved-in:v1", lt = (t) => t === A || y(t), yt = (t, e) => typeof e == "string" && (t === w && e === A || y(t) && y(e) && t !== e), R = (t) => Array.from(t, (e) => e.toString(16).padStart(2, "0")).join(""), T = (t) => typeof t == "string" && /^[0-9a-f]{64}$/u.test(t) ? Uint8Array.from(t.match(/.{2}/gu), (e) => Number.parseInt(e, 16)) : null, $ = (t) => !!t && typeof t == "object" && typeof t.id == "string";
-function dt(t) {
+const A = "https://login.bitportal.network", w = "https://bitlogin.network", ut = "bitportal.network", lt = "bitlogin:moved-in:v1", yt = (t) => t === A || y(t), dt = (t, e) => typeof e == "string" && (t === w && e === A || y(t) && y(e) && t !== e), R = (t) => Array.from(t, (e) => e.toString(16).padStart(2, "0")).join(""), _ = (t) => typeof t == "string" && /^[0-9a-f]{64}$/u.test(t) ? Uint8Array.from(t.match(/.{2}/gu), (e) => Number.parseInt(e, 16)) : null, $ = (t) => !!t && typeof t == "object" && typeof t.id == "string";
+function ft(t) {
   return {
     key: R(t.everydayPrivateKey),
     accountId: t.accountId,
@@ -67,13 +67,13 @@ function dt(t) {
     ...typeof t.everydayKeyDerived == "boolean" ? { everydayKeyDerived: t.everydayKeyDerived } : {}
   };
 }
-function ft(t) {
+function pt(t) {
   if (!t || typeof t != "object") return null;
-  const e = t, n = T(e.key);
+  const e = t, n = _(e.key);
   if (!n) return null;
   if (typeof e.accountId != "string" || typeof e.recoveryPublicKey != "string" || !$(e.activeCredentialEvent) || !$(e.activeRecoveryEvent))
     return n.fill(0), null;
-  const r = T(e.vaultRoot);
+  const r = _(e.vaultRoot);
   return {
     everydayPrivateKey: n,
     accountId: e.accountId,
@@ -85,50 +85,50 @@ function ft(t) {
     ...typeof e.everydayKeyDerived == "boolean" ? { everydayKeyDerived: e.everydayKeyDerived } : {}
   };
 }
-const pt = R, gt = T, vt = !0, B = "Signing in a headset from your phone is paused while we make it safe. Sign in on the headset with the sign-in window instead.";
-function bt() {
+const gt = R, vt = _, bt = !0, B = "Signing in a headset from your phone is paused while we make it safe. Sign in on the headset with the sign-in window instead.";
+function ht() {
   throw Object.assign(new Error(B), { code: "paused" });
 }
-const V = 27304, F = 300, ht = 1200, Et = 120, W = "nswp:pair", D = "0123456789ABCDEFGHJKMNPQRSTVWXYZ";
-function mt() {
+const V = 27304, F = 300, Et = 1200, mt = 120, W = "nswp:pair", D = "0123456789ABCDEFGHJKMNPQRSTVWXYZ";
+function wt() {
   const t = crypto.getRandomValues(new Uint8Array(8)), e = Array.from(t, (n) => D[n & 31]).join("");
   return `${e.slice(0, 4)}-${e.slice(4)}`;
 }
-function _(t) {
+function T(t) {
   if (typeof t != "string") return "";
   const e = t.toUpperCase().replace(/[\s-]/gu, "").replace(/O/gu, "0").replace(/[IL]/gu, "1");
   return e.length !== 8 || ![...e].every((n) => D.includes(n)) ? "" : `${e.slice(0, 4)}-${e.slice(4)}`;
 }
-const wt = { memoryKiB: 19 * 1024, iterations: 2 }, At = 20, U = (t) => Array.from(t, (e) => e.toString(16).padStart(2, "0")).join(""), St = () => U(crypto.getRandomValues(new Uint8Array(16)));
-function Rt(t, e, n) {
-  const r = _(t), o = typeof e == "string" && /^[0-9a-f]{32}$/u.test(e) && typeof n == "string" && /^[0-9a-f]{64}$/u.test(n);
-  return r && o ? U(M(`bitlogin/pair/v2:hint:${e}:${n}:${r}`)).slice(0, 2) : "";
+const At = { memoryKiB: 19 * 1024, iterations: 2 }, St = 20, U = (t) => Array.from(t, (e) => e.toString(16).padStart(2, "0")).join(""), Rt = () => U(crypto.getRandomValues(new Uint8Array(16)));
+function _t(t, e, n) {
+  const r = T(t), o = typeof e == "string" && /^[0-9a-f]{32}$/u.test(e) && typeof n == "string" && /^[0-9a-f]{64}$/u.test(n);
+  return r && o ? U(L(`bitlogin/pair/v2:hint:${e}:${n}:${r}`)).slice(0, 2) : "";
 }
 function Tt(t) {
-  const e = _(t);
+  const e = T(t);
   return e ? new TextEncoder().encode(`bitlogin/pair/v2:${e}`) : null;
 }
 const P = (t, e) => `${t}/pair/#${e}`;
 function G(t, e) {
   return t === A ? w : y(t) && e && y(e) && d(e) === e ? e : t;
 }
-function _t(t, e, n) {
+function $t(t, e, n) {
   const r = G(t, n);
   return r === t ? P(r, e) : `${P(r, e)}@${t}`;
 }
-const L = (t) => t === w ? [w, A] : [t], $t = (t, e) => typeof e == "string" && d(e) === e && (L(t).includes(e) || y(t) && y(e));
-function Pt(t, e) {
+const M = (t) => t === w ? [w, A] : [t], Pt = (t, e) => typeof e == "string" && d(e) === e && (M(t).includes(e) || y(t) && y(e));
+function kt(t, e) {
   let n = t.replace(/^#/u, "");
   try {
     n = decodeURIComponent(n);
   } catch {
     return { code: "", page: e };
   }
-  const r = n.indexOf("@"), o = _(r < 0 ? n : n.slice(0, r)), s = r < 0 ? "" : n.slice(r + 1), i = s !== "" && d(s) === s && (L(e).includes(s) || y(e) && y(s));
+  const r = n.indexOf("@"), o = T(r < 0 ? n : n.slice(0, r)), s = r < 0 ? "" : n.slice(r + 1), i = s !== "" && d(s) === s && (M(e).includes(s) || y(e) && y(s));
   return { code: o, page: i ? s : e };
 }
 const b = /^[0-9a-f]{64}$/u, m = (t, e) => Array.isArray(t) ? t.find((n) => Array.isArray(n) && n[0] === e && typeof n[1] == "string")?.[1] : void 0;
-function kt(t, e) {
+function Ct(t, e) {
   const n = t;
   if (!n || n.kind !== V || typeof n.id != "string" || typeof n.pubkey != "string" || !b.test(n.pubkey)) return null;
   const r = m(n.tags, W), o = m(n.tags, "nswp:origin"), s = Number(m(n.tags, "expiration")), i = d(o);
@@ -145,7 +145,7 @@ function kt(t, e) {
   }
   return !f || !p ? null : { id: n.id, key: n.pubkey, hash: r, salt: f, hint: p, at: typeof n.created_at == "number" ? n.created_at : 0, site: i, device: l, expires: s, ...u ? { to: u } : {}, ...h && u ? { create: !0 } : {}, ...E && g && !h ? { account: E, page: g } : {}, ...c && u ? { wants: c } : {}, ...c && u && I(i) && [...c.sign, ...c.read].some((a) => K.includes(a)) ? { local: !0 } : {} };
 }
-function Ct(t, e, n, r) {
+function It(t, e, n, r) {
   const o = t;
   if (!o || o.kind !== V || typeof o.id != "string" || typeof o.pubkey != "string" || !b.test(o.pubkey)) return null;
   const s = Number(m(o.tags, "expiration"));
@@ -179,10 +179,10 @@ function Ct(t, e, n, r) {
     ...a && I(l) && [...a.sign, ...a.read].some((v) => K.includes(v)) ? { local: !0 } : {}
   };
 }
-function It(t) {
+function Kt(t) {
   return /OculusBrowser|Quest/u.test(t) ? "Meta Quest Browser" : /PicoBrowser|Pico/u.test(t) ? "Pico Browser" : /Wolvic/u.test(t) ? "Wolvic" : /visionOS|Vision Pro/u.test(t) ? "Apple Vision Pro" : "a browser";
 }
-function Kt(t) {
+function Nt(t) {
   const e = () => 10 + crypto.getRandomValues(new Uint32Array(1))[0] % 90, n = /* @__PURE__ */ new Set([t]);
   for (; n.size < 3; ) n.add(e());
   const r = [...n];
@@ -195,53 +195,54 @@ function Kt(t) {
 const Ot = () => 10 + crypto.getRandomValues(new Uint32Array(1))[0] % 90;
 export {
   Rt as A,
-  F as B,
-  J as C,
-  Ct as D,
-  X as E,
-  V as F,
-  Tt as G,
-  W as H,
-  Et as I,
-  ht as J,
-  kt as K,
-  bt as L,
-  A as M,
-  lt as N,
-  ut as O,
-  wt as P,
+  _t as B,
+  F as C,
+  J as D,
+  It as E,
+  X as F,
+  V as G,
+  Tt as H,
+  W as I,
+  mt as J,
+  Et as K,
+  Ct as L,
+  w as M,
+  ht as N,
+  yt as O,
+  At as P,
   x as Q,
-  gt as R,
-  st as S,
+  lt as R,
+  at as S,
   q as T,
-  ft as U,
-  ct as V,
-  dt as W,
-  pt as X,
-  w as a,
-  at as b,
-  vt as c,
+  vt as U,
+  pt as V,
+  ut as W,
+  ft as X,
+  gt as Y,
+  A as a,
+  it as b,
+  bt as c,
   B as d,
-  $t as e,
-  It as f,
-  _t as g,
-  L as h,
-  Kt as i,
-  G as j,
-  Z as k,
-  ot as l,
-  yt as m,
-  _ as n,
-  tt as o,
+  st as e,
+  Pt as f,
+  Kt as g,
+  M as h,
+  $t as i,
+  Nt as j,
+  G as k,
+  Z as l,
+  dt as m,
+  T as n,
+  ot as o,
   P as p,
   rt as q,
-  Pt as r,
+  kt as r,
   nt as s,
-  Y as t,
-  et as u,
-  Ot as v,
-  it as w,
-  At as x,
-  mt as y,
-  St as z
+  tt as t,
+  Y as u,
+  et as v,
+  ct as w,
+  Ot as x,
+  St as y,
+  wt as z
 };
