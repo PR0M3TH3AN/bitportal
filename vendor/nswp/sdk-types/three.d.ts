@@ -17,6 +17,7 @@ export { faceAsMeant, headYaw, turnAbout, turnVisitor } from "./turn.js";
 export { createChimera, speechVoice, voiceRanges, type SpeechVoice, type SpeechLine } from "./chimera.js";
 export { createGameHud, type GameButton } from "./game-hud.js";
 export { createConsole, type XrConsole } from "./console.js";
+export { createLeadHand, LEAD_HAND, type HandPose, type LeadHand } from "./lead-hand.js";
 import type { Controls } from "./ui/model.js";
 import { agentsAction, AGENTS_ROW } from "./ui/agents-row.js";
 import { type GoOptions } from "./index.js";

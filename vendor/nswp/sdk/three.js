@@ -199,7 +199,7 @@ import {
   worldSaves,
   worldSigner,
   youCard
-} from "./shared-GSVK2UXQ.js";
+} from "./shared-EAST37WF.js";
 import {
   DOCENT_LIMITS,
   DOCENT_MESH,
@@ -321,10 +321,12 @@ import {
   CANCELLED_RETRY_SEC,
   FROM_YOUR_PHONE,
   ITEM_BUDGET,
+  LEAD_HAND,
   TRYING_WORDS,
   allowScript,
   createBag,
   createCancelled,
+  createLeadHand,
   createPaidShown,
   createSelling,
   fetchCancelled,
@@ -339,7 +341,7 @@ import {
   setShowsItems,
   showsBought,
   showsItems
-} from "./shared-5TD7SWQL.js";
+} from "./shared-743L2I3B.js";
 import {
   askOwn,
   askWell,
@@ -431,6 +433,7 @@ export {
   JUMP_HEIGHT,
   JUMP_SPEED,
   KEY_TURN,
+  LEAD_HAND,
   LEVEL_RATE,
   LIBRARY_LIMITS,
   LOOK_BESIDE_GAP,
@@ -545,6 +548,7 @@ export {
   createItems,
   createJump,
   createKeyboard,
+  createLeadHand,
   createLibrary,
   createLookPreview,
   createMessages,

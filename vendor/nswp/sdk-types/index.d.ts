@@ -10,6 +10,7 @@
  */
 import { type Arrival, type MainPlace, type Issue, type NostrEvent, type AirlockUrlOptions, type PortalDestination } from "@nswp/core";
 import { type Form } from "./form.js";
+import type { DoorCard } from "./door-card.js";
 export { arrivedSettings, arriveWith, currentSettings, reportSettings, type TravelSettings } from "./settings.js";
 export { mayFetchUnasked } from "./unasked.js";
 export { BITLOGIN, BITLOGIN_ON_BITPORTAL, signerForPage, underBitPortal } from "./signer-site.js";
@@ -22,6 +23,7 @@ export type { Pose, Transform } from "@nswp/core";
 export { guestName } from "@nswp/core";
 export { dropBrought, somethingBrought, takeBrought, watchBrought, type Brought } from "./bring.js";
 export { createLeadHand, LEAD_HAND, type HandPose, type LeadHand } from "./lead-hand.js";
+export { doorCard, DOOR_CARD, type CardPicture, type DoorCard } from "./door-card.js";
 export declare function configure(opts: {
     defaultAirlock?: string;
     /**
@@ -174,6 +176,11 @@ export interface GoOptions {
     form?: Form;
     /** The visitor is moving the intense way here (`fps.enabled` at a desk, `input.intense` in a headset), and would go on doing so where they arrive. */
     moving?: "intense" | "casual";
+    /**
+     * What the door shows of where it leads (`doorCard(…)`), for a browser that takes doors itself to show on its
+     * Airlock's page, as this page's description: its third argument to `navigate`. An Airlock page isn't given it.
+     */
+    card?: DoorCard | null;
 }
 /**
  * Seconds a page waits on a browser that takes doors itself but gives no answer (its `navigate` returns no Promise)
@@ -248,7 +255,7 @@ declare global {
          * (browser/spec.md, section 2a).
          */
         nswp?: {
-            navigate?: (dest: PortalDestination, carried?: AirlockUrlOptions) => void | Promise<boolean>;
+            navigate?: (dest: PortalDestination, carried?: AirlockUrlOptions, card?: DoorCard) => void | Promise<boolean>;
             can?: (name: string) => boolean;
         };
     }
