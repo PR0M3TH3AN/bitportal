@@ -90,8 +90,16 @@ const shellSaid = [];
 // Every frame load that failed, with where and why: a frame left as chrome-error://chromewebdata/ has lost its address
 // by the time the frames are listed (runner job 27e).
 const framesFailed = [];
-page.on("requestfailed", (r) => { if (r.resourceType() === "document") framesFailed.push(`${r.failure()?.errorText ?? "failed"} ${r.url().slice(0, 120)}`); });
-page.on("response", (r) => { if (r.request().resourceType() === "document" && r.status() >= 400) framesFailed.push(`${r.status()} ${r.url().slice(0, 120)}`); });
+// Each with the page that asked for it (the frame's parent), so a live address asked for under the shell can be traced.
+const askedBy = (r) => {
+  try {
+    return (r.frame()?.parentFrame()?.url() ?? "(the tab)").slice(0, 80);
+  } catch {
+    return "(unknown)";
+  }
+};
+page.on("requestfailed", (r) => { if (r.resourceType() === "document") framesFailed.push(`${r.failure()?.errorText ?? "failed"} ${r.url().slice(0, 120)} (asked by ${askedBy(r)})`); });
+page.on("response", (r) => { if (r.request().resourceType() === "document" && r.status() >= 400) framesFailed.push(`${r.status()} ${r.url().slice(0, 120)} (asked by ${askedBy(r.request())})`); });
 page.on("console", (m) => { if (/^\[bitportal\] (shell|airlock):/.test(m.text())) shellSaid.push(m.text()); });
 const faults = [];
 page.on("pageerror", (e) => faults.push(String(e).slice(0, 200)));
