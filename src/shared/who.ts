@@ -59,7 +59,7 @@ export function doorWithoutWho(hash: string): string {
 
 /** The door a fragment asks to come back to, if it is such a request and a door at all. */
 export function whoDoorFrom(hash: string, now: number): WhoDoor | null {
-  const req = parseAirlockFragment(hash);
+  const req = withAgents(parseAirlockFragment(hash), hash);
   if (!req?.who) return null;
   const rest = doorWithoutWho(hash);
   if (rest.length > WHO_DOOR_MOST || !parseAirlockFragment(rest)) return null;
@@ -123,4 +123,15 @@ export function takeOnce(hash: string, store: Store | null): Once | null {
   } catch {
     return null;
   }
+}
+
+/**
+ * `who=agents`, a world's "Agents · opens in your room" (NSWP 1726), read here where this core is older than that:
+ * it reads only `who=1` and `who=look`, and would take the visitor straight back through the door. Only the exact
+ * word, only where the rest of the fragment is a door. Once the core reads it, this changes nothing.
+ */
+export function withAgents<T extends { who?: unknown } | null>(req: T, hash: string): T {
+  if (!req || req.who) return req;
+  const asked = hash.replace(/^#/, "").split("&").includes("who=agents");
+  return asked ? ({ ...req, who: "agents" } as T) : req;
 }
