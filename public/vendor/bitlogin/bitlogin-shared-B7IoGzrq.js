@@ -1,7 +1,7 @@
 import { y as S, aE as k } from "./bitlogin-shared-BnB8zwHL.js";
 import { s as m, g as P } from "./bitlogin-shared-B4PX-w19.js";
 import { K as g, C as O, a as R, L as A, b as v } from "./bitlogin-shared-vuPnnp-M.js";
-const b = ["/connect/", "/sites/", "/pair/", "/signer/", "/headset/", "/speed/", "/demo.html"];
+const b = ["/connect/", "/sites/", "/pair/", "/signer/", "/headset/", "/device/", "/speed/", "/demo.html"];
 function L() {
   try {
     return S(location.origin) && b.some((c) => location.pathname.startsWith(c));

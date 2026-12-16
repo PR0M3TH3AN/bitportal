@@ -6,7 +6,7 @@ const V = !0, _ = ["wallet", "files", "buy", "post", "lists"], B = !0, W = !0, L
   /** On the Allow screen for an application's set, where its family already has BitLogin inside VR in this browser. */
   allow: (r) => `You chose BitLogin inside VR for these worlds. If you allow this, ${r} has both at once: everything listed here, done without asking you, and your wallet, your files and the rest of BitLogin inside VR, at its own press.`,
   /** On the phone, choosing BitLogin inside VR for a family that has applications BitLogin knows. */
-  pairing: (r) => `${r.join(" and ")} ${r.length === 1 ? "is an application" : "are applications"} in these worlds. Where you have allowed ${r.length === 1 ? "it its" : "one its"} own permissions on this headset, or allow them later, ${r.length === 1 ? "it has" : "it then has"} both at once: those, done without asking you, and BitLogin inside VR, at its own press.`
+  pairing: (r) => `${r.join(" and ")} ${r.length === 1 ? "is an application" : "are applications"} in these worlds. Where you have allowed ${r.length === 1 ? "it its" : "one its"} own permissions on this device, or allow them later, ${r.length === 1 ? "it has" : "it then has"} both at once: those, done without asking you, and BitLogin inside VR, at its own press.`
 };
 function F(r) {
   return r ? [...new Set(Object.keys(g).filter((e) => S(e, r)).map((e) => g[e].name))] : [];

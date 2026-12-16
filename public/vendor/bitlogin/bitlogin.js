@@ -1,10 +1,10 @@
 import { p as O, R as V, i as R } from "./bitlogin-shared-DuFxvqbJ.js";
 import { z as j, aE as Q, aN as _, ai as c } from "./bitlogin-shared-BnB8zwHL.js";
 import { r as Y } from "./bitlogin-shared-PTIqjWaJ.js";
-import { i as G, t as u, u as Z, e as J, a as X, f as ee, d as te, g as se, h as ie, j as ne, p as re } from "./bitlogin-shared-DiGg7ss7.js";
-import { W as oe, i as N } from "./bitlogin-shared-Ct1biOfp.js";
-import { c as Xe } from "./bitlogin-shared-Ct1biOfp.js";
-import { k as L, S as ae, w as E, e as le, l as ce, g as he, b as de, i as ue, s as pe, T as ye } from "./bitlogin-shared-CqWguTdZ.js";
+import { i as G, t as u, u as Z, e as J, a as X, f as ee, d as te, g as se, h as ie, j as ne, p as re } from "./bitlogin-shared-BmhLbVm_.js";
+import { W as oe, i as N } from "./bitlogin-shared-B7IoGzrq.js";
+import { c as Xe } from "./bitlogin-shared-B7IoGzrq.js";
+import { k as L, S as ae, w as E, e as le, l as ce, g as he, b as de, i as ue, s as pe, T as ye } from "./bitlogin-shared-NuJrNLfc.js";
 import { readCachedSession as ge } from "./bitlogin-session.js";
 function fe(n, e) {
   return {
@@ -3018,7 +3018,7 @@ class P extends HTMLElement {
           ${this.renderScreenHead("Sign in")}
           ${this.renderError()}
           ${this.phoneHere && this.phoneFirst ? `<button class="primary" type="button" data-action="goto-phone">Sign in using phone</button>
-                 <p class="small">Nothing to type here: your phone signs this headset in.</p>
+                 <p class="small">Nothing to type here: your phone signs this device in.</p>
                  <div class="divider"></div>` : ""}
           <form data-form="login" autocomplete="on">
             <label for="loginName">Login name</label>

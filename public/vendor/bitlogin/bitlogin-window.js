@@ -4,12 +4,12 @@ import { f as Ae } from "./bitlogin-shared-DbQULmqq.js";
 import { d as kt, a as vt } from "./bitlogin-shared-DbQULmqq.js";
 import { a as At, b as St, g as Et, c as Lt } from "./bitlogin-shared-B4PX-w19.js";
 import { A as Ot, a as It } from "./bitlogin-shared-XoKArAuT.js";
-import { P as ee, a as Se, l as Ee, b as Le, c as Te, C as Oe } from "./bitlogin-shared-DiGg7ss7.js";
-import { d as Nt, i as _t, p as Dt, t as Mt } from "./bitlogin-shared-DiGg7ss7.js";
-import { m as ae, M as Ie, a as ie } from "./bitlogin-shared-CqWguTdZ.js";
-import { b as Rt, c as Bt, d as Ft, S as Kt, e as Ut, T as xt, f as Vt, g as jt, h as Ht, i as Wt, n as Yt, j as $t, p as Jt, k as Qt, q as Gt, r as qt, l as Xt, s as zt, w as Zt } from "./bitlogin-shared-CqWguTdZ.js";
+import { P as ee, a as Se, l as Ee, b as Le, c as Te, C as Oe } from "./bitlogin-shared-BmhLbVm_.js";
+import { d as Nt, i as _t, p as Dt, t as Mt } from "./bitlogin-shared-BmhLbVm_.js";
+import { m as ae, M as Ie, a as ie } from "./bitlogin-shared-NuJrNLfc.js";
+import { b as Rt, c as Bt, d as Ft, S as Kt, e as Ut, T as xt, f as Vt, g as jt, h as Ht, i as Wt, n as Yt, j as $t, p as Jt, k as Qt, q as Gt, r as qt, l as Xt, s as zt, w as Zt } from "./bitlogin-shared-NuJrNLfc.js";
 import { renderQrSvg as tn } from "./bitlogin-qr.js";
-import { e as sn, f as rn, g as on, k as an, v as ln } from "./bitlogin-shared-1khbuXLK.js";
+import { e as sn, f as rn, g as on, k as an, v as ln } from "./bitlogin-shared-CMztWiYS.js";
 const q = "bitlogin-panel", X = 1, Pe = [
   "https://portal.bitblocks.network",
   // BitPortal's new address (the owner, 2026-12-04/05), and its www name.

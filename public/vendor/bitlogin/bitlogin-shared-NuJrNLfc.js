@@ -85,11 +85,11 @@ function pt(t) {
     ...typeof e.everydayKeyDerived == "boolean" ? { everydayKeyDerived: e.everydayKeyDerived } : {}
   };
 }
-const gt = R, vt = _, bt = !0, B = "Signing in a headset from your phone is paused while we make it safe. Sign in on the headset with the sign-in window instead.";
-function ht() {
+const gt = R, vt = _, bt = !0, B = "Signing in a device from your phone is paused while we make it safe. Sign in on the device with the sign-in window instead.";
+function Et() {
   throw Object.assign(new Error(B), { code: "paused" });
 }
-const V = 27304, W = 300, Et = 1200, mt = 120, F = "nswp:pair", D = "0123456789ABCDEFGHJKMNPQRSTVWXYZ";
+const V = 27304, W = 300, ht = 1200, mt = 120, F = "nswp:pair", D = "0123456789ABCDEFGHJKMNPQRSTVWXYZ";
 function wt() {
   const t = crypto.getRandomValues(new Uint8Array(8)), e = Array.from(t, (n) => D[n & 31]).join("");
   return `${e.slice(0, 4)}-${e.slice(4)}`;
@@ -133,17 +133,17 @@ function Ct(t, e) {
   if (!n || n.kind !== V || typeof n.id != "string" || typeof n.pubkey != "string" || !b.test(n.pubkey)) return null;
   const r = m(n.tags, F), o = m(n.tags, "nswp:origin"), s = Number(m(n.tags, "expiration")), i = d(o);
   if (!r || !b.test(r) || !i || i !== o || !Number.isSafeInteger(s) || s <= e || s > e + W + 30) return null;
-  let l = "a device", u, h = !1, f = "", p = "", c, E, g;
+  let l = "a device", u, E = !1, f = "", p = "", c, h, g;
   try {
     const a = JSON.parse(String(n.content ?? ""));
-    typeof a.account == "string" && b.test(a.account) && typeof a.page == "string" && d(a.page) === a.page && (E = a.account, g = a.page), h = a.create === !0, typeof a.salt == "string" && /^[0-9a-f]{32}$/u.test(a.salt) && (f = a.salt), typeof a.hint == "string" && /^[0-9a-f]{2}$/u.test(a.hint) && (p = a.hint);
+    typeof a.account == "string" && b.test(a.account) && typeof a.page == "string" && d(a.page) === a.page && (h = a.account, g = a.page), E = a.create === !0, typeof a.salt == "string" && /^[0-9a-f]{32}$/u.test(a.salt) && (f = a.salt), typeof a.hint == "string" && /^[0-9a-f]{2}$/u.test(a.hint) && (p = a.hint);
     const v = a.device;
     typeof v == "string" && v.length > 0 && v.length <= 48 && /^[\p{L}\p{N} ._()-]+$/u.test(v) && (l = v), typeof a.to == "string" && b.test(a.to) && (u = a.to);
     const S = a.wants === void 0 ? null : k(a.wants);
     S && C(i, S) && (c = S);
   } catch {
   }
-  return !f || !p ? null : { id: n.id, key: n.pubkey, hash: r, salt: f, hint: p, at: typeof n.created_at == "number" ? n.created_at : 0, site: i, device: l, expires: s, ...u ? { to: u } : {}, ...h && u ? { create: !0 } : {}, ...E && g && !h ? { account: E, page: g } : {}, ...c && u ? { wants: c } : {}, ...c && u && I(i) && [...c.sign, ...c.read].some((a) => K.includes(a)) ? { local: !0 } : {} };
+  return !f || !p ? null : { id: n.id, key: n.pubkey, hash: r, salt: f, hint: p, at: typeof n.created_at == "number" ? n.created_at : 0, site: i, device: l, expires: s, ...u ? { to: u } : {}, ...E && u ? { create: !0 } : {}, ...h && g && !E ? { account: h, page: g } : {}, ...c && u ? { wants: c } : {}, ...c && u && I(i) && [...c.sign, ...c.read].some((a) => K.includes(a)) ? { local: !0 } : {} };
 }
 function It(t, e, n, r) {
   const o = t;
@@ -159,9 +159,9 @@ function It(t, e, n, r) {
   if (!i || typeof i != "object" || i.s !== n) return null;
   const l = d(i.site);
   if (!l || l !== i.site) return null;
-  const u = typeof i.to == "string" && b.test(i.to) ? i.to : void 0, h = typeof i.account == "string" && b.test(i.account) && typeof i.page == "string" && d(i.page) === i.page, f = h ? i.account : void 0, p = h ? i.page : void 0;
+  const u = typeof i.to == "string" && b.test(i.to) ? i.to : void 0, E = typeof i.account == "string" && b.test(i.account) && typeof i.page == "string" && d(i.page) === i.page, f = E ? i.account : void 0, p = E ? i.page : void 0;
   if (!u && !(f && p === l)) return null;
-  const c = i.device, E = typeof c == "string" && c.length > 0 && c.length <= 48 && /^[\p{L}\p{N} ._()-]+$/u.test(c) ? c : "a device", g = u && i.wants !== void 0 ? k(i.wants) : null, a = g && C(l, g) ? g : void 0;
+  const c = i.device, h = typeof c == "string" && c.length > 0 && c.length <= 48 && /^[\p{L}\p{N} ._()-]+$/u.test(c) ? c : "a device", g = u && i.wants !== void 0 ? k(i.wants) : null, a = g && C(l, g) ? g : void 0;
   return {
     id: o.id,
     key: o.pubkey,
@@ -170,7 +170,7 @@ function It(t, e, n, r) {
     hint: "",
     at: typeof o.created_at == "number" ? o.created_at : 0,
     site: l,
-    device: E,
+    device: h,
     expires: s,
     qr: !0,
     ...u ? { to: u } : {},
@@ -204,10 +204,10 @@ export {
   Tt as H,
   F as I,
   mt as J,
-  Et as K,
+  ht as K,
   Ct as L,
   w as M,
-  ht as N,
+  Et as N,
   yt as O,
   At as P,
   x as Q,
