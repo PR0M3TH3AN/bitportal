@@ -641,6 +641,8 @@ async function render(): Promise<void> {
     // was of the real site, and the card says so.
     if (!a.nswpAware) {
       // A site that hasn't adopted any of this hasn't said it may be framed either: it is gone to by the whole page.
+      // Said on the console with why: its manifest couldn't be read (a redirect, no CORS, no answer at all).
+      console.info(`[bitportal] airlock: ${new URL(target).origin} has no readable NSWP manifest (${a.warnings.map((w) => w.code).join(", ") || "no reason given"}): gone to by the whole tab`);
       goFrom(await toLocal(target), { real: "about:blank" });
       return true;
     }

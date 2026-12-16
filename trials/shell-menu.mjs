@@ -70,10 +70,24 @@ if (process.env.SERVE_BUILD) {
   const base = new URL(BASE).origin;
   await ctx.route((url) => url.origin === base, (route) => portal(route, new URL(route.request().url()).pathname));
 }
+// The worlds' real manifests, read by the Airlock before it lets a door go in the frame (src/shared/airlock-core.ts,
+// `nswpAware`): a sealed browser resolves no real address, so each is answered from its local copy here, as the real
+// site answers it (with its CORS). Without this, every door looks like a site that hasn't adopted NSWP, and is gone to by
+// the whole tab (runner job 27c). Where no copy is served (live worlds, SERVE_BUILD), the request goes as it would.
+let localCopies = null;
+await ctx.route(/^https:\/\/[^/]+\/\.well-known\/nswp\.json$/, async (route) => {
+  const real = new URL(route.request().url()).origin;
+  localCopies ??= await ctx.request.get(`${WORLD}/.well-known/nswp-local.json`, { ignoreHTTPSErrors: true }).then((r) => (r.ok() ? r.json() : {})).catch(() => ({}));
+  const local = Object.entries(localCopies).find(([r]) => new URL(r).origin === real)?.[1];
+  if (!local) return route.continue();
+  const got = await route.fetch({ url: `${local}/.well-known/nswp.json` }).catch(() => null);
+  if (!got) return route.abort();
+  await route.fulfill({ response: got, headers: { ...got.headers(), "access-control-allow-origin": "*" } });
+});
 const page = await ctx.newPage();
 // The shell's own word of why it sent the whole tab away (src/shell/main.ts, `leave`).
 const shellSaid = [];
-page.on("console", (m) => { if (m.text().startsWith("[bitportal] shell:")) shellSaid.push(m.text()); });
+page.on("console", (m) => { if (/^\[bitportal\] (shell|airlock):/.test(m.text())) shellSaid.push(m.text()); });
 const faults = [];
 page.on("pageerror", (e) => faults.push(String(e).slice(0, 200)));
 page.on("console", (m) => /Content Security Policy|Refused to/i.test(m.text()) && faults.push(m.text().slice(0, 200)));
