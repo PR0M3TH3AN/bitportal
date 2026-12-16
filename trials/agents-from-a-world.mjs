@@ -23,8 +23,10 @@ import { SEALED } from "./sealed.mjs";
 const NSWP = process.env.NSWP ?? `${process.env.HOME}/Documents/GitHub/Nostr-Spatial-Web-Protocol--NSWP-`;
 const pw = await import(`${NSWP}/node_modules/playwright-core/index.mjs`);
 const PORTAL = "https://portal.bitblocks.network";
-const SIGN_IN = "https://login.bitportal.network";
+
 const HERE = dirname(fileURLToPath(import.meta.url));
+/** The sign-in address the instance names (src/shared/instance.ts, `signer`), as build.mjs reads it: bitlogin.network since 2026-12-16. */
+const SIGN_IN = new URL(/^\s*signer:\s*"(https:\/\/[^"]+)"/m.exec(readFileSync(join(HERE, "..", "src/shared/instance.ts"), "utf8"))[1]).origin;
 const DIST = join(HERE, "..", "dist");
 if (!existsSync(join(DIST, "walk", "index.html"))) throw new Error("Build first: npm run build");
 const portal = servedFrom(DIST);
