@@ -46,8 +46,9 @@ import {
   seatPlaces,
   seatWords,
   taken,
+  throughDoorway,
   wireFrameGeometry
-} from "./shared-EAST37WF.js";
+} from "./shared-FNAIQ3WP.js";
 import {
   BENCH_LENGTH,
   BENCH_LONGEST,
@@ -175,5 +176,6 @@ export {
   seatPlaces,
   seatWords,
   taken,
+  throughDoorway,
   wireFrameGeometry
 };

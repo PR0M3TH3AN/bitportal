@@ -9,7 +9,7 @@ var SCHEMAS = {
   arrival: "nswp/arrival/0.3"
 };
 var WELL_KNOWN_PATH = "/.well-known/nswp.json";
-var KIT_VERSION = "0.164.0";
+var KIT_VERSION = "0.166.0";
 function parseKitVersion(v) {
   const m = typeof v === "string" ? /^(\d{1,4})\.(\d{1,4})\.(\d{1,4})$/.exec(v) : null;
   return m ? [Number(m[1]), Number(m[2]), Number(m[3])] : null;
@@ -2868,8 +2868,39 @@ function hasEventShape(v) {
 }
 var VERIFIED_MOST = 4096;
 var verified = /* @__PURE__ */ new Set();
-var verifyCounts = { checked: 0, remembered: 0 };
+var verifyCounts = { checked: 0, remembered: 0, known: 0 };
+var foundGood = /* @__PURE__ */ new WeakMap();
+var unchangedSince = (e, was) => {
+  if (e.id !== was.id || e.sig !== was.sig || e.pubkey !== was.pubkey || e.kind !== was.kind || e.created_at !== was.created_at || e.content !== was.content) return false;
+  const tags = e.tags;
+  if (!Array.isArray(tags) || tags.length !== was.tags.length) return false;
+  for (let i = 0; i < tags.length; i++) {
+    const tag = tags[i];
+    const then = was.tags[i];
+    if (!Array.isArray(tag) || tag.length !== then.length) return false;
+    for (let j = 0; j < tag.length; j++) if (tag[j] !== then[j]) return false;
+  }
+  return true;
+};
 function verifyEvent(v) {
+  if (typeof v === "object" && v !== null) {
+    const was = foundGood.get(v);
+    if (was) {
+      if (unchangedSince(v, was)) {
+        verifyCounts.known++;
+        return true;
+      }
+      foundGood.delete(v);
+    }
+  }
+  const ok = verifyInFull(v);
+  if (ok) {
+    const e = v;
+    foundGood.set(e, { id: e.id, sig: e.sig, pubkey: e.pubkey, kind: e.kind, created_at: e.created_at, content: e.content, tags: e.tags.map((t) => t.slice()) });
+  }
+  return ok;
+}
+function verifyInFull(v) {
   if (!hasEventShape(v)) return false;
   if (getEventHash(v) !== v.id) return false;
   const key = v.id + v.sig + v.pubkey;

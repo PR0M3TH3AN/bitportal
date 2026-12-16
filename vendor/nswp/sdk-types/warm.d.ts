@@ -26,6 +26,11 @@ import type * as THREE from "three";
 export declare const WARM: {
     /** The longest the warm waits for the browser to finish compiling, in ms: past it, the rest is left to the first frame. */
     readonly withinMs: 3000;
+    /**
+     * The longest `holdUntilWarm` keeps the held hands and controllers undrawn, in ms. A visitor entering a headset who
+     * sees no hands reads it as broken, so past this they are shown and the rest of their programs is made in a frame.
+     */
+    readonly handsWithinMs: 150;
 };
 export interface Warmed {
     /** How many new programs three made. */
@@ -40,3 +45,22 @@ export interface Warmed {
  * layers), before a frame draws it. Resolves when they are made, or after `within` ms at most.
  */
 export declare function warmPrograms(renderer: THREE.WebGLRenderer, scene: THREE.Object3D, camera: THREE.Camera, within?: number): Promise<Warmed>;
+/**
+ * What a scene gains after `warmPrograms` (a hall's doorways as they arrive, the doors' shared draws, a door's offer
+ * tiles, the held hands and controllers on entering a headset) was made inside a frame: on BitPortal's Cyberspace, 13
+ * programs and 58 to 133 ms of waiting in the first seconds, made-up Quest 3 at a quarter speed (the performance
+ * session, 2026-12-16). `holdUntilWarm` keeps such a thing undrawn until its programs are made: at the next frame of
+ * its scene, before three chooses what to draw, it is shown at once if every material in it already has its program;
+ * otherwise three makes them between frames (`compileAsync`, the scene's own lights and fog, on the browser's own
+ * threads), and it is shown when they are done. Where the browser can't compile on its own threads it is shown at once,
+ * as before: the wait would be the page's either way. Never held longer than `withinMs` (`WARM.withinMs` unless given:
+ * the kit's held hands and controllers take `WARM.handsWithinMs`).
+ *
+ * Held, its `visible` reads false; what its owner sets meanwhile is kept and given back when it is shown. For the kit's
+ * own objects, and a world's that it adds once its world is standing.
+ */
+export declare function holdUntilWarm(object: THREE.Object3D, o?: {
+    withinMs?: number;
+}): void;
+/** For tests and trials: how many things are held now. */
+export declare function heldUntilWarm(): number;
