@@ -3252,10 +3252,9 @@ async function start(): Promise<void> {
       going = fps!.enabled ? null : stroll.path;
     }
     camera.getWorldPosition(headNow);
-    if (cyber) {
-      pointedNow = pointed?.mesh ?? null;
-      cyber.update(dt, headNow);
-    }
+    // What is pointed at, for a doorway's glow: a hall's in Cyberspace, and the Room's own door to it.
+    pointedNow = pointed?.mesh ?? null;
+    if (cyber) cyber.update(dt, headNow);
     else if (state.ready && walkedIntoDoorway(headNow)) void enterCyber();
     marks.update({ hover, from: [headNow.x, headNow.z], path: going, t });
     if (aimed) pointed = clickables.find((c) => c.door?.entry.id === aimed && c.mesh === c.door.view) ?? pointed;
