@@ -11,7 +11,8 @@
  * headset. At a desk a press on a panel is a ray from the mouse; in a headset, from a hand.
  */
 import * as THREE from "three";
-import { addViewControls, createConsole, createPanels } from "nswp-sdk/three";
+import { addViewControls, createConsole, createLeadHand, createPanels } from "nswp-sdk/three";
+import { poseOf } from "../shared/hand-pose.js";
 import { createControls } from "nswp-sdk/ui";
 import { mountMenu, portHere } from "nswp-sdk/menu";
 import { addComputers } from "../walk/computers.js";
@@ -24,6 +25,8 @@ const SECTION = "computers";
 
 interface ComputersTestHooks {
   state: { xr: string; ready: boolean };
+  /** What the hands lit last frame, in a headset, and which hand leads (the kit's lead hand): for a trial. */
+  aimed?: { console: string | null; panel: string | null; lead: number | null };
   computers?: ReturnType<typeof addComputers>;
   panels?: unknown;
   console?: unknown;
@@ -143,12 +146,15 @@ async function start(): Promise<void> {
     fromMouse(e);
     press(pick());
   });
+  // With both hands pointing, what is lit is the pressing hand's (the kit's lead hand, kit 0.164.0).
+  const lead = createLeadHand();
   const hands = [0, 1].map((i) => {
     const hand = renderer.xr.getController(i);
     const ray = new THREE.Line(new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(0, 0, 0), new THREE.Vector3(0, 0, -1)]), new THREE.LineBasicMaterial({ color: ACCENT, transparent: true, opacity: 0.7 }));
     ray.scale.z = 4;
     hand.add(ray);
     rig.add(hand);
+    hand.addEventListener("selectstart", () => lead.pressed(i));
     hand.addEventListener("select", () => {
       raycaster.setFromXRController(hand);
       press(pick());
@@ -165,15 +171,18 @@ async function start(): Promise<void> {
     const presenting = renderer.xr.isPresenting;
     let aimedPanel: string | null = presenting ? null : aimedByMouse;
     let aimedConsole: string | null = null;
+    // The lead hand first, the other only where the lead points at nothing: one thing lit, the console's or a panel's.
     if (presenting)
-      for (const hand of hands) {
-        raycaster.setFromXRController(hand);
+      for (const i of lead.order(hands.map(poseOf), t)) {
+        raycaster.setFromXRController(hands[i]!);
         const h = pick();
-        if (h?.on === "console" && !aimedConsole) aimedConsole = h.hit;
-        if (h?.on === "panel" && !aimedPanel) aimedPanel = h.hit;
+        if (h?.on === "console") aimedConsole = h.hit;
+        else if (h?.on === "panel") aimedPanel = h.hit;
+        if (h) break;
       }
     xrConsole.aim(aimedConsole);
     panels.aim(aimedPanel);
+    if (presenting) hooks.aimed = { console: aimedConsole, panel: aimedPanel, lead: lead.lead };
     xrConsole.update(dt, camera, presenting);
     panels.update(t, dt);
     renderer.render(scene, camera);
