@@ -37,6 +37,7 @@ import { loadBlockedEverywhere, loadPendingBlocks } from "../shared/blocked.js";
 import { createDoorOffers, createHome, createPortalGate, type Alloy, type DoorOffers, type PortalGate } from "nswp-sdk/home";
 import { arriveImmersive, askClientForSignIn, portalPictureShown, clientSignsInAt, onClientSignIn, addBagControls, addCameraControls, addPanelControls, addRoomControls, createItems, addItemControls, type ItemControls, createDragLook, lookScale, onDeskChange, visitorFov, viewScale, createFps, type Fps, addSoundControls, createSounds, addJump, arriveWith, resumeFullscreen, currentSettings, currentForm, createFloorMarks, createStepPace, createStroll, RUN, KEY_TURN, WALK_SPEED, TAP_REACH, addViewControls, createConsole, createPanels, type Panels, createCrossing, addLookEditor, createDocent, createPortalWindow, ripplePortal, createWorldSigner, useWorldSigner, addVrWayControls, createPresence, createStay, createXrInput, panoramaTexture, textSprite, type LookBeside, type XrConsole, type XrInput, type ClientPanelMode, outOfVr, OWN_PAGE_WORDS, type VrAsideWhy, type HallDoor } from "nswp-sdk/three";
 import * as kitThree from "nswp-sdk/three";
+import { poseOf } from "../shared/hand-pose.js";
 import { forgetLook, goesAsGuest, inlineLook, keptOf, loadLook, lookOf, newSeed, storeLook, type KeptLook } from "../shared/look.js";
 import { OUR_HATS } from "../shared/hats.js";
 import { readWhoDoor, tabStore } from "../shared/who.js";
@@ -1940,8 +1941,12 @@ async function start(): Promise<void> {
   });
 
   const controllers: THREE.Group[] = [];
+  // With both hands pointing, what is lit (a door, a panel's row, a spot on the floor) is the pressing hand's: the kit's
+  // lead hand (kit 0.164.0). It was the last hand in the loop's, while the other pressed.
+  const lead = kitThree.createLeadHand();
   for (let i = 0; i < 2; i++) {
     const c = renderer.xr.getController(i);
+    c.addEventListener("selectstart", () => lead.pressed(i));
     c.addEventListener("select", () => {
       aimFrom(c); // leaves the ray pointing where this hand points
       // The kit's one rule, from this hand: the hand that holds something that does something fires it, on anything
@@ -3282,16 +3287,20 @@ async function start(): Promise<void> {
     rays.update();
     if (renderer.xr.isPresenting) {
       dragLook.update(dt, { walking: false, active: false });
-      for (const c of controllers) {
-        if (!c.visible) continue;
-        const thing = aimFrom(c);
-        pointed = thing ?? pointed;
-        const to = thing ? null : floorSpot();
+      // The lead hand first, the other only where the lead points at nothing: one thing lit, the first found.
+      for (const i of lead.order(controllers.map(poseOf), t)) {
+        const thing = aimFrom(controllers[i]!);
+        if (thing) {
+          pointed = thing;
+          break;
+        }
+        const to = floorSpot();
         if (to) {
           reticle.position.set(to.x, 0.02, to.z);
           reticle.visible = true;
           // Dim while the last step is still being paid for: a press now would do nothing.
           (reticle.material as THREE.MeshBasicMaterial).opacity = pace.ready ? 0.8 : 0.22;
+          break;
         }
       }
       const through = walkedThrough();

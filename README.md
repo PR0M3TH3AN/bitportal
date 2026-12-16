@@ -71,7 +71,10 @@ lobby or a world would need to agree with it on is in
   bottom (1 to 6 press them) and a Menu. In a headset turn a hand palm up
   and select the Arch on that forearm to open the console. Controller face
   buttons stay available to the world. With controllers a stick turns you
-  and steps you where you point. Tracked hands work by pinching.
+  and steps you where you point. Tracked hands work by pinching. With
+  both hands pointing, what is lit is what the hand you last pressed with
+  points at (the kit's lead hand), here, in the Airlock's chamber and on the
+  computers' page (`trials/two-hands-one-aim.mjs`).
   Smooth walking is a choice under **Moving**. All of it is extra: pointing
   and selecting does everything. It has Turn around (the other wall is behind you), the room and
   microphone, the list, and a Display section for its colours. Any tab of

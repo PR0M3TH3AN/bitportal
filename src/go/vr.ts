@@ -10,7 +10,8 @@
  * flat Airlock, as it always was.
  */
 import * as THREE from "three";
-import { addViewControls, createCrossing } from "nswp-sdk/three";
+import { addViewControls, createCrossing, createLeadHand } from "nswp-sdk/three";
+import { poseOf } from "../shared/hand-pose.js";
 import type { Controls } from "nswp-sdk/ui";
 import type { AirlockRequest, Issue } from "@nswp/core";
 import { crossInVr, moveWhileHeld, type HeldMove, type VrCrossingResult } from "../walk/vr-airlock.js";
@@ -75,12 +76,15 @@ export async function crossInHeadset(o: {
   hooks.card = { read: () => crossing.read(), whereIs: (t) => crossing.whereIs(t) };
 
   const raycaster = new THREE.Raycaster();
+  // With both hands pointing, the card's lit row is the pressing hand's (the kit's lead hand, kit 0.164.0).
+  const lead = createLeadHand();
   const hands = [0, 1].map((i) => {
     const hand = renderer.xr.getController(i);
     const ray = new THREE.Line(new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(0, 0, 0), new THREE.Vector3(0, 0, -1)]), new THREE.LineBasicMaterial({ color: ACCENT, transparent: true, opacity: 0.7 }));
     ray.scale.z = 4;
     hand.add(ray);
     rig.add(hand);
+    hand.addEventListener("selectstart", () => lead.pressed(i));
     // A press on the card: the trigger, or a pinch.
     hand.addEventListener("select", () => {
       raycaster.setFromXRController(hand);
@@ -97,10 +101,11 @@ export async function crossInHeadset(o: {
     const dt = Math.min(t - lastT, 0.1);
     lastT = t;
     let aimed: string | null = null;
-    for (const hand of hands) {
-      if (aimed) break;
-      raycaster.setFromXRController(hand);
+    // The lead hand first, the other only where the lead points at nothing: one row lit, the first found.
+    for (const i of lead.order(hands.map(poseOf), t)) {
+      raycaster.setFromXRController(hands[i]!);
       aimed = crossing.pick(raycaster);
+      if (aimed) break;
     }
     crossing.aim(aimed);
     crossing.update(t, dt);
