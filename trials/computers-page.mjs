@@ -14,6 +14,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { servedFrom } from "./served.mjs";
 import { SEALED } from "./sealed.mjs";
+import { openArmMenu, pointRight, trigger } from "./arm-menu.mjs";
 
 const NSWP = process.env.NSWP ?? `${process.env.HOME}/Documents/GitHub/Nostr-Spatial-Web-Protocol--NSWP-`;
 const pw = await import(`${NSWP}/node_modules/playwright-core/index.mjs`);
@@ -106,53 +107,14 @@ try {
     }
     const presenting = await v.until(() => v.ev(() => window.__bitportalTest.state.xr === "presenting"), 30000);
     check("Enter VR, by a real press: presenting", !!launched && !!presenting, await v.ev(() => window.__bitportalTest.state));
+    // The right hand points and presses; the left stays palm up, holding the menu on its forearm (trials/arm-menu.mjs).
     const pointAndPress = async (at) => {
-      await v.ev((at) => {
-        const h = window.__bitportalTest;
-        const { rig, camera: cam } = h.view;
-        rig.updateMatrixWorld(true);
-        const eyes = cam.getWorldPosition(cam.position.clone());
-        // The right hand points and presses; the left stays palm up, holding the menu on its forearm (below).
-        for (const [side, dx] of [["right", 0.12]]) {
-          const a = rig.worldToLocal(eyes.clone().set(eyes.x + dx, eyes.y - 0.2, eyes.z));
-          const b = rig.worldToLocal(eyes.clone().set(at[0], at[1], at[2]));
-          const d = b.clone().sub(a).normalize();
-          const q = { x: d.y, y: -d.x, z: 0 };
-          const w = 1 - d.z;
-          const len = Math.hypot(q.x, q.y, q.z, w) || 1;
-          const ctl = h.device.controllers[side];
-          ctl.position.x = a.x; ctl.position.y = a.y; ctl.position.z = a.z;
-          ctl.quaternion.x = q.x / len; ctl.quaternion.y = q.y / len; ctl.quaternion.z = q.z / len; ctl.quaternion.w = w / len;
-        }
-      }, at);
+      await pointRight(v.ev, at);
       await v.wait(400);
-      await v.ev(() => window.__bitportalTest.device.controllers.right.updateButtonValue("trigger", 1));
-      await v.wait(150);
-      await v.ev(() => window.__bitportalTest.device.controllers.right.updateButtonValue("trigger", 0));
-      await v.wait(300);
+      await trigger(v.ev, v.wait);
     };
-    // The Menu is on the forearm (kit 0.159.0 and later): with hands tracked, its arch is drawn only while a palm is
-    // turned up toward the eyes. So the visitor looks down a little and turns the left palm up, as the kit's own
-    // arm-menu-still trial does; then the arch is where the kit says (whereIs, NSWP 1812, by its words).
-    await v.ev(() => {
-      const h = window.__bitportalTest;
-      const s = Math.sin(Math.PI / 12);
-      const c = Math.cos(Math.PI / 12);
-      h.device.quaternion.x = -s; h.device.quaternion.y = 0; h.device.quaternion.z = 0; h.device.quaternion.w = c;
-    });
-    await v.wait(300);
-    await v.ev(() => {
-      const h = window.__bitportalTest;
-      const { rig, camera: cam } = h.view;
-      rig.updateMatrixWorld(true);
-      const eyes = cam.getWorldPosition(cam.position.clone());
-      const at = rig.worldToLocal(eyes.clone().set(eyes.x - 0.06, eyes.y - 0.3, eyes.z - 0.32));
-      const ctl = h.device.controllers.left;
-      ctl.position.x = at.x; ctl.position.y = at.y; ctl.position.z = at.z;
-      ctl.quaternion.x = 0; ctl.quaternion.y = 0; ctl.quaternion.z = Math.SQRT1_2; ctl.quaternion.w = Math.SQRT1_2;
-    });
-    const opener = await v.until(() => v.ev(() => window.__bitportalTest.console.sheet?.whereIs("Menu") ?? null), 10000);
-    if (opener) await pointAndPress(opener);
+    // The Menu is on the forearm (kit 0.159.0 and later): drawn only while a palm is turned up toward the eyes.
+    const opener = await openArmMenu(v.ev, v.wait, v.until);
     check("the console's Menu, pointed at and pressed: the menu opens", !!opener && !!(await v.until(async () => (await describe()).open, 8000)), { opener, d: await describe() });
     const pressOnMenu = async (label) => {
       const at = await v.until(() => v.ev((l) => window.__bitportalTest.console.sheet?.whereIs(l) ?? null, label), 8000);
