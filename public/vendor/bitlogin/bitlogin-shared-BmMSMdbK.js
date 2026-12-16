@@ -1,10 +1,10 @@
-import { y as S, aE as k } from "./bitlogin-shared-BnB8zwHL.js";
+import { y as S, aE as k } from "./bitlogin-shared-B-t_eccn.js";
 import { s as m, g as P } from "./bitlogin-shared-B4PX-w19.js";
-import { K as g, C as O, a as R, L as A, b as v } from "./bitlogin-shared-vuPnnp-M.js";
-const b = ["/connect/", "/sites/", "/pair/", "/signer/", "/headset/", "/device/", "/speed/", "/demo.html"];
+import { K as g, C as O, a as R, L as b, b as v } from "./bitlogin-shared-BnaL8t5B.js";
+const A = ["/connect/", "/sites/", "/pair/", "/signer/", "/headset/", "/device/", "/speed/", "/demo.html"];
 function L() {
   try {
-    return S(location.origin) && b.some((c) => location.pathname.startsWith(c));
+    return S(location.origin) && A.some((c) => location.pathname.startsWith(c));
   } catch {
     return !1;
   }
@@ -12,15 +12,15 @@ function L() {
 const y = 6e4, h = 26e4, E = 32e4, K = /* @__PURE__ */ new Set(["ecashLoad", "driveLoad", "receiptsLoad", "paySettingsLoad", "blossomServers", "ecashMints"]), D = /* @__PURE__ */ new Set(["ecashPeek", "drivePeek", "receiptsPeek", "lockStatus"]);
 function f(c, e, n) {
   try {
-    const i = c(new URL(R, e), { name: A, extendedLifetime: !0 });
+    const i = c(new URL(R, e), { name: b, extendedLifetime: !0 });
     return i.addEventListener("error", n, { once: !0 }), i.port;
   } catch {
     return null;
   }
 }
-const F = () => typeof SharedWorker == "function" && typeof location < "u" && k(location.origin);
+const C = () => typeof SharedWorker == "function" && typeof location < "u" && k(location.origin);
 function p(c) {
-  const e = new Worker(c, { type: "module" }), n = F() ? f((i, a) => new SharedWorker(i, a), c, () => e.postMessage({ t: v })) : null;
+  const e = new Worker(c, { type: "module" }), n = C() ? f((i, a) => new SharedWorker(i, a), c, () => e.postMessage({ t: v })) : null;
   return n && e.postMessage({ t: g }, [n]), {
     post: (i) => e.postMessage(i),
     listen: (i) => e.addEventListener("message", i),
@@ -46,7 +46,7 @@ function w(c, e) {
     }
   };
 }
-const C = { id: "bitlogin-worker-started", action: "bitlogin-worker-started" };
+const F = { id: "bitlogin-worker-started", action: "bitlogin-worker-started" };
 function N(c, e, n) {
   let i = c, a = !1, t = [], r = null, s = null, o = null;
   const d = () => {
@@ -60,7 +60,7 @@ function N(c, e, n) {
     () => o?.()
   ), c.listen((u) => {
     i === c && (a || (a = !0, t = [], n(!0)), r?.(u));
-  }), c.post(C), {
+  }), c.post(F), {
     post: (u) => {
       !a && i === c && t.push(u), i.post(u);
     },
@@ -538,6 +538,12 @@ class B {
   }
   driveSave(e) {
     return this.call("driveSave", e);
+  }
+  bitrelayCall(e) {
+    return this.call("bitrelayCall", e);
+  }
+  bitrelayMemory(e) {
+    return this.call("bitrelayMemory", e);
   }
   blossomAuth(e) {
     return this.call("blossomAuth", e);

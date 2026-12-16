@@ -1,4 +1,4 @@
-import { y, K as g, J as S, O as v, Q as E, V as R } from "./bitlogin-shared-BnB8zwHL.js";
+import { y, K as g, J as S, O as v, Q as E, V as R } from "./bitlogin-shared-B-t_eccn.js";
 const V = !0, _ = ["wallet", "files", "buy", "post", "lists"], B = !0, W = !0, L = "It can also find out what you bought elsewhere.", I = {
   inside: { label: "Use BitLogin inside VR", line: `Convenient. A world you're in could show you anything, and act on your wallet, read your files and save to them, change your profile and relay list, and delete what you've published, within your limits.${` ${L}`}` },
   out: { label: "Step out to BitLogin each time", line: "Safer. Your wallet and files open on BitLogin's own page." }
@@ -16,28 +16,28 @@ function $(r, e) {
 }
 const p = "/.well-known/nswp.json";
 function A(r = "") {
-  let e = null, s = /* @__PURE__ */ new Set(), l = /* @__PURE__ */ new Set();
-  const i = y(r), n = (o) => {
+  let e = null, a = /* @__PURE__ */ new Set(), n = /* @__PURE__ */ new Set();
+  const l = y(r), s = (o) => {
     try {
       const t = new URL(String(o));
-      return i && t.protocol === "http:" && y(t.origin) && !t.username && !t.password || t.protocol === "https:" && !t.port && !t.username && !t.password ? t.origin : "";
+      return l && t.protocol === "http:" && y(t.origin) && !t.username && !t.password || t.protocol === "https:" && !t.port && !t.username && !t.password ? t.origin : "";
     } catch {
       return "";
     }
-  }, f = (o) => {
+  }, c = (o) => {
     if (!e || !e.vr || !e.signedIn || !e.site) return !1;
-    const t = n(o);
-    return !!t && t === n(e.site) && String(o) === `${t}${p}`;
+    const t = s(o);
+    return !!t && t === s(e.site) && String(o) === `${t}${p}`;
   }, h = (o) => {
     if (!e || !e.vr || !e.signedIn) return !1;
-    const t = n(o);
-    return f(o) ? !0 : !!t && s.has(t);
+    const t = s(o);
+    return c(o) ? !0 : !!t && a.has(t);
   };
   return {
     set(o) {
-      e = o, s = new Set([...o?.mints ?? [], ...o?.servers ?? [], ...o?.services ?? []].map(n).filter(Boolean));
-      const t = new Set([...o?.mints ?? [], ...o?.services ?? []].map(n).filter(Boolean));
-      l = new Set((o?.servers ?? []).map(n).filter((a) => a && !t.has(a)));
+      e = o, a = new Set([...o?.mints ?? [], ...o?.servers ?? [], ...o?.services ?? []].map(s).filter(Boolean));
+      const t = new Set([...o?.mints ?? [], ...o?.services ?? []].map(s).filter(Boolean));
+      n = new Set((o?.servers ?? []).map(s).filter((i) => i && !t.has(i)));
     },
     allows: h,
     /**
@@ -47,34 +47,34 @@ function A(r = "") {
      * read past 256 KB. Null for anything that isn't that file, or isn't JSON.
      */
     async readWorldFile(o, t) {
-      const a = n(t);
-      if (!a || a !== t) return null;
+      const i = s(t);
+      if (!i || i !== t) return null;
       try {
-        const c = await o(`${a}${p}`, { method: "GET", credentials: "omit", referrerPolicy: "no-referrer", cache: "no-store", redirect: "error" });
-        if (!c.ok) return null;
-        const u = await c.text();
-        return u.length <= 256 * 1024 ? JSON.parse(u) : null;
+        const u = await o(`${i}${p}`, { method: "GET", credentials: "omit", referrerPolicy: "no-referrer", cache: "no-store", redirect: "error" });
+        if (!u.ok) return null;
+        const f = await u.text();
+        return f.length <= 256 * 1024 ? JSON.parse(f) : null;
       } catch {
         return null;
       }
     },
     /** A fetch that asks only what `allows`, and BitLogin's own address (its own files, never a third party). */
     wrap(o) {
-      return ((t, a) => {
-        const c = typeof t == "string" ? t : t instanceof URL ? t.href : t.url;
-        let u = !1;
+      return ((t, i) => {
+        const u = typeof t == "string" ? t : t instanceof URL ? t.href : t.url;
+        let f = !1;
         try {
-          u = !!r && new URL(c, r).origin === r;
+          f = !!r && new URL(u, r).origin === r;
         } catch {
-          u = !1;
+          f = !1;
         }
-        if (!u && !h(c)) return Promise.reject(new TypeError("That address isn't one of your mints or file servers."));
-        if (u) return o(t, a);
-        const w = (a?.method ?? (typeof t == "object" && "method" in t ? t.method : "GET")).toUpperCase();
-        if (f(c) && !s.has(n(c)))
-          return w !== "GET" || a?.body != null ? Promise.reject(new TypeError("That address isn't one of your mints or file servers.")) : o(c, { method: "GET", credentials: "omit", referrerPolicy: "no-referrer", cache: "no-store", redirect: "error" });
-        const m = w === "GET" && a?.body == null && l.has(n(c));
-        return o(t, m ? a : { ...a, redirect: "error" });
+        if (!f && !h(u)) return Promise.reject(new TypeError("That address isn't one of your mints or file servers."));
+        if (f) return o(t, i);
+        const w = (i?.method ?? (typeof t == "object" && "method" in t ? t.method : "GET")).toUpperCase();
+        if (c(u) && !a.has(s(u)))
+          return w !== "GET" || i?.body != null ? Promise.reject(new TypeError("That address isn't one of your mints or file servers.")) : o(u, { method: "GET", credentials: "omit", referrerPolicy: "no-referrer", cache: "no-store", redirect: "error" });
+        const m = w === "GET" && i?.body == null && n.has(s(u));
+        return o(t, m ? i : { ...i, redirect: "error" });
       });
     }
   };
@@ -83,13 +83,13 @@ const b = ["XMLHttpRequest", "EventSource", "WebSocket", "WebTransport"];
 function j(r) {
   for (const e of b) {
     if (!(e in r)) continue;
-    const s = function() {
+    const a = function() {
       throw new TypeError(`${e} isn't used by BitLogin's signer.`);
     };
     try {
-      Object.defineProperty(r, e, { value: s, writable: !1, configurable: !1 });
+      Object.defineProperty(r, e, { value: a, writable: !1, configurable: !1 });
     } catch {
-      r[e] = s;
+      r[e] = a;
     }
   }
   if (r.navigator && typeof r.navigator.sendBeacon == "function")
@@ -99,26 +99,26 @@ function j(r) {
       r.navigator.sendBeacon = () => !1;
     }
 }
-function P(r, e) {
-  return ((s, l) => {
-    const i = typeof s == "string" ? s : s instanceof URL ? s.href : s.url;
-    let n = null;
+function P(r, e, a = []) {
+  return ((n, l) => {
+    const s = typeof n == "string" ? n : n instanceof URL ? n.href : n.url;
+    let c = null;
     try {
-      n = new URL(i, e);
+      c = new URL(s, e);
     } catch {
-      n = null;
+      c = null;
     }
-    return !n || n.protocol === "https:" && n.origin !== e ? Promise.reject(new TypeError("BitLogin's worker reaches no other address over https.")) : r(s, l);
+    return !c || c.protocol === "https:" && c.origin !== e && !a.includes(c.origin) ? Promise.reject(new TypeError("BitLogin's worker reaches no other address over https.")) : r(n, l);
   });
 }
 const d = { guardMs: 900, expiryMs: 6e4 };
 function U() {
   const r = /* @__PURE__ */ new Map();
   return {
-    issue(e, s = Date.now()) {
-      for (const [i, n] of r) s - n.at > d.expiryMs && r.delete(i);
-      const l = Array.from(crypto.getRandomValues(new Uint8Array(12)), (i) => i.toString(16).padStart(2, "0")).join("");
-      return r.set(l, { what: e, at: s }), l;
+    issue(e, a = Date.now()) {
+      for (const [l, s] of r) a - s.at > d.expiryMs && r.delete(l);
+      const n = Array.from(crypto.getRandomValues(new Uint8Array(12)), (l) => l.toString(16).padStart(2, "0")).join("");
+      return r.set(n, { what: e, at: a }), n;
     },
     /** Take a confirm down unanswered: nothing is done for it. */
     forget(e) {
@@ -128,12 +128,12 @@ function U() {
     has(e) {
       return typeof e == "string" && r.has(e);
     },
-    answer(e, s, l = Date.now()) {
+    answer(e, a, n = Date.now()) {
       if (typeof e != "string") return null;
-      const i = r.get(e);
-      if (!i) return null;
-      const n = l - i.at < d.guardMs, f = l - i.at > d.expiryMs;
-      return n ? null : (r.delete(e), s === !0 && !f ? i.what : null);
+      const l = r.get(e);
+      if (!l) return null;
+      const s = n - l.at < d.guardMs, c = n - l.at > d.expiryMs;
+      return s ? null : (r.delete(e), a === !0 && !c ? l.what : null);
     }
   };
 }

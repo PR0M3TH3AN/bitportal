@@ -1,21 +1,21 @@
 import "./bitlogin-shared-zfPpCngK.js";
-import { a as be, b as _u, c as za, d as Xa } from "./bitlogin-shared-PTIqjWaJ.js";
-import { aV as P, aW as ke, aX as Dn, aY as vi, aU as ut, z as D, aZ as rt, a_ as dt, a$ as ms, b0 as Oo, b1 as Pu, b2 as Ku, b3 as Au, b4 as Ru, b5 as so, b6 as mi, b7 as Za, b8 as Tu, b9 as Ou, ba as Nu, bb as Fn, bc as bs, aJ as Ee, bd as Cu, be as Du, bf as hn, bg as wn, bh as pn, bi as Qe, bj as He, bk as ec, bl as tc, bm as En, bn as ks, bo as wr, bp as Es, bq as Mr, br as pr, bs as Mu, aM as Ht, aG as wt, bt as Ir, aL as pt, aK as te, aN as ue, bu as Ss, bv as Iu, bw as No, W as nc, ai as gn, ab as bi, O as V, bx as se, aA as gr, by as X, x as Ct, ae as Dt, Q as Oe, V as Co, J as ie, bz as _s, bA as oe, f as Lt, w as Sn, g as Ps, P as rc, c as oc, bB as sc, bC as ic, Z as Lu, Y as ac, _ as ki, $ as xu, bD as _n, bE as at, bF as Rt, bG as Ks, bH as Uu, bI as $u, bJ as cc, bK as vr, bL as Bu, bM as Gu, bN as Vu, bO as Fu, bP as lc, bQ as qu, bR as Wu, bS as We, bT as Fe, bU as en, C as Ju, bV as ju, bW as Ei, bX as Hu, bY as Si, bZ as _i, aT as Yu, U as Pi, y as Te, s as Ki, b_ as Qu, b$ as zu, c0 as Xu, c1 as Zu, c2 as ed, c3 as td, c4 as nd, c5 as rd, c6 as od, c7 as sd, c8 as id, c9 as ad, ca as cd, cb as io, cc as ld, cd as ud, ce as Ai, cf as dd, cg as Ri, ch as yd, ci as fd, cj as hd, ck as Ti, cl as Oi, cm as wd, cn as pd, co as gd, cp as vd, cq as md, cr as bd, cs as kd, ct as cn, cu as Ed, cv as tn, cw as Do, cx as Sd, cy as qn, cz as _d, cA as ct, cB as rr, cC as Pd, cD as Mo, cE as Io, cF as Lo, aE as Ye, cG as Kd, cH as Tt, cI as uc, cJ as xo, cK as Ni, ag as Ci, cL as nn, af as Ad, cM as Di, cN as Rd, cO as Mi, aa as Td, cP as Od, cQ as dc, cR as Nd, cS as Ii, cT as Cd, cU as Li, cV as Dd, cW as Md, ax as xi, cX as Ui, cY as $i, cZ as Bi, c_ as ao, c$ as Id, d0 as Ld, ap as xd, aq as Ud, am as Gi, aF as $d, d1 as Bd, d2 as Gd, d3 as Vd, d4 as Fd, d5 as qd, d6 as Wd, d7 as Jd, d8 as jd, d9 as Hd, da as Yd, ao as Qd, db as zd, dc as Xd, dd as Zd, ay as co, ah as ey } from "./bitlogin-shared-BnB8zwHL.js";
-import { K as ty, a as ny, b as ce, D as yc, c as or, d as mr, e as Pn, f as As, S as Lr, g as xr, h as Yt, j as Mn, n as Ur, k as ry } from "./bitlogin-shared-DuFxvqbJ.js";
-import { n as oy, a as sy, B as iy, d as ay } from "./bitlogin-shared-CXbqrlGD.js";
-import { f as cy, c as ly, w as uy, t as tt, k as dy, r as Ke, d as yy, e as sr, g as fy, h as ir, s as Le, i as hy, j as Wn, o as wy, l as py, m as lo, n as gy, p as vy, q as my } from "./bitlogin-shared-vuPnnp-M.js";
-import { o as by, t as fc, u as ky, v as hc, x as wc, n as Uo, y as Ey, z as Sy, A as _y, B as pc, Q as $o, C as Bo, D as gc, E as Py, F as Ky, G as De, H as Ay, P as Ry, I as Ty, J as Go, K as Oy, L as Ny, l as Cy, N as Vi, O as Fi, R as qi, U as Dy, V as Wi, W as mt, m as My, X as Ji, Y as Iy } from "./bitlogin-shared-NuJrNLfc.js";
-import { p as xt, P as Ut, a as Ly, c as vc, D as ji, b as Jn, e as xy, r as uo, V as J, f as Uy, S as $y, s as By, F as Gy, i as Vy, g as Fy, h as qy, j as Wy, l as Jy, m as jy, n as Hy, o as Yy, q as Qy, t as zy } from "./bitlogin-shared-zHUiA2Op.js";
-import { r as $t, n as Hi, b as Xy } from "./bitlogin-shared-xWUT4WD0.js";
-import { v as mc, h as Zy, f as ef } from "./bitlogin-shared-CMztWiYS.js";
+import { a as he, b as Ru, c as ec, d as tc } from "./bitlogin-shared-PTIqjWaJ.js";
+import { aW as _, aX as ke, aY as Dn, aZ as vi, aU as $e, z as D, a_ as ot, a$ as dt, b0 as ms, b1 as Oo, b2 as Tu, b3 as Ou, b4 as Nu, b5 as Cu, b6 as so, b7 as mi, b8 as nc, b9 as Du, ba as Mu, bb as Iu, bc as Fn, bd as bs, aJ as Ee, be as Lu, bf as xu, bg as hn, bh as wn, bi as pn, bj as ze, bk as Qe, bl as rc, bm as oc, bn as En, bo as ks, bp as wr, bq as Es, br as Mr, bs as pr, bt as Uu, aM as Ht, aG as wt, bu as Ir, aL as pt, aK as te, aN as ue, bv as Ss, bw as $u, bx as No, W as sc, ai as gn, ab as bi, O as V, by as se, aA as gr, bz as X, x as Ct, ae as Dt, Q as Ne, V as Co, J as ie, bA as Ps, bB as oe, f as Lt, w as Sn, g as _s, P as ic, c as ac, bC as cc, bD as lc, Z as Bu, Y as uc, _ as ki, $ as Gu, bE as Pn, bF as ct, bG as Rt, bH as Ks, bI as Vu, bJ as Fu, bK as dc, bL as vr, bM as qu, bN as Wu, bO as Ju, bP as ju, bQ as yc, bR as Hu, bS as Yu, bT as je, bU as We, bV as en, C as Qu, bW as zu, bX as Ei, bY as Xu, bZ as Si, b_ as Pi, aT as Zu, U as _i, y as Te, s as Ki, b$ as ed, c0 as td, c1 as nd, c2 as rd, c3 as od, c4 as sd, c5 as id, c6 as ad, c7 as cd, c8 as ld, c9 as ud, ca as dd, cb as yd, cc as io, cd as fd, ce as hd, cf as Ai, cg as wd, ch as Ri, ci as pd, cj as gd, ck as vd, cl as Ti, cm as Oi, cn as md, co as bd, cp as kd, cq as Ed, cr as Sd, cs as Pd, ct as _d, cu as cn, cv as Kd, cw as tn, cx as Do, cy as Ad, cz as qn, cA as Rd, cB as lt, cC as rr, cD as Td, cE as Mo, cF as Io, cG as Lo, aE as Ue, cH as Od, cI as Tt, cJ as fc, cK as xo, cL as Ni, ag as Ci, cM as nn, af as Nd, cN as Di, cO as Cd, cP as Mi, aa as Dd, aV as Md, cQ as hc, cR as Id, cS as Ii, cT as Ld, cU as Li, cV as xd, cW as Ud, ax as xi, cX as Ui, cY as $i, cZ as Bi, c_ as ao, c$ as $d, d0 as Bd, ap as Gd, aq as Vd, am as Gi, aF as Fd, d1 as qd, d2 as Wd, d3 as Jd, d4 as jd, d5 as Hd, d6 as Yd, d7 as Qd, d8 as zd, d9 as Xd, da as Zd, ao as ey, db as ty, dc as ny, dd as ry, ay as co, ah as oy } from "./bitlogin-shared-B-t_eccn.js";
+import { K as sy, a as iy, b as ce, D as wc, c as or, d as mr, e as _n, f as As, S as Lr, g as xr, h as Yt, j as Mn, n as Ur, k as pc, m as ay, l as Vi, o as cy, q as Fi, r as ly, s as uy } from "./bitlogin-shared-DmRosy9_.js";
+import { n as dy, a as yy, B as fy, d as hy } from "./bitlogin-shared-CXbqrlGD.js";
+import { f as wy, c as py, w as gy, t as nt, k as vy, r as Ke, d as my, e as sr, g as by, h as ir, s as Oe, i as ky, j as Wn, o as Ey, l as Sy, m as lo, n as Py, p as _y, q as Ky } from "./bitlogin-shared-BnaL8t5B.js";
+import { o as Ay, t as gc, u as Ry, v as vc, x as mc, n as Uo, y as Ty, z as Oy, A as Ny, B as bc, Q as $o, C as Bo, D as kc, E as Cy, F as Dy, G as Me, H as My, P as Iy, I as Ly, J as Go, K as xy, L as Uy, l as $y, N as qi, O as Wi, R as Ji, U as By, V as ji, W as mt, m as Gy, X as Hi, Y as Vy } from "./bitlogin-shared-DZWGGAoc.js";
+import { p as xt, P as Ut, a as Fy, c as Ec, D as Yi, b as Jn, e as qy, r as uo, V as J, f as Wy, S as Jy, s as jy, F as Hy, i as Yy, g as Qy, h as zy, j as Xy, l as Zy, m as ef, n as tf, o as nf, q as rf, t as of } from "./bitlogin-shared-CMppqBWS.js";
+import { r as $t, n as Qi, b as sf } from "./bitlogin-shared-BZxuzITF.js";
+import { v as Sc, h as af, f as cf } from "./bitlogin-shared-1wkAgxJP.js";
 import { a as Rs, D as Ts, b as Os } from "./bitlogin-shared-Dk94j-Nc.js";
-import { verifyDLEQProof as tf, pointFromHex as yo, OutputData as nf, Amount as Yi, deriveKeysetId as Qi, deriveBlindingFactor as rf, deriveSecret as of, blindMessage as sf, createSecretAndBlindingFactorDeriver as af } from "./bitlogin-shared-BooorIKj.js";
-function bc(e) {
-  const t = P(e.privateKey);
+import { verifyDLEQProof as lf, pointFromHex as yo, OutputData as uf, Amount as zi, deriveKeysetId as Xi, deriveBlindingFactor as df, deriveSecret as yf, blindMessage as ff, createSecretAndBlindingFactorDeriver as hf } from "./bitlogin-shared-BooorIKj.js";
+function Pc(e) {
+  const t = _(e.privateKey);
   return ke({
     pubkey: t,
     created_at: e.createdAt,
-    kind: ty,
+    kind: sy,
     tags: [
       ["e", e.eventIdToDelete],
       ["k", String(e.deletedEventKind)]
@@ -23,20 +23,20 @@ function bc(e) {
     content: e.reason ?? ""
   }, e.privateKey);
 }
-function cf() {
+function wf() {
   const e = globalThis.WebSocket;
   if (!e)
     throw new Error("No global WebSocket implementation is available in this environment.");
   return e;
 }
-const br = 1e3, lf = 262144;
-function uf(e) {
+const br = 1e3, pf = 262144;
+function gf(e) {
   const t = Math.min(e.limit ?? br, br);
   return Math.max(50, t * 3);
 }
-const df = 2048, yf = 1e4, ff = 100;
-function hf(e, t) {
-  if (e.size >= df) {
+const vf = 2048, mf = 1e4, bf = 100;
+function kf(e, t) {
+  if (e.size >= vf) {
     const o = e.values().next().value;
     o !== void 0 && e.delete(o);
   }
@@ -58,7 +58,7 @@ class Qt {
   }
   async connect() {
     return this.connectPromise ? this.connectPromise : (this.connectPromise = new Promise((t, o) => {
-      const n = cf(), r = new n(this.url);
+      const n = wf(), r = new n(this.url);
       this.ws = r;
       const s = setTimeout(() => {
         o(new Error(`Timed out connecting to relay ${this.url}`));
@@ -86,7 +86,7 @@ class Qt {
     this.ws.send(JSON.stringify(t));
   }
   handleMessage(t) {
-    if (t.length > lf)
+    if (t.length > pf)
       return;
     let o;
     try {
@@ -109,13 +109,13 @@ class Qt {
         return;
       if (a.onEvent) {
         const y = Date.now();
-        if (y - a.liveWindowStart >= yf && (a.liveWindowStart = y, a.liveVerifies = 0), a.liveVerifies >= ff)
+        if (y - a.liveWindowStart >= mf && (a.liveWindowStart = y, a.liveVerifies = 0), a.liveVerifies >= bf)
           return;
         a.liveVerifies++;
         const f = vi.check(i);
-        if (!f || !zi(f, a.filter))
+        if (!f || !Zi(f, a.filter))
           return;
-        hf(a.seenIds, f.id), a.onEvent(f);
+        kf(a.seenIds, f.id), a.onEvent(f);
         return;
       }
       const c = Math.min(a.filter.limit ?? br, br);
@@ -123,7 +123,7 @@ class Qt {
         return;
       a.verifyBudget--;
       const d = vi.check(i);
-      if (!d || !zi(d, a.filter))
+      if (!d || !Zi(d, a.filter))
         return;
       a.seenIds.add(d.id), a.events.push(d);
       return;
@@ -153,10 +153,10 @@ class Qt {
   async respondToAuthChallenge(t) {
     if (!this.authPrivateKey)
       return;
-    const o = P(this.authPrivateKey), n = ke({
+    const o = _(this.authPrivateKey), n = ke({
       pubkey: o,
       created_at: Math.floor(Date.now() / 1e3),
-      kind: ny,
+      kind: iy,
       tags: [
         ["relay", this.url],
         ["challenge", t]
@@ -187,7 +187,7 @@ class Qt {
    */
   async subscribeLive(t, o) {
     await this.connect();
-    const n = ut(be(8));
+    const n = $e(he(8));
     return this.subs.set(n, {
       events: [],
       seenIds: /* @__PURE__ */ new Set(),
@@ -210,7 +210,7 @@ class Qt {
   }
   async queryOnce(t, o = 8e3) {
     await this.connect();
-    const n = ut(be(8));
+    const n = $e(he(8));
     return new Promise((r, s) => {
       const i = [], a = (c) => {
         clearTimeout(u), this.subs.delete(n);
@@ -223,7 +223,7 @@ class Qt {
       this.subs.set(n, {
         events: i,
         seenIds: /* @__PURE__ */ new Set(),
-        verifyBudget: uf(t),
+        verifyBudget: gf(t),
         liveWindowStart: 0,
         liveVerifies: 0,
         filter: t,
@@ -232,7 +232,7 @@ class Qt {
     });
   }
 }
-function zi(e, t) {
+function Zi(e, t) {
   if (t.ids && !t.ids.some((o) => e.id.startsWith(o)) || t.authors && !t.authors.some((o) => e.pubkey.startsWith(o)) || t.kinds && !t.kinds.includes(e.kind) || t.since !== void 0 && e.created_at < t.since || t.until !== void 0 && e.created_at > t.until)
     return !1;
   for (const [o, n] of Object.entries(t)) {
@@ -244,7 +244,7 @@ function zi(e, t) {
   }
   return !0;
 }
-const Xi = "Not waited for: it didn't answer a moment ago.";
+const ea = "Not waited for: it didn't answer a moment ago.";
 class G {
   connections = /* @__PURE__ */ new Map();
   kept;
@@ -265,7 +265,7 @@ class G {
   sendUnwaited(t, o, n) {
     for (const [r, s] of t)
       s.publish(o, n).then((i) => this.heard(r, !0), () => this.heard(r, !1));
-    return t.map(([r]) => ({ relayUrl: r, result: { ok: !1, message: Xi } }));
+    return t.map(([r]) => ({ relayUrl: r, result: { ok: !1, message: ea } }));
   }
   get relayUrls() {
     return [...this.connections.keys()];
@@ -279,7 +279,7 @@ class G {
       } catch (y) {
         return this.heard(c, !1), { relayUrl: c, events: [], responded: !1, error: y.message };
       }
-    })), ...r.map(([c]) => ({ relayUrl: c, events: [], responded: !1, error: Xi }))], a = i.filter((c) => c.responded).length, u = i.length;
+    })), ...r.map(([c]) => ({ relayUrl: c, events: [], responded: !1, error: ea }))], a = i.filter((c) => c.responded).length, u = i.length;
     return {
       outcomes: i,
       quorumMet: a >= Math.ceil(u / 2),
@@ -334,7 +334,7 @@ class G {
 function ae(e) {
   return e.filter((t) => t.result.ok).length;
 }
-const In = null, kc = [
+const In = null, _c = [
   "wss://nos.lol",
   "wss://offchain.pub",
   "wss://nostr.bitcoiner.social",
@@ -375,7 +375,7 @@ const In = null, kc = [
   // on this list held 8 of 8 through the re-read, once: nostr.hanshan.io, relay.nearhood.co.uk, relay.jmoose.rocks,
   // relay-fra.zombi.cloudrodion.com, relay.solomonstr.com. They are candidates for the next run, and are added
   // only if they hold again on another day (CONTRIBUTING.md, "Before a promotion: the relay probe").
-], Ec = [
+], Kc = [
   "wss://purplepag.es",
   "wss://relay.nostr.band",
   "wss://nostr-pub.wellorder.net",
@@ -383,12 +383,12 @@ const In = null, kc = [
   // Added 2026-11-18: relay.nostr.band timed out and nostr-pub.wellorder.net
   // never connected in the same measurement, leaving two working lookups.
   "wss://nos.lol"
-], wf = [], pf = /^[0-9a-f]{64}$/u, gf = 64;
+], Ef = [], Sf = /^[0-9a-f]{64}$/u, Pf = 64;
 function fo(e) {
-  return Array.isArray(e) && e.length <= gf && e.every((t) => typeof t == "string" && Dn(t)) && new Set(e).size === e.length;
+  return Array.isArray(e) && e.length <= Pf && e.every((t) => typeof t == "string" && Dn(t)) && new Set(e).size === e.length;
 }
 function $r(e, t = In, o = -1) {
-  if (!t || !pf.test(t) || /^0{64}$/u.test(t) || !D(e) || e.pubkey !== t || e.kind !== ce || rt(e, "d") !== yc)
+  if (!t || !Sf.test(t) || /^0{64}$/u.test(t) || !D(e) || e.pubkey !== t || e.kind !== ce || ot(e, "d") !== wc)
     return null;
   try {
     const n = JSON.parse(e.content);
@@ -405,20 +405,20 @@ function $r(e, t = In, o = -1) {
     return null;
   }
 }
-function vf(e) {
+function _f(e) {
   return Math.max(0, e - 1);
 }
-function Zi(e, t, o) {
-  const n = t ? o === "vault" ? t.vaultRelays : t.discoveryRelays : [], r = new Set(t?.deprecated ?? []), s = new Set(e), i = [...new Set(n)].filter((a) => !r.has(a) && !s.has(a)).slice(0, vf(e.length));
+function ta(e, t, o) {
+  const n = t ? o === "vault" ? t.vaultRelays : t.discoveryRelays : [], r = new Set(t?.deprecated ?? []), s = new Set(e), i = [...new Set(n)].filter((a) => !r.has(a) && !s.has(a)).slice(0, _f(e.length));
   return [...e, ...i];
 }
-async function mf(e, t = In, o = -1, n = 6e3) {
+async function Kf(e, t = In, o = -1, n = 6e3) {
   if (!t || e.length === 0)
     return null;
   const r = new G([...e]);
   let s;
   try {
-    s = (await r.queryQuorum({ kinds: [ce], authors: [t], "#d": [yc], limit: 3 }, n)).outcomes.flatMap((u) => u.events);
+    s = (await r.queryQuorum({ kinds: [ce], authors: [t], "#d": [wc], limit: 3 }, n)).outcomes.flatMap((u) => u.events);
   } finally {
     r.closeAll();
   }
@@ -429,12 +429,12 @@ async function mf(e, t = In, o = -1, n = 6e3) {
   }
   return i;
 }
-const Sc = "bitlogin:bootstrap-relays:v1";
-async function _c(e, t = In) {
+const Ac = "bitlogin:bootstrap-relays:v1";
+async function Rc(e, t = In) {
   if (!t)
     return null;
   try {
-    const o = await e.get(Sc);
+    const o = await e.get(Ac);
     return o ? $r(JSON.parse(o), t) : null;
   } catch {
     return null;
@@ -442,28 +442,28 @@ async function _c(e, t = In) {
 }
 function ar(e) {
   return {
-    vaultRelays: Zi(kc, e, "vault"),
-    discoveryRelays: Zi(Ec, e, "discovery"),
+    vaultRelays: ta(_c, e, "vault"),
+    discoveryRelays: ta(Kc, e, "discovery"),
     listVersion: e?.version ?? null
   };
 }
-async function bf(e, t = {}) {
-  const o = t.maintainerPubkeyHex === void 0 ? In : t.maintainerPubkeyHex, n = await _c(e, o);
+async function Af(e, t = {}) {
+  const o = t.maintainerPubkeyHex === void 0 ? In : t.maintainerPubkeyHex, n = await Rc(e, o);
   if (!o)
     return ar(null);
   const r = ar(n), s = n?.version ?? -1;
   try {
-    let i = await mf(t.queryRelayUrls ?? [.../* @__PURE__ */ new Set([...r.vaultRelays, ...r.discoveryRelays])], o, s, t.timeoutMs);
+    let i = await Kf(t.queryRelayUrls ?? [.../* @__PURE__ */ new Set([...r.vaultRelays, ...r.discoveryRelays])], o, s, t.timeoutMs);
     if (!i) {
-      const a = await kf(t.httpsFallbackUrls ?? wf, o, s), u = a ? $r(a, o, s) : null;
+      const a = await Rf(t.httpsFallbackUrls ?? Ef, o, s), u = a ? $r(a, o, s) : null;
       a && u && (i = { event: a, list: u });
     }
-    return i ? (await e.set(Sc, JSON.stringify(i.event)), ar(i.list)) : r;
+    return i ? (await e.set(Ac, JSON.stringify(i.event)), ar(i.list)) : r;
   } catch {
     return r;
   }
 }
-async function kf(e, t = In, o = -1) {
+async function Rf(e, t = In, o = -1) {
   if (!t)
     return null;
   for (const n of e)
@@ -487,20 +487,20 @@ function b(...e) {
   for (const t of e)
     t && t.fill(0);
 }
-const Ns = /^[0-9a-f]{64}$/u, Ef = 8, Sf = 4096, _f = 256, Pf = 512;
+const Ns = /^[0-9a-f]{64}$/u, Tf = 8, Of = 4096, Nf = 256, Cf = 512;
 class bt extends Error {
   name = "BunkerUriParseError";
 }
-class Kf extends Error {
+class Df extends Error {
   name = "Nip46RequestTimeoutError";
   constructor(t, o) {
     super(`The remote signer did not answer ${t} within ${Math.round(o / 1e3)}s. It may be offline, or waiting for your approval on another device -- check your signer and try again.`);
   }
 }
-class Af extends Error {
+class Mf extends Error {
   name = "Nip46ErrorResponse";
 }
-function Rf(e) {
+function If(e) {
   let t;
   try {
     t = new URL(e.trim());
@@ -510,8 +510,8 @@ function Rf(e) {
   const o = t.hostname === "localhost" || t.hostname === "127.0.0.1";
   return t.protocol === "https:" || t.protocol === "http:" && o ? t.toString() : null;
 }
-function Tf(e) {
-  if (e.length > Sf)
+function Lf(e) {
+  if (e.length > Of)
     throw new bt("That bunker URI is unreasonably long.");
   let t;
   try {
@@ -525,16 +525,16 @@ function Tf(e) {
   if (!Ns.test(o))
     throw new bt("The bunker URI does not name a valid signer public key.");
   const n = [
-    ...new Set(t.searchParams.getAll("relay").map((s) => s.trim()).filter((s) => s.length > 0 && s.length <= Pf))
-  ].slice(0, Ef);
+    ...new Set(t.searchParams.getAll("relay").map((s) => s.trim()).filter((s) => s.length > 0 && s.length <= Cf))
+  ].slice(0, Tf);
   if (n.length === 0)
     throw new bt("The bunker URI names no relays -- without at least one relay= parameter there is no way to reach the signer.");
   const r = t.searchParams.get("secret") ?? void 0;
-  if (r && r.length > _f)
+  if (r && r.length > Nf)
     throw new bt("The bunker URI's secret is unreasonably long.");
   return { signerPubkey: o, relayUrls: n, secret: r || void 0 };
 }
-function Of(e) {
+function xf(e) {
   if (!Ns.test(e.clientPubkey))
     throw new Error("Client public key must be 64 hex characters.");
   if (e.relayUrls.length === 0)
@@ -546,8 +546,8 @@ function Of(e) {
     t.append("relay", o);
   return t.set("secret", e.secret), e.name && t.set("name", e.name), e.perms?.length && t.set("perms", e.perms.join(",")), `nostrconnect://${e.clientPubkey}?${t.toString()}`;
 }
-const Nf = 12e4;
-class ea {
+const Uf = 12e4;
+class na {
   clientSecretKey;
   clientPubkey;
   pointer;
@@ -561,7 +561,7 @@ class ea {
   userPubkeyKnown = null;
   closed = !1;
   constructor(t) {
-    this.clientSecretKey = t.clientSecretKey, this.clientPubkey = P(t.clientSecretKey), this.pointer = t.pointer, this.conversationKey = dt(t.clientSecretKey, t.pointer.signerPubkey), this.onAuthUrl = t.onAuthUrl, this.requestTimeoutMs = t.requestTimeoutMs ?? Nf, this.conns = t.pointer.relayUrls.map((o) => new Qt(o, { authPrivateKey: t.clientSecretKey }));
+    this.clientSecretKey = t.clientSecretKey, this.clientPubkey = _(t.clientSecretKey), this.pointer = t.pointer, this.conversationKey = dt(t.clientSecretKey, t.pointer.signerPubkey), this.onAuthUrl = t.onAuthUrl, this.requestTimeoutMs = t.requestTimeoutMs ?? Uf, this.conns = t.pointer.relayUrls.map((o) => new Qt(o, { authPrivateKey: t.clientSecretKey }));
   }
   /** The user pubkey this session signs for, once get_public_key has answered. */
   get userPublicKey() {
@@ -595,13 +595,13 @@ class ea {
     if (n) {
       if (o.result === "auth_url") {
         if (!n.authUrlSeen && typeof o.error == "string" && o.error) {
-          const r = Rf(o.error);
+          const r = If(o.error);
           r && (n.authUrlSeen = !0, this.onAuthUrl?.(r));
         }
         return;
       }
       if (this.pending.delete(o.id), clearTimeout(n.timer), typeof o.error == "string" && o.error) {
-        n.reject(new Af(o.error));
+        n.reject(new Mf(o.error));
         return;
       }
       if (typeof o.result != "string") {
@@ -613,7 +613,7 @@ class ea {
   }
   async rpc(t, o) {
     await this.start();
-    const n = ut(be(8)), r = Oo(this.conversationKey, JSON.stringify({ id: n, method: t, params: o })), s = [["p", this.pointer.signerPubkey]], i = ke({
+    const n = $e(he(8)), r = Oo(this.conversationKey, JSON.stringify({ id: n, method: t, params: o })), s = [["p", this.pointer.signerPubkey]], i = ke({
       pubkey: this.clientPubkey,
       created_at: Math.floor(Date.now() / 1e3),
       kind: or,
@@ -621,7 +621,7 @@ class ea {
       content: r
     }, this.clientSecretKey), a = new Promise((d, y) => {
       const f = setTimeout(() => {
-        this.pending.delete(n), y(new Kf(t, this.requestTimeoutMs));
+        this.pending.delete(n), y(new Df(t, this.requestTimeoutMs));
       }, this.requestTimeoutMs);
       this.pending.set(n, { resolve: d, reject: y, timer: f, authUrlSeen: !1 });
     });
@@ -681,7 +681,7 @@ class ea {
     if (this.closed)
       return null;
     try {
-      const t = ut(be(8)), o = Oo(this.conversationKey, JSON.stringify({ id: t, method: "logout", params: [] }));
+      const t = $e(he(8)), o = Oo(this.conversationKey, JSON.stringify({ id: t, method: "logout", params: [] }));
       return ke({
         pubkey: this.clientPubkey,
         created_at: Math.floor(Date.now() / 1e3),
@@ -722,8 +722,8 @@ class ea {
     this.pending.clear(), b(this.clientSecretKey), b(this.conversationKey);
   }
 }
-async function Cf(e) {
-  const t = P(e.clientSecretKey), o = e.timeoutMs, n = e.relayUrls.map((s) => new Qt(s, { authPrivateKey: e.clientSecretKey })), r = () => {
+async function $f(e) {
+  const t = _(e.clientSecretKey), o = e.timeoutMs, n = e.relayUrls.map((s) => new Qt(s, { authPrivateKey: e.clientSecretKey })), r = () => {
     for (const s of n)
       s.close();
   };
@@ -759,17 +759,17 @@ function Cs() {
     throw new Error("WebCrypto SubtleCrypto is not available in this environment.");
   return e;
 }
-async function Pc(e) {
+async function Tc(e) {
   if (e.length !== 32)
     throw new Error("AES-256-GCM key must be exactly 32 bytes.");
   return Cs().subtle.importKey("raw", e, "AES-GCM", !1, ["encrypt", "decrypt"]);
 }
-async function Kc(e, t, o) {
-  const n = _u(), r = await Pc(e), s = await Cs().subtle.encrypt({ name: "AES-GCM", iv: n, additionalData: o, tagLength: 128 }, r, t);
+async function Oc(e, t, o) {
+  const n = Ru(), r = await Tc(e), s = await Cs().subtle.encrypt({ name: "AES-GCM", iv: n, additionalData: o, tagLength: 128 }, r, t);
   return { nonce: n, ciphertext: new Uint8Array(s) };
 }
-async function Ac(e, t, o, n) {
-  const r = await Pc(e);
+async function Nc(e, t, o, n) {
+  const r = await Tc(e);
   try {
     const s = await Cs().subtle.decrypt({ name: "AES-GCM", iv: t, additionalData: n, tagLength: 128 }, r, o);
     return new Uint8Array(s);
@@ -777,7 +777,7 @@ async function Ac(e, t, o, n) {
     throw new Error("AES-256-GCM authentication failed: capsule is corrupted, tampered, or the wrong key was used.");
   }
 }
-const Rc = `abandon
+const Cc = `abandon
 ability
 able
 about
@@ -2826,86 +2826,86 @@ zero
 zone
 zoo`.split(`
 `);
-function Df(e, t, o, n) {
-  Au(e);
-  const r = Ru({ dkLen: 32, asyncTick: 10 }, n), { c: s, dkLen: i, asyncTick: a } = r;
+function Bf(e, t, o, n) {
+  Nu(e);
+  const r = Cu({ dkLen: 32, asyncTick: 10 }, n), { c: s, dkLen: i, asyncTick: a } = r;
   if (so(s), so(i), so(a), s < 1)
     throw new Error("iterations (c) should be >= 1");
-  const u = mi(t), c = mi(o), d = new Uint8Array(i), y = Za.create(e, u), f = y._cloneInto().update(c);
+  const u = mi(t), c = mi(o), d = new Uint8Array(i), y = nc.create(e, u), f = y._cloneInto().update(c);
   return { c: s, dkLen: i, asyncTick: a, DK: d, PRF: y, PRFSalt: f };
 }
-function Mf(e, t, o, n, r) {
-  return e.destroy(), t.destroy(), n && n.destroy(), Tu(r), o;
+function Gf(e, t, o, n, r) {
+  return e.destroy(), t.destroy(), n && n.destroy(), Du(r), o;
 }
-async function If(e, t, o, n) {
-  const { c: r, dkLen: s, asyncTick: i, DK: a, PRF: u, PRFSalt: c } = Df(e, t, o, n);
+async function Vf(e, t, o, n) {
+  const { c: r, dkLen: s, asyncTick: i, DK: a, PRF: u, PRFSalt: c } = Bf(e, t, o, n);
   let d;
-  const y = new Uint8Array(4), f = Pu(y), w = new Uint8Array(u.outputLen);
+  const y = new Uint8Array(4), f = Tu(y), w = new Uint8Array(u.outputLen);
   for (let p = 1, g = 0; g < s; p++, g += u.outputLen) {
     const v = a.subarray(g, g + u.outputLen);
-    f.setInt32(0, p, !1), (d = c._cloneInto(d)).update(y).digestInto(w), v.set(w.subarray(0, v.length)), await Ku(r - 1, i, () => {
+    f.setInt32(0, p, !1), (d = c._cloneInto(d)).update(y).digestInto(w), v.set(w.subarray(0, v.length)), await Ou(r - 1, i, () => {
       u._cloneInto(d).update(w).digestInto(w);
       for (let m = 0; m < v.length; m++)
         v[m] ^= w[m];
     });
   }
-  return Mf(u, c, a, d, w);
+  return Gf(u, c, a, d, w);
 }
 /*! scure-bip39 - MIT License (c) 2022 Patricio Palladino, Paul Miller (paulmillr.com) */
-const Lf = (e) => e[0] === "あいこくしん";
-function Tc(e) {
+const Ff = (e) => e[0] === "あいこくしん";
+function Dc(e) {
   if (typeof e != "string")
     throw new TypeError("invalid mnemonic type: " + typeof e);
   return e.normalize("NFKD");
 }
-function Oc(e) {
-  const t = Tc(e), o = t.split(" ");
+function Mc(e) {
+  const t = Dc(e), o = t.split(" ");
   if (![12, 15, 18, 21, 24].includes(o.length))
     throw new Error("Invalid mnemonic");
   return { nfkd: t, words: o };
 }
-function Nc(e) {
-  Nu(e, 16, 20, 24, 28, 32);
+function Ic(e) {
+  Iu(e, 16, 20, 24, 28, 32);
 }
-const xf = (e) => {
+const qf = (e) => {
   const t = 8 - e.length / 4;
   return new Uint8Array([bs(e)[0] >> t << t]);
 };
-function Cc(e) {
+function Lc(e) {
   if (!Array.isArray(e) || e.length !== 2048 || typeof e[0] != "string")
     throw new Error("Wordlist: expected array of 2048 strings");
   return e.forEach((t) => {
     if (typeof t != "string")
       throw new Error("wordlist: non-string element: " + t);
-  }), Fn.chain(Fn.checksum(1, xf), Fn.radix2(11, !0), Fn.alphabet(e));
+  }), Fn.chain(Fn.checksum(1, qf), Fn.radix2(11, !0), Fn.alphabet(e));
 }
-function Uf(e, t) {
-  const { words: o } = Oc(e), n = Cc(t).decode(o);
-  return Nc(n), n;
+function Wf(e, t) {
+  const { words: o } = Mc(e), n = Lc(t).decode(o);
+  return Ic(n), n;
 }
-function $f(e, t) {
-  return Nc(e), Cc(t).encode(e).join(Lf(t) ? "　" : " ");
+function Jf(e, t) {
+  return Ic(e), Lc(t).encode(e).join(Ff(t) ? "　" : " ");
 }
-function Bf(e, t) {
+function jf(e, t) {
   try {
-    Uf(e, t);
+    Wf(e, t);
   } catch {
     return !1;
   }
   return !0;
 }
-const Gf = (e) => Tc("mnemonic" + e);
-function Vf(e, t = "") {
-  return If(Ou, Oc(e).nfkd, Gf(t), { c: 2048, dkLen: 64 });
+const Hf = (e) => Dc("mnemonic" + e);
+function Yf(e, t = "") {
+  return Vf(Mu, Mc(e).nfkd, Hf(t), { c: 2048, dkLen: 64 });
 }
-function Dc(e) {
+function xc(e) {
   if (e.length !== 16)
     throw new Error("Recovery phrase entropy must be exactly 128 bits (16 bytes).");
-  return $f(e, Rc);
+  return Jf(e, Cc);
 }
 function Ln(e) {
   try {
-    return Bf(kr(e), Rc);
+    return jf(kr(e), Cc);
   } catch {
     return !1;
   }
@@ -2914,44 +2914,44 @@ function kr(e) {
   return e.trim().normalize("NFKD").toLowerCase().split(/\s+/u).join(" ");
 }
 async function Br(e) {
-  return Vf(kr(e), "");
+  return Yf(kr(e), "");
 }
-const cr = [1024, 2048, 4096], lt = 4;
-function Ff(e) {
-  const t = lt + e.length, o = cr.find((s) => s >= t);
+const cr = [1024, 2048, 4096], ut = 4;
+function Qf(e) {
+  const t = ut + e.length, o = cr.find((s) => s >= t);
   if (o === void 0)
-    throw new Error(`Payload of ${e.length} bytes exceeds the largest padding bucket (${cr[cr.length - 1]} bytes minus ${lt}-byte length prefix).`);
+    throw new Error(`Payload of ${e.length} bytes exceeds the largest padding bucket (${cr[cr.length - 1]} bytes minus ${ut}-byte length prefix).`);
   const n = new Uint8Array(o);
-  return new DataView(n.buffer).setUint32(0, e.length, !1), n.set(e, lt), n;
+  return new DataView(n.buffer).setUint32(0, e.length, !1), n.set(e, ut), n;
 }
-function qf(e) {
+function zf(e) {
   if (!cr.includes(e.length))
     throw new Error(`Padded plaintext length ${e.length} does not match a known bucket.`);
   const o = new DataView(e.buffer, e.byteOffset, e.byteLength).getUint32(0, !1);
-  if (o > e.length - lt)
+  if (o > e.length - ut)
     throw new Error("Declared payload length exceeds the padded bucket size.");
-  const n = e.slice(lt, lt + o), r = e.slice(lt + o);
+  const n = e.slice(ut, ut + o), r = e.slice(ut + o);
   for (const s of r)
     if (s !== 0)
       throw new Error("Padding bytes are not all zero; capsule plaintext is malformed.");
   return n;
 }
-function Wf(e) {
-  const t = Cu(e);
+function Xf(e) {
+  const t = Lu(e);
   if (t === void 0)
     throw new Error("Value is not JSON-serializable for canonicalization.");
   return t;
 }
-function Jf(e) {
-  return Ee(Wf(e));
+function Zf(e) {
+  return Ee(Xf(e));
 }
-const nt = 16, jf = 283;
-function Hf(e) {
+const rt = 16, eh = 283;
+function th(e) {
   if (![16, 24, 32].includes(e.length))
     throw new Error('"aes key" expected Uint8Array of length 16/24/32, got length=' + e.length);
 }
 function Ds(e) {
-  return e << 1 ^ jf & -(e >> 7);
+  return e << 1 ^ eh & -(e >> 7);
 }
 function Ot(e, t) {
   let o = 0;
@@ -2970,8 +2970,8 @@ const Vo = /* @__PURE__ */ (() => {
     n |= n << 8, t[e[o]] = (n ^ n >> 4 ^ n >> 5 ^ n >> 6 ^ n >> 7 ^ 99) & 255;
   }
   return En(e), t;
-})(), Yf = /* @__PURE__ */ Vo.map((e, t) => Vo.indexOf(t)), Qf = (e) => e << 24 | e >>> 8, ho = (e) => e << 8 | e >>> 24;
-function Mc(e, t) {
+})(), nh = /* @__PURE__ */ Vo.map((e, t) => Vo.indexOf(t)), rh = (e) => e << 24 | e >>> 8, ho = (e) => e << 8 | e >>> 24;
+function Uc(e, t) {
   if (e.length !== 256)
     throw new Error("Wrong sbox length");
   const o = new Uint32Array(256).map((c, d) => t(e[d])), n = o.map(ho), r = n.map(ho), s = r.map(ho), i = new Uint32Array(256 * 256), a = new Uint32Array(256 * 256), u = new Uint16Array(256 * 256);
@@ -2982,89 +2982,89 @@ function Mc(e, t) {
     }
   return { sbox: e, sbox2: u, T0: o, T1: n, T2: r, T3: s, T01: i, T23: a };
 }
-const Ms = /* @__PURE__ */ Mc(Vo, (e) => Ot(e, 3) << 24 | e << 16 | e << 8 | Ot(e, 2)), Ic = /* @__PURE__ */ Mc(Yf, (e) => Ot(e, 11) << 24 | Ot(e, 13) << 16 | Ot(e, 9) << 8 | Ot(e, 14)), zf = /* @__PURE__ */ (() => {
+const Ms = /* @__PURE__ */ Uc(Vo, (e) => Ot(e, 3) << 24 | e << 16 | e << 8 | Ot(e, 2)), $c = /* @__PURE__ */ Uc(nh, (e) => Ot(e, 11) << 24 | Ot(e, 13) << 16 | Ot(e, 9) << 8 | Ot(e, 14)), oh = /* @__PURE__ */ (() => {
   const e = new Uint8Array(16);
   for (let t = 0, o = 1; t < 16; t++, o = Ds(o))
     e[t] = o;
   return e;
 })();
-function Lc(e) {
+function Bc(e) {
   ks(e);
   const t = e.length;
-  Hf(e);
+  th(e);
   const { sbox2: o } = Ms, n = [];
   (!hn || !wn(e)) && n.push(e = pn(e));
-  const r = He(Qe(e)), s = r.length, i = (u) => Me(o, u, u, u, u), a = new Uint32Array(t + 28);
+  const r = Qe(ze(e)), s = r.length, i = (u) => Ie(o, u, u, u, u), a = new Uint32Array(t + 28);
   a.set(r);
   for (let u = s; u < a.length; u++) {
     let c = a[u - 1];
-    u % s === 0 ? c = i(Qf(c)) ^ zf[u / s - 1] : s > 6 && u % s === 4 && (c = i(c)), a[u] = a[u - s] ^ c;
+    u % s === 0 ? c = i(rh(c)) ^ oh[u / s - 1] : s > 6 && u % s === 4 && (c = i(c)), a[u] = a[u - s] ^ c;
   }
   return En(...n), a;
 }
-function Xf(e) {
-  const t = Lc(e), o = t.slice(), n = t.length, { sbox2: r } = Ms, { T0: s, T1: i, T2: a, T3: u } = Ic;
+function sh(e) {
+  const t = Bc(e), o = t.slice(), n = t.length, { sbox2: r } = Ms, { T0: s, T1: i, T2: a, T3: u } = $c;
   for (let c = 0; c < n; c += 4)
     for (let d = 0; d < 4; d++)
       o[c + d] = t[n - c - 4 + d];
   En(t);
   for (let c = 4; c < n - 4; c++) {
-    const d = o[c], y = Me(r, d, d, d, d);
+    const d = o[c], y = Ie(r, d, d, d, d);
     o[c] = s[y & 255] ^ i[y >>> 8 & 255] ^ a[y >>> 16 & 255] ^ u[y >>> 24];
   }
   return o;
 }
-function ze(e, t, o, n, r, s) {
+function Xe(e, t, o, n, r, s) {
   return e[o << 8 & 65280 | n >>> 8 & 255] ^ t[r >>> 8 & 65280 | s >>> 24 & 255];
 }
-function Me(e, t, o, n, r) {
+function Ie(e, t, o, n, r) {
   return e[t & 255 | o & 65280] | e[n >>> 16 & 255 | r >>> 16 & 65280] << 16;
 }
-function ta(e, t, o, n, r) {
+function ra(e, t, o, n, r) {
   const { sbox2: s, T01: i, T23: a } = Ms;
   let u = 0;
   t ^= e[u++], o ^= e[u++], n ^= e[u++], r ^= e[u++];
   const c = e.length / 4 - 2;
   for (let p = 0; p < c; p++) {
-    const g = e[u++] ^ ze(i, a, t, o, n, r), v = e[u++] ^ ze(i, a, o, n, r, t), m = e[u++] ^ ze(i, a, n, r, t, o), E = e[u++] ^ ze(i, a, r, t, o, n);
+    const g = e[u++] ^ Xe(i, a, t, o, n, r), v = e[u++] ^ Xe(i, a, o, n, r, t), m = e[u++] ^ Xe(i, a, n, r, t, o), E = e[u++] ^ Xe(i, a, r, t, o, n);
     t = g, o = v, n = m, r = E;
   }
-  const d = e[u++] ^ Me(s, t, o, n, r), y = e[u++] ^ Me(s, o, n, r, t), f = e[u++] ^ Me(s, n, r, t, o), w = e[u++] ^ Me(s, r, t, o, n);
+  const d = e[u++] ^ Ie(s, t, o, n, r), y = e[u++] ^ Ie(s, o, n, r, t), f = e[u++] ^ Ie(s, n, r, t, o), w = e[u++] ^ Ie(s, r, t, o, n);
   return { s0: d, s1: y, s2: f, s3: w };
 }
-function Zf(e, t, o, n, r) {
-  const { sbox2: s, T01: i, T23: a } = Ic;
+function ih(e, t, o, n, r) {
+  const { sbox2: s, T01: i, T23: a } = $c;
   let u = 0;
   t ^= e[u++], o ^= e[u++], n ^= e[u++], r ^= e[u++];
   const c = e.length / 4 - 2;
   for (let p = 0; p < c; p++) {
-    const g = e[u++] ^ ze(i, a, t, r, n, o), v = e[u++] ^ ze(i, a, o, t, r, n), m = e[u++] ^ ze(i, a, n, o, t, r), E = e[u++] ^ ze(i, a, r, n, o, t);
+    const g = e[u++] ^ Xe(i, a, t, r, n, o), v = e[u++] ^ Xe(i, a, o, t, r, n), m = e[u++] ^ Xe(i, a, n, o, t, r), E = e[u++] ^ Xe(i, a, r, n, o, t);
     t = g, o = v, n = m, r = E;
   }
-  const d = e[u++] ^ Me(s, t, r, n, o), y = e[u++] ^ Me(s, o, t, r, n), f = e[u++] ^ Me(s, n, o, t, r), w = e[u++] ^ Me(s, r, n, o, t);
+  const d = e[u++] ^ Ie(s, t, r, n, o), y = e[u++] ^ Ie(s, o, t, r, n), f = e[u++] ^ Ie(s, n, o, t, r), w = e[u++] ^ Ie(s, r, n, o, t);
   return { s0: d, s1: y, s2: f, s3: w };
 }
-function eh(e) {
-  if (ks(e), e.length % nt !== 0)
-    throw new Error("aes-(cbc/ecb).decrypt ciphertext should consist of blocks with size " + nt);
+function ah(e) {
+  if (ks(e), e.length % rt !== 0)
+    throw new Error("aes-(cbc/ecb).decrypt ciphertext should consist of blocks with size " + rt);
 }
-function th(e, t, o) {
+function ch(e, t, o) {
   ks(e);
   let n = e.length;
-  const r = n % nt;
+  const r = n % rt;
   if (!t && r !== 0)
     throw new Error("aec/(cbc-ecb): unpadded plaintext with disabled padding");
   if (t) {
-    let a = nt - r;
-    a || (a = nt), n = n + a;
+    let a = rt - r;
+    a || (a = rt), n = n + a;
   }
-  o = ec(n, o), tc(e, o), (!hn || !wn(e)) && (e = pn(e));
-  const s = Qe(e);
-  He(s);
-  const i = Qe(o);
+  o = rc(n, o), oc(e, o), (!hn || !wn(e)) && (e = pn(e));
+  const s = ze(e);
+  Qe(s);
+  const i = ze(o);
   return { b: s, o: i, out: o };
 }
-function nh(e, t) {
+function lh(e, t) {
   if (!t)
     return e;
   const o = e.length;
@@ -3081,72 +3081,72 @@ function nh(e, t) {
     throw new Error("aes/pkcs7: wrong padding");
   return e.subarray(0, o - n);
 }
-function rh(e) {
-  const t = new Uint8Array(16), o = Qe(t);
+function uh(e) {
+  const t = new Uint8Array(16), o = ze(t);
   t.set(e);
-  const n = nt - e.length;
-  for (let r = nt - n; r < nt; r++)
+  const n = rt - e.length;
+  for (let r = rt - n; r < rt; r++)
     t[r] = n;
   return o;
 }
-const xc = /* @__PURE__ */ Du({ blockSize: 16, nonceLength: 16 }, function(t, o, n = {}) {
+const Gc = /* @__PURE__ */ xu({ blockSize: 16, nonceLength: 16 }, function(t, o, n = {}) {
   const r = !n.disablePadding;
   return {
     encrypt(s, i) {
-      const a = Lc(t), { b: u, o: c, out: d } = th(s, r, i);
+      const a = Bc(t), { b: u, o: c, out: d } = ch(s, r, i);
       let y = o;
       const f = [a];
       (!hn || !wn(y)) && f.push(y = pn(y));
-      const w = Qe(y);
-      He(w);
+      const w = ze(y);
+      Qe(w);
       let p = w[0], g = w[1], v = w[2], m = w[3], E = 0;
       for (; E + 4 <= u.length; )
-        p ^= u[E + 0], g ^= u[E + 1], v ^= u[E + 2], m ^= u[E + 3], { s0: p, s1: g, s2: v, s3: m } = ta(a, p, g, v, m), c[E++] = p, c[E++] = g, c[E++] = v, c[E++] = m;
+        p ^= u[E + 0], g ^= u[E + 1], v ^= u[E + 2], m ^= u[E + 3], { s0: p, s1: g, s2: v, s3: m } = ra(a, p, g, v, m), c[E++] = p, c[E++] = g, c[E++] = v, c[E++] = m;
       if (r) {
-        const S = rh(s.subarray(E * 4));
-        He(S), p ^= S[0], g ^= S[1], v ^= S[2], m ^= S[3], { s0: p, s1: g, s2: v, s3: m } = ta(a, p, g, v, m), c[E++] = p, c[E++] = g, c[E++] = v, c[E++] = m;
+        const S = uh(s.subarray(E * 4));
+        Qe(S), p ^= S[0], g ^= S[1], v ^= S[2], m ^= S[3], { s0: p, s1: g, s2: v, s3: m } = ra(a, p, g, v, m), c[E++] = p, c[E++] = g, c[E++] = v, c[E++] = m;
       }
-      return He(c), En(...f), d;
+      return Qe(c), En(...f), d;
     },
     decrypt(s, i) {
-      eh(s);
-      const a = Xf(t);
+      ah(s);
+      const a = sh(t);
       let u = o;
       const c = [a];
       (!hn || !wn(u)) && c.push(u = pn(u));
-      const d = Qe(u);
-      He(d), i = ec(s.length, i), tc(s, i), (!hn || !wn(s)) && c.push(s = pn(s));
-      const y = Qe(s), f = Qe(i);
-      He(y);
+      const d = ze(u);
+      Qe(d), i = rc(s.length, i), oc(s, i), (!hn || !wn(s)) && c.push(s = pn(s));
+      const y = ze(s), f = ze(i);
+      Qe(y);
       let w = d[0], p = d[1], g = d[2], v = d[3];
       for (let m = 0; m + 4 <= y.length; ) {
         const E = w, S = p, k = g, T = v;
         w = y[m + 0], p = y[m + 1], g = y[m + 2], v = y[m + 3];
-        const { s0: N, s1: M, s2: L, s3: $ } = Zf(a, w, p, g, v);
-        f[m++] = N ^ E, f[m++] = M ^ S, f[m++] = L ^ k, f[m++] = $ ^ T;
+        const { s0: N, s1: M, s2: x, s3: $ } = ih(a, w, p, g, v);
+        f[m++] = N ^ E, f[m++] = M ^ S, f[m++] = x ^ k, f[m++] = $ ^ T;
       }
-      return He(f), En(...c), nh(i, r);
+      return Qe(f), En(...c), lh(i, r);
     }
   };
 });
-function Uc(e, t) {
+function Vc(e, t) {
   const o = Mr(new Uint8Array([2]), pr(t));
-  return Mu.getSharedSecret(e, o, !0).slice(1, 33);
+  return Uu.getSharedSecret(e, o, !0).slice(1, 33);
 }
-function oh(e, t, o) {
-  return sh(e, t, o, be(16));
+function dh(e, t, o) {
+  return yh(e, t, o, he(16));
 }
-function sh(e, t, o, n) {
+function yh(e, t, o, n) {
   if (n.length !== 16)
     throw new Error("NIP-04 iv must be exactly 16 bytes.");
-  const r = Uc(e, t), s = xc(r, n).encrypt(Ee(o));
+  const r = Vc(e, t), s = Gc(r, n).encrypt(Ee(o));
   return `${wr.encode(s)}?iv=${wr.encode(n)}`;
 }
-function ih(e, t, o) {
+function fh(e, t, o) {
   const n = o.indexOf("?iv=");
   if (n === -1)
     throw new Error('NIP-04 payload is missing its "?iv=" suffix.');
-  const r = wr.decode(o.slice(0, n)), s = wr.decode(o.slice(n + 4)), i = Uc(e, t), a = xc(i, s).decrypt(r);
+  const r = wr.decode(o.slice(0, n)), s = wr.decode(o.slice(n + 4)), i = Vc(e, t), a = Gc(i, s).decrypt(r);
   return Es(a);
 }
 class ft extends Error {
@@ -3155,7 +3155,7 @@ class ft extends Error {
     super("Account not found or credentials incorrect."), this.name = "AccountNotFoundError", this.reason = t;
   }
 }
-class na extends Error {
+class oa extends Error {
   reason;
   /** For "unreached": how many listed relays couldn't be reached. */
   unreached;
@@ -3165,33 +3165,33 @@ class na extends Error {
     super(t === "slow" ? "Some of your relays didn't answer in time, so your account couldn't be read. Try again." : `Your account wasn't on the relays that answered, but ${o} of your relays couldn't be reached. Try again.`), this.name = "RelaysSlowError", this.reason = t, this.code = t, this.unreached = o;
   }
 }
-class Ue extends Error {
+class Be extends Error {
   constructor(t) {
     super(t), this.name = "RegistrationFailedError";
   }
 }
-class $c extends Error {
+class Fc extends Error {
   constructor(t = "An account already exists with this login name and password. Sign in instead, or choose different credentials.") {
     super(t), this.name = "AccountAlreadyExistsError";
   }
 }
-class Xe extends Error {
+class Ze extends Error {
   constructor(t) {
     super(t), this.name = "RecoveryFailedError";
   }
 }
-class Bc extends Error {
+class qc extends Error {
   seenGeneration;
   capsuleGeneration;
   constructor(t, o) {
     super(`This credential capsule reports generation ${o}, but this device has already seen generation ${t}. Refusing to log in with older, possibly-revoked credentials.`), this.name = "RollbackDetectedError", this.seenGeneration = t, this.capsuleGeneration = o;
   }
 }
-function ah(e) {
+function hh(e) {
   return bs(Mr(Ee("bitlogin/password-salt/v1"), new Uint8Array([0]), Ee(e))).slice(0, 16);
 }
 async function Kn(e, t) {
-  const o = ah(t), n = oy(e), r = await sy(n, o), s = Ht(wt("bitlogin/password-root/v1"), r), i = Ir(s, "bitlogin/password-locator-signing/v1"), a = pt(s, "bitlogin/password-capsule-encryption/v1", 32);
+  const o = hh(t), n = dy(e), r = await yy(n, o), s = Ht(wt("bitlogin/password-root/v1"), r), i = Ir(s, "bitlogin/password-locator-signing/v1"), a = pt(s, "bitlogin/password-capsule-encryption/v1", 32);
   return b(n, r, s), { locatorPrivateKey: i.scalar, capsuleKey: a };
 }
 function Gr(e) {
@@ -3206,53 +3206,53 @@ function An(e, t) {
   const o = t ?? Math.floor(Date.now() / 1e3);
   return e == null ? o : Math.max(o, e + 1);
 }
-const ch = { generation: -1, recoveryGeneration: -1 };
+const wh = { generation: -1, recoveryGeneration: -1 };
 function Ls(e) {
   return `bitlogin:hwm:${e}`;
 }
 async function xs(e, t) {
   const o = await e.get(Ls(t));
-  return o ? JSON.parse(o) : ch;
+  return o ? JSON.parse(o) : wh;
 }
-async function Gc(e, t, o) {
+async function Wc(e, t, o) {
   const n = await xs(e, t), r = {
     generation: Math.max(n.generation, o.generation ?? -1),
     recoveryGeneration: Math.max(n.recoveryGeneration, o.recoveryGeneration ?? -1)
   };
   return await e.set(Ls(t), JSON.stringify(r)), r;
 }
-async function lh(e, t, o = { generation: 0, recoveryGeneration: -1 }) {
+async function ph(e, t, o = { generation: 0, recoveryGeneration: -1 }) {
   await e.set(Ls(t), JSON.stringify(o));
 }
-function uh(e, t, o) {
-  return ke({ pubkey: P(e), created_at: o, kind: mr, tags: [], content: JSON.stringify(t) }, e);
+function gh(e, t, o) {
+  return ke({ pubkey: _(e), created_at: o, kind: mr, tags: [], content: JSON.stringify(t) }, e);
 }
-function dh(e, t, o) {
+function vh(e, t, o) {
   const n = t.map((r) => {
     const s = ["r", r.url];
     return r.read && !r.write && s.push("read"), r.write && !r.read && s.push("write"), s;
   });
-  return ke({ pubkey: P(e), created_at: o, kind: Pn, tags: n, content: "" }, e);
+  return ke({ pubkey: _(e), created_at: o, kind: _n, tags: n, content: "" }, e);
 }
-function yh(e, t, o) {
+function mh(e, t, o) {
   return ke({
-    pubkey: P(e),
+    pubkey: _(e),
     created_at: o,
     kind: As,
     tags: t.map((n) => ["relay", n]),
     content: ""
   }, e);
 }
-function fh(e) {
+function bh(e) {
   return e.tags.filter((t) => t[0] === "r" && t[1]).map((t) => t[1]);
 }
-function hh(e) {
+function kh(e) {
   return e.tags.filter((t) => t[0] === "relay" && t[1]).map((t) => t[1]);
 }
-async function wh(e) {
-  const t = P(e.everydayPrivateKey), o = Math.floor(Date.now() / 1e3), n = [.../* @__PURE__ */ new Set([...e.generalRelays, ...e.dmRelays, ...e.discoveryRelays])], r = new G(n), [s, i, a] = await Promise.all([
+async function Eh(e) {
+  const t = _(e.everydayPrivateKey), o = Math.floor(Date.now() / 1e3), n = [.../* @__PURE__ */ new Set([...e.generalRelays, ...e.dmRelays, ...e.discoveryRelays])], r = new G(n), [s, i, a] = await Promise.all([
     r.queryQuorum({ authors: [t], kinds: [mr] }),
-    r.queryQuorum({ authors: [t], kinds: [Pn] }),
+    r.queryQuorum({ authors: [t], kinds: [_n] }),
     r.queryQuorum({ authors: [t], kinds: [As] })
   ]);
   r.closeAll();
@@ -3260,15 +3260,15 @@ async function wh(e) {
   let f = null, w = null, p = null;
   const g = [];
   if (!u && (e.name || e.about || e.picture)) {
-    const v = uh(e.everydayPrivateKey, { name: e.name, about: e.about, picture: e.picture }, o);
+    const v = gh(e.everydayPrivateKey, { name: e.name, about: e.about, picture: e.picture }, o);
     g.push(y.publishAll(v).then((m) => void (f = m)));
   }
   if (!c) {
-    const v = dh(e.everydayPrivateKey, e.generalRelays.map((m) => ({ url: m, read: !0, write: !0 })), o);
+    const v = vh(e.everydayPrivateKey, e.generalRelays.map((m) => ({ url: m, read: !0, write: !0 })), o);
     g.push(y.publishAll(v).then((m) => void (w = m)));
   }
   if (!d) {
-    const v = yh(e.everydayPrivateKey, e.dmRelays, o);
+    const v = mh(e.everydayPrivateKey, e.dmRelays, o);
     g.push(y.publishAll(v).then((m) => void (p = m)));
   }
   return await Promise.all(g), y.closeAll(), {
@@ -3288,14 +3288,14 @@ async function ht(e, t, o) {
     success: i >= n && u >= r
   };
 }
-function Vc(e) {
+function Jc(e) {
   return Ee(`bitlogin|password-capsule|v1|${e}|30078|bitlogin:password:v1`);
 }
-function Fc(e) {
+function jc(e) {
   return Ee(`bitlogin|recovery-capsule|v1|${e}|30078|bitlogin:recovery:v1`);
 }
 async function Us(e, t, o) {
-  const n = Jf(e), r = Ff(n), s = await Kc(t, r, o);
+  const n = Zf(e), r = Qf(n), s = await Oc(t, r, o);
   return {
     version: 1,
     algorithm: "aes-256-gcm",
@@ -3306,7 +3306,7 @@ async function Us(e, t, o) {
 async function $s(e, t, o) {
   if (e.version !== 1 || e.algorithm !== "aes-256-gcm")
     throw new Error(`Unsupported capsule envelope version/algorithm: ${e.version}/${e.algorithm}`);
-  const n = ue(e.nonce), r = ue(e.ciphertext), s = await Ac(t, n, r, o), i = qf(s);
+  const n = ue(e.nonce), r = ue(e.ciphertext), s = await Nc(t, n, r, o), i = zf(s);
   return JSON.parse(Es(i));
 }
 class Bs extends Error {
@@ -3314,20 +3314,20 @@ class Bs extends Error {
     super(t), this.name = "CapsuleValidationError";
   }
 }
-const ph = 1e6, gh = /^[0-9a-f]{64}$/u;
+const Sh = 1e6, Ph = /^[0-9a-f]{64}$/u;
 function H(e, t) {
   if (!e)
     throw new Bs(t);
 }
 function Er(e) {
-  return typeof e == "string" && gh.test(e);
+  return typeof e == "string" && Ph.test(e);
 }
-function qc(e) {
+function Hc(e) {
   H(Array.isArray(e), "vault_relay_hints must be an array (§12.4.7).");
   for (const t of e)
     H(typeof t == "string", "Each relay hint must be a string (§12.4.7)."), H(Dn(t), `Relay URL must use secure WebSockets, except for an explicit loopback development endpoint (§12.4.7): ${t}`);
 }
-function Wc(e) {
+function Yc(e) {
   H(typeof e == "string", "account_id must be a string (§12.4.2).");
   let t;
   try {
@@ -3337,11 +3337,11 @@ function Wc(e) {
   }
   H(t.length === 16, "account_id must decode to exactly 128 bits (§12.4.2).");
 }
-function Jc(e, t) {
+function Qc(e, t) {
   H(typeof e == "string", "operational_private_key must be a string (§12.4.3).");
   const o = ue(e);
   H(o.length === 32, "operational_private_key must be exactly 32 bytes (§12.4.3)."), H(Ss(o), "operational_private_key is not a valid secp256k1 scalar (§12.4.3)."), H(Er(t), "operational_public_key must be lowercase 64-char hex (§12.4.4).");
-  const n = P(o);
+  const n = _(o);
   H(n === t, "operational_public_key does not match the derived public key (§12.4.4).");
 }
 function Sr(e, t) {
@@ -3354,26 +3354,26 @@ function Sr(e, t) {
   }
   H(o.length === 32, `${e} must decode to exactly 32 bytes (§CV5.2).`);
 }
-function vh(e) {
+function _h(e) {
   const t = e.connection_vault_root, o = e.vault_sudo_key;
   t === void 0 && o === void 0 || (H(t !== void 0 && o !== void 0, "connection_vault_root and vault_sudo_key must appear together (§CV5.2)."), Sr("connection_vault_root", t), Sr("vault_sudo_key", o));
 }
-function mh(e) {
+function Kh(e) {
   const t = e.connection_vault_root, o = e.vault_sudo_key;
   t === void 0 && o === void 0 || (H(t !== void 0, "vault_sudo_key cannot appear without connection_vault_root (§CV5.2)."), Sr("connection_vault_root", t), o !== void 0 && Sr("vault_sudo_key", o));
 }
-function jc(e, t) {
-  H(Number.isInteger(e) && e >= 0 && e <= ph, `${t} is out of supported bounds (§12.4.8).`);
+function zc(e, t) {
+  H(Number.isInteger(e) && e >= 0 && e <= Sh, `${t} is out of supported bounds (§12.4.8).`);
 }
-function bh(e) {
-  H(e.schema === xr, `Unsupported or unknown schema: ${String(e.schema)} (§12.4.1)`), Wc(e.account_id), jc(e.generation, "generation"), Jc(e.operational_private_key, e.operational_public_key), H(Er(e.recovery_public_key), "recovery_public_key must be lowercase 64-char hex (§12.4.5)."), qc(e.vault_relay_hints), mh(e);
+function Ah(e) {
+  H(e.schema === xr, `Unsupported or unknown schema: ${String(e.schema)} (§12.4.1)`), Yc(e.account_id), zc(e.generation, "generation"), Qc(e.operational_private_key, e.operational_public_key), H(Er(e.recovery_public_key), "recovery_public_key must be lowercase 64-char hex (§12.4.5)."), Hc(e.vault_relay_hints), Kh(e);
   const t = e.recovery_capsule_event;
   H(!!t && typeof t == "object", "recovery_capsule_event must be present (§12.4.6)."), H(D(t), "Embedded recovery_capsule_event has an invalid event id or signature (§12.4.6)."), H(t.pubkey === e.recovery_public_key, "Embedded recovery_capsule_event author does not match recovery_public_key (§12.4.5).");
 }
-function kh(e) {
-  H(e.schema === Lr, `Unsupported or unknown schema: ${String(e.schema)} (§12.4.1)`), Wc(e.account_id), jc(e.recovery_generation, "recovery_generation"), H(e.previous_recovery_event_id === null || Er(e.previous_recovery_event_id), "previous_recovery_event_id must be null or lowercase 64-char hex (§12.3)."), Jc(e.operational_private_key, e.operational_public_key), H(Er(e.recovery_public_key), "recovery_public_key must be lowercase 64-char hex."), qc(e.vault_relay_hints), vh(e);
+function Rh(e) {
+  H(e.schema === Lr, `Unsupported or unknown schema: ${String(e.schema)} (§12.4.1)`), Yc(e.account_id), zc(e.recovery_generation, "recovery_generation"), H(e.previous_recovery_event_id === null || Er(e.previous_recovery_event_id), "previous_recovery_event_id must be null or lowercase 64-char hex (§12.3)."), Qc(e.operational_private_key, e.operational_public_key), H(Er(e.recovery_public_key), "recovery_public_key must be lowercase 64-char hex."), Hc(e.vault_relay_hints), _h(e);
 }
-function Eh(e) {
+function Th(e) {
   const t = /* @__PURE__ */ new Map();
   for (const n of e) {
     const r = t.get(n.recoveryGeneration);
@@ -3407,7 +3407,7 @@ function Eh(e) {
   return { consistent: !0 };
 }
 async function Gs(e) {
-  const t = P(e.locatorPrivateKey), o = await Us(e.payload, e.capsuleKey, Vc(t));
+  const t = _(e.locatorPrivateKey), o = await Us(e.payload, e.capsuleKey, Jc(t));
   return ke({
     pubkey: t,
     created_at: e.payload.created_at,
@@ -3416,8 +3416,8 @@ async function Gs(e) {
     content: JSON.stringify(o)
   }, e.locatorPrivateKey);
 }
-function Sh(e) {
-  const t = P(e.oldLocatorPrivateKey);
+function Oh(e) {
+  const t = _(e.oldLocatorPrivateKey);
   return ke({
     pubkey: t,
     created_at: e.createdAt,
@@ -3426,14 +3426,14 @@ function Sh(e) {
     content: ""
   }, e.oldLocatorPrivateKey);
 }
-async function _h(e, t) {
+async function Nh(e, t) {
   if (!D(e))
     throw new Error("Credential capsule event has an invalid id or signature.");
-  const o = JSON.parse(e.content), n = await $s(o, t, Vc(e.pubkey));
-  return bh(n), n;
+  const o = JSON.parse(e.content), n = await $s(o, t, Jc(e.pubkey));
+  return Ah(n), n;
 }
 async function Vs(e) {
-  const t = P(e.recoveryPrivateKey), o = await Us(e.payload, e.capsuleKey, Fc(t));
+  const t = _(e.recoveryPrivateKey), o = await Us(e.payload, e.capsuleKey, jc(t));
   return ke({
     pubkey: t,
     created_at: e.payload.created_at,
@@ -3442,22 +3442,22 @@ async function Vs(e) {
     content: JSON.stringify(o)
   }, e.recoveryPrivateKey);
 }
-async function Hc(e, t) {
+async function Xc(e, t) {
   if (!D(e))
     throw new Error("Recovery capsule event has an invalid id or signature.");
-  const o = JSON.parse(e.content), n = await $s(o, t, Fc(e.pubkey));
-  return kh(n), n;
+  const o = JSON.parse(e.content), n = await $s(o, t, jc(e.pubkey));
+  return Rh(n), n;
 }
-function Ph(e) {
+function Ch(e) {
   return e.responded ? "answered" : /connecting to relay|Not connected to relay|Not waited for/u.test(e.error ?? "") ? "not-asked" : "slow";
 }
 function wo(e, t, o) {
   const n = /* @__PURE__ */ new Map();
   for (const r of e)
-    r.pubkey === t && r.kind === ce && rt(r, "d") === o && D(r) && n.set(r.id, r);
+    r.pubkey === t && r.kind === ce && ot(r, "d") === o && D(r) && n.set(r.id, r);
   return [...n.values()].sort((r, s) => s.created_at - r.created_at);
 }
-async function Yc(e, t, o, n, r) {
+async function Zc(e, t, o, n, r) {
   const s = await e.queryQuorum({ kinds: [ce], authors: [t], "#d": [o], limit: 5 }, r), i = s.outcomes.flatMap((f) => f.events), a = wo(i, t, o), u = [];
   for (const f of a)
     try {
@@ -3477,25 +3477,25 @@ async function Yc(e, t, o, n, r) {
     candidates: u,
     best: c,
     relayDisagreement: y,
-    relays: s.outcomes.map((f) => ({ relayUrl: f.relayUrl, state: Ph(f), held: wo(f.events, t, o).length }))
+    relays: s.outcomes.map((f) => ({ relayUrl: f.relayUrl, state: Ch(f), held: wo(f.events, t, o).length }))
   };
 }
 async function Bt(e, t, o, n = 8e3) {
-  return Yc(e, t, Yt, (r) => _h(r, o), n);
+  return Zc(e, t, Yt, (r) => Nh(r, o), n);
 }
 async function Fo(e, t, o, n = 8e3) {
-  return Yc(e, t, Mn, (r) => Hc(r, o), n);
+  return Zc(e, t, Mn, (r) => Xc(r, o), n);
 }
-function Kh(e) {
+function Dh(e) {
   const t = e.filter((o) => o.payload !== null);
-  return t.length < 2 ? { consistent: !0 } : Eh(t.map((o) => ({
+  return t.length < 2 ? { consistent: !0 } : Th(t.map((o) => ({
     eventId: o.event.id,
     recoveryGeneration: o.payload.recovery_generation,
     previousRecoveryEventId: o.payload.previous_recovery_event_id
   })));
 }
-const Ah = 5e3;
-async function Qc(e, t, o, n = Ah) {
+const Mh = 5e3;
+async function el(e, t, o, n = Mh) {
   const r = [...new Set(t)], s = await e(r, o);
   if (s.best || s.candidates.length > 0)
     return s;
@@ -3508,18 +3508,18 @@ async function Qc(e, t, o, n = Ah) {
     u = d.relays.filter((y) => y.state !== "answered").length, a = { ...s, respondedCount: s.respondedCount + d.respondedCount, relays: [...s.relays.filter((y) => y.state !== "slow"), ...d.relays] };
   }
   if (u > 0)
-    throw new na("slow");
+    throw new oa("slow");
   const c = a.relays.filter((d) => d.state !== "answered").length;
   if (c > 0)
-    throw new na("unreached", c);
+    throw new oa("unreached", c);
   return { ...a, quorumMet: !0 };
 }
-async function Rh(e, t, o) {
-  const n = rt(t, "d") ?? "", r = new G(e);
+async function Ih(e, t, o) {
+  const n = ot(t, "d") ?? "", r = new G(e);
   try {
     const s = await r.queryQuorum({ kinds: [t.kind], authors: [t.pubkey], "#d": [n], limit: 5 }, o), i = [], a = /* @__PURE__ */ new Map();
     for (const u of s.outcomes) {
-      const c = u.events.filter((d) => d.kind === t.kind && d.pubkey === t.pubkey && rt(d, "d") === n);
+      const c = u.events.filter((d) => d.kind === t.kind && d.pubkey === t.pubkey && ot(d, "d") === n);
       u.responded ? c.some((d) => d.id !== t.id) ? a.set(u.relayUrl, "held back: it holds another record at this address") : i.push(u.relayUrl) : a.set(u.relayUrl, "held back: it didn't answer what it holds at this address");
     }
     return { ok: i, heldBack: a };
@@ -3527,7 +3527,7 @@ async function Rh(e, t, o) {
     r.closeAll();
   }
 }
-async function ra(e) {
+async function sa(e) {
   const t = [...new Set(e.relayUrls)], o = async (c, d = t) => {
     if (d.length === 0)
       return /* @__PURE__ */ new Map();
@@ -3541,7 +3541,7 @@ async function ra(e) {
     } finally {
       y.closeAll();
     }
-  }, n = await Rh(t, e.credentialEvent, e.timeoutMs), [r, s] = await Promise.all([
+  }, n = await Ih(t, e.credentialEvent, e.timeoutMs), [r, s] = await Promise.all([
     o(e.credentialEvent, n.ok),
     o(e.recoveryEvent)
   ]), i = new Map(r);
@@ -3559,18 +3559,18 @@ async function ra(e) {
     relays: u
   };
 }
-function Th(e) {
-  const t = rt(e, "d");
+function Lh(e) {
+  const t = ot(e, "d");
   if (e.kind !== ce || t === void 0 || !D(e))
     throw new Error("This session's capsule event is not a valid capsule.");
   return { pubkey: e.pubkey, dTag: t };
 }
-function Oh(e, t, o) {
-  const n = e.filter((s) => s.pubkey === o.pubkey && s.kind === ce && rt(s, "d") === o.dTag && D(s));
+function xh(e, t, o) {
+  const n = e.filter((s) => s.pubkey === o.pubkey && s.kind === ce && ot(s, "d") === o.dTag && D(s));
   return n.some((s) => s.id === t.id) ? "current" : n.length === 0 ? "missing" : Math.max(...n.map((s) => s.created_at)) >= t.created_at ? "newer" : "older";
 }
-async function oa(e, t, o) {
-  const n = Th(t), r = new G(e);
+async function ia(e, t, o) {
+  const n = Lh(t), r = new G(e);
   try {
     const s = await r.queryQuorum({
       kinds: [ce],
@@ -3580,16 +3580,16 @@ async function oa(e, t, o) {
     }, o);
     return new Map(s.outcomes.map((i) => [
       i.relayUrl,
-      i.responded ? { status: Oh(i.events, t, n) } : { status: "unreachable", error: i.error }
+      i.responded ? { status: xh(i.events, t, n) } : { status: "unreachable", error: i.error }
     ]));
   } finally {
     r.closeAll();
   }
 }
-async function Nh(e) {
+async function Uh(e) {
   const t = [...new Set(e.relayUrls)], [o, n] = await Promise.all([
-    oa(t, e.credentialEvent, e.timeoutMs),
-    oa(t, e.recoveryEvent, e.timeoutMs)
+    ia(t, e.credentialEvent, e.timeoutMs),
+    ia(t, e.recoveryEvent, e.timeoutMs)
   ]), r = t.map((s) => {
     const i = o.get(s) ?? { status: "unreachable" }, a = n.get(s) ?? { status: "unreachable" }, u = i.error ?? a.error;
     return {
@@ -3608,24 +3608,24 @@ async function Nh(e) {
     checkedAt: e.now ?? Math.floor(Date.now() / 1e3)
   };
 }
-const Fs = iy.id, Gt = "aes-256-gcm-v1", Vt = "bitlogin-bip39-hkdf-v1", zc = "bitlogin-recovery-hkdf-v1", Ch = 4, Dh = 64;
+const Fs = fy.id, Gt = "aes-256-gcm-v1", Vt = "bitlogin-bip39-hkdf-v1", tl = "bitlogin-recovery-hkdf-v1", $h = 4, Bh = 64;
 function Ft(e) {
-  return [...new Set(e)].filter((t) => t.length <= Dh).slice(0, Ch);
+  return [...new Set(e)].filter((t) => t.length <= Bh).slice(0, $h);
 }
 function qt(e) {
-  return e ? { everyday_derivation: zc } : {};
+  return e ? { everyday_derivation: tl } : {};
 }
-function Xc(e) {
-  return e.protocol?.everyday_derivation === zc;
+function nl(e) {
+  return e.protocol?.everyday_derivation === tl;
 }
-const Mh = 5e3;
+const Gh = 5e3;
 async function qs(e) {
   const t = [...new Set(e.urls)], o = await e.read(t, e.timeoutMs), n = o.relays.filter((s) => s.state === "answered").map((s) => s.relayUrl);
   if (o.candidates.length > 0)
     return { state: "taken", result: o, answeredUrls: n };
   const r = o.relays.filter((s) => s.state === "slow").map((s) => s.relayUrl);
   if (r.length > 0) {
-    const s = await e.read(r, e.slowWaitMs ?? Mh);
+    const s = await e.read(r, e.slowWaitMs ?? Gh);
     if (s.candidates.length > 0)
       return { state: "taken", result: s, answeredUrls: [...n, ...s.relays.filter((i) => i.state === "answered").map((i) => i.relayUrl)] };
     if (s.relays.some((i) => i.state !== "answered"))
@@ -3638,10 +3638,10 @@ const Ws = {
   slow: "a vault relay that connected didn't finish answering, and it may hold an account",
   "too-few": "too few vault relays answered"
 };
-async function Zc(e) {
+async function rl(e) {
   const t = Ur(e.loginName), o = e.now ?? Math.floor(Date.now() / 1e3), { locatorPrivateKey: n, capsuleKey: r } = await Kn(e.password, t);
   try {
-    const s = P(n), i = await qs({
+    const s = _(n), i = await qs({
       urls: e.vaultRelayUrls,
       timeoutMs: e.timeoutMs,
       read: async (E, S) => {
@@ -3654,25 +3654,25 @@ async function Zc(e) {
       }
     });
     if (i.state === "taken")
-      throw new $c();
+      throw new Fc();
     if (i.state === "unchecked")
-      throw new Ue(`Couldn't check that this login name and password are free: ${Ws[i.why]}. Nothing was registered. Try again in a moment.`);
+      throw new Be(`Couldn't check that this login name and password are free: ${Ws[i.why]}. Nothing was registered. Try again in a moment.`);
     const a = i.writeUrls, u = e.everydayPrivateKey !== void 0;
     if (u && !Ss(e.everydayPrivateKey))
-      throw new Ue("The provided key is not a valid secp256k1 private key.");
+      throw new Be("The provided key is not a valid secp256k1 private key.");
     if (e.recoveryPhrase !== void 0 && (u || !Ln(kr(e.recoveryPhrase))))
-      throw new Ue("That recovery phrase can't make this account.");
-    const c = e.recoveryPhrase !== void 0 ? kr(e.recoveryPhrase) : Dc(za()), d = await Br(c);
+      throw new Be("That recovery phrase can't make this account.");
+    const c = e.recoveryPhrase !== void 0 ? kr(e.recoveryPhrase) : xc(ec()), d = await Br(c);
     let y, f, w;
     try {
       ({ recoveryPrivateKey: y, capsuleKey: f } = Is(d)), w = u ? e.everydayPrivateKey : Gr(d);
     } finally {
       b(d);
     }
-    const p = !u, g = be(32), v = be(32);
+    const p = !u, g = he(32), v = he(32);
     let m = !1;
     try {
-      const E = P(y), S = P(w), k = te(Xa()), T = {
+      const E = _(y), S = _(w), k = te(tc()), T = {
         schema: Lr,
         account_id: k,
         recovery_generation: 0,
@@ -3696,9 +3696,9 @@ async function Zc(e) {
       }), M = new G(e.vaultRelayUrls, {
         authPrivateKey: y
       });
-      let L;
+      let x;
       try {
-        L = await ht(M, N, {
+        x = await ht(M, N, {
           dTag: Mn,
           minAcks: e.minAcknowledgements,
           timeoutMs: e.timeoutMs
@@ -3706,8 +3706,8 @@ async function Zc(e) {
       } finally {
         M.closeAll();
       }
-      if (!L.success)
-        throw new Ue("The recovery capsule did not reach the required relay acknowledgement and readback quorum. No login credential was published. Please retry, or add more vault relays.");
+      if (!x.success)
+        throw new Be("The recovery capsule did not reach the required relay acknowledgement and readback quorum. No login credential was published. Please retry, or add more vault relays.");
       const $ = {
         schema: xr,
         account_id: k,
@@ -3729,21 +3729,21 @@ async function Zc(e) {
         locatorPrivateKey: n,
         capsuleKey: r,
         payload: $
-      }), x = new G(a, {
+      }), U = new G(a, {
         authPrivateKey: n
       });
       let le;
       try {
-        le = await ht(x, C, {
+        le = await ht(U, C, {
           dTag: Yt,
           minAcks: e.minAcknowledgements,
           timeoutMs: e.timeoutMs
         });
       } finally {
-        x.closeAll();
+        U.closeAll();
       }
       if (!le.success)
-        throw new Ue("Registration did not reach the required credential acknowledgement and readback quorum. Please retry, or add more vault relays.");
+        throw new Be("Registration did not reach the required credential acknowledgement and readback quorum. Please retry, or add more vault relays.");
       return m = !0, {
         normalizedLoginName: t,
         recoveryPhrase: c,
@@ -3759,7 +3759,7 @@ async function Zc(e) {
         credentialEvent: C,
         recoveryEvent: N,
         credentialPublish: le,
-        recoveryPublish: L
+        recoveryPublish: x
       };
     } finally {
       b(y, f), m || (u || b(w), b(g, v));
@@ -3768,21 +3768,21 @@ async function Zc(e) {
     b(n, r);
   }
 }
-async function Ih(e) {
-  const { nsecOrHex: t, ...o } = e, n = el(t);
-  return Zc({ ...o, everydayPrivateKey: n });
+async function Vh(e) {
+  const { nsecOrHex: t, ...o } = e, n = ol(t);
+  return rl({ ...o, everydayPrivateKey: n });
 }
-function el(e) {
+function ol(e) {
   const t = e.trim();
   let o;
   if (t.startsWith("nsec1"))
-    o = Iu(t);
+    o = $u(t);
   else if (/^[0-9a-fA-F]{64}$/u.test(t))
     o = pr(t.toLowerCase());
   else
-    throw new Ue("Enter a valid nsec (nsec1…) or a 64-character hex private key.");
+    throw new Be("Enter a valid nsec (nsec1…) or a 64-character hex private key.");
   if (!Ss(o))
-    throw new Ue("The provided key is not a valid secp256k1 private key.");
+    throw new Be("The provided key is not a valid secp256k1 private key.");
   return o;
 }
 class Js {
@@ -3797,12 +3797,12 @@ class Js {
     this.map.delete(t);
   }
 }
-async function Lh(e) {
-  const t = Ur(e.loginName), { locatorPrivateKey: o, capsuleKey: n } = await Kn(e.password, t), r = P(o), s = new G(e.vaultRelayUrls, {
+async function Fh(e) {
+  const t = Ur(e.loginName), { locatorPrivateKey: o, capsuleKey: n } = await Kn(e.password, t), r = _(o), s = new G(e.vaultRelayUrls, {
     authPrivateKey: o
   });
   try {
-    const i = await Qc(async (w, p) => {
+    const i = await el(async (w, p) => {
       if (w.length === e.vaultRelayUrls.length)
         return Bt(s, r, n, p);
       const g = new G(w, { authPrivateKey: o });
@@ -3818,9 +3818,9 @@ async function Lh(e) {
       throw new ft(i.candidates.length > 0 ? "no-valid-candidate" : "no-matching-event");
     const a = i.best.payload, u = e.store ?? new Js(), c = await xs(u, a.operational_public_key), d = a.generation < c.generation;
     if (d && !e.acknowledgeRollback)
-      throw new Bc(c.generation, a.generation);
+      throw new qc(c.generation, a.generation);
     const y = d ? `This device previously saw credential generation ${c.generation}, but the accepted capsule is generation ${a.generation}. Relays may be serving stale data, or an old capsule is being replayed.` : void 0;
-    await Gc(u, a.operational_public_key, {
+    await Wc(u, a.operational_public_key, {
       generation: a.generation
     });
     const f = i.relayDisagreement ? 'Configured relays returned different credential capsules as "latest" for this account. Some relays may be stale, censored, or malicious.' : void 0;
@@ -3830,7 +3830,7 @@ async function Lh(e) {
       recoveryPublicKey: a.recovery_public_key,
       accountId: a.account_id,
       generation: a.generation,
-      everydayKeyDerived: Xc(a),
+      everydayKeyDerived: nl(a),
       credentialEvent: i.best.event,
       recoveryCapsuleEvent: a.recovery_capsule_event,
       connectionVaultRoot: a.connection_vault_root ? ue(a.connection_vault_root) : void 0,
@@ -3841,15 +3841,15 @@ async function Lh(e) {
     s.closeAll();
   }
 }
-function sa(e) {
+function aa(e) {
   return e.filter((t) => D(t)).sort((t, o) => o.created_at - t.created_at)[0];
 }
-async function xh(e) {
+async function qh(e) {
   if (!Ln(e.phrase))
-    throw new Xe("This does not look like a valid 12-word BitLogin recovery phrase.");
-  const t = await Br(e.phrase), { recoveryPrivateKey: o, capsuleKey: n } = Is(t), r = Gr(t), s = P(r);
+    throw new Ze("This does not look like a valid 12-word BitLogin recovery phrase.");
+  const t = await Br(e.phrase), { recoveryPrivateKey: o, capsuleKey: n } = Is(t), r = Gr(t), s = _(r);
   b(t, r);
-  const i = P(o), a = new G(e.vaultRelayUrls, {
+  const i = _(o), a = new G(e.vaultRelayUrls, {
     authPrivateKey: o
   });
   let u;
@@ -3864,7 +3864,7 @@ async function xh(e) {
         E.closeAll();
       }
     };
-    u = e.offlineRecoveryCapsuleEvents?.length ? await g(e.vaultRelayUrls, e.timeoutMs) : await Qc(g, e.vaultRelayUrls, e.timeoutMs);
+    u = e.offlineRecoveryCapsuleEvents?.length ? await g(e.vaultRelayUrls, e.timeoutMs) : await el(g, e.vaultRelayUrls, e.timeoutMs);
   } finally {
     a.closeAll();
   }
@@ -3875,7 +3875,7 @@ async function xh(e) {
         try {
           g.push({
             event: S,
-            payload: await Hc(S, n)
+            payload: await Xc(S, n)
           });
         } catch (k) {
           g.push({
@@ -3899,7 +3899,7 @@ async function xh(e) {
     throw new ft("quorum-not-met");
   if (!u.best)
     throw new ft(u.candidates.length > 0 ? "no-valid-candidate" : "no-matching-event");
-  const c = u.best.payload, d = Kh(u.candidates), y = ue(c.operational_private_key), f = c.operational_public_key, { generalRelays: w, dmRelays: p } = await tl(f, [...e.discoveryRelayUrls, ...c.vault_relay_hints], e.timeoutMs);
+  const c = u.best.payload, d = Dh(u.candidates), y = ue(c.operational_private_key), f = c.operational_public_key, { generalRelays: w, dmRelays: p } = await sl(f, [...e.discoveryRelayUrls, ...c.vault_relay_hints], e.timeoutMs);
   return {
     everydayPrivateKey: y,
     everydayPublicKey: f,
@@ -3915,37 +3915,37 @@ async function xh(e) {
     everydayKeyDerived: f === s
   };
 }
-async function tl(e, t, o) {
+async function sl(e, t, o) {
   const n = new G([...new Set(t)]);
   let r = [], s = [];
   try {
-    const i = await n.queryQuorum({ kinds: [Pn], authors: [e], limit: 5 }, o), a = sa(i.outcomes.flatMap((d) => d.events));
-    a && (r = fh(a));
-    const u = await n.queryQuorum({ kinds: [As], authors: [e], limit: 5 }, o), c = sa(u.outcomes.flatMap((d) => d.events));
-    c && (s = hh(c));
+    const i = await n.queryQuorum({ kinds: [_n], authors: [e], limit: 5 }, o), a = aa(i.outcomes.flatMap((d) => d.events));
+    a && (r = bh(a));
+    const u = await n.queryQuorum({ kinds: [As], authors: [e], limit: 5 }, o), c = aa(u.outcomes.flatMap((d) => d.events));
+    c && (s = kh(c));
   } finally {
     n.closeAll();
   }
   return { generalRelays: r, dmRelays: s };
 }
-async function nl(e) {
+async function il(e) {
   if (!Ln(e))
-    throw new Xe("This does not look like a valid 12-word BitLogin recovery phrase.");
+    throw new Ze("This does not look like a valid 12-word BitLogin recovery phrase.");
   const t = await Br(e);
   try {
     const { recoveryPrivateKey: o, capsuleKey: n } = Is(t), r = Gr(t);
     return {
       recoveryPrivateKey: o,
-      recoveryPublicKey: P(o),
+      recoveryPublicKey: _(o),
       capsuleKey: n,
       everydayPrivateKey: r,
-      everydayPublicKey: P(r)
+      everydayPublicKey: _(r)
     };
   } finally {
     b(t);
   }
 }
-async function rl(e, t, o) {
+async function al(e, t, o) {
   const n = new G(t, {
     authPrivateKey: e.recoveryPrivateKey
   });
@@ -3958,26 +3958,26 @@ async function rl(e, t, o) {
   if (!r.quorumMet)
     throw new ft("quorum-not-met");
   if (r.best)
-    throw new Xe("This account's recovery capsule is still on the relays. Use normal recovery instead of a rebuild.");
+    throw new Ze("This account's recovery capsule is still on the relays. Use normal recovery instead of a rebuild.");
   return r.candidates.length > 0 ? Math.max(...r.candidates.map((s) => s.event.created_at)) : null;
 }
-async function Uh(e) {
-  const t = await nl(e.phrase);
+async function Wh(e) {
+  const t = await il(e.phrase);
   try {
-    await rl(t, e.vaultRelayUrls, e.timeoutMs);
+    await al(t, e.vaultRelayUrls, e.timeoutMs);
     const o = new G([
       .../* @__PURE__ */ new Set([...e.discoveryRelayUrls, ...e.vaultRelayUrls])
     ]);
     try {
       const r = (await o.queryQuorum({
-        kinds: [mr, Pn],
+        kinds: [mr, _n],
         authors: [t.everydayPublicKey],
         limit: 10
       }, e.timeoutMs)).outcomes.flatMap((s) => s.events).filter((s) => s.pubkey === t.everydayPublicKey && D(s));
       return {
         everydayPublicKey: t.everydayPublicKey,
         profileFound: r.some((s) => s.kind === mr),
-        relayListFound: r.some((s) => s.kind === Pn)
+        relayListFound: r.some((s) => s.kind === _n)
       };
     } finally {
       o.closeAll();
@@ -3986,20 +3986,20 @@ async function Uh(e) {
     b(t.recoveryPrivateKey, t.capsuleKey, t.everydayPrivateKey);
   }
 }
-async function $h(e) {
-  const t = e.now ?? Math.floor(Date.now() / 1e3), o = await nl(e.phrase);
+async function Jh(e) {
+  const t = e.now ?? Math.floor(Date.now() / 1e3), o = await il(e.phrase);
   let n = !1;
   try {
-    const r = await rl(o, e.vaultRelayUrls, e.timeoutMs), s = {
+    const r = await al(o, e.vaultRelayUrls, e.timeoutMs), s = {
       schema: Lr,
-      account_id: te(Xa()),
+      account_id: te(tc()),
       recovery_generation: 0,
       previous_recovery_event_id: null,
       operational_private_key: te(o.everydayPrivateKey),
       operational_public_key: o.everydayPublicKey,
       recovery_public_key: o.recoveryPublicKey,
-      connection_vault_root: te(be(32)),
-      vault_sudo_key: te(be(32)),
+      connection_vault_root: te(he(32)),
+      vault_sudo_key: te(he(32)),
       created_at: r === null ? t : An(r, t),
       vault_relay_hints: Ft(e.vaultRelayUrls),
       protocol: {
@@ -4025,8 +4025,8 @@ async function $h(e) {
       a.closeAll();
     }
     if (!u.success)
-      throw new Xe("Could not publish the rebuilt recovery capsule to enough relays. Nothing else was changed; please retry.");
-    const { generalRelays: c, dmRelays: d } = await tl(o.everydayPublicKey, [...e.discoveryRelayUrls, ...e.vaultRelayUrls], e.timeoutMs);
+      throw new Ze("Could not publish the rebuilt recovery capsule to enough relays. Nothing else was changed; please retry.");
+    const { generalRelays: c, dmRelays: d } = await sl(o.everydayPublicKey, [...e.discoveryRelayUrls, ...e.vaultRelayUrls], e.timeoutMs);
     return n = !0, {
       everydayPrivateKey: o.everydayPrivateKey,
       everydayPublicKey: o.everydayPublicKey,
@@ -4044,7 +4044,7 @@ async function $h(e) {
     n || b(o.recoveryPrivateKey, o.capsuleKey, o.everydayPrivateKey);
   }
 }
-async function Bh(e) {
+async function jh(e) {
   const t = e.now ?? Math.floor(Date.now() / 1e3), o = Ur(e.newLoginName), { recovered: n } = e, r = n.currentRecoveryPayload.connection_vault_root !== void 0 ? {
     connection_vault_root: n.currentRecoveryPayload.connection_vault_root,
     vault_sudo_key: n.currentRecoveryPayload.vault_sudo_key
@@ -4052,7 +4052,7 @@ async function Bh(e) {
     connection_vault_root: n.currentRecoveryPayload.connection_vault_root
   } : {}, { locatorPrivateKey: i, capsuleKey: a } = await Kn(e.newPassword, o);
   try {
-    const u = P(i), c = await qs({
+    const u = _(i), c = await qs({
       urls: e.vaultRelayUrls,
       timeoutMs: e.timeoutMs,
       read: async (k, T) => {
@@ -4065,12 +4065,12 @@ async function Bh(e) {
       }
     });
     if (c.state === "unchecked")
-      throw new Xe(`Couldn't check that this login name and password are free: ${Ws[c.why]}. Nothing was changed. Try again in a moment.`);
+      throw new Ze(`Couldn't check that this login name and password are free: ${Ws[c.why]}. Nothing was changed. Try again in a moment.`);
     let d;
     if (c.state === "taken") {
       const k = c.result.best?.payload ?? null;
       if (!(k !== null && k.account_id === n.accountId && k.operational_public_key === n.everydayPublicKey && k.recovery_public_key === n.recoveryPublicKey && k.generation === 0 && k.recovery_capsule_event.id === n.currentRecoveryEvent.id))
-        throw new Xe("Another account is already registered with that login name and password. Pick a different one.");
+        throw new Ze("Another account is already registered with that login name and password. Pick a different one.");
       d = c.answeredUrls;
     } else
       d = c.writeUrls;
@@ -4108,7 +4108,7 @@ async function Bh(e) {
       p.closeAll();
     }
     if (!g.success)
-      throw new Xe("Could not publish the refreshed recovery capsule to enough relays. No new credential was published; please retry.");
+      throw new Ze("Could not publish the refreshed recovery capsule to enough relays. No new credential was published; please retry.");
     n.currentRecoveryEvent = w, n.currentRecoveryPayload = f;
     const v = {
       schema: xr,
@@ -4147,8 +4147,8 @@ async function Bh(e) {
       E.closeAll();
     }
     if (!S.success)
-      throw new Xe("Could not publish the new credential capsule to enough relays. Please retry.");
-    return e.store && await lh(e.store, n.everydayPublicKey, {
+      throw new Ze("Could not publish the new credential capsule to enough relays. Please retry.");
+    return e.store && await ph(e.store, n.everydayPublicKey, {
       generation: 0,
       recoveryGeneration: y
     }), {
@@ -4163,8 +4163,8 @@ async function Bh(e) {
     b(i, a);
   }
 }
-async function Gh(e) {
-  const t = e.now ?? Math.floor(Date.now() / 1e3), o = Ur(e.loginName), n = await Kn(e.oldPassword, o), r = P(n.locatorPrivateKey), s = new G(e.vaultRelayUrls, {
+async function Hh(e) {
+  const t = e.now ?? Math.floor(Date.now() / 1e3), o = Ur(e.loginName), n = await Kn(e.oldPassword, o), r = _(n.locatorPrivateKey), s = new G(e.vaultRelayUrls, {
     authPrivateKey: n.locatorPrivateKey
   });
   let i;
@@ -4179,23 +4179,23 @@ async function Gh(e) {
     throw new ft(i.candidates.length > 0 ? "no-valid-candidate" : "no-matching-event");
   const a = i.best.payload, u = i.best.event, c = e.store ?? new Js(), d = await xs(c, a.operational_public_key);
   if (a.generation < d.generation && !e.acknowledgeRollback)
-    throw new Bc(d.generation, a.generation);
-  const y = await Kn(e.newPassword, o), f = P(y.locatorPrivateKey), w = await qs({
+    throw new qc(d.generation, a.generation);
+  const y = await Kn(e.newPassword, o), f = _(y.locatorPrivateKey), w = await qs({
     urls: e.vaultRelayUrls,
     timeoutMs: e.timeoutMs,
     read: async ($, C) => {
-      const x = new G($, { authPrivateKey: y.locatorPrivateKey });
+      const U = new G($, { authPrivateKey: y.locatorPrivateKey });
       try {
-        return await Bt(x, f, y.capsuleKey, C);
+        return await Bt(U, f, y.capsuleKey, C);
       } finally {
-        x.closeAll();
+        U.closeAll();
       }
     }
   });
   if (w.state === "taken")
-    throw new $c("Another account is already registered with this login name and the new password you chose. Pick a different new password.");
+    throw new Fc("Another account is already registered with this login name and the new password you chose. Pick a different new password.");
   if (w.state === "unchecked")
-    throw new Ue(`Couldn't check that the new password is free under this login name: ${Ws[w.why]}. Your password wasn't changed. Try again in a moment.`);
+    throw new Be(`Couldn't check that the new password is free under this login name: ${Ws[w.why]}. Your password wasn't changed. Try again in a moment.`);
   const p = w.writeUrls, g = a.generation + 1, v = {
     schema: xr,
     account_id: a.account_id,
@@ -4214,7 +4214,7 @@ async function Gh(e) {
       password_kdf: Fs,
       capsule_encryption: Gt,
       recovery_derivation: Vt,
-      ...qt(Xc(a))
+      ...qt(nl(a))
     }
   }, m = await Gs({
     locatorPrivateKey: y.locatorPrivateKey,
@@ -4228,22 +4228,22 @@ async function Gh(e) {
     timeoutMs: e.timeoutMs
   });
   if (E.closeAll(), !S.success)
-    throw new Ue("The new credential capsule did not reach the required relay acknowledgement and readback quorum. Your existing password still works; nothing was changed. Please retry.");
-  const k = Sh({
+    throw new Be("The new credential capsule did not reach the required relay acknowledgement and readback quorum. Your existing password still works; nothing was changed. Please retry.");
+  const k = Oh({
     oldLocatorPrivateKey: n.locatorPrivateKey,
     createdAt: An(u.created_at, t)
-  }), T = bc({
+  }), T = Pc({
     privateKey: n.locatorPrivateKey,
     eventIdToDelete: u.id,
     deletedEventKind: ce,
     createdAt: t
   }), N = new G(e.vaultRelayUrls, {
     authPrivateKey: n.locatorPrivateKey
-  }), [M, L] = await Promise.all([
+  }), [M, x] = await Promise.all([
     N.publishAll(k, e.timeoutMs),
     N.publishAll(T, e.timeoutMs)
   ]);
-  return N.closeAll(), await Gc(c, a.operational_public_key, {
+  return N.closeAll(), await Wc(c, a.operational_public_key, {
     generation: g
   }), {
     normalizedLoginName: o,
@@ -4257,39 +4257,39 @@ async function Gh(e) {
     deletionRequestEvent: T,
     newCredentialPublish: S,
     tombstoneAcknowledgedCount: ae(M),
-    deletionAcknowledgedCount: ae(L)
+    deletionAcknowledgedCount: ae(x)
   };
 }
-const Vh = "bitlogin/connection-vault-root/v1", Fh = "bitlogin/connection-vault-signing/v1", qh = "bitlogin/connection-record-encryption/v1", Wh = "bitlogin/connection-vault-personal/v1", qo = "bitlogin:connection:";
-function Jh(e) {
+const Yh = "bitlogin/connection-vault-root/v1", Qh = "bitlogin/connection-vault-signing/v1", zh = "bitlogin/connection-record-encryption/v1", Xh = "bitlogin/connection-vault-personal/v1", qo = "bitlogin:connection:";
+function Zh(e) {
   if (e.length !== 32)
     throw new Error("connection_vault_root must be exactly 32 bytes.");
-  return Ht(wt(Vh), e);
+  return Ht(wt(Yh), e);
 }
 function zt(e) {
-  return Ir(e, Fh).scalar;
+  return Ir(e, Qh).scalar;
 }
-function ol(e) {
+function cl(e) {
   const t = zt(e);
   try {
-    return P(t);
+    return _(t);
   } finally {
     b(t);
   }
 }
-function jh(e, t) {
+function ew(e, t) {
   if (t.length !== 32)
     throw new Error("vault_sudo_key must be exactly 32 bytes.");
   if (e.length !== 32)
     throw new Error("connection_vault_root must be exactly 32 bytes.");
-  return Ht(wt(Wh), Mr(e, t));
+  return Ht(wt(Xh), Mr(e, t));
 }
-function sl(e, t) {
+function ll(e, t) {
   const o = Vr(t);
-  return pt(e, Mr(Ee(qh), new Uint8Array([0]), o), 32);
+  return pt(e, Mr(Ee(zh), new Uint8Array([0]), o), 32);
 }
-function Hh() {
-  return te(be(16));
+function tw() {
+  return te(he(16));
 }
 function Vr(e) {
   const t = ue(e);
@@ -4297,10 +4297,10 @@ function Vr(e) {
     throw new Error("connection_id must decode to exactly 16 bytes (§CV7).");
   return t;
 }
-function il(e) {
+function ul(e) {
   return Vr(e), `${qo}${e}`;
 }
-function al(e) {
+function dl(e) {
   if (!e.startsWith(qo))
     return null;
   const t = e.slice(qo.length);
@@ -4315,7 +4315,7 @@ class B {
   publicKeyHex;
   destroyed = !1;
   constructor(t) {
-    this.privateKey = t, this.publicKeyHex = P(t);
+    this.privateKey = t, this.publicKeyHex = _(t);
   }
   assertAlive() {
     if (this.destroyed)
@@ -4342,38 +4342,38 @@ class B {
   /** Legacy relative to nip44Encrypt above, but still what a real NIP-07 extension exposes as
    * window.nostr.nip04.encrypt -- implemented for drop-in parity. */
   nip04Encrypt(t, o) {
-    return this.assertAlive(), oh(this.privateKey, t, o);
+    return this.assertAlive(), dh(this.privateKey, t, o);
   }
   nip04Decrypt(t, o) {
-    return this.assertAlive(), ih(this.privateKey, t, o);
+    return this.assertAlive(), fh(this.privateKey, t, o);
   }
   /** Best-practical secret wipe (§11.10, §21.4): overwrites the private key buffer in place. */
   destroy() {
     b(this.privateKey), this.destroyed = !0;
   }
 }
-const cl = "bitlogin.connection.v1", ll = "bitlogin.connection.nwc.v1", ia = 120, Yh = /* @__PURE__ */ new Set(["active", "suspended", "deleted"]), Qh = /* @__PURE__ */ new Set(["connectable", "personal"]);
+const yl = "bitlogin.connection.v1", fl = "bitlogin.connection.nwc.v1", ca = 120, nw = /* @__PURE__ */ new Set(["active", "suspended", "deleted"]), rw = /* @__PURE__ */ new Set(["connectable", "personal"]);
 class Kt extends Error {
   constructor(t) {
     super(t), this.name = "ConnectionRecordError";
   }
 }
-function ul(e, t) {
+function hl(e, t) {
   return Ee(`bitlogin|connection-record|v1|${e}|30078|${t}`);
 }
-function dl(e) {
+function wl(e) {
   const t = e, o = (s) => {
     throw new Kt(s);
   };
-  (!t || typeof t != "object") && o("Connection record must be an object."), t.schema !== cl && o("Unsupported connection record schema (§CV8.3)."), typeof t.connection_id != "string" && o("connection_id must be a string (§CV7)."), (typeof t.connection_type != "string" || t.connection_type.length === 0) && o("connection_type must be a non-empty string (§CV8.3)."), Qh.has(t.tier) || o("tier must be connectable or personal."), Yh.has(t.state) || o("state must be active, suspended, or deleted (§CV8.3)."), (typeof t.label != "string" || t.label.length > ia) && o(`label must be a string of at most ${ia} characters.`), (!Number.isInteger(t.created_at) || !Number.isInteger(t.updated_at)) && o("created_at and updated_at must be integers (§CV8.3).");
+  (!t || typeof t != "object") && o("Connection record must be an object."), t.schema !== yl && o("Unsupported connection record schema (§CV8.3)."), typeof t.connection_id != "string" && o("connection_id must be a string (§CV7)."), (typeof t.connection_type != "string" || t.connection_type.length === 0) && o("connection_type must be a non-empty string (§CV8.3)."), rw.has(t.tier) || o("tier must be connectable or personal."), nw.has(t.state) || o("state must be active, suspended, or deleted (§CV8.3)."), (typeof t.label != "string" || t.label.length > ca) && o(`label must be a string of at most ${ca} characters.`), (!Number.isInteger(t.created_at) || !Number.isInteger(t.updated_at)) && o("created_at and updated_at must be integers (§CV8.3).");
   const n = t.credential;
   (!n || typeof n != "object" || typeof n.schema != "string") && o("credential must be an object naming its profile schema (§CV8.3).");
   const r = t.application_binding;
   (!r || typeof r != "object" || r.origin !== null && typeof r.origin != "string" || r.app_pubkey !== null && typeof r.app_pubkey != "string") && o("application_binding must carry origin and app_pubkey (string or null)."), t.notes !== null && typeof t.notes != "string" && o("notes must be a string or null.");
 }
 async function po(e) {
-  dl(e.record);
-  const t = zt(e.vaultPrk), o = P(t), n = il(e.record.connection_id), r = sl(e.recordPrk, e.record.connection_id), s = await Us(e.record, r, ul(o, n));
+  wl(e.record);
+  const t = zt(e.vaultPrk), o = _(t), n = ul(e.record.connection_id), r = ll(e.recordPrk, e.record.connection_id), s = await Us(e.record, r, hl(o, n));
   return ke({
     pubkey: o,
     created_at: An(e.previousCreatedAt, e.now),
@@ -4382,27 +4382,27 @@ async function po(e) {
     content: JSON.stringify(s)
   }, t);
 }
-async function zh(e, t, o) {
+async function ow(e, t, o) {
   if (!D(e))
     throw new Kt("Connection record event has an invalid id or signature.");
-  const n = P(zt(t));
+  const n = _(zt(t));
   if (e.pubkey !== n)
     throw new Kt("Connection record event is not signed by this vault's identity.");
-  const r = rt(e, "d") ?? "", s = al(r);
+  const r = ot(e, "d") ?? "", s = dl(r);
   if (s === null)
     throw new Kt("Connection record event has a malformed d tag.");
-  const i = JSON.parse(e.content), a = ul(e.pubkey, r), u = [
+  const i = JSON.parse(e.content), a = hl(e.pubkey, r), u = [
     { prk: t, tier: "connectable" },
     ...o ? [{ prk: o, tier: "personal" }] : []
   ];
   for (const c of u) {
     let d;
     try {
-      d = await $s(i, sl(c.prk, s), a);
+      d = await $s(i, ll(c.prk, s), a);
     } catch {
       continue;
     }
-    if (dl(d), d.connection_id !== s)
+    if (wl(d), d.connection_id !== s)
       throw new Kt("Connection record id does not match its d tag.");
     if (d.tier !== c.tier)
       throw new Kt("Connection record tier does not match the key that decrypted it.");
@@ -4410,7 +4410,7 @@ async function zh(e, t, o) {
   }
   return null;
 }
-function Xh(e, t) {
+function sw(e, t) {
   return {
     ...e,
     state: "deleted",
@@ -4419,44 +4419,44 @@ function Xh(e, t) {
     updated_at: t
   };
 }
-const _r = /^[0-9a-f]{64}$/u;
-class Je extends Error {
+const Pr = /^[0-9a-f]{64}$/u;
+class He extends Error {
   constructor(t) {
     super(t), this.name = "NwcParseError";
   }
 }
-function aa(e) {
+function la(e) {
   const t = e.trim();
   if (!/^nostr\+walletconnect:\/\//iu.test(t))
-    throw new Je("Not an NWC URI: it must start with nostr+walletconnect://");
+    throw new He("Not an NWC URI: it must start with nostr+walletconnect://");
   let o;
   try {
     o = new URL(t.replace(/^nostr\+walletconnect:\/\//iu, "http://"));
   } catch {
-    throw new Je("The NWC URI is malformed.");
+    throw new He("The NWC URI is malformed.");
   }
   const n = o.hostname.toLowerCase();
-  if (!_r.test(n))
-    throw new Je("The NWC URI's wallet service pubkey is not 64-char hex.");
+  if (!Pr.test(n))
+    throw new He("The NWC URI's wallet service pubkey is not 64-char hex.");
   const r = [], s = [];
   let i = null, a = null;
   for (const [u, c] of o.searchParams.entries())
     if (u === "relay") {
       if (!Dn(c))
-        throw new Je("An NWC relay must use secure WebSockets, except for an explicit loopback development endpoint.");
+        throw new He("An NWC relay must use secure WebSockets, except for an explicit loopback development endpoint.");
       r.push(c);
     } else if (u === "secret") {
       const d = c.toLowerCase();
-      if (!_r.test(d))
-        throw new Je("The NWC URI's secret is not a 64-char hex client key.");
+      if (!Pr.test(d))
+        throw new He("The NWC URI's secret is not a 64-char hex client key.");
       i = d;
     } else u === "lud16" ? a = c : s.push([u, c]);
   if (r.length === 0)
-    throw new Je("The NWC URI names no relay.");
+    throw new He("The NWC URI names no relay.");
   if (i === null)
-    throw new Je("The NWC URI carries no secret.");
+    throw new He("The NWC URI carries no secret.");
   return {
-    schema: ll,
+    schema: fl,
     wallet_pubkey: n,
     relays: r,
     secret: i,
@@ -4464,8 +4464,8 @@ function aa(e) {
     extra_params: s
   };
 }
-function Zh(e) {
-  yl(e);
+function iw(e) {
+  pl(e);
   const t = new URLSearchParams();
   for (const o of e.relays)
     t.append("relay", o);
@@ -4474,17 +4474,17 @@ function Zh(e) {
     t.append(o, n);
   return `nostr+walletconnect://${e.wallet_pubkey}?${t.toString()}`;
 }
-function ew(e, t) {
+function aw(e, t) {
   return e.wallet_pubkey === t.wallet_pubkey && e.secret === t.secret;
 }
-function yl(e) {
+function pl(e) {
   const t = e, o = (n) => {
-    throw new Je(n);
+    throw new He(n);
   };
-  (!t || typeof t != "object") && o("NWC credential must be an object."), t.schema !== ll && o("NWC credential has the wrong schema."), (typeof t.wallet_pubkey != "string" || !_r.test(t.wallet_pubkey)) && o("NWC credential wallet_pubkey must be 64-char lowercase hex."), (!Array.isArray(t.relays) || t.relays.length === 0 || t.relays.some((n) => typeof n != "string")) && o("NWC credential must name at least one relay."), t.relays.some((n) => !Dn(n)) && o("NWC relays must use secure WebSockets, except for explicit loopback development endpoints."), (typeof t.secret != "string" || !_r.test(t.secret)) && o("NWC credential secret must be 64-char lowercase hex."), t.lud16 !== null && typeof t.lud16 != "string" && o("NWC credential lud16 must be a string or null."), (!Array.isArray(t.extra_params) || t.extra_params.some((n) => !Array.isArray(n) || n.length !== 2 || typeof n[0] != "string" || typeof n[1] != "string")) && o("NWC credential extra_params must be [key, value] string pairs.");
+  (!t || typeof t != "object") && o("NWC credential must be an object."), t.schema !== fl && o("NWC credential has the wrong schema."), (typeof t.wallet_pubkey != "string" || !Pr.test(t.wallet_pubkey)) && o("NWC credential wallet_pubkey must be 64-char lowercase hex."), (!Array.isArray(t.relays) || t.relays.length === 0 || t.relays.some((n) => typeof n != "string")) && o("NWC credential must name at least one relay."), t.relays.some((n) => !Dn(n)) && o("NWC relays must use secure WebSockets, except for explicit loopback development endpoints."), (typeof t.secret != "string" || !Pr.test(t.secret)) && o("NWC credential secret must be 64-char lowercase hex."), t.lud16 !== null && typeof t.lud16 != "string" && o("NWC credential lud16 must be a string or null."), (!Array.isArray(t.extra_params) || t.extra_params.some((n) => !Array.isArray(n) || n.length !== 2 || typeof n[0] != "string" || typeof n[1] != "string")) && o("NWC credential extra_params must be [key, value] string pairs.");
 }
-const tw = "bitlogin:vault-hwm:v2:", nw = "bitlogin/vault-hwm-index/v2", fl = "bitlogin/vault-hwm-encryption/v2", rw = /^[0-9a-f]{64}$/u;
-class Ze extends Error {
+const cw = "bitlogin:vault-hwm:v2:", lw = "bitlogin/vault-hwm-index/v2", gl = "bitlogin/vault-hwm-encryption/v2", uw = /^[0-9a-f]{64}$/u;
+class et extends Error {
   constructor() {
     super("The local Connection Vault rollback marker is invalid or has been tampered with."), this.name = "RecordHighWaterMarkError";
   }
@@ -4493,24 +4493,24 @@ function js(e) {
   if (!e || typeof e != "object")
     return !1;
   const t = e;
-  return Number.isInteger(t.createdAt) && (t.createdAt ?? -1) >= 0 && typeof t.eventId == "string" && rw.test(t.eventId);
+  return Number.isInteger(t.createdAt) && (t.createdAt ?? -1) >= 0 && typeof t.eventId == "string" && uw.test(t.eventId);
 }
-function hl(e, t) {
+function vl(e, t) {
   Vr(t);
-  const o = pt(e, nw, 32), n = Ee(t);
+  const o = pt(e, lw, 32), n = Ee(t);
   try {
-    return `${tw}${te(Za(bs, o, n))}`;
+    return `${cw}${te(nc(bs, o, n))}`;
   } finally {
     b(o, n);
   }
 }
-function ow(e, t) {
-  return `bitlogin:vault-hwm:${ol(e)}:${t}`;
+function dw(e, t) {
+  return `bitlogin:vault-hwm:${cl(e)}:${t}`;
 }
-async function sw(e, t, o) {
-  const n = pt(e, fl, 32), r = Ee(JSON.stringify(o)), s = Ee(t);
+async function yw(e, t, o) {
+  const n = pt(e, gl, 32), r = Ee(JSON.stringify(o)), s = Ee(t);
   try {
-    const i = await Kc(n, r, s), a = {
+    const i = await Oc(n, r, s), a = {
       v: 2,
       nonce: te(i.nonce),
       ciphertext: te(i.ciphertext)
@@ -4520,56 +4520,56 @@ async function sw(e, t, o) {
     b(n, r, s);
   }
 }
-async function iw(e, t, o) {
-  const n = pt(e, fl, 32), r = Ee(t);
+async function fw(e, t, o) {
+  const n = pt(e, gl, 32), r = Ee(t);
   let s;
   try {
     const i = JSON.parse(o);
     if (i.v !== 2 || typeof i.nonce != "string" || typeof i.ciphertext != "string")
-      throw new Ze();
-    s = await Ac(n, ue(i.nonce), ue(i.ciphertext), r);
+      throw new et();
+    s = await Nc(n, ue(i.nonce), ue(i.ciphertext), r);
     const a = JSON.parse(Es(s));
     if (!js(a))
-      throw new Ze();
+      throw new et();
     return a;
   } catch (i) {
-    throw i instanceof Ze ? i : new Ze();
+    throw i instanceof et ? i : new et();
   } finally {
     b(n, r), s && b(s);
   }
 }
-async function wl(e, t, o, n) {
-  const r = hl(t, o);
-  await e.set(r, await sw(t, r, n));
+async function ml(e, t, o, n) {
+  const r = vl(t, o);
+  await e.set(r, await yw(t, r, n));
 }
-async function pl(e, t, o) {
-  const n = hl(t, o), r = await e.get(n);
+async function bl(e, t, o) {
+  const n = vl(t, o), r = await e.get(n);
   if (r !== void 0)
-    return iw(t, n, r);
-  const s = ow(t, o), i = await e.get(s);
+    return fw(t, n, r);
+  const s = dw(t, o), i = await e.get(s);
   if (i === void 0)
     return null;
   try {
     const a = JSON.parse(i);
     if (!js(a))
-      throw new Ze();
-    return await wl(e, t, o, a), await e.delete(s), a;
+      throw new et();
+    return await ml(e, t, o, a), await e.delete(s), a;
   } catch (a) {
-    throw a instanceof Ze ? a : new Ze();
+    throw a instanceof et ? a : new et();
   }
 }
-async function gl(e, t, o, n) {
+async function kl(e, t, o, n) {
   if (!js(n))
-    throw new Ze();
-  const r = await pl(e, t, o);
-  r && No({ created_at: n.createdAt, id: n.eventId }, { created_at: r.createdAt, id: r.eventId }) <= 0 || await wl(e, t, o, n);
+    throw new et();
+  const r = await bl(e, t, o);
+  r && No({ created_at: n.createdAt, id: n.eventId }, { created_at: r.createdAt, id: r.eventId }) <= 0 || await ml(e, t, o, n);
 }
-async function aw(e) {
+async function hw(e) {
   const t = zt(e.vaultPrk), o = new G(e.relayUrls, { authPrivateKey: t });
   let n;
   try {
     n = await ht(o, e.event, {
-      dTag: il(e.connectionId),
+      dTag: ul(e.connectionId),
       minAcks: e.minAcknowledgements,
       // The readback bar follows the ack bar: a caller publishing to fewer
       // relays (a targeted repair, a test) has already lowered its quorum.
@@ -4579,25 +4579,25 @@ async function aw(e) {
   } finally {
     o.closeAll(), b(t);
   }
-  return n.success && await gl(e.store, e.vaultPrk, e.connectionId, {
+  return n.success && await kl(e.store, e.vaultPrk, e.connectionId, {
     createdAt: e.event.created_at,
     eventId: e.event.id
   }), n;
 }
-const ca = 500;
-async function cw(e) {
-  const t = zt(e.vaultPrk), o = P(t), n = new G(e.relayUrls, { authPrivateKey: t });
+const ua = 500;
+async function ww(e) {
+  const t = zt(e.vaultPrk), o = _(t), n = new G(e.relayUrls, { authPrivateKey: t });
   let r;
   try {
-    r = await n.queryQuorum({ kinds: [ce], authors: [o], limit: ca }, e.timeoutMs);
+    r = await n.queryQuorum({ kinds: [ce], authors: [o], limit: ua }, e.timeoutMs);
   } finally {
     n.closeAll(), b(t);
   }
-  const s = r.outcomes.some((c) => c.events.length >= ca), i = /* @__PURE__ */ new Map();
+  const s = r.outcomes.some((c) => c.events.length >= ua), i = /* @__PURE__ */ new Map();
   for (const c of r.outcomes.flatMap((d) => d.events)) {
     if (!D(c) || c.pubkey !== o)
       continue;
-    const d = al(rt(c, "d") ?? "");
+    const d = dl(ot(c, "d") ?? "");
     if (d === null)
       continue;
     const y = i.get(d);
@@ -4605,7 +4605,7 @@ async function cw(e) {
   }
   const a = /* @__PURE__ */ new Map(), u = [];
   for (const [c, d] of i) {
-    const y = await pl(e.store, e.vaultPrk, c);
+    const y = await bl(e.store, e.vaultPrk, c);
     if (y !== null && No(d, {
       created_at: y.createdAt,
       id: y.eventId
@@ -4613,7 +4613,7 @@ async function cw(e) {
       u.push(c);
       continue;
     }
-    a.set(c, d), await gl(e.store, e.vaultPrk, c, {
+    a.set(c, d), await kl(e.store, e.vaultPrk, c, {
       createdAt: d.created_at,
       eventId: d.id
     });
@@ -4626,21 +4626,21 @@ async function cw(e) {
     truncated: s
   };
 }
-class lw {
+class pw {
   vaultPrk;
   personalPrk = null;
   destroyed = !1;
   connectionVaultRoot;
   vaultPublicKey;
   constructor(t) {
-    this.connectionVaultRoot = t.slice(), this.vaultPrk = Jh(this.connectionVaultRoot), this.vaultPublicKey = ol(this.vaultPrk);
+    this.connectionVaultRoot = t.slice(), this.vaultPrk = Zh(this.connectionVaultRoot), this.vaultPublicKey = cl(this.vaultPrk);
   }
   get sudoActive() {
     return this.personalPrk !== null;
   }
   /** Opens a sudo window. Consumes (wipes) the caller's sudo key copy. */
   enableSudo(t) {
-    this.endSudo(), this.personalPrk = jh(this.connectionVaultRoot, t), b(t);
+    this.endSudo(), this.personalPrk = ew(this.connectionVaultRoot, t), b(t);
   }
   /** Closes the sudo window and wipes the personal-tier key material. */
   endSudo() {
@@ -4674,8 +4674,8 @@ class lw {
   /** Builds a fresh record + its signed event. Purely local; publish separately. */
   async createConnection(t) {
     const o = t.now ?? Math.floor(Date.now() / 1e3), n = {
-      schema: cl,
-      connection_id: Hh(),
+      schema: yl,
+      connection_id: tw(),
       connection_type: t.connection_type,
       tier: t.tier,
       state: "active",
@@ -4717,7 +4717,7 @@ class lw {
   }
   /** §CV11 step 2: the encrypted tombstone replacement. */
   async deleteConnection(t, o) {
-    const n = o ?? Math.floor(Date.now() / 1e3), r = Xh(t.record, n), s = await po({
+    const n = o ?? Math.floor(Date.now() / 1e3), r = sw(t.record, n), s = await po({
       vaultPrk: this.vaultPrk,
       recordPrk: this.prkForTier(r.tier),
       record: r,
@@ -4728,7 +4728,7 @@ class lw {
   }
   /** Trial-decrypts one event; personal-tier records resolve only inside a sudo window. */
   decryptEvent(t) {
-    return this.destroyed ? Promise.reject(new Error("This vault session was destroyed; create a new one from the account's root.")) : zh(t, this.vaultPrk, this.personalPrk ?? void 0);
+    return this.destroyed ? Promise.reject(new Error("This vault session was destroyed; create a new one from the account's root.")) : ow(t, this.vaultPrk, this.personalPrk ?? void 0);
   }
   /** §CV11 step 3: a NIP-09 deletion request for a replaced record event,
    *  signed by the vault identity. Best-effort by contract — the encrypted
@@ -4736,7 +4736,7 @@ class lw {
   buildDeletionRequest(t, o) {
     if (this.destroyed)
       throw new Error("This vault session was destroyed; create a new one from the account's root.");
-    return bc({
+    return Pc({
       privateKey: zt(this.vaultPrk),
       eventIdToDelete: t,
       deletedEventKind: ce,
@@ -4744,10 +4744,10 @@ class lw {
     });
   }
   publish(t) {
-    return aw({ vaultPrk: this.vaultPrk, ...t });
+    return hw({ vaultPrk: this.vaultPrk, ...t });
   }
   fetchEvents(t) {
-    return cw({ vaultPrk: this.vaultPrk, ...t });
+    return ww({ vaultPrk: this.vaultPrk, ...t });
   }
   /**
    * Fetches and decrypts everything decryptable right now. Outside a sudo
@@ -4775,17 +4775,17 @@ class lw {
     };
   }
 }
-const uw = "bitlogin", it = "kv", Nt = "device-keys", dw = 2;
-function yw() {
+const gw = "bitlogin", at = "kv", Nt = "device-keys", vw = 2;
+function mw() {
   return new Promise((e, t) => {
-    const o = indexedDB.open(uw, dw);
+    const o = indexedDB.open(gw, vw);
     o.onupgradeneeded = () => {
       const n = o.result;
-      n.objectStoreNames.contains(it) || n.createObjectStore(it), n.objectStoreNames.contains(Nt) || n.createObjectStore(Nt);
+      n.objectStoreNames.contains(at) || n.createObjectStore(at), n.objectStoreNames.contains(Nt) || n.createObjectStore(Nt);
     }, o.onsuccess = () => e(o.result), o.onerror = () => t(o.error);
   });
 }
-class fw {
+class bw {
   dbPromise = null;
   /**
    * Told when the browser closed the connection under this store (its close event, or a transaction that found it
@@ -4795,7 +4795,7 @@ class fw {
   onClosedUnder = null;
   db() {
     if (!this.dbPromise) {
-      const t = yw().then(
+      const t = mw().then(
         (o) => (o.onclose = () => {
           this.forget(t), this.onClosedUnder?.();
         }, o.onversionchange = () => {
@@ -4850,21 +4850,21 @@ class fw {
     });
   }
   async get(t) {
-    return this.read(it, t);
+    return this.read(at, t);
   }
   async set(t, o) {
-    return this.write(it, (n) => n.put(o, t));
+    return this.write(at, (n) => n.put(o, t));
   }
   /** The keys kept under a prefix (docs/one-site-login.md: which sites' grants are kept here). */
   async keys(t) {
-    const o = await this.transaction(it, "readonly");
+    const o = await this.transaction(at, "readonly");
     return new Promise((n, r) => {
-      const s = o.objectStore(it).getAllKeys(IDBKeyRange.bound(t, `${t}￿`));
+      const s = o.objectStore(at).getAllKeys(IDBKeyRange.bound(t, `${t}￿`));
       s.onsuccess = () => n(s.result.filter((i) => typeof i == "string")), s.onerror = () => r(s.error), o.onabort = () => r(o.error ?? new DOMException("The read was stopped.", "AbortError"));
     });
   }
   async delete(t) {
-    return this.write(it, (o) => o.delete(t));
+    return this.write(at, (o) => o.delete(t));
   }
   /**
    * Returns a non-extractable AES-GCM key kept by the browser's IndexedDB
@@ -4891,51 +4891,51 @@ class fw {
     return this.write(Nt, (o) => o.delete(t));
   }
 }
-const hw = "bitlogin:here:v1:", vl = (e) => hw + e, ww = "bitlogin:session:v1";
-async function pw(e, t) {
+const kw = "bitlogin:here:v1:", El = (e) => kw + e, Ew = "bitlogin:session:v1";
+async function Sw(e, t) {
   try {
-    return t.signerOnly ? t.site ? await e.get(vl(t.site)) !== void 0 : null : await e.get(t.keptSlot) !== void 0 ? !0 : await e.get(ww) === void 0 ? !1 : xt(await e.get(Ut))?.pubkey === t.pubkey;
+    return t.signerOnly ? t.site ? await e.get(El(t.site)) !== void 0 : null : await e.get(t.keptSlot) !== void 0 ? !0 : await e.get(Ew) === void 0 ? !1 : xt(await e.get(Ut))?.pubkey === t.pubkey;
   } catch {
     return null;
   }
 }
-const gw = 400, vw = 1e4;
-async function mw(e, t, o = (n) => new Promise((r) => setTimeout(r, n))) {
-  let n = gw;
+const Pw = 400, _w = 1e4;
+async function Kw(e, t, o = (n) => new Promise((r) => setTimeout(r, n))) {
+  let n = Pw;
   for (; ; ) {
     const r = await e();
     if (r !== null) return r;
-    if (!t() || (await o(n), n = Math.min(n * 2, vw), !t())) return null;
+    if (!t() || (await o(n), n = Math.min(n * 2, _w), !t())) return null;
   }
 }
-const bw = "This browser's BitLogin data was cleared, so you're signed out here. Sign in again.";
-function kw(e) {
+const Aw = "This browser's BitLogin data was cleared, so you're signed out here. Sign in again.";
+function Rw(e) {
   const t = e?.keep;
-  if (!Array.isArray(t) || t.length === 0 || !t.some((o) => Array.isArray(o?.proofs) && o.proofs.length > 0)) throw new Error(bw);
+  if (!Array.isArray(t) || t.length === 0 || !t.some((o) => Array.isArray(o?.proofs) && o.proofs.length > 0)) throw new Error(Aw);
   return { keep: t, destroy: [] };
 }
-function Ew(e) {
+function Tw(e) {
   let t = 0;
   for (const o of e) for (const n of Array.isArray(o?.proofs) ? o.proofs : []) Number.isSafeInteger(n?.amount) && n.amount > 0 && (t += n.amount);
   return t;
 }
-function Sw(e) {
+function Ow(e) {
   return `No relay took the ${e} ${e === 1 ? "sat" : "sats"} just received, and this browser's BitLogin data was cleared, so they aren't kept here either. Sign in again, then use "Restore from the mints" in your wallet.`;
 }
 const xn = "bitlogin:session:v1", Hs = "bitlogin:session-device-key:v1";
-function ml(e) {
+function Sl(e) {
   return !!(e && typeof e == "object" && e.v === 3 && typeof e.iv == "string" && typeof e.ciphertext == "string");
 }
-async function bl(e, t) {
+async function Pl(e, t) {
   if (e.length !== 32) throw new Error("Not a lock key.");
   return crypto.subtle.importKey("raw", ln(e), "AES-GCM", !1, [t]);
 }
-async function je(e, t = xn) {
+async function Ye(e, t = xn) {
   try {
     const o = await e.get(t);
     if (!o) return "none";
     const n = JSON.parse(o);
-    return ml(n) ? "locked" : kl(n) ? "open" : "none";
+    return Sl(n) ? "locked" : _l(n) ? "open" : "none";
   } catch {
     return "none";
   }
@@ -4953,7 +4953,7 @@ function ln(e) {
   const t = new Uint8Array(e.byteLength);
   return t.set(e), t.buffer;
 }
-function kl(e) {
+function _l(e) {
   return !!(e && typeof e == "object" && e.v === 2 && typeof e.iv == "string" && typeof e.ciphertext == "string");
 }
 async function Mt(e, t, o, n = xn) {
@@ -4986,7 +4986,7 @@ async function Mt(e, t, o, n = xn) {
       await e.set(n, JSON.stringify(c));
       return;
     }
-    const d = crypto.getRandomValues(new Uint8Array(12)), y = await crypto.subtle.encrypt({ name: "AES-GCM", iv: d }, await bl(o, "encrypt"), new TextEncoder().encode(JSON.stringify(c))), f = { v: 3, iv: jn(d), ciphertext: jn(new Uint8Array(y)) };
+    const d = crypto.getRandomValues(new Uint8Array(12)), y = await crypto.subtle.encrypt({ name: "AES-GCM", iv: d }, await Pl(o, "encrypt"), new TextEncoder().encode(JSON.stringify(c))), f = { v: 3, iv: jn(d), ciphertext: jn(new Uint8Array(y)) };
     await e.set(n, JSON.stringify(f));
   } catch {
     o && await e.delete(n).catch(() => {
@@ -4998,17 +4998,17 @@ async function It(e, t, o = xn, n) {
   try {
     r = await e.get(o);
   } catch (s) {
-    return n?.(la(s)), null;
+    return n?.(da(s)), null;
   }
   if (!r) return null;
   try {
     let s = JSON.parse(r);
-    if (ml(s)) {
+    if (Sl(s)) {
       if (!t) return null;
-      const c = await crypto.subtle.decrypt({ name: "AES-GCM", iv: ln(Hn(s.iv)) }, await bl(t, "decrypt"), ln(Hn(s.ciphertext)));
+      const c = await crypto.subtle.decrypt({ name: "AES-GCM", iv: ln(Hn(s.iv)) }, await Pl(t, "decrypt"), ln(Hn(s.ciphertext)));
       s = JSON.parse(new TextDecoder().decode(c));
     }
-    if (!kl(s) || typeof e.getOrCreateDeviceKey != "function")
+    if (!_l(s) || typeof e.getOrCreateDeviceKey != "function")
       return await e.delete(o), null;
     const i = await e.getOrCreateDeviceKey(Hs), a = await crypto.subtle.decrypt(
       { name: "AES-GCM", iv: ln(Hn(s.iv)) },
@@ -5034,33 +5034,33 @@ async function It(e, t, o = xn, n) {
       ...typeof u.everydayKeyDerived == "boolean" ? { everydayKeyDerived: u.everydayKeyDerived } : {}
     };
   } catch (s) {
-    return n?.(la(s)), null;
+    return n?.(da(s)), null;
   }
 }
-function la(e) {
+function da(e) {
   return e instanceof Error && /^[A-Za-z]{1,40}$/u.test(e.name) ? e.name : "Error";
 }
-const _w = "bitlogin:kept-session:v1:", z = (e) => _w + e;
+const Nw = "bitlogin:kept-session:v1:", z = (e) => Nw + e;
 async function Ae(e, t = xn) {
   try {
     await e.delete(t);
   } catch {
   }
 }
-async function ua(e) {
+async function ya(e) {
   try {
     await e.delete(xn), typeof e.deleteDeviceKey == "function" && await e.deleteDeviceKey(Hs);
   } catch {
   }
 }
-const Wo = "bitlogin:kept-accounts:v1", Pr = {
+const Wo = "bitlogin:kept-accounts:v1", _r = {
   /** No more accounts than this are kept on one device. The one least lately used goes first. */
   accounts: 8
-}, Pw = /^[0-9a-f]{64}$/u;
+}, Cw = /^[0-9a-f]{64}$/u;
 function Ys(e) {
   if (!e || typeof e != "object") return null;
   const t = e;
-  if (typeof t.pubkey != "string" || !Pw.test(t.pubkey)) return null;
+  if (typeof t.pubkey != "string" || !Cw.test(t.pubkey)) return null;
   const o = $t({ name: t.name, picture: t.picture, about: t.about }) ?? {}, n = typeof t.at == "number" && Number.isFinite(t.at) && t.at > 0 ? Math.floor(t.at) : 0;
   let r;
   try {
@@ -5070,7 +5070,7 @@ function Ys(e) {
   }
   return { pubkey: t.pubkey, npub: r, ...o, at: n };
 }
-function El(e) {
+function Kl(e) {
   if (!e) return [];
   let t;
   try {
@@ -5080,42 +5080,42 @@ function El(e) {
   }
   if (!Array.isArray(t)) return [];
   const o = /* @__PURE__ */ new Set(), n = [];
-  for (const r of t.slice(0, Pr.accounts * 2)) {
+  for (const r of t.slice(0, _r.accounts * 2)) {
     const s = Ys(r);
     !s || o.has(s.pubkey) || (o.add(s.pubkey), n.push(s));
   }
-  return n.sort((r, s) => s.at - r.at).slice(0, Pr.accounts);
+  return n.sort((r, s) => s.at - r.at).slice(0, _r.accounts);
 }
 function Jo(e, t, o, n = {}) {
   const r = e.find((a) => a.pubkey === t), s = Ys({
     pubkey: t,
     at: o,
-    name: nc(n.name) || r?.name,
+    name: sc(n.name) || r?.name,
     picture: n.picture ?? r?.picture,
     about: n.about ?? r?.about
   });
   if (!s) return { list: [...e], dropped: [] };
   const i = [s, ...e.filter((a) => a.pubkey !== t)];
-  return { list: i.slice(0, Pr.accounts), dropped: i.slice(Pr.accounts).map((a) => a.pubkey) };
+  return { list: i.slice(0, _r.accounts), dropped: i.slice(_r.accounts).map((a) => a.pubkey) };
 }
-function Kw(e, t, o) {
-  return e.map((n) => n.pubkey === t ? Ys({ ...n, name: nc(o.name) || n.name, picture: o.picture ?? n.picture, about: o.about ?? n.about }) ?? n : n);
+function Dw(e, t, o) {
+  return e.map((n) => n.pubkey === t ? Ys({ ...n, name: sc(o.name) || n.name, picture: o.picture ?? n.picture, about: o.about ?? n.about }) ?? n : n);
 }
 const lr = (e, t) => e.filter((o) => o.pubkey !== t);
 async function ne(e) {
   try {
-    return El(await e.get(Wo));
+    return Kl(await e.get(Wo));
   } catch {
     return [];
   }
 }
-async function Ne(e, t) {
+async function Ce(e, t) {
   try {
     t.length === 0 ? await e.delete(Wo) : await e.set(Wo, JSON.stringify(t));
   } catch {
   }
 }
-const et = "bitlogin:signer-grant:v1:", Sl = "bitlogin:signer-grant-device-key:v1", ve = {
+const tt = "bitlogin:signer-grant:v1:", Al = "bitlogin:signer-grant-device-key:v1", me = {
   /**
    * A remembered grant's end: none, held as a date far ahead (2026-12-04, the owner: a site stays allowed until the
    * user takes it back). A grant that lets a site read private messages, or a headset's own key (Way 2), keeps the
@@ -5132,7 +5132,7 @@ const et = "bitlogin:signer-grant:v1:", Sl = "bitlogin:signer-grant-device-key:v
   passKept: 10,
   /** How many recent signatures are remembered, to count them across page loads. */
   signedKept: 60
-}, go = (e) => e.at ?? e.until - ((V(e.site) ? Oe(e.site) : Co(e.site) !== null) ? ve.oldKeepSec : ve.oldUnknownKeepSec), At = (e, t) => t?.includes("messages") ? Math.floor(e) + ve.messagesSec : ve.openUntil, Aw = /^[0-9a-f]{64}$/u;
+}, go = (e) => e.at ?? e.until - ((V(e.site) ? Ne(e.site) : Co(e.site) !== null) ? me.oldKeepSec : me.oldUnknownKeepSec), At = (e, t) => t?.includes("messages") ? Math.floor(e) + me.messagesSec : me.openUntil, Mw = /^[0-9a-f]{64}$/u;
 function Re(e) {
   if (typeof e != "string" || e.length > 300 || e.includes("*")) return "";
   try {
@@ -5142,25 +5142,25 @@ function Re(e) {
     return "";
   }
 }
-const Un = (e) => V(e) || Re(e), da = (e) => btoa(Array.from(e, (t) => String.fromCharCode(t)).join("")), ya = (e) => Uint8Array.from(atob(e), (t) => t.charCodeAt(0)), fa = (e) => {
+const Un = (e) => V(e) || Re(e), fa = (e) => btoa(Array.from(e, (t) => String.fromCharCode(t)).join("")), ha = (e) => Uint8Array.from(atob(e), (t) => t.charCodeAt(0)), wa = (e) => {
   const t = new Uint8Array(e.byteLength);
   return t.set(e), t.buffer;
-}, _l = (e) => Array.from(e, (t) => t.toString(16).padStart(2, "0")).join("");
-async function ge(e, t, o) {
+}, Rl = (e) => Array.from(e, (t) => t.toString(16).padStart(2, "0")).join("");
+async function ve(e, t, o) {
   const n = Un(t.site);
   if (!n || t.everydayPrivateKey.length !== 32 || typeof e.getOrCreateDeviceKey != "function" || V(n) && t.permissions) return !1;
   const r = Math.min(Math.floor(t.until), At(o, !t.permissions && !V(n) ? se(t.more) : []));
   if (!(r > o)) return !1;
   const s = crypto.getRandomValues(new Uint8Array(12));
   try {
-    const i = await e.getOrCreateDeviceKey(Sl), a = JSON.stringify({
+    const i = await e.getOrCreateDeviceKey(Al), a = JSON.stringify({
       site: n,
-      key: _l(t.everydayPrivateKey),
+      key: Rl(t.everydayPrivateKey),
       until: r,
       ...t.name ? { name: t.name.slice(0, 48) } : {},
       ...$t(t.profile) ? { profile: $t(t.profile) } : {},
       // An application's public signatures are counted up to its own hourly limit, so more of them are kept.
-      signed: t.signed.filter((d) => Number.isFinite(d)).slice(-(t.permissions ? gr.public.hourly : ve.signedKept)),
+      signed: t.signed.filter((d) => Number.isFinite(d)).slice(-(t.permissions ? gr.public.hourly : me.signedKept)),
       ...t.permissions ? { permissions: t.permissions } : {},
       ...!t.permissions && !V(n) && se(t.more).length ? { more: se(t.more) } : {},
       ...typeof t.at == "number" ? { at: Math.floor(t.at) } : {},
@@ -5171,42 +5171,42 @@ async function ge(e, t, o) {
       ...X(t.relays).length ? { relays: X(t.relays) } : {},
       ...typeof t.checkedAt == "number" ? { checkedAt: Math.floor(t.checkedAt) } : {},
       ...typeof t.seenAt == "number" ? { seenAt: Math.floor(t.seenAt) } : {},
-      ...t.signedPass?.length ? { signedPass: t.signedPass.filter((d) => Number.isFinite(d)).slice(-ve.passKept) } : {},
+      ...t.signedPass?.length ? { signedPass: t.signedPass.filter((d) => Number.isFinite(d)).slice(-me.passKept) } : {},
       ...t.permissions && t.signedSensitive ? { signedSensitive: t.signedSensitive.filter((d) => Number.isFinite(d)).slice(-gr.sensitive.hourly) } : {}
-    }), u = await crypto.subtle.encrypt({ name: "AES-GCM", iv: s }, i, new TextEncoder().encode(a)), c = { v: 1, iv: da(s), ciphertext: da(new Uint8Array(u)) };
-    return await e.set(et + n, JSON.stringify(c)), !0;
+    }), u = await crypto.subtle.encrypt({ name: "AES-GCM", iv: s }, i, new TextEncoder().encode(a)), c = { v: 1, iv: fa(s), ciphertext: fa(new Uint8Array(u)) };
+    return await e.set(tt + n, JSON.stringify(c)), !0;
   } catch {
     return !1;
   }
 }
-const ha = "bitlogin:signer-grants-open-since:v1";
-async function Rw(e, t) {
-  const o = await e.get(ha), n = Number(o);
+const pa = "bitlogin:signer-grants-open-since:v1";
+async function Iw(e, t) {
+  const o = await e.get(pa), n = Number(o);
   if (o !== void 0 && Number.isSafeInteger(n) && n > 0 && n <= t + 600) return n;
   const r = Math.floor(t);
-  return await e.set(ha, String(r)), r;
+  return await e.set(pa, String(r)), r;
 }
 async function j(e, t, o) {
   const n = Un(t);
   if (!n || typeof e.getOrCreateDeviceKey != "function") return null;
   try {
-    const r = await Rw(e, o), s = await e.get(et + n);
+    const r = await Iw(e, o), s = await e.get(tt + n);
     if (!s) return null;
     const i = JSON.parse(s);
     if (i.v !== 1 || typeof i.iv != "string" || typeof i.ciphertext != "string") return null;
-    const a = await e.getOrCreateDeviceKey(Sl), u = await crypto.subtle.decrypt({ name: "AES-GCM", iv: fa(ya(i.iv)) }, a, fa(ya(i.ciphertext))), c = JSON.parse(new TextDecoder().decode(u)), d = (T) => typeof T == "number" && Number.isFinite(T) && T > 0 ? Math.floor(T) : void 0, y = $t(c.profile), f = c.permissions === void 0 ? void 0 : Ct(c.permissions);
+    const a = await e.getOrCreateDeviceKey(Al), u = await crypto.subtle.decrypt({ name: "AES-GCM", iv: wa(ha(i.iv)) }, a, wa(ha(i.ciphertext))), c = JSON.parse(new TextDecoder().decode(u)), d = (T) => typeof T == "number" && Number.isFinite(T) && T > 0 ? Math.floor(T) : void 0, y = $t(c.profile), f = c.permissions === void 0 ? void 0 : Ct(c.permissions);
     if (f === null || f && (V(n) || !Dt(n, f)))
-      return await e.delete(et + n), null;
+      return await e.delete(tt + n), null;
     const w = (T, N) => Array.isArray(T) ? T.filter((M) => typeof M == "number" && Number.isFinite(M)).slice(-N) : [];
-    if (c.site !== n || typeof c.key != "string" || !Aw.test(c.key) || typeof c.until != "number") return null;
+    if (c.site !== n || typeof c.key != "string" || !Mw.test(c.key) || typeof c.until != "number") return null;
     const g = !f && !V(n) && se(c.more).includes("messages") || c.deviceGrant !== void 0;
-    if (!(g ? c.until > o : c.until >= ve.openUntil || c.until > r) || c.until > ve.openUntil)
-      return await e.delete(et + n), null;
-    const m = g ? c.until : ve.openUntil, E = Uint8Array.from(c.key.match(/.{2}/gu) ?? [], (T) => Number.parseInt(T, 16));
+    if (!(g ? c.until > o : c.until >= me.openUntil || c.until > r) || c.until > me.openUntil)
+      return await e.delete(tt + n), null;
+    const m = g ? c.until : me.openUntil, E = Uint8Array.from(c.key.match(/.{2}/gu) ?? [], (T) => Number.parseInt(T, 16));
     let S;
     if (c.deviceGrant !== void 0) {
-      if (!Ly(c.deviceGrant, P(E), n, o))
-        return E.fill(0), await e.delete(et + n), null;
+      if (!Fy(c.deviceGrant, _(E), n, o))
+        return E.fill(0), await e.delete(tt + n), null;
       S = c.deviceGrant;
     }
     const k = {
@@ -5217,8 +5217,8 @@ async function j(e, t, o) {
       until: m,
       ...typeof c.name == "string" && c.name ? { name: c.name.slice(0, 48) } : {},
       ...y ? { profile: y } : {},
-      signed: w(c.signed, f ? gr.public.hourly : ve.signedKept),
-      ...w(c.signedPass, ve.passKept).length ? { signedPass: w(c.signedPass, ve.passKept) } : {},
+      signed: w(c.signed, f ? gr.public.hourly : me.signedKept),
+      ...w(c.signedPass, me.passKept).length ? { signedPass: w(c.signedPass, me.passKept) } : {},
       ...!f && !V(n) && se(c.more).length ? { more: se(c.more) } : {},
       ...d(c.at) ? { at: d(c.at) } : {},
       ...!V(n) && V(c.memberOf) ? { memberOf: V(c.memberOf) } : {},
@@ -5228,43 +5228,43 @@ async function j(e, t, o) {
       ...d(c.seenAt) ? { seenAt: d(c.seenAt) } : {},
       ...f ? { permissions: f, signedSensitive: w(c.signedSensitive, gr.sensitive.hourly) } : {}
     };
-    return m !== c.until && await ge(e, k, o), k;
+    return m !== c.until && await ve(e, k, o), k;
   } catch {
     return null;
   }
 }
-function Tw(e) {
+function Lw(e) {
   return e.app && e.family ? [{ site: e.site, permissions: e.app.permissions, memberOf: e.family }, { site: e.family }] : e.family ? [{ site: e.family }] : e.app ? [{ site: e.site, permissions: e.app.permissions }] : [{ site: e.site, ...e.more.length ? { more: se(e.more) } : {} }];
 }
-function Ow(e, t) {
+function xw(e, t) {
   return e && e.permissions && !t ? null : e;
 }
 async function kt(e, t) {
   const o = Un(t);
   if (o)
     try {
-      await e.delete(et + o);
+      await e.delete(tt + o);
     } catch {
     }
 }
-async function Nw(e) {
-  return typeof e.keys != "function" ? [] : (await e.keys(et)).map((t) => t.slice(et.length)).filter((t) => !!Un(t));
+async function Uw(e) {
+  return typeof e.keys != "function" ? [] : (await e.keys(tt)).map((t) => t.slice(tt.length)).filter((t) => !!Un(t));
 }
-function wa(e) {
-  return { ...e, everydayPrivateKey: _l(e.everydayPrivateKey) };
+function ga(e) {
+  return { ...e, everydayPrivateKey: Rl(e.everydayPrivateKey) };
 }
-function pa(e) {
+function va(e) {
   const t = e;
   if (!t || typeof t != "object" || typeof t.site != "string" || !Un(t.site) || typeof t.everydayPrivateKey != "string" || !/^[0-9a-f]{64}$/u.test(t.everydayPrivateKey) || typeof t.until != "number" || !Number.isFinite(t.until)) return null;
   const o = Array.isArray(t.signed) ? t.signed.filter((n) => typeof n == "number" && Number.isFinite(n)) : [];
   return { ...t, site: t.site, until: t.until, signed: o, everydayPrivateKey: Uint8Array.from(t.everydayPrivateKey.match(/.{2}/gu), (n) => Number.parseInt(n, 16)) };
 }
-const Pl = "bitlogin:signer-handoff:v1", Cw = /* @__PURE__ */ new Set(["configure", "getPublicKey", "getSessionStatus", "logout", "handoffBegin", "handoffAccept", "roomPass", "signerCheck", "signerForget", "signerKeep", "signerRestore", "signerTouch"]), Dw = ["payListing", "payProfile", "unlockAuth", "receiptsLoad", "receiptsKeep", "paySettingsSave", "nip44Decrypt"], Mw = ["profileContent", "guestListFind", "guestListSign", "vrProposeCheck", "vrDelete"], Iw = /* @__PURE__ */ new Set(["ecashLoad", "ecashPeek", "ecashRoll", "driveLoad", "drivePeek", "driveSave", "blossomAuth", "blossomServers", "paySettingsLoad", "vrOff", "vrNotice", ...Dw, ...Mw]);
-function Lw(e, t, o) {
+const Tl = "bitlogin:signer-handoff:v1", $w = /* @__PURE__ */ new Set(["configure", "getPublicKey", "getSessionStatus", "logout", "handoffBegin", "handoffAccept", "roomPass", "signerCheck", "signerForget", "signerKeep", "signerRestore", "signerTouch"]), Bw = ["payListing", "payProfile", "unlockAuth", "receiptsLoad", "receiptsKeep", "paySettingsSave", "nip44Decrypt"], Gw = ["profileContent", "guestListFind", "guestListSign", "vrProposeCheck", "vrDelete"], Vw = /* @__PURE__ */ new Set(["ecashLoad", "ecashPeek", "ecashRoll", "driveLoad", "drivePeek", "driveSave", "blossomAuth", "blossomServers", "paySettingsLoad", "vrOff", "vrNotice", ...Bw, ...Gw]);
+function Fw(e, t, o) {
   const n = t ?? {};
   return e === "paySettingsSave" ? !("limitSats" in n) && "addOrder" in n != "removeOrder" in n : e === "nip44Decrypt" ? typeof n.peerPublicKey == "string" && o(n.peerPublicKey) : !0;
 }
-const ga = /* @__PURE__ */ new Set([
+const ma = /* @__PURE__ */ new Set([
   "configure",
   "getPublicKey",
   "signEvent",
@@ -5334,14 +5334,14 @@ const ga = /* @__PURE__ */ new Set([
   // "Don't ask again in this world" (docs/no-allow.md NA2), for the world's own site and account only.
   "noAskSet"
 ]), jo = /^[0-9a-f]{64}$/;
-function xw(e) {
+function qw(e) {
   return Array.from(e, (t) => t.toString(16).padStart(2, "0")).join("");
 }
-function Uw(e) {
+function Ww(e) {
   return Uint8Array.from(e.match(/.{2}/g) ?? [], (t) => Number.parseInt(t, 16));
 }
-const Kl = /^[0-9a-f]{32}$/u;
-function va(e, t, o, n, r = {}) {
+const Ol = /^[0-9a-f]{32}$/u;
+function ba(e, t, o, n, r = {}) {
   if (!jo.test(t)) throw new Error("The hand-off has no usable recipient key.");
   if (e.length !== 32) throw new Error("No identity is unlocked in this session.");
   let s = null;
@@ -5353,20 +5353,20 @@ function va(e, t, o, n, r = {}) {
   const i = r.site === void 0 ? "" : Re(r.site);
   if (r.site !== void 0 && (!i || s && s.site !== i)) throw new Error("The hand-off names no usable site.");
   const a = $t(r.profile), u = !!i && r.visitOnly !== !0 && r.remember === !0, c = r.family === void 0 ? "" : V(r.family);
-  if (r.family !== void 0 && (!c || s && !Oe(c) || !u || !ie(i, c))) throw new Error("That is not a family this site may be allowed as.");
+  if (r.family !== void 0 && (!c || s && !Ne(c) || !u || !ie(i, c))) throw new Error("That is not a family this site may be allowed as.");
   const d = se(r.more);
   if (r.more !== void 0 && (d.length === 0 || !i || s || c)) throw new Error("That is not something this site may be let do.");
-  if (r.vr !== void 0 && (r.vr !== !0 || r.deviceGrant !== void 0 || s || !i || !mc(i, c || void 0))) throw new Error("VR way isn't offered for this.");
-  if (r.deviceGrant !== void 0 && !vc(r.deviceGrant, { device: P(e), site: i, now: Date.now() / 1e3 }).ok) throw new Error("That device grant isn't for this key and this site.");
+  if (r.vr !== void 0 && (r.vr !== !0 || r.deviceGrant !== void 0 || s || !i || !Sc(i, c || void 0))) throw new Error("VR way isn't offered for this.");
+  if (r.deviceGrant !== void 0 && !Ec(r.deviceGrant, { device: _(e), site: i, now: Date.now() / 1e3 }).ok) throw new Error("That device grant isn't for this key and this site.");
   const y = new B(o.slice());
   try {
-    const f = JSON.stringify({ v: 1, purpose: Pl, key: xw(e), ...s ? { app: s } : {}, ...i ? { site: i } : {}, ...a ? { profile: a } : {}, ...u ? { remember: !0 } : {}, ...typeof r.at == "number" && Number.isFinite(r.at) ? { at: Math.floor(r.at) } : {}, ...X(r.relays).length ? { relays: X(r.relays) } : {}, ...c ? { family: c } : {}, ...d.length ? { more: d } : {}, ...typeof r.device == "string" && Kl.test(r.device) ? { device: r.device } : {}, ...r.deviceGrant !== void 0 ? { deviceGrant: r.deviceGrant } : {}, ...r.vr === !0 ? { vr: !0 } : {} });
+    const f = JSON.stringify({ v: 1, purpose: Tl, key: qw(e), ...s ? { app: s } : {}, ...i ? { site: i } : {}, ...a ? { profile: a } : {}, ...u ? { remember: !0 } : {}, ...typeof r.at == "number" && Number.isFinite(r.at) ? { at: Math.floor(r.at) } : {}, ...X(r.relays).length ? { relays: X(r.relays) } : {}, ...c ? { family: c } : {}, ...d.length ? { more: d } : {}, ...typeof r.device == "string" && Ol.test(r.device) ? { device: r.device } : {}, ...r.deviceGrant !== void 0 ? { deviceGrant: r.deviceGrant } : {}, ...r.vr === !0 ? { vr: !0 } : {} });
     return { senderPublicKey: y.getPublicKey(), payload: y.nip44Encrypt(t, f) };
   } finally {
     y.destroy();
   }
 }
-function Al(e, t) {
+function Nl(e, t) {
   if (!e || !jo.test(e.senderPublicKey) || typeof e.payload != "string")
     throw new Error("That is not a signer hand-off.");
   const o = new B(t.slice());
@@ -5384,11 +5384,11 @@ function Al(e, t) {
   } catch {
     throw new Error("The hand-off could not be read.");
   }
-  if (r.v !== 1 || r.purpose !== Pl || typeof r.key != "string" || !jo.test(r.key))
+  if (r.v !== 1 || r.purpose !== Tl || typeof r.key != "string" || !jo.test(r.key))
     throw new Error("That is not a signer hand-off.");
-  const s = Uw(r.key);
+  const s = Ww(r.key);
   try {
-    P(s);
+    _(s);
   } catch {
     throw s.fill(0), new Error("The hand-off carried an unusable key.");
   }
@@ -5396,20 +5396,20 @@ function Al(e, t) {
   if (i === "")
     throw s.fill(0), new Error("The hand-off names no usable site.");
   const a = $t(r.profile), u = r.remember === !0 && !!i, c = typeof r.at == "number" && Number.isFinite(r.at) && r.at > 0 ? Math.floor(r.at) : null, d = X(r.relays), y = r.family === void 0 ? null : V(r.family);
-  if (y === "" || y && (r.app !== void 0 && !Oe(y) || !u || !ie(i, y)))
+  if (y === "" || y && (r.app !== void 0 && !Ne(y) || !u || !ie(i, y)))
     throw s.fill(0), new Error("The hand-off names a family it cannot be kept for.");
   const f = se(r.more);
   if (r.more !== void 0 && (f.length === 0 || !i || y || r.app !== void 0))
     throw s.fill(0), new Error("The hand-off carries something this site may not be let do.");
-  const w = typeof r.device == "string" && Kl.test(r.device) ? { device: r.device } : {};
+  const w = typeof r.device == "string" && Ol.test(r.device) ? { device: r.device } : {};
   if (r.deviceGrant !== void 0) {
-    const m = i ? vc(r.deviceGrant, { device: P(s), site: i, now: Date.now() / 1e3 }) : null;
+    const m = i ? Ec(r.deviceGrant, { device: _(s), site: i, now: Date.now() / 1e3 }) : null;
     if (!m?.ok || r.app !== void 0 || m.origin !== (y || i))
       throw s.fill(0), new Error("The hand-off's device grant isn't for this key and this site.");
     w.deviceGrant = r.deviceGrant;
   }
   if (r.vr !== void 0) {
-    if (r.vr !== !0 || r.deviceGrant !== void 0 || r.app !== void 0 || !i || !mc(i, y || void 0))
+    if (r.vr !== !0 || r.deviceGrant !== void 0 || r.app !== void 0 || !i || !Sc(i, y || void 0))
       throw s.fill(0), new Error("The hand-off asks for VR way where it isn't offered.");
     w.vr = !0;
   }
@@ -5419,27 +5419,27 @@ function Al(e, t) {
     throw s.fill(0), new Error("The hand-off carried a permission set that cannot be read.");
   return { key: s, app: { site: g, permissions: v }, site: g, profile: a, remember: u, at: c, relays: d, family: y, more: [], ...w };
 }
-const vo = "To turn off BitLogin inside VR: https://bitlogin.network/sites/#vr-off", $w = (e) => {
+const vo = "To turn off BitLogin inside VR: https://bitlogin.network/sites/#vr-off", Jw = (e) => {
   try {
     return new URL(e).host;
   } catch {
     return e;
   }
-}, Bw = { follows: "change who you follow", messages: "send and read your private messages", items: "put things it offers in your bag" }, ma = "To take it back: https://bitlogin.network/sites/";
-function Gw(e, t) {
-  const o = $w(t);
+}, jw = { follows: "change who you follow", messages: "send and read your private messages", items: "put things it offers in your bag" }, ka = "To take it back: https://bitlogin.network/sites/";
+function Hw(e, t) {
+  const o = Jw(t);
   if ("app" in e) {
     const r = e.as.replace(/\s+/gu, " ").trim().slice(0, 80), s = e.app.replace(/\s+/gu, " ").trim().slice(0, 80);
-    return `You allowed ${s ? `${s} at ${o}` : o} in VR${r ? `, as ${r},` : ""} to act as you, as it asked. ${ma} ${vo}`;
+    return `You allowed ${s ? `${s} at ${o}` : o} in VR${r ? `, as ${r},` : ""} to act as you, as it asked. ${ka} ${vo}`;
   }
   if ("allowed" in e) {
-    const r = e.allowed.map((i) => Bw[i]).filter(Boolean), s = e.as.replace(/\s+/gu, " ").trim().slice(0, 80);
-    return `You allowed ${o} in VR${s ? `, as ${s},` : ""} to ${r.join(" and ") || "do more"}. ${ma} ${vo}`;
+    const r = e.allowed.map((i) => jw[i]).filter(Boolean), s = e.as.replace(/\s+/gu, " ").trim().slice(0, 80);
+    return `You allowed ${o} in VR${s ? `, as ${s},` : ""} to ${r.join(" and ") || "do more"}. ${ka} ${vo}`;
   }
   return `${"shown" in e ? `${o} was shown your receipt for ${e.shown.replace(/\s+/gu, " ").slice(0, 80)}, which you bought elsewhere.` : "changed" in e ? `Your ${e.changed === "profile" ? "profile" : "relay list"} was changed in ${o}.` : "deleted" in e ? `${e.deleted} ${e.deleted === 1 ? "thing" : "things"} you published ${e.deleted === 1 ? "was" : "were"} deleted in ${o}.` : "paid" in e ? `You paid ${e.paid} sats in ${o}.` : "token" in e ? `You sent ${e.token} sats as a token in ${o}.` : `You bought ${e.bought.title.replace(/\s+/gu, " ").slice(0, 80)} for ${e.bought.sats} sats in ${o}.`} ${vo}`;
 }
-function Vw(e, t, o) {
-  const n = e.getPublicKey(), r = Math.floor(o), s = { kind: 14, pubkey: n, created_at: r, tags: [["p", n]], content: t }, i = { ...s, id: _s(s) }, a = e.signEvent({ kind: 13, created_at: r, tags: [], content: e.nip44Encrypt(n, JSON.stringify(i)) }), u = new B(oe());
+function Yw(e, t, o) {
+  const n = e.getPublicKey(), r = Math.floor(o), s = { kind: 14, pubkey: n, created_at: r, tags: [["p", n]], content: t }, i = { ...s, id: Ps(s) }, a = e.signEvent({ kind: 13, created_at: r, tags: [], content: e.nip44Encrypt(n, JSON.stringify(i)) }), u = new B(oe());
   try {
     const c = Math.floor(crypto.getRandomValues(new Uint32Array(1))[0] % 172800);
     return u.signEvent({ kind: 1059, created_at: r - c, tags: [["p", n]], content: u.nip44Encrypt(n, JSON.stringify(a)) });
@@ -5447,15 +5447,15 @@ function Vw(e, t, o) {
     u.destroy?.();
   }
 }
-const Fw = 22242, Ho = 30078, Yo = "bitlogin-sessions-relay", Qo = 14, Rl = 13, qw = 1059, ba = /^[0-9a-f]{64}$/u, Kr = {
+const Qw = 22242, Ho = 30078, Yo = "bitlogin-sessions-relay", Qo = 14, Cl = 13, zw = 1059, Ea = /^[0-9a-f]{64}$/u, Kr = {
   /** The most characters in one message either way: a session's replies can be long. */
   chars: 64e3,
   /** A wrap handed over to be opened is not read past this many characters (the relay closes past 256 KB). */
   wrapChars: 262144,
   /** A challenge's length, at most. */
   challengeChars: 256
-}, Ww = { burst: 10, perMs: 6e4, hourly: 60 }, Jw = { burst: 20, perMs: 6e4, hourly: 120 }, jw = { burst: 600, perMs: 6e4, hourly: 12e3 };
-function Hw(e) {
+}, Xw = { burst: 10, perMs: 6e4, hourly: 60 }, Zw = { burst: 20, perMs: 6e4, hourly: 120 }, ep = { burst: 600, perMs: 6e4, hourly: 12e3 };
+function tp(e) {
   if (e === "localhost" || e.endsWith(".localhost") || e === "[::1]" || /^[a-z0-9-]+(\.[a-z0-9-]+)*\.(local|lan|home\.arpa)$/u.test(e)) return !0;
   const t = /^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/u.exec(e)?.slice(1).map(Number);
   if (!t || t.some((r) => r > 255)) return !1;
@@ -5472,25 +5472,25 @@ function Rn(e) {
   }
   if (t.protocol !== "wss:" || t.username || t.password || t.search || t.hash || e.includes("?") || e.includes("#")) return "";
   const o = t.hostname.toLowerCase();
-  if (!Hw(o)) return "";
+  if (!tp(o)) return "";
   const n = t.pathname.replace(/\/+$/u, "");
   return `wss://${o}${t.port ? `:${t.port}` : ""}${n}`;
 }
-function Yw(e) {
+function np(e) {
   const t = Rn(e);
   if (!t) return "";
   const o = new URL(t);
   return `https://${o.hostname}${o.port ? `:${o.port}` : ""}`;
 }
-function Qw(e) {
+function rp(e) {
   return typeof e != "string" || e.length < 1 || e.length > Kr.challengeChars ? "" : /^[\x21-\x7e]+$/u.test(e) ? e : "";
 }
-function zw(e, t, o) {
-  const n = Rn(e), r = Qw(t.challenge);
-  return !n || !r || Rn(t.relay) !== n ? null : { kind: Fw, created_at: Math.floor(o), tags: [["relay", n], ["challenge", r]], content: "" };
+function op(e, t, o) {
+  const n = Rn(e), r = rp(t.challenge);
+  return !n || !r || Rn(t.relay) !== n ? null : { kind: Qw, created_at: Math.floor(o), tags: [["relay", n], ["challenge", r]], content: "" };
 }
-const Xw = (e) => e.tags.some((t) => t[0] === "nswp-session" && t[1] === "start");
-class Zw {
+const sp = (e) => e.tags.some((t) => t[0] === "nswp-session" && t[1] === "start");
+class ip {
   keys = /* @__PURE__ */ new Set();
   has(t) {
     return this.keys.has(t);
@@ -5502,21 +5502,21 @@ class Zw {
     this.keys.clear();
   }
 }
-function ep(e, t, o) {
+function ap(e, t, o) {
   const n = e.getPublicKey();
-  if (typeof o.to != "string" || !ba.test(o.to) || o.to === n || !t.has(o.to) || typeof o.text != "string" || o.text.trim() === "" || o.text.length > Kr.chars || o.replyTo !== void 0 && (typeof o.replyTo != "string" || !ba.test(o.replyTo))) return null;
-  const r = [["p", o.to], ...typeof o.replyTo == "string" ? [["e", o.replyTo, "", "reply"]] : []], s = { kind: Qo, pubkey: n, created_at: Math.floor(o.nowSeconds), tags: r, content: o.text }, i = { ...s, id: _s(s) }, a = JSON.stringify(i), u = (c) => e.signEvent({ kind: Rl, created_at: Math.floor(o.nowSeconds), tags: [], content: e.nip44Encrypt(c, a) });
+  if (typeof o.to != "string" || !Ea.test(o.to) || o.to === n || !t.has(o.to) || typeof o.text != "string" || o.text.trim() === "" || o.text.length > Kr.chars || o.replyTo !== void 0 && (typeof o.replyTo != "string" || !Ea.test(o.replyTo))) return null;
+  const r = [["p", o.to], ...typeof o.replyTo == "string" ? [["e", o.replyTo, "", "reply"]] : []], s = { kind: Qo, pubkey: n, created_at: Math.floor(o.nowSeconds), tags: r, content: o.text }, i = { ...s, id: Ps(s) }, a = JSON.stringify(i), u = (c) => e.signEvent({ kind: Cl, created_at: Math.floor(o.nowSeconds), tags: [], content: e.nip44Encrypt(c, a) });
   return { message: i, seals: [u(o.to), u(n)] };
 }
-function tp(e, t, o) {
+function cp(e, t, o) {
   const n = e.getPublicKey();
   if (!o || typeof o != "object") return { refused: "not-a-wrap" };
   const r = o;
-  if (r.kind !== qw || typeof r.content != "string" || r.content.length > Kr.wrapChars || !Array.isArray(r.tags) || r.tags.length > 20) return { refused: "not-a-wrap" };
+  if (r.kind !== zw || typeof r.content != "string" || r.content.length > Kr.wrapChars || !Array.isArray(r.tags) || r.tags.length > 20) return { refused: "not-a-wrap" };
   if (!D(o) || !o.tags.some((d) => d[0] === "p" && d[1] === n)) return { refused: "not-a-wrap" };
   let s, i;
   try {
-    if (s = JSON.parse(e.nip44Decrypt(o.pubkey, o.content)), !D(s) || s.kind !== Rl || s.tags.length !== 0) return { refused: "not-a-wrap" };
+    if (s = JSON.parse(e.nip44Decrypt(o.pubkey, o.content)), !D(s) || s.kind !== Cl || s.tags.length !== 0) return { refused: "not-a-wrap" };
     i = JSON.parse(e.nip44Decrypt(s.pubkey, s.content));
   } catch {
     return { refused: "not-a-wrap" };
@@ -5526,44 +5526,44 @@ function tp(e, t, o) {
   if (typeof a.content != "string" || a.content.length > Kr.chars || typeof a.created_at != "number" || !Number.isInteger(a.created_at) || !Array.isArray(a.tags) || a.tags.length > 50) return { refused: "not-a-wrap" };
   if (!a.tags.every((d) => Array.isArray(d) && d.length <= 8 && d.every((y) => typeof y == "string" && y.length <= 1e3))) return { refused: "not-a-wrap" };
   const u = { kind: Qo, pubkey: a.pubkey, created_at: a.created_at, tags: a.tags, content: a.content, id: "" };
-  u.id = _s({ kind: u.kind, pubkey: u.pubkey, created_at: u.created_at, tags: u.tags, content: u.content });
+  u.id = Ps({ kind: u.kind, pubkey: u.pubkey, created_at: u.created_at, tags: u.tags, content: u.content });
   const c = a.tags.filter((d) => d[0] === "p").map((d) => d[1]);
-  return a.pubkey === n ? c.length > 0 && c.every((d) => typeof d == "string" && t.has(d)) ? { message: u } : { refused: "not-sessions" } : c.includes(n) ? t.has(a.pubkey) ? { message: u } : Xw(u) ? (t.add(a.pubkey), { message: u }) : { refused: "not-sessions" } : { refused: "not-a-wrap" };
+  return a.pubkey === n ? c.length > 0 && c.every((d) => typeof d == "string" && t.has(d)) ? { message: u } : { refused: "not-sessions" } : c.includes(n) ? t.has(a.pubkey) ? { message: u } : sp(u) ? (t.add(a.pubkey), { message: u }) : { refused: "not-sessions" } : { refused: "not-a-wrap" };
 }
-const Tl = "bitlogin:sessions-relay:v1:", np = { relay: "", on: !1, at: 0 };
-function Ol(e, t) {
+const Dl = "bitlogin:sessions-relay:v1:", lp = { relay: "", on: !1, at: 0 };
+function Ml(e, t) {
   if (!e || typeof e != "object") return null;
   const o = e, n = o.relay === "" ? "" : Rn(o.relay);
   return o.relay !== "" && !n ? null : { relay: n, on: o.on === !0 && n !== "", at: typeof o.at == "number" && Number.isFinite(o.at) ? o.at : t };
 }
-async function Nl({ signer: e, store: t }) {
+async function Il({ signer: e, store: t }) {
   const o = e.getPublicKey();
   try {
-    const n = await t.get(Tl + o);
-    return n ? Ol(JSON.parse(e.nip44Decrypt(o, n)), 0) : null;
+    const n = await t.get(Dl + o);
+    return n ? Ml(JSON.parse(e.nip44Decrypt(o, n)), 0) : null;
   } catch {
     return null;
   }
 }
-const Cl = ({ signer: e, store: t }, o) => t.set(Tl + e.getPublicKey(), e.nip44Encrypt(e.getPublicKey(), JSON.stringify(o)));
-async function Dl(e) {
+const Ll = ({ signer: e, store: t }, o) => t.set(Dl + e.getPublicKey(), e.nip44Encrypt(e.getPublicKey(), JSON.stringify(o)));
+async function xl(e) {
   const { signer: t, relays: o } = e, n = t.getPublicKey();
-  let r = await Nl(e);
+  let r = await Il(e);
   const i = (await o.queryQuorum({ kinds: [Ho], authors: [n], "#d": [Yo], limit: 2 }, 3e3).catch(() => null))?.outcomes.flatMap((a) => a.events).filter((a) => a.kind === Ho && a.pubkey === n && a.tags.some((u) => u[0] === "d" && u[1] === Yo) && D(a)).sort((a, u) => u.created_at - a.created_at)[0];
   if (i) {
     let a = null;
     try {
-      a = Ol(JSON.parse(t.nip44Decrypt(n, i.content)), i.created_at);
+      a = Ml(JSON.parse(t.nip44Decrypt(n, i.content)), i.created_at);
     } catch {
       a = null;
     }
-    a && (!r || a.at > r.at) && (r = a, await Cl(e, r).catch(() => {
+    a && (!r || a.at > r.at) && (r = a, await Ll(e, r).catch(() => {
     }));
   }
-  return r ?? np;
+  return r ?? lp;
 }
-async function rp(e, t) {
-  const o = await Nl(e), n = Math.max(e.now ?? Date.now() / 1e3, (o?.at ?? 0) + 1);
+async function up(e, t) {
+  const o = await Il(e), n = Math.max(e.now ?? Date.now() / 1e3, (o?.at ?? 0) + 1);
   let r;
   if (t.on === !1) r = { relay: o?.relay ?? "", on: !1, at: n };
   else {
@@ -5571,45 +5571,45 @@ async function rp(e, t) {
     if (!d) throw new Error("BitLogin keeps this to a wss:// relay on your own network.");
     r = { relay: d, on: !0, at: n };
   }
-  await Cl(e, r);
+  await Ll(e, r);
   const { signer: s, relays: i } = e, a = s.getPublicKey(), u = s.signEvent({ kind: Ho, created_at: Math.floor(n), tags: [["d", Yo]], content: s.nip44Encrypt(a, JSON.stringify({ v: 1, ...r })) }), c = ae(await i.publishAll(u, 5e3).catch(() => [])) >= Math.min(2, i.relayUrls.length);
   return { ...r, saved: c };
 }
-const Qs = "bitlogin:no-ask:v1", Ml = 500, Il = /^[0-9a-f]{64}$/u;
-function op(e) {
+const Qs = "bitlogin:no-ask:v1", Ul = 500, $l = /^[0-9a-f]{64}$/u;
+function dp(e) {
   let t;
   try {
     t = typeof e == "string" ? JSON.parse(e) : null;
   } catch {
     return [];
   }
-  return Array.isArray(t) ? t.filter((o) => !!o && typeof o == "object" && Re(o.site) === o.site && Il.test(String(o.pubkey)) && Number.isFinite(o.at)).map((o) => ({ site: o.site, pubkey: o.pubkey, at: Math.floor(o.at) })).slice(0, Ml) : [];
+  return Array.isArray(t) ? t.filter((o) => !!o && typeof o == "object" && Re(o.site) === o.site && $l.test(String(o.pubkey)) && Number.isFinite(o.at)).map((o) => ({ site: o.site, pubkey: o.pubkey, at: Math.floor(o.at) })).slice(0, Ul) : [];
 }
 async function Fr(e) {
-  return op(await e.get(Qs).catch(() => {
+  return dp(await e.get(Qs).catch(() => {
   }));
 }
-const sp = (e, t, o) => e.some((n) => n.site === t && n.pubkey === o);
-async function ip(e, t, o, n) {
-  if (Re(t) !== t || !Il.test(o)) return !1;
+const yp = (e, t, o) => e.some((n) => n.site === t && n.pubkey === o);
+async function fp(e, t, o, n) {
+  if (Re(t) !== t || !$l.test(o)) return !1;
   const r = (await Fr(e)).filter((s) => !(s.site === t && s.pubkey === o));
-  return await e.set(Qs, JSON.stringify([{ site: t, pubkey: o, at: Math.floor(n) }, ...r].slice(0, Ml))), !0;
+  return await e.set(Qs, JSON.stringify([{ site: t, pubkey: o, at: Math.floor(n) }, ...r].slice(0, Ul))), !0;
 }
-async function ap(e, t, o) {
+async function hp(e, t, o) {
   const n = await Fr(e);
   await e.set(Qs, JSON.stringify(n.filter((r) => !(r.site === t && (o === void 0 || r.pubkey === o)))));
 }
-const Ll = 38e3, xl = "38172", cp = ["https://testnut.cashu.space", "https://nofees.testnut.cashu.space"], lp = 8;
-function up(e, t, o = 10) {
+const Bl = 38e3, Gl = "38172", wp = ["https://testnut.cashu.space", "https://nofees.testnut.cashu.space"], pp = 8;
+function gp(e, t, o = 10) {
   const n = /* @__PURE__ */ new Map(), r = /* @__PURE__ */ new Map();
   for (const s of e)
-    if (!(s.kind !== Ll || !s.tags.some((i) => i[0] === "k" && i[1] === xl)))
+    if (!(s.kind !== Bl || !s.tags.some((i) => i[0] === "k" && i[1] === Gl)))
       for (const i of s.tags) {
         if (i[0] !== "u" || i[2] !== void 0 && i[2] !== "cashu") continue;
         const a = Lt(i[1]);
-        if (!a || !a.startsWith("https://") || cp.includes(a)) continue;
+        if (!a || !a.startsWith("https://") || wp.includes(a)) continue;
         const u = r.get(s.pubkey) ?? /* @__PURE__ */ new Set();
-        !u.has(a) && u.size >= lp || (u.add(a), r.set(s.pubkey, u), (n.get(a) ?? n.set(a, /* @__PURE__ */ new Set()).get(a)).add(s.pubkey));
+        !u.has(a) && u.size >= pp || (u.add(a), r.set(s.pubkey, u), (n.get(a) ?? n.set(a, /* @__PURE__ */ new Set()).get(a)).add(s.pubkey));
       }
   return [...n].map(([s, i]) => ({ mint: s, by: i.size, byFollowed: [...i].filter((a) => t.has(a)).length })).filter((s) => s.by >= 2 || s.byFollowed >= 1).sort((s, i) => i.byFollowed - s.byFollowed || i.by - s.by || s.mint.localeCompare(i.mint)).slice(0, o);
 }
@@ -5657,7 +5657,7 @@ const Tr = (e, t) => ({
   offline: t,
   unsaved: [...e.values()].some((o) => !o.saved)
 });
-async function Ul(e, t) {
+async function Vl(e, t) {
   const { signer: o, store: n, relays: r } = e, s = o.getPublicKey(), i = Math.floor(e.now ?? Date.now() / 1e3), a = [];
   for (const [u, c] of t) {
     if (c.saved) continue;
@@ -5666,10 +5666,10 @@ async function Ul(e, t) {
   }
   a.length && await Zs(n, o, t, a);
 }
-async function dp(e) {
+async function vp(e) {
   return Tr(await Xs(e.store, e.signer), !0);
 }
-async function yp(e) {
+async function mp(e) {
   const { signer: t, store: o, relays: n } = e, r = t.getPublicKey(), s = await Xs(o, t), i = await n.queryQuorum({ kinds: [zo], authors: [r], limit: 500 }, 6e3).catch(() => null);
   if (!i || i.respondedCount === 0) return Tr(s, !0);
   const a = /* @__PURE__ */ new Set(), u = [];
@@ -5687,9 +5687,9 @@ async function yp(e) {
   }
   for (const [c, d] of s)
     a.has(c) !== d.saved && (d.saved = a.has(c), u.push(c));
-  return await Zs(o, t, s, u), await Ul(e, s), Tr(s, !1);
+  return await Zs(o, t, s, u), await Vl(e, s), Tr(s, !1);
 }
-async function fp(e, t) {
+async function bp(e, t) {
   const { signer: o, store: n } = e, r = o.getPublicKey(), s = Array.isArray(t) ? t.slice(0, Ar).map((u) => zs(u, r)) : [];
   if (s.length === 0 || s.some((u) => !u)) throw new Error("That is not a receipt of this account's.");
   const i = await Xs(n, o), a = [];
@@ -5698,65 +5698,65 @@ async function fp(e, t) {
       if (i.size >= Ar) throw new Error("This account keeps as many receipts as it can.");
       i.set(u.event.id, { ...u, saved: !1 }), a.push(u.event.id);
     }
-  return await Zs(n, o, i, a), await Ul(e, i).catch(() => {
+  return await Zs(n, o, i, a), await Vl(e, i).catch(() => {
   }), Tr(i, !1);
 }
-function $l(e) {
+function Fl(e) {
   const t = e;
   if (!t || typeof t != "object") return null;
-  const o = oc(t.listing);
+  const o = ac(t.listing);
   if (!o || typeof t.order != "string" || !/^order_[A-Za-z0-9_-]{12,80}$/u.test(t.order) || typeof t.key != "string" || !/^[A-Za-z0-9_-]{16,128}$/u.test(t.key)) return null;
   const n = Sn(t.service);
   return n ? { listing: o, order: t.order, key: t.key, service: n, title: typeof t.title == "string" ? t.title.slice(0, 80) : "", via: Sn(t.via) || "", client: typeof t.client == "string" && /^[0-9a-f]{64}$/u.test(t.client) ? t.client : "", at: typeof t.at == "number" && Number.isFinite(t.at) ? t.at : 0 } : null;
 }
-const Bl = (e) => Array.isArray(e) ? e.map($l).filter((t) => !!t).slice(-20) : [], Zo = 30078, es = "bitlogin-pay-settings", Gl = "bitlogin:pay-settings:v1:";
-async function Vl({ signer: e, store: t }) {
+const ql = (e) => Array.isArray(e) ? e.map(Fl).filter((t) => !!t).slice(-20) : [], Zo = 30078, es = "bitlogin-pay-settings", Wl = "bitlogin:pay-settings:v1:";
+async function Jl({ signer: e, store: t }) {
   const o = e.getPublicKey();
   try {
-    const n = await t.get(Gl + o), r = n ? JSON.parse(e.nip44Decrypt(o, n)) : null;
-    return r && typeof r.at == "number" ? { limitSats: Ps(r.limitSats), orders: Bl(r.orders), at: r.at, saved: r.saved === !0 } : null;
+    const n = await t.get(Wl + o), r = n ? JSON.parse(e.nip44Decrypt(o, n)) : null;
+    return r && typeof r.at == "number" ? { limitSats: _s(r.limitSats), orders: ql(r.orders), at: r.at, saved: r.saved === !0 } : null;
   } catch {
     return null;
   }
 }
-const Or = ({ signer: e, store: t }, o) => t.set(Gl + e.getPublicKey(), e.nip44Encrypt(e.getPublicKey(), JSON.stringify(o)));
-async function Fl(e, t) {
+const Or = ({ signer: e, store: t }, o) => t.set(Wl + e.getPublicKey(), e.nip44Encrypt(e.getPublicKey(), JSON.stringify(o)));
+async function jl(e, t) {
   const { signer: o, relays: n } = e, r = o.getPublicKey(), s = o.signEvent({ kind: Zo, created_at: Math.floor(t.at), tags: [["d", es]], content: o.nip44Encrypt(r, JSON.stringify({ v: 1, limitSats: t.limitSats, orders: t.orders, at: t.at })) });
   return ae(await n.publishAll(s, 5e3).catch(() => [])) >= Math.min(2, n.relayUrls.length);
 }
-async function hp(e) {
+async function kp(e) {
   const { signer: t, relays: o } = e, n = t.getPublicKey();
-  let r = await Vl(e);
+  let r = await Jl(e);
   const s = await o.queryQuorum({ kinds: [Zo], authors: [n], "#d": [es], limit: 2 }, 3e3).catch(() => null);
   if (s && s.respondedCount > 0) {
     const i = s.outcomes.flatMap((u) => u.events).filter((u) => u.kind === Zo && u.pubkey === n && u.tags.some((c) => c[0] === "d" && c[1] === es) && D(u)).sort((u, c) => c.created_at - u.created_at)[0];
     let a = null;
     try {
       const u = i ? JSON.parse(t.nip44Decrypt(n, i.content)) : null;
-      u && (a = { limitSats: Ps(u.limitSats), orders: Bl(u.orders), at: typeof u.at == "number" ? u.at : i.created_at, saved: !0 });
+      u && (a = { limitSats: _s(u.limitSats), orders: ql(u.orders), at: typeof u.at == "number" ? u.at : i.created_at, saved: !0 });
     } catch {
       a = null;
     }
-    a && (!r || a.at > r.at) ? (r = a, await Or(e, r)) : r && (!r.saved || !a) && (r.saved = await Fl(e, r), await Or(e, r));
+    a && (!r || a.at > r.at) ? (r = a, await Or(e, r)) : r && (!r.saved || !a) && (r.saved = await jl(e, r), await Or(e, r));
   }
-  return { limitSats: r?.limitSats ?? rc.default, orders: r?.orders ?? [], unsaved: !!r && !r.saved };
+  return { limitSats: r?.limitSats ?? ic.default, orders: r?.orders ?? [], unsaved: !!r && !r.saved };
 }
-async function wp(e, t) {
-  const o = t ?? {}, n = await Vl(e), r = { limitSats: n?.limitSats ?? rc.default, orders: n?.orders ?? [], at: e.now ?? Date.now() / 1e3, saved: !1 };
+async function Ep(e, t) {
+  const o = t ?? {}, n = await Jl(e), r = { limitSats: n?.limitSats ?? ic.default, orders: n?.orders ?? [], at: e.now ?? Date.now() / 1e3, saved: !1 };
   if (o.limitSats !== void 0) {
-    if (Ps(o.limitSats) !== o.limitSats) throw new Error("That is not a limit this wallet keeps.");
+    if (_s(o.limitSats) !== o.limitSats) throw new Error("That is not a limit this wallet keeps.");
     r.limitSats = o.limitSats;
   } else if (o.addOrder !== void 0) {
-    const s = $l({ ...o.addOrder, at: r.at });
+    const s = Fl({ ...o.addOrder, at: r.at });
     if (!s) throw new Error("That is not an order this wallet can keep.");
     r.orders = [...r.orders.filter((i) => !(i.listing === s.listing && i.service === s.service)), s].slice(-20);
   } else if (typeof o.removeOrder == "string")
     r.orders = r.orders.filter((s) => s.order !== o.removeOrder);
   else throw new Error("That is not a change this wallet keeps.");
-  return await Or(e, r), r.saved = await Fl(e, r).catch(() => !1), r.saved && await Or(e, r), { limitSats: r.limitSats, orders: r.orders, unsaved: !r.saved };
+  return await Or(e, r), r.saved = await jl(e, r).catch(() => !1), r.saved && await Or(e, r), { limitSats: r.limitSats, orders: r.orders, unsaved: !r.saved };
 }
-const pp = { enough: 2, graceMs: 700 };
-function gp(e, t, o = pp) {
+const Sp = { enough: 2, graceMs: 700 };
+function Pp(e, t, o = Sp) {
   const n = e.map((s) => t(s)), r = (s, i) => new Promise((a) => {
     const u = [];
     let c = n.length, d = 0, y = null, f = !1;
@@ -5787,12 +5787,12 @@ function gp(e, t, o = pp) {
     }
   };
 }
-const ts = 30078, ns = "bitlogin-drive:", un = 10063, vp = 24242, vn = "bitlogin:drive:v1:", mp = { autoPaySats: 0, at: 0, saved: !0 }, ei = (e) => {
+const ts = 30078, ns = "bitlogin-drive:", un = 10063, _p = 24242, vn = "bitlogin:drive:v1:", Kp = { autoPaySats: 0, at: 0, saved: !0 }, ei = (e) => {
   const t = e?.autoPaySats;
   return { autoPaySats: typeof t == "number" && Number.isSafeInteger(t) && t >= 0 && t <= 1e5 ? t : 0 };
 };
 async function ti(e, t) {
-  const o = t.getPublicKey(), n = { folders: /* @__PURE__ */ new Map(), removed: /* @__PURE__ */ new Map(), settings: { ...mp } }, r = async (a) => {
+  const o = t.getPublicKey(), n = { folders: /* @__PURE__ */ new Map(), removed: /* @__PURE__ */ new Map(), settings: { ...Kp } }, r = async (a) => {
     try {
       const u = await e.get(a);
       return u ? JSON.parse(t.nip44Decrypt(o, u)) : null;
@@ -5832,7 +5832,7 @@ const Nr = (e, t) => ({
   offline: t,
   unsaved: [...e.folders.values()].some((o) => !o.saved) || e.removed.size > 0 || !e.settings.saved
 });
-async function ql(e, t) {
+async function Hl(e, t) {
   const { signer: o, store: n, relays: r } = e, s = e.now ?? Date.now() / 1e3, i = [];
   for (const [a, u] of t.folders)
     u.saved || !mo(await r.publishAll(bo(o, a, { v: 1, folder: u.folder }, Math.max(s, u.folder.at)), 6e3).catch(() => []), r.relayUrls.length) || (u.saved = !0, i.push(a));
@@ -5840,10 +5840,10 @@ async function ql(e, t) {
     mo(await r.publishAll(bo(o, a, { v: 1, deleted: !0, at: u }, Math.max(s, u)), 6e3).catch(() => []), r.relayUrls.length) && t.removed.delete(a);
   t.settings.saved || mo(await r.publishAll(bo(o, "settings", { v: 1, settings: { autoPaySats: t.settings.autoPaySats }, at: t.settings.at }, Math.max(s, t.settings.at)), 6e3).catch(() => []), r.relayUrls.length) && (t.settings.saved = !0), await ni(n, o, t, i);
 }
-async function bp(e) {
+async function Ap(e) {
   return Nr(await ti(e.store, e.signer), !0);
 }
-async function kp(e) {
+async function Rp(e) {
   const { signer: t, store: o, relays: n } = e, r = t.getPublicKey(), s = await ti(o, t), i = await n.queryQuorum({ kinds: [ts], authors: [r], limit: 500 }, 6e3).catch(() => null);
   if (!i || i.respondedCount === 0) return Nr(s, !0);
   const a = /* @__PURE__ */ new Map();
@@ -5877,9 +5877,9 @@ async function kp(e) {
     !p || p.id !== d || s.removed.has(d) || w && !w.saved && w.folder.at >= p.at || w && w.saved && w.folder.at >= p.at || (s.folders.set(d, { folder: p, saved: !0 }), u.push(d));
   }
   for (const [d, y] of s.folders) a.has(d) || (y.saved = !1);
-  return await ni(o, t, s, u, c), await ql(e, s), Nr(s, !1);
+  return await ni(o, t, s, u, c), await Hl(e, s), Nr(s, !1);
 }
-async function Ep(e, t) {
+async function Tp(e, t) {
   const { signer: o, store: n } = e, r = e.now ?? Date.now() / 1e3, s = (t.save ?? []).map(Rs);
   if (s.some((c) => !c)) throw new Error("That is not a folder this drive can keep.");
   const i = await ti(n, o), a = [], u = [];
@@ -5888,15 +5888,15 @@ async function Ep(e, t) {
   for (const c of t.remove ?? [])
     typeof c != "string" || !/^[0-9a-f]{16}$/u.test(c) || (i.folders.delete(c), i.removed.set(c, Math.floor(r)), u.push(c));
   if (i.folders.size > Ts.folders + 1) throw new Error("There are too many folders.");
-  return t.settings !== void 0 && (i.settings = { ...ei(t.settings), at: Math.floor(r), saved: !1 }), await ni(n, o, i, a, u), await ql(e, i), Nr(i, !1);
+  return t.settings !== void 0 && (i.settings = { ...ei(t.settings), at: Math.floor(r), saved: !1 }), await ni(n, o, i, a, u), await Hl(e, i), Nr(i, !1);
 }
-function Sp(e, t, o = Date.now() / 1e3) {
+function Op(e, t, o = Date.now() / 1e3) {
   const n = Os(t.server), r = t.verb;
   if (!n || r !== "upload" && r !== "delete" && r !== "get") throw new Error("That is not something a file server is asked.");
   const s = typeof t.sha256 == "string" && /^[0-9a-f]{64}$/u.test(t.sha256) ? t.sha256 : "";
   if (!s) throw new Error("A permission note names the one file it is for.");
   const i = e.signEvent({
-    kind: vp,
+    kind: _p,
     // In the past, as a server requires, by a margin wider than two clocks usually differ.
     created_at: Math.floor(o) - 30,
     tags: [["t", r], ["expiration", String(Math.floor(o) + 300)], ["server", new URL(n).hostname.toLowerCase()], ["x", s]],
@@ -5906,33 +5906,33 @@ function Sp(e, t, o = Date.now() / 1e3) {
   for (const c of a) u += String.fromCharCode(c);
   return btoa(u).replace(/\+/gu, "-").replace(/\//gu, "_").replace(/=+$/u, "");
 }
-const Wl = (e) => [...new Set(e.tags.filter((t) => t[0] === "server").map((t) => Os(t[1])).filter(Boolean))];
-function _p(e, t, o = 12) {
+const Yl = (e) => [...new Set(e.tags.filter((t) => t[0] === "server").map((t) => Os(t[1])).filter(Boolean))];
+function Np(e, t, o = 12) {
   const n = /* @__PURE__ */ new Map();
   for (const s of e) s.kind === un && (!n.has(s.pubkey) || n.get(s.pubkey).created_at < s.created_at) && n.set(s.pubkey, s);
   const r = /* @__PURE__ */ new Map();
-  for (const s of n.values()) for (const i of Wl(s).filter((a) => a.startsWith("https://")).slice(0, 6)) (r.get(i) ?? r.set(i, /* @__PURE__ */ new Set()).get(i)).add(s.pubkey);
+  for (const s of n.values()) for (const i of Yl(s).filter((a) => a.startsWith("https://")).slice(0, 6)) (r.get(i) ?? r.set(i, /* @__PURE__ */ new Set()).get(i)).add(s.pubkey);
   return [...r].map(([s, i]) => ({ server: s, by: i.size, byFollowed: [...i].filter((a) => t.has(a)).length })).filter((s) => s.by >= 2 || s.byFollowed >= 1).sort((s, i) => i.byFollowed - s.byFollowed || i.by - s.by || s.server.localeCompare(i.server)).slice(0, o);
 }
-const Pp = "bitlogin/ecash-seed/v1", Kp = "nut13";
-function ka(e) {
+const Cp = "bitlogin/ecash-seed/v1", Dp = "nut13";
+function Sa(e) {
   if (!(e instanceof Uint8Array) || e.length !== 32) throw new Error("An account key is 32 bytes.");
-  return pt(Ht(wt(Pp), e), Kp, 64);
+  return pt(Ht(wt(Cp), e), Dp, 64);
 }
-const rs = (e) => Array.from(e, (t) => t.toString(16).padStart(2, "0")).join(""), Jl = /^[0-9a-f]{16}$|^[0-9a-f]{66}$/u, ri = 2 ** 31 - 1, Ea = af;
+const rs = (e) => Array.from(e, (t) => t.toString(16).padStart(2, "0")).join(""), Ql = /^[0-9a-f]{16}$|^[0-9a-f]{66}$/u, ri = 2 ** 31 - 1, Pa = hf;
 function oi(e, t) {
-  return typeof Ea == "function" ? Ea(e, t) : (o) => ({ secret: of(e, t, o), blindingFactor: rf(e, t, o) });
+  return typeof Pa == "function" ? Pa(e, t) : (o) => ({ secret: yf(e, t, o), blindingFactor: df(e, t, o) });
 }
 function si(e, t) {
-  const o = e(t), n = new TextEncoder().encode(rs(o.secret)), { r, B_: s } = sf(n, BigInt(`0x${rs(o.blindingFactor)}`));
+  const o = e(t), n = new TextEncoder().encode(rs(o.secret)), { r, B_: s } = ff(n, BigInt(`0x${rs(o.blindingFactor)}`));
   return { secret: n, r, B_: s.toHex(!0) };
 }
-const jl = (e) => {
-  if (typeof e != "string" || !Jl.test(e)) throw new Error("That is not a keyset id.");
+const zl = (e) => {
+  if (typeof e != "string" || !Ql.test(e)) throw new Error("That is not a keyset id.");
   return e;
 };
-function Ap(e, t, o, n) {
-  const r = jl(t);
+function Mp(e, t, o, n) {
+  const r = zl(t);
   if (!Number.isSafeInteger(n) || n < 1 || n > 200) throw new Error("Between one and two hundred at a time.");
   if (!Number.isSafeInteger(o) || o < 1 || o + n > ri) throw new Error("That counter is out of range.");
   const s = oi(e, r), i = [];
@@ -5943,18 +5943,18 @@ function Ap(e, t, o, n) {
     }
   return i;
 }
-const Sa = (e) => {
+const _a = (e) => {
   if (!/^(?:[0-9a-f]{2})+$/u.test(e)) throw new Error("That is not hex.");
   return new Uint8Array(e.match(/../gu).map((t) => parseInt(t, 16)));
 };
 function ii(e, t) {
   const o = t?.keys;
   if (!o || typeof o != "object" || Object.keys(o).length === 0 || Object.keys(o).length > 64) throw new Error("Those are not a keyset's keys.");
-  if ((e.startsWith("00") ? Qi(o, { versionByte: 0 }) : Qi(o, { versionByte: 1, unit: t.unit ?? "sat", ...t.input_fee_ppk ? { input_fee_ppk: t.input_fee_ppk } : {}, ...t.final_expiry ? { expiry: t.final_expiry } : {} })) !== e) throw new Error("Those keys are not this keyset's.");
+  if ((e.startsWith("00") ? Xi(o, { versionByte: 0 }) : Xi(o, { versionByte: 1, unit: t.unit ?? "sat", ...t.input_fee_ppk ? { input_fee_ppk: t.input_fee_ppk } : {}, ...t.final_expiry ? { expiry: t.final_expiry } : {} })) !== e) throw new Error("Those keys are not this keyset's.");
   return o;
 }
-function Rp(e, t, o, n) {
-  const r = jl(t), s = ii(r, o);
+function Ip(e, t, o, n) {
+  const r = zl(t), s = ii(r, o);
   if (!Array.isArray(n) || n.length > 1e3) throw new Error("At most a thousand at a time.");
   const i = n.map((c) => c?.counter);
   if (new Set(i).size !== i.length) throw new Error("Each counter is finished once.");
@@ -5965,12 +5965,12 @@ function Rp(e, t, o, n) {
     if (typeof d != "string") throw new Error("This keyset has no key for that amount.");
     const y = si(a, c.counter);
     if (!(typeof c.dleq?.e == "string" && typeof c.dleq?.s == "string")) throw Object.assign(new Error("This mint doesn't prove what it signs."), { code: "no-dleq" });
-    if (!tf({ e: Sa(c.dleq.e), s: Sa(c.dleq.s) }, yo(y.B_), yo(c.C_), yo(d))) throw new Error("That signature isn't proved to be the mint's.");
-    return new nf({ amount: Yi.from(c.amount), id: r, B_: y.B_ }, y.r, y.secret).toProof({ id: r, amount: Yi.from(c.amount), C_: c.C_ }, u);
+    if (!lf({ e: _a(c.dleq.e), s: _a(c.dleq.s) }, yo(y.B_), yo(c.C_), yo(d))) throw new Error("That signature isn't proved to be the mint's.");
+    return new uf({ amount: zi.from(c.amount), id: r, B_: y.B_ }, y.r, y.secret).toProof({ id: r, amount: zi.from(c.amount), C_: c.C_ }, u);
   });
 }
-function Hl(e, t, o, n) {
-  if (typeof t != "string" || !Jl.test(t)) throw new Error("That is not a keyset id.");
+function Xl(e, t, o, n) {
+  if (typeof t != "string" || !Ql.test(t)) throw new Error("That is not a keyset id.");
   if (!Array.isArray(o) || o.length === 0 || o.length > 100) throw new Error("Between one and a hundred outputs.");
   if (!o.every((a) => Number.isSafeInteger(a) && a > 0 && a <= 2 ** 30)) throw new Error("Each output is a whole number of sats.");
   if (!Number.isSafeInteger(n) || n < 1 || n + o.length * 2 > ri) throw new Error("That counter is out of range.");
@@ -5992,10 +5992,10 @@ function Hl(e, t, o, n) {
 const qr = /^[0-9a-f]{16}$|^[0-9a-f]{66}$/u, gt = (e) => {
   if (typeof e != "string" || !qr.test(e)) throw new Error("That is not a keyset id.");
   return e;
-}, Wr = (e, t) => `bitlogin:ecash-lane:v1:${e}:${gt(t)}`, Tp = (e, t) => `bitlogin:ecash-trial-next:v1:${e}:${t}`, Yl = (e) => `bitlogin:ecash-counters:v1:${e}`, Tn = () => {
+}, Wr = (e, t) => `bitlogin:ecash-lane:v1:${e}:${gt(t)}`, Lp = (e, t) => `bitlogin:ecash-trial-next:v1:${e}:${t}`, Zl = (e) => `bitlogin:ecash-counters:v1:${e}`, Tn = () => {
   const e = globalThis.navigator?.locks;
   return e && typeof e.request == "function" ? ((t, o) => e.request(t, o)) : null;
-}, Ql = "This browser can't keep two tabs from using the same counters, so the seed isn't used in it.", Jr = (e, t, o) => e.lock ? e.lock(t, o) : Promise.reject(Object.assign(new Error(Ql), { code: "no-seed-here" })), ai = (e) => `bitlogin:ecash-seed:${e}`;
+}, eu = "This browser can't keep two tabs from using the same counters, so the seed isn't used in it.", Jr = (e, t, o) => e.lock ? e.lock(t, o) : Promise.reject(Object.assign(new Error(eu), { code: "no-seed-here" })), ai = (e) => `bitlogin:ecash-seed:${e}`;
 async function jr(e, t) {
   const o = e.signer.getPublicKey(), n = await e.store.get(t);
   if (!n) return null;
@@ -6010,40 +6010,40 @@ async function Xt(e, t, o) {
   await e.store.set(t, e.signer.nip44Encrypt(n, JSON.stringify(o)));
 }
 async function $n(e, t) {
-  return ic(await jr(e, Wr(e.signer.getPublicKey(), t)));
+  return lc(await jr(e, Wr(e.signer.getPublicKey(), t)));
 }
 const Bn = (e) => {
-  if (!e.lock) throw Object.assign(new Error(Ql), { code: "no-seed-here" });
+  if (!e.lock) throw Object.assign(new Error(eu), { code: "no-seed-here" });
 };
-async function Op(e, t) {
+async function xp(e, t) {
   return Bn(e), $n(e, t);
 }
-async function Np(e, t, o, n) {
+async function Up(e, t, o, n) {
   Bn(e);
   const r = e.seed();
   try {
-    return Ap(r, t, o, n);
+    return Mp(r, t, o, n);
   } finally {
     r.fill(0);
   }
 }
-async function Cp(e, t, o, n) {
+async function $p(e, t, o, n) {
   Bn(e);
   const r = gt(t);
   await ui(e, r, o);
   const s = e.seed();
   try {
-    return Rp(s, r, o, n);
+    return Ip(s, r, o, n);
   } finally {
     s.fill(0);
   }
 }
-const zl = (e) => ({ amount: e.amount, id: e.id, B_: e.B_, counter: e.counter }), Xl = (e) => `bitlogin:ecash-keypins:v1:${e}`, os = /^[0-9a-f]{64}$/u, Zl = (e) => {
+const tu = (e) => ({ amount: e.amount, id: e.id, B_: e.B_, counter: e.counter }), nu = (e) => `bitlogin:ecash-keypins:v1:${e}`, os = /^[0-9a-f]{64}$/u, ru = (e) => {
   const t = Object.entries(e?.keys ?? {}).sort(([o], [n]) => Number(o) - Number(n) || o.localeCompare(n));
   return Array.from(wt(JSON.stringify(t)), (o) => o.toString(16).padStart(2, "0")).join("");
 };
 async function Hr(e) {
-  const t = await jr(e, Xl(e.signer.getPublicKey())), o = {};
+  const t = await jr(e, nu(e.signer.getPublicKey())), o = {};
   for (const [n, r] of Object.entries(t && typeof t == "object" ? t : {})) {
     if (!qr.test(n)) continue;
     typeof r == "string" && os.test(r) && (o[n] = { hash: r, at: 0 });
@@ -6052,72 +6052,72 @@ async function Hr(e) {
   }
   return o;
 }
-const ci = (e, t) => Xt(e, Xl(e.signer.getPublicKey()), t), Dp = "These aren't the keys this mint's keyset was first used with here.", _a = /* @__PURE__ */ new Map();
+const ci = (e, t) => Xt(e, nu(e.signer.getPublicKey()), t), Bp = "These aren't the keys this mint's keyset was first used with here.", Ka = /* @__PURE__ */ new Map();
 function li(e, t) {
   const o = e.signer.getPublicKey(), n = Tn();
   if (n) return n(`bitlogin:ecash-keypins:${o}`, t);
-  const r = (_a.get(o) ?? Promise.resolve()).then(t, t);
-  return _a.set(o, r.catch(() => {
+  const r = (Ka.get(o) ?? Promise.resolve()).then(t, t);
+  return Ka.set(o, r.catch(() => {
   })), r;
 }
 async function ui(e, t, o) {
   ii(t, o);
-  const n = Zl(o);
+  const n = ru(o);
   return li(e, async () => {
     const r = await Hr(e);
-    if (r[t] && r[t].hash !== n) throw Object.assign(new Error(Dp), { code: "pin-mismatch" });
+    if (r[t] && r[t].hash !== n) throw Object.assign(new Error(Bp), { code: "pin-mismatch" });
     r[t] || await ci(e, { ...r, [t]: { hash: n, at: Math.floor(Date.now() / 1e3) } });
   });
 }
-async function Mp(e, t, o) {
+async function Gp(e, t, o) {
   const n = gt(t);
   ii(n, o);
-  const r = { hash: Zl(o), at: Math.floor(Date.now() / 1e3) };
+  const r = { hash: ru(o), at: Math.floor(Date.now() / 1e3) };
   return li(e, async () => {
     const s = await Hr(e), i = Math.max(r.at, (s[n]?.at ?? 0) + 1);
     return await ci(e, { ...s, [n]: { hash: r.hash, at: i } }), { hash: r.hash, at: i };
   });
 }
-function Ip(e, t) {
+function Vp(e, t) {
   return li(e, async () => {
     const o = await Hr(e), n = t.filter((r) => qr.test(r.keysetId) && os.test(r.hash) && (!o[r.keysetId] || (r.at ?? 0) > o[r.keysetId].at));
     n.length && await ci(e, { ...o, ...Object.fromEntries(n.map((r) => [r.keysetId, { hash: r.hash, at: r.at ?? 0 }])) });
   });
 }
-async function Lp(e, t, o) {
-  const n = Wr(e.signer.getPublicKey(), t), r = ic(o);
+async function Fp(e, t, o) {
+  const n = Wr(e.signer.getPublicKey(), t), r = lc(o);
   if (!r) throw new Error("That is not a lane.");
   const s = await $n(e, t);
   return s && (s.lane !== r.lane || r.next <= s.next) ? s : (await Xt(e, n, r), await di(e, t, r), r);
 }
-async function eu(e) {
-  const t = await jr(e, Yl(e.signer.getPublicKey())), o = {};
+async function ou(e) {
+  const t = await jr(e, Zl(e.signer.getPublicKey())), o = {};
   for (const [n, r] of Object.entries(t && typeof t == "object" ? t : {}))
     if (!(!qr.test(n) || !r || typeof r != "object"))
-      for (const [s, i] of Object.entries(r)) sc(Number(s)) && Number.isSafeInteger(i) && ((o[n] ??= {})[s] = i);
+      for (const [s, i] of Object.entries(r)) cc(Number(s)) && Number.isSafeInteger(i) && ((o[n] ??= {})[s] = i);
   return o;
 }
-const Pa = /* @__PURE__ */ new Map();
+const Aa = /* @__PURE__ */ new Map();
 async function di(e, t, o) {
   const n = e.signer.getPublicKey(), r = async () => {
-    const a = await eu(e), u = a[t] ??= {};
-    (u[String(o.lane)] ?? 0) >= o.next || (u[String(o.lane)] = o.next, await Xt(e, Yl(n), a));
+    const a = await ou(e), u = a[t] ??= {};
+    (u[String(o.lane)] ?? 0) >= o.next || (u[String(o.lane)] = o.next, await Xt(e, Zl(n), a));
   }, s = Tn();
   if (s) return s(`bitlogin:ecash-counters:${n}`, r);
-  const i = (Pa.get(n) ?? Promise.resolve()).then(r, r);
-  return Pa.set(n, i.catch(() => {
+  const i = (Aa.get(n) ?? Promise.resolve()).then(r, r);
+  return Aa.set(n, i.catch(() => {
   })), i;
 }
-function xp(e, t, o) {
+function qp(e, t, o) {
   const n = gt(t);
-  return sc(o) ? Jr(e, ai(n), async () => {
+  return cc(o) ? Jr(e, ai(n), async () => {
     const r = await $n(e, n);
     if (r) return r;
-    const s = { lane: o, next: Lu(o) };
+    const s = { lane: o, next: Bu(o) };
     return await Xt(e, Wr(e.signer.getPublicKey(), n), s), await di(e, n, s), s;
   }) : Promise.reject(new Error("That is not a lane."));
 }
-async function Up(e, t, o, n) {
+async function Wp(e, t, o, n) {
   Bn(e);
   const r = gt(t);
   return await ui(e, r, n), Jr(e, ai(r), async () => {
@@ -6126,48 +6126,48 @@ async function Up(e, t, o, n) {
     const i = e.seed();
     let a;
     try {
-      a = Hl(i, r, o, s.next);
+      a = Xl(i, r, o, s.next);
     } finally {
       i.fill(0);
     }
-    if (a.next - 1 > ac(s.lane)) throw Object.assign(new Error("This lane is used up."), { code: "no-lane" });
+    if (a.next - 1 > uc(s.lane)) throw Object.assign(new Error("This lane is used up."), { code: "no-lane" });
     const u = { lane: s.lane, next: a.next };
-    return await Xt(e, Wr(e.signer.getPublicKey(), r), u), await di(e, r, u), { outputs: a.outputs.map(zl), from: s.next, next: a.next };
+    return await Xt(e, Wr(e.signer.getPublicKey(), r), u), await di(e, r, u), { outputs: a.outputs.map(tu), from: s.next, next: a.next };
   });
 }
-function $p(e, t, o) {
+function Jp(e, t, o) {
   const n = gt(t);
   return Number.isSafeInteger(o) ? Jr(e, ai(n), async () => {
     const r = await $n(e, n);
-    return !r || o <= r.next ? r : Lp(e, n, { lane: r.lane, next: Math.min(o, ac(r.lane)) });
+    return !r || o <= r.next ? r : Fp(e, n, { lane: r.lane, next: Math.min(o, uc(r.lane)) });
   }) : Promise.reject(new Error("That is not a counter."));
 }
-async function Bp(e, t, o) {
+async function jp(e, t, o) {
   Bn(e);
   const n = gt(t);
   return await ui(e, n, o), Jr(e, `bitlogin:ecash-trial:${n}`, async () => {
-    const r = Tp(e.signer.getPublicKey(), n), s = await jr(e, r), i = Number.isSafeInteger(s?.next) && s.next >= ki ? s.next : ki;
-    if (i > xu) throw new Error("Every trial counter of this keyset has been used.");
+    const r = Lp(e.signer.getPublicKey(), n), s = await jr(e, r), i = Number.isSafeInteger(s?.next) && s.next >= ki ? s.next : ki;
+    if (i > Gu) throw new Error("Every trial counter of this keyset has been used.");
     const a = e.seed();
     let u;
     try {
-      u = Hl(a, n, [1], i);
+      u = Xl(a, n, [1], i);
     } finally {
       a.fill(0);
     }
-    return await Xt(e, r, { next: u.next }), zl(u.outputs[0]);
+    return await Xt(e, r, { next: u.next }), tu(u.outputs[0]);
   });
 }
-const Ka = /* @__PURE__ */ new Map();
-function Ge(e, t) {
+const Ra = /* @__PURE__ */ new Map();
+function Fe(e, t) {
   const o = e.getPublicKey(), n = Tn();
   if (n) return n(`bitlogin:ecash-local:${o}`, t);
-  const r = (Ka.get(o) ?? Promise.resolve()).then(t, t);
-  return Ka.set(o, r.catch(() => {
+  const r = (Ra.get(o) ?? Promise.resolve()).then(t, t);
+  return Ra.set(o, r.catch(() => {
   })), r;
 }
-const tu = "bitlogin:ecash:v1:", On = (e) => e.startsWith("local:"), nu = () => `local:${Array.from(crypto.getRandomValues(new Uint8Array(8)), (e) => e.toString(16).padStart(2, "0")).join("")}`, yi = 5e3, Aa = 86400;
-function Ra(e) {
+const su = "bitlogin:ecash:v1:", On = (e) => e.startsWith("local:"), iu = () => `local:${Array.from(crypto.getRandomValues(new Uint8Array(8)), (e) => e.toString(16).padStart(2, "0")).join("")}`, yi = 5e3, Ta = 86400;
+function Oa(e) {
   const t = /* @__PURE__ */ new Map();
   for (const o of e) {
     const n = o?.id;
@@ -6175,14 +6175,14 @@ function Ra(e) {
   }
   return [...t.values()];
 }
-async function me(e, t) {
+async function be(e, t) {
   const o = t.getPublicKey();
   try {
-    const n = await e.get(tu + o);
+    const n = await e.get(su + o);
     if (!n) return { wallet: null, tokens: [] };
     const r = JSON.parse(t.nip44Decrypt(o, n)), s = typeof r.wallet == "string" ? Ks(r.wallet) : null, i = [];
     for (const u of Array.isArray(r.tokens) ? r.tokens : []) {
-      const c = u, d = cc(c.proofs);
+      const c = u, d = dc(c.proofs);
       typeof c.event == "string" && c.event.length <= 80 && Lt(c.mint) && d?.length && i.push({ event: c.event, mint: Lt(c.mint), proofs: d });
     }
     const a = Array.isArray(r.gone) ? r.gone.filter((u) => typeof u == "string" && /^[0-9a-f]{64}$/u.test(u)).slice(-yi) : [];
@@ -6198,23 +6198,23 @@ async function me(e, t) {
     return { wallet: null, tokens: [] };
   }
 }
-async function ot(e, t, o) {
+async function st(e, t, o) {
   const n = t.getPublicKey(), r = {
-    wallet: o.wallet ? lc(o.wallet) : null,
+    wallet: o.wallet ? yc(o.wallet) : null,
     tokens: o.tokens,
     ...o.walletAt ? { walletAt: o.walletAt } : {},
     ...o.walletUnsent ? { walletUnsent: !0 } : {},
     ...o.gone?.length ? { gone: o.gone.slice(-yi) } : {},
     ...o.readAt ? { readAt: o.readAt } : {}
   };
-  await e.set(tu + n, t.nip44Encrypt(n, JSON.stringify(r)));
+  await e.set(su + n, t.nip44Encrypt(n, JSON.stringify(r)));
 }
 const Cr = (e, t) => ae(e) >= Math.min(2, t);
-function ru(e, t, o) {
+function au(e, t, o) {
   const n = e.getPublicKey();
-  return e.signEvent({ kind: Rt, created_at: Math.floor(o), tags: [], content: e.nip44Encrypt(n, qu(t)) });
+  return e.signEvent({ kind: Rt, created_at: Math.floor(o), tags: [], content: e.nip44Encrypt(n, Hu(t)) });
 }
-function Gp(e) {
+function Hp(e) {
   const t = /* @__PURE__ */ new Set(), o = [];
   for (const n of e) {
     const r = n.proofs.filter((s) => !t.has(s.secret));
@@ -6223,9 +6223,9 @@ function Gp(e) {
   }
   return o;
 }
-const st = (e, t) => ({
+const it = (e, t) => ({
   mints: e.wallet?.mints ?? [],
-  tokens: Gp(e.tokens),
+  tokens: Hp(e.tokens),
   offline: t,
   unsaved: e.tokens.some((o) => On(o.event)) || !!e.walletUnsent,
   ...e.wallet?.trials?.length ? { trials: e.wallet.trials } : {},
@@ -6235,87 +6235,87 @@ async function Nn(e) {
   return Object.entries(await Hr(e).catch(() => ({}))).map(([t, o]) => ({ keysetId: t, hash: o.hash, ...o.at ? { at: o.at } : {} }));
 }
 async function Yr(e) {
-  const t = await eu(e).catch(() => ({}));
+  const t = await ou(e).catch(() => ({}));
   return Object.entries(t).flatMap(([o, n]) => Object.entries(n).map(([r, s]) => ({ keysetId: o, lane: Number(r), next: s })));
 }
-function ou(e, t) {
+function cu(e, t) {
   return t ? !e || e.mints.join(`
 `) !== t.mints.join(`
 `) || !(t.trials ?? []).every((o) => (e.trials ?? []).some((n) => n.mint === o.mint && n.keysetId === o.keysetId && n.at >= o.at)) || !(t.pins ?? []).every((o) => (e.pins ?? []).some((n) => n.keysetId === o.keysetId && (n.at ?? 0) >= (o.at ?? 0))) ? !1 : (t.counters ?? []).every((o) => (e.counters ?? []).some((n) => n.keysetId === o.keysetId && n.lane === o.lane && n.next >= o.next)) : !0;
 }
 function Cn(e, t, o = [], n = []) {
-  const r = Gu(e.trials, ...t.map((y) => y?.trials)), s = Vu(e.counters, ...t.map((y) => y?.counters), o), i = Fu(n, e.pins, ...t.map((y) => y?.pins)), { trials: a, counters: u, pins: c, ...d } = e;
+  const r = Wu(e.trials, ...t.map((y) => y?.trials)), s = Ju(e.counters, ...t.map((y) => y?.counters), o), i = ju(n, e.pins, ...t.map((y) => y?.pins)), { trials: a, counters: u, pins: c, ...d } = e;
   return { ...d, ...r.length ? { trials: r } : {}, ...s.length ? { counters: s } : {}, ...i.length ? { pins: i } : {} };
 }
-async function Vp(e, t) {
-  const { signer: o, store: n, relays: r } = e, s = o.getPublicKey(), i = await Yr(e), a = await me(n, o);
-  if (!a.wallet || ou(a.wallet, Cn(a.wallet, [], i, await Nn(e)))) return null;
-  const c = ((await r.queryQuorum({ kinds: [_n], authors: [s], limit: 2 }, 4e3).catch(() => null))?.outcomes ?? []).flatMap((p) => p.events).filter((p) => p.kind === _n && p.pubkey === s && D(p)).sort((p, g) => g.created_at - p.created_at || p.id.localeCompare(g.id))[0];
+async function Yp(e, t) {
+  const { signer: o, store: n, relays: r } = e, s = o.getPublicKey(), i = await Yr(e), a = await be(n, o);
+  if (!a.wallet || cu(a.wallet, Cn(a.wallet, [], i, await Nn(e)))) return null;
+  const c = ((await r.queryQuorum({ kinds: [Pn], authors: [s], limit: 2 }, 4e3).catch(() => null))?.outcomes ?? []).flatMap((p) => p.events).filter((p) => p.kind === Pn && p.pubkey === s && D(p)).sort((p, g) => g.created_at - p.created_at || p.id.localeCompare(g.id))[0];
   let d = null;
   try {
     d = c ? Ks(o.nip44Decrypt(s, c.content)) : null;
   } catch {
     d = null;
   }
-  const y = await Nn(e), f = await Ge(o, async () => {
-    const p = await me(n, o);
+  const y = await Nn(e), f = await Fe(o, async () => {
+    const p = await be(n, o);
     if (!p.wallet) return null;
     const g = !!d && !!c && c.created_at >= (p.walletAt ?? 0), v = Cn(g ? d : p.wallet, [p.wallet, d], i, y), m = zr(t, Math.max(p.walletAt ?? 0, c?.created_at ?? 0));
-    return await ot(n, o, { ...p, wallet: v, walletAt: m, walletUnsent: !0 }), { wallet: v, at: m };
+    return await st(n, o, { ...p, wallet: v, walletAt: m, walletUnsent: !0 }), { wallet: v, at: m };
   });
   if (!f) return null;
   const w = await Qr(e, f.wallet, f.at);
-  return Ge(o, async () => {
-    const p = await me(n, o);
-    return w && p.walletAt === f.at && (delete p.walletUnsent, await ot(n, o, p)), p;
+  return Fe(o, async () => {
+    const p = await be(n, o);
+    return w && p.walletAt === f.at && (delete p.walletUnsent, await st(n, o, p)), p;
   });
 }
 async function Qr(e, t, o) {
-  const n = e.signer.getPublicKey(), r = e.signer.signEvent({ kind: _n, created_at: o, tags: [], content: e.signer.nip44Encrypt(n, lc(t)) });
+  const n = e.signer.getPublicKey(), r = e.signer.signEvent({ kind: Pn, created_at: o, tags: [], content: e.signer.nip44Encrypt(n, yc(t)) });
   return Cr(await e.relays.publishAll(r, 6e3).catch(() => []), e.relays.relayUrls.length);
 }
-async function Fp(e) {
-  return st(await me(e.store, e.signer), !0);
+async function Qp(e) {
+  return it(await be(e.store, e.signer), !0);
 }
-async function qp(e) {
-  const { signer: t, store: o, relays: n } = e, r = t.getPublicKey(), s = await me(o, t), i = Math.floor(e.now ?? Date.now() / 1e3), a = !s.readAt || i - s.readAt >= Aa || i < s.readAt, [u, c, d] = await Promise.all([
-    n.queryQuorum({ kinds: [_n], authors: [r], limit: 2 }, 5e3),
-    n.queryQuorum({ kinds: [Rt], authors: [r], limit: at.tokens }, 6e3),
+async function zp(e) {
+  const { signer: t, store: o, relays: n } = e, r = t.getPublicKey(), s = await be(o, t), i = Math.floor(e.now ?? Date.now() / 1e3), a = !s.readAt || i - s.readAt >= Ta || i < s.readAt, [u, c, d] = await Promise.all([
+    n.queryQuorum({ kinds: [Pn], authors: [r], limit: 2 }, 5e3),
+    n.queryQuorum({ kinds: [Rt], authors: [r], limit: ct.tokens }, 6e3),
     // Deletions since a day before the last full read, which is at most a day old: older ones were seen then, and their
     // records are in `gone`. One missed (another device's clock off) is read at the next full read, and until then its
     // record's proofs are left to the mint's word at the check.
-    n.queryQuorum({ kinds: [5], authors: [r], "#k": [String(Rt)], limit: at.tokens, ...a ? {} : { since: Math.max(0, s.readAt - Aa) } }, 6e3)
+    n.queryQuorum({ kinds: [5], authors: [r], "#k": [String(Rt)], limit: ct.tokens, ...a ? {} : { since: Math.max(0, s.readAt - Ta) } }, 6e3)
   ]).catch(() => [null, null, null]);
-  if (!c || !u || !d || c.respondedCount === 0) return st(s, !0);
-  const y = (_, O) => _.filter((Y) => Y.kind === O && Y.pubkey === r && D(Y)), f = (_) => {
+  if (!c || !u || !d || c.respondedCount === 0) return it(s, !0);
+  const y = (P, O) => P.filter((Y) => Y.kind === O && Y.pubkey === r && D(Y)), f = (P) => {
     try {
-      return t.nip44Decrypt(r, _.content);
+      return t.nip44Decrypt(r, P.content);
     } catch {
       return null;
     }
-  }, w = y(u.outcomes.flatMap((_) => _.events), _n).sort((_, O) => O.created_at - _.created_at || _.id.localeCompare(O.id))[0], p = w && Ks(f(w) ?? "") || null, v = !!s.wallet && (!w || (s.walletAt ?? 0) > w.created_at) ? s.wallet : p ?? s.wallet;
-  p?.pins?.length && await Ip(e, p.pins).catch(() => {
+  }, w = y(u.outcomes.flatMap((P) => P.events), Pn).sort((P, O) => O.created_at - P.created_at || P.id.localeCompare(O.id))[0], p = w && Ks(f(w) ?? "") || null, v = !!s.wallet && (!w || (s.walletAt ?? 0) > w.created_at) ? s.wallet : p ?? s.wallet;
+  p?.pins?.length && await Vp(e, p.pins).catch(() => {
   });
-  const m = v ? Cn(v, [p, s.wallet], await Yr(e), await Nn(e)) : null, E = Ra(c.outcomes.flatMap((_) => _.events)), S = new Set(s.gone ?? []), k = new Set(E.map((_) => _?.id).filter((_) => typeof _ == "string" && !S.has(_))), T = Ra(d.outcomes.flatMap((_) => _.events)).filter((_) => Array.isArray(_?.tags) && _.tags.some((O) => O[0] === "e" && typeof O[1] == "string" && k.has(O[1]))), N = y(T, 5).flatMap((_) => _.tags.filter((O) => O[0] === "e" && typeof O[1] == "string" && /^[0-9a-f]{64}$/u.test(O[1])).map((O) => O[1])), M = /* @__PURE__ */ new Set([...S, ...N]), L = /* @__PURE__ */ new Map();
-  for (const _ of y(E.filter((O) => !M.has(O.id)), Rt)) L.set(_.id, _);
-  const $ = [...L.values()].flatMap((_) => {
-    const O = Uu(f(_) ?? "");
-    return O ? [{ event: _.id, created_at: _.created_at, ...O }] : [];
-  }), C = $u($, M), x = new Set(C.map((_) => _.event)), le = new Set(C.flatMap((_) => _.proofs.map((O) => O.secret))), F = new Set($.flatMap((_) => _.del)), Se = new Map($.map((_) => [_.event, _.proofs.map((O) => O.secret)])), _e = (_) => c.outcomes.every((O) => {
+  const m = v ? Cn(v, [p, s.wallet], await Yr(e), await Nn(e)) : null, E = Oa(c.outcomes.flatMap((P) => P.events)), S = new Set(s.gone ?? []), k = new Set(E.map((P) => P?.id).filter((P) => typeof P == "string" && !S.has(P))), T = Oa(d.outcomes.flatMap((P) => P.events)).filter((P) => Array.isArray(P?.tags) && P.tags.some((O) => O[0] === "e" && typeof O[1] == "string" && k.has(O[1]))), N = y(T, 5).flatMap((P) => P.tags.filter((O) => O[0] === "e" && typeof O[1] == "string" && /^[0-9a-f]{64}$/u.test(O[1])).map((O) => O[1])), M = /* @__PURE__ */ new Set([...S, ...N]), x = /* @__PURE__ */ new Map();
+  for (const P of y(E.filter((O) => !M.has(O.id)), Rt)) x.set(P.id, P);
+  const $ = [...x.values()].flatMap((P) => {
+    const O = Vu(f(P) ?? "");
+    return O ? [{ event: P.id, created_at: P.created_at, ...O }] : [];
+  }), C = Fu($, M), U = new Set(C.map((P) => P.event)), le = new Set(C.flatMap((P) => P.proofs.map((O) => O.secret))), F = new Set($.flatMap((P) => P.del)), Se = new Map($.map((P) => [P.event, P.proofs.map((O) => O.secret)])), Pe = (P) => c.outcomes.every((O) => {
     const Y = new Set(O.events.map((re) => re.id));
-    if (!Y.has(_)) return !0;
-    const Ve = new Set([...Y].filter((re) => re !== _ && x.has(re)).flatMap((re) => Se.get(re) ?? []));
-    return (Se.get(_) ?? []).every((re) => Ve.has(re));
-  }), de = $.filter((_) => !x.has(_.event) && !M.has(_.event) && !F.has(_.event) && _.proofs.length > 0 && _.proofs.every((O) => le.has(O.secret)) && _e(_.event));
+    if (!Y.has(P)) return !0;
+    const qe = new Set([...Y].filter((re) => re !== P && U.has(re)).flatMap((re) => Se.get(re) ?? []));
+    return (Se.get(P) ?? []).every((re) => qe.has(re));
+  }), de = $.filter((P) => !U.has(P.event) && !M.has(P.event) && !F.has(P.event) && P.proofs.length > 0 && P.proofs.every((O) => le.has(O.secret)) && Pe(P.event));
   if (de.length) {
-    const _ = t.signEvent({ kind: 5, created_at: Math.floor(e.now ?? Date.now() / 1e3), tags: [...de.map((O) => ["e", O.event]), ["k", String(Rt)]], content: "" });
-    await n.publishAll(_, 6e3).catch(() => []);
+    const P = t.signEvent({ kind: 5, created_at: Math.floor(e.now ?? Date.now() / 1e3), tags: [...de.map((O) => ["e", O.event]), ["k", String(Rt)]], content: "" });
+    await n.publishAll(P, 6e3).catch(() => []);
   }
-  const Gn = new Set(C.flatMap((_) => _.proofs.map((O) => O.secret)));
+  const Gn = new Set(C.flatMap((P) => P.proofs.map((O) => O.secret)));
   let Vn = Math.max(w?.created_at ?? 0, s.walletAt ?? 0) || void 0, to = !1;
-  if (m && !ou(p, m)) {
-    const _ = zr(e.now ?? Date.now() / 1e3, Vn);
-    await Qr(e, m, _) ? Vn = _ : to = !0;
+  if (m && !cu(p, m)) {
+    const P = zr(e.now ?? Date.now() / 1e3, Vn);
+    await Qr(e, m, P) ? Vn = P : to = !0;
   }
   const pi = [.../* @__PURE__ */ new Set([...s.gone ?? [], ...N])].slice(-yi), vt = {
     wallet: m,
@@ -6324,89 +6324,89 @@ async function qp(e) {
     ...to ? { walletUnsent: to } : {},
     ...pi.length ? { gone: pi } : {},
     ...a ? { readAt: i } : s.readAt ? { readAt: s.readAt } : {}
-  }, bu = new Set($.flatMap((_) => _.del));
-  for (const _ of s.tokens.filter((O) => !On(O.event))) {
-    if (L.has(_.event) || M.has(_.event) || bu.has(_.event)) continue;
-    const O = _.proofs.filter((Y) => !Gn.has(Y.secret));
+  }, Pu = new Set($.flatMap((P) => P.del));
+  for (const P of s.tokens.filter((O) => !On(O.event))) {
+    if (x.has(P.event) || M.has(P.event) || Pu.has(P.event)) continue;
+    const O = P.proofs.filter((Y) => !Gn.has(Y.secret));
     if (O.length !== 0) {
       for (const Y of O) Gn.add(Y.secret);
-      vt.tokens.push({ event: _.event, mint: _.mint, proofs: O });
+      vt.tokens.push({ event: P.event, mint: P.mint, proofs: O });
     }
   }
   const no = /* @__PURE__ */ new Map();
-  for (const _ of s.tokens.filter((O) => On(O.event))) {
-    const O = _.proofs.filter((Y) => !Gn.has(Y.secret));
+  for (const P of s.tokens.filter((O) => On(O.event))) {
+    const O = P.proofs.filter((Y) => !Gn.has(Y.secret));
     for (const Y of O) Gn.add(Y.secret);
-    O.length && no.set(_.mint, [...no.get(_.mint) ?? [], ...O]);
+    O.length && no.set(P.mint, [...no.get(P.mint) ?? [], ...O]);
   }
   const ro = [];
-  for (const [_, O] of no) for (let Y = 0; Y < O.length; Y += at.proofsWritten) ro.push({ mint: _, proofs: O.slice(Y, Y + at.proofsWritten) });
-  const ku = e.now ?? Date.now() / 1e3, gi = ro.map((_) => ru(t, _, ku)), Eu = await Promise.all(gi.map(async (_) => Cr(await n.publishAll(_, 6e3).catch(() => []), n.relayUrls.length)));
-  for (const [_, O] of ro.entries()) vt.tokens.push({ event: Eu[_] ? gi[_].id : nu(), ...O });
-  const Su = await Ge(t, async () => {
-    const _ = await me(o, t), O = new Set(s.tokens.map((Ve) => Ve.event)), Y = new Set(vt.tokens.flatMap((Ve) => Ve.proofs.map((re) => re.secret)));
-    for (const Ve of _.tokens.filter((re) => !O.has(re.event))) {
-      const re = Ve.proofs.filter((oo) => !Y.has(oo.secret));
-      re.length && vt.tokens.push({ ...Ve, proofs: re });
+  for (const [P, O] of no) for (let Y = 0; Y < O.length; Y += ct.proofsWritten) ro.push({ mint: P, proofs: O.slice(Y, Y + ct.proofsWritten) });
+  const _u = e.now ?? Date.now() / 1e3, gi = ro.map((P) => au(t, P, _u)), Ku = await Promise.all(gi.map(async (P) => Cr(await n.publishAll(P, 6e3).catch(() => []), n.relayUrls.length)));
+  for (const [P, O] of ro.entries()) vt.tokens.push({ event: Ku[P] ? gi[P].id : iu(), ...O });
+  const Au = await Fe(t, async () => {
+    const P = await be(o, t), O = new Set(s.tokens.map((qe) => qe.event)), Y = new Set(vt.tokens.flatMap((qe) => qe.proofs.map((re) => re.secret)));
+    for (const qe of P.tokens.filter((re) => !O.has(re.event))) {
+      const re = qe.proofs.filter((oo) => !Y.has(oo.secret));
+      re.length && vt.tokens.push({ ...qe, proofs: re });
       for (const oo of re) Y.add(oo.secret);
     }
-    return await ot(o, t, vt), vt;
+    return await st(o, t, vt), vt;
   });
-  return st(Su, !1);
+  return it(Au, !1);
 }
 const zr = (e, t) => Math.max(Math.floor(e), (t ?? 0) + 1);
-async function su(e, t) {
-  return Ge(e.signer, async () => {
-    const o = await me(e.store, e.signer);
+async function lu(e, t) {
+  return Fe(e.signer, async () => {
+    const o = await be(e.store, e.signer);
     if (o.walletAt !== t || !o.walletUnsent) return o;
     const n = { ...o };
-    return delete n.walletUnsent, await ot(e.store, e.signer, n), n;
+    return delete n.walletUnsent, await st(e.store, e.signer, n), n;
   });
 }
-async function Wp(e, t) {
+async function Xp(e, t) {
   const { signer: o, store: n } = e, r = [...new Set((Array.isArray(t) ? t : []).map(Lt).filter(Boolean))];
-  if (r.length === 0 || r.length > at.mints) throw new Error("Name between one and five mints, each an https address.");
-  const s = await Yr(e), i = await Nn(e), { wallet: a, at: u } = await Ge(o, async () => {
-    const d = await me(n, o), y = (d.wallet?.trials ?? []).filter((p) => r.includes(p.mint)), f = Cn({ privkey: d.wallet?.privkey ?? e.newKey(), mints: r, ...y.length ? { trials: y } : {} }, [{ privkey: "", mints: [], ...d.wallet?.counters ? { counters: d.wallet.counters } : {}, ...d.wallet?.pins ? { pins: d.wallet.pins } : {} }], s, i), w = zr(e.now ?? Date.now() / 1e3, d.walletAt);
-    return await ot(n, o, { ...d, wallet: f, walletAt: w, walletUnsent: !0 }), { wallet: f, at: w };
+  if (r.length === 0 || r.length > ct.mints) throw new Error("Name between one and five mints, each an https address.");
+  const s = await Yr(e), i = await Nn(e), { wallet: a, at: u } = await Fe(o, async () => {
+    const d = await be(n, o), y = (d.wallet?.trials ?? []).filter((p) => r.includes(p.mint)), f = Cn({ privkey: d.wallet?.privkey ?? e.newKey(), mints: r, ...y.length ? { trials: y } : {} }, [{ privkey: "", mints: [], ...d.wallet?.counters ? { counters: d.wallet.counters } : {}, ...d.wallet?.pins ? { pins: d.wallet.pins } : {} }], s, i), w = zr(e.now ?? Date.now() / 1e3, d.walletAt);
+    return await st(n, o, { ...d, wallet: f, walletAt: w, walletUnsent: !0 }), { wallet: f, at: w };
   });
   if (!await Qr(e, a, u)) throw new Error("The wallet was saved in this browser, but no relay took it. Try again when you are online.");
-  return st(await su(e, u), !1);
+  return it(await lu(e, u), !1);
 }
-async function iu(e, t, o) {
-  const { signer: n, store: r, relays: s } = e, i = e.now ?? Date.now() / 1e3, a = new Set(t.destroy.filter((k) => typeof k == "string" && k.length <= 80)), u = t.keep.map((k) => ({ mint: Lt(k.mint), proofs: cc(k.proofs, 5e3) }));
+async function uu(e, t, o) {
+  const { signer: n, store: r, relays: s } = e, i = e.now ?? Date.now() / 1e3, a = new Set(t.destroy.filter((k) => typeof k == "string" && k.length <= 80)), u = t.keep.map((k) => ({ mint: Lt(k.mint), proofs: dc(k.proofs, 5e3) }));
   if (u.some((k) => !k.mint || !k.proofs)) throw new Error("That is not ecash this wallet can keep.");
-  const c = await Ge(n, async () => {
-    const k = await me(r, n);
+  const c = await Fe(n, async () => {
+    const k = await be(r, n);
     {
-      const L = /* @__PURE__ */ new Set();
+      const x = /* @__PURE__ */ new Set();
       for (const $ of k.tokens.filter((C) => !a.has(C.event))) {
-        On($.event) && $.proofs.length && $.proofs.every((C) => L.has(C.secret)) && a.add($.event);
-        for (const C of $.proofs) L.add(C.secret);
+        On($.event) && $.proofs.length && $.proofs.every((C) => x.has(C.secret)) && a.add($.event);
+        for (const C of $.proofs) x.add(C.secret);
       }
     }
-    const T = new Set(k.tokens.filter((L) => !a.has(L.event)).flatMap((L) => L.proofs.map(($) => $.secret))), N = u.flatMap((L) => {
-      const $ = [], C = L.proofs.filter((x) => !T.has(x.secret));
-      for (let x = 0; x < C.length; x += at.proofsWritten) $.push({ event: nu(), mint: L.mint, proofs: C.slice(x, x + at.proofsWritten) });
+    const T = new Set(k.tokens.filter((x) => !a.has(x.event)).flatMap((x) => x.proofs.map(($) => $.secret))), N = u.flatMap((x) => {
+      const $ = [], C = x.proofs.filter((U) => !T.has(U.secret));
+      for (let U = 0; U < C.length; U += ct.proofsWritten) $.push({ event: iu(), mint: x.mint, proofs: C.slice(U, U + ct.proofsWritten) });
       return $;
     }), M = {
       wallet: k.wallet,
-      tokens: [...k.tokens.filter((L) => !a.has(L.event)), ...N],
+      tokens: [...k.tokens.filter((x) => !a.has(x.event)), ...N],
       ...k.walletAt ? { walletAt: k.walletAt } : {},
       ...k.walletUnsent ? { walletUnsent: !0 } : {},
       ...k.gone?.length ? { gone: k.gone } : {},
       ...k.readAt ? { readAt: k.readAt } : {}
     };
-    return await ot(r, n, M), { added: N, next: M };
+    return await st(r, n, M), { added: N, next: M };
   }), { added: d } = c;
-  o?.(st(c.next, !1));
-  const y = [...a].filter((k) => !On(k)), f = d.map((k, T) => ru(n, { mint: k.mint, proofs: k.proofs, ...y.length && T === 0 ? { del: y } : {} }, i)), w = n.getPublicKey(), p = t.history && Number.isSafeInteger(t.history.amount) && t.history.amount > 0 ? n.signEvent({ kind: vr, created_at: Math.floor(i), tags: [], content: n.nip44Encrypt(w, Bu({ ...t.history, created: f.map((k) => k.id), destroyed: y })) }) : null, [g, v] = await Promise.all([
+  o?.(it(c.next, !1));
+  const y = [...a].filter((k) => !On(k)), f = d.map((k, T) => au(n, { mint: k.mint, proofs: k.proofs, ...y.length && T === 0 ? { del: y } : {} }, i)), w = n.getPublicKey(), p = t.history && Number.isSafeInteger(t.history.amount) && t.history.amount > 0 ? n.signEvent({ kind: vr, created_at: Math.floor(i), tags: [], content: n.nip44Encrypt(w, qu({ ...t.history, created: f.map((k) => k.id), destroyed: y })) }) : null, [g, v] = await Promise.all([
     Promise.all(f.map(async (k) => Cr(await s.publishAll(k, 6e3).catch(() => []), s.relayUrls.length))),
     p ? s.publishAll(p, 6e3).then((k) => Cr(k, s.relayUrls.length)).catch(() => !1) : Promise.resolve(!1)
-  ]), m = await Ge(n, async () => {
-    const k = await me(r, n), T = new Map(d.flatMap((N, M) => g[M] ? [[N.event, f[M].id]] : []));
+  ]), m = await Fe(n, async () => {
+    const k = await be(r, n), T = new Map(d.flatMap((N, M) => g[M] ? [[N.event, f[M].id]] : []));
     for (const N of k.tokens) T.has(N.event) && (N.event = T.get(N.event));
-    return await ot(r, n, k), k;
+    return await st(r, n, k), k;
   }), E = g.every(Boolean);
   if (p && v && !E) {
     const k = n.signEvent({ kind: 5, created_at: Math.floor(i), tags: [["e", p.id], ["k", String(vr)]], content: "" });
@@ -6416,19 +6416,19 @@ async function iu(e, t, o) {
     const k = n.signEvent({ kind: 5, created_at: Math.floor(i), tags: [...y.map((T) => ["e", T]), ["k", String(Rt)]], content: "" });
     await s.publishAll(k, 6e3).catch(() => []);
   }
-  const S = await Vp(e, i);
-  return st(S ? { ...m, wallet: S.wallet, ...S.walletAt ? { walletAt: S.walletAt } : {}, walletUnsent: !!S.walletUnsent } : m, !1);
+  const S = await Yp(e, i);
+  return it(S ? { ...m, wallet: S.wallet, ...S.walletAt ? { walletAt: S.walletAt } : {}, walletUnsent: !!S.walletUnsent } : m, !1);
 }
-async function Jp(e, t) {
+async function Zp(e, t) {
   const { signer: o, store: n } = e, r = t, s = Lt(r?.mint);
   if (!s || typeof r?.keysetId != "string" || !/^[0-9a-f]{16}$|^[0-9a-f]{66}$/u.test(r.keysetId) || r.outcome !== "passed" && r.outcome !== "failed") throw new Error("That is not a trial of a mint.");
-  const i = r.keysetId, a = r.outcome, u = await Yr(e), c = await Nn(e), { wallet: d, at: y } = await Ge(o, async () => {
-    const f = await me(n, o);
+  const i = r.keysetId, a = r.outcome, u = await Yr(e), c = await Nn(e), { wallet: d, at: y } = await Fe(o, async () => {
+    const f = await be(n, o);
     if (!f.wallet || !f.wallet.mints.includes(s)) throw new Error("That mint is not in this wallet.");
-    const w = zr(e.now ?? Date.now() / 1e3, f.walletAt), p = Cn({ ...f.wallet, trials: Wu(f.wallet.trials, { mint: s, keysetId: i, outcome: a, at: w }) }, [], u, c);
-    return await ot(n, o, { ...f, wallet: p, walletAt: w, walletUnsent: !0 }), { wallet: p, at: w };
+    const w = zr(e.now ?? Date.now() / 1e3, f.walletAt), p = Cn({ ...f.wallet, trials: Yu(f.wallet.trials, { mint: s, keysetId: i, outcome: a, at: w }) }, [], u, c);
+    return await st(n, o, { ...f, wallet: p, walletAt: w, walletUnsent: !0 }), { wallet: p, at: w };
   });
-  return await Qr(e, d, y) ? st(await su(e, y), !1) : st(await Ge(o, () => me(n, o)), !1);
+  return await Qr(e, d, y) ? it(await lu(e, y), !1) : it(await Fe(o, () => be(n, o)), !1);
 }
 const Xr = "bitlogin:signer-guest:v1:", Zt = "bitlogin:signer-grant-device-key:v1", Wt = (e) => btoa(String.fromCharCode(...e)), Jt = (e) => Uint8Array.from(atob(e), (t) => t.charCodeAt(0)), jt = (e) => e.buffer.slice(e.byteOffset, e.byteOffset + e.byteLength);
 async function Zr(e) {
@@ -6453,14 +6453,14 @@ async function ee(e, t) {
     return null;
   }
 }
-const jp = [["https://*.bitblocks.network", "https://*.bitportal.network"]], Hp = (e) => jp.find((t) => t.includes(e))?.filter((t) => t !== e) ?? [];
-async function Yp(e, t) {
+const eg = [["https://*.bitblocks.network", "https://*.bitportal.network"]], tg = (e) => eg.find((t) => t.includes(e))?.filter((t) => t !== e) ?? [];
+async function ng(e, t) {
   const o = V(t);
   if (!o) throw new Error("A guest is made only for a family.");
   const n = await ee(e, o);
   if (n) return n;
   if (typeof e.getOrCreateDeviceKey != "function") throw new Error("No storage here to keep a guest in.");
-  for (const c of Hp(o)) {
+  for (const c of tg(o)) {
     const d = await ee(e, c);
     if (!d) continue;
     try {
@@ -6472,7 +6472,7 @@ async function Yp(e, t) {
     if (!y) throw new Error("The guest could not be kept here.");
     return y;
   }
-  const r = Dc(za()), s = await e.getOrCreateDeviceKey(Zt), i = crypto.getRandomValues(new Uint8Array(12)), a = await crypto.subtle.encrypt({ name: "AES-GCM", iv: i }, s, new TextEncoder().encode(JSON.stringify({ family: o, phrase: r })));
+  const r = xc(ec()), s = await e.getOrCreateDeviceKey(Zt), i = crypto.getRandomValues(new Uint8Array(12)), a = await crypto.subtle.encrypt({ name: "AES-GCM", iv: i }, s, new TextEncoder().encode(JSON.stringify({ family: o, phrase: r })));
   await e.set(Xr + o, JSON.stringify({ v: 1, iv: Wt(i), ciphertext: Wt(new Uint8Array(a)) }));
   const u = await ee(e, o);
   if (!u) throw new Error("The guest could not be kept here.");
@@ -6482,20 +6482,20 @@ async function ko(e, t) {
   const o = V(t);
   o && await e.delete(Xr + o);
 }
-const Dr = "bitlogin:paired-guest:v1", Qp = 1200;
-async function Ta(e, t, o) {
+const Dr = "bitlogin:paired-guest:v1", rg = 1200;
+async function Na(e, t, o) {
   if (typeof e.getOrCreateDeviceKey != "function") throw new Error("No storage here to keep it in.");
   const n = await Zr(t);
   let r;
   try {
-    r = P(n);
+    r = _(n);
   } finally {
     b(n);
   }
   const s = await e.getOrCreateDeviceKey(Zt), i = crypto.getRandomValues(new Uint8Array(12)), a = await crypto.subtle.encrypt({ name: "AES-GCM", iv: i }, s, new TextEncoder().encode(JSON.stringify({ phrase: t, at: Math.floor(o) })));
   return await e.set(Dr, JSON.stringify({ v: 1, iv: Wt(i), ciphertext: Wt(new Uint8Array(a)) })), r;
 }
-async function zp(e, t) {
+async function og(e, t) {
   if (typeof e.getOrCreateDeviceKey != "function") return null;
   try {
     const o = await e.get(Dr);
@@ -6503,20 +6503,20 @@ async function zp(e, t) {
     const n = JSON.parse(o);
     if (n.v !== 1 || typeof n.iv != "string" || typeof n.ciphertext != "string") return null;
     const r = await e.getOrCreateDeviceKey(Zt), s = await crypto.subtle.decrypt({ name: "AES-GCM", iv: jt(Jt(n.iv)) }, r, jt(Jt(n.ciphertext))), i = JSON.parse(new TextDecoder().decode(s));
-    return typeof i.phrase != "string" || typeof i.at != "number" || t - i.at > Qp || t < i.at - 60 ? (await e.delete(Dr), null) : i.phrase;
+    return typeof i.phrase != "string" || typeof i.at != "number" || t - i.at > rg || t < i.at - 60 ? (await e.delete(Dr), null) : i.phrase;
   } catch {
     return null;
   }
 }
-async function Xp(e) {
+async function sg(e) {
   await e.delete(Dr);
 }
-const ss = "bitlogin:carry-key:v1", Oa = "bitlogin:carry-sealed:v1", au = 600, Zp = 60;
+const ss = "bitlogin:carry-key:v1", Ca = "bitlogin:carry-sealed:v1", du = 600, ig = 60;
 async function eo(e, t) {
   const o = await e.getOrCreateDeviceKey(Zt), n = crypto.getRandomValues(new Uint8Array(12)), r = await crypto.subtle.encrypt({ name: "AES-GCM", iv: n }, o, new TextEncoder().encode(JSON.stringify(t)));
   return JSON.stringify({ v: 1, iv: Wt(n), ciphertext: Wt(new Uint8Array(r)) });
 }
-async function cu(e, t) {
+async function yu(e, t) {
   if (!t || typeof e.getOrCreateDeviceKey != "function") return null;
   const o = JSON.parse(t);
   if (o.v !== 1 || typeof o.iv != "string" || typeof o.ciphertext != "string") return null;
@@ -6527,7 +6527,7 @@ async function Yn(e, t) {
   if (typeof e.getOrCreateDeviceKey != "function") throw new Error("No storage here to keep a guest in.");
   const o = crypto.getRandomValues(new Uint8Array(32));
   try {
-    const n = Array.from(o, (s) => s.toString(16).padStart(2, "0")).join(""), r = P(o);
+    const n = Array.from(o, (s) => s.toString(16).padStart(2, "0")).join(""), r = _(o);
     return await e.set(ss, await eo(e, { key: n, at: Math.floor(t) })), r;
   } finally {
     b(o);
@@ -6535,8 +6535,8 @@ async function Yn(e, t) {
 }
 async function Qn(e, t) {
   try {
-    const o = await cu(e, await e.get(ss));
-    return !o || typeof o.key != "string" || !/^[0-9a-f]{64}$/u.test(o.key) || typeof o.at != "number" || t - o.at > au || t < o.at - 60 ? null : Uint8Array.from(o.key.match(/.{2}/gu), (n) => Number.parseInt(n, 16));
+    const o = await yu(e, await e.get(ss));
+    return !o || typeof o.key != "string" || !/^[0-9a-f]{64}$/u.test(o.key) || typeof o.at != "number" || t - o.at > du || t < o.at - 60 ? null : Uint8Array.from(o.key.match(/.{2}/gu), (n) => Number.parseInt(n, 16));
   } catch {
     return null;
   } finally {
@@ -6544,10 +6544,10 @@ async function Qn(e, t) {
     });
   }
 }
-async function eg(e, t) {
-  const o = Number(await e.get(Oa).catch(() => {
+async function ag(e, t) {
+  const o = Number(await e.get(Ca).catch(() => {
   }));
-  return Number.isFinite(o) && t - o < Zp && t >= o ? !1 : (await e.set(Oa, String(Math.floor(t))), !0);
+  return Number.isFinite(o) && t - o < ig && t >= o ? !1 : (await e.set(Ca, String(Math.floor(t))), !0);
 }
 async function ur(e, t, o) {
   const n = V(t);
@@ -6557,44 +6557,44 @@ async function ur(e, t, o) {
   const r = await Zr(o);
   let s;
   try {
-    s = P(r);
+    s = _(r);
   } finally {
     b(r);
   }
   await e.set(Xr + n, await eo(e, { family: n, phrase: o }));
   const i = await ee(e, n);
-  if (!i || P(i.key) !== s) throw new Error("The guest could not be kept here.");
+  if (!i || _(i.key) !== s) throw new Error("The guest could not be kept here.");
   return b(i.key), s;
 }
-const tg = "bitlogin:signer-guest-apart:v1:";
-async function ng(e, t, o) {
+const cg = "bitlogin:signer-guest-apart:v1:";
+async function lg(e, t, o) {
   const n = V(t);
   if (!n || typeof e.getOrCreateDeviceKey != "function") throw new Error("A guest is kept only for a family.");
   if (typeof o != "string" || !Ln(o)) throw new Error("That isn't a guest's phrase.");
   const r = await Zr(o);
   let s;
   try {
-    s = P(r);
+    s = _(r);
   } finally {
     b(r);
   }
-  return await e.set(`${tg}${n}:${s}`, await eo(e, { family: n, phrase: o })), s;
+  return await e.set(`${cg}${n}:${s}`, await eo(e, { family: n, phrase: o })), s;
 }
 const is = "bitlogin:window-guest-key:v1";
-async function rg(e, t) {
+async function ug(e, t) {
   if (typeof e.getOrCreateDeviceKey != "function") throw new Error("No storage here to keep a guest in.");
   const o = crypto.getRandomValues(new Uint8Array(32));
   try {
-    const n = Array.from(o, (s) => s.toString(16).padStart(2, "0")).join(""), r = P(o);
+    const n = Array.from(o, (s) => s.toString(16).padStart(2, "0")).join(""), r = _(o);
     return await e.set(is, await eo(e, { key: n, at: Math.floor(t) })), r;
   } finally {
     b(o);
   }
 }
-async function og(e, t) {
+async function dg(e, t) {
   try {
-    const o = await cu(e, await e.get(is));
-    return !o || typeof o.key != "string" || !/^[0-9a-f]{64}$/u.test(o.key) || typeof o.at != "number" || t - o.at > au || t < o.at - 60 ? null : Uint8Array.from(o.key.match(/.{2}/gu), (n) => Number.parseInt(n, 16));
+    const o = await yu(e, await e.get(is));
+    return !o || typeof o.key != "string" || !/^[0-9a-f]{64}$/u.test(o.key) || typeof o.at != "number" || t - o.at > du || t < o.at - 60 ? null : Uint8Array.from(o.key.match(/.{2}/gu), (n) => Number.parseInt(n, 16));
   } catch {
     return null;
   } finally {
@@ -6602,14 +6602,14 @@ async function og(e, t) {
     });
   }
 }
-async function lu(e, t, o) {
-  const n = Ay(e);
+async function fu(e, t, o) {
+  const n = My(e);
   if (!n || !/^[0-9a-f]{32}$/u.test(t) || !/^[0-9a-f]{64}$/u.test(o)) return "";
   const r = new Uint8Array(await crypto.subtle.digest("SHA-256", new Uint8Array([...pr(t), ...pr(o)])));
-  return Array.from(await ay(n, r, Ry), (s) => s.toString(16).padStart(2, "0")).join("");
+  return Array.from(await hy(n, r, Iy), (s) => s.toString(16).padStart(2, "0")).join("");
 }
-const Q = () => Math.floor(Date.now() / 1e3), uu = 2e3, Na = 9e4, sg = 3e4, ig = 6e4, ag = 1500;
-async function dn(e, t, o, n = uu, r = ig) {
+const Q = () => Math.floor(Date.now() / 1e3), hu = 2e3, Da = 9e4, yg = 3e4, fg = 6e4, hg = 1500;
+async function dn(e, t, o, n = hu, r = fg) {
   const s = /* @__PURE__ */ new Set(), i = [], a = [];
   let u = !1;
   const c = /* @__PURE__ */ new Map(), d = (p) => {
@@ -6645,7 +6645,7 @@ async function dn(e, t, o, n = uu, r = ig) {
     Promise.all(f).then(v);
     for (const m of f)
       m.then(() => {
-        a.length && !g && (g = setTimeout(v, ag));
+        a.length && !g && (g = setTimeout(v, hg));
       });
   }), Object.assign(() => {
     u = !0, clearInterval(y);
@@ -6656,60 +6656,60 @@ async function dn(e, t, o, n = uu, r = ig) {
 const dr = (e) => {
   const t = Number(e.tags.find((o) => o[0] === "expiration")?.[1]);
   return !Number.isSafeInteger(t) || t <= Q();
-}, cg = 9e4;
-async function Ca(e) {
+}, wg = 9e4;
+async function Ma(e) {
   if (e.qr && e.create) throw new Error("An account is made from a typed code only.");
-  const t = oe(), o = P(t), n = new B(t.slice()), r = e.qr ? "" : Uo(e.code) || Sy(), s = _y(), i = e.qr ? "" : await lu(r, s, o), a = e.qr ? "" : pc(r, s, o), u = e.qr ? await fc(e.qr.secret) : "", c = Q() + Math.min(e.ttlSec ?? (e.qr ? $o : Bo), e.qr ? $o : Bo), d = new G([...e.relayUrls]);
+  const t = oe(), o = _(t), n = new B(t.slice()), r = e.qr ? "" : Uo(e.code) || Oy(), s = Ny(), i = e.qr ? "" : await fu(r, s, o), a = e.qr ? "" : bc(r, s, o), u = e.qr ? await gc(e.qr.secret) : "", c = Q() + Math.min(e.ttlSec ?? (e.qr ? $o : Bo), e.qr ? $o : Bo), d = new G([...e.relayUrls]);
   let y = "waiting", f, w, p, g, v = null, m = () => {
   }, E = null, S = null, k = !1, T = null;
   const N = () => {
     k || (k = !0, T && clearTimeout(T), d.closeAll(), n.destroy?.(), b(t));
   }, M = (C) => {
-    y === "paired" || y === "ended" || y === "expired" || (y = C, E && clearInterval(E), S && clearTimeout(S), m(), C === "paired" && (e.to || e.account) && v ? T = setTimeout(N, cg) : N());
-  }, L = () => {
+    y === "paired" || y === "ended" || y === "expired" || (y = C, E && clearInterval(E), S && clearTimeout(S), m(), C === "paired" && (e.to || e.account) && v ? T = setTimeout(N, wg) : N());
+  }, x = () => {
     if (y !== "waiting" && y !== "found") return;
     if (e.qr) {
       if (y !== "waiting") return;
-      const x = n.nip44Encrypt(
+      const U = n.nip44Encrypt(
         e.qr.phoneKey,
         JSON.stringify({ s: e.qr.secret, site: e.site, device: e.device, ...e.to ? { to: e.to } : {}, ...e.wants && e.to ? { wants: e.wants } : {}, ...e.account ? { account: e.account.key, page: e.account.page } : {} })
       );
-      d.publishAll(n.signEvent({ kind: De, created_at: Q(), tags: [[gc, u], ["expiration", String(c)]], content: x }), 4e3).catch(() => []);
+      d.publishAll(n.signEvent({ kind: Me, created_at: Q(), tags: [[kc, u], ["expiration", String(c)]], content: U }), 4e3).catch(() => []);
       return;
     }
     const C = n.signEvent({
-      kind: De,
+      kind: Me,
       created_at: Q(),
-      tags: [[Ty, i], ["nswp:origin", e.site], ["expiration", String(c)]],
+      tags: [[Ly, i], ["nswp:origin", e.site], ["expiration", String(c)]],
       content: JSON.stringify({ device: e.device, salt: s, hint: a, ...e.to ? { to: e.to } : {}, ...e.create ? { create: !0 } : {}, ...e.wants && e.to ? { wants: e.wants } : {}, ...e.account && !e.create ? { account: e.account.key, page: e.account.page } : {} })
     });
     d.publishAll(C, 4e3).catch(() => []);
   };
   let $ = !1;
-  return m = await dn(e.relayUrls, { kinds: [De], "#p": [o], since: Q() - 10 }, (C) => {
+  return m = await dn(e.relayUrls, { kinds: [Me], "#p": [o], since: Q() - 10 }, (C) => {
     if (y !== "waiting" && y !== "found" && y !== "picked" || dr(C) || e.qr && C.pubkey !== e.qr.phoneKey) return;
-    let x = null, le = null;
+    let U = null, le = null;
     try {
-      const _e = JSON.parse(C.content);
-      typeof _e.senderPublicKey == "string" && typeof _e.payload == "string" && (x = { senderPublicKey: _e.senderPublicKey, payload: _e.payload });
-      const de = _e.account;
+      const Pe = JSON.parse(C.content);
+      typeof Pe.senderPublicKey == "string" && typeof Pe.payload == "string" && (U = { senderPublicKey: Pe.senderPublicKey, payload: Pe.payload });
+      const de = Pe.account;
       e.account && de && typeof de == "object" && typeof de.senderPublicKey == "string" && typeof de.payload == "string" && (le = { senderPublicKey: de.senderPublicKey, payload: de.payload });
     } catch {
-      x = null;
+      U = null;
     }
-    if (!x && le && !e.to) {
+    if (!U && le && !e.to) {
       if (y !== "found" || C.pubkey !== v) return;
       g = le, M("paired");
       return;
     }
-    if (x) {
+    if (U) {
       if (y !== (e.create ? "picked" : "found") || C.pubkey !== v) return;
       if (e.to) {
-        p = x, le && (g = le), M("paired");
+        p = U, le && (g = le), M("paired");
         return;
       }
       try {
-        w = Al(x, t);
+        w = Nl(U, t);
       } catch {
         return;
       }
@@ -6724,31 +6724,31 @@ async function Ca(e) {
     }
     const Se = e.qr;
     if (Se && y === "waiting" && !$ && typeof F.n == "string" && /^[0-9a-f]{32}$/u.test(F.n)) {
-      $ = !0, hc(Se.secret, Se.phoneKey, o, e.to ?? e.account?.key ?? "", F.n).then((_e) => {
-        y === "waiting" && (v = Se.phoneKey, f = _e, y = "found");
+      $ = !0, vc(Se.secret, Se.phoneKey, o, e.to ?? e.account?.key ?? "", F.n).then((Pe) => {
+        y === "waiting" && (v = Se.phoneKey, f = Pe, y = "found");
       });
       return;
     }
     if (Se && F.end === !0 && y === "waiting") return M("ended");
     if (!Se && y === "waiting" && Number.isSafeInteger(F.found) && F.found >= 10 && F.found <= 99) {
       if (Uo(F.code) !== r) return;
-      v = C.pubkey, f = e.create ? wc() : F.found, y = "found";
+      v = C.pubkey, f = e.create ? mc() : F.found, y = "found";
       return;
     }
     if (e.create && y === "found" && C.pubkey === v && F.pick !== void 0) {
       if (F.pick !== f) return M("ended");
-      y = "picked", S && clearTimeout(S), S = setTimeout(() => M("expired"), Oy * 1e3);
+      y = "picked", S && clearTimeout(S), S = setTimeout(() => M("expired"), xy * 1e3);
       return;
     }
     F.end === !0 && C.pubkey === v && M("ended");
-  }), L(), E = setInterval(L, e.republishMs ?? 2e3), S = setTimeout(() => M("expired"), Math.max(0, c - Q()) * 1e3), {
+  }), x(), E = setInterval(x, e.republishMs ?? 2e3), S = setTimeout(() => M("expired"), Math.max(0, c - Q()) * 1e3), {
     code: r,
     expires: c,
     state: () => ({ status: y, ...f !== void 0 ? { number: f } : {}, ...w ? { opened: w } : {}, ...p ? { sealed: p } : {}, ...g ? { account: g } : {}, ...y === "picked" && v ? { phone: v } : {} }),
     async send(C) {
       if (y !== "picked" || !v) throw new Error("No phone typed this headset's number.");
-      const x = n.signEvent({ kind: De, created_at: Q(), tags: [["p", v], ["expiration", String(Q() + Go)]], content: C });
-      await d.publishAll(x, 6e3);
+      const U = n.signEvent({ kind: Me, created_at: Q(), tags: [["p", v], ["expiration", String(Q() + Go)]], content: C });
+      await d.publishAll(U, 6e3);
     },
     cancel: () => {
       M("ended"), N();
@@ -6756,22 +6756,22 @@ async function Ca(e) {
     async tell(C) {
       if (!(y !== "paired" || k || !v))
         try {
-          const x = n.nip44Encrypt(v, JSON.stringify({ signedIn: C }));
-          await d.publishAll(n.signEvent({ kind: De, created_at: Q(), tags: [["p", v], ["expiration", String(Q() + Go)]], content: x }), 6e3);
+          const U = n.nip44Encrypt(v, JSON.stringify({ signedIn: C }));
+          await d.publishAll(n.signEvent({ kind: Me, created_at: Q(), tags: [["p", v], ["expiration", String(Q() + Go)]], content: U }), 6e3);
         } finally {
           N();
         }
     }
   };
 }
-function Da(e) {
+function Ia(e) {
   const t = new B(oe()), o = /* @__PURE__ */ new Map(), n = /* @__PURE__ */ new Map(), r = async (d) => {
     if (n.has(d.id)) return;
     let y = () => {
     };
     const f = { said: null, heard: new Promise((w) => y = w), close: () => {
     }, hear: () => y() };
-    n.set(d.id, f), f.close = await dn(e.relayUrls, { kinds: [De], "#p": [t.getPublicKey()], since: Q() - 10 }, (w) => {
+    n.set(d.id, f), f.close = await dn(e.relayUrls, { kinds: [Me], "#p": [t.getPublicKey()], since: Q() - 10 }, (w) => {
       if (!(w.pubkey !== d.key || dr(w)))
         try {
           const p = JSON.parse(t.nip44Decrypt(d.key, w.content));
@@ -6790,14 +6790,14 @@ function Da(e) {
     a?.(), a = null;
   }, c = async (d, y, f = 0) => {
     u();
-    const w = new G([...e.relayUrls]), p = () => w.publishAll(t.signEvent({ kind: De, created_at: Q(), tags: [["p", d.key], ["e", d.id], ["expiration", String(Q() + Go)]], content: y }), 6e3);
+    const w = new G([...e.relayUrls]), p = () => w.publishAll(t.signEvent({ kind: Me, created_at: Q(), tags: [["p", d.key], ["e", d.id], ["expiration", String(Q() + Go)]], content: y }), 6e3);
     try {
       await p();
     } catch (m) {
       throw w.closeAll(), m;
     }
     if (f <= 0) return w.closeAll();
-    const g = setInterval(() => void p().catch(() => []), uu), v = setTimeout(u, f);
+    const g = setInterval(() => void p().catch(() => []), hu), v = setTimeout(u, f);
     a = () => {
       clearInterval(g), clearTimeout(v), w.closeAll();
     };
@@ -6813,9 +6813,9 @@ function Da(e) {
         const S = () => {
           E(), v();
         }, k = setTimeout(S, y);
-        dn(e.relayUrls, { kinds: [De], since: Q() - Bo }, (T) => {
-          const N = Ny(T, Q());
-          if (!N || N.hint !== pc(w, N.salt, N.key)) return;
+        dn(e.relayUrls, { kinds: [Me], since: Q() - Bo }, (T) => {
+          const N = Uy(T, Q());
+          if (!N || N.hint !== bc(w, N.salt, N.key)) return;
           const M = p.get(N.key);
           (!M || M.at <= N.at) && p.set(N.key, N), m || (m = setTimeout(() => {
             clearTimeout(k), S();
@@ -6823,27 +6823,27 @@ function Da(e) {
         }).then((T) => E = T);
       });
       const g = [];
-      for (const v of [...p.values()].sort((m, E) => E.at - m.at).slice(0, Ey))
-        await lu(w, v.salt, v.key) === v.hash && (o.set(v.key, w), g.push(v));
+      for (const v of [...p.values()].sort((m, E) => E.at - m.at).slice(0, Ty))
+        await fu(w, v.salt, v.key) === v.hash && (o.set(v.key, w), g.push(v));
       return g;
     },
     async found(d) {
       if (d.qr) {
         if (!s || !s.heard.has(d.id)) throw new Error("That device didn't answer this phone's code.");
-        const w = Array.from(crypto.getRandomValues(new Uint8Array(16)), (g) => g.toString(16).padStart(2, "0")).join(""), p = await hc(s.secret, t.getPublicKey(), d.key, d.to ?? d.account ?? "", w);
-        return await c(d, t.nip44Encrypt(d.key, JSON.stringify({ n: w })), Na), p;
+        const w = Array.from(crypto.getRandomValues(new Uint8Array(16)), (g) => g.toString(16).padStart(2, "0")).join(""), p = await vc(s.secret, t.getPublicKey(), d.key, d.to ?? d.account ?? "", w);
+        return await c(d, t.nip44Encrypt(d.key, JSON.stringify({ n: w })), Da), p;
       }
       const y = o.get(d.key);
       if (!y) throw new Error("That headset wasn't found by its code here.");
-      const f = wc();
-      return await c(d, t.nip44Encrypt(d.key, JSON.stringify({ found: f, code: y })), Na), f;
+      const f = mc();
+      return await c(d, t.nip44Encrypt(d.key, JSON.stringify({ found: f, code: y })), Da), f;
     },
     async end(d) {
       await c(d, t.nip44Encrypt(d.key, JSON.stringify({ end: !0 })));
     },
     async answer(d, y, f) {
       await r(d).catch(() => {
-      }), await c(d, JSON.stringify({ ...y ?? {}, ...f ? { account: f } : {} }), sg);
+      }), await c(d, JSON.stringify({ ...y ?? {}, ...f ? { account: f } : {} }), yg);
     },
     async outcome(d, { waitMs: y = 45e3 } = {}) {
       const f = n.get(d.id);
@@ -6854,23 +6854,23 @@ function Da(e) {
     },
     async qrShow(d) {
       i();
-      const y = by(), f = await fc(y), w = Q() + $o, p = { secret: y, expires: w, heard: /* @__PURE__ */ new Map(), settled: !1, close: () => {
+      const y = Ay(), f = await gc(y), w = Q() + $o, p = { secret: y, expires: w, heard: /* @__PURE__ */ new Map(), settled: !1, close: () => {
       }, settle: null };
       s = p;
-      const g = await dn(e.relayUrls, { kinds: [De], since: Q() - 10 }, (v) => {
-        if (s !== p || p.settled || dr(v) || v.tags.find((S) => S[0] === gc)?.[1] !== f) return;
+      const g = await dn(e.relayUrls, { kinds: [Me], since: Q() - 10 }, (v) => {
+        if (s !== p || p.settled || dr(v) || v.tags.find((S) => S[0] === kc)?.[1] !== f) return;
         let m;
         try {
           m = t.nip44Decrypt(v.pubkey, v.content);
         } catch {
           return;
         }
-        const E = Py(v, m, y, Q());
+        const E = Cy(v, m, y, Q());
         E && (p.heard.set(E.id, E), p.settle ??= setTimeout(() => {
           p.settled = !0, p.close();
-        }, Ky));
+        }, Dy));
       });
-      return s !== p ? g() : p.close = g, g.reached === 0 ? (s === p && (i(), s = null), { unreachable: !0 }) : { text: ky(d, t.getPublicKey(), y), expires: w };
+      return s !== p ? g() : p.close = g, g.reached === 0 ? (s === p && (i(), s = null), { unreachable: !0 }) : { text: Ry(d, t.getPublicKey(), y), expires: w };
     },
     qrPoll() {
       if (!s) return { status: "expired" };
@@ -6886,7 +6886,7 @@ function Da(e) {
         const m = (S) => {
           v || (v = !0, clearTimeout(E), g(), p(S));
         }, E = setTimeout(() => m(null), f);
-        dn(e.relayUrls, { kinds: [De], "#p": [w], since: Q() - 10 }, (S) => {
+        dn(e.relayUrls, { kinds: [Me], "#p": [w], since: Q() - 10 }, (S) => {
           if (!(S.pubkey !== d.key || dr(S)))
             try {
               const k = JSON.parse(S.content).phrase;
@@ -6903,26 +6903,26 @@ function Da(e) {
     }
   };
 }
-const Ma = (e) => e.then(
+const La = (e) => e.then(
   () => {
   },
   () => {
   }
 );
-class lg {
+class pg {
   alone = Promise.resolve();
   lanes = /* @__PURE__ */ new Map();
   run(t, o) {
     if (t === null) {
       const i = Promise.all([this.alone, ...this.lanes.values()]).then(o, o);
-      return this.alone = Ma(i), this.lanes.clear(), i;
+      return this.alone = La(i), this.lanes.clear(), i;
     }
     const r = Promise.all([this.alone, this.lanes.get(t) ?? Promise.resolve()]).then(o, o);
-    return this.lanes.set(t, Ma(r)), r;
+    return this.lanes.set(t, La(r)), r;
   }
 }
-const ug = 3 * 6e4;
-class dg {
+const gg = 3 * 6e4;
+class vg {
   constructor(t, o = Date.now, n = (r, s) => new Qt(r, { connectTimeoutMs: s })) {
     this.connectTimeoutMs = t, this.now = o, this.open = n;
   }
@@ -6936,7 +6936,7 @@ class dg {
   /** Whether this relay failed within the memory's time. */
   notWaitedFor = (t) => {
     const o = this.failedAt.get(t);
-    return o === void 0 ? !1 : this.now() - o < ug ? !0 : (this.failedAt.delete(t), !1);
+    return o === void 0 ? !1 : this.now() - o < gg ? !0 : (this.failedAt.delete(t), !1);
   };
   /**
    * What a relay did when it was tried. A failure is remembered, and its connection dropped, so the next try after the
@@ -6955,11 +6955,11 @@ class dg {
     this.connections.clear(), this.failedAt.clear();
   }
 }
-function yg(e, t) {
+function mg(e, t) {
   const o = t instanceof Error ? t : new Error(String(t)), n = o.code;
   return { id: e, ok: !1, error: o.message, errorName: o.name, ...typeof n == "string" && /^[a-z0-9-]{1,40}$/u.test(n) ? { errorCode: n } : {} };
 }
-const fg = {
+const bg = {
   ecashLoad: "ecash",
   ecashSetMints: "ecash",
   ecashRoll: "ecash",
@@ -6991,29 +6991,29 @@ const fg = {
   nip44Decrypt: "sign",
   nip04Encrypt: "sign",
   nip04Decrypt: "sign"
-}, hg = /* @__PURE__ */ new Set(["loadProfile", "profileContent", "ecashMints"]);
-function wg(e) {
-  return e.startsWith("nip46") || e === "ecashPeek" || e === "drivePeek" || e === "receiptsPeek" || hg.has(e);
+}, kg = /* @__PURE__ */ new Set(["loadProfile", "profileContent", "ecashMints"]);
+function Eg(e) {
+  return e.startsWith("nip46") || e === "ecashPeek" || e === "drivePeek" || e === "receiptsPeek" || kg.has(e);
 }
-function pg(e) {
-  return fg[e] ?? null;
+function Sg(e) {
+  return bg[e] ?? null;
 }
-const du = "bitlogin:account-handoff:v1", fi = /^[0-9a-f]{64}$/u, Ia = (e) => Array.from(e, (t) => t.toString(16).padStart(2, "0")).join(""), La = (e) => typeof e == "string" && fi.test(e) ? Uint8Array.from(e.match(/.{2}/gu), (t) => Number.parseInt(t, 16)) : null, xa = (e) => !!e && typeof e == "object" && typeof e.id == "string" && typeof e.pubkey == "string";
-function gg(e, t, o, n) {
+const wu = "bitlogin:account-handoff:v1", fi = /^[0-9a-f]{64}$/u, xa = (e) => Array.from(e, (t) => t.toString(16).padStart(2, "0")).join(""), Ua = (e) => typeof e == "string" && fi.test(e) ? Uint8Array.from(e.match(/.{2}/gu), (t) => Number.parseInt(t, 16)) : null, $a = (e) => !!e && typeof e == "object" && typeof e.id == "string" && typeof e.pubkey == "string";
+function Pg(e, t, o, n) {
   if (!fi.test(t)) throw new Error("No key to seal to.");
   if (Sn(o) !== o) throw new Error("That is not a page's address.");
   const r = oe();
   try {
     const s = new B(r.slice()), i = JSON.stringify({
-      purpose: du,
+      purpose: wu,
       site: o,
       at: Math.floor(n),
-      key: Ia(e.everydayPrivateKey),
+      key: xa(e.everydayPrivateKey),
       accountId: e.accountId,
       recoveryPublicKey: e.recoveryPublicKey,
       activeCredentialEvent: e.activeCredentialEvent,
       activeRecoveryEvent: e.activeRecoveryEvent,
-      ...e.connectionVaultRoot ? { vaultRoot: Ia(e.connectionVaultRoot) } : {},
+      ...e.connectionVaultRoot ? { vaultRoot: xa(e.connectionVaultRoot) } : {},
       ...typeof e.vaultEnabled == "boolean" ? { vaultEnabled: e.vaultEnabled } : {},
       ...typeof e.everydayKeyDerived == "boolean" ? { everydayKeyDerived: e.everydayKeyDerived } : {}
     });
@@ -7022,19 +7022,19 @@ function gg(e, t, o, n) {
     r.fill(0);
   }
 }
-function vg(e, t) {
+function _g(e, t) {
   let o;
   try {
     o = JSON.parse(e);
   } catch {
     throw new Error("That isn't a sign-in.");
   }
-  if (o.purpose !== du) throw new Error("That isn't a sign-in for this page.");
+  if (o.purpose !== wu) throw new Error("That isn't a sign-in for this page.");
   if (o.site !== t) throw new Error("That sign-in is for another address.");
-  const n = La(o.key);
-  if (!n || typeof o.accountId != "string" || typeof o.recoveryPublicKey != "string" || !fi.test(o.recoveryPublicKey) || !xa(o.activeCredentialEvent) || !xa(o.activeRecoveryEvent))
+  const n = Ua(o.key);
+  if (!n || typeof o.accountId != "string" || typeof o.recoveryPublicKey != "string" || !fi.test(o.recoveryPublicKey) || !$a(o.activeCredentialEvent) || !$a(o.activeRecoveryEvent))
     throw n && n.fill(0), new Error("That isn't a sign-in.");
-  const r = La(o.vaultRoot);
+  const r = Ua(o.vaultRoot);
   return {
     everydayPrivateKey: n,
     accountId: o.accountId,
@@ -7046,8 +7046,11 @@ function vg(e, t) {
     everydayKeyDerived: o.everydayKeyDerived === !0
   };
 }
-const mg = 24 * 3600, bg = 12 * 3600;
-typeof globalThis.fetch == "function" && (globalThis.fetch = Zy(globalThis.fetch.bind(globalThis), U()));
+const Kg = 24 * 3600, Ag = 12 * 3600;
+function Ba() {
+  if (l.signerOnly || !l.accountId || Oe || !Ue(L())) throw new Error("That is done on BitLogin's own account page.");
+}
+typeof globalThis.fetch == "function" && (globalThis.fetch = af(globalThis.fetch.bind(globalThis), L(), [pc]));
 const l = {
   signer: null,
   everydayPrivateKey: null,
@@ -7075,121 +7078,121 @@ const l = {
   vr: !1,
   more: []
 };
-let he = null, xe = null, Ua = Qy, zn = ef, we = null, Eo = null, Xn = null, I = null, K = [...kc], W = [...Ec];
-const h = new fw();
-h.onClosedUnder = () => _g();
+let we = null, xe = null, Ga = rf, zn = cf, pe = null, Eo = null, Xn = null, I = null, K = [..._c], W = [...Kc];
+const h = new bw();
+h.onClosedUnder = () => Ng();
 let as = !1, cs = !1;
-function $a(e) {
+function Va(e) {
   as || (K = e.vaultRelays), cs || (W = e.discoveryRelays);
 }
-const kg = 1500, hi = new lg();
-let A = null, So = Date.now();
-const Eg = /* @__PURE__ */ new Set(["configure", "lockStatus", "lockOpen", "restoreSession", "getSessionStatus", "logout"]), yu = "bitlogin:taken-back:v1:";
-async function Ba(e) {
+const Rg = 1500, hi = new pg();
+let R = null, So = Date.now();
+const Tg = /* @__PURE__ */ new Set(["configure", "lockStatus", "lockOpen", "restoreSession", "getSessionStatus", "logout"]), pu = "bitlogin:taken-back:v1:";
+async function Fa(e) {
   try {
-    const t = await h.get(yu + e);
-    return (t ? dc(JSON.parse(t)) : null) ?? Io;
+    const t = await h.get(pu + e);
+    return (t ? hc(JSON.parse(t)) : null) ?? Io;
   } catch {
     return Io;
   }
 }
 function Zn(e, t) {
   try {
-    return dc(JSON.parse(e.nip44Decrypt(e.getPublicKey(), t)));
+    return hc(JSON.parse(e.nip44Decrypt(e.getPublicKey(), t)));
   } catch {
     return null;
   }
 }
-function Ce() {
-  Z(), A && b(A), A = null;
+function De() {
+  Z(), R && b(R), R = null;
 }
-ly(Ce);
-uy((e) => {
-  if (A) {
+py(De);
+gy((e) => {
+  if (R) {
     if (e === "off") {
-      b(A), A = null;
+      b(R), R = null;
       return;
     }
-    Ce(), tt({ notify: "locked" });
+    De(), nt({ notify: "locked" });
   }
 });
 let mn = !1, bn = null;
 async function yn() {
-  l.signerOnly && l.site && await h.set(vl(l.site), "1").catch(() => {
+  l.signerOnly && l.site && await h.set(El(l.site), "1").catch(() => {
   });
 }
 let yr = "";
-function $e() {
+function Ge() {
   return bn !== null && l.signer === bn;
 }
-const Sg = "This browser's BitLogin data was cleared, so you're signed out here. Sign in again.";
-function _g() {
-  mn || (mn = !0, Pg().finally(() => mn = !1));
+const Og = "This browser's BitLogin data was cleared, so you're signed out here. Sign in again.";
+function Ng() {
+  mn || (mn = !0, Cg().finally(() => mn = !1));
 }
-async function Pg() {
-  if (!l.signer || !l.everydayPrivateKey || $e()) return;
+async function Cg() {
+  if (!l.signer || !l.everydayPrivateKey || Ge()) return;
   const e = l.signer, t = e.getPublicKey(), o = l.signerOnly, n = l.site;
-  await mw(
-    () => pw(h, { pubkey: t, signerOnly: o, site: n, keptSlot: z(t) }),
+  await Kw(
+    () => Sw(h, { pubkey: t, signerOnly: o, site: n, keptSlot: z(t) }),
     () => l.signer === e
-  ) !== !1 || l.signer !== e || !l.everydayPrivateKey || (bn = e, yr = t, Ag(l.everydayPrivateKey.slice(), [...l.relays]), tt({ notify: "signed-out", why: "storage-cleared" }), hi.run(null, async () => {
-    l.signer === e && Ce();
+  ) !== !1 || l.signer !== e || !l.everydayPrivateKey || (bn = e, yr = t, Mg(l.everydayPrivateKey.slice(), [...l.relays]), nt({ notify: "signed-out", why: "storage-cleared" }), hi.run(null, async () => {
+    l.signer === e && De();
   }).catch(() => {
   }).finally(() => {
     bn === e && (bn = null);
   }));
 }
-async function Kg(e) {
-  const t = Ie, o = kw(e), n = [.../* @__PURE__ */ new Set([...t.relays, ...K])].slice(0, 16), r = fn(n);
+async function Dg(e) {
+  const t = Le, o = Rw(e), n = [.../* @__PURE__ */ new Set([...t.relays, ...K])].slice(0, 16), r = fn(n);
   try {
-    const s = await iu({ signer: t.signer, store: new Js(), relays: r }, o);
-    if (s.unsaved) throw new Error(Sw(Ew(o.keep)));
+    const s = await uu({ signer: t.signer, store: new Js(), relays: r }, o);
+    if (s.unsaved) throw new Error(Ow(Tw(o.keep)));
     return { ...s, mints: [...new Set(s.tokens.map((i) => i.mint))], signedOut: !0 };
   } finally {
     r.closeAll();
   }
 }
-function Ga() {
+function qa() {
   return Object.assign(new Error("This browser's BitLogin data was cleared, so you're signed out here."), { code: "no-seed-here" });
 }
-const fu = 60 * 6e4;
-let hu = fu, Ie = null;
-function Ag(e, t) {
-  Va(), Ie = { signer: new B(e), relays: t, timer: setTimeout(Va, hu) };
+const gu = 60 * 6e4;
+let vu = gu, Le = null;
+function Mg(e, t) {
+  Wa(), Le = { signer: new B(e), relays: t, timer: setTimeout(Wa, vu) };
 }
-function Va() {
-  Ie && (clearTimeout(Ie.timer), Ie.signer.destroy(), Ie = null);
+function Wa() {
+  Le && (clearTimeout(Le.timer), Le.signer.destroy(), Le = null);
 }
 async function Et() {
   const e = await Ke(h);
   return e ? {
     on: !0,
     // Locked with nothing in the active slot too, where other accounts are kept: theirs are sealed under it.
-    locked: !A && (await je(h) === "locked" || (await ne(h)).length > 0),
+    locked: !R && (await Ye(h) === "locked" || (await ne(h)).length > 0),
     device: !!e.device,
     ...e.device ? { credentialId: e.device.credentialId } : {},
     triesLeft: Math.max(0, sr.tries - e.tries)
   } : { on: !1, locked: !1, device: !1, triesLeft: 0 };
 }
-function R() {
-  if ($e()) throw new Error(Sg);
+function A() {
+  if (Ge()) throw new Error(Og);
   if (!l.signer || !l.everydayPrivateKey)
     throw new Error("No identity is unlocked in this session.");
   return { signer: l.signer, everydayPrivateKey: l.everydayPrivateKey };
 }
-function pe() {
-  const e = R();
+function ge() {
+  const e = A();
   if (!l.signerOnly || l.app || !l.site) throw new Error("refused");
   return { ...e, site: l.site };
 }
-const ls = "bitlogin:world-counts:v1:", Rg = "bitlogin:follows-seen:v1:", Tg = "bitlogin:bag-kept:v1:", Og = "bitlogin:bag-day:v1:", us = /* @__PURE__ */ new Map(), ds = new Zw();
+const ls = "bitlogin:world-counts:v1:", Ig = "bitlogin:follows-seen:v1:", Lg = "bitlogin:bag-kept:v1:", xg = "bitlogin:bag-day:v1:", us = /* @__PURE__ */ new Map(), ds = new ip();
 let St = null;
-async function Ng(e, t) {
+async function Ug(e, t) {
   const o = e.getPublicKey();
   if (!t && St && St.of === o && Date.now() - St.at < 6e5) return St.setting;
   const n = q([...K].slice(0, 8));
   try {
-    const r = await Dl({ signer: e, store: h, relays: n }).catch(() => ({ relay: "", on: !1, at: 0 }));
+    const r = await xl({ signer: e, store: h, relays: n }).catch(() => ({ relay: "", on: !1, at: 0 }));
     return St?.of !== o && ds.clear(), St = { of: o, setting: r, at: Date.now() }, r;
   } finally {
     n.closeAll();
@@ -7205,18 +7208,18 @@ async function ye(e, t, o, n = !0) {
     } catch {
       s = [];
     }
-  const i = Td(o, s), a = Date.now(), u = i.take(a);
+  const i = Dd(o, s), a = Date.now(), u = i.take(a);
   return us.set(r, i.times()), u && n && await h.set(r, JSON.stringify(i.times())).catch(() => {
   }), u;
 }
-function _o() {
+function Po() {
   if (!l.signerOnly || !l.app) throw new Error("refused");
   return l.app;
 }
 function Z() {
   fr.closeAll(), l.signer?.destroy(), l.everydayPrivateKey && l.everydayPrivateKey.fill(0), l.signer = null, l.everydayPrivateKey = null, l.accountId = null, l.recoveryPublicKey = null, l.activeCredentialEvent = null, l.activeRecoveryEvent = null, l.everydayKeyDerived = !1, l.vault?.destroy(), l.vault = null, l.connectionVaultRoot && l.connectionVaultRoot.fill(0), l.connectionVaultRoot = null, l.vaultKnown = !1, l.signerOnly = !1, l.app = null, l.site = null, l.profile = null, l.remember = !1, l.grantAt = null, l.relays = [], l.family = null, l.memberOf = null, l.guest = null, l.device = null, l.deviceGrant = null, l.vr = !1, l.more = [], l.pendingRecovery && (l.pendingRecovery.recoveryPrivateKey.fill(0), l.pendingRecovery.everydayPrivateKey.fill(0), l.pendingRecovery = null);
 }
-function Fa(e) {
+function Ja(e) {
   return Z(), l.pendingRecovery = e, l.signer = new B(e.everydayPrivateKey), l.everydayPrivateKey = e.everydayPrivateKey, l.accountId = e.accountId, l.recoveryPublicKey = e.recoveryPublicKey, l.activeRecoveryEvent = e.currentRecoveryEvent, l.everydayKeyDerived = e.everydayKeyDerived, ys(
     e.currentRecoveryPayload.connection_vault_root ? ue(e.currentRecoveryPayload.connection_vault_root) : void 0
   ), ws(), {
@@ -7231,11 +7234,11 @@ function Fa(e) {
 function ys(e, t) {
   l.connectionVaultRoot = e ?? null, l.vaultKnown = !0, l.vault = null, t && b(t);
 }
-async function Pe() {
-  if (mn || $e() || !l.everydayPrivateKey || !l.accountId || !l.recoveryPublicKey || !l.activeCredentialEvent || !l.activeRecoveryEvent)
+async function _e() {
+  if (mn || Ge() || !l.everydayPrivateKey || !l.accountId || !l.recoveryPublicKey || !l.activeCredentialEvent || !l.activeRecoveryEvent)
     return;
   const e = await Ke(h);
-  e && !A && (await ir(h), await fs());
+  e && !R && (await ir(h), await fs());
   const t = {
     everydayPrivateKey: l.everydayPrivateKey,
     accountId: l.accountId,
@@ -7245,40 +7248,40 @@ async function Pe() {
     ...l.connectionVaultRoot ? { connectionVaultRoot: l.connectionVaultRoot } : {},
     ...l.vaultKnown ? { vaultEnabled: l.connectionVaultRoot !== null } : {},
     everydayKeyDerived: l.everydayKeyDerived
-  }, o = e && A ? A : null;
+  }, o = e && R ? R : null;
   await Mt(h, t, o);
-  const n = P(l.everydayPrivateKey);
+  const n = _(l.everydayPrivateKey);
   await Mt(h, t, o, z(n));
   const r = Jo(await ne(h), n, Date.now() / 1e3);
   for (const s of r.dropped) await Ae(h, z(s));
-  await Ne(h, r.list), await wu();
+  await Ce(h, r.list), await mu();
 }
 async function fs() {
   for (const e of await ne(h)) await Ae(h, z(e.pubkey));
-  await Ne(h, []);
+  await Ce(h, []);
 }
-async function qa(e, t) {
-  const o = l.everydayPrivateKey ? P(l.everydayPrivateKey) : "";
+async function ja(e, t) {
+  const o = l.everydayPrivateKey ? _(l.everydayPrivateKey) : "";
   let n = await ne(h);
   for (const r of n) {
     if (r.pubkey === o) continue;
     const s = await It(h, e, z(r.pubkey));
     s ? (await Mt(h, s, t, z(r.pubkey)), s.everydayPrivateKey.fill(0), s.connectionVaultRoot?.fill(0)) : (await Ae(h, z(r.pubkey)), n = lr(n, r.pubkey));
   }
-  await Ne(h, n);
+  await Ce(h, n);
 }
-async function Cg(e, t = null) {
+async function $g(e, t = null) {
   const o = xt(await h.get(Ut).catch(() => {
   }));
   if (!o) return null;
-  const n = await It(h, A).catch(() => null);
-  if (!n || P(n.everydayPrivateKey) !== o.pubkey) return null;
+  const n = await It(h, R).catch(() => null);
+  if (!n || _(n.everydayPrivateKey) !== o.pubkey) return null;
   Z(), l.signer = new B(n.everydayPrivateKey), l.everydayPrivateKey = n.everydayPrivateKey, l.signerOnly = !0, l.app = t ? { site: e, permissions: t } : null, l.site = e, await yn(), l.remember = !1, l.profile = null, l.relays = [], l.more = t ? [] : [...xi];
-  const r = (await ne(h).catch(() => [])).find((a) => a.pubkey === o.pubkey), s = r?.name || o.name, i = sp(await Fr(h), e, o.pubkey);
+  const r = (await ne(h).catch(() => [])).find((a) => a.pubkey === o.pubkey), s = r?.name || o.name, i = yp(await Fr(h), e, o.pubkey);
   return {
     restored: !0,
     everydayPublicKey: o.pubkey,
-    until: Math.floor(Date.now() / 1e3) + bg,
+    until: Math.floor(Date.now() / 1e3) + Ag,
     ...s ? { name: s } : {},
     ...r?.picture ? { profile: { picture: r.picture } } : {},
     signed: [],
@@ -7289,59 +7292,59 @@ async function Cg(e, t = null) {
 }
 async function rn(e) {
   let t = "";
-  const o = await It(h, A, e, (n) => t = n);
-  return o ? (Z(), l.signer = new B(o.everydayPrivateKey), l.everydayPrivateKey = o.everydayPrivateKey, l.accountId = o.accountId, l.recoveryPublicKey = o.recoveryPublicKey, l.activeCredentialEvent = o.activeCredentialEvent, l.activeRecoveryEvent = o.activeRecoveryEvent, l.everydayKeyDerived = o.everydayKeyDerived ?? !1, l.connectionVaultRoot = o.connectionVaultRoot ?? null, l.vaultKnown = o.vaultEnabled !== void 0, await wu(), vu(), {
+  const o = await It(h, R, e, (n) => t = n);
+  return o ? (Z(), l.signer = new B(o.everydayPrivateKey), l.everydayPrivateKey = o.everydayPrivateKey, l.accountId = o.accountId, l.recoveryPublicKey = o.recoveryPublicKey, l.activeCredentialEvent = o.activeCredentialEvent, l.activeRecoveryEvent = o.activeRecoveryEvent, l.everydayKeyDerived = o.everydayKeyDerived ?? !1, l.connectionVaultRoot = o.connectionVaultRoot ?? null, l.vaultKnown = o.vaultEnabled !== void 0, await mu(), Eu(), {
     restored: !0,
     everydayPublicKey: l.signer.getPublicKey(),
     accountId: o.accountId,
     everydayKeyDerived: l.everydayKeyDerived
   }) : { restored: !1, ...t ? { why: t } : {} };
 }
-async function wu() {
-  if (!l.signer || mn || $e()) return;
+async function mu() {
+  if (!l.signer || mn || Ge()) return;
   const e = l.signer.getPublicKey(), t = xt(await h.get(Ut).catch(() => {
   }))?.pubkey ?? "";
-  await By(h, { pubkey: e, npub: gn(e) }), t !== e && pu();
+  await jy(h, { pubkey: e, npub: gn(e) }), t !== e && bu();
 }
 async function on() {
   const e = xt(await h.get(Ut).catch(() => {
   }));
-  await Uy(h), e && pu();
+  await Wy(h), e && bu();
 }
-function pu() {
+function bu() {
   try {
     if (typeof BroadcastChannel > "u") return;
-    const e = new BroadcastChannel($y);
+    const e = new BroadcastChannel(Jy);
     e.postMessage({ account: !0 }), e.close();
   } catch {
   }
 }
-function U() {
+function L() {
   try {
     return new URL(self.location.href).origin;
   } catch {
     return "";
   }
 }
-const Po = "bitlogin:held:v1:", wi = 3e3, Wa = 2500, fr = new dg(wi), q = (e) => {
+const _o = "bitlogin:held:v1:", wi = 3e3, Ha = 2500, fr = new vg(wi), q = (e) => {
   const t = new G(e, {
     connectTimeoutMs: wi,
     connectionFor: fr.connectionFor,
     notWaitedFor: fr.notWaitedFor,
     heard: fr.heard
   }), o = t.queryQuorum.bind(t);
-  return t.queryQuorum = (n, r = Wa) => o(n, Math.min(r, Wa)), t;
-}, Dg = 1500, fn = (e) => {
+  return t.queryQuorum = (n, r = Ha) => o(n, Math.min(r, Ha)), t;
+}, Bg = 1500, fn = (e) => {
   const t = q(e);
-  return t.publishAll = (o, n) => t.publishEnough(o, n, 2, Dg), t;
-}, _t = (e) => gp(e, (t) => q([t]));
-function qe() {
-  if (!Ye(U())) throw new Error("That is done at BitLogin's own address.");
+  return t.publishAll = (o, n) => t.publishEnough(o, n, 2, Bg), t;
+}, Pt = (e) => Pp(e, (t) => q([t]));
+function Je() {
+  if (!Ue(L())) throw new Error("That is done at BitLogin's own address.");
 }
 function Ko(e) {
-  if (e === void 0) return U();
+  if (e === void 0) return L();
   const t = Re(e);
-  if (!t || !Ye(U())) throw new Error("A wallet connection is for this site only.");
+  if (!t || !Ue(L())) throw new Error("A wallet connection is for this site only.");
   return t;
 }
 function hs() {
@@ -7350,7 +7353,7 @@ function hs() {
     throw new Error(
       l.vaultKnown ? "This account predates the Connection Vault. Enable it from your BitLogin account manager (recovery phrase required)." : "Sign in again to use wallet connections on this device."
     );
-  return l.vault ??= new lw(l.connectionVaultRoot.slice()), l.vault;
+  return l.vault ??= new pw(l.connectionVaultRoot.slice()), l.vault;
 }
 function sn(e) {
   const { record: t } = e, o = {
@@ -7384,45 +7387,45 @@ async function Ao(e) {
   if (!n) throw new Error("That connection no longer exists.");
   return { vault: t, connection: n };
 }
-let yt = null, Be = null;
-function Ja(e) {
-  tt({ notify: "nip46-auth-url", url: e });
+let yt = null, Ve = null;
+function Ya(e) {
+  nt({ notify: "nip46-auth-url", url: e });
 }
 function an() {
   if (!yt) throw new Error("No remote signer is connected.");
   return yt;
 }
 function er() {
-  Be && (Be.abort.abort(), b(Be.clientSecretKey), Be = null);
+  Ve && (Ve.abort.abort(), b(Ve.clientSecretKey), Ve = null);
 }
-function gu(e) {
+function ku(e) {
   const t = e.buildLogoutEvent();
   e.close(), t && e.publishCourtesy(t);
 }
-function ja(e, t) {
-  yt && gu(yt.client), yt = { client: e, userPubkey: t };
+function Qa(e, t) {
+  yt && ku(yt.client), yt = { client: e, userPubkey: t };
 }
-async function Pt(e) {
-  const { signer: t } = R();
+async function _t(e) {
+  const { signer: t } = A();
   if (!l.signerOnly || !l.vr || !l.site) throw new Error("refused");
   const o = t.getPublicKey(), n = q([.../* @__PURE__ */ new Set([...l.relays, ...K])].slice(0, 12));
   let r = [];
   try {
     const u = (await n.queryQuorum({ kinds: [Li], authors: [o], limit: 2 }, 4e3)).outcomes.flatMap((c) => c.events).filter((c) => c.kind === Li && c.pubkey === o && D(c)).sort((c, d) => d.created_at - c.created_at)[0];
-    r = [...new Set((u?.tags ?? []).filter((c) => c[0] === "relay").map((c) => Dd(c[1])).filter(Boolean))].slice(0, 8);
+    r = [...new Set((u?.tags ?? []).filter((c) => c[0] === "relay").map((c) => xd(c[1])).filter(Boolean))].slice(0, 8);
   } finally {
     n.closeAll();
   }
   if (!r.length) return 0;
-  const s = Vw(t, Gw(e, l.site), Date.now() / 1e3), i = q(r);
+  const s = Yw(t, Hw(e, l.site), Date.now() / 1e3), i = q(r);
   try {
     return (await i.publishAll(s, 6e3)).filter((a) => a.result.ok).length;
   } finally {
     i.closeAll();
   }
 }
-async function Ha(e) {
-  const { signer: t } = R(), o = t.getPublicKey();
+async function za(e) {
+  const { signer: t } = A(), o = t.getPublicKey();
   if (e.kind !== 0 && e.kind !== 10002) throw new Error(J);
   const n = [.../* @__PURE__ */ new Set([...l.relays, ...W, ...K])].slice(0, 12);
   if (n.length === 0) throw new Error(`What you have now couldn't be read, so it can't be changed from here. ${J}`);
@@ -7435,8 +7438,8 @@ async function Ha(e) {
     r.closeAll();
   }
   if (!i) throw new Error(`What you have now couldn't be read, so it can't be changed from here. Try again, or ${J[0].toLowerCase()}${J.slice(1)}`);
-  if (e.kind === 0 && !Hy(e.content, s?.content ?? "{}")) throw new Error(`Your lightning address and verified name are changed only on BitLogin's own page. ${J}`);
-  if (e.kind === 10002 && !Yy(e.tags, s?.tags ?? [])) throw new Error(`A few relays can be added from here, after the ones you have. Anything else in your relay list is changed only on BitLogin's own page. ${J}`);
+  if (e.kind === 0 && !tf(e.content, s?.content ?? "{}")) throw new Error(`Your lightning address and verified name are changed only on BitLogin's own page. ${J}`);
+  if (e.kind === 10002 && !nf(e.tags, s?.tags ?? [])) throw new Error(`A few relays can be added from here, after the ones you have. Anything else in your relay list is changed only on BitLogin's own page. ${J}`);
 }
 let kn = null;
 const Ro = () => {
@@ -7453,12 +7456,12 @@ const Ro = () => {
 async function ws() {
   if (!l.everydayPrivateKey || l.signerOnly) return;
   const e = Math.floor(Date.now() / 1e3);
-  await h.set(cn(P(l.everydayPrivateKey)), Do({ at: e, checkedAt: e, seenAt: 0 })).catch(() => {
-  }), vu();
+  await h.set(cn(_(l.everydayPrivateKey)), Do({ at: e, checkedAt: e, seenAt: 0 })).catch(() => {
+  }), Eu();
 }
-async function vu() {
+async function Eu() {
   if (!l.signer || !ps()) return;
-  const e = l.signer, t = U(), o = e.getPublicKey(), n = `${Tt}:${o}`, s = ((u) => {
+  const e = l.signer, t = L(), o = e.getPublicKey(), n = `${Tt}:${o}`, s = ((u) => {
     try {
       return typeof u == "string" ? xo(JSON.parse(u)) : null;
     } catch {
@@ -7469,9 +7472,9 @@ async function vu() {
   if (!$i(s, t)) return;
   const i = [.../* @__PURE__ */ new Set([...X(l.relays), ...K])].slice(0, 12), a = q(i);
   try {
-    const u = await a.queryQuorum({ kinds: [ct], authors: [o], "#d": [Tt], limit: 2 }, 5e3);
+    const u = await a.queryQuorum({ kinds: [lt], authors: [o], "#d": [Tt], limit: 2 }, 5e3);
     if (u.respondedCount < Math.min(2, i.length) || l.signer !== e) return;
-    const c = Date.now() / 1e3, d = uc(u.outcomes.flatMap((v) => v.events), o, Tt, c);
+    const c = Date.now() / 1e3, d = fc(u.outcomes.flatMap((v) => v.events), o, Tt, c);
     let y = null;
     if (d) {
       try {
@@ -7485,7 +7488,7 @@ async function vu() {
     if (!$i(f, t)) return void await h.set(n, ao(f)).catch(() => {
     });
     const w = Bi(f, { apps: [{ site: t, at: Math.floor(c) }] }), p = e.signEvent({
-      kind: ct,
+      kind: lt,
       created_at: Math.max(Math.floor(c), (d?.created_at ?? 0) + 1),
       tags: [["d", Tt]],
       content: e.nip44Encrypt(o, ao(w))
@@ -7497,8 +7500,8 @@ async function vu() {
     a.closeAll();
   }
 }
-async function Ya(e, t, o) {
-  const n = Ld(e), r = async () => Id(await h.get(n).catch(() => {
+async function Xa(e, t, o) {
+  const n = Bd(e), r = async () => $d(await h.get(n).catch(() => {
   }), Date.now() / 1e3);
   let s = o ? null : await r();
   for (let y = 0; s?.pending && y < 6e3; y += 300)
@@ -7512,8 +7515,8 @@ async function Ya(e, t, o) {
   let u, c;
   try {
     [u, c] = await Promise.all([
-      a.queryQuorum({ kinds: [ct], authors: [e], "#d": [rr], limit: 2 }, 5e3),
-      a.queryQuorum({ kinds: [We], authors: [e], limit: 2 }, 5e3)
+      a.queryQuorum({ kinds: [lt], authors: [e], "#d": [rr], limit: 2 }, 5e3),
+      a.queryQuorum({ kinds: [je], authors: [e], limit: 2 }, 5e3)
     ]);
   } catch (y) {
     throw await h.delete(n).catch(() => {
@@ -7526,16 +7529,16 @@ async function Ya(e, t, o) {
   }), d;
 }
 async function To(e, t, o) {
-  const n = Nd(await h.get(Ii(e)).catch(() => {
+  const n = Id(await h.get(Ii(e)).catch(() => {
   }));
   if (!t) return n;
   const r = n ? Mo(n, t, o) : t;
   return await h.set(Ii(e), Lo(r)).catch(() => {
   }), r;
 }
-let mu = !1;
-const ps = () => !l.signerOnly && !l.deviceGrant && !mu && !!U() && !Od.includes(U()), Mg = "bitlogin:lifted:v1:", gs = "bitlogin:guest-more:v1:";
-async function Qa(e, t, o) {
+let Su = !1;
+const ps = () => !l.signerOnly && !l.deviceGrant && !Su && !!L() && !Md.includes(L()), Gg = "bitlogin:lifted:v1:", gs = "bitlogin:guest-more:v1:";
+async function Za(e, t, o) {
   try {
     const n = JSON.parse(await h.get(gs + e) ?? "null");
     return !n || n.v !== 1 || n.pubkey !== t || typeof n.until != "number" || o >= n.until ? [] : se(n.more);
@@ -7555,46 +7558,46 @@ function nr(e) {
 }
 const fe = (e) => Object.assign(new Error(`carry: ${e}`), { code: `carry-${e}` });
 async function vs(e, t, o = "") {
-  if (l.signerOnly && !ga.has(e) && !(l.vr && Iw.has(e)))
+  if (l.signerOnly && !ma.has(e) && !(l.vr && Vw.has(e)))
     throw new Error("This session can only sign. Sign in at your own BitLogin page for anything else.");
-  if (l.signerOnly && !ga.has(e) && !Lw(e, t, (n) => Pi.some((r) => r.pubkey === n) || Te(U())))
+  if (l.signerOnly && !ma.has(e) && !Fw(e, t, (n) => _i.some((r) => r.pubkey === n) || Te(L())))
     throw new Error("This session can only sign. Sign in at your own BitLogin page for anything else.");
-  if (l.deviceGrant && !Cw.has(e)) throw Object.assign(new Error(Gy), { code: "from-phone" });
-  if (!A) {
-    const n = dy();
-    n && await Ke(h) ? A = n : n && b(n);
+  if (l.deviceGrant && !$w.has(e)) throw Object.assign(new Error(Hy), { code: "from-phone" });
+  if (!R) {
+    const n = vy();
+    n && await Ke(h) ? R = n : n && b(n);
   }
-  switch (A && e !== "configure" && !yy() && Date.now() - So > sr.idleSec * 1e3 && Ce(), Eg.has(e) || (So = Date.now(), fy()), e) {
+  switch (R && e !== "configure" && !my() && Date.now() - So > sr.idleSec * 1e3 && De(), Tg.has(e) || (So = Date.now(), by()), e) {
     // ---- The optional lock (lock.ts) ----
     case "lockStatus":
       return Et();
     // Turn it on, or change the PIN. Only with a full session unlocked: the key that is sealed is the one in hand.
     case "lockEnable": {
-      if (R(), await Ke(h) && !A) throw new Error("Unlock first.");
-      const n = await my(h, t.pin, A ?? void 0);
-      return await qa(A, n), A && b(A), A = n, await Pe(), Wn(n), Et();
+      if (A(), await Ke(h) && !R) throw new Error("Unlock first.");
+      const n = await Ky(h, t.pin, R ?? void 0);
+      return await ja(R, n), R && b(R), R = n, await _e(), Wn(n), Et();
     }
     case "lockSetDevice": {
-      if (R(), !A) throw new Error("Turn the lock on first.");
+      if (A(), !R) throw new Error("Turn the lock on first.");
       const n = t, r = ue(String(n.prfOutput));
       try {
-        await vy(h, A, String(n.credentialId), r);
+        await _y(h, R, String(n.credentialId), r);
       } finally {
         b(r);
       }
       return Et();
     }
     case "lockRemoveDevice": {
-      if (R(), !A) throw new Error("Turn the lock on first.");
-      return await gy(h), Et();
+      if (A(), !R) throw new Error("Turn the lock on first.");
+      return await Py(h), Et();
     }
     case "lockDisable": {
-      if (R(), await Ke(h) && !A) throw new Error("Unlock first.");
-      return await qa(A, null), await ir(h), A && b(A), A = null, await Pe(), lo("off"), Et();
+      if (A(), await Ke(h) && !R) throw new Error("Unlock first.");
+      return await ja(R, null), await ir(h), R && b(R), R = null, await _e(), lo("off"), Et();
     }
     case "lockNow": {
-      if (!A) throw new Error("The lock is not on.");
-      return Ce(), lo("locked"), Et();
+      if (!R) throw new Error("The lock is not on.");
+      return De(), lo("locked"), Et();
     }
     // Open it, with the PIN or with the device. A wrong try is counted; one too many removes the lock and the
     // cached session with it, and the user signs in again the ordinary way.
@@ -7604,32 +7607,32 @@ async function vs(e, t, o = "") {
       if (typeof n.prfOutput == "string") {
         const s = ue(n.prfOutput);
         try {
-          r = await wy(h, s);
+          r = await Ey(h, s);
         } finally {
           b(s);
         }
       } else
-        r = await py(h, n.pin);
+        r = await Sy(h, n.pin);
       if (r.ok) {
-        A && b(A), A = r.lockKey, So = Date.now();
+        R && b(R), R = r.lockKey, So = Date.now();
         const s = await rn();
-        if (s.restored && A && Wn(A), s.restored) return { ok: !0, left: sr.tries, removed: !1, ...s };
-        if (await je(h) === "none" && (await ne(h)).length > 0)
-          return A && Wn(A), { ok: !0, left: sr.tries, removed: !1, restored: !1 };
-        await ir(h), Ce(), r = { ok: !1, left: 0, removed: !0 };
+        if (s.restored && R && Wn(R), s.restored) return { ok: !0, left: sr.tries, removed: !1, ...s };
+        if (await Ye(h) === "none" && (await ne(h)).length > 0)
+          return R && Wn(R), { ok: !0, left: sr.tries, removed: !1, restored: !1 };
+        await ir(h), De(), r = { ok: !1, left: 0, removed: !0 };
       }
-      return r.removed && (Ce(), lo("locked"), await fs(), await ua(h), await on()), { ok: !1, left: r.left, removed: r.removed, restored: !1 };
+      return r.removed && (De(), lo("locked"), await fs(), await ya(h), await on()), { ok: !1, left: r.left, removed: r.removed, restored: !1 };
     }
     // ---- Signer hand-off (docs/sign-in-window.md) ----
     // The receiving side, first: a throwaway key for the hand-off to be sealed to.
     case "handoffBegin":
-      return he && b(he), he = oe(), { recipientPublicKey: P(he) };
+      return we && b(we), we = oe(), { recipientPublicKey: _(we) };
     // The sending side: this worker has the session, and seals the everyday
     // key (only that) to the receiving worker's throwaway key.
     case "handoffExport": {
-      const { everydayPrivateKey: n } = R(), r = oe(), s = t;
+      const { everydayPrivateKey: n } = A(), r = oe(), s = t;
       try {
-        return va(n, s.recipientPublicKey, r, s.app, {
+        return ba(n, s.recipientPublicKey, r, s.app, {
           ...s.site !== void 0 ? { site: s.site } : {},
           // Who they are, as a world is told: an application too (2026-12-04, the owner: applications get the
           // profile, picture and about, as a world does). It still signs only what the user read and allowed.
@@ -7639,7 +7642,7 @@ async function vs(e, t, o = "") {
           ...s.more !== void 0 ? { more: s.more } : {},
           // With the lock on, nothing is kept for any site: a key at rest in a site's storage would be a key
           // the lock does not cover. Every site is allowed for the visit, and asks at the sign-in address again.
-          ...A ? { visitOnly: !0 } : {},
+          ...R ? { visitOnly: !0 } : {},
           // When it was allowed, by this worker's clock, and where the user writes: what a signer needs to
           // find out later whether the site was taken back (docs/take-back.md).
           at: Date.now() / 1e3,
@@ -7656,7 +7659,7 @@ async function vs(e, t, o = "") {
     // Keep this hand-off for the site that asked, so the user is not asked again on its next page load. Only a
     // session that arrived by a hand-off is ever kept this way: a full session is never written as a grant.
     case "signerKeep": {
-      const { everydayPrivateKey: n } = R();
+      const { everydayPrivateKey: n } = A();
       if (!l.signerOnly) throw new Error("Only a signer-only session can be remembered for a site.");
       const r = t, s = Date.now() / 1e3;
       if (!l.remember) return { kept: !1 };
@@ -7664,14 +7667,14 @@ async function vs(e, t, o = "") {
       const i = l.family ?? l.memberOf;
       if (i && !ie(r.site, i)) throw new Error("This hand-off was for another site.");
       l.family && !(await j(h, r.site, s))?.permissions && await kt(h, r.site);
-      const a = Tw({ site: r.site, app: l.app, family: i, more: se(l.more) });
+      const a = Lw({ site: r.site, app: l.app, family: i, more: se(l.more) });
       let u = !0;
       for (const c of a) {
         if (l.app && i && c.site === i) {
           const d = await j(h, i, s);
-          if (d && P(d.everydayPrivateKey) === P(n)) continue;
+          if (d && _(d.everydayPrivateKey) === _(n)) continue;
         }
-        u = await ge(
+        u = await ve(
           h,
           {
             site: c.site,
@@ -7702,13 +7705,13 @@ async function vs(e, t, o = "") {
     // which says so and offers to secure it (docs/guest-accounts.md G3, G8).
     case "guestStatus": {
       const n = t.family, r = typeof n == "string" && V(n) ? await ee(h, n) : null;
-      return r ? { pubkey: P(r.key) } : {};
+      return r ? { pubkey: _(r.key) } : {};
     }
     // "Don't ask again in this world" (docs/no-allow.md NA2): only a world's own signer, for the account it holds
     // there, and only that world. Said by the person on BitLogin's page; the frame passes it on.
     case "noAskSet": {
       if (!l.signerOnly || !l.signer || !l.site || l.app) throw new Error("refused");
-      return { kept: await ip(h, l.site, l.signer.getPublicKey(), Date.now() / 1e3) };
+      return { kept: await fp(h, l.site, l.signer.getPublicKey(), Date.now() / 1e3) };
     }
     // For BitLogin's own /sites/ page: never a world's signer.
     case "noAskList": {
@@ -7719,13 +7722,13 @@ async function vs(e, t, o = "") {
       if (l.signerOnly) throw new Error("refused");
       const n = t;
       if (typeof n.site != "string") throw new Error("No world named.");
-      return await ap(h, n.site, typeof n.pubkey == "string" ? n.pubkey : void 0), {};
+      return await hp(h, n.site, typeof n.pubkey == "string" ? n.pubkey : void 0), {};
     }
     // Who is signed in to BitLogin, for a world's frame on BitLogin's own storage (docs/storage-access.md SA8, decided
     // 2026-12-09: being known needs no ask, acting does). Only the public key, name and picture.
     // A frame on its own store (a world's partition) is told nothing, as before.
     case "knownVisitor": {
-      if (!Le) return {};
+      if (!Oe) return {};
       const n = xt(await h.get(Ut).catch(() => {
       }));
       if (!n) return {};
@@ -7738,23 +7741,23 @@ async function vs(e, t, o = "") {
     // that world's site and its family, as the browser reported them. Sealed from one to the other: the page that
     // passes it sees nothing but the sealed box. Nothing is ever written the other way.
     case "liftReady": {
-      if (!Le) throw new Error("Only BitLogin's own storage takes what a world's store kept.");
-      const { site: n, family: r } = tr(t), s = Date.now() / 1e3, i = `${Mg}${n}`;
+      if (!Oe) throw new Error("Only BitLogin's own storage takes what a world's store kept.");
+      const { site: n, family: r } = tr(t), s = Date.now() / 1e3, i = `${Gg}${n}`;
       if (await h.get(i)) return { to: null, grant: !1, familyGrant: !1, guest: !1 };
       await h.set(i, String(Math.floor(s)));
-      const a = !await j(h, n, s), u = !!r && !await j(h, r, s), c = !!r && Oe(r);
+      const a = !await j(h, n, s), u = !!r && !await j(h, r, s), c = !!r && Ne(r);
       return !a && !u && !c ? { to: null, grant: a, familyGrant: u, guest: c } : { to: await Yn(h, s), grant: a, familyGrant: u, guest: c };
     }
     case "liftSeal": {
-      if (Le) throw new Error("Only a world's own store gives what it kept.");
+      if (Oe) throw new Error("Only a world's own store gives what it kept.");
       const { site: n, family: r } = tr(t), s = t;
       if (typeof s.to != "string" || !/^[0-9a-f]{64}$/u.test(s.to)) throw new Error("No box to seal to.");
-      const i = Date.now() / 1e3, a = [s.grant === !0 ? await j(h, n, i) : null, s.familyGrant === !0 && r ? await j(h, r, i) : null].filter((c) => c !== null), u = s.guest === !0 && r && Oe(r) ? await ee(h, r) : null;
+      const i = Date.now() / 1e3, a = [s.grant === !0 ? await j(h, n, i) : null, s.familyGrant === !0 && r ? await j(h, r, i) : null].filter((c) => c !== null), u = s.guest === !0 && r && Ne(r) ? await ee(h, r) : null;
       try {
         if (!a.length && !u) return { sealed: null };
         const c = oe();
         try {
-          const d = new B(c.slice()), y = JSON.stringify({ grants: a.map(wa), ...u ? { guest: u.phrase } : {} });
+          const d = new B(c.slice()), y = JSON.stringify({ grants: a.map(ga), ...u ? { guest: u.phrase } : {} });
           return { sealed: { senderPublicKey: d.getPublicKey(), payload: d.nip44Encrypt(s.to, y) } };
         } finally {
           b(c);
@@ -7765,7 +7768,7 @@ async function vs(e, t, o = "") {
       }
     }
     case "liftOpen": {
-      if (!Le) throw new Error("Only BitLogin's own storage takes what a world's store kept.");
+      if (!Oe) throw new Error("Only BitLogin's own storage takes what a world's store kept.");
       const { site: n, family: r } = tr(t), s = nr(t.sealed), i = await Qn(h, Date.now() / 1e3);
       if (!i || !s)
         throw i && b(i), new Error("Nothing to open.");
@@ -7777,19 +7780,19 @@ async function vs(e, t, o = "") {
       }
       const u = Date.now() / 1e3, c = [];
       for (const y of Array.isArray(a.grants) ? a.grants.slice(0, 2) : []) {
-        const f = pa(y);
+        const f = va(y);
         if (f)
           try {
             if (f.site !== n && f.site !== r || await j(h, f.site, u)) continue;
-            await ge(h, f, u) && c.push(f.site);
+            await ve(h, f, u) && c.push(f.site);
           } finally {
             b(f.everydayPrivateKey);
           }
       }
       let d = null;
-      if (typeof a.guest == "string" && r && Oe(r)) {
+      if (typeof a.guest == "string" && r && Ne(r)) {
         const y = await ee(h, r);
-        y ? (d = await ng(h, r, a.guest).catch(() => null) === P(y.key) ? "same" : "apart", b(y.key)) : d = await ur(h, r, a.guest).then(() => "kept").catch(() => null);
+        y ? (d = await lg(h, r, a.guest).catch(() => null) === _(y.key) ? "same" : "apart", b(y.key)) : d = await ur(h, r, a.guest).then(() => "kept").catch(() => null);
       }
       return { kept: c, guest: d };
     }
@@ -7798,11 +7801,11 @@ async function vs(e, t, o = "") {
     // signed in there once, and from then on in every world. Never where BitLogin's own storage has its lock on: a
     // sign-in there turns the lock off, and that is the person's to do.
     case "liftSessionReady": {
-      if (!Le) throw new Error("Only BitLogin's own storage takes a sign-in.");
+      if (!Oe) throw new Error("Only BitLogin's own storage takes a sign-in.");
       return await Ke(h) ? { to: null, why: "locked" } : { to: await Yn(h, Date.now() / 1e3) };
     }
     case "liftSessionSeal": {
-      if (Le) throw new Error("Only a world's own store gives its sign-in.");
+      if (Oe) throw new Error("Only a world's own store gives its sign-in.");
       const n = t.to;
       if (typeof n != "string" || !/^[0-9a-f]{64}$/u.test(n)) throw new Error("No box to seal to.");
       const s = l.signer && !l.signerOnly && l.everydayPrivateKey && l.accountId && l.recoveryPublicKey && l.activeCredentialEvent && l.activeRecoveryEvent ? {
@@ -7814,7 +7817,7 @@ async function vs(e, t, o = "") {
         ...l.connectionVaultRoot ? { connectionVaultRoot: l.connectionVaultRoot.slice() } : {},
         ...l.vaultKnown ? { vaultEnabled: l.connectionVaultRoot !== null } : {},
         everydayKeyDerived: l.everydayKeyDerived
-      } : await It(h, A).catch(() => null);
+      } : await It(h, R).catch(() => null);
       if (!s) return { sealed: null };
       const i = oe();
       try {
@@ -7834,7 +7837,7 @@ async function vs(e, t, o = "") {
       }
     }
     case "liftSessionOpen": {
-      if (!Le) throw new Error("Only BitLogin's own storage takes a sign-in.");
+      if (!Oe) throw new Error("Only BitLogin's own storage takes a sign-in.");
       const n = nr(t.sealed), r = await Qn(h, Date.now() / 1e3);
       if (!r || !n)
         throw r && b(r), new Error("Nothing to open.");
@@ -7849,8 +7852,8 @@ async function vs(e, t, o = "") {
         throw a && b(a), new Error("That isn't a sign-in.");
       if (await Ke(h))
         return b(a), { session: "locked" };
-      if (await je(h) !== "none") {
-        const c = P(a), d = {
+      if (await Ye(h) !== "none") {
+        const c = _(a), d = {
           everydayPrivateKey: a,
           accountId: s.accountId,
           recoveryPublicKey: s.recoveryPublicKey,
@@ -7864,7 +7867,7 @@ async function vs(e, t, o = "") {
           await Mt(h, d, null, z(c));
           const y = Jo(await ne(h), c, Date.now() / 1e3);
           for (const f of y.dropped) await Ae(h, z(f));
-          await Ne(h, y.list);
+          await Ce(h, y.list);
         } finally {
           b(a), d.connectionVaultRoot && b(d.connectionVaultRoot);
         }
@@ -7872,14 +7875,14 @@ async function vs(e, t, o = "") {
       }
       Z(), l.signer = new B(a.slice()), l.everydayPrivateKey = a, l.accountId = s.accountId, l.recoveryPublicKey = s.recoveryPublicKey, l.activeCredentialEvent = s.activeCredentialEvent, l.activeRecoveryEvent = s.activeRecoveryEvent, l.connectionVaultRoot = i(s.vaultRoot), l.vaultKnown = typeof s.vaultEnabled == "boolean", l.everydayKeyDerived = s.everydayKeyDerived === !0, l.signerOnly = !1;
       try {
-        await Pe();
+        await _e();
       } finally {
-        Ce();
+        De();
       }
       return { session: "kept" };
     }
     case "liftDone": {
-      if (Le) throw new Error("Only a world's own store lets go what it kept.");
+      if (Oe) throw new Error("Only a world's own store lets go what it kept.");
       const { site: n, family: r } = tr(t), s = t;
       for (const i of Array.isArray(s.kept) ? s.kept : []) (i === n || r && i === r) && await kt(h, i);
       return s.guest === !0 && r && await ko(h, r).catch(() => {
@@ -7890,26 +7893,26 @@ async function vs(e, t, o = "") {
     // window opened from it, seals what it keeps to that key, for that address only; the new address opens and keeps
     // it. The pages pass only the sealed box. Nothing at bitlogin.network is removed.
     case "moveReady": {
-      if (!Fi(U())) throw new Error("Only BitLogin's new address takes sign-ins brought from its other one.");
-      return !(await je(h) === "none" && (await ne(h)).length === 0 && !await Ke(h)) || await h.get(qi) ? { to: null } : { to: await Yn(h, Date.now() / 1e3) };
+      if (!Wi(L())) throw new Error("Only BitLogin's new address takes sign-ins brought from its other one.");
+      return !(await Ye(h) === "none" && (await ne(h)).length === 0 && !await Ke(h)) || await h.get(Ji) ? { to: null } : { to: await Yn(h, Date.now() / 1e3) };
     }
     case "moveSeal": {
       const n = t;
-      if (!My(U(), n.for)) throw new Error("Sign-ins kept here go only to BitLogin's own other address.");
+      if (!Gy(L(), n.for)) throw new Error("Sign-ins kept here go only to BitLogin's own other address.");
       if (typeof n.to != "string" || !/^[0-9a-f]{64}$/u.test(n.to)) throw new Error("No box to seal to.");
       const r = await Ke(h);
-      if (r && !A) return { sealed: null, locked: !0 };
+      if (r && !R) return { sealed: null, locked: !0 };
       const s = Date.now() / 1e3, i = [];
       try {
-        const a = await It(h, A).catch(() => null);
+        const a = await It(h, R).catch(() => null);
         a && i.push(a);
         const u = [];
         for (const y of await ne(h)) {
-          const f = await It(h, A, z(y.pubkey)).catch(() => null);
-          f && (i.push(f), u.push({ entry: y, session: Ji(f) }));
+          const f = await It(h, R, z(y.pubkey)).catch(() => null);
+          f && (i.push(f), u.push({ entry: y, session: Hi(f) }));
         }
         const c = await ee(h, mt).catch(() => null), d = [];
-        for (const y of await Nw(h).catch(() => [])) {
+        for (const y of await Uw(h).catch(() => [])) {
           if (y !== mt && !ie(y, mt)) continue;
           const f = await j(h, y, s).catch(() => null);
           f && d.push(f);
@@ -7918,11 +7921,11 @@ async function vs(e, t, o = "") {
           if (!a && !u.length && !c && !d.length) return { sealed: null };
           const y = JSON.stringify({
             v: 1,
-            ...r && A ? { lock: { record: r, key: Iy(A) } } : {},
-            ...a ? { active: Ji(a) } : {},
+            ...r && R ? { lock: { record: r, key: Vy(R) } } : {},
+            ...a ? { active: Hi(a) } : {},
             kept: u,
             ...c ? { guest: c.phrase } : {},
-            grants: d.map(wa)
+            grants: d.map(ga)
           }), f = oe();
           try {
             const w = new B(f.slice());
@@ -7940,7 +7943,7 @@ async function vs(e, t, o = "") {
       }
     }
     case "moveOpen": {
-      if (!Fi(U())) throw new Error("Only BitLogin's new address takes sign-ins brought from its other one.");
+      if (!Wi(L())) throw new Error("Only BitLogin's new address takes sign-ins brought from its other one.");
       const n = nr(t.sealed), r = await Qn(h, Date.now() / 1e3);
       if (!r || !n)
         throw r && b(r), new Error("Nothing to open.");
@@ -7950,58 +7953,58 @@ async function vs(e, t, o = "") {
       } finally {
         b(r);
       }
-      if (await je(h) !== "none" || (await ne(h)).length || await Ke(h)) throw new Error("Something is kept here already.");
+      if (await Ye(h) !== "none" || (await ne(h)).length || await Ke(h)) throw new Error("Something is kept here already.");
       const i = Date.now() / 1e3;
-      await h.set(qi, String(Math.floor(i)));
-      const a = s.lock && typeof s.lock == "object" ? s.lock : null, u = a ? Dy(a.key) : null;
-      if (a && (!u || !await hy(h, a.record)))
+      await h.set(Ji, String(Math.floor(i)));
+      const a = s.lock && typeof s.lock == "object" ? s.lock : null, u = a ? By(a.key) : null;
+      if (a && (!u || !await ky(h, a.record)))
         throw u && b(u), new Error("The lock didn't come with it.");
-      A && b(A), A = u;
+      R && b(R), R = u;
       let c = 0;
       const d = [];
       for (const p of Array.isArray(s.kept) ? s.kept.slice(0, 20) : []) {
-        const g = El(JSON.stringify([p?.entry]))[0], v = Wi(p?.session);
+        const g = Kl(JSON.stringify([p?.entry]))[0], v = ji(p?.session);
         if (!g || !v) {
           v && b(v.everydayPrivateKey);
           continue;
         }
         try {
-          if (P(v.everydayPrivateKey) !== g.pubkey) continue;
-          await Mt(h, v, A, z(g.pubkey)), d.push(g), c++;
+          if (_(v.everydayPrivateKey) !== g.pubkey) continue;
+          await Mt(h, v, R, z(g.pubkey)), d.push(g), c++;
         } finally {
           b(v.everydayPrivateKey), v.connectionVaultRoot && b(v.connectionVaultRoot);
         }
       }
-      d.length && await Ne(h, d);
+      d.length && await Ce(h, d);
       const y = typeof s.guest == "string" ? await ur(h, mt, s.guest).then(() => !0, () => !1) : !1;
       let f = 0;
       for (const p of Array.isArray(s.grants) ? s.grants.slice(0, 200) : []) {
-        const g = pa(p);
+        const g = va(p);
         if (g)
           try {
             if (g.site !== mt && !ie(g.site, mt)) continue;
-            await ge(h, g, i) && f++;
+            await ve(h, g, i) && f++;
           } finally {
             b(g.everydayPrivateKey);
           }
       }
-      const w = Wi(s.active);
+      const w = ji(s.active);
       if (w) {
         Z(), l.signer = new B(w.everydayPrivateKey.slice()), l.everydayPrivateKey = w.everydayPrivateKey, l.accountId = w.accountId, l.recoveryPublicKey = w.recoveryPublicKey, l.activeCredentialEvent = w.activeCredentialEvent, l.activeRecoveryEvent = w.activeRecoveryEvent, l.connectionVaultRoot = w.connectionVaultRoot ?? null, l.vaultKnown = typeof w.vaultEnabled == "boolean", l.everydayKeyDerived = w.everydayKeyDerived === !0, l.signerOnly = !1;
-        const p = P(w.everydayPrivateKey);
-        await Pe(), d.some((g) => g.pubkey === p) || c++;
+        const p = _(w.everydayPrivateKey);
+        await _e(), d.some((g) => g.pubkey === p) || c++;
       }
-      return A && Wn(A), Ce(), { accounts: c, guest: y, grants: f, locked: !!a };
+      return R && Wn(R), De(), { accounts: c, guest: y, grants: f, locked: !!a };
     }
     case "signerRestore": {
-      const n = t, r = Ow(await j(h, n.site, Date.now() / 1e3), n.asApplication === !0), s = !r && n.family !== void 0 && V(n.family) && ie(n.site, n.family) ? n.family : null, i = r ?? (s ? await j(h, s, Date.now() / 1e3) : null), a = n.asApplication === !0 && Rd(n.site) ? Ct(n.permissions) : null;
-      if (!i && n.visitor === !0 && Le && (n.asApplication !== !0 || a && Dt(n.site, a))) {
-        const u = await Cg(n.site, a);
+      const n = t, r = xw(await j(h, n.site, Date.now() / 1e3), n.asApplication === !0), s = !r && n.family !== void 0 && V(n.family) && ie(n.site, n.family) ? n.family : null, i = r ?? (s ? await j(h, s, Date.now() / 1e3) : null), a = n.asApplication === !0 && Cd(n.site) ? Ct(n.permissions) : null;
+      if (!i && n.visitor === !0 && Oe && (n.asApplication !== !0 || a && Dt(n.site, a))) {
+        const u = await $g(n.site, a);
         if (u) return u;
       }
       if (!i || s && i.site !== s) {
-        const u = n.family !== void 0 && V(n.family) && ie(n.site, n.family) && Oe(n.family) ? n.family : null, c = u ? n.guest === !0 ? await Yp(h, u).catch(() => null) : await ee(h, u) : null;
-        return c ? (Z(), l.signer = new B(c.key), l.everydayPrivateKey = c.key, l.signerOnly = !0, l.app = null, l.site = n.site, await yn(), l.guest = u, l.remember = !1, l.profile = null, l.relays = [], l.more = await Qa(n.site, l.signer.getPublicKey(), Date.now() / 1e3), { restored: !0, everydayPublicKey: l.signer.getPublicKey(), until: Math.floor(Date.now() / 1e3) + mg, signed: [], guest: !0, ...l.more.length ? { more: l.more } : {} }) : { restored: !1 };
+        const u = n.family !== void 0 && V(n.family) && ie(n.site, n.family) && Ne(n.family) ? n.family : null, c = u ? n.guest === !0 ? await ng(h, u).catch(() => null) : await ee(h, u) : null;
+        return c ? (Z(), l.signer = new B(c.key), l.everydayPrivateKey = c.key, l.signerOnly = !0, l.app = null, l.site = n.site, await yn(), l.guest = u, l.remember = !1, l.profile = null, l.relays = [], l.more = await Za(n.site, l.signer.getPublicKey(), Date.now() / 1e3), { restored: !0, everydayPublicKey: l.signer.getPublicKey(), until: Math.floor(Date.now() / 1e3) + Kg, signed: [], guest: !0, ...l.more.length ? { more: l.more } : {} }) : { restored: !1 };
       }
       return Z(), l.signer = new B(i.everydayPrivateKey), l.everydayPrivateKey = i.everydayPrivateKey, l.signerOnly = !0, l.app = i.permissions ? { site: i.site, permissions: i.permissions } : null, l.site = s ? n.site : i.site, await yn(), l.family = s, l.memberOf = !s && i.memberOf ? i.memberOf : null, l.device = i.device ?? null, l.deviceGrant = i.deviceGrant ?? null, l.vr = i.vr === !0, l.profile = i.profile ?? null, l.remember = !0, l.grantAt = go(i), l.relays = i.relays ?? [], l.more = s ? [] : i.more ?? [], {
         restored: !0,
@@ -8022,10 +8025,10 @@ async function vs(e, t, o = "") {
     }
     // Count a signature against the site, where reloading the page can't lose the count.
     case "signerTouch": {
-      const { everydayPrivateKey: n } = R();
+      const { everydayPrivateKey: n } = A();
       if (!l.signerOnly) throw new Error("Only a signer-only session is counted for a site.");
       const r = t, s = Date.now() / 1e3, i = await j(h, l.family && ie(r.site, l.family) ? l.family : r.site, s);
-      return i && P(i.everydayPrivateKey) === P(n) && await ge(
+      return i && _(i.everydayPrivateKey) === _(n) && await ve(
         h,
         { ...i, signed: Array.isArray(r.signed) ? r.signed : [], ...Array.isArray(r.signedPass) ? { signedPass: r.signedPass } : {}, ...i.permissions ? { signedSensitive: Array.isArray(r.signedSensitive) ? r.signedSensitive : [] } : {} },
         s
@@ -8036,8 +8039,8 @@ async function vs(e, t, o = "") {
     case "signerForget": {
       const n = t.site;
       await kt(h, n);
-      const r = t.family, s = r && V(r) && ie(n, r) ? await j(h, r, Date.now() / 1e3) : null, i = s && l.everydayPrivateKey && P(s.everydayPrivateKey) === P(l.everydayPrivateKey), a = l.family ?? l.memberOf ?? (i ? r : null);
-      a && ie(n, a) && await kt(h, a), await h.delete(Po + n).catch(() => {
+      const r = t.family, s = r && V(r) && ie(n, r) ? await j(h, r, Date.now() / 1e3) : null, i = s && l.everydayPrivateKey && _(s.everydayPrivateKey) === _(l.everydayPrivateKey), a = l.family ?? l.memberOf ?? (i ? r : null);
+      a && ie(n, a) && await kt(h, a), await h.delete(_o + n).catch(() => {
       }), await h.delete(gs + n).catch(() => {
       });
       for (const u of ["save", "follow", "seal", "unwrap", "reach", "score", "achieve"])
@@ -8051,7 +8054,7 @@ async function vs(e, t, o = "") {
     // session only, and only for the site its hand-off was sealed for.
     case "signerHold":
     case "signerHeld": {
-      const { signer: n } = R();
+      const { signer: n } = A();
       if (!l.signerOnly) throw new Error("Only a site's signer holds receipts for it.");
       const r = Re(t.site);
       if (!r) throw new Error("That is not a site.");
@@ -8059,10 +8062,10 @@ async function vs(e, t, o = "") {
       const s = n.getPublicKey();
       if (e === "signerHold") {
         const i = t.receipts, a = (Array.isArray(i) ? i.slice(0, Di) : []).filter((u) => !!u && typeof u == "object" && u.kind === 30078 && typeof u.content == "string" && u.content.length <= 8e3 && D(u));
-        return await h.set(Po + r, JSON.stringify({ pubkey: s, receipts: a })), {};
+        return await h.set(_o + r, JSON.stringify({ pubkey: s, receipts: a })), {};
       }
       try {
-        const i = JSON.parse(await h.get(Po + r) ?? "null");
+        const i = JSON.parse(await h.get(_o + r) ?? "null");
         return { receipts: i?.pubkey === s && Array.isArray(i.receipts) ? i.receipts.slice(0, Di) : [] };
       } catch {
         return { receipts: [] };
@@ -8072,10 +8075,10 @@ async function vs(e, t, o = "") {
     // one-time key made here, an offer naming the code by hash, and the phone's notes heard. What arrives is the same
     // sealed hand-off an Allow sends, opened once and taken up as one.
     case "pairBegin": {
-      Vi();
+      qi();
       const n = t, r = Re(n.site);
       if (!r) throw new Error("That is not a site.");
-      return xe?.cancel(), xe = await Ca({ relayUrls: K, site: r, device: typeof n.device == "string" ? n.device.slice(0, 48) : "a device" }), { code: xe.code, expires: xe.expires };
+      return xe?.cancel(), xe = await Ma({ relayUrls: K, site: r, device: typeof n.device == "string" ? n.device.slice(0, 48) : "a device" }), { code: xe.code, expires: xe.expires };
     }
     case "pairPoll": {
       if (!xe) return { status: "ended" };
@@ -8103,9 +8106,9 @@ async function vs(e, t, o = "") {
       if (n.create === !0 && !zn) throw new Error("That isn't offered yet.");
       let r;
       if (n.scanned !== void 0) {
-        if (!Ye(U())) throw new Error("That is done at BitLogin's own address.");
+        if (!Ue(L())) throw new Error("That is done at BitLogin's own address.");
         if (n.create === !0) throw new Error("An account is made from a typed code only.");
-        const c = Cy(n.scanned);
+        const c = $y(n.scanned);
         if (!c) throw new Error("That isn't a BitLogin code.");
         r = { phoneKey: c.phoneKey, secret: c.secret };
       }
@@ -8113,22 +8116,22 @@ async function vs(e, t, o = "") {
       if (!s) throw new Error("That is not a site.");
       let i;
       if (n.account !== void 0) {
-        if (!Ye(U())) throw new Error("That is done at BitLogin's own address.");
+        if (!Ue(L())) throw new Error("That is done at BitLogin's own address.");
         if (l.signerOnly || l.deviceGrant) throw new Error("That is done at BitLogin's own address.");
-        if (!he || n.account !== P(he)) throw new Error("That is not this page's key.");
+        if (!we || n.account !== _(we)) throw new Error("That is not this page's key.");
         if (n.create === !0) throw new Error("That isn't offered with an account made on the phone.");
-        i = { key: n.account, page: U() };
+        i = { key: n.account, page: L() };
       }
-      if (n.to === void 0 && !(i && s === U())) throw new Error("That is not a signer's key.");
+      if (n.to === void 0 && !(i && s === L())) throw new Error("That is not a signer's key.");
       if (n.to !== void 0 && (typeof n.to != "string" || !/^[0-9a-f]{64}$/u.test(n.to))) throw new Error("That is not a signer's key.");
-      we?.cancel();
+      pe?.cancel();
       const a = n.wants === void 0 ? null : Ct(n.wants), u = a && Dt(s, a) ? a : void 0;
-      return we = await Ca({ relayUrls: K, site: s, device: typeof n.device == "string" ? n.device.slice(0, 48) : "a device", ...typeof n.to == "string" ? { to: n.to } : {}, ...n.create === !0 ? { create: !0 } : {}, ...u && typeof n.to == "string" ? { wants: u } : {}, ...i ? { account: i } : {}, ...r ? { qr: r } : {} }), { code: we.code, expires: we.expires };
+      return pe = await Ma({ relayUrls: K, site: s, device: typeof n.device == "string" ? n.device.slice(0, 48) : "a device", ...typeof n.to == "string" ? { to: n.to } : {}, ...n.create === !0 ? { create: !0 } : {}, ...u && typeof n.to == "string" ? { wants: u } : {}, ...i ? { account: i } : {}, ...r ? { qr: r } : {} }), { code: pe.code, expires: pe.expires };
     }
     case "headsetPoll": {
-      if (!we) return { status: "ended" };
-      const n = we.state();
-      return n.status === "paired" && (Eo = we, we = null), { status: n.status, ...n.number !== void 0 ? { number: n.number } : {}, ...n.sealed ? { sealed: n.sealed } : {}, ...n.account ? { account: n.account } : {}, ...n.phone ? { phone: n.phone } : {} };
+      if (!pe) return { status: "ended" };
+      const n = pe.state();
+      return n.status === "paired" && (Eo = pe, pe = null), { status: n.status, ...n.number !== void 0 ? { number: n.number } : {}, ...n.sealed ? { sealed: n.sealed } : {}, ...n.account ? { account: n.account } : {}, ...n.phone ? { phone: n.phone } : {} };
     }
     // Way 1, after the hand-off: whether the world took the grant, told to the phone that sent it, so the phone says
     // "Signed in on the headset" rather than "Sent." (2026-12-07). Once; the key is wiped after.
@@ -8139,8 +8142,8 @@ async function vs(e, t, o = "") {
     // The guest's phrase, sealed by the world's signer to the phone that typed this page's number: passed on, unread.
     case "headsetSend": {
       const n = t.sealed;
-      if (!we || !n || typeof n.senderPublicKey != "string" || !/^[0-9a-f]{64}$/u.test(n.senderPublicKey) || typeof n.payload != "string" || n.payload.length > 4e3) throw new Error("Nothing to send.");
-      return await we.send(JSON.stringify({ phrase: { senderPublicKey: n.senderPublicKey, payload: n.payload } })), {};
+      if (!pe || !n || typeof n.senderPublicKey != "string" || !/^[0-9a-f]{64}$/u.test(n.senderPublicKey) || typeof n.payload != "string" || n.payload.length > 4e3) throw new Error("Nothing to send.");
+      return await pe.send(JSON.stringify({ phrase: { senderPublicKey: n.senderPublicKey, payload: n.payload } })), {};
     }
     // In a world's signer frame, signed in as its family's guest: that guest's phrase, sealed to a phone's throwaway
     // key with a key made for this alone. Asked by BitLogin's own headset page through the signer, never by a world.
@@ -8154,12 +8157,12 @@ async function vs(e, t, o = "") {
     }
     case "carrySeal": {
       const n = t, r = String(n.site ?? "");
-      if (!Ad.includes(r)) throw fe("address");
+      if (!Nd.includes(r)) throw fe("address");
       if (typeof n.to != "string" || !/^[0-9a-f]{64}$/u.test(n.to)) throw fe("box");
-      const s = await ee(h, Md);
+      const s = await ee(h, Ud);
       if (!s) throw fe("none");
       try {
-        if (!await eg(h, Date.now() / 1e3)) throw fe("slow");
+        if (!await ag(h, Date.now() / 1e3)) throw fe("slow");
         const i = oe();
         try {
           const a = new B(i.slice());
@@ -8195,12 +8198,12 @@ async function vs(e, t, o = "") {
     // G6a): a one-time key for the world's BitLogin frame to seal the guest's phrase to, then the phrase opened and kept
     // as a phone keeps a headset's, for the sign-up here ("fromPaired"). Only at BitLogin's own sign-in addresses.
     case "windowGuestReady": {
-      if (!Ye(U())) throw new Error("That is done at BitLogin's own address.");
-      return { to: await rg(h, Date.now() / 1e3) };
+      if (!Ue(L())) throw new Error("That is done at BitLogin's own address.");
+      return { to: await ug(h, Date.now() / 1e3) };
     }
     case "windowGuestOpen": {
-      if (!Ye(U())) throw new Error("That is done at BitLogin's own address.");
-      const n = Ni(t.sealed), r = await og(h, Date.now() / 1e3);
+      if (!Ue(L())) throw new Error("That is done at BitLogin's own address.");
+      const n = Ni(t.sealed), r = await dg(h, Date.now() / 1e3);
       if (!r) throw new Error("That took too long. Press it again.");
       try {
         if (!n) throw new Error("The guest account didn't arrive.");
@@ -8211,7 +8214,7 @@ async function vs(e, t, o = "") {
           throw new Error("The guest account didn't arrive.");
         }
         if (typeof s != "string") throw new Error("The guest account didn't arrive.");
-        return { pubkey: await Ta(h, s, Date.now() / 1e3) };
+        return { pubkey: await Na(h, s, Date.now() / 1e3) };
       } finally {
         b(r);
       }
@@ -8220,7 +8223,7 @@ async function vs(e, t, o = "") {
       const n = t.to;
       if (!l.signerOnly || !l.guest || typeof n != "string" || !/^[0-9a-f]{64}$/u.test(n)) throw new Error("No guest account is signed in here.");
       const r = await ee(h, l.guest);
-      if (!r || P(r.key) !== l.signer?.getPublicKey()) throw new Error("No guest account is signed in here.");
+      if (!r || _(r.key) !== l.signer?.getPublicKey()) throw new Error("No guest account is signed in here.");
       const s = oe();
       try {
         const i = new B(s.slice());
@@ -8239,14 +8242,14 @@ async function vs(e, t, o = "") {
       const s = await I.phone.pick(r, n.number);
       if (!s)
         throw I = null, new Error("Not the number the headset shows.");
-      return I.picked = { offer: r.id, pubkey: await Ta(h, s, Date.now() / 1e3) }, {};
+      return I.picked = { offer: r.id, pubkey: await Na(h, s, Date.now() / 1e3) }, {};
     }
     case "headsetCancel":
-      return we?.cancel(), we = null, {};
+      return pe?.cancel(), pe = null, {};
     // The phone's side, at BitLogin's own /pair, signed in: find the offer by its code, the number to match, and the
     // answer: the hand-off an Allow would send that site, sealed to the headset's one-time key, with a device id.
     case "pairFind": {
-      I?.phone.stop(), I = { phone: Da({ relayUrls: K }), offers: /* @__PURE__ */ new Map(), numbers: /* @__PURE__ */ new Map() };
+      I?.phone.stop(), I = { phone: Ia({ relayUrls: K }), offers: /* @__PURE__ */ new Map(), numbers: /* @__PURE__ */ new Map() };
       const n = await I.phone.find(String(t.code ?? ""));
       for (const r of n) I.offers.set(r.id, r);
       return { offers: n };
@@ -8255,7 +8258,7 @@ async function vs(e, t, o = "") {
     // answered it. One device answering is found as a typed code's offer is, and goes on the same way: its number
     // (four digits, Q4), the question, the answer. Two or more are all refused, and told so.
     case "pairQrShow":
-      return I?.phone.stop(), I = { phone: Da({ relayUrls: K }), offers: /* @__PURE__ */ new Map(), numbers: /* @__PURE__ */ new Map() }, I.phone.qrShow(U());
+      return I?.phone.stop(), I = { phone: Ia({ relayUrls: K }), offers: /* @__PURE__ */ new Map(), numbers: /* @__PURE__ */ new Map() }, I.phone.qrShow(L());
     case "pairQrPoll": {
       if (!I) return { status: "expired" };
       const { phone: n, offers: r } = I, s = n.qrPoll();
@@ -8281,11 +8284,11 @@ async function vs(e, t, o = "") {
       return I.numbers.set(n.id, s), { number: s };
     }
     case "pairAnswer": {
-      const { everydayPrivateKey: n } = R();
+      const { everydayPrivateKey: n } = A();
       if (l.signerOnly) throw new Error("A headset is signed in from BitLogin's own page only.");
       const r = t, s = I?.offers.get(String(r.offer ?? ""));
       if (!I || !s) throw new Error("That headset isn't being paired here.");
-      if (!s.to && !s.account && Vi(), s.account && (!s.page || !Ye(s.page))) {
+      if (!s.to && !s.account && qi(), s.account && (!s.page || !Ue(s.page))) {
         const { phone: g } = I;
         throw I = null, await g.end(s).catch(() => {
         }), new Error("That isn't BitLogin's own page, so nothing was sent.");
@@ -8299,19 +8302,19 @@ async function vs(e, t, o = "") {
         throw I = null, await g.end(s).catch(() => {
         }), new Error("Not the number the headset shows.");
       }
-      if (r.family !== void 0 && (typeof r.family != "string" || !V(r.family) || !ie(s.site, r.family) || !Oe(r.family))) throw new Error("Not that site's family.");
-      const u = ut(be(16)), c = oe();
+      if (r.family !== void 0 && (typeof r.family != "string" || !V(r.family) || !ie(s.site, r.family) || !Ne(r.family))) throw new Error("Not that site's family.");
+      const u = $e(he(16)), c = oe();
       let d = !1;
       const y = r.vr === !0;
       if (y && !zn) throw new Error("VR way isn't offered yet.");
-      const f = Ua && !y ? oe() : null;
+      const f = Ga && !y ? oe() : null;
       let w = null;
       if (f) {
-        const g = typeof r.family == "string" ? r.family : null, v = g ? Oe(g) : Co(s.site) !== null, m = A ? 86400 : v ? zy : 7 * 86400;
-        w = l.signer.signEvent(jy({ device: P(f), origin: g ?? s.site, expires: Math.floor(Date.now() / 1e3) + m, label: s.device }));
+        const g = typeof r.family == "string" ? r.family : null, v = g ? Ne(g) : Co(s.site) !== null, m = R ? 86400 : v ? of : 7 * 86400;
+        w = l.signer.signEvent(ef({ device: _(f), origin: g ?? s.site, expires: Math.floor(Date.now() / 1e3) + m, label: s.device }));
       }
       try {
-        const g = s.wants && s.to && !f ? { site: s.site, permissions: s.wants } : void 0, v = s.account && s.page && i ? gg(
+        const g = s.wants && s.to && !f ? { site: s.site, permissions: s.wants } : void 0, v = s.account && s.page && i ? Pg(
           {
             everydayPrivateKey: n,
             accountId: l.accountId,
@@ -8329,12 +8332,12 @@ async function vs(e, t, o = "") {
         if (d = !!v, !s.to)
           await I.phone.answer(s, null, v);
         else {
-          const m = va(f ?? n, s.to ?? s.key, c, g, {
+          const m = ba(f ?? n, s.to ?? s.key, c, g, {
             site: s.site,
             ...l.profile ? { profile: l.profile } : {},
             remember: !0,
             ...typeof r.family == "string" ? { family: r.family } : {},
-            ...A ? { visitOnly: !0 } : {},
+            ...R ? { visitOnly: !0 } : {},
             at: Date.now() / 1e3,
             relays: l.relays,
             device: u,
@@ -8347,7 +8350,7 @@ async function vs(e, t, o = "") {
         b(c);
       }
       Xn = { phone: I.phone, offer: s }, I = null;
-      const p = f ? P(f) : null;
+      const p = f ? _(f) : null;
       return f && b(f), { device: u, ...p ? { deviceKey: p } : {}, ...s.account ? { account: d } : {} };
     }
     // Way 1 on the phone, after "Sent.": what the headset said of it. true: the world took it; false: it didn't; null:
@@ -8362,26 +8365,26 @@ async function vs(e, t, o = "") {
     // was made in VR here. The amount is the frame's own reading; the site is the session's. No relays named: no notice.
     case "vrNotice": {
       const n = t;
-      if (typeof n.shown == "string" && n.shown.length > 0 && n.shown.length <= 200 && n.paid === void 0) return { sent: await Pt({ shown: n.shown }) };
+      if (typeof n.shown == "string" && n.shown.length > 0 && n.shown.length <= 200 && n.paid === void 0) return { sent: await _t({ shown: n.shown }) };
       if (!Number.isSafeInteger(n.paid) || n.paid <= 0) throw new Error("refused");
-      return { sent: await Pt({ paid: n.paid }) };
+      return { sent: await _t({ paid: n.paid }) };
     }
     // Whether a profile or relay list a world proposes would be signed in VR: asked before it is put to the person,
     // so a no comes before the press. The same floor is held again where it is signed (`signEvent`).
     case "vrProposeCheck": {
-      if (R(), !l.signerOnly || !l.vr || !l.site) throw new Error(J);
+      if (A(), !l.signerOnly || !l.vr || !l.site) throw new Error(J);
       const n = Gi(t.event, l.site, Date.now() / 1e3);
       if (!n || n.kind === 5) throw new Error(J);
-      return await Ha(n), {};
+      return await za(n), {};
     }
     // A deletion in VR. Only notes this worker fetched from the person's relays and found to be theirs, of a kind a
     // world may post, and posted through this world or its family. Built and signed here: nothing a world wrote is in
     // it but the reason. One note not found, or not that, and nothing is deleted.
     case "vrDelete": {
-      const { signer: n } = R();
+      const { signer: n } = A();
       if (!l.signerOnly || !l.vr || !l.site) throw new Error(J);
       const r = t, s = Array.isArray(r.ids) ? [...new Set(r.ids.filter((p) => typeof p == "string" && /^[0-9a-f]{64}$/u.test(p)))] : [];
-      if (!Array.isArray(r.ids) || s.length !== r.ids.length || s.length === 0 || s.length > Fy) throw new Error(J);
+      if (!Array.isArray(r.ids) || s.length !== r.ids.length || s.length === 0 || s.length > Qy) throw new Error(J);
       const i = n.getPublicKey(), a = [.../* @__PURE__ */ new Set([...l.relays, ...K, ...W])].slice(0, 12);
       if (a.length === 0) throw new Error("Your relays couldn't be asked just now, so nothing was deleted. Try again.");
       const u = q(a);
@@ -8391,42 +8394,42 @@ async function vs(e, t, o = "") {
       } finally {
         u.closeAll();
       }
-      const d = l.family ?? l.guest ?? null, y = s.map((p) => c.find((g) => g.id === p && qy(g, { me: i, site: l.site, family: d })) ?? null);
+      const d = l.family ?? l.guest ?? null, y = s.map((p) => c.find((g) => g.id === p && zy(g, { me: i, site: l.site, family: d })) ?? null);
       if (y.some((p) => !p)) throw new Error(`Only notes you posted through this world can be deleted from here. ${J}`);
-      const f = y.map(Wy);
+      const f = y.map(Xy);
       if (r.dry === !0) return { lines: f };
-      const w = n.signEvent(Jy(y, r.reason, l.site, Date.now() / 1e3));
-      return Pt({ deleted: s.length }).catch(() => 0), { lines: f, event: w };
+      const w = n.signEvent(Zy(y, r.reason, l.site, Date.now() / 1e3));
+      return _t({ deleted: s.length }).catch(() => 0), { lines: f, event: w };
     }
     // "Payments made in VR", on BitLogin's own pages: read from the wallet's own history, where a payment made in VR
     // names its site inside the encrypted line. Not the notice: that may never have arrived.
     // The apps the person signed in to with the widget inside them (TB11.2): for /sites/, on BitLogin's own page. Each
     // with when it was first signed in at, and when it was last taken back, if it was.
     case "signedInList": {
-      const { signer: n } = R();
+      const { signer: n } = A();
       if (l.signerOnly) throw new Error("This is listed on BitLogin's own page.");
       const r = n.getPublicKey(), s = Date.now() / 1e3, i = q([.../* @__PURE__ */ new Set([...X(l.relays), ...K])].slice(0, 12));
       let a;
       try {
-        a = (await i.queryQuorum({ kinds: [ct], authors: [r], "#d": [Tt, rr], limit: 4 }, 5e3)).outcomes.flatMap((g) => g.events);
+        a = (await i.queryQuorum({ kinds: [lt], authors: [r], "#d": [Tt, rr], limit: 4 }, 5e3)).outcomes.flatMap((g) => g.events);
       } finally {
         i.closeAll();
       }
-      const u = uc(a, r, Tt, s);
+      const u = fc(a, r, Tt, s);
       let c = null;
       try {
         c = u ? xo(JSON.parse(n.nip44Decrypt(r, u.content))) : null;
       } catch {
         c = null;
       }
-      const d = qn(a, r, s), y = await To(r, d ? Zn(n, d.content) : null, s), f = await Ba(r), w = y ? Mo(y, f, s) : f, p = (g) => {
+      const d = qn(a, r, s), y = await To(r, d ? Zn(n, d.content) : null, s), f = await Fa(r), w = y ? Mo(y, f, s) : f, p = (g) => {
         const v = w.sites.find((m) => m.site === g)?.before ?? 0;
         return Math.max(v, w.allBefore);
       };
       return { apps: (c?.apps ?? []).map((g) => ({ ...g, ...p(g.site) >= g.at ? { takenBackAt: p(g.site) } : {} })) };
     }
     case "vrPayments": {
-      const { signer: n } = R();
+      const { signer: n } = A();
       if (l.signerOnly) throw new Error("This is listed on BitLogin's own page.");
       const r = n.getPublicKey(), s = q([.../* @__PURE__ */ new Set([...l.relays, ...K, ...W])].slice(0, 12));
       try {
@@ -8436,7 +8439,7 @@ async function vs(e, t, o = "") {
           a.add(c.id);
           let d = null;
           try {
-            d = Kd(n.nip44Decrypt(r, c.content));
+            d = Od(n.nip44Decrypt(r, c.content));
           } catch {
             d = null;
           }
@@ -8449,12 +8452,12 @@ async function vs(e, t, o = "") {
     }
     // VR way turned off in the world itself (the safe direction, so a press in VR may do it): at once, and kept.
     case "vrOff": {
-      if (R(), !l.signerOnly || !l.vr) return {};
+      if (A(), !l.signerOnly || !l.vr) return {};
       l.vr = !1;
       const n = l.family ?? l.site, r = n ? await j(h, n, Date.now() / 1e3) : null;
       if (r?.vr) {
         const { vr: s, ...i } = r;
-        await ge(h, i, Date.now() / 1e3);
+        await ve(h, i, Date.now() / 1e3);
       }
       return {};
     }
@@ -8463,13 +8466,13 @@ async function vs(e, t, o = "") {
     // No key is handed over: the site's own grant is written beside the family's, with the same key, exactly the parts
     // the card showed added, as the window's "Allow, and let it…" writes it. Never money (VS3a): `more` names none.
     case "vrAllowMore": {
-      const { everydayPrivateKey: n } = R();
+      const { everydayPrivateKey: n } = A();
       if (l.guest) {
         const y = l.guest;
         if (!l.signerOnly || !l.site || l.app || l.deviceGrant || !co(y) || !ie(l.site, y)) throw new Error(J);
-        const f = se(t.more), w = await ee(h, y), p = w ? P(w.key) === P(n) : !1;
+        const f = se(t.more), w = await ee(h, y), p = w ? _(w.key) === _(n) : !1;
         if (w && b(w.key), !f.length || !p) throw new Error(J);
-        const g = Date.now() / 1e3, v = P(n), m = se([...await Qa(l.site, v, g), ...l.more, ...f]);
+        const g = Date.now() / 1e3, v = _(n), m = se([...await Za(l.site, v, g), ...l.more, ...f]);
         return await h.set(gs + l.site, JSON.stringify({ v: 1, pubkey: v, more: m, until: At(g, m) })), l.more = m, { more: m };
       }
       const r = l.family ?? l.memberOf;
@@ -8478,11 +8481,11 @@ async function vs(e, t, o = "") {
       const s = se(t.more);
       if (!s.length) throw new Error(J);
       const i = Date.now() / 1e3, a = await j(h, r, i);
-      if (!a || !a.vr || P(a.everydayPrivateKey) !== P(n)) throw new Error(J);
+      if (!a || !a.vr || _(a.everydayPrivateKey) !== _(n)) throw new Error(J);
       const u = await j(h, l.site, i);
-      if (u?.permissions || u && P(u.everydayPrivateKey) !== P(n)) throw new Error(J);
+      if (u?.permissions || u && _(u.everydayPrivateKey) !== _(n)) throw new Error(J);
       const c = se([...u?.more ?? [], ...l.more, ...s]);
-      if (!await ge(
+      if (!await ve(
         h,
         {
           site: l.site,
@@ -8501,23 +8504,23 @@ async function vs(e, t, o = "") {
         },
         i
       )) throw new Error(J);
-      return l.more = c, Pt({ allowed: s, as: a.name ?? "" }).catch(() => 0), { more: c };
+      return l.more = c, _t({ allowed: s, as: a.name ?? "" }).catch(() => 0), { more: c };
     }
     // Allow in VR for an application's own client (docs/vr-way.md): its set, as its page declared it, at the press on
     // BitLogin's card. As the window writes an application allowed with its family (SF5a): its own grant at its own
     // address, with its set and the family named, the family's grant left as it is. Same key; nothing handed over.
     // Never a guest's, never a set that touches money (VS3a), never one this address may not hold.
     case "vrAllowApp": {
-      const { everydayPrivateKey: n } = R(), r = l.family;
+      const { everydayPrivateKey: n } = A(), r = l.family;
       if (!l.signerOnly || !l.vr || !l.site || !r || l.app || l.deviceGrant || l.guest) throw new Error(J);
       if (!co(r) || !ie(l.site, r)) throw new Error(J);
       const s = Ct(t.permissions);
-      if (!s || !Dt(l.site, s) || ey(s)) throw new Error(J);
+      if (!s || !Dt(l.site, s) || oy(s)) throw new Error(J);
       const i = Date.now() / 1e3, a = await j(h, r, i);
-      if (!a || !a.vr || P(a.everydayPrivateKey) !== P(n)) throw new Error(J);
+      if (!a || !a.vr || _(a.everydayPrivateKey) !== _(n)) throw new Error(J);
       const u = await j(h, l.site, i);
-      if (u && P(u.everydayPrivateKey) !== P(n)) throw new Error(J);
-      if (!await ge(
+      if (u && _(u.everydayPrivateKey) !== _(n)) throw new Error(J);
+      if (!await ve(
         h,
         {
           site: l.site,
@@ -8535,44 +8538,44 @@ async function vs(e, t, o = "") {
         },
         i
       )) throw new Error(J);
-      return Pt({ app: Co(l.site) ?? "", as: a.name ?? "" }).catch(() => 0), { kept: !0 };
+      return _t({ app: Co(l.site) ?? "", as: a.name ?? "" }).catch(() => 0), { kept: !0 };
     }
     // Way 2, on the phone: sign a headset's own key out, on the account's public list of devices signed out (kind
     // 37312), joined onto the newest list found. Worlds read it, and so does the headset's own signer.
     case "devicesOut": {
-      const { signer: n } = R();
+      const { signer: n } = A();
       if (l.signerOnly) throw new Error("A headset is signed out from BitLogin's own page only.");
       const r = String(t.deviceKey ?? "");
       if (!/^[0-9a-f]{64}$/u.test(r)) throw new Error("That is not a device's key.");
       const s = n.getPublicKey(), i = q([.../* @__PURE__ */ new Set([...W, ...K])].slice(0, 8));
       let a;
       try {
-        a = Fe((await i.queryQuorum({ kinds: [We], authors: [s], limit: 2 }, 4e3)).outcomes.flatMap((d) => d.events), s);
+        a = We((await i.queryQuorum({ kinds: [je], authors: [s], limit: 2 }, 4e3)).outcomes.flatMap((d) => d.events), s);
       } finally {
         i.closeAll();
       }
       const u = [.../* @__PURE__ */ new Set([...a, ...K])].slice(0, 16), c = q(u);
       try {
-        const d = await c.queryQuorum({ kinds: [Jn], authors: [s], "#d": [ji], limit: 2 }, 5e3);
+        const d = await c.queryQuorum({ kinds: [Jn], authors: [s], "#d": [Yi], limit: 2 }, 5e3);
         if (d.respondedCount === 0) return { ok: !1, accepted: 0, of: u.length };
-        const y = d.outcomes.flatMap((v) => v.events).filter((v) => v.kind === Jn && v.pubkey === s).sort((v, m) => m.created_at - v.created_at)[0], f = Math.floor(Date.now() / 1e3), w = n.signEvent({ ...xy(y ? uo(y, s) : [], [{ device: r, before: f }]), created_at: Math.max(f, (y?.created_at ?? 0) + 1) }), g = (await c.publishAll(w, 6e3)).filter((v) => v.result.ok).length;
+        const y = d.outcomes.flatMap((v) => v.events).filter((v) => v.kind === Jn && v.pubkey === s).sort((v, m) => m.created_at - v.created_at)[0], f = Math.floor(Date.now() / 1e3), w = n.signEvent({ ...qy(y ? uo(y, s) : [], [{ device: r, before: f }]), created_at: Math.max(f, (y?.created_at ?? 0) + 1) }), g = (await c.publishAll(w, 6e3)).filter((v) => v.result.ok).length;
         return { ok: g >= Math.min(2, u.length), accepted: g, of: u.length };
       } finally {
         c.closeAll();
       }
     }
     case "handoffAccept": {
-      if (!he) throw new Error("No hand-off was begun here.");
-      const n = he;
-      he = null;
+      if (!we) throw new Error("No hand-off was begun here.");
+      const n = we;
+      we = null;
       let r;
       try {
-        r = Al(t, n);
+        r = Nl(t, n);
       } finally {
         b(n);
       }
       const s = l.guest, i = s ? await ee(h, s).catch(() => null) : null;
-      return s && i && P(i.key) === P(r.key) && await ko(h, s), Z(), l.signer = new B(r.key), l.everydayPrivateKey = r.key, l.signerOnly = !0, l.app = r.app, l.site = r.site, await yn(), l.profile = r.profile, l.remember = r.remember, l.grantAt = r.at, l.relays = r.relays, l.family = r.app ? null : r.family, l.memberOf = r.app ? r.family : null, l.device = r.device ?? null, l.deviceGrant = r.deviceGrant ?? null, l.vr = r.vr === !0, l.more = r.deviceGrant ? [] : r.more, {
+      return s && i && _(i.key) === _(r.key) && await ko(h, s), Z(), l.signer = new B(r.key), l.everydayPrivateKey = r.key, l.signerOnly = !0, l.app = r.app, l.site = r.site, await yn(), l.profile = r.profile, l.remember = r.remember, l.grantAt = r.at, l.relays = r.relays, l.family = r.app ? null : r.family, l.memberOf = r.app ? r.family : null, l.device = r.device ?? null, l.deviceGrant = r.deviceGrant ?? null, l.vr = r.vr === !0, l.more = r.deviceGrant ? [] : r.more, {
         everydayPublicKey: l.signer.getPublicKey(),
         ...r.deviceGrant ? { deviceGrant: r.deviceGrant, identity: r.deviceGrant.pubkey } : {},
         ...r.vr ? { vr: !0 } : {},
@@ -8589,12 +8592,12 @@ async function vs(e, t, o = "") {
     // already signed in here stays so: the account is kept beside them. A device whose lock is shut is not opened
     // past: its PIN opens it first.
     case "accountAccept": {
-      if (!Ye(U())) throw new Error("That is done at BitLogin's own address.");
+      if (!Ue(L())) throw new Error("That is done at BitLogin's own address.");
       if (l.signerOnly || l.deviceGrant) throw new Error("That is done at BitLogin's own address.");
       const n = nr(t.sealed);
-      if (!he || !n) throw new Error("No sign-in was begun here.");
-      const r = he;
-      he = null;
+      if (!we || !n) throw new Error("No sign-in was begun here.");
+      const r = we;
+      we = null;
       let s;
       try {
         s = new B(r.slice()).nip44Decrypt(n.senderPublicKey, n.payload);
@@ -8603,10 +8606,10 @@ async function vs(e, t, o = "") {
       } finally {
         b(r);
       }
-      const i = vg(s, U()), a = P(i.everydayPrivateKey);
-      if (await Ke(h) && !A)
+      const i = _g(s, L()), a = _(i.everydayPrivateKey);
+      if (await Ke(h) && !R)
         return b(i.everydayPrivateKey), i.connectionVaultRoot && b(i.connectionVaultRoot), { session: "locked" };
-      if (l.signer || await je(h) !== "none") {
+      if (l.signer || await Ye(h) !== "none") {
         if (l.signer?.getPublicKey() === a)
           return b(i.everydayPrivateKey), i.connectionVaultRoot && b(i.connectionVaultRoot), { session: "here", everydayPublicKey: a, accountId: i.accountId, everydayKeyDerived: i.everydayKeyDerived === !0 };
         try {
@@ -8622,38 +8625,38 @@ async function vs(e, t, o = "") {
               ...typeof i.vaultEnabled == "boolean" ? { vaultEnabled: i.vaultEnabled } : {},
               everydayKeyDerived: i.everydayKeyDerived === !0
             },
-            A,
+            R,
             z(a)
           );
           const c = Jo(await ne(h), a, Date.now() / 1e3);
           for (const d of c.dropped) await Ae(h, z(d));
-          await Ne(h, c.list);
+          await Ce(h, c.list);
         } finally {
           b(i.everydayPrivateKey), i.connectionVaultRoot && b(i.connectionVaultRoot);
         }
         const u = await rn(z(a)).catch(() => null);
-        return u?.restored && u.everydayPublicKey === a ? (await Pe(), { session: "kept", everydayPublicKey: a, accountId: i.accountId, everydayKeyDerived: i.everydayKeyDerived === !0 }) : { session: "beside", everydayPublicKey: a, accountId: i.accountId, everydayKeyDerived: i.everydayKeyDerived === !0 };
+        return u?.restored && u.everydayPublicKey === a ? (await _e(), { session: "kept", everydayPublicKey: a, accountId: i.accountId, everydayKeyDerived: i.everydayKeyDerived === !0 }) : { session: "beside", everydayPublicKey: a, accountId: i.accountId, everydayKeyDerived: i.everydayKeyDerived === !0 };
       }
-      return Z(), l.signer = new B(i.everydayPrivateKey.slice()), l.everydayPrivateKey = i.everydayPrivateKey, l.accountId = i.accountId, l.recoveryPublicKey = i.recoveryPublicKey, l.activeCredentialEvent = i.activeCredentialEvent, l.activeRecoveryEvent = i.activeRecoveryEvent, l.connectionVaultRoot = i.connectionVaultRoot ?? null, l.vaultKnown = typeof i.vaultEnabled == "boolean", l.everydayKeyDerived = i.everydayKeyDerived === !0, l.signerOnly = !1, await Pe(), { session: "kept", everydayPublicKey: a, accountId: i.accountId, everydayKeyDerived: i.everydayKeyDerived === !0 };
+      return Z(), l.signer = new B(i.everydayPrivateKey.slice()), l.everydayPrivateKey = i.everydayPrivateKey, l.accountId = i.accountId, l.recoveryPublicKey = i.recoveryPublicKey, l.activeCredentialEvent = i.activeCredentialEvent, l.activeRecoveryEvent = i.activeRecoveryEvent, l.connectionVaultRoot = i.connectionVaultRoot ?? null, l.vaultKnown = typeof i.vaultEnabled == "boolean", l.everydayKeyDerived = i.everydayKeyDerived === !0, l.signerOnly = !1, await _e(), { session: "kept", everydayPublicKey: a, accountId: i.accountId, everydayKeyDerived: i.everydayKeyDerived === !0 };
     }
     // ---- Who someone is, to a world they allowed (§SW16).
     // A full session, at the sign-in address: the person's own profile, asked of relays and believed only as
     // far as its signature goes. It is sealed into the next hand-off. A session that arrived by a hand-off
     // never asks a relay anything: this action is not on its list.
     case "loadProfile": {
-      const { signer: n } = R(), r = n.getPublicKey(), s = t.profile !== !1, i = [.../* @__PURE__ */ new Set([...W, ...K])].slice(0, 8);
+      const { signer: n } = A(), r = n.getPublicKey(), s = t.profile !== !1, i = [.../* @__PURE__ */ new Set([...W, ...K])].slice(0, 8);
       if (i.length === 0) return {};
       const a = q(i);
       try {
         const [u, c] = await Promise.all([
           s ? a.queryQuorum({ kinds: [0], authors: [r], limit: 2 }, 4e3) : Promise.resolve(null),
-          a.queryQuorum({ kinds: [We], authors: [r], limit: 2 }, 4e3)
+          a.queryQuorum({ kinds: [je], authors: [r], limit: 2 }, 4e3)
         ]);
         if (l.signer !== n) return {};
-        l.profile = u ? Hi(u.outcomes.flatMap((y) => y.events), r) : null, l.relays = Fe(c.outcomes.flatMap((y) => y.events), r);
+        l.profile = u ? Qi(u.outcomes.flatMap((y) => y.events), r) : null, l.relays = We(c.outcomes.flatMap((y) => y.events), r);
         const d = l.profile;
         d && !l.signerOnly && await hi.run("profile", async () => {
-          l.signer === n && await Ne(h, Kw(await ne(h), r, d));
+          l.signer === n && await Ce(h, Dw(await ne(h), r, d));
         });
       } finally {
         a.closeAll();
@@ -8665,25 +8668,25 @@ async function vs(e, t, o = "") {
     // back as of now. It carries everything an earlier record said, from the relays and from this browser's own
     // copy, so a record built here can never give a site back.
     case "takeBack": {
-      const { signer: n } = R(), r = t, s = n.getPublicKey(), i = Date.now() / 1e3, a = r.all === !0 ? { all: !0 } : typeof r.device == "string" ? { device: r.device } : { site: String(r.site ?? ""), ...r.vr === !0 ? { vr: !0 } : {} }, u = q([.../* @__PURE__ */ new Set([...W, ...K])].slice(0, 8));
+      const { signer: n } = A(), r = t, s = n.getPublicKey(), i = Date.now() / 1e3, a = r.all === !0 ? { all: !0 } : typeof r.device == "string" ? { device: r.device } : { site: String(r.site ?? ""), ...r.vr === !0 ? { vr: !0 } : {} }, u = q([.../* @__PURE__ */ new Set([...W, ...K])].slice(0, 8));
       let c;
       try {
-        c = Fe((await u.queryQuorum({ kinds: [We], authors: [s], limit: 2 }, 4e3)).outcomes.flatMap((f) => f.events), s);
+        c = We((await u.queryQuorum({ kinds: [je], authors: [s], limit: 2 }, 4e3)).outcomes.flatMap((f) => f.events), s);
       } finally {
         u.closeAll();
       }
       const d = [.../* @__PURE__ */ new Set([...c, ...K])].slice(0, 16), y = q(d);
       try {
-        const f = await y.queryQuorum({ kinds: [ct], authors: [s], "#d": [rr], limit: 2 }, 5e3);
+        const f = await y.queryQuorum({ kinds: [lt], authors: [s], "#d": [rr], limit: 2 }, 5e3);
         if (f.respondedCount === 0) return { ok: !1, accepted: 0, of: d.length };
-        const w = qn(f.outcomes.flatMap((k) => k.events), s, i), p = w ? Zn(n, w.content) : null, g = await Ba(s), v = Pd(Mo(p ?? Io, g, i), a, i), m = n.signEvent({
-          kind: ct,
+        const w = qn(f.outcomes.flatMap((k) => k.events), s, i), p = w ? Zn(n, w.content) : null, g = await Fa(s), v = Td(Mo(p ?? Io, g, i), a, i), m = n.signEvent({
+          kind: lt,
           // Later than the one it replaces, whatever the two clocks say.
           created_at: Math.max(Math.floor(i), (w?.created_at ?? 0) + 1),
           tags: [["d", rr]],
           content: n.nip44Encrypt(s, Lo(v))
         }), E = ae(await y.publishAll(m, 6e3)), S = E >= Math.min(2, d.length);
-        return S && await h.set(yu + s, Lo(v)).catch(() => {
+        return S && await h.set(pu + s, Lo(v)).catch(() => {
         }), { ok: S, accepted: E, of: d.length };
       } finally {
         y.closeAll();
@@ -8697,12 +8700,12 @@ async function vs(e, t, o = "") {
     // relay sends is only a nudge: the check fetches, verifies and opens the record itself.
     case "signerWatch": {
       Ro();
-      const n = t.on === !0, r = t.widget === !0, { signer: s } = R();
+      const n = t.on === !0, r = t.widget === !0, { signer: s } = A();
       if (!n) return {};
       let i = "", a = "signerCheck", u;
       if (r) {
         if (!ps()) return {};
-        i = U(), a = "widgetCheck", u = (X(l.relays).length ? X(l.relays) : K).slice(0, tn.relays);
+        i = L(), a = "widgetCheck", u = (X(l.relays).length ? X(l.relays) : K).slice(0, tn.relays);
       } else {
         if (!l.signerOnly || !l.site || l.deviceGrant) return {};
         i = l.family ?? l.site;
@@ -8715,14 +8718,14 @@ async function vs(e, t, o = "") {
       const w = () => {
         clearTimeout(f), f = setTimeout(async () => {
           if (y = Date.now(), l.signer !== d) return Ro();
-          (await vs(a, { site: i, fresh: !0 }).catch(() => ({ state: "ok" }))).state === "ended" && (Ro(), tt({ notify: "taken-back" }));
+          (await vs(a, { site: i, fresh: !0 }).catch(() => ({ state: "ok" }))).state === "ended" && (Ro(), nt({ notify: "taken-back" }));
         }, Math.max(500, y + tn.checkEverySec * 1e3 - Date.now()));
-      }, p = Cd(c, Math.floor(Date.now() / 1e3) - tn.skewSec);
+      }, p = Ld(c, Math.floor(Date.now() / 1e3) - tn.skewSec);
       kn = { closers: [], wait: () => clearTimeout(f) };
       for (const g of u) {
         const v = new Qt(g, { connectTimeoutMs: wi }), m = kn;
         v.subscribeLive(p, (E) => {
-          E.kind === ct && E.pubkey === c && w();
+          E.kind === lt && E.pubkey === c && w();
         }).then((E) => {
           if (kn !== m) return E.close(), void v.close();
           m.closers.push(() => (E.close(), v.close()));
@@ -8731,7 +8734,7 @@ async function vs(e, t, o = "") {
       return {};
     }
     case "signerCheck": {
-      const { signer: n } = R();
+      const { signer: n } = A();
       if (!l.signerOnly || !l.site) return { state: "ok" };
       const r = l.family ?? l.site, s = Date.now() / 1e3, i = await j(h, r, s);
       if (!i) return { state: "ok" };
@@ -8741,34 +8744,34 @@ async function vs(e, t, o = "") {
         const m = i.deviceGrant.pubkey, E = q([.../* @__PURE__ */ new Set([...X(i.relays), ...K])].slice(0, 12));
         let S;
         try {
-          S = await E.queryQuorum({ kinds: [Jn], authors: [m], "#d": [ji], limit: 2 }, 5e3);
+          S = await E.queryQuorum({ kinds: [Jn], authors: [m], "#d": [Yi], limit: 2 }, 5e3);
         } finally {
           E.closeAll();
         }
         if (l.signer !== n) return { state: "ok" };
         const k = S.outcomes.flatMap((T) => T.events).filter((T) => uo(T, m).length || T.kind === Jn).sort((T, N) => N.created_at - T.created_at)[0];
-        return k && Vy(uo(k, m), a, u) ? (await kt(h, r), Z(), { state: "ended" }) : S.respondedCount === 0 ? { state: c === "overdue" ? "stale" : "ok" } : (await ge(h, { ...i, checkedAt: Math.floor(s) }, s), { state: "ok" });
+        return k && Yy(uo(k, m), a, u) ? (await kt(h, r), Z(), { state: "ended" }) : S.respondedCount === 0 ? { state: c === "overdue" ? "stale" : "ok" } : (await ve(h, { ...i, checkedAt: Math.floor(s) }, s), { state: "ok" });
       }
-      const y = await Ya(a, [.../* @__PURE__ */ new Set([...X(i.relays), ...K])].slice(0, 12), d);
+      const y = await Xa(a, [.../* @__PURE__ */ new Set([...X(i.relays), ...K])].slice(0, 12), d);
       if (!y) return { state: c === "overdue" ? "stale" : "ok" };
       if (l.signer !== n) return { state: "ok" };
       const f = qn(y.records, a, s), w = f ? Zn(n, f.content) : null, p = await To(a, w, s);
-      if (p && zd(p, r, u, i.device))
+      if (p && ty(p, r, u, i.device))
         return await kt(h, r), Z(), { state: "ended" };
-      if (p && i.vr && Xd(p, r, u)) {
+      if (p && i.vr && ny(p, r, u)) {
         l.vr = !1;
         const { vr: m, ...E } = i;
-        return await ge(h, { ...E, checkedAt: y.at }, s), { state: "vr-off" };
+        return await ve(h, { ...E, checkedAt: y.at }, s), { state: "vr-off" };
       }
-      if (!Zd({
+      if (!ry({
         asked: y.asked,
         answered: y.answered,
         seenAt: i.seenAt ?? 0,
         newestAt: f ? f.created_at : null,
         readable: w !== null
       })) return { state: c === "overdue" ? "stale" : "ok" };
-      const v = Fe(y.lists, a);
-      return await ge(
+      const v = We(y.lists, a);
+      return await ve(
         h,
         {
           ...i,
@@ -8784,18 +8787,18 @@ async function vs(e, t, o = "") {
     // session is signed out here, as its own Sign out does. Stale (three days with no check that learned anything):
     // said, and the widget asks the person to sign in again.
     case "widgetCheck": {
-      const { signer: n } = R();
+      const { signer: n } = A();
       if (!ps()) return { state: "ok" };
-      const r = U(), s = n.getPublicKey(), i = Date.now() / 1e3;
-      let a = kd(await h.get(cn(s)).catch(() => {
+      const r = L(), s = n.getPublicKey(), i = Date.now() / 1e3;
+      let a = _d(await h.get(cn(s)).catch(() => {
       }));
-      a || (a = { at: Ed, checkedAt: Math.floor(i) - tn.checkEverySec, seenAt: 0 }, await h.set(cn(s), Do(a)).catch(() => {
+      a || (a = { at: Kd, checkedAt: Math.floor(i) - tn.checkEverySec, seenAt: 0 }, await h.set(cn(s), Do(a)).catch(() => {
       }));
-      const u = Sd(i, a), c = t.fresh === !0;
+      const u = Ad(i, a), c = t.fresh === !0;
       if (u === "fresh" && !c) return { state: "ok" };
-      const d = await Ya(s, [.../* @__PURE__ */ new Set([...X(l.relays), ...K])].slice(0, 12), c);
+      const d = await Xa(s, [.../* @__PURE__ */ new Set([...X(l.relays), ...K])].slice(0, 12), c);
       if (l.signer !== n || !d) return { state: "ok" };
-      const y = qn(d.records, s, i), f = y ? Zn(n, y.content) : null, w = await To(s, f, i), p = _d({ site: r, check: a, due: u, round: d, known: w, newestAt: y ? y.created_at : null, readable: f !== null });
+      const y = qn(d.records, s, i), f = y ? Zn(n, y.content) : null, w = await To(s, f, i), p = Rd({ site: r, check: a, due: u, round: d, known: w, newestAt: y ? y.created_at : null, readable: f !== null });
       return p.state !== "ok" ? (await h.delete(cn(s)).catch(() => {
       }), await vs("logout", {}), { state: p.state }) : (p.check && await h.set(cn(s), Do(p.check)).catch(() => {
       }), { state: "ok" });
@@ -8804,9 +8807,9 @@ async function vs(e, t, o = "") {
     // long it lasts and the profile are all this worker's own: what is asked for is a session public key. For an
     // application only where the set the user read already signs the pass's kind (passAllowed); for a guest, said.
     case "roomPass": {
-      const { signer: n } = R();
-      if (!l.signerOnly || !Qd(l.app ? l.app.permissions : null) || !l.site) throw new Error("refused");
-      const r = Xy({
+      const { signer: n } = A();
+      if (!l.signerOnly || !ey(l.app ? l.app.permissions : null) || !l.site) throw new Error("refused");
+      const r = sf({
         session: t.session,
         site: l.site,
         identity: n.getPublicKey(),
@@ -8820,19 +8823,19 @@ async function vs(e, t, o = "") {
     // ---- What a world keeps for its visitor (NSWP-12; embedded/saves.ts). The world is never taken from what is
     // asked: it is the site this session serves, as the browser gave it to the signer's page.
     case "worldSave": {
-      const { signer: n, everydayPrivateKey: r, site: s } = pe(), i = t, a = dt(r, n.getPublicKey());
+      const { signer: n, everydayPrivateKey: r, site: s } = ge(), i = t, a = dt(r, n.getPublicKey());
       try {
-        const u = md({ conversationKey: a, world: s, slot: i.slot, data: i.data, nowSeconds: Date.now() / 1e3 });
-        if (!u || !await ye("save", s, bd)) throw new Error("refused");
+        const u = Sd({ conversationKey: a, world: s, slot: i.slot, data: i.data, nowSeconds: Date.now() / 1e3 });
+        if (!u || !await ye("save", s, Pd)) throw new Error("refused");
         return n.signEvent(u);
       } finally {
         b(a);
       }
     }
     case "worldFind": {
-      const { signer: n, everydayPrivateKey: r, site: s } = pe(), i = dt(r, n.getPublicKey());
+      const { signer: n, everydayPrivateKey: r, site: s } = ge(), i = dt(r, n.getPublicKey());
       try {
-        const a = vd(i, s, t.slot);
+        const a = Ed(i, s, t.slot);
         if (!a) throw new Error("refused");
         return { d: a };
       } finally {
@@ -8840,11 +8843,11 @@ async function vs(e, t, o = "") {
       }
     }
     case "worldOpen": {
-      const { signer: n, everydayPrivateKey: r, site: s } = pe(), i = t.event;
+      const { signer: n, everydayPrivateKey: r, site: s } = ge(), i = t.event;
       if (!D(i)) throw new Error("refused");
       const a = dt(r, n.getPublicKey());
       try {
-        const u = gd(i, { conversationKey: a, pubkey: n.getPublicKey(), world: s });
+        const u = kd(i, { conversationKey: a, pubkey: n.getPublicKey(), world: s });
         if (!u) throw new Error("refused");
         return u;
       } finally {
@@ -8857,11 +8860,11 @@ async function vs(e, t, o = "") {
     // believed this worker looks at the user's own relays itself: a world that is behind, or that says there is
     // no list where one merely couldn't be reached, is refused.
     case "worldFollow": {
-      const { signer: n, site: r } = pe();
+      const { signer: n, site: r } = ge();
       if (!l.more.includes("follows")) throw new Error("refused");
       const s = t, i = n.getPublicKey(), a = s.list === null ? null : Oi(s.list, i);
       if (s.list !== null && !a) throw new Error("refused");
-      const u = Rg + i;
+      const u = Ig + i;
       let c = 0;
       try {
         const g = Number(await h.get(u));
@@ -8884,9 +8887,9 @@ async function vs(e, t, o = "") {
       }
       if (l.signer !== n || !l.more.includes("follows")) throw new Error("refused");
       if (c = Math.max(c, f), c && await h.set(u, String(c)).catch(() => {
-      }), !wd(a, { answered: y, newestAt: f })) throw new Error("refused");
-      const w = pd({ list: a, ...s.add !== void 0 ? { add: s.add } : {}, ...s.remove !== void 0 ? { remove: s.remove } : {}, pubkey: i, nowSeconds: Date.now() / 1e3, seen: c });
-      if (!w || !await ye("follow", r, Yd)) throw new Error("refused");
+      }), !md(a, { answered: y, newestAt: f })) throw new Error("refused");
+      const w = bd({ list: a, ...s.add !== void 0 ? { add: s.add } : {}, ...s.remove !== void 0 ? { remove: s.remove } : {}, pubkey: i, nowSeconds: Date.now() / 1e3, seen: c });
+      if (!w || !await ye("follow", r, Zd)) throw new Error("refused");
       const p = n.signEvent(w);
       return await h.set(u, String(Math.max(c, p.created_at))).catch(() => {
       }), p;
@@ -8897,52 +8900,52 @@ async function vs(e, t, o = "") {
     // this signer last signed or found, and what the world handed over, each believed only by its signature. A bag
     // replaces the last, so nothing is signed unless enough relays answered. Never a removal, never a reorder.
     case "worldBagAdd": {
-      const { signer: n, site: r } = pe(), s = () => l.signer === n && (!!l.guest || l.more.includes("items"));
+      const { signer: n, site: r } = ge(), s = () => l.signer === n && (!!l.guest || l.more.includes("items"));
       if (!s()) throw new Error("refused");
-      const i = t, a = (F) => ({ why: F }), u = cd(i.item);
+      const i = t, a = (F) => ({ why: F }), u = yd(i.item);
       if (!u) return a("item");
       const [, c, d] = u.split(":");
-      if (!await ye("bag-look", r, Jd, !1)) return a("slow");
+      if (!await ye("bag-look", r, Qd, !1)) return a("slow");
       const y = n.getPublicKey(), f = X(l.relays), w = [.../* @__PURE__ */ new Set([...f, ...W, ...K])].slice(0, 12);
       if (w.length === 0) return a("unread");
-      const p = (Array.isArray(i.hints) ? i.hints : []).filter((F) => typeof F == "string" && F.length <= io.hintChars), g = Te(U()), v = [.../* @__PURE__ */ new Set([...X(p, io.hints), ...g ? p.filter((F) => /^ws:\/\/127\.0\.0\.1:\d{1,5}$/u.test(F)) : []])].filter((F) => !w.includes(F)).slice(0, io.hints);
+      const p = (Array.isArray(i.hints) ? i.hints : []).filter((F) => typeof F == "string" && F.length <= io.hintChars), g = Te(L()), v = [.../* @__PURE__ */ new Set([...X(p, io.hints), ...g ? p.filter((F) => /^ws:\/\/127\.0\.0\.1:\d{1,5}$/u.test(F)) : []])].filter((F) => !w.includes(F)).slice(0, io.hints);
       let m = null, E = !1, S = null;
       const k = q(w), T = v.length ? q(v) : null;
       try {
-        const [F, Se, _e] = await Promise.all([
-          k.queryQuorum({ kinds: [ud], authors: [y], "#d": [ld], limit: 2 }, 4e3),
+        const [F, Se, Pe] = await Promise.all([
+          k.queryQuorum({ kinds: [hd], authors: [y], "#d": [fd], limit: 2 }, 4e3),
           k.queryQuorum({ kinds: [Ai], authors: [c], "#d": [d], limit: 2 }, 4e3),
           T ? T.queryQuorum({ kinds: [Ai], authors: [c], "#d": [d], limit: 2 }, 4e3).catch(() => null) : null
         ]);
-        E = dd(F.outcomes, f), m = Ri(F.outcomes.flatMap((de) => de.events), y), S = yd([...Se.outcomes, ..._e?.outcomes ?? []].flatMap((de) => de.events), u);
+        E = wd(F.outcomes, f), m = Ri(F.outcomes.flatMap((de) => de.events), y), S = pd([...Se.outcomes, ...Pe?.outcomes ?? []].flatMap((de) => de.events), u);
       } catch {
       } finally {
         k.closeAll(), T?.closeAll();
       }
       if (!s()) throw new Error("refused");
       if (!E) return a("unread");
-      if (!S || l.guest && jd(S)) return a("item");
-      const N = Tg + y;
+      if (!S || l.guest && zd(S)) return a("item");
+      const N = Lg + y;
       let M = null;
       try {
         M = JSON.parse(await h.get(N) ?? "null");
       } catch {
       }
-      const L = Ri([m, M, i.bag], y);
-      L && L !== fd(M, y) && await h.set(N, JSON.stringify(L)).catch(() => {
+      const x = Ri([m, M, i.bag], y);
+      x && x !== gd(M, y) && await h.set(N, JSON.stringify(x)).catch(() => {
       });
-      const $ = hd(L, u, Date.now() / 1e3);
+      const $ = vd(x, u, Date.now() / 1e3);
       if (!$) return a("item");
-      if ("had" in $) return { event: L, had: !0 };
+      if ("had" in $) return { event: x, had: !0 };
       if ("full" in $) return a("full");
-      const C = Og + r;
-      let x = Ti(null, Date.now());
+      const C = xg + r;
+      let U = Ti(null, Date.now());
       try {
-        x = Ti(JSON.parse(await h.get(C) ?? "[]"), Date.now());
+        U = Ti(JSON.parse(await h.get(C) ?? "[]"), Date.now());
       } catch {
       }
-      if (!x.ok || !await ye("bag-add", r, Hd)) return a("slow");
-      await h.set(C, JSON.stringify([...x.times, Date.now()])).catch(() => {
+      if (!U.ok || !await ye("bag-add", r, Xd)) return a("slow");
+      await h.set(C, JSON.stringify([...U.times, Date.now()])).catch(() => {
       });
       const le = n.signEvent($.next);
       return await h.set(N, JSON.stringify(le)).catch(() => {
@@ -8952,49 +8955,49 @@ async function vs(e, t, o = "") {
     // is less than a note. The world names its coordinate, a board and a number; the note and the mark that says
     // which site asked are this worker's own.
     case "worldScore": {
-      const { signer: n, site: r } = pe(), s = t, i = ad({ world: s.world, board: s.board, score: s.score, title: s.title, format: s.format, origin: r, nowSeconds: Date.now() / 1e3 });
-      if (!i || !await ye("score", r, Wd)) throw new Error("refused");
+      const { signer: n, site: r } = ge(), s = t, i = dd({ world: s.world, board: s.board, score: s.score, title: s.title, format: s.format, origin: r, nowSeconds: Date.now() / 1e3 });
+      if (!i || !await ye("score", r, Yd)) throw new Error("refused");
       return n.signEvent(i);
     }
     // ---- An achievement held in a world (NSWP-16; embedded/achievements.ts). As a score: for any world its visitor
     // allowed, built here from three plain fields, and marked with the site this session serves.
     case "worldAchieve": {
-      const { signer: n, site: r } = pe(), s = t, i = id({ world: s.world, id: s.achievement, title: s.title, origin: r, nowSeconds: Date.now() / 1e3 });
-      if (!i || !await ye("achieve", r, qd)) throw new Error("refused");
+      const { signer: n, site: r } = ge(), s = t, i = ud({ world: s.world, id: s.achievement, title: s.title, origin: r, nowSeconds: Date.now() / 1e3 });
+      if (!i || !await ye("achieve", r, Hd)) throw new Error("refused");
       return n.signEvent(i);
     }
     // ---- Private messages from inside a world (NSWP-14; embedded/messages.ts). Only for a world the user let do
     // this, by name, in the window. The world names a reader and the words, or hands over a wrap; it is never given
     // a key, and nothing else is encrypted or decrypted for it.
     case "worldSeal": {
-      const { signer: n, site: r } = pe();
+      const { signer: n, site: r } = ge();
       if (!l.more.includes("messages")) throw new Error("refused");
-      const s = t, i = sd(n, { to: s.to, text: s.text, nowSeconds: Date.now() / 1e3 });
-      if (!i || !await ye("seal", r, Fd)) throw new Error("refused");
+      const s = t, i = ld(n, { to: s.to, text: s.text, nowSeconds: Date.now() / 1e3 });
+      if (!i || !await ye("seal", r, jd)) throw new Error("refused");
       return i;
     }
     case "worldUnwrap": {
-      const { signer: n, site: r } = pe();
+      const { signer: n, site: r } = ge();
       if (!l.more.includes("messages")) throw new Error("refused");
-      if (!await ye("unwrap", r, Vd, !1)) throw new Error("refused");
-      const s = od(n, t.event);
+      if (!await ye("unwrap", r, Jd, !1)) throw new Error("refused");
+      const s = cd(n, t.event);
       if (!s) throw new Error("refused");
       return { message: s };
     }
     case "worldReach": {
-      const { signer: n, site: r } = pe();
+      const { signer: n, site: r } = ge();
       if (!l.more.includes("messages")) throw new Error("refused");
-      const s = rd(t.relays, Date.now() / 1e3);
-      if (!s || !await ye("reach", r, Gd)) throw new Error("refused");
+      const s = ad(t.relays, Date.now() / 1e3);
+      if (!s || !await ye("reach", r, Wd)) throw new Error("refused");
       return n.signEvent(s);
     }
     // A relay that asked Messages to sign in (docs/message-relay-sign-in.md MR1): for a world given Messages, never a
     // guest, built whole here, the relay exactly as asked, and counted.
     case "messagesAuth": {
-      const { signer: n, site: r } = pe();
+      const { signer: n, site: r } = ge();
       if (!l.more.includes("messages") || l.guest) throw new Error("refused");
-      const s = nd(t, Date.now() / 1e3);
-      if (!s || !await ye("messages-auth", r, Bd)) throw new Error("refused");
+      const s = id(t, Date.now() / 1e3);
+      if (!s || !await ye("messages-auth", r, qd)) throw new Error("refused");
       return n.signEvent(s);
     }
     // ---- Your sessions relay (docs/sessions-relay.md). For a world served from the relay's own address only: the
@@ -9003,51 +9006,51 @@ async function vs(e, t, o = "") {
     case "sessionsAuth":
     case "sessionsSeal":
     case "sessionsOpen": {
-      const { signer: n, site: r } = pe(), s = await Ng(n, e === "sessionsAuth");
-      if (!s.on || Yw(s.relay) !== r) throw new Error("refused");
+      const { signer: n, site: r } = ge(), s = await Ug(n, e === "sessionsAuth");
+      if (!s.on || np(s.relay) !== r) throw new Error("refused");
       if (e === "sessionsAuth") {
-        const i = zw(s.relay, t, Date.now() / 1e3);
-        if (!i || !await ye("sessions-auth", r, Ww)) throw new Error("refused");
+        const i = op(s.relay, t, Date.now() / 1e3);
+        if (!i || !await ye("sessions-auth", r, Xw)) throw new Error("refused");
         return n.signEvent(i);
       }
       if (e === "sessionsSeal") {
-        const i = t, a = ep(n, ds, { to: i.to, text: i.text, ...i.replyTo !== void 0 ? { replyTo: i.replyTo } : {}, nowSeconds: Date.now() / 1e3 });
-        if (!a || !await ye("sessions-seal", r, Jw)) throw new Error("refused");
+        const i = t, a = ap(n, ds, { to: i.to, text: i.text, ...i.replyTo !== void 0 ? { replyTo: i.replyTo } : {}, nowSeconds: Date.now() / 1e3 });
+        if (!a || !await ye("sessions-seal", r, Zw)) throw new Error("refused");
         return a;
       }
-      if (!await ye("sessions-open", r, jw, !1)) throw new Error("refused");
-      return tp(n, ds, t.event);
+      if (!await ye("sessions-open", r, ep, !1)) throw new Error("refused");
+      return cp(n, ds, t.event);
     }
     case "sessionsRelayLoad":
     case "sessionsRelaySave": {
-      const { signer: n } = R();
+      const { signer: n } = A();
       if (l.signerOnly) throw new Error("This is set on BitLogin's own page.");
-      qe();
+      Je();
       const r = fn([...K].slice(0, 8));
       try {
         const s = { signer: n, store: h, relays: r };
-        return e === "sessionsRelayLoad" ? await Dl(s) : await rp(s, t ?? {});
+        return e === "sessionsRelayLoad" ? await xl(s) : await up(s, t ?? {});
       } finally {
         r.closeAll();
       }
     }
     // ---- What an approved application may ask beyond signing (§SW9.5). Refused without a permission set.
     case "appEncrypt": {
-      const { signer: n } = R(), r = _o(), s = t, i = n.getPublicKey(), a = r.permissions.sign.some((u) => ed.includes(u));
-      if (!td(r.permissions, i, s.peerPublicKey) && !(a && /^[0-9a-f]{64}$/u.test(String(s.peerPublicKey))))
+      const { signer: n } = A(), r = Po(), s = t, i = n.getPublicKey(), a = r.permissions.sign.some((u) => od.includes(u));
+      if (!sd(r.permissions, i, s.peerPublicKey) && !(a && /^[0-9a-f]{64}$/u.test(String(s.peerPublicKey))))
         throw new Error("refused");
       if (typeof s.text != "string" || s.text.length > 1e5) throw new Error("refused");
       return { text: s.scheme === "nip04" ? n.nip04Encrypt(s.peerPublicKey, s.text) : n.nip44Encrypt(s.peerPublicKey, s.text) };
     }
     case "appDecrypt": {
-      const { signer: n } = R(), r = _o(), s = t;
-      if (!Zu(r.permissions, s.peerPublicKey) || typeof s.text != "string") throw new Error("refused");
+      const { signer: n } = A(), r = Po(), s = t;
+      if (!rd(r.permissions, s.peerPublicKey) || typeof s.text != "string") throw new Error("refused");
       return { text: s.scheme === "nip04" ? n.nip04Decrypt(s.peerPublicKey, s.text) : n.nip44Decrypt(s.peerPublicKey, s.text) };
     }
     case "appDecryptEvent": {
-      const { signer: n } = R(), r = _o(), s = t.event;
+      const { signer: n } = A(), r = Po(), s = t.event;
       if (!D(s)) throw new Error("refused");
-      const i = Xu(r.permissions, n.getPublicKey(), s), a = s.kind === 4 || /\?iv=[A-Za-z0-9+/=]+$/u.test(s.content);
+      const i = nd(r.permissions, n.getPublicKey(), s), a = s.kind === 4 || /\?iv=[A-Za-z0-9+/=]+$/u.test(s.content);
       for (const u of i)
         try {
           return { text: a ? n.nip04Decrypt(u, s.content) : n.nip44Decrypt(u, s.content) };
@@ -9056,15 +9059,15 @@ async function vs(e, t, o = "") {
       throw new Error("refused");
     }
     case "nip46Connect": {
-      const r = Tf(t.uri), s = new ea({
+      const r = Lf(t.uri), s = new na({
         clientSecretKey: oe(),
         pointer: r,
-        onAuthUrl: Ja
+        onAuthUrl: Ya
       });
       try {
         await s.connect();
         const i = await s.getUserPublicKey();
-        return ja(s, i), er(), { userPubkey: i };
+        return Qa(s, i), er(), { userPubkey: i };
       } catch (i) {
         throw s.close(), i;
       }
@@ -9072,9 +9075,9 @@ async function vs(e, t, o = "") {
     case "nip46NostrconnectStart": {
       const n = t, r = K.slice(0, 2);
       er();
-      const s = oe(), i = ut(be(16));
-      return Be = { clientSecretKey: s, relayUrls: r, secret: i, abort: new AbortController() }, { uri: Of({
-        clientPubkey: P(s),
+      const s = oe(), i = $e(he(16));
+      return Ve = { clientSecretKey: s, relayUrls: r, secret: i, abort: new AbortController() }, { uri: xf({
+        clientPubkey: _(s),
         relayUrls: r,
         secret: i,
         name: n.appName?.trim() || "BitLogin",
@@ -9082,11 +9085,11 @@ async function vs(e, t, o = "") {
       }) };
     }
     case "nip46NostrconnectAwait": {
-      const n = Be;
+      const n = Ve;
       if (!n) throw new Error("No signer-connection attempt is in progress.");
       let r;
       try {
-        ({ signerPubkey: r } = await Cf({
+        ({ signerPubkey: r } = await $f({
           clientSecretKey: n.clientSecretKey,
           relayUrls: n.relayUrls,
           secret: n.secret,
@@ -9094,18 +9097,18 @@ async function vs(e, t, o = "") {
           signal: n.abort.signal
         }));
       } catch (i) {
-        throw Be === n && er(), i;
+        throw Ve === n && er(), i;
       }
-      if (Be !== n) throw new Error("This signer-connection attempt was superseded.");
-      Be = null;
-      const s = new ea({
+      if (Ve !== n) throw new Error("This signer-connection attempt was superseded.");
+      Ve = null;
+      const s = new na({
         clientSecretKey: n.clientSecretKey,
         pointer: { signerPubkey: r, relayUrls: n.relayUrls },
-        onAuthUrl: Ja
+        onAuthUrl: Ya
       });
       try {
         const i = await s.getUserPublicKey();
-        return ja(s, i), { userPubkey: i };
+        return Qa(s, i), { userPubkey: i };
       } catch (i) {
         throw s.close(), i;
       }
@@ -9137,26 +9140,26 @@ async function vs(e, t, o = "") {
     }
     case "nip46Disconnect": {
       const n = yt;
-      return yt = null, er(), n && gu(n.client), {};
+      return yt = null, er(), n && ku(n.client), {};
     }
     case "configure": {
       const n = t;
-      return as = !!n.vaultRelayUrls?.length, cs = !!n.discoveryRelayUrls?.length, n.vaultRelayUrls?.length && (K = n.vaultRelayUrls), n.discoveryRelayUrls?.length && (W = n.discoveryRelayUrls), n.deviceKeys === !0 && Te(U()) && (Ua = !0), n.vrWay === !0 && Te(U()) && (zn = !0), n.ownPage === !0 && Te(U()) && (mu = !0), typeof n.keepOnlyMs == "number" && n.keepOnlyMs > 0 && n.keepOnlyMs < fu && Te(U()) && (hu = n.keepOnlyMs), $a(ar(await _c(h))), (!as || !cs) && bf(h).then($a, () => {
+      return as = !!n.vaultRelayUrls?.length, cs = !!n.discoveryRelayUrls?.length, n.vaultRelayUrls?.length && (K = n.vaultRelayUrls), n.discoveryRelayUrls?.length && (W = n.discoveryRelayUrls), n.deviceKeys === !0 && Te(L()) && (Ga = !0), n.vrWay === !0 && Te(L()) && (zn = !0), n.ownPage === !0 && Te(L()) && (Su = !0), typeof n.keepOnlyMs == "number" && n.keepOnlyMs > 0 && n.keepOnlyMs < gu && Te(L()) && (vu = n.keepOnlyMs), Va(ar(await Rc(h))), (!as || !cs) && Af(h).then(Va, () => {
       }), {};
     }
     case "register": {
-      const n = t, r = n.fromGuest !== void 0 && !n.importKey && V(n.fromGuest) && Oe(n.fromGuest) ? n.fromGuest : null;
+      const n = t, r = n.fromGuest !== void 0 && !n.importKey && V(n.fromGuest) && Ne(n.fromGuest) ? n.fromGuest : null;
       if (n.fromGuest !== void 0 && !r) throw new Error("That is not a guest account kept here.");
       const s = r ? await ee(h, r) : null;
       if (r && !s) throw new Error("No guest account is kept here to secure.");
-      const i = n.fromPaired === !0 && !n.importKey && !r ? await zp(h, Date.now() / 1e3) : null;
+      const i = n.fromPaired === !0 && !n.importKey && !r ? await og(h, Date.now() / 1e3) : null;
       if (n.fromPaired === !0 && !i) throw new Error("The headset's account isn't waiting here any more. Start again on the headset.");
-      const a = n.importKey ? await Ih({ nsecOrHex: n.importKey, loginName: n.loginName, password: n.password, vaultRelayUrls: K }) : await Zc({ loginName: n.loginName, password: n.password, vaultRelayUrls: K, ...s ? { recoveryPhrase: s.phrase } : i ? { recoveryPhrase: i } : {} });
-      if (i && await Xp(h), r) {
+      const a = n.importKey ? await Vh({ nsecOrHex: n.importKey, loginName: n.loginName, password: n.password, vaultRelayUrls: K }) : await rl({ loginName: n.loginName, password: n.password, vaultRelayUrls: K, ...s ? { recoveryPhrase: s.phrase } : i ? { recoveryPhrase: i } : {} });
+      if (i && await sg(h), r) {
         const u = Date.now() / 1e3;
-        await ge(h, { site: r, everydayPrivateKey: a.everydayPrivateKey, until: At(u), at: Math.floor(u), signed: [] }, u), await ko(h, r);
+        await ve(h, { site: r, everydayPrivateKey: a.everydayPrivateKey, until: At(u), at: Math.floor(u), signed: [] }, u), await ko(h, r);
       }
-      return Z(), l.signer = new B(a.everydayPrivateKey), l.everydayPrivateKey = a.everydayPrivateKey, l.accountId = a.accountId, l.recoveryPublicKey = a.recoveryPublicKey, l.activeCredentialEvent = a.credentialEvent, l.activeRecoveryEvent = a.recoveryEvent, l.everydayKeyDerived = a.everydayKeyDerived, ys(a.connectionVaultRoot, a.vaultSudoKey), await Pe(), await ws(), {
+      return Z(), l.signer = new B(a.everydayPrivateKey), l.everydayPrivateKey = a.everydayPrivateKey, l.accountId = a.accountId, l.recoveryPublicKey = a.recoveryPublicKey, l.activeCredentialEvent = a.credentialEvent, l.activeRecoveryEvent = a.recoveryEvent, l.everydayKeyDerived = a.everydayKeyDerived, ys(a.connectionVaultRoot, a.vaultSudoKey), await _e(), await ws(), {
         recoveryPhrase: a.recoveryPhrase,
         everydayPublicKey: a.everydayPublicKey,
         recoveryPublicKey: a.recoveryPublicKey,
@@ -9168,18 +9171,18 @@ async function vs(e, t, o = "") {
       };
     }
     case "previewImportKey": {
-      const r = el(t.nsecOrHex), s = P(r), i = { everydayPublicKey: s, npub: gn(s) };
+      const r = ol(t.nsecOrHex), s = _(r), i = { everydayPublicKey: s, npub: gn(s) };
       return r.fill(0), i;
     }
     case "login": {
-      const n = t, r = await Lh({
+      const n = t, r = await Fh({
         loginName: n.loginName,
         password: n.password,
         vaultRelayUrls: K,
         store: h,
         acknowledgeRollback: n.acknowledgeRollback
       });
-      return Z(), l.signer = new B(r.everydayPrivateKey), l.everydayPrivateKey = r.everydayPrivateKey, l.accountId = r.accountId, l.recoveryPublicKey = r.recoveryPublicKey, l.activeCredentialEvent = r.credentialEvent, l.activeRecoveryEvent = r.recoveryCapsuleEvent, l.everydayKeyDerived = r.everydayKeyDerived, ys(r.connectionVaultRoot, r.vaultSudoKey), await Pe(), await ws(), !r.rollbackWarning && !r.relayDisagreementWarning && ra({
+      return Z(), l.signer = new B(r.everydayPrivateKey), l.everydayPrivateKey = r.everydayPrivateKey, l.accountId = r.accountId, l.recoveryPublicKey = r.recoveryPublicKey, l.activeCredentialEvent = r.credentialEvent, l.activeRecoveryEvent = r.recoveryCapsuleEvent, l.everydayKeyDerived = r.everydayKeyDerived, ys(r.connectionVaultRoot, r.vaultSudoKey), await _e(), await ws(), !r.rollbackWarning && !r.relayDisagreementWarning && sa({
         relayUrls: K,
         credentialEvent: r.credentialEvent,
         recoveryEvent: r.recoveryCapsuleEvent
@@ -9194,40 +9197,40 @@ async function vs(e, t, o = "") {
       };
     }
     case "recover": {
-      const n = t, r = await xh({
+      const n = t, r = await qh({
         phrase: n.phrase,
         vaultRelayUrls: K,
         discoveryRelayUrls: W,
         offlineRecoveryCapsuleEvents: n.offlineExportFile?.recovery_capsule_events
       });
-      return Fa(r);
+      return Ja(r);
     }
     case "previewPhraseRebuild": {
-      const r = await Uh({ phrase: t.phrase, vaultRelayUrls: K, discoveryRelayUrls: W });
+      const r = await Wh({ phrase: t.phrase, vaultRelayUrls: K, discoveryRelayUrls: W });
       return { ...r, npub: gn(r.everydayPublicKey) };
     }
     case "rebuildFromPhrase": {
-      const r = await $h({ phrase: t.phrase, vaultRelayUrls: K, discoveryRelayUrls: W });
-      return Fa(r);
+      const r = await Jh({ phrase: t.phrase, vaultRelayUrls: K, discoveryRelayUrls: W });
+      return Ja(r);
     }
     case "completeRecovery": {
       const n = t;
       if (!l.pendingRecovery) throw new Error("No recovery is in progress in this session.");
-      const r = await Bh({
+      const r = await jh({
         recovered: l.pendingRecovery,
         newLoginName: n.newLoginName,
         newPassword: n.newPassword,
         vaultRelayUrls: K,
         store: h
       });
-      return l.activeCredentialEvent = r.credentialEvent, l.activeRecoveryEvent = r.refreshedRecoveryEvent, l.pendingRecovery.recoveryPrivateKey.fill(0), l.pendingRecovery = null, await Pe(), {
+      return l.activeCredentialEvent = r.credentialEvent, l.activeRecoveryEvent = r.refreshedRecoveryEvent, l.pendingRecovery.recoveryPrivateKey.fill(0), l.pendingRecovery = null, await _e(), {
         locatorPublicKey: r.locatorPublicKey,
         credentialEventId: r.credentialEvent.id,
         refreshedRecoveryEventId: r.refreshedRecoveryEvent.id
       };
     }
     case "changePassword": {
-      const n = t, r = await Gh({
+      const n = t, r = await Hh({
         loginName: n.loginName,
         oldPassword: n.oldPassword,
         newPassword: n.newPassword,
@@ -9235,7 +9238,7 @@ async function vs(e, t, o = "") {
         store: h,
         acknowledgeRollback: n.acknowledgeRollback
       });
-      return l.activeCredentialEvent = r.newCredentialEvent, l.recoveryPublicKey = r.recoveryPublicKey, l.activeRecoveryEvent = r.recoveryCapsuleEvent, await Pe(), {
+      return l.activeCredentialEvent = r.newCredentialEvent, l.recoveryPublicKey = r.recoveryPublicKey, l.activeRecoveryEvent = r.recoveryCapsuleEvent, await _e(), {
         newLocatorPublicKey: r.newLocatorPublicKey,
         newGeneration: r.newGeneration,
         tombstoneAcknowledgedCount: r.tombstoneAcknowledgedCount,
@@ -9243,8 +9246,8 @@ async function vs(e, t, o = "") {
       };
     }
     case "publishProfileAndRelayLists": {
-      const n = t, { everydayPrivateKey: r } = R();
-      return wh({
+      const n = t, { everydayPrivateKey: r } = A();
+      return Eh({
         everydayPrivateKey: r,
         name: n.name,
         about: n.about,
@@ -9255,57 +9258,57 @@ async function vs(e, t, o = "") {
       });
     }
     case "getPublicKey": {
-      const { signer: n } = R();
+      const { signer: n } = A();
       return { publicKey: n.getPublicKey() };
     }
     case "signEvent": {
-      const { signer: n } = R(), r = t;
+      const { signer: n } = A(), r = t;
       if (l.signerOnly) {
         if (l.app) {
-          const i = xd(l.app.permissions, r, l.app.site, Date.now() / 1e3);
+          const i = Gd(l.app.permissions, r, l.app.site, Date.now() / 1e3);
           if (!i) throw new Error("refused");
           return n.signEvent(i);
         }
         if (l.guest) {
-          const i = l.site ? Ud(r, l.site, Date.now() / 1e3) : null;
+          const i = l.site ? Vd(r, l.site, Date.now() / 1e3) : null;
           if (!i) throw new Error("refused");
           return n.signEvent(i);
         }
         const s = l.vr && l.site ? Gi(r, l.site, Date.now() / 1e3) : null;
         if (s) {
           if (s.kind === 5) throw new Error("refused");
-          await Ha(s);
+          await za(s);
           const i = n.signEvent(s);
-          return Pt({ changed: s.kind === 0 ? "profile" : "relays" }).catch(() => 0), i;
+          return _t({ changed: s.kind === 0 ? "profile" : "relays" }).catch(() => 0), i;
         }
-        if ($d(r.kind) !== "ordinary") throw new Error("refused");
+        if (Fd(r.kind) !== "ordinary") throw new Error("refused");
       }
       return n.signEvent({ kind: r.kind, tags: r.tags, content: r.content, created_at: r.created_at });
     }
     case "nip44Encrypt": {
-      const { signer: n } = R(), r = t;
+      const { signer: n } = A(), r = t;
       return { ciphertext: n.nip44Encrypt(r.peerPublicKey, r.plaintext) };
     }
     case "nip44Decrypt": {
-      const { signer: n } = R(), r = t;
+      const { signer: n } = A(), r = t;
       return { plaintext: n.nip44Decrypt(r.peerPublicKey, r.payload) };
     }
     case "nip04Encrypt": {
-      const { signer: n } = R(), r = t;
+      const { signer: n } = A(), r = t;
       return { ciphertext: n.nip04Encrypt(r.peerPublicKey, r.plaintext) };
     }
     case "nip04Decrypt": {
-      const { signer: n } = R(), r = t;
+      const { signer: n } = A(), r = t;
       return { plaintext: n.nip04Decrypt(r.peerPublicKey, r.payload) };
     }
     case "exportIdentity": {
-      const { everydayPrivateKey: n, signer: r } = R();
-      return { nsec: zu(n), npub: gn(r.getPublicKey()) };
+      const { everydayPrivateKey: n, signer: r } = A();
+      return { nsec: td(n), npub: gn(r.getPublicKey()) };
     }
     case "buildRecoveryExport": {
-      if (R(), !l.recoveryPublicKey || !l.activeRecoveryEvent)
+      if (A(), !l.recoveryPublicKey || !l.activeRecoveryEvent)
         throw new Error("No recovery capsule is known in this session yet.");
-      return ry({
+      return uy({
         recoveryPublicKeyHex: l.recoveryPublicKey,
         vaultRelayUrls: K,
         recoveryCapsuleEvents: [l.activeRecoveryEvent],
@@ -9315,7 +9318,7 @@ async function vs(e, t, o = "") {
     case "repairReplicas": {
       if (!l.activeCredentialEvent || !l.activeRecoveryEvent)
         throw new Error("No active capsule events are known in this session yet.");
-      return ra({
+      return sa({
         relayUrls: K,
         credentialEvent: l.activeCredentialEvent,
         recoveryEvent: l.activeRecoveryEvent
@@ -9324,31 +9327,31 @@ async function vs(e, t, o = "") {
     case "checkReplicaHealth": {
       if (!l.activeCredentialEvent || !l.activeRecoveryEvent)
         throw new Error("No active capsule events are known in this session yet.");
-      return Nh({
+      return Uh({
         relayUrls: K,
         credentialEvent: l.activeCredentialEvent,
         recoveryEvent: l.activeRecoveryEvent
       });
     }
     case "getSessionStatus":
-      return $e() ? { unlocked: !1, signerOnly: !1 } : { unlocked: !!l.signer, everydayPublicKey: l.signer?.getPublicKey(), signerOnly: l.signerOnly };
+      return Ge() ? { unlocked: !1, signerOnly: !1 } : { unlocked: !!l.signer, everydayPublicKey: l.signer?.getPublicKey(), signerOnly: l.signerOnly };
     // Called once, right after "configure", before the widget renders its welcome
     // screen -- restores whatever persistSession() last cached for this origin, so
     // a page reload doesn't ask for the login name + password again. A missing or
     // corrupt cache is not an error: it just means the widget falls through to its
     // normal welcome screen, exactly like it always has.
     case "restoreSession":
-      return !A && await je(h) === "locked" ? { restored: !1, locked: !0 } : rn();
+      return !R && await Ye(h) === "locked" ? { restored: !1, locked: !0 } : rn();
     // Log out: this account is forgotten on this device. Other accounts kept here stay, and so does the lock
     // they are sealed under; with none left, everything goes as it always did.
     case "logout": {
-      const n = l.everydayPrivateKey && !l.signerOnly ? P(l.everydayPrivateKey) : "", r = lr(await ne(h), n);
-      return n && await Ae(h, z(n)), r.length > 0 && n ? (await Ne(h, r), Z(), await Ae(h), await on(), {}) : (Ce(), await ir(h), await fs(), await ua(h), await on(), {});
+      const n = l.everydayPrivateKey && !l.signerOnly ? _(l.everydayPrivateKey) : "", r = lr(await ne(h), n);
+      return n && await Ae(h, z(n)), r.length > 0 && n ? (await Ce(h, r), Z(), await Ae(h), await on(), {}) : (De(), await ir(h), await fs(), await ya(h), await on(), {});
     }
     // ---- Several accounts on one device (docs/account-switching.md) ----
     // Who is kept here, and which of them is signed in. Public keys and what their own profiles call them.
     case "accountsList": {
-      const n = l.everydayPrivateKey && !l.signerOnly ? P(l.everydayPrivateKey) : "";
+      const n = l.everydayPrivateKey && !l.signerOnly ? _(l.everydayPrivateKey) : "";
       return { accounts: (await ne(h)).map((r) => ({ ...r, active: r.pubkey === n })) };
     }
     // Switch to a kept account: its own slot is opened, on this device, with no password and no relay. With the
@@ -9357,9 +9360,9 @@ async function vs(e, t, o = "") {
       if (l.signerOnly) throw new Error("A signer-only session cannot switch accounts.");
       const n = String(t.pubkey ?? ""), r = await ne(h);
       if (!r.some((i) => i.pubkey === n)) return { restored: !1 };
-      if (!A && await je(h, z(n)) === "locked") return { restored: !1, locked: !0 };
+      if (!R && await Ye(h, z(n)) === "locked") return { restored: !1, locked: !0 };
       const s = await rn(z(n));
-      return !s.restored || s.everydayPublicKey !== n ? (Z(), await Ae(h, z(n)), await Ne(h, lr(r, n)), await Ae(h), await on(), { restored: !1 }) : (await Pe(), s);
+      return !s.restored || s.everydayPublicKey !== n ? (Z(), await Ae(h, z(n)), await Ce(h, lr(r, n)), await Ae(h), await on(), { restored: !1 }) : (await _e(), s);
     }
     // Make room to sign in as another account: nobody is signed in, and everyone kept stays kept.
     case "accountsAdd": {
@@ -9368,29 +9371,76 @@ async function vs(e, t, o = "") {
     }
     // Forget one kept account that is not the one signed in. (For that one: log out.)
     case "accountsRemove": {
-      const n = String(t.pubkey ?? ""), r = l.everydayPrivateKey && !l.signerOnly ? P(l.everydayPrivateKey) : "";
+      const n = String(t.pubkey ?? ""), r = l.everydayPrivateKey && !l.signerOnly ? _(l.everydayPrivateKey) : "";
       if (n === r) throw new Error("Log out to remove the account that is signed in.");
-      return await Ae(h, z(n)), await Ne(h, lr(await ne(h), n)), {};
+      return await Ae(h, z(n)), await Ce(h, lr(await ne(h), n)), {};
     }
     // ---- Connection Vault (connection-vault.md §12, reveal mode) ----
     // ---- An ecash wallet kept with the account (docs/ecash.md). A full session only: none of these is on the list a
     // handed-over session may ask, so no embedded signer, and so no site, can read a token.
     // ---- A person's files (docs/files.md). A full session only: none of these is on the list a handed-over
     // session may ask, so no embedded signer, and so no site, can read the index or have a permission note signed.
+    // The BitLogin allowance on BitRelay (docs/bitrelay-enroll.md): one of its three calls, made here, to its pinned
+    // address only, with a NIP-98 proof signed with the everyday key. Only a BitLogin account at one of BitLogin's own
+    // addresses, on a page of its own (never a frame's worker on BitLogin's storage, never a handed-over session: that
+    // one is refused before here). The claim says how the key came, from the account itself: "new" where the phrase
+    // rebuilds it, "imported" otherwise.
+    case "bitrelayCall": {
+      const { signer: n } = A();
+      Ba();
+      const r = t, s = r.path, i = l.everydayKeyDerived ? "new" : "imported", a = s === Fi.usage ? "GET" : "POST";
+      let u = null;
+      if (a === "POST") {
+        if (typeof r.body != "string" || !cy(s, r.body)) throw new Error("Not a BitRelay call BitLogin makes.");
+        if (s === Fi.claim && JSON.parse(r.body).setup !== i) throw new Error("Not how this account's key came.");
+        u = $e(new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(r.body))));
+      } else if (r.body !== void 0) throw new Error("Not a BitRelay call BitLogin makes.");
+      const c = n.signEvent(ly(s, a, u, $e(he(16)), Date.now() / 1e3)), d = new TextEncoder().encode(JSON.stringify(c));
+      let y = "";
+      for (const g of d) y += String.fromCharCode(g);
+      const f = await fetch(`${pc}${s}`, {
+        method: a,
+        headers: { Authorization: `Nostr ${btoa(y)}`, ...a === "POST" ? { "Content-Type": "application/json" } : {} },
+        ...a === "POST" ? { body: r.body } : {},
+        credentials: "omit",
+        cache: "no-store",
+        referrerPolicy: "no-referrer",
+        // BitRelay's own answer only: a redirect anywhere is an error, never followed.
+        redirect: "error",
+        signal: AbortSignal.timeout(2e4)
+      }), w = (await f.text().catch(() => "")).slice(0, 16384);
+      let p = null;
+      try {
+        p = JSON.parse(w);
+      } catch {
+        p = null;
+      }
+      return { status: f.status, body: p, retryAfter: f.headers.get("Retry-After"), setup: i };
+    }
+    // What this device remembers of the claim, for the account signed in: in the worker's store, beside its session.
+    case "bitrelayMemory": {
+      A(), Ba();
+      const n = ay(_(l.everydayPrivateKey)), r = t.memory;
+      if (r !== void 0) {
+        const s = Vi(JSON.stringify(r));
+        !s.enrolled && !s.offered && !s.pending ? await h.delete(n) : await h.set(n, JSON.stringify(s));
+      }
+      return Vi(await h.get(n));
+    }
     case "blossomAuth": {
-      const { signer: n } = R();
-      return { token: Sp(n, t) };
+      const { signer: n } = A();
+      return { token: Op(n, t) };
     }
     case "driveLoad":
     case "driveSave":
     case "blossomServers":
     case "blossomSetServers": {
-      const { signer: n } = R(), r = n.getPublicKey(), s = [.../* @__PURE__ */ new Set([...W, ...K])].slice(0, 8);
+      const { signer: n } = A(), r = n.getPublicKey(), s = [.../* @__PURE__ */ new Set([...W, ...K])].slice(0, 8);
       let i = l.relays;
       if (i.length === 0 && s.length) {
         const u = q(s);
         try {
-          i = Fe((await u.queryQuorum({ kinds: [We], authors: [r], limit: 2 }, 4e3)).outcomes.flatMap((c) => c.events), r), i.length && (l.relays = i);
+          i = We((await u.queryQuorum({ kinds: [je], authors: [r], limit: 2 }, 4e3)).outcomes.flatMap((c) => c.events), r), i.length && (l.relays = i);
         } catch {
           i = [];
         } finally {
@@ -9400,13 +9450,13 @@ async function vs(e, t, o = "") {
       const a = fn([.../* @__PURE__ */ new Set([...i, ...K, ...e.startsWith("blossom") ? W : []])].slice(0, 16));
       try {
         const u = { signer: n, store: h, relays: a };
-        if (e === "driveLoad") return await kp(u);
-        if (e === "driveSave") return await Ep(u, t);
+        if (e === "driveLoad") return await Rp(u);
+        if (e === "driveSave") return await Tp(u, t);
         const c = async () => {
           const m = await a.queryQuorum({ kinds: [un], authors: [r], limit: 2 }, 4e3);
           if (m.respondedCount === 0) throw new Error("No relay answered for your server list.");
           const E = m.outcomes.flatMap((S) => S.events).filter((S) => S.kind === un && S.pubkey === r && D(S)).sort((S, k) => k.created_at - S.created_at)[0];
-          return E ? Wl(E) : [];
+          return E ? Yl(E) : [];
         };
         if (e === "blossomSetServers") {
           const m = [...new Set((t.servers ?? []).map(Os).filter(Boolean))].slice(0, Ts.servers);
@@ -9416,12 +9466,12 @@ async function vs(e, t, o = "") {
           return { mine: m };
         }
         if (t.ranked !== !0) return { mine: await c(), ranked: [] };
-        const d = _t(a.relayUrls), [y, f, w] = await Promise.all([
+        const d = Pt(a.relayUrls), [y, f, w] = await Promise.all([
           c(),
           d.queryQuorum({ kinds: [un], limit: 500 }, 5e3),
           d.queryQuorum({ kinds: [en], authors: [r], limit: 2 }, 4e3)
         ]).finally(() => d.closeAll()), p = w.outcomes.flatMap((m) => m.events).filter((m) => m.pubkey === r && m.kind === en && D(m)).sort((m, E) => E.created_at - m.created_at)[0], g = new Set((p?.tags ?? []).filter((m) => m[0] === "p" && typeof m[1] == "string").map((m) => m[1])), v = new Map(f.outcomes.flatMap((m) => m.events).filter((m) => m.pubkey !== r && D(m)).map((m) => [m.id, m]));
-        return { mine: y, ranked: _p([...v.values()], g) };
+        return { mine: y, ranked: Np([...v.values()], g) };
       } finally {
         a.closeAll();
       }
@@ -9433,27 +9483,27 @@ async function vs(e, t, o = "") {
     // frame runs the purchase, and hands the world only the receipt.
     // Whom a tip is for: the name and the lightning address in that person's own signed profile. Read-only.
     case "payProfile": {
-      R(), qe();
+      A(), Je();
       const n = t.pubkey;
       if (typeof n != "string" || !/^[0-9a-f]{64}$/u.test(n)) throw new Error("That is not an account.");
       const r = [.../* @__PURE__ */ new Set([...l.relays, ...W, ...K])].slice(0, 10);
       if (r.length === 0) return { name: "", address: "", answered: !1 };
-      const s = _t(r);
+      const s = Pt(r);
       try {
         const i = await s.queryQuorum({ kinds: [0], authors: [n], limit: 2 }, 3500), a = i.outcomes.flatMap((c) => c.events), u = a.filter((c) => c.kind === 0 && c.pubkey === n && D(c)).sort((c, d) => d.created_at - c.created_at)[0];
-        return { name: Hi(a, n)?.name ?? "", address: u ? Qu(u.content, { local: Te(U()) }) : "", answered: i.respondedCount > 0 };
+        return { name: Qi(a, n)?.name ?? "", address: u ? ed(u.content, { local: Te(L()) }) : "", answered: i.respondedCount > 0 };
       } finally {
         s.closeAll();
       }
     }
     // A listing, by its coordinate, from the relays its service names and the account's own. The page checks it.
     case "payListing": {
-      R(), qe();
-      const n = t, r = oc(n.coordinate);
+      A(), Je();
+      const n = t, r = ac(n.coordinate);
       if (!r) throw new Error("That is not a listing.");
-      const s = Te(U()), i = (Array.isArray(n.relays) ? n.relays : []).filter((c) => typeof c == "string" && c.length <= 200 && (/^wss:\/\//u.test(c) || s && /^ws:\/\/(localhost|127\.0\.0\.1)[:/]/u.test(c))).slice(0, 6), a = [.../* @__PURE__ */ new Set([...i, ...l.relays, ...W])].slice(0, 12);
+      const s = Te(L()), i = (Array.isArray(n.relays) ? n.relays : []).filter((c) => typeof c == "string" && c.length <= 200 && (/^wss:\/\//u.test(c) || s && /^ws:\/\/(localhost|127\.0\.0\.1)[:/]/u.test(c))).slice(0, 6), a = [.../* @__PURE__ */ new Set([...i, ...l.relays, ...W])].slice(0, 12);
       if (a.length === 0) return { event: null, answered: !1 };
-      const u = _t(a);
+      const u = Pt(a);
       try {
         const c = await u.queryQuorum({ kinds: [30078], authors: [Ki(r)], "#d": [r.slice(71)], limit: 4 }, 5e3);
         return { event: c.outcomes.flatMap((y) => y.events).filter((y) => y.kind === 30078 && y.pubkey === Ki(r) && y.tags.some((f) => f[0] === "d" && f[1] === r.slice(71)) && D(y)).sort((y, f) => f.created_at - y.created_at)[0] ?? null, answered: c.respondedCount > 0 };
@@ -9464,8 +9514,8 @@ async function vs(e, t, o = "") {
     // A buyer's permission note (NIP-98) for one request to a selling service BitLogin knows: this address, this
     // method, this body, once. Kind 27235 is signed here and nowhere else, and never for a site.
     case "unlockAuth": {
-      const { signer: n } = R();
-      qe();
+      const { signer: n } = A();
+      Je();
       const r = t;
       let s;
       try {
@@ -9473,7 +9523,7 @@ async function vs(e, t, o = "") {
       } catch {
         throw new Error("That is not an address.");
       }
-      const i = Pi.some((y) => y.endpoint === s.origin) || Te(U()) && Te(s.origin);
+      const i = _i.some((y) => y.endpoint === s.origin) || Te(L()) && Te(s.origin);
       if (typeof r.url != "string" || r.url.length > 1e3 || s.toString() !== r.url || s.username || s.password || !i) throw new Error("That is not a service BitLogin buys from.");
       if (r.method !== "GET" && r.method !== "POST") throw new Error("That is not something a selling service is asked.");
       const a = typeof r.payload == "string" && /^[0-9a-f]{64}$/u.test(r.payload) ? r.payload : "";
@@ -9488,13 +9538,13 @@ async function vs(e, t, o = "") {
     // on the never list for every site's `sign` and `propose`.
     // The newest of this account's own lists for a world, as relays hold it: so a world can't hand over an old one.
     case "guestListFind": {
-      const { signer: n } = R();
-      qe();
+      const { signer: n } = A();
+      Je();
       const r = t;
       if (!Si(r.subject) || r.scope !== "user-allow" && r.scope !== "user-deny") throw new Error("That is not a world's list.");
       const s = n.getPublicKey(), i = q([.../* @__PURE__ */ new Set([...l.relays, ...K, ...W])].slice(0, 12));
       try {
-        const a = await i.queryQuorum({ kinds: [30078], authors: [s], "#d": [_i(r.scope, r.subject)], limit: 4 }, 5e3), u = a.outcomes.flatMap((f) => f.events), c = _i(r.scope, r.subject), d = Yu(u, { scope: r.scope, subject: r.subject, root: [s] }), y = u.filter((f) => f.pubkey === s && f.kind === 30078 && f.tags.some((w) => w[0] === "d" && w[1] === c) && f.created_at <= Date.now() / 1e3 + 600).sort((f, w) => w.created_at - f.created_at || (f.id < w.id ? -1 : 1));
+        const a = await i.queryQuorum({ kinds: [30078], authors: [s], "#d": [Pi(r.scope, r.subject)], limit: 4 }, 5e3), u = a.outcomes.flatMap((f) => f.events), c = Pi(r.scope, r.subject), d = Zu(u, { scope: r.scope, subject: r.subject, root: [s] }), y = u.filter((f) => f.pubkey === s && f.kind === 30078 && f.tags.some((w) => w[0] === "d" && w[1] === c) && f.created_at <= Date.now() / 1e3 + 600).sort((f, w) => w.created_at - f.created_at || (f.id < w.id ? -1 : 1));
         return { event: d.ok ? y[0] ?? null : null, answered: a.respondedCount > 0 };
       } finally {
         i.closeAll();
@@ -9502,9 +9552,9 @@ async function vs(e, t, o = "") {
     }
     // Sign this account's list for a world: built here from the world, which list, and who is on it. Nothing else.
     case "guestListSign": {
-      const { signer: n } = R();
-      qe();
-      const r = t, s = typeof r.replaces == "number" && Number.isSafeInteger(r.replaces) && r.replaces <= Date.now() / 1e3 + 600 ? r.replaces : void 0, i = r.scope === "user-allow" || r.scope === "user-deny" ? Hu({ scope: r.scope, subject: String(r.subject), people: Array.isArray(r.people) ? r.people : [], createdAt: Math.floor(Date.now() / 1e3), ...s !== void 0 ? { notBefore: s } : {} }) : null;
+      const { signer: n } = A();
+      Je();
+      const r = t, s = typeof r.replaces == "number" && Number.isSafeInteger(r.replaces) && r.replaces <= Date.now() / 1e3 + 600 ? r.replaces : void 0, i = r.scope === "user-allow" || r.scope === "user-deny" ? Xu({ scope: r.scope, subject: String(r.subject), people: Array.isArray(r.people) ? r.people : [], createdAt: Math.floor(Date.now() / 1e3), ...s !== void 0 ? { notBefore: s } : {} }) : null;
       if (!i || !Si(r.subject)) throw new Error("That is not a list this account can keep.");
       return { event: n.signEvent(i) };
     }
@@ -9513,24 +9563,24 @@ async function vs(e, t, o = "") {
     case "paySettingsSave":
     case "receiptsLoad":
     case "receiptsKeep": {
-      const { signer: n } = R();
-      qe();
+      const { signer: n } = A();
+      Je();
       const r = n.getPublicKey(), s = [.../* @__PURE__ */ new Set([...W, ...K])].slice(0, 8);
       let i = l.relays;
       if (i.length === 0 && s.length) {
-        const c = _t(s);
+        const c = Pt(s);
         try {
-          i = Fe((await c.queryQuorum({ kinds: [We], authors: [r], limit: 2 }, 4e3)).outcomes.flatMap((d) => d.events), r), i.length && (l.relays = i);
+          i = We((await c.queryQuorum({ kinds: [je], authors: [r], limit: 2 }, 4e3)).outcomes.flatMap((d) => d.events), r), i.length && (l.relays = i);
         } catch {
           i = [];
         } finally {
           c.closeAll();
         }
       }
-      const a = [.../* @__PURE__ */ new Set([...i, ...K])].slice(0, 16), u = e === "receiptsLoad" || e === "receiptsKeep" ? _t(a) : fn(a);
+      const a = [.../* @__PURE__ */ new Set([...i, ...K])].slice(0, 16), u = e === "receiptsLoad" || e === "receiptsKeep" ? Pt(a) : fn(a);
       try {
         const c = { signer: n, store: h, relays: u };
-        return e === "paySettingsLoad" ? await hp(c) : e === "paySettingsSave" ? await wp(c, t) : e === "receiptsLoad" ? await yp(c) : await fp(c, t.receipts);
+        return e === "paySettingsLoad" ? await kp(c) : e === "paySettingsSave" ? await Ep(c, t) : e === "receiptsLoad" ? await mp(c) : await bp(c, t.receipts);
       } finally {
         u.closeAll();
       }
@@ -9539,30 +9589,30 @@ async function vs(e, t, o = "") {
     // A look signed once (docs/look-signed-once.md). Both for BitLogin's own page session only: a signer's session
     // (any world's frame) is refused these by the floor above, as it is not on SIGNER_ONLY_ACTIONS.
     case "lookCurrent": {
-      const { signer: n } = R();
+      const { signer: n } = A();
       if (l.signerOnly) throw new Error("refused");
       const r = n.getPublicKey(), s = [.../* @__PURE__ */ new Set([...l.relays, ...W, ...K])].slice(0, 10);
       if (s.length === 0) return { event: null, answered: !1 };
       const i = q(s);
       try {
-        const a = await i.queryQuorum({ kinds: [Ei], authors: [r], "#d": [ju], limit: 2 }, 3500);
+        const a = await i.queryQuorum({ kinds: [Ei], authors: [r], "#d": [zu], limit: 2 }, 3500);
         return { event: a.outcomes.flatMap((c) => c.events).filter((c) => c.kind === Ei && c.pubkey === r && D(c)).sort((c, d) => d.created_at - c.created_at)[0] ?? null, answered: a.respondedCount > 0 };
       } finally {
         i.closeAll();
       }
     }
     case "lookSave": {
-      const { signer: n } = R();
+      const { signer: n } = A();
       if (l.signerOnly) throw new Error("refused");
       const r = t.event;
       if (!r || !Array.isArray(r.tags) || typeof r.content != "string" || typeof r.kind != "number" || typeof r.created_at != "number") throw new Error("refused");
       const s = { kind: r.kind, tags: r.tags, content: r.content, created_at: Math.floor(r.created_at) };
-      if (!Ju(s) || Math.abs(s.created_at - Date.now() / 1e3) > 600) throw new Error("refused");
+      if (!Qu(s) || Math.abs(s.created_at - Date.now() / 1e3) > 600) throw new Error("refused");
       const i = n.signEvent(s), a = n.getPublicKey();
       let u = [];
       const c = q([.../* @__PURE__ */ new Set([...W, ...K])].slice(0, 8));
       try {
-        u = Fe((await c.queryQuorum({ kinds: [We], authors: [a], limit: 2 }, 4e3)).outcomes.flatMap((y) => y.events), a);
+        u = We((await c.queryQuorum({ kinds: [je], authors: [a], limit: 2 }, 4e3)).outcomes.flatMap((y) => y.events), a);
       } finally {
         c.closeAll();
       }
@@ -9574,7 +9624,7 @@ async function vs(e, t, o = "") {
       }
     }
     case "profileContent": {
-      const { signer: n } = R(), r = n.getPublicKey(), s = [.../* @__PURE__ */ new Set([...l.relays, ...W, ...K])].slice(0, 10);
+      const { signer: n } = A(), r = n.getPublicKey(), s = [.../* @__PURE__ */ new Set([...l.relays, ...W, ...K])].slice(0, 10);
       if (s.length === 0) return { content: null, answered: !1 };
       const i = q(s);
       try {
@@ -9587,15 +9637,15 @@ async function vs(e, t, o = "") {
     // The mints people recommend (NIP-87): read from relays, counted one voice per account, the user's own follows
     // first. It reads public notes and the user's follow list, and writes nothing.
     case "ecashMints": {
-      const { signer: n } = R(), r = n.getPublicKey(), s = [.../* @__PURE__ */ new Set([...W, ...K])].slice(0, 8);
+      const { signer: n } = A(), r = n.getPublicKey(), s = [.../* @__PURE__ */ new Set([...W, ...K])].slice(0, 8);
       if (s.length === 0) return { mints: [] };
-      const i = _t(s);
+      const i = Pt(s);
       try {
         const [a, u] = await Promise.all([
-          i.queryQuorum({ kinds: [Ll], "#k": [xl], limit: 500 }, 5e3),
+          i.queryQuorum({ kinds: [Bl], "#k": [Gl], limit: 500 }, 5e3),
           i.queryQuorum({ kinds: [en], authors: [r], limit: 2 }, 4e3)
         ]), c = u.outcomes.flatMap((f) => f.events).filter((f) => f.pubkey === r && f.kind === en && D(f)).sort((f, w) => w.created_at - f.created_at)[0], d = new Set((c?.tags ?? []).filter((f) => f[0] === "p" && typeof f[1] == "string").map((f) => f[1])), y = new Map(a.outcomes.flatMap((f) => f.events).filter((f) => D(f)).map((f) => [f.id, f]));
-        return { mints: up([...y.values()], d) };
+        return { mints: gp([...y.values()], d) };
       } finally {
         i.closeAll();
       }
@@ -9614,23 +9664,23 @@ async function vs(e, t, o = "") {
     case "ecashForward":
     case "ecashTrialOutput":
     case "ecashRepin": {
-      if ((!l.signer || $e()) && Ie) throw Ga();
-      const { signer: n, everydayPrivateKey: r } = R(), s = { signer: n, store: h, seed: () => ka(r), lock: Tn() }, i = t;
-      return e === "ecashRepin" ? await Mp(s, i.keysetId, i.keyset) : e === "ecashLaneGet" ? { state: await Op(s, i.keysetId) } : e === "ecashDraw" ? { state: await xp(s, i.keysetId, i.lane) } : e === "ecashReserve" ? await Up(s, i.keysetId, i.amounts, i.keyset) : e === "ecashForward" ? { state: await $p(s, i.keysetId, i.next) } : { output: await Bp(s, i.keysetId, i.keyset) };
+      if ((!l.signer || Ge()) && Le) throw qa();
+      const { signer: n, everydayPrivateKey: r } = A(), s = { signer: n, store: h, seed: () => Sa(r), lock: Tn() }, i = t;
+      return e === "ecashRepin" ? await Gp(s, i.keysetId, i.keyset) : e === "ecashLaneGet" ? { state: await xp(s, i.keysetId) } : e === "ecashDraw" ? { state: await qp(s, i.keysetId, i.lane) } : e === "ecashReserve" ? await Wp(s, i.keysetId, i.amounts, i.keyset) : e === "ecashForward" ? { state: await Jp(s, i.keysetId, i.next) } : { output: await jp(s, i.keysetId, i.keyset) };
     }
     // Blinded messages, and proofs for signatures the mint proved it made (DLEQ, checked here), and only where the
     // worker has the lock every tab shares (the review's second finding 1).
     case "ecashBlinded":
     case "ecashUnblind": {
-      if ((!l.signer || $e()) && Ie) throw Ga();
-      const { signer: n, everydayPrivateKey: r } = R(), s = { signer: n, store: h, seed: () => ka(r), lock: Tn() }, i = t;
-      return e === "ecashBlinded" ? { blinded: await Np(s, i.keysetId, i.from, i.count) } : { proofs: (await Cp(s, i.keysetId, i.keyset, i.found)).map((a) => ({ id: a.id, amount: Number(a.amount), secret: a.secret, C: a.C })) };
+      if ((!l.signer || Ge()) && Le) throw qa();
+      const { signer: n, everydayPrivateKey: r } = A(), s = { signer: n, store: h, seed: () => Sa(r), lock: Tn() }, i = t;
+      return e === "ecashBlinded" ? { blinded: await Up(s, i.keysetId, i.from, i.count) } : { proofs: (await $p(s, i.keysetId, i.keyset, i.found)).map((a) => ({ id: a.id, amount: Number(a.amount), secret: a.secret, C: a.C })) };
     }
     // Whether what a mint is about to issue can be kept: asked by a claim before it asks the mint, so that after a
     // sign-out by clearing, past the grace, a paid invoice is left at the mint rather than made into proofs that
     // nothing would keep.
     case "ecashCanKeep": {
-      if (l.signer && !$e() || Ie) return { keep: !0 };
+      if (l.signer && !Ge() || Le) return { keep: !0 };
       if (!l.signer && yr && xt(await h.get(Ut).catch(() => {
       }))?.pubkey === yr) {
         const n = await rn();
@@ -9641,31 +9691,31 @@ async function vs(e, t, o = "") {
     case "ecashPeek":
     case "drivePeek":
     case "receiptsPeek": {
-      const { signer: n } = R();
-      e === "receiptsPeek" && qe();
+      const { signer: n } = A();
+      e === "receiptsPeek" && Je();
       const r = { signer: n, store: h };
-      return e === "ecashPeek" ? await Fp(r) : e === "drivePeek" ? await bp(r) : await dp(r);
+      return e === "ecashPeek" ? await Qp(r) : e === "drivePeek" ? await Ap(r) : await vp(r);
     }
     case "ecashLoad":
     case "ecashSetMints":
     case "ecashKeepTrial":
     case "ecashRoll": {
-      if ((!l.signer || $e()) && Ie && e === "ecashRoll") return Kg(t);
-      const { signer: n } = R(), r = n.getPublicKey(), s = q([.../* @__PURE__ */ new Set([...W, ...K])].slice(0, 8)), i = s.queryQuorum({ kinds: [We], authors: [r], limit: 2 }, 4e3).then((d) => Fe(d.outcomes.flatMap((y) => y.events), r)).catch(() => []).then((d) => (d.length && l.signer === n && (l.relays = d), d)).finally(() => s.closeAll());
+      if ((!l.signer || Ge()) && Le && e === "ecashRoll") return Dg(t);
+      const { signer: n } = A(), r = n.getPublicKey(), s = q([.../* @__PURE__ */ new Set([...W, ...K])].slice(0, 8)), i = s.queryQuorum({ kinds: [je], authors: [r], limit: 2 }, 4e3).then((d) => We(d.outcomes.flatMap((y) => y.events), r)).catch(() => []).then((d) => (d.length && l.signer === n && (l.relays = d), d)).finally(() => s.closeAll());
       let a = l.relays;
       if (a.length === 0) a = await i;
       else {
-        const d = await Promise.race([i, new Promise((y) => setTimeout(() => y([]), kg))]);
+        const d = await Promise.race([i, new Promise((y) => setTimeout(() => y([]), Rg))]);
         d.length && (a = d);
       }
       const u = [.../* @__PURE__ */ new Set([...a, ...K])].slice(0, 16), c = fn(u);
       try {
         const d = { signer: n, store: h, relays: c };
-        if (e === "ecashLoad") return await qp(d);
-        if (e === "ecashSetMints") return await Wp({ ...d, newKey: () => ut(oe()) }, t.mints);
-        if (e === "ecashKeepTrial") return await Jp(d, t.trial);
+        if (e === "ecashLoad") return await zp(d);
+        if (e === "ecashSetMints") return await Xp({ ...d, newKey: () => $e(oe()) }, t.mints);
+        if (e === "ecashKeepTrial") return await Zp(d, t.trial);
         const y = t;
-        return y.history && (y.history = { direction: y.history.direction, amount: y.history.amount, ...l.signerOnly && l.vr && l.site && y.history.direction === "out" ? { vr: l.site } : {} }), await iu(d, y, () => tt({ notify: "ecash-sealed", id: o }));
+        return y.history && (y.history = { direction: y.history.direction, amount: y.history.amount, ...l.signerOnly && l.vr && l.site && y.history.direction === "out" ? { vr: l.site } : {} }), await uu(d, y, () => nt({ notify: "ecash-sealed", id: o }));
       } finally {
         c.closeAll();
       }
@@ -9677,7 +9727,7 @@ async function vs(e, t, o = "") {
       return { connections: n.map(sn), rollbackWarnings: r, unreadable: s, truncated: i, quorumMet: a };
     }
     case "vaultSaveNwc": {
-      const n = t, r = Ko(n.site), s = hs(), i = aa(n.uri), a = n.label.trim().slice(0, 120) || "Wallet connection", { record: u, event: c } = await s.createConnection({
+      const n = t, r = Ko(n.site), s = hs(), i = la(n.uri), a = n.label.trim().slice(0, 120) || "Wallet connection", { record: u, event: c } = await s.createConnection({
         connection_type: "nwc",
         tier: "connectable",
         label: a,
@@ -9708,10 +9758,10 @@ async function vs(e, t, o = "") {
       if (i !== null && i !== r)
         throw new Error("That connection belongs to a different site.");
       const a = s.record.credential;
-      return yl(a), { uri: Zh(a) };
+      return pl(a), { uri: iw(a) };
     }
     case "vaultSetBinding": {
-      const n = t, { vault: r, connection: s } = await Ao(n.connectionId), i = n.origin === null ? null : U(), { record: a, event: u } = await r.updateConnection(s, {
+      const n = t, { vault: r, connection: s } = await Ao(n.connectionId), i = n.origin === null ? null : L(), { record: a, event: u } = await r.updateConnection(s, {
         application_binding: { origin: i, app_pubkey: null }
       });
       if (!(await r.publish({
@@ -9739,8 +9789,8 @@ async function vs(e, t, o = "") {
       return {};
     }
     case "vaultOfferCheck": {
-      const n = t, r = U(), s = aa(n.uri), { connections: i } = await hr(), a = i.find(
-        (u) => u.record.connection_type === "nwc" && ew(u.record.credential, s)
+      const n = t, r = L(), s = la(n.uri), { connections: i } = await hr(), a = i.find(
+        (u) => u.record.connection_type === "nwc" && aw(u.record.credential, s)
       );
       return a ? a.record.application_binding.origin !== r ? { duplicate: !1 } : { duplicate: !0, connection: sn(a) } : { duplicate: !1 };
     }
@@ -9748,7 +9798,7 @@ async function vs(e, t, o = "") {
       throw new Error(`Unknown worker action: ${e}`);
   }
 }
-const Ig = /* @__PURE__ */ new Set([
+const Vg = /* @__PURE__ */ new Set([
   "configure",
   "register",
   "previewImportKey",
@@ -9896,6 +9946,8 @@ const Ig = /* @__PURE__ */ new Set([
   "driveLoad",
   "driveSave",
   "blossomAuth",
+  "bitrelayCall",
+  "bitrelayMemory",
   "blossomServers",
   "blossomSetServers",
   "vaultStatus",
@@ -9916,26 +9968,26 @@ const Ig = /* @__PURE__ */ new Set([
   "nip46Nip04Decrypt",
   "nip46Disconnect"
 ]);
-cy((e) => {
+wy((e) => {
   const t = e.data;
   if (!t || typeof t != "object" || typeof t.id != "string") return;
-  if (typeof t.action != "string" || !Ig.has(t.action)) {
+  if (typeof t.action != "string" || !Vg.has(t.action)) {
     const i = {
       id: t.id,
       ok: !1,
       error: `Unknown worker action: ${String(t.action)}`,
       errorName: "Error"
     };
-    tt(i);
+    nt(i);
     return;
   }
   const { id: o, action: n, payload: r } = e.data;
-  (wg(n) ? (i) => i() : (i) => hi.run(pg(n), i))(() => vs(n, r, o)).then(
+  (Eg(n) ? (i) => i() : (i) => hi.run(Sg(n), i))(() => vs(n, r, o)).then(
     (i) => {
-      tt({ id: o, ok: !0, result: i });
+      nt({ id: o, ok: !0, result: i });
     },
     (i) => {
-      tt(yg(o, i));
+      nt(mg(o, i));
     }
   );
 });

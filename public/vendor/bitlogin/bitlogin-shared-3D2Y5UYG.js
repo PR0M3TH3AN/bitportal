@@ -1,6 +1,6 @@
 import { Amount as f } from "./bitlogin-shared-BooorIKj.js";
-import { a0 as h, Z as g, a1 as y } from "./bitlogin-shared-BnB8zwHL.js";
-import { N as x } from "./bitlogin-shared-BnB8zwHL.js";
+import { a0 as h, Z as g, a1 as y } from "./bitlogin-shared-B-t_eccn.js";
+import { N as x } from "./bitlogin-shared-B-t_eccn.js";
 const w = (t) => ({
   keys: Object.fromEntries(Object.entries(t.keys).map(([a, r]) => [String(a), r])),
   unit: t.unit,

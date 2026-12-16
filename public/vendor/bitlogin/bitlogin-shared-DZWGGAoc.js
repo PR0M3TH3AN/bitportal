@@ -1,4 +1,4 @@
-import { w as d, y, aG as L, x as k, ae as C, aH as I, aI as K } from "./bitlogin-shared-BnB8zwHL.js";
+import { w as d, y, aG as L, x as k, ae as C, aH as I, aI as K } from "./bitlogin-shared-B-t_eccn.js";
 const J = "nswp:pairq", N = "q1", x = 180, X = 2e3, Q = /^[0-9a-f]{64}$/u, H = /^[A-Za-z0-9_-]{22}$/u;
 function Y(t, e, n) {
   return `${t}/headset/#${N}.${e}.${n}`;

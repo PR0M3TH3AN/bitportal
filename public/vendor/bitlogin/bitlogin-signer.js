@@ -1,8 +1,8 @@
-import { z as Me, a5 as it, o as ut, y as at, a6 as ft, a7 as wt, a8 as pt, P as ht, a9 as mt, w as Je, aa as D, ab as fe, l as yt, U as Ye, ac as Ce, ad as gt, A as je, Q as vt, ae as ze, af as kt, ag as bt, ah as St, ai as At, aj as Tt, ak as Ot, al as Nt, B as Dt, I as Re, D as Rt, am as qe, an as _t, ao as Lt, ap as Et, aq as Pt, ar as Mt, as as It, at as $t, au as Qe, k as He, p as Xe, av as Be, C as Gt, aw as Bt, ax as Vt, ay as Ft, az as Y, a as Wt, aA as we, aB as Ct, M as qt } from "./bitlogin-shared-BnB8zwHL.js";
-import { c as Ze } from "./bitlogin-shared-B7IoGzrq.js";
-import { d as Ht, V as Ve, k as Ut, S as et, F as xt } from "./bitlogin-shared-zHUiA2Op.js";
-import { d as tt, f as ge } from "./bitlogin-shared-DbQULmqq.js";
-import { c as Kt, r as Jt, a as st, V as Yt, b as Ue, d as jt } from "./bitlogin-shared-CMztWiYS.js";
+import { z as Me, a5 as it, o as ut, y as at, a6 as ft, a7 as wt, a8 as pt, P as ht, a9 as mt, w as Je, aa as D, ab as fe, l as yt, U as Ye, ac as Ce, ad as gt, A as je, Q as vt, ae as ze, af as kt, ag as bt, ah as St, ai as At, aj as Tt, ak as Ot, al as Nt, B as Dt, I as Re, D as Rt, am as qe, an as _t, ao as Lt, ap as Et, aq as Pt, ar as Mt, as as It, at as $t, au as Qe, k as He, p as Xe, av as Be, C as Gt, aw as Bt, ax as Vt, ay as Ft, az as Y, a as Wt, aA as we, aB as Ct, M as qt } from "./bitlogin-shared-B-t_eccn.js";
+import { c as Ze } from "./bitlogin-shared-BmMSMdbK.js";
+import { d as Ht, V as Ve, k as Ut, S as et, F as xt } from "./bitlogin-shared-CMppqBWS.js";
+import { d as tt, f as ge } from "./bitlogin-shared-Bd-8ywqz.js";
+import { c as Kt, r as Jt, a as st, V as Yt, b as Ue, d as jt } from "./bitlogin-shared-1wkAgxJP.js";
 import { g as zt } from "./bitlogin-shared-B4PX-w19.js";
 const xe = "Do this on BitLogin's own page.", Qt = /* @__PURE__ */ new Set(["walletState", "walletReceive", "walletClaim", "walletSend", "walletToken", "walletTake", "filesList", "fileOpen", "fileSave", "confirmed"]), Xt = (p) => Qt.has(p.t), Zt = /* @__PURE__ */ new Set(["buy", "pay", "file-save", "file-pick", "propose", "guests"]), en = (p) => Zt.has(p.t), ve = (p) => `${p.toLocaleString("en-US")} ${p === 1 ? "sat" : "sats"}`, Fe = (p) => {
   try {
@@ -27,7 +27,7 @@ function an(p) {
   let F = null;
   const X = async (n) => (F && Date.now() - F.at < 6e4 || (F = { sats: await n.pay.settings().then((a) => a.limitSats).catch(() => ht.default), at: Date.now() }), F.sats), ae = (n, a) => a > 0 && setTimeout(() => void n.vrNotice(a).catch(() => {
   }), 0), H = async (n) => {
-    const { createEcashWallet: a } = await import("./bitlogin-shared-CVRwcJjU.js"), c = await n.ecash.load();
+    const { createEcashWallet: a } = await import("./bitlogin-shared-C2y6C9qL.js"), c = await n.ecash.load();
     We.set({ vr: !0, signedIn: !0, mints: c.mints, servers: h, services: C(), ...G() });
     const y = E ?? a(n.ecash);
     return await y.open({ check: !1 }), E = y, y;
@@ -52,7 +52,7 @@ function an(p) {
   }, ke = async (n) => (await (await se(n)).open()).folders.flatMap((c) => (c.files ?? []).map((y) => ({ id: y.id, name: y.name, size: y.size, type: y.type, private: !!y.key, folder: c.name }))), Ie = async (n, a, c) => {
     const y = p.pubkey?.() ?? null, b = p.services?.() ?? [];
     if (!y || b.length === 0) return k(a);
-    const [{ bestReceipt: O, readListing: l, readReceipt: v, receiptGood: g, underFloor: N, LEAST_PRICE_SATS: P }, { createUnlockClient: L, holdToListing: U, newOrderKey: x }] = await Promise.all([import("./bitlogin-shared-BnB8zwHL.js").then((w) => w.de), import("./bitlogin-shared-lrsA8V3V.js")]);
+    const [{ bestReceipt: O, readListing: l, readReceipt: v, receiptGood: g, underFloor: N, LEAST_PRICE_SATS: P }, { createUnlockClient: L, holdToListing: U, newOrderKey: x }] = await Promise.all([import("./bitlogin-shared-B-t_eccn.js").then((w) => w.de), import("./bitlogin-shared-BgYYxKO_.js")]);
     V(!0);
     const be = p.site(), B = { pubkey: y, auth: (w) => n.pay.auth(w), open: (w, T) => n.nip44Decrypt(w, T) }, M = b.map((w) => ({ service: w, client: L(w, B) })), J = Promise.all(M.map(({ client: w }) => w.policy().catch(() => null))), ee = () => Date.now() / 1e3;
     let oe = !1;
@@ -116,7 +116,7 @@ function an(p) {
     });
   }, W = async (n, a, c) => {
     if (c.held) return k(a);
-    const { completePurchase: y } = await import("./bitlogin-shared-lrsA8V3V.js"), { listing: b, plan: O, client: l } = c, v = p.site(), g = await H(n);
+    const { completePurchase: y } = await import("./bitlogin-shared-BgYYxKO_.js"), { listing: b, plan: O, client: l } = c, v = p.site(), g = await H(n);
     try {
       await n.pay.keepOrder({ listing: b.coordinate, order: O.order, key: c.key, service: b.service.endpoint, title: b.title, via: v, client: "" });
     } catch {
@@ -733,7 +733,7 @@ function gn(p = {}) {
       }
       if (u.ask.what === "post" && t.event) {
         const i = t.event, r = u.ask.event;
-        Me(i) && i.pubkey === s && i.kind === r.kind && i.content === r.content && JSON.stringify(i.tags) === JSON.stringify(r.tags) && Math.abs(i.created_at - Date.now() / 1e3) < 600 && ($ = { t: "signed", id: u.id, event: i }, t.noAsk && await w());
+        Me(i) && i.pubkey === s && i.kind === r.kind && i.content === r.content && JSON.stringify(i.tags) === JSON.stringify(r.tags) && Math.abs(i.created_at - Date.now() / 1e3) < 600 && ($ = { t: "signed", id: u.id, event: i }, await w());
       }
       if (u.ask.what === "unseal" && t.confirmed && h)
         try {
@@ -743,7 +743,7 @@ function gn(p = {}) {
       if (u.ask.what === "follow" && t.confirmed && h)
         try {
           const i = await h.worldFollow(u.list, u.ask.add ? { add: u.ask.add } : { remove: u.ask.remove });
-          i.pubkey === s && ($ = { t: "signed", id: u.id, event: i }, t.noAsk && await w());
+          i.pubkey === s && ($ = { t: "signed", id: u.id, event: i }, await w());
         } catch {
         }
       if (u.ask.what === "sign" && t.event) {
