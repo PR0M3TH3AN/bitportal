@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<title>Library · BitPortal</title>
+<meta name="description" content="Every world BitPortal can show you, as covers: pick what you're on, see what people play, and step in through the Airlock.">
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="apple-touch-icon" href="/mark/mark-tile-180.png">
+<link rel="stylesheet" href="/bitportal.css">
+<link rel="stylesheet" href="/library.css">
+</head>
+<body class="library">
+<a class="skip" href="#main">Skip to the worlds</a>
+<header class="top">
+  <div class="frame top-row">
+    <a class="wordmark" href="/" aria-label="BitPortal home"><span class="glyph" aria-hidden="true"></span>BitPortal</a>
+    <span class="top-actions"><a class="button here" href="/library/" aria-current="page">Library</a><button id="jump-button" class="button" type="button">Your doors</button><a id="account-link" class="button" href="/walk/#you">Sign in</a></span>
+  </div>
+</header>
+<main id="main" class="frame">
+  <section id="shelf-view">
+    <div class="lib-head">
+      <h1>Library</h1>
+      <p>Every world BitPortal can show you. Pick what you're on, then press a cover to see it and play.</p>
+    </div>
+    <fieldset id="devices" class="devices">
+      <legend class="sr-only">What you're playing on</legend>
+    </fieldset>
+    <div class="tools">
+      <label class="sr-only" for="search">Search worlds</label>
+      <input id="search" class="search" type="search" placeholder="Search worlds, hashtags or an address" autocomplete="off" maxlength="80">
+      <label class="sr-only" for="sort">Sort by</label>
+      <select id="sort" class="sort"></select>
+    </div>
+    <div id="keywords" class="chips" role="group" aria-label="Keywords"></div>
+    <div id="features" class="chips" role="group" aria-label="Features"></div>
+    <p id="count" class="count" role="status"></p>
+    <section id="friends" class="friends" aria-labelledby="friends-title" hidden>
+      <h2 id="friends-title">Played by people you follow</h2>
+      <div id="friends-row" class="row"></div>
+    </section>
+    <div id="grid" class="grid"></div>
+    <p id="empty" class="empty" hidden>No world here fits all of that. Take a filter off to see more.</p>
+  </section>
+  <section id="store-view" hidden></section>
+</main>
+<footer class="frame foot">
+  <p id="foot-note" class="small"></p>
+  <p class="small">Popular is counted from public saves, ratings, reactions and zaps, each person once, nearer people counting for more. <a href="/doors/">Every door as a list</a>.</p>
+</footer>
+<script type="module" src="/library/main.js"></script>
+</body>
+</html>

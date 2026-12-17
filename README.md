@@ -446,6 +446,67 @@ over the app, on the screen and not a window, closed by a tap beside it:
 npm run build && npm run trial -- trials/installed.mjs
 ```
 
+## The Library
+
+`/library/` shows every world BitPortal can show you as covers, laid out like a catalogue. The owner asked for it "more
+serious", so it uses one sans family at regular weights, muted surfaces and few outlines, and green only for Play and
+the filter that's on. Each cover is a plain 16:9 rectangle showing the band around the horizon of the world's own 360,
+drawn at its own aspect, never stretched. The title, one line of summary and small icons for where it runs sit under
+the picture, with nothing on top of it. The owner named it Library on
+2026-12-16, and "Library" is first in the top bar of every page. It reads what the doors page reads: the starter set,
+the lists you follow and what relays say, with the operators' block lists, your mutes and the worlds you put away
+applied. A stranger's world shows once its own site vouches for it. There is no server.
+
+- **What you're on.** A segmented control, Desktop, Mobile and VR, makes one radio group. The one this device is
+  carries "this device" and is picked on your first visit, so a headset's browser opens on VR. Pick another and it's
+  kept on this device. "this device" stays on the one you're actually using.
+  A world is listed for every device at or above the weakest one it says it targets (NSWP-01 `perf`): one made for a
+  standalone headset shows under Desktop and VR, not Mobile.
+- **Find.** Search (title, address, hashtags), the 9 most used keywords with More, and features: Gentle, Seated,
+  Rooms, Free, Paid. A line under them says what's shown: "15 worlds for VR · #quiet · Gentle".
+- **Sort.** Popular (the default), Newest, A–Z, Top rated.
+- **A world's page** (`/library/#<naddr>`). The 360 comes first, in a 16:9 viewer you drag (or arrow-key) to look
+  around. A strip of pictures appears only when there is more than the 360, so nothing promises what isn't there.
+  Beside it on a desk, and under it on a phone: the title, the address, "Verified by its own site" when it vouches, one big
+  **Play** through the Airlock, Save to your doors, Walk to its door (Cyberspace, searching for it), the price, and
+  the facts (runs on, input, comfort, people, rating, saves, status, keywords, who it's for, who announced it). The
+  description is headed "As The Grove describes itself" only when the world is verified, and "What the announcement
+  says" otherwise.
+
+### Popular, and why
+
+The owner asked: "can we sort and use bitfeed to surface popular ones?" Popular counts only what is public, and each
+person once per signal ([`src/shared/popular.ts`](src/shared/popular.ts)):
+
+- **saves:** people whose public lists (NSWP-08, kind 30004) name the world. Saves kept on a device or sealed to an
+  account (NSWP-12) can't be counted, so they aren't. BitPortal's own starter list isn't counted either, since that
+  is where the worlds come from;
+- **ratings** (NSWP-13): each person's newest;
+- **reactions and zaps** on the announcement: one per person, whatever they sent. A "-" counts for nothing;
+- **arrivals:** nothing public records them, so none are counted.
+
+Every key is weighed by how near it is in the follow graph: someone the root follows counts 1, someone they follow
+0.5, anyone else 0.1. When you're signed in, the root is you. Otherwise it's the people who run this copy (its
+curator and operators). A burst of fresh keys therefore counts a tenth each. A near key's events are checked against
+their signatures. A stranger's aren't, since a stranger's key costs nothing to make. Signals fade with a half-life of
+60 days, and a world's own age adds a little, so a good new world can rise. A maker's own saves, ratings, reactions
+and zaps of their world count for nothing.
+
+The ranking is BitFeed's: `bitfeed.signal`, log-scaled so no signal can run away, plus `bitfeed.recency`, with the
+operators' lists and your mutes enforced in every sort. Each cover's line comes from the explanation's rows, strongest
+first, at most two, e.g. "Saved by 12, rated 4.6 by 9". A signal is said only when it adds about one near person's
+worth. What was counted is kept on the device for 30 minutes and shown at once on the next visit.
+
+Signed in, "Played by people you follow" sits above the grid: worlds that people you follow rated, listed, reacted to
+or zapped, most of them first.
+
+### One model of a world, meant for the kit
+
+[`src/shared/world-details.ts`](src/shared/world-details.ts) turns one signed announcement into one plain record: where
+it runs, input and comfort in words, rooms, price, keywords, previews, and empty `media` and `logo` for the kit's
+coming tags. It is pure (no DOM, no three, no network), so the in-world details panel can read the same record. It is
+meant to move into the kit.
+
 ## Whether a world suits your device
 
 A world's maker says what it is for. BitPortal also tries each world on its
