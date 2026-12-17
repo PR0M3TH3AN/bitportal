@@ -44,13 +44,13 @@ describe("how to make a world, the kit's docs/start.md as a page (landing-02)", 
   });
 });
 
-describe("the landing's and the lobby's top actions (the owner, 2026-12-02)", () => {
+describe("the landing's and the lobby's top actions (the owner, 2026-12-02; Library first, the owner's name for it, 2026-12-16)", () => {
   it("have no Your look: that is done in the game ('That should be something the user can only do in game')", async () => {
     const landing = await read("src/landing/index.html");
     expect(landing).not.toContain('href="/look/"');
-    expect(landing).toContain('<span class="top-actions"><button id="jump-button" class="button" type="button">Your doors</button><a id="account-link" class="button" href="/walk/#you">Sign in</a></span>');
+    expect(landing).toContain('<span class="top-actions"><a class="button" href="/library/">Library</a><button id="jump-button" class="button" type="button">Your doors</button><a id="account-link" class="button" href="/walk/#you">Sign in</a></span>');
     const lobby = await read("src/lobby/index.html");
     expect(lobby).not.toContain('href="/look/"');
-    expect(lobby).toContain('<span class="top-actions"><button id="jump-button" class="button" type="button">Your doors</button><a id="account-link" class="button" href="/walk/#you">Sign in</a><button id="open-settings" class="button" type="button">Settings</button></span>');
+    expect(lobby).toContain('<span class="top-actions"><a class="button" href="/library/">Library</a><button id="jump-button" class="button" type="button">Your doors</button><a id="account-link" class="button" href="/walk/#you">Sign in</a><button id="open-settings" class="button" type="button">Settings</button></span>');
   });
 });

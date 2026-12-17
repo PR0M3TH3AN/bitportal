@@ -59,6 +59,8 @@ const built = await build({
     "go/airlock": join(root, "src/go/airlock.ts"),
     "walk/main": join(root, "src/walk/main.ts"),
     "account/main": join(root, "src/account/main.ts"),
+    // The Library (src/library/main.ts): every world as a cover, and a page for each.
+    "library/main": join(root, "src/library/main.ts"),
     "publish/main": join(root, "src/publish/main.ts"),
     "shell/main": join(root, "src/shell/main.ts"),
     // The visitor's own computers, a page of their own (src/computers/main.ts).
@@ -180,7 +182,7 @@ cpSync(join(root, "src/walk/index.html"), join(out, "walk/index.html"));
 // stop 2). A file of its own, so no rewrite is needed for it.
 mkdirSync(join(out, "walk", "cyberspace"), { recursive: true });
 writeFileSync(join(out, "walk/cyberspace/index.html"), cyberspacePage(readFileSync(join(root, "src/walk/index.html"), "utf8")));
-for (const page of ["account", "publish", "look", "shell"]) {
+for (const page of ["account", "publish", "look", "shell", "library"]) {
   mkdirSync(join(out, page), { recursive: true });
   cpSync(join(root, `src/${page}/index.html`), join(out, page, "index.html"));
 }
