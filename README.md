@@ -599,6 +599,12 @@ changes your look itself: a look a world could set is a mark it could follow
 you by. Your look is kept in this browser, and with your profile if you keep
 your settings there, so another device starts from it.
 
+### BitBrowser, from the front page
+
+Under "Enter Cyberspace", one quiet line: "For VR, get the best experience with BitBrowser", linking to
+https://browser.bitblocks.network/ (the owner, 2026-12-17). It is hidden where the page is already open in BitBrowser,
+which BitPortal knows by the `window.nswp.navigate` BitBrowser gives every page (`inBitBrowser`, `src/shared/shell-way.ts`).
+
 ### Sign in, from the front page
 
 The front page's "Sign in" opens your room with its menu on "You", where

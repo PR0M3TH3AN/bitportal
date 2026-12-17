@@ -13,7 +13,7 @@ import { prototypeNotice } from "../shared/notice.js";
 import { detectTier } from "../shared/device.js";
 // Only what the first picture of the page needs is loaded with it: the rest (your doors, who is signed in) once it is
 // up, from ./later.ts. On a phone that is most of the page's weight.
-import { SHELL_PATH, shellWanted } from "../shared/shell-way.js";
+import { inBitBrowser, SHELL_PATH, shellWanted } from "../shared/shell-way.js";
 import { oldLinkTarget } from "./forward.js";
 import { handOver } from "../shared/moved.js";
 
@@ -77,4 +77,10 @@ function addLoop(): void {
   matchMedia("(prefers-reduced-motion: reduce)").addEventListener("change", (e) => {
     if (e.matches) video.remove();
   });
+}
+
+// Already in BitBrowser: the line inviting them to get it isn't for them.
+if (inBitBrowser()) {
+  const line = document.getElementById("bitbrowser-line");
+  if (line) line.hidden = true;
 }
