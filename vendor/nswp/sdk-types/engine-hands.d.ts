@@ -16,7 +16,9 @@
  * **The menu on the arm.** An engine that gives each pad its `grip` (`{ at: [x, y, z], palm: [x, y, z] }`: where the
  * grip is in the room and the way its palm faces) and the `head` (`{ at, facing }`) is answered with `arm`: the hand
  * turned palm up, near and in view, held a moment, whose forearm the arch and the world's tile go on, or "" (arm-up.ts,
- * the same test as the kit's own worlds). `armDropped` is true the frame it went: a menu opened there is put away. Such
+ * the same test as the kit's own worlds). `armDropped` is true the frame it went: a menu opened there is put away. A
+ * pad with `pointing: true` has its ray on the menu, the arch or the world's tile: that hand, and one that pressed, for
+ * a second after (`ARM_UP.heldAfter`), doesn't take the menu to its own arm. Such
  * an engine opens the menu from the arch, never from a button: `menu` is then the world's. One that gives no grips is
  * answered without `arm`, and opens the menu on `menu` (B or Y) as it always has.
  *

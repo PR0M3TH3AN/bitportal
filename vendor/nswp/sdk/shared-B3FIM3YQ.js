@@ -54,7 +54,7 @@ import {
   pigments,
   signInFirst,
   signInHere
-} from "./shared-VUZODNW7.js";
+} from "./shared-BB5RREZM.js";
 import {
   LiveKeys,
   TextEntry,
@@ -93,8 +93,10 @@ import {
   SHEET_LOOK,
   paintMark,
   scrollMore,
-  skinOf
-} from "./shared-5QBWNRCJ.js";
+  skinOf,
+  wholeTabShown,
+  wholeTabsBand
+} from "./shared-EQHO5E5K.js";
 import {
   RUN,
   addDeskControls,
@@ -110,7 +112,7 @@ import {
   showsModels,
   unseenSwitch,
   watchFov
-} from "./shared-3W6VF3GT.js";
+} from "./shared-2QNWZGOQ.js";
 import {
   DEFAULT_THEME,
   FEED_LIMITS,
@@ -136,7 +138,7 @@ import {
   showsPictures,
   viewCovers,
   wrapWords
-} from "./shared-HNOBJK4Z.js";
+} from "./shared-D2ODOK5K.js";
 import {
   ITEM_BUDGET,
   VALUE_EVERY_MS,
@@ -204,7 +206,7 @@ import {
 } from "./shared-GREYRXEQ.js";
 
 // packages/sdk/src/home.ts
-import * as THREE38 from "three";
+import * as THREE40 from "three";
 import { categoryWords, itemsWords, checkDestination as checkDestination2, checkPictureBytes, encodeNaddr, LAYOUT_LIMITS, portalTarget, WORLD_KIND as WORLD_KIND3 } from "@nswp/core";
 
 // packages/sdk/src/environment.ts
@@ -439,15 +441,15 @@ function createConstellations(glow, seed, plan) {
       }`
   });
   const group = new THREE.Group();
-  const drawn3 = [new THREE.LineSegments(lineGeometry, lineMaterial), new THREE.Points(nodeGeometry, nodeMaterial)];
-  for (const o of drawn3) {
+  const drawn4 = [new THREE.LineSegments(lineGeometry, lineMaterial), new THREE.Points(nodeGeometry, nodeMaterial)];
+  for (const o of drawn4) {
     o.frustumCulled = false;
     o.renderOrder = -9;
     o.onBeforeRender = (renderer) => {
       nodeMaterial.uniforms.uPixels.value = renderer.getPixelRatio();
     };
   }
-  group.add(...drawn3);
+  group.add(...drawn4);
   return group;
 }
 function createGround(glow, ground) {
@@ -579,7 +581,7 @@ function skylineShapes() {
 function bakePlaced(parts) {
   const names = Object.keys(parts[0].geometry.attributes);
   let count2 = 0;
-  for (const { geometry, at: at3 } of parts) count2 += geometry.attributes.position.count * at3.length;
+  for (const { geometry, at: at4 } of parts) count2 += geometry.attributes.position.count * at4.length;
   const out = new THREE.BufferGeometry();
   const arrays = {};
   for (const name of names) {
@@ -590,9 +592,9 @@ function bakePlaced(parts) {
   const v = new THREE.Vector3();
   const turn3 = new THREE.Matrix3();
   let base = 0;
-  for (const { geometry, at: at3 } of parts) {
+  for (const { geometry, at: at4 } of parts) {
     const n = geometry.attributes.position.count;
-    for (const m of at3) {
+    for (const m of at4) {
       turn3.setFromMatrix4(m);
       for (const name of names) {
         const from = geometry.attributes[name];
@@ -613,6 +615,66 @@ function bakePlaced(parts) {
   out.computeBoundingSphere();
   return out;
 }
+function withoutUnseen(geometry, radius, low, high) {
+  const position = geometry.getAttribute("position");
+  const n = position.count;
+  const keep = [];
+  const a = new THREE.Vector3();
+  const b = new THREE.Vector3();
+  const c = new THREE.Vector3();
+  for (let t = 0; t < n; t += 3) {
+    a.fromBufferAttribute(position, t);
+    b.fromBufferAttribute(position, t + 1).sub(a);
+    c.fromBufferAttribute(position, t + 2).sub(a);
+    const fx = b.y * c.z - b.z * c.y;
+    const fy = b.z * c.x - b.x * c.z;
+    const fz = b.x * c.y - b.y * c.x;
+    const most = -(fx * a.x + fz * a.z) + radius * Math.hypot(fx, fz) + Math.max(fy * (low - a.y), fy * (high - a.y));
+    if (most > -1e-9 * Math.hypot(fx, fy, fz)) keep.push(t);
+  }
+  if (keep.length * 3 === n) return 0;
+  for (const name of Object.keys(geometry.attributes)) {
+    const from = geometry.getAttribute(name);
+    const size = from.itemSize;
+    const src = from.array;
+    const out = new Float32Array(keep.length * 3 * size);
+    keep.forEach((t, k) => out.set(src.subarray(t * size, (t + 3) * size), k * 3 * size));
+    geometry.setAttribute(name, new THREE.BufferAttribute(out, size));
+  }
+  geometry.computeBoundingSphere();
+  return n / 3 - keep.length;
+}
+function bakeSkyline(clear, seed) {
+  const rand = seeded(20261117 + seed);
+  const shapes2 = skylineShapes();
+  const each = shapes2.towers.map(() => []);
+  const snap = (n) => Math.round(n / 2) * 2;
+  const up = new THREE.Vector3(0, 1, 0);
+  const place = (out, w, h) => {
+    const angle = rand() * Math.PI * 2;
+    const kind = Math.floor(rand() * shapes2.towers.length);
+    each[kind].push(
+      new THREE.Matrix4().compose(
+        new THREE.Vector3(snap(Math.sin(angle) * out), 0, snap(Math.cos(angle) * out)),
+        new THREE.Quaternion().setFromAxisAngle(up, Math.floor(rand() * 4) * (Math.PI / 2)),
+        new THREE.Vector3(w, h, w)
+      )
+    );
+  };
+  for (let i = 0; i < 18; i++) place(clear + 85 + rand() * 50, 7 + rand() * 6, 9 + rand() * rand() * 22);
+  for (let i = 0; i < 60; i++) place(clear + 125 + rand() * 170, 11 + rand() * 9, 26 + rand() * rand() * 96);
+  const ARCHES = 3;
+  const archAt = [];
+  const turn3 = rand() * Math.PI * 2;
+  for (let i = 0; i < ARCHES; i++) {
+    const angle = turn3 + i / ARCHES * Math.PI * 2 + (rand() - 0.5) * 0.7;
+    const out = clear + 200 + rand() * 90;
+    const size = 110 + rand() * 70;
+    archAt.push(new THREE.Matrix4().compose(new THREE.Vector3(Math.sin(angle) * out, 0, Math.cos(angle) * out), new THREE.Quaternion().setFromAxisAngle(up, angle), new THREE.Vector3(size, size, size)));
+  }
+  const baked = bakePlaced([...shapes2.towers.map((shape, k) => ({ geometry: shape.geometry(), at: each[k] })), { geometry: shapes2.arch.geometry(), at: archAt }]);
+  return baked;
+}
 function createEnvironment(accent, opts = {}) {
   const group = new THREE.Group();
   group.name = "environment";
@@ -632,39 +694,11 @@ function createEnvironment(accent, opts = {}) {
     group.add(figures);
   }
   if (opts.skyline !== false) {
-    const rand = seeded(20261117 + seed);
     const alloy = createAlloy(glow, { ground, gloss: 0.6, speed: 0.25, reach: 5 });
     ticking.push(alloy);
-    const shapes2 = skylineShapes();
-    const each = shapes2.towers.map(() => []);
-    const snap = (n) => Math.round(n / 2) * 2;
-    const up = new THREE.Vector3(0, 1, 0);
-    const place = (out, w, h) => {
-      const angle = rand() * Math.PI * 2;
-      const kind = Math.floor(rand() * shapes2.towers.length);
-      each[kind].push(
-        new THREE.Matrix4().compose(
-          new THREE.Vector3(snap(Math.sin(angle) * out), 0, snap(Math.cos(angle) * out)),
-          new THREE.Quaternion().setFromAxisAngle(up, Math.floor(rand() * 4) * (Math.PI / 2)),
-          new THREE.Vector3(w, h, w)
-        )
-      );
-    };
-    for (let i = 0; i < 18; i++) place(clear + 85 + rand() * 50, 7 + rand() * 6, 9 + rand() * rand() * 22);
-    for (let i = 0; i < 60; i++) place(clear + 125 + rand() * 170, 11 + rand() * 9, 26 + rand() * rand() * 96);
-    const ARCHES = 3;
-    const archAt = [];
-    const turn3 = rand() * Math.PI * 2;
-    for (let i = 0; i < ARCHES; i++) {
-      const angle = turn3 + i / ARCHES * Math.PI * 2 + (rand() - 0.5) * 0.7;
-      const out = clear + 200 + rand() * 90;
-      const size = 110 + rand() * 70;
-      archAt.push(new THREE.Matrix4().compose(new THREE.Vector3(Math.sin(angle) * out, 0, Math.cos(angle) * out), new THREE.Quaternion().setFromAxisAngle(up, angle), new THREE.Vector3(size, size, size)));
-    }
-    const skyline = new THREE.Mesh(
-      bakePlaced([...shapes2.towers.map((shape, k) => ({ geometry: shape.geometry(), at: each[k] })), { geometry: shapes2.arch.geometry(), at: archAt }]),
-      alloy
-    );
+    const baked = bakeSkyline(clear, seed);
+    if (opts.seenFrom) withoutUnseen(baked, opts.seenFrom.radius, opts.seenFrom.low ?? 0, opts.seenFrom.high);
+    const skyline = new THREE.Mesh(baked, alloy);
     skyline.name = "skyline";
     skyline.frustumCulled = false;
     skyline.userData.nswpNoHit = true;
@@ -674,16 +708,16 @@ function createEnvironment(accent, opts = {}) {
   if (opts.dust !== false) {
     const rand = seeded(7 + seed);
     const N = 320;
-    const at3 = new Float32Array(N * 3);
+    const at4 = new Float32Array(N * 3);
     const phase = new Float32Array(N);
     for (let i = 0; i < N; i++) {
       const a = rand() * Math.PI * 2;
       const r = 2 + rand() * 30;
-      at3.set([Math.cos(a) * r, 0.2 + rand() * rand() * 8, Math.sin(a) * r], i * 3);
+      at4.set([Math.cos(a) * r, 0.2 + rand() * rand() * 8, Math.sin(a) * r], i * 3);
       phase[i] = rand();
     }
     const geometry = new THREE.BufferGeometry();
-    geometry.setAttribute("position", new THREE.BufferAttribute(at3, 3));
+    geometry.setAttribute("position", new THREE.BufferAttribute(at4, 3));
     geometry.setAttribute("phase", new THREE.BufferAttribute(phase, 1));
     const dust = new THREE.Points(
       geometry,
@@ -838,13 +872,13 @@ function hyperspaceMaterial(detail = "full") {
 var oneDrawGeometry = null;
 function mainDoorGeometry() {
   if (oneDrawGeometry) return oneDrawGeometry;
-  const frame2 = mainDoorFrameGeometry();
-  const n = frame2.getAttribute("position").count;
+  const frame3 = mainDoorFrameGeometry();
+  const n = frame3.getAttribute("position").count;
   const w = PORTAL_WIDTH / 2;
   const h = MAIN_DOOR_HEIGHT;
   const plane = [-w, 0, 0, w, 0, 0, w, h, 0, -w, 0, 0, w, h, 0, -w, h, 0];
   const join = (name, size, extra) => {
-    const was = frame2.getAttribute(name).array;
+    const was = frame3.getAttribute(name).array;
     const out = new Float32Array(n * size + extra.length);
     out.set(was, 0);
     out.set(extra, n * size);
@@ -919,7 +953,7 @@ function mainDoorStill() {
 }
 
 // packages/sdk/src/three.ts
-import * as THREE35 from "three";
+import * as THREE36 from "three";
 import { KIT_VERSION, startMeter } from "@nswp/core";
 
 // packages/sdk/src/turn.ts
@@ -941,8 +975,8 @@ function headYaw(q) {
 function faceAsMeant(rig, head2) {
   const yaw = headYaw(head2.orientation);
   rig.updateMatrixWorld(true);
-  const at3 = rig.localToWorld(new THREE3.Vector3(head2.position.x, head2.position.y, head2.position.z));
-  turnAbout(rig, at3, -yaw);
+  const at4 = rig.localToWorld(new THREE3.Vector3(head2.position.x, head2.position.y, head2.position.z));
+  turnAbout(rig, at4, -yaw);
   rig.updateMatrixWorld(true);
   return Math.round(THREE3.MathUtils.radToDeg(-yaw) * 10) / 10;
 }
@@ -1407,6 +1441,18 @@ function layRows(o, s, scale, inner) {
   const m = o.measure;
   const two = (o.width ?? SHEET_LOOK.sheet.wide) >= SHEET_LOOK.sheet.wide;
   const gap = SHEET_LOOK.rows.gap;
+  if (s.world && s.toolRail && inner >= 444 && scale <= 1.25) {
+    const tools = s.items.filter((i) => i.kind === "tile");
+    const fields = s.items.filter((i) => i.kind !== "tile");
+    if (tools.length && fields.some((i) => i.kind === "slider")) {
+      const rail = tools.length > 4 || inner >= 600 ? 216 : 110;
+      const column = (items, width) => layRows({ ...o, width }, { ...s, items, toolRail: false }, scale, width);
+      const left = column(tools, rail);
+      const right = column(fields, inner - rail - gap);
+      for (const b of right.boxes) b.x += rail + gap;
+      return { boxes: [...left.boxes, ...right.boxes], height: Math.max(left.height, right.height) };
+    }
+  }
   const colW = two ? (inner - gap) / 2 : inner;
   const boxes = [];
   let y = 0;
@@ -1572,8 +1618,11 @@ function laySheet(view, sectionId, o) {
   };
   const saysH = S * scale * LH + SHEET_LOOK.says.pad;
   const saysW = width - 2 - 2 * SHEET_LOOK.rows.pad;
-  const saysLines = o.says ? wrapWords2(m, o.says, font(scale), saysW - 2 * SAY_PAD[1] - SAY_EDGE).slice(0, SAYS_MOST_LINES) : [];
-  const saysNow = Math.max(saysH, 2 * SAY_PAD[0] + saysLines.length * S * scale * LH);
+  const sayRoom = saysW - 2 * SAY_PAD[1] - SAY_EDGE;
+  const saysLines = o.says ? wrapWords2(m, o.says, font(scale), sayRoom).slice(0, SAYS_MOST_LINES) : [];
+  const moreW = m(" ", font(scale)) + 0.85 * S * scale + m("More", font(scale, 1, 600));
+  const moreLine = !!o.saysMore && saysLines.length > 0 && saysLines.length < SAYS_MOST_LINES && m(saysLines[saysLines.length - 1], font(scale)) + moreW > sayRoom;
+  const saysNow = Math.max(saysH, 2 * SAY_PAD[0] + (saysLines.length + (moreLine ? 1 : 0)) * S * scale * LH);
   const footH = Math.max(SHEET_LOOK.foot.close.height, 2 + 2 * SHEET_LOOK.foot.pin.pad[0] + Math.max(SHEET_LOOK.foot.pin.icon, SHEET_LOOK.foot.pin.text * S * scale * LH)) + SHEET_LOOK.foot.pad[2];
   const around = stripBottom + saysH + SHEET_LOOK.says.after + footH + 1;
   const tallest = Math.max(0, ...view.sections.map((s) => needs(s).h));
@@ -1647,16 +1696,14 @@ function layBar(view, o) {
   const height = B.pad[0] + Math.max(0, ...keys.map((k) => k.h)) + B.pad[2];
   return { width: Math.max(width, 2 * B.pad[1]), height, keys, theirs };
 }
-var TAB_CLEAR_OF_ARROW = 12;
+function tabsBand(L) {
+  return wholeTabsBand(L.tabs, L.tabsScroll, L.width, L.more, 1 + SHEET_LOOK.tabs.more.width);
+}
 function boxAt(L, id, rowsScroll) {
   const tab = L.tabs.find((t) => t.id === id);
   if (tab) {
     const x = tab.x - L.tabsScroll;
-    const M = SHEET_LOOK.tabs.more;
-    const from = L.more.left ? 1 + M.width + TAB_CLEAR_OF_ARROW : 1;
-    const to = L.width - (L.more.right ? 1 + M.width + TAB_CLEAR_OF_ARROW : 1);
-    const mid = x + tab.w / 2;
-    if (mid < from || mid > to) return null;
+    if (x < 1 - 0.5 || x + tab.w > L.width - 1 + 0.5 || !wholeTabShown(tab, L.tabsScroll, tabsBand(L))) return null;
     return { ...tab, x };
   }
   if (id === "tabs-left" || id === "tabs-right") {
@@ -1735,22 +1782,27 @@ function drawSheet(g, view, L, o) {
   g.beginPath();
   g.rect(1, 1, L.width - 2, stripBottom - 1);
   g.clip();
+  const band = tabsBand(L);
+  g.save();
+  g.beginPath();
+  g.rect(band.from, 1, Math.max(0, band.to - band.from), stripBottom - 1);
+  g.clip();
   for (const t of L.tabs) {
     if (o.hollow === t.id) continue;
     const x = t.x - L.tabsScroll;
-    const on = t.id === `tab:${L.section?.id}`;
+    const on2 = t.id === `tab:${L.section?.id}`;
     const hot = o.hot === t.id;
     const T = SHEET_LOOK.tabs.tab;
-    if (on || hot) {
+    if (on2 || hot) {
       box(x, t.y, t.w, t.h, [T.corners, T.corners, 0, 0]);
-      g.fillStyle = acc(on ? T.on : T.on * 0.7);
+      g.fillStyle = acc(on2 ? T.on : T.on * 0.7);
       g.fill();
     }
-    if (on) {
+    if (on2) {
       g.fillStyle = acc(1);
       g.fillRect(x, t.y + t.h - T.under, t.w, T.under);
     }
-    const color = on ? acc(1) : hot ? ink(1) : ink(T.ink);
+    const color = on2 ? acc(1) : hot ? ink(1) : ink(T.ink);
     const sec = view.sections.find((s) => `tab:${s.id}` === t.id);
     const mid = t.y + T.pad[0] + (t.h - T.pad[0] - T.pad[2] - T.under) / 2;
     let left = x + T.pad[1];
@@ -1760,6 +1812,7 @@ function drawSheet(g, view, L, o) {
     }
     textAt(t.lines?.[0] ?? "", left, mid, font(scale), color);
   }
+  g.restore();
   for (const side of ["left", "right"]) {
     if (!L.more[side]) continue;
     const M = SHEET_LOOK.tabs.more;
@@ -1823,17 +1876,17 @@ function drawSheet(g, view, L, o) {
   }
   const P = SHEET_LOOK.foot.pin;
   if (L.pin) {
-    const on = !!L.section?.pinned;
+    const on2 = !!L.section?.pinned;
     const hot = o.hot === "pin";
     box(L.pin.x, L.pin.y, L.pin.w, L.pin.h, P.corners);
-    if (on || hot) {
-      g.fillStyle = acc(on ? 0.12 : 0.08);
+    if (on2 || hot) {
+      g.fillStyle = acc(on2 ? 0.12 : 0.08);
       g.fill();
     }
     g.lineWidth = 1;
-    g.strokeStyle = on || hot ? acc(0.8) : ink(P.edge);
+    g.strokeStyle = on2 || hot ? acc(0.8) : ink(P.edge);
     g.stroke();
-    const color = on || hot ? acc(1) : ink(P.ink);
+    const color = on2 || hot ? acc(1) : ink(P.ink);
     iconAt(g, "pin", L.pin.x + 1 + P.pad[1], L.pin.y + (L.pin.h - P.icon) / 2, P.icon, color);
     textAt(L.pin.lines?.[0] ?? "", L.pin.x + 1 + P.pad[1] + P.icon + P.gap, L.pin.y + L.pin.h / 2, font(scale, P.text), color);
   }
@@ -1916,10 +1969,10 @@ function drawBox(g, view, b, o, p) {
     }
     case "line": {
       const item = b.item;
-      const on = item.on === true;
+      const on2 = item.on === true;
       const L = SHEET_LOOK.line;
-      iconAt(g, item.icon, b.x + L.pad[1], b.y + L.pad[0] + L.iconAt, icon2, on ? acc(1) : ink(L.iconDim * L.dim));
-      (b.lines ?? []).forEach((line, i) => textAt(line, b.x + L.pad[1] + icon2 + L.gap, b.y + L.pad[0] + i * S * scale * LH, font(scale), on ? ink(1) : ink(L.dim), false));
+      iconAt(g, item.icon, b.x + L.pad[1], b.y + L.pad[0] + L.iconAt, icon2, on2 ? acc(1) : ink(L.iconDim * L.dim));
+      (b.lines ?? []).forEach((line, i) => textAt(line, b.x + L.pad[1] + icon2 + L.gap, b.y + L.pad[0] + i * S * scale * LH, font(scale), on2 ? ink(1) : ink(L.dim), false));
       return;
     }
     case "field": {
@@ -1961,7 +2014,7 @@ function drawBox(g, view, b, o, p) {
       const rowH = Math.max(icon2, S * scale * LH);
       iconAt(g, item.icon, b.x + 1 + D.pad[1], top + (rowH - icon2) / 2, icon2, item.on ? acc(1) : ink(1));
       textAt(item.label, b.x + 1 + D.pad[1] + icon2 + D.gap[1], top + rowH / 2, font(scale), ink(1));
-      const at3 = item.slider ? Math.max(0, Math.min(1, item.slider.value() / Math.max(1, item.slider.max()))) : 0;
+      const at4 = item.slider ? Math.max(0, Math.min(1, item.slider.value() / Math.max(1, item.slider.max()))) : 0;
       const words = item.slider?.text?.() ?? "";
       const tf = font(scale, D.time, 400, true);
       g.font = tf;
@@ -1972,11 +2025,11 @@ function drawBox(g, view, b, o, p) {
       box(left, ty - 2, wide, 4, 2);
       g.fillStyle = ink(0.2);
       g.fill();
-      box(left, ty - 2, Math.max(4, wide * at3), 4, 2);
+      box(left, ty - 2, Math.max(4, wide * at4), 4, 2);
       g.fillStyle = acc(1);
       g.fill();
       g.beginPath();
-      g.arc(left + wide * at3, ty, hot ? 9 : 7, 0, Math.PI * 2);
+      g.arc(left + wide * at4, ty, hot ? 9 : 7, 0, Math.PI * 2);
       g.fill();
       textAt(words, left + wide + D.gap[1], ty, tf, ink(D.timeInk));
       return;
@@ -2182,22 +2235,22 @@ function drawBar(g, view, L, o) {
     const pin = key.id.startsWith("tab:");
     const item = key.item;
     g.globalAlpha = item?.faint ? FAINT_KEY : 1;
-    const on = pin ? o.open === key.id.slice(4) : item?.on === true;
+    const on2 = pin ? o.open === key.id.slice(4) : item?.on === true;
     const hot = o.hot === key.id;
     const primary = item?.tone === "primary";
     const warn = item?.tone === "warn";
     const ax = key.x + (key.w - K.arch[0]) / 2;
     const ay = key.y - (hot ? 2 : 0);
     box(ax, ay, K.arch[0], K.arch[1], [K.corners[0], K.corners[0], K.corners[1], K.corners[1]]);
-    g.fillStyle = primary ? acc(1) : on ? acc(K.onFill) : hot ? acc(K.hoverFill) : warn ? `rgba(${Wn}, 0.08)` : acc(K.fill);
+    g.fillStyle = primary ? acc(1) : on2 ? acc(K.onFill) : hot ? acc(K.hoverFill) : warn ? `rgba(${Wn}, 0.08)` : acc(K.fill);
     g.fill();
     g.setLineDash(pin ? [4, 3] : []);
-    g.strokeStyle = primary || on || hot ? acc(1) : warn ? `rgba(${Wn}, 0.7)` : acc(K.edge);
+    g.strokeStyle = primary || on2 || hot ? acc(1) : warn ? `rgba(${Wn}, 0.7)` : acc(K.edge);
     g.stroke();
     g.setLineDash([]);
     const name = pin ? view.pins.find((p) => `tab:${p.id}` === key.id)?.icon ?? "menu" : item?.icon ?? null;
-    iconAt(g, name, ax + (K.arch[0] - icon2) / 2, ay + (K.arch[1] - icon2) / 2, icon2, primary ? `rgba(${Gl}, 1)` : on ? acc(1) : warn ? `rgba(${Wn}, 1)` : ink(1));
-    g.fillStyle = on || hot ? acc(1) : ink(K.sillInk);
+    iconAt(g, name, ax + (K.arch[0] - icon2) / 2, ay + (K.arch[1] - icon2) / 2, icon2, primary ? `rgba(${Gl}, 1)` : on2 ? acc(1) : warn ? `rgba(${Wn}, 1)` : ink(1));
+    g.fillStyle = on2 || hot ? acc(1) : ink(K.sillInk);
     g.fillRect(key.x + (key.w - K.sill[0]) / 2, key.y + K.arch[1] + K.gap + K.sillAt, K.sill[0], K.sill[1]);
     g.textAlign = "center";
     g.textBaseline = "top";
@@ -2280,16 +2333,58 @@ function createMenuDrawing(controls, opts = {}) {
       const look2 = { aimed: d.aimed, hollow: d.hollow, rows: d.rowsScroll, tabs: d.tabsScroll, section: d.section };
       const slid = (s) => ({ ...s, items: s.items.map((i) => i.slider ? { ...i, at: [i.slider.value(), i.slider.max(), i.slider.text?.() ?? ""] } : i) });
       const now = saidNow();
-      const sig = JSON.stringify([view.title, view.theme, view.looks, view.pins, view.pinsFull, view.sections.map(slid), look2, now]);
+      const section = view.sections.find((s) => s.id === d.section);
+      const desk = opts.workspace && section?.world && view.theme.scale <= 1 ? section.workspace?.() : void 0;
+      const sig = JSON.stringify([desk?.key, view.title, view.theme, view.looks, view.pins, view.pinsFull, (desk && section ? [section] : view.sections).map(slid), look2, desk ? null : now]);
       let drew = false;
       if (sig !== sheetDrawn) {
         sheetDrawn = sig;
-        sheetLayout = laySheet(view, d.section, { measure, width: opts.width ?? SHEET_LOOK.sheet.wide, most: opts.most ?? SHEET_LOOK.sheet.tall.desk, title: view.title, tabsScroll: d.tabsScroll, bring: d.section !== shownTab, ...now ? { says: now, ...saysMore() ? { saysMore: true } : {} } : {} });
-        shownTab = d.section;
-        d.tabsScroll = sheetLayout.tabsScroll;
-        sheet.width = Math.round(sheetLayout.width * k);
-        sheet.height = Math.round(sheetLayout.height * k);
-        drawSheet(gs, view, sheetLayout, { scale: k, glass: opts.glass ?? 0.95, hot: d.aimed, hollow: d.hollow, rowsScroll: d.rowsScroll });
+        if (desk && section) {
+          const { width, height } = desk;
+          const ratio = Math.min(k, 1536 / width, 1536 / height);
+          const w = Math.round(width * ratio), h = Math.round(height * ratio);
+          if (sheet.width !== w) sheet.width = w;
+          if (sheet.height !== h) sheet.height = h;
+          gs.save();
+          gs.setTransform(w / width, 0, 0, h / height, 0, 0);
+          gs.clearRect(0, 0, width, height);
+          useSkin(view, "console");
+          const out = desk.draw(gs, section, d.aimed, d.rowsScroll, (box2, text) => sliderTrack(box2, text, measure, view.theme.scale || 1));
+          gs.restore();
+          const items = new Map(section.items.map((i) => ["act:" + i.id, i]));
+          const box = (b) => {
+            const item = items.get(b.id);
+            return { ...b, item, kind: item?.kind ?? "tab", lines: b.label ? [b.label] : [] };
+          };
+          const fixed = out.fixed.map(box);
+          const blank2 = { id: "", kind: "line", x: 0, y: 0, w: 0, h: 0 };
+          sheetLayout = {
+            workspace: true,
+            width,
+            height,
+            section,
+            tabs: fixed,
+            tabsScroll: 0,
+            more: { left: false, right: false },
+            rowsAt: out.viewport,
+            rowsContent: out.content,
+            rows: out.rows.map(box),
+            note: null,
+            said: null,
+            says: blank2,
+            pin: null,
+            close: fixed.find((b) => b.id === "close") ?? blank2
+          };
+          d.rowsScroll = Math.max(0, Math.min(d.rowsScroll, out.content - out.viewport.h));
+          shownTab = d.section;
+        } else {
+          sheetLayout = laySheet(view, d.section, { measure, width: opts.width ?? SHEET_LOOK.sheet.wide, most: opts.most ?? SHEET_LOOK.sheet.tall.desk, title: view.title, tabsScroll: d.tabsScroll, bring: d.section !== shownTab, ...now ? { says: now, ...saysMore() ? { saysMore: true } : {} } : {} });
+          shownTab = d.section;
+          d.tabsScroll = sheetLayout.tabsScroll;
+          sheet.width = Math.round(sheetLayout.width * k);
+          sheet.height = Math.round(sheetLayout.height * k);
+          drawSheet(gs, view, sheetLayout, { scale: k, glass: opts.glass ?? 0.95, hot: d.aimed, hollow: d.hollow, rowsScroll: d.rowsScroll });
+        }
         opts.painted?.("sheet");
         drew = true;
       }
@@ -2317,7 +2412,8 @@ function createMenuDrawing(controls, opts = {}) {
         const M = SHEET_LOOK.tabs.more;
         if (L.more[side] && y < (L.tabs[0]?.y ?? 0) + (L.tabs[0]?.h ?? 0) && (side === "left" ? x < 1 + M.width : x >= L.width - 1 - M.width)) return `tabs-${side}`;
       }
-      for (const t of L.tabs) if (within(t, L.tabsScroll)) return t.id;
+      const band = tabsBand(L);
+      for (const t of L.tabs) if (within(t, L.tabsScroll) && wholeTabShown(t, L.tabsScroll, band)) return t.id;
       if (L.rowsAt && y >= L.rowsAt.y + 1 && y < L.rowsAt.y + L.rowsAt.h) {
         const scroll = Math.max(0, Math.min(d.rowsScroll, L.rowsContent - L.rowsAt.h));
         for (const b of L.rows) if (b.item && b.kind !== "line" && within(b, 0, scroll)) return b.id;
@@ -2335,8 +2431,8 @@ function createMenuDrawing(controls, opts = {}) {
   return d;
 }
 var CHAT_LOOK = { width: 340, header: { pad: [9, 8, 8, 14], tab: 30, gap: 8 }, list: { pad: [10, 14], gap: 7 }, form: { pad: 8, gap: 6, box: 16 * 1.35 + 16 + 2 }, corners: [14, 6, 6, 14], edge: 2 };
-var ago2 = (at3) => {
-  const s = Math.max(0, (Date.now() - at3) / 1e3);
+var ago2 = (at4) => {
+  const s = Math.max(0, (Date.now() - at4) / 1e3);
   if (s < 60) return "just now";
   if (s < 3600) return `${Math.floor(s / 60)} min ago`;
   if (s < 86400) return `${Math.floor(s / 3600)} h ago`;
@@ -2518,19 +2614,19 @@ function drawChat(g, view, L, o) {
   const bold = font(scale, 1, 650);
   if (L.tabs.length) {
     for (const t of L.tabs) {
-      const on = t.id === `chat-tab:${L.side}`;
+      const on2 = t.id === `chat-tab:${L.side}`;
       if (o.hot === t.id) {
         box(t.x, t.y, t.w, t.h, [8, 8, 0, 0]);
         g.fillStyle = ink(0.08);
         g.fill();
       }
-      if (on) {
+      if (on2) {
         g.fillStyle = acc(1);
         g.fillRect(t.x, t.y + t.h - 2, t.w, 2);
       }
       g.textBaseline = "middle";
       g.font = bold;
-      g.fillStyle = on ? ink(1) : ink(0.75);
+      g.fillStyle = on2 ? ink(1) : ink(0.75);
       g.fillText(t.lines?.[0] ?? "", t.x + 10, t.y + t.h / 2);
     }
   } else {
@@ -2993,10 +3089,10 @@ function addFollowingControls(controls, opts) {
     }
     const named = follows.filter((k) => profiles.get(k)?.name).sort((a, b) => nameOf(a).localeCompare(nameOf(b)));
     const rest = follows.filter((k) => !profiles.get(k)?.name);
-    const listed = [...named, ...rest].slice(0, pages2 * PAGE);
+    const listed2 = [...named, ...rest].slice(0, pages2 * PAGE);
     void profiles.fetch(follows.slice(0, pages2 * PAGE * 2));
     add(
-      ...listed.map((k) => ({
+      ...listed2.map((k) => ({
         id: `following-${k.slice(0, 16)}`,
         kind: "swatch",
         color: `#${k.slice(0, 6)}`,
@@ -3008,11 +3104,11 @@ function addFollowingControls(controls, opts) {
         }
       }))
     );
-    if (follows.length > listed.length) {
+    if (follows.length > listed2.length) {
       add({
         id: "following-more",
         icon: "list",
-        label: `Show more (${listed.length} of ${follows.length})`,
+        label: `Show more (${listed2.length} of ${follows.length})`,
         act: () => {
           pages2++;
           refresh();
@@ -3408,9 +3504,9 @@ function goodAt() {
     return {};
   }
 }
-function keepGood(fulfillment, at3) {
+function keepGood(fulfillment, at4) {
   try {
-    const all = Object.entries({ ...goodAt(), [fulfillment]: at3 }).filter(([, t]) => typeof t === "number").sort((a, b) => b[1] - a[1]).slice(0, 40);
+    const all = Object.entries({ ...goodAt(), [fulfillment]: at4 }).filter(([, t]) => typeof t === "number").sort((a, b) => b[1] - a[1]).slice(0, 40);
     globalThis.localStorage?.setItem(GOOD_KEY, JSON.stringify(Object.fromEntries(all)));
   } catch {
   }
@@ -3573,7 +3669,7 @@ function createPaidGate(opts) {
     if (said === "stands") return openUp(r);
     if (state !== "ending") shut(said === "taken-back" ? "taken-back" : "unchecked");
   };
-  const look2 = async (ended2 = false) => {
+  const look2 = async (ended3 = false) => {
     if (disposed || state === "free") return;
     const mine = ++round2;
     const signer = opts.signer();
@@ -3602,7 +3698,7 @@ function createPaidGate(opts) {
     const found = best([...got, held2 && !takenBack.has(held2.fulfillment) ? held2 : null]);
     if (found) return take(found, mine);
     if (state === "ending") return;
-    if (ended2 && state === "open") return ending();
+    if (ended3 && state === "open") return ending();
     shut(reason === "taken-back" || reason === "unchecked" || reason === "run-out" ? reason : "nothing-held");
   };
   const readOffers = async () => {
@@ -4000,7 +4096,7 @@ function addOwnersScreen(controls, gate, opts) {
       return `Anyone can read this list. ${capital(lists.join(", "))}.${inHeadset2() ? ` ${stepOut}` : ""}`;
     }
   });
-  const listed = () => [...gate.guests ?? [], ...gate.ownerBlocked];
+  const listed2 = () => [...gate.guests ?? [], ...gate.ownerBlocked];
   const isGuest = (key) => (gate.guests ?? []).includes(key);
   const change = (key, what) => {
     if (inHeadset2()) return controls.say(stepOut);
@@ -4015,7 +4111,7 @@ function addOwnersScreen(controls, gate, opts) {
   const people = () => {
     if (!gate.keeper) return [];
     const me = gate.keeper;
-    const all = [...listed(), ...opts.here?.() ?? [], ...opts.follows?.() ?? [], ...typed];
+    const all = [...listed2(), ...opts.here?.() ?? [], ...opts.follows?.() ?? [], ...typed];
     return [...new Set(all)].filter((k) => isHex642(k) && k !== me).slice(0, SCREEN_MOST);
   };
   const addRows = (key) => {
@@ -4181,11 +4277,11 @@ function createPeople(opts) {
     if (!isHex643(pubkey) || pubkey === who) return { ok: false, why: "refused", said: "That isn't someone who can be followed." };
     if (!hand.ready()) return { ok: false, why: "not-allowed", said: "This place hasn't been let change who you follow." };
     await load(true);
-    const at3 = known && known.who === who ? known : null;
-    if (!at3) return { ok: false, why: "unreachable", said: "Your follow list couldn't be looked for. Nothing was changed." };
-    const list = at3.list;
+    const at4 = known && known.who === who ? known : null;
+    if (!at4) return { ok: false, why: "unreachable", said: "Your follow list couldn't be looked for. Nothing was changed." };
+    const list = at4.list;
     if (!list) {
-      if (!at3.answered) return { ok: false, why: "unreachable", said: "No relay could be reached to find who you follow, so nothing was changed. Try again in a moment." };
+      if (!at4.answered) return { ok: false, why: "unreachable", said: "No relay could be reached to find who you follow, so nothing was changed. Try again in a moment." };
       if (!adding) return { ok: false, why: "already", said: `You don't follow ${them}.` };
       if (!offered || offered.who !== pubkey || now() - offered.at > 12e4) {
         offered = { who: pubkey, at: now() };
@@ -4297,8 +4393,8 @@ function createSaves(opts = {}) {
     if (!slot || !fitsInSave(data)) return { kept: "nowhere", said: "That is too much to save, or not a slot's name." };
     const s = signer();
     const who = s?.state === "unlocked" ? s.pubkey : null;
-    const at3 = Math.floor(now() / 1e3);
-    const here = writeLocal(who, slot, { data, at: at3 });
+    const at4 = Math.floor(now() / 1e3);
+    const here = writeLocal(who, slot, { data, at: at4 });
     if (!s || !who) return here ? { kept: "device", said: "Saved on this device. Sign in to keep it with your account." } : { kept: "nowhere", said: "This browser wouldn't keep it." };
     if (await toAccount(data, slot, who).catch(() => false)) return { kept: "account", said: "Saved to your account." };
     return here ? { kept: "device", said: "Saved on this device. It didn't reach your account this time." } : { kept: "nowhere", said: "That wasn't saved." };
@@ -4308,8 +4404,8 @@ function createSaves(opts = {}) {
 
 // packages/sdk/src/signing-in.ts
 var signingInWho = /* @__PURE__ */ new Set();
-function markSigningIn(who, on) {
-  if (on) signingInWho.add(who);
+function markSigningIn(who, on2) {
+  if (on2) signingInWho.add(who);
   else signingInWho.delete(who);
 }
 function signingIn() {
@@ -4318,6 +4414,8 @@ function signingIn() {
 
 // packages/sdk/src/signer.ts
 import { checkDestination, isBagAdded, itemCoordinate, isListSubject, isOwnerListAsked as isOwnerListAsked2, isAchievementAsked, cleanFileBytes, cleanFileName, cleanFileType, cleanInvoice, cleanListing as cleanListing2, cleanThingSold, cleanMessage, cleanTip, readReceipt as readReceipt2, fileUrlNames, cleanMore, cleanWalletUri, PROPOSE_KINDS, provesPayment, cleanOrigin, cleanSlot as cleanSlot2, fitsInSave as fitsInSave2, isFollowAsked as isFollowAsked2, isHex64 as isHex644, isReachAsked, isScoreAsked, isSealAsked, looksLikeWrap, isWhatWasAsked, looksLikeSave, readSignerReply, signerAddresses, signerAt, signerMessage, toLocal, verifyEvent as verifyEvent4, verifyRoomPass, WORLD_TAG } from "@nswp/core";
+import { ITEM_REFUSALS, isItemAsked, itemAskOf } from "@nswp/core";
+import { BAG_ADD_REFUSALS, isLookAsked, isLookAskModel, LOOK_ASK_PARTS, LOOK_REFUSALS, lookAskValue } from "@nswp/core";
 import { VR_CONFIRM as VR_CONFIRM2, VR_TOKEN } from "@nswp/core";
 import { cleanChallenge, cleanSessionsText, isSessionsAuthAsked, isSessionsSealAsked, readSessionsMessage } from "@nswp/core";
 var BAG_ADD_WAIT_MS = 2e4;
@@ -4389,6 +4487,8 @@ var NONE = {
   score: async () => null,
   achieve: async () => null,
   bagAdd: async () => ({ refused: null }),
+  look: async () => ({ refused: null }),
+  item: async () => ({ refused: null }),
   onChange: () => () => {
   },
   whenAnswered: async () => {
@@ -4396,10 +4496,10 @@ var NONE = {
   dispose() {
   }
 };
-function namedAddresses(at3) {
+function namedAddresses(at4) {
   try {
-    const signer = new URL(at3.signer);
-    const win = new URL(at3.window);
+    const signer = new URL(at4.signer);
+    const win = new URL(at4.window);
     if (signer.protocol !== "https:" || win.origin !== signer.origin) return null;
     return { origin: signer.origin, signer: signer.href, window: win.href };
   } catch {
@@ -4459,7 +4559,7 @@ function createWorldSigner(opts) {
   let offers = null;
   let origin = "";
   let windowAt = "";
-  let frame2 = null;
+  let frame3 = null;
   let disposed = false;
   const named = !!opts.at || !!signerAt(opts.under);
   let waited = false;
@@ -4496,7 +4596,7 @@ function createWorldSigner(opts) {
   };
   let signerUrl = "";
   const reload = () => {
-    if (frame2 && signerUrl) frame2.src = signerUrl;
+    if (frame3 && signerUrl) frame3.src = signerUrl;
   };
   const wait = () => {
     waited = false;
@@ -4521,7 +4621,7 @@ function createWorldSigner(opts) {
   const changed = () => {
     for (const fn of watchers) fn();
   };
-  const tell = (message) => frame2?.contentWindow?.postMessage(signerMessage(message), origin);
+  const tell = (message) => frame3?.contentWindow?.postMessage(signerMessage(message), origin);
   const showPage = (signIn = false) => {
     if (!windowAt) return false;
     if (!test && clientSignsInAt() === real.origin && askClientForSignIn("ask")) {
@@ -4548,13 +4648,14 @@ function createWorldSigner(opts) {
     }
     const timer2 = setTimeout(() => {
       put.delete(request.id);
+      o.unanswered?.();
       done(null);
     }, o.within ?? 8e3);
     put.set(request.id, { shown: false, finish: (reply) => done(reply ? read(reply) : null), timer: timer2, ...o.drawn ? { drawn: o.drawn } : {} });
     tell(request);
   });
   const onMessage = (e) => {
-    if (!frame2 || e.source !== frame2.contentWindow || e.origin !== origin) return;
+    if (!frame3 || e.source !== frame3.contentWindow || e.origin !== origin) return;
     const reply = readSignerReply(e.data);
     if (!reply) return;
     if (reply.t === "refused" && device) tellRefused({ device, words: reply.words ?? "" });
@@ -4624,7 +4725,7 @@ function createWorldSigner(opts) {
         return;
       }
       if (reply.t === "refused") heard(reply.words);
-      if (reply.t !== "asking" || askedFor !== void 0) return end(reply.t === "refused" || reply.t === "confirm" ? null : reply);
+      if (reply.t !== "asking" || askedFor !== void 0) return end(reply.t === "refused" && !reply.why || reply.t === "confirm" ? null : reply);
       if (personal.shown) return;
       personal.shown = true;
       clearTimeout(personal.timer);
@@ -4688,27 +4789,27 @@ function createWorldSigner(opts) {
       windowAt = await there(real.window);
       origin = new URL(signerUrl).origin;
       if (disposed) return;
-      frame2 = document.createElement("iframe");
-      frame2.title = "Signer";
-      frame2.setAttribute("aria-hidden", "true");
-      frame2.tabIndex = -1;
-      frame2.setAttribute("allow", "");
-      frame2.referrerPolicy = "no-referrer";
-      frame2.style.cssText = "position:fixed;left:-10px;top:-10px;width:1px;height:1px;border:0;visibility:hidden;pointer-events:none";
+      frame3 = document.createElement("iframe");
+      frame3.title = "Signer";
+      frame3.setAttribute("aria-hidden", "true");
+      frame3.tabIndex = -1;
+      frame3.setAttribute("allow", "");
+      frame3.referrerPolicy = "no-referrer";
+      frame3.style.cssText = "position:fixed;left:-10px;top:-10px;width:1px;height:1px;border:0;visibility:hidden;pointer-events:none";
       addEventListener("message", onMessage);
-      frame2.addEventListener("load", () => {
+      frame3.addEventListener("load", () => {
         for (const after of [0, 400, 1200, 3e3]) {
           setTimeout(() => {
             if (!answered && !disposed) tell({ t: "state", id: `s${++n}` });
           }, after);
         }
       });
-      frame2.src = signerUrl;
-      document.body.append(frame2);
+      frame3.src = signerUrl;
+      document.body.append(frame3);
     } catch {
     }
   })();
-  const vrAsk = (part) => state === "unlocked" && !!frame2 && vr.includes(part);
+  const vrAsk = (part) => state === "unlocked" && !!frame3 && vr.includes(part);
   const walletOf = (r) => ({ balance: r.balance, mints: r.mints, ...r.claimed !== void 0 ? { claimed: r.claimed } : {} });
   const fromPhone = (mode, ok) => {
     const nothing = { opened: false, done: Promise.resolve(false) };
@@ -4733,7 +4834,7 @@ function createWorldSigner(opts) {
     return { opened: true, done };
   };
   const passWithGrant = (session) => {
-    if (state !== "unlocked" || !frame2) return Promise.resolve(null);
+    if (state !== "unlocked" || !frame3) return Promise.resolve(null);
     const id = `p${++n}`;
     return new Promise((answer) => {
       const done = (pass, grant) => answer(pass ? { pass, ...grant ? { device: grant } : {} } : null);
@@ -4789,7 +4890,7 @@ function createWorldSigner(opts) {
       return signingInNow && !disposed;
     },
     retry() {
-      if (!named || state !== "none" || disposed || !frame2) return false;
+      if (!named || state !== "none" || disposed || !frame3) return false;
       again++;
       asking = true;
       reload();
@@ -4842,7 +4943,7 @@ function createWorldSigner(opts) {
     },
     confirm(yes, file, account) {
       const c = confirming;
-      if (!c || !frame2) return false;
+      if (!c || !frame3) return false;
       const age = Date.now() - c.shown;
       if (yes && age < VR_CONFIRM2.guardMs || age > VR_CONFIRM2.withinMs) return false;
       if (yes && c.what === "pick" && !c.files?.some((f) => f.id === file)) return false;
@@ -4868,7 +4969,7 @@ function createWorldSigner(opts) {
       return allowInVr;
     },
     askAllow() {
-      if (!allowInVr || !frame2) return Promise.resolve("refused");
+      if (!allowInVr || !frame3) return Promise.resolve("refused");
       return new Promise((done) => {
         void putToThem({ t: "allow", id: `al${++n}` }, (reply) => reply.t === "state" ? true : null, { within: 3e3, drawn: () => done("drawn") }).then(() => done("refused"));
       });
@@ -4922,7 +5023,7 @@ function createWorldSigner(opts) {
     },
     propose(note) {
       const asked2 = { kind: note.kind, content: note.content, tags: note.tags ?? [] };
-      if (state !== "unlocked" || !frame2 || !PROPOSE_KINDS.includes(asked2.kind)) return Promise.resolve(null);
+      if (state !== "unlocked" || !frame3 || !PROPOSE_KINDS.includes(asked2.kind)) return Promise.resolve(null);
       return putToThem({ t: "propose", id: `r${++n}`, event: asked2 }, (reply) => {
         if (reply.t !== "signed") return null;
         const signed = reply.event;
@@ -4931,13 +5032,13 @@ function createWorldSigner(opts) {
       });
     },
     wallet() {
-      if (state !== "unlocked" || !frame2) return Promise.resolve(null);
+      if (state !== "unlocked" || !frame3) return Promise.resolve(null);
       return putToThem({ t: "wallet", id: `v${++n}` }, (reply) => reply.t === "wallet" ? cleanWalletUri(reply.uri) || null : null);
     },
     saveFile(file) {
       const name2 = cleanFileName(file.name);
       const bytes = cleanFileBytes(file.bytes);
-      if (state !== "unlocked" || !frame2 || !name2 || !bytes) return Promise.resolve(null);
+      if (state !== "unlocked" || !frame3 || !name2 || !bytes) return Promise.resolve(null);
       return putToThem(
         { t: "file-save", id: `fs${++n}`, name: name2, type: cleanFileType(file.type), bytes, private: file.private !== false },
         (reply) => (
@@ -4947,17 +5048,17 @@ function createWorldSigner(opts) {
       );
     },
     pickFile() {
-      if (state !== "unlocked" || !frame2) return Promise.resolve(null);
+      if (state !== "unlocked" || !frame3) return Promise.resolve(null);
       return putToThem({ t: "file-pick", id: `fp${++n}` }, (reply) => reply.t === "file" ? { name: reply.name, type: reply.type, bytes: reply.bytes, url: reply.url && fileUrlNames(reply.url, reply.bytes) ? reply.url : null } : null);
     },
     tip(o) {
       const sats = cleanTip(o.sats);
-      if (state !== "unlocked" || !frame2 || sats === null || o.to !== void 0 && !isHex644(o.to)) return Promise.resolve(false);
+      if (state !== "unlocked" || !frame3 || sats === null || o.to !== void 0 && !isHex644(o.to)) return Promise.resolve(false);
       return putToThem({ t: "tip", id: `t${++n}`, sats, ...o.to ? { to: o.to } : {} }, (reply) => reply.t === "paid" ? true : null).then((paid) => paid === true);
     },
     buy(listing) {
       const asked2 = cleanListing2(listing) || cleanThingSold(listing);
-      if (state !== "unlocked" || !frame2 || !asked2) return Promise.resolve(null);
+      if (state !== "unlocked" || !frame3 || !asked2) return Promise.resolve(null);
       return putToThem({ t: "buy", id: `b${++n}`, listing: asked2 }, (reply) => {
         if (reply.t !== "bought") return null;
         const checked = readReceipt2(reply.receipt, { listing: asked2, buyer: pubkey ?? "" });
@@ -4966,7 +5067,7 @@ function createWorldSigner(opts) {
     },
     have(listing) {
       const asked2 = cleanListing2(listing) || cleanThingSold(listing);
-      if (state !== "unlocked" || !frame2 || !asked2) return Promise.resolve(null);
+      if (state !== "unlocked" || !frame3 || !asked2) return Promise.resolve(null);
       return askAbout({ t: "have", id: `h${++n}`, listing: asked2 }, (reply) => {
         if (reply.t !== "receipt") return null;
         const checked = readReceipt2(reply.receipt, { listing: asked2, buyer: pubkey ?? "" });
@@ -4975,14 +5076,14 @@ function createWorldSigner(opts) {
     },
     pay(invoice) {
       const asked2 = cleanInvoice(invoice);
-      if (state !== "unlocked" || !frame2 || !asked2) return Promise.resolve(null);
+      if (state !== "unlocked" || !frame3 || !asked2) return Promise.resolve(null);
       return putToThem({ t: "pay", id: `y${++n}`, invoice: asked2 }, (reply) => reply.t === "paid" ? { preimage: reply.preimage ?? null, proven: !!reply.preimage && provesPayment(asked2, reply.preimage) } : null);
     },
     lock() {
       if (state === "unlocked") tell({ t: "lock", id: `l${++n}` });
     },
     sign(note) {
-      if (state !== "unlocked" || !frame2) return Promise.resolve(null);
+      if (state !== "unlocked" || !frame3) return Promise.resolve(null);
       const asked2 = { kind: note.kind, content: note.content, tags: note.tags ?? [] };
       const id = `q${++n}`;
       return new Promise((done) => {
@@ -4999,81 +5100,118 @@ function createWorldSigner(opts) {
     },
     passWithGrant,
     save(slot, data) {
-      if (state !== "unlocked" || !frame2 || !cleanSlot2(slot) || !fitsInSave2(data)) return Promise.resolve(null);
+      if (state !== "unlocked" || !frame3 || !cleanSlot2(slot) || !fitsInSave2(data)) return Promise.resolve(null);
       return askAbout({ t: "save", id: `s${++n}`, slot, data }, (reply) => reply.t === "signed" && verifyEvent4(reply.event) && looksLikeSave(reply.event, pubkey) ? reply.event : null);
     },
     find(slot) {
-      if (state !== "unlocked" || !frame2 || !cleanSlot2(slot)) return Promise.resolve(null);
+      if (state !== "unlocked" || !frame3 || !cleanSlot2(slot)) return Promise.resolve(null);
       return askAbout({ t: "find", id: `f${++n}`, slot }, (reply) => reply.t === "found" ? reply.d : null);
     },
     open(event) {
-      if (state !== "unlocked" || !frame2 || !verifyEvent4(event) || !looksLikeSave(event, pubkey)) return Promise.resolve(null);
+      if (state !== "unlocked" || !frame3 || !verifyEvent4(event) || !looksLikeSave(event, pubkey)) return Promise.resolve(null);
       return askAbout({ t: "open", id: `o${++n}`, event }, (reply) => reply.t === "opened" ? { slot: reply.slot, data: reply.data, at: reply.at } : null);
     },
     want(asked2) {
       const wanted2 = cleanMore([...asked2]).filter((name2) => !offers || offers.includes(name2));
-      if (state === "none" || !frame2 || wanted2.length === 0) return false;
+      if (state === "none" || !frame3 || wanted2.length === 0) return false;
       tell({ t: "want", id: `w${++n}`, more: wanted2 });
       return true;
     },
     follow(list, change) {
       const add = "add" in change ? change.add : void 0;
       const remove = "remove" in change ? change.remove : void 0;
-      if (state !== "unlocked" || !frame2 || !more.includes("follows") || !isHex644(add ?? remove)) return Promise.resolve(null);
+      if (state !== "unlocked" || !frame3 || !more.includes("follows") || !isHex644(add ?? remove)) return Promise.resolve(null);
       return askAbout({ t: "follow", id: `w${++n}`, list, ...add ? { add } : { remove } }, (reply) => reply.t === "signed" && isFollowAsked2(reply.event, { list, ...add ? { add } : { remove }, pubkey }) ? reply.event : null);
     },
     guests(o) {
-      if (state !== "unlocked" || !frame2 || !pubkey || !isListSubject(o.world) || !isHex644(o.key)) return Promise.resolve(null);
+      if (state !== "unlocked" || !frame3 || !pubkey || !isListSubject(o.world) || !isHex644(o.key)) return Promise.resolve(null);
       if (o.list === null && o.none !== true) return Promise.resolve(null);
       const asked2 = { list: o.list, subject: o.world, change: o.change, key: o.key, pubkey };
       return putToThem({ t: "guests", id: `g${++n}`, world: o.world, list: o.list, change: o.change, key: o.key, ...o.none === true ? { none: true } : {} }, (reply) => reply.t === "signed" && isOwnerListAsked2(reply.event, asked2) ? reply.event : null);
     },
     seal(to, text) {
       const words = cleanMessage(text);
-      if (state !== "unlocked" || !frame2 || !more.includes("messages") || !isHex644(to) || !words) return Promise.resolve(null);
+      if (state !== "unlocked" || !frame3 || !more.includes("messages") || !isHex644(to) || !words) return Promise.resolve(null);
       return askAbout({ t: "seal", id: `m${++n}`, to, text: words }, (reply) => reply.t === "sealed" && isSealAsked(reply, { pubkey, to, text: words }) ? { message: reply.message, seals: reply.seals } : null);
     },
     unwrap(wrap2) {
-      if (state !== "unlocked" || !frame2 || !more.includes("messages") || !looksLikeWrap(wrap2, pubkey ?? "")) return Promise.resolve(null);
+      if (state !== "unlocked" || !frame3 || !more.includes("messages") || !looksLikeWrap(wrap2, pubkey ?? "")) return Promise.resolve(null);
       return askAbout({ t: "unwrap", id: `m${++n}`, event: wrap2 }, (reply) => reply.t === "message" && (reply.message.from === pubkey || reply.message.to.includes(pubkey ?? "")) ? reply.message : null);
     },
     reach(relays) {
-      if (state !== "unlocked" || !frame2 || !more.includes("messages")) return Promise.resolve(null);
+      if (state !== "unlocked" || !frame3 || !more.includes("messages")) return Promise.resolve(null);
       return askAbout({ t: "reach", id: `m${++n}`, relays: [...relays] }, (reply) => reply.t === "signed" && isReachAsked(reply.event, { pubkey, relays }) ? reply.event : null);
     },
     sessionsAuth(relay, challenge) {
-      if (state !== "unlocked" || !frame2 || typeof relay !== "string" || relay.length > 300 || !cleanChallenge(challenge)) return Promise.resolve(null);
+      if (state !== "unlocked" || !frame3 || typeof relay !== "string" || relay.length > 300 || !cleanChallenge(challenge)) return Promise.resolve(null);
       return askAbout({ t: "sessionsAuth", id: `s${++n}`, relay, challenge }, (reply) => reply.t === "signed" && isSessionsAuthAsked(reply.event, { pubkey, relay, challenge }) ? reply.event : null);
     },
     sessionsSeal(to, text, replyTo) {
       const words = cleanSessionsText(text);
-      if (state !== "unlocked" || !frame2 || !isHex644(to) || !words || replyTo !== void 0 && !isHex644(replyTo)) return Promise.resolve(null);
+      if (state !== "unlocked" || !frame3 || !isHex644(to) || !words || replyTo !== void 0 && !isHex644(replyTo)) return Promise.resolve(null);
       const asked2 = { pubkey, to, text: words, ...replyTo ? { replyTo } : {} };
       return askAbout({ t: "sessionsSeal", id: `s${++n}`, to, text: words, ...replyTo ? { replyTo } : {} }, (reply) => reply.t === "sessionsSealed" && isSessionsSealAsked(reply, asked2) ? { message: reply.message, seals: reply.seals } : null);
     },
     sessionsOpen(wrap2) {
-      if (state !== "unlocked" || !frame2 || !looksLikeWrap(wrap2, pubkey ?? "")) return Promise.resolve(null);
+      if (state !== "unlocked" || !frame3 || !looksLikeWrap(wrap2, pubkey ?? "")) return Promise.resolve(null);
       return askAbout({ t: "sessionsOpen", id: `s${++n}`, event: wrap2 }, (reply) => {
         if (reply.t === "refused") return reply.why === "not-sessions" ? "not-sessions" : null;
         return reply.t === "sessionsMessage" && pubkey ? readSessionsMessage(reply.message, pubkey) : null;
       });
     },
     score(world, board, score, said = {}) {
-      if (state !== "unlocked" || !frame2) return Promise.resolve(null);
+      if (state !== "unlocked" || !frame3) return Promise.resolve(null);
       const more2 = { ...said.title ? { title: said.title } : {}, ...said.format === "time" ? { format: "time" } : {} };
       return askAbout({ t: "score", id: `c${++n}`, world, board, score, ...more2 }, (reply) => reply.t === "signed" && isScoreAsked(reply.event, { pubkey, world, board, score, ...more2, origin: location.origin }) ? reply.event : null);
     },
     bagAdd(item, bag) {
       const asked2 = itemCoordinate(item);
-      if (state !== "unlocked" || !frame2 || !asked2 || !(guest === true || more.includes("items"))) return Promise.resolve({ refused: null });
+      if (state !== "unlocked" || !frame3 || !asked2 || !(guest === true || more.includes("items"))) return Promise.resolve({ refused: null });
       return askAbout(
         { t: "bagAdd", id: `ba${++n}`, item: asked2, ...bag ? { bag } : {} },
-        (reply) => reply.t === "bagAdded" ? isBagAdded(reply.event, { pubkey, item: asked2 }) ? { event: reply.event, had: reply.had === true } : { refused: null } : reply.t === "refused" ? { refused: reply.why === "not-sessions" ? null : reply.why ?? null } : null,
+        (reply) => reply.t === "bagAdded" ? isBagAdded(reply.event, { pubkey, item: asked2 }) ? { event: reply.event, had: reply.had === true } : { refused: null } : reply.t === "refused" ? { refused: BAG_ADD_REFUSALS.includes(reply.why) ? reply.why : null } : null,
         BAG_ADD_WAIT_MS
       ).then((got) => got ?? { refused: null });
     },
+    look(parts, model) {
+      if (state !== "unlocked" || !frame3 || !pubkey) return Promise.resolve({ refused: null });
+      if (guest === true) return Promise.resolve({ refused: "guest" });
+      const asked2 = {};
+      for (const part of LOOK_ASK_PARTS) {
+        if (parts?.[part] === void 0) continue;
+        const value = lookAskValue(part, parts[part]);
+        if (!value) return Promise.resolve({ refused: "parts" });
+        asked2[part] = value;
+      }
+      if (model !== void 0 && !isLookAskModel(model)) return Promise.resolve({ refused: "model" });
+      const m = model && { url: model.url, format: model.format, sha256: model.sha256, ...model.height !== void 0 ? { height: model.height } : {}, ...model.thumb ? { thumb: { url: model.thumb.url, sha256: model.thumb.sha256 } } : {} };
+      if (Object.keys(asked2).length === 0 && !m) return Promise.resolve({ refused: "parts" });
+      const who = pubkey;
+      return putToThem(
+        { t: "look", id: `l${++n}`, look: asked2, ...m ? { model: m } : {} },
+        (reply) => reply.t === "signed" ? verifyEvent4(reply.event) && isLookAsked(reply.event, { pubkey: who, parts: asked2, ...m ? { model: m } : {} }) ? { event: reply.event } : { refused: null } : reply.t === "refused" ? { refused: LOOK_REFUSALS.includes(reply.why) ? reply.why : null } : null
+      ).then((got) => got ?? { refused: null });
+    },
+    item(made2) {
+      if (state !== "unlocked" || !frame3 || !pubkey) return Promise.resolve({ refused: null });
+      if (guest === true) return Promise.resolve({ refused: "guest" });
+      if (!made2?.item || !made2.files?.model) return Promise.resolve({ refused: "item" });
+      const who = pubkey;
+      let unanswered = false;
+      return putToThem(
+        { t: "item", id: `i${++n}`, ...itemAskOf(made2) },
+        (reply) => {
+          if (reply.t === "signed") {
+            const files = verifyEvent4(reply.event) ? isItemAsked(reply.event, { pubkey: who, item: made2.item, files: made2.files }) : null;
+            return files ? { event: reply.event, files } : { refused: null };
+          }
+          return reply.t === "refused" ? { refused: ITEM_REFUSALS.includes(reply.why) ? reply.why : null } : null;
+        },
+        { unanswered: () => unanswered = true }
+      ).then((got) => got ?? (unanswered ? { refused: null, unanswered: true } : { refused: null }));
+    },
     achieve(world, achievement, title) {
-      if (state !== "unlocked" || !frame2) return Promise.resolve(null);
+      if (state !== "unlocked" || !frame3) return Promise.resolve(null);
       return askAbout({ t: "achieve", id: `a${++n}`, world, achievement, title }, (reply) => reply.t === "signed" && isAchievementAsked(reply.event, { pubkey, world, id: achievement, title, origin: location.origin }) ? reply.event : null);
     },
     onChange(fn) {
@@ -5098,8 +5236,8 @@ function createWorldSigner(opts) {
       for (const go of [...firstAnswer]) go();
       clearTimeout(waiting);
       removeEventListener("message", onMessage);
-      frame2?.remove();
-      frame2 = null;
+      frame3?.remove();
+      frame3 = null;
       for (const w of pending.values()) {
         clearTimeout(w.timer);
         w.done(null);
@@ -5208,11 +5346,11 @@ var identitySection = () => ({
   note: () => {
     const host = identityHost();
     if (!signerNamed()) return host ? `Who you are and how you look are kept by ${host}, the place you set out from, and are the same in every world. Changing either takes you there and brings you back here.` : "";
-    const at3 = worldSigner().host ?? "your sign-in address";
+    const at4 = worldSigner().host ?? "your sign-in address";
     const look2 = host ? `How you look is kept by ${host}, the place you set out from: changing it takes you there and brings you back.` : "";
-    const visit = worldSigner().remembered === false ? ` It lasts for this visit: next time, ${at3} asks again. Whether it remembers this world is yours to choose when it asks.` : "";
-    if (worldSigner().state === "unlocked") return `You are signed in here by ${at3}.${visit} Signing out here makes you a guest in this world, and nowhere else. ${look2}`.trim();
-    return `Signing in is done by ${at3}, which asks you itself: this world never sees a password. Until you sign in here, everyone sees a guest. ${look2}`.trim();
+    const visit = worldSigner().remembered === false ? ` It lasts for this visit: next time, ${at4} asks again. Whether it remembers this world is yours to choose when it asks.` : "";
+    if (worldSigner().state === "unlocked") return `You are signed in here by ${at4}.${visit} Signing out here makes you a guest in this world, and nowhere else. ${look2}`.trim();
+    return `Signing in is done by ${at4}, which asks you itself: this world never sees a password. Until you sign in here, everyone sees a guest. ${look2}`.trim();
   }
 });
 var going = false;
@@ -5576,8 +5714,8 @@ function pressMenu(controls, d, id, o) {
     const b = L ? boxAt(L, id, d.rowsScroll) : null;
     if (b && o.at) {
       const track = sliderTrack(b, item.slider.text?.() ?? "", o.measure, view.theme.scale || 1);
-      const at3 = Math.max(0, Math.min(1, (o.at.x - track.left) / Math.max(1, track.wide)));
-      controls.run(item.id, String(Math.round(at3 * item.slider.max())));
+      const at4 = Math.max(0, Math.min(1, (o.at.x - track.left) / Math.max(1, track.wide)));
+      controls.run(item.id, String(Math.round(at4 * item.slider.max())));
     }
   } else if (item?.kind === "file") pickFile(controls, item);
   else controls.run(id.slice(4));
@@ -5598,7 +5736,7 @@ function createSheetMenu(controls, opts) {
   const order = opts.menuOrder ?? MENU_ORDER;
   const root = new THREE4.Group();
   root.name = "nswp-menu-sheet";
-  const desk = createMenuDrawing(controls, { width: SHEET_LOOK.sheet.wide, scale: SCALE, glass: 0.95, most: SHEET_MOST.floating, shown: opts.shown });
+  const desk = createMenuDrawing(controls, { width: SHEET_LOOK.sheet.wide, scale: SCALE, glass: 0.95, most: SHEET_MOST.floating, workspace: true, shown: opts.shown });
   const narrow = createMenuDrawing(controls, { width: SHEET_LOOK.sheet.narrow, scale: SCALE, glass: 0.95, most: SHEET_MOST.wrist, shown: opts.shown });
   let mount = "floating";
   const drawing = () => mount === "wrist" ? narrow : desk;
@@ -5645,7 +5783,7 @@ function createSheetMenu(controls, opts) {
     material.map = texture;
     material.needsUpdate = true;
   };
-  const perPx = () => SHEET_M[mount] / (drawing().sheetLayout?.width ?? SHEET_LOOK.sheet.wide);
+  const perPx = () => (drawing().sheetLayout?.workspace ? 1.52 : SHEET_M[mount]) / (drawing().sheetLayout?.width ?? SHEET_LOOK.sheet.wide);
   const place = () => {
     const d = drawing();
     const L = d.sheetLayout;
@@ -5782,7 +5920,7 @@ function createSheetMenu(controls, opts) {
         place();
       }
       paintChat();
-      const wantPiece = forward2 && hit && hit !== "pane" && !hit.startsWith("chat:") ? hit : "";
+      const wantPiece = !d.sheetLayout?.workspace && forward2 && hit && hit !== "pane" && !hit.startsWith("chat:") ? hit : "";
       if (wantPiece !== pieceFor) {
         pieceFor = wantPiece;
         lift = 0;
@@ -5809,7 +5947,7 @@ function createSheetMenu(controls, opts) {
         lastPoint = { x, y };
         if (aimed?.startsWith("sheet:")) {
           const keep = boxAt(L, aimed.slice(6), d.rowsScroll);
-          const clear = FORWARD.clear / perPx();
+          const clear = (L.workspace ? 2e-3 : FORWARD.clear) / perPx();
           if (keep && x >= keep.x - clear && x <= keep.x + keep.w + clear && y >= keep.y - clear && y <= keep.y + keep.h + clear) return aimed;
         }
         const id = d.sheetAt(x, y);
@@ -5880,7 +6018,7 @@ function createSheetMenu(controls, opts) {
           const was = d.rowsScroll;
           d.rowsScroll = Math.max(0, Math.min(most, d.rowsScroll + y * dt * 600));
           if (d.rowsScroll !== was) s.paint(mount);
-        } else if (L && Math.abs(x) > 0.3 && aimed?.startsWith("sheet:tab")) {
+        } else if (L && !L.workspace && Math.abs(x) > 0.3 && aimed?.startsWith("sheet:tab")) {
           d.tabsScroll = Math.max(0, d.tabsScroll + x * dt * 600);
           s.paint(mount);
         }
@@ -5913,7 +6051,7 @@ function createSheetMenu(controls, opts) {
       const B = d.barLayout;
       if (!L) return null;
       let box = null;
-      let on = sheet;
+      let on2 = sheet;
       let size = { w: L.width, h: L.height };
       if (label.startsWith("chat:")) {
         if (!chat.visible || !chatLayout) return null;
@@ -5936,9 +6074,13 @@ function createSheetMenu(controls, opts) {
       if (label.startsWith("bar:")) {
         const words = label.slice(4);
         box = B?.keys.find((k) => (k.lines ?? []).join(" ") === words) ?? null;
-        on = bar;
+        on2 = bar;
         size = { w: B?.width ?? 1, h: B?.height ?? 1 };
         if (!bar.visible) return null;
+      } else if (L.workspace) {
+        const fixed = L.tabs.find((b) => b.lines?.[0] === label);
+        const row = L.rows.find((b) => b.item?.label === label);
+        box = fixed ?? (row ? boxAt(L, row.id, d.rowsScroll) : null);
       } else if (label === "Close") box = L.close;
       else if (label === "tabs-left" || label === "tabs-right") box = boxAt(L, label, d.rowsScroll);
       else if (L.pin && label === L.pin.lines?.[0]) box = L.pin;
@@ -5951,7 +6093,7 @@ function createSheetMenu(controls, opts) {
       if (!box) return null;
       root.updateMatrixWorld(true);
       const local3 = new THREE4.Vector3((box.x + box.w / 2) / size.w - 0.5, 0.5 - (box.y + box.h / 2) / size.h, 0);
-      return on.localToWorld(local3).toArray();
+      return on2.localToWorld(local3).toArray();
     },
     get state() {
       return { chat: chat.visible ? chatSide ?? "" : "", rowsScroll: drawing().rowsScroll, forward: piece.visible ? pieceFor : "", lifted: piece.visible ? Math.round((piece.userData.base?.distanceTo(piece.position) ?? 0) * 1e3) / 1e3 : 0 };
@@ -5959,6 +6101,12 @@ function createSheetMenu(controls, opts) {
     pressLabelled(label) {
       const view = controls.view();
       if (label === "Close") return s.press("sheet:close") === "close";
+      const fixed = drawing().sheetLayout;
+      const key = fixed?.workspace && fixed.tabs.find((b) => b.lines?.[0] === label);
+      if (key && key.id !== "close") {
+        s.press("sheet:" + key.id);
+        return true;
+      }
       const tab = view.sections.find((x) => x.label === label);
       if (tab) {
         s.press(`sheet:tab:${tab.id}`);
@@ -6031,7 +6179,7 @@ function createSaidLine(controls) {
   const now = () => performance.now() / 1e3;
   let placed = false;
   let settling = false;
-  const at3 = new THREE5.Vector3();
+  const at4 = new THREE5.Vector3();
   const want = new THREE5.Vector3();
   const local3 = new THREE5.Vector3();
   const turn3 = new THREE5.Quaternion();
@@ -6091,11 +6239,11 @@ function createSaidLine(controls) {
       c.fillStyle = t.ink;
       c.fillText(head2, x + PAD[1] + 4, y);
       if (!tail) return;
-      const at4 = x + PAD[1] + 4 + c.measureText(head2).width;
+      const at5 = x + PAD[1] + 4 + c.measureText(head2).width;
       c.font = `700 ${TEXT}px ${SHEET_LOOK.text.family}`;
       c.fillStyle = t.accent;
-      c.fillText("More", at4, y);
-      c.fillRect(at4, y + TEXT * 0.55, c.measureText("More").width, 1.5);
+      c.fillText("More", at5, y);
+      c.fillRect(at5, y + TEXT * 0.55, c.measureText("More").width, 1.5);
       c.font = `500 ${TEXT}px ${SHEET_LOOK.text.family}`;
     });
     texture.needsUpdate = true;
@@ -6155,8 +6303,8 @@ function createSaidLine(controls) {
           0.5,
           hypot(beside.at.x - head2.x, beside.at.z - head2.z) / SAID_LINE.ahead
         );
-        at3.copy(beside.at);
-        if (beside.up) at3.y += painted * tall * size;
+        at4.copy(beside.at);
+        if (beside.up) at4.y += painted * tall * size;
         placed = false;
       } else {
         const flat = hypot(facing2.x, facing2.z) || 1;
@@ -6166,20 +6314,20 @@ function createSaidLine(controls) {
           head2.z + facing2.z / flat * SAID_LINE.ahead
         );
         if (!placed) {
-          at3.copy(want);
+          at4.copy(want);
           placed = true;
           settling = false;
         } else {
-          if (at3.distanceTo(want) > SAID_LINE.settle) settling = true;
+          if (at4.distanceTo(want) > SAID_LINE.settle) settling = true;
           if (settling) {
-            at3.lerp(want, Math.min(1, dt * 6));
-            if (at3.distanceTo(want) < 0.02) settling = false;
+            at4.lerp(want, Math.min(1, dt * 6));
+            if (at4.distanceTo(want) < 0.02) settling = false;
           }
         }
       }
-      turn3.setFromAxisAngle(up, Math.atan2(head2.x - at3.x, head2.z - at3.z));
+      turn3.setFromAxisAngle(up, Math.atan2(head2.x - at4.x, head2.z - at4.z));
       parent.updateWorldMatrix(true, false);
-      local3.copy(at3).addScaledVector(up, -tall / 2 * size);
+      local3.copy(at4).addScaledVector(up, -tall / 2 * size);
       object.scale.setScalar(size);
       parent.worldToLocal(local3);
       object.position.copy(local3);
@@ -6256,7 +6404,7 @@ function tileNamed(label, t) {
   return null;
 }
 function shown(o) {
-  for (let at3 = o; at3; at3 = at3.parent) if (!at3.visible) return false;
+  for (let at4 = o; at4; at4 = at4.parent) if (!at4.visible) return false;
   return true;
 }
 function whereTile(label, t) {
@@ -6277,7 +6425,17 @@ var ARM_UP = {
   keep: { far: 0.8, inView: 0.35, up: 0.35, back: 0.35, inside: 0.35 },
   /** Seconds a palm is up before the arch comes, and down before it goes. */
   showAfter: 0.3,
-  hideAfter: 0.5
+  hideAfter: 0.5,
+  /**
+   * Seconds a hand counts as busy after it pressed, or after its ray was last on the menu, the arch or the world's
+   * tile: so a hand pressing the menu doesn't take it to its own arm (BitPortal, 2026-12-16: the right hand pressed a
+   * row, its wrist turned to the eyes; the left palm turned down, and the menu went to the right wrist and stayed open).
+   * Longer than `hideAfter`: the menu on the wrist goes with the forearm as it falls, so the ray leaves it at once, and
+   * the arm must have gone before the hand counts as free (at 0.5 s the two raced, and the hand took it in the trial).
+   */
+  heldAfter: 1,
+  /** How far from a hand's grip a ray may start and still be that hand's, in metres. */
+  rayFrom: 0.2
 };
 var ARM_TILE = { width: 0.045, gap: 0.01 };
 var ARM_MENU = { scale: 0.3, above: 0.12, towardEyes: 0.2, ahead: 0.45, below: 0.14, waitS: 4 };
@@ -6359,6 +6517,37 @@ function palmUpNow(hands, head2, facing2, arm) {
     }
   }
   return now;
+}
+function createHandsInUse() {
+  let clock = 0;
+  const until = { left: -1, right: -1 };
+  return {
+    frame(dt) {
+      clock += dt;
+    },
+    use(side) {
+      until[side] = clock + ARM_UP.heldAfter;
+    },
+    busy(side) {
+      return until[side] > clock;
+    },
+    reset() {
+      clock = 0;
+      until.left = until.right = -1;
+    }
+  };
+}
+function rayHand(from, hands) {
+  let best = "";
+  let most = ARM_UP.rayFrom;
+  for (const h of hands) {
+    const d = hypot3(h.at[0] - from[0], h.at[1] - from[1], h.at[2] - from[2]);
+    if (d < most) {
+      most = d;
+      best = h.side;
+    }
+  }
+  return best;
 }
 function createArmKeeper() {
   let arm = "";
@@ -6474,6 +6663,7 @@ function createConsole(controls, opts) {
   let handsCame = false;
   let arm = "";
   const armKeeper = createArmKeeper();
+  const inUse = createHandsInUse();
   let aimedTile = null;
   const backToGame = () => open && controls.menuOf === "kit" && archSwaps(controls.view());
   const tilesNow = () => ({ arch: arch.mesh, worldTile: worldTile.mesh, world: controls.view().world?.name ?? null, backToGame: backToGame() });
@@ -6517,6 +6707,7 @@ function createConsole(controls, opts) {
   const menuTurn = new THREE7.Quaternion();
   const basis = new THREE7.Matrix4();
   const gripZ = new THREE7.Vector3();
+  const rayGrip = new THREE7.Vector3();
   const menuUp = new THREE7.Vector3();
   const part = new THREE7.Box3();
   let armSeen;
@@ -6556,9 +6747,28 @@ function createConsole(controls, opts) {
     const session = opts.renderer.xr.getSession();
     for (const source of session?.inputSources ?? []) {
       if (source.handedness !== side || !source.gamepad) continue;
-      if (source.gamepad.buttons.some((b) => b.pressed)) return true;
+      if (source.gamepad.buttons.some((b) => b.pressed)) {
+        inUse.use(side);
+        return true;
+      }
     }
-    return false;
+    return inUse.busy(side);
+  };
+  const pickOn = (raycaster) => {
+    if (!group.visible) return null;
+    if (said.hit(raycaster)) return "said-more";
+    if (open) {
+      const onSheet = sm.pick(raycaster);
+      if (onSheet) return onSheet;
+    }
+    if (worldTile.mesh.visible && raycaster.intersectObject(worldTile.mesh, false).length) return "world";
+    if (arch.mesh.visible && raycaster.intersectObject(arch.mesh, false).length) return "open";
+    return null;
+  };
+  const pointedBy = (raycaster) => {
+    const o = raycaster.ray.origin;
+    const hands = grips.filter((g) => g.hand && g.grip.visible).map((g) => ({ side: g.hand, at: g.grip.getWorldPosition(rayGrip).toArray() }));
+    return rayHand([o.x, o.y, o.z], hands);
   };
   controls.onSignal((name) => {
     if (name.startsWith("hide:")) {
@@ -6642,15 +6852,12 @@ function createConsole(controls, opts) {
     },
     setOpen: (next) => setOpen(next, arm ? "wrist" : "floating"),
     pick(raycaster) {
-      if (!group.visible) return null;
-      if (said.hit(raycaster)) return "said-more";
-      if (open) {
-        const onSheet = sm.pick(raycaster);
-        if (onSheet) return onSheet;
+      const hit = pickOn(raycaster);
+      if (hit) {
+        const side = pointedBy(raycaster);
+        if (side) inUse.use(side);
       }
-      if (worldTile.mesh.visible && raycaster.intersectObject(worldTile.mesh, false).length) return "world";
-      if (arch.mesh.visible && raycaster.intersectObject(arch.mesh, false).length) return "open";
-      return null;
+      return hit;
     },
     aim(hit) {
       if (open && hit !== "open" && hit !== "world" && hit !== "said-more") sm.aim(hit);
@@ -6670,6 +6877,7 @@ function createConsole(controls, opts) {
       sinceRead = 1;
     },
     update(dt, camera, presenting) {
+      inUse.frame(dt);
       if (!presenting) {
         said.update(dt, head2, facing2, group, false);
         if (group.visible) {
@@ -6854,9 +7062,9 @@ function paintPanorama(renderer, width) {
     depthTest: false,
     depthWrite: false
   });
-  const quad = new THREE8.Mesh(new THREE8.PlaneGeometry(2, 2), material);
+  const quad2 = new THREE8.Mesh(new THREE8.PlaneGeometry(2, 2), material);
   const quadScene = new THREE8.Scene();
-  quadScene.add(quad);
+  quadScene.add(quad2);
   const quadCamera = new THREE8.OrthographicCamera(-1, 1, 1, -1, 0, 1);
   renderer.setRenderTarget(flatTarget);
   renderer.autoClear = true;
@@ -6890,7 +7098,7 @@ function paintPanorama(renderer, width) {
     dispose() {
       flatTarget.dispose();
       material.dispose();
-      quad.geometry.dispose();
+      quad2.geometry.dispose();
     }
   };
 }
@@ -6960,10 +7168,10 @@ function offerHeadset(title, enter, stay, opts = {}) {
       if (key === "Escape") return void stay();
       if (NOT_A_PRESS.has(key) || e.repeat) return;
     }
-    const at3 = e.target instanceof Element ? e.target : null;
-    const onStay = !!at3 && flat.contains(at3);
+    const at4 = e.target instanceof Element ? e.target : null;
+    const onStay = !!at4 && flat.contains(at4);
     if (onStay && (e.type !== "keydown" || key === "Enter" || key === " ")) return;
-    if (at3 && !scrim.contains(at3) && at3 !== document.body && at3 !== document.documentElement && !(at3 instanceof HTMLCanvasElement)) return;
+    if (at4 && !scrim.contains(at4) && at4 !== document.body && at4 !== document.documentElement && !(at4 instanceof HTMLCanvasElement)) return;
     const now = performance.now();
     if (now - tried < TRYING_MS) return;
     tried = now;
@@ -6979,10 +7187,10 @@ function offerHeadset(title, enter, stay, opts = {}) {
     hint.textContent = "That press didn't start VR. Press again, anywhere.";
   };
   flat.addEventListener("click", stay);
-  const dim = (on) => {
-    go.disabled = on;
-    scrim.style.opacity = on ? "0.55" : "1";
-    hint.textContent = on ? "Back into VR, as soon as BitLogin is done." : ready;
+  const dim = (on2) => {
+    go.disabled = on2;
+    scrim.style.opacity = on2 ? "0.55" : "1";
+    hint.textContent = on2 ? "Back into VR, as soon as BitLogin is done." : ready;
   };
   if (opts.waiting) {
     dim(true);
@@ -7200,11 +7408,11 @@ void main() {
     })
   );
   const start = performance.now();
-  const frame2 = (_now, f) => {
+  const frame3 = (_now, f) => {
     if (stopped) return;
     const layer = session.renderState.baseLayer;
     if (layer && layer !== mine) return void quiet.stop();
-    session.requestAnimationFrame(frame2);
+    session.requestAnimationFrame(frame3);
     if (!layer) return;
     gl.bindFramebuffer(gl.FRAMEBUFFER, layer.framebuffer);
     gl.clearColor(glass[0] * 0.35, glass[1] * 0.35, glass[2] * 0.35, 1);
@@ -7231,7 +7439,7 @@ void main() {
       gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
     }
   };
-  session.requestAnimationFrame(frame2);
+  session.requestAnimationFrame(frame3);
   const quiet = {
     stop() {
       if (stopped) return;
@@ -7255,12 +7463,15 @@ import * as THREE9 from "three";
 var hooked = /* @__PURE__ */ new WeakMap();
 var KEPT_MOST2 = 64;
 function onSceneFrame(scene, run2) {
-  let runs = hooked.get(scene);
+  hookScene(scene, "onBeforeRender", hooked, run2);
+}
+function hookScene(scene, key, lists, run2) {
+  let runs = lists.get(scene);
   if (!runs) {
     const list = [];
     runs = list;
-    hooked.set(scene, list);
-    const owns = [scene.onBeforeRender];
+    lists.set(scene, list);
+    const owns = [scene[key]];
     let depth = 0;
     const fire = function(...args) {
       if (depth > 0) {
@@ -7283,7 +7494,7 @@ function onSceneFrame(scene, run2) {
       }
       for (const r of list) r(args[0], scene, args[2]);
     };
-    Object.defineProperty(scene, "onBeforeRender", {
+    Object.defineProperty(scene, key, {
       configurable: true,
       enumerable: true,
       get: () => fire,
@@ -7298,6 +7509,10 @@ function onSceneFrame(scene, run2) {
     });
   }
   if (!runs.includes(run2)) runs.push(run2);
+}
+var ended2 = /* @__PURE__ */ new WeakMap();
+function onSceneFrameEnd(scene, run2) {
+  hookScene(scene, "onAfterRender", ended2, run2);
 }
 
 // packages/sdk/src/label-atlas.ts
@@ -7338,14 +7553,14 @@ var ShelfPacker = class {
     }
     return this.take(fit.shelf, fit.span, w, h);
   }
-  take(shelf, at3, w, h) {
-    if (at3 < 0) {
+  take(shelf, at4, w, h) {
+    if (at4 < 0) {
       shelf.spans.push({ x: shelf.end, w, used: true });
       shelf.end += w;
       return { x: shelf.end - w, y: shelf.y, w, h };
     }
-    const span = shelf.spans[at3];
-    if (span.w > w) shelf.spans.splice(at3 + 1, 0, { x: span.x + w, w: span.w - w, used: false });
+    const span = shelf.spans[at4];
+    if (span.w > w) shelf.spans.splice(at4 + 1, 0, { x: span.x + w, w: span.w - w, used: false });
     span.w = w;
     span.used = true;
     return { x: span.x, y: shelf.y, w, h };
@@ -8007,8 +8222,8 @@ var pump = (renderer, scene, camera) => {
       continue;
     }
     if (hold.warming) continue;
-    const materials = materialsIn(hold.object);
-    const unmade = materials.filter((m) => !programOf(r, m));
+    const materials2 = materialsIn(hold.object);
+    const unmade = materials2.filter((m) => !programOf(r, m));
     const parallel = r.extensions?.has?.("KHR_parallel_shader_compile") ?? false;
     if (!unmade.length || !parallel || typeof r.compileAsync !== "function") {
       release(hold);
@@ -8024,7 +8239,7 @@ var pump = (renderer, scene, camera) => {
         return release(hold);
       }
       made2.then(() => {
-        for (const m of materials) {
+        for (const m of materials2) {
           const program = programOf(r, m);
           if (!program || program.isReady?.() === false) continue;
           try {
@@ -8188,8 +8403,8 @@ function watchFresh(o = {}) {
 
 // packages/sdk/src/ui/fresh.ts
 var writing = () => {
-  const at3 = typeof document !== "undefined" ? document.activeElement : null;
-  return !!at3 && (at3.tagName === "INPUT" || at3.tagName === "TEXTAREA" || at3.isContentEditable === true);
+  const at4 = typeof document !== "undefined" ? document.activeElement : null;
+  return !!at4 && (at4.tagName === "INPUT" || at4.tagName === "TEXTAREA" || at4.isContentEditable === true);
 };
 function reloadWouldBreak(controls, busy) {
   return controls.view().chat.company || writing() || signingIn() || busy?.() === true;
@@ -8260,7 +8475,7 @@ function qrCanvas(text, px = 6) {
   g.fillStyle = "#fff";
   g.fillRect(0, 0, canvas.width, canvas.height);
   g.fillStyle = "#000";
-  rows.forEach((row, y) => row.forEach((on, x) => on && g.fillRect((x + 4) * px, (y + 4) * px, px, px)));
+  rows.forEach((row, y) => row.forEach((on2, x) => on2 && g.fillRect((x + 4) * px, (y + 4) * px, px, px)));
   return canvas;
 }
 var vrWalletNow = { wallet: null, loading: false, receiving: null };
@@ -8566,12 +8781,12 @@ function prefersReducedMotion() {
 import * as THREE10 from "three";
 var HAND_READING = { pinchClosed: 0.015, pinchOpen: 0.06, curlOpen: 0.95, curlClosed: 0.5 };
 var fingerJoints = (finger) => [`${finger}-metacarpal`, `${finger}-phalanx-proximal`, `${finger}-phalanx-intermediate`, `${finger}-phalanx-distal`, `${finger}-tip`];
-function handClosedOf(frame2, hand, space) {
-  const at3 = (name) => {
+function handClosedOf(frame3, hand, space) {
+  const at4 = (name) => {
     const joint = hand.get(name);
     let pose;
     try {
-      pose = joint ? frame2.getJointPose?.(joint, space) : void 0;
+      pose = joint ? frame3.getJointPose?.(joint, space) : void 0;
     } catch {
       pose = void 0;
     }
@@ -8580,12 +8795,12 @@ function handClosedOf(frame2, hand, space) {
   };
   const R2 = HAND_READING;
   const share = (v, open, closed) => Math.min(1, Math.max(0, (open - v) / (open - closed)));
-  const thumb = at3("thumb-tip");
-  const index = at3("index-finger-tip");
+  const thumb = at4("thumb-tip");
+  const index = at4("index-finger-tip");
   if (!thumb || !index) return null;
   const curls = [];
   for (const finger of ["middle-finger", "ring-finger", "pinky-finger"]) {
-    const points = fingerJoints(finger).map(at3);
+    const points = fingerJoints(finger).map(at4);
     if (points.some((p) => !p)) return null;
     const ps = points;
     let length = 0;
@@ -8595,13 +8810,13 @@ function handClosedOf(frame2, hand, space) {
   }
   return { trigger: share(thumb.distanceTo(index), R2.pinchOpen, R2.pinchClosed), squeeze: curls.reduce((a, b) => a + b, 0) / curls.length };
 }
-function pinchOf(frame2, hand, space) {
+function pinchOf(frame3, hand, space) {
   const tips = [];
   for (const name of ["thumb-tip", "index-finger-tip"]) {
     const joint = hand.get(name);
     let pose;
     try {
-      pose = joint ? frame2.getJointPose?.(joint, space) : void 0;
+      pose = joint ? frame3.getJointPose?.(joint, space) : void 0;
     } catch {
       pose = void 0;
     }
@@ -8657,20 +8872,20 @@ function createOwnGrips(o) {
       return parent.localToWorld(s.pinch.clone());
     },
     tend() {
-      const frame2 = o.renderer.xr.getFrame?.() ?? null;
+      const frame3 = o.renderer.xr.getFrame?.() ?? null;
       const space = o.renderer.xr.getReferenceSpace?.() ?? null;
       for (const s of slots) {
         const source = s.source;
         const buttons = source?.gamepad?.buttons;
-        s.closed = source?.hand ? frame2 && space ? handClosedOf(frame2, source.hand, space) : null : buttons ? { trigger: buttons[0]?.value ?? 0, squeeze: buttons[1]?.value ?? 0 } : null;
-        s.pinch = source?.hand && frame2 && space ? pinchOf(frame2, source.hand, space) : null;
-        if (!frame2 || !space || !source?.hand || !source.gripSpace) {
+        s.closed = source?.hand ? frame3 && space ? handClosedOf(frame3, source.hand, space) : null : buttons ? { trigger: buttons[0]?.value ?? 0, squeeze: buttons[1]?.value ?? 0 } : null;
+        s.pinch = source?.hand && frame3 && space ? pinchOf(frame3, source.hand, space) : null;
+        if (!frame3 || !space || !source?.hand || !source.gripSpace) {
           s.held.visible = false;
           continue;
         }
         let pose;
         try {
-          pose = frame2.getPose(source.gripSpace, space);
+          pose = frame3.getPose(source.gripSpace, space);
         } catch {
           pose = void 0;
         }
@@ -8697,7 +8912,7 @@ function pinchTaken(source) {
 }
 
 // packages/sdk/src/presence.ts
-import * as THREE19 from "three";
+import * as THREE20 from "three";
 import { hypot as hypot5, bubbleSeconds, canBeWorn as canBeWorn2, docentScreens, emojiOnly, FACE_EMOJI_MS, buildTints, cleanItemsRule as cleanItemsRule2, itemAllowed as itemAllowed2, cleanTints, ENTRY_CLEAR, itemCoordinate as itemCoordinate2, isTryingItem, parseTints, pickEntryPlace, decodeLook, spawnOffset } from "@nswp/core";
 
 // packages/sdk/src/figure.ts
@@ -8863,8 +9078,8 @@ function buildBody(b, look2, main, accent, omit, proven = false) {
       bar(half - band, -half + band, half, half - band);
     }
     markGrid(look2.mark).forEach(
-      (row, r) => row.forEach((on, c) => {
-        if (!on) return;
+      (row, r) => row.forEach((on2, c) => {
+        if (!on2) return;
         const [cx, cy, cz] = [x + (c - 2) * pitch, y + (2 - r) * pitch, z + facing2 * 25e-4];
         b.quad([cx - cell / 2, cy - cell / 2, cz], [cx + cell / 2, cy - cell / 2, cz], [cx + cell / 2, cy + cell / 2, cz], [cx - cell / 2, cy + cell / 2, cz], { glow: 1 }, [0, 0, facing2]);
       })
@@ -8961,23 +9176,143 @@ function createStandIn(look2) {
 }
 
 // packages/sdk/src/held-hands.ts
-import * as THREE13 from "three";
+import * as THREE14 from "three";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
+
+// packages/sdk/src/held-pair.ts
+import * as THREE13 from "three";
+var pairScenes = /* @__PURE__ */ new WeakMap();
+function pairShownIn(o, scene) {
+  let top = null;
+  for (; o; o = o.parent) {
+    if (!o.visible) return false;
+    top = o;
+  }
+  return top === scene;
+}
+function makePair(left, right) {
+  const sides = [left, right];
+  const join = (of, names) => {
+    const g = new THREE13.BufferGeometry();
+    for (const name of names) {
+      const from = sides.map((s) => of(s).getAttribute(name));
+      const size = from[0].itemSize;
+      const out = new Float32Array(from.reduce((n, a) => n + a.count * size, 0));
+      let o = 0;
+      from.forEach((a, k) => {
+        const src = a.array;
+        if (name === "heldPart" && k === 1) for (let j = 0; j < src.length; j++) out[o + j] = src[j] + left.parts.length;
+        else out.set(src, o);
+        o += src.length;
+      });
+      g.setAttribute(name, new THREE13.BufferAttribute(out, size));
+    }
+    const indices = sides.map((s) => of(s).index);
+    if (indices[0] && indices[1]) {
+      const first = of(left).getAttribute("position").count;
+      const total = first + of(right).getAttribute("position").count;
+      const index = new (total > 65535 ? Uint32Array : Uint16Array)(indices[0].count + indices[1].count);
+      for (let j = 0; j < indices[0].count; j++) index[j] = indices[0].getX(j);
+      for (let j = 0; j < indices[1].count; j++) index[indices[0].count + j] = first + indices[1].getX(j);
+      g.setIndex(new THREE13.BufferAttribute(index, 1));
+    }
+    g.boundingSphere = new THREE13.Sphere(new THREE13.Vector3(), 0.25);
+    return g;
+  };
+  const at4 = [...left.parts, ...right.parts].map(() => new THREE13.Matrix4());
+  const look2 = left.look(at4);
+  const mesh = new THREE13.Mesh(join((s) => s.one.geometry, ["position", "normal", "heldPart"]), look2.shell);
+  mesh.name = "nswp-held-controllers";
+  const lines = new THREE13.LineSegments(join((s) => s.lines.geometry, ["position", "heldPart"]), look2.edges);
+  for (const o of [mesh, lines]) {
+    o.frustumCulled = false;
+    o.renderOrder = left.one.renderOrder;
+    o.userData.nswpNoHit = true;
+    o.raycast = () => {
+    };
+  }
+  mesh.userData.nswpHeldParts = at4;
+  mesh.add(lines);
+  mesh.visible = false;
+  return { left, right, mesh, at: at4 };
+}
+var pairToOwn = new THREE13.Matrix4();
+var pairLeftAt = new THREE13.Vector3();
+var pairRightAt = new THREE13.Vector3();
+function pairFrame(_renderer, scene) {
+  const own = pairScenes.get(scene);
+  if (!own) return;
+  const { left, right } = own;
+  const both = !!left && !!right && pairShownIn(left.one, scene) && pairShownIn(right.one, scene) && left.one.material.visible && right.one.material.visible;
+  if (own.pair && (!both || own.pair.left !== left || own.pair.right !== right)) {
+    own.pair.mesh.visible = false;
+    if (both) {
+      own.pair.mesh.removeFromParent();
+      own.pair.mesh.geometry.dispose();
+      own.pair.mesh.material.dispose();
+      const lines = own.pair.mesh.children[0];
+      lines.geometry.dispose();
+      lines.material.dispose();
+      own.pair = null;
+    }
+  }
+  if (!both) return;
+  if (own.root.parent !== scene) scene.add(own.root);
+  let pair = own.pair;
+  if (!pair) {
+    pair = own.pair = makePair(left, right);
+    own.root.add(pair.mesh);
+    holdUntilWarm(pair.mesh, { withinMs: WARM.handsWithinMs });
+  }
+  pair.mesh.visible = true;
+  if (!pair.mesh.visible) return;
+  pair.mesh.position.addVectors(pairLeftAt.setFromMatrixPosition(left.one.matrixWorld), pairRightAt.setFromMatrixPosition(right.one.matrixWorld)).multiplyScalar(0.5);
+  pair.mesh.updateMatrixWorld(true);
+  pairToOwn.copy(pair.mesh.matrixWorld).invert();
+  const parts = [...left.parts, ...right.parts];
+  parts.forEach((p, k) => pair.at[k].multiplyMatrices(pairToOwn, p.matrixWorld));
+  for (const s of [left, right]) {
+    s.one.visible = false;
+    own.hidden.push(s.one);
+  }
+}
+function pairFrameEnd(_renderer, scene) {
+  const own = pairScenes.get(scene);
+  if (!own) return;
+  for (const o of own.hidden) o.visible = true;
+  own.hidden.length = 0;
+}
+function heldSideDrawn(scene, side) {
+  if (!scene?.isScene) return;
+  let own = pairScenes.get(scene);
+  if (!own) {
+    const root = new THREE13.Group();
+    root.name = "nswp-held-pair";
+    root.userData.nswpNoHit = true;
+    own = { root, left: null, right: null, pair: null, hidden: [] };
+    pairScenes.set(scene, own);
+    onSceneFrame(scene, pairFrame);
+    onSceneFrameEnd(scene, pairFrameEnd);
+  }
+  own[side.side] = side;
+}
+
+// packages/sdk/src/held-hands.ts
 function wantsHeldHands(profiles) {
   return !!profiles && profiles.some((p) => /^(meta-quest-|oculus-touch)/.test(p));
 }
 function thumbOn(b) {
-  const on = (i) => !!b[i] && (!!b[i].touched || b[i].pressed);
-  if (on(4)) return "lower";
-  if (on(5)) return "upper";
-  if (on(3)) return "stick";
-  if (on(6)) return "rest";
+  const on2 = (i) => !!b[i] && (!!b[i].touched || b[i].pressed);
+  if (on2(4)) return "lower";
+  if (on2(5)) return "upper";
+  if (on2(3)) return "stick";
+  if (on2(6)) return "rest";
   return "up";
 }
 function rimMaterial(o) {
-  const m = new THREE13.MeshPhongMaterial({ color: o.color, transparent: true, opacity: o.opacity, depthWrite: false, shininess: 60, specular: 3359829, vertexColors: !!o.vertexAlpha, side: THREE13.FrontSide });
+  const m = new THREE14.MeshPhongMaterial({ color: o.color, transparent: true, opacity: o.opacity, depthWrite: false, shininess: 60, specular: 3359829, vertexColors: !!o.vertexAlpha, side: THREE14.FrontSide });
   m.onBeforeCompile = (s) => {
-    s.uniforms.rimColor = { value: new THREE13.Color(o.rim) };
+    s.uniforms.rimColor = { value: new THREE14.Color(o.rim) };
     s.uniforms.rimPower = { value: o.rimPower };
     s.fragmentShader = s.fragmentShader.replace("#include <common>", "#include <common>\nuniform vec3 rimColor;\nuniform float rimPower;").replace(
       "#include <opaque_fragment>",
@@ -8999,8 +9334,8 @@ var press = (part, t) => {
 var loader = null;
 var loadGlb = (url) => (loader ??= new GLTFLoader()).loadAsync(url);
 var made = /* @__PURE__ */ new Map();
-function heldHand(at3, side, finish) {
-  const base = at3.endsWith("/") ? at3 : `${at3}/`;
+function heldHand(at4, side, finish) {
+  const base = at4.endsWith("/") ? at4 : `${at4}/`;
   const key = `${base}|${side}`;
   let got = made.get(key);
   if (!got) {
@@ -9010,13 +9345,18 @@ function heldHand(at3, side, finish) {
   return got;
 }
 function buildHeldHand(ctl, hand, side, finish) {
-  const group = new THREE13.Group();
+  const group = new THREE14.Group();
   group.name = "nswp-held-hand";
   group.add(ctl.scene, hand.scene);
   holdUntilWarm(group, { withinMs: WARM.handsWithinMs });
-  const edges = new THREE13.LineBasicMaterial({ color: 10479871, transparent: true, opacity: 0.55 });
-  const shell = rimMaterial({ color: 13163762, rim: 15268863, opacity: 0.16, rimPower: 3 });
-  mergedController(ctl.scene, shell, edges);
+  const look2 = (at4) => {
+    const shell = rimMaterial({ color: 13163762, rim: 15268863, opacity: 0.16, rimPower: 3 });
+    const edges = new THREE14.LineBasicMaterial({ color: 10479871, transparent: true, opacity: 0.55 });
+    movedByPart(shell, at4);
+    movedByPart(edges, at4);
+    return { shell, edges };
+  };
+  mergedController(ctl.scene, side, look2);
   hand.scene.traverse((o) => {
     const mesh = o;
     if (!mesh.isMesh) return;
@@ -9030,7 +9370,7 @@ function buildHeldHand(ctl, hand, side, finish) {
   hand.scene.traverse((o) => {
     if (o.isMesh) o.renderOrder += 1;
   });
-  const mixer = new THREE13.AnimationMixer(hand.scene);
+  const mixer = new THREE14.AnimationMixer(hand.scene);
   const actions = {};
   for (const clip of hand.animations) {
     const a = mixer.clipAction(clip);
@@ -9105,10 +9445,10 @@ function buildHeldHand(ctl, hand, side, finish) {
   group.userData.nswpHeldModel = model;
   return model;
 }
-function mergedController(root, shell, edgeLook) {
+function mergedController(root, side, look2) {
   const parts = [];
   root.traverse((o) => o.isMesh && parts.push(o));
-  const pieces = parts.map((mesh) => ({ g: mesh.geometry, edges: ownEdges(mesh) ?? new THREE13.EdgesGeometry(mesh.geometry, 35) }));
+  const pieces = parts.map((mesh) => ({ g: mesh.geometry, edges: ownEdges(mesh) ?? new THREE14.EdgesGeometry(mesh.geometry, 35) }));
   const count2 = (g) => g.getAttribute("position").count;
   const points = pieces.reduce((n, p) => n + count2(p.g), 0);
   const edgePoints = pieces.reduce((n, p) => n + count2(p.edges), 0);
@@ -9136,29 +9476,32 @@ function mergedController(root, shell, edgeLook) {
     p.edges.dispose();
   });
   root.traverse((o) => o.isLineSegments && (o.visible = false));
-  const geometry = new THREE13.BufferGeometry();
-  geometry.setAttribute("position", new THREE13.BufferAttribute(position, 3));
-  geometry.setAttribute("normal", new THREE13.BufferAttribute(normal, 3));
-  geometry.setAttribute("heldPart", new THREE13.BufferAttribute(part, 1));
-  geometry.setIndex(new THREE13.BufferAttribute(index, 1));
-  const lines = new THREE13.BufferGeometry();
-  lines.setAttribute("position", new THREE13.BufferAttribute(linePosition, 3));
-  lines.setAttribute("heldPart", new THREE13.BufferAttribute(linePart, 1));
-  const at3 = parts.map(() => new THREE13.Matrix4());
-  const toRoot = new THREE13.Matrix4();
+  const geometry = new THREE14.BufferGeometry();
+  geometry.setAttribute("position", new THREE14.BufferAttribute(position, 3));
+  geometry.setAttribute("normal", new THREE14.BufferAttribute(normal, 3));
+  geometry.setAttribute("heldPart", new THREE14.BufferAttribute(part, 1));
+  geometry.setIndex(new THREE14.BufferAttribute(index, 1));
+  const lines = new THREE14.BufferGeometry();
+  lines.setAttribute("position", new THREE14.BufferAttribute(linePosition, 3));
+  lines.setAttribute("heldPart", new THREE14.BufferAttribute(linePart, 1));
+  const at4 = parts.map(() => new THREE14.Matrix4());
+  const toRoot = new THREE14.Matrix4();
   const place = () => {
     toRoot.copy(root.matrixWorld).invert();
-    parts.forEach((p, k) => at3[k].multiplyMatrices(toRoot, p.matrixWorld));
+    parts.forEach((p, k) => at4[k].multiplyMatrices(toRoot, p.matrixWorld));
   };
-  movedByPart(shell, at3);
-  movedByPart(edgeLook, at3);
-  const one = new THREE13.Mesh(geometry, shell);
+  const { shell, edges: edgeLook } = look2(at4);
+  const one = new THREE14.Mesh(geometry, shell);
   one.name = "nswp-held-controller";
-  one.userData.nswpHeldParts = at3;
+  one.userData.nswpHeldParts = at4;
   one.frustumCulled = false;
-  const edges = new THREE13.LineSegments(lines, edgeLook);
+  const edges = new THREE14.LineSegments(lines, edgeLook);
   edges.frustumCulled = false;
-  one.onBeforeRender = place;
+  const drawn4 = { side, one, lines: edges, parts, look: look2 };
+  one.onBeforeRender = (_renderer, scene) => {
+    place();
+    heldSideDrawn(scene, drawn4);
+  };
   edges.onBeforeRender = place;
   one.add(edges);
   for (const p of parts) p.visible = false;
@@ -9169,20 +9512,20 @@ function mergedController(root, shell, edgeLook) {
 function ownEdges(mesh) {
   const lines = mesh.parent?.children.find((o) => o.isLineSegments && o.position.equals(mesh.position) && o.quaternion.equals(mesh.quaternion) && o.scale.equals(mesh.scale));
   if (!lines) return null;
-  const edges = new THREE13.BufferGeometry();
+  const edges = new THREE14.BufferGeometry();
   edges.setAttribute("position", lines.geometry.getAttribute("position"));
   return edges;
 }
-function movedByPart(m, at3) {
+function movedByPart(m, at4) {
   const before = m.onBeforeCompile.bind(m);
   m.onBeforeCompile = (s, r) => {
     before(s, r);
-    s.uniforms.heldAt = { value: at3 };
+    s.uniforms.heldAt = { value: at4 };
     s.vertexShader = s.vertexShader.replace("#include <common>", `#include <common>
 attribute float heldPart;
-uniform mat4 heldAt[${at3.length}];`).replace("#include <beginnormal_vertex>", "#include <beginnormal_vertex>\nobjectNormal = mat3(heldAt[int(heldPart + 0.5)]) * objectNormal;").replace("#include <begin_vertex>", "#include <begin_vertex>\ntransformed = (heldAt[int(heldPart + 0.5)] * vec4(transformed, 1.0)).xyz;");
+uniform mat4 heldAt[${at4.length}];`).replace("#include <beginnormal_vertex>", "#include <beginnormal_vertex>\nobjectNormal = mat3(heldAt[int(heldPart + 0.5)]) * objectNormal;").replace("#include <begin_vertex>", "#include <begin_vertex>\ntransformed = (heldAt[int(heldPart + 0.5)] * vec4(transformed, 1.0)).xyz;");
   };
-  m.customProgramCacheKey = () => `nswp-held-parts-${at3.length}-${m.type}`;
+  m.customProgramCacheKey = () => `nswp-held-parts-${at4.length}-${m.type}`;
 }
 function heldModelOn(grip) {
   const group = grip?.children.find((c) => c.name === "nswp-held-hand");
@@ -9285,8 +9628,8 @@ function createRoomSay(o = {}) {
         members.set(m.pubkey, { value, at: now() });
         if (members.size > VALUE_MEMBERS) {
           let oldest = null;
-          let at3 = Infinity;
-          for (const [k, h] of members) if (k !== m.pubkey && h.at < at3) [oldest, at3] = [k, h.at];
+          let at4 = Infinity;
+          for (const [k, h] of members) if (k !== m.pubkey && h.at < at4) [oldest, at4] = [k, h.at];
           if (oldest !== null) {
             members.delete(oldest);
             tell(name, oldest, null);
@@ -9318,7 +9661,7 @@ function createRoomSay(o = {}) {
 }
 
 // packages/sdk/src/held-tag.ts
-import * as THREE14 from "three";
+import * as THREE15 from "three";
 var HELD_TAG = {
   /** How long it shows when a thing is taken up, or changes hands, in seconds. */
   firstS: 5,
@@ -9353,26 +9696,26 @@ var PX = 512;
 var LINE2 = 92;
 var PAD2 = 26;
 function createHeldTag() {
-  const group = new THREE14.Group();
+  const group = new THREE15.Group();
   group.name = "nswp-held-tag";
   group.visible = false;
   const canvas = typeof document !== "undefined" ? document.createElement("canvas") : null;
-  const texture = canvas ? new THREE14.CanvasTexture(canvas) : null;
-  if (texture) texture.colorSpace = THREE14.SRGBColorSpace;
-  const material = new THREE14.MeshBasicMaterial({ map: texture, transparent: true, depthTest: false, depthWrite: false, opacity: 0 });
-  const plane = new THREE14.Mesh(new THREE14.PlaneGeometry(1, 1), material);
+  const texture = canvas ? new THREE15.CanvasTexture(canvas) : null;
+  if (texture) texture.colorSpace = THREE15.SRGBColorSpace;
+  const material = new THREE15.MeshBasicMaterial({ map: texture, transparent: true, depthTest: false, depthWrite: false, opacity: 0 });
+  const plane = new THREE15.Mesh(new THREE15.PlaneGeometry(1, 1), material);
   plane.renderOrder = 10;
   group.add(plane);
   let state = HELD_TAG_START;
   let lines = [];
   let side = null;
-  let drawn3 = "";
-  const at3 = new THREE14.Vector3();
-  const eye = new THREE14.Vector3();
+  let drawn4 = "";
+  const at4 = new THREE15.Vector3();
+  const eye2 = new THREE15.Vector3();
   const draw2 = (accent) => {
     const sig = JSON.stringify([lines, accent]);
-    if (!canvas || !texture || sig === drawn3) return;
-    drawn3 = sig;
+    if (!canvas || !texture || sig === drawn4) return;
+    drawn4 = sig;
     const h = PAD2 * 2 + LINE2 * lines.length;
     canvas.width = PX;
     canvas.height = h;
@@ -9418,12 +9761,12 @@ function createHeldTag() {
       group.visible = state.k > 1e-3 && !!o.grip;
       if (!group.visible || !o.grip) return;
       draw2(o.accent ?? "#ffb65c");
-      o.grip.getWorldPosition(at3);
-      at3.y += HELD_TAG.above;
-      if (group.parent) group.parent.worldToLocal(group.position.copy(at3));
-      else group.position.copy(at3);
-      o.camera.getWorldPosition(eye);
-      group.lookAt(eye);
+      o.grip.getWorldPosition(at4);
+      at4.y += HELD_TAG.above;
+      if (group.parent) group.parent.worldToLocal(group.position.copy(at4));
+      else group.position.copy(at4);
+      o.camera.getWorldPosition(eye2);
+      group.lookAt(eye2);
     },
     get shown() {
       return { lines: state.k > 0 ? lines : [], side: state.k > 0 ? side : null, k: Math.round(state.k * 1e3) / 1e3 };
@@ -9478,13 +9821,13 @@ var HELD_CLEAR = 8;
 var HELD_NUDGE_MOST = 0.06;
 var HELD_SMALLEST = 0.6;
 function partOnView(view, hold, size, part) {
-  const at3 = placeInView(view, hold, size);
+  const at4 = placeInView(view, hold, size);
   const [ax, ay, az] = hold.turn;
   let [x, y, z] = part;
   [x, y] = [x * Math.cos(az) - y * Math.sin(az), x * Math.sin(az) + y * Math.cos(az)];
   [x, z] = [x * Math.cos(ay) + z * Math.sin(ay), -x * Math.sin(ay) + z * Math.cos(ay)];
   [y, z] = [y * Math.cos(ax) - z * Math.sin(ax), y * Math.sin(ax) + z * Math.cos(ax)];
-  return shareOfView(view, { x: at3.x + x, y: at3.y - size.tall / 2 + y, z: at3.z + z });
+  return shareOfView(view, { x: at4.x + x, y: at4.y - size.tall / 2 + y, z: at4.z + z });
 }
 function clearParts(view, hold, size, parts, covers) {
   const { width, height } = view;
@@ -9564,7 +9907,7 @@ function drawnOver(root, drawOver) {
 }
 
 // packages/sdk/src/gone.ts
-import * as THREE15 from "three";
+import * as THREE16 from "three";
 var GONE_FRESH_MS = 3e3;
 function goneFrom(s, o) {
   const lastHeard = /* @__PURE__ */ new Map();
@@ -9573,7 +9916,7 @@ function goneFrom(s, o) {
     if (heard) {
       heard.at.fromArray(pose.head.position);
       heard.t = Date.now();
-    } else lastHeard.set(m.pubkey, { at: new THREE15.Vector3().fromArray(pose.head.position), t: Date.now() });
+    } else lastHeard.set(m.pubkey, { at: new THREE16.Vector3().fromArray(pose.head.position), t: Date.now() });
   });
   s.on("leave", (m) => {
     const heard = lastHeard.get(m.pubkey);
@@ -9594,11 +9937,11 @@ function cleanBlocked(input) {
   const seen = /* @__PURE__ */ new Set();
   for (const b of input) {
     if (!b || typeof b !== "object") continue;
-    const { key, name, at: at3 } = b;
+    const { key, name, at: at4 } = b;
     if (typeof key !== "string" || !HEX.test(key) || seen.has(key)) continue;
     seen.add(key);
     const called = typeof name === "string" ? cleanName2(name) : "";
-    out.push({ key, name: called || shortNpub4(key), at: typeof at3 === "number" && Number.isFinite(at3) && at3 > 0 ? Math.floor(at3) : 0 });
+    out.push({ key, name: called || shortNpub4(key), at: typeof at4 === "number" && Number.isFinite(at4) && at4 > 0 ? Math.floor(at4) : 0 });
     if (out.length >= BLOCK_LIMIT) break;
   }
   return out;
@@ -9634,7 +9977,7 @@ function storeBlocked(list, storage = local()) {
 
 // packages/sdk/src/items.ts
 import { canBeWorn, HAT_BUDGET, overHatLimits, readGlb, tintSlot } from "@nswp/core";
-import * as THREE16 from "three";
+import * as THREE17 from "three";
 import { GLTFLoader as GLTFLoader2 } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { overHatLimits as overHatLimits2 } from "@nswp/core";
 function applyTints(root, item, tints = {}) {
@@ -9672,7 +10015,7 @@ function tinted(root, item, tints) {
 function withinBudget(root) {
   let triangles = 0;
   let meshes = 0;
-  const materials = /* @__PURE__ */ new Set();
+  const materials2 = /* @__PURE__ */ new Set();
   let ok = true;
   root.traverse((o) => {
     const mesh = o;
@@ -9681,23 +10024,23 @@ function withinBudget(root) {
     const g = mesh.geometry;
     triangles += Math.floor((g.index ? g.index.count : g.attributes.position?.count ?? 0) / 3);
     for (const m of Array.isArray(mesh.material) ? mesh.material : [mesh.material]) {
-      materials.add(m);
+      materials2.add(m);
       for (const value of Object.values(m)) {
         const image = value?.isTexture ? value.image : null;
         if (image && Math.max(image.width ?? 0, image.height ?? 0) > ITEM_BUDGET.texture) ok = false;
       }
     }
   });
-  return ok && meshes > 0 && meshes <= ITEM_BUDGET.meshes && triangles <= ITEM_BUDGET.triangles && materials.size <= ITEM_BUDGET.materials;
+  return ok && meshes > 0 && meshes <= ITEM_BUDGET.meshes && triangles <= ITEM_BUDGET.triangles && materials2.size <= ITEM_BUDGET.materials;
 }
 function fitToSize(root, size) {
-  const box = new THREE16.Box3().setFromObject(root);
-  const has = box.getSize(new THREE16.Vector3());
+  const box = new THREE17.Box3().setFromObject(root);
+  const has = box.getSize(new THREE17.Vector3());
   const scale = Math.min(size[0] / (has.x || 1), size[1] / (has.y || 1), size[2] / (has.z || 1));
-  const holder = new THREE16.Group();
+  const holder = new THREE17.Group();
   root.scale.multiplyScalar(Number.isFinite(scale) && scale > 0 ? scale : 1);
-  const fitted = new THREE16.Box3().setFromObject(root);
-  const centre = fitted.getCenter(new THREE16.Vector3());
+  const fitted = new THREE17.Box3().setFromObject(root);
+  const centre = fitted.getCenter(new THREE17.Vector3());
   root.position.x -= centre.x;
   root.position.z -= centre.z;
   root.position.y -= fitted.min.y;
@@ -9710,9 +10053,9 @@ function createItems(opts = {}) {
   const clipsOf = /* @__PURE__ */ new Map();
   const marker = (item) => {
     const [w, h, d] = item.size;
-    const box = new THREE16.Mesh(new THREE16.BoxGeometry(w, h, d), new THREE16.MeshBasicMaterial({ color: 10135476, wireframe: true }));
+    const box = new THREE17.Mesh(new THREE17.BoxGeometry(w, h, d), new THREE17.MeshBasicMaterial({ color: 10135476, wireframe: true }));
     box.position.y = h / 2;
-    const holder = new THREE16.Group();
+    const holder = new THREE17.Group();
     holder.add(box);
     return holder;
   };
@@ -9818,25 +10161,25 @@ import {
   shotAt,
   struck
 } from "@nswp/core";
-import * as THREE17 from "three";
+import * as THREE18 from "three";
 
 // packages/sdk/src/item-box.ts
 import { cleanAsk, createRate, ITEM_ASKS } from "@nswp/core";
-function runInBox(script, on, opts = {}) {
+function runInBox(script, on2, opts = {}) {
   if (typeof document === "undefined") return Promise.resolve(null);
   return new Promise((resolve) => {
-    const frame2 = document.createElement("iframe");
-    frame2.setAttribute("sandbox", "allow-scripts");
-    frame2.setAttribute("aria-hidden", "true");
-    frame2.tabIndex = -1;
-    frame2.style.cssText = "position:absolute;width:0;height:0;border:0;visibility:hidden";
-    frame2.src = opts.url ?? new URL("item-box.html", document.baseURI).href;
+    const frame3 = document.createElement("iframe");
+    frame3.setAttribute("sandbox", "allow-scripts");
+    frame3.setAttribute("aria-hidden", "true");
+    frame3.tabIndex = -1;
+    frame3.style.cssText = "position:absolute;width:0;height:0;border:0;visibility:hidden";
+    frame3.src = opts.url ?? new URL("item-box.html", document.baseURI).href;
     const gates = Object.fromEntries(Object.entries(ITEM_ASKS).map(([name, g]) => [name, createRate(g.burst, g.perSecond)]));
     let running = false;
     let over = false;
     let began = 0;
     let ticking;
-    const say = (m) => frame2.contentWindow?.postMessage({ nswpItemBox: 1, ...m }, "*");
+    const say = (m) => frame3.contentWindow?.postMessage({ nswpItemBox: 1, ...m }, "*");
     const end = (why) => {
       if (over) return;
       over = true;
@@ -9845,8 +10188,8 @@ function runInBox(script, on, opts = {}) {
       clearInterval(ticking);
       clearTimeout(giveUp);
       removeEventListener("message", heard);
-      frame2.remove();
-      if (was) on.stopped?.(why);
+      frame3.remove();
+      if (was) on2.stopped?.(why);
       else resolve(null);
     };
     const run2 = {
@@ -9859,7 +10202,7 @@ function runInBox(script, on, opts = {}) {
       }
     };
     const heard = (e) => {
-      if (e.source !== frame2.contentWindow) return;
+      if (e.source !== frame3.contentWindow) return;
       const m = e.data;
       if (!m || m.nswpItemBox !== 1) return;
       if (m.t === "ready") say({ t: "run", script });
@@ -9871,14 +10214,14 @@ function runInBox(script, on, opts = {}) {
         resolve(run2);
       } else if (m.t === "ask" && running) {
         const ask = cleanAsk(m.name, m.args);
-        if (ask && gates[ask.ask].take(performance.now())) on.ask(ask);
+        if (ask && gates[ask.ask].take(performance.now())) on2.ask(ask);
       } else if (m.t === "stopped") end(String(m.why ?? "stopped"));
       else if (m.t === "error" && !running) end("failed");
     };
     addEventListener("message", heard);
     const giveUp = setTimeout(() => end("no box"), opts.startMs ?? 5e3);
-    frame2.addEventListener("error", () => end("no box"));
-    document.body.append(frame2);
+    frame3.addEventListener("error", () => end("no box"));
+    document.body.append(frame3);
   });
 }
 
@@ -9887,7 +10230,7 @@ var HEAD_BALL = { radius: 0.14, back: 0.06, up: 0.04 };
 var HIT_MARGIN = { metres: 1, seconds: 0.5 };
 function drawn(width, height, paint) {
   if (typeof document === "undefined") {
-    const blank2 = new THREE17.Sprite(new THREE17.SpriteMaterial({ transparent: true, depthTest: false, depthWrite: false }));
+    const blank2 = new THREE18.Sprite(new THREE18.SpriteMaterial({ transparent: true, depthTest: false, depthWrite: false }));
     blank2.userData.nswpNoHit = true;
     return blank2;
   }
@@ -9896,9 +10239,9 @@ function drawn(width, height, paint) {
   canvas.height = height;
   const g = canvas.getContext("2d");
   if (g) paint(g);
-  const map = new THREE17.CanvasTexture(canvas);
-  map.colorSpace = THREE17.SRGBColorSpace;
-  const sprite = new THREE17.Sprite(new THREE17.SpriteMaterial({ map, transparent: true, depthTest: false, depthWrite: false }));
+  const map = new THREE18.CanvasTexture(canvas);
+  map.colorSpace = THREE18.SRGBColorSpace;
+  const sprite = new THREE18.Sprite(new THREE18.SpriteMaterial({ map, transparent: true, depthTest: false, depthWrite: false }));
   sprite.renderOrder = 999;
   sprite.userData.nswpNoHit = true;
   return sprite;
@@ -9980,9 +10323,9 @@ function createPlay(o) {
   const blinking = /* @__PURE__ */ new Set();
   const mixers = /* @__PURE__ */ new Map();
   const soundsOf = /* @__PURE__ */ new Map();
-  const ray = new THREE17.Raycaster();
-  const v = new THREE17.Vector3();
-  const w = new THREE17.Vector3();
+  const ray = new THREE18.Raycaster();
+  const v = new THREE18.Vector3();
+  const w = new THREE18.Vector3();
   let clock = 0;
   let lastAt = null;
   let sent2 = 0;
@@ -9991,7 +10334,7 @@ function createPlay(o) {
   let nextId = Math.floor(Math.random() * 1e3);
   const active = () => cleanItemsRule(o.rule()) !== "none" && showsItems();
   const muted = (pubkey) => cleanItemsRule(o.rule()) === "allowed" && !!o.itemsMuted?.(pubkey);
-  const hud = new THREE17.Group();
+  const hud = new THREE18.Group();
   hud.userData.nswpNoHit = true;
   if (!o.deferred) o.camera.add(hud);
   const cross = drawn(64, 64, (g) => {
@@ -10047,7 +10390,7 @@ function createPlay(o) {
       y += tall;
     }
   });
-  if (glitch.material.map) glitch.material.map.wrapT = THREE17.RepeatWrapping;
+  if (glitch.material.map) glitch.material.map.wrapT = THREE18.RepeatWrapping;
   glitch.position.set(0, 0, -0.58);
   glitch.renderOrder = 998;
   glitch.visible = false;
@@ -10084,17 +10427,17 @@ function createPlay(o) {
     lastTake.set(`${item2.id}:${name}`, chosen);
     return chosen;
   };
-  const hear = (item2, said, at3) => {
+  const hear = (item2, said, at4) => {
     if (!said || !o.sounds || !active()) return;
     const name = take(item2, said);
     void soundOf(item2, name).then((sound) => {
       if (!sound || !o.sounds) return;
-      if (!at3) return o.sounds.playForeign(sound);
+      if (!at4) return o.sounds.playForeign(sound);
       o.camera.getWorldPosition(v);
-      const to = w.copy(at3).sub(v);
+      const to = w.copy(at4).sub(v);
       const distance = to.length();
-      const right = new THREE17.Vector3(1, 0, 0).applyQuaternion(o.camera.getWorldQuaternion(new THREE17.Quaternion()));
-      const pan = distance < 0.01 ? 0 : THREE17.MathUtils.clamp(to.normalize().dot(right), -1, 1) * Math.min(1, distance / 1.5);
+      const right = new THREE18.Vector3(1, 0, 0).applyQuaternion(o.camera.getWorldQuaternion(new THREE18.Quaternion()));
+      const pan = distance < 0.01 ? 0 : THREE18.MathUtils.clamp(to.normalize().dot(right), -1, 1) * Math.min(1, distance / 1.5);
       o.sounds.playForeign(sound, { distance, pan });
     });
   };
@@ -10107,7 +10450,7 @@ function createPlay(o) {
     if (!clip) return;
     let mixer = mixers.get(model2);
     if (!mixer) {
-      mixer = new THREE17.AnimationMixer(model2);
+      mixer = new THREE18.AnimationMixer(model2);
       mixers.set(model2, mixer);
     }
     const action = mixer.clipAction(clip);
@@ -10118,7 +10461,7 @@ function createPlay(o) {
       poses.set(model2, action);
     }
     action.reset();
-    action.setLoop(THREE17.LoopOnce, 1);
+    action.setLoop(THREE18.LoopOnce, 1);
     action.clampWhenFinished = pose;
     action.play();
   };
@@ -10133,7 +10476,7 @@ function createPlay(o) {
       const mesh = node;
       if (mesh.isMesh && mesh.geometry) {
         const material = Array.isArray(mesh.material) ? mesh.material[0] : mesh.material;
-        const shape = material && material.side !== THREE17.BackSide && !(material.transparent && material.opacity < 0.35) && material.blending !== THREE17.AdditiveBlending;
+        const shape = material && material.side !== THREE18.BackSide && !(material.transparent && material.opacity < 0.35) && material.blending !== THREE18.AdditiveBlending;
         if (shape && (o.solid ? o.solid(mesh) : true)) found.push(mesh);
       }
       for (const child of node.children) walk(child);
@@ -10142,32 +10485,32 @@ function createPlay(o) {
     solids = found;
     return solids;
   };
-  const floorUnder = (at3) => {
-    ray.set(w.set(at3.x, at3.y + 0.05, at3.z), new THREE17.Vector3(0, -1, 0));
+  const floorUnder = (at4) => {
+    ray.set(w.set(at4.x, at4.y + 0.05, at4.z), new THREE18.Vector3(0, -1, 0));
     ray.far = 60;
     const hit = ray.intersectObjects(worldShapes(), false)[0];
-    return hit ? hit.point.y : o.rig.getWorldPosition(new THREE17.Vector3()).y;
+    return hit ? hit.point.y : o.rig.getWorldPosition(new THREE18.Vector3()).y;
   };
   const drop = (thing) => {
     if (thing.state === "falling" || thing.state === "lying") return;
     o.scene.attach(thing.object);
     thing.state = "falling";
     thing.fall = 0;
-    thing.floor = o.deferred ? o.rig.getWorldPosition(new THREE17.Vector3()).y : floorUnder(thing.object.getWorldPosition(new THREE17.Vector3()));
+    thing.floor = o.deferred ? o.rig.getWorldPosition(new THREE18.Vector3()).y : floorUnder(thing.object.getWorldPosition(new THREE18.Vector3()));
   };
   const TRAIL_STEPS = 14;
   const TRAIL_WIDTH = 0.026;
   const makeTrail = (color) => {
-    const geometry = new THREE17.BufferGeometry();
-    geometry.setAttribute("position", new THREE17.BufferAttribute(new Float32Array((TRAIL_STEPS + 1) * 6), 3));
-    geometry.setAttribute("color", new THREE17.BufferAttribute(new Float32Array((TRAIL_STEPS + 1) * 6), 3));
+    const geometry = new THREE18.BufferGeometry();
+    geometry.setAttribute("position", new THREE18.BufferAttribute(new Float32Array((TRAIL_STEPS + 1) * 6), 3));
+    geometry.setAttribute("color", new THREE18.BufferAttribute(new Float32Array((TRAIL_STEPS + 1) * 6), 3));
     const index = [];
     for (let i = 0; i < TRAIL_STEPS; i++) index.push(i * 2, i * 2 + 1, i * 2 + 2, i * 2 + 1, i * 2 + 3, i * 2 + 2);
     geometry.setIndex(index);
-    const mesh = new THREE17.Mesh(geometry, new THREE17.MeshBasicMaterial({ vertexColors: true, transparent: true, blending: THREE17.AdditiveBlending, depthWrite: false, side: THREE17.DoubleSide, toneMapped: false }));
+    const mesh = new THREE18.Mesh(geometry, new THREE18.MeshBasicMaterial({ vertexColors: true, transparent: true, blending: THREE18.AdditiveBlending, depthWrite: false, side: THREE18.DoubleSide, toneMapped: false }));
     mesh.frustumCulled = false;
     mesh.userData.nswpNoHit = true;
-    mesh.userData.base = new THREE17.Color(color);
+    mesh.userData.base = new THREE18.Color(color);
     o.scene.add(mesh);
     return mesh;
   };
@@ -10178,7 +10521,7 @@ function createPlay(o) {
     thing.trail.material.dispose();
     thing.trail = null;
   };
-  const eye = new THREE17.Vector3();
+  const eye2 = new THREE18.Vector3();
   const drawTrail = (thing) => {
     const mesh = thing.trail;
     if (!mesh) return;
@@ -10186,20 +10529,20 @@ function createPlay(o) {
     const tail = Math.max(0, thing.t - thing.trailSeconds);
     if (tail >= head2 - 1e-4) return thing.landedAt === null ? void (mesh.visible = false) : dropTrail(thing);
     mesh.visible = true;
-    o.camera.getWorldPosition(eye);
+    o.camera.getWorldPosition(eye2);
     const position = mesh.geometry.getAttribute("position");
     const color = mesh.geometry.getAttribute("color");
     const base = mesh.userData.base;
     const left = Math.min(1, (head2 - tail) / thing.trailSeconds);
-    const p = new THREE17.Vector3();
-    const q = new THREE17.Vector3();
-    const side = new THREE17.Vector3();
+    const p = new THREE18.Vector3();
+    const q = new THREE18.Vector3();
+    const side = new THREE18.Vector3();
     for (let i = 0; i <= TRAIL_STEPS; i++) {
       const f = i / TRAIL_STEPS;
       const t = head2 - (head2 - tail) * f;
       p.fromArray(shotAt(thing.shot, t));
       q.fromArray(shotAt(thing.shot, Math.max(0, t - 0.01)));
-      side.copy(p).sub(q).cross(w.copy(eye).sub(p)).normalize().multiplyScalar(TRAIL_WIDTH / 2 * (1 - f * 0.85));
+      side.copy(p).sub(q).cross(w.copy(eye2).sub(p)).normalize().multiplyScalar(TRAIL_WIDTH / 2 * (1 - f * 0.85));
       position.setXYZ(i * 2, p.x + side.x, p.y + side.y, p.z + side.z);
       position.setXYZ(i * 2 + 1, p.x - side.x, p.y - side.y, p.z - side.z);
       const bright = (1 - f) ** 1.6 * (0.35 + 0.65 * left);
@@ -10213,8 +10556,8 @@ function createPlay(o) {
   const gone = (thing) => {
     dropTrail(thing);
     thing.object.removeFromParent();
-    const at3 = things.indexOf(thing);
-    if (at3 >= 0) things.splice(at3, 1);
+    const at4 = things.indexOf(thing);
+    if (at4 >= 0) things.splice(at4, 1);
     if (!thing.agreed) {
       goneThings.set(`${thing.by}:${thing.shot.id}`, { thing, at: clock });
       for (const [key, g] of goneThings) if (goneThings.size > 64 || clock - g.at > 10) goneThings.delete(key);
@@ -10229,7 +10572,7 @@ function createPlay(o) {
     const inner = await o.items.sent(item2, shot.name, tints);
     if (!active()) return void pending.delete(`${by}:${shot.id}`);
     inner.position.y -= send.size[1] / 2;
-    const object = new THREE17.Group();
+    const object = new THREE18.Group();
     object.userData.nswpNoHit = true;
     object.add(inner);
     object.position.fromArray(shot.from);
@@ -10247,21 +10590,21 @@ function createPlay(o) {
     const late = Math.min(PLAY_LIMITS.life, clock - born);
     while (thing.state === "flying" && things.includes(thing) && thing.t < late) fly(thing, Math.min(0.03, late - thing.t + 1e-6));
   };
-  const stick = (thing, at3, onto, on) => {
-    thing.object.position.copy(at3);
-    const going3 = new THREE17.Vector3(thing.shot.velocity[0], thing.shot.velocity[1] - GRAVITY * thing.t, thing.shot.velocity[2]);
-    if (going3.lengthSq() > 1e-6) thing.object.lookAt(w.copy(at3).add(going3));
+  const stick = (thing, at4, onto, on2) => {
+    thing.object.position.copy(at4);
+    const going3 = new THREE18.Vector3(thing.shot.velocity[0], thing.shot.velocity[1] - GRAVITY * thing.t, thing.shot.velocity[2]);
+    if (going3.lengthSq() > 1e-6) thing.object.lookAt(w.copy(at4).add(going3));
     if (onto) onto.attach(thing.object);
     thing.state = "stuck";
-    thing.on = on;
+    thing.on = on2;
     thing.until = thing.t + thing.shot.stick;
   };
   const self = () => {
-    const head2 = o.camera.getWorldPosition(new THREE17.Vector3());
-    const floor = o.rig.getWorldPosition(new THREE17.Vector3()).y;
-    return { feet: new THREE17.Vector3(head2.x, floor, head2.z), height: THREE17.MathUtils.clamp(head2.y - floor + 0.12, 0.6, 2.4) };
+    const head2 = o.camera.getWorldPosition(new THREE18.Vector3());
+    const floor = o.rig.getWorldPosition(new THREE18.Vector3()).y;
+    return { feet: new THREE18.Vector3(head2.x, floor, head2.z), height: THREE18.MathUtils.clamp(head2.y - floor + 0.12, 0.6, 2.4) };
   };
-  const shapeOf = (p) => ({ feet: new THREE17.Vector3(p.head.x, p.head.y - 1.5, p.head.z), height: 1.62 });
+  const shapeOf = (p) => ({ feet: new THREE18.Vector3(p.head.x, p.head.y - 1.5, p.head.z), height: 1.62 });
   const landedFns = /* @__PURE__ */ new Set();
   const landings = [];
   const hitsSeen = { kept: 0, dropped: 0, late: 0, again: 0, away: 0, muted: 0, unknown: 0 };
@@ -10271,10 +10614,10 @@ function createPlay(o) {
     o.onLanded?.(came);
     for (const fn of landedFns) fn(came);
   };
-  const headMiddle = (eyes, turn3) => eyes.clone().add(new THREE17.Vector3(0, HEAD_BALL.up, HEAD_BALL.back).applyQuaternion(turn3 ?? new THREE17.Quaternion()));
+  const headMiddle = (eyes, turn3) => eyes.clone().add(new THREE18.Vector3(0, HEAD_BALL.up, HEAD_BALL.back).applyQuaternion(turn3 ?? new THREE18.Quaternion()));
   const partOf = (thing, middle) => {
-    const at3 = thing.landedAt ?? thing.t;
-    for (let t = Math.max(0, at3 - 0.25); t <= at3 + 0.1; t += 1 / 240) {
+    const at4 = thing.landedAt ?? thing.t;
+    for (let t = Math.max(0, at4 - 0.25); t <= at4 + 0.1; t += 1 / 240) {
       if (v.fromArray(shotAt(thing.shot, t)).distanceTo(middle) <= HEAD_BALL.radius) return "head";
     }
     return "body";
@@ -10292,14 +10635,14 @@ function createPlay(o) {
     }
     return false;
   };
-  const reached = (thing, at3) => {
+  const reached = (thing, at4) => {
     const me = self();
     taken3++;
     const effect = thing.item.effects.find((e) => e.of === thing.shot.name && e.state === "health");
-    const said = buildHit({ by: thing.by, id: thing.shot.id, at: [at3.x - me.feet.x, at3.y - me.feet.y, at3.z - me.feet.z] });
+    const said = buildHit({ by: thing.by, id: thing.shot.id, at: [at4.x - me.feet.x, at4.y - me.feet.y, at4.z - me.feet.z] });
     if (said) o.tell(said);
     thing.landedAt ??= thing.t;
-    toldLanded({ by: thing.by, item: thing.item.id, name: thing.shot.name, id: thing.shot.id, at: at3.toArray(), on: o.me() ?? "", object: null, part: partOf(thing, headMiddle(o.camera.getWorldPosition(new THREE17.Vector3()), o.camera.getWorldQuaternion(new THREE17.Quaternion()))), how: "said" });
+    toldLanded({ by: thing.by, item: thing.item.id, name: thing.shot.name, id: thing.shot.id, at: at4.toArray(), on: o.me() ?? "", object: null, part: partOf(thing, headMiddle(o.camera.getWorldPosition(new THREE18.Vector3()), o.camera.getWorldQuaternion(new THREE18.Quaternion()))), how: "said" });
     hear(thing.item, thing.send.strikes, null);
     if (effect && clock >= own.downUntil) {
       own.value = struck(own.value, effect.take);
@@ -10312,8 +10655,8 @@ function createPlay(o) {
     gone(thing);
   };
   const fly = (thing, dt) => {
-    const a = new THREE17.Vector3().fromArray(shotAt(thing.shot, thing.t));
-    const b = new THREE17.Vector3().fromArray(shotAt(thing.shot, thing.t + dt));
+    const a = new THREE18.Vector3().fromArray(shotAt(thing.shot, thing.t));
+    const b = new THREE18.Vector3().fromArray(shotAt(thing.shot, thing.t + dt));
     const step = b.clone().sub(a);
     const length = step.length();
     let first = 1.0001;
@@ -10371,11 +10714,11 @@ function createPlay(o) {
       if (t !== null && t < first) {
         first = t;
         done = () => {
-          const at3 = a.clone().addScaledVector(step, t);
-          stick(thing, at3, shape.body.head, shape.id);
+          const at4 = a.clone().addScaledVector(step, t);
+          stick(thing, at4, shape.body.head, shape.id);
           thing.agreed = true;
-          hear(thing.item, thing.send.strikes, at3);
-          toldLanded({ by: thing.by, item: thing.item.id, name: thing.shot.name, id: thing.shot.id, at: at3.toArray(), on: shape.id, object: shape.body.head, part: partOf(thing, headMiddle(bodyAt(shape.body), shape.body.head.getWorldQuaternion(new THREE17.Quaternion()))), how: "flown" });
+          hear(thing.item, thing.send.strikes, at4);
+          toldLanded({ by: thing.by, item: thing.item.id, name: thing.shot.name, id: thing.shot.id, at: at4.toArray(), on: shape.id, object: shape.body.head, part: partOf(thing, headMiddle(bodyAt(shape.body), shape.body.head.getWorldQuaternion(new THREE18.Quaternion()))), how: "flown" });
           if (thing.by === o.me()) {
             hear(thing.item, thing.send.tells, null);
             landed++;
@@ -10393,7 +10736,7 @@ function createPlay(o) {
       return done();
     }
     thing.object.position.copy(b);
-    const going3 = new THREE17.Vector3(thing.shot.velocity[0], thing.shot.velocity[1] - GRAVITY * thing.t, thing.shot.velocity[2]);
+    const going3 = new THREE18.Vector3(thing.shot.velocity[0], thing.shot.velocity[1] - GRAVITY * thing.t, thing.shot.velocity[2]);
     thing.object.lookAt(w.copy(b).add(going3));
     if (thing.t > PLAY_LIMITS.life) gone(thing);
   };
@@ -10451,15 +10794,15 @@ function createPlay(o) {
     pointed = null;
     if (said) ({ from, to } = said);
     else if (tapped || o.sighting?.()) {
-      const q = o.camera.getWorldQuaternion(new THREE17.Quaternion());
-      const eye2 = o.camera.getWorldPosition(new THREE17.Vector3());
-      from = eye2.clone().add(new THREE17.Vector3(tapped ? 0.14 : 0, tapped ? -0.12 : -0.05, -0.35).applyQuaternion(q));
-      to = tapped ?? eye2.clone().add(new THREE17.Vector3(0, 0, -18).applyQuaternion(q));
+      const q = o.camera.getWorldQuaternion(new THREE18.Quaternion());
+      const eye3 = o.camera.getWorldPosition(new THREE18.Vector3());
+      from = eye3.clone().add(new THREE18.Vector3(tapped ? 0.14 : 0, tapped ? -0.12 : -0.05, -0.35).applyQuaternion(q));
+      to = tapped ?? eye3.clone().add(new THREE18.Vector3(0, 0, -18).applyQuaternion(q));
     } else {
-      const q = o.camera.getWorldQuaternion(new THREE17.Quaternion());
-      const eye2 = o.camera.getWorldPosition(new THREE17.Vector3());
-      from = eye2.clone().add(new THREE17.Vector3(0.14, -0.12, -0.35).applyQuaternion(q));
-      to = eye2.clone().add(new THREE17.Vector3(0, 0, -18).applyQuaternion(q));
+      const q = o.camera.getWorldQuaternion(new THREE18.Quaternion());
+      const eye3 = o.camera.getWorldPosition(new THREE18.Vector3());
+      from = eye3.clone().add(new THREE18.Vector3(0.14, -0.12, -0.35).applyQuaternion(q));
+      to = eye3.clone().add(new THREE18.Vector3(0, 0, -18).applyQuaternion(q));
     }
     const muzzle = muzzleNow();
     if (muzzle) from = muzzle;
@@ -10467,12 +10810,12 @@ function createPlay(o) {
   };
   const wayTo = (from, to, lift, spread) => {
     const dir = to.clone().sub(from).normalize();
-    if (lift) dir.applyAxisAngle(new THREE17.Vector3().crossVectors(dir, new THREE17.Vector3(0, 1, 0)).normalize(), lift);
+    if (lift) dir.applyAxisAngle(new THREE18.Vector3().crossVectors(dir, new THREE18.Vector3(0, 1, 0)).normalize(), lift);
     if (spread > 0) {
-      const across = new THREE17.Vector3().crossVectors(dir, new THREE17.Vector3(0, 1, 0));
+      const across = new THREE18.Vector3().crossVectors(dir, new THREE18.Vector3(0, 1, 0));
       if (across.lengthSq() < 1e-6) across.set(1, 0, 0);
       across.normalize();
-      const over = new THREE17.Vector3().crossVectors(across, dir).normalize();
+      const over = new THREE18.Vector3().crossVectors(across, dir).normalize();
       const off = spread * Math.sqrt(Math.random());
       const round2 = Math.random() * Math.PI * 2;
       dir.applyAxisAngle(over, off * Math.cos(round2)).applyAxisAngle(across, off * Math.sin(round2)).normalize();
@@ -10480,15 +10823,15 @@ function createPlay(o) {
     return dir;
   };
   const muzzleNow = () => muzzleOn(item, model);
-  const muzzleOn = (thing, drawn3) => {
-    if (!thing || !drawn3) return null;
-    let top = drawn3;
+  const muzzleOn = (thing, drawn4) => {
+    if (!thing || !drawn4) return null;
+    let top = drawn4;
     while (top.parent) top = top.parent;
     if (top !== o.scene) return null;
-    const at3 = howHeld2(thing).muzzle;
-    if (!at3) return null;
-    drawn3.updateWorldMatrix(true, false);
-    return drawn3.localToWorld(new THREE17.Vector3(...at3));
+    const at4 = howHeld2(thing).muzzle;
+    if (!at4) return null;
+    drawn4.updateWorldMatrix(true, false);
+    return drawn4.localToWorld(new THREE18.Vector3(...at4));
   };
   const asked2 = (ask) => {
     if (!item || !active()) return;
@@ -10604,7 +10947,7 @@ function createPlay(o) {
   };
   const bodies = /* @__PURE__ */ new Map();
   const bodySupplies = /* @__PURE__ */ new Map();
-  const bodyAt = (b) => b.head.getWorldPosition(new THREE17.Vector3());
+  const bodyAt = (b) => b.head.getWorldPosition(new THREE18.Vector3());
   const bodyMoment = (e, name) => {
     const sound = e.item.plays[name];
     if (sound && e.item.sounds[sound]) hear(e.item, sound, bodyAt(e.body));
@@ -10640,8 +10983,8 @@ function createPlay(o) {
   let bodiesShaped = null;
   const bodyShapes = () => bodiesShaped ??= [...bodies.values()].map(({ body }) => {
     const eyes = bodyAt(body);
-    const eye2 = body.eye ?? 1.5;
-    return { id: body.id, body, feet: new THREE17.Vector3(eyes.x, eyes.y - eye2, eyes.z), height: eye2 + 0.12 };
+    const eye3 = body.eye ?? 1.5;
+    return { id: body.id, body, feet: new THREE18.Vector3(eyes.x, eyes.y - eye3, eyes.z), height: eye3 + 0.12 };
   });
   const refreshOwn = () => {
     cross.visible = !!item && !!box && !!item.does.use && active() && !isPresenting() && !o.sighting?.();
@@ -10775,11 +11118,11 @@ function createPlay(o) {
         hitsSeen.kept++;
         thing.agreed = true;
         const feet = shapeOf(person).feet;
-        const at3 = new THREE17.Vector3(feet.x + hit.at[0], feet.y + hit.at[1], feet.z + hit.at[2]);
-        if (!fell && thing.on !== from) stick(thing, at3, person.body, from);
+        const at4 = new THREE18.Vector3(feet.x + hit.at[0], feet.y + hit.at[1], feet.z + hit.at[2]);
+        if (!fell && thing.on !== from) stick(thing, at4, person.body, from);
         thing.agreeBy = null;
-        hear(thing.item, thing.send.strikes, at3);
-        toldLanded({ by: thing.by, item: thing.item.id, name: thing.shot.name, id: thing.shot.id, at: at3.toArray(), on: from, object: person.body, part: partOf(thing, headMiddle(person.head, person.turn)), how: "said" });
+        hear(thing.item, thing.send.strikes, at4);
+        toldLanded({ by: thing.by, item: thing.item.id, name: thing.shot.name, id: thing.shot.id, at: at4.toArray(), on: from, object: person.body, part: partOf(thing, headMiddle(person.head, person.turn)), how: "said" });
         if (hit.by === o.me()) {
           hear(thing.item, thing.send.tells, null);
           landed++;
@@ -10805,7 +11148,7 @@ function createPlay(o) {
         heardShots.set(`${from}:${shot.id}`, clock);
         countSent(from);
         if (heardShots.size > 256) {
-          for (const [key, at3] of heardShots) if (clock - at3 > 10) heardShots.delete(key);
+          for (const [key, at4] of heardShots) if (clock - at4 > 10) heardShots.delete(key);
         }
       }
       const does = (holding2) => {
@@ -10833,10 +11176,10 @@ function createPlay(o) {
       rates.delete(pubkey);
       for (const key of heardShots.keys()) if (key.startsWith(`${pubkey}:`)) heardShots.delete(key);
     },
-    update(frame2) {
-      const at3 = typeof performance === "undefined" ? null : performance.now();
-      const dt = at3 === null || lastAt === null ? frame2 : Math.min(1, Math.max(0, (at3 - lastAt) / 1e3));
-      lastAt = at3;
+    update(frame3) {
+      const at4 = typeof performance === "undefined" ? null : performance.now();
+      const dt = at4 === null || lastAt === null ? frame3 : Math.min(1, Math.max(0, (at4 - lastAt) / 1e3));
+      lastAt = at4;
       clock += dt;
       bodiesShaped = null;
       for (const mixer of mixers.values()) mixer.update(dt);
@@ -10859,26 +11202,26 @@ function createPlay(o) {
           sayState();
         }
       }
-      const on = active();
+      const on2 = active();
       const down = own.downUntil > 0;
       if (wordsSprite) wordsSprite.visible = !o.sighting?.();
-      const tall = Math.tan(THREE17.MathUtils.degToRad(o.camera.fov / 2));
+      const tall = Math.tan(THREE18.MathUtils.degToRad(o.camera.fov / 2));
       const wide = tall * o.camera.aspect;
       ownBar.position.set(0, isPresenting() ? -0.3 : -tall * (o.camera.aspect < 1 ? 0.5 : 0.66), -1);
       const scale = Math.min(0.3, wide * 0.62);
       ownBar.scale.set(scale, scale / 6, 1);
-      const want = on && (own.value < own.full || clock < own.shownUntil) ? 1 : 0;
+      const want = on2 && (own.value < own.full || clock < own.shownUntil) ? 1 : 0;
       own.shown += (want - own.shown) * Math.min(1, dt * 9);
       ownBar.visible = own.shown > 0.02;
       ownBar.material.opacity = own.shown * (down && lively() ? 0.55 + 0.45 * Math.abs(Math.sin(clock * 9)) : 1);
       if (ownBar.visible && (own.regenAt || down) && clock - own.painted > 0.08) paintOwn();
       own.flash = Math.max(0, own.flash - dt / 0.55);
       const low = !down && own.value < own.full && own.value <= 1;
-      const red = on && !isPresenting() ? Math.max(own.flash * 0.8, down ? 0.5 : low ? 0.2 + (lively() ? 0.1 * Math.abs(Math.sin(clock * 3.2)) : 0) : 0) : 0;
+      const red = on2 && !isPresenting() ? Math.max(own.flash * 0.8, down ? 0.5 : low ? 0.2 + (lively() ? 0.1 * Math.abs(Math.sin(clock * 3.2)) : 0) : 0) : 0;
       edge.visible = red > 0.01;
       edge.material.opacity = red;
       edge.scale.set(wide * 1.2 * 1.02, tall * 1.2 * 1.02, 1);
-      glitch.visible = on && down && lively() && Math.random() < 0.8;
+      glitch.visible = on2 && down && lively() && Math.random() < 0.8;
       if (glitch.visible) {
         glitch.scale.set(wide * 1.16 * 1.02, tall * 1.16 * 1.02 * (0.6 + Math.random() * 0.8), 1);
         glitch.position.y = (Math.random() - 0.5) * tall * 0.5;
@@ -10887,9 +11230,9 @@ function createPlay(o) {
       }
       const people = o.people();
       for (const [who, shown2] of bars) {
-        shown2.sprite.visible = on && clock < shown2.until && !muted(who);
+        shown2.sprite.visible = on2 && clock < shown2.until && !muted(who);
         const person = people.find((x) => x.pubkey === who);
-        const out = on && shown2.value === 0 && clock < shown2.until && !muted(who);
+        const out = on2 && shown2.value === 0 && clock < shown2.until && !muted(who);
         if (person?.root) {
           if (out && lively()) {
             person.root.visible = person.root.visible && Math.random() > 0.3;
@@ -10940,12 +11283,12 @@ function createPlay(o) {
     snapshot() {
       const clips = clipsSaid;
       clipsSaid = [];
-      const q = new THREE17.Quaternion();
-      const at3 = new THREE17.Vector3();
+      const q = new THREE18.Quaternion();
+      const at4 = new THREE18.Vector3();
       const three = (x) => [x.x, x.y, x.z];
       return {
         things: things.map((t) => {
-          t.object.getWorldPosition(at3);
+          t.object.getWorldPosition(at4);
           t.object.getWorldQuaternion(q);
           const last = t.state === "flying" ? t.steps[t.steps.length - 1] : void 0;
           return {
@@ -10956,7 +11299,7 @@ function createPlay(o) {
             state: t.state,
             on: t.on,
             ref: t.ref,
-            at: three(at3),
+            at: three(at4),
             turn: [q.x, q.y, q.z, q.w],
             scale: t.object.scale.x,
             test: last ? { step: last.n, a: shotAt(t.shot, last.t0), b: shotAt(t.shot, last.t1), ...viaOf(t.shot, last.t0, last.t1) } : null,
@@ -10992,7 +11335,7 @@ function createPlay(o) {
       const tested = thing?.steps.find((s) => s.n === step);
       if (!thing || !tested || thing.state !== "flying" || thing.late || !point.every((x) => Number.isFinite(x))) return;
       const f = Number.isFinite(fraction) ? Math.min(1, Math.max(0, fraction)) : 0;
-      thing.late = { t: tested.t0 + (tested.t1 - tested.t0) * f, point: new THREE17.Vector3().fromArray(point), ref: String(ref).slice(0, 120) };
+      thing.late = { t: tested.t0 + (tested.t1 - tested.t0) * f, point: new THREE18.Vector3().fromArray(point), ref: String(ref).slice(0, 120) };
     },
     floored(key, y) {
       const thing = things.find((t) => `${t.by}:${t.shot.id}` === key);
@@ -11006,7 +11349,7 @@ function createPlay(o) {
         flying: count2("flying"),
         stuck: count2("stuck"),
         falling: count2("falling") + count2("lying"),
-        things: things.map((t) => ({ by: t.by, id: t.shot.id, state: t.state, on: t.on, onto: `${t.object.parent?.type ?? ""}:${t.object.parent?.name ?? ""}`, at: t.object.getWorldPosition(new THREE17.Vector3()).toArray().map((n) => Math.round(n * 100) / 100), from: t.shot.from.map((n) => Math.round(n * 1e3) / 1e3) })),
+        things: things.map((t) => ({ by: t.by, id: t.shot.id, state: t.state, on: t.on, onto: `${t.object.parent?.type ?? ""}:${t.object.parent?.name ?? ""}`, at: t.object.getWorldPosition(new THREE18.Vector3()).toArray().map((n) => Math.round(n * 100) / 100), from: t.shot.from.map((n) => Math.round(n * 1e3) / 1e3) })),
         // What it has left of each thing it holds a count of, whether it is reloading (seconds left), by the kit's clock.
         loads: Object.fromEntries([...loads].map(([name, l]) => [name, { left: l.left, reloading: l.until ? Math.max(0, Math.round((l.until - clock) * 100) / 100) : 0 }])),
         // Where what they hold sends things from now, in the world: its muzzle on its model as drawn.
@@ -11057,7 +11400,7 @@ function createPlay(o) {
       for (const s of holding2.sends) void o.items.sent(holding2, s.name);
       bodyMoment(e, "held");
     },
-    sendFor(id, { at: at3, name }) {
+    sendFor(id, { at: at4, name }) {
       const e = bodies.get(id);
       if (!e || !active()) return false;
       const send = name ? e.item.sends.find((x) => x.name === name) : e.item.sends[0];
@@ -11079,7 +11422,7 @@ function createPlay(o) {
         return false;
       }
       const from = muzzleOn(e.item, e.body.held) ?? bodyAt(e.body);
-      const dir = wayTo(from, at3, send.lift ?? 0, send.spread ?? 0);
+      const dir = wayTo(from, at4, send.lift ?? 0, send.spread ?? 0);
       const said = buildShot({ id: nextId++, name: send.name, from: from.toArray(), velocity: dir.multiplyScalar(send.speed ?? 12).toArray(), stick: send.stick ?? 3 });
       const read = said ? parseShot(said) : null;
       if (!read) return false;
@@ -11146,10 +11489,10 @@ var SIZE_READING = {
   changeMetres: 0.03,
   changeSeconds: 5
 };
-function sizeBody(eye) {
+function sizeBody(eye2) {
   const R2 = SIZE_READING;
-  const legsEye = Math.min(R2.legs[1], Math.max(R2.legs[0], eye));
-  return Math.min(R2.body[1], Math.max(R2.body[0], eye / legsEye));
+  const legsEye = Math.min(R2.legs[1], Math.max(R2.legs[0], eye2));
+  return Math.min(R2.body[1], Math.max(R2.body[0], eye2 / legsEye));
 }
 var sizeSteps = () => {
   const bins = /* @__PURE__ */ new Map();
@@ -11219,22 +11562,22 @@ function createSizeReader(from = null) {
     return { eye: Math.round(standing * 100) / 100, reach: Math.round(reach * 100) / 100, sitting: false };
   };
   return {
-    sample(eye, head2, turn3, hands, dt) {
+    sample(eye2, head2, turn3, hands, dt) {
       clock += dt;
       since += dt;
       if (since < 1 / R2.perSecond - 1e-6) return;
       const step = since;
       since = 0;
       const { pitch, roll } = tilt(turn3);
-      const rising = lastEye === null ? 0 : Math.abs(eye - lastEye) / step;
-      lastEye = eye;
-      if (Number.isFinite(eye) && eye > 0 && pitch <= R2.pitch && roll <= R2.roll && rising < R2.steady) {
-        eyes.add(eye);
-        kept2.push({ at: clock, eye });
+      const rising = lastEye === null ? 0 : Math.abs(eye2 - lastEye) / step;
+      lastEye = eye2;
+      if (Number.isFinite(eye2) && eye2 > 0 && pitch <= R2.pitch && roll <= R2.roll && rising < R2.steady) {
+        eyes.add(eye2);
+        kept2.push({ at: clock, eye: eye2 });
         counted += step;
       }
       while (kept2.length && kept2[0].at < clock - R2.windowSeconds) eyes.remove(kept2.shift().eye);
-      const standing = eyes.at(R2.eyeAt) ?? eye;
+      const standing = eyes.at(R2.eyeAt) ?? eye2;
       const [lx, lz] = leftOf(turn3);
       const k = sizeBody(standing);
       hands.forEach((hand, i) => {
@@ -11266,7 +11609,7 @@ function createSizeReader(from = null) {
 
 // packages/sdk/src/look-models.ts
 import { AVATAR_KIND, decodeNaddr, DEFAULT_RELAYS as DEFAULT_RELAYS5, glbJson, LOOK_BUDGET, LOOK_MODELS_AT_ONCE, LOOK_NOTE_LIMIT, verifyEvent as verifyEvent5, lookFacing, readGlb as readGlb2, withoutRequired } from "@nswp/core";
-import * as THREE18 from "three";
+import * as THREE19 from "three";
 import { GLTFLoader as GLTFLoader3 } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { clone } from "three/examples/jsm/utils/SkeletonUtils.js";
 function lookBudget(world) {
@@ -11283,7 +11626,7 @@ function createLookModels(opts = {}) {
   const viewer = opts.viewer ?? (() => arrival.identity()?.pubkey ?? null);
   const hosts2 = { ...opts.relays ? { relays: opts.relays } : {}, ...opts.query ? { query: opts.query } : {}, ...opts.now ? { now: opts.now } : {} };
   const files = /* @__PURE__ */ new Map();
-  const scenes2 = /* @__PURE__ */ new Map();
+  const scenes3 = /* @__PURE__ */ new Map();
   const refusals = /* @__PURE__ */ new Map();
   const faults = /* @__PURE__ */ new Map();
   onFileHostsChange(() => {
@@ -11292,7 +11635,7 @@ function createLookModels(opts = {}) {
         refusals.delete(sha);
         faults.delete(sha);
         for (const key of [...files.keys()]) if (key.startsWith(sha)) files.delete(key);
-        for (const key of [...scenes2.keys()]) if (key.startsWith(sha)) scenes2.delete(key);
+        for (const key of [...scenes3.keys()]) if (key.startsWith(sha)) scenes3.delete(key);
       }
   });
   const keyOf = (model, budget) => `${model.sha256}:${budget.bytes}:${budget.triangles}`;
@@ -11329,11 +11672,11 @@ function createLookModels(opts = {}) {
   };
   const scene = (model, budget) => {
     const key = keyOf(model, budget);
-    let got = scenes2.get(key);
+    let got = scenes3.get(key);
     if (!got) {
       got = bytes(model, budget).then(async (checked) => {
         if (!checked) {
-          scenes2.delete(key);
+          scenes3.delete(key);
           return null;
         }
         const plain = withoutRequired(checked.bytes);
@@ -11362,7 +11705,7 @@ function createLookModels(opts = {}) {
           return null;
         }
       });
-      scenes2.set(key, got);
+      scenes3.set(key, got);
     }
     return got;
   };
@@ -11374,15 +11717,15 @@ function createLookModels(opts = {}) {
       const copy = clone(root);
       shareSkeletons(copy);
       copy.updateMatrixWorld(true);
-      const box = new THREE18.Box3().setFromObject(copy);
+      const box = new THREE19.Box3().setFromObject(copy);
       const tall = box.max.y - box.min.y;
-      const holder = new THREE18.Group();
+      const holder = new THREE19.Group();
       if (!(tall > 0) || !Number.isFinite(tall)) return null;
       const scale = model.height / tall;
       copy.scale.multiplyScalar(scale);
       copy.updateMatrixWorld(true);
-      const fitted = new THREE18.Box3().setFromObject(copy);
-      const centre = fitted.getCenter(new THREE18.Vector3());
+      const fitted = new THREE19.Box3().setFromObject(copy);
+      const centre = fitted.getCenter(new THREE19.Vector3());
       copy.position.x -= centre.x;
       copy.position.z -= centre.z;
       copy.position.y -= fitted.min.y;
@@ -11399,16 +11742,16 @@ async function ownLookNote(opts = {}) {
   const naddr = opts.naddr === void 0 ? arrival.avatar() : opts.naddr;
   const author = opts.author === void 0 ? arrival.identity()?.pubkey ?? null : opts.author;
   if (!naddr || !author) return null;
-  let at3;
+  let at4;
   try {
-    at3 = decodeNaddr(naddr);
+    at4 = decodeNaddr(naddr);
   } catch {
     return null;
   }
-  if (at3.kind !== AVATAR_KIND || at3.pubkey !== author) return null;
-  const relays = [.../* @__PURE__ */ new Set([...(at3.relays ?? []).filter((r) => r.startsWith("wss://")).slice(0, 3), ...opts.relays ?? DEFAULT_RELAYS5])];
-  const got = await askOwn({ kinds: [AVATAR_KIND], authors: [author], "#d": [at3.identifier], limit: 4 }, author, { usual: relays, mine: { kept: null }, ...opts.query ? { query: opts.query } : {}, timeoutMs: 4e3, ...opts.now ? { now: opts.now } : {} }).catch(() => null);
-  const newest = (got?.events ?? []).filter((e) => e.kind === AVATAR_KIND && e.pubkey === author && verifyEvent5(e) && e.tags.some((t) => t[0] === "d" && t[1] === at3.identifier)).sort((a, b) => b.created_at - a.created_at)[0];
+  if (at4.kind !== AVATAR_KIND || at4.pubkey !== author) return null;
+  const relays = [.../* @__PURE__ */ new Set([...(at4.relays ?? []).filter((r) => r.startsWith("wss://")).slice(0, 3), ...opts.relays ?? DEFAULT_RELAYS5])];
+  const got = await askOwn({ kinds: [AVATAR_KIND], authors: [author], "#d": [at4.identifier], limit: 4 }, author, { usual: relays, mine: { kept: null }, ...opts.query ? { query: opts.query } : {}, timeoutMs: 4e3, ...opts.now ? { now: opts.now } : {} }).catch(() => null);
+  const newest = (got?.events ?? []).filter((e) => e.kind === AVATAR_KIND && e.pubkey === author && verifyEvent5(e) && e.tags.some((t) => t[0] === "d" && t[1] === at4.identifier)).sort((a, b) => b.created_at - a.created_at)[0];
   return newest && JSON.stringify(newest).length <= LOOK_NOTE_LIMIT ? newest : null;
 }
 function worldDrawsModels(world) {
@@ -11456,10 +11799,10 @@ function markSprite(mark) {
   g.roundRect(2, 2, 60, 60, 12);
   g.fill();
   g.fillStyle = "#ffffff";
-  markGrid2(mark).forEach((row, y) => row.forEach((on, x) => on && g.fillRect(9 + x * 9.5, 9 + y * 9.5, 8, 8)));
-  const map = new THREE19.CanvasTexture(canvas);
-  map.colorSpace = THREE19.SRGBColorSpace;
-  const sprite = new THREE19.Sprite(new THREE19.SpriteMaterial({ map, depthWrite: false }));
+  markGrid2(mark).forEach((row, y) => row.forEach((on2, x) => on2 && g.fillRect(9 + x * 9.5, 9 + y * 9.5, 8, 8)));
+  const map = new THREE20.CanvasTexture(canvas);
+  map.colorSpace = THREE20.SRGBColorSpace;
+  const sprite = new THREE20.Sprite(new THREE20.SpriteMaterial({ map, depthWrite: false }));
   sprite.scale.set(0.11, 0.11, 1);
   return sprite;
 }
@@ -11546,13 +11889,13 @@ function heldPlaceInView(view, described, over = {}) {
   if (over.side === "left") {
     const flipped = covers.map((c) => ({ ...c, x: view.width - c.x - c.w }));
     const hold2 = clearParts(view, over.hold ?? kitHold, size, heldParts(described, size), flipped);
-    const at4 = placeInView(view, hold2, size);
+    const at5 = placeInView(view, hold2, size);
     const left = { ...hold2, across: 1 - hold2.across, turn: [hold2.turn[0], -hold2.turn[1], -hold2.turn[2]] };
-    return { base: [-at4.x, at4.y - size.tall / 2, at4.z], turn: [...left.turn], depth: at4.depth, hold: left };
+    return { base: [-at5.x, at5.y - size.tall / 2, at5.z], turn: [...left.turn], depth: at5.depth, hold: left };
   }
   const hold = clearParts(view, over.hold ?? kitHold, size, heldParts(described, size), covers);
-  const at3 = placeInView(view, hold, size);
-  return { base: [at3.x, at3.y - size.tall / 2, at3.z], turn: [...hold.turn], depth: at3.depth, hold };
+  const at4 = placeInView(view, hold, size);
+  return { base: [at4.x, at4.y - size.tall / 2, at4.z], turn: [...hold.turn], depth: at4.depth, hold };
 }
 function meterLevel(samples) {
   if (!samples.length) return 0;
@@ -11570,7 +11913,7 @@ function createPresence(d) {
   if (!d.worldRules) onPageRules(takeRules);
   const labelColor = d.labelColor ?? "#ffffff";
   const changed = () => d.onChange?.();
-  const listener = new THREE19.AudioListener();
+  const listener = new THREE20.AudioListener();
   d.camera.add(listener);
   let voicesInRoom = false;
   const placeVoices = () => {
@@ -11593,9 +11936,9 @@ function createPresence(d) {
     session.setLook(look2 ?? null);
     changed();
   });
-  const stepTurn = new THREE19.Quaternion();
-  const stepRight = new THREE19.Vector3();
-  const stepToward = new THREE19.Vector3();
+  const stepTurn = new THREE20.Quaternion();
+  const stepRight = new THREE20.Vector3();
+  const stepToward = new THREE20.Vector3();
   const heldTag = createHeldTag();
   d.scene.add(heldTag.group);
   const ownGrips = createOwnGrips({ renderer: d.renderer, controllers: d.controllers, rig: d.rig, ...d.grips ? { grips: d.grips } : {} });
@@ -11616,10 +11959,10 @@ function createPresence(d) {
   let clock = 0;
   const tendArrival = () => {
     if (!arriving) return;
-    const head2 = d.camera.getWorldPosition(new THREE19.Vector3());
+    const head2 = d.camera.getWorldPosition(new THREE20.Vector3());
     if (clock > arriving.until || hypot5(head2.x - arriving.from.x, head2.z - arriving.from.z) > ENTRY_CLEAR) return void (arriving = null);
     const others = [...avatars.values()].filter((a) => a.target && !a.member.joinedAfterYou).map((a) => {
-      const h = a.head.getWorldPosition(new THREE19.Vector3());
+      const h = a.head.getWorldPosition(new THREE20.Vector3());
       return [h.x, h.z];
     });
     if (!others.some(([x, z]) => hypot5(x - head2.x, z - head2.z) < ENTRY_CLEAR)) return;
@@ -11649,18 +11992,18 @@ function createPresence(d) {
       fade.addColorStop(1, "rgba(255,255,255,0)");
       g.fillStyle = fade;
       g.fillRect(0, 0, 64, 64);
-      dot = new THREE19.CanvasTexture(canvas);
+      dot = new THREE20.CanvasTexture(canvas);
     }
-    return new THREE19.Sprite(new THREE19.SpriteMaterial({ map: dot, color, transparent: true, depthWrite: false }));
+    return new THREE20.Sprite(new THREE20.SpriteMaterial({ map: dot, color, transparent: true, depthWrite: false }));
   };
-  const showRecording = (a, on) => {
-    if (on && !a.light) {
+  const showRecording = (a, on2) => {
+    if (on2 && !a.light) {
       a.light = glow(16726832);
       a.light.scale.setScalar(0.16);
       a.light.position.set(0, 0.46, 0);
     }
     if (a.light) {
-      a.light.visible = on;
+      a.light.visible = on2;
       a.head.add(a.light);
     }
   };
@@ -11712,8 +12055,8 @@ function createPresence(d) {
   let sightWant = false;
   let sightK = 0;
   let fovBase = null;
-  const hip = new THREE19.Vector3();
-  const up = new THREE19.Vector3();
+  const hip = new THREE20.Vector3();
+  const up = new THREE20.Vector3();
   const endSight = () => {
     sightWant = false;
     sightK = 0;
@@ -11725,11 +12068,11 @@ function createPresence(d) {
     setAimScale(1);
   };
   const bob = { x: 0, y: 0 };
-  const walked = { at: new THREE19.Vector3(), has: false, far: 0, k: 0 };
+  const walked = { at: new THREE20.Vector3(), has: false, far: 0, k: 0 };
   const sway = (dt, still) => {
-    const at3 = d.rig.getWorldPosition(new THREE19.Vector3());
-    const moved = walked.has ? hypot5(at3.x - walked.at.x, at3.z - walked.at.z) : 0;
-    walked.at.copy(at3);
+    const at4 = d.rig.getWorldPosition(new THREE20.Vector3());
+    const moved = walked.has ? hypot5(at4.x - walked.at.x, at4.z - walked.at.z) : 0;
+    walked.at.copy(at4);
     walked.has = true;
     const speed = dt > 0 ? moved / dt : 0;
     const walking = speed > 0.25 && speed < 14;
@@ -11760,7 +12103,7 @@ function createPresence(d) {
       if (palm.parent !== grip) grip.add(palm);
     }
     if (ownHeld && (ownHeld.palm !== palm || ownHeld.model !== heldHand2)) letGoOwn();
-    const points = new THREE19.Vector3(0, 0, -1).applyQuaternion(ray.getWorldQuaternion(new THREE19.Quaternion()));
+    const points = new THREE20.Vector3(0, 0, -1).applyQuaternion(ray.getWorldQuaternion(new THREE20.Quaternion()));
     const handGrip = holdInHand(thing, palm, how, side, points);
     if (!ownHeld) {
       heldHand2?.hold({ pose: handGrip.trigger ? "trigger" : handGrip.close, amount: handGrip.closed });
@@ -11785,11 +12128,11 @@ function createPresence(d) {
       }
     }));
   }
-  const onHeld = (at3) => {
+  const onHeld = (at4) => {
     const thing = heldThing();
     if (!thing) return false;
-    const ball = new THREE19.Box3().setFromObject(thing).getBoundingSphere(new THREE19.Sphere());
-    return ball.center.distanceTo(at3) - ball.radius <= SWAP_REACH;
+    const ball = new THREE20.Box3().setFromObject(thing).getBoundingSphere(new THREE20.Sphere());
+    return ball.center.distanceTo(at4) - ball.radius <= SWAP_REACH;
   };
   const tendSwap = () => {
     const sources = [...d.renderer.xr.getSession()?.inputSources ?? []];
@@ -11802,14 +12145,14 @@ function createPresence(d) {
       pinchBegan[side] = null;
       if (!began && !pinched || side === heldSide || !heldThing() || !ownHeld) continue;
       if (pinched) {
-        const at3 = ownGrips.pinchAt(side) ?? gripOf(side)?.getWorldPosition(new THREE19.Vector3()) ?? null;
-        if (!at3 || !onHeld(at3)) continue;
+        const at4 = ownGrips.pinchAt(side) ?? gripOf(side)?.getWorldPosition(new THREE20.Vector3()) ?? null;
+        if (!at4 || !onHeld(at4)) continue;
         takePinch(pinched);
         swapTo(side);
         continue;
       }
       const grip = gripOf(side);
-      if (!grip || !onHeld(grip.getWorldPosition(new THREE19.Vector3()))) continue;
+      if (!grip || !onHeld(grip.getWorldPosition(new THREE20.Vector3()))) continue;
       swapTo(side);
     }
   };
@@ -11888,7 +12231,7 @@ function createPresence(d) {
         mineModel.position.lerpVectors(hip, up, sightK);
         if (sightK > 2e-3 || fovBase !== null) {
           fovBase ??= d.camera.fov;
-          const share = THREE19.MathUtils.lerp(1, Math.max(0.45, aim.zoom), sightK);
+          const share = THREE20.MathUtils.lerp(1, Math.max(0.45, aim.zoom), sightK);
           d.camera.fov = fovBase * share;
           d.camera.updateProjectionMatrix();
           setAimScale(share);
@@ -11935,7 +12278,7 @@ function createPresence(d) {
     // Everyone in the room this page has placed, unless the crossing hides them all: by what is so of them, never
     // by whether their figure is drawn this frame. A figure blinks while its person is out (play.ts), and a
     // person left out of this list at that moment had every hit they said in it dropped unheard.
-    people: () => [...avatars.values()].filter((a) => a.target && a.placed && !hiddenAll).map((a) => ({ pubkey: a.member.pubkey, head: a.head.getWorldPosition(new THREE19.Vector3()), turn: a.head.getWorldQuaternion(new THREE19.Quaternion()), body: a.torso, over: a.head, root: a.root, holding: a.heldItem ?? "", held: a.held ?? null })),
+    people: () => [...avatars.values()].filter((a) => a.target && a.placed && !hiddenAll).map((a) => ({ pubkey: a.member.pubkey, head: a.head.getWorldPosition(new THREE20.Vector3()), turn: a.head.getWorldQuaternion(new THREE20.Quaternion()), body: a.torso, over: a.head, root: a.root, holding: a.heldItem ?? "", held: a.held ?? null })),
     itemsMuted: (pubkey) => itemMutes.has(pubkey),
     // Nothing an unsigned item tried here does is said to the room: only its builder sees it (TRYING_MAKER).
     tell: (said) => void (!isTryingItem(mine) && session?.tellPlay(said)),
@@ -11948,8 +12291,8 @@ function createPresence(d) {
       const i = hand();
       const c = i >= 0 ? d.controllers[i] : null;
       if (!c) return null;
-      const from = c.getWorldPosition(new THREE19.Vector3());
-      return { from, to: from.clone().add(new THREE19.Vector3(0, 0, -18).applyQuaternion(c.getWorldQuaternion(new THREE19.Quaternion()))) };
+      const from = c.getWorldPosition(new THREE20.Vector3());
+      return { from, to: from.clone().add(new THREE20.Vector3(0, 0, -18).applyQuaternion(c.getWorldQuaternion(new THREE20.Quaternion()))) };
     },
     ...d.solid ? { solid: d.solid } : {},
     ...d.onStruck ? { onStruck: d.onStruck } : {},
@@ -12125,9 +12468,9 @@ function createPresence(d) {
       changed();
     });
   };
-  const showFigure = (figure, on) => {
-    if (isDocent(figure)) figure.model.visible = on;
-    else figure.metal.visible = on;
+  const showFigure = (figure, on2) => {
+    if (isDocent(figure)) figure.model.visible = on2;
+    else figure.metal.visible = on2;
   };
   const dropBubble = (a) => {
     if (!a.bubble) return;
@@ -12155,9 +12498,9 @@ function createPresence(d) {
   const paintFace = (a) => {
     const f = a.figure;
     if (!isDocent(f)) return;
-    const { eye, chest } = docentScreens(a.member.look, { picture: a.member.picture, banner: a.member.banner, guest: a.member.guest, face: a.member.face, written: a.faceWritten }, Date.now(), { pictures: picturesOnDocents(), chat: showsChat() });
-    a.faceShown = eye.shows === "emoji" ? eye.emoji : "";
-    f.setFace(eye.shows === "emoji" ? emojiDots(eye.emoji) : eye.shows === "picture" ? a.facePicture ?? null : null);
+    const { eye: eye2, chest } = docentScreens(a.member.look, { picture: a.member.picture, banner: a.member.banner, guest: a.member.guest, face: a.member.face, written: a.faceWritten }, Date.now(), { pictures: picturesOnDocents(), chat: showsChat() });
+    a.faceShown = eye2.shows === "emoji" ? eye2.emoji : "";
+    f.setFace(eye2.shows === "emoji" ? emojiDots(eye2.emoji) : eye2.shows === "picture" ? a.facePicture ?? null : null);
     const from = chest.shows === "emoji" ? chest.emoji : chest.shows === "banner" ? a.chestBanner ?? null : chest.shows === "picture" ? a.chestPicture ?? null : null;
     const shown2 = chest.shows === "emoji" ? chest.emoji : chest.shows;
     if (a.chestShown === shown2 && a.chestFrom === from && a.chestOn === f) return;
@@ -12214,9 +12557,9 @@ function createPresence(d) {
     if (!from) return void dress(a, a.member.look);
     void loadPicture(from).then((canvas) => {
       if (!canvas || a.pictureFrom !== from || !avatars.has(a.member.pubkey)) return;
-      const map = new THREE19.CanvasTexture(canvas);
-      map.colorSpace = THREE19.SRGBColorSpace;
-      const sprite = new THREE19.Sprite(new THREE19.SpriteMaterial({ map, depthWrite: false }));
+      const map = new THREE20.CanvasTexture(canvas);
+      map.colorSpace = THREE20.SRGBColorSpace;
+      const sprite = new THREE20.Sprite(new THREE20.SpriteMaterial({ map, depthWrite: false }));
       sprite.scale.set(0.2, 0.2, 1);
       sprite.position.set(0, 0.63, 0);
       sprite.userData.person = a.member.pubkey;
@@ -12315,7 +12658,7 @@ function createPresence(d) {
     }
   };
   const makeAvatar = (member) => {
-    const root = new THREE19.Group();
+    const root = new THREE20.Group();
     root.visible = false;
     root.userData.nswpNoHit = true;
     const label = textSprite(member.name, labelColor, 0.5);
@@ -12343,7 +12686,7 @@ function createPresence(d) {
     el.srcObject = stream;
     void el.play().catch(() => {
     });
-    const pa = new THREE19.PositionalAudio(listener);
+    const pa = new THREE20.PositionalAudio(listener);
     pa.setMediaStreamSource(stream);
     pa.setRefDistance(MUSIC_RANGE);
     pa.setVolume(0);
@@ -12371,8 +12714,8 @@ function createPresence(d) {
     return meterLevel(buf);
   };
   const levelBuf = new Float32Array(512);
-  const headAt = new THREE19.Vector3();
-  const theirs = new THREE19.Vector3();
+  const headAt = new THREE20.Vector3();
+  const theirs = new THREE20.Vector3();
   const tendMusic = (dt) => {
     if (!session) return;
     d.camera.getWorldPosition(headAt);
@@ -12383,11 +12726,11 @@ function createPresence(d) {
       const sharing = [...avatars.values()].filter((a) => a.member.music).map((a) => ({ pubkey: a.member.pubkey, metres: away(a), refused: tuneMuted.has(a.member.pubkey) }));
       const want = new Set(musicToHear(sharing, hearShared));
       for (const a of avatars.values()) {
-        const on = want.has(a.member.pubkey);
-        session.listen(a.member.pubkey, on);
+        const on2 = want.has(a.member.pubkey);
+        session.listen(a.member.pubkey, on2);
         const stream = tunes.get(a.member.pubkey);
-        if (on && stream) playTune(a, stream);
-        else if (!on && a.tune) stopTune(a);
+        if (on2 && stream) playTune(a, stream);
+        else if (!on2 && a.tune) stopTune(a);
       }
     }
     let speaking = false;
@@ -12424,7 +12767,7 @@ function createPresence(d) {
     el.srcObject = stream;
     void el.play().catch(() => {
     });
-    const pa = new THREE19.PositionalAudio(listener);
+    const pa = new THREE20.PositionalAudio(listener);
     pa.setMediaStreamSource(stream);
     pa.setRefDistance(1.5);
     pa.setRolloffFactor(1.2);
@@ -12455,8 +12798,8 @@ function createPresence(d) {
     a.docentMark?.material.dispose();
     a.figure.dispose();
   };
-  const v = new THREE19.Vector3();
-  const q = new THREE19.Quaternion();
+  const v = new THREE20.Vector3();
+  const q = new THREE20.Quaternion();
   const worldTransform = (o) => {
     o.getWorldPosition(v);
     o.getWorldQuaternion(q);
@@ -12471,9 +12814,9 @@ function createPresence(d) {
     sizeToldRoom = size;
     session?.setSize(sizeSaid2());
   };
-  const sizeHead = new THREE19.Vector3();
-  const sizeTurn = new THREE19.Quaternion();
-  const sizeFloor = new THREE19.Vector3();
+  const sizeHead = new THREE20.Vector3();
+  const sizeTurn = new THREE20.Quaternion();
+  const sizeFloor = new THREE20.Vector3();
   const tendSize = (dt) => {
     if (!d.renderer.xr.isPresenting || !drawnAtOwnSize()) {
       sizeReader = null;
@@ -12573,21 +12916,21 @@ function createPresence(d) {
     roomSay.attach(s);
     if (!offsetApplied) {
       offsetApplied = true;
-      const at3 = d.arrival?.() ?? null;
-      if (at3 && at3.places.length) {
-        arriving = { until: clock + ARRIVING_SECONDS, from: d.camera.getWorldPosition(new THREE19.Vector3()), places: at3.places, ...at3.jump ? { jump: at3.jump } : {}, ...at3.canStand ? { canStand: at3.canStand } : {}, ...at3.moving ? { moving: at3.moving } : {} };
+      const at4 = d.arrival?.() ?? null;
+      if (at4 && at4.places.length) {
+        arriving = { until: clock + ARRIVING_SECONDS, from: d.camera.getWorldPosition(new THREE20.Vector3()), places: at4.places, ...at4.jump ? { jump: at4.jump } : {}, ...at4.canStand ? { canStand: at4.canStand } : {}, ...at4.moving ? { moving: at4.moving } : {} };
       } else {
         const off = spawnOffset(s.self.pubkey);
-        (at3?.jump ?? ((fn) => fn()))(() => {
+        (at4?.jump ?? ((fn) => fn()))(() => {
           d.rig.position.x += off.x;
           d.rig.position.z += off.z;
         });
       }
     }
     s.on("status", changed);
-    s.on("recording", (m, on) => {
+    s.on("recording", (m, on2) => {
       const a = avatars.get(m.pubkey);
-      if (a) showRecording(a, on);
+      if (a) showRecording(a, on2);
       changed();
     });
     s.on("holding", (m, item) => {
@@ -12647,10 +12990,10 @@ function createPresence(d) {
     goneFrom(s, {
       quitting: () => quitting,
       hidden: () => hiddenAll,
-      tell: (pubkey, at3) => {
+      tell: (pubkey, at4) => {
         for (const fn of [...goneFns]) {
           try {
-            fn(pubkey, at3);
+            fn(pubkey, at4);
           } catch (err) {
             console.error("nswp-sdk onGone listener failed", err);
           }
@@ -12696,9 +13039,9 @@ function createPresence(d) {
     sendTimer = setInterval(() => s.sendPose(ownPose()), SEND_EVERY_MS);
     changed();
   };
-  const tp = new THREE19.Vector3();
-  const tq = new THREE19.Quaternion();
-  const euler = new THREE19.Euler();
+  const tp = new THREE20.Vector3();
+  const tq = new THREE20.Quaternion();
+  const euler = new THREE20.Euler();
   const apply = (o, t, k) => {
     o.position.lerp(tp.set(...t.position), k);
     o.quaternion.slerp(tq.set(...t.quaternion), k);
@@ -12744,8 +13087,8 @@ function createPresence(d) {
       await session.setScreen(track);
       changed();
     },
-    watch(pubkey, on) {
-      session?.watch(pubkey, on);
+    watch(pubkey, on2) {
+      session?.watch(pubkey, on2);
       changed();
     },
     isWatching(pubkey) {
@@ -12762,8 +13105,8 @@ function createPresence(d) {
       await session?.setMicrophone(track);
       changed();
     },
-    setRecording(on) {
-      session?.setRecording(on);
+    setRecording(on2) {
+      session?.setRecording(on2);
     },
     get holding() {
       return mine;
@@ -12880,10 +13223,10 @@ function createPresence(d) {
         ["muzzle", described?.muzzle],
         ["counter", described?.does?.use || described?.script ? [0, size.tall + 0.028, 0] : null]
       ];
-      const p = new THREE19.Vector3();
-      const parts = named.flatMap(([part, at3]) => {
-        if (!at3 || at3.length !== 3) return [];
-        p.set(at3[0], at3[1], at3[2]).applyMatrix4(mineModel.matrixWorld).project(d.camera);
+      const p = new THREE20.Vector3();
+      const parts = named.flatMap(([part, at4]) => {
+        if (!at4 || at4.length !== 3) return [];
+        p.set(at4[0], at4[1], at4[2]).applyMatrix4(mineModel.matrixWorld).project(d.camera);
         return [{ part, x: Math.round((p.x + 1) / 2 * innerWidth), y: Math.round((1 - p.y) / 2 * innerHeight) }];
       });
       return { model: mineSha, parts };
@@ -12894,14 +13237,14 @@ function createPresence(d) {
       mineModel.updateMatrixWorld(true);
       const xs = [];
       const ys = [];
-      const p = new THREE19.Vector3();
+      const p = new THREE20.Vector3();
       mineModel.traverse((o) => {
         const mesh = o;
-        const at3 = mesh.isMesh && mesh.visible ? mesh.geometry?.getAttribute("position") : void 0;
-        if (!at3) return;
-        const every = Math.max(1, Math.floor(at3.count / 2e3));
-        for (let i = 0; i < at3.count; i += every) {
-          p.fromBufferAttribute(at3, i).applyMatrix4(mesh.matrixWorld).project(d.camera);
+        const at4 = mesh.isMesh && mesh.visible ? mesh.geometry?.getAttribute("position") : void 0;
+        if (!at4) return;
+        const every = Math.max(1, Math.floor(at4.count / 2e3));
+        for (let i = 0; i < at4.count; i += every) {
+          p.fromBufferAttribute(at4, i).applyMatrix4(mesh.matrixWorld).project(d.camera);
           xs.push((p.x + 1) / 2 * innerWidth);
           ys.push((1 - p.y) / 2 * innerHeight);
         }
@@ -12961,28 +13304,28 @@ function createPresence(d) {
       const handGrip = handed === "left" ? mirroredGrip(how.grips[0]) : how.grips[0];
       mineModel.updateWorldMatrix(true, false);
       const controller = ownHeld.model?.group.children[0] ?? null;
-      const gripOff = mineModel.localToWorld(new THREE19.Vector3(...handGrip.at)).distanceTo(ownHeld.palm.getWorldPosition(new THREE19.Vector3()));
-      const turn3 = mineModel.getWorldQuaternion(new THREE19.Quaternion());
-      const front = new THREE19.Vector3(0, 0, -1).applyQuaternion(turn3);
-      const heldUp = new THREE19.Vector3(0, 1, 0).applyQuaternion(turn3);
-      const rayTurn = d.controllers[i].getWorldQuaternion(new THREE19.Quaternion());
-      const ray = new THREE19.Vector3(0, 0, -1).applyQuaternion(rayTurn);
+      const gripOff = mineModel.localToWorld(new THREE20.Vector3(...handGrip.at)).distanceTo(ownHeld.palm.getWorldPosition(new THREE20.Vector3()));
+      const turn3 = mineModel.getWorldQuaternion(new THREE20.Quaternion());
+      const front = new THREE20.Vector3(0, 0, -1).applyQuaternion(turn3);
+      const heldUp = new THREE20.Vector3(0, 1, 0).applyQuaternion(turn3);
+      const rayTurn = d.controllers[i].getWorldQuaternion(new THREE20.Quaternion());
+      const ray = new THREE20.Vector3(0, 0, -1).applyQuaternion(rayTurn);
       const side = handed === "left" || handed === "right" ? handed : null;
       const gripSpace = side ? gripOf(side) : null;
-      const inGrip = gripSpace ? gripSpace.worldToLocal(mineModel.localToWorld(new THREE19.Vector3(...handGrip.at))).multiplyScalar(1e3).toArray().map((n) => Math.round(n * 10) / 10) : null;
+      const inGrip = gripSpace ? gripSpace.worldToLocal(mineModel.localToWorld(new THREE20.Vector3(...handGrip.at))).multiplyScalar(1e3).toArray().map((n) => Math.round(n * 10) / 10) : null;
       const across = (v2) => v2.clone().sub(ray.clone().multiplyScalar(v2.dot(ray))).normalize();
-      const roll = Math.round(across(heldUp).angleTo(across(new THREE19.Vector3(0, 1, 0).applyQuaternion(rayTurn))) * 1800 / Math.PI) / 10;
+      const roll = Math.round(across(heldUp).angleTo(across(new THREE20.Vector3(0, 1, 0).applyQuaternion(rayTurn))) * 1800 / Math.PI) / 10;
       const otherModel = side ? heldModelOn(gripOf(side === "left" ? "right" : "left")) : null;
-      return { side, otherHand: otherModel?.holding ?? null, otherControllerShown: otherModel ? !!otherModel.group.children[0]?.visible : null, item: mine, palm: ownHeld.palm.name, gripOff: r(gripOff), offRay: Math.round(front.angleTo(ray) * 1800 / Math.PI) / 10, tilt: Math.round(heldUp.angleTo(new THREE19.Vector3(0, 1, 0)) * 1800 / Math.PI) / 10, inGrip, roll, hand: ownHeld.model?.holding ?? null, controllerShown: ownHeld.model ? !!controller?.visible : null };
+      return { side, otherHand: otherModel?.holding ?? null, otherControllerShown: otherModel ? !!otherModel.group.children[0]?.visible : null, item: mine, palm: ownHeld.palm.name, gripOff: r(gripOff), offRay: Math.round(front.angleTo(ray) * 1800 / Math.PI) / 10, tilt: Math.round(heldUp.angleTo(new THREE20.Vector3(0, 1, 0)) * 1800 / Math.PI) / 10, inGrip, roll, hand: ownHeld.model?.holding ?? null, controllerShown: ownHeld.model ? !!controller?.visible : null };
     },
-    setSighting(on) {
-      sightWant = on && !!mine && !d.renderer.xr.isPresenting;
+    setSighting(on2) {
+      sightWant = on2 && !!mine && !d.renderer.xr.isPresenting;
     },
     get sighting() {
       return sightK > 0.5;
     },
-    muteItems(pubkey, on) {
-      if (on) itemMutes.add(pubkey);
+    muteItems(pubkey, on2) {
+      if (on2) itemMutes.add(pubkey);
       else itemMutes.delete(pubkey);
       changed();
     },
@@ -13026,11 +13369,11 @@ function createPresence(d) {
       const a = avatars.get(pubkey);
       if (!a?.target) return null;
       d.camera.getWorldPosition(v);
-      const to = new THREE19.Vector3().fromArray(a.target.head.position).sub(v);
+      const to = new THREE20.Vector3().fromArray(a.target.head.position).sub(v);
       const distance = to.length();
       if (distance < 1e-3) return { distance: 0, pan: 0 };
-      const right = new THREE19.Vector3(1, 0, 0).applyQuaternion(d.camera.getWorldQuaternion(q));
-      const pan = THREE19.MathUtils.clamp(to.normalize().dot(right), -1, 1) * Math.min(1, distance / 1.5);
+      const right = new THREE20.Vector3(1, 0, 0).applyQuaternion(d.camera.getWorldQuaternion(q));
+      const pan = THREE20.MathUtils.clamp(to.normalize().dot(right), -1, 1) * Math.min(1, distance / 1.5);
       return { distance: Math.round(distance * 100) / 100, pan: Math.round(pan * 100) / 100 };
     },
     say: (name, value, options) => roomSay.say(name, value, options),
@@ -13082,13 +13425,13 @@ function createPresence(d) {
       await session.setMusic(track);
       changed();
     },
-    setHearShared(on, volume) {
-      hearShared = on;
+    setHearShared(on2, volume) {
+      hearShared = on2;
       sharedVolume = Math.min(1, Math.max(0, volume));
       sinceChoosing = 1;
     },
-    muteMusic(pubkey, on) {
-      if (on) tuneMuted.add(pubkey);
+    muteMusic(pubkey, on2) {
+      if (on2) tuneMuted.add(pubkey);
       else tuneMuted.delete(pubkey);
       sinceChoosing = 1;
       changed();
@@ -13096,17 +13439,17 @@ function createPresence(d) {
     isMusicMuted(pubkey) {
       return tuneMuted.has(pubkey);
     },
-    mute(pubkey, on) {
-      if (on) mutedKeys.add(pubkey);
+    mute(pubkey, on2) {
+      if (on2) mutedKeys.add(pubkey);
       else mutedKeys.delete(pubkey);
-      avatars.get(pubkey)?.audio?.setVolume(on ? 0 : voiceVolume);
+      avatars.get(pubkey)?.audio?.setVolume(on2 ? 0 : voiceVolume);
       changed();
     },
     isMuted(pubkey) {
       return mutedKeys.has(pubkey);
     },
-    showSimple(pubkey, on) {
-      if (on) simpleKeys.add(pubkey);
+    showSimple(pubkey, on2) {
+      if (on2) simpleKeys.add(pubkey);
       else simpleKeys.delete(pubkey);
       sinceModels = 1;
       changed();
@@ -13125,8 +13468,8 @@ function createPresence(d) {
     lookInfo() {
       return [...avatars.values()].map((a) => {
         const m = a.member.model;
-        const drawn3 = !!a.model;
-        return { pubkey: a.member.pubkey, model: m?.sha256 ?? null, drawn: drawn3 ? "model" : "simple", why: drawn3 ? null : whyNot(a), height: drawn3 ? a.model?.userData.lookHeight ?? null : null };
+        const drawn4 = !!a.model;
+        return { pubkey: a.member.pubkey, model: m?.sha256 ?? null, drawn: drawn4 ? "model" : "simple", why: drawn4 ? null : whyNot(a), height: drawn4 ? a.model?.userData.lookHeight ?? null : null };
       });
     },
     block(pubkey) {
@@ -13196,7 +13539,7 @@ function createPresence(d) {
       const walkers = [];
       for (const a of avatars.values()) {
         if (!a.target) continue;
-        const near = THREE19.MathUtils.clamp((a.head.position.distanceTo(v) - FADE_END) / (FADE_START - FADE_END), 0, 1);
+        const near = THREE20.MathUtils.clamp((a.head.position.distanceTo(v) - FADE_END) / (FADE_START - FADE_END), 0, 1);
         for (const m of a.materials) m.material.opacity = m.opacity * near;
         a.near = near;
         a.materials[0].material.tick?.(performance.now() / 1e3);
@@ -13248,7 +13591,7 @@ function createPresence(d) {
           if (size && !size.sitting) a.stoodOn = a.head.position.y - size.eye;
           const onSeat = size?.sitting ? d.seatAt?.(a.head.position.x, a.head.position.z) ?? null : null;
           a.figure.setSeat(onSeat);
-          a.figure.setFloor(size?.sitting ? onSeat !== null ? d.rig.getWorldPosition(new THREE19.Vector3()).y : a.stoodOn ?? d.rig.getWorldPosition(new THREE19.Vector3()).y : null);
+          a.figure.setFloor(size?.sitting ? onSeat !== null ? d.rig.getWorldPosition(new THREE20.Vector3()).y : a.stoodOn ?? d.rig.getWorldPosition(new THREE20.Vector3()).y : null);
           docents.push({ a, far: a.head.position.distanceTo(v) });
         }
       }
@@ -13293,14 +13636,14 @@ function createPresence(d) {
       return [...avatars.values()].filter((a) => a.root.visible).map((a) => [a.head.position.x, a.head.position.z]);
     },
     roomHeads() {
-      const at3 = new THREE19.Vector3();
-      const turn3 = new THREE19.Quaternion();
+      const at4 = new THREE20.Vector3();
+      const turn3 = new THREE20.Quaternion();
       return [...avatars.values()].filter((a) => a.root.visible).map((a) => {
-        a.head.getWorldPosition(at3);
+        a.head.getWorldPosition(at4);
         a.head.getWorldQuaternion(turn3);
         return {
           id: roomId(a.member.pubkey),
-          at: [at3.x, at3.y, at3.z],
+          at: [at4.x, at4.y, at4.z],
           yaw: headYaw(turn3),
           headset: inHeadset(a.target)
         };
@@ -13373,7 +13716,7 @@ function createPresence(d) {
 }
 
 // packages/sdk/src/room-controls.ts
-import * as THREE20 from "three";
+import * as THREE21 from "three";
 import { emojiOnly as emojiOnly2, cleanLightningAddress, DEFAULT_RELAYS as DEFAULT_RELAYS7, guestName, DELETION_KIND, encodeNpub as encodeNpub3, shortNpub as shortNpub6, verifyEvent as verifyEvent6 } from "@nswp/core";
 
 // packages/sdk/src/signer-ask.ts
@@ -13599,7 +13942,7 @@ function createMessages(opts) {
     },
     seen(peer) {
       if (!who) return;
-      const newest = (threads().get(peer) ?? []).reduce((at3, m) => Math.max(at3, m.at), 0);
+      const newest = (threads().get(peer) ?? []).reduce((at4, m) => Math.max(at4, m.at), 0);
       if (!newest || (seenAt()[peer] ?? 0) >= newest) return;
       seenAt()[peer] = newest;
       try {
@@ -13830,23 +14173,23 @@ function createSessions(o) {
       opening = false;
     }
   };
-  const send = (frame2) => {
-    if (socket && socket.readyState === 1) socket.send(JSON.stringify(frame2));
+  const send = (frame3) => {
+    if (socket && socket.readyState === 1) socket.send(JSON.stringify(frame3));
   };
   const hear = async (raw) => {
-    let frame2;
+    let frame3;
     try {
-      frame2 = JSON.parse(String(raw));
+      frame3 = JSON.parse(String(raw));
     } catch {
       return;
     }
-    if (!Array.isArray(frame2) || typeof frame2[0] !== "string") return;
-    const [what] = frame2;
-    if (what === "AUTH" && typeof frame2[1] === "string") {
+    if (!Array.isArray(frame3) || typeof frame3[0] !== "string") return;
+    const [what] = frame3;
+    if (what === "AUTH" && typeof frame3[1] === "string") {
       if (!me) return;
       set("signing-in");
       const here = socket;
-      const event = await o.hand.auth(o.url, frame2[1]);
+      const event = await o.hand.auth(o.url, frame3[1]);
       if (socket !== here) return;
       if (!event) {
         wanted2 = false;
@@ -13856,9 +14199,9 @@ function createSessions(o) {
       authId = event.id;
       return send(["AUTH", event]);
     }
-    if (what === "OK" && typeof frame2[1] === "string") {
-      const ok = frame2[2] === true;
-      if (frame2[1] === authId) {
+    if (what === "OK" && typeof frame3[1] === "string") {
+      const ok = frame3[2] === true;
+      if (frame3[1] === authId) {
         if (!ok) {
           wanted2 = false;
           set("refused");
@@ -13868,18 +14211,18 @@ function createSessions(o) {
         set("ready");
         return send(["REQ", SUB, { kinds: [WRAP_KIND2], "#p": [me] }]);
       }
-      taken3.get(frame2[1])?.(ok);
+      taken3.get(frame3[1])?.(ok);
       return;
     }
-    if (what === "EVENT" && frame2[1] === SUB) {
-      const e = frame2[2];
+    if (what === "EVENT" && frame3[1] === SUB) {
+      const e = frame3[2];
       if (!e || typeof e !== "object" || e.kind !== WRAP_KIND2 || !isHex646(e.id) || wrapsSeen.has(e.id) || typeof e.content !== "string" || e.content.length > SESSIONS_KEPT.wrapChars) return;
       wrapsSeen.add(e.id);
       queue.push(e);
       if (caughtUp) void openAll();
       return;
     }
-    if (what === "EOSE" && frame2[1] === SUB) {
+    if (what === "EOSE" && frame3[1] === SUB) {
       await openAll();
       if (!caughtUp) {
         caughtUp = true;
@@ -13924,15 +14267,15 @@ function createSessions(o) {
     sessions() {
       const out = [];
       for (const [key, s] of announced) {
-        let at3 = 0;
+        let at4 = 0;
         let unread = 0;
         const looked = Math.max(seenAt.get(key) ?? 0, since);
         for (const m of messages.values()) {
           if (m.from !== key && !(m.from === me && m.to.includes(key))) continue;
-          at3 = Math.max(at3, m.at);
+          at4 = Math.max(at4, m.at);
           if (m.from === key && !m.session && caughtUp && m.at > looked) unread++;
         }
-        out.push({ key, ...s, at: at3, unread });
+        out.push({ key, ...s, at: at4, unread });
       }
       return out.sort((a, b) => b.at - a.at || (a.key < b.key ? -1 : 1));
     },
@@ -14185,7 +14528,7 @@ function addRoomControls(controls, presence, opts = {}) {
     if (!s) return last;
     const others = s.members.length;
     const now = Date.now();
-    const lost = [...unreachedAt.values()].filter((at3) => now - at3 < UNREACHED_HELD_MS).length;
+    const lost = [...unreachedAt.values()].filter((at4) => now - at4 < UNREACHED_HELD_MS).length;
     const reached = s.status === "no-relays" ? "can't reach any relay" : others === 0 ? lost ? "nobody else connected" : "nobody else here yet" : others === 1 ? "1 other person here" : `${others} other people here`;
     const who = lost && s.status !== "no-relays" ? `${reached}, and ${lost === 1 ? "1 person" : `${lost} people`} couldn't be reached` : reached;
     const thin = thinRelays && s.status !== "no-relays" && s.relays.length >= 2 && s.relayCount < 2 ? ` ${relaysWords(s)}` : "";
@@ -14363,8 +14706,8 @@ function addRoomControls(controls, presence, opts = {}) {
     watching.set(m.pubkey, w);
     const show = () => {
       if (w.panel || watching.get(m.pubkey) !== w || !video.videoWidth || !video.videoHeight) return;
-      w.texture = new THREE20.VideoTexture(video);
-      w.texture.colorSpace = THREE20.SRGBColorSpace;
+      w.texture = new THREE21.VideoTexture(video);
+      w.texture.colorSpace = THREE21.SRGBColorSpace;
       w.panel = opts.panels.open(
         { kind: "custom", title: `${m.name}'s screen`, texture: w.texture, aspect: video.videoWidth / video.videoHeight, onClose: () => stopWatching(m.pubkey, true) },
         { keep: false }
@@ -14397,7 +14740,7 @@ function addRoomControls(controls, presence, opts = {}) {
     track.addEventListener("ended", () => clearInterval(timer2));
     return track;
   };
-  let listed = [];
+  let listed2 = [];
   let extras = [];
   let chosen = null;
   let headcount = 0;
@@ -14443,9 +14786,9 @@ function addRoomControls(controls, presence, opts = {}) {
     const here = presence.session ? presence.people() : [];
     if (presence.session && here.length !== headcount) controls.signal(here.length > headcount ? "join" : "leave");
     headcount = presence.session ? here.length : 0;
-    for (const id of [...listed, ...extras]) controls.remove(id);
+    for (const id of [...listed2, ...extras]) controls.remove(id);
     extras = [];
-    listed = here.map((m) => `person-${m.pubkey.slice(0, 12)}`);
+    listed2 = here.map((m) => `person-${m.pubkey.slice(0, 12)}`);
     if (!here.some((m) => m.pubkey === chosen)) chosen = null;
     controls.addSection({
       id: "people",
@@ -14482,7 +14825,7 @@ function addRoomControls(controls, presence, opts = {}) {
     });
     here.forEach(
       (m, i) => controls.add({
-        id: listed[i],
+        id: listed2[i],
         section: "people",
         kind: "swatch",
         color: m.look.light,
@@ -14865,7 +15208,9 @@ function addRoomControls(controls, presence, opts = {}) {
       icon: () => presence.session ? "leave" : "room",
       // Shown while a join is on its way too, never hidden (`joining`): faint then, and a press does nothing.
       label: () => presence.session ? "Leave the room" : busy ? "Joining the room\u2026" : "Join the room",
-      short: () => presence.session ? "Leave" : busy ? "Joining\u2026" : "Join",
+      // "room" said on the bar too: inside a world, "Leave" alone read as leaving the world (BitPortal's stranger walk,
+      // 2026-12-16: pressed to go home, the visitor stayed put and then saw "Join"). Home is the key ahead of it.
+      short: () => presence.session ? "Leave room" : busy ? "Joining\u2026" : "Join room",
       on: () => !!presence.session,
       faint: () => busy,
       act: async () => {
@@ -15146,7 +15491,7 @@ function pictureAverage(image) {
 
 // packages/sdk/src/look-editor.ts
 import { cleanChest, cleanEye, docentScreens as docentScreens2, generatedLook as generatedLook3, LOOK_PARTS } from "@nswp/core";
-import * as THREE21 from "three";
+import * as THREE22 from "three";
 var dotsKept = /* @__PURE__ */ new Map();
 var pictureDots = (address, size) => {
   if (!address) return null;
@@ -15158,8 +15503,8 @@ var pictureDots = (address, size) => {
   return dotsKept.get(key) ?? null;
 };
 var paintScreens = (f, look2, o) => {
-  const { eye, chest } = docentScreens2(look2, { picture: o.picture, banner: o.banner }, Date.now());
-  f.setFace(eye.shows === "emoji" ? emojiDots(eye.emoji) : eye.shows === "picture" ? pictureDots(o.picture, EYE_DOTS) : null);
+  const { eye: eye2, chest } = docentScreens2(look2, { picture: o.picture, banner: o.banner }, Date.now());
+  f.setFace(eye2.shows === "emoji" ? emojiDots(eye2.emoji) : eye2.shows === "picture" ? pictureDots(o.picture, EYE_DOTS) : null);
   f.setChest(chest.shows === "emoji" ? emojiDots(chest.emoji, CHEST_DOTS) : chest.shows === "banner" ? pictureDots(o.banner, CHEST_DOTS) : chest.shows === "picture" ? pictureDots(o.picture, CHEST_DOTS) : null);
 };
 var putHatOn = (f, worn, hat) => {
@@ -15182,7 +15527,7 @@ function createLookPreview() {
   let stage = null;
   let docent = null;
   let out = null;
-  let drawn3 = 0;
+  let drawn4 = 0;
   let lastAt = 0;
   let timer2 = null;
   const letGo = () => {
@@ -15200,19 +15545,19 @@ function createLookPreview() {
     if (stage) return stage;
     if (typeof document === "undefined") return null;
     try {
-      const renderer = new THREE21.WebGLRenderer({ alpha: true, antialias: true, powerPreference: "low-power" });
+      const renderer = new THREE22.WebGLRenderer({ alpha: true, antialias: true, powerPreference: "low-power" });
       renderer.setPixelRatio(1);
       renderer.setSize(PREVIEW_SIZE[0], PREVIEW_SIZE[1], false);
       renderer.setClearColor(0, 0);
-      const scene = new THREE21.Scene();
-      scene.add(new THREE21.HemisphereLight(16777215, 2699837, 1.6));
-      const key = new THREE21.DirectionalLight(16777215, 2.2);
+      const scene = new THREE22.Scene();
+      scene.add(new THREE22.HemisphereLight(16777215, 2699837, 1.6));
+      const key = new THREE22.DirectionalLight(16777215, 2.2);
       key.position.set(1.4, 2.6, 2.4);
-      const rim = new THREE21.DirectionalLight(12572927, 1.2);
+      const rim = new THREE22.DirectionalLight(12572927, 1.2);
       rim.position.set(-2, 1.4, -2.4);
-      const pivot = new THREE21.Group();
+      const pivot = new THREE22.Group();
       scene.add(key, rim, pivot);
-      const camera = new THREE21.PerspectiveCamera(30, PREVIEW_SIZE[0] / PREVIEW_SIZE[1], 0.05, 20);
+      const camera = new THREE22.PerspectiveCamera(30, PREVIEW_SIZE[0] / PREVIEW_SIZE[1], 0.05, 20);
       camera.position.set(0, 1.05, 3.6);
       camera.lookAt(0, 0.9, 0);
       return stage = { renderer, scene, camera, pivot };
@@ -15247,7 +15592,7 @@ function createLookPreview() {
       s.pivot.rotation.y = o.moving === false ? -0.5 : performance.now() / 1e3 * 0.6;
       s.renderer.render(s.scene, s.camera);
       s.pivot.remove(body);
-      drawn3++;
+      drawn4++;
       if (!out) {
         out = document.createElement("canvas");
         [out.width, out.height] = PREVIEW_SIZE;
@@ -15258,7 +15603,7 @@ function createLookPreview() {
       g.drawImage(s.renderer.domElement, 0, 0, out.width, out.height);
       return out;
     },
-    info: () => ({ drawn: drawn3, held: !!stage, hat: docent?.hat?.item ?? "" }),
+    info: () => ({ drawn: drawn4, held: !!stage, hat: docent?.hat?.item ?? "" }),
     dispose() {
       lastAt = 0;
       if (timer2) clearTimeout(timer2);
@@ -15270,18 +15615,18 @@ var LOOK_BESIDE_GAP = 0.5;
 var MENU_HALF = 0.5;
 var BESIDE_LEAST = 1.2;
 function createLookBeside(section, now, opts, wornHat) {
-  const group = new THREE21.Group();
+  const group = new THREE22.Group();
   group.name = "your-look-beside";
   group.visible = false;
   let docent = null;
   let model = null;
   let standing = false;
   let idle = 0;
-  const head2 = new THREE21.Vector3();
-  const at3 = new THREE21.Vector3();
-  const toward = new THREE21.Vector3();
-  const left = new THREE21.Vector3();
-  const turn3 = new THREE21.Quaternion();
+  const head2 = new THREE22.Vector3();
+  const at4 = new THREE22.Vector3();
+  const toward = new THREE22.Vector3();
+  const left = new THREE22.Vector3();
+  const turn3 = new THREE22.Quaternion();
   const dropModel = () => {
     if (model) group.remove(model);
     model = null;
@@ -15306,12 +15651,12 @@ function createLookBeside(section, now, opts, wornHat) {
       }
       idle = 0;
       camera.getWorldPosition(head2);
-      con.group.getWorldPosition(at3);
+      con.group.getWorldPosition(at4);
       left.set(-1, 0, 0).applyQuaternion(con.group.getWorldQuaternion(turn3));
       left.y = 0;
       if (left.lengthSq() < 1e-6) left.set(-1, 0, 0);
       left.normalize();
-      toward.set(at3.x - head2.x, 0, at3.z - head2.z);
+      toward.set(at4.x - head2.x, 0, at4.z - head2.z);
       const far = toward.length();
       if (far < 1e-6) toward.set(-left.z, 0, left.x);
       toward.normalize();
@@ -15567,7 +15912,7 @@ function addLookEditor(controls, opts) {
 }
 
 // packages/sdk/src/floor-clear.ts
-import * as THREE22 from "three";
+import * as THREE23 from "three";
 var RUN2 = 128;
 var runsOf = /* @__PURE__ */ new WeakMap();
 var runsFor = (g) => {
@@ -15596,13 +15941,13 @@ var runsFor = (g) => {
   runsOf.set(g, made2);
   return made2;
 };
-var localRay = new THREE22.Ray();
-var inverse = new THREE22.Matrix4();
-var runBox = new THREE22.Box3();
-var va = new THREE22.Vector3();
-var vb = new THREE22.Vector3();
-var vc = new THREE22.Vector3();
-var hitAt = new THREE22.Vector3();
+var localRay = new THREE23.Ray();
+var inverse = new THREE23.Matrix4();
+var runBox = new THREE23.Box3();
+var va = new THREE23.Vector3();
+var vb = new THREE23.Vector3();
+var vc = new THREE23.Vector3();
+var hitAt = new THREE23.Vector3();
 var crossedNearer = (mesh, ray, reach, raycaster) => {
   const g = mesh.geometry;
   const material = mesh.material;
@@ -15627,7 +15972,7 @@ var crossedNearer = (mesh, ray, reach, raycaster) => {
       va.fromBufferAttribute(position, a);
       vb.fromBufferAttribute(position, b);
       vc.fromBufferAttribute(position, c);
-      const hit = side === THREE22.BackSide ? localRay.intersectTriangle(vc, vb, va, true, hitAt) : localRay.intersectTriangle(va, vb, vc, side === THREE22.FrontSide, hitAt);
+      const hit = side === THREE23.BackSide ? localRay.intersectTriangle(vc, vb, va, true, hitAt) : localRay.intersectTriangle(va, vb, vc, side === THREE23.FrontSide, hitAt);
       if (!hit) continue;
       hitAt.applyMatrix4(mesh.matrixWorld);
       const d = ray.origin.distanceTo(hitAt);
@@ -15636,8 +15981,8 @@ var crossedNearer = (mesh, ray, reach, raycaster) => {
   }
   return false;
 };
-var boxOf = new THREE22.Box3();
-var at = new THREE22.Vector3();
+var boxOf = new THREE23.Box3();
+var at = new THREE23.Vector3();
 var bonesAt = /* @__PURE__ */ new Map();
 var hits = [];
 function floorIsClear(raycaster, floorPoint, roots, o = {}) {
@@ -15655,7 +16000,7 @@ function floorIsClear(raycaster, floorPoint, roots, o = {}) {
     if (skinned?.skeleton) {
       let box = bonesAt.get(skinned.skeleton);
       if (!box) {
-        box = new THREE22.Box3();
+        box = new THREE23.Box3();
         for (const bone of skinned.skeleton.bones) box.expandByPoint(at.setFromMatrixPosition(bone.matrixWorld));
         box.expandByScalar(flesh);
         bonesAt.set(skinned.skeleton, box);
@@ -15672,7 +16017,7 @@ function floorIsClear(raycaster, floorPoint, roots, o = {}) {
     if (!g.boundingBox) g.computeBoundingBox();
     if (mesh.isInstancedMesh) {
       const copies = mesh;
-      const m = new THREE22.Matrix4();
+      const m = new THREE23.Matrix4();
       for (let i = 0; i < copies.count; i++) {
         copies.getMatrixAt(i, m);
         boxOf.copy(g.boundingBox).applyMatrix4(m.premultiply(mesh.matrixWorld));
@@ -15832,20 +16177,20 @@ function createTouchPad(o) {
   const layOut = () => {
     const upright = innerHeight >= innerWidth;
     const { fire: F, small: S3, gap: G, edge: E, foot: B } = PAD_SIZES;
-    const at3 = (b, right, bottom) => {
+    const at4 = (b, right, bottom) => {
       b.style.right = `calc(max(${E}px, env(safe-area-inset-right)) + ${right}px)`;
       b.style.bottom = `calc(max(${B}px, env(safe-area-inset-bottom), ${barFoot + 8}px) + ${bottom}px)`;
     };
     const inset = (F - S3) / 2;
     stickEl.style.bottom = `calc(max(${B}px, env(safe-area-inset-bottom), ${barFoot + 8}px) + 8px)`;
     if (upright) {
-      at3(crouch, inset, 0);
-      at3(fire, 0, S3 + G);
-      at3(reload, inset, S3 + G + F + G);
+      at4(crouch, inset, 0);
+      at4(fire, 0, S3 + G);
+      at4(reload, inset, S3 + G + F + G);
     } else {
-      at3(crouch, inset, 0);
-      at3(reload, inset, S3 + G);
-      at3(fire, 0, 2 * (S3 + G));
+      at4(crouch, inset, 0);
+      at4(reload, inset, S3 + G);
+      at4(fire, 0, 2 * (S3 + G));
     }
     return upright;
   };
@@ -15919,11 +16264,11 @@ function createTouchPad(o) {
 }
 
 // packages/sdk/src/door-hall.ts
-import * as THREE24 from "three";
+import * as THREE25 from "three";
 import { checkPreviewBytes, doorGlowOf, findable, hasEventShape, LED_THROUGH, PREVIEW_LIMITS } from "@nswp/core";
 
 // packages/sdk/src/glow-walls.ts
-import * as THREE23 from "three";
+import * as THREE24 from "three";
 import { hypot as hypot7 } from "@nswp/core";
 var GLOW_WALL_HEIGHT = 3.2;
 var GLOW_WALL_COLOR = "#1f9dff";
@@ -16022,55 +16367,55 @@ var lengthOf = (run2) => {
   return Math.max(GLOW_RUN_SHORTEST, finite(asked2) ? asked2 : 0);
 };
 function createGlowWalls(o) {
-  const group = new THREE23.Group();
+  const group = new THREE24.Group();
   group.name = "glow-walls";
   const height = finite(o.height) && o.height > 0 ? o.height : GLOW_WALL_HEIGHT;
   const density = finite(o.density) ? Math.min(1, Math.max(0, o.density)) : GLOW_WALL_DENSITY;
-  const color = new THREE23.Color(o.color ?? GLOW_WALL_COLOR);
+  const color = new THREE24.Color(o.color ?? GLOW_WALL_COLOR);
   const motion = o.motion ?? (() => true);
   const time = { value: 0 };
-  const fade = new THREE23.Vector2(...o.fade ?? GLOW_WALL_FADE);
+  const fade = new THREE24.Vector2(...o.fade ?? GLOW_WALL_FADE);
   const lit = { value: 1 - density };
   const made2 = [];
   const geos = [];
-  const drawnMaterial = new THREE23.ShaderMaterial({
+  const drawnMaterial = new THREE24.ShaderMaterial({
     uniforms: { uColor: { value: color }, uTime: time, uHeight: { value: height }, uLit: lit, uFade: { value: fade } },
     vertexShader: wallVertex,
     fragmentShader: wallFragment,
     transparent: true,
     depthWrite: false,
-    blending: THREE23.AdditiveBlending,
-    side: THREE23.DoubleSide
+    blending: THREE24.AdditiveBlending,
+    side: THREE24.DoubleSide
   });
   made2.push(drawnMaterial);
-  const drawn3 = new THREE23.Mesh(new THREE23.BufferGeometry(), drawnMaterial);
-  geos.push(drawn3.geometry);
-  drawn3.name = "glow-walls-drawn";
-  drawn3.raycast = NOWHERE;
-  drawn3.renderOrder = -1;
+  const drawn4 = new THREE24.Mesh(new THREE24.BufferGeometry(), drawnMaterial);
+  geos.push(drawn4.geometry);
+  drawn4.name = "glow-walls-drawn";
+  drawn4.raycast = NOWHERE;
+  drawn4.renderOrder = -1;
   const placed = [];
   let walls = 0;
   const wall = (parent, x0, z0, x1, z1) => {
     const length = hypot7(x1 - x0, z1 - z0);
-    const at3 = new THREE23.Object3D();
-    at3.position.set(x0, 0, z0);
-    at3.rotation.y = Math.atan2(-(z1 - z0), x1 - x0);
-    at3.scale.x = Math.max(1e-3, length);
-    at3.name = "glow-wall";
-    parent.add(at3);
-    placed.push(at3);
+    const at4 = new THREE24.Object3D();
+    at4.position.set(x0, 0, z0);
+    at4.rotation.y = Math.atan2(-(z1 - z0), x1 - x0);
+    at4.scale.x = Math.max(1e-3, length);
+    at4.name = "glow-wall";
+    parent.add(at4);
+    placed.push(at4);
     walls++;
-    return at3;
+    return at4;
   };
-  const corner = new THREE23.Vector3();
-  const into = new THREE23.Matrix4();
+  const corner = new THREE24.Vector3();
+  const into = new THREE24.Matrix4();
   let pos = null;
   let along = null;
   const shape = () => {
-    const g = drawn3.geometry;
+    const g = drawn4.geometry;
     if (!pos || !along) {
-      pos = new THREE23.BufferAttribute(new Float32Array(placed.length * 12), 3);
-      along = new THREE23.BufferAttribute(new Float32Array(placed.length * 8), 2);
+      pos = new THREE24.BufferAttribute(new Float32Array(placed.length * 12), 3);
+      along = new THREE24.BufferAttribute(new Float32Array(placed.length * 8), 2);
       g.setAttribute("position", pos);
       g.setAttribute("aAt", along);
       const index = [];
@@ -16107,16 +16452,16 @@ function createGlowWalls(o) {
   const runs = [];
   for (const run2 of o.runs ?? []) {
     if (![...run2.at, run2.half].every(finite) || run2.half <= 0) continue;
-    const frame2 = new THREE23.Group();
-    frame2.position.set(run2.at[0], 0, run2.at[1]);
-    frame2.rotation.y = THREE23.MathUtils.degToRad(finite(run2.turn) ? run2.turn : 0);
-    group.add(frame2);
+    const frame3 = new THREE24.Group();
+    frame3.position.set(run2.at[0], 0, run2.at[1]);
+    frame3.rotation.y = THREE24.MathUtils.degToRad(finite(run2.turn) ? run2.turn : 0);
+    group.add(frame3);
     const L = lengthOf(run2);
-    const sides = [wall(frame2, -run2.half, 0, -run2.half, -L), wall(frame2, run2.half, -L, run2.half, 0)];
-    const end = run2.closed ? wall(frame2, -run2.half, -L, run2.half, -L) : void 0;
+    const sides = [wall(frame3, -run2.half, 0, -run2.half, -L), wall(frame3, run2.half, -L, run2.half, 0)];
+    const end = run2.closed ? wall(frame3, -run2.half, -L, run2.half, -L) : void 0;
     runs.push({ run: run2, sides, ...end ? { end } : {}, length: L });
     const along2 = finite(run2.motesAlong) && run2.motesAlong > 0 ? run2.motesAlong : L;
-    const a = frame2.rotation.y;
+    const a = frame3.rotation.y;
     const c = Math.cos(a);
     const s = Math.sin(a);
     const to = (x, z) => [run2.at[0] + x * c + z * s, run2.at[1] - x * s + z * c];
@@ -16134,7 +16479,7 @@ function createGlowWalls(o) {
     if (r.end) r.end.position.z = -L;
   };
   shape();
-  if (walls) group.add(drawn3);
+  if (walls) group.add(drawn4);
   const moteCount = moteLines.length && finite(o.motes) ? Math.min(GLOW_MOTES_MOST, Math.max(0, Math.floor(o.motes))) : 0;
   if (moteCount > 0) {
     const pos2 = new Float32Array(moteCount * 3);
@@ -16148,14 +16493,14 @@ function createGlowWalls(o) {
       pos2[i * 3 + 2] = line.z0 + (line.z1 - line.z0) * k + line.iz * out;
       seed[i] = i * 0.7548776662 % 1;
     }
-    const geo = new THREE23.BufferGeometry();
-    geo.setAttribute("position", new THREE23.BufferAttribute(pos2, 3));
-    geo.setAttribute("aSeed", new THREE23.BufferAttribute(seed, 1));
+    const geo = new THREE24.BufferGeometry();
+    geo.setAttribute("position", new THREE24.BufferAttribute(pos2, 3));
+    geo.setAttribute("aSeed", new THREE24.BufferAttribute(seed, 1));
     geos.push(geo);
-    const moteColor = o.moteColor !== void 0 ? new THREE23.Color(o.moteColor) : color.clone().lerp(new THREE23.Color(16777215), 0.45);
-    const mat = new THREE23.ShaderMaterial({ uniforms: { uTime: time, uHeight: { value: height }, uColor: { value: moteColor } }, vertexShader: moteVertex, fragmentShader: moteFragment, transparent: true, depthWrite: false, blending: THREE23.AdditiveBlending });
+    const moteColor = o.moteColor !== void 0 ? new THREE24.Color(o.moteColor) : color.clone().lerp(new THREE24.Color(16777215), 0.45);
+    const mat = new THREE24.ShaderMaterial({ uniforms: { uTime: time, uHeight: { value: height }, uColor: { value: moteColor } }, vertexShader: moteVertex, fragmentShader: moteFragment, transparent: true, depthWrite: false, blending: THREE24.AdditiveBlending });
     made2.push(mat);
-    const points = new THREE23.Points(geo, mat);
+    const points = new THREE24.Points(geo, mat);
     points.frustumCulled = false;
     points.raycast = NOWHERE;
     points.name = "glow-motes";
@@ -16277,12 +16622,12 @@ function pictureStore(o) {
     }
     const stop = new AbortController();
     const late = setTimeout(() => stop.abort(), giveUpS * 1e3);
-    const on = { promise: null, wanted: 1, stop, answered: false };
+    const on2 = { promise: null, wanted: 1, stop, answered: false };
     const promise = (async () => {
       try {
         const res = await fetchFn(picture.url, { credentials: "omit", referrerPolicy: "no-referrer", redirect: "error", signal: stop.signal });
         if (!res.ok) return null;
-        on.answered = true;
+        on2.answered = true;
         const bytes = new Uint8Array(await res.arrayBuffer());
         if (!await matches(picture.url, sha, bytes)) return null;
         const texture = await decodePanorama(bytes, o.size);
@@ -16303,8 +16648,8 @@ function pictureStore(o) {
         coming.delete(sha);
       }
     })();
-    on.promise = promise;
-    coming.set(sha, on);
+    on2.promise = promise;
+    coming.set(sha, on2);
     return promise;
   };
   const release2 = (sha) => {
@@ -16323,11 +16668,11 @@ function hallPicturesInfo() {
 var clean = (text, most) => typeof text === "string" ? [...text.replace(/[\u0000-\u001f\u007f]+/g, " ").replace(/\s+/g, " ").trim()].slice(0, most).join("") : "";
 var rowZ = (row) => -(FIRST + row * DOOR_SPACING);
 function createDoorHall(o) {
-  const group = new THREE24.Group();
+  const group = new THREE25.Group();
   group.name = "door-hall";
-  const color = new THREE24.Color(o.color ?? 5032432);
+  const color = new THREE25.Color(o.color ?? 5032432);
   const textColor = o.textColor ?? "#f2f3f6";
-  const frame2 = o.look === "neon" ? "wire" : "alloy";
+  const frame3 = o.look === "neon" ? "wire" : "alloy";
   const now = o.now ?? (() => Date.now());
   const fetchFn = o.fetch ?? ((...args) => fetch(...args));
   const device = () => o.device?.() ?? "desk";
@@ -16361,14 +16706,14 @@ function createDoorHall(o) {
   const changed = () => {
     for (const fn of [...watchers]) fn();
   };
-  const beyond = new THREE24.Group();
+  const beyond = new THREE25.Group();
   beyond.name = "hall-beyond";
   group.add(beyond);
   let beyondShows = null;
   let beyondWords = null;
   const end = { at: FIRST - DOOR_SPACING / 2, to: FIRST - DOOR_SPACING / 2, from: FIRST - DOOR_SPACING / 2, since: 0, s: 0 };
-  const dim = new THREE24.MeshBasicMaterial({ color: color.clone().multiplyScalar(0.22), toneMapped: false });
-  const lit = new THREE24.MeshBasicMaterial({ color, toneMapped: false });
+  const dim = new THREE25.MeshBasicMaterial({ color: color.clone().multiplyScalar(0.22), toneMapped: false });
+  const lit = new THREE25.MeshBasicMaterial({ color, toneMapped: false });
   const wallLook = typeof o.walls === "object" && o.walls ? o.walls : {};
   const walls = o.walls ? createGlowWalls({
     ...wallLook,
@@ -16400,12 +16745,12 @@ function createDoorHall(o) {
     beyondShows = shows;
     beyondWords = words;
     if (shows === "end") {
-      const arch = new THREE24.Mesh(wireFrameGeometry(), lit);
+      const arch = new THREE25.Mesh(wireFrameGeometry(), lit);
       beyond.add(arch);
     } else {
       for (let r = 0; r < PLACEHOLDER_ROWS; r++)
         for (const side of [-1, 1]) {
-          const arch = new THREE24.Mesh(wireFrameGeometry(), dim);
+          const arch = new THREE25.Mesh(wireFrameGeometry(), dim);
           arch.position.set(side * SIDE, 0, -DOOR_SPACING / 2 - r * DOOR_SPACING);
           arch.rotation.y = -side * Math.PI / 2;
           beyond.add(arch);
@@ -16429,9 +16774,9 @@ function createDoorHall(o) {
   const ask = () => {
     if (asking || done || disposed) return;
     asking = true;
-    const at3 = cursor;
+    const at4 = cursor;
     const mine = run2;
-    void Promise.resolve().then(() => o.feed(at3)).then(
+    void Promise.resolve().then(() => o.feed(at4)).then(
       (page) => {
         if (mine !== run2) return;
         asking = false;
@@ -16544,7 +16889,7 @@ function createDoorHall(o) {
     const door = doors2[index];
     const was = keptGates.get(index);
     keptGates.delete(index);
-    const gate = was ?? createPortalGate(door.destination, { label: label(index), color, textColor, frame: frame2 });
+    const gate = was ?? createPortalGate(door.destination, { label: label(index), color, textColor, frame: frame3 });
     gate.aimed = 0;
     const side = index % 2 === 0 ? -1 : 1;
     gate.group.position.set(side * SIDE, 0, rowZ(Math.floor(index / 2)));
@@ -16555,9 +16900,9 @@ function createDoorHall(o) {
     doorAt.set(gate, index);
     windows.set(index, gate.showThrough(null, { motion: () => moving() && !stillWater.has(index), field: color, keepPicture: true }));
     if (fresh.has(index) && moving()) {
-      const at3 = Math.max(t, nextArrival);
-      nextArrival = at3 + HALL_ARRIVING.gapS;
-      arriving.set(index, at3);
+      const at4 = Math.max(t, nextArrival);
+      nextArrival = at4 + HALL_ARRIVING.gapS;
+      arriving.set(index, at4);
       pose(gate, 0);
     } else {
       arriving.delete(index);
@@ -16619,7 +16964,7 @@ function createDoorHall(o) {
   };
   let floorEnd = 0;
   const floorTo = () => done ? -end.to + 0.6 : -end.to - DOOR_SPACING / 2 - (PLACEHOLDER_ROWS - 1) * DOOR_SPACING - 0.4;
-  const local3 = new THREE24.Vector3();
+  const local3 = new THREE25.Vector3();
   const update = (dt, head2) => {
     if (disposed) return;
     t += Math.max(0, Number.isFinite(dt) ? dt : 0);
@@ -16640,7 +16985,7 @@ function createDoorHall(o) {
     for (const [index, since] of arriving) {
       const gate = standing.get(index);
       if (!gate) continue;
-      const k = moving() ? THREE24.MathUtils.clamp((t - since) / HALL_ARRIVING.settleS, 0, 1) : 1;
+      const k = moving() ? THREE25.MathUtils.clamp((t - since) / HALL_ARRIVING.settleS, 0, 1) : 1;
       pose(gate, k);
       if (k >= 1) {
         arriving.delete(index);
@@ -16649,7 +16994,7 @@ function createDoorHall(o) {
     }
     for (let i = leaving2.length - 1; i >= 0; i--) {
       const l = leaving2[i];
-      const k = moving() ? THREE24.MathUtils.clamp(1 - (t - l.at) / HALL_ARRIVING.settleS, 0, 1) : 0;
+      const k = moving() ? THREE25.MathUtils.clamp(1 - (t - l.at) / HALL_ARRIVING.settleS, 0, 1) : 0;
       pose(l.gate, k);
       if (k <= 0) {
         leaving2.splice(i, 1);
@@ -16680,7 +17025,7 @@ function createDoorHall(o) {
           moved = true;
         }
     drawEnd();
-    const where = new THREE24.Vector3();
+    const where = new THREE25.Vector3();
     const byNear = [...standing.entries()].map(([index, gate]) => ({ index, far: gate.group.getWorldPosition(where).distanceTo(head2), asked: asked2.has(index) })).sort((a, b) => a.asked === b.asked ? a.far - b.far : a.asked ? -1 : 1);
     const moves = o.waterMost ?? HALL_WATER_MOST[device()];
     stillWater.clear();
@@ -16731,7 +17076,7 @@ function createDoorHall(o) {
     canStand(x, z) {
       if (disposed) return false;
       group.updateWorldMatrix(true, false);
-      const p = group.worldToLocal(new THREE24.Vector3(x, 0, z));
+      const p = group.worldToLocal(new THREE25.Vector3(x, 0, z));
       return Math.abs(p.x) < FLOOR_HALF && p.z <= FIRST && p.z >= Math.min(floorEnd, floorTo());
     },
     update,
@@ -16776,7 +17121,7 @@ function createDoorHall(o) {
         doorAt.delete(gate);
         const was = arriving.get(index);
         arriving.delete(index);
-        const k = was === void 0 ? 1 : THREE24.MathUtils.clamp((t - was) / HALL_ARRIVING.settleS, 0, 1);
+        const k = was === void 0 ? 1 : THREE25.MathUtils.clamp((t - was) / HALL_ARRIVING.settleS, 0, 1);
         if (moving() && k > 0) leaving2.push({ gate, window: window2, at: t - (1 - k) * HALL_ARRIVING.settleS });
         else {
           dropWindow(window2);
@@ -17064,15 +17409,15 @@ function followHall(hall, page) {
     menu.refresh();
     let verified = false;
     try {
-      const at3 = wellKnownUrl(world.url);
-      if (!mayFetchUnasked(at3)) throw new Error("not a public site");
-      const res = await fetchFn(at3, { credentials: "omit", referrerPolicy: "no-referrer", redirect: "error" });
+      const at4 = wellKnownUrl(world.url);
+      if (!mayFetchUnasked(at4)) throw new Error("not a public site");
+      const res = await fetchFn(at4, { credentials: "omit", referrerPolicy: "no-referrer", redirect: "error" });
       if (res.ok) {
         const text = await res.text();
         const bytes = new TextEncoder().encode(text).length;
         if (bytes <= LIMITS.manifestBytes) {
           const manifest = parseManifest2(JSON.parse(text), { byteLength: bytes });
-          verified = manifest.ok && verifyOrigin(world, manifest.value, at3).verified;
+          verified = manifest.ok && verifyOrigin(world, manifest.value, at4).verified;
         }
       }
     } catch {
@@ -17111,7 +17456,7 @@ function followHall(hall, page) {
 }
 
 // packages/sdk/src/input.ts
-import * as THREE25 from "three";
+import * as THREE26 from "three";
 
 // packages/sdk/src/actions.ts
 import { hypot as hypot8 } from "@nswp/core";
@@ -17531,25 +17876,25 @@ function drawnLast(root) {
 }
 function controllerModel(accent) {
   const b = new MeshBuilder().at();
-  b.tone = new THREE25.Color(1712684);
+  b.tone = new THREE26.Color(1712684);
   b.light = accent.clone();
-  const lean = new THREE25.Matrix4().makeRotationX(THREE25.MathUtils.degToRad(-52)).setPosition(0, -0.012, 0.022);
+  const lean = new THREE26.Matrix4().makeRotationX(THREE26.MathUtils.degToRad(-52)).setPosition(0, -0.012, 0.022);
   b.place(lean);
   b.lathe([[5e-4, -0.07], [0.014, -0.068], [0.018, -0.02], [0.017, 0.03], [0.012, 0.046], [5e-4, 0.048]], [0, 0, 0], 6, (row) => row === 1 ? { glow: 0.5 } : { shade: 0.9 + row % 2 * 0.2 });
-  b.place(new THREE25.Matrix4());
+  b.place(new THREE26.Matrix4());
   b.box([0.03, 0.022, 0.07], [0, 4e-3, -0.045], { bevel: 6e-3, shade: 1.05 });
   b.box([0.018, 0.012, 4e-3], [0, 4e-3, -0.082], { glow: 1 });
-  b.place(new THREE25.Matrix4().makeRotationX(THREE25.MathUtils.degToRad(64)).setPosition(0, 0.012, -0.04));
+  b.place(new THREE26.Matrix4().makeRotationX(THREE26.MathUtils.degToRad(64)).setPosition(0, 0.012, -0.04));
   b.lathe([[0.046, -4e-3], [0.052, 0], [0.046, 4e-3], [0.041, 0]], [0, 0, 0], 12, (row) => row === 1 ? { glow: 0.7 } : { shade: 0.85 });
   const metal = createAlloy(accent, { gloss: 0.6 });
-  const group = new THREE25.Group();
+  const group = new THREE26.Group();
   group.add(b.build(metal));
-  const light = () => new THREE25.MeshBasicMaterial({ color: accent.clone().multiplyScalar(0.2) });
-  const trigger = new THREE25.Mesh(new THREE25.BoxGeometry(0.012, 0.02, 0.014), light());
+  const light = () => new THREE26.MeshBasicMaterial({ color: accent.clone().multiplyScalar(0.2) });
+  const trigger = new THREE26.Mesh(new THREE26.BoxGeometry(0.012, 0.02, 0.014), light());
   trigger.position.set(0, -0.016, -0.036);
-  const squeeze = new THREE25.Mesh(new THREE25.BoxGeometry(8e-3, 0.03, 0.012), light());
+  const squeeze = new THREE26.Mesh(new THREE26.BoxGeometry(8e-3, 0.03, 0.012), light());
   squeeze.position.set(0, -0.034, 0.018);
-  squeeze.rotation.x = THREE25.MathUtils.degToRad(-52);
+  squeeze.rotation.x = THREE26.MathUtils.degToRad(-52);
   group.add(trigger, squeeze);
   unpointable(group);
   drawnLast(group);
@@ -17559,7 +17904,7 @@ var VIGNETTE_VERT = `varying float vFar; void main(){ vFar = length(position.xy)
 var VIGNETTE_FRAG = `uniform float uAmount; varying float vFar; void main(){ gl_FragColor = vec4(0.0, 0.0, 0.0, smoothstep(0.24, 0.42, vFar) * uAmount); }`;
 function createXrInput(opts) {
   const { renderer, rig, camera } = opts;
-  const accent = new THREE25.Color(opts.accent ?? 16758364);
+  const accent = new THREE26.Color(opts.accent ?? 16758364);
   const keeper = keepComfort({
     ...opts.controls ? { controls: opts.controls } : {},
     ...opts.arrivedIntense ? { arrivedIntense: true } : {},
@@ -17614,16 +17959,16 @@ function createXrInput(opts) {
   });
   const kindOf = (s) => !s.source ? "none" : s.source.hand ? "hand" : "controller";
   const handOf = (s) => s.source?.handedness === "left" || s.source?.handedness === "right" ? s.source.handedness : "none";
-  const jointShape = new THREE25.OctahedronGeometry(1, 1);
-  const jointDark = new THREE25.MeshBasicMaterial({ color: 2568767 });
-  const jointLit = new THREE25.MeshBasicMaterial({ color: accent });
+  const jointShape = new THREE26.OctahedronGeometry(1, 1);
+  const jointDark = new THREE26.MeshBasicMaterial({ color: 2568767 });
+  const jointLit = new THREE26.MeshBasicMaterial({ color: accent });
   const dressHand = (hand) => {
     for (const joint of hand.children) {
       if (joint.userData.nswpJoint) continue;
       joint.userData.nswpJoint = true;
       const name = String(joint.jointName ?? "");
       const tip = name.endsWith("-tip");
-      const mesh = new THREE25.Mesh(jointShape, tip ? jointLit : jointDark);
+      const mesh = new THREE26.Mesh(jointShape, tip ? jointLit : jointDark);
       const radius = joint.jointRadius;
       mesh.scale.setScalar(Math.min(0.02, Math.max(5e-3, (radius ?? 8e-3) * (tip ? 0.9 : 0.75))));
       unpointable(mesh);
@@ -17631,9 +17976,9 @@ function createXrInput(opts) {
       joint.add(mesh);
     }
   };
-  const vignette = new THREE25.Mesh(
-    new THREE25.RingGeometry(0.12, 3, 48, 4),
-    new THREE25.ShaderMaterial({ uniforms: { uAmount: { value: 0 } }, vertexShader: VIGNETTE_VERT, fragmentShader: VIGNETTE_FRAG, transparent: true, depthTest: false, depthWrite: false })
+  const vignette = new THREE26.Mesh(
+    new THREE26.RingGeometry(0.12, 3, 48, 4),
+    new THREE26.ShaderMaterial({ uniforms: { uAmount: { value: 0 } }, vertexShader: VIGNETTE_VERT, fragmentShader: VIGNETTE_FRAG, transparent: true, depthTest: false, depthWrite: false })
   );
   vignette.position.z = -0.4;
   vignette.renderOrder = 999;
@@ -17642,9 +17987,9 @@ function createXrInput(opts) {
   unpointable(vignette);
   camera.add(vignette);
   let narrow = 0;
-  const sheet = new THREE25.Mesh(
-    new THREE25.PlaneGeometry(4, 4),
-    new THREE25.MeshBasicMaterial({ color: 0, transparent: true, opacity: 0, depthTest: false, depthWrite: false })
+  const sheet = new THREE26.Mesh(
+    new THREE26.PlaneGeometry(4, 4),
+    new THREE26.MeshBasicMaterial({ color: 0, transparent: true, opacity: 0, depthTest: false, depthWrite: false })
   );
   sheet.position.z = -0.3;
   sheet.renderOrder = 1e3;
@@ -17693,8 +18038,8 @@ function createXrInput(opts) {
     } catch {
     }
   };
-  const headAt = new THREE25.Vector3();
-  const ahead = new THREE25.Vector3();
+  const headAt = new THREE26.Vector3();
+  const ahead = new THREE26.Vector3();
   const canStand = opts.canStand ?? (() => true);
   const walk = (right, forward2) => {
     camera.getWorldPosition(headAt);
@@ -17715,13 +18060,13 @@ function createXrInput(opts) {
   const handSamples = /* @__PURE__ */ new Map();
   let lastThrow = null;
   const flying = [];
-  const spun = new THREE25.Quaternion();
-  const spinAxis = new THREE25.Vector3();
+  const spun = new THREE26.Quaternion();
+  const spinAxis = new THREE26.Vector3();
   const swingWas = /* @__PURE__ */ new Map();
   const struckAt = /* @__PURE__ */ new WeakMap();
   let lastStrike = null;
   const blockingNow = /* @__PURE__ */ new Set();
-  const swingRay = new THREE25.Raycaster();
+  const swingRay = new THREE26.Raycaster();
   let solids = [];
   let solidsAt = -Infinity;
   const solidShapes = () => {
@@ -17743,20 +18088,20 @@ function createXrInput(opts) {
   };
   const lengthOf2 = (object) => {
     const mesh = object;
-    const size = new THREE25.Vector3(1, 0, 0);
+    const size = new THREE26.Vector3(1, 0, 0);
     if (mesh.isMesh && mesh.geometry) {
       mesh.geometry.boundingBox ?? mesh.geometry.computeBoundingBox();
       mesh.geometry.boundingBox?.getSize(size);
     }
-    const axis = size.x >= size.y && size.x >= size.z ? new THREE25.Vector3(1, 0, 0) : size.y >= size.z ? new THREE25.Vector3(0, 1, 0) : new THREE25.Vector3(0, 0, 1);
-    return axis.applyQuaternion(object.getWorldQuaternion(new THREE25.Quaternion()));
+    const axis = size.x >= size.y && size.x >= size.z ? new THREE26.Vector3(1, 0, 0) : size.y >= size.z ? new THREE26.Vector3(0, 1, 0) : new THREE26.Vector3(0, 0, 1);
+    return axis.applyQuaternion(object.getWorldQuaternion(new THREE26.Quaternion()));
   };
-  const box = new THREE25.Box3();
-  const ball = new THREE25.Sphere();
-  const handAt = new THREE25.Vector3();
-  const raycaster = new THREE25.Raycaster();
-  const turnOnly = new THREE25.Matrix4();
-  const HOLD_AT = new THREE25.Vector3(0, 0, -0.06);
+  const box = new THREE26.Box3();
+  const ball = new THREE26.Sphere();
+  const handAt = new THREE26.Vector3();
+  const raycaster = new THREE26.Raycaster();
+  const turnOnly = new THREE26.Matrix4();
+  const HOLD_AT = new THREE26.Vector3(0, 0, -0.06);
   const FAR_REACH = 6;
   const isHeld = (object) => [...held2.values()].some((h) => h.thing.object === object);
   const grab = (slot, by) => {
@@ -17816,7 +18161,7 @@ function createXrInput(opts) {
     const parent = h.thing.release === "throw" ? opts.scene : h.home.parent ?? opts.scene;
     parent.attach(object);
     if (h.thing.release === "return") returning.push({ object, from: object.position.clone(), fromQ: object.quaternion.clone(), to: h.home.position, toQ: h.home.quaternion, t: 0 });
-    else if (h.thing.release === "throw") flying.push({ object, velocity: new THREE25.Vector3(...thrown.velocity), spin: new THREE25.Vector3(...thrown.spin), floor: opts.rig.getWorldPosition(new THREE25.Vector3()).y, t: 0 });
+    else if (h.thing.release === "throw") flying.push({ object, velocity: new THREE26.Vector3(...thrown.velocity), spin: new THREE26.Vector3(...thrown.spin), floor: opts.rig.getWorldPosition(new THREE26.Vector3()).y, t: 0 });
     pulse(slot, 0.25, 20);
     h.thing.onRelease?.(slot, thrown);
   }
@@ -17902,10 +18247,10 @@ function createXrInput(opts) {
         const s = slots[slot];
         if (!s) continue;
         const hand = s.grip.visible ? s.grip : s.ray;
-        const at3 = hand.getWorldPosition(new THREE25.Vector3());
-        const turn3 = hand.getWorldQuaternion(new THREE25.Quaternion());
+        const at4 = hand.getWorldPosition(new THREE26.Vector3());
+        const turn3 = hand.getWorldQuaternion(new THREE26.Quaternion());
         const kept2 = handSamples.get(slot) ?? [];
-        kept2.push({ t: handClock, at: [at3.x, at3.y, at3.z], turn: [turn3.x, turn3.y, turn3.z, turn3.w] });
+        kept2.push({ t: handClock, at: [at4.x, at4.y, at4.z], turn: [turn3.x, turn3.y, turn3.z, turn3.w] });
         while (kept2.length > HAND_SAMPLES_KEPT || kept2.length > 2 && handClock - kept2[0].t > THROW_WINDOW * 2) kept2.shift();
         handSamples.set(slot, kept2);
       }
@@ -17935,13 +18280,13 @@ function createXrInput(opts) {
           }
         }
         if (thing.blocks) {
-          const eyes = camera.getWorldPosition(new THREE25.Vector3());
-          const facing2 = new THREE25.Vector3(0, 0, -1).applyQuaternion(camera.getWorldQuaternion(new THREE25.Quaternion()));
-          const on = isBlocking(eyes.toArray(), facing2.toArray(), ball.center.toArray(), lengthOf2(thing.object).toArray());
-          if (on !== blockingNow.has(slot)) {
-            if (on) blockingNow.add(slot);
+          const eyes = camera.getWorldPosition(new THREE26.Vector3());
+          const facing2 = new THREE26.Vector3(0, 0, -1).applyQuaternion(camera.getWorldQuaternion(new THREE26.Quaternion()));
+          const on2 = isBlocking(eyes.toArray(), facing2.toArray(), ball.center.toArray(), lengthOf2(thing.object).toArray());
+          if (on2 !== blockingNow.has(slot)) {
+            if (on2) blockingNow.add(slot);
             else blockingNow.delete(slot);
-            thing.onBlock?.(slot, on);
+            thing.onBlock?.(slot, on2);
           }
         }
       }
@@ -17951,18 +18296,18 @@ function createXrInput(opts) {
         const f = flying[i];
         f.t += dt;
         f.velocity.y -= 9.8 * dt;
-        const at3 = f.object.position;
-        const nextX = at3.x + f.velocity.x * dt;
-        const nextZ = at3.z + f.velocity.z * dt;
-        if (opts.canFlyThrough ? !opts.canFlyThrough(nextX, nextZ, at3.y) : !canStand(nextX, nextZ)) f.velocity.x = f.velocity.z = 0;
-        at3.x += f.velocity.x * dt;
-        at3.y += f.velocity.y * dt;
-        at3.z += f.velocity.z * dt;
+        const at4 = f.object.position;
+        const nextX = at4.x + f.velocity.x * dt;
+        const nextZ = at4.z + f.velocity.z * dt;
+        if (opts.canFlyThrough ? !opts.canFlyThrough(nextX, nextZ, at4.y) : !canStand(nextX, nextZ)) f.velocity.x = f.velocity.z = 0;
+        at4.x += f.velocity.x * dt;
+        at4.y += f.velocity.y * dt;
+        at4.z += f.velocity.z * dt;
         const rate = f.spin.length();
         if (rate > 1e-6) f.object.quaternion.premultiply(spun.setFromAxisAngle(spinAxis.copy(f.spin).divideScalar(rate), rate * dt));
         box.setFromObject(f.object);
         if (box.min.y <= f.floor) {
-          at3.y += f.floor - box.min.y;
+          at4.y += f.floor - box.min.y;
           flying.splice(i, 1);
         } else if (f.t > 10) flying.splice(i, 1);
       }
@@ -18100,9 +18445,9 @@ function worldPlay(play, o) {
       const n = (calls.get(id) ?? 0) + 1;
       calls.set(id, n);
       const newest = () => calls.get(id) === n;
-      const at3 = { id, head: body.head, ...body.eye ? { eye: body.eye } : {} };
+      const at4 = { id, head: body.head, ...body.eye ? { eye: body.eye } : {} };
       if (!item) {
-        p.bodyHolds({ ...at3, held: null }, null);
+        p.bodyHolds({ ...at4, held: null }, null);
         holding2.get(id)?.removeFromParent();
         holding2.delete(id);
         places.delete(id);
@@ -18125,7 +18470,7 @@ function worldPlay(play, o) {
       holding2.get(id)?.removeFromParent();
       body.hand.add(model);
       holding2.set(id, model);
-      p.bodyHolds({ ...at3, held: model }, described);
+      p.bodyHolds({ ...at4, held: model }, described);
       return model;
     },
     sendFor(id, s) {
@@ -18135,10 +18480,10 @@ function worldPlay(play, o) {
 }
 
 // packages/sdk/src/panels.ts
-import * as THREE28 from "three";
+import * as THREE29 from "three";
 
 // packages/sdk/src/keyboard.ts
-import * as THREE26 from "three";
+import * as THREE27 from "three";
 
 // packages/sdk/src/panel-store.ts
 import { hypot as hypot11, hypot3 as hypot36 } from "@nswp/core";
@@ -18153,8 +18498,8 @@ function cleanLook(input) {
   return { opacity: finite2(l.opacity) ? clamp(l.opacity, 0.15, 1) : 1, dark: finite2(l.dark) ? clamp(l.dark, 0, 1) : 1 };
 }
 function nextLook(now) {
-  const at3 = PANEL_LOOKS.findIndex((l) => Math.abs(l.opacity - now.opacity) < 0.01 && Math.abs(l.dark - now.dark) < 0.01);
-  return PANEL_LOOKS[(at3 + 1) % PANEL_LOOKS.length];
+  const at4 = PANEL_LOOKS.findIndex((l) => Math.abs(l.opacity - now.opacity) < 0.01 && Math.abs(l.dark - now.dark) < 0.01);
+  return PANEL_LOOKS[(at4 + 1) % PANEL_LOOKS.length];
 }
 var PANEL_LIMITS = {
   count: 24,
@@ -18179,11 +18524,11 @@ function tidy(text, max, lines = false) {
 function cleanPlace(input) {
   if (!input || typeof input !== "object") return null;
   const p = input;
-  const at3 = p.position;
-  if (!Array.isArray(at3) || at3.length !== 3 || !at3.every(finite2) || at3.some((n) => Math.abs(n) > PANEL_LIMITS.reach)) return null;
+  const at4 = p.position;
+  if (!Array.isArray(at4) || at4.length !== 3 || !at4.every(finite2) || at4.some((n) => Math.abs(n) > PANEL_LIMITS.reach)) return null;
   if (!finite2(p.width)) return null;
   return {
-    position: [at3[0], at3[1], at3[2]],
+    position: [at4[0], at4[1], at4[2]],
     yaw: finite2(p.yaw) ? (p.yaw % 360 + 360) % 360 : 0,
     pitch: finite2(p.pitch) ? clamp(p.pitch, -60, 60) : 0,
     width: clamp(p.width, PANEL_LIMITS.minWidth, PANEL_LIMITS.maxWidth)
@@ -18239,8 +18584,8 @@ function tagAlong(now, head2, dt, o = {}) {
     moving
   };
 }
-function facing(at3, head2) {
-  const [dx, dy, dz] = [head2[0] - at3[0], head2[1] - at3[1], head2[2] - at3[2]];
+function facing(at4, head2) {
+  const [dx, dy, dz] = [head2[0] - at4[0], head2[1] - at4[1], head2[2] - at4[2]];
   const flat = hypot11(dx, dz);
   if (flat < 1e-6) return { yaw: 0, pitch: 0 };
   const deg = 180 / Math.PI;
@@ -18295,8 +18640,8 @@ function cleanLibrary(input) {
 }
 function libraryPage(items, page, perPage) {
   const pages2 = Math.max(1, Math.ceil(items.length / perPage));
-  const at3 = Math.min(pages2 - 1, Math.max(0, Math.floor(page)));
-  return { items: items.slice(at3 * perPage, (at3 + 1) * perPage), page: at3, pages: pages2 };
+  const at4 = Math.min(pages2 - 1, Math.max(0, Math.floor(page)));
+  return { items: items.slice(at4 * perPage, (at4 + 1) * perPage), page: at4, pages: pages2 };
 }
 
 // packages/sdk/src/keyboard.ts
@@ -18313,18 +18658,18 @@ var KEYS = 520;
 var LIVE_STRIP = 92;
 var WIDTH = 0.8;
 function createKeyboard(o) {
-  const accent = `#${new THREE26.Color(o.accent ?? 16758364).getHexString()}`;
+  const accent = `#${new THREE27.Color(o.accent ?? 16758364).getHexString()}`;
   const ink = o.textColor ?? "#eef5fb";
   const canvas = document.createElement("canvas");
   canvas.width = W;
   canvas.height = SHOW + KEYS;
   const g = canvas.getContext("2d");
-  const texture = new THREE26.CanvasTexture(canvas);
-  texture.colorSpace = THREE26.SRGBColorSpace;
+  const texture = new THREE27.CanvasTexture(canvas);
+  texture.colorSpace = THREE27.SRGBColorSpace;
   texture.anisotropy = 8;
-  const board = new THREE26.Mesh(new THREE26.PlaneGeometry(WIDTH, WIDTH * canvas.height / W), new THREE26.MeshBasicMaterial({ map: texture, toneMapped: false, transparent: true }));
+  const board = new THREE27.Mesh(new THREE27.PlaneGeometry(WIDTH, WIDTH * canvas.height / W), new THREE27.MeshBasicMaterial({ map: texture, toneMapped: false, transparent: true }));
   board.name = "keyboard";
-  const group = new THREE26.Group();
+  const group = new THREE27.Group();
   group.name = "keyboard";
   group.add(board);
   group.visible = false;
@@ -18372,8 +18717,8 @@ function createKeyboard(o) {
     for (const k of keys) {
       const [x, y, w, h] = [k.x * W, SHOW + k.y * KEYS, k.width * W, k.height * KEYS];
       const shift = live ? live.keys.shift : entry.shift;
-      const on = aimed === k.id || k.kind === "shift" && shift !== "off" || k.kind === "ctrl" && !!live?.keys.ctrl || k.kind === "mic" && voice.state !== "idle";
-      g.fillStyle = on ? accent : k.kind === "char" || k.kind === "space" ? "#162231" : k.kind === "done" ? "#24384c" : "#0e1722";
+      const on2 = aimed === k.id || k.kind === "shift" && shift !== "off" || k.kind === "ctrl" && !!live?.keys.ctrl || k.kind === "mic" && voice.state !== "idle";
+      g.fillStyle = on2 ? accent : k.kind === "char" || k.kind === "space" ? "#162231" : k.kind === "done" ? "#24384c" : "#0e1722";
       g.beginPath();
       g.roundRect(x, y, w, h, 16);
       g.fill();
@@ -18381,7 +18726,7 @@ function createKeyboard(o) {
         g.fillStyle = "#04070b";
         g.fillRect(x + w / 2 - 22, y + h - 16, 44, 5);
       }
-      g.fillStyle = on ? "#04070b" : ink;
+      g.fillStyle = on2 ? "#04070b" : ink;
       g.textAlign = "center";
       g.textBaseline = "middle";
       g.font = k.kind === "char" ? "44px system-ui, sans-serif" : "bold 28px system-ui, sans-serif";
@@ -18465,17 +18810,17 @@ function createKeyboard(o) {
     field.focus();
   };
   const unheard = voice.subscribe(() => done || live ? lay() : void 0);
-  const at3 = new THREE26.Vector3();
-  const facing2 = new THREE26.Vector3();
-  const local3 = new THREE26.Vector3();
+  const at4 = new THREE27.Vector3();
+  const facing2 = new THREE27.Vector3();
+  const local3 = new THREE27.Vector3();
   const putUp = (under = false) => {
-    o.camera.getWorldPosition(at3);
+    o.camera.getWorldPosition(at4);
     o.camera.getWorldDirection(facing2);
     facing2.y = 0;
     if (facing2.lengthSq() < 1e-6) facing2.set(0, 0, -1);
     facing2.normalize();
     const reach = under ? 0.62 : 0.68;
-    group.position.set(at3.x + facing2.x * reach, Math.max(under ? 0.42 : 0.5, at3.y - (under ? 0.58 : 0.4)), at3.z + facing2.z * reach);
+    group.position.set(at4.x + facing2.x * reach, Math.max(under ? 0.42 : 0.5, at4.y - (under ? 0.58 : 0.4)), at4.z + facing2.z * reach);
     group.rotation.set((under ? -42 : -32) * (Math.PI / 180), Math.atan2(-facing2.x, -facing2.z), 0, "YXZ");
     group.visible = true;
   };
@@ -18595,7 +18940,7 @@ function createKeyboard(o) {
 }
 
 // packages/sdk/src/library.ts
-import * as THREE27 from "three";
+import * as THREE28 from "three";
 async function thumbnail(file, kind) {
   const draw2 = (source, w, h) => {
     if (!w || !h) return "";
@@ -18641,7 +18986,7 @@ var TOP2 = 96;
 var FOOT = 104;
 var WIDTH2 = 1.1;
 function createLibrary(o) {
-  const accent = `#${new THREE27.Color(o.accent ?? 16758364).getHexString()}`;
+  const accent = `#${new THREE28.Color(o.accent ?? 16758364).getHexString()}`;
   const ink = o.textColor ?? "#eef5fb";
   let items = [];
   if (o.keep) {
@@ -18663,12 +19008,12 @@ function createLibrary(o) {
   canvas.width = W2;
   canvas.height = H;
   const g = canvas.getContext("2d");
-  const texture = new THREE27.CanvasTexture(canvas);
-  texture.colorSpace = THREE27.SRGBColorSpace;
+  const texture = new THREE28.CanvasTexture(canvas);
+  texture.colorSpace = THREE28.SRGBColorSpace;
   texture.anisotropy = 8;
-  const board = new THREE27.Mesh(new THREE27.PlaneGeometry(WIDTH2, WIDTH2 * H / W2), new THREE27.MeshBasicMaterial({ map: texture, toneMapped: false }));
+  const board = new THREE28.Mesh(new THREE28.PlaneGeometry(WIDTH2, WIDTH2 * H / W2), new THREE28.MeshBasicMaterial({ map: texture, toneMapped: false }));
   board.name = "library";
-  const group = new THREE27.Group();
+  const group = new THREE28.Group();
   group.name = "library";
   group.add(board);
   group.visible = false;
@@ -18704,9 +19049,9 @@ function createLibrary(o) {
     g.textAlign = "left";
     g.font = "bold 40px system-ui, sans-serif";
     g.fillText(removing ? "Select one to remove it" : "Your pictures and video", 36, TOP2 / 2 + 2, W2 - 200);
-    const button = (id, label, x, y, w, h, on = false) => {
+    const button = (id, label, x, y, w, h, on2 = false) => {
       regions.push({ id, x, y, w, h });
-      const lit = aimed === id || on;
+      const lit = aimed === id || on2;
       g.fillStyle = lit ? accent : "#162231";
       g.beginPath();
       g.roundRect(x, y, w, h, 16);
@@ -18776,8 +19121,8 @@ function createLibrary(o) {
     if (items.length) button("removing", removing ? "Stop removing" : "Remove one", W2 - 300, fy, 276, FOOT - 28, removing);
     texture.needsUpdate = true;
   };
-  const at3 = new THREE27.Vector3();
-  const facing2 = new THREE27.Vector3();
+  const at4 = new THREE28.Vector3();
+  const facing2 = new THREE28.Vector3();
   const api = {
     group,
     list: () => items,
@@ -18808,12 +19153,12 @@ function createLibrary(o) {
       aimed = null;
       stale = true;
       if (v) {
-        o.camera.getWorldPosition(at3);
+        o.camera.getWorldPosition(at4);
         o.camera.getWorldDirection(facing2);
         facing2.y = 0;
         if (facing2.lengthSq() < 1e-6) facing2.set(0, 0, -1);
         facing2.normalize();
-        group.position.set(at3.x + facing2.x * 1.15, Math.max(0.8, at3.y - 0.05), at3.z + facing2.z * 1.15);
+        group.position.set(at4.x + facing2.x * 1.15, Math.max(0.8, at4.y - 0.05), at4.z + facing2.z * 1.15);
         group.rotation.set(0, Math.atan2(-facing2.x, -facing2.z), 0);
       }
       o.onChange?.();
@@ -18851,7 +19196,7 @@ function createLibrary(o) {
       if (!r || !group.visible) return null;
       const height = WIDTH2 * H / W2;
       group.updateMatrixWorld(true);
-      return board.localToWorld(new THREE27.Vector3(((r.x + r.w / 2) / W2 - 0.5) * WIDTH2, (0.5 - (r.y + r.h / 2) / H) * height, 0));
+      return board.localToWorld(new THREE28.Vector3(((r.x + r.w / 2) / W2 - 0.5) * WIDTH2, (0.5 - (r.y + r.h / 2) / H) * height, 0));
     },
     info: () => ({ showing: group.visible, page, pages: libraryPage(items, page, COLS * ROWS).pages, removing, cells: regions.map((r) => r.id) }),
     update() {
@@ -18877,8 +19222,8 @@ function canvasTexture(width, height, draw2) {
   canvas.width = width;
   canvas.height = height;
   draw2(canvas.getContext("2d"), width, height);
-  const texture = new THREE28.CanvasTexture(canvas);
-  texture.colorSpace = THREE28.SRGBColorSpace;
+  const texture = new THREE29.CanvasTexture(canvas);
+  texture.colorSpace = THREE29.SRGBColorSpace;
   texture.anisotropy = 8;
   return texture;
 }
@@ -18964,9 +19309,9 @@ function barTexture(title, ink) {
   });
 }
 function createPanels(o) {
-  const accent = new THREE28.Color(o.accent ?? 16758364);
+  const accent = new THREE29.Color(o.accent ?? 16758364);
   const ink = o.textColor ?? "#eef5fb";
-  const root = new THREE28.Group();
+  const root = new THREE29.Group();
   root.name = "panels";
   o.scene.add(root);
   const live = /* @__PURE__ */ new Map();
@@ -18975,13 +19320,13 @@ function createPanels(o) {
   const glyph = (g) => glyphs.get(g) ?? (glyphs.set(g, glyphTexture(g, ink)), glyphs.get(g));
   const frameShape = (() => {
     const b = new MeshBuilder().at();
-    b.tone = new THREE28.Color(1186340);
+    b.tone = new THREE29.Color(1186340);
     b.light = accent.clone();
     b.box([1, 1, 0.022], [0, 0, 0], { bevel: 8e-3 });
     return b.geometry();
   })();
-  const head2 = new THREE28.Vector3();
-  const at3 = new THREE28.Vector3();
+  const head2 = new THREE29.Vector3();
+  const at4 = new THREE29.Vector3();
   const headV3 = () => {
     o.camera.getWorldPosition(head2);
     return [head2.x, head2.y, head2.z];
@@ -19025,10 +19370,10 @@ function createPanels(o) {
       p.bar.quaternion.identity();
       p.bar.scale.set(1, 1, 1);
     }
-    const frame2 = p.group.getObjectByName("frame");
-    if (frame2) {
-      frame2.scale.set(1.03, h + BAR + GAP + 0.03, 1);
-      frame2.position.set(0, (BAR + GAP) / 2, -0.014);
+    const frame3 = p.group.getObjectByName("frame");
+    if (frame3) {
+      frame3.scale.set(1.03, h + BAR + GAP + 0.03, 1);
+      frame3.position.set(0, (BAR + GAP) / 2, -0.014);
     }
     let x = 0.5 - BUTTON / 2 - 0.012;
     for (const name of ["close", "larger", "smaller", "glass", "pin"]) {
@@ -19057,8 +19402,8 @@ function createPanels(o) {
     material.depthWrite = solid;
     p.dark.value = p.seeThrough.dark;
     p.body.renderOrder = solid ? 0 : 2;
-    const frame2 = p.group.getObjectByName("frame");
-    if (frame2) frame2.visible = solid;
+    const frame3 = p.group.getObjectByName("frame");
+    if (frame3) frame3.visible = solid;
     material.needsUpdate = true;
   };
   const seeThroughDark = (material, dark) => {
@@ -19070,10 +19415,10 @@ function createPanels(o) {
   };
   const presenting = () => !!o.session?.();
   let follow = null;
-  const anchorAt = new THREE28.Vector3();
-  const anchorTurn = new THREE28.Quaternion();
-  const offset = new THREE28.Vector3();
-  const UP = new THREE28.Vector3(0, 1, 0);
+  const anchorAt = new THREE29.Vector3();
+  const anchorTurn = new THREE29.Quaternion();
+  const offset = new THREE29.Vector3();
+  const UP = new THREE29.Vector3(0, 1, 0);
   const anchor = (dt) => {
     o.camera.getWorldPosition(anchorAt);
     if (!presenting()) {
@@ -19081,8 +19426,8 @@ function createPanels(o) {
       follow = null;
       return;
     }
-    o.camera.getWorldDirection(at3);
-    const head3 = { position: anchorAt.toArray(), yaw: Math.atan2(-at3.x, -at3.z) / DEG };
+    o.camera.getWorldDirection(at4);
+    const head3 = { position: anchorAt.toArray(), yaw: Math.atan2(-at4.x, -at4.z) / DEG };
     follow = follow ? tagAlong(follow, head3, dt) : { ...head3, turning: false, moving: false };
     anchorAt.set(...follow.position);
     anchorTurn.setFromAxisAngle(UP, follow.yaw * DEG);
@@ -19114,22 +19459,22 @@ function createPanels(o) {
     save();
     if (p.source.kind === "custom") p.source.onClose?.();
   };
-  const flat = (texture, w = 1, h = 1) => new THREE28.Mesh(new THREE28.PlaneGeometry(w, h), new THREE28.MeshBasicMaterial({ map: texture, color: texture ? 16777215 : 659480, toneMapped: false }));
+  const flat = (texture, w = 1, h = 1) => new THREE29.Mesh(new THREE29.PlaneGeometry(w, h), new THREE29.MeshBasicMaterial({ map: texture, color: texture ? 16777215 : 659480, toneMapped: false }));
   const open = (content, opts = {}) => {
     const source = content.kind === "custom" ? content : cleanSource(content);
     if (!source) throw new Error("nswp-sdk: a panel needs something to show (a note with words, or a picture or video with an address).");
     if (live.size >= PANEL_LIMITS.count && !(opts.id && live.has(opts.id))) throw new Error(`nswp-sdk: ${PANEL_LIMITS.count} panels are open. Put one away first.`);
     const id = opts.id ?? newId();
     live.get(id)?.close();
-    const group = new THREE28.Group();
+    const group = new THREE29.Group();
     group.name = `panel:${id}`;
     const body = flat(null);
     body.name = `${id}:body`;
     const bar = flat(barTexture(source.title || (source.kind === "note" ? "Note" : source.kind === "picture" ? "Picture" : source.kind === "video" ? "Video" : ""), ink), 1, BAR);
     bar.name = `${id}:bar`;
-    const frame2 = new THREE28.Mesh(frameShape, metal);
-    frame2.name = "frame";
-    frame2.raycast = () => {
+    const frame3 = new THREE29.Mesh(frameShape, metal);
+    frame3.name = "frame";
+    frame3.raycast = () => {
     };
     const buttons = /* @__PURE__ */ new Map();
     const button = (name, g) => {
@@ -19146,7 +19491,7 @@ function createPanels(o) {
     const dark = { value: 1 };
     seeThroughDark(body.material, dark);
     if (source.kind === "video") button("play", "play");
-    group.add(frame2, body, bar);
+    group.add(frame3, body, bar);
     root.add(group);
     const p = {
       id,
@@ -19175,13 +19520,13 @@ function createPanels(o) {
       get pin() {
         return p.pinAt ? [...p.pinAt] : null;
       },
-      setPinned(on) {
-        p.pinAt = on ? pinFrom(p) : null;
+      setPinned(on2) {
+        p.pinAt = on2 ? pinFrom(p) : null;
         lit(p);
         save();
       },
       place() {
-        const e = new THREE28.Euler().setFromQuaternion(group.quaternion, "YXZ");
+        const e = new THREE29.Euler().setFromQuaternion(group.quaternion, "YXZ");
         const round2 = (n) => Math.round(n * 1e3) / 1e3;
         return { position: group.position.toArray().map(round2), yaw: round2((e.y / DEG % 360 + 360) % 360), pitch: round2(e.x / DEG), width: round2(p.width) };
       },
@@ -19203,8 +19548,8 @@ function createPanels(o) {
       applyLook(p);
     };
     if (source.kind === "note") {
-      const drawn3 = noteTexture(source, ink);
-      show(drawn3.texture, drawn3.aspect);
+      const drawn4 = noteTexture(source, ink);
+      show(drawn4.texture, drawn4.aspect);
     } else if (source.kind === "custom") show(source.texture, source.aspect);
     else {
       void (async () => {
@@ -19219,8 +19564,8 @@ function createPanels(o) {
           const image = new Image();
           image.onload = () => {
             if (!live.has(id)) return;
-            const texture = new THREE28.Texture(image);
-            texture.colorSpace = THREE28.SRGBColorSpace;
+            const texture = new THREE29.Texture(image);
+            texture.colorSpace = THREE29.SRGBColorSpace;
             texture.needsUpdate = true;
             show(texture, image.naturalWidth / Math.max(1, image.naturalHeight));
           };
@@ -19233,8 +19578,8 @@ function createPanels(o) {
           p.video = video;
           video.addEventListener("loadedmetadata", () => {
             if (!live.has(id) || !video.videoWidth) return;
-            const texture = new THREE28.VideoTexture(video);
-            texture.colorSpace = THREE28.SRGBColorSpace;
+            const texture = new THREE29.VideoTexture(video);
+            texture.colorSpace = THREE29.SRGBColorSpace;
             show(texture, video.videoWidth / video.videoHeight);
           });
           const mark = () => {
@@ -19250,7 +19595,7 @@ function createPanels(o) {
     }
     layout(p);
     const given = opts.place ? { ...opts.place } : {};
-    if (!given.position) given.position = inFront(headV3(), o.camera.getWorldDirection(at3).x === 0 && at3.z === 0 ? 0 : Math.atan2(-at3.x, -at3.z) / DEG, live.size - 1);
+    if (!given.position) given.position = inFront(headV3(), o.camera.getWorldDirection(at4).x === 0 && at4.z === 0 ? 0 : Math.atan2(-at4.x, -at4.z) / DEG, live.size - 1);
     setPlace(p, given);
     if (given.yaw === void 0) turnToFace(p);
     if (o.input) {
@@ -19298,12 +19643,12 @@ function createPanels(o) {
     const p = live.get(hit.slice(0, cut));
     return p ? [p, hit.slice(cut + 1)] : null;
   };
-  const tint = (hit, on) => {
+  const tint = (hit, on2) => {
     const found = hit ? find(hit) : null;
     const mesh = found?.[0].buttons.get(found[1]);
-    if (mesh) mesh.material.color.copy(on || found[1] === "pin" && found[0].pinAt ? accent : new THREE28.Color(16777215));
+    if (mesh) mesh.material.color.copy(on2 || found[1] === "pin" && found[0].pinAt ? accent : new THREE29.Color(16777215));
   };
-  const lit = (p) => p.buttons.get("pin").material.color.copy(p.pinAt ? accent : new THREE28.Color(16777215));
+  const lit = (p) => p.buttons.get("pin").material.color.copy(p.pinAt ? accent : new THREE29.Color(16777215));
   const api = {
     open,
     async openFile(file) {
@@ -19371,8 +19716,8 @@ function createPanels(o) {
       if (phase === "move") {
         const p = drag.p;
         const down = (1 / p.aspect / 2 + GAP + BAR / 2) * p.width;
-        raycaster.ray.at(drag.far, at3);
-        p.group.position.set(at3.x, at3.y - down, at3.z);
+        raycaster.ray.at(drag.far, at4);
+        p.group.position.set(at4.x, at4.y - down, at4.z);
         turnToFace(p);
         drag.moved = true;
         return true;
@@ -19398,9 +19743,9 @@ function createPanels(o) {
       }
       for (const p of live.values()) {
         if (!p.held) continue;
-        p.bar.getWorldPosition(at3);
+        p.bar.getWorldPosition(at4);
         const down = (1 / p.aspect / 2 + GAP + BAR / 2) * p.width;
-        p.group.position.set(at3.x, at3.y - down, at3.z);
+        p.group.position.set(at4.x, at4.y - down, at4.z);
         turnToFace(p);
       }
     },
@@ -19536,14 +19881,14 @@ function addPanelControls(controls, panels, o) {
 }
 
 // packages/sdk/src/floor-mark.ts
-import * as THREE29 from "three";
+import * as THREE30 from "three";
 var MOST3 = 140;
 var TURNS = 16;
 function createFloorMarks(accent, opts = {}) {
   const y = opts.height ?? 0.02;
-  const group = new THREE29.Group();
+  const group = new THREE30.Group();
   group.name = "floor-marks";
-  const paint = (opacity) => new THREE29.MeshBasicMaterial({ color: accent, transparent: true, opacity, depthTest: false, depthWrite: false });
+  const paint = (opacity) => new THREE30.MeshBasicMaterial({ color: accent, transparent: true, opacity, depthTest: false, depthWrite: false });
   const flat = (o) => {
     o.rotation.x = -Math.PI / 2;
     o.renderOrder = 5;
@@ -19553,19 +19898,19 @@ function createFloorMarks(accent, opts = {}) {
     group.add(o);
     return o;
   };
-  const ring = flat(new THREE29.Mesh(new THREE29.RingGeometry(0.26, 0.34, 48), paint(0.85)));
-  const dot = flat(new THREE29.Mesh(new THREE29.CircleGeometry(0.14, 28), paint(0.95)));
-  const halo = flat(new THREE29.Mesh(new THREE29.RingGeometry(0.26, 0.3, 48), paint(0.7)));
-  const line = flat(new THREE29.InstancedMesh(new THREE29.CircleGeometry(0.07, 14), paint(0.8), MOST3));
+  const ring = flat(new THREE30.Mesh(new THREE30.RingGeometry(0.26, 0.34, 48), paint(0.85)));
+  const dot = flat(new THREE30.Mesh(new THREE30.CircleGeometry(0.14, 28), paint(0.95)));
+  const halo = flat(new THREE30.Mesh(new THREE30.RingGeometry(0.26, 0.3, 48), paint(0.7)));
+  const line = flat(new THREE30.InstancedMesh(new THREE30.CircleGeometry(0.07, 14), paint(0.8), MOST3));
   line.rotation.x = 0;
   line.frustumCulled = false;
-  const knots = flat(new THREE29.InstancedMesh(new THREE29.RingGeometry(0.1, 0.15, 24), paint(0.85), TURNS));
+  const knots = flat(new THREE30.InstancedMesh(new THREE30.RingGeometry(0.1, 0.15, 24), paint(0.85), TURNS));
   knots.rotation.x = 0;
   knots.frustumCulled = false;
-  const place = new THREE29.Matrix4();
-  const lie = new THREE29.Quaternion().setFromEuler(new THREE29.Euler(-Math.PI / 2, 0, 0));
-  const at3 = new THREE29.Vector3();
-  const one = new THREE29.Vector3(1, 1, 1);
+  const place = new THREE30.Matrix4();
+  const lie = new THREE30.Quaternion().setFromEuler(new THREE30.Euler(-Math.PI / 2, 0, 0));
+  const at4 = new THREE30.Vector3();
+  const one = new THREE30.Vector3(1, 1, 1);
   let shown2 = { ring: null, dot: null, dots: 0, turns: 0 };
   return {
     group,
@@ -19587,11 +19932,11 @@ function createFloorMarks(accent, opts = {}) {
         let from = o.from;
         way.forEach((spot, leg) => {
           for (const [x, z] of dotsBetween(from[0], from[1], spot[0], spot[1], { most: MOST3 - dots, clear: leg === 0 ? 0.45 : 0.32, short: leg === way.length - 1 ? 0.3 : 0.32 })) {
-            place.compose(at3.set(x, y, z), lie, one);
+            place.compose(at4.set(x, y, z), lie, one);
             line.setMatrixAt(dots++, place);
           }
           if (leg < way.length - 1 && turns < TURNS) {
-            place.compose(at3.set(spot[0], y, spot[1]), lie, one);
+            place.compose(at4.set(spot[0], y, spot[1]), lie, one);
             knots.setMatrixAt(turns++, place);
           }
           from = spot;
@@ -19719,14 +20064,14 @@ function floorFor(ax, az, x, z) {
   const r = (ps) => ps.map(([px, pz]) => [round(px), round(pz)]);
   return { floor: r(points), between: r(between) };
 }
-function hides(at3, door, spot, doorHalf = MAIN_DOOR_ROOM.doorHalf) {
-  const lx = door[0] - at3[0];
-  const lz = door[1] - at3[1];
+function hides(at4, door, spot, doorHalf = MAIN_DOOR_ROOM.doorHalf) {
+  const lx = door[0] - at4[0];
+  const lz = door[1] - at4[1];
   const len = Math.hypot(lx, lz);
   if (len < 1e-6) return false;
-  const along = ((spot[0] - at3[0]) * lx + (spot[1] - at3[1]) * lz) / len;
+  const along = ((spot[0] - at4[0]) * lx + (spot[1] - at4[1]) * lz) / len;
   if (along <= 0 || along >= len) return false;
-  const off = Math.abs((spot[0] - at3[0]) * lz - (spot[1] - at3[1]) * lx) / len;
+  const off = Math.abs((spot[0] - at4[0]) * lz - (spot[1] - at4[1]) * lx) / len;
   const { mainHalf, hiddenMost } = MAIN_DOOR_ROOM;
   const seen = doorHalf * along / len;
   return off < mainHalf + seen * (1 - 2 * hiddenMost);
@@ -19814,7 +20159,7 @@ function addJump(controls, o) {
     const keys = controls.view().keys;
     return keys.menu === null && !keys.hotbar;
   };
-  const ours = (e) => e.code === "Space" && plainPress(e) && !typing(e) && !o.hud?.open && !o.presenting() && !o.busy?.() && !claimed();
+  const ours = (e) => e.code === "Space" && plainPress(e) && !typing(e) && !o.hud?.open && !o.presenting() && o.enabled?.() !== false && !o.busy?.() && !claimed();
   const onKey = (e) => {
     if (!ours(e)) return;
     e.preventDefault();
@@ -19835,8 +20180,10 @@ function addJump(controls, o) {
     short: "Jump",
     // With a keyboard it is Space. Without one, it is kept at hand.
     hotbar: !hasMouse(),
-    hidden: () => o.presenting(),
-    act: () => void jump.jump()
+    hidden: () => o.presenting() || o.enabled?.() === false,
+    act: () => {
+      if (o.enabled?.() !== false) jump.jump();
+    }
   });
   const dispose = jump.dispose;
   jump.dispose = () => {
@@ -19857,17 +20204,17 @@ function viewScale(metres, opts) {
 }
 
 // packages/sdk/src/door-stayed.ts
-import * as THREE30 from "three";
+import * as THREE31 from "three";
 var DOOR_STAYED = {
   /** How far out of the doorway, in metres, they are put back, and how far out a door walked into lets go of them. */
   back: 1,
   /** What is said, in every way of playing (in a headset, the said line). */
   words: "That door didn't open. Walk in or press it to try again."
 };
-var local2 = new THREE30.Vector3();
-var head = new THREE30.Vector3();
-var forward = new THREE30.Vector3();
-var turn2 = new THREE30.Quaternion();
+var local2 = new THREE31.Vector3();
+var head = new THREE31.Vector3();
+var forward = new THREE31.Vector3();
+var turn2 = new THREE31.Quaternion();
 function fromDoorway(door, point) {
   door.updateWorldMatrix(true, false);
   return door.worldToLocal(local2.copy(point)).z;
@@ -20124,8 +20471,8 @@ function offerItemFor(controls, o) {
     takeAway(thing);
     if (item === "") return false;
     const asked2 = itemCoordinate3(item) || (typeof item === "string" ? offeredCoordinate(item) : "");
-    const listed = !!asked2 && o.offered().some((e) => offeredCoordinate(e) === asked2);
-    if (!listed) {
+    const listed2 = !!asked2 && o.offered().some((e) => offeredCoordinate(e) === asked2);
+    if (!listed2) {
       const said = String(item).slice(0, 120);
       if (!warned.has(said)) {
         warned.add(said);
@@ -20134,8 +20481,8 @@ function offerItemFor(controls, o) {
       return false;
     }
     const means = controls.means([{ meaning: "take", says: "Take it", things: [thing] }]);
-    means.on("take", (on, which) => {
-      if (on && which === thing) void o.press(asked2);
+    means.on("take", (on2, which) => {
+      if (on2 && which === thing) void o.press(asked2);
     });
     offers.set(thing, means);
     return true;
@@ -20143,7 +20490,7 @@ function offerItemFor(controls, o) {
 }
 
 // packages/sdk/src/item-preview.ts
-import * as THREE31 from "three";
+import * as THREE32 from "three";
 var KEPT = 36;
 function createItemPreviews(o) {
   const size = o.size ?? 256;
@@ -20155,19 +20502,19 @@ function createItemPreviews(o) {
     if (stage !== void 0) return stage;
     if (typeof document === "undefined") return stage = null;
     try {
-      const renderer = new THREE31.WebGLRenderer({ alpha: true, antialias: true, powerPreference: "low-power" });
+      const renderer = new THREE32.WebGLRenderer({ alpha: true, antialias: true, powerPreference: "low-power" });
       renderer.setPixelRatio(1);
       renderer.setSize(size, size, false);
       renderer.setClearColor(0, 0);
-      const scene = new THREE31.Scene();
-      scene.add(new THREE31.HemisphereLight(16777215, 2699837, 1.7));
-      const key = new THREE31.DirectionalLight(16777215, 2.4);
+      const scene = new THREE32.Scene();
+      scene.add(new THREE32.HemisphereLight(16777215, 2699837, 1.7));
+      const key = new THREE32.DirectionalLight(16777215, 2.4);
       key.position.set(1.6, 2.6, 2.2);
-      const rim = new THREE31.DirectionalLight(12572927, 1.3);
+      const rim = new THREE32.DirectionalLight(12572927, 1.3);
       rim.position.set(-2, 1.2, -2.4);
-      const pivot = new THREE31.Group();
+      const pivot = new THREE32.Group();
       scene.add(key, rim, pivot);
-      const camera = new THREE31.PerspectiveCamera(28, 1, 0.01, 50);
+      const camera = new THREE32.PerspectiveCamera(28, 1, 0.01, 50);
       return stage = { renderer, scene, camera, pivot };
     } catch {
       return stage = null;
@@ -20180,7 +20527,7 @@ function createItemPreviews(o) {
     s.pivot.add(made2.object);
     made2.object.position.copy(made2.middle).multiplyScalar(-1);
     s.pivot.rotation.set(0, angle, 0);
-    const away = made2.radius / Math.sin(THREE31.MathUtils.degToRad(s.camera.fov / 2)) * 1.08;
+    const away = made2.radius / Math.sin(THREE32.MathUtils.degToRad(s.camera.fov / 2)) * 1.08;
     s.camera.position.set(0, away * 0.3, away * 0.95);
     s.camera.lookAt(0, 0, 0);
     s.camera.near = Math.max(5e-3, away - made2.radius * 2);
@@ -20214,13 +20561,13 @@ function createItemPreviews(o) {
         object.traverse((part) => {
           const mesh = part;
           if (!mesh.isMesh) return;
-          const materials = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
-          if (materials.every((m) => m.wireframe === true)) frames++;
+          const materials2 = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
+          if (materials2.every((m) => m.wireframe === true)) frames++;
           else solids++;
         });
         if (frames > 0 && solids === 0) return void again(key);
-        const box = new THREE31.Box3().setFromObject(object);
-        const ball = box.getBoundingSphere(new THREE31.Sphere());
+        const box = new THREE32.Box3().setFromObject(object);
+        const ball = box.getBoundingSphere(new THREE32.Sphere());
         if (!Number.isFinite(ball.radius) || ball.radius <= 0) return void ready.delete(key);
         ready.set(key, { object, middle: ball.center.clone(), radius: ball.radius, still: null, live: null });
         for (const fn of watchers) fn();
@@ -20459,14 +20806,14 @@ function addItemControls(controls, o) {
   });
   const watching = typeof setInterval === "function" ? setInterval(refresh, 250) : null;
   const typing = (e) => {
-    const at3 = e.target;
-    return !!at3 && (at3.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(at3.tagName ?? ""));
+    const at4 = e.target;
+    return !!at4 && (at4.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(at4.tagName ?? ""));
   };
   let sighting = false;
-  const sight = (on) => {
-    if (on === sighting) return;
-    sighting = on;
-    o.sight?.(on);
+  const sight = (on2) => {
+    if (on2 === sighting) return;
+    sighting = on2;
+    o.sight?.(on2);
   };
   const desk = meaningBindings("intense");
   const onDown = (e) => {
@@ -20554,8 +20901,8 @@ function worldPersonLines(o) {
       read();
       const out = [];
       for (const b of o.scores?.boards ?? []) {
-        const at3 = o.scores.standingOf(b.id, pubkey);
-        if (at3) out.push(`${b.title}: ${o.scores.words(b.id, at3.score)}, ${ordinal(at3.rank)} of ${at3.of} here`);
+        const at4 = o.scores.standingOf(b.id, pubkey);
+        if (at4) out.push(`${b.title}: ${o.scores.words(b.id, at4.score)}, ${ordinal(at4.rank)} of ${at4.of} here`);
       }
       const held2 = o.achievements?.heldBy(pubkey) ?? [];
       if (held2.length) out.push(`Shows ${held2.length} of ${o.achievements.list.length} achievements here: ${someOf(held2.map((a) => a.title))}`);
@@ -20774,8 +21121,74 @@ function addAchievementControls(controls, opts) {
   return { refresh };
 }
 
+// packages/sdk/src/publish-look.ts
+import { lookAskPartsOf, makeLook } from "@nswp/core";
+var SAID = {
+  guest: "A guest's look stays on this device. Secure your account to wear a model of your own.",
+  parts: "One of the look's parts isn't on its list, so nothing was signed.",
+  model: "Your sign-in address didn't take where the model was saved, so nothing was signed.",
+  slow: "Too many looks were asked for at once. Try again in a minute.",
+  files: "Your sign-in address didn't take the model's file, so nothing was signed.",
+  host: "Your file server didn't keep the model, so nothing was signed.",
+  no: "Nothing was signed."
+};
+async function publishLook(signer, bytes, o = {}) {
+  const made2 = makeLook(bytes, o);
+  if (!made2.ok) return made2;
+  if (signer.state !== "unlocked" || !signer.pubkey) return { ok: false, why: "signed-out", words: "Sign in to wear a model of your own." };
+  if (signer.guest === true) return { ok: false, why: "guest", words: SAID.guest };
+  let parts = o.parts;
+  if (!parts) {
+    const note = await (o.current ?? (() => ownLookNote()))().catch(() => null);
+    parts = note && note.pubkey === signer.pubkey ? lookAskPartsOf(note) : {};
+  }
+  const save = async (file, ext) => {
+    const saved = await signer.saveFile({ name: `look-${file.sha256.slice(0, 8)}.${ext}`, type: file.type, bytes: file.bytes, private: false });
+    if (!saved) return { ok: false, why: "no", words: SAID.no };
+    return saved.url ?? { ok: false, why: "host", words: SAID.host };
+  };
+  const modelUrl = await save(made2.model, made2.model.format);
+  if (typeof modelUrl !== "string") return modelUrl;
+  let thumb;
+  if (made2.thumb) {
+    const at4 = await save(made2.thumb, made2.thumb.type.slice("image/".length).replace("jpeg", "jpg"));
+    if (typeof at4 !== "string") return { ...at4, saved: { model: modelUrl } };
+    thumb = { url: at4, sha256: made2.thumb.sha256 };
+  }
+  const model = { url: modelUrl, format: made2.model.format, sha256: made2.model.sha256, ...made2.height !== void 0 ? { height: made2.height } : {}, ...thumb ? { thumb } : {} };
+  const got = await signer.look(parts, model);
+  if ("event" in got) return { ok: true, event: got.event };
+  const why = got.refused ?? "no";
+  return { ok: false, why, words: SAID[why], saved: { model: modelUrl, ...thumb ? { thumb: thumb.url } : {} } };
+}
+
+// packages/sdk/src/publish-item.ts
+import { ITEM_ASK_PICTURES } from "@nswp/core";
+var SAID2 = {
+  guest: "A guest can't publish an item. Secure your account first.",
+  item: "Your sign-in address can't publish this item as it is (a sale, or something it doesn't know yet). Nothing was signed.",
+  // Until BitLogin says "too-large" on its own (its next release), "files" is the wrong kind of file, or too large.
+  files: "Your sign-in address didn't take one of its files (the wrong kind, or too large), so nothing was signed.",
+  host: "Your file server didn't keep its files, so nothing was signed.",
+  slow: "Too many items were asked for at once. Try again in a minute.",
+  thumb: "Its picture must be a PNG or WebP to be published from here.",
+  "signed-out": "Sign in to publish an item.",
+  unanswered: "Your sign-in address didn't answer. It may not publish items yet. Nothing was saved or signed.",
+  no: "Nothing was signed. Anything already saved stays in your files."
+};
+async function publishItem(signer, made2) {
+  const no = (why) => ({ ok: false, why, words: SAID2[why] });
+  if (signer.state !== "unlocked" || !signer.pubkey) return no("signed-out");
+  if (signer.guest === true) return no("guest");
+  if (made2.files.thumb && !ITEM_ASK_PICTURES.includes(made2.files.thumb.type)) return no("thumb");
+  const got = await signer.item(made2);
+  if ("event" in got) return { ok: true, event: got.event, files: got.files };
+  if (got.unanswered) return no("unanswered");
+  return no(got.refused ?? "no");
+}
+
 // packages/sdk/src/chamber.ts
-import * as THREE32 from "three";
+import * as THREE33 from "three";
 
 // packages/sdk/src/crossing-card.ts
 var CARD = {
@@ -21021,13 +21434,13 @@ var ADDRESS = 1.15;
 var cardFont = (part, scale = 1) => part === "title" ? `600 ${1.3 * S2 * scale}px ${SHEET_LOOK.text.family}` : part === "address" ? `400 ${ADDRESS * S2 * scale}px ${SHEET_LOOK.text.mono}` : part === "button" ? `600 ${1.05 * S2 * scale}px ${SHEET_LOOK.text.family}` : `500 ${S2 * scale}px ${SHEET_LOOK.text.family}`;
 function wrapWhole(measure, text, f, width) {
   const out = [];
-  const fits = (s) => measure(s, f) <= width + 0.01;
+  const fits2 = (s) => measure(s, f) <= width + 0.01;
   const breakWord = (word) => {
     const parts = [];
     let rest = word;
-    while (rest && !fits(rest)) {
+    while (rest && !fits2(rest)) {
       let n = 1;
-      while (n < rest.length && fits(rest.slice(0, n + 1))) n++;
+      while (n < rest.length && fits2(rest.slice(0, n + 1))) n++;
       const soft = Math.max(...["/", ".", "?", "&", "="].map((c) => rest.slice(0, n).lastIndexOf(c)));
       let cut = soft > 0 && soft + 1 < n ? soft + 1 : n;
       while (cut > 1 && rest[cut - 1] === "-") cut--;
@@ -21042,7 +21455,7 @@ function wrapWhole(measure, text, f, width) {
     let line = "";
     for (const word of para.split(/ +/)) {
       const next = line ? `${line} ${word}` : word;
-      if (fits(next)) {
+      if (fits2(next)) {
         line = next;
         continue;
       }
@@ -21203,13 +21616,13 @@ function drawCard2(g, L, o) {
         return words(b, cardFont("label"), ink(0.9), b.x, y + b.h / 2 - LH2 * S2 / 2);
       default: {
         const primary = b.kind === "button" && b.lead;
-        const on = b.on === true;
+        const on2 = b.on === true;
         box(b.x, y, b.w, b.h, R2.corners);
-        g.fillStyle = acc((primary || on ? R2.primaryFill : hot ? R2.hoverFill : R2.fill) * faint + (hot && (primary || on) ? 0.08 : 0));
+        g.fillStyle = acc((primary || on2 ? R2.primaryFill : hot ? R2.hoverFill : R2.fill) * faint + (hot && (primary || on2) ? 0.08 : 0));
         g.fill();
-        g.strokeStyle = acc((hot ? R2.hoverEdge : primary || on ? R2.primaryEdge : R2.edge * 2) * faint);
+        g.strokeStyle = acc((hot ? R2.hoverEdge : primary || on2 ? R2.primaryEdge : R2.edge * 2) * faint);
         g.stroke();
-        const color = ink(faint * (on || primary || hot ? 1 : 0.88));
+        const color = ink(faint * (on2 || primary || hot ? 1 : 0.88));
         if (b.kind === "switch") {
           words(b, cardFont("label"), color, b.x + R2.pad[1], y + b.h / 2 - b.lines.length * LH2 * S2 / 2);
           const sw = 44;
@@ -21217,10 +21630,10 @@ function drawCard2(g, L, o) {
           const sx = b.x + b.w - R2.pad[1] - sw;
           const sy = y + b.h / 2 - sh / 2;
           box(sx, sy, sw, sh, sh / 2);
-          g.fillStyle = on ? acc(0.85 * faint) : ink(0.18 * faint);
+          g.fillStyle = on2 ? acc(0.85 * faint) : ink(0.18 * faint);
           g.fill();
           g.beginPath();
-          g.arc(on ? sx + sw - sh / 2 : sx + sh / 2, sy + sh / 2, sh / 2 - 3, 0, Math.PI * 2);
+          g.arc(on2 ? sx + sw - sh / 2 : sx + sh / 2, sy + sh / 2, sh / 2 - 3, 0, Math.PI * 2);
           g.fillStyle = ink(faint);
           g.fill();
           return;
@@ -21293,9 +21706,9 @@ function laySign(measure, lines) {
   const step = Math.min(1.18, room2 / Math.max(1, rows.reduce((h, r) => h + r.px, 0)));
   let y = (SIGN.h - rows.reduce((h, r) => h + r.px * step, 0)) / 2;
   return rows.map((r) => {
-    const at3 = y + r.px * step / 2;
+    const at4 = y + r.px * step / 2;
     y += r.px * step;
-    return { ...r, y: at3 };
+    return { ...r, y: at4 };
   });
 }
 function signTexture(lines, color) {
@@ -21317,16 +21730,16 @@ function signTexture(lines, color) {
     g.globalAlpha = r.alpha;
     g.fillText(r.text, SIGN.w / 2, r.y);
   }
-  const texture = new THREE32.CanvasTexture(canvas);
-  texture.colorSpace = THREE32.SRGBColorSpace;
+  const texture = new THREE33.CanvasTexture(canvas);
+  texture.colorSpace = THREE33.SRGBColorSpace;
   return texture;
 }
 function createChamber(accent, opts = {}) {
-  const light = new THREE32.Color(accent);
+  const light = new THREE33.Color(accent);
   const metal = createAlloy(light, { gloss: 0.5, speed: 0.9 });
   const builder = () => {
     const b = new MeshBuilder().at();
-    b.tone = new THREE32.Color(1317668);
+    b.tone = new THREE33.Color(1317668);
     b.light = light.clone();
     return b;
   };
@@ -21338,7 +21751,7 @@ function createChamber(accent, opts = {}) {
   const wallShape = builder();
   for (let i = 1; i < BAYS; i++) {
     const a = i * 2 * Math.PI / BAYS;
-    wallShape.at([Math.sin(a) * reach, 0, -Math.cos(a) * reach], -THREE32.MathUtils.radToDeg(a));
+    wallShape.at([Math.sin(a) * reach, 0, -Math.cos(a) * reach], -THREE33.MathUtils.radToDeg(a));
     wallShape.box([bay, H2, 0.12], [0, H2 / 2, 0], { bevel: 0.02, shade: i % 2 ? 1 : 0.86, panel: { margin: 0.12, depth: 0.02, faces: "z+ z-" } });
     for (const x of [-bay * 0.26, bay * 0.26]) for (const z of [0.062, -0.062]) wallShape.line([x, 0.3, z], [x, H2 - 0.3, z], 0.03, [0, 0, Math.sign(z)], { flow: i });
   }
@@ -21358,31 +21771,31 @@ function createChamber(accent, opts = {}) {
     leaf.position.set(side * DOOR_W / 2, 0, -reach);
     return leaf;
   });
-  const sign = new THREE32.Mesh(new THREE32.PlaneGeometry(DOOR_W * 0.94, DOOR_W * 0.94 * (384 / 1024)), new THREE32.MeshBasicMaterial({ transparent: true }));
+  const sign = new THREE33.Mesh(new THREE33.PlaneGeometry(DOOR_W * 0.94, DOOR_W * 0.94 * (384 / 1024)), new THREE33.MeshBasicMaterial({ transparent: true }));
   sign.position.set(0, DOOR_H + (H2 - DOOR_H) / 2, -reach + 0.085);
-  const rising = new THREE32.Group();
+  const rising = new THREE33.Group();
   rising.add(walls, ...leaves, sign);
-  const clear = new THREE32.Mesh(new THREE32.BufferGeometry().setAttribute("position", new THREE32.BufferAttribute(new Float32Array(9), 3)), new THREE32.MeshBasicMaterial({ colorWrite: false, depthWrite: false, depthTest: false }));
+  const clear = new THREE33.Mesh(new THREE33.BufferGeometry().setAttribute("position", new THREE33.BufferAttribute(new Float32Array(9), 3)), new THREE33.MeshBasicMaterial({ colorWrite: false, depthWrite: false, depthTest: false }));
   clear.frustumCulled = false;
   clear.renderOrder = CHAMBER_ORDER;
   clear.onBeforeRender = (renderer) => renderer.clearDepth();
   for (const part of [floor, walls, lid, ...leaves]) part.renderOrder = CHAMBER_ORDER + 1;
   sign.renderOrder = CHAMBER_ORDER + 1.3;
-  const depthOnly = (depth, o) => new THREE32.ShaderMaterial({ vertexShader: "void main() { gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }", fragmentShader: `void main() { gl_FragDepth = ${depth}; gl_FragColor = vec4(0.0); }`, colorWrite: false, depthTest: true, depthFunc: THREE32.AlwaysDepth, depthWrite: true, side: THREE32.DoubleSide, ...o });
+  const depthOnly = (depth, o) => new THREE33.ShaderMaterial({ vertexShader: "void main() { gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }", fragmentShader: `void main() { gl_FragDepth = ${depth}; gl_FragColor = vec4(0.0); }`, colorWrite: false, depthTest: true, depthFunc: THREE33.AlwaysDepth, depthWrite: true, side: THREE33.DoubleSide, ...o });
   const nearest2 = depthOnly("0.0", {});
   const farthest = depthOnly("1.0", { transparent: true });
-  const real = new THREE32.MeshBasicMaterial({ colorWrite: false, transparent: true, side: THREE32.DoubleSide });
+  const real = new THREE33.MeshBasicMaterial({ colorWrite: false, transparent: true, side: THREE33.DoubleSide });
   const shutOut = [];
   for (const part of [floor, walls, lid, ...leaves]) {
     for (const [material, order] of [[nearest2, SHUT_ORDER], [farthest, CHAMBER_ORDER + 1.1], [real, CHAMBER_ORDER + 1.2]]) {
-      const pass = new THREE32.Mesh(part.geometry, material);
+      const pass = new THREE33.Mesh(part.geometry, material);
       pass.renderOrder = order;
       pass.frustumCulled = false;
       part.add(pass);
       shutOut.push(pass);
     }
   }
-  const group = new THREE32.Group();
+  const group = new THREE33.Group();
   group.add(clear, floor, rising, lid);
   let door = 0;
   let presence = 1;
@@ -21454,22 +21867,22 @@ function createCrossing(o) {
   let hold;
   let shut = null;
   const moves = () => o.motion?.() ?? true;
-  const at3 = new THREE32.Vector3();
-  const facing2 = new THREE32.Vector3();
+  const at4 = new THREE33.Vector3();
+  const facing2 = new THREE33.Vector3();
   const place = () => {
     chamber?.dispose();
     const made2 = createChamber(o.accent, o.textColor ? { textColor: o.textColor } : {});
-    o.camera.getWorldPosition(at3);
+    o.camera.getWorldPosition(at4);
     o.camera.getWorldDirection(facing2);
-    made2.group.position.set(at3.x, 0, at3.z);
+    made2.group.position.set(at4.x, 0, at4.z);
     made2.group.rotation.y = Math.atan2(-facing2.x, -facing2.z);
     o.scene.add(made2.group);
     chamber = made2;
     return made2;
   };
   const usual = /* @__PURE__ */ new Map();
-  const keepInSight = (on) => {
-    if (on) {
+  const keepInSight = (on2) => {
+    if (on2) {
       for (const root of o.keep ?? []) {
         root.traverse((part) => {
           if (usual.has(part)) return;
@@ -21494,7 +21907,7 @@ function createCrossing(o) {
   let cardMesh = null;
   let canvas = null;
   let laid = null;
-  let drawn3 = "";
+  let drawn4 = "";
   let hot = null;
   let aimed = false;
   let scroll = 0;
@@ -21519,57 +21932,57 @@ function createCrossing(o) {
   };
   const standCard = () => {
     if (!cardMesh) {
-      const material = new THREE32.MeshBasicMaterial({ transparent: true, depthTest: false, depthWrite: false });
-      cardMesh = new THREE32.Mesh(new THREE32.PlaneGeometry(1, 1), material);
+      const material = new THREE33.MeshBasicMaterial({ transparent: true, depthTest: false, depthWrite: false });
+      cardMesh = new THREE33.Mesh(new THREE33.PlaneGeometry(1, 1), material);
       cardMesh.name = "nswp-crossing-card";
       cardMesh.renderOrder = CHAMBER_ORDER + 1;
       o.scene.add(cardMesh);
     }
-    o.camera.getWorldPosition(at3);
+    o.camera.getWorldPosition(at4);
     o.camera.getWorldDirection(facing2);
     const turn3 = chamber ? chamber.group.rotation.y : Math.atan2(-facing2.x, -facing2.z);
-    const ahead = new THREE32.Vector3(0, 0, -1).applyAxisAngle(new THREE32.Vector3(0, 1, 0), turn3);
-    const middle = chamber ? chamber.group.position : at3;
-    cardMesh.position.set(middle.x + ahead.x * CROSSING_HOLD.away, Math.max(0.9, at3.y - 0.12), middle.z + ahead.z * CROSSING_HOLD.away);
+    const ahead = new THREE33.Vector3(0, 0, -1).applyAxisAngle(new THREE33.Vector3(0, 1, 0), turn3);
+    const middle = chamber ? chamber.group.position : at4;
+    cardMesh.position.set(middle.x + ahead.x * CROSSING_HOLD.away, Math.max(0.9, at4.y - 0.12), middle.z + ahead.z * CROSSING_HOLD.away);
     cardMesh.rotation.set(0, turn3, 0);
     cardTurn = turn3;
     following = false;
     cardMesh.visible = true;
-    drawn3 = "";
+    drawn4 = "";
   };
   let cardTurn = 0;
   let following = false;
-  const onFloor = new THREE32.Vector3();
-  const rigWas = new THREE32.Vector3();
+  const onFloor = new THREE33.Vector3();
+  const rigWas = new THREE33.Vector3();
   let rigKnown = false;
   let outside = false;
   const keepInside = () => {
     const rig = o.camera.parent;
     if (!rig || rig === o.scene) return;
     const rigNow = rig.getWorldPosition(onFloor.clone());
-    const moved = rigKnown ? rigNow.clone().sub(rigWas) : new THREE32.Vector3();
+    const moved = rigKnown ? rigNow.clone().sub(rigWas) : new THREE33.Vector3();
     rigWas.copy(rigNow);
     rigKnown = true;
     outside = false;
     if (!chamber || !model.up) return;
-    o.camera.getWorldPosition(at3);
+    o.camera.getWorldPosition(at4);
     const middle = chamber.group.position;
-    const dx = at3.x - middle.x;
-    const dz = at3.z - middle.z;
+    const dx = at4.x - middle.x;
+    const dz = at4.z - middle.z;
     const far = hypot13(dx, dz);
     if (far <= CROSSING_HOLD.inside) return;
     const own = hypot13(dx - moved.x, dz - moved.z);
     const most = Math.max(CROSSING_HOLD.inside, own);
     if (far > most + 1e-6 && (moved.x || moved.z)) {
       const back = (far - most) / far;
-      onFloor.set(at3.x - dx * back, at3.y, at3.z - dz * back);
+      onFloor.set(at4.x - dx * back, at4.y, at4.z - dz * back);
       const parent = rig.parent;
       if (parent) {
         parent.updateWorldMatrix(true, false);
-        const from = parent.worldToLocal(at3.clone());
+        const from = parent.worldToLocal(at4.clone());
         const to = parent.worldToLocal(onFloor.clone());
         rig.position.add(to.sub(from));
-      } else rig.position.add(onFloor.clone().sub(at3));
+      } else rig.position.add(onFloor.clone().sub(at4));
       rig.updateMatrixWorld(true);
       rig.getWorldPosition(rigWas);
     }
@@ -21596,9 +22009,9 @@ function createCrossing(o) {
       g.textAlign = "center";
       g.textBaseline = "middle";
       g.fillText("Step back into the chamber", 320, 42, 600);
-      const map = new THREE32.CanvasTexture(c);
-      map.colorSpace = THREE32.SRGBColorSpace;
-      backLine = new THREE32.Mesh(new THREE32.PlaneGeometry(0.56, 0.07), new THREE32.MeshBasicMaterial({ map, transparent: true, depthTest: false, depthWrite: false }));
+      const map = new THREE33.CanvasTexture(c);
+      map.colorSpace = THREE33.SRGBColorSpace;
+      backLine = new THREE33.Mesh(new THREE33.PlaneGeometry(0.56, 0.07), new THREE33.MeshBasicMaterial({ map, transparent: true, depthTest: false, depthWrite: false }));
       backLine.name = "nswp-crossing-step-back";
       backLine.renderOrder = CHAMBER_ORDER + 3;
       o.scene.add(backLine);
@@ -21610,7 +22023,7 @@ function createCrossing(o) {
   };
   const followHead = (dt) => {
     if (!cardMesh?.visible || !model.up) return;
-    o.camera.getWorldPosition(at3);
+    o.camera.getWorldPosition(at4);
     o.camera.getWorldDirection(facing2);
     if (hypot13(facing2.x, facing2.z) < 1e-3) return;
     const want = Math.atan2(-facing2.x, -facing2.z);
@@ -21623,10 +22036,10 @@ function createCrossing(o) {
       cardTurn += off * k2;
       if (Math.abs(off) < 0.02) following = false;
     }
-    const ahead = new THREE32.Vector3(0, 0, -1).applyAxisAngle(new THREE32.Vector3(0, 1, 0), cardTurn);
+    const ahead = new THREE33.Vector3(0, 0, -1).applyAxisAngle(new THREE33.Vector3(0, 1, 0), cardTurn);
     const k = dt > 0 ? 1 - Math.exp(-CROSSING_HOLD.ease * dt) : 1;
-    const x = at3.x + ahead.x * CROSSING_HOLD.away;
-    const z = at3.z + ahead.z * CROSSING_HOLD.away;
+    const x = at4.x + ahead.x * CROSSING_HOLD.away;
+    const z = at4.z + ahead.z * CROSSING_HOLD.away;
     cardMesh.position.x += (x - cardMesh.position.x) * (aimed || drags.size ? 0 : k);
     cardMesh.position.z += (z - cardMesh.position.z) * (aimed || drags.size ? 0 : k);
     cardMesh.rotation.set(0, cardTurn, 0);
@@ -21641,8 +22054,8 @@ function createCrossing(o) {
     laid = layCard2(model, countdown, measurer());
     scroll = Math.max(0, Math.min(scroll, laid.content - laid.view.h));
     const key = `${model.version}|${hot}|${Math.round(scroll)}|${countdown}`;
-    if (key === drawn3) return;
-    drawn3 = key;
+    if (key === drawn4) return;
+    drawn4 = key;
     const c = canvas ??= document.createElement("canvas");
     c.width = Math.ceil(laid.width * K);
     c.height = Math.max(1, Math.ceil(laid.height * K));
@@ -21650,8 +22063,8 @@ function createCrossing(o) {
     drawCard2(c.getContext("2d"), laid, { scale: K, ...look2, accent: typeof look2.accent === "string" && look2.accent.startsWith("#") ? look2.accent : "#ffb65c", hot, scroll });
     const material = cardMesh.material;
     material.map?.dispose();
-    material.map = new THREE32.CanvasTexture(c);
-    material.map.colorSpace = THREE32.SRGBColorSpace;
+    material.map = new THREE33.CanvasTexture(c);
+    material.map.colorSpace = THREE33.SRGBColorSpace;
     material.needsUpdate = true;
     cardMesh.scale.set(laid.width * METRES, laid.height * METRES, 1);
   };
@@ -21666,7 +22079,7 @@ function createCrossing(o) {
     if (Math.abs(y) < 0.2) return;
     scroll += y * dt * 700;
   };
-  const ray = new THREE32.Raycaster();
+  const ray = new THREE33.Raycaster();
   const cardY = (raycaster) => {
     if (!cardMesh?.visible || !laid) return null;
     ray.ray.copy(raycaster.ray);
@@ -21846,18 +22259,18 @@ function createCrossing(o) {
     cardPlace() {
       if (!cardMesh?.visible) return null;
       cardMesh.updateWorldMatrix(true, false);
-      const middle = cardMesh.getWorldPosition(new THREE32.Vector3());
-      const size = new THREE32.Vector3();
+      const middle = cardMesh.getWorldPosition(new THREE33.Vector3());
+      const size = new THREE33.Vector3();
       cardMesh.getWorldScale(size);
-      o.camera.getWorldPosition(at3);
+      o.camera.getWorldPosition(at4);
       const r = (n) => Math.round(n * 1e3) / 1e3;
-      return { at: middle.toArray().map(r), size: [r(size.x), r(size.y)], away: r(middle.distanceTo(at3)), scroll: Math.round(scroll), scrollsTo: laid ? Math.max(0, Math.round(laid.content - laid.view.h)) : 0 };
+      return { at: middle.toArray().map(r), size: [r(size.x), r(size.y)], away: r(middle.distanceTo(at4)), scroll: Math.round(scroll), scrollsTo: laid ? Math.max(0, Math.round(laid.content - laid.view.h)) : 0 };
     },
     whereIs(target) {
       const b = laid?.boxes.find((x) => x.id === target);
       if (!b || !cardMesh?.visible || !laid) return null;
       const y = b.scrolls ? b.y - scroll : b.y;
-      const local3 = new THREE32.Vector3((b.x + b.w / 2) / laid.width - 0.5, 0.5 - (y + b.h / 2) / laid.height, 0);
+      const local3 = new THREE33.Vector3((b.x + b.w / 2) / laid.width - 0.5, 0.5 - (y + b.h / 2) / laid.height, 0);
       cardMesh.updateWorldMatrix(true, false);
       return cardMesh.localToWorld(local3).toArray().map((n) => Math.round(n * 1e3) / 1e3);
     },
@@ -21882,7 +22295,7 @@ function createCrossing(o) {
 }
 
 // packages/sdk/src/camera.ts
-import * as THREE33 from "three";
+import * as THREE34 from "three";
 import { docentScreens as docentScreens3 } from "@nswp/core";
 function draw(renderer, scene, camera, opts) {
   const width = Math.round(opts.width ?? 1920);
@@ -21890,19 +22303,19 @@ function draw(renderer, scene, camera, opts) {
   const hidden = (opts.hide ?? []).filter((o) => o.visible);
   const xrWasEnabled = renderer.xr.enabled;
   const previousTarget = renderer.getRenderTarget();
-  const target = new THREE33.WebGLRenderTarget(width, height, { samples: 4 });
-  target.texture.colorSpace = THREE33.SRGBColorSpace;
-  const eye = new THREE33.PerspectiveCamera(camera.fov, width / height, camera.near, camera.far);
+  const target = new THREE34.WebGLRenderTarget(width, height, { samples: 4 });
+  target.texture.colorSpace = THREE34.SRGBColorSpace;
+  const eye2 = new THREE34.PerspectiveCamera(camera.fov, width / height, camera.near, camera.far);
   camera.updateWorldMatrix(true, false);
-  camera.matrixWorld.decompose(eye.position, eye.quaternion, eye.scale);
-  eye.updateMatrixWorld(true);
+  camera.matrixWorld.decompose(eye2.position, eye2.quaternion, eye2.scale);
+  eye2.updateMatrixWorld(true);
   const pixels = new Uint8Array(width * height * 4);
   try {
     for (const o of hidden) o.visible = false;
     renderer.xr.enabled = false;
     renderer.setRenderTarget(target);
     renderer.clear();
-    renderer.render(scene, eye);
+    renderer.render(scene, eye2);
     renderer.readRenderTargetPixels(target, 0, 0, width, height, pixels);
   } finally {
     for (const o of hidden) o.visible = true;
@@ -21912,8 +22325,8 @@ function draw(renderer, scene, camera, opts) {
   }
   return { pixels, width, height };
 }
-async function toJpeg(drawn3, quality = 0.92) {
-  const { pixels, width, height } = drawn3;
+async function toJpeg(drawn4, quality = 0.92) {
+  const { pixels, width, height } = drawn4;
   const canvas = document.createElement("canvas");
   canvas.width = width;
   canvas.height = height;
@@ -21930,48 +22343,48 @@ async function takePicture(renderer, scene, camera, opts = {}) {
 }
 async function takeSelfie(renderer, scene, head2, look2, opts = {}) {
   head2.updateWorldMatrix(true, false);
-  const at3 = new THREE33.Vector3();
-  const facing2 = new THREE33.Quaternion();
-  head2.matrixWorld.decompose(at3, facing2, new THREE33.Vector3());
-  const ahead = new THREE33.Vector3(0, 0, -1).applyQuaternion(facing2).setY(0);
+  const at4 = new THREE34.Vector3();
+  const facing2 = new THREE34.Quaternion();
+  head2.matrixWorld.decompose(at4, facing2, new THREE34.Vector3());
+  const ahead = new THREE34.Vector3(0, 0, -1).applyQuaternion(facing2).setY(0);
   if (ahead.lengthSq() < 1e-6) ahead.set(0, 0, -1);
   ahead.normalize();
   const docent = await docentFile() ? createDocent(look2) : null;
   let figure = null;
   if (docent) {
-    docent.head.position.copy(at3);
-    docent.head.quaternion.setFromEuler(new THREE33.Euler(0, Math.atan2(-ahead.x, -ahead.z), 0, "YXZ"));
+    docent.head.position.copy(at4);
+    docent.head.quaternion.setFromEuler(new THREE34.Euler(0, Math.atan2(-ahead.x, -ahead.z), 0, "YXZ"));
     const me = opts.docent ?? {};
     const hat = me.hat?.() ?? null;
     if (hat) docent.wear(hat, { still: () => true });
     if (me.size) docent.setSize(me.size);
     for (let i = 0; i < 3; i++) docent.step(1 / 60, 0);
     const chosen = typeof look2 === "string" ? { eye: "picture", chest: "banner" } : look2;
-    const { eye: eye2, chest } = docentScreens3(chosen, { picture: me.picture, banner: me.banner, face: me.face }, Date.now());
+    const { eye: eye3, chest } = docentScreens3(chosen, { picture: me.picture, banner: me.banner, face: me.face }, Date.now());
     const [face, banner, chestPicture] = await Promise.all([
-      eye2.shows === "picture" && me.picture ? loadPictureDots(me.picture, 24, 24) : null,
+      eye3.shows === "picture" && me.picture ? loadPictureDots(me.picture, 24, 24) : null,
       chest.shows === "banner" && me.banner ? loadPictureDots(me.banner, 36, 24) : null,
       chest.shows === "picture" && me.picture ? loadPictureDots(me.picture, 36, 24) : null
     ]);
-    docent.setFace(eye2.shows === "emoji" ? emojiDots(eye2.emoji) : face);
+    docent.setFace(eye3.shows === "emoji" ? emojiDots(eye3.emoji) : face);
     docent.setChest(chest.shows === "emoji" ? emojiDots(chest.emoji, CHEST_DOTS) : banner ?? chestPicture);
     figure = docent;
   }
   if (figure) scene.add(figure.group);
-  const eye = new THREE33.PerspectiveCamera(58, 1, 0.05, head2.far);
-  eye.position.copy(at3).addScaledVector(ahead, opts.reach ?? 1.7);
-  eye.position.y = at3.y + 0.08;
-  eye.lookAt(at3.x, at3.y - 0.22, at3.z);
-  let drawn3;
+  const eye2 = new THREE34.PerspectiveCamera(58, 1, 0.05, head2.far);
+  eye2.position.copy(at4).addScaledVector(ahead, opts.reach ?? 1.7);
+  eye2.position.y = at4.y + 0.08;
+  eye2.lookAt(at4.x, at4.y - 0.22, at4.z);
+  let drawn4;
   try {
-    drawn3 = draw(renderer, scene, eye, { width: 1600, height: 1200, ...opts });
+    drawn4 = draw(renderer, scene, eye2, { width: 1600, height: 1200, ...opts });
   } finally {
     if (figure) {
       scene.remove(figure.group);
       figure.dispose();
     }
   }
-  return toJpeg(drawn3, opts.quality);
+  return toJpeg(drawn4, opts.quality);
 }
 function canRecord() {
   return typeof MediaRecorder !== "undefined" && typeof HTMLCanvasElement !== "undefined" && "captureStream" in HTMLCanvasElement.prototype;
@@ -22119,7 +22532,7 @@ function addCameraControls(controls, d) {
 }
 
 // packages/sdk/src/talk.ts
-import * as THREE34 from "three";
+import * as THREE35 from "three";
 
 // packages/sdk/src/dialogue.ts
 var emptyStory = () => ({
@@ -22257,16 +22670,16 @@ var DialogueRunner = class {
     if (free !== null) return this.choose(free);
     const v = this.host.voice;
     if (!v) return this.answer(words);
-    const at3 = this.point;
+    const at4 = this.point;
     const picked = await this.timed(v.match({ said: words, options: shown2 }));
-    if (this.point !== at3) return this.point === null ? null : this.view();
+    if (this.point !== at4) return this.point === null ? null : this.view();
     if (picked !== null && picked >= 0 && picked < this.shown.length)
       return this.choose(picked);
     const reply = await this.timed(
       v.chat({
         said: words,
         attitude: this.attitude,
-        lastLine: this.lineAt(at3).text
+        lastLine: this.lineAt(at4).text
       })
     );
     this.host.say(
@@ -22291,8 +22704,8 @@ var DialogueRunner = class {
       (o) => this.all(o.when) && !(o.once && this.story.chosen.includes(`${key}/${this.indexOf(o)}`))
     );
     this.keep();
-    const ended2 = !(n.options ?? []).length;
-    if (ended2) this.point = null;
+    const ended3 = !(n.options ?? []).length;
+    if (ended3) this.point = null;
     if (this.host.expect) {
       const next = [...new Set(this.shown.map((o) => o.to).filter((to) => to !== "end" && this.conversation.nodes[to]))];
       if (next.length)
@@ -22308,7 +22721,7 @@ var DialogueRunner = class {
       // What is said: the baked line where the world ships one.
       says: this.host.baked?.[says.key] ?? says.text,
       options: this.shown.map((o, index) => ({ index, say: o.say })),
-      ...ended2 ? { ended: true } : {}
+      ...ended3 ? { ended: true } : {}
     };
   }
   view() {
@@ -22440,11 +22853,11 @@ function talkLines(turn3) {
   return { lines, own: own.length };
 }
 function talkHeardFrom(camera, who) {
-  const ear = camera.getWorldPosition(new THREE34.Vector3());
-  const to = who.getWorldPosition(new THREE34.Vector3()).sub(ear);
+  const ear = camera.getWorldPosition(new THREE35.Vector3());
+  const to = who.getWorldPosition(new THREE35.Vector3()).sub(ear);
   to.y = 0;
   if (to.lengthSq() < 0.09) return { pan: 0, gain: 1 };
-  const right = new THREE34.Vector3(1, 0, 0).applyQuaternion(camera.getWorldQuaternion(new THREE34.Quaternion()));
+  const right = new THREE35.Vector3(1, 0, 0).applyQuaternion(camera.getWorldQuaternion(new THREE35.Quaternion()));
   right.y = 0;
   if (right.lengthSq() < 1e-6) return { pan: 0, gain: 1 };
   const pan = right.normalize().dot(to.normalize());
@@ -22457,7 +22870,7 @@ var ROW = SHEET_LOOK.row.height;
 var GAP2 = SHEET_LOOK.rows.gap;
 var ORDER = 25;
 function alpha(css2, a) {
-  const c = new THREE34.Color(css2);
+  const c = new THREE35.Color(css2);
   return `rgba(${Math.round(c.r * 255)},${Math.round(c.g * 255)},${Math.round(c.b * 255)},${a})`;
 }
 function wrap(g, text, most, max) {
@@ -22479,19 +22892,19 @@ function wrap(g, text, most, max) {
   return out;
 }
 function addTalk(controls, o) {
-  const panel = new THREE34.Group();
+  const panel = new THREE35.Group();
   panel.name = "nswp-talk";
   panel.visible = false;
   o.parent.add(panel);
-  const material = new THREE34.MeshBasicMaterial({ transparent: true, depthTest: false, depthWrite: false });
-  const sheet = new THREE34.Mesh(new THREE34.PlaneGeometry(1, 1), material);
+  const material = new THREE35.MeshBasicMaterial({ transparent: true, depthTest: false, depthWrite: false });
+  const sheet = new THREE35.Mesh(new THREE35.PlaneGeometry(1, 1), material);
   sheet.renderOrder = ORDER;
   panel.add(sheet);
   const canvas = typeof document !== "undefined" ? document.createElement("canvas") : null;
   const g = canvas?.getContext("2d") ?? null;
   let texture = null;
   let rows = [];
-  const hit = new THREE34.MeshBasicMaterial({ visible: false });
+  const hit = new THREE35.MeshBasicMaterial({ visible: false });
   let runner = null;
   let store = null;
   let voice = null;
@@ -22512,9 +22925,9 @@ function addTalk(controls, o) {
   let endsIn = 0;
   let menuUp = false;
   let lineMeans = null;
-  const placedFrom = new THREE34.Vector3(Infinity, 0, 0);
-  const eyes = new THREE34.Vector3();
-  const there = new THREE34.Vector3();
+  const placedFrom = new THREE35.Vector3(Infinity, 0, 0);
+  const eyes = new THREE35.Vector3();
+  const there = new THREE35.Vector3();
   const now = () => typeof performance !== "undefined" ? performance.now() : Date.now();
   const way = () => o.presenting() ? "headset" : controls.moving();
   const shown2 = (line) => o.show ? o.show(line) : line;
@@ -22585,14 +22998,14 @@ function addTalk(controls, o) {
       g.font = font2(15);
       lines.forEach((l, i) => {
         const y = rowsTop + i * (ROW + GAP2);
-        const on = i === marked;
+        const on2 = i === marked;
         box(PAD3, y, textW, ROW, SHEET_LOOK.row.corners);
-        g.fillStyle = on ? alpha(t.accent, SHEET_LOOK.row.primaryFill) : alpha(t.ink, SHEET_LOOK.row.fill);
+        g.fillStyle = on2 ? alpha(t.accent, SHEET_LOOK.row.primaryFill) : alpha(t.ink, SHEET_LOOK.row.fill);
         g.fill();
-        g.strokeStyle = on ? alpha(t.accent, SHEET_LOOK.row.primaryEdge) : alpha(t.ink, SHEET_LOOK.row.edge);
+        g.strokeStyle = on2 ? alpha(t.accent, SHEET_LOOK.row.primaryEdge) : alpha(t.ink, SHEET_LOOK.row.edge);
         g.stroke();
         g.fillStyle = t.accent;
-        if (on) g.fillText("\u25B8", PAD3 + 10, y + ROW / 2);
+        if (on2) g.fillText("\u25B8", PAD3 + 10, y + ROW / 2);
         g.fillStyle = t.ink;
         const words = wrap(g, l, textW - 40, 1)[0] ?? "";
         g.fillText(words, PAD3 + 28, y + ROW / 2);
@@ -22602,8 +23015,8 @@ function addTalk(controls, o) {
       g.fillText(hint, PAD3, height - PAD3 - 9);
       if (!texture || texture.image !== canvas || texture.userData.h !== canvas.height) {
         texture?.dispose();
-        texture = new THREE34.CanvasTexture(canvas);
-        texture.colorSpace = THREE34.SRGBColorSpace;
+        texture = new THREE35.CanvasTexture(canvas);
+        texture.colorSpace = THREE35.SRGBColorSpace;
         texture.userData = { h: canvas.height };
         material.map = texture;
         material.needsUpdate = true;
@@ -22620,7 +23033,7 @@ ${lines.join("\n")}`;
     rowsKey = key;
     for (const r of rows) r.removeFromParent(), r.geometry.dispose();
     rows = lines.map((_, i) => {
-      const mesh = new THREE34.Mesh(new THREE34.PlaneGeometry(textW * perPx, ROW * perPx), hit);
+      const mesh = new THREE35.Mesh(new THREE35.PlaneGeometry(textW * perPx, ROW * perPx), hit);
       mesh.name = `nswp-talk-line-${i}`;
       const y = rowsTop + i * (ROW + GAP2) + ROW / 2;
       mesh.position.set(0, (height / 2 - y) * perPx, 2e-3);
@@ -22690,9 +23103,9 @@ ${lines.join("\n")}`;
     if (name === "menuOpen") menuUp = true;
     else if (name === "menuClose") menuUp = false;
   });
-  const listen = (on) => {
+  const listen = (on2) => {
     if (typeof addEventListener !== "function") return;
-    if (on) {
+    if (on2) {
       addEventListener("keydown", onKey, true);
       addEventListener("wheel", onWheel, { capture: true, passive: true });
     } else {
@@ -22700,9 +23113,9 @@ ${lines.join("\n")}`;
       removeEventListener("wheel", onWheel, { capture: true });
     }
   };
-  const ray = new THREE34.Raycaster();
+  const ray = new THREE35.Raycaster();
   const ahead = () => {
-    ray.setFromCamera(new THREE34.Vector2(0, 0), o.camera);
+    ray.setFromCamera(new THREE35.Vector2(0, 0), o.camera);
     const met = ray.intersectObject(o.who, true)[0];
     return !!met && met.distance <= MEAN_REACH + 0.75;
   };
@@ -22711,7 +23124,7 @@ ${lines.join("\n")}`;
     if (v !== true || open) return;
     if (thing === o.who || thing === void 0 && controls.moving() === "intense" && !o.presenting() && ahead()) openIt();
   });
-  const forward2 = new THREE34.Vector3(), rightward = new THREE34.Vector3(), orientation = new THREE34.Quaternion();
+  const forward2 = new THREE35.Vector3(), rightward = new THREE35.Vector3(), orientation = new THREE35.Quaternion();
   let placedAspect = 0, side = 1;
   const place = (force = false) => {
     o.camera.getWorldPosition(eyes);
@@ -22719,7 +23132,7 @@ ${lines.join("\n")}`;
     const aspect = cam.isPerspectiveCamera ? cam.aspect : 0;
     if (o.frameReplies && cam.isPerspectiveCamera && !o.presenting()) {
       cam.getWorldQuaternion(orientation);
-      const halfHeight = Math.tan(THREE34.MathUtils.degToRad(cam.fov) / 2);
+      const halfHeight = Math.tan(THREE35.MathUtils.degToRad(cam.fov) / 2);
       const halfWidth = halfHeight * aspect;
       const far2 = Math.max(
         way() === "touch" ? TALK_PANEL.phoneFar : TALK_PANEL.far,
@@ -22743,25 +23156,25 @@ ${lines.join("\n")}`;
     placedFrom.copy(eyes);
     placedAspect = aspect;
     o.who.getWorldPosition(there);
-    const to = new THREE34.Vector3(there.x - eyes.x, 0, there.z - eyes.z);
+    const to = new THREE35.Vector3(there.x - eyes.x, 0, there.z - eyes.z);
     if (to.lengthSq() < 1e-6) o.camera.getWorldDirection(to).setY(0);
     to.normalize();
-    const right = new THREE34.Vector3(-to.z, 0, to.x);
+    const right = new THREE35.Vector3(-to.z, 0, to.x);
     let far = Math.min(way() === "touch" ? TALK_PANEL.phoneFar : TALK_PANEL.far, Math.max(0.5, Math.hypot(there.x - eyes.x, there.z - eyes.z) * 0.7));
     let beside = TALK_PANEL.beside;
     if (cam.isPerspectiveCamera && !o.presenting()) {
-      const halfView = Math.tan(THREE34.MathUtils.degToRad(cam.fov) / 2) * cam.aspect * 0.92;
+      const halfView = Math.tan(THREE35.MathUtils.degToRad(cam.fov) / 2) * cam.aspect * 0.92;
       const half = TALK_PANEL.wide / 2;
       if (half > far * halfView) far = half / halfView;
       beside = Math.max(0, Math.min(beside, far * halfView - half));
     }
-    const at3 = eyes.clone().addScaledVector(to, far).addScaledVector(right, beside);
-    at3.y = eyes.y - TALK_PANEL.below;
-    if (beside < TALK_PANEL.beside - 1e-3) at3.y = Math.min(at3.y, eyes.y - TALK_PANEL.underFace - sheet.scale.y / 2);
+    const at4 = eyes.clone().addScaledVector(to, far).addScaledVector(right, beside);
+    at4.y = eyes.y - TALK_PANEL.below;
+    if (beside < TALK_PANEL.beside - 1e-3) at4.y = Math.min(at4.y, eyes.y - TALK_PANEL.underFace - sheet.scale.y / 2);
     panel.parent?.updateWorldMatrix(true, false);
-    const local3 = panel.parent ? panel.parent.worldToLocal(at3.clone()) : at3;
+    const local3 = panel.parent ? panel.parent.worldToLocal(at4.clone()) : at4;
     panel.position.copy(local3);
-    panel.lookAt(eyes.x, at3.y, eyes.z);
+    panel.lookAt(eyes.x, at4.y, eyes.z);
   };
   const openIt = () => {
     const r = runnerOf();
@@ -22821,7 +23234,7 @@ ${lines.join("\n")}`;
       const r = rows[i];
       if (!r) return null;
       r.updateWorldMatrix(true, false);
-      const p = r.getWorldPosition(new THREE34.Vector3());
+      const p = r.getWorldPosition(new THREE35.Vector3());
       return [p.x, p.y, p.z];
     },
     dispose() {
@@ -22846,8 +23259,8 @@ async function capturePanorama(renderer, scene, position, opts = {}) {
   const previousTarget = renderer.getRenderTarget();
   const autoClearWas = renderer.autoClear;
   const fog = scene.fog;
-  const faceTarget = new THREE35.WebGLRenderTarget(Math.min(2048, width / 2), Math.min(2048, width / 2), { type: THREE35.HalfFloatType });
-  const faceCamera = new THREE35.PerspectiveCamera(90, 1, 0.05, 700);
+  const faceTarget = new THREE36.WebGLRenderTarget(Math.min(2048, width / 2), Math.min(2048, width / 2), { type: THREE36.HalfFloatType });
+  const faceCamera = new THREE36.PerspectiveCamera(90, 1, 0.05, 700);
   faceCamera.position.copy(position);
   let painter = null;
   try {
@@ -22857,7 +23270,7 @@ async function capturePanorama(renderer, scene, position, opts = {}) {
     painter = paintPanorama(renderer, width);
     PANORAMA_VIEWS.forEach((view, i) => {
       faceCamera.up.fromArray(view.up);
-      faceCamera.lookAt(position.clone().add(new THREE35.Vector3().fromArray(view.forward)));
+      faceCamera.lookAt(position.clone().add(new THREE36.Vector3().fromArray(view.forward)));
       faceCamera.updateMatrixWorld(true);
       renderer.autoClear = true;
       renderer.setRenderTarget(faceTarget);
@@ -22900,12 +23313,12 @@ async function decodePanorama(file, size) {
   return panoramaTexture(image);
 }
 function panoramaTexture(image) {
-  const texture = new THREE35.Texture(image);
-  texture.colorSpace = THREE35.SRGBColorSpace;
-  texture.wrapS = THREE35.RepeatWrapping;
+  const texture = new THREE36.Texture(image);
+  texture.colorSpace = THREE36.SRGBColorSpace;
+  texture.wrapS = THREE36.RepeatWrapping;
   texture.generateMipmaps = false;
-  texture.minFilter = THREE35.LinearFilter;
-  texture.magFilter = THREE35.LinearFilter;
+  texture.minFilter = THREE36.LinearFilter;
+  texture.magFilter = THREE36.LinearFilter;
   texture.needsUpdate = true;
   return texture;
 }
@@ -22915,14 +23328,14 @@ var PORTAL_SOFT_WATER = { bend: 45e-4, light: 0.04, sparkle: 0.12 };
 var noPicture = null;
 var blank = () => {
   if (!noPicture) {
-    noPicture = new THREE35.DataTexture(new Uint8Array([0, 0, 0, 255]), 1, 1);
+    noPicture = new THREE36.DataTexture(new Uint8Array([0, 0, 0, 255]), 1, 1);
     noPicture.userData.shared = true;
     noPicture.needsUpdate = true;
   }
   return noPicture;
 };
 var fadeNow = (hold, a) => {
-  const k = a.s <= 0 ? 1 : THREE35.MathUtils.clamp((hold.clock() - a.at) / a.s, 0, 1);
+  const k = a.s <= 0 ? 1 : THREE36.MathUtils.clamp((hold.clock() - a.at) / a.s, 0, 1);
   const e = k * k * (3 - 2 * k);
   return a.from + (a.to - a.from) * e;
 };
@@ -22948,53 +23361,20 @@ function portalPictureShown(window2, layer = "full") {
   return hold ? fadeNow(hold, layer === "soft" ? hold.soft : hold.amount) : null;
 }
 var waters = /* @__PURE__ */ new WeakMap();
-function ripplePortal(window2, at3, strength = 1) {
+function ripplePortal(window2, at4, strength = 1) {
   const hold = waters.get(window2);
   if (!hold || hold.material.uniforms.water.value < 0.5) return;
   window2.updateWorldMatrix(true, false);
-  const local3 = window2.worldToLocal(at3.clone());
+  const local3 = window2.worldToLocal(at4.clone());
   const { min, max } = hold.box;
-  const u = THREE35.MathUtils.clamp((local3.x - min.x) / Math.max(1e-6, max.x - min.x), 0, 1);
-  const v = THREE35.MathUtils.clamp((local3.y - min.y) / Math.max(1e-6, max.y - min.y), 0, 1);
+  const u = THREE36.MathUtils.clamp((local3.x - min.x) / Math.max(1e-6, max.x - min.x), 0, 1);
+  const v = THREE36.MathUtils.clamp((local3.y - min.y) / Math.max(1e-6, max.y - min.y), 0, 1);
   const slots = hold.material.uniforms.ripples.value;
   slots[hold.next % PORTAL_WATER.ripples].set(u, v, hold.clock(), Math.max(0, Math.min(3, strength)));
   hold.next++;
 }
-function createPortalWindow(geometry, pano, opts = {}) {
-  const reach = opts.reach ?? 1.5;
-  if (!geometry.boundingBox) geometry.computeBoundingBox();
-  const box = geometry.boundingBox.clone();
-  const aspect = (box.max.x - box.min.x) / Math.max(1e-6, box.max.y - box.min.y);
-  const water = (opts.surface ?? "water") === "water";
-  const motion = opts.motion ?? (() => !prefersReducedMotion());
-  const material = new THREE35.ShaderMaterial({
-    uniforms: {
-      pano: { value: pano ?? blank() },
-      amount: { value: pano ? 1 : 0 },
-      soft: { value: blank() },
-      softAmount: { value: 0 },
-      field: { value: new THREE35.Color(opts.field ?? 1915474) },
-      mask: { value: opts.mask ?? null },
-      useMask: { value: opts.mask ? 1 : 0 },
-      toLocal: { value: new THREE35.Matrix3() },
-      center: { value: new THREE35.Vector3() },
-      reach: { value: Number.isFinite(reach) ? reach : 0 },
-      flatPicture: { value: opts.picture === "flat" ? 1 : 0 },
-      water: { value: water ? 1 : 0 },
-      still: { value: 0 },
-      time: { value: 0 },
-      aspect: { value: aspect },
-      rippleS: { value: PORTAL_WATER.rippleS },
-      rippling: { value: 0 },
-      ripples: { value: Array.from({ length: PORTAL_WATER.ripples }, () => new THREE35.Vector4(0, 0, -1e4, 0)) }
-    },
-    vertexShader: `varying vec3 vWorld; varying vec2 vUv;
-      void main(){ vUv = uv; vec4 w = modelMatrix * vec4(position, 1.0); vWorld = w.xyz; gl_Position = projectionMatrix * viewMatrix * w; }`,
-    fragmentShader: `uniform sampler2D pano; uniform float amount; uniform sampler2D soft; uniform float softAmount; uniform vec3 field; uniform sampler2D mask; uniform float useMask; uniform mat3 toLocal; uniform vec3 center; uniform float reach;
-      uniform float flatPicture; uniform float water; uniform float still; uniform float time; uniform float aspect; uniform float rippleS; uniform float rippling;
-      uniform vec4 ripples[${PORTAL_WATER.ripples}];
-      varying vec3 vWorld; varying vec2 vUv;
-      void main(){
+var WINDOW_BODY = `      void main(){
+        WINDOW_LOCALS
         if (useMask > 0.5 && texture2D(mask, vUv).a < 0.5) discard;
         // The water: slow crossing swells, and the rings of each ripple, as a small bend of where the picture is read.
         vec2 bend = vec2(0.0);
@@ -23077,8 +23457,8 @@ function createPortalWindow(geometry, pano, opts = {}) {
             float lat = asin(clamp(dir.y, -1.0, 1.0));
             at = vec2(lon / 6.283185307179586 + 0.5, lat / 3.141592653589793 + 0.5) + bend;
           }
-          if (softAmount > 0.001 && amount < 0.999) colour = mix(colour, texture2D(soft, at).rgb, softAmount);
-          if (amount > 0.001) colour = mix(colour, texture2D(pano, at).rgb, amount);
+          if (softAmount > 0.001 && amount < 0.999) colour = mix(colour, SOFT(at).rgb, softAmount);
+          if (amount > 0.001) colour = mix(colour, PANO(at).rgb, amount);
         }
         if (water > 0.5) {
           // A soft glow at the edge: the arch, where there is one, else the window's own border.
@@ -23094,16 +23474,66 @@ function createPortalWindow(geometry, pano, opts = {}) {
         }
         gl_FragColor = vec4(colour, 1.0);
         #include <colorspace_fragment>
-      }`,
-    side: THREE35.DoubleSide
+      }`;
+function windowFragment(batched) {
+  const own = `uniform sampler2D pano; uniform float amount; uniform sampler2D soft; uniform float softAmount; uniform vec3 field; uniform sampler2D mask; uniform float useMask; uniform mat3 toLocal; uniform vec3 center; uniform float reach;
+      uniform float flatPicture; uniform float water; uniform float still; uniform float time; uniform float aspect; uniform float rippleS; uniform float rippling;
+      uniform vec4 ripples[${PORTAL_WATER.ripples}];
+      varying vec3 vWorld; varying vec2 vUv;
+      #define SOFT(at) texture2D(soft, at)
+      #define PANO(at) texture2D(pano, at)
+      #define WINDOW_LOCALS
+`;
+  const shared2 = `uniform sampler2D mask; uniform float useMask; uniform sampler2DArray softs; uniform float rippleS;
+      uniform vec4 ripples[${PORTAL_WATER.ripples}];
+      varying vec3 vWorld; varying vec2 vUv; flat varying vec4 vLook; flat varying vec4 vState; flat varying vec3 vField; flat varying vec3 vCenter; flat varying mat3 vToLocal;
+      #define SOFT(at) texture(softs, vec3(at, vState.z))
+      #define PANO(at) vec4(0.0)
+      #define WINDOW_LOCALS float aspect = vLook.x; float reach = vLook.y; float flatPicture = vLook.z; float water = vLook.w; float time = vState.x; float still = vState.y; float softAmount = vState.w; float amount = 0.0; float rippling = 0.0; vec3 field = vField; vec3 center = vCenter; mat3 toLocal = vToLocal;
+`;
+  return `${batched ? shared2 : own}${WINDOW_BODY}`;
+}
+function createPortalWindow(geometry, pano, opts = {}) {
+  const reach = opts.reach ?? 1.5;
+  if (!geometry.boundingBox) geometry.computeBoundingBox();
+  const box = geometry.boundingBox.clone();
+  const aspect = (box.max.x - box.min.x) / Math.max(1e-6, box.max.y - box.min.y);
+  const water = (opts.surface ?? "water") === "water";
+  const motion = opts.motion ?? (() => !prefersReducedMotion());
+  const material = new THREE36.ShaderMaterial({
+    uniforms: {
+      pano: { value: pano ?? blank() },
+      amount: { value: pano ? 1 : 0 },
+      soft: { value: blank() },
+      softAmount: { value: 0 },
+      field: { value: new THREE36.Color(opts.field ?? 1915474) },
+      mask: { value: opts.mask ?? null },
+      useMask: { value: opts.mask ? 1 : 0 },
+      toLocal: { value: new THREE36.Matrix3() },
+      center: { value: new THREE36.Vector3() },
+      reach: { value: Number.isFinite(reach) ? reach : 0 },
+      flatPicture: { value: opts.picture === "flat" ? 1 : 0 },
+      water: { value: water ? 1 : 0 },
+      still: { value: 0 },
+      time: { value: 0 },
+      aspect: { value: aspect },
+      rippleS: { value: PORTAL_WATER.rippleS },
+      rippling: { value: 0 },
+      ripples: { value: Array.from({ length: PORTAL_WATER.ripples }, () => new THREE36.Vector4(0, 0, -1e4, 0)) }
+    },
+    vertexShader: `varying vec3 vWorld; varying vec2 vUv;
+      void main(){ vUv = uv; vec4 w = modelMatrix * vec4(position, 1.0); vWorld = w.xyz; gl_Position = projectionMatrix * viewMatrix * w; }`,
+    fragmentShader: windowFragment(false),
+    side: THREE36.DoubleSide
   });
-  const mesh = new THREE35.Mesh(geometry, material);
-  const rotation = new THREE35.Matrix4();
+  const mesh = new THREE36.Mesh(geometry, material);
+  const rotation = new THREE36.Matrix4();
   const born = performance.now();
   const clock = () => (performance.now() - born) / 1e3;
-  const hold = { material, clock, box, next: 0, amount: { from: pano ? 1 : 0, to: pano ? 1 : 0, at: 0, s: 0 }, soft: { from: 0, to: 0, at: 0, s: 0 } };
+  const hold = { material, clock, box, next: 0, amount: { from: pano ? 1 : 0, to: pano ? 1 : 0, at: 0, s: 0 }, soft: { from: 0, to: 0, at: 0, s: 0 }, motion };
   waters.set(mesh, hold);
-  mesh.onBeforeRender = () => {
+  mesh.onBeforeRender = (renderer, scene) => {
+    windowDrawn?.(renderer, scene, mesh);
     material.uniforms.amount.value = amountNow(hold);
     material.uniforms.softAmount.value = fadeNow(hold, hold.soft);
     rotation.extractRotation(mesh.matrixWorld);
@@ -23112,9 +23542,30 @@ function createPortalWindow(geometry, pano, opts = {}) {
     const now = clock();
     material.uniforms.time.value = now;
     material.uniforms.still.value = motion() ? 0 : 1;
-    material.uniforms.rippling.value = material.uniforms.ripples.value.some((r) => r.w > 0 && now - r.z >= 0 && now - r.z <= PORTAL_WATER.rippleS) ? 1 : 0;
+    material.uniforms.rippling.value = ripplingAt(hold, now) ? 1 : 0;
   };
   return mesh;
+}
+var ripplingAt = (hold, now) => hold.material.uniforms.ripples.value.some((r) => r.w > 0 && now - r.z >= 0 && now - r.z <= PORTAL_WATER.rippleS);
+var windowDrawn = null;
+function whenWindowDrawn(fn) {
+  windowDrawn = fn;
+}
+function portalWindowNow(window2) {
+  const hold = waters.get(window2);
+  if (!hold) return null;
+  const time = hold.clock();
+  const softAmount = fadeNow(hold, hold.soft);
+  const soft = hold.material.uniforms.soft.value;
+  return {
+    material: hold.material,
+    full: Math.max(amountNow(hold), hold.amount.to),
+    soft: soft === noPicture ? null : soft,
+    softAmount,
+    time,
+    still: !hold.motion(),
+    rippling: ripplingAt(hold, time)
+  };
 }
 function sceneOf(rig) {
   let root = rig;
@@ -23150,9 +23601,9 @@ async function addViewControls(controls, d) {
   const FACE_FRAMES = 90;
   const faceRoom = (session) => {
     let frames = 0;
-    const look2 = (_t, frame2) => {
+    const look2 = (_t, frame3) => {
       const space = d.renderer.xr.getReferenceSpace();
-      const pose = space ? frame2.getViewerPose(space) : null;
+      const pose = space ? frame3.getViewerPose(space) : null;
       if (pose) return void d.onFaced?.(faceAsMeant(d.rig, pose.transform));
       if (++frames < FACE_FRAMES) session.requestAnimationFrame(look2);
     };
@@ -23310,15 +23761,316 @@ async function addViewControls(controls, d) {
   return supported;
 }
 
-// packages/sdk/src/door-offers.ts
+// packages/sdk/src/window-batch.ts
 import * as THREE37 from "three";
+var WINDOW_SOFT_LAYER = { width: 256, height: 128 };
+var LAYERS_MOST = 256;
+var softs2 = null;
+var layers = /* @__PURE__ */ new Map();
+var frameNo = 0;
+var watched = /* @__PURE__ */ new WeakSet();
+function arrayOf(depth) {
+  const t = new THREE37.DataArrayTexture(null, WINDOW_SOFT_LAYER.width, WINDOW_SOFT_LAYER.height, depth);
+  t.name = "nswp window soft pictures";
+  t.colorSpace = THREE37.SRGBColorSpace;
+  t.wrapS = THREE37.RepeatWrapping;
+  t.generateMipmaps = false;
+  t.minFilter = THREE37.LinearFilter;
+  t.magFilter = THREE37.LinearFilter;
+  t.flipY = false;
+  t.source.dataReady = false;
+  t.needsUpdate = true;
+  return t;
+}
+var fits = (t) => {
+  const img = t.image;
+  return !!img && img.width === WINDOW_SOFT_LAYER.width && img.height === WINDOW_SOFT_LAYER.height;
+};
+function layerFor(texture) {
+  let l = layers.get(texture);
+  if (l) {
+    l.shown = frameNo;
+    return l;
+  }
+  if (!softs2) softs2 = arrayOf(16);
+  const used = new Set([...layers.values()].map((x) => x.layer));
+  let at4 = -1;
+  for (let i = 0; i < softs2.image.depth; i++)
+    if (!used.has(i)) {
+      at4 = i;
+      break;
+    }
+  if (at4 < 0) {
+    let oldest = null;
+    for (const x of layers.values()) if (x.shown < frameNo && (!oldest || x.shown < oldest.shown)) oldest = x;
+    if (oldest) {
+      layers.delete(oldest.texture);
+      at4 = oldest.layer;
+    } else if (softs2.image.depth < LAYERS_MOST) {
+      at4 = softs2.image.depth;
+      softs2.dispose();
+      softs2 = arrayOf(Math.min(LAYERS_MOST, softs2.image.depth * 2));
+      for (const x of layers.values()) x.sent = false;
+      for (const b of everyBatch) b.mesh.material.uniforms.softs.value = softs2;
+    } else return null;
+  }
+  l = { texture, layer: at4, sent: false, shown: frameNo };
+  layers.set(texture, l);
+  if (!watched.has(texture)) {
+    watched.add(texture);
+    texture.addEventListener("dispose", () => {
+      if (layers.get(texture)?.texture === texture) layers.delete(texture);
+    });
+  }
+  return l;
+}
+var at3 = new THREE37.Vector3();
+function sendLayers(renderer, shown2) {
+  const canvas = renderer.domElement;
+  if (canvas && !watched.has(canvas)) {
+    watched.add(canvas);
+    canvas.addEventListener?.("webglcontextrestored", () => {
+      for (const l of layers.values()) l.sent = false;
+    });
+  }
+  for (const l of shown2) {
+    if (l.sent) continue;
+    renderer.initTexture(l.texture);
+    renderer.copyTextureToTexture(l.texture, softs2, null, at3.set(0, 0, l.layer));
+    l.sent = true;
+  }
+}
+var quad = new THREE37.PlaneGeometry(1, 1);
+var VERTEX2 = `attribute vec4 aLook; attribute vec4 aState; attribute vec3 aField;
+  // What is a window's own is the same over its quad: flat, never worked out again for each point drawn.
+  varying vec3 vWorld; varying vec2 vUv; flat varying vec4 vLook; flat varying vec4 vState; flat varying vec3 vField; flat varying vec3 vCenter; flat varying mat3 vToLocal;
+  void main(){
+    vUv = uv; vLook = aLook; vState = aState; vField = aField;
+    mat4 m = modelMatrix * instanceMatrix;
+    vec4 w = m * vec4(position, 1.0);
+    vWorld = w.xyz;
+    vCenter = m[3].xyz;
+    // Into the window's own space: the inverse of its turn (its size taken out), as its own material is given.
+    vToLocal = transpose(mat3(normalize(m[0].xyz), normalize(m[1].xyz), normalize(m[2].xyz)));
+    gl_Position = projectionMatrix * viewMatrix * w;
+  }`;
+var Batch = class {
+  constructor(mask, root) {
+    this.mask = mask;
+    this.root = root;
+    this.material = materialFor(mask);
+    this.mesh = this.make(8);
+    root.add(this.mesh);
+    holdUntilWarm(this.mesh, { withinMs: WARM.doorsWithinMs });
+  }
+  mask;
+  root;
+  mesh;
+  look;
+  state;
+  field;
+  box = new THREE37.Box3();
+  sphere = new THREE37.Sphere();
+  m = new THREE37.Matrix4();
+  material;
+  make(size) {
+    const g = new THREE37.BufferGeometry();
+    g.setIndex(quad.getIndex());
+    for (const [name, attr] of Object.entries(quad.attributes)) g.setAttribute(name, attr);
+    this.look = new THREE37.InstancedBufferAttribute(new Float32Array(size * 4), 4);
+    this.state = new THREE37.InstancedBufferAttribute(new Float32Array(size * 4), 4);
+    this.field = new THREE37.InstancedBufferAttribute(new Float32Array(size * 3), 3);
+    g.setAttribute("aLook", this.look);
+    g.setAttribute("aState", this.state);
+    g.setAttribute("aField", this.field);
+    const mesh = new THREE37.InstancedMesh(g, this.material, size);
+    mesh.name = "nswp portal windows";
+    mesh.count = 0;
+    mesh.visible = false;
+    mesh.matrixAutoUpdate = false;
+    mesh.matrixWorldAutoUpdate = false;
+    mesh.userData.nswpNoHit = true;
+    mesh.raycast = () => {
+    };
+    mesh.boundingSphere = new THREE37.Sphere();
+    return mesh;
+  }
+  /** These windows drawn this frame. Says whether the shared draw is drawing (false while its program is made). */
+  write(list) {
+    const n = list.length;
+    if (n > this.look.count) {
+      let next = this.look.count;
+      while (next < n) next *= 2;
+      const old = this.mesh;
+      this.mesh = this.make(next);
+      old.removeFromParent();
+      old.geometry.dispose();
+      this.root.add(this.mesh);
+    }
+    const mesh = this.mesh;
+    if (mesh.parent !== this.root) this.root.add(mesh);
+    mesh.material.uniforms.softs.value = softs2;
+    const look2 = this.look.array;
+    const state = this.state.array;
+    const field = this.field.array;
+    const box = this.box.makeEmpty();
+    for (let i = 0; i < n; i++) {
+      const d = list[i];
+      const u = d.now.material.uniforms;
+      this.m.copy(d.window.matrixWorld).multiply(SCALE2.makeScale(d.width, d.height, 1));
+      mesh.setMatrixAt(i, this.m);
+      look2[i * 4] = u.aspect.value;
+      look2[i * 4 + 1] = u.reach.value;
+      look2[i * 4 + 2] = u.flatPicture.value;
+      look2[i * 4 + 3] = u.water.value;
+      state[i * 4] = d.now.time;
+      state[i * 4 + 1] = d.now.still ? 1 : 0;
+      state[i * 4 + 2] = d.layer;
+      state[i * 4 + 3] = d.layer >= 0 ? d.now.softAmount : 0;
+      const c = u.field.value;
+      field[i * 3] = c.r;
+      field[i * 3 + 1] = c.g;
+      field[i * 3 + 2] = c.b;
+      this.sphere.set(CENTER.setFromMatrixPosition(d.window.matrixWorld), 0.5 * Math.hypot(d.width, d.height) * d.window.matrixWorld.getMaxScaleOnAxis());
+      box.expandByPoint(CORNER.copy(this.sphere.center).addScalar(this.sphere.radius));
+      box.expandByPoint(CORNER.copy(this.sphere.center).addScalar(-this.sphere.radius));
+    }
+    mesh.count = n;
+    mesh.visible = n > 0;
+    if (n > 0) {
+      mesh.instanceMatrix.needsUpdate = true;
+      this.look.needsUpdate = this.state.needsUpdate = this.field.needsUpdate = true;
+      box.getBoundingSphere(mesh.boundingSphere);
+    }
+    return n > 0 && mesh.visible;
+  }
+};
+var materials = /* @__PURE__ */ new Map();
+function materialFor(mask) {
+  let m = materials.get(mask);
+  if (m) return m;
+  m = new THREE37.ShaderMaterial({
+    name: "nswp portal windows",
+    uniforms: {
+      softs: { value: softs2 },
+      mask: { value: mask },
+      useMask: { value: mask ? 1 : 0 },
+      // Never read (a window a ripple spreads on draws itself), but declared by the shared body.
+      rippleS: { value: PORTAL_WATER.rippleS },
+      ripples: { value: Array.from({ length: PORTAL_WATER.ripples }, () => new THREE37.Vector4(0, 0, -1e4, 0)) }
+    },
+    vertexShader: VERTEX2,
+    fragmentShader: windowFragment(true),
+    side: THREE37.DoubleSide
+  });
+  materials.set(mask, m);
+  return m;
+}
+var SCALE2 = new THREE37.Matrix4();
+var CENTER = new THREE37.Vector3();
+var CORNER = new THREE37.Vector3();
+var everyBatch = /* @__PURE__ */ new Set();
+var listed = /* @__PURE__ */ new Set();
+var scenes = /* @__PURE__ */ new WeakMap();
+function shownIn(o, scene) {
+  let top = null;
+  for (; o; o = o.parent) {
+    if (!o.visible) return false;
+    top = o;
+  }
+  return top === scene;
+}
+var groups = /* @__PURE__ */ new Map();
+var sending = [];
+var eye = new THREE37.Vector3();
+var byNearest = (a, b) => a.far - b.far;
+function frame(renderer, scene, camera) {
+  const own = scenes.get(scene);
+  if (!own) return;
+  frameNo++;
+  if (own.root.parent !== scene) scene.add(own.root);
+  for (const g of groups.values()) g.length = 0;
+  sending.length = 0;
+  eye.setFromMatrixPosition(camera.matrixWorld);
+  for (const window2 of listed) {
+    const now = portalWindowNow(window2);
+    if (!now || now.material.nswpGone) {
+      listed.delete(window2);
+      continue;
+    }
+    const geometry = window2.geometry;
+    if (!now.material.visible || now.full > 0 || now.rippling || geometry.type !== "PlaneGeometry" || !shownIn(window2, scene)) continue;
+    let layer = -1;
+    if (now.soft && now.softAmount > 0) {
+      const l = fits(now.soft) ? layerFor(now.soft) : null;
+      if (!l) continue;
+      layer = l.layer;
+      sending.push(l);
+    }
+    const mask = now.material.uniforms.useMask.value > 0.5 ? now.material.uniforms.mask.value : null;
+    let g = groups.get(mask);
+    if (!g) groups.set(mask, g = []);
+    g.push({ window: window2, now, width: geometry.parameters.width, height: geometry.parameters.height, layer, far: eye.distanceToSquared(CENTER.setFromMatrixPosition(window2.matrixWorld)) });
+  }
+  if (sending.length) sendLayers(renderer, sending);
+  for (const [mask, list] of groups) {
+    let b = own.batches.get(mask);
+    if (!b && !list.length) continue;
+    if (!b) {
+      own.batches.set(mask, b = new Batch(mask, own.root));
+      everyBatch.add(b);
+    }
+    list.sort(byNearest);
+    if (!b.write(list)) continue;
+    for (const d of list) {
+      d.now.material.visible = false;
+      own.hidden.push(d.now.material);
+    }
+  }
+  for (const [mask, b] of own.batches) if (!groups.has(mask)) b.write([]);
+}
+function frameEnd(_renderer, scene) {
+  const own = scenes.get(scene);
+  if (!own) return;
+  for (const m of own.hidden) m.visible = true;
+  own.hidden.length = 0;
+}
+function drawn2(_renderer, scene, window2) {
+  if (!listed.has(window2)) {
+    listed.add(window2);
+    const material = window2.material;
+    material.addEventListener("dispose", () => {
+      material.nswpGone = true;
+      listed.delete(window2);
+    });
+  }
+  if (!scene?.isScene || scenes.has(scene)) return;
+  const root = new THREE37.Group();
+  root.name = "nswp-window-batch";
+  root.matrixAutoUpdate = false;
+  root.matrixWorldAutoUpdate = false;
+  root.userData.nswpNoHit = true;
+  scenes.set(scene, { root, batches: /* @__PURE__ */ new Map(), hidden: [] });
+  onSceneFrame(scene, frame);
+  onSceneFrameEnd(scene, frameEnd);
+}
+var on = false;
+function batchPortalWindows(mask = null) {
+  materialFor(mask);
+  if (on) return;
+  on = true;
+  whenWindowDrawn(drawn2);
+}
+
+// packages/sdk/src/door-offers.ts
+import * as THREE39 from "three";
 import { DOOR_OFFERS } from "@nswp/core";
 
 // packages/sdk/src/door-batch.ts
-import * as THREE36 from "three";
+import * as THREE38 from "three";
 var doors = /* @__PURE__ */ new Set();
 var shared = { time: { value: 0 } };
-var DRAWS_NOTHING = new THREE36.MeshBasicMaterial({ visible: false });
+var DRAWS_NOTHING = new THREE38.MeshBasicMaterial({ visible: false });
 var VEIL_SHADER = {
   vertexShader: `attribute vec3 aColor; attribute float aAim; varying vec2 vUv; varying vec3 vColor; varying float vAim;
     void main(){ vUv = uv; vColor = aColor; vAim = aAim; gl_Position = projectionMatrix * modelViewMatrix * instanceMatrix * vec4(position, 1.0); }`,
@@ -23380,20 +24132,20 @@ var GLOW_SHADER = {
 var veilMaterial = null;
 var glowMaterial = null;
 function doorVeilMaterial() {
-  return veilMaterial ??= new THREE36.ShaderMaterial({
+  return veilMaterial ??= new THREE38.ShaderMaterial({
     name: "nswp door veils",
-    side: THREE36.DoubleSide,
-    uniforms: { uTime: shared.time, uSize: { value: new THREE36.Vector2(PORTAL_WIDTH, PORTAL_HEIGHT) }, uSpring: { value: PORTAL_SPRING } },
+    side: THREE38.DoubleSide,
+    uniforms: { uTime: shared.time, uSize: { value: new THREE38.Vector2(PORTAL_WIDTH, PORTAL_HEIGHT) }, uSpring: { value: PORTAL_SPRING } },
     ...VEIL_SHADER
   });
 }
 function doorGlowMaterial() {
-  return glowMaterial ??= new THREE36.ShaderMaterial({
+  return glowMaterial ??= new THREE38.ShaderMaterial({
     name: "nswp door lights",
     transparent: true,
     depthWrite: false,
-    blending: THREE36.AdditiveBlending,
-    side: THREE36.DoubleSide,
+    blending: THREE38.AdditiveBlending,
+    side: THREE38.DoubleSide,
     uniforms: { uSpring: { value: PORTAL_SPRING }, uRadius: { value: PORTAL_WIDTH / 2 + 0.09 }, uStrength: { value: DOOR_GLOW_STRENGTH } },
     ...GLOW_SHADER
   });
@@ -23415,7 +24167,7 @@ ${f.replace("uniform vec3 uAccent; ", "").replace("uniform float uAim; ", "")}`;
 }
 var wireMaterial = null;
 function doorWireMaterial() {
-  return wireMaterial ??= new THREE36.ShaderMaterial({
+  return wireMaterial ??= new THREE38.ShaderMaterial({
     name: "nswp door neon",
     vertexShader: `attribute vec3 aColor; varying vec3 vColor; void main(){ vColor = aColor; gl_Position = projectionMatrix * modelViewMatrix * instanceMatrix * vec4(position, 1.0); }`,
     fragmentShader: `varying vec3 vColor; void main(){ gl_FragColor = vec4(vColor, 1.0);
@@ -23423,7 +24175,7 @@ function doorWireMaterial() {
 }`
   });
 }
-var Batch = class {
+var Batch2 = class {
   constructor(geometry, material, name, root) {
     this.geometry = geometry;
     this.material = material;
@@ -23441,17 +24193,17 @@ var Batch = class {
   mesh;
   colors;
   aims;
-  box = new THREE36.Box3();
-  sphere = new THREE36.Sphere();
-  corner = new THREE36.Vector3();
+  box = new THREE38.Box3();
+  sphere = new THREE38.Sphere();
+  corner = new THREE38.Vector3();
   make(size) {
     const shape = this.geometry();
-    const g = new THREE36.BufferGeometry();
+    const g = new THREE38.BufferGeometry();
     g.setIndex(shape.getIndex());
     for (const [name, attr] of Object.entries(shape.attributes)) g.setAttribute(name, attr);
-    g.setAttribute("aColor", new THREE36.InstancedBufferAttribute(new Float32Array(size * 3), 3));
-    g.setAttribute("aAim", new THREE36.InstancedBufferAttribute(new Float32Array(size), 1));
-    const mesh = new THREE36.InstancedMesh(g, this.material, size);
+    g.setAttribute("aColor", new THREE38.InstancedBufferAttribute(new Float32Array(size * 3), 3));
+    g.setAttribute("aAim", new THREE38.InstancedBufferAttribute(new Float32Array(size), 1));
+    const mesh = new THREE38.InstancedMesh(g, this.material, size);
     mesh.name = this.name;
     mesh.count = 0;
     mesh.visible = false;
@@ -23460,7 +24212,7 @@ var Batch = class {
     mesh.userData.nswpNoHit = true;
     mesh.raycast = () => {
     };
-    mesh.boundingSphere = new THREE36.Sphere();
+    mesh.boundingSphere = new THREE38.Sphere();
     return mesh;
   }
   /** Room for `n`: a bigger mesh in this one's place when it is full. */
@@ -23511,15 +24263,15 @@ var Batch = class {
   }
 };
 var KINDS = [
-  { name: "nswp door veils", material: doorVeilMaterial, shape: () => veilShape ??= new THREE36.PlaneGeometry(PORTAL_WIDTH, PORTAL_HEIGHT), mesh: (d) => d.veil, color: (d) => d.veilColor },
+  { name: "nswp door veils", material: doorVeilMaterial, shape: () => veilShape ??= new THREE38.PlaneGeometry(PORTAL_WIDTH, PORTAL_HEIGHT), mesh: (d) => d.veil, color: (d) => d.veilColor },
   { name: "nswp door lights", material: doorGlowMaterial, shape: () => shapes.glow(), mesh: (d) => d.glow, color: (d) => d.glowColor },
   { name: "nswp door frames", material: doorFrameMaterial, shape: () => shapes.arch(), mesh: (d) => d.frameKind === "alloy" ? d.frame : null, color: (d) => d.veilColor },
   { name: "nswp door neon", material: doorWireMaterial, shape: () => shapes.wire(), mesh: (d) => d.frameKind === "wire" ? d.frame : null, color: (d) => d.veilColor }
 ];
-var scenes = /* @__PURE__ */ new WeakMap();
+var scenes2 = /* @__PURE__ */ new WeakMap();
 var veilShape = null;
 var shapes = null;
-function shownIn(mesh, scene) {
+function shownIn2(mesh, scene) {
   let o = mesh;
   let top = mesh;
   for (; o; o = o.parent) {
@@ -23528,33 +24280,33 @@ function shownIn(mesh, scene) {
   }
   return top === scene;
 }
-var drawn2 = KINDS.map(() => ({ meshes: [], colors: [], aims: [] }));
-function frame(scene) {
-  let own = scenes.get(scene);
+var drawn3 = KINDS.map(() => ({ meshes: [], colors: [], aims: [] }));
+function frame2(scene) {
+  let own = scenes2.get(scene);
   if (!own) {
-    const root = new THREE36.Group();
+    const root = new THREE38.Group();
     root.name = "nswp-door-batch";
     root.matrixAutoUpdate = false;
     root.matrixWorldAutoUpdate = false;
     root.userData.nswpNoHit = true;
-    own = { root, batches: KINDS.map((k) => new Batch(k.shape, k.material(), k.name, root)) };
-    scenes.set(scene, own);
+    own = { root, batches: KINDS.map((k) => new Batch2(k.shape, k.material(), k.name, root)) };
+    scenes2.set(scene, own);
   }
   if (own.root.parent !== scene) scene.add(own.root);
-  for (const d of drawn2) d.meshes.length = d.colors.length = d.aims.length = 0;
+  for (const d of drawn3) d.meshes.length = d.colors.length = d.aims.length = 0;
   for (const door of doors) {
     for (let k = 0; k < KINDS.length; k++) {
       const mesh = KINDS[k].mesh(door);
-      if (!mesh || !shownIn(mesh, scene)) continue;
-      const d = drawn2[k];
+      if (!mesh || !shownIn2(mesh, scene)) continue;
+      const d = drawn3[k];
       d.meshes.push(mesh);
       d.colors.push(KINDS[k].color(door));
       d.aims.push(door.aim);
     }
   }
-  for (let k = 0; k < KINDS.length; k++) own.batches[k].write(drawn2[k].meshes, drawn2[k].colors, drawn2[k].aims);
+  for (let k = 0; k < KINDS.length; k++) own.batches[k].write(drawn3[k].meshes, drawn3[k].colors, drawn3[k].aims);
 }
-var run = (_renderer, scene) => frame(scene);
+var run = (_renderer, scene) => frame2(scene);
 function batchDoor(door, doorShapes) {
   shapes ??= doorShapes;
   doors.add(door);
@@ -23578,8 +24330,8 @@ function doorOfferPlaces(count2) {
   const n = Math.max(0, Math.floor(count2));
   return Array.from({ length: n }, (_, i) => [OFFER_COLUMN_X, FOOT2 + (n - 1 - i) * (OFFER_TILE + GAP3), 0.05]);
 }
-var tileGeo = new THREE37.PlaneGeometry(OFFER_TILE, OFFER_TILE);
-var TARGET = new THREE37.MeshBasicMaterial({ visible: false });
+var tileGeo = new THREE39.PlaneGeometry(OFFER_TILE, OFFER_TILE);
+var TARGET = new THREE39.MeshBasicMaterial({ visible: false });
 TARGET.name = "nswp offer tile (ray target)";
 var OFFER_TILES_KEPT = 64;
 var CELL = 128;
@@ -23587,20 +24339,20 @@ var SHEET = 1024;
 var PER_ROW = SHEET / CELL;
 var pages = [];
 var tiles = /* @__PURE__ */ new Map();
-var tileKey = (icon2, on, color, pointed) => `${icon2}|${on ? 1 : 0}|${pointed ? 1 : 0}|${color.getHexString()}`;
+var tileKey = (icon2, on2, color, pointed) => `${icon2}|${on2 ? 1 : 0}|${pointed ? 1 : 0}|${color.getHexString()}`;
 function newPage() {
-  const texture = new THREE37.DataTexture(null, SHEET, SHEET, THREE37.RGBAFormat, THREE37.UnsignedByteType);
-  texture.colorSpace = THREE37.SRGBColorSpace;
+  const texture = new THREE39.DataTexture(null, SHEET, SHEET, THREE39.RGBAFormat, THREE39.UnsignedByteType);
+  texture.colorSpace = THREE39.SRGBColorSpace;
   texture.flipY = true;
   texture.unpackAlignment = 4;
-  texture.magFilter = THREE37.LinearFilter;
-  texture.minFilter = THREE37.LinearMipmapLinearFilter;
+  texture.magFilter = THREE39.LinearFilter;
+  texture.minFilter = THREE39.LinearMipmapLinearFilter;
   texture.generateMipmaps = true;
   texture.anisotropy = 4;
   texture.source.dataReady = false;
   texture.name = `nswp offer tiles page ${pages.length}`;
   texture.needsUpdate = true;
-  const material = new THREE37.MeshBasicMaterial({ map: texture, transparent: true, toneMapped: false });
+  const material = new THREE39.MeshBasicMaterial({ map: texture, transparent: true, toneMapped: false });
   material.name = "nswp offer tiles";
   material.onBeforeCompile = (shader) => {
     shader.vertexShader = shader.vertexShader.replace("#include <common>", "#include <common>\nattribute vec4 aRect;").replace("#include <uv_vertex>", "#include <uv_vertex>\n	vMapUv = ( mapTransform * vec3( mix( aRect.xy, aRect.zw, uv ), 1.0 ) ).xy;");
@@ -23620,11 +24372,11 @@ function takeCell() {
   const page = newPage();
   return { page, cell: page.free.shift() };
 }
-function takeTile(icon2, on, color, pointed) {
-  const key = tileKey(icon2, on, color, pointed);
+function takeTile(icon2, on2, color, pointed) {
+  const key = tileKey(icon2, on2, color, pointed);
   let tile = tiles.get(key);
   if (tile) tiles.delete(key);
-  else tile = { canvas: tileCanvas(icon2, on, color, pointed), ...takeCell(), users: 0, sent: false };
+  else tile = { canvas: tileCanvas(icon2, on2, color, pointed), ...takeCell(), users: 0, sent: false };
   tile.users++;
   tiles.set(key, tile);
   return { key, tile };
@@ -23650,12 +24402,12 @@ function cellUV(cell) {
   return [(x + inset) / SHEET, 1 - (y + CELL - inset) / SHEET, (x + CELL - inset) / SHEET, 1 - (y + inset) / SHEET];
 }
 var scratch = null;
-var at2 = new THREE37.Vector2();
-var watched = /* @__PURE__ */ new WeakSet();
+var at2 = new THREE39.Vector2();
+var watched2 = /* @__PURE__ */ new WeakSet();
 function sendTiles(renderer, shown2) {
   const canvas = renderer.domElement;
-  if (canvas && !watched.has(canvas)) {
-    watched.add(canvas);
+  if (canvas && !watched2.has(canvas)) {
+    watched2.add(canvas);
     canvas.addEventListener?.("webglcontextrestored", () => {
       for (const t of tiles.values()) t.sent = false;
     });
@@ -23665,11 +24417,11 @@ function sendTiles(renderer, shown2) {
   if (!scratch) {
     const c = document.createElement("canvas");
     c.width = c.height = CELL;
-    scratch = new THREE37.CanvasTexture(c);
-    scratch.colorSpace = THREE37.SRGBColorSpace;
+    scratch = new THREE39.CanvasTexture(c);
+    scratch.colorSpace = THREE39.SRGBColorSpace;
     scratch.flipY = true;
     scratch.generateMipmaps = false;
-    scratch.minFilter = THREE37.LinearFilter;
+    scratch.minFilter = THREE39.LinearFilter;
   }
   const pen = scratch.image.getContext("2d");
   unsent.forEach((t, i) => {
@@ -23685,7 +24437,7 @@ function sendTiles(renderer, shown2) {
   });
 }
 var liveColumns = /* @__PURE__ */ new Set();
-var quadShape = new THREE37.PlaneGeometry(OFFER_TILE, OFFER_TILE);
+var quadShape = new THREE39.PlaneGeometry(OFFER_TILE, OFFER_TILE);
 var quadReach = Math.SQRT1_2 * OFFER_TILE;
 var PageTiles = class {
   constructor(page, root) {
@@ -23700,14 +24452,14 @@ var PageTiles = class {
   root;
   mesh;
   rects;
-  box = new THREE37.Box3();
-  point = new THREE37.Vector3();
+  box = new THREE39.Box3();
+  point = new THREE39.Vector3();
   make(size) {
-    const g = new THREE37.BufferGeometry();
+    const g = new THREE39.BufferGeometry();
     g.setIndex(quadShape.getIndex());
     for (const [name, attr] of Object.entries(quadShape.attributes)) g.setAttribute(name, attr);
-    g.setAttribute("aRect", new THREE37.InstancedBufferAttribute(new Float32Array(size * 4), 4));
-    const mesh = new THREE37.InstancedMesh(g, this.page.material, size);
+    g.setAttribute("aRect", new THREE39.InstancedBufferAttribute(new Float32Array(size * 4), 4));
+    const mesh = new THREE39.InstancedMesh(g, this.page.material, size);
     mesh.name = "nswp offer tiles";
     mesh.count = 0;
     mesh.visible = false;
@@ -23716,12 +24468,12 @@ var PageTiles = class {
     mesh.userData.nswpNoHit = true;
     mesh.raycast = () => {
     };
-    mesh.boundingSphere = new THREE37.Sphere();
+    mesh.boundingSphere = new THREE39.Sphere();
     return mesh;
   }
   /** These tiles, where these matrices put them, drawn this frame. */
-  write(at3, cells) {
-    const n = at3.length;
+  write(at4, cells) {
+    const n = at4.length;
     if (n > this.rects.count) {
       let next = this.rects.count;
       while (next < n) next *= 2;
@@ -23736,13 +24488,13 @@ var PageTiles = class {
     const r = this.rects.array;
     const box = this.box.makeEmpty();
     for (let i = 0; i < n; i++) {
-      mesh.setMatrixAt(i, at3[i]);
+      mesh.setMatrixAt(i, at4[i]);
       const [u0, v0, u1, v1] = cellUV(cells[i]);
       r[i * 4] = u0;
       r[i * 4 + 1] = v0;
       r[i * 4 + 2] = u1;
       r[i * 4 + 3] = v1;
-      this.point.setFromMatrixPosition(at3[i]);
+      this.point.setFromMatrixPosition(at4[i]);
       box.expandByPoint(this.point);
     }
     mesh.count = n;
@@ -23756,7 +24508,7 @@ var PageTiles = class {
   }
 };
 var tileScenes = /* @__PURE__ */ new WeakMap();
-function shownIn2(o, scene) {
+function shownIn3(o, scene) {
   let top = null;
   for (; o; o = o.parent) {
     if (!o.visible) return false;
@@ -23770,7 +24522,7 @@ var frameTiles = (renderer, scene) => {
   let own = tileScenes.get(scene);
   if (!own && !liveColumns.size) return;
   if (!own) {
-    const root = new THREE37.Group();
+    const root = new THREE39.Group();
     root.name = "nswp-offer-tiles";
     root.matrixAutoUpdate = false;
     root.matrixWorldAutoUpdate = false;
@@ -23785,11 +24537,11 @@ var frameTiles = (renderer, scene) => {
   }
   const shown2 = [];
   for (const { column, quads } of liveColumns) {
-    if (!shownIn2(column, scene)) continue;
-    for (const { at: at3, tile } of quads) {
+    if (!shownIn3(column, scene)) continue;
+    for (const { at: at4, tile } of quads) {
       let m = matrices.get(tile.page);
       if (!m) matrices.set(tile.page, m = { at: [], cells: [] });
-      m.at.push((spare.pop() ?? new THREE37.Matrix4()).copy(column.matrixWorld).multiply(TRANSLATE.makeTranslation(at3.x, at3.y, at3.z)));
+      m.at.push((spare.pop() ?? new THREE39.Matrix4()).copy(column.matrixWorld).multiply(TRANSLATE.makeTranslation(at4.x, at4.y, at4.z)));
       m.cells.push(tile.cell);
       shown2.push(tile);
     }
@@ -23803,7 +24555,7 @@ var frameTiles = (renderer, scene) => {
     p.write(m?.at ?? [], m?.cells ?? []);
   }
 };
-var TRANSLATE = new THREE37.Matrix4();
+var TRANSLATE = new THREE39.Matrix4();
 var looking = null;
 var hookedScenes = /* @__PURE__ */ new WeakSet();
 function lookForScenes() {
@@ -23834,44 +24586,44 @@ function offerTilesOf(scene) {
 function offerTilesInfo() {
   return { drawn: tiles.size, idle: [...tiles.values()].filter((t) => t.users === 0).length };
 }
-function tileCanvas(icon2, on, color, pointed) {
+function tileCanvas(icon2, on2, color, pointed) {
   const size = CELL;
   const canvas = document.createElement("canvas");
   canvas.width = canvas.height = size;
   const pen = canvas.getContext("2d");
   const css2 = `#${color.getHexString()}`;
-  pen.fillStyle = on ? "rgba(6, 12, 14, 0.86)" : "rgba(6, 10, 12, 0.6)";
+  pen.fillStyle = on2 ? "rgba(6, 12, 14, 0.86)" : "rgba(6, 10, 12, 0.6)";
   pen.fillRect(0, 0, size, size);
-  if (on) {
+  if (on2) {
     pen.globalAlpha = pointed ? 0.34 : 0.2;
     pen.fillStyle = css2;
     pen.fillRect(0, 0, size, size);
     pen.globalAlpha = 1;
   }
-  pen.lineWidth = on || pointed ? 6 : 3;
-  pen.strokeStyle = on ? css2 : pointed ? "rgba(214, 226, 236, 0.75)" : "rgba(160, 174, 186, 0.34)";
+  pen.lineWidth = on2 || pointed ? 6 : 3;
+  pen.strokeStyle = on2 ? css2 : pointed ? "rgba(214, 226, 236, 0.75)" : "rgba(160, 174, 186, 0.34)";
   pen.strokeRect(3, 3, size - 6, size - 6);
   const scale = size * 0.66 / 24;
   pen.translate(size * 0.17, size * 0.17);
   pen.scale(scale, scale);
-  pen.lineWidth = on ? 2 : 1.6;
+  pen.lineWidth = on2 ? 2 : 1.6;
   pen.lineCap = "round";
   pen.lineJoin = "round";
-  pen.strokeStyle = on ? pointed ? "#ffffff" : css2 : pointed ? "rgba(214, 226, 236, 0.8)" : "rgba(160, 174, 186, 0.42)";
+  pen.strokeStyle = on2 ? pointed ? "#ffffff" : css2 : pointed ? "rgba(214, 226, 236, 0.8)" : "rgba(160, 174, 186, 0.42)";
   pen.stroke(new Path2D(ICONS[icon2]));
   return canvas;
 }
 function createDoorOffers(offers = [], opts = {}) {
-  const color = new THREE37.Color(opts.color ?? 5032432);
+  const color = new THREE39.Color(opts.color ?? 5032432);
   const textColor = opts.textColor ?? "#f2f3f6";
-  const group = new THREE37.Group();
+  const group = new THREE39.Group();
   group.name = "door-offers";
   const targets = [];
   let shown2 = [];
   let pointed = null;
   let label = null;
   let labelled = "";
-  const column = new THREE37.Mesh(new THREE37.BufferGeometry(), DRAWS_NOTHING);
+  const column = new THREE39.Mesh(new THREE39.BufferGeometry(), DRAWS_NOTHING);
   column.name = "offer-tiles";
   group.add(column);
   const live = { column, quads: [] };
@@ -23885,22 +24637,22 @@ function createDoorOffers(offers = [], opts = {}) {
     const position = [];
     const uv = [];
     const index = [];
-    const geometry = new THREE37.BufferGeometry();
+    const geometry = new THREE39.BufferGeometry();
     const h = OFFER_TILE / 2;
     used.forEach((page, g) => {
       const first = index.length;
-      for (const { at: at3, tile } of quads) {
+      for (const { at: at4, tile } of quads) {
         if (tile.page !== page) continue;
         const v = position.length / 3;
         const [u0, v0, u1, v1] = cellUV(tile.cell);
-        position.push(at3.x - h, at3.y - h, at3.z, at3.x + h, at3.y - h, at3.z, at3.x + h, at3.y + h, at3.z, at3.x - h, at3.y + h, at3.z);
+        position.push(at4.x - h, at4.y - h, at4.z, at4.x + h, at4.y - h, at4.z, at4.x + h, at4.y + h, at4.z, at4.x - h, at4.y + h, at4.z);
         uv.push(u0, v0, u1, v0, u1, v1, u0, v1);
         index.push(v, v + 1, v + 2, v, v + 2, v + 3);
       }
       geometry.addGroup(first, index.length - first, g);
     });
-    geometry.setAttribute("position", new THREE37.Float32BufferAttribute(position, 3));
-    geometry.setAttribute("uv", new THREE37.Float32BufferAttribute(uv, 2));
+    geometry.setAttribute("position", new THREE39.Float32BufferAttribute(position, 3));
+    geometry.setAttribute("uv", new THREE39.Float32BufferAttribute(uv, 2));
     geometry.setIndex(index);
     geometry.computeBoundingSphere();
     column.geometry.dispose();
@@ -23964,10 +24716,10 @@ ${shown2.find((o) => o.id === next).words}` : "";
       }
       pointed = null;
       dropLabel();
-      doorOfferPlaces(shown2.length).forEach((at3, i) => {
-        const mesh = new THREE37.Mesh(tileGeo, TARGET);
+      doorOfferPlaces(shown2.length).forEach((at4, i) => {
+        const mesh = new THREE39.Mesh(tileGeo, TARGET);
         mesh.name = `offer:${shown2[i].id}`;
-        mesh.position.set(...at3);
+        mesh.position.set(...at4);
         paint(mesh, shown2[i]);
         targets.push(mesh);
         group.add(mesh);
@@ -24141,8 +24893,8 @@ function addressLine(dest, category) {
   if (!dest.url) return kind ? `${kind} on Nostr` : "A world on Nostr";
   const chk = checkDestination2(dest.url);
   if (!chk.ok) return "invalid address";
-  const at3 = chk.value.registrableDomain ?? chk.value.hostname;
-  return kind ? `${kind} at ${at3}` : at3;
+  const at4 = chk.value.registrableDomain ?? chk.value.hostname;
+  return kind ? `${kind} at ${at4}` : at4;
 }
 var archMask = null;
 function archMaskTexture() {
@@ -24160,7 +24912,7 @@ function archMaskTexture() {
   g.closePath();
   g.fillStyle = "#ffffff";
   g.fill();
-  archMask = new THREE38.CanvasTexture(canvas);
+  archMask = new THREE40.CanvasTexture(canvas);
   return archMask;
 }
 var frameGeometry2 = null;
@@ -24178,31 +24930,31 @@ function gateGlowGeometry() {
   const [w, h] = [PORTAL_WIDTH + 2.6, PORTAL_HEIGHT + 1.7];
   const parts = [];
   for (const z of [0.125, -0.125]) {
-    const sheet = new THREE38.PlaneGeometry(w, h);
+    const sheet = new THREE40.PlaneGeometry(w, h);
     sheet.translate(0, h / 2 - 0.2, z);
-    sheet.setAttribute("floor", new THREE38.Float32BufferAttribute([0, 0, 0, 0], 1));
+    sheet.setAttribute("floor", new THREE40.Float32BufferAttribute([0, 0, 0, 0], 1));
     parts.push(sheet);
   }
   const [pw, pd] = [3.4, 4.8];
-  const pool = new THREE38.PlaneGeometry(pw, pd);
-  pool.setAttribute("floor", new THREE38.Float32BufferAttribute([1, 1, 1, 1], 1));
+  const pool = new THREE40.PlaneGeometry(pw, pd);
+  pool.setAttribute("floor", new THREE40.Float32BufferAttribute([1, 1, 1, 1], 1));
   parts.push(pool);
   const names = ["position", "normal", "uv", "floor"];
-  const merged = new THREE38.BufferGeometry();
+  const merged = new THREE40.BufferGeometry();
   for (const name of names) {
     const size = parts[0].getAttribute(name).itemSize;
-    merged.setAttribute(name, new THREE38.Float32BufferAttribute(parts.flatMap((g) => Array.from(g.getAttribute(name).array)), size));
+    merged.setAttribute(name, new THREE40.Float32BufferAttribute(parts.flatMap((g) => Array.from(g.getAttribute(name).array)), size));
   }
   merged.setIndex(parts.flatMap((g, k) => Array.from(g.getIndex().array).map((i) => i + k * 4)));
   for (const g of parts) g.dispose();
-  merged.boundingBox = new THREE38.Box3(new THREE38.Vector3(-Math.max(w, pw) / 2, -0.2, -pd / 2), new THREE38.Vector3(Math.max(w, pw) / 2, h - 0.2, pd / 2));
-  merged.boundingSphere = merged.boundingBox.getBoundingSphere(new THREE38.Sphere());
+  merged.boundingBox = new THREE40.Box3(new THREE40.Vector3(-Math.max(w, pw) / 2, -0.2, -pd / 2), new THREE40.Vector3(Math.max(w, pw) / 2, h - 0.2, pd / 2));
+  merged.boundingSphere = merged.boundingBox.getBoundingSphere(new THREE40.Sphere());
   glowGeometry = merged;
   return merged;
 }
 function gateGlow() {
-  const group = new THREE38.Group();
-  const mesh = new THREE38.Mesh(gateGlowGeometry(), DRAWS_NOTHING);
+  const group = new THREE40.Group();
+  const mesh = new THREE40.Mesh(gateGlowGeometry(), DRAWS_NOTHING);
   mesh.name = "gate-glow";
   group.add(mesh);
   return { group, mesh };
@@ -24210,26 +24962,26 @@ function gateGlow() {
 function mainDoorLight(color, pool) {
   const glow = gateGlowGeometry();
   const n = glow.getAttribute("position").count;
-  const g = new THREE38.BufferGeometry();
-  const join = (name, size, extra) => new THREE38.Float32BufferAttribute([...Array.from(glow.getAttribute(name).array), ...extra], size);
+  const g = new THREE40.BufferGeometry();
+  const join = (name, size, extra) => new THREE40.Float32BufferAttribute([...Array.from(glow.getAttribute(name).array), ...extra], size);
   g.setAttribute("position", join("position", 3, [-0.5, -0.5, 0, 0.5, -0.5, 0, 0.5, 0.5, 0, -0.5, 0.5, 0]));
   g.setAttribute("uv", join("uv", 2, [0, 0, 1, 0, 1, 1, 0, 1]));
   g.setAttribute("floor", join("floor", 1, [0, 0, 0, 0]));
-  g.setAttribute("part", new THREE38.Float32BufferAttribute([...new Array(n).fill(0), 1, 1, 1, 1], 1));
+  g.setAttribute("part", new THREE40.Float32BufferAttribute([...new Array(n).fill(0), 1, 1, 1, 1], 1));
   g.setIndex([...Array.from(glow.getIndex().array), n, n + 1, n + 2, n, n + 2, n + 3]);
   const box = glow.boundingBox.clone();
-  box.expandByPoint(new THREE38.Vector3(-1.4, MAIN_DOOR_SIGN_HEIGHT + 0.8, -1.4)).expandByPoint(new THREE38.Vector3(1.4, MAIN_DOOR_SIGN_HEIGHT + 0.8, 1.4));
+  box.expandByPoint(new THREE40.Vector3(-1.4, MAIN_DOOR_SIGN_HEIGHT + 0.8, -1.4)).expandByPoint(new THREE40.Vector3(1.4, MAIN_DOOR_SIGN_HEIGHT + 0.8, 1.4));
   g.boundingBox = box;
-  g.boundingSphere = box.getBoundingSphere(new THREE38.Sphere());
-  const material = new THREE38.ShaderMaterial({
+  g.boundingSphere = box.getBoundingSphere(new THREE40.Sphere());
+  const material = new THREE40.ShaderMaterial({
     transparent: true,
     depthWrite: false,
-    blending: THREE38.CustomBlending,
-    blendSrc: THREE38.OneFactor,
-    blendDst: THREE38.OneMinusSrcAlphaFactor,
-    blendSrcAlpha: THREE38.OneFactor,
-    blendDstAlpha: THREE38.OneMinusSrcAlphaFactor,
-    side: THREE38.DoubleSide,
+    blending: THREE40.CustomBlending,
+    blendSrc: THREE40.OneFactor,
+    blendDst: THREE40.OneMinusSrcAlphaFactor,
+    blendSrcAlpha: THREE40.OneFactor,
+    blendDstAlpha: THREE40.OneMinusSrcAlphaFactor,
+    side: THREE40.DoubleSide,
     uniforms: {
       uColor: { value: color },
       uPool: { value: pool },
@@ -24238,7 +24990,7 @@ function mainDoorLight(color, pool) {
       uRadius: { value: PORTAL_WIDTH / 2 + 0.09 },
       uStrength: { value: DOOR_GLOW_STRENGTH },
       uSign: { value: null },
-      uSignSize: { value: new THREE38.Vector2(0, 0) },
+      uSignSize: { value: new THREE40.Vector2(0, 0) },
       uSignY: { value: MAIN_DOOR_SIGN_HEIGHT }
     },
     vertexShader: `attribute float floor; attribute float part; uniform vec2 uSignSize; uniform float uSignY;
@@ -24282,8 +25034,8 @@ function mainDoorLight(color, pool) {
         }
       }`
   });
-  const group = new THREE38.Group();
-  const mesh = new THREE38.Mesh(g, material);
+  const group = new THREE40.Group();
+  const mesh = new THREE40.Mesh(g, material);
   mesh.name = "gate-glow";
   group.add(mesh);
   return {
@@ -24301,19 +25053,19 @@ function wireFrameGeometry() {
   const tube = 0.014;
   const sides = 4;
   const parts = [];
-  const line = (a, b) => parts.push(new THREE38.TubeGeometry(new THREE38.LineCurve3(a, b), 1, tube, sides, false));
+  const line = (a, b) => parts.push(new THREE40.TubeGeometry(new THREE40.LineCurve3(a, b), 1, tube, sides, false));
   const arch = (r, z) => {
-    line(new THREE38.Vector3(-r, 0, z), new THREE38.Vector3(-r, PORTAL_SPRING, z));
-    line(new THREE38.Vector3(r, 0, z), new THREE38.Vector3(r, PORTAL_SPRING, z));
-    const arc = new THREE38.EllipseCurve(0, PORTAL_SPRING, r, r, Math.PI, 0, true);
-    const head2 = new THREE38.CatmullRomCurve3(arc.getPoints(20).map((p) => new THREE38.Vector3(p.x, p.y, z)));
-    parts.push(new THREE38.TubeGeometry(head2, 20, tube, sides, false));
+    line(new THREE40.Vector3(-r, 0, z), new THREE40.Vector3(-r, PORTAL_SPRING, z));
+    line(new THREE40.Vector3(r, 0, z), new THREE40.Vector3(r, PORTAL_SPRING, z));
+    const arc = new THREE40.EllipseCurve(0, PORTAL_SPRING, r, r, Math.PI, 0, true);
+    const head2 = new THREE40.CatmullRomCurve3(arc.getPoints(20).map((p) => new THREE40.Vector3(p.x, p.y, z)));
+    parts.push(new THREE40.TubeGeometry(head2, 20, tube, sides, false));
   };
   const inner = PORTAL_WIDTH / 2;
   const outer = inner + 0.16;
   for (const z of [0.07, -0.07]) for (const r of [inner, outer]) arch(r, z);
-  for (const x of [-inner, inner, -outer, outer]) line(new THREE38.Vector3(x, 5e-3, 0.07), new THREE38.Vector3(x, 5e-3, -0.07));
-  for (const side of [-1, 1]) for (const z of [0.07, -0.07]) line(new THREE38.Vector3(side * inner, 5e-3, z), new THREE38.Vector3(side * outer, 5e-3, z));
+  for (const x of [-inner, inner, -outer, outer]) line(new THREE40.Vector3(x, 5e-3, 0.07), new THREE40.Vector3(x, 5e-3, -0.07));
+  for (const side of [-1, 1]) for (const z of [0.07, -0.07]) line(new THREE40.Vector3(side * inner, 5e-3, z), new THREE40.Vector3(side * outer, 5e-3, z));
   const positions = [];
   const normals = [];
   for (const g of parts) {
@@ -24323,37 +25075,37 @@ function wireFrameGeometry() {
     if (flat !== g) flat.dispose();
     g.dispose();
   }
-  wireGeometry = new THREE38.BufferGeometry();
-  wireGeometry.setAttribute("position", new THREE38.Float32BufferAttribute(positions, 3));
-  wireGeometry.setAttribute("normal", new THREE38.Float32BufferAttribute(normals, 3));
+  wireGeometry = new THREE40.BufferGeometry();
+  wireGeometry.setAttribute("position", new THREE40.Float32BufferAttribute(positions, 3));
+  wireGeometry.setAttribute("normal", new THREE40.Float32BufferAttribute(normals, 3));
   wireGeometry.computeBoundingBox();
   wireGeometry.computeBoundingSphere();
   return wireGeometry;
 }
 function createPortalGate(destination, opts = {}) {
   const main = opts.main ?? leadsToMainPlace(destination.url);
-  const color = new THREE38.Color(main ? MAIN_DOOR_NEON : opts.color ?? 5032432);
+  const color = new THREE40.Color(main ? MAIN_DOOR_NEON : opts.color ?? 5032432);
   const textColor = main ? "#ffd9a6" : opts.textColor ?? "#f2f3f6";
   const height = main ? MAIN_DOOR_HEIGHT : PORTAL_HEIGHT;
-  const group = new THREE38.Group();
+  const group = new THREE40.Group();
   const wire = !main && opts.frame === "wire";
   const oneDraw = main ? mainDoorMaterial(mainDoorDetail()) : null;
-  const frame2 = new THREE38.Mesh(main ? mainDoorGeometry() : wire ? wireFrameGeometry() : archFrameGeometry(), oneDraw ?? DRAWS_NOTHING);
+  const frame3 = new THREE40.Mesh(main ? mainDoorGeometry() : wire ? wireFrameGeometry() : archFrameGeometry(), oneDraw ?? DRAWS_NOTHING);
   const still = main ? mainDoorStill() : null;
   let hyperTime = 0;
-  const plane = new THREE38.PlaneGeometry(PORTAL_WIDTH, height);
-  const target = new THREE38.Mesh(plane, main ? new THREE38.MeshBasicMaterial({ visible: false }) : DRAWS_NOTHING);
+  const plane = new THREE40.PlaneGeometry(PORTAL_WIDTH, height);
+  const target = new THREE40.Mesh(plane, main ? new THREE40.MeshBasicMaterial({ visible: false }) : DRAWS_NOTHING);
   target.name = "portal";
   target.position.y = height / 2;
   const glowColor = color.clone();
-  const mainLight = main ? mainDoorLight(glowColor, new THREE38.Color(MAIN_DOOR_HYPERSPACE)) : null;
+  const mainLight = main ? mainDoorLight(glowColor, new THREE40.Color(MAIN_DOOR_HYPERSPACE)) : null;
   const glow = mainLight ?? gateGlow();
-  const batched = mainLight ? null : { veil: target, glow: glow.mesh, frame: frame2, frameKind: wire ? "wire" : "alloy", veilColor: color, glowColor, aim: 0 };
+  const batched = mainLight ? null : { veil: target, glow: glow.mesh, frame: frame3, frameKind: wire ? "wire" : "alloy", veilColor: color, glowColor, aim: 0 };
   if (batched) batchDoor(batched, { glow: gateGlowGeometry, arch: archFrameGeometry, wire: wireFrameGeometry });
   const glowEase = { from: color.clone(), to: color.clone(), left: 0, s: 0 };
   const offers = createDoorOffers(opts.offers ?? [], { color, textColor });
   if (main) offers.group.position.x = -0.32;
-  group.add(frame2, target, glow.group, offers.group);
+  group.add(frame3, target, glow.group, offers.group);
   let sign = null;
   let signMap = null;
   let said = opts.label ?? "Portal";
@@ -24423,6 +25175,7 @@ ${items}` : ""}`;
     showThrough(pano, opts2 = {}) {
       const { keepPicture, ...windowOpts } = opts2;
       for (let i = windows.length - 1; i >= 0; i--) if (windows[i].parent !== target) windows.splice(i, 1);
+      batchPortalWindows(archMaskTexture());
       const through = createPortalWindow(plane, pano, { ...windowOpts, mask: archMaskTexture() });
       if (keepPicture) through.userData.keepPicture = true;
       if (main) through.material.visible = false;
@@ -24433,7 +25186,7 @@ ${items}` : ""}`;
     },
     setGlow(next, o = {}) {
       if (gone || main) return;
-      const to = next === null ? color : new THREE38.Color(next);
+      const to = next === null ? color : new THREE40.Color(next);
       const s = Math.max(0, o.fade ?? DOOR_GLOW_FADE_S);
       glowEase.from.copy(glowColor);
       glowEase.to.copy(to);
@@ -24482,7 +25235,7 @@ ${items}` : ""}`;
       for (const w of windows) {
         const material = w.material;
         for (const u of Object.values(material.uniforms ?? {}))
-          if (u.value instanceof THREE38.Texture && u.value !== archMask && !u.value.userData.shared && !(w.userData.keepPicture && (u.value === material.uniforms.pano?.value || u.value === material.uniforms.soft?.value))) u.value.dispose();
+          if (u.value instanceof THREE40.Texture && u.value !== archMask && !u.value.userData.shared && !(w.userData.keepPicture && (u.value === material.uniforms.pano?.value || u.value === material.uniforms.soft?.value))) u.value.dispose();
         material.dispose();
       }
       windows.length = 0;
@@ -24512,12 +25265,12 @@ async function hangPicture(url, sha256, picture, maxW, maxH) {
     const image = new Image();
     image.src = URL.createObjectURL(new Blob([bytes]));
     await image.decode();
-    const texture = new THREE38.Texture(image);
-    texture.colorSpace = THREE38.SRGBColorSpace;
+    const texture = new THREE40.Texture(image);
+    texture.colorSpace = THREE40.SRGBColorSpace;
     texture.needsUpdate = true;
     const fit = Math.min(maxW / image.naturalWidth, maxH / image.naturalHeight);
     picture.scale.set(image.naturalWidth * fit / maxW, image.naturalHeight * fit / maxH, 1);
-    picture.material = new THREE38.MeshBasicMaterial({ map: texture });
+    picture.material = new THREE40.MeshBasicMaterial({ map: texture });
   } catch {
   }
 }
@@ -24542,12 +25295,12 @@ function haloPicture() {
   if (!haloShared) {
     const canvas = document.createElement("canvas");
     haloLook.paint(canvas, "halo");
-    haloShared = new THREE38.CanvasTexture(canvas);
+    haloShared = new THREE40.CanvasTexture(canvas);
   }
   return haloShared;
 }
 function createHalo(color, size) {
-  const halo = makeLabel("halo", haloLook, { color, transparent: true, depthWrite: false, blending: THREE38.AdditiveBlending });
+  const halo = makeLabel("halo", haloLook, { color, transparent: true, depthWrite: false, blending: THREE40.AdditiveBlending });
   halo.scale.setScalar(size);
   return halo;
 }
@@ -24562,12 +25315,12 @@ function buildRoom(layout, b) {
   addWall(b.at([W4 / 2 + 0.1, 0, mid], -90), D, H3);
 }
 function buildItem(p, layout, b, soft, opts, portals, index, made2) {
-  const accent = new THREE38.Color(layout.room.accent);
+  const accent = new THREE40.Color(layout.room.accent);
   const textColor = opts.textColor ?? "#f2f3f6";
-  const g = new THREE38.Group();
+  const g = new THREE40.Group();
   b.at(p.position, p.rotation);
   if (p.source === "published") {
-    const box = new THREE38.LineSegments(new THREE38.EdgesGeometry(new THREE38.BoxGeometry(0.5, 0.5, 0.5)), new THREE38.LineBasicMaterial({ color: accent }));
+    const box = new THREE40.LineSegments(new THREE40.EdgesGeometry(new THREE40.BoxGeometry(0.5, 0.5, 0.5)), new THREE40.LineBasicMaterial({ color: accent }));
     box.position.y = 0.25;
     g.add(box);
     return g;
@@ -24577,7 +25330,7 @@ function buildItem(p, layout, b, soft, opts, portals, index, made2) {
       const W4 = 1.2;
       const H3 = 0.9;
       addPictureFrame(b, W4, H3);
-      const picture = new THREE38.Mesh(new THREE38.PlaneGeometry(W4, H3), new THREE38.MeshBasicMaterial({ color: 857632 }));
+      const picture = new THREE40.Mesh(new THREE40.PlaneGeometry(W4, H3), new THREE40.MeshBasicMaterial({ color: 857632 }));
       picture.position.z = 0.012;
       g.add(picture);
       void hangPicture(p.args[0], p.args[1], picture, W4, H3);
@@ -24603,7 +25356,7 @@ function buildItem(p, layout, b, soft, opts, portals, index, made2) {
       made2.solids.push(addLamp(b).footprint);
       const halo = createHalo(accent, 1.5);
       halo.position.y = 1.64;
-      const disc = new THREE38.Mesh(new THREE38.CircleGeometry(2.6, 40), new THREE38.MeshBasicMaterial({ map: haloPicture(), color: accent, transparent: true, opacity: 0.55, depthWrite: false, blending: THREE38.AdditiveBlending }));
+      const disc = new THREE40.Mesh(new THREE40.CircleGeometry(2.6, 40), new THREE40.MeshBasicMaterial({ map: haloPicture(), color: accent, transparent: true, opacity: 0.55, depthWrite: false, blending: THREE40.AdditiveBlending }));
       disc.rotation.x = -Math.PI / 2;
       disc.position.y = 0.012;
       g.add(halo, disc);
@@ -24626,13 +25379,13 @@ function buildItem(p, layout, b, soft, opts, portals, index, made2) {
   }
 }
 function createHome(layout, opts = {}) {
-  const group = new THREE38.Group();
+  const group = new THREE40.Group();
   group.name = `home:${layout.d}`;
-  const accent = new THREE38.Color(layout.room.accent);
-  const ground = new THREE38.Color(layout.room.color);
+  const accent = new THREE40.Color(layout.room.accent);
+  const ground = new THREE40.Color(layout.room.color);
   if (opts.lights !== false) {
-    group.add(new THREE38.HemisphereLight(16777215, ground, 0.9));
-    const key = new THREE38.DirectionalLight(16777215, 0.8);
+    group.add(new THREE40.HemisphereLight(16777215, ground, 0.9));
+    const key = new THREE40.DirectionalLight(16777215, 0.8);
     key.position.set(3, 9, 5);
     group.add(key);
   }
@@ -24643,7 +25396,7 @@ function createHome(layout, opts = {}) {
   const soft = b.tone.clone().lerp(accent, 0.03);
   buildRoom(layout, b);
   if (layout.room.template === "open") {
-    const edge = new THREE38.Mesh(new THREE38.RingGeometry(11.94, 12, 96), new THREE38.MeshBasicMaterial({ color: accent }));
+    const edge = new THREE40.Mesh(new THREE40.RingGeometry(11.94, 12, 96), new THREE40.MeshBasicMaterial({ color: accent }));
     edge.rotation.x = -Math.PI / 2;
     edge.position.y = 0.012;
     group.add(edge);
@@ -24656,7 +25409,7 @@ function createHome(layout, opts = {}) {
     if (p.source === "published") markers++;
     if (!object) return;
     object.position.set(...p.position);
-    object.rotation.y = THREE38.MathUtils.degToRad(p.rotation);
+    object.rotation.y = THREE40.MathUtils.degToRad(p.rotation);
     group.add(object);
   });
   let alloy = null;
@@ -24894,6 +25647,8 @@ export {
   worldPersonLines,
   createAchievements,
   addAchievementControls,
+  publishLook,
+  publishItem,
   CARD,
   CHAMBER_ORDER,
   SIGN,
@@ -24923,6 +25678,9 @@ export {
   setPortalPicture,
   portalPictureShown,
   ripplePortal,
+  windowFragment,
   createPortalWindow,
+  whenWindowDrawn,
+  portalWindowNow,
   addViewControls
 };

@@ -39,7 +39,8 @@ export interface MakeItemOptions {
     /**
      * What it does of its own (protocol/17-items.md, "An item's own logic"): a script, its text, run only on the device
      * of whoever carries it, shut away from all but its own item, and only once they have said yes to it. At most
-     * `SCRIPT_LIMITS.bytes`, as every world fetches one.
+     * `SCRIPT_LIMITS.bytes`, as every world fetches one. Only a held thing's: a kit runs a script only while its item
+     * is in a hand, so on a placed or worn thing it would never run, and is refused rather than published to sit idle.
      */
     script?: Uint8Array | string;
 }
@@ -74,6 +75,8 @@ export declare function overHatLimits(bytes: number, count: GlbCount): string;
 export declare function heldGuessed(item: Item): string | null;
 /** A name from a title: lower-case letters, digits and hyphens, at most 64. Empty where the title has none. */
 export declare function nameFromTitle(title: string): string;
+/** What a picture's first bytes say it is, of the three a thumb may be; null for anything else. */
+export declare function pictureType(b: Uint8Array): ThumbType | null;
 /**
  * The description with its files at the addresses they are kept at: a maker's own host (`nswp make-item --host`), or
  * where a signer saved them. The hashes are the made files' own; an address is only a hint.

@@ -141,6 +141,13 @@ export declare function portalPictureShown(window: THREE.Object3D, layer?: "full
  */
 export declare function ripplePortal(window: THREE.Object3D, at: THREE.Vector3, strength?: number): void;
 /**
+ * A portal window's fragment shader: its own (`batched` false), with its uniforms, or the batch's (window-batch.ts),
+ * where what is a window's own comes from its instance (`v…` varyings), its soft picture is a layer of one texture
+ * array, and there is no full picture and no ripple (a window showing either draws itself). One body, so both draw
+ * the same water.
+ */
+export declare function windowFragment(batched: boolean): string;
+/**
  * A window into a panorama: the mesh shows the part of the destination that
  * lies behind it from where the viewer stands, so the view shifts as they
  * move, like looking through a doorway. The mesh's local -Z is "into" the
@@ -152,6 +159,21 @@ export declare function ripplePortal(window: THREE.Object3D, at: THREE.Vector3, 
  * drawn, so no world has to tick it.
  */
 export declare function createPortalWindow(geometry: THREE.BufferGeometry, pano: THREE.Texture | null, opts?: PortalWindowOptions): THREE.Mesh;
+type WindowDrawn = (renderer: THREE.WebGLRenderer, scene: THREE.Scene, window: THREE.Mesh) => void;
+/** For the windows' shared draw (window-batch.ts): told each time a window draws itself, and in which scene. */
+export declare function whenWindowDrawn(fn: WindowDrawn): void;
+/** What a window shows now, for the windows' shared draw (window-batch.ts). Null for a mesh that isn't a window. */
+export interface PortalWindowNow {
+    material: THREE.ShaderMaterial;
+    /** Its full picture, shown or still fading: 0 only where none is, nor is coming or going. */
+    full: number;
+    soft: THREE.Texture | null;
+    softAmount: number;
+    time: number;
+    still: boolean;
+    rippling: boolean;
+}
+export declare function portalWindowNow(window: THREE.Object3D): PortalWindowNow | null;
 export declare function addViewControls(controls: Controls, d: {
     renderer: THREE.WebGLRenderer;
     rig: THREE.Object3D;
@@ -268,7 +290,9 @@ export { addFollowingControls, keyIn, type Following, type FollowingHand, type F
 export { createProfiles, readProfile, type Profile, type Profiles } from "./profiles.js";
 export { createPeople, type FollowHand, type FollowResult, type FollowWhy, type People, type PeopleOptions } from "./people.js";
 export { askOwn, askWell, learnFrom, relaysWell, sendWell, type AskedOwn, type SentWell } from "./relay-book.js";
-export { BAG_ADD_WAIT_MS, createWorldSigner, type BagAdded, type SignerState, type WorldSigner } from "./signer.js";
+export { BAG_ADD_WAIT_MS, createWorldSigner, type BagAdded, type ItemAsked, type LookAsked, type SignerState, type WorldSigner } from "./signer.js";
+export { publishLook, type PublishedLook, type PublishLookOptions, type PublishLookRefusal } from "./publish-look.js";
+export { publishItem, type PublishedItem, type PublishItemRefusal } from "./publish-item.js";
 export { askClientForSignIn, clientPanelOpen, clientSignsInAt, onClientSignIn, type ClientPanelMode } from "./client-frame.js";
 export { currentForm, deviceForms, formFor, startingForm, usedForm, type DeviceForms, type Form } from "./form.js";
 export { createFps, heldKey, lookAfter, strideOf, LOOK_SPEED, PITCH_LIMIT, SPRINT, type Fps, type FpsOptions, type Held } from "./fps.js";

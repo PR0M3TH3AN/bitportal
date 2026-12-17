@@ -3,7 +3,7 @@ import {
   LOOK_CONTRAST,
   readableOn,
   rgb
-} from "./shared-HNOBJK4Z.js";
+} from "./shared-D2ODOK5K.js";
 
 // packages/sdk/src/ui/mark.ts
 var MARK = {
@@ -150,6 +150,24 @@ var scrollMore = (scroll, room, content) => {
   return { above: most > 0.5 && scroll > 0.5, below: most > 0.5 && scroll < most - 0.5 };
 };
 
+// packages/sdk/src/ui/tabs-whole.ts
+function wholeTabsBand(tabs, scroll, width, more, arrow) {
+  let from = 0;
+  let to = width;
+  for (const t of tabs) {
+    const x = t.x - scroll;
+    if (more.left && x < arrow && x + t.w > from) from = Math.min(width, x + t.w);
+    if (more.right && x + t.w > width - arrow && x < to) to = Math.max(0, x);
+  }
+  if (from < 0) from = 0;
+  const whole = tabs.some((t) => t.x - scroll >= from && t.x - scroll + t.w <= to);
+  return whole ? { from, to } : { from: 0, to: width };
+}
+function wholeTabShown(t, scroll, band) {
+  const x = t.x - scroll;
+  return x >= band.from - 0.5 && x + t.w <= band.to + 0.5;
+}
+
 // packages/sdk/src/ui/skin.ts
 import { UI_TYPE_STACKS } from "@nswp/core";
 var skinnable = (css) => css.replace(
@@ -210,6 +228,8 @@ export {
   lengths,
   FAINT_KEY,
   scrollMore,
+  wholeTabsBand,
+  wholeTabShown,
   skinnable,
   PIECE_SELECTORS,
   skinCss,

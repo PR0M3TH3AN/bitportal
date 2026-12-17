@@ -3,7 +3,9 @@ import type { NostrEvent } from "./event.js";
 export declare const FILE_HOST_LIST_KIND = 10063;
 /**
  * The kit's own default file hosts: hosts BitBlocks runs, each serving files named by their hashes. The Grove keeps
- * them, under both its names while the move to bitportal.network goes on (the owner, 2026-12-05): the same files.
+ * the starter items, under both its names while the move to bitportal.network goes on (the owner, 2026-12-05): the
+ * same files. BitBlocks' Blossom server keeps what people make and save there (the Forge's items and looks; BitRelay,
+ * approved by the owner 2026-12-16), so others see them even where it isn't on their own list.
  */
 export declare const FILE_HOSTS: readonly string[];
 /**
