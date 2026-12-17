@@ -1,4 +1,6 @@
 import { type BagAddRefusal, type OwnerListChange, type Receipt, type NostrEvent, type Message, type SealedMessage, type SignerMore } from "@nswp/core";
+import { type ItemFile, type ItemRefusal, type MadeDescription, type MadeFiles } from "@nswp/core";
+import { type LookAskModel, type LookAskParts, type LookRefusal } from "@nswp/core";
 import { type VrConfirm, type VrFile, type VrPart, type VrWallet } from "@nswp/core";
 import { type SessionsRumor } from "@nswp/core";
 /** "none": the visitor has no client here that offers one. "locked": there is one, and it hasn't been unlocked for this world. */
@@ -428,6 +430,25 @@ export interface WorldSigner {
      * as newer than any relay's. Only an item this world's own file offers (`items_offered`) is added.
      */
     bagAdd(item: string, bag?: NostrEvent | null): Promise<BagAdded>;
+    /**
+     * Ask the visitor to wear a look (NSWP-05, "Changing a look"): its parts, each on its list, and a model of their
+     * own already saved where they keep their files (`saveFile`, or `publishLook`, which does both). Their signer builds
+     * the note, shows it in words on its own page and signs it at their press there, and publishes it to their relays.
+     * Call it from a press. What comes back is checked: their key, really signed, exactly the look asked for. Or a
+     * refusal, with why where the signer may say (`guest`, `parts`, `model`, `slow`); null for a plain no.
+     */
+    look(parts: LookAskParts, model?: LookAskModel): Promise<LookAsked>;
+    /**
+     * Ask the visitor to publish an item they made here (BitLogin's `item` ask): `makeItem`'s description and files.
+     * Their signer saves the files where they keep theirs, builds the note naming them, shows it in words, and signs and
+     * publishes it at one press. Call it from a press. What comes back is checked: their key, really signed, exactly that
+     * item, each file at an address naming its hash. Or a refusal, with why where the signer may say; `unanswered`
+     * where it never answered at all (a sign-in address that doesn't take items yet).
+     */
+    item(made: {
+        item: MadeDescription;
+        files: MadeFiles;
+    }): Promise<ItemAsked>;
     /** Be told when its state changes. Returns how to stop. */
     onChange(fn: () => void): () => void;
     /**
@@ -470,6 +491,24 @@ export type BagAdded = {
     had: boolean;
 } | {
     refused: BagAddRefusal | null;
+};
+/** What came of asking the visitor to wear a look: the look note their signer signed (and published), or why not. */
+export type LookAsked = {
+    event: NostrEvent;
+} | {
+    refused: LookRefusal | null;
+};
+/** What came of asking the visitor to publish an item: the note their signer signed and published, with where its files were saved; or why not. */
+export type ItemAsked = {
+    event: NostrEvent;
+    files: {
+        model: ItemFile;
+        thumb?: ItemFile;
+        script?: ItemFile;
+    };
+} | {
+    refused: ItemRefusal | null;
+    unanswered?: true;
 };
 /** A signer for this page, from the visitor's client. With no client, or off a browser, one that is always "none". */
 export declare function createWorldSigner(opts: WorldSignerOptions): WorldSigner;

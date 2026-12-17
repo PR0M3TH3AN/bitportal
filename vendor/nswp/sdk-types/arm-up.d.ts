@@ -6,7 +6,10 @@ export interface ArmHand {
     at: Vec3;
     /** The way the palm faces, a unit vector. */
     palm: Vec3;
-    /** Pressing anything, or holding something of the world's: such a hand doesn't bring the arch up. */
+    /**
+     * Pressing anything, or a moment after (`createHandsInUse`), pointing at the menu, or holding something of the
+     * world's: such a hand doesn't bring the arch up, nor take it from the other hand.
+     */
     busy: boolean;
 }
 /**
@@ -33,6 +36,16 @@ export declare const ARM_UP: {
     /** Seconds a palm is up before the arch comes, and down before it goes. */
     readonly showAfter: 0.3;
     readonly hideAfter: 0.5;
+    /**
+     * Seconds a hand counts as busy after it pressed, or after its ray was last on the menu, the arch or the world's
+     * tile: so a hand pressing the menu doesn't take it to its own arm (BitPortal, 2026-12-16: the right hand pressed a
+     * row, its wrist turned to the eyes; the left palm turned down, and the menu went to the right wrist and stayed open).
+     * Longer than `hideAfter`: the menu on the wrist goes with the forearm as it falls, so the ray leaves it at once, and
+     * the arm must have gone before the hand counts as free (at 0.5 s the two raced, and the hand took it in the trial).
+     */
+    readonly heldAfter: 1;
+    /** How far from a hand's grip a ray may start and still be that hand's, in metres. */
+    readonly rayFrom: 0.2;
 };
 /**
  * The arch and the world's tile on the forearm: each 4.5 cm wide, 1 cm apart. At the 45 cm or so a forearm turned up
@@ -183,6 +196,22 @@ export declare const FOUND_ARM = "nswp.console.found-arm";
  * on now, held on to more loosely.
  */
 export declare function palmUpNow(hands: readonly ArmHand[], head: Vec3, facing: Vec3, arm: "left" | "right" | ""): "left" | "right" | "";
+/**
+ * Which hands count as busy, kept a moment (`ARM_UP.heldAfter`) after they last pressed or pointed at the menu: a hand
+ * that is using the menu never takes it to its own arm, though the menu's own arm keeps it as before (`palmUpNow`).
+ * `frame` moves its clock on; `use` says a hand is pressing or pointing at it now.
+ */
+export declare function createHandsInUse(): {
+    frame(dt: number): void;
+    use(side: "left" | "right"): void;
+    busy(side: "left" | "right"): boolean;
+    reset(): void;
+};
+/** The hand whose grip a ray starts nearest, within `ARM_UP.rayFrom`; or "" (a ray from the eyes: gaze and pinch). */
+export declare function rayHand(from: Vec3, hands: readonly {
+    side: "left" | "right";
+    at: Vec3;
+}[]): "left" | "right" | "";
 /**
  * The arch's arm from frame to frame: up a moment and it comes, to the other hand if that one is turned up a moment,
  * down a moment and it goes. `dropped` is true the frame it went: a menu opened on that arm is put away with it.

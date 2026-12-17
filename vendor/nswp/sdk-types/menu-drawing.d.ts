@@ -18,6 +18,7 @@ export interface MenuBox {
 }
 /** The sheet, laid out for one tab. */
 export interface SheetLayout {
+    workspace?: true;
     width: number;
     /** One size on every tab: what the tallest of them needs, as the flat menu's is (`sizeSheet`, ui/hud.ts). */
     height: number;
@@ -106,11 +107,15 @@ export declare function layBar(view: UiView, o: {
     theirs: number | null;
 };
 /**
- * How far, in the menu's CSS pixels, a tab's middle must stand clear of an arrow at the end of the strip before it is
- * where a ray can press it: a press aimed at its middle, wobbling as a hand does, then lands on the tab and not on the
- * arrow. A tab half under an arrow is not offered until the strip is slid on (BitPortal's 18th tab, Lists, 2026-12-09).
+ * Where tabs are shown along the strip as it is slid (ui/tabs-whole.ts): only whole ones, clear of the arrows. A tab
+ * half under an arrow is neither drawn nor offered until the strip is slid on (BitPortal's 18th tab, Lists, 2026-12-09;
+ * its stranger walk, 2026-12-16: "Pe…" by the arrow read as broken). Whole, its middle is half a tab clear of the arrow,
+ * so a press aimed there, wobbling as a hand does, lands on the tab.
  */
-export declare const TAB_CLEAR_OF_ARROW = 12;
+export declare function tabsBand(L: Pick<SheetLayout, "tabs" | "tabsScroll" | "width" | "more">): {
+    from: number;
+    to: number;
+};
 /**
  * Where a pressable thing is on the sheet just now, by its id: with the strip of tabs and the list as they are slid.
  * Null where it isn't on the sheet, or is slid out of sight.
@@ -149,6 +154,8 @@ export interface MenuDrawingOptions {
     most?: number;
     /** Whether it can be seen just now: nothing is drawn that nobody sees. */
     shown?: () => boolean;
+    /** Local XR console only. Never draw a world's workspace on a client tab. */
+    workspace?: boolean;
     /** Told each time a picture has been drawn anew. */
     painted?: (what: "sheet" | "bar") => void;
 }
@@ -266,7 +273,7 @@ export declare function drawChat(g: G, view: UiView, L: ChatLayout, o: {
     hot?: string | null;
 }): void;
 /** Where a song's bar runs along its row, in the same pixels: where a press along it lands. */
-export declare function sliderTrack(b: MenuBox, words: string, measure: Measure, scale: number): {
+export declare function sliderTrack(b: Pick<MenuBox, "x" | "w">, words: string, measure: Measure, scale: number): {
     left: number;
     wide: number;
 };
