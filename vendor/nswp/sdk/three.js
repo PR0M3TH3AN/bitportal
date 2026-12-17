@@ -160,6 +160,9 @@ import {
   partOnView,
   pictureAverage,
   portalPictureShown,
+  portalWindowNow,
+  publishItem,
+  publishLook,
   readPad,
   readProfile,
   recordClip,
@@ -191,7 +194,9 @@ import {
   warmPrograms,
   watchFresh,
   whenSessionGranted,
+  whenWindowDrawn,
   whenWindowGone,
+  windowFragment,
   withinBudget,
   worldBagAdd,
   worldGate,
@@ -201,7 +206,7 @@ import {
   worldSaves,
   worldSigner,
   youCard
-} from "./shared-6PSUGQXF.js";
+} from "./shared-B3FIM3YQ.js";
 import {
   DOCENT_LIMITS,
   DOCENT_MESH,
@@ -231,7 +236,7 @@ import {
 import {
   addDoorControls,
   vouchedWords
-} from "./shared-VUZODNW7.js";
+} from "./shared-BB5RREZM.js";
 import {
   STAY_BACK_SEC,
   browserVoice,
@@ -260,7 +265,7 @@ import {
   wavlakeSong
 } from "./shared-YLPSXEBY.js";
 import "./shared-FS7S2K2X.js";
-import "./shared-5QBWNRCJ.js";
+import "./shared-EQHO5E5K.js";
 import {
   CROUCH_DROP,
   CROUCH_EASE_S,
@@ -300,7 +305,7 @@ import {
   strideOf,
   visitorFov,
   watchFov
-} from "./shared-3W6VF3GT.js";
+} from "./shared-2QNWZGOQ.js";
 import {
   CLICKED_MEANINGS,
   MEANT_THINGS_MOST,
@@ -316,7 +321,7 @@ import {
   setShowsPictures,
   showsPictures,
   viewCovers
-} from "./shared-HNOBJK4Z.js";
+} from "./shared-D2ODOK5K.js";
 import {
   ADD_REFUSED,
   CANCELLED_FRESH_SECONDS,
@@ -655,8 +660,11 @@ export {
   partOnView,
   pictureAverage,
   portalPictureShown,
+  portalWindowNow,
   prefersFullscreen,
   publishBacked,
+  publishItem,
+  publishLook,
   queryBacked,
   reachOf,
   readPad,
@@ -722,7 +730,9 @@ export {
   wavlakeMatch,
   wavlakeSong,
   whenSessionGranted,
+  whenWindowDrawn,
   whenWindowGone,
+  windowFragment,
   withinBudget,
   worldBagAdd,
   worldGate,

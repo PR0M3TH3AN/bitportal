@@ -538,6 +538,14 @@ changes your look itself: a look a world could set is a mark it could follow
 you by. Your look is kept in this browser, and with your profile if you keep
 your settings there, so another device starts from it.
 
+### Sign in, from the front page
+
+The front page's "Sign in" opens your room with its menu on "You", where
+"Sign in, at bitlogin.network" is. At a desk, the menu also asks once how
+you like to move ("Casual" or "Intense"). It doesn't ask over the You tab:
+when the room was opened for signing in, for your look, or for your agents,
+the question waits for the next place you go.
+
 ### Signing in from inside a world
 
 Every world's menu has one row for it under "You": "Sign in, at

@@ -16,7 +16,7 @@
  *   it as it checks any door.
  */
 import type { Controls, UiCard } from "nswp-sdk/ui";
-import { guestName, guestNote } from "../shared/guest.js";
+import { guestNote } from "../shared/guest.js";
 import { holdsReserved, signInHost } from "../shared/session.js";
 import type { WhoDoor } from "../shared/who.js";
 
@@ -57,6 +57,12 @@ export interface YouOptions {
    * are that guest here, and in every world. Null otherwise.
    */
   guest?(): string | null;
+  /**
+   * Whether who they are is settled yet (an account, a guest, or nobody). Until it is, the You note says nothing: it
+   * said the nobody's words for the first two seconds or so, then changed to the guest's in place (the runner's look
+   * at 565, 2026-12-16).
+   */
+  whoKnown?(): boolean;
   /** Open BitLogin's "Secure this account" for the guest, from a press. */
   secure?(): void;
   /** Whether they are in a headset now, where nothing can be typed. */
@@ -112,12 +118,14 @@ export function addYou(o: YouOptions): You {
     // The same card as in every world, so who they are looks the same wherever they stand.
     card: () => o.card?.() ?? null,
     note: () => {
+      if (o.whoKnown && !o.whoKnown()) return "";
       const guest = o.guest?.() ?? null;
-      // A guest is told who they are first, in BitLogin's words (its docs/guest-accounts.md G8), and that signing in
-      // to an account of their own is still there.
-      const who = guest
-        ? ` ${guestNote()} You are ${guestName(guest)} here. Signing in to an account of your own, at ${signInHost()}, is still under You.`
-        : o.allowWanted?.()
+      // A guest is told who they are, in BitLogin's words (its docs/guest-accounts.md G8), and where signing in to an
+      // account of their own is: in two lines, no more. The card above says their name. A longer note pushed "Sign in"
+      // out of sight as the guest's card arrived, on the very tab the front page's Sign in opens (the UX walk,
+      // 2026-12-16).
+      if (guest) return `${guestNote()} For an account of your own: Sign in, at ${signInHost()}, above.`;
+      const who = o.allowWanted?.()
           ? ` You are signed in at ${signInHost()}, and known here. Following, your bag and your name in the room need BitPortal allowed there, once: the first row of You.`
           : o.needsAllow?.()
           ? ` You are signed in at ${signInHost()}, but BitPortal hasn't been allowed what it asks for yet. "Sign in, at ${signInHost()}" shows you what that is.`

@@ -25,6 +25,18 @@ export interface EnvironmentOptions {
     clear?: number;
     /** Draw the skyline. Default true. */
     skyline?: boolean;
+    /**
+     * Where a visitor's eye can ever be, for a world that can promise it: within `radius` metres of the environment's
+     * middle (its origin), `low` (default 0) to `high` metres up. Given, the skyline leaves out every face that turns
+     * away from all of that (`withoutUnseen`): about a third of it in a small place, and no picture changes there. Left
+     * out, every face is drawn: say it only where nothing (a hall of doors, terrain, a seat, a vehicle, flying, the
+     * world growing) can take an eye past it, or a tower's back would show as a hole.
+     */
+    seenFrom?: {
+        radius: number;
+        low?: number;
+        high: number;
+    };
     /** Draw dust drifting in the air near the middle. Default true. */
     dust?: boolean;
     /** Draw the constellations that come and go among the stars. Default true. */
@@ -61,4 +73,17 @@ export declare function bakePlaced(parts: {
     geometry: THREE.BufferGeometry;
     at: THREE.Matrix4[];
 }[]): THREE.BufferGeometry;
+/**
+ * `geometry` (not indexed, as `bakePlaced` makes it) without the triangles no eye in the cylinder round the middle
+ * (`radius` out, `low` to `high` up) ever sees: those facing away from all of it. Drawn one face only, a triangle is
+ * drawn only where the eye is on its front, the side its winding faces; one whose front faces away from the whole
+ * cylinder is never drawn from anywhere in it, so leaving it out changes no picture. A tower's back, its far sides
+ * and underneath, and each roof higher than any eye, are such. Says how many it left out.
+ */
+export declare function withoutUnseen(geometry: THREE.BufferGeometry, radius: number, low: number, high: number): number;
+/**
+ * The skyline round a middle `clear` metres across, every tower and arch in one shape (not indexed), all of it:
+ * `createEnvironment` leaves out what nobody sees (`withoutUnseen`). Exported for tests.
+ */
+export declare function bakeSkyline(clear: number, seed: number): THREE.BufferGeometry;
 export declare function createEnvironment(accent: THREE.ColorRepresentation, opts?: EnvironmentOptions): Environment;

@@ -39,6 +39,8 @@ export interface AddJumpOptions {
     } | null;
     /** Return true while the keys belong to something else: a keyboard on screen, a game of the world's own. */
     busy?(): boolean;
+    /** Worlds can reserve jump for play mode. */
+    enabled?(): boolean;
 }
 /**
  * A jump, with the two ways of asking for it that a page has: Space, and a

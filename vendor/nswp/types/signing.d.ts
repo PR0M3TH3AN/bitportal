@@ -17,6 +17,8 @@ import { type VrConfirm, type VrFile, type VrPart, type VrWallet } from "./vr-wa
 import { type Message, type SealedMessage } from "./message.js";
 import { type SessionsRumor } from "./sessions.js";
 import { type BagAddRefusal } from "./bag.js";
+import { type LookAskModel, type LookAskParts, type LookRefusal } from "./make-look.js";
+import { type ItemAskBody, type ItemRefusal } from "./item-ask.js";
 export declare const SIGNER_PROTOCOL = "nswp-signer";
 export declare const SIGNER_VERSION = 1;
 export declare const SIGN_LIMITS: {
@@ -250,6 +252,25 @@ export type SignerRequest = {
         tags: string[][];
     };
 }
+/**
+ * A look, by its parts and a model of their own (NSWP-05, "Changing a look"): the signer builds the note, shows it in
+ * words, and signs it at their press. Answered `asking`, then `signed` or `refused` with `why` (`LookRefusal`).
+ */
+ | {
+    t: "look";
+    id: string;
+    look: LookAskParts;
+    model?: LookAskModel;
+}
+/**
+ * An item the visitor made here, with its files' bytes (`itemAskOf`): the signer saves them where the person keeps
+ * theirs, builds the note naming them, shows it in words and signs it at one press. Answered `asking`, then
+ * `signed` or `refused` with `why` (`ItemRefusal`).
+ */
+ | ({
+    t: "item";
+    id: string;
+} & ItemAskBody)
 /** Ask the person for a wallet connection for this world, the same way: on the sign-in address's own page. */
  | {
     t: "wallet";
@@ -572,7 +593,7 @@ export type SignerReply = {
     t: "refused";
     id: string;
     words?: string;
-    why?: BagAddRefusal | "not-sessions";
+    why?: BagAddRefusal | LookRefusal | ItemRefusal | "not-sessions";
 }
 /**
  * Answers `bagAdd`: the visitor's bag with the item in it, signed, for the world to publish; `had` where it was in

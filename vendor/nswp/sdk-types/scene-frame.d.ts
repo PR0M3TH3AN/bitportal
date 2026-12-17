@@ -20,3 +20,8 @@ export type SceneFrame = (renderer: THREE.WebGLRenderer, scene: THREE.Scene, cam
  * XR loop asked for no other frame. COMBATRIG's, the worlds session, 2026-12-16.)
  */
 export declare function onSceneFrame(scene: THREE.Scene, run: SceneFrame): void;
+/**
+ * Calls `run` each time `scene` has been drawn (three's `scene.onAfterRender`, shared the same way, chained or not): to
+ * put back what was changed for that drawing only. A world's own `onAfterRender` is kept and called first.
+ */
+export declare function onSceneFrameEnd(scene: THREE.Scene, run: SceneFrame): void;

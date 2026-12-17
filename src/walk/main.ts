@@ -2318,6 +2318,7 @@ async function start(): Promise<void> {
     library: () => ownPageHere("library", "wallet"),
     signedInAs: () => signedInAs,
     guest: () => (isGuest() && !goesAsGuest() ? guestKey : null),
+    whoKnown: () => whoKnown,
     secure: () => void secureHere(),
     presenting: () => renderer.xr.isPresenting,
     phoneSignIn: () => void phoneSignInHere(),

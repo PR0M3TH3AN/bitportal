@@ -153,7 +153,39 @@ export interface UiCard {
      */
     acts?: string[];
 }
+/** Optional local canvas layout for a world's own XR tools. Never sent over the menu bridge. */
+export interface WorldSheet {
+    key: string;
+    width: number;
+    height: number;
+    draw(g: CanvasRenderingContext2D, section: UiSectionView, hot: string | null, scroll: number, track: (box: {
+        x: number;
+        w: number;
+    }, text: string) => {
+        left: number;
+        wide: number;
+    }): {
+        fixed: WorldButton[];
+        rows: WorldButton[];
+        viewport: {
+            y: number;
+            h: number;
+        };
+        content: number;
+    };
+}
+export interface WorldButton {
+    id: string;
+    x: number;
+    y: number;
+    w: number;
+    h: number;
+    label?: string;
+}
 export interface UiSection {
+    workspace?: () => WorldSheet | undefined;
+    /** Lay world tool tiles beside their inspector on the wrist when space permits. */
+    toolRail?: boolean;
     id: string;
     label: string;
     icon?: IconName;
@@ -252,6 +284,9 @@ export interface UiItemView {
     world?: string;
 }
 export interface UiSectionView {
+    workspace?: () => WorldSheet | undefined;
+    /** Lay world tool tiles beside their inspector on the wrist when space permits. */
+    toolRail?: boolean;
     id: string;
     label: string;
     icon: IconName | null;
