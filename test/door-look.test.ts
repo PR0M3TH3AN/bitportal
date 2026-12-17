@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import * as THREE from "three";
 import { PREVIEW_LIMITS } from "@nswp/core";
 import { createPortalWindow, portalPictureShown, setPortalPicture } from "nswp-sdk/three";
-import { DOOR_LOOK, DOOR_SOFT_DRAWN, keepDoorLook, windowsOf, type DrawnSmall } from "../src/walk/door-look.js";
+import { DOOR_LOOK, DOOR_SHARPEN, DOOR_SOFT_DRAWN, DOOR_SURFACE, keepDoorLook, windowsOf, type DrawnSmall } from "../src/walk/door-look.js";
 
 /**
  * Every door alike (the owner, 2026-12-08; NSWP docs/plans/door-title-and-world-details.md §1): whichever picture a door
@@ -31,47 +31,33 @@ const uniforms = (w: THREE.Mesh) => (w.material as THREE.ShaderMaterial).uniform
 const geometry = new THREE.PlaneGeometry(1, 2);
 
 describe("every door alike", () => {
-  it("is one setting, water today, and draws as small as a soft picture is", () => {
-    expect(DOOR_LOOK).toBe("water");
+  it("is one setting, plain since the owner's 2026-12-16 \"go back to our original doors 360 images\"", () => {
+    expect(DOOR_LOOK).toBe("plain");
+    // The room's windows are glass, and Cyberspace's halls bring each door's full picture near.
+    expect(DOOR_SURFACE).toBe("glass");
+    expect(DOOR_SHARPEN).toBe("near");
     expect(DOOR_SOFT_DRAWN).toEqual({ width: PREVIEW_LIMITS["pano-soft"].width, height: PREVIEW_LIMITS["pano-soft"].height });
   });
 
-  it("a door with only a full picture: drawn small into its soft layer, under the deeper water, its full layer let go", () => {
-    const w = createPortalWindow(geometry, null);
+  it("plain: a door's full picture is drawn as it is, never drawn small into its soft layer", () => {
+    const w = createPortalWindow(geometry, null, { surface: "glass" });
     const full = picture();
     setPortalPicture(w, full, { fade: 0 });
-    expect(portalPictureShown(w)).toBe(1);
     const drawn = drawnBy();
-    expect(keepDoorLook(w, drawn)).toBe(true);
-    expect(drawn.made).toHaveLength(1);
-    expect(uniforms(w).soft!.value).toBe(drawn.made[0]);
-    expect(portalPictureShown(w)).toBe(0);
-    expect((uniforms(w).pano!.value as THREE.Texture).userData.shared).toBe(true);
-    // The full picture stays its owner's: not disposed, not changed.
-    expect(full.version).toBe(0);
-    // Asked again (every frame): nothing more to do.
     expect(keepDoorLook(w, drawn)).toBe(false);
-    expect(drawn.made).toHaveLength(1);
-  });
-
-  it("(control) left as the kit draws it, the same door shows its full picture plainly, with nothing in its soft layer", () => {
-    const w = createPortalWindow(geometry, null);
-    setPortalPicture(w, picture(), { fade: 0 });
-    expect(portalPictureShown(w)).toBe(1);
-    expect(portalPictureShown(w, "soft")).toBe(0);
-  });
-
-  it("a door with a soft picture of its own: that stays, and a full one come over it is let go", () => {
-    const w = createPortalWindow(geometry, null);
-    const own = picture();
-    setPortalPicture(w, own, { layer: "soft", fade: 0 });
-    setPortalPicture(w, picture(), { fade: 0 });
-    const drawn = drawnBy();
-    expect(keepDoorLook(w, drawn)).toBe(true);
     expect(drawn.made).toHaveLength(0);
-    expect(uniforms(w).soft!.value).toBe(own);
-    expect(portalPictureShown(w, "soft")).toBe(1);
-    expect(portalPictureShown(w)).toBe(0);
+    expect(portalPictureShown(w)).toBe(1);
+    expect(uniforms(w).pano!.value).toBe(full);
+  });
+
+  it("plain: a soft picture is only a stand-in, and the full one come over it stays", () => {
+    const w = createPortalWindow(geometry, null, { surface: "glass" });
+    setPortalPicture(w, picture(), { layer: "soft", fade: 0 });
+    const full = picture();
+    setPortalPicture(w, full, { fade: 0 });
+    expect(keepDoorLook(w, drawnBy())).toBe(false);
+    expect(portalPictureShown(w)).toBe(1);
+    expect(uniforms(w).pano!.value).toBe(full);
   });
 
   it("a door with no picture stays water over its colour, and a mesh that isn't a window is left alone", () => {

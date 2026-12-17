@@ -1308,6 +1308,16 @@ is named as the world's. A door with no picture stays water over its colour.
 The look is one setting, `DOOR_LOOK` in `src/walk/door-look.ts` ("water"; "plain"
 draws each as the kit does), until the kit has its own.
 
+**Clear doors again** (the owner, 2026-12-16: "Can we go back to our original
+doors 360 images? I decided that i no longer like that shader over the door
+images ... accept the cyberspace door. That one is perfect."; NSWP
+`docs/backlog/doors-clear-again.md`). `DOOR_LOOK` is "plain". The room's doors
+are glass windows (`surface: "glass"`), each full picture drawn as it is, never
+drawn small. Cyberspace's halls bring each door's full picture near
+(`sharpen: "near"`), so a soft picture is only a stand-in until the full one
+comes. The halls' surface is the kit's, and turns glass with its next release.
+The Cyberspace door is the kit's own, and unchanged.
+
 ```bash
 npm run build && npm run trial -- trials/every-door-alike.mjs
 ```

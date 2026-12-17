@@ -19,7 +19,7 @@ import * as THREE from "three";
 import { createDoorHall, followHall, HALL_WALL_X, HALL_WALLS_PAST_END, portalPictureShown, type DoorHall, type FollowedHall, type HallDevice, type HallDoor, type HallPage } from "nswp-sdk/three";
 import type { Controls } from "nswp-sdk/ui";
 import { createGlowWalls, type PortalGate } from "nswp-sdk/home";
-import { drawnSmall, keepDoorLook, windowsOf } from "./door-look.js";
+import { DOOR_SHARPEN, drawnSmall, keepDoorLook, windowsOf } from "./door-look.js";
 import type { Entry } from "../shared/catalog.js";
 import { commonTopics } from "../shared/find.js";
 import { PAGE_DOORS, search, type Searched } from "../shared/cyberspace.js";
@@ -681,8 +681,10 @@ export function createCyberspace(deps: CyberspaceDeps): Cyberspace {
    * NSWP docs/plans/doors-come-to-be-seen.md §7). Never: the owner chose from the films of both, 2026-12-04, "always
    * soft seems to load in better". Every door is its world's soft picture under the water, and nothing large is
    * fetched; a door whose world announces no soft picture shows its full one near, as the kit does either way.
+   * Near again since the owner's "go back to our original doors 360 images" (2026-12-16, ./door-look.ts): the soft
+   * picture is a stand-in until the full one comes.
    */
-  let sharpen: "near" | "never" = "never";
+  let sharpen: "near" | "never" = DOOR_SHARPEN;
   const keyOf = (d: Pick<HallDoor, "destination">) => d.destination.naddr ?? d.destination.url ?? "";
   const entryOf = (arm: Arm, gate: PortalGate): Entry | null => {
     const h = halls[arm];
