@@ -238,7 +238,8 @@ export function startMenu(o: ShellMenuOptions): ShellMenu {
   // there). Over a world it is the client's own row: since kit 0.125.0 a world under a client that has the menu leaves
   // its own `main` row out, as it does its Home, so this is the one, and it stands first.
   controls.add({ id: "main", section: "travel", icon: "door", label: `Go to ${MAIN_PLACE_TITLE}`, short: MAIN_PLACE_TITLE, hotbar: true, hidden: () => o.atRoom(), act: () => o.goMain() });
-  controls.add({ id: "home", section: "travel", icon: "home", label: "Home", hotbar: true, hidden: () => o.atRoom(), act: () => below.leave() });
+  // Home is your room, its own place (the owner, 2026-12-16), and the row says so, as the room's own does in Cyberspace.
+  controls.add({ id: "home", section: "travel", icon: "home", label: "Home: your room", short: "Home", hotbar: true, hidden: () => o.atRoom(), act: () => below.leave() });
 
   // You: signing in to the world in the frame, and out of it, in the menu's own words from the facts the world says.
   // Signing in is the sign-in address's own panel, shown by this page for that world and nobody else.

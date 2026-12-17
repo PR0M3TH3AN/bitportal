@@ -1241,11 +1241,18 @@ world, in the room and in Cyberspace:
 npm run build && npm run trial -- trials/main-place.mjs
 ```
 
+Your room is its own place, not Cyberspace's far end (the owner, 2026-12-16: "the
+"your room" should be its own level"). Nothing stands behind you when you arrive in
+Cyberspace: the way in ends a couple of steps back, in its wall. Your room is one
+press away from anywhere, in every mode: "Home: your room" in the menu's places and
+on the bar, in Cyberspace and over any world. It stays at `/walk/`, so old links
+still work, and it keeps its door into Cyberspace.
+
 Cyberspace keeps its own draws few, for a headset's processor (the kit's budget
 for a world is 50 draws an eye). The places you press on the lectern and the
 Feed board are hit by your aim but never drawn (`visible: false` on their
 material: a ray tests shape, not whether it's drawn). Its still lines (the floor
-grid, the way in, the rings, the way back's arch, the lectern's feet) are one draw:
+grid, the way in, the rings, the lectern's feet) are one draw:
 one run of segments, each end coloured as it was and carrying its line's opacity as
 its alpha (`mergeStillLines` in `src/walk/cyberspace.ts`). It is drawn before the
 other see-through things, as the opaque lines were, so the door glass still blends

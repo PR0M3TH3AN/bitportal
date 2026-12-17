@@ -5,7 +5,8 @@
  * Two corridors cross on a grid floor. The visitor arrives on a round platform at the foot of the way in, near the
  * crossing, where the search panel stands. The arm beyond the panel holds what a search found. The arm to its left
  * is the visitor's Saved Doors. The arm to its right is the Feed, sorted by "Hash tags", "Friends saves" or
- * "User rating", each a BitFeed recipe (src/shared/feed.ts). The way in leads back to the room.
+ * "User rating", each a BitFeed recipe (src/shared/feed.ts). Behind the arrival the way in ends in its wall: your room
+ * is its own place, one row of the menu away (the owner, 2026-12-16).
  *
  * Each arm is the kit's own hall of doors (`createDoorHall`, `look: "neon"`), fed a page at a time from what is here
  * (the visitor's own first, then strangers' whose site vouches): it goes on for as far as the visitor walks, and costs the same however far that is. The kit draws each
@@ -34,10 +35,14 @@ import { armAt, HALL_FROM, type Arm as PlaceArm } from "../shared/cyberspace-pla
 export const ORIGIN = new THREE.Vector3(0, 0, 600);
 /** Half the crossing's width: where each hall begins. */
 const HALF = 2.6;
-const WAY_IN_END = 15;
+/**
+ * Where the way in ends behind the arrival, closed by its wall: a couple of steps behind them. Nothing stands there
+ * (the owner, 2026-12-16: "We can remove that door behind the spawn area in cyber space"); your room is its own
+ * place, one row of the menu away.
+ */
+const WAY_IN_END = 11.5;
 /** Where the visitor arrives: on the platform at the foot of the way in, facing the crossing. */
 const SPAWN = new THREE.Vector3(0, 0, 9);
-const WAY_BACK_AT = 13.5;
 /**
  * Whether the search box at the crossing's middle is walked around (true: nobody may stand in its footprint) or
  * through (false: like the rest of Cyberspace's lit shapes, it doesn't stop a walk). The owner's to choose; through,
@@ -135,8 +140,6 @@ export interface CyberspaceDeps {
   presenting(): boolean;
   /** Something to point at and select, as the room's own are. */
   addClickable(c: { mesh: THREE.Mesh; say: string; act(): void }): void;
-  /** Back to the room. */
-  leave(): void;
   /**
    * Searches seen by the others in Cyberspace's room (docs/plans/cyberspace-shared-searches.md). Left out: every search
    * is the visitor's own, as before.
@@ -248,7 +251,7 @@ export interface Cyberspace {
   dispose(): void;
 }
 
-/** A sign's face: its dark plate, its border and its lines, painted at `top` in `x`'s canvas. */
+/** A sign's face (the halls' titles on the floor): its dark plate, its border and its lines, painted at `top` in `x`'s canvas. */
 const paintCard = (x: CanvasRenderingContext2D, lines: string[], color: string, w: number, h: number, size: number, top = 0): void => {
   x.fillStyle = "rgba(4,10,18,0.88)";
   x.fillRect(0, top, w, h);
@@ -261,16 +264,6 @@ const paintCard = (x: CanvasRenderingContext2D, lines: string[], color: string, 
     x.font = `${i ? 400 : 600} ${i ? Math.round(size * 0.6) : size}px system-ui, sans-serif`;
     x.fillText(t, 28, top + (h / (lines.length + 1)) * (i + 1));
   });
-};
-/** A sign, drawn from its front: from behind there is nothing, so no words backwards and nothing in the view. */
-const card = (lines: string[], color: string, w = 768, h = 160, size = 56): THREE.Mesh => {
-  const c = document.createElement("canvas");
-  c.width = w;
-  c.height = h;
-  paintCard(c.getContext("2d")!, lines, color, w, h, size);
-  const map = new THREE.CanvasTexture(c);
-  map.colorSpace = THREE.SRGBColorSpace;
-  return new THREE.Mesh(new THREE.PlaneGeometry(w / 180, h / 180), new THREE.MeshBasicMaterial({ map, transparent: true, fog: false }));
 };
 /**
  * A plane's picture corners set to band `i` of `bands`, counted from the top. The picture's top is v = 1: a canvas is
@@ -342,7 +335,7 @@ export function stillPlanes(root: THREE.Object3D, names: readonly string[]): THR
   return merged;
 }
 /**
- * Cyberspace's own still lines (the floor's grid, the way in, the rings, the way back's arch, the lectern's feet), each
+ * Cyberspace's own still lines (the floor's grid, the way in, the rings, the lectern's feet), each
  * one draw an eye, made one draw: one run of segments in `root`'s frame, each end coloured as it was and carrying its
  * line's opacity as its alpha (three's four-part vertex colours). Called once all are placed; none of them moves after.
  * Lines anything else adds (the halls', the gates') are left as they are. Returns how many lines it took.
@@ -421,14 +414,6 @@ export function createCyberspace(deps: CyberspaceDeps): Cyberspace {
   pad.position.set(SPAWN.x, 0, SPAWN.z);
   pad.add(ring(1.3, "#ffb65c", 0.05), ring(1.05, "#ffb65c", 0.05));
   group.add(pad);
-  const sign = (lines: string[], color: string, x: number, y: number, z: number, rotationY: number, name: string) => {
-    const m = card(lines, color, 900, lines.length > 1 ? 230 : 140, 64);
-    m.position.set(x, y, z);
-    m.rotation.y = rotationY;
-    m.name = name;
-    group.add(m);
-    return m;
-  };
   // Each hall's title lies on the floor at its mouth (the owner, 2026-12-03: "the hallway titles needs to be on the
   // floor and not on above the user"), read the right way up walking in from the crossing: never overhead, never in
   // the way, and on its own dark plate so it reads against the grid. Nothing to press: it is not a clickable.
@@ -455,24 +440,6 @@ export function createCyberspace(deps: CyberspaceDeps): Cyberspace {
   titlesMesh.renderOrder = 1;
   titlesMesh.raycast = () => {};
   group.add(titlesMesh);
-  sign(["Back to your room"], DIM, 0, 3.4, WAY_BACK_AT - 0.2, Math.PI, "cyberspace-sign-back");
-
-  // ---- The way back: a lit doorway at the end of the way in.
-  const back = new THREE.Group();
-  back.position.set(0, 0, WAY_BACK_AT);
-  const arch: [number, number, number][] = [[-0.8, 0, 0], [-0.8, 1.8, 0]];
-  for (let i = 0; i <= 24; i++) {
-    const a = Math.PI - (i / 24) * Math.PI;
-    arch.push([Math.cos(a) * 0.8, 1.8 + Math.sin(a) * 0.8, 0]);
-  }
-  arch.push([0.8, 0, 0]);
-  back.add(lineOf(arch, INK));
-  const backHit = new THREE.Mesh(new THREE.PlaneGeometry(1.6, 2.6), new THREE.MeshBasicMaterial({ color: 0x7fb0d0, transparent: true, opacity: 0.12, side: THREE.DoubleSide }));
-  backHit.position.y = 1.3;
-  backHit.name = "cyberspace-way-back";
-  back.add(backHit);
-  group.add(back);
-
   // ---- The panel, at the middle of the crossing (the owner, 2026-12-03: "centered in the middle of the room with it
   // slightly lower and not covering the users view of the search results"). A lectern: two faces leaning back from one
   // top edge, each reading the right way, so whoever comes to the crossing, from the way in or from an arm, finds one to
@@ -1618,7 +1585,6 @@ export function createCyberspace(deps: CyberspaceDeps): Cyberspace {
   };
   // Both faces of the panel do the same.
   for (const side of [front, behind]) for (const name of Object.keys(parts) as Part[]) deps.addClickable({ mesh: side[name], ...panelActs[name] });
-  deps.addClickable({ mesh: backHit, say: "Back to your room", act: () => deps.leave() });
   for (const c of sortHits) deps.addClickable(c);
   deps.addClickable(refreshHit);
   for (const c of [...searchesHits, ...labelHits]) deps.addClickable(c);
@@ -1654,8 +1620,8 @@ export function createCyberspace(deps: CyberspaceDeps): Cyberspace {
   // eye's place in Cyberspace, and the gates walked as they stand.
   const ARM_LIST = Object.keys(ARMS) as Arm[];
   // The walls where walking ends (the kit's glowing walls, NSWP 1272, made from BitPortal's own; the owner of them:
-  // "Keep the tint"): each hall's sides to a little past its end arch, as it travels; the way in's to its far end, closed
-  // behind the way back; and the crossing's four corners. Its slow motes rise along them, in their own lighter blue.
+  // "Keep the tint"): each hall's sides to a little past its end arch, as it travels; the way in's to its end, closed
+  // behind the arrival; and the crossing's four corners. Its slow motes rise along them, in their own lighter blue.
   const DEG = 180 / Math.PI;
   const corners = [-1, 1].flatMap((sx) =>
     [-1, 1].flatMap((sz) => [
@@ -1737,9 +1703,6 @@ export function createCyberspace(deps: CyberspaceDeps): Cyberspace {
           }
         }
       }
-      // Walked into the way back: back to the room.
-      back.worldToLocal(local.copy(eye));
-      if (Math.abs(local.x) < 0.65 && Math.abs(local.z) < 0.25) deps.leave();
     },
     nearDoor: (eye) => {
       let near: Entry | null = null;
