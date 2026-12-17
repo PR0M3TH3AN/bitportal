@@ -401,13 +401,24 @@ try {
   check("each hall, walked to its end, ends in the kit's lit arch: That's all for now, or, empty, how to fill it", ["search", "feed", "saved"].every((a) => first.walked[a].ended?.says === endsIn(a)), first.walked);
   check("twice round every hall and back, the second costs what the first did: nothing is kept that should go", second.back.geometries <= first.back.geometries + 4 && second.back.textures <= first.back.textures + 4, { first: first.back, second: second.back });
 
-  // ---- Back to the room, by the way back: a real press.
-  await ev(() => window.__bitportalTest.teleport(0, 600 + 11));
-  await turnTo("cyberspace-way-back");
-  await press("cyberspace-way-back");
+  // ---- Nothing behind the arrival (the owner, 2026-12-16: your room is its own place): no way back stands there, and
+  // your room is the menu's Home row: a real press on the bar's Home key.
+  const behind = await ev(() => { const h = window.__bitportalTest; return { wayBack: !!h.thing?.("cyberspace-way-back"), sign: !!h.thing?.("cyberspace-sign-back") }; });
+  check("nothing stands behind the arrival: no way back, no sign", !behind.wayBack && !behind.sign, behind);
+  const homeKey = await page.evaluate(() => {
+    let at = null;
+    const walk = (root) => { for (const el of root.querySelectorAll("button")) { const r = el.getBoundingClientRect(); if (!at && r.width > 0 && r.bottom > innerHeight - 140 && /Home/.test(el.textContent ?? "")) at = [r.x + r.width / 2, r.y + r.height / 2]; } for (const el of root.querySelectorAll("*")) if (el.shadowRoot) walk(el.shadowRoot); };
+    walk(document.querySelector(".shell-menu") ?? document.body);
+    return at;
+  });
+  if (homeKey) {
+    await page.mouse.move(homeKey[0], homeKey[1], { steps: 3 });
+    await page.mouse.down();
+    await page.mouse.up();
+  }
   const home = await until(async () => { const c = await cyber(); return c && !c.inside ? c : null; }, 8000);
   const place = await ev(() => window.__bitportalTest.state.place);
-  check("the way back, pressed, is the room again", !!home && place === "room", { cyber: await cyber(), place });
+  check("the bar's Home key, pressed, is your room again", !!homeKey && !!home && place === "room", { homeKey, cyber: await cyber(), place });
   check("no page errors", errors.length === 0, errors);
 
   // ---- A phone held upright, and a made-up headset: each in a context of its own, the relays saying nothing.

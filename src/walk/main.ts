@@ -3050,7 +3050,6 @@ async function start(): Promise<void> {
         say,
         ask: (title, value) => panels!.keyboard.ask({ title, value, maxLength: 80 }),
         presenting: () => renderer.xr.isPresenting,
-        leave: () => leaveCyber(),
         // Searches seen by the others in Cyberspace's room: through the kit's room words, once it has them.
         shared: {
           // One object per room session: a new one (joined again) is heard afresh, and told their search again.
