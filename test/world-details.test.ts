@@ -33,6 +33,10 @@ describe("a world's details", () => {
     expect(runsOnOf({ modes: [], inputs: [], perf: undefined })).toEqual(["desktop", "mobile"]);
   });
 
+  it("show a world made for a standalone headset at a desk and in VR, not on a phone (perf is the weakest device it targets)", () => {
+    expect(runsOnOf({ modes: ["inline-3d", "immersive-vr"], inputs: [], perf: "standalone" })).toEqual(["desktop", "vr"]);
+  });
+
   it("speak in the world's own voice only when its site vouches for it", () => {
     expect(descriptionHeading(grove)).toBe("What the announcement says");
     expect(descriptionHeading({ ...grove, verified: true })).toBe("As The Grove describes itself");

@@ -70,7 +70,8 @@ export function runsOnOf(world: Pick<World, "modes" | "inputs" | "perf">): RunsO
   const modes = world.modes;
   const flat = modes.length === 0 || modes.some((m) => m === "inline-3d" || m === "2d");
   const out: RunsOn[] = [];
-  if (flat && world.perf !== "standalone" && world.perf !== "mobile-only") out.push("desktop");
+  // `perf` is the weakest device a world targets (NSWP-01): one made for a standalone headset runs at a desk too.
+  if (flat && world.perf !== "mobile-only") out.push("desktop");
   // On a phone: a world shown in the page, unless it says it needs more than a phone has.
   if (flat && world.perf !== "desktop" && world.perf !== "standalone") out.push("mobile");
   if (modes.includes("immersive-vr")) out.push("vr");

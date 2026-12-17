@@ -460,6 +460,8 @@ applied. A stranger's world shows once its own site vouches for it. There is no 
 - **What you're on.** A segmented control, Desktop, Mobile and VR, makes one radio group. The one this device is
   carries "this device" and is picked on your first visit, so a headset's browser opens on VR. Pick another and it's
   kept on this device. "this device" stays on the one you're actually using.
+  A world is listed for every device at or above the weakest one it says it targets (NSWP-01 `perf`): one made for a
+  standalone headset shows under Desktop and VR, not Mobile.
 - **Find.** Search (title, address, hashtags), the 9 most used keywords with More, and features: Gentle, Seated,
   Rooms, Free, Paid. A line under them says what's shown: "15 worlds for VR · #quiet · Gentle".
 - **Sort.** Popular (the default), Newest, A–Z, Top rated.
