@@ -568,7 +568,7 @@ void begin().then((first) => {
     }, MENU_FILE_MS);
     // The frame is on its way first. Then the menu: this site's own copy of the kit's, as a file of its own.
     void (import("/shell/menu.js" as string) as Promise<typeof import("./menu.js")>)
-      .then(({ startMenu }) => {
+      .then(({ startMenu, cameFor }) => {
         let host = SIGN_IN;
         try {
           host = new URL(SIGN_IN).host;
@@ -591,6 +591,8 @@ void begin().then((first) => {
           leftPlace: (room) => leftPlace(believedRoom(room, micHandedThere), micMayTravel()),
           roomWord: (place) => roomFor(place),
           mic: { lent: micLent, lend: lendMic },
+          // Opened to sign in (the landing's Sign in), or for their look or agents: the move question waits.
+          cameFor: cameFor(first),
           goMain: () => {
             await_(ROOM_PLAIN);
             sendFrame(MAIN_PLACE_PATH);
