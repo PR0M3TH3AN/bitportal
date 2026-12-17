@@ -16,7 +16,7 @@
  *   it as it checks any door.
  */
 import type { Controls, UiCard } from "nswp-sdk/ui";
-import { guestName, guestNote } from "../shared/guest.js";
+import { guestNote } from "../shared/guest.js";
 import { holdsReserved, signInHost } from "../shared/session.js";
 import type { WhoDoor } from "../shared/who.js";
 
@@ -57,6 +57,12 @@ export interface YouOptions {
    * are that guest here, and in every world. Null otherwise.
    */
   guest?(): string | null;
+  /**
+   * Whether who they are is settled yet (an account, a guest, or nobody). Until it is, the You note says nothing: it
+   * said the nobody's words for the first two seconds or so, then changed to the guest's in place (the runner's look
+   * at 565, 2026-12-16).
+   */
+  whoKnown?(): boolean;
   /** Open BitLogin's "Secure this account" for the guest, from a press. */
   secure?(): void;
   /** Whether they are in a headset now, where nothing can be typed. */
@@ -67,6 +73,11 @@ export interface YouOptions {
    */
   phoneSignIn?(): void;
   canPhone?(): boolean;
+  /**
+   * Whether the kit's own "Sign In using Phone" is showing (its `sign-in-from-phone`, for the guest of the world
+   * signer in a headset): then this page's is hidden, so the tab has one, the same row as in every world.
+   */
+  kitPhone?(): boolean;
   /**
    * In a headset, "Already have a BitLogin account?", never hidden while nobody is signed in at a sign-in address that
    * isn't bitlogin.network (login.bitportal.network starts empty): BitLogin's window where the browser shows windows in
@@ -107,12 +118,14 @@ export function addYou(o: YouOptions): You {
     // The same card as in every world, so who they are looks the same wherever they stand.
     card: () => o.card?.() ?? null,
     note: () => {
+      if (o.whoKnown && !o.whoKnown()) return "";
       const guest = o.guest?.() ?? null;
-      // A guest is told who they are first, in BitLogin's words (its docs/guest-accounts.md G8), and that signing in
-      // to an account of their own is still there.
-      const who = guest
-        ? ` ${guestNote()} You are ${guestName(guest)} here. Signing in to an account of your own, at ${signInHost()}, is still under You.`
-        : o.allowWanted?.()
+      // A guest is told who they are, in BitLogin's words (its docs/guest-accounts.md G8), and where signing in to an
+      // account of their own is: in two lines, no more. The card above says their name. A longer note pushed "Sign in"
+      // out of sight as the guest's card arrived, on the very tab the front page's Sign in opens (the UX walk,
+      // 2026-12-16).
+      if (guest) return `${guestNote()} For an account of your own: Sign in, at ${signInHost()}, above.`;
+      const who = o.allowWanted?.()
           ? ` You are signed in at ${signInHost()}, and known here. Following, your bag and your name in the room need BitPortal allowed there, once: the first row of You.`
           : o.needsAllow?.()
           ? ` You are signed in at ${signInHost()}, but BitPortal hasn't been allowed what it asks for yet. "Sign in, at ${signInHost()}" shows you what that is.`
@@ -150,8 +163,9 @@ export function addYou(o: YouOptions): You {
     },
     // In a headset, the line BitLogin's panel shows at a desk, kept: an account they have at bitlogin.network, brought here.
     { id: "identity-bring", section: "you", icon: "you", tone: "primary", label: "Already have a BitLogin account?", short: "Have one", hidden: () => !(o.bring && o.bringOffered?.() && o.presenting?.() && !o.signedInAs()), act: () => o.bring?.() },
-    // In a headset, where nothing can be typed: signing in from their phone, for nobody signed in or a guest.
-    { id: "identity-phone", section: "you", icon: "you", tone: "primary", label: "Sign In using Phone", short: "Phone", hidden: () => !(o.phoneSignIn && o.canPhone?.() && o.presenting?.() && !o.signedInAs()), act: () => o.phoneSignIn?.() },
+    // In a headset, where nothing can be typed: signing in from their phone, for nobody signed in or a guest. Not
+    // beside the kit's own row of the same words (`kitPhone`): a guest saw "Sign In using Phone" twice (the UX walk).
+    { id: "identity-phone", section: "you", icon: "you", tone: "primary", label: "Sign In using Phone", short: "Phone", hidden: () => !(o.phoneSignIn && o.canPhone?.() && o.presenting?.() && !o.signedInAs()) || !!o.kitPhone?.(), act: () => o.phoneSignIn?.() },
     // And making an account from it, once BitLogin has that: hidden until then.
     { id: "identity-phone-create", section: "you", icon: "you", label: "Create an account using Phone", short: "New", hidden: () => !(o.phoneCreate && o.canCreate?.() && o.presenting?.() && !o.signedInAs() && !!o.guest?.()), act: () => o.phoneCreate?.() },
     // The guest's own press (BitLogin docs/guest-accounts.md G6): the account kept, made to last, by the same key.

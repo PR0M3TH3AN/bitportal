@@ -13,7 +13,7 @@ const read = async (path: string): Promise<string> => {
 describe("the water over a door", () => {
   it("is over every door, its 360, its flat picture or its own art, and still where Motion is off", async () => {
     const room = await read("src/walk/main.ts");
-    expect(room).toContain('createPortalWindow(doorGeo, map, { mask: archMask, picture, motion: () => controls.theme.motion });');
+    expect(room).toContain('createPortalWindow(doorGeo, map, { mask: archMask, picture, surface: DOOR_SURFACE, motion: () => controls.theme.motion });');
     expect(room).toContain('const water = waterOver((view.material as THREE.MeshBasicMaterial).map!, "flat");');
     expect(room).toContain('if (decision.preview.type === "pano") setWater(door, panoramaTexture(image), "pano");');
     expect(room).toContain('setWater(door, material.map, "flat");');

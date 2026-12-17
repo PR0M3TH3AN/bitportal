@@ -4088,6 +4088,9 @@ var Jukebox = class {
     } else if (this.begun && !this.runner.playing && (!this.current || became)) {
       if (this.current && !this.runner.playing) this.current = null;
       this.runner.next();
+    } else if (became && this.current && this.runner.playing === this.current.work) {
+      const c = this.current;
+      this.channel?.send(jukeNow(c.work, c.start, this.nextWords(c.work)));
     }
     this.changed();
   }
@@ -4124,7 +4127,7 @@ var Jukebox = class {
     if (from === this.electedHost() && from !== this.me()) this.followSoon(w);
   }
   came(key) {
-    this.later(Math.random() * 600, () => this.channel?.send(this.hereWord(), key));
+    this.later(this.leading() ? 0 : Math.random() * 600, () => this.channel?.send(this.hereWord(), key));
     const c = this.current;
     if (this.leading() && c && (this.runner.playing === c.work || c.start > this.roomNow())) this.channel?.send(jukeNow(c.work, c.start, this.nextWords(c.work)), key);
   }

@@ -88,7 +88,7 @@ const LISTS_UNREAD_WORDS = "This copy's block list couldn't be read from any rel
 import { loadTastes } from "../shared/tastes.js";
 import { currentDoors, FURTHER_PAGES, furtherFilter, furtherPage, loadPool, POOL_FILTER, POOL_MOST, POOL_RETRY_MS, poolAnswered, poolFull, poolStale, search as searchWorlds, storePool, tidyPool } from "../shared/cyberspace.js";
 import { searchFromHash } from "../shared/search-arrival.js";
-import { drawnSmall, keepDoorLook } from "./door-look.js";
+import { DOOR_SURFACE, drawnSmall, keepDoorLook } from "./door-look.js";
 import type { Cyberspace } from "./cyberspace.js";
 import { VERSION } from "../shared/version.js";
 import { createWorkerFeed } from "bitfeed";
@@ -1158,12 +1158,12 @@ async function start(): Promise<void> {
   /** The doors showing their world's picture (not only their own art), for trials. */
   const pictured = new WeakSet<Door>();
   /**
-   * The kit's water over a door (the owner, 2026-11-30: "a water like shader over the 360 photo ... almost like a
-   * stargate"): over its 360 where it has one, else over its flat picture or its own art, so every door has it. Still
-   * where the visitor turned Motion off. A new picture puts the old water away.
+   * The window over a door: over its 360 where it has one, else over its flat picture or its own art, so every door
+   * has one. Glass, still and clear, since the owner's "go back to our original doors 360 images" (2026-12-16,
+   * ./door-look.ts `DOOR_SURFACE`); it was the kit's water. A new picture puts the old window away.
    */
   const waterOver = (map: THREE.Texture, picture: "pano" | "flat"): THREE.Mesh => {
-    const water = createPortalWindow(doorGeo, map, { mask: archMask, picture, motion: () => controls.theme.motion });
+    const water = createPortalWindow(doorGeo, map, { mask: archMask, picture, surface: DOOR_SURFACE, motion: () => controls.theme.motion });
     water.position.z = 0.004;
     return water;
   };
@@ -2318,10 +2318,13 @@ async function start(): Promise<void> {
     library: () => ownPageHere("library", "wallet"),
     signedInAs: () => signedInAs,
     guest: () => (isGuest() && !goesAsGuest() ? guestKey : null),
+    whoKnown: () => whoKnown,
     secure: () => void secureHere(),
     presenting: () => renderer.xr.isPresenting,
     phoneSignIn: () => void phoneSignInHere(),
     canPhone: canSignInFromPhone,
+    // The kit's row shows on exactly this (its sign-in-from-phone, beside the guest's VR way).
+    kitPhone: () => vrSigner.state === "unlocked" && vrSigner.guest === true,
     bring: bringHere,
     bringOffered,
     phoneCreate: () => void phoneSignInHere(true),

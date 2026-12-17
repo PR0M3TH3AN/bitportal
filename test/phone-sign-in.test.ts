@@ -19,7 +19,12 @@ describe("signing in from a phone, in a headset", () => {
   });
   it("is offered under You only in a headset, to nobody signed in or a guest, where the sign-in address can", async () => {
     const you = await read("src/walk/you.ts");
-    expect(you).toContain('{ id: "identity-phone", section: "you", icon: "you", tone: "primary", label: "Sign In using Phone", short: "Phone", hidden: () => !(o.phoneSignIn && o.canPhone?.() && o.presenting?.() && !o.signedInAs()), act: () => o.phoneSignIn?.() },');
+    expect(you).toContain('{ id: "identity-phone", section: "you", icon: "you", tone: "primary", label: "Sign In using Phone", short: "Phone", hidden: () => !(o.phoneSignIn && o.canPhone?.() && o.presenting?.() && !o.signedInAs()) || !!o.kitPhone?.(), act: () => o.phoneSignIn?.() },');
+  });
+  it("is hidden beside the kit's own \"Sign In using Phone\", on exactly what shows that one, so a guest sees one row", async () => {
+    const main = await read("src/walk/main.ts");
+    expect(main).toContain('kitPhone: () => vrSigner.state === "unlocked" && vrSigner.guest === true,');
+    // The kit's row (its sign-in-from-phone, in vendor/nswp/sdk) shows on the world signer's guest, in a headset.
   });
   it("never hides \"Already have a BitLogin account?\" in a headset at a sign-in address that isn't bitlogin.network", async () => {
     const you = await read("src/walk/you.ts");

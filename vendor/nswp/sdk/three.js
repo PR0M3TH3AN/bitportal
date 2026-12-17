@@ -49,6 +49,7 @@ import {
   SIGN,
   SITE_CHECK_KEPT_MS,
   STICK_REST,
+  STILL_CHECK_EVERY,
   TALK_HINT,
   TALK_PANEL,
   TAP_MS,
@@ -140,6 +141,7 @@ import {
   identityWords,
   isDrawnOver,
   isIntense,
+  keepStill,
   keyIn,
   labelAtlas,
   laySign,
@@ -176,6 +178,7 @@ import {
   setPortalPicture,
   signerAction,
   signerNamed,
+  skipWhileHidden,
   someOf,
   speechSprite,
   speechVoice,
@@ -206,7 +209,7 @@ import {
   worldSaves,
   worldSigner,
   youCard
-} from "./shared-B3FIM3YQ.js";
+} from "./shared-PX2Z33Q3.js";
 import {
   DOCENT_LIMITS,
   DOCENT_MESH,
@@ -477,6 +480,7 @@ export {
   SPRINT,
   STAY_BACK_SEC,
   STICK_REST,
+  STILL_CHECK_EVERY,
   TALK_HINT,
   TALK_PANEL,
   TAP_MS,
@@ -624,6 +628,7 @@ export {
   isDrawnOver,
   isIntense,
   itemIn,
+  keepStill,
   keyIn,
   labelAtlas,
   laySign,
@@ -701,6 +706,7 @@ export {
   showsPictures,
   signerAction,
   signerNamed,
+  skipWhileHidden,
   someOf,
   speechSprite,
   speechVoice,
