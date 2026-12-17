@@ -1757,6 +1757,34 @@ async function start(): Promise<void> {
    * (`person`); the first door along the ray, the room's or a hall's, by its place in `clickables` and how far it is
    * over the floor (`floorFar`); and the floor. Which of them a press is, is `pressOf`'s to say, never this page's.
    */
+  /**
+   * The meshes a ray can meet, kept between frames: `clickables` changes when doors arrive and leave, not each frame,
+   * so its meshes and a map from each to its clickable are made again only when it has changed. Each frame only the
+   * ones showing are rayed: what isn't showing can't be pressed (a door's tag is there only for someone standing at
+   * the door), and a hidden one was dropped after the hit before, so what's chosen is the same (the performance
+   * session's profile, 2026-12-16: the scan was 140 µs a frame, its rays 80).
+   */
+  let aimedList: Clickable[] | null = null;
+  const keptMeshes: (THREE.Object3D | null)[] = [];
+  const byMesh = new Map<THREE.Object3D, Clickable>();
+  const showing: THREE.Object3D[] = [];
+  const aimable = (): THREE.Object3D[] => {
+    let same = aimedList === clickables && keptMeshes.length === clickables.length;
+    for (let i = 0; same && i < clickables.length; i++) same = keptMeshes[i] === clickables[i]!.mesh;
+    if (!same) {
+      aimedList = clickables;
+      keptMeshes.length = 0;
+      byMesh.clear();
+      for (const c of clickables) {
+        keptMeshes.push(c.mesh);
+        // The first clickable for a mesh, as `find` gave.
+        if (c.mesh && !byMesh.has(c.mesh)) byMesh.set(c.mesh, c);
+      }
+    }
+    showing.length = 0;
+    for (const m of keptMeshes) if (m && m.visible) showing.push(m);
+    return showing;
+  };
   const scan = (): { hit: PressHit; thing: Clickable | null; door: Clickable | null } => {
     farDoorStop = null;
     // While the keyboard is up it is in front of everything, the console's own button included.
@@ -1772,10 +1800,9 @@ async function start(): Promise<void> {
     if (onPanel) return { hit: { panel: true, floor: true }, thing: { mesh: null, onPanel, say: "", act: () => panels!.press(onPanel) }, door: null };
     // Someone's picture, over their head, is a button: pressing it chooses them.
     if (presence.personAt(raycaster)) return { hit: { person: true, floor: true }, thing: { mesh: null, say: "", act: () => void presence.pressAt(raycaster) }, door: null };
-    for (const hit of raycaster.intersectObjects(clickables.flatMap((c) => (c.mesh ? [c.mesh] : [])), false)) {
-      const found = clickables.find((c) => c.mesh === hit.object);
-      // What isn't showing can't be pressed: a door's tag is there only for someone standing at the door.
-      if (!found || !hit.object.visible) continue;
+    for (const hit of raycaster.intersectObjects(aimable(), false)) {
+      const found = byMesh.get(hit.object);
+      if (!found) continue;
       // A door is its arch, not the rectangle the arch is drawn on. The corners
       // above the curve are empty wall, and they are right beside the door's button.
       if (found.door?.view === found.mesh && hit.uv) {

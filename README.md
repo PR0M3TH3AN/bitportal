@@ -1237,12 +1237,17 @@ npm run build && npm run trial -- trials/main-place.mjs
 Cyberspace keeps its own draws few, for a headset's processor (the kit's budget
 for a world is 50 draws an eye). The places you press on the lectern and the
 Feed board are hit by your aim but never drawn (`visible: false` on their
-material: a ray tests shape, not whether it's drawn). Its still lines (the way in,
-the rings, the way back's arch, the lectern's feet) are drawn together, one draw
-for each opacity (`mergeStillLines` in `src/walk/cyberspace.ts`). The halls' lines
-and the floor grid are left as they are. The lectern's two faces show one picture
-and are drawn as one mesh (`stillPlanes`); each face stays as an undrawn shape
-with its own name. `test/cyberspace-draws.test.ts` pins all three. The boards
+material: a ray tests shape, not whether it's drawn). Its still lines (the floor
+grid, the way in, the rings, the way back's arch, the lectern's feet) are one draw:
+one run of segments, each end coloured as it was and carrying its line's opacity as
+its alpha (`mergeStillLines` in `src/walk/cyberspace.ts`). It is drawn before the
+other see-through things, as the opaque lines were, so the door glass still blends
+over it. The halls' lines are left as they are. The lectern's two faces show one
+picture and are drawn as one mesh (`stillPlanes`); each face stays as an undrawn
+shape with its own name. The three hall titles on the floor are painted on one
+sheet, each in its own band (`cardSheet`), and drawn as one mesh the same way.
+At the arrival on a desk that is 20 draws a frame, down from 24.
+`test/cyberspace-draws.test.ts` pins them. The boards
 (the searches, the Feed, Saved) each face their own way, so they aren't put on one
 picture: it would save about a draw, and redraw one bigger picture at each key.
 
