@@ -63,7 +63,21 @@ export interface ShellMenuOptions {
   roomWord?(place: { origin: string; path: string }): MenuRoomWord | null;
   /** The microphone, lent to the frame at the visitor's own press (main.ts, `lendMic`): the kit's `portBelow` `mic`. */
   mic?: { lent(): boolean; lend(): void };
+  /**
+   * The first place was opened to show the visitor something (the landing's Sign in, `/walk/#you`): the desk's "How
+   * you move" waits for the next place, so it doesn't push that aside (`cameFor`).
+   */
+  cameFor?: boolean;
+}
 
+/**
+ * Whether an address of this site's own was opened to show the visitor something at once: who they are (`#you`, the
+ * landing's Sign in), their look, or their agents. The room opens its menu on that, and nothing should cover it.
+ */
+export function cameFor(path: string): boolean {
+  if (!path.startsWith("/walk/")) return false;
+  const hash = path.split("#")[1] ?? "";
+  return hash.split("&").some((part) => part === "you" || part === "look" || part === "agents");
 }
 
 /** A place's room as it reports it (the kit's `MenuState.room`): joined, the microphone, how many. */
@@ -359,8 +373,16 @@ export function startMenu(o: ShellMenuOptions): ShellMenu {
 
   // No menu over a page that doesn't speak the words: such a page draws its own.
   let asked = false;
+  // Held while the first place shows what the visitor came for (`cameFor`): asked at the next place instead.
+  let heldAt: string | null = o.cameFor ? "" : null;
   const show = (): void => {
     menu.setHidden(!below.speaks);
+    if (below.speaks && heldAt !== null) {
+      const at = `${below.origin}|${below.world?.title ?? ""}`;
+      if (heldAt === "") heldAt = at;
+      if (heldAt === at) return;
+      heldAt = null;
+    }
     // "How you move at a desk" is asked once, by whoever draws the menu: here, the first time a world is under it.
     if (below.speaks && !asked) {
       asked = true;
