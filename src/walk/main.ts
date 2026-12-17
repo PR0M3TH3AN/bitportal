@@ -57,7 +57,7 @@ import { INSTANCE } from "../shared/instance.js";
 import { loadOperatorLists, storeOperatorLists } from "../shared/operator.js";
 import { homeBag, STARTER_ITEMS, startGuestBag } from "../shared/bag.js";
 import { homeMessages } from "../shared/messages.js";
-import { homeAgents } from "../shared/agents-home.js";
+import { agentsMe, homeAgents } from "../shared/agents-home.js";
 import { homeFollows } from "../shared/people.js";
 import { homePersonLines } from "../shared/person-lines.js";
 import { countedFor, fetchRatings, followsOf, giveRating, keepFollows, keptFollows, ratingMark, ratingWords, talliesFor } from "../shared/ratings.js";
@@ -2410,7 +2410,8 @@ async function start(): Promise<void> {
   // console draws the tab, and a session's conversation is its letters view.
   const agentsHere = homeAgents({
     controls,
-    me: () => (goesAsGuest() ? null : signedInKey),
+    // BitPortal's own client's account, as on every page (agents-home.ts, `agentsMe`): the key Agents seals with.
+    me: () => agentsMe(goesAsGuest()),
     signIn: () => signInHere(),
     relays: () => settings.relays,
     presenting: () => renderer.xr.isPresenting,

@@ -264,14 +264,40 @@ export function guestOf(state: SignInState | null | undefined): string | null {
   return state && state.guest === true && isHex64(state.pubkey) ? state.pubkey : null;
 }
 
+/**
+ * Who is signed in changed: told on this page the moment its own note changes (`keepRecord`), and when another page of
+ * this site changes it (the browser's storage event, which a page never hears of its own writes). The one thing every
+ * tab that shows who is signed in listens to (the Agents tab, the Agents page's title): a sign-in or sign-out made
+ * on this page, on another, or in BitLogin's window is seen at once, with no reload (the owner, 2026-12-16: "after
+ * logging in and going over to the agents tab i still see "Sign in to see the Claude Code and Codex sessions on your
+ * computers."").
+ */
+const recordChanged = new Set<() => void>();
+const tellRecordChanged = (): void => {
+  for (const fn of [...recordChanged]) fn();
+};
+let heardOtherPages = false;
+export function onSignedInChange(fn: () => void): () => void {
+  if (!heardOtherPages && typeof addEventListener === "function") {
+    heardOtherPages = true;
+    addEventListener("storage", (e: StorageEvent) => {
+      if (e.key === null || e.key === RECORD || e.key === GUEST_RECORD) tellRecordChanged();
+    });
+  }
+  recordChanged.add(fn);
+  return () => recordChanged.delete(fn);
+}
+
 /** Write down who the signer says is signed in, or which guest this browser is: public keys and a name, nothing that could sign. */
 function keepRecord(state: SignInState): void {
   try {
+    const before = `${localStorage.getItem(RECORD)}|${localStorage.getItem(GUEST_RECORD)}`;
     if (state.signedIn && isHex64(state.pubkey)) localStorage.setItem(RECORD, JSON.stringify({ pubkey: state.pubkey, ...(state.name ? { name: state.name } : {}), until: state.until ?? 0 }));
     else localStorage.removeItem(RECORD);
     const guest = guestOf(state);
     if (guest) localStorage.setItem(GUEST_RECORD, JSON.stringify({ pubkey: guest }));
     else localStorage.removeItem(GUEST_RECORD);
+    if (`${localStorage.getItem(RECORD)}|${localStorage.getItem(GUEST_RECORD)}` !== before) tellRecordChanged();
   } catch {
     /* not kept: every page asks the signer anyway */
   }

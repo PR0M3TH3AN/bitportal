@@ -144,8 +144,8 @@ export function addAgentsControls(controls: Controls, o: AgentsTabOptions): Agen
       id,
       label: asking ? `Agents · ${asking} need${asking === 1 ? "s" : ""} you` : "Agents",
       icon: "chat",
-      note: () =>
-        quiet()
+      note: () => {
+        const said = quiet()
           ? ""
           : o.again?.()
           ? "Allow BitPortal once more at your sign-in address. It now also signs you in to relays that ask, for your messages and your computers."
@@ -155,7 +155,11 @@ export function addAgentsControls(controls: Controls, o: AgentsTabOptions): Agen
             ? "Agents sends what you write to your own computers privately, through your sign-in address. It asks you once."
             : views.length === 0
               ? "Every Claude Code and Codex session on your computers, in every world. Add a computer by the npub its host prints when it starts."
-              : "Your computers and their sessions. What you write goes privately to that computer alone; relays see that a message reached it, never what it says.",
+              : "Your computers and their sessions. What you write goes privately to that computer alone; relays see that a message reached it, never what it says.";
+        // Whose computers: the account Agents seals as, so a computer whose host answers only its owner says why it is
+        // silent when that isn't the key it knows.
+        return said && me ? `${said} Signed in as ${shortNpub(me)}.` : said;
+      },
     });
     // Where this menu isn't the one in a headset's reach, every row but the one saying where Agents is goes away
     // while they are in one, and back when they aren't, with nothing to draw again.

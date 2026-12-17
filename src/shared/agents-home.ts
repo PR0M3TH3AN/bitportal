@@ -9,11 +9,14 @@ import type { Controls } from "nswp-sdk/ui";
 import { hostsOf, loadAgentHosts } from "./agent-hosts.js";
 import { addAgentsControls, type AgentsTab } from "./agents-controls.js";
 import { createAgents, type Agents } from "./agents.js";
-import { askFor, asks, needsAllow, quietVault, readSignedIn, signIn, signInHost } from "./session.js";
+import { askFor, asks, knownSignedIn, needsAllow, onSignedInChange, quietVault, readSignedIn, signIn, signInHost } from "./session.js";
 
 export interface HomeAgentsOptions {
   controls: Controls;
-  /** Who is signed in, or null: a guest, or someone going about as one. */
+  /**
+   * Who is signed in, or null: a guest, or someone going about as one. Agents seals with BitPortal's own client of
+   * the sign-in address (`quietVault`), so this is who that client says: the same on every page (`agentsMe`).
+   */
   me(): string | null;
   /** This page's own sign-in press, where it has one (the room's, which reads the room again once they are in). */
   signIn?(): Promise<unknown>;
@@ -29,6 +32,13 @@ export interface HomeAgentsOptions {
   /** This page's own "Sign in" row on the tab, where no world's signer offers one (agents-controls.ts, `signInRow`). */
   signInRow?: { label(): string; press(): void };
 }
+
+/**
+ * Who Agents is for: whoever BitPortal's own client of the sign-in address last said was signed in (session.ts,
+ * `knownSignedIn`), never a guest and never someone going about as one. One reading for the shell, the room,
+ * Cyberspace and the Agents page, so they never disagree, and the one key Agents seals and signs with.
+ */
+export const agentsMe = (asGuest: boolean): string | null => (asGuest ? null : (knownSignedIn()?.pubkey ?? null));
 
 export function homeAgents(o: HomeAgentsOptions): { agents: Agents; tab: AgentsTab; again(): void } {
   // Let, and not held for less than BitPortal now asks (a sign-in address asking them to allow the grown set again).
@@ -81,19 +91,24 @@ export function homeAgents(o: HomeAgentsOptions): { agents: Agents; tab: AgentsT
   });
   // Their computers changed on another page of this site (the room, the shell): read again.
   addEventListener("storage", (e: StorageEvent) => {
-    if (e.key === null || e.key === "bitportal:agent-hosts" || e.key === "bitportal:signed-in" || e.key === "bitportal:asks") {
+    if (e.key === null || e.key === "bitportal:agent-hosts" || e.key === "bitportal:asks") {
       agents.start();
       tab.refresh();
     }
   });
-  // Where they have computers here, the sign-in address is asked now who is signed in, and whether it holds them
-  // for all BitPortal asks: so a sign-in address that wants them to allow it again says so on the tab, not later,
-  // at a relay that turns them away.
-  if (loadAgentHosts().length)
-    void readSignedIn().then(() => {
-      agents.start();
-      tab.refresh();
-    });
+  // Who is signed in changed, on this page or another, or in BitLogin's window: read again at once (session.ts).
+  onSignedInChange(() => {
+    agents.start();
+    tab.refresh();
+  });
+  // The sign-in address asked now who is signed in, on every page that shows Agents (the shell's, over any world,
+  // made none before): its answer is written down and told (above), and so is every later sign-in or sign-out, made
+  // anywhere, since BitLogin's frames tell one another. Asked, too, whether it holds them for all BitPortal asks:
+  // a sign-in address that wants them to allow it again says so on the tab, not later, at a relay.
+  void readSignedIn().then(() => {
+    agents.start();
+    tab.refresh();
+  });
   const again = (): void => {
     agents.start();
     tab.refresh();
