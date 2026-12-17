@@ -123,6 +123,9 @@ body.home .top { position: absolute; left: 0; right: 0; top: 0; z-index: 5; back
 .hero-lede { margin-top: 22px; max-width: 40ch; font-size: 1.16rem; color: rgba(233, 243, 242, 0.84); }
 .hero-actions { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 30px; }
 .hero-actions .button { min-height: 54px; padding-inline: 26px; font-size: 1.05rem; }
+.hero-aside { margin-top: 14px; max-width: 46ch; font-size: 0.95rem; color: var(--bitportal-muted); }
+.hero-aside a { color: var(--bitportal-accent); text-underline-offset: 3px; }
+.hero-aside[hidden] { display: none; }
 /* What this is, in three facts. */
 .readout { display: flex; flex-wrap: wrap; gap: 10px 34px; margin: 44px 0 0; }
 .readout div { display: grid; gap: 1px; padding-left: 12px; border-left: 2px solid var(--bitportal-accent); }
