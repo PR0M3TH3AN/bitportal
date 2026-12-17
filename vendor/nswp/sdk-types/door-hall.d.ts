@@ -18,8 +18,10 @@
  * are on their way, a page that failed is asked again with growing gaps, and a feed that has no more ends the hall
  * in a lit arch, facing back the way they came.
  *
- * Every doorway is water from its first frame (docs/plans/doors-come-to-be-seen.md, "Every door is water at once"):
- * the door's own colour under the water, and its picture fading up under the same water when it comes.
+ * Every doorway is a window from its first frame (docs/plans/doors-come-to-be-seen.md, "Every door is water at once"):
+ * the door's own colour, and its picture fading up when it comes. Clear glass since 2026-12-16 (the owner: "I decided
+ * that i no longer like that shader over the door images"; docs/backlog/doors-clear-again.md): the soft picture a
+ * stand-in, the nearest doors' full ones in its place (`sharpen`).
  *
  * Arriving (`arriving: true`, §5a): a page's doors appear nearest first, each drawing in and settling a little after
  * the one before, and the end arch travels back to its new end over the same time; a door can be pressed (it is among
@@ -45,7 +47,7 @@ export interface HallDoor {
     };
     /**
      * The place's small, soft copy of it (`pano-soft`, protocol/04-previews.md: at most 256x128 and 16 KB), checked
-     * against its own hash: shown on every doorway standing, under its water, before (or instead of) the full one. It
+     * against its own hash: shown on every doorway standing before (or instead of) the full one. It
      * loads by the same rule as `picture` (`pictureNow`, or the visitor's own press).
      */
     soft?: {
@@ -133,10 +135,11 @@ export interface DoorHallOptions {
      */
     endWords?: (doors: number) => string | null | undefined;
     /**
-     * Whether a door's full picture comes as the visitor nears it (`"near"`: it sharpens over the soft one on the nearest
-     * few, `HALL_PICTURES_MOST`), or never (`"never"`, the default: every door stays a place seen softly through water,
-     * and nothing large is fetched). A door with no soft picture shows its full one on the nearest few either way
-     * (docs/plans/doors-come-to-be-seen.md §7: the owner's choice, 2026-12-05, "always soft seems to load in better").
+     * Whether a door's full picture comes as the visitor nears it (`"near"`, the default: it takes the soft one's place on
+     * the nearest few, `HALL_PICTURES_MOST`, the soft one only a stand-in while it loads), or never (`"never"`: every door
+     * stays its soft picture, and nothing large is fetched). A door with no soft picture shows its full one on the nearest
+     * few either way. "near" since the doors went back to clear glass (the owner, 2026-12-16; docs/backlog/
+     * doors-clear-again.md): a soft picture seen clearly is a blur, which the water was there to hide.
      */
     sharpen?: "near" | "never";
     /**
