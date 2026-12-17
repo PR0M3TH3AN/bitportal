@@ -68,6 +68,11 @@ export interface YouOptions {
   phoneSignIn?(): void;
   canPhone?(): boolean;
   /**
+   * Whether the kit's own "Sign In using Phone" is showing (its `sign-in-from-phone`, for the guest of the world
+   * signer in a headset): then this page's is hidden, so the tab has one, the same row as in every world.
+   */
+  kitPhone?(): boolean;
+  /**
    * In a headset, "Already have a BitLogin account?", never hidden while nobody is signed in at a sign-in address that
    * isn't bitlogin.network (login.bitportal.network starts empty): BitLogin's window where the browser shows windows in
    * VR, else their phone, so they stay in the room. `bringOffered` says whether this address needs it.
@@ -150,8 +155,9 @@ export function addYou(o: YouOptions): You {
     },
     // In a headset, the line BitLogin's panel shows at a desk, kept: an account they have at bitlogin.network, brought here.
     { id: "identity-bring", section: "you", icon: "you", tone: "primary", label: "Already have a BitLogin account?", short: "Have one", hidden: () => !(o.bring && o.bringOffered?.() && o.presenting?.() && !o.signedInAs()), act: () => o.bring?.() },
-    // In a headset, where nothing can be typed: signing in from their phone, for nobody signed in or a guest.
-    { id: "identity-phone", section: "you", icon: "you", tone: "primary", label: "Sign In using Phone", short: "Phone", hidden: () => !(o.phoneSignIn && o.canPhone?.() && o.presenting?.() && !o.signedInAs()), act: () => o.phoneSignIn?.() },
+    // In a headset, where nothing can be typed: signing in from their phone, for nobody signed in or a guest. Not
+    // beside the kit's own row of the same words (`kitPhone`): a guest saw "Sign In using Phone" twice (the UX walk).
+    { id: "identity-phone", section: "you", icon: "you", tone: "primary", label: "Sign In using Phone", short: "Phone", hidden: () => !(o.phoneSignIn && o.canPhone?.() && o.presenting?.() && !o.signedInAs()) || !!o.kitPhone?.(), act: () => o.phoneSignIn?.() },
     // And making an account from it, once BitLogin has that: hidden until then.
     { id: "identity-phone-create", section: "you", icon: "you", label: "Create an account using Phone", short: "New", hidden: () => !(o.phoneCreate && o.canCreate?.() && o.presenting?.() && !o.signedInAs() && !!o.guest?.()), act: () => o.phoneCreate?.() },
     // The guest's own press (BitLogin docs/guest-accounts.md G6): the account kept, made to last, by the same key.
