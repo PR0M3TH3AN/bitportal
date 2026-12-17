@@ -12,8 +12,21 @@ import { PORTAL_PICTURE_FADE_S, portalPictureShown, setPortalPicture } from "nsw
  * drawn through the same water and blur, whichever picture it has; `"plain"`, each drawn as the kit draws it. The owner
  * said the effect may not stay, so it is one line. It is BitPortal's until the kit has its own (`DOOR_LOOK`, the NSWP
  * builder's: halls, worlds' own doors, the engine script, Godot), when this reads the kit's.
+ *
+ * Plain again (the owner, 2026-12-16: "Can we go back to our original doors 360 images? I decided that i no longer
+ * like that shader over the door images. This applies to all bitportal doors (accept the cyberspace door. That one is
+ * perfect.)"; NSWP docs/backlog/doors-clear-again.md). Plain: the room's doors are glass, still and clear, each full
+ * picture drawn as it is and never drawn small; Cyberspace's halls bring each door's full picture near, its soft one
+ * only a stand-in until then. The halls' surface is the kit's, glass from its next release. The Cyberspace door is
+ * the kit's own and unchanged.
  */
-export const DOOR_LOOK: "water" | "plain" = "water";
+export const DOOR_LOOK: "water" | "plain" = "plain";
+
+/** The surface of a door's window BitPortal makes itself (the room's walls), for the look. */
+export const DOOR_SURFACE: "water" | "glass" = DOOR_LOOK === "plain" ? "glass" : "water";
+
+/** Whether Cyberspace's halls bring each door's full picture near, for the look: plain, yes; water, never. */
+export const DOOR_SHARPEN: "near" | "never" = DOOR_LOOK === "plain" ? "near" : "never";
 
 /**
  * How small a full picture is drawn to be seen as a soft one is: a soft picture's own ceiling (NSWP-04, `pano-soft`,

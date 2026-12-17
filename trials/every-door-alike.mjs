@@ -10,6 +10,9 @@
 // layer, nothing in its full layer (the kit's shader draws the deeper water only over a soft picture with no full one).
 // In the room, every door with a picture the same.
 //
+// Plain since 2026-12-16 (the owner: "Can we go back to our original doors 360 images?"; src/walk/door-look.ts): every
+// door, seen near, shows its full picture as it is (its full layer), a soft picture only a stand-in until then.
+//
 // Also, for the pull request: with SHOTS=<dir>, a picture of each of the two doors from in front of it; and on the
 // phone, with 16 or more doors standing, frame times over 5 s (requestAnimationFrame: median, 95th percentile, longest).
 //
@@ -57,8 +60,8 @@ setTimeout(() => {
 // The two the owner pointed at, and one that gives a soft picture.
 const PLAIN_BEFORE = ["A-Frame: Hello, World!", "Immersive Web sample: VR session"];
 const SOFT_OWN = "The Grove";
-/** Under the deeper water: its picture in the soft layer, none in the full one. */
-const underWater = (look) => !!look && look.soft > 0.99 && look.full < 0.01;
+/** Plain: its full picture shown, as it is. */
+const shownPlain = (look) => !!look && look.full > 0.99;
 const numbers = {};
 
 const browser = await pw.chromium.launch({ channel: "chrome", headless: true, args: [...SEALED(), "--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist"] });
@@ -91,7 +94,7 @@ try {
     // Until every door on the walls shows its world's picture (each of the starter set has one), settled.
     const roomDoors = await until(async () => { const d = await ev(() => window.__bitportalTest.doors()); return d.length >= 3 && d.every((x) => x.picture && x.look && (x.look.full > 0.99 || x.look.soft > 0.99)) ? d : null; }, 60000) ?? (await ev(() => window.__bitportalTest.doors()));
     const pictured = (roomDoors ?? []).filter((x) => x.picture);
-    check(`${device}: in the room, every door with a picture shows it under the water (in the soft layer, none in the full), the two among them`, pictured.length >= 3 && PLAIN_BEFORE.every((t) => pictured.some((x) => x.title === t)) && pictured.every((x) => underWater(x.look)), { doors: (roomDoors ?? []).length, pictured: pictured.length, plain: pictured.filter((x) => !underWater(x.look)).map((x) => ({ title: x.title, look: x.look })).slice(0, 5) });
+    check(`${device}: in the room, every door with a picture shows it as it is (its full layer), the two among them`, pictured.length >= 3 && PLAIN_BEFORE.every((t) => pictured.some((x) => x.title === t)) && pictured.every((x) => shownPlain(x.look)), { doors: (roomDoors ?? []).length, pictured: pictured.length, notShown: pictured.filter((x) => !shownPlain(x.look)).map((x) => ({ title: x.title, look: x.look })).slice(0, 5) });
     if (SHOTS) {
       for (const title of PLAIN_BEFORE) {
         const d = (roomDoors ?? []).find((x) => x.title === title);
@@ -119,8 +122,10 @@ try {
       if (!d) { check(`${device}: ${title} stands in the Feed`, false); continue; }
       // In front of it, near, facing it.
       await ev(([x, z, fx, fz]) => { const h = window.__bitportalTest; h.teleport(x + fx * 2.4, z + fz * 2.4); h.face((Math.atan2(fx, fz) * 180) / Math.PI); }, [d.x, d.z, d.fx, d.fz]);
-      // Until a picture of it has come and settled (one layer or the other wholly shown), by what the window shows.
-      const look = await until(async () => { const now = ((await cyber())?.doorsAt ?? []).find((x) => x.object === d.object)?.look; return now && (now.full > 0.99 || now.soft > 0.99) ? now : null; }, 45000);
+      // Until its full picture has come and settled, by what the window shows. Not the first layer to settle: a door that
+      // gives a soft picture shows that first, as a stand-in while the full one loads (job 53 read The Grove at 2.4 s,
+      // soft 1 and full 0, and failed it). The check below is unchanged: what counts is the full layer.
+      const look = await until(async () => { const now = ((await cyber())?.doorsAt ?? []).find((x) => x.object === d.object)?.look; return now && now.full > 0.99 ? now : null; }, 45000);
       const at = ((await cyber())?.doorsAt ?? []).find((x) => x.object === d.object)?.look ?? null;
       if (SHOTS) await page.screenshot({ path: join(SHOTS, `${device}-${title.replace(/[^A-Za-z]+/g, "-").replace(/-+$/, "")}.png`) });
       const own = title === SOFT_OWN;
@@ -132,7 +137,7 @@ try {
         console.log(`known (kit) ${device}: ${title}: no picture came, four held for doors further off ${JSON.stringify({ look: at, feed: feedNow })}`);
         continue;
       }
-      check(`${device}: ${title}, seen near, shows its picture under the water and blur${own ? " (its own soft picture: the look the others should have)" : " (it gives no soft picture)"}`, !!look && underWater(at), { look: at, feed: feedNow });
+      check(`${device}: ${title}, seen near, shows its full picture as it is${own ? " (its own soft picture only a stand-in)" : " (it gives no soft picture)"}`, !!look && shownPlain(at), { look: at, feed: feedNow });
     }
 
     // ---- Frame times on the phone, with 16 or more doors standing (the Feed's, and a search's).
