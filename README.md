@@ -569,6 +569,10 @@ never takes a way back from its own address.
 
 Signed in, your profile takes the width of the page.
 
+In a headset, a guest of the world signer sees one "Sign In using Phone" under You, not two. The kit's own row shows
+for that guest, so the room hides its row of the same words on exactly the kit's condition (signer unlocked, guest),
+and keeps it for anyone the kit's row isn't shown to (the UX walk, 2026-12-16).
+
 A phone signs a headset in to BitLogin without what BitPortal asks for
 (BitLogin's pair-a-headset P1, and its "Create an account using Phone"), so
 BitPortal sees nobody until one more press here allows the rest. Until it is
