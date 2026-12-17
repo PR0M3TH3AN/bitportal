@@ -206,7 +206,7 @@ import {
 } from "./shared-GREYRXEQ.js";
 
 // packages/sdk/src/home.ts
-import * as THREE40 from "three";
+import * as THREE41 from "three";
 import { categoryWords, itemsWords, checkDestination as checkDestination2, checkPictureBytes, encodeNaddr, LAYOUT_LIMITS, portalTarget, WORLD_KIND as WORLD_KIND3 } from "@nswp/core";
 
 // packages/sdk/src/environment.ts
@@ -953,7 +953,7 @@ function mainDoorStill() {
 }
 
 // packages/sdk/src/three.ts
-import * as THREE36 from "three";
+import * as THREE37 from "three";
 import { KIT_VERSION, startMeter } from "@nswp/core";
 
 // packages/sdk/src/turn.ts
@@ -7459,6 +7459,41 @@ void main() {
 // packages/sdk/src/label-atlas.ts
 import * as THREE9 from "three";
 
+// packages/sdk/src/batch-put.ts
+function batchPut(a, o, v) {
+  const f = Math.fround(v);
+  if (a[o] === f) return false;
+  a[o] = f;
+  return true;
+}
+function batchPut3(a, i, x, y, z) {
+  const o = i * 3;
+  const c0 = batchPut(a, o, x);
+  const c1 = batchPut(a, o + 1, y);
+  const c2 = batchPut(a, o + 2, z);
+  return c0 || c1 || c2;
+}
+function batchPut4(a, i, x, y, z, w) {
+  const o = i * 4;
+  const c0 = batchPut(a, o, x);
+  const c1 = batchPut(a, o + 1, y);
+  const c2 = batchPut(a, o + 2, z);
+  const c3 = batchPut(a, o + 3, w);
+  return c0 || c1 || c2 || c3;
+}
+function batchPutMatrix(a, i, e) {
+  const o = i * 16;
+  let changed = false;
+  for (let k = 0; k < 16; k++) {
+    const f = Math.fround(e[k]);
+    if (a[o + k] !== f) {
+      a[o + k] = f;
+      changed = true;
+    }
+  }
+  return changed;
+}
+
 // packages/sdk/src/scene-frame.ts
 var hooked = /* @__PURE__ */ new WeakMap();
 var KEPT_MOST2 = 64;
@@ -7747,12 +7782,7 @@ var AtlasBatch = class {
     for (let i = 0; i < n; i++) {
       const label = m[i];
       const e = label.matrixWorld.elements;
-      for (let k = 0; k < 16; k++) {
-        if (matrices2[i * 16 + k] !== e[k]) {
-          matrices2[i * 16 + k] = e[k];
-          changed = true;
-        }
-      }
+      if (batchPutMatrix(matrices2, i, e)) changed = true;
       cx += e[12];
       cy += e[13];
       cz += e[14];
@@ -7760,10 +7790,10 @@ var AtlasBatch = class {
       const p = s.page.texture.image.width;
       const left = (s.rect.x + s.padX) / p;
       const top = 1 - (s.rect.y + s.padY) / p;
-      changed = put4(uv, i, left, top - s.h / p, left + s.w / p, top) || changed;
+      changed = batchPut4(uv, i, left, top - s.h / p, left + s.w / p, top) || changed;
       const mat = label.material;
-      changed = put4(look2, i, label.center.x, label.center.y, mat.rotation, mat.sizeAttenuation ? 1 : 0) || changed;
-      changed = put4(tint, i, mat.color.r, mat.color.g, mat.color.b, mat.opacity) || changed;
+      changed = batchPut4(look2, i, label.center.x, label.center.y, mat.rotation, mat.sizeAttenuation ? 1 : 0) || changed;
+      changed = batchPut4(tint, i, mat.color.r, mat.color.g, mat.color.b, mat.opacity) || changed;
     }
     mesh.count = n;
     mesh.visible = n > 0;
@@ -7789,15 +7819,6 @@ var AtlasBatch = class {
     this.material.dispose();
   }
 };
-function put4(a, i, x, y, z, w) {
-  const o = i * 4;
-  if (a[o] === Math.fround(x) && a[o + 1] === Math.fround(y) && a[o + 2] === Math.fround(z) && a[o + 3] === Math.fround(w)) return false;
-  a[o] = x;
-  a[o + 1] = y;
-  a[o + 2] = z;
-  a[o + 3] = w;
-  return true;
-}
 var AtlasLabel = class extends THREE9.Sprite {
   constructor(atlas, text, maker, params) {
     const canvas = document.createElement("canvas");
@@ -7846,6 +7867,10 @@ var AtlasLabel = class extends THREE9.Sprite {
   updateMatrixWorld(force) {
     super.updateMatrixWorld(force);
     if (this.slot) this.atlas.notice(this);
+  }
+  /** On a page (its material then reads hidden), the atlas draws it: three passes over it (hidden-skip.ts). */
+  intersectsFrustum(frustum) {
+    return this.material.visible !== false && super.intersectsFrustum(frustum);
   }
 };
 var LabelAtlas = class {
@@ -8252,6 +8277,19 @@ var pump = (renderer, scene, camera) => {
     }, 0);
   }
 };
+
+// packages/sdk/src/hidden-skip.ts
+function hiddenSkipFrustum(frustum) {
+  const material = this.material;
+  if (material && !Array.isArray(material) && material.visible === false) return false;
+  return Object.getPrototypeOf(this).intersectsFrustum.call(this, frustum);
+}
+function skipWhileHidden(object) {
+  const o = object;
+  if (typeof o.intersectsFrustum !== "function" || o.isSkinnedMesh || o.isBatchedMesh) return object;
+  o.intersectsFrustum = hiddenSkipFrustum;
+  return object;
+}
 
 // packages/sdk/src/carried.ts
 import { CARRIED_KEY, stayedWords } from "@nswp/core";
@@ -15911,8 +15949,119 @@ function addLookEditor(controls, opts) {
   return { refresh, preview, beside };
 }
 
-// packages/sdk/src/floor-clear.ts
+// packages/sdk/src/still.ts
 import * as THREE23 from "three";
+var STILL_CHECK_EVERY = 60;
+var stillOf = /* @__PURE__ */ new WeakMap();
+var stillIdentity = new THREE23.Matrix4().elements;
+var stillLocal = new THREE23.Matrix4();
+var STILL_SAME = 1e-9;
+function stillWatch(st) {
+  st.root.traverse((o) => {
+    if (st.seen.has(o)) return;
+    st.seen.add(o);
+    o.addEventListener("childadded", st.onAdded);
+    st.listened.push(o);
+  });
+}
+function stillMovedInside(st) {
+  let found = null;
+  st.root.traverse((o) => {
+    if (found !== null || o === st.root) return;
+    let moved = !st.seen.has(o) || o.matrixWorldNeedsUpdate;
+    if (!moved && o.matrixAutoUpdate) {
+      const a = stillLocal.compose(o.position, o.quaternion, o.scale).elements;
+      const b = o.matrix.elements;
+      for (let i = 0; i < 16 && !moved; i++) if (Math.abs(a[i] - b[i]) > STILL_SAME) moved = true;
+    }
+    if (moved) found = o.name || o.type;
+  });
+  return found;
+}
+function stillRelease(st) {
+  if (!st.kept) return;
+  st.kept = false;
+  for (const o of st.listened) o.removeEventListener("childadded", st.onAdded);
+  st.listened.length = 0;
+  if (stillOf.get(st.root) === st) stillOf.delete(st.root);
+  if (st.root.updateMatrixWorld === stillFrame) {
+    if (Object.getPrototypeOf(st.root).updateMatrixWorld === st.walk) delete st.root.updateMatrixWorld;
+    else st.root.updateMatrixWorld = st.walk;
+  }
+}
+function stillFrame(force) {
+  const st = stillOf.get(this);
+  if (!st || !st.kept) {
+    Object.getPrototypeOf(this).updateMatrixWorld.call(this, force);
+    return;
+  }
+  let same = !st.dirty && !this.matrixWorldNeedsUpdate;
+  if (this.matrixAutoUpdate) this.matrix.compose(this.position, this.quaternion, this.scale);
+  const m = this.matrix.elements;
+  const p = this.parent ? this.parent.matrixWorld.elements : stillIdentity;
+  const key = st.key;
+  for (let i = 0; i < 16; i++) {
+    if (key[i] !== m[i]) {
+      same = false;
+      key[i] = m[i];
+    }
+    if (key[16 + i] !== p[i]) {
+      same = false;
+      key[16 + i] = p[i];
+    }
+  }
+  if (same) {
+    if (++st.since < STILL_CHECK_EVERY) return;
+    st.since = 0;
+    const moved = stillMovedInside(st);
+    if (moved === null) return;
+    console.warn(
+      `nswp-sdk keepStill: "${moved}" moved inside "${this.name || this.type}" without moved(); it is walked every frame again. Call moved() on its keepStill after moving something inside, or keep what moves outside it.`
+    );
+    stillRelease(st);
+    this.updateMatrixWorld(true);
+    return;
+  }
+  st.dirty = false;
+  st.since = 0;
+  st.walk.call(this, true);
+  stillWatch(st);
+}
+function keepStill(root) {
+  const had = stillOf.get(root);
+  const st = had && had.kept ? had : {
+    root,
+    walk: root.updateMatrixWorld === stillFrame ? Object.getPrototypeOf(root).updateMatrixWorld : root.updateMatrixWorld,
+    key: new Float64Array(32).fill(Number.NaN),
+    dirty: true,
+    since: 0,
+    kept: true,
+    seen: /* @__PURE__ */ new WeakSet(),
+    listened: [],
+    onAdded: () => {
+    }
+  };
+  if (st !== had) {
+    st.onAdded = () => {
+      st.dirty = true;
+    };
+    stillOf.set(root, st);
+    root.updateMatrixWorld = stillFrame;
+  }
+  return {
+    root,
+    moved: () => {
+      st.dirty = true;
+    },
+    release: () => stillRelease(st),
+    get kept() {
+      return st.kept;
+    }
+  };
+}
+
+// packages/sdk/src/floor-clear.ts
+import * as THREE24 from "three";
 var RUN2 = 128;
 var runsOf = /* @__PURE__ */ new WeakMap();
 var runsFor = (g) => {
@@ -15941,13 +16090,13 @@ var runsFor = (g) => {
   runsOf.set(g, made2);
   return made2;
 };
-var localRay = new THREE23.Ray();
-var inverse = new THREE23.Matrix4();
-var runBox = new THREE23.Box3();
-var va = new THREE23.Vector3();
-var vb = new THREE23.Vector3();
-var vc = new THREE23.Vector3();
-var hitAt = new THREE23.Vector3();
+var localRay = new THREE24.Ray();
+var inverse = new THREE24.Matrix4();
+var runBox = new THREE24.Box3();
+var va = new THREE24.Vector3();
+var vb = new THREE24.Vector3();
+var vc = new THREE24.Vector3();
+var hitAt = new THREE24.Vector3();
 var crossedNearer = (mesh, ray, reach, raycaster) => {
   const g = mesh.geometry;
   const material = mesh.material;
@@ -15972,7 +16121,7 @@ var crossedNearer = (mesh, ray, reach, raycaster) => {
       va.fromBufferAttribute(position, a);
       vb.fromBufferAttribute(position, b);
       vc.fromBufferAttribute(position, c);
-      const hit = side === THREE23.BackSide ? localRay.intersectTriangle(vc, vb, va, true, hitAt) : localRay.intersectTriangle(va, vb, vc, side === THREE23.FrontSide, hitAt);
+      const hit = side === THREE24.BackSide ? localRay.intersectTriangle(vc, vb, va, true, hitAt) : localRay.intersectTriangle(va, vb, vc, side === THREE24.FrontSide, hitAt);
       if (!hit) continue;
       hitAt.applyMatrix4(mesh.matrixWorld);
       const d = ray.origin.distanceTo(hitAt);
@@ -15981,8 +16130,8 @@ var crossedNearer = (mesh, ray, reach, raycaster) => {
   }
   return false;
 };
-var boxOf = new THREE23.Box3();
-var at = new THREE23.Vector3();
+var boxOf = new THREE24.Box3();
+var at = new THREE24.Vector3();
 var bonesAt = /* @__PURE__ */ new Map();
 var hits = [];
 function floorIsClear(raycaster, floorPoint, roots, o = {}) {
@@ -16000,7 +16149,7 @@ function floorIsClear(raycaster, floorPoint, roots, o = {}) {
     if (skinned?.skeleton) {
       let box = bonesAt.get(skinned.skeleton);
       if (!box) {
-        box = new THREE23.Box3();
+        box = new THREE24.Box3();
         for (const bone of skinned.skeleton.bones) box.expandByPoint(at.setFromMatrixPosition(bone.matrixWorld));
         box.expandByScalar(flesh);
         bonesAt.set(skinned.skeleton, box);
@@ -16017,7 +16166,7 @@ function floorIsClear(raycaster, floorPoint, roots, o = {}) {
     if (!g.boundingBox) g.computeBoundingBox();
     if (mesh.isInstancedMesh) {
       const copies = mesh;
-      const m = new THREE23.Matrix4();
+      const m = new THREE24.Matrix4();
       for (let i = 0; i < copies.count; i++) {
         copies.getMatrixAt(i, m);
         boxOf.copy(g.boundingBox).applyMatrix4(m.premultiply(mesh.matrixWorld));
@@ -16264,11 +16413,11 @@ function createTouchPad(o) {
 }
 
 // packages/sdk/src/door-hall.ts
-import * as THREE25 from "three";
+import * as THREE26 from "three";
 import { checkPreviewBytes, doorGlowOf, findable, hasEventShape, LED_THROUGH, PREVIEW_LIMITS } from "@nswp/core";
 
 // packages/sdk/src/glow-walls.ts
-import * as THREE24 from "three";
+import * as THREE25 from "three";
 import { hypot as hypot7 } from "@nswp/core";
 var GLOW_WALL_HEIGHT = 3.2;
 var GLOW_WALL_COLOR = "#1f9dff";
@@ -16367,28 +16516,28 @@ var lengthOf = (run2) => {
   return Math.max(GLOW_RUN_SHORTEST, finite(asked2) ? asked2 : 0);
 };
 function createGlowWalls(o) {
-  const group = new THREE24.Group();
+  const group = new THREE25.Group();
   group.name = "glow-walls";
   const height = finite(o.height) && o.height > 0 ? o.height : GLOW_WALL_HEIGHT;
   const density = finite(o.density) ? Math.min(1, Math.max(0, o.density)) : GLOW_WALL_DENSITY;
-  const color = new THREE24.Color(o.color ?? GLOW_WALL_COLOR);
+  const color = new THREE25.Color(o.color ?? GLOW_WALL_COLOR);
   const motion = o.motion ?? (() => true);
   const time = { value: 0 };
-  const fade = new THREE24.Vector2(...o.fade ?? GLOW_WALL_FADE);
+  const fade = new THREE25.Vector2(...o.fade ?? GLOW_WALL_FADE);
   const lit = { value: 1 - density };
   const made2 = [];
   const geos = [];
-  const drawnMaterial = new THREE24.ShaderMaterial({
+  const drawnMaterial = new THREE25.ShaderMaterial({
     uniforms: { uColor: { value: color }, uTime: time, uHeight: { value: height }, uLit: lit, uFade: { value: fade } },
     vertexShader: wallVertex,
     fragmentShader: wallFragment,
     transparent: true,
     depthWrite: false,
-    blending: THREE24.AdditiveBlending,
-    side: THREE24.DoubleSide
+    blending: THREE25.AdditiveBlending,
+    side: THREE25.DoubleSide
   });
   made2.push(drawnMaterial);
-  const drawn4 = new THREE24.Mesh(new THREE24.BufferGeometry(), drawnMaterial);
+  const drawn4 = new THREE25.Mesh(new THREE25.BufferGeometry(), drawnMaterial);
   geos.push(drawn4.geometry);
   drawn4.name = "glow-walls-drawn";
   drawn4.raycast = NOWHERE;
@@ -16397,7 +16546,7 @@ function createGlowWalls(o) {
   let walls = 0;
   const wall = (parent, x0, z0, x1, z1) => {
     const length = hypot7(x1 - x0, z1 - z0);
-    const at4 = new THREE24.Object3D();
+    const at4 = new THREE25.Object3D();
     at4.position.set(x0, 0, z0);
     at4.rotation.y = Math.atan2(-(z1 - z0), x1 - x0);
     at4.scale.x = Math.max(1e-3, length);
@@ -16407,15 +16556,15 @@ function createGlowWalls(o) {
     walls++;
     return at4;
   };
-  const corner = new THREE24.Vector3();
-  const into = new THREE24.Matrix4();
+  const corner = new THREE25.Vector3();
+  const into = new THREE25.Matrix4();
   let pos = null;
   let along = null;
   const shape = () => {
     const g = drawn4.geometry;
     if (!pos || !along) {
-      pos = new THREE24.BufferAttribute(new Float32Array(placed.length * 12), 3);
-      along = new THREE24.BufferAttribute(new Float32Array(placed.length * 8), 2);
+      pos = new THREE25.BufferAttribute(new Float32Array(placed.length * 12), 3);
+      along = new THREE25.BufferAttribute(new Float32Array(placed.length * 8), 2);
       g.setAttribute("position", pos);
       g.setAttribute("aAt", along);
       const index = [];
@@ -16452,9 +16601,9 @@ function createGlowWalls(o) {
   const runs = [];
   for (const run2 of o.runs ?? []) {
     if (![...run2.at, run2.half].every(finite) || run2.half <= 0) continue;
-    const frame3 = new THREE24.Group();
+    const frame3 = new THREE25.Group();
     frame3.position.set(run2.at[0], 0, run2.at[1]);
-    frame3.rotation.y = THREE24.MathUtils.degToRad(finite(run2.turn) ? run2.turn : 0);
+    frame3.rotation.y = THREE25.MathUtils.degToRad(finite(run2.turn) ? run2.turn : 0);
     group.add(frame3);
     const L = lengthOf(run2);
     const sides = [wall(frame3, -run2.half, 0, -run2.half, -L), wall(frame3, run2.half, -L, run2.half, 0)];
@@ -16493,14 +16642,14 @@ function createGlowWalls(o) {
       pos2[i * 3 + 2] = line.z0 + (line.z1 - line.z0) * k + line.iz * out;
       seed[i] = i * 0.7548776662 % 1;
     }
-    const geo = new THREE24.BufferGeometry();
-    geo.setAttribute("position", new THREE24.BufferAttribute(pos2, 3));
-    geo.setAttribute("aSeed", new THREE24.BufferAttribute(seed, 1));
+    const geo = new THREE25.BufferGeometry();
+    geo.setAttribute("position", new THREE25.BufferAttribute(pos2, 3));
+    geo.setAttribute("aSeed", new THREE25.BufferAttribute(seed, 1));
     geos.push(geo);
-    const moteColor = o.moteColor !== void 0 ? new THREE24.Color(o.moteColor) : color.clone().lerp(new THREE24.Color(16777215), 0.45);
-    const mat = new THREE24.ShaderMaterial({ uniforms: { uTime: time, uHeight: { value: height }, uColor: { value: moteColor } }, vertexShader: moteVertex, fragmentShader: moteFragment, transparent: true, depthWrite: false, blending: THREE24.AdditiveBlending });
+    const moteColor = o.moteColor !== void 0 ? new THREE25.Color(o.moteColor) : color.clone().lerp(new THREE25.Color(16777215), 0.45);
+    const mat = new THREE25.ShaderMaterial({ uniforms: { uTime: time, uHeight: { value: height }, uColor: { value: moteColor } }, vertexShader: moteVertex, fragmentShader: moteFragment, transparent: true, depthWrite: false, blending: THREE25.AdditiveBlending });
     made2.push(mat);
-    const points = new THREE24.Points(geo, mat);
+    const points = new THREE25.Points(geo, mat);
     points.frustumCulled = false;
     points.raycast = NOWHERE;
     points.name = "glow-motes";
@@ -16668,9 +16817,9 @@ function hallPicturesInfo() {
 var clean = (text, most) => typeof text === "string" ? [...text.replace(/[\u0000-\u001f\u007f]+/g, " ").replace(/\s+/g, " ").trim()].slice(0, most).join("") : "";
 var rowZ = (row) => -(FIRST + row * DOOR_SPACING);
 function createDoorHall(o) {
-  const group = new THREE25.Group();
+  const group = new THREE26.Group();
   group.name = "door-hall";
-  const color = new THREE25.Color(o.color ?? 5032432);
+  const color = new THREE26.Color(o.color ?? 5032432);
   const textColor = o.textColor ?? "#f2f3f6";
   const frame3 = o.look === "neon" ? "wire" : "alloy";
   const now = o.now ?? (() => Date.now());
@@ -16706,14 +16855,14 @@ function createDoorHall(o) {
   const changed = () => {
     for (const fn of [...watchers]) fn();
   };
-  const beyond = new THREE25.Group();
+  const beyond = new THREE26.Group();
   beyond.name = "hall-beyond";
   group.add(beyond);
   let beyondShows = null;
   let beyondWords = null;
   const end = { at: FIRST - DOOR_SPACING / 2, to: FIRST - DOOR_SPACING / 2, from: FIRST - DOOR_SPACING / 2, since: 0, s: 0 };
-  const dim = new THREE25.MeshBasicMaterial({ color: color.clone().multiplyScalar(0.22), toneMapped: false });
-  const lit = new THREE25.MeshBasicMaterial({ color, toneMapped: false });
+  const dim = new THREE26.MeshBasicMaterial({ color: color.clone().multiplyScalar(0.22), toneMapped: false });
+  const lit = new THREE26.MeshBasicMaterial({ color, toneMapped: false });
   const wallLook = typeof o.walls === "object" && o.walls ? o.walls : {};
   const walls = o.walls ? createGlowWalls({
     ...wallLook,
@@ -16745,12 +16894,12 @@ function createDoorHall(o) {
     beyondShows = shows;
     beyondWords = words;
     if (shows === "end") {
-      const arch = new THREE25.Mesh(wireFrameGeometry(), lit);
+      const arch = new THREE26.Mesh(wireFrameGeometry(), lit);
       beyond.add(arch);
     } else {
       for (let r = 0; r < PLACEHOLDER_ROWS; r++)
         for (const side of [-1, 1]) {
-          const arch = new THREE25.Mesh(wireFrameGeometry(), dim);
+          const arch = new THREE26.Mesh(wireFrameGeometry(), dim);
           arch.position.set(side * SIDE, 0, -DOOR_SPACING / 2 - r * DOOR_SPACING);
           arch.rotation.y = -side * Math.PI / 2;
           beyond.add(arch);
@@ -16964,7 +17113,7 @@ function createDoorHall(o) {
   };
   let floorEnd = 0;
   const floorTo = () => done ? -end.to + 0.6 : -end.to - DOOR_SPACING / 2 - (PLACEHOLDER_ROWS - 1) * DOOR_SPACING - 0.4;
-  const local3 = new THREE25.Vector3();
+  const local3 = new THREE26.Vector3();
   const update = (dt, head2) => {
     if (disposed) return;
     t += Math.max(0, Number.isFinite(dt) ? dt : 0);
@@ -16985,7 +17134,7 @@ function createDoorHall(o) {
     for (const [index, since] of arriving) {
       const gate = standing.get(index);
       if (!gate) continue;
-      const k = moving() ? THREE25.MathUtils.clamp((t - since) / HALL_ARRIVING.settleS, 0, 1) : 1;
+      const k = moving() ? THREE26.MathUtils.clamp((t - since) / HALL_ARRIVING.settleS, 0, 1) : 1;
       pose(gate, k);
       if (k >= 1) {
         arriving.delete(index);
@@ -16994,7 +17143,7 @@ function createDoorHall(o) {
     }
     for (let i = leaving2.length - 1; i >= 0; i--) {
       const l = leaving2[i];
-      const k = moving() ? THREE25.MathUtils.clamp(1 - (t - l.at) / HALL_ARRIVING.settleS, 0, 1) : 0;
+      const k = moving() ? THREE26.MathUtils.clamp(1 - (t - l.at) / HALL_ARRIVING.settleS, 0, 1) : 0;
       pose(l.gate, k);
       if (k <= 0) {
         leaving2.splice(i, 1);
@@ -17025,7 +17174,7 @@ function createDoorHall(o) {
           moved = true;
         }
     drawEnd();
-    const where = new THREE25.Vector3();
+    const where = new THREE26.Vector3();
     const byNear = [...standing.entries()].map(([index, gate]) => ({ index, far: gate.group.getWorldPosition(where).distanceTo(head2), asked: asked2.has(index) })).sort((a, b) => a.asked === b.asked ? a.far - b.far : a.asked ? -1 : 1);
     const moves = o.waterMost ?? HALL_WATER_MOST[device()];
     stillWater.clear();
@@ -17045,7 +17194,7 @@ function createDoorHall(o) {
       void load(index, "soft");
     }
     const most = HALL_PICTURES_MOST[device()];
-    const fullOk = (index) => !!doors2[index].picture && mayLoad(index) && (o.sharpen === "near" || !doors2[index].soft || asked2.has(index));
+    const fullOk = (index) => !!doors2[index].picture && mayLoad(index) && ((o.sharpen ?? "near") === "near" || !doors2[index].soft || asked2.has(index));
     const wanted2 = byNear.filter((n) => fullOk(n.index));
     const edge = wanted2.length ? wanted2[Math.min(most, wanted2.length) - 1].far : 0;
     const keep = /* @__PURE__ */ new Set();
@@ -17076,7 +17225,7 @@ function createDoorHall(o) {
     canStand(x, z) {
       if (disposed) return false;
       group.updateWorldMatrix(true, false);
-      const p = group.worldToLocal(new THREE25.Vector3(x, 0, z));
+      const p = group.worldToLocal(new THREE26.Vector3(x, 0, z));
       return Math.abs(p.x) < FLOOR_HALF && p.z <= FIRST && p.z >= Math.min(floorEnd, floorTo());
     },
     update,
@@ -17121,7 +17270,7 @@ function createDoorHall(o) {
         doorAt.delete(gate);
         const was = arriving.get(index);
         arriving.delete(index);
-        const k = was === void 0 ? 1 : THREE25.MathUtils.clamp((t - was) / HALL_ARRIVING.settleS, 0, 1);
+        const k = was === void 0 ? 1 : THREE26.MathUtils.clamp((t - was) / HALL_ARRIVING.settleS, 0, 1);
         if (moving() && k > 0) leaving2.push({ gate, window: window2, at: t - (1 - k) * HALL_ARRIVING.settleS });
         else {
           dropWindow(window2);
@@ -17456,7 +17605,7 @@ function followHall(hall, page) {
 }
 
 // packages/sdk/src/input.ts
-import * as THREE26 from "three";
+import * as THREE27 from "three";
 
 // packages/sdk/src/actions.ts
 import { hypot as hypot8 } from "@nswp/core";
@@ -17876,25 +18025,25 @@ function drawnLast(root) {
 }
 function controllerModel(accent) {
   const b = new MeshBuilder().at();
-  b.tone = new THREE26.Color(1712684);
+  b.tone = new THREE27.Color(1712684);
   b.light = accent.clone();
-  const lean = new THREE26.Matrix4().makeRotationX(THREE26.MathUtils.degToRad(-52)).setPosition(0, -0.012, 0.022);
+  const lean = new THREE27.Matrix4().makeRotationX(THREE27.MathUtils.degToRad(-52)).setPosition(0, -0.012, 0.022);
   b.place(lean);
   b.lathe([[5e-4, -0.07], [0.014, -0.068], [0.018, -0.02], [0.017, 0.03], [0.012, 0.046], [5e-4, 0.048]], [0, 0, 0], 6, (row) => row === 1 ? { glow: 0.5 } : { shade: 0.9 + row % 2 * 0.2 });
-  b.place(new THREE26.Matrix4());
+  b.place(new THREE27.Matrix4());
   b.box([0.03, 0.022, 0.07], [0, 4e-3, -0.045], { bevel: 6e-3, shade: 1.05 });
   b.box([0.018, 0.012, 4e-3], [0, 4e-3, -0.082], { glow: 1 });
-  b.place(new THREE26.Matrix4().makeRotationX(THREE26.MathUtils.degToRad(64)).setPosition(0, 0.012, -0.04));
+  b.place(new THREE27.Matrix4().makeRotationX(THREE27.MathUtils.degToRad(64)).setPosition(0, 0.012, -0.04));
   b.lathe([[0.046, -4e-3], [0.052, 0], [0.046, 4e-3], [0.041, 0]], [0, 0, 0], 12, (row) => row === 1 ? { glow: 0.7 } : { shade: 0.85 });
   const metal = createAlloy(accent, { gloss: 0.6 });
-  const group = new THREE26.Group();
+  const group = new THREE27.Group();
   group.add(b.build(metal));
-  const light = () => new THREE26.MeshBasicMaterial({ color: accent.clone().multiplyScalar(0.2) });
-  const trigger = new THREE26.Mesh(new THREE26.BoxGeometry(0.012, 0.02, 0.014), light());
+  const light = () => new THREE27.MeshBasicMaterial({ color: accent.clone().multiplyScalar(0.2) });
+  const trigger = new THREE27.Mesh(new THREE27.BoxGeometry(0.012, 0.02, 0.014), light());
   trigger.position.set(0, -0.016, -0.036);
-  const squeeze = new THREE26.Mesh(new THREE26.BoxGeometry(8e-3, 0.03, 0.012), light());
+  const squeeze = new THREE27.Mesh(new THREE27.BoxGeometry(8e-3, 0.03, 0.012), light());
   squeeze.position.set(0, -0.034, 0.018);
-  squeeze.rotation.x = THREE26.MathUtils.degToRad(-52);
+  squeeze.rotation.x = THREE27.MathUtils.degToRad(-52);
   group.add(trigger, squeeze);
   unpointable(group);
   drawnLast(group);
@@ -17904,7 +18053,7 @@ var VIGNETTE_VERT = `varying float vFar; void main(){ vFar = length(position.xy)
 var VIGNETTE_FRAG = `uniform float uAmount; varying float vFar; void main(){ gl_FragColor = vec4(0.0, 0.0, 0.0, smoothstep(0.24, 0.42, vFar) * uAmount); }`;
 function createXrInput(opts) {
   const { renderer, rig, camera } = opts;
-  const accent = new THREE26.Color(opts.accent ?? 16758364);
+  const accent = new THREE27.Color(opts.accent ?? 16758364);
   const keeper = keepComfort({
     ...opts.controls ? { controls: opts.controls } : {},
     ...opts.arrivedIntense ? { arrivedIntense: true } : {},
@@ -17959,16 +18108,16 @@ function createXrInput(opts) {
   });
   const kindOf = (s) => !s.source ? "none" : s.source.hand ? "hand" : "controller";
   const handOf = (s) => s.source?.handedness === "left" || s.source?.handedness === "right" ? s.source.handedness : "none";
-  const jointShape = new THREE26.OctahedronGeometry(1, 1);
-  const jointDark = new THREE26.MeshBasicMaterial({ color: 2568767 });
-  const jointLit = new THREE26.MeshBasicMaterial({ color: accent });
+  const jointShape = new THREE27.OctahedronGeometry(1, 1);
+  const jointDark = new THREE27.MeshBasicMaterial({ color: 2568767 });
+  const jointLit = new THREE27.MeshBasicMaterial({ color: accent });
   const dressHand = (hand) => {
     for (const joint of hand.children) {
       if (joint.userData.nswpJoint) continue;
       joint.userData.nswpJoint = true;
       const name = String(joint.jointName ?? "");
       const tip = name.endsWith("-tip");
-      const mesh = new THREE26.Mesh(jointShape, tip ? jointLit : jointDark);
+      const mesh = new THREE27.Mesh(jointShape, tip ? jointLit : jointDark);
       const radius = joint.jointRadius;
       mesh.scale.setScalar(Math.min(0.02, Math.max(5e-3, (radius ?? 8e-3) * (tip ? 0.9 : 0.75))));
       unpointable(mesh);
@@ -17976,9 +18125,9 @@ function createXrInput(opts) {
       joint.add(mesh);
     }
   };
-  const vignette = new THREE26.Mesh(
-    new THREE26.RingGeometry(0.12, 3, 48, 4),
-    new THREE26.ShaderMaterial({ uniforms: { uAmount: { value: 0 } }, vertexShader: VIGNETTE_VERT, fragmentShader: VIGNETTE_FRAG, transparent: true, depthTest: false, depthWrite: false })
+  const vignette = new THREE27.Mesh(
+    new THREE27.RingGeometry(0.12, 3, 48, 4),
+    new THREE27.ShaderMaterial({ uniforms: { uAmount: { value: 0 } }, vertexShader: VIGNETTE_VERT, fragmentShader: VIGNETTE_FRAG, transparent: true, depthTest: false, depthWrite: false })
   );
   vignette.position.z = -0.4;
   vignette.renderOrder = 999;
@@ -17987,9 +18136,9 @@ function createXrInput(opts) {
   unpointable(vignette);
   camera.add(vignette);
   let narrow = 0;
-  const sheet = new THREE26.Mesh(
-    new THREE26.PlaneGeometry(4, 4),
-    new THREE26.MeshBasicMaterial({ color: 0, transparent: true, opacity: 0, depthTest: false, depthWrite: false })
+  const sheet = new THREE27.Mesh(
+    new THREE27.PlaneGeometry(4, 4),
+    new THREE27.MeshBasicMaterial({ color: 0, transparent: true, opacity: 0, depthTest: false, depthWrite: false })
   );
   sheet.position.z = -0.3;
   sheet.renderOrder = 1e3;
@@ -18038,8 +18187,8 @@ function createXrInput(opts) {
     } catch {
     }
   };
-  const headAt = new THREE26.Vector3();
-  const ahead = new THREE26.Vector3();
+  const headAt = new THREE27.Vector3();
+  const ahead = new THREE27.Vector3();
   const canStand = opts.canStand ?? (() => true);
   const walk = (right, forward2) => {
     camera.getWorldPosition(headAt);
@@ -18060,13 +18209,13 @@ function createXrInput(opts) {
   const handSamples = /* @__PURE__ */ new Map();
   let lastThrow = null;
   const flying = [];
-  const spun = new THREE26.Quaternion();
-  const spinAxis = new THREE26.Vector3();
+  const spun = new THREE27.Quaternion();
+  const spinAxis = new THREE27.Vector3();
   const swingWas = /* @__PURE__ */ new Map();
   const struckAt = /* @__PURE__ */ new WeakMap();
   let lastStrike = null;
   const blockingNow = /* @__PURE__ */ new Set();
-  const swingRay = new THREE26.Raycaster();
+  const swingRay = new THREE27.Raycaster();
   let solids = [];
   let solidsAt = -Infinity;
   const solidShapes = () => {
@@ -18088,20 +18237,20 @@ function createXrInput(opts) {
   };
   const lengthOf2 = (object) => {
     const mesh = object;
-    const size = new THREE26.Vector3(1, 0, 0);
+    const size = new THREE27.Vector3(1, 0, 0);
     if (mesh.isMesh && mesh.geometry) {
       mesh.geometry.boundingBox ?? mesh.geometry.computeBoundingBox();
       mesh.geometry.boundingBox?.getSize(size);
     }
-    const axis = size.x >= size.y && size.x >= size.z ? new THREE26.Vector3(1, 0, 0) : size.y >= size.z ? new THREE26.Vector3(0, 1, 0) : new THREE26.Vector3(0, 0, 1);
-    return axis.applyQuaternion(object.getWorldQuaternion(new THREE26.Quaternion()));
+    const axis = size.x >= size.y && size.x >= size.z ? new THREE27.Vector3(1, 0, 0) : size.y >= size.z ? new THREE27.Vector3(0, 1, 0) : new THREE27.Vector3(0, 0, 1);
+    return axis.applyQuaternion(object.getWorldQuaternion(new THREE27.Quaternion()));
   };
-  const box = new THREE26.Box3();
-  const ball = new THREE26.Sphere();
-  const handAt = new THREE26.Vector3();
-  const raycaster = new THREE26.Raycaster();
-  const turnOnly = new THREE26.Matrix4();
-  const HOLD_AT = new THREE26.Vector3(0, 0, -0.06);
+  const box = new THREE27.Box3();
+  const ball = new THREE27.Sphere();
+  const handAt = new THREE27.Vector3();
+  const raycaster = new THREE27.Raycaster();
+  const turnOnly = new THREE27.Matrix4();
+  const HOLD_AT = new THREE27.Vector3(0, 0, -0.06);
   const FAR_REACH = 6;
   const isHeld = (object) => [...held2.values()].some((h) => h.thing.object === object);
   const grab = (slot, by) => {
@@ -18161,7 +18310,7 @@ function createXrInput(opts) {
     const parent = h.thing.release === "throw" ? opts.scene : h.home.parent ?? opts.scene;
     parent.attach(object);
     if (h.thing.release === "return") returning.push({ object, from: object.position.clone(), fromQ: object.quaternion.clone(), to: h.home.position, toQ: h.home.quaternion, t: 0 });
-    else if (h.thing.release === "throw") flying.push({ object, velocity: new THREE26.Vector3(...thrown.velocity), spin: new THREE26.Vector3(...thrown.spin), floor: opts.rig.getWorldPosition(new THREE26.Vector3()).y, t: 0 });
+    else if (h.thing.release === "throw") flying.push({ object, velocity: new THREE27.Vector3(...thrown.velocity), spin: new THREE27.Vector3(...thrown.spin), floor: opts.rig.getWorldPosition(new THREE27.Vector3()).y, t: 0 });
     pulse(slot, 0.25, 20);
     h.thing.onRelease?.(slot, thrown);
   }
@@ -18247,8 +18396,8 @@ function createXrInput(opts) {
         const s = slots[slot];
         if (!s) continue;
         const hand = s.grip.visible ? s.grip : s.ray;
-        const at4 = hand.getWorldPosition(new THREE26.Vector3());
-        const turn3 = hand.getWorldQuaternion(new THREE26.Quaternion());
+        const at4 = hand.getWorldPosition(new THREE27.Vector3());
+        const turn3 = hand.getWorldQuaternion(new THREE27.Quaternion());
         const kept2 = handSamples.get(slot) ?? [];
         kept2.push({ t: handClock, at: [at4.x, at4.y, at4.z], turn: [turn3.x, turn3.y, turn3.z, turn3.w] });
         while (kept2.length > HAND_SAMPLES_KEPT || kept2.length > 2 && handClock - kept2[0].t > THROW_WINDOW * 2) kept2.shift();
@@ -18280,8 +18429,8 @@ function createXrInput(opts) {
           }
         }
         if (thing.blocks) {
-          const eyes = camera.getWorldPosition(new THREE26.Vector3());
-          const facing2 = new THREE26.Vector3(0, 0, -1).applyQuaternion(camera.getWorldQuaternion(new THREE26.Quaternion()));
+          const eyes = camera.getWorldPosition(new THREE27.Vector3());
+          const facing2 = new THREE27.Vector3(0, 0, -1).applyQuaternion(camera.getWorldQuaternion(new THREE27.Quaternion()));
           const on2 = isBlocking(eyes.toArray(), facing2.toArray(), ball.center.toArray(), lengthOf2(thing.object).toArray());
           if (on2 !== blockingNow.has(slot)) {
             if (on2) blockingNow.add(slot);
@@ -18480,10 +18629,10 @@ function worldPlay(play, o) {
 }
 
 // packages/sdk/src/panels.ts
-import * as THREE29 from "three";
+import * as THREE30 from "three";
 
 // packages/sdk/src/keyboard.ts
-import * as THREE27 from "three";
+import * as THREE28 from "three";
 
 // packages/sdk/src/panel-store.ts
 import { hypot as hypot11, hypot3 as hypot36 } from "@nswp/core";
@@ -18658,18 +18807,18 @@ var KEYS = 520;
 var LIVE_STRIP = 92;
 var WIDTH = 0.8;
 function createKeyboard(o) {
-  const accent = `#${new THREE27.Color(o.accent ?? 16758364).getHexString()}`;
+  const accent = `#${new THREE28.Color(o.accent ?? 16758364).getHexString()}`;
   const ink = o.textColor ?? "#eef5fb";
   const canvas = document.createElement("canvas");
   canvas.width = W;
   canvas.height = SHOW + KEYS;
   const g = canvas.getContext("2d");
-  const texture = new THREE27.CanvasTexture(canvas);
-  texture.colorSpace = THREE27.SRGBColorSpace;
+  const texture = new THREE28.CanvasTexture(canvas);
+  texture.colorSpace = THREE28.SRGBColorSpace;
   texture.anisotropy = 8;
-  const board = new THREE27.Mesh(new THREE27.PlaneGeometry(WIDTH, WIDTH * canvas.height / W), new THREE27.MeshBasicMaterial({ map: texture, toneMapped: false, transparent: true }));
+  const board = new THREE28.Mesh(new THREE28.PlaneGeometry(WIDTH, WIDTH * canvas.height / W), new THREE28.MeshBasicMaterial({ map: texture, toneMapped: false, transparent: true }));
   board.name = "keyboard";
-  const group = new THREE27.Group();
+  const group = new THREE28.Group();
   group.name = "keyboard";
   group.add(board);
   group.visible = false;
@@ -18810,9 +18959,9 @@ function createKeyboard(o) {
     field.focus();
   };
   const unheard = voice.subscribe(() => done || live ? lay() : void 0);
-  const at4 = new THREE27.Vector3();
-  const facing2 = new THREE27.Vector3();
-  const local3 = new THREE27.Vector3();
+  const at4 = new THREE28.Vector3();
+  const facing2 = new THREE28.Vector3();
+  const local3 = new THREE28.Vector3();
   const putUp = (under = false) => {
     o.camera.getWorldPosition(at4);
     o.camera.getWorldDirection(facing2);
@@ -18940,7 +19089,7 @@ function createKeyboard(o) {
 }
 
 // packages/sdk/src/library.ts
-import * as THREE28 from "three";
+import * as THREE29 from "three";
 async function thumbnail(file, kind) {
   const draw2 = (source, w, h) => {
     if (!w || !h) return "";
@@ -18986,7 +19135,7 @@ var TOP2 = 96;
 var FOOT = 104;
 var WIDTH2 = 1.1;
 function createLibrary(o) {
-  const accent = `#${new THREE28.Color(o.accent ?? 16758364).getHexString()}`;
+  const accent = `#${new THREE29.Color(o.accent ?? 16758364).getHexString()}`;
   const ink = o.textColor ?? "#eef5fb";
   let items = [];
   if (o.keep) {
@@ -19008,12 +19157,12 @@ function createLibrary(o) {
   canvas.width = W2;
   canvas.height = H;
   const g = canvas.getContext("2d");
-  const texture = new THREE28.CanvasTexture(canvas);
-  texture.colorSpace = THREE28.SRGBColorSpace;
+  const texture = new THREE29.CanvasTexture(canvas);
+  texture.colorSpace = THREE29.SRGBColorSpace;
   texture.anisotropy = 8;
-  const board = new THREE28.Mesh(new THREE28.PlaneGeometry(WIDTH2, WIDTH2 * H / W2), new THREE28.MeshBasicMaterial({ map: texture, toneMapped: false }));
+  const board = new THREE29.Mesh(new THREE29.PlaneGeometry(WIDTH2, WIDTH2 * H / W2), new THREE29.MeshBasicMaterial({ map: texture, toneMapped: false }));
   board.name = "library";
-  const group = new THREE28.Group();
+  const group = new THREE29.Group();
   group.name = "library";
   group.add(board);
   group.visible = false;
@@ -19121,8 +19270,8 @@ function createLibrary(o) {
     if (items.length) button("removing", removing ? "Stop removing" : "Remove one", W2 - 300, fy, 276, FOOT - 28, removing);
     texture.needsUpdate = true;
   };
-  const at4 = new THREE28.Vector3();
-  const facing2 = new THREE28.Vector3();
+  const at4 = new THREE29.Vector3();
+  const facing2 = new THREE29.Vector3();
   const api = {
     group,
     list: () => items,
@@ -19196,7 +19345,7 @@ function createLibrary(o) {
       if (!r || !group.visible) return null;
       const height = WIDTH2 * H / W2;
       group.updateMatrixWorld(true);
-      return board.localToWorld(new THREE28.Vector3(((r.x + r.w / 2) / W2 - 0.5) * WIDTH2, (0.5 - (r.y + r.h / 2) / H) * height, 0));
+      return board.localToWorld(new THREE29.Vector3(((r.x + r.w / 2) / W2 - 0.5) * WIDTH2, (0.5 - (r.y + r.h / 2) / H) * height, 0));
     },
     info: () => ({ showing: group.visible, page, pages: libraryPage(items, page, COLS * ROWS).pages, removing, cells: regions.map((r) => r.id) }),
     update() {
@@ -19222,8 +19371,8 @@ function canvasTexture(width, height, draw2) {
   canvas.width = width;
   canvas.height = height;
   draw2(canvas.getContext("2d"), width, height);
-  const texture = new THREE29.CanvasTexture(canvas);
-  texture.colorSpace = THREE29.SRGBColorSpace;
+  const texture = new THREE30.CanvasTexture(canvas);
+  texture.colorSpace = THREE30.SRGBColorSpace;
   texture.anisotropy = 8;
   return texture;
 }
@@ -19309,9 +19458,9 @@ function barTexture(title, ink) {
   });
 }
 function createPanels(o) {
-  const accent = new THREE29.Color(o.accent ?? 16758364);
+  const accent = new THREE30.Color(o.accent ?? 16758364);
   const ink = o.textColor ?? "#eef5fb";
-  const root = new THREE29.Group();
+  const root = new THREE30.Group();
   root.name = "panels";
   o.scene.add(root);
   const live = /* @__PURE__ */ new Map();
@@ -19320,13 +19469,13 @@ function createPanels(o) {
   const glyph = (g) => glyphs.get(g) ?? (glyphs.set(g, glyphTexture(g, ink)), glyphs.get(g));
   const frameShape = (() => {
     const b = new MeshBuilder().at();
-    b.tone = new THREE29.Color(1186340);
+    b.tone = new THREE30.Color(1186340);
     b.light = accent.clone();
     b.box([1, 1, 0.022], [0, 0, 0], { bevel: 8e-3 });
     return b.geometry();
   })();
-  const head2 = new THREE29.Vector3();
-  const at4 = new THREE29.Vector3();
+  const head2 = new THREE30.Vector3();
+  const at4 = new THREE30.Vector3();
   const headV3 = () => {
     o.camera.getWorldPosition(head2);
     return [head2.x, head2.y, head2.z];
@@ -19415,10 +19564,10 @@ function createPanels(o) {
   };
   const presenting = () => !!o.session?.();
   let follow = null;
-  const anchorAt = new THREE29.Vector3();
-  const anchorTurn = new THREE29.Quaternion();
-  const offset = new THREE29.Vector3();
-  const UP = new THREE29.Vector3(0, 1, 0);
+  const anchorAt = new THREE30.Vector3();
+  const anchorTurn = new THREE30.Quaternion();
+  const offset = new THREE30.Vector3();
+  const UP = new THREE30.Vector3(0, 1, 0);
   const anchor = (dt) => {
     o.camera.getWorldPosition(anchorAt);
     if (!presenting()) {
@@ -19459,20 +19608,20 @@ function createPanels(o) {
     save();
     if (p.source.kind === "custom") p.source.onClose?.();
   };
-  const flat = (texture, w = 1, h = 1) => new THREE29.Mesh(new THREE29.PlaneGeometry(w, h), new THREE29.MeshBasicMaterial({ map: texture, color: texture ? 16777215 : 659480, toneMapped: false }));
+  const flat = (texture, w = 1, h = 1) => new THREE30.Mesh(new THREE30.PlaneGeometry(w, h), new THREE30.MeshBasicMaterial({ map: texture, color: texture ? 16777215 : 659480, toneMapped: false }));
   const open = (content, opts = {}) => {
     const source = content.kind === "custom" ? content : cleanSource(content);
     if (!source) throw new Error("nswp-sdk: a panel needs something to show (a note with words, or a picture or video with an address).");
     if (live.size >= PANEL_LIMITS.count && !(opts.id && live.has(opts.id))) throw new Error(`nswp-sdk: ${PANEL_LIMITS.count} panels are open. Put one away first.`);
     const id = opts.id ?? newId();
     live.get(id)?.close();
-    const group = new THREE29.Group();
+    const group = new THREE30.Group();
     group.name = `panel:${id}`;
     const body = flat(null);
     body.name = `${id}:body`;
     const bar = flat(barTexture(source.title || (source.kind === "note" ? "Note" : source.kind === "picture" ? "Picture" : source.kind === "video" ? "Video" : ""), ink), 1, BAR);
     bar.name = `${id}:bar`;
-    const frame3 = new THREE29.Mesh(frameShape, metal);
+    const frame3 = new THREE30.Mesh(frameShape, metal);
     frame3.name = "frame";
     frame3.raycast = () => {
     };
@@ -19526,7 +19675,7 @@ function createPanels(o) {
         save();
       },
       place() {
-        const e = new THREE29.Euler().setFromQuaternion(group.quaternion, "YXZ");
+        const e = new THREE30.Euler().setFromQuaternion(group.quaternion, "YXZ");
         const round2 = (n) => Math.round(n * 1e3) / 1e3;
         return { position: group.position.toArray().map(round2), yaw: round2((e.y / DEG % 360 + 360) % 360), pitch: round2(e.x / DEG), width: round2(p.width) };
       },
@@ -19564,8 +19713,8 @@ function createPanels(o) {
           const image = new Image();
           image.onload = () => {
             if (!live.has(id)) return;
-            const texture = new THREE29.Texture(image);
-            texture.colorSpace = THREE29.SRGBColorSpace;
+            const texture = new THREE30.Texture(image);
+            texture.colorSpace = THREE30.SRGBColorSpace;
             texture.needsUpdate = true;
             show(texture, image.naturalWidth / Math.max(1, image.naturalHeight));
           };
@@ -19578,8 +19727,8 @@ function createPanels(o) {
           p.video = video;
           video.addEventListener("loadedmetadata", () => {
             if (!live.has(id) || !video.videoWidth) return;
-            const texture = new THREE29.VideoTexture(video);
-            texture.colorSpace = THREE29.SRGBColorSpace;
+            const texture = new THREE30.VideoTexture(video);
+            texture.colorSpace = THREE30.SRGBColorSpace;
             show(texture, video.videoWidth / video.videoHeight);
           });
           const mark = () => {
@@ -19646,9 +19795,9 @@ function createPanels(o) {
   const tint = (hit, on2) => {
     const found = hit ? find(hit) : null;
     const mesh = found?.[0].buttons.get(found[1]);
-    if (mesh) mesh.material.color.copy(on2 || found[1] === "pin" && found[0].pinAt ? accent : new THREE29.Color(16777215));
+    if (mesh) mesh.material.color.copy(on2 || found[1] === "pin" && found[0].pinAt ? accent : new THREE30.Color(16777215));
   };
-  const lit = (p) => p.buttons.get("pin").material.color.copy(p.pinAt ? accent : new THREE29.Color(16777215));
+  const lit = (p) => p.buttons.get("pin").material.color.copy(p.pinAt ? accent : new THREE30.Color(16777215));
   const api = {
     open,
     async openFile(file) {
@@ -19881,14 +20030,14 @@ function addPanelControls(controls, panels, o) {
 }
 
 // packages/sdk/src/floor-mark.ts
-import * as THREE30 from "three";
+import * as THREE31 from "three";
 var MOST3 = 140;
 var TURNS = 16;
 function createFloorMarks(accent, opts = {}) {
   const y = opts.height ?? 0.02;
-  const group = new THREE30.Group();
+  const group = new THREE31.Group();
   group.name = "floor-marks";
-  const paint = (opacity) => new THREE30.MeshBasicMaterial({ color: accent, transparent: true, opacity, depthTest: false, depthWrite: false });
+  const paint = (opacity) => new THREE31.MeshBasicMaterial({ color: accent, transparent: true, opacity, depthTest: false, depthWrite: false });
   const flat = (o) => {
     o.rotation.x = -Math.PI / 2;
     o.renderOrder = 5;
@@ -19898,19 +20047,19 @@ function createFloorMarks(accent, opts = {}) {
     group.add(o);
     return o;
   };
-  const ring = flat(new THREE30.Mesh(new THREE30.RingGeometry(0.26, 0.34, 48), paint(0.85)));
-  const dot = flat(new THREE30.Mesh(new THREE30.CircleGeometry(0.14, 28), paint(0.95)));
-  const halo = flat(new THREE30.Mesh(new THREE30.RingGeometry(0.26, 0.3, 48), paint(0.7)));
-  const line = flat(new THREE30.InstancedMesh(new THREE30.CircleGeometry(0.07, 14), paint(0.8), MOST3));
+  const ring = flat(new THREE31.Mesh(new THREE31.RingGeometry(0.26, 0.34, 48), paint(0.85)));
+  const dot = flat(new THREE31.Mesh(new THREE31.CircleGeometry(0.14, 28), paint(0.95)));
+  const halo = flat(new THREE31.Mesh(new THREE31.RingGeometry(0.26, 0.3, 48), paint(0.7)));
+  const line = flat(new THREE31.InstancedMesh(new THREE31.CircleGeometry(0.07, 14), paint(0.8), MOST3));
   line.rotation.x = 0;
   line.frustumCulled = false;
-  const knots = flat(new THREE30.InstancedMesh(new THREE30.RingGeometry(0.1, 0.15, 24), paint(0.85), TURNS));
+  const knots = flat(new THREE31.InstancedMesh(new THREE31.RingGeometry(0.1, 0.15, 24), paint(0.85), TURNS));
   knots.rotation.x = 0;
   knots.frustumCulled = false;
-  const place = new THREE30.Matrix4();
-  const lie = new THREE30.Quaternion().setFromEuler(new THREE30.Euler(-Math.PI / 2, 0, 0));
-  const at4 = new THREE30.Vector3();
-  const one = new THREE30.Vector3(1, 1, 1);
+  const place = new THREE31.Matrix4();
+  const lie = new THREE31.Quaternion().setFromEuler(new THREE31.Euler(-Math.PI / 2, 0, 0));
+  const at4 = new THREE31.Vector3();
+  const one = new THREE31.Vector3(1, 1, 1);
   let shown2 = { ring: null, dot: null, dots: 0, turns: 0 };
   return {
     group,
@@ -20204,17 +20353,17 @@ function viewScale(metres, opts) {
 }
 
 // packages/sdk/src/door-stayed.ts
-import * as THREE31 from "three";
+import * as THREE32 from "three";
 var DOOR_STAYED = {
   /** How far out of the doorway, in metres, they are put back, and how far out a door walked into lets go of them. */
   back: 1,
   /** What is said, in every way of playing (in a headset, the said line). */
   words: "That door didn't open. Walk in or press it to try again."
 };
-var local2 = new THREE31.Vector3();
-var head = new THREE31.Vector3();
-var forward = new THREE31.Vector3();
-var turn2 = new THREE31.Quaternion();
+var local2 = new THREE32.Vector3();
+var head = new THREE32.Vector3();
+var forward = new THREE32.Vector3();
+var turn2 = new THREE32.Quaternion();
 function fromDoorway(door, point) {
   door.updateWorldMatrix(true, false);
   return door.worldToLocal(local2.copy(point)).z;
@@ -20490,7 +20639,7 @@ function offerItemFor(controls, o) {
 }
 
 // packages/sdk/src/item-preview.ts
-import * as THREE32 from "three";
+import * as THREE33 from "three";
 var KEPT = 36;
 function createItemPreviews(o) {
   const size = o.size ?? 256;
@@ -20502,19 +20651,19 @@ function createItemPreviews(o) {
     if (stage !== void 0) return stage;
     if (typeof document === "undefined") return stage = null;
     try {
-      const renderer = new THREE32.WebGLRenderer({ alpha: true, antialias: true, powerPreference: "low-power" });
+      const renderer = new THREE33.WebGLRenderer({ alpha: true, antialias: true, powerPreference: "low-power" });
       renderer.setPixelRatio(1);
       renderer.setSize(size, size, false);
       renderer.setClearColor(0, 0);
-      const scene = new THREE32.Scene();
-      scene.add(new THREE32.HemisphereLight(16777215, 2699837, 1.7));
-      const key = new THREE32.DirectionalLight(16777215, 2.4);
+      const scene = new THREE33.Scene();
+      scene.add(new THREE33.HemisphereLight(16777215, 2699837, 1.7));
+      const key = new THREE33.DirectionalLight(16777215, 2.4);
       key.position.set(1.6, 2.6, 2.2);
-      const rim = new THREE32.DirectionalLight(12572927, 1.3);
+      const rim = new THREE33.DirectionalLight(12572927, 1.3);
       rim.position.set(-2, 1.2, -2.4);
-      const pivot = new THREE32.Group();
+      const pivot = new THREE33.Group();
       scene.add(key, rim, pivot);
-      const camera = new THREE32.PerspectiveCamera(28, 1, 0.01, 50);
+      const camera = new THREE33.PerspectiveCamera(28, 1, 0.01, 50);
       return stage = { renderer, scene, camera, pivot };
     } catch {
       return stage = null;
@@ -20527,7 +20676,7 @@ function createItemPreviews(o) {
     s.pivot.add(made2.object);
     made2.object.position.copy(made2.middle).multiplyScalar(-1);
     s.pivot.rotation.set(0, angle, 0);
-    const away = made2.radius / Math.sin(THREE32.MathUtils.degToRad(s.camera.fov / 2)) * 1.08;
+    const away = made2.radius / Math.sin(THREE33.MathUtils.degToRad(s.camera.fov / 2)) * 1.08;
     s.camera.position.set(0, away * 0.3, away * 0.95);
     s.camera.lookAt(0, 0, 0);
     s.camera.near = Math.max(5e-3, away - made2.radius * 2);
@@ -20566,8 +20715,8 @@ function createItemPreviews(o) {
           else solids++;
         });
         if (frames > 0 && solids === 0) return void again(key);
-        const box = new THREE32.Box3().setFromObject(object);
-        const ball = box.getBoundingSphere(new THREE32.Sphere());
+        const box = new THREE33.Box3().setFromObject(object);
+        const ball = box.getBoundingSphere(new THREE33.Sphere());
         if (!Number.isFinite(ball.radius) || ball.radius <= 0) return void ready.delete(key);
         ready.set(key, { object, middle: ball.center.clone(), radius: ball.radius, still: null, live: null });
         for (const fn of watchers) fn();
@@ -21188,7 +21337,7 @@ async function publishItem(signer, made2) {
 }
 
 // packages/sdk/src/chamber.ts
-import * as THREE33 from "three";
+import * as THREE34 from "three";
 
 // packages/sdk/src/crossing-card.ts
 var CARD = {
@@ -21730,16 +21879,16 @@ function signTexture(lines, color) {
     g.globalAlpha = r.alpha;
     g.fillText(r.text, SIGN.w / 2, r.y);
   }
-  const texture = new THREE33.CanvasTexture(canvas);
-  texture.colorSpace = THREE33.SRGBColorSpace;
+  const texture = new THREE34.CanvasTexture(canvas);
+  texture.colorSpace = THREE34.SRGBColorSpace;
   return texture;
 }
 function createChamber(accent, opts = {}) {
-  const light = new THREE33.Color(accent);
+  const light = new THREE34.Color(accent);
   const metal = createAlloy(light, { gloss: 0.5, speed: 0.9 });
   const builder = () => {
     const b = new MeshBuilder().at();
-    b.tone = new THREE33.Color(1317668);
+    b.tone = new THREE34.Color(1317668);
     b.light = light.clone();
     return b;
   };
@@ -21751,7 +21900,7 @@ function createChamber(accent, opts = {}) {
   const wallShape = builder();
   for (let i = 1; i < BAYS; i++) {
     const a = i * 2 * Math.PI / BAYS;
-    wallShape.at([Math.sin(a) * reach, 0, -Math.cos(a) * reach], -THREE33.MathUtils.radToDeg(a));
+    wallShape.at([Math.sin(a) * reach, 0, -Math.cos(a) * reach], -THREE34.MathUtils.radToDeg(a));
     wallShape.box([bay, H2, 0.12], [0, H2 / 2, 0], { bevel: 0.02, shade: i % 2 ? 1 : 0.86, panel: { margin: 0.12, depth: 0.02, faces: "z+ z-" } });
     for (const x of [-bay * 0.26, bay * 0.26]) for (const z of [0.062, -0.062]) wallShape.line([x, 0.3, z], [x, H2 - 0.3, z], 0.03, [0, 0, Math.sign(z)], { flow: i });
   }
@@ -21771,31 +21920,31 @@ function createChamber(accent, opts = {}) {
     leaf.position.set(side * DOOR_W / 2, 0, -reach);
     return leaf;
   });
-  const sign = new THREE33.Mesh(new THREE33.PlaneGeometry(DOOR_W * 0.94, DOOR_W * 0.94 * (384 / 1024)), new THREE33.MeshBasicMaterial({ transparent: true }));
+  const sign = new THREE34.Mesh(new THREE34.PlaneGeometry(DOOR_W * 0.94, DOOR_W * 0.94 * (384 / 1024)), new THREE34.MeshBasicMaterial({ transparent: true }));
   sign.position.set(0, DOOR_H + (H2 - DOOR_H) / 2, -reach + 0.085);
-  const rising = new THREE33.Group();
+  const rising = new THREE34.Group();
   rising.add(walls, ...leaves, sign);
-  const clear = new THREE33.Mesh(new THREE33.BufferGeometry().setAttribute("position", new THREE33.BufferAttribute(new Float32Array(9), 3)), new THREE33.MeshBasicMaterial({ colorWrite: false, depthWrite: false, depthTest: false }));
+  const clear = new THREE34.Mesh(new THREE34.BufferGeometry().setAttribute("position", new THREE34.BufferAttribute(new Float32Array(9), 3)), new THREE34.MeshBasicMaterial({ colorWrite: false, depthWrite: false, depthTest: false }));
   clear.frustumCulled = false;
   clear.renderOrder = CHAMBER_ORDER;
   clear.onBeforeRender = (renderer) => renderer.clearDepth();
   for (const part of [floor, walls, lid, ...leaves]) part.renderOrder = CHAMBER_ORDER + 1;
   sign.renderOrder = CHAMBER_ORDER + 1.3;
-  const depthOnly = (depth, o) => new THREE33.ShaderMaterial({ vertexShader: "void main() { gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }", fragmentShader: `void main() { gl_FragDepth = ${depth}; gl_FragColor = vec4(0.0); }`, colorWrite: false, depthTest: true, depthFunc: THREE33.AlwaysDepth, depthWrite: true, side: THREE33.DoubleSide, ...o });
+  const depthOnly = (depth, o) => new THREE34.ShaderMaterial({ vertexShader: "void main() { gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }", fragmentShader: `void main() { gl_FragDepth = ${depth}; gl_FragColor = vec4(0.0); }`, colorWrite: false, depthTest: true, depthFunc: THREE34.AlwaysDepth, depthWrite: true, side: THREE34.DoubleSide, ...o });
   const nearest2 = depthOnly("0.0", {});
   const farthest = depthOnly("1.0", { transparent: true });
-  const real = new THREE33.MeshBasicMaterial({ colorWrite: false, transparent: true, side: THREE33.DoubleSide });
+  const real = new THREE34.MeshBasicMaterial({ colorWrite: false, transparent: true, side: THREE34.DoubleSide });
   const shutOut = [];
   for (const part of [floor, walls, lid, ...leaves]) {
     for (const [material, order] of [[nearest2, SHUT_ORDER], [farthest, CHAMBER_ORDER + 1.1], [real, CHAMBER_ORDER + 1.2]]) {
-      const pass = new THREE33.Mesh(part.geometry, material);
+      const pass = new THREE34.Mesh(part.geometry, material);
       pass.renderOrder = order;
       pass.frustumCulled = false;
       part.add(pass);
       shutOut.push(pass);
     }
   }
-  const group = new THREE33.Group();
+  const group = new THREE34.Group();
   group.add(clear, floor, rising, lid);
   let door = 0;
   let presence = 1;
@@ -21867,8 +22016,8 @@ function createCrossing(o) {
   let hold;
   let shut = null;
   const moves = () => o.motion?.() ?? true;
-  const at4 = new THREE33.Vector3();
-  const facing2 = new THREE33.Vector3();
+  const at4 = new THREE34.Vector3();
+  const facing2 = new THREE34.Vector3();
   const place = () => {
     chamber?.dispose();
     const made2 = createChamber(o.accent, o.textColor ? { textColor: o.textColor } : {});
@@ -21932,8 +22081,8 @@ function createCrossing(o) {
   };
   const standCard = () => {
     if (!cardMesh) {
-      const material = new THREE33.MeshBasicMaterial({ transparent: true, depthTest: false, depthWrite: false });
-      cardMesh = new THREE33.Mesh(new THREE33.PlaneGeometry(1, 1), material);
+      const material = new THREE34.MeshBasicMaterial({ transparent: true, depthTest: false, depthWrite: false });
+      cardMesh = new THREE34.Mesh(new THREE34.PlaneGeometry(1, 1), material);
       cardMesh.name = "nswp-crossing-card";
       cardMesh.renderOrder = CHAMBER_ORDER + 1;
       o.scene.add(cardMesh);
@@ -21941,7 +22090,7 @@ function createCrossing(o) {
     o.camera.getWorldPosition(at4);
     o.camera.getWorldDirection(facing2);
     const turn3 = chamber ? chamber.group.rotation.y : Math.atan2(-facing2.x, -facing2.z);
-    const ahead = new THREE33.Vector3(0, 0, -1).applyAxisAngle(new THREE33.Vector3(0, 1, 0), turn3);
+    const ahead = new THREE34.Vector3(0, 0, -1).applyAxisAngle(new THREE34.Vector3(0, 1, 0), turn3);
     const middle = chamber ? chamber.group.position : at4;
     cardMesh.position.set(middle.x + ahead.x * CROSSING_HOLD.away, Math.max(0.9, at4.y - 0.12), middle.z + ahead.z * CROSSING_HOLD.away);
     cardMesh.rotation.set(0, turn3, 0);
@@ -21952,15 +22101,15 @@ function createCrossing(o) {
   };
   let cardTurn = 0;
   let following = false;
-  const onFloor = new THREE33.Vector3();
-  const rigWas = new THREE33.Vector3();
+  const onFloor = new THREE34.Vector3();
+  const rigWas = new THREE34.Vector3();
   let rigKnown = false;
   let outside = false;
   const keepInside = () => {
     const rig = o.camera.parent;
     if (!rig || rig === o.scene) return;
     const rigNow = rig.getWorldPosition(onFloor.clone());
-    const moved = rigKnown ? rigNow.clone().sub(rigWas) : new THREE33.Vector3();
+    const moved = rigKnown ? rigNow.clone().sub(rigWas) : new THREE34.Vector3();
     rigWas.copy(rigNow);
     rigKnown = true;
     outside = false;
@@ -22009,9 +22158,9 @@ function createCrossing(o) {
       g.textAlign = "center";
       g.textBaseline = "middle";
       g.fillText("Step back into the chamber", 320, 42, 600);
-      const map = new THREE33.CanvasTexture(c);
-      map.colorSpace = THREE33.SRGBColorSpace;
-      backLine = new THREE33.Mesh(new THREE33.PlaneGeometry(0.56, 0.07), new THREE33.MeshBasicMaterial({ map, transparent: true, depthTest: false, depthWrite: false }));
+      const map = new THREE34.CanvasTexture(c);
+      map.colorSpace = THREE34.SRGBColorSpace;
+      backLine = new THREE34.Mesh(new THREE34.PlaneGeometry(0.56, 0.07), new THREE34.MeshBasicMaterial({ map, transparent: true, depthTest: false, depthWrite: false }));
       backLine.name = "nswp-crossing-step-back";
       backLine.renderOrder = CHAMBER_ORDER + 3;
       o.scene.add(backLine);
@@ -22036,7 +22185,7 @@ function createCrossing(o) {
       cardTurn += off * k2;
       if (Math.abs(off) < 0.02) following = false;
     }
-    const ahead = new THREE33.Vector3(0, 0, -1).applyAxisAngle(new THREE33.Vector3(0, 1, 0), cardTurn);
+    const ahead = new THREE34.Vector3(0, 0, -1).applyAxisAngle(new THREE34.Vector3(0, 1, 0), cardTurn);
     const k = dt > 0 ? 1 - Math.exp(-CROSSING_HOLD.ease * dt) : 1;
     const x = at4.x + ahead.x * CROSSING_HOLD.away;
     const z = at4.z + ahead.z * CROSSING_HOLD.away;
@@ -22063,8 +22212,8 @@ function createCrossing(o) {
     drawCard2(c.getContext("2d"), laid, { scale: K, ...look2, accent: typeof look2.accent === "string" && look2.accent.startsWith("#") ? look2.accent : "#ffb65c", hot, scroll });
     const material = cardMesh.material;
     material.map?.dispose();
-    material.map = new THREE33.CanvasTexture(c);
-    material.map.colorSpace = THREE33.SRGBColorSpace;
+    material.map = new THREE34.CanvasTexture(c);
+    material.map.colorSpace = THREE34.SRGBColorSpace;
     material.needsUpdate = true;
     cardMesh.scale.set(laid.width * METRES, laid.height * METRES, 1);
   };
@@ -22079,7 +22228,7 @@ function createCrossing(o) {
     if (Math.abs(y) < 0.2) return;
     scroll += y * dt * 700;
   };
-  const ray = new THREE33.Raycaster();
+  const ray = new THREE34.Raycaster();
   const cardY = (raycaster) => {
     if (!cardMesh?.visible || !laid) return null;
     ray.ray.copy(raycaster.ray);
@@ -22259,8 +22408,8 @@ function createCrossing(o) {
     cardPlace() {
       if (!cardMesh?.visible) return null;
       cardMesh.updateWorldMatrix(true, false);
-      const middle = cardMesh.getWorldPosition(new THREE33.Vector3());
-      const size = new THREE33.Vector3();
+      const middle = cardMesh.getWorldPosition(new THREE34.Vector3());
+      const size = new THREE34.Vector3();
       cardMesh.getWorldScale(size);
       o.camera.getWorldPosition(at4);
       const r = (n) => Math.round(n * 1e3) / 1e3;
@@ -22270,7 +22419,7 @@ function createCrossing(o) {
       const b = laid?.boxes.find((x) => x.id === target);
       if (!b || !cardMesh?.visible || !laid) return null;
       const y = b.scrolls ? b.y - scroll : b.y;
-      const local3 = new THREE33.Vector3((b.x + b.w / 2) / laid.width - 0.5, 0.5 - (y + b.h / 2) / laid.height, 0);
+      const local3 = new THREE34.Vector3((b.x + b.w / 2) / laid.width - 0.5, 0.5 - (y + b.h / 2) / laid.height, 0);
       cardMesh.updateWorldMatrix(true, false);
       return cardMesh.localToWorld(local3).toArray().map((n) => Math.round(n * 1e3) / 1e3);
     },
@@ -22295,7 +22444,7 @@ function createCrossing(o) {
 }
 
 // packages/sdk/src/camera.ts
-import * as THREE34 from "three";
+import * as THREE35 from "three";
 import { docentScreens as docentScreens3 } from "@nswp/core";
 function draw(renderer, scene, camera, opts) {
   const width = Math.round(opts.width ?? 1920);
@@ -22303,9 +22452,9 @@ function draw(renderer, scene, camera, opts) {
   const hidden = (opts.hide ?? []).filter((o) => o.visible);
   const xrWasEnabled = renderer.xr.enabled;
   const previousTarget = renderer.getRenderTarget();
-  const target = new THREE34.WebGLRenderTarget(width, height, { samples: 4 });
-  target.texture.colorSpace = THREE34.SRGBColorSpace;
-  const eye2 = new THREE34.PerspectiveCamera(camera.fov, width / height, camera.near, camera.far);
+  const target = new THREE35.WebGLRenderTarget(width, height, { samples: 4 });
+  target.texture.colorSpace = THREE35.SRGBColorSpace;
+  const eye2 = new THREE35.PerspectiveCamera(camera.fov, width / height, camera.near, camera.far);
   camera.updateWorldMatrix(true, false);
   camera.matrixWorld.decompose(eye2.position, eye2.quaternion, eye2.scale);
   eye2.updateMatrixWorld(true);
@@ -22343,17 +22492,17 @@ async function takePicture(renderer, scene, camera, opts = {}) {
 }
 async function takeSelfie(renderer, scene, head2, look2, opts = {}) {
   head2.updateWorldMatrix(true, false);
-  const at4 = new THREE34.Vector3();
-  const facing2 = new THREE34.Quaternion();
-  head2.matrixWorld.decompose(at4, facing2, new THREE34.Vector3());
-  const ahead = new THREE34.Vector3(0, 0, -1).applyQuaternion(facing2).setY(0);
+  const at4 = new THREE35.Vector3();
+  const facing2 = new THREE35.Quaternion();
+  head2.matrixWorld.decompose(at4, facing2, new THREE35.Vector3());
+  const ahead = new THREE35.Vector3(0, 0, -1).applyQuaternion(facing2).setY(0);
   if (ahead.lengthSq() < 1e-6) ahead.set(0, 0, -1);
   ahead.normalize();
   const docent = await docentFile() ? createDocent(look2) : null;
   let figure = null;
   if (docent) {
     docent.head.position.copy(at4);
-    docent.head.quaternion.setFromEuler(new THREE34.Euler(0, Math.atan2(-ahead.x, -ahead.z), 0, "YXZ"));
+    docent.head.quaternion.setFromEuler(new THREE35.Euler(0, Math.atan2(-ahead.x, -ahead.z), 0, "YXZ"));
     const me = opts.docent ?? {};
     const hat = me.hat?.() ?? null;
     if (hat) docent.wear(hat, { still: () => true });
@@ -22371,7 +22520,7 @@ async function takeSelfie(renderer, scene, head2, look2, opts = {}) {
     figure = docent;
   }
   if (figure) scene.add(figure.group);
-  const eye2 = new THREE34.PerspectiveCamera(58, 1, 0.05, head2.far);
+  const eye2 = new THREE35.PerspectiveCamera(58, 1, 0.05, head2.far);
   eye2.position.copy(at4).addScaledVector(ahead, opts.reach ?? 1.7);
   eye2.position.y = at4.y + 0.08;
   eye2.lookAt(at4.x, at4.y - 0.22, at4.z);
@@ -22532,7 +22681,7 @@ function addCameraControls(controls, d) {
 }
 
 // packages/sdk/src/talk.ts
-import * as THREE35 from "three";
+import * as THREE36 from "three";
 
 // packages/sdk/src/dialogue.ts
 var emptyStory = () => ({
@@ -22853,11 +23002,11 @@ function talkLines(turn3) {
   return { lines, own: own.length };
 }
 function talkHeardFrom(camera, who) {
-  const ear = camera.getWorldPosition(new THREE35.Vector3());
-  const to = who.getWorldPosition(new THREE35.Vector3()).sub(ear);
+  const ear = camera.getWorldPosition(new THREE36.Vector3());
+  const to = who.getWorldPosition(new THREE36.Vector3()).sub(ear);
   to.y = 0;
   if (to.lengthSq() < 0.09) return { pan: 0, gain: 1 };
-  const right = new THREE35.Vector3(1, 0, 0).applyQuaternion(camera.getWorldQuaternion(new THREE35.Quaternion()));
+  const right = new THREE36.Vector3(1, 0, 0).applyQuaternion(camera.getWorldQuaternion(new THREE36.Quaternion()));
   right.y = 0;
   if (right.lengthSq() < 1e-6) return { pan: 0, gain: 1 };
   const pan = right.normalize().dot(to.normalize());
@@ -22870,7 +23019,7 @@ var ROW = SHEET_LOOK.row.height;
 var GAP2 = SHEET_LOOK.rows.gap;
 var ORDER = 25;
 function alpha(css2, a) {
-  const c = new THREE35.Color(css2);
+  const c = new THREE36.Color(css2);
   return `rgba(${Math.round(c.r * 255)},${Math.round(c.g * 255)},${Math.round(c.b * 255)},${a})`;
 }
 function wrap(g, text, most, max) {
@@ -22892,19 +23041,19 @@ function wrap(g, text, most, max) {
   return out;
 }
 function addTalk(controls, o) {
-  const panel = new THREE35.Group();
+  const panel = new THREE36.Group();
   panel.name = "nswp-talk";
   panel.visible = false;
   o.parent.add(panel);
-  const material = new THREE35.MeshBasicMaterial({ transparent: true, depthTest: false, depthWrite: false });
-  const sheet = new THREE35.Mesh(new THREE35.PlaneGeometry(1, 1), material);
+  const material = new THREE36.MeshBasicMaterial({ transparent: true, depthTest: false, depthWrite: false });
+  const sheet = new THREE36.Mesh(new THREE36.PlaneGeometry(1, 1), material);
   sheet.renderOrder = ORDER;
   panel.add(sheet);
   const canvas = typeof document !== "undefined" ? document.createElement("canvas") : null;
   const g = canvas?.getContext("2d") ?? null;
   let texture = null;
   let rows = [];
-  const hit = new THREE35.MeshBasicMaterial({ visible: false });
+  const hit = new THREE36.MeshBasicMaterial({ visible: false });
   let runner = null;
   let store = null;
   let voice = null;
@@ -22925,9 +23074,9 @@ function addTalk(controls, o) {
   let endsIn = 0;
   let menuUp = false;
   let lineMeans = null;
-  const placedFrom = new THREE35.Vector3(Infinity, 0, 0);
-  const eyes = new THREE35.Vector3();
-  const there = new THREE35.Vector3();
+  const placedFrom = new THREE36.Vector3(Infinity, 0, 0);
+  const eyes = new THREE36.Vector3();
+  const there = new THREE36.Vector3();
   const now = () => typeof performance !== "undefined" ? performance.now() : Date.now();
   const way = () => o.presenting() ? "headset" : controls.moving();
   const shown2 = (line) => o.show ? o.show(line) : line;
@@ -23015,8 +23164,8 @@ function addTalk(controls, o) {
       g.fillText(hint, PAD3, height - PAD3 - 9);
       if (!texture || texture.image !== canvas || texture.userData.h !== canvas.height) {
         texture?.dispose();
-        texture = new THREE35.CanvasTexture(canvas);
-        texture.colorSpace = THREE35.SRGBColorSpace;
+        texture = new THREE36.CanvasTexture(canvas);
+        texture.colorSpace = THREE36.SRGBColorSpace;
         texture.userData = { h: canvas.height };
         material.map = texture;
         material.needsUpdate = true;
@@ -23033,7 +23182,7 @@ ${lines.join("\n")}`;
     rowsKey = key;
     for (const r of rows) r.removeFromParent(), r.geometry.dispose();
     rows = lines.map((_, i) => {
-      const mesh = new THREE35.Mesh(new THREE35.PlaneGeometry(textW * perPx, ROW * perPx), hit);
+      const mesh = new THREE36.Mesh(new THREE36.PlaneGeometry(textW * perPx, ROW * perPx), hit);
       mesh.name = `nswp-talk-line-${i}`;
       const y = rowsTop + i * (ROW + GAP2) + ROW / 2;
       mesh.position.set(0, (height / 2 - y) * perPx, 2e-3);
@@ -23113,9 +23262,9 @@ ${lines.join("\n")}`;
       removeEventListener("wheel", onWheel, { capture: true });
     }
   };
-  const ray = new THREE35.Raycaster();
+  const ray = new THREE36.Raycaster();
   const ahead = () => {
-    ray.setFromCamera(new THREE35.Vector2(0, 0), o.camera);
+    ray.setFromCamera(new THREE36.Vector2(0, 0), o.camera);
     const met = ray.intersectObject(o.who, true)[0];
     return !!met && met.distance <= MEAN_REACH + 0.75;
   };
@@ -23124,7 +23273,7 @@ ${lines.join("\n")}`;
     if (v !== true || open) return;
     if (thing === o.who || thing === void 0 && controls.moving() === "intense" && !o.presenting() && ahead()) openIt();
   });
-  const forward2 = new THREE35.Vector3(), rightward = new THREE35.Vector3(), orientation = new THREE35.Quaternion();
+  const forward2 = new THREE36.Vector3(), rightward = new THREE36.Vector3(), orientation = new THREE36.Quaternion();
   let placedAspect = 0, side = 1;
   const place = (force = false) => {
     o.camera.getWorldPosition(eyes);
@@ -23132,7 +23281,7 @@ ${lines.join("\n")}`;
     const aspect = cam.isPerspectiveCamera ? cam.aspect : 0;
     if (o.frameReplies && cam.isPerspectiveCamera && !o.presenting()) {
       cam.getWorldQuaternion(orientation);
-      const halfHeight = Math.tan(THREE35.MathUtils.degToRad(cam.fov) / 2);
+      const halfHeight = Math.tan(THREE36.MathUtils.degToRad(cam.fov) / 2);
       const halfWidth = halfHeight * aspect;
       const far2 = Math.max(
         way() === "touch" ? TALK_PANEL.phoneFar : TALK_PANEL.far,
@@ -23156,14 +23305,14 @@ ${lines.join("\n")}`;
     placedFrom.copy(eyes);
     placedAspect = aspect;
     o.who.getWorldPosition(there);
-    const to = new THREE35.Vector3(there.x - eyes.x, 0, there.z - eyes.z);
+    const to = new THREE36.Vector3(there.x - eyes.x, 0, there.z - eyes.z);
     if (to.lengthSq() < 1e-6) o.camera.getWorldDirection(to).setY(0);
     to.normalize();
-    const right = new THREE35.Vector3(-to.z, 0, to.x);
+    const right = new THREE36.Vector3(-to.z, 0, to.x);
     let far = Math.min(way() === "touch" ? TALK_PANEL.phoneFar : TALK_PANEL.far, Math.max(0.5, Math.hypot(there.x - eyes.x, there.z - eyes.z) * 0.7));
     let beside = TALK_PANEL.beside;
     if (cam.isPerspectiveCamera && !o.presenting()) {
-      const halfView = Math.tan(THREE35.MathUtils.degToRad(cam.fov) / 2) * cam.aspect * 0.92;
+      const halfView = Math.tan(THREE36.MathUtils.degToRad(cam.fov) / 2) * cam.aspect * 0.92;
       const half = TALK_PANEL.wide / 2;
       if (half > far * halfView) far = half / halfView;
       beside = Math.max(0, Math.min(beside, far * halfView - half));
@@ -23234,7 +23383,7 @@ ${lines.join("\n")}`;
       const r = rows[i];
       if (!r) return null;
       r.updateWorldMatrix(true, false);
-      const p = r.getWorldPosition(new THREE35.Vector3());
+      const p = r.getWorldPosition(new THREE36.Vector3());
       return [p.x, p.y, p.z];
     },
     dispose() {
@@ -23259,8 +23408,8 @@ async function capturePanorama(renderer, scene, position, opts = {}) {
   const previousTarget = renderer.getRenderTarget();
   const autoClearWas = renderer.autoClear;
   const fog = scene.fog;
-  const faceTarget = new THREE36.WebGLRenderTarget(Math.min(2048, width / 2), Math.min(2048, width / 2), { type: THREE36.HalfFloatType });
-  const faceCamera = new THREE36.PerspectiveCamera(90, 1, 0.05, 700);
+  const faceTarget = new THREE37.WebGLRenderTarget(Math.min(2048, width / 2), Math.min(2048, width / 2), { type: THREE37.HalfFloatType });
+  const faceCamera = new THREE37.PerspectiveCamera(90, 1, 0.05, 700);
   faceCamera.position.copy(position);
   let painter = null;
   try {
@@ -23270,7 +23419,7 @@ async function capturePanorama(renderer, scene, position, opts = {}) {
     painter = paintPanorama(renderer, width);
     PANORAMA_VIEWS.forEach((view, i) => {
       faceCamera.up.fromArray(view.up);
-      faceCamera.lookAt(position.clone().add(new THREE36.Vector3().fromArray(view.forward)));
+      faceCamera.lookAt(position.clone().add(new THREE37.Vector3().fromArray(view.forward)));
       faceCamera.updateMatrixWorld(true);
       renderer.autoClear = true;
       renderer.setRenderTarget(faceTarget);
@@ -23313,12 +23462,12 @@ async function decodePanorama(file, size) {
   return panoramaTexture(image);
 }
 function panoramaTexture(image) {
-  const texture = new THREE36.Texture(image);
-  texture.colorSpace = THREE36.SRGBColorSpace;
-  texture.wrapS = THREE36.RepeatWrapping;
+  const texture = new THREE37.Texture(image);
+  texture.colorSpace = THREE37.SRGBColorSpace;
+  texture.wrapS = THREE37.RepeatWrapping;
   texture.generateMipmaps = false;
-  texture.minFilter = THREE36.LinearFilter;
-  texture.magFilter = THREE36.LinearFilter;
+  texture.minFilter = THREE37.LinearFilter;
+  texture.magFilter = THREE37.LinearFilter;
   texture.needsUpdate = true;
   return texture;
 }
@@ -23328,14 +23477,14 @@ var PORTAL_SOFT_WATER = { bend: 45e-4, light: 0.04, sparkle: 0.12 };
 var noPicture = null;
 var blank = () => {
   if (!noPicture) {
-    noPicture = new THREE36.DataTexture(new Uint8Array([0, 0, 0, 255]), 1, 1);
+    noPicture = new THREE37.DataTexture(new Uint8Array([0, 0, 0, 255]), 1, 1);
     noPicture.userData.shared = true;
     noPicture.needsUpdate = true;
   }
   return noPicture;
 };
 var fadeNow = (hold, a) => {
-  const k = a.s <= 0 ? 1 : THREE36.MathUtils.clamp((hold.clock() - a.at) / a.s, 0, 1);
+  const k = a.s <= 0 ? 1 : THREE37.MathUtils.clamp((hold.clock() - a.at) / a.s, 0, 1);
   const e = k * k * (3 - 2 * k);
   return a.from + (a.to - a.from) * e;
 };
@@ -23367,8 +23516,8 @@ function ripplePortal(window2, at4, strength = 1) {
   window2.updateWorldMatrix(true, false);
   const local3 = window2.worldToLocal(at4.clone());
   const { min, max } = hold.box;
-  const u = THREE36.MathUtils.clamp((local3.x - min.x) / Math.max(1e-6, max.x - min.x), 0, 1);
-  const v = THREE36.MathUtils.clamp((local3.y - min.y) / Math.max(1e-6, max.y - min.y), 0, 1);
+  const u = THREE37.MathUtils.clamp((local3.x - min.x) / Math.max(1e-6, max.x - min.x), 0, 1);
+  const v = THREE37.MathUtils.clamp((local3.y - min.y) / Math.max(1e-6, max.y - min.y), 0, 1);
   const slots = hold.material.uniforms.ripples.value;
   slots[hold.next % PORTAL_WATER.ripples].set(u, v, hold.clock(), Math.max(0, Math.min(3, strength)));
   hold.next++;
@@ -23498,19 +23647,19 @@ function createPortalWindow(geometry, pano, opts = {}) {
   if (!geometry.boundingBox) geometry.computeBoundingBox();
   const box = geometry.boundingBox.clone();
   const aspect = (box.max.x - box.min.x) / Math.max(1e-6, box.max.y - box.min.y);
-  const water = (opts.surface ?? "water") === "water";
+  const water = opts.surface === "water";
   const motion = opts.motion ?? (() => !prefersReducedMotion());
-  const material = new THREE36.ShaderMaterial({
+  const material = new THREE37.ShaderMaterial({
     uniforms: {
       pano: { value: pano ?? blank() },
       amount: { value: pano ? 1 : 0 },
       soft: { value: blank() },
       softAmount: { value: 0 },
-      field: { value: new THREE36.Color(opts.field ?? 1915474) },
+      field: { value: new THREE37.Color(opts.field ?? 1915474) },
       mask: { value: opts.mask ?? null },
       useMask: { value: opts.mask ? 1 : 0 },
-      toLocal: { value: new THREE36.Matrix3() },
-      center: { value: new THREE36.Vector3() },
+      toLocal: { value: new THREE37.Matrix3() },
+      center: { value: new THREE37.Vector3() },
       reach: { value: Number.isFinite(reach) ? reach : 0 },
       flatPicture: { value: opts.picture === "flat" ? 1 : 0 },
       water: { value: water ? 1 : 0 },
@@ -23519,15 +23668,15 @@ function createPortalWindow(geometry, pano, opts = {}) {
       aspect: { value: aspect },
       rippleS: { value: PORTAL_WATER.rippleS },
       rippling: { value: 0 },
-      ripples: { value: Array.from({ length: PORTAL_WATER.ripples }, () => new THREE36.Vector4(0, 0, -1e4, 0)) }
+      ripples: { value: Array.from({ length: PORTAL_WATER.ripples }, () => new THREE37.Vector4(0, 0, -1e4, 0)) }
     },
     vertexShader: `varying vec3 vWorld; varying vec2 vUv;
       void main(){ vUv = uv; vec4 w = modelMatrix * vec4(position, 1.0); vWorld = w.xyz; gl_Position = projectionMatrix * viewMatrix * w; }`,
     fragmentShader: windowFragment(false),
-    side: THREE36.DoubleSide
+    side: THREE37.DoubleSide
   });
-  const mesh = new THREE36.Mesh(geometry, material);
-  const rotation = new THREE36.Matrix4();
+  const mesh = skipWhileHidden(new THREE37.Mesh(geometry, material));
+  const rotation = new THREE37.Matrix4();
   const born = performance.now();
   const clock = () => (performance.now() - born) / 1e3;
   const hold = { material, clock, box, next: 0, amount: { from: pano ? 1 : 0, to: pano ? 1 : 0, at: 0, s: 0 }, soft: { from: 0, to: 0, at: 0, s: 0 }, motion };
@@ -23762,7 +23911,7 @@ async function addViewControls(controls, d) {
 }
 
 // packages/sdk/src/window-batch.ts
-import * as THREE37 from "three";
+import * as THREE38 from "three";
 var WINDOW_SOFT_LAYER = { width: 256, height: 128 };
 var LAYERS_MOST = 256;
 var softs2 = null;
@@ -23770,13 +23919,13 @@ var layers = /* @__PURE__ */ new Map();
 var frameNo = 0;
 var watched = /* @__PURE__ */ new WeakSet();
 function arrayOf(depth) {
-  const t = new THREE37.DataArrayTexture(null, WINDOW_SOFT_LAYER.width, WINDOW_SOFT_LAYER.height, depth);
+  const t = new THREE38.DataArrayTexture(null, WINDOW_SOFT_LAYER.width, WINDOW_SOFT_LAYER.height, depth);
   t.name = "nswp window soft pictures";
-  t.colorSpace = THREE37.SRGBColorSpace;
-  t.wrapS = THREE37.RepeatWrapping;
+  t.colorSpace = THREE38.SRGBColorSpace;
+  t.wrapS = THREE38.RepeatWrapping;
   t.generateMipmaps = false;
-  t.minFilter = THREE37.LinearFilter;
-  t.magFilter = THREE37.LinearFilter;
+  t.minFilter = THREE38.LinearFilter;
+  t.magFilter = THREE38.LinearFilter;
   t.flipY = false;
   t.source.dataReady = false;
   t.needsUpdate = true;
@@ -23824,7 +23973,7 @@ function layerFor(texture) {
   }
   return l;
 }
-var at3 = new THREE37.Vector3();
+var at3 = new THREE38.Vector3();
 function sendLayers(renderer, shown2) {
   const canvas = renderer.domElement;
   if (canvas && !watched.has(canvas)) {
@@ -23840,7 +23989,7 @@ function sendLayers(renderer, shown2) {
     l.sent = true;
   }
 }
-var quad = new THREE37.PlaneGeometry(1, 1);
+var quad = new THREE38.PlaneGeometry(1, 1);
 var VERTEX2 = `attribute vec4 aLook; attribute vec4 aState; attribute vec3 aField;
   // What is a window's own is the same over its quad: flat, never worked out again for each point drawn.
   varying vec3 vWorld; varying vec2 vUv; flat varying vec4 vLook; flat varying vec4 vState; flat varying vec3 vField; flat varying vec3 vCenter; flat varying mat3 vToLocal;
@@ -23869,21 +24018,21 @@ var Batch = class {
   look;
   state;
   field;
-  box = new THREE37.Box3();
-  sphere = new THREE37.Sphere();
-  m = new THREE37.Matrix4();
+  box = new THREE38.Box3();
+  sphere = new THREE38.Sphere();
+  m = new THREE38.Matrix4();
   material;
   make(size) {
-    const g = new THREE37.BufferGeometry();
+    const g = new THREE38.BufferGeometry();
     g.setIndex(quad.getIndex());
     for (const [name, attr] of Object.entries(quad.attributes)) g.setAttribute(name, attr);
-    this.look = new THREE37.InstancedBufferAttribute(new Float32Array(size * 4), 4);
-    this.state = new THREE37.InstancedBufferAttribute(new Float32Array(size * 4), 4);
-    this.field = new THREE37.InstancedBufferAttribute(new Float32Array(size * 3), 3);
+    this.look = new THREE38.InstancedBufferAttribute(new Float32Array(size * 4), 4);
+    this.state = new THREE38.InstancedBufferAttribute(new Float32Array(size * 4), 4);
+    this.field = new THREE38.InstancedBufferAttribute(new Float32Array(size * 3), 3);
     g.setAttribute("aLook", this.look);
     g.setAttribute("aState", this.state);
     g.setAttribute("aField", this.field);
-    const mesh = new THREE37.InstancedMesh(g, this.material, size);
+    const mesh = new THREE38.InstancedMesh(g, this.material, size);
     mesh.name = "nswp portal windows";
     mesh.count = 0;
     mesh.visible = false;
@@ -23892,7 +24041,7 @@ var Batch = class {
     mesh.userData.nswpNoHit = true;
     mesh.raycast = () => {
     };
-    mesh.boundingSphere = new THREE37.Sphere();
+    mesh.boundingSphere = new THREE38.Sphere();
     return mesh;
   }
   /** These windows drawn this frame. Says whether the shared draw is drawing (false while its program is made). */
@@ -23910,36 +24059,40 @@ var Batch = class {
     const mesh = this.mesh;
     if (mesh.parent !== this.root) this.root.add(mesh);
     mesh.material.uniforms.softs.value = softs2;
+    const matrices2 = mesh.instanceMatrix.array;
     const look2 = this.look.array;
     const state = this.state.array;
     const field = this.field.array;
-    const box = this.box.makeEmpty();
+    let moved = mesh.count !== n;
+    let looked = false;
+    let stated = false;
+    let fielded = false;
     for (let i = 0; i < n; i++) {
       const d = list[i];
       const u = d.now.material.uniforms;
       this.m.copy(d.window.matrixWorld).multiply(SCALE2.makeScale(d.width, d.height, 1));
-      mesh.setMatrixAt(i, this.m);
-      look2[i * 4] = u.aspect.value;
-      look2[i * 4 + 1] = u.reach.value;
-      look2[i * 4 + 2] = u.flatPicture.value;
-      look2[i * 4 + 3] = u.water.value;
-      state[i * 4] = d.now.time;
-      state[i * 4 + 1] = d.now.still ? 1 : 0;
-      state[i * 4 + 2] = d.layer;
-      state[i * 4 + 3] = d.layer >= 0 ? d.now.softAmount : 0;
+      if (batchPutMatrix(matrices2, i, this.m.elements)) moved = true;
+      if (batchPut4(look2, i, u.aspect.value, u.reach.value, u.flatPicture.value, u.water.value)) looked = true;
+      if (batchPut4(state, i, d.now.time, d.now.still ? 1 : 0, d.layer, d.layer >= 0 ? d.now.softAmount : 0)) stated = true;
       const c = u.field.value;
-      field[i * 3] = c.r;
-      field[i * 3 + 1] = c.g;
-      field[i * 3 + 2] = c.b;
-      this.sphere.set(CENTER.setFromMatrixPosition(d.window.matrixWorld), 0.5 * Math.hypot(d.width, d.height) * d.window.matrixWorld.getMaxScaleOnAxis());
-      box.expandByPoint(CORNER.copy(this.sphere.center).addScalar(this.sphere.radius));
-      box.expandByPoint(CORNER.copy(this.sphere.center).addScalar(-this.sphere.radius));
+      if (batchPut3(field, i, c.r, c.g, c.b)) fielded = true;
     }
     mesh.count = n;
     mesh.visible = n > 0;
     if (n > 0) {
+      if (looked) this.look.needsUpdate = true;
+      if (stated) this.state.needsUpdate = true;
+      if (fielded) this.field.needsUpdate = true;
+    }
+    if (n > 0 && moved) {
       mesh.instanceMatrix.needsUpdate = true;
-      this.look.needsUpdate = this.state.needsUpdate = this.field.needsUpdate = true;
+      const box = this.box.makeEmpty();
+      for (let i = 0; i < n; i++) {
+        const d = list[i];
+        this.sphere.set(CENTER.setFromMatrixPosition(d.window.matrixWorld), 0.5 * Math.hypot(d.width, d.height) * d.window.matrixWorld.getMaxScaleOnAxis());
+        box.expandByPoint(CORNER.copy(this.sphere.center).addScalar(this.sphere.radius));
+        box.expandByPoint(CORNER.copy(this.sphere.center).addScalar(-this.sphere.radius));
+      }
       box.getBoundingSphere(mesh.boundingSphere);
     }
     return n > 0 && mesh.visible;
@@ -23949,7 +24102,7 @@ var materials = /* @__PURE__ */ new Map();
 function materialFor(mask) {
   let m = materials.get(mask);
   if (m) return m;
-  m = new THREE37.ShaderMaterial({
+  m = new THREE38.ShaderMaterial({
     name: "nswp portal windows",
     uniforms: {
       softs: { value: softs2 },
@@ -23957,18 +24110,18 @@ function materialFor(mask) {
       useMask: { value: mask ? 1 : 0 },
       // Never read (a window a ripple spreads on draws itself), but declared by the shared body.
       rippleS: { value: PORTAL_WATER.rippleS },
-      ripples: { value: Array.from({ length: PORTAL_WATER.ripples }, () => new THREE37.Vector4(0, 0, -1e4, 0)) }
+      ripples: { value: Array.from({ length: PORTAL_WATER.ripples }, () => new THREE38.Vector4(0, 0, -1e4, 0)) }
     },
     vertexShader: VERTEX2,
     fragmentShader: windowFragment(true),
-    side: THREE37.DoubleSide
+    side: THREE38.DoubleSide
   });
   materials.set(mask, m);
   return m;
 }
-var SCALE2 = new THREE37.Matrix4();
-var CENTER = new THREE37.Vector3();
-var CORNER = new THREE37.Vector3();
+var SCALE2 = new THREE38.Matrix4();
+var CENTER = new THREE38.Vector3();
+var CORNER = new THREE38.Vector3();
 var everyBatch = /* @__PURE__ */ new Set();
 var listed = /* @__PURE__ */ new Set();
 var scenes = /* @__PURE__ */ new WeakMap();
@@ -23982,7 +24135,7 @@ function shownIn(o, scene) {
 }
 var groups = /* @__PURE__ */ new Map();
 var sending = [];
-var eye = new THREE37.Vector3();
+var eye = new THREE38.Vector3();
 var byNearest = (a, b) => a.far - b.far;
 function frame(renderer, scene, camera) {
   const own = scenes.get(scene);
@@ -24045,7 +24198,7 @@ function drawn2(_renderer, scene, window2) {
     });
   }
   if (!scene?.isScene || scenes.has(scene)) return;
-  const root = new THREE37.Group();
+  const root = new THREE38.Group();
   root.name = "nswp-window-batch";
   root.matrixAutoUpdate = false;
   root.matrixWorldAutoUpdate = false;
@@ -24063,14 +24216,14 @@ function batchPortalWindows(mask = null) {
 }
 
 // packages/sdk/src/door-offers.ts
-import * as THREE39 from "three";
+import * as THREE40 from "three";
 import { DOOR_OFFERS } from "@nswp/core";
 
 // packages/sdk/src/door-batch.ts
-import * as THREE38 from "three";
+import * as THREE39 from "three";
 var doors = /* @__PURE__ */ new Set();
 var shared = { time: { value: 0 } };
-var DRAWS_NOTHING = new THREE38.MeshBasicMaterial({ visible: false });
+var DRAWS_NOTHING = new THREE39.MeshBasicMaterial({ visible: false });
 var VEIL_SHADER = {
   vertexShader: `attribute vec3 aColor; attribute float aAim; varying vec2 vUv; varying vec3 vColor; varying float vAim;
     void main(){ vUv = uv; vColor = aColor; vAim = aAim; gl_Position = projectionMatrix * modelViewMatrix * instanceMatrix * vec4(position, 1.0); }`,
@@ -24132,20 +24285,20 @@ var GLOW_SHADER = {
 var veilMaterial = null;
 var glowMaterial = null;
 function doorVeilMaterial() {
-  return veilMaterial ??= new THREE38.ShaderMaterial({
+  return veilMaterial ??= new THREE39.ShaderMaterial({
     name: "nswp door veils",
-    side: THREE38.DoubleSide,
-    uniforms: { uTime: shared.time, uSize: { value: new THREE38.Vector2(PORTAL_WIDTH, PORTAL_HEIGHT) }, uSpring: { value: PORTAL_SPRING } },
+    side: THREE39.DoubleSide,
+    uniforms: { uTime: shared.time, uSize: { value: new THREE39.Vector2(PORTAL_WIDTH, PORTAL_HEIGHT) }, uSpring: { value: PORTAL_SPRING } },
     ...VEIL_SHADER
   });
 }
 function doorGlowMaterial() {
-  return glowMaterial ??= new THREE38.ShaderMaterial({
+  return glowMaterial ??= new THREE39.ShaderMaterial({
     name: "nswp door lights",
     transparent: true,
     depthWrite: false,
-    blending: THREE38.AdditiveBlending,
-    side: THREE38.DoubleSide,
+    blending: THREE39.AdditiveBlending,
+    side: THREE39.DoubleSide,
     uniforms: { uSpring: { value: PORTAL_SPRING }, uRadius: { value: PORTAL_WIDTH / 2 + 0.09 }, uStrength: { value: DOOR_GLOW_STRENGTH } },
     ...GLOW_SHADER
   });
@@ -24167,7 +24320,7 @@ ${f.replace("uniform vec3 uAccent; ", "").replace("uniform float uAim; ", "")}`;
 }
 var wireMaterial = null;
 function doorWireMaterial() {
-  return wireMaterial ??= new THREE38.ShaderMaterial({
+  return wireMaterial ??= new THREE39.ShaderMaterial({
     name: "nswp door neon",
     vertexShader: `attribute vec3 aColor; varying vec3 vColor; void main(){ vColor = aColor; gl_Position = projectionMatrix * modelViewMatrix * instanceMatrix * vec4(position, 1.0); }`,
     fragmentShader: `varying vec3 vColor; void main(){ gl_FragColor = vec4(vColor, 1.0);
@@ -24193,17 +24346,17 @@ var Batch2 = class {
   mesh;
   colors;
   aims;
-  box = new THREE38.Box3();
-  sphere = new THREE38.Sphere();
-  corner = new THREE38.Vector3();
+  box = new THREE39.Box3();
+  sphere = new THREE39.Sphere();
+  corner = new THREE39.Vector3();
   make(size) {
     const shape = this.geometry();
-    const g = new THREE38.BufferGeometry();
+    const g = new THREE39.BufferGeometry();
     g.setIndex(shape.getIndex());
     for (const [name, attr] of Object.entries(shape.attributes)) g.setAttribute(name, attr);
-    g.setAttribute("aColor", new THREE38.InstancedBufferAttribute(new Float32Array(size * 3), 3));
-    g.setAttribute("aAim", new THREE38.InstancedBufferAttribute(new Float32Array(size), 1));
-    const mesh = new THREE38.InstancedMesh(g, this.material, size);
+    g.setAttribute("aColor", new THREE39.InstancedBufferAttribute(new Float32Array(size * 3), 3));
+    g.setAttribute("aAim", new THREE39.InstancedBufferAttribute(new Float32Array(size), 1));
+    const mesh = new THREE39.InstancedMesh(g, this.material, size);
     mesh.name = this.name;
     mesh.count = 0;
     mesh.visible = false;
@@ -24212,7 +24365,7 @@ var Batch2 = class {
     mesh.userData.nswpNoHit = true;
     mesh.raycast = () => {
     };
-    mesh.boundingSphere = new THREE38.Sphere();
+    mesh.boundingSphere = new THREE39.Sphere();
     return mesh;
   }
   /** Room for `n`: a bigger mesh in this one's place when it is full. */
@@ -24228,42 +24381,45 @@ var Batch2 = class {
     old.removeFromParent();
     old.dispose();
   }
-  /** These meshes, these colours and aims, drawn this frame. */
+  /** These meshes, these colours and aims, drawn this frame: each buffer sent again only if it changed (`batch-put.ts`). */
   write(meshes, colors, aims) {
     const n = meshes.length;
     this.room(n);
     const mesh = this.mesh;
     if (mesh.parent !== this.root) this.root.add(mesh);
+    const matrices2 = mesh.instanceMatrix.array;
+    const c = this.colors.array;
+    const a = this.aims.array;
+    let moved = mesh.count !== n;
+    let tinted2 = false;
+    let aimed = false;
+    for (let i = 0; i < n; i++) {
+      if (batchPutMatrix(matrices2, i, meshes[i].matrixWorld.elements)) moved = true;
+      const color = colors[i];
+      if (batchPut3(c, i, color.r, color.g, color.b)) tinted2 = true;
+      if (batchPut(a, i, aims[i])) aimed = true;
+    }
+    mesh.count = n;
+    mesh.visible = n > 0;
+    if (!n) return;
+    if (tinted2) this.colors.needsUpdate = true;
+    if (aimed) this.aims.needsUpdate = true;
+    if (!moved) return;
+    mesh.instanceMatrix.needsUpdate = true;
     const box = this.box.makeEmpty();
     const shape = this.geometry();
     if (!shape.boundingSphere) shape.computeBoundingSphere();
-    const c = this.colors.array;
-    const a = this.aims.array;
     for (let i = 0; i < n; i++) {
-      const m = meshes[i];
-      mesh.setMatrixAt(i, m.matrixWorld);
-      const color = colors[i];
-      c[i * 3] = color.r;
-      c[i * 3 + 1] = color.g;
-      c[i * 3 + 2] = color.b;
-      a[i] = aims[i];
-      this.sphere.copy(shape.boundingSphere).applyMatrix4(m.matrixWorld);
+      this.sphere.copy(shape.boundingSphere).applyMatrix4(meshes[i].matrixWorld);
       const r = this.sphere.radius;
       box.expandByPoint(this.corner.copy(this.sphere.center).addScalar(r));
       box.expandByPoint(this.corner.copy(this.sphere.center).addScalar(-r));
     }
-    mesh.count = n;
-    mesh.visible = n > 0;
-    if (n > 0) {
-      mesh.instanceMatrix.needsUpdate = true;
-      this.colors.needsUpdate = true;
-      this.aims.needsUpdate = true;
-      box.getBoundingSphere(mesh.boundingSphere);
-    }
+    box.getBoundingSphere(mesh.boundingSphere);
   }
 };
 var KINDS = [
-  { name: "nswp door veils", material: doorVeilMaterial, shape: () => veilShape ??= new THREE38.PlaneGeometry(PORTAL_WIDTH, PORTAL_HEIGHT), mesh: (d) => d.veil, color: (d) => d.veilColor },
+  { name: "nswp door veils", material: doorVeilMaterial, shape: () => veilShape ??= new THREE39.PlaneGeometry(PORTAL_WIDTH, PORTAL_HEIGHT), mesh: (d) => d.veil, color: (d) => d.veilColor },
   { name: "nswp door lights", material: doorGlowMaterial, shape: () => shapes.glow(), mesh: (d) => d.glow, color: (d) => d.glowColor },
   { name: "nswp door frames", material: doorFrameMaterial, shape: () => shapes.arch(), mesh: (d) => d.frameKind === "alloy" ? d.frame : null, color: (d) => d.veilColor },
   { name: "nswp door neon", material: doorWireMaterial, shape: () => shapes.wire(), mesh: (d) => d.frameKind === "wire" ? d.frame : null, color: (d) => d.veilColor }
@@ -24284,7 +24440,7 @@ var drawn3 = KINDS.map(() => ({ meshes: [], colors: [], aims: [] }));
 function frame2(scene) {
   let own = scenes2.get(scene);
   if (!own) {
-    const root = new THREE38.Group();
+    const root = new THREE39.Group();
     root.name = "nswp-door-batch";
     root.matrixAutoUpdate = false;
     root.matrixWorldAutoUpdate = false;
@@ -24330,8 +24486,8 @@ function doorOfferPlaces(count2) {
   const n = Math.max(0, Math.floor(count2));
   return Array.from({ length: n }, (_, i) => [OFFER_COLUMN_X, FOOT2 + (n - 1 - i) * (OFFER_TILE + GAP3), 0.05]);
 }
-var tileGeo = new THREE39.PlaneGeometry(OFFER_TILE, OFFER_TILE);
-var TARGET = new THREE39.MeshBasicMaterial({ visible: false });
+var tileGeo = new THREE40.PlaneGeometry(OFFER_TILE, OFFER_TILE);
+var TARGET = new THREE40.MeshBasicMaterial({ visible: false });
 TARGET.name = "nswp offer tile (ray target)";
 var OFFER_TILES_KEPT = 64;
 var CELL = 128;
@@ -24341,18 +24497,18 @@ var pages = [];
 var tiles = /* @__PURE__ */ new Map();
 var tileKey = (icon2, on2, color, pointed) => `${icon2}|${on2 ? 1 : 0}|${pointed ? 1 : 0}|${color.getHexString()}`;
 function newPage() {
-  const texture = new THREE39.DataTexture(null, SHEET, SHEET, THREE39.RGBAFormat, THREE39.UnsignedByteType);
-  texture.colorSpace = THREE39.SRGBColorSpace;
+  const texture = new THREE40.DataTexture(null, SHEET, SHEET, THREE40.RGBAFormat, THREE40.UnsignedByteType);
+  texture.colorSpace = THREE40.SRGBColorSpace;
   texture.flipY = true;
   texture.unpackAlignment = 4;
-  texture.magFilter = THREE39.LinearFilter;
-  texture.minFilter = THREE39.LinearMipmapLinearFilter;
+  texture.magFilter = THREE40.LinearFilter;
+  texture.minFilter = THREE40.LinearMipmapLinearFilter;
   texture.generateMipmaps = true;
   texture.anisotropy = 4;
   texture.source.dataReady = false;
   texture.name = `nswp offer tiles page ${pages.length}`;
   texture.needsUpdate = true;
-  const material = new THREE39.MeshBasicMaterial({ map: texture, transparent: true, toneMapped: false });
+  const material = new THREE40.MeshBasicMaterial({ map: texture, transparent: true, toneMapped: false });
   material.name = "nswp offer tiles";
   material.onBeforeCompile = (shader) => {
     shader.vertexShader = shader.vertexShader.replace("#include <common>", "#include <common>\nattribute vec4 aRect;").replace("#include <uv_vertex>", "#include <uv_vertex>\n	vMapUv = ( mapTransform * vec3( mix( aRect.xy, aRect.zw, uv ), 1.0 ) ).xy;");
@@ -24402,7 +24558,7 @@ function cellUV(cell) {
   return [(x + inset) / SHEET, 1 - (y + CELL - inset) / SHEET, (x + CELL - inset) / SHEET, 1 - (y + inset) / SHEET];
 }
 var scratch = null;
-var at2 = new THREE39.Vector2();
+var at2 = new THREE40.Vector2();
 var watched2 = /* @__PURE__ */ new WeakSet();
 function sendTiles(renderer, shown2) {
   const canvas = renderer.domElement;
@@ -24412,16 +24568,21 @@ function sendTiles(renderer, shown2) {
       for (const t of tiles.values()) t.sent = false;
     });
   }
+  let any = false;
+  for (const t of shown2) if (!t.sent) {
+    any = true;
+    break;
+  }
+  if (!any) return;
   const unsent = [...new Set(shown2)].filter((t) => !t.sent);
-  if (!unsent.length) return;
   if (!scratch) {
     const c = document.createElement("canvas");
     c.width = c.height = CELL;
-    scratch = new THREE39.CanvasTexture(c);
-    scratch.colorSpace = THREE39.SRGBColorSpace;
+    scratch = new THREE40.CanvasTexture(c);
+    scratch.colorSpace = THREE40.SRGBColorSpace;
     scratch.flipY = true;
     scratch.generateMipmaps = false;
-    scratch.minFilter = THREE39.LinearFilter;
+    scratch.minFilter = THREE40.LinearFilter;
   }
   const pen = scratch.image.getContext("2d");
   unsent.forEach((t, i) => {
@@ -24437,7 +24598,7 @@ function sendTiles(renderer, shown2) {
   });
 }
 var liveColumns = /* @__PURE__ */ new Set();
-var quadShape = new THREE39.PlaneGeometry(OFFER_TILE, OFFER_TILE);
+var quadShape = new THREE40.PlaneGeometry(OFFER_TILE, OFFER_TILE);
 var quadReach = Math.SQRT1_2 * OFFER_TILE;
 var PageTiles = class {
   constructor(page, root) {
@@ -24452,14 +24613,14 @@ var PageTiles = class {
   root;
   mesh;
   rects;
-  box = new THREE39.Box3();
-  point = new THREE39.Vector3();
+  box = new THREE40.Box3();
+  point = new THREE40.Vector3();
   make(size) {
-    const g = new THREE39.BufferGeometry();
+    const g = new THREE40.BufferGeometry();
     g.setIndex(quadShape.getIndex());
     for (const [name, attr] of Object.entries(quadShape.attributes)) g.setAttribute(name, attr);
-    g.setAttribute("aRect", new THREE39.InstancedBufferAttribute(new Float32Array(size * 4), 4));
-    const mesh = new THREE39.InstancedMesh(g, this.page.material, size);
+    g.setAttribute("aRect", new THREE40.InstancedBufferAttribute(new Float32Array(size * 4), 4));
+    const mesh = new THREE40.InstancedMesh(g, this.page.material, size);
     mesh.name = "nswp offer tiles";
     mesh.count = 0;
     mesh.visible = false;
@@ -24468,10 +24629,10 @@ var PageTiles = class {
     mesh.userData.nswpNoHit = true;
     mesh.raycast = () => {
     };
-    mesh.boundingSphere = new THREE39.Sphere();
+    mesh.boundingSphere = new THREE40.Sphere();
     return mesh;
   }
-  /** These tiles, where these matrices put them, drawn this frame. */
+  /** These tiles, where these matrices put them, drawn this frame: each buffer sent again only if it changed. */
   write(at4, cells) {
     const n = at4.length;
     if (n > this.rects.count) {
@@ -24486,25 +24647,24 @@ var PageTiles = class {
     const mesh = this.mesh;
     if (mesh.parent !== this.root) this.root.add(mesh);
     const r = this.rects.array;
-    const box = this.box.makeEmpty();
+    const matrices2 = mesh.instanceMatrix.array;
+    let moved = mesh.count !== n;
+    let celled = false;
     for (let i = 0; i < n; i++) {
-      mesh.setMatrixAt(i, at4[i]);
+      if (batchPutMatrix(matrices2, i, at4[i].elements)) moved = true;
       const [u0, v0, u1, v1] = cellUV(cells[i]);
-      r[i * 4] = u0;
-      r[i * 4 + 1] = v0;
-      r[i * 4 + 2] = u1;
-      r[i * 4 + 3] = v1;
-      this.point.setFromMatrixPosition(at4[i]);
-      box.expandByPoint(this.point);
+      if (batchPut4(r, i, u0, v0, u1, v1)) celled = true;
     }
     mesh.count = n;
     mesh.visible = n > 0;
-    if (n > 0) {
-      mesh.instanceMatrix.needsUpdate = true;
-      this.rects.needsUpdate = true;
-      box.getBoundingSphere(mesh.boundingSphere);
-      mesh.boundingSphere.radius += quadReach;
-    }
+    if (!n) return;
+    if (celled) this.rects.needsUpdate = true;
+    if (!moved) return;
+    mesh.instanceMatrix.needsUpdate = true;
+    const box = this.box.makeEmpty();
+    for (let i = 0; i < n; i++) box.expandByPoint(this.point.setFromMatrixPosition(at4[i]));
+    box.getBoundingSphere(mesh.boundingSphere);
+    mesh.boundingSphere.radius += quadReach;
   }
 };
 var tileScenes = /* @__PURE__ */ new WeakMap();
@@ -24522,7 +24682,7 @@ var frameTiles = (renderer, scene) => {
   let own = tileScenes.get(scene);
   if (!own && !liveColumns.size) return;
   if (!own) {
-    const root = new THREE39.Group();
+    const root = new THREE40.Group();
     root.name = "nswp-offer-tiles";
     root.matrixAutoUpdate = false;
     root.matrixWorldAutoUpdate = false;
@@ -24541,7 +24701,7 @@ var frameTiles = (renderer, scene) => {
     for (const { at: at4, tile } of quads) {
       let m = matrices.get(tile.page);
       if (!m) matrices.set(tile.page, m = { at: [], cells: [] });
-      m.at.push((spare.pop() ?? new THREE39.Matrix4()).copy(column.matrixWorld).multiply(TRANSLATE.makeTranslation(at4.x, at4.y, at4.z)));
+      m.at.push((spare.pop() ?? new THREE40.Matrix4()).copy(column.matrixWorld).multiply(TRANSLATE.makeTranslation(at4.x, at4.y, at4.z)));
       m.cells.push(tile.cell);
       shown2.push(tile);
     }
@@ -24555,7 +24715,7 @@ var frameTiles = (renderer, scene) => {
     p.write(m?.at ?? [], m?.cells ?? []);
   }
 };
-var TRANSLATE = new THREE39.Matrix4();
+var TRANSLATE = new THREE40.Matrix4();
 var looking = null;
 var hookedScenes = /* @__PURE__ */ new WeakSet();
 function lookForScenes() {
@@ -24614,16 +24774,16 @@ function tileCanvas(icon2, on2, color, pointed) {
   return canvas;
 }
 function createDoorOffers(offers = [], opts = {}) {
-  const color = new THREE39.Color(opts.color ?? 5032432);
+  const color = new THREE40.Color(opts.color ?? 5032432);
   const textColor = opts.textColor ?? "#f2f3f6";
-  const group = new THREE39.Group();
+  const group = new THREE40.Group();
   group.name = "door-offers";
   const targets = [];
   let shown2 = [];
   let pointed = null;
   let label = null;
   let labelled = "";
-  const column = new THREE39.Mesh(new THREE39.BufferGeometry(), DRAWS_NOTHING);
+  const column = skipWhileHidden(new THREE40.Mesh(new THREE40.BufferGeometry(), DRAWS_NOTHING));
   column.name = "offer-tiles";
   group.add(column);
   const live = { column, quads: [] };
@@ -24637,7 +24797,7 @@ function createDoorOffers(offers = [], opts = {}) {
     const position = [];
     const uv = [];
     const index = [];
-    const geometry = new THREE39.BufferGeometry();
+    const geometry = new THREE40.BufferGeometry();
     const h = OFFER_TILE / 2;
     used.forEach((page, g) => {
       const first = index.length;
@@ -24651,8 +24811,8 @@ function createDoorOffers(offers = [], opts = {}) {
       }
       geometry.addGroup(first, index.length - first, g);
     });
-    geometry.setAttribute("position", new THREE39.Float32BufferAttribute(position, 3));
-    geometry.setAttribute("uv", new THREE39.Float32BufferAttribute(uv, 2));
+    geometry.setAttribute("position", new THREE40.Float32BufferAttribute(position, 3));
+    geometry.setAttribute("uv", new THREE40.Float32BufferAttribute(uv, 2));
     geometry.setIndex(index);
     geometry.computeBoundingSphere();
     column.geometry.dispose();
@@ -24717,7 +24877,7 @@ ${shown2.find((o) => o.id === next).words}` : "";
       pointed = null;
       dropLabel();
       doorOfferPlaces(shown2.length).forEach((at4, i) => {
-        const mesh = new THREE39.Mesh(tileGeo, TARGET);
+        const mesh = skipWhileHidden(new THREE40.Mesh(tileGeo, TARGET));
         mesh.name = `offer:${shown2[i].id}`;
         mesh.position.set(...at4);
         paint(mesh, shown2[i]);
@@ -24912,7 +25072,7 @@ function archMaskTexture() {
   g.closePath();
   g.fillStyle = "#ffffff";
   g.fill();
-  archMask = new THREE40.CanvasTexture(canvas);
+  archMask = new THREE41.CanvasTexture(canvas);
   return archMask;
 }
 var frameGeometry2 = null;
@@ -24930,31 +25090,31 @@ function gateGlowGeometry() {
   const [w, h] = [PORTAL_WIDTH + 2.6, PORTAL_HEIGHT + 1.7];
   const parts = [];
   for (const z of [0.125, -0.125]) {
-    const sheet = new THREE40.PlaneGeometry(w, h);
+    const sheet = new THREE41.PlaneGeometry(w, h);
     sheet.translate(0, h / 2 - 0.2, z);
-    sheet.setAttribute("floor", new THREE40.Float32BufferAttribute([0, 0, 0, 0], 1));
+    sheet.setAttribute("floor", new THREE41.Float32BufferAttribute([0, 0, 0, 0], 1));
     parts.push(sheet);
   }
   const [pw, pd] = [3.4, 4.8];
-  const pool = new THREE40.PlaneGeometry(pw, pd);
-  pool.setAttribute("floor", new THREE40.Float32BufferAttribute([1, 1, 1, 1], 1));
+  const pool = new THREE41.PlaneGeometry(pw, pd);
+  pool.setAttribute("floor", new THREE41.Float32BufferAttribute([1, 1, 1, 1], 1));
   parts.push(pool);
   const names = ["position", "normal", "uv", "floor"];
-  const merged = new THREE40.BufferGeometry();
+  const merged = new THREE41.BufferGeometry();
   for (const name of names) {
     const size = parts[0].getAttribute(name).itemSize;
-    merged.setAttribute(name, new THREE40.Float32BufferAttribute(parts.flatMap((g) => Array.from(g.getAttribute(name).array)), size));
+    merged.setAttribute(name, new THREE41.Float32BufferAttribute(parts.flatMap((g) => Array.from(g.getAttribute(name).array)), size));
   }
   merged.setIndex(parts.flatMap((g, k) => Array.from(g.getIndex().array).map((i) => i + k * 4)));
   for (const g of parts) g.dispose();
-  merged.boundingBox = new THREE40.Box3(new THREE40.Vector3(-Math.max(w, pw) / 2, -0.2, -pd / 2), new THREE40.Vector3(Math.max(w, pw) / 2, h - 0.2, pd / 2));
-  merged.boundingSphere = merged.boundingBox.getBoundingSphere(new THREE40.Sphere());
+  merged.boundingBox = new THREE41.Box3(new THREE41.Vector3(-Math.max(w, pw) / 2, -0.2, -pd / 2), new THREE41.Vector3(Math.max(w, pw) / 2, h - 0.2, pd / 2));
+  merged.boundingSphere = merged.boundingBox.getBoundingSphere(new THREE41.Sphere());
   glowGeometry = merged;
   return merged;
 }
 function gateGlow() {
-  const group = new THREE40.Group();
-  const mesh = new THREE40.Mesh(gateGlowGeometry(), DRAWS_NOTHING);
+  const group = new THREE41.Group();
+  const mesh = skipWhileHidden(new THREE41.Mesh(gateGlowGeometry(), DRAWS_NOTHING));
   mesh.name = "gate-glow";
   group.add(mesh);
   return { group, mesh };
@@ -24962,26 +25122,26 @@ function gateGlow() {
 function mainDoorLight(color, pool) {
   const glow = gateGlowGeometry();
   const n = glow.getAttribute("position").count;
-  const g = new THREE40.BufferGeometry();
-  const join = (name, size, extra) => new THREE40.Float32BufferAttribute([...Array.from(glow.getAttribute(name).array), ...extra], size);
+  const g = new THREE41.BufferGeometry();
+  const join = (name, size, extra) => new THREE41.Float32BufferAttribute([...Array.from(glow.getAttribute(name).array), ...extra], size);
   g.setAttribute("position", join("position", 3, [-0.5, -0.5, 0, 0.5, -0.5, 0, 0.5, 0.5, 0, -0.5, 0.5, 0]));
   g.setAttribute("uv", join("uv", 2, [0, 0, 1, 0, 1, 1, 0, 1]));
   g.setAttribute("floor", join("floor", 1, [0, 0, 0, 0]));
-  g.setAttribute("part", new THREE40.Float32BufferAttribute([...new Array(n).fill(0), 1, 1, 1, 1], 1));
+  g.setAttribute("part", new THREE41.Float32BufferAttribute([...new Array(n).fill(0), 1, 1, 1, 1], 1));
   g.setIndex([...Array.from(glow.getIndex().array), n, n + 1, n + 2, n, n + 2, n + 3]);
   const box = glow.boundingBox.clone();
-  box.expandByPoint(new THREE40.Vector3(-1.4, MAIN_DOOR_SIGN_HEIGHT + 0.8, -1.4)).expandByPoint(new THREE40.Vector3(1.4, MAIN_DOOR_SIGN_HEIGHT + 0.8, 1.4));
+  box.expandByPoint(new THREE41.Vector3(-1.4, MAIN_DOOR_SIGN_HEIGHT + 0.8, -1.4)).expandByPoint(new THREE41.Vector3(1.4, MAIN_DOOR_SIGN_HEIGHT + 0.8, 1.4));
   g.boundingBox = box;
-  g.boundingSphere = box.getBoundingSphere(new THREE40.Sphere());
-  const material = new THREE40.ShaderMaterial({
+  g.boundingSphere = box.getBoundingSphere(new THREE41.Sphere());
+  const material = new THREE41.ShaderMaterial({
     transparent: true,
     depthWrite: false,
-    blending: THREE40.CustomBlending,
-    blendSrc: THREE40.OneFactor,
-    blendDst: THREE40.OneMinusSrcAlphaFactor,
-    blendSrcAlpha: THREE40.OneFactor,
-    blendDstAlpha: THREE40.OneMinusSrcAlphaFactor,
-    side: THREE40.DoubleSide,
+    blending: THREE41.CustomBlending,
+    blendSrc: THREE41.OneFactor,
+    blendDst: THREE41.OneMinusSrcAlphaFactor,
+    blendSrcAlpha: THREE41.OneFactor,
+    blendDstAlpha: THREE41.OneMinusSrcAlphaFactor,
+    side: THREE41.DoubleSide,
     uniforms: {
       uColor: { value: color },
       uPool: { value: pool },
@@ -24990,7 +25150,7 @@ function mainDoorLight(color, pool) {
       uRadius: { value: PORTAL_WIDTH / 2 + 0.09 },
       uStrength: { value: DOOR_GLOW_STRENGTH },
       uSign: { value: null },
-      uSignSize: { value: new THREE40.Vector2(0, 0) },
+      uSignSize: { value: new THREE41.Vector2(0, 0) },
       uSignY: { value: MAIN_DOOR_SIGN_HEIGHT }
     },
     vertexShader: `attribute float floor; attribute float part; uniform vec2 uSignSize; uniform float uSignY;
@@ -25034,8 +25194,8 @@ function mainDoorLight(color, pool) {
         }
       }`
   });
-  const group = new THREE40.Group();
-  const mesh = new THREE40.Mesh(g, material);
+  const group = new THREE41.Group();
+  const mesh = new THREE41.Mesh(g, material);
   mesh.name = "gate-glow";
   group.add(mesh);
   return {
@@ -25053,19 +25213,19 @@ function wireFrameGeometry() {
   const tube = 0.014;
   const sides = 4;
   const parts = [];
-  const line = (a, b) => parts.push(new THREE40.TubeGeometry(new THREE40.LineCurve3(a, b), 1, tube, sides, false));
+  const line = (a, b) => parts.push(new THREE41.TubeGeometry(new THREE41.LineCurve3(a, b), 1, tube, sides, false));
   const arch = (r, z) => {
-    line(new THREE40.Vector3(-r, 0, z), new THREE40.Vector3(-r, PORTAL_SPRING, z));
-    line(new THREE40.Vector3(r, 0, z), new THREE40.Vector3(r, PORTAL_SPRING, z));
-    const arc = new THREE40.EllipseCurve(0, PORTAL_SPRING, r, r, Math.PI, 0, true);
-    const head2 = new THREE40.CatmullRomCurve3(arc.getPoints(20).map((p) => new THREE40.Vector3(p.x, p.y, z)));
-    parts.push(new THREE40.TubeGeometry(head2, 20, tube, sides, false));
+    line(new THREE41.Vector3(-r, 0, z), new THREE41.Vector3(-r, PORTAL_SPRING, z));
+    line(new THREE41.Vector3(r, 0, z), new THREE41.Vector3(r, PORTAL_SPRING, z));
+    const arc = new THREE41.EllipseCurve(0, PORTAL_SPRING, r, r, Math.PI, 0, true);
+    const head2 = new THREE41.CatmullRomCurve3(arc.getPoints(20).map((p) => new THREE41.Vector3(p.x, p.y, z)));
+    parts.push(new THREE41.TubeGeometry(head2, 20, tube, sides, false));
   };
   const inner = PORTAL_WIDTH / 2;
   const outer = inner + 0.16;
   for (const z of [0.07, -0.07]) for (const r of [inner, outer]) arch(r, z);
-  for (const x of [-inner, inner, -outer, outer]) line(new THREE40.Vector3(x, 5e-3, 0.07), new THREE40.Vector3(x, 5e-3, -0.07));
-  for (const side of [-1, 1]) for (const z of [0.07, -0.07]) line(new THREE40.Vector3(side * inner, 5e-3, z), new THREE40.Vector3(side * outer, 5e-3, z));
+  for (const x of [-inner, inner, -outer, outer]) line(new THREE41.Vector3(x, 5e-3, 0.07), new THREE41.Vector3(x, 5e-3, -0.07));
+  for (const side of [-1, 1]) for (const z of [0.07, -0.07]) line(new THREE41.Vector3(side * inner, 5e-3, z), new THREE41.Vector3(side * outer, 5e-3, z));
   const positions = [];
   const normals = [];
   for (const g of parts) {
@@ -25075,30 +25235,30 @@ function wireFrameGeometry() {
     if (flat !== g) flat.dispose();
     g.dispose();
   }
-  wireGeometry = new THREE40.BufferGeometry();
-  wireGeometry.setAttribute("position", new THREE40.Float32BufferAttribute(positions, 3));
-  wireGeometry.setAttribute("normal", new THREE40.Float32BufferAttribute(normals, 3));
+  wireGeometry = new THREE41.BufferGeometry();
+  wireGeometry.setAttribute("position", new THREE41.Float32BufferAttribute(positions, 3));
+  wireGeometry.setAttribute("normal", new THREE41.Float32BufferAttribute(normals, 3));
   wireGeometry.computeBoundingBox();
   wireGeometry.computeBoundingSphere();
   return wireGeometry;
 }
 function createPortalGate(destination, opts = {}) {
   const main = opts.main ?? leadsToMainPlace(destination.url);
-  const color = new THREE40.Color(main ? MAIN_DOOR_NEON : opts.color ?? 5032432);
+  const color = new THREE41.Color(main ? MAIN_DOOR_NEON : opts.color ?? 5032432);
   const textColor = main ? "#ffd9a6" : opts.textColor ?? "#f2f3f6";
   const height = main ? MAIN_DOOR_HEIGHT : PORTAL_HEIGHT;
-  const group = new THREE40.Group();
+  const group = new THREE41.Group();
   const wire = !main && opts.frame === "wire";
   const oneDraw = main ? mainDoorMaterial(mainDoorDetail()) : null;
-  const frame3 = new THREE40.Mesh(main ? mainDoorGeometry() : wire ? wireFrameGeometry() : archFrameGeometry(), oneDraw ?? DRAWS_NOTHING);
+  const frame3 = skipWhileHidden(new THREE41.Mesh(main ? mainDoorGeometry() : wire ? wireFrameGeometry() : archFrameGeometry(), oneDraw ?? DRAWS_NOTHING));
   const still = main ? mainDoorStill() : null;
   let hyperTime = 0;
-  const plane = new THREE40.PlaneGeometry(PORTAL_WIDTH, height);
-  const target = new THREE40.Mesh(plane, main ? new THREE40.MeshBasicMaterial({ visible: false }) : DRAWS_NOTHING);
+  const plane = new THREE41.PlaneGeometry(PORTAL_WIDTH, height);
+  const target = skipWhileHidden(new THREE41.Mesh(plane, main ? new THREE41.MeshBasicMaterial({ visible: false }) : DRAWS_NOTHING));
   target.name = "portal";
   target.position.y = height / 2;
   const glowColor = color.clone();
-  const mainLight = main ? mainDoorLight(glowColor, new THREE40.Color(MAIN_DOOR_HYPERSPACE)) : null;
+  const mainLight = main ? mainDoorLight(glowColor, new THREE41.Color(MAIN_DOOR_HYPERSPACE)) : null;
   const glow = mainLight ?? gateGlow();
   const batched = mainLight ? null : { veil: target, glow: glow.mesh, frame: frame3, frameKind: wire ? "wire" : "alloy", veilColor: color, glowColor, aim: 0 };
   if (batched) batchDoor(batched, { glow: gateGlowGeometry, arch: archFrameGeometry, wire: wireFrameGeometry });
@@ -25186,7 +25346,7 @@ ${items}` : ""}`;
     },
     setGlow(next, o = {}) {
       if (gone || main) return;
-      const to = next === null ? color : new THREE40.Color(next);
+      const to = next === null ? color : new THREE41.Color(next);
       const s = Math.max(0, o.fade ?? DOOR_GLOW_FADE_S);
       glowEase.from.copy(glowColor);
       glowEase.to.copy(to);
@@ -25235,7 +25395,7 @@ ${items}` : ""}`;
       for (const w of windows) {
         const material = w.material;
         for (const u of Object.values(material.uniforms ?? {}))
-          if (u.value instanceof THREE40.Texture && u.value !== archMask && !u.value.userData.shared && !(w.userData.keepPicture && (u.value === material.uniforms.pano?.value || u.value === material.uniforms.soft?.value))) u.value.dispose();
+          if (u.value instanceof THREE41.Texture && u.value !== archMask && !u.value.userData.shared && !(w.userData.keepPicture && (u.value === material.uniforms.pano?.value || u.value === material.uniforms.soft?.value))) u.value.dispose();
         material.dispose();
       }
       windows.length = 0;
@@ -25265,12 +25425,12 @@ async function hangPicture(url, sha256, picture, maxW, maxH) {
     const image = new Image();
     image.src = URL.createObjectURL(new Blob([bytes]));
     await image.decode();
-    const texture = new THREE40.Texture(image);
-    texture.colorSpace = THREE40.SRGBColorSpace;
+    const texture = new THREE41.Texture(image);
+    texture.colorSpace = THREE41.SRGBColorSpace;
     texture.needsUpdate = true;
     const fit = Math.min(maxW / image.naturalWidth, maxH / image.naturalHeight);
     picture.scale.set(image.naturalWidth * fit / maxW, image.naturalHeight * fit / maxH, 1);
-    picture.material = new THREE40.MeshBasicMaterial({ map: texture });
+    picture.material = new THREE41.MeshBasicMaterial({ map: texture });
   } catch {
   }
 }
@@ -25295,12 +25455,12 @@ function haloPicture() {
   if (!haloShared) {
     const canvas = document.createElement("canvas");
     haloLook.paint(canvas, "halo");
-    haloShared = new THREE40.CanvasTexture(canvas);
+    haloShared = new THREE41.CanvasTexture(canvas);
   }
   return haloShared;
 }
 function createHalo(color, size) {
-  const halo = makeLabel("halo", haloLook, { color, transparent: true, depthWrite: false, blending: THREE40.AdditiveBlending });
+  const halo = makeLabel("halo", haloLook, { color, transparent: true, depthWrite: false, blending: THREE41.AdditiveBlending });
   halo.scale.setScalar(size);
   return halo;
 }
@@ -25315,12 +25475,12 @@ function buildRoom(layout, b) {
   addWall(b.at([W4 / 2 + 0.1, 0, mid], -90), D, H3);
 }
 function buildItem(p, layout, b, soft, opts, portals, index, made2) {
-  const accent = new THREE40.Color(layout.room.accent);
+  const accent = new THREE41.Color(layout.room.accent);
   const textColor = opts.textColor ?? "#f2f3f6";
-  const g = new THREE40.Group();
+  const g = new THREE41.Group();
   b.at(p.position, p.rotation);
   if (p.source === "published") {
-    const box = new THREE40.LineSegments(new THREE40.EdgesGeometry(new THREE40.BoxGeometry(0.5, 0.5, 0.5)), new THREE40.LineBasicMaterial({ color: accent }));
+    const box = new THREE41.LineSegments(new THREE41.EdgesGeometry(new THREE41.BoxGeometry(0.5, 0.5, 0.5)), new THREE41.LineBasicMaterial({ color: accent }));
     box.position.y = 0.25;
     g.add(box);
     return g;
@@ -25330,7 +25490,7 @@ function buildItem(p, layout, b, soft, opts, portals, index, made2) {
       const W4 = 1.2;
       const H3 = 0.9;
       addPictureFrame(b, W4, H3);
-      const picture = new THREE40.Mesh(new THREE40.PlaneGeometry(W4, H3), new THREE40.MeshBasicMaterial({ color: 857632 }));
+      const picture = new THREE41.Mesh(new THREE41.PlaneGeometry(W4, H3), new THREE41.MeshBasicMaterial({ color: 857632 }));
       picture.position.z = 0.012;
       g.add(picture);
       void hangPicture(p.args[0], p.args[1], picture, W4, H3);
@@ -25356,7 +25516,7 @@ function buildItem(p, layout, b, soft, opts, portals, index, made2) {
       made2.solids.push(addLamp(b).footprint);
       const halo = createHalo(accent, 1.5);
       halo.position.y = 1.64;
-      const disc = new THREE40.Mesh(new THREE40.CircleGeometry(2.6, 40), new THREE40.MeshBasicMaterial({ map: haloPicture(), color: accent, transparent: true, opacity: 0.55, depthWrite: false, blending: THREE40.AdditiveBlending }));
+      const disc = new THREE41.Mesh(new THREE41.CircleGeometry(2.6, 40), new THREE41.MeshBasicMaterial({ map: haloPicture(), color: accent, transparent: true, opacity: 0.55, depthWrite: false, blending: THREE41.AdditiveBlending }));
       disc.rotation.x = -Math.PI / 2;
       disc.position.y = 0.012;
       g.add(halo, disc);
@@ -25379,13 +25539,13 @@ function buildItem(p, layout, b, soft, opts, portals, index, made2) {
   }
 }
 function createHome(layout, opts = {}) {
-  const group = new THREE40.Group();
+  const group = new THREE41.Group();
   group.name = `home:${layout.d}`;
-  const accent = new THREE40.Color(layout.room.accent);
-  const ground = new THREE40.Color(layout.room.color);
+  const accent = new THREE41.Color(layout.room.accent);
+  const ground = new THREE41.Color(layout.room.color);
   if (opts.lights !== false) {
-    group.add(new THREE40.HemisphereLight(16777215, ground, 0.9));
-    const key = new THREE40.DirectionalLight(16777215, 0.8);
+    group.add(new THREE41.HemisphereLight(16777215, ground, 0.9));
+    const key = new THREE41.DirectionalLight(16777215, 0.8);
     key.position.set(3, 9, 5);
     group.add(key);
   }
@@ -25396,7 +25556,7 @@ function createHome(layout, opts = {}) {
   const soft = b.tone.clone().lerp(accent, 0.03);
   buildRoom(layout, b);
   if (layout.room.template === "open") {
-    const edge = new THREE40.Mesh(new THREE40.RingGeometry(11.94, 12, 96), new THREE40.MeshBasicMaterial({ color: accent }));
+    const edge = new THREE41.Mesh(new THREE41.RingGeometry(11.94, 12, 96), new THREE41.MeshBasicMaterial({ color: accent }));
     edge.rotation.x = -Math.PI / 2;
     edge.position.y = 0.012;
     group.add(edge);
@@ -25409,7 +25569,7 @@ function createHome(layout, opts = {}) {
     if (p.source === "published") markers++;
     if (!object) return;
     object.position.set(...p.position);
-    object.rotation.y = THREE40.MathUtils.degToRad(p.rotation);
+    object.rotation.y = THREE41.MathUtils.degToRad(p.rotation);
     group.add(object);
   });
   let alloy = null;
@@ -25489,6 +25649,7 @@ export {
   warmPrograms,
   holdUntilWarm,
   heldUntilWarm,
+  skipWhileHidden,
   watchFresh,
   freshAction,
   AGENTS_ROW,
@@ -25527,6 +25688,8 @@ export {
   createLookPreview,
   LOOK_BESIDE_GAP,
   addLookEditor,
+  STILL_CHECK_EVERY,
+  keepStill,
   floorIsClear,
   RUN_PAST,
   STICK_REST,

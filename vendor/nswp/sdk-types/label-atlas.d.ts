@@ -154,6 +154,8 @@ export declare class AtlasLabel extends THREE.Sprite {
     /** Its words drawn again: its own rectangle repainted, or a new one where it no longer fits its own. */
     setText(text: string): void;
     updateMatrixWorld(force?: boolean): void;
+    /** On a page (its material then reads hidden), the atlas draws it: three passes over it (hidden-skip.ts). */
+    intersectsFrustum(frustum: THREE.Frustum): boolean;
 }
 /** The pages, every label on them, and each scene's meshes that draw them. */
 export declare class LabelAtlas {

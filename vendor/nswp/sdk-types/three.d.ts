@@ -75,9 +75,11 @@ export interface PortalWindowOptions {
      */
     reach?: number;
     /**
-     * What the window's surface is (the owner, 2026-11-30: "a water like shader over the 360 photo ... almost like a
-     * stargate"). `"water"`, the default: what is behind is bent by slow ripples, with a faint shimmer and a soft glow
-     * at the edge, calm until touched (`ripplePortal`). `"glass"`: the window as it always was, still and clear.
+     * What the window's surface is. `"glass"`, the default: the 360 picture still and sharp, seen as through a doorway
+     * (the owner, 2026-12-16: "Can we go back to our original doors 360 images? I decided that i no longer like that
+     * shader over the door images"; docs/backlog/doors-clear-again.md). `"water"`, asked for: what is behind is bent by
+     * slow ripples, with a faint shimmer and a soft glow at the edge, calm until touched (`ripplePortal`), and finer,
+     * deeper water over a soft picture (`PORTAL_SOFT_WATER`).
      */
     surface?: "water" | "glass";
     /**
@@ -106,7 +108,8 @@ export declare const PORTAL_WATER: {
     readonly rippleS: 2.5;
 };
 /**
- * The deeper water over a soft picture (`pano-soft`) with no full one over it (the owner, 2026-12-05: "can we make the
+ * On a window of water only (`surface: "water"`; glass, the default since 2026-12-16, has none): the deeper water over
+ * a soft picture (`pano-soft`) with no full one over it (the owner, 2026-12-05: "can we make the
  * water shader more pronounced to hide the lower quality?", then "a smaller pattern so we can see the liquid and not
  * notice the blured 360 image so much"): fine ripples, three short wave trains crossing (each a fifth to a tenth of
  * the door's height), bending what is seen along their slope (`bend`, in the picture's own measure, at the most about
@@ -152,7 +155,7 @@ export declare function windowFragment(batched: boolean): string;
  * lies behind it from where the viewer stands, so the view shifts as they
  * move, like looking through a doorway. The mesh's local -Z is "into" the
  * destination and lines up with the centre of the panorama. Its surface is
- * water unless asked for glass (`surface`), and a flat picture can be shown
+ * glass unless asked for water (`surface`), and a flat picture can be shown
  * instead of a panorama (`picture`).
  *
  * One material and one pass; its time is kept by the mesh itself as it is
@@ -212,6 +215,8 @@ export { createFigure, type Figure, type FigureFacts, type FigureStyle } from ".
 export { addLookEditor, createLookPreview, LOOK_BESIDE_GAP, type LookBeside, type LookEditorOptions, type LookHats, type LookPreview, type WornHat } from "./look-editor.js";
 export { createDocent, DOCENT_LIMITS, DOCENT_MESH, DOCENT_SPEAKING, DOCENT_STANDING_EYES, docentMeshBySize, type DocentDesignation, type DocentFigure, type DocentMoves, type DocentOptions } from "./docent.js";
 export { shareSkeletons } from "./skeletons.js";
+export { skipWhileHidden } from "./hidden-skip.js";
+export { keepStill, STILL_CHECK_EVERY, type KeptStill } from "./still.js";
 export { floorIsClear, type FloorClearOptions } from "./floor-clear.js";
 export { PERSON_FACES } from "./docent-screens.js";
 export { heldModelOn, type HeldModel, type HeldSide } from "./held-hands.js";
