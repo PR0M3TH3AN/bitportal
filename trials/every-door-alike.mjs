@@ -122,8 +122,10 @@ try {
       if (!d) { check(`${device}: ${title} stands in the Feed`, false); continue; }
       // In front of it, near, facing it.
       await ev(([x, z, fx, fz]) => { const h = window.__bitportalTest; h.teleport(x + fx * 2.4, z + fz * 2.4); h.face((Math.atan2(fx, fz) * 180) / Math.PI); }, [d.x, d.z, d.fx, d.fz]);
-      // Until a picture of it has come and settled (one layer or the other wholly shown), by what the window shows.
-      const look = await until(async () => { const now = ((await cyber())?.doorsAt ?? []).find((x) => x.object === d.object)?.look; return now && (now.full > 0.99 || now.soft > 0.99) ? now : null; }, 45000);
+      // Until its full picture has come and settled, by what the window shows. Not the first layer to settle: a door that
+      // gives a soft picture shows that first, as a stand-in while the full one loads (job 53 read The Grove at 2.4 s,
+      // soft 1 and full 0, and failed it). The check below is unchanged: what counts is the full layer.
+      const look = await until(async () => { const now = ((await cyber())?.doorsAt ?? []).find((x) => x.object === d.object)?.look; return now && now.full > 0.99 ? now : null; }, 45000);
       const at = ((await cyber())?.doorsAt ?? []).find((x) => x.object === d.object)?.look ?? null;
       if (SHOTS) await page.screenshot({ path: join(SHOTS, `${device}-${title.replace(/[^A-Za-z]+/g, "-").replace(/-+$/, "")}.png`) });
       const own = title === SOFT_OWN;
