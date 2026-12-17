@@ -248,27 +248,58 @@ export interface Cyberspace {
   dispose(): void;
 }
 
+/** A sign's face: its dark plate, its border and its lines, painted at `top` in `x`'s canvas. */
+const paintCard = (x: CanvasRenderingContext2D, lines: string[], color: string, w: number, h: number, size: number, top = 0): void => {
+  x.fillStyle = "rgba(4,10,18,0.88)";
+  x.fillRect(0, top, w, h);
+  x.strokeStyle = color;
+  x.lineWidth = 6;
+  x.strokeRect(3, top + 3, w - 6, h - 6);
+  x.fillStyle = color;
+  x.textBaseline = "middle";
+  lines.forEach((t, i) => {
+    x.font = `${i ? 400 : 600} ${i ? Math.round(size * 0.6) : size}px system-ui, sans-serif`;
+    x.fillText(t, 28, top + (h / (lines.length + 1)) * (i + 1));
+  });
+};
 /** A sign, drawn from its front: from behind there is nothing, so no words backwards and nothing in the view. */
 const card = (lines: string[], color: string, w = 768, h = 160, size = 56): THREE.Mesh => {
   const c = document.createElement("canvas");
   c.width = w;
   c.height = h;
-  const x = c.getContext("2d")!;
-  x.fillStyle = "rgba(4,10,18,0.88)";
-  x.fillRect(0, 0, w, h);
-  x.strokeStyle = color;
-  x.lineWidth = 6;
-  x.strokeRect(3, 3, w - 6, h - 6);
-  x.fillStyle = color;
-  x.textBaseline = "middle";
-  lines.forEach((t, i) => {
-    x.font = `${i ? 400 : 600} ${i ? Math.round(size * 0.6) : size}px system-ui, sans-serif`;
-    x.fillText(t, 28, (h / (lines.length + 1)) * (i + 1));
-  });
+  paintCard(c.getContext("2d")!, lines, color, w, h, size);
   const map = new THREE.CanvasTexture(c);
   map.colorSpace = THREE.SRGBColorSpace;
   return new THREE.Mesh(new THREE.PlaneGeometry(w / 180, h / 180), new THREE.MeshBasicMaterial({ map, transparent: true, fog: false }));
 };
+/**
+ * A plane's picture corners set to band `i` of `bands`, counted from the top. The picture's top is v = 1: a canvas is
+ * turned the right way up as it's sent.
+ */
+export function toBand(g: THREE.PlaneGeometry, i: number, bands: number): THREE.PlaneGeometry {
+  const uv = g.getAttribute("uv");
+  for (let k = 0; k < uv.count; k++) uv.setY(k, (bands - 1 - i + uv.getY(k)) / bands);
+  return g;
+}
+/**
+ * Signs of one size on one sheet: each painted in its own band of one canvas, top to bottom, and each plane's picture
+ * corners set to its band. Planes placed where they go, then merged (`stillPlanes`), are one draw on one picture.
+ */
+export function cardSheet(signs: { lines: string[]; color: string }[], w: number, h: number, size: number): { map: THREE.CanvasTexture; plane(i: number): THREE.PlaneGeometry } {
+  const c = document.createElement("canvas");
+  c.width = w;
+  c.height = h * signs.length;
+  const x = c.getContext("2d")!;
+  signs.forEach((sign, i) => paintCard(x, sign.lines, sign.color, w, h, size, i * h));
+  const map = new THREE.CanvasTexture(c);
+  map.colorSpace = THREE.SRGBColorSpace;
+  return {
+    map,
+    plane(i) {
+      return toBand(new THREE.PlaneGeometry(w / 180, h / 180), i, signs.length);
+    },
+  };
+}
 /**
  * The material of a place a ray can press and nothing is drawn: never drawn (no draw, where a fully clear plane was
  * one draw an eye each: 16 of Cyberspace's, the performance session's count on 2026-12-16), and still hit, since a ray
@@ -311,42 +342,55 @@ export function stillPlanes(root: THREE.Object3D, names: readonly string[]): THR
   return merged;
 }
 /**
- * Cyberspace's own still lines (the way in, the rings, the way back's arch, the lectern's feet), each one draw an eye,
- * made one draw for each opacity: each a run of segments in `root`'s frame, coloured as it was. Called once all are
- * placed; none of them moves after. Lines anything else adds (the halls', the gates') are left as they are.
+ * Cyberspace's own still lines (the floor's grid, the way in, the rings, the way back's arch, the lectern's feet), each
+ * one draw an eye, made one draw: one run of segments in `root`'s frame, each end coloured as it was and carrying its
+ * line's opacity as its alpha (three's four-part vertex colours). Called once all are placed; none of them moves after.
+ * Lines anything else adds (the halls', the gates') are left as they are. Returns how many lines it took.
  */
 export function mergeStillLines(root: THREE.Object3D): number {
   root.updateMatrixWorld(true);
   const toRoot = new THREE.Matrix4().copy(root.matrixWorld).invert();
-  const byOpacity = new Map<number, { at: number[]; colour: number[] }>();
+  const at: number[] = [];
+  const colour: number[] = [];
   const still: THREE.Line[] = [];
   root.traverse((o) => {
-    if ((o as THREE.Line).isLine && !(o as THREE.LineSegments).isLineSegments && o.userData.still === true) still.push(o as THREE.Line);
+    if ((o as THREE.Line).isLine && o.userData.still === true) still.push(o as THREE.Line);
   });
   const p = new THREE.Vector3();
+  const c = new THREE.Color();
+  let seeThrough = false;
   for (const line of still) {
     const material = line.material as THREE.LineBasicMaterial;
-    const into = byOpacity.get(material.opacity) ?? { at: [], colour: [] };
-    byOpacity.set(material.opacity, into);
+    const alpha = material.opacity;
+    if (alpha < 1) seeThrough = true;
     const m = new THREE.Matrix4().multiplyMatrices(toRoot, line.matrixWorld);
     const pos = line.geometry.getAttribute("position");
-    const c = material.color;
-    for (let i = 0; i + 1 < pos.count; i++)
-      for (const j of [i, i + 1]) {
-        p.fromBufferAttribute(pos, j).applyMatrix4(m);
-        into.at.push(p.x, p.y, p.z);
-        into.colour.push(c.r, c.g, c.b);
-      }
+    const own = material.vertexColors ? line.geometry.getAttribute("color") : null;
+    // A strip (Line) is a segment between each point and the next; segments (LineSegments, the grid) are already pairs.
+    const ends: number[] = [];
+    if ((line as THREE.LineSegments).isLineSegments) for (let i = 0; i + 1 < pos.count; i += 2) ends.push(i, i + 1);
+    else for (let i = 0; i + 1 < pos.count; i++) ends.push(i, i + 1);
+    for (const j of ends) {
+      p.fromBufferAttribute(pos, j).applyMatrix4(m);
+      at.push(p.x, p.y, p.z);
+      if (own) c.fromBufferAttribute(own as THREE.BufferAttribute, j).multiply(material.color);
+      else c.copy(material.color);
+      colour.push(c.r, c.g, c.b, alpha);
+    }
     line.removeFromParent();
     line.geometry.dispose();
     material.dispose();
   }
-  for (const [opacity, { at, colour }] of byOpacity) {
+  if (still.length) {
     const geometry = new THREE.BufferGeometry();
     geometry.setAttribute("position", new THREE.Float32BufferAttribute(at, 3));
-    geometry.setAttribute("color", new THREE.Float32BufferAttribute(colour, 3));
-    const merged = new THREE.LineSegments(geometry, new THREE.LineBasicMaterial({ vertexColors: true, transparent: opacity < 1, opacity }));
+    geometry.setAttribute("color", new THREE.Float32BufferAttribute(colour, 4));
+    const merged = new THREE.LineSegments(geometry, new THREE.LineBasicMaterial({ vertexColors: true, transparent: seeThrough }));
     merged.name = "cyberspace-lines";
+    // Drawn first of the see-through things, as the opaque lines were drawn before all of them: the door glass, the
+    // pictures and the titles still blend over the lines, as before (the opaque lines meeting the glass: the
+    // performance session's picture check).
+    merged.renderOrder = -1;
     root.add(merged);
   }
   return still.length;
@@ -368,6 +412,8 @@ export function createCyberspace(deps: CyberspaceDeps): Cyberspace {
   (grid.material as THREE.Material).transparent = true;
   (grid.material as THREE.Material).opacity = 0.8;
   grid.position.y = 0.01;
+  // Still for good: one draw with the other still lines (`mergeStillLines`).
+  grid.userData.still = true;
   group.add(grid);
   for (const s of [-1, 1]) group.add(lineOf([[s * (HALF - 0.6), 0.03, HALF], [s * (HALF - 0.6), 0.03, WAY_IN_END]], DIM, 0.85));
   group.add(ring(3.2, CYAN), ring(3.4, CYAN, 0.03));
@@ -386,19 +432,29 @@ export function createCyberspace(deps: CyberspaceDeps): Cyberspace {
   // Each hall's title lies on the floor at its mouth (the owner, 2026-12-03: "the hallway titles needs to be on the
   // floor and not on above the user"), read the right way up walking in from the crossing: never overhead, never in
   // the way, and on its own dark plate so it reads against the grid. Nothing to press: it is not a clickable.
-  for (const arm of Object.keys(ARMS) as Arm[]) {
+  // The three on one sheet, one draw where there were three (`cardSheet`, `stillPlanes`). Each title's own plane stays,
+  // named and in its place, never drawn (trials ask where each lies).
+  const arms = Object.keys(ARMS) as Arm[];
+  const titles = cardSheet(arms.map((arm) => ({ lines: [ARMS[arm].section], color: ARMS[arm].color })), 600, 130, 80);
+  arms.forEach((arm, i) => {
     const at = new THREE.Group();
     at.position.set(ARMS[arm].at[0], 0, ARMS[arm].at[1]);
     at.rotation.y = ARMS[arm].turn;
-    const title = card([ARMS[arm].section], ARMS[arm].color, 600, 130, 80);
+    const title = new THREE.Mesh(titles.plane(i), hitArea());
     // Lying flat, its top towards the hall (the hall runs along its own −Z), just inside the mouth.
     title.rotation.x = -Math.PI / 2;
     title.position.set(0, 0.03, -0.6);
-    title.renderOrder = 1;
     title.name = `cyberspace-title-${arm}`;
+    // Nothing to press, so nothing for a ray to meet.
+    title.raycast = () => {};
     at.add(title);
     group.add(at);
-  }
+  });
+  const titlesMesh = new THREE.Mesh(stillPlanes(group, arms.map((arm) => `cyberspace-title-${arm}`)), new THREE.MeshBasicMaterial({ map: titles.map, transparent: true, fog: false }));
+  titlesMesh.name = "cyberspace-titles";
+  titlesMesh.renderOrder = 1;
+  titlesMesh.raycast = () => {};
+  group.add(titlesMesh);
   sign(["Back to your room"], DIM, 0, 3.4, WAY_BACK_AT - 0.2, Math.PI, "cyberspace-sign-back");
 
   // ---- The way back: a lit doorway at the end of the way in.
@@ -1691,8 +1747,18 @@ export function createCyberspace(deps: CyberspaceDeps): Cyberspace {
       for (const arm of ARM_LIST) {
         const h = halls[arm];
         if (!h) continue;
+        // Each gate's place from its parent's, brought up to date once for all of them, where `getWorldPosition` brought
+        // the whole chain up to date again for each gate (the kit's own ranking does the same, NSWP PR 1897; the
+        // performance session's profile, 2026-12-16: 57 µs a frame). The same numbers.
+        let upToDate: THREE.Object3D | null = null;
         for (const gate of h.gates) {
-          gate.group.getWorldPosition(local);
+          const parent = gate.group.parent;
+          if (!parent) continue;
+          if (parent !== upToDate) {
+            parent.updateWorldMatrix(true, false);
+            upToDate = parent;
+          }
+          local.copy(gate.group.position).applyMatrix4(parent.matrixWorld);
           const d = Math.hypot(local.x - eye.x, local.z - eye.z);
           if (d < far) {
             far = d;
