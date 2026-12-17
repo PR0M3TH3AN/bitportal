@@ -9,9 +9,9 @@
  */
 import { createControls } from "nswp-sdk/ui";
 import { mountMenu, portHere } from "nswp-sdk/menu";
-import { homeAgents } from "../shared/agents-home.js";
+import { agentsMe, homeAgents } from "../shared/agents-home.js";
 import { goesAsGuest } from "../shared/look.js";
-import { knownGuest, knownSignedIn, readSignedIn, signIn, signInHost } from "../shared/session.js";
+import { knownGuest, onSignedInChange, readSignedIn, signIn, signInHost } from "../shared/session.js";
 import { loadSettings } from "../shared/settings.js";
 
 const SECTION = "agents";
@@ -24,7 +24,14 @@ interface AgentsPageHooks {
 const hooks: AgentsPageHooks = { state: { ready: false } };
 (window as unknown as { __bitportalTest?: AgentsPageHooks }).__bitportalTest = hooks;
 
-const me = (): string | null => (goesAsGuest() ? null : (knownSignedIn()?.pubkey ?? null));
+const me = (): string | null => agentsMe(goesAsGuest());
+// The window's title says whether they are signed in (BitBrowser's ask, 2026-12-16: its Agents tab logs the title, so a
+// headset's log shows whether the tab opened signed in under the browser's storage partitioning). Kept up to date.
+const titled = (): void => {
+  document.title = me() ? "Agents" : "Agents · Sign in";
+};
+titled();
+onSignedInChange(titled);
 const controls = createControls({ title: "Agents", address: location.host });
 hooks.controls = controls;
 

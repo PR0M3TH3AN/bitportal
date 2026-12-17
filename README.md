@@ -961,6 +961,13 @@ each, in every world. At a desk it is in the menu over whatever world you are in
 menu and Cyberspace's; another world's menu doesn't have it yet, so a world's own headset view says nothing of it.
 A computer shows here once it runs BitPortal Agents' host (nswp-agents, `sessions-channel/host.mjs`).
 
+- **Who it is for.** Whoever BitPortal's own client of the sign-in address says is signed in, the same on every page
+  (the shell's menu, the room, Cyberspace, the Agents page), and the key it seals with. The tab says "Signed in as
+  npub…", so a computer whose host answers only its owner's key shows which key is asking. A sign-in or sign-out made
+  anywhere (this page, another tab, BitLogin's window, a world) shows on the tab at once, with no reload: BitLogin's
+  frames tell one another, and the page's note of who is signed in tells every tab that reads it
+  (`onSignedInChange` in `src/shared/session.ts`). The Agents page's own title says it too: "Agents" signed in,
+  "Agents · Sign in" not. `trials/agents-signed-in.mjs` signs in and out in another tab, over a world, and reads both.
 - **Your computers.** Add one by pasting the npub its host prints when it starts, then the relays it listens on, in
   the box at the bottom of the tab. They are kept on this device, for whoever is signed in. Nothing is added by a message alone:
   a computer that writes to say it is yours is shown as a question, Add or Ignore.
