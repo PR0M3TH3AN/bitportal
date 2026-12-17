@@ -448,21 +448,24 @@ npm run build && npm run trial -- trials/installed.mjs
 
 ## The Library
 
-`/library/` shows every world BitPortal can show you as covers. Each cover is an arch, the same shape as a door, cut
-from the world's own 360 picture, with small marks for where it runs (DESK, PHONE, VR). The owner named it Library on
+`/library/` shows every world BitPortal can show you as covers, laid out like a catalogue. The owner asked for it "more
+serious", so it uses one sans family at regular weights, muted surfaces and few outlines, and green only for Play and
+the filter that's on. Each cover is a plain 16:9 rectangle showing the band around the horizon of the world's own 360,
+drawn at its own aspect, never stretched. The title, one line of summary and small icons for where it runs sit under
+the picture, with nothing on top of it. The owner named it Library on
 2026-12-16, and "Library" is first in the top bar of every page. It reads what the doors page reads: the starter set,
 the lists you follow and what relays say, with the operators' block lists, your mutes and the worlds you put away
 applied. A stranger's world shows once its own site vouches for it. There is no server.
 
-- **What you're on.** Three big switches, Desktop, Mobile and VR, make one radio group. The one this device is
+- **What you're on.** A segmented control, Desktop, Mobile and VR, makes one radio group. The one this device is
   carries "this device" and is picked on your first visit, so a headset's browser opens on VR. Pick another and it's
   kept on this device. "this device" stays on the one you're actually using.
 - **Find.** Search (title, address, hashtags), the 9 most used keywords with More, and features: Gentle, Seated,
   Rooms, Free, Paid. A line under them says what's shown: "15 worlds for VR · #quiet · Gentle".
 - **Sort.** Popular (the default), Newest, A–Z, Top rated.
-- **A world's page** (`/library/#<naddr>`). The 360 comes first, in a wide arch you drag (or arrow-key) to look
+- **A world's page** (`/library/#<naddr>`). The 360 comes first, in a 16:9 viewer you drag (or arrow-key) to look
   around. A strip of pictures appears only when there is more than the 360, so nothing promises what isn't there.
-  Beside it on a desk, and under it on a phone: the title, the address, ✓ Verified when its own site vouches, one big
+  Beside it on a desk, and under it on a phone: the title, the address, "Verified by its own site" when it vouches, one big
   **Play** through the Airlock, Save to your doors, Walk to its door (Cyberspace, searching for it), the price, and
   the facts (runs on, input, comfort, people, rating, saves, status, keywords, who it's for, who announced it). The
   description is headed "As The Grove describes itself" only when the world is verified, and "What the announcement

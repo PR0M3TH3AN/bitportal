@@ -16,7 +16,6 @@ import { accessFor, askAccess, keepAccess, listRelays, loadKeptAccess, strangers
 import { buildCatalog, type Catalog, type Entry, type StarterBundle } from "../shared/catalog.js";
 import { POOL_MOST } from "../shared/cyberspace.js";
 import { detectTier } from "../shared/device.js";
-import { doorArt } from "../shared/door.js";
 import { matchesQuery } from "../shared/find.js";
 import { attachJumpList } from "../shared/jump.js";
 import { followedAuthors, loadFollowed, refreshFollowed, storeFollowed } from "../shared/lists.js";
@@ -31,7 +30,7 @@ import { loadSettings } from "../shared/settings.js";
 import { INSTANCE } from "../shared/instance.js";
 import { cachedVerification, verifyWorld, vouchedNow } from "../shared/verify.js";
 import { askViewer, mutedWorld, type Viewer } from "../shared/viewer.js";
-import { descriptionHeading, FEATURES, hasFeature, RUNS_ON, RUNS_ON_MARKS, RUNS_ON_WORDS, topKeywords, worldDetails, type Feature, type RunsOn, type WorldDetails } from "../shared/world-details.js";
+import { descriptionHeading, FEATURES, hasFeature, RUNS_ON, RUNS_ON_WORDS, topKeywords, worldDetails, type Feature, type RunsOn, type WorldDetails } from "../shared/world-details.js";
 
 const bundle = bundleJson as unknown as StarterBundle;
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
@@ -103,6 +102,12 @@ const DEVICE_ICONS: Record<RunsOn, string> = {
   mobile: '<rect x="7" y="2.5" width="10" height="19" rx="2"/><path d="M11 18.5h2"/>',
   vr: '<path d="M3 8h18v8h-6l-3-3-3 3H3z"/>',
 };
+/** A device's icon, drawn in the text's own colour. */
+function deviceIcon(r: RunsOn): HTMLElement {
+  const box = el("span", { class: "icon", "aria-hidden": "true" });
+  box.innerHTML = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6">${DEVICE_ICONS[r]}</svg>`;
+  return box.firstElementChild as HTMLElement;
+}
 const ON_KEY = "bitportal:library:on";
 const tier = detectTier(navigator.userAgent, (navigator as Navigator & { userAgentData?: { mobile?: boolean } }).userAgentData?.mobile);
 /** What this device is, as best the browser says. Marked "this device". */
@@ -139,6 +144,8 @@ function paintPicture(target: HTMLElement, entry: Entry, asked = false, which?: 
   const world = which === undefined ? entry.world : { ...entry.world, previews: [detailsOf(entry).previews[which]!] };
   const d = decidePreview(world, { asked });
   if (d.show !== "now") return false;
+  // A 360 is shown as its horizon band; anything else fills the box as it is.
+  target.classList.toggle("flat", d.preview.type !== "pano");
   const put = (url: string) => target.style.setProperty("--preview", `url("${url}")`);
   const have = loadedPreview(d.preview.sha256);
   if (have) put(have);
@@ -149,16 +156,19 @@ function paintPicture(target: HTMLElement, entry: Entry, asked = false, which?: 
 function cover(s: Shown, why: string): HTMLAnchorElement {
   const { entry, d } = s;
   const link = el("a", { class: "lw", href: `#${naddrOf(entry)}`, "aria-label": d.title });
-  const art = el("div", { class: "cover", "aria-hidden": "true" }, el("div", { class: "marks" }, ...d.runsOn.map((r) => el("span", { class: "mark" }, RUNS_ON_MARKS[r]))));
-  art.style.setProperty("--door-c", doorArt(entry.id).skyLow);
+  const art = el("div", { class: "cover", "aria-hidden": "true" });
   const paint = () => paintPicture(art, entry);
   if (pictureWatch) {
     (art as HTMLElement & { paint?: () => void }).paint = paint;
     pictureWatch.observe(art);
   } else paint();
-  link.append(...[art, el("h3", { "aria-hidden": "true" }, d.title), el("div", { class: "host", "aria-hidden": "true" }, d.host), d.summary ? el("div", { class: "sum", "aria-hidden": "true" }, d.summary) : null, why ? el("div", { class: "why", "aria-hidden": "true" }, why) : null].filter((x): x is HTMLDivElement => x !== null));
+  // Nothing over the picture: the title, one line of what it is, and where it runs, under it.
+  const runs = el("span", { class: "runs", title: d.runsOn.map((r) => RUNS_ON_WORDS[r]).join(", ") }, ...d.runsOn.map(deviceIcon));
+  link.append(art, el("h3", { "aria-hidden": "true" }, d.title));
+  if (d.summary) link.append(el("div", { class: "sum", "aria-hidden": "true" }, d.summary));
+  link.append(el("div", { class: "foot-row", "aria-hidden": "true" }, runs, why ? el("span", { class: "why" }, why) : null));
   // The title is the link's name; what else the cover says is its description.
-  if (why || d.summary) link.title = [d.summary, why].filter(Boolean).join(" · ");
+  link.title = [d.summary, `Runs on ${d.runsOn.map((r) => RUNS_ON_WORDS[r]).join(", ") || "unknown"}`, why].filter(Boolean).join(" · ");
   link.addEventListener("click", () => (shelfScroll = scrollY));
   return link;
 }
@@ -180,9 +190,8 @@ function drawDevices(all: readonly Shown[]): void {
       localStorage.setItem(ON_KEY, r);
       draw();
     });
-    const icon = el("span", { "aria-hidden": "true" });
-    icon.innerHTML = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6">${DEVICE_ICONS[r]}</svg>`;
-    box.append(el("label", { class: "dev" }, input, icon, el("span", {}, RUNS_ON_WORDS[r], el("small", {}, `${n} ${n === 1 ? "world" : "worlds"}`)), r === here ? el("span", { class: "this" }, "this device") : null));
+    const meta = el("span", { class: "meta" }, `${n} ${n === 1 ? "world" : "worlds"}`, r === here ? el("span", { class: "here-mark" }, " · this device") : null);
+    box.append(el("label", { class: "dev" }, input, deviceIcon(r), el("span", {}, el("span", { class: "name" }, RUNS_ON_WORDS[r]), meta)));
   }
 }
 
@@ -276,8 +285,7 @@ function storePage(entry: Entry): HTMLElement {
   const pics = d.previews;
   let showing = 0;
   const hero = el("div", { class: "hero360", role: "img", tabindex: "0" });
-  hero.style.setProperty("--door-c", doorArt(entry.id).skyLow);
-  const hint = el("span", { class: "hint", "aria-hidden": "true" }, "360° · drag to look around");
+  const caption = el("p", { class: "caption", "aria-hidden": "true" }, "A 360° picture. Drag to look around.");
   const show = (i: number, asked = false) => {
     showing = i;
     const p = pics[i];
@@ -289,7 +297,7 @@ function storePage(entry: Entry): HTMLElement {
     if (!p) return;
     if (!asked && entry.world.contentWarning !== undefined) {
       hero.classList.add("held");
-      const see = el("button", { class: "button", type: "button" }, "Show the picture");
+      const see = el("button", { class: "quiet", type: "button" }, "Show the picture");
       see.addEventListener("click", () => {
         hero.classList.remove("held");
         show(i, true);
@@ -297,7 +305,7 @@ function storePage(entry: Entry): HTMLElement {
       hero.append(el("span", {}, `${d.title} carries a content warning, so its picture waits until you ask.`), see);
       return;
     }
-    if (pano) hero.append(hint);
+    caption.hidden = !pano;
     paintPicture(hero, entry, asked, i);
   };
   let pan = 0;
@@ -324,7 +332,7 @@ function storePage(entry: Entry): HTMLElement {
     e.preventDefault();
     setPan(pan + (e.key === "ArrowLeft" ? 40 : -40));
   });
-  media.append(hero);
+  media.append(hero, caption);
   if (pics.length + d.media.length > 1) {
     const strip = el("div", { class: "strip", role: "group", "aria-label": "Pictures" });
     pics.forEach((p, i) => {
@@ -342,7 +350,11 @@ function storePage(entry: Entry): HTMLElement {
 
   // The side: what it is, Play, and the facts.
   const side = el("aside", { class: "side", "aria-label": "About this world" });
-  const vouch = el("p", { class: d.verified ? "ok" : "unvouched" }, d.verified ? "✓ Verified for this site" : "Checking its own site…");
+  const vouch = el("p", { class: d.verified ? "ok" : "unvouched" });
+  if (d.verified) {
+    vouch.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>';
+    vouch.append("Verified by its own site");
+  } else vouch.textContent = "Checking its own site…";
   if (!d.verified)
     void verifyWorld(entry.id, entry.world).then((r) => {
       if (storeShown !== entry.id) return;
@@ -351,16 +363,17 @@ function storePage(entry: Entry): HTMLElement {
     });
   const play = el("a", { class: "button primary play", href: buildAirlockUrl(new URL("/go/", location.origin).href, { naddr, url: d.url }) }, "Play");
   play.addEventListener("click", () => rememberLeft({ id: entry.id, from: "list" }));
-  const keep = el("button", { class: "button", type: "button" }, isSaved(saved, entry.id) ? "Take off your doors" : "Save to your doors");
+  const keep = el("button", { class: "quiet", type: "button" }, isSaved(saved, entry.id) ? "Take off your doors" : "Save to your doors");
   keep.addEventListener("click", () => {
     saved = isSaved(saved, entry.id) ? removeSaved(saved, entry.id) : addSaved(saved, entry, Date.now());
     storeSaved(saved);
     keep.textContent = isSaved(saved, entry.id) ? "Take off your doors" : "Save to your doors";
   });
-  const walk = el("a", { class: "button", href: `/walk/cyberspace/#q=${encodeURIComponent(d.title)}` }, "Walk to its door");
+  const walk = el("a", { class: "quiet", href: `/walk/cyberspace/#q=${encodeURIComponent(d.title)}` }, "Walk to its door");
   const price = d.price.free ? "Free" : "Paid: its price is in its listing, which this page can't show yet";
-  const facts: [string, string][] = [
-    ["Runs on", d.runsOn.map((r) => RUNS_ON_WORDS[r]).join(" · ") || "Its maker doesn't say"],
+  const runsOn: string | Node = d.runsOn.length ? el("span", { class: "runs-words" }, ...d.runsOn.map((r) => el("span", {}, deviceIcon(r), RUNS_ON_WORDS[r]))) : "Its maker doesn't say";
+  const facts: [string, string | Node][] = [
+    ["Runs on", runsOn],
     ["Input", d.input.join(", ") || "Its maker doesn't say"],
     ["Comfort", d.comfort.join(", ") || "Its maker doesn't say"],
     ["People", d.rooms ? "Shared rooms: meet others here" : "On your own"],
