@@ -34,6 +34,9 @@ export function threads(agents: Agents, settings: () => void) {
   const copies = el<HTMLDetailsElement>("copies");
   const groups = el("groups");
   const record = el("record");
+  const recent = el("recent");
+  const retry = recent.querySelector("button")!;
+  retry.onclick = () => { if (selected) void agents.open(selected.host,selected.id); };
   const search = el<HTMLInputElement>("search");
   const remote = el<HTMLAnchorElement>("remote");
   const filters = panel.querySelectorAll<HTMLButtonElement>("nav button");
@@ -114,6 +117,8 @@ export function threads(agents: Agents, settings: () => void) {
     generation++;
     stopAudio();
     selected = null;
+    recent.hidden = true;
+    recent.querySelector("span")!.textContent = "";
     agents.close();
     draft.value = hint = previousLines = "";
     updateInk();
@@ -215,7 +220,14 @@ export function threads(agents: Agents, settings: () => void) {
         if (s.state === "working" && !v.trouble) meta.className = "busy spinning";
         const name = document.createElement("span");
         name.textContent = item.title = label(s);
-        item.append(name, meta);
+        item.append(name);
+        if (s.preview) {
+          const excerpt = document.createElement("small");
+          excerpt.className = "excerpt";
+          excerpt.textContent = s.preview;
+          item.append(excerpt);
+        }
+        item.append(meta);
         item.onclick = () => choose(host, s);
         folder.append(item);
         count++;
@@ -291,7 +303,13 @@ export function threads(agents: Agents, settings: () => void) {
     suggest.hidden = !!attachment || !can || !!offline || !!draft.value || pending.has(key) || !!voice && voice.state !== "idle" ||
       s.state === "working" || s.state === "asks" || !info.suggestion || info.suggestion === used.get(key);
     el("prompt").textContent = suggest.hidden ? "" : info.suggestion!;
-    button("earlier").hidden = !agents.earlier(host, id);
+    const history = agents.historyStatus?.(host,id);
+    recent.hidden = !history;
+    const words = recent.querySelector("span")!;
+    if (words.textContent !== history?.text) words.textContent = history?.text ?? "";
+    words.classList.toggle("spinning", !!history?.loading);
+    retry.hidden = !history?.retry;
+    button("earlier").hidden = !agents.earlier(host, id) || !!history?.loading;
     const lines = agents.lines(host, id);
     const signature = JSON.stringify(lines);
     if (signature === previousLines) return;

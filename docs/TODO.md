@@ -8,6 +8,7 @@ waits for. A finished item becomes `- [x]` in the pull request that finishes it.
 ## To do
 
 ### [Agents in VR](plans/agents-workspace.md)
+- [x] Show thread previews and sync status. Load roughly 20 conversation entries on open, with bounded automatic paging and manual earlier history.
 - [x] Dedicated phone, desktop and BitBrowser interface with its own sign-in screen and home-screen launch. Keep the world menu intact.
 
 - [x] Pair BitAgents and reconcile the encrypted computer list between browsers. Offer Find my computers on a new device.

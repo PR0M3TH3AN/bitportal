@@ -553,6 +553,12 @@ async function agentsPage() {
     await hud.locator("#draft").fill("");
   }
   if (process.env.SHOTS) await shoot(page, "threads");
+  if (runner) {
+    check("page: thread list previews a real response", await hud.locator("#groups .excerpt").count() > 0);
+    check("page: the latest 20 conversation entries are loaded", await until(async () =>
+      (await hud.locator("#recent").innerText()).includes("20 messages loaded") &&
+      await hud.locator("#lines article.user, #lines article.agent").count() === 20), await hud.locator("#recent").innerText());
+  }
   const beforeVoice = calls().filter(c => c.step === "turn").length;
   await hud.locator(".read").last().click();
   check("page: CHIMERA creates real local audio without using the browser voice", await until(() =>

@@ -151,7 +151,7 @@ const vaultOf = (sk: Uint8Array): AgentsVault => ({
 });
 
 /** A relay in memory, and a host on it that answers as the hosts do (agents-hosts.md): sealed by its own key. */
-function standIns(o: { authFirst?: boolean; authLate?: boolean } = {}) {
+function standIns(o: { paged?: boolean; authFirst?: boolean; authLate?: boolean } = {}) {
   const stored: core.NostrEvent[] = [];
   const subs: { ws: AgentsSocket & { deliver(m: unknown[]): void }; id: string; p: string }[] = [];
   const heard: { verb: string; content: Record<string, unknown> }[] = [];
@@ -178,6 +178,12 @@ function standIns(o: { authFirst?: boolean; authLate?: boolean } = {}) {
     const content = JSON.parse(rumor.content);
     heard.push({ verb, content });
     if (verb === "list") await reply(rumor.pubkey, "state", { host: "laptop", at: now(), sessions: [{ id: SESSION, kind: "claude", where: "saved", title: "Saved: the menu text", folder: "/home/x", state: "stopped", updated: now() - 60, can: ["send", "wake"] }, { id: "b2222222-2222-4222-8222-222222222222", kind: "codex", where: "desktop", title: "Asks", folder: "/home/x", state: "asks", updated: now(), can: ["send"] }] }, rumor.id);
+    if (verb === "open" && o.paged) {
+      const n = Number(content.before ?? 25);
+      const turns = Array.from({length:5}, (_,i) => ({who:"agent", words:String(n-4+i), steps:["Tool A","Tool B"]}));
+      await reply(rumor.pubkey,"messages",{session:content.session, turns, before:content.before, older:n-5, at:now()},rumor.id);
+      return;
+    }
     if (verb === "open" && !content.before) {
       await reply(rumor.pubkey, "result", { ok: true }, rumor.id);
       await reply(rumor.pubkey, "messages", { session: content.session, at: now(), state: "asks", turns: [{ who: "user", at: new Date((now() - 60) * 1000).toISOString(), words: "Paint the door." }, { who: "agent", at: new Date((now() - 30) * 1000).toISOString(), words: "Which art?", steps: ["Read: doors/art.md"], asks: { kind: "question", questions: [{ question: "Which door art?", options: ["Oak", "Iron"] }] } }] }, rumor.id);
@@ -446,6 +452,22 @@ describe("a session's record, in step with its app (D337)", () => {
     expect(lines.filter((l) => l.text === "It has finished its turn.").length).toBe(1);
     expect(lines.findIndex((l) => l.sent === "waiting")).toBeGreaterThan(lines.findIndex((l) => l.sent === "here" && l.text.startsWith("x")));
     agents.stop();
+  });
+
+  it("fills a short page up to twenty real messages, excludes steps and stops at the next cursor", async () => {
+    const s = standIns({paged:true});
+    const agents = createAgents({ me: () => OWNER, vault: async () => vaultOf(OWNER_SK), hosts, relays: () => [], socket: s.socket });
+    agents.start();
+    try {
+      await agents.list();
+      await until(() => !!agents.computers()[0]?.state);
+      await agents.open(HOST, SESSION);
+      expect(await until(() => agents.historyStatus!(HOST, SESSION).text === "20 messages loaded")).toBe(true);
+      const lines = agents.lines(HOST,SESSION).filter(l => l.who === "agent");
+      expect(lines.map(l => l.text)).toEqual(Array.from({length:20},(_,i) => String(i+6)));
+      expect(s.heard.filter(h => h.verb === "open")).toHaveLength(4);
+      expect(agents.earlier(HOST,SESSION)).toBe(true);
+    } finally { agents.stop(); }
   });
 
   it("asks for the page before what is shown, once, and keeps it before", async () => {

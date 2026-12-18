@@ -177,3 +177,20 @@ a different account, stop and correct the sign-in before pairing anything again.
   one day for runner replies and seven days for peer chat. Other relays choose what to honor.
   An active inbox can still hit the 500-wrap, 5 MB or network limits before expiry.
   The existing laptop route stays unchanged until both recipients have a verified BitRelay inbox.
+
+### Recent conversation history · 18 December 2026
+
+The owner requested roughly 20 recent messages and a visible way to recognize a
+thread as it syncs. Signed-in Brave reproduced an apparently empty thread and a
+long Codex conversation showing one reply among twenty tool rows. The runner
+had acknowledged the opens. Signing in alone did not guarantee current history.
+
+A paired computer now includes a short visible excerpt in its encrypted list where
+space allows. Only opening a conversation requests the actual transcript. The initial
+read targets 20 conversation entries and looks past large tool runs. The panel can
+follow up to four more byte cursors on a short page. Older material remains available
+through Show earlier. A thread count excludes local pending messages and tool steps.
+The web panel shows progress, an empty state, or Retry. A fresh subscription limits
+old envelopes so yesterday's snapshots do not consume the entire opening allowance.
+The runner skips updates for activity that leaves the visible conversation unchanged.
+No automatic agent turn, new cloud history store or persistent browser transcript.
