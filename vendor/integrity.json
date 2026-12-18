@@ -6,7 +6,7 @@
       "version": "0.1.0",
       "license": "MIT",
       "source": {
-        "commit": "3d4375396d8438792af46d138d004d49b34084a8",
+        "commit": "a9fc3e7e611ceb4a788e942d86b2ce2d5b578658",
         "remote": "https://github.com/PR0M3TH3AN/Nostr-Spatial-Web-Protocol--NSWP-.git"
       },
       "files": {
@@ -23,7 +23,7 @@
         "hands/controller-right.glb": "af5de07b1dee23eeb2e8aff236458e762d8be8bbc1a8c82871e9f1ce56f9a683",
         "hands/hand-left.glb": "0b90da655af1e4e15e33360c33dc924c817248a7f4373cf2ccea116f88a7013a",
         "hands/hand-right.glb": "d6aeada5568943e27986750071d2e72e192697341320cd37c888ec67a562b29f",
-        "nswp-core.js": "6fc14b49c1d6abf4fe06442d7f104efce3f4b7be197b07f26ca90ad1f142274d",
+        "nswp-core.js": "37202e5e883902bac77acf2649c159b24dfcf1c1aab53af99f87a30526239283",
         "prebuilt.mjs": "499da30855b0204a0f143de6e6a63254d03209b588eba37c2fe9ff78668c5131",
         "sdk-types/achievements.d.ts": "8bc8881a70f1155f385b064f998fc4eec44a8a4ab9656a1cee4c26349ff2b3e8",
         "sdk-types/achieving.d.ts": "b77adcdc4abf978aee8384cc622033210e244d48bc6c1340ddc645c790c7f55b",
@@ -91,7 +91,7 @@
         "sdk-types/engine-presence.d.ts": "46c8b9f281ff7ae5850732bc0b7bd488d18f78dee6c79d1f97e874b2810d76a3",
         "sdk-types/engine-room-values.d.ts": "a44ad19dbe836bdec48dd5d16becf9a4d1a878603f41c2fe1373d6ad59bca715",
         "sdk-types/engine-world.d.ts": "e19cb36e9789fee4ea9e9075322efeed6f81427396fc5f9e9d21d5a1aa8e36c2",
-        "sdk-types/engine.d.ts": "19a0cba6483045fdc73190aea4a409599d19d06adc0a9a04318f80f5e2ab6976",
+        "sdk-types/engine.d.ts": "1c8b9fb08cc311aaea019d89e30b804c9829748cb7d06d4c59eff99ceb952043",
         "sdk-types/environment.d.ts": "864ba4f48da282282d731c8556c383699717566bb7f05fa3e17cdc3f1112d8e3",
         "sdk-types/figure.d.ts": "60526ae01b89c4b693aa59cb594a81e3d86f867af21ed2af4d61c4bffb9a6392",
         "sdk-types/file-hosts.d.ts": "b65e5cdf81e2c83f9babb51fea125287b3348ea0ebb3bcc18c974f720b2d9e9c",
@@ -202,7 +202,7 @@
         "sdk-types/room-echo.d.ts": "d941e9c637c369274e2f78650ef8bd3cf47373c38be9ca28e16020ffb4395b14",
         "sdk-types/room-say.d.ts": "3e2865284f1c534d097225bde70e6f02d72aeb9200fd6cd639e625918a8b7efb",
         "sdk-types/room-values.d.ts": "d1539ca7acd11a1d8712c54731de97e49fc0d32c679dca1aa1eddb0a1e06d55e",
-        "sdk-types/room.d.ts": "a27a64e1065682509fca9fb966f1d68a3688a55bf0c5d605c494984dd362ac66",
+        "sdk-types/room.d.ts": "ee737e90186f965bca936949efb495c3a6dc26994dbcd7303e12a42867f1a3c4",
         "sdk-types/said-line.d.ts": "94cf34293689a42d5c05ddcdb6da6d4fa0f43c11b660a950132f640ae6fcb383",
         "sdk-types/save-file.d.ts": "405c954e0a6a3d90a31163c0ba9c47f233ab50b685a7108472dc89b6f60d361e",
         "sdk-types/saves.d.ts": "88f390c063d21e0d2229666afd83ddcddcb88c70b293133fb911ea72dd0db055",
@@ -291,13 +291,14 @@
         "sdk-types/world-details-panel.d.ts": "08b81f488baa610e2318f074e0d7476358ee922cf0d4e91f0762bcb259dbf8e5",
         "sdk-types/world-play.d.ts": "ed6ab4c5a23ef3a2dea2091da4247f681c22145db08a23a1a474ad555267e09c",
         "sdk-types/wormhole.d.ts": "1533b6866fe38a61f8358f29285861d1b39ed17208e2a3511ad15e81c070eec4",
-        "sdk/bag-entry.js": "d02f7f99c666638feef4995a7757c2cba338faee6a6b960396379a216d0ae76d",
+        "sdk/bag-entry.js": "d7a5c2eac7d723d119d40e542dd0891ace0e7907435799e8647bf1262058c4f4",
         "sdk/early.js": "af4ae27b35a127f3d8b02aca52f6614271a0df37073a64519efcdcbbbeeecb55",
-        "sdk/home.js": "b056d9f228a69a178a16cd621f2b928f540d4639c6807b77a321e9c1012e765d",
+        "sdk/home.js": "2d67e7a8d739a1d1ffde160a1c41a9224a019f3e1283c1d7471dd317c2bb0bec",
         "sdk/keep-open.js": "98057bf83407d921c5e75de11e7828d82351b9186904ef11eed78bf828ca416b",
         "sdk/menu-above.js": "f22f174c212c4d47547e3d08b5fa7abf0f36a6b09fdfd7e55e205ce9c853f3a4",
         "sdk/menu.js": "050a9ff26f7d3e42da06cad494e574fb2988573548c7a78440f74dd7c1b04081",
         "sdk/music.js": "18c623c99d136a886b891178c863c5bb7269ee5196037609459869cd2cddcafd",
+        "sdk/shared-3573AV5D.js": "25c98a0627706edab6a09e8559030f1fb3f84483e958d4b6adef96998dfb190a",
         "sdk/shared-36B4AUSG.js": "dd2fe28a7e54259a3dbc0b38e3153485e6bc31dc6a67495a9f2ce6e8bb4ce1f3",
         "sdk/shared-37SWHOGB.js": "caf808cadd75f59f4815902b729ee5ec1a13fad0e25b133245e3ce6545cfb523",
         "sdk/shared-5IOSNYD4.js": "73e8f3b9210f22a7d12613fc26d9b1bac7cf4ddeba0f15282ad57589fb7b1167",
@@ -310,15 +311,14 @@
         "sdk/shared-FS7S2K2X.js": "751d0ad4571705220f8de067751274923a4b5ef0be568160c58d8cd1fb0fe776",
         "sdk/shared-GREYRXEQ.js": "15fa79b00bb7e4288ddf5f35173160f336223d12262403296a4880c427c77c55",
         "sdk/shared-GYYAQD76.js": "ece70bc49d2168ac36501de23fc0255ec173212dffe7831b5d39b19d7cfb8ae2",
-        "sdk/shared-JRGU2F6U.js": "2b65579a52fa324ef14e3c83c85a6beaef3a99d3c09a2fa86c0b448bd322a7a4",
         "sdk/shared-KN6B4H3F.js": "3ed95685fffae9c347d626f56dd1c210989496c087c4c37cfdec238dfe360c22",
+        "sdk/shared-LX5BLBFF.js": "2a6df8ab92924b8024a2b0e7ff707d0b3edd46a8748340da354fff0b35e288bc",
         "sdk/shared-MAGAE4DK.js": "00abb8de377aefa8c9747f1a863bf9693451510d5d08667df14768a3a3d386d6",
         "sdk/shared-OWXL2DL4.js": "146c54add32f45093b021ab3efb3d471188705781c00a27ed43fb25eeef1dd9e",
-        "sdk/shared-PJYBWVIM.js": "2d26f15295f3331d35e2c021fc6cea534dc39afc0d93dc84f29abb362a458ac1",
         "sdk/shared-QLSLERQ3.js": "eb4a8e71a94c3b9ea153fda5aceddf26646c6a12c0c036f6a031b9a46410d2dd",
         "sdk/shared-W7K55XR5.js": "9c8b4804562ee8008c69f92a0ccf9ba5c009af564f567ffb2650ba6b59370fbc",
         "sdk/terminal.js": "2840b0c0bffc5ddf5f3828b2d7dc77bf631306ed1e3be1ba563b46db1187cc48",
-        "sdk/three.js": "2d5a3cbed31d59cdb0e496173968f98fc2605f12daeddc7d4822c317dd675993",
+        "sdk/three.js": "a6d11769a79d54353fb09f8f3641140f09b27f013cbb3a9c2fb0ebf8cc8d4c4f",
         "sdk/ui.js": "18588ef2ff0b0694919ab2d769ee4d8904b3239ec13241faf135fb54f24202f6",
         "sounds/README.md": "ad3e76864dc66df09ba2c9f8bf2ae4c731f1d0b313a8c96b3ce96c711734a8cd",
         "sounds/cues/arrive.mp3": "de2114184a9f93622f4399022682df33eda13d7395307b3113be6ef1966cb67b",
@@ -375,7 +375,7 @@
         "types/carry.d.ts": "b4086301608fdc5b74e93320f7d09a5ccba998390e6badeecc05340aa87b70ac",
         "types/cast.d.ts": "babb5f221a046a609d37ece63478fd7180481aa55900097350a3cc3e720d8239",
         "types/chat.d.ts": "e4afd356148a66ecc9aeecd480cb86f43d580203cec4abf7554a9d5ef24ba3b9",
-        "types/constants.d.ts": "d8c7d2fed6b1502c3859cc197997769b4514a7708d4e3dff0a324282a0da9c0e",
+        "types/constants.d.ts": "4ba3d31f03145fa4b3e3fd9c2985de3043ddac9e79c3324d881bf09168cd7beb",
         "types/destination.d.ts": "5362cc720826df799c407821b617e08b054b0b084ae649a6729d91da8905a92f",
         "types/discovery.d.ts": "4ee7b03cdfed6f131a9387e248b98f3b7e9c15d765b712fee99a6f8434fd9bde",
         "types/door-glow.d.ts": "421037553e5ab17315a9c1b84813547d68a0d366dc169a813a7cded49442d5fb",
@@ -546,6 +546,22 @@
         "LICENSE": "23e1f76916d6a20d0e370fc6ac6288b3e68f4a2c426db6b7389260f2c5ab9396",
         "core.js": "5bb4e1ff20b7b768d1fffd49830beaf8005622730b1e2712fd269ac4fd3a33b4",
         "nostr.js": "6f2c6e5240d28d88041789895564580afdf08b153374639f10f64a36d3e81b6c"
+      }
+    },
+    "chimera": {
+      "path": "vendor/chimera",
+      "version": "60ae9f923081de6e465f4b25f93d50a475d6c09f",
+      "license": "MIT and CMUdict",
+      "source": {
+        "commit": "ed9be0f5dc44488a372dd6127fd01c2c11c0b8db",
+        "remote": "https://github.com/PR0M3TH3AN/Nostr-Spatial-Web-Protocol--NSWP-.git"
+      },
+      "files": {
+        "CHIMERA-LICENSE.txt": "0b8d6e0649e7b2068a8300cafb9ebded80d9a0fe99e699b96538ba0a8c5236b1",
+        "CMUDICT-LICENSE.txt": "bd4ce8e44170a5f9f481310ca85c51de3c4f851a65e679b40e603b143bd3542a",
+        "chimera.wasm": "a6153a7c7bab6a6fa7fdf53f3c6438d1bd525237c1178cda9ff1c89264539de7",
+        "cmudict.txt.gz": "336293a10a93c3ba183483308a22eab8e2b6a5e1ac91262dd0d3d4b85da285b5",
+        "worker.js": "359b199b1f80acef87ad0c529ac6a9dde91982259e74613dd878dca71ad79f1c"
       }
     }
   }

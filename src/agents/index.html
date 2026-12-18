@@ -7,11 +7,85 @@
 <meta name="robots" content="noindex">
 <title>Agents · BitPortal</title>
 <link rel="icon" href="/favicon.svg" type="image/svg+xml">
-<link rel="manifest" href="/manifest.webmanifest">
+<link rel="manifest" href="/agents.webmanifest">
+<meta name="theme-color" content="#080e15">
+<meta name="apple-mobile-web-app-title" content="Agents">
+<link rel="apple-touch-icon" href="/mark/mark-tile-192.png">
 <link rel="stylesheet" href="/bitportal.css">
+<link rel="stylesheet" href="/agents.css">
 </head>
 <body class="walk agents-page">
-<!-- Agents, a page of its own (src/agents/main.ts): the visitor's Claude Code and Codex sessions, in the menu's Agents tab. -->
+<main id="setup" class="agents-page-menu" hidden>
+  <section aria-labelledby="heading">
+    <h1><span class="glyph" aria-hidden="true"></span><span id="heading">Agents</span></h1>
+    <p id="intro"></p>
+    <div id="actions"></div>
+    <p id="feedback" role="status"></p>
+  </section>
+</main>
+<main id="threads" hidden>
+  <aside aria-label="Threads">
+    <header><span class="glyph" aria-hidden="true"></span><strong>Agents</strong></header>
+    <nav aria-label="Filter by agent">
+      <button data-kind="all" aria-pressed="true">All</button>
+      <button data-kind="codex" aria-pressed="false">Codex</button>
+      <button data-kind="claude" aria-pressed="false">Claude</button>
+    </nav>
+    <select id="machines" aria-label="Filter by computer" hidden></select>
+    <input type="search" id="search" placeholder="Search threads" aria-label="Search threads">
+    <div id="groups"></div>
+    <details id="copies" hidden><summary>Agent messages</summary><small>Signed copies. Check the sender before trusting a message.</small><div></div></details>
+    <button id="computers">Computers</button>
+  </aside>
+  <section id="chat" aria-label="Conversation">
+    <header>
+      <button id="toggle" aria-label="Hide threads" title="Hide threads">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 4h18v16H3z M10 4v16"/></svg>
+      </button>
+      <div><strong id="title">Choose a thread</strong><div id="detail"></div></div>
+    </header>
+    <div id="recent" hidden><span role="status"></span><button type="button" hidden>Retry</button></div>
+    <div id="record" tabindex="0" aria-label="Message history">
+      <button id="earlier" hidden>Show earlier</button>
+      <div id="lines"></div>
+    </div>
+    <footer>
+      <div id="exchange" role="status" hidden><span></span> <button type="button">Cancel return</button></div>
+      <div id="status" role="status"></div>
+      <a id="remote" target="_blank" rel="noopener noreferrer" hidden>Continue in Claude at claude.ai ↗</a>
+      <div id="suggest" hidden>
+        <p id="prompt"></p>
+        <button type="button" id="use">Use suggestion</button>
+        <button type="button" id="accept">Send</button>
+      </div>
+      <form hidden>
+        <select id="model" aria-label="Model for the next message" hidden></select>
+        <section id="drawing" aria-label="Drawing preview"></section>
+        <div id="outgoing" class="attachment" hidden></div>
+        <textarea rows="2" id="draft" aria-label="Message" placeholder="Message"></textarea>
+        <div>
+          <input id="file" type="file" accept=".txt,.md,.json,.png,.jpeg,.jpg,.webp,.gif,.mp3,.wav,.webm,.m4a,.ogg,.mp4" hidden>
+          <button type="button" id="attach" aria-label="Attach a file or Forge drawing" title="Pictures, audio or video under 2 MB, text or a Forge drawing">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v16M4 12h16"/></svg>
+          </button>
+          <button type="button" id="voice">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5a3 3 0 0 1 6 0v6a3 3 0 0 1-6 0z M5 10a7 7 0 0 0 14 0 M12 17v4 M8 21h8"/></svg>
+            <span>Dictate</span>
+          </button>
+          <button id="send">Send <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21V4 M5 11l7-7 7 7"/></svg></button>
+        </div>
+      </form>
+    </footer>
+  </section>
+  <dialog id="consult" aria-labelledby="peer-title">
+    <h2 id="peer-title">Ask another agent</h2>
+    <label>Send to<select aria-label="Destination thread"></select></label>
+    <label>Share this text<textarea rows="5"></textarea></label>
+    <label><input type="checkbox"> Send one reply back to the original thread</label>
+    <p>Uses one agent turn, or two with a reply back. Switching threads or leaving the app cancels the return.</p>
+    <form method="dialog"><button>Cancel</button><button type="button" id="ask-peer" disabled>Ask agent</button></form>
+  </dialog>
+</main>
 <script type="module" src="/agents/main.js"></script>
 </body>
 </html>

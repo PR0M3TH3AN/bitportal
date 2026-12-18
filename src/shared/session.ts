@@ -143,12 +143,12 @@ export const RELAY_SIGN_IN_KIND = 22242;
 
 export function permissionsFor(reserved: boolean, more: readonly Ask[] = []): AppPermissions {
   const messages = more.includes("messages");
-  const sign = [1, ...(more.includes("people") ? [FOLLOWS_KIND] : []), ...(more.includes("bag") ? [BAG_KIND] : []), ...(more.includes("report") ? [REPORT_SIGN_KIND] : []), ...(messages ? [SEAL_KIND, MESSAGE_RELAYS_KIND, RELAY_SIGN_IN_KIND] : []), ...(reserved ? RESERVED_KINDS : []), 30004, 30078, 37300, RATING_KIND].sort((a, b) => a - b);
+  const sign = [1, ...(more.includes("people") ? [FOLLOWS_KIND] : []), ...(more.includes("bag") ? [BAG_KIND] : []), ...(more.includes("report") ? [REPORT_SIGN_KIND] : []), ...(messages ? [SEAL_KIND, MESSAGE_RELAYS_KIND, RELAY_SIGN_IN_KIND] : []), ...(more.includes("agent-files") ? [24242] : []), ...(reserved ? RESERVED_KINDS : []), 30004, 30078, 37300, RATING_KIND].sort((a, b) => a - b);
   return { name: "BitPortal", sign, appData: ["bitportal/"], read: [...(messages ? [SEAL_KIND, WRAP_KIND] : []), 30078] };
 }
 
 /** What BitPortal asks a visitor for only when they first use it, by name. */
-export type Ask = "people" | "messages" | "bag" | "report";
+export type Ask = "people" | "messages" | "bag" | "report" | "agent-files";
 const ASKS: readonly Ask[] = ["people", "messages", "bag", "report"];
 const ASKS_KEY = "bitportal:asks";
 
@@ -654,7 +654,8 @@ export async function askFor(what: Ask): Promise<"allowed" | "declined" | "block
   }
   if (ok) {
     waitingFor = null;
-    keepAsks([...asks(), what]);
+    // File proof is needed only on a Send with media. Never include it on a later page or sign-in.
+    if (what !== "agent-files") keepAsks([...asks(), what]);
     settle(c);
     return "allowed";
   }

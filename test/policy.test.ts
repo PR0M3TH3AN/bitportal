@@ -181,9 +181,10 @@ describe("where a visitor signs in to BitPortal itself (owner's decision, 2026-1
     // in Chromium): that is all `models` adds, and it adds no address to reach.
     expect(build).toContain('`connect-src \'self\'${models ? " blob:" : ""} https: wss:`');
     expect(build).toContain(`"script-src 'self'"`);
-    expect(build).not.toContain("wasm-unsafe-eval");
+    expect(build.match(/wasm-unsafe-eval/g)).toHaveLength(1);
+    expect(build).toContain(`{ source: "/agent-voice/worker.js", headers: guards("default-src 'none'; script-src 'wasm-unsafe-eval'; connect-src 'self'; frame-ancestors 'none'") },`);
     // Every page but five is under those rules, and each path is under one set of rules only.
-    expect(build).toContain('{ source: "/((?!(?:walk|go|shell|item-box|computers)(?:/|$)).*)", headers: guards(csp) },');
+    expect(build).toContain('{ source: "/((?!agent-voice/worker[.]js$|(?:walk|go|shell|item-box|computers)(?:/|$)).*)", headers: guards(csp) },');
     // Your computers: the same rules, but that this site itself may frame it (the shell, beside a world). Nobody else.
     expect(build).toContain(`const cspComputers = rulesFor({ framedBy: "'self'", models: true });`);
     expect(build).toContain('{ source: "/computers(/.*)?", headers: guards(cspComputers) },');

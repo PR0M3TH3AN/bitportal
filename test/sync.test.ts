@@ -282,3 +282,38 @@ describe("their computers, kept with their profile (NSWP docs/backlog/your-compu
     expect(JSON.parse(s.unpack!(JSON.stringify([{ pubkey: "not a key", owner: me, name: "x" }, pc(me, 4)]), null, me)!)).toEqual([pc(me, 4)]);
   });
 });
+
+describe("phones and multiple runners", () => {
+  const key = "bitportal:agent-hosts";
+  const vault = profile(6);
+  const host = (name: string) => ({ pubkey: profile(name.charCodeAt(0)).pubkey, owner: vault.pubkey, name, relays: ["wss://relay.bitblocks.network"], addedAt: 1 });
+  it("restores the first computer on an empty phone and merges independent additions without reviving a removed computer", async () => {
+    const { shelf, notes } = relays();
+    const laptop = browser({ [key]: JSON.stringify([host("a")]) });
+    const phone = browser();
+    let now = 10000;
+    const sync = (store: typeof phone) => syncOnce({ store, vault, shelf, now: now += 1000 });
+    expect((await sync(laptop)).sent).toBe(true);
+    expect(notes.get(vault.pubkey)?.content).not.toContain("relay.bitblocks.network");
+    expect((await sync(phone)).took).toContain("agent-hosts");
+    expect(phone.getItem(key)).toEqual(laptop.getItem(key));
+    laptop.setItem(key, JSON.stringify([host("b")]));
+    phone.setItem(key, JSON.stringify([host("a"), host("c")]));
+    await sync(laptop);
+    await sync(phone);
+    await sync(laptop);
+    expect(JSON.parse(laptop.getItem(key)!)).toEqual([host("b"), host("c")]);
+    expect(phone.getItem(key)).toEqual(laptop.getItem(key));
+  });
+  it("never loses an edit while fetching or calls a refused write synced", async () => {
+    const { shelf } = relays();
+    const laptop = browser();
+    const list = JSON.stringify([host("a")]);
+    const refusal = { fetch: async () => { laptop.setItem(key, list); return null; }, put: async () => false };
+    expect((await syncOnce({ store: laptop, vault, shelf: refusal })).why).toBe("unsent");
+    await syncOnce({ store: laptop, vault, shelf });
+    const phone = browser();
+    await syncOnce({ store: phone, vault, shelf });
+    expect(phone.getItem(key)).toEqual(list);
+  });
+});

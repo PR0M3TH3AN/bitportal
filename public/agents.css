@@ -1,0 +1,165 @@
+#threads {
+  --hairline: #263644;
+  --quiet: #a6b7c2;
+  --lit: var(--bitportal-accent);
+  position: fixed;
+  inset: 0;
+  display: grid;
+  grid-template-columns: clamp(184px, 31vw, 332px) minmax(0,1fr);
+  background: var(--bitportal-surface);
+  line-height: 1.44;
+  font-size: 17px;
+  color: var(--bitportal-ink);
+}
+#threads [hidden], #threads[hidden], #threads.expanded aside { display: none; }
+#threads.expanded { grid-template-columns: minmax(0, 1fr); }
+#threads :is(button,input,textarea) { color: inherit; font: inherit; border: 0; padding: 10px; background: none; min-width: 0; }
+#threads button { min-height: 46px; cursor: pointer; }
+#threads button:hover, #threads summary:hover { background: var(--bitportal-raised); }
+#threads :focus-visible { outline: 2px solid var(--lit); outline-offset: -2px; }
+#threads svg { width: 21px; height: 21px; fill: none; stroke: currentColor; stroke-width: 1.8; vertical-align: middle; }
+#threads header { display: flex; align-items: center; gap: 12px; padding: 12px 18px; min-height: 76px; border-bottom: 1px solid var(--hairline); }
+#threads header div { min-width: 0; }
+#threads header strong { display: block; font-size: 19px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#threads aside { display: flex; flex-direction: column; border-right: 1px solid var(--hairline); min-height: 0; min-width: 0; background: #080e15; }
+#threads nav { display: flex; padding: 6px 10px; gap: 2px; }
+#threads nav button { flex: auto; padding: 4px; font-size: 16px; color: var(--quiet); }
+#threads button[aria-pressed=true], #threads button[aria-current=true] { background: #0e2926; color: var(--lit); }
+#threads #machines { min-height: 44px; min-width: 0; margin: 4px 10px; border: 1px solid var(--hairline); border-radius: 8px; color: var(--bitportal-ink); font: inherit; padding: 6px; background: var(--bitportal-raised); }
+#threads #search { padding: 11px; margin: 4px 12px; background: var(--bitportal-raised); font-size: 16px; }
+#threads ::placeholder { color: var(--quiet); }
+#groups { flex: 1; min-height: 0; overflow: auto; padding: 6px 0; }
+#threads #groups small.excerpt { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-size: 14px; }
+#threads #recent { flex: none; padding: 4px 14px; font-size: 14px; color: var(--quiet); }
+#threads #recent button { margin-left: 8px; min-height: 40px; }
+#threads #groups h2 { font-size: 15px; margin: 15px 14px 5px; font-weight: 550; color: var(--quiet); overflow-wrap: anywhere; }
+#groups summary { cursor: pointer; padding: 10px 13px; font-size: 16px; font-weight: 620; overflow-wrap: anywhere; }
+#groups summary::marker { color: var(--quiet); }
+#threads #groups button { display: block; width: 100%; padding: 10px 12px 10px 22px; text-align: left; overflow-wrap: anywhere; }
+#threads #groups button[aria-current=true] { box-shadow: inset 3px 0 var(--lit); }
+#threads small, #detail, #status { font-size: 15px; color: var(--quiet); }
+#threads small { display: block; margin-top: 3px; }
+#threads small.busy { color: var(--lit); }
+#threads #computers { border-top: 1px solid var(--hairline); text-align: left; padding: 15px; }
+#chat { display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: auto auto minmax(0, 1fr) auto; min-height: 0; min-width: 0; }
+#chat header { padding-left: 8px; gap: 6px; }
+#toggle { color: var(--quiet); flex: none; }
+#record { grid-row: 3; overflow: auto; min-height: 0; padding: 20px clamp(14px,4vw,52px); overflow-anchor: none; }
+#record > *, #chat footer { width: 100%; max-width: 760px; margin-inline: auto; }
+#threads #earlier { display: block; color: var(--lit); }
+#threads #earlier[hidden] { display: none; }
+#lines article { white-space: pre-wrap; overflow-wrap: anywhere; margin-bottom: 25px; }
+#lines article.user, #lines article.you { width: fit-content; max-width: 93%; background: #172530; margin-left: auto; padding: 10px 15px; clip-path: var(--notch); }
+#lines article.note { color: var(--quiet); font-size: 15px; }
+#lines b { display: block; font-size: 15px; color: var(--quiet); margin-bottom: 4px; }
+#lines .agent b { color: var(--lit); }
+#chat footer { padding: 8px 18px 16px; max-height: 65dvh; overflow: auto; }
+#status:not(:empty), #remote { display: block; padding: 10px 2px; overflow-wrap: anywhere; }
+#chat form { padding: 6px; background: var(--bitportal-raised); border: 1px solid #394e5d; }
+#chat form:focus-within { border-color: var(--lit); }
+#threads textarea { width: 100%; resize: vertical; max-height: 25dvh; display: block; outline: none; }
+#chat form > div { display: flex; justify-content: space-between; align-items: center; }
+#threads #send { background: var(--lit); color: var(--bitportal-accent-ink); font-weight: 650; padding-inline: 15px; clip-path: var(--notch); }
+#threads button:disabled { opacity: .55; cursor: default; }
+#threads #voice[aria-pressed=true] { color: var(--lit); }
+@media (max-width: 620px) {
+  #threads { font-size: 16px; }
+  #threads nav { padding: 5px 3px; }
+  #threads nav button { font-size: 15px; }
+  #threads #groups button { padding-left: 14px; }
+  #threads header strong { font-size: 17px; }
+  #threads #search { margin-inline: 6px; }
+  #record { padding: 14px 10px; }
+  #chat footer { padding: 6px 9px 10px; }
+  #threads #send { padding-inline: 9px; }
+}
+@media (max-width: 449px) {
+  #threads { grid-template-columns: minmax(0, 1fr); }
+  #threads:not(.expanded) #chat { display: none; }
+}
+#threads button.read { display: block; color: var(--quiet); font-size: 15px; min-height: 40px; padding: 8px 0; }
+#threads button.read:hover { color: var(--lit); }
+#threads .spinning::before {
+  content: "";
+  display: inline-block;
+  width: .75em;
+  height: .75em;
+  margin-right: 6px;
+  border: 2px solid currentColor;
+  border-right-color: transparent;
+  border-radius: 50%;
+  vertical-align: -.08em;
+  animation: agent-spin .95s linear infinite;
+}
+@keyframes agent-spin { to { transform: rotate(1turn); } }
+@media (prefers-reduced-motion: reduce) { #threads .spinning::before { animation: none; } }
+#threads #model { color: inherit; background: var(--bitportal-raised); border: 1px solid #394e5d; font: inherit; min-height: 44px; width: 100%; }
+#suggest { border-left: 2px solid var(--lit); padding-inline: 12px; margin-bottom: 8px; }
+#prompt { margin: 0; max-height: 15dvh; overflow: auto; overflow-wrap: anywhere; }
+#suggest button { color: var(--lit); }
+#detail { overflow-wrap: anywhere; font-size: 14px; }
+.ink { margin: 6px 0; background: #080e15; padding: 8px; }
+.ink canvas { display: block; margin: auto; max-width: 100%; max-height: 13dvh; }
+.ink figcaption { font-size: 14px; max-height: 3em; overflow-y: auto; overflow-wrap: anywhere; }
+#lines details summary { cursor: pointer; color: var(--lit); }
+
+/* The standalone web client and the trusted floating browser panel. */
+#setup[hidden] { display: none; }
+#setup {
+  position: fixed;
+  inset: 0;
+  display: grid;
+  overflow: auto;
+  padding: 28px 20px;
+  color: var(--bitportal-ink);
+  background: var(--bitportal-surface);
+  font-size: 17px;
+  line-height: 1.5;
+}
+#setup section { margin: auto; width: min(100%, 420px); min-width: 0; overflow-wrap: anywhere; }
+#setup h1 { display: flex; gap: 16px; align-items: center; margin: 0; font-size: 32px; }
+#setup .glyph { flex: none; }
+#setup p { margin: 14px 0; color: #afbfca; }
+#setup #intro { margin-bottom: 24px; }
+#actions { display: grid; gap: 9px; grid-template-columns: minmax(0, 1fr); }
+#actions :is(button,input) {
+  width: 100%;
+  min-height: 50px;
+  font: inherit;
+  text-align: left;
+  padding: 12px 16px;
+  border: 1px solid #334654;
+  border-radius: 9px;
+  background: var(--bitportal-raised);
+  color: inherit;
+  overflow-wrap: anywhere;
+}
+#actions input { margin-bottom: 8px; }
+#actions button { cursor: pointer; }
+#actions button.primary { background: var(--bitportal-accent); color: var(--bitportal-accent-ink); border: 0; text-align: center; font-weight: 650; }
+#actions button:hover { filter: brightness(1.15); }
+#actions :focus-visible { outline: 2px solid var(--bitportal-accent); outline-offset: 2px; }
+#setup #feedback:empty { display: none; }
+#setup #feedback { color: var(--bitportal-ink); }
+#threads #groups button > span:first-child { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+
+.reply-tools, #consult form { display: flex; flex-wrap: wrap; align-items: center; gap: 0 16px; }
+#threads button.peer, #threads #exchange button { color: var(--quiet); font-size: 15px; padding-inline: 0; min-height: 40px; }
+#threads button.peer:hover, #threads #exchange button { color: var(--lit); }
+#consult { margin: auto; width: min(92vw, 500px); max-height: 92dvh; padding: 20px; overflow: auto; border: 1px solid #455964; border-radius: 14px; color: inherit; background: var(--bitportal-surface); }
+#consult::backdrop { background: #000a; }
+#consult h2 { font-size: 21px; margin: 0 0 14px; }
+#consult label { display: block; margin-top: 12px; }
+#threads #consult :is(select,textarea) { display: block; margin-top: 6px; padding: 10px; width: 100%; background: var(--bitportal-raised); color: inherit; font: inherit; border: 1px solid #394e5d; outline-offset: 0; }
+#consult input { accent-color: var(--lit); }
+#consult p { font-size: 15px; color: var(--quiet); }
+#consult form { justify-content: flex-end; }
+#threads #ask-peer { background: var(--lit); color: var(--bitportal-accent-ink); font-weight: 650; border-radius: 8px; }
+#copies { padding: 8px 14px; max-height: 42dvh; overflow: auto; border-block-start: 1px solid var(--hairline); }
+#copies summary { cursor: pointer; padding-block: 8px; }
+#copies p { white-space: pre-wrap; overflow-wrap: anywhere; }
+#copies :is(strong,small) { display: block; margin-block: 6px; color: var(--quiet); font-size: 14px; }
+#threads .attachment { overflow-wrap: anywhere; font-size: .88em; max-height: 30dvh; overflow: auto; }
+#threads .attachment :is(img,video,audio) { display: block; max-width: 100%; max-height: 16dvh; margin-block: 5px; }
+#threads .attachment a { display: block; color: inherit; }
+#threads .attachment button { min-height: 44px; }

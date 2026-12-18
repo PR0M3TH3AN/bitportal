@@ -14,8 +14,13 @@ import { getEventHash, isHex64, type UnsignedEvent } from "@nswp/core";
 
 export const AGENTS_KIND = 24140;
 /** What the panel asks of a host. `open` is a session's live words (phase 3 on the hosts' list, brought forward). */
-export type AgentVerb = "list" | "send" | "wake" | "open";
-export const AGENT_VERBS: readonly AgentVerb[] = ["list", "send", "wake", "open"];
+export type AgentVerb = "list" | "send" | "wake" | "open" | "pair" | "unpair" | "status";
+/**
+ * `pair` {code}: the one-time code a host with no owner showed, taken from any key while it lasts; the key that sends
+ * a good one becomes its owner. `unpair` {}: the owner lets it go. `status` {}: its version, name and relays
+ * (nswp-agents A1, agreed 2026-12-17).
+ */
+export const AGENT_VERBS: readonly AgentVerb[] = ["list", "send", "wake", "open", "pair", "unpair", "status"];
 /** What a host says back. */
 export type ReplyVerb = "state" | "result" | "messages";
 const REPLY_VERBS: readonly ReplyVerb[] = ["state", "result", "messages"];
@@ -38,16 +43,22 @@ export interface AgentSession {
   /** Where it runs: Claude's app, terminal or saved; Codex's desktop, cli or saved; or unknown. */
   where: string;
   title: string;
+  preview?: string;
   folder: string;
   state: SessionState;
   /** When it last changed, in seconds. */
   updated: number;
   /** What the host can do with it now: "send", "wake". */
   can: string[];
+  /** The running Claude desktop session's Remote Control page. */
+  remote?: string;
 }
 
 /** A host's list: its computer's name, when, its sessions, and what it couldn't read. */
 export interface HostState {
+  browse?: boolean;
+  history?: boolean;
+  next?: { time: number; id: string };
   host: string;
   at: number;
   sessions: AgentSession[];
@@ -89,7 +100,12 @@ export interface AgentTurn {
   /** A reply he stopped (D337). */
   interrupted: boolean;
 }
-export interface HostMessages {
+export interface ThreadDetail {
+  model?: string;
+  models?: string[];
+  suggestion?: string;
+}
+export interface HostMessages extends ThreadDetail {
   session: string;
   /** When the host read it, in seconds. */
   at: number;
@@ -200,16 +216,21 @@ export function readSession(v: unknown): AgentSession | null {
   if (!s || typeof s !== "object" || !isSessionId(s.id) || (s.kind !== "claude" && s.kind !== "codex")) return null;
   const state = STATES.includes(s.state as SessionState) ? (s.state as SessionState) : "unknown";
   const can = Array.isArray(s.can) ? [...new Set(s.can.filter((c): c is string => c === "send" || c === "wake"))] : [];
+  const app = s.kind === "claude" && s.where === "app";
+  const remote = app && state !== "unknown" && state !== "stopped" && typeof s.remote === "string" &&
+    /^https:\/\/claude\.ai\/code\/session_[0-9A-Za-z]{10,64}$/.test(s.remote) ? s.remote : undefined;
   return {
     id: s.id,
     kind: s.kind,
     where: plainWords(s.where, 20) || "unknown",
     title: plainWords(s.title, AGENTS_TITLE_CHARS),
+    ...(plainWords(s.preview, 96) ? { preview: plainWords(s.preview, 96) } : {}),
     folder: plainWords(s.folder, 300),
     state,
     updated: num(s.updated),
     // Nothing is offered for a session whose state can't be told: a host never sends to one (agents-hosts.md).
-    can: state === "unknown" ? [] : can,
+    can: state === "unknown" ? [] : app ? can.filter((v) => v === "send" && remote) : can,
+    ...(remote ? { remote } : {}),
   };
 }
 
@@ -229,7 +250,11 @@ export function readState(c: Record<string, unknown>): HostState | null {
       if (w && /^[a-z]{1,20}$/.test(k)) missing[k] = w;
     }
   }
-  return { host: plainWords(c.host, 40), at: num(c.at), sessions, started: c.started === true, missing, cut: c.cut === true };
+  const cursor = c.next as Record<string, unknown> | undefined;
+  const next = cursor && isSessionId(cursor.id) && Number.isSafeInteger(cursor.time) && Number(cursor.time) >= 0
+    ? { time: Number(cursor.time), id: cursor.id } : null;
+  return { ...(c.browse === true ? { browse: true } : {}), ...(c.history === true ? { history: true } : {}),
+    ...(next ? { next } : {}), host: plainWords(c.host, 40), at: num(c.at), sessions, started: c.started === true, missing, cut: c.cut === true };
 }
 
 /** A host's result, read. */
@@ -272,7 +297,12 @@ export function readMessages(c: Record<string, unknown>): HostMessages | null {
       turns.push({ who: t.who, at: Number.isFinite(when) ? Math.floor(when / 1000) : 0, words, cut: count(t.cut, 1e9), steps, asks, command: t.who === "user" && t.command === true, interrupted: t.who === "agent" && t.interrupted === true });
   }
   const state = c.state === "working" || c.state === "asks" || c.state === "idle" || c.state === "stopped" || c.state === "unknown" ? c.state : null;
-  return { session: c.session, at: typeof c.at === "number" && Number.isFinite(c.at) ? Math.floor(c.at) : 0, state, turns, earlier: count(c.earlier, 1e6), older: count(c.older, Number.MAX_SAFE_INTEGER), before: count(c.before, Number.MAX_SAFE_INTEGER), why: plainWords(c.why, 300) };
+  const valid = (v: unknown): v is string => typeof v === "string" && /^[a-zA-Z0-9][a-zA-Z0-9_.:-]{0,79}$/.test(v);
+  const models = Array.isArray(c.models) ? [...new Set(c.models.filter(valid).slice(0, 20))] : [];
+  const suggestion = !c.before && !c.why && turns.at(-1)?.who === "agent" && (state === "idle" || state === "stopped") &&
+    typeof c.suggestion === "string" && c.suggestion.length <= 1000 ? plainText(c.suggestion, 1000) : "";
+  return { ...(valid(c.model) ? { model: c.model } : {}), ...(models.length ? { models } : {}), ...(suggestion ? { suggestion } : {}),
+    session: c.session, at: typeof c.at === "number" && Number.isFinite(c.at) ? Math.floor(c.at) : 0, state, turns, earlier: count(c.earlier, 1e6), older: count(c.older, Number.MAX_SAFE_INTEGER), before: count(c.before, Number.MAX_SAFE_INTEGER), why: plainWords(c.why, 300) };
 }
 
 /** How a state reads to a person. */
@@ -285,8 +315,28 @@ export const kindWords = (k: AgentSession["kind"]): string => (k === "claude" ? 
 
 /** How a delivery step reads, for the visitor's own words to a session. */
 export function deliveryWords(r: HostResult): string {
+  if (!r.ok && r.delivery === "unknown") return "Delivery uncertain. Check the conversation before retrying.";
   if (!r.ok) return r.why ? `Not sent: ${r.why}` : "Not sent.";
   const step =
     r.delivery === "queued" ? "Waiting in its queue" : r.delivery === "started" ? "It has started on it" : r.delivery === "completed" ? "It has finished its turn" : r.delivery === "failed" ? "Its turn failed" : r.delivery === "stopped" ? "Its turn was stopped" : r.delivery === "unknown" ? "It may have been queued: the computer can't tell" : "Taken";
   return r.why ? `${step}. ${r.why}` : `${step}.`;
+}
+
+export interface PeerCopy {
+  id: string; from: string; to: string; text: string; at: number; expires: number;
+}
+
+/** A signed seal identifies the sender of a copy. A copy can never add a host or start a turn. */
+export function peerCopy(raw: unknown, owner: string, signer: string, expires: number, now: number): PeerCopy | null {
+  const r = raw as UnsignedEvent & { id: string };
+  if (!r || r.kind !== 14 || r.pubkey !== signer || !isHex64(signer) || signer === owner ||
+    !Number.isSafeInteger(r.created_at) || r.created_at > now + 120 || !Number.isSafeInteger(expires) ||
+    expires <= now || expires > now + 366 * 86400 || !Array.isArray(r.tags) ||
+    !r.tags.every(t => Array.isArray(t) && t.every(w => typeof w === "string")) || typeof r.content !== "string") return null;
+  const cc = r.tags.filter(t => t[0] === "nswp-cc");
+  const p = r.tags.filter(t => t[0] === "p");
+  const to = cc[0]?.[1];
+  if (cc.length !== 1 || !isHex64(to) || !isHex64(cc[0]?.[2]) || to === owner || to === signer ||
+      p.length !== 1 || p[0]?.[1] !== owner || getEventHash(r) !== r.id) return null;
+  return { id: r.id, from: signer, to, text: plainText(r.content, AGENTS_MOST_TEXT), at: r.created_at, expires };
 }

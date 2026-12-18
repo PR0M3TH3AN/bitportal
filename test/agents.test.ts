@@ -2,8 +2,8 @@
 // the messages as nswp-agents writes them, the visitor's computers, and a whole exchange with a host sealed for real.
 import { describe, expect, it } from "vitest";
 import * as core from "@nswp/core";
-import { AGENTS_KIND, buildCommand, deliveryWords, readMessages, readReply, readState } from "../src/shared/agents-format.js";
-import { addAgentHost, hostsOf, parseAgentHosts, readHostLine, removeAgentHost, AGENT_HOST_LIMIT } from "../src/shared/agent-hosts.js";
+import { AGENTS_KIND, buildCommand, deliveryWords, readMessages, readReply, readSession, readState } from "../src/shared/agents-format.js";
+import { withLegacyRelays, addAgentHost, hostsOf, parseAgentHosts, readHostLine, removeAgentHost, AGENT_HOST_LIMIT } from "../src/shared/agent-hosts.js";
 import { createAgents, type AgentsSocket, type AgentsVault } from "../src/shared/agents.js";
 import { computerWords, sessionWords } from "../src/shared/agents-controls.js";
 import pinned from "./fixtures/agents-format-e1cf7d2.json";
@@ -13,6 +13,15 @@ const HOST_SK = new Uint8Array(32).fill(42);
 const OWNER = core.getPublicKey(OWNER_SK);
 const HOST = core.getPublicKey(HOST_SK);
 const SESSION = "a1111111-1111-4111-8111-111111111111";
+
+it("accepts only bounded model choices and suggestions for the latest idle reply", () => {
+  const page = { session: SESSION, state: "idle", turns: [{ who: "agent", words: "Done" }], model: "basic", models: ["basic", "--bad", "basic"], suggestion: "Check this" };
+  expect(readMessages(page)).toMatchObject({ model: "basic", models: ["basic"], suggestion: "Check this" });
+  expect(readMessages({ ...page, before: 1 })?.suggestion).toBeUndefined();
+  expect(readMessages({ ...page, state: "working" })?.suggestion).toBeUndefined();
+  expect(readMessages({ ...page, turns: [] })?.suggestion).toBeUndefined();
+  expect(readState({ sessions: [], history: true, next: { time: -1, id: SESSION } })?.next).toBeUndefined();
+});
 
 describe("the messages, as nswp-agents writes them (its own message(), at e1cf7d2)", () => {
   it("writes a command exactly as the hosts' own format does: kind, tags in order, content, and so the same id", () => {
@@ -47,7 +56,7 @@ describe("the messages, as nswp-agents writes them (its own message(), at e1cf7d
       sessions: [
         { id: SESSION, kind: "codex", where: "saved", title: "Door​ art\n\nnow", folder: "/x", state: "unknown", updated: 5, can: ["send", "wake"] },
         { id: "not-an-id", kind: "claude", state: "idle", can: ["send"] },
-        { id: "b1111111-1111-4111-8111-111111111111", kind: "claude", where: "app", state: "asks", can: ["send", "rm -rf"] },
+        { id: "b1111111-1111-4111-8111-111111111111", kind: "claude", where: "app", remote: "https://claude.ai/code/session_01ExampleActive", state: "asks", can: ["send", "rm -rf"] },
         { id: SESSION, kind: "claude", state: "idle" },
       ],
     })!;
@@ -55,6 +64,20 @@ describe("the messages, as nswp-agents writes them (its own message(), at e1cf7d
     expect(st.sessions.map((s) => s.id)).toEqual([SESSION, "b1111111-1111-4111-8111-111111111111"]);
     expect(st.sessions[0]).toMatchObject({ title: "Door art now", state: "unknown", can: [] });
     expect(st.sessions[1]).toMatchObject({ state: "asks", can: ["send"] });
+  });
+  it("keeps only exact Claude Remote Control URLs for running desktop conversations", () => {
+    const remote = "https://claude.ai/code/session_01ExampleActive";
+    const app = { id: SESSION, kind: "claude", where: "app", state: "idle", can: ["send", "wake"], remote };
+    expect(readSession(app)).toMatchObject({ remote, can: ["send"] });
+    expect(readSession({ ...app, can: [] })).toMatchObject({ remote, can: [] });
+    for (const bad of [null, "", "https://claude.ai.evil.test/code/session_01ExampleActive", remote + "?q=x", remote + "#x", remote + "/../other", remote + "\n"]) {
+      const s = readSession({ ...app, remote: bad });
+      expect(s?.remote).toBeUndefined();
+      expect(s?.can).toEqual([]);
+    }
+    for (const change of [{ kind: "codex" }, { where: "terminal" }, { state: "stopped" }, { state: "unknown" }])
+      expect(readSession({ ...app, ...change })?.remote).toBeUndefined();
+    expect(deliveryWords({ ok: false, how: "claude-cloud", delivery: "unknown", why: "" })).toMatch(/uncertain/);
   });
   it("reads a session's record as the hosts send it: what was sent in, replies with their steps, and what it asks", () => {
     const m = readMessages({
@@ -93,6 +116,20 @@ describe("the visitor's computers", () => {
     expect(readHostLine("npub1nope")).toHaveProperty("why");
     expect(addAgentHost([], { pubkey: OWNER, owner: OWNER, name: "x", relays: [] }, 1)).toHaveProperty("why");
   });
+  it("keeps old key-only routes while new pairings use only BitRelay", () => {
+    const old = { pubkey: HOST, owner: OWNER, name: "Laptop", relays: [], addedAt: 1 };
+    const [saved] = parseAgentHosts([old]);
+    const prior = () => ["wss://first.example", "wss://first.example/", "wss://second.example"];
+    expect(withLegacyRelays(saved!, prior).relays).toEqual(["wss://first.example", "wss://second.example"]);
+    expect(saved!.relays).toEqual([]);
+    expect(parseAgentHosts([{ ...old, relays: ["ws://unsafe.example"] }])).toEqual([]);
+    for (const relays of [[], ["wss://chosen.example"]]) {
+      const result = addAgentHost([], { ...old, relays }, 2);
+      if ("why" in result) throw new Error(result.why);
+      const [host] = parseAgentHosts(result.list);
+      expect(withLegacyRelays(host!, prior).relays).toEqual(relays.length ? relays : ["wss://relay.bitblocks.network"]);
+    }
+  });
   it("keeps each visitor's apart, updates one in place, forgets one, and holds a limit", () => {
     let list = (addAgentHost([], { pubkey: HOST, owner: OWNER, name: "Laptop", relays: [] }, 10) as { list: never[] }).list;
     list = (addAgentHost(list, { pubkey: HOST, owner: OWNER, name: "Laptop 2", relays: ["wss://r.example"] }, 20) as { list: never[] }).list;
@@ -114,7 +151,7 @@ const vaultOf = (sk: Uint8Array): AgentsVault => ({
 });
 
 /** A relay in memory, and a host on it that answers as the hosts do (agents-hosts.md): sealed by its own key. */
-function standIns(o: { authFirst?: boolean; authLate?: boolean } = {}) {
+function standIns(o: { paged?: boolean; authFirst?: boolean; authLate?: boolean } = {}) {
   const stored: core.NostrEvent[] = [];
   const subs: { ws: AgentsSocket & { deliver(m: unknown[]): void }; id: string; p: string }[] = [];
   const heard: { verb: string; content: Record<string, unknown> }[] = [];
@@ -141,6 +178,12 @@ function standIns(o: { authFirst?: boolean; authLate?: boolean } = {}) {
     const content = JSON.parse(rumor.content);
     heard.push({ verb, content });
     if (verb === "list") await reply(rumor.pubkey, "state", { host: "laptop", at: now(), sessions: [{ id: SESSION, kind: "claude", where: "saved", title: "Saved: the menu text", folder: "/home/x", state: "stopped", updated: now() - 60, can: ["send", "wake"] }, { id: "b2222222-2222-4222-8222-222222222222", kind: "codex", where: "desktop", title: "Asks", folder: "/home/x", state: "asks", updated: now(), can: ["send"] }] }, rumor.id);
+    if (verb === "open" && o.paged) {
+      const n = Number(content.before ?? 25);
+      const turns = Array.from({length:5}, (_,i) => ({who:"agent", words:String(n-4+i), steps:["Tool A","Tool B"]}));
+      await reply(rumor.pubkey,"messages",{session:content.session, turns, before:content.before, older:n-5, at:now()},rumor.id);
+      return;
+    }
     if (verb === "open" && !content.before) {
       await reply(rumor.pubkey, "result", { ok: true }, rumor.id);
       await reply(rumor.pubkey, "messages", { session: content.session, at: now(), state: "asks", turns: [{ who: "user", at: new Date((now() - 60) * 1000).toISOString(), words: "Paint the door." }, { who: "agent", at: new Date((now() - 30) * 1000).toISOString(), words: "Which art?", steps: ["Read: doors/art.md"], asks: { kind: "question", questions: [{ question: "Which door art?", options: ["Oak", "Iron"] }] } }] }, rumor.id);
@@ -190,7 +233,7 @@ function standIns(o: { authFirst?: boolean; authLate?: boolean } = {}) {
     });
     return ws;
   };
-  return { socket, heard, reply };
+  return { socket, heard, reply, stored };
 }
 
 const until = async (f: () => boolean, ms = 3000) => {
@@ -239,6 +282,10 @@ describe("a whole exchange with a computer, sealed for real", () => {
     await agents.list();
     expect(await until(() => agents.computers()[0]?.state?.host === "laptop")).toBe(true);
     expect(s.heard[0]).toEqual({ verb: "list", content: { watch: 300 } });
+    const envelope = s.stored.find(e => e.tags.some(t => t[0] === "p" && t[1] === HOST))!;
+    expect(core.verifyEvent(envelope)).toBe(true);
+    expect(Number(envelope.tags.find(t => t[0] === "expiration")?.[1])).toBeGreaterThan(Date.now() / 1000 + 120);
+    expect(envelope.content).not.toContain(SESSION);
     const v = agents.computers()[0]!;
     expect(computerWords(v, Date.now())).toBe("laptop: online, 2 sessions");
     expect(agents.asking()).toBe(1);
@@ -288,6 +335,39 @@ describe("a whole exchange with a computer, sealed for real", () => {
     expect((await agents.wake(HOST, SESSION)).ok).toBe(false);
     agents.stop();
   });
+  it("pins a desktop send to the Remote Control link from the sealed host list", async () => {
+    const s = standIns();
+    const agents = createAgents({ me: () => OWNER, vault: async () => vaultOf(OWNER_SK), hosts, relays: () => [], socket: s.socket });
+    agents.start();
+    const remote = "https://claude.ai/code/session_01ExampleActive";
+    await s.reply(OWNER, "state", { host: "laptop", at: 1, sessions: [{ id: SESSION, kind: "claude", where: "app", state: "idle", remote, can: ["send"] }] });
+    expect(await until(() => agents.session(HOST, SESSION)?.remote === remote)).toBe(true);
+    expect((await agents.send(HOST, SESSION, "Raise the arch.")).ok).toBe(true);
+    expect(await until(() => s.heard.some((h) => h.verb === "send"))).toBe(true);
+    expect(s.heard.filter((h) => h.verb === "send")).toEqual([{ verb: "send", content: { session: SESSION, text: "Raise the arch.", remote } }]);
+    agents.stop();
+  });
+  it("discovers an offer on a default relay with no saved computers, only after permission and looking", async () => {
+    const s = standIns();
+    const urls: string[] = [];
+    let allowed = false;
+    const agents = createAgents({ me: () => OWNER, ready: () => allowed, vault: async () => vaultOf(OWNER_SK), hosts: () => [],
+      relays: () => ["wss://default.test"], socket: (url) => { urls.push(url); return s.socket(url); } });
+    agents.start();
+    agents.looking();
+    expect(urls).toEqual([]);
+    agents.stop();
+    allowed = true;
+    agents.start();
+    expect(urls).toEqual([]);
+    agents.looking();
+    expect(urls).toEqual(["wss://default.test"]);
+    await s.reply(OWNER, "state", { host: "New laptop", at: 1, sessions: [], started: true });
+    expect(await until(() => agents.offers().length === 1)).toBe(true);
+    expect(agents.computers()).toEqual([]);
+    expect(s.heard).toEqual([]);
+    agents.stop();
+  });
   it("shows a computer that isn't the visitor's only as an offer, while they look, and never as theirs", async () => {
     const s = standIns();
     const agents = createAgents({ me: () => OWNER, vault: async () => vaultOf(OWNER_SK), hosts: () => [], relays: () => [], socket: s.socket });
@@ -322,6 +402,24 @@ describe("a session's record, in step with its app (D337)", () => {
   };
   const shown = (agents: ReturnType<typeof createAgents>) => agents.lines(HOST, SESSION).map((l) => [l.sent ?? l.who, l.text]);
 
+  it("asks the computer for fresh permissions after an unknown writer becomes idle", async () => {
+    const { s, agents } = await ready();
+    try {
+      const count = () => s.heard.filter(h => h.verb === "list").length;
+      const before = count();
+      await s.reply(OWNER, "messages", { session: SESSION, at: now() + 1, state: "unknown", turns: [] });
+      expect(await until(() => agents.session(HOST, SESSION)?.state === "unknown")).toBe(true);
+      expect(agents.session(HOST, SESSION)?.can).toEqual([]);
+      expect(count()).toBe(before);
+      await s.reply(OWNER, "messages", { session: SESSION, at: now() + 2, state: "idle", turns: [] });
+      expect(await until(() => !!agents.session(HOST, SESSION)?.can.includes("send"))).toBe(true);
+      expect(count()).toBe(before + 1);
+      expect(s.heard.some(h => h.verb === "send")).toBe(false);
+    } finally {
+      agents.stop();
+    }
+  });
+
   it("draws the record in its host's order, whatever its times say, and the state it gives in the list", async () => {
     const { s, agents } = await ready();
     expect(agents.asking()).toBe(2);
@@ -354,6 +452,22 @@ describe("a session's record, in step with its app (D337)", () => {
     expect(lines.filter((l) => l.text === "It has finished its turn.").length).toBe(1);
     expect(lines.findIndex((l) => l.sent === "waiting")).toBeGreaterThan(lines.findIndex((l) => l.sent === "here" && l.text.startsWith("x")));
     agents.stop();
+  });
+
+  it("fills a short page up to twenty real messages, excludes steps and stops at the next cursor", async () => {
+    const s = standIns({paged:true});
+    const agents = createAgents({ me: () => OWNER, vault: async () => vaultOf(OWNER_SK), hosts, relays: () => [], socket: s.socket });
+    agents.start();
+    try {
+      await agents.list();
+      await until(() => !!agents.computers()[0]?.state);
+      await agents.open(HOST, SESSION);
+      expect(await until(() => agents.historyStatus!(HOST, SESSION).text === "20 messages loaded")).toBe(true);
+      const lines = agents.lines(HOST,SESSION).filter(l => l.who === "agent");
+      expect(lines.map(l => l.text)).toEqual(Array.from({length:20},(_,i) => String(i+6)));
+      expect(s.heard.filter(h => h.verb === "open")).toHaveLength(4);
+      expect(agents.earlier(HOST,SESSION)).toBe(true);
+    } finally { agents.stop(); }
   });
 
   it("asks for the page before what is shown, once, and keeps it before", async () => {

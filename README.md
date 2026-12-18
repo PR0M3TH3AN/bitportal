@@ -970,7 +970,14 @@ and the visitor's own. BitGate reads it. Signing reports is asked of the sign-in
 report (`askFor("report")`), so nobody else is asked to allow BitPortal again. A site that names no publisher has
 nobody to report, and the page says so. Tried by `trials/report.mjs`.
 
-## Agents: your Claude Code and Codex sessions
+## Agents on the web and in VR
+
+On a phone or computer, open [Agents](https://agents.bitblocks.network/) and sign in with BitLogin.
+The shortcut leads to [the dedicated client](https://portal.bitblocks.network/agents/). Add it to
+your home screen to open directly to Agents. BitBrowser uses the same client in its floating panel.
+Pick a computer and project, then select a thread. On a phone use the top left button to return
+to the list. Your paired computer needs to stay awake and online. Remote sessions run there.
+Only the in-world tab uses the full BitPortal menu.
 
 The menu has an **Agents** tab: every Claude Code and Codex session on your own computers, and a conversation with
 each, in every world. At a desk it is in the menu over whatever world you are in. In a headset it is in your room's
@@ -984,6 +991,18 @@ A computer shows here once it runs BitPortal Agents' host (nswp-agents, `session
   frames tell one another, and the page's note of who is signed in tells every tab that reads it
   (`onSignedInChange` in `src/shared/session.ts`). The Agents page's own title says it too: "Agents" signed in,
   "Agents · Sign in" not. `trials/agents-signed-in.mjs` signs in and out in another tab, over a world, and reads both.
+- **Adding a computer, from the computer.** A host with no owner yet (nswp-agents A1) opens
+  `/agents/add/#host=<npub>&code=<one-time code>&relays=<wss list>&name=<name>` in that computer's browser. The page
+  reads it and drops it from the address at once (the code isn't kept in history), says "Sign in to add <name>", then
+  "Add <name> (npub…) as your computer?" with **Add this computer**. That sends the host `pair` with the code. The key
+  whose good code arrives first becomes its owner; a wrong or used code is answered with silence ("No answer: the link
+  may have expired…"). The code lasts 10 minutes. **Unlink** on a computer sends `unpair`, and its host shows a new link.
+- **They follow your account.** Your computers are kept with your settings, sealed to your own key (sync.ts,
+  "agent-hosts"), so a computer added at a desk shows on your phone and in BitBrowser.
+- **One fix for each state,** on the Agents page's first screen: not signed in (Sign in); no computers (install the
+  Agents program, or "I have the nswp-agents repo" for the clone command); a computer that doesn't answer in 10 s
+  ("no answer… it last answered 2 h ago"); computers added as another key (which key to sign in as); a host older than
+  `status` ("its host is out of date"); a relay that can't be reached or won't let you in (its own words).
 - **Your computers.** Add one by pasting the npub its host prints when it starts, then the relays it listens on, in
   the box at the bottom of the tab. They are kept on this device, for whoever is signed in. Nothing is added by a message alone:
   a computer that writes to say it is yours is shown as a question, Add or Ignore.
