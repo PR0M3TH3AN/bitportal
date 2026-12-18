@@ -140,6 +140,7 @@ cpSync(join(root, "public"), out, { recursive: true });
 cpSync(join(root, "vendor/nswp/sounds"), join(out, "sounds/kit"), { recursive: true, filter: (f) => !/\.md$/.test(f) });
 // And its held hands, for a headset's controllers (`createXrInput({ handsAt: "/hands/kit/" })`), with their licence
 // and where they came from, as each reference world serves them.
+cpSync(join(root, "vendor/chimera"), join(out, "agent-voice"), { recursive: true });
 cpSync(join(root, "vendor/nswp/hands"), join(out, "hands/kit"), { recursive: true });
 // And the Docent, everyone's body where they wear no model of their own (kit 0.116.0): the kit loads it from the page's
 // own /docent/kit/ (docent.glb, and the faces its eye shows). Without it everyone is a plain stand-in.
@@ -314,7 +315,9 @@ writeFileSync(
       headers: [
         // One set of rules for each path, and no path under two: where two rules set the same header a browser
         // holds a page to both, and the page that frames worlds would be held to the rule that frames none.
-        { source: "/((?!(?:walk|go|shell|item-box|computers)(?:/|$)).*)", headers: guards(csp) },
+        { source: "/((?!agent-voice/worker[.]js$|(?:walk|go|shell|item-box|computers)(?:/|$)).*)", headers: guards(csp) },
+        // The dedicated speech worker alone compiles the kit's WASM. It cannot load external scripts or open a relay.
+        { source: "/agent-voice/worker.js", headers: guards("default-src 'none'; script-src 'wasm-unsafe-eval'; connect-src 'self'; frame-ancestors 'none'") },
         { source: "/computers(/.*)?", headers: guards(cspComputers) },
         { source: "/walk(/.*)?", headers: guards(cspRoom) },
         { source: "/go(/.*)?", headers: guards(cspFramed) },

@@ -10,15 +10,18 @@ waits for. A finished item becomes `- [x]` in the pull request that finishes it.
 ### [Agents in VR](plans/agents-workspace.md)
 - [x] Dedicated phone, desktop and BitBrowser interface with its own sign-in screen and home-screen launch. Keep the world menu intact.
 
-- [ ] Pair BitAgents in one press and sync computers across devices.
+- [x] Pair BitAgents and reconcile the encrypted computer list between browsers. Offer Find my computers on a new device.
+- [x] Choose all computers or a single computer. Review and forward one reply to another eligible thread.
+- [ ] Check the updated sync on the original Android Brave profile and two physical runners. Test the private peer channels and their expiry in a personal inbox.
 - [ ] Group threads and filter by provider in the headset and on desktop.
 - [x] Open a saved Codex thread from the standalone 480-pixel panel and verify one reply on the same laptop thread.
 - [ ] Repeat on a physical Quest in the Cathedral with BitLogin and the paired computer.
 - [ ] Verify same-thread replies with running Claude Desktop before enabling writes.
 - [ ] Capture, replay and resolve spatial comments in Forge and every world.
 - [ ] Review dictated drafts and verify headset speech recognition.
-- [ ] Read replies aloud with stop and local voice fallback.
-- [ ] Send and receive private image, text, audio and video files with verified retention.
+- [x] Read replies aloud with distinct local CHIMERA profiles, stop and local browser fallback.
+- [x] Send encrypted temporary media from the dedicated client and open a runner export. Require 24-hour retention on both ends.
+- [ ] Add recording controls, native agent file selection and full in-world media controls. Qualify on actual phone and headset hardware.
 - [ ] Show, edit and accept the native suggested next prompt.
 - [ ] Show live work, waiting and progress summaries.
 - [ ] Show subagent tasks and their status.

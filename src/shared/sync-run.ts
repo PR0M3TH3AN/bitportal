@@ -108,8 +108,9 @@ let running: Promise<SyncOutcome> | null = null;
  * profile, sealed, with nothing to turn on (sync.ts). Tells the page what
  * arrived (`bitportal:synced`) so it can say so.
  */
-export function runSync(): Promise<SyncOutcome> {
-  if (running) return running;
+export function runSync(afterPending = false): Promise<SyncOutcome> {
+  // A press during startup must observe edits made after the first snapshot.
+  if (running) return afterPending ? running.then(() => runSync()) : running;
   running = (async (): Promise<SyncOutcome> => {
     const nothing: SyncOutcome = { took: [], sent: false, wanted: null };
     const vault = await vaultNow();

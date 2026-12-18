@@ -25,6 +25,7 @@
 #threads nav { display: flex; padding: 6px 10px; gap: 2px; }
 #threads nav button { flex: auto; padding: 4px; font-size: 16px; color: var(--quiet); }
 #threads button[aria-pressed=true], #threads button[aria-current=true] { background: #0e2926; color: var(--lit); }
+#threads #machines { min-height: 44px; min-width: 0; margin: 4px 10px; border: 1px solid var(--hairline); border-radius: 8px; color: var(--bitportal-ink); font: inherit; padding: 6px; background: var(--bitportal-raised); }
 #threads #search { padding: 11px; margin: 4px 12px; background: var(--bitportal-raised); font-size: 16px; }
 #threads ::placeholder { color: var(--quiet); }
 #groups { flex: 1; min-height: 0; overflow: auto; padding: 6px 0; }
@@ -138,3 +139,24 @@
 #setup #feedback:empty { display: none; }
 #setup #feedback { color: var(--bitportal-ink); }
 #threads #groups button > span:first-child { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+
+.reply-tools, #consult form { display: flex; flex-wrap: wrap; align-items: center; gap: 0 16px; }
+#threads button.peer, #threads #exchange button { color: var(--quiet); font-size: 15px; padding-inline: 0; min-height: 40px; }
+#threads button.peer:hover, #threads #exchange button { color: var(--lit); }
+#consult { margin: auto; width: min(92vw, 500px); max-height: 92dvh; padding: 20px; overflow: auto; border: 1px solid #455964; border-radius: 14px; color: inherit; background: var(--bitportal-surface); }
+#consult::backdrop { background: #000a; }
+#consult h2 { font-size: 21px; margin: 0 0 14px; }
+#consult label { display: block; margin-top: 12px; }
+#threads #consult :is(select,textarea) { display: block; margin-top: 6px; padding: 10px; width: 100%; background: var(--bitportal-raised); color: inherit; font: inherit; border: 1px solid #394e5d; outline-offset: 0; }
+#consult input { accent-color: var(--lit); }
+#consult p { font-size: 15px; color: var(--quiet); }
+#consult form { justify-content: flex-end; }
+#threads #ask-peer { background: var(--lit); color: var(--bitportal-accent-ink); font-weight: 650; border-radius: 8px; }
+#copies { padding: 8px 14px; max-height: 42dvh; overflow: auto; border-block-start: 1px solid var(--hairline); }
+#copies summary { cursor: pointer; padding-block: 8px; }
+#copies p { white-space: pre-wrap; overflow-wrap: anywhere; }
+#copies :is(strong,small) { display: block; margin-block: 6px; color: var(--quiet); font-size: 14px; }
+#threads .attachment { overflow-wrap: anywhere; font-size: .88em; max-height: 30dvh; overflow: auto; }
+#threads .attachment :is(img,video,audio) { display: block; max-width: 100%; max-height: 16dvh; margin-block: 5px; }
+#threads .attachment a { display: block; color: inherit; }
+#threads .attachment button { min-height: 44px; }

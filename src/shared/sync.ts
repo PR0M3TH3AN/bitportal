@@ -40,7 +40,7 @@
  */
 import type { EventTemplate, NostrEvent } from "@nswp/core";
 import { parseComputers } from "./computers.js";
-import { parseAgentHosts } from "./agent-hosts.js";
+import { AGENT_HOST_LIMIT, parseAgentHosts } from "./agent-hosts.js";
 
 /** NIP-78: data an application keeps for a user. Replaceable, by its `d` tag. */
 export const SETTINGS_KIND = 30078;
@@ -242,6 +242,8 @@ export interface SyncState {
   mark: Record<string, string>;
   /** When the note was last sent or fetched, in milliseconds. */
   syncedAt: number;
+  /** Local baseline only, for reconciling independent additions and intentional removals. */
+  hostMarks?: Record<string, string>;
 }
 
 export const NO_SYNC: SyncState = { on: false, who: "", at: {}, mark: {}, syncedAt: 0 };
@@ -251,7 +253,7 @@ export function loadSync(store: Store | null): SyncState {
   if (!v || typeof v !== "object") return { ...NO_SYNC };
   const numbers = (o: unknown) => Object.fromEntries(Object.entries(o && typeof o === "object" ? (o as Record<string, unknown>) : {}).filter((e): e is [string, number] => typeof e[1] === "number" && Number.isFinite(e[1])));
   const texts = (o: unknown) => Object.fromEntries(Object.entries(o && typeof o === "object" ? (o as Record<string, unknown>) : {}).filter((e): e is [string, string] => typeof e[1] === "string"));
-  return { on: v.on === true, who: typeof v.who === "string" && /^[0-9a-f]{64}$/.test(v.who) ? v.who : "", at: numbers(v.at), mark: texts(v.mark), syncedAt: typeof v.syncedAt === "number" ? v.syncedAt : 0 };
+  return { ...(v.hostMarks ? { hostMarks: texts(v.hostMarks) } : {}), on: v.on === true, who: typeof v.who === "string" && /^[0-9a-f]{64}$/.test(v.who) ? v.who : "", at: numbers(v.at), mark: texts(v.mark), syncedAt: typeof v.syncedAt === "number" ? v.syncedAt : 0 };
 }
 
 export function storeSync(store: Store | null, state: SyncState): void {
@@ -422,7 +424,34 @@ export async function syncOnce(o: { store: Store | null; vault: Vault; shelf: Sh
     // A note that can't be fetched or opened is not a reason to overwrite it: stop here, and try again another time.
     return { ...outcome, why: "unreadable" };
   }
-  const { result, take, send } = merge(mine, theirs, first);
+  // A laptop may be added while we are waiting on the relay, or while another computer pairs.
+  // Apply only changes relative to our last successful sync. Never resurrect a remotely removed
+  // host from an unchanged stale copy. A completely new device takes the account list as is.
+  const section = "agent-hosts";
+  const local = snapshot(o.store, fresh, now)[section]!;
+  mine[section] = local;
+  const { result, take, send: otherSend } = merge(mine, theirs, first);
+  let send = otherSend;
+  const hosts = (value: string | null) => parseAgentHosts(json(value)).filter(h => h.owner === o.vault.pubkey);
+  const remote = theirs[section];
+  if (remote?.value && local.value !== null && local.value !== remote.value) {
+    const before = fresh.hostMarks;
+    const localHosts = hosts(local.value);
+    const joined = new Map(hosts(remote.value).map(h => [h.pubkey, h]));
+    if (before) {
+      for (const key of Object.keys(before)) if (!localHosts.some(h => h.pubkey === key)) joined.delete(key);
+    }
+    for (const h of localHosts) {
+      const old = before?.[h.pubkey];
+      if (before ? old !== markOf(JSON.stringify(h)) : !joined.has(h.pubkey) && (first || h.addedAt * 1000 >= remote.at || !fresh.mark[section] || fresh.mark[section] === "-"))
+        joined.set(h.pubkey, h);
+    }
+    const value = JSON.stringify([...joined.values()]);
+    if (joined.size > AGENT_HOST_LIMIT || value.length > SECTION_LIMIT) return { ...outcome, why: "capacity" };
+    result[section] = { value, at: value === remote.value ? remote.at : Math.max(now, remote.at + 1) };
+    if (value !== local.value && !take.includes(section)) take.push(section);
+    if (value !== remote.value) send = true;
+  }
   for (const s of SECTIONS) {
     if (!take.includes(s.name)) continue;
     const arrived = result[s.name]!.value;
@@ -445,7 +474,9 @@ export async function syncOnce(o: { store: Store | null; vault: Vault; shelf: Sh
   outcome.took = take;
   if (send) {
     try {
-      outcome.sent = await o.shelf.put(await o.vault.sign(noteTemplate(await o.vault.seal(noteText(result)), now)));
+      const body = noteText(result);
+      if (result[section]?.value && !readNote(body)[section]) throw Error("Computer list did not fit");
+      outcome.sent = await o.shelf.put(await o.vault.sign(noteTemplate(await o.vault.seal(body), now)));
     } catch {
       outcome.sent = false;
     }
@@ -459,6 +490,10 @@ export async function syncOnce(o: { store: Store | null; vault: Vault; shelf: Sh
     next.at[s.name] = v.at;
     next.mark[s.name] = settled ? markOf(v.value) : (fresh.mark[s.name] ?? "-");
   }
+  if (send && !outcome.sent) {
+    outcome.why = "unsent";
+    if (fresh.hostMarks) next.hostMarks = fresh.hostMarks;
+  } else next.hostMarks = Object.fromEntries(hosts(result[section]!.value).map(h => [h.pubkey, markOf(JSON.stringify(h))]));
   storeSync(o.store, next);
   return outcome;
 }
