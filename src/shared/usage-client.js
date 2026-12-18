@@ -12,6 +12,8 @@
     setEnabled() {},
     setSurface() {},
   });
+  // One milestone per public surface for the entire document, including remounts.
+  const sent = new Set();
   let running;
   function install({ app, surface, eligible, mount } = {}) {
     const [allowed, ...surfaces] = hosts[location.origin] || [];
@@ -37,8 +39,7 @@
       last,
       timer,
       previous;
-    const sent = new Set(),
-      pending = new Set();
+    const pending = new Set();
     const refusal = () =>
       worlds &&
       document.cookie.split(/;\s*/).includes("__Secure-bpWorldsOff=1");
@@ -251,6 +252,7 @@
       }
     }
     function stop() {
+      if (stopped) return;
       stopped = true;
       clearInterval(timer);
       reset();
