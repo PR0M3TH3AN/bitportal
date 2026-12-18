@@ -1,10 +1,12 @@
 /**
  * The BitPortal lobby (NSWP spec Phase 1): a read-only wall of doors.
  *
- * Privacy rule (spec §5.7): drawing the lobby contacts relays only. A world's
+ * Daily totals are separate from loading doors (shared/usage.ts). A world's
  * own site is contacted when the visitor opens its door, never before. The
  * previews on the doors come from BitPortal's own mirror (spec §5.8).
  */
+import { countUsage } from "../shared/usage.js";
+import { performanceCheck } from "./performance.js";
 import { startSync } from "../shared/sync-run.js";
 import { prototypeNotice } from "../shared/notice.js";
 import { ASK_AT_EACH_DOOR, audienceOf, buildAirlockUrl, categoryWords, checkDestination, CURATION_SET_KIND, encodeNaddr, encodeNpub, shortNpub, WORLD_KIND, type Tally } from "@nswp/core";
@@ -30,7 +32,7 @@ import { changedAllowList, isOperator, loadOperatorLists, publishAllowList, stor
 import { INSTANCE } from "../shared/instance.js";
 import { loadTastes, setTaste, storeTastes, tasteOf, type Tastes } from "../shared/tastes.js";
 import { checkHome, homeOf, loadHome, storeHome, type HomeChoice } from "../shared/home.js";
-import { cleanRelays, loadSettings, saveSettings, type Settings } from "../shared/settings.js";
+import { DEFAULTS, cleanRelays, loadSettings, saveSettings, type Settings } from "../shared/settings.js";
 import { FOV_CHOICES, loadPrefs, LOOK_CHOICES, storePrefs } from "../shared/prefs.js";
 import { plainShelf, type Candidate, type Shelf } from "../shared/shelves.js";
 import { accessFor, askAccess, keepAccess, listRelays, listTroubles, loadKeptAccess, strangersThrough, throughAccess, type AccessSnapshot } from "../shared/access.js";
@@ -811,9 +813,16 @@ function openDetail(entry: Entry, why: string): void {
 }
 
 // ------------------------------------------------------------ settings
+let usage: ReturnType<typeof countUsage>;
 function openSettings(): void {
   const dialog = $<HTMLDialogElement>("settings");
   dialog.setAttribute("aria-label", "Settings");
+  const usageBox = el("input", { type: "checkbox", id: "set-usage" });
+  usageBox.checked = usage?.enabled() ?? false;
+  usageBox.addEventListener("change", () => {
+    usage?.setEnabled(usageBox.checked);
+    usageBox.checked = usage?.enabled() ?? false;
+  });
   const rankBox = el("input", { type: "checkbox", id: "set-ranking" });
   rankBox.checked = settings.ranking;
   const airlockBox = el("input", { type: "checkbox", id: "set-airlock" });
@@ -937,6 +946,8 @@ function openSettings(): void {
     "form",
     { method: "dialog" },
     el("h2", {}, "Settings"),
+    usage && el("label", { class: "check", for: "set-usage" }, usageBox, " Share usage totals across Portal and Forge"),
+    usage && el("p", { class: "small" }, "Count visits to this lobby and supported public worlds in this browser. Changes apply immediately. No door names, searches or account details are sent. Browser privacy settings take priority."),
     el("h3", {}, "Lists"),
     el("p", { class: "small" }, "Which lists fill this lobby, and whether to show worlds nobody has listed, are under ", lists, "."),
     el("h3", {}, "Doors"),
@@ -1002,6 +1013,11 @@ function openSettings(): void {
     el("p", { class: "small" }, "Two things make a world yours. Its site admits the key you sign in with: in a world from the NSWP template, that is your npub as \"owner\" in world.json. And you announce its address with that key, on ", el("a", { href: "/publish/" }, "Announce a world"), "."),
     homeChecks,
     el("div", { class: "actions" }, homeCheck, homeUse),
+    performanceCheck(dialog, () => {
+      const kept = loadSettings();
+      const expected = DEFAULTS.relays.join("\n");
+      return rankBox.checked && kept.ranking && relays.value === expected && kept.relays.join("\n") === expected;
+    }),
     el("div", { class: "actions" }, cancel, save),
   );
   form.addEventListener("submit", (e) => {
@@ -1313,6 +1329,13 @@ async function start(): Promise<void> {
   if (handOver()) return;
   // Someone arriving is told once that this is an early prototype (shared/notice.ts).
   prototypeNotice({ large: device.tier === "standalone" });
+  const startTotals = () => {
+    usage = countUsage("lobby", () => !document.querySelector("dialog[open]"));
+  };
+  // An opt-out must be reachable for the full notice period.
+  const notice = document.querySelector("dialog.notice[open]");
+  if (notice) notice.addEventListener("close", startTotals, { once: true });
+  else startTotals();
   $("open-settings").addEventListener("click", openSettings);
   const q = $<HTMLInputElement>("find-q");
   q.addEventListener("input", () => {

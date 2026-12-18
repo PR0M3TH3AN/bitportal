@@ -13,6 +13,8 @@
  * address to the other members, so join only after the visitor has agreed.
  */
 import * as THREE from "three";
+import { type PerformanceMonitor } from "./performance.js";
+export { createPerformanceMonitor, type PerformanceMonitor, type MonitorOptions, type MonitorDetail, type MonitorReading } from "./performance.js";
 export { faceAsMeant, headYaw, turnAbout, turnVisitor } from "./turn.js";
 export { createChimera, speechVoice, voiceRanges, type SpeechVoice, type SpeechLine } from "./chimera.js";
 export { createGameHud, type GameButton } from "./game-hud.js";
@@ -208,6 +210,8 @@ export declare function addViewControls(controls: Controls, d: {
     }) => GoOptions | Promise<GoOptions>;
     /** False for a world that sets its camera's width itself, and so applies the visitor's own (`watchFov`, `visitorFov`). */
     fov?: boolean;
+    /** Share a monitor with world controls, or opt out in a custom render pipeline. */
+    monitor?: PerformanceMonitor | false;
     /** A session carried through a door was turned to face the room, by this many degrees (`faceAsMeant`). */
     onFaced?: (degrees: number) => void;
 }): Promise<boolean>;
@@ -236,7 +240,7 @@ export { CASUAL_COMFORT, DEFAULT_COMFORT, INTENSE_COMFORT, isIntense, readPad, t
 export { addPanelControls, createPanels, type Panel, type PanelContent, type PanelInfo, type Panels, type PanelsOptions } from "./panels.js";
 export { LIBRARY_LIMITS, PANEL_LIMITS, PANEL_LOOKS, type LibraryItem, type PanelLook, type PanelPlace, type PanelRecord, type PanelSource } from "./panel-store.js";
 export { createStay, markComingBack, STAY_BACK_SEC, wasRefreshed, type Stay, type Stood } from "./stay.js";
-export { watchFresh, type Fresh, type FreshOptions } from "./fresh.js";
+export { runningBuild, watchFresh, type Fresh, type FreshOptions } from "./fresh.js";
 export { freshAction } from "./ui/fresh.js";
 export { createDragLook, createStepPace, createStroll, dotsBetween, DOUBLE_TAP, DRAG_LOOK, dragTurn, FACE_RATE, LEVEL_RATE, levelled, TILT_LIMIT, KEY_TURN, PATH_MOST, reachOf, RUN, TAP_REACH, TOP_SPEED, WALK_SPEED, type StepPace, type Stroll } from "./stroll.js";
 export { createFloorMarks, type FloorMarks } from "./floor-mark.js";
@@ -247,7 +251,7 @@ export { doorArcStep, doorRow, doorsOnArc, doorsTooClose, type DoorPlace } from 
 export { addJump, createJump, JUMP_GRAVITY, JUMP_HEIGHT, JUMP_SPEED, type AddJumpOptions, type Jump } from "./jump.js";
 export { viewScale } from "./sign.js";
 export { arrivedSettings, arriveWith, currentSettings, reportSettings, type TravelSettings } from "./settings.js";
-export { fullscreenWaiting, prefersFullscreen, resumeFullscreen } from "./ui/fullscreen.js";
+export { fullscreenState, fullscreenWaiting, prefersFullscreen, resumeFullscreen } from "./ui/fullscreen.js";
 export { DOOR_STAYED, fromDoorway, stepOutOfDoor } from "./door-stayed.js";
 /**
  * Run something each time the browser says a headset session may start with no press (`sessiongranted`, as a browser
@@ -309,5 +313,6 @@ export { outOfVr, whenWindowGone, type Opened, type VrAsideWhy } from "./ui/vr-a
 export { createLibrary, type Library, type LibraryOptions } from "./library.js";
 export { CHAMBER_ORDER, createChamber, createCrossing, laySign, SIGN, type ArriveOptions, type Chamber, type Crossing, type CrossingOptions, type CrossingRead, type CrossingState, type SignRow } from "./chamber.js";
 export { CARD, type CardRead, type CrossingAnswer, type CrossingCard } from "./crossing-card.js";
+export { createDetailsPanel, costWords, DETAILS, detailsAt, detailsFacts, detailsFlatPlace, detailsHeadsetPlace, fetchWorldFile, layDetails, markdownToText, priceWords, type DetailsFetch, type DetailsHandle, type DetailsOpen, type DetailsPanel, type DetailsPanelOptions, type DetailsTarget } from "./world-details-panel.js";
 export { addCameraControls, canRecord, recordClip, saveFile, takePicture, takeSelfie, type Camera, type CameraOptions, type Capture, type Clip } from "./camera.js";
 export { addTalk, lineSeconds, talkLines, talkHeardFrom, TALK_HINT, TALK_PANEL, WALK_AWAY, OPENING_MS, ENDED_STAYS_S, type AddTalkOptions, type Talk, type TalkView, type TalkVoice } from "./talk.js";

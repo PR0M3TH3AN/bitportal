@@ -2,6 +2,7 @@ import { Group } from "three";
 import { type GamePiece, type GameView, type GameLayout } from "./ui/game-layout.js";
 export type GameButton = {
     id: string;
+    key?: string;
     label: string;
     selected?: boolean;
     press: () => void;

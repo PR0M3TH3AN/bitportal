@@ -74,8 +74,9 @@ export declare function addRoomControls(controls: Controls, presence: Presence, 
      * `"seen"`, the default: in the room and seen at once, their microphone off, unless they turned "Arrive unseen" on.
      * `"asked"`: nobody joins until they press Join, for a world that is one visitor's alone (a single-player game, a
      * quiet library). Staying joined from the world before, and a refresh, join either way.
+     * "offline": private workspace. No joins, including invitations, arrivals and refreshes.
      */
-    arrive?: "seen" | "asked";
+    arrive?: "seen" | "asked" | "offline";
     /**
      * The visitor's panels. With them, a screen someone shares in the room can be watched: it opens on a panel
      * of the watcher's own, which they move, size and put away like any other. Without them nobody here can watch.

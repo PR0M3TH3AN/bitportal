@@ -3,7 +3,7 @@ import {
 } from "./shared-EGXGKKYY.js";
 import {
   visitorsOwnRow
-} from "./shared-2QNWZGOQ.js";
+} from "./shared-GYYAQD76.js";
 import {
   barWheel,
   overWorld
@@ -16,7 +16,7 @@ import {
   loadPicture,
   plainPress,
   viewCovers
-} from "./shared-D2ODOK5K.js";
+} from "./shared-5IOSNYD4.js";
 import "./shared-W7K55XR5.js";
 import {
   changeSettings,
@@ -618,7 +618,8 @@ function portAbove(controls, opts = {}) {
     if (isSummons(e, plainPress)) {
       e.preventDefault();
       e.stopImmediatePropagation();
-      if (!e.repeat) tell("summon");
+      if (!e.repeat && !open && controls.worldTile?.deskArch) above.say({ show: "view" });
+      else if (!e.repeat) tell("summon");
       return;
     }
     if (e.repeat) return;

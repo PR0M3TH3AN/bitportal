@@ -3,6 +3,7 @@ import { type Audience, type Category, type Discovery, type ItemsRule } from "./
 import type { PreviewType } from "./constants.js";
 import { type EventTemplate } from "./event.js";
 import { type Result } from "./result.js";
+import { type WorldLogo, type WorldMedia } from "./world-media.js";
 export interface WorldComfort {
     locomotion?: string;
     intensity?: string;
@@ -28,6 +29,12 @@ export interface WorldInput {
         dimensions?: string;
     };
     previews?: Preview[];
+    /** Its 2D logo, over its doors and in its details (world-media.ts): png or webp, at most 1024 × 512 and 256 KB. */
+    logo?: WorldLogo;
+    /** Its 3D logo: a glb, read and counted as an item's model is, at most 1 MB. */
+    logoModel?: WorldLogo;
+    /** Its pictures and clips, in the order they are shown, at most 12 (world-media.ts). */
+    media?: WorldMedia[];
     modes?: string[];
     capabilities?: string[];
     comfort?: WorldComfort;
@@ -86,6 +93,12 @@ export interface World {
     };
     /** At most one per type; anything invalid or over the ceilings is left out. */
     previews: Preview[];
+    /** Its 2D logo, where it gives one that holds up (world-media.ts). */
+    logo?: WorldLogo;
+    /** Its 3D logo, where it gives one. Its file is still to be read and counted (`checkWorldFileBytes`). */
+    logoModel?: WorldLogo;
+    /** Its pictures and clips, in its order, at most 12: left out where it gives none that hold up. */
+    media?: WorldMedia[];
     modes: string[];
     capabilities: string[];
     comfort: WorldComfort;

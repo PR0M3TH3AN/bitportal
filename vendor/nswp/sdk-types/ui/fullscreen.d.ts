@@ -25,6 +25,8 @@ export declare const holdFullscreen: (on: boolean) => void;
  * saying what the visitor arrived with (`arriveWith`).
  */
 export declare function resumeFullscreen(presenting?: () => boolean): void;
+/** Current screen state for world-owned controls. The enclosing client may own the screen. */
+export declare function fullscreenState(): "unavailable" | "windowed" | "fullscreen";
 /** Whether the screen is still waiting for a press to fill it again. */
 export declare const fullscreenWaiting: () => boolean;
 export declare function fullscreenAction(controls: Controls, presenting: () => boolean): UiAction;

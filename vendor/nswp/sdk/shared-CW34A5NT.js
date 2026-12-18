@@ -1044,29 +1044,35 @@ function createSounds(o = {}) {
       if (disposed) return;
       humAddress = theme.hum === null ? null : theme.hum ?? kit.hum ?? null;
       if (humAddress) stopHum = loopPlayer([humAddress], humGain, { gain: 0.55 }).stop;
-      const tracks = theme.music === null ? null : theme.music ?? kit.music ?? null;
-      if (theme.music === void 0 && kit.music) kind = "kit";
-      changed();
-      if (theme.music === null) return;
-      if (tracks) {
-        const player2 = loopPlayer(tracks, placeMusic, {
-          gain: 0.6,
-          onTurn: () => changed(),
-          onFail: () => {
-            stopMusic?.();
-            pieces = null;
-            kind = "made";
-            stopMusic = madeMusic();
-            changed();
-          }
-        });
-        pieces = player2;
-        stopMusic = player2.stop;
-        changed();
-        return;
-      }
-      stopMusic = madeMusic();
+      readyForPlaylist = true;
+      if (!o.manualMusic || requested) startPlaylist();
     });
+  };
+  let readyForPlaylist = false, requested = false;
+  const startPlaylist = () => {
+    const tracks = theme.music === null ? null : theme.music ?? kit.music ?? null;
+    if (theme.music) kind = "world";
+    else if (theme.music === void 0 && kit.music) kind = "kit";
+    changed();
+    if (theme.music === null) return;
+    if (tracks) {
+      const player2 = loopPlayer(tracks, placeMusic, {
+        gain: 0.6,
+        onTurn: () => changed(),
+        onFail: () => {
+          stopMusic?.();
+          pieces = null;
+          kind = "made";
+          stopMusic = madeMusic();
+          changed();
+        }
+      });
+      pieces = player2;
+      stopMusic = player2.stop;
+      changed();
+      return;
+    }
+    stopMusic = madeMusic();
   };
   const madeMusic = () => {
     const plan = ambiencePlan(o.seed ?? location.host);
@@ -1325,7 +1331,21 @@ function createSounds(o = {}) {
       return pieces ? { name: pieceName(pieces.now), of: pieces.count } : null;
     },
     nextPiece() {
+      if (disposed) return false;
+      if (o.manualMusic && !requested && ctx.state === "running" && theme.music !== null) {
+        requested = true;
+        if (readyForPlaylist) startPlaylist();
+        else startMusic();
+        return true;
+      }
       return pieces?.next() ?? false;
+    },
+    stopPlaylist() {
+      if (!o.manualMusic || !requested) return;
+      requested = false;
+      stopMusic?.();
+      stopMusic = pieces = null;
+      changed();
     },
     stepBack: (on) => holds.set("music elsewhere", on),
     holdBack: (reason) => holds.hold(reason),

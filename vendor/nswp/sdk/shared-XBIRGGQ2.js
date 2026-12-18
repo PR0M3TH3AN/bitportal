@@ -54,7 +54,7 @@ import {
   pigments,
   signInFirst,
   signInHere
-} from "./shared-BB5RREZM.js";
+} from "./shared-BWTAKH46.js";
 import {
   LiveKeys,
   TextEntry,
@@ -86,7 +86,7 @@ import {
   setKeptElsewhere,
   sizeSwitch,
   stepsHeard
-} from "./shared-YLPSXEBY.js";
+} from "./shared-CW34A5NT.js";
 import {
   FAINT_KEY,
   MARK,
@@ -96,7 +96,7 @@ import {
   skinOf,
   wholeTabShown,
   wholeTabsBand
-} from "./shared-EQHO5E5K.js";
+} from "./shared-37SWHOGB.js";
 import {
   RUN,
   addDeskControls,
@@ -112,7 +112,7 @@ import {
   showsModels,
   unseenSwitch,
   watchFov
-} from "./shared-2QNWZGOQ.js";
+} from "./shared-GYYAQD76.js";
 import {
   DEFAULT_THEME,
   FEED_LIMITS,
@@ -138,7 +138,7 @@ import {
   showsPictures,
   viewCovers,
   wrapWords
-} from "./shared-D2ODOK5K.js";
+} from "./shared-5IOSNYD4.js";
 import {
   ITEM_BUDGET,
   VALUE_EVERY_MS,
@@ -147,6 +147,7 @@ import {
   arrival,
   createItemStore,
   devicesOut,
+  fetchAtByHash,
   fetchByHashSaying,
   fileFaultLine,
   mayHold,
@@ -164,7 +165,7 @@ import {
   valueJson,
   valueName,
   valueWord
-} from "./shared-HNYYDND2.js";
+} from "./shared-GCP2NBJ6.js";
 import {
   askOwn,
   askWell,
@@ -184,7 +185,7 @@ import {
 import {
   fullscreenAction,
   holdFullscreen
-} from "./shared-DONHRLAS.js";
+} from "./shared-KN6B4H3F.js";
 import {
   arrivedSettings,
   askClientForMic,
@@ -206,7 +207,7 @@ import {
 } from "./shared-GREYRXEQ.js";
 
 // packages/sdk/src/home.ts
-import * as THREE41 from "three";
+import * as THREE42 from "three";
 import { categoryWords, itemsWords, checkDestination as checkDestination2, checkPictureBytes, encodeNaddr, LAYOUT_LIMITS, portalTarget, WORLD_KIND as WORLD_KIND3 } from "@nswp/core";
 
 // packages/sdk/src/environment.ts
@@ -953,7 +954,243 @@ function mainDoorStill() {
 }
 
 // packages/sdk/src/three.ts
-import * as THREE37 from "three";
+import * as THREE38 from "three";
+
+// packages/sdk/src/performance.ts
+import * as T from "three";
+
+// packages/sdk/src/frame-window.ts
+var FrameWindow = class {
+  start;
+  previous = 0;
+  frames = 0;
+  longest = 0;
+  reset() {
+    this.start = void 0;
+    this.frames = this.longest = 0;
+  }
+  tick(now) {
+    if (this.start === void 0) {
+      this.start = this.previous = now;
+      return;
+    }
+    this.longest = Math.max(this.longest, now - this.previous);
+    this.previous = now;
+    this.frames++;
+    const elapsed = now - this.start;
+    if (elapsed < 500) return;
+    const result = { elapsed, fps: this.frames * 1e3 / elapsed, peakMs: Math.round(this.longest) };
+    this.reset();
+    this.start = now;
+    return result;
+  }
+};
+
+// packages/sdk/src/performance.ts
+function paint(g, r) {
+  g.clearRect(0, 0, 512, g.canvas.height);
+  g.fillStyle = "rgba(17,19,22,.94)";
+  g.beginPath();
+  g.roundRect(0, 0, 512, g.canvas.height, 19);
+  g.fill();
+  g.textBaseline = "middle";
+  const label = (text, x, y, size = 25, bold = false) => {
+    g.font = (bold ? "bold " : "") + size + "px system-ui";
+    g.fillStyle = bold ? "#fff" : "#c9ced5";
+    g.fillText(text, x, y, 488 - x);
+  };
+  if (!r) {
+    label("Sampling VR frames\u2026", 22, g.canvas.height / 2, 32, true);
+    return;
+  }
+  label(r.fps + " FPS", 20, 37, 38, true);
+  label((r.hz ? r.hz + " Hz    " : "") + "Peak " + r.peakMs + " ms", 209, 38);
+  label(r.triangles.toLocaleString("en-US") + " tris", 22, 88, 26, true);
+  label(r.calls + " calls", 244, 88, 26, true);
+  label(r.views === 2 ? "2 eyes" : "1 view", 402, 88);
+  if (!r.detail) return;
+  g.fillStyle = "#51555b";
+  g.fillRect(22, 115, 468, 2);
+  const d = r.detail;
+  if (d.saved !== void 0) {
+    label(d.surface ?? "Terrain LOD", 22, 143);
+    label(d.saved === null ? "\u2014" : d.saved + "% saved" + (d.reduced === void 0 ? "" : " \xB7 " + d.reduced + " tiles"), 194, 143, 25, true);
+  }
+  if (d.plants) {
+    label(d.instances ?? "Plants H/M/L", 22, 184);
+    label([d.plants.high, d.plants.mid, d.plants.low].join(" / "), 194, 184, 26, true);
+  }
+}
+var Panel = class {
+  constructor(scene, session, options) {
+    this.session = session;
+    this.options = options;
+    const canvas = this.ctx.canvas;
+    canvas.width = 512;
+    canvas.height = options.detail ? 216 : 120;
+    const map = new T.CanvasTexture(canvas);
+    map.colorSpace = T.SRGBColorSpace;
+    map.generateMipmaps = false;
+    map.minFilter = T.LinearFilter;
+    this.panel = new T.Mesh(new T.PlaneGeometry(0.416, 0.416 * canvas.height / canvas.width), new T.MeshBasicMaterial({
+      map,
+      transparent: true,
+      depthWrite: false,
+      depthTest: false,
+      toneMapped: false,
+      fog: false
+    }));
+    this.panel.visible = false;
+    this.panel.name = "nswp-performance";
+    this.panel.renderOrder = 1e4;
+    this.panel.raycast = () => {
+    };
+    scene.add(this.panel);
+    session.addEventListener("visibilitychange", this.suspend);
+  }
+  session;
+  options;
+  clock = new FrameWindow();
+  ctx = document.createElement("canvas").getContext("2d");
+  panel;
+  reading;
+  suspend = () => {
+    this.panel.visible = false;
+    this.clock.reset();
+    this.reading = void 0;
+    this.hz = void 0;
+  };
+  hz;
+  before(camera, visible) {
+    const panel = this.panel;
+    const state = this.session.visibilityState;
+    if (!visible || state === "hidden" || state === "visible-blurred") return this.suspend();
+    if (!panel.visible) {
+      paint(this.ctx);
+      panel.material.map.needsUpdate = true;
+      panel.visible = true;
+    }
+    panel.quaternion.setFromRotationMatrix(camera.matrixWorld);
+    panel.position.set(-0.34, 0.32, -1.2).applyMatrix4(camera.matrixWorld);
+    panel.updateMatrixWorld(true);
+  }
+  after(renderer) {
+    if (!this.panel.visible) return;
+    const hz = this.session.frameRate;
+    if (hz !== this.hz) {
+      this.clock.reset();
+      this.hz = hz;
+    }
+    const timing = this.clock.tick(performance.now());
+    if (!timing) return;
+    const { calls, triangles } = renderer.info.render;
+    const xr = renderer.xr;
+    this.reading = {
+      fps: Math.round(timing.fps),
+      peakMs: timing.peakMs,
+      calls,
+      triangles,
+      views: xr.getCamera().cameras.length,
+      hz,
+      detail: this.options.detail?.()
+    };
+    paint(this.ctx, this.reading);
+    this.options.sample?.(timing.elapsed, timing.fps, hz);
+    this.panel.material.map.needsUpdate = true;
+  }
+  dispose() {
+    this.suspend();
+    this.session.removeEventListener("visibilitychange", this.suspend);
+    this.panel.removeFromParent();
+    this.panel.geometry.dispose();
+    this.panel.material.map.dispose();
+    this.panel.material.dispose();
+  }
+};
+function createPerformanceMonitor(renderer, scene, options = {}) {
+  let panel;
+  let detach;
+  const stop = () => {
+    detach?.();
+    detach = void 0;
+    panel?.dispose();
+    panel = void 0;
+  };
+  const toggle = () => {
+    if (panel) return stop();
+    const xr = renderer.xr;
+    const session = xr.getSession();
+    if (!xr.isPresenting || !session) return;
+    const current = new Panel(scene, session, options);
+    panel = current;
+    const before = scene.onBeforeRender, after = scene.onAfterRender;
+    const begin = function(...args) {
+      before.apply(scene, args);
+      if (panel !== current) return;
+      if (args[0] !== renderer || !xr.enabled || args[2] !== xr.getCamera()) {
+        current.panel.visible = false;
+        return;
+      }
+      try {
+        current.before(args[2], !document.hidden && !options.blocked?.());
+      } catch {
+        stop();
+      }
+    };
+    const end = function(...args) {
+      if (panel === current && args[0] === renderer && xr.enabled && args[2] === xr.getCamera()) {
+        try {
+          current.after(renderer);
+        } catch {
+          stop();
+        }
+      }
+      after.apply(scene, args);
+    };
+    scene.onBeforeRender = begin;
+    scene.onAfterRender = end;
+    const suspend = () => current.suspend();
+    session.addEventListener("end", stop);
+    document.addEventListener("visibilitychange", suspend);
+    detach = () => {
+      session.removeEventListener("end", stop);
+      document.removeEventListener("visibilitychange", suspend);
+      if (scene.onBeforeRender === begin) scene.onBeforeRender = before;
+      if (scene.onAfterRender === end) scene.onAfterRender = after;
+    };
+  };
+  return {
+    toggle,
+    stop,
+    options,
+    get active() {
+      return !!panel;
+    },
+    get reading() {
+      return panel?.reading;
+    },
+    get panel() {
+      return panel?.panel;
+    }
+  };
+}
+function addPerformanceControl(controls, renderer, monitor) {
+  if (controls.has("vr-performance")) return;
+  controls.add({
+    id: "vr-performance",
+    section: "view",
+    icon: "vr",
+    label: "Performance monitor",
+    hidden: () => !renderer.xr.isPresenting,
+    on: () => monitor.active,
+    act() {
+      monitor.toggle();
+      controls.add();
+    }
+  });
+}
+
+// packages/sdk/src/three.ts
 import { KIT_VERSION, startMeter } from "@nswp/core";
 
 // packages/sdk/src/turn.ts
@@ -1150,7 +1387,7 @@ function createChimera(mix, createWorker = () => new Worker("/chimera/60ae9f9/wo
 }
 
 // packages/sdk/src/game-hud.ts
-import { CanvasTexture, Mesh as Mesh2, MeshBasicMaterial, PlaneGeometry as PlaneGeometry2, SRGBColorSpace, LinearFilter } from "three";
+import { CanvasTexture as CanvasTexture2, Mesh as Mesh3, MeshBasicMaterial as MeshBasicMaterial2, PlaneGeometry as PlaneGeometry3, SRGBColorSpace as SRGBColorSpace2, LinearFilter as LinearFilter2 } from "three";
 var css = [
   ":host{position:fixed;inset:max(64px,env(safe-area-inset-top)) max(82px,env(safe-area-inset-right)) max(157px,env(safe-area-inset-bottom)) max(16px,env(safe-area-inset-left));display:grid;grid-template:1fr 1fr/1fr 1fr;gap:10px;z-index:9;pointer-events:none;color:#faf9ec;font:600 calc(14px * var(--scale,1))/1.25 system-ui;letter-spacing:.01em}",
   ":host([hidden]),[hidden]{display:none!important}:host([data-preview]){right:440px;bottom:154px;top:86px;border:1px dashed #fff9;background:#0b262530;padding:10px;border-radius:22px}",
@@ -1164,7 +1401,15 @@ var css = [
   "button{font:inherit;padding:.6em .88em;cursor:pointer;flex:none;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-height:44px;scroll-snap-align:start;border-color:var(--ink)}button:is(:focus-visible,:hover,[aria-pressed=true]){background:var(--ink);color:#152e29;outline:none}",
   ":host([data-preview]) article{pointer-events:auto;touch-action:none;cursor:grab}:host([data-preview]) article:focus-visible{outline:2px solid #fff}",
   "@media(max-width:780px){:host{inset:106px 10px 150px;font-size:12px}:host([data-preview]){inset:8px 71px auto 8px;height:145px;z-index:12;padding:5px;font-size:10px;gap:4px}:host([data-preview]) article{padding:4px 8px}:host([data-preview]) button{min-height:32px}:host([data-preview])::after{display:none}}",
-  "@media(max-height:500px){:host{inset:68px 80px 82px;font-size:11px}:host([data-preview]){inset:6px min(430px,55vw) 78px 5px;height:auto}article{padding:4px 9px}}"
+  "@media(max-height:500px){:host{inset:68px 80px 82px;font-size:11px}:host([data-preview]){inset:6px min(430px,55vw) 78px 5px;height:auto}article{padding:4px 9px}}",
+  // Keep both corners usable when several actions share a slot. Reserve
+  // the middle for the reticle and the bottom edge for touch controls.
+  ":host(:not([data-preview])){inset:max(66px,env(safe-area-inset-top)) max(14px,env(safe-area-inset-right)) max(100px,env(safe-area-inset-bottom)) max(14px,env(safe-area-inset-left));grid-template:repeat(2,minmax(0,1fr))/repeat(2,minmax(0,1fr));font-size:clamp(12px,calc(14px * var(--scale,1)),18px)}",
+  ":host(:not([data-preview])) nav{flex-wrap:wrap;max-height:100%;scroll-snap-type:y proximity}:host(:not([data-preview])) section:nth-of-type(even) nav{justify-content:flex-end}",
+  "button[data-key]::before{content:attr(data-key);display:inline-block;font:600 .86em monospace;padding:.16em .33em;margin-right:.5em;border:1px solid currentColor;border-radius:5px;opacity:.8}",
+  "@media(pointer:coarse),(max-width:940px){button[data-key]::before{display:none}}",
+  "@media(max-width:940px),(max-height:530px){:host(:not([data-preview])){inset:max(67px,env(safe-area-inset-top)) 8px max(98px,env(safe-area-inset-bottom));font-size:clamp(11px,calc(12px * var(--scale,1)),14px);gap:5px}:host(:not([data-preview])) button{padding:.38em .55em;min-height:40px;max-width:100%}:host(:not([data-preview])) article{padding:5px 7px}:host(:not([data-preview])) section{gap:4px}}",
+  "@media(max-height:530px){:host(:not([data-preview])){inset:58px 76px 42px;grid-template-rows:1fr 1fr}:host(:not([data-preview])) article{padding:3px 6px}:host(:not([data-preview])) button{min-height:36px}:host(:not([data-preview])) nav{gap:3px}}"
 ].join("");
 var icon = { health: "\u271A", stamina: "\u03DF", other: "\u25C9" };
 function meter(piece, move) {
@@ -1285,22 +1530,23 @@ function createGameHud(layout, move) {
         return;
       }
       const lines = layout.pieces.filter((p) => p.value).map((p) => ({ p, v: gauge(p, view) })).filter((l) => l.v);
-      if (!lines.length) {
+      const hint = buttons.length ? "Game  \u203A  " + buttons.slice(0, 2).map((b) => b.label).join("  \xB7  ") + (buttons.length > 2 ? "  \u2026" : "") : "";
+      if (!lines.length && !hint) {
         if (panel) panel.visible = false;
         return;
       }
       if (!panel) {
         const canvas = document.createElement("canvas");
         canvas.width = 448;
-        canvas.height = 192;
+        canvas.height = 248;
         ctx = canvas.getContext("2d");
-        const texture = new CanvasTexture(canvas);
-        texture.colorSpace = SRGBColorSpace;
+        const texture = new CanvasTexture2(canvas);
+        texture.colorSpace = SRGBColorSpace2;
         texture.generateMipmaps = false;
-        texture.minFilter = LinearFilter;
-        panel = new Mesh2(
-          new PlaneGeometry2(0.21, 0.09),
-          new MeshBasicMaterial({
+        texture.minFilter = LinearFilter2;
+        panel = new Mesh3(
+          new PlaneGeometry3(0.21, 0.116),
+          new MeshBasicMaterial2({
             map: texture,
             transparent: true,
             depthTest: false,
@@ -1310,21 +1556,23 @@ function createGameHud(layout, move) {
           })
         );
         panel.name = "game-wrist";
+        panel.position.y = 0.013;
         panel.renderOrder = 29;
         arm.add(panel);
       }
       panel.visible = true;
-      const key = lines.map(({ p, v }) => p.id + v.text).join("|");
+      const key = hint + "|" + lines.map(({ p, v }) => p.id + v.text).join("|");
       if (signature === key) return;
       signature = key;
       const g = ctx;
-      g.clearRect(0, 0, 448, 192);
+      g.clearRect(0, 0, 448, 248);
       g.fillStyle = "#102825";
       g.beginPath();
-      g.roundRect(0, 192 - lines.length * 64, 448, lines.length * 64, 22);
+      const height = lines.length * 64 + (hint ? 56 : 0);
+      g.roundRect(0, 248 - height, 448, height, 22);
       g.fill();
       lines.forEach(({ p, v }, i) => {
-        const y = 192 - 64 * (lines.length - i);
+        const y = 248 - height + 64 * i;
         g.font = "bold 28px sans-serif";
         g.fillStyle = "#fff";
         g.textAlign = "left";
@@ -1338,6 +1586,12 @@ function createGameHud(layout, move) {
           for (let j = 1; j < 10; j++) g.fillRect(16 + 41.6 * j, y + 44, 4, 9);
         }
       });
+      if (hint) {
+        g.fillStyle = "#c9f6e7";
+        g.textAlign = "left";
+        g.font = "bold 25px sans-serif";
+        g.fillText(hint, 16, 228, 416);
+      }
       panel.material.map.needsUpdate = true;
       return;
     }
@@ -1363,6 +1617,15 @@ function createGameHud(layout, move) {
       const before = nav.children[next[index]++];
       if (b !== before) nav.insertBefore(b, before ?? null);
       if (b.textContent !== a.label) b.textContent = a.label;
+      if (a.key) {
+        b.dataset.key = a.key;
+        b.setAttribute("aria-keyshortcuts", a.key);
+      } else {
+        delete b.dataset.key;
+        b.removeAttribute("aria-keyshortcuts");
+      }
+      b.setAttribute("aria-label", a.label);
+      b.title = a.label;
       b.onclick = a.press;
       b.style.setProperty("--ink", pigments[p?.style ?? "mint"]);
       b.style.fontSize = p?.size === "large" ? "1.16em" : p?.size === "small" ? ".88em" : "1em";
@@ -1433,9 +1696,10 @@ function rowParts(measure, scale, item, w) {
   const state = item.on === null ? 0 : measure(item.on ? "On" : "Off", font(scale, P.state));
   const key = item.key ? Math.max(1.6 * 0.82 * S * scale, measure(item.key, font(scale, 0.82, 400, true)) + 10) : 0;
   const room2 = w - 2 - 2 * P.pad[1] - (icon2 ? icon2 + P.gap : 0) - (state ? state + P.gap : 0) - (key ? key + P.gap : 0);
-  const lines = wrapWords2(measure, item.label, font(scale), room2);
-  const h = Math.max(P.height, 2 + 2 * P.pad[0] + Math.max(icon2, lines.length * S * scale * LH));
-  return { lines, h, icon: icon2, state, key };
+  const lines = wrapWords2(measure, item.label, item.tone === "primary" ? font(scale, 1, P.primaryWeight) : font(scale), room2);
+  const detail = item.detail ? wrapWords2(measure, item.detail, font(scale, P.detail), room2) : [];
+  const h = Math.max(P.height, 2 + 2 * P.pad[0] + Math.max(icon2, lines.length * S * scale * LH + detail.length * P.detail * S * scale * LH));
+  return { lines, detail, h, icon: icon2, state, key };
 }
 function layRows(o, s, scale, inner) {
   const m = o.measure;
@@ -1496,13 +1760,13 @@ function layRows(o, s, scale, inner) {
       const box = full2({ id: `swatches:${r.items[0].id}`, kind: "swatches", h: pad[0] + rows * each + (rows - 1) * SHEET_LOOK.swatches.gap[0] + pad[2] });
       r.items.forEach((item, i) => boxes.push({ id: `act:${item.id}`, kind: "swatch", item, x: box.x + pad[1] + i % per * (W4.width + SHEET_LOOK.swatches.gap[1]), y: box.y + pad[0] + Math.floor(i / per) * (each + SHEET_LOOK.swatches.gap[0]), w: W4.width, h: each, lines: [item.label] }));
     } else {
-      const T = SHEET_LOOK.tile;
+      const T2 = SHEET_LOOK.tile;
       const min = two ? SHEET_LOOK.tiles.min : SHEET_LOOK.tiles.narrowMin;
       const per = Math.max(1, Math.floor((inner + SHEET_LOOK.tiles.gap) / (min + SHEET_LOOK.tiles.gap)));
       const tw = (inner - (per - 1) * SHEET_LOOK.tiles.gap) / per;
-      const words = (item) => wrapWords2(m, item.label, font(scale, T.text), tw - 2 - 2 * T.pad[1]);
-      const pic = tw - 2 - 2 * T.pad[1];
-      const heights = r.items.map((item) => 2 + T.pad[0] + T.pad[2] + pic + T.gap + words(item).length * T.text * S * scale * T.line);
+      const words = (item) => wrapWords2(m, item.label, font(scale, T2.text), tw - 2 - 2 * T2.pad[1]);
+      const pic = tw - 2 - 2 * T2.pad[1];
+      const heights = r.items.map((item) => 2 + T2.pad[0] + T2.pad[2] + pic + T2.gap + words(item).length * T2.text * S * scale * T2.line);
       const rows = Math.ceil(r.items.length / per);
       const rowH = Array.from({ length: rows }, (_, k) => Math.max(...heights.slice(k * per, k * per + per)));
       const box = full2({ id: `tiles:${r.items[0].id}`, kind: "tiles", h: SHEET_LOOK.tiles.pad[0] + rowH.reduce((a, b) => a + b, 0) + (rows - 1) * SHEET_LOOK.tiles.gap + SHEET_LOOK.tiles.pad[2] });
@@ -1543,7 +1807,7 @@ function layRows(o, s, scale, inner) {
       full2({ id: `act:${item.id}`, kind: "file", item, lines: parts.lines, h: parts.h + (to.length ? SHEET_LOOK.takes.gap + SHEET_LOOK.takes.to * S * scale * LH : 0) });
     } else {
       const parts = rowParts(m, scale, item, laid === "full" ? inner : colW);
-      (laid === "full" ? full2 : half)({ id: `act:${item.id}`, kind: "row", item, lines: parts.lines, h: parts.h });
+      (laid === "full" ? full2 : half)({ id: `act:${item.id}`, kind: "row", item, lines: parts.lines, ...parts.detail.length ? { detail: parts.detail } : {}, h: parts.h });
     }
   }
   flushRun();
@@ -1579,13 +1843,13 @@ function laySheet(view, sectionId, o) {
   const width = o.width ?? SHEET_LOOK.sheet.wide;
   const section = view.sections.find((x) => x.id === sectionId) ?? view.sections[0] ?? null;
   const inner = width - 2 - 2 * SHEET_LOOK.rows.pad;
-  const T = SHEET_LOOK.tabs.tab;
+  const T2 = SHEET_LOOK.tabs.tab;
   const icon2 = SHEET_LOOK.text.icon * S * scale;
-  const tabH = T.pad[0] + Math.max(icon2, S * scale * LH) + T.pad[2] + T.under;
+  const tabH = T2.pad[0] + Math.max(icon2, S * scale * LH) + T2.pad[2] + T2.under;
   const tabs = [];
   let tx = 1 + SHEET_LOOK.tabs.pad[1];
   for (const t of view.sections) {
-    const w = T.pad[1] + (t.icon ? icon2 + T.gap : 0) + m(t.label, font(scale)) + T.pad[1];
+    const w = T2.pad[1] + (t.icon ? icon2 + T2.gap : 0) + m(t.label, font(scale)) + T2.pad[1];
     tabs.push({ id: `tab:${t.id}`, kind: "tab", x: tx, y: 1 + SHEET_LOOK.tabs.pad[0], w, h: tabH, lines: [t.label] });
     tx += w + SHEET_LOOK.tabs.gap;
   }
@@ -1792,23 +2056,23 @@ function drawSheet(g, view, L, o) {
     const x = t.x - L.tabsScroll;
     const on2 = t.id === `tab:${L.section?.id}`;
     const hot = o.hot === t.id;
-    const T = SHEET_LOOK.tabs.tab;
+    const T2 = SHEET_LOOK.tabs.tab;
     if (on2 || hot) {
-      box(x, t.y, t.w, t.h, [T.corners, T.corners, 0, 0]);
-      g.fillStyle = acc(on2 ? T.on : T.on * 0.7);
+      box(x, t.y, t.w, t.h, [T2.corners, T2.corners, 0, 0]);
+      g.fillStyle = acc(on2 ? T2.on : T2.on * 0.7);
       g.fill();
     }
     if (on2) {
       g.fillStyle = acc(1);
-      g.fillRect(x, t.y + t.h - T.under, t.w, T.under);
+      g.fillRect(x, t.y + t.h - T2.under, t.w, T2.under);
     }
-    const color = on2 ? acc(1) : hot ? ink(1) : ink(T.ink);
+    const color = on2 ? acc(1) : hot ? ink(1) : ink(T2.ink);
     const sec = view.sections.find((s) => `tab:${s.id}` === t.id);
-    const mid = t.y + T.pad[0] + (t.h - T.pad[0] - T.pad[2] - T.under) / 2;
-    let left = x + T.pad[1];
+    const mid = t.y + T2.pad[0] + (t.h - T2.pad[0] - T2.pad[2] - T2.under) / 2;
+    let left = x + T2.pad[1];
     if (sec?.icon) {
       iconAt(g, sec.icon, left, mid - icon2 / 2, icon2, color);
-      left += icon2 + T.gap;
+      left += icon2 + T2.gap;
     }
     textAt(t.lines?.[0] ?? "", left, mid, font(scale), color);
   }
@@ -1925,8 +2189,9 @@ function drawBox(g, view, b, o, p) {
     g.strokeStyle = hot ? acc(R2.hoverEdge) : primary ? acc(R2.primaryEdge) : item.on ? acc(R2.onEdge) : ink(R2.edge);
     g.stroke();
     const color = item.tone === "warn" ? p.warn(1) : ink(1);
-    const parts = { lines: b.lines ?? [item.label] };
-    const textH = parts.lines.length * S * scale * LH;
+    const parts = { lines: b.lines ?? [item.label], detail: b.detail ?? [] };
+    const detailLH = R2.detail * S * scale * LH;
+    const textH = parts.lines.length * S * scale * LH + parts.detail.length * detailLH;
     const mid = b.y + h / 2;
     let left = b.x + 1 + R2.pad[1];
     if (item.icon) {
@@ -1954,7 +2219,9 @@ function drawBox(g, view, b, o, p) {
       const ww = g.measureText(word).width;
       textAt(word, right - ww, mid + 0.5, f, item.on ? acc(1) : ink(R2.stateInk));
     }
-    parts.lines.forEach((line, i) => textAt(line, left, mid - textH / 2 + (i + 0.5) * S * scale * LH, font(scale), color));
+    parts.lines.forEach((line, i) => textAt(line, left, mid - textH / 2 + (i + 0.5) * S * scale * LH, primary ? font(scale, 1, R2.primaryWeight) : font(scale), color));
+    const under = mid - textH / 2 + parts.lines.length * S * scale * LH;
+    parts.detail.forEach((line, i) => textAt(line, left, under + (i + 0.5) * detailLH, font(scale, R2.detail), ink(R2.detailInk)));
   };
   switch (b.kind) {
     case "row":
@@ -2064,14 +2331,14 @@ function drawBox(g, view, b, o, p) {
       return;
     }
     case "tile": {
-      const T = SHEET_LOOK.tile;
+      const T2 = SHEET_LOOK.tile;
       const item = b.item;
-      if (o.hollow === b.id) return slot(b.h, [T.corners[0], T.corners[0], T.corners[1], T.corners[1]]);
-      box(b.x, b.y, b.w, b.h, [T.corners[0], T.corners[0], T.corners[1], T.corners[1]]);
+      if (o.hollow === b.id) return slot(b.h, [T2.corners[0], T2.corners[0], T2.corners[1], T2.corners[1]]);
+      box(b.x, b.y, b.w, b.h, [T2.corners[0], T2.corners[0], T2.corners[1], T2.corners[1]]);
       if (item.faint) g.fillStyle = ink(R2.fill);
       else {
         const glow = g.createRadialGradient(b.x + b.w / 2, b.y + b.h, 0, b.x + b.w / 2, b.y + b.h, b.w * 1.2);
-        glow.addColorStop(0, acc(T.glow));
+        glow.addColorStop(0, acc(T2.glow));
         glow.addColorStop(0.7, ink(R2.fill));
         g.fillStyle = glow;
       }
@@ -2082,9 +2349,9 @@ function drawBox(g, view, b, o, p) {
       g.stroke();
       g.setLineDash([]);
       g.lineWidth = 1;
-      const pic = b.w - 2 - 2 * T.pad[1];
-      const px = b.x + 1 + T.pad[1];
-      const py = b.y + 1 + T.pad[0];
+      const pic = b.w - 2 - 2 * T2.pad[1];
+      const px = b.x + 1 + T2.pad[1];
+      const py = b.y + 1 + T2.pad[0];
       const shown2 = o.picture?.(item.id) ?? item.picture?.() ?? null;
       if (shown2) {
         g.save();
@@ -2096,16 +2363,16 @@ function drawBox(g, view, b, o, p) {
         g.restore();
       } else {
         g.textAlign = "center";
-        textAt([...item.short][0]?.toUpperCase() ?? "", px + pic / 2, py + pic / 2, font(scale, T.letter, 700), ink(0.35));
+        textAt([...item.short][0]?.toUpperCase() ?? "", px + pic / 2, py + pic / 2, font(scale, T2.letter, 700), ink(0.35));
         g.textAlign = "left";
       }
-      const natural = 2 + T.pad[0] + T.pad[2] + pic + T.gap + (b.lines?.length ?? 0) * T.text * S * scale * T.line;
+      const natural = 2 + T2.pad[0] + T2.pad[2] + pic + T2.gap + (b.lines?.length ?? 0) * T2.text * S * scale * T2.line;
       const extra = Math.max(0, b.h - natural);
       g.textAlign = "center";
-      (b.lines ?? []).forEach((line, i) => textAt(line, b.x + b.w / 2, py + pic + extra + T.gap + i * T.text * S * scale * T.line, font(scale, T.text), item.faint ? ink(0.55) : ink(T.ink), false));
+      (b.lines ?? []).forEach((line, i) => textAt(line, b.x + b.w / 2, py + pic + extra + T2.gap + i * T2.text * S * scale * T2.line, font(scale, T2.text), item.faint ? ink(0.55) : ink(T2.ink), false));
       g.textAlign = "left";
       if (item.mark) {
-        const M = T.mark;
+        const M = T2.mark;
         const mx = b.x + b.w - 1 - M.inset - M.size;
         const my = b.y + 1 + M.inset;
         box(mx, my, M.size, M.size, M.corners);
@@ -2360,6 +2627,7 @@ function createMenuDrawing(controls, opts = {}) {
           const blank2 = { id: "", kind: "line", x: 0, y: 0, w: 0, h: 0 };
           sheetLayout = {
             workspace: true,
+            workspacePanels: out.panels,
             width,
             height,
             section,
@@ -3420,57 +3688,6 @@ function vrWayActions(controls, opts = {}) {
       act: () => {
         signer.vrOff();
         controls.say(`BitLogin inside VR is off for this world: what it asks is on its own page again. Turning it back on is done on your phone, at a pairing.`);
-      }
-    },
-    {
-      id: "sign-in-from-phone",
-      section: "you",
-      icon: "key",
-      // BitLogin's own window over the world where the browser shows windows in VR (BitBrowser), else the phone.
-      label: () => windowsShownInVr() ? "Sign In" : "Sign In using Phone",
-      short: "Sign in",
-      // For the guest a headset is using, who has an account of their own already: it takes the guest's place here.
-      hidden: () => !opts.presenting?.() || signer.state !== "unlocked" || signer.guest !== true,
-      act: () => {
-        if (windowsShownInVr()) {
-          outOfVr(controls, () => ({ shown: signer.unlock(), gone: whenScreenGone(signer.panel) }), "sign-in");
-          return;
-        }
-        outOfVr(
-          controls,
-          () => {
-            const phone = signer.signInFromPhone();
-            void phone.done.then((signedIn) => signedIn && controls.say(`You are signed in as ${signer.name ?? "your account"}.`));
-            return { shown: phone.opened, gone: phone.done.then(() => void 0) };
-          },
-          "phone"
-        );
-      }
-    },
-    {
-      id: "create-from-phone",
-      section: "you",
-      icon: "key",
-      // BitLogin's own window over the world, securing this guest, where the browser shows windows in VR (BitBrowser);
-      // else the phone.
-      label: () => windowsShownInVr() ? "Create an account" : "Create an account using Phone",
-      short: "Create",
-      // For the guest a headset is using: the pairing is one of the two things that leave VR.
-      hidden: () => !opts.presenting?.() || signer.state !== "unlocked" || signer.guest !== true,
-      act: () => {
-        if (windowsShownInVr()) {
-          outOfVr(controls, () => ({ shown: signer.secureInWindow(), gone: whenScreenGone(signer.panel) }), "secure");
-          return;
-        }
-        outOfVr(
-          controls,
-          () => {
-            const phone = signer.createFromPhone();
-            void phone.done.then((made2) => made2 && controls.say("Your account is made, with everything this guest had. You are signed in as it."));
-            return { shown: phone.opened, gone: phone.done.then(() => void 0) };
-          },
-          "phone"
-        );
       }
     }
   ];
@@ -5321,15 +5538,22 @@ function identityWords() {
 function youCard() {
   const who = hereAs();
   const signer = signerNamed() ? worldSigner() : null;
+  if (signer?.state === "unlocked" && signer.guest === true && signer.pubkey) {
+    return { title: "Guest", tag: "Guest", proven: false, sub: "Saved on this device only", copy: encodeNpub2(signer.pubkey), text: "", picture: "", color: "", now: [], ...lookInCard() };
+  }
   if (who) {
     const npub = encodeNpub2(who.pubkey);
-    return { title: who.name || shortNpub3(who.pubkey), tag: "Signed in", proven: true, sub: shortNpub3(who.pubkey), copy: npub, text: who.about ?? "", picture: who.picture ?? "", color: "", now: [] };
+    return { title: who.name || shortNpub3(who.pubkey), tag: "Signed in", proven: true, sub: shortNpub3(who.pubkey), copy: npub, text: who.about ?? "", picture: who.picture ?? "", color: "", now: [], ...lookInCard() };
   }
   if (signer?.state === "unlocked" && signer.pubkey) {
-    return { title: signer.name ?? shortNpub3(signer.pubkey), tag: "Signed in to post", proven: false, sub: shortNpub3(signer.pubkey), copy: encodeNpub2(signer.pubkey), text: signer.about ?? "", picture: signer.picture ?? "", color: "", now: [] };
+    return { title: signer.name ?? shortNpub3(signer.pubkey), tag: "Signed in", proven: false, sub: shortNpub3(signer.pubkey), copy: encodeNpub2(signer.pubkey), text: signer.about ?? "", picture: signer.picture ?? "", color: "", now: [], ...lookInCard() };
+  }
+  if (signer && signer.state !== "unlocked") {
+    return { title: "Not signed in", tag: "", proven: false, sub: "Everyone here sees a guest", copy: "", text: "", picture: "", color: "", now: [] };
   }
   return null;
 }
+var lookInCard = () => identityHost() ? { acts: ["figure"] } : {};
 function identityHost() {
   const airlock = portal.airlockFor();
   try {
@@ -5343,14 +5567,14 @@ var identitySection = () => ({
   label: "You",
   icon: "you",
   card: youCard,
+  // One short line: who keeps their things, said once (not in every row), and where changing their look takes them.
   note: () => {
     const host = identityHost();
-    if (!signerNamed()) return host ? `Who you are and how you look are kept by ${host}, the place you set out from, and are the same in every world. Changing either takes you there and brings you back here.` : "";
+    if (!signerNamed()) return host ? `Who you are and how you look are kept by ${host}, the same in every world. Changing either takes you there and back.` : "";
     const at4 = worldSigner().host ?? "your sign-in address";
-    const look2 = host ? `How you look is kept by ${host}, the place you set out from: changing it takes you there and brings you back.` : "";
-    const visit = worldSigner().remembered === false ? ` It lasts for this visit: next time, ${at4} asks again. Whether it remembers this world is yours to choose when it asks.` : "";
-    if (worldSigner().state === "unlocked") return `You are signed in here by ${at4}.${visit} Signing out here makes you a guest in this world, and nowhere else. ${look2}`.trim();
-    return `Signing in is done by ${at4}, which asks you itself: this world never sees a password. Until you sign in here, everyone sees a guest. ${look2}`.trim();
+    const visit = worldSigner().state === "unlocked" && worldSigner().remembered === false ? ` For this visit: next time, ${at4} asks again.` : "";
+    if (worldSigner().state !== "unlocked") return `Signing in is done by ${at4}, which asks you itself. This world never sees a password.`;
+    return `Your things are kept by ${at4}, and open here. This world never sees a password.${visit}`;
   }
 });
 var going = false;
@@ -5552,35 +5776,126 @@ function signerAction(controls, opts = {}) {
     guest: isGuest,
     secure
   });
+  const isAccount = () => signer.state === "unlocked" && signer.guest !== true;
+  const stuck = () => signer.state !== "unlocked" && (signer.asking || signer.unanswered);
   return {
     id: "signer",
     section: "you",
-    icon: "key",
-    // Signed out, it says whose window will open, before anything is pressed: an address to recognise.
-    // A guest account is offered one thing here: to secure it, which keeps the same key and everything it has.
-    label: () => isGuest() ? `You're a guest on this device. Secure this account` : signer.state === "unlocked" ? `Signed in as ${hereAs()?.name || signer.name || short()}. Sign out here` : signedOut(),
-    short: () => isGuest() ? "Secure" : signer.state === "unlocked" ? "Sign out" : "Sign in",
-    on: () => signer.state === "unlocked",
+    icon: () => isAccount() ? "leave" : stuck() ? "key" : "phone",
+    label: () => isAccount() ? "Sign out" : stuck() ? signedOutStuck(signer) : "Sign in with your phone",
+    detail: () => isAccount() ? "Here only: you become a guest in this world" : stuck() ? "" : "Scan a code with your phone, where you're signed in",
+    short: () => isAccount() ? "Sign out" : "Sign in",
+    tone: () => isAccount() || stuck() ? "normal" : "primary",
     // Nothing to offer where no signer was named. One that was named and doesn't answer is said so, not hidden:
     // a row that isn't there can't be asked about.
     hidden: () => signer.state === "none" && !signer.unanswered && !signer.asking,
-    act: () => isGuest() ? secure() : signer.state === "unlocked" ? signer.lock() : signIn()
+    act: () => isAccount() ? signer.lock() : stuck() ? signIn() : signInByPhone(controls, signer, opts)
+  };
+}
+function signedOutStuck(signer) {
+  return signer.asking ? `Asking ${signer.host ?? "your signer"} again\u2026` : `${signer.host ?? "Your signer"} didn't answer. Press to ask again`;
+}
+function signInByPhone(controls, signer, opts) {
+  outOfVr(
+    controls,
+    () => {
+      const phone = signer.signInFromPhone();
+      void phone.done.then((signedIn) => signedIn && controls.say(`You are signed in as ${signer.name ?? "your account"}.`));
+      if (!phone.opened && !opts.presenting?.()) controls.say(`Your browser didn't let ${signer.host ?? "your sign-in address"}'s page open. Allow pop-ups for this site and press this again.`);
+      return { shown: phone.opened, gone: phone.done.then(() => void 0) };
+    },
+    "phone"
+  );
+}
+function otherSignInAction(controls, opts = {}) {
+  const signer = worldSigner();
+  return {
+    id: "sign-in-other",
+    section: "you",
+    icon: "key",
+    label: "Other ways to sign in",
+    detail: "A passkey, a password, or a new account",
+    short: "Sign in",
+    hidden: () => signer.state === "none" || signer.state === "unlocked" && signer.guest !== true || signer.asking || signer.unanswered,
+    act: () => {
+      const host = signer.host ?? "your own client";
+      if (opts.presenting?.()) {
+        outOfVr(controls, () => ({ shown: signer.unlock(), gone: whenScreenGone(signer.panel) }), "sign-in");
+        return;
+      }
+      const here = signer.panel;
+      if (signer.unlock()) controls.say(here ? `${host} is asking, here. Say yes there, and you are signed in.` : `A window from ${host} has opened. Say yes there, and you are signed in here.`);
+      else controls.say(`Your browser didn't let a window open. Allow pop-ups for this site and press this again. Nothing is typed in this world: ${host} asks.`);
+    }
+  };
+}
+function keepGuestAction(controls, opts = {}) {
+  const signer = worldSigner();
+  return {
+    id: "keep-guest",
+    section: "you",
+    icon: "keep",
+    label: "Keep this guest as your account",
+    detail: "It becomes a real account, with everything it has",
+    short: "Keep",
+    hidden: () => !(signer.state === "unlocked" && signer.guest === true),
+    act: () => {
+      const host = signer.host ?? "Your sign-in address";
+      if (opts.presenting?.()) {
+        if (windowsShownInVr()) {
+          outOfVr(controls, () => ({ shown: signer.secureInWindow(), gone: whenScreenGone(signer.panel) }), "secure");
+          return;
+        }
+        outOfVr(
+          controls,
+          () => {
+            const phone = signer.createFromPhone();
+            void phone.done.then((made2) => made2 && controls.say("Your account is made, with everything this guest had. You are signed in as it."));
+            return { shown: phone.opened, gone: phone.done.then(() => void 0) };
+          },
+          "phone"
+        );
+        return;
+      }
+      if (askClientForSignIn("secure")) return controls.say(`${host} is open on keeping this guest as your account, here.`);
+      if (signer.secureInWindow()) return controls.say(`A window from ${host} has opened, to keep this guest as your account.`);
+      controls.say(`Keep this guest from BitPortal's menu: only ${host}'s page there can see this guest.`);
+    }
+  };
+}
+function switchAccountAction(controls, opts = {}) {
+  const signer = worldSigner();
+  return {
+    id: "switch-account",
+    section: "you",
+    icon: "switch",
+    label: "Switch account",
+    detail: "Use another of your accounts here",
+    short: "Switch",
+    hidden: () => !(signer.state === "unlocked" && signer.guest !== true),
+    act: () => {
+      const host = signer.host ?? "your sign-in address";
+      const shown2 = outOfVr(controls, () => ({ shown: askClientForSignIn("switch") || signer.unlock(), gone: whenScreenGone(signer.panel) }), "sign-in").shown;
+      if (!shown2 && !opts.presenting?.()) controls.say(`${host} couldn't be shown here just now.`);
+    }
   };
 }
 function headsetSignInLabel() {
   return windowsShownInVr() ? "Sign In" : "Sign In using Phone";
 }
-var GUEST_WORDS = "You're a guest. Every world in BitPortal knows it's the same guest. This account lives in this browser only: secure it, under You, to keep it.";
+var GUEST_WORDS = "You're a guest, the same in every world, saved on this device only. To keep it, make it your account under You.";
 function accountAction(controls, opts = {}) {
   const signer = worldSigner();
   onClientScreen(() => controls.signal("signer"));
   return {
     id: "account",
     section: "you",
-    icon: "key",
-    label: () => `Your account, at ${signer.host ?? "your sign-in address"}`,
+    icon: "account",
+    // The host is said once, in the tab's note, not in every row (docs/backlog/you-menu-overhaul.md).
+    label: "Account",
     short: "Account",
-    hidden: () => !signer.panel,
+    // Their things are a signed-in visitor's or a guest's: signed out, "Other ways to sign in" is the way there.
+    hidden: () => !signer.panel || signer.state !== "unlocked",
     act: () => {
       const host = signer.host ?? "your sign-in address";
       const shown2 = outOfVr(controls, () => ({ shown: askClientForSignIn("account"), gone: whenScreenGone(true) }), "wallet").shown;
@@ -5594,11 +5909,11 @@ function filesAction(controls, opts = {}) {
   return {
     id: "files",
     section: "you",
-    icon: "list",
-    label: () => `Your files, at ${signer.host ?? "your sign-in address"}`,
+    icon: "folder",
+    label: "Files",
     short: "Files",
     // Where they chose BitLogin inside VR for files, their files are a tab here (ui/vr-wallet.ts), panel or not.
-    hidden: () => !signer.panel && !signer.vr.includes("files"),
+    hidden: () => signer.state !== "unlocked" || !signer.panel && !signer.vr.includes("files"),
     act: () => {
       if (signer.vr.includes("files")) return controls.signal("show:bl-files");
       const host = signer.host ?? "your sign-in address";
@@ -5613,13 +5928,31 @@ function libraryAction(controls, opts = {}) {
   return {
     id: "library",
     section: "you",
-    icon: "save",
-    label: () => `Your purchases, at ${signer.host ?? "your sign-in address"}`,
+    icon: "receipt",
+    label: "Purchases",
     short: "Purchases",
-    hidden: () => !signer.panel,
+    hidden: () => !signer.panel || signer.state !== "unlocked",
     act: () => {
       const host = signer.host ?? "your sign-in address";
       const shown2 = outOfVr(controls, () => ({ shown: askClientForSignIn("library"), gone: whenScreenGone(true) }), "wallet").shown;
+      if (!shown2 && !opts.presenting?.()) controls.say(`${host} couldn't be shown here just now.`);
+    }
+  };
+}
+function walletAction(controls, opts = {}) {
+  const signer = worldSigner();
+  onClientScreen(() => controls.signal("signer"));
+  return {
+    id: "wallet",
+    section: "you",
+    icon: "coin",
+    label: "Wallet",
+    short: "Wallet",
+    hidden: () => signer.state !== "unlocked" || !signer.panel && !signer.vr.includes("wallet"),
+    act: () => {
+      if (signer.vr.includes("wallet")) return controls.signal("show:bl-wallet");
+      const host = signer.host ?? "your sign-in address";
+      const shown2 = outOfVr(controls, () => ({ shown: askClientForSignIn("wallet"), gone: whenScreenGone(true) }), "wallet").shown;
       if (!shown2 && !opts.presenting?.()) controls.say(`${host} couldn't be shown here just now.`);
     }
   };
@@ -5630,6 +5963,8 @@ function figureAction(controls, leaving2 = () => ({})) {
     section: "you",
     icon: "look",
     label: "Change how you look",
+    // Where it takes them, before they press: it leaves this world for a moment.
+    detail: () => identityHost() ? `At ${identityHost()}, and back here` : "",
     short: "Look",
     // Only towards a client on a site this page names (`identityHost`).
     hidden: () => identityHost() === null,
@@ -5892,6 +6227,22 @@ function createSheetMenu(controls, opts) {
     });
   };
   const s = {
+    surface: sheet,
+    grabSlider(hit) {
+      if (!hit.startsWith("sheet:act:")) return null;
+      const d = drawing();
+      const L = d.sheetLayout;
+      if (!L?.workspace) return null;
+      const b = boxAt(L, hit.slice(6), d.rowsScroll);
+      const item = b?.item;
+      if (!b || !item?.slider) return null;
+      const track = sliderTrack(b, item.slider.text?.() ?? "", measure, controls.theme.scale || 1);
+      const at4 = THREE4.MathUtils.clamp((lastPoint.x - track.left) / Math.max(1, track.wide), 0, 1);
+      sheet.updateWorldMatrix(true, false);
+      const direction = new THREE4.Vector3().setFromMatrixColumn(sheet.matrixWorld, 0);
+      const width = direction.length() * track.wide / L.width;
+      return { id: item.id, at: at4, max: item.slider.max(), direction: direction.normalize(), width };
+    },
     root,
     get section() {
       return desk.section;
@@ -5944,6 +6295,7 @@ function createSheetMenu(controls, opts) {
       if (onSheet?.uv) {
         const x = onSheet.uv.x * L.width;
         const y = (1 - onSheet.uv.y) * L.height;
+        if (L.workspacePanels && !L.workspacePanels.some((p) => x >= p.x && x <= p.x + p.w && y >= p.y && y <= p.y + p.h)) return null;
         lastPoint = { x, y };
         if (aimed?.startsWith("sheet:")) {
           const keep = boxAt(L, aimed.slice(6), d.rowsScroll);
@@ -6185,7 +6537,7 @@ function createSaidLine(controls) {
   const turn3 = new THREE5.Quaternion();
   const parentTurn = new THREE5.Quaternion();
   const up = new THREE5.Vector3(0, 1, 0);
-  const paint = () => {
+  const paint2 = () => {
     const t = controls.theme;
     const c = canvas.getContext("2d");
     c.setTransform(SHARP, 0, 0, SHARP, 0, 0);
@@ -6257,14 +6609,14 @@ function createSaidLine(controls) {
     more = String(rest ?? "").trim();
     opened = false;
     until = now() + sayStays(sayWhole(next, more)) / 1e3;
-    paint();
+    paint2();
   });
   controls.onSignal((name) => {
     if (name !== "said:more" || !more || opened || !words) return;
     opened = true;
     words = sayWhole(words, more);
     until = now() + sayStays(words) / 1e3;
-    paint();
+    paint2();
   });
   const hits2 = [];
   return {
@@ -6831,6 +7183,12 @@ function createConsole(controls, opts) {
   const con = {
     group,
     gameAnchor,
+    get workspaceSurface() {
+      return open && opts.keepWrist?.(sm.section) ? sm.surface : null;
+    },
+    grabSlider(hit) {
+      return con.workspaceSurface ? sm.grabSlider(hit) : null;
+    },
     get open() {
       return open;
     },
@@ -6911,11 +7269,17 @@ function createConsole(controls, opts) {
         });
         nowUp = palmUpNow(seen, [head2.x, head2.y, head2.z], [facing2.x, facing2.y, facing2.z], arm);
       }
+      const pinned = armsOn && open && opts.keepWrist?.(sm.section);
+      if (pinned) {
+        const grip = tracked.find((g) => g.hand === arm) ?? tracked.find((g) => g.hand === "left") ?? tracked[0];
+        if (grip) nowUp = grip.hand;
+      }
       const step = armKeeper.frame(dt, nowUp);
       arm = step.arm;
-      if (step.dropped && open && mount === "wrist") setOpen(false, "wrist");
+      if (step.dropped && open && mount === "wrist") setOpen(!!pinned, pinned ? "floating" : "wrist");
       const armGrip = arm ? tracked.find((g) => g.hand === arm)?.grip : void 0;
       if (arm && !armGrip) {
+        if (pinned) setOpen(true, "floating");
         armKeeper.drop();
         arm = "";
       }
@@ -8325,26 +8689,38 @@ function localBuilds(fn) {
   heard.addEventListener("built", fn);
   return () => heard.close();
 }
-function reloadAfresh() {
-  let gone = false;
-  const go = () => {
-    if (gone) return;
-    gone = true;
+async function reloadAfresh(ready = () => true, prepare) {
+  const url = location.href;
+  try {
+    const response = await fetch(url, { cache: "reload", credentials: "same-origin", redirect: "error", signal: AbortSignal.timeout(5e3) });
+    if (!response.ok || !response.headers.get("content-type")?.includes("text/html")) return false;
+    await response.arrayBuffer();
+    if (!ready() || prepare && !await prepare() || !ready() || location.href !== url) return false;
     leavingOnPurpose();
     location.reload();
-  };
-  try {
-    void fetch(location.href, { cache: "reload", credentials: "same-origin" }).then(go, go);
-    setTimeout(go, 4e3);
+    return true;
   } catch {
-    go();
+    return false;
   }
 }
+var valid = (v) => typeof v === "string" && /^[a-f0-9]{32}$/.test(v) ? v : null;
+var runningBuild = () => typeof document === "undefined" || !document.querySelector ? null : valid(document.querySelector('meta[name="nswp-build"]')?.content);
+async function siteBuild() {
+  for (let attempt = 0; attempt < 2; attempt++) {
+    try {
+      const r = await fetch("/nswp-build.json", { cache: "no-store", credentials: "omit", redirect: "error", referrerPolicy: "no-referrer", signal: AbortSignal.timeout(4e3) });
+      if (r.ok) return valid((await r.json())?.build);
+      if (r.status < 500) break;
+    } catch {
+    }
+  }
+  return null;
+}
 var LEAST_MS = 3e4;
-var EVERY_MS = 10 * 6e4;
+var EVERY_MS = 6e4;
 async function markOf(url) {
   try {
-    const res = await fetch(url, { method: "HEAD", cache: "no-store", credentials: "same-origin" });
+    const res = await fetch(url, { method: "HEAD", signal: AbortSignal.timeout(4e3), cache: "no-store", credentials: "same-origin" });
     if (!res.ok) return null;
     const mark = res.headers.get("etag") ?? res.headers.get("last-modified");
     return mark ? `${mark}` : null;
@@ -8354,15 +8730,18 @@ async function markOf(url) {
 }
 async function pageStamp() {
   const page = `${location.origin}${location.pathname}`;
-  const script = document.querySelector('script[type="module"][src], script[src]')?.src ?? "";
+  const script = (document.querySelector('script[type="module"][src]') ?? document.querySelector("script[src]"))?.src ?? "";
   const marks = await Promise.all([markOf(page), script && new URL(script).origin === location.origin ? markOf(script) : null]);
   return marks.every((m) => m !== null) || !script && marks[0] ? marks.join("|") : null;
 }
 function watchFresh(o = {}) {
-  const stamp2 = o.stamp ?? pageStamp;
+  const running = o.running ?? (o.stamp ? null : runningBuild());
+  const stamp2 = o.stamp ?? (running ? siteBuild : pageStamp);
   const now = o.now ?? (() => Date.now());
-  const reload = o.reload ?? reloadAfresh;
-  let first;
+  const reload = o.reload ?? (() => {
+    void reloadAfresh(() => !stopped && !o.busy?.());
+  });
+  let first = running ?? void 0;
   let stale = false;
   let told = false;
   let asked2 = -Infinity;
@@ -8380,11 +8759,11 @@ function watchFresh(o = {}) {
     asking = stamp2().catch(() => null).then((mark) => {
       asking = null;
       if (stopped) return stale;
-      if (first === void 0) {
+      if (first == null) {
         first = mark;
         return false;
       }
-      if (first === null || mark === null || mark === first) return false;
+      if (mark === null || mark === first) return false;
       stale = true;
       if (returning && !o.busy?.()) reload();
       else if (!told) {
@@ -8441,30 +8820,74 @@ function watchFresh(o = {}) {
 
 // packages/sdk/src/ui/fresh.ts
 var writing = () => {
-  const at4 = typeof document !== "undefined" ? document.activeElement : null;
+  let at4 = typeof document !== "undefined" ? document.activeElement : null;
+  while (at4?.shadowRoot?.activeElement) at4 = at4.shadowRoot.activeElement;
   return !!at4 && (at4.tagName === "INPUT" || at4.tagName === "TEXTAREA" || at4.isContentEditable === true);
 };
 function reloadWouldBreak(controls, busy) {
   return controls.view().chat.company || writing() || signingIn() || busy?.() === true;
 }
 function freshAction(controls, opts = {}) {
+  let loading = false;
+  let confirmUntil = 0;
+  const build = runningBuild();
+  const busy = () => reloadWouldBreak(controls, opts.busy);
+  const refresh = async (manual) => {
+    if (loading) return;
+    const ready = () => !document.hidden && !writing() && !signingIn() && (manual || !busy()) && (opts.safe?.() ?? true);
+    loading = true;
+    try {
+      if (ready() && await reloadAfresh(ready, opts.prepare)) return;
+      controls.say("World kept open. Finish edits and sign-in, check your connection and try again.");
+    } finally {
+      loading = false;
+      controls.add();
+    }
+  };
   const fresh = opts.fresh ?? watchFresh({
-    busy: () => reloadWouldBreak(controls, opts.busy),
+    busy,
+    reload: () => {
+      void refresh(false);
+    },
     onStale: () => {
-      controls.say("This place has been updated since you opened it. Reload for the latest: it is on your bar, and under Help.");
+      controls.say("World update available. Choose Refresh World in Help when ready.");
       controls.signal("fresh");
+      controls.add();
     }
   });
+  const confirming = () => Date.now() < confirmUntil;
+  const cancel = () => {
+    confirmUntil = 0;
+    controls.add();
+  };
+  const act = () => {
+    if (loading) return;
+    if (confirming()) {
+      cancel();
+      if (opts.fresh) fresh.reload();
+      else void refresh(true);
+    } else {
+      confirmUntil = Date.now() + 2e4;
+      controls.say("Refresh now? This leaves VR and reconnects the world. Choose Later to stay here.");
+      controls.add();
+    }
+  };
+  controls.add(
+    { id: "refresh-world", section: "help", icon: "turn", label: () => loading ? "Checking world\u2026" : confirming() ? "Refresh now" : "Refresh World", act },
+    { id: "refresh-later", section: "help", label: "Later", hidden: () => !confirming(), act: cancel }
+  );
+  if (build) controls.add({ id: "local-build", section: "help", kind: "line", label: "World build \xB7 " + build.slice(0, 10), act() {
+  } });
   return {
     id: "fresh",
     section: "help",
     icon: "turn",
     hotbar: true,
     tone: "primary",
-    label: "This place has been updated. Reload for the latest",
-    short: "Reload",
+    label: () => confirming() ? "Confirm refresh" : "Update available \xB7 Refresh World",
+    short: "Refresh",
     hidden: () => !fresh.stale,
-    act: () => fresh.reload()
+    act
   };
 }
 
@@ -9426,6 +9849,14 @@ function buildHeldHand(ctl, hand, side, finish) {
   }
   const w = (n, v) => actions[n]?.setEffectiveWeight(v);
   for (const [n, a] of Object.entries(actions)) if (n.startsWith("hand-")) a.paused = true;
+  const names = Object.keys(actions);
+  const gripClips = names.filter((n) => n.startsWith("hand-"));
+  const fingerClips = names.filter((n) => n.startsWith("index-") || n.startsWith("fingers-") || n.startsWith("thumb-"));
+  const thumbClips = names.filter((n) => n.startsWith("thumb-"));
+  const THUMBS = ["lower", "upper", "stick", "rest", "up"];
+  const GRIPS = ["wrap", "pinch", "flat", "trigger"];
+  const posedFrom = new Float64Array(9).fill(NaN);
+  const from = new Float64Array(9);
   let holding2 = null;
   const model = {
     group,
@@ -9446,10 +9877,16 @@ function buildHeldHand(ctl, hand, side, finish) {
       const trigger = b[0]?.value ?? 0;
       const grip = b[1]?.value ?? 0;
       const thumb = thumbOn(b);
+      if (holding2) from.set([1, GRIPS.indexOf(holding2.pose), holding2.amount, 0, 0, 0, 0, 0, 0]);
+      else from.set([0, trigger, grip, THUMBS.indexOf(thumb), b[3]?.pressed ? 1 : 0, a[2] ?? 0, a[3] ?? 0, b[4]?.pressed ? 1 : 0, b[5]?.pressed ? 1 : 0]);
+      let same = true;
+      for (let i = 0; i < 9; i++) if (from[i] !== posedFrom[i]) same = false;
+      if (same) return;
+      posedFrom.set(from);
       w("hold", 1);
-      for (const n of Object.keys(actions)) if (n.startsWith("hand-")) w(n, 0);
+      for (const n of gripClips) w(n, 0);
       if (holding2) {
-        for (const n of Object.keys(actions)) if (n.startsWith("index-") || n.startsWith("fingers-") || n.startsWith("thumb-")) w(n, 0);
+        for (const n of fingerClips) w(n, 0);
         const clip = actions[`hand-${holding2.pose}-${side}`];
         if (clip) {
           clip.time = holding2.amount * clip.getClip().duration;
@@ -9467,7 +9904,7 @@ function buildHeldHand(ctl, hand, side, finish) {
       w("index-pulled", trigger);
       w("fingers-open", 1 - grip);
       w("fingers-squeezed", grip);
-      for (const n of Object.keys(actions)) if (n.startsWith("thumb-")) w(n, n === `thumb-${thumb}` ? 1 : 0);
+      for (const n of thumbClips) w(n, n === `thumb-${thumb}` ? 1 : 0);
       press(parts.xr_standard_trigger, trigger);
       press(parts.xr_standard_squeeze, grip);
       press(parts.xr_standard_thumbstick, b[3]?.pressed ? 1 : 0);
@@ -10266,7 +10703,7 @@ function runInBox(script, on2, opts = {}) {
 // packages/sdk/src/play.ts
 var HEAD_BALL = { radius: 0.14, back: 0.06, up: 0.04 };
 var HIT_MARGIN = { metres: 1, seconds: 0.5 };
-function drawn(width, height, paint) {
+function drawn(width, height, paint2) {
   if (typeof document === "undefined") {
     const blank2 = new THREE18.Sprite(new THREE18.SpriteMaterial({ transparent: true, depthTest: false, depthWrite: false }));
     blank2.userData.nswpNoHit = true;
@@ -10276,7 +10713,7 @@ function drawn(width, height, paint) {
   canvas.width = width;
   canvas.height = height;
   const g = canvas.getContext("2d");
-  if (g) paint(g);
+  if (g) paint2(g);
   const map = new THREE18.CanvasTexture(canvas);
   map.colorSpace = THREE18.SRGBColorSpace;
   const sprite = new THREE18.Sprite(new THREE18.SpriteMaterial({ map, transparent: true, depthTest: false, depthWrite: false }));
@@ -10284,14 +10721,14 @@ function drawn(width, height, paint) {
   sprite.userData.nswpNoHit = true;
   return sprite;
 }
-var repaint2 = (sprite, paint) => {
+var repaint2 = (sprite, paint2) => {
   const map = sprite.material.map;
   if (!map) return;
   const canvas = map.image;
   const g = canvas.getContext("2d");
   if (!g) return;
   g.clearRect(0, 0, canvas.width, canvas.height);
-  paint(g, canvas.width, canvas.height);
+  paint2(g, canvas.width, canvas.height);
   map.needsUpdate = true;
 };
 var WARN = "#ff5d52";
@@ -11601,39 +12038,14 @@ function createSizeReader(from = null) {
   };
   return {
     sample(eye2, head2, turn3, hands, dt) {
-      clock += dt;
-      since += dt;
-      if (since < 1 / R2.perSecond - 1e-6) return;
-      const step = since;
-      since = 0;
-      const { pitch, roll } = tilt(turn3);
-      const rising = lastEye === null ? 0 : Math.abs(eye2 - lastEye) / step;
-      lastEye = eye2;
-      if (Number.isFinite(eye2) && eye2 > 0 && pitch <= R2.pitch && roll <= R2.roll && rising < R2.steady) {
-        eyes.add(eye2);
-        kept2.push({ at: clock, eye: eye2 });
-        counted += step;
-      }
-      while (kept2.length && kept2[0].at < clock - R2.windowSeconds) eyes.remove(kept2.shift().eye);
-      const standing = eyes.at(R2.eyeAt) ?? eye2;
-      const [lx, lz] = leftOf(turn3);
-      const k = sizeBody(standing);
-      hands.forEach((hand, i) => {
-        if (!hand) return;
-        const side = i === 0 ? 1 : -1;
-        const out = R2.shoulder.out * k * side;
-        const back = R2.shoulder.back * k;
-        const shoulder = [head2[0] + lx * out + lz * back, head2[1] - R2.shoulder.down * k, head2[2] + lz * out - lx * back];
-        const d = hypot33(hand[0] - shoulder[0], hand[1] - shoulder[1], hand[2] - shoulder[2]) - R2.wrist;
-        if (d > 0.1 && d < 1.2) reaches.add(d);
-      });
-      const now = reading();
-      if (!now) return;
-      const differs = !said || Math.abs(now.eye - said.eye) > R2.changeMetres || Math.abs(now.reach - said.reach) > R2.changeMetres || now.sitting !== said.sitting;
-      if (!differs || clock - saidAt < R2.changeSeconds) return;
-      said = now;
-      saidAt = clock;
-      for (const fn of [...fns]) fn(now);
+      const step = sizeDue(dt);
+      if (step > 0) sizeTake(eye2, head2, turn3, hands, step);
+    },
+    sampleWhenDue(dt, read) {
+      const step = sizeDue(dt);
+      if (step <= 0) return;
+      const r = read();
+      sizeTake(r.eye, r.head, r.turn, r.hands, step);
     },
     get size() {
       return said;
@@ -11643,6 +12055,44 @@ function createSizeReader(from = null) {
       return () => void fns.delete(fn);
     }
   };
+  function sizeDue(dt) {
+    clock += dt;
+    since += dt;
+    if (since < 1 / R2.perSecond - 1e-6) return 0;
+    const step = since;
+    since = 0;
+    return step;
+  }
+  function sizeTake(eye2, head2, turn3, hands, step) {
+    const { pitch, roll } = tilt(turn3);
+    const rising = lastEye === null ? 0 : Math.abs(eye2 - lastEye) / step;
+    lastEye = eye2;
+    if (Number.isFinite(eye2) && eye2 > 0 && pitch <= R2.pitch && roll <= R2.roll && rising < R2.steady) {
+      eyes.add(eye2);
+      kept2.push({ at: clock, eye: eye2 });
+      counted += step;
+    }
+    while (kept2.length && kept2[0].at < clock - R2.windowSeconds) eyes.remove(kept2.shift().eye);
+    const standing = eyes.at(R2.eyeAt) ?? eye2;
+    const [lx, lz] = leftOf(turn3);
+    const k = sizeBody(standing);
+    hands.forEach((hand, i) => {
+      if (!hand) return;
+      const side = i === 0 ? 1 : -1;
+      const out = R2.shoulder.out * k * side;
+      const back = R2.shoulder.back * k;
+      const shoulder = [head2[0] + lx * out + lz * back, head2[1] - R2.shoulder.down * k, head2[2] + lz * out - lx * back];
+      const d = hypot33(hand[0] - shoulder[0], hand[1] - shoulder[1], hand[2] - shoulder[2]) - R2.wrist;
+      if (d > 0.1 && d < 1.2) reaches.add(d);
+    });
+    const now = reading();
+    if (!now) return;
+    const differs = !said || Math.abs(now.eye - said.eye) > R2.changeMetres || Math.abs(now.reach - said.reach) > R2.changeMetres || now.sitting !== said.sitting;
+    if (!differs || clock - saidAt < R2.changeSeconds) return;
+    said = now;
+    saidAt = clock;
+    for (const fn of [...fns]) fn(now);
+  }
 }
 
 // packages/sdk/src/look-models.ts
@@ -12870,11 +13320,13 @@ function createPresence(d) {
       });
       if (reader.size) saySize(reader.size);
     }
-    d.camera.getWorldPosition(sizeHead);
-    d.camera.getWorldQuaternion(sizeTurn);
-    d.rig.getWorldPosition(sizeFloor);
-    const sizeHand = (c) => c ? c.getWorldPosition(v).toArray() : null;
-    sizeReader.sample(sizeHead.y - sizeFloor.y, sizeHead.toArray(), sizeTurn.toArray(), [sizeHand(gripOf("left")), sizeHand(gripOf("right"))], dt);
+    sizeReader.sampleWhenDue(dt, () => {
+      d.camera.getWorldPosition(sizeHead);
+      d.camera.getWorldQuaternion(sizeTurn);
+      d.rig.getWorldPosition(sizeFloor);
+      const sizeHand = (c) => c ? c.getWorldPosition(v).toArray() : null;
+      return { eye: sizeHead.y - sizeFloor.y, head: sizeHead.toArray(), turn: sizeTurn.toArray(), hands: [sizeHand(gripOf("left")), sizeHand(gripOf("right"))] };
+    });
   };
   onOwnSizeChange(() => {
     if (!drawnAtOwnSize() && sizeToldRoom) saySize(null);
@@ -14547,7 +14999,8 @@ function addRoomControls(controls, presence, opts = {}) {
   const mayShare = useTestScreen ? true : mayShareScreen();
   const notHere = screenNotHere();
   const sounds = opts.sharedMusic === false ? null : opts.sounds ?? null;
-  let invited = roomNameFromHash(location.hash);
+  const offline = opts.arrive === "offline";
+  let invited = offline ? null : roomNameFromHash(location.hash);
   let busy = false;
   const joining = () => busy && !presence.session;
   let leftHere = false;
@@ -14556,7 +15009,7 @@ function addRoomControls(controls, presence, opts = {}) {
   } catch {
   }
   let reloadingForMic = false;
-  let last = invited ? "You were invited to a private room. Joining shows your IP address to the others in it." : "Joining lets you see and hear others here. It shows your IP address to them.";
+  let last = offline ? "This workspace is private." : invited ? "You were invited to a private room. Joining shows your IP address to the others in it." : "Joining lets you see and hear others here. It shows your IP address to them.";
   const tell = (text, more) => {
     last = sayWhole(text, more);
     controls.say(text, more);
@@ -14705,6 +15158,7 @@ function addRoomControls(controls, presence, opts = {}) {
     remember();
   };
   const remember = () => {
+    if (offline) return;
     try {
       if (reloadingForMic) sessionStorage.setItem(JOINED_KEY(), "mic");
       else if (presence.session) sessionStorage.setItem(JOINED_KEY(), presence.micOn ? "mic" : "joined");
@@ -14832,7 +15286,7 @@ function addRoomControls(controls, presence, opts = {}) {
       id: "people",
       label: "People",
       icon: "people",
-      note: () => `${blockedNote()}${!presence.session ? "Join the room to see who else is here." : here.length === 0 ? "Nobody else is here yet." : here.some((m) => m.pubkey === chosen) ? "What they say about themselves is their own words. Muting and blocking are yours alone: nobody is told. Who you follow is public." : `${here.length === 1 ? "1 person is" : `${here.length} people are`} here with you. Select one, or press the picture over their head, to see who they are, and to mute their voice or their music, or block them.`}`,
+      note: () => `${blockedNote()}${!presence.session ? offline ? "This workspace is private." : "Join the room to see who else is here." : here.length === 0 ? "Nobody else is here yet." : here.some((m) => m.pubkey === chosen) ? "What they say about themselves is their own words. Muting and blocking are yours alone: nobody is told. Who you follow is public." : `${here.length === 1 ? "1 person is" : `${here.length} people are`} here with you. Select one, or press the picture over their head, to see who they are, and to mute their voice or their music, or block them.`}`,
       // Whoever was chosen, at the head of the section: who they are here, and what they say of themselves.
       card: () => {
         const who2 = here.find((m) => m.pubkey === chosen);
@@ -15241,6 +15695,7 @@ function addRoomControls(controls, presence, opts = {}) {
     unseenSwitch(tell),
     {
       id: "room-join",
+      hidden: () => offline,
       section: "room",
       hotbar: true,
       icon: () => presence.session ? "leave" : "room",
@@ -15252,7 +15707,7 @@ function addRoomControls(controls, presence, opts = {}) {
       on: () => !!presence.session,
       faint: () => busy,
       act: async () => {
-        if (busy) return;
+        if (offline || busy) return;
         if (presence.session) {
           for (const key of [...watching.keys()]) stopWatching(key);
           presence.leave();
@@ -15391,6 +15846,7 @@ function addRoomControls(controls, presence, opts = {}) {
       label: () => presence.roomPrivate ? "Copy invite link" : "Make a private room",
       hidden: () => !presence.session,
       act: async () => {
+        if (offline) return;
         if (!presence.roomPrivate) {
           const bytes = crypto.getRandomValues(new Uint8Array(9));
           const code = btoa(String.fromCharCode(...bytes)).replace(/\+/g, "-").replace(/\//g, "_");
@@ -15419,7 +15875,7 @@ function addRoomControls(controls, presence, opts = {}) {
   }
   refresh();
   const carried = carriedOver(opts.arrived, kept2) ?? (!invited && !leftHere && opts.arrive !== "asked" ? { from: "arrived", mic: false } : null);
-  if (carried && (carried.from === "refresh" || !invited)) {
+  if (!offline && carried && (carried.from === "refresh" || !invited)) {
     busy = true;
     void (async () => {
       try {
@@ -16881,11 +17337,19 @@ function createDoorHall(o) {
       }
     }
   };
+  let ownWords = void 0;
+  let ownCleaned = null;
   const wordsFor = (shows) => {
     if (shows === "retrying") return HALL_WORDS.retrying;
     if (shows === "coming") return HALL_WORDS.coming;
     const own = o.endWords ? o.endWords(doors2.length) : void 0;
-    return own === void 0 ? HALL_WORDS.end : own === null ? null : clean(own, 40) || null;
+    if (own === void 0) return HALL_WORDS.end;
+    if (own === null) return null;
+    if (own !== ownWords) {
+      ownWords = own;
+      ownCleaned = clean(own, 40) || null;
+    }
+    return ownCleaned;
   };
   const drawBeyond = (shows) => {
     const words = wordsFor(shows);
@@ -17175,7 +17639,8 @@ function createDoorHall(o) {
         }
     drawEnd();
     const where = new THREE26.Vector3();
-    const byNear = [...standing.entries()].map(([index, gate]) => ({ index, far: gate.group.getWorldPosition(where).distanceTo(head2), asked: asked2.has(index) })).sort((a, b) => a.asked === b.asked ? a.far - b.far : a.asked ? -1 : 1);
+    const worldOf = (g) => g.parent === group ? where.copy(g.position).applyMatrix4(group.matrixWorld) : g.getWorldPosition(where);
+    const byNear = [...standing.entries()].map(([index, gate]) => ({ index, far: worldOf(gate.group).distanceTo(head2), asked: asked2.has(index) })).sort((a, b) => a.asked === b.asked ? a.far - b.far : a.asked ? -1 : 1);
     const moves = o.waterMost ?? HALL_WATER_MOST[device()];
     stillWater.clear();
     byNear.forEach((n, rank) => rank >= moves && stillWater.add(n.index));
@@ -18343,6 +18808,10 @@ function createXrInput(opts) {
         for (const slot of [...held2.keys()]) release2(slot);
       } else {
         const read_ = read();
+        if (opts.leftXForTool?.()) {
+          for (const p of read_) if (p.hand === "left" && p.pad.stick[0])
+            p.pad = { ...p.pad, stick: [0, p.pad.stick[1]] };
+        }
         const pads = opts.sticksTaken?.() ? read_.map((p) => ({ ...p, pad: { ...p.pad, stick: [0, 0] } })) : read_;
         const holdingNow = opts.menuOpen?.() ? -1 : opts.holding?.() ?? -1;
         const intent = loco.frame(dt, pads, keeper.comfort, holdingNow);
@@ -18844,7 +19313,7 @@ function createKeyboard(o) {
     keys = live ? placeLiveKeys(live.keys.layer, { mic }) : placeKeys(entry.layer, { multiline: entry.multiline, system: systemOffered(), mic, paste: canPaste() });
     stale = true;
   };
-  const paint = () => {
+  const paint2 = () => {
     stale = false;
     g.clearRect(0, 0, W, canvas.height);
     const top = live ? SHOW - LIVE_STRIP : 0;
@@ -18983,7 +19452,27 @@ function createKeyboard(o) {
     if (!done) group.visible = false;
     was.o.onClose?.();
   };
+  let docked = false;
+  const scale = new THREE28.Vector3();
   const api = {
+    dock(surface) {
+      if (!surface || !done || live) {
+        if (!docked) return;
+        docked = false;
+        board.renderOrder = 0;
+        board.material.depthTest = board.material.depthWrite = true;
+        group.scale.setScalar(1);
+        if (live || done) putUp(!!live);
+        return;
+      }
+      docked = true;
+      board.renderOrder = surface.renderOrder + 2;
+      board.material.depthTest = board.material.depthWrite = false;
+      surface.localToWorld(group.position.set(-0.105, -0.06, 0.012));
+      surface.getWorldQuaternion(group.quaternion);
+      group.scale.setScalar(surface.getWorldScale(scale).x * 0.31 / WIDTH);
+      group.updateMatrixWorld(true);
+    },
     group,
     get open() {
       return !!done || !!live;
@@ -19073,7 +19562,7 @@ function createKeyboard(o) {
     voice,
     info: () => ({ voice: voice.state, notice, open: !!done || !!live, live: !!live, title, value: live ? "" : entry.value, layer: live ? live.keys.layer : entry.layer, shift: live ? live.keys.shift : entry.shift, ctrl: !!live?.keys.ctrl, keys: keys.map((k) => k.id) }),
     update() {
-      if ((done || live) && stale) paint();
+      if ((done || live) && stale) paint2();
     },
     dispose() {
       finish(null);
@@ -19184,7 +19673,7 @@ function createLibrary(o) {
     }
     return image.complete && image.naturalWidth ? image : null;
   };
-  const paint = () => {
+  const paint2 = () => {
     stale = false;
     regions = [];
     const shown2 = libraryPage(items, page, COLS * ROWS);
@@ -19349,7 +19838,7 @@ function createLibrary(o) {
     },
     info: () => ({ showing: group.visible, page, pages: libraryPage(items, page, COLS * ROWS).pages, removing, cells: regions.map((r) => r.id) }),
     update() {
-      if (group.visible && stale) paint();
+      if (group.visible && stale) paint2();
     },
     dispose() {
       o.scene.remove(group);
@@ -20037,7 +20526,7 @@ function createFloorMarks(accent, opts = {}) {
   const y = opts.height ?? 0.02;
   const group = new THREE31.Group();
   group.name = "floor-marks";
-  const paint = (opacity) => new THREE31.MeshBasicMaterial({ color: accent, transparent: true, opacity, depthTest: false, depthWrite: false });
+  const paint2 = (opacity) => new THREE31.MeshBasicMaterial({ color: accent, transparent: true, opacity, depthTest: false, depthWrite: false });
   const flat = (o) => {
     o.rotation.x = -Math.PI / 2;
     o.renderOrder = 5;
@@ -20047,13 +20536,13 @@ function createFloorMarks(accent, opts = {}) {
     group.add(o);
     return o;
   };
-  const ring = flat(new THREE31.Mesh(new THREE31.RingGeometry(0.26, 0.34, 48), paint(0.85)));
-  const dot = flat(new THREE31.Mesh(new THREE31.CircleGeometry(0.14, 28), paint(0.95)));
-  const halo = flat(new THREE31.Mesh(new THREE31.RingGeometry(0.26, 0.3, 48), paint(0.7)));
-  const line = flat(new THREE31.InstancedMesh(new THREE31.CircleGeometry(0.07, 14), paint(0.8), MOST3));
+  const ring = flat(new THREE31.Mesh(new THREE31.RingGeometry(0.26, 0.34, 48), paint2(0.85)));
+  const dot = flat(new THREE31.Mesh(new THREE31.CircleGeometry(0.14, 28), paint2(0.95)));
+  const halo = flat(new THREE31.Mesh(new THREE31.RingGeometry(0.26, 0.3, 48), paint2(0.7)));
+  const line = flat(new THREE31.InstancedMesh(new THREE31.CircleGeometry(0.07, 14), paint2(0.8), MOST3));
   line.rotation.x = 0;
   line.frustumCulled = false;
-  const knots = flat(new THREE31.InstancedMesh(new THREE31.RingGeometry(0.1, 0.15, 24), paint(0.85), TURNS));
+  const knots = flat(new THREE31.InstancedMesh(new THREE31.RingGeometry(0.1, 0.15, 24), paint2(0.85), TURNS));
   knots.rotation.x = 0;
   knots.frustumCulled = false;
   const place = new THREE31.Matrix4();
@@ -22443,8 +22932,432 @@ function createCrossing(o) {
   };
 }
 
-// packages/sdk/src/camera.ts
+// packages/sdk/src/world-details-panel.ts
 import * as THREE35 from "three";
+import { checkWorldFileBytes } from "@nswp/core";
+var DETAILS = {
+  width: 640,
+  height: 860,
+  pad: 22,
+  gap: 12,
+  /** The gallery, 16:9 across the panel. */
+  galleryH: 334,
+  logo: { w: 96, h: 48 },
+  button: 50,
+  /** Drawn at this many canvas pixels to a CSS pixel: sharp at reading distance in a headset. */
+  scale: 2,
+  /** The most of the description a page holds before it is paged. */
+  summaryLines: 4
+};
+var DT_SIZE = SHEET_LOOK.text.size;
+var DT_LINE = SHEET_LOOK.text.line;
+var DT_FAMILY = SHEET_LOOK.text.family;
+var detailsFont = (part) => part === "title" ? `600 ${1.6 * DT_SIZE}px ${DT_FAMILY}` : part === "button" ? `600 ${1.15 * DT_SIZE}px ${DT_FAMILY}` : part === "label" ? `500 ${1 * DT_SIZE}px ${DT_FAMILY}` : part === "fact" ? `400 ${1.1 * DT_SIZE}px ${DT_FAMILY}` : `400 ${1.2 * DT_SIZE}px ${DT_FAMILY}`;
+var detailsLineH = (font2) => Number.parseFloat(font2.split(" ")[1]) * DT_LINE;
+function markdownToText(md) {
+  const text = String(md ?? "").replace(/\r\n?/g, "\n").replace(/```[^\n]*\n([\s\S]*?)```/g, "$1").replace(/<[^>]*>/g, "").replace(/!\[([^\]]*)\]\([^)]*\)/g, "$1").replace(/\[([^\]]*)\]\([^)]*\)/g, "$1").replace(/\[([^\]]*)\]\[[^\]]*\]/g, "$1").replace(/^[ \t]{0,3}\[[^\]]+\]:\s*\S+.*$/gm, "").replace(/^[ \t]{0,3}#{1,6}\s+/gm, "").replace(/^[ \t]{0,3}>\s?/gm, "").replace(/^[ \t]{0,3}(?:[-*+]|\d+[.)])\s+/gm, "\u2022 ").replace(/^[ \t]{0,3}(?:[-*_]\s*){3,}$/gm, "").replace(/(\*\*|__)(.+?)\1/g, "$2").replace(/(^|[^\w*])[*_](?!\s)(.+?)(?<!\s)[*_](?=[^\w*]|$)/g, "$1$2").replace(/`([^`]*)`/g, "$1").replace(/~~(.+?)~~/g, "$1");
+  return text.split(/\n{2,}/).map((p) => p.split("\n").map((l) => l.trim()).filter(Boolean).reduce((out, l) => l.startsWith("\u2022 ") || !out ? `${out}${out ? "\n" : ""}${l}` : `${out} ${l}`, "")).filter(Boolean).join("\n\n");
+}
+function priceWords2(p) {
+  const sats = `${p.sats.toLocaleString("en-US")} sats`;
+  if (p.term === null) return `${sats}, yours to keep`;
+  const days = p.term / 86400;
+  const span = p.term % 86400 ? `${Math.max(1, Math.round(p.term / 3600))} hours` : days === 1 ? "a day" : days === 7 ? "a week" : days === 30 || days === 31 ? "a month" : days === 365 ? "a year" : `${days} days`;
+  return `${sats} for ${span}`;
+}
+function costWords(d) {
+  const c = d.cost;
+  if (c.free) return "Free";
+  if (!c.known) return "Paid: its price hasn't been read yet";
+  const first = c.prices[0];
+  return c.prices.length > 1 ? `From ${priceWords2(first)}` : priceWords2(first);
+}
+var DETAILS_AUDIENCE = { kids: "Children", general: "Everyone", adult: "Grown-ups only", unrated: "Not rated" };
+function detailsFacts(d) {
+  const out = [];
+  if (d.runsOn.length) out.push(`Plays on: ${d.runsOn.map((r) => ({ desktop: "Desktop", mobile: "Mobile", vr: "VR" })[r]).join(" \xB7 ")}`);
+  if (d.inputWords.length) out.push(`Input: ${d.inputWords.join(", ")}`);
+  if (d.comfortWords.length) out.push(`Comfort: ${d.comfortWords.join(", ")}`);
+  out.push(`For: ${DETAILS_AUDIENCE[d.audience] ?? d.audience}${d.contentWarning ? ` (${d.contentWarning})` : ""}`);
+  if (d.together) out.push("Rooms where visitors meet");
+  if (d.status && d.status !== "live") out.push(`Status: ${d.status}`);
+  return out;
+}
+function layDetails(v, measure) {
+  const { width: W4, height: H3, pad: P, gap: G } = DETAILS;
+  const inner = W4 - 2 * P;
+  const d = v.details;
+  const boxes = [];
+  const text = (id, s, font2, x, y2, w, most = Infinity) => {
+    let lines = wrapWhole(measure, s, font2, w);
+    if (lines.length > most) lines = [...lines.slice(0, most - 1), `${lines[most - 1].replace(/\s+\S*$/, "")} \u2026`];
+    const b = { id, x, y: y2, w, h: lines.length * detailsLineH(font2), lines };
+    boxes.push(b);
+    return b;
+  };
+  const footY = H3 - P - DETAILS.button;
+  const foot = [{ id: "enter", x: 0, y: footY, w: 0, h: DETAILS.button, lines: ["Enter"], lead: true }];
+  if (!d.cost.free && d.cost.known) foot.push({ id: "buy", x: 0, y: footY, w: 0, h: DETAILS.button, lines: ["Buy"] });
+  foot.push({ id: "close", x: 0, y: footY, w: 0, h: DETAILS.button, lines: ["Close"] });
+  const bw = (inner - G * (foot.length - 1)) / foot.length;
+  foot.forEach((b, i) => Object.assign(b, { x: P + i * (bw + G), w: bw }));
+  boxes.push(...foot);
+  let y = P;
+  const hasLogo = v.logo && !!d.logo;
+  if (hasLogo) boxes.push({ id: "logo", x: P, y, w: DETAILS.logo.w, h: DETAILS.logo.h, lines: [] });
+  const tx = hasLogo ? P + DETAILS.logo.w + G : P;
+  const title = text("title", d.title, detailsFont("title"), tx, y, W4 - P - tx, 2);
+  const whose = text("whose", d.whose, detailsFont("label"), tx, title.y + title.h + 2, W4 - P - tx, 2);
+  y = Math.max(whose.y + whose.h, hasLogo ? y + DETAILS.logo.h : 0) + G;
+  const aboutPages = [];
+  if (v.page === "about") {
+    const back = { id: "back", x: P, y, w: 110, h: 40, lines: ["Back"] };
+    boxes.push(back);
+    y += back.h + G;
+    const font2 = detailsFont("text");
+    const room2 = Math.max(1, Math.floor((footY - G - 40 - G - y) / detailsLineH(font2)));
+    const lines = wrapWhole(measure, markdownToText(d.description), font2, inner);
+    for (let i = 0; i < lines.length; i += room2) aboutPages.push(lines.slice(i, i + room2));
+    const at4 = Math.min(v.aboutPage, Math.max(0, aboutPages.length - 1));
+    boxes.push({ id: "about-text", x: P, y, w: inner, h: room2 * detailsLineH(font2), lines: aboutPages[at4] ?? [] });
+    if (aboutPages.length > 1) {
+      const py = footY - G - 40;
+      boxes.push({ id: "page-prev", x: P, y: py, w: 140, h: 40, lines: ["Previous"] });
+      boxes.push({ id: "page", x: P + 150, y: py + 10, w: inner - 300, h: 20, lines: [`${at4 + 1} of ${aboutPages.length}`] });
+      boxes.push({ id: "page-next", x: W4 - P - 140, y: py, w: 140, h: 40, lines: ["Next"] });
+    }
+    return { width: W4, height: H3, boxes, aboutPages };
+  }
+  const n = d.gallery.length;
+  if (n) {
+    const g = { id: "gallery", x: P, y, w: inner, h: DETAILS.galleryH, lines: [] };
+    boxes.push(g);
+    const shown2 = d.gallery[Math.min(v.shot, n - 1)];
+    if (d.heldBehindPress && !v.revealed) {
+      boxes.push({ id: "reveal", x: P + inner / 2 - 130, y: y + DETAILS.galleryH / 2 - 24, w: 260, h: 48, lines: ["Show its pictures"] });
+    } else if (shown2.kind === "clip" && v.shots[v.shot] !== "failed" && v.shots[v.shot] !== "refused") {
+      boxes.push({ id: "play", x: P + inner / 2 - 90, y: y + DETAILS.galleryH / 2 - 24, w: 180, h: 48, lines: ["Play the clip"] });
+    }
+    if (n > 1 && (!d.heldBehindPress || v.revealed)) {
+      boxes.push({ id: "prev", x: P + 8, y: y + DETAILS.galleryH / 2 - 26, w: 52, h: 52, lines: ["\u2039"] });
+      boxes.push({ id: "next", x: P + inner - 60, y: y + DETAILS.galleryH / 2 - 26, w: 52, h: 52, lines: ["\u203A"] });
+    }
+    y += DETAILS.galleryH + 6;
+    const said = d.heldBehindPress && !v.revealed ? `Held back: ${d.contentWarning || "its maker warns about what it shows"}` : `${shown2.alt}${n > 1 ? ` (${v.shot + 1} of ${n})` : ""}`;
+    const cap = text("caption", said, detailsFont("label"), P, y, inner, 2);
+    y = cap.y + cap.h + G;
+  }
+  if (d.summary) {
+    const s = text("summary", d.summary, detailsFont("text"), P, y, inner, DETAILS.summaryLines);
+    y = s.y + s.h + G;
+  }
+  const cost = text("cost", costWords(d), detailsFont("button"), P, y, inner, 2);
+  y = cost.y + cost.h + G / 2;
+  for (const f of detailsFacts(d)) {
+    if (y + detailsLineH(detailsFont("fact")) > footY - G - 44 - G) break;
+    const b = text("fact", f, detailsFont("fact"), P, y, inner, 1);
+    y = b.y + b.h + 2;
+  }
+  if (markdownToText(d.description)) boxes.push({ id: "about", x: P, y: footY - G - 44, w: inner, h: 44, lines: ["About this world"] });
+  return { width: W4, height: H3, boxes, aboutPages };
+}
+var DETAILS_PRESSED = /* @__PURE__ */ new Set(["enter", "buy", "close", "prev", "next", "play", "reveal", "about", "back", "page-prev", "page-next"]);
+function detailsAt(L, x, y) {
+  for (let i = L.boxes.length - 1; i >= 0; i--) {
+    const b = L.boxes[i];
+    if (DETAILS_PRESSED.has(b.id) && x >= b.x && x <= b.x + b.w && y >= b.y && y <= b.y + b.h) return b.id;
+  }
+  return null;
+}
+function drawDetails(g, L, o) {
+  const k = DETAILS.scale;
+  const A = rgb(o.accent);
+  const I = rgb(o.ink);
+  const Gl = rgb(o.glass);
+  const acc = (a) => `rgba(${A}, ${a})`;
+  const ink = (a) => `rgba(${I}, ${a})`;
+  const R2 = SHEET_LOOK.row;
+  const round2 = (x, y, w, h, r) => {
+    g.beginPath();
+    g.roundRect(x + 0.5, y + 0.5, w - 1, h - 1, r);
+  };
+  g.setTransform(k, 0, 0, k, 0, 0);
+  g.clearRect(0, 0, L.width, L.height);
+  round2(0, 0, L.width, L.height, SHEET_LOOK.sheet.corners[0]);
+  g.fillStyle = `rgba(${Gl}, 0.96)`;
+  g.fill();
+  g.lineWidth = 1;
+  g.strokeStyle = acc(SHEET_LOOK.glass.edge);
+  g.stroke();
+  g.fillStyle = acc(1);
+  g.fillRect(SHEET_LOOK.sheet.corners[0], 0, L.width - 2 * SHEET_LOOK.sheet.corners[0], SHEET_LOOK.sheet.top.line);
+  const words = (b, font2, color, centre = false) => {
+    g.font = font2;
+    g.fillStyle = color;
+    g.textBaseline = "middle";
+    g.textAlign = centre ? "center" : "left";
+    const lh = detailsLineH(font2);
+    const x = centre ? b.x + b.w / 2 : b.x;
+    const top = centre ? b.y + b.h / 2 - b.lines.length * lh / 2 : b.y;
+    b.lines.forEach((l, i) => g.fillText(l, x, top + i * lh + lh / 2));
+    g.textAlign = "left";
+  };
+  const fit = (img, b, cover) => {
+    const iw = img.width || 1;
+    const ih = img.height || 1;
+    const s = cover ? Math.max(b.w / iw, b.h / ih) : Math.min(b.w / iw, b.h / ih);
+    const w = iw * s;
+    const h = ih * s;
+    g.save();
+    round2(b.x, b.y, b.w, b.h, R2.corners);
+    g.clip();
+    g.drawImage(img, b.x + (b.w - w) / 2, b.y + (b.h - h) / 2, w, h);
+    g.restore();
+  };
+  for (const b of L.boxes) {
+    switch (b.id) {
+      case "title":
+        words(b, detailsFont("title"), ink(1));
+        break;
+      case "whose":
+      case "caption":
+      case "page":
+        words(b, detailsFont("label"), ink(0.66), b.id === "page");
+        break;
+      case "summary":
+      case "about-text":
+        words(b, detailsFont("text"), ink(0.9));
+        break;
+      case "fact":
+        words(b, detailsFont("fact"), ink(0.78));
+        break;
+      case "cost":
+        words(b, detailsFont("button"), acc(1));
+        break;
+      case "logo":
+        if (o.logo) fit(o.logo, b, false);
+        break;
+      case "gallery": {
+        round2(b.x, b.y, b.w, b.h, R2.corners);
+        g.fillStyle = ink(0.06);
+        g.fill();
+        const reveal = L.boxes.some((x) => x.id === "reveal");
+        if (!reveal && o.shot && o.shotState === "ready") fit(o.shot, b, true);
+        else if (!reveal) {
+          const said = o.shotState === "failed" ? "This one couldn't be checked, so it isn't shown" : o.shotState === "refused" ? "This one is at an address this page won't fetch" : L.boxes.some((x) => x.id === "play") ? "" : "Loading\u2026";
+          if (said) words({ ...b, lines: [said] }, detailsFont("label"), ink(0.6), true);
+        }
+        round2(b.x, b.y, b.w, b.h, R2.corners);
+        g.strokeStyle = acc(R2.edge * 2);
+        g.stroke();
+        break;
+      }
+      default: {
+        const hot = o.hot === b.id;
+        const lead = b.lead === true;
+        round2(b.x, b.y, b.w, b.h, R2.corners);
+        g.fillStyle = b.id === "prev" || b.id === "next" ? `rgba(${Gl}, ${hot ? 0.9 : 0.7})` : acc(lead ? R2.primaryFill : hot ? R2.hoverFill : R2.fill);
+        g.fill();
+        g.strokeStyle = acc(hot ? R2.hoverEdge : lead ? R2.primaryEdge : R2.edge * 2);
+        g.stroke();
+        words(b, b.id === "prev" || b.id === "next" ? `600 ${2.4 * DT_SIZE}px ${DT_FAMILY}` : detailsFont("button"), ink(1), true);
+      }
+    }
+  }
+}
+var fetchWorldFile = async (file, use) => {
+  if (!mayFetchUnasked(file.url)) return { bytes: null, why: "refused" };
+  const got = await fetchAtByHash(file.sha256, file.url);
+  if (!got.bytes) return { bytes: null, why: "failed" };
+  if (file.type === "pano" || file.type === "flat") return { bytes: got.bytes };
+  const check = checkWorldFileBytes(file, got.bytes, use);
+  return check.ok ? { bytes: got.bytes } : { bytes: null, why: "failed" };
+};
+var detailsFileOf = (s) => "preview" in s ? { url: s.preview.url, sha256: s.preview.sha256, type: s.kind } : { url: s.media.url, sha256: s.media.sha256, type: s.media.type };
+var DETAILS_MIME = { webp: "image/webp", jpeg: "image/jpeg", png: "image/png", mp4: "video/mp4", webm: "video/webm", pano: "image/webp", flat: "image/webp" };
+var DETAILS_FRAME = 0.11;
+var detailsAhead = (camera) => {
+  camera.updateMatrixWorld(true);
+  const head2 = new THREE35.Vector3().setFromMatrixPosition(camera.matrixWorld);
+  const dir = new THREE35.Vector3(0, 0, -1).transformDirection(camera.matrixWorld);
+  dir.y = 0;
+  if (dir.lengthSq() < 1e-6) dir.set(0, 0, -1);
+  dir.normalize();
+  return { head: head2, dir, yaw: THREE35.MathUtils.radToDeg(Math.atan2(-dir.x, -dir.z)) || 0 };
+};
+function detailsHeadsetPlace(camera) {
+  const { head: head2, dir, yaw } = detailsAhead(camera);
+  return { position: [head2.x + dir.x * 1.1, head2.y - 0.1, head2.z + dir.z * 1.1], yaw, pitch: 0, width: 0.75 };
+}
+function detailsFlatPlace(camera, distance = 1) {
+  const { head: head2, dir, yaw } = detailsAhead(camera);
+  const v = THREE35.MathUtils.degToRad(camera.fov) / 2;
+  const h = Math.atan(Math.tan(v) * camera.aspect);
+  const wide = 2 * distance * Math.tan(h) * 0.96;
+  const tall = 2 * distance * Math.tan(v) * 0.92;
+  const width = Math.min(wide, tall / (DETAILS.height / DETAILS.width + DETAILS_FRAME));
+  return { position: [head2.x + dir.x * distance, head2.y, head2.z + dir.z * distance], yaw, pitch: 0, width };
+}
+var detailsDecode = async (bytes, mime) => {
+  if (typeof createImageBitmap !== "function") return null;
+  try {
+    return await createImageBitmap(new Blob([bytes], { type: mime }));
+  } catch {
+    return null;
+  }
+};
+function createDetailsPanel(o) {
+  const fetchFile = o.fetch ?? fetchWorldFile;
+  const decode = o.decode ?? detailsDecode;
+  const accent = o.accent ?? "#7fd8ff";
+  const inkColor = o.ink ?? "#eef6ff";
+  const glass = o.glass ?? "#0b1020";
+  let current = null;
+  const canvas = typeof OffscreenCanvas === "function" ? new OffscreenCanvas(DETAILS.width * DETAILS.scale, DETAILS.height * DETAILS.scale) : typeof document !== "undefined" ? Object.assign(document.createElement("canvas"), { width: DETAILS.width * DETAILS.scale, height: DETAILS.height * DETAILS.scale }) : null;
+  const g = canvas?.getContext("2d") ?? null;
+  const measure = o.measure ?? ((t, f) => g ? (g.font = f, g.measureText(t).width) : t.length * Number.parseFloat(f.split(" ")[1]) * 0.55);
+  const texture = new THREE35.CanvasTexture(canvas);
+  texture.colorSpace = THREE35.SRGBColorSpace;
+  function open(details, on2) {
+    current?.close();
+    let d = details;
+    let closed = false;
+    const view = { details: d, page: "main", shot: 0, shots: d.gallery.map(() => "loading"), revealed: false, aboutPage: 0, logo: false };
+    const shots = view.shots;
+    const decoded = /* @__PURE__ */ new Map();
+    const clips = /* @__PURE__ */ new Map();
+    let logo = null;
+    let layout = layDetails(view, measure);
+    let hot = null;
+    const draw2 = () => {
+      if (closed) return;
+      layout = layDetails(view, measure);
+      if (g) drawDetails(g, layout, { accent, ink: inkColor, glass, hot, shot: decoded.get(view.shot) ?? null, shotState: shots[view.shot], logo });
+      texture.needsUpdate = true;
+    };
+    const loading = /* @__PURE__ */ new Set();
+    const load = (i) => {
+      const s = d.gallery[i];
+      if (!s || loading.has(i) || d.heldBehindPress && !view.revealed) return;
+      loading.add(i);
+      const file = detailsFileOf(s);
+      void fetchFile(file, "media").then(async (got) => {
+        if (closed) return;
+        if (!got.bytes) shots[i] = got.why;
+        else if (s.kind === "clip") {
+          clips.set(i, URL.createObjectURL(new Blob([got.bytes], { type: DETAILS_MIME[file.type] ?? "video/mp4" })));
+          shots[i] = "ready";
+        } else {
+          const img = await decode(got.bytes, DETAILS_MIME[file.type] ?? "image/webp");
+          if (closed) return;
+          if (img) decoded.set(i, img);
+          shots[i] = img ? "ready" : "failed";
+        }
+        draw2();
+      });
+    };
+    const showShot = (i) => {
+      const n = d.gallery.length;
+      if (!n) return;
+      view.shot = (i % n + n) % n;
+      load(view.shot);
+      load((view.shot + 1) % n);
+      draw2();
+    };
+    const panel = o.panels.open(
+      {
+        kind: "custom",
+        title: "World details",
+        texture,
+        aspect: DETAILS.width / DETAILS.height,
+        onPress(x, y) {
+          const t = detailsAt(layout, x * DETAILS.width, y * DETAILS.height);
+          if (t) handle.press(t);
+        },
+        onClose() {
+          if (closed) return;
+          closed = true;
+          for (const u of clips.values()) URL.revokeObjectURL(u);
+          if (current === handle) current = null;
+          on2.onClose?.();
+        }
+      },
+      { keep: false, ...o.camera ? { place: o.flat?.() ?? true ? detailsFlatPlace(o.camera) : detailsHeadsetPlace(o.camera) } : {} }
+    );
+    const handle = {
+      panel,
+      view: () => ({ layout, view }),
+      update(next) {
+        d = next;
+        view.details = next;
+        draw2();
+      },
+      press(t) {
+        if (closed) return;
+        switch (t) {
+          case "enter":
+            on2.onEnter(d);
+            return;
+          case "buy":
+            if (!d.cost.free && d.cost.known && d.cost.prices[0]) on2.onBuy?.(d.cost.prices[0], d);
+            return;
+          case "close":
+            handle.close();
+            return;
+          case "prev":
+            return showShot(view.shot - 1);
+          case "next":
+            return showShot(view.shot + 1);
+          case "reveal":
+            view.revealed = true;
+            return showShot(view.shot);
+          case "play": {
+            const url = clips.get(view.shot);
+            const s = d.gallery[view.shot];
+            if (url && s?.kind === "clip") o.panels.open({ kind: "video", title: s.alt || `${d.title}: a clip`, src: url }, { keep: false });
+            return;
+          }
+          case "about":
+            view.page = "about";
+            view.aboutPage = 0;
+            return draw2();
+          case "back":
+            view.page = "main";
+            return draw2();
+          case "page-prev":
+            view.aboutPage = Math.max(0, view.aboutPage - 1);
+            return draw2();
+          case "page-next":
+            view.aboutPage = Math.min(layout.aboutPages.length - 1, view.aboutPage + 1);
+            return draw2();
+        }
+      },
+      close() {
+        if (!closed) panel.close();
+      }
+    };
+    current = handle;
+    if (d.logo && d.logo.type !== "glb") {
+      void fetchFile(d.logo, "logo").then(async (got) => {
+        if (closed || !got.bytes) return;
+        logo = await decode(got.bytes, DETAILS_MIME[d.logo.type] ?? "image/png");
+        view.logo = !!logo;
+        draw2();
+      });
+    }
+    showShot(0);
+    return handle;
+  }
+  return {
+    open,
+    get current() {
+      return current;
+    }
+  };
+}
+
+// packages/sdk/src/camera.ts
+import * as THREE36 from "three";
 import { docentScreens as docentScreens3 } from "@nswp/core";
 function draw(renderer, scene, camera, opts) {
   const width = Math.round(opts.width ?? 1920);
@@ -22452,9 +23365,9 @@ function draw(renderer, scene, camera, opts) {
   const hidden = (opts.hide ?? []).filter((o) => o.visible);
   const xrWasEnabled = renderer.xr.enabled;
   const previousTarget = renderer.getRenderTarget();
-  const target = new THREE35.WebGLRenderTarget(width, height, { samples: 4 });
-  target.texture.colorSpace = THREE35.SRGBColorSpace;
-  const eye2 = new THREE35.PerspectiveCamera(camera.fov, width / height, camera.near, camera.far);
+  const target = new THREE36.WebGLRenderTarget(width, height, { samples: 4 });
+  target.texture.colorSpace = THREE36.SRGBColorSpace;
+  const eye2 = new THREE36.PerspectiveCamera(camera.fov, width / height, camera.near, camera.far);
   camera.updateWorldMatrix(true, false);
   camera.matrixWorld.decompose(eye2.position, eye2.quaternion, eye2.scale);
   eye2.updateMatrixWorld(true);
@@ -22492,17 +23405,17 @@ async function takePicture(renderer, scene, camera, opts = {}) {
 }
 async function takeSelfie(renderer, scene, head2, look2, opts = {}) {
   head2.updateWorldMatrix(true, false);
-  const at4 = new THREE35.Vector3();
-  const facing2 = new THREE35.Quaternion();
-  head2.matrixWorld.decompose(at4, facing2, new THREE35.Vector3());
-  const ahead = new THREE35.Vector3(0, 0, -1).applyQuaternion(facing2).setY(0);
+  const at4 = new THREE36.Vector3();
+  const facing2 = new THREE36.Quaternion();
+  head2.matrixWorld.decompose(at4, facing2, new THREE36.Vector3());
+  const ahead = new THREE36.Vector3(0, 0, -1).applyQuaternion(facing2).setY(0);
   if (ahead.lengthSq() < 1e-6) ahead.set(0, 0, -1);
   ahead.normalize();
   const docent = await docentFile() ? createDocent(look2) : null;
   let figure = null;
   if (docent) {
     docent.head.position.copy(at4);
-    docent.head.quaternion.setFromEuler(new THREE35.Euler(0, Math.atan2(-ahead.x, -ahead.z), 0, "YXZ"));
+    docent.head.quaternion.setFromEuler(new THREE36.Euler(0, Math.atan2(-ahead.x, -ahead.z), 0, "YXZ"));
     const me = opts.docent ?? {};
     const hat = me.hat?.() ?? null;
     if (hat) docent.wear(hat, { still: () => true });
@@ -22520,7 +23433,7 @@ async function takeSelfie(renderer, scene, head2, look2, opts = {}) {
     figure = docent;
   }
   if (figure) scene.add(figure.group);
-  const eye2 = new THREE35.PerspectiveCamera(58, 1, 0.05, head2.far);
+  const eye2 = new THREE36.PerspectiveCamera(58, 1, 0.05, head2.far);
   eye2.position.copy(at4).addScaledVector(ahead, opts.reach ?? 1.7);
   eye2.position.y = at4.y + 0.08;
   eye2.lookAt(at4.x, at4.y - 0.22, at4.z);
@@ -22681,7 +23594,7 @@ function addCameraControls(controls, d) {
 }
 
 // packages/sdk/src/talk.ts
-import * as THREE36 from "three";
+import * as THREE37 from "three";
 
 // packages/sdk/src/dialogue.ts
 var emptyStory = () => ({
@@ -23002,11 +23915,11 @@ function talkLines(turn3) {
   return { lines, own: own.length };
 }
 function talkHeardFrom(camera, who) {
-  const ear = camera.getWorldPosition(new THREE36.Vector3());
-  const to = who.getWorldPosition(new THREE36.Vector3()).sub(ear);
+  const ear = camera.getWorldPosition(new THREE37.Vector3());
+  const to = who.getWorldPosition(new THREE37.Vector3()).sub(ear);
   to.y = 0;
   if (to.lengthSq() < 0.09) return { pan: 0, gain: 1 };
-  const right = new THREE36.Vector3(1, 0, 0).applyQuaternion(camera.getWorldQuaternion(new THREE36.Quaternion()));
+  const right = new THREE37.Vector3(1, 0, 0).applyQuaternion(camera.getWorldQuaternion(new THREE37.Quaternion()));
   right.y = 0;
   if (right.lengthSq() < 1e-6) return { pan: 0, gain: 1 };
   const pan = right.normalize().dot(to.normalize());
@@ -23019,7 +23932,7 @@ var ROW = SHEET_LOOK.row.height;
 var GAP2 = SHEET_LOOK.rows.gap;
 var ORDER = 25;
 function alpha(css2, a) {
-  const c = new THREE36.Color(css2);
+  const c = new THREE37.Color(css2);
   return `rgba(${Math.round(c.r * 255)},${Math.round(c.g * 255)},${Math.round(c.b * 255)},${a})`;
 }
 function wrap(g, text, most, max) {
@@ -23041,19 +23954,19 @@ function wrap(g, text, most, max) {
   return out;
 }
 function addTalk(controls, o) {
-  const panel = new THREE36.Group();
+  const panel = new THREE37.Group();
   panel.name = "nswp-talk";
   panel.visible = false;
   o.parent.add(panel);
-  const material = new THREE36.MeshBasicMaterial({ transparent: true, depthTest: false, depthWrite: false });
-  const sheet = new THREE36.Mesh(new THREE36.PlaneGeometry(1, 1), material);
+  const material = new THREE37.MeshBasicMaterial({ transparent: true, depthTest: false, depthWrite: false });
+  const sheet = new THREE37.Mesh(new THREE37.PlaneGeometry(1, 1), material);
   sheet.renderOrder = ORDER;
   panel.add(sheet);
   const canvas = typeof document !== "undefined" ? document.createElement("canvas") : null;
   const g = canvas?.getContext("2d") ?? null;
   let texture = null;
   let rows = [];
-  const hit = new THREE36.MeshBasicMaterial({ visible: false });
+  const hit = new THREE37.MeshBasicMaterial({ visible: false });
   let runner = null;
   let store = null;
   let voice = null;
@@ -23074,9 +23987,9 @@ function addTalk(controls, o) {
   let endsIn = 0;
   let menuUp = false;
   let lineMeans = null;
-  const placedFrom = new THREE36.Vector3(Infinity, 0, 0);
-  const eyes = new THREE36.Vector3();
-  const there = new THREE36.Vector3();
+  const placedFrom = new THREE37.Vector3(Infinity, 0, 0);
+  const eyes = new THREE37.Vector3();
+  const there = new THREE37.Vector3();
   const now = () => typeof performance !== "undefined" ? performance.now() : Date.now();
   const way = () => o.presenting() ? "headset" : controls.moving();
   const shown2 = (line) => o.show ? o.show(line) : line;
@@ -23164,8 +24077,8 @@ function addTalk(controls, o) {
       g.fillText(hint, PAD3, height - PAD3 - 9);
       if (!texture || texture.image !== canvas || texture.userData.h !== canvas.height) {
         texture?.dispose();
-        texture = new THREE36.CanvasTexture(canvas);
-        texture.colorSpace = THREE36.SRGBColorSpace;
+        texture = new THREE37.CanvasTexture(canvas);
+        texture.colorSpace = THREE37.SRGBColorSpace;
         texture.userData = { h: canvas.height };
         material.map = texture;
         material.needsUpdate = true;
@@ -23182,7 +24095,7 @@ ${lines.join("\n")}`;
     rowsKey = key;
     for (const r of rows) r.removeFromParent(), r.geometry.dispose();
     rows = lines.map((_, i) => {
-      const mesh = new THREE36.Mesh(new THREE36.PlaneGeometry(textW * perPx, ROW * perPx), hit);
+      const mesh = new THREE37.Mesh(new THREE37.PlaneGeometry(textW * perPx, ROW * perPx), hit);
       mesh.name = `nswp-talk-line-${i}`;
       const y = rowsTop + i * (ROW + GAP2) + ROW / 2;
       mesh.position.set(0, (height / 2 - y) * perPx, 2e-3);
@@ -23262,9 +24175,9 @@ ${lines.join("\n")}`;
       removeEventListener("wheel", onWheel, { capture: true });
     }
   };
-  const ray = new THREE36.Raycaster();
+  const ray = new THREE37.Raycaster();
   const ahead = () => {
-    ray.setFromCamera(new THREE36.Vector2(0, 0), o.camera);
+    ray.setFromCamera(new THREE37.Vector2(0, 0), o.camera);
     const met = ray.intersectObject(o.who, true)[0];
     return !!met && met.distance <= MEAN_REACH + 0.75;
   };
@@ -23273,7 +24186,7 @@ ${lines.join("\n")}`;
     if (v !== true || open) return;
     if (thing === o.who || thing === void 0 && controls.moving() === "intense" && !o.presenting() && ahead()) openIt();
   });
-  const forward2 = new THREE36.Vector3(), rightward = new THREE36.Vector3(), orientation = new THREE36.Quaternion();
+  const forward2 = new THREE37.Vector3(), rightward = new THREE37.Vector3(), orientation = new THREE37.Quaternion();
   let placedAspect = 0, side = 1;
   const place = (force = false) => {
     o.camera.getWorldPosition(eyes);
@@ -23281,7 +24194,7 @@ ${lines.join("\n")}`;
     const aspect = cam.isPerspectiveCamera ? cam.aspect : 0;
     if (o.frameReplies && cam.isPerspectiveCamera && !o.presenting()) {
       cam.getWorldQuaternion(orientation);
-      const halfHeight = Math.tan(THREE36.MathUtils.degToRad(cam.fov) / 2);
+      const halfHeight = Math.tan(THREE37.MathUtils.degToRad(cam.fov) / 2);
       const halfWidth = halfHeight * aspect;
       const far2 = Math.max(
         way() === "touch" ? TALK_PANEL.phoneFar : TALK_PANEL.far,
@@ -23305,14 +24218,14 @@ ${lines.join("\n")}`;
     placedFrom.copy(eyes);
     placedAspect = aspect;
     o.who.getWorldPosition(there);
-    const to = new THREE36.Vector3(there.x - eyes.x, 0, there.z - eyes.z);
+    const to = new THREE37.Vector3(there.x - eyes.x, 0, there.z - eyes.z);
     if (to.lengthSq() < 1e-6) o.camera.getWorldDirection(to).setY(0);
     to.normalize();
-    const right = new THREE36.Vector3(-to.z, 0, to.x);
+    const right = new THREE37.Vector3(-to.z, 0, to.x);
     let far = Math.min(way() === "touch" ? TALK_PANEL.phoneFar : TALK_PANEL.far, Math.max(0.5, Math.hypot(there.x - eyes.x, there.z - eyes.z) * 0.7));
     let beside = TALK_PANEL.beside;
     if (cam.isPerspectiveCamera && !o.presenting()) {
-      const halfView = Math.tan(THREE36.MathUtils.degToRad(cam.fov) / 2) * cam.aspect * 0.92;
+      const halfView = Math.tan(THREE37.MathUtils.degToRad(cam.fov) / 2) * cam.aspect * 0.92;
       const half = TALK_PANEL.wide / 2;
       if (half > far * halfView) far = half / halfView;
       beside = Math.max(0, Math.min(beside, far * halfView - half));
@@ -23383,7 +24296,7 @@ ${lines.join("\n")}`;
       const r = rows[i];
       if (!r) return null;
       r.updateWorldMatrix(true, false);
-      const p = r.getWorldPosition(new THREE36.Vector3());
+      const p = r.getWorldPosition(new THREE37.Vector3());
       return [p.x, p.y, p.z];
     },
     dispose() {
@@ -23408,8 +24321,8 @@ async function capturePanorama(renderer, scene, position, opts = {}) {
   const previousTarget = renderer.getRenderTarget();
   const autoClearWas = renderer.autoClear;
   const fog = scene.fog;
-  const faceTarget = new THREE37.WebGLRenderTarget(Math.min(2048, width / 2), Math.min(2048, width / 2), { type: THREE37.HalfFloatType });
-  const faceCamera = new THREE37.PerspectiveCamera(90, 1, 0.05, 700);
+  const faceTarget = new THREE38.WebGLRenderTarget(Math.min(2048, width / 2), Math.min(2048, width / 2), { type: THREE38.HalfFloatType });
+  const faceCamera = new THREE38.PerspectiveCamera(90, 1, 0.05, 700);
   faceCamera.position.copy(position);
   let painter = null;
   try {
@@ -23419,7 +24332,7 @@ async function capturePanorama(renderer, scene, position, opts = {}) {
     painter = paintPanorama(renderer, width);
     PANORAMA_VIEWS.forEach((view, i) => {
       faceCamera.up.fromArray(view.up);
-      faceCamera.lookAt(position.clone().add(new THREE37.Vector3().fromArray(view.forward)));
+      faceCamera.lookAt(position.clone().add(new THREE38.Vector3().fromArray(view.forward)));
       faceCamera.updateMatrixWorld(true);
       renderer.autoClear = true;
       renderer.setRenderTarget(faceTarget);
@@ -23462,12 +24375,12 @@ async function decodePanorama(file, size) {
   return panoramaTexture(image);
 }
 function panoramaTexture(image) {
-  const texture = new THREE37.Texture(image);
-  texture.colorSpace = THREE37.SRGBColorSpace;
-  texture.wrapS = THREE37.RepeatWrapping;
+  const texture = new THREE38.Texture(image);
+  texture.colorSpace = THREE38.SRGBColorSpace;
+  texture.wrapS = THREE38.RepeatWrapping;
   texture.generateMipmaps = false;
-  texture.minFilter = THREE37.LinearFilter;
-  texture.magFilter = THREE37.LinearFilter;
+  texture.minFilter = THREE38.LinearFilter;
+  texture.magFilter = THREE38.LinearFilter;
   texture.needsUpdate = true;
   return texture;
 }
@@ -23477,14 +24390,14 @@ var PORTAL_SOFT_WATER = { bend: 45e-4, light: 0.04, sparkle: 0.12 };
 var noPicture = null;
 var blank = () => {
   if (!noPicture) {
-    noPicture = new THREE37.DataTexture(new Uint8Array([0, 0, 0, 255]), 1, 1);
+    noPicture = new THREE38.DataTexture(new Uint8Array([0, 0, 0, 255]), 1, 1);
     noPicture.userData.shared = true;
     noPicture.needsUpdate = true;
   }
   return noPicture;
 };
 var fadeNow = (hold, a) => {
-  const k = a.s <= 0 ? 1 : THREE37.MathUtils.clamp((hold.clock() - a.at) / a.s, 0, 1);
+  const k = a.s <= 0 ? 1 : THREE38.MathUtils.clamp((hold.clock() - a.at) / a.s, 0, 1);
   const e = k * k * (3 - 2 * k);
   return a.from + (a.to - a.from) * e;
 };
@@ -23516,8 +24429,8 @@ function ripplePortal(window2, at4, strength = 1) {
   window2.updateWorldMatrix(true, false);
   const local3 = window2.worldToLocal(at4.clone());
   const { min, max } = hold.box;
-  const u = THREE37.MathUtils.clamp((local3.x - min.x) / Math.max(1e-6, max.x - min.x), 0, 1);
-  const v = THREE37.MathUtils.clamp((local3.y - min.y) / Math.max(1e-6, max.y - min.y), 0, 1);
+  const u = THREE38.MathUtils.clamp((local3.x - min.x) / Math.max(1e-6, max.x - min.x), 0, 1);
+  const v = THREE38.MathUtils.clamp((local3.y - min.y) / Math.max(1e-6, max.y - min.y), 0, 1);
   const slots = hold.material.uniforms.ripples.value;
   slots[hold.next % PORTAL_WATER.ripples].set(u, v, hold.clock(), Math.max(0, Math.min(3, strength)));
   hold.next++;
@@ -23649,17 +24562,17 @@ function createPortalWindow(geometry, pano, opts = {}) {
   const aspect = (box.max.x - box.min.x) / Math.max(1e-6, box.max.y - box.min.y);
   const water = opts.surface === "water";
   const motion = opts.motion ?? (() => !prefersReducedMotion());
-  const material = new THREE37.ShaderMaterial({
+  const material = new THREE38.ShaderMaterial({
     uniforms: {
       pano: { value: pano ?? blank() },
       amount: { value: pano ? 1 : 0 },
       soft: { value: blank() },
       softAmount: { value: 0 },
-      field: { value: new THREE37.Color(opts.field ?? 1915474) },
+      field: { value: new THREE38.Color(opts.field ?? 1915474) },
       mask: { value: opts.mask ?? null },
       useMask: { value: opts.mask ? 1 : 0 },
-      toLocal: { value: new THREE37.Matrix3() },
-      center: { value: new THREE37.Vector3() },
+      toLocal: { value: new THREE38.Matrix3() },
+      center: { value: new THREE38.Vector3() },
       reach: { value: Number.isFinite(reach) ? reach : 0 },
       flatPicture: { value: opts.picture === "flat" ? 1 : 0 },
       water: { value: water ? 1 : 0 },
@@ -23668,15 +24581,15 @@ function createPortalWindow(geometry, pano, opts = {}) {
       aspect: { value: aspect },
       rippleS: { value: PORTAL_WATER.rippleS },
       rippling: { value: 0 },
-      ripples: { value: Array.from({ length: PORTAL_WATER.ripples }, () => new THREE37.Vector4(0, 0, -1e4, 0)) }
+      ripples: { value: Array.from({ length: PORTAL_WATER.ripples }, () => new THREE38.Vector4(0, 0, -1e4, 0)) }
     },
     vertexShader: `varying vec3 vWorld; varying vec2 vUv;
       void main(){ vUv = uv; vec4 w = modelMatrix * vec4(position, 1.0); vWorld = w.xyz; gl_Position = projectionMatrix * viewMatrix * w; }`,
     fragmentShader: windowFragment(false),
-    side: THREE37.DoubleSide
+    side: THREE38.DoubleSide
   });
-  const mesh = skipWhileHidden(new THREE37.Mesh(geometry, material));
-  const rotation = new THREE37.Matrix4();
+  const mesh = skipWhileHidden(new THREE38.Mesh(geometry, material));
+  const rotation = new THREE38.Matrix4();
   const born = performance.now();
   const clock = () => (performance.now() - born) / 1e3;
   const hold = { material, clock, box, next: 0, amount: { from: pano ? 1 : 0, to: pano ? 1 : 0, at: 0, s: 0 }, soft: { from: 0, to: 0, at: 0, s: 0 }, motion };
@@ -23736,6 +24649,15 @@ async function addViewControls(controls, d) {
   } catch {
   }
   const presenting = () => d.renderer.xr.isPresenting;
+  const root = sceneOf(d.rig);
+  if (d.monitor !== false && (d.monitor || root instanceof THREE38.Scene)) {
+    let menu = false;
+    const monitor = d.monitor ?? createPerformanceMonitor(d.renderer, root, { blocked: () => menu });
+    if (!d.monitor) controls.onSignal((name) => {
+      if (name === "menuOpen" || name === "menuClose") menu = name === "menuOpen";
+    });
+    addPerformanceControl(controls, d.renderer, monitor);
+  }
   watchDocentView(d.renderer, d.camera);
   d.renderer.xr.addEventListener("sessionstart", () => d.hud?.setHidden(true));
   d.renderer.xr.addEventListener("sessionend", () => d.hud?.setHidden(false));
@@ -23897,7 +24819,19 @@ async function addViewControls(controls, d) {
   if (!controls.has("agents") && portal.airlockFor() !== null) controls.add(agentsAction(controls, leaving2));
   if (!controls.has("identity") && portal.airlockFor() !== null) {
     controls.addSection(identitySection());
-    controls.add(figureAction(controls, leaving2), identityAction(controls, leaving2), signerAction(controls, { presenting: () => d.renderer.xr.isPresenting }), accountAction(controls, { presenting: () => d.renderer.xr.isPresenting }), filesAction(controls, { presenting: () => d.renderer.xr.isPresenting }), libraryAction(controls, { presenting: () => d.renderer.xr.isPresenting }));
+    const xr2 = { presenting: () => d.renderer.xr.isPresenting };
+    controls.add(
+      signerAction(controls, xr2),
+      otherSignInAction(controls, xr2),
+      keepGuestAction(controls, xr2),
+      switchAccountAction(controls, xr2),
+      accountAction(controls, xr2),
+      filesAction(controls, xr2),
+      libraryAction(controls, xr2),
+      walletAction(controls, xr2),
+      figureAction(controls, leaving2),
+      identityAction(controls, leaving2)
+    );
     addVrWayControls(controls, { presenting: () => d.renderer.xr.isPresenting });
   }
   document.addEventListener("fullscreenchange", () => controls.setTarget(""));
@@ -23911,7 +24845,7 @@ async function addViewControls(controls, d) {
 }
 
 // packages/sdk/src/window-batch.ts
-import * as THREE38 from "three";
+import * as THREE39 from "three";
 var WINDOW_SOFT_LAYER = { width: 256, height: 128 };
 var LAYERS_MOST = 256;
 var softs2 = null;
@@ -23919,13 +24853,13 @@ var layers = /* @__PURE__ */ new Map();
 var frameNo = 0;
 var watched = /* @__PURE__ */ new WeakSet();
 function arrayOf(depth) {
-  const t = new THREE38.DataArrayTexture(null, WINDOW_SOFT_LAYER.width, WINDOW_SOFT_LAYER.height, depth);
+  const t = new THREE39.DataArrayTexture(null, WINDOW_SOFT_LAYER.width, WINDOW_SOFT_LAYER.height, depth);
   t.name = "nswp window soft pictures";
-  t.colorSpace = THREE38.SRGBColorSpace;
-  t.wrapS = THREE38.RepeatWrapping;
+  t.colorSpace = THREE39.SRGBColorSpace;
+  t.wrapS = THREE39.RepeatWrapping;
   t.generateMipmaps = false;
-  t.minFilter = THREE38.LinearFilter;
-  t.magFilter = THREE38.LinearFilter;
+  t.minFilter = THREE39.LinearFilter;
+  t.magFilter = THREE39.LinearFilter;
   t.flipY = false;
   t.source.dataReady = false;
   t.needsUpdate = true;
@@ -23973,7 +24907,7 @@ function layerFor(texture) {
   }
   return l;
 }
-var at3 = new THREE38.Vector3();
+var at3 = new THREE39.Vector3();
 function sendLayers(renderer, shown2) {
   const canvas = renderer.domElement;
   if (canvas && !watched.has(canvas)) {
@@ -23989,7 +24923,7 @@ function sendLayers(renderer, shown2) {
     l.sent = true;
   }
 }
-var quad = new THREE38.PlaneGeometry(1, 1);
+var quad = new THREE39.PlaneGeometry(1, 1);
 var VERTEX2 = `attribute vec4 aLook; attribute vec4 aState; attribute vec3 aField;
   // What is a window's own is the same over its quad: flat, never worked out again for each point drawn.
   varying vec3 vWorld; varying vec2 vUv; flat varying vec4 vLook; flat varying vec4 vState; flat varying vec3 vField; flat varying vec3 vCenter; flat varying mat3 vToLocal;
@@ -24018,21 +24952,21 @@ var Batch = class {
   look;
   state;
   field;
-  box = new THREE38.Box3();
-  sphere = new THREE38.Sphere();
-  m = new THREE38.Matrix4();
+  box = new THREE39.Box3();
+  sphere = new THREE39.Sphere();
+  m = new THREE39.Matrix4();
   material;
   make(size) {
-    const g = new THREE38.BufferGeometry();
+    const g = new THREE39.BufferGeometry();
     g.setIndex(quad.getIndex());
     for (const [name, attr] of Object.entries(quad.attributes)) g.setAttribute(name, attr);
-    this.look = new THREE38.InstancedBufferAttribute(new Float32Array(size * 4), 4);
-    this.state = new THREE38.InstancedBufferAttribute(new Float32Array(size * 4), 4);
-    this.field = new THREE38.InstancedBufferAttribute(new Float32Array(size * 3), 3);
+    this.look = new THREE39.InstancedBufferAttribute(new Float32Array(size * 4), 4);
+    this.state = new THREE39.InstancedBufferAttribute(new Float32Array(size * 4), 4);
+    this.field = new THREE39.InstancedBufferAttribute(new Float32Array(size * 3), 3);
     g.setAttribute("aLook", this.look);
     g.setAttribute("aState", this.state);
     g.setAttribute("aField", this.field);
-    const mesh = new THREE38.InstancedMesh(g, this.material, size);
+    const mesh = new THREE39.InstancedMesh(g, this.material, size);
     mesh.name = "nswp portal windows";
     mesh.count = 0;
     mesh.visible = false;
@@ -24041,7 +24975,7 @@ var Batch = class {
     mesh.userData.nswpNoHit = true;
     mesh.raycast = () => {
     };
-    mesh.boundingSphere = new THREE38.Sphere();
+    mesh.boundingSphere = new THREE39.Sphere();
     return mesh;
   }
   /** These windows drawn this frame. Says whether the shared draw is drawing (false while its program is made). */
@@ -24102,7 +25036,7 @@ var materials = /* @__PURE__ */ new Map();
 function materialFor(mask) {
   let m = materials.get(mask);
   if (m) return m;
-  m = new THREE38.ShaderMaterial({
+  m = new THREE39.ShaderMaterial({
     name: "nswp portal windows",
     uniforms: {
       softs: { value: softs2 },
@@ -24110,18 +25044,18 @@ function materialFor(mask) {
       useMask: { value: mask ? 1 : 0 },
       // Never read (a window a ripple spreads on draws itself), but declared by the shared body.
       rippleS: { value: PORTAL_WATER.rippleS },
-      ripples: { value: Array.from({ length: PORTAL_WATER.ripples }, () => new THREE38.Vector4(0, 0, -1e4, 0)) }
+      ripples: { value: Array.from({ length: PORTAL_WATER.ripples }, () => new THREE39.Vector4(0, 0, -1e4, 0)) }
     },
     vertexShader: VERTEX2,
     fragmentShader: windowFragment(true),
-    side: THREE38.DoubleSide
+    side: THREE39.DoubleSide
   });
   materials.set(mask, m);
   return m;
 }
-var SCALE2 = new THREE38.Matrix4();
-var CENTER = new THREE38.Vector3();
-var CORNER = new THREE38.Vector3();
+var SCALE2 = new THREE39.Matrix4();
+var CENTER = new THREE39.Vector3();
+var CORNER = new THREE39.Vector3();
 var everyBatch = /* @__PURE__ */ new Set();
 var listed = /* @__PURE__ */ new Set();
 var scenes = /* @__PURE__ */ new WeakMap();
@@ -24135,7 +25069,7 @@ function shownIn(o, scene) {
 }
 var groups = /* @__PURE__ */ new Map();
 var sending = [];
-var eye = new THREE38.Vector3();
+var eye = new THREE39.Vector3();
 var byNearest = (a, b) => a.far - b.far;
 function frame(renderer, scene, camera) {
   const own = scenes.get(scene);
@@ -24198,7 +25132,7 @@ function drawn2(_renderer, scene, window2) {
     });
   }
   if (!scene?.isScene || scenes.has(scene)) return;
-  const root = new THREE38.Group();
+  const root = new THREE39.Group();
   root.name = "nswp-window-batch";
   root.matrixAutoUpdate = false;
   root.matrixWorldAutoUpdate = false;
@@ -24216,14 +25150,14 @@ function batchPortalWindows(mask = null) {
 }
 
 // packages/sdk/src/door-offers.ts
-import * as THREE40 from "three";
+import * as THREE41 from "three";
 import { DOOR_OFFERS } from "@nswp/core";
 
 // packages/sdk/src/door-batch.ts
-import * as THREE39 from "three";
+import * as THREE40 from "three";
 var doors = /* @__PURE__ */ new Set();
 var shared = { time: { value: 0 } };
-var DRAWS_NOTHING = new THREE39.MeshBasicMaterial({ visible: false });
+var DRAWS_NOTHING = new THREE40.MeshBasicMaterial({ visible: false });
 var VEIL_SHADER = {
   vertexShader: `attribute vec3 aColor; attribute float aAim; varying vec2 vUv; varying vec3 vColor; varying float vAim;
     void main(){ vUv = uv; vColor = aColor; vAim = aAim; gl_Position = projectionMatrix * modelViewMatrix * instanceMatrix * vec4(position, 1.0); }`,
@@ -24285,20 +25219,20 @@ var GLOW_SHADER = {
 var veilMaterial = null;
 var glowMaterial = null;
 function doorVeilMaterial() {
-  return veilMaterial ??= new THREE39.ShaderMaterial({
+  return veilMaterial ??= new THREE40.ShaderMaterial({
     name: "nswp door veils",
-    side: THREE39.DoubleSide,
-    uniforms: { uTime: shared.time, uSize: { value: new THREE39.Vector2(PORTAL_WIDTH, PORTAL_HEIGHT) }, uSpring: { value: PORTAL_SPRING } },
+    side: THREE40.DoubleSide,
+    uniforms: { uTime: shared.time, uSize: { value: new THREE40.Vector2(PORTAL_WIDTH, PORTAL_HEIGHT) }, uSpring: { value: PORTAL_SPRING } },
     ...VEIL_SHADER
   });
 }
 function doorGlowMaterial() {
-  return glowMaterial ??= new THREE39.ShaderMaterial({
+  return glowMaterial ??= new THREE40.ShaderMaterial({
     name: "nswp door lights",
     transparent: true,
     depthWrite: false,
-    blending: THREE39.AdditiveBlending,
-    side: THREE39.DoubleSide,
+    blending: THREE40.AdditiveBlending,
+    side: THREE40.DoubleSide,
     uniforms: { uSpring: { value: PORTAL_SPRING }, uRadius: { value: PORTAL_WIDTH / 2 + 0.09 }, uStrength: { value: DOOR_GLOW_STRENGTH } },
     ...GLOW_SHADER
   });
@@ -24320,7 +25254,7 @@ ${f.replace("uniform vec3 uAccent; ", "").replace("uniform float uAim; ", "")}`;
 }
 var wireMaterial = null;
 function doorWireMaterial() {
-  return wireMaterial ??= new THREE39.ShaderMaterial({
+  return wireMaterial ??= new THREE40.ShaderMaterial({
     name: "nswp door neon",
     vertexShader: `attribute vec3 aColor; varying vec3 vColor; void main(){ vColor = aColor; gl_Position = projectionMatrix * modelViewMatrix * instanceMatrix * vec4(position, 1.0); }`,
     fragmentShader: `varying vec3 vColor; void main(){ gl_FragColor = vec4(vColor, 1.0);
@@ -24346,17 +25280,17 @@ var Batch2 = class {
   mesh;
   colors;
   aims;
-  box = new THREE39.Box3();
-  sphere = new THREE39.Sphere();
-  corner = new THREE39.Vector3();
+  box = new THREE40.Box3();
+  sphere = new THREE40.Sphere();
+  corner = new THREE40.Vector3();
   make(size) {
     const shape = this.geometry();
-    const g = new THREE39.BufferGeometry();
+    const g = new THREE40.BufferGeometry();
     g.setIndex(shape.getIndex());
     for (const [name, attr] of Object.entries(shape.attributes)) g.setAttribute(name, attr);
-    g.setAttribute("aColor", new THREE39.InstancedBufferAttribute(new Float32Array(size * 3), 3));
-    g.setAttribute("aAim", new THREE39.InstancedBufferAttribute(new Float32Array(size), 1));
-    const mesh = new THREE39.InstancedMesh(g, this.material, size);
+    g.setAttribute("aColor", new THREE40.InstancedBufferAttribute(new Float32Array(size * 3), 3));
+    g.setAttribute("aAim", new THREE40.InstancedBufferAttribute(new Float32Array(size), 1));
+    const mesh = new THREE40.InstancedMesh(g, this.material, size);
     mesh.name = this.name;
     mesh.count = 0;
     mesh.visible = false;
@@ -24365,7 +25299,7 @@ var Batch2 = class {
     mesh.userData.nswpNoHit = true;
     mesh.raycast = () => {
     };
-    mesh.boundingSphere = new THREE39.Sphere();
+    mesh.boundingSphere = new THREE40.Sphere();
     return mesh;
   }
   /** Room for `n`: a bigger mesh in this one's place when it is full. */
@@ -24419,7 +25353,7 @@ var Batch2 = class {
   }
 };
 var KINDS = [
-  { name: "nswp door veils", material: doorVeilMaterial, shape: () => veilShape ??= new THREE39.PlaneGeometry(PORTAL_WIDTH, PORTAL_HEIGHT), mesh: (d) => d.veil, color: (d) => d.veilColor },
+  { name: "nswp door veils", material: doorVeilMaterial, shape: () => veilShape ??= new THREE40.PlaneGeometry(PORTAL_WIDTH, PORTAL_HEIGHT), mesh: (d) => d.veil, color: (d) => d.veilColor },
   { name: "nswp door lights", material: doorGlowMaterial, shape: () => shapes.glow(), mesh: (d) => d.glow, color: (d) => d.glowColor },
   { name: "nswp door frames", material: doorFrameMaterial, shape: () => shapes.arch(), mesh: (d) => d.frameKind === "alloy" ? d.frame : null, color: (d) => d.veilColor },
   { name: "nswp door neon", material: doorWireMaterial, shape: () => shapes.wire(), mesh: (d) => d.frameKind === "wire" ? d.frame : null, color: (d) => d.veilColor }
@@ -24440,7 +25374,7 @@ var drawn3 = KINDS.map(() => ({ meshes: [], colors: [], aims: [] }));
 function frame2(scene) {
   let own = scenes2.get(scene);
   if (!own) {
-    const root = new THREE39.Group();
+    const root = new THREE40.Group();
     root.name = "nswp-door-batch";
     root.matrixAutoUpdate = false;
     root.matrixWorldAutoUpdate = false;
@@ -24486,8 +25420,8 @@ function doorOfferPlaces(count2) {
   const n = Math.max(0, Math.floor(count2));
   return Array.from({ length: n }, (_, i) => [OFFER_COLUMN_X, FOOT2 + (n - 1 - i) * (OFFER_TILE + GAP3), 0.05]);
 }
-var tileGeo = new THREE40.PlaneGeometry(OFFER_TILE, OFFER_TILE);
-var TARGET = new THREE40.MeshBasicMaterial({ visible: false });
+var tileGeo = new THREE41.PlaneGeometry(OFFER_TILE, OFFER_TILE);
+var TARGET = new THREE41.MeshBasicMaterial({ visible: false });
 TARGET.name = "nswp offer tile (ray target)";
 var OFFER_TILES_KEPT = 64;
 var CELL = 128;
@@ -24497,18 +25431,18 @@ var pages = [];
 var tiles = /* @__PURE__ */ new Map();
 var tileKey = (icon2, on2, color, pointed) => `${icon2}|${on2 ? 1 : 0}|${pointed ? 1 : 0}|${color.getHexString()}`;
 function newPage() {
-  const texture = new THREE40.DataTexture(null, SHEET, SHEET, THREE40.RGBAFormat, THREE40.UnsignedByteType);
-  texture.colorSpace = THREE40.SRGBColorSpace;
+  const texture = new THREE41.DataTexture(null, SHEET, SHEET, THREE41.RGBAFormat, THREE41.UnsignedByteType);
+  texture.colorSpace = THREE41.SRGBColorSpace;
   texture.flipY = true;
   texture.unpackAlignment = 4;
-  texture.magFilter = THREE40.LinearFilter;
-  texture.minFilter = THREE40.LinearMipmapLinearFilter;
+  texture.magFilter = THREE41.LinearFilter;
+  texture.minFilter = THREE41.LinearMipmapLinearFilter;
   texture.generateMipmaps = true;
   texture.anisotropy = 4;
   texture.source.dataReady = false;
   texture.name = `nswp offer tiles page ${pages.length}`;
   texture.needsUpdate = true;
-  const material = new THREE40.MeshBasicMaterial({ map: texture, transparent: true, toneMapped: false });
+  const material = new THREE41.MeshBasicMaterial({ map: texture, transparent: true, toneMapped: false });
   material.name = "nswp offer tiles";
   material.onBeforeCompile = (shader) => {
     shader.vertexShader = shader.vertexShader.replace("#include <common>", "#include <common>\nattribute vec4 aRect;").replace("#include <uv_vertex>", "#include <uv_vertex>\n	vMapUv = ( mapTransform * vec3( mix( aRect.xy, aRect.zw, uv ), 1.0 ) ).xy;");
@@ -24558,7 +25492,7 @@ function cellUV(cell) {
   return [(x + inset) / SHEET, 1 - (y + CELL - inset) / SHEET, (x + CELL - inset) / SHEET, 1 - (y + inset) / SHEET];
 }
 var scratch = null;
-var at2 = new THREE40.Vector2();
+var at2 = new THREE41.Vector2();
 var watched2 = /* @__PURE__ */ new WeakSet();
 function sendTiles(renderer, shown2) {
   const canvas = renderer.domElement;
@@ -24578,11 +25512,11 @@ function sendTiles(renderer, shown2) {
   if (!scratch) {
     const c = document.createElement("canvas");
     c.width = c.height = CELL;
-    scratch = new THREE40.CanvasTexture(c);
-    scratch.colorSpace = THREE40.SRGBColorSpace;
+    scratch = new THREE41.CanvasTexture(c);
+    scratch.colorSpace = THREE41.SRGBColorSpace;
     scratch.flipY = true;
     scratch.generateMipmaps = false;
-    scratch.minFilter = THREE40.LinearFilter;
+    scratch.minFilter = THREE41.LinearFilter;
   }
   const pen = scratch.image.getContext("2d");
   unsent.forEach((t, i) => {
@@ -24598,7 +25532,7 @@ function sendTiles(renderer, shown2) {
   });
 }
 var liveColumns = /* @__PURE__ */ new Set();
-var quadShape = new THREE40.PlaneGeometry(OFFER_TILE, OFFER_TILE);
+var quadShape = new THREE41.PlaneGeometry(OFFER_TILE, OFFER_TILE);
 var quadReach = Math.SQRT1_2 * OFFER_TILE;
 var PageTiles = class {
   constructor(page, root) {
@@ -24613,14 +25547,14 @@ var PageTiles = class {
   root;
   mesh;
   rects;
-  box = new THREE40.Box3();
-  point = new THREE40.Vector3();
+  box = new THREE41.Box3();
+  point = new THREE41.Vector3();
   make(size) {
-    const g = new THREE40.BufferGeometry();
+    const g = new THREE41.BufferGeometry();
     g.setIndex(quadShape.getIndex());
     for (const [name, attr] of Object.entries(quadShape.attributes)) g.setAttribute(name, attr);
-    g.setAttribute("aRect", new THREE40.InstancedBufferAttribute(new Float32Array(size * 4), 4));
-    const mesh = new THREE40.InstancedMesh(g, this.page.material, size);
+    g.setAttribute("aRect", new THREE41.InstancedBufferAttribute(new Float32Array(size * 4), 4));
+    const mesh = new THREE41.InstancedMesh(g, this.page.material, size);
     mesh.name = "nswp offer tiles";
     mesh.count = 0;
     mesh.visible = false;
@@ -24629,7 +25563,7 @@ var PageTiles = class {
     mesh.userData.nswpNoHit = true;
     mesh.raycast = () => {
     };
-    mesh.boundingSphere = new THREE40.Sphere();
+    mesh.boundingSphere = new THREE41.Sphere();
     return mesh;
   }
   /** These tiles, where these matrices put them, drawn this frame: each buffer sent again only if it changed. */
@@ -24678,19 +25612,63 @@ function shownIn3(o, scene) {
 }
 var matrices = /* @__PURE__ */ new Map();
 var spare = [];
+function tilesSameAsLast(own, scene) {
+  const { numbers, things } = own.drawnFrom;
+  let n = 0;
+  let k = 0;
+  let same = true;
+  const num = (v) => {
+    if (n >= numbers.length || !Object.is(numbers[n], v)) {
+      same = false;
+      numbers[n] = v;
+    }
+    n++;
+  };
+  const thing = (v) => {
+    if (k >= things.length || things[k] !== v) {
+      same = false;
+      things[k] = v;
+    }
+    k++;
+  };
+  num(pages.length);
+  for (const live of liveColumns) {
+    thing(live);
+    thing(live.quads);
+    const shown2 = shownIn3(live.column, scene);
+    num(shown2 ? 1 : 0);
+    if (!shown2) continue;
+    const e = live.column.matrixWorld.elements;
+    for (let i = 0; i < 16; i++) num(e[i]);
+    for (const { at: at4, tile } of live.quads) {
+      num(at4.x);
+      num(at4.y);
+      num(at4.z);
+      thing(tile);
+      thing(tile.page);
+      num(tile.cell);
+      if (!tile.sent) same = false;
+    }
+  }
+  if (numbers.length !== n || things.length !== k) same = false;
+  numbers.length = n;
+  things.length = k;
+  return same;
+}
 var frameTiles = (renderer, scene) => {
   let own = tileScenes.get(scene);
   if (!own && !liveColumns.size) return;
   if (!own) {
-    const root = new THREE40.Group();
+    const root = new THREE41.Group();
     root.name = "nswp-offer-tiles";
     root.matrixAutoUpdate = false;
     root.matrixWorldAutoUpdate = false;
     root.userData.nswpNoHit = true;
-    own = { root, pages: /* @__PURE__ */ new Map() };
+    own = { root, pages: /* @__PURE__ */ new Map(), drawnFrom: { numbers: [], things: [] } };
     tileScenes.set(scene, own);
   }
   if (own.root.parent !== scene) scene.add(own.root);
+  if (tilesSameAsLast(own, scene)) return;
   for (const m of matrices.values()) {
     spare.push(...m.at.splice(0));
     m.cells.length = 0;
@@ -24701,7 +25679,7 @@ var frameTiles = (renderer, scene) => {
     for (const { at: at4, tile } of quads) {
       let m = matrices.get(tile.page);
       if (!m) matrices.set(tile.page, m = { at: [], cells: [] });
-      m.at.push((spare.pop() ?? new THREE40.Matrix4()).copy(column.matrixWorld).multiply(TRANSLATE.makeTranslation(at4.x, at4.y, at4.z)));
+      m.at.push((spare.pop() ?? new THREE41.Matrix4()).copy(column.matrixWorld).multiply(TRANSLATE.makeTranslation(at4.x, at4.y, at4.z)));
       m.cells.push(tile.cell);
       shown2.push(tile);
     }
@@ -24715,7 +25693,7 @@ var frameTiles = (renderer, scene) => {
     p.write(m?.at ?? [], m?.cells ?? []);
   }
 };
-var TRANSLATE = new THREE40.Matrix4();
+var TRANSLATE = new THREE41.Matrix4();
 var looking = null;
 var hookedScenes = /* @__PURE__ */ new WeakSet();
 function lookForScenes() {
@@ -24774,16 +25752,16 @@ function tileCanvas(icon2, on2, color, pointed) {
   return canvas;
 }
 function createDoorOffers(offers = [], opts = {}) {
-  const color = new THREE40.Color(opts.color ?? 5032432);
+  const color = new THREE41.Color(opts.color ?? 5032432);
   const textColor = opts.textColor ?? "#f2f3f6";
-  const group = new THREE40.Group();
+  const group = new THREE41.Group();
   group.name = "door-offers";
   const targets = [];
   let shown2 = [];
   let pointed = null;
   let label = null;
   let labelled = "";
-  const column = skipWhileHidden(new THREE40.Mesh(new THREE40.BufferGeometry(), DRAWS_NOTHING));
+  const column = skipWhileHidden(new THREE41.Mesh(new THREE41.BufferGeometry(), DRAWS_NOTHING));
   column.name = "offer-tiles";
   group.add(column);
   const live = { column, quads: [] };
@@ -24797,7 +25775,7 @@ function createDoorOffers(offers = [], opts = {}) {
     const position = [];
     const uv = [];
     const index = [];
-    const geometry = new THREE40.BufferGeometry();
+    const geometry = new THREE41.BufferGeometry();
     const h = OFFER_TILE / 2;
     used.forEach((page, g) => {
       const first = index.length;
@@ -24811,15 +25789,15 @@ function createDoorOffers(offers = [], opts = {}) {
       }
       geometry.addGroup(first, index.length - first, g);
     });
-    geometry.setAttribute("position", new THREE40.Float32BufferAttribute(position, 3));
-    geometry.setAttribute("uv", new THREE40.Float32BufferAttribute(uv, 2));
+    geometry.setAttribute("position", new THREE41.Float32BufferAttribute(position, 3));
+    geometry.setAttribute("uv", new THREE41.Float32BufferAttribute(uv, 2));
     geometry.setIndex(index);
     geometry.computeBoundingSphere();
     column.geometry.dispose();
     column.geometry = geometry;
     column.visible = quads.length > 0;
   };
-  const paint = (mesh, offer) => {
+  const paint2 = (mesh, offer) => {
     const was = mesh.userData.tile;
     const { key } = takeTile(OFFER_ICONS[offer.id], offer.on, color, offer.id === pointed);
     giveTile(was);
@@ -24846,7 +25824,7 @@ function createDoorOffers(offers = [], opts = {}) {
         const before = pointed;
         pointed = next;
         shown2.forEach((o, i) => {
-          if (o.id === before || o.id === next) paint(targets[i], o);
+          if (o.id === before || o.id === next) paint2(targets[i], o);
         });
         drawColumn();
       }
@@ -24877,10 +25855,10 @@ ${shown2.find((o) => o.id === next).words}` : "";
       pointed = null;
       dropLabel();
       doorOfferPlaces(shown2.length).forEach((at4, i) => {
-        const mesh = skipWhileHidden(new THREE40.Mesh(tileGeo, TARGET));
+        const mesh = skipWhileHidden(new THREE41.Mesh(tileGeo, TARGET));
         mesh.name = `offer:${shown2[i].id}`;
         mesh.position.set(...at4);
-        paint(mesh, shown2[i]);
+        paint2(mesh, shown2[i]);
         targets.push(mesh);
         group.add(mesh);
       });
@@ -25072,7 +26050,7 @@ function archMaskTexture() {
   g.closePath();
   g.fillStyle = "#ffffff";
   g.fill();
-  archMask = new THREE41.CanvasTexture(canvas);
+  archMask = new THREE42.CanvasTexture(canvas);
   return archMask;
 }
 var frameGeometry2 = null;
@@ -25090,31 +26068,31 @@ function gateGlowGeometry() {
   const [w, h] = [PORTAL_WIDTH + 2.6, PORTAL_HEIGHT + 1.7];
   const parts = [];
   for (const z of [0.125, -0.125]) {
-    const sheet = new THREE41.PlaneGeometry(w, h);
+    const sheet = new THREE42.PlaneGeometry(w, h);
     sheet.translate(0, h / 2 - 0.2, z);
-    sheet.setAttribute("floor", new THREE41.Float32BufferAttribute([0, 0, 0, 0], 1));
+    sheet.setAttribute("floor", new THREE42.Float32BufferAttribute([0, 0, 0, 0], 1));
     parts.push(sheet);
   }
   const [pw, pd] = [3.4, 4.8];
-  const pool = new THREE41.PlaneGeometry(pw, pd);
-  pool.setAttribute("floor", new THREE41.Float32BufferAttribute([1, 1, 1, 1], 1));
+  const pool = new THREE42.PlaneGeometry(pw, pd);
+  pool.setAttribute("floor", new THREE42.Float32BufferAttribute([1, 1, 1, 1], 1));
   parts.push(pool);
   const names = ["position", "normal", "uv", "floor"];
-  const merged = new THREE41.BufferGeometry();
+  const merged = new THREE42.BufferGeometry();
   for (const name of names) {
     const size = parts[0].getAttribute(name).itemSize;
-    merged.setAttribute(name, new THREE41.Float32BufferAttribute(parts.flatMap((g) => Array.from(g.getAttribute(name).array)), size));
+    merged.setAttribute(name, new THREE42.Float32BufferAttribute(parts.flatMap((g) => Array.from(g.getAttribute(name).array)), size));
   }
   merged.setIndex(parts.flatMap((g, k) => Array.from(g.getIndex().array).map((i) => i + k * 4)));
   for (const g of parts) g.dispose();
-  merged.boundingBox = new THREE41.Box3(new THREE41.Vector3(-Math.max(w, pw) / 2, -0.2, -pd / 2), new THREE41.Vector3(Math.max(w, pw) / 2, h - 0.2, pd / 2));
-  merged.boundingSphere = merged.boundingBox.getBoundingSphere(new THREE41.Sphere());
+  merged.boundingBox = new THREE42.Box3(new THREE42.Vector3(-Math.max(w, pw) / 2, -0.2, -pd / 2), new THREE42.Vector3(Math.max(w, pw) / 2, h - 0.2, pd / 2));
+  merged.boundingSphere = merged.boundingBox.getBoundingSphere(new THREE42.Sphere());
   glowGeometry = merged;
   return merged;
 }
 function gateGlow() {
-  const group = new THREE41.Group();
-  const mesh = skipWhileHidden(new THREE41.Mesh(gateGlowGeometry(), DRAWS_NOTHING));
+  const group = new THREE42.Group();
+  const mesh = skipWhileHidden(new THREE42.Mesh(gateGlowGeometry(), DRAWS_NOTHING));
   mesh.name = "gate-glow";
   group.add(mesh);
   return { group, mesh };
@@ -25122,26 +26100,26 @@ function gateGlow() {
 function mainDoorLight(color, pool) {
   const glow = gateGlowGeometry();
   const n = glow.getAttribute("position").count;
-  const g = new THREE41.BufferGeometry();
-  const join = (name, size, extra) => new THREE41.Float32BufferAttribute([...Array.from(glow.getAttribute(name).array), ...extra], size);
+  const g = new THREE42.BufferGeometry();
+  const join = (name, size, extra) => new THREE42.Float32BufferAttribute([...Array.from(glow.getAttribute(name).array), ...extra], size);
   g.setAttribute("position", join("position", 3, [-0.5, -0.5, 0, 0.5, -0.5, 0, 0.5, 0.5, 0, -0.5, 0.5, 0]));
   g.setAttribute("uv", join("uv", 2, [0, 0, 1, 0, 1, 1, 0, 1]));
   g.setAttribute("floor", join("floor", 1, [0, 0, 0, 0]));
-  g.setAttribute("part", new THREE41.Float32BufferAttribute([...new Array(n).fill(0), 1, 1, 1, 1], 1));
+  g.setAttribute("part", new THREE42.Float32BufferAttribute([...new Array(n).fill(0), 1, 1, 1, 1], 1));
   g.setIndex([...Array.from(glow.getIndex().array), n, n + 1, n + 2, n, n + 2, n + 3]);
   const box = glow.boundingBox.clone();
-  box.expandByPoint(new THREE41.Vector3(-1.4, MAIN_DOOR_SIGN_HEIGHT + 0.8, -1.4)).expandByPoint(new THREE41.Vector3(1.4, MAIN_DOOR_SIGN_HEIGHT + 0.8, 1.4));
+  box.expandByPoint(new THREE42.Vector3(-1.4, MAIN_DOOR_SIGN_HEIGHT + 0.8, -1.4)).expandByPoint(new THREE42.Vector3(1.4, MAIN_DOOR_SIGN_HEIGHT + 0.8, 1.4));
   g.boundingBox = box;
-  g.boundingSphere = box.getBoundingSphere(new THREE41.Sphere());
-  const material = new THREE41.ShaderMaterial({
+  g.boundingSphere = box.getBoundingSphere(new THREE42.Sphere());
+  const material = new THREE42.ShaderMaterial({
     transparent: true,
     depthWrite: false,
-    blending: THREE41.CustomBlending,
-    blendSrc: THREE41.OneFactor,
-    blendDst: THREE41.OneMinusSrcAlphaFactor,
-    blendSrcAlpha: THREE41.OneFactor,
-    blendDstAlpha: THREE41.OneMinusSrcAlphaFactor,
-    side: THREE41.DoubleSide,
+    blending: THREE42.CustomBlending,
+    blendSrc: THREE42.OneFactor,
+    blendDst: THREE42.OneMinusSrcAlphaFactor,
+    blendSrcAlpha: THREE42.OneFactor,
+    blendDstAlpha: THREE42.OneMinusSrcAlphaFactor,
+    side: THREE42.DoubleSide,
     uniforms: {
       uColor: { value: color },
       uPool: { value: pool },
@@ -25150,7 +26128,7 @@ function mainDoorLight(color, pool) {
       uRadius: { value: PORTAL_WIDTH / 2 + 0.09 },
       uStrength: { value: DOOR_GLOW_STRENGTH },
       uSign: { value: null },
-      uSignSize: { value: new THREE41.Vector2(0, 0) },
+      uSignSize: { value: new THREE42.Vector2(0, 0) },
       uSignY: { value: MAIN_DOOR_SIGN_HEIGHT }
     },
     vertexShader: `attribute float floor; attribute float part; uniform vec2 uSignSize; uniform float uSignY;
@@ -25194,8 +26172,8 @@ function mainDoorLight(color, pool) {
         }
       }`
   });
-  const group = new THREE41.Group();
-  const mesh = new THREE41.Mesh(g, material);
+  const group = new THREE42.Group();
+  const mesh = new THREE42.Mesh(g, material);
   mesh.name = "gate-glow";
   group.add(mesh);
   return {
@@ -25213,19 +26191,19 @@ function wireFrameGeometry() {
   const tube = 0.014;
   const sides = 4;
   const parts = [];
-  const line = (a, b) => parts.push(new THREE41.TubeGeometry(new THREE41.LineCurve3(a, b), 1, tube, sides, false));
+  const line = (a, b) => parts.push(new THREE42.TubeGeometry(new THREE42.LineCurve3(a, b), 1, tube, sides, false));
   const arch = (r, z) => {
-    line(new THREE41.Vector3(-r, 0, z), new THREE41.Vector3(-r, PORTAL_SPRING, z));
-    line(new THREE41.Vector3(r, 0, z), new THREE41.Vector3(r, PORTAL_SPRING, z));
-    const arc = new THREE41.EllipseCurve(0, PORTAL_SPRING, r, r, Math.PI, 0, true);
-    const head2 = new THREE41.CatmullRomCurve3(arc.getPoints(20).map((p) => new THREE41.Vector3(p.x, p.y, z)));
-    parts.push(new THREE41.TubeGeometry(head2, 20, tube, sides, false));
+    line(new THREE42.Vector3(-r, 0, z), new THREE42.Vector3(-r, PORTAL_SPRING, z));
+    line(new THREE42.Vector3(r, 0, z), new THREE42.Vector3(r, PORTAL_SPRING, z));
+    const arc = new THREE42.EllipseCurve(0, PORTAL_SPRING, r, r, Math.PI, 0, true);
+    const head2 = new THREE42.CatmullRomCurve3(arc.getPoints(20).map((p) => new THREE42.Vector3(p.x, p.y, z)));
+    parts.push(new THREE42.TubeGeometry(head2, 20, tube, sides, false));
   };
   const inner = PORTAL_WIDTH / 2;
   const outer = inner + 0.16;
   for (const z of [0.07, -0.07]) for (const r of [inner, outer]) arch(r, z);
-  for (const x of [-inner, inner, -outer, outer]) line(new THREE41.Vector3(x, 5e-3, 0.07), new THREE41.Vector3(x, 5e-3, -0.07));
-  for (const side of [-1, 1]) for (const z of [0.07, -0.07]) line(new THREE41.Vector3(side * inner, 5e-3, z), new THREE41.Vector3(side * outer, 5e-3, z));
+  for (const x of [-inner, inner, -outer, outer]) line(new THREE42.Vector3(x, 5e-3, 0.07), new THREE42.Vector3(x, 5e-3, -0.07));
+  for (const side of [-1, 1]) for (const z of [0.07, -0.07]) line(new THREE42.Vector3(side * inner, 5e-3, z), new THREE42.Vector3(side * outer, 5e-3, z));
   const positions = [];
   const normals = [];
   for (const g of parts) {
@@ -25235,30 +26213,30 @@ function wireFrameGeometry() {
     if (flat !== g) flat.dispose();
     g.dispose();
   }
-  wireGeometry = new THREE41.BufferGeometry();
-  wireGeometry.setAttribute("position", new THREE41.Float32BufferAttribute(positions, 3));
-  wireGeometry.setAttribute("normal", new THREE41.Float32BufferAttribute(normals, 3));
+  wireGeometry = new THREE42.BufferGeometry();
+  wireGeometry.setAttribute("position", new THREE42.Float32BufferAttribute(positions, 3));
+  wireGeometry.setAttribute("normal", new THREE42.Float32BufferAttribute(normals, 3));
   wireGeometry.computeBoundingBox();
   wireGeometry.computeBoundingSphere();
   return wireGeometry;
 }
 function createPortalGate(destination, opts = {}) {
   const main = opts.main ?? leadsToMainPlace(destination.url);
-  const color = new THREE41.Color(main ? MAIN_DOOR_NEON : opts.color ?? 5032432);
+  const color = new THREE42.Color(main ? MAIN_DOOR_NEON : opts.color ?? 5032432);
   const textColor = main ? "#ffd9a6" : opts.textColor ?? "#f2f3f6";
   const height = main ? MAIN_DOOR_HEIGHT : PORTAL_HEIGHT;
-  const group = new THREE41.Group();
+  const group = new THREE42.Group();
   const wire = !main && opts.frame === "wire";
   const oneDraw = main ? mainDoorMaterial(mainDoorDetail()) : null;
-  const frame3 = skipWhileHidden(new THREE41.Mesh(main ? mainDoorGeometry() : wire ? wireFrameGeometry() : archFrameGeometry(), oneDraw ?? DRAWS_NOTHING));
+  const frame3 = skipWhileHidden(new THREE42.Mesh(main ? mainDoorGeometry() : wire ? wireFrameGeometry() : archFrameGeometry(), oneDraw ?? DRAWS_NOTHING));
   const still = main ? mainDoorStill() : null;
   let hyperTime = 0;
-  const plane = new THREE41.PlaneGeometry(PORTAL_WIDTH, height);
-  const target = skipWhileHidden(new THREE41.Mesh(plane, main ? new THREE41.MeshBasicMaterial({ visible: false }) : DRAWS_NOTHING));
+  const plane = new THREE42.PlaneGeometry(PORTAL_WIDTH, height);
+  const target = skipWhileHidden(new THREE42.Mesh(plane, main ? new THREE42.MeshBasicMaterial({ visible: false }) : DRAWS_NOTHING));
   target.name = "portal";
   target.position.y = height / 2;
   const glowColor = color.clone();
-  const mainLight = main ? mainDoorLight(glowColor, new THREE41.Color(MAIN_DOOR_HYPERSPACE)) : null;
+  const mainLight = main ? mainDoorLight(glowColor, new THREE42.Color(MAIN_DOOR_HYPERSPACE)) : null;
   const glow = mainLight ?? gateGlow();
   const batched = mainLight ? null : { veil: target, glow: glow.mesh, frame: frame3, frameKind: wire ? "wire" : "alloy", veilColor: color, glowColor, aim: 0 };
   if (batched) batchDoor(batched, { glow: gateGlowGeometry, arch: archFrameGeometry, wire: wireFrameGeometry });
@@ -25346,7 +26324,7 @@ ${items}` : ""}`;
     },
     setGlow(next, o = {}) {
       if (gone || main) return;
-      const to = next === null ? color : new THREE41.Color(next);
+      const to = next === null ? color : new THREE42.Color(next);
       const s = Math.max(0, o.fade ?? DOOR_GLOW_FADE_S);
       glowEase.from.copy(glowColor);
       glowEase.to.copy(to);
@@ -25395,7 +26373,7 @@ ${items}` : ""}`;
       for (const w of windows) {
         const material = w.material;
         for (const u of Object.values(material.uniforms ?? {}))
-          if (u.value instanceof THREE41.Texture && u.value !== archMask && !u.value.userData.shared && !(w.userData.keepPicture && (u.value === material.uniforms.pano?.value || u.value === material.uniforms.soft?.value))) u.value.dispose();
+          if (u.value instanceof THREE42.Texture && u.value !== archMask && !u.value.userData.shared && !(w.userData.keepPicture && (u.value === material.uniforms.pano?.value || u.value === material.uniforms.soft?.value))) u.value.dispose();
         material.dispose();
       }
       windows.length = 0;
@@ -25425,12 +26403,12 @@ async function hangPicture(url, sha256, picture, maxW, maxH) {
     const image = new Image();
     image.src = URL.createObjectURL(new Blob([bytes]));
     await image.decode();
-    const texture = new THREE41.Texture(image);
-    texture.colorSpace = THREE41.SRGBColorSpace;
+    const texture = new THREE42.Texture(image);
+    texture.colorSpace = THREE42.SRGBColorSpace;
     texture.needsUpdate = true;
     const fit = Math.min(maxW / image.naturalWidth, maxH / image.naturalHeight);
     picture.scale.set(image.naturalWidth * fit / maxW, image.naturalHeight * fit / maxH, 1);
-    picture.material = new THREE41.MeshBasicMaterial({ map: texture });
+    picture.material = new THREE42.MeshBasicMaterial({ map: texture });
   } catch {
   }
 }
@@ -25455,12 +26433,12 @@ function haloPicture() {
   if (!haloShared) {
     const canvas = document.createElement("canvas");
     haloLook.paint(canvas, "halo");
-    haloShared = new THREE41.CanvasTexture(canvas);
+    haloShared = new THREE42.CanvasTexture(canvas);
   }
   return haloShared;
 }
 function createHalo(color, size) {
-  const halo = makeLabel("halo", haloLook, { color, transparent: true, depthWrite: false, blending: THREE41.AdditiveBlending });
+  const halo = makeLabel("halo", haloLook, { color, transparent: true, depthWrite: false, blending: THREE42.AdditiveBlending });
   halo.scale.setScalar(size);
   return halo;
 }
@@ -25475,12 +26453,12 @@ function buildRoom(layout, b) {
   addWall(b.at([W4 / 2 + 0.1, 0, mid], -90), D, H3);
 }
 function buildItem(p, layout, b, soft, opts, portals, index, made2) {
-  const accent = new THREE41.Color(layout.room.accent);
+  const accent = new THREE42.Color(layout.room.accent);
   const textColor = opts.textColor ?? "#f2f3f6";
-  const g = new THREE41.Group();
+  const g = new THREE42.Group();
   b.at(p.position, p.rotation);
   if (p.source === "published") {
-    const box = new THREE41.LineSegments(new THREE41.EdgesGeometry(new THREE41.BoxGeometry(0.5, 0.5, 0.5)), new THREE41.LineBasicMaterial({ color: accent }));
+    const box = new THREE42.LineSegments(new THREE42.EdgesGeometry(new THREE42.BoxGeometry(0.5, 0.5, 0.5)), new THREE42.LineBasicMaterial({ color: accent }));
     box.position.y = 0.25;
     g.add(box);
     return g;
@@ -25490,7 +26468,7 @@ function buildItem(p, layout, b, soft, opts, portals, index, made2) {
       const W4 = 1.2;
       const H3 = 0.9;
       addPictureFrame(b, W4, H3);
-      const picture = new THREE41.Mesh(new THREE41.PlaneGeometry(W4, H3), new THREE41.MeshBasicMaterial({ color: 857632 }));
+      const picture = new THREE42.Mesh(new THREE42.PlaneGeometry(W4, H3), new THREE42.MeshBasicMaterial({ color: 857632 }));
       picture.position.z = 0.012;
       g.add(picture);
       void hangPicture(p.args[0], p.args[1], picture, W4, H3);
@@ -25516,7 +26494,7 @@ function buildItem(p, layout, b, soft, opts, portals, index, made2) {
       made2.solids.push(addLamp(b).footprint);
       const halo = createHalo(accent, 1.5);
       halo.position.y = 1.64;
-      const disc = new THREE41.Mesh(new THREE41.CircleGeometry(2.6, 40), new THREE41.MeshBasicMaterial({ map: haloPicture(), color: accent, transparent: true, opacity: 0.55, depthWrite: false, blending: THREE41.AdditiveBlending }));
+      const disc = new THREE42.Mesh(new THREE42.CircleGeometry(2.6, 40), new THREE42.MeshBasicMaterial({ map: haloPicture(), color: accent, transparent: true, opacity: 0.55, depthWrite: false, blending: THREE42.AdditiveBlending }));
       disc.rotation.x = -Math.PI / 2;
       disc.position.y = 0.012;
       g.add(halo, disc);
@@ -25539,13 +26517,13 @@ function buildItem(p, layout, b, soft, opts, portals, index, made2) {
   }
 }
 function createHome(layout, opts = {}) {
-  const group = new THREE41.Group();
+  const group = new THREE42.Group();
   group.name = `home:${layout.d}`;
-  const accent = new THREE41.Color(layout.room.accent);
-  const ground = new THREE41.Color(layout.room.color);
+  const accent = new THREE42.Color(layout.room.accent);
+  const ground = new THREE42.Color(layout.room.color);
   if (opts.lights !== false) {
-    group.add(new THREE41.HemisphereLight(16777215, ground, 0.9));
-    const key = new THREE41.DirectionalLight(16777215, 0.8);
+    group.add(new THREE42.HemisphereLight(16777215, ground, 0.9));
+    const key = new THREE42.DirectionalLight(16777215, 0.8);
     key.position.set(3, 9, 5);
     group.add(key);
   }
@@ -25556,7 +26534,7 @@ function createHome(layout, opts = {}) {
   const soft = b.tone.clone().lerp(accent, 0.03);
   buildRoom(layout, b);
   if (layout.room.template === "open") {
-    const edge = new THREE41.Mesh(new THREE41.RingGeometry(11.94, 12, 96), new THREE41.MeshBasicMaterial({ color: accent }));
+    const edge = new THREE42.Mesh(new THREE42.RingGeometry(11.94, 12, 96), new THREE42.MeshBasicMaterial({ color: accent }));
     edge.rotation.x = -Math.PI / 2;
     edge.position.y = 0.012;
     group.add(edge);
@@ -25569,7 +26547,7 @@ function createHome(layout, opts = {}) {
     if (p.source === "published") markers++;
     if (!object) return;
     object.position.set(...p.position);
-    object.rotation.y = THREE41.MathUtils.degToRad(p.rotation);
+    object.rotation.y = THREE42.MathUtils.degToRad(p.rotation);
     group.add(object);
   });
   let alloy = null;
@@ -25592,6 +26570,7 @@ function createHome(layout, opts = {}) {
 }
 
 export {
+  createPerformanceMonitor,
   turnVisitor,
   turnAbout,
   headYaw,
@@ -25650,6 +26629,7 @@ export {
   holdUntilWarm,
   heldUntilWarm,
   skipWhileHidden,
+  runningBuild,
   watchFresh,
   freshAction,
   AGENTS_ROW,
@@ -25818,6 +26798,17 @@ export {
   laySign,
   createChamber,
   createCrossing,
+  DETAILS,
+  markdownToText,
+  priceWords2 as priceWords,
+  costWords,
+  detailsFacts,
+  layDetails,
+  detailsAt,
+  fetchWorldFile,
+  detailsHeadsetPlace,
+  detailsFlatPlace,
+  createDetailsPanel,
   takePicture,
   takeSelfie,
   canRecord,

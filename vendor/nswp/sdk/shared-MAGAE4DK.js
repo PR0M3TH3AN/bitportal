@@ -9,7 +9,7 @@ import {
   skinCss,
   skinnable,
   wholeTabsBand
-} from "./shared-EQHO5E5K.js";
+} from "./shared-37SWHOGB.js";
 import {
   barWheel,
   overWorld
@@ -28,14 +28,14 @@ import {
   sayStays,
   sayWhole,
   viewCovers
-} from "./shared-D2ODOK5K.js";
+} from "./shared-5IOSNYD4.js";
 import {
   escapeDoes,
   escapeHeld,
   fullscreenButton,
   leaveFullscreen,
   onBrowserLeftFullscreen
-} from "./shared-DONHRLAS.js";
+} from "./shared-KN6B4H3F.js";
 import {
   onClientSignIn,
   setMenuPlace,
@@ -415,6 +415,8 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
   .rows { grid-template-columns: 1fr 1fr; align-content: start; }
   .rows > .person, .rows > .swatches, .rows > .tiles, .rows > .row.primary { grid-column: 1 / -1; }
   .rows > .person.thing { grid-template-columns: ${SHEET_LOOK.card.thing}px 1fr; grid-template-areas: "face about" "face acts"; grid-template-rows: auto 1fr; }
+  .rows > .person.with-acts:not(.thing) { grid-template-columns: auto 1fr minmax(0, 46%); }
+  .rows > .person.with-acts:not(.thing) > .acts { grid-column: 3; grid-row: 1 / span 2; }
   .rows > .tiles { grid-template-columns: repeat(auto-fill, minmax(${SHEET_LOOK.tiles.min}px, 1fr)); }
 }
 .sheet::before { content: ""; position: absolute; left: 0; right: 0; top: 0; height: ${SHEET_LOOK.sheet.top.line}px; pointer-events: none;
@@ -482,6 +484,7 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
 /* The chat's pane and nothing else, for a world whose client has the menu. */
 :host(.chat-only) :is(.corner, .id, .menu, .quiet, .as, .full, .says, .sheet, .low) { display: none !important; }
 .row .grow { flex: 1; min-width: 0; }
+.row .detail { display: block; margin-top: 2px; font-size: ${alpha(SHEET_LOOK.row.detail)}em; line-height: ${SHEET_LOOK.text.line}; color: rgba(var(--ink), ${alpha(SHEET_LOOK.row.detailInk)}); }
 /* A row typed into: a box and its button, and under them where what is typed goes. */
 .field { grid-column: 1 / -1; display: grid; grid-template-columns: 1fr auto; gap: ${SHEET_LOOK.field.gap[0]}px ${SHEET_LOOK.field.gap[1]}px; margin: 0; padding: ${SHEET_LOOK.field.pad[0]}px ${SHEET_LOOK.field.pad[1]}px; border-radius: ${SHEET_LOOK.row.corners}px;
   border: 1px solid rgba(var(--ink), ${alpha(SHEET_LOOK.row.edge)}); background: rgba(var(--ink), ${alpha(SHEET_LOOK.row.fill)}); }
@@ -507,6 +510,8 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
 .row[aria-pressed="true"] .state { color: rgb(var(--accent)); }
 .row.warn { color: rgb(var(--warn)); }
 .row.primary { background: rgba(var(--accent), ${alpha(SHEET_LOOK.row.primaryFill)}); border-color: rgba(var(--accent), ${alpha(SHEET_LOOK.row.primaryEdge)}); }
+.row.primary .grow { font-weight: ${SHEET_LOOK.row.primaryWeight}; }
+.row.primary .detail { font-weight: 400; }
 /* Who a section is about: a face, a name, how they are known, and what they say of themselves, set apart as theirs. */
 /* A person: the card at the head of a section. Its own name, so it is never taken for the card about what is pointed at. */
 .person { display: grid; grid-template-columns: auto 1fr; gap: ${SHEET_LOOK.card.gap[0]}px ${SHEET_LOOK.card.gap[1]}px; align-items: center; padding: ${SHEET_LOOK.card.pad}px; border-radius: ${SHEET_LOOK.card.corners[0]}px ${SHEET_LOOK.card.corners[0]}px ${SHEET_LOOK.card.corners[1]}px ${SHEET_LOOK.card.corners[1]}px;
@@ -515,6 +520,7 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
   background: var(--c, rgba(var(--ink), .2)); color: rgb(var(--glass)); font-weight: 700; font-size: 1.5em; }
 .person .face canvas { width: 100%; height: 100%; display: block; }
 /* A card about a thing: the thing itself, large, on a lit plinth, where a person's card has a face. */
+.person.with-acts > .acts { grid-column: 1 / -1; display: grid; gap: 8px; }
 .person.thing { grid-template-columns: minmax(112px, 30%) 1fr; grid-template-areas: "face about" "acts acts"; align-items: start; gap: 10px 14px; }
 .person.thing .about { grid-area: about; display: grid; gap: 5px; min-width: 0; align-content: start; }
 .person.thing .about blockquote { margin: 3px 0 0; }
@@ -643,16 +649,20 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
 /* The menu's motion (the owner, 2026-11-24: "menu opens and closes as fine lines that fill in"; rows come in). Its
    outline first, as fine lines drawn out from the top, then the glass and what it holds; closed, the lines draw back.
    Nothing that can be pressed moves: motion is in how things are seen, never where they are, and all of it can be
-   pressed from the first frame. A fraction of a second, and off with less motion (the rule below). */
+   pressed from the first frame. A fraction of a second, and off with less motion (the rule below).
+   Its words are seen from the first frame too: they brighten from three quarters seen (a row coming in within a part
+   coming in is still over half), and never wait behind a delay. A page whose one thread stalls just as the menu opens
+   (a world starting up behind it) keeps showing that first frame: it showed empty glass for up to 2 s while they
+   faded in from nothing (BitPortal, 2026-12-16). */
 @keyframes trace { from { clip-path: inset(0 50% 100% 50%); } 45% { clip-path: inset(0 0 100% 0); } to { clip-path: inset(0 0 0 0); } }
 @keyframes trace-settle { to { opacity: 0; } }
 @keyframes untrace { from { clip-path: inset(0 0 0 0); opacity: .9; } 55% { clip-path: inset(0 0 100% 0); } to { clip-path: inset(0 50% 100% 50%); opacity: 0; } }
 @keyframes fill-in { from { background-color: transparent; } }
-@keyframes hold-in { from { opacity: 0; } }
+@keyframes hold-in { from { opacity: .75; } }
 :host(.moving.arriving) .key { animation: rise .32s cubic-bezier(.2, .8, .2, 1) both; animation-delay: calc(var(--i) * 45ms + 120ms); }
 :host(.moving.arriving) .id, :host(.moving.arriving) .menu { animation: rise .32s cubic-bezier(.2, .8, .2, 1) both; }
-:host(.moving) .sheet:not([hidden]) { animation: fill-in .16s ease-out .08s both; }
-:host(.moving) .sheet:not([hidden]) > :not(.room) { animation: hold-in .16s ease-out .08s both; }
+:host(.moving) .sheet:not([hidden]) { animation: fill-in .16s ease-out both; }
+:host(.moving) .sheet:not([hidden]) > :not(.room) { animation: hold-in .16s ease-out both; }
 :host(.moving) .sheet:not([hidden])::after { content: ""; position: absolute; inset: 0; border: 1px solid rgba(var(--accent), .9); border-radius: inherit; pointer-events: none;
   animation: trace .14s ease-out both, trace-settle .3s ease-out .14s both; }
 /* Rows come in, when a tab is chosen or the menu comes up: by how they are seen, a few at a time, never where they are. */
@@ -1061,8 +1071,13 @@ function mountMenu(port, opts = {}) {
     if (open) setOpen(false);
     draw();
   };
-  const summon = () => {
+  const summon = (desk = false) => {
     if (up) return stepOut();
+    if (desk && controls.view().world?.deskArch) {
+      if (open) return setOpen(false);
+      if (archSwaps(controls.view())) return stepIn(openKit);
+      return openKit();
+    }
     const v = controls.view();
     if (v.presence === "quiet" && (!archSwaps(v) || v.world?.press)) return stepIn();
     if (open) return setOpen(false);
@@ -1272,7 +1287,7 @@ function mountMenu(port, opts = {}) {
         acts.length > 0 && el("div", { class: "acts" }, ...acts)
       );
     }
-    return el("div", { class: `person${card.world ? " world" : ""}`, role: "group", "aria-label": card.world ? `About ${card.title}, from ${card.world}` : `About ${card.title}` }, card.world ? el("p", { class: "from" }, card.world) : null, face, head, key, words, now);
+    return el("div", { class: `person${card.world ? " world" : ""}${acts.length ? " with-acts" : ""}`, role: "group", "aria-label": card.world ? `About ${card.title}, from ${card.world}` : `About ${card.title}` }, card.world ? el("p", { class: "from" }, card.world) : null, face, head, key, words, now, acts.length > 0 && el("div", { class: "acts" }, ...acts));
   };
   let chatState = "closed";
   let dockTab = "room";
@@ -1758,7 +1773,8 @@ function mountMenu(port, opts = {}) {
     }
     title.textContent = view.title;
     address.textContent = view.address;
-    sayWho(whole.sections.find((section2) => section2.id === "you")?.card ?? null);
+    const you = whole.sections.find((section2) => section2.id === "you")?.card ?? null;
+    sayWho(you && you.copy && you.tag !== "Guest" ? you : null);
     full.hidden = view.presence === "quiet" && !whole.world?.press && archSwaps(whole) || !fullscreenButton.shown() || view.presence === "hidden" || asWho.classList.contains("shown");
     const loads = view.loading;
     loadingLine.hidden = !loads || open;
@@ -1883,7 +1899,7 @@ function mountMenu(port, opts = {}) {
         // A world's row says whose it is to someone who can't see its look.
         { class: `row ${item.tone}${item.world ? " world" : ""}`, type: "button", ...item.world ? { "aria-label": `${item.label}, from ${item.world}` } : {}, ...item.on === null ? {} : { "aria-pressed": String(item.on) } },
         icon(item.icon),
-        el("span", { class: "grow" }, item.label),
+        el("span", { class: "grow" }, item.label, item.detail ? el("small", { class: "detail" }, item.detail) : null),
         item.on !== null && el("span", { class: "state" }, item.on ? "On" : "Off"),
         item.key ? el("kbd", { class: "mono" }, item.key) : null
       );
@@ -1938,7 +1954,7 @@ function mountMenu(port, opts = {}) {
       }
       return laid2;
     };
-    const inCard = new Set(current?.card?.draw ? current.card.acts ?? [] : []);
+    const inCard = new Set(current?.card?.acts ?? []);
     kept.begin();
     const laid = lay((current?.items ?? []).filter((item) => !inCard.has(item.id)));
     const beside = lay((current?.items ?? []).filter((item) => inCard.has(item.id)));
@@ -1984,7 +2000,7 @@ function mountMenu(port, opts = {}) {
       else root.insertBefore(says, chat);
     }
     sizeSheet(view, (s) => {
-      const within = new Set(s.card?.draw ? s.card.acts ?? [] : []);
+      const within = new Set(s.card?.acts ?? []);
       return [s.card ? drawCard(s.card, lay(s.items.filter((i) => within.has(i.id))), true) : "", ...lay(s.items.filter((i) => !within.has(i.id)))];
     });
     menu.setAttribute("aria-expanded", String(open));
@@ -2138,7 +2154,7 @@ function mountMenu(port, opts = {}) {
     if (key === "bar-next" || key === "bar-prev") return browse(key === "bar-next" ? 1 : -1);
     if (key === "bar-choose") return choose();
     clearChoice();
-    if (key === "summon") return summon();
+    if (key === "summon") return summon(true);
     if (key === "escape" && up && !open) return stepOut();
     if (key === "escape") {
       const does = escapeDoes({ menuOpen: open, held: escapeHeld() });
@@ -2247,7 +2263,7 @@ function mountMenu(port, opts = {}) {
     if (at && (at.tagName === "INPUT" || at.tagName === "TEXTAREA" || at.isContentEditable)) return;
     e.preventDefault();
     e.stopImmediatePropagation();
-    if (!e.repeat) summon();
+    if (!e.repeat) summon(true);
   };
   const swallow = (e) => {
     if (!chatOnly && !host.hidden && isSummons(e, plainPress)) e.stopImmediatePropagation();

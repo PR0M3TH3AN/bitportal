@@ -7,6 +7,8 @@ export interface SoundsOptions {
     context?: AudioContext;
     /** The world's own sounds. Left out, everything is the default. */
     theme?: SoundTheme | null;
+    /** Wait for nextPiece before starting the world's playlist. Keep cues and voices independent. */
+    manualMusic?: boolean;
     /** What the place's own music is made from when the world names none: its title is a good choice. */
     seed?: string;
     /** Where the theme's addresses are relative to. Left out, this page. */
@@ -141,6 +143,8 @@ export interface Sounds {
     } | null;
     /** Go on to the place's next piece now. Returns false when there is only one, or none. */
     nextPiece(): boolean;
+    /** Stop a manually started playlist without touching the visitor's player. */
+    stopPlaylist?(): void;
     /** Whether this place has a hum to hear. */
     readonly hasHum: boolean;
     /**

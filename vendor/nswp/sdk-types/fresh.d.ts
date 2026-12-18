@@ -12,6 +12,7 @@ export interface Fresh {
     stop(): void;
 }
 export interface FreshOptions {
+    running?: string | null;
     /** The mark of what this page was made from, or null if the host gives none. Left out: the page's and its script's own. */
     stamp?: () => Promise<string | null>;
     /** Whether the visitor is in the middle of something a reload would break: in a room, in a headset, writing. */
@@ -42,5 +43,6 @@ export declare function localBuilds(fn: () => void): () => void;
  * replaces that copy, headers and all, so the page that then loads is under the rules its site sends today.
  * (Every page is also marked so that it changes with its rules, core `stampPage`: this is for a page that isn't.)
  */
-export declare function reloadAfresh(): void;
+export declare function reloadAfresh(ready?: () => boolean, prepare?: () => Promise<boolean>): Promise<boolean>;
+export declare const runningBuild: () => string | null;
 export declare function watchFresh(o?: FreshOptions): Fresh;

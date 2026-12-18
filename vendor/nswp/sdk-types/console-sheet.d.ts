@@ -28,7 +28,17 @@ export declare const SHEET_MOST: {
     readonly floating: 520;
     readonly wrist: 640;
 };
+/** Snapshot at trigger-down, so a hand drag stays on the original axis even as the wrist turns. */
+export interface SliderGrab {
+    id: string;
+    direction: THREE.Vector3;
+    width: number;
+    at: number;
+    max: number;
+}
 export interface SheetMenu {
+    readonly surface: THREE.Mesh;
+    grabSlider(hit: string): SliderGrab | null;
     /** Its meshes, to add to the console's group. */
     readonly root: THREE.Group;
     /** The tab that is up. */
