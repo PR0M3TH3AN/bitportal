@@ -4,9 +4,10 @@
  * and their relays. Used by the shell's menu, over every world at a desk, and by the room and Cyberspace, in a
  * headset too.
  */
+import { DEFAULT_RELAYS } from "@nswp/core";
 import { BITRELAY } from "./agents-inbox.js";
 import type { Controls } from "nswp-sdk/ui";
-import { hostsOf, loadAgentHosts } from "./agent-hosts.js";
+import { hostsOf, loadAgentHosts, withLegacyRelays } from "./agent-hosts.js";
 import { addAgentsControls, type AgentsTab, type PairOffer } from "./agents-controls.js";
 import { createAgents, type Agents } from "./agents.js";
 import { askFor, asks, knownSignedIn, needsAllow, onSignedInChange, quietVault, readSignedIn, signIn, signInHost } from "./session.js";
@@ -20,7 +21,7 @@ export interface HomeAgentsOptions {
   me(): string | null;
   /** This page's own sign-in press, where it has one (the room's, which reads the room again once they are in). */
   signIn?(): Promise<unknown>;
-  /** Room relay settings, retained for caller compatibility. Agents uses only BitRelay by default. */
+  /** Room relay settings for key-only computers saved before the switch to BitRelay. */
   relays(): string[];
   presenting(): boolean;
   /** Where the menu has no box to type in (a headset): ask for words the room's own way. */
@@ -52,7 +53,8 @@ export function homeAgents(o: HomeAgentsOptions): { agents: Agents; tab: AgentsT
     vault: async (me) => (allowed() ? await quietVault(me) : null),
     hosts: () => {
       const me = o.me();
-      return me ? hostsOf(loadAgentHosts(), me) : [];
+      return me ? hostsOf(loadAgentHosts(), me).map(h =>
+        withLegacyRelays(h, () => [...o.relays(), ...DEFAULT_RELAYS])) : [];
     },
     relays: () => [BITRELAY],
     // Nothing is listened for while another page shows Agents: one page opens what comes, not two.
@@ -125,5 +127,11 @@ export function homeAgents(o: HomeAgentsOptions): { agents: Agents; tab: AgentsT
     agents.start();
     tab.refresh();
   };
+  // Local storage events only reach other tabs. Sign-in sync can bring the first
+  // computer into this very panel after it has already started looking for one.
+  addEventListener("bitportal:synced", e => {
+    const took = (e as CustomEvent<{ took?: string[] }>).detail?.took;
+    if (Array.isArray(took) && took.includes("agent-hosts")) again();
+  });
   return { agents, tab, again };
 }

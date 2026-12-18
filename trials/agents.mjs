@@ -69,7 +69,7 @@ const RELAY_KEYS = mk("relay-keys");
 const relay = await startRelay({ port: 0, owners: [core.encodeNpub(OWNER)], sessionsDir: RELAY_KEYS, urls: [RELAY] });
 const STANDIN = mk("stand-in");
 const ids = { saved: "a1111111-1111-4111-8111-111111111111", app: "a2222222-2222-4222-8222-222222222222", ask: "a3333333-3333-4333-8333-333333333333", cx: "a4444444-4444-4444-8444-444444444444" };
-const titles = { saved: "Saved: the menu text", app: "App: lighting pass", ask: "Terminal: door art", cx: "Codex: door art" };
+const titles = { saved: "Saved: the menu text", app: "App: lighting pass", ask: "Terminal: door art", cx: "Codex: door art for the Cathedral entrance and the surrounding stained glass windows" };
 const home = mk("laptop");
 const bin = mk("laptop", "bin");
 for (const b of ["codex", "claude", "xdg-open", "notify-send"])
@@ -81,6 +81,9 @@ fs.writeFileSync(path.join(RELAY_KEYS, "host-laptop.key.npub"), core.encodeNpub(
 const config = path.join(conf, "host.json");
 fs.writeFileSync(config, JSON.stringify({ name: "laptop", turnModels: { claude: ["small", "large"] }, owners: [core.encodeNpub(OWNER)], relays: [relay.url], claude: path.join(bin, "claude"), codex: path.join(bin, "codex") }));
 const codexHome = mk("laptop", ".codex");
+mk("laptop", ".codex", "thread-writer-locks");
+const rollout = path.join(mk("laptop", ".codex", "sessions", "2026", "12", "15"), `rollout-2026-12-15T08-00-00-${ids.cx}.jsonl`);
+const item = (type, text) => line({ timestamp: iso(Date.now()), type: "event_msg", payload: { type: "item_completed", item: { type, content: [{ text }] } } });
 const claudeHome = mk("laptop", ".claude");
 const proj = mk("laptop", "project");
 for (const [id, title, entrypoint] of [[ids.saved, titles.saved, "cli"], [ids.app, titles.app, "claude-desktop"]])
@@ -104,8 +107,8 @@ fs.writeFileSync(path.join(claudeHome, "sessions", "2.json"), JSON.stringify({ p
 {
   const db = new DatabaseSync(path.join(codexHome, "state_5.sqlite"));
   db.exec("create table threads (id text primary key, rollout_path text, updated_at integer, source text, cwd text, title text, name text, archived integer default 0)");
-  const f = path.join(mk("laptop", ".codex", "sessions", "2026", "12", "15"), `rollout-2026-12-15T08-00-00-${ids.cx}.jsonl`);
-  fs.writeFileSync(f, line({ timestamp: iso(Date.now() - 3600e3), type: "session_meta", payload: { id: ids.cx, cwd: proj } }));
+  const f = rollout;
+  fs.writeFileSync(f, line({ timestamp: iso(Date.now() - 3600e3), type: "session_meta", payload: { id: ids.cx, cwd: proj } }) + item("AgentMessage", "The arch is ready."));
   db.prepare("insert into threads (id, rollout_path, updated_at, source, cwd, title, name) values (?, ?, ?, ?, ?, ?, null)").run(ids.cx, f, nowS() - 3600, "cli", proj, titles.cx);
   db.close();
 }
@@ -454,6 +457,24 @@ async function agentsPage() {
   check("page: Escape leaves the thread list available", await hud.locator("#groups").isVisible());
   await press(hud.locator("[data-kind=codex]"));
   check("page: Codex shows only the Codex thread", await hud.locator("[data-thread]").count() === 1 && await row(titles.cx).first().isVisible());
+  // Open an existing long-titled thread. A visible field alone doesn't prove the Send button fits.
+  await row(titles.cx).first().click();
+  const reply = (text) => hud.locator("#lines .agent").filter({ hasText: text });
+  await reply("The arch is ready.").first().waitFor({ timeout: 15000 });
+  const followUp = "Raise the arch over the Cathedral door by 10 cm.";
+  await hud.locator("#draft").fill(followUp);
+  const send = hud.locator("#send");
+  check("page: Send stays inside the narrow panel under a long title", await send.evaluate(b => {
+    const r = b.getBoundingClientRect();
+    return r.left >= 0 && r.right <= innerWidth && r.bottom <= innerHeight && b.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2));
+  }));
+  await send.click({ timeout: 5000 });
+  const followUps = () => calls().filter(c => c.step === "turn" && c.prompt === followUp);
+  check("page: Send reaches that Codex thread", await until(() => followUps().some(c => c.kind === "codex" && c.id === ids.cx), 15000));
+  fs.appendFileSync(rollout, item("UserMessage", followUp) + item("AgentMessage", "Raised it 10 cm."));
+  check("page: its reply arrives once in place with one send", await until(async () =>
+    await reply("Raised it 10 cm.").count() === 1 && (await hud.locator("#lines").innerText()).split(followUp).length === 2 &&
+    !(await hud.locator("#draft").inputValue()), 20000) && followUps().length === 1);
   await press(hud.locator("[data-kind=claude]"));
   check("page: Claude shows all three Claude sessions", await hud.locator("[data-thread]").count() === 3 && !(await row(titles.cx).count()));
   if (runner) {
@@ -498,6 +519,14 @@ async function agentsPage() {
   check("page: computer settings still available", await until(() => row(/^Forget laptop here/).first().isVisible(), 4000));
   await press(row(/^Back to threads/));
   check("page: return to threads", await hud.locator("#groups").isVisible());
+  const arrive = list => page.evaluate(hosts => {
+    localStorage.setItem("bitportal:agent-hosts", JSON.stringify(hosts));
+    window.dispatchEvent(new CustomEvent("bitportal:synced", { detail: { took: ["agent-hosts"] } }));
+  }, list);
+  await arrive([]);
+  check("page: removing the computer during sync closes its chat", await until(async () => !(await hud.locator("#threads").isVisible()), 4000));
+  await arrive(hosts);
+  check("page: a computer synced in this tab brings the threads back without reload", await until(() => hud.locator("#groups").isVisible(), 10000));
   const refused = await page.evaluate(() => window.__refused ?? []).catch(() => []);
   check("page: nothing refused by its rules", refused.length === 0, refused);
   check("page: no page errors", errors.length === 0, errors);

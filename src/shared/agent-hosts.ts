@@ -7,6 +7,7 @@
  * (agents.ts, `offers`). Never by itself: anyone can seal a message to a visitor's key and say they are a computer.
  * Kept on this device; which computers someone has is nobody's business, and nothing here is published.
  */
+import { BITRELAY } from "./agents-inbox.js";
 import { cleanName, decodeNpub, isPublicKey } from "@nswp/core";
 
 export interface AgentHost {
@@ -16,7 +17,7 @@ export interface AgentHost {
   owner: string;
   /** The computer's name, as its host says it or the visitor gave it. */
   name: string;
-  /** Where it listens: encrypted relays, a few. None: the visitor's own and the usual ones. */
+  /** Where it listens: encrypted relays, a few. Only old key-only pairings inherit the visitor’s original relay settings. */
   relays: string[];
   /** Seconds since 1970. */
   addedAt: number;
@@ -57,7 +58,11 @@ export function parseAgentHosts(raw: unknown): AgentHost[] {
   for (const item of raw as Partial<AgentHost>[]) {
     if (!item || typeof item !== "object" || !isPublicKey(item.pubkey) || !isPublicKey(item.owner) || item.pubkey === item.owner) continue;
     if (out.some((h) => h.pubkey === item.pubkey && h.owner === item.owner)) continue;
-    out.push({ pubkey: item.pubkey, owner: item.owner, name: cleanHostName(item.name), relays: cleanHostRelays(item.relays), addedAt: typeof item.addedAt === "number" && Number.isFinite(item.addedAt) ? item.addedAt : 0 });
+    // Only a genuinely empty array meant “use room relays” before BitRelay.
+    // A damaged explicit route must never expand to a different audience.
+    const relays = cleanHostRelays(item.relays);
+    if (!Array.isArray(item.relays) || (item.relays.length && !relays.length)) continue;
+    out.push({ pubkey: item.pubkey, owner: item.owner, name: cleanHostName(item.name), relays, addedAt: typeof item.addedAt === "number" && Number.isFinite(item.addedAt) ? item.addedAt : 0 });
   }
   return out;
 }
@@ -82,6 +87,11 @@ export function storeAgentHosts(list: readonly AgentHost[], store: Pick<Storage,
 /** The computers that answer `owner`. */
 export const hostsOf = (list: readonly AgentHost[], owner: string): AgentHost[] => list.filter((h) => h.owner === owner);
 
+/** Resolve the old implicit setting in memory. New pairings always store an explicit route. */
+export function withLegacyRelays(host: AgentHost, previous: () => string[]): AgentHost {
+  return host.relays.length ? host : { ...host, relays: cleanHostRelays(previous()) };
+}
+
 /** Add or update one: its name and relays, if it was there. Null with why, where it can't be. */
 export function addAgentHost(list: readonly AgentHost[], host: Omit<AgentHost, "addedAt">, now: number): { list: AgentHost[] } | { why: string } {
   if (!isPublicKey(host.pubkey) || !isPublicKey(host.owner)) return { why: "That isn't a computer's key." };
@@ -89,7 +99,9 @@ export function addAgentHost(list: readonly AgentHost[], host: Omit<AgentHost, "
   const rest = list.filter((h) => !(h.pubkey === host.pubkey && h.owner === host.owner));
   if (rest.length === list.length && hostsOf(list, host.owner).length >= AGENT_HOST_LIMIT) return { why: `You have ${AGENT_HOST_LIMIT} computers here already. Forget one first.` };
   const was = list.find((h) => h.pubkey === host.pubkey && h.owner === host.owner);
-  const made: AgentHost = { pubkey: host.pubkey, owner: host.owner, name: cleanHostName(host.name), relays: cleanHostRelays(host.relays), addedAt: was?.addedAt ?? Math.floor(now) };
+  const relays = host.relays.length ? cleanHostRelays(host.relays) : [BITRELAY];
+  if (!relays.length) return { why: "This computer needs a secure relay address." };
+  const made: AgentHost = { pubkey: host.pubkey, owner: host.owner, name: cleanHostName(host.name), relays, addedAt: was?.addedAt ?? Math.floor(now) };
   return { list: [...rest, made] };
 }
 

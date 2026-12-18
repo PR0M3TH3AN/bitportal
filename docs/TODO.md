@@ -11,7 +11,9 @@ waits for. A finished item becomes `- [x]` in the pull request that finishes it.
 
 - [ ] Pair BitAgents in one press and sync computers across devices.
 - [ ] Group threads and filter by provider in the headset and on desktop.
-- [ ] Verify same-thread replies with running Claude Desktop and Codex.
+- [x] Open a saved Codex thread from the standalone 480-pixel panel and verify one reply on the same laptop thread.
+- [ ] Repeat on a physical Quest in the Cathedral with BitLogin and the paired computer.
+- [ ] Verify same-thread replies with running Claude Desktop before enabling writes.
 - [ ] Capture, replay and resolve spatial comments in Forge and every world.
 - [ ] Review dictated drafts and verify headset speech recognition.
 - [ ] Read replies aloud with stop and local voice fallback.

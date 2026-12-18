@@ -3,7 +3,7 @@
 import { describe, expect, it } from "vitest";
 import * as core from "@nswp/core";
 import { AGENTS_KIND, buildCommand, deliveryWords, readMessages, readReply, readSession, readState } from "../src/shared/agents-format.js";
-import { addAgentHost, hostsOf, parseAgentHosts, readHostLine, removeAgentHost, AGENT_HOST_LIMIT } from "../src/shared/agent-hosts.js";
+import { withLegacyRelays, addAgentHost, hostsOf, parseAgentHosts, readHostLine, removeAgentHost, AGENT_HOST_LIMIT } from "../src/shared/agent-hosts.js";
 import { createAgents, type AgentsSocket, type AgentsVault } from "../src/shared/agents.js";
 import { computerWords, sessionWords } from "../src/shared/agents-controls.js";
 import pinned from "./fixtures/agents-format-e1cf7d2.json";
@@ -115,6 +115,20 @@ describe("the visitor's computers", () => {
     expect(readHostLine(`${core.encodeNpub(HOST)} ws://192.168.1.2:4374`)).toHaveProperty("why");
     expect(readHostLine("npub1nope")).toHaveProperty("why");
     expect(addAgentHost([], { pubkey: OWNER, owner: OWNER, name: "x", relays: [] }, 1)).toHaveProperty("why");
+  });
+  it("keeps old key-only routes while new pairings use only BitRelay", () => {
+    const old = { pubkey: HOST, owner: OWNER, name: "Laptop", relays: [], addedAt: 1 };
+    const [saved] = parseAgentHosts([old]);
+    const prior = () => ["wss://first.example", "wss://first.example/", "wss://second.example"];
+    expect(withLegacyRelays(saved!, prior).relays).toEqual(["wss://first.example", "wss://second.example"]);
+    expect(saved!.relays).toEqual([]);
+    expect(parseAgentHosts([{ ...old, relays: ["ws://unsafe.example"] }])).toEqual([]);
+    for (const relays of [[], ["wss://chosen.example"]]) {
+      const result = addAgentHost([], { ...old, relays }, 2);
+      if ("why" in result) throw new Error(result.why);
+      const [host] = parseAgentHosts(result.list);
+      expect(withLegacyRelays(host!, prior).relays).toEqual(relays.length ? relays : ["wss://relay.bitblocks.network"]);
+    }
   });
   it("keeps each visitor's apart, updates one in place, forgets one, and holds a limit", () => {
     let list = (addAgentHost([], { pubkey: HOST, owner: OWNER, name: "Laptop", relays: [] }, 10) as { list: never[] }).list;
@@ -381,6 +395,24 @@ describe("a session's record, in step with its app (D337)", () => {
     return { s, agents };
   };
   const shown = (agents: ReturnType<typeof createAgents>) => agents.lines(HOST, SESSION).map((l) => [l.sent ?? l.who, l.text]);
+
+  it("asks the computer for fresh permissions after an unknown writer becomes idle", async () => {
+    const { s, agents } = await ready();
+    try {
+      const count = () => s.heard.filter(h => h.verb === "list").length;
+      const before = count();
+      await s.reply(OWNER, "messages", { session: SESSION, at: now() + 1, state: "unknown", turns: [] });
+      expect(await until(() => agents.session(HOST, SESSION)?.state === "unknown")).toBe(true);
+      expect(agents.session(HOST, SESSION)?.can).toEqual([]);
+      expect(count()).toBe(before);
+      await s.reply(OWNER, "messages", { session: SESSION, at: now() + 2, state: "idle", turns: [] });
+      expect(await until(() => !!agents.session(HOST, SESSION)?.can.includes("send"))).toBe(true);
+      expect(count()).toBe(before + 1);
+      expect(s.heard.some(h => h.verb === "send")).toBe(false);
+    } finally {
+      agents.stop();
+    }
+  });
 
   it("draws the record in its host's order, whatever its times say, and the state it gives in the list", async () => {
     const { s, agents } = await ready();

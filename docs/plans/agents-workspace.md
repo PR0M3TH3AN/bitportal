@@ -110,4 +110,23 @@ The request and reply must appear exactly once in the same desktop thread and in
 
 For compatibility, test with the pinned host using `npm run trial -- trials/agents.mjs`. Repeat with
 `AGENTS_CHECKOUT` set to an absolute path to the trusted local nswp-agents development checkout.
-Use fake keys, loopback relays and simulated speech. Separately check the real headset before promotion.
+Use fake keys, loopback relays and simulated speech for automated tests.
+
+### Cathedral check, December 18
+
+A long thread title pushed Send beyond the right edge of a 480 × 760 panel. The chat column now
+fits the panel. The standalone trial opens a long-titled Codex conversation and clicks Send, then
+checks for a single turn and one reply. It also removes and restores the paired computer through
+the same-page sync event. Old key-only entries keep their earlier relay settings. New computers
+with no route specified store BitRelay explicitly.
+
+With a disposable signer and loopback relay, one real follow-up from the built panel woke a saved
+thread in Codex Desktop 0.179.0-alpha.5.1. The desktop and panel each showed the answer once.
+When writer ownership is uncertain, the panel disables Send and asks for fresh capabilities when
+the thread settles. A queued receipt alone does not establish delivery.
+
+The physical headset check is still open. In BitBrowser in the Cathedral, open the left menu,
+choose Agents, then Codex and the same project and thread as on the laptop. Verify that the latest
+reply is visible. Type with the headset keyboard, send once, and check the new reply on both
+devices. Close and reopen the panel and verify the conversation survives. If the laptop shows
+a different account, stop and correct the sign-in before pairing anything again.

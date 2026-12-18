@@ -12,7 +12,7 @@
   color: var(--bitportal-ink);
 }
 #threads [hidden], #threads[hidden], #threads.expanded aside { display: none; }
-#threads.expanded { grid-template-columns: 1fr; }
+#threads.expanded { grid-template-columns: minmax(0, 1fr); }
 #threads :is(button,input,textarea) { color: inherit; font: inherit; border: 0; padding: 10px; background: none; min-width: 0; }
 #threads button { min-height: 46px; cursor: pointer; }
 #threads button:hover, #threads summary:hover { background: var(--bitportal-raised); }
@@ -37,7 +37,7 @@
 #threads small { display: block; margin-top: 3px; }
 #threads small.busy { color: var(--lit); }
 #threads #computers { border-top: 1px solid var(--hairline); text-align: left; padding: 15px; }
-#chat { display: grid; grid-template-rows: auto 1fr auto; min-height: 0; min-width: 0; }
+#chat { display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr) auto; min-height: 0; min-width: 0; }
 #chat header { padding-left: 8px; gap: 6px; }
 #toggle { color: var(--quiet); flex: none; }
 #record { overflow: auto; min-height: 0; padding: 20px clamp(14px,4vw,52px); overflow-anchor: none; }
@@ -49,7 +49,7 @@
 #lines article.note { color: var(--quiet); font-size: 15px; }
 #lines b { display: block; font-size: 15px; color: var(--quiet); margin-bottom: 4px; }
 #lines .agent b { color: var(--lit); }
-#chat footer { padding: 8px 18px 16px; }
+#chat footer { padding: 8px 18px 16px; max-height: 65dvh; overflow: auto; }
 #status:not(:empty), #remote { display: block; padding: 10px 2px; overflow-wrap: anywhere; }
 #chat form { padding: 6px; background: var(--bitportal-raised); border: 1px solid #394e5d; }
 #chat form:focus-within { border-color: var(--lit); }
@@ -70,7 +70,7 @@
   #threads #send { padding-inline: 9px; }
 }
 @media (max-width: 449px) {
-  #threads { grid-template-columns: 1fr; }
+  #threads { grid-template-columns: minmax(0, 1fr); }
   #threads:not(.expanded) #chat { display: none; }
 }
 #threads button.read { display: block; color: var(--quiet); font-size: 15px; min-height: 40px; padding: 8px 0; }
