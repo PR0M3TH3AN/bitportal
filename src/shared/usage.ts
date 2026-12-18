@@ -4,7 +4,7 @@ import "./usage-client.js";
 import { DEFAULTS, loadSettings } from "./settings.js";
 import { PLAIN_KEY } from "./shell-way.js";
 
-type Surface = "lobby" | "world";
+type Surface = "lobby" | "world" | "landing";
 type Counter = { stop(): void; enabled(): boolean; setEnabled(value: boolean): void };
 type Client = { install(options: { app: "bitportal"; surface: Surface; eligible(): boolean }): Counter };
 
@@ -20,7 +20,7 @@ export function publicWorld(origin: string, at: unknown): boolean {
 
 export function permitsTotals(surface: Surface): boolean {
   try {
-    const path = surface === "lobby" ? "/doors/" : "/shell/";
+    const path = { lobby: "/doors/", world: "/shell/", landing: "/" }[surface];
     if (window.top !== window || location.href !== "https://portal.bitblocks.network" + path) return false;
     if (sessionStorage.getItem(PLAIN_KEY) === "1" || localStorage.getItem("nswp:unseen") === "1" ||
         localStorage.getItem("bitportal:go-plain") === "1" || localStorage.getItem("bitportal:go-as") === "plain") return false;

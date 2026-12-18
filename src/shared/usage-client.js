@@ -3,7 +3,7 @@
   "use strict";
   if (window.BitPulseUsage) return;
   const hosts = {
-    "https://portal.bitblocks.network": ["bitportal", "lobby", "world"],
+    "https://portal.bitblocks.network": ["bitportal", "lobby", "world", "landing"],
   };
   const key = "bitpulse.usage.v1";
   const inert = Object.freeze({
