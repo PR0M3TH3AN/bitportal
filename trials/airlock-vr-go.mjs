@@ -222,11 +222,17 @@ try {
   // ---- A known world: straight through, with only Stop. The doors set straight through again (the kit's default), as
   // a visitor who never turned "Ask at each door" on has them.
   await doorsThrough();
-  check("again, a known world: presenting", await intoGo(), null);
+  // The tunnel can clear a familiar door before the first poll after Launch.
+  // Capture the XR state and Stop card at navigation, before the next page takes over.
+  await page.goto(address, { timeout: 60000 });
+  await page.goto(airlockFromHeadset, { timeout: 60000 });
+  await page.locator("#nswp-enter-vr").waitFor({ state: "visible", timeout: 30000 });
   await watchMove();
   const n2 = worldAsked.length;
   const r2 = reports.length;
+  const launchedAgain = await pressOffer("#nswp-enter-vr");
   const straight = await leftFor(n2, r2);
+  check("again, a known world: presenting", launchedAgain && straight?.xr === "presenting", straight);
   check("a known world goes straight through: no card, only Stop, while presenting", straight?.moved?.presenting === true && straight?.card?.stop === "Stop" && !straight?.card?.title, straight);
   await page.waitForURL((u) => u.origin === new URL(address).origin, { timeout: 30000 }).catch(() => {});
 

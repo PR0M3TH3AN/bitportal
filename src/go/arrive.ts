@@ -42,7 +42,7 @@ export function showArrivalNow(w: Window = window): boolean {
 }
 
 /** The Airlock's card in the kit's quiet room. */
-export const ARRIVE_AS: ArriveImmersiveOptions = { title: "The Airlock", accent: "#3df2a0" };
+export const ARRIVE_AS: ArriveImmersiveOptions = { title: "The Airlock", accent: "#3df2a0", style: "wormhole" };
 
 /**
  * Shown at once, and the session asked for first thing. Resolves the kit, for taking the session it holds; null

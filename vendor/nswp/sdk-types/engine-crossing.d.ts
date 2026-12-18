@@ -12,6 +12,8 @@ export interface EngineCrossing {
         title: string;
         address: string;
     }): Promise<void>;
+    /** The browser or fallback refused this departure. Restore only what was already safe to see. */
+    stayed(): void;
     /** The world's own name and colour, once it says them: the sign and the light are redrawn with them. */
     dress(look: {
         title?: string;
@@ -30,4 +32,5 @@ export declare function createEngineCrossing(o: {
     accent?: string;
     still?: boolean;
     arriving?: boolean;
+    wormhole?: boolean;
 }): EngineCrossing;

@@ -23,6 +23,8 @@ export declare const ARRIVE_CARD: {
     readonly px: readonly [1024, 256];
 };
 export interface ArriveImmersiveOptions {
+    /** Match the opaque, still crossing cover until the target renderer takes this same XR session. */
+    style?: "chamber" | "wormhole";
     /** The world's name on the card ("Arriving at …"). The page's title, or its host, if not given. */
     title?: string;
     /** The card's colour, as `#rrggbb`: the world's own accent. The kit's own, if not given. */

@@ -108,6 +108,9 @@ import {
   createPeople,
   createPerformanceMonitor,
   createPlay,
+  createPortalProbe,
+  createPortalThreshold,
+  createPortalWalk,
   createPortalWindow,
   createPresence,
   createProfiles,
@@ -135,6 +138,7 @@ import {
   followHall,
   freshAction,
   fromDoorway,
+  glassPassage,
   hallMayShow,
   hallPicturesInfo,
   headYaw,
@@ -222,7 +226,7 @@ import {
   worldSaves,
   worldSigner,
   youCard
-} from "./shared-CEVUZZKH.js";
+} from "./shared-LX5BLBFF.js";
 import {
   DOCENT_LIMITS,
   DOCENT_MESH,
@@ -364,7 +368,7 @@ import {
   setShowsItems,
   showsBought,
   showsItems
-} from "./shared-GHQJZYFH.js";
+} from "./shared-3573AV5D.js";
 import {
   askOwn,
   askWell,
@@ -586,6 +590,9 @@ export {
   createPeople,
   createPerformanceMonitor,
   createPlay,
+  createPortalProbe,
+  createPortalThreshold,
+  createPortalWalk,
   createPortalWindow,
   createPresence,
   createProfiles,
@@ -631,6 +638,7 @@ export {
   fromDoorway,
   fullscreenState,
   fullscreenWaiting,
+  glassPassage,
   hallMayShow,
   hallPicturesInfo,
   headYaw,
