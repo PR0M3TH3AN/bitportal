@@ -20,6 +20,9 @@ waits for. A finished item becomes `- [x]` in the pull request that finishes it.
 - [ ] Show live work, waiting and progress summaries.
 - [ ] Show subagent tasks and their status.
 - [ ] Select a supported model for each conversation.
+- [ ] Test the Linux runner on a clean account and verify installer, migrations and removal.
+- [ ] Browse older local threads and recover from sleep or reconnect across worlds and BitBrowser.
+- [ ] Test BitRelay inbox activation, privacy, retention and sustained traffic on both sides.
 
 ### Other work
 

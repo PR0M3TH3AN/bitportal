@@ -4,7 +4,7 @@
  * and their relays. Used by the shell's menu, over every world at a desk, and by the room and Cyberspace, in a
  * headset too.
  */
-const BITRELAY = "wss://relay.bitblocks.network";
+import { BITRELAY } from "./agents-inbox.js";
 import type { Controls } from "nswp-sdk/ui";
 import { hostsOf, loadAgentHosts } from "./agent-hosts.js";
 import { addAgentsControls, type AgentsTab, type PairOffer } from "./agents-controls.js";
@@ -20,7 +20,7 @@ export interface HomeAgentsOptions {
   me(): string | null;
   /** This page's own sign-in press, where it has one (the room's, which reads the room again once they are in). */
   signIn?(): Promise<unknown>;
-  /** The visitor's own relays, tried as well as the usual ones for a computer that names none. */
+  /** Room relay settings, retained for caller compatibility. Agents uses only BitRelay by default. */
   relays(): string[];
   presenting(): boolean;
   /** Where the menu has no box to type in (a headset): ask for words the room's own way. */

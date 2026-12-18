@@ -12,7 +12,7 @@
  *   asks them to sign in (NIP-42) is signed in to where their signer will.
  * - **Freshness:** relays hand back two days of wraps (NIP-59 dates them back on purpose). A computer's newest list
  *   is the one shown, with when its host made it. A result is shown only for a command sent from this page.
- * - **Pace:** lists are asked when Agents is opened, at a press, and once a minute while the visitor is looking, never
+ * - **Pace:** lists are asked when Agents is opened, at a press, and every four minutes while the visitor is looking, never
  *   while it is shut, as each one is a sealed message that public relays see go by.
  */
 import { finalizeEvent, readSeal, sealTemplate, verifyEvent, WRAP_KIND, wrapSeal, type EventTemplate, type NostrEvent } from "@nswp/core";
@@ -50,7 +50,7 @@ export interface AgentsOptions {
   vault(me: string): Promise<AgentsVault | null>;
   /** Their computers. */
   hosts(): AgentHost[];
-  /** Where to listen for a computer that names no relays: the visitor's own, and the usual ones. */
+  /** Where to listen for a computer that names no relays: the Agents default. */
   relays(): string[];
   /** Whether their signer may open and seal for Agents yet: no relay is joined before. */
   ready?(): boolean;

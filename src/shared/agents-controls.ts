@@ -7,6 +7,7 @@
  * The shell's menu has it over every world at a desk (shell/menu.ts); BitPortal's own room and Cyberspace have it in
  * their menu, in a headset too (walk/main.ts). A world never sees it: it is BitPortal's page's alone.
  */
+import { BITRELAY, checkInboxes } from "./agents-inbox.js";
 import { shortNpub } from "@nswp/core";
 import { signInHere, type Controls, type UiAction } from "nswp-sdk/ui";
 import { AGENTS_MOST_TEXT, kindWords, stateWords, type AgentSession } from "./agents-format.js";
@@ -48,8 +49,9 @@ export interface AgentsTabOptions {
    * A computer whose host opened this page to be added (its link: `readAddLink`), or null. Shown first, with
    * [Add this computer], once they are signed in and have allowed Agents.
    */
-  captureView?(): { room: string; label: string; text: string };
   pairing?(): PairOffer | null;
+  /** Sample the room only when the visitor presses Pin. */
+  captureView?(): { room: string; label: string; text: string };
   /** The add is settled, added or not: no more to show. `added`: it is one of theirs now. */
   paired?(added: boolean): void;
   /** Keys that added computers on this device other than whoever is signed in now: the "wrong key" fix. */
@@ -250,7 +252,7 @@ export function addAgentsControls(controls: Controls, o: AgentsTabOptions): Agen
         act: async () => controls.say(await o.allow()),
       });
 
-    if (offer?.relays.includes("wss://relay.bitblocks.network")) add({
+    if (offer?.relays.includes(BITRELAY)) add({
       id: `${id}-inbox`, icon: "chat", label: "Check your BitRelay inbox", short: "Inbox",
       act: () => void window.open("https://relay.bitblocks.network/account#inbox", "_blank", "noopener,noreferrer"),
     });
@@ -265,6 +267,15 @@ export function addAgentsControls(controls: Controls, o: AgentsTabOptions): Agen
           act: async () => {
             if (pairing || me !== o.pubkey()) return;
             pairing = true;
+            if (offer.relays.length === 1 && offer.relays[0] === BITRELAY) {
+              controls.say("Checking both BitRelay inboxes…");
+              const problem = await checkInboxes(me, offer.pubkey);
+              if (problem || me !== o.pubkey() || o.pairing?.()?.code !== offer.code) {
+                pairing = false;
+                if (me === o.pubkey() && problem) controls.say(problem);
+                return;
+              }
+            }
             controls.say(`Asking ${offer.name}…`);
             const r = await a.ask({ pubkey: offer.pubkey, owner: me, name: offer.name, relays: offer.relays, addedAt: 0 }, "pair", { code: offer.code }, 20_000).finally(() => { pairing = false; });
             if (me !== o.pubkey() || o.pairing?.()?.code !== offer.code) return;
