@@ -88,9 +88,8 @@ export declare const HALL_PICTURE_SIZE: Readonly<{
     height: number;
 }>;
 /**
- * Pictures no doorway shows any more, kept by their hash to be shown again without fetching, checking, decoding or
- * uploading them again, beyond those shown (`HALL_PICTURES_MOST`): walking back and forth costs nothing. Every hall on
- * the page shares them. The least recently shown goes first.
+ * Idle pictures kept by hash across all halls on the page, least recently shown evicted first. While pictures are
+ * in use, idle ones can also fill unused desktop picture slots. Giving back the last active one restores this limit.
  */
 export declare const HALL_PICTURES_KEPT = 8;
 /**

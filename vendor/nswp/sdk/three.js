@@ -222,7 +222,7 @@ import {
   worldSaves,
   worldSigner,
   youCard
-} from "./shared-XBIRGGQ2.js";
+} from "./shared-MHXDMZT3.js";
 import {
   DOCENT_LIMITS,
   DOCENT_MESH,
