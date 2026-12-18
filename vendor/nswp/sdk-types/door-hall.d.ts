@@ -223,6 +223,8 @@ export interface DoorHall {
     group: THREE.Group;
     /** May a visitor stand at (x, z), in the world's coordinates: inside the corridor, short of where it ends for now. */
     canStand(x: number, z: number): boolean;
+    /** For continuous travel only. Also allows the sill of a visible, settled doorway. */
+    canStandThrough(x: number, z: number): boolean;
     /** The frame's step, with where the visitor's head is in the world. */
     update(dt: number, head: THREE.Vector3): void;
     /** The doorways standing now. */

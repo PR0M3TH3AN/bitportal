@@ -138,11 +138,13 @@ export interface GoOptions {
     /** End this immersive session before leaving (recommended in XR). */
     xrSession?: XRSession | null;
     /**
-     * The door didn't open and the visitor is still here: a browser that takes doors itself answered no (its `navigate`
-     * settled false: they chose to stay, or it refused), or gave no answer and the page has been in front of them
+     * The door didn't open and the visitor is still here: they pressed Stay here on the fallback, or a browser taking the door
+     * answered no (its `navigate` settled false: they chose to stay, or it refused), or gave no answer and the page has been in front of them
      * `GO_UNANSWERED_S` seconds since. Let them go on: the door should work again. Never called once the page is going.
      */
     stayed?: (why: "refused" | "unanswered") => void;
+    /** A legacy browser returned no answer at all. It may still refuse by timeout. Never evidence of departure. */
+    unanswered?: () => void;
     /** Override the Airlock choice (tests, dedicated browsers). */
     airlock?: string;
     /**

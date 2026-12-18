@@ -4319,6 +4319,7 @@ var portal = {
         answer = false;
       }
       if (opts.stayed) listenForStaying(answer, opts.stayed, opts.xrSession ?? null);
+      if (answer === void 0) opts.unanswered?.();
       return;
     }
     if (opts.xrSession) {
@@ -4334,7 +4335,7 @@ var portal = {
       location.assign(to);
       return;
     }
-    showFallback(dest);
+    showFallback(dest, opts.stayed);
   },
   /**
    * Take the visitor back to their own client's start place (spec §6.3): the
@@ -4458,7 +4459,7 @@ var portal = {
     return true;
   }
 };
-function showFallback(dest) {
+function showFallback(dest, stayed) {
   const chk = dest.url ? checkDestination(dest.url) : null;
   const host = document.createElement("div");
   host.setAttribute("role", "dialog");
@@ -4488,11 +4489,22 @@ function showFallback(dest) {
   for (const b of [cancel, go]) b.style.cssText = "font:inherit;padding:10px 18px;border-radius:8px;border:1px solid #555;background:#23262d;color:#fff;cursor:pointer";
   go.style.background = "#2f6df6";
   go.disabled = !chk?.ok;
-  cancel.onclick = () => host.remove();
+  let cancelled = false;
+  cancel.onclick = () => {
+    cancelled = true;
+    cancel.onclick = null;
+    host.remove();
+    stayed?.("refused");
+  };
   go.onclick = () => {
-    if (chk?.ok) void toLocal(buildArrivalUrl(chk.value.url, dest.entryPoint ? { entry: dest.entryPoint } : {})).then((to) => {
+    if (!chk?.ok || go.disabled || cancelled) return;
+    go.disabled = true;
+    void toLocal(buildArrivalUrl(chk.value.url, dest.entryPoint ? { entry: dest.entryPoint } : {})).then((to) => {
+      if (cancelled) return;
       leavingOnPurpose();
       location.assign(to);
+    }).catch(() => {
+      go.disabled = false;
     });
   };
   row.append(cancel, go);

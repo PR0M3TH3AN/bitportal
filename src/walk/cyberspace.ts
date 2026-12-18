@@ -20,7 +20,7 @@ import * as THREE from "three";
 import { createDoorHall, followHall, HALL_WALL_X, HALL_WALLS_PAST_END, portalPictureShown, type DoorHall, type FollowedHall, type HallDevice, type HallDoor, type HallPage } from "nswp-sdk/three";
 import type { Controls } from "nswp-sdk/ui";
 import { createGlowWalls, type PortalGate } from "nswp-sdk/home";
-import { DOOR_SHARPEN, drawnSmall, keepDoorLook, windowsOf } from "./door-look.js";
+import { DOOR_LOOK, DOOR_SHARPEN, drawnSmall, keepDoorLook, windowsOf } from "./door-look.js";
 import type { Entry } from "../shared/catalog.js";
 import { commonTopics } from "../shared/find.js";
 import { PAGE_DOORS, search, type Searched } from "../shared/cyberspace.js";
@@ -176,9 +176,10 @@ export interface Cyberspace {
   /** A place to walk to, brought inside. */
   inside(x: number, z: number): [number, number];
   /** Every frame, with how long since the last and where the eyes are. */
-  update(dt: number, eye: THREE.Vector3): void;
+  update(dt: number, eye: THREE.Vector3, include?: (gate: PortalGate, pane?: THREE.Object3D) => void): void;
   /** The place of the doorway nearest the visitor, within a few steps: what the bar's Save is about. */
   nearDoor(eye: THREE.Vector3): Entry | null;
+  approach(key: string, mix: number): void;
   /** Their saved places changed: Saved Doors is laid out again. */
   savedChanged(): void;
   /** For trials: what the panel says and what each arm holds. */
@@ -1615,7 +1616,7 @@ export function createCyberspace(deps: CyberspaceDeps): Cyberspace {
   };
   // The lectern's footprint, with a little room: kept clear only where it is walked around (LECTERN_WALKED_AROUND).
   const inLectern = (x: number, z: number) => LECTERN_WALKED_AROUND && Math.abs(x - ORIGIN.x) <= PANEL_W / 2 + 0.3 && Math.abs(z - ORIGIN.z) <= PANEL_H * Math.sin(PANEL_LEAN) + 0.3;
-  const canStand = (x: number, z: number) => !inLectern(x, z) && (inRects(x, z) || (Object.values(halls).some((h) => h?.hall.canStand(x, z)) ?? false));
+  const canStand = (x: number, z: number) => !inLectern(x, z) && (inRects(x, z) || (Object.values(halls).some((h) => h?.hall.canStandThrough(x, z)) ?? false));
   // What runs every frame makes nothing new (trials/cyberspace-soak.mjs counts it): the arms, a vector kept for the
   // eye's place in Cyberspace, and the gates walked as they stand.
   const ARM_LIST = Object.keys(ARMS) as Arm[];
@@ -1676,7 +1677,7 @@ export function createCyberspace(deps: CyberspaceDeps): Cyberspace {
       }
       return best;
     },
-    update: (dt, eye) => {
+    update: (dt, eye, include) => {
       const into = intoArm(eyeHere.copy(eye).sub(ORIGIN));
       if (into && !entered[into].yes) {
         entered[into].yes = true;
@@ -1685,7 +1686,7 @@ export function createCyberspace(deps: CyberspaceDeps): Cyberspace {
       const pointed = deps.pointedMesh();
       for (const arm of ARM_LIST) halls[arm]?.hall.update(dt, eye);
       // Every door alike (./door-look.ts): a full picture come to a doorway is drawn as a soft one is, under the water.
-      for (const arm of ARM_LIST) for (const g of halls[arm]?.hall.gates() ?? []) for (const w of windowsHere(g)) keepDoorLook(w, drawn);
+      if (DOOR_LOOK === "water") for (const arm of ARM_LIST) for (const g of halls[arm]?.hall.gates() ?? []) for (const w of windowsHere(g)) keepDoorLook(w, drawn);
       // A door taken out of the Feed stays hidden however the hall poses it.
       if (feedGone.size && halls.feed) for (const g of halls.feed.hall.gates()) if (goneFrom("feed", g)) g.group.visible = false;
       walls.update(dt);
@@ -1695,12 +1696,17 @@ export function createCyberspace(deps: CyberspaceDeps): Cyberspace {
         if (!h) continue;
         for (const gate of h.gates) {
           gate.aimed = pointed === gate.target ? 1 : 0;
-          // Walked into a doorway: through it, as a door is chosen on foot.
-          gate.group.worldToLocal(local.copy(eye));
-          if (Math.abs(local.x) < 0.55 && Math.abs(local.z) < 0.25 && local.y < 2.6) {
-            const entry = entryOf(arm, gate);
-            if (entry) deps.travel(entry, "walked", asksAt(arm));
-          }
+          if (gate.group.visible && !goneFrom(arm, gate)) include?.(gate, gate.main ? undefined : windowsHere(gate)[0]);
+        }
+      }
+    },
+    approach(key, mix) {
+      for (const arm of ARM_LIST) {
+        const hall = halls[arm];
+        if (!hall) continue;
+        for (const g of hall.gates) if (g.group.uuid === key) {
+          g.aimed = Math.max(g.aimed, mix);
+          return;
         }
       }
     },

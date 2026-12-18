@@ -71,7 +71,7 @@ export async function crossInHeadset(o: {
   rig.add(camera);
   scene.add(rig);
   scene.add(new THREE.HemisphereLight(0xffffff, 0x223344, 1.2));
-  const crossing = createCrossing({ scene, camera, accent: ACCENT, textColor: INK, keep: [rig], session: () => renderer.xr.getSession() });
+  const crossing = createCrossing({ style: "wormhole", scene, camera, accent: ACCENT, textColor: INK, keep: [rig], session: () => renderer.xr.getSession() });
   hooks.view = { rig, camera };
   hooks.card = { read: () => crossing.read(), whereIs: (t) => crossing.whereIs(t) };
 
@@ -96,6 +96,8 @@ export async function crossInHeadset(o: {
 
   const started = performance.now();
   let lastT = 0;
+  crossing.warm(renderer);
+  const drawWorld = () => renderer.render(scene, camera);
   renderer.setAnimationLoop(() => {
     const t = (performance.now() - started) / 1000;
     const dt = Math.min(t - lastT, 0.1);
@@ -109,7 +111,7 @@ export async function crossInHeadset(o: {
     }
     crossing.aim(aimed);
     crossing.update(t, dt);
-    renderer.render(scene, camera);
+    crossing.renderFrame(renderer, drawWorld);
   });
 
   // ------------------------------------------------------------- the session: granted, or offered
