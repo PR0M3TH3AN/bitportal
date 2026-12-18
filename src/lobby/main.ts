@@ -5,6 +5,7 @@
  * own site is contacted when the visitor opens its door, never before. The
  * previews on the doors come from BitPortal's own mirror (spec §5.8).
  */
+import { performanceCheck } from "./performance.js";
 import { startSync } from "../shared/sync-run.js";
 import { prototypeNotice } from "../shared/notice.js";
 import { ASK_AT_EACH_DOOR, audienceOf, buildAirlockUrl, categoryWords, checkDestination, CURATION_SET_KIND, encodeNaddr, encodeNpub, shortNpub, WORLD_KIND, type Tally } from "@nswp/core";
@@ -30,7 +31,7 @@ import { changedAllowList, isOperator, loadOperatorLists, publishAllowList, stor
 import { INSTANCE } from "../shared/instance.js";
 import { loadTastes, setTaste, storeTastes, tasteOf, type Tastes } from "../shared/tastes.js";
 import { checkHome, homeOf, loadHome, storeHome, type HomeChoice } from "../shared/home.js";
-import { cleanRelays, loadSettings, saveSettings, type Settings } from "../shared/settings.js";
+import { DEFAULTS, cleanRelays, loadSettings, saveSettings, type Settings } from "../shared/settings.js";
 import { FOV_CHOICES, loadPrefs, LOOK_CHOICES, storePrefs } from "../shared/prefs.js";
 import { plainShelf, type Candidate, type Shelf } from "../shared/shelves.js";
 import { accessFor, askAccess, keepAccess, listRelays, listTroubles, loadKeptAccess, strangersThrough, throughAccess, type AccessSnapshot } from "../shared/access.js";
@@ -1002,6 +1003,11 @@ function openSettings(): void {
     el("p", { class: "small" }, "Two things make a world yours. Its site admits the key you sign in with: in a world from the NSWP template, that is your npub as \"owner\" in world.json. And you announce its address with that key, on ", el("a", { href: "/publish/" }, "Announce a world"), "."),
     homeChecks,
     el("div", { class: "actions" }, homeCheck, homeUse),
+    performanceCheck(dialog, () => {
+      const kept = loadSettings();
+      const expected = DEFAULTS.relays.join("\n");
+      return rankBox.checked && kept.ranking && relays.value === expected && kept.relays.join("\n") === expected;
+    }),
     el("div", { class: "actions" }, cancel, save),
   );
   form.addEventListener("submit", (e) => {
