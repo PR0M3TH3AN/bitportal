@@ -3,6 +3,7 @@
 // Ben, in a real Chrome each, a guest each, every way in and out a real press:
 //   - both arrive in the Room and are in its room together (the kit's "Arrive in the room");
 //   - Ada walks into Cyberspace: she is in Cyberspace's room, and no longer in the Room's with Ben;
+//   - Ada leaves and rejoins alone. Her old connection must never come back as a second visitor.
 //   - Ben follows: the two are in Cyberspace's room together;
 //   - Ada goes Home: back in the Room's room, and no longer in Cyberspace's with Ben;
 //   - Ben turns his microphone on in Cyberspace and goes through a door out of it (The Grove's, found by a search): the
@@ -165,12 +166,32 @@ try {
   seen["Ada in Cyberspace, Ben in the Room"] = split ?? { ada: await ada.company(), ben: await ben.company() };
   check("Ada walks into Cyberspace: in Cyberspace's room, no longer in the Room's with Ben", !!split && (await ada.company())?.name === "cyberspace" && (await ben.company())?.name === "lobby", seen["Ada in Cyberspace, Ben in the Room"]);
 
+  // Closing the default room during a redirect used to start a second Cyberspace join.
+  // A lone visitor saw a delayed copy of their own pose and whatever they had in hand.
+  const left = await ada.pressBar(/^Leave the room/) && await ada.until(async () => !(await ada.company()));
+  const rejoined = left && await ada.pressBar(/^Join the room/) && await ada.until(async () => (await ada.company())?.name === "cyberspace");
+  check("Ada can leave and rejoin Cyberspace", !!rejoined, await ada.company());
+
   // Ben follows.
   await ben.pressThing("cyberspace-doorway-press");
   await ben.until(() => ben.inside(), 20000);
   const cyberTogether = await together(ada, ben);
   seen["both in Cyberspace"] = cyberTogether ?? { ada: await ada.company(), ben: await ben.company() };
   check("Ben follows: the two are in Cyberspace's room together", !!cyberTogether && cyberTogether.a.name === "cyberspace" && cyberTogether.b.name === "cyberspace", seen["both in Cyberspace"]);
+
+  // Wait for a real peer rather than passing immediately before a second sender connects.
+  const paired = await ada.until(async () => {
+    const a = await ada.company(), b = await ben.company();
+    return a?.members.includes(b?.self) && b?.members.includes(a?.self);
+  });
+  const only = async (who, other) => {
+    const ids = await who.ev(() => window.__bitportalTest.roomInfo().map(a => a.pubkey));
+    const s = await who.company();
+    const id = (await other.company())?.self;
+    return !!id && s?.members.length === 1 && s.members[0] === id && ids.length === 1 && ids[0] === id;
+  };
+  check("after rejoining each sees exactly the other visitor", paired && await only(ada, ben) && await only(ben, ada),
+    { ada: await ada.company(), ben: await ben.company() });
 
   // Ada goes Home, by the bar's key.
   await ada.pressBar(/^Home/);
