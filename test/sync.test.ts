@@ -317,3 +317,18 @@ describe("phones and multiple runners", () => {
     expect(phone.getItem(key)).toEqual(list);
   });
 });
+
+it("does not restore an earlier account’s computers when BitLogin changes during a fetch", async () => {
+  const { shelf } = relays();
+  const vault = profile(6);
+  const key = "bitportal:agent-hosts";
+  const host = { pubkey: profile(7).pubkey, owner: vault.pubkey, name: "Laptop", relays: ["wss://relay.bitblocks.network"], addedAt: 1 };
+  await syncOnce({ store: browser({ [key]:JSON.stringify([host]) }), vault, shelf });
+  const phone = browser();
+  let current = true;
+  const result = await syncOnce({ store:phone, vault, current:() => current,
+    shelf:{ ...shelf, fetch:async who => { const note = await shelf.fetch(who); current = false; return note; } } });
+  expect(result.why).toBe("account_changed");
+  expect(phone.getItem(key)).toBeNull();
+  expect(phone.getItem(SYNC_KEY)).toBeNull();
+});

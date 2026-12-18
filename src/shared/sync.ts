@@ -409,7 +409,7 @@ export interface SyncOutcome {
  * this browser had anything newer. Never throws: a relay that doesn't answer
  * or a note that can't be opened leaves everything as it was.
  */
-export async function syncOnce(o: { store: Store | null; vault: Vault; shelf: Shelf; now?: number; find?: (id: string) => NostrEvent | null }): Promise<SyncOutcome> {
+export async function syncOnce(o: { store: Store | null; vault: Vault; shelf: Shelf; current?: () => boolean; now?: number; find?: (id: string) => NostrEvent | null }): Promise<SyncOutcome> {
   const now = o.now ?? Date.now();
   const state = loadSync(o.store);
   const outcome: SyncOutcome = { took: [], sent: false, wanted: null };
@@ -424,6 +424,9 @@ export async function syncOnce(o: { store: Store | null; vault: Vault; shelf: Sh
     // A note that can't be fetched or opened is not a reason to overwrite it: stop here, and try again another time.
     return { ...outcome, why: "unreadable" };
   }
+  // Sign-in can change while the relay or signer is answering. Never apply an
+  // earlier account's snapshot to the new profile.
+  if (o.current && !o.current()) return { ...outcome, why: "account_changed" };
   // A laptop may be added while we are waiting on the relay, or while another computer pairs.
   // Apply only changes relative to our last successful sync. Never resurrect a remotely removed
   // host from an unchanged stale copy. A completely new device takes the account list as is.
@@ -476,11 +479,14 @@ export async function syncOnce(o: { store: Store | null; vault: Vault; shelf: Sh
     try {
       const body = noteText(result);
       if (result[section]?.value && !readNote(body)[section]) throw Error("Computer list did not fit");
-      outcome.sent = await o.shelf.put(await o.vault.sign(noteTemplate(await o.vault.seal(body), now)));
+      const signed = await o.vault.sign(noteTemplate(await o.vault.seal(body), now));
+      if (o.current && !o.current()) return { ...outcome, why: "account_changed" };
+      outcome.sent = await o.shelf.put(signed);
     } catch {
       outcome.sent = false;
     }
   }
+  if (o.current && !o.current()) return { ...outcome, why: "account_changed" };
   // Remember what each section was, so the next change made here can be told from this one. A section that
   // still has to be sent keeps its old mark, and is tried again.
   const next: SyncState = { on: true, who: o.vault.pubkey, at: {}, mark: {}, syncedAt: now };

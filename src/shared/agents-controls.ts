@@ -18,6 +18,7 @@ import { addAgentHost, loadAgentHosts, readHostLine, removeAgentHost, storeAgent
 export interface AgentsTabOptions {
   agents: Agents;
   syncComputers?(): Promise<string>;
+  checkingComputers?(): boolean;
   /** Who is signed in, or null. */
   pubkey(): string | null;
   /** Whether their signer may seal to their computers yet (the "messages" permission). */
@@ -225,10 +226,12 @@ export function addAgentsControls(controls: Controls, o: AgentsTabOptions): Agen
             ? "Agents sends what you write to your own computers privately, through your sign-in address. It asks you once."
             : offer
               ? `Add ${offer.name} (${shortNpub(offer.pubkey)}) as your computer? Only confirm if you just started BitAgents.${offer.relays.includes("wss://relay.bitblocks.network") ? " For replies, open your BitRelay inbox with this account first. Opening publishes your inbox relay address. Messages stay encrypted." : ""}`
+              : views.length === 0 && o.checkingComputers?.()
+              ? "Looking for paired computers in your BitLogin account…"
               : views.length === 0 && others.length
               ? `Your computers here were added as ${others.map((k) => shortNpub(k)).join(" or ")}. Sign in as that key to see them, or add them again as this one.`
               : views.length === 0
-              ? "Already connected a computer? Open Agents there and sync computers, then check here again. For a new computer, start BitAgents on it and confirm the link."
+              ? "Paired computers appear automatically when you sign in. To add a new one, start BitAgents on it and confirm the link."
               : "Your computers and their sessions. What you write goes privately to that computer alone; relays see that a message reached it, never what it says.";
         // Whose computers: the account Agents seals as, so a computer whose host answers only its owner says why it is
         // silent when that isn't the key it knows.
@@ -399,7 +402,7 @@ export function addAgentsControls(controls: Controls, o: AgentsTabOptions): Agen
     }
     if (!offer && o.syncComputers) add({
       id: `${id}-sync`, icon: "turn", tone: computers.length ? "normal" : "primary",
-      label: syncing ? "Checking your account…" : computers.length ? "Sync computers" : "Find my computers",
+      label: syncing || o.checkingComputers?.() ? "Checking your account…" : computers.length ? "Sync computers" : "Find my computers",
       act: async () => {
         if (syncing || me !== o.pubkey()) return;
         syncing = true;

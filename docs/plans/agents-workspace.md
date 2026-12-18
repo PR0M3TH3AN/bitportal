@@ -147,9 +147,11 @@ a different account, stop and correct the sign-in before pairing anything again.
 
 - The reported Brave screen showed a signed-in account with no known computers. A previous
   manual addition could stay local and a change during startup could miss the outgoing sync.
-  The connected browser can force **Computers → Sync computers**. A fresh phone can use
-  **Find my computers** under the same BitLogin identity. Leave the runner awake. This
-  transfers the account's encrypted computer list. It never transfers the runner key.
+  Pair each computer once. Sign in with the same BitLogin account on the phone, in the
+  BitBrowser panel or in the world menu. The device checks for saved computers automatically.
+  Leave the runner awake for live threads. The encrypted list carries public computer details.
+  The private runner key stays on that computer. **Sync computers** and **Find my computers**
+  remain available for troubleshooting.
 - Choose **All computers** or one machine. Provider and project filters work within that scope.
   A computer key plus the session ID identifies the destination. Read aloud uses distinct
   English CHIMERA profiles for Claude and Codex, a stable variation per thread and on-device speech fallback. The isolated
@@ -194,3 +196,18 @@ The web panel shows progress, an empty state, or Retry. A fresh subscription lim
 old envelopes so yesterday's snapshots do not consume the entire opening allowance.
 The runner skips updates for activity that leaves the visible conversation unchanged.
 No automatic agent turn, new cloud history store or persistent browser transcript.
+
+
+### Automatic computer recovery · 18 December 2026
+
+The owner wants sign-in alone to bring back paired computers, without returning to a laptop.
+The shared Agents menu checks the encrypted settings when BitLogin supplies an account, even
+when that happens after startup. A missing list or a failed read or write gets up to three
+retries after 2.5, 8 and 25 seconds. Returning to the app, entering VR or reconnecting can
+restart a check. Changing accounts cancels pending retries. Pairing and forgetting a computer
+schedule an immediate save after any startup read has finished.
+
+An account that has never saved a pairing cannot restore one. A new device may still need to
+approve messaging once in BitLogin. No automatic confirmation of a new computer, no new
+permissions and no unattended agent turn. The tests start with separate empty phone and
+headset storage and use only a throwaway account and an isolated relay.

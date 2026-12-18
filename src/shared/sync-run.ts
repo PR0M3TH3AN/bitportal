@@ -11,7 +11,7 @@ import { finalizeEvent, getConversationKey, getPublicKey, latestAddressable, nip
 // Relays are asked and sent to with a backup behind them (NIP-66): the kit tries relays that monitors found working when none of these answers.
 import { publishBacked as publishEvent, queryBacked as queryRelays } from "nswp-sdk/ui";
 import bundleJson from "../starter/starter-set.json";
-import { quietVault, readSignedIn } from "./session.js";
+import { knownSignedIn, quietVault, readSignedIn } from "./session.js";
 import { loadSettings } from "./settings.js";
 import { emptyNote, loadSync, reconcileSaved, SETTINGS_D, SETTINGS_KIND, storeSync, syncOnce, WANTED_KEY, type DoorPointer, type Shelf, type SyncOutcome, type Vault } from "./sync.js";
 
@@ -116,7 +116,9 @@ export function runSync(afterPending = false): Promise<SyncOutcome> {
     const vault = await vaultNow();
     if (!vault) return { ...nothing, why: "locked" };
     try {
-      const out = await syncOnce({ store: store(), vault, shelf: testing() ? testShelf : relayShelf(), find: (id) => bundled.get(id) ?? null });
+      const current = () => testing() || knownSignedIn()?.pubkey === vault.pubkey;
+      const out = await syncOnce({ store: store(), vault, current, shelf: testing() ? testShelf : relayShelf(), find: (id) => bundled.get(id) ?? null });
+      if (!current()) return { ...nothing, why: "account_changed" };
       if (out.wanted && out.missing?.length) await fetchWanted(out.wanted, out.missing);
       else if (!out.wanted) {
         // Doors still wanted from an earlier round.

@@ -11,6 +11,7 @@ waits for. A finished item becomes `- [x]` in the pull request that finishes it.
 - [x] Show thread previews and sync status. Load roughly 20 conversation entries on open, with bounded automatic paging and manual earlier history.
 - [x] Dedicated phone, desktop and BitBrowser interface with its own sign-in screen and home-screen launch. Keep the world menu intact.
 
+- [x] Restore paired computers on BitLogin sign-in, including a late login in a running panel and a fresh headset. Retry temporary failures automatically.
 - [x] Pair BitAgents and reconcile the encrypted computer list between browsers. Offer Find my computers on a new device.
 - [x] Choose all computers or a single computer. Review and forward one reply to another eligible thread.
 - [ ] Check the updated sync on the original Android Brave profile and two physical runners. Test the private peer channels and their expiry in a personal inbox.
