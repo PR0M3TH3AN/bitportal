@@ -182,6 +182,7 @@ import {
   recordClip,
   ripplePortal,
   runInBox,
+  runningBuild,
   sayInputSources,
   seekPass,
   sessionFeatures,
@@ -221,7 +222,7 @@ import {
   worldSaves,
   worldSigner,
   youCard
-} from "./shared-WATATFM6.js";
+} from "./shared-XBIRGGQ2.js";
 import {
   DOCENT_LIMITS,
   DOCENT_MESH,
@@ -710,6 +711,7 @@ export {
   resumeFullscreen,
   ripplePortal,
   runInBox,
+  runningBuild,
   salePrice,
   saveFile,
   sayInputSources,
