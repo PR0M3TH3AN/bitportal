@@ -65,6 +65,24 @@ The request and reply must appear exactly once in the same desktop thread and in
     accepting a change, and preserve the prior selection on failure. Show read-only state if the owning app
     cannot switch. Do not start another thread to change models.
 
+12. **Desktop runner and account.** Install BitAgents from a signed Linux package, launch from the app menu,
+    start on login by choice and offer an easy disconnect and uninstall. No terminal, API key, npub, relay
+    address or copied pairing code in the normal flow. Open BitPortal for BitLogin in the browser, grant
+    Messages and confirm this computer. The runner never gets the BitLogin password or signing key. Detect
+    existing installations before setup and leave other services and their keys alone.
+13. **All conversations and sync.** Discover existing local Codex and Claude threads on pairing, including
+    older ones via pagination. Identify missing permissions and unavailable providers. Keep archives distinct.
+    Fetch transcripts on demand. No duplicate threads, copying entire histories to a relay, guessed titles as IDs
+    or extra send on reconnection. Test a second headset, simultaneous desktop replies, offline recovery, long
+    histories, laptop sleep and account changes. Open the same private panel from BitBrowser alone or over
+    any world, including Forge, without losing the place in the conversation.
+14. **Private Agents inbox on BitRelay.** Default to wss://relay.bitblocks.network for new computers.
+    Preserve deliberately configured routes. No fallback broadcasts. Require recipient authentication and
+    encrypted contents. Give Agents its own filter under Inbox, classified locally from verified messages.
+    Keep real session content, paths and account keys out of public labels. Explain any visible routing,
+    retention and category metadata. Check both inboxes during setup, rate limits, expiry, storage and receipts
+    before the laptop cutover. Do not silently change someone's public relay list or enable paid service.
+
 ## Implementation checkpoints
 
 - BitPortal starts from `agents-add` at `e2c23c3092901a5c563fba88e86861117e0138f0`, integrated locally with
@@ -77,3 +95,19 @@ The request and reply must appear exactly once in the same desktop thread and in
   screenshot or emulated XR pass does not establish Quest input, headset readability or microphone support.
 - Coordinate the pairing page and host release. Check BitRelay accounting before moving the laptop host.
   Leave the running host and its configuration untouched until the owner approves the switch.
+
+## Local implementation, December 18
+
+| Area | Available on the working branches | Still to prove or implement |
+| --- | --- | --- |
+| Account and runner | BitLogin browser pairing, hidden legacy setup, standalone BitBrowser workspace, local Linux package recipe, start-at-login option | Sign the installer, handle upgrades, validate inbox setup, physical Quest login and keyboard, two-device recovery |
+| Conversations | Grouping, search, provider filter, thread drafts in memory, recent list and explicit older pages across eligible local Claude Code and Codex records | Archived or cloud-only threads, device-to-device draft transfer, long offline recovery and real account testing |
+| Claude Desktop | Continue in Claude for a reported Remote Control session. A disabled, pinned host experiment checks both IDs and the live process | Establish whether the same live Desktop transcript can receive one message through the cloud CLI, including while busy. Never resume a second copy |
+| Spatial | Pin a view for one outgoing message from BitPortal's own Room or Cyberspace console. The standalone composer imports text and Forge v1 JSON, previews projected ink and sends exact data within the text limit | Shared pen, controller hits, world revision lookup, occlusion tests, large drawings, automatic replay and Forge migration |
+| Speech and media | Standalone browser recognition with an editable draft and optional local read-aloud. Text insertion and Forge previews | Headset voice reliability, host transcription fallback, two-way image/audio/video capture, encryption, Blossom expiry and deletion |
+| Activity | Working animation, tool steps, subagent requests, current model, opt-in per-turn model list for saved CLI conversations and explicit suggestions when supplied | Real provider prediction availability, child lifecycle, accurate per-model pricing, model switching when the desktop app owns the session |
+| BitRelay | Default for new pairings, separate recipient inboxes, authenticated private reads, expiry requests, local Agent threads filter | End-to-end default pairing and sustained sync under inbox and network caps. New account inbox activation is a separate step. No deployment or changes to the running laptop |
+
+For compatibility, test with the pinned host using `npm run trial -- trials/agents.mjs`. Repeat with
+`AGENTS_CHECKOUT` set to an absolute path to the trusted local nswp-agents development checkout.
+Use fake keys, loopback relays and simulated speech. Separately check the real headset before promotion.

@@ -4,7 +4,7 @@
  * and their relays. Used by the shell's menu, over every world at a desk, and by the room and Cyberspace, in a
  * headset too.
  */
-import { DEFAULT_RELAYS } from "@nswp/core";
+const BITRELAY = "wss://relay.bitblocks.network";
 import type { Controls } from "nswp-sdk/ui";
 import { hostsOf, loadAgentHosts } from "./agent-hosts.js";
 import { addAgentsControls, type AgentsTab, type PairOffer } from "./agents-controls.js";
@@ -32,6 +32,7 @@ export interface HomeAgentsOptions {
   /** This page's own "Sign in" row on the tab, where no world's signer offers one (agents-controls.ts, `signInRow`). */
   signInRow?: { label(): string; press(): void };
   /** A computer asking to be added, and what to do once that is settled (the Agents page: agents-controls.ts). */
+  captureView?(): { room: string; label: string; text: string };
   pairing?(): PairOffer | null;
   paired?(added: boolean): void;
 }
@@ -53,7 +54,7 @@ export function homeAgents(o: HomeAgentsOptions): { agents: Agents; tab: AgentsT
       const me = o.me();
       return me ? hostsOf(loadAgentHosts(), me) : [];
     },
-    relays: () => [...new Set([...o.relays(), ...DEFAULT_RELAYS])],
+    relays: () => [BITRELAY],
     // Nothing is listened for while another page shows Agents: one page opens what comes, not two.
     ready: () => allowed() && !(o.quiet?.() ?? false),
   });
@@ -76,6 +77,7 @@ export function homeAgents(o: HomeAgentsOptions): { agents: Agents; tab: AgentsT
     ...(o.elsewhere ? { elsewhere: o.elsewhere } : {}),
     ...(o.quiet ? { quiet: o.quiet } : {}),
     ...(o.signInRow ? { signInRow: o.signInRow } : {}),
+    ...(o.captureView ? { captureView: o.captureView } : {}),
     ...(o.pairing ? { pairing: o.pairing } : {}),
     ...(o.paired ? { paired: o.paired } : {}),
     // Computers kept here for a key other than whoever is signed in: the tab says which key to sign in as.
@@ -94,7 +96,7 @@ export function homeAgents(o: HomeAgentsOptions): { agents: Agents; tab: AgentsT
         tab.refresh();
         // Their computers, asked at once: a relay that turned them away before is tried afresh, now they can sign in.
         void agents.list();
-        return "Allowed. Add a computer: paste the npub its host prints when it starts.";
+        return "Allowed. Confirm the computer on the page BitAgents opens.";
       }
       return answer === "blocked" ? `The window of ${where} is ready now. Press again to open it.` : "Nothing was changed: BitPortal can't send private messages to your computers.";
     },

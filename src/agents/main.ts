@@ -7,6 +7,8 @@
  * trusted panel. The signer is BitLogin's quiet one and the list of computers is this site's, as in the room and the
  * shell. Nothing here is told to any world, and no world frames it (the site's own rules: `frame-ancestors 'none'`).
  */
+import { threads } from "./threads.js";
+import { asks, needsAllow } from "../shared/session.js";
 import { createControls } from "nswp-sdk/ui";
 import { mountMenu, portHere } from "nswp-sdk/menu";
 import { agentsMe, homeAgents } from "../shared/agents-home.js";
@@ -89,16 +91,33 @@ startSync();
 const hud = mountMenu(portHere(controls));
 hud.element.classList.add("agents-page-menu");
 hooks.hud = hud;
-// The whole window is Agents: the menu up on its tab from the start, and again whenever it is put away, so the window
-// is never empty.
-// Never over a session's conversation, though: opening one puts the menu away for the kit's letters pane, which holds
-// its record and the box to write in (runner job, 2026-12-16: the menu came back over it, and its record was hidden).
+// Keep pairing and permission prompts on the kit controls. Use the same connected
+// hosts for the thread list and chat, without a second signer or relay client.
+let managing = false;
+let inThreads = false;
+const render = threads(home.agents, () => { managing = true; up(); });
+controls.add({
+  id: "agents-back-to-threads", section: SECTION, icon: "chat", label: "Back to threads",
+  hidden: () => !managing, act: () => { managing = false; controls.letters.detach(); up(); },
+});
 const up = (): void => {
-  if (!hud.open && !controls.letters.view().ready) hud.setOpen(true, SECTION);
+  const account = me();
+  const available = !!account && !pairing && !needsAllow() && asks().includes("messages") &&
+    home.agents.computers().some(v => v.state?.sessions.length || v.state?.browse);
+  if (!available) managing = false;
+  const show = available && !managing;
+  if (show !== inThreads) {
+    inThreads = show;
+    hud.setHidden(show);
+  }
+  render(account, show);
+  if (!show && !hud.open && !controls.letters.view().ready) hud.setOpen(true, SECTION);
 };
+home.agents.onChange(up);
+onSignedInChange(up);
 up();
-addEventListener("keyup", () => setTimeout(up, 0));
-addEventListener("pointerup", () => setTimeout(up, 0));
+addEventListener("keyup", () => { if (!inThreads) setTimeout(up, 0); });
+addEventListener("pointerup", () => { if (!inThreads) setTimeout(up, 0); });
 // Who is signed in, asked of the sign-in address now: a sign-in elsewhere on this site is seen without a press.
 // The whole window is Agents, so they are looking: each computer is asked at once, as the page comes up, signs in or
 // is shown again, and one that doesn't answer says so (agents-controls.ts, `computerWords`).
@@ -107,6 +126,9 @@ void readSignedIn().finally(() => {
   home.agents.looking();
 });
 onSignedInChange(() => home.agents.looking());
+setInterval(() => {
+  if (!document.hidden) home.agents.looking();
+}, 30_000);
 document.addEventListener("visibilitychange", () => {
   if (document.visibilityState === "visible") home.agents.looking();
 });

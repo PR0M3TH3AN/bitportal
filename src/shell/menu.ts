@@ -347,7 +347,7 @@ export function startMenu(o: ShellMenuOptions): ShellMenu {
 
   // Agents: every Claude Code and Codex session on the visitor's computers, over every world (agents-home.ts). This
   // page's alone: no world sees it. In a headset this menu isn't drawn in the world's view, so it says where it is.
-  homeAgents({
+  const agentsHere = homeAgents({
     controls,
     me: () => agentsMe(goesAsGuest()),
     relays: () => loadSettings().relays,
@@ -372,6 +372,9 @@ export function startMenu(o: ShellMenuOptions): ShellMenu {
   }) as typeof below.port;
   const menu = mountMenu(port, { parent: place });
   sheetOpen = () => menu.open;
+  setInterval(() => {
+    if (!document.hidden && !presenting() && menu.tab === "agents") agentsHere.agents.looking();
+  }, 1000);
   below.attach(menu);
 
   // No menu over a page that doesn't speak the words: such a page draws its own.

@@ -24,6 +24,9 @@ import { SEALED } from "./sealed.mjs";
 import { SIGN_IN_ORIGIN } from "./served.mjs";
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
+// Set AGENTS_CHECKOUT to a trusted local nswp-agents checkout to exercise
+// the matching development runner. The pinned compatibility run stays the default.
+const runner = process.env.AGENTS_CHECKOUT;
 const HOSTS = path.join(HERE, "stand-ins", "agents");
 await import(path.join(HOSTS, "nostr-tools.mjs"));
 const { startRelay } = await import(path.join(HOSTS, "relay.mjs"));
@@ -76,7 +79,7 @@ const hostKey = loadKey(path.join(conf, "host.key"));
 const HOST = hostKey.me;
 fs.writeFileSync(path.join(RELAY_KEYS, "host-laptop.key.npub"), core.encodeNpub(HOST) + "\n");
 const config = path.join(conf, "host.json");
-fs.writeFileSync(config, JSON.stringify({ name: "laptop", owners: [core.encodeNpub(OWNER)], relays: [relay.url], claude: path.join(bin, "claude"), codex: path.join(bin, "codex") }));
+fs.writeFileSync(config, JSON.stringify({ name: "laptop", turnModels: { claude: ["small", "large"] }, owners: [core.encodeNpub(OWNER)], relays: [relay.url], claude: path.join(bin, "claude"), codex: path.join(bin, "codex") }));
 const codexHome = mk("laptop", ".codex");
 const claudeHome = mk("laptop", ".claude");
 const proj = mk("laptop", "project");
@@ -87,7 +90,7 @@ for (const [id, title, entrypoint] of [[ids.saved, titles.saved, "cli"], [ids.ap
 const SAVED = path.join(home, ".claude", "projects", "-project", `${ids.saved}.jsonl`);
 fs.appendFileSync(SAVED, line({ type: "user", cwd: proj, timestamp: iso(Date.now() - 3500e3), message: { role: "user", content: "<command-name>/model</command-name>\n<command-message>model</command-message>\n<command-args>opus</command-args>" } }));
 for (let i = 1; i <= 12; i++)
-  fs.appendFileSync(SAVED, line({ type: "user", cwd: proj, timestamp: iso(Date.now() - 3400e3 + i * 1000), message: { role: "user", content: `Step ${i}.` } }) + line({ type: "assistant", timestamp: iso(Date.now() - 3400e3 + i * 1000 + 500), message: { role: "assistant", content: [{ type: "text", text: `Done ${i}.` }] } }));
+  fs.appendFileSync(SAVED, line({ type: "user", cwd: proj, timestamp: iso(Date.now() - 3400e3 + i * 1000), message: { role: "user", content: `Step ${i}.` } }) + line({ type: "assistant", timestamp: iso(Date.now() - 3400e3 + i * 1000 + 500), message: { role: "assistant", model: "small", content: [{ type: "text", text: `Done ${i}.` }] } }));
 // A session open in a terminal, whose question to the visitor (AskUserQuestion) has no answer yet: it asks.
 fs.writeFileSync(
   path.join(mk("laptop", ".claude", "projects", "-project"), `${ids.ask}.jsonl`),
@@ -96,7 +99,7 @@ fs.writeFileSync(
     line({ type: "assistant", timestamp: iso(Date.now() - 500e3), message: { role: "assistant", content: [{ type: "text", text: "Two kinds of art would suit it." }, { type: "tool_use", id: "toolu_1", name: "AskUserQuestion", input: { questions: [{ question: "Which door art?", options: [{ label: "Oak" }, { label: "Iron" }] }] } }] } }),
 );
 mk("laptop", ".claude", "sessions");
-fs.writeFileSync(path.join(claudeHome, "sessions", "1.json"), JSON.stringify({ pid: process.pid, sessionId: ids.app, cwd: proj, status: "busy", entrypoint: "claude-desktop", name: titles.app }));
+fs.writeFileSync(path.join(claudeHome, "sessions", "1.json"), JSON.stringify({ pid: process.pid, sessionId: ids.app, cwd: proj, status: "busy", entrypoint: "claude-desktop", name: titles.app, bridgeSessionId: "session_01TestDesktopThread" }));
 fs.writeFileSync(path.join(claudeHome, "sessions", "2.json"), JSON.stringify({ pid: process.pid, sessionId: ids.ask, cwd: proj, status: "busy", entrypoint: "cli", name: titles.ask }));
 {
   const db = new DatabaseSync(path.join(codexHome, "state_5.sqlite"));
@@ -106,7 +109,13 @@ fs.writeFileSync(path.join(claudeHome, "sessions", "2.json"), JSON.stringify({ p
   db.prepare("insert into threads (id, rollout_path, updated_at, source, cwd, title, name) values (?, ?, ?, ?, ?, ?, null)").run(ids.cx, f, nowS() - 3600, "cli", proj, titles.cx);
   db.close();
 }
-const host = spawn(process.execPath, ["--import", path.join(HOSTS, "seal.mjs"), "--import", path.join(HOSTS, "nostr-tools.mjs"), path.join(HOSTS, "host.mjs"), "--config", config], {
+if (runner) {
+  const old = path.join(home, ".claude", "projects", "-project", "cacacaca-1111-4111-8111-111111111111.jsonl");
+  fs.writeFileSync(old, line({ type: "custom-title", customTitle: "Older conversation" }));
+  const then = nowS() - 365 * 86400;
+  fs.utimesSync(old, then, then);
+}
+const host = spawn(process.execPath, ["--import", path.join(HOSTS, "seal.mjs"), "--import", path.join(HOSTS, "nostr-tools.mjs"), runner ? path.join(runner, "sessions-channel", "host.mjs") : path.join(HOSTS, "host.mjs"), "--config", config], {
   env: { PATH: `${bin}:${process.env.PATH}`, HOME: home, CODEX_HOME: codexHome, CLAUDE_CONFIG_DIR: claudeHome, NSWP_STANDIN_DIR: STANDIN, NSWP: NSWP },
   stdio: ["ignore", "ignore", "pipe"],
 });
@@ -222,6 +231,7 @@ async function contextWith(seed, viewport) {
     if (u.protocol === "data:" || u.protocol === "blob:") return route.continue();
     if (u.origin === PORTAL && u.pathname === "/vendor/bitlogin/bitlogin-client.js") return route.fulfill({ status: 200, contentType: "text/javascript; charset=utf-8", body: STAND_IN_CLIENT });
     if (u.origin === PORTAL && u.pathname === "/trial/nswp-core.js") return route.fulfill({ status: 200, contentType: "text/javascript; charset=utf-8", body: fs.readFileSync(CORE) });
+    if (u.href === "https://claude.ai/code/session_01TestDesktopThread") return route.fulfill({ contentType: "text/html", body: "<title>Remote stand-in</title>" });
     if (u.origin === PORTAL) return portal(route, u.pathname);
     if (u.origin === "https://login.bitportal.network" || u.origin === "https://bitlogin.network" || u.origin === SIGN_IN_ORIGIN) return route.fulfill({ status: 200, contentType: "text/html", body: "<!doctype html><title>stand-in</title>" });
     return route.abort();
@@ -372,12 +382,29 @@ async function allowAgain() {
 async function agentsPage() {
   const hosts = [{ pubkey: HOST, owner: OWNER, name: "laptop", relays: [RELAY], addedAt: nowS() }];
   const ctx = await contextWith({ "trial:out": "true", "bitportal:asks": JSON.stringify(["messages"]), "bitportal:agent-hosts": JSON.stringify(hosts), "trial:auth": "true" }, { width: 480, height: 760 });
+  await ctx.addInitScript(() => {
+    window.SpeechRecognition = window.webkitSpeechRecognition = class {
+      static async available() { return "available"; }
+      start() {}
+      stop() {
+        this.onresult({ resultIndex: 0, results: [Object.assign([{ transcript: "Move the arch" }], { isFinal: true })] });
+        this.onend();
+      }
+      abort() {}
+    };
+    window.SpeechSynthesisUtterance = class { constructor(text) { this.text = text; } };
+    Object.defineProperty(window, "speechSynthesis", { value: {
+      getVoices: () => [{ lang: "en-US", localService: true }],
+      speak: (u) => { window.spoken = u.text; },
+      cancel: () => { window.spoken = ""; },
+    } });
+  });
   const page = await ctx.newPage();
   const errors = [];
   page.on("pageerror", (e) => errors.push(String(e).slice(0, 200)));
   const wait = (ms) => page.waitForTimeout(ms);
   const until = async (ask, ms = 15000) => { const end = Date.now() + ms; for (;;) { const got = await Promise.resolve().then(ask).catch(() => null); if (got || Date.now() > end) return got; await wait(150); } };
-  const hud = page.locator(".agents-page-menu");
+  const hud = page.locator(".agents-page-menu:visible, #threads:visible");
   const text = () => page.evaluate(() => {
     const out = [];
     const walk = (n) => {
@@ -387,7 +414,7 @@ async function agentsPage() {
       if (n.shadowRoot) walk(n.shadowRoot);
       for (const c of n.childNodes) walk(c);
     };
-    const m = document.querySelector(".agents-page-menu");
+    const m = document.querySelector("#threads:not([hidden]), .agents-page-menu:not([hidden])");
     if (m) walk(m);
     return out.join(" ").replace(/\s+/g, " ");
   }).catch(() => "");
@@ -412,22 +439,65 @@ async function agentsPage() {
   await press(signInRow);
   check(
     "page: one press signs in there, and the computer's sessions come with no other press",
-    await until(async () => /laptop: online, 4 sessions/.test(await text()), 45000),
+    await until(async () => (await hud.locator("[data-thread]").count()) === 4 && /laptop/.test(await text()), 45000),
     { menu: (await text()).slice(0, 700), signer: await page.evaluate(() => JSON.parse(localStorage.getItem("trial:signer") ?? "[]")).catch(() => null) },
   );
   check("page: the Sign in row is gone once they are", (await row(/^Sign in, at /).count()) === 0, await hud.locator("button:visible").allInnerTexts());
   const fits = await page.evaluate(() => {
-    const m = document.querySelector(".agents-page-menu");
+    const m = document.querySelector("#threads:not([hidden]), .agents-page-menu:not([hidden])");
     const r = [...(m?.shadowRoot ?? m)?.querySelectorAll("*") ?? []].map((e) => e.getBoundingClientRect()).filter((b) => b.width > 0 && b.height > 0);
     return { wide: document.documentElement.scrollWidth, right: Math.max(0, ...r.map((b) => b.right)), w: innerWidth };
   });
   check("page: it fits a window 480 wide, nothing past its side", fits.wide <= 480 && fits.right <= 481, fits);
   await page.keyboard.press("Escape");
   await wait(600);
-  check("page: put away, it comes back up on Agents: the window is never empty", await until(async () => /^Agents/.test(await chosen()), 5000), await chosen());
+  check("page: Escape leaves the thread list available", await hud.locator("#groups").isVisible());
+  await press(hud.locator("[data-kind=codex]"));
+  check("page: Codex shows only the Codex thread", await hud.locator("[data-thread]").count() === 1 && await row(titles.cx).first().isVisible());
+  await press(hud.locator("[data-kind=claude]"));
+  check("page: Claude shows all three Claude sessions", await hud.locator("[data-thread]").count() === 3 && !(await row(titles.cx).count()));
+  if (runner) {
+    await press(row(/^Browse older threads/));
+    check("page: an old Claude conversation appears once", await until(async () => await row(/^Older conversation/).count() === 1));
+    fs.appendFileSync(SAVED, line({ type: "assistant", timestamp: iso(Date.now()), message: { role: "assistant", model: "small", content: [{ type: "text", text: "Ready for review." }] } }) +
+      line({ type: "prompt_suggestion", session_id: ids.saved, suggestion: "Review the arch" }));
+  }
   await press(row(new RegExp(`^${titles.saved}`)));
-  check("page: a session opens there as a conversation, with a box to write in", await until(() => hud.getByRole("textbox").first().isVisible(), 15000), (await text()).slice(0, 600));
+  check("page: a session opens there as a conversation, with a box to write in", await until(() => hud.locator("#draft").isVisible(), 15000), (await text()).slice(0, 600));
   check("page: its record comes", await until(async () => /Done 12\./.test(await text()), 20000), { tail: (await text()).slice(-700), host: hostLog.slice(-800), signer: await page.evaluate(() => JSON.parse(localStorage.getItem("trial:signer") ?? "[]")).catch(() => null) });
+  if (runner) {
+    check("page: current model and available choices", await until(async () => (await hud.locator("#detail").innerText()).includes("small") && await hud.locator("#model option").count() === 3));
+    await hud.locator("#model").selectOption("large");
+    check("page: rate notice before sending", (await hud.locator("#status").innerText()).includes("rates"));
+    await hud.locator("#model").selectOption("");
+    await press(hud.locator("#use"));
+    check("page: use a suggestion in a draft", await hud.locator("#draft").inputValue() === "Review the arch");
+    await hud.locator("#draft").fill("");
+  }
+  if (process.env.SHOTS) await shoot(page, "threads");
+  const beforeVoice = calls().filter(c => c.step === "turn").length;
+  await hud.locator(".read").last().click();
+  check("page: read aloud uses a local voice", await page.evaluate(() => !!window.spoken));
+  await hud.locator("#voice").click();
+  check("page: dictation stops reading and shows listening", await until(async () => await page.evaluate(() => !window.spoken && document.querySelector("#voice").getAttribute("aria-pressed") === "true"), 4500));
+  await hud.locator("#voice").click();
+  check("page: dictation makes an editable draft without sending", await until(async () => (await hud.locator("#draft").inputValue()) === "Move the arch", 4000) && calls().filter(c => c.step === "turn").length === beforeVoice);
+  const picker = page.waitForEvent("filechooser", { timeout: 5000 });
+  await hud.locator("#attach").click();
+  await (await picker).setFiles({ name: "note.txt", mimeType: "text/plain", buffer: Buffer.from("Raise by 10 cm") });
+  check("page: text insertion keeps the draft", await until(async () => (await hud.locator("#draft").inputValue()) === "Move the arch\n\nRaise by 10 cm", 3000));
+  await hud.locator("#draft").fill("Only for this conversation");
+  await press(row(new RegExp(`^${titles.app}`)));
+  check("page: read-only conversation has a Claude link and no active composer", await hud.locator("#remote").isVisible() && !(await hud.locator("#draft").isVisible()));
+  await press(row(new RegExp(`^${titles.saved}`)));
+  check("page: unsent draft restored only to its thread", await hud.locator("#draft").inputValue() === "Only for this conversation");
+  await press(hud.locator("#toggle"));
+  check("page: expand conversation for easier reading", !(await hud.locator("#groups").isVisible()) && await hud.locator("#draft").isVisible());
+  await press(hud.locator("#toggle"));
+  await press(hud.locator("#computers"));
+  check("page: computer settings still available", await until(() => row(/^Forget laptop here/).first().isVisible(), 4000));
+  await press(row(/^Back to threads/));
+  check("page: return to threads", await hud.locator("#groups").isVisible());
   const refused = await page.evaluate(() => window.__refused ?? []).catch(() => []);
   check("page: nothing refused by its rules", refused.length === 0, refused);
   check("page: no page errors", errors.length === 0, errors);
@@ -696,6 +766,10 @@ async function headset() {
   check("headset: a session, pointed at and pressed, opens as a conversation beside the menu, with a place to write", !!conversation, await chatState());
   check("headset: and the session is marked open, with Wake beside it", (await menu()).buttons.includes(`${titles.saved}, Claude Code, stopped, open`), await menu());
   const turnsBefore = calls().filter((c) => c.id === ids.saved && c.step === "turn").length;
+  const pinned = await pressOnMenu("Pin my view to the next message");
+  check("headset: the pinned view can be removed and pinning alone sends nothing",
+    pinned && (await menu()).buttons.some(b => b.startsWith("Remove pinned view")) &&
+    calls().filter((c) => c.id === ids.saved && c.step === "turn").length === turnsBefore, await menu());
   await pressOnMenu(`Wake ${titles.saved}: it reads its messages`);
   check(
     "headset: Wake, pointed at and pressed: the session's turn starts with the hosts' fixed prompt, and nothing of the visitor's",
@@ -719,7 +793,9 @@ try {
   // BitLogin's window, asked (its stand-in says yes at once, as a visitor would press Allow there).
   check("allowed: it asks for nothing more, and BitPortal now asks BitLogin for private messages (and relay sign-in)", await until(() => page.evaluate(() => JSON.parse(localStorage.getItem("bitportal:asks") ?? "[]").includes("messages")), 15000), { asks: await page.evaluate(() => localStorage.getItem("bitportal:asks")), said: (await menuText()).slice(0, 600), frames: page.frames().map((f) => f.url()).filter((u) => !u.startsWith("about")) });
   const field = hud.getByRole("textbox", { name: /Add a computer/ });
-  check("a box to add a computer by its npub", await until(() => field.isVisible(), 10000));
+  check("first setup offers BitAgents without a key or room input", await until(() => row(/^Get BitAgents for this computer/).first().isVisible(), 10000) && !(await field.isVisible()) && !(await menuText()).includes("What you type here goes to"));
+  await press(row(/^Connect an older host/));
+  check("older host setup still accepts its npub", await until(() => field.isVisible(), 10000));
   await press(field);
   await page.keyboard.type(`${core.encodeNpub(HOST)} ${RELAY}`);
   await page.keyboard.press("Enter");
@@ -744,7 +820,7 @@ try {
 
   // ---- Working: only what is working.
   await press(row(/^Working \(1\)/));
-  check("Working, pressed: only the session that is working", await until(async () => (await row(titles.app).count()) === 1 && (await row(titles.saved).count()) === 0, 5000));
+  check("Working, pressed: only the session that is working", await until(async () => (await row(new RegExp(`^${titles.app}, Claude Code, working`)).count()) === 1 && (await row(titles.saved).count()) === 0, 5000));
   await press(row(/^All \(4\)/));
 
   // ---- A session, opened: a conversation, written in.
@@ -789,6 +865,14 @@ try {
   check("and nothing was sent it", !calls().some((c) => c.id === ids.app && c.step === "turn"));
   await page.keyboard.press("Escape");
   await wait(400);
+
+  await goTab(/^Agents/);
+  const opened = ctx.waitForEvent("page", { timeout: 10000 });
+  await press(row(/^Continue in Claude at claude.ai/));
+  const other = await opened;
+  await other.waitForLoadState();
+  check("Continue in Claude opens only the session reported by the host, with no opener or referrer", other.url() === "https://claude.ai/code/session_01TestDesktopThread" && await other.evaluate(() => !window.opener && !document.referrer && document.title === "Remote stand-in"));
+  await other.close();
 
   // ---- A session that asks: its choices, each a row; answering from here comes later.
   await goTab(/^Agents/);
