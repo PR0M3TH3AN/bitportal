@@ -8,6 +8,7 @@ waits for. A finished item becomes `- [x]` in the pull request that finishes it.
 ## To do
 
 ### [Agents in VR](plans/agents-workspace.md)
+- [x] Dedicated phone, desktop and BitBrowser interface with its own sign-in screen and home-screen launch. Keep the world menu intact.
 
 - [ ] Pair BitAgents in one press and sync computers across devices.
 - [ ] Group threads and filter by provider in the headset and on desktop.

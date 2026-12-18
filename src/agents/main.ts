@@ -1,7 +1,7 @@
 /**
  * Agents, a page of its own (NSWP docs/backlog/all-my-agents-in-bitportal.md, #1766; the owner, 2026-12-16: "Yes, add
- * the Agents button to BitBrowser"): every Claude Code and Codex session on the visitor's computers, the same tab the
- * shell's menu shows over a world (agents-home.ts), alone, in a window as small as 480×760.
+ * the Agents button to BitBrowser"): every Claude Code and Codex session on the visitor's computers, using the same
+ * transport as the in-world tab, with its own interface on the web and in BitBrowser.
  *
  * A page of its own so the visitor's own client can open it over anything, never a world: BitBrowser opens it as its
  * trusted panel. The signer is BitLogin's quiet one and the list of computers is this site's, as in the room and the
@@ -10,7 +10,7 @@
 import { threads } from "./threads.js";
 import { asks, needsAllow } from "../shared/session.js";
 import { createControls } from "nswp-sdk/ui";
-import { mountMenu, portHere } from "nswp-sdk/menu";
+import { setup } from "./setup.js";
 import { agentsMe, homeAgents } from "../shared/agents-home.js";
 import { goesAsGuest } from "../shared/look.js";
 import { knownGuest, onSignedInChange, readSignedIn, signIn, signInHost } from "../shared/session.js";
@@ -23,7 +23,6 @@ const SECTION = "agents";
 interface AgentsPageHooks {
   state: { ready: boolean };
   controls?: unknown;
-  hud?: unknown;
 }
 const hooks: AgentsPageHooks = { state: { ready: false } };
 (window as unknown as { __bitportalTest?: AgentsPageHooks }).__bitportalTest = hooks;
@@ -70,7 +69,7 @@ const home = homeAgents({
   me,
   signIn: signInHere,
   // The tab's own "Sign in" row: BitPortal's own client of the sign-in address, the one Agents signs with.
-  signInRow: { label: () => (knownGuest() ? `Secure this account, at ${signInHost()}` : `Sign in, at ${signInHost()}`), press: () => void signInHere() },
+  signInRow: { label: () => (knownGuest() ? `Secure this account, at ${signInHost()}` : "Sign in with BitLogin"), press: () => void signInHere() },
   relays: () => loadSettings().relays,
   presenting: () => false,
   pairing: () => pairing,
@@ -88,13 +87,9 @@ const home = homeAgents({
 // Their settings and computers, from their account, as the room and Cyberspace keep them.
 startSync();
 
-const hud = mountMenu(portHere(controls));
-hud.element.classList.add("agents-page-menu");
-hooks.hud = hud;
-// Keep pairing and permission prompts on the kit controls. Use the same connected
-// hosts for the thread list and chat, without a second signer or relay client.
+const showSetup = setup(controls);
+let previousAccount: string | null = null;
 let managing = false;
-let inThreads = false;
 const render = threads(home.agents, () => { managing = true; up(); });
 controls.add({
   id: "agents-back-to-threads", section: SECTION, icon: "chat", label: "Back to threads",
@@ -106,18 +101,13 @@ const up = (): void => {
     home.agents.computers().some(v => v.state?.sessions.length || v.state?.browse);
   if (!available) managing = false;
   const show = available && !managing;
-  if (show !== inThreads) {
-    inThreads = show;
-    hud.setHidden(show);
-  }
+  showSetup(!show, previousAccount !== account);
+  previousAccount = account;
   render(account, show);
-  if (!show && !hud.open && !controls.letters.view().ready) hud.setOpen(true, SECTION);
 };
 home.agents.onChange(up);
 onSignedInChange(up);
 up();
-addEventListener("keyup", () => { if (!inThreads) setTimeout(up, 0); });
-addEventListener("pointerup", () => { if (!inThreads) setTimeout(up, 0); });
 // Who is signed in, asked of the sign-in address now: a sign-in elsewhere on this site is seen without a press.
 // The whole window is Agents, so they are looking: each computer is asked at once, as the page comes up, signs in or
 // is shown again, and one that doesn't answer says so (agents-controls.ts, `computerWords`).

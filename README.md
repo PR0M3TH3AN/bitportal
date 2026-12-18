@@ -970,7 +970,14 @@ and the visitor's own. BitGate reads it. Signing reports is asked of the sign-in
 report (`askFor("report")`), so nobody else is asked to allow BitPortal again. A site that names no publisher has
 nobody to report, and the page says so. Tried by `trials/report.mjs`.
 
-## Agents: your Claude Code and Codex sessions
+## Agents on the web and in VR
+
+On a phone or computer, open [Agents](https://agents.bitblocks.network/) and sign in with BitLogin.
+The shortcut leads to [the dedicated client](https://portal.bitblocks.network/agents/). Add it to
+your home screen to open directly to Agents. BitBrowser uses the same client in its floating panel.
+Pick a computer and project, then select a thread. On a phone use the top left button to return
+to the list. Your paired computer needs to stay awake and online. Remote sessions run there.
+Only the in-world tab uses the full BitPortal menu.
 
 The menu has an **Agents** tab: every Claude Code and Codex session on your own computers, and a conversation with
 each, in every world. At a desk it is in the menu over whatever world you are in. In a headset it is in your room's

@@ -130,3 +130,15 @@ choose Agents, then Codex and the same project and thread as on the laptop. Veri
 reply is visible. Type with the headset keyboard, send once, and check the new reply on both
 devices. Close and reopen the panel and verify the conversation survives. If the laptop shows
 a different account, stop and correct the sign-in before pairing anything again.
+
+### Where Agents opens
+
+- In a BitPortal world, retain the Agents tab inside the full menu, alongside the world controls.
+- In BitBrowser over a world, show the dedicated web client, with no world HUD or Display controls.
+  The new native panel is 1024 × 576. Keep the older 480 × 760 panel usable.
+- On desktop and phone, open the same dedicated client. The short address
+  https://agents.bitblocks.network/ redirects to https://portal.bitblocks.network/agents/
+  so BitLogin and existing pairings keep the same trusted origin. A separate app manifest
+  starts at /agents/ when added to a home screen. A phone shows one pane at a time.
+- Sign in with BitLogin and open an eligible conversation on a paired computer. The computer
+  must be awake and online. No server runs a copy of the agent. Unsent drafts stay in the tab.

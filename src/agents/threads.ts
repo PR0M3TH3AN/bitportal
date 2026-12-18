@@ -146,7 +146,9 @@ export function threads(agents: Agents, settings: () => void) {
         meta.textContent = provider(s) + " · " + stateWords(s.state);
         if (s.state === "asks") meta.className = "busy";
         if (s.state === "working" && !v.trouble) meta.className = "busy spinning";
-        item.append(label(s), meta);
+        const name = document.createElement("span");
+        name.textContent = item.title = label(s);
+        item.append(name, meta);
         item.onclick = () => choose(host, s);
         folder.append(item);
         count++;

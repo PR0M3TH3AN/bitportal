@@ -432,20 +432,26 @@ async function agentsPage() {
     return true;
   };
   const row = (t) => hud.locator("button:visible").filter({ hasText: t });
-  const chosen = () => hud.locator('[role="tab"][aria-selected="true"]:visible').first().innerText({ timeout: 1500 }).then((t) => t.trim()).catch(() => "");
+  const chosen = () => hud.locator("#heading").innerText({ timeout: 1500 }).catch(() => "");
   const res = await page.goto(`${PORTAL}/agents/`, { timeout: 60000 });
   check("page: /agents/ is served, and framed by nobody", res?.status() === 200 && /frame-ancestors 'none'/.test(res?.headers()["content-security-policy"] ?? ""), { status: res?.status(), csp: res?.headers()["content-security-policy"] });
   check("page: it opens on Agents, with nothing else to choose", await until(async () => /^Agents/.test(await chosen()), 30000), { chosen: await chosen(), tabs: await hud.locator('[role="tab"]:visible').allInnerTexts() });
   check("page: nobody signed in, it says to sign in", await until(async () => /Sign in to see the Claude Code and Codex sessions on your computers\./.test(await text()), 20000), (await text()).slice(0, 600));
-  const signInRow = row(/^Sign in, at /);
+  const signInRow = row(/^Sign in with BitLogin/);
   check("page: with a Sign in row naming the sign-in address", await until(() => signInRow.first().isVisible(), 10000), await hud.locator("button:visible").allInnerTexts());
+  check("page: only BitLogin, no world menu on the sign-in screen", await hud.locator("button:visible").count() === 1 && await hud.locator('[role="tab"]').count() === 0);
+  const cdp = await ctx.newCDPSession(page);
+  const manifest = await cdp.send("Page.getAppManifest");
+  const app = JSON.parse(manifest.data || "null");
+  check("page: the web app opens directly in Agents", !manifest.errors.length && app?.name === "Agents" && app.start_url === "/agents/" && app.scope === "/agents/", manifest.errors);
+  if (process.env.SHOTS) await shoot(page, "signin");
   await press(signInRow);
   check(
     "page: one press signs in there, and the computer's sessions come with no other press",
     await until(async () => (await hud.locator("[data-thread]").count()) === 4 && /laptop/.test(await text()), 45000),
     { menu: (await text()).slice(0, 700), signer: await page.evaluate(() => JSON.parse(localStorage.getItem("trial:signer") ?? "[]")).catch(() => null) },
   );
-  check("page: the Sign in row is gone once they are", (await row(/^Sign in, at /).count()) === 0, await hud.locator("button:visible").allInnerTexts());
+  check("page: the Sign in row is gone once they are", (await row(/^Sign in with BitLogin/).count()) === 0, await hud.locator("button:visible").allInnerTexts());
   const fits = await page.evaluate(() => {
     const m = document.querySelector("#threads:not([hidden]), .agents-page-menu:not([hidden])");
     const r = [...(m?.shadowRoot ?? m)?.querySelectorAll("*") ?? []].map((e) => e.getBoundingClientRect()).filter((b) => b.width > 0 && b.height > 0);
@@ -461,6 +467,16 @@ async function agentsPage() {
   await row(titles.cx).first().click();
   const reply = (text) => hud.locator("#lines .agent").filter({ hasText: text });
   await reply("The arch is ready.").first().waitFor({ timeout: 15000 });
+  await page.setViewportSize({ width: 390, height: 844 });
+  if (await hud.locator("#groups").isVisible()) await row(titles.cx).first().click();
+  check("phone: chat has the whole display", !(await hud.locator("#groups").isVisible()) && await hud.locator("#draft").isVisible());
+  await hud.locator("#toggle").click();
+  check("phone: return to threads", await hud.locator("#groups").isVisible());
+  await row(titles.cx).first().click();
+  await page.setViewportSize({ width: 1024, height: 576 });
+  if (!(await hud.locator("#groups").isVisible())) await hud.locator("#toggle").click();
+  check("wide: chat and threads are both visible", await hud.locator("#groups").isVisible() && await hud.locator("#draft").isVisible());
+  await page.setViewportSize({ width: 480, height: 760 });
   const followUp = "Raise the arch over the Cathedral door by 10 cm.";
   await hud.locator("#draft").fill(followUp);
   const send = hud.locator("#send");
@@ -588,7 +604,7 @@ function pairRelay(ws) {
  */
 /** Pictures for the PR (SHOTS=<dir>): BitBrowser's panel (480×760, as in a headset), a desk and a phone. */
 async function shoot(page, name) {
-  for (const [size, vp] of [["panel", { width: 480, height: 760 }], ["desk", { width: 1280, height: 800 }], ["phone", { width: 390, height: 844 }]]) {
+  for (const [size, vp] of [["panel", { width: 480, height: 760 }], ["wide", { width: 1024, height: 576 }], ["desk", { width: 1280, height: 800 }], ["phone", { width: 390, height: 844 }]]) {
     await page.setViewportSize(vp);
     await new Promise((r) => setTimeout(r, 600));
     await page.screenshot({ path: `${process.env.SHOTS}/${name}-${size}.png` });
@@ -635,7 +651,7 @@ async function addPage() {
   check("add: the address is plain /agents/ at once: no code or key kept in history", await until(() => page.evaluate(() => location.pathname === "/agents/" && !location.hash), 10000), page.url());
   check("add: nobody signed in, it says to sign in to add desk-pc", await until(async () => /Sign in to add desk-pc as your computer\./.test(await text()), 20000), (await text()).slice(0, 500));
   if (process.env.SHOTS) await shoot(page, `add-signed-out`);
-  await press(row(/^Sign in, at /));
+  await press(row(/^Sign in with BitLogin/));
   check("add: signed in, it asks to add desk-pc, naming its key", await until(async () => new RegExp(`Add desk-pc \\(${npub.slice(0, 10)}…${npub.slice(-4)}\\) as your computer\\?`).test(await text()), 30000), (await text()).slice(0, 500));
   if (process.env.SHOTS) await shoot(page, `add-ask`);
   await press(row(/^Add this computer: desk-pc/));
