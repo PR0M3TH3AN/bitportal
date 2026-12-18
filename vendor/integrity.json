@@ -544,6 +544,22 @@
         "core.js": "5bb4e1ff20b7b768d1fffd49830beaf8005622730b1e2712fd269ac4fd3a33b4",
         "nostr.js": "6f2c6e5240d28d88041789895564580afdf08b153374639f10f64a36d3e81b6c"
       }
+    },
+    "chimera": {
+      "path": "vendor/chimera",
+      "version": "60ae9f923081de6e465f4b25f93d50a475d6c09f",
+      "license": "MIT and CMUdict",
+      "source": {
+        "commit": "ed9be0f5dc44488a372dd6127fd01c2c11c0b8db",
+        "remote": "https://github.com/PR0M3TH3AN/Nostr-Spatial-Web-Protocol--NSWP-.git"
+      },
+      "files": {
+        "CHIMERA-LICENSE.txt": "0b8d6e0649e7b2068a8300cafb9ebded80d9a0fe99e699b96538ba0a8c5236b1",
+        "CMUDICT-LICENSE.txt": "bd4ce8e44170a5f9f481310ca85c51de3c4f851a65e679b40e603b143bd3542a",
+        "chimera.wasm": "a6153a7c7bab6a6fa7fdf53f3c6438d1bd525237c1178cda9ff1c89264539de7",
+        "cmudict.txt.gz": "336293a10a93c3ba183483308a22eab8e2b6a5e1ac91262dd0d3d4b85da285b5",
+        "worker.js": "359b199b1f80acef87ad0c529ac6a9dde91982259e74613dd878dca71ad79f1c"
+      }
     }
   }
 }

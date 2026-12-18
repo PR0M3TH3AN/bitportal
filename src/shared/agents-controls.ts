@@ -7,6 +7,7 @@
  * The shell's menu has it over every world at a desk (shell/menu.ts); BitPortal's own room and Cyberspace have it in
  * their menu, in a headset too (walk/main.ts). A world never sees it: it is BitPortal's page's alone.
  */
+import { reader } from "../agents/read-aloud.js";
 import { BITRELAY, checkInboxes } from "./agents-inbox.js";
 import { shortNpub } from "@nswp/core";
 import { signInHere, type Controls, type UiAction } from "nswp-sdk/ui";
@@ -16,6 +17,7 @@ import { addAgentHost, loadAgentHosts, readHostLine, removeAgentHost, storeAgent
 
 export interface AgentsTabOptions {
   agents: Agents;
+  syncComputers?(): Promise<string>;
   /** Who is signed in, or null. */
   pubkey(): string | null;
   /** Whether their signer may seal to their computers yet (the "messages" permission). */
@@ -111,6 +113,10 @@ export function addAgentsControls(controls: Controls, o: AgentsTabOptions): Agen
   let shown: string[] = [];
   let wasMe: string | null | undefined;
   let show: Show = "all";
+  let machine = "";
+  let syncing = false;
+  const speech = reader(message => controls.say(message));
+  if (typeof document !== "undefined") document.addEventListener("visibilitychange", () => { if (document.hidden) speech.stop(); });
   let legacy = false;
   let pairing = false;
   let pin: { host: string; session: string; room: string; label: string; text: string } | null = null;
@@ -119,6 +125,7 @@ export function addAgentsControls(controls: Controls, o: AgentsTabOptions): Agen
 
   const openSession = (host: string, session: string): void => {
     if (pin && (pin.host !== host || pin.session !== session)) pin = null;
+    speech.stop();
     open = { host, session };
     const nameOf = () => a.session(host, session)?.title || "A session";
     const computer = () => a.computers().find((c) => c.host.pubkey === host);
@@ -132,7 +139,7 @@ export function addAgentsControls(controls: Controls, o: AgentsTabOptions): Agen
           key: l.key,
           mine: false,
           who: l.sent === "waiting" ? "Sent from here · waiting for its record" : l.sent === "here" ? "Sent from here" : l.who === "user" ? (l.command ? "Command" : "Sent in") : l.who === "agent" ? nameOf() : "Its computer",
-          text: l.text,
+          text: l.text.replace(/^{"bitagentsFile":.*$/gm, "[Encrypted attachment · open in the Agents panel]"),
           at: l.at,
         })),
       ordered: true,
@@ -179,6 +186,8 @@ export function addAgentsControls(controls: Controls, o: AgentsTabOptions): Agen
     const me = o.pubkey();
     if (me !== wasMe) {
       wasMe = me;
+      machine = "";
+      speech.stop();
       pin = null;
       legacy = false;
       if (open) controls.letters.detach(), a.close();
@@ -187,7 +196,16 @@ export function addAgentsControls(controls: Controls, o: AgentsTabOptions): Agen
       else a.stop();
     }
     const asking = me ? a.asking() : 0;
-    const views = me ? a.computers() : [];
+    const computers = me ? a.computers() : [];
+    if (!computers.some(v => v.host.pubkey === machine)) machine = "";
+    const views = computers.filter(v => !machine || machine === v.host.pubkey);
+    if (open && !views.some(v => v.host.pubkey === open?.host)) {
+      open = null;
+      pin = null;
+      controls.letters.detach();
+      a.close();
+      speech.stop();
+    }
     const offer = o.pairing?.() ?? null;
     const others = me ? (o.others?.() ?? []) : [];
     controls.addSection({
@@ -210,7 +228,7 @@ export function addAgentsControls(controls: Controls, o: AgentsTabOptions): Agen
               : views.length === 0 && others.length
               ? `Your computers here were added as ${others.map((k) => shortNpub(k)).join(" or ")}. Sign in as that key to see them, or add them again as this one.`
               : views.length === 0
-              ? "Start BitAgents on your computer. Confirm the computer on the page it opens. Your sessions will appear here."
+              ? "Already connected a computer? Open Agents there and sync computers, then check here again. For a new computer, start BitAgents on it and confirm the link."
               : "Your computers and their sessions. What you write goes privately to that computer alone; relays see that a message reached it, never what it says.";
         // Whose computers: the account Agents seals as, so a computer whose host answers only its owner says why it is
         // silent when that isn't the key it knows.
@@ -293,6 +311,14 @@ export function addAgentsControls(controls: Controls, o: AgentsTabOptions): Agen
         { id: `${id}-pair-no`, icon: "close", label: "Not now", act: () => { if (!pairing) { o.paired?.(false); refresh(); } } },
       );
 
+    if (computers.length > 1) {
+      for (const v of [null, ...computers]) {
+        const key = v?.host.pubkey ?? "";
+        add({ id: `${id}-machine-${key || "all"}`, icon: "panel",
+          label: v ? (v.state?.host || v.host.name) + " · " + shortNpub(key) : "All computers",
+          on: () => machine === key, act: () => { machine = key; refresh(); } });
+      }
+    }
     for (const offer of a.offers())
       add(
         { id: `${id}-offer-${offer.pubkey.slice(0, 12)}`, kind: "line", icon: "help", label: `A computer says it's yours: ${offer.name} (${shortNpub(offer.pubkey)}). Add it only if you started a host there.`, act: () => {} },
@@ -359,6 +385,31 @@ export function addAgentsControls(controls: Controls, o: AgentsTabOptions): Agen
         if (isOpen && s.can.includes("wake")) add({ id: `${id}-wake-${s.id.slice(0, 8)}`, icon: "turn", label: `Wake ${s.title || "it"}: it reads its messages`, short: "Wake", act: async () => controls.say((await a.wake(v.host.pubkey, s.id)).said || "Sent.") });
       }
     }
+    if (open) {
+      const target = open;
+      const last = a.lines(target.host, target.session).slice().reverse().find(v => v.who === "agent" && v.text.trim());
+      if (last || speech.active()) add({
+        id: `${id}-read`, icon: "chat", label: speech.active() ? "Stop reading" : "Read latest reply aloud",
+        act: () => {
+          if (speech.active()) return speech.stop();
+          const s = a.session(target.host, target.session);
+          if (s && last && open === target && me === o.pubkey()) void speech.read(last.text, last.key, s.kind, refresh, target.host + "/" + target.session);
+        },
+      });
+    }
+    if (!offer && o.syncComputers) add({
+      id: `${id}-sync`, icon: "turn", tone: computers.length ? "normal" : "primary",
+      label: syncing ? "Checking your account…" : computers.length ? "Sync computers" : "Find my computers",
+      act: async () => {
+        if (syncing || me !== o.pubkey()) return;
+        syncing = true;
+        refresh();
+        try {
+          const message = await o.syncComputers!();
+          if (me === o.pubkey()) controls.say(message);
+        } finally { syncing = false; refresh(); }
+      },
+    });
     if (views.length) add({ id: `${id}-again`, icon: "turn", label: "Ask your computers again", short: "Again", act: () => void a.list() });
     // The way in for someone who already has the host's code (the orchestrator, 2026-12-17: a private repository's
     // clone is too much for most, so it is shown only to whoever says they have it), until the Agents program is out.
@@ -417,7 +468,7 @@ export function addAgentsControls(controls: Controls, o: AgentsTabOptions): Agen
           controls.say(`Unlinked. ${name} answers nobody now, and shows a new link to add it.`);
         },
       });
-      add({ id: `${id}-forget-${v.host.pubkey.slice(0, 12)}`, icon: "close", label: `Forget ${name} here`, act: () => forget(v.host.pubkey) });
+      add({ id: `${id}-forget-${v.host.pubkey.slice(0, 12)}`, icon: "close", label: `Forget ${name} on synced devices`, act: () => forget(v.host.pubkey) });
     }
   };
 
@@ -428,6 +479,7 @@ export function addAgentsControls(controls: Controls, o: AgentsTabOptions): Agen
     if ("why" in got) return controls.say(got.why);
     if (!storeAgentHosts(got.list)) return controls.say("This browser won't keep it: is it a private window?");
     if (paired) o.paired?.(true);
+    void o.syncComputers?.();
     controls.say(said);
     a.start();
     void a.list(pubkey);
@@ -436,7 +488,7 @@ export function addAgentsControls(controls: Controls, o: AgentsTabOptions): Agen
   const forget = (pubkey: string): void => {
     const me = o.pubkey();
     if (!me) return;
-    storeAgentHosts(removeAgentHost(loadAgentHosts(), me, pubkey));
+    if (storeAgentHosts(removeAgentHost(loadAgentHosts(), me, pubkey))) void o.syncComputers?.();
     if (pin?.host === pubkey) pin = null;
     if (open?.host === pubkey) controls.letters.detach(), a.close(), (open = null);
     a.start();

@@ -73,15 +73,14 @@ const home = homeAgents({
   relays: () => loadSettings().relays,
   presenting: () => false,
   pairing: () => pairing,
-  paired: (added) => {
+  paired: () => {
     pairing = null;
     try {
       sessionStorage.removeItem(PAIR_KEY);
     } catch {
       /* nothing kept */
     }
-    // Their computers follow their account: kept with their settings, sealed to their own key (sync.ts).
-    if (added) void runSync();
+
   },
 });
 // Their settings and computers, from their account, as the room and Cyberspace keep them.
@@ -120,5 +119,8 @@ setInterval(() => {
   if (!document.hidden) home.agents.looking();
 }, 30_000);
 document.addEventListener("visibilitychange", () => {
-  if (document.visibilityState === "visible") home.agents.looking();
+  if (document.visibilityState === "visible") {
+    home.agents.looking();
+    if (me() && !home.agents.computers().length) void runSync();
+  }
 });

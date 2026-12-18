@@ -16,7 +16,7 @@
  *   while it is shut, as each one is a sealed message that public relays see go by.
  */
 import { finalizeEvent, readSeal, sealTemplate, verifyEvent, WRAP_KIND, wrapSeal, type EventTemplate, type NostrEvent } from "@nswp/core";
-import { AGENTS_MOST_TEXT, buildCommand, type AgentAsks, type ThreadDetail, deliveryWords, newNonce, plainText, readMessages, readReply, readResult, readState, type AgentSession, type AgentVerb, type HostState } from "./agents-format.js";
+import { peerCopy, type PeerCopy, AGENTS_MOST_TEXT, buildCommand, type AgentAsks, type ThreadDetail, deliveryWords, newNonce, plainText, readMessages, readReply, readResult, readState, type AgentSession, type AgentVerb, type HostState } from "./agents-format.js";
 import { cleanHostName, type AgentHost } from "./agent-hosts.js";
 
 /** What signs, seals and opens for the visitor: `quietVault`'s. */
@@ -85,6 +85,7 @@ export interface AgentLine {
 
 /** A computer, as Agents shows it. */
 export interface HostView {
+  temporaryFiles?: boolean;
   host: AgentHost;
   /** Its host's latest list, or null until one is heard. */
   state: HostState | null;
@@ -120,6 +121,7 @@ export interface HostOffer {
 export interface Agents {
   /** Each computer, in the order they were added. */
   computers(): HostView[];
+  copies?(): PeerCopy[];
   /** One session's conversation so far, oldest first. */
   lines(host: string, session: string): AgentLine[];
   /** A session as its computer last said it. */
@@ -223,6 +225,7 @@ export function createAgents(o: AgentsOptions): Agents {
     for (const s of page.sessions) if (!byId.has(s.id)) byId.set(s.id, s);
     return { ...st, sessions: [...byId.values()], browse: !!page.next, next: page.next };
   };
+  const copies = new Map<string, PeerCopy>();
   const lineMap = new Map<string, AgentLine[]>();
   const offered = new Map<string, HostOffer>();
   const ignored = new Set<string>();
@@ -245,7 +248,7 @@ export function createAgents(o: AgentsOptions): Agents {
   const asking = new Map<string, AgentHost>();
   /** Per host: when it was first asked on this page, and what `status` said (null: not yet; false: nothing in time). */
   const firstAsked = new Map<string, number>();
-  const statusOf = new Map<string, { version: string } | false>();
+  const statusOf = new Map<string, { version: string; temporaryFiles: boolean } | false>();
   const answered = (id: string | undefined, content: Record<string, unknown>): boolean => {
     const fn = id ? awaited.get(id) : undefined;
     if (!fn) return false;
@@ -297,6 +300,9 @@ export function createAgents(o: AgentsOptions): Agents {
   const onWrap = async (wrap: NostrEvent): Promise<void> => {
     const me = o.me();
     if (!me || wrap.kind !== WRAP_KIND || seenWraps.has(wrap.id) || notOurs.has(wrap.id) || !verifyEvent(wrap)) return;
+    const dates = wrap.tags.filter(t => t[0] === "expiration");
+    const expiry = Number(dates[0]?.[1]);
+    if (dates.length && (dates.length !== 1 || !/^\d{1,12}$/.test(dates[0]?.[1] ?? "") || expiry <= sec())) return;
     seenWraps.add(wrap.id);
     const vault = await o.vault(me);
     if (!vault) return void seenWraps.delete(wrap.id);
@@ -318,6 +324,13 @@ export function createAgents(o: AgentsOptions): Agents {
       rumor = JSON.parse(await vault.open(seal));
     } catch {
       return keepNotOurs(wrap.id);
+    }
+    if (me !== o.me() || !running || expiry <= sec()) return;
+    const copy = peerCopy(rumor, me, seal.pubkey, expiry, sec());
+    if (copy) {
+      copies.set(copy.id, copy);
+      if (copies.size > 100) copies.delete(copies.keys().next().value!);
+      return changed();
     }
     const reply = readReply(rumor, me, seal.pubkey);
     if (!reply) return keepNotOurs(wrap.id);
@@ -676,7 +689,7 @@ export function createAgents(o: AgentsOptions): Agents {
     awaitingStatus.add(h.pubkey);
     void ask(h, "status", {}).then((r) => {
       awaitingStatus.delete(h.pubkey);
-      statusOf.set(h.pubkey, r.answered && r.ok ? { version: typeof r.content.version === "string" ? r.content.version.slice(0, 40) : "" } : false);
+      statusOf.set(h.pubkey, r.answered && r.ok ? { temporaryFiles: r.content.temporaryFiles === 1, version: typeof r.content.version === "string" ? r.content.version.slice(0, 40) : "" } : false);
       changed();
     });
   };
@@ -706,6 +719,7 @@ export function createAgents(o: AgentsOptions): Agents {
   let ticker: ReturnType<typeof setInterval> | null = null;
 
   return {
+    copies: () => [...copies.values()].filter(c => c.expires > sec()).sort((a, b) => b.at - a.at),
     computers: () =>
       o.hosts().map((host) => {
         const st = states.get(host.pubkey);
@@ -722,6 +736,7 @@ export function createAgents(o: AgentsOptions): Agents {
           seenAt: seenOf(host.pubkey),
           outdated: !!st && status === false,
           version: status ? status.version : "",
+          temporaryFiles: !!status && status.temporaryFiles,
         };
       }),
     lines: (host, session) => {
@@ -740,7 +755,8 @@ export function createAgents(o: AgentsOptions): Agents {
           const l = recordLines[i]!;
           if (l.who !== "user" || l.command || [...matched.values()].includes(l.key) || l.at < mine.at - 300) continue;
           const kept = l.text.replace(/ \(\d+ more characters on the computer\)$/, "");
-          if (l.text === mine.text || (kept !== l.text && mine.text.startsWith(kept))) {
+          const received = /(?:^|\n)Private attachment ([a-f0-9]{64}) \(/.exec(l.text);
+          if ((received && mine.text.includes('{"bitagentsFile":') && mine.text.includes('"id":"' + received[1] + '"')) || l.text === mine.text || (kept !== l.text && mine.text.startsWith(kept))) {
             matched.set(mine.key, l.key);
             from = i + 1;
             break;
@@ -845,6 +861,7 @@ export function createAgents(o: AgentsOptions): Agents {
         account = o.me();
         running = false;
         sync();
+        copies.clear();
         states.clear();
         history.clear();
         lineMap.clear();
@@ -867,6 +884,7 @@ export function createAgents(o: AgentsOptions): Agents {
       sync();
       ticker ??= setInterval(() => {
         if (!running) return;
+        for (const [id, copy] of copies) if (copy.expires <= sec()) { copies.delete(id); changed(); }
         if (now() - lookedAt > LOOKING_MS) {
           if (conns.size && !o.hosts().length) sync();
           return;
@@ -887,6 +905,7 @@ export function createAgents(o: AgentsOptions): Agents {
       sync();
       if (ticker) clearInterval(ticker);
       ticker = null;
+      copies.clear();
       states.clear();
       history.clear();
       lineMap.clear();

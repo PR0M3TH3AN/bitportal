@@ -31,8 +31,10 @@
       <button data-kind="codex" aria-pressed="false">Codex</button>
       <button data-kind="claude" aria-pressed="false">Claude</button>
     </nav>
+    <select id="machines" aria-label="Filter by computer" hidden></select>
     <input type="search" id="search" placeholder="Search threads" aria-label="Search threads">
     <div id="groups"></div>
+    <details id="copies" hidden><summary>Agent messages</summary><small>Signed copies. Check the sender before trusting a message.</small><div></div></details>
     <button id="computers">Computers</button>
   </aside>
   <section id="chat" aria-label="Conversation">
@@ -47,6 +49,7 @@
       <div id="lines"></div>
     </div>
     <footer>
+      <div id="exchange" role="status" hidden><span></span> <button type="button">Cancel return</button></div>
       <div id="status" role="status"></div>
       <a id="remote" target="_blank" rel="noopener noreferrer" hidden>Continue in Claude at claude.ai ↗</a>
       <div id="suggest" hidden>
@@ -57,10 +60,11 @@
       <form hidden>
         <select id="model" aria-label="Model for the next message" hidden></select>
         <section id="drawing" aria-label="Drawing preview"></section>
+        <div id="outgoing" class="attachment" hidden></div>
         <textarea rows="2" id="draft" aria-label="Message" placeholder="Message"></textarea>
         <div>
-          <input id="file" type="file" accept=".txt,.md,.json" hidden>
-          <button type="button" id="attach" aria-label="Insert text or a Forge drawing" title="Insert text or a Forge drawing">
+          <input id="file" type="file" accept=".txt,.md,.json,.png,.jpeg,.jpg,.webp,.gif,.mp3,.wav,.webm,.m4a,.ogg,.mp4" hidden>
+          <button type="button" id="attach" aria-label="Attach a file or Forge drawing" title="Pictures, audio or video under 2 MB, text or a Forge drawing">
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v16M4 12h16"/></svg>
           </button>
           <button type="button" id="voice">
@@ -72,6 +76,14 @@
       </form>
     </footer>
   </section>
+  <dialog id="consult" aria-labelledby="peer-title">
+    <h2 id="peer-title">Ask another agent</h2>
+    <label>Send to<select aria-label="Destination thread"></select></label>
+    <label>Share this text<textarea rows="5"></textarea></label>
+    <label><input type="checkbox"> Send one reply back to the original thread</label>
+    <p>Uses one agent turn, or two with a reply back. Switching threads or leaving the app cancels the return.</p>
+    <form method="dialog"><button>Cancel</button><button type="button" id="ask-peer" disabled>Ask agent</button></form>
+  </dialog>
 </main>
 <script type="module" src="/agents/main.js"></script>
 </body>

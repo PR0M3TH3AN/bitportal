@@ -4,6 +4,7 @@
  * and their relays. Used by the shell's menu, over every world at a desk, and by the room and Cyberspace, in a
  * headset too.
  */
+import { runSync } from "./sync-run.js";
 import { DEFAULT_RELAYS } from "@nswp/core";
 import { BITRELAY } from "./agents-inbox.js";
 import type { Controls } from "nswp-sdk/ui";
@@ -64,6 +65,16 @@ export function homeAgents(o: HomeAgentsOptions): { agents: Agents; tab: AgentsT
     agents,
     pubkey: o.me,
     allowed,
+    async syncComputers() {
+      const account = o.me();
+      if (!account) return "Sign in first.";
+      const result = await runSync(true).catch(() => null);
+      if (!result || result.why === "unreadable") return "Couldn’t reach or open your encrypted settings. Check your connection and try again.";
+      if (result.why === "locked") return "Unlock BitLogin and try again.";
+      if (result.why || o.me() !== account) return "Changes aren’t synced yet. Try again from this device.";
+      if (!hostsOf(loadAgentHosts(), account).length) return "No saved computers found. On your connected computer, open Agents and choose Computers → Sync computers.";
+      return "Computer list synced. Open Agents on your other device and choose Find my computers.";
+    },
     again: needsAllow,
     allowAgain: async () => {
       const ok = o.signIn ? (await o.signIn(), !needsAllow()) : await signIn();
@@ -131,7 +142,10 @@ export function homeAgents(o: HomeAgentsOptions): { agents: Agents; tab: AgentsT
   // computer into this very panel after it has already started looking for one.
   addEventListener("bitportal:synced", e => {
     const took = (e as CustomEvent<{ took?: string[] }>).detail?.took;
-    if (Array.isArray(took) && took.includes("agent-hosts")) again();
+    if (Array.isArray(took) && took.includes("agent-hosts")) {
+      again();
+      if (allowed() && !document.hidden && o.pairing) void agents.list();
+    }
   });
   return { agents, tab, again };
 }

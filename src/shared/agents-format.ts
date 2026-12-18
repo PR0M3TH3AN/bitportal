@@ -319,3 +319,22 @@ export function deliveryWords(r: HostResult): string {
     r.delivery === "queued" ? "Waiting in its queue" : r.delivery === "started" ? "It has started on it" : r.delivery === "completed" ? "It has finished its turn" : r.delivery === "failed" ? "Its turn failed" : r.delivery === "stopped" ? "Its turn was stopped" : r.delivery === "unknown" ? "It may have been queued: the computer can't tell" : "Taken";
   return r.why ? `${step}. ${r.why}` : `${step}.`;
 }
+
+export interface PeerCopy {
+  id: string; from: string; to: string; text: string; at: number; expires: number;
+}
+
+/** A signed seal identifies the sender of a copy. A copy can never add a host or start a turn. */
+export function peerCopy(raw: unknown, owner: string, signer: string, expires: number, now: number): PeerCopy | null {
+  const r = raw as UnsignedEvent & { id: string };
+  if (!r || r.kind !== 14 || r.pubkey !== signer || !isHex64(signer) || signer === owner ||
+    !Number.isSafeInteger(r.created_at) || r.created_at > now + 120 || !Number.isSafeInteger(expires) ||
+    expires <= now || expires > now + 366 * 86400 || !Array.isArray(r.tags) ||
+    !r.tags.every(t => Array.isArray(t) && t.every(w => typeof w === "string")) || typeof r.content !== "string") return null;
+  const cc = r.tags.filter(t => t[0] === "nswp-cc");
+  const p = r.tags.filter(t => t[0] === "p");
+  const to = cc[0]?.[1];
+  if (cc.length !== 1 || !isHex64(to) || !isHex64(cc[0]?.[2]) || to === owner || to === signer ||
+      p.length !== 1 || p[0]?.[1] !== owner || getEventHash(r) !== r.id) return null;
+  return { id: r.id, from: signer, to, text: plainText(r.content, AGENTS_MOST_TEXT), at: r.created_at, expires };
+}

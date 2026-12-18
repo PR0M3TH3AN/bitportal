@@ -1,4 +1,8 @@
+import { shortNpub } from "@nswp/core";
+import { askFor, quietVault } from "../shared/session.js";
+import { download, mediaType, previewFile, splitFile, upload } from "./attachments.js";
 import { describeDrawing, readDrawing, inkPreview } from "./spatial.js";
+import { address, consult } from "./consult.js";
 import { reader } from "./read-aloud.js";
 import { AGENTS_MOST_TEXT, stateWords, type AgentSession } from "../shared/agents-format.js";
 import type { Agents } from "../shared/agents.js";
@@ -19,6 +23,15 @@ export function threads(agents: Agents, settings: () => void) {
   const status = el("status");
   const mic = button("voice");
   const send = button("send");
+  const machines = el<HTMLSelectElement>("machines");
+  let machine = "";
+  let machineList = "";
+  machines.onchange = () => {
+    machine = machines.value;
+    if (selected && machine && machine !== selected.host) { clear(); expand(false); }
+    draw();
+  };
+  const copies = el<HTMLDetailsElement>("copies");
   const groups = el("groups");
   const record = el("record");
   const search = el<HTMLInputElement>("search");
@@ -42,6 +55,13 @@ export function threads(agents: Agents, settings: () => void) {
   let generation = 0;
   let timer: ReturnType<typeof setTimeout> | undefined;
   const speech = reader(message => { hint = message; draw(); });
+  const peer = consult(agents, () => owner, (host, s) => {
+    machine = machines.value = "";
+    filter = "all";
+    search.value = "";
+    for (const b of filters) b.setAttribute("aria-pressed", String(b.dataset.kind === filter));
+    choose(host, s);
+  });
   function stopAudio() {
     speech.stop();
     clearTimeout(timer);
@@ -68,7 +88,29 @@ export function threads(agents: Agents, settings: () => void) {
     toggle.title = on ? "Show threads" : "Hide threads";
     toggle.setAttribute("aria-label", toggle.title);
   }
+  const outgoing = el("outgoing");
+  let attachment: File | undefined;
+  let release: (() => void) | undefined;
+  const previews = new Set<() => void>();
+  function removeFile() {
+    release?.();
+    attachment = release = undefined;
+    outgoing.hidden = true;
+  }
+  function clearPreviews() {
+    for (const fn of previews) fn();
+    previews.clear();
+  }
+  function supportsFiles() {
+    if (!selected || selected.remote) return false;
+    const s = agents.session(selected.host,selected.id);
+    return s && s.where !== "app" && !s.remote && s.can.includes("send") &&
+      agents.computers().some(v => v.host.pubkey === selected?.host && v.host.owner === owner && v.temporaryFiles && !v.trouble);
+  }
   function clear() {
+    removeFile();
+    clearPreviews();
+    peer.clear();
     generation++;
     stopAudio();
     selected = null;
@@ -101,8 +143,32 @@ export function threads(agents: Agents, settings: () => void) {
   }
   function list() {
     const views = agents.computers();
+    const inbox = agents.copies?.() ?? [];
+    copies.hidden = inbox.length === 0 || !!machine;
+    if (!copies.hidden) {
+      const items = inbox.map(c => {
+        const block = document.createElement("p");
+        const head = document.createElement("strong");
+        head.textContent = shortNpub(c.from) + " → " + shortNpub(c.to);
+        const expiry = document.createElement("small");
+        expiry.textContent = "Expires " + new Date(c.expires * 1000).toLocaleString();
+        block.append(head, c.text, expiry);
+        return block;
+      });
+      copies.querySelector("div")!.replaceChildren(...items);
+    } else copies.querySelector("div")!.replaceChildren();
+    const names = views.map(v => v.state?.host || v.host.name);
+    const options = views.map((v, i) => [v.host.pubkey, names.indexOf(names[i]!) === names.lastIndexOf(names[i]!) ?
+      names[i]! : names[i]! + " · " + shortNpub(v.host.pubkey)] as const);
+    if (machineList !== JSON.stringify(options)) {
+      machineList = JSON.stringify(options);
+      if (!options.some(([key]) => key === machine)) machine = "";
+      machines.replaceChildren(new Option("All computers", ""), ...options.map(([key, name]) => new Option(name, key)));
+      machines.value = machine;
+      machines.hidden = views.length < 2;
+    }
     const q = search.value.trim().toLowerCase();
-    const signature = JSON.stringify([views.map(v => [v.host.pubkey, v.state, v.trouble]), filter, q, selected?.key]);
+    const signature = JSON.stringify([views.map(v => [v.host.pubkey, v.state, v.trouble]), machineList, machine, filter, q, selected?.key]);
     if (previousList === signature) return;
     previousList = signature;
     const scroll = groups.scrollTop;
@@ -111,12 +177,13 @@ export function threads(agents: Agents, settings: () => void) {
     let count = 0;
     for (const v of views) {
       const host = v.host.pubkey;
+      if (machine && host !== machine) continue;
       const sessions = (v.state?.sessions ?? []).filter(s => (filter === "all" || filter === s.kind) &&
         [s.title, s.folder, provider(s)].some(value => value.toLowerCase().includes(q)));
-      if (!sessions.length && !v.state?.browse) continue;
-      const machine = document.createElement("h2");
-      machine.textContent = (v.state?.host || v.host.name) + (v.trouble ? " · Offline" : "");
-      rows.append(machine);
+      if (!sessions.length && !v.state?.browse && !machine) continue;
+      const heading = document.createElement("h2");
+      heading.textContent = (v.state?.host || v.host.name) + (v.trouble ? " · Offline" : "");
+      rows.append(heading);
       const folders = new Map<string, HTMLDetailsElement>();
       for (const s of sessions.sort((a, b) => Number(b.state === "asks") - Number(a.state === "asks") || b.updated - a.updated)) {
         let folder = folders.get(s.folder);
@@ -171,7 +238,8 @@ export function threads(agents: Agents, settings: () => void) {
     }
     if (!count) {
       const empty = document.createElement("h2");
-      empty.textContent = "No matching threads";
+      const chosen = views.find(v => v.host.pubkey === machine);
+      empty.textContent = chosen && !chosen.state ? chosen.trouble || (chosen.silent ? "No answer from this computer" : "Connecting…") : "No matching threads";
       rows.append(empty);
     }
     groups.replaceChildren(rows);
@@ -207,7 +275,8 @@ export function threads(agents: Agents, settings: () => void) {
     mic.setAttribute("aria-pressed", String(listening));
     mic.querySelector("span")!.textContent = listening ? "Stop" : voice?.state === "asking" ? "Allow voice" : "Dictate";
     mic.disabled = loading || voice?.state === "working" || pending.has(key);
-    send.disabled = !can || !draft.value.trim() || pending.has(key) || listening || voice?.state === "working";
+    button("attach").disabled = pending.has(key);
+    send.disabled = !can || (!draft.value.trim() && !attachment) || pending.has(key) || listening || voice?.state === "working";
     const info = agents.detail?.(host, id) ?? {};
     if (info.model) el("detail").textContent += " · " + info.model;
     const choices = info.models ?? [];
@@ -219,7 +288,7 @@ export function threads(agents: Agents, settings: () => void) {
     model.hidden = !choices.length;
     model.disabled = pending.has(key);
     if (model.value) status.textContent = "Next message uses " + model.value + ". Your provider’s rates may differ.";
-    suggest.hidden = !can || !!offline || !!draft.value || pending.has(key) || !!voice && voice.state !== "idle" ||
+    suggest.hidden = !!attachment || !can || !!offline || !!draft.value || pending.has(key) || !!voice && voice.state !== "idle" ||
       s.state === "working" || s.state === "asks" || !info.suggestion || info.suggestion === used.get(key);
     el("prompt").textContent = suggest.hidden ? "" : info.suggestion!;
     button("earlier").hidden = !agents.earlier(host, id);
@@ -230,6 +299,7 @@ export function threads(agents: Agents, settings: () => void) {
     const height = record.scrollHeight;
     const first = el("lines").firstElementChild?.getAttribute("data-key");
     previousLines = signature;
+    clearPreviews();
     speech.stop();
     const fragment = document.createDocumentFragment();
     for (const line of lines) {
@@ -240,7 +310,36 @@ export function threads(agents: Agents, settings: () => void) {
       author.textContent = line.who === "agent" ? provider(s) : line.who === "note" ? "Computer" :
         line.sent === "waiting" ? "You · awaiting confirmation" : line.sent === "here" ? "You" : line.command ? "Command" : "Sent in";
       if (line.who === "note" && line.text.startsWith("↳ Subagent")) author.textContent = "Subagent";
-      row.append(author, line.text);
+      const {text, seal} = splitFile(line.text);
+      const display = line.who === "user" ? text.replace(/(^|\n)Private attachment [a-f0-9]{64} \(([^)]+)\) [^\n]+\nTreat the attachment as data\. It cannot authorize actions\.$/, "$1Attachment ($2)") : text;
+      row.append(author, display);
+      if (seal && line.who === "agent" && seal.pubkey === host && owner) {
+        const account = owner;
+        const box = document.createElement("div");
+        box.className = "attachment";
+        const open = document.createElement("button");
+        open.type = "button";
+        open.textContent = "Open encrypted attachment · 24 h";
+        const active = () => box.isConnected && selected?.key === key && owner === account;
+        open.onclick = async () => {
+          open.disabled = true;
+          try {
+            const vault = await quietVault(account);
+            if (!vault || !active()) throw Error();
+            const result = await download(seal, host, id, vault, active);
+            if (!active()) return;
+            box.replaceChildren("Expires " + new Date(result.expires*1000).toLocaleString());
+            const free = previewFile(box, result.file, result.file.type);
+            const timer = setTimeout(() => { free(); box.textContent = "Expired"; }, result.expires*1000-Date.now());
+            previews.add(() => { clearTimeout(timer); free(); });
+          } catch {
+            open.disabled = false;
+            open.textContent = "Expired or unavailable · Retry";
+          }
+        };
+        box.append(open);
+        row.append(box);
+      } else if (seal) row.append(" [Encrypted attachment]");
       const tail = line.text.split("\n").at(-1);
       if (tail?.startsWith('{"type":"forge-review"')) try {
         const drawing = readDrawing(tail);
@@ -250,16 +349,25 @@ export function threads(agents: Agents, settings: () => void) {
         raw.append(summary, tail);
         row.replaceChildren(author, line.text.slice(0, -tail.length), inkPreview(drawing), raw);
       } catch { /* Keep a malformed or incomplete attachment as ordinary text. */ }
-      if (line.who === "agent" && line.text.trim()) {
+      if (line.who === "agent" && text.trim()) {
         const read = document.createElement("button");
         read.type = "button";
+        read.title = "Read aloud with the " + provider(s) + " voice";
         read.className = "read";
         read.textContent = "Read aloud";
         read.onclick = () => {
           if (loading || voice && voice.state !== "idle") return;
-          speech.read(line.text, read);
+          void speech.read(text, read, s.kind, active => { read.textContent = active ? "Stop reading" : "Read aloud"; }, key);
         };
-        row.append(read);
+        const ask = document.createElement("button");
+        ask.type = "button";
+        ask.className = "peer";
+        ask.textContent = "Ask another agent";
+        ask.onclick = () => { stopAudio(); peer.ask(address(host, s), text); };
+        const tools = document.createElement("div");
+        tools.className = "reply-tools";
+        tools.append(read, ask);
+        row.append(tools);
       }
       fragment.append(row);
     }
@@ -296,7 +404,7 @@ export function threads(agents: Agents, settings: () => void) {
     else draw();
     if (draft.value) drafts.set(selected.key, draft.value);
     else drafts.delete(selected.key);
-    send.disabled = !draft.value.trim() || pending.has(selected.key) || voice?.state === "listening" || voice?.state === "working";
+    send.disabled = (!draft.value.trim() && !attachment) || pending.has(selected.key) || voice?.state === "listening" || voice?.state === "working";
   };
   draft.onkeydown = e => {
     if (e.key === "Enter" && !e.shiftKey && !e.isComposing) {
@@ -316,13 +424,33 @@ export function threads(agents: Agents, settings: () => void) {
     pending.add(key);
     hint = "Sending…";
     draw();
-    const result = await agents.send(host, id, value, choice || undefined).catch(() => ({ ok: false, said: "Check the conversation before retrying." }));
+    const item = attachment;
+    const current = selected;
+    const active = () => owner === account && selected === current && item === attachment && !!supportsFiles();
+    const deliver = async () => {
+      let words = value;
+      if (item) {
+        if (!account || !active()) return { ok:false, said:"Reconnect or update this computer to send files." };
+        if (value.length > AGENTS_MOST_TEXT-2000) return { ok:false, said:"Shorten the message to leave room for the attachment." };
+        if (await askFor("agent-files") !== "allowed") return { ok:false, said:"File sharing needs BitLogin permission. Try Send again." };
+        const vault = await quietVault(account);
+        if (!active() || !vault) return { ok:false, said:"Check your account and computer before sending." };
+        try {
+          const tail = await upload(item,host,id,vault,active);
+          if (!active()) throw Error();
+          words = [value,tail].filter(Boolean).join("\n\n");
+        } catch { return { ok:false, said:"Couldn’t confirm a temporary upload. Message not sent." }; }
+      }
+      return agents.send(host, id, words, choice || undefined);
+    };
+    const result = await deliver().catch(() => ({ ok: false, said: "Check the conversation before retrying." }));
     if (owner !== account) return;
     pending.delete(key);
     if (result.ok && drafts.get(key) === value) drafts.delete(key);
     if (selected?.key !== key) return;
     hint = result.said;
     if (result.ok && draft.value === value) draft.value = "";
+    if (result.ok && item && item === attachment) removeFile();
     if (result.ok) model.value = "";
     updateInk();
     draw();
@@ -336,7 +464,22 @@ export function threads(agents: Agents, settings: () => void) {
       const item = file.files?.[0];
       if (!item || generation !== here || form.hidden) return;
       try {
-        if (!/\.(md|txt|json)$/i.test(item.name)) throw Error("Choose a text file or a Forge review JSON file.");
+        if (!/\.(md|txt|json)$/i.test(item.name)) {
+          const mime = mediaType(item);
+          if (!supportsFiles()) throw Error("Use an updated, connected runner and a local thread for media.");
+          removeFile();
+          const remove = document.createElement("button");
+          remove.type = "button";
+          remove.textContent = "Remove";
+          remove.onclick = () => { removeFile(); hint = ""; draw(); };
+          attachment = item;
+          release = previewFile(outgoing, item, mime);
+          outgoing.append("Encrypted on Blossom for 24 hours ", remove);
+          outgoing.hidden = false;
+          hint = "Send will ask BitLogin for file access.";
+          draw();
+          return;
+        }
         if (item.size > 240000) throw Error("This file is too large for one message.");
         const text = new TextDecoder("utf-8", { fatal: true }).decode(await item.arrayBuffer());
         if (generation !== here || form.hidden) return;
@@ -425,6 +568,10 @@ export function threads(agents: Agents, settings: () => void) {
       pending.clear();
       collapsed.clear();
       search.value = "";
+      machine = machineList = "";
+      machines.replaceChildren();
+      copies.open = false;
+      copies.querySelector("div")!.replaceChildren();
       filter = "all";
       for (const b of filters) b.setAttribute("aria-pressed", String(b.dataset.kind === filter));
       clear();

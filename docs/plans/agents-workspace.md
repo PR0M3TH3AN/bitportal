@@ -104,7 +104,7 @@ The request and reply must appear exactly once in the same desktop thread and in
 | Conversations | Grouping, search, provider filter, thread drafts in memory, recent list and explicit older pages across eligible local Claude Code and Codex records | Archived or cloud-only threads, device-to-device draft transfer, long offline recovery and real account testing |
 | Claude Desktop | Continue in Claude for a reported Remote Control session. A disabled, pinned host experiment checks both IDs and the live process | Establish whether the same live Desktop transcript can receive one message through the cloud CLI, including while busy. Never resume a second copy |
 | Spatial | Pin a view for one outgoing message from BitPortal's own Room or Cyberspace console. The standalone composer imports text and Forge v1 JSON, previews projected ink and sends exact data within the text limit | Shared pen, controller hits, world revision lookup, occlusion tests, large drawings, automatic replay and Forge migration |
-| Speech and media | Standalone browser recognition with an editable draft and optional local read-aloud. Text insertion and Forge previews | Headset voice reliability, host transcription fallback, two-way image/audio/video capture, encryption, Blossom expiry and deletion |
+| Speech and media | Standalone browser recognition with an editable draft and CHIMERA read-aloud. Text insertion, Forge previews and temporary media | Headset voice reliability, host transcription fallback, recording and personal-device transfer checks |
 | Activity | Working animation, tool steps, subagent requests, current model, opt-in per-turn model list for saved CLI conversations and explicit suggestions when supplied | Real provider prediction availability, child lifecycle, accurate per-model pricing, model switching when the desktop app owns the session |
 | BitRelay | Default for new pairings, signed inbox preflight for both recipients, authenticated private reads, expiry requests, local Agent threads filter | End-to-end default pairing and sustained sync under inbox and network caps. New account inbox activation is a separate step. The preflight reveals the two public keys together to BitRelay. No deployment or changes to the running laptop |
 
@@ -142,3 +142,38 @@ a different account, stop and correct the sign-in before pairing anything again.
   starts at /agents/ when added to a home screen. A phone shows one pane at a time.
 - Sign in with BitLogin and open an eligible conversation on a paired computer. The computer
   must be awake and online. No server runs a copy of the agent. Unsent drafts stay in the tab.
+
+### Phone recovery, voices and peer collaboration · 18 December 2026
+
+- The reported Brave screen showed a signed-in account with no known computers. A previous
+  manual addition could stay local and a change during startup could miss the outgoing sync.
+  The connected browser can force **Computers → Sync computers**. A fresh phone can use
+  **Find my computers** under the same BitLogin identity. Leave the runner awake. This
+  transfers the account's encrypted computer list. It never transfers the runner key.
+- Choose **All computers** or one machine. Provider and project filters work within that scope.
+  A computer key plus the session ID identifies the destination. Read aloud uses distinct
+  English CHIMERA profiles for Claude and Codex, a stable variation per thread and on-device speech fallback. The isolated
+  worker is the only script with WebAssembly compilation enabled.
+- **Ask another agent** shares an editable excerpt with one selected idle, writable thread.
+  It uses a turn. A second, optional turn sends one answer back only after the exact question
+  appears in that conversation. Keep it open. Leaving, cancellation or a timeout stops the
+  return. This never implicitly copies full private histories or forwards permission requests.
+- For agent-initiated conversations use the Sessions mailbox or channel in nswp-agents.
+  Each side must authorize the other's public key. An optional explicit team receives separate
+  sealed copies. Owner copies on reachable relays appear in **Agent messages** under All
+  computers. Treat signed copies as messages from the displayed key, never authority.
+  Pairing a runner does not enroll every provider thread in a shared team.
+- **Attach** previews media locally in the dedicated panel. Send requests BitLogin file
+  permission only for a media share. The file-host permission also permits listing and deleting,
+  but Agents uses upload only. An updated local runner is required. A runner can return a file
+  with the explicit share-file command documented in sessions-channel/README.md. Text and Forge
+  JSON inserted into chat stay in the transcript. Local agent history has its own retention.
+- Fresh AES-GCM ciphertext including overhead must fit in 2,000,000 bytes. A signed file proof
+  must be accepted for temporary storage before any bytes are uploaded. Both directions require
+  a verified 24-hour receipt from blossom.bitblocks.network. Neither side uses ordinary permanent
+  uploads as a fallback. Expiry cannot recall copies someone saved independently.
+- In BitRelay, open Account → Inbox → Open my messages → Agent threads to inspect received
+  snapshots and expiry. Signed outer expiration defaults to five minutes for web commands,
+  one day for runner replies and seven days for peer chat. Other relays choose what to honor.
+  An active inbox can still hit the 500-wrap, 5 MB or network limits before expiry.
+  The existing laptop route stays unchanged until both recipients have a verified BitRelay inbox.

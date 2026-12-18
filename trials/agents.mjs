@@ -197,7 +197,7 @@ const browser = await pw.chromium.launch({ channel: "chrome", headless: true, ar
 // The relay's address, reached through the trial: each socket a page opens to it is one to the relay on this machine.
 const relayed = { opened: 0 };
 /** A browser context of the trial's: its pages served from this build, the relay reached, `seed` kept for the site. */
-async function contextWith(seed, viewport) {
+async function contextWith(seed, viewport, shelf) {
   const ctx = await browser.newContext({ ignoreHTTPSErrors: true, viewport, reducedMotion: "reduce" });
   await ctx.addInitScript((seed) => {
     window.__refused = [];
@@ -215,6 +215,9 @@ async function contextWith(seed, viewport) {
       ws.onMessage((raw) => {
         let m;
         try { m = JSON.parse(String(raw)); } catch { return; }
+        if (shelf && m[0] === "EVENT" && m[1].kind === 30078 && core.verifyEvent(m[1])) shelf.event = m[1];
+        if (shelf?.event && m[0] === "REQ" && m[2]?.["#d"]?.includes("bitportal/settings"))
+          ws.send(JSON.stringify(["EVENT", m[1], shelf.event]));
         if (m[0] === "EVENT") return ws.send(JSON.stringify(["OK", m[1]?.id, true, ""]));
         if (m[0] === "REQ") ws.send(JSON.stringify(["EOSE", m[1]]));
       });
@@ -247,7 +250,7 @@ const ctx = await contextWith(SIGNED_IN, { width: 1440, height: 900 });
 const page = await ctx.newPage();
 const errors = [];
 page.on("pageerror", (e) => errors.push(String(e).slice(0, 200)));
-const wait = (ms) => page.waitForTimeout(ms);
+const wait = (ms) => new Promise(resolve => setTimeout(resolve, ms));
 const until = async (ask, ms = 15000) => { const end = Date.now() + ms; for (;;) { const got = await Promise.resolve().then(ask).catch(() => null); if (got || Date.now() > end) return got; await wait(150); } };
 const hud = page.locator(".shell-menu");
 /** A real press at the middle of something, once it stands still. */
@@ -382,6 +385,39 @@ async function allowAgain() {
  * a row for it; one press signs in at the sign-in address, and the computer's sessions come with no other press.
  * The tab stays up when put away, a session opens there, and it all fits the window.
  */
+async function phoneRestore() {
+  const shelf = {};
+  const signed = { ...SIGNED_IN, "bitportal:asks": JSON.stringify(["messages"]), "trial:auth": "true" };
+  const laptop = await contextWith(signed, { width: 1280, height: 720 }, shelf);
+  const phone = await contextWith(signed, { width: 390, height: 844 }, shelf);
+  try {
+    const mobile = await phone.newPage();
+    await mobile.goto(PORTAL + "/agents/");
+    await mobile.locator('[data-action="agents-sync"]').waitFor();
+    const page = await laptop.newPage();
+    await page.goto(PORTAL + "/agents/");
+    await page.getByText("Connect an older host", { exact: true }).click();
+    await page.locator("#actions input").fill(HOST + " " + RELAY);
+    await page.locator("#actions form button").click();
+    check("desktop: a legacy pairing immediately syncs as encrypted settings", await until(() =>
+      shelf.event && !shelf.event.content.includes(HOST) && shelf.event.pubkey === OWNER));
+    await mobile.locator('[data-action="agents-sync"]').click();
+    check("new phone: restore over an encrypted relay and reach the same runner", await until(async () =>
+      await mobile.locator("[data-thread]").count() >= 4, 20000), (await mobile.locator("body").innerText()).slice(0, 320));
+    await mobile.evaluate(key => {
+      const list = JSON.parse(localStorage.getItem("bitportal:agent-hosts"));
+      localStorage.setItem("bitportal:agent-hosts", JSON.stringify([...list, { ...list[0], pubkey: key, name: "Other computer" }]));
+      dispatchEvent(new StorageEvent("storage", { key: "bitportal:agent-hosts" }));
+    }, PAIR_HOST);
+    const select = mobile.locator("#machines");
+    await select.selectOption(PAIR_HOST);
+    check("phone: an offline runner never shows another machine’s threads", await mobile.locator("[data-thread]").count() === 0);
+    await select.selectOption(HOST);
+    check("phone: one computer or all", await mobile.locator("[data-thread]").count() >= 4 && await select.locator("option").count() === 3);
+    await select.selectOption("");
+  } finally { await laptop.close(); await phone.close(); }
+}
+
 async function agentsPage() {
   const hosts = [{ pubkey: HOST, owner: OWNER, name: "laptop", relays: [RELAY], addedAt: nowS() }];
   const ctx = await contextWith({ "trial:out": "true", "bitportal:asks": JSON.stringify(["messages"]), "bitportal:agent-hosts": JSON.stringify(hosts), "trial:auth": "true" }, { width: 480, height: 760 });
@@ -394,6 +430,11 @@ async function agentsPage() {
         this.onend();
       }
       abort() {}
+    };
+    const original = AudioBufferSourceNode.prototype.start;
+    AudioBufferSourceNode.prototype.start = function (...args) {
+      if (this.buffer?.sampleRate === 24000 && this.buffer.getChannelData(0).some(n => Math.abs(n) > 0.01)) window.chimera = true;
+      return original.apply(this, args);
     };
     window.SpeechSynthesisUtterance = class { constructor(text) { this.text = text; } };
     Object.defineProperty(window, "speechSynthesis", { value: {
@@ -514,7 +555,8 @@ async function agentsPage() {
   if (process.env.SHOTS) await shoot(page, "threads");
   const beforeVoice = calls().filter(c => c.step === "turn").length;
   await hud.locator(".read").last().click();
-  check("page: read aloud uses a local voice", await page.evaluate(() => !!window.spoken));
+  check("page: CHIMERA creates real local audio without using the browser voice", await until(() =>
+    page.evaluate(() => window.chimera && !window.spoken), 15000));
   await hud.locator("#voice").click();
   check("page: dictation stops reading and shows listening", await until(async () => await page.evaluate(() => !window.spoken && document.querySelector("#voice").getAttribute("aria-pressed") === "true"), 4500));
   await hud.locator("#voice").click();
@@ -523,6 +565,43 @@ async function agentsPage() {
   await hud.locator("#attach").click();
   await (await picker).setFiles({ name: "note.txt", mimeType: "text/plain", buffer: Buffer.from("Raise by 10 cm") });
   check("page: text insertion keeps the draft", await until(async () => (await hud.locator("#draft").inputValue()) === "Move the arch\n\nRaise by 10 cm", 3000));
+  if (runner) {
+    await hud.locator("#file").setInputFiles({name:"photo.png",mimeType:"image/png",buffer:Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=","base64")});
+    check("page: local photo preview and retention notice before upload", await until(() => hud.locator("#outgoing img").isVisible()) && (await hud.locator("#outgoing").innerText()).includes("24 hours"));
+    const proofs = () => page.evaluate(() => JSON.parse(localStorage.getItem("trial:signer") ?? "[]").filter(x => x.includes("24242")));
+    check("page: preview does not request file access", !(await proofs()).length);
+    const methods = [];
+    await page.route("https://blossom.bitblocks.network/**", async route => {
+      methods.push(route.request().method());
+      await route.fulfill({ status:200, headers:{"Access-Control-Allow-Origin":"*"} });
+    });
+    await send.click();
+    check("page: approved file permission but no 24-hour promise means no PUT and no send",
+      await until(async () => (await hud.locator("#status").innerText()).includes("temporary upload"),8000) &&
+      (await proofs()).includes("signed 24242") && methods.join() === "HEAD", { methods, logs:await proofs(), hint:await hud.locator("#status").innerText() });
+    await hud.locator("#outgoing button").click();
+    check("page: discard attachment without a send", !(await hud.locator("#outgoing").isVisible()) && calls().filter(c => c.step === "turn").length === beforeVoice);
+  }
+  await hud.locator(".peer").last().click();
+  check("page: choose a different agent and review before sharing", await hud.locator("#consult").isVisible() && !(await hud.locator("#consult input").isChecked()) && await hud.locator("#ask-peer").isDisabled());
+  if (runner) {
+    const options = hud.locator("#consult select");
+    const cx = await options.locator("option").filter({hasText:"Codex"}).first().getAttribute("value");
+    await options.selectOption(cx);
+    await hud.locator("#consult textarea").fill("Please check the proportions.");
+    await hud.locator("#consult input").check();
+    await hud.locator("#ask-peer").click();
+    const exchanges = () => calls().filter(c => c.step === "turn" && c.prompt?.startsWith("Agent consultation "));
+    const question = await until(() => exchanges().find(c => c.id === ids.cx),15000);
+    check("page: only the reviewed question went to the selected Codex stand-in", question?.prompt.endsWith("Please check the proportions.") && exchanges().length === 1);
+    if (question) {
+      fs.appendFileSync(rollout, item("UserMessage",question.prompt) + item("AgentMessage","The proportions are correct."));
+      check("page: the opted-in answer returns once to the original Claude stand-in",
+        await until(() => exchanges().some(c => c.id === ids.saved && c.prompt.endsWith("The proportions are correct.")),20000) &&
+        exchanges().length === 2, (await hud.locator("#exchange").innerText()).slice(0,200));
+    }
+    await press(row(new RegExp("^"+titles.saved)));
+  } else await page.keyboard.press("Escape");
   await hud.locator("#draft").fill("Only for this conversation");
   await press(row(new RegExp(`^${titles.app}`)));
   check("page: read-only conversation has a Claude link and no active composer", await hud.locator("#remote").isVisible() && !(await hud.locator("#draft").isVisible()));
@@ -532,7 +611,7 @@ async function agentsPage() {
   check("page: expand conversation for easier reading", !(await hud.locator("#groups").isVisible()) && await hud.locator("#draft").isVisible());
   await press(hud.locator("#toggle"));
   await press(hud.locator("#computers"));
-  check("page: computer settings still available", await until(() => row(/^Forget laptop here/).first().isVisible(), 4000));
+  check("page: computer settings still available", await until(() => row(/^Forget laptop on synced devices/).first().isVisible(), 4000));
   await press(row(/^Back to threads/));
   check("page: return to threads", await hud.locator("#groups").isVisible());
   const arrive = list => page.evaluate(hosts => {
@@ -846,7 +925,7 @@ try {
   await page.keyboard.press("Enter");
   check("BitLogin is asked for a relay's sign-in with messages (22242, beside 13)", (await signer()).some((n) => /^asked to sign .*\b13\b.*\b22242\b/.test(n)), (await signer()).filter((n) => n.startsWith("asked")));
   const signedBefore = (await signer()).length;
-  check("added: the computer is listed, and can be forgotten", await until(() => row(/^Forget A computer here/).first().isVisible(), 10000), await hud.locator("button:visible").allInnerTexts());
+  check("added: the computer is listed, and can be forgotten", await until(() => row(/^Forget A computer on synced devices/).first().isVisible(), 10000), await hud.locator("button:visible").allInnerTexts());
   check(
     "its relay wants the visitor signed in, and their signer won't sign that: the computer says so",
     await until(async () => /A computer: This relay wants you signed in to it, and your sign-in address won't sign that yet/.test(await menuText()), 20000),
@@ -934,7 +1013,7 @@ try {
 
   // ---- Forget.
   await goTab(/^Agents/);
-  await press(row(/^Forget laptop here/));
+  await press(row(/^Forget laptop on synced devices/));
   check("Forget, pressed: the computer and its sessions are gone", await until(async () => !/laptop: online/.test(await menuText()) && (await row(titles.saved).count()) === 0, 5000), (await menuText()).slice(0, 700));
 
   const refused = [];
@@ -945,6 +1024,7 @@ try {
   await ctx.close();
   await allowAgain();
   await agentsPage();
+  await phoneRestore();
   await addPage();
   await headset();
   // A host older than nswp-agents A1 takes no `status`, which Agents asks once a page to tell an old host from a new
