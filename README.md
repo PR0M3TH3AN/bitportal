@@ -18,6 +18,10 @@ lobby or a world would need to agree with it on is in
 [how worlds are found](https://github.com/PR0M3TH3AN/Nostr-Spatial-Web-Protocol--NSWP-/blob/main/protocol/08-lists.md) for how a world gets a door, and
 [what a world owes a visitor](https://github.com/PR0M3TH3AN/Nostr-Spatial-Web-Protocol--NSWP-/blob/main/protocol/09-what-a-world-owes.md) to build one.
 
+## Public usage totals
+
+The official homepage, lobby and approved public world visits count 10 and 30 visible seconds. Use the on-page switch to turn this off across Portal and Forge. Private routes, plain mode and custom relay settings are excluded. The counter sends only an app, a broad category, a milestone and the format version to BitPulse. It includes no account, search terms, saved doors or page address.
+
 ## Optional lobby performance check
 
 On the official lobby page at `/doors/`, open Settings and choose **Run check**. Keep the tab visible for ten seconds. The result shows browser callback cadence, the longest gap and how many gaps exceeded 50 milliseconds. This measures the lobby on this device. It cannot establish headset or world frame rates.

@@ -3,12 +3,18 @@
  * button, and the name of whoever is signed in from this browser's own note of it. These need the protocol's code and
  * the sign-in client, which the first picture of the page doesn't.
  */
+import { countUsage } from "../shared/usage.js";
 import { attachJumpList } from "../shared/jump.js";
 import { loadSettings } from "../shared/settings.js";
 import { knownSignedIn } from "../shared/session.js";
 import { label, profileOf } from "../shared/profiles.js";
 
 export function later(jump: HTMLButtonElement, account: HTMLElement): void {
+  // Wait until the visitor can see the preference. Pause whenever a dialog covers the page.
+  const start = (): void => { countUsage("landing", () => !document.querySelector("dialog[open]")); };
+  const notice = document.querySelector("dialog.notice[open]");
+  if (notice) notice.addEventListener("close", start, { once: true });
+  else start();
   attachJumpList(jump, { relays: () => loadSettings().relays, from: "list" });
   // Someone signed in is named, from this browser's own note of it, by the name they chose: never a string of hex.
   const who = knownSignedIn();

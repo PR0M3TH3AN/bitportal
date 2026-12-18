@@ -53,3 +53,22 @@ it("closes the public list even for approved third-party frames, homes, and edit
   for (const host of ["other.test", "gallery.bitblocks.network.other.test", "forge.bitblocks.network", "starter.bitblocks.network"])
     expect(publicWorld("https://" + host, "/")).toBe(false);
 });
+
+it("counts only the exact public homepage, respects private choices and pauses behind dialogs", () => {
+  location.href = portal + "/";
+  let covered = false;
+  countUsage("landing", () => !covered);
+  const options = install.mock.calls[0][0];
+  expect(options.surface).toBe("landing");
+  expect(options.eligible()).toBe(true);
+  covered = true;
+  expect(options.eligible()).toBe(false);
+  covered = false;
+  prefs.set("nswp:unseen", "1");
+  expect(options.eligible()).toBe(false);
+  prefs.clear();
+  for (const path of ["/#private", "/?plain=1", "/doors/", "/account/", "/shell/"]) {
+    location.href = portal + path;
+    expect(options.eligible()).toBe(false);
+  }
+});
