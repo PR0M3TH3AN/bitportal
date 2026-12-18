@@ -8689,26 +8689,38 @@ function localBuilds(fn) {
   heard.addEventListener("built", fn);
   return () => heard.close();
 }
-function reloadAfresh() {
-  let gone = false;
-  const go = () => {
-    if (gone) return;
-    gone = true;
+async function reloadAfresh(ready = () => true, prepare) {
+  const url = location.href;
+  try {
+    const response = await fetch(url, { cache: "reload", credentials: "same-origin", redirect: "error", signal: AbortSignal.timeout(5e3) });
+    if (!response.ok || !response.headers.get("content-type")?.includes("text/html")) return false;
+    await response.arrayBuffer();
+    if (!ready() || prepare && !await prepare() || !ready() || location.href !== url) return false;
     leavingOnPurpose();
     location.reload();
-  };
-  try {
-    void fetch(location.href, { cache: "reload", credentials: "same-origin" }).then(go, go);
-    setTimeout(go, 4e3);
+    return true;
   } catch {
-    go();
+    return false;
   }
 }
+var valid = (v) => typeof v === "string" && /^[a-f0-9]{32}$/.test(v) ? v : null;
+var runningBuild = () => typeof document === "undefined" || !document.querySelector ? null : valid(document.querySelector('meta[name="nswp-build"]')?.content);
+async function siteBuild() {
+  for (let attempt = 0; attempt < 2; attempt++) {
+    try {
+      const r = await fetch("/nswp-build.json", { cache: "no-store", credentials: "omit", redirect: "error", referrerPolicy: "no-referrer", signal: AbortSignal.timeout(4e3) });
+      if (r.ok) return valid((await r.json())?.build);
+      if (r.status < 500) break;
+    } catch {
+    }
+  }
+  return null;
+}
 var LEAST_MS = 3e4;
-var EVERY_MS = 10 * 6e4;
+var EVERY_MS = 6e4;
 async function markOf(url) {
   try {
-    const res = await fetch(url, { method: "HEAD", cache: "no-store", credentials: "same-origin" });
+    const res = await fetch(url, { method: "HEAD", signal: AbortSignal.timeout(4e3), cache: "no-store", credentials: "same-origin" });
     if (!res.ok) return null;
     const mark = res.headers.get("etag") ?? res.headers.get("last-modified");
     return mark ? `${mark}` : null;
@@ -8718,15 +8730,18 @@ async function markOf(url) {
 }
 async function pageStamp() {
   const page = `${location.origin}${location.pathname}`;
-  const script = document.querySelector('script[type="module"][src], script[src]')?.src ?? "";
+  const script = (document.querySelector('script[type="module"][src]') ?? document.querySelector("script[src]"))?.src ?? "";
   const marks = await Promise.all([markOf(page), script && new URL(script).origin === location.origin ? markOf(script) : null]);
   return marks.every((m) => m !== null) || !script && marks[0] ? marks.join("|") : null;
 }
 function watchFresh(o = {}) {
-  const stamp2 = o.stamp ?? pageStamp;
+  const running = o.running ?? (o.stamp ? null : runningBuild());
+  const stamp2 = o.stamp ?? (running ? siteBuild : pageStamp);
   const now = o.now ?? (() => Date.now());
-  const reload = o.reload ?? reloadAfresh;
-  let first;
+  const reload = o.reload ?? (() => {
+    void reloadAfresh(() => !stopped && !o.busy?.());
+  });
+  let first = running ?? void 0;
   let stale = false;
   let told = false;
   let asked2 = -Infinity;
@@ -8744,11 +8759,11 @@ function watchFresh(o = {}) {
     asking = stamp2().catch(() => null).then((mark) => {
       asking = null;
       if (stopped) return stale;
-      if (first === void 0) {
+      if (first == null) {
         first = mark;
         return false;
       }
-      if (first === null || mark === null || mark === first) return false;
+      if (mark === null || mark === first) return false;
       stale = true;
       if (returning && !o.busy?.()) reload();
       else if (!told) {
@@ -8805,30 +8820,74 @@ function watchFresh(o = {}) {
 
 // packages/sdk/src/ui/fresh.ts
 var writing = () => {
-  const at4 = typeof document !== "undefined" ? document.activeElement : null;
+  let at4 = typeof document !== "undefined" ? document.activeElement : null;
+  while (at4?.shadowRoot?.activeElement) at4 = at4.shadowRoot.activeElement;
   return !!at4 && (at4.tagName === "INPUT" || at4.tagName === "TEXTAREA" || at4.isContentEditable === true);
 };
 function reloadWouldBreak(controls, busy) {
   return controls.view().chat.company || writing() || signingIn() || busy?.() === true;
 }
 function freshAction(controls, opts = {}) {
+  let loading = false;
+  let confirmUntil = 0;
+  const build = runningBuild();
+  const busy = () => reloadWouldBreak(controls, opts.busy);
+  const refresh = async (manual) => {
+    if (loading) return;
+    const ready = () => !document.hidden && !writing() && !signingIn() && (manual || !busy()) && (opts.safe?.() ?? true);
+    loading = true;
+    try {
+      if (ready() && await reloadAfresh(ready, opts.prepare)) return;
+      controls.say("World kept open. Finish edits and sign-in, check your connection and try again.");
+    } finally {
+      loading = false;
+      controls.add();
+    }
+  };
   const fresh = opts.fresh ?? watchFresh({
-    busy: () => reloadWouldBreak(controls, opts.busy),
+    busy,
+    reload: () => {
+      void refresh(false);
+    },
     onStale: () => {
-      controls.say("This place has been updated since you opened it. Reload for the latest: it is on your bar, and under Help.");
+      controls.say("World update available. Choose Refresh World in Help when ready.");
       controls.signal("fresh");
+      controls.add();
     }
   });
+  const confirming = () => Date.now() < confirmUntil;
+  const cancel = () => {
+    confirmUntil = 0;
+    controls.add();
+  };
+  const act = () => {
+    if (loading) return;
+    if (confirming()) {
+      cancel();
+      if (opts.fresh) fresh.reload();
+      else void refresh(true);
+    } else {
+      confirmUntil = Date.now() + 2e4;
+      controls.say("Refresh now? This leaves VR and reconnects the world. Choose Later to stay here.");
+      controls.add();
+    }
+  };
+  controls.add(
+    { id: "refresh-world", section: "help", icon: "turn", label: () => loading ? "Checking world\u2026" : confirming() ? "Refresh now" : "Refresh World", act },
+    { id: "refresh-later", section: "help", label: "Later", hidden: () => !confirming(), act: cancel }
+  );
+  if (build) controls.add({ id: "local-build", section: "help", kind: "line", label: "World build \xB7 " + build.slice(0, 10), act() {
+  } });
   return {
     id: "fresh",
     section: "help",
     icon: "turn",
     hotbar: true,
     tone: "primary",
-    label: "This place has been updated. Reload for the latest",
-    short: "Reload",
+    label: () => confirming() ? "Confirm refresh" : "Update available \xB7 Refresh World",
+    short: "Refresh",
     hidden: () => !fresh.stale,
-    act: () => fresh.reload()
+    act
   };
 }
 
@@ -26570,6 +26629,7 @@ export {
   holdUntilWarm,
   heldUntilWarm,
   skipWhileHidden,
+  runningBuild,
   watchFresh,
   freshAction,
   AGENTS_ROW,

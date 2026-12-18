@@ -385,10 +385,11 @@ writeFileSync(
     console.log(`block lists: ${lists.worlds.length} world(s), ${lists.makers.length} maker(s), from ${from} (updated ${new Date(lists.updated * 1000).toISOString()})`);
   } else console.log(`block lists: not written (${process.env.BITPORTAL_LISTS === "off" ? "BITPORTAL_LISTS=off" : "no relay answered and the site has none"})`);
 }
-const { stampPage } = await import(join(root, "vendor/nswp/nswp-core.js"));
+const { stampBuild, stampPage } = await import(join(root, "vendor/nswp/nswp-core.js"));
 const served = readFileSync(join(out, "vercel.json"), "utf8");
 const pages = (dir) => readdirSync(dir).flatMap((name) => (statSync(join(dir, name)).isDirectory() ? pages(join(dir, name)) : name.endsWith(".html") ? [join(dir, name)] : []));
 for (const page of pages(out)) writeFileSync(page, stampPage(readFileSync(page, "utf8"), `${kit ?? "0"} bitportal ${pkg.version}`, served));
+stampBuild(readdirSync(out, { recursive: true }), n => readFileSync(join(out, n)), (n, data) => writeFileSync(join(out, n), data));
 // Nothing unhashed is kept for good: every file under /chunks/ is under one caching rule, and each kept for good is
 // named by its content (scripts/kept-for-good.mjs).
 const chunkFaults = keptForGoodFaults(out);
