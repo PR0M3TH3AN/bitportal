@@ -50,6 +50,8 @@ export interface Keyboard {
     readonly open: boolean;
     /** Whether it is up for a terminal: every key sent as it is pressed. */
     readonly isLive: boolean;
+    /** Position a text prompt in a wrist workspace. Pass null to release it. */
+    dock?(surface: THREE.Mesh | null): void;
     /**
      * Speaking instead of typing. Where something can turn speech into words
      * (the visitor's own computer, or their browser), the keyboard has a Speak

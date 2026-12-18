@@ -105,6 +105,8 @@ export interface XrInputOptions {
      * doesn't also walk or turn the visitor (`XrConsole.scrolling`). Left out, never.
      */
     sticksTaken?: () => boolean;
+    /** A world can reserve horizontal movement on the left stick for tool size. */
+    leftXForTool?: () => boolean;
 }
 export interface XrInputInfo {
     comfort: Comfort;

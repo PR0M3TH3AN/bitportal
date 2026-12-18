@@ -11,14 +11,14 @@ import {
   setDrawnAtOwnSize,
   sizeSwitch,
   soundNoteAbove
-} from "./shared-YLPSXEBY.js";
+} from "./shared-CW34A5NT.js";
 import "./shared-FS7S2K2X.js";
 import {
   mountMenu,
   portHere,
   sheetOf
-} from "./shared-DKUXZ4OK.js";
-import "./shared-EQHO5E5K.js";
+} from "./shared-MAGAE4DK.js";
+import "./shared-37SWHOGB.js";
 import {
   helpWords
 } from "./shared-EGXGKKYY.js";
@@ -33,7 +33,7 @@ import {
   picturesSwitch,
   setArrivesUnseen,
   unseenSwitch
-} from "./shared-2QNWZGOQ.js";
+} from "./shared-GYYAQD76.js";
 import "./shared-36B4AUSG.js";
 import {
   BAR_FIRST,
@@ -43,12 +43,12 @@ import {
   coloursFromLook,
   mixHex,
   standardTab
-} from "./shared-D2ODOK5K.js";
+} from "./shared-5IOSNYD4.js";
 import "./shared-W7K55XR5.js";
 import {
   fullscreenAction,
   watchEscape
-} from "./shared-DONHRLAS.js";
+} from "./shared-KN6B4H3F.js";
 import {
   arriveWith,
   changeSettings,
@@ -886,41 +886,32 @@ function signInRows(below, opts) {
   const guest = () => !!state()?.named && !!state()?.guest;
   return [
     {
-      id: "world-guest",
-      section: "you",
-      kind: "line",
-      icon: "you",
-      hidden: () => !guest(),
-      label: "You're a guest. Every world in BitPortal knows it's the same guest. This account lives in this browser only.",
-      act: () => {
-      }
-    },
-    {
-      id: "world-secure",
-      section: "you",
-      icon: "key",
-      tone: "primary",
-      hidden: () => !guest() || !opts.secure,
-      label: "Secure this account",
-      short: "Secure",
-      act: () => opts.secure?.()
-    },
-    {
       id: "world-sign-in",
       section: "you",
       icon: "key",
       hidden: () => !state() || state().named && !guest() || state().signIn === "none",
-      label: () => state()?.signIn === "asking" ? "Asking your sign-in address\u2026" : state()?.signIn === "unanswered" ? "Your sign-in address didn't answer. Press to try again." : guest() ? "Sign in to an account" : `Sign in to ${where()}`,
+      label: () => state()?.signIn === "asking" ? "Asking your sign-in address\u2026" : state()?.signIn === "unanswered" ? "Your sign-in address didn't answer. Press to try again." : guest() ? "Other ways to sign in" : `Sign in to ${where()}`,
+      detail: () => guest() && state()?.signIn === "ready" ? "A passkey, a password, or a new account" : "",
       short: "Sign in",
       act: () => opts.ask()
     },
     {
+      id: "world-secure",
+      section: "you",
+      icon: "keep",
+      hidden: () => !guest() || !opts.secure,
+      label: "Keep this guest as your account",
+      detail: "It becomes a real account, with everything it has",
+      short: "Keep",
+      act: () => opts.secure?.()
+    },
+    {
       id: "world-sign-out",
       section: "you",
-      icon: "key",
-      on: () => true,
+      icon: "leave",
       hidden: () => !state()?.named || guest(),
-      label: () => `Signed in to ${where()}. Sign out here`,
+      label: "Sign out",
+      detail: () => `Here only: you become a guest in ${where()}`,
       short: "Sign out",
       act: () => below.signOut()
     }

@@ -13,12 +13,20 @@ export interface MenuBox {
     h: number;
     /** Its words, as drawn: wrapped into lines where it wraps. */
     lines?: string[];
+    /** A row's few words under its label (`UiItemView.detail`), as wrapped. */
+    detail?: string[];
     item?: UiItemView;
     card?: UiCard;
 }
 /** The sheet, laid out for one tab. */
 export interface SheetLayout {
     workspace?: true;
+    workspacePanels?: readonly {
+        x: number;
+        y: number;
+        w: number;
+        h: number;
+    }[];
     width: number;
     /** One size on every tab: what the tallest of them needs, as the flat menu's is (`sizeSheet`, ui/hud.ts). */
     height: number;

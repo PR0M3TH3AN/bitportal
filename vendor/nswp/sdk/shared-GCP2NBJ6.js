@@ -10,7 +10,7 @@ import {
 } from "./shared-BH2M6AY3.js";
 import {
   resumeFullscreen
-} from "./shared-DONHRLAS.js";
+} from "./shared-KN6B4H3F.js";
 import {
   CLIENT_WORD_MS,
   arriveAs,
@@ -3618,6 +3618,7 @@ var RoomSession = class {
    */
   setHands(hands) {
     const next = buildHands(hands);
+    if (next === this.handsWant) return;
     this.handsWant = next;
     const said = parseHands(next);
     if (handsClosedAny(said)) this.self.hands = said;
@@ -6537,6 +6538,7 @@ export {
   onFileHostsChange,
   fileFaultLine,
   fetchByHashSaying,
+  fetchAtByHash,
   VALUE_EVERY_MS,
   VALUE_MEMBERS,
   valueName,
