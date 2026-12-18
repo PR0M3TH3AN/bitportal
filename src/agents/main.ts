@@ -16,7 +16,7 @@ import { goesAsGuest } from "../shared/look.js";
 import { knownGuest, onSignedInChange, readSignedIn, signIn, signInHost } from "../shared/session.js";
 import { loadSettings } from "../shared/settings.js";
 import { readAddLink, type AddLink } from "../shared/agent-hosts.js";
-import { runSync, startSync } from "../shared/sync-run.js";
+import { startSync } from "../shared/sync-run.js";
 
 const SECTION = "agents";
 
@@ -121,6 +121,5 @@ setInterval(() => {
 document.addEventListener("visibilitychange", () => {
   if (document.visibilityState === "visible") {
     home.agents.looking();
-    if (me() && !home.agents.computers().length) void runSync();
   }
 });

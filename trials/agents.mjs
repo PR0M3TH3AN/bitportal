@@ -149,6 +149,11 @@ export function createBitLoginClient({ permissions }) {
   // Signed out (\`trial:out\`): nobody is signed in here until they press to.
   const state = short() ? { signedIn: false, needsMore: true, canAsk: true } : kept("trial:out") ? { signedIn: false, canAsk: true } : { signedIn: true, pubkey: ME, canAsk: true };
   const fns = new Set();
+  if (kept("trial:late")) addEventListener("trial:login", () => {
+    localStorage.removeItem("trial:out");
+    Object.assign(state, { signedIn:true, pubkey:ME, needsMore:false });
+    for (const fn of fns) fn(state);
+  }, { once:true });
   // A raw relay sign-in through signEvent is refused, as BitLogin refuses it: a relay's sign-in is signed only by its own
   // way, messagesAuth (BitLogin docs/message-relay-sign-in.md), and that only where the trial says (a sign-in address
   // that still won't sign it), with 22242 among what was asked for.
@@ -385,8 +390,7 @@ async function allowAgain() {
  * a row for it; one press signs in at the sign-in address, and the computer's sessions come with no other press.
  * The tab stays up when put away, a session opens there, and it all fits the window.
  */
-async function phoneRestore() {
-  const shelf = {};
+async function phoneRestore(shelf) {
   const signed = { ...SIGNED_IN, "bitportal:asks": JSON.stringify(["messages"]), "trial:auth": "true" };
   const laptop = await contextWith(signed, { width: 1280, height: 720 }, shelf);
   const phone = await contextWith(signed, { width: 390, height: 844 }, shelf);
@@ -401,9 +405,22 @@ async function phoneRestore() {
     await page.locator("#actions form button").click();
     check("desktop: a legacy pairing immediately syncs as encrypted settings", await until(() =>
       shelf.event && !shelf.event.content.includes(HOST) && shelf.event.pubkey === OWNER));
-    await mobile.locator('[data-action="agents-sync"]').click();
-    check("new phone: restore over an encrypted relay and reach the same runner", await until(async () =>
+    // This device signed in before the first pairing was published. No manual sync.
+
+    check("new phone: automatically retry the initial empty list and reach the same runner", await until(async () =>
       await mobile.locator("[data-thread]").count() >= 4, 20000), (await mobile.locator("body").innerText()).slice(0, 320));
+    // An already-open BitBrowser panel receives an account change without reloading.
+    const panel = await contextWith({ "trial:out":"true", "trial:late":"true", "trial:auth":"true",
+      "bitportal:asks": JSON.stringify(["messages"]) }, { width:1024, height:576 }, shelf);
+    try {
+      const window = await panel.newPage();
+      await window.goto(PORTAL + "/agents/");
+      await window.getByText("Sign in with BitLogin", {exact:true}).waitFor();
+      check("fresh panel: signed out, no computer stored", await window.evaluate(() => !localStorage.getItem("bitportal:agent-hosts")));
+      await window.evaluate(() => dispatchEvent(new Event("trial:login")));
+      check("fresh panel: late BitLogin sign-in restores threads without pressing sync or reloading", await until(async () =>
+        await window.locator("[data-thread]").count() >= 4, 20000));
+    } finally { await panel.close(); }
     await mobile.evaluate(key => {
       const list = JSON.parse(localStorage.getItem("bitportal:agent-hosts"));
       localStorage.setItem("bitportal:agent-hosts", JSON.stringify([...list, { ...list[0], pubkey: key, name: "Other computer" }]));
@@ -771,9 +788,9 @@ async function addPage() {
  * arch, the tab and the rows are pointed at and pressed with the right hand's trigger. The computer is already the
  * visitor's here, and BitPortal already let seal to it (a second visit).
  */
-async function headset() {
-  const hosts = [{ pubkey: HOST, owner: OWNER, name: "laptop", relays: [RELAY], addedAt: nowS() }];
-  const ctx = await contextWith({ ...SIGNED_IN, "bitportal:asks": JSON.stringify(["messages"]), "bitportal:agent-hosts": JSON.stringify(hosts), "trial:auth": "true" }, { width: 1100, height: 700 });
+async function headset(shelf) {
+  // Fresh headset, no seeded host. Its only pairing source is the laptop's encrypted note.
+  const ctx = await contextWith({ ...SIGNED_IN, "bitportal:asks": JSON.stringify(["messages"]), "trial:auth": "true" }, { width: 1100, height: 700 }, shelf);
   const page = await ctx.newPage();
   const errors = [];
   page.on("pageerror", (e) => errors.push(String(e).slice(0, 200)));
@@ -1030,9 +1047,10 @@ try {
   await ctx.close();
   await allowAgain();
   await agentsPage();
-  await phoneRestore();
+  const settingsShelf = {};
+  await phoneRestore(settingsShelf);
   await addPage();
-  await headset();
+  await headset(settingsShelf);
   // A host older than nswp-agents A1 takes no `status`, which Agents asks once a page to tell an old host from a new
   // one (that is how the tab says to update it): refusing that is the old host doing as it should.
   const refusedLines = hostLog.split("\n").filter((l) => /refused|not an owner|replay/i.test(l) && !/status/.test(l));

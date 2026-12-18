@@ -4,6 +4,7 @@
  * and their relays. Used by the shell's menu, over every world at a desk, and by the room and Cyberspace, in a
  * headset too.
  */
+import { computerSync } from "./agent-sync.js";
 import { runSync } from "./sync-run.js";
 import { DEFAULT_RELAYS } from "@nswp/core";
 import { BITRELAY } from "./agents-inbox.js";
@@ -61,19 +62,27 @@ export function homeAgents(o: HomeAgentsOptions): { agents: Agents; tab: AgentsT
     // Nothing is listened for while another page shows Agents: one page opens what comes, not two.
     ready: () => allowed() && !(o.quiet?.() ?? false),
   });
+  const restore = computerSync({
+    me: o.me,
+    available: () => !document.hidden && !o.quiet?.(),
+    hasComputers: () => hostsOf(loadAgentHosts(), o.me() ?? "").length > 0,
+    sync: runSync,
+    changed: () => tab.refresh(),
+  });
   const tab = addAgentsControls(o.controls, {
     agents,
     pubkey: o.me,
     allowed,
+    checkingComputers: restore.checking,
     async syncComputers() {
       const account = o.me();
       if (!account) return "Sign in first.";
-      const result = await runSync(true).catch(() => null);
+      const result = await restore.edit();
       if (!result || result.why === "unreadable") return "Couldn’t reach or open your encrypted settings. Check your connection and try again.";
       if (result.why === "locked") return "Unlock BitLogin and try again.";
       if (result.why || o.me() !== account) return "Changes aren’t synced yet. Try again from this device.";
-      if (!hostsOf(loadAgentHosts(), account).length) return "No saved computers found. On your connected computer, open Agents and choose Computers → Sync computers.";
-      return "Computer list synced. Open Agents on your other device and choose Find my computers.";
+      if (!hostsOf(loadAgentHosts(), account).length) return "No paired computers found yet. Make sure you’re signed in with the account you used to pair.";
+      return "Computer list synced. Your other devices check automatically at sign-in.";
     },
     again: needsAllow,
     allowAgain: async () => {
@@ -109,7 +118,8 @@ export function homeAgents(o: HomeAgentsOptions): { agents: Agents; tab: AgentsT
         tab.refresh();
         // Their computers, asked at once: a relay that turned them away before is tried afresh, now they can sign in.
         void agents.list();
-        return "Allowed. Confirm the computer on the page BitAgents opens.";
+        restore.resume();
+        return "Allowed. Your paired computers will appear here automatically.";
       }
       return answer === "blocked" ? `The window of ${where} is ready now. Press again to open it.` : "Nothing was changed: BitPortal can't send private messages to your computers.";
     },
@@ -125,6 +135,7 @@ export function homeAgents(o: HomeAgentsOptions): { agents: Agents; tab: AgentsT
   onSignedInChange(() => {
     agents.start();
     tab.refresh();
+    restore.accountChanged();
   });
   // The sign-in address asked now who is signed in, on every page that shows Agents (the shell's, over any world,
   // made none before): its answer is written down and told (above), and so is every later sign-in or sign-out, made
@@ -133,7 +144,11 @@ export function homeAgents(o: HomeAgentsOptions): { agents: Agents; tab: AgentsT
   void readSignedIn().then(() => {
     agents.start();
     tab.refresh();
+    restore.accountChanged();
   });
+  const resume = () => restore.resume();
+  window.addEventListener("online", resume);
+  document.addEventListener("visibilitychange", () => { if (!document.hidden) resume(); });
   const again = (): void => {
     agents.start();
     tab.refresh();
@@ -147,5 +162,5 @@ export function homeAgents(o: HomeAgentsOptions): { agents: Agents; tab: AgentsT
       if (allowed() && !document.hidden && o.pairing) void agents.list();
     }
   });
-  return { agents, tab, again };
+  return { agents, tab, again: () => { again(); resume(); } };
 }
