@@ -614,6 +614,8 @@ export declare class RoomSession {
     setMicrophone(track: MediaStreamTrack | null): Promise<void>;
     leave(): void;
 }
+/** @internal Presence checks the join is still wanted before opening any relay connections. */
+export declare function prepareRoom(opts: JoinOptions): Promise<RoomSession>;
 export declare const room: {
     /**
      * Join a peer-to-peer room. Other members will see your IP address, so

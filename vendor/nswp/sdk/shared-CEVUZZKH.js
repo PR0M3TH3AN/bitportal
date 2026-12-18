@@ -156,8 +156,8 @@ import {
   onFileHostsChange,
   ownHostsOnly,
   portal,
+  prepareRoom,
   refusedWords,
-  room,
   scriptAllowed,
   setOwnHostsOnly,
   showsItems,
@@ -165,7 +165,7 @@ import {
   valueJson,
   valueName,
   valueWord
-} from "./shared-GCP2NBJ6.js";
+} from "./shared-GHQJZYFH.js";
 import {
   askOwn,
   askWell,
@@ -1695,9 +1695,9 @@ function rowParts(measure, scale, item, w) {
   const icon2 = item.icon ? SHEET_LOOK.text.icon * S * scale : 0;
   const state = item.on === null ? 0 : measure(item.on ? "On" : "Off", font(scale, P.state));
   const key = item.key ? Math.max(1.6 * 0.82 * S * scale, measure(item.key, font(scale, 0.82, 400, true)) + 10) : 0;
-  const room2 = w - 2 - 2 * P.pad[1] - (icon2 ? icon2 + P.gap : 0) - (state ? state + P.gap : 0) - (key ? key + P.gap : 0);
-  const lines = wrapWords2(measure, item.label, item.tone === "primary" ? font(scale, 1, P.primaryWeight) : font(scale), room2);
-  const detail = item.detail ? wrapWords2(measure, item.detail, font(scale, P.detail), room2) : [];
+  const room = w - 2 - 2 * P.pad[1] - (icon2 ? icon2 + P.gap : 0) - (state ? state + P.gap : 0) - (key ? key + P.gap : 0);
+  const lines = wrapWords2(measure, item.label, item.tone === "primary" ? font(scale, 1, P.primaryWeight) : font(scale), room);
+  const detail = item.detail ? wrapWords2(measure, item.detail, font(scale, P.detail), room) : [];
   const h = Math.max(P.height, 2 + 2 * P.pad[0] + Math.max(icon2, lines.length * S * scale * LH + detail.length * P.detail * S * scale * LH));
   return { lines, detail, h, icon: icon2, state, key };
 }
@@ -1896,8 +1896,8 @@ function laySheet(view, sectionId, o) {
   const sLines = section ? saidLines(section) : [];
   const footTop = height - 1 - footH;
   const saysTop = footTop - SHEET_LOOK.says.after - saysNow;
-  const room2 = saysTop - stripBottom - noteH(nLines) - noteH(sLines);
-  const rowsH = Math.max(0, Math.min(1 + 2 * SHEET_LOOK.rows.pad + here.r.height, room2));
+  const room = saysTop - stripBottom - noteH(nLines) - noteH(sLines);
+  const rowsH = Math.max(0, Math.min(1 + 2 * SHEET_LOOK.rows.pad + here.r.height, room));
   const rowsAt = { y: stripBottom, h: rowsH };
   const rows = here.r.boxes.map((b) => ({ ...b, x: b.x + 1 + SHEET_LOOK.rows.pad, y: b.y + stripBottom + 1 + SHEET_LOOK.rows.pad }));
   let y = stripBottom + rowsH;
@@ -2123,9 +2123,9 @@ function drawSheet(g, view, L, o) {
       g.fillRect(1, y0, L.width - 2, F);
     }
     if (L.rowsContent > L.rowsAt.h + 0.5) {
-      const room2 = L.rowsAt.h - 2;
-      const bh = Math.max(24, room2 * room2 / L.rowsContent);
-      const by = L.rowsAt.y + 1 + scroll / (L.rowsContent - L.rowsAt.h) * (room2 - bh);
+      const room = L.rowsAt.h - 2;
+      const bh = Math.max(24, room * room / L.rowsContent);
+      const by = L.rowsAt.y + 1 + scroll / (L.rowsContent - L.rowsAt.h) * (room - bh);
       box(L.width - 7, by, 4, bh, 2);
       g.fillStyle = acc(0.5);
       g.fill();
@@ -2718,20 +2718,20 @@ function wrapRuns(m, text, f, first, width, urls) {
   const rows = [];
   let row = [];
   const said = (runs) => runs.map((r) => r.text).join("");
-  const room2 = () => rows.length ? width : first;
+  const room = () => rows.length ? width : first;
   for (const word of words.filter((w) => w.length)) {
     const tried = row.length ? [...row, { text: " " }, ...word] : word;
-    if (m(said(tried), f) <= room2() + 0.01) row = tried;
+    if (m(said(tried), f) <= room() + 0.01) row = tried;
     else {
       if (row.length) rows.push(row);
       row = [];
-      if (m(said(word), f) <= room2() + 0.01) row = [...word];
+      if (m(said(word), f) <= room() + 0.01) row = [...word];
       else
         for (const run2 of word)
           for (const ch of [...run2.text]) {
             const last = row.at(-1);
             const next = last && last.link === run2.link ? [...row.slice(0, -1), { ...last, text: last.text + ch }] : [...row, { ...run2, text: ch }];
-            if (row.length && m(said(next), f) > room2() + 0.01) {
+            if (row.length && m(said(next), f) > room() + 0.01) {
               rows.push(row);
               row = [{ ...run2, text: ch }];
             } else row = next;
@@ -2782,10 +2782,10 @@ function layChat(view, side, o) {
   const writeW = width - 2 - 2 * C.form.pad - C.form.gap - sendW;
   const fitted = (words) => {
     const f = font(scale, 16 / (S * scale) * scale);
-    const room2 = writeW - 22;
-    if (m(words, f) <= room2) return words;
+    const room = writeW - 22;
+    if (m(words, f) <= room) return words;
     let n = words.length;
-    while (n > 1 && m(`${words.slice(0, n).trimEnd()}\u2026`, f) > room2) n--;
+    while (n > 1 && m(`${words.slice(0, n).trimEnd()}\u2026`, f) > room) n--;
     return `${words.slice(0, n).trimEnd()}\u2026`;
   };
   const write = { id: "chat-write", kind: "field", x: 1 + C.form.pad, y: formY + 1 + C.form.pad, w: writeW, h: C.form.box, lines: [feed ? "Write a post" : suggestion ? fitted(suggestion.replace(/\s+/g, " ")) : side === "letters" ? `Write to ${view.letters.with}, privately` : "Write to the room"] };
@@ -6543,14 +6543,14 @@ function createSaidLine(controls) {
     c.setTransform(SHARP, 0, 0, SHARP, 0, 0);
     c.clearRect(0, 0, SAID_LINE.px, canvas.height / SHARP);
     c.font = `500 ${TEXT}px ${SHEET_LOOK.text.family}`;
-    const room2 = SAID_LINE.px - 2 * PAD[1] - 4;
+    const room = SAID_LINE.px - 2 * PAD[1] - 4;
     const rows = [];
     let line = "";
     const asks = !!more && !opened;
     const most = opened ? SAID_LINE.opened : SAID_LINE.rows;
     for (const word of `${words}${asks ? " More" : ""}`.replace(/\s+/g, " ").trim().split(" ")) {
       const next = line ? `${line} ${word}` : word;
-      if (!line || c.measureText(next).width <= room2) line = next;
+      if (!line || c.measureText(next).width <= room) line = next;
       else {
         rows.push(line);
         line = word;
@@ -6560,7 +6560,7 @@ function createSaidLine(controls) {
     if (rows.length > most) {
       rows.length = most;
       let last = rows[most - 1];
-      while (last && c.measureText(`${last}\u2026`).width > room2)
+      while (last && c.measureText(`${last}\u2026`).width > room)
         last = last.slice(0, -1);
       rows[most - 1] = `${last.trimEnd()}\u2026`;
     }
@@ -12405,8 +12405,8 @@ function createPresence(d) {
   d.camera.add(listener);
   let voicesInRoom = false;
   const placeVoices = () => {
-    const room2 = d.sounds?.room;
-    const want = !!room2?.reverb && room2.input.context === listener.context;
+    const room = d.sounds?.room;
+    const want = !!room?.reverb && room.input.context === listener.context;
     if (want === voicesInRoom) return;
     voicesInRoom = want;
     const out = listener.getInput();
@@ -12414,7 +12414,7 @@ function createPresence(d) {
       out.disconnect();
     } catch {
     }
-    out.connect(want ? room2.input : listener.getFilter() ?? listener.context.destination);
+    out.connect(want ? room.input : listener.getFilter() ?? listener.context.destination);
   };
   placeVoices();
   d.sounds?.onChange?.(() => placeVoices());
@@ -13353,16 +13353,18 @@ function createPresence(d) {
     d.rig.position.x += ux * (ARRIVAL_GAP - dist);
     d.rig.position.z += uz * (ARRIVAL_GAP - dist);
   };
-  const leave2 = () => {
+  let joinVersion = 0;
+  const disconnect = () => {
+    const previous = session;
+    session = null;
     if (sendTimer) clearInterval(sendTimer);
     sendTimer = void 0;
     quitting = true;
     try {
-      session?.leave();
+      previous?.leave();
     } finally {
       quitting = false;
     }
-    session = null;
     roomSay.left();
     stopScreen();
     screens.clear();
@@ -13372,8 +13374,14 @@ function createPresence(d) {
     pendingStreams.clear();
     changed();
   };
+  const leave2 = () => {
+    joinVersion++;
+    disconnect();
+  };
   const join = async (name, options = {}) => {
-    leave2();
+    const version = ++joinVersion;
+    disconnect();
+    if (version !== joinVersion) return;
     roomName = name;
     roomOpen = !!name && options.open === true;
     void listener.context.resume();
@@ -13390,6 +13398,7 @@ function createPresence(d) {
     }
     const look2 = typeof d.look === "function" ? d.look() : d.look;
     const identity = await byName(typeof d.identity === "function" ? d.identity() : d.identity);
+    if (version !== joinVersion) return;
     const rules = rulesNow();
     const invitedOnly = rules.invited ?? null;
     if (invitedOnly && !identity) throw new Error("this world is by invitation. Sign in, then join.");
@@ -13400,8 +13409,14 @@ function createPresence(d) {
     const asGuest = !!identity && identity.pass.tags.some((t) => t[0] === "nswp:guest" && t[1] === "1");
     if (asGuest && rules.takesGuests === false) throw new Error("this world doesn't take guests. Secure your account to come in.");
     const avatar = identity ? await (typeof d.avatar === "function" ? d.avatar() : d.avatar !== void 0 ? d.avatar : drawsModels() ? ownLookNote() : null) : null;
+    if (version !== joinVersion) return;
     if (identity?.device) void devicesOut().ask(whose);
-    const s = await room.join({ devicesOut: devicesOut(), ...name ? { name } : {}, ...roomOpen ? { open: true } : {}, ...look2 ? { look: look2 } : {}, ...identity ? { identity } : {}, ...avatar ? { avatar } : {}, blocked: blockedKeys(), ownerBlocked: rules.blocked, namedOnly: rules.namedOnly, invited: invitedOnly, ...rules.takesGuests === false ? { takesGuests: false } : {} });
+    const s = await prepareRoom({ devicesOut: devicesOut(), ...name ? { name } : {}, ...roomOpen ? { open: true } : {}, ...look2 ? { look: look2 } : {}, ...identity ? { identity } : {}, ...avatar ? { avatar } : {}, blocked: blockedKeys(), ownerBlocked: rules.blocked, namedOnly: rules.namedOnly, invited: invitedOnly, ...rules.takesGuests === false ? { takesGuests: false } : {} });
+    if (version !== joinVersion) {
+      s.leave();
+      return;
+    }
+    s.start();
     session = s;
     roomSay.attach(s);
     if (!offsetApplied) {
@@ -13526,6 +13541,7 @@ function createPresence(d) {
       if (a) attachAudio(a, stream);
     });
     if (micTrack) await s.setMicrophone(micTrack);
+    if (version !== joinVersion) return;
     sendTimer = setInterval(() => s.sendPose(ownPose()), SEND_EVERY_MS);
     changed();
   };
@@ -15920,21 +15936,21 @@ function addRoomControls(controls, presence, opts = {}) {
     travelling: () => ({ joined: !!presence.session && !presence.roomPrivate, mic: !!presence.session && !presence.roomPrivate && presence.micOn, blocked: presence.newlyBlocked() })
   };
 }
-async function joinAgain(room2, steps) {
-  if (!room2.session) return false;
-  const mic = room2.micOn;
-  const name = room2.roomName;
-  const open = !!name && !room2.roomPrivate;
+async function joinAgain(room, steps) {
+  if (!room.session) return false;
+  const mic = room.micOn;
+  const name = room.roomName;
+  const open = !!name && !room.roomPrivate;
   steps.stopWatching();
-  room2.leave();
+  room.leave();
   try {
-    await room2.join(name, open ? { open } : {});
+    await room.join(name, open ? { open } : {});
   } catch {
     steps.tell("You left the room, and joining it again didn't work. Join it again from here.");
     return false;
   }
   const heard = mic ? await steps.microphone().catch(() => false) : true;
-  const seen = room2.session?.self.guest ? "The room sees a guest now." : `The room sees you as ${room2.session?.self.name} now.`;
+  const seen = room.session?.self.guest ? "The room sees a guest now." : `The room sees you as ${room.session?.self.name} now.`;
   steps.tell(heard ? seen : `${seen} Your microphone is off now: the browser didn't allow it. Mic, beside Leave, turns it on.`);
   return true;
 }
@@ -22327,7 +22343,7 @@ function laySign(measure, lines) {
   const font2 = (px, bold = false) => `${bold ? "bold " : ""}${px}px system-ui, sans-serif`;
   const [title = "", address = "", note = ""] = lines;
   const rowsOf = (text, px, bold, alpha2) => text ? wrapWhole(measure, text, font2(px, bold), SIGN.across).map((t) => ({ text: t, px, bold, alpha: alpha2 })) : [];
-  const room2 = SIGN.h - 2 * SIGN.pad;
+  const room = SIGN.h - 2 * SIGN.pad;
   const tall = (rs) => rs.reduce((h, r) => h + r.px * 1.18, 0);
   let rows = [];
   search: for (const tp of SIGN.title) {
@@ -22335,15 +22351,15 @@ function laySign(measure, lines) {
     for (const ap of SIGN.address) {
       const addressRows = rowsOf(address, ap, false, 0.82);
       const all = [...titleRows, ...addressRows, ...rowsOf(note, SIGN.note, false, 0.7)];
-      if (tall(all) <= room2) {
+      if (tall(all) <= room) {
         rows = all;
         break search;
       }
       rows = [...titleRows, ...addressRows];
-      if (tall(rows) <= room2) break search;
+      if (tall(rows) <= room) break search;
     }
   }
-  const step = Math.min(1.18, room2 / Math.max(1, rows.reduce((h, r) => h + r.px, 0)));
+  const step = Math.min(1.18, room / Math.max(1, rows.reduce((h, r) => h + r.px, 0)));
   let y = (SIGN.h - rows.reduce((h, r) => h + r.px * step, 0)) / 2;
   return rows.map((r) => {
     const at4 = y + r.px * step / 2;
@@ -23017,11 +23033,11 @@ function layDetails(v, measure) {
     boxes.push(back);
     y += back.h + G;
     const font2 = detailsFont("text");
-    const room2 = Math.max(1, Math.floor((footY - G - 40 - G - y) / detailsLineH(font2)));
+    const room = Math.max(1, Math.floor((footY - G - 40 - G - y) / detailsLineH(font2)));
     const lines = wrapWhole(measure, markdownToText(d.description), font2, inner);
-    for (let i = 0; i < lines.length; i += room2) aboutPages.push(lines.slice(i, i + room2));
+    for (let i = 0; i < lines.length; i += room) aboutPages.push(lines.slice(i, i + room));
     const at4 = Math.min(v.aboutPage, Math.max(0, aboutPages.length - 1));
-    boxes.push({ id: "about-text", x: P, y, w: inner, h: room2 * detailsLineH(font2), lines: aboutPages[at4] ?? [] });
+    boxes.push({ id: "about-text", x: P, y, w: inner, h: room * detailsLineH(font2), lines: aboutPages[at4] ?? [] });
     if (aboutPages.length > 1) {
       const py = footY - G - 40;
       boxes.push({ id: "page-prev", x: P, y: py, w: 140, h: 40, lines: ["Previous"] });
