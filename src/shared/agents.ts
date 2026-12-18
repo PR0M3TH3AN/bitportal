@@ -92,6 +92,22 @@ export interface HostView {
   heardAt: number;
   /** Something keeps it from being reached: in a few words. "" for nothing. */
   trouble: string;
+  /** Asked, and no answer in 10 s: it is off, or its host isn't running. */
+  silent: boolean;
+  /** When it last answered, on this device, in seconds (0: never). */
+  seenAt: number;
+  /** Its host answers its list but not `status`: older than pairing, and wants updating. */
+  outdated: boolean;
+  /** Its host's version, as `status` says. */
+  version: string;
+}
+
+/** What a host said to a `pair`, `unpair` or `status`, or that it said nothing in time. */
+export interface HostAnswer {
+  answered: boolean;
+  ok: boolean;
+  why: string;
+  content: Record<string, unknown>;
 }
 
 /** A key that wrote to say it is one of the visitor's computers, not yet one of theirs. */
@@ -119,6 +135,11 @@ export interface Agents {
   /** Computers that wrote to say they are the visitor's. */
   offers(): HostOffer[];
   ignore(pubkey: string): void;
+  /**
+   * Ask one host something and wait for its answer: `pair` to a computer not yet theirs (its link's code), `unpair`
+   * and `status` to their own. Not answered in `ms`: `answered` false.
+   */
+  ask(host: AgentHost, verb: "pair" | "unpair" | "status", content: Record<string, unknown>, ms?: number): Promise<HostAnswer>;
   /** Ask each computer (or one) for its list, with changes to follow while the visitor looks. */
   list(host?: string): Promise<void>;
   /** Follow a session's record: now, and as it changes, while it is shown. */
@@ -154,6 +175,33 @@ const OPENED_A_MINUTE = 150;
 const NOT_OURS_KEY = "bitportal:agents-not-ours";
 const NOT_OURS_KEPT = 3000;
 
+/** A computer asked and not answered in this long is said to be off. */
+export const SILENT_MS = 10_000;
+/** When each computer last answered, on this device: what "last answered" says once it is off. */
+const SEEN_KEY = "bitportal:agent-hosts-seen";
+const seenAll = (): Record<string, number> => {
+  try {
+    const v = JSON.parse(localStorage.getItem(SEEN_KEY) ?? "{}") as unknown;
+    return v && typeof v === "object" && !Array.isArray(v) ? (v as Record<string, number>) : {};
+  } catch {
+    return {};
+  }
+};
+const seenOf = (host: string): number => {
+  const v = seenAll()[host];
+  return typeof v === "number" && Number.isFinite(v) ? v : 0;
+};
+const markSeen = (host: string, at: number): void => {
+  try {
+    const all = seenAll();
+    if ((all[host] ?? 0) >= at - 60) return;
+    all[host] = at;
+    localStorage.setItem(SEEN_KEY, JSON.stringify(all));
+  } catch {
+    /* a private window */
+  }
+};
+
 export function createAgents(o: AgentsOptions): Agents {
   const now = o.now ?? (() => Date.now());
   const sec = () => Math.floor(now() / 1000);
@@ -180,6 +228,20 @@ export function createAgents(o: AgentsOptions): Agents {
    */
   const record = new Map<string, { latest: AgentLine[]; latestFrom: number; pages: AgentLine[]; pagesTo: number; older: number; asks: AgentAsks | null; waiting: AgentLine | null }>();
   let sends = 0;
+  /** Answers waited for (`ask`), by the command's id. */
+  const awaited = new Map<string, (content: Record<string, unknown>) => void>();
+  /** Hosts asked something that aren't theirs yet (a `pair`): their relays are joined while it is waited for. */
+  const asking = new Map<string, AgentHost>();
+  /** Per host: when it was first asked on this page, and what `status` said (null: not yet; false: nothing in time). */
+  const firstAsked = new Map<string, number>();
+  const statusOf = new Map<string, { version: string } | false>();
+  const answered = (id: string | undefined, content: Record<string, unknown>): boolean => {
+    const fn = id ? awaited.get(id) : undefined;
+    if (!fn) return false;
+    awaited.delete(id!);
+    fn(content);
+    return true;
+  };
   /** The session followed now (`open`), and when it was last asked for. */
   let following: { key: string; host: string; session: string; at: number } | null = null;
   let lookedAt = 0;
@@ -248,6 +310,7 @@ export function createAgents(o: AgentsOptions): Agents {
     }
     const reply = readReply(rumor, me, seal.pubkey);
     if (!reply) return keepNotOurs(wrap.id);
+    if (reply.verb === "result" && answered(reply.answers ?? undefined, reply.content)) return;
     if (!ours) {
       if (reply.verb !== "state") return;
       const st = readState(reply.content);
@@ -262,6 +325,7 @@ export function createAgents(o: AgentsOptions): Agents {
       const st = readState(reply.content);
       const was = states.get(host);
       if (st && (!was || reply.at >= was.at)) states.set(host, { state: st, heardAt: now(), at: reply.at });
+      if (st) markSeen(host, sec());
     } else if (reply.verb === "result") {
       // Only for a command sent from this page: an older page's results have nothing here to answer.
       if (!asked || !asked.session) return;
@@ -460,7 +524,7 @@ export function createAgents(o: AgentsOptions): Agents {
   };
   const sync = (): void => {
     const want = new Set<string>();
-    if (running && o.me() && (o.ready?.() ?? true)) for (const h of o.hosts()) for (const r of relaysOf(h)) want.add(r);
+    if (running && o.me() && (o.ready?.() ?? true)) for (const h of [...o.hosts(), ...asking.values()]) for (const r of relaysOf(h)) want.add(r);
     for (const [url, c] of conns) {
       if (want.has(url)) continue;
       conns.delete(url);
@@ -511,7 +575,7 @@ export function createAgents(o: AgentsOptions): Agents {
   };
 
   // ---- Commands ----
-  const command = async (host: AgentHost, verb: AgentVerb, content: Record<string, unknown>, session: string | null, line?: string): Promise<{ ok: boolean; said: string }> => {
+  const command = async (host: AgentHost, verb: AgentVerb, content: Record<string, unknown>, session: string | null, line?: string, onId?: (id: string) => void): Promise<{ ok: boolean; said: string }> => {
     const me = o.me();
     if (!me) return { ok: false, said: "Sign in first." };
     const vault = await o.vault(me);
@@ -528,11 +592,48 @@ export function createAgents(o: AgentsOptions): Agents {
     }
     if (!wrap) return { ok: false, said: "That couldn't be sent privately." };
     sent.set(rumor.id, { host: host.pubkey, session, verb, ...(line ? { line } : {}) });
+    onId?.(rumor.id);
     const urls = relaysOf(host);
     await waitOpen(urls);
     const took = await publish(urls, wrap);
     return took ? { ok: true, said: "" } : { ok: false, said: `None of ${host.name}'s relays took it. Is one of them reachable from here?` };
   };
+  const ask = async (host: AgentHost, verb: "pair" | "unpair" | "status", content: Record<string, unknown>, ms = 10_000): Promise<HostAnswer> => {
+    // What a key that isn't theirs yet says is opened only while they look: they are, now.
+    lookedAt = now();
+    const theirs = hostKeys().has(host.pubkey);
+    if (!theirs) asking.set(host.pubkey, host), sync();
+    let id = "";
+    let got: ((c: Record<string, unknown> | null) => void) | null = null;
+    const answer = new Promise<Record<string, unknown> | null>((done) => (got = done));
+    try {
+      const r = await command(host, verb, content, null, undefined, (rid) => {
+        id = rid;
+        awaited.set(rid, (c) => got!(c));
+      });
+      if (!r.ok) return { answered: false, ok: false, why: r.said, content: {} };
+      const t = setTimeout(() => got!(null), ms);
+      const c = await answer;
+      clearTimeout(t);
+      if (!c) return { answered: false, ok: false, why: "", content: {} };
+      const res = readResult(c);
+      return { answered: true, ok: res.ok, why: res.why, content: c };
+    } finally {
+      awaited.delete(id);
+      if (!theirs) asking.delete(host.pubkey), sync();
+    }
+  };
+  /** Ask a computer's host what it is, once a page: a host older than `status` answers its list and not this. */
+  const askStatus = (h: AgentHost): void => {
+    if (statusOf.has(h.pubkey) || awaitingStatus.has(h.pubkey)) return;
+    awaitingStatus.add(h.pubkey);
+    void ask(h, "status", {}).then((r) => {
+      awaitingStatus.delete(h.pubkey);
+      statusOf.set(h.pubkey, r.answered && r.ok ? { version: typeof r.content.version === "string" ? r.content.version.slice(0, 40) : "" } : false);
+      changed();
+    });
+  };
+  const awaitingStatus = new Set<string>();
   const hostBy = (pubkey: string) => o.hosts().find((h) => h.pubkey === pubkey) ?? null;
   const listedAt = new Map<string, number>();
   const list = async (only?: string): Promise<void> => {
@@ -549,7 +650,9 @@ export function createAgents(o: AgentsOptions): Agents {
     await Promise.all(
       hosts.map(async (h) => {
         listedAt.set(h.pubkey, now());
+        if (!firstAsked.has(h.pubkey)) firstAsked.set(h.pubkey, now()), setTimeout(changed, SILENT_MS + 200);
         await command(h, "list", { watch: WATCH_S }, null);
+        askStatus(h);
       }),
     );
   };
@@ -561,7 +664,18 @@ export function createAgents(o: AgentsOptions): Agents {
         const st = states.get(host.pubkey);
         const cs = relaysOf(host).map((u) => conns.get(u));
         const trouble = !cs.length ? "No relay to reach it on." : cs.some((c) => c?.open && !c.refused) ? "" : (cs.find((c) => c?.refused)?.refused ?? (cs.some((c) => c?.open) ? "" : "Its relays can't be reached just now. They are tried again."));
-        return { host, state: st?.state ?? null, heardAt: st?.heardAt ?? 0, trouble };
+        const asked = firstAsked.get(host.pubkey) ?? 0;
+        const status = statusOf.get(host.pubkey);
+        return {
+          host,
+          state: st?.state ?? null,
+          heardAt: st?.heardAt ?? 0,
+          trouble,
+          silent: !trouble && !st && !!asked && now() - asked > SILENT_MS,
+          seenAt: seenOf(host.pubkey),
+          outdated: !!st && status === false,
+          version: status ? status.version : "",
+        };
       }),
     lines: (host, session) => {
       const k = keyOf(host, session);
@@ -616,6 +730,7 @@ export function createAgents(o: AgentsOptions): Agents {
     session: (host, session) => states.get(host)?.state.sessions.find((s) => s.id === session) ?? null,
     asking: () => [...states.entries()].filter(([h]) => hostKeys().has(h)).reduce((n, [, s]) => n + s.state.sessions.filter((x) => x.state === "asks").length, 0),
     offers: () => [...offered.values()].filter((x) => !hostKeys().has(x.pubkey) && !ignored.has(x.pubkey)),
+    ask,
     ignore: (pubkey) => {
       ignored.add(pubkey);
       offered.delete(pubkey);

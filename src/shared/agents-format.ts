@@ -14,8 +14,13 @@ import { getEventHash, isHex64, type UnsignedEvent } from "@nswp/core";
 
 export const AGENTS_KIND = 24140;
 /** What the panel asks of a host. `open` is a session's live words (phase 3 on the hosts' list, brought forward). */
-export type AgentVerb = "list" | "send" | "wake" | "open";
-export const AGENT_VERBS: readonly AgentVerb[] = ["list", "send", "wake", "open"];
+export type AgentVerb = "list" | "send" | "wake" | "open" | "pair" | "unpair" | "status";
+/**
+ * `pair` {code}: the one-time code a host with no owner showed, taken from any key while it lasts; the key that sends
+ * a good one becomes its owner. `unpair` {}: the owner lets it go. `status` {}: its version, name and relays
+ * (nswp-agents A1, agreed 2026-12-17).
+ */
+export const AGENT_VERBS: readonly AgentVerb[] = ["list", "send", "wake", "open", "pair", "unpair", "status"];
 /** What a host says back. */
 export type ReplyVerb = "state" | "result" | "messages";
 const REPLY_VERBS: readonly ReplyVerb[] = ["state", "result", "messages"];

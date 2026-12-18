@@ -7,7 +7,7 @@
 import { DEFAULT_RELAYS } from "@nswp/core";
 import type { Controls } from "nswp-sdk/ui";
 import { hostsOf, loadAgentHosts } from "./agent-hosts.js";
-import { addAgentsControls, type AgentsTab } from "./agents-controls.js";
+import { addAgentsControls, type AgentsTab, type PairOffer } from "./agents-controls.js";
 import { createAgents, type Agents } from "./agents.js";
 import { askFor, asks, knownSignedIn, needsAllow, onSignedInChange, quietVault, readSignedIn, signIn, signInHost } from "./session.js";
 
@@ -31,6 +31,9 @@ export interface HomeAgentsOptions {
   quiet?(): boolean;
   /** This page's own "Sign in" row on the tab, where no world's signer offers one (agents-controls.ts, `signInRow`). */
   signInRow?: { label(): string; press(): void };
+  /** A computer asking to be added, and what to do once that is settled (the Agents page: agents-controls.ts). */
+  pairing?(): PairOffer | null;
+  paired?(added: boolean): void;
 }
 
 /**
@@ -73,6 +76,13 @@ export function homeAgents(o: HomeAgentsOptions): { agents: Agents; tab: AgentsT
     ...(o.elsewhere ? { elsewhere: o.elsewhere } : {}),
     ...(o.quiet ? { quiet: o.quiet } : {}),
     ...(o.signInRow ? { signInRow: o.signInRow } : {}),
+    ...(o.pairing ? { pairing: o.pairing } : {}),
+    ...(o.paired ? { paired: o.paired } : {}),
+    // Computers kept here for a key other than whoever is signed in: the tab says which key to sign in as.
+    others: () => {
+      const me = o.me();
+      return [...new Set(loadAgentHosts().map((h) => h.owner))].filter((k) => k !== me).slice(0, 2);
+    },
     allow: async () => {
       const where = signInHost();
       if (o.presenting()) return `Sending private messages to your computers is one more thing ${where} asks you about, once, in a window that can't be seen from in here. Step out of the headset and press this again.`;

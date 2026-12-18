@@ -40,6 +40,7 @@
  */
 import type { EventTemplate, NostrEvent } from "@nswp/core";
 import { parseComputers } from "./computers.js";
+import { parseAgentHosts } from "./agent-hosts.js";
 
 /** NIP-78: data an application keeps for a user. Replaceable, by its `d` tag. */
 export const SETTINGS_KIND = 30078;
@@ -155,6 +156,22 @@ export const SECTIONS: Section[] = [
     unpack(arrived, kept, who) {
       const others = parseComputers(json(kept)).filter((c) => c.owner !== who);
       const theirs = parseComputers(json(arrived)).filter((c) => c.owner === who);
+      return JSON.stringify([...others, ...theirs]);
+    },
+  },
+  // The computers Agents talks to (agent-hosts.ts), the owner's of 2026-12-17: added once, on any device, they follow
+  // the account. Only the signed-in key's own, as for Your computers.
+  {
+    name: "agent-hosts",
+    key: "bitportal:agent-hosts",
+    pack(kept, _store, who) {
+      if (!who) return null;
+      const theirs = parseAgentHosts(json(kept)).filter((h) => h.owner === who);
+      return theirs.length || kept !== null ? JSON.stringify(theirs) : null;
+    },
+    unpack(arrived, kept, who) {
+      const others = parseAgentHosts(json(kept)).filter((h) => h.owner !== who);
+      const theirs = parseAgentHosts(json(arrived)).filter((h) => h.owner === who);
       return JSON.stringify([...others, ...theirs]);
     },
   },

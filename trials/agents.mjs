@@ -198,6 +198,7 @@ async function contextWith(seed, viewport) {
     } catch {}
   }, seed);
   await ctx.routeWebSocket(/^wss?:\/\//, (ws) => {
+    if (ws.url().startsWith(PAIR_RELAY)) return pairRelay(ws);
     if (!ws.url().startsWith(RELAY)) {
       ws.onMessage((raw) => {
         let m;
@@ -431,6 +432,137 @@ async function agentsPage() {
   check("page: nothing refused by its rules", refused.length === 0, refused);
   check("page: no page errors", errors.length === 0, errors);
   await ctx.close();
+}
+
+// ---- A computer whose host has no owner yet, as nswp-agents A1 makes one (agreed 2026-12-17) ----
+// Made up here, as nswp-agents agents/host-pairing a21ba1d1 answers, until that is out: a host on a relay of its own, reached through the trial, that answers `pair` with the
+// one-time code its link carries, then `status` and `list` from the key that paired, and nothing to anyone else.
+const { createRumor, createSeal, createWrap, unwrapEvent } = await import("nostr-tools/nip59");
+const PAIR_RELAY = "wss://pair.agents.test";
+const PAIR_SK = new Uint8Array(32).fill(47);
+const PAIR_HOST = core.getPublicKey(PAIR_SK);
+const PAIR_CODE = "Tr1al-c0de";
+const pairHost = { owner: "", sockets: new Set(), asked: [] };
+function pairRelay(ws) {
+  const subs = new Map();
+  const peer = { ws, subs };
+  pairHost.sockets.add(peer);
+  ws.onClose(() => pairHost.sockets.delete(peer));
+  const answer = (rumor, verb, content) => {
+    const reply = createRumor({ kind: 24140, content: JSON.stringify(content), tags: [["p", rumor.pubkey], ["verb", verb], ["e", rumor.id]] }, PAIR_SK);
+    const wrap = createWrap(createSeal(reply, PAIR_SK, rumor.pubkey), rumor.pubkey);
+    for (const p of pairHost.sockets) for (const [id, f] of p.subs) if ((f["#p"] ?? []).includes(rumor.pubkey)) p.ws.send(JSON.stringify(["EVENT", id, wrap]));
+  };
+  ws.onMessage((raw) => {
+    let m;
+    try { m = JSON.parse(String(raw)); } catch { return; }
+    if (m[0] === "REQ") return subs.set(m[1], m[2] ?? {}), ws.send(JSON.stringify(["EOSE", m[1]]));
+    if (m[0] !== "EVENT") return;
+    const ev = m[1];
+    ws.send(JSON.stringify(["OK", ev?.id, true, ""]));
+    if (ev?.kind !== 1059 || !ev.tags?.some((t) => t[0] === "p" && t[1] === PAIR_HOST)) return;
+    let rumor;
+    try { rumor = unwrapEvent(ev, PAIR_SK); } catch { return; }
+    const verb = rumor.tags.find((t) => t[0] === "verb")?.[1];
+    let c = {};
+    try { c = JSON.parse(rumor.content); } catch {}
+    pairHost.asked.push(`${verb} from ${rumor.pubkey === OWNER ? "the visitor" : "someone else"}`);
+    if (verb === "pair") {
+      if (pairHost.owner && pairHost.owner !== rumor.pubkey) return answer(rumor, "result", { ok: false, why: "this computer is already linked to another key: its owner can unlink it in Agents" });
+      if (c.code !== PAIR_CODE) return; // A1: a wrong, used or run-out code is answered with silence
+      pairHost.owner = rumor.pubkey;
+      answer(rumor, "result", { ok: true, host: "desk-pc", name: "desk-pc", version: "0.2.0 (D344)", protocol: 2, relays: [PAIR_RELAY] });
+      return answer(rumor, "state", { started: true, host: "desk-pc", at: nowS(), sessions: [] });
+    }
+    if (rumor.pubkey !== pairHost.owner) return;
+    if (verb === "status") return answer(rumor, "result", { ok: true, host: "desk-pc", name: "desk-pc", version: "0.2.0 (D344)", protocol: 2, relays: [PAIR_RELAY], kinds: ["claude", "codex"], owners: [pairHost.owner] });
+    if (verb === "list") return answer(rumor, "state", { host: "desk-pc", at: nowS(), sessions: [] });
+    if (verb === "unpair") return (pairHost.owner = ""), answer(rumor, "result", { ok: true });
+  });
+}
+
+/**
+ * The page a computer's host opens to be added: /agents/add/ with its key, one-time code, relays and name in the
+ * fragment. Nobody signed in yet; real presses only. The address is dropped at once; Sign in, then Add this computer;
+ * it is theirs, kept, and answers. Then the fixes the first screen gives: a computer that doesn't answer, and
+ * computers kept for another key.
+ */
+/** Pictures for the PR (SHOTS=<dir>): BitBrowser's panel (480×760, as in a headset), a desk and a phone. */
+async function shoot(page, name) {
+  for (const [size, vp] of [["panel", { width: 480, height: 760 }], ["desk", { width: 1280, height: 800 }], ["phone", { width: 390, height: 844 }]]) {
+    await page.setViewportSize(vp);
+    await new Promise((r) => setTimeout(r, 600));
+    await page.screenshot({ path: `${process.env.SHOTS}/${name}-${size}.png` });
+  }
+  await page.setViewportSize({ width: 480, height: 760 });
+}
+
+async function addPage() {
+  const ctx = await contextWith({ "trial:out": "true", "bitportal:asks": JSON.stringify(["messages"]), "trial:auth": "true" }, { width: 480, height: 760 });
+  const page = await ctx.newPage();
+  const errors = [];
+  page.on("pageerror", (e) => errors.push(String(e).slice(0, 200)));
+  const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+  const until = async (ask, ms = 15000) => { const end = Date.now() + ms; for (;;) { const got = await Promise.resolve().then(ask).catch(() => null); if (got || Date.now() > end) return got; await wait(150); } };
+  const hud = page.locator(".agents-page-menu");
+  const text = () => page.evaluate(() => {
+    const out = [];
+    const walk = (n) => {
+      if (n.nodeType === 3) return void out.push(n.textContent);
+      if (n.nodeType !== 1 && n.nodeType !== 11) return;
+      if (n.nodeType === 1 && (getComputedStyle(n).display === "none" || getComputedStyle(n).visibility === "hidden")) return;
+      if (n.shadowRoot) walk(n.shadowRoot);
+      for (const c of n.childNodes) walk(c);
+    };
+    const m = document.querySelector(".agents-page-menu");
+    if (m) walk(m);
+    return out.join(" ").replace(/\s+/g, " ");
+  }).catch(() => "");
+  const press = async (locator) => {
+    const one = locator.first();
+    if (!(await until(() => one.isVisible(), 20000))) return false;
+    await one.scrollIntoViewIfNeeded().catch(() => {});
+    const b = await one.boundingBox();
+    if (!b) return false;
+    await page.mouse.click(b.x + b.width / 2, b.y + b.height / 2);
+    await wait(350);
+    return true;
+  };
+  const row = (t) => hud.locator("button:visible").filter({ hasText: t });
+  const npub = core.encodeNpub(PAIR_HOST);
+  const link = `${PORTAL}/agents/add/#host=${npub}&code=${PAIR_CODE}&relays=${encodeURIComponent(PAIR_RELAY)}&name=desk-pc`;
+  const res = await page.goto(link, { timeout: 60000 });
+  check("add: /agents/add/ is served, framed by nobody", res?.status() === 200 && /frame-ancestors 'none'/.test(res?.headers()["content-security-policy"] ?? ""), res?.status());
+  check("add: the address is plain /agents/ at once: no code or key kept in history", await until(() => page.evaluate(() => location.pathname === "/agents/" && !location.hash), 10000), page.url());
+  check("add: nobody signed in, it says to sign in to add desk-pc", await until(async () => /Sign in to add desk-pc as your computer\./.test(await text()), 20000), (await text()).slice(0, 500));
+  if (process.env.SHOTS) await shoot(page, `add-signed-out`);
+  await press(row(/^Sign in, at /));
+  check("add: signed in, it asks to add desk-pc, naming its key", await until(async () => new RegExp(`Add desk-pc \\(${npub.slice(0, 10)}…${npub.slice(-4)}\\) as your computer\\?`).test(await text()), 30000), (await text()).slice(0, 500));
+  if (process.env.SHOTS) await shoot(page, `add-ask`);
+  await press(row(/^Add this computer: desk-pc/));
+  check("add: one press pairs it: the host took the visitor's key as its owner", !!(await until(() => pairHost.owner === OWNER, 20000)), pairHost.asked);
+  check("add: it is theirs, kept with their account's list", await until(() => page.evaluate((k) => JSON.parse(localStorage.getItem("bitportal:agent-hosts") ?? "[]").some((h) => h.pubkey === k && h.name === "desk-pc" && h.relays.includes("wss://pair.agents.test")), PAIR_HOST), 10000), await page.evaluate(() => localStorage.getItem("bitportal:agent-hosts")));
+  check("add: and it answers: desk-pc online, with Unlink, and no add left to ask", await until(async () => { const t = await text(); return /desk-pc: online, 0 sessions/.test(t) && !/as your computer\?/.test(t) && (await row(/^Unlink desk-pc/).count()) > 0; }, 30000), { said: (await text()).slice(0, 600), host: pairHost.asked });
+  if (process.env.SHOTS) await shoot(page, `add-added`);
+  check("add: no page errors", errors.length === 0, errors);
+  await ctx.close();
+
+  // ---- The first screen's fixes: a computer that doesn't answer, and computers kept for another key.
+  const OTHER = core.getPublicKey(new Uint8Array(32).fill(53));
+  const OFF = core.getPublicKey(new Uint8Array(32).fill(59));
+  const kept = (owner) => [{ pubkey: OFF, owner, name: "attic", relays: [PAIR_RELAY], addedAt: nowS() }];
+  const ctx2 = await contextWith({ ...SIGNED_IN, "bitportal:asks": JSON.stringify(["messages"]), "trial:auth": "true", "bitportal:agent-hosts": JSON.stringify(kept(OWNER)), "bitportal:agent-hosts-seen": JSON.stringify({ [OFF]: nowS() - 7200 }) }, { width: 480, height: 760 });
+  const p2 = await ctx2.newPage();
+  await p2.goto(`${PORTAL}/agents/`, { timeout: 60000 });
+  const t2 = () => p2.evaluate(() => { const out = []; const walk = (n) => { if (n.nodeType === 3) return void out.push(n.textContent); if (n.shadowRoot) walk(n.shadowRoot); for (const c of n.childNodes ?? []) walk(c); }; walk(document.querySelector(".agents-page-menu") ?? document.body); return out.join(" ").replace(/\s+/g, " "); }).catch(() => "");
+  const off = await until(async () => { const t = await t2(); return /attic: no answer\. Is it on, with BitPortal Agents' host running\? It last answered 2 h ago\./.test(t) ? t : null; }, 30000);
+  check("fix: a computer that doesn't answer in 10 s says so, and when it last did", !!off, (await t2()).slice(0, 500));
+  if (process.env.SHOTS) await shoot(p2, `fix-off`);
+  await p2.evaluate(([list]) => { localStorage.setItem("bitportal:agent-hosts", list); dispatchEvent(new StorageEvent("storage", { key: "bitportal:agent-hosts" })); }, [JSON.stringify(kept(OTHER))]);
+  const wrong = await until(async () => { const t = await t2(); return /Your computers here were added as npub1\S+\. Sign in as that key to see them, or add them again as this one\./.test(t) ? t : null; }, 15000);
+  check("fix: computers kept for another key say which key to sign in as", !!wrong, (await t2()).slice(0, 500));
+  if (process.env.SHOTS) await shoot(p2, `fix-wrong-key`);
+  await ctx2.close();
 }
 
 /**
@@ -684,8 +816,12 @@ try {
   await ctx.close();
   await allowAgain();
   await agentsPage();
+  await addPage();
   await headset();
-  check("the host refused nothing it was sent", !/refused|not an owner|replay/i.test(hostLog), hostLog.split("\n").filter((l) => /refused|owner|replay/i.test(l)).slice(0, 6));
+  // A host older than nswp-agents A1 takes no `status`, which Agents asks once a page to tell an old host from a new
+  // one (that is how the tab says to update it): refusing that is the old host doing as it should.
+  const refusedLines = hostLog.split("\n").filter((l) => /refused|not an owner|replay/i.test(l) && !/status/.test(l));
+  check("the host refused nothing it was sent", refusedLines.length === 0, refusedLines.slice(0, 6));
 } catch (e) {
   check("ran to the end", false, String(e).slice(0, 400));
 } finally {

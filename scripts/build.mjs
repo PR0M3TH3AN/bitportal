@@ -155,6 +155,10 @@ mkdirSync(join(out, "computers"), { recursive: true });
 cpSync(join(root, "src/computers/index.html"), join(out, "computers/index.html"));
 mkdirSync(join(out, "agents"), { recursive: true });
 cpSync(join(root, "src/agents/index.html"), join(out, "agents/index.html"));
+// The page a computer's host opens to be added (nswp-agents A1): the Agents page itself, which reads the link and goes
+// back to /agents/.
+mkdirSync(join(out, "agents/add"), { recursive: true });
+cpSync(join(root, "src/agents/index.html"), join(out, "agents/add/index.html"));
 mkdirSync(join(out, "report"), { recursive: true });
 cpSync(join(root, "src/report/index.html"), join(out, "report/index.html"));
 mkdirSync(join(out, "carry"), { recursive: true });

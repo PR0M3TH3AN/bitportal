@@ -44,7 +44,24 @@ export interface AgentsTabOptions {
    * Left out, the kit's row, as in every world.
    */
   signInRow?: { label(): string; press(): void };
+  /**
+   * A computer whose host opened this page to be added (its link: `readAddLink`), or null. Shown first, with
+   * [Add this computer], once they are signed in and have allowed Agents.
+   */
+  pairing?(): PairOffer | null;
+  /** The add is settled, added or not: no more to show. `added`: it is one of theirs now. */
+  paired?(added: boolean): void;
+  /** Keys that added computers on this device other than whoever is signed in now: the "wrong key" fix. */
+  others?(): string[];
   now?: () => number;
+}
+
+/** A computer asking to be added, from the link its host opened (nswp-agents A1). */
+export interface PairOffer {
+  pubkey: string;
+  name: string;
+  relays: string[];
+  code: string;
 }
 
 export interface AgentsTab {
@@ -67,11 +84,14 @@ function ago(sec: number, nowSec: number): string {
 export function computerWords(v: HostView, nowMs: number): string {
   const name = v.state?.host || v.host.name;
   if (v.trouble) return `${name}: ${v.trouble}`;
-  if (!v.state) return `${name}: not heard from yet`;
+  if (!v.state && v.silent)
+    return `${name}: no answer. Is it on, with BitPortal Agents' host running? ${v.seenAt ? `It last answered ${ago(v.seenAt, Math.floor(nowMs / 1000))}.` : "It hasn't answered here yet."}`;
+  if (!v.state) return `${name}: asking…`;
   const n = v.state.sessions.length;
   const heard = nowMs - v.heardAt < 10 * 60_000 ? "online" : `last heard ${ago(Math.floor(v.heardAt / 1000), Math.floor(nowMs / 1000))}`;
   const missing = Object.values(v.state.missing);
-  return `${name}: ${heard}, ${n} session${n === 1 ? "" : "s"}${v.state.cut ? " (more than fit)" : ""}${missing.length ? `. ${missing.join(" ")}` : ""}`;
+  const old = v.outdated ? ". Its host is out of date: update BitPortal Agents' host on it, for adding and unlinking from here" : "";
+  return `${name}: ${heard}, ${n} session${n === 1 ? "" : "s"}${v.state.cut ? " (more than fit)" : ""}${missing.length ? `. ${missing.join(" ")}` : ""}${old}`;
 }
 
 /** A session's row: its name, its kind, and its state. */
@@ -140,6 +160,8 @@ export function addAgentsControls(controls: Controls, o: AgentsTabOptions): Agen
     }
     const asking = me ? a.asking() : 0;
     const views = me ? a.computers() : [];
+    const offer = o.pairing?.() ?? null;
+    const others = me ? (o.others?.() ?? []) : [];
     controls.addSection({
       id,
       label: asking ? `Agents · ${asking} need${asking === 1 ? "s" : ""} you` : "Agents",
@@ -150,11 +172,17 @@ export function addAgentsControls(controls: Controls, o: AgentsTabOptions): Agen
           : o.again?.()
           ? "Allow BitPortal once more at your sign-in address. It now also signs you in to relays that ask, for your messages and your computers."
           : !me
-            ? "Sign in to see the Claude Code and Codex sessions on your computers."
+            ? offer
+              ? `Sign in to add ${offer.name} as your computer. Its Claude Code and Codex sessions then show here, and in BitBrowser.`
+              : "Sign in to see the Claude Code and Codex sessions on your computers."
             : !o.allowed()
             ? "Agents sends what you write to your own computers privately, through your sign-in address. It asks you once."
-            : views.length === 0
-              ? "Every Claude Code and Codex session on your computers, in every world. Add a computer by the npub its host prints when it starts."
+            : offer
+              ? `Add ${offer.name} (${shortNpub(offer.pubkey)}) as your computer? Its host opened this page. Add it only if you just started that host yourself.`
+              : views.length === 0 && others.length
+              ? `Your computers here were added as ${others.map((k) => shortNpub(k)).join(" or ")}. Sign in as that key to see them, or add them again as this one.`
+              : views.length === 0
+              ? "Every Claude Code and Codex session on your computers, in every world. To add a computer, install the Agents program on it (coming soon): it opens a page here to add it."
               : "Your computers and their sessions. What you write goes privately to that computer alone; relays see that a message reached it, never what it says.";
         // Whose computers: the account Agents seals as, so a computer whose host answers only its owner says why it is
         // silent when that isn't the key it knows.
@@ -195,6 +223,32 @@ export function addAgentsControls(controls: Controls, o: AgentsTabOptions): Agen
         short: "Allow",
         act: async () => controls.say(await o.allow()),
       });
+
+    if (offer)
+      add(
+        {
+          id: `${id}-pair`,
+          icon: "check",
+          tone: "primary",
+          label: `Add this computer: ${offer.name}`,
+          short: "Add",
+          act: async () => {
+            controls.say(`Asking ${offer.name}…`);
+            const r = await a.ask({ pubkey: offer.pubkey, owner: me, name: offer.name, relays: offer.relays, addedAt: 0 }, "pair", { code: offer.code }, 20_000);
+            if (!r.answered)
+              return controls.say(r.why || "No answer: the link may have expired (10 minutes) or been used. On the computer, start the host again for a new link.");
+            if (!r.ok) {
+              o.paired?.(false);
+              refresh();
+              return controls.say(`${offer.name} said no${r.why ? `: ${r.why}` : ""}.`, "Start its host again for a new link.");
+            }
+            const name = typeof r.content.name === "string" && r.content.name ? r.content.name : offer.name;
+            o.paired?.(true);
+            keep(offer.pubkey, name, offer.relays, `${name} is now your computer. Its sessions show here.`);
+          },
+        },
+        { id: `${id}-pair-no`, icon: "close", label: "Not now", act: () => (o.paired?.(false), refresh()) },
+      );
 
     for (const offer of a.offers())
       add(
@@ -237,6 +291,20 @@ export function addAgentsControls(controls: Controls, o: AgentsTabOptions): Agen
       }
     }
     if (views.length) add({ id: `${id}-again`, icon: "turn", label: "Ask your computers again", short: "Again", act: () => void a.list() });
+    // The way in for someone who already has the host's code (the orchestrator, 2026-12-17: a private repository's
+    // clone is too much for most, so it is shown only to whoever says they have it), until the Agents program is out.
+    if (!views.length)
+      add({
+        id: `${id}-have-repo`,
+        icon: "help",
+        label: "I have the nswp-agents repo",
+        short: "Repo",
+        act: () =>
+          controls.say(
+            "On the computer, run its host:",
+            "git clone git@github.com:PR0M3TH3AN/nswp-agents ~/nswp-agents && cd ~/nswp-agents && npm ci && node sessions-channel/host.mjs. It opens a page here to add it.",
+          ),
+      });
     add({
       id: `${id}-add`,
       kind: "field",
@@ -251,16 +319,32 @@ export function addAgentsControls(controls: Controls, o: AgentsTabOptions): Agen
         keep(line.pubkey, "", line.relays);
       },
     });
-    for (const v of views) add({ id: `${id}-forget-${v.host.pubkey.slice(0, 12)}`, icon: "close", label: `Forget ${v.state?.host || v.host.name} here`, act: () => forget(v.host.pubkey) });
+    for (const v of views) {
+      const name = v.state?.host || v.host.name;
+      add({
+        id: `${id}-unlink-${v.host.pubkey.slice(0, 12)}`,
+        icon: "close",
+        label: `Unlink ${name}: it stops answering you`,
+        short: "Unlink",
+        hidden: () => !v.version,
+        act: async () => {
+          const r = await a.ask(v.host, "unpair", {});
+          if (!r.answered || !r.ok) return controls.say(`${name} didn't let go${r.why ? `: ${r.why}` : ": it didn't answer"}. It is still on your list.`);
+          forget(v.host.pubkey);
+          controls.say(`Unlinked. ${name} answers nobody now, and shows a new link to add it.`);
+        },
+      });
+      add({ id: `${id}-forget-${v.host.pubkey.slice(0, 12)}`, icon: "close", label: `Forget ${name} here`, act: () => forget(v.host.pubkey) });
+    }
   };
 
-  const keep = (pubkey: string, name: string, relays: string[]): void => {
+  const keep = (pubkey: string, name: string, relays: string[], said = "Added. Asking it for its sessions."): void => {
     const me = o.pubkey();
     if (!me) return;
     const got = addAgentHost(loadAgentHosts(), { pubkey, owner: me, name: name || "A computer", relays }, now() / 1000);
     if ("why" in got) return controls.say(got.why);
     if (!storeAgentHosts(got.list)) return controls.say("This browser won't keep it: is it a private window?");
-    controls.say(`Added. Asking it for its sessions.`);
+    controls.say(said);
     a.start();
     void a.list(pubkey);
     refresh();

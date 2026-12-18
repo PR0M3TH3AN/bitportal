@@ -115,6 +115,34 @@ export function readHostLine(text: string): { pubkey: string; relays: string[] }
   return { pubkey, relays };
 }
 
+/** A computer asking to be added, from the link its host opened. */
+export interface AddLink {
+  pubkey: string;
+  name: string;
+  relays: string[];
+  code: string;
+}
+
+/**
+ * The link a host with no owner opens on its computer (nswp-agents A1, agreed 2026-12-17):
+ * `/agents/add/#host=<npub>&code=<one-time code>&relays=<wss list, commas>&name=<its name>`, all in the fragment, so
+ * the code never goes to a server. Null where it isn't one.
+ */
+export function readAddLink(hash: string): AddLink | null {
+  const q = new URLSearchParams(hash.replace(/^#/, ""));
+  const host = q.get("host") ?? "";
+  const code = q.get("code") ?? "";
+  if (!/^[A-Za-z0-9_-]{4,64}$/.test(code)) return null;
+  let pubkey = "";
+  try {
+    pubkey = host.startsWith("npub1") ? decodeNpub(host) : host.toLowerCase();
+  } catch {
+    return null;
+  }
+  if (!isPublicKey(pubkey)) return null;
+  return { pubkey, code, name: cleanHostName(q.get("name")), relays: cleanHostRelays((q.get("relays") ?? "").split(",").filter(Boolean)) };
+}
+
 function safeStorage(): Storage | null {
   try {
     return localStorage;

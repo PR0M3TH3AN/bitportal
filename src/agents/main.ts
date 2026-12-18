@@ -13,6 +13,8 @@ import { agentsMe, homeAgents } from "../shared/agents-home.js";
 import { goesAsGuest } from "../shared/look.js";
 import { knownGuest, onSignedInChange, readSignedIn, signIn, signInHost } from "../shared/session.js";
 import { loadSettings } from "../shared/settings.js";
+import { readAddLink, type AddLink } from "../shared/agent-hosts.js";
+import { runSync, startSync } from "../shared/sync-run.js";
 
 const SECTION = "agents";
 
@@ -23,6 +25,24 @@ interface AgentsPageHooks {
 }
 const hooks: AgentsPageHooks = { state: { ready: false } };
 (window as unknown as { __bitportalTest?: AgentsPageHooks }).__bitportalTest = hooks;
+
+// A computer's host opened /agents/add/ to be added (nswp-agents A1): what it asks is read from the address, and the
+// address goes back to plain /agents/ at once, so its one-time code isn't kept in history, a restored tab or a picture
+// of the address bar (BitBrowser's ask). Kept for this tab alone while it lasts (10 minutes), through a sign-in's reload.
+const PAIR_KEY = "bitportal:agents-pair";
+const PAIR_MS = 10 * 60_000;
+let pairing: AddLink | null = readAddLink(location.hash);
+if (location.hash || location.pathname !== "/agents/") history.replaceState(null, "", "/agents/");
+try {
+  if (pairing) sessionStorage.setItem(PAIR_KEY, JSON.stringify({ ...pairing, at: Date.now() }));
+  else {
+    const kept = JSON.parse(sessionStorage.getItem(PAIR_KEY) ?? "null") as (AddLink & { at: number }) | null;
+    if (kept && Date.now() - kept.at < PAIR_MS) pairing = readAddLink(`host=${kept.pubkey}&code=${encodeURIComponent(kept.code)}&name=${encodeURIComponent(kept.name)}&relays=${encodeURIComponent(kept.relays.join(","))}`);
+    else sessionStorage.removeItem(PAIR_KEY);
+  }
+} catch {
+  /* a private window: the link works until the page is read again */
+}
 
 const me = (): string | null => agentsMe(goesAsGuest());
 // The window's title says whether they are signed in (BitBrowser's ask, 2026-12-16: its Agents tab logs the title, so a
@@ -43,7 +63,7 @@ const signInHere = async (): Promise<boolean> => {
   else controls.say("You weren't signed in. Press Sign in to try again.", `Nothing was changed. Signing in is at ${signInHost()}, in its own window.`);
   return ok;
 };
-homeAgents({
+const home = homeAgents({
   controls,
   me,
   signIn: signInHere,
@@ -51,7 +71,20 @@ homeAgents({
   signInRow: { label: () => (knownGuest() ? `Secure this account, at ${signInHost()}` : `Sign in, at ${signInHost()}`), press: () => void signInHere() },
   relays: () => loadSettings().relays,
   presenting: () => false,
+  pairing: () => pairing,
+  paired: (added) => {
+    pairing = null;
+    try {
+      sessionStorage.removeItem(PAIR_KEY);
+    } catch {
+      /* nothing kept */
+    }
+    // Their computers follow their account: kept with their settings, sealed to their own key (sync.ts).
+    if (added) void runSync();
+  },
 });
+// Their settings and computers, from their account, as the room and Cyberspace keep them.
+startSync();
 
 const hud = mountMenu(portHere(controls));
 hud.element.classList.add("agents-page-menu");
@@ -67,4 +100,13 @@ up();
 addEventListener("keyup", () => setTimeout(up, 0));
 addEventListener("pointerup", () => setTimeout(up, 0));
 // Who is signed in, asked of the sign-in address now: a sign-in elsewhere on this site is seen without a press.
-void readSignedIn().finally(() => (hooks.state.ready = true));
+// The whole window is Agents, so they are looking: each computer is asked at once, as the page comes up, signs in or
+// is shown again, and one that doesn't answer says so (agents-controls.ts, `computerWords`).
+void readSignedIn().finally(() => {
+  hooks.state.ready = true;
+  home.agents.looking();
+});
+onSignedInChange(() => home.agents.looking());
+document.addEventListener("visibilitychange", () => {
+  if (document.visibilityState === "visible") home.agents.looking();
+});
