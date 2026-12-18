@@ -17203,8 +17203,10 @@ function pictureStore(o) {
     k.users = Math.max(0, k.users - 1);
     let idle = 0;
     for (const v of kept2.values()) if (v.users === 0) idle++;
+    const active = kept2.size - idle;
+    const spare2 = o.type === "pano" && active > 0 ? Math.max(0, HALL_PICTURES_MOST.desk - active) : 0;
     for (const [key, v] of kept2) {
-      if (idle <= o.keptMost) break;
+      if (idle <= o.keptMost + spare2) break;
       if (v.users > 0) continue;
       kept2.delete(key);
       v.texture.dispose();
