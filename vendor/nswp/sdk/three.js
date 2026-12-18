@@ -226,7 +226,7 @@ import {
   worldSaves,
   worldSigner,
   youCard
-} from "./shared-ESCVQISU.js";
+} from "./shared-PJYBWVIM.js";
 import {
   DOCENT_LIMITS,
   DOCENT_MESH,

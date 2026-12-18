@@ -22554,7 +22554,7 @@ function wormhole(scene, camera) {
       profile.set(p.width / 2, p.height, p.shape === "rect" ? p.height : p.spring);
       blend.value = THREE35.MathUtils.smoothstep(mix, 0.56, 0.96);
       frame3.updateWorldMatrix(true, false);
-      pane.matrix.multiplyMatrices(frame3.matrixWorld, offset.makeTranslation(0, 0, side * 9e-3));
+      pane.matrix.multiplyMatrices(frame3.matrixWorld, offset.makeTranslation(0, 0, side * (9e-3 + (surface.useOnly?.faceOffset ?? 0))));
       pane.matrixWorldNeedsUpdate = true;
       approaching = true;
     },
@@ -24919,7 +24919,7 @@ function createPortalThreshold() {
         const allowed = side === 1 || g.sides === "both";
         const radius = g.key === retained ? 1.65 : 1.4;
         if (disarmed === g.key && (Math.abs(z) < 0.35 && x < 0.2 || Math.abs(a.z * sz) < 0.35)) stillNear = true;
-        if (armed && stable && allowed && !disarmed && a.z * side > 0 && b.z * side <= 0) {
+        if (!g.useOnly && armed && stable && allowed && !disarmed && a.z * side > 0 && b.z * side <= 0) {
           const t = a.z / (a.z - b.z);
           p.lerpVectors(a, b, t);
           const top = profile.shape === "rect" ? 0 : Math.max(0, p.y - profile.spring);
@@ -24935,7 +24935,8 @@ function createPortalThreshold() {
             };
           }
         }
-        if (!allowed || x > radius || z > radius || b.y * sy < -radius || (b.y - h) * sy > radius) {
+        const face = g.useOnly ? Math.abs(b.z * sz) - g.useOnly.faceOffset * sz : z;
+        if (!allowed || x > radius || face > radius || b.y * sy < -radius || (b.y - h) * sy > radius) {
           last.covered = false;
           continue;
         }
@@ -24950,9 +24951,9 @@ function createPortalThreshold() {
         }
         const pad = margin + (last.covered ? 0.06 : 0);
         const risk = left <= r + pad / sx && right >= -r - pad / sx && low <= h + pad / sy && high >= -pad / sy;
-        last.covered = risk && (nearest2 <= pad || !!input.missingPose || !Number.isFinite(nearest2));
+        last.covered = !g.useOnly && risk && (nearest2 <= pad || !!input.missingPose || !Number.isFinite(nearest2));
         out.cover ||= last.covered;
-        const distance = Math.hypot(Math.max(0, z), x);
+        const distance = Math.hypot(Math.max(0, face), x);
         const score = distance + 0.04 * Math.abs(b.x) * sx - (retained === g.key ? 0.12 : 0);
         if (score < best && distance <= radius) {
           best = score;
@@ -25037,7 +25038,7 @@ function createPortalWalk() {
       threshold.reset("repositioned");
       probe.reset();
     },
-    update(gates, camera, renderer, rig, dt, allowed) {
+    update(gates, camera, renderer, rig, dt, allowed, panels) {
       const moved = rig.position.x !== last.x || rig.position.z !== last.z;
       last.copy(rig.position);
       for (let i = 0; i < gates.length; i++) {
@@ -25058,6 +25059,9 @@ function createPortalWalk() {
         list[i] = surface;
       }
       list.length = gates.length;
+      if (panels) {
+        for (const surface of panels) if (surface.useOnly) list.push(surface);
+      }
       camera.getWorldPosition(anchor);
       anchor.y = Math.min(anchor.y, rig.position.y + 1);
       const sample = probe.read(camera, renderer, anchor, allowed ? moved ? "move" : "auto" : "none", dt);

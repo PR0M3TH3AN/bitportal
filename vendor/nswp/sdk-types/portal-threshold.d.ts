@@ -15,6 +15,10 @@ export interface DoorSurface {
     };
     sides: "front" | "both";
     eligible: boolean;
+    /** A solid, authored door still needs its own use action. Offset is from its center to each face. */
+    useOnly?: {
+        faceOffset: number;
+    };
 }
 export interface Contact {
     key: string;
@@ -59,7 +63,7 @@ export declare function createPortalProbe(): {
 /** A gate's group origin is on the floor. Host applications supply the visible gates in scene order. */
 export declare function createPortalWalk(): {
     reset(): void;
-    update(gates: readonly PortalGate[], camera: THREE.Camera, renderer: THREE.WebGLRenderer, rig: THREE.Object3D, dt: number, allowed: boolean): {
+    update(gates: readonly PortalGate[], camera: THREE.Camera, renderer: THREE.WebGLRenderer, rig: THREE.Object3D, dt: number, allowed: boolean, panels?: readonly DoorSurface[]): {
         decision: Decision;
         index: number;
         active: number;
