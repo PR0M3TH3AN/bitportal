@@ -163,7 +163,7 @@ export function addAgentsControls(controls: Controls, o: AgentsTabOptions): Agen
       lead: () => {
         const s = a.session(host, session);
         const c = computer();
-        const where = s ? `${kindWords(s.kind)} on ${c?.state?.host || c?.host.name}${s.folder ? `, in ${s.folder}` : ""}, ${stateWords(s.state)}.` : "";
+        const where = s ? `${a.historyStatus?.(host,session).text ?? ""} · ${kindWords(s.kind)} on ${c?.state?.host || c?.host.name}${s.folder ? `, in ${s.folder}` : ""}, ${stateWords(s.state)}.` : "";
         if (s?.remote && s.can.includes("send")) return where + " Send queues a message through Claude Remote Control. Check the conversation for delivery.";
         if (s?.where === "app") return where + (s.remote
           ? " Read only here. It’s open in the Claude app. Choose Continue in Claude on the Agents tab to reply."

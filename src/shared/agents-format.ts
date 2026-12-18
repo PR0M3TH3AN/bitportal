@@ -43,6 +43,7 @@ export interface AgentSession {
   /** Where it runs: Claude's app, terminal or saved; Codex's desktop, cli or saved; or unknown. */
   where: string;
   title: string;
+  preview?: string;
   folder: string;
   state: SessionState;
   /** When it last changed, in seconds. */
@@ -223,6 +224,7 @@ export function readSession(v: unknown): AgentSession | null {
     kind: s.kind,
     where: plainWords(s.where, 20) || "unknown",
     title: plainWords(s.title, AGENTS_TITLE_CHARS),
+    ...(plainWords(s.preview, 96) ? { preview: plainWords(s.preview, 96) } : {}),
     folder: plainWords(s.folder, 300),
     state,
     updated: num(s.updated),

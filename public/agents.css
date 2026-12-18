@@ -29,6 +29,9 @@
 #threads #search { padding: 11px; margin: 4px 12px; background: var(--bitportal-raised); font-size: 16px; }
 #threads ::placeholder { color: var(--quiet); }
 #groups { flex: 1; min-height: 0; overflow: auto; padding: 6px 0; }
+#threads #groups small.excerpt { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-size: 14px; }
+#threads #recent { flex: none; padding: 4px 14px; font-size: 14px; color: var(--quiet); }
+#threads #recent button { margin-left: 8px; min-height: 40px; }
 #threads #groups h2 { font-size: 15px; margin: 15px 14px 5px; font-weight: 550; color: var(--quiet); overflow-wrap: anywhere; }
 #groups summary { cursor: pointer; padding: 10px 13px; font-size: 16px; font-weight: 620; overflow-wrap: anywhere; }
 #groups summary::marker { color: var(--quiet); }
@@ -38,10 +41,10 @@
 #threads small { display: block; margin-top: 3px; }
 #threads small.busy { color: var(--lit); }
 #threads #computers { border-top: 1px solid var(--hairline); text-align: left; padding: 15px; }
-#chat { display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr) auto; min-height: 0; min-width: 0; }
+#chat { display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: auto auto minmax(0, 1fr) auto; min-height: 0; min-width: 0; }
 #chat header { padding-left: 8px; gap: 6px; }
 #toggle { color: var(--quiet); flex: none; }
-#record { overflow: auto; min-height: 0; padding: 20px clamp(14px,4vw,52px); overflow-anchor: none; }
+#record { grid-row: 3; overflow: auto; min-height: 0; padding: 20px clamp(14px,4vw,52px); overflow-anchor: none; }
 #record > *, #chat footer { width: 100%; max-width: 760px; margin-inline: auto; }
 #threads #earlier { display: block; color: var(--lit); }
 #threads #earlier[hidden] { display: none; }

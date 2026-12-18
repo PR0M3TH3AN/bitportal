@@ -150,6 +150,7 @@ export interface Agents {
   close(): void;
   /** The visitor's words for a session, as they typed them. */
   browse?(host: string): Promise<void>;
+  historyStatus?(host: string, session: string): { text: string; loading: boolean; retry: boolean };
   detail?(host: string, session: string): ThreadDetail;
   send(host: string, session: string, text: string, model?: string): Promise<{ ok: boolean; said: string }>;
   /** Start an idle session's turn, with the waker's fixed line. */
@@ -257,7 +258,29 @@ export function createAgents(o: AgentsOptions): Agents {
     return true;
   };
   /** The session followed now (`open`), and when it was last asked for. */
-  let following: { key: string; host: string; session: string; at: number } | null = null;
+  type Follow = { key: string; host: string; session: string; at: number; pages: number; waiting: number; request: string; retry: boolean };
+  let following: Follow | null = null;
+  // Tool steps, pending local sends and delivery notices are not conversation messages.
+  function conversationCount(k: string) {
+    const r = record.get(k);
+    return r ? [...r.pages, ...r.latest].filter(l => l.who === "user" || l.who === "agent").length : 0;
+  }
+  function filled(k: string, answers: string | null | undefined, failed: boolean, before: number) {
+    const f = following;
+    if (!f || f.key !== k || !answers || f.request !== answers) return;
+    f.waiting = 0;
+    f.request = "";
+    f.retry = failed;
+    const cursor = record.get(k)?.older;
+    if (failed || !cursor || (before && cursor >= before) || f.pages >= 4 || conversationCount(k) >= 20) return;
+    const host = hostBy(f.host);
+    if (!host || host.owner !== o.me() || !running) return;
+    f.pages++;
+    f.waiting = now() + 15000;
+    f.request = "";
+    void command(host, "open", { session:f.session, before:cursor }, f.session, "page", id => { f.request = id; })
+      .then(r => { if (!r.ok && following === f) { f.waiting = 0; f.retry = true; changed(); } });
+  }
   let lookedAt = -Infinity;
   const keyOf = (host: string, session: string) => `${host}:${session}`;
   const push = (host: string, session: string, line: Omit<AgentLine, "key">, key?: string) => {
@@ -398,6 +421,7 @@ export function createAgents(o: AgentsOptions): Agents {
         // A page before what is shown, asked for once: kept before it, where it joins what is shown.
         if (!was || m.before !== (was.pages.length ? was.older : was.latestFrom)) return;
         record.set(k, { ...was, pages: [...lines, ...was.pages], pagesTo: was.pages.length ? was.pagesTo : was.latestFrom, older: m.older });
+        filled(k, reply.answers, !!m.why, m.before);
         return changed();
       }
       if ((messagesAt.get(k) ?? 0) > reply.at) return;
@@ -420,6 +444,7 @@ export function createAgents(o: AgentsOptions): Agents {
         asks: a,
         waiting,
       });
+      filled(k, reply.answers, !!m.why, 0);
       // Its state, as the record says it now, in its computer's list too: answered in the app, it needs nobody.
       const st = states.get(host);
       if (m.state && st) {
@@ -468,6 +493,10 @@ export function createAgents(o: AgentsOptions): Agents {
     }
   };
   const relaysOf = (h: AgentHost): string[] => (h.relays.length ? h.relays : o.relays()).slice(0, 8);
+  // NIP-59 creation times are randomized. Old snapshots cannot establish current state.
+  // Bound the historical replay on both the initial and authenticated subscriptions.
+  // Live replies to list/open still arrive without limits on the subscription.
+  const inbox = (me: string) => ({ kinds: [WRAP_KIND], "#p": [me], since: sec() - WRAPS_BACK_S, limit: 8 });
   const sub = `agents-${newNonce(o.random).slice(0, 8)}`;
   let running = false;
   let account: string | null = null;
@@ -485,7 +514,7 @@ export function createAgents(o: AgentsOptions): Agents {
     ws.onopen = () => {
       c.open = true;
       c.tries = 0;
-      put(ws, ["REQ", sub, { kinds: [WRAP_KIND], "#p": [me], since: sec() - WRAPS_BACK_S }]);
+      put(ws, ["REQ", sub, inbox(me)]);
       changed();
     };
     ws.onmessage = (e) => {
@@ -561,7 +590,7 @@ export function createAgents(o: AgentsOptions): Agents {
       else {
         c.refused = "";
         c.authed = true;
-        put(c.ws, ["REQ", sub, { kinds: [WRAP_KIND], "#p": [me], since: sec() - WRAPS_BACK_S }]);
+        put(c.ws, ["REQ", sub, inbox(me)]);
       }
       changed();
     });
@@ -806,8 +835,11 @@ export function createAgents(o: AgentsOptions): Agents {
       lookedAt = now();
       // Its record, now and as it changes, for OPEN_S (agents-hosts.md §2, `open`); asked again while it is shown.
       const k = keyOf(host, session);
-      following = { key: k, host, session, at: now() };
-      if (!openRefused.has(k)) await command(h, "open", { session, for: OPEN_S }, session);
+      const f: Follow = { key: k, host, session, at: now(), pages: 0, waiting: now()+15000, request: "", retry: false };
+      following = f;
+      changed();
+      const result = await command(h, "open", { session, for: OPEN_S }, session, undefined, id => { f.request = id; });
+      if (following === f && !result.ok) { f.waiting = 0; f.retry = true; changed(); }
     },
     close: () => {
       following = null;
@@ -816,6 +848,18 @@ export function createAgents(o: AgentsOptions): Agents {
       const h = hostBy(host);
       if (!h || !states.get(host)?.state.browse) return;
       await command(h, "list", { history: history.get(host)?.next ?? true }, null, "history");
+    },
+    historyStatus: (host, session) => {
+      const k = keyOf(host, session);
+      const f = following?.key === k ? following : null;
+      const count = conversationCount(k);
+      const label = count === 1 ? "1 message" : count + " messages";
+      const loading = !!f?.waiting;
+      const retry = !!f?.retry;
+      const text = loading ? count ? label + " · Syncing…" : "Syncing recent messages…"
+        : retry ? count ? label + " · Sync incomplete" : "Couldn’t sync messages"
+        : count ? label + " loaded" : "No messages yet";
+      return { text, loading, retry };
     },
     detail: (host, session) => details.get(keyOf(host, session)) ?? {},
     send: async (host, session, text, model) => {
@@ -890,6 +934,7 @@ export function createAgents(o: AgentsOptions): Agents {
           return;
         }
         const f = following;
+        if (f?.waiting && now() > f.waiting) { f.waiting = 0; f.retry = true; changed(); }
         if (f && now() - f.at >= REOPEN_MS && !openRefused.has(f.key)) {
           f.at = now();
           const h = hostBy(f.host);
