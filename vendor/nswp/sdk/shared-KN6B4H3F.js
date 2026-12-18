@@ -82,6 +82,9 @@ function resumeFullscreen(presenting = () => false) {
 }
 var isFilled = () => clientHoldsScreen() ? clientScreenFilled() : !!document.fullscreenElement;
 var canFill = () => clientHoldsScreen() || pageMayFill();
+function fullscreenState() {
+  return !canFill() ? "unavailable" : isFilled() ? "fullscreen" : "windowed";
+}
 var fullscreenWaiting = () => waiting && canFill() && !isFilled();
 function fullscreenAction(controls, presenting) {
   resumeFullscreen(presenting);
@@ -239,6 +242,7 @@ export {
   prefersFullscreen,
   holdFullscreen,
   resumeFullscreen,
+  fullscreenState,
   fullscreenWaiting,
   fullscreenAction,
   onBrowserLeftFullscreen,

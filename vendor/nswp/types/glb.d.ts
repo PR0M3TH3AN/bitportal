@@ -61,6 +61,8 @@ export type GlbRead = {
     ok: false;
     why: "not-glb" | "too-big" | "outside" | "needs-more" | "over-budget" | "unreadable";
 };
+/** How large a picture is, from its own first bytes: PNG, JPEG or WebP. Null for anything else. */
+export declare function pictureSize(b: Uint8Array): [number, number] | null;
 /**
  * How large a model is as it stands, and the colours its maker left for a holder to choose: for someone
  * describing an item made in any tool (`nswp make-item`). The box is what its meshes fill, with every node's

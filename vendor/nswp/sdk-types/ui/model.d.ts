@@ -53,7 +53,8 @@ export interface UiAction {
     hidden?: () => boolean;
     /** For something that is on or off: whether it is on now. */
     on?: () => boolean;
-    tone?: "normal" | "primary" | "warn";
+    /** A function is read again as things change, like the label: a row that is the main button only some of the time. */
+    tone?: "normal" | "primary" | "warn" | (() => "normal" | "primary" | "warn");
     /** A tile's small icon in its corner, saying something about the thing at a glance (the bag's: it is in your bag). */
     mark?: IconName | (() => IconName | null);
     /** A tile drawn greyed: not the visitor's yet (offered here). Still pressable: grey is never "unavailable". */
@@ -72,6 +73,12 @@ export interface UiAction {
     lead?: boolean;
     /** A word or two for where there is little room, such as under a hotbar key. */
     short?: Text;
+    /**
+     * A few words under a row's label, smaller, on what pressing it does ("A passkey, a password, or a new account"):
+     * for a row whose label alone wouldn't say which to choose. Not carried by the menu's port: a client drawing the
+     * menu shows the label alone.
+     */
+    detail?: Text;
     /**
      * What kind of control it is. Each kind is drawn by one small function in
      * each renderer, so a new kind is added there and nowhere else.
@@ -165,6 +172,13 @@ export interface WorldSheet {
         left: number;
         wide: number;
     }): {
+        /** Omit for a solid sheet. Only these panels intercept rays on split workspaces. */
+        panels?: readonly {
+            x: number;
+            y: number;
+            w: number;
+            h: number;
+        }[];
         fixed: WorldButton[];
         rows: WorldButton[];
         viewport: {
@@ -219,9 +233,12 @@ export interface UiWorldMenu {
      * Without `press` it is not read.
      */
     toggle?: boolean;
+    /** A workspace with dedicated controls and no pause menu can make the desk key an Arch shortcut. */
+    deskArch?: boolean;
 }
 /** The world's tile as drawn (`UiView.world`). */
 export interface UiWorldView {
+    deskArch?: boolean;
     name: string;
     icon: IconName | null;
     picture?: () => CanvasImageSource | null;
@@ -251,6 +268,8 @@ export interface UiItemView {
     /** The number key that presses it from the hotbar, or "". */
     key: string;
     short: string;
+    /** A few words under the label, smaller (`UiAction.detail`), where it has them. */
+    detail?: string;
     kind: "button" | "swatch" | "tile" | "line" | "copy" | "field" | "file" | "save" | "slider";
     /** For a "slider" row: asked for as it is drawn. Not part of what is written out as text. */
     slider?: UiSlider;

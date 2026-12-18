@@ -86,10 +86,13 @@ export declare const SHEET_LOOK: {
         readonly hoverFill: 0.13;
         readonly hoverEdge: 0.7;
         readonly onEdge: 0.8;
-        readonly primaryFill: 0.16;
-        readonly primaryEdge: 0.75;
+        readonly primaryFill: 0.26;
+        readonly primaryEdge: 0.85;
+        readonly primaryWeight: 650;
         readonly state: 0.86;
         readonly stateInk: 0.6;
+        readonly detail: 0.82;
+        readonly detailInk: 0.68;
     };
     /** A line to read. */
     readonly line: {

@@ -65,7 +65,11 @@ export declare function identityWords(): {
     label: string;
     short: string;
 };
-/** Who they are signed in as, as a card at the head of You: their picture, their name, their key. Null for a guest. */
+/**
+ * Who they are, as the card at the head of You (docs/backlog/you-menu-overhaul.md): their picture, their name and
+ * their key; or "Guest", with what that means; or that they aren't signed in. Null where no signer was named and
+ * nobody vouched for them.
+ */
 export declare function youCard(): UiCard | null;
 /**
  * Where who they are and how they look are kept: the host of the visitor's own client. Null when they came through
@@ -152,8 +156,28 @@ export declare function worldPeople(): People;
 export declare function signerAction(controls: Controls, opts?: {
     presenting?: () => boolean;
 }): UiAction;
+/**
+ * The other ways to sign in, under the main button: the sign-in address's own page (a passkey, a password, or a new
+ * account), in the panel the visitor's client draws where there is one, else its window. In a headset, its window
+ * over the world where the browser shows windows in VR (BitBrowser), else out of VR for a moment.
+ */
+export declare function otherSignInAction(controls: Controls, opts?: {
+    presenting?: () => boolean;
+}): UiAction;
+/**
+ * "Keep this guest as your account" (BitLogin's "Secure this account"): the guest becomes an account with the same
+ * key and everything it has. At a desk, the sign-in address's page in the client's panel; in a headset, its window
+ * over the world where the browser shows windows in VR (BitBrowser), else from their phone.
+ */
+export declare function keepGuestAction(controls: Controls, opts?: {
+    presenting?: () => boolean;
+}): UiAction;
+/** Another of their accounts: the sign-in address's own page for it, in the client's panel where there is one. */
+export declare function switchAccountAction(controls: Controls, opts?: {
+    presenting?: () => boolean;
+}): UiAction;
 /** What a guest account is told as it is signed in (BitLogin's docs/guest-accounts.md, G8). */
-export declare const GUEST_WORDS = "You're a guest. Every world in BitPortal knows it's the same guest. This account lives in this browser only: secure it, under You, to keep it.";
+export declare const GUEST_WORDS = "You're a guest, the same in every world, saved on this device only. To keep it, make it your account under You.";
 /**
  * Their account at the sign-in address, without leaving the world: its own pages (other accounts, the lock, the
  * password, recovery, what it keeps), in the panel the visitor's client draws over the world (client-frame.ts).
@@ -177,6 +201,14 @@ export declare function filesAction(controls: Controls, opts?: {
  * (`signer.have`). Only where there is such a panel.
  */
 export declare function libraryAction(controls: Controls, opts?: {
+    presenting?: () => boolean;
+}): UiAction;
+/**
+ * Their wallet, without leaving the world: the sign-in address's own wallet page, in the panel their client draws
+ * over the world. Where they chose BitLogin inside VR for it, its tab here (ui/vr-wallet.ts). Only where there is
+ * one or the other.
+ */
+export declare function walletAction(controls: Controls, opts?: {
     presenting?: () => boolean;
 }): UiAction;
 /**

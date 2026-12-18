@@ -63,6 +63,13 @@ export declare const SIZE_READING: {
     readonly changeMetres: 0.03;
     readonly changeSeconds: 5;
 };
+/** One frame's readings, as `sample` takes them. */
+export interface SizeSample {
+    eye: number;
+    head: readonly [number, number, number];
+    turn: readonly [number, number, number, number];
+    hands: readonly ([number, number, number] | null)[];
+}
 export interface SizeReader {
     /**
      * One frame in a headset, `dt` seconds after the last. `eye` is the head's height above the floor its visitor stands
@@ -70,6 +77,11 @@ export interface SizeReader {
      * is ([left, right], WebXR's grip space; null where it isn't tracked), all in the same space as `head`.
      */
     sample(eye: number, head: readonly [number, number, number], turn: readonly [number, number, number, number], hands: readonly ([number, number, number] | null)[], dt: number): void;
+    /**
+     * The same frame, its readings asked of `read` only when one is taken (ten a second): a frame between is only
+     * counted, with nothing worked out for it.
+     */
+    sampleWhenDue(dt: number, read: () => SizeSample): void;
     /** The size read so far, or what it began from; null until there is either. */
     readonly size: PlayerSize | null;
     /** Called with each change worth saying. Returns how to stop. */
