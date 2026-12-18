@@ -16,6 +16,7 @@
  * hand pinches and gaze-and-pinch alike (spec §21.2).
  */
 import * as THREE from "three";
+import { captureView } from "./agent-view.js";
 import { cameFromHeadset } from "../shared/came-from-headset.js";
 import { menuDoor } from "../shared/menu-door.js";
 import { ASK_AT_EACH_DOOR, latestAddressable, verifyEvent, type Offer } from "@nswp/core";
@@ -2410,6 +2411,15 @@ async function start(): Promise<void> {
   // console draws the tab, and a session's conversation is its letters view.
   const agentsHere = homeAgents({
     controls,
+    captureView: () => captureView(renderer.xr.isPresenting ? renderer.xr.getCamera() : camera,
+      location.pathname === "/walk/cyberspace/" ? "Cyberspace" : "Room", renderer.xr.isPresenting,
+      aimable().filter(mesh => byMesh.get(mesh)?.door?.view === mesh), hit => {
+        if (!hit.uv) return;
+        const x = (hit.uv.x - 0.5) * DOOR_W;
+        const y = hit.uv.y * DOOR_H - (DOOR_H - DOOR_W / 2);
+        if (y > 0 && Math.hypot(x, y) > DOOR_W / 2) return;
+        return byMesh.get(hit.object)?.door?.entry.id;
+      }),
     // BitPortal's own client's account, as on every page (agents-home.ts, `agentsMe`): the key Agents seals with.
     me: () => agentsMe(goesAsGuest()),
     signIn: () => signInHere(),
@@ -2419,6 +2429,10 @@ async function start(): Promise<void> {
     // Under the shell at a desk, the shell's menu has Agents over every world: this room's then shows it in a headset.
     quiet: () => inShell() && !renderer.xr.isPresenting,
   });
+  setInterval(() => {
+    if (!document.hidden && (renderer.xr.isPresenting ? xrConsole.section === "agents" : !inShell() && hud.own?.tab === "agents"))
+      agentsHere.agents.looking();
+  }, 1000);
   renderer.xr.addEventListener("sessionstart", () => agentsHere.again());
   renderer.xr.addEventListener("sessionend", () => agentsHere.again());
   // Their bag (NSWP-17): looked through and changed here, at home, and the one thing they hold is taken from it.

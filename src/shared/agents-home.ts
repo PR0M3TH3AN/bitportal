@@ -5,9 +5,10 @@
  * headset too.
  */
 import { DEFAULT_RELAYS } from "@nswp/core";
+import { BITRELAY } from "./agents-inbox.js";
 import type { Controls } from "nswp-sdk/ui";
-import { hostsOf, loadAgentHosts } from "./agent-hosts.js";
-import { addAgentsControls, type AgentsTab } from "./agents-controls.js";
+import { hostsOf, loadAgentHosts, withLegacyRelays } from "./agent-hosts.js";
+import { addAgentsControls, type AgentsTab, type PairOffer } from "./agents-controls.js";
 import { createAgents, type Agents } from "./agents.js";
 import { askFor, asks, knownSignedIn, needsAllow, onSignedInChange, quietVault, readSignedIn, signIn, signInHost } from "./session.js";
 
@@ -20,7 +21,7 @@ export interface HomeAgentsOptions {
   me(): string | null;
   /** This page's own sign-in press, where it has one (the room's, which reads the room again once they are in). */
   signIn?(): Promise<unknown>;
-  /** The visitor's own relays, tried as well as the usual ones for a computer that names none. */
+  /** Room relay settings for key-only computers saved before the switch to BitRelay. */
   relays(): string[];
   presenting(): boolean;
   /** Where the menu has no box to type in (a headset): ask for words the room's own way. */
@@ -31,6 +32,10 @@ export interface HomeAgentsOptions {
   quiet?(): boolean;
   /** This page's own "Sign in" row on the tab, where no world's signer offers one (agents-controls.ts, `signInRow`). */
   signInRow?: { label(): string; press(): void };
+  /** A computer asking to be added, and what to do once that is settled (the Agents page: agents-controls.ts). */
+  captureView?(): { room: string; label: string; text: string };
+  pairing?(): PairOffer | null;
+  paired?(added: boolean): void;
 }
 
 /**
@@ -48,9 +53,10 @@ export function homeAgents(o: HomeAgentsOptions): { agents: Agents; tab: AgentsT
     vault: async (me) => (allowed() ? await quietVault(me) : null),
     hosts: () => {
       const me = o.me();
-      return me ? hostsOf(loadAgentHosts(), me) : [];
+      return me ? hostsOf(loadAgentHosts(), me).map(h =>
+        withLegacyRelays(h, () => [...o.relays(), ...DEFAULT_RELAYS])) : [];
     },
-    relays: () => [...new Set([...o.relays(), ...DEFAULT_RELAYS])],
+    relays: () => [BITRELAY],
     // Nothing is listened for while another page shows Agents: one page opens what comes, not two.
     ready: () => allowed() && !(o.quiet?.() ?? false),
   });
@@ -73,6 +79,14 @@ export function homeAgents(o: HomeAgentsOptions): { agents: Agents; tab: AgentsT
     ...(o.elsewhere ? { elsewhere: o.elsewhere } : {}),
     ...(o.quiet ? { quiet: o.quiet } : {}),
     ...(o.signInRow ? { signInRow: o.signInRow } : {}),
+    ...(o.captureView ? { captureView: o.captureView } : {}),
+    ...(o.pairing ? { pairing: o.pairing } : {}),
+    ...(o.paired ? { paired: o.paired } : {}),
+    // Computers kept here for a key other than whoever is signed in: the tab says which key to sign in as.
+    others: () => {
+      const me = o.me();
+      return [...new Set(loadAgentHosts().map((h) => h.owner))].filter((k) => k !== me).slice(0, 2);
+    },
     allow: async () => {
       const where = signInHost();
       if (o.presenting()) return `Sending private messages to your computers is one more thing ${where} asks you about, once, in a window that can't be seen from in here. Step out of the headset and press this again.`;
@@ -84,7 +98,7 @@ export function homeAgents(o: HomeAgentsOptions): { agents: Agents; tab: AgentsT
         tab.refresh();
         // Their computers, asked at once: a relay that turned them away before is tried afresh, now they can sign in.
         void agents.list();
-        return "Allowed. Add a computer: paste the npub its host prints when it starts.";
+        return "Allowed. Confirm the computer on the page BitAgents opens.";
       }
       return answer === "blocked" ? `The window of ${where} is ready now. Press again to open it.` : "Nothing was changed: BitPortal can't send private messages to your computers.";
     },
@@ -113,5 +127,11 @@ export function homeAgents(o: HomeAgentsOptions): { agents: Agents; tab: AgentsT
     agents.start();
     tab.refresh();
   };
+  // Local storage events only reach other tabs. Sign-in sync can bring the first
+  // computer into this very panel after it has already started looking for one.
+  addEventListener("bitportal:synced", e => {
+    const took = (e as CustomEvent<{ took?: string[] }>).detail?.took;
+    if (Array.isArray(took) && took.includes("agent-hosts")) again();
+  });
   return { agents, tab, again };
 }

@@ -155,6 +155,10 @@ mkdirSync(join(out, "computers"), { recursive: true });
 cpSync(join(root, "src/computers/index.html"), join(out, "computers/index.html"));
 mkdirSync(join(out, "agents"), { recursive: true });
 cpSync(join(root, "src/agents/index.html"), join(out, "agents/index.html"));
+// The page a computer's host opens to be added (nswp-agents A1): the Agents page itself, which reads the link and goes
+// back to /agents/.
+mkdirSync(join(out, "agents/add"), { recursive: true });
+cpSync(join(root, "src/agents/index.html"), join(out, "agents/add/index.html"));
 mkdirSync(join(out, "report"), { recursive: true });
 cpSync(join(root, "src/report/index.html"), join(out, "report/index.html"));
 mkdirSync(join(out, "carry"), { recursive: true });
@@ -299,7 +303,11 @@ writeFileSync(
       cleanUrls: true,
       trailingSlash: true,
       // BitPortal's first address sends visitors on to the one it lives at now.
-      redirects: [{ source: "/(.*)", has: [{ type: "host", value: "bitportal.vercel.app" }], destination: "https://portal.bitblocks.network/$1", permanent: false }],
+      redirects: [
+        { source: "/(.*)", has: [{ type: "host", value: "bitportal.vercel.app" }], destination: "https://portal.bitblocks.network/$1", permanent: false },
+        // One origin for BitLogin permissions and the existing encrypted computer list.
+        { source: "/(.*)", has: [{ type: "host", value: "agents.bitblocks.network" }], destination: "https://portal.bitblocks.network/agents/", permanent: false },
+      ],
       // Cyberspace has an address of its own: a file of its own, walk/cyberspace/index.html (the room's page with its
       // own title and words), so no rewrite: with trailingSlash the host sends /walk/cyberspace on to /walk/cyberspace/,
       // and that is the file. It is a page under /walk/, so the rules for /walk/ are its rules.
@@ -334,6 +342,7 @@ writeFileSync(
         // The web app manifest (BitPortal can be added to a home screen, opening full screen): its own type. Its cache is
         // the rule for everything else here, asked for each time, so a change reaches an installed copy.
         { source: "/manifest.webmanifest", headers: [{ key: "Content-Type", value: "application/manifest+json" }] },
+        { source: "/agents.webmanifest", headers: [{ key: "Content-Type", value: "application/manifest+json" }] },
         // The operators' block lists as a file (scripts/blocked-lists.mjs): for any page or tool to read, so any origin.
         // Asked for each time, by the rule above, so a reader holding an ETag gets a 304 until the lists change.
         { source: "/lists/(.*)", headers: [{ key: "Access-Control-Allow-Origin", value: "*" }] },

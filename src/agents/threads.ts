@@ -1,0 +1,437 @@
+import { describeDrawing, readDrawing, inkPreview } from "./spatial.js";
+import { reader } from "./read-aloud.js";
+import { AGENTS_MOST_TEXT, stateWords, type AgentSession } from "../shared/agents-format.js";
+import type { Agents } from "../shared/agents.js";
+import type { Voice } from "nswp-sdk/three";
+
+const el = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
+const button = (id: string) => el<HTMLButtonElement>(id);
+const provider = (s: AgentSession) => s.kind === "codex" ? "Codex" : "Claude";
+const label = (s: AgentSession) => s.title || "Untitled thread";
+const project = (path: string) => path.split(/[\\/]/).filter(Boolean).pop() || "Other threads";
+const narrow = () => matchMedia("(max-width: 449px)").matches;
+
+/** BitBrowser's private panel. Only the host/session pair identifies a thread. Never use its title or folder. */
+export function threads(agents: Agents, settings: () => void) {
+  const panel = el("threads");
+  const draft = el<HTMLTextAreaElement>("draft");
+  const form = draft.form!;
+  const status = el("status");
+  const mic = button("voice");
+  const send = button("send");
+  const groups = el("groups");
+  const record = el("record");
+  const search = el<HTMLInputElement>("search");
+  const remote = el<HTMLAnchorElement>("remote");
+  const filters = panel.querySelectorAll<HTMLButtonElement>("nav button");
+  const drafts = new Map<string, string>();
+  const collapsed = new Set<string>();
+  const pending = new Set<string>();
+  const used = new Map<string, string>();
+  const model = el<HTMLSelectElement>("model");
+  const suggest = el("suggest");
+  let options = "";
+  let filter = "all";
+  let selected: { host: string; id: string; key: string; remote?: string } | null = null;
+  let owner: string | null = null;
+  let voice: Voice | undefined;
+  let previousList = "";
+  let previousLines = "";
+  let hint = "";
+  let loading = false;
+  let generation = 0;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const speech = reader(message => { hint = message; draw(); });
+  function stopAudio() {
+    speech.stop();
+    clearTimeout(timer);
+    voice?.cancel();
+    voice = undefined;
+    loading = false;
+  }
+  draft.maxLength = AGENTS_MOST_TEXT;
+  // Only explicit Forge documents. No network lookups, HTML injection or auto-loading of image URLs.
+  const preview = el("drawing");
+  let lastInk = "";
+  function updateInk() {
+    const tail = draft.value.split("\n").at(-1) ?? "";
+    const json = tail.startsWith('{"type":"forge-review"') ? tail : "";
+    if (lastInk === json) return;
+    lastInk = json;
+    preview.replaceChildren();
+    if (json) try { preview.append(inkPreview(readDrawing(json))); } catch { /* still editing */ }
+  }
+
+  function expand(on: boolean) {
+    panel.classList.toggle("expanded", on);
+    const toggle = button("toggle");
+    toggle.title = on ? "Show threads" : "Hide threads";
+    toggle.setAttribute("aria-label", toggle.title);
+  }
+  function clear() {
+    generation++;
+    stopAudio();
+    selected = null;
+    agents.close();
+    draft.value = hint = previousLines = "";
+    updateInk();
+    el("lines").replaceChildren();
+    status.textContent = "";
+    remote.removeAttribute("href");
+    model.replaceChildren();
+    options = "";
+    suggest.hidden = true;
+    el("prompt").textContent = "";
+    remote.hidden = form.hidden = button("earlier").hidden = true;
+    el("title").textContent = "Choose a thread";
+    el("title").title = "";
+    el("detail").textContent = "";
+    el("detail").classList.remove("spinning");
+  }
+  function choose(host: string, s: AgentSession) {
+    clear();
+    const key = host + "/" + s.id;
+    selected = { host, id: s.id, key, remote: s.remote };
+    draft.value = drafts.get(key) ?? "";
+    updateInk();
+    if (narrow()) expand(true);
+    void agents.open(host, s.id);
+    draw();
+    record.scrollTop = record.scrollHeight;
+  }
+  function list() {
+    const views = agents.computers();
+    const q = search.value.trim().toLowerCase();
+    const signature = JSON.stringify([views.map(v => [v.host.pubkey, v.state, v.trouble]), filter, q, selected?.key]);
+    if (previousList === signature) return;
+    previousList = signature;
+    const scroll = groups.scrollTop;
+    const focused = document.activeElement instanceof HTMLElement ? document.activeElement.dataset.thread : "";
+    const rows = document.createDocumentFragment();
+    let count = 0;
+    for (const v of views) {
+      const host = v.host.pubkey;
+      const sessions = (v.state?.sessions ?? []).filter(s => (filter === "all" || filter === s.kind) &&
+        [s.title, s.folder, provider(s)].some(value => value.toLowerCase().includes(q)));
+      if (!sessions.length && !v.state?.browse) continue;
+      const machine = document.createElement("h2");
+      machine.textContent = (v.state?.host || v.host.name) + (v.trouble ? " · Offline" : "");
+      rows.append(machine);
+      const folders = new Map<string, HTMLDetailsElement>();
+      for (const s of sessions.sort((a, b) => Number(b.state === "asks") - Number(a.state === "asks") || b.updated - a.updated)) {
+        let folder = folders.get(s.folder);
+        if (!folder) {
+          const group = host + "/" + s.folder;
+          const section = document.createElement("details");
+          section.open = !!q || !collapsed.has(group);
+          section.ontoggle = () => {
+            if (!q && section.isConnected) {
+              if (section.open) collapsed.delete(group);
+              else collapsed.add(group);
+            }
+          };
+          const summary = document.createElement("summary");
+          summary.textContent = project(s.folder);
+          summary.title = s.folder;
+          section.append(summary);
+          rows.append(section);
+          folders.set(s.folder, section);
+          folder = section;
+        }
+        const key = host + "/" + s.id;
+        const item = document.createElement("button");
+        item.dataset.thread = key;
+        item.setAttribute("aria-current", String(key === selected?.key));
+        const meta = document.createElement("small");
+        meta.textContent = provider(s) + " · " + stateWords(s.state);
+        if (s.state === "asks") meta.className = "busy";
+        if (s.state === "working" && !v.trouble) meta.className = "busy spinning";
+        const name = document.createElement("span");
+        name.textContent = item.title = label(s);
+        item.append(name, meta);
+        item.onclick = () => choose(host, s);
+        folder.append(item);
+        count++;
+      }
+      if (v.state?.browse && agents.browse) {
+        const older = document.createElement("button");
+        older.textContent = "Browse older threads";
+        older.onclick = () => {
+          older.disabled = true;
+          older.textContent = "Loading threads…";
+          void agents.browse!(host);
+          setTimeout(() => {
+            if (!older.isConnected) return;
+            older.disabled = false;
+            older.textContent = "Browse older threads";
+          }, 8000);
+        };
+        rows.append(older);
+      }
+    }
+    if (!count) {
+      const empty = document.createElement("h2");
+      empty.textContent = "No matching threads";
+      rows.append(empty);
+    }
+    groups.replaceChildren(rows);
+    groups.scrollTop = scroll;
+    if (focused) for (const item of groups.querySelectorAll("button")) if (item.dataset.thread === focused) item.focus({ preventScroll: true });
+  }
+  function draw() {
+    if (panel.hidden) return;
+    if (selected && !agents.session(selected.host, selected.id)) { clear(); expand(false); }
+    list();
+    if (!selected) return;
+    const { host, id, key } = selected;
+    const s = agents.session(host, id)!;
+    const can = s.can.includes("send") && selected.remote === s.remote;
+    el("title").textContent = label(s);
+    el("title").title = label(s);
+    el("detail").textContent = provider(s) + " · " + stateWords(s.state);
+    const offline = agents.computers().find(v => v.host.pubkey === host)?.trouble;
+    el("detail").classList.toggle("spinning", s.state === "working" && !offline);
+    if (offline) el("detail").textContent = provider(s) + " · Offline";
+    remote.hidden = !s.remote || can;
+    if (s.remote) remote.href = s.remote;
+    else remote.removeAttribute("href");
+    form.hidden = !can;
+    if (!can && voice?.state === "listening") voice.cancel();
+    status.textContent = !can
+      ? selected.remote !== s.remote ? "Connection changed. Select this thread again."
+        : s.remote ? "Read only here. Reply in this same conversation on Claude."
+        : s.where === "app" ? "Open this thread in Claude Desktop and type /remote-control to connect it."
+        : "Read only here. Reply on your computer."
+      : hint || (s.remote ? "Sent through Claude Remote Control." : "");
+    const listening = voice?.state === "listening";
+    mic.setAttribute("aria-pressed", String(listening));
+    mic.querySelector("span")!.textContent = listening ? "Stop" : voice?.state === "asking" ? "Allow voice" : "Dictate";
+    mic.disabled = loading || voice?.state === "working" || pending.has(key);
+    send.disabled = !can || !draft.value.trim() || pending.has(key) || listening || voice?.state === "working";
+    const info = agents.detail?.(host, id) ?? {};
+    if (info.model) el("detail").textContent += " · " + info.model;
+    const choices = info.models ?? [];
+    const next = JSON.stringify(choices);
+    if (options !== next) {
+      options = next;
+      model.replaceChildren(new Option("Session model", ""), ...choices.map(name => new Option(name, name)));
+    }
+    model.hidden = !choices.length;
+    model.disabled = pending.has(key);
+    if (model.value) status.textContent = "Next message uses " + model.value + ". Your provider’s rates may differ.";
+    suggest.hidden = !can || !!offline || !!draft.value || pending.has(key) || !!voice && voice.state !== "idle" ||
+      s.state === "working" || s.state === "asks" || !info.suggestion || info.suggestion === used.get(key);
+    el("prompt").textContent = suggest.hidden ? "" : info.suggestion!;
+    button("earlier").hidden = !agents.earlier(host, id);
+    const lines = agents.lines(host, id);
+    const signature = JSON.stringify(lines);
+    if (signature === previousLines) return;
+    const bottom = !previousLines || record.scrollHeight - record.scrollTop - record.clientHeight < 60;
+    const height = record.scrollHeight;
+    const first = el("lines").firstElementChild?.getAttribute("data-key");
+    previousLines = signature;
+    speech.stop();
+    const fragment = document.createDocumentFragment();
+    for (const line of lines) {
+      const row = document.createElement("article");
+      row.className = line.who;
+      row.dataset.key = line.key;
+      const author = document.createElement("b");
+      author.textContent = line.who === "agent" ? provider(s) : line.who === "note" ? "Computer" :
+        line.sent === "waiting" ? "You · awaiting confirmation" : line.sent === "here" ? "You" : line.command ? "Command" : "Sent in";
+      if (line.who === "note" && line.text.startsWith("↳ Subagent")) author.textContent = "Subagent";
+      row.append(author, line.text);
+      const tail = line.text.split("\n").at(-1);
+      if (tail?.startsWith('{"type":"forge-review"')) try {
+        const drawing = readDrawing(tail);
+        const raw = document.createElement("details");
+        const summary = document.createElement("summary");
+        summary.textContent = "Exact coordinates";
+        raw.append(summary, tail);
+        row.replaceChildren(author, line.text.slice(0, -tail.length), inkPreview(drawing), raw);
+      } catch { /* Keep a malformed or incomplete attachment as ordinary text. */ }
+      if (line.who === "agent" && line.text.trim()) {
+        const read = document.createElement("button");
+        read.type = "button";
+        read.className = "read";
+        read.textContent = "Read aloud";
+        read.onclick = () => {
+          if (loading || voice && voice.state !== "idle") return;
+          speech.read(line.text, read);
+        };
+        row.append(read);
+      }
+      fragment.append(row);
+    }
+    el("lines").replaceChildren(fragment);
+    if (first && lines.findIndex(l => l.key === first) > 0) record.scrollTop += record.scrollHeight - height;
+    else if (bottom) record.scrollTop = record.scrollHeight;
+  }
+  button("toggle").onclick = () => expand(!panel.classList.contains("expanded"));
+  button("computers").onclick = settings;
+  button("earlier").onclick = () => { if (selected) void agents.showEarlier(selected.host, selected.id); };
+  for (const b of filters) b.onclick = () => {
+    filter = b.dataset.kind!;
+    for (const f of filters) f.setAttribute("aria-pressed", String(f === b));
+    list();
+  };
+  search.oninput = list;
+  model.onchange = draw;
+  function useSuggestion(submit: boolean) {
+    if (!selected || suggest.hidden || draft.value) return;
+    const value = el("prompt").textContent;
+    if (!value || value !== agents.detail?.(selected.host, selected.id)?.suggestion) return;
+    used.set(selected.key, value);
+    draft.value = value;
+    draft.dispatchEvent(new Event("input"));
+    if (submit) form.requestSubmit();
+    else draft.focus();
+  }
+  button("use").onclick = () => useSuggestion(false);
+  button("accept").onclick = () => useSuggestion(true);
+  draft.oninput = () => {
+    updateInk();
+    if (!selected) return;
+    if (draft.value) suggest.hidden = true;
+    else draw();
+    if (draft.value) drafts.set(selected.key, draft.value);
+    else drafts.delete(selected.key);
+    send.disabled = !draft.value.trim() || pending.has(selected.key) || voice?.state === "listening" || voice?.state === "working";
+  };
+  draft.onkeydown = e => {
+    if (e.key === "Enter" && !e.shiftKey && !e.isComposing) {
+      e.preventDefault();
+      if (!send.disabled && !e.repeat) form.requestSubmit();
+    }
+  };
+  form.onsubmit = async e => {
+    e.preventDefault();
+    if (!selected || send.disabled || form.hidden) return;
+    const { host, id, key } = selected;
+    const value = draft.value;
+    const account = owner;
+    const choice = model.value;
+    const oldSuggestion = agents.detail?.(host, id)?.suggestion;
+    if (oldSuggestion) used.set(key, oldSuggestion);
+    pending.add(key);
+    hint = "Sending…";
+    draw();
+    const result = await agents.send(host, id, value, choice || undefined).catch(() => ({ ok: false, said: "Check the conversation before retrying." }));
+    if (owner !== account) return;
+    pending.delete(key);
+    if (result.ok && drafts.get(key) === value) drafts.delete(key);
+    if (selected?.key !== key) return;
+    hint = result.said;
+    if (result.ok && draft.value === value) draft.value = "";
+    if (result.ok) model.value = "";
+    updateInk();
+    draw();
+  };
+  const file = el<HTMLInputElement>("file");
+  button("attach").onclick = () => {
+    if (!selected || form.hidden) return;
+    const here = generation;
+    file.value = "";
+    file.onchange = async () => {
+      const item = file.files?.[0];
+      if (!item || generation !== here || form.hidden) return;
+      try {
+        if (!/\.(md|txt|json)$/i.test(item.name)) throw Error("Choose a text file or a Forge review JSON file.");
+        if (item.size > 240000) throw Error("This file is too large for one message.");
+        const text = new TextDecoder("utf-8", { fatal: true }).decode(await item.arrayBuffer());
+        if (generation !== here || form.hidden) return;
+        const content = /\.json$/i.test(item.name) ? describeDrawing(readDrawing(text)).message : text;
+        if (!content.trim() || content.includes("\0")) throw Error("Choose a non-empty text file.");
+        const next = [draft.value, content].filter(Boolean).join("\n\n");
+        if (next.length > draft.maxLength) throw Error("This won’t fit in one message. Nothing was added.");
+        draft.value = next;
+        draft.dispatchEvent(new Event("input"));
+        draft.focus();
+        hint = "Inserted in the draft. Review before sending.";
+      } catch (err) {
+        if (generation !== here) return;
+        hint = err instanceof SyntaxError ? "Choose a valid Forge review." : err instanceof Error ? err.message : "Couldn’t open that file.";
+      }
+      draw();
+    };
+    file.click();
+  };
+  mic.onclick = async () => {
+    if (!selected || form.hidden) return;
+    speech.stop();
+    const current = generation;
+    if (!voice) {
+      loading = true;
+      draw();
+      try {
+        const { createVoice } = await import("nswp-sdk/three");
+        if (current !== generation) return;
+        voice = createVoice({ storage: null });
+        voice.subscribe(() => {
+          if (current !== generation) return;
+          clearTimeout(timer);
+          if (voice?.state === "working" || voice?.state === "listening") timer = setTimeout(() => {
+            if (current !== generation) return;
+            if (voice?.state === "listening") mic.click();
+            else {
+              stopAudio();
+              hint = "No transcript received. Try the keyboard microphone or type.";
+              draw();
+            }
+          }, voice.state === "working" ? 6000 : 30000);
+          draw();
+        });
+        // Allow the kit to check for an on-device recogniser before the first press.
+        if (!voice.source) await new Promise<void>(resolve => {
+          const done = () => { unsubscribe(); clearTimeout(timeout); resolve(); };
+          const unsubscribe = voice!.subscribe(done);
+          const timeout = setTimeout(done, 1200);
+        });
+      } catch {
+        if (current === generation) hint = "Voice is unavailable. Use the keyboard.";
+      } finally {
+        if (current === generation) { loading = false; draw(); }
+      }
+    }
+    if (current !== generation || document.hidden || !voice || form.hidden) return;
+    try { voice.toggle({
+      say: message => { if (current === generation) { hint = message; draw(); } },
+      onText: words => {
+        if (current !== generation || form.hidden) return;
+        const next = [draft.value.trimEnd(), words].filter(Boolean).join(" ");
+        if (next.length > draft.maxLength) { hint = "Your draft is full. Send or shorten it first."; draw(); return; }
+        draft.value = next;
+        draft.dispatchEvent(new Event("input"));
+      },
+    }); } catch {
+      stopAudio();
+      hint = "Couldn’t start dictation. Try your keyboard microphone.";
+      draw();
+    }
+  };
+  const pause = () => {
+    generation++;
+    stopAudio();
+    hint = "";
+    draw();
+  };
+  document.addEventListener("visibilitychange", () => { if (document.hidden) pause(); });
+  window.addEventListener("pagehide", pause);
+  return (account: string | null, visible: boolean) => {
+    if (owner !== account) {
+      owner = account;
+      used.clear();
+      drafts.clear();
+      pending.clear();
+      collapsed.clear();
+      search.value = "";
+      filter = "all";
+      for (const b of filters) b.setAttribute("aria-pressed", String(b.dataset.kind === filter));
+      clear();
+      expand(false);
+    }
+    if (!visible && !panel.hidden) { clear(); groups.replaceChildren(); previousList = ""; expand(false); }
+    panel.hidden = !visible;
+    draw();
+  };
+}

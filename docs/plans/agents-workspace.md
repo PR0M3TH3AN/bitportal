@@ -1,0 +1,144 @@
+# BitPortal Agents • Building a world from the headset
+
+Owner requests collected December 18, 2026. This is a working checklist, not a release announcement.
+The first real-world test is the Cathedral on Quest. Keep the desktop app open, stand next to the thing
+that needs attention, draw around it, dictate a request, and review the change from that same spot.
+The request and reply must appear exactly once in the same desktop thread and in VR.
+
+## Experience and acceptance checks
+
+1. **Sign in and add a computer.** Make getting started as easy as ChatGPT or T3 Code. Reuse BitLogin. Start BitAgents
+   on the computer, review its identity and confirm once. Hide key entry behind compatibility setup. Show a single
+   next step for no computer, wrong account, offline host, old host and missing Messages permission. A paired
+   computer follows its owner to the headset. A link or relay offer alone never adds it.
+2. **Threads and groups.** Keep All, Codex and Claude at the top left. Group by computer and project folder.
+   Support search, recent and waiting threads, collapse, and a persistent conversation on the right. Preserve drafts
+   by account, computer and thread. Check readability and keyboard entry in the 480 × 760 BitBrowser panel, a
+   wide desktop view and on phones. Make chat expandable. Never mix the world's public chat into this composer.
+3. **Same conversation everywhere.** Open a running Claude Desktop conversation or Codex thread and reply without
+   making a copy. Show queued, delivered, failed or uncertain accurately. Keep permissions and answers with
+   the app that owns them. On disconnect or a changed session, do not silently resume, resend or redirect.
+   Test both directions, busy and idle, reconnect, sign-out and switching computers.
+4. **Spatial comments are a priority.** Bring Forge's colored lines, pins, pen thickness, surface, tip and plane
+   strokes to every world, with the comment text attached. Preserve existing notebooks and private reviews.
+   Keep Forge's current workflow until the shared implementation reads and round-trips old comments.
+   - Capture the world address, signed event or immutable build identity, Forge level and recipe hash where
+     applicable, room, coordinate system, scale, time, user position, head orientation and projection at drawing time.
+     Strip secrets and unrelated URL parameters. A world cannot read chats or initiate a send.
+   - Record controller or mouse ray origin and direction, exact hit, stable object or instance ID when available,
+     surface normal and object-local point, plus every ordered XYZ sample, color and stroke break. Handle large worlds,
+     rotated or scaled models, moving objects, mirrored transforms and VR's two eyes.
+   - For a circle, project into the original view and test visible candidate geometry inside the outline, including
+     depth and occlusion. Distinguish a ray hit from an inferred selection. Show ambiguous candidates and let the
+     user correct them. An agent must never guess which of two overlapping objects was meant.
+   - Give every agent a human-readable summary and exact machine-readable data. Resolve against the matching
+     signed description or checked-out source. Reject mismatches, show missing assets, and allow replay from
+     the recorded viewpoint. Ask before moving the viewer. Preview the context and recipient before sending.
+   - Prove with a scaled Forge model and an ordinary world. Have a second client reconstruct the colored lines,
+     identify the same object and report the exact level revision. Repeat after a world update.
+5. **Voice to text.** Prominent mic beside the composer. Indicate listening, stop, cancellation, permission denial
+   and retry. Prefer local recognition. Disclose remote processing and ask first. Put the result in an editable draft.
+   Never send on dictation alone. Test a blocked mic, silence, delayed results and switching threads mid-speech.
+6. **Read aloud.** Play an individual reply by choice, with an accessible stop action. Cancel on thread changes,
+   hiding the panel or starting dictation. Test long replies, no installed voice and headset audio.
+7. **Attachments both ways.** Capture or choose pictures, text documents, audio recordings and video clips.
+   Audio clips are files, separate from dictation and playback of generated speech. Show image previews, audio
+   and video playback, filename, size, destination, progress, cancellation and errors. Receive the agent's
+   files in the same thread. Never load an arbitrary remote image merely by rendering an agent's reply.
+   - Prefer the signed-in account's Blossom storage. Encrypt before upload, bind to the intended recipient and
+     session, validate hashes and sizes, and get a receipt before cleanup. Show a real retention choice.
+     The host plan proposes 24 hours. An expiring message or upload authorization does not delete a blob.
+     Verify server retention and deletion separately. No paid storage or silent uploads.
+   - Test cancellation, offline resume, missing or altered blobs, expiry, large video and receipt-based deletion
+     with disposable data. The existing BitLogin file chooser has a 25 MB limit. Avoid silently truncating media.
+8. **Suggested next prompt.** Show the actual Claude or Codex suggestion for the current turn when available.
+   Offer Use to edit and Send to accept directly. Never overwrite a draft, send automatically, reuse a stale
+   suggestion or spend on a substitute prediction. Check newer clients for supported prediction events.
+9. **Working state and progress.** Show a spinner on working threads and in the open chat, including while
+   spawning. Respect reduced motion. Show available progress summaries, tool activity and results, keeping
+   private reasoning out. Distinguish waiting for input from busy, stale, offline and finished.
+10. **Subagent tasks.** Show a branching icon, title, child count and individual running, blocked, failed or
+    completed states when the host provides them. Link to the child if authorized. Never infer completion
+    from a spawn request. Test multiple children, nested work, cancellation and reconnect.
+11. **Model selector.** Show the current model per conversation and choices supported by its provider, host and
+    permissions. Make switching easy in VR. Confirm changes with the host, show cost implications before
+    accepting a change, and preserve the prior selection on failure. Show read-only state if the owning app
+    cannot switch. Do not start another thread to change models.
+
+12. **Desktop runner and account.** Install BitAgents from a signed Linux package, launch from the app menu,
+    start on login by choice and offer an easy disconnect and uninstall. No terminal, API key, npub, relay
+    address or copied pairing code in the normal flow. Open BitPortal for BitLogin in the browser, grant
+    Messages and confirm this computer. The runner never gets the BitLogin password or signing key. Detect
+    existing installations before setup and leave other services and their keys alone.
+13. **All conversations and sync.** Discover existing local Codex and Claude threads on pairing, including
+    older ones via pagination. Identify missing permissions and unavailable providers. Keep archives distinct.
+    Fetch transcripts on demand. No duplicate threads, copying entire histories to a relay, guessed titles as IDs
+    or extra send on reconnection. Test a second headset, simultaneous desktop replies, offline recovery, long
+    histories, laptop sleep and account changes. Open the same private panel from BitBrowser alone or over
+    any world, including Forge, without losing the place in the conversation.
+14. **Private Agents inbox on BitRelay.** Default to wss://relay.bitblocks.network for new computers.
+    Preserve deliberately configured routes. No fallback broadcasts. Require recipient authentication and
+    encrypted contents. Give Agents its own filter under Inbox, classified locally from verified messages.
+    Keep real session content, paths and account keys out of public labels. Explain any visible routing,
+    retention and category metadata. Check both inboxes during setup, rate limits, expiry, storage and receipts
+    before the laptop cutover. Do not silently change someone's public relay list or enable paid service.
+
+## Implementation checkpoints
+
+- BitPortal starts from `agents-add` at `e2c23c3092901a5c563fba88e86861117e0138f0`, integrated locally with
+  `main` at `5845781a0b23f24668621c5e468accf514fbdd53`. Work branch `codex/agents-pairing`.
+- nswp-agents starts from `agents/message-expiry` at `6a769c3eddb152287dee3fc1dd36938e3c88f6ac`.
+  Work branch `codex/agents-delivery`. See its `docs/plans/agents-hosts.md` sections 6 and 10.8.
+- NSWP references include `docs/plans/bitportal-agents.md`, `docs/plans/agents-panel-in-every-worlds-vr.md`,
+  Forge's `sites/forge/src/comments.ts` and `comment-pen.ts`, and Quest check 110.
+- Keep the trusted BitBrowser panel over a world. The room and return route is the fallback. A desktop
+  screenshot or emulated XR pass does not establish Quest input, headset readability or microphone support.
+- Coordinate the pairing page and host release. Check BitRelay accounting before moving the laptop host.
+  Leave the running host and its configuration untouched until the owner approves the switch.
+
+## Local implementation, December 18
+
+| Area | Available on the working branches | Still to prove or implement |
+| --- | --- | --- |
+| Account and runner | BitLogin browser pairing, hidden legacy setup, standalone BitBrowser workspace, local Linux package recipe, start-at-login option | Sign the installer, handle upgrades, validate inbox setup, physical Quest login and keyboard, two-device recovery |
+| Conversations | Grouping, search, provider filter, thread drafts in memory, recent list and explicit older pages across eligible local Claude Code and Codex records | Archived or cloud-only threads, device-to-device draft transfer, long offline recovery and real account testing |
+| Claude Desktop | Continue in Claude for a reported Remote Control session. A disabled, pinned host experiment checks both IDs and the live process | Establish whether the same live Desktop transcript can receive one message through the cloud CLI, including while busy. Never resume a second copy |
+| Spatial | Pin a view for one outgoing message from BitPortal's own Room or Cyberspace console. The standalone composer imports text and Forge v1 JSON, previews projected ink and sends exact data within the text limit | Shared pen, controller hits, world revision lookup, occlusion tests, large drawings, automatic replay and Forge migration |
+| Speech and media | Standalone browser recognition with an editable draft and optional local read-aloud. Text insertion and Forge previews | Headset voice reliability, host transcription fallback, two-way image/audio/video capture, encryption, Blossom expiry and deletion |
+| Activity | Working animation, tool steps, subagent requests, current model, opt-in per-turn model list for saved CLI conversations and explicit suggestions when supplied | Real provider prediction availability, child lifecycle, accurate per-model pricing, model switching when the desktop app owns the session |
+| BitRelay | Default for new pairings, signed inbox preflight for both recipients, authenticated private reads, expiry requests, local Agent threads filter | End-to-end default pairing and sustained sync under inbox and network caps. New account inbox activation is a separate step. The preflight reveals the two public keys together to BitRelay. No deployment or changes to the running laptop |
+
+For compatibility, test with the pinned host using `npm run trial -- trials/agents.mjs`. Repeat with
+`AGENTS_CHECKOUT` set to an absolute path to the trusted local nswp-agents development checkout.
+Use fake keys, loopback relays and simulated speech for automated tests.
+
+### Cathedral check, December 18
+
+A long thread title pushed Send beyond the right edge of a 480 × 760 panel. The chat column now
+fits the panel. The standalone trial opens a long-titled Codex conversation and clicks Send, then
+checks for a single turn and one reply. It also removes and restores the paired computer through
+the same-page sync event. Old key-only entries keep their earlier relay settings. New computers
+with no route specified store BitRelay explicitly.
+
+With a disposable signer and loopback relay, one real follow-up from the built panel woke a saved
+thread in Codex Desktop 0.179.0-alpha.5.1. The desktop and panel each showed the answer once.
+When writer ownership is uncertain, the panel disables Send and asks for fresh capabilities when
+the thread settles. A queued receipt alone does not establish delivery.
+
+The physical headset check is still open. In BitBrowser in the Cathedral, open the left menu,
+choose Agents, then Codex and the same project and thread as on the laptop. Verify that the latest
+reply is visible. Type with the headset keyboard, send once, and check the new reply on both
+devices. Close and reopen the panel and verify the conversation survives. If the laptop shows
+a different account, stop and correct the sign-in before pairing anything again.
+
+### Where Agents opens
+
+- In a BitPortal world, retain the Agents tab inside the full menu, alongside the world controls.
+- In BitBrowser over a world, show the dedicated web client, with no world HUD or Display controls.
+  The new native panel is 1024 × 576. Keep the older 480 × 760 panel usable.
+- On desktop and phone, open the same dedicated client. The short address
+  https://agents.bitblocks.network/ redirects to https://portal.bitblocks.network/agents/
+  so BitLogin and existing pairings keep the same trusted origin. A separate app manifest
+  starts at /agents/ when added to a home screen. A phone shows one pane at a time.
+- Sign in with BitLogin and open an eligible conversation on a paired computer. The computer
+  must be awake and online. No server runs a copy of the agent. Unsent drafts stay in the tab.
