@@ -7,6 +7,22 @@ waits for. A finished item becomes `- [x]` in the pull request that finishes it.
 
 ## To do
 
+### [Agents in VR](plans/agents-workspace.md)
+
+- [ ] Pair BitAgents in one press and sync computers across devices.
+- [ ] Group threads and filter by provider in the headset and on desktop.
+- [ ] Verify same-thread replies with running Claude Desktop and Codex.
+- [ ] Capture, replay and resolve spatial comments in Forge and every world.
+- [ ] Review dictated drafts and verify headset speech recognition.
+- [ ] Read replies aloud with stop and local voice fallback.
+- [ ] Send and receive private image, text, audio and video files with verified retention.
+- [ ] Show, edit and accept the native suggested next prompt.
+- [ ] Show live work, waiting and progress summaries.
+- [ ] Show subagent tasks and their status.
+- [ ] Select a supported model for each conversation.
+
+### Other work
+
 - [x] **The chunk-name error names its pattern.** `HASHED` in `scripts/build.mjs` takes only `[A-Za-z0-9_]` before a
   chunk's hash, so an entry named with a hyphen stops the build. That fails safe, but the message should say the pattern
   it expected (the orchestrator, 2026-12-08, merging 413: "if you touch it again"). Done: `HASHED_WORDS` in
