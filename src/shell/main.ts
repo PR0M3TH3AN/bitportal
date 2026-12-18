@@ -22,6 +22,7 @@
 import { fromLocal, menuVersionOf, toLocal, type MenuRoomWord } from "@nswp/core";
 import { believedRoom, forgetRoomRecord, leftPlace, roomRecordHeld, roomWordFor } from "../shared/room-record.js";
 import { micMayTravel } from "../shared/travel.js";
+import { countUsage, publicWorld } from "../shared/usage.js";
 import { MAIN_PLACE_PATH } from "../shared/main-place.js";
 import { INSTANCE } from "../shared/instance.js";
 import { markRefuses, PLAIN_KEY, showsInShell, strangersSite } from "../shared/shell.js";
@@ -171,7 +172,15 @@ view.after(cover);
 /** The last place that proved where it was, to go back to. */
 let lastProven = "/walk/";
 let cleared = false;
+let usage: ReturnType<typeof countUsage>;
+let usageEpoch = 0;
+function leaveUsage(): void {
+  usageEpoch++;
+  usage?.stop();
+  usage = undefined;
+}
 const covered = (words: string, back: boolean): void => {
+  leaveUsage();
   coverWords.textContent = words;
   coverBack.hidden = !back;
   cover.hidden = false;
@@ -216,6 +225,7 @@ const sayStrangerLineOnce = (): void => {
 /** Send the frame somewhere, dressed for it. */
 const sendFrame = (to: string, replace = false): void => {
   dressFor(to);
+  leaveUsage();
   if (replace) view.contentWindow?.location.replace(to);
   else view.src = to;
 };
@@ -348,12 +358,17 @@ addEventListener("message", (e: MessageEvent) => {
   for (const fn of [...menuHears]) fn(e);
   if (said.nswp === "here") {
     // Proven by the browser's word for where it came from: a world BitPortal shows stays, anything else is cleared.
+    leaveUsage();
+    const epoch = usageEpoch;
     const fromOrigin = e.origin;
     void (fromOrigin === location.origin ? Promise.resolve(true) : mayShow(fromOrigin)).then((may) => {
       if (e.source !== view.contentWindow) return;
       if (!may) return notShown();
       uncover();
       if (strangersSite(fromOrigin)) sayStrangerLineOnce();
+      if (epoch === usageEpoch && lastHere === e && publicWorld(fromOrigin, said.at)) {
+        usage = countUsage("world", () => lastHere === e && cover.hidden && !panel?.open && !shellMenu?.open);
+      }
     });
     cameUp();
     // A panel kept for the last place is not for this one, unless this is a page of the same origin.
