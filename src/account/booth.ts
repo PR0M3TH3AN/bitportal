@@ -57,7 +57,7 @@ export function createBooth(stage: HTMLElement, o: { arriving: boolean }): Booth
   camera.position.set(0, 1.6, 0);
   scene.add(camera);
   const still = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
-  const crossing = createCrossing({ scene, camera, accent: ACCENT, textColor: INK, motion: () => !still() });
+  const crossing = createCrossing({ style: "wormhole", scene, camera, accent: ACCENT, textColor: INK, motion: () => !still() });
 
   const fit = () => {
     camera.aspect = innerWidth / Math.max(innerHeight, 1);
@@ -76,6 +76,8 @@ export function createBooth(stage: HTMLElement, o: { arriving: boolean }): Booth
 
   const started = performance.now();
   let last = started;
+  crossing.warm(renderer);
+  const drawWorld = () => renderer.render(scene, camera);
   renderer.setAnimationLoop(() => {
     const now = performance.now();
     const t = (now - started) / 1000;
@@ -86,7 +88,7 @@ export function createBooth(stage: HTMLElement, o: { arriving: boolean }): Booth
     environment.update(still() ? 0 : t);
     crossing.update(t, dt);
     if (document.body.dataset.crossing !== crossing.state) say();
-    renderer.render(scene, camera);
+    crossing.renderFrame(renderer, drawWorld);
   });
   (window as unknown as { __bitportalTest?: Record<string, unknown> }).__bitportalTest = { ...((window as unknown as { __bitportalTest?: Record<string, unknown> }).__bitportalTest ?? {}), crossing: () => crossing.state };
 

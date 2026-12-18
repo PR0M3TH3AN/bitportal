@@ -100,6 +100,12 @@ try {
   await faceDoor();
   await d.page.waitForTimeout(1200);
   await shot(d.page, "cyberspace-door-desk-angle.png");
+  for (const [dx, dz, name] of [[-2.2, 2.6, "left"], [2, .8, "right"], [0, -2.2, "back"], [-.38, .36, "edge"]]) {
+    await d.ev(([x, z]) => window.__bitportalTest.teleport(x, z), [at[0] + dx, at[2] + dz]);
+    await faceDoor();
+    await d.page.waitForTimeout(520);
+    await shot(d.page, "cyberspace-door-" + name + ".png");
+  }
   await d.ev(([x, z]) => window.__bitportalTest.teleport(x, z), [at[0], at[2] + 2.2]);
   await faceDoor();
   await d.page.waitForTimeout(1200);
@@ -110,9 +116,38 @@ try {
   await d.page.mouse.move(onScreen[0], onScreen[1] + 40, { steps: 4 });
   const aimed = await d.until(async () => ((await d.ev(() => window.__bitportalTest.cyberDoor().aimed)) === 1 ? true : null), 5000);
   check("pointed at with the mouse, the door is aimed at", !!aimed, await d.ev(() => window.__bitportalTest.cyberDoor()));
+  // P01. Deliberately stall the lazy scene. A cover must already own the view, without
+  // committing history or membership and without creating another document.
+  let release;
+  const held = new Promise((resolve) => { release = resolve; });
+  let loading = false;
+  await d.ctx.route(/\/chunks\/cyberspace-[^/]+\.js$/, async (route) => {
+    loading = true;
+    await held;
+    await route.fallback();
+  });
+  await d.ev(() => {
+    window.__placeFrames = [];
+    const frame = () => {
+      const h = window.__bitportalTest;
+      const next = [h.crossing(), h.state.place ?? "room", location.pathname].join(" ");
+      if (window.__placeFrames.at(-1) !== next) window.__placeFrames.push(next);
+      if (window.__placeFrames.length < 16) requestAnimationFrame(frame);
+    };
+    frame();
+  });
   await d.page.mouse.down();
   await d.page.mouse.up();
+  const paused = await d.until(async () => loading && await d.ev(() => window.__bitportalTest.crossing() === "shut" && location.pathname === "/walk/"), 4000);
+  check("P01 covers the Room before Cyberspace loads without committing the route", !!paused, { loading });
+  await shot(d.page, "room-wormhole-covered.png");
+  release();
   check("pressed, they are in Cyberspace", !!(await d.until(() => d.inside(), 20000)), null);
+
+  const arrived = await d.until(() => d.ev(() => window.__bitportalTest.crossing() === "none"), 5000);
+  const routeFrames = await d.ev(() => window.__placeFrames);
+  check("P01 one document reveals only the committed destination", !!arrived && routeFrames.some((f) => f === "none cyberspace /walk/cyberspace/") &&
+    !routeFrames.some((f) => f.startsWith("opening room")), routeFrames);
 
   // Home, from the bar: back in the Room, in front of the door.
   const homeKey = d.page.locator(".shell-menu").getByRole("button", { name: /^Home/ }).first();
@@ -122,6 +157,10 @@ try {
   const doorAt = await d.ev(() => window.__bitportalTest.thing("cyberspace-doorway").world);
   check("Home brings them back to the Room, in front of the door", !!back && Math.hypot(back[0] - doorAt[0], back[1] - doorAt[2]) < 3, { back, doorAt });
 
+  await d.until(() => d.ev(() => window.__bitportalTest.crossing() === "none"), 5000);
+  await d.ev(([x, z]) => window.__bitportalTest.teleport(x, z + .12), [doorAt[0], doorAt[2]]);
+  await d.ev(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(() => done()))));
+  check("S01 standing 12 cm in front does not enter Cyberspace", await d.ev(() => window.__bitportalTest.crossing() === "none" && location.pathname === "/walk/"), null);
   // On foot, with the keys: walked into, it takes them in.
   await d.ev(([x, z]) => window.__bitportalTest.teleport(x, z), [doorAt[0], doorAt[2] + 2.4]);
   await faceDoor();

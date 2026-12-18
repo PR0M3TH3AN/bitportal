@@ -121,9 +121,12 @@ const enterFromLanding = async (v, touch) => {
   check(n("the room is never drawn on the way: the view stays dark until Cyberspace stands"), views.length > 0 && roomShown.length === 0, { roomShown: roomShown.slice(0, 3), seen: [...new Set(views)] });
 };
 
+// Run all by default. A single slow simulated device can have its own turn on the shared runner.
+const device = process.env.ADDRESS_DEVICE;
 try {
+  if (device && !["desk", "phone", "press", "key"].includes(device)) throw new Error("Unknown ADDRESS_DEVICE");
   // ---- At a desk.
-  {
+  if (!device || device === "desk") {
     const v = await open("desk", { viewport: { width: 1280, height: 800 } });
     await enterFromLanding(v, false);
     // A refresh there comes back there.
@@ -168,7 +171,7 @@ try {
   }
 
   // ---- On a phone held upright, by real taps.
-  {
+  if (!device || device === "phone") {
     const v = await open("phone", { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 1 });
     await enterFromLanding(v, true);
     check("phone: no page errors", v.errors.length === 0, v.errors);
@@ -179,6 +182,7 @@ try {
   // again, in a fresh browser, by Enter VR's number on the bar (the first key there: it must keep its press, since the
   // screen fills at the first press, and filling uses up the press for every page in the tab).
   for (const by of ["press", "key"]) {
+    if (device && device !== by) continue;
     const where = by === "press" ? "headset" : "headset, by its key";
     const v = await open(where, { viewport: { width: 1280, height: 800 } });
     // The made-up headset is the room's own `?xr=emulate`, read from its address alone. The landing's link opens the

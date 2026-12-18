@@ -386,7 +386,7 @@ body.shell { overflow: hidden; background: var(--bitportal-paper); min-height: 1
 body.walk { overflow: hidden; background: var(--bitportal-paper); }
 .walk #stage { position: fixed; inset: 0; }
 .walk #stage canvas { display: block; touch-action: none; }
-.walk.leaving #stage { opacity: 0.35; transition: opacity 0.3s; }
+.walk.leaving:not(.wormhole) #stage { opacity: 0.35; transition: opacity 0.3s; }
 
 /* ---------- pages with forms (identity, announce a world) ---------- */
 .page { max-width: 780px; padding-block: clamp(28px, 6vw, 72px); }

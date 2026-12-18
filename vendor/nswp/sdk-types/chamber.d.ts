@@ -31,6 +31,7 @@
  */
 import * as THREE from "three";
 import { type CardRead, type CrossingAnswer, type CrossingCard } from "./crossing-card.js";
+import type { DoorSurface } from "./portal-threshold.js";
 /**
  * While a card or Stop is up (docs/backlog/crossing-keeps-them-in.md; the owner's Quest, 2026-12-09): the head is
  * kept this far inside the wall whatever moves the visitor, and the card swings round to where they look once they
@@ -114,6 +115,12 @@ export declare function createChamber(accent: THREE.ColorRepresentation, opts?: 
     textColor?: string;
 }): Chamber;
 export interface CrossingOptions {
+    /** Wormhole callers must draw through renderFrame, including while the world is not ready. */
+    style?: "chamber" | "wormhole";
+    /** Moving streaks are opt-in in a headset. Motion preferences always win. */
+    animated?: boolean;
+    /** Restore a safe scene and dismiss, or offer recovery while the cover stays opaque. */
+    onFailure?: (error: unknown) => void;
     scene: THREE.Scene;
     camera: THREE.Camera;
     accent: THREE.ColorRepresentation;
@@ -125,6 +132,8 @@ export interface CrossingOptions {
      * parent), a console. The room is drawn over everything else; these are drawn after it.
      */
     keep?: THREE.Object3D[];
+    /** Show the visitor's controls for an explicit prompt during a hold, never just to warm a scene. */
+    showControls?: () => boolean;
     /** The card's colours, as the visitor's menu is drawn (`controls.theme`). Left out, the kit's own. */
     look?: () => {
         accent: string;
@@ -136,6 +145,10 @@ export interface CrossingOptions {
     session?: () => XRSession | null | undefined;
 }
 export interface ArriveOptions {
+    /** Wormhole only. Every view of the destination has drawn once, still concealed. */
+    onPrepared?: () => void;
+    /** For scenes whose own readiness depends on drawing. Never releases the hold. */
+    probeWhileHeld?: boolean;
     /** This world's name, for the sign. */
     title: string;
     /** This world's own address, for the line under it. */
@@ -147,6 +160,20 @@ export interface ArriveOptions {
 }
 export type CrossingState = "none" | "arriving" | "opening" | "leaving" | "shut";
 export interface Crossing {
+    /** Reversible near-plane guard only. Cannot initiate a trip. */
+    preview(decision: {
+        cover: boolean;
+        mix?: number;
+        contact?: {
+            side: number;
+        };
+    }, surface?: DoorSurface): void;
+    /** Immediate protection before starting work on a local swap or departure. */
+    coverNow(): void;
+    frameMode(): "world" | "cover" | "reveal";
+    /** Draw once, last, for the whole frame. drawWorld must draw the scene synchronously. */
+    renderFrame(renderer: THREE.WebGLRenderer, drawWorld: () => void): void;
+    warm(renderer: THREE.WebGLRenderer): void;
     readonly state: CrossingState;
     /** Begin the visit inside the room. It opens when the world is ready, and then goes. */
     arrive(opts: ArriveOptions): void;

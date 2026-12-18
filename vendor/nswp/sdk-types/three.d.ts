@@ -145,6 +145,8 @@ export declare function portalPictureShown(window: THREE.Object3D, layer?: "full
  * is a brief brightening where it touched. Nothing happens on a window of glass, or a mesh that isn't a window.
  */
 export declare function ripplePortal(window: THREE.Object3D, at: THREE.Vector3, strength?: number): void;
+/** A confirmed passage through this particular pane. Ordinary water touches never disturb glass. */
+export declare function glassPassage(window: THREE.Object3D, at: THREE.Vector3, motion?: boolean): void;
 /**
  * A portal window's fragment shader: its own (`batched` false), with its uniforms, or the batch's (window-batch.ts),
  * where what is a window's own comes from its instance (`v…` varyings), its soft picture is a layer of one texture
@@ -316,3 +318,4 @@ export { CARD, type CardRead, type CrossingAnswer, type CrossingCard } from "./c
 export { createDetailsPanel, costWords, DETAILS, detailsAt, detailsFacts, detailsFlatPlace, detailsHeadsetPlace, fetchWorldFile, layDetails, markdownToText, priceWords, type DetailsFetch, type DetailsHandle, type DetailsOpen, type DetailsPanel, type DetailsPanelOptions, type DetailsTarget } from "./world-details-panel.js";
 export { addCameraControls, canRecord, recordClip, saveFile, takePicture, takeSelfie, type Camera, type CameraOptions, type Capture, type Clip } from "./camera.js";
 export { addTalk, lineSeconds, talkLines, talkHeardFrom, TALK_HINT, TALK_PANEL, WALK_AWAY, OPENING_MS, ENDED_STAYS_S, type AddTalkOptions, type Talk, type TalkView, type TalkVoice } from "./talk.js";
+export { createPortalThreshold, createPortalProbe, createPortalWalk, type DoorSurface, type Contact, type Sample, type Decision, type Threshold } from "./portal-threshold.js";

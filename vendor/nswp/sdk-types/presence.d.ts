@@ -5,6 +5,7 @@ import { docentStance } from "./docent.js";
 import { type HowHeld } from "./held.js";
 import { type HeldCover, type HeldPart, type ViewHold } from "./held-view.js";
 import { type JoinOptions, type Member, type RoomSession } from "./room.js";
+import type { DoorSurface } from "./portal-threshold.js";
 import { type Items } from "./items.js";
 import { type Play, type PlayOptions } from "./play.js";
 import type { PlayerSize } from "@nswp/core";
@@ -573,6 +574,10 @@ export interface Presence {
      * someone standing in the same spot would otherwise be in it with them. They are still there, and still heard.
      */
     setHidden(hidden: boolean): void;
+    /** During a crossing, resend only a previously published head in this room. No arrival pose before release. */
+    setTransit(held: boolean): void;
+    /** After update and threshold sampling, before every drawing pass. */
+    maskDoors(gates: readonly DoorSurface[]): void;
     /** Whether this visitor is offering their music to people nearby. */
     readonly musicOn: boolean;
     /** How many members their music is going to now. */

@@ -37,6 +37,8 @@ import { MAIN_PLACE_PATH, MAIN_PLACE_TITLE } from "../shared/main-place.js";
 import { loadBlockedEverywhere, loadPendingBlocks } from "../shared/blocked.js";
 import { createDoorOffers, createHome, createPortalGate, type Alloy, type DoorOffers, type PortalGate } from "nswp-sdk/home";
 import { arriveImmersive, askClientForSignIn, portalPictureShown, clientSignsInAt, onClientSignIn, addBagControls, addCameraControls, addPanelControls, addRoomControls, createItems, addItemControls, type ItemControls, createDragLook, lookScale, onDeskChange, visitorFov, viewScale, createFps, type Fps, addSoundControls, createSounds, addJump, arriveWith, resumeFullscreen, currentSettings, currentForm, createFloorMarks, createStepPace, createStroll, RUN, KEY_TURN, WALK_SPEED, TAP_REACH, addViewControls, createConsole, createPanels, type Panels, createCrossing, addLookEditor, createDocent, createPortalWindow, ripplePortal, createWorldSigner, useWorldSigner, addVrWayControls, createPresence, createStay, createXrInput, panoramaTexture, textSprite, type LookBeside, type XrConsole, type XrInput, type ClientPanelMode, outOfVr, OWN_PAGE_WORDS, type VrAsideWhy, type HallDoor } from "nswp-sdk/three";
+import { createPlaceChange } from "./place-change.js";
+import { createDoorWalk } from "./door-walk.js";
 import * as kitThree from "nswp-sdk/three";
 import { poseOf } from "../shared/hand-pose.js";
 import { forgetLook, goesAsGuest, inlineLook, keptOf, loadLook, lookOf, newSeed, storeLook, type KeptLook } from "../shared/look.js";
@@ -275,11 +277,11 @@ const ACCENT = 0x3df2a0;
 const RADIUS = ROOM_RADIUS;
 /** A door's name plate: as wide as it looked from the middle of the room when the walls were 8 m off, so a larger room doesn't make it smaller to read. Narrower than the kit's spacing, so two never touch. */
 const PLATE_W = 1.7 * (ROOM_RADIUS / 8);
+// Only for a comparison run with legacy water. Glass never delays a walk.
+const WALKED_RIPPLE_MS = 450;
 const USED_A_DOOR = "bitportal:used-a-door";
 /** What the phone did, kept over the room's reload after it: "signed" or "made". */
 const PHONE_SAID = "bitportal:phone-said";
-/** How long a visitor who walked into a door sees its ripple go out before they go: a moment, under the kit's 2.5 s. */
-const WALKED_RIPPLE_MS = 450;
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
 
 function hostParts(url: string): { prefix: string; domain: string } {
@@ -470,7 +472,9 @@ async function start(): Promise<void> {
   // asked for at once, with no grant (kit 0.159.3, `immersive`): BitBrowser grants that first ask with no press.
   // Anywhere else it is refused, and nothing more comes of it: asked again at a grant, or offered as before.
   const fromHeadset = cameFromHeadset(location.hash);
-  arriveImmersive({ title: /^\/walk\/cyberspace\/?$/.test(location.pathname) || location.hash.replace(/^#/, "").split("&").includes("cyberspace") ? "Cyberspace" : "Your room", accent: `#${ACCENT.toString(16).padStart(6, "0")}`, immersive: fromHeadset });
+  const mode = new URLSearchParams(location.search).get("crossing");
+  const wormhole = mode !== "legacy";
+  arriveImmersive({ title: /^\/walk\/cyberspace\/?$/.test(location.pathname) || location.hash.replace(/^#/, "").split("&").includes("cyberspace") ? "Cyberspace" : "Your room", accent: `#${ACCENT.toString(16).padStart(6, "0")}`, style: wormhole ? "wormhole" : undefined, immersive: fromHeadset });
   fillAtPressWhenAsked();
   const settings = loadSettings();
   const params = new URLSearchParams(location.search);
@@ -519,8 +523,6 @@ async function start(): Promise<void> {
   let searchOnArrival = startsInCyberspace ? arrivedSearching.text : null;
   if (startsInCyberspace) {
     renderer.domElement.style.visibility = "hidden";
-    // Never left dark: if going in hasn't happened by then, the room shows.
-    setTimeout(() => (renderer.domElement.style.visibility = ""), 15000);
   }
 
   const scene = new THREE.Scene();
@@ -970,9 +972,13 @@ async function start(): Promise<void> {
   });
   /** To their own home world, through the Airlock as any door goes (its frame's "Go there"): Home itself is the Room. */
   const goHomeWorld = (): void => {
-    if (!ownHome) return;
+    if (!ownHome || travelHeld()) return;
     const naddr = encodeNaddr({ kind: WORLD_KIND, pubkey: ownHome.owner, identifier: ownHome.d, relays: settings.relays.slice(0, 2) });
-    location.assign(buildAirlockUrl(new URL("/go/", location.origin).href, { naddr, url: ownHome.url }, { immersive: renderer.xr.isPresenting, joined: travelling().joined, mic: travelling().mic }));
+    const target = buildAirlockUrl(new URL("/go/", location.origin).href, { naddr, url: ownHome.url }, { immersive: renderer.xr.isPresenting, joined: travelling().joined, mic: travelling().mic });
+    leaving = true;
+    crossing.coverNow();
+    presence.setTransit(true);
+    try { location.assign(target); } catch { stayed(); }
   };
   try {
     // Said once, when they were meant to arrive at their home and didn't.
@@ -1101,6 +1107,7 @@ async function start(): Promise<void> {
   const FRAMES = 6;
   const walls: { shortcuts: THREE.Group } = { shortcuts: new THREE.Group() };
   scene.add(walls.shortcuts);
+  const walkDoors = createDoorWalk(scene, camera, rig, renderer);
   let doors: Door[] = [];
   let clickables: Clickable[] = [];
   /** What can be pressed that isn't a wall's: kept when the walls are laid out again (the way into Cyberspace, its panel). */
@@ -1210,6 +1217,7 @@ async function start(): Promise<void> {
     if (offers) group.add(offers.group);
     walls.shortcuts.add(group);
     const door: Door = { entry, why, wall, group, view, water, frame, metal, plate, offers, info, hover: 0, keep: button, shown: 0 };
+    walkDoors.add(group, { entry, ask: false }, water);
     for (const mesh of offers?.targets ?? []) clickables.push({ mesh, door, tile: offers!.offerOf(mesh)!, say: "", act: () => {} });
     clickables.push({ mesh: view, door, say: "", act: () => void visit(door) });
     clickables.push({
@@ -1269,6 +1277,7 @@ async function start(): Promise<void> {
     const vouched = await strangersThrough(known.map((entry) => ({ id: entry.id, adult: audienceOf(entry.world) === "adult", entry })), roomAccess());
     const ordered = [...listedOrder, ...vouched.map(({ entry }) => ({ entry, why: "From someone you don't follow. Its own site vouches for it." }))];
     emptyWall(walls.shortcuts);
+    for (const d of doors) walkDoors.drop(d.group);
     doors = [];
     clickables = [...standing];
 
@@ -1356,7 +1365,7 @@ async function start(): Promise<void> {
       const entry = listed.find((x) => x.entry.id === door.id)?.entry;
       if (!entry) return;
       hud.setOpen(false);
-      void visitEntry(entry, "chosen");
+      void visitEntry({ entry, how: "chosen" });
     },
   });
   const fillDoorMenu = () => doorMenu.refresh();
@@ -1448,12 +1457,45 @@ async function start(): Promise<void> {
 
   // ------------------------------------------------------- leaving
   let leaving = false;
-  // Leaving and coming back happen in the kit's chamber: the same small room at both ends of every trip.
+  // One crossing layer for local changes and travel through the Airlock.
   // The crossing's room is drawn over everything where it stands. The visitor's own hands and console are drawn
   // over it: they are added to this as they are made.
   const keptInSight: THREE.Object3D[] = [rig];
-  const crossing = createCrossing({ scene, camera, accent: ACCENT, textColor: INK, motion: () => controls.theme.motion, keep: keptInSight });
+  const crossing = createCrossing({
+    scene, camera, accent: ACCENT, textColor: INK, motion: () => controls.theme.motion, keep: keptInSight,
+    style: wormhole ? "wormhole" : "chamber", animated: mode === "animated" ? true : mode === "static" ? false : undefined,
+    showControls: () => offered,
+    onFailure: () => {
+      if (places.pending) places.fail();
+      else say("Couldn’t open this view. Use Back to return.");
+    },
+  });
+  const places = createPlaceChange({
+    cover() {
+      stroll.stop();
+      walkDoors.reset();
+      crossing.coverNow();
+      presence.setTransit(true);
+    },
+    probe(prepared) {
+      if (!wormhole) return prepared();
+      crossing.arrive({
+        title: cyber ? "Cyberspace" : "Your room",
+        // Warm a new scene under cover. A headset offer can stay up indefinitely.
+        probeWhileHeld: !!cyber && !offered,
+        hold: () => offered || !!(cyber && !cyber.group.visible),
+        onPrepared: prepared,
+      });
+    },
+    recover() {
+      renderer.domElement.style.visibility = "";
+      walkDoors.reset();
+      crossing.dismiss();
+      say("Couldn’t open that place. You’re back where you started.");
+    },
+  });
   hooks.crossing = () => crossing.state;
+  if (wormhole) document.body.classList.add("wormhole");
   // The Airlock's card in the chamber, as drawn (crossing.read), and where on it something is, for a ray to point at.
   hooks.card = { read: () => crossing.read(), whereIs: (target: string) => crossing.whereIs(target) };
   /**
@@ -1466,22 +1508,40 @@ async function start(): Promise<void> {
     document.body.classList.add("leaving");
     await moveWhileHeld(arrival, real, a, () => renderer.xr.getSession(), (m) => (state.moved = m));
   };
-  /**
-   * Through a door. Chosen from where they stand (a click, a trigger, the list), the crossing's room comes up round
-   * them first, with where the door leads over it. Walked into, there is nothing to bring up: they are already going
-   * through it, so they go. Either way the Airlock is next, and it is what checks.
-   */
-  const visit = (door: Door, how: "chosen" | "walked" = "chosen") => {
-    if (leaving) return;
-    // The water ripples from where they go through: from their own point, the moment that sends them on.
-    ripplePortal(door.water, camera.getWorldPosition(new THREE.Vector3()));
-    return visitEntry(door.entry, how, true);
+  const travelHeld = () => leaving || places.pending || (crossing.state !== "none" && crossing.state !== "opening");
+  type Trip = { entry: Entry; how: "chosen" | "walked"; ask?: boolean; contact?: kitThree.Contact };
+  const visit = (door: Door) => visitEntry({ entry: door.entry, how: "chosen" });
+  let departure = 0;
+  let returnPlane: { frame: THREE.Object3D; contact: kitThree.Contact } | undefined;
+  const stayed = () => {
+    if (returnPlane) {
+      const { frame, contact } = returnPlane;
+      returnPlane = undefined;
+      kitThree.stepOutOfDoor(frame, rig, camera, contact.side);
+      walkDoors.disarm(contact);
+    }
+    leaving = false;
+    state.leaving = null;
+    document.body.classList.remove("leaving");
+    if (crossing.state !== "arriving") crossing.dismiss();
   };
-  /** To a world, whether its door is on a wall or only on the list. */
-  /** `ask`: someone else chose this door (it stands in a companion's search): the Airlock shows the whole card. */
-  const visitEntry = async (entry: Entry, how: "chosen" | "walked" = "chosen", rippled = false, ask = false) => {
-    if (leaving) return;
+  /** Freeze the destination and ask policy before any asynchronous assessment. */
+  const visitEntry = ({ entry, how, ask, contact }: Trip) => {
+    if (travelHeld()) return;
     leaving = true;
+    const frame = contact && walkDoors.departurePlane(contact);
+    returnPlane = frame && contact ? { frame, contact } : undefined;
+    const id = ++departure;
+    stroll.stop();
+    crossing.coverNow();
+    presence.setTransit(true);
+    return dispatch({ entry, how, ask, contact }, id).catch(() => {
+      if (id !== departure) return;
+      stayed();
+      say("That door couldn’t open. Try again.");
+    });
+  };
+  const dispatch = async ({ entry, how, ask, contact }: Trip, id: number) => {
     state.leaving = entry.id;
     state.left = how;
     everyDoor?.close();
@@ -1492,8 +1552,6 @@ async function start(): Promise<void> {
       /* storage unavailable */
     }
     const w = entry.world;
-    // The walls come up, with where this door leads over them. The Airlock is next, and it is what checks.
-    const to = hostParts(w.url);
     sounds.play("cross");
     // In a headset, the Airlock is drawn here, in the chamber, and the session is never ended first
     // (docs/plans/airlock-in-vr.md, step 2): the walls show the real address, then a Stop or the card.
@@ -1502,14 +1560,16 @@ async function start(): Promise<void> {
       const naddr = encodeNaddr({ kind: WORLD_KIND, pubkey: entry.event.pubkey, identifier: w.d, relays: settings.relays.slice(0, 2) });
       const going = departing();
       const airlock = buildAirlockUrl(new URL("/go/", location.origin).href, { naddr, url: w.url }, { immersive: true, joined: travelling().joined, mic: travelling().mic, ...(ask ? { ask: true } : {}), ...going });
-      const done = await crossInVr({ crossing, airlock, self: await fromLocal(new URL("/go/", location.origin).href), move: moveHeld }).catch(() => ({ flat: "failed" }) as const);
+      const self = await fromLocal(new URL("/go/", location.origin).href);
+      if (id !== departure) return;
+      const done = await crossInVr({ crossing, airlock, self, move: async (...args) => {
+        if (id !== departure) return;
+        await moveHeld(...args);
+      } });
+      if (id !== departure) return;
       state.vrAirlock = "went" in done ? "went" : "back" in done ? "back" : `flat:${done.flat}`;
       if ("went" in done) return;
-      if ("back" in done) {
-        leaving = false;
-        state.leaving = null;
-        return;
-      }
+      if ("back" in done) return stayed();
       // Something the card doesn't draw: `/go/` as a page, as before.
       document.body.classList.add("leaving");
       try {
@@ -1520,9 +1580,13 @@ async function start(): Promise<void> {
       location.assign(airlock);
       return;
     }
-    if (how === "chosen") await crossing.leave({ title: w.title, address: `${to.prefix}${to.domain}` });
-    // Walked into, nothing comes up round them: a moment, so the ripple they made is seen going out before they go.
-    else if (rippled && controls.theme.motion) await new Promise((done) => setTimeout(done, WALKED_RIPPLE_MS));
+    if (!wormhole) {
+      const door = doors.find((d) => d.entry === entry);
+      const rippled = door && DOOR_SURFACE === "water";
+      if (rippled) ripplePortal(door.water, camera.getWorldPosition(new THREE.Vector3()));
+      if (how === "chosen") await crossing.leave({ title: w.title, address: w.url });
+      else if (rippled && controls.theme.motion) await new Promise((done) => setTimeout(done, WALKED_RIPPLE_MS));
+    }
     document.body.classList.add("leaving");
     const naddr = encodeNaddr({ kind: WORLD_KIND, pubkey: entry.event.pubkey, identifier: w.d, relays: settings.relays.slice(0, 2) });
     // Left from a headset: say so, and the world at the other end offers the way back into one first.
@@ -1535,6 +1599,7 @@ async function start(): Promise<void> {
     } catch {
       /* already ended */
     }
+    if (id !== departure) return;
     // In the room here, and heard: that goes along, so the world at the other end needn't ask again.
     location.assign(buildAirlockUrl(new URL("/go/", location.origin).href, { naddr, url: w.url }, { immersive, joined: travelling().joined, mic: travelling().mic, ...(ask ? { ask: true } : {}), ...going }));
   };
@@ -1546,7 +1611,16 @@ async function start(): Promise<void> {
    * a page that isn't a world is said so on the card, as for any unlisted address.
    */
   const followLink = async (raw: string) => {
-    if (leaving) return;
+    if (travelHeld()) return;
+    const id = ++departure;
+    await dispatchLink(raw, id).catch(() => {
+      if (id !== departure) return;
+      stayed();
+      say("That link couldn’t open. Try again.");
+    });
+  };
+  const dispatchLink = async (raw: string, id: number) => {
+    if (travelHeld()) return;
     let url: URL;
     try {
       url = new URL(raw);
@@ -1555,6 +1629,8 @@ async function start(): Promise<void> {
     }
     if (url.protocol !== "https:") return void controls.say("Only an https link can be followed.");
     leaving = true;
+    crossing.coverNow();
+    presence.setTransit(true);
     state.leaving = "link";
     everyDoor?.close();
     sounds.play("cross");
@@ -1563,14 +1639,15 @@ async function start(): Promise<void> {
     if (renderer.xr.isPresenting) {
       await crossing.leave({ title: url.host, address: url.href });
       const airlock = buildAirlockUrl(new URL("/go/", location.origin).href, { url: url.href }, { immersive: true, joined: travelling().joined, mic: travelling().mic, ask: true, ...going });
-      const done = await crossInVr({ crossing, airlock, self: await fromLocal(new URL("/go/", location.origin).href), move: moveHeld }).catch(() => ({ flat: "failed" }) as const);
+      const self = await fromLocal(new URL("/go/", location.origin).href);
+      if (id !== departure) return;
+      const done = await crossInVr({ crossing, airlock, self, move: async (...args) => {
+        if (id === departure) await moveHeld(...args);
+      } });
+      if (id !== departure) return;
       state.vrAirlock = "went" in done ? "went" : "back" in done ? "back" : `flat:${done.flat}`;
       if ("went" in done) return;
-      if ("back" in done) {
-        leaving = false;
-        state.leaving = null;
-        return;
-      }
+      if ("back" in done) return stayed();
       document.body.classList.add("leaving");
       try {
         await renderer.xr.getSession()?.end();
@@ -1646,7 +1723,7 @@ async function start(): Promise<void> {
     },
     // Shut in the crossing's room, a walk to a pointed spot stops at its wall, as stepping does (createXrInput's
     // canStand): the kit would otherwise put them back from it.
-    canStand: (x, z) => crossing.allows(x, z) && standable(x, z),
+    canStand: (x, z) => crossing.allows(x, z) && !travelHeld() && standable(x, z),
     move: (dx, dz) => {
       rig.position.x += dx;
       rig.position.z += dz;
@@ -1673,6 +1750,7 @@ async function start(): Promise<void> {
     return aimIn(x, z);
   };
   const stepToFloor = () => {
+    if (travelHeld()) return;
     // On a flat screen it is always a walk, on a phone as at a desk, with motion on or off: the walk the keys make.
     if (!renderer.xr.isPresenting) {
       const led = floorLed();
@@ -1687,6 +1765,7 @@ async function start(): Promise<void> {
     camera.getWorldPosition(headNow);
     if (!pace.take(Math.hypot(to.x - headNow.x, to.z - headNow.z))) return;
     state.steps = ((state.steps as number | undefined) ?? 0) + 1;
+    walkDoors.reset();
     rig.position.x += to.x - headNow.x;
     rig.position.z += to.z - headNow.z;
   };
@@ -1896,7 +1975,7 @@ async function start(): Promise<void> {
     rig,
     controls,
     hud,
-    canStand: (x, z) => crossing.allows(x, z) && standable(x, z),
+    canStand: (x, z) => crossing.allows(x, z) && !travelHeld() && standable(x, z),
     presenting: () => renderer.xr.isPresenting,
     // Use what the middle of the view points at: a door, a button, a panel.
     onUse: () => {
@@ -2007,9 +2086,9 @@ async function start(): Promise<void> {
     handsAt: "/hands/kit/",
     pace,
     // Walking smoothly reaches as far as walking with the keys does: into a doorway, which is how one is chosen on foot.
-    canStand: (x, z) => crossing.allows(x, z) && standable(x, z),
+    canStand: (x, z) => crossing.allows(x, z) && !travelHeld() && standable(x, z),
     // While a ray rests on the Airlock's card, a stick scrolls it and doesn't walk or turn them.
-    sticksTaken: () => crossing.holding,
+    sticksTaken: () => travelHeld() || crossing.holding,
     stepFrom: (i) => {
       if (!aimFrom(controllers[i]!)) stepToFloor();
     },
@@ -2036,7 +2115,7 @@ async function start(): Promise<void> {
     say: (text) => controls.say(...oneLine(text)),
     onChoose: (id) => {
       const found = listed.find((x) => x.entry.id === id);
-      if (found) void visitEntry(found.entry, "chosen");
+      if (found) void visitEntry({ entry: found.entry, how: "chosen" });
     },
   });
   hooks.everyDoor = everyDoor;
@@ -2090,9 +2169,9 @@ async function start(): Promise<void> {
   const presence = createPresence({ scene, camera, rig, renderer, controllers, arrival: () => (arrivedAt ? { places: arrivalPlaces(), canStand: (x: number, z: number) => Math.hypot(x, z) <= RADIUS, moving: stillMoving } : null), items: carriedItems, itemsRule: () => "allowed", itemLists: operatorItemLists, itemScripts: { url: "/item-box/" }, sounds, theme: () => ({ accent: controls.theme.accent, motion: controls.theme.motion }), labelColor: INK, look: () => (myLook ? inlineLook(myLook) : undefined), identity: () => roomIdentity, onChange: () => refreshRoom() });
   // What is in their hand, as the room says it upward: only once there is a presence to ask.
   facts.holding = () => presence.holding || "";
-  // Someone else going through a door: its water ripples where they went, from the place they last sent, within
+  // Legacy water only. A disconnect never confirms glass passage. The old water responds within
   // 1.5 m of its window (the kit's presence `onGone`, as its own worlds do). Never for someone blocked or not drawn.
-  presence.onGone((_who, at) => {
+  if (!wormhole) presence.onGone((_who, at) => {
     if (!at) return;
     for (const d of doors) {
       const w = d.water;
@@ -2112,7 +2191,7 @@ async function start(): Promise<void> {
   const whoDoor = readWhoDoor(tabStore(), Date.now());
   const goBack = async () => {
     const req = whoDoor ? parseAirlockFragment(whoDoor.hash) : null;
-    if (leaving || !whoDoor || !req) return;
+    if (travelHeld() || !whoDoor || !req) return;
     leaving = true;
     state.leaving = "back";
     everyDoor?.close();
@@ -2558,6 +2637,7 @@ async function start(): Promise<void> {
     const strafe = (keys.has("KeyD") ? 1 : 0) - (keys.has("KeyA") ? 1 : 0);
     // The left and right arrows turn (the owner's ask of 2026-11-20); A and D still step to the side.
     const turn = (keys.has("ArrowLeft") ? 1 : 0) - (keys.has("ArrowRight") ? 1 : 0);
+    if (travelHeld()) return;
     if (turn) {
       stroll.stop(); // a walk a tap began turns them its own way
       rig.rotation.y += turn * KEY_TURN * dt;
@@ -2588,20 +2668,8 @@ async function start(): Promise<void> {
     }
   };
 
-  // Walking through a doorway counts as choosing it.
-  const head = new THREE.Vector3();
   const signAt = new THREE.Vector3();
   const eyeAt = new THREE.Vector3();
-  const local = new THREE.Vector3();
-  const walkedThrough = (): Door | null => {
-    camera.getWorldPosition(head);
-    for (const d of doors) {
-      local.copy(head);
-      d.group.worldToLocal(local);
-      if (Math.abs(local.x) < DOOR_W / 2 - 0.15 && Math.abs(local.z) < 0.25) return d;
-    }
-    return null;
-  };
 
   // ------------------------------------------------------------- VR
   // Back from a world (the Airlock says so in the address, and it is taken off at once). Someone who left a
@@ -2740,8 +2808,11 @@ async function start(): Promise<void> {
     onCapture: (capture) => void panels?.library.add(capture.blob, capture.name),
   });
   hooks.teleport = (x, z) => {
-    rig.position.x = x - camera.position.x;
-    rig.position.z = z - camera.position.z;
+    // Place the current head, including the tracked offset in a turned rig.
+    camera.getWorldPosition(headNow);
+    rig.position.x += x - headNow.x;
+    rig.position.z += z - headNow.z;
+    walkDoors.reset();
   };
   hooks.face = (degrees) => (rig.rotation.y = THREE.MathUtils.degToRad(degrees));
 
@@ -2757,17 +2828,12 @@ async function start(): Promise<void> {
   // The first of the Room's frames (FRAMES, above): the middle of the wall they arrive facing, always Cyberspace.
   place(doorway, 0);
   scene.add(doorway);
+  walkDoors.add(doorway, "cyberspace", undefined, true);
   standing.push({ mesh: cyberDoor.target, say: "Cyberspace: search, the feed, your saved doors", act: () => void enterCyber() });
   hooks.cyberDoor = () => {
     doorway.updateMatrixWorld(true);
     const box = new THREE.Box3().setFromObject(doorway, true);
     return { main: cyberDoor.main, height: Math.round(box.max.y * 100) / 100, aimed: cyberDoor.aimed, url: cyberDoor.destination.url ?? "" };
-  };
-  const atDoorway = new THREE.Vector3();
-  /** Walked into the doorway: in, as a door is chosen on foot. */
-  const walkedIntoDoorway = (head: THREE.Vector3): boolean => {
-    doorway.worldToLocal(atDoorway.copy(head));
-    return Math.abs(atDoorway.x) < 0.7 && Math.abs(atDoorway.z) < 0.25;
   };
   let cyberPool: NostrEvent[] = [];
   let cyberPoolAt = 0;
@@ -2990,23 +3056,50 @@ async function start(): Promise<void> {
   };
   const roomThings = (): (THREE.Object3D | null)[] => [walls.shortcuts, furniture.group, doorway];
   let roomLook: { fog: THREE.Scene["fog"]; background: THREE.Scene["background"] } | null = null;
-  let cyberGoing = false;
-  const enterCyber = async () => {
-    if (cyber || cyberGoing || leaving) return;
-    cyberGoing = true;
+  const releaseCyber = (was: Cyberspace) => {
+    for (const c of cyberClicks.splice(0)) {
+      const i = standing.indexOf(c);
+      if (i >= 0) standing.splice(i, 1);
+      clickables = clickables.filter((x) => x !== c);
+    }
+    was.dispose();
+  };
+  const showRoom = () => {
+    for (const o of roomThings()) if (o) o.visible = true;
+    if (roomLook) {
+      scene.fog = roomLook.fog;
+      scene.background = roomLook.background;
+    }
+  };
+  const sourcePose = () => {
+    const p = camera.getWorldPosition(new THREE.Vector3());
+    const facing = rig.rotation.y;
+    return () => {
+      rig.rotation.y = facing;
+      hooks.teleport(p.x, p.z);
+    };
+  };
+  const enterCyber = async (side?: number) => {
+    if (cyber || travelHeld()) return;
+    const restore = sourcePose();
+    const trip = places.begin(() => {
+      if (cyber) releaseCyber(cyber);
+      cyber = null;
+      showRoom();
+      roomLook = null;
+      restore();
+      if (side) kitThree.stepOutOfDoor(doorway, rig, camera, side);
+      state.place = "room";
+      if (startsInCyberspace && location.pathname !== "/walk/") history.replaceState(history.state, "", `/walk/${location.search}`);
+    });
+    if (!trip) return;
     try {
-      const { createCyberspace } = await import("./cyberspace.js");
-      const kept = await loadPool();
+      const [{ createCyberspace }, kept] = await Promise.all([import("./cyberspace.js"), loadPool()]);
+      if (!trip.current()) return;
       cyberPool = kept.events;
       poolCatalog = null;
-      // People in Cyberspace (docs/plans/cyberspace-company.md, step 1; the owner, 2026-12-04, "Take your picks"):
-      // Cyberspace has a room of its own on this site, and walking in is arriving there. Someone in the room's company,
-      // or arriving seen (their "Arrive unseen" off: the kit's rule), goes into Cyberspace's room; nobody else.
-      if (presence.session || !arrivesUnseenHere()) void presence.join(CYBER_ROOM, CYBER_OPEN).catch(() => {});
       for (const o of roomThings()) if (o) o.visible = false;
       roomLook = { fog: scene.fog, background: scene.background };
-      controls.setTitle("Cyberspace");
-      document.title = "Cyberspace · BitPortal";
       scene.fog = new THREE.Fog(0x03050a, 30, 150);
       scene.background = new THREE.Color(0x03050a);
       let wordsFor: { session: unknown; words: RoomWords } | null = null;
@@ -3019,7 +3112,8 @@ async function start(): Promise<void> {
         hallDoor: (entry, why, stranger) => hallDoorOf(entry, why, stranger),
         addGate: (gate, entry, ask) => {
           const to = hostParts(entry.world.url);
-          const made: Clickable = { mesh: gate.target, reach: gate.group, say: `${entry.world.title}, at ${to.prefix}${to.domain}`, act: () => void visitEntry(entry, "chosen", false, ask) };
+          const made: Clickable = { mesh: gate.target, reach: gate.group, say: `${entry.world.title}, at ${to.prefix}${to.domain}`, act: () => void visitEntry({ entry, how: "chosen", ask }) };
+          walkDoors.add(gate.group, { entry, ask }, undefined, gate.main);
           gateClicks.set(gate, made);
           standing.push(made);
           clickables.push(made);
@@ -3027,11 +3121,12 @@ async function start(): Promise<void> {
         dropGate: (gate) => {
           const made = gateClicks.get(gate);
           if (!made) return;
+          walkDoors.drop(gate.group);
           gateClicks.delete(gate);
           if (standing.includes(made)) standing.splice(standing.indexOf(made), 1);
           clickables = clickables.filter((x) => x !== made);
         },
-        travel: (entry, how, ask) => void visitEntry(entry, how, false, ask === true),
+        travel: (entry, how, ask) => void visitEntry({ entry, how, ask }),
         pointedMesh: () => pointedNow,
         device: () => (renderer.xr.isPresenting ? "headset" : currentForm() === "touch" ? "phone" : "desk"),
         motion: () => controls.theme.motion,
@@ -3098,56 +3193,62 @@ async function start(): Promise<void> {
       // Quest's speed (the performance session, 2026-12-16). The kit holds it undrawn until they are made, between
       // frames, for a second at most (`holdUntilWarm`, 0.166.0); then it is shown.
       kitThree.holdUntilWarm(cyber.group, { withinMs: 1000 });
-      stroll.stop();
-      hooks.teleport(cyber.spawn.x, cyber.spawn.z);
-      rig.rotation.y = cyber.spawn.facing;
-      state.place = "cyberspace";
-      // The address follows the place: Cyberspace's own, so a refresh, or a link copied from here, comes back here.
-      if (location.pathname !== "/walk/cyberspace/") history.replaceState(history.state, "", `/walk/cyberspace/${location.search}`);
-      hereAgain();
-      // Strangers' worlds wait for the operators' block lists: said on the search panel while they do (`waiting`, below),
-      // never as a line over the view, which on a phone stood over the panel's own words.
-      // What the people they follow have made public about these worlds: their lists, asked for by world.
-      void askFriendLists();
-      // The pool is asked for again when it is older than an hour: one broad question, the same whatever they search.
-      // Not on a copy that shows only its operator's list: nothing the pool brought could be shown.
-      cyberPoolAt = kept.at;
-      // The pool's one broad question, if what is kept is older than an hour: strangers' worlds are part of what is shown.
-      void askPool();
-    } finally {
-      cyberGoing = false;
-      renderer.domElement.style.visibility = "";
+      const target = cyber;
+      if (!target.canStand(target.spawn.x, target.spawn.z)) throw new Error("No safe Cyberspace spawn");
+      rig.rotation.y = target.spawn.facing;
+      hooks.teleport(target.spawn.x, target.spawn.z);
+      trip.ready(() => {
+        if (location.pathname !== "/walk/cyberspace/") history.replaceState(history.state, "", `/walk/cyberspace/${location.search}`);
+        controls.setTitle("Cyberspace");
+        document.title = "Cyberspace · BitPortal";
+        state.place = "cyberspace";
+        renderer.domElement.style.visibility = "";
+        hereAgain();
+        if (presence.session || !arrivesUnseenHere()) void presence.join(CYBER_ROOM, CYBER_OPEN).catch(() => {});
+        void askFriendLists();
+        cyberPoolAt = kept.at;
+        void askPool();
+      });
+    } catch {
+      trip.fail();
     }
   };
   const leaveCyber = () => {
-    if (!cyber) return;
+    if (!cyber || travelHeld()) return;
     const was = cyber;
-    cyber = null;
-    for (const c of cyberClicks.splice(0)) {
-      standing.splice(standing.indexOf(c), 1);
-      clickables = clickables.filter((x) => x !== c);
+    const restore = sourcePose();
+    const fog = scene.fog, background = scene.background;
+    const trip = places.begin(() => {
+      cyber = was;
+      was.group.visible = true;
+      for (const o of roomThings()) if (o) o.visible = false;
+      scene.fog = fog;
+      scene.background = background;
+      restore();
+    });
+    if (!trip) return;
+    try {
+      was.group.visible = false;
+      cyber = null;
+      showRoom();
+      const out = doorway.localToWorld(new THREE.Vector3(0, 0, 1.6));
+      if (!standable(out.x, out.z)) throw new Error("No safe Room spawn");
+      rig.rotation.y = Math.atan2(out.x, out.z);
+      hooks.teleport(out.x, out.z);
+      trip.ready(() => {
+        if (location.pathname !== "/walk/") history.replaceState(history.state, "", `/walk/${location.search}`);
+        releaseCyber(was);
+        roomLook = null;
+        controls.setTitle("Your room");
+        document.title = "Your room · BitPortal";
+        state.place = "room";
+        hereAgain();
+        if (presence.session && presence.roomName === CYBER_ROOM) void presence.join(null).catch(() => {});
+        say("Back in your room");
+      });
+    } catch {
+      trip.fail();
     }
-    was.dispose();
-    for (const o of roomThings()) if (o) o.visible = true;
-    controls.setTitle("Your room");
-    document.title = "Your room · BitPortal";
-    // The address follows the place: a refresh here comes back to the room.
-    if (location.pathname !== "/walk/") history.replaceState(history.state, "", `/walk/${location.search}`);
-    hereAgain();
-    if (roomLook) {
-      scene.fog = roomLook.fog;
-      scene.background = roomLook.background;
-      roomLook = null;
-    }
-    stroll.stop();
-    // Out of Cyberspace's room and back into the room's, for someone who was in it: the same arrival, the other way.
-    if (presence.session && presence.roomName === CYBER_ROOM) void presence.join(null).catch(() => {});
-    // Back in front of the doorway, facing the middle of the room.
-    const out = doorway.localToWorld(new THREE.Vector3(0, 0, 1.6));
-    hooks.teleport(out.x, out.z);
-    rig.rotation.y = Math.atan2(out.x, out.z);
-    state.place = "room";
-    say("Back in your room");
   };
   // The main place, Cyberspace (src/shared/main-place.ts): the first row of the Travel tab, with the kit's own id `main`,
   // so the bar puts it first too (the kit's BAR_FIRST: the main place, Home, Join). In Cyberspace itself it isn't a
@@ -3191,7 +3292,7 @@ async function start(): Promise<void> {
     const { known, strangers } = cyberWorlds();
     return [...known.map((e) => ({ id: e.id, title: e.world.title, stranger: false })), ...strangers.map((e) => ({ id: e.id, title: e.world.title, stranger: true }))];
   };
-  hooks.cyberspace = () => (cyber ? { inside: true, ...cyber.state, halls: cyber.halls(), walls: cyber.walls(), doorsAt: cyber.doorsAt(), searchEnd: cyber.endOf("search") } : { inside: false });
+  hooks.cyberspace = () => (cyber && !places.pending ? { inside: true, ...cyber.state, halls: cyber.halls(), walls: cyber.walls(), doorsAt: cyber.doorsAt(), searchEnd: cyber.endOf("search") } : { inside: false });
   // For trials: what drawing a frame costs now (the kit's hall trial reads the same numbers).
   hooks.renderInfo = () => ({ calls: renderer.info.render.calls, triangles: renderer.info.render.triangles, geometries: renderer.info.memory.geometries, textures: renderer.info.memory.textures });
   // For trials: how much of the view a named thing covers, 0 to 1, from the corners of the box round it.
@@ -3301,6 +3402,17 @@ async function start(): Promise<void> {
   // 260–420 ms at a quarter of a laptop's speed (the performance session, 2026-12-15). The kit's `warmPrograms`: at most
   // 3 s; it never throws.
   await kitThree.warmPrograms(renderer, scene, camera);
+  crossing.warm(renderer);
+  if (startsInCyberspace) void enterCyber();
+  const drawWorld = () => renderer.render(scene, camera);
+  const includeHall = (gate: PortalGate, pane?: THREE.Object3D) => walkDoors.include(gate.group, pane);
+  window.addEventListener("pageshow", (event) => {
+    if (!event.persisted) return;
+    ++departure;
+    walkDoors.reset();
+    if (places.pending) places.fail();
+    else if (leaving) stayed();
+  });
   renderer.setAnimationLoop(() => {
     // How the visitor plays, said to the controls each frame, as the kit's own page and the template say it: what the
     // kit reads from it (the look editor leaves its card's small view out in a headset, where the body stands beside the
@@ -3322,10 +3434,9 @@ async function start(): Promise<void> {
     crossing.update(t, dt);
     if (doorway.visible) {
       cyberDoor.aimed = pointedNow === cyberDoor.target ? 1 : 0;
-      cyberDoor.update(t, dt);
     }
     // Shut in the crossing's room, nobody else is in it with the visitor, wherever they happen to be standing.
-    presence.setHidden(crossing.state !== "none");
+    presence.setHidden(travelHeld());
     presence.update(dt);
     let pointed: Clickable | null = null;
     let hover: [number, number] | null = null;
@@ -3350,8 +3461,6 @@ async function start(): Promise<void> {
           break;
         }
       }
-      const through = walkedThrough();
-      if (through) void visit(through, "walked");
     } else {
       // Game controls have the visitor's movement when they are on, and aim from the middle of the view.
       if (fps!.update(dt)) {
@@ -3369,8 +3478,6 @@ async function start(): Promise<void> {
       }
       raycaster.setFromCamera(ndc, camera);
       pointed = under() ?? tappedTile;
-      const through = walkedThrough();
-      if (through) void visit(through, "walked");
       // The casual way, with a pointer that hovers: a ring on the floor where a press would take them. With a finger
       // there is nothing to hover with, so only where they are going is marked.
       if (!fps!.enabled && !dragging && !pointed && Math.abs(ndc.x) <= 1 && Math.abs(ndc.y) <= 1 && currentForm() !== "touch") {
@@ -3381,8 +3488,26 @@ async function start(): Promise<void> {
     camera.getWorldPosition(headNow);
     // What is pointed at, for a doorway's glow: a hall's in Cyberspace, and the Room's own door to it.
     pointedNow = pointed?.mesh ?? null;
-    if (cyber) cyber.update(dt, headNow);
-    else if (state.ready && walkedIntoDoorway(headNow)) void enterCyber();
+    walkDoors.begin();
+    if (cyber) cyber.update(dt, headNow, includeHall);
+    else {
+      walkDoors.include(doorway);
+      for (const d of doors) walkDoors.include(d.group, d.water);
+    }
+    const decision = state.ready && !travelHeld() ? walkDoors.sample(headNow, dt) : null;
+    if (decision) {
+      const gate = decision.commit ?? decision.contact;
+      crossing.preview(decision, gate ? walkDoors.match(gate) ?? undefined : undefined);
+      if (decision.active === doorway.uuid) cyberDoor.aimed = Math.max(cyberDoor.aimed, decision.mix);
+      else if (cyber && decision.active) cyber.approach(decision.active, decision.mix);
+      const contact = decision.commit;
+      const binding = contact && walkDoors.match(contact);
+      if (contact && binding) {
+        if (binding.target === "cyberspace") void enterCyber(contact.side);
+        else void visitEntry({ ...binding.target, how: "walked", contact });
+      }
+    }
+    if (doorway.visible) cyberDoor.update(t, dt);
     marks.update({ hover, from: [headNow.x, headNow.z], path: going, t });
     if (aimed) pointed = clickables.find((c) => c.door?.entry.id === aimed && c.mesh === c.door.view) ?? pointed;
     // Moving the intense way, the pointer's picture is the kit's to hide: the middle of the view is what points.
@@ -3441,13 +3566,12 @@ async function start(): Promise<void> {
       const onDoor = pointed?.door === d && pointed.mesh === d.view;
       d.hover += ((onDoor ? 1 : 0) - d.hover) * Math.min(1, dt * 12);
       d.metal.tick(t);
-      d.metal.aim(d.hover);
+      d.metal.aim(decision?.active === d.group.uuid ? Math.max(d.hover, decision.mix) : d.hover);
       // The sign in the world is a headset's. It keeps its size in the view, and steps aside when the visitor
       // is at the door itself.
       const away = d.info.visible || onDoor ? d.info.getWorldPosition(signAt).distanceTo(camera.getWorldPosition(eyeAt)) : 0;
       d.info.visible = d.hover > 0.5 && renderer.xr.isPresenting && away > 0.9;
       if (d.info.visible) d.info.scale.copy(d.info.userData.natural as THREE.Vector3).multiplyScalar(viewScale(away, { at: 6, least: 0.16, most: 1.1 }));
-      d.view.position.z = -0.12 * d.hover; // the door swings in a little
     }
     for (const c of clickables) if (c.mesh && c.mesh !== c.door?.view) c.mesh.scale.setScalar(c === pointed ? 1.12 : 1);
     if (toast && performance.now() > toastUntil) {
@@ -3465,10 +3589,12 @@ async function start(): Promise<void> {
     furniture.update(t, dt);
     // Their body beside the headset's menu while "Your look" is open there; nothing otherwise.
     lookBeside?.update(dt, xrConsole, camera, floorY);
-    renderer.render(scene, camera);
+    presence.setTransit(travelHeld() || crossing.frameMode() === "cover");
+    presence.maskDoors(walkDoors.surfaces);
+    crossing.renderFrame(renderer, drawWorld);
   });
   // Coming home, the visitor steps out of the same room they left the world in, facing the door they went through.
-  if (cameBack) {
+  if (cameBack && !startsInCyberspace) {
     camera.updateMatrixWorld(true);
     crossing.arrive({ title: "BitPortal", address: location.host, hold: () => offered });
   }
@@ -3494,15 +3620,6 @@ async function start(): Promise<void> {
           renderer.xr.addEventListener("sessionstart", once);
         }
       } else hud.setOpen(true, "you");
-    }, 200);
-  }
-  // Cyberspace's own address leads straight in, once the crossing's room has opened (the landing's Enter Cyberspace,
-  // a link, a refresh there).
-  if (startsInCyberspace) {
-    const wait = setInterval(() => {
-      if (crossing.state !== "none") return;
-      clearInterval(wait);
-      void enterCyber();
     }, 200);
   }
   state.ready = true;

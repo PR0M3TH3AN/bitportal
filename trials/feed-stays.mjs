@@ -248,7 +248,7 @@ try {
     // stands in the doorway, by where they are and never by a time, so a slow machine walks it as a fast one does;
     // then a door that stands has sent them on (`state.leaving`, set the frame they step in: a door walked into
     // brings no crossing's room up, it goes), and a door taken away has not, a dozen frames on.
-    const walkInto = async (d) => {
+    const walkInto = async (d, goal = .25) => {
       const span = () => ev(([x, z, fx, fz]) => { const [ex, ez] = window.__bitportalTest.where(); return (ex - x) * fx + (ez - z) * fz; }, [d.x, d.z, d.fx, d.fz]).catch(() => null);
       const sent = () => ev(() => ({ leaving: window.__bitportalTest.state.leaving ?? null, left: window.__bitportalTest.state.left ?? null })).catch(() => ({ leaving: "gone", left: "gone" }));
       await ev(([x, z, fx, fz]) => {
@@ -257,10 +257,9 @@ try {
         h.face((Math.atan2(fx, fz) * 180) / Math.PI);
       }, [d.x, d.z, d.fx, d.fz]);
       await page.keyboard.down("w");
-      // In the doorway (within its 0.25 m), or already sent on. The limit only ends a walk that can't get there.
-      // The doorway is the 0.25 m before the door's face that the walk-in asks of (cyberspace.ts, `local.z`).
+      // A removed gate may no longer have floor past it. Walk a standing doorway through its pane.
       let closest = Infinity;
-      const reached = await until(async () => { const s = await sent(); if (s.leaving) return { s }; const at = await span(); if (at !== null) closest = Math.min(closest, at); return at !== null && at < 0.25 ? { at } : null; }, 60000);
+      const reached = await until(async () => { const s = await sent(); if (s.leaving) return { s }; const at = await span(); if (at !== null) closest = Math.min(closest, at); return at !== null && at < goal ? { at } : null; }, 60000);
       await page.keyboard.up("w");
       // A dozen frames for the doorway to be noticed, counted in the page, then what it did.
       await ev(() => new Promise((done) => { let n = 12; const f = () => (--n ? requestAnimationFrame(f) : done()); requestAnimationFrame(f); })).catch(() => {});
@@ -297,7 +296,7 @@ try {
     // And the same walk into a door that stands does lead on: the walk above could enter a door.
     // A door of the Feed laid out anew: its doors stand a moment after its list does.
     const open = await until(async () => feedDoors(await cyber()).find((d) => d.title !== victim?.title) ?? null, 15000);
-    const intoOpen = open ? await walkInto(open) : null;
+    const intoOpen = open ? await walkInto(open, 0) : null;
     check(`${device}: (the same walk into a door that stands does start the way through it)`, !!intoOpen && intoOpen.reached && (intoOpen.left === "walked" || intoOpen.leaving === "gone"), { open: open?.title ?? null, ...intoOpen });
     check(`${device}: no page errors`, errors.length === 0, errors);
     await ctx.close();
