@@ -35,6 +35,8 @@ export function threads(agents: Agents, settings: () => void) {
   const copies = el<HTMLDetailsElement>("copies");
   const groups = el("groups");
   const record = el("record");
+  const visibleReply = new IntersectionObserver(() => readVisible(), { root:record });
+  let latestReply: HTMLElement | undefined;
   const recent = el("recent");
   const retry = recent.querySelector("button")!;
   retry.onclick = () => { if (selected) void agents.open(selected.host,selected.id); };
@@ -123,6 +125,8 @@ export function threads(agents: Agents, settings: () => void) {
     agents.close();
     draft.value = hint = previousLines = "";
     updateInk();
+    visibleReply.disconnect();
+    latestReply = undefined;
     el("lines").replaceChildren();
     status.textContent = "";
     remote.removeAttribute("href");
@@ -294,10 +298,16 @@ export function threads(agents: Agents, settings: () => void) {
     clearPreviews();
     speech.stop();
     const fragment = document.createDocumentFragment();
+    visibleReply.disconnect();
+    latestReply = undefined;
     for (const line of lines) {
       const row = document.createElement("article");
       row.className = line.who;
       row.dataset.key = line.key;
+      if (line.replyMs) {
+        row.dataset.reply = String(line.replyMs);
+        latestReply = row;
+      }
       const author = document.createElement("b");
       author.textContent = line.who === "agent" ? provider(s) : line.who === "note" ? "Computer" :
         line.sent === "waiting" ? "You · awaiting confirmation" : line.sent === "here" ? "You" : line.command ? "Command" : "Sent in";
@@ -364,17 +374,20 @@ export function threads(agents: Agents, settings: () => void) {
       fragment.append(row);
     }
     el("lines").replaceChildren(fragment);
+    if (latestReply) visibleReply.observe(latestReply);
     if (first && lines.findIndex(l => l.key === first) > 0) record.scrollTop += record.scrollHeight - height;
     else if (bottom) record.scrollTop = record.scrollHeight;
   }
   function readVisible() {
-    if (document.hidden || panel.hidden || !selected || !owner || !record.clientHeight ||
-        record.scrollHeight - record.scrollTop - record.clientHeight > 60) return;
+    if (document.hidden || panel.hidden || !selected || !owner || !latestReply || !record.clientHeight) return;
     const {host,id,key} = selected;
     const history = agents.historyStatus?.(host,id);
     if (history?.loading || history?.retry) return;
-    const last = agents.lines(host,id).filter(x => x.replyMs).at(-1);
-    if (last?.replyMs && markSeen(owner,key,last.replyMs)) list();
+    // A suggestion or an on-screen keyboard can move the bottom edge after
+    // history renders. Check the reply itself, not the end of the scroll area.
+    const box = record.getBoundingClientRect(), reply = latestReply.getBoundingClientRect();
+    if (Math.min(box.bottom,reply.bottom) - Math.max(box.top,reply.top) < 20) return;
+    if (markSeen(owner,key,Number(latestReply.dataset.reply))) list();
   }
   record.addEventListener("scroll", readVisible);
   document.addEventListener("visibilitychange", readVisible);

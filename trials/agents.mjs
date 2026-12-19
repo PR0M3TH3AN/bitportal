@@ -588,7 +588,10 @@ async function agentsPage() {
   check("page: a session opens there as a conversation, with a box to write in", await until(() => hud.locator("#draft").isVisible(), 15000), (await text()).slice(0, 600));
   check("page: its record comes", await until(async () => /Done 12\./.test(await text()), 20000), { tail: (await text()).slice(-700), host: hostLog.slice(-800), signer: await page.evaluate(() => JSON.parse(localStorage.getItem("trial:signer") ?? "[]")).catch(() => null) });
   if (runner) {
-    check("page: unread clears after the reply is visible", await until(async () => await hud.locator("#groups .unread").filter({hasText:titles.saved}).count() === 0));
+    const newestReply = hud.locator("#lines article.agent").last();
+    await newestReply.scrollIntoViewIfNeeded();
+    check("page: unread clears after the reply is visible", await until(async () => await hud.locator("#groups .unread").filter({hasText:titles.saved}).count() === 0),
+      await newestReply.evaluate(el => ({timestamp:el.dataset.reply, visible:!document.hidden, rect:el.getBoundingClientRect(), viewport:document.querySelector("#record").getBoundingClientRect(), stored:!!localStorage.getItem("bitportal:agent-seen")})));
     check("page: current model and available choices", await until(async () => (await hud.locator("#detail").innerText()).includes("small") && await hud.locator("#model option").count() === 3));
     await hud.locator("#model").selectOption("large");
     check("page: rate notice before sending", (await hud.locator("#status").innerText()).includes("rates"));
