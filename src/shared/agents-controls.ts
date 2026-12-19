@@ -7,6 +7,7 @@
  * The shell's menu has it over every world at a desk (shell/menu.ts); BitPortal's own room and Cyberspace have it in
  * their menu, in a headset too (walk/main.ts). A world never sees it: it is BitPortal's page's alone.
  */
+import { fileReceipt, fileLabel } from "./agents-file-receipt.js";
 import { agentsPane, type Conversation, type Filter, type Selection } from "./agents-pane.js";
 import { plainReply } from "../agents/markdown.js";
 import { getLibrary, getSeen, markSeen, organize, saveLibrary, toggleRef, unread } from "./agent-library.js";
@@ -17,6 +18,11 @@ import { signInHere, type Controls, type Hud, type UiAction } from "nswp-sdk/ui"
 import { AGENTS_MOST_TEXT, kindWords, stateWords, type AgentSession } from "./agents-format.js";
 import type { Agents, HostView } from "./agents.js";
 import { addAgentHost, loadAgentHosts, readHostLine, removeAgentHost, storeAgentHosts } from "./agent-hosts.js";
+
+function attachmentSummary(line: {who:string; text:string}) {
+  const file = line.who === "user" ? fileReceipt(line.text) : undefined;
+  return file ? [file.text,fileLabel(file.mime)+" attachment · In conversation"].filter(Boolean).join("\n") : line.text;
+}
 
 export interface AgentsTabOptions {
   agents: Agents;
@@ -150,7 +156,7 @@ export function addAgentsControls(controls: Controls, o: AgentsTabOptions): Agen
     const computer = () => a.computers().find((c) => c.host.pubkey === host);
     // Keep only this session's text and avoid lexing the history on every HUD redraw.
     const cached = new WeakMap<object, { raw: string; text: string }>();
-    const source = (line: { text: string }) => line.text
+    const source = (line: { who:string; text:string }) => attachmentSummary(line)
       .replace(/^\{"bitagentsFile":.*$/gm, "[Encrypted attachment · open in the Agents panel]")
       .replace(/^\{"bitagentsRequest":.*$/gm, "[A request for a job or a session · approve it in the Agents panel]");
     const messages = (flat: boolean) => a.lines(host,session).map(l => {

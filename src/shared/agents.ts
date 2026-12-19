@@ -15,6 +15,7 @@
  * - **Pace:** lists are asked when Agents is opened, at a press, and every four minutes while the visitor is looking, never
  *   while it is shut, as each one is a sealed message that public relays see go by.
  */
+import { fileReceipt } from "./agents-file-receipt.js";
 import { decodeNpub, finalizeEvent, isPublicKey, readSeal, sealTemplate, verifyEvent, WRAP_KIND, wrapSeal, type EventTemplate, type NostrEvent } from "@nswp/core";
 import { peerCopy, type PeerCopy, AGENTS_MOST_TEXT, buildCommand, type AgentAsks, type ThreadDetail, deliveryWords, newNonce, plainText, readMessages, readReply, readResult, readState, type AgentSession, type AgentVerb, type HostState } from "./agents-format.js";
 import { cleanHostName, type AgentHost } from "./agent-hosts.js";
@@ -83,6 +84,7 @@ export interface AgentLine {
   command?: boolean;
   /** Which of this page's sends a line or a note belongs to. */
   of?: string;
+  delivery?: string;
 }
 
 /** A computer, as Agents shows it. */
@@ -445,7 +447,7 @@ export function createAgents(o: AgentsOptions): Agents {
       // Only for a command sent from this page: an older page's results have nothing here to answer.
       if (!asked || !asked.session) return;
       const r = readResult(reply.content);
-      if (asked.verb !== "open") push(host, asked.session, { who: "note", text: deliveryWords(r), at: reply.at, ...(asked.line ? { of: asked.line } : {}) }, reply.id);
+      if (asked.verb !== "open") push(host, asked.session, { who: "note", text: deliveryWords(r), at: reply.at, delivery: r.delivery === "unknown" ? "unknown" : !r.ok ? "failed" : r.delivery || "accepted", ...(asked.line ? { of: asked.line } : {}) }, reply.id);
       else if (!r.ok && asked.line === "page") push(host, asked.session, { who: "note", text: `Earlier entries can't be shown just now${r.why ? `: ${r.why}` : "."}`, at: reply.at }, reply.id);
       else if (!r.ok) {
         // A host that doesn't send a session's record (older than nswp-agents' phase 2): said once, not asked again.
@@ -875,12 +877,16 @@ export function createAgents(o: AgentsOptions): Agents {
       const matched = new Map<string, string>();
       let from = 0;
       for (const mine of local.filter((l) => l.who === "you")) {
+        const tail = mine.text.split("\n").at(-1)!;
+        const file = tail.startsWith('{"bitagentsFile":') ? tail : "";
         for (let i = from; i < recordLines.length; i++) {
           const l = recordLines[i]!;
           if (l.who !== "user" || l.command || [...matched.values()].includes(l.key) || l.at < mine.at - 300) continue;
           const kept = l.text.replace(/ \(\d+ more characters on the computer\)$/, "");
-          const received = /(?:^|\n)Private attachment ([a-f0-9]{64}) \(/.exec(l.text);
-          if ((received && mine.text.includes('{"bitagentsFile":') && mine.text.includes('"id":"' + received[1] + '"')) || l.text === mine.text || (kept !== l.text && mine.text.startsWith(kept))) {
+          // A truncated caption alone cannot confirm a file transfer.
+          const received = file ? fileReceipt(l.text) : undefined;
+          if (file ? received && file.includes('"id":"' + received.id + '"') :
+              l.text === mine.text || (kept !== l.text && mine.text.startsWith(kept))) {
             matched.set(mine.key, l.key);
             from = i + 1;
             break;
@@ -975,7 +981,7 @@ export function createAgents(o: AgentsOptions): Agents {
       changed();
       const r = await command(h, steerTurn ? "steer" : "send", { session, text: words, ...(steerTurn ? {turn:steerTurn} : {}), ...(model ? { model } : {}), ...(s.remote ? { remote: s.remote } : {}) }, session, line);
       if (h.owner !== o.me()) return r;
-      if (!r.ok) push(host, session, { who: "note", text: `Not sent: ${r.said}`, at: sec(), of: line });
+      if (!r.ok) push(host, session, { who: "note", text: `Not sent: ${r.said}`, delivery:"unknown", at: sec(), of: line });
       changed();
       return r.ok ? {ok:true,said:"Sent to the relay. Waiting for your computer."} : r;
     },
