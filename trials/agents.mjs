@@ -1026,9 +1026,14 @@ try {
   check("Show earlier, pressed: the page before, in its place, first; with the slash command as typed", await until(async () => { const t = await menuText(); return /Sent in an earlier prompt/.test(t) && /Command \/model opus/.test(t) && t.indexOf("an earlier prompt") < t.indexOf("/model opus") && t.indexOf("/model opus") < t.indexOf("Done 12.") ? t : null; }, 20000), (await menuText()).slice(0, 1500));
   const WORDS = "Run the gate, please. Then tell me how it went.";
   check("the box to write in is back with it", await until(() => box.isVisible(), 10000));
-  await press(box);
+  // A lock in the framed world is invisible to the shell's document. The field can
+  // still take keyboard input while every mouse press goes to the world's canvas.
+  const room = page.frame({ url: /\/walk\// });
+  check("the world leaves the pointer free while writing after Show earlier", room && await room.evaluate(() => !document.pointerLockElement));
+  check("the conversation takes the keyboard", await press(box) && await box.evaluate((field) => field.matches(":focus")));
   await page.keyboard.type(WORDS);
-  await press(hud.getByRole("button", { name: /^Send/ }));
+  check("the whole draft reaches the composer before sending", await box.inputValue() === WORDS);
+  check("Send is pressed in the conversation", await press(hud.getByRole("button", { name: "Send", exact: true })));
   check("the words reach that session, as typed: a turn of Claude Code's, resumed with them", await until(() => calls().some((c) => c.kind === "claude" && c.id === ids.saved && c.step === "turn" && c.prompt === WORDS), 30000), calls().slice(-4));
   check("they are shown as the visitor's, waiting for its record", await until(async () => (await menuText()).includes(`Sent from here · waiting for its record ${WORDS}`), 5000), (await menuText()).slice(-900));
   check("and how it went, as the host says: started, then finished", await until(async () => /started on it/.test(await menuText()) && /finished its turn/.test(await menuText()), 30000), (await menuText()).slice(-900));

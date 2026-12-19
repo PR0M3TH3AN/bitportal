@@ -383,7 +383,27 @@ export function startMenu(o: ShellMenuOptions): ShellMenu {
   const shown = sameAsLast((view: ReturnType<typeof below.port.view>, origin: string | null | undefined, title: string | null) =>
     sameHud(asksFirst(origin === location.origin && title !== null ? asOurOwn(view, title || location.host) : view, asksTrusted(origin, location.origin)), origin === location.origin),
   );
+  // The kit closes the sheet just before opening a conversation. Telling the world
+  // "menuClose" in between lets mouse-look lock the pointer and take the Send click.
+  // Finish that handoff only once both surfaces are down, including on Escape.
+  let closePending = false;
+  const returnToWorld = (): void => {
+    if (!closePending || menu.open || menu.chatOpen) return;
+    closePending = false;
+    below.port.signal("menuClose");
+  };
+  const signal = (name: string): void => {
+    if (name === "menuClose") {
+      closePending = true;
+      queueMicrotask(returnToWorld);
+      return;
+    }
+    if (name === "menuOpen") closePending = false;
+    below.port.signal(name);
+    if (name === "chatClose" && closePending) queueMicrotask(returnToWorld);
+  };
   const port = Object.create(below.port, {
+    signal: { value: signal },
     view: { value: () => shown(below.port.view(), below.origin, below.world ? below.world.title : null) },
   }) as typeof below.port;
   const menu = mountMenu(port, { parent: place });
@@ -471,7 +491,7 @@ export function startMenu(o: ShellMenuOptions): ShellMenu {
   // Who has the keys (the plan, 17.2). While the sheet and the panel are down, the frame has them. The kit hands
   // them back after a press on the bar and as the sheet closes; these are the ways left for this page to come to
   // have them when it shouldn't.
-  const frameShouldHaveKeys = (): boolean => !menu.open && !o.panelOpen();
+  const frameShouldHaveKeys = (): boolean => !menu.open && !menu.chatOpen && !o.panelOpen();
   const giveBack = (): void => {
     if (frameShouldHaveKeys() && document.activeElement !== o.view) o.view.focus();
   };
