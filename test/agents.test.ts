@@ -190,6 +190,8 @@ function standIns(o: { paged?: boolean; authFirst?: boolean; authLate?: boolean;
     }
     // What it has, and a named job (nswp-agents D346): a run's first word, a line while it runs, then its end.
     if (o.compute && verb === "resources") await reply(rumor.pubkey, "result", { ok: true, host: "laptop", resources: { at: now(), os: { platform: "linux" }, cpu: { cores: 8, load: [1, 1, 1], busy: 0.125 }, memory: { totalMB: 32768, freeMB: 16384 }, gpus: [], disk: { totalGB: 500, freeGB: 200 }, tools: { node: "22.1.0" }, repos: [{ name: "bitportal", folder: "/home/x/bitportal" }], running: { turns: 0, jobs: 0 }, most: { turns: 4, jobs: 2 } } }, rumor.id);
+    if (o.compute && verb === "status") await reply(rumor.pubkey, "result", { ok: true, host: "laptop", version: "0.5.0 (D347)", protocol: 5, backlog: { keeper: true, items: 1 } }, rumor.id);
+    if (o.compute && verb === "backlog" && content.op === "list") await reply(rumor.pubkey, "result", { ok: true, total: 1, leaseMinutes: 30, items: [{ id: "0123456789ab", title: "Hand menu", area: "Forge", priority: 1, status: "ready", checks: ["opens"], body: "", requester: "owner", created: 1, updated: 1, rev: 1 }] }, rumor.id);
     if (o.compute && verb === "jobs") await reply(rumor.pubkey, "result", { ok: true, host: "laptop", jobs: [{ name: "gate", label: "The gate", repo: "bitportal", minutes: 30, needs: {} }], runs: [] }, rumor.id);
     if (o.compute && verb === "run" && content.job === "gate") {
       const run = { run: "0123456789ab", job: "gate" };
@@ -271,6 +273,11 @@ describe("a whole exchange with a computer, sealed for real", () => {
     expect(await until(() => updates.includes("passed:301 passed"))).toBe(true);
     expect(updates).toEqual(["running:", "running:142 tests so far", "passed:301 passed"]);
     expect(agents.runs!(HOST)[0]).toMatchObject({ run: "0123456789ab", state: "passed", exit: 0 });
+    expect(await until(() => !!agents.computers()[0]?.keeper)).toBe(true);
+    const listed = await agents.backlog!({ op: "list" });
+    expect(listed.ok).toBe(true);
+    expect((listed.content.items as { title: string }[])[0]!.title).toBe("Hand menu");
+    expect(s.heard.find((h) => h.verb === "backlog")?.content).toEqual({ op: "list" });
     const no = await agents.run!(HOST, "deploy");
     expect(no).toMatchObject({ ok: false, said: "no job named deploy on laptop" });
     agents.stop();

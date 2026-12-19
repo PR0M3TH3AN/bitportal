@@ -37,6 +37,9 @@ waits for. A finished item becomes `- [x]` in the pull request that finishes it.
 - [x] Show an agent's request for a job, a new session or a summary of the computers under its reply; nothing runs until Approve.
 - [ ] Check Hardware and jobs on the laptop and desktop: the desktop's GPU shows, a named job runs on the computer it picks, its lines and its end show, and Stop works. Waits for each computer's host on nswp-agents D346 and a job in its host.json.
 - [ ] Look at Hardware and jobs and a request card in BitBrowser and on a phone (no DOM test covers the layout).
+- [x] Show the shared backlog by area and status, add items, mark them ready or done, release a claim, and start a session on the best computer with an item handed to it (nswp-agents D347).
+- [ ] Check the backlog with the laptop as keeper: an agent claims a ready item, its lease shows and renews, a second agent is refused, and a session started here takes its item. Waits for nswp-agents D347 hosts and mailboxes.
+- [ ] Read the keeper's sealed copies from the relays when the keeper is off (read only), so the backlog shows without it.
 - [ ] Teach agents the request line: add it to the Sessions channel's and mailbox's instructions, or the owner's agent instructions. Waits for the owner's word.
 
 ### Other work

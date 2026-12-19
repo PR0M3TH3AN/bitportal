@@ -111,6 +111,8 @@ export interface HostView {
   jobs?: JobInfo[] | null;
   /** Its host is older than D346: no resources, jobs or runs. */
   noCompute?: boolean;
+  /** Its host keeps the shared backlog (nswp-agents D347), by its `status`. */
+  keeper?: boolean;
 }
 
 /** What a host said to a `pair`, `unpair` or `status`, or that it said nothing in time. */
@@ -165,6 +167,8 @@ export interface Agents {
   runs?(host: string): RunView[];
   /** A new session on that computer (nswp-agents D338): only on the visitor's press. */
   startSession?(host: string, content: { kind: "claude" | "codex"; folder: string; text: string; autonomy?: "plan" | "ask" | "edits" | "auto" }): Promise<HostAnswer>;
+  /** One backlog command to the computer that keeps it (nswp-agents D347); not answered when none of theirs does. */
+  backlog?(content: Record<string, unknown>): Promise<HostAnswer>;
   /** Ask each computer (or one) for its list, with changes to follow while the visitor looks. */
   list(host?: string): Promise<void>;
   /** Follow a session's record: now, and as it changes, while it is shown. */
@@ -187,7 +191,7 @@ export interface Agents {
 }
 
 /** What `ask` sends and waits on one answer for. */
-export type AskVerb = "pair" | "unpair" | "status" | "resources" | "jobs" | "cancel" | "start";
+export type AskVerb = "pair" | "unpair" | "status" | "resources" | "jobs" | "cancel" | "start" | "backlog";
 
 /** How long a session's record is followed for (`open`), and how often it is asked again while shown. */
 const OPEN_S = 300;
@@ -275,7 +279,7 @@ export function createAgents(o: AgentsOptions): Agents {
   const asking = new Map<string, AgentHost>();
   /** Per host: when it was first asked on this page, and what `status` said (null: not yet; false: nothing in time). */
   const firstAsked = new Map<string, number>();
-  const statusOf = new Map<string, { version: string; temporaryFiles: boolean } | false>();
+  const statusOf = new Map<string, { version: string; temporaryFiles: boolean; keeper?: boolean } | false>();
   /** Commands whose answers keep coming (a run's lines, then its end): their callback stays until it says it's done. */
   const streaming = new Set<string>();
   const answered = (id: string | undefined, content: Record<string, unknown>): boolean => {
@@ -746,7 +750,8 @@ export function createAgents(o: AgentsOptions): Agents {
     awaitingStatus.add(h.pubkey);
     void ask(h, "status", {}).then((r) => {
       awaitingStatus.delete(h.pubkey);
-      statusOf.set(h.pubkey, r.answered && r.ok ? { temporaryFiles: r.content.temporaryFiles === 1, version: typeof r.content.version === "string" ? r.content.version.slice(0, 40) : "" } : false);
+      const bl = r.content.backlog as { keeper?: unknown } | null | undefined;
+      statusOf.set(h.pubkey, r.answered && r.ok ? { temporaryFiles: r.content.temporaryFiles === 1, version: typeof r.content.version === "string" ? r.content.version.slice(0, 40) : "", keeper: bl?.keeper === true } : false);
       changed();
     });
   };
@@ -828,6 +833,7 @@ export function createAgents(o: AgentsOptions): Agents {
           resourcesAt: compute.get(host.pubkey)?.heardAt ?? 0,
           jobs: compute.get(host.pubkey)?.jobs ?? null,
           noCompute: !!compute.get(host.pubkey)?.old,
+          keeper: !!status && !!status.keeper,
         };
       }),
     lines: (host, session) => {
@@ -989,6 +995,11 @@ export function createAgents(o: AgentsOptions): Agents {
       return h ? ask(h, "cancel", { run }) : { answered: false, ok: false, why: "That computer isn't one of yours here any more.", content: {} };
     },
     runs: (host) => [...(runsOf.get(host)?.values() ?? [])].reverse(),
+    backlog: async (content) => {
+      const h = o.hosts().find((x) => { const st = statusOf.get(x.pubkey); return !!st && !!st.keeper; });
+      if (!h) return { answered: false, ok: false, why: "None of your computers keeps the backlog yet, or it hasn't answered. Name one its keeper in its host.json.", content: {} };
+      return ask(h, "backlog", content, 15_000);
+    },
     startSession: async (host, content) => {
       const h = hostBy(host);
       if (!h) return { answered: false, ok: false, why: "That computer isn't one of yours here any more.", content: {} };

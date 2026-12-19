@@ -14,15 +14,16 @@ import { getEventHash, isHex64, type UnsignedEvent } from "@nswp/core";
 
 export const AGENTS_KIND = 24140;
 /** What the panel asks of a host. `open` is a session's live words (phase 3 on the hosts' list, brought forward). */
-export type AgentVerb = "list" | "send" | "wake" | "open" | "pair" | "unpair" | "status" | "start" | "resources" | "jobs" | "run" | "cancel";
+export type AgentVerb = "list" | "send" | "wake" | "open" | "pair" | "unpair" | "status" | "start" | "resources" | "jobs" | "run" | "cancel" | "backlog";
 /**
  * `pair` {code}: the one-time code a host with no owner showed, taken from any key while it lasts; the key that sends
  * a good one becomes its owner. `unpair` {}: the owner lets it go. `status` {}: its version, name and relays
  * (nswp-agents A1, agreed 2026-12-17). `start` {kind, folder, text, autonomy}: a new session on that computer (nswp-agents
  * D338). `resources` {}, `jobs` {}, `run` {job}, `cancel` {run}: what it has, and the visitor's named jobs (nswp-agents
- * D346, protocol 4; agent-compute.ts reads the answers).
+ * D346, protocol 4; agent-compute.ts reads the answers). `backlog` {op, ...}: the shared backlog, to the computer that
+ * keeps it (nswp-agents D347, protocol 5; agent-backlog.ts reads the answers).
  */
-export const AGENT_VERBS: readonly AgentVerb[] = ["list", "send", "wake", "open", "pair", "unpair", "status", "start", "resources", "jobs", "run", "cancel"];
+export const AGENT_VERBS: readonly AgentVerb[] = ["list", "send", "wake", "open", "pair", "unpair", "status", "start", "resources", "jobs", "run", "cancel", "backlog"];
 /** What a host says back. */
 export type ReplyVerb = "state" | "result" | "messages";
 const REPLY_VERBS: readonly ReplyVerb[] = ["state", "result", "messages"];

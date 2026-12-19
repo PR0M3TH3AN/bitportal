@@ -4,6 +4,7 @@ import { download, mediaType, previewFile, splitFile, upload } from "./attachmen
 import { describeDrawing, readDrawing, inkPreview } from "./spatial.js";
 import { address, consult, writable } from "./consult.js";
 import { hardware, requestBox } from "./compute.js";
+import { backlogView } from "./backlog.js";
 import { readRequest } from "../shared/agent-compute.js";
 import { sidebar } from "./library.js";
 import { markSeen, type Entry } from "../shared/agent-library.js";
@@ -64,6 +65,7 @@ export function threads(agents: Agents, settings: () => void) {
   let timer: ReturnType<typeof setTimeout> | undefined;
   const speech = reader(message => { hint = message; draw(); });
   const hw = hardware(agents);
+  const backlog = backlogView(agents);
   /** Agents' requests shown under their replies, by thread and line, so a redraw keeps the same one (compute.ts). */
   const requests = new Map<string, { owner: string; box: HTMLElement }>();
   const peer = consult(agents, () => owner, (host, s) => {
@@ -424,6 +426,7 @@ export function threads(agents: Agents, settings: () => void) {
   button("toggle").onclick = () => expand(!panel.classList.contains("expanded"));
   button("computers").onclick = settings;
   button("hardware").onclick = () => { stopAudio(); hw.open(); };
+  button("backlog-open").onclick = () => { stopAudio(); backlog.open(); };
   button("earlier").onclick = () => { if (selected) void agents.showEarlier(selected.host, selected.id); };
   for (const b of filters) b.onclick = () => {
     filter = b.dataset.kind!;

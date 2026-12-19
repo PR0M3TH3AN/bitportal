@@ -182,8 +182,8 @@
 #threads #organize [role=alert] { color: #ffbca8; }
 
 /* Hardware and jobs (nswp-agents D346), and an agent's request under its reply. */
-#compute { margin: auto; width: min(94vw, 640px); max-height: 92dvh; padding: 20px; overflow: auto; border: 1px solid #455964; border-radius: 14px; color: inherit; background: var(--bitportal-surface); }
-#compute::backdrop { background: #000a; }
+#compute, #backlog { margin: auto; width: min(94vw, 640px); max-height: 92dvh; padding: 20px; overflow: auto; border: 1px solid #455964; border-radius: 14px; color: inherit; background: var(--bitportal-surface); }
+#compute::backdrop, #backlog::backdrop { background: #000a; }
 #compute h2 { font-size: 21px; margin: 0 0 8px; }
 #compute h3 { font-size: 17px; margin: 16px 0 6px; }
 #compute p, #compute small { color: var(--quiet); }
@@ -200,3 +200,16 @@
 .agent-request p { margin: 4px 0; }
 .agent-request small { display: block; margin: 4px 0 8px; color: var(--quiet); }
 .agent-request button + button { margin-left: 12px; }
+#backlog h2 { font-size: 21px; margin: 0 0 8px; }
+#backlog h3 { font-size: 17px; margin: 16px 0 6px; }
+#backlog p, #backlog small { color: var(--quiet); }
+#backlog .backlog-filters { display: flex; gap: 10px; }
+#threads #backlog :is(select, textarea, input:not([type=checkbox])) { display: block; margin: 6px 0; padding: 10px; width: 100%; background: var(--bitportal-raised); color: inherit; font: inherit; border: 1px solid #394e5d; }
+#backlog .backlog-item { margin: 6px 0; padding: 8px 10px; border: 1px solid #2c3c47; border-radius: 10px; }
+#backlog .backlog-item summary { cursor: pointer; }
+#backlog .status-ready { border-left: 3px solid var(--lit); }
+#backlog .status-done .backlog-title { text-decoration: line-through; opacity: 0.7; }
+#backlog .backlog-actions { display: flex; flex-wrap: wrap; gap: 8px 14px; margin-top: 8px; }
+#backlog label { display: block; margin: 8px 0; }
+#backlog form[method=dialog] { display: flex; justify-content: flex-end; gap: 12px; margin-top: 12px; }
+#backlog-status:empty { display: none; }
