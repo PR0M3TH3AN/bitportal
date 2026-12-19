@@ -163,6 +163,18 @@
 #threads .attachment :is(img,video,audio) { display: block; max-width: 100%; max-height: 16dvh; margin-block: 5px; }
 #threads .attachment a { display: block; color: inherit; }
 #threads .attachment button { min-height: 44px; }
+#threads :is(.file-card,#outgoing):not([hidden]) {
+  display:grid; grid-template-columns:minmax(0,1fr) auto; gap:3px 10px; align-items:center;
+  border:1px solid #416054; border-radius:10px; background:#0d201f; padding:9px 12px; margin:6px 0;
+}
+#threads :is(.file-card,#outgoing) > * { grid-column:1; min-width:0; }
+#threads :is(.file-card,#outgoing) > strong { color:var(--lit); font-size:1em; }
+#threads :is(.file-card,#outgoing) > small { font-size:.9em; color:var(--quiet); }
+#threads :is(.file-card,#outgoing) > img { grid-column:2; grid-row:1/5; width:72px; height:64px; object-fit:contain; border-radius:5px; }
+#threads #outgoing > button { grid-column:2; grid-row:5; padding:4px 6px; min-height:34px; color:var(--lit); }
+#lines article:has(.file-card) { width:min(100%,360px); }
+#threads .file-card { width:100%; }
+#threads .attachment a { overflow-wrap:anywhere; }
 
 #threads #new-group { margin-left: auto; padding: 4px; color: var(--lit); font-size: 15px; }
 #groups .entry { display: grid; grid-template-columns: minmax(0,1fr) 44px; align-items: center; }

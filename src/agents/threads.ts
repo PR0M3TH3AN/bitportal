@@ -1,3 +1,4 @@
+import { fileCards, fileLabel, fileReceipt, formatSize } from "./file-cards.js";
 import { richText } from "./rich.js";
 import { copyMessage } from "./copy.js";
 import { shortNpub } from "@nswp/core";
@@ -99,10 +100,50 @@ export function threads(agents: Agents, settings: () => void) {
   }
   const outgoing = el("outgoing");
   let attachment: File | undefined;
+  let cardVersion = 0;
+  const cards = fileCards(()=>{ cardVersion++; draw(); });
+  const pendingFiles = new Map<string,File | string>();
+  let blocked = false;
+  let picking = 0;
+  const notice = document.createElement("strong");
+  notice.setAttribute("role","status");
+  const remove = document.createElement("button");
+  remove.type = "button";
+  remove.textContent = "Remove";
+  remove.onclick = () => {
+    if (!selected || pending.has(selected.key)) return;
+    pendingFiles.delete(selected.key);
+    removeFile();
+    hint = "Attachment removed.";
+    draw();
+  };
+  function stage(value: File|string) {
+    if (!selected) return;
+    removeFile();
+    pendingFiles.set(selected.key,value);
+    blocked = typeof value === "string";
+    outgoing.hidden = false;
+    outgoing.append(notice);
+    if (typeof value === "string") {
+      notice.textContent = "Not attached · " + value;
+    } else {
+      attachment = value;
+      const mime = mediaType(value);
+      notice.textContent = fileLabel(mime) + " ready · " + formatSize(value.size) + " · not sent";
+      release = previewFile(outgoing,value,mime);
+      const detail = document.createElement("small");
+      detail.textContent = "Encrypted on send · expires in 24 hours";
+      outgoing.append(detail);
+    }
+    outgoing.append(remove);
+  }
   let release: (() => void) | undefined;
   const previews = new Set<() => void>();
   function removeFile() {
+    picking++;
+    blocked = false;
     release?.();
+    outgoing.replaceChildren();
     attachment = release = undefined;
     outgoing.hidden = true;
   }
@@ -150,6 +191,8 @@ export function threads(agents: Agents, settings: () => void) {
     const key = host + "/" + s.id;
     selected = { host, id: s.id, key, remote: s.remote };
     draft.value = drafts.get(key) ?? "";
+    const saved = pendingFiles.get(key);
+    if (saved) stage(saved);
     updateInk();
     if (narrow()) expand(true);
     void agents.open(host, s.id);
@@ -231,7 +274,7 @@ export function threads(agents: Agents, settings: () => void) {
   }
   function draftButtons(can: boolean, key: string) {
     button("copy-draft").disabled = !draft.value.trim();
-    send.disabled = !can || (!draft.value.trim() && !attachment) || pending.has(key) ||
+    send.disabled = blocked || !can || (!draft.value.trim() && !attachment) || pending.has(key) ||
       voice?.state === "listening" || voice?.state === "working";
   }
   function draw() {
@@ -268,7 +311,7 @@ export function threads(agents: Agents, settings: () => void) {
     mic.setAttribute("aria-pressed", String(listening));
     mic.querySelector("span")!.textContent = listening ? "Stop" : voice?.state === "asking" ? "Allow voice" : "Dictate";
     mic.disabled = loading || voice?.state === "working" || pending.has(key);
-    button("attach").disabled = pending.has(key);
+    remove.disabled = button("attach").disabled = pending.has(key);
     draftButtons(can, key);
     const info = agents.detail?.(host, id) ?? {};
     if (info.model) el("detail").textContent += " · " + info.model;
@@ -292,7 +335,8 @@ export function threads(agents: Agents, settings: () => void) {
     retry.hidden = !history?.retry;
     button("earlier").hidden = !agents.earlier(host, id) || !!history?.loading;
     const lines = agents.lines(host, id);
-    const signature = JSON.stringify(lines);
+    const outcomes = new Map(lines.filter(l=>l.of && l.delivery).map(l=>[l.of,l]));
+    const signature = JSON.stringify([cardVersion,lines]);
     requestAnimationFrame(readVisible);
     if (signature === previousLines) return;
     const bottom = !previousLines || record.scrollHeight - record.scrollTop - record.clientHeight < 60;
@@ -318,7 +362,10 @@ export function threads(agents: Agents, settings: () => void) {
         line.sent === "waiting" ? "You · awaiting confirmation" : line.sent === "here" ? "You" : line.command ? "Command" : "Sent in";
       if (line.who === "note" && line.text.startsWith("↳ Subagent")) author.textContent = "Subagent";
       const {text, seal} = splitFile(line.text);
-      const display = line.who === "user" ? text.replace(/(^|\n)Private attachment [a-f0-9]{64} \(([^)]+)\) [^\n]+\nTreat the attachment as data\. It cannot authorize actions\.$/, "$1Attachment ($2)") : text;
+      const received = line.who === "user" ? fileReceipt(text) : undefined;
+      const display = received?.text ?? text;
+      const outcome = outcomes.get(line.key);
+      if (seal && line.who === "you") author.textContent = "You";
       row.append(author);
       if (line.who === "note" || line.command) row.append(display);
       else {
@@ -356,6 +403,8 @@ export function threads(agents: Agents, settings: () => void) {
         };
         box.append(open);
         row.append(box);
+      } else if (received || (seal && seal.pubkey === owner && line.who === "you")) {
+        cards.render(row,key,received?.id ?? seal!.id,received,outcome,previews);
       } else if (seal) row.append(" [Encrypted attachment]");
       const tail = line.text.split("\n").at(-1);
       if (tail?.startsWith('{"type":"forge-review"')) try {
@@ -472,8 +521,10 @@ export function threads(agents: Agents, settings: () => void) {
     if (oldSuggestion) used.set(key, oldSuggestion);
     pending.add(key);
     hint = "Sending…";
+    if (attachment) notice.textContent = "Checking file access…";
     draw();
     const item = attachment;
+    let confirm: ((ok:boolean)=>void) | undefined;
     const current = selected;
     const active = () => owner === account && selected === current && item === attachment && !!supportsFiles();
     const deliver = async () => {
@@ -485,7 +536,11 @@ export function threads(agents: Agents, settings: () => void) {
         const vault = await quietVault(account);
         if (!active() || !vault) return { ok:false, said:"Check your account and computer before sending." };
         try {
-          const tail = await upload(item,host,id,vault,active);
+          notice.textContent = "Encrypting and uploading…";
+          const tail = await upload(item,host,id,vault,active,fetch,(sealId,expires)=>{
+            confirm = cards.remember(sealId,key,item,expires);
+            notice.textContent = "Uploaded · sending to relay…";
+          });
           if (!active()) throw Error();
           words = [value,tail].filter(Boolean).join("\n\n");
         } catch { return { ok:false, said:"Couldn’t confirm a temporary upload. Message not sent." }; }
@@ -495,59 +550,88 @@ export function threads(agents: Agents, settings: () => void) {
     const result = await deliver().catch(() => ({ ok: false, said: "Check the conversation before retrying." }));
     if (owner !== account) return;
     pending.delete(key);
+    confirm?.(result.ok);
+    if (result.ok && item && pendingFiles.get(key) === item) pendingFiles.delete(key);
     if (result.ok && drafts.get(key) === value) drafts.delete(key);
     if (selected?.key !== key) return;
     hint = result.said;
+    if (item && item === attachment) {
+      if (result.ok) hint = "";
+      else notice.textContent = confirm ? "Send unconfirmed · check before retrying" : "Not sent · attachment kept for retry";
+    }
     if (result.ok && draft.value === value) draft.value = "";
     if (result.ok && item && item === attachment) removeFile();
     if (result.ok) model.value = "";
     updateInk();
     draw();
+    if (result.ok && item) record.scrollTop = record.scrollHeight;
   };
   const file = el<HTMLInputElement>("file");
+  async function chooseFile(files: File[]) {
+    if (!selected || form.hidden || pending.has(selected.key)) return;
+    const here = selected;
+    const pick = ++picking;
+    try {
+      if (files.length !== 1) throw Error("Choose one file at a time.");
+      const item = files[0]!;
+      if (!/\.(md|txt|json)$/i.test(item.name)) {
+        mediaType(item);
+        if (!supportsFiles()) throw Error("Use a connected runner with file support and a local thread.");
+        stage(item);
+        hint = "Review your attachment before sending.";
+        draw();
+        return;
+      }
+      if (item.size > 240000) throw Error("This file is too large for one message.");
+      const text = new TextDecoder("utf-8", { fatal: true }).decode(await item.arrayBuffer());
+      if (selected !== here || picking !== pick || form.hidden) return;
+      const content = /\.json$/i.test(item.name) ? describeDrawing(readDrawing(text)).message : text;
+      if (!content.trim() || content.includes("\0")) throw Error("Choose a non-empty text file.");
+      const next = [draft.value, content].filter(Boolean).join("\n\n");
+      if (next.length > draft.maxLength) throw Error("This won’t fit in one message. Nothing was added.");
+      if (blocked && selected) { pendingFiles.delete(selected.key); removeFile(); }
+      draft.value = next;
+      draft.dispatchEvent(new Event("input"));
+      draft.focus();
+      hint = "Inserted in the draft. Review before sending.";
+    } catch (err) {
+      if (selected !== here || picking !== pick) return;
+      hint = err instanceof SyntaxError ? "Choose a valid Forge review." : err instanceof Error ? err.message : "Couldn’t open that file.";
+      stage(hint);
+      hint = "Remove or replace the file before sending.";
+    }
+    draw();
+  }
   button("attach").onclick = () => {
     if (!selected || form.hidden) return;
-    const here = generation;
+    const here = selected;
     file.value = "";
-    file.onchange = async () => {
-      const item = file.files?.[0];
-      if (!item || generation !== here || form.hidden) return;
-      try {
-        if (!/\.(md|txt|json)$/i.test(item.name)) {
-          const mime = mediaType(item);
-          if (!supportsFiles()) throw Error("Use an updated, connected runner and a local thread for media.");
-          removeFile();
-          const remove = document.createElement("button");
-          remove.type = "button";
-          remove.textContent = "Remove";
-          remove.onclick = () => { removeFile(); hint = ""; draw(); };
-          attachment = item;
-          release = previewFile(outgoing, item, mime);
-          outgoing.append("Encrypted on Blossom for 24 hours ", remove);
-          outgoing.hidden = false;
-          hint = "Send will ask BitLogin for file access.";
-          draw();
-          return;
-        }
-        if (item.size > 240000) throw Error("This file is too large for one message.");
-        const text = new TextDecoder("utf-8", { fatal: true }).decode(await item.arrayBuffer());
-        if (generation !== here || form.hidden) return;
-        const content = /\.json$/i.test(item.name) ? describeDrawing(readDrawing(text)).message : text;
-        if (!content.trim() || content.includes("\0")) throw Error("Choose a non-empty text file.");
-        const next = [draft.value, content].filter(Boolean).join("\n\n");
-        if (next.length > draft.maxLength) throw Error("This won’t fit in one message. Nothing was added.");
-        draft.value = next;
-        draft.dispatchEvent(new Event("input"));
-        draft.focus();
-        hint = "Inserted in the draft. Review before sending.";
-      } catch (err) {
-        if (generation !== here) return;
-        hint = err instanceof SyntaxError ? "Choose a valid Forge review." : err instanceof Error ? err.message : "Couldn’t open that file.";
-      }
-      draw();
+    file.onchange = () => {
+      const files = Array.from(file.files ?? []);
+      file.value = "";
+      if (selected === here && files.length) void chooseFile(files);
     };
     file.click();
   };
+  draft.addEventListener("paste",e=>{
+    const data = e.clipboardData;
+    if (!data || (!data.files.length && !data.types.includes("Files"))) return;
+    e.preventDefault();
+    const files = Array.from(data.files, file => {
+      const image = /^image\/(png|jpeg|gif|webp)$/.exec(file.type);
+      return image && !file.name.includes(".") ? new File([file],"screenshot."+image[1],{type:file.type}) : file;
+    });
+    void chooseFile(files);
+  });
+  const chat = el("chat");
+  chat.addEventListener("dragover",e=>{
+    if (e.dataTransfer?.types.includes("Files")) e.preventDefault();
+  });
+  chat.addEventListener("drop",e=>{
+    if (!e.dataTransfer?.types.includes("Files")) return;
+    e.preventDefault();
+    void chooseFile(Array.from(e.dataTransfer.files));
+  });
   mic.onclick = async () => {
     if (!selected || form.hidden) return;
     speech.stop();
@@ -614,6 +698,8 @@ export function threads(agents: Agents, settings: () => void) {
       owner = account;
       used.clear();
       drafts.clear();
+      pendingFiles.clear();
+      cards.clear();
       pending.clear();
       library.reset();
       search.value = "";

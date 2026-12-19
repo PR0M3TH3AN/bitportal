@@ -23,6 +23,7 @@ import { servedFrom } from "./served.mjs";
 import { SEALED } from "./sealed.mjs";
 import { SIGN_IN_ORIGIN } from "./served.mjs";
 
+import { createHash } from "node:crypto";
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 // Set AGENTS_CHECKOUT to a trusted local nswp-agents checkout to exercise
 // the matching development runner. The pinned compatibility run stays the default.
@@ -126,7 +127,7 @@ if (runner) {
   const then = nowS() - 365 * 86400;
   fs.utimesSync(old, then, then);
 }
-const host = spawn(process.execPath, ["--import", path.join(HOSTS, "seal.mjs"), "--import", path.join(HOSTS, "nostr-tools.mjs"), runner ? path.join(runner, "sessions-channel", "host.mjs") : path.join(HOSTS, "host.mjs"), "--config", config], {
+const host = spawn(process.execPath, ["--import", path.join(HOSTS, "seal.mjs"), "--import", path.join(HOSTS, "nostr-tools.mjs"), ...(runner ? ["--import", path.join(HERE,"stand-ins","agent-file-store.mjs")] : []), runner ? path.join(runner, "sessions-channel", "host.mjs") : path.join(HOSTS, "host.mjs"), "--config", config], {
   env: { PATH: `${bin}:${process.env.PATH}`, HOME: home, CODEX_HOME: codexHome, CLAUDE_CONFIG_DIR: claudeHome, NSWP_STANDIN_DIR: STANDIN, NSWP: NSWP },
   stdio: ["ignore", "ignore", "pipe"],
 });
@@ -664,7 +665,26 @@ async function agentsPage() {
   await (await picker).setFiles({ name: "note.txt", mimeType: "text/plain", buffer: Buffer.from("Raise by 10 cm") });
   check("page: text insertion keeps the draft", await until(async () => (await hud.locator("#draft").inputValue()) === "Move the arch\n\nRaise by 10 cm", 3000));
   if (runner) {
-    await hud.locator("#file").setInputFiles({name:"photo.png",mimeType:"image/png",buffer:Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=","base64")});
+    const png = await page.evaluate(() => {
+      const canvas = document.createElement("canvas");
+      canvas.width = 120;
+      canvas.height = 90;
+      const ctx = canvas.getContext("2d");
+      ctx.fillStyle = "#163451";
+      ctx.fillRect(0,0,120,90);
+      ctx.strokeStyle = "#74ffba";
+      ctx.lineWidth = 12;
+      ctx.beginPath();
+      ctx.moveTo(26,86);
+      ctx.arc(60,48,34,Math.PI,2*Math.PI);
+      ctx.lineTo(94,86);
+      ctx.stroke();
+      return canvas.toDataURL().split(",")[1];
+    });
+    const photo = page.waitForEvent("filechooser",{timeout:5000});
+    await hud.locator("#attach").click();
+    await page.evaluate(()=>window.dispatchEvent(new Event("pagehide")));
+    await (await photo).setFiles({name:"photo.png",mimeType:"image/png",buffer:Buffer.from(png,"base64")});
     check("page: local photo preview and retention notice before upload", await until(() => hud.locator("#outgoing img").isVisible()) && (await hud.locator("#outgoing").innerText()).includes("24 hours"));
     const proofs = () => page.evaluate(() => JSON.parse(localStorage.getItem("trial:signer") ?? "[]").filter(x => x.includes("24242")));
     check("page: preview does not request file access", !(await proofs()).length);
@@ -679,6 +699,55 @@ async function agentsPage() {
       (await proofs()).includes("signed 24242") && methods.join() === "HEAD", { methods, logs:await proofs(), hint:await hud.locator("#status").innerText() });
     await hud.locator("#outgoing button").click();
     check("page: discard attachment without a send", !(await hud.locator("#outgoing").isVisible()) && calls().filter(c => c.step === "turn").length === beforeVoice);
+    const compose = hud.locator("#draft");
+    const outgoing = hud.locator("#outgoing");
+    const transfer = (type,size = 0) => compose.evaluate((e,{type,size,png}) => {
+      const data = new DataTransfer();
+      const bytes = size ? new Uint8Array(size) : Uint8Array.from(atob(png),c=>c.charCodeAt(0));
+      data.items.add(new File([bytes],"clipboard.png",{type:"image/png"}));
+      const init = {bubbles:true,cancelable:true};
+      e.dispatchEvent(type === "paste" ? new ClipboardEvent(type,{...init,clipboardData:data}) : new DragEvent(type,{...init,dataTransfer:data}));
+    },{type,size,png});
+    await compose.fill("Image for the arch");
+    await transfer("paste",2000001);
+    check("page: invalid pasted screenshot blocks a caption-only send", await send.isDisabled() && (await outgoing.innerText()).includes("Not attached"));
+    await transfer("drop");
+    check("page: dropping a valid replacement restores Send", await send.isEnabled() && await outgoing.locator("img").isVisible());
+    await outgoing.locator("button").click();
+    await transfer("paste");
+    check("page: pasted screenshot stays with its draft", (await outgoing.innerText()).includes("not sent") && await compose.inputValue() === "Image for the arch");
+    if (process.env.SHOTS) await page.screenshot({path:path.join(process.env.SHOTS,"attachment-draft.png")});
+    await page.route("https://blossom.bitblocks.network/**", async route => {
+      const req = route.request();
+      const headers = {"Access-Control-Allow-Origin":"*","Access-Control-Expose-Headers":"X-Agent-Retention","X-Agent-Retention":"86400"};
+      if (req.method() === "HEAD") return route.fulfill({status:200,headers});
+      if (req.method() !== "PUT") return route.abort();
+      const bytes = req.postDataBuffer();
+      const hash = createHash("sha256").update(bytes).digest("hex");
+      fs.writeFileSync(path.join(STANDIN,hash),bytes);
+      await route.fulfill({status:200,headers,json:{sha256:hash,size:bytes.length,expires:nowS()+86400}});
+    });
+    await send.click();
+    const got = await until(()=>calls().find(c=>c.id===ids.saved && c.step==="turn" && c.prompt?.startsWith("Image for the arch")),15000);
+    const received = got?.prompt.match(/\) ([^\n]+)\nTreat the attachment as data/);
+    check("page: host decrypted the exact pasted screenshot for the intended session",
+      received && path.dirname(received[1]) === path.join(conf,"agent-transfers") && fs.readFileSync(received[1]).equals(Buffer.from(png,"base64")),
+      {status:await hud.locator("#status").innerText(),host:hostLog.slice(-200)});
+    const cards = hud.locator("#lines .file-card");
+    check("page: sent photo visible with a computer receipt", await until(async()=>await cards.count() === 1 &&
+      (await cards.innerText()).includes("Received by computer") && await cards.locator("img").isVisible() && !(await outgoing.isVisible()),5000));
+    if (got) {
+      fs.appendFileSync(SAVED,line({type:"user",cwd:proj,timestamp:iso(Date.now()),message:{role:"user",content:got.prompt}}));
+      check("page: transcript confirms the same photo once with no path or envelope", await until(async()=>await cards.count() === 1 &&
+        (await cards.innerText()).includes("In conversation") && await cards.locator("img").isVisible() &&
+        !/agent-transfers|bitagentsFile/.test(await hud.locator("#lines").innerText()),15000));
+      check("page: photo fits in the chat column",await hud.locator("#lines").evaluate(el=>el.scrollWidth<=el.clientWidth+1));
+      check("page: photo receipt is in view after sending",await cards.evaluate(card=>{
+        const box = card.getBoundingClientRect(), area = card.closest("#record").getBoundingClientRect();
+        return box.top >= area.top && box.bottom <= area.bottom;
+      }));
+      if (process.env.SHOTS) await page.screenshot({path:path.join(process.env.SHOTS,"attachment.png")});
+    }
   }
   await hud.locator(".peer").last().click();
   check("page: choose a different agent and review before sharing", await hud.locator("#consult").isVisible() && !(await hud.locator("#consult input").isChecked()) && await hud.locator("#ask-peer").isDisabled());
@@ -701,7 +770,17 @@ async function agentsPage() {
     await press(row(new RegExp("^"+titles.saved)));
   } else await page.keyboard.press("Escape");
   await hud.locator("#draft").fill("Only for this conversation");
+  let late;
+  if (runner) {
+    const picker = page.waitForEvent("filechooser",{timeout:5000});
+    await hud.locator("#attach").click();
+    late = await picker;
+  }
   await press(row(new RegExp(`^${titles.app}`)));
+  if (late) {
+    await late.setFiles({name:"late.txt",mimeType:"text/plain",buffer:Buffer.from("Wrong thread")});
+    check("page: returning from picker after a thread change cannot forward the file", await hud.locator("#draft").inputValue() === "" && !await hud.locator("#outgoing").isVisible());
+  }
   await hud.locator("#draft").fill("Draft for Desktop");
   await hud.locator("#draft").press("Enter");
   check("page: desktop draft, same-session link, no unverified send", await hud.locator("#remote").isVisible() &&

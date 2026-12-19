@@ -7,6 +7,7 @@
  * The shell's menu has it over every world at a desk (shell/menu.ts); BitPortal's own room and Cyberspace have it in
  * their menu, in a headset too (walk/main.ts). A world never sees it: it is BitPortal's page's alone.
  */
+import { fileReceipt, fileLabel } from "./agents-file-receipt.js";
 import { getLibrary, getSeen, markSeen, organize, saveLibrary, toggleRef, unread } from "./agent-library.js";
 import { reader } from "../agents/read-aloud.js";
 import { BITRELAY, checkInboxes } from "./agents-inbox.js";
@@ -15,6 +16,11 @@ import { signInHere, type Controls, type UiAction } from "nswp-sdk/ui";
 import { AGENTS_MOST_TEXT, kindWords, stateWords, type AgentSession } from "./agents-format.js";
 import type { Agents, HostView } from "./agents.js";
 import { addAgentHost, loadAgentHosts, readHostLine, removeAgentHost, storeAgentHosts } from "./agent-hosts.js";
+
+function attachmentSummary(line: {who:string; text:string}) {
+  const file = line.who === "user" ? fileReceipt(line.text) : undefined;
+  return file ? [file.text,fileLabel(file.mime)+" attachment · In conversation"].filter(Boolean).join("\n") : line.text;
+}
 
 export interface AgentsTabOptions {
   agents: Agents;
@@ -142,7 +148,7 @@ export function addAgentsControls(controls: Controls, o: AgentsTabOptions): Agen
           key: l.key,
           mine: false,
           who: l.sent === "waiting" ? "Sent from here · waiting for its record" : l.sent === "here" ? "Sent from here" : l.who === "user" ? (l.command ? "Command" : "Sent in") : l.who === "agent" ? nameOf() : "Its computer",
-          text: l.text.replace(/^{"bitagentsFile":.*$/gm, "[Encrypted attachment · open in the Agents panel]"),
+          text: attachmentSummary(l).replace(/^{"bitagentsFile":.*$/gm, "[Encrypted attachment · open in the Agents panel]"),
           at: l.at,
         })),
       ordered: true,

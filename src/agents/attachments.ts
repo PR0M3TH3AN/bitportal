@@ -31,7 +31,7 @@ export function mediaType(file: File) {
 // Both directions use fresh per-file keys. Only ciphertext and its digest reach the server.
 // The signed seal is bound to the recipient and thread even if someone quotes it elsewhere.
 export async function upload(file: File, to: string, session: string, vault: Pick<Vault,"sign"|"sealTo">,
-  active: () => boolean, request = fetch) {
+  active: () => boolean, request = fetch, onSealed?: (id:string,expires:number)=>void) {
   const mime = mediaType(file);
   const raw = crypto.getRandomValues(new Uint8Array(32));
   const iv = crypto.getRandomValues(new Uint8Array(12));
@@ -61,7 +61,10 @@ export async function upload(file: File, to: string, session: string, vault: Pic
     ensure(receipt.sha256 === hash && receipt.size === size && Number.isSafeInteger(expires) && expires > now() && expires <= now()+86520);
     const content = await vault.sealTo(to, JSON.stringify({v:1, to, session, name:file.name, mime, hash, size, expires, key:hex(raw)}));
     ensure(active());
-    return JSON.stringify({ bitagentsFile:await vault.sign(sealTemplate(content, now())) });
+    const bitagentsFile = await vault.sign(sealTemplate(content, now()));
+    ensure(active());
+    onSealed?.(bitagentsFile.id,expires*1000);
+    return JSON.stringify({bitagentsFile});
   } finally { raw.fill(0); }
 }
 
