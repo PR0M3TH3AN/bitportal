@@ -1677,7 +1677,20 @@ async function start(): Promise<void> {
   // in the scene. Turn around matters most there: the other wall is behind the
   // visitor, and someone seated can't turn to face it.
   facts.presenting = () => renderer.xr.isPresenting;
-  const xrConsole = createConsole(controls, { renderer, rig });
+  // Keep the selected thread and scroll position while the keyboard covers its console.
+  let typingInConsole = false;
+  const xrConsole = createConsole(controls, {
+    renderer, rig,
+    ask: async (options) => {
+      if (!panels || panels.keyboard.open) return null;
+      typingInConsole = true;
+      try {
+        return await panels.keyboard.ask(options);
+      } finally {
+        typingInConsole = false;
+      }
+    },
+  });
   keptInSight.push(xrConsole.group);
   scene.add(xrConsole.group);
   hooks.console = xrConsole;
@@ -3437,7 +3450,7 @@ async function start(): Promise<void> {
     panels!.update(t, dt);
     // The keyboard and the library's board come up where the console is: it steps aside for them.
     const busy = panels!.keyboard.open || panels!.library.showing;
-    if (busy && !wasBusy) xrConsole.setOpen(false);
+    if (busy && !wasBusy && !typingInConsole) xrConsole.setOpen(false);
     wasBusy = busy;
     crossing.update(t, dt);
     if (doorway.visible) {
