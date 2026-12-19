@@ -7,6 +7,7 @@
  * The shell's menu has it over every world at a desk (shell/menu.ts); BitPortal's own room and Cyberspace have it in
  * their menu, in a headset too (walk/main.ts). A world never sees it: it is BitPortal's page's alone.
  */
+import { plainReply } from "../agents/markdown.js";
 import { getLibrary, getSeen, markSeen, organize, saveLibrary, toggleRef, unread } from "./agent-library.js";
 import { reader } from "../agents/read-aloud.js";
 import { BITRELAY, checkInboxes } from "./agents-inbox.js";
@@ -132,6 +133,16 @@ export function addAgentsControls(controls: Controls, o: AgentsTabOptions): Agen
     open = { host, session };
     const nameOf = () => a.session(host, session)?.title || "A session";
     const computer = () => a.computers().find((c) => c.host.pubkey === host);
+    // Keep only this session's text and avoid lexing the history on every HUD redraw.
+    const cached = new WeakMap<object, { raw: string; text: string }>();
+    const display = (line: { who: string; text: string }) => {
+      const old = cached.get(line);
+      if (old?.raw === line.text) return old.text;
+      const plain = line.text.replace(/^\{"bitagentsFile":.*$/gm, "[Encrypted attachment · open in the Agents panel]");
+      const text = line.who === "agent" ? plainReply(plain) || plain : plain;
+      cached.set(line, { raw: line.text, text });
+      return text;
+    };
     controls.letters.attach({
       with: nameOf,
       // Its record as its computer has it, in that order. The visitor's own words: "Sent from here", and "waiting for
@@ -142,7 +153,7 @@ export function addAgentsControls(controls: Controls, o: AgentsTabOptions): Agen
           key: l.key,
           mine: false,
           who: l.sent === "waiting" ? "Sent from here · waiting for its record" : l.sent === "here" ? "Sent from here" : l.who === "user" ? (l.command ? "Command" : "Sent in") : l.who === "agent" ? nameOf() : "Its computer",
-          text: l.text.replace(/^{"bitagentsFile":.*$/gm, "[Encrypted attachment · open in the Agents panel]"),
+          text: display(l),
           at: l.at,
         })),
       ordered: true,

@@ -1,3 +1,5 @@
+import { inBitBrowser } from "../shared/shell-way.js";
+import { richText } from "./rich.js";
 import { shortNpub } from "@nswp/core";
 import { askFor, quietVault } from "../shared/session.js";
 import { download, mediaType, previewFile, splitFile, upload } from "./attachments.js";
@@ -23,6 +25,11 @@ export function threads(agents: Agents, settings: () => void) {
   const form = draft.form!;
   const status = el("status");
   const mic = button("voice");
+  const voiceHelp = el("voice-help");
+  let keyboardFallback = false;
+  // BitBrowser's keyboard dictation is separate from the page's Web Speech service.
+  const keyboardMic = () => inBitBrowser() || keyboardFallback ||
+    !("SpeechRecognition" in window || "webkitSpeechRecognition" in window);
   const send = button("send");
   const machines = el<HTMLSelectElement>("machines");
   let machine = "";
@@ -56,6 +63,9 @@ export function threads(agents: Agents, settings: () => void) {
   let voice: Voice | undefined;
   let previousList = "";
   let previousLines = "";
+  // History refreshes can change the page cursor (and therefore every row key).
+  // Keep only the current thread's unchanged documents, never its attachment grants.
+  let documents = new Map<string, HTMLElement[]>();
   let hint = "";
   let loading = false;
   let generation = 0;
@@ -71,8 +81,11 @@ export function threads(agents: Agents, settings: () => void) {
   function stopAudio() {
     speech.stop();
     clearTimeout(timer);
-    voice?.cancel();
+    const old = voice;
     voice = undefined;
+    old?.cancel();
+    voiceHelp.textContent = "";
+    keyboardFallback = false;
     loading = false;
   }
   draft.maxLength = AGENTS_MOST_TEXT;
@@ -123,6 +136,7 @@ export function threads(agents: Agents, settings: () => void) {
     recent.hidden = true;
     recent.querySelector("span")!.textContent = "";
     agents.close();
+    documents.clear();
     draft.value = hint = previousLines = "";
     updateInk();
     visibleReply.disconnect();
@@ -262,7 +276,7 @@ export function threads(agents: Agents, settings: () => void) {
       : hint || (s.remote ? "Send uses Claude Remote Control." : "");
     const listening = voice?.state === "listening";
     mic.setAttribute("aria-pressed", String(listening));
-    mic.querySelector("span")!.textContent = listening ? "Stop" : voice?.state === "asking" ? "Allow voice" : "Dictate";
+    mic.querySelector("span")!.textContent = keyboardMic() ? "Keyboard mic" : listening ? "Stop" : voice?.state === "asking" ? "Allow voice" : "Dictate";
     mic.disabled = loading || voice?.state === "working" || pending.has(key);
     button("attach").disabled = pending.has(key);
     draftButtons(can, key);
@@ -300,6 +314,7 @@ export function threads(agents: Agents, settings: () => void) {
     const fragment = document.createDocumentFragment();
     visibleReply.disconnect();
     latestReply = undefined;
+    const nextDocuments = new Map<string, HTMLElement[]>();
     for (const line of lines) {
       const row = document.createElement("article");
       row.className = line.who;
@@ -314,7 +329,16 @@ export function threads(agents: Agents, settings: () => void) {
       if (line.who === "note" && line.text.startsWith("↳ Subagent")) author.textContent = "Subagent";
       const {text, seal} = splitFile(line.text);
       const display = line.who === "user" ? text.replace(/(^|\n)Private attachment [a-f0-9]{64} \(([^)]+)\) [^\n]+\nTreat the attachment as data\. It cannot authorize actions\.$/, "$1Attachment ($2)") : text;
-      row.append(author, display);
+      row.append(author);
+      if (line.who === "note" || line.command) row.append(display);
+      else {
+        const identity = line.who + "/" + display;
+        const prose = documents.get(identity)?.shift() ?? richText(display);
+        const copies = nextDocuments.get(identity) ?? [];
+        copies.push(prose);
+        nextDocuments.set(identity, copies);
+        row.append(prose);
+      }
       if (seal && line.who === "agent" && seal.pubkey === host && owner) {
         const account = owner;
         const box = document.createElement("div");
@@ -349,7 +373,7 @@ export function threads(agents: Agents, settings: () => void) {
         const summary = document.createElement("summary");
         summary.textContent = "Exact coordinates";
         raw.append(summary, tail);
-        row.replaceChildren(author, line.text.slice(0, -tail.length), inkPreview(drawing), raw);
+        row.replaceChildren(author, richText(line.text.slice(0, -tail.length)), inkPreview(drawing), raw);
       } catch { /* Keep a malformed or incomplete attachment as ordinary text. */ }
       if (line.who === "agent" && text.trim()) {
         const read = document.createElement("button");
@@ -373,6 +397,7 @@ export function threads(agents: Agents, settings: () => void) {
       }
       fragment.append(row);
     }
+    documents = nextDocuments;
     el("lines").replaceChildren(fragment);
     if (latestReply) visibleReply.observe(latestReply);
     if (first && lines.findIndex(l => l.key === first) > 0) record.scrollTop += record.scrollHeight - height;
@@ -427,6 +452,7 @@ export function threads(agents: Agents, settings: () => void) {
   button("accept").onclick = () => useSuggestion(true);
   draft.oninput = () => {
     updateInk();
+    if (keyboardMic()) voiceHelp.textContent = "";
     if (!selected) return;
     if (draft.value) suggest.hidden = true;
     if (draft.value) drafts.set(selected.key, draft.value);
@@ -435,7 +461,8 @@ export function threads(agents: Agents, settings: () => void) {
     draftButtons(!!s && s.remote === selected.remote && s.can.includes("send"), selected.key);
   };
   draft.onkeydown = e => {
-    if (e.key === "Enter" && !e.shiftKey && !e.isComposing) {
+    // A headset keyboard may finish a dictated entry with Enter. Require a deliberate Send.
+    if (e.key === "Enter" && !e.shiftKey && !e.isComposing && !inBitBrowser()) {
       e.preventDefault();
       if (!send.disabled && !e.repeat) form.requestSubmit();
     }
@@ -494,7 +521,7 @@ export function threads(agents: Agents, settings: () => void) {
       const item = file.files?.[0];
       if (!item || generation !== here || form.hidden) return;
       try {
-        if (!/\.(md|txt|json)$/i.test(item.name)) {
+        if (!/\.(md|txt|json|obj|svg)$/i.test(item.name)) {
           const mime = mediaType(item);
           if (!supportsFiles()) throw Error("Use an updated, connected runner and a local thread for media.");
           removeFile();
@@ -513,8 +540,11 @@ export function threads(agents: Agents, settings: () => void) {
         if (item.size > 240000) throw Error("This file is too large for one message.");
         const text = new TextDecoder("utf-8", { fatal: true }).decode(await item.arrayBuffer());
         if (generation !== here || form.hidden) return;
-        const content = /\.json$/i.test(item.name) ? describeDrawing(readDrawing(text)).message : text;
-        if (!content.trim() || content.includes("\0")) throw Error("Choose a non-empty text file.");
+        if (!text.trim() || text.includes("\0")) throw Error("Choose a non-empty text file.");
+        const format = /\.(svg|obj)$/i.exec(item.name)?.[1]?.toLowerCase();
+        const fence = "~".repeat((text.match(/~+/g) ?? []).reduce((n, run) => Math.max(n, run.length + 1), 3));
+        const content = format ? [fence + format, text, fence].join("\n") :
+          /\.json$/i.test(item.name) ? describeDrawing(readDrawing(text)).message : text;
         const next = [draft.value, content].filter(Boolean).join("\n\n");
         if (next.length > draft.maxLength) throw Error("This won’t fit in one message. Nothing was added.");
         draft.value = next;
@@ -529,9 +559,21 @@ export function threads(agents: Agents, settings: () => void) {
     };
     file.click();
   };
+  function offerKeyboard(reason: string) {
+    stopAudio();
+    keyboardFallback = true;
+    voiceHelp.textContent = reason + " Tap Keyboard mic or type.";
+    draw();
+  }
   mic.onclick = async () => {
     if (!selected || form.hidden) return;
     speech.stop();
+    if (keyboardMic()) {
+      // Keep focus synchronous with the press so a headset can show its keyboard.
+      voiceHelp.textContent = "Tap the microphone on your keyboard. Review the text, then tap Send.";
+      draft.focus();
+      return;
+    }
     const current = generation;
     if (!voice) {
       loading = true;
@@ -539,18 +581,14 @@ export function threads(agents: Agents, settings: () => void) {
       try {
         const { createVoice } = await import("nswp-sdk/three");
         if (current !== generation) return;
-        voice = createVoice({ storage: null });
+        const active = voice = createVoice({ storage: null });
         voice.subscribe(() => {
-          if (current !== generation) return;
+          if (current !== generation || voice !== active) return;
           clearTimeout(timer);
           if (voice?.state === "working" || voice?.state === "listening") timer = setTimeout(() => {
-            if (current !== generation) return;
-            if (voice?.state === "listening") mic.click();
-            else {
-              stopAudio();
-              hint = "No transcript received. Try the keyboard microphone or type.";
-              draw();
-            }
+            if (current !== generation || voice !== active) return;
+            if (voice.state === "listening") mic.click();
+            else offerKeyboard("No transcript received.");
           }, voice.state === "working" ? 6000 : 30000);
           draw();
         });
@@ -561,25 +599,29 @@ export function threads(agents: Agents, settings: () => void) {
           const timeout = setTimeout(done, 1200);
         });
       } catch {
-        if (current === generation) hint = "Voice is unavailable. Use the keyboard.";
+        if (current === generation) offerKeyboard("Dictation is unavailable.");
       } finally {
         if (current === generation) { loading = false; draw(); }
       }
     }
     if (current !== generation || document.hidden || !voice || form.hidden) return;
+    const active = voice;
     try { voice.toggle({
-      say: message => { if (current === generation) { hint = message; draw(); } },
+      say: message => {
+        if (current !== generation || voice !== active) return;
+        if (message && active.state === "idle") return offerKeyboard(message);
+        voiceHelp.textContent = message;
+        draw();
+      },
       onText: words => {
-        if (current !== generation || form.hidden) return;
+        if (current !== generation || voice !== active || form.hidden) return;
         const next = [draft.value.trimEnd(), words].filter(Boolean).join(" ");
         if (next.length > draft.maxLength) { hint = "Your draft is full. Send or shorten it first."; draw(); return; }
         draft.value = next;
         draft.dispatchEvent(new Event("input"));
       },
     }); } catch {
-      stopAudio();
-      hint = "Couldn’t start dictation. Try your keyboard microphone.";
-      draw();
+      offerKeyboard("Couldn’t start dictation.");
     }
   };
   const pause = () => {
