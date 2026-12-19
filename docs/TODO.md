@@ -33,6 +33,11 @@ waits for. A finished item becomes `- [x]` in the pull request that finishes it.
 - [ ] Test the Linux runner on a clean account and verify installer, migrations and removal.
 - [ ] Browse older local threads and recover from sleep or reconnect across worlds and BitBrowser.
 - [ ] Test BitRelay inbox activation, privacy, retention and sustained traffic on both sides.
+- [x] Show each computer's hardware (cores and load, memory, GPUs, disk, toolchains, repositories) and its named jobs, and place a job or a new session on the best one (nswp-agents D346).
+- [x] Show an agent's request for a job, a new session or a summary of the computers under its reply; nothing runs until Approve.
+- [ ] Check Hardware and jobs on the laptop and desktop: the desktop's GPU shows, a named job runs on the computer it picks, its lines and its end show, and Stop works. Waits for each computer's host on nswp-agents D346 and a job in its host.json.
+- [ ] Look at Hardware and jobs and a request card in BitBrowser and on a phone (no DOM test covers the layout).
+- [ ] Teach agents the request line: add it to the Sessions channel's and mailbox's instructions, or the owner's agent instructions. Waits for the owner's word.
 
 ### Other work
 

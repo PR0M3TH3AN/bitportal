@@ -142,7 +142,7 @@ export function addAgentsControls(controls: Controls, o: AgentsTabOptions): Agen
           key: l.key,
           mine: false,
           who: l.sent === "waiting" ? "Sent from here · waiting for its record" : l.sent === "here" ? "Sent from here" : l.who === "user" ? (l.command ? "Command" : "Sent in") : l.who === "agent" ? nameOf() : "Its computer",
-          text: l.text.replace(/^{"bitagentsFile":.*$/gm, "[Encrypted attachment · open in the Agents panel]"),
+          text: l.text.replace(/^{"bitagentsFile":.*$/gm, "[Encrypted attachment · open in the Agents panel]").replace(/^{"bitagentsRequest":.*$/gm, "[A request for a job or a session · approve it in the Agents panel]"),
           at: l.at,
         })),
       ordered: true,

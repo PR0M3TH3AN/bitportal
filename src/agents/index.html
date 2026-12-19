@@ -37,6 +37,7 @@
     <div id="groups"></div>
     <details id="copies" hidden><summary>Agent messages</summary><small>Signed copies. Check the sender before trusting a message.</small><div></div></details>
     <button id="computers">Computers</button>
+    <button id="hardware">Hardware and jobs</button>
   </aside>
   <section id="chat" aria-label="Conversation">
     <header>
@@ -79,6 +80,13 @@
       </form>
     </footer>
   </section>
+  <dialog id="compute" aria-labelledby="compute-title">
+    <h2 id="compute-title">Hardware and jobs</h2>
+    <p class="compute-intro">What each computer has, the jobs you named on them, and a new session on the best one. Nothing runs until you press.</p>
+    <div id="compute-body"></div>
+    <p id="compute-status" role="status"></p>
+    <form method="dialog"><button type="button" id="compute-refresh">Refresh</button><button>Close</button></form>
+  </dialog>
   <dialog id="consult" aria-labelledby="peer-title">
     <h2 id="peer-title">Ask another agent</h2>
     <label>Send to<select aria-label="Destination thread"></select></label>

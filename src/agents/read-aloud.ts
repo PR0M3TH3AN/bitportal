@@ -20,7 +20,7 @@ export function threadVoice(kind: Provider, thread: string): SpeechVoice {
 
 // Short lines stay within the kit's ten-second synthesis budget. Never read attachment data aloud.
 export function phrases(text: string) {
-  const clean = text.replace(/^[ \t]*\{"(?:bitagentsFile"|type":"forge-review").*$/gm, "")
+  const clean = text.replace(/^[ \t]*\{"(?:bitagentsFile"|bitagentsRequest"|type":"forge-review").*$/gm, "")
     .replace(/!?\[([^\]\n]+)\]\(https?:\/\/[^)\n]*\)/gi, "$1")
     .replace(/https?:\/\/[^\s<>]+/gi, s => "link" + (s.match(/[.!?,]$/)?.[0] || ""))
     .replace(/^\s*(?:#{1,6}|[-*+>])\s+/gm, "").replace(/[*~\x60]/g, "")
