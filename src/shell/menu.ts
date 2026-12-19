@@ -36,6 +36,7 @@ import type { PanelMode } from "./panel.js";
 import { oneLine } from "../shared/one-line.js";
 
 export interface ShellMenuOptions {
+  bindUsage?(input: HTMLInputElement): (() => void) | undefined;
   /** The frame every place is shown in. */
   view: HTMLIFrameElement;
   /** Words from the frame, as this page hears them. Whatever the frame said before this was made is said again. */
@@ -84,6 +85,7 @@ export function cameFor(path: string): boolean {
 type SeenRoom = NonNullable<MenuBelow["world"]>["state"]["room"];
 
 export interface ShellMenu {
+  usageNotice(): void;
   /** Whether the sheet is up. */
   readonly open: boolean;
   /** Whether this page is drawing the menu for the place in the frame. */
@@ -271,6 +273,20 @@ export function startMenu(o: ShellMenuOptions): ShellMenu {
   addDeskControls(controls, { presenting });
   // How they move at a desk: kept under the name the room keeps it by, so one choice is theirs in the room and over
   // every world, and the one reader of the settings this page says (settings.ts) reads it there.
+  // Native View preference, never a pinned action, DOM overlay or a setting sent to a world.
+  const usage = document.createElement("input");
+  usage.type = "checkbox";
+  if (o.bindUsage?.(usage)) controls.add({
+    id: "portal-usage-totals", section: "view", label: "Share usage totals across Portal and Forge",
+    on: () => usage.checked,
+    act() {
+      if (usage.disabled) return controls.say("Your browser blocks usage sharing.");
+      usage.checked = !usage.checked;
+      usage.dispatchEvent(new Event("change"));
+      controls.add();
+      controls.say(usage.checked ? "Sharing public visit counts" : "Public visit counts off");
+    },
+  });
   controls.add(deskMovingSwitch(controls, { presenting, keep: INTENSE_KEY }));
   controls.add({ ...picturesSwitch(controls), hidden: () => !worldFills("people") }, { ...modelsSwitch(controls), hidden: () => !worldFills("people") }, { ...chatSwitch((text) => controls.say(...oneLine(text))), hidden: () => !worldFills("room") });
   // "Arrive unseen", the client's own row in Room (kit 0.132.0): how they arrive in the next world, so it is shown over
@@ -478,6 +494,9 @@ export function startMenu(o: ShellMenuOptions): ShellMenu {
   (window as unknown as { __bitportalShell?: unknown }).__bitportalShell = { below, sounds, controls, pictures, kept };
 
   return {
+    usageNotice() {
+      controls.say("Public visits are counted", "Turn off usage totals for Portal and Forge in View. No names or page addresses are shared.");
+    },
     get open() {
       return menu.open;
     },

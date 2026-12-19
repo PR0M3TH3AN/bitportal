@@ -6,7 +6,7 @@ import { PLAIN_KEY } from "./shell-way.js";
 
 type Surface = "lobby" | "world" | "landing";
 type Counter = { stop(): void; enabled(): boolean; setEnabled(value: boolean): void };
-type Client = { install(options: { app: "bitportal"; surface: Surface; eligible(): boolean }): Counter };
+type Client = { bind(input: HTMLInputElement, options: { app: "bitportal" }): () => void; install(options: { app: "bitportal"; surface: Surface; eligible(): boolean }): Counter };
 
 // A closed list, independent of the shell's navigable sites. No visitor homes,
 // third-party worlds, editors, item boxes, private rooms, URLs or door details.
@@ -45,4 +45,10 @@ export function countUsage(surface: Surface, ready: () => boolean): Counter | un
   } catch {
     return;
   }
+}
+
+// Local to the top-level client. Never part of a world message or profile sync.
+export function bindUsage(input: HTMLInputElement): (() => void) | undefined {
+  if (location.origin !== "https://portal.bitblocks.network" || window !== window.top) return;
+  return (window as Window & { BitPulseUsage?: Client }).BitPulseUsage?.bind(input, { app: "bitportal" });
 }

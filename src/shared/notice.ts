@@ -98,6 +98,14 @@ export function prototypeNotice(opts: NoticeOptions = {}): boolean {
     done();
   });
   sheet.append(title, ...NOTICE.words.map((w) => Object.assign(document.createElement("p"), { textContent: w })), go);
+  // Use the existing arrival sheet on the public front page and lobby. Never interrupt a crossing.
+  if (location.origin === "https://portal.bitblocks.network" && ["/", "/doors/"].includes(location.pathname) &&
+      !location.search && !location.hash && window === window.top) {
+    const privacy = document.createElement("p");
+    privacy.className = "small";
+    privacy.textContent = "BitPulse can count public visits without names or page addresses. Manage sharing in lobby Settings or the View menu.";
+    sheet.insertBefore(privacy, go);
+  }
   // However it is put away (the button, Escape, a headset's back), they have been told.
   sheet.addEventListener("close", done);
   document.body.append(sheet);
