@@ -505,6 +505,7 @@ var sizeSwitch = (controls) => [
 ];
 
 // packages/sdk/src/sound.ts
+import { VISITOR_DEFAULTS } from "@nswp/core";
 import { cleanAcoustics } from "@nswp/core";
 
 // packages/sdk/src/sound-note.ts
@@ -667,6 +668,11 @@ function createRoomBus(ctx, reverb = null) {
 // packages/sdk/src/sound.ts
 var KIT_LIMITER = { threshold: -14, knee: 10, ratio: 12, attack: 3e-3, release: 0.25 };
 var FOREIGN_SOUND = { seconds: 4, peak: 0.7, fades: 25, gone: 45 };
+function signalCue(name) {
+  if (name === "message") return "notice";
+  if (!VISITOR_DEFAULTS.notificationSounds && ["notice", "leave", "chat", "arrive", "error"].includes(name)) return;
+  return CUES.includes(name) ? name : void 0;
+}
 var GAP = { step: 0.14, hover: 0.08, bump: 0.5, land: 0.2, notice: 0.25, chat: 0.3 };
 var JUMP = 1.2;
 function createSounds(o = {}) {
@@ -882,6 +888,7 @@ function createSounds(o = {}) {
   };
   let foreignPlayed = 0;
   const play = (cue, from) => {
+    if (!VISITOR_DEFAULTS.notificationSounds && (cue === "arrive" || cue === "leave" || cue === "chat")) return;
     if (disposed || levels.off || levels.effects <= 0 || ctx.state !== "running") return;
     if (theme.cues[cue] === null) return;
     const now = ctx.currentTime;
@@ -1705,9 +1712,10 @@ function addSoundControls(controls, sounds, opts = {}) {
   );
   refresh();
   controls.onSignal((name) => {
-    if (CUES.includes(name) && !opts.quiet?.(name)) sounds.play(name);
+    const cue = signalCue(name);
+    if (cue && (name === "message" || !opts.quiet?.(cue))) sounds.play(cue);
   });
-  controls.onSay(() => void (opts.quiet?.("notice") || sounds.play("notice")));
+  if (VISITOR_DEFAULTS.notificationSounds) controls.onSay(() => void (opts.quiet?.("notice") || sounds.play("notice")));
   sounds.onChange(() => refresh());
   return { refresh };
 }

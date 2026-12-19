@@ -11,7 +11,7 @@ import {
   setDrawnAtOwnSize,
   sizeSwitch,
   soundNoteAbove
-} from "./shared-CW34A5NT.js";
+} from "./shared-OGEAELGX.js";
 import "./shared-FS7S2K2X.js";
 import {
   mountMenu,
@@ -33,7 +33,7 @@ import {
   picturesSwitch,
   setArrivesUnseen,
   unseenSwitch
-} from "./shared-GYYAQD76.js";
+} from "./shared-FURJTE7K.js";
 import "./shared-36B4AUSG.js";
 import {
   BAR_FIRST,

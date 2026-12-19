@@ -350,7 +350,13 @@ function createStroll(o) {
   };
 }
 
+// packages/sdk/src/fps.ts
+import { VISITOR_DEFAULTS } from "@nswp/core";
+
 // packages/sdk/src/ask-once.ts
+function mayAskDeskMoving() {
+  return new URLSearchParams(globalThis.location?.search ?? "").get("ask") === "moving";
+}
 function mayAskHowTheyMove() {
   try {
     if (new URLSearchParams(globalThis.location?.search ?? "").get("ask") === "moving") return true;
@@ -412,9 +418,10 @@ function startsIntense(arrived, key = DESK_KEY) {
   const prefers = arrivedSettings().intense;
   if (typeof prefers === "boolean") return prefers;
   try {
-    return arrived || localStorage.getItem(key) === "1";
+    const saved = localStorage.getItem(key);
+    return saved === "0" ? false : saved === "1" || arrived || VISITOR_DEFAULTS.deskIntense;
   } catch {
-    return arrived;
+    return arrived || VISITOR_DEFAULTS.deskIntense;
   }
 }
 function keepIntense(on, key = DESK_KEY) {
@@ -450,6 +457,7 @@ function createFps(o) {
   let shown = false;
   const looking = () => document.pointerLockElement === o.dom;
   let lockedBefore = typeof document !== "undefined" && looking();
+  const gameMenu = () => o.controls.worldTile?.toggle === true;
   const active = () => enabled && !o.presenting() && !o.freeCursor?.();
   const dot = document.createElement("div");
   dot.setAttribute("aria-hidden", "true");
@@ -492,7 +500,7 @@ function createFps(o) {
       return;
     }
     for (const k of Object.keys(held)) held[k] = false;
-    if (active() && !weLetGo && o.hud && !o.hud.open) o.hud.setOpen(true);
+    if (active() && !gameMenu() && !weLetGo && o.hud && !o.hud.open) o.hud.setOpen(true);
     weLetGo = false;
   };
   const typing = (e) => {
@@ -502,7 +510,7 @@ function createFps(o) {
   const onKey = (e) => {
     if (!active() || typing(e)) return;
     if (e.code === "Escape") {
-      if (e.defaultPrevented) {
+      if (e.defaultPrevented || gameMenu()) {
         if (looking()) letGo();
         return;
       }
@@ -513,7 +521,7 @@ function createFps(o) {
       return;
     }
     if (o.hud?.open || panelUp()) return;
-    if (!looking() && !e.repeat) look();
+    if (!looking() && !e.repeat && !gameMenu()) look();
     const which = heldKey(e.code);
     if (which) {
       held[which] = true;
@@ -600,7 +608,7 @@ function createFps(o) {
     if (name === "menuClose" && asking) answer(false);
   });
   let askTimer = 0;
-  if (mouse && !answered && mayAskHowTheyMove()) {
+  if (mouse && !answered && mayAskDeskMoving()) {
     askTimer = window.setTimeout(() => {
       if (answered || o.presenting() || o.mayAsk?.() === false) return;
       asking = true;
@@ -880,7 +888,7 @@ function askDeskMoving(controls, o = {}) {
     if (name === "menuClose" && asking) answer(false);
   });
   let timer = null;
-  if (hasMouse() && !choice.chosen && mayAskHowTheyMove()) {
+  if (hasMouse() && !choice.chosen && mayAskDeskMoving()) {
     timer = setTimeout(() => {
       timer = null;
       if (choice.chosen || o.presenting?.() === true) return;

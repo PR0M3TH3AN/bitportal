@@ -181,7 +181,7 @@ export function sameAsLast<A extends readonly unknown[], R>(make: (...args: A) =
 export function startMenu(o: ShellMenuOptions): ShellMenu {
   // Before any part of the kit starts here: what a world last reported is what each begins from. The kit cleans
   // it as it cleans a link's settings, so nothing kept here can turn on what a link couldn't.
-  arriveWith(keptReport(storage()));
+  arriveWith({ ...keptReport(storage()), intense: shellSettings().intense });
   // The visitor's own tabs. Display comes with the controls.
   const controls = createControls({ title: "BitPortal" });
   // Made further down, once there are controls to hang its rows on; asked for before then, nothing is playing.

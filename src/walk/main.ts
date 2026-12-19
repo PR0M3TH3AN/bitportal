@@ -15,6 +15,7 @@
  * Input uses only the WebXR `select` event, so it works with controllers,
  * hand pinches and gaze-and-pinch alike (spec §21.2).
  */
+import { VISITOR_DEFAULTS } from "@nswp/core";
 import * as THREE from "three";
 import { captureView } from "./agent-view.js";
 import { cameFromHeadset } from "../shared/came-from-headset.js";
@@ -1953,7 +1954,7 @@ async function start(): Promise<void> {
   const dragLook = createDragLook({ rig, camera, scale: lookScale });
   // A panel taken by its bar is dragged; anything else, and the drag turns the view.
   let panelDrag = false;
-  // Game controls, for a visitor who turned them on: the mouse looks, keys walk, F uses. While they are on, the
+  // Game controls, on by default for a mouse: the mouse looks, keys walk, F uses. While they are on, the
   // clicks and drags below stand down. Arriving from a world where they were on, they are on here.
   let fps: Fps | null = null;
   const gameControls = () => !!fps?.enabled && !renderer.xr.isPresenting;
@@ -2069,8 +2070,8 @@ async function start(): Promise<void> {
     controllers.push(c);
   }
   // Both hands' pointer rays, one draw an eye (src/walk/rays.ts): set from the controllers each frame, below.
-  const rays = createRays(controllers);
-  rig.add(rays.object);
+  const rays = VISITOR_DEFAULTS.handPointers ? createRays(controllers) : null;
+  if (rays) rig.add(rays.object);
   // Sticks and buttons, for visitors who have them, from any make of controller (the NSWP kit's input
   // layer). They add to pointing and selecting and never replace it: a stick's step is the same step.
   // Nothing in this room is picked up. A Quest's controllers are drawn as the kit's held hands, served by this site
@@ -3442,7 +3443,7 @@ async function start(): Promise<void> {
     let hover: [number, number] | null = null;
     let going: readonly (readonly [number, number])[] | null = null;
     reticle.visible = false;
-    rays.update();
+    rays?.update();
     if (renderer.xr.isPresenting) {
       dragLook.update(dt, { walking: false, active: false });
       // The lead hand first, the other only where the lead points at nothing: one thing lit, the first found.
@@ -3455,7 +3456,7 @@ async function start(): Promise<void> {
         const to = floorSpot();
         if (to) {
           reticle.position.set(to.x, 0.02, to.z);
-          reticle.visible = true;
+          reticle.visible = VISITOR_DEFAULTS.handPointers;
           // Dim while the last step is still being paid for: a press now would do nothing.
           (reticle.material as THREE.MeshBasicMaterial).opacity = pace.ready ? 0.8 : 0.22;
           break;

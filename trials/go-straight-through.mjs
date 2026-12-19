@@ -53,8 +53,8 @@ const FROM = `${new URL(address).origin}/a-door-here/`;
 
 const browser = await pw.chromium.launch({ channel: "chrome", headless: true, args: [...SEALED(), "--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist"] });
 /** One crossing from a world's door in a headset, in the made-up BitBrowser: what it was handed, and what the headset was asked. */
-const cross = async ({ grant = true, answer, manifest = true, url = address, noted = true }) => {
-  const ctx = await browser.newContext({ ignoreHTTPSErrors: true, viewport: { width: 1280, height: 800 } });
+const cross = async ({ grant = true, answer, manifest = true, url = address, noted = true, screen }) => {
+  const ctx = await browser.newContext({ ignoreHTTPSErrors: true, viewport: screen ?? { width: 1280, height: 800 } });
   const log = [];
   const t0 = Date.now();
   await ctx.exposeFunction("__trialSaw", (what) => void log.push({ what, ms: Date.now() - t0 }));
@@ -82,7 +82,7 @@ const cross = async ({ grant = true, answer, manifest = true, url = address, not
     if (location.pathname.startsWith("/go/")) {
       let said = "";
       new MutationObserver(() => {
-        const now = document.getElementById("checking")?.firstChild?.textContent ?? "";
+        const now = document.getElementById("checking-text")?.textContent ?? "";
         if (now && now !== said) window.__trialSaw(`says ${(said = now)}`);
       }).observe(document, { subtree: true, characterData: true, childList: true });
     }
@@ -92,6 +92,8 @@ const cross = async ({ grant = true, answer, manifest = true, url = address, not
     try { m = JSON.parse(String(raw)); } catch { return; }
     if (m[0] === "REQ") ws.send(JSON.stringify(["EOSE", m[1]]));
   }));
+  let allowManifest;
+  const waiting = new Promise(resolve => { allowManifest = resolve; });
   await ctx.route("**/*", async (route) => {
     const req = route.request();
     const u = new URL(req.url());
@@ -100,6 +102,7 @@ const cross = async ({ grant = true, answer, manifest = true, url = address, not
     if (u.origin === ICE_FROM) return iceStandIn(route);
     const worlds = worldsAt(u.origin);
     if (worlds.length && u.pathname === "/.well-known/nswp.json") {
+      if (screen) await waiting;
       if (!manifest) return route.fulfill({ status: 404, body: "" });
       const publishers = {};
       for (const e of worlds) (publishers[e.pubkey] ??= { worlds: [] }).worlds.push(tag(e, "d"));
@@ -115,7 +118,34 @@ const cross = async ({ grant = true, answer, manifest = true, url = address, not
   page.on("pageerror", (e) => errors.push(String(e).slice(0, 200)));
   // From a world's page, as a door there sends them: so "back" has somewhere to go.
   await page.goto(FROM, { timeout: 60000 });
-  await page.goto(core.buildAirlockUrl(`${PORTAL}/go/`, { naddr, url }, { immersive: true }), { timeout: 60000 });
+  await page.goto(core.buildAirlockUrl(`${PORTAL}/go/`, { naddr, url }, { immersive: !screen }), { timeout: 60000 });
+  if (screen) {
+    try {
+      await page.locator("#hold").waitFor({ state: "visible", timeout: 10000 });
+      const field = await page.evaluate(() => {
+        const bounds = document.querySelector(".transit-field")?.getBoundingClientRect();
+        const box = document.querySelector("#checking").getBoundingClientRect();
+        return bounds?.width === innerWidth && bounds.height === innerHeight &&
+          document.querySelectorAll(".transit-field path").length === 3 &&
+          document.querySelector(".top").getClientRects().length === 0 &&
+          Math.abs(box.y + box.height / 2 - innerHeight / 2) < 2 &&
+          document.documentElement.scrollWidth === innerWidth;
+      });
+      check(`flat ${screen.width}: tunnel surrounds the centered check before the destination answers`, field);
+      if (process.env.SHOTS) await page.screenshot({ path: join(process.env.SHOTS, "checking-" + screen.width + ".png") });
+      await page.locator("#hold").click();
+    } finally {
+      allowManifest();
+    }
+    await page.locator("#main .card:visible .host").first().waitFor({ timeout: 20000 });
+    const actual = await page.locator("#main .card:visible .host").first().textContent();
+    check(`flat ${screen.width}: Stop keeps the real host and a decision in the tunnel`, actual === new URL(address).host &&
+      await page.locator(".transit-field").isVisible() && await page.locator("#main .card:visible button").count() > 0 &&
+      !log.some(entry => entry.what.startsWith("navigate")) && !errors.length, { actual, errors });
+    if (process.env.SHOTS) await page.screenshot({ path: join(process.env.SHOTS, "prompt-" + screen.width + ".png") });
+    await ctx.close();
+    return;
+  }
   const end = Date.now() + 12000;
   while (Date.now() < end && !log.some((l) => l.what.startsWith("navigate")) && !page.url().startsWith(FROM)) await page.waitForTimeout(200);
   if (answer === false) await page.waitForURL((u) => u.href.startsWith(FROM), { timeout: 8000 }).catch(() => {});
@@ -127,6 +157,7 @@ const cross = async ({ grant = true, answer, manifest = true, url = address, not
 const handed = (r) => r.log.filter((l) => l.what.startsWith("navigate ")).map((l) => JSON.parse(l.what.slice(9)));
 
 try {
+  for (const screen of [{ width: 1060, height: 720 }, { width: 390, height: 844 }]) await cross({ screen });
   const clean = await cross({});
   const n = handed(clean);
   const sessionAt = clean.log.findIndex((l) => l.what === "session immersive-vr at /go/");
@@ -139,7 +170,7 @@ try {
   check("and no page errors", clean.errors.length === 0, clean.errors);
 
   const first = await cross({ noted: false });
-  check("a first-time visitor's first door: the card, with the kit's note, never handed to BitBrowser", handed(first).length === 0 && first.log.some((l) => l.what === "says Checking where this door leads."), first.log);
+  check("a first-time visitor's first door: the card, with the kit's note, never handed to BitBrowser", handed(first).length === 0 && first.log.some((l) => l.what === "says Checking destination…"), first.log);
 
   const noGrant = await cross({ grant: false });
   check("no grant: BitBrowser is never handed it", handed(noGrant).length === 0, noGrant.log);

@@ -270,8 +270,8 @@ describe("the Airlock is under the visitor's menu too", () => {
 describe("what a world reports from its headset session is kept", () => {
   it("is taken as the visitor's own and kept, through the kit's own way in, and begun from when this page starts", async () => {
     const menu = await read("src/shell/menu.ts");
-    expect(menu).toContain("arriveWith(keptReport(storage()));");
-    expect(menu.indexOf("arriveWith(keptReport(storage()));")).toBeLessThan(menu.indexOf("const controls = createControls("));
+    expect(menu).toContain("arriveWith({ ...keptReport(storage()), intense: shellSettings().intense });");
+    expect(menu.indexOf("arriveWith({ ...keptReport(storage()), intense: shellSettings().intense });")).toBeLessThan(menu.indexOf("const controls = createControls("));
     const taken = menu.slice(menu.indexOf("onReported: (settings) => {"));
     expect(taken.indexOf("changeSettings(settings);")).toBeLessThan(taken.indexOf("keepReport(settings, storage());"));
     // The kit's fix for the keys at the sheet's closing is in the vendored kit: this page works round nothing.
@@ -465,6 +465,13 @@ describe("a place is answered from the shell's first file, at once", () => {
 
 describe("the visitor's settings, as the shell says them", () => {
   const store = (kept: Record<string, string>) => ({ getItem: (k: string) => kept[k] ?? null });
+
+  it("starts Intense at a desk and respects Casual in the menu and from a world", () => {
+    expect(shellSettings(store({})).intense).toBe(true);
+    expect(shellSettings(null).intense).toBe(true);
+    expect(shellSettings(store({ "bitportal:reported": '{"intense":false}' })).intense).toBe(false);
+    expect(shellSettings(store({ "bitportal:fps": "0", "bitportal:reported": '{"intense":true}' })).intense).toBe(false);
+  });
 
   it("reads what the kit's parts keep for this site, and what a world reported, with the kept over the reported", () => {
     const said = shellSettings(store({ "bitportal:reported": JSON.stringify({ turn: 90, hand: "left", look: 2 }), "nswp:desk": JSON.stringify({ look: 0.75 }), "nswp:full": "1" }));

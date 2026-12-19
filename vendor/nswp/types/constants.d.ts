@@ -10,6 +10,12 @@ export declare const SCHEMAS: {
     readonly portal: "nswp/portal/0.3";
     readonly arrival: "nswp/arrival/0.3";
 };
+/** Kit policy for hosts, independent of a world's scene and of headset comfort. */
+export declare const VISITOR_DEFAULTS: Readonly<{
+    deskIntense: true;
+    handPointers: false;
+    notificationSounds: false;
+}>;
 export declare const WELL_KNOWN_PATH = "/.well-known/nswp.json";
 /**
  * The version of the kit this code is: the library, the SDK, the engine
@@ -19,7 +25,7 @@ export declare const WELL_KNOWN_PATH = "/.well-known/nswp.json";
  * client can tell how old a world's controls are without loading the world
  * (protocol/01-worlds.md, "Which kit a world was built with").
  */
-export declare const KIT_VERSION = "0.170.0";
+export declare const KIT_VERSION = "0.170.1";
 /** A version as three numbers, or null for anything that isn't one. */
 export declare function parseKitVersion(v: unknown): [number, number, number] | null;
 /**

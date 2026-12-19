@@ -1,27 +1,3 @@
-/**
- * The intense way of moving at a desk: the way games have taught hands to move.
- *
- * There are two ways to move, on a desk and in a headset, and the menu calls
- * them the same things in both: casual and intense. Casual at a desk is made
- * for someone who has never played anything: click where you want to stand,
- * drag to look round. Intense is for people who have: the mouse looks, W A S
- * D walk, Shift runs, F uses what is in front of you, and Escape brings up
- * the menu. A visitor chooses in the menu, under Moving, and it is kept. (In
- * a headset the two are stepping and walking smoothly: see input.ts.)
- *
- * It needs a mouse or a trackpad, so it isn't offered on a phone, and it
- * stands down in a headset, where hands already do all of this.
- *
- *   const fps = createFps({ dom: renderer.domElement, camera, rig, controls, hud, canStand, presenting: () => renderer.xr.isPresenting, onUse });
- *   // each frame, in place of the page's own keys:
- *   if (!fps.update(dt)) walkWithKeys(dt);
- *   // in the page's own click handlers:  if (fps.enabled) return;
- *
- * Looking takes the pointer (the browser hides it and gives the page its
- * movements), which a browser grants only on a click and takes back on
- * Escape. So Escape is the menu: when the pointer comes back, the menu is
- * what the visitor finds, and a click on the view takes them in again.
- */
 import type * as THREE from "three";
 import type { Controls } from "./ui/model.js";
 /** Radians of turn for each pixel the mouse moves. */
@@ -64,7 +40,7 @@ export declare const DESK_WORDS: {
  * their fingers on a device that has both (form.ts).
  */
 export declare const hasMouse: () => boolean;
-/** Whether a visitor starts out moving the intense way at a desk: they arrived so, or chose it here before. */
+/** Whether a visitor starts out moving the intense way at a desk: a saved or carried choice overrides the kit default. */
 export declare function startsIntense(arrived: boolean, key?: string): boolean;
 /** Keep the choice: casual is kept as plainly as intense, so a visitor who chose casual isn't asked again. */
 export declare function keepIntense(on: boolean, key?: string): void;

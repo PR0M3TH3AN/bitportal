@@ -236,6 +236,7 @@ async function render(): Promise<void> {
       await moveOnCarried(`/walk/#back${xr1 ? "&xr=1" : ""}`, carriesOn(xr1));
       return;
     }
+    document.body.classList.remove("door-transit");
     $("landing").hidden = false;
     $("checking").hidden = true;
     return;
@@ -252,7 +253,7 @@ async function render(): Promise<void> {
     held = true;
     stop.replaceWith(el("span", { class: "muted", id: "held" }, " You'll be asked before going."));
   });
-  $("checking").append(" ", stop);
+  $("checking").append(stop);
   const started = performance.now();
   const assessing = assessDoor(req);
   // In a browser that takes doors itself, come from a headset: a clean door is handed to it to go through, with no
@@ -260,7 +261,7 @@ async function render(): Promise<void> {
   const navigate = req.immersive && !inShell() ? shellNavigate() : null;
   if (navigate) {
     const known = req.naddr ? starterCatalog()?.entries.find((e) => e.event.pubkey === req.naddr!.pubkey && e.world.d === req.naddr!.identifier)?.world.title : undefined;
-    $("checking").firstChild!.textContent = `Finding ${known ?? "where this door leads"}…`;
+    $("checking-text").textContent = `Finding ${known ?? "where this door leads"}…`;
     const through = await throughShell({
       req,
       assessing,
@@ -287,7 +288,7 @@ async function render(): Promise<void> {
       history.back();
       return;
     }
-    $("checking").firstChild!.textContent = "Checking where this door leads.";
+    $("checking-text").textContent = "Checking destination…";
   }
   // Arrived at from a headset: the same chamber and card as the room's doors, in the headset (go/vr.ts, loaded only
   // for them). Gone, or gone back, there is nothing for this page to do. Otherwise it goes on as a page: asked, not
