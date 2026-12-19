@@ -25,6 +25,7 @@ import { goesAsGuest, goMode, inlineLook, loadLook } from "../shared/look.js";
 import { familyOf, knownGuest, knownSignedIn, onSignedInChange } from "../shared/session.js";
 import { INTENSE_KEY, PINNED_ITEMS_KEY } from "../shared/prefs.js";
 import { loadSettings } from "../shared/settings.js";
+import { conversationSignals } from "./conversation.js";
 import { addShellBag } from "./bag.js";
 import { framedPictures, type FramedPictures } from "./bag-pictures.js";
 import { keepReport, keptReport, shellSettings, storage } from "./settings.js";
@@ -383,12 +384,16 @@ export function startMenu(o: ShellMenuOptions): ShellMenu {
   const shown = sameAsLast((view: ReturnType<typeof below.port.view>, origin: string | null | undefined, title: string | null) =>
     sameHud(asksFirst(origin === location.origin && title !== null ? asOurOwn(view, title || location.host) : view, asksTrusted(origin, location.origin)), origin === location.origin),
   );
+  const conversation = conversationSignals((name) => below.port.signal(name), () => menu.open || menu.chatOpen);
   const port = Object.create(below.port, {
+    signal: { value: conversation.signal },
     view: { value: () => shown(below.port.view(), below.origin, below.world ? below.world.title : null) },
   }) as typeof below.port;
   const menu = mountMenu(port, { parent: place });
   sheetOpen = () => menu.open;
   setInterval(() => {
+    // Losing the last thread on sign-out can dismiss chat without a close button press.
+    conversation.settle();
     if (!document.hidden && !presenting() && menu.tab === "agents") agentsHere.agents.looking();
   }, 1000);
   below.attach(menu);
@@ -471,7 +476,7 @@ export function startMenu(o: ShellMenuOptions): ShellMenu {
   // Who has the keys (the plan, 17.2). While the sheet and the panel are down, the frame has them. The kit hands
   // them back after a press on the bar and as the sheet closes; these are the ways left for this page to come to
   // have them when it shouldn't.
-  const frameShouldHaveKeys = (): boolean => !menu.open && !o.panelOpen();
+  const frameShouldHaveKeys = (): boolean => !menu.open && !menu.chatOpen && !o.panelOpen();
   const giveBack = (): void => {
     if (frameShouldHaveKeys() && document.activeElement !== o.view) o.view.focus();
   };

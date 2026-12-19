@@ -3,8 +3,8 @@ import type { createChimera, SpeechLine, SpeechVoice } from "nswp-sdk/three";
 type Provider = "codex" | "claude";
 const base = { engine: "chimera-60ae9f9", language: "en" } as const;
 export const profiles: Record<Provider, SpeechVoice> = {
-  codex: { ...base, pitch: 121, shape: 10, pace: 106, roughness: 7, breath: 4 },
-  claude: { ...base, pitch: 179, shape: 82, pace: 100, roughness: 2, breath: 11 },
+  codex: { ...base, pitch: 132, shape: 20, pace: 87, roughness: 1, breath: 2 },
+  claude: { ...base, pitch: 172, shape: 76, pace: 86, roughness: 0, breath: 3 },
 };
 
 // A small repeatable variation per conversation, including across devices and surfaces.
@@ -14,14 +14,39 @@ export function threadVoice(kind: Provider, thread: string): SpeechVoice {
   if (!thread) return profile;
   let value = 0;
   for (const char of thread) value = (Math.imul(value, 31) + char.charCodeAt(0)) >>> 0;
-  return { ...profile, pitch: profile.pitch + value % 31 - 15,
-    shape: profile.shape + (value >>> 8) % 19 - 9, pace: profile.pace + (value >>> 16) % 9 - 4 };
+  return { ...profile, pitch: profile.pitch + value % 15 - 7,
+    shape: profile.shape + (value >>> 8) % 11 - 5, pace: profile.pace + (value >>> 16) % 5 - 2 };
 }
 
 // Short lines stay within the kit's ten-second synthesis budget. Never read attachment data aloud.
 export function phrases(text: string) {
-  return text.replace(/^{"bitagentsFile":.*$/gm, "").replace(/^{"type":"forge-review".*$/gm, "").replace(/[\x00-\x1f<>]/g, " ")
-    .trim().match(/.{1,58}(?:[.!?] | +|$)|.{1,58}/gu)?.map(v => v.trim()).filter(Boolean) ?? [];
+  const clean = text.replace(/^[ \t]*\{"(?:bitagentsFile"|type":"forge-review").*$/gm, "")
+    .replace(/!?\[([^\]\n]+)\]\(https?:\/\/[^)\n]*\)/gi, "$1")
+    .replace(/https?:\/\/[^\s<>]+/gi, s => "link" + (s.match(/[.!?,]$/)?.[0] || ""))
+    .replace(/^\s*(?:#{1,6}|[-*+>])\s+/gm, "").replace(/[*~\x60]/g, "")
+    .replace(/[\x00-\x09\x0b-\x1f<>]/g, " ").replace(/\b(VR|XR|AI|API|UI|URL|USB|GPU|CPU|PR)\b/g, w => w.split("").join(" "))
+    .replace(/\bBit(Portal|Login|Relay|Browser)\b/g, "Bit $1").replace(/[ \t]+/g, " ").trim();
+  const result: string[] = [];
+  // The engine already supplies a short release at the end of each line.
+  for (let part of clean.split(/\n+|(?<=[.!?])\s+/)) {
+    part = part.trim();
+    while (part.length > 54) {
+      const head = part.slice(0,55);
+      const pause = Math.max(...[", ", "; ", ": ", " — "].map(mark => head.lastIndexOf(mark)));
+      let at = pause >= 16 ? pause + 1 : head.lastIndexOf(" ");
+      if (at <= 0) at = /[\ud800-\udbff]/.test(head[53]!) ? 53 : 54;
+      result.push(part.slice(0,at));
+      part = part.slice(at).trimStart();
+    }
+    if (part) result.push(part);
+  }
+  return result;
+}
+
+// CHIMERA includes a short release on each clip. Leave extra space after a
+// sentence, but keep words together across an artificial length boundary.
+export function pauseAfter(line: string) {
+  return /[.!?]$/.test(line) ? 210 : /[,;:]$/.test(line) ? 80 : 0;
 }
 
 /** One private, cancellable reading. No stored audio, remote TTS or speech before a press. */
@@ -76,6 +101,8 @@ export function reader(say: (message: string) => void) {
           { output: ctx.destination, speaking: duration => { if (!duration) finish(); } });
         if (result !== "played") break;
         await ended;
+        const pause = pauseAfter(lines[i]!);
+        if (pause && next && job === generation) await new Promise(resolve => setTimeout(resolve, pause));
       }
     } catch { /* A device may have a local voice even when it cannot run this worker. */ }
     if (job !== generation) return;

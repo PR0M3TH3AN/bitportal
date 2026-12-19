@@ -163,3 +163,20 @@
 #threads .attachment :is(img,video,audio) { display: block; max-width: 100%; max-height: 16dvh; margin-block: 5px; }
 #threads .attachment a { display: block; color: inherit; }
 #threads .attachment button { min-height: 44px; }
+
+#threads #new-group { margin-left: auto; padding: 4px; color: var(--lit); font-size: 15px; }
+#groups .entry { display: grid; grid-template-columns: minmax(0,1fr) 44px; align-items: center; }
+#threads #groups .options { padding: 0; text-align: center; color: var(--quiet); width: 44px; min-height: 44px; letter-spacing: 1px; }
+#threads #groups .options:hover { color: var(--lit); }
+#groups summary { position: relative; min-height: 46px; padding-right: 46px; }
+#threads #groups summary small { display: inline-block; margin: 0 0 0 8px; font-weight: 400; font-size: 14px; }
+#groups summary .options { position: absolute; top: 0; right: 0; }
+#groups details > small { padding: 4px 14px 12px; }
+#threads #groups .more { font-size: 15px; color: var(--lit); }
+#groups .unread > span::before { content: ""; display: inline-block; width: 9px; height: 9px; border-radius: 50%; background: #47e6a1; margin-right: 8px; vertical-align: 2px; }
+#threads #organize { color: inherit; width: min(360px, 94vw); max-height: 85dvh; overflow: auto; background: #0c151e; padding: 18px; border: 1px solid #3b5060; border-radius: 13px; overflow-wrap: anywhere; }
+#organize::backdrop { background: #000a; }
+#threads #organize :is(button,input) { display: block; text-align: left; width: 100%; overflow-wrap: anywhere; }
+#threads #organize input { margin-top: 10px; background: #080e15; border: 1px solid var(--hairline); }
+#threads #organize .create, #threads #recheck, #threads #copy-draft { color: var(--lit); }
+#threads #organize [role=alert] { color: #ffbca8; }

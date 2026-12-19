@@ -251,7 +251,8 @@ async function contextWith(seed, viewport, shelf) {
 }
 // Who the signer last said was signed in, as the shell reads it (session.ts, knownSignedIn): the key made here.
 const SIGNED_IN = { "bitportal:signed-in": JSON.stringify({ pubkey: OWNER, until: 0 }) };
-const ctx = await contextWith(SIGNED_IN, { width: 1440, height: 900 });
+// Exercise both the current mouse-look default and a saved Casual preference.
+const ctx = await contextWith(runner ? SIGNED_IN : { ...SIGNED_IN, "bitportal:fps":"0" }, { width: 1440, height: 900 });
 const page = await ctx.newPage();
 const errors = [];
 page.on("pageerror", (e) => errors.push(String(e).slice(0, 200)));
@@ -279,8 +280,11 @@ const press = async (locator) => {
 const sheetOpen = () => hud.getByRole("button", { name: "Close", exact: true }).isVisible().catch(() => false);
 const openSheet = async () => {
   for (let n = 0; n < 3 && !(await sheetOpen()); n++) {
-    await press(hud.getByRole("button", { name: /^Menu/ }));
-    await until(sheetOpen, 12000);
+    // Escape can hand the pointer back to the world. M works while the pointer
+    // belongs to mouse-look, and a real Menu press still exercises Casual.
+    if (n === 1 || (runner && !await hud.getByRole("button",{name:/^Menu/}).isVisible())) await page.keyboard.press("m");
+    else await press(hud.getByRole("button", { name: /^Menu/ }));
+    await until(sheetOpen, 5000);
   }
   return sheetOpen();
 };
@@ -509,6 +513,30 @@ async function agentsPage() {
     await until(async () => (await hud.locator("[data-thread]").count()) === 4 && /laptop/.test(await text()), 45000),
     { menu: (await text()).slice(0, 700), signer: await page.evaluate(() => JSON.parse(localStorage.getItem("trial:signer") ?? "[]")).catch(() => null) },
   );
+  check("page: projects start closed and Recent shows active sessions",
+    await hud.locator("#groups details").count() > 0 && !await hud.locator("#groups details[open]").count() &&
+    await hud.locator("[data-shortcut]:visible").count() === 4);
+  const organizeSaved = () => hud.locator("#groups .entry:visible").filter({hasText:titles.saved}).first().locator(".options").click();
+  const option = name => hud.locator("#organize").getByRole("button",{name,exact:true}).click();
+  await organizeSaved();
+  await option("Star thread");
+  await organizeSaved();
+  await option("Pin thread");
+  await organizeSaved();
+  await hud.locator("#organize input").fill("World edits");
+  await option("Create group and add");
+  const custom = hud.locator("#groups details").filter({hasText:"World edits"});
+  await custom.locator(".options").first().click();
+  await option("Pin group");
+  check("page: pin group and thread above recent, group remains collapsed, and Starred appears",
+    (await hud.locator("#groups h2").first().innerText()) === "Pinned" && !(await custom.locator(".entry").first().isVisible()) &&
+    await hud.locator("#groups summary").filter({hasText:"Starred"}).count() === 1);
+  await custom.locator("summary").click({position:{x:11,y:16}});
+  check("page: the custom group opens to the right conversation", await custom.locator(".entry").innerText().then(t=>t.includes(titles.saved)));
+  await custom.locator("summary").click({position:{x:11,y:16}});
+  await organizeSaved();
+  await option("Unpin thread");
+  if (runner) check("page: unseen agent reply has a dot", await hud.locator("[data-shortcut].unread").filter({hasText:titles.saved}).count() > 0);
   check("page: the Sign in row is gone once they are", (await row(/^Sign in with BitLogin/).count()) === 0, await hud.locator("button:visible").allInnerTexts());
   const fits = await page.evaluate(() => {
     const m = document.querySelector("#threads:not([hidden]), .agents-page-menu:not([hidden])");
@@ -553,7 +581,10 @@ async function agentsPage() {
   check("page: Claude shows all three Claude sessions", await hud.locator("[data-thread]").count() === 3 && !(await row(titles.cx).count()));
   if (runner) {
     await press(row(/^Browse older threads/));
+    await hud.locator("[data-thread]").filter({hasText:"Older conversation"}).waitFor({state:"attached"});
+    await hud.locator("#search").fill("Older conversation");
     check("page: an old Claude conversation appears once", await until(async () => await row(/^Older conversation/).count() === 1));
+    await hud.locator("#search").fill("");
     fs.appendFileSync(SAVED, line({ type: "assistant", timestamp: iso(Date.now()), message: { role: "assistant", model: "small", content: [{ type: "text", text: "Ready for review." }] } }) +
       line({ type: "prompt_suggestion", session_id: ids.saved, suggestion: "Review the arch" }));
   }
@@ -561,6 +592,10 @@ async function agentsPage() {
   check("page: a session opens there as a conversation, with a box to write in", await until(() => hud.locator("#draft").isVisible(), 15000), (await text()).slice(0, 600));
   check("page: its record comes", await until(async () => /Done 12\./.test(await text()), 20000), { tail: (await text()).slice(-700), host: hostLog.slice(-800), signer: await page.evaluate(() => JSON.parse(localStorage.getItem("trial:signer") ?? "[]")).catch(() => null) });
   if (runner) {
+    const newestReply = hud.locator("#lines article.agent").last();
+    await newestReply.scrollIntoViewIfNeeded();
+    check("page: unread clears after the reply is visible", await until(async () => await hud.locator("#groups .unread").filter({hasText:titles.saved}).count() === 0),
+      await newestReply.evaluate(el => ({timestamp:el.dataset.reply, visible:!document.hidden, rect:el.getBoundingClientRect(), viewport:document.querySelector("#record").getBoundingClientRect(), stored:!!localStorage.getItem("bitportal:agent-seen")})));
     check("page: current model and available choices", await until(async () => (await hud.locator("#detail").innerText()).includes("small") && await hud.locator("#model option").count() === 3));
     await hud.locator("#model").selectOption("large");
     check("page: rate notice before sending", (await hud.locator("#status").innerText()).includes("rates"));
@@ -627,7 +662,11 @@ async function agentsPage() {
   } else await page.keyboard.press("Escape");
   await hud.locator("#draft").fill("Only for this conversation");
   await press(row(new RegExp(`^${titles.app}`)));
-  check("page: read-only conversation has a Claude link and no active composer", await hud.locator("#remote").isVisible() && !(await hud.locator("#draft").isVisible()));
+  await hud.locator("#draft").fill("Draft for Desktop");
+  await hud.locator("#draft").press("Enter");
+  check("page: desktop draft, same-session link, no unverified send", await hud.locator("#remote").isVisible() &&
+    await hud.locator("#draft").inputValue() === "Draft for Desktop" && await hud.locator("#send").isDisabled() &&
+    await hud.locator("#recheck").isVisible() && !calls().some(c => c.id === ids.app && c.step === "turn"));
   await press(row(new RegExp(`^${titles.saved}`)));
   check("page: unsent draft restored only to its thread", await hud.locator("#draft").inputValue() === "Only for this conversation");
   await press(hud.locator("#toggle"));
@@ -904,7 +943,7 @@ async function headset(shelf) {
   for (let n = 0; n < 10 && !(await whereIs(agentsTab)); n++) await pressOnMenu("tabs-right");
   const tab = await pressOnMenu(agentsTab);
   check("headset: the Agents tab, pointed at and pressed", tab && !!(await until(async () => ((await menu()).section === "agents" ? true : null), 8000)), await menu());
-  const SESSION_ROW = `${titles.saved}, Claude Code, stopped`;
+  const SESSION_ROW = `${titles.saved}, Claude Code, stopped` + (runner ? " · ● New" : "");
   check("headset: the computer and its sessions, listed for the visitor", !!(await until(() => whereIs(SESSION_ROW), 30000)), await menu());
   await pressOnMenu(SESSION_ROW);
   // The kit draws a conversation in its chat panel, beside the menu (its letters side), with a place to write.
@@ -980,16 +1019,21 @@ try {
   // Show earlier is a row of the session's in Agents, beside its choices and Wake: back to the tab, and pressed.
   await page.keyboard.press("Escape");
   await wait(400);
-  await goTab(/^Agents/);
+  check("return to Agents after Escape in " + (runner ? "mouse-look" : "Casual"), await goTab(/^Agents/));
   check("and Show earlier is on the open session, in Agents", await until(() => row(/^Show earlier/).first().isVisible(), 10000), await hud.locator("button:visible").allInnerTexts());
   await press(row(/^Show earlier/));
   await press(row(new RegExp(`^${titles.saved}`)));
   check("Show earlier, pressed: the page before, in its place, first; with the slash command as typed", await until(async () => { const t = await menuText(); return /Sent in an earlier prompt/.test(t) && /Command \/model opus/.test(t) && t.indexOf("an earlier prompt") < t.indexOf("/model opus") && t.indexOf("/model opus") < t.indexOf("Done 12.") ? t : null; }, 20000), (await menuText()).slice(0, 1500));
   const WORDS = "Run the gate, please. Then tell me how it went.";
   check("the box to write in is back with it", await until(() => box.isVisible(), 10000));
-  await press(box);
+  // A lock in the framed world is invisible to the shell's document. The field can
+  // still take keyboard input while every mouse press goes to the world's canvas.
+  const room = page.frame({ url: /\/walk\// });
+  check("the world leaves the pointer free while writing after Show earlier", room && await room.evaluate(() => !document.pointerLockElement));
+  check("the conversation takes the keyboard", await press(box) && await box.evaluate((field) => field.matches(":focus")));
   await page.keyboard.type(WORDS);
-  await press(hud.getByRole("button", { name: /^Send/ }));
+  check("the whole draft reaches the composer before sending", await box.inputValue() === WORDS);
+  check("Send is pressed in the conversation", await press(hud.getByRole("button", { name: "Send", exact: true })));
   check("the words reach that session, as typed: a turn of Claude Code's, resumed with them", await until(() => calls().some((c) => c.kind === "claude" && c.id === ids.saved && c.step === "turn" && c.prompt === WORDS), 30000), calls().slice(-4));
   check("they are shown as the visitor's, waiting for its record", await until(async () => (await menuText()).includes(`Sent from here · waiting for its record ${WORDS}`), 5000), (await menuText()).slice(-900));
   check("and how it went, as the host says: started, then finished", await until(async () => /started on it/.test(await menuText()) && /finished its turn/.test(await menuText()), 30000), (await menuText()).slice(-900));

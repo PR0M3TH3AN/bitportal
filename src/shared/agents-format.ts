@@ -44,6 +44,8 @@ export interface AgentSession {
   where: string;
   title: string;
   preview?: string;
+  lastReply?: number;
+  unavailable?: boolean;
   folder: string;
   state: SessionState;
   /** When it last changed, in seconds. */
@@ -88,6 +90,7 @@ export type AgentAsks = { kind: "question"; questions: { question: string; optio
  */
 export interface AgentTurn {
   who: "agent" | "user";
+  replyMs?: number;
   /** Seconds; 0 where the host gave no time. */
   at: number;
   words: string;
@@ -228,8 +231,10 @@ export function readSession(v: unknown): AgentSession | null {
     folder: plainWords(s.folder, 300),
     state,
     updated: num(s.updated),
+    ...(s.kind === "codex" && s.unavailable === true ? { unavailable:true } : {}),
+    ...(Number.isSafeInteger(s.lastReply) && Number(s.lastReply) > 0 ? { lastReply: Number(s.lastReply) } : {}),
     // Nothing is offered for a session whose state can't be told: a host never sends to one (agents-hosts.md).
-    can: state === "unknown" ? [] : app ? can.filter((v) => v === "send" && remote) : can,
+    can: state === "unknown" || s.unavailable === true ? [] : app ? can.filter((v) => v === "send" && remote) : can,
     ...(remote ? { remote } : {}),
   };
 }
@@ -294,7 +299,7 @@ export function readMessages(c: Record<string, unknown>): HostMessages | null {
     const askedAt = t.asks && typeof (t.asks as Record<string, unknown>).at === "string" ? Date.parse((t.asks as Record<string, string>).at) : NaN;
     const when = Number.isFinite(ms) ? ms : askedAt;
     if (words || steps.length || asks)
-      turns.push({ who: t.who, at: Number.isFinite(when) ? Math.floor(when / 1000) : 0, words, cut: count(t.cut, 1e9), steps, asks, command: t.who === "user" && t.command === true, interrupted: t.who === "agent" && t.interrupted === true });
+      turns.push({ who: t.who, ...(t.who === "agent" && words && ms > 0 ? { replyMs: ms } : {}), at: Number.isFinite(when) ? Math.floor(when / 1000) : 0, words, cut: count(t.cut, 1e9), steps, asks, command: t.who === "user" && t.command === true, interrupted: t.who === "agent" && t.interrupted === true });
   }
   const state = c.state === "working" || c.state === "asks" || c.state === "idle" || c.state === "stopped" || c.state === "unknown" ? c.state : null;
   const valid = (v: unknown): v is string => typeof v === "string" && /^[a-zA-Z0-9][a-zA-Z0-9_.:-]{0,79}$/.test(v);

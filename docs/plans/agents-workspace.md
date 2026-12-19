@@ -211,3 +211,32 @@ An account that has never saved a pairing cannot restore one. A new device may s
 approve messaging once in BitLogin. No automatic confirmation of a new computer, no new
 permissions and no unattended agent turn. The tests start with separate empty phone and
 headset storage and use only a throwaway account and an isolated relay.
+
+## Session organization and reply coverage · December 18, evening
+
+- Start with every project and custom group collapsed. Let search reveal matches temporarily.
+- Star individual conversations. Create and name groups, change membership and pin threads or whole groups above Recent.
+- Show recent activity across computers. Use a green unread dot for an unseen agent reply, including in closed groups.
+- Keep identity tied to computer and conversation. Let the owner compose and reply in every thread. Recheck the writer
+  before changing delivery routes. Never fork a session to make Send appear to work.
+- Improve CHIMERA articulation while retaining distinct voices. Compare pacing, breaks and pronunciation in synthesized speech.
+
+### Organization behavior and limits
+
+- Use ••• next to a conversation to star, pin, or add it to one or more groups. Use + Group to create an empty one.
+  The menu on a group pins, renames or deletes that group. Its conversations stay on the original computer.
+  Project folders can be pinned too. Search expands matching projects until the query clears.
+- Recent covers the last seven days of activity in the loaded directory. The sidebar shows five first with Show all
+  recent. On a headset use the Agents menu. The active session has Star thread and Pin thread actions.
+- A shortcut references a computer key plus the session UUID. It becomes available when that computer lists the
+  session. Use Browse older threads for older sessions outside the initial directory.
+- Organization uses the existing private BitLogin settings cycle. The latest group edit wins across devices.
+  Read positions merge by the newest observed reply per thread, retaining the latest 120. No titles, drafts,
+  transcript text or read receipts are sent to another agent. Unread depends on an updated runner seeing agent text
+  in its preview window. A long stretch of tool output can hide an earlier reply.
+- A stopped Desktop transcript can use the saved Claude route after the runner verifies the identity, folder and
+  absence of an active writer twice. Active Claude Desktop can offer Continue in Claude when Remote Control is on.
+  A thread without a safe route keeps an editable draft in the current page. Copy draft and Check again do not send.
+- Local read-aloud uses distinct, smoother voices at pace 87 and 86 with small stable thread variations. Sentence
+  endings add 210 ms and a clause boundary adds 80 ms. Technical abbreviations and link labels are read as speech.
+  The worker, CSP, signer permissions and relay routes are unchanged.

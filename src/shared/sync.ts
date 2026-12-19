@@ -40,6 +40,7 @@
  */
 import type { EventTemplate, NostrEvent } from "@nswp/core";
 import { parseComputers } from "./computers.js";
+import { librarySection, seenSection, mergeSeen } from "./agent-library.js";
 import { AGENT_HOST_LIMIT, parseAgentHosts } from "./agent-hosts.js";
 
 /** NIP-78: data an application keeps for a user. Replaceable, by its `d` tag. */
@@ -175,6 +176,7 @@ export const SECTIONS: Section[] = [
       return JSON.stringify([...others, ...theirs]);
     },
   },
+  librarySection, seenSection,
 ];
 
 /** Saved doors that have been heard of from the profile and whose announcements haven't been fetched yet. */
@@ -431,10 +433,20 @@ export async function syncOnce(o: { store: Store | null; vault: Vault; shelf: Sh
   // Apply only changes relative to our last successful sync. Never resurrect a remotely removed
   // host from an unchanged stale copy. A completely new device takes the account list as is.
   const section = "agent-hosts";
-  const local = snapshot(o.store, fresh, now)[section]!;
+  const current = snapshot(o.store, fresh, now);
+  const local = current[section]!;
+  for (const {name} of [librarySection, seenSection]) mine[name] = current[name]!;
   mine[section] = local;
   const { result, take, send: otherSend } = merge(mine, theirs, first);
   let send = otherSend;
+  const seen = seenSection.name;
+  const left = mine[seen]?.value, right = theirs[seen]?.value;
+  if (left && right && left !== right) {
+    const value = mergeSeen(left, right);
+    result[seen] = { value, at: value === right ? theirs[seen]!.at : Math.max(now, theirs[seen]!.at + 1) };
+    if (value !== left && !take.includes(seen)) take.push(seen);
+    if (value !== right) send = true;
+  }
   const hosts = (value: string | null) => parseAgentHosts(json(value)).filter(h => h.owner === o.vault.pubkey);
   const remote = theirs[section];
   if (remote?.value && local.value !== null && local.value !== remote.value) {
@@ -478,7 +490,9 @@ export async function syncOnce(o: { store: Store | null; vault: Vault; shelf: Sh
   if (send) {
     try {
       const body = noteText(result);
-      if (result[section]?.value && !readNote(body)[section]) throw Error("Computer list did not fit");
+      const fitted = readNote(body);
+      for (const name of [section, librarySection.name, seenSection.name])
+        if (result[name]?.value && !fitted[name]) throw Error("Agents settings did not fit");
       const signed = await o.vault.sign(noteTemplate(await o.vault.seal(body), now));
       if (o.current && !o.current()) return { ...outcome, why: "account_changed" };
       outcome.sent = await o.shelf.put(signed);

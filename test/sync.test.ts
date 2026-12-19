@@ -332,3 +332,27 @@ it("does not restore an earlier account’s computers when BitLogin changes duri
   expect(phone.getItem(key)).toBeNull();
   expect(phone.getItem(SYNC_KEY)).toBeNull();
 });
+
+it("syncs only the signed-in account's groups, pins and stars and merges both devices' read positions", async () => {
+  const vault = profile(8), other = profile(9);
+  const { shelf, notes } = relays();
+  const id = "abcd1122-1111-4111-8111-000000000001";
+  const a = "a".repeat(64)+"/"+id, b = "b".repeat(64)+"/"+id;
+  const mine = {stars:[a],pins:[id],groups:[{id,name:"Cathedral work",members:[a,b]}]};
+  const key = "bitportal:agent-library", seen = "bitportal:agent-seen";
+  const desk = browser({[key]:JSON.stringify({[vault.pubkey]:mine,[other.pubkey]:{stars:[b]}})});
+  const phone = browser();
+  let now = 10000;
+  const sync = (store:typeof desk) => syncOnce({store,vault,shelf,now:now+=1000});
+  await sync(desk);
+  await sync(phone);
+  expect(notes.get(vault.pubkey)?.content).not.toContain("Cathedral work");
+  expect(JSON.parse(phone.getItem(key)!)).toEqual({[vault.pubkey]:mine});
+  desk.setItem(seen,JSON.stringify({[vault.pubkey]:{[a]:10}}));
+  phone.setItem(seen,JSON.stringify({[vault.pubkey]:{[b]:20}}));
+  await sync(desk);
+  await sync(phone);
+  await sync(desk);
+  expect(JSON.parse(desk.getItem(seen)!)).toEqual({[vault.pubkey]:{[a]:10,[b]:20}});
+  expect(phone.getItem(seen)).toEqual(desk.getItem(seen));
+});

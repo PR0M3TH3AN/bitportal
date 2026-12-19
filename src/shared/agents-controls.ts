@@ -7,6 +7,7 @@
  * The shell's menu has it over every world at a desk (shell/menu.ts); BitPortal's own room and Cyberspace have it in
  * their menu, in a headset too (walk/main.ts). A world never sees it: it is BitPortal's page's alone.
  */
+import { getLibrary, getSeen, markSeen, organize, saveLibrary, toggleRef, unread } from "./agent-library.js";
 import { reader } from "../agents/read-aloud.js";
 import { BITRELAY, checkInboxes } from "./agents-inbox.js";
 import { shortNpub } from "@nswp/core";
@@ -115,6 +116,7 @@ export function addAgentsControls(controls: Controls, o: AgentsTabOptions): Agen
   let wasMe: string | null | undefined;
   let show: Show = "all";
   let machine = "";
+  let folder = "";
   let syncing = false;
   const speech = reader(message => controls.say(message));
   if (typeof document !== "undefined") document.addEventListener("visibilitychange", () => { if (document.hidden) speech.stop(); });
@@ -158,7 +160,14 @@ export function addAgentsControls(controls: Controls, o: AgentsTabOptions): Agen
         }
         return result;
       },
-      seen: () => a.looking(),
+      seen: () => {
+        a.looking();
+        const account = o.pubkey();
+        if (!account || wasMe !== account || open?.host !== host || open.session !== session || document.hidden) return;
+        const status = a.historyStatus?.(host,session);
+        const line = a.lines(host,session).filter(x => x.replyMs).at(-1);
+        if (!status?.loading && !status?.retry && line?.replyMs && markSeen(account,host + "/" + session,line.replyMs)) refresh();
+      },
       limit: AGENTS_MOST_TEXT,
       title: (name) => `${name}, on ${computer()?.state?.host || computer()?.host.name || "your computer"}`,
       lead: () => {
@@ -166,9 +175,11 @@ export function addAgentsControls(controls: Controls, o: AgentsTabOptions): Agen
         const c = computer();
         const where = s ? `${a.historyStatus?.(host,session).text ?? ""} · ${kindWords(s.kind)} on ${c?.state?.host || c?.host.name}${s.folder ? `, in ${s.folder}` : ""}, ${stateWords(s.state)}.` : "";
         if (s?.remote && s.can.includes("send")) return where + " Send queues a message through Claude Remote Control. Check the conversation for delivery.";
+        if (s?.unavailable) return where + " Codex can’t find this transcript. Restore it on the paired computer, then refresh Agents.";
+        if (s?.where === "app" && s.state === "stopped") return where + " The runner couldn’t verify this stopped conversation. Check its folder on the computer.";
         if (s?.where === "app") return where + (s.remote
-          ? " Read only here. It’s open in the Claude app. Choose Continue in Claude on the Agents tab to reply."
-          : " Read only here. It’s open in the Claude app. Run /remote-control there to connect this conversation, then refresh Agents.");
+          ? " It’s open in the Claude app. Choose Continue in Claude on the Agents tab to reply."
+          : " It’s open in the Claude app. Run /remote-control there to connect this conversation, then refresh Agents.");
         const can = !s ? "" : s.can.includes("send") ? " What you write goes in as if you typed it there, privately, to that computer alone." : ` It can't be written to from here now${s.where === "terminal" ? ": it's open in a terminal. Write to it there, or give it the Sessions channel" : s.where === "cli" ? ": another Codex holds it. Write to it there" : s.state === "unknown" ? ": its computer can't tell what it is doing" : ""}.`;
         return pin?.host === host && pin.session === session
           ? "Next message includes your pinned view · " + pin.label + ". Remove it in Agents."
@@ -187,6 +198,7 @@ export function addAgentsControls(controls: Controls, o: AgentsTabOptions): Agen
     const me = o.pubkey();
     if (me !== wasMe) {
       wasMe = me;
+      folder = "";
       machine = "";
       speech.stop();
       pin = null;
@@ -319,7 +331,7 @@ export function addAgentsControls(controls: Controls, o: AgentsTabOptions): Agen
         const key = v?.host.pubkey ?? "";
         add({ id: `${id}-machine-${key || "all"}`, icon: "panel",
           label: v ? (v.state?.host || v.host.name) + " · " + shortNpub(key) : "All computers",
-          on: () => machine === key, act: () => { machine = key; refresh(); } });
+          on: () => machine === key, act: () => { machine = key; folder = ""; refresh(); } });
       }
     }
     for (const offer of a.offers())
@@ -352,16 +364,46 @@ export function addAgentsControls(controls: Controls, o: AgentsTabOptions): Agen
         { id: `${id}-show-working`, icon: "turn", label: `Working (${count((s) => s.state === "working")})`, short: "Working", on: () => show === "working", act: () => ((show = "working"), refresh()) },
       );
     }
-    for (const v of views) {
-      const key = v.host.pubkey.slice(0, 12);
-      add({ id: `${id}-computer-${key}`, kind: "line", icon: "panel", label: computerWords(v, now()), on: () => !!v.state && !v.trouble, act: () => {} });
-      const sessions = (v.state?.sessions ?? []).filter((s) => show === "all" || s.state === show);
-      // Waiting on you first, then working, then the rest, newest first within each.
-      const rank = (s: AgentSession) => (s.state === "asks" ? 0 : s.state === "working" ? 1 : 2);
-      sessions.sort((x, y) => rank(x) - rank(y) || y.updated - x.updated);
-      for (const s of sessions.slice(0, 30)) {
-        const isOpen = open?.host === v.host.pubkey && open.session === s.id;
-        add({ id: `${id}-s-${key}-${s.id.slice(0, 8)}`, icon: "chat", tone: s.state === "asks" ? "warn" : "normal", label: sessionWords(s, isOpen), act: () => openSession(v.host.pubkey, s.id) });
+    const prefs = getLibrary(me);
+    const seen = getSeen(me);
+    const entries = views.flatMap(v => (v.state?.sessions ?? []).filter(s => show === "all" || s.state === show)
+      .map(s => ({ key: v.host.pubkey + "/" + s.id, host:v.host.pubkey, s, machine:v.state?.host || v.host.name, offline:!!v.trouble })));
+    const sections = organize(entries,prefs,now());
+    const folders = [...sections.pinnedFolders,...sections.folders];
+    const store = (change: () => void) => {
+      if (me !== o.pubkey()) return;
+      if (JSON.stringify(getLibrary(me)) !== JSON.stringify(prefs)) { refresh(); return; }
+      change();
+      if (!saveLibrary(me,prefs)) controls.say("Couldn’t save this change. Check storage.");
+      refresh();
+    };
+    function category(name: string, ref: string, count: number, index: number) {
+      add({ id: id + "-category-" + index, icon:"list", label: name + " (" + count + ")",
+        on: () => folder === ref, act: () => { folder = folder === ref ? "" : ref; refresh(); } });
+    }
+    for (const v of views)
+      add({ id: id + "-computer-" + v.host.pubkey, kind: "line", icon: "panel", label: computerWords(v, now()), on: () => !!v.state && !v.trouble, act: () => {} });
+    const group = folders.find(x => x.id === folder);
+    if (show === "all" && !group && folder !== "stars" && folder !== "recent") folder = "";
+    const chosen = show !== "all" ? entries : group?.entries ?? (folder === "stars" ? sections.starred : sections.recent);
+    const pinned = show === "all" && !folder ? sections.pinned : [];
+    const list = [...pinned, ...chosen.filter(x => !pinned.includes(x))];
+    if (show === "all" && views.length) {
+      if (pinned.length) add({id:id+"-top",kind:"line",icon:"pin",label:"Pinned",act:()=>{}});
+      for (const f of sections.pinnedFolders) category("Pinned · " + f.name, f.id, f.entries.length, folders.indexOf(f));
+      if (folder || !pinned.length) category(group?.name || (folder === "stars" ? "Starred" : "Recent"), folder || "recent", chosen.length, -1);
+      if (group) add({id:id+"-pin-group",icon:"pin",label:prefs.pins.includes(folder) ? "Unpin group" : "Pin group",
+        act: () => store(() => toggleRef(prefs.pins,group.id)) });
+    }
+    for (const entry of list) {
+        const {s,host} = entry;
+        const v = views.find(x => x.host.pubkey === host)!;
+        const key = host;
+        if (pinned.length && entry === list[pinned.length]) category("Recent", "recent", chosen.length, -1);
+        const isOpen = open?.host === host && open.session === s.id;
+        const suffix = (unread(entry,seen) ? " · ● New" : "") + (prefs.stars.includes(entry.key) ? " · ★" : "") +
+          (views.length > 1 ? " · " + entry.machine : "");
+        add({ id: id + "-s-" + host + "-" + s.id, icon: "chat", tone: s.state === "asks" ? "warn" : "normal", label: sessionWords(s, isOpen) + suffix, act: () => openSession(host, s.id) });
         if (s.remote) add({
           id: `${id}-continue-${key}-${s.id}`,
           icon: "chat",
@@ -380,16 +422,27 @@ export function addAgentsControls(controls: Controls, o: AgentsTabOptions): Agen
         const elsewhere = () => controls.say("Answer it on the computer. Answering from here comes later.");
         if (waits?.kind === "question")
           waits.questions.forEach((q, i) =>
-            q.options.forEach((opt, j) => add({ id: `${id}-ask-${s.id.slice(0, 8)}-${i}-${j}`, icon: "help", label: `${opt}: ${q.question}`, short: opt, act: elsewhere })),
+            q.options.forEach((opt, j) => add({ id: `${id}-ask-${key}-${s.id}-${i}-${j}`, icon: "help", label: `${opt}: ${q.question}`, short: opt, act: elsewhere })),
           );
-        if (waits?.kind === "plan") add({ id: `${id}-ask-${s.id.slice(0, 8)}-plan`, icon: "help", label: "Approve its plan", short: "Approve", act: elsewhere });
+        if (waits?.kind === "plan") add({ id: `${id}-ask-${key}-${s.id}-plan`, icon: "help", label: "Approve its plan", short: "Approve", act: elsewhere });
         // More of its record, before what is shown (the host's `older`): a page at a time, as he scrolls back in the app.
         if (isOpen && a.earlier(v.host.pubkey, s.id)) add({ id: `${id}-earlier-${s.id.slice(0, 8)}`, icon: "list", label: "Show earlier", short: "Earlier", act: () => void a.showEarlier(v.host.pubkey, s.id) });
         if (isOpen && s.can.includes("wake")) add({ id: `${id}-wake-${s.id.slice(0, 8)}`, icon: "turn", label: `Wake ${s.title || "it"}: it reads its messages`, short: "Wake", act: async () => controls.say((await a.wake(v.host.pubkey, s.id)).said || "Sent.") });
-      }
     }
     if (open) {
       const target = open;
+      const ref = target.host + "/" + target.session;
+      add({id:id+"-star",icon:"list",label:prefs.stars.includes(ref) ? "Remove star" : "Star thread",
+        act: () => store(() => toggleRef(prefs.stars,ref)) },
+        {id:id+"-pin-thread",icon:"pin",label:prefs.pins.includes(ref) ? "Unpin thread" : "Pin thread",
+        act: () => store(() => toggleRef(prefs.pins,ref)) });
+      for (const g of prefs.groups) add({id:id+"-add-"+g.id,icon:"list",label:(g.members.includes(ref) ? "Remove from " : "Add to ") + g.name,
+        act: () => store(() => toggleRef(g.members,ref)) });
+      if (o.ask) add({id:id+"-group",icon:"list",label:"New group with this thread",act:async () => {
+        const name = (await o.ask!("New group name",""))?.trim().slice(0,48);
+        if (name && target === open && !prefs.groups.some(g => g.name.toLowerCase() === name.toLowerCase()))
+          store(() => prefs.groups.push({id:crypto.randomUUID(),name,members:[ref]}));
+      }});
       const last = a.lines(target.host, target.session).slice().reverse().find(v => v.who === "agent" && v.text.trim());
       if (last || speech.active()) add({
         id: `${id}-read`, icon: "chat", label: speech.active() ? "Stop reading" : "Read latest reply aloud",
@@ -399,6 +452,15 @@ export function addAgentsControls(controls: Controls, o: AgentsTabOptions): Agen
           if (s && last && open === target && me === o.pubkey()) void speech.read(last.text, last.key, s.kind, refresh, target.host + "/" + target.session);
         },
       });
+    }
+    if (show === "all" && views.length) {
+      if (folder) category("Back to recent",folder,sections.recent.length,-2);
+      if (sections.starred.length && folder !== "stars") category("★ Starred","stars",sections.starred.length,-3);
+      for (const f of sections.folders) {
+        const n = f.entries.filter(x => unread(x,seen)).length;
+        const computer = !f.group && views.length > 1 ? " · " + f.entries[0]!.machine : "";
+        category(f.name + computer + (n ? " · " + n + " new" : ""), f.id, f.entries.length, folders.indexOf(f));
+      }
     }
     if (!offer && o.syncComputers) add({
       id: `${id}-sync`, icon: "turn", tone: computers.length ? "normal" : "primary",
