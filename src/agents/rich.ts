@@ -1,5 +1,5 @@
 import type { Token, Tokens } from "marked";
-import { linkTarget, markdown } from "./markdown.js";
+import { linkTarget, markdown, proseText } from "./markdown.js";
 
 function element<K extends keyof HTMLElementTagNameMap>(tag: K, text?: string) {
   const node = document.createElement(tag);
@@ -85,15 +85,21 @@ export function richText(source: string) {
         case "code": parent.append(codeBlock(t.text, t.lang ?? "")); break;
         case "codespan": parent.append(element("code", t.text)); break;
         case "checkbox": parent.append(t.checked ? "☑ " : "☐ "); break;
-        case "text": case "escape":
+        case "html":
+          if (/^<br\s*\/?>$/i.test(t.raw.trim())) parent.append(element("br"));
+          else parent.append(t.raw);
+          break;
+        case "escape": parent.append(t.text); break;
+        case "text":
           if ("tokens" in t && t.tokens) render(parent, t.tokens, depth + 1);
-          else parent.append(t.text);
+          else parent.append(proseText(t.text));
           break;
         case "list": {
           const list = t.ordered ? element("ol") : element("ul");
           if (list instanceof HTMLOListElement && typeof t.start === "number") list.start = t.start;
           for (const item of t.items) {
             const li = element("li");
+            if (item.task) li.className = "task";
             render(li, item.tokens, depth + 1);
             list.append(li);
           }
@@ -103,12 +109,15 @@ export function richText(source: string) {
         case "table": {
           const scroll = element("div");
           scroll.className = "table-scroll";
+          scroll.tabIndex = 0;
           const table = element("table");
           const row = (cells: Tokens.TableCell[], tag: "td" | "th") => {
             const tr = element("tr");
-            for (const cell of cells) {
+            for (const [index,cell] of cells.entries()) {
               if (--budget < 0) throw Error("Table");
               const td = element(tag);
+              const align = t.align[index];
+              if (align === "right" || align === "center") td.className = align;
               render(td, cell.tokens, depth + 1);
               tr.append(td);
             }
@@ -122,8 +131,12 @@ export function richText(source: string) {
         }
         case "image": case "link": {
           const target = linkTarget(t.href);
-          if (!target) { parent.append(t.text || t.href); break; }
-          const a = element("a", t.text || "View image");
+          const a = target ? element("a") : undefined;
+          // A label may itself contain code or emphasis. Local paths keep their
+          // readable labels but never become file links on another computer.
+          if (t.tokens?.length) render(a ?? parent, t.tokens, depth + 1);
+          else (a ?? parent).append(proseText(t.text || (t.type === "image" ? "View image" : t.href)));
+          if (!target || !a) break;
           a.href = target.href;
           a.target = "_blank";
           a.rel = "noopener noreferrer";
@@ -141,6 +154,6 @@ export function richText(source: string) {
     if (/^\s*<svg[\s>]/i.test(source) && /<\/svg>\s*$/i.test(source)) root.append(codeBlock(source, "svg"));
     else render(root, markdown(source));
   }
-  catch { root.textContent = source; }
+  catch { root.classList.add("verbatim"); root.textContent = source; }
   return root;
 }

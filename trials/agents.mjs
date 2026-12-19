@@ -93,7 +93,7 @@ for (const [id, title, entrypoint] of [[ids.saved, titles.saved, "cli"], [ids.ap
 const SAVED = path.join(home, ".claude", "projects", "-project", `${ids.saved}.jsonl`);
 fs.appendFileSync(SAVED, line({ type: "user", cwd: proj, timestamp: iso(Date.now() - 3500e3), message: { role: "user", content: "<command-name>/model</command-name>\n<command-message>model</command-message>\n<command-args>opus</command-args>" } }));
 for (let i = 1; i <= 12; i++)
-  fs.appendFileSync(SAVED, line({ type: "user", cwd: proj, timestamp: iso(Date.now() - 3400e3 + i * 1000), message: { role: "user", content: `Step ${i}.` } }) + line({ type: "assistant", timestamp: iso(Date.now() - 3400e3 + i * 1000 + 500), message: { role: "assistant", model: "small", content: [{ type: "text", text: `Done ${i}.` }] } }));
+  fs.appendFileSync(SAVED, line({ type: "user", cwd: proj, timestamp: iso(Date.now() - 3400e3 + i * 1000), message: { role: "user", content: `Step ${i}.` } }) + line({ type: "assistant", timestamp: iso(Date.now() - 3400e3 + i * 1000 + 500), message: { role: "assistant", model: "small", content: [{ type: "text", text: i === 11 ? "**Done 11.** See `door.ts`" : `Done ${i}.` }] } }));
 // A session open in a terminal, whose question to the visitor (AskUserQuestion) has no answer yet: it asks.
 fs.writeFileSync(
   path.join(mk("laptop", ".claude", "projects", "-project"), `${ids.ask}.jsonl`),
@@ -1151,6 +1151,9 @@ async function shellConversation() {
     const chat = sheet.querySelector(".agent-chat").getBoundingClientRect();
     return list.width > 220 && list.right <= chat.left + 1 && chat.width > list.width && chat.right <= innerWidth;
   });
+  check("menu: agent emphasis and inline code render in the native conversation", await until(async () =>
+    await hud.locator(".agent-history .prose strong").filter({hasText:"Done 11."}).count() === 1 &&
+    await hud.locator(".agent-history .prose code").filter({hasText:"door.ts"}).count() === 1, 5000));
   check("menu: native thread list stays on the left with the conversation on the right", await listBesideChat());
   if (process.env.MENU_SHOT) await page.screenshot({path:process.env.MENU_SHOT});
   await box.fill("Private to this session");

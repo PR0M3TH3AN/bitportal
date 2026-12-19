@@ -182,7 +182,7 @@
 #threads #organize [role=alert] { color: #ffbca8; }
 
 /* Chat documents stay inside the conversation column, including in a phone panel. */
-#lines .prose { white-space: normal; line-height: 1.55; min-width: 0; }
+#lines .prose { white-space: normal; line-height: 1.55; min-width: 0; overflow-wrap: anywhere; }
 .prose :is(p, h3, h4, h5, blockquote, ul, ol, .snippet, .table-scroll) { margin: .65em 0; }
 .prose > :first-child, .prose li > :first-child { margin-top: 0; }
 .prose > :last-child, .prose li > :last-child { margin-bottom: 0; }
@@ -202,16 +202,29 @@
 .prose .snippet > div:first-child { display: flex; align-items: center; gap: 4px; flex-wrap: wrap; background: #172530; padding-inline: 12px 4px; color: var(--quiet); font-size: .85em; }
 .prose .snippet span { margin-right: auto; }
 #threads .snippet button { font-size: 1em; min-height: 42px; padding-inline: 10px; }
-.prose pre { overflow: auto; white-space: pre; padding: 14px; max-height: 44dvh; margin: 0; tab-size: 2; }
+.prose pre { overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; padding: 14px; max-height: 44dvh; margin: 0; tab-size: 2; }
 .prose pre code { padding: 0; background: transparent; color: #e4f4f9; }
 .prose .table-scroll { overflow: auto; }
 .prose table { border-collapse: collapse; text-align: left; width: 100%; }
-.prose :is(th,td) { padding: 6px 12px; border: 1px solid var(--hairline); min-width: 6em; }
+.prose :is(th,td) { padding: 6px 12px; border: 1px solid var(--hairline); min-width: 5em; vertical-align: top; }
 .prose th { background: #172530; }
+@media (max-width: 620px) {
+  .prose table { font-size: .92em; }
+  .prose :is(th,td) { padding-inline: 6px; }
+}
 .prose .art { border-bottom: 1px solid var(--hairline); padding: 10px; text-align: center; }
 .prose .art svg { width: 100%; max-height: 40dvh; background: #eef3f5; }
 .prose .art canvas { display: block; width: 100%; touch-action: none; cursor: grab; }
 .prose .art figure { margin: 0; }
+#lines .prose.verbatim { white-space: pre-wrap; }
+.prose li.task { list-style: none; }
+.prose li.task > p:first-child, .prose li.task:not(:has(> p:first-child)) { text-indent: -1.25em; }
+.prose li.task :is(ul,ol,pre) { text-indent: 0; }
+.prose li + li { margin-top: .22em; }
+.prose li :is(ul,ol) { margin-block: .25em; }
+.prose .right { text-align: right; }
+.prose .center { text-align: center; }
+.prose :is(pre,.table-scroll) { overscroll-behavior-inline: contain; }
 .prose .art figcaption { font-size: .85em; color: var(--quiet); }
 
 #checking { margin: 20vh auto; text-align: center; color: #afbfca; }

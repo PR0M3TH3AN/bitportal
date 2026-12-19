@@ -150,28 +150,33 @@ export function addAgentsControls(controls: Controls, o: AgentsTabOptions): Agen
     const computer = () => a.computers().find((c) => c.host.pubkey === host);
     // Keep only this session's text and avoid lexing the history on every HUD redraw.
     const cached = new WeakMap<object, { raw: string; text: string }>();
-    const display = (line: { who: string; text: string }) => {
-      const old = cached.get(line);
-      if (old?.raw === line.text) return old.text;
-      const plain = line.text.replace(/^\{"bitagentsFile":.*$/gm, "[Encrypted attachment · open in the Agents panel]")
-        .replace(/^\{"bitagentsRequest":.*$/gm, "[A request for a job or a session · approve it in the Agents panel]");
-      const text = line.who === "agent" ? plainReply(plain) || plain : plain;
-      cached.set(line, { raw: line.text, text });
-      return text;
-    };
+    const source = (line: { text: string }) => line.text
+      .replace(/^\{"bitagentsFile":.*$/gm, "[Encrypted attachment · open in the Agents panel]")
+      .replace(/^\{"bitagentsRequest":.*$/gm, "[A request for a job or a session · approve it in the Agents panel]");
+    const messages = (flat: boolean) => a.lines(host,session).map(l => {
+      const agent = l.who === "agent";
+      const format = l.who !== "note" && !l.command;
+      const raw = source(l);
+      let text = raw;
+      if (format && !flat) {
+        let cachedLine = cached.get(l);
+        if (cachedLine?.raw !== raw) {
+          cachedLine = {raw, text: plainReply(raw) || raw};
+          cached.set(l,cachedLine);
+        }
+        text = cachedLine.text;
+      }
+      const who = l.sent === "waiting" ? "Sent from here · waiting for its record" :
+        l.sent === "here" ? "Sent from here" : l.command ? "Command" :
+        agent ? nameOf() : l.who === "note" ? "Its computer" : "Sent in";
+      return { key:l.key, mine:false, who, text, at:l.at, agent, format, outgoing:l.who === "user" || l.who === "you" };
+    });
     const conversation: Conversation = {
       with: nameOf,
       // Its record as its computer has it, in that order. The visitor's own words: "Sent from here", and "waiting for
       // its record" until the session has them. A slash command as typed. Drawn as the record's (the kit names every
       // line of the visitor's own "You", which would hide which have landed).
-      lines: () =>
-        a.lines(host, session).map((l) => ({
-          key: l.key,
-          mine: false,
-          who: l.sent === "waiting" ? "Sent from here · waiting for its record" : l.sent === "here" ? "Sent from here" : l.who === "user" ? (l.command ? "Command" : "Sent in") : l.who === "agent" ? nameOf() : "Its computer",
-          text: display(l),
-          at: l.at,
-        })),
+      lines: () => messages(false),
       ordered: true,
       suggestion: () => a.detail?.(host, session)?.suggestion ?? "",
       send: async (text) => {
@@ -217,7 +222,7 @@ export function addAgentsControls(controls: Controls, o: AgentsTabOptions): Agen
           : `${where}${can}`;
       },
     };
-    open = {host,session,remote,conversation};
+    open = {host,session,remote,conversation, paneLines:()=>messages(true)};
     if (pane?.visible() && !o.presenting()) { releaseLetters(); pane.select(); }
     else {
       attached = true;

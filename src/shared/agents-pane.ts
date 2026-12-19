@@ -1,3 +1,4 @@
+import { richText } from "../agents/rich.js";
 import { copyMessage } from "../agents/copy.js";
 import { allowance, type Usage } from "./agent-usage.js";
 import type { Controls, Hud, UiAction } from "nswp-sdk/ui";
@@ -10,6 +11,7 @@ export interface Selection {
   session: string;
   remote?: string;
   conversation: Conversation;
+  paneLines(): { key:string; who:string; text:string; agent:boolean; format:boolean; outgoing:boolean }[];
 }
 interface View {
   owner: string;
@@ -79,6 +81,7 @@ export function agentsPane(menu: Hud, filter: (show: Filter, query: string) => v
   let thread = "";
   let owner = "";
   let last = "";
+  let rendered = new Map<string,{text:string; node:HTMLElement}>();
   let reading = false;
   const drafts = new Map<string,string>();
   const pending = new Map<string,Selection>();
@@ -149,6 +152,7 @@ export function agentsPane(menu: Hud, filter: (show: Filter, query: string) => v
     const key = selected && session ? selected.host + "/" + selected.session : "";
     const changed = key !== thread;
     if (changed) {
+      rendered.clear();
       thread = key;
       draft.value = drafts.get(key) ?? "";
       last = "";
@@ -184,20 +188,26 @@ export function agentsPane(menu: Hud, filter: (show: Filter, query: string) => v
     status.textContent = session.remote !== selected.remote ? "Destination changed. Reopen the thread." : notices.get(key) ?? "";
     suggest.textContent = c.suggestion?.() ?? "";
     edit();
-    const lines = c.lines();
+    const lines = selected.paneLines();
     const stamp = JSON.stringify(lines);
     if (last !== stamp) {
       const atEnd = changed || history.scrollHeight - history.scrollTop - history.clientHeight < 32;
       const before = history.scrollHeight;
       const first = history.firstElementChild?.getAttribute("data-key");
       const top = history.scrollTop;
+      const next = new Map<string,{text:string; node:HTMLElement}>();
       history.replaceChildren(...lines.map(l => {
-        const item = el("article",l.who === "Sent in" || l.who.startsWith("Sent from here") || l.who === "Command" ? "outgoing" : "");
+        const item = el("article",l.outgoing ? "outgoing" : "");
         item.dataset.key = l.key;
-        item.append(el("b","",l.who === name ? (session.kind === "codex" ? "Codex" : "Claude") : l.who),el("div","",l.text));
+        const kept = rendered.get(l.key);
+        const content = !l.format ? el("div","",l.text) : kept?.text === l.text ? kept.node : richText(l.text);
+        if (l.format) next.set(l.key,{text:l.text,node:content});
+        item.append(el("b","",l.agent ? (session.kind === "codex" ? "Codex" : "Claude") : l.who),
+          content);
         if (l.text) item.append(copyMessage(l.text));
         return item;
       }));
+      rendered = next;
       last = stamp;
       if (atEnd) history.scrollTop = history.scrollHeight;
       else if (first && lines[0]?.key !== first) history.scrollTop = top + history.scrollHeight - before;
@@ -218,6 +228,7 @@ export function agentsPane(menu: Hud, filter: (show: Filter, query: string) => v
         drafts.clear(); pending.clear(); notices.clear();
         thread = last = search.value = draft.value = title.textContent = lead.textContent = status.textContent = suggest.textContent = "";
         actions.replaceChildren();
+        rendered.clear();
         history.replaceChildren();
       }
       view = next;
@@ -262,6 +273,30 @@ const styles = `
 .agent-history {flex:1;overflow:auto;overscroll-behavior:contain;padding:0 16px;min-height:0;scrollbar-width:thin}
 .agent-history article {padding:10px 12px;white-space:pre-wrap;line-height:1.48;margin:12px 0;max-width:94%}
 .agent-history article b {display:block;color:rgb(var(--accent));font-size:.88em;margin-bottom:3px}
+.agent-history .prose {white-space:normal;overflow-wrap:anywhere}
+.agent-history .prose.verbatim,.agent-history .prose pre {white-space:pre-wrap}
+.agent-history .prose :is(p,li) {white-space:pre-line}
+.agent-history .prose :is(h3,h4,h5,p,ul,ol,blockquote,.snippet,.table-scroll) {margin:.6em 0}
+.agent-history .prose > :first-child {margin-top:0}
+.agent-history .prose :is(h3,h4,h5) {font-size:1.1em}
+.agent-history .prose :is(ul,ol) {padding-left:1.5em}
+.agent-history .prose li.task {list-style:none;margin-left:-1.25em}
+.agent-history .prose blockquote {border-left:3px solid rgb(var(--accent));padding-left:.8em}
+.agent-history .prose a {color:rgb(var(--accent))}
+.agent-history .prose a small {display:inline}
+.agent-history .prose :is(table,pre,code,.snippet) {background:rgba(0,0,0,.2)}
+.agent-history .prose code {font:.9em/1.5 monospace}
+.agent-history .prose :is(pre,.table-scroll) {overflow:auto;max-height:36dvh}
+.agent-history .prose pre {padding:10px;margin:0}
+.agent-history .prose pre code {background:none}
+.agent-history .prose table {border-collapse:collapse;width:100%;text-align:left}
+.agent-history .prose :is(td,th) {min-width:5em;padding:4px 8px;border:1px solid rgba(var(--ink),.23)}
+.agent-history .prose .right {text-align:right}
+.agent-history .prose .center {text-align:center}
+.agent-history .snippet > div:first-child {display:flex;align-items:center;flex-wrap:wrap;gap:4px;padding:4px 8px}
+.agent-history .snippet span {margin-right:auto}
+.agent-history .snippet button {min-height:32px;padding:4px 8px}
+.agent-history .art :is(svg,canvas) {width:100%;max-height:30dvh}
 .agent-history .outgoing {background:rgba(var(--ink),.09);margin-left:auto;width:fit-content;border-radius:12px 4px 12px 12px}
 .agent-history .outgoing b {color:rgba(var(--ink),.7)}
 .agent-chat form:not([hidden]) {border-top:1px solid rgba(var(--ink),.14);display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:8px}
