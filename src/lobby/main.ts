@@ -5,7 +5,7 @@
  * own site is contacted when the visitor opens its door, never before. The
  * previews on the doors come from BitPortal's own mirror (spec §5.8).
  */
-import { countUsage } from "../shared/usage.js";
+import { bindUsage, countUsage } from "../shared/usage.js";
 import { performanceCheck } from "./performance.js";
 import { startSync } from "../shared/sync-run.js";
 import { prototypeNotice } from "../shared/notice.js";
@@ -813,16 +813,13 @@ function openDetail(entry: Entry, why: string): void {
 }
 
 // ------------------------------------------------------------ settings
-let usage: ReturnType<typeof countUsage>;
+
 function openSettings(): void {
   const dialog = $<HTMLDialogElement>("settings");
   dialog.setAttribute("aria-label", "Settings");
   const usageBox = el("input", { type: "checkbox", id: "set-usage" });
-  usageBox.checked = usage?.enabled() ?? false;
-  usageBox.addEventListener("change", () => {
-    usage?.setEnabled(usageBox.checked);
-    usageBox.checked = usage?.enabled() ?? false;
-  });
+  const unbind = bindUsage(usageBox);
+  if (unbind) dialog.addEventListener("close", unbind, { once: true });
   const rankBox = el("input", { type: "checkbox", id: "set-ranking" });
   rankBox.checked = settings.ranking;
   const airlockBox = el("input", { type: "checkbox", id: "set-airlock" });
@@ -946,8 +943,8 @@ function openSettings(): void {
     "form",
     { method: "dialog" },
     el("h2", {}, "Settings"),
-    usage && el("label", { class: "check", for: "set-usage" }, usageBox, " Share usage totals across Portal and Forge"),
-    usage && el("p", { class: "small" }, "Count visits to this lobby and supported public worlds in this browser. Changes apply immediately. No door names, searches or account details are sent. Browser privacy settings take priority."),
+    unbind && el("label", { class: "check", for: "set-usage" }, usageBox, " Share usage totals across Portal and Forge"),
+    unbind && el("p", { class: "small" }, "BitPulse counts public visits at 10 and 30 visible seconds. Only daily totals are saved. No account or page address is sent. This choice takes effect immediately."),
     el("h3", {}, "Lists"),
     el("p", { class: "small" }, "Which lists fill this lobby, and whether to show worlds nobody has listed, are under ", lists, "."),
     el("h3", {}, "Doors"),
@@ -1330,13 +1327,17 @@ async function start(): Promise<void> {
   // Someone arriving is told once that this is an early prototype (shared/notice.ts).
   prototypeNotice({ large: device.tier === "standalone" });
   const startTotals = () => {
-    usage = countUsage("lobby", () => !document.querySelector("dialog[open]"));
+    countUsage("lobby", () => !document.querySelector("dialog[open]"));
   };
   // An opt-out must be reachable for the full notice period.
   const notice = document.querySelector("dialog.notice[open]");
   if (notice) notice.addEventListener("close", startTotals, { once: true });
   else startTotals();
   $("open-settings").addEventListener("click", openSettings);
+  if (location.hash === "#privacy") {
+    if (notice) notice.addEventListener("close", openSettings, { once: true });
+    else openSettings();
+  }
   const q = $<HTMLInputElement>("find-q");
   q.addEventListener("input", () => {
     find.query = q.value;
