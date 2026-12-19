@@ -1,3 +1,4 @@
+import { plainReply } from "./markdown.js";
 import { getLibrary, getSeen, organize, saveLibrary, toggleRef, unread, type Entry, type Folder, type Library } from "../shared/agent-library.js";
 import { kindWords, stateWords } from "../shared/agents-format.js";
 
@@ -120,7 +121,7 @@ export function sidebar(owner: () => string | null, refresh: () => void, choose:
       if (s.preview) {
         const excerpt = document.createElement("small");
         excerpt.className = "excerpt";
-        excerpt.textContent = s.preview;
+        excerpt.textContent = plainReply(s.preview).replace(/\s+/g," ").trim() || s.preview;
         item.append(excerpt);
       }
       const meta = document.createElement("small");
