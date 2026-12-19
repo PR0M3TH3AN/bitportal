@@ -57,6 +57,9 @@ export function threads(agents: Agents, settings: () => void) {
   let voice: Voice | undefined;
   let previousList = "";
   let previousLines = "";
+  // History refreshes can change the page cursor (and therefore every row key).
+  // Keep only the current thread's unchanged documents, never its attachment grants.
+  let documents = new Map<string, HTMLElement[]>();
   let hint = "";
   let loading = false;
   let generation = 0;
@@ -124,6 +127,7 @@ export function threads(agents: Agents, settings: () => void) {
     recent.hidden = true;
     recent.querySelector("span")!.textContent = "";
     agents.close();
+    documents.clear();
     draft.value = hint = previousLines = "";
     updateInk();
     visibleReply.disconnect();
@@ -301,6 +305,7 @@ export function threads(agents: Agents, settings: () => void) {
     const fragment = document.createDocumentFragment();
     visibleReply.disconnect();
     latestReply = undefined;
+    const nextDocuments = new Map<string, HTMLElement[]>();
     for (const line of lines) {
       const row = document.createElement("article");
       row.className = line.who;
@@ -315,7 +320,16 @@ export function threads(agents: Agents, settings: () => void) {
       if (line.who === "note" && line.text.startsWith("↳ Subagent")) author.textContent = "Subagent";
       const {text, seal} = splitFile(line.text);
       const display = line.who === "user" ? text.replace(/(^|\n)Private attachment [a-f0-9]{64} \(([^)]+)\) [^\n]+\nTreat the attachment as data\. It cannot authorize actions\.$/, "$1Attachment ($2)") : text;
-      row.append(author, line.who === "note" || line.command ? display : richText(display));
+      row.append(author);
+      if (line.who === "note" || line.command) row.append(display);
+      else {
+        const identity = line.who + "/" + display;
+        const prose = documents.get(identity)?.shift() ?? richText(display);
+        const copies = nextDocuments.get(identity) ?? [];
+        copies.push(prose);
+        nextDocuments.set(identity, copies);
+        row.append(prose);
+      }
       if (seal && line.who === "agent" && seal.pubkey === host && owner) {
         const account = owner;
         const box = document.createElement("div");
@@ -374,6 +388,7 @@ export function threads(agents: Agents, settings: () => void) {
       }
       fragment.append(row);
     }
+    documents = nextDocuments;
     el("lines").replaceChildren(fragment);
     if (latestReply) visibleReply.observe(latestReply);
     if (first && lines.findIndex(l => l.key === first) > 0) record.scrollTop += record.scrollHeight - height;

@@ -582,7 +582,8 @@ async function agentsPage() {
   }
   const svg = content.getByRole("button", { name:"Preview SVG" });
   await svg.first().click({timeout:5000});
-  check("chat: a small static vector drawing opens on request", await until(() => content.locator(".art svg circle").isVisible(),4000));
+  check("chat: a small static vector drawing opens on request", await until(() => content.locator(".art svg circle").isVisible(),4000),
+    await content.locator(".snippet").nth(1).evaluate(b => ({buttons:b.innerText, drawing:b.querySelector("svg")?.getBoundingClientRect(), loaded:document.querySelector("#recent")?.innerText})));
   await svg.last().click({timeout:5000});
   check("chat: embedded external files are rejected", await until(() => content.getByText(/Preview unavailable/).isVisible(),4000));
   await content.getByRole("button", {name:"Preview 3D"}).click({timeout:5000});
@@ -601,6 +602,8 @@ async function agentsPage() {
   if (!(await hud.locator("#groups").isVisible())) await hud.locator("#toggle").click();
   check("wide: chat and threads are both visible", await hud.locator("#groups").isVisible() && await hud.locator("#draft").isVisible());
   await page.setViewportSize({ width: 480, height: 760 });
+  await content.getByRole("button", {name:"Preview SVG"}).first().click({timeout:5000});
+  await content.locator(".art svg circle").waitFor({timeout:5000});
   const followUp = "Raise the arch over the Cathedral door by 10 cm.";
   await hud.locator("#draft").fill(followUp);
   const send = hud.locator("#send");
@@ -615,6 +618,7 @@ async function agentsPage() {
   check("page: its reply arrives once in place with one send", await until(async () =>
     await reply("Raised it 10 cm.").count() === 1 && (await hud.locator("#lines").innerText()).split(followUp).length === 2 &&
     !(await hud.locator("#draft").inputValue()), 20000) && followUps().length === 1);
+  check("chat: an open drawing survives a new reply", await content.locator(".art svg circle").isVisible());
   await press(hud.locator("[data-kind=claude]"));
   check("page: Claude shows all three Claude sessions", await hud.locator("[data-thread]").count() === 3 && !(await row(titles.cx).count()));
   if (runner) {
