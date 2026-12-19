@@ -25,6 +25,7 @@ import { goesAsGuest, goMode, inlineLook, loadLook } from "../shared/look.js";
 import { familyOf, knownGuest, knownSignedIn, onSignedInChange } from "../shared/session.js";
 import { INTENSE_KEY, PINNED_ITEMS_KEY } from "../shared/prefs.js";
 import { loadSettings } from "../shared/settings.js";
+import { conversationSignals } from "./conversation.js";
 import { addShellBag } from "./bag.js";
 import { framedPictures, type FramedPictures } from "./bag-pictures.js";
 import { keepReport, keptReport, shellSettings, storage } from "./settings.js";
@@ -383,32 +384,16 @@ export function startMenu(o: ShellMenuOptions): ShellMenu {
   const shown = sameAsLast((view: ReturnType<typeof below.port.view>, origin: string | null | undefined, title: string | null) =>
     sameHud(asksFirst(origin === location.origin && title !== null ? asOurOwn(view, title || location.host) : view, asksTrusted(origin, location.origin)), origin === location.origin),
   );
-  // The kit closes the sheet just before opening a conversation. Telling the world
-  // "menuClose" in between lets mouse-look lock the pointer and take the Send click.
-  // Finish that handoff only once both surfaces are down, including on Escape.
-  let closePending = false;
-  const returnToWorld = (): void => {
-    if (!closePending || menu.open || menu.chatOpen) return;
-    closePending = false;
-    below.port.signal("menuClose");
-  };
-  const signal = (name: string): void => {
-    if (name === "menuClose") {
-      closePending = true;
-      queueMicrotask(returnToWorld);
-      return;
-    }
-    if (name === "menuOpen") closePending = false;
-    below.port.signal(name);
-    if (name === "chatClose" && closePending) queueMicrotask(returnToWorld);
-  };
+  const conversation = conversationSignals((name) => below.port.signal(name), () => menu.open || menu.chatOpen);
   const port = Object.create(below.port, {
-    signal: { value: signal },
+    signal: { value: conversation.signal },
     view: { value: () => shown(below.port.view(), below.origin, below.world ? below.world.title : null) },
   }) as typeof below.port;
   const menu = mountMenu(port, { parent: place });
   sheetOpen = () => menu.open;
   setInterval(() => {
+    // Losing the last thread on sign-out can dismiss chat without a close button press.
+    conversation.settle();
     if (!document.hidden && !presenting() && menu.tab === "agents") agentsHere.agents.looking();
   }, 1000);
   below.attach(menu);

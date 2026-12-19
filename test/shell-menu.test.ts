@@ -25,7 +25,7 @@ describe("the shell's menu is the kit's, from this site's own copy, and nothing 
     // ../shared/one-line.js: one function, a long line of its own said as the kit's one line with More (kit 0.158.0).
     // ../shared/agents-home.js: Agents, the sessions on the visitor's computers, a tab of the kit's controls drawn
     // here over every world (2026-12-15, BitPortal Agents phase 2).
-    expect(from.sort()).toEqual(["../shared/agents-home.js", "../shared/computers.js", "./computers-window.js", "../shared/look.js", "../shared/main-place.js", "../shared/menu-keys.js", "../shared/one-line.js", "../shared/prefs.js", "../shared/session.js", "../shared/settings.js", "./bag-pictures.js", "./bag.js", "./own-labels.js", "./panel.js", "./settings.js", "@nswp/core", "nswp-sdk/keep-open", "nswp-sdk/menu", "nswp-sdk/ui"].sort());
+    expect(from.sort()).toEqual(["../shared/agents-home.js", "../shared/computers.js", "./computers-window.js", "./conversation.js", "../shared/look.js", "../shared/main-place.js", "../shared/menu-keys.js", "../shared/one-line.js", "../shared/prefs.js", "../shared/session.js", "../shared/settings.js", "./bag-pictures.js", "./bag.js", "./own-labels.js", "./panel.js", "./settings.js", "@nswp/core", "nswp-sdk/keep-open", "nswp-sdk/menu", "nswp-sdk/ui"].sort());
     // The panel's code stays apart: the menu knows its modes by name, as a type, and asks this page to show it.
     expect(menu).toContain('import type { PanelMode } from "./panel.js";');
   });
@@ -274,7 +274,8 @@ describe("what a world reports from its headset session is kept", () => {
     expect(menu.indexOf("arriveWith({ ...keptReport(storage()), intense: shellSettings().intense });")).toBeLessThan(menu.indexOf("const controls = createControls("));
     const taken = menu.slice(menu.indexOf("onReported: (settings) => {"));
     expect(taken.indexOf("changeSettings(settings);")).toBeLessThan(taken.indexOf("keepReport(settings, storage());"));
-    // The kit's fix for the keys at the sheet's closing is in the vendored kit: this page works round nothing.
+    // The kit alone returns focus. Neither the page nor its chat transition should schedule a focus workaround.
+    expect(await read("src/shell/conversation.ts")).not.toMatch(/\.focus\(|giveBack|setTimeout/);
     expect(menu).not.toContain("menuClose");
     expect(menu).toContain("watchEscape();");
   });
