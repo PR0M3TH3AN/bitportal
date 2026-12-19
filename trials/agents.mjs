@@ -251,7 +251,8 @@ async function contextWith(seed, viewport, shelf) {
 }
 // Who the signer last said was signed in, as the shell reads it (session.ts, knownSignedIn): the key made here.
 const SIGNED_IN = { "bitportal:signed-in": JSON.stringify({ pubkey: OWNER, until: 0 }) };
-const ctx = await contextWith(SIGNED_IN, { width: 1440, height: 900 });
+// Exercise both the current mouse-look default and a saved Casual preference.
+const ctx = await contextWith(runner ? SIGNED_IN : { ...SIGNED_IN, "bitportal:fps":"0" }, { width: 1440, height: 900 });
 const page = await ctx.newPage();
 const errors = [];
 page.on("pageerror", (e) => errors.push(String(e).slice(0, 200)));
@@ -279,8 +280,11 @@ const press = async (locator) => {
 const sheetOpen = () => hud.getByRole("button", { name: "Close", exact: true }).isVisible().catch(() => false);
 const openSheet = async () => {
   for (let n = 0; n < 3 && !(await sheetOpen()); n++) {
-    await press(hud.getByRole("button", { name: /^Menu/ }));
-    await until(sheetOpen, 12000);
+    // Escape can hand the pointer back to the world. M works while the pointer
+    // belongs to mouse-look, and a real Menu press still exercises Casual.
+    if (n === 1 || (runner && !await hud.getByRole("button",{name:/^Menu/}).isVisible())) await page.keyboard.press("m");
+    else await press(hud.getByRole("button", { name: /^Menu/ }));
+    await until(sheetOpen, 5000);
   }
   return sheetOpen();
 };
@@ -1015,7 +1019,7 @@ try {
   // Show earlier is a row of the session's in Agents, beside its choices and Wake: back to the tab, and pressed.
   await page.keyboard.press("Escape");
   await wait(400);
-  await goTab(/^Agents/);
+  check("return to Agents after Escape in " + (runner ? "mouse-look" : "Casual"), await goTab(/^Agents/));
   check("and Show earlier is on the open session, in Agents", await until(() => row(/^Show earlier/).first().isVisible(), 10000), await hud.locator("button:visible").allInnerTexts());
   await press(row(/^Show earlier/));
   await press(row(new RegExp(`^${titles.saved}`)));
