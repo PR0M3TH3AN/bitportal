@@ -10,6 +10,13 @@ waits for. A finished item becomes `- [x]` in the pull request that finishes it.
 - [ ] Verify particle crossings on a physical Quest 3S in BitBrowser. Compare 20 warm and cold trips with legacy travel at the same refresh rate. Record missed frames, memory, temperature and time to usable input. Check both eyes while turning, backing out, refusing and retrying.
 
 ### [Agents in VR](plans/agents-workspace.md)
+- [x] Read prose without speaking Markdown syntax, code blocks or URL destinations.
+- [x] Render Markdown, copy code and preview static SVG and OBJ wireframes in the dedicated chat.
+- [x] Keep visit-only BitLogin access through sign-in without a reload. Explain its lifetime.
+- [x] Add a focused standalone chat test alongside the full Agents trial.
+- [ ] Bring rich in-world previews to the headset HUD with the kit. Evaluate textured GLB support and local preview limits.
+- [ ] Verify remembered access across a Brave restart and Quest sleep with an actual BitLogin account.
+- [ ] Evaluate an encrypted offline queue, steering, per-turn diffs, annotations and branch selection for parallel tasks.
 - [x] Show thread previews and sync status. Load roughly 20 conversation entries on open, with bounded automatic paging and manual earlier history.
 - [x] Dedicated phone, desktop and BitBrowser interface with its own sign-in screen and home-screen launch. Keep the world menu intact.
 

@@ -15,10 +15,12 @@
 <link rel="stylesheet" href="/agents.css">
 </head>
 <body class="walk agents-page">
+<p id="checking" role="status" hidden>Checking BitLogin…</p>
 <main id="setup" class="agents-page-menu" hidden>
   <section aria-labelledby="heading">
     <h1><span class="glyph" aria-hidden="true"></span><span id="heading">Agents</span></h1>
     <p id="intro"></p>
+    <p id="visit-only" hidden>BitLogin granted access for this visit. Keep this tab open. Next time, choose Remember on a trusted device if available. A locked account or blocked storage can limit access to one visit.</p>
     <div id="actions"></div>
     <p id="feedback" role="status"></p>
   </section>
@@ -36,7 +38,7 @@
     <input type="search" id="search" placeholder="Search threads" aria-label="Search threads">
     <div id="groups"></div>
     <details id="copies" hidden><summary>Agent messages</summary><small>Signed copies. Check the sender before trusting a message.</small><div></div></details>
-    <button id="computers">Computers</button>
+    <button id="computers">Computers<small id="visit-badge" hidden> · This visit only</small></button>
   </aside>
   <section id="chat" aria-label="Conversation">
     <header>
@@ -66,8 +68,8 @@
         <div id="outgoing" class="attachment" hidden></div>
         <textarea rows="2" id="draft" aria-label="Message" placeholder="Message"></textarea>
         <div>
-          <input id="file" type="file" accept=".txt,.md,.json,.png,.jpeg,.jpg,.webp,.gif,.mp3,.wav,.webm,.m4a,.ogg,.mp4" hidden>
-          <button type="button" id="attach" aria-label="Attach a file or Forge drawing" title="Pictures, audio or video under 2 MB, text or a Forge drawing">
+          <input id="file" type="file" accept=".txt,.md,.json,.svg,.obj,.png,.jpeg,.jpg,.webp,.gif,.mp3,.wav,.webm,.m4a,.ogg,.mp4" hidden>
+          <button type="button" id="attach" aria-label="Attach a file or Forge drawing" title="Pictures, audio or video under 2 MB, text, small SVG or OBJ files, or a Forge drawing">
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v16M4 12h16"/></svg>
           </button>
           <button type="button" id="voice">

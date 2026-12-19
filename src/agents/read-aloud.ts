@@ -1,3 +1,4 @@
+import { plainReply } from "./markdown.js";
 import type { createChimera, SpeechLine, SpeechVoice } from "nswp-sdk/three";
 
 type Provider = "codex" | "claude";
@@ -20,10 +21,7 @@ export function threadVoice(kind: Provider, thread: string): SpeechVoice {
 
 // Short lines stay within the kit's ten-second synthesis budget. Never read attachment data aloud.
 export function phrases(text: string) {
-  const clean = text.replace(/^[ \t]*\{"(?:bitagentsFile"|type":"forge-review").*$/gm, "")
-    .replace(/!?\[([^\]\n]+)\]\(https?:\/\/[^)\n]*\)/gi, "$1")
-    .replace(/https?:\/\/[^\s<>]+/gi, s => "link" + (s.match(/[.!?,]$/)?.[0] || ""))
-    .replace(/^\s*(?:#{1,6}|[-*+>])\s+/gm, "").replace(/[*~\x60]/g, "")
+  const clean = plainReply(text, true)
     .replace(/[\x00-\x09\x0b-\x1f<>]/g, " ").replace(/\b(VR|XR|AI|API|UI|URL|USB|GPU|CPU|PR)\b/g, w => w.split("").join(" "))
     .replace(/\bBit(Portal|Login|Relay|Browser)\b/g, "Bit $1").replace(/[ \t]+/g, " ").trim();
   const result: string[] = [];
@@ -75,7 +73,7 @@ export function reader(say: (message: string) => void) {
     stop();
     if (same) return;
     const lines = phrases(text);
-    if (!lines.length) return;
+    if (!lines.length) return say("No prose to read in this reply.");
     const job = generation;
     current = token;
     update = changed;

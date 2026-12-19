@@ -8,7 +8,7 @@
  * shell. Nothing here is told to any world, and no world frames it (the site's own rules: `frame-ancestors 'none'`).
  */
 import { threads } from "./threads.js";
-import { asks, needsAllow } from "../shared/session.js";
+import { asks, needsAllow, visitOnly } from "../shared/session.js";
 import { createControls } from "nswp-sdk/ui";
 import { setup } from "./setup.js";
 import { agentsMe, homeAgents } from "../shared/agents-home.js";
@@ -56,13 +56,22 @@ onSignedInChange(titled);
 const controls = createControls({ title: "Agents", address: location.host });
 hooks.controls = controls;
 
-// "Sign in", where the tab says to: BitLogin's window, as You's row opens it in every world. Signed in, the page is
-// read again: who they are decides which computers are theirs.
+// A visit-only grant belongs to the current signer frame. Reloading here discards
+// it immediately. Let the signer confirm the account before starting its hosts.
+let signing = false;
 const signInHere = async (): Promise<boolean> => {
-  const ok = await signIn();
-  if (ok) location.reload();
-  else controls.say("You weren't signed in. Press Sign in to try again.", `Nothing was changed. Signing in is at ${signInHost()}, in its own window.`);
-  return ok;
+  if (signing) return false;
+  signing = true;
+  try {
+    if (await signIn() && await readSignedIn()) {
+      home.again();
+      home.agents.looking();
+      up();
+      return true;
+    }
+    controls.say("You weren't signed in. Press Sign in to try again.", `Nothing was changed. Signing in is at ${signInHost()}, in its own window.`);
+    return false;
+  } finally { signing = false; }
 };
 const home = homeAgents({
   controls,
@@ -95,23 +104,31 @@ controls.add({
   hidden: () => !managing, act: () => { managing = false; controls.letters.detach(); up(); },
 });
 const up = (): void => {
+  if (!hooks.state.ready) return;
   const account = me();
   const available = !!account && !pairing && !needsAllow() && asks().includes("messages") &&
     home.agents.computers().some(v => v.state?.sessions.length || v.state?.browse);
   if (!available) managing = false;
   const show = available && !managing;
   showSetup(!show, previousAccount !== account);
+  const temporary = !!account && visitOnly(account);
+  document.getElementById("visit-only")!.hidden = !temporary;
+  document.getElementById("visit-badge")!.hidden = !temporary;
   previousAccount = account;
   render(account, show);
 };
 home.agents.onChange(up);
 onSignedInChange(up);
-up();
+// Wait for BitLogin's first answer instead of flashing a sign-in button during restore.
+// Setup remains available if the signer is unreachable.
+document.getElementById("checking")!.hidden = false;
 // Who is signed in, asked of the sign-in address now: a sign-in elsewhere on this site is seen without a press.
 // The whole window is Agents, so they are looking: each computer is asked at once, as the page comes up, signs in or
 // is shown again, and one that doesn't answer says so (agents-controls.ts, `computerWords`).
 void readSignedIn().finally(() => {
+  document.getElementById("checking")!.hidden = true;
   hooks.state.ready = true;
+  up();
   home.agents.looking();
 });
 onSignedInChange(() => home.agents.looking());

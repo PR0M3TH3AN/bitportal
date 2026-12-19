@@ -103,7 +103,13 @@ export function previewFile(box: HTMLElement, file: File, mime: string) {
   name.href = url;
   name.download = file.name;
   box.append(name);
-  if (!mime.startsWith("text/")) {
+  if (mime === "text/plain" && file.size <= 64000 && /\.md$/i.test(file.name)) {
+    const preview = document.createElement("div");
+    box.append(preview);
+    void Promise.all([file.text(), import("./rich.js")]).then(([text, { richText }]) => {
+      if (preview.isConnected) preview.append(richText(text));
+    }).catch(() => { preview.textContent = "Preview unavailable."; });
+  } else if (!mime.startsWith("text/")) {
     const media = document.createElement(mime.startsWith("image/") ? "img" : mime.startsWith("audio/") ? "audio" : "video");
     if (media instanceof HTMLMediaElement) media.controls = true;
     else media.alt = file.name;
