@@ -1,5 +1,6 @@
 // Builds BitPortal into dist/ as plain static files.
 import { build } from "esbuild";
+import { particleField } from "./particle-field.mjs";
 import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -176,7 +177,7 @@ if (existsSync(startDoc)) {
   mkdirSync(join(out, "start"), { recursive: true });
   writeFileSync(join(out, "start/index.html"), readFileSync(join(root, "src/start/index.html"), "utf8").replace("<!-- doc -->", markdownToHtml(text)));
 } else console.warn("No vendor/nswp/docs/start.md yet: /start/ is not built. `npm run vendor -- --only nswp` brings it.");
-cpSync(join(root, "src/go/index.html"), join(out, "go/index.html"));
+writeFileSync(join(out, "go/index.html"), readFileSync(join(root, "src/go/index.html"), "utf8").replace("<!-- particle-field -->", particleField()));
 // The kit's locked box, as the kit writes it, for the room (the owner's decision is in AGENTS.md, "Items").
 const { ITEM_BOX_HTML, ITEM_BOX_CSP } = await import(join(root, "vendor/nswp/nswp-core.js"));
 mkdirSync(join(out, "item-box"), { recursive: true });
