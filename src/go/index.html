@@ -13,7 +13,8 @@
 <link rel="apple-touch-icon" href="/mark/mark-tile-180.png">
 <link rel="stylesheet" href="/bitportal.css">
 </head>
-<body>
+<body class="door-transit">
+<!-- particle-field -->
 <header class="top">
   <div class="frame top-row">
     <a class="wordmark" href="/" aria-label="BitPortal home"><span class="glyph" aria-hidden="true"></span>BitPortal</a>
@@ -21,7 +22,9 @@
   </div>
 </header>
 <main id="main" class="frame airlock">
-  <p id="checking" class="checking" hidden>Checking where this door leads.</p>
+  <div id="checking" class="checking" hidden>
+    <span id="checking-text" role="status">Checking destination…</span>
+  </div>
   <section id="landing" class="card" hidden>
     <h1>The Airlock</h1>
     <p>When a world sends you through a portal, you stop here first. This page shows the real address of the place you're going, whether its publisher is verified for that address, and what to expect when you arrive.</p>

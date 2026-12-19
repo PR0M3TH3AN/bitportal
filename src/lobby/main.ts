@@ -33,7 +33,7 @@ import { INSTANCE } from "../shared/instance.js";
 import { loadTastes, setTaste, storeTastes, tasteOf, type Tastes } from "../shared/tastes.js";
 import { checkHome, homeOf, loadHome, storeHome, type HomeChoice } from "../shared/home.js";
 import { DEFAULTS, cleanRelays, loadSettings, saveSettings, type Settings } from "../shared/settings.js";
-import { FOV_CHOICES, loadPrefs, LOOK_CHOICES, storePrefs } from "../shared/prefs.js";
+import { DESK_INTENSE_DEFAULT, FOV_CHOICES, loadPrefs, LOOK_CHOICES, storePrefs } from "../shared/prefs.js";
 import { plainShelf, type Candidate, type Shelf } from "../shared/shelves.js";
 import { accessFor, askAccess, keepAccess, listRelays, listTroubles, loadKeptAccess, strangersThrough, throughAccess, type AccessSnapshot } from "../shared/access.js";
 import { POOL_MOST } from "../shared/cyberspace.js";
@@ -829,7 +829,7 @@ function openSettings(): void {
   const fullBox = el("input", { type: "checkbox", id: "set-full" }) as HTMLInputElement;
   fullBox.checked = prefs.full;
   const intenseBox = el("input", { type: "checkbox", id: "set-intense" }) as HTMLInputElement;
-  intenseBox.checked = prefs.intense === true;
+  intenseBox.checked = prefs.intense ?? DESK_INTENSE_DEFAULT;
   const picturesBox = el("input", { type: "checkbox", id: "set-pictures" }) as HTMLInputElement;
   picturesBox.checked = prefs.pictures;
   const chatBox = el("input", { type: "checkbox", id: "set-chat" }) as HTMLInputElement;
@@ -1028,7 +1028,7 @@ function openSettings(): void {
     const cleaned = cleanRelays(relays.value.split(/\s+/));
     settings = { ...settings, ranking: rankBox.checked, relays: cleaned.length ? cleaned : settings.relays, doors: airlockBox.checked ? "ask" : "through" };
     saveSettings(settings);
-    storePrefs({ full: fullBox.checked, intense: intenseBox.checked ? true : prefs.intense === null ? null : false, look: Number(lookPick.value) || 1, fov: fovPick.value ? Number(fovPick.value) : null, pictures: picturesBox.checked, chat: chatBox.checked }, localStorage);
+    storePrefs({ full: fullBox.checked, intense: intenseBox.checked === DESK_INTENSE_DEFAULT && prefs.intense === null ? null : intenseBox.checked, look: Number(lookPick.value) || 1, fov: fovPick.value ? Number(fovPick.value) : null, pictures: picturesBox.checked, chat: chatBox.checked }, localStorage);
     void refresh();
   });
   dialog.replaceChildren(form);

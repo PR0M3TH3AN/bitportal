@@ -202,6 +202,8 @@ export declare const FOREIGN_SOUND: {
     readonly fades: 25;
     readonly gone: 45;
 };
+/** The least time between two of the same cue, in seconds: so held keys and busy frames don't make a buzz. */
+export declare function signalCue(name: string): Cue | undefined;
 export declare function createSounds(o?: SoundsOptions): Sounds;
 /**
  * The Sound part of a world's controls: the visitor's volumes and their own

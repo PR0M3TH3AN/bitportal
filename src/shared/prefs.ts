@@ -12,20 +12,21 @@
  * Airlock read the same thing: one small entry each in this browser. For
  * someone signed in they go in the sealed note kept with their profile too (sync.ts).
  *
- * How they move is said only once they have chosen (NSWP-11, "Asked once"):
- * at a desk `intense` ("1" or "0" kept by the kit, nothing until asked), and in
- * a headset `headset`, from the kit's comfort settings once they are kept. A
- * world told nothing asks them once; told "casual", it doesn't.
+ * Preserve the distinction between a saved choice and a default. For a mouse
+ * BitPortal supplies Intense when no choice is kept or carried. Headset comfort
+ * travels independently, and the kit ignores desk movement on touch devices.
  *
  * `keptSettings` is everything of the visitor's that travels, as this browser
  * has it. The Airlock starts from it, so a door opened from the front page or
  * the jump list, which says nothing about settings, still takes them along.
  */
+import { VISITOR_DEFAULTS } from "@nswp/core";
 import { cleanSettings, doorsSetting, FOV_RANGE, LOOK_RANGE, type TravelSettings } from "@nswp/core";
 
 /** The kit's own names for these, on this site. */
 export const FULL_KEY = "nswp:full";
 export const INTENSE_KEY = "bitportal:fps";
+export const DESK_INTENSE_DEFAULT = VISITOR_DEFAULTS.deskIntense;
 export const DESK_KEY = "nswp:desk";
 export const PICTURES_KEY = "nswp:pictures";
 export const CHAT_KEY = "nswp:chat";
@@ -164,7 +165,7 @@ export function keptSettings(store: Reader | null): TravelSettings {
 export function settingsToCarry(kept: TravelSettings, said: TravelSettings | undefined): TravelSettings {
   // Their door settings by the kit's rule: "Ask at each door" is taken from anyone, and a world's `through` never
   // turns their own `ask` off (`doorsSetting`).
-  return cleanSettings({ ...kept, ...said, ...(kept.sound || said?.sound ? { sound: { ...kept.sound, ...said?.sound } } : {}), ...doorsSetting(kept, said) });
+  return cleanSettings({ intense: DESK_INTENSE_DEFAULT, ...kept, ...said, ...(kept.sound || said?.sound ? { sound: { ...kept.sound, ...said?.sound } } : {}), ...doorsSetting(kept, said) });
 }
 
 /** Their door settings as this site keeps them (settings.ts, `doors`, read the same way, `airlock` as it was before). */
