@@ -101,7 +101,7 @@ const WORLD_ORIGINS = [...new Set(JSON.parse(readFileSync(new URL("../src/starte
 const browser = await pw.chromium.launch({ channel: "chrome", headless: true, args: [...(LIVE_SITE ? [] : SEALED()), "--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist"] });
 
 /** A page of its own: a desk, a touch screen or a made-up headset, with what it remembers from before. */
-async function open(name, { touch = false, xr = false, fps = false, holding = null } = {}) {
+async function open(name, { touch = false, xr = false, fps = null, holding = null } = {}) {
   const viewport = touch ? { width: 390, height: 844 } : { width: 1280, height: 800 };
   const ctx = await browser.newContext({ ignoreHTTPSErrors: true, viewport, ...(touch ? { hasTouch: true, isMobile: true } : {}) });
   await ctx.exposeFunction("__guestSign", (t) => core.finalizeEvent({ kind: t.kind, created_at: t.created_at, tags: t.tags, content: t.content }, key));
@@ -165,7 +165,7 @@ async function open(name, { touch = false, xr = false, fps = false, holding = nu
     // Not in the item's own locked box, which may read no storage at all.
     try {
       if (location.origin !== portal) return;
-      if (fps) localStorage.setItem("bitportal:fps", "1");
+      if (typeof fps === "boolean") localStorage.setItem("bitportal:fps", fps ? "1" : "0");
       if (holding && !localStorage.getItem("nswp:holding")) localStorage.setItem("nswp:holding", holding);
     } catch {
       /* the locked box */
@@ -349,9 +349,10 @@ let heldMark = null;
 try {
   // ---------------------------------------------------------------- a desk, the casual way
   for (const withBlaster of ONLY.includes("desk") ? [false, true] : []) {
-    const s = await open(withBlaster ? "desk, blaster" : "desk");
+    const s = await open(withBlaster ? "desk, blaster" : "desk", { fps: false });
     const n = (t) => `desk${withBlaster ? ", the dart blaster in hand" : ", nothing in hand"}: ${t}`;
     await s.arrive();
+    check(n("saved Casual is respected"), await s.ev(() => { const f = window.__bitportalTest.fps; return (typeof f === "function" ? f() : f)?.enabled === false; }));
     if (withBlaster) {
       check(n("the dart blaster is taken in hand by real presses in the menu"), await takeBlaster(s), await s.ev(() => window.__bitportalTest.state.holding));
       heldMark = await s.page.evaluate(() => localStorage.getItem("nswp:holding"));
@@ -400,7 +401,7 @@ try {
 
   // ---------------------------------------------------------------- a desk, the intense way: F is "use"
   for (const withBlaster of ONLY.includes("intense") ? [false, true] : []) {
-    const s = await open("intense", { fps: true, holding: withBlaster ? heldMark : null });
+    const s = await open("intense", { fps: withBlaster ? true : null, holding: withBlaster ? heldMark : null });
     const n = (t) => `desk, the intense way${withBlaster ? ", the dart blaster in hand" : ", nothing in hand"}: ${t}`;
     await s.arrive();
     const on = await s.ev(() => { const f = window.__bitportalTest.fps; return !!(typeof f === "function" ? f() : f)?.enabled; });

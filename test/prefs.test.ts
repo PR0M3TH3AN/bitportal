@@ -79,8 +79,12 @@ describe("what goes through a door", () => {
     expect(keptSettings(store()).fov).toBeUndefined();
   });
 
-  it("says how they move only once they have chosen, so a world asks someone never asked (NSWP-11)", () => {
-    // Never asked, at a desk or in a headset: nothing said, and the next world asks once.
+  it("distinguishes a desk default from an explicit choice and leaves headset comfort alone", () => {
+    // Carry the desk default even for a front-page link, without inventing a saved choice.
+    expect(settingsToCarry(keptSettings(store()), undefined).intense).toBe(true);
+    expect(settingsToCarry({}, undefined).headset).toBeUndefined();
+    expect(settingsToCarry({}, { intense: false }).intense).toBe(false);
+    expect(settingsToCarry(keptSettings(store({ [INTENSE_KEY]: "0" })), undefined).intense).toBe(false);
     expect(keptSettings(store())).not.toHaveProperty("intense");
     expect(keptSettings(store())).not.toHaveProperty("headset");
     // Chosen casual: said, so nobody asks again.

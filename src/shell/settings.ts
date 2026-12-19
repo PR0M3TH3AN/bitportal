@@ -13,7 +13,7 @@
  * nor is what is in their hand: the kit's own end leaves both out of what it says, and so does this.
  */
 import { cleanMenuSettings, type MenuSettings, type TravelSettings } from "@nswp/core";
-import { keptSettings } from "../shared/prefs.js";
+import { DESK_INTENSE_DEFAULT, keptSettings } from "../shared/prefs.js";
 
 /**
  * What a world reported the visitor changed in its headset session, kept for this site. Inside a headset only the
@@ -48,6 +48,6 @@ export const storage = (): Storage | null => {
 
 /** The settings to say to a place, now. What the kit's parts keep comes over what a world reported: it is newer. */
 export function shellSettings(store: Pick<Storage, "getItem"> | null = storage()): MenuSettings {
-  const { filesAnywhere: _notSaid, holding: _saidAtAPress, ...rest } = cleanMenuSettings({ ...keptReport(store), ...keptSettings(store) });
+  const { filesAnywhere: _notSaid, holding: _saidAtAPress, ...rest } = cleanMenuSettings({ intense: DESK_INTENSE_DEFAULT, ...keptReport(store), ...keptSettings(store) });
   return rest;
 }
