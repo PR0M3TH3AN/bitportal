@@ -24,8 +24,9 @@
   </section>
 </main>
 <main id="threads" hidden>
+  <dialog id="organize" aria-labelledby="organizing"></dialog>
   <aside aria-label="Threads">
-    <header><span class="glyph" aria-hidden="true"></span><strong>Agents</strong></header>
+    <header><span class="glyph" aria-hidden="true"></span><strong>Agents</strong><button id="new-group" aria-label="New group" title="New group">+ Group</button></header>
     <nav aria-label="Filter by agent">
       <button data-kind="all" aria-pressed="true">All</button>
       <button data-kind="codex" aria-pressed="false">Codex</button>
@@ -52,6 +53,7 @@
     <footer>
       <div id="exchange" role="status" hidden><span></span> <button type="button">Cancel return</button></div>
       <div id="status" role="status"></div>
+      <button id="recheck" type="button" hidden>Check again</button><button id="copy-draft" type="button" hidden>Copy draft</button>
       <a id="remote" target="_blank" rel="noopener noreferrer" hidden>Continue in Claude at claude.ai ↗</a>
       <div id="suggest" hidden>
         <p id="prompt"></p>

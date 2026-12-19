@@ -108,3 +108,11 @@ waits for. A finished item becomes `- [x]` in the pull request that finishes it.
 - [x] **The `bitportal-room-5a470e9` checkout.** Moved to the trash on 2026-12-09, at the orchestrator's word, once
   BitLogin's test 3 ran from a clone of main. It was not a git repository: two builds of 5a470e9, a README and an
   old `room-checks.mjs`, with no file open.
+
+## Agents follow-up
+- [x] Start with collapsed projects and groups.
+- [x] Star conversations and create personal groups.
+- [x] Pin conversations and groups above Recent.
+- [x] Show recent activity and unseen replies.
+- [x] Tune CHIMERA articulation and check playback.
+- [ ] Deliver replies into every existing session, including when another process owns it. Hold any unverified writer until same-thread delivery is proven.

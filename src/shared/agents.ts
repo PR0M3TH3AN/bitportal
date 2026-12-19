@@ -62,6 +62,7 @@ export interface AgentsOptions {
 
 /** A line of a session's conversation, as Agents shows it. */
 export interface AgentLine {
+  replyMs?: number;
   key: string;
   /**
    * "you": the visitor's words, sent from this page. "user": what its record says was typed or sent into the session
@@ -411,7 +412,7 @@ export function createAgents(o: AgentsOptions): Agents {
       m.turns.forEach((t, i) => {
         const when = t.at || at;
         const id = `${k}-${place}-${i}`;
-        if (t.words) lines.push({ key: id, who: t.who, text: t.cut ? `${t.words} (${t.cut} more characters on the computer)` : t.words, at: when, ...(t.command ? { command: true } : {}) });
+        if (t.words) lines.push({ key: id, who: t.who, ...(t.replyMs ? { replyMs: t.replyMs } : {}), text: t.cut ? `${t.words} (${t.cut} more characters on the computer)` : t.words, at: when, ...(t.command ? { command: true } : {}) });
         for (const [j, step] of t.steps.entries()) lines.push({ key: `${id}-s${j}`, who: "note", text: step, at: when });
         if (t.interrupted) lines.push({ key: `${id}-stopped`, who: "note", text: "Stopped here.", at: when });
         if (t.asks && i === m.turns.length - 1) asks = t.asks;

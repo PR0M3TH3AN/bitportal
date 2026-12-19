@@ -1,0 +1,196 @@
+import { getLibrary, getSeen, organize, saveLibrary, toggleRef, unread, type Entry, type Folder, type Library } from "../shared/agent-library.js";
+import { kindWords, stateWords } from "../shared/agents-format.js";
+
+function action(text: string, run: () => void, cls = "") {
+  const b = document.createElement("button");
+  b.type = "button";
+  b.className = cls;
+  b.textContent = text;
+  b.onclick = run;
+  return b;
+}
+const title = (x: Entry) => x.s.title || "Untitled thread";
+
+export function sidebar(owner: () => string | null, refresh: () => void, choose: (x: Entry) => void) {
+  const dialog = document.getElementById("organize") as HTMLDialogElement;
+  const expanded = new Set<string>();
+  let more = false;
+  const reset = () => {
+    expanded.clear();
+    more = false;
+    dialog.close();
+    dialog.replaceChildren();
+  };
+  function edit(item?: Entry, folder?: Folder) {
+    const me = owner();
+    if (!me) return;
+    const data = getLibrary(me);
+    const original = JSON.stringify(data);
+    const heading = document.createElement("strong");
+    heading.id = "organizing";
+    heading.textContent = item ? title(item) : folder?.name || "New group";
+    const error = document.createElement("small");
+    error.setAttribute("role","alert");
+    function commit(change: () => void) {
+      if (owner() !== me) return;
+      if (JSON.stringify(getLibrary(me!)) !== original) {
+        error.textContent = "Your groups changed. Reopen this menu.";
+        return;
+      }
+      change();
+      if (!saveLibrary(me!, data)) {
+        error.textContent = "Couldn’t save. Check storage or remove a shortcut.";
+        return;
+      }
+      dialog.close();
+      refresh();
+    }
+    dialog.replaceChildren(heading, error);
+    const key = item?.key || folder?.id;
+    if (item) {
+      const meta = document.createElement("small");
+      meta.textContent = item.machine + " · " + kindWords(item.s.kind);
+      dialog.append(meta, action(data.stars.includes(item.key) ? "Remove star" : "Star thread",
+        () => commit(() => toggleRef(data.stars, item.key))));
+    }
+    if (key) dialog.append(action((data.pins.includes(key) ? "Unpin " : "Pin ") + (item ? "thread" : "group"),
+      () => commit(() => toggleRef(data.pins, key))));
+    if (item) for (const g of data.groups) {
+      dialog.append(action((g.members.includes(item.key) ? "Remove from " : "Add to ") + g.name,
+        () => commit(() => toggleRef(g.members, item.key))));
+    }
+    if (!folder || folder.group) {
+      const g = data.groups.find(x => x.id === folder?.id);
+      const input = document.createElement("input");
+      input.placeholder = g ? "Group name" : "New group name";
+      input.setAttribute("aria-label", input.placeholder);
+      input.value = g?.name || "";
+      input.maxLength = 48;
+      const save = () => {
+        const name = input.value.trim();
+        if (!name || data.groups.some(x => x !== g && x.name.toLowerCase() === name.toLowerCase())) {
+          error.textContent = "Choose a unique group name.";
+          return;
+        }
+        commit(() => {
+          if (g) g.name = name;
+          else data.groups.push({ id: crypto.randomUUID(), name, members: item ? [item.key] : [] });
+        });
+      };
+      input.onkeydown = e => { if (e.key === "Enter" && !e.isComposing) { e.preventDefault(); save(); } };
+      dialog.append(input, action(g ? "Rename group" : item ? "Create group and add" : "Create group", save, "create"));
+      if (g) {
+        const remove = action("Delete group", () => {
+          remove.textContent = "Confirm deletion · keep threads";
+          remove.onclick = () => commit(() => {
+            data.groups = data.groups.filter(x => x !== g);
+            data.pins = data.pins.filter(x => x !== g.id);
+          });
+        });
+        dialog.append(remove);
+      }
+    }
+    dialog.append(action("Close", () => dialog.close()));
+    dialog.showModal();
+  }
+  document.getElementById("new-group")!.onclick = () => edit();
+  function rows(entries: Entry[], selected: string | undefined, query: string, data: Library, seen: Record<string,number>) {
+    const out = document.createDocumentFragment();
+    const sections = organize(entries, data);
+    const multi = new Set(entries.map(x => x.host)).size > 1;
+    function menu(label: string, run: () => void) {
+      const b = action("•••", run, "options");
+      b.title = "Organize " + label;
+      b.setAttribute("aria-label", b.title);
+      return b;
+    }
+    function row(x: Entry, shortcut: boolean) {
+      const { s, key } = x;
+      const wrap = document.createElement("div");
+      wrap.className = "entry";
+      const item = action("", () => choose(x));
+      item.dataset[shortcut ? "shortcut" : "thread"] = key;
+      item.setAttribute("aria-current", String(selected === key));
+      const line = document.createElement("span");
+      line.textContent = item.title = title(x);
+      if (unread(x, seen)) {
+        item.className = "unread";
+      }
+      item.append(line);
+      if (s.preview) {
+        const excerpt = document.createElement("small");
+        excerpt.className = "excerpt";
+        excerpt.textContent = s.preview;
+        item.append(excerpt);
+      }
+      const meta = document.createElement("small");
+      meta.textContent = (data.stars.includes(key) ? "★ " : "") + (s.kind === "codex" ? "Codex" : "Claude") +
+        " · " + (x.offline ? "Offline" : stateWords(s.state)) + (shortcut && multi ? " · " + x.machine : "");
+      if (s.state === "asks") meta.className = "busy";
+      if (s.state === "working" && !x.offline) meta.className = "busy spinning";
+      if (unread(x,seen)) item.setAttribute("aria-label", title(x) + ", unread reply, " + meta.textContent);
+      item.append(meta);
+      wrap.append(item, menu(title(x), () => edit(x)));
+      return wrap;
+    }
+    function heading(text: string) {
+      const h = document.createElement("h2");
+      h.textContent = text;
+      out.append(h);
+    }
+    function folder(f: Folder) {
+      const block = document.createElement("details");
+      block.open = !!query || expanded.has(f.id);
+      block.ontoggle = () => {
+        if (!query && block.isConnected) {
+          if (block.open) expanded.add(f.id);
+          else expanded.delete(f.id);
+        }
+      };
+      const label = document.createElement("summary");
+      const n = f.entries.filter(x => unread(x,seen)).length;
+      const count = document.createElement("small");
+      count.textContent = n ? n + " new" : String(f.entries.length);
+      if (n) count.className = "busy";
+      label.title = f.path || f.name;
+      const machine = multi && f.path !== undefined && data.pins.includes(f.id) ? " · " + f.entries[0]!.machine : "";
+      label.append(f.name + machine, count);
+      if (f.id !== "starred") {
+        const tools = menu(f.name, () => edit(undefined, f));
+        tools.addEventListener("click", e => e.preventDefault());
+        label.append(tools);
+      }
+      block.append(label);
+      for (const x of f.entries) block.append(row(x, !!f.group || f.id === "starred"));
+      if (!f.entries.length) {
+        const help = document.createElement("small");
+        help.textContent = f.group?.members.length ? "No matching threads loaded" : "Choose ••• beside a thread to add it.";
+        block.append(help);
+      }
+      out.append(block);
+    }
+    if (!query) {
+      if (sections.pinned.length || sections.pinnedFolders.length) heading("Pinned");
+      for (const x of sections.pinned) out.append(row(x,true));
+      for (const f of sections.pinnedFolders) folder(f);
+      if (sections.starred.length) folder({ id:"starred", name:"★ Starred", entries:sections.starred, group:undefined });
+      if (sections.recent.length) {
+        heading("Recent · 7 days");
+        for (const x of sections.recent.slice(0,more ? undefined : 5)) out.append(row(x,true));
+        if (sections.recent.length > 5) out.append(action(more ? "Show fewer" : "Show all recent", () => { more = !more; refresh(); }, "more"));
+      }
+      const custom = sections.folders.filter(f => f.group);
+      if (custom.length) heading("My groups");
+      for (const f of custom) folder(f);
+    }
+    const projects = query ? [...sections.pinnedFolders, ...sections.folders] : sections.folders;
+    for (const host of new Set(entries.map(x => x.host))) {
+      const own = projects.filter(f => !f.group && f.entries[0]?.host === host);
+      const first = own[0]?.entries[0];
+      if (first) heading(first.machine + (first.offline ? " · Offline" : ""));
+      for (const f of own) folder(f);
+    }
+    return out;
+  }
+  return { rows, reset, state: () => [getLibrary(owner() || ""), getSeen(owner() || "")] as const };
+}

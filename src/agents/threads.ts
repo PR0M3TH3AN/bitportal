@@ -3,6 +3,8 @@ import { askFor, quietVault } from "../shared/session.js";
 import { download, mediaType, previewFile, splitFile, upload } from "./attachments.js";
 import { describeDrawing, readDrawing, inkPreview } from "./spatial.js";
 import { address, consult } from "./consult.js";
+import { sidebar } from "./library.js";
+import { markSeen, type Entry } from "../shared/agent-library.js";
 import { reader } from "./read-aloud.js";
 import { AGENTS_MOST_TEXT, stateWords, type AgentSession } from "../shared/agents-format.js";
 import type { Agents } from "../shared/agents.js";
@@ -12,7 +14,6 @@ const el = <T extends HTMLElement = HTMLElement>(id: string) => document.getElem
 const button = (id: string) => el<HTMLButtonElement>(id);
 const provider = (s: AgentSession) => s.kind === "codex" ? "Codex" : "Claude";
 const label = (s: AgentSession) => s.title || "Untitled thread";
-const project = (path: string) => path.split(/[\\/]/).filter(Boolean).pop() || "Other threads";
 const narrow = () => matchMedia("(max-width: 449px)").matches;
 
 /** BitBrowser's private panel. Only the host/session pair identifies a thread. Never use its title or folder. */
@@ -41,7 +42,7 @@ export function threads(agents: Agents, settings: () => void) {
   const remote = el<HTMLAnchorElement>("remote");
   const filters = panel.querySelectorAll<HTMLButtonElement>("nav button");
   const drafts = new Map<string, string>();
-  const collapsed = new Set<string>();
+  const library = sidebar(() => owner, () => { previousList = ""; list(); }, x => choose(x.host,x.s));
   const pending = new Set<string>();
   const used = new Map<string, string>();
   const model = el<HTMLSelectElement>("model");
@@ -129,6 +130,7 @@ export function threads(agents: Agents, settings: () => void) {
     options = "";
     suggest.hidden = true;
     el("prompt").textContent = "";
+    button("recheck").hidden = button("copy-draft").hidden = true;
     remote.hidden = form.hidden = button("earlier").hidden = true;
     el("title").textContent = "Choose a thread";
     el("title").title = "";
@@ -173,68 +175,29 @@ export function threads(agents: Agents, settings: () => void) {
       machines.hidden = views.length < 2;
     }
     const q = search.value.trim().toLowerCase();
-    const signature = JSON.stringify([views.map(v => [v.host.pubkey, v.state, v.trouble]), machineList, machine, filter, q, selected?.key]);
+    const prefs = library.state();
+    const signature = JSON.stringify([prefs,views.map(v => [v.host.pubkey, v.state, v.trouble]), machineList, machine, filter, q, selected?.key]);
     if (previousList === signature) return;
     previousList = signature;
     const scroll = groups.scrollTop;
     const focused = document.activeElement instanceof HTMLElement ? document.activeElement.dataset.thread : "";
-    const rows = document.createDocumentFragment();
-    let count = 0;
+    const entries: Entry[] = [];
     for (const v of views) {
       const host = v.host.pubkey;
       if (machine && host !== machine) continue;
-      const sessions = (v.state?.sessions ?? []).filter(s => (filter === "all" || filter === s.kind) &&
-        [s.title, s.folder, provider(s)].some(value => value.toLowerCase().includes(q)));
-      if (!sessions.length && !v.state?.browse && !machine) continue;
-      const heading = document.createElement("h2");
-      heading.textContent = (v.state?.host || v.host.name) + (v.trouble ? " · Offline" : "");
-      rows.append(heading);
-      const folders = new Map<string, HTMLDetailsElement>();
-      for (const s of sessions.sort((a, b) => Number(b.state === "asks") - Number(a.state === "asks") || b.updated - a.updated)) {
-        let folder = folders.get(s.folder);
-        if (!folder) {
-          const group = host + "/" + s.folder;
-          const section = document.createElement("details");
-          section.open = !!q || !collapsed.has(group);
-          section.ontoggle = () => {
-            if (!q && section.isConnected) {
-              if (section.open) collapsed.delete(group);
-              else collapsed.add(group);
-            }
-          };
-          const summary = document.createElement("summary");
-          summary.textContent = project(s.folder);
-          summary.title = s.folder;
-          section.append(summary);
-          rows.append(section);
-          folders.set(s.folder, section);
-          folder = section;
-        }
-        const key = host + "/" + s.id;
-        const item = document.createElement("button");
-        item.dataset.thread = key;
-        item.setAttribute("aria-current", String(key === selected?.key));
-        const meta = document.createElement("small");
-        meta.textContent = provider(s) + " · " + stateWords(s.state);
-        if (s.state === "asks") meta.className = "busy";
-        if (s.state === "working" && !v.trouble) meta.className = "busy spinning";
-        const name = document.createElement("span");
-        name.textContent = item.title = label(s);
-        item.append(name);
-        if (s.preview) {
-          const excerpt = document.createElement("small");
-          excerpt.className = "excerpt";
-          excerpt.textContent = s.preview;
-          item.append(excerpt);
-        }
-        item.append(meta);
-        item.onclick = () => choose(host, s);
-        folder.append(item);
-        count++;
+      for (const s of v.state?.sessions ?? []) {
+        if (filter !== "all" && filter !== s.kind) continue;
+        if (q && ![s.title,s.folder,provider(s)].some(val => val.toLowerCase().includes(q))) continue;
+        entries.push({ host, key: host + "/" + s.id, s, machine: v.state?.host || v.host.name, offline: !!v.trouble });
       }
+    }
+    const rows = library.rows(entries, selected?.key, q, ...prefs);
+    for (const v of views) {
+      const host = v.host.pubkey;
+      if (machine && host !== machine) continue;
       if (v.state?.browse && agents.browse) {
         const older = document.createElement("button");
-        older.textContent = "Browse older threads";
+        older.textContent = "Browse older threads" + (views.length > 1 ? " · " + (v.state?.host || v.host.name) : "");
         older.onclick = () => {
           older.disabled = true;
           older.textContent = "Loading threads…";
@@ -242,13 +205,13 @@ export function threads(agents: Agents, settings: () => void) {
           setTimeout(() => {
             if (!older.isConnected) return;
             older.disabled = false;
-            older.textContent = "Browse older threads";
+            older.textContent = "Browse older threads" + (views.length > 1 ? " · " + (v.state?.host || v.host.name) : "");
           }, 8000);
         };
         rows.append(older);
       }
     }
-    if (!count) {
+    if (!entries.length) {
       const empty = document.createElement("h2");
       const chosen = views.find(v => v.host.pubkey === machine);
       empty.textContent = chosen && !chosen.state ? chosen.trouble || (chosen.silent ? "No answer from this computer" : "Connecting…") : "No matching threads";
@@ -257,6 +220,11 @@ export function threads(agents: Agents, settings: () => void) {
     groups.replaceChildren(rows);
     groups.scrollTop = scroll;
     if (focused) for (const item of groups.querySelectorAll("button")) if (item.dataset.thread === focused) item.focus({ preventScroll: true });
+  }
+  function draftButtons(can: boolean, key: string) {
+    button("copy-draft").disabled = !draft.value.trim();
+    send.disabled = !can || (!draft.value.trim() && !attachment) || pending.has(key) ||
+      voice?.state === "listening" || voice?.state === "working";
   }
   function draw() {
     if (panel.hidden) return;
@@ -275,20 +243,25 @@ export function threads(agents: Agents, settings: () => void) {
     remote.hidden = !s.remote || can;
     if (s.remote) remote.href = s.remote;
     else remote.removeAttribute("href");
-    form.hidden = !can;
-    if (!can && voice?.state === "listening") voice.cancel();
+    form.hidden = false;
+    button("recheck").hidden = button("copy-draft").hidden = can;
+    draft.placeholder = can ? "Message" : "Draft a reply";
     status.textContent = !can
-      ? selected.remote !== s.remote ? "Connection changed. Select this thread again."
-        : s.remote ? "Read only here. Reply in this same conversation on Claude."
-        : s.where === "app" ? "Open this thread in Claude Desktop and type /remote-control to connect it."
-        : "Read only here. Reply on your computer."
-      : hint || (s.remote ? "Sent through Claude Remote Control." : "");
+      ? selected.remote !== s.remote ? "Connection changed. Reopen this thread to verify the destination."
+        : s.remote ? "Claude Desktop owns this conversation. Copy your draft and continue in Claude."
+        : s.unavailable ? "Codex can’t find this transcript. Restore it on the paired computer, then check again."
+        : s.where === "app" && s.state === "stopped" ? "Update the runner or reopen this conversation in Claude Desktop to verify it."
+        : s.where === "app" ? "In Claude Desktop, run /remote-control in this thread, then check again for its link."
+        : s.where === "cli" || s.where === "terminal" ? "Another terminal holds this session. Close it there, then check again."
+        : s.state === "unknown" ? "The runner can’t verify the last turn. Your draft stays here."
+        : "The runner is finishing a turn. Your draft stays here until you press Send."
+      : hint || (s.remote ? "Send uses Claude Remote Control." : "");
     const listening = voice?.state === "listening";
     mic.setAttribute("aria-pressed", String(listening));
     mic.querySelector("span")!.textContent = listening ? "Stop" : voice?.state === "asking" ? "Allow voice" : "Dictate";
     mic.disabled = loading || voice?.state === "working" || pending.has(key);
     button("attach").disabled = pending.has(key);
-    send.disabled = !can || (!draft.value.trim() && !attachment) || pending.has(key) || listening || voice?.state === "working";
+    draftButtons(can, key);
     const info = agents.detail?.(host, id) ?? {};
     if (info.model) el("detail").textContent += " · " + info.model;
     const choices = info.models ?? [];
@@ -297,9 +270,9 @@ export function threads(agents: Agents, settings: () => void) {
       options = next;
       model.replaceChildren(new Option("Session model", ""), ...choices.map(name => new Option(name, name)));
     }
-    model.hidden = !choices.length;
+    model.hidden = !can || !choices.length;
     model.disabled = pending.has(key);
-    if (model.value) status.textContent = "Next message uses " + model.value + ". Your provider’s rates may differ.";
+    if (can && model.value) status.textContent = "Next message uses " + model.value + ". Your provider’s rates may differ.";
     suggest.hidden = !!attachment || !can || !!offline || !!draft.value || pending.has(key) || !!voice && voice.state !== "idle" ||
       s.state === "working" || s.state === "asks" || !info.suggestion || info.suggestion === used.get(key);
     el("prompt").textContent = suggest.hidden ? "" : info.suggestion!;
@@ -312,6 +285,7 @@ export function threads(agents: Agents, settings: () => void) {
     button("earlier").hidden = !agents.earlier(host, id) || !!history?.loading;
     const lines = agents.lines(host, id);
     const signature = JSON.stringify(lines);
+    requestAnimationFrame(readVisible);
     if (signature === previousLines) return;
     const bottom = !previousLines || record.scrollHeight - record.scrollTop - record.clientHeight < 60;
     const height = record.scrollHeight;
@@ -393,6 +367,29 @@ export function threads(agents: Agents, settings: () => void) {
     if (first && lines.findIndex(l => l.key === first) > 0) record.scrollTop += record.scrollHeight - height;
     else if (bottom) record.scrollTop = record.scrollHeight;
   }
+  function readVisible() {
+    if (document.hidden || panel.hidden || !selected || !owner || !record.clientHeight ||
+        record.scrollHeight - record.scrollTop - record.clientHeight > 60) return;
+    const {host,id,key} = selected;
+    const history = agents.historyStatus?.(host,id);
+    if (history?.loading || history?.retry) return;
+    const last = agents.lines(host,id).filter(x => x.replyMs).at(-1);
+    if (last?.replyMs && markSeen(owner,key,last.replyMs)) list();
+  }
+  record.addEventListener("scroll", readVisible);
+  document.addEventListener("visibilitychange", readVisible);
+  window.addEventListener("bitportal:synced", draw);
+  window.addEventListener("storage", e => { if (e.key?.startsWith("bitportal:agent-")) draw(); });
+  button("recheck").onclick = () => { if (selected) void agents.list(selected.host); };
+  button("copy-draft").onclick = async () => {
+    const target = selected;
+    try {
+      await navigator.clipboard.writeText(draft.value);
+      if (target === selected) status.textContent = "Draft copied. Paste it into the same conversation.";
+    } catch {
+      if (target === selected) { draft.select(); status.textContent = "Use Copy to copy the selected text."; }
+    }
+  };
   button("toggle").onclick = () => expand(!panel.classList.contains("expanded"));
   button("computers").onclick = settings;
   button("earlier").onclick = () => { if (selected) void agents.showEarlier(selected.host, selected.id); };
@@ -419,10 +416,10 @@ export function threads(agents: Agents, settings: () => void) {
     updateInk();
     if (!selected) return;
     if (draft.value) suggest.hidden = true;
-    else draw();
     if (draft.value) drafts.set(selected.key, draft.value);
-    else drafts.delete(selected.key);
-    send.disabled = (!draft.value.trim() && !attachment) || pending.has(selected.key) || voice?.state === "listening" || voice?.state === "working";
+    else { drafts.delete(selected.key); draw(); return; }
+    const s = agents.session(selected.host, selected.id);
+    draftButtons(!!s && s.remote === selected.remote && s.can.includes("send"), selected.key);
   };
   draft.onkeydown = e => {
     if (e.key === "Enter" && !e.shiftKey && !e.isComposing) {
@@ -433,6 +430,8 @@ export function threads(agents: Agents, settings: () => void) {
   form.onsubmit = async e => {
     e.preventDefault();
     if (!selected || send.disabled || form.hidden) return;
+    const target = agents.session(selected.host, selected.id);
+    if (!target?.can.includes("send") || target.remote !== selected.remote) { draw(); return; }
     const { host, id, key } = selected;
     const value = draft.value;
     const account = owner;
@@ -584,7 +583,7 @@ export function threads(agents: Agents, settings: () => void) {
       used.clear();
       drafts.clear();
       pending.clear();
-      collapsed.clear();
+      library.reset();
       search.value = "";
       machine = machineList = "";
       machines.replaceChildren();
@@ -595,7 +594,7 @@ export function threads(agents: Agents, settings: () => void) {
       clear();
       expand(false);
     }
-    if (!visible && !panel.hidden) { clear(); groups.replaceChildren(); previousList = ""; expand(false); }
+    if (!visible && !panel.hidden) { library.reset(); clear(); groups.replaceChildren(); previousList = ""; expand(false); }
     panel.hidden = !visible;
     draw();
   };
