@@ -72,3 +72,19 @@ it("counts only the exact public homepage, respects private choices and pauses b
     expect(options.eligible()).toBe(false);
   }
 });
+
+it("lets a top-level visitor adjust the local preference without starting any counter", async () => {
+  const { bindUsage } = await import("../src/shared/usage.js");
+  const bind = vi.fn(() => () => {});
+  const host: { top?: unknown; BitPulseUsage: object } = { BitPulseUsage: { bind, install } };
+  host.top = host;
+  vi.stubGlobal("window", host);
+  vi.stubGlobal("location", { origin: portal, href: portal + "/doors/#privacy" });
+  const input = {} as HTMLInputElement;
+  expect(bindUsage(input)).toBeTypeOf("function");
+  expect(bind).toHaveBeenCalledWith(input, { app: "bitportal" });
+  expect(install).not.toHaveBeenCalled();
+  host.top = {};
+  expect(bindUsage(input)).toBeUndefined();
+  expect(bind).toHaveBeenCalledTimes(1);
+});

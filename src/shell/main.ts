@@ -22,7 +22,7 @@
 import { fromLocal, menuVersionOf, toLocal, type MenuRoomWord } from "@nswp/core";
 import { believedRoom, forgetRoomRecord, leftPlace, roomRecordHeld, roomWordFor } from "../shared/room-record.js";
 import { micMayTravel } from "../shared/travel.js";
-import { countUsage, publicWorld } from "../shared/usage.js";
+import { bindUsage, countUsage, publicWorld } from "../shared/usage.js";
 import { MAIN_PLACE_PATH } from "../shared/main-place.js";
 import { INSTANCE } from "../shared/instance.js";
 import { markRefuses, PLAIN_KEY, showsInShell, strangersSite } from "../shared/shell.js";
@@ -367,7 +367,16 @@ addEventListener("message", (e: MessageEvent) => {
       uncover();
       if (strangersSite(fromOrigin)) sayStrangerLineOnce();
       if (epoch === usageEpoch && lastHere === e && publicWorld(fromOrigin, said.at)) {
-        usage = countUsage("world", () => lastHere === e && cover.hidden && !panel?.open && !shellMenu?.open);
+        let told = false;
+        usage = countUsage("world", () => {
+          if (lastHere !== e || !cover.hidden || panel?.open || shellMenu?.open) return false;
+          if (!told && shellMenu?.shown && !localStorage.getItem("bitportal:usage-notice")) {
+            told = true;
+            shellMenu.usageNotice();
+            localStorage.setItem("bitportal:usage-notice", "1");
+          }
+          return true;
+        });
       }
     });
     cameUp();
@@ -591,6 +600,7 @@ void begin().then((first) => {
           /* said as it is */
         }
         shellMenu = startMenu({
+          bindUsage,
           view,
           hear: heardByMenu,
           loaded: viewLoaded,
