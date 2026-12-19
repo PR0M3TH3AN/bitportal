@@ -15,7 +15,7 @@
  * - **Pace:** lists are asked when Agents is opened, at a press, and every four minutes while the visitor is looking, never
  *   while it is shut, as each one is a sealed message that public relays see go by.
  */
-import { finalizeEvent, readSeal, sealTemplate, verifyEvent, WRAP_KIND, wrapSeal, type EventTemplate, type NostrEvent } from "@nswp/core";
+import { decodeNpub, finalizeEvent, isPublicKey, readSeal, sealTemplate, verifyEvent, WRAP_KIND, wrapSeal, type EventTemplate, type NostrEvent } from "@nswp/core";
 import { peerCopy, type PeerCopy, AGENTS_MOST_TEXT, buildCommand, type AgentAsks, type ThreadDetail, deliveryWords, newNonce, plainText, readMessages, readReply, readResult, readState, type AgentSession, type AgentVerb, type HostState } from "./agents-format.js";
 import { cleanHostName, type AgentHost } from "./agent-hosts.js";
 import { readJobs, readResources, readRun, type JobInfo, type Resources, type RunView } from "./agent-compute.js";
@@ -111,8 +111,11 @@ export interface HostView {
   jobs?: JobInfo[] | null;
   /** Its host is older than D346: no resources, jobs or runs. */
   noCompute?: boolean;
-  /** Its host keeps the shared backlog (nswp-agents D347), by its `status`. */
-  keeper?: boolean;
+  /**
+   * Its part in the shared backlog (nswp-agents D348), by its `status`: null where it takes none; `runner` where his
+   * roster names it; and the agents it has, by name, to offer for the roster.
+   */
+  backlog?: { runner: boolean; agents: { name: string; pubkey: string }[] } | null;
 }
 
 /** What a host said to a `pair`, `unpair` or `status`, or that it said nothing in time. */
@@ -167,7 +170,7 @@ export interface Agents {
   runs?(host: string): RunView[];
   /** A new session on that computer (nswp-agents D338): only on the visitor's press. */
   startSession?(host: string, content: { kind: "claude" | "codex"; folder: string; text: string; autonomy?: "plan" | "ask" | "edits" | "auto" }): Promise<HostAnswer>;
-  /** One backlog command to the computer that keeps it (nswp-agents D347); not answered when none of theirs does. */
+  /** One backlog command through a computer his roster names a runner (nswp-agents D348); a roster through any that takes part. */
   backlog?(content: Record<string, unknown>): Promise<HostAnswer>;
   /** Ask each computer (or one) for its list, with changes to follow while the visitor looks. */
   list(host?: string): Promise<void>;
@@ -191,6 +194,24 @@ export interface Agents {
 }
 
 /** What `ask` sends and waits on one answer for. */
+/** A host's `backlog` in its `status` (nswp-agents D348), read. */
+function readBacklogPart(v: unknown): { runner: boolean; agents: { name: string; pubkey: string }[] } | null {
+  if (!v || typeof v !== "object") return null;
+  const b = v as { runner?: unknown; agents?: unknown };
+  const agents: { name: string; pubkey: string }[] = [];
+  for (const a of Array.isArray(b.agents) ? b.agents.slice(0, 32) : []) {
+    const x = a as { name?: unknown; npub?: unknown };
+    if (typeof x.name !== "string" || !/^[\w.-]{1,40}$/.test(x.name) || typeof x.npub !== "string") continue;
+    try {
+      const pubkey = decodeNpub(x.npub);
+      if (isPublicKey(pubkey)) agents.push({ name: x.name, pubkey });
+    } catch {
+      /* not a key */
+    }
+  }
+  return { runner: b.runner === true, agents };
+}
+
 export type AskVerb = "pair" | "unpair" | "status" | "resources" | "jobs" | "cancel" | "start" | "backlog";
 
 /** How long a session's record is followed for (`open`), and how often it is asked again while shown. */
@@ -279,7 +300,7 @@ export function createAgents(o: AgentsOptions): Agents {
   const asking = new Map<string, AgentHost>();
   /** Per host: when it was first asked on this page, and what `status` said (null: not yet; false: nothing in time). */
   const firstAsked = new Map<string, number>();
-  const statusOf = new Map<string, { version: string; temporaryFiles: boolean; keeper?: boolean } | false>();
+  const statusOf = new Map<string, { version: string; temporaryFiles: boolean; backlog?: { runner: boolean; agents: { name: string; pubkey: string }[] } | null } | false>();
   /** Commands whose answers keep coming (a run's lines, then its end): their callback stays until it says it's done. */
   const streaming = new Set<string>();
   const answered = (id: string | undefined, content: Record<string, unknown>): boolean => {
@@ -750,8 +771,7 @@ export function createAgents(o: AgentsOptions): Agents {
     awaitingStatus.add(h.pubkey);
     void ask(h, "status", {}).then((r) => {
       awaitingStatus.delete(h.pubkey);
-      const bl = r.content.backlog as { keeper?: unknown } | null | undefined;
-      statusOf.set(h.pubkey, r.answered && r.ok ? { temporaryFiles: r.content.temporaryFiles === 1, version: typeof r.content.version === "string" ? r.content.version.slice(0, 40) : "", keeper: bl?.keeper === true } : false);
+      statusOf.set(h.pubkey, r.answered && r.ok ? { temporaryFiles: r.content.temporaryFiles === 1, version: typeof r.content.version === "string" ? r.content.version.slice(0, 40) : "", backlog: readBacklogPart(r.content.backlog) } : false);
       changed();
     });
   };
@@ -833,7 +853,7 @@ export function createAgents(o: AgentsOptions): Agents {
           resourcesAt: compute.get(host.pubkey)?.heardAt ?? 0,
           jobs: compute.get(host.pubkey)?.jobs ?? null,
           noCompute: !!compute.get(host.pubkey)?.old,
-          keeper: !!status && !!status.keeper,
+          backlog: status ? (status.backlog ?? null) : null,
         };
       }),
     lines: (host, session) => {
@@ -996,9 +1016,15 @@ export function createAgents(o: AgentsOptions): Agents {
     },
     runs: (host) => [...(runsOf.get(host)?.values() ?? [])].reverse(),
     backlog: async (content) => {
-      const h = o.hosts().find((x) => { const st = statusOf.get(x.pubkey); return !!st && !!st.keeper; });
-      if (!h) return { answered: false, ok: false, why: "None of your computers keeps the backlog yet, or it hasn't answered. Name one its keeper in its host.json.", content: {} };
-      return ask(h, "backlog", content, 15_000);
+      const part = (x: AgentHost) => { const st = statusOf.get(x.pubkey); return st ? st.backlog ?? null : null; };
+      const on = (x: AgentHost) => (states.get(x.pubkey)?.heardAt ?? 0) > 0;
+      const hosts = o.hosts();
+      const h = hosts.find((x) => part(x)?.runner && on(x)) ?? hosts.find((x) => part(x)?.runner) ?? (content.op === "roster" ? hosts.find((x) => part(x) && on(x)) ?? hosts.find((x) => part(x)) : undefined);
+      if (!h) return { answered: false, ok: false, why: content.op === "roster" ? "None of your computers takes part in the backlog yet: add \"backlog\": {} to its host.json." : "None of your computers is a runner in the backlog's roster yet, or none has answered. Set the roster first.", content: {} };
+      const r = await ask(h, "backlog", content, 45_000);
+      // A roster that went out makes that computer a runner: asked again so the page knows.
+      if (content.op === "roster" && r.ok) statusOf.delete(h.pubkey), askStatus(h);
+      return r;
     },
     startSession: async (host, content) => {
       const h = hostBy(host);

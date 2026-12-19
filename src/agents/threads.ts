@@ -65,7 +65,7 @@ export function threads(agents: Agents, settings: () => void) {
   let timer: ReturnType<typeof setTimeout> | undefined;
   const speech = reader(message => { hint = message; draw(); });
   const hw = hardware(agents);
-  const backlog = backlogView(agents);
+  const backlog = backlogView(agents, () => owner);
   /** Agents' requests shown under their replies, by thread and line, so a redraw keeps the same one (compute.ts). */
   const requests = new Map<string, { owner: string; box: HTMLElement }>();
   const peer = consult(agents, () => owner, (host, s) => {
