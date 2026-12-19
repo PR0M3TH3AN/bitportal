@@ -1,0 +1,285 @@
+import type { Controls, Hud, UiAction } from "nswp-sdk/ui";
+import type { AgentSession } from "./agents-format.js";
+
+export type Filter = "all" | "codex" | "claude" | "working" | "asks";
+export type Conversation = Parameters<Controls["letters"]["attach"]>[0];
+export interface Selection {
+  host: string;
+  session: string;
+  remote?: string;
+  conversation: Conversation;
+}
+interface View {
+  owner: string;
+  selected: Selection | null;
+  session?: AgentSession | null;
+  query: string;
+  filter: Filter;
+  counts: Record<Filter,number>;
+  matches: number;
+  actions: UiAction[];
+}
+
+// Only the client's own menu receives this pane. Never mount in the world frame's chat-only HUD.
+// The kit continues to own the tab strip, scrollable actions, messages, footer and key handling.
+export function agentsPane(menu: Hud, filter: (show: Filter, query: string) => void) {
+  const root = menu.element.shadowRoot;
+  const sheet = root?.querySelector<HTMLElement>(".sheet");
+  const rows = sheet?.querySelector(".rows");
+  const tabs = sheet?.querySelector(".tabs");
+  if (!root || !sheet || !rows || !tabs) return;
+  const css = new CSSStyleSheet();
+  css.replaceSync(styles);
+  root.adoptedStyleSheets = [...root.adoptedStyleSheets, css];
+  function el<K extends keyof HTMLElementTagNameMap>(tag: K, cls = "", text = "") {
+    const node = document.createElement(tag);
+    node.className = cls;
+    node.textContent = text;
+    return node;
+  }
+  const tools = el("div","agent-tools");
+  const providers = el("div","agent-filters");
+  const states = el("div","agent-filters");
+  const search = el("input");
+  search.type = "search";
+  search.placeholder = "Search threads";
+  search.setAttribute("aria-label",search.placeholder);
+  const pane = el("section","agent-chat");
+  pane.setAttribute("aria-label","Agent conversation");
+  const head = el("header");
+  const back = el("button","agent-back","‹ Threads");
+  const title = el("b");
+  const lead = el("small");
+  const actions = el("div","agent-actions");
+  head.append(back,title,lead,actions);
+  const history = el("div","agent-history");
+  history.tabIndex = 0;
+  history.setAttribute("role","log");
+  history.setAttribute("aria-label","Message history");
+  const form = el("form");
+  const draft = el("textarea");
+  draft.rows = 2;
+  draft.placeholder = "Message";
+  const send = el("button","agent-send","Send");
+  const suggest = el("button","agent-suggest");
+  suggest.type = "button";
+  const status = el("small");
+  status.setAttribute("role","status");
+  form.append(status,suggest,draft,send);
+  pane.append(head,history,form);
+  const empty = el("small","","No matching threads");
+  tools.append(providers,search,states,empty);
+  rows.before(tools);
+  rows.after(pane);
+
+  let view: View | null = null;
+  let thread = "";
+  let owner = "";
+  let last = "";
+  let reading = false;
+  const drafts = new Map<string,string>();
+  const pending = new Map<string,Selection>();
+  const notices = new Map<string,string>();
+  const choices: [Filter,string][] = [["all","All"],["codex","Codex"],["claude","Claude"],["asks","Waiting on you"],["working","Working"]];
+  const buttons = choices.map(([value,label],i) => {
+    const b = el("button");
+    (i < 3 ? providers : states).append(b);
+    b.onclick = () => filter(view?.filter === value ? "all" : value, search.value);
+    return { value, label, b };
+  });
+  search.oninput = () => filter(view?.filter ?? "all",search.value);
+  back.onclick = () => { reading = false; draw(); search.focus(); };
+  function edit() {
+    if (!view || !thread) return;
+    if (draft.value) drafts.set(thread,draft.value);
+    else drafts.delete(thread);
+    send.disabled = !draft.value.trim() || pending.has(thread) || !view.session?.can.includes("send") ||
+      view.session.remote !== view.selected?.remote;
+    suggest.hidden = !!draft.value || !suggest.textContent;
+  }
+  draft.oninput = edit;
+  suggest.onclick = () => {
+    if (draft.value || !view?.selected) return;
+    draft.value = view.selected.conversation.suggestion?.() ?? "";
+    edit();
+    draft.focus();
+  };
+  draft.onkeydown = e => {
+    if (e.key === "Enter" && !e.shiftKey && !e.isComposing) {
+      e.preventDefault();
+      if (!e.repeat && !send.disabled) form.requestSubmit();
+    }
+  };
+  for (const field of [draft,search]) field.addEventListener("keydown", e => {
+    if (e instanceof KeyboardEvent && e.key === "Escape") { e.preventDefault(); menu.setOpen(false); }
+  });
+  form.onsubmit = async e => {
+    e.preventDefault();
+    const target = view?.selected;
+    const key = thread;
+    const account = owner;
+    if (!target || !key || !visible() || send.disabled || pending.has(key)) return;
+    const words = draft.value;
+    pending.set(key,target);
+    notices.set(key,"Sending…");
+    draw();
+    const result = await target.conversation.send(words).catch(() => ({ ok:false, said:"Check the conversation before retrying." }));
+    if (owner !== account || pending.get(key) !== target) return;
+    pending.delete(key);
+    if (result.ok && drafts.get(key) === words) drafts.delete(key);
+    notices.set(key,result.said);
+    if (thread === key) draft.value = drafts.get(key) ?? "";
+    draw();
+  };
+  const visible = () => menu.tab === "agents" && !menu.element.hidden;
+  function seen() {
+    if (visible() && !document.hidden && history.clientHeight && history.scrollHeight - history.scrollTop - history.clientHeight < 24)
+      view?.selected?.conversation.seen?.();
+  }
+  history.onscroll = seen;
+  function draw() {
+    const active = !!view && visible();
+    sheet!.classList.toggle("agent-split",active);
+    if (!active || !view) return;
+    if (search.value !== view.query) search.value = view.query;
+    for (const {value,label,b} of buttons) {
+      b.textContent = label + " (" + view.counts[value] + ")";
+      b.setAttribute("aria-pressed",String(value === view.filter));
+    }
+    empty.hidden = view.matches !== 0;
+    const {selected,session} = view;
+    const key = selected && session ? selected.host + "/" + selected.session : "";
+    const changed = key !== thread;
+    if (changed) {
+      thread = key;
+      draft.value = drafts.get(key) ?? "";
+      last = "";
+      reading = !!key;
+    }
+    sheet!.classList.toggle("agent-reading",reading && !!key);
+    form.hidden = !key;
+    if (!key || !selected || !session) {
+      title.textContent = "Choose a thread";
+      lead.textContent = "Select a conversation to read and reply.";
+      history.replaceChildren();
+      return;
+    }
+    const c = selected.conversation;
+    const keep = new Set<HTMLElement>();
+    for (const action of view.actions) {
+      let b = Array.from(actions.querySelectorAll("button")).find(node => node.dataset.action === action.id);
+      if (!b) {
+        b = el("button");
+        b.dataset.action = action.id;
+        actions.append(b);
+      }
+      b.textContent = typeof action.label === "string" ? action.label : action.label();
+      b.onclick = () => { if (visible() && view?.selected === selected) void action.act(); };
+      keep.add(b);
+    }
+    for (const child of actions.querySelectorAll("button")) if (!keep.has(child)) child.remove();
+    const name = session.title || "Untitled thread";
+    title.textContent = name;
+    lead.textContent = c.lead?.(name) ?? "";
+    draft.setAttribute("aria-label","Write to " + name);
+    draft.maxLength = c.limit ?? 2000;
+    status.textContent = session.remote !== selected.remote ? "Destination changed. Reopen the thread." : notices.get(key) ?? "";
+    suggest.textContent = c.suggestion?.() ?? "";
+    edit();
+    const lines = c.lines();
+    const stamp = JSON.stringify(lines);
+    if (last !== stamp) {
+      const atEnd = changed || history.scrollHeight - history.scrollTop - history.clientHeight < 32;
+      const before = history.scrollHeight;
+      const first = history.firstElementChild?.getAttribute("data-key");
+      const top = history.scrollTop;
+      history.replaceChildren(...lines.map(l => {
+        const item = el("article",l.who === "Sent in" || l.who.startsWith("Sent from here") || l.who === "Command" ? "outgoing" : "");
+        item.dataset.key = l.key;
+        item.append(el("b","",l.who === name ? (session.kind === "codex" ? "Codex" : "Claude") : l.who),el("div","",l.text));
+        return item;
+      }));
+      last = stamp;
+      if (atEnd) history.scrollTop = history.scrollHeight;
+      else if (first && lines[0]?.key !== first) history.scrollTop = top + history.scrollHeight - before;
+      requestAnimationFrame(seen);
+    }
+  }
+  // The HUD replaces tab buttons when switching sections. Observe only the kit's visibility and tab strip.
+  const observer = new MutationObserver(draw);
+  observer.observe(tabs,{childList:true,subtree:true,attributes:true,attributeFilter:["aria-selected"]});
+  observer.observe(sheet,{attributes:true,attributeFilter:["hidden"]});
+  observer.observe(menu.element,{attributes:true,attributeFilter:["hidden"]});
+  return {
+    visible,
+    select() { reading = true; },
+    update(next: View | null) {
+      if (owner !== (next?.owner ?? "")) {
+        owner = next?.owner ?? "";
+        drafts.clear(); pending.clear(); notices.clear();
+        thread = last = search.value = draft.value = title.textContent = lead.textContent = status.textContent = suggest.textContent = "";
+        actions.replaceChildren();
+        history.replaceChildren();
+      }
+      view = next;
+      draw();
+    },
+    dispose() { observer.disconnect(); tools.remove(); pane.remove(); sheet.classList.remove("agent-split","agent-reading"); },
+  };
+}
+
+const styles = `
+.agent-tools, .agent-chat {display:none}
+.sheet.agent-split:not([hidden]) {
+  width:min(1180px,96vw); height:min(76dvh,780px,calc(100dvh - 154px)) !important;
+  max-height:none; display:grid; grid-template-columns:clamp(280px,32%,380px) minmax(0,1fr);
+  grid-template-rows:auto auto minmax(0,1fr) auto auto auto auto;
+}
+.agent-split > :is(.tabbar,.note,.says,.foot) {grid-column:1/-1}
+.agent-split > .room {display:none}
+.agent-split > .rows {grid-area:3/1;grid-template-columns:minmax(0,1fr);align-content:start;min-height:0;min-width:0;gap:4px;padding:8px}
+.agent-split .rows .row {padding:9px 10px;min-width:0;overflow-wrap:anywhere}
+.agent-split .rows .row[aria-pressed=true] {background:rgba(var(--accent),.14);border-left:3px solid rgb(var(--accent))}
+.agent-split .rows .row .state {display:none}
+.agent-split .rows .row:has(.detail) .grow {font-weight:600}
+.agent-split .rows .row .detail {font-weight:400;font-size:.91em;margin-top:4px}
+.agent-split .agent-tools {grid-area:2/1;display:grid;padding:8px;gap:6px;min-width:0}
+.agent-filters {display:flex;gap:4px}
+.agent-split .agent-filters button,.agent-chat button {padding:8px;min-height:38px;border:1px solid rgba(var(--ink),.18);border-radius:7px;background:rgba(var(--ink),.045)}
+.agent-split .agent-filters button {flex:auto;font-size:.86em;padding:6px 3px}
+.agent-split .agent-filters button:is(:hover,[aria-pressed=true]),.agent-chat button:hover {color:rgb(var(--accent));background:rgba(var(--accent),.13);border-color:rgba(var(--accent),.48)}
+.agent-split .agent-tools input,.agent-chat textarea {font:inherit;color:inherit;min-width:0;width:100%;background:rgba(0,0,0,.24);border:1px solid rgba(var(--ink),.24);padding:10px;border-radius:7px}
+.agent-chat textarea {resize:vertical;max-height:16dvh}
+.agent-split .agent-chat {grid-area:2/2/4/3;display:flex;flex-direction:column;min-height:0;min-width:0;border-left:1px solid rgba(var(--accent),.25);background:rgba(var(--glass),.45);overflow-wrap:anywhere}
+.agent-chat header,.agent-chat form {padding:12px 16px;overflow:auto;max-height:34%;flex:none}
+.agent-chat header {border-bottom:1px solid rgba(var(--ink),.14)}
+.agent-chat header b {display:block;font-size:1.22em}
+.agent-chat .agent-actions {display:flex;overflow-x:auto;gap:6px;padding-top:8px;scrollbar-width:thin}
+.agent-chat .agent-actions button {min-height:34px;white-space:nowrap;font-size:.95em;padding:6px 10px}
+.agent-chat .agent-actions:empty {display:none}
+.agent-chat .agent-history, .agent-chat textarea {font-size:1.1em}
+.agent-chat header small {font-size:.93em;margin-top:4px}
+.agent-chat small {display:block;color:rgba(var(--ink),.73);line-height:1.4}
+.agent-history {flex:1;overflow:auto;overscroll-behavior:contain;padding:0 16px;min-height:0;scrollbar-width:thin}
+.agent-history article {padding:10px 12px;white-space:pre-wrap;line-height:1.48;margin:12px 0;max-width:94%}
+.agent-history article b {display:block;color:rgb(var(--accent));font-size:.88em;margin-bottom:3px}
+.agent-history .outgoing {background:rgba(var(--ink),.09);margin-left:auto;width:fit-content;border-radius:12px 4px 12px 12px}
+.agent-history .outgoing b {color:rgba(var(--ink),.7)}
+.agent-chat form:not([hidden]) {border-top:1px solid rgba(var(--ink),.14);display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:8px}
+.agent-chat :is(form small,.agent-suggest) {grid-column:1/-1}
+.agent-chat small:empty,.agent-chat .agent-back,.agent-chat [hidden] {display:none}
+.agent-chat .agent-send {padding:10px 18px;background:rgb(var(--accent));color:rgb(var(--glass));font-weight:bold}
+.agent-chat .agent-send:disabled {opacity:.45;cursor:default}
+@media(max-width:740px){
+  .sheet.agent-split:not([hidden]) {grid-template-columns:minmax(0,1fr)}
+  .agent-split.agent-reading :is(.rows,.agent-tools), .agent-split:not(.agent-reading) .agent-chat {display:none}
+  .agent-split.agent-reading .agent-chat {grid-column:1; border-left:0}
+  .agent-chat .agent-back {display:block;float:right;margin-left:6px}
+}
+@media(max-height:660px){
+  .sheet.agent-split:not([hidden]) {height:88dvh !important;bottom:6dvh !important}
+  .agent-split .agent-chat header,.agent-split .agent-chat form {padding:6px 10px}
+  .agent-chat .agent-actions button {min-height:28px;padding:4px 9px}
+  .agent-split > .note:not(.said) {max-height:3em;overflow:auto}
+}
+`;

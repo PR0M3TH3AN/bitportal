@@ -1035,6 +1035,8 @@ async function headset(shelf) {
   for (let n = 0; n < 10 && !(await whereIs(agentsTab)); n++) await pressOnMenu("tabs-right");
   const tab = await pressOnMenu(agentsTab);
   check("headset: the Agents tab, pointed at and pressed", tab && !!(await until(async () => ((await menu()).section === "agents" ? true : null), 8000)), await menu());
+  const cycle = await pressOnMenu("Provider · All") && await pressOnMenu("Provider · Codex") && await pressOnMenu("Provider · Claude");
+  check("headset: cycle providers with the controller and return to All", cycle && !!(await whereIs("Provider · All")), await menu());
   const SESSION_ROW = `${titles.saved}, Claude Code, stopped` + (runner ? " · ● New" : "");
   check("headset: the computer and its sessions, listed for the visitor", !!(await until(() => whereIs(SESSION_ROW), 30000)), await menu());
   await pressOnMenu(SESSION_ROW);
@@ -1090,14 +1092,24 @@ async function shellConversation() {
   await press(row(/^Ask your computers again/));
   check("asked again, signed in: the computer is online, with its four sessions", await until(async () => /laptop: online, 4 sessions/.test(await menuText()), 30000), { menu: (await menuText()).slice(0, 900), log: hostLog.slice(-600) });
   check("shown once: the room's own Agents keeps quiet under the shell's at a desk", (await row(/^Ask your computers again/).count()) === 1 && (await row(new RegExp(`^${titles.saved}`)).count()) === 1, await hud.locator("button:visible").allInnerTexts());
-  check("a saved Claude session: stopped", await until(() => row(`${titles.saved}, Claude Code, stopped`).first().isVisible(), 5000), await hud.locator("button:visible").allInnerTexts());
-  check("one the Claude app holds: working, in the Claude app", await row(`${titles.app}, Claude Code, working, in the Claude app`).first().isVisible());
-  check("a Codex thread", await row(new RegExp(`^${titles.cx}, Codex`)).first().isVisible());
-  check("one waiting on the visitor's answer: it asks you, and the tab says one needs them", (await row(`${titles.ask}, Claude Code, asks you, in a terminal`).first().isVisible()) && /Agents · 1 needs you/.test(await menuText()), (await menuText()).slice(0, 600));
+  check("a saved Claude session: stopped", await until(() => row(`${titles.saved}Claude Code, stopped`).first().isVisible(), 5000), await hud.locator("button:visible").allInnerTexts());
+  check("one the Claude app holds: working, in the Claude app", await row(`${titles.app}Claude Code, working, in the Claude app`).first().isVisible());
+  check("a Codex thread", await row(new RegExp(`^${titles.cx}Codex`)).first().isVisible());
+  check("one waiting on the visitor's answer: it asks you, and the tab says one needs them", (await row(`${titles.ask}Claude Code, asks you, in a terminal`).first().isVisible()) && /Agents · 1 needs you/.test(await menuText()), (await menuText()).slice(0, 600));
+
+  const search = hud.getByRole("searchbox", {name:"Search threads"});
+  await press(row(/^Codex \(1\)/));
+  check("menu: provider filter shows only Codex", await until(async () =>
+    await row(new RegExp(`^${titles.cx}`)).count() === 1 && await row(titles.saved).count() === 0, 4000));
+  await press(row(/^All \(4\)/));
+  await search.fill("menu text");
+  check("menu: search narrows the list to the matching thread", await until(async () =>
+    await row(new RegExp(`^${titles.saved}`)).count() === 1 && await row(titles.cx).count() === 0, 4000));
+  await search.fill("");
 
   // ---- Working: only what is working.
   await press(row(/^Working \(1\)/));
-  check("Working, pressed: only the session that is working", await until(async () => (await row(new RegExp(`^${titles.app}, Claude Code, working`)).count()) === 1 && (await row(titles.saved).count()) === 0, 5000));
+  check("Working, pressed: only the session that is working", await until(async () => (await row(new RegExp(`^${titles.app}Claude Code, working`)).count()) === 1 && (await row(titles.saved).count()) === 0, 5000));
   await press(row(/^All \(4\)/));
 
   // ---- A session, opened: a conversation, written in.
@@ -1107,6 +1119,33 @@ async function shellConversation() {
   check("it says where it is, and that what is written goes in as typed, privately, to that computer", await until(async () => /Claude Code on laptop/.test(await menuText()) && /privately, to that computer alone/.test(await menuText()), 5000), (await menuText()).slice(0, 900));
   check("its record comes with it, from its computer, newest first come: its last replies", await until(async () => /Done 12\./.test(await menuText()), 20000), (await menuText()).slice(0, 900));
   check("only as much as one page holds: what was sent in first isn't shown yet", !/Sent in an earlier prompt/.test(await menuText()), (await menuText()).slice(0, 900));
+  const listBesideChat = () => hud.locator(".agent-split").evaluate(sheet => {
+    const list = sheet.querySelector(".rows").getBoundingClientRect();
+    const chat = sheet.querySelector(".agent-chat").getBoundingClientRect();
+    return list.width > 220 && list.right <= chat.left + 1 && chat.width > list.width && chat.right <= innerWidth;
+  });
+  check("menu: native thread list stays on the left with the conversation on the right", await listBesideChat());
+  if (process.env.MENU_SHOT) await page.screenshot({path:process.env.MENU_SHOT});
+  await box.fill("Private to this session");
+  await press(row(new RegExp(`^${titles.cx}`)));
+  const otherBox = hud.locator(".agent-chat textarea");
+  check("menu: switching sessions keeps the draft private", await until(async () =>
+    !(await box.isVisible()) && await otherBox.inputValue() === "", 4000));
+  await press(row(new RegExp(`^${titles.saved}`)));
+  check("menu: the original conversation restores its own draft", await until(async () =>
+    await box.inputValue() === "Private to this session", 4000));
+  await box.fill("");
+  await page.setViewportSize({width:1024,height:576});
+  check("menu: a 16:9 panel keeps both panes and the composer", await listBesideChat() &&
+    await box.evaluate(e => e.getBoundingClientRect().bottom <= innerHeight));
+  if (process.env.MENU_SHOT) await page.screenshot({path:process.env.MENU_SHOT+"-wide.png"});
+  await page.setViewportSize({width:420,height:800});
+  check("menu: narrow screens show just the open conversation", await box.isVisible() && !await search.isVisible());
+  await press(hud.locator(".agent-back"));
+  check("menu: narrow screens can go back to thread selection", !await box.isVisible() && await search.isVisible());
+  await press(row(new RegExp(`^${titles.saved}`)));
+  await page.setViewportSize({width:1440,height:900});
+  check("menu: the conversation reopens without leaving the tab", await box.isVisible() && await listBesideChat());
   // Show earlier is a row of the session's in Agents, beside its choices and Wake: back to the tab, and pressed.
   await page.keyboard.press("Escape");
   await wait(400);
@@ -1184,7 +1223,10 @@ async function shellConversation() {
 
 try {
   check("the host starts, on the relay here, for the visitor alone", !!(await until(() => /on 1 relay/.test(hostLog), 30000)), hostLog.slice(-400));
-  if (process.argv.includes("--chat-only")) {
+  if (process.argv.includes("--menu-only")) {
+    console.log("Focused menu trial only. Run without flags for the full release trial.");
+    await shellConversation();
+  } else if (process.argv.includes("--chat-only")) {
     console.log("Focused chat trial only. The complete release trial runs without --chat-only.");
     // Supply the fresh reply normally written in the preceding shell conversation.
     fs.appendFileSync(SAVED, line({ type: "assistant", timestamp: iso(Date.now()), message: { role: "assistant", model: "small", content: [{ type: "text", text: "The gate passed." }] } }));

@@ -314,3 +314,21 @@ headset keyboard, review the transcript and press **Send**. Enter adds a line in
 The page never starts recording on this path. The keyboard controls its own speech processing.
 Other browsers keep Web Speech where available and offer keyboard input on failure.
 Verify the actual keyboard opening, microphone and draft on a physical Quest before claiming headset support.
+
+### In-world layout and follow-ups · 19 December 2026
+
+Keep the menu tabs, glass and native controls. A desktop sheet puts provider filters, search, recent
+and grouped threads on the left, with history, actions and a per-thread draft on the right.
+Narrow windows switch between panes. The VR console keeps the kit's adjacent conversation and
+controller targets, with provider, activity and search controls above the sessions.
+
+Owner feedback to preserve across implementation:
+- Return starts a new line. Require an explicit Send, and distinguish a draft transcript, queued
+  delivery, a started turn, completion and failure. Retain text on failure.
+- Brave on mobile reports mic denial and desktop Brave reports an unreachable service. Quest
+  keyboard dictation worked where the web API failed. Give a working fallback without silently
+  changing who processes voice.
+- Copy each whole user or agent message and individual code blocks.
+- Offer Queue and Steer only when supported by the actual runner/provider. Never silently queue a steer.
+- Show remaining subscription usage, reset and exhausted states in chat and the account area.
+  Report unavailable data honestly. A context window is not a subscription allowance.

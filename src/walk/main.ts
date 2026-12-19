@@ -597,7 +597,12 @@ async function start(): Promise<void> {
   });
   // One menu, never two (the kit's menu-keeper): the room's own where nobody above has it; none where the page
   // above has; and asked again each time the room's own is mounted, so one that arrives late is put away unseen.
-  const hud = keepMenu(controls, above, (only) => mountMenu(portHere(controls), only ? { only } : {}));
+  let attachAgents: ((menu: ReturnType<typeof mountMenu>) => void) | undefined;
+  const hud = keepMenu(controls, above, (only) => {
+    const menu = mountMenu(portHere(controls), only ? { only } : {});
+    if (!only) attachAgents?.(menu);
+    return menu;
+  });
   // Not waited for. Where nobody above answers (opened as a page of its own, it is known at once; in the page that
   // keeps the screen while that page has no menu, after the kit's short wait), the room's own menu comes up beside
   // everything else that is starting, and the room is no slower to come up for having asked.
@@ -2509,6 +2514,8 @@ async function start(): Promise<void> {
     // Under the shell at a desk, the shell's menu has Agents over every world: this room's then shows it in a headset.
     quiet: () => inShell() && !renderer.xr.isPresenting,
   });
+  attachAgents = agentsHere.tab.mount;
+  if (hud.own) attachAgents(hud.own);
   setInterval(() => {
     if (!document.hidden && (renderer.xr.isPresenting ? xrConsole.section === "agents" : !inShell() && hud.own?.tab === "agents"))
       agentsHere.agents.looking();
