@@ -455,7 +455,13 @@ async function agentsPage() {
   await ctx.addInitScript(() => {
     window.SpeechRecognition = window.webkitSpeechRecognition = class {
       static async available() { return "available"; }
-      start() {}
+      start() {
+        window.recognitionStarts = (window.recognitionStarts || 0) + 1;
+        if (window.denyVoice) {
+          this.onerror({ error: "not-allowed" });
+          this.onend();
+        }
+      }
       stop() {
         this.onresult({ resultIndex: 0, results: [Object.assign([{ transcript: "Move the arch" }], { isFinal: true })] });
         this.onend();
@@ -564,6 +570,7 @@ async function agentsPage() {
   check("page: Escape leaves the thread list available", await hud.locator("#groups").isVisible());
   await press(hud.locator("[data-kind=codex]"));
   check("page: Codex shows only the Codex thread", await hud.locator("[data-thread]").count() === 1 && await row(titles.cx).first().isVisible());
+  await page.evaluate(() => { window.nswp = { navigate() {} }; });
   // Open an existing long-titled thread. A visible field alone doesn't prove the Send button fits.
   await row(titles.cx).first().click();
   const reply = (text) => hud.locator("#lines .agent").filter({ hasText: text });
@@ -604,6 +611,25 @@ async function agentsPage() {
   await page.setViewportSize({ width: 480, height: 760 });
   await content.getByRole("button", {name:"Preview SVG"}).first().click({timeout:5000});
   await content.locator(".art svg circle").waitFor({timeout:5000});
+  const draft = hud.locator("#draft");
+  const mic = hud.locator("#voice");
+  const micState = () => mic.evaluate(e => ({
+    label:e.textContent.trim(), focused:document.activeElement?.id, starts:window.recognitionStarts,
+    help:document.querySelector("#voice-help").textContent
+  }));
+  const beforeKeyboard = calls().filter(c => c.step === "turn").length;
+  await draft.fill("Raise the arch");
+  await draft.press("End");
+  await mic.click();
+  check("BitBrowser: focus the existing draft without starting Web Speech", await draft.evaluate(e =>
+    document.activeElement === e && e.value === "Raise the arch" && !window.recognitionStarts) &&
+    (await micState()).label === "Keyboard mic" && /microphone on your keyboard/.test(await hud.locator("#voice-help").innerText()), await micState());
+  await page.keyboard.insertText(" by 10 cm");
+  await draft.press("Enter");
+  check("BitBrowser: keyboard dictation and Enter leave an editable draft for Send",
+    (await draft.inputValue()).trim() === "Raise the arch by 10 cm" && !await hud.locator("#voice-help").innerText() &&
+    await hud.locator("#send").isEnabled() && calls().filter(c => c.step === "turn").length === beforeKeyboard);
+  await page.evaluate(() => { delete window.nswp; });
   const followUp = "Raise the arch over the Cathedral door by 10 cm.";
   await hud.locator("#draft").fill(followUp);
   const send = hud.locator("#send");
@@ -661,6 +687,13 @@ async function agentsPage() {
   check("page: dictation stops reading and shows listening", await until(async () => await page.evaluate(() => !window.spoken && document.querySelector("#voice").getAttribute("aria-pressed") === "true"), 4500));
   await hud.locator("#voice").click();
   check("page: dictation makes an editable draft without sending", await until(async () => (await hud.locator("#draft").inputValue()) === "Move the arch", 4000) && calls().filter(c => c.step === "turn").length === beforeVoice);
+  await page.evaluate(() => { window.denyVoice = true; });
+  await mic.click();
+  check("page: denied voice offers the keyboard without discarding the draft",
+    (await micState()).label === "Keyboard mic" && /Keyboard mic/.test(await hud.locator("#voice-help").innerText()), await micState());
+  await mic.click();
+  check("page: fallback press focuses the draft without asking for the mic again",
+    await draft.evaluate(e => document.activeElement === e && e.value === "Move the arch" && window.recognitionStarts === 2));
   const picker = page.waitForEvent("filechooser", { timeout: 5000 });
   await hud.locator("#attach").click();
   await (await picker).setFiles({ name: "note.txt", mimeType: "text/plain", buffer: Buffer.from("Raise by 10 cm") });

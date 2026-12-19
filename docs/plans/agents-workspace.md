@@ -305,3 +305,12 @@ policy and private-message renewal limits still apply. Agents stores no password
    Pair a view capture with the world identifier, camera pose, selected object and stroke geometry.
 4. [Thread worktrees](https://github.com/pingdotgg/t3code/blob/main/docs/user/README.md).
    Show each task's branch and computer before starting simultaneous edits.
+
+### Quest dictation · 19 December 2026
+
+The owner sent a message from BitBrowser using keyboard dictation after the page microphone failed.
+In the dedicated BitBrowser panel, **Keyboard mic** focuses the draft. Tap the microphone on the
+headset keyboard, review the transcript and press **Send**. Enter adds a line in BitBrowser.
+The page never starts recording on this path. The keyboard controls its own speech processing.
+Other browsers keep Web Speech where available and offer keyboard input on failure.
+Verify the actual keyboard opening, microphone and draft on a physical Quest before claiming headset support.

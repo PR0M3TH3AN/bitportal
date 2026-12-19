@@ -1,3 +1,4 @@
+import { inBitBrowser } from "../shared/shell-way.js";
 import { richText } from "./rich.js";
 import { shortNpub } from "@nswp/core";
 import { askFor, quietVault } from "../shared/session.js";
@@ -24,6 +25,11 @@ export function threads(agents: Agents, settings: () => void) {
   const form = draft.form!;
   const status = el("status");
   const mic = button("voice");
+  const voiceHelp = el("voice-help");
+  let keyboardFallback = false;
+  // BitBrowser's keyboard dictation is separate from the page's Web Speech service.
+  const keyboardMic = () => inBitBrowser() || keyboardFallback ||
+    !("SpeechRecognition" in window || "webkitSpeechRecognition" in window);
   const send = button("send");
   const machines = el<HTMLSelectElement>("machines");
   let machine = "";
@@ -75,8 +81,11 @@ export function threads(agents: Agents, settings: () => void) {
   function stopAudio() {
     speech.stop();
     clearTimeout(timer);
-    voice?.cancel();
+    const old = voice;
     voice = undefined;
+    old?.cancel();
+    voiceHelp.textContent = "";
+    keyboardFallback = false;
     loading = false;
   }
   draft.maxLength = AGENTS_MOST_TEXT;
@@ -267,7 +276,7 @@ export function threads(agents: Agents, settings: () => void) {
       : hint || (s.remote ? "Send uses Claude Remote Control." : "");
     const listening = voice?.state === "listening";
     mic.setAttribute("aria-pressed", String(listening));
-    mic.querySelector("span")!.textContent = listening ? "Stop" : voice?.state === "asking" ? "Allow voice" : "Dictate";
+    mic.querySelector("span")!.textContent = keyboardMic() ? "Keyboard mic" : listening ? "Stop" : voice?.state === "asking" ? "Allow voice" : "Dictate";
     mic.disabled = loading || voice?.state === "working" || pending.has(key);
     button("attach").disabled = pending.has(key);
     draftButtons(can, key);
@@ -443,6 +452,7 @@ export function threads(agents: Agents, settings: () => void) {
   button("accept").onclick = () => useSuggestion(true);
   draft.oninput = () => {
     updateInk();
+    if (keyboardMic()) voiceHelp.textContent = "";
     if (!selected) return;
     if (draft.value) suggest.hidden = true;
     if (draft.value) drafts.set(selected.key, draft.value);
@@ -451,7 +461,8 @@ export function threads(agents: Agents, settings: () => void) {
     draftButtons(!!s && s.remote === selected.remote && s.can.includes("send"), selected.key);
   };
   draft.onkeydown = e => {
-    if (e.key === "Enter" && !e.shiftKey && !e.isComposing) {
+    // A headset keyboard may finish a dictated entry with Enter. Require a deliberate Send.
+    if (e.key === "Enter" && !e.shiftKey && !e.isComposing && !inBitBrowser()) {
       e.preventDefault();
       if (!send.disabled && !e.repeat) form.requestSubmit();
     }
@@ -548,9 +559,21 @@ export function threads(agents: Agents, settings: () => void) {
     };
     file.click();
   };
+  function offerKeyboard(reason: string) {
+    stopAudio();
+    keyboardFallback = true;
+    voiceHelp.textContent = reason + " Tap Keyboard mic or type.";
+    draw();
+  }
   mic.onclick = async () => {
     if (!selected || form.hidden) return;
     speech.stop();
+    if (keyboardMic()) {
+      // Keep focus synchronous with the press so a headset can show its keyboard.
+      voiceHelp.textContent = "Tap the microphone on your keyboard. Review the text, then tap Send.";
+      draft.focus();
+      return;
+    }
     const current = generation;
     if (!voice) {
       loading = true;
@@ -558,18 +581,14 @@ export function threads(agents: Agents, settings: () => void) {
       try {
         const { createVoice } = await import("nswp-sdk/three");
         if (current !== generation) return;
-        voice = createVoice({ storage: null });
+        const active = voice = createVoice({ storage: null });
         voice.subscribe(() => {
-          if (current !== generation) return;
+          if (current !== generation || voice !== active) return;
           clearTimeout(timer);
           if (voice?.state === "working" || voice?.state === "listening") timer = setTimeout(() => {
-            if (current !== generation) return;
-            if (voice?.state === "listening") mic.click();
-            else {
-              stopAudio();
-              hint = "No transcript received. Try the keyboard microphone or type.";
-              draw();
-            }
+            if (current !== generation || voice !== active) return;
+            if (voice.state === "listening") mic.click();
+            else offerKeyboard("No transcript received.");
           }, voice.state === "working" ? 6000 : 30000);
           draw();
         });
@@ -580,25 +599,29 @@ export function threads(agents: Agents, settings: () => void) {
           const timeout = setTimeout(done, 1200);
         });
       } catch {
-        if (current === generation) hint = "Voice is unavailable. Use the keyboard.";
+        if (current === generation) offerKeyboard("Dictation is unavailable.");
       } finally {
         if (current === generation) { loading = false; draw(); }
       }
     }
     if (current !== generation || document.hidden || !voice || form.hidden) return;
+    const active = voice;
     try { voice.toggle({
-      say: message => { if (current === generation) { hint = message; draw(); } },
+      say: message => {
+        if (current !== generation || voice !== active) return;
+        if (message && active.state === "idle") return offerKeyboard(message);
+        voiceHelp.textContent = message;
+        draw();
+      },
       onText: words => {
-        if (current !== generation || form.hidden) return;
+        if (current !== generation || voice !== active || form.hidden) return;
         const next = [draft.value.trimEnd(), words].filter(Boolean).join(" ");
         if (next.length > draft.maxLength) { hint = "Your draft is full. Send or shorten it first."; draw(); return; }
         draft.value = next;
         draft.dispatchEvent(new Event("input"));
       },
     }); } catch {
-      stopAudio();
-      hint = "Couldn’t start dictation. Try your keyboard microphone.";
-      draw();
+      offerKeyboard("Couldn’t start dictation.");
     }
   };
   const pause = () => {

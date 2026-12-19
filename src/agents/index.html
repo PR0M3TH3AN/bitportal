@@ -66,7 +66,8 @@
         <select id="model" aria-label="Model for the next message" hidden></select>
         <section id="drawing" aria-label="Drawing preview"></section>
         <div id="outgoing" class="attachment" hidden></div>
-        <textarea rows="2" id="draft" aria-label="Message" placeholder="Message"></textarea>
+        <small id="voice-help" role="status"></small>
+        <textarea rows="2" aria-describedby="voice-help" id="draft" aria-label="Message" placeholder="Message"></textarea>
         <div>
           <input id="file" type="file" accept=".txt,.md,.json,.svg,.obj,.png,.jpeg,.jpg,.webp,.gif,.mp3,.wav,.webm,.m4a,.ogg,.mp4" hidden>
           <button type="button" id="attach" aria-label="Attach a file or Forge drawing" title="Pictures, audio or video under 2 MB, text, small SVG or OBJ files, or a Forge drawing">

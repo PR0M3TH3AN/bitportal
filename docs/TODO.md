@@ -29,7 +29,8 @@ waits for. A finished item becomes `- [x]` in the pull request that finishes it.
 - [ ] Repeat on a physical Quest in the Cathedral with BitLogin and the paired computer.
 - [ ] Verify same-thread replies with running Claude Desktop before enabling writes.
 - [ ] Capture, replay and resolve spatial comments in Forge and every world.
-- [ ] Review dictated drafts and verify headset speech recognition.
+- [x] Route BitBrowser’s Agents page to keyboard dictation and keep the draft for explicit Send. Offer the keyboard after Web Speech fails elsewhere.
+- [ ] Verify the keyboard mic button, transcript placement and explicit Send on a physical Quest. Evaluate direct native dictation in BitBrowser separately.
 - [x] Read replies aloud with distinct local CHIMERA profiles, stop and local browser fallback.
 - [x] Send encrypted temporary media from the dedicated client and open a runner export. Require 24-hour retention on both ends.
 - [ ] Add recording controls, native agent file selection and full in-world media controls. Qualify on actual phone and headset hardware.
