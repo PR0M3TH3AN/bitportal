@@ -520,7 +520,7 @@ export function addAgentsControls(controls: Controls, o: AgentsTabOptions): Agen
       });
     }
     if (split) pane!.update({ owner:me, selected:open, session:open ? a.session(open.host,open.session) : undefined,
-      filter:show, query, counts, matches:entries.length, actions });
+      filter:show, query, counts, matches:entries.length, actions, usage:open ? a.detail?.(open.host,open.session)?.usage : undefined });
     if (browsing && views.length) {
       if (folder) category("Back to recent",folder,sections.recent.length,-2);
       if (sections.starred.length && folder !== "stars") category("★ Starred","stars",sections.starred.length,-3);

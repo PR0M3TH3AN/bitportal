@@ -16,7 +16,13 @@ waits for. A finished item becomes `- [x]` in the pull request that finishes it.
 - [x] Add a focused standalone chat test alongside the full Agents trial.
 - [ ] Bring rich in-world previews to the headset HUD with the kit. Evaluate textured GLB support and local preview limits.
 - [ ] Verify remembered access across a Brave restart and Quest sleep with an actual BitLogin account.
-- [ ] Evaluate an encrypted offline queue, steering, per-turn diffs, annotations and branch selection for parallel tasks.
+- [x] Support explicit Codex steering when the runner can reach the active turn. Show when a connection only queues.
+- [x] Copy messages and code in the Agents site. Keep Return for newlines and require Send for drafts.
+- [x] Show reported account limits and reset times. Let the owner refresh Codex usage on a compatible computer.
+- [x] Add opt-in local English dictation on an equipped computer with draft and receipt feedback.
+- [ ] Verify mobile Brave microphone access and headset dictation with the actual paired computer.
+- [ ] Verify an active steer in a dedicated desktop thread, and check Claude usage reporting with a real provider limit event.
+- [ ] Evaluate an encrypted offline queue, per-turn diffs, annotations and branch selection for parallel tasks.
 - [x] Show thread previews and sync status. Load roughly 20 conversation entries on open, with bounded automatic paging and manual earlier history.
 - [x] Dedicated phone, desktop and BitBrowser interface with its own sign-in screen and home-screen launch. Keep the world menu intact.
 
@@ -24,7 +30,7 @@ waits for. A finished item becomes `- [x]` in the pull request that finishes it.
 - [x] Pair BitAgents and reconcile the encrypted computer list between browsers. Offer Find my computers on a new device.
 - [x] Choose all computers or a single computer. Review and forward one reply to another eligible thread.
 - [ ] Check the updated sync on the original Android Brave profile and two physical runners. Test the private peer channels and their expiry in a personal inbox.
-- [ ] Group threads and filter by provider in the headset and on desktop.
+- [x] Group threads and filter by provider in the headset and on desktop.
 - [x] Open a saved Codex thread from the standalone 480-pixel panel and verify one reply on the same laptop thread.
 - [ ] Repeat on a physical Quest in the Cathedral with BitLogin and the paired computer.
 - [ ] Verify same-thread replies with running Claude Desktop before enabling writes.

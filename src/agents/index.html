@@ -49,7 +49,10 @@
       </button>
       <div><strong id="title">Choose a thread</strong><div id="detail"></div></div>
     </header>
-    <div id="recent" hidden><span role="status"></span><button type="button" hidden>Retry</button></div>
+    <div id="activity">
+      <div id="allowance" role="status" hidden><span></span> <button id="refresh-usage" type="button" hidden>Refresh usage</button></div>
+      <div id="recent" hidden><span role="status"></span><button type="button" hidden>Retry</button></div>
+    </div>
     <div id="record" tabindex="0" aria-label="Message history">
       <button id="earlier" hidden>Show earlier</button>
       <div id="lines"></div>
@@ -65,9 +68,11 @@
         <button type="button" id="accept">Send</button>
       </div>
       <form hidden>
+        <select id="delivery" aria-label="Delivery mode" hidden><option value="queue">Queue</option><option value="steer">Steer current turn</option></select>
         <select id="model" aria-label="Model for the next message" hidden></select>
         <section id="drawing" aria-label="Drawing preview"></section>
         <div id="outgoing" class="attachment" hidden></div>
+        <button id="local-voice" type="button" hidden>Dictate on computer</button>
         <small id="voice-help" role="status"></small>
         <textarea rows="2" aria-describedby="voice-help" id="draft" aria-label="Message" placeholder="Message"></textarea>
         <div>

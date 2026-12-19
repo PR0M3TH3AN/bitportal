@@ -12,6 +12,8 @@ describe("the shared backlog, as Agents reads it (nswp-agents D347)", () => {
     expect(readItem(item({ pr: "https://github.com/PR0M3TH3AN/forge/pull/7" }))!.pr).toBe("https://github.com/PR0M3TH3AN/forge/pull/7");
     expect(readItem(item({ priority: 9 }))!.priority).toBe(3);
     expect(readList({ ok: true, total: 3, items: [item(), { nonsense: 1 }] })).toMatchObject({ total: 3, items: [{ id: "0123456789ab" }] });
+    expect(readList({ok:true,items:[item()],next:"0123456789ab"})?.next).toBe("0123456789ab");
+    expect(readList({ok:true,items:[item()],next:"wrong"})?.next).toBeUndefined();
     expect(readList({ ok: false, why: "this computer doesn't keep the backlog" })).toBeNull();
   });
   it("groups by area, then status and priority", () => {

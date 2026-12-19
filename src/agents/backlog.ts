@@ -31,17 +31,25 @@ export function backlogView(agents: Agents, owner: () => string | null) {
   const form = dialog.querySelector<HTMLFormElement>("#backlog-add")!;
   let items: BacklogItem[] = [];
   let total = 0;
+  let next: string | undefined;
+  let sequence = 0;
   const say = (t: string) => (status.textContent = t);
   state.replaceChildren(new Option("Every status", ""), ...STATUSES.map((s) => new Option(s[0]!.toUpperCase() + s.slice(1), s)));
 
-  async function load() {
-    drawRoster();
+  async function load(after?:string) {
+    const request = ++sequence;
+    const account = owner();
+    if (!after) drawRoster();
     say("Asking your computers…");
-    const r = await agents.backlog?.({ op: "list" });
+    const r = await agents.backlog?.({ op: "list", ...(after ? {after} : {}) });
+    if (account !== owner() || request !== sequence || !dialog.open) return;
     if (!r?.answered) return say(r?.why || "No computer answered. Is one of them on?");
     const l = readList(r.content);
     if (!l) return say(r.why || "The answer couldn't be read.");
-    items = l.items;
+    const seen = new Set(items.map(i=>i.id));
+    if (after && l.items.some(i=>seen.has(i.id))) return say("Backlog changed. Refresh the list.");
+    items = after ? items.concat(l.items) : l.items;
+    next = l.next;
     total = l.total;
     const areas = [...new Set(items.map((i) => i.area))].sort();
     const was = area.value;
@@ -150,6 +158,7 @@ export function backlogView(agents: Agents, owner: () => string | null) {
       for (const it of list) sec.append(itemRow(it));
       out.push(sec);
     }
+    if (next) out.push(button("Load more",()=>load(next)));
     body.replaceChildren(...out);
   }
   area.onchange = state.onchange = draw;
@@ -181,6 +190,7 @@ export function backlogView(agents: Agents, owner: () => string | null) {
       out.push(make("p", 'None of your computers takes part yet. Add "backlog": {} to a computer\'s host.json and restart its runner.'));
       return box.replaceChildren(...out);
     }
+    out.push(make("p","The people and computers you choose can read item text. Relay filters can expose names, public keys, item IDs and actions."));
     out.push(make("h3", "Computers that act for you"));
     for (const v of views) {
       const l = make("label");
@@ -253,6 +263,19 @@ export function backlogView(agents: Agents, owner: () => string | null) {
   }
 
   return {
+    reset() {
+      sequence++;
+      dialog.close();
+      items = [];
+      total = 0;
+      next = undefined;
+      form.reset();
+      area.replaceChildren();
+      state.selectedIndex = 0;
+      roster.querySelector("div")!.replaceChildren();
+      body.replaceChildren();
+      say("");
+    },
     open() {
       say("");
       dialog.showModal();

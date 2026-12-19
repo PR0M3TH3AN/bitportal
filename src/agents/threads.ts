@@ -1,3 +1,6 @@
+import { allowance, readUsage, type Usage } from "../shared/agent-usage.js";
+import { copyMessage } from "./copy.js";
+import { computerMic } from "./dictate.js";
 import { inBitBrowser } from "../shared/shell-way.js";
 import { richText } from "./rich.js";
 import { shortNpub } from "@nswp/core";
@@ -28,6 +31,40 @@ export function threads(agents: Agents, settings: () => void) {
   const form = draft.form!;
   const status = el("status");
   const mic = button("voice");
+  const delivery = el<HTMLSelectElement>("delivery");
+  const budget = el("allowance");
+  const refresh = button("refresh-usage");
+  const remaining = new Map<string,Usage>();
+  const refreshing = new Set<string>();
+  const failedUsage = new Set<string>();
+  refresh.onclick = async () => {
+    if (!selected || !owner || agents.session(selected.host,selected.id)?.kind !== "codex") return;
+    const {host} = selected;
+    const account = owner;
+    const v = agents.computers().find(c => c.host.pubkey === host && c.host.owner === account && c.codexUsage);
+    if (!v || refreshing.has(host)) return;
+    refreshing.add(host);
+    failedUsage.delete(host);
+    draw();
+    try {
+      const answer = await agents.ask(v.host,"usage",{},15000);
+      if (owner !== account) return;
+      const u = answer.ok && readUsage(answer.content.usage);
+      if (u) remaining.set(host,u);
+      else failedUsage.add(host);
+    } catch {
+      if (owner === account) failedUsage.add(host);
+    } finally {
+      if (owner === account) { refreshing.delete(host); draw(); }
+    }
+  };
+  let turn = "";
+  let receipt = "";
+  let keyboardReady = false;
+  delivery.onchange = () => {
+    turn = delivery.value === "steer" && selected ? agents.detail?.(selected.host,selected.id)?.steerTurn ?? "" : "";
+    draw();
+  };
   const voiceHelp = el("voice-help");
   let keyboardFallback = false;
   // BitBrowser's keyboard dictation is separate from the page's Web Speech service.
@@ -85,7 +122,21 @@ export function threads(agents: Agents, settings: () => void) {
     for (const b of filters) b.setAttribute("aria-pressed", String(b.dataset.kind === filter));
     choose(host, s);
   });
+  function insertTranscript(words:string) {
+    const text = [draft.value.trimEnd(), words].filter(Boolean).join(" ");
+    if (text.length > draft.maxLength) {
+      voiceHelp.textContent = "Transcript won’t fit. Shorten the draft first.";
+      return;
+    }
+    draft.value = text;
+    draft.dispatchEvent(new Event("input"));
+    voiceHelp.textContent = "Transcribed · review your draft, then tap Send.";
+  }
+  const local = computerMic(agents,()=>selected?.host,button("local-voice"),message=>{voiceHelp.textContent=message;},insertTranscript,draw);
+  button("local-voice").onclick = () => { speech.stop(); void local.press(); };
   function stopAudio() {
+    local.cancel();
+    keyboardReady = false;
     speech.stop();
     clearTimeout(timer);
     const old = voice;
@@ -140,6 +191,9 @@ export function threads(agents: Agents, settings: () => void) {
     generation++;
     stopAudio();
     selected = null;
+    turn = receipt = budget.querySelector("span")!.textContent = "";
+    budget.hidden = delivery.hidden = true;
+    delivery.value = "queue";
     recent.hidden = true;
     recent.querySelector("span")!.textContent = "";
     agents.close();
@@ -248,7 +302,7 @@ export function threads(agents: Agents, settings: () => void) {
   }
   function draftButtons(can: boolean, key: string) {
     button("copy-draft").disabled = !draft.value.trim();
-    send.disabled = !can || (!draft.value.trim() && !attachment) || pending.has(key) ||
+    send.disabled = !can || local.busy() || (!draft.value.trim() && !attachment) || pending.has(key) ||
       voice?.state === "listening" || voice?.state === "working";
   }
   function draw() {
@@ -284,10 +338,42 @@ export function threads(agents: Agents, settings: () => void) {
     const listening = voice?.state === "listening";
     mic.setAttribute("aria-pressed", String(listening));
     mic.querySelector("span")!.textContent = keyboardMic() ? "Keyboard mic" : listening ? "Stop" : voice?.state === "asking" ? "Allow voice" : "Dictate";
-    mic.disabled = loading || voice?.state === "working" || pending.has(key);
+    local.paint(loading || pending.has(key) || !!voice && voice.state !== "idle");
+    mic.disabled = local.busy() || loading || voice?.state === "working" || pending.has(key);
     button("attach").disabled = pending.has(key);
     draftButtons(can, key);
     const info = agents.detail?.(host, id) ?? {};
+    const fresh = s.kind === "codex" ? remaining.get(host) : undefined;
+    const usage = allowance(fresh && fresh.at >= (info.usage?.at ?? 0) ? fresh : info.usage);
+    refresh.hidden = s.kind !== "codex" || !agents.computers().some(v => v.host.pubkey === host && v.codexUsage);
+    refresh.disabled = refreshing.has(host) || !!offline;
+    refresh.textContent = refreshing.has(host) ? "Checking…" : failedUsage.has(host) ? "Refresh failed · Retry" : "Refresh usage";
+    budget.hidden = false;
+    budget.classList.toggle("limited",usage.limited);
+    const budgetText = provider(s) + " · " + usage.text;
+    const report = budget.querySelector("span")!;
+    if (report.textContent !== budgetText) report.textContent = budgetText;
+    const supportsSteer = can && s.kind === "codex" && s.state === "working" && !!info.steerTurn;
+    delivery.hidden = !turn && !(can && s.state === "working" && (s.kind === "codex" || s.remote));
+    delivery.options[1].disabled = !supportsSteer;
+    delivery.options[0].text = supportsSteer || turn ? "Queue" : "Queue only";
+    delivery.options[1].text = supportsSteer ? "Steer current turn" : "Steer unavailable";
+    delivery.title = supportsSteer ? "Queue a follow-up or steer the current turn" :
+      s.kind === "codex" ? "The runner needs an active Codex control connection to steer." : "This Claude connection supports queued messages only.";
+    delivery.disabled = pending.has(key);
+    if (turn && (!supportsSteer || turn !== info.steerTurn || attachment)) {
+      status.textContent = "Steering unavailable. Choose Queue or review the active turn.";
+      send.disabled = true;
+    }
+    if (receipt && !turn && can) {
+      const lines = agents.lines(host,id);
+      const i = lines.map(l=>l.text === receipt && !!(l.sent || l.who === "you")).lastIndexOf(true);
+      if (i >= 0) {
+        const note = lines.slice(i+1).reverse().find(l => l.who === "note" && l.of && l.of === lines[i].of);
+        if (lines[i].sent === "here") status.textContent = "Delivered · confirmed in the conversation.";
+        else if (note) status.textContent = note.text;
+      }
+    }
     if (info.model) el("detail").textContent += " · " + info.model;
     const choices = info.models ?? [];
     const next = JSON.stringify(choices);
@@ -297,7 +383,7 @@ export function threads(agents: Agents, settings: () => void) {
     }
     model.hidden = !can || !choices.length;
     model.disabled = pending.has(key);
-    if (can && model.value) status.textContent = "Next message uses " + model.value + ". Your provider’s rates may differ.";
+    if (can && model.value && !turn && !pending.has(key)) status.textContent = "Next message uses " + model.value + ". Your provider’s rates may differ.";
     suggest.hidden = !!attachment || !can || !!offline || !!draft.value || pending.has(key) || !!voice && voice.state !== "idle" ||
       s.state === "working" || s.state === "asks" || !info.suggestion || info.suggestion === used.get(key);
     el("prompt").textContent = suggest.hidden ? "" : info.suggestion!;
@@ -415,6 +501,10 @@ export function threads(agents: Agents, settings: () => void) {
         tools.append(read, ask);
         row.append(tools);
       }
+      if (line.who !== "note" && display.trim()) {
+        const copy = copyMessage(display);
+        (row.querySelector(".reply-tools") ?? row).append(copy);
+      }
       fragment.append(row);
     }
     documents = nextDocuments;
@@ -474,7 +564,11 @@ export function threads(agents: Agents, settings: () => void) {
   button("accept").onclick = () => useSuggestion(true);
   draft.oninput = () => {
     updateInk();
-    if (keyboardMic()) voiceHelp.textContent = "";
+    receipt = "";
+    if (keyboardReady) {
+      keyboardReady = false;
+      voiceHelp.textContent = "Draft updated · review before sending.";
+    }
     if (!selected) return;
     if (draft.value) suggest.hidden = true;
     if (draft.value) drafts.set(selected.key, draft.value);
@@ -482,13 +576,7 @@ export function threads(agents: Agents, settings: () => void) {
     const s = agents.session(selected.host, selected.id);
     draftButtons(!!s && s.remote === selected.remote && s.can.includes("send"), selected.key);
   };
-  draft.onkeydown = e => {
-    // A headset keyboard may finish a dictated entry with Enter. Require a deliberate Send.
-    if (e.key === "Enter" && !e.shiftKey && !e.isComposing && !inBitBrowser()) {
-      e.preventDefault();
-      if (!send.disabled && !e.repeat) form.requestSubmit();
-    }
-  };
+  draft.enterKeyHint = "enter";
   form.onsubmit = async e => {
     e.preventDefault();
     if (!selected || send.disabled || form.hidden) return;
@@ -498,6 +586,9 @@ export function threads(agents: Agents, settings: () => void) {
     const value = draft.value;
     const account = owner;
     const choice = model.value;
+    const steer = turn;
+    if (steer && (attachment || choice || agents.detail?.(host,id)?.steerTurn !== steer)) { draw(); return; }
+    voiceHelp.textContent = receipt = "";
     const oldSuggestion = agents.detail?.(host, id)?.suggestion;
     if (oldSuggestion) used.set(key, oldSuggestion);
     pending.add(key);
@@ -520,7 +611,7 @@ export function threads(agents: Agents, settings: () => void) {
           words = [value,tail].filter(Boolean).join("\n\n");
         } catch { return { ok:false, said:"Couldn’t confirm a temporary upload. Message not sent." }; }
       }
-      return agents.send(host, id, words, choice || undefined);
+      return agents.send(host, id, words, choice || undefined,steer || undefined);
     };
     const result = await deliver().catch(() => ({ ok: false, said: "Check the conversation before retrying." }));
     if (owner !== account) return;
@@ -528,6 +619,11 @@ export function threads(agents: Agents, settings: () => void) {
     if (result.ok && drafts.get(key) === value) drafts.delete(key);
     if (selected?.key !== key) return;
     hint = result.said;
+    if (result.ok) {
+      receipt = value.trim();
+      delivery.value = "queue";
+      turn = "";
+    }
     if (result.ok && draft.value === value) draft.value = "";
     if (result.ok && item && item === attachment) removeFile();
     if (result.ok) model.value = "";
@@ -591,6 +687,7 @@ export function threads(agents: Agents, settings: () => void) {
     if (!selected || form.hidden) return;
     speech.stop();
     if (keyboardMic()) {
+      keyboardReady = true;
       // Keep focus synchronous with the press so a headset can show its keyboard.
       voiceHelp.textContent = "Tap the microphone on your keyboard. Review the text, then tap Send.";
       draft.focus();
@@ -628,19 +725,20 @@ export function threads(agents: Agents, settings: () => void) {
     }
     if (current !== generation || document.hidden || !voice || form.hidden) return;
     const active = voice;
+    let transcribed = false;
     try { voice.toggle({
       say: message => {
         if (current !== generation || voice !== active) return;
-        if (message && active.state === "idle") return offerKeyboard(message);
+        if (!message && transcribed) return;
+        if (message && active.state === "idle") return offerKeyboard(message.includes("allowed") ?
+          "Speech recognition was blocked. Check site and device microphone permissions or use your keyboard." : message);
         voiceHelp.textContent = message;
         draw();
       },
       onText: words => {
         if (current !== generation || voice !== active || form.hidden) return;
-        const next = [draft.value.trimEnd(), words].filter(Boolean).join(" ");
-        if (next.length > draft.maxLength) { hint = "Your draft is full. Send or shorten it first."; draw(); return; }
-        draft.value = next;
-        draft.dispatchEvent(new Event("input"));
+        transcribed = true;
+        insertTranscript(words);
       },
     }); } catch {
       offerKeyboard("Couldn’t start dictation.");
@@ -658,6 +756,10 @@ export function threads(agents: Agents, settings: () => void) {
     if (owner !== account) {
       owner = account;
       used.clear();
+      backlog.reset();
+      remaining.clear();
+      refreshing.clear();
+      failedUsage.clear();
       drafts.clear();
       pending.clear();
       library.reset();

@@ -332,3 +332,28 @@ Owner feedback to preserve across implementation:
 - Offer Queue and Steer only when supported by the actual runner/provider. Never silently queue a steer.
 - Show remaining subscription usage, reset and exhausted states in chat and the account area.
   Report unavailable data honestly. A context window is not a subscription allowance.
+
+### Combined review with Duet, 19 December
+
+Portal #593 and #594 work with runner #207 plus the protocol 6 changes. The native console
+now asks the headset keyboard for text and keeps the current thread open through Cancel.
+The standalone client copies full messages and code, keeps Return for a newline, and labels
+draft, relay acceptance and conversation receipt separately. A draft still needs Send.
+
+Use the keyboard microphone if Web Speech fails. With a compatible paired computer, a separate
+button explains where an English clip goes before recording. The browser needs microphone
+permission. Cancelling or changing threads discards pending input. No clip is sent as chat text.
+
+Usage comes from reported account windows and structured limit errors. Refresh usage asks the
+selected computer for its signed-in Codex account. Check the timestamp when comparing machines.
+A working thread with a matching Codex control connection can accept Steer. A stale turn fails
+without a queue retry. Claude Remote Control offers queued delivery. No credentials are cached
+by this feature. No provider subscription is inferred from conversation length.
+
+The backlog shows one encrypted page at a time. Load more follows the last delivered item.
+The roster and action tags disclose names, IDs, public keys and operations to relays. Item
+content is shared with the configured readers. No live roster, job, import or export is implied
+by a branch review. Check actual runner quotas, source counts and duplicate titles before any
+import. Preserve completed and held source labels. Keep one active claim by default.
+Open integration work includes owner-signed proposals via BitLogin, private Blossom exports,
+and access from sandboxed agents through an approved runner. Keep automated playtesting on hold.

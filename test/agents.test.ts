@@ -151,7 +151,7 @@ const vaultOf = (sk: Uint8Array): AgentsVault => ({
 });
 
 /** A relay in memory, and a host on it that answers as the hosts do (agents-hosts.md): sealed by its own key. */
-function standIns(o: { paged?: boolean; authFirst?: boolean; authLate?: boolean; compute?: boolean } = {}) {
+function standIns(o: { paged?: boolean; authFirst?: boolean; authLate?: boolean; legacy?: boolean; compute?: boolean } = {}) {
   const stored: core.NostrEvent[] = [];
   const subs: { ws: AgentsSocket & { deliver(m: unknown[]): void }; id: string; p: string }[] = [];
   const heard: { verb: string; content: Record<string, unknown> }[] = [];
@@ -190,6 +190,7 @@ function standIns(o: { paged?: boolean; authFirst?: boolean; authLate?: boolean;
     }
     // What it has, and a named job (nswp-agents D346): a run's first word, a line while it runs, then its end.
     if (o.compute && verb === "resources") await reply(rumor.pubkey, "result", { ok: true, host: "laptop", resources: { at: now(), os: { platform: "linux" }, cpu: { cores: 8, load: [1, 1, 1], busy: 0.125 }, memory: { totalMB: 32768, freeMB: 16384 }, gpus: [], disk: { totalGB: 500, freeGB: 200 }, tools: { node: "22.1.0" }, repos: [{ name: "bitportal", folder: "/home/x/bitportal" }], running: { turns: 0, jobs: 0 }, most: { turns: 4, jobs: 2 } } }, rumor.id);
+    if (o.legacy && verb === "status") await reply(rumor.pubkey,"result",{ok:true,protocol:3},rumor.id);
     if (o.compute && verb === "status") await reply(rumor.pubkey, "result", { ok: true, host: "laptop", version: "0.5.0 (D348)", protocol: 5, backlog: { runner: true, agents: [] } }, rumor.id);
     if (o.compute && verb === "backlog" && content.op === "list") await reply(rumor.pubkey, "result", { ok: true, total: 1, leaseMinutes: 30, items: [{ id: "0123456789ab", title: "Hand menu", area: "Forge", priority: 1, status: "ready", checks: ["opens"], body: "", requester: "owner", created: 1, updated: 1, rev: 1 }] }, rumor.id);
     if (o.compute && verb === "jobs") await reply(rumor.pubkey, "result", { ok: true, host: "laptop", jobs: [{ name: "gate", label: "The gate", repo: "bitportal", minutes: 30, needs: {} }], runs: [] }, rumor.id);
@@ -255,6 +256,15 @@ const until = async (f: () => boolean, ms = 3000) => {
 
 describe("a whole exchange with a computer, sealed for real", () => {
   const hosts = () => [{ pubkey: HOST, owner: OWNER, name: "A computer", relays: ["wss://relay.stand-in.test"], addedAt: 1 }];
+  it("does not send jobs or resources to pre-compute hosts", async () => {
+    const s = standIns({legacy:true});
+    const agents = createAgents({ me:()=>OWNER, vault:async()=>vaultOf(OWNER_SK), hosts, relays:()=>[], socket:s.socket });
+    agents.start();
+    agents.looking();
+    expect(await until(()=>!!agents.computers()[0]?.noCompute)).toBe(true);
+    expect(s.heard.some(m=>["resources","jobs"].includes(m.verb))).toBe(false);
+    agents.stop();
+  });
   it("hears what a computer has and its named jobs, and follows a run to its end (nswp-agents D346)", async () => {
     const s = standIns({ compute: true });
     const agents = createAgents({ me: () => OWNER, vault: async () => vaultOf(OWNER_SK), hosts, relays: () => [], socket: s.socket });
@@ -329,7 +339,7 @@ describe("a whole exchange with a computer, sealed for real", () => {
     expect(agents.asking()).toBe(1);
     expect(sessionWords(v.state!.sessions[0]!, false)).toBe("Saved: the menu text, Claude Code, stopped");
 
-    expect(await agents.send(HOST, SESSION, "Run the gate, please.")).toEqual({ ok: true, said: "" });
+    expect(await agents.send(HOST, SESSION, "Run the gate, please.")).toEqual({ ok: true, said: "Sent to the relay. Waiting for your computer." });
     expect(s.heard.find((h) => h.verb === "send")?.content).toEqual({ session: SESSION, text: "Run the gate, please." });
     expect(await until(() => agents.lines(HOST, SESSION).some((l) => l.text === "It has finished its turn."))).toBe(true);
     expect(agents.lines(HOST, SESSION).map((l) => [l.who, l.text])).toEqual([

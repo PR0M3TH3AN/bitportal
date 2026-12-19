@@ -248,3 +248,13 @@
 #backlog label { display: block; margin: 8px 0; }
 #backlog form[method=dialog] { display: flex; justify-content: flex-end; gap: 12px; margin-top: 12px; }
 #backlog-status:empty { display: none; }
+
+#threads button.copy-message, #threads button#local-voice {display:block;color:var(--quiet);font-size:15px;padding:4px 0;min-height:38px}
+#threads button.copy-message:hover, #threads button#local-voice {color:var(--lit)}
+#threads button#local-voice[hidden], #threads #delivery[hidden], #allowance[hidden] {display:none}
+#allowance {font-size:14px;color:var(--quiet);padding:4px 16px;overflow-wrap:anywhere}
+#allowance.limited {color:#ffba7d;font-weight:600}
+#threads #delivery {background:var(--bitportal-raised);color:inherit;padding:8px;border:1px solid var(--hairline);max-width:100%}
+#voice-help:not(:empty) {display:block;color:var(--lit);padding:6px 2px}
+#threads #refresh-usage {min-height:32px;padding:3px 9px;font-size:inherit}
+#threads #refresh-usage[hidden] {display:none}

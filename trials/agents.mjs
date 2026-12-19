@@ -617,6 +617,11 @@ async function agentsPage() {
     label:e.textContent.trim(), focused:document.activeElement?.id, starts:window.recognitionStarts,
     help:document.querySelector("#voice-help").textContent
   }));
+  await page.evaluate(() => { Object.defineProperty(navigator,"clipboard",{configurable:true,value:{writeText:async text => {window.copied = text;}}}); });
+  await content.getByRole("button",{name:"Copy code"}).first().click();
+  check("chat: copying code excludes controls", await page.evaluate(()=>window.copied==="const height = 4;"));
+  await content.locator("..").getByRole("button",{name:"Copy message"}).first().click();
+  check("chat: copying a reply includes its Markdown source", await page.evaluate(()=>window.copied.includes("const height = 4;") && window.copied.includes("```")));
   const beforeKeyboard = calls().filter(c => c.step === "turn").length;
   await draft.fill("Raise the arch");
   await draft.press("End");
@@ -627,7 +632,7 @@ async function agentsPage() {
   await page.keyboard.insertText(" by 10 cm");
   await draft.press("Enter");
   check("BitBrowser: keyboard dictation and Enter leave an editable draft for Send",
-    (await draft.inputValue()).trim() === "Raise the arch by 10 cm" && !await hud.locator("#voice-help").innerText() &&
+    (await draft.inputValue()) === "Raise the arch by 10 cm\n" && /Draft updated/.test(await hud.locator("#voice-help").innerText()) &&
     await hud.locator("#send").isEnabled() && calls().filter(c => c.step === "turn").length === beforeKeyboard);
   await page.evaluate(() => { delete window.nswp; });
   const followUp = "Raise the arch over the Cathedral door by 10 cm.";
@@ -644,6 +649,8 @@ async function agentsPage() {
   check("page: its reply arrives once in place with one send", await until(async () =>
     await reply("Raised it 10 cm.").count() === 1 && (await hud.locator("#lines").innerText()).split(followUp).length === 2 &&
     !(await hud.locator("#draft").inputValue()), 20000) && followUps().length === 1);
+  await hud.locator("#lines article.user, #lines article.you").filter({hasText:followUp}).last().getByRole("button",{name:"Copy message"}).click();
+  check("chat: copy my whole message", await page.evaluate(()=>window.copied) === followUp);
   check("chat: an open drawing survives a new reply", await content.locator(".art svg circle").isVisible());
   await press(hud.locator("[data-kind=claude]"));
   check("page: Claude shows all three Claude sessions", await hud.locator("[data-thread]").count() === 3 && !(await row(titles.cx).count()));
@@ -687,6 +694,12 @@ async function agentsPage() {
   check("page: dictation stops reading and shows listening", await until(async () => await page.evaluate(() => !window.spoken && document.querySelector("#voice").getAttribute("aria-pressed") === "true"), 4500));
   await hud.locator("#voice").click();
   check("page: dictation makes an editable draft without sending", await until(async () => (await hud.locator("#draft").inputValue()) === "Move the arch", 4000) && calls().filter(c => c.step === "turn").length === beforeVoice);
+  check("page: a successful transcript explicitly asks for review", /Transcribed/.test(await hud.locator("#voice-help").innerText()));
+  await draft.press("End");
+  await draft.press("Enter");
+  check("page: plain Enter inserts a newline on a writable thread without sending",
+    (await draft.inputValue()) === "Move the arch\n" && calls().filter(c => c.step === "turn").length === beforeVoice);
+  await draft.press("Backspace");
   await page.evaluate(() => { window.denyVoice = true; });
   await mic.click();
   check("page: denied voice offers the keyboard without discarding the draft",
@@ -757,7 +770,7 @@ async function agentsPage() {
   await hud.locator("#draft").fill("Draft for Desktop");
   await hud.locator("#draft").press("Enter");
   check("page: desktop draft, same-session link, no unverified send", await hud.locator("#remote").isVisible() &&
-    await hud.locator("#draft").inputValue() === "Draft for Desktop" && await hud.locator("#send").isDisabled() &&
+    await hud.locator("#draft").inputValue() === "Draft for Desktop\n" && await hud.locator("#send").isDisabled() &&
     await hud.locator("#recheck").isVisible() && !calls().some(c => c.id === ids.app && c.step === "turn"));
   await press(row(new RegExp(`^${titles.saved}`)));
   check("page: unsent draft restored only to its thread", await hud.locator("#draft").inputValue() === "Only for this conversation");
@@ -1045,6 +1058,20 @@ async function headset(shelf) {
   const conversation = await until(async () => { const st = await chatState(); return st.chat && st.chat !== "none" && st.write ? st : null; }, 10000);
   check("headset: a session, pointed at and pressed, opens as a conversation beside the menu, with a place to write", !!conversation, await chatState());
   check("headset: and the session is marked open, with Wake beside it", (await menu()).buttons.includes(`${titles.saved}, Claude Code, stopped, open`), await menu());
+  // After the session opens. Drive the real keyboard with controller presses.
+  const keyboard = () => ev(() => window.__bitportalTest.panels.keyboard.info());
+  const started = calls().filter((c) => c.step === "turn").length;
+  const write = await pressOnMenu("chat:write");
+  check("headset: Write opens the keyboard for this session", write && await until(async () => {
+    const k = await keyboard();
+    return k.open && k.title.includes(titles.saved);
+  }, 6000), await keyboard());
+  const cancel = await ev(() => window.__bitportalTest.panels.keyboard.pointOf("kb:cancel")?.toArray());
+  if (cancel) await pointAndPress(cancel);
+  check("headset: Cancel restores the same private conversation and sends nothing", !!cancel &&
+    await until(async () => !(await keyboard()).open && (await chatState()).chat === "letters" &&
+      (await menu()).open && (await menu()).buttons.includes(`${titles.saved}, Claude Code, stopped, open`), 6000) &&
+    calls().filter((c) => c.step === "turn").length === started, await keyboard());
   const turnsBefore = calls().filter((c) => c.id === ids.saved && c.step === "turn").length;
   const pinned = await pressOnMenu("Pin my view to the next message");
   check("headset: the pinned view can be removed and pinning alone sends nothing",
@@ -1161,6 +1188,10 @@ async function shellConversation() {
   const room = page.frame({ url: /\/walk\// });
   check("the world leaves the pointer free while writing after Show earlier", room && await room.evaluate(() => !document.pointerLockElement));
   check("the conversation takes the keyboard", await press(box) && await box.evaluate((field) => field.matches(":focus")));
+  await page.keyboard.type("first");
+  await page.keyboard.press("Enter");
+  check("menu: Enter inserts a line without sending",await box.inputValue() === "first\n");
+  await box.fill("");
   await page.keyboard.type(WORDS);
   check("the whole draft reaches the composer before sending", await box.inputValue() === WORDS);
   check("Send is pressed in the conversation", await press(hud.getByRole("button", { name: "Send", exact: true })));

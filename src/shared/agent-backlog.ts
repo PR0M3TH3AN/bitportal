@@ -66,10 +66,10 @@ export function readItem(v: unknown): BacklogItem | null {
 }
 
 /** A runner's `list` answer: the items, how many in all, and how many of the relays answered. */
-export function readList(c: Record<string, unknown>): { items: BacklogItem[]; total: number; leaseMinutes: number; relays: number; answered: number; enough: boolean } | null {
+export function readList(c: Record<string, unknown>): { items: BacklogItem[]; next?:string; total: number; leaseMinutes: number; relays: number; answered: number; enough: boolean } | null {
   if (c.ok !== true || !Array.isArray(c.items)) return null;
   const items = c.items.map(readItem).filter((x): x is BacklogItem => !!x);
-  return { items, total: num(c.total) || items.length, leaseMinutes: num(c.leaseMinutes), relays: num(c.relays), answered: num(c.relaysAnswered), enough: c.enough === true };
+  return { items, ...(typeof c.next === "string" && c.next === items.at(-1)?.id ? {next:c.next} : {}), total: num(c.total) || items.length, leaseMinutes: num(c.leaseMinutes), relays: num(c.relays), answered: num(c.relaysAnswered), enough: c.enough === true };
 }
 
 export const BITRELAY = "wss://relay.bitblocks.network";

@@ -1,3 +1,5 @@
+import { copyMessage } from "../agents/copy.js";
+import { allowance, type Usage } from "./agent-usage.js";
 import type { Controls, Hud, UiAction } from "nswp-sdk/ui";
 import type { AgentSession } from "./agents-format.js";
 
@@ -17,6 +19,7 @@ interface View {
   filter: Filter;
   counts: Record<Filter,number>;
   matches: number;
+  usage?: Usage;
   actions: UiAction[];
 }
 
@@ -104,12 +107,7 @@ export function agentsPane(menu: Hud, filter: (show: Filter, query: string) => v
     edit();
     draft.focus();
   };
-  draft.onkeydown = e => {
-    if (e.key === "Enter" && !e.shiftKey && !e.isComposing) {
-      e.preventDefault();
-      if (!e.repeat && !send.disabled) form.requestSubmit();
-    }
-  };
+  draft.enterKeyHint = "enter";
   for (const field of [draft,search]) field.addEventListener("keydown", e => {
     if (e instanceof KeyboardEvent && e.key === "Escape") { e.preventDefault(); menu.setOpen(false); }
   });
@@ -180,7 +178,7 @@ export function agentsPane(menu: Hud, filter: (show: Filter, query: string) => v
     for (const child of actions.querySelectorAll("button")) if (!keep.has(child)) child.remove();
     const name = session.title || "Untitled thread";
     title.textContent = name;
-    lead.textContent = c.lead?.(name) ?? "";
+    lead.textContent = (c.lead?.(name) ?? "") + " · " + allowance(view.usage).text;
     draft.setAttribute("aria-label","Write to " + name);
     draft.maxLength = c.limit ?? 2000;
     status.textContent = session.remote !== selected.remote ? "Destination changed. Reopen the thread." : notices.get(key) ?? "";
@@ -197,6 +195,7 @@ export function agentsPane(menu: Hud, filter: (show: Filter, query: string) => v
         const item = el("article",l.who === "Sent in" || l.who.startsWith("Sent from here") || l.who === "Command" ? "outgoing" : "");
         item.dataset.key = l.key;
         item.append(el("b","",l.who === name ? (session.kind === "codex" ? "Codex" : "Claude") : l.who),el("div","",l.text));
+        if (l.text) item.append(copyMessage(l.text));
         return item;
       }));
       last = stamp;
@@ -231,7 +230,7 @@ export function agentsPane(menu: Hud, filter: (show: Filter, query: string) => v
 const styles = `
 .agent-tools, .agent-chat {display:none}
 .sheet.agent-split:not([hidden]) {
-  width:min(1180px,96vw); height:min(76dvh,780px,calc(100dvh - 154px)) !important;
+  z-index:10; width:min(1180px,96vw); height:min(76dvh,780px,calc(100dvh - 154px)) !important;
   max-height:none; display:grid; grid-template-columns:clamp(280px,32%,380px) minmax(0,1fr);
   grid-template-rows:auto auto minmax(0,1fr) auto auto auto auto;
 }
@@ -268,6 +267,7 @@ const styles = `
 .agent-chat form:not([hidden]) {border-top:1px solid rgba(var(--ink),.14);display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:8px}
 .agent-chat :is(form small,.agent-suggest) {grid-column:1/-1}
 .agent-chat small:empty,.agent-chat .agent-back,.agent-chat [hidden] {display:none}
+.agent-chat button.copy-message {display:block;font-size:.82em;color:rgba(var(--ink),.75);border:none;background:transparent;padding:4px 0;min-height:30px}
 .agent-chat .agent-send {padding:10px 18px;background:rgb(var(--accent));color:rgb(var(--glass));font-weight:bold}
 .agent-chat .agent-send:disabled {opacity:.45;cursor:default}
 @media(max-width:740px){
