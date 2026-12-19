@@ -41,6 +41,14 @@ waits for. A finished item becomes `- [x]` in the pull request that finishes it.
 - [ ] Test the Linux runner on a clean account and verify installer, migrations and removal.
 - [ ] Browse older local threads and recover from sleep or reconnect across worlds and BitBrowser.
 - [ ] Test BitRelay inbox activation, privacy, retention and sustained traffic on both sides.
+- [x] Show each computer's hardware (cores and load, memory, GPUs, disk, toolchains, repositories) and its named jobs, and place a job or a new session on the best one (nswp-agents D346).
+- [x] Show an agent's request for a job, a new session or a summary of the computers under its reply; nothing runs until Approve.
+- [ ] Check Hardware and jobs on the laptop and desktop: the desktop's GPU shows, a named job runs on the computer it picks, its lines and its end show, and Stop works. Waits for each computer's host on nswp-agents D346 and a job in its host.json.
+- [ ] Look at Hardware and jobs and a request card in BitBrowser and on a phone (no DOM test covers the layout).
+- [x] Show the shared backlog by area and status, set its roster (signed here), add items, mark them ready or done, release a claim, and start a session on the best computer with an item handed to it (nswp-agents D348, no keeper).
+- [ ] Check the backlog live: the roster signed by BitLogin's signer (kind 30441 may need its permission), the laptop and desktop as runners, an agent claims a ready item, a second is refused, one relay of three down, and Backlog with only one computer on. Waits for nswp-agents D348 hosts and mailboxes, and for BitRelay to take the backlog's kinds.
+- [ ] Read the backlog straight from the relays (read only, opened by the visitor's signer) when none of their computers is on.
+- [ ] Teach agents the request line: add it to the Sessions channel's and mailbox's instructions, or the owner's agent instructions. Waits for the owner's word.
 
 ### Other work
 

@@ -39,6 +39,8 @@
     <div id="groups"></div>
     <details id="copies" hidden><summary>Agent messages</summary><small>Signed copies. Check the sender before trusting a message.</small><div></div></details>
     <button id="computers">Computers<small id="visit-badge" hidden> · This visit only</small></button>
+    <button id="hardware">Hardware and jobs</button>
+    <button id="backlog-open">Backlog</button>
   </aside>
   <section id="chat" aria-label="Conversation">
     <header>
@@ -82,6 +84,33 @@
       </form>
     </footer>
   </section>
+  <dialog id="compute" aria-labelledby="compute-title">
+    <h2 id="compute-title">Hardware and jobs</h2>
+    <p class="compute-intro">What each computer has, the jobs you named on them, and a new session on the best one. Nothing runs until you press.</p>
+    <div id="compute-body"></div>
+    <p id="compute-status" role="status"></p>
+    <form method="dialog"><button type="button" id="compute-refresh">Refresh</button><button>Close</button></form>
+  </dialog>
+  <dialog id="backlog" aria-labelledby="backlog-title">
+    <h2 id="backlog-title">Backlog</h2>
+    <p class="compute-intro">Shared by your computers and agents on your relays. Agents can take only items you mark ready, one agent each.</p>
+    <details id="backlog-roster"><summary>Who takes part</summary><div></div></details>
+    <div class="backlog-filters"><select id="backlog-area" aria-label="Area"></select><select id="backlog-state" aria-label="Status"></select></div>
+    <div id="backlog-body"></div>
+    <details id="backlog-new"><summary>Add an item</summary>
+      <form id="backlog-add">
+        <label>Title<input name="title" maxlength="160" required></label>
+        <label>Area<input name="area" maxlength="40" placeholder="Forge, BitLogin, worlds"></label>
+        <label>Priority<select name="priority"><option value="0">0, most urgent</option><option value="1">1</option><option value="2" selected>2</option><option value="3">3</option></select></label>
+        <label>What it is<textarea name="body" rows="3" maxlength="4000"></textarea></label>
+        <label>Done when (one check a line)<textarea name="checks" rows="3"></textarea></label>
+        <label><input type="checkbox" name="ready"> Ready for agents now</label>
+        <button>Add</button>
+      </form>
+    </details>
+    <p id="backlog-status" role="status"></p>
+    <form method="dialog"><button type="button" id="backlog-refresh">Refresh</button><button>Close</button></form>
+  </dialog>
   <dialog id="consult" aria-labelledby="peer-title">
     <h2 id="peer-title">Ask another agent</h2>
     <label>Send to<select aria-label="Destination thread"></select></label>

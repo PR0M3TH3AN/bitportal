@@ -153,7 +153,8 @@ export function addAgentsControls(controls: Controls, o: AgentsTabOptions): Agen
     const display = (line: { who: string; text: string }) => {
       const old = cached.get(line);
       if (old?.raw === line.text) return old.text;
-      const plain = line.text.replace(/^\{"bitagentsFile":.*$/gm, "[Encrypted attachment · open in the Agents panel]");
+      const plain = line.text.replace(/^\{"bitagentsFile":.*$/gm, "[Encrypted attachment · open in the Agents panel]")
+        .replace(/^\{"bitagentsRequest":.*$/gm, "[A request for a job or a session · approve it in the Agents panel]");
       const text = line.who === "agent" ? plainReply(plain) || plain : plain;
       cached.set(line, { raw: line.text, text });
       return text;
