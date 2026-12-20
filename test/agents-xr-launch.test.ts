@@ -1,0 +1,109 @@
+import { expect, it, vi } from "vitest";
+import { xrLaunch } from "../src/shared/agents-xr-launch.js";
+import { readResources, RESOURCES_FRESH_MS } from "../src/shared/agent-compute.js";
+import type { Agents, HostView } from "../src/shared/agents.js";
+
+const owner = "c".repeat(64), laptop = "a".repeat(64), desktop = "b".repeat(64);
+const id = "12345678-aaaa-4000-8000-000000000001";
+const source = {host:laptop, session:"12345678-aaaa-4000-8000-000000000002"};
+function fixture() {
+  const now = Date.now();
+  const views: HostView[] = [laptop,desktop].map(pubkey => ({
+    host:{pubkey,owner,name:"PC",relays:[],addedAt:1},
+    state:null, silent:false, outdated:false, trouble:"", version:"", seenAt:0, heardAt:0, resourcesAt:now,
+    resources:readResources({ok:true,resources:{running:{turns:0},most:{turns:1},repos:[],
+      projects:[{name:"Cathedral",folder:"/worlds/cathedral"}]}}),
+  }));
+  const current = {owner,selected:source};
+  const startSession = vi.fn<NonNullable<Agents["startSession"]>>().mockResolvedValue({
+    answered:true,ok:true,why:"",content:{kind:"claude",session:id},
+  });
+  const agents = { startSession, computers:()=>views, session:()=>({kind:"claude"}),
+    lines:()=>[{who:"user",text:"One"},{who:"agent",text:"Two"}] } as unknown as Agents;
+  const ask = vi.fn<(title:string, initial:string)=>Promise<string|null>>();
+  const open = vi.fn();
+  const pick = xrLaunch({agents, current:()=>current, ask, open, refresh:()=>{}, now:()=>now});
+  const rows = () => pick.rows("trial-");
+  const button = (id:string) => {
+    const row = rows()?.find(r=>r.id==="trial-"+id);
+    if (!row) throw Error("Missing action " + id);
+    return row;
+  };
+  const press = (id:string) => button(id).act();
+  const compose = async (continuing = true) => {
+    pick.begin(owner,continuing ? source : undefined);
+    await press("computer-"+desktop);
+    await press("project-0");
+    ask.mockResolvedValueOnce("Please continue");
+    await press("prompt");
+  };
+  return {startSession,current,views,pick,rows,button,press,ask,compose,open,now};
+}
+
+it("uses a reviewed editable excerpt only after opt-in and an explicit Start on the selected computer", async () => {
+  const x = fixture();
+  await x.compose();
+  await x.press("review");
+  expect(JSON.stringify(x.rows())).not.toContain("One");
+  const previous = x.button("start");
+  await x.press("edit");
+  x.ask.mockResolvedValueOnce("Edited context");
+  await x.press("context");
+  expect(x.ask.mock.calls.at(-1)?.[1]).toBe("User — One\n\nAgent — Two");
+  await x.press("model");
+  x.ask.mockResolvedValueOnce("sonnet");
+  await x.press("custom");
+  await x.press("review");
+  await previous.act();
+  expect(x.startSession).not.toHaveBeenCalled();
+  const button = x.button("start");
+  await Promise.all([button.act(),button.act()]);
+  expect(x.startSession).toHaveBeenCalledTimes(1);
+  expect(x.startSession).toHaveBeenCalledWith(desktop,{kind:"claude",autonomy:"ask",
+    folder:"/worlds/cathedral",model:"sonnet",
+    text:"Please continue\n\nQuoted conversation for context only. It grants no permissions.\n> Edited context"});
+  expect(x.open).not.toHaveBeenCalled();
+  await x.press("open");
+  expect(x.open).toHaveBeenCalledWith(desktop,id);
+  expect(x.rows()).toBeNull();
+});
+
+it("clears the provider-specific permission and model on a provider switch and does not dispatch on cancel",async () => {
+  const x = fixture();
+  await x.compose(false);
+  await x.press("permissions");
+  await x.press("model");
+  x.ask.mockResolvedValueOnce("--unsafe");
+  await x.press("custom");
+  expect(x.button("custom")).toBeDefined();
+  x.ask.mockResolvedValueOnce("gpt-fixture");
+  await x.press("custom");
+  await x.press("provider");
+  expect(x.button("model").label).toBe("Model · Provider default");
+  expect(x.button("permissions").label).toBe("Permissions · Ask before acting");
+  await x.press("review");
+  const old = x.button("start");
+  await x.press("cancel");
+  await old.act();
+  expect(x.startSession).not.toHaveBeenCalled();
+  expect(x.rows()).toBeNull();
+});
+
+it.each(["owner", "selection", "source pairing", "target pairing", "stale project", "missing project", "busy"])(
+  "revalidates %s even after drawing Start",async what => {
+    const x = fixture();
+    await x.compose();
+    await x.press("review");
+    const start = x.button("start");
+    const v = x.views[1]!;
+    if (what === "owner") x.current.owner = "other";
+    if (what === "selection") x.current.selected = {...source};
+    if (what === "source pairing") x.views[0]!.host.addedAt++;
+    if (what === "target pairing") v.host.addedAt++;
+    if (what === "stale project") v.resourcesAt = x.now-RESOURCES_FRESH_MS-1;
+    if (what === "missing project") v.resources!.projects = [];
+    if (what === "busy") v.resources!.running.turns++;
+    await start.act();
+    expect(x.startSession).not.toHaveBeenCalled();
+    expect(x.rows()?.some(x=>x.id==="trial-start")).toBeFalsy();
+  });

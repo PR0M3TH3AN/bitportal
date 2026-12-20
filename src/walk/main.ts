@@ -2524,6 +2524,7 @@ async function start(): Promise<void> {
     relays: () => settings.relays,
     presenting: () => renderer.xr.isPresenting,
     ask: (title, value) => (panels ? panels.keyboard.ask({ title, value, maxLength: 300 }) : Promise.resolve(null)),
+    xrAgentsVisible: () => renderer.xr.isPresenting && xrConsole.open && xrConsole.section === "agents",
     // Under the shell at a desk, the shell's menu has Agents over every world: this room's then shows it in a headset.
     quiet: () => inShell() && !renderer.xr.isPresenting,
   });

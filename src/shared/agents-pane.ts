@@ -1,3 +1,5 @@
+import { interactionPanel } from "./agent-interaction.js";
+import type { OpenQuestion } from "./agent-questions.js";
 import type { exportActions } from "../agents/downloads.js";
 import { commandPicker, slash, type Commands } from "./agent-commands.js";
 import { messageHeading } from "./agent-time.js";
@@ -25,6 +27,7 @@ export interface Selection {
 }
 interface View {
   owner: string;
+  review?: OpenQuestion;
   selected: Selection | null;
   session?: AgentSession | null;
   query: string;
@@ -81,7 +84,9 @@ export function agentsPane(menu: Hud, filter: (show: Filter, query: string) => v
   const status = el("small");
   status.setAttribute("role","status");
   form.append(status,suggest,draft,send);
-  pane.append(head,history,form);
+  const panel = interactionPanel();
+  let shownReview: OpenQuestion|undefined;
+  pane.append(head,history,panel.element,form);
   const empty = el("small","","No matching threads");
   tools.append(providers,search,states,empty);
   rows.before(tools);
@@ -155,7 +160,7 @@ export function agentsPane(menu: Hud, filter: (show: Filter, query: string) => v
     const target = view?.selected;
     const key = thread;
     const account = owner;
-    if (!target || !key || !visible() || send.disabled || pending.has(key)) return;
+    if (!target || view?.review || !key || !visible() || send.disabled || pending.has(key)) return;
     picker.reset();
     const words = draft.value;
     const prior = target.conversation.suggestion?.();
@@ -180,7 +185,11 @@ export function agentsPane(menu: Hud, filter: (show: Filter, query: string) => v
   function draw() {
     const active = !!view && visible();
     sheet!.classList.toggle("agent-split",active);
-    if (!active || !view) return;
+    if (!active || !view) {
+      panel.clear();
+      shownReview = undefined;
+      return;
+    }
     if (search.value !== view.query) search.value = view.query;
     for (const {value,label,b} of buttons) {
       b.textContent = label + " (" + view.counts[value] + ")";
@@ -199,13 +208,23 @@ export function agentsPane(menu: Hud, filter: (show: Filter, query: string) => v
       reading = !!key;
     }
     sheet!.classList.toggle("agent-reading",reading && !!key);
-    form.hidden = !key;
+    form.hidden = !key || !!view.review;
+    const current = key ? view.review : undefined;
+    if (changed || current !== shownReview) {
+      panel.clear();
+      shownReview = current;
+    }
     if (!key || !selected || !session) {
       title.textContent = "Choose a thread";
       lead.textContent = "Select a conversation to read and reply.";
       history.replaceChildren();
       return;
     }
+    if (current) panel.update(current.request, async (id, answers) => {
+      if (!visible() || view?.selected !== selected || view.review !== current)
+        return {answered:false,ok:false,why:"Reopen the thread to review this request.",content:{}};
+      return current.submit(id,answers);
+    });
     const c = selected.conversation;
     const keep = new Set<HTMLElement>();
     for (const action of view.actions) {
@@ -248,6 +267,7 @@ export function agentsPane(menu: Hud, filter: (show: Filter, query: string) => v
         if (l.text) item.append(copyMessage(l.text));
         return item;
       }));
+      selected.files.restore(history);
       rendered = next;
       last = stamp;
       if (atEnd) history.scrollTop = history.scrollHeight;
@@ -265,6 +285,8 @@ export function agentsPane(menu: Hud, filter: (show: Filter, query: string) => v
     select() { reading = true; },
     update(next: View | null) {
       if (owner !== (next?.owner ?? "")) {
+        panel.clear();
+        shownReview = undefined;
         owner = next?.owner ?? "";
         picker.reset();
         drafts.clear(); pending.clear(); notices.clear(); used.clear();
@@ -277,7 +299,7 @@ export function agentsPane(menu: Hud, filter: (show: Filter, query: string) => v
       view = next;
       draw();
     },
-    dispose() { observer.disconnect(); tools.remove(); pane.remove(); sheet.classList.remove("agent-split","agent-reading"); },
+    dispose() { panel.clear(); observer.disconnect(); tools.remove(); pane.remove(); sheet.classList.remove("agent-split","agent-reading"); },
   };
 }
 
@@ -306,6 +328,7 @@ const styles = `
 .agent-chat textarea {resize:vertical;max-height:16dvh}
 .agent-split .agent-chat {grid-area:2/2/4/3;display:flex;flex-direction:column;min-height:0;min-width:0;border-left:1px solid rgba(var(--accent),.25);background:rgba(var(--glass),.45);overflow-wrap:anywhere}
 .agent-chat header,.agent-chat form {padding:12px 16px;overflow:auto;max-height:34%;flex:none}
+.agent-chat > .agent-interaction {flex:none;min-height:0;max-height:56%;overflow:auto;margin:4px 8px 8px}
 .agent-chat header {border-bottom:1px solid rgba(var(--ink),.14)}
 .agent-chat header b {display:block;font-size:1.22em}
 .agent-chat .agent-actions {display:flex;overflow-x:auto;gap:6px;padding-top:8px;scrollbar-width:thin}

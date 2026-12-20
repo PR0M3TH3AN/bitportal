@@ -17,6 +17,10 @@ import { knownGuest, onSignedInChange, readSignedIn, signIn, signInHost } from "
 import { loadSettings } from "../shared/settings.js";
 import { readAddLink, type AddLink } from "../shared/agent-hosts.js";
 import { startSync } from "../shared/sync-run.js";
+import { inBitBrowser } from "../shared/shell-way.js";
+
+// Presentation only. The same page, pairing, controls and permission checks run in either browser.
+if (inBitBrowser()) document.body.dataset.agentsSurface = "bitbrowser";
 
 const SECTION = "agents";
 
@@ -110,7 +114,7 @@ const up = (): void => {
   // Keep the existing chat mounted. All signing still requires a fresh grant.
   const keepingChat = askingForAgentFiles() && account === previousAccount && !document.getElementById("threads")!.hidden;
   const available = !!account && !pairing && (!needsAllow() || keepingChat) && asks().includes("messages") &&
-    home.agents.computers().some(v => v.state?.sessions.length || v.state?.browse);
+    home.agents.computers().some(v => v.state?.sessions.length || v.state?.browse || (v.state && v.resources));
   if (!available) managing = false;
   const show = available && !managing;
   showSetup(!show, previousAccount !== account);

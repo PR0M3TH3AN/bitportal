@@ -10,7 +10,22 @@ waits for. A finished item becomes `- [x]` in the pull request that finishes it.
 - [ ] Verify particle crossings on a physical Quest 3S in BitBrowser. Compare 20 warm and cold trips with legacy travel at the same refresh rate. Record missed frames, memory, temperature and time to usable input. Check both eyes while turning, backing out, refusing and retrying.
 
 ### [Agents in VR](plans/agents-workspace.md)
+- [x] Share the chat workspace and controls across the site, the in-world flat Agents tab and the BitBrowser panel, with distinct local styling.
+- [x] Add a native immersive picker for New thread, Continue in…, project search and model choice.
+- [x] Provide a wrist-menu recording review, separate computer dictation, usage refresh, copy and hardware information on supported sessions.
+- [ ] Close remaining immersive differences including file picking, rich previews, job execution and backlog controls. Verify voice, permissions and controller navigation on a real headset.
+- [ ] Keep approvals recoverable only while a live, authenticated provider request can still be answered.
+- [ ] Preview per-turn changes in isolated worktrees and relate them to a world revision and spatial annotations before any selective restore.
+- [x] Offer recent or exact model IDs for a new thread, and an editable, opt-in text continuation across computers, projects and providers.
+- [x] Match interrupted Queue and Steer requests on this browser to verified receipts by exact request ID.
+- [ ] Add explicit runner status lookup for results missing from relay replay, link related threads and review world edits per turn.
+- [x] Start a thread on a chosen paired computer with Codex or Claude Code, a shared project folder, permissions and a first message. Keep automatic placement under Hardware and jobs.
+- [x] Keep dictation separate from a recorded WebM voice note. Preview the audio as an attachment before sending.
+- [x] Answer supported live questions and one-command approvals on the first turn of a runner-started Codex thread. Bind answers to the initiating account and the pending request.
+- [ ] Support later turns, Claude prompts and requests already owned by the desktop when their providers expose a supported decision channel. Desktop browser permission prompts still require the desktop.
+- [ ] Verify New thread, recording, prompts and approvals with live providers on the phone and headset.
 - [x] Download approved exports from the paired computer in encrypted parts, verify the original bytes and offer Save.
+- [x] Keep an active download and its Save control available when a live reply moves the original message out of view.
 - [ ] Verify saving HTML, PDF and ZIP from a real Android PWA and Quest 3S. Check storage prompts and browser download history.
 - [x] Read prose without speaking Markdown syntax, code blocks or URL destinations.
 - [x] Render Markdown, copy code and preview static SVG and OBJ wireframes in the dedicated chat.

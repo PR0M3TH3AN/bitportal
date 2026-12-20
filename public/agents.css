@@ -311,3 +311,128 @@
 #threads .agent-commands button { display:flex; align-items:center; text-align:left; gap:12px; width:100%; padding:6px 10px; font-size:15px; overflow-wrap:anywhere }
 #threads .agent-commands b { min-width:26%; max-width:50%; color:var(--lit); font:600 15px monospace }
 #threads .agent-commands button:is(:hover,:focus-visible) { background:#203743 }
+
+/* The standalone workspace keeps navigation, conversation and composer aligned. */
+#threads aside {overflow:auto}
+#threads aside > :not(#groups) {flex:none}
+#threads aside header {min-height:62px;gap:9px;padding:8px 14px}
+#threads #new-thread, #threads #welcome button, #threads button.new-thread-start {
+  display:flex;align-items:center;justify-content:center;gap:9px;border-radius:10px;
+  background:var(--lit);color:var(--bitportal-accent-ink);font-weight:650;padding-inline:18px
+}
+#threads #new-thread {margin:14px 12px 6px}
+#threads #new-thread:hover, #threads .new-thread-start:hover, #threads #welcome button:hover {filter:brightness(1.1)}
+#threads nav {padding-inline:12px}
+#threads nav button {border-radius:8px;min-height:42px}
+#threads #search {border-radius:9px}
+#threads #groups {min-height:100px}
+#threads #groups .entry {margin:2px 6px;border-radius:9px}
+#threads #groups .entry:has([aria-current=true]) {background:#132b2b}
+#threads #groups .entry button:first-child {padding-left:12px;border-radius:8px}
+#threads #groups .entry button[aria-current=true] {color:var(--bitportal-ink);box-shadow:inset 3px 0 var(--lit)}
+#threads #groups .entry small {line-height:1.35}
+#threads .launch-status:not(:empty) {padding:8px 14px;color:var(--lit)}
+#threads .workspace-tools {display:flex;flex-wrap:wrap;padding:0 6px 6px}
+#threads .workspace-tools button {font-size:15px;text-align:left;color:var(--quiet)}
+#threads #computers {padding:10px 16px 4px}
+#threads #computers::before {content:"";display:inline-block;width:15px;height:10px;border:1.5px solid currentColor;border-radius:2px;margin-right:10px;box-shadow:0 4px 0 -2px currentColor;vertical-align:2px}
+#chat header {min-height:62px;padding-block:8px}
+#chat #activity {display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap}
+#threads #recent {padding-block:2px}
+#threads #welcome {min-height:100%;display:grid;justify-items:center;align-content:center;text-align:center}
+#threads #welcome h2 {font-size:clamp(22px,3vw,30px);letter-spacing:-.025em;margin:14px 0 6px}
+#threads #welcome p {margin:0 0 22px;color:var(--quiet);max-width:32ch}
+#threads #welcome[hidden] {display:none}
+#lines article {margin-bottom:24px}
+#lines article.user,#lines article.you {border-radius:15px 15px 3px 15px;clip-path:none;max-width:88%;padding:12px 16px}
+#threads .reply-tools {display:flex;align-items:center;flex-wrap:wrap;gap:2px 14px}
+#threads .reply-tools button, #threads button.copy-message {min-height:40px;color:var(--quiet);font-size:14px;padding:4px 0}
+#threads .reply-tools button:hover, #threads button.copy-message:hover {color:var(--lit)}
+#chat footer {max-width:820px}
+#chat .agent-interaction {margin-bottom:10px}
+#chat footer:has(.agent-interaction:not([hidden])) {overscroll-behavior:contain}
+#chat form {border-radius:16px;padding:6px 9px 7px}
+#threads #chat #draft {padding:10px 6px;min-height:60px}
+#threads #chat form .compose-settings {display:flex;flex-wrap:wrap;align-items:center;gap:4px 8px;border-top:1px solid var(--hairline);padding-top:4px}
+#threads #delivery {flex:1;min-width:0;flex-wrap:wrap;border:0;padding:0}
+#threads #delivery button {font-size:14px;min-height:42px;padding-inline:8px}
+#threads #delivery-help {min-width:9em;font-size:13px}
+#threads #model {width:auto;flex:0 1 165px;max-width:100%;min-width:0;font-size:14px;border-radius:8px;padding:5px}
+#chat form > .compose-actions {flex-wrap:wrap;gap:3px;justify-content:flex-start;margin-top:4px}
+#threads .compose-actions button {border-radius:9px;min-width:44px;min-height:44px;padding:7px}
+#threads #voice {margin-left:auto}
+#threads #voice-note[aria-pressed=true] {color:#ffb799;background:#38231c}
+#threads #voice-note[aria-pressed=true] svg {display:none}
+#threads #voice-note[aria-pressed=true]::before {content:"";display:block;width:14px;height:14px;margin:auto;background:currentColor;border-radius:3px}
+#threads #send {clip-path:none;padding-inline:14px;margin-left:5px}
+#threads button#local-voice {min-height:44px}
+#threads #new-thread-dialog {box-sizing:border-box;color:var(--bitportal-ink);background:var(--bitportal-surface);
+  padding:16px 20px;width:min(540px,95vw);max-height:92dvh;overflow:auto;overscroll-behavior:contain;
+  border:1px solid #354855;border-radius:18px}
+#new-thread-dialog::backdrop {background:rgba(0,6,10,.76)}
+.new-thread-head,.new-thread-actions {display:flex;align-items:center;justify-content:space-between;gap:10px}
+.new-thread-head h2 {font-size:23px;margin:0}
+#threads .new-thread-close {color:var(--quiet)}
+.new-thread-fields {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px 14px;margin:10px 0}
+.new-thread-search,.new-thread-project,.new-thread-permission {grid-column:1/-1}
+#new-thread-dialog label[hidden] {display:none}
+#new-thread-dialog label {display:grid;min-width:0;gap:4px;margin:0;font-size:15px;color:var(--quiet)}
+#threads #new-thread-dialog :is(input,select,textarea) {display:block;width:100%;min-height:46px;min-width:0;font:inherit;font-size:16px;
+  margin:0;padding:10px;border:1px solid #394e5d;background:var(--bitportal-raised);border-radius:9px;color:var(--bitportal-ink)}
+#threads #new-thread-dialog :is(input,select,textarea):focus-visible {outline:2px solid var(--lit)}
+#new-thread-dialog small {overflow-wrap:anywhere;white-space:pre-wrap;font-size:14px}
+.new-thread-actions {flex-wrap:wrap;margin-top:6px;gap:6px;position:sticky;bottom:-1px;
+  padding-block:6px;background:var(--bitportal-surface)}
+#threads #new-thread-dialog textarea {height:clamp(76px,13dvh,112px)}
+#threads #chat .agent-interaction {max-height:60dvh;margin-bottom:0}
+#threads #chat footer:has(.agent-interaction:not([hidden])) {max-height:70dvh}
+#threads #chat .agent-interaction:not([hidden]) ~ :is(form,#suggest,#copy-draft,#recheck,#remote,#status) {display:none}
+@media (max-height:470px) {
+  .new-thread-actions {position:static}
+}
+.new-thread-status {flex-basis:100%;font-size:15px;color:var(--quiet);overflow-wrap:anywhere;margin:0}
+#threads .new-thread-refresh {color:var(--lit);padding-inline:0}
+@media (max-width:620px){
+  #threads #new-thread-dialog {padding:14px}
+  .new-thread-fields {gap:8px}
+  #threads #new-thread-dialog select {padding-inline:5px}
+  #threads #delivery svg {display:none}
+  #threads #model {flex:1 1 95px;max-width:43%}
+  #threads #delivery {flex:1 0 138px}
+  #threads #delivery-help {font-size:12px;flex-basis:100%;margin:0}
+  #threads .compose-actions button {padding:6px;font-size:15px}
+  #threads #send {padding-inline:10px}
+  #threads #send svg {display:none}
+  #threads #activity {font-size:13px}
+}
+@media (max-width:380px) {
+  #threads #voice svg {display:none}
+  #threads .compose-actions button {min-width:39px}
+  #threads #send {margin-left:auto}
+}
+
+/* Scale the standalone app and BitBrowser panel, leaving the host world's HUD alone. */
+body.agents-page { zoom:.75 }
+#threads .agent-download { min-height:58px }
+#threads #continue-in,#threads #return-source { min-height:42px;padding:5px 9px;font-size:15px;color:var(--quiet);border-radius:8px }
+#threads #continue-in:hover,#threads #return-source:hover { color:var(--lit);background:#203743 }
+#threads #new-thread-dialog {width:min(620px,122vw);max-height:122dvh}
+#threads #new-thread-dialog .new-thread-summary {margin:8px 0 12px;color:var(--quiet);overflow-wrap:anywhere}
+#threads #new-thread-dialog .new-thread-include {color:var(--lit);padding-inline:0}
+.new-thread-model,.new-thread-custom-model {grid-column:1/-1}
+.new-thread-context {margin-bottom:10px!important}
+#threads .new-thread-status {min-width:0}
+#threads #chat .agent-interaction {max-height:78dvh}
+#threads #chat footer:has(.agent-interaction:not([hidden])) {max-height:92dvh}
+@media (pointer:coarse),(max-width:620px) {
+  #threads {font-size:18px}
+  #threads .compose-actions button,#threads #delivery button,#threads #continue-in,#threads #return-source,
+  #threads #new-thread-dialog :is(button,select,input),#threads #new-thread,#threads nav button,
+  #threads #groups .entry button,#threads header button,#actions button {min-height:57px}
+  #threads .compose-actions button,#threads button.refresh,#threads #groups .entry .options {min-width:57px}
+  #threads .compose-actions button {font-size:17px}
+  #threads #draft {font-size:21px}
+  #threads #new-thread-dialog :is(input,select,textarea) {font-size:18px}
+  #threads #chat #draft {min-height:64px}
+  #threads #delivery-help {font-size:15px}
+}

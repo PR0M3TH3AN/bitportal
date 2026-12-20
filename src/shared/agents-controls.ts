@@ -1,3 +1,6 @@
+import { xrVoice } from "./agents-xr-voice.js";
+import { allowance, readUsage, type Usage } from "./agent-usage.js";
+import { machineLine } from "./agent-compute.js";
 import { exportActions } from "../agents/downloads.js";
 import { commands, runCommand, slash } from "./agent-commands.js";
 /**
@@ -9,9 +12,12 @@ import { commands, runCommand, slash } from "./agent-commands.js";
  * The shell's menu has it over every world at a desk (shell/menu.ts); BitPortal's own room and Cyberspace have it in
  * their menu, in a headset too (walk/main.ts). A world never sees it: it is BitPortal's page's alone.
  */
+import { xrLaunch } from "./agents-xr-launch.js";
+import { worldQuestions } from "./agent-questions.js";
 import { messageClock } from "./agent-time.js";
 import { activeSteer, deliveryLabel } from "./agent-delivery.js";
 import { fileReceipt, fileLabel } from "./agents-file-receipt.js";
+import { workspace } from "./agents-workspace.js";
 import { agentsPane, type Conversation, type Filter, type Selection } from "./agents-pane.js";
 import { plainReply } from "../agents/markdown.js";
 import { getLibrary, getSeen, markSeen, organize, saveLibrary, toggleRef, unread } from "./agent-library.js";
@@ -46,6 +52,7 @@ export interface AgentsTabOptions {
   ask?(title: string, value: string): Promise<string | null>;
   /** In a headset now. */
   presenting(): boolean;
+  xrAgentsVisible?(): boolean;
   /** Where this menu isn't in a headset's reach (the shell's, over a world): what the tab says there instead. */
   elsewhere?: string;
   /**
@@ -130,6 +137,7 @@ export function addAgentsControls(controls: Controls, o: AgentsTabOptions): Agen
   let show: Filter = "all";
   let query = "";
   let pane: ReturnType<typeof agentsPane>;
+  let chat: ReturnType<typeof workspace>;
   let attached = false;
   const releaseLetters = () => {
     if (attached) controls.letters.detach();
@@ -152,12 +160,35 @@ export function addAgentsControls(controls: Controls, o: AgentsTabOptions): Agen
   let open: Selection | null = null;
   const quiet = (): boolean => o.quiet?.() ?? false;
 
+  const questions = worldQuestions({
+    agents:a, now, ask:o.ask, pubkey:o.pubkey, presenting:o.presenting,
+    allowed: target => open === target && !quiet() && !(o.elsewhere && o.presenting()) && !o.again?.() && o.allowed(),
+    refresh: () => refresh(), say: message => controls.say(message),
+  });
+
   const openSession = (host: string, session: string): void => {
     if (pin && (pin.host !== host || pin.session !== session)) pin = null;
     speech.stop();
     const remote = a.session(host,session)?.remote;
     const nameOf = () => a.session(host, session)?.title || "A session";
     const computer = () => a.computers().find((c) => c.host.pubkey === host);
+    let latestUsage: Usage | undefined;
+    let checkingUsage = false;
+    const refreshUsage = async () => {
+      const view=computer(), current=open, account=o.pubkey();
+      if (!view?.codexUsage || view.trouble || !current || !account || view.host.owner!==account ||
+          current.conversation!==conversation || checkingUsage || !o.allowed()) return;
+      const live = () => open===current && o.pubkey()===account && !quiet() && o.allowed() &&
+        computer()?.host.addedAt===view.host.addedAt;
+      checkingUsage=true;
+      try {
+        const response=await a.ask(view.host,"usage",{},15000);
+        if (!live()) return;
+        latestUsage=response.ok ? readUsage(response.content.usage) : undefined;
+        controls.say(allowance(latestUsage).text);
+      } catch { if (live()) controls.say("Couldn’t refresh subscription usage."); }
+      finally { checkingUsage=false; if (live()) refresh(); }
+    };
     // Keep only this session's text and avoid lexing the history on every HUD redraw.
     const cached = new WeakMap<object, { raw: string; text: string }>();
     const source = (line: { who:string; text:string }) => attachmentSummary(line)
@@ -191,7 +222,10 @@ export function addAgentsControls(controls: Controls, o: AgentsTabOptions): Agen
       const target = open;
       const s = a.session(host,session);
       if (!s || !target || target.conversation!==conversation || wasMe!==o.pubkey() || !o.allowed() || remote!==s.remote) return;
-      return commands({session:s,detail:a.detail?.(host,session) ?? {},model:target.model,steering:target.steer,
+      const detail = a.detail?.(host,session) ?? {};
+      const usage = latestUsage && latestUsage.at >= (detail.usage?.at ?? 0) ? latestUsage : detail.usage;
+      return commands({session:s,detail:{...detail,usage},model:target.model,steering:target.steer,
+        refreshUsage:computer()?.codexUsage && !computer()?.trouble && !checkingUsage ? refreshUsage : undefined,
         writable:s.can.includes("send"), earlier:a.earlier(host,session),
         previous:()=>void a.showEarlier(host,session), refresh:()=>void a.open(host,session),
         delivery:value=>{ target.steer=value || undefined; }, select:value=>{ target.model=value || undefined; }});
@@ -220,6 +254,9 @@ export function addAgentsControls(controls: Controls, o: AgentsTabOptions): Agen
         return a.detail?.(host, session)?.suggestion ?? "";
       },
       send: async (text) => {
+        if (launch?.active()) return {ok:false, said:"Close the new thread picker before replying here."};
+        if (a.detail?.(host,session)?.interaction)
+          return {ok:false, said:"Review the pending request in Agents before sending a message."};
         const query = slash(text);
         if (query) return execute(query==="/" ? "/help" : query);
         const current = a.session(host,session);
@@ -263,6 +300,7 @@ export function addAgentsControls(controls: Controls, o: AgentsTabOptions): Agen
         const currentModel = a.detail?.(host,session)?.model;
         const modelInfo = model ? " · next message " + model : currentModel ? " · " + currentModel : "";
         const where = s ? `${a.historyStatus?.(host,session).text ?? ""} · ${kindWords(s.kind)} on ${c?.state?.host || c?.host.name}${s.folder ? `, in ${s.folder}` : ""}, ${stateWords(s.state)}${modelInfo}.` : "";
+        if (a.detail?.(host,session)?.interaction) return "Review the request in the Agents tab. " + where;
         if (open?.conversation===conversation && open.steer)
           return open.steer===activeSteer(s,a.detail?.(host,session)?.steerTurn) ?
             "Steer the current turn. " + (pin ? "Includes your pinned view. " : "") + where :
@@ -294,6 +332,28 @@ export function addAgentsControls(controls: Controls, o: AgentsTabOptions): Agen
     refresh();
   };
 
+  const launch = o.ask && a.startSession ? xrLaunch({
+    agents:a, ask:o.ask, now,
+    current:() => {
+      const owner = o.pubkey();
+      if (!owner || owner !== wasMe || !o.presenting() || o.elsewhere || quiet() || !o.allowed() ||
+          o.again?.() || o.pairing?.() || (open && a.detail?.(open.host,open.session)?.interaction)) return null;
+      return {owner, selected:open};
+    },
+    refresh:() => refresh(),
+    open:(host,session) => {
+      machine = folder = query = "";
+      show = "all";
+      openSession(host,session);
+    },
+  }) : null;
+  const voice = o.xrAgentsVisible && o.ask && typeof document!=="undefined" ? xrVoice({
+    agents:a, owner:o.pubkey,visible:o.xrAgentsVisible,
+    current:()=>open && !quiet() && !o.again?.() && o.allowed() && !pin && !launch?.active() &&
+      !a.detail?.(open.host,open.session)?.interaction ? open : null,
+    say:message=>controls.say(message), refresh:()=>refresh(),
+    edit:words=>o.ask!("Review transcript",words),
+  }) : null;
   const refresh = (): void => {
     for (const x of shown) controls.remove(x);
     shown = [];
@@ -323,8 +383,13 @@ export function addAgentsControls(controls: Controls, o: AgentsTabOptions): Agen
       a.close();
       speech.stop();
     }
+    const review = questions(open,me);
+    const launchRows = launch?.rows(id+"-launch-");
+    const voiceRows = voice?.rows(id+"-voice-");
     const split = !!pane && !quiet() && !o.presenting() && !!me && o.allowed() && !!views.length;
     if (!split) pane?.update(null);
+    chat?.update(me, !quiet() && !o.presenting() && computers.some(v =>
+      !!v.state && (!!v.state.sessions.length || !!v.state.browse || !!v.resources)), o.allowed());
     const offer = o.pairing?.() ?? null;
     const others = me ? (o.others?.() ?? []) : [];
     controls.addSection({
@@ -391,6 +456,15 @@ export function addAgentsControls(controls: Controls, o: AgentsTabOptions): Agen
         act: async () => controls.say(await o.allow()),
       });
 
+    if (review?.xr) add(...review.rows());
+    else if (launchRows) return add(...launchRows);
+    else if (voiceRows) return add(...voiceRows);
+    const launchButton = () => {
+      if (launch && o.presenting() && !offer && !review && views.length) add({
+        id:id+"-new", icon:"chat", label:"New thread", tone:"primary", act:()=>launch.begin(me),
+      });
+    };
+    if (!open) launchButton();
     if (offer?.relays.includes(BITRELAY)) add({
       id: `${id}-inbox`, icon: "chat", label: "Check your BitRelay inbox", short: "Inbox",
       act: () => void window.open("https://relay.bitblocks.network/account#inbox", "_blank", "noopener,noreferrer"),
@@ -579,7 +653,7 @@ export function addAgentsControls(controls: Controls, o: AgentsTabOptions): Agen
         });
         // What it waits on the visitor for, by its record: each choice, or the plan, a row of its own. Answering from
         // here is the hosts' phase 3: for now a press says where to answer.
-        const waits = isOpen ? a.asks(v.host.pubkey, s.id) : null;
+        const waits = isOpen && !review ? a.asks(v.host.pubkey, s.id) : null;
         const elsewhere = () => controls.say("Answer it on the computer. Answering from here comes later.");
         if (waits?.kind === "question")
           waits.questions.forEach((q, i) =>
@@ -593,6 +667,46 @@ export function addAgentsControls(controls: Controls, o: AgentsTabOptions): Agen
     if (open) {
       const target = open;
       const ref = target.host + "/" + target.session;
+      if (o.presenting() && !review && !offer) {
+        launchButton();
+        const current = () => open===target && o.pubkey()===me && !quiet() && o.allowed() && o.presenting();
+        if (voice && !pin) add(...voice.choices(target,id+"-voice-open-"));
+        const menu = target.commandMenu();
+        for (const name of ["/usage", "/usage refresh"]) {
+          if (menu?.items.some(item=>item.name===name)) add({
+            id:id+"-"+name.slice(1).replace(" ","-"),icon:"list",label:name==="/usage" ? "Subscription usage" : "Refresh usage",
+            act:()=>{if(current()) controls.say(target.execute(name).said);},
+          });
+        }
+        const computer=computers.find(v=>v.host.pubkey===target.host);
+        if (computer?.resources) add({id:id+"-hardware",icon:"list",label:"Computer details",act:()=>{
+          if (!current()) return;
+          const v=a.computers().find(v=>v.host.pubkey===target.host && v.host.addedAt===computer.host.addedAt);
+          if (v?.resources) controls.say(machineLine(v.host.name,v.resources),v.resources.running.jobs+" jobs running");
+        }});
+        for (const agent of [true,false]) {
+          const latest=()=>target.paneLines().reverse().find(l=>(agent ? l.agent : l.outgoing) && !!l.text);
+          const line=latest();
+          if (!line) continue;
+          add({id:id+(agent ? "-copy-reply" : "-copy-sent"),icon:"list",
+            label:agent ? "Copy last reply" : "Copy my last message",act:async()=>{
+              if (!current() || latest()?.key!==line.key || latest()?.text!==line.text) return;
+              try { await navigator.clipboard.writeText(line.text); if (current()) controls.say("Copied"); }
+              catch { if (current()) controls.say("Clipboard unavailable here."); }
+            }});
+        }
+        if (launch) add({id:id+"-continue-in", icon:"chat", label:"Continue in…", act:()=>launch.begin(me,target)});
+        const models = target.commandMenu()?.items.filter(item => item.name.startsWith("/model ")) ?? [];
+        if (models.length) add({
+          id:id+"-next-model", icon:"list", label:"Next model · "+(target.model || "Session default"),
+          act:() => {
+            if (target !== open || me !== o.pubkey() || !o.presenting()) return;
+            const index = models.findIndex(item => item.name === "/model " + target.model);
+            const next = models[(index+1)%models.length]!;
+            controls.say(target.execute(next.name).said);
+          },
+        });
+      }
       tools({id:id+"-star",icon:"list",label:prefs.stars.includes(ref) ? "Remove star" : "Star thread",
         act: () => store(() => toggleRef(prefs.stars,ref)) },
         {id:id+"-pin-thread",icon:"pin",label:prefs.pins.includes(ref) ? "Unpin thread" : "Pin thread",
@@ -614,7 +728,7 @@ export function addAgentsControls(controls: Controls, o: AgentsTabOptions): Agen
         },
       });
     }
-    if (split) pane!.update({ owner:me, selected:open, session:open ? a.session(open.host,open.session) : undefined,
+    if (split) pane!.update({ review:review?.view, owner:me, selected:open, session:open ? a.session(open.host,open.session) : undefined,
       filter:show, query, counts, matches:entries.length, actions, usage:open ? a.detail?.(open.host,open.session)?.usage : undefined });
     if (browsing && views.length) {
       if (folder) category("Back to recent",folder,sections.recent.length,-2);
@@ -737,7 +851,15 @@ export function addAgentsControls(controls: Controls, o: AgentsTabOptions): Agen
   refresh();
   return { refresh, mount(menu) {
     pane?.dispose();
+    chat?.dispose();
     pane = agentsPane(menu,filter);
+    chat = workspace(menu,a,()=>{
+      const hosts=a.computers();
+      return hosts.length===1 ? computerWords(hosts[0]!, now()) : hosts.length+" paired computers";
+    },()=>{
+      if (open) { releaseLetters(); a.close(); open=null; pin=null; speech.stop(); }
+      refresh();
+    });
     refresh();
   } };
 }

@@ -153,9 +153,10 @@ const vaultOf = (sk: Uint8Array): AgentsVault => ({
 });
 
 /** A relay in memory, and a host on it that answers as the hosts do (agents-hosts.md): sealed by its own key. */
-function standIns(o: { manualLists?: boolean; paged?: boolean; authFirst?: boolean; authLate?: boolean; legacy?: boolean; compute?: boolean } = {}) {
+function standIns(o: { deferSend?: boolean; eose?: boolean; manualLists?: boolean; questionTTL?: number; paged?: boolean; authFirst?: boolean; authLate?: boolean; legacy?: boolean; compute?: boolean } = {}) {
   const stored: core.NostrEvent[] = [];
   const lists: string[] = [];
+  const sends: string[] = [];
   const subs: { ws: AgentsSocket & { deliver(m: unknown[]): void }; id: string; p: string }[] = [];
   const heard: { verb: string; content: Record<string, unknown> }[] = [];
   const hostVault = vaultOf(HOST_SK);
@@ -190,6 +191,13 @@ function standIns(o: { manualLists?: boolean; paged?: boolean; authFirst?: boole
       if (o.manualLists) return;
     }
     if (verb === "list") await reply(rumor.pubkey, "state", { host: "laptop", at: now(), sessions: [{ id: SESSION, kind: "claude", where: "saved", title: "Saved: the menu text", folder: "/home/x", state: "stopped", updated: now() - 60, can: ["send", "wake"] }, { id: "b2222222-2222-4222-8222-222222222222", kind: "codex", where: "desktop", title: "Asks", folder: "/home/x", state: "asks", updated: now(), can: ["send"] }] }, rumor.id);
+    if (verb === "answer") await reply(rumor.pubkey,"result",{ok:true},rumor.id);
+    if (verb === "open" && o.questionTTL !== undefined) {
+      await reply(rumor.pubkey, "messages", {session:content.session,state:"asks",at:now(),turns:[],
+        interaction:{id:"e".repeat(32),kind:"permission",title:"Command",expires:now()+o.questionTTL,
+          questions:[{text:"Run npm test?",options:["Allow once","Deny"],free:false}]}},rumor.id);
+      return;
+    }
     if (verb === "open" && o.paged) {
       const n = Number(content.before ?? 25);
       const turns = Array.from({length:5}, (_,i) => ({who:"agent", words:String(n-4+i), steps:["Tool A","Tool B"]}));
@@ -213,6 +221,8 @@ function standIns(o: { manualLists?: boolean; paged?: boolean; authFirst?: boole
       await reply(rumor.pubkey, "result", { ok: true, ...run, state: "passed", seconds: 41, exit: 0, tail: "301 passed" }, rumor.id);
     } else if (o.compute && verb === "run") await reply(rumor.pubkey, "result", { ok: false, why: `no job named ${content.job} on laptop` }, rumor.id);
     if (verb === "send") {
+      sends.push(rumor.id);
+      if (o.deferSend) return;
       await reply(rumor.pubkey, "result", { ok: true, how: "resume", delivery: "started" }, rumor.id);
       await reply(rumor.pubkey, "result", { ok: true, how: "resume", delivery: "completed" }, rumor.id);
     }
@@ -243,7 +253,9 @@ function standIns(o: { manualLists?: boolean; paged?: boolean; authFirst?: boole
         }
         if (m[0] === "REQ") {
           subs.push({ ws, id: m[1], p: m[2]["#p"][0] });
+          // Like the local Sessions relay, deliver all matching history even if REQ asked for less.
           for (const e of stored) if (e.tags.some((t) => t[0] === "p" && t[1] === m[2]["#p"][0])) ws.deliver(["EVENT", m[1], e]);
+          if (o.eose) ws.deliver(["EOSE", m[1]]);
         }
         if (m[0] === "EVENT") {
           ws.deliver(["OK", m[1].id, true, ""]);
@@ -257,7 +269,7 @@ function standIns(o: { manualLists?: boolean; paged?: boolean; authFirst?: boole
     });
     return ws;
   };
-  return { socket, heard, reply, stored, lists };
+  return { socket, heard, reply, stored, lists, sends };
 }
 
 const until = async (f: () => boolean, ms = 3000) => {
@@ -268,6 +280,48 @@ const until = async (f: () => boolean, ms = 3000) => {
 
 describe("a whole exchange with a computer, sealed for real", () => {
   const hosts = () => [{ pubkey: HOST, owner: OWNER, name: "A computer", relays: ["wss://relay.stand-in.test"], addedAt: 1 }];
+  const codex = "b2222222-2222-4222-8222-222222222222";
+  it("seals a one-time answer to the exact pending request without queueing chat",async()=>{
+    const s=standIns({questionTTL:120});
+    const a=createAgents({me:()=>OWNER,vault:async()=>vaultOf(OWNER_SK),hosts,relays:()=>[],socket:s.socket});
+    a.start();
+    try {
+      a.looking();
+      await a.open(HOST,codex);
+      expect(await until(()=>!!a.detail!(HOST,codex).interaction)).toBe(true);
+      const id=a.detail!(HOST,codex).interaction!.id;
+      expect((await a.answer!(HOST,SESSION,id,[0])).ok).toBe(false);
+      expect((await a.answer!(HOST,codex,id,["Allow once"])).ok).toBe(false);
+      const sent=a.answer!(HOST,codex,id,[1]);
+      expect((await a.answer!(HOST,codex,id,[0])).ok).toBe(false);
+      expect((await sent).ok).toBe(true);
+      expect(s.heard.filter(c=>["answer","send"].includes(c.verb))).toEqual([{verb:"answer",content:{session:codex,id,answers:[1]}}]);
+      expect(JSON.stringify(s.stored)).not.toContain("Run npm test?");
+    } finally { a.stop(); }
+  });
+  it("drops a command approval when the user switches threads during signing",async()=>{
+    const s=standIns({questionTTL:120});
+    const signer=vaultOf(OWNER_SK);
+    let block=false, unblock=()=>{};
+    const a=createAgents({me:()=>OWNER,vault:async()=>({...signer,sealTo:async (peer,text)=>{
+      if(block && text.includes('"answer"')) await new Promise<void>(done=>{unblock=done;block=false;});
+      return signer.sealTo(peer,text);
+    }}),hosts,relays:()=>[],socket:s.socket});
+    a.start();
+    try {
+      a.looking();
+      await a.open(HOST,codex);
+      expect(await until(()=>!!a.detail!(HOST,codex).interaction)).toBe(true);
+      block=true;
+      const pending=a.answer!(HOST,codex,a.detail!(HOST,codex).interaction!.id,[0]);
+      expect(await until(()=>!block)).toBe(true);
+      await a.open(HOST,SESSION);
+      await a.open(HOST,codex);
+      unblock();
+      expect((await pending).ok).toBe(false);
+      expect(s.heard.some(c=>c.verb==="answer")).toBe(false);
+    } finally { unblock(); a.stop(); }
+  });
   it("only mirrors current directory entries until expiration, excluding retained history and refused rows", async () => {
     const s = standIns({manualLists:true});
     const at = Math.floor(Date.now()/1000);
@@ -438,6 +492,90 @@ describe("a whole exchange with a computer, sealed for real", () => {
     const no = await agents.run!(HOST, "deploy");
     expect(no).toMatchObject({ ok: false, said: "no job named deploy on laptop" });
     agents.stop();
+  });
+  it("recovers distinct interrupted sends from their exact sealed results without sending them again", async () => {
+    const s = standIns({deferSend:true,eose:true});
+    const tickets = new Map<string,string>();
+    const make = () => createAgents({ me: () => OWNER, hosts, relays: () => [], socket: s.socket,
+      vault: async () => vaultOf(OWNER_SK), receiptStore: {
+        get length() { return tickets.size; },
+        key: i => Array.from(tickets.keys())[i] ?? null,
+        getItem: k => tickets.get(k) ?? null,
+        setItem: (k,v) => { tickets.set(k,v); },
+        removeItem: k => { tickets.delete(k); },
+      } });
+    const first = make();
+    const text = "Please check the glass again.";
+    first.start();
+    try {
+      await first.list();
+      expect(await until(() => !!first.session(HOST,SESSION))).toBe(true);
+      for (let i=0; i<2; i++) expect((await first.send(HOST,SESSION,text)).ok).toBe(true);
+      expect(await until(() => s.sends.length === 2)).toBe(true);
+      expect(s.sends[0]).not.toEqual(s.sends[1]);
+      expect(tickets.size).toBe(2);
+      const stored = JSON.stringify([...tickets]);
+      for (const secret of [text,OWNER,HOST,SESSION]) expect(stored).not.toContain(secret);
+    } finally { first.stop(); }
+    // One result is in the relay backlog on the next visit. The other arrives live.
+    await s.reply(OWNER,"result",{ok:true, delivery:"queued"},s.sends[1]);
+    const second = make();
+    const recovered = () => second.lines(HOST, SESSION).filter(l=>l.key.startsWith("interrupted-"));
+    second.start();
+    try {
+      await second.list();
+      expect(await until(()=>!!second.session(HOST,SESSION))).toBe(true);
+      await second.open(HOST,SESSION);
+      expect(await until(()=>recovered().some(l=>l.text.includes("Queue accepted")))).toBe(true);
+      expect(recovered().filter(l=>l.text.includes("uncertain"))).toHaveLength(1);
+      expect(second.lines(HOST,codex).some(l=>l.key.startsWith("interrupted-"))).toBe(false);
+      expect(tickets.size).toBe(1);
+      await s.reply(OWNER,"result",{ok:true,delivery:"completed"},s.sends[0]);
+      expect(await until(()=>recovered().some(l=>l.text.includes("Turn completed")))).toBe(true);
+      expect(recovered()).toHaveLength(2);
+      expect(tickets.size).toBe(0);
+      expect(s.sends).toHaveLength(2);
+    } finally { second.stop(); }
+  });
+  it("limits an authenticated replay without losing the current turn or later live events", async () => {
+    const s = standIns({ authFirst: true, eose: true });
+    const at = Math.floor(Date.now() / 1000);
+    const state = (i: number, active: boolean) => s.reply(OWNER, "state", {
+      host: "laptop", at: at+i, sessions: [{ id: codex, kind:"codex", where:"desktop",
+        title: "Turn " + i, state: active ? "working" : "idle", can:["send"] }],
+    }, undefined, at+i);
+    for (let i = -12; i < 0; i++) await state(i, false);
+    let reads = 0;
+    const vault = vaultOf(OWNER_SK);
+    const agents = createAgents({ me: () => OWNER, hosts, relays: () => [], socket: s.socket,
+      vault: async () => ({ ...vault, open(note) { reads++; return vault.open(note); } }) });
+    agents.start();
+    try {
+      expect(await until(() => agents.session(HOST,codex)?.title === "Turn -1")).toBe(true);
+      expect(reads).toBe(8 * 2);
+      for (let i = 0; i < 10; i++) await state(i, true);
+      expect(await until(() => agents.session(HOST,codex)?.title === "Turn 9")).toBe(true);
+      expect(agents.session(HOST,codex)?.state).toBe("working");
+      expect(reads).toBe((8 + 10) * 2);
+    } finally { agents.stop(); }
+  });
+  it("releases a bounded backlog when the relay omits EOSE and discards it on sign-out", async () => {
+    const s = standIns();
+    for (let i = 0; i < 9; i++) await s.reply(OWNER, "state", {host:"laptop", sessions:[]});
+    let reads = 0;
+    const vault = vaultOf(OWNER_SK);
+    const agents = createAgents({ me: () => OWNER, hosts, relays: () => [], socket: s.socket,
+      vault: async () => ({ ...vault, open(note) { reads++; return vault.open(note); } }) });
+    agents.start();
+    await Promise.resolve(); // the first socket has delivered history
+    agents.stop();
+    await new Promise(r => setTimeout(r, 320));
+    expect(reads).toBe(0);
+    agents.start();
+    try {
+      expect(await until(() => agents.computers()[0]?.state?.host === "laptop")).toBe(true);
+      expect(reads).toBe(8 * 2);
+    } finally { agents.stop(); }
   });
   it("signs in where a relay asks only after turning a request away, and sends what it turned away once more", async () => {
     const s = standIns({ authLate: true });
@@ -791,6 +929,30 @@ describe("a session's record, in step with its app (D337)", () => {
       expect(lines.map(l => l.text)).toEqual(Array.from({length:20},(_,i) => String(i+6)));
       expect(s.heard.filter(h => h.verb === "open")).toHaveLength(4);
       expect(agents.earlier(HOST,SESSION)).toBe(true);
+    } finally { agents.stop(); }
+  });
+
+  it("keeps earlier downloads across an overlapping watch update, without duplicating the reply", async () => {
+    const { s, agents } = await ready();
+    const at = now();
+    const send = (n:number, older:number, words:string[], before=0) => s.reply(OWNER, "messages", {
+      session:SESSION, at:at+n, older, before, turns:words.map(w=>({
+        who:"agent", at:iso(at-10+Number(w[0])), words:w
+      }))
+    });
+    try {
+      await send(1,5000,["2 first","3 shared"]);
+      await until(()=>agents.earlier(HOST,SESSION));
+      await send(2,1000,["1 download"],5000);
+      await until(()=>agents.lines(HOST,SESSION).length===3);
+      await send(3,6000,["3 shared","4 latest"]);
+      expect(await until(()=>agents.lines(HOST,SESSION).length===4)).toBe(true);
+      expect(agents.lines(HOST,SESSION).map(l=>l.text)).toEqual(["1 download","2 first","3 shared","4 latest"]);
+      await agents.showEarlier(HOST,SESSION);
+      expect(s.heard.at(-1)?.content.before).toBe(1000);
+      await send(4,7000,["4 changed","5 end"]);
+      expect(await until(()=>agents.lines(HOST,SESSION).length===2)).toBe(true);
+      expect(agents.lines(HOST,SESSION).map(l=>l.text)).toEqual(["4 changed","5 end"]);
     } finally { agents.stop(); }
   });
 

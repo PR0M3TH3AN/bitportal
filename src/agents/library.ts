@@ -1,4 +1,4 @@
-import { plainReply } from "./markdown.js";
+import { threadPreview } from "./markdown.js";
 import { getLibrary, getSeen, organize, saveLibrary, toggleRef, unread, type Entry, type Folder, type Library } from "../shared/agent-library.js";
 import { kindWords, stateWords } from "../shared/agents-format.js";
 
@@ -12,8 +12,8 @@ function action(text: string, run: () => void, cls = "") {
 }
 const title = (x: Entry) => x.s.title || "Untitled thread";
 
-export function sidebar(owner: () => string | null, refresh: () => void, choose: (x: Entry) => void) {
-  const dialog = document.getElementById("organize") as HTMLDialogElement;
+export function sidebar(owner: () => string | null, refresh: () => void, choose: (x: Entry) => void, root: Document | ShadowRoot = document) {
+  const dialog = root.getElementById("organize") as HTMLDialogElement;
   const expanded = new Set<string>();
   let more = false;
   const reset = () => {
@@ -94,7 +94,7 @@ export function sidebar(owner: () => string | null, refresh: () => void, choose:
     dialog.append(action("Close", () => dialog.close()));
     dialog.showModal();
   }
-  document.getElementById("new-group")!.onclick = () => edit();
+  root.getElementById("new-group")!.onclick = () => edit();
   function rows(entries: Entry[], selected: string | undefined, query: string, data: Library, seen: Record<string,number>) {
     const out = document.createDocumentFragment();
     const sections = organize(entries, data);
@@ -121,7 +121,7 @@ export function sidebar(owner: () => string | null, refresh: () => void, choose:
       if (s.preview) {
         const excerpt = document.createElement("small");
         excerpt.className = "excerpt";
-        excerpt.textContent = plainReply(s.preview).replace(/\s+/g," ").trim() || s.preview;
+        excerpt.textContent = threadPreview(s.preview);
         item.append(excerpt);
       }
       const meta = document.createElement("small");

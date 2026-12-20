@@ -26,6 +26,7 @@ export interface HomeAgentsOptions {
   /** Room relay settings for key-only computers saved before the switch to BitRelay. */
   relays(): string[];
   presenting(): boolean;
+  xrAgentsVisible?(): boolean;
   /** Where the menu has no box to type in (a headset): ask for words the room's own way. */
   ask?(title: string, value: string): Promise<string | null>;
   /** Where this menu isn't drawn in a headset (the shell's, over a world): what it says there instead. */
@@ -95,6 +96,7 @@ export function homeAgents(o: HomeAgentsOptions): { agents: Agents; tab: AgentsT
       return ok;
     },
     presenting: o.presenting,
+    xrAgentsVisible: o.xrAgentsVisible,
     ...(o.ask ? { ask: o.ask } : {}),
     ...(o.elsewhere ? { elsewhere: o.elsewhere } : {}),
     ...(o.quiet ? { quiet: o.quiet } : {}),

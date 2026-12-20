@@ -6,18 +6,19 @@
  * opens what the hosts seal back. This page holds no key. The wrap around each seal is made here with a key used once
  * (`wrapSeal`), as a private message's is (messages.ts).
  *
- * - **Relays:** each computer's own, else the visitor's and the usual ones. Every wrap to the visitor is asked for,
- *   and opened only as far as it must be: its seal first (who sent it), and what is inside only where that is one of
+ * - **Relays:** each computer's own, else the visitor's and the usual ones. Request a small history and all live
+ *   wraps. Open the seal first (who sent it), and what is inside only where that is one of
  *   their computers, or while they are looking at Agents (a computer that wrote to say it is theirs). A relay that
  *   asks them to sign in (NIP-42) is signed in to where their signer will.
  * - **Freshness:** relays hand back two days of wraps (NIP-59 dates them back on purpose). A computer's newest list
- *   is the one shown, with when its host made it. A result is shown only for a command sent from this page.
+ *   is the one shown, with when its host made it. Results are matched only by request ID and computer.
  * - **Pace:** lists are asked when Agents opens or resumes, on request, and every four minutes while the visitor is looking, never
  *   while it is shut, as each one is a sealed message that public relays see go by.
  */
+import { interruptedSends, type DeliveryStore } from "./agents-interrupted.js";
 import { fileReceipt } from "./agents-file-receipt.js";
 import { decodeNpub, finalizeEvent, isPublicKey, readSeal, sealTemplate, verifyEvent, WRAP_KIND, wrapSeal, type EventTemplate, type NostrEvent } from "@nswp/core";
-import { peerCopy, type PeerCopy, AGENTS_MOST_TEXT, buildCommand, type AgentAsks, type ThreadDetail, deliveryWords, newNonce, plainText, readMessages, readReply, readResult, readState, type AgentSession, type AgentVerb, type HostState } from "./agents-format.js";
+import { peerCopy, type PeerCopy, AGENTS_MOST_TEXT, buildCommand, type AgentAsks, validAnswers, type ThreadDetail, deliveryWords, newNonce, plainText, readMessages, readReply, readResult, readState, type AgentSession, type AgentVerb, type HostState } from "./agents-format.js";
 import { cleanHostName, type AgentHost } from "./agent-hosts.js";
 import { readJobs, readResources, readRun, type JobInfo, type Resources, type RunView } from "./agent-compute.js";
 
@@ -60,6 +61,8 @@ export interface AgentsOptions {
   /** Now, in milliseconds. */
   now?: () => number;
   random?: (n: number) => Uint8Array;
+  /** A local journal of opaque IDs only. Use null to disable persistence. */
+  receiptStore?: DeliveryStore | null;
 }
 
 /** A line of a session's conversation, as Agents shows it. */
@@ -184,7 +187,7 @@ export interface Agents {
   /** The runs started from this page on a computer, newest first, as they last stood. */
   runs?(host: string): RunView[];
   /** A new session on that computer (nswp-agents D338): only on the visitor's press. */
-  startSession?(host: string, content: { kind: "claude" | "codex"; folder: string; text: string; autonomy?: "plan" | "ask" | "edits" | "auto" }): Promise<HostAnswer>;
+  startSession?(host: string, content: { kind: "claude" | "codex"; folder: string; text: string; model?: string; autonomy?: "plan" | "ask" | "edits" | "auto" }): Promise<HostAnswer>;
   /** One backlog command through a computer his roster names a runner (nswp-agents D348); a roster through any that takes part. */
   backlog?(content: Record<string, unknown>): Promise<HostAnswer>;
   /** Ask each computer (or one) for its list, with changes to follow while the visitor looks. */
@@ -196,6 +199,7 @@ export interface Agents {
   /** The visitor's words for a session, as they typed them. */
   browse?(host: string): Promise<void>;
   historyStatus?(host: string, session: string): { text: string; loading: boolean; retry: boolean };
+  answer?(host:string, session:string, id:string, answers:(string|number)[]|null): Promise<HostAnswer>;
   detail?(host: string, session: string): ThreadDetail;
   send(host: string, session: string, text: string, model?: string, steerTurn?: string): Promise<{ ok: boolean; said: string }>;
   /** Start an idle session's turn, with the waker's fixed line. */
@@ -280,6 +284,7 @@ const markSeen = (host: string, at: number): void => {
 export function createAgents(o: AgentsOptions): Agents {
   const now = o.now ?? (() => Date.now());
   const sec = () => Math.floor(now() / 1000);
+  const interrupted = interruptedSends(sec, o.receiptStore);
   const socketOf = o.socket ?? ((url: string) => new WebSocket(url) as unknown as AgentsSocket);
   const fns = new Set<() => void>();
   const changed = () => {
@@ -308,6 +313,12 @@ export function createAgents(o: AgentsOptions): Agents {
   const sent = new Map<string, { host: string; session: string | null; verb: AgentVerb; line?: string }>();
   /** The newest messages heard for each session, by its host's time, so an older answer doesn't replace a newer. */
   const details = new Map<string, ThreadDetail>();
+  const submitted = new Map<string, number>();
+  const liveRequest = (host:string, session:string) => {
+    const key = keyOf(host,session);
+    const req = details.get(key)?.interaction;
+    return following?.key===key && req && req.expires>sec() && !submitted.has(req.id) ? req : undefined;
+  };
   const messagesAt = new Map<string, number>();
   /** Each session's record, as its host last sent it (`messages`), and what it waits on the visitor for. */
   /**
@@ -347,6 +358,10 @@ export function createAgents(o: AgentsOptions): Agents {
     f.waiting = 0;
     f.request = "";
     f.retry = failed;
+    fillPage(f, failed, before);
+  }
+  function fillPage(f: Follow, failed: boolean, before: number) {
+    const k = f.key;
     const cursor = record.get(k)?.older;
     if (failed || !cursor || (before && cursor >= before) || f.pages >= 4 || conversationCount(k) >= 20) return;
     const host = hostBy(f.host);
@@ -505,11 +520,20 @@ export function createAgents(o: AgentsOptions): Agents {
       }
       if (st) markSeen(host, sec());
     } else if (reply.verb === "result") {
-      // Only for a command sent from this page: an older page's results have nothing here to answer.
-      if (!asked || !asked.session) return;
+      // A result from a previous page can only update a local recovery note,
+      // never an active callback, pending approval, transcript or send route.
       const r = readResult(reply.content);
+      if (!asked) {
+        const h = hostBy(host);
+        if (h && h.owner === o.me() && reply.answers && typeof reply.content.ok === "boolean" &&
+            interrupted.receive(h,reply.answers,r,reply.at)) changed();
+        return;
+      }
+      if (!asked.session) return;
       if (r.delivery==="steered" && (asked.verb!=="steer" || !r.ok)) return;
       if (r.delivery==="queued" && asked.verb==="steer") return;
+      if ((asked.verb === "send" || asked.verb === "steer") && reply.answers &&
+          typeof reply.content.ok === "boolean" && r.delivery !== "unknown") interrupted.remove(reply.answers);
       if (asked.verb !== "open") push(host, asked.session, { who: "note", text: deliveryWords(r), at: reply.at, delivery: r.delivery === "unknown" ? "unknown" : !r.ok ? "failed" : r.delivery || "accepted", ...(asked.line ? { of: asked.line } : {}) }, reply.id);
       else if (!r.ok && asked.line === "page") push(host, asked.session, { who: "note", text: `Earlier entries can't be shown just now${r.why ? `: ${r.why}` : "."}`, at: reply.at }, reply.id);
       else if (!r.ok) {
@@ -555,24 +579,48 @@ export function createAgents(o: AgentsOptions): Agents {
       if (m.queueIncomplete) pending.push({key:k+"-queue-more", who:"note", at,
         text:"Some queued messages couldn’t be shown. Check your computer before resending."});
       const { model, models, suggestion, usage, steerTurn } = m;
-      details.set(k, { model, models, suggestion, usage, steerTurn });
+      const interaction = asked?.verb==="open" && asked.session===m.session && following?.key===k &&
+        m.interaction && m.interaction.expires>sec() && m.interaction.expires<=sec()+420 ? m.interaction : undefined;
+      details.set(k, { model, models, suggestion, usage, steerTurn, interaction });
       const a = asks as AgentAsks | null;
       // What it waits on the visitor for comes last, whatever came after it here: it is what is so now.
       const waiting: AgentLine | null = !a ? null : { key: `${k}-asks-${at}`, who: "note", text: a.kind === "plan" ? `It asks you to approve its plan: ${a.words}` : `It asks you: ${a.questions.map((q) => `${q.question}${q.options.length ? ` (${q.options.join(", ")})` : ""}`).join(" ")}`, at: m.turns.at(-1)?.at ?? 0 };
-      // Pages asked for stay while they still join what is newest; once newer entries push past them, they are let go
-      // (asked for again with Show earlier), so nothing in between is ever missing.
-      const keep = !!was && was.pages.length > 0 && was.pagesTo === m.older;
+      // An appended turn can slide the latest window. Retain the prefix only
+      // with a unique, dated reply and an exact overlap through the old end.
+      // Never join disjoint pages on text alone or after the record shrinks.
+      let pages: AgentLine[] = [];
+      if (was && !m.why && m.older) {
+        if (was.pagesTo === m.older) pages = was.pages;
+        else if (was.pages.length && m.older > was.latestFrom && lines[0]?.replyMs) {
+          const anchor = lines[0].replyMs;
+          const index = was.latest.findIndex(l => l.replyMs === anchor);
+          if (index > 0 && lines.length > was.latest.length - index &&
+              !was.latest.slice(index+1).some(l => l.replyMs === anchor) &&
+              !lines.slice(1).some(l => l.replyMs === anchor) &&
+              was.latest.slice(index).every((l,i) => {
+                const next = lines[i];
+                return next && next.who === l.who && next.at === l.at && next.replyMs === l.replyMs &&
+                  next.text === l.text && next.via === l.via && next.command === l.command;
+              })) pages = [...was.pages,...was.latest.slice(0,index)];
+        }
+      }
       const earlierNote: AgentLine[] = m.earlier && !m.older ? [{ key: `${k}-earlier`, who: "note", text: `${m.earlier} earlier ${m.earlier === 1 ? "entry" : "entries"} not shown.`, at: 0 }] : [];
       record.set(k, {
         pending, latest: [...earlierNote, ...lines],
         latestFrom: m.older,
-        pages: keep ? was!.pages : [],
-        pagesTo: keep ? was!.pagesTo : 0,
-        older: keep ? was!.older : m.older,
+        pages,
+        pagesTo: pages.length ? m.older : 0,
+        older: pages.length ? was!.older : m.older,
         asks: a,
         waiting,
       });
+      const watching = following;
+      const refresh = watching?.key === k && !watching.waiting && !watching.retry;
       filled(k, reply.answers, !!m.why, 0);
+      // A busy host can publish a window containing only tool steps. Backfill
+      // this thread under the same four-page budget as its initial open.
+      if (refresh && was && !pages.length && m.older > was.latestFrom && !m.why)
+        fillPage(watching, false, 0);
       // Its state, as the record says it now, in its computer's list too: answered in the app, it needs nobody.
       const st = states.get(host);
       if (m.state && st) {
@@ -625,7 +673,8 @@ export function createAgents(o: AgentsOptions): Agents {
   // NIP-59 creation times are randomized. Old snapshots cannot establish current state.
   // Bound the historical replay on both the initial and authenticated subscriptions.
   // Live replies to list/open still arrive without limits on the subscription.
-  const inbox = (me: string) => ({ kinds: [WRAP_KIND], "#p": [me], since: sec() - WRAPS_BACK_S, limit: 8 });
+  const replayLimit = 8;
+  const inbox = (me: string) => ({ kinds: [WRAP_KIND], "#p": [me], since: sec() - WRAPS_BACK_S, limit: replayLimit });
   const sub = `agents-${newNonce(o.random).slice(0, 8)}`;
   let running = false;
   let account: string | null = null;
@@ -640,13 +689,39 @@ export function createAgents(o: AgentsOptions): Agents {
       return changed();
     }
     c.ws = ws;
+    const current = () => running && c.ws === ws && conns.get(c.url) === c && me === o.me() && (o.ready?.() ?? true);
+    // Some relays ignore the historical limit. Opening the entire replay can use
+    // a minute of vault reads before the first live list or steering reply. Keep
+    // only a bounded tail in arrival order until this subscription's EOSE.
+    let replay: NostrEvent[] | null = null;
+    let quiet: ReturnType<typeof setTimeout> | undefined;
+    let deadline: ReturnType<typeof setTimeout> | undefined;
+    const resetReplay = () => {
+      clearTimeout(quiet);
+      clearTimeout(deadline);
+      replay = null;
+    };
+    const endReplay = () => {
+      const batch = replay;
+      resetReplay();
+      if (batch && current()) for (const wrap of batch) void onWrap(wrap);
+    };
+    const subscribe = () => {
+      if (!current()) return;
+      resetReplay();
+      replay = [];
+      // Even a continuous stream from a relay without EOSE must become live.
+      deadline = setTimeout(endReplay, 2500);
+      put(ws, ["REQ", sub, inbox(me)]);
+    };
     ws.onopen = () => {
       c.open = true;
       c.tries = 0;
-      put(ws, ["REQ", sub, inbox(me)]);
+      subscribe();
       changed();
     };
     ws.onmessage = (e) => {
+      if (!current()) return;
       let m: unknown[];
       try {
         m = JSON.parse(String(e.data)) as unknown[];
@@ -654,13 +729,21 @@ export function createAgents(o: AgentsOptions): Agents {
         return;
       }
       if (!Array.isArray(m)) return;
-      if (m[0] === "EVENT" && m[1] === sub && m[2] && typeof m[2] === "object") void onWrap(m[2] as NostrEvent);
+      if (m[0] === "EVENT" && m[1] === sub && m[2] && typeof m[2] === "object") {
+        const wrap = m[2] as NostrEvent;
+        if (!replay) return void onWrap(wrap);
+        if (replay.length === replayLimit) replay.shift();
+        replay.push(wrap);
+        // A legacy relay may omit EOSE. Release after a pause in its initial burst.
+        clearTimeout(quiet);
+        quiet = setTimeout(endReplay, 250);
+      } else if (m[0] === "EOSE" && m[1] === sub) endReplay();
       else if (m[0] === "OK" && typeof m[1] === "string") {
         const w = c.waiting.get(m[1]);
         if (w) c.waiting.delete(m[1]), w(m[2] === true, String(m[3] ?? ""));
       } else if (m[0] === "AUTH" && typeof m[1] === "string") {
         c.authing = true;
-        void signIn(c, m[1]).then((sent) => {
+        void signIn(c, m[1], subscribe).then((sent) => {
           if (!sent) c.authing = false;
         });
       }
@@ -677,6 +760,7 @@ export function createAgents(o: AgentsOptions): Agents {
       }
     };
     ws.onclose = () => {
+      resetReplay();
       c.open = false;
       c.authing = false;
       c.authed = false;
@@ -692,7 +776,7 @@ export function createAgents(o: AgentsOptions): Agents {
     ws.onerror = () => {};
   };
   /** True once a sign-in is sent: its OK says how it went. */
-  const signIn = async (c: Conn, challenge: string): Promise<boolean> => {
+  const signIn = async (c: Conn, challenge: string, subscribe: () => void): Promise<boolean> => {
     const me = o.me();
     const vault = me ? await o.vault(me) : null;
     if (!me || !c.ws) return false;
@@ -719,7 +803,7 @@ export function createAgents(o: AgentsOptions): Agents {
       else {
         c.refused = "";
         c.authed = true;
-        put(c.ws, ["REQ", sub, inbox(me)]);
+        subscribe();
       }
       changed();
     });
@@ -802,12 +886,12 @@ export function createAgents(o: AgentsOptions): Agents {
   };
 
   // ---- Commands ----
-  const command = async (host: AgentHost, verb: AgentVerb, content: Record<string, unknown>, session: string | null, line?: string, onId?: (id: string) => void): Promise<{ ok: boolean; said: string }> => {
+  const command = async (host: AgentHost, verb: AgentVerb, content: Record<string, unknown>, session: string | null, line?: string, onId?: (id: string) => void, stillPending?:()=>boolean): Promise<{ ok: boolean; said: string }> => {
     const me = o.me();
     if (!me || me !== host.owner) return { ok: false, said: "Sign in first." };
     // A signer can complete after sign-out and a return to the same account.
     const started = generation;
-    const current = () => started === generation && me === o.me() && running && (o.ready?.() ?? true) &&
+    const current = () => started === generation && (stillPending?.() ?? true) && me === o.me() && running && (o.ready?.() ?? true) &&
       (verb === "pair" || hostBy(host.pubkey)?.addedAt === host.addedAt);
     const cancelled = { ok: false, said: "Account or computer changed. Nothing sent." };
     const vault = await o.vault(me);
@@ -837,10 +921,13 @@ export function createAgents(o: AgentsOptions): Agents {
     const urls = relaysOf(host);
     await waitOpen(urls);
     if (!current()) return cancelled;
+    // Commit the opaque request ID before the first socket write. The command
+    // itself and its plaintext are never stored or retried on a later visit.
+    if (session && (verb === "send" || verb === "steer")) interrupted.remember(host,session,verb,rumor.id);
     const took = await publish(urls, wrap);
     return took ? { ok: true, said: "" } : { ok: false, said: `None of ${host.name}'s relays took it. Is one of them reachable from here?` };
   };
-  const ask = async (host: AgentHost, verb: AskVerb, content: Record<string, unknown>, ms = 10_000): Promise<HostAnswer> => {
+  const ask = async (host: AgentHost, verb: AskVerb | "answer", content: Record<string, unknown>, ms = 10_000, current?:()=>boolean): Promise<HostAnswer> => {
     // What a key that isn't theirs yet says is opened only while they look: they are, now.
     lookedAt = now();
     const theirs = hostKeys().has(host.pubkey);
@@ -852,7 +939,7 @@ export function createAgents(o: AgentsOptions): Agents {
       const r = await command(host, verb, content, null, undefined, (rid) => {
         id = rid;
         awaited.set(rid, (c) => got!(c));
-      });
+      }, current);
       if (!r.ok) return { answered: false, ok: false, why: r.said, content: {} };
       const t = setTimeout(() => got!(null), ms);
       const c = await answer;
@@ -938,6 +1025,7 @@ export function createAgents(o: AgentsOptions): Agents {
     const h = hostBy(host);
     if (!h) return;
     lookedAt = now();
+    if (running && h.owner === o.me() && (o.ready?.() ?? true)) interrupted.open(h, session);
     // Its record, now and as it changes, for OPEN_S (agents-hosts.md §2, `open`); asked again while it is shown.
     const k = keyOf(host, session);
     const f: Follow = { key: k, host, session, at: now(), pages: 0, waiting: now()+15000, request: "", retry: false };
@@ -1049,6 +1137,12 @@ export function createAgents(o: AgentsOptions): Agents {
       const pending = rest.filter((l) => waitingSends.has(l.key) || (l.of && waitingSends.has(l.of)));
       const out: AgentLine[] = [];
       let j = 0;
+      // Keep previous receipts at their original place in time so a long-lived
+      // recovery warning never pushes every new reply out of the headset view.
+      if (interrupted.hasNotes() && running && (o.ready?.() ?? true)) {
+        const paired = hostBy(host);
+        if (paired && paired.owner === o.me()) loose.push(...interrupted.notes(paired, session));
+      }
       const sortedLoose = loose.slice().sort((x, y) => x.at - y.at);
       for (const l of shown) {
         while (j < sortedLoose.length && sortedLoose[j]!.at < l.at) out.push(sortedLoose[j++]!);
@@ -1105,7 +1199,27 @@ export function createAgents(o: AgentsOptions): Agents {
         : count ? label + " loaded" : "No messages yet";
       return { text, loading, retry };
     },
-    detail: (host, session) => details.get(keyOf(host, session)) ?? {},
+    detail: (host, session) => {
+      const info = details.get(keyOf(host, session));
+      if (!info?.interaction) return info ?? {};
+      return {...info, interaction:liveRequest(host,session)};
+    },
+    answer: async (host, session, id, answers) => {
+      const request = liveRequest(host,session);
+      const h = hostBy(host);
+      const selection = following;
+      const key = keyOf(host,session);
+      const current = () => !!h && h.owner===o.me() && hostBy(host)?.owner===h.owner && hostBy(host)?.addedAt===h.addedAt &&
+        following===selection && !!request && request.expires>sec() &&
+        JSON.stringify(details.get(key)?.interaction)===JSON.stringify(request);
+      if (!h || !request || request.id!==id || !current() || !validAnswers(request,answers))
+        return {answered:false,ok:false,why:"This request changed. Refresh the thread.",content:{}};
+      // Consume locally before awaiting the signer. Do not retry a lost ack.
+      for (const [token,expires] of submitted) if (expires<=sec()) submitted.delete(token);
+      submitted.set(id,request.expires);
+      const content = answers===null ? {session,id,skip:true} : {session,id,answers:[...answers]};
+      return ask(h,"answer",content,15000,current);
+    },
     send: async (host, session, text, model, steerTurn) => {
       const h = hostBy(host);
       const words = plainText(text, AGENTS_MOST_TEXT + 1);
@@ -1193,7 +1307,8 @@ export function createAgents(o: AgentsOptions): Agents {
     startSession: async (host, content) => {
       const h = hostBy(host);
       if (!h) return { answered: false, ok: false, why: "That computer isn't one of yours here any more.", content: {} };
-      const r = await ask(h, "start", { ...content, autonomy: content.autonomy ?? "ask" }, 30_000);
+      const r = await ask(h, "start", { ...content, autonomy: content.autonomy ?? "ask" }, 30_000,
+        () => hostBy(host)?.addedAt === h.addedAt && hostBy(host)?.owner === h.owner);
       void list(host);
       return r;
     },
@@ -1218,6 +1333,7 @@ export function createAgents(o: AgentsOptions): Agents {
       if (account !== o.me()) {
         generation++;
         account = o.me();
+        interrupted.reset();
         lookedAt = -Infinity;
         running = false;
         sync();
@@ -1243,6 +1359,7 @@ export function createAgents(o: AgentsOptions): Agents {
         seenWraps.clear();
         openRefused.clear();
       }
+      if (!running && account) interrupted.restore();
       running = !!account;
       sync();
       ticker ??= setInterval(() => {
@@ -1261,6 +1378,9 @@ export function createAgents(o: AgentsOptions): Agents {
     },
     stop: () => {
       generation++;
+      interrupted.reset();
+      sent.clear();
+      seenWraps.clear();
       running = false;
       lookedAt = -Infinity;
       sync();

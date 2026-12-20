@@ -25,12 +25,12 @@ export function peerWords(from: Address, text: string, request: string, id = new
 }
 
 /** One user-selected exchange, only while this client is open. No message can choose another recipient. */
-export function consult(agents: Agents, getOwner: () => string | null, go: (host: string, session: AgentSession) => void) {
-  const dialog = document.getElementById("consult") as HTMLDialogElement;
+export function consult(agents: Agents, getOwner: () => string | null, go: (host: string, session: AgentSession) => void, root: Document | ShadowRoot = document) {
+  const dialog = root.getElementById("consult") as HTMLDialogElement;
   const targets = dialog.querySelector("select")!;
   const context = dialog.querySelector("textarea")!;
   const back = dialog.querySelector("input")!;
-  const status = document.getElementById("exchange")!;
+  const status = root.getElementById("exchange")!;
   const cancel = status.querySelector("button")!;
   const message = status.querySelector("span")!;
   const submit = dialog.querySelector<HTMLButtonElement>("#ask-peer")!;

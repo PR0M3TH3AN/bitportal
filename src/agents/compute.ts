@@ -34,8 +34,8 @@ export function placeFor(agents: Agents, needs: Needs, job?: string): { pubkey: 
 }
 
 /** The dialog: each computer, its jobs and runs, and a new session on the best one. */
-export function hardware(agents: Agents) {
-  const dialog = document.getElementById("compute") as HTMLDialogElement;
+export function hardware(agents: Agents, root: Document | ShadowRoot = document) {
+  const dialog = root.getElementById("compute") as HTMLDialogElement;
   const body = dialog.querySelector<HTMLDivElement>("#compute-body")!;
   const status = dialog.querySelector<HTMLParagraphElement>("#compute-status")!;
   let shown = "";

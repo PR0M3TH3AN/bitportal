@@ -374,6 +374,12 @@ new accepted sends without a readable queue for up to a day. There is no
 receipt for an unsent draft or a send the runner never acknowledged. Check on
 the computer before retrying an uncertain send. A partial queue is labelled.
 
+### Interrupted sends on this device
+
+Before a Queue or Steer request goes to the relay, this browser keeps its opaque request ID, hashed pairing and thread identifiers, and the time. It retains up to 32 unresolved requests for one day. Expired records are ignored immediately and cleaned on the next visit or send. No message body, attachment handle, model, path, session name or credentials go into that journal. Storage restrictions or clearing site data can prevent recovery.
+
+On reopening a conversation, an earlier request is marked uncertain until a verified result references its exact ID from the same paired computer. A recovered result is display only. It never authorizes a command, answers a question, labels a transcript line by matching its text, or sends a message again. Closing the browser before it received the result can leave the request uncertain if the relay no longer returns that result. Check the runner's queue and transcript before manually retrying. Other devices rely on the runner's shared queue and transcript.
+
 ### Queue or Steer for each message
 
 Queue is the default for each follow-up. Steer directs a running Codex turn.
@@ -440,3 +446,19 @@ Blossom uploads, including on retries. The host asks for deletion when the
 panel acknowledges each part. A stalled transfer times out, with a 24-hour
 server expiry as a fallback. Neither the client nor a message can supply
 a path for a download request. Other local links are labelled On computer.
+
+### Continue in another workspace · 20 December
+
+The standalone page and BitBrowser panel use 75% scale, with larger touch controls on phones. In-world HUD sizing stays under the world's controls.
+
+Use **New thread** or **Continue in…** beside the delivery controls. Choose a paired computer, provider and shared project. Model choices include the provider default, IDs seen in opened sessions on that computer and an exact ID. Recent use does not guarantee access. The provider validates at launch. Existing sessions can change models in place only where the runner offers a list.
+
+Continue creates a separate thread and worktree. Review the first message, including any copied draft. **Add recent messages** optionally includes up to ten messages (4,500 characters) as editable quoted context. Review for private content before sending. No transfer of provider state, approvals, attachments or uncommitted work. Only Start sends the text. Original thread is a return link for this page session.
+
+Next architectural candidates from [T3 Code's glossary](https://github.com/pingdotgg/t3code/blob/main/docs/internals/00_glossary.md) are a durable record of dispatch and outcomes keyed by command ID, rebuildable thread views, and provider-specific adapters. Reconcile an uncertain dispatch with the runner before retrying. Keep runner records separate from expiring sealed relay traffic. Link continuations by explicit user choice, scoped to the paired account. For world editing, associate each turn with its worktree diff and spatial annotations, then preview any restore before applying it.
+
+### One workspace, three presentations
+
+The website and BitBrowser run the same page. An existing BitBrowser navigation bridge selects the panel stylesheet. This hint grants no permissions. The shell, Room and Cyberspace use the same thread markup from the build and the same controller in a shadow root inside the local menu. They reuse the menu's agent connection and signer. No other world is given a frame, chat data or native chooser port. Computers opens the original setup and advanced controls. Back to threads returns to chat. Account changes and unlink clear private content.
+
+The immersive controller menu is rendered by the kit. It shares provider, project, model and permission checks with the page, with a separate native picker. Its private keyboard supports 300 characters per field. New threads require a deliberate review and Start. A continuation transfers only reviewed words, with no automatic file or permission transfer. Desktop-only permissions still require their owning app.

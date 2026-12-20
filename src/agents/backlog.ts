@@ -22,8 +22,8 @@ const button = (text: string, act: () => unknown): HTMLButtonElement => {
   return b;
 };
 
-export function backlogView(agents: Agents, owner: () => string | null) {
-  const dialog = document.getElementById("backlog") as HTMLDialogElement;
+export function backlogView(agents: Agents, owner: () => string | null, root: Document | ShadowRoot = document) {
+  const dialog = root.getElementById("backlog") as HTMLDialogElement;
   const body = dialog.querySelector<HTMLDivElement>("#backlog-body")!;
   const status = dialog.querySelector<HTMLParagraphElement>("#backlog-status")!;
   const area = dialog.querySelector<HTMLSelectElement>("#backlog-area")!;

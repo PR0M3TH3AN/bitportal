@@ -1,6 +1,7 @@
-import {expect,it} from "vitest";
-import {fileOffer,receiveExport} from "../src/agents/downloads.js";
+import {expect,it,vi} from "vitest";
+import {exportActions,fileOffer,receiveExport} from "../src/agents/downloads.js";
 import {hashOf} from "../src/agents/attachments.js";
+import type { Agents } from "../src/shared/agents.js";
 
 const id="a".repeat(32),transfer="b".repeat(32),session="saved";
 const offer={id,name:"Prototype.html"};
@@ -60,4 +61,30 @@ it.each(["name","order","expired","oversize","corrupt","digest","cancel","unpair
   if(!["digest","corrupt","cleanup"].includes(mode))expect(reads()).toBe(0);
   if(mode==="unpair")expect(asks).toEqual([{id,session}]);
   else expect(asks.at(-1)).toEqual({id,session,transfer,ack:hash,cancel:true});
+});
+
+it("keeps a started headset request ahead of new links, then withdraws it on cancellation", async () => {
+  let finish!:()=>void;
+  const host="laptop",owner="visitor";
+  const calls:unknown[]=[];
+  const agents={
+    computers:()=>[{host:{pubkey:host,owner}}],session:()=>({}),
+    ask:async (_h:unknown,_verb:string,payload:unknown)=>{
+      calls.push(payload);
+      await new Promise<void>(done=>{finish=done;});
+      return {answered:true,ok:false,why:"File unavailable"};
+    },
+  } as unknown as Agents;
+  const files=exportActions(agents,owner,host,session,()=>true);
+  const original=files.headset("[HTML](agent-file:"+id+"/Prototype.html)").get(id)!;
+  original.press();
+  const incoming=Array.from({length:15},(_,i)=>"[PDF](agent-file:"+String(i).padStart(32,"0")+"/Design.pdf)").join("\n");
+  const controls=files.headset(incoming);
+  expect(controls.size).toBe(12);
+  expect(controls.get(id)).toBe(original);
+  expect(original.label).toContain("Cancel");
+  original.press();
+  finish();
+  await vi.waitFor(()=>expect(files.headset(incoming).has(id)).toBe(false));
+  expect(calls).toEqual([{session,id}]);
 });

@@ -64,3 +64,9 @@ export function plainReply(source: string, speech = false): string {
     .replace(/[*_~\x60#|]+/g, " ").replace(/[ \t]+([.!?,;:])/g, "$1")
     .replace(/^[ \t]*[.,!?;: \t]+$/gm, "");
 }
+
+/** A host excerpt can end inside a link. Show its caption, never the clipped destination. */
+export function threadPreview(source: string): string {
+  const caption = source.replace(/!?\[([^\]\n]+)\]\([^\n)]*$/, "$1");
+  return plainReply(caption).replace(/^\s*\*\*(?=\S)/, "").replace(/\s+/g," ").trim() || "Attachment";
+}
