@@ -134,8 +134,17 @@ export interface AppPermissions {
  * - "bag": 37308, the items they have (NSWP-17). Asked the first time they put something in their bag or take
  *   something out. A bag is public, and nothing else is signed with it.
  *
+ * - "backlog": the shared backlog's roster, items and actions, and its export's private file (BACKLOG_KINDS, 24242).
+ *   Asked the first time someone saves its roster, imports their old asks or keeps an export.
+ *
  * Nobody is asked for these at sign-in unless this device has already been let.
  */
+/**
+ * The shared backlog (nswp-agents D348), asked for the first time the visitor saves its roster, imports their old asks
+ * or keeps its export (the owner's word of 2026-12-19: "it should be using my key for the initial imports and blossom
+ * storage"): 30441 the roster, 30442 an item, 4442 an action, and 24242 for the export's private file on Blossom.
+ */
+export const BACKLOG_KINDS: readonly number[] = [4442, 30441, 30442];
 /** A report about a world (NIP-56; report.ts), asked for only when a visitor first reports one. */
 export const REPORT_SIGN_KIND = 1984;
 /** A sign-in to a relay that asks for one (NIP-42). */
@@ -143,13 +152,13 @@ export const RELAY_SIGN_IN_KIND = 22242;
 
 export function permissionsFor(reserved: boolean, more: readonly Ask[] = []): AppPermissions {
   const messages = more.includes("messages");
-  const sign = [1, ...(more.includes("people") ? [FOLLOWS_KIND] : []), ...(more.includes("bag") ? [BAG_KIND] : []), ...(more.includes("report") ? [REPORT_SIGN_KIND] : []), ...(messages ? [SEAL_KIND, MESSAGE_RELAYS_KIND, RELAY_SIGN_IN_KIND] : []), ...(more.includes("agent-files") ? [24242] : []), ...(reserved ? RESERVED_KINDS : []), 30004, 30078, 37300, RATING_KIND].sort((a, b) => a - b);
+  const sign = [1, ...(more.includes("people") ? [FOLLOWS_KIND] : []), ...(more.includes("bag") ? [BAG_KIND] : []), ...(more.includes("report") ? [REPORT_SIGN_KIND] : []), ...(messages ? [SEAL_KIND, MESSAGE_RELAYS_KIND, RELAY_SIGN_IN_KIND] : []), ...(more.includes("agent-files") || more.includes("backlog") ? [24242] : []), ...(more.includes("backlog") ? BACKLOG_KINDS : []), ...(reserved ? RESERVED_KINDS : []), 30004, 30078, 37300, RATING_KIND].sort((a, b) => a - b);
   return { name: "BitPortal", sign, appData: ["bitportal/"], read: [...(messages ? [SEAL_KIND, WRAP_KIND] : []), 30078] };
 }
 
 /** What BitPortal asks a visitor for only when they first use it, by name. */
-export type Ask = "people" | "messages" | "bag" | "report" | "agent-files";
-const ASKS: readonly Ask[] = ["people", "messages", "bag", "report"];
+export type Ask = "people" | "messages" | "bag" | "report" | "agent-files" | "backlog";
+const ASKS: readonly Ask[] = ["people", "messages", "bag", "report", "backlog"];
 const ASKS_KEY = "bitportal:asks";
 
 /**
