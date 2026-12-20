@@ -767,6 +767,12 @@ async function agentsPage() {
     await shot("new-thread");
     await page.setViewportSize({width:360,height:800});
     await shot("new-thread-phone");
+    const fullyVisible = el => el.evaluate(b=>{
+      const r=b.getBoundingClientRect();
+      return r.top>=0 && r.bottom<=innerHeight && r.left>=0 && r.right<=innerWidth &&
+        b.contains(b.getRootNode().elementFromPoint(r.left+r.width/2,r.bottom-4));
+    });
+    check("phone: Start is visible without scrolling",await fullyVisible(dialog.locator(".new-thread-start")));
     await dialog.locator(".new-thread-start").click();
     const question=page.locator(".agent-interaction");
     check("the selected machine starts one isolated thread and opens its questions",
@@ -778,6 +784,7 @@ async function agentsPage() {
         {cwd:created.params.cwd,encoding:"utf8"}).trim())===fs.realpathSync(path.join(home,"GitHub","Cathedral",".git")));
     await shot("question");
     const send=question.getByRole("button",{name:"Send answer"});
+    check("phone: Send answer is visible and separate from the draft",await fullyVisible(send) && !await hud.locator("#draft").isVisible());
     check("no answer selected",await send.isDisabled() && !calls().some(c=>c.step==="user-input"));
     await question.getByRole("button",{name:/Steel/}).click();
     await question.locator("textarea").fill("Two metres");

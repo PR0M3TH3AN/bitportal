@@ -367,26 +367,35 @@
 #threads #send {clip-path:none;padding-inline:14px;margin-left:5px}
 #threads button#local-voice {min-height:44px}
 #threads #new-thread-dialog {box-sizing:border-box;color:var(--bitportal-ink);background:var(--bitportal-surface);
-  padding:22px;width:min(540px,95vw);max-height:92dvh;overflow:auto;overscroll-behavior:contain;
+  padding:16px 20px;width:min(540px,95vw);max-height:92dvh;overflow:auto;overscroll-behavior:contain;
   border:1px solid #354855;border-radius:18px}
 #new-thread-dialog::backdrop {background:rgba(0,6,10,.76)}
 .new-thread-head,.new-thread-actions {display:flex;align-items:center;justify-content:space-between;gap:10px}
 .new-thread-head h2 {font-size:23px;margin:0}
 #threads .new-thread-close {color:var(--quiet)}
-.new-thread-fields {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px;margin:16px 0}
+.new-thread-fields {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px 14px;margin:10px 0}
 .new-thread-search,.new-thread-project,.new-thread-permission {grid-column:1/-1}
 #new-thread-dialog label[hidden] {display:none}
-#new-thread-dialog label {display:grid;min-width:0;gap:6px;font-size:15px;color:var(--quiet)}
+#new-thread-dialog label {display:grid;min-width:0;gap:4px;margin:0;font-size:15px;color:var(--quiet)}
 #threads #new-thread-dialog :is(input,select,textarea) {display:block;width:100%;min-height:46px;min-width:0;font:inherit;font-size:16px;
-  padding:10px;border:1px solid #394e5d;background:var(--bitportal-raised);border-radius:9px;color:var(--bitportal-ink)}
+  margin:0;padding:10px;border:1px solid #394e5d;background:var(--bitportal-raised);border-radius:9px;color:var(--bitportal-ink)}
 #threads #new-thread-dialog :is(input,select,textarea):focus-visible {outline:2px solid var(--lit)}
 #new-thread-dialog small {overflow-wrap:anywhere;white-space:pre-wrap;font-size:14px}
-.new-thread-actions {flex-wrap:wrap;margin-top:14px}
+.new-thread-actions {flex-wrap:wrap;margin-top:6px;gap:6px;position:sticky;bottom:-1px;
+  padding-block:6px;background:var(--bitportal-surface)}
+#threads #new-thread-dialog textarea {height:clamp(76px,13dvh,112px)}
+#threads #chat .agent-interaction {max-height:60dvh;margin-bottom:0}
+#threads #chat footer:has(.agent-interaction:not([hidden])) {max-height:70dvh}
+#threads #chat .agent-interaction:not([hidden]) ~ :is(form,#suggest,#copy-draft,#recheck,#remote,#status) {display:none}
+@media (max-height:470px) {
+  .new-thread-actions {position:static}
+}
 .new-thread-status {flex-basis:100%;font-size:15px;color:var(--quiet);overflow-wrap:anywhere;margin:0}
 #threads .new-thread-refresh {color:var(--lit);padding-inline:0}
 @media (max-width:620px){
   #threads #new-thread-dialog {padding:14px}
-  .new-thread-fields {grid-template-columns:minmax(0,1fr);gap:10px}
+  .new-thread-fields {gap:8px}
+  #threads #new-thread-dialog select {padding-inline:5px}
   #threads #delivery svg {display:none}
   #threads #model {flex:1 1 95px;max-width:43%}
   #threads #delivery {flex:1 0 138px}

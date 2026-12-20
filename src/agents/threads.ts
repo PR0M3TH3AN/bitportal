@@ -570,6 +570,7 @@ export function threads(agents: Agents, settings: () => void) {
     }
     const info = agents.detail?.(host, id) ?? {};
     const target=selected;
+    if (info.interaction && interaction.element.hidden) stopAudio();
     interaction.update(agents.answer ? info.interaction : undefined,async (request,answers)=>{
       if (!agents.answer || selected!==target || panel.hidden) throw Error();
       const result=await agents.answer(host,id,request,answers);
