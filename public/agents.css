@@ -51,7 +51,9 @@
 #lines article { white-space: pre-wrap; overflow-wrap: anywhere; margin-bottom: 25px; }
 #lines article.user, #lines article.you { width: fit-content; max-width: 93%; background: #172530; margin-left: auto; padding: 10px 15px; clip-path: var(--notch); }
 #lines article.note { color: var(--quiet); font-size: 15px; }
-#lines b { display: block; font-size: 15px; color: var(--quiet); margin-bottom: 4px; }
+#threads .message-heading { display:flex; flex-wrap:wrap; align-items:baseline; gap:0 10px; margin-bottom:4px; color:var(--quiet); }
+#threads .message-heading time { order:1; font-size:14px; font-variant-numeric:tabular-nums; white-space:normal; }
+#lines .message-heading b { font-size:15px; }
 #lines .agent b { color: var(--lit); }
 #chat footer { padding: 8px 18px 16px; max-height: 65dvh; overflow: auto; }
 #status:not(:empty), #remote { display: block; padding: 10px 2px; overflow-wrap: anywhere; }
@@ -285,8 +287,8 @@
 #threads #delivery #steer[aria-pressed=true] { color:#b4ccff; background:#1a2944 }
 #threads #delivery svg { width:18px; height:18px }
 #threads #delivery-help { flex:1; margin:0 4px 0 6px; line-height:1.25; font-size:14px }
-#lines article[data-route=queued] > b { color:#f0cb89 }
-#lines article[data-route=steered] > b { color:#b4ccff }
+#lines article[data-route=queued] .message-heading b { color:#f0cb89 }
+#lines article[data-route=steered] .message-heading b { color:#b4ccff }
 #threads #send.steering { background:#b4ccff; color:#0b1a31 }
 @media(max-width:360px) { #threads #delivery { flex-wrap:wrap } #threads #delivery-help { flex-basis:100% } }
 #voice-help:not(:empty) {display:block;color:var(--lit);padding:6px 2px}

@@ -7,6 +7,7 @@
  * The shell's menu has it over every world at a desk (shell/menu.ts); BitPortal's own room and Cyberspace have it in
  * their menu, in a headset too (walk/main.ts). A world never sees it: it is BitPortal's page's alone.
  */
+import { messageClock } from "./agent-time.js";
 import { activeSteer, deliveryLabel } from "./agent-delivery.js";
 import { fileReceipt, fileLabel } from "./agents-file-receipt.js";
 import { agentsPane, type Conversation, type Filter, type Selection } from "./agents-pane.js";
@@ -177,7 +178,12 @@ export function addAgentsControls(controls: Controls, o: AgentsTabOptions): Agen
         l.sent === "waiting" ? "Sent from here · waiting for its record" :
         l.sent === "here" ? "Sent from here" : l.command ? "Command" :
         agent ? nameOf() : l.who === "note" ? "Its computer" : "Sent in");
-      return { key:l.key, mine:false, who, text, at:l.at, agent, format, outgoing:l.who === "user" || l.who === "you" };
+      // The headset draws the relative age itself. Keep the inline clock
+      // compact and leave the full thread title in the panel header.
+      const clock = !flat && !l.undated && messageClock(l.at);
+      const speaker = agent ? (a.session(host,session)?.kind === "codex" ? "Codex" : "Claude") : who;
+      const label = clock ? clock + " · " + speaker : who;
+      return { key:l.key, mine:false, who:label, text, at:l.at, undated:l.undated, agent, format, outgoing:l.who === "user" || l.who === "you" };
     });
     const conversation: Conversation = {
       with: nameOf,

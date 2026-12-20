@@ -75,6 +75,8 @@ export interface AgentLine {
   text: string;
   /** Seconds. */
   at: number;
+  /** The record supplied no time. Its sync time is for reconciliation only. */
+  undated?: boolean;
   /**
    * The visitor's own words, sent from this page: "waiting" until the session's record has them, then "here" on the
    * record's own line (D337's "marked once the host's record has it").
@@ -475,11 +477,11 @@ export function createAgents(o: AgentsOptions): Agents {
       let asks: AgentAsks | null = null;
       const place = m.before || m.older || at;
       m.turns.forEach((t, i) => {
-        const when = t.at || at;
+        const when = t.at ? { at:t.at } : { at, undated:true };
         const id = `${k}-${place}-${i}`;
-        if (t.words) lines.push({ key: id, who: t.who, ...(t.via ? {via:t.via} : {}), ...(t.replyMs ? { replyMs: t.replyMs } : {}), text: t.cut ? `${t.words} (${t.cut} more characters on the computer)` : t.words, at: when, ...(t.command ? { command: true } : {}) });
-        for (const [j, step] of t.steps.entries()) lines.push({ key: `${id}-s${j}`, who: "note", text: step, at: when });
-        if (t.interrupted) lines.push({ key: `${id}-stopped`, who: "note", text: "Stopped here.", at: when });
+        if (t.words) lines.push({ key: id, who: t.who, ...(t.via ? {via:t.via} : {}), ...(t.replyMs ? { replyMs: t.replyMs } : {}), text: t.cut ? `${t.words} (${t.cut} more characters on the computer)` : t.words, ...when, ...(t.command ? { command: true } : {}) });
+        for (const [j, step] of t.steps.entries()) lines.push({ key: `${id}-s${j}`, who: "note", text: step, ...when });
+        if (t.interrupted) lines.push({ key: `${id}-stopped`, who: "note", text: "Stopped here.", ...when });
         if (t.asks && i === m.turns.length - 1) asks = t.asks;
       });
       const was = record.get(k);
@@ -503,7 +505,7 @@ export function createAgents(o: AgentsOptions): Agents {
       details.set(k, { model, models, suggestion, usage, steerTurn });
       const a = asks as AgentAsks | null;
       // What it waits on the visitor for comes last, whatever came after it here: it is what is so now.
-      const waiting: AgentLine | null = !a ? null : { key: `${k}-asks-${at}`, who: "note", text: a.kind === "plan" ? `It asks you to approve its plan: ${a.words}` : `It asks you: ${a.questions.map((q) => `${q.question}${q.options.length ? ` (${q.options.join(", ")})` : ""}`).join(" ")}`, at };
+      const waiting: AgentLine | null = !a ? null : { key: `${k}-asks-${at}`, who: "note", text: a.kind === "plan" ? `It asks you to approve its plan: ${a.words}` : `It asks you: ${a.questions.map((q) => `${q.question}${q.options.length ? ` (${q.options.join(", ")})` : ""}`).join(" ")}`, at: m.turns.at(-1)?.at ?? 0 };
       // Pages asked for stay while they still join what is newest; once newer entries push past them, they are let go
       // (asked for again with Show earlier), so nothing in between is ever missing.
       const keep = !!was && was.pages.length > 0 && was.pagesTo === m.older;

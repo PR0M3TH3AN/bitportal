@@ -16,6 +16,7 @@ import { sidebar } from "./library.js";
 import { markSeen, type Entry } from "../shared/agent-library.js";
 import { reader } from "./read-aloud.js";
 import { AGENTS_MOST_TEXT, stateWords, type AgentSession } from "../shared/agents-format.js";
+import { messageHeading } from "../shared/agent-time.js";
 import { activeSteer, deliveryLabel } from "../shared/agent-delivery.js";
 import type { Agents } from "../shared/agents.js";
 import type { Voice } from "nswp-sdk/three";
@@ -66,7 +67,7 @@ export function threads(agents: Agents, settings: () => void) {
   let turn = "";
   let receipt = "";
   let fileId = "";
-  let uploading: { file:File; text:string; stage:string } | undefined;
+  let uploading: { file:File; text:string; stage:string; at:number } | undefined;
   let keyboardReady = false;
   queue.onclick = () => { turn = ""; draw(); };
   steerButton.onclick = () => {
@@ -294,7 +295,7 @@ export function threads(agents: Agents, settings: () => void) {
         head.textContent = shortNpub(c.from) + " → " + shortNpub(c.to);
         const expiry = document.createElement("small");
         expiry.textContent = "Expires " + new Date(c.expires * 1000).toLocaleString();
-        block.append(head, c.text, expiry);
+        block.append(messageHeading(head,c.at), c.text, expiry);
         return block;
       });
       copies.querySelector("div")!.replaceChildren(...items);
@@ -496,7 +497,8 @@ export function threads(agents: Agents, settings: () => void) {
       const display = received?.text ?? text;
       const outcome = outcomes.get(line.key);
       if (!route && seal && line.who === "you") author.textContent = "You";
-      row.append(author);
+      const heading = messageHeading(author, line.undated ? 0 : line.at);
+      row.append(heading);
       if (line.who === "note" || line.command) row.append(display);
       else {
         const identity = line.who + "/" + display;
@@ -542,7 +544,7 @@ export function threads(agents: Agents, settings: () => void) {
         const summary = document.createElement("summary");
         summary.textContent = "Exact coordinates";
         raw.append(summary, tail);
-        row.replaceChildren(author, richText(line.text.slice(0, -tail.length)), inkPreview(drawing), raw);
+        row.replaceChildren(heading, richText(line.text.slice(0, -tail.length)), inkPreview(drawing), raw);
       } catch { /* Keep a malformed or incomplete attachment as ordinary text. */ }
       if (asked && owner) {
         const id = key + "\n" + line.key;
@@ -592,7 +594,7 @@ export function threads(agents: Agents, settings: () => void) {
       stage.textContent = uploading.stage;
       box.append(stage);
       previews.add(previewFile(box,uploading.file,mediaType(uploading.file)));
-      row.append(heading,uploading.text,box);
+      row.append(messageHeading(heading,uploading.at),uploading.text,box);
       fragment.append(row);
     }
     documents = nextDocuments;
@@ -683,9 +685,10 @@ export function threads(agents: Agents, settings: () => void) {
     hint = steer ? "Steering…" : "Sending…";
     const item = attachment;
     let sealed = "", envelope = "";
+    const at = Math.floor(Date.now()/1000);
     if (item) {
       outgoing.hidden = true;
-      uploading = { file:item, text:value, stage:"Waiting for BitLogin approval…" };
+      uploading = { at, file:item, text:value, stage:"Waiting for BitLogin approval…" };
     }
     draw();
     if (item) record.scrollTop = record.scrollHeight;
@@ -703,7 +706,7 @@ export function threads(agents: Agents, settings: () => void) {
         // A background refresh can disconnect the relay while BitLogin is
         // asking for the extra permission. Reconnect before touching the file.
         if (vault && sameDraft() && !supportsFiles()) {
-          uploading = { file:item, text:value, stage:"Reconnecting to your computer…" };
+          uploading = { at, file:item, text:value, stage:"Reconnecting to your computer…" };
           agents.start();
           const until = Date.now() + 5000;
           while (sameDraft() && !supportsFiles() && Date.now() < until)
@@ -711,7 +714,7 @@ export function threads(agents: Agents, settings: () => void) {
         }
         if (!active() || !vault) return { ok:false, said:"Check your account and computer before sending." };
         try {
-          uploading = { file:item, text:value, stage:"Encrypting and uploading…" };
+          uploading = { at, file:item, text:value, stage:"Encrypting and uploading…" };
           draw();
           const tail = await upload(item,host,id,vault,active,fetch,(sealId,expires)=>{
             confirm = cards.remember(sealId,key,item,expires);
