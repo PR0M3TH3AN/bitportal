@@ -562,6 +562,16 @@ async function deliveryTrial() {
     check("delivery: a working Desktop thread offers both choices, Queue selected",available &&
       await queuedInput.getAttribute("aria-pressed")==="true",await page.locator("#delivery-help").textContent());
     if (!available) return;
+    await draft.fill("/st");
+    const picker=page.locator(".agent-commands");
+    check("delivery: Codex command search finds only supported actions",await picker.isVisible() &&
+      await picker.locator("button").count()===2 && (await picker.innerText()).includes("Codex"));
+    await picker.getByRole("button",{name:/steer/i}).click();
+    check("delivery: slash steer selects a mode without dispatch",await control.getAttribute("aria-pressed")==="true" &&
+      await draft.inputValue()==="" && !dispatches().length);
+    await draft.fill("/queue");
+    await send.click();
+    check("delivery: Run handles a command without a provider turn",await queuedInput.getAttribute("aria-pressed")==="true" && !dispatches().length);
     await control.click();
     await draft.fill(steer);
     check("delivery: choosing Steer alone never sends",!dispatches().length && await control.getAttribute("aria-pressed")==="true");
@@ -839,6 +849,22 @@ async function agentsPage() {
     check("page: unread clears after the reply is visible", await until(async () => await hud.locator("#groups .unread").filter({hasText:titles.saved}).count() === 0),
       await newestReply.evaluate(el => ({timestamp:el.dataset.reply, visible:!document.hidden, rect:el.getBoundingClientRect(), viewport:document.querySelector("#record").getBoundingClientRect(), stored:!!localStorage.getItem("bitportal:agent-seen")})));
     check("page: current model and available choices", await until(async () => (await hud.locator("#detail").innerText()).includes("small") && await hud.locator("#model option").count() === 3));
+    const composer=hud.locator("#draft"), commands=hud.locator(".agent-commands");
+    await composer.fill("/");
+    check("page: Claude command picker shows current model and no steer", (await commands.innerText()).includes("Claude Code · small") &&
+      !(await commands.innerText()).includes("/steer"));
+    await composer.fill("/model l");
+    await press(commands.getByRole("button",{name:/model large/}));
+    check("page: slash selects an offered next-message model", await composer.inputValue()==="" && await hud.locator("#model").inputValue()==="large");
+    await composer.fill("/not-available");
+    await press(hud.locator("#send"));
+    check("page: unsupported command remains in the draft", await composer.inputValue()==="/not-available" &&
+      (await hud.locator(".command-result").innerText()).includes("Nothing sent"));
+    await composer.fill("Keep this draft");
+    await press(hud.locator(".agent-slash"));
+    await press(commands.getByRole("button",{name:/status/}));
+    check("page: local command preserves existing draft",await composer.inputValue()==="Keep this draft");
+    await composer.fill("");
     await hud.locator("#model").selectOption("large");
     check("page: rate notice before sending", (await hud.locator("#status").innerText()).includes("rates"));
     await hud.locator("#model").selectOption("");
@@ -1344,6 +1370,11 @@ async function headset(shelf) {
       (await menu()).open && (await menu()).buttons.includes(`${titles.saved}, Claude Code, stopped, open`), 6000) &&
     calls().filter((c) => c.step === "turn").length === started, await keyboard());
   const turnsBefore = calls().filter((c) => c.id === ids.saved && c.step === "turn").length;
+  const paletteOpen = await pressOnMenu("/ Commands");
+  const statusPressed = paletteOpen && await pressOnMenu("/status · Thread, model and delivery");
+  check("headset: open commands and inspect status without starting a turn",statusPressed &&
+    await until(()=>whereIs("/ Commands"),4000) &&
+    calls().filter(c=>c.id===ids.saved && c.step==="turn").length===turnsBefore,await menu());
   const pinned = await pressOnMenu("Pin my view to the next message");
   check("headset: the pinned view can be removed and pinning alone sends nothing",
     pinned && (await menu()).buttons.some(b => b.startsWith("Remove pinned view")) &&
@@ -1416,6 +1447,11 @@ async function shellConversation() {
   check("the session opens as a conversation, with a box to write in", await until(() => box.isVisible(), 10000), { boxes: await hud.getByRole("textbox").evaluateAll((l) => l.map((e) => [e.tagName, e.getAttribute("aria-label"), e.getAttribute("placeholder"), e.getClientRects().length])) });
   check("it says where it is, and that what is written goes in as typed, privately, to that computer", await until(async () => /Claude Code on laptop/.test(await menuText()) && /privately, to that computer alone/.test(await menuText()), 5000), (await menuText()).slice(0, 900));
   check("its record comes with it, from its computer, newest first come: its last replies", await until(async () => /Done 12\./.test(await menuText()), 20000), (await menuText()).slice(0, 900));
+  await box.fill("/sta");
+  const commandPanel=hud.locator(".agent-chat .agent-commands");
+  check("menu: provider-aware command list",await commandPanel.isVisible() && (await commandPanel.innerText()).includes("Claude Code"));
+  await press(commandPanel.getByRole("button",{name:/status/}));
+  check("menu: status runs locally",await box.inputValue()==="" && (await hud.locator(".agent-chat form [role=status]").innerText()).includes("Claude Code"));
   check("only as much as one page holds: what was sent in first isn't shown yet", !/Sent in an earlier prompt/.test(await menuText()), (await menuText()).slice(0, 900));
   const listBesideChat = () => hud.locator(".agent-split").evaluate(sheet => {
     const list = sheet.querySelector(".rows").getBoundingClientRect();

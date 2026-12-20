@@ -43,7 +43,10 @@ waits for. A finished item becomes `- [x]` in the pull request that finishes it.
 - [ ] Show, edit and accept the native suggested next prompt.
 - [ ] Show live work, waiting and progress summaries.
 - [ ] Show subagent tasks and their status.
-- [ ] Select a supported model for each conversation.
+- [x] Offer slash commands based on the active provider, reported model and runner capabilities on the site and in the in-world Agents menu.
+- [x] Select a runner-approved model for the next message in a supported conversation.
+- [ ] Keep a model selection for the conversation when the provider supports a persistent change.
+- [ ] Discover additional native skills and slash commands when the runner can list and execute them in the same session.
 - [ ] Test the Linux runner on a clean account and verify installer, migrations and removal.
 - [ ] Browse older local threads and recover from sleep or reconnect across worlds and BitBrowser.
 - [ ] Test BitRelay inbox activation, privacy, retention and sustained traffic on both sides.

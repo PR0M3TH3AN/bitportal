@@ -1,3 +1,4 @@
+import { commands, runCommand, slash } from "./agent-commands.js";
 /**
  * The Agents tab (NSWP docs/plans/bitportal-agents.md, "The panel"): the visitor's computers, each with its Claude
  * Code and Codex sessions, and a session's conversation, to read and write in. Drawn by the kit as any tab is: the
@@ -185,6 +186,26 @@ export function addAgentsControls(controls: Controls, o: AgentsTabOptions): Agen
       const label = clock ? clock + " · " + speaker : who;
       return { key:l.key, mine:false, who:label, text, at:l.at, undated:l.undated, agent, format, outgoing:l.who === "user" || l.who === "you" };
     });
+    function commandMenu() {
+      const target = open;
+      const s = a.session(host,session);
+      if (!s || !target || target.conversation!==conversation || wasMe!==o.pubkey() || !o.allowed() || remote!==s.remote) return;
+      return commands({session:s,detail:a.detail?.(host,session) ?? {},model:target.model,steering:target.steer,
+        writable:s.can.includes("send"), earlier:a.earlier(host,session),
+        previous:()=>void a.showEarlier(host,session), refresh:()=>void a.open(host,session),
+        delivery:value=>{ target.steer=value || undefined; }, select:value=>{ target.model=value || undefined; }});
+    }
+    function execute(query:string) {
+      const menu = commandMenu();
+      if (!menu) return {ok:false,said:"Reopen the thread to check available commands."};
+      const result = runCommand(menu,query);
+      if (open?.conversation===conversation) {
+        open.showCommands=query==="/" || query==="/help";
+        controls.letters.touch();
+        refresh();
+      }
+      return result;
+    }
     const conversation: Conversation = {
       with: nameOf,
       // Its record as its computer has it, in that order. The visitor's own words: "Sent from here", and "waiting for
@@ -194,6 +215,8 @@ export function addAgentsControls(controls: Controls, o: AgentsTabOptions): Agen
       ordered: true,
       suggestion: () => a.detail?.(host, session)?.suggestion ?? "",
       send: async (text) => {
+        const query = slash(text);
+        if (query) return execute(query==="/" ? "/help" : query);
         const current = a.session(host,session);
         if (open?.conversation !== conversation || wasMe !== o.pubkey() || !o.allowed() ||
             !current?.can.includes("send") || current.remote !== remote)
@@ -205,10 +228,14 @@ export function addAgentsControls(controls: Controls, o: AgentsTabOptions): Agen
         const turn = target.steer;
         if (turn && turn!==activeSteer(current,a.detail?.(host,session)?.steerTurn))
           return {ok:false,said:"The turn changed. Choose Queue or select the new turn."};
-        const result = await a.send(host,session,body,undefined,turn);
+        const model = target.model;
+        if (model && (turn || !a.detail?.(host,session)?.models?.includes(model)))
+          return {ok:false,said:"Model unavailable. Reset the model or choose another."};
+        const result = await a.send(host,session,body,model,turn);
         if (result.ok && target===open) {
           if (pin===ref) pin=null;
           if (target.steer===turn) target.steer=undefined;
+          if (target.model===model) target.model=undefined;
           controls.letters.touch();
           refresh();
         }
@@ -227,7 +254,10 @@ export function addAgentsControls(controls: Controls, o: AgentsTabOptions): Agen
       lead: () => {
         const s = a.session(host, session);
         const c = computer();
-        const where = s ? `${a.historyStatus?.(host,session).text ?? ""} · ${kindWords(s.kind)} on ${c?.state?.host || c?.host.name}${s.folder ? `, in ${s.folder}` : ""}, ${stateWords(s.state)}.` : "";
+        const model = open?.conversation===conversation ? open.model : undefined;
+        const currentModel = a.detail?.(host,session)?.model;
+        const modelInfo = model ? " · next message " + model : currentModel ? " · " + currentModel : "";
+        const where = s ? `${a.historyStatus?.(host,session).text ?? ""} · ${kindWords(s.kind)} on ${c?.state?.host || c?.host.name}${s.folder ? `, in ${s.folder}` : ""}, ${stateWords(s.state)}${modelInfo}.` : "";
         if (open?.conversation===conversation && open.steer)
           return open.steer===activeSteer(s,a.detail?.(host,session)?.steerTurn) ?
             "Steer the current turn. " + (pin ? "Includes your pinned view. " : "") + where :
@@ -244,7 +274,7 @@ export function addAgentsControls(controls: Controls, o: AgentsTabOptions): Agen
           : `${where}${can}`;
       },
     };
-    open = {host,session,remote,conversation, paneLines:()=>messages(true)};
+    open = {host,session,remote,conversation,commandMenu,execute, paneLines:()=>messages(true)};
     if (pane?.visible() && !o.presenting()) { releaseLetters(); pane.select(); }
     else {
       attached = true;
@@ -436,7 +466,17 @@ export function addAgentsControls(controls: Controls, o: AgentsTabOptions): Agen
     if (open) {
       const target = open;
       const currentTurn = () => activeSteer(a.session(target.host,target.session),a.detail?.(target.host,target.session)?.steerTurn);
-      const active = currentTurn();
+      if (o.presenting()) {
+        tools({id:id+"-commands",icon:"list",label:target.showCommands ? "Hide commands" : "/ Commands",
+          act:()=>{ if(open===target) { target.showCommands=!target.showCommands; refresh(); } }});
+        if (target.showCommands) {
+          const menu = target.commandMenu();
+          for (const [i,item] of (menu?.items ?? []).entries()) tools({
+            id:id+"-command-"+i,icon:"list",label:item.name+" · "+item.description,
+            act:()=>{ if(open===target) controls.say(target.execute(item.name).said); }});
+        }
+      }
+      const active = target.model ? "" : currentTurn();
       if (active || target.steer) {
         const choose = (steer:boolean) => {
           if (open!==target) return;

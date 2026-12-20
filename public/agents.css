@@ -294,3 +294,11 @@
 #voice-help:not(:empty) {display:block;color:var(--lit);padding:6px 2px}
 #threads #refresh-usage {min-height:32px;padding:3px 9px;font-size:inherit}
 #threads #refresh-usage[hidden] {display:none}
+#threads .agent-slash { font:bold 21px monospace; min-width:36px; padding:4px; color:var(--lit) }
+#threads .agent-slash[aria-expanded=true] { background:#203743; border-radius:6px }
+#threads .agent-commands { max-height:min(25dvh,248px); overflow:auto; overscroll-behavior:contain; border-bottom:1px solid var(--hairline); background:#101f29 }
+#threads .agent-commands small, #threads .command-result:not(:empty) { display:block; padding:7px 10px; color:var(--quiet); overflow-wrap:anywhere }
+#threads .agent-commands small { position:sticky; top:0; background:#101f29; border-bottom:1px solid var(--hairline) }
+#threads .agent-commands button { display:flex; align-items:center; text-align:left; gap:12px; width:100%; padding:6px 10px; font-size:15px; overflow-wrap:anywhere }
+#threads .agent-commands b { min-width:26%; max-width:50%; color:var(--lit); font:600 15px monospace }
+#threads .agent-commands button:is(:hover,:focus-visible) { background:#203743 }

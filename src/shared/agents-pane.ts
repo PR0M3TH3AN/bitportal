@@ -1,3 +1,4 @@
+import { commandPicker, slash, type Commands } from "./agent-commands.js";
 import { messageHeading } from "./agent-time.js";
 import { richText } from "../agents/rich.js";
 import { copyMessage } from "../agents/copy.js";
@@ -9,6 +10,10 @@ export type Filter = "all" | "codex" | "claude" | "working" | "asks";
 export type Conversation = Parameters<Controls["letters"]["attach"]>[0];
 export interface Selection {
   steer?: string;
+  model?: string;
+  showCommands?: boolean;
+  commandMenu(): Commands | undefined;
+  execute(query:string): {ok:boolean;said:string};
   host: string;
   session: string;
   remote?: string;
@@ -97,12 +102,28 @@ export function agentsPane(menu: Hud, filter: (show: Filter, query: string) => v
   });
   search.oninput = () => filter(view?.filter ?? "all",search.value);
   back.onclick = () => { reading = false; draw(); search.focus(); };
+  const picker = commandPicker(draft,()=>pending.has(thread) ? undefined : view?.selected?.commandMenu(),query=>{
+    const target=view?.selected;
+    if (!target || !visible() || pending.has(thread)) return;
+    const result = target.execute(query);
+    notices.set(thread,result.said);
+    if (result.ok && slash(draft.value)) {
+      draft.value="";
+      drafts.delete(thread);
+    }
+    picker.reset();
+    draw();
+  });
+  draft.before(picker.panel,picker.toggle);
   function edit() {
     if (!view || !thread) return;
     if (draft.value) drafts.set(thread,draft.value);
     else drafts.delete(thread);
-    send.disabled = !draft.value.trim() || pending.has(thread) || !view.session?.can.includes("send") ||
-      view.session.remote !== view.selected?.remote;
+    const query = slash(draft.value);
+    send.textContent = query ? "Run" : "Send";
+    picker.draw();
+    send.disabled = !draft.value.trim() || pending.has(thread) || (!query && !view.session?.can.includes("send")) ||
+      view.session?.remote !== view.selected?.remote;
     suggest.hidden = !!draft.value || !suggest.textContent;
   }
   draft.oninput = edit;
@@ -122,6 +143,7 @@ export function agentsPane(menu: Hud, filter: (show: Filter, query: string) => v
     const key = thread;
     const account = owner;
     if (!target || !key || !visible() || send.disabled || pending.has(key)) return;
+    picker.reset();
     const words = draft.value;
     pending.set(key,target);
     notices.set(key,"Sending…");
@@ -154,6 +176,7 @@ export function agentsPane(menu: Hud, filter: (show: Filter, query: string) => v
     const key = selected && session ? selected.host + "/" + selected.session : "";
     const changed = key !== thread;
     if (changed) {
+      picker.reset();
       rendered.clear();
       thread = key;
       draft.value = drafts.get(key) ?? "";
@@ -229,6 +252,7 @@ export function agentsPane(menu: Hud, filter: (show: Filter, query: string) => v
     update(next: View | null) {
       if (owner !== (next?.owner ?? "")) {
         owner = next?.owner ?? "";
+        picker.reset();
         drafts.clear(); pending.clear(); notices.clear();
         thread = last = search.value = draft.value = title.textContent = lead.textContent = status.textContent = suggest.textContent = "";
         actions.replaceChildren();
@@ -306,7 +330,10 @@ const styles = `
 .agent-history .art :is(svg,canvas) {width:100%;max-height:30dvh}
 .agent-history .outgoing {background:rgba(var(--ink),.09);margin-left:auto;width:fit-content;border-radius:12px 4px 12px 12px}
 .agent-history .outgoing b {color:rgba(var(--ink),.7)}
-.agent-chat form:not([hidden]) {border-top:1px solid rgba(var(--ink),.14);display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:8px}
+.agent-chat form:not([hidden]) {border-top:1px solid rgba(var(--ink),.14);display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:center;gap:8px}
+.agent-chat .agent-commands {grid-column:1/-1;max-height:15dvh;overflow:auto;overscroll-behavior:contain;background:rgba(0,0,0,.18)}
+.agent-chat .agent-commands button {display:flex;align-items:center;gap:12px;min-height:40px;width:100%;text-align:left;white-space:normal;overflow-wrap:anywhere}
+.agent-chat .agent-slash,.agent-chat .agent-commands b {color:var(--bitportal-accent)}
 .agent-chat :is(form small,.agent-suggest) {grid-column:1/-1}
 .agent-chat small:empty,.agent-chat .agent-back,.agent-chat [hidden] {display:none}
 .agent-chat button.copy-message {display:block;font-size:.82em;color:rgba(var(--ink),.75);border:none;background:transparent;padding:4px 0;min-height:30px}
