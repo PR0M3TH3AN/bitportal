@@ -208,8 +208,12 @@ export interface SignInState {
   guest?: boolean;
 }
 
+/** Only reviewed, one-use actions. The installed BitLogin client checks their exact shape. */
+export type BacklogReview = { owner: string; op: "export" | "roster" | "propose"; [field: string]: unknown };
+
 /** BitLogin's client for an application (`bitlogin-client.js`), as far as BitPortal uses it. */
 interface SignInClient {
+  reviewBacklog?(request: BacklogReview, options: { show: () => boolean }): Promise<unknown>;
   ready(): Promise<SignInState>;
   state(): SignInState;
   onChange(listener: (state: SignInState) => void): () => void;
@@ -766,6 +770,27 @@ export async function proposeToPerson(note: { kind: number; content: string; tag
   if (!c?.propose) return null;
   try {
     return await c.propose(note, { show: showAsking });
+  } catch {
+    return null;
+  }
+}
+
+/** No raw signing fallback, grant or persistent flag if the installed client lacks owner review. */
+export function canReviewBacklog(owner: string): boolean {
+  const state = made?.state();
+  return !!state?.signedIn && !state.guest && isHex64(owner) && state.pubkey === owner &&
+    typeof made?.reviewBacklog === "function";
+}
+
+/** Call directly from a press so BitLogin can open its own confirmation window.
+ * The caller must check the specific receipt before acting on it. */
+export async function reviewBacklog(request: BacklogReview): Promise<unknown> {
+  const client = made;
+  const owner = request.owner;
+  if (!client?.reviewBacklog || !canReviewBacklog(owner)) return null;
+  try {
+    const reply = await client.reviewBacklog(request, { show: showAsking });
+    return made === client && canReviewBacklog(owner) ? reply : null;
   } catch {
     return null;
   }
