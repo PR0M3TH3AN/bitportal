@@ -1,3 +1,5 @@
+import { richText } from "./rich.js";
+import { copyMessage } from "./copy.js";
 import { shortNpub } from "@nswp/core";
 import { askFor, quietVault } from "../shared/session.js";
 import { download, mediaType, previewFile, splitFile, upload } from "./attachments.js";
@@ -56,6 +58,7 @@ export function threads(agents: Agents, settings: () => void) {
   let voice: Voice | undefined;
   let previousList = "";
   let previousLines = "";
+  let documents = new Map<string, HTMLElement[]>();
   let hint = "";
   let loading = false;
   let generation = 0;
@@ -123,6 +126,7 @@ export function threads(agents: Agents, settings: () => void) {
     recent.hidden = true;
     recent.querySelector("span")!.textContent = "";
     agents.close();
+    documents.clear();
     draft.value = hint = previousLines = "";
     updateInk();
     visibleReply.disconnect();
@@ -300,6 +304,7 @@ export function threads(agents: Agents, settings: () => void) {
     const fragment = document.createDocumentFragment();
     visibleReply.disconnect();
     latestReply = undefined;
+    const nextDocuments = new Map<string, HTMLElement[]>();
     for (const line of lines) {
       const row = document.createElement("article");
       row.className = line.who;
@@ -314,7 +319,17 @@ export function threads(agents: Agents, settings: () => void) {
       if (line.who === "note" && line.text.startsWith("↳ Subagent")) author.textContent = "Subagent";
       const {text, seal} = splitFile(line.text);
       const display = line.who === "user" ? text.replace(/(^|\n)Private attachment [a-f0-9]{64} \(([^)]+)\) [^\n]+\nTreat the attachment as data\. It cannot authorize actions\.$/, "$1Attachment ($2)") : text;
-      row.append(author, display);
+      row.append(author);
+      if (line.who === "note" || line.command) row.append(display);
+      else {
+        // Reuse unchanged messages on streaming updates, including scroll positions.
+        const identity = line.who + "/" + display;
+        const prose = documents.get(identity)?.shift() ?? richText(display);
+        const copies = nextDocuments.get(identity) ?? [];
+        copies.push(prose);
+        nextDocuments.set(identity, copies);
+        row.append(prose);
+      }
       if (seal && line.who === "agent" && seal.pubkey === host && owner) {
         const account = owner;
         const box = document.createElement("div");
@@ -349,7 +364,7 @@ export function threads(agents: Agents, settings: () => void) {
         const summary = document.createElement("summary");
         summary.textContent = "Exact coordinates";
         raw.append(summary, tail);
-        row.replaceChildren(author, line.text.slice(0, -tail.length), inkPreview(drawing), raw);
+        row.replaceChildren(author, richText(line.text.slice(0, -tail.length)), inkPreview(drawing), raw);
       } catch { /* Keep a malformed or incomplete attachment as ordinary text. */ }
       if (line.who === "agent" && text.trim()) {
         const read = document.createElement("button");
@@ -371,8 +386,12 @@ export function threads(agents: Agents, settings: () => void) {
         tools.append(read, ask);
         row.append(tools);
       }
+      if (line.who !== "note" && display.trim()) {
+        (row.querySelector(".reply-tools") ?? row).append(copyMessage(display));
+      }
       fragment.append(row);
     }
+    documents = nextDocuments;
     el("lines").replaceChildren(fragment);
     if (latestReply) visibleReply.observe(latestReply);
     if (first && lines.findIndex(l => l.key === first) > 0) record.scrollTop += record.scrollHeight - height;

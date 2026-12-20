@@ -180,3 +180,50 @@
 #threads #organize input { margin-top: 10px; background: #080e15; border: 1px solid var(--hairline); }
 #threads #organize .create, #threads #recheck, #threads #copy-draft { color: var(--lit); }
 #threads #organize [role=alert] { color: #ffbca8; }
+
+/* Chat documents stay inside the conversation column, including in a phone panel. */
+#lines .prose { white-space: normal; line-height: 1.55; min-width: 0; overflow-wrap: anywhere; }
+.prose :is(p, h3, h4, h5, blockquote, ul, ol, .snippet, .table-scroll) { margin: .65em 0; }
+.prose > :first-child, .prose li > :first-child { margin-top: 0; }
+.prose > :last-child, .prose li > :last-child { margin-bottom: 0; }
+.prose :is(h3,h4,h5) { line-height: 1.32; font-weight: 650; }
+.prose h3 { font-size: 1.22em; }
+.prose h4 { font-size: 1.1em; }
+.prose h5 { font-size: 1em; }
+.prose :is(p,li) { white-space: pre-line; }
+.prose :is(ul,ol) { padding-inline-start: 1.5em; }
+.prose li::marker { color: var(--lit); }
+.prose blockquote { padding-left: 14px; border-left: 3px solid var(--lit); color: #c1d2da; }
+.prose a { color: var(--lit); text-underline-offset: 3px; }
+#threads .prose a small, #threads #visit-badge { display: inline; color: var(--quiet); }
+.prose hr { border: 0; border-top: 1px solid var(--hairline); }
+.prose code { font: .9em/1.55 ui-monospace, monospace; background: #1c2a34; padding: 2px 4px; }
+.prose :is(.snippet,.table-scroll) { max-width: 100%; border: 1px solid #314451; background: #080f15; }
+.prose .snippet > div:first-child { display: flex; align-items: center; gap: 4px; flex-wrap: wrap; background: #172530; padding-inline: 12px 4px; color: var(--quiet); font-size: .85em; }
+.prose .snippet span { margin-right: auto; }
+#threads .snippet button { font-size: 1em; min-height: 42px; padding-inline: 10px; }
+.prose pre { overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; padding: 14px; max-height: 44dvh; margin: 0; tab-size: 2; }
+.prose pre code { padding: 0; background: transparent; color: #e4f4f9; }
+.prose .table-scroll { overflow: auto; }
+.prose table { border-collapse: collapse; text-align: left; width: 100%; }
+.prose :is(th,td) { padding: 6px 12px; border: 1px solid var(--hairline); min-width: 5em; vertical-align: top; }
+.prose th { background: #172530; }
+@media (max-width: 620px) {
+  .prose table { font-size: .92em; }
+  .prose :is(th,td) { padding-inline: 6px; }
+}
+.prose .art { border-bottom: 1px solid var(--hairline); padding: 10px; text-align: center; }
+.prose .art svg { width: 100%; max-height: 40dvh; background: #eef3f5; }
+.prose .art canvas { display: block; width: 100%; touch-action: none; cursor: grab; }
+.prose .art figure { margin: 0; }
+#lines .prose.verbatim { white-space: pre-wrap; }
+.prose li.task { list-style: none; }
+.prose li.task > p:first-child, .prose li.task:not(:has(> p:first-child)) { text-indent: -1.25em; }
+.prose li.task :is(ul,ol,pre) { text-indent: 0; }
+.prose li + li { margin-top: .22em; }
+.prose li :is(ul,ol) { margin-block: .25em; }
+.prose .right { text-align: right; }
+.prose .center { text-align: center; }
+.prose :is(pre,.table-scroll) { overscroll-behavior-inline: contain; }
+#threads button.copy-message { display: block; color: var(--quiet); font-size: 15px; padding: 4px 0; min-height: 38px; }
+#threads button.copy-message:hover { color: var(--lit); }
