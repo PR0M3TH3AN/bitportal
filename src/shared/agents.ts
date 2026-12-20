@@ -522,12 +522,13 @@ export function createAgents(o: AgentsOptions): Agents {
           const sessions = st.state.sessions.slice();
           sessions[i] = { ...s0, state: m.state, can: m.state === "unknown" ? [] : s0.can };
           states.set(host, { ...st, state: { ...st.state, sessions } });
-          // A desktop can take ownership between queue and the next transcript.
-          // Unknown clears Send. The transcript alone cannot grant it back.
-          if (following?.key === k && !s0.can.includes("send") &&
-              (s0.state === "unknown" || s0.state === "working") &&
-              (m.state === "idle" || m.state === "stopped")) void list(host);
         }
+        // An idle desktop queue can drain without a state transition. Only a fresh
+        // directory from the computer can restore Send after a queue or writer change.
+        const drained = !!was?.pending.length && !pending.length && !m.why;
+        const settled = s0 && s0.state !== m.state && (s0.state === "unknown" || s0.state === "working");
+        if (following?.key === k && s0 && !s0.can.includes("send") && (drained || settled) &&
+            (m.state === "idle" || m.state === "stopped")) void list(host);
       }
     }
     changed();

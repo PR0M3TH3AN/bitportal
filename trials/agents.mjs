@@ -478,8 +478,13 @@ async function queueRestart() {
         if (width === 390) {
           put.run("two",ids.cx,body(queued),2,Date.now());
           check("queue: another identical input arrives before any turn starts",await until(async()=>await count()===2,15000));
+          check("queue: no fallback to another writer while the desktop queue is occupied",
+            await page.locator("#draft").getAttribute("placeholder")==="Draft a reply");
           db.exec("delete from queued_items");
           check("queue: native removal updates without a rollout write",await until(async()=>await count()===0,15000));
+          check("queue: the runner restores Send after the last item leaves an idle thread",
+            await until(async()=>await page.locator("#draft").getAttribute("placeholder")==="Message",15000),
+            await page.locator("#status").innerText());
         }
       } finally { await browser.close(); }
     }
@@ -690,7 +695,9 @@ async function agentsPage() {
   await draft.press("Enter");
   check("BitBrowser: keyboard dictation and Enter leave an editable draft for Send",
     (await draft.inputValue()) === "Raise the arch by 10 cm\n" && /Draft updated/.test(await hud.locator("#voice-help").innerText()) &&
-    await hud.locator("#send").isEnabled() && calls().filter(c => c.step === "turn").length === beforeKeyboard);
+    await hud.locator("#send").isEnabled() && calls().filter(c => c.step === "turn").length === beforeKeyboard,
+    { draft:await draft.inputValue(), feedback:await hud.locator("#voice-help").innerText(), status:await hud.locator("#status").innerText(),
+      enabled:await hud.locator("#send").isEnabled(), turns:calls().filter(c=>c.step==="turn").length-beforeKeyboard });
   await page.evaluate(() => { delete window.nswp; });
   const followUp = "Raise the arch over the Cathedral door by 10 cm.";
   await hud.locator("#draft").fill(followUp);
