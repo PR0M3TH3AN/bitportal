@@ -593,6 +593,10 @@ async function deliveryTrial() {
   try {
     // Let the simulated Desktop actually own the thread before reporting a working turn.
     check("delivery: desktop acquired its writer lock",await until(()=>fs.existsSync(ready),5000));
+    const desktopQueueDb = new DatabaseSync(path.join(codexHome,"queue_1.sqlite"));
+    try {
+      desktopQueueDb.exec("CREATE TABLE IF NOT EXISTS queued_items(id text primary key,thread_id text,payload_json text,queue_order integer,created_at_ms integer)");
+    } finally { desktopQueueDb.close(); }
     event("task_started","turn-one");
     const db=new DatabaseSync(path.join(codexHome,"state_5.sqlite"));
     try {db.prepare("update threads set updated_at=? where id=?").run(nowS(),ids.cx);} finally {db.close();}
@@ -609,7 +613,7 @@ async function deliveryTrial() {
     const evidence=async()=>({state:await page.locator("#detail").textContent(),help:await page.locator("#delivery-help").textContent(),
       status:await page.locator("#status").textContent(),recent:await page.locator("#recent").textContent(),exit:desktop.exitCode,host:hostLog.slice(-230)});
     check("delivery: a socket without the thread cannot enable steering",
-      await until(async()=>await page.locator("#delivery-help").textContent()==="Steer unavailable on this runner." &&
+      await until(async()=>await page.locator("#delivery-help").textContent()==="Desktop owns this turn. Steer there or queue here." &&
         await control.isDisabled() && await page.locator("#lines article").count()>0),await evidence());
     loaded=true;
     await open();
@@ -638,6 +642,14 @@ async function deliveryTrial() {
     await send.click();
     check("delivery: the next send defaults back to Queue",await until(()=>dispatches().length===2) &&
       dispatches()[1].step==="queue" && dispatches()[1].prompt===queued);
+    check("delivery: Desktop accepted the queue request before reload",await until(async()=>
+      (await labelled(queued,"Queued")) || (await labelled(queued,"Queue accepted · awaiting confirmation")),15000));
+    // A native queue can drain before the matching user entry reaches the rollout.
+    // This fixture leaves queue_1.sqlite empty, and the only evidence is the receipt.
+    await open();
+    check("delivery: a restart in the queue-to-history gap preserves each accepted message exactly once",
+      await until(async()=>await labelled(queued,"Queue accepted · awaiting confirmation") &&
+        await labelled(steer,"Steered"),15000) && dispatches().length===2,await evidence());
     event("task_complete","turn-one");
     event("task_started","turn-two",{turn_attribution:{turn_trigger:"queue"}});
     input("turn-two",queued);

@@ -1,4 +1,4 @@
-import { activeSteer } from "./agent-delivery.js";
+import { steerUnavailable, activeSteer } from "./agent-delivery.js";
 import { allowance } from "./agent-usage.js";
 import type { AgentSession, ThreadDetail } from "./agents-format.js";
 
@@ -35,8 +35,7 @@ export function providerCapabilities(c: Context, now: number) {
       !writable ? "Steer needs a writable thread." :
       c.attachment ? "Attachments use Queue." :
       c.model ? "Model changes use Queue." :
-      s.state !== "working" ? "Steer needs a running turn." :
-      "The runner has not confirmed a steerable turn.",
+      steerUnavailable(s),
   };
 
   const refresh = s.kind === "codex" && !!c.canRefreshUsage;

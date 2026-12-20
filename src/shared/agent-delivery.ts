@@ -6,6 +6,13 @@ export function activeSteer(s: AgentSession | null | undefined, turn?:string) {
     s.can.includes("send") && !s.remote ? turn ?? "" : "";
 }
 
+// A live transcript alone cannot authorize a turn/steer request.
+export function steerUnavailable(s: AgentSession) {
+  if (s.state !== "working") return "Steer needs a running turn.";
+  return s.where === "desktop" ? "Desktop owns this turn. Steer there or queue here." :
+    "No confirmed active turn. Refresh or use Queue.";
+}
+
 export function deliveryLabel(line: AgentLine) {
   if (line.sent==="steered" || line.via==="steered") return "Steered";
   if (line.sent==="queued") return "Queued on your computer";
