@@ -1,17 +1,9 @@
 import { firstMessage, modelName, type Continuation } from "./continuation.js";
-import type { Agents, HostAnswer, HostView } from "../shared/agents.js";
+import { projects, providers, permissions, recentModels, unavailable,
+  type Choice, type Permission, type Provider } from "../shared/agents-launch-options.js";
+import type { Agents, HostAnswer } from "../shared/agents.js";
 import { AGENTS_MOST_TEXT, isSessionId } from "../shared/agents-format.js";
 import { RESOURCES_FRESH_MS } from "../shared/agent-compute.js";
-
-type Choice = [value: string, label: string];
-type Provider = "codex" | "claude";
-type Permission = "plan" | "ask" | "edits";
-const providers: Choice[] = [["codex", "Codex"], ["claude", "Claude Code"]];
-const permissions = (kind: string): Choice[] => [
-  ["ask", kind === "claude" ? "Ask before acting" : "Ask before untrusted commands"],
-  ...(kind === "claude" ? [["plan", "Plan only"] as Choice] : []),
-  ["edits", kind === "claude" ? "Allow file edits" : "Ask when Codex requests approval"],
-];
 
 function element<K extends keyof HTMLElementTagNameMap>(tag: K, text = "", part = "") {
   const el = document.createElement(tag);
@@ -45,27 +37,6 @@ function choices(input: HTMLSelectElement, rows: Choice[], selected: string) {
     }));
   }
   if (input.value !== selected) input.value = selected;
-}
-
-function projects(view?: HostView): Choice[] {
-  const byPath = new Map<string, string>();
-  for (const { name, folder } of view?.resources?.projects ?? view?.resources?.repos ?? []) {
-    if (folder && folder.trim() === folder && !/[\u0000-\u001f\u007f]/.test(folder)) byPath.set(folder, name);
-  }
-  const rows = [...byPath];
-  return rows.sort((a, b) => a[1].localeCompare(b[1]) || a[0].localeCompare(b[0]))
-    .map(([folder, name]) => [folder, rows.some(([other, n]) => other !== folder && n === name) ? name + " · " + folder : name]);
-}
-
-function unavailable(v: HostView, now: number) {
-  if (v.trouble) return v.trouble;
-  if (v.silent) return "This computer hasn't answered. Check its runner and refresh.";
-  if (v.outdated || v.noCompute) return "Update the runner on this computer to list projects.";
-  if (!v.resources) return "Waiting for this computer’s projects…";
-  if (!v.resourcesAt || v.resourcesAt > now || now - v.resourcesAt > RESOURCES_FRESH_MS)
-    return "The project list is out of date. Refresh before starting.";
-  if (v.resources.running.turns >= v.resources.most.turns) return "This computer is at its thread limit. Refresh after a turn finishes.";
-  return "";
 }
 
 /** No launch on mount, Return, or a changing computer list. Only a press of Start can submit. */
@@ -154,12 +125,7 @@ export function newThread(agents: Agents, dialog: HTMLDialogElement, opened: (ho
       names.indexOf(names[i]!) !== names.lastIndexOf(names[i]!) ? names[i] + " · " + w.host.pubkey.slice(-8) : names[i]!]);
     hosts.sort(([a], [b]) => Number(b === preferred) - Number(a === preferred));
     choices(computer, [["", "Choose a computer"], ...hosts], host);
-    const known = new Set<string>();
-    for (const s of v?.state?.sessions ?? []) {
-      if (s.kind !== provider.value) continue;
-      const info = agents.detail?.(host,s.id);
-      for (const name of [info?.model,...(info?.models ?? [])]) if (name && modelName(name)) known.add(name);
-    }
+    const known = recentModels(agents, v, provider.value);
     const seen: Choice[] = [...known].sort().map(name=>[name,name + " · recent"]);
     // A recent model can disappear during sync. Keep the choice visible and
     // block Start until the user explicitly picks a replacement.
