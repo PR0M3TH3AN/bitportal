@@ -579,7 +579,8 @@ async function deliveryTrial() {
   await new Promise((resolve,reject)=>socket.once("error",reject).listen(file,resolve));
   const cli=path.join(bin,"codex");
   const lock=path.join(codexHome,"thread-writer-locks",ids.cx+".lock");
-  const desktop=spawn("flock",["-x",lock,process.execPath,"-e","setInterval(()=>{},1e9)","app-server"],
+  const ready=path.join(STANDIN,"desktop-ready");
+  const desktop=spawn("flock",["-x",lock,process.execPath,"-e","require('fs').writeFileSync(process.argv[2],'ready');setInterval(()=>{},1e9)","app-server",ready],
     {argv0:cli,stdio:"ignore",detached:true});
   const event=(type,turn_id,fields={})=>fs.appendFileSync(rollout,line({timestamp:iso(),type:"event_msg",payload:{type,turn_id,...fields}}));
   const input=(turn,text)=>event("item_completed",turn,{item:{type:"UserMessage",content:[{type:"text",text}]}});
@@ -590,7 +591,11 @@ async function deliveryTrial() {
   const dispatches=()=>calls().slice(sent).filter(x=>x.step==="steer" || x.step==="queue" || x.step==="turn");
   const steer="Keep the arch blue.", queued="Now check the frame.";
   try {
+    // Let the simulated Desktop actually own the thread before reporting a working turn.
+    check("delivery: desktop acquired its writer lock",await until(()=>fs.existsSync(ready),5000));
     event("task_started","turn-one");
+    const db=new DatabaseSync(path.join(codexHome,"state_5.sqlite"));
+    try {db.prepare("update threads set updated_at=? where id=?").run(nowS(),ids.cx);} finally {db.close();}
     const page=await profile.newPage();
     const open=async()=>{
       await page.goto(PORTAL+"/agents/");
@@ -601,14 +606,16 @@ async function deliveryTrial() {
     const queuedInput=page.locator("#queue");
     const row=text=>page.locator("#lines article").filter({hasText:text});
     const labelled=async (text,label)=>await row(text).count()===1 && await row(text).locator("b").first().innerText()===label;
+    const evidence=async()=>({state:await page.locator("#detail").textContent(),help:await page.locator("#delivery-help").textContent(),
+      status:await page.locator("#status").textContent(),recent:await page.locator("#recent").textContent(),exit:desktop.exitCode,host:hostLog.slice(-230)});
     check("delivery: a socket without the thread cannot enable steering",
       await until(async()=>await page.locator("#delivery-help").textContent()==="Steer unavailable on this runner." &&
-        await control.isDisabled() && await page.locator("#lines article").count()>0));
+        await control.isDisabled() && await page.locator("#lines article").count()>0),await evidence());
     loaded=true;
     await open();
     const available=await until(()=>control.isEnabled(),15000);
     check("delivery: a working Desktop thread offers both choices, Queue selected",available &&
-      await queuedInput.getAttribute("aria-pressed")==="true",await page.locator("#delivery-help").textContent());
+      await queuedInput.getAttribute("aria-pressed")==="true",await evidence());
     if (!available) return;
     await draft.fill("/st");
     const picker=page.locator(".agent-commands");
