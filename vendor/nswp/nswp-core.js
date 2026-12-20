@@ -11837,7 +11837,7 @@ function isFollowAsked(signed, o) {
 
 // packages/core/src/agents.ts
 var AGENTS_KIND = 24140;
-var AGENTS_COMMANDS = ["list", "send", "wake", "start", "stop", "attach", "detach", "answer"];
+var AGENTS_COMMANDS = ["list", "send", "wake", "start", "stop", "attach", "detach", "answer", "download"];
 var AGENTS_REPLIES = ["state", "result", "turn"];
 var AGENTS_VERSION = "1";
 var AGENTS_LIMITS = {

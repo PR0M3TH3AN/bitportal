@@ -225,7 +225,7 @@ function readBacklogPart(v: unknown): { runner: boolean; agents: { name: string;
   return { runner: b.runner === true, agents };
 }
 
-export type AskVerb = "pair" | "unpair" | "status" | "resources" | "jobs" | "cancel" | "start" | "backlog" | "dictate" | "usage";
+export type AskVerb = "pair" | "unpair" | "status" | "resources" | "jobs" | "cancel" | "start" | "backlog" | "dictate" | "usage" | "download";
 
 /** How long a session's record is followed for (`open`), and how often it is asked again while shown. */
 const OPEN_S = 300;

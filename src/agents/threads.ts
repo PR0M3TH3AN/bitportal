@@ -1,3 +1,5 @@
+import { exportActions } from "./downloads.js";
+import { commandPicker, commands, runCommand, slash } from "../shared/agent-commands.js";
 import { fileCards, fileLabel, fileReceipt, formatSize } from "./file-cards.js";
 import { allowance, readUsage, type Usage } from "../shared/agent-usage.js";
 import { copyMessage } from "./copy.js";
@@ -180,6 +182,31 @@ export function threads(agents: Agents, settings: () => void) {
     toggle.title = on ? "Show threads" : "Hide threads";
     toggle.setAttribute("aria-label", toggle.title);
   }
+  // Give a phone's full-screen conversation one Back step above the list.
+  // Never put the account, thread, draft or pairing link in the history entry.
+  const atChat = () => history.state?.agentsView === "chat";
+  let mobileChat = false;
+  function showChat() {
+    expand(true);
+    if (!selected || (!narrow() && !matchMedia("(pointer: coarse)").matches)) return;
+    try {
+      if (!atChat()) history.pushState({ agentsView: "chat" }, "");
+      mobileChat = true;
+    } catch {
+      // An embedded browser may disallow history changes. Keep the on-screen toggle usable.
+    }
+  }
+  window.addEventListener("popstate", () => {
+    if (panel.hidden || !selected) return;
+    if (atChat()) {
+      mobileChat = true;
+      expand(true);
+    } else if (mobileChat) {
+      mobileChat = false;
+      expand(false);
+      pause();
+    }
+  });
   const outgoing = el("outgoing");
   let attachment: File | undefined;
   let cardVersion = 0;
@@ -245,6 +272,7 @@ export function threads(agents: Agents, settings: () => void) {
     peer.clear();
     generation++;
     stopAudio();
+    mobileChat = false;
     selected = null;
     uploading = undefined;
     turn = fileId = receipt = budget.querySelector("span")!.textContent = "";
@@ -253,6 +281,8 @@ export function threads(agents: Agents, settings: () => void) {
     recent.querySelector("span")!.textContent = "";
     agents.close();
     documents.clear();
+    picker.reset();
+    noticeCommand.textContent="";
     draft.value = hint = previousLines = "";
     updateInk();
     visibleReply.disconnect();
@@ -279,7 +309,7 @@ export function threads(agents: Agents, settings: () => void) {
     const saved = pendingFiles.get(key);
     if (saved) stage(saved);
     updateInk();
-    if (narrow()) expand(true);
+    if (narrow()) showChat();
     void agents.open(host, s.id);
     draw();
     record.scrollTop = record.scrollHeight;
@@ -357,9 +387,48 @@ export function threads(agents: Agents, settings: () => void) {
     groups.scrollTop = scroll;
     if (focused) for (const item of groups.querySelectorAll("button")) if (item.dataset.thread === focused) item.focus({ preventScroll: true });
   }
+  function commandMenu() {
+    if (!selected || !owner || pending.has(selected.key)) return;
+    const {host,id,remote} = selected;
+    const session = agents.session(host,id);
+    if (!session || session.remote !== remote) return;
+    const info = agents.detail?.(host,id) ?? {};
+    const fresh = session.kind === "codex" ? remaining.get(host) : undefined;
+    const usage = fresh && fresh.at >= (info.usage?.at ?? 0) ? fresh : info.usage;
+    const computer = agents.computers().find(v=>v.host.pubkey===host && v.host.owner===owner);
+    return commands({session,detail:{...info,usage}, model:model.value, steering:turn,
+      writable:session.can.includes("send"), attachment:!!attachment, earlier:agents.earlier(host,id),
+      refreshUsage:computer?.codexUsage && !computer.trouble && !refreshing.has(host) ? ()=>refresh.click() : undefined,
+      previous:()=>void agents.showEarlier(host,id), refresh:()=>void agents.open(host,id),
+      delivery:value=>{ turn=value; }, select:value=>{ model.value=value; }});
+  }
+  const noticeCommand = document.createElement("small");
+  noticeCommand.className="command-result";
+  noticeCommand.setAttribute("role","status");
+  const picker = commandPicker(draft,commandMenu,execute);
+  draft.before(noticeCommand,picker.panel);
+  button("attach").after(picker.toggle);
+  function execute(query:string) {
+    const menu = commandMenu();
+    if (!menu || !selected) return;
+    const result = runCommand(menu,query);
+    if (result.ok) {
+      if (slash(draft.value)) {
+        draft.value="";
+        drafts.delete(selected.key);
+        updateInk();
+      }
+      picker.reset();
+    }
+    noticeCommand.textContent=result.said;
+    draw();
+  }
   function draftButtons(can: boolean, key: string) {
     button("copy-draft").disabled = !draft.value.trim();
-    send.disabled = invalidSteer() || blocked || !can || local.busy() || (!draft.value.trim() && !attachment) || pending.has(key) ||
+    const query = slash(draft.value);
+    send.firstChild!.textContent = query ? "Run " : "Send ";
+    send.disabled = (query ? !commandMenu() : invalidSteer() || blocked || !can || (!draft.value.trim() && !attachment)) ||
+      local.busy() || pending.has(key) ||
       voice?.state === "listening" || voice?.state === "working";
   }
   function draw() {
@@ -461,6 +530,7 @@ export function threads(agents: Agents, settings: () => void) {
     words.classList.toggle("spinning", !!history?.loading);
     retry.hidden = !history?.retry;
     button("earlier").hidden = !agents.earlier(host, id) || !!history?.loading;
+    picker.draw();
     const outcomes = new Map(lines.filter(l=>l.of && l.delivery).map(l=>[l.of,l]));
     const signature = JSON.stringify([cardVersion,uploading?.stage,lines]);
     requestAnimationFrame(readVisible);
@@ -474,6 +544,9 @@ export function threads(agents: Agents, settings: () => void) {
     const fragment = document.createDocumentFragment();
     visibleReply.disconnect();
     latestReply = undefined;
+    const accountForFiles = owner;
+    const exports = accountForFiles && exportActions(agents,accountForFiles,host,id,
+      ()=>selected?.key===key && owner===accountForFiles && !panel.hidden);
     const nextDocuments = new Map<string, HTMLElement[]>();
     for (const line of lines) {
       const row = document.createElement("article");
@@ -502,7 +575,7 @@ export function threads(agents: Agents, settings: () => void) {
       if (line.who === "note" || line.command) row.append(display);
       else {
         const identity = line.who + "/" + display;
-        const prose = documents.get(identity)?.shift() ?? richText(display);
+        const prose = documents.get(identity)?.shift() ?? richText(display,line.who==="agent" && exports ? exports.button : undefined);
         const copies = nextDocuments.get(identity) ?? [];
         copies.push(prose);
         nextDocuments.set(identity, copies);
@@ -628,7 +701,11 @@ export function threads(agents: Agents, settings: () => void) {
       if (target === selected) { draft.select(); status.textContent = "Use Copy to copy the selected text."; }
     }
   };
-  button("toggle").onclick = () => expand(!panel.classList.contains("expanded"));
+  button("toggle").onclick = () => {
+    if (!panel.classList.contains("expanded")) return showChat();
+    if (mobileChat && atChat()) history.back();
+    else expand(false);
+  };
   button("computers").onclick = settings;
   button("hardware").onclick = () => { stopAudio(); hw.open(); };
   button("backlog-open").onclick = () => { stopAudio(); backlog.open(); };
@@ -647,12 +724,13 @@ export function threads(agents: Agents, settings: () => void) {
     used.set(selected.key, value);
     draft.value = value;
     draft.dispatchEvent(new Event("input"));
-    if (submit) form.requestSubmit();
+    if (submit && !slash(value)) form.requestSubmit();
     else draft.focus();
   }
   button("use").onclick = () => useSuggestion(false);
   button("accept").onclick = () => useSuggestion(true);
   draft.oninput = () => {
+    noticeCommand.textContent="";
     updateInk();
     fileId = receipt = "";
     if (keyboardReady) {
@@ -670,6 +748,10 @@ export function threads(agents: Agents, settings: () => void) {
   form.onsubmit = async e => {
     e.preventDefault();
     if (!selected || send.disabled || form.hidden) return;
+    const query = slash(draft.value);
+    if (query) return execute(query);
+    picker.reset();
+    noticeCommand.textContent="";
     const target = agents.session(selected.host, selected.id);
     if (!target?.can.includes("send") || target.remote !== selected.remote) { draw(); return; }
     const { host, id, key } = selected;

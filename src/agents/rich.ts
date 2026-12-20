@@ -64,7 +64,7 @@ function codeBlock(text: string, info: string) {
 
 /** Untrusted transcripts become text nodes and a fixed set of ordinary HTML elements.
  * Images never make automatic requests. Encrypted media uses the attachment flow. */
-export function richText(source: string) {
+export function richText(source: string, fileButton?: (href:string)=>HTMLButtonElement | undefined) {
   const root = element("div");
   root.className = "prose";
   let budget = 3500;
@@ -136,7 +136,12 @@ export function richText(source: string) {
           // readable labels but never become file links on another computer.
           if (t.tokens?.length) render(a ?? parent, t.tokens, depth + 1);
           else (a ?? parent).append(proseText(t.text || (t.type === "image" ? "View image" : t.href)));
-          if (!target || !a) break;
+          if (!target || !a) {
+            const button = fileButton?.(t.href);
+            if (button) parent.append(" ", button);
+            else if (fileButton && /^\/(?:home|Users|tmp)\//.test(t.href)) parent.append(element("small"," · On computer"));
+            break;
+          }
           a.href = target.href;
           a.target = "_blank";
           a.rel = "noopener noreferrer";

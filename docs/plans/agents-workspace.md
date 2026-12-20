@@ -388,3 +388,54 @@ computer's evidence, so an older transcript without delivery information has
 no route label. A Claude Remote Control follow-up can queue, and a normal
 send to an idle conversation may start immediately. Steer is unavailable
 where a provider has no connection to the running turn.
+
+### Slash commands in an open conversation
+
+Type `/` at the start of a draft or press the slash button on the website,
+in BitBrowser or in the flat Agents menu. Keep typing to filter. Choose a row
+or press Run for an exact command. Return in the text box still inserts a line.
+In a headset, open a thread and press **/ Commands** in Agents. The private
+keyboard also accepts a command as the whole draft.
+
+- `/help` lists the available actions. `/status` shows provider, last reported
+  model, thread state, delivery mode and any reported usage.
+- `/model` checks the session model. `/model NAME` selects an offered model for
+  the next message only. `/model --reset` clears that choice. If the runner
+  has no override choices, change the model on the paired computer.
+- `/usage` shows reported usage when available. The standalone panel also
+  offers `/usage refresh` for computers advertising Codex usage checks.
+- `/queue` and `/steer` select delivery for the next message. Steer requires
+  an active controllable Codex turn with no attachment or model override.
+- `/refresh` requests the latest conversation. `/earlier` loads the previous
+  page when there is one.
+
+The panel checks the selected thread's capabilities when an action is chosen.
+The buttons can be used while composing without sending the draft, sharing a
+file, or consuming a pinned view. Unknown commands stay in the draft. Paths
+like `/home/me/file` and slashes inside prose remain ordinary text. This menu
+has no general terminal access. Native interactive commands, plugins and
+skills need explicit support from their respective runners.
+
+### Android Back in the standalone client
+
+Opening a full-screen conversation on a phone adds a single chat entry to the
+browser history, including in the installed Agents web app. System Back and
+Show threads return to the sessions list. The filter and unsent draft remain
+in this tab. Back from the list follows normal browser navigation. The entry
+contains only a view marker and leaves the URL unchanged. Forward can reopen
+the current conversation while it remains selected in the same tab.
+
+### Private downloads from a conversation
+
+A path like a link to a design on the computer cannot be opened by a phone.
+The paired runner can offer that thread's exported files through NSWP-14.
+Choose Download to fetch an encrypted snapshot, then Save to keep it locally.
+The browser checks every piece and the final file before enabling Save. HTML
+and SVG stay out of the document. A Save action expires after two minutes.
+Refresh the conversation to renew an older offer after restarting the runner.
+
+A download can be up to 32 MB. Each part uses one of the computer's ordinary
+Blossom uploads, including on retries. The host asks for deletion when the
+panel acknowledges each part. A stalled transfer times out, with a 24-hour
+server expiry as a fallback. Neither the client nor a message can supply
+a path for a download request. Other local links are labelled On computer.

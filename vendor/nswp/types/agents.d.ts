@@ -20,7 +20,7 @@ import { type NostrEvent, type UnsignedEvent } from "./event.js";
 /** The rumor's kind: an ephemeral number, since nothing of it is kept by a relay as itself. */
 export declare const AGENTS_KIND = 24140;
 /** From an owner's panel: what a host does. */
-export declare const AGENTS_COMMANDS: readonly ["list", "send", "wake", "start", "stop", "attach", "detach", "answer"];
+export declare const AGENTS_COMMANDS: readonly ["list", "send", "wake", "start", "stop", "attach", "detach", "answer", "download"];
 /** From a host: what it says back. */
 export declare const AGENTS_REPLIES: readonly ["state", "result", "turn"];
 export type AgentsCommand = (typeof AGENTS_COMMANDS)[number];

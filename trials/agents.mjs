@@ -83,6 +83,11 @@ const config = path.join(conf, "host.json");
 fs.writeFileSync(config, JSON.stringify({ name: "laptop", turnModels: { claude: ["small", "large"] }, owners: [core.encodeNpub(OWNER)], relays: [relay.url], claude: path.join(bin, "claude"), codex: path.join(bin, "codex") }));
 const codexHome = mk("laptop", ".codex");
 mk("laptop", ".codex", "thread-writer-locks");
+const study = path.join(codexHome,"visualizations","2026","12","15",ids.cx,"Study.zip");
+if (runner) {
+  fs.mkdirSync(path.dirname(study),{recursive:true});
+  fs.writeFileSync(study,Buffer.alloc(2001234,67));
+}
 const rich = [
   "The arch is ready.", "", "### Cathedral", "", "**Stone** &amp; _glass_ · [`Plan`](https://example.org/plan)", "",
   "- [x] Door raised", "- Waiting on review", "", "| Side | Height | Clearance | Material |", "| --- | ---: | --- | --- |", "| West | 4 m | 3.8 m | Stone |", "",
@@ -120,7 +125,7 @@ fs.writeFileSync(path.join(claudeHome, "sessions", "2.json"), JSON.stringify({ p
   const db = new DatabaseSync(path.join(codexHome, "state_5.sqlite"));
   db.exec("create table threads (id text primary key, rollout_path text, updated_at integer, source text, cwd text, title text, name text, archived integer default 0)");
   const f = rollout;
-  fs.writeFileSync(f, line({ timestamp: iso(Date.now() - 3600e3), type: "session_meta", payload: { id: ids.cx, cwd: proj } }) + item("AgentMessage", rich));
+  fs.writeFileSync(f, line({ timestamp: iso(Date.now() - 3600e3), type: "session_meta", payload: { id: ids.cx, cwd: proj } }) + item("AgentMessage", rich) + (runner ? item("AgentMessage","**[Download mockups]("+study+")**") : ""));
   db.prepare("insert into threads (id, rollout_path, updated_at, source, cwd, title, name) values (?, ?, ?, ?, ?, ?, null)").run(ids.cx, f, nowS() - 3600, "cli", proj, titles.cx);
   db.close();
 }
@@ -218,8 +223,8 @@ const browser = await pw.chromium.launch({ channel: "chrome", headless: true, ar
 // The relay's address, reached through the trial: each socket a page opens to it is one to the relay on this machine.
 const relayed = { opened: 0 };
 /** A browser context of the trial's: its pages served from this build, the relay reached, `seed` kept for the site. */
-async function contextWith(seed, viewport, shelf) {
-  const ctx = await browser.newContext({ ignoreHTTPSErrors: true, viewport, reducedMotion: "reduce" });
+async function contextWith(seed, viewport, shelf, mobile = false) {
+  const ctx = await browser.newContext({ ignoreHTTPSErrors: true, viewport, reducedMotion: "reduce", isMobile:mobile, hasTouch:mobile });
   await ctx.addInitScript((seed) => {
     window.__refused = [];
     addEventListener("securitypolicyviolation", (e) => window.__refused.push(`${e.violatedDirective} ${e.blockedURI}`.slice(0, 140)));
@@ -273,6 +278,20 @@ const page = await ctx.newPage();
 const errors = [];
 page.on("pageerror", (e) => errors.push(String(e).slice(0, 200)));
 const wait = (ms) => new Promise(resolve => setTimeout(resolve, ms));
+async function localDownloadStore(page) {
+  const parts=[];
+  const storage = "https://blossom.bitblocks.network/**";
+  const serve = async route => {
+    const hash = new URL(route.request().url()).pathname.slice(1);
+    if (!/^[0-9a-f]{64}$/.test(hash) || route.request().method()!=="GET") return route.abort();
+    const data=fs.readFileSync(path.join(STANDIN,hash));
+    parts.push(hash);
+    await route.fulfill({status:200,headers:{"Access-Control-Allow-Origin":"*","Content-Length":String(data.length)},body:data});
+  };
+  await page.route(storage,serve);
+  return {parts, stop:()=>page.unroute(storage,serve)};
+}
+
 const until = async (ask, ms = 15000) => { const end = Date.now() + ms; for (;;) { const got = await Promise.resolve().then(ask).catch(() => null); if (got || Date.now() > end) return got; await wait(150); } };
 const hud = page.locator(".shell-menu");
 /** A real press at the middle of something, once it stands still. */
@@ -474,11 +493,14 @@ async function queueRestart() {
   put.run("other",ids.ask,body("OTHER-THREAD-INPUT"),2,Date.now());
   try {
     for (const width of [1280,390]) {
-      const browser = await contextWith(seed,{width,height:844});
+      const browser = await contextWith(seed,{width,height:844},undefined,width===390);
       try {
         const page = await browser.newPage();
+        if (width===390) await page.goto("data:text/html,<title>Before Agents</title>");
         await page.goto(PORTAL+"/agents/");
-        await page.locator("button:visible").filter({hasText:titles.cx}).first().click({timeout:20000});
+        const thread = page.locator("button:visible").filter({hasText:titles.cx}).first();
+        if (width===390) await thread.tap({timeout:20000});
+        else await thread.click({timeout:20000});
         const messages = page.locator("#lines");
         const count = async () => (await messages.innerText()).split(queued).length-1;
         check("queue: fresh profile at "+width+" recovers just the requested thread",await until(async () =>
@@ -502,6 +524,10 @@ async function queueRestart() {
           check("queue: the runner restores Send after the last item leaves an idle thread",
             await until(async()=>await page.locator("#draft").getAttribute("placeholder")==="Message",15000),
             await page.locator("#status").innerText());
+          await page.goBack();
+          check("mobile: Back after a touch opens sessions",await until(()=>page.locator("#groups").isVisible(),4000));
+          await page.goBack();
+          check("mobile: Back on the list can leave Agents",await page.title()==="Before Agents");
         }
       } finally { await browser.close(); }
     }
@@ -562,6 +588,16 @@ async function deliveryTrial() {
     check("delivery: a working Desktop thread offers both choices, Queue selected",available &&
       await queuedInput.getAttribute("aria-pressed")==="true",await page.locator("#delivery-help").textContent());
     if (!available) return;
+    await draft.fill("/st");
+    const picker=page.locator(".agent-commands");
+    check("delivery: Codex command search finds only supported actions",await picker.isVisible() &&
+      await picker.locator("button").count()===2 && (await picker.innerText()).includes("Codex"));
+    await picker.getByRole("button",{name:/steer/i}).click();
+    check("delivery: slash steer selects a mode without dispatch",await control.getAttribute("aria-pressed")==="true" &&
+      await draft.inputValue()==="" && !dispatches().length);
+    await draft.fill("/queue");
+    await send.click();
+    check("delivery: Run handles a command without a provider turn",await queuedInput.getAttribute("aria-pressed")==="true" && !dispatches().length);
     await control.click();
     await draft.fill(steer);
     check("delivery: choosing Steer alone never sends",!dispatches().length && await control.getAttribute("aria-pressed")==="true");
@@ -733,6 +769,22 @@ async function agentsPage() {
   check("chat: markup stays inert and only explicit HTTPS links can open", await content.evaluate(e =>
     !e.querySelector("script,img,iframe,object,embed,video,audio,a:not([href^='https://'])") &&
     e.querySelectorAll('a[rel~="noreferrer"]').length===2));
+  if (runner) {
+    const {parts,stop}=await localDownloadStore(page);
+    const file = hud.locator("#lines .agent-download");
+    check("phone: exported file has a download button, local notes have none",await until(async()=>await file.count()===1 && await file.textContent()==="Download Study.zip",5000) && parts.length===0);
+    await file.click({timeout:5000});
+    await until(async()=>/Save |Retry/.test(await file.textContent()),15000);
+    check("phone: both encrypted parts verified and removed before Save",await file.textContent()==="Save Study.zip" && parts.length===2 && parts.every(h=>!fs.existsSync(path.join(STANDIN,h))),[await file.textContent(),parts.length]);
+    if (await file.textContent()==="Save Study.zip") {
+      const saving=page.waitForEvent("download",{timeout:5000});
+      await file.click();
+      const saved=await saving;
+      check("phone: Save returns the exact original without leaving chat",saved.suggestedFilename()==="Study.zip" &&
+        fs.readFileSync(await saved.path()).equals(fs.readFileSync(study)) && await file.isVisible());
+    }
+    await stop();
+  }
   const fitsChat = () => content.evaluate(e => {
     const rec = document.getElementById("record"), pre = e.querySelector("pre");
     return rec.scrollWidth<=rec.clientWidth+1 && pre.scrollWidth<=pre.clientWidth+1 &&
@@ -761,8 +813,28 @@ async function agentsPage() {
   check("chat: no horizontal overflow on the phone", await hud.locator("#record").evaluate(e => e.scrollWidth <= e.clientWidth + 1));
   if (process.env.SHOTS) await page.screenshot({path: path.join(process.env.SHOTS, "chat-preview.png")});
   check("phone: chat has the whole display", !(await hud.locator("#groups").isVisible()) && await hud.locator("#draft").isVisible());
+  const phoneDraft = hud.locator("#draft");
+  const phoneList = hud.locator("#groups");
+  const chatDepth = await page.evaluate(() => history.length);
+  await phoneDraft.fill("Keep this unsent phone draft");
+  check("phone: chat history contains only the view marker and the URL stays private",
+    await page.evaluate(() => JSON.stringify(history.state) === '{"agentsView":"chat"}' && location.pathname==="/agents/" && !location.hash));
+  await page.goBack();
+  check("phone: system Back returns to the filtered sessions without leaving Agents",
+    await until(()=>phoneList.isVisible(),4000) && !await phoneDraft.isVisible() &&
+    await hud.locator("[data-kind=codex]").getAttribute("aria-pressed")==="true" && await row(titles.cx).first().isVisible());
+  await page.goForward();
+  check("phone: Forward restores the same unsent draft",await until(()=>phoneDraft.isVisible(),4000) &&
+    await phoneDraft.inputValue()==="Keep this unsent phone draft");
   await hud.locator("#toggle").click();
-  check("phone: return to threads", await hud.locator("#groups").isVisible());
+  check("phone: return to threads", await until(()=>phoneList.isVisible(),4000) &&
+    await page.evaluate(()=>history.state?.agentsView!=="chat"));
+  await row(titles.cx).first().click();
+  check("phone: reopening keeps the draft and a single Back step",await phoneDraft.inputValue()==="Keep this unsent phone draft" &&
+    await page.evaluate(()=>history.length)===chatDepth);
+  await phoneDraft.fill("");
+  await page.goBack();
+  check("phone: repeated Back from chat restores the list", await until(()=>phoneList.isVisible(),4000));
   await row(titles.cx).first().click();
   await page.setViewportSize({ width: 1024, height: 576 });
   if (!(await hud.locator("#groups").isVisible())) await hud.locator("#toggle").click();
@@ -839,6 +911,22 @@ async function agentsPage() {
     check("page: unread clears after the reply is visible", await until(async () => await hud.locator("#groups .unread").filter({hasText:titles.saved}).count() === 0),
       await newestReply.evaluate(el => ({timestamp:el.dataset.reply, visible:!document.hidden, rect:el.getBoundingClientRect(), viewport:document.querySelector("#record").getBoundingClientRect(), stored:!!localStorage.getItem("bitportal:agent-seen")})));
     check("page: current model and available choices", await until(async () => (await hud.locator("#detail").innerText()).includes("small") && await hud.locator("#model option").count() === 3));
+    const composer=hud.locator("#draft"), commands=hud.locator(".agent-commands");
+    await composer.fill("/");
+    check("page: Claude command picker shows current model and no steer", (await commands.innerText()).includes("Claude Code · small") &&
+      !(await commands.innerText()).includes("/steer"));
+    await composer.fill("/model l");
+    await press(commands.getByRole("button",{name:/model large/}));
+    check("page: slash selects an offered next-message model", await composer.inputValue()==="" && await hud.locator("#model").inputValue()==="large");
+    await composer.fill("/not-available");
+    await press(hud.locator("#send"));
+    check("page: unsupported command remains in the draft", await composer.inputValue()==="/not-available" &&
+      (await hud.locator(".command-result").innerText()).includes("Nothing sent"));
+    await composer.fill("Keep this draft");
+    await press(hud.locator(".agent-slash"));
+    await press(commands.getByRole("button",{name:/status/}));
+    check("page: local command preserves existing draft",await composer.inputValue()==="Keep this draft");
+    await composer.fill("");
     await hud.locator("#model").selectOption("large");
     check("page: rate notice before sending", (await hud.locator("#status").innerText()).includes("rates"));
     await hud.locator("#model").selectOption("");
@@ -1204,6 +1292,13 @@ async function addPage() {
  * visitor's here, and BitPortal already let seal to it (a second visit).
  */
 async function headset(shelf) {
+  if (runner) {
+    const design=path.join(codexHome,"visualizations","2026","12","15",ids.saved,"Design.pdf");
+    fs.mkdirSync(path.dirname(design),{recursive:true});
+    fs.writeFileSync(design,"test design bytes");
+    fs.appendFileSync(SAVED,line({type:"assistant",timestamp:iso(Date.now()),message:{role:"assistant",model:"small",
+      content:[{type:"text",text:"[Design review PDF]("+design+")"}]}}));
+  }
   // Fresh headset, no seeded host. Its only pairing source is the laptop's encrypted note.
   const ctx = await contextWith({ ...SIGNED_IN, "bitportal:asks": JSON.stringify(["messages"]), "trial:auth": "true" }, { width: 1100, height: 700 }, shelf);
   const page = await ctx.newPage();
@@ -1344,6 +1439,26 @@ async function headset(shelf) {
       (await menu()).open && (await menu()).buttons.includes(`${titles.saved}, Claude Code, stopped, open`), 6000) &&
     calls().filter((c) => c.step === "turn").length === started, await keyboard());
   const turnsBefore = calls().filter((c) => c.id === ids.saved && c.step === "turn").length;
+  if (runner) {
+    const {parts,stop}=await localDownloadStore(page);
+    const requested=await pressOnMenu("Download Design.pdf");
+    const ready=requested && await until(()=>whereIs("Save Design.pdf"),12000);
+    check("headset: Download requests the file without a turn and verifies it before Save",ready && parts.length===1 &&
+      !fs.existsSync(path.join(STANDIN,parts[0])) && calls().filter(c=>c.id===ids.saved && c.step==="turn").length===turnsBefore,await menu());
+    if (ready) {
+      const download=page.waitForEvent("download",{timeout:15000}).catch(()=>null);
+      await pressOnMenu("Save Design.pdf");
+      const saved=await download;
+      check("headset: Save passes exact bytes and name to the simulated browser",saved && saved.suggestedFilename()==="Design.pdf" &&
+        fs.readFileSync(await saved.path(),"utf8")==="test design bytes");
+    }
+    await stop();
+  }
+  const paletteOpen = await pressOnMenu("/ Commands");
+  const statusPressed = paletteOpen && await pressOnMenu("/status · Thread, model and delivery");
+  check("headset: open commands and inspect status without starting a turn",statusPressed &&
+    await until(()=>whereIs("/ Commands"),4000) &&
+    calls().filter(c=>c.id===ids.saved && c.step==="turn").length===turnsBefore,await menu());
   const pinned = await pressOnMenu("Pin my view to the next message");
   check("headset: the pinned view can be removed and pinning alone sends nothing",
     pinned && (await menu()).buttons.some(b => b.startsWith("Remove pinned view")) &&
@@ -1416,6 +1531,11 @@ async function shellConversation() {
   check("the session opens as a conversation, with a box to write in", await until(() => box.isVisible(), 10000), { boxes: await hud.getByRole("textbox").evaluateAll((l) => l.map((e) => [e.tagName, e.getAttribute("aria-label"), e.getAttribute("placeholder"), e.getClientRects().length])) });
   check("it says where it is, and that what is written goes in as typed, privately, to that computer", await until(async () => /Claude Code on laptop/.test(await menuText()) && /privately, to that computer alone/.test(await menuText()), 5000), (await menuText()).slice(0, 900));
   check("its record comes with it, from its computer, newest first come: its last replies", await until(async () => /Done 12\./.test(await menuText()), 20000), (await menuText()).slice(0, 900));
+  await box.fill("/sta");
+  const commandPanel=hud.locator(".agent-chat .agent-commands");
+  check("menu: provider-aware command list",await commandPanel.isVisible() && (await commandPanel.innerText()).includes("Claude Code"));
+  await press(commandPanel.getByRole("button",{name:/status/}));
+  check("menu: status runs locally",await box.inputValue()==="" && (await hud.locator(".agent-chat form [role=status]").innerText()).includes("Claude Code"));
   check("only as much as one page holds: what was sent in first isn't shown yet", !/Sent in an earlier prompt/.test(await menuText()), (await menuText()).slice(0, 900));
   const listBesideChat = () => hud.locator(".agent-split").evaluate(sheet => {
     const list = sheet.querySelector(".rows").getBoundingClientRect();

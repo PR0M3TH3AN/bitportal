@@ -8,7 +8,7 @@ const MAX = 2_000_000;
 const http = { credentials: "omit", redirect: "error", cache: "no-store", referrerPolicy: "no-referrer" } as const;
 const now = () => Math.floor(Date.now() / 1000);
 const hex = (bytes: Uint8Array) => Array.from(bytes, b => b.toString(16).padStart(2, "0")).join("");
-const hashOf = async (data: ArrayBuffer) => hex(new Uint8Array(await crypto.subtle.digest("SHA-256", data)));
+export const hashOf = async (data: ArrayBuffer) => hex(new Uint8Array(await crypto.subtle.digest("SHA-256", data)));
 const formats = new Map(Object.entries({
   png: "image/png", jpg: "image/jpeg", jpeg: "image/jpeg", gif: "image/gif", webp: "image/webp",
   mp3: "audio/mpeg", wav: "audio/wav", ogg: "audio/ogg", m4a: "audio/mp4", mp4: "video/mp4",
@@ -87,16 +87,23 @@ export async function download(seal: NostrEvent, from: string, session: string, 
     Number.isSafeInteger(d.expires) && d.expires > now() && d.expires <= now()+86520 &&
     Number.isSafeInteger(d.size) && d.size > 28 && d.size <= MAX && isHex64(d.hash) && isHex64(d.key) &&
     typeof d.name === "string" && d.name.length <= 120 && typeof d.mime === "string" && format(d.name,d.mime) === d.mime);
+  const bytes = await decryptPart(d, active, request);
+  return { file:new File([bytes], d.name, {type:d.mime}), expires:Number(d.expires) };
+}
+
+export async function decryptPart(d:{hash:string; key:string; size:number; expires:number}, active:()=>boolean, request=fetch) {
+  ensure(active() && Number.isSafeInteger(d.expires) && d.expires > now() && d.expires <= now()+86520 &&
+    Number.isSafeInteger(d.size) && d.size > 28 && d.size <= MAX && isHex64(d.hash) && isHex64(d.key));
   const res = await request(SITE+"/"+d.hash, {...http, signal:AbortSignal.timeout(30000)});
-  ensure(res.ok && Number(res.headers.get("content-length")) === d.size);
+  ensure(active() && res.ok && Number(res.headers.get("content-length")) === d.size);
   const data = await res.arrayBuffer();
   ensure(active() && data.byteLength === d.size && await hashOf(data) === d.hash && d.expires > now());
-  const raw = Uint8Array.from(d.key.match(/../g), (byte: string) => parseInt(byte,16));
+  const raw = Uint8Array.from(d.key.match(/../g)!, (byte: string) => parseInt(byte,16));
   const key = await crypto.subtle.importKey("raw",raw,"AES-GCM",false,["decrypt"]);
   raw.fill(0);
   const bytes = await crypto.subtle.decrypt({name:"AES-GCM",iv:data.slice(0,12)},key,data.slice(12));
   ensure(active() && d.expires > now());
-  return { file:new File([bytes], d.name, {type:d.mime}), expires:Number(d.expires) };
+  return bytes;
 }
 
 export function previewFile(box: HTMLElement, file: File, mime: string) {
