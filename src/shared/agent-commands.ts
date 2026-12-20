@@ -1,6 +1,5 @@
 import { kindWords, stateWords, type AgentSession, type ThreadDetail } from "./agents-format.js";
-import { activeSteer } from "./agent-delivery.js";
-import { allowance } from "./agent-usage.js";
+import { providerCapabilities } from "./agent-capabilities.js";
 
 // These are panel actions. A CLI's interactive commands are not a capability
 // of a queued text message. Never convert an unknown action to a prompt.
@@ -29,13 +28,15 @@ export function commands(c: CommandContext): Commands {
     (c.model ? " · Next message " + c.model : "");
   const items: Command[] = [];
   const add = (name:string, description:string, run:Command["run"]) => items.push({name,description,run});
-  const usage = allowance(d.usage).text;
+  const caps = providerCapabilities({ ...c, canRefreshUsage: !!c.refreshUsage }, Date.now()/1000);
+  const { usage, approval, steer, children } = caps;
   add("/status", "Thread, model and delivery", () => [title,stateWords(s.state),
-    !c.writable ? "Read only" : c.steering ? "Steer" : "Queue",usage].join(" · "));
+    !c.writable ? "Read only" : c.steering ? "Steer" : "Queue", usage.text,
+    steer.reason, approval.reason, children.reason].join(" · "));
   add("/model", d.model || "Check the session model", () => title +
-    (c.writable && d.models?.length ? " · Choose with /model followed by a name." : " · Change models on your computer."));
+    " · " + caps.model.reason);
   if (c.writable && !c.steering) {
-    for (const model of new Set(d.models)) {
+    for (const model of caps.model.choices) {
       add("/model " + model, "Use for the next message", () => {
         c.select(model);
         return "Next message uses " + model + ". Your provider’s rates may differ.";
@@ -46,8 +47,8 @@ export function commands(c: CommandContext): Commands {
       return "Using the session model.";
     });
   }
-  if (d.usage || (s.kind==="codex" && c.refreshUsage)) add("/usage", "Subscription limits and reset times", () => usage);
-  if (s.kind === "codex" && c.refreshUsage) add("/usage refresh", "Check Codex usage on the computer", () => {
+  if (d.usage || usage.refresh) add("/usage", "Subscription limits and reset times", () => usage.text + " · " + usage.reason);
+  if (usage.refresh) add("/usage refresh", "Check Codex usage on the computer", () => {
     c.refreshUsage!();
     return "Checking Codex usage…";
   });
@@ -56,8 +57,8 @@ export function commands(c: CommandContext): Commands {
       c.delivery("");
       return "Queue selected for your next message.";
     });
-    const turn = activeSteer(s,d.steerTurn);
-    if (turn && !c.model && !c.attachment) add("/steer","Guide the active Codex turn", () => {
+    const turn = steer.turn;
+    if (turn) add("/steer","Guide the active Codex turn", () => {
       c.delivery(turn);
       return "Steer selected for the current turn.";
     });
