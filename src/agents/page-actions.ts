@@ -28,6 +28,8 @@ export function offer(port: MessagePort, rows: Choice[], visible: () => boolean,
     observer?.disconnect();
     if (groups) {
       window.removeEventListener("resize", cancel);
+      window.visualViewport?.removeEventListener("resize", cancel);
+      window.visualViewport?.removeEventListener("scroll", cancel);
       document.removeEventListener("scroll", scroll, true);
     }
     port.onmessage = null;
@@ -37,24 +39,31 @@ export function offer(port: MessagePort, rows: Choice[], visible: () => boolean,
   };
   const cancel = () => stop(true);
   const scroll = (event: Event) => {
-    if (event.target === document || (event.target instanceof Element && event.target.contains(groups!))) cancel();
+    if (event.target === document || (event.target instanceof Element && (event.target.contains(groups!) || groups!.contains(event.target)))) cancel();
   };
   const timer = setTimeout(cancel,30000);
   const poll = groups ? setInterval(check,500) : undefined;
+  // Inspect pending changes again at selection. A panel can be hidden and
+  // restored, or a key removed and reinserted, before observer delivery.
+  const changed = (records: MutationRecord[]) => !!groups && records.some(r =>
+    groups.contains(r.target) ||
+    (r.target instanceof Element && (r.target.matches("dialog") ||
+      (r.type === "attributes" && r.target.contains(groups)))) ||
+    [...r.removedNodes].some(node => node.contains(groups)));
   const observer = groups ? new MutationObserver(records => {
-    if (records.some(r => groups.contains(r.target) || (r.target instanceof Element &&
-        (r.target.contains(groups) && r.type === "attributes" || r.target.matches("dialog"))))) cancel();
-    else if (document.querySelector("dialog[open]")) cancel();
+    if (changed(records) || document.querySelector("dialog[open]")) cancel();
   }) : undefined;
   if (groups) {
     observer!.observe(document.body, { subtree:true, attributes:true, childList:true,
-      attributeFilter:["open","hidden","inert","style","class","aria-hidden","disabled","aria-disabled","title"] });
+      attributeFilter:["data-thread","data-shortcut","open","hidden","inert","style","class","aria-hidden","disabled","aria-disabled","title"] });
     window.addEventListener("resize", cancel);
+    window.visualViewport?.addEventListener("resize", cancel);
+    window.visualViewport?.addEventListener("scroll", cancel);
     document.addEventListener("scroll", scroll, true);
   }
   port.onmessage = ({data}) => {
     if (stopped) return;
-    if (!current()) return cancel();
+    if ((observer && changed(observer.takeRecords())) || !current()) return cancel();
     stop();
     if (typeof data === "string" && /^(0|[1-9]|1[0-9]|2[0-3])$/u.test(data)) rows[Number(data)]?.open();
   };

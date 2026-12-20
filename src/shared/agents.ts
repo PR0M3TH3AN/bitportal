@@ -287,7 +287,11 @@ export function createAgents(o: AgentsOptions): Agents {
   };
 
   // ---- What is known ----
-  const states = new Map<string, { recent: Set<string>; state: HostState; heardAt: number; at: number }>();
+  // A page may display cached history. Only the answer to a list requested
+  // in this account and pairing may populate the native chooser.
+  let generation = 0;
+  const menuLists = new Map<string, { request: string; addedAt: number; until: number; recent: Set<string> }>();
+  const states = new Map<string, { state: HostState; heardAt: number; at: number }>();
   const history = new Map<string, { sessions: AgentSession[]; next?: HostState["next"] }>();
   const mergeHistory = (host: string, st: HostState) => {
     const page = history.get(host);
@@ -394,6 +398,7 @@ export function createAgents(o: AgentsOptions): Agents {
   const hostKeys = () => new Set(o.hosts().map((h) => h.pubkey));
   const onWrap = async (wrap: NostrEvent): Promise<void> => {
     const me = o.me();
+    const started = generation;
     if (!me || wrap.kind !== WRAP_KIND || seenWraps.has(wrap.id) || notOurs.has(wrap.id) || !verifyEvent(wrap)) return;
     const dates = wrap.tags.filter(t => t[0] === "expiration");
     const expiry = Number(dates[0]?.[1]);
@@ -420,7 +425,7 @@ export function createAgents(o: AgentsOptions): Agents {
     } catch {
       return keepNotOurs(wrap.id);
     }
-    if (me !== o.me() || !running || expiry <= sec()) return;
+    if (generation !== started || me !== o.me() || !running || expiry <= sec()) return;
     const copy = peerCopy(rumor, me, seal.pubkey, expiry, sec());
     if (copy) {
       copies.set(copy.id, copy);
@@ -438,9 +443,9 @@ export function createAgents(o: AgentsOptions): Agents {
       if (st && Math.abs(sec() - reply.at) < 3600) offered.set(reply.from, { pubkey: reply.from, name: cleanHostName(st.host), at: reply.at });
       return changed();
     }
-    take(reply.from, reply);
+    take(reply.from, reply, dates.length ? expiry : Infinity);
   };
-  const take = (host: string, reply: NonNullable<ReturnType<typeof readReply>>): void => {
+  const take = (host: string, reply: NonNullable<ReturnType<typeof readReply>>, expiry: number): void => {
     const asked = reply.answers ? sent.get(reply.answers) : undefined;
     if (reply.verb === "state") {
       const st = readState(reply.content);
@@ -471,10 +476,17 @@ export function createAgents(o: AgentsOptions): Agents {
               { ...s, preview: prior.preview, lastReply: prior.lastReply } : s;
           });
         }
-        if (newer) states.set(host, {
-          recent: new Set(current.sessions.map(s => s.id)),
-          state: mergeHistory(host, current), heardAt: now(), at: reply.at
-        });
+        if (newer) {
+          const menu = menuLists.get(host);
+          if (menu) {
+            menu.recent.clear();
+            if (menu.request && reply.answers === menu.request && !st.started) {
+              menu.until = Math.min(expiry, reply.at + WATCH_S);
+              for (const s of st.sessions) if (!s.unavailable) menu.recent.add(s.id);
+            }
+          }
+          states.set(host, { state: mergeHistory(host, current), heardAt: now(), at: reply.at });
+        }
       }
       if (st) markSeen(host, sec());
     } else if (reply.verb === "result") {
@@ -487,6 +499,7 @@ export function createAgents(o: AgentsOptions): Agents {
       else if (!r.ok && asked.line === "page") push(host, asked.session, { who: "note", text: `Earlier entries can't be shown just now${r.why ? `: ${r.why}` : "."}`, at: reply.at }, reply.id);
       else if (!r.ok) {
         // A host that doesn't send a session's record (older than nswp-agents' phase 2): said once, not asked again.
+        menuLists.get(host)?.recent.delete(asked.session);
         openRefused.add(keyOf(host, asked.session));
         push(host, asked.session, { who: "note", text: `Its own words can't be shown here: ${r.why || "its computer doesn't send them"}. What you send, and how it went, show here.`, at: reply.at }, reply.id);
       }
@@ -698,10 +711,16 @@ export function createAgents(o: AgentsOptions): Agents {
     return put(c.ws, ["AUTH", auth]);
   };
   const sync = (resume = false): void => {
-    const linked = hostKeys();
-    for (const [key, st] of states) if (!linked.has(key)) st.recent.clear();
+    const active = running && o.me() && (o.ready?.() ?? true);
+    for (const [key, menu] of menuLists) {
+      const host = hostBy(key);
+      if (!active || host?.owner !== account || host.addedAt !== menu.addedAt) {
+        menuLists.delete(key);
+        listedAt.delete(key);
+      }
+    }
     const want = new Set<string>();
-    if (running && o.me() && (o.ready?.() ?? true)) {
+    if (active) {
       const hosts = [...o.hosts(), ...asking.values()];
       for (const h of hosts) for (const r of relaysOf(h)) want.add(r);
       // A new device has no host addresses yet. Listen for offers only while Agents is in use.
@@ -771,7 +790,13 @@ export function createAgents(o: AgentsOptions): Agents {
   const command = async (host: AgentHost, verb: AgentVerb, content: Record<string, unknown>, session: string | null, line?: string, onId?: (id: string) => void): Promise<{ ok: boolean; said: string }> => {
     const me = o.me();
     if (!me || me !== host.owner) return { ok: false, said: "Sign in first." };
+    // A signer can complete after sign-out and a return to the same account.
+    const started = generation;
+    const current = () => started === generation && me === o.me() && running && (o.ready?.() ?? true) &&
+      (verb === "pair" || hostBy(host.pubkey)?.addedAt === host.addedAt);
+    const cancelled = { ok: false, said: "Account or computer changed. Nothing sent." };
     const vault = await o.vault(me);
+    if (!current()) return cancelled;
     if (!vault) return { ok: false, said: "Your sign-in address hasn't let BitPortal send private messages to your computers yet." };
     const rumor = buildCommand({ from: me, to: host.pubkey, verb, content, now: sec(), nonce: newNonce(o.random) });
     if (!rumor) return { ok: false, said: "That couldn't be written." };
@@ -791,12 +816,12 @@ export function createAgents(o: AgentsOptions): Agents {
       return { ok: false, said: "Your sign-in address wouldn't send it." };
     }
     if (!wrap) return { ok: false, said: "That couldn't be sent privately." };
+    if (!current()) return cancelled;
     sent.set(rumor.id, { host: host.pubkey, session, verb, ...(line ? { line } : {}) });
     onId?.(rumor.id);
     const urls = relaysOf(host);
     await waitOpen(urls);
-    if (me !== o.me() || !running || !(o.ready?.() ?? true) || (verb !== "pair" && !hostBy(host.pubkey)))
-      return { ok: false, said: "Account or computer changed. Nothing sent." };
+    if (!current()) return cancelled;
     const took = await publish(urls, wrap);
     return took ? { ok: true, said: "" } : { ok: false, said: `None of ${host.name}'s relays took it. Is one of them reachable from here?` };
   };
@@ -885,7 +910,10 @@ export function createAgents(o: AgentsOptions): Agents {
       hosts.map(async (h) => {
         listedAt.set(h.pubkey, now());
         if (!firstAsked.has(h.pubkey)) firstAsked.set(h.pubkey, now()), setTimeout(changed, SILENT_MS + 200);
-        await command(h, "list", { watch: WATCH_S }, null);
+        const watch = { request: "", addedAt: h.addedAt, until: 0, recent: new Set<string>() };
+        menuLists.set(h.pubkey, watch);
+        await command(h, "list", { watch: WATCH_S }, null, undefined, id => { watch.request = id; });
+        if (menuLists.get(h.pubkey) !== watch) return;
         askStatus(h);
         void askCompute(h);
       }),
@@ -1024,8 +1052,11 @@ export function createAgents(o: AgentsOptions): Agents {
     asks: (host, session) => record.get(keyOf(host, session))?.asks ?? null,
     menuSession: (owner, host, session) => {
       const st = states.get(host);
+      const linked = hostBy(host);
+      const menu = menuLists.get(host);
       if (!running || owner !== account || owner !== o.me() || !(o.ready?.() ?? true) ||
-          hostBy(host)?.owner !== owner || !st?.recent.has(session) || Math.abs(sec() - st.at) > WATCH_S) return null;
+          linked?.owner !== owner || !menu?.recent.has(session) || linked.addedAt !== menu.addedAt ||
+          !st || sec() >= menu.until || Math.abs(sec() - st.at) > WATCH_S) return null;
       return st.state.sessions.find(s => s.id === session && !s.unavailable) ?? null;
     },
     session: (host, session) => states.get(host)?.state.sessions.find((s) => s.id === session) ?? null,
@@ -1170,6 +1201,7 @@ export function createAgents(o: AgentsOptions): Agents {
     },
     start: () => {
       if (account !== o.me()) {
+        generation++;
         account = o.me();
         lookedAt = -Infinity;
         running = false;
@@ -1213,6 +1245,7 @@ export function createAgents(o: AgentsOptions): Agents {
       changed();
     },
     stop: () => {
+      generation++;
       running = false;
       lookedAt = -Infinity;
       sync();

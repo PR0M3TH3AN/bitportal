@@ -9,7 +9,15 @@ export function reachable(row: HTMLButtonElement) {
   if (!line.checkVisibility?.({ visibilityProperty:true, opacityProperty:true, contentVisibilityAuto:true })) return false;
   const r = line.getBoundingClientRect();
   if (!r.width || !r.height || r.left < 0 || r.top < 0 || r.right > innerWidth || r.bottom > innerHeight) return false;
-  return row.contains(document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2));
+  // The centre can still be visible when a scroll container clips the label.
+  const viewport = globalThis.visualViewport;
+  if (viewport && (r.left < viewport.offsetLeft || r.top < viewport.offsetTop ||
+      r.right > viewport.offsetLeft + viewport.width || r.bottom > viewport.offsetTop + viewport.height)) return false;
+  const x = r.left + r.width / 2, y = r.top + r.height / 2;
+  const dx = Math.min(1, r.width / 2), dy = Math.min(1, r.height / 2);
+  const hit = (a: number, b: number) => row.contains(document.elementFromPoint(a, b));
+  return hit(x, y) && hit(x, r.top + dy) && hit(x, r.bottom - dy) &&
+    hit(r.left + dx, y) && hit(r.right - dx, y);
 }
 
 const states = { working:"Working", asks:"Needs you", idle:"Idle", stopped:"Stopped", unknown:"Unknown" };

@@ -153,17 +153,23 @@ const vaultOf = (sk: Uint8Array): AgentsVault => ({
 });
 
 /** A relay in memory, and a host on it that answers as the hosts do (agents-hosts.md): sealed by its own key. */
-function standIns(o: { paged?: boolean; authFirst?: boolean; authLate?: boolean; legacy?: boolean; compute?: boolean } = {}) {
+function standIns(o: { manualLists?: boolean; paged?: boolean; authFirst?: boolean; authLate?: boolean; legacy?: boolean; compute?: boolean } = {}) {
   const stored: core.NostrEvent[] = [];
+  const lists: string[] = [];
   const subs: { ws: AgentsSocket & { deliver(m: unknown[]): void }; id: string; p: string }[] = [];
   const heard: { verb: string; content: Record<string, unknown> }[] = [];
   const hostVault = vaultOf(HOST_SK);
   const now = () => Math.floor(Date.now() / 1000);
-  const reply = async (to: string, verb: string, content: unknown, answers?: string, created = now()) => {
+  const reply = async (to: string, verb: string, content: unknown, answers?: string, created = now(), expires?: number) => {
     const rumor = { kind: AGENTS_KIND, pubkey: HOST, created_at: created, tags: [["p", to], ["v", "1"], ["verb", verb], ["nonce", "ab".repeat(16)], ...(answers ? [["e", answers]] : [])], content: JSON.stringify(content) };
     const full = { ...rumor, id: core.getEventHash(rumor) };
     const seal = await hostVault.sign(core.sealTemplate(await hostVault.sealTo(to, JSON.stringify(full)), now()));
-    publish(core.wrapSeal(seal, to, { now: now() })!);
+    const secretKey = crypto.getRandomValues(new Uint8Array(32));
+    const wrap = core.wrapSeal(seal, to, { now: now(), secretKey })!;
+    publish(expires === undefined ? wrap : core.finalizeEvent({
+      kind:wrap.kind, created_at:wrap.created_at, content:wrap.content,
+      tags:[...wrap.tags,["expiration",String(expires)]],
+    },secretKey));
   };
   const publish = (e: core.NostrEvent) => {
     stored.push(e);
@@ -179,6 +185,10 @@ function standIns(o: { paged?: boolean; authFirst?: boolean; authLate?: boolean;
     const verb = rumor.tags.find((t: string[]) => t[0] === "verb")[1];
     const content = JSON.parse(rumor.content);
     heard.push({ verb, content });
+    if (verb === "list") {
+      lists.push(rumor.id);
+      if (o.manualLists) return;
+    }
     if (verb === "list") await reply(rumor.pubkey, "state", { host: "laptop", at: now(), sessions: [{ id: SESSION, kind: "claude", where: "saved", title: "Saved: the menu text", folder: "/home/x", state: "stopped", updated: now() - 60, can: ["send", "wake"] }, { id: "b2222222-2222-4222-8222-222222222222", kind: "codex", where: "desktop", title: "Asks", folder: "/home/x", state: "asks", updated: now(), can: ["send"] }] }, rumor.id);
     if (verb === "open" && o.paged) {
       const n = Number(content.before ?? 25);
@@ -247,7 +257,7 @@ function standIns(o: { paged?: boolean; authFirst?: boolean; authLate?: boolean;
     });
     return ws;
   };
-  return { socket, heard, reply, stored };
+  return { socket, heard, reply, stored, lists };
 }
 
 const until = async (f: () => boolean, ms = 3000) => {
@@ -258,6 +268,100 @@ const until = async (f: () => boolean, ms = 3000) => {
 
 describe("a whole exchange with a computer, sealed for real", () => {
   const hosts = () => [{ pubkey: HOST, owner: OWNER, name: "A computer", relays: ["wss://relay.stand-in.test"], addedAt: 1 }];
+  it("only mirrors current directory entries until expiration, excluding retained history and refused rows", async () => {
+    const s = standIns({manualLists:true});
+    const at = Math.floor(Date.now()/1000);
+    let clock = at*1000;
+    const agents = createAgents({me:()=>OWNER, vault:async()=>vaultOf(OWNER_SK), hosts, relays:()=>[], socket:s.socket, now:()=>clock});
+    const entry = {id:SESSION, kind:"codex", where:"saved", state:"idle", title:"Project", updated:at, can:["send"]};
+    const state = {host:"computer", at, sessions:[entry], browse:true};
+    const menu = () => agents.menuSession!(OWNER,HOST,SESSION);
+    agents.start();
+    try {
+      await agents.list();
+      expect(await until(()=>s.lists.length===1)).toBe(true);
+      const watch = s.lists[0]!;
+      await s.reply(OWNER,"state",state,watch,at,at+10);
+      expect(await until(()=>!!menu())).toBe(true);
+      clock += 10000;
+      expect(menu()).toBeNull();
+      expect(agents.session(HOST,SESSION)).toBeTruthy();
+      await agents.browse!(HOST);
+      expect(await until(()=>s.lists.length===2)).toBe(true);
+      await s.reply(OWNER,"state",{...state,history:true},s.lists[1],at+10);
+      expect(await until(()=>!agents.computers()[0]?.state?.browse)).toBe(true);
+      await s.reply(OWNER,"state",{...state,host:"new",sessions:[]},watch,at+11);
+      expect(await until(()=>agents.computers()[0]?.state?.host==="new")).toBe(true);
+      expect(agents.session(HOST,SESSION)).toBeTruthy();
+      expect(menu()).toBeNull();
+      await s.reply(OWNER,"state",{...state,sessions:[{...entry,unavailable:true}]},watch,at+12);
+      expect(await until(()=>!!agents.session(HOST,SESSION)?.unavailable)).toBe(true);
+      expect(menu()).toBeNull();
+      await s.reply(OWNER,"state",state,watch,at+13);
+      expect(await until(()=>!!menu())).toBe(true);
+      clock += 304000;
+      expect(menu()).toBeNull();
+    } finally { agents.stop(); }
+  });
+
+  it("ignores an old watch after unlink, lost access, sign-out or an account round trip", async () => {
+    const s = standIns({manualLists:true});
+    let owner: string | null = OWNER, linked=true, ready=true;
+    const agents = createAgents({me:()=>owner, vault:async()=>vaultOf(OWNER_SK),
+      hosts:()=>linked && owner===OWNER ? hosts() : [], relays:()=>[], socket:s.socket,ready:()=>ready});
+    const menu = () => agents.menuSession!(OWNER,HOST,SESSION);
+    let at = Math.floor(Date.now()/1000);
+    const send = async (request?:string) => {
+      const name = "reply-" + (++at);
+      await s.reply(OWNER,"state",{host:name,at,sessions:[{id:SESSION,kind:"claude",state:"idle",title:name}]},request,at);
+      expect(await until(()=>agents.session(HOST,SESSION)?.title===name)).toBe(true);
+    };
+    agents.start();
+    try {
+      for (const reset of ["unlink","access","logout","switch"]) {
+        const count=s.lists.length;
+        await agents.list();
+        expect(await until(()=>s.lists.length>count)).toBe(true);
+        const watch=s.lists[count]!;
+        await send(watch);
+        expect(menu()).toBeTruthy();
+        if (reset==="unlink") linked=false;
+        if (reset==="access") ready=false;
+        if (reset==="logout") owner=null;
+        if (reset==="switch") owner=HOST;
+        agents.start();
+        expect(menu()).toBeNull();
+        linked=ready=true;
+        owner=OWNER;
+        agents.start();
+        await send(watch);
+        expect(menu()).toBeNull();
+        await send();
+        expect(menu()).toBeNull();
+      }
+    } finally { agents.stop(); }
+  },15000);
+
+  it("does not open a thread if the owner signed out and back in while waiting for the signer", async () => {
+    const s = standIns({manualLists:true});
+    let owner: string | null = OWNER;
+    let release!: () => void;
+    const waiting = new Promise<void>(resolve => { release = resolve; });
+    const agents = createAgents({me:()=>owner, hosts, relays:()=>[], socket:s.socket,
+      vault:async()=>{ await waiting; return vaultOf(OWNER_SK); }});
+    agents.start();
+    try {
+      const pending = agents.open(HOST, SESSION);
+      owner = null;
+      agents.start();
+      owner = OWNER;
+      agents.start();
+      release();
+      await pending;
+      expect(s.stored.some(e => e.tags.some(t => t[0] === "p" && t[1] === HOST))).toBe(false);
+    } finally { agents.stop(); }
+  });
+
   it("does not send jobs or resources to pre-compute hosts", async () => {
     const s = standIns({legacy:true});
     const agents = createAgents({ me:()=>OWNER, vault:async()=>vaultOf(OWNER_SK), hosts, relays:()=>[], socket:s.socket });
