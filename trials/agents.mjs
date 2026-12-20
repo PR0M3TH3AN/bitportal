@@ -492,6 +492,92 @@ async function queueRestart() {
   } finally { db.close(); }
 }
 
+// Simulate Desktop owning this thread. No real provider, profile or socket is used.
+async function deliveryTrial() {
+  const {createServer}=await import("node:http");
+  const {WebSocketServer}=await import(path.join(runner,"node_modules","ws","wrapper.mjs"));
+  const socket=createServer();
+  const local=new WebSocketServer({server:socket});
+  let loaded=false;
+  local.on("connection",ws=>ws.on("message",raw=>{
+    const {id,method,params}=JSON.parse(raw);
+    const reply=result=>ws.send(JSON.stringify({id,result}));
+    if (method==="initialize") reply({userAgent:"desktop-fixture"});
+    if (method==="thread/loaded/list") reply({data:loaded ? [ids.cx] : []});
+    if (method==="turn/steer") {
+      fs.appendFileSync(path.join(STANDIN,"calls.jsonl"),line({kind:"codex",step:"steer",
+        id:params.threadId,prompt:params.input[0].text,turn:params.expectedTurnId}));
+      reply({turnId:params.expectedTurnId});
+    }
+  }));
+  const file=path.join(mk("laptop",".codex","app-server-control"),"app-server-control.sock");
+  await new Promise((resolve,reject)=>socket.once("error",reject).listen(file,resolve));
+  const cli=path.join(bin,"codex");
+  const lock=path.join(codexHome,"thread-writer-locks",ids.cx+".lock");
+  const desktop=spawn("flock",["-x",lock,process.execPath,"-e","setInterval(()=>{},1e9)","app-server"],
+    {argv0:cli,stdio:"ignore",detached:true});
+  const event=(type,turn_id,fields={})=>fs.appendFileSync(rollout,line({timestamp:iso(),type:"event_msg",payload:{type,turn_id,...fields}}));
+  const input=(turn,text)=>event("item_completed",turn,{item:{type:"UserMessage",content:[{type:"text",text}]}});
+  const seed={...SIGNED_IN,"bitportal:asks":'["messages"]',"trial:auth":"true",
+    "bitportal:agent-hosts":JSON.stringify([{pubkey:HOST,owner:OWNER,name:"laptop",relays:[RELAY],addedAt:nowS()}])};
+  const profile=await contextWith(seed,{width:390,height:844});
+  const sent=calls().length;
+  const dispatches=()=>calls().slice(sent).filter(x=>x.step==="steer" || x.step==="queue" || x.step==="turn");
+  const steer="Keep the arch blue.", queued="Now check the frame.";
+  try {
+    event("task_started","turn-one");
+    const page=await profile.newPage();
+    const open=async()=>{
+      await page.goto(PORTAL+"/agents/");
+      await page.locator("button:visible").filter({hasText:titles.cx}).first().click({timeout:20000});
+    };
+    await open();
+    const control=page.locator("#steer"), draft=page.locator("#draft"), send=page.locator("#send");
+    const queuedInput=page.locator("#queue");
+    const row=text=>page.locator("#lines article").filter({hasText:text});
+    const labelled=async (text,label)=>await row(text).count()===1 && await row(text).locator("b").first().innerText()===label;
+    check("delivery: a socket without the thread cannot enable steering",
+      await until(async()=>await page.locator("#delivery-help").textContent()==="Steer unavailable on this runner." &&
+        await control.isDisabled() && await page.locator("#lines article").count()>0));
+    loaded=true;
+    await open();
+    const available=await until(()=>control.isEnabled(),15000);
+    check("delivery: a working Desktop thread offers both choices, Queue selected",available &&
+      await queuedInput.getAttribute("aria-pressed")==="true",await page.locator("#delivery-help").textContent());
+    if (!available) return;
+    await control.click();
+    await draft.fill(steer);
+    check("delivery: choosing Steer alone never sends",!dispatches().length && await control.getAttribute("aria-pressed")==="true");
+    await send.click();
+    check("delivery: Steered only after the exact turn acknowledges",await until(()=>labelled(steer,"Steered")) &&
+      dispatches().length===1 && dispatches()[0].turn==="turn-one" && dispatches()[0].id===ids.cx);
+    input("turn-one",steer);
+    await draft.fill(queued);
+    await send.click();
+    check("delivery: the next send defaults back to Queue",await until(()=>dispatches().length===2) &&
+      dispatches()[1].step==="queue" && dispatches()[1].prompt===queued);
+    event("task_complete","turn-one");
+    event("task_started","turn-two",{turn_attribution:{turn_trigger:"queue"}});
+    input("turn-two",queued);
+    await open();
+    check("delivery: reopening keeps Steered distinct from Delivered from queue",await until(async()=>
+      await labelled(steer,"Steered") && await labelled(queued,"Delivered from queue") && await control.isEnabled()));
+    await control.click();
+    await draft.fill("Keep as a draft");
+    event("task_complete","turn-two");
+    check("delivery: a closed turn disables Send without discarding the draft",await until(()=>send.isDisabled()) &&
+      await draft.inputValue()==="Keep as a draft" && dispatches().length===2);
+    await queuedInput.click();
+    check("delivery: selecting Queue again keeps the text for review",await send.isEnabled() && dispatches().length===2);
+    if (process.env.SHOTS) await shoot(page,"delivery");
+  } finally {
+    await profile.close();
+    local.close();
+    socket.close();
+    if (desktop.pid) try { process.kill(-desktop.pid,"SIGTERM"); } catch {}
+  }
+}
+
 async function agentsPage() {
   const hosts = [{ pubkey: HOST, owner: OWNER, name: "laptop", relays: [RELAY], addedAt: nowS() }];
   const ctx = await contextWith({ "trial:out": "true", "trial:visit":"true", "bitportal:asks": JSON.stringify(["messages"]), "bitportal:agent-hosts": JSON.stringify(hosts), "trial:auth": "true" }, { width: 480, height: 760 });
@@ -1400,7 +1486,9 @@ async function shellConversation() {
 
 try {
   check("the host starts, on the relay here, for the visitor alone", !!(await until(() => /on 1 relay/.test(hostLog), 30000)), hostLog.slice(-400));
-  if (process.argv.includes("--menu-only")) {
+  if (runner && process.argv.includes("--delivery-only")) {
+    await ctx.close();
+  } else if (process.argv.includes("--menu-only")) {
     console.log("Focused menu trial only. Run without flags for the full release trial.");
     await shellConversation();
   } else if (process.argv.includes("--chat-only")) {
@@ -1420,6 +1508,7 @@ try {
     await addPage();
     await headset(settingsShelf);
   }
+  if (runner && !process.argv.includes("--menu-only")) await deliveryTrial();
   // A host older than nswp-agents A1 takes no `status`, which Agents asks once a page to tell an old host from a new
   // one (that is how the tab says to update it): refusing that is the old host doing as it should.
   const refusedLines = hostLog.split("\n").filter((l) => /refused|not an owner|replay/i.test(l) && !/status/.test(l));

@@ -79,7 +79,10 @@ export interface AgentLine {
    * The visitor's own words, sent from this page: "waiting" until the session's record has them, then "here" on the
    * record's own line (D337's "marked once the host's record has it").
    */
-  sent?: "waiting" | "here" | "queued" | "accepted";
+  sent?: "waiting" | "here" | "queued" | "accepted" | "steered";
+  /** Only the runner's receipt or a provider-labelled transcript can confirm a route. */
+  via?: "queued" | "steered";
+  steering?: boolean;
   /** Latest already visible occurrence of the same words when Send was pressed. */
   priorAt?: number;
   priorCount?: number;
@@ -451,6 +454,8 @@ export function createAgents(o: AgentsOptions): Agents {
       // Only for a command sent from this page: an older page's results have nothing here to answer.
       if (!asked || !asked.session) return;
       const r = readResult(reply.content);
+      if (r.delivery==="steered" && (asked.verb!=="steer" || !r.ok)) return;
+      if (r.delivery==="queued" && asked.verb==="steer") return;
       if (asked.verb !== "open") push(host, asked.session, { who: "note", text: deliveryWords(r), at: reply.at, delivery: r.delivery === "unknown" ? "unknown" : !r.ok ? "failed" : r.delivery || "accepted", ...(asked.line ? { of: asked.line } : {}) }, reply.id);
       else if (!r.ok && asked.line === "page") push(host, asked.session, { who: "note", text: `Earlier entries can't be shown just now${r.why ? `: ${r.why}` : "."}`, at: reply.at }, reply.id);
       else if (!r.ok) {
@@ -472,7 +477,7 @@ export function createAgents(o: AgentsOptions): Agents {
       m.turns.forEach((t, i) => {
         const when = t.at || at;
         const id = `${k}-${place}-${i}`;
-        if (t.words) lines.push({ key: id, who: t.who, ...(t.replyMs ? { replyMs: t.replyMs } : {}), text: t.cut ? `${t.words} (${t.cut} more characters on the computer)` : t.words, at: when, ...(t.command ? { command: true } : {}) });
+        if (t.words) lines.push({ key: id, who: t.who, ...(t.via ? {via:t.via} : {}), ...(t.replyMs ? { replyMs: t.replyMs } : {}), text: t.cut ? `${t.words} (${t.cut} more characters on the computer)` : t.words, at: when, ...(t.command ? { command: true } : {}) });
         for (const [j, step] of t.steps.entries()) lines.push({ key: `${id}-s${j}`, who: "note", text: step, at: when });
         if (t.interrupted) lines.push({ key: `${id}-stopped`, who: "note", text: "Stopped here.", at: when });
         if (t.asks && i === m.turns.length - 1) asks = t.asks;
@@ -489,7 +494,7 @@ export function createAgents(o: AgentsOptions): Agents {
       if ((messagesAt.get(k) ?? 0) > stamp) return;
       messagesAt.set(k, stamp);
       const pending: AgentLine[] = (m.pending ?? []).map(p => ({
-        key: k + "-queue-" + p.id, at:p.at, who:"user", sent:p.receipt ? "accepted" : "queued",
+        key: k + "-queue-" + p.id, at:p.at, who:"user", sent:p.steered ? "steered" : p.receipt ? "accepted" : "queued",
         text:p.cut ? p.words + " (" + p.cut + " more characters on the computer)" : p.words,
       }));
       if (m.queueIncomplete) pending.push({key:k+"-queue-more", who:"note", at,
@@ -882,14 +887,15 @@ export function createAgents(o: AgentsOptions): Agents {
       const r = record.get(k);
       const local = lineMap.get(k) ?? [];
       const recordLines = r ? [...r.pages, ...r.latest] : [];
-      // Each of this page's sends, matched in order to the record's lines of what was sent in: the same words (or,
+      // Steers can overtake queued messages. Match each record entry once, allowing a different order.
+      // Look for the same words (or,
       // where the record cut them, the words it kept), no earlier than a few minutes before it was sent (the clocks
       // may differ), each record line taken once. Matched, it is shown once, on the record's line, marked as sent from
       // here; its delivery notes go, as the record says it now. Not yet matched, it stays as sent, after the record.
       const queued = r?.pending ?? [];
       const mirrored = new Set<string>();
       const matched = new Map<string, string>();
-      let from = 0;
+      const used = new Set<string>();
       for (const mine of local.filter((l) => l.who === "you")) {
         const tail = mine.text.split("\n").at(-1)!;
         const file = tail.startsWith('{"bitagentsFile":') ? tail : "";
@@ -903,28 +909,36 @@ export function createAgents(o: AgentsOptions): Agents {
         let skip = mine.priorCount ?? 0;
         for (let i = 0; i < recordLines.length; i++) {
           const l = recordLines[i]!;
-          if (!same(l)) continue;
+          if (!same(l) || (l.via && (l.via==="steered")!==!!mine.steering)) continue;
           if (mine.priorAt !== undefined && (l.at < mine.priorAt || (l.at === mine.priorAt && skip-- > 0))) continue;
-          if (i >= from) {
+          if (!used.has(l.key)) {
             matched.set(mine.key, l.key);
-            from = i + 1;
+            used.add(l.key);
             break;
           }
         }
         if (!matched.has(mine.key)) {
-          const copy = queued.find(l => !mirrored.has(l.key) && !mine.priorQueue?.includes(l.key) && same(l));
+          const copy = queued.find(l => !mirrored.has(l.key) && !mine.priorQueue?.includes(l.key) &&
+            (l.sent==="steered")===!!mine.steering && same(l));
           if (copy) {
             mirrored.add(copy.key);
             matched.set(mine.key, copy.key);
           }
         }
       }
-      const here = new Set(matched.values());
+      const confirmed = new Map<string,"queued"|"steered">();
+      for (const note of local) if (note.of && (note.delivery==="steered" || note.delivery==="queued"))
+        confirmed.set(note.of,note.delivery);
+      const here = new Map([...matched].map(([localKey,key])=>[key,confirmed.get(localKey)]));
       const done = new Set(matched.keys());
-      const shown = recordLines.map((l) => (here.has(l.key) ? { ...l, sent: "here" as const } : l));
+      const shown = recordLines.map((l) => (here.has(l.key) ? { ...l, sent: "here" as const, via:l.via ?? here.get(l.key) } : l));
       // This page's own lines not in the record, by their time among what came after the record's newest; a send not
       // yet in the record, and its notes, last: it is newer than anything the record has.
       const rest = local.filter((l) => !done.has(l.key) && !(l.of && done.has(l.of))).map((l) => (l.who === "you" ? { ...l, sent: "waiting" as const } : l));
+      for (const line of rest) if (line.who==="you") {
+        line.via=confirmed.get(line.key);
+        if (!line.via) line.delivery=rest.filter(n=>n.who==="note" && n.of===line.key && n.delivery).at(-1)?.delivery;
+      }
       const waitingSends = new Set(rest.filter((l) => l.who === "you").map((l) => l.key));
       const loose = rest.filter((l) => !waitingSends.has(l.key) && !(l.of && waitingSends.has(l.of)));
       const pending = rest.filter((l) => waitingSends.has(l.key) || (l.of && waitingSends.has(l.of)));
@@ -1008,7 +1022,7 @@ export function createAgents(o: AgentsOptions): Agents {
       const priorAt = prior.at(-1)?.at;
       const priorCount = prior.filter(l=>l.at===priorAt).length;
       const priorQueue = current?.pending.filter(l=>l.text===words).map(l=>l.key);
-      push(host, session, { who: "you", text: words, at: sec(), of: line, ...(priorAt ? {priorAt,priorCount} : {}), ...(priorQueue?.length ? {priorQueue} : {}) }, line);
+      push(host, session, { who: "you", text: words, at: sec(), of: line, ...(steerTurn ? {steering:true} : {}), ...(priorAt ? {priorAt,priorCount} : {}), ...(priorQueue?.length ? {priorQueue} : {}) }, line);
       changed();
       const r = await command(h, steerTurn ? "steer" : "send", { session, text: words, ...(steerTurn ? {turn:steerTurn} : {}), ...(model ? { model } : {}), ...(s.remote ? { remote: s.remote } : {}) }, session, line);
       if (h.owner !== o.me()) return r;

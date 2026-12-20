@@ -372,3 +372,19 @@ Newer runners read the existing Codex queue, or keep encrypted receipts for
 new accepted sends without a readable queue for up to a day. There is no
 receipt for an unsent draft or a send the runner never acknowledged. Check on
 the computer before retrying an uncertain send. A partial queue is labelled.
+
+### Queue or Steer for each message
+
+Queue is the default for each follow-up. Steer directs a running Codex turn.
+On the website and in BitBrowser the composer shows both buttons and explains
+when Steer is unavailable. A steer uses the active model and accepts text.
+For a supported turn the in-world Agents tab has the same two actions and can
+include the pinned view. Selecting the mode does not submit the draft.
+
+The app identifies queued inputs, accepted queue receipts, confirmed steers
+and messages delivered from the queue. An unconfirmed steer is never silently
+queued. A change of turn requires a fresh selection. Reopening uses the
+computer's evidence, so an older transcript without delivery information has
+no route label. A Claude Remote Control follow-up can queue, and a normal
+send to an idle conversation may start immediately. Steer is unavailable
+where a provider has no connection to the running turn.

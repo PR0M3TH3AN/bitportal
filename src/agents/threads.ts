@@ -16,6 +16,7 @@ import { sidebar } from "./library.js";
 import { markSeen, type Entry } from "../shared/agent-library.js";
 import { reader } from "./read-aloud.js";
 import { AGENTS_MOST_TEXT, stateWords, type AgentSession } from "../shared/agents-format.js";
+import { activeSteer, deliveryLabel } from "../shared/agent-delivery.js";
 import type { Agents } from "../shared/agents.js";
 import type { Voice } from "nswp-sdk/three";
 
@@ -32,7 +33,10 @@ export function threads(agents: Agents, settings: () => void) {
   const form = draft.form!;
   const status = el("status");
   const mic = button("voice");
-  const delivery = el<HTMLSelectElement>("delivery");
+  const delivery = el("delivery");
+  const queue = button("queue");
+  const steerButton = button("steer");
+  const modeHelp = el("delivery-help");
   const budget = el("allowance");
   const refresh = button("refresh-usage");
   const remaining = new Map<string,Usage>();
@@ -62,10 +66,17 @@ export function threads(agents: Agents, settings: () => void) {
   let turn = "";
   let receipt = "";
   let keyboardReady = false;
-  delivery.onchange = () => {
-    turn = delivery.value === "steer" && selected ? agents.detail?.(selected.host,selected.id)?.steerTurn ?? "" : "";
+  queue.onclick = () => { turn = ""; draw(); };
+  steerButton.onclick = () => {
+    if (!selected || attachment || model.value) return;
+    const active = activeSteer(agents.session(selected.host,selected.id),agents.detail?.(selected.host,selected.id)?.steerTurn);
+    if (active) turn = active;
     draw();
   };
+  function invalidSteer() {
+    return !!turn && (!selected || !!attachment || !!model.value ||
+      turn !== activeSteer(agents.session(selected.host,selected.id),agents.detail?.(selected.host,selected.id)?.steerTurn));
+  }
   const voiceHelp = el("voice-help");
   let keyboardFallback = false;
   // BitBrowser's keyboard dictation is separate from the page's Web Speech service.
@@ -234,7 +245,6 @@ export function threads(agents: Agents, settings: () => void) {
     selected = null;
     turn = receipt = budget.querySelector("span")!.textContent = "";
     budget.hidden = delivery.hidden = true;
-    delivery.value = "queue";
     recent.hidden = true;
     recent.querySelector("span")!.textContent = "";
     agents.close();
@@ -345,7 +355,7 @@ export function threads(agents: Agents, settings: () => void) {
   }
   function draftButtons(can: boolean, key: string) {
     button("copy-draft").disabled = !draft.value.trim();
-    send.disabled = blocked || !can || local.busy() || (!draft.value.trim() && !attachment) || pending.has(key) ||
+    send.disabled = invalidSteer() || blocked || !can || local.busy() || (!draft.value.trim() && !attachment) || pending.has(key) ||
       voice?.state === "listening" || voice?.state === "working";
   }
   function draw() {
@@ -384,6 +394,7 @@ export function threads(agents: Agents, settings: () => void) {
     local.paint(loading || pending.has(key) || !!voice && voice.state !== "idle");
     mic.disabled = local.busy() || loading || voice?.state === "working" || pending.has(key);
     remove.disabled = button("attach").disabled = pending.has(key);
+    if (turn) button("attach").disabled = true;
     draftButtons(can, key);
     const info = agents.detail?.(host, id) ?? {};
     const fresh = s.kind === "codex" ? remaining.get(host) : undefined;
@@ -396,24 +407,27 @@ export function threads(agents: Agents, settings: () => void) {
     const budgetText = provider(s) + " · " + usage.text;
     const report = budget.querySelector("span")!;
     if (report.textContent !== budgetText) report.textContent = budgetText;
-    const supportsSteer = can && s.kind === "codex" && s.state === "working" && !!info.steerTurn;
-    delivery.hidden = !turn && !(can && s.state === "working" && (s.kind === "codex" || s.remote));
-    delivery.options[1].disabled = !supportsSteer;
-    delivery.options[0].text = supportsSteer || turn ? "Queue" : "Queue only";
-    delivery.options[1].text = supportsSteer ? "Steer current turn" : "Steer unavailable";
-    delivery.title = supportsSteer ? "Queue a follow-up or steer the current turn" :
-      s.kind === "codex" ? "The runner needs an active Codex control connection to steer." : "This Claude connection supports queued messages only.";
-    delivery.disabled = pending.has(key);
-    if (turn && (!supportsSteer || turn !== info.steerTurn || attachment)) {
-      status.textContent = "Steering unavailable. Choose Queue or review the active turn.";
-      send.disabled = true;
-    }
+    const active = activeSteer(s,info.steerTurn);
+    delivery.hidden = !can && !turn;
+    const stale = invalidSteer();
+    queue.disabled = pending.has(key);
+    steerButton.disabled = pending.has(key) || !active || !!attachment || !!model.value;
+    queue.setAttribute("aria-pressed",String(!turn));
+    steerButton.setAttribute("aria-pressed",String(!!turn));
+    send.classList.toggle("steering",!!turn);
+    const help = stale ? "Turn changed. Choose again." :
+      turn ? "Guide the current turn." : attachment ? "Files use Queue." :
+      model.value ? "Model changes use Queue." : s.kind==="claude" ? "Claude can’t steer here." :
+      active ? "Send after this turn." : s.state==="working" ? "Steer unavailable on this runner." : "Steer needs a running turn.";
+    if (modeHelp.textContent!==help) modeHelp.textContent=help;
+    if (stale) status.textContent = "Steer unavailable. Review the draft and select Queue or the new turn.";
     if (receipt && !turn && can) {
       const lines = agents.lines(host,id);
       const i = lines.map(l=>l.text === receipt && !!(l.sent || l.who === "you")).lastIndexOf(true);
       if (i >= 0) {
         const note = lines.slice(i+1).reverse().find(l => l.who === "note" && l.of && l.of === lines[i].of);
-        if (lines[i].sent === "here") status.textContent = "Delivered · confirmed in the conversation.";
+        if (lines[i].sent === "steered" || lines[i].via==="steered") status.textContent = "Steered · accepted in the active turn.";
+        else if (lines[i].sent === "here") status.textContent = "Delivered · confirmed in the conversation.";
         else if (lines[i].sent === "queued") status.textContent = "Queued on your computer.";
         else if (lines[i].sent === "accepted") status.textContent = "Queue accepted · waiting for the conversation.";
         else if (note) status.textContent = note.text;
@@ -427,7 +441,7 @@ export function threads(agents: Agents, settings: () => void) {
       model.replaceChildren(new Option("Session model", ""), ...choices.map(name => new Option(name, name)));
     }
     model.hidden = !can || !choices.length;
-    model.disabled = pending.has(key);
+    model.disabled = pending.has(key) || !!turn;
     if (can && model.value && !turn && !pending.has(key)) status.textContent = "Next message uses " + model.value + ". Your provider’s rates may differ.";
     suggest.hidden = !!attachment || !can || !!offline || !!draft.value || pending.has(key) || !!voice && voice.state !== "idle" ||
       s.state === "working" || s.state === "asks" || !info.suggestion || info.suggestion === used.get(key);
@@ -463,9 +477,10 @@ export function threads(agents: Agents, settings: () => void) {
         latestReply = row;
       }
       const author = document.createElement("b");
-      author.textContent = line.who === "agent" ? provider(s) : line.who === "note" ? "Computer" :
-        line.sent === "queued" ? "Queued on your computer" : line.sent === "accepted" ? "Queue accepted · awaiting confirmation" :
-        line.sent === "waiting" ? "You · awaiting confirmation" : line.sent === "here" ? "You" : line.command ? "Command" : "Sent in";
+      const route = deliveryLabel(line);
+      if (route) row.dataset.route = line.via==="steered" || line.sent==="steered" || line.steering ? "steered" : "queued";
+      author.textContent = route || (line.who === "agent" ? provider(s) : line.who === "note" ? "Computer" :
+        line.sent === "waiting" ? "You · awaiting confirmation" : line.sent === "here" ? "You" : line.command ? "Command" : "Sent in");
       if (line.who === "note" && line.text.startsWith("↳ Subagent")) author.textContent = "Subagent";
       const {text: said, seal} = splitFile(line.text);
       // An agent's request (nswp-agents D346): its own words, shown as a request that does nothing until Approve.
@@ -474,7 +489,7 @@ export function threads(agents: Agents, settings: () => void) {
       const received = line.who === "user" ? fileReceipt(text) : undefined;
       const display = received?.text ?? text;
       const outcome = outcomes.get(line.key);
-      if (seal && line.who === "you") author.textContent = "You";
+      if (!route && seal && line.who === "you") author.textContent = "You";
       row.append(author);
       if (line.who === "note" || line.command) row.append(display);
       else {
@@ -644,7 +659,7 @@ export function threads(agents: Agents, settings: () => void) {
     const oldSuggestion = agents.detail?.(host, id)?.suggestion;
     if (oldSuggestion) used.set(key, oldSuggestion);
     pending.add(key);
-    hint = "Sending…";
+    hint = steer ? "Steering…" : "Sending…";
     if (attachment) notice.textContent = "Checking file access…";
     draw();
     const item = attachment;
@@ -685,7 +700,6 @@ export function threads(agents: Agents, settings: () => void) {
     }
     if (result.ok) {
       receipt = item ? "" : value.trim();
-      delivery.value = "queue";
       turn = "";
     }
     if (result.ok && draft.value === value) draft.value = "";

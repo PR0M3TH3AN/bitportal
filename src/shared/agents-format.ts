@@ -93,6 +93,7 @@ export type AgentAsks = { kind: "question"; questions: { question: string; optio
  * peer's message: the record doesn't say who). "agent": its reply, with a line for each step it took.
  */
 export interface AgentTurn {
+  via?: "queued" | "steered";
   who: "agent" | "user";
   replyMs?: number;
   /** Seconds; 0 where the host gave no time. */
@@ -115,7 +116,7 @@ export interface ThreadDetail {
   suggestion?: string;
 }
 export interface HostMessages extends ThreadDetail {
-  pending?: {id:string; at:number; words:string; receipt:boolean; cut:number}[];
+  pending?: {id:string; at:number; words:string; receipt:boolean; steered:boolean; cut:number}[];
   snapshotMs?: number;
   queueIncomplete?: boolean;
   session: string;
@@ -304,7 +305,7 @@ export function readMessages(c: Record<string, unknown>): HostMessages | null {
     const words = plainText(p.words,AGENTS_MOST_TEXT);
     if (!words) continue;
     ids.add(p.id);
-    pending.push({id:p.id, at:Math.floor(p.at/1000), words, receipt:p.receipt===true, cut:count(p.cut,1e9)});
+    pending.push({id:p.id, at:Math.floor(p.at/1000), words, receipt:p.receipt===true, steered:p.receipt===true && p.steered===true, cut:count(p.cut,1e9)});
   }
   const turns: AgentTurn[] = [];
   for (const v of c.turns.slice(-40)) {
@@ -318,7 +319,8 @@ export function readMessages(c: Record<string, unknown>): HostMessages | null {
     const askedAt = t.asks && typeof (t.asks as Record<string, unknown>).at === "string" ? Date.parse((t.asks as Record<string, string>).at) : NaN;
     const when = Number.isFinite(ms) ? ms : askedAt;
     if (words || steps.length || asks)
-      turns.push({ who: t.who, ...(t.who === "agent" && words && ms > 0 ? { replyMs: ms } : {}), at: Number.isFinite(when) ? Math.floor(when / 1000) : 0, words, cut: count(t.cut, 1e9), steps, asks, command: t.who === "user" && t.command === true, interrupted: t.who === "agent" && t.interrupted === true });
+      turns.push({ who: t.who,
+        ...(t.who==="user" && !t.command && (t.via==="queued" || t.via==="steered") ? {via:t.via} : {}), ...(t.who === "agent" && words && ms > 0 ? { replyMs: ms } : {}), at: Number.isFinite(when) ? Math.floor(when / 1000) : 0, words, cut: count(t.cut, 1e9), steps, asks, command: t.who === "user" && t.command === true, interrupted: t.who === "agent" && t.interrupted === true });
   }
   const state = c.state === "working" || c.state === "asks" || c.state === "idle" || c.state === "stopped" || c.state === "unknown" ? c.state : null;
   const valid = (v: unknown): v is string => typeof v === "string" && /^[a-zA-Z0-9][a-zA-Z0-9_.:-]{0,79}$/.test(v);

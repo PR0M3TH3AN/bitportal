@@ -279,7 +279,16 @@
 #threads button#local-voice[hidden], #threads #delivery[hidden], #allowance[hidden] {display:none}
 #allowance {font-size:14px;color:var(--quiet);padding:4px 16px;overflow-wrap:anywhere}
 #allowance.limited {color:#ffba7d;font-weight:600}
-#threads #delivery {background:var(--bitportal-raised);color:inherit;padding:8px;border:1px solid var(--hairline);max-width:100%}
+#threads #delivery { display:flex; align-items:center; gap:4px; padding-bottom:5px; border-bottom:1px solid var(--hairline) }
+#threads #delivery button { display:inline-flex; align-items:center; gap:6px; padding:0 10px; min-height:44px; font-size:15px; border-radius:6px; color:var(--quiet) }
+#threads #delivery button[aria-pressed=true] { color:var(--lit); box-shadow:inset 0 0 0 1px currentColor }
+#threads #delivery #steer[aria-pressed=true] { color:#b4ccff; background:#1a2944 }
+#threads #delivery svg { width:18px; height:18px }
+#threads #delivery-help { flex:1; margin:0 4px 0 6px; line-height:1.25; font-size:14px }
+#lines article[data-route=queued] > b { color:#f0cb89 }
+#lines article[data-route=steered] > b { color:#b4ccff }
+#threads #send.steering { background:#b4ccff; color:#0b1a31 }
+@media(max-width:360px) { #threads #delivery { flex-wrap:wrap } #threads #delivery-help { flex-basis:100% } }
 #voice-help:not(:empty) {display:block;color:var(--lit);padding:6px 2px}
 #threads #refresh-usage {min-height:32px;padding:3px 9px;font-size:inherit}
 #threads #refresh-usage[hidden] {display:none}

@@ -68,7 +68,15 @@
         <button type="button" id="accept">Send</button>
       </div>
       <form hidden>
-        <select id="delivery" aria-label="Delivery mode" hidden><option value="queue">Queue</option><option value="steer">Steer current turn</option></select>
+        <section id="delivery" role="group" aria-label="Delivery mode" hidden>
+          <button type="button" id="queue" aria-pressed="true" aria-describedby="delivery-help">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 5h17M3 11h9M3 17h6"/><circle cx="17" cy="16" r="5"/><path d="M17 13v3l2 1"/></svg>Queue
+          </button>
+          <button type="button" id="steer" aria-pressed="false" aria-describedby="delivery-help">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 20v-3a8 8 0 0 1 8-8h7M14 3l6 6-6 6"/></svg>Steer
+          </button>
+          <small id="delivery-help" aria-live="polite"></small>
+        </section>
         <select id="model" aria-label="Model for the next message" hidden></select>
         <section id="drawing" aria-label="Drawing preview"></section>
         <div id="outgoing" class="attachment" hidden></div>

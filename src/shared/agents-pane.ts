@@ -7,6 +7,7 @@ import type { AgentSession } from "./agents-format.js";
 export type Filter = "all" | "codex" | "claude" | "working" | "asks";
 export type Conversation = Parameters<Controls["letters"]["attach"]>[0];
 export interface Selection {
+  steer?: string;
   host: string;
   session: string;
   remote?: string;
@@ -176,6 +177,8 @@ export function agentsPane(menu: Hud, filter: (show: Filter, query: string) => v
         actions.append(b);
       }
       b.textContent = typeof action.label === "string" ? action.label : action.label();
+      if (action.on) b.setAttribute("aria-pressed",String(action.on()));
+      else b.removeAttribute("aria-pressed");
       b.onclick = () => { if (visible() && view?.selected === selected) void action.act(); };
       keep.add(b);
     }
@@ -266,6 +269,7 @@ const styles = `
 .agent-chat header b {display:block;font-size:1.22em}
 .agent-chat .agent-actions {display:flex;overflow-x:auto;gap:6px;padding-top:8px;scrollbar-width:thin}
 .agent-chat .agent-actions button {min-height:34px;white-space:nowrap;font-size:.95em;padding:6px 10px}
+.agent-chat .agent-actions button[aria-pressed=true] {box-shadow:inset 0 0 0 1px currentColor;color:var(--bitportal-accent)}
 .agent-chat .agent-actions:empty {display:none}
 .agent-chat .agent-history, .agent-chat textarea {font-size:1.1em}
 .agent-chat header small {font-size:.93em;margin-top:4px}
