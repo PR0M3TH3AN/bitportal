@@ -6,8 +6,8 @@
  * opens what the hosts seal back. This page holds no key. The wrap around each seal is made here with a key used once
  * (`wrapSeal`), as a private message's is (messages.ts).
  *
- * - **Relays:** each computer's own, else the visitor's and the usual ones. Every wrap to the visitor is asked for,
- *   and opened only as far as it must be: its seal first (who sent it), and what is inside only where that is one of
+ * - **Relays:** each computer's own, else the visitor's and the usual ones. Request a small history and all live
+ *   wraps. Open the seal first (who sent it), and what is inside only where that is one of
  *   their computers, or while they are looking at Agents (a computer that wrote to say it is theirs). A relay that
  *   asks them to sign in (NIP-42) is signed in to where their signer will.
  * - **Freshness:** relays hand back two days of wraps (NIP-59 dates them back on purpose). A computer's newest list
@@ -660,7 +660,8 @@ export function createAgents(o: AgentsOptions): Agents {
   // NIP-59 creation times are randomized. Old snapshots cannot establish current state.
   // Bound the historical replay on both the initial and authenticated subscriptions.
   // Live replies to list/open still arrive without limits on the subscription.
-  const inbox = (me: string) => ({ kinds: [WRAP_KIND], "#p": [me], since: sec() - WRAPS_BACK_S, limit: 8 });
+  const replayLimit = 8;
+  const inbox = (me: string) => ({ kinds: [WRAP_KIND], "#p": [me], since: sec() - WRAPS_BACK_S, limit: replayLimit });
   const sub = `agents-${newNonce(o.random).slice(0, 8)}`;
   let running = false;
   let account: string | null = null;
@@ -675,13 +676,39 @@ export function createAgents(o: AgentsOptions): Agents {
       return changed();
     }
     c.ws = ws;
+    const current = () => running && c.ws === ws && conns.get(c.url) === c && me === o.me() && (o.ready?.() ?? true);
+    // Some relays ignore the historical limit. Opening the entire replay can use
+    // a minute of vault reads before the first live list or steering reply. Keep
+    // only a bounded tail in arrival order until this subscription's EOSE.
+    let replay: NostrEvent[] | null = null;
+    let quiet: ReturnType<typeof setTimeout> | undefined;
+    let deadline: ReturnType<typeof setTimeout> | undefined;
+    const resetReplay = () => {
+      clearTimeout(quiet);
+      clearTimeout(deadline);
+      replay = null;
+    };
+    const endReplay = () => {
+      const batch = replay;
+      resetReplay();
+      if (batch && current()) for (const wrap of batch) void onWrap(wrap);
+    };
+    const subscribe = () => {
+      if (!current()) return;
+      resetReplay();
+      replay = [];
+      // Even a continuous stream from a relay without EOSE must become live.
+      deadline = setTimeout(endReplay, 2500);
+      put(ws, ["REQ", sub, inbox(me)]);
+    };
     ws.onopen = () => {
       c.open = true;
       c.tries = 0;
-      put(ws, ["REQ", sub, inbox(me)]);
+      subscribe();
       changed();
     };
     ws.onmessage = (e) => {
+      if (!current()) return;
       let m: unknown[];
       try {
         m = JSON.parse(String(e.data)) as unknown[];
@@ -689,13 +716,21 @@ export function createAgents(o: AgentsOptions): Agents {
         return;
       }
       if (!Array.isArray(m)) return;
-      if (m[0] === "EVENT" && m[1] === sub && m[2] && typeof m[2] === "object") void onWrap(m[2] as NostrEvent);
+      if (m[0] === "EVENT" && m[1] === sub && m[2] && typeof m[2] === "object") {
+        const wrap = m[2] as NostrEvent;
+        if (!replay) return void onWrap(wrap);
+        if (replay.length === replayLimit) replay.shift();
+        replay.push(wrap);
+        // A legacy relay may omit EOSE. Release after a pause in its initial burst.
+        clearTimeout(quiet);
+        quiet = setTimeout(endReplay, 250);
+      } else if (m[0] === "EOSE" && m[1] === sub) endReplay();
       else if (m[0] === "OK" && typeof m[1] === "string") {
         const w = c.waiting.get(m[1]);
         if (w) c.waiting.delete(m[1]), w(m[2] === true, String(m[3] ?? ""));
       } else if (m[0] === "AUTH" && typeof m[1] === "string") {
         c.authing = true;
-        void signIn(c, m[1]).then((sent) => {
+        void signIn(c, m[1], subscribe).then((sent) => {
           if (!sent) c.authing = false;
         });
       }
@@ -712,6 +747,7 @@ export function createAgents(o: AgentsOptions): Agents {
       }
     };
     ws.onclose = () => {
+      resetReplay();
       c.open = false;
       c.authing = false;
       c.authed = false;
@@ -727,7 +763,7 @@ export function createAgents(o: AgentsOptions): Agents {
     ws.onerror = () => {};
   };
   /** True once a sign-in is sent: its OK says how it went. */
-  const signIn = async (c: Conn, challenge: string): Promise<boolean> => {
+  const signIn = async (c: Conn, challenge: string, subscribe: () => void): Promise<boolean> => {
     const me = o.me();
     const vault = me ? await o.vault(me) : null;
     if (!me || !c.ws) return false;
@@ -754,7 +790,7 @@ export function createAgents(o: AgentsOptions): Agents {
       else {
         c.refused = "";
         c.authed = true;
-        put(c.ws, ["REQ", sub, inbox(me)]);
+        subscribe();
       }
       changed();
     });

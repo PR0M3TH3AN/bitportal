@@ -153,7 +153,7 @@ const vaultOf = (sk: Uint8Array): AgentsVault => ({
 });
 
 /** A relay in memory, and a host on it that answers as the hosts do (agents-hosts.md): sealed by its own key. */
-function standIns(o: { manualLists?: boolean; questionTTL?: number; paged?: boolean; authFirst?: boolean; authLate?: boolean; legacy?: boolean; compute?: boolean } = {}) {
+function standIns(o: { eose?: boolean; manualLists?: boolean; questionTTL?: number; paged?: boolean; authFirst?: boolean; authLate?: boolean; legacy?: boolean; compute?: boolean } = {}) {
   const stored: core.NostrEvent[] = [];
   const lists: string[] = [];
   const subs: { ws: AgentsSocket & { deliver(m: unknown[]): void }; id: string; p: string }[] = [];
@@ -250,7 +250,9 @@ function standIns(o: { manualLists?: boolean; questionTTL?: number; paged?: bool
         }
         if (m[0] === "REQ") {
           subs.push({ ws, id: m[1], p: m[2]["#p"][0] });
+          // Like the local Sessions relay, deliver all matching history even if REQ asked for less.
           for (const e of stored) if (e.tags.some((t) => t[0] === "p" && t[1] === m[2]["#p"][0])) ws.deliver(["EVENT", m[1], e]);
+          if (o.eose) ws.deliver(["EOSE", m[1]]);
         }
         if (m[0] === "EVENT") {
           ws.deliver(["OK", m[1].id, true, ""]);
@@ -487,6 +489,46 @@ describe("a whole exchange with a computer, sealed for real", () => {
     const no = await agents.run!(HOST, "deploy");
     expect(no).toMatchObject({ ok: false, said: "no job named deploy on laptop" });
     agents.stop();
+  });
+  it("limits an authenticated replay without losing the current turn or later live events", async () => {
+    const s = standIns({ authFirst: true, eose: true });
+    const at = Math.floor(Date.now() / 1000);
+    const state = (i: number, active: boolean) => s.reply(OWNER, "state", {
+      host: "laptop", at: at+i, sessions: [{ id: codex, kind:"codex", where:"desktop",
+        title: "Turn " + i, state: active ? "working" : "idle", can:["send"] }],
+    }, undefined, at+i);
+    for (let i = -12; i < 0; i++) await state(i, false);
+    let reads = 0;
+    const vault = vaultOf(OWNER_SK);
+    const agents = createAgents({ me: () => OWNER, hosts, relays: () => [], socket: s.socket,
+      vault: async () => ({ ...vault, open(note) { reads++; return vault.open(note); } }) });
+    agents.start();
+    try {
+      expect(await until(() => agents.session(HOST,codex)?.title === "Turn -1")).toBe(true);
+      expect(reads).toBe(8 * 2);
+      for (let i = 0; i < 10; i++) await state(i, true);
+      expect(await until(() => agents.session(HOST,codex)?.title === "Turn 9")).toBe(true);
+      expect(agents.session(HOST,codex)?.state).toBe("working");
+      expect(reads).toBe((8 + 10) * 2);
+    } finally { agents.stop(); }
+  });
+  it("releases a bounded backlog when the relay omits EOSE and discards it on sign-out", async () => {
+    const s = standIns();
+    for (let i = 0; i < 9; i++) await s.reply(OWNER, "state", {host:"laptop", sessions:[]});
+    let reads = 0;
+    const vault = vaultOf(OWNER_SK);
+    const agents = createAgents({ me: () => OWNER, hosts, relays: () => [], socket: s.socket,
+      vault: async () => ({ ...vault, open(note) { reads++; return vault.open(note); } }) });
+    agents.start();
+    await Promise.resolve(); // the first socket has delivered history
+    agents.stop();
+    await new Promise(r => setTimeout(r, 320));
+    expect(reads).toBe(0);
+    agents.start();
+    try {
+      expect(await until(() => agents.computers()[0]?.state?.host === "laptop")).toBe(true);
+      expect(reads).toBe(8 * 2);
+    } finally { agents.stop(); }
   });
   it("signs in where a relay asks only after turning a request away, and sends what it turned away once more", async () => {
     const s = standIns({ authLate: true });
