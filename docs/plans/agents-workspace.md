@@ -357,3 +357,18 @@ by a branch review. Check actual runner quotas, source counts and duplicate titl
 import. Preserve completed and held source labels. Keep one active claim by default.
 Open integration work includes owner-signed proposals via BitLogin, private Blossom exports,
 and access from sandboxed agents through an approved runner. Keep automated playtesting on hold.
+
+### Queued messages after closing Agents
+
+Opening a conversation on the website, phone or in a world asks the paired
+computer for queued inputs along with recent history. “Queued on your computer”
+means an input was present in Codex's desktop queue. “Queue accepted · awaiting
+confirmation” means the provider acknowledged queuing it but has no readable
+queue. Neither label confirms that a turn started. A queued file stays marked
+queued until it reaches the conversation.
+
+The browser never keeps a plaintext outbox. Closing it cannot replay a command.
+Newer runners read the existing Codex queue, or keep encrypted receipts for
+new accepted sends without a readable queue for up to a day. There is no
+receipt for an unsent draft or a send the runner never acknowledged. Check on
+the computer before retrying an uncertain send. A partial queue is labelled.

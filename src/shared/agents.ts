@@ -79,7 +79,11 @@ export interface AgentLine {
    * The visitor's own words, sent from this page: "waiting" until the session's record has them, then "here" on the
    * record's own line (D337's "marked once the host's record has it").
    */
-  sent?: "waiting" | "here";
+  sent?: "waiting" | "here" | "queued" | "accepted";
+  /** Latest already visible occurrence of the same words when Send was pressed. */
+  priorAt?: number;
+  priorCount?: number;
+  priorQueue?: string[];
   /** A slash command as typed, not words of the visitor's own. */
   command?: boolean;
   /** Which of this page's sends a line or a note belongs to. */
@@ -296,7 +300,7 @@ export function createAgents(o: AgentsOptions): Agents {
    * (`pages`, oldest first, ending where `latest` began when they were asked: `pagesTo`), where there is more before
    * (`older`), and what it waits on the visitor for.
    */
-  const record = new Map<string, { latest: AgentLine[]; latestFrom: number; pages: AgentLine[]; pagesTo: number; older: number; asks: AgentAsks | null; waiting: AgentLine | null }>();
+  const record = new Map<string, { pending: AgentLine[]; latest: AgentLine[]; latestFrom: number; pages: AgentLine[]; pagesTo: number; older: number; asks: AgentAsks | null; waiting: AgentLine | null }>();
   let sends = 0;
   /** Answers waited for (`ask`), by the command's id. */
   const awaited = new Map<string, (content: Record<string, unknown>) => void>();
@@ -481,8 +485,15 @@ export function createAgents(o: AgentsOptions): Agents {
         filled(k, reply.answers, !!m.why, m.before);
         return changed();
       }
-      if ((messagesAt.get(k) ?? 0) > reply.at) return;
-      messagesAt.set(k, reply.at);
+      const stamp = m.snapshotMs ?? reply.at * 1000;
+      if ((messagesAt.get(k) ?? 0) > stamp) return;
+      messagesAt.set(k, stamp);
+      const pending: AgentLine[] = (m.pending ?? []).map(p => ({
+        key: k + "-queue-" + p.id, at:p.at, who:"user", sent:p.receipt ? "accepted" : "queued",
+        text:p.cut ? p.words + " (" + p.cut + " more characters on the computer)" : p.words,
+      }));
+      if (m.queueIncomplete) pending.push({key:k+"-queue-more", who:"note", at,
+        text:"Some queued messages couldn’t be shown. Check your computer before resending."});
       const { model, models, suggestion, usage, steerTurn } = m;
       details.set(k, { model, models, suggestion, usage, steerTurn });
       const a = asks as AgentAsks | null;
@@ -493,7 +504,7 @@ export function createAgents(o: AgentsOptions): Agents {
       const keep = !!was && was.pages.length > 0 && was.pagesTo === m.older;
       const earlierNote: AgentLine[] = m.earlier && !m.older ? [{ key: `${k}-earlier`, who: "note", text: `${m.earlier} earlier ${m.earlier === 1 ? "entry" : "entries"} not shown.`, at: 0 }] : [];
       record.set(k, {
-        latest: [...earlierNote, ...lines],
+        pending, latest: [...earlierNote, ...lines],
         latestFrom: m.older,
         pages: keep ? was!.pages : [],
         pagesTo: keep ? was!.pagesTo : 0,
@@ -874,22 +885,36 @@ export function createAgents(o: AgentsOptions): Agents {
       // where the record cut them, the words it kept), no earlier than a few minutes before it was sent (the clocks
       // may differ), each record line taken once. Matched, it is shown once, on the record's line, marked as sent from
       // here; its delivery notes go, as the record says it now. Not yet matched, it stays as sent, after the record.
+      const queued = r?.pending ?? [];
+      const mirrored = new Set<string>();
       const matched = new Map<string, string>();
       let from = 0;
       for (const mine of local.filter((l) => l.who === "you")) {
         const tail = mine.text.split("\n").at(-1)!;
         const file = tail.startsWith('{"bitagentsFile":') ? tail : "";
-        for (let i = from; i < recordLines.length; i++) {
-          const l = recordLines[i]!;
-          if (l.who !== "user" || l.command || [...matched.values()].includes(l.key) || l.at < mine.at - 300) continue;
+        const same = (l:AgentLine) => {
+          if (l.who !== "user" || l.command || l.at < mine.at - 300) return false;
           const kept = l.text.replace(/ \(\d+ more characters on the computer\)$/, "");
-          // A truncated caption alone cannot confirm a file transfer.
           const received = file ? fileReceipt(l.text) : undefined;
-          if (file ? received && file.includes('"id":"' + received.id + '"') :
-              l.text === mine.text || (kept !== l.text && mine.text.startsWith(kept))) {
+          return file ? !!received && file.includes('"id":"' + received.id + '"') :
+            l.text === mine.text || (kept !== l.text && mine.text.startsWith(kept));
+        };
+        let skip = mine.priorCount ?? 0;
+        for (let i = 0; i < recordLines.length; i++) {
+          const l = recordLines[i]!;
+          if (!same(l)) continue;
+          if (mine.priorAt !== undefined && (l.at < mine.priorAt || (l.at === mine.priorAt && skip-- > 0))) continue;
+          if (i >= from) {
             matched.set(mine.key, l.key);
             from = i + 1;
             break;
+          }
+        }
+        if (!matched.has(mine.key)) {
+          const copy = queued.find(l => !mirrored.has(l.key) && !mine.priorQueue?.includes(l.key) && same(l));
+          if (copy) {
+            mirrored.add(copy.key);
+            matched.set(mine.key, copy.key);
           }
         }
       }
@@ -909,7 +934,7 @@ export function createAgents(o: AgentsOptions): Agents {
         while (j < sortedLoose.length && sortedLoose[j]!.at < l.at) out.push(sortedLoose[j++]!);
         out.push(l);
       }
-      out.push(...sortedLoose.slice(j), ...pending);
+      out.push(...sortedLoose.slice(j), ...queued, ...pending);
       return r?.waiting ? [...out, r.waiting] : out;
     },
     earlier: (host, session) => (record.get(keyOf(host, session))?.older ?? 0) > 0,
@@ -977,7 +1002,12 @@ export function createAgents(o: AgentsOptions): Agents {
           details.get(keyOf(host,session))?.steerTurn !== steerTurn))
         return {ok:false,said:"That turn changed. Nothing queued. Review before sending."};
       const line = `send-${++sends}-${sec()}`;
-      push(host, session, { who: "you", text: words, at: sec(), of: line }, line);
+      const current = record.get(keyOf(host,session));
+      const prior = current?.latest.filter(l=>l.who==="user" && l.text===words) ?? [];
+      const priorAt = prior.at(-1)?.at;
+      const priorCount = prior.filter(l=>l.at===priorAt).length;
+      const priorQueue = current?.pending.filter(l=>l.text===words).map(l=>l.key);
+      push(host, session, { who: "you", text: words, at: sec(), of: line, ...(priorAt ? {priorAt,priorCount} : {}), ...(priorQueue?.length ? {priorQueue} : {}) }, line);
       changed();
       const r = await command(h, steerTurn ? "steer" : "send", { session, text: words, ...(steerTurn ? {turn:steerTurn} : {}), ...(model ? { model } : {}), ...(s.remote ? { remote: s.remote } : {}) }, session, line);
       if (h.owner !== o.me()) return r;

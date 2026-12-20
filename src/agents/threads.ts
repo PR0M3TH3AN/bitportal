@@ -414,6 +414,8 @@ export function threads(agents: Agents, settings: () => void) {
       if (i >= 0) {
         const note = lines.slice(i+1).reverse().find(l => l.who === "note" && l.of && l.of === lines[i].of);
         if (lines[i].sent === "here") status.textContent = "Delivered · confirmed in the conversation.";
+        else if (lines[i].sent === "queued") status.textContent = "Queued on your computer.";
+        else if (lines[i].sent === "accepted") status.textContent = "Queue accepted · waiting for the conversation.";
         else if (note) status.textContent = note.text;
       }
     }
@@ -462,6 +464,7 @@ export function threads(agents: Agents, settings: () => void) {
       }
       const author = document.createElement("b");
       author.textContent = line.who === "agent" ? provider(s) : line.who === "note" ? "Computer" :
+        line.sent === "queued" ? "Queued on your computer" : line.sent === "accepted" ? "Queue accepted · awaiting confirmation" :
         line.sent === "waiting" ? "You · awaiting confirmation" : line.sent === "here" ? "You" : line.command ? "Command" : "Sent in";
       if (line.who === "note" && line.text.startsWith("↳ Subagent")) author.textContent = "Subagent";
       const {text: said, seal} = splitFile(line.text);
@@ -509,7 +512,7 @@ export function threads(agents: Agents, settings: () => void) {
         box.append(open);
         row.append(box);
       } else if (received || (seal && seal.pubkey === owner && line.who === "you")) {
-        cards.render(row,key,received?.id ?? seal!.id,received,outcome,previews);
+        cards.render(row,key,received?.id ?? seal!.id,received,outcome,previews,line.sent==="queued" || line.sent==="accepted");
       } else if (seal) row.append(" [Encrypted attachment]");
       const tail = line.text.split("\n").at(-1);
       if (tail?.startsWith('{"type":"forge-review"')) try {

@@ -450,6 +450,52 @@ describe("a session's record, in step with its app (D337)", () => {
   };
   const shown = (agents: ReturnType<typeof createAgents>) => agents.lines(HOST, SESSION).map((l) => [l.sent ?? l.who, l.text]);
 
+  it("restores queued inputs separately, ignores duplicate snapshots and matches repeated sends one at a time", async () => {
+    const { s, agents } = await ready();
+    try {
+      const at = now()+2;
+      const item = {id:"first", at:at*1000, words:"Again."};
+      const update = (n:number, pending:unknown[], turns:unknown[]=[]) => s.reply(OWNER,"messages",
+        {session:SESSION,at,snapshotMs:at*1000+n,state:"working",turns,pending});
+      await agents.send(HOST,SESSION,"Again.");
+      await agents.send(HOST,SESSION,"Again.");
+      await update(1,[item,item,{...item,id:"second"},null,{...item,id:"!"}]);
+      await until(()=>agents.lines(HOST,SESSION).some(l=>l.sent==="queued"));
+      expect(shown(agents)).toEqual([["queued","Again."],["queued","Again."]]);
+      const first = {who:"user",words:item.words,at:iso(at)};
+      await update(3,[{...item,id:"second"}],[first]);
+      await until(()=>agents.lines(HOST,SESSION).some(l=>l.sent==="here"));
+      await update(2,[]);
+      await update(4,[{...item,id:"second",receipt:true}],[first]);
+      await until(()=>agents.lines(HOST,SESSION).some(l=>l.sent==="accepted"));
+      expect(shown(agents)).toEqual([["here","Again."],["accepted","Again."]]);
+      await update(5,[],[first,first]);
+      await until(()=>agents.lines(HOST,SESSION).filter(l=>l.sent==="here").length===2);
+      expect(shown(agents)).toEqual([["here","Again."],["here","Again."]]);
+    } finally { agents.stop(); }
+  });
+
+  it("does not mistake an existing queue item or prior transcript line for a new identical send", async () => {
+    const {s,agents} = await ready();
+    try {
+      const at = now()+1, words = "One more";
+      const earlier = {who:"user",at:iso(at),words};
+      const existing = {id:"previous",at:at*1000,words};
+      const update = (n:number,turns:unknown[])=>s.reply(OWNER,"messages",{
+        session:SESSION,at,state:"working",snapshotMs:at*1000+n,turns,pending:[existing]});
+      await update(1,[earlier]);
+      await until(()=>agents.lines(HOST,SESSION).some(l=>l.sent==="queued"));
+      await agents.send(HOST,SESSION,words);
+      const statuses = ()=>agents.lines(HOST,SESSION).filter(l=>l.text===words).map(l=>l.sent);
+      expect(statuses()).toEqual([undefined,"queued","waiting"]);
+      await update(3,[earlier,earlier]);
+      await until(()=>statuses().includes("here"));
+      await update(2,[]);
+      await new Promise(r=>setTimeout(r,80));
+      expect(statuses()).toEqual([undefined,"here","queued"]);
+    } finally { agents.stop(); }
+  });
+
   it("asks the computer for fresh permissions after an unknown writer becomes idle", async () => {
     const { s, agents } = await ready();
     try {

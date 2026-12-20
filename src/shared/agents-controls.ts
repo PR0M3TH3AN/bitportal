@@ -19,9 +19,9 @@ import { AGENTS_MOST_TEXT, kindWords, stateWords, type AgentSession } from "./ag
 import type { Agents, HostView } from "./agents.js";
 import { addAgentHost, loadAgentHosts, readHostLine, removeAgentHost, storeAgentHosts } from "./agent-hosts.js";
 
-function attachmentSummary(line: {who:string; text:string}) {
+function attachmentSummary(line: {who:string; text:string; sent?:string}) {
   const file = line.who === "user" ? fileReceipt(line.text) : undefined;
-  return file ? [file.text,fileLabel(file.mime)+" attachment · In conversation"].filter(Boolean).join("\n") : line.text;
+  return file ? [file.text,fileLabel(file.mime)+" attachment · "+(line.sent==="queued" || line.sent==="accepted" ? "Queued" : "In conversation")].filter(Boolean).join("\n") : line.text;
 }
 
 export interface AgentsTabOptions {
@@ -172,7 +172,8 @@ export function addAgentsControls(controls: Controls, o: AgentsTabOptions): Agen
         }
         text = cachedLine.text;
       }
-      const who = l.sent === "waiting" ? "Sent from here · waiting for its record" :
+      const who = l.sent === "queued" ? "Queued on your computer" : l.sent === "accepted" ? "Queue accepted · awaiting confirmation" :
+        l.sent === "waiting" ? "Sent from here · waiting for its record" :
         l.sent === "here" ? "Sent from here" : l.command ? "Command" :
         agent ? nameOf() : l.who === "note" ? "Its computer" : "Sent in";
       return { key:l.key, mine:false, who, text, at:l.at, agent, format, outgoing:l.who === "user" || l.who === "you" };

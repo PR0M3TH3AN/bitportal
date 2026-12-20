@@ -451,6 +451,42 @@ async function phoneRestore(shelf) {
   } finally { await laptop.close(); await phone.close(); }
 }
 
+// Two independent browser profiles. The runner is the only source of queued messages.
+async function queueRestart() {
+  const hosts = [{ pubkey: HOST, owner: OWNER, name: "laptop", relays: [RELAY], addedAt: nowS() }];
+  const seed = { ...SIGNED_IN, "bitportal:asks": '["messages"]', "trial:auth":"true", "bitportal:agent-hosts":JSON.stringify(hosts) };
+  const db = new DatabaseSync(path.join(codexHome,"queue_1.sqlite"));
+  const queued = "Keep the windows blue.";
+  const before = calls().length;
+  db.exec("create table queued_items(id text primary key,thread_id text,payload_json text,queue_order integer,created_at_ms integer)");
+  const put = db.prepare("insert into queued_items values(?,?,?,?,?)");
+  const body = text => JSON.stringify({UserInput:{content:[{type:"text",text}]}});
+  put.run("one",ids.cx,body(queued),1,Date.now());
+  put.run("other",ids.ask,body("OTHER-THREAD-INPUT"),2,Date.now());
+  try {
+    for (const width of [1280,390]) {
+      const browser = await contextWith(seed,{width,height:844});
+      try {
+        const page = await browser.newPage();
+        await page.goto(PORTAL+"/agents/");
+        await page.locator("button:visible").filter({hasText:titles.cx}).first().click({timeout:20000});
+        const messages = page.locator("#lines");
+        const count = async () => (await messages.innerText()).split(queued).length-1;
+        check("queue: fresh profile at "+width+" recovers just the requested thread",await until(async () =>
+          await count()===1 && (await messages.innerText()).includes("Queued on your computer") &&
+          !(await messages.innerText()).includes("OTHER-THREAD-INPUT"),15000));
+        if (width === 390) {
+          put.run("two",ids.cx,body(queued),2,Date.now());
+          check("queue: another identical input arrives before any turn starts",await until(async()=>await count()===2,15000));
+          db.exec("delete from queued_items");
+          check("queue: native removal updates without a rollout write",await until(async()=>await count()===0,15000));
+        }
+      } finally { await browser.close(); }
+    }
+    check("queue: no replay on restart",calls().length===before);
+  } finally { db.close(); }
+}
+
 async function agentsPage() {
   const hosts = [{ pubkey: HOST, owner: OWNER, name: "laptop", relays: [RELAY], addedAt: nowS() }];
   const ctx = await contextWith({ "trial:out": "true", "trial:visit":"true", "bitportal:asks": JSON.stringify(["messages"]), "bitportal:agent-hosts": JSON.stringify(hosts), "trial:auth": "true" }, { width: 480, height: 760 });
@@ -1365,10 +1401,12 @@ try {
     // Supply the fresh reply normally written in the preceding shell conversation.
     fs.appendFileSync(SAVED, line({ type: "assistant", timestamp: iso(Date.now()), message: { role: "assistant", model: "small", content: [{ type: "text", text: "The gate passed." }] } }));
     await ctx.close();
+    if (runner) await queueRestart();
     await agentsPage();
   } else {
     await shellConversation();
     await allowAgain();
+    if (runner) await queueRestart();
     await agentsPage();
     const settingsShelf = {};
     await phoneRestore(settingsShelf);

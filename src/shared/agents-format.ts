@@ -115,6 +115,9 @@ export interface ThreadDetail {
   suggestion?: string;
 }
 export interface HostMessages extends ThreadDetail {
+  pending?: {id:string; at:number; words:string; receipt:boolean; cut:number}[];
+  snapshotMs?: number;
+  queueIncomplete?: boolean;
   session: string;
   /** When the host read it, in seconds. */
   at: number;
@@ -293,6 +296,16 @@ function readAsks(v: unknown): AgentAsks | null {
 /** A session's newest entries, as a host sends them answering `open` (agents-hosts.md §2). */
 export function readMessages(c: Record<string, unknown>): HostMessages | null {
   if (!isSessionId(c.session) || !Array.isArray(c.turns)) return null;
+  const pending: HostMessages["pending"] = [];
+  const ids = new Set<string>();
+  if (!c.before && Array.isArray(c.pending)) for (const p of c.pending.slice(0,100)) {
+    if (typeof p?.id !== "string" || !/^[a-zA-Z0-9_-]{1,80}$/.test(p.id) || ids.has(p.id) ||
+        !Number.isSafeInteger(p.at) || p.at <= 0) continue;
+    const words = plainText(p.words,AGENTS_MOST_TEXT);
+    if (!words) continue;
+    ids.add(p.id);
+    pending.push({id:p.id, at:Math.floor(p.at/1000), words, receipt:p.receipt===true, cut:count(p.cut,1e9)});
+  }
   const turns: AgentTurn[] = [];
   for (const v of c.turns.slice(-40)) {
     const t = v as Record<string, unknown> | null;
@@ -315,6 +328,9 @@ export function readMessages(c: Record<string, unknown>): HostMessages | null {
   const usage = readUsage(c.usage);
   const steerTurn = state === "working" && typeof c.steerTurn === "string" && /^[a-zA-Z0-9_-]{1,128}$/.test(c.steerTurn) ? c.steerTurn : "";
   return { ...(usage ? {usage} : {}), ...(steerTurn ? {steerTurn} : {}), ...(valid(c.model) ? { model: c.model } : {}), ...(models.length ? { models } : {}), ...(suggestion ? { suggestion } : {}),
+    ...(pending.length ? {pending} : {}),
+    ...(c.queueIncomplete === true ? {queueIncomplete:true} : {}),
+    ...(typeof c.snapshotMs === "number" && Number.isSafeInteger(c.snapshotMs) && Math.abs(c.snapshotMs/1000-Number(c.at))<60 ? { snapshotMs:c.snapshotMs } : {}),
     session: c.session, at: typeof c.at === "number" && Number.isFinite(c.at) ? Math.floor(c.at) : 0, state, turns, earlier: count(c.earlier, 1e6), older: count(c.older, Number.MAX_SAFE_INTEGER), before: count(c.before, Number.MAX_SAFE_INTEGER), why: plainWords(c.why, 300) };
 }
 

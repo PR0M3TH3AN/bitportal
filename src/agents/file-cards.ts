@@ -40,7 +40,7 @@ export function fileCards(redraw: () => void) {
         redraw();
       };
     },
-    render(row:HTMLElement, key:string, id:string, receipt:ReturnType<typeof fileReceipt>, note:AgentLine|undefined, cleanup:Set<()=>void>) {
+    render(row:HTMLElement, key:string, id:string, receipt:ReturnType<typeof fileReceipt>, note:AgentLine|undefined, cleanup:Set<()=>void>, queued=false) {
       const entry = kept.get(id);
       const local = entry?.key === key && entry.expires>Date.now() ? entry : undefined;
       const expires = local?.expires ?? receipt?.expires;
@@ -53,7 +53,7 @@ export function fileCards(redraw: () => void) {
       caption.textContent = local ? label + " · " + formatSize(local.file.size) : label + " attachment" + (mime ? " · "+mime : "");
       const state = document.createElement("span");
       state.setAttribute("role","status");
-      state.textContent = receipt ? "In conversation" : progress(note,local?.state ?? "Awaiting computer confirmation");
+      state.textContent = queued ? "Queued" : receipt ? "In conversation" : progress(note,local?.state ?? "Awaiting computer confirmation");
       box.append(caption,state);
       if (expires) {
         const time = document.createElement("small");
