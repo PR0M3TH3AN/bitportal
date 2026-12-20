@@ -9,6 +9,7 @@ import type { Agents } from "../shared/agents.js";
 import { quietVault } from "../shared/session.js";
 import { placeFor } from "./compute.js";
 import { backlogImportView } from "./backlog-import.js";
+import { exportView } from "./backlog-export.js";
 
 const make = <K extends keyof HTMLElementTagNameMap>(tag: K, text = "", cls = ""): HTMLElementTagNameMap[K] => {
   const e = document.createElement(tag);
@@ -25,6 +26,7 @@ const button = (text: string, act: () => unknown): HTMLButtonElement => {
 
 export function backlogView(agents: Agents, owner: () => string | null) {
   const dialog = document.getElementById("backlog") as HTMLDialogElement;
+  const closeExport = exportView(dialog, agents, owner);
   const body = dialog.querySelector<HTMLDivElement>("#backlog-body")!;
   const status = dialog.querySelector<HTMLParagraphElement>("#backlog-status")!;
   const area = dialog.querySelector<HTMLSelectElement>("#backlog-area")!;
@@ -279,6 +281,7 @@ export function backlogView(agents: Agents, owner: () => string | null) {
       roster.querySelector("div")!.replaceChildren();
       body.replaceChildren();
       say("");
+      closeExport();
     },
     open() {
       say("");
