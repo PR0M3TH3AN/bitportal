@@ -1978,6 +1978,7 @@ async function panelResume() {
     const words = "panel draft only";
     await draft.fill(words);
     await (await import("./agents-browser.mjs")).checkPanel(p, check);
+    if (process.env.SHOTS) await p.screenshot({path:path.join(process.env.SHOTS,"bitbrowser-chat.png")});
     await p.locator("#voice").click();
     check("keyboard microphone points at this draft", await focused() === "draft" &&
       /microphone on your keyboard/.test(await p.locator("#voice-help").innerText()));
