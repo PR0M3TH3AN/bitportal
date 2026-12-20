@@ -1,5 +1,6 @@
 import { exportActions } from "./downloads.js";
 import { commandPicker, commands, runCommand, slash } from "../shared/agent-commands.js";
+import { agentDraft } from "../shared/agent-draft.js";
 import { fileCards, fileLabel, fileReceipt, formatSize } from "./file-cards.js";
 import { allowance, readUsage, type Usage } from "../shared/agent-usage.js";
 import { copyMessage } from "./copy.js";
@@ -14,6 +15,7 @@ import { address, consult, writable } from "./consult.js";
 import { hardware, requestBox } from "./compute.js";
 import { backlogView } from "./backlog.js";
 import { readRequest } from "../shared/agent-compute.js";
+import { pullRefresh } from "./refresh.js";
 import { sidebar } from "./library.js";
 import { markSeen, type Entry } from "../shared/agent-library.js";
 import { reader } from "./read-aloud.js";
@@ -116,6 +118,12 @@ export function threads(agents: Agents, settings: () => void) {
   let options = "";
   let filter = "all";
   let selected: { host: string; id: string; key: string; remote?: string } | null = null;
+  const refreshChat = button("refresh-chat");
+  const cancelChat = pullRefresh(record, "bottom", refreshChat, async () => {
+    if (selected && !agents.historyStatus?.(selected.host, selected.id)?.loading)
+      await agents.open(selected.host, selected.id);
+  });
+  const cancelGroups = pullRefresh(groups, "top", button("refresh-groups"), () => agents.list(machine || undefined));
   let owner: string | null = null;
   let voice: Voice | undefined;
   let previousList = "";
@@ -273,6 +281,9 @@ export function threads(agents: Agents, settings: () => void) {
     generation++;
     stopAudio();
     mobileChat = false;
+    cancelChat();
+    cancelGroups();
+    refreshChat.hidden = true;
     selected = null;
     uploading = undefined;
     turn = fileId = receipt = budget.querySelector("span")!.textContent = "";
@@ -293,7 +304,8 @@ export function threads(agents: Agents, settings: () => void) {
     model.replaceChildren();
     options = "";
     suggest.hidden = true;
-    el("prompt").textContent = "";
+    draft.placeholder = "Message";
+    draft.classList.remove("suggested");
     button("recheck").hidden = button("copy-draft").hidden = true;
     remote.hidden = form.hidden = button("earlier").hidden = true;
     el("title").textContent = "Choose a thread";
@@ -305,6 +317,7 @@ export function threads(agents: Agents, settings: () => void) {
     clear();
     const key = host + "/" + s.id;
     selected = { host, id: s.id, key, remote: s.remote };
+    refreshChat.hidden = false;
     draft.value = drafts.get(key) ?? "";
     const saved = pendingFiles.get(key);
     if (saved) stage(saved);
@@ -450,7 +463,6 @@ export function threads(agents: Agents, settings: () => void) {
     else remote.removeAttribute("href");
     form.hidden = false;
     button("recheck").hidden = button("copy-draft").hidden = can;
-    draft.placeholder = can ? "Message" : "Draft a reply";
     status.textContent = !can
       ? selected.remote !== s.remote ? "Connection changed. Reopen this thread to verify the destination."
         : s.remote ? "Claude Desktop owns this conversation. Copy your draft and continue in Claude."
@@ -520,10 +532,15 @@ export function threads(agents: Agents, settings: () => void) {
     model.hidden = !can || !choices.length;
     model.disabled = pending.has(key) || !!turn;
     if (can && model.value && !turn && !pending.has(key)) status.textContent = "Next message uses " + model.value + ". Your provider’s rates may differ.";
-    suggest.hidden = !!attachment || !can || !!offline || !!draft.value || pending.has(key) || !!voice && voice.state !== "idle" ||
-      s.state === "working" || s.state === "asks" || !info.suggestion || info.suggestion === used.get(key);
-    el("prompt").textContent = suggest.hidden ? "" : info.suggestion!;
     const history = agents.historyStatus?.(host,id);
+    const lines = agents.lines(host, id);
+    const lastReply = lines.slice().reverse().find(l => l.who === "agent")?.replyMs;
+    const token = JSON.stringify([lastReply, info.suggestion]);
+    suggest.hidden = !!attachment || !can || !!offline || !!draft.value || pending.has(key) || !!voice && voice.state !== "idle" ||
+      !!history?.loading || !!history?.retry || local.busy() || (s.state !== "idle" && s.state !== "stopped") ||
+      !info.suggestion || token === used.get(key);
+    draft.placeholder = !suggest.hidden ? info.suggestion! : can ? "Message" : "Draft a reply";
+    draft.classList.toggle("suggested", !suggest.hidden);
     recent.hidden = !history;
     const words = recent.querySelector("span")!;
     if (words.textContent !== history?.text) words.textContent = history?.text ?? "";
@@ -532,7 +549,11 @@ export function threads(agents: Agents, settings: () => void) {
     button("earlier").hidden = !agents.earlier(host, id) || !!history?.loading;
     picker.draw();
     const outcomes = new Map(lines.filter(l=>l.of && l.delivery).map(l=>[l.of,l]));
-    const signature = JSON.stringify([cardVersion,uploading?.stage,lines]);
+    // A refreshed snapshot can give identical rows new transport keys and
+    // fallback times. Keep open previews and speech until visible data changes.
+    const signature = JSON.stringify([cardVersion,uploading?.stage,lines], function (field, value) {
+      return field === "key" || (field === "at" && this.undated) ? undefined : value;
+    });
     requestAnimationFrame(readVisible);
     if (signature === previousLines) return;
     const bottom = !previousLines || record.scrollHeight - record.scrollTop - record.clientHeight < 60;
@@ -717,18 +738,26 @@ export function threads(agents: Agents, settings: () => void) {
   };
   search.oninput = list;
   model.onchange = draw;
-  function useSuggestion(submit: boolean) {
-    if (!selected || suggest.hidden || draft.value) return;
-    const value = el("prompt").textContent;
-    if (!value || value !== agents.detail?.(selected.host, selected.id)?.suggestion) return;
-    used.set(selected.key, value);
+  function rememberSuggestion() {
+    if (!selected) return;
+    const { host, id, key } = selected;
+    const suggestion = agents.detail?.(host, id)?.suggestion;
+    if (suggestion) used.set(key, JSON.stringify([agents.lines(host,id).slice().reverse().find(l => l.who === "agent")?.replyMs, suggestion]));
+  }
+  function useSuggestion() {
+    if (!selected || suggest.hidden || draft.value || form.hidden) return false;
+    const value = draft.placeholder;
+    if (!value || value !== agents.detail?.(selected.host, selected.id)?.suggestion) return false;
+    rememberSuggestion();
     draft.value = value;
     draft.dispatchEvent(new Event("input"));
-    if (submit && !slash(value)) form.requestSubmit();
-    else draft.focus();
+    draft.focus();
+    draft.setSelectionRange(value.length, value.length);
+    return true;
   }
-  button("use").onclick = () => useSuggestion(false);
-  button("accept").onclick = () => useSuggestion(true);
+  button("use").onclick = () => { useSuggestion(); };
+  button("accept").onclick = () => { if (useSuggestion() && !slash(draft.value)) send.click(); };
+  agentDraft(draft, send, useSuggestion);
   draft.oninput = () => {
     noticeCommand.textContent="";
     updateInk();
@@ -738,15 +767,17 @@ export function threads(agents: Agents, settings: () => void) {
       voiceHelp.textContent = "Draft updated · review before sending.";
     }
     if (!selected) return;
-    if (draft.value) suggest.hidden = true;
+    if (draft.value && !suggest.hidden) {
+      suggest.hidden = true;
+      draft.placeholder = "Message";
+      draft.classList.remove("suggested");
+    }
     if (draft.value) drafts.set(selected.key, draft.value);
     else { drafts.delete(selected.key); draw(); return; }
     const s = agents.session(selected.host, selected.id);
     draftButtons(!!s && s.remote === selected.remote && s.can.includes("send"), selected.key);
   };
-  draft.enterKeyHint = "enter";
-  form.onsubmit = async e => {
-    e.preventDefault();
+  send.onclick = async () => {
     if (!selected || send.disabled || form.hidden) return;
     const query = slash(draft.value);
     if (query) return execute(query);
@@ -761,8 +792,7 @@ export function threads(agents: Agents, settings: () => void) {
     const steer = turn;
     if (steer && (attachment || choice || agents.detail?.(host,id)?.steerTurn !== steer)) { draw(); return; }
     voiceHelp.textContent = fileId = receipt = "";
-    const oldSuggestion = agents.detail?.(host, id)?.suggestion;
-    if (oldSuggestion) used.set(key, oldSuggestion);
+    rememberSuggestion();
     pending.add(key);
     hint = steer ? "Steering…" : "Sending…";
     const item = attachment;
@@ -974,6 +1004,8 @@ export function threads(agents: Agents, settings: () => void) {
     }
   };
   const pause = () => {
+    cancelChat();
+    cancelGroups();
     generation++;
     stopAudio();
     hint = "";

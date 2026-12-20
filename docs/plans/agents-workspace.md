@@ -52,7 +52,8 @@ The request and reply must appear exactly once in the same desktop thread and in
    - Test cancellation, offline resume, missing or altered blobs, expiry, large video and receipt-based deletion
      with disposable data. The existing BitLogin file chooser has a 25 MB limit. Avoid silently truncating media.
 8. **Suggested next prompt.** Show the actual Claude or Codex suggestion for the current turn when available.
-   Offer Use to edit and Send to accept directly. Never overwrite a draft, send automatically, reuse a stale
+   Show faded text in the empty field. Space or Use inserts it for editing. Enter inserts a newline.
+   Send suggestion is explicit. Never overwrite a draft, send automatically, reuse a stale
    suggestion or spend on a substitute prediction. Check newer clients for supported prediction events.
 9. **Working state and progress.** Show a spinner on working threads and in the open chat, including while
    spawning. Respect reduced motion. Show available progress summaries, tool activity and results, keeping

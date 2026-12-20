@@ -20,6 +20,8 @@ it("accepts only bounded model choices and suggestions for the latest idle reply
   expect(readMessages({ ...page, before: 1 })?.suggestion).toBeUndefined();
   expect(readMessages({ ...page, state: "working" })?.suggestion).toBeUndefined();
   expect(readMessages({ ...page, turns: [] })?.suggestion).toBeUndefined();
+  expect(readMessages({ ...page, turns: [{ who: "agent", steps: ["Reading"] }] })?.suggestion).toBeUndefined();
+  expect(readMessages({ ...page, turns: [{ who: "agent", words: "Stopped", interrupted:true }] })?.suggestion).toBeUndefined();
   expect(readState({ sessions: [], history: true, next: { time: -1, id: SESSION } })?.next).toBeUndefined();
 });
 
@@ -157,8 +159,8 @@ function standIns(o: { paged?: boolean; authFirst?: boolean; authLate?: boolean;
   const heard: { verb: string; content: Record<string, unknown> }[] = [];
   const hostVault = vaultOf(HOST_SK);
   const now = () => Math.floor(Date.now() / 1000);
-  const reply = async (to: string, verb: string, content: unknown, answers?: string) => {
-    const rumor = { kind: AGENTS_KIND, pubkey: HOST, created_at: now(), tags: [["p", to], ["v", "1"], ["verb", verb], ["nonce", "ab".repeat(16)], ...(answers ? [["e", answers]] : [])], content: JSON.stringify(content) };
+  const reply = async (to: string, verb: string, content: unknown, answers?: string, created = now()) => {
+    const rumor = { kind: AGENTS_KIND, pubkey: HOST, created_at: created, tags: [["p", to], ["v", "1"], ["verb", verb], ["nonce", "ab".repeat(16)], ...(answers ? [["e", answers]] : [])], content: JSON.stringify(content) };
     const full = { ...rumor, id: core.getEventHash(rumor) };
     const seal = await hostVault.sign(core.sealTemplate(await hostVault.sealTo(to, JSON.stringify(full)), now()));
     publish(core.wrapSeal(seal, to, { now: now() })!);
@@ -513,6 +515,67 @@ describe("a session's record, in step with its app (D337)", () => {
       expect(await until(()=>agents.lines(HOST,SESSION).filter(l=>l.sent==="here").length===2)).toBe(true);
       expect(agents.lines(HOST,SESSION).filter(l=>l.text===words).map(l=>l.via)).toEqual(["steered","queued"]);
       expect(s.heard.filter(h=>h.verb==="send" || h.verb==="steer").map(h=>h.verb)).toEqual(["send","steer"]);
+    } finally { agents.stop(); }
+  });
+
+  it("keeps unread markers when a startup list arrives after the directory in the same second", async () => {
+    const s = standIns();
+    const agents = createAgents({ me: () => OWNER, vault: async () => vaultOf(OWNER_SK), hosts, relays: () => [], socket: s.socket });
+    agents.start();
+    try {
+      await agents.list();
+      expect(await until(() => !!agents.session(HOST, SESSION))).toBe(true);
+      const session = agents.session(HOST, SESSION)!;
+      const at = now() + 1;
+      const lastReply = Date.now();
+      await s.reply(OWNER, "state", { host: "laptop", at, sessions: [{ ...session, lastReply }] }, undefined, at);
+      expect(await until(() => agents.session(HOST, SESSION)?.lastReply === lastReply)).toBe(true);
+      const changed = new Promise<void>(done => agents.onChange(done));
+      await s.reply(OWNER, "state", { host: "laptop", at, started: true, sessions: [session] }, undefined, at);
+      await changed;
+      expect(agents.session(HOST, SESSION)?.lastReply).toBe(lastReply);
+      await s.reply(OWNER, "state", {host:"laptop", at:at+1, started:true, sessions:[{...session, can:[]}]}, undefined, at+1);
+      expect(await until(() => agents.session(HOST, SESSION)?.can.length === 0)).toBe(true);
+      expect(agents.session(HOST, SESSION)?.lastReply).toBe(lastReply);
+    } finally { agents.stop(); }
+  });
+
+  it("catches up on resume and checks the open chat without replaying actions or loading history again", async () => {
+    const s = standIns({ legacy: true });
+    let clock = Date.now();
+    const sockets: AgentsSocket[] = [];
+    const agents = createAgents({ me: () => OWNER, vault: async () => vaultOf(OWNER_SK), hosts,
+      relays: () => [], now: () => clock, socket: url => {
+        const ws = s.socket(url);
+        sockets.push(ws);
+        return ws;
+      } });
+    const count = (verb: string) => s.heard.filter(h => h.verb === verb).length;
+    agents.start();
+    try {
+      agents.looking();
+      expect(await until(() => !!agents.session(HOST, SESSION))).toBe(true);
+      await agents.open(HOST, SESSION);
+      expect(await until(() => agents.lines(HOST, SESSION).length > 0)).toBe(true);
+      sockets[0]!.onclose?.();
+      clock += 10_000;
+      agents.looking("resume");
+      agents.looking("resume");
+      expect(sockets).toHaveLength(2);
+      expect(await until(() => count("list") === 2 && count("open") === 2)).toBe(true);
+      clock += 30_000;
+      agents.looking("check");
+      clock += 30_000;
+      agents.looking("check");
+      expect(await until(() => count("open") === 3)).toBe(true);
+      expect(agents.historyStatus!(HOST, SESSION).loading).toBe(false);
+      expect(count("list")).toBe(2);
+      agents.close();
+      clock += 65_000;
+      agents.looking("resume");
+      expect(await until(() => count("list") === 3)).toBe(true);
+      expect(count("open")).toBe(3);
+      expect(s.heard.every(h => ["open","list","status"].includes(h.verb) && !h.content.before)).toBe(true);
     } finally { agents.stop(); }
   });
 

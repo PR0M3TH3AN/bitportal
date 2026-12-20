@@ -12,7 +12,7 @@
  *   asks them to sign in (NIP-42) is signed in to where their signer will.
  * - **Freshness:** relays hand back two days of wraps (NIP-59 dates them back on purpose). A computer's newest list
  *   is the one shown, with when its host made it. A result is shown only for a command sent from this page.
- * - **Pace:** lists are asked when Agents is opened, at a press, and every four minutes while the visitor is looking, never
+ * - **Pace:** lists are asked when Agents opens or resumes, on request, and every four minutes while the visitor is looking, never
  *   while it is shut, as each one is a sealed message that public relays see go by.
  */
 import { fileReceipt } from "./agents-file-receipt.js";
@@ -199,7 +199,7 @@ export interface Agents {
   /** Start an idle session's turn, with the waker's fixed line. */
   wake(host: string, session: string): Promise<{ ok: boolean; said: string }>;
   /** The visitor is looking at Agents now: lists are kept fresh while they do. */
-  looking(): void;
+  looking(reason?: "resume" | "check"): void;
   onChange(fn: () => void): () => void;
   /** Connect to every relay needed, where someone is signed in. Again whenever their computers change. */
   start(): void;
@@ -230,6 +230,10 @@ export type AskVerb = "pair" | "unpair" | "status" | "resources" | "jobs" | "can
 /** How long a session's record is followed for (`open`), and how often it is asked again while shown. */
 const OPEN_S = 300;
 const REOPEN_MS = 240_000;
+// Live updates are primary. Check the open chat on the visible page once a
+// minute and coalesce foreground, online and restored-page notifications.
+const CHECK_MS = 60_000;
+const RESUME_MS = 5_000;
 /** How long a list stays fresh enough not to be asked again, while the visitor looks. */
 export const RELIST_MS = 240_000;
 /** Looking, for this long after the visitor last looked. */
@@ -450,7 +454,23 @@ export function createAgents(o: AgentsOptions): Agents {
         was.state = mergeHistory(host, was.state);
         return changed();
       }
-      if (st && (!was || reply.at >= was.at)) states.set(host, { state: mergeHistory(host, st), heardAt: now(), at: reply.at });
+      // The lightweight startup announcement can race the full directory.
+      // Keep permissions from the newest state, but retain previews and unread
+      // markers for identical session revisions in either delivery order.
+      if (st) {
+        const newer = !was || reply.at > was.at || (reply.at === was.at && (!st.started || was.state.started));
+        const current = newer ? st : was.state;
+        const other = newer ? was?.state : st;
+        if (current.started && other && !other.started) {
+          const full = new Map(other.sessions.map(s => [s.id,s]));
+          current.sessions = current.sessions.map(s => {
+            const prior = full.get(s.id);
+            return prior && prior.kind === s.kind && prior.updated === s.updated ?
+              { ...s, preview: prior.preview, lastReply: prior.lastReply } : s;
+          });
+        }
+        if (newer) states.set(host, { state: mergeHistory(host, current), heardAt: now(), at: reply.at });
+      }
       if (st) markSeen(host, sec());
     } else if (reply.verb === "result") {
       // Only for a command sent from this page: an older page's results have nothing here to answer.
@@ -672,7 +692,7 @@ export function createAgents(o: AgentsOptions): Agents {
     });
     return put(c.ws, ["AUTH", auth]);
   };
-  const sync = (): void => {
+  const sync = (resume = false): void => {
     const want = new Set<string>();
     if (running && o.me() && (o.ready?.() ?? true)) {
       const hosts = [...o.hosts(), ...asking.values()];
@@ -688,7 +708,17 @@ export function createAgents(o: AgentsOptions): Agents {
       c.ws?.close();
     }
     for (const url of want) {
-      if (conns.has(url)) continue;
+      const existing = conns.get(url);
+      if (existing) {
+        // A phone returning online can otherwise spend a minute in backoff,
+        // longer than the wait for a relay to accept the catch-up commands.
+        if (resume && !existing.ws && existing.timer) {
+          clearTimeout(existing.timer);
+          existing.timer = null;
+          connect(existing);
+        }
+        continue;
+      }
       const c: Conn = { url, ws: null, open: false, refused: "", tries: 0, authing: false, authed: false, waiting: new Map(), timer: null };
       conns.set(url, c);
       connect(c);
@@ -854,6 +884,29 @@ export function createAgents(o: AgentsOptions): Agents {
       }),
     );
   };
+  const open = async (host: string, session: string) => {
+    const h = hostBy(host);
+    if (!h) return;
+    lookedAt = now();
+    // Its record, now and as it changes, for OPEN_S (agents-hosts.md §2, `open`); asked again while it is shown.
+    const k = keyOf(host, session);
+    const f: Follow = { key: k, host, session, at: now(), pages: 0, waiting: now()+15000, request: "", retry: false };
+    following = f;
+    changed();
+    const result = await command(h, "open", { session, for: OPEN_S }, session, undefined, id => { f.request = id; });
+    if (following === f && !result.ok) { f.waiting = 0; f.retry = true; changed(); }
+  };
+  const renew = (age: number) => {
+    const f = following;
+    if (!f || f.waiting > now() || now() - f.at < age || openRefused.has(f.key)) return;
+    const h = hostBy(f.host);
+    if (!h) return;
+    // Recover a missed initial answer through the normal loading path. Otherwise
+    // renew quietly, without touching the history cursor or fetching older pages.
+    if (f.waiting || f.retry) return void open(f.host, f.session);
+    f.at = now();
+    void command(h, "open", { session: f.session, for: OPEN_S }, f.session);
+  };
   let ticker: ReturnType<typeof setInterval> | null = null;
 
   return {
@@ -972,18 +1025,7 @@ export function createAgents(o: AgentsOptions): Agents {
       changed();
     },
     list,
-    open: async (host, session) => {
-      const h = hostBy(host);
-      if (!h) return;
-      lookedAt = now();
-      // Its record, now and as it changes, for OPEN_S (agents-hosts.md §2, `open`); asked again while it is shown.
-      const k = keyOf(host, session);
-      const f: Follow = { key: k, host, session, at: now(), pages: 0, waiting: now()+15000, request: "", retry: false };
-      following = f;
-      changed();
-      const result = await command(h, "open", { session, for: OPEN_S }, session, undefined, id => { f.request = id; });
-      if (following === f && !result.ok) { f.waiting = 0; f.retry = true; changed(); }
-    },
+    open,
     close: () => {
       following = null;
     },
@@ -1096,13 +1138,18 @@ export function createAgents(o: AgentsOptions): Agents {
       void list(host);
       return r;
     },
-    looking: () => {
+    looking: reason => {
+      if (!running || !(o.ready?.() ?? true)) return;
       const was = lookedAt;
       lookedAt = now();
-      if (now() - was > LOOKING_MS) {
-        sync();
-        void list();
+      const resume = reason === "resume" || now() - was > LOOKING_MS;
+      if (resume) {
+        sync(true);
+        for (const h of o.hosts()) {
+          if (now() - (listedAt.get(h.pubkey) ?? -Infinity) >= RESUME_MS) void list(h.pubkey);
+        }
       }
+      if (reason) renew(resume ? RESUME_MS : CHECK_MS);
     },
     onChange: (fn) => {
       fns.add(fn);
@@ -1111,6 +1158,7 @@ export function createAgents(o: AgentsOptions): Agents {
     start: () => {
       if (account !== o.me()) {
         account = o.me();
+        lookedAt = -Infinity;
         running = false;
         sync();
         copies.clear();
@@ -1146,11 +1194,7 @@ export function createAgents(o: AgentsOptions): Agents {
         }
         const f = following;
         if (f?.waiting && now() > f.waiting) { f.waiting = 0; f.retry = true; changed(); }
-        if (f && now() - f.at >= REOPEN_MS && !openRefused.has(f.key)) {
-          f.at = now();
-          const h = hostBy(f.host);
-          if (h) void command(h, "open", { session: f.session, for: OPEN_S }, f.session);
-        }
+        renew(REOPEN_MS);
         for (const h of o.hosts()) if (now() - (listedAt.get(h.pubkey) ?? 0) >= RELIST_MS) void list(h.pubkey);
       }, 5_000);
       changed();
