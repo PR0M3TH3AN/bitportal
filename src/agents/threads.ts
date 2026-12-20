@@ -533,7 +533,6 @@ export function threads(agents: Agents, settings: () => void) {
     model.disabled = pending.has(key) || !!turn;
     if (can && model.value && !turn && !pending.has(key)) status.textContent = "Next message uses " + model.value + ". Your provider’s rates may differ.";
     const history = agents.historyStatus?.(host,id);
-    const lines = agents.lines(host, id);
     const lastReply = lines.slice().reverse().find(l => l.who === "agent")?.replyMs;
     const token = JSON.stringify([lastReply, info.suggestion]);
     suggest.hidden = !!attachment || !can || !!offline || !!draft.value || pending.has(key) || !!voice && voice.state !== "idle" ||
