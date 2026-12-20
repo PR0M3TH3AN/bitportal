@@ -1,3 +1,4 @@
+import { pageActions } from "./page-actions.js";
 import { exportActions } from "./downloads.js";
 import { commandPicker, commands, runCommand, slash } from "../shared/agent-commands.js";
 import { agentDraft } from "../shared/agent-draft.js";
@@ -327,6 +328,27 @@ export function threads(agents: Agents, settings: () => void) {
     draw();
     record.scrollTop = record.scrollHeight;
   }
+  // Mirror only the visible filtered list, in its current order. No draft, excerpt or identifier is sent.
+  pageActions(() => {
+    const account = owner;
+    if (!account || panel.hidden || document.querySelector("dialog[open]")) return [];
+    const used = new Set<string>();
+    return [...groups.querySelectorAll<HTMLButtonElement>("button[data-thread], button[data-shortcut]")].flatMap(item => {
+      const key = item.dataset.thread ?? item.dataset.shortcut;
+      if (!key || used.has(key) || !item.getClientRects().length || item.disabled) return [];
+      used.add(key);
+      const title = item.title;
+      const detail = item.querySelector("small:last-child")?.textContent || "Thread";
+      return [{ title, detail, open() {
+        if (owner !== account || panel.hidden || document.querySelector("dialog[open]")) return;
+        // The list may have re-rendered. Re-resolve by identity, never by row number or title.
+        for (const row of groups.querySelectorAll<HTMLButtonElement>("button[data-thread], button[data-shortcut]")) {
+          if ((row.dataset.thread ?? row.dataset.shortcut) === key && row.title === title &&
+              row.getClientRects().length && !row.disabled) { row.click(); return; }
+        }
+      }}];
+    });
+  });
   function list() {
     const views = agents.computers();
     const inbox = agents.copies?.() ?? [];
