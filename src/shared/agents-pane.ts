@@ -1,3 +1,4 @@
+import { messageHeading } from "./agent-time.js";
 import { richText } from "../agents/rich.js";
 import { copyMessage } from "../agents/copy.js";
 import { allowance, type Usage } from "./agent-usage.js";
@@ -7,11 +8,12 @@ import type { AgentSession } from "./agents-format.js";
 export type Filter = "all" | "codex" | "claude" | "working" | "asks";
 export type Conversation = Parameters<Controls["letters"]["attach"]>[0];
 export interface Selection {
+  steer?: string;
   host: string;
   session: string;
   remote?: string;
   conversation: Conversation;
-  paneLines(): { key:string; who:string; text:string; agent:boolean; format:boolean; outgoing:boolean }[];
+  paneLines(): { key:string; at:number; undated?:boolean; who:string; text:string; agent:boolean; format:boolean; outgoing:boolean }[];
 }
 interface View {
   owner: string;
@@ -176,6 +178,8 @@ export function agentsPane(menu: Hud, filter: (show: Filter, query: string) => v
         actions.append(b);
       }
       b.textContent = typeof action.label === "string" ? action.label : action.label();
+      if (action.on) b.setAttribute("aria-pressed",String(action.on()));
+      else b.removeAttribute("aria-pressed");
       b.onclick = () => { if (visible() && view?.selected === selected) void action.act(); };
       keep.add(b);
     }
@@ -202,8 +206,8 @@ export function agentsPane(menu: Hud, filter: (show: Filter, query: string) => v
         const kept = rendered.get(l.key);
         const content = !l.format ? el("div","",l.text) : kept?.text === l.text ? kept.node : richText(l.text);
         if (l.format) next.set(l.key,{text:l.text,node:content});
-        item.append(el("b","",l.agent ? (session.kind === "codex" ? "Codex" : "Claude") : l.who),
-          content);
+        const author = el("b","",l.agent ? (session.kind === "codex" ? "Codex" : "Claude") : l.who);
+        item.append(messageHeading(author,l.undated ? 0 : l.at),content);
         if (l.text) item.append(copyMessage(l.text));
         return item;
       }));
@@ -266,13 +270,16 @@ const styles = `
 .agent-chat header b {display:block;font-size:1.22em}
 .agent-chat .agent-actions {display:flex;overflow-x:auto;gap:6px;padding-top:8px;scrollbar-width:thin}
 .agent-chat .agent-actions button {min-height:34px;white-space:nowrap;font-size:.95em;padding:6px 10px}
+.agent-chat .agent-actions button[aria-pressed=true] {box-shadow:inset 0 0 0 1px currentColor;color:var(--bitportal-accent)}
 .agent-chat .agent-actions:empty {display:none}
 .agent-chat .agent-history, .agent-chat textarea {font-size:1.1em}
 .agent-chat header small {font-size:.93em;margin-top:4px}
 .agent-chat small {display:block;color:rgba(var(--ink),.73);line-height:1.4}
 .agent-history {flex:1;overflow:auto;overscroll-behavior:contain;padding:0 16px;min-height:0;scrollbar-width:thin}
 .agent-history article {padding:10px 12px;white-space:pre-wrap;line-height:1.48;margin:12px 0;max-width:94%}
-.agent-history article b {display:block;color:rgb(var(--accent));font-size:.88em;margin-bottom:3px}
+.agent-history .message-heading {display:flex;flex-wrap:wrap;align-items:baseline;gap:0 10px;margin-bottom:3px}
+.agent-history .message-heading b {color:rgb(var(--accent));font-size:.88em}
+.agent-history .message-heading time {order:1;font-size:.82em;color:rgba(var(--ink),.74);font-variant-numeric:tabular-nums;white-space:normal}
 .agent-history .prose {white-space:normal;overflow-wrap:anywhere}
 .agent-history .prose.verbatim,.agent-history .prose pre {white-space:pre-wrap}
 .agent-history .prose :is(p,li) {white-space:pre-line}

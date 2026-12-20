@@ -7,6 +7,8 @@
  * The shell's menu has it over every world at a desk (shell/menu.ts); BitPortal's own room and Cyberspace have it in
  * their menu, in a headset too (walk/main.ts). A world never sees it: it is BitPortal's page's alone.
  */
+import { messageClock } from "./agent-time.js";
+import { activeSteer, deliveryLabel } from "./agent-delivery.js";
 import { fileReceipt, fileLabel } from "./agents-file-receipt.js";
 import { agentsPane, type Conversation, type Filter, type Selection } from "./agents-pane.js";
 import { plainReply } from "../agents/markdown.js";
@@ -19,9 +21,9 @@ import { AGENTS_MOST_TEXT, kindWords, stateWords, type AgentSession } from "./ag
 import type { Agents, HostView } from "./agents.js";
 import { addAgentHost, loadAgentHosts, readHostLine, removeAgentHost, storeAgentHosts } from "./agent-hosts.js";
 
-function attachmentSummary(line: {who:string; text:string}) {
+function attachmentSummary(line: {who:string; text:string; sent?:string}) {
   const file = line.who === "user" ? fileReceipt(line.text) : undefined;
-  return file ? [file.text,fileLabel(file.mime)+" attachment · In conversation"].filter(Boolean).join("\n") : line.text;
+  return file ? [file.text,fileLabel(file.mime)+" attachment · "+(line.sent==="queued" || line.sent==="accepted" ? "Queued" : "In conversation")].filter(Boolean).join("\n") : line.text;
 }
 
 export interface AgentsTabOptions {
@@ -172,10 +174,16 @@ export function addAgentsControls(controls: Controls, o: AgentsTabOptions): Agen
         }
         text = cachedLine.text;
       }
-      const who = l.sent === "waiting" ? "Sent from here · waiting for its record" :
+      const who = deliveryLabel(l) || (
+        l.sent === "waiting" ? "Sent from here · waiting for its record" :
         l.sent === "here" ? "Sent from here" : l.command ? "Command" :
-        agent ? nameOf() : l.who === "note" ? "Its computer" : "Sent in";
-      return { key:l.key, mine:false, who, text, at:l.at, agent, format, outgoing:l.who === "user" || l.who === "you" };
+        agent ? nameOf() : l.who === "note" ? "Its computer" : "Sent in");
+      // The headset draws the relative age itself. Keep the inline clock
+      // compact and leave the full thread title in the panel header.
+      const clock = !flat && !l.undated && messageClock(l.at);
+      const speaker = agent ? (a.session(host,session)?.kind === "codex" ? "Codex" : "Claude") : who;
+      const label = clock ? clock + " · " + speaker : who;
+      return { key:l.key, mine:false, who:label, text, at:l.at, undated:l.undated, agent, format, outgoing:l.who === "user" || l.who === "you" };
     });
     const conversation: Conversation = {
       with: nameOf,
@@ -190,13 +198,17 @@ export function addAgentsControls(controls: Controls, o: AgentsTabOptions): Agen
         if (open?.conversation !== conversation || wasMe !== o.pubkey() || !o.allowed() ||
             !current?.can.includes("send") || current.remote !== remote)
           return { ok:false, said:"Check this thread on your computer and reopen it before sending." };
-        const ref = pin;
-        if (!ref || ref.host !== host || ref.session !== session) return a.send(host, session, text);
-        const body = text + "\n\n" + ref.text;
-        if (body.length > AGENTS_MOST_TEXT) return { ok: false, said: "Shorten the message to include your view." };
-        const result = await a.send(host, session, body);
-        if (result.ok && pin === ref) {
-          pin = null;
+        const target = open;
+        const ref = pin?.host === host && pin.session===session ? pin : null;
+        const body = ref ? text + "\n\n" + ref.text : text;
+        if (body.length > AGENTS_MOST_TEXT) return { ok:false, said:"Shorten the message to include your view." };
+        const turn = target.steer;
+        if (turn && turn!==activeSteer(current,a.detail?.(host,session)?.steerTurn))
+          return {ok:false,said:"The turn changed. Choose Queue or select the new turn."};
+        const result = await a.send(host,session,body,undefined,turn);
+        if (result.ok && target===open) {
+          if (pin===ref) pin=null;
+          if (target.steer===turn) target.steer=undefined;
           controls.letters.touch();
           refresh();
         }
@@ -216,6 +228,10 @@ export function addAgentsControls(controls: Controls, o: AgentsTabOptions): Agen
         const s = a.session(host, session);
         const c = computer();
         const where = s ? `${a.historyStatus?.(host,session).text ?? ""} · ${kindWords(s.kind)} on ${c?.state?.host || c?.host.name}${s.folder ? `, in ${s.folder}` : ""}, ${stateWords(s.state)}.` : "";
+        if (open?.conversation===conversation && open.steer)
+          return open.steer===activeSteer(s,a.detail?.(host,session)?.steerTurn) ?
+            "Steer the current turn. " + (pin ? "Includes your pinned view. " : "") + where :
+            "Turn changed. Choose Queue or select the new turn.";
         if (s?.remote && s.can.includes("send")) return where + " Send queues a message through Claude Remote Control. Check the conversation for delivery.";
         if (s?.unavailable) return where + " Codex can’t find this transcript. Restore it on the paired computer, then refresh Agents.";
         if (s?.where === "app" && s.state === "stopped") return where + " The runner couldn’t verify this stopped conversation. Check its folder on the computer.";
@@ -417,6 +433,22 @@ export function addAgentsControls(controls: Controls, o: AgentsTabOptions): Agen
       (!match || [s.title,s.folder,s.preview].some(text => text?.toLowerCase().includes(match)));
     const actions: UiAction[] = [];
     const tools = (...items: UiAction[]) => { if (split) actions.push(...items); else add(...items); };
+    if (open) {
+      const target = open;
+      const currentTurn = () => activeSteer(a.session(target.host,target.session),a.detail?.(target.host,target.session)?.steerTurn);
+      const active = currentTurn();
+      if (active || target.steer) {
+        const choose = (steer:boolean) => {
+          if (open!==target) return;
+          if (steer && (!active || active!==currentTurn())) return controls.say("Turn changed. Check the current turn.");
+          target.steer = steer ? active : undefined;
+          controls.letters.touch();
+          refresh();
+        };
+        tools({id:id+"-queue",icon:"list",label:"Queue",on:()=>!target.steer,act:()=>choose(false)},
+          {id:id+"-steer",icon:"turn",label:active ? "Steer" : "Steer unavailable",on:()=>!!active && target.steer===active,act:()=>choose(true)});
+      }
+    }
     if (views.length && o.presenting()) {
       // Three compact controls leave room for threads and the active session's actions on the wrist.
       const provider = show === "codex" ? "Codex" : show === "claude" ? "Claude" : "All";

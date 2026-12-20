@@ -8,7 +8,7 @@
  * shell. Nothing here is told to any world, and no world frames it (the site's own rules: `frame-ancestors 'none'`).
  */
 import { threads } from "./threads.js";
-import { asks, needsAllow, visitOnly } from "../shared/session.js";
+import { askingForAgentFiles, asks, needsAllow, visitOnly } from "../shared/session.js";
 import { createControls } from "nswp-sdk/ui";
 import { setup } from "./setup.js";
 import { agentsMe, homeAgents } from "../shared/agents-home.js";
@@ -106,7 +106,10 @@ controls.add({
 const up = (): void => {
   if (!hooks.state.ready) return;
   const account = me();
-  const available = !!account && !pairing && !needsAllow() && asks().includes("messages") &&
+  // A temporary needsMore during file approval belongs to the new signer.
+  // Keep the existing chat mounted. All signing still requires a fresh grant.
+  const keepingChat = askingForAgentFiles() && account === previousAccount && !document.getElementById("threads")!.hidden;
+  const available = !!account && !pairing && (!needsAllow() || keepingChat) && asks().includes("messages") &&
     home.agents.computers().some(v => v.state?.sessions.length || v.state?.browse);
   if (!available) managing = false;
   const show = available && !managing;

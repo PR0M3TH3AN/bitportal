@@ -357,3 +357,34 @@ by a branch review. Check actual runner quotas, source counts and duplicate titl
 import. Preserve completed and held source labels. Keep one active claim by default.
 Open integration work includes owner-signed proposals via BitLogin, private Blossom exports,
 and access from sandboxed agents through an approved runner. Keep automated playtesting on hold.
+
+### Queued messages after closing Agents
+
+Opening a conversation on the website, phone or in a world asks the paired
+computer for queued inputs along with recent history. “Queued on your computer”
+means an input was present in Codex's desktop queue. “Queue accepted · awaiting
+confirmation” means the provider acknowledged queuing it but has no readable
+queue. Neither label confirms that a turn started. A queued file stays marked
+queued until it reaches the conversation.
+
+The browser never keeps a plaintext outbox. Closing it cannot replay a command.
+Newer runners read the existing Codex queue, or keep encrypted receipts for
+new accepted sends without a readable queue for up to a day. There is no
+receipt for an unsent draft or a send the runner never acknowledged. Check on
+the computer before retrying an uncertain send. A partial queue is labelled.
+
+### Queue or Steer for each message
+
+Queue is the default for each follow-up. Steer directs a running Codex turn.
+On the website and in BitBrowser the composer shows both buttons and explains
+when Steer is unavailable. A steer uses the active model and accepts text.
+For a supported turn the in-world Agents tab has the same two actions and can
+include the pinned view. Selecting the mode does not submit the draft.
+
+The app identifies queued inputs, accepted queue receipts, confirmed steers
+and messages delivered from the queue. An unconfirmed steer is never silently
+queued. A change of turn requires a fresh selection. Reopening uses the
+computer's evidence, so an older transcript without delivery information has
+no route label. A Claude Remote Control follow-up can queue, and a normal
+send to an idle conversation may start immediately. Steer is unavailable
+where a provider has no connection to the running turn.

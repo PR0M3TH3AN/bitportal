@@ -16,6 +16,8 @@ import { sidebar } from "./library.js";
 import { markSeen, type Entry } from "../shared/agent-library.js";
 import { reader } from "./read-aloud.js";
 import { AGENTS_MOST_TEXT, stateWords, type AgentSession } from "../shared/agents-format.js";
+import { messageHeading } from "../shared/agent-time.js";
+import { activeSteer, deliveryLabel } from "../shared/agent-delivery.js";
 import type { Agents } from "../shared/agents.js";
 import type { Voice } from "nswp-sdk/three";
 
@@ -32,7 +34,10 @@ export function threads(agents: Agents, settings: () => void) {
   const form = draft.form!;
   const status = el("status");
   const mic = button("voice");
-  const delivery = el<HTMLSelectElement>("delivery");
+  const delivery = el("delivery");
+  const queue = button("queue");
+  const steerButton = button("steer");
+  const modeHelp = el("delivery-help");
   const budget = el("allowance");
   const refresh = button("refresh-usage");
   const remaining = new Map<string,Usage>();
@@ -61,11 +66,20 @@ export function threads(agents: Agents, settings: () => void) {
   };
   let turn = "";
   let receipt = "";
+  let fileId = "";
+  let uploading: { file:File; text:string; stage:string; at:number } | undefined;
   let keyboardReady = false;
-  delivery.onchange = () => {
-    turn = delivery.value === "steer" && selected ? agents.detail?.(selected.host,selected.id)?.steerTurn ?? "" : "";
+  queue.onclick = () => { turn = ""; draw(); };
+  steerButton.onclick = () => {
+    if (!selected || attachment || model.value) return;
+    const active = activeSteer(agents.session(selected.host,selected.id),agents.detail?.(selected.host,selected.id)?.steerTurn);
+    if (active) turn = active;
     draw();
   };
+  function invalidSteer() {
+    return !!turn && (!selected || !!attachment || !!model.value ||
+      turn !== activeSteer(agents.session(selected.host,selected.id),agents.detail?.(selected.host,selected.id)?.steerTurn));
+  }
   const voiceHelp = el("voice-help");
   let keyboardFallback = false;
   // BitBrowser's keyboard dictation is separate from the page's Web Speech service.
@@ -232,9 +246,9 @@ export function threads(agents: Agents, settings: () => void) {
     generation++;
     stopAudio();
     selected = null;
-    turn = receipt = budget.querySelector("span")!.textContent = "";
+    uploading = undefined;
+    turn = fileId = receipt = budget.querySelector("span")!.textContent = "";
     budget.hidden = delivery.hidden = true;
-    delivery.value = "queue";
     recent.hidden = true;
     recent.querySelector("span")!.textContent = "";
     agents.close();
@@ -281,7 +295,7 @@ export function threads(agents: Agents, settings: () => void) {
         head.textContent = shortNpub(c.from) + " → " + shortNpub(c.to);
         const expiry = document.createElement("small");
         expiry.textContent = "Expires " + new Date(c.expires * 1000).toLocaleString();
-        block.append(head, c.text, expiry);
+        block.append(messageHeading(head,c.at), c.text, expiry);
         return block;
       });
       copies.querySelector("div")!.replaceChildren(...items);
@@ -345,7 +359,7 @@ export function threads(agents: Agents, settings: () => void) {
   }
   function draftButtons(can: boolean, key: string) {
     button("copy-draft").disabled = !draft.value.trim();
-    send.disabled = blocked || !can || local.busy() || (!draft.value.trim() && !attachment) || pending.has(key) ||
+    send.disabled = invalidSteer() || blocked || !can || local.busy() || (!draft.value.trim() && !attachment) || pending.has(key) ||
       voice?.state === "listening" || voice?.state === "working";
   }
   function draw() {
@@ -384,6 +398,7 @@ export function threads(agents: Agents, settings: () => void) {
     local.paint(loading || pending.has(key) || !!voice && voice.state !== "idle");
     mic.disabled = local.busy() || loading || voice?.state === "working" || pending.has(key);
     remove.disabled = button("attach").disabled = pending.has(key);
+    if (turn) button("attach").disabled = true;
     draftButtons(can, key);
     const info = agents.detail?.(host, id) ?? {};
     const fresh = s.kind === "codex" ? remaining.get(host) : undefined;
@@ -396,24 +411,33 @@ export function threads(agents: Agents, settings: () => void) {
     const budgetText = provider(s) + " · " + usage.text;
     const report = budget.querySelector("span")!;
     if (report.textContent !== budgetText) report.textContent = budgetText;
-    const supportsSteer = can && s.kind === "codex" && s.state === "working" && !!info.steerTurn;
-    delivery.hidden = !turn && !(can && s.state === "working" && (s.kind === "codex" || s.remote));
-    delivery.options[1].disabled = !supportsSteer;
-    delivery.options[0].text = supportsSteer || turn ? "Queue" : "Queue only";
-    delivery.options[1].text = supportsSteer ? "Steer current turn" : "Steer unavailable";
-    delivery.title = supportsSteer ? "Queue a follow-up or steer the current turn" :
-      s.kind === "codex" ? "The runner needs an active Codex control connection to steer." : "This Claude connection supports queued messages only.";
-    delivery.disabled = pending.has(key);
-    if (turn && (!supportsSteer || turn !== info.steerTurn || attachment)) {
-      status.textContent = "Steering unavailable. Choose Queue or review the active turn.";
-      send.disabled = true;
-    }
-    if (receipt && !turn && can) {
-      const lines = agents.lines(host,id);
-      const i = lines.map(l=>l.text === receipt && !!(l.sent || l.who === "you")).lastIndexOf(true);
+    const active = activeSteer(s,info.steerTurn);
+    delivery.hidden = !can && !turn;
+    const stale = invalidSteer();
+    queue.disabled = pending.has(key);
+    steerButton.disabled = pending.has(key) || !active || !!attachment || !!model.value;
+    queue.setAttribute("aria-pressed",String(!turn));
+    steerButton.setAttribute("aria-pressed",String(!!turn));
+    send.classList.toggle("steering",!!turn);
+    const help = stale ? "Turn changed. Choose again." :
+      turn ? "Guide the current turn." : attachment ? "Files use Queue." :
+      model.value ? "Model changes use Queue." : s.kind==="claude" ? "Claude can’t steer here." :
+      active ? "Send after this turn." : s.state==="working" ? "Steer unavailable on this runner." : "Steer needs a running turn.";
+    if (modeHelp.textContent!==help) modeHelp.textContent=help;
+    if (stale) status.textContent = "Steer unavailable. Review the draft and select Queue or the new turn.";
+    const lines = agents.lines(host, id);
+    if ((receipt || fileId) && !turn && can && !pending.has(key)) {
+      const i = lines.map(l => {
+        if (!fileId) return l.text === receipt && !!(l.sent || l.who === "you");
+        if (l.who === "user") return fileReceipt(l.text)?.id === fileId;
+        return l.who === "you" && l.text.endsWith(receipt);
+      }).lastIndexOf(true);
       if (i >= 0) {
         const note = lines.slice(i+1).reverse().find(l => l.who === "note" && l.of && l.of === lines[i].of);
-        if (lines[i].sent === "here") status.textContent = "Delivered · confirmed in the conversation.";
+        if (lines[i].sent === "steered" || lines[i].via==="steered") status.textContent = "Steered · accepted in the active turn.";
+        else if (lines[i].sent === "here") status.textContent = "Delivered · confirmed in the conversation.";
+        else if (lines[i].sent === "queued") status.textContent = "Queued on your computer.";
+        else if (lines[i].sent === "accepted") status.textContent = "Queue accepted · waiting for the conversation.";
         else if (note) status.textContent = note.text;
       }
     }
@@ -425,7 +449,7 @@ export function threads(agents: Agents, settings: () => void) {
       model.replaceChildren(new Option("Session model", ""), ...choices.map(name => new Option(name, name)));
     }
     model.hidden = !can || !choices.length;
-    model.disabled = pending.has(key);
+    model.disabled = pending.has(key) || !!turn;
     if (can && model.value && !turn && !pending.has(key)) status.textContent = "Next message uses " + model.value + ". Your provider’s rates may differ.";
     suggest.hidden = !!attachment || !can || !!offline || !!draft.value || pending.has(key) || !!voice && voice.state !== "idle" ||
       s.state === "working" || s.state === "asks" || !info.suggestion || info.suggestion === used.get(key);
@@ -437,9 +461,8 @@ export function threads(agents: Agents, settings: () => void) {
     words.classList.toggle("spinning", !!history?.loading);
     retry.hidden = !history?.retry;
     button("earlier").hidden = !agents.earlier(host, id) || !!history?.loading;
-    const lines = agents.lines(host, id);
     const outcomes = new Map(lines.filter(l=>l.of && l.delivery).map(l=>[l.of,l]));
-    const signature = JSON.stringify([cardVersion,lines]);
+    const signature = JSON.stringify([cardVersion,uploading?.stage,lines]);
     requestAnimationFrame(readVisible);
     if (signature === previousLines) return;
     const bottom = !previousLines || record.scrollHeight - record.scrollTop - record.clientHeight < 60;
@@ -461,8 +484,10 @@ export function threads(agents: Agents, settings: () => void) {
         latestReply = row;
       }
       const author = document.createElement("b");
-      author.textContent = line.who === "agent" ? provider(s) : line.who === "note" ? "Computer" :
-        line.sent === "waiting" ? "You · awaiting confirmation" : line.sent === "here" ? "You" : line.command ? "Command" : "Sent in";
+      const route = deliveryLabel(line);
+      if (route) row.dataset.route = line.via==="steered" || line.sent==="steered" || line.steering ? "steered" : "queued";
+      author.textContent = route || (line.who === "agent" ? provider(s) : line.who === "note" ? "Computer" :
+        line.sent === "waiting" ? "You · awaiting confirmation" : line.sent === "here" ? "You" : line.command ? "Command" : "Sent in");
       if (line.who === "note" && line.text.startsWith("↳ Subagent")) author.textContent = "Subagent";
       const {text: said, seal} = splitFile(line.text);
       // An agent's request (nswp-agents D346): its own words, shown as a request that does nothing until Approve.
@@ -471,8 +496,9 @@ export function threads(agents: Agents, settings: () => void) {
       const received = line.who === "user" ? fileReceipt(text) : undefined;
       const display = received?.text ?? text;
       const outcome = outcomes.get(line.key);
-      if (seal && line.who === "you") author.textContent = "You";
-      row.append(author);
+      if (!route && seal && line.who === "you") author.textContent = "You";
+      const heading = messageHeading(author, line.undated ? 0 : line.at);
+      row.append(heading);
       if (line.who === "note" || line.command) row.append(display);
       else {
         const identity = line.who + "/" + display;
@@ -509,7 +535,7 @@ export function threads(agents: Agents, settings: () => void) {
         box.append(open);
         row.append(box);
       } else if (received || (seal && seal.pubkey === owner && line.who === "you")) {
-        cards.render(row,key,received?.id ?? seal!.id,received,outcome,previews);
+        cards.render(row,key,received?.id ?? seal!.id,received,outcome,previews,line.sent==="queued" || line.sent==="accepted");
       } else if (seal) row.append(" [Encrypted attachment]");
       const tail = line.text.split("\n").at(-1);
       if (tail?.startsWith('{"type":"forge-review"')) try {
@@ -518,7 +544,7 @@ export function threads(agents: Agents, settings: () => void) {
         const summary = document.createElement("summary");
         summary.textContent = "Exact coordinates";
         raw.append(summary, tail);
-        row.replaceChildren(author, richText(line.text.slice(0, -tail.length)), inkPreview(drawing), raw);
+        row.replaceChildren(heading, richText(line.text.slice(0, -tail.length)), inkPreview(drawing), raw);
       } catch { /* Keep a malformed or incomplete attachment as ordinary text. */ }
       if (asked && owner) {
         const id = key + "\n" + line.key;
@@ -554,6 +580,21 @@ export function threads(agents: Agents, settings: () => void) {
         const copy = copyMessage(display);
         (row.querySelector(".reply-tools") ?? row).append(copy);
       }
+      fragment.append(row);
+    }
+    if (uploading) {
+      const row = document.createElement("article");
+      row.className = "you";
+      const heading = document.createElement("b");
+      heading.textContent = "You · sending";
+      const box = document.createElement("section");
+      box.className = "attachment file-card";
+      const stage = document.createElement("span");
+      stage.setAttribute("role","status");
+      stage.textContent = uploading.stage;
+      box.append(stage);
+      previews.add(previewFile(box,uploading.file,mediaType(uploading.file)));
+      row.append(messageHeading(heading,uploading.at),uploading.text,box);
       fragment.append(row);
     }
     documents = nextDocuments;
@@ -613,7 +654,7 @@ export function threads(agents: Agents, settings: () => void) {
   button("accept").onclick = () => useSuggestion(true);
   draft.oninput = () => {
     updateInk();
-    receipt = "";
+    fileId = receipt = "";
     if (keyboardReady) {
       keyboardReady = false;
       voiceHelp.textContent = "Draft updated · review before sending.";
@@ -637,17 +678,24 @@ export function threads(agents: Agents, settings: () => void) {
     const choice = model.value;
     const steer = turn;
     if (steer && (attachment || choice || agents.detail?.(host,id)?.steerTurn !== steer)) { draw(); return; }
-    voiceHelp.textContent = receipt = "";
+    voiceHelp.textContent = fileId = receipt = "";
     const oldSuggestion = agents.detail?.(host, id)?.suggestion;
     if (oldSuggestion) used.set(key, oldSuggestion);
     pending.add(key);
-    hint = "Sending…";
-    if (attachment) notice.textContent = "Checking file access…";
-    draw();
+    hint = steer ? "Steering…" : "Sending…";
     const item = attachment;
+    let sealed = "", envelope = "";
+    const at = Math.floor(Date.now()/1000);
+    if (item) {
+      outgoing.hidden = true;
+      uploading = { at, file:item, text:value, stage:"Waiting for BitLogin approval…" };
+    }
+    draw();
+    if (item) record.scrollTop = record.scrollHeight;
     let confirm: ((ok:boolean)=>void) | undefined;
     const current = selected;
-    const active = () => owner === account && selected === current && item === attachment && !!supportsFiles();
+    const sameDraft = () => owner === account && selected === current && item === attachment;
+    const active = () => sameDraft() && !!supportsFiles();
     const deliver = async () => {
       let words = value;
       if (item) {
@@ -655,14 +703,26 @@ export function threads(agents: Agents, settings: () => void) {
         if (value.length > AGENTS_MOST_TEXT-2000) return { ok:false, said:"Shorten the message to leave room for the attachment." };
         if (await askFor("agent-files") !== "allowed") return { ok:false, said:"File sharing needs BitLogin permission. Try Send again." };
         const vault = await quietVault(account);
+        // A background refresh can disconnect the relay while BitLogin is
+        // asking for the extra permission. Reconnect before touching the file.
+        if (vault && sameDraft() && !supportsFiles()) {
+          uploading = { at, file:item, text:value, stage:"Reconnecting to your computer…" };
+          agents.start();
+          const until = Date.now() + 5000;
+          while (sameDraft() && !supportsFiles() && Date.now() < until)
+            await new Promise(resolve => setTimeout(resolve,100));
+        }
         if (!active() || !vault) return { ok:false, said:"Check your account and computer before sending." };
         try {
-          notice.textContent = "Encrypting and uploading…";
+          uploading = { at, file:item, text:value, stage:"Encrypting and uploading…" };
+          draw();
           const tail = await upload(item,host,id,vault,active,fetch,(sealId,expires)=>{
             confirm = cards.remember(sealId,key,item,expires);
-            notice.textContent = "Uploaded · sending to relay…";
+            sealed = sealId;
           });
           if (!active()) throw Error();
+          uploading = undefined;
+          envelope = tail;
           words = [value,tail].filter(Boolean).join("\n\n");
         } catch { return { ok:false, said:"Couldn’t confirm a temporary upload. Message not sent." }; }
       }
@@ -677,12 +737,15 @@ export function threads(agents: Agents, settings: () => void) {
     if (selected?.key !== key) return;
     hint = result.said;
     if (item && item === attachment) {
-      if (result.ok) hint = "";
-      else notice.textContent = confirm ? "Send unconfirmed · check before retrying" : "Not sent · attachment kept for retry";
+      uploading = undefined;
+      if (result.ok) { fileId = sealed; receipt = envelope; }
+      else {
+        outgoing.hidden = false;
+        notice.textContent = confirm ? "Send unconfirmed · check before retrying" : "Not sent · attachment kept for retry";
+      }
     }
     if (result.ok) {
-      receipt = item ? "" : value.trim();
-      delivery.value = "queue";
+      if (!item) receipt = value.trim();
       turn = "";
     }
     if (result.ok && draft.value === value) draft.value = "";
