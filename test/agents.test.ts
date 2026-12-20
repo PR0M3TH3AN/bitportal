@@ -647,6 +647,30 @@ describe("a session's record, in step with its app (D337)", () => {
     } finally { agents.stop(); }
   });
 
+  it("keeps earlier downloads across an overlapping watch update, without duplicating the reply", async () => {
+    const { s, agents } = await ready();
+    const at = now();
+    const send = (n:number, older:number, words:string[], before=0) => s.reply(OWNER, "messages", {
+      session:SESSION, at:at+n, older, before, turns:words.map(w=>({
+        who:"agent", at:iso(at-10+Number(w[0])), words:w
+      }))
+    });
+    try {
+      await send(1,5000,["2 first","3 shared"]);
+      await until(()=>agents.earlier(HOST,SESSION));
+      await send(2,1000,["1 download"],5000);
+      await until(()=>agents.lines(HOST,SESSION).length===3);
+      await send(3,6000,["3 shared","4 latest"]);
+      expect(await until(()=>agents.lines(HOST,SESSION).length===4)).toBe(true);
+      expect(agents.lines(HOST,SESSION).map(l=>l.text)).toEqual(["1 download","2 first","3 shared","4 latest"]);
+      await agents.showEarlier(HOST,SESSION);
+      expect(s.heard.at(-1)?.content.before).toBe(1000);
+      await send(4,7000,["4 changed","5 end"]);
+      expect(await until(()=>agents.lines(HOST,SESSION).length===2)).toBe(true);
+      expect(agents.lines(HOST,SESSION).map(l=>l.text)).toEqual(["4 changed","5 end"]);
+    } finally { agents.stop(); }
+  });
+
   it("asks for the page before what is shown, once, and keeps it before", async () => {
     const { s, agents } = await ready();
     await s.reply(OWNER, "messages", { session: SESSION, at: now() + 2, state: "idle", older: 5000, earlier: 3, turns: [{ who: "user", at: iso(now()), words: "Newest." }] });

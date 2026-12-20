@@ -248,6 +248,7 @@ export function agentsPane(menu: Hud, filter: (show: Filter, query: string) => v
         if (l.text) item.append(copyMessage(l.text));
         return item;
       }));
+      selected.files.restore(history);
       rendered = next;
       last = stamp;
       if (atEnd) history.scrollTop = history.scrollHeight;

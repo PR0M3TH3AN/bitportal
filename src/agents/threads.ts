@@ -130,6 +130,7 @@ export function threads(agents: Agents, settings: () => void) {
   let previousLines = "";
   // History refreshes can change the page cursor (and therefore every row key).
   // Keep only the current thread's unchanged documents, never its attachment grants.
+  let downloads: ReturnType<typeof exportActions> | undefined;
   let documents = new Map<string, HTMLElement[]>();
   let hint = "";
   let loading = false;
@@ -292,6 +293,7 @@ export function threads(agents: Agents, settings: () => void) {
     recent.querySelector("span")!.textContent = "";
     agents.close();
     documents.clear();
+    downloads = undefined;
     picker.reset();
     noticeCommand.textContent="";
     draft.value = hint = previousLines = "";
@@ -565,8 +567,9 @@ export function threads(agents: Agents, settings: () => void) {
     visibleReply.disconnect();
     latestReply = undefined;
     const accountForFiles = owner;
-    const exports = accountForFiles && exportActions(agents,accountForFiles,host,id,
-      ()=>selected?.key===key && owner===accountForFiles && !panel.hidden);
+    const selection = selected;
+    const exports = accountForFiles && (downloads ??= exportActions(agents,accountForFiles,host,id,
+      ()=>selected===selection && owner===accountForFiles && !panel.hidden));
     const nextDocuments = new Map<string, HTMLElement[]>();
     for (const line of lines) {
       const row = document.createElement("article");
@@ -692,6 +695,7 @@ export function threads(agents: Agents, settings: () => void) {
     }
     documents = nextDocuments;
     el("lines").replaceChildren(fragment);
+    if (exports) exports.restore(el("lines"));
     if (latestReply) visibleReply.observe(latestReply);
     if (first && lines.findIndex(l => l.key === first) > 0) record.scrollTop += record.scrollHeight - height;
     else if (bottom) record.scrollTop = record.scrollHeight;

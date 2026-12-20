@@ -66,10 +66,14 @@ export async function receiveExport(session:string, offer:Offer, ask:Ask, paired
   } finally { bytes?.fill(0); }
 }
 
-export type FileAction = {label:string; press():void};
+export type FileAction = {label:string; retained:boolean; press():void};
 export function exportActions(agents:Agents, owner:string, host:string, session:string,
   visible:()=>boolean, render:()=>void = ()=>{}) {
   const actions = new Map<string,FileAction>();
+  // The page can roll out of the latest history window while a part is in flight.
+  // Keep only user-started controls, scoped to this selection and owner.
+  const retained = new Map<HTMLButtonElement,string>();
+  const handles = new WeakMap<HTMLButtonElement,string>();
   const computer = () => agents.computers().find(v=>v.host.pubkey===host && v.host.owner===owner)?.host;
   const paired = () => !!computer() && !!agents.session(host,session);
   const ask:Ask = async payload => {
@@ -81,7 +85,7 @@ export function exportActions(agents:Agents, owner:string, host:string, session:
     const initial = "Download "+offer.name;
     let file:File | undefined, busy=false, cancelled=false;
     const update = (label:string) => { state.label=label; changed(); };
-    const state:FileAction = {label:initial,press(){
+    const state:FileAction = {label:initial,retained:false,press(){
       if (!shown() || !paired()) return;
       if (busy) { cancelled=true; update("Cancelling…"); return; }
       if (file) {
@@ -93,14 +97,18 @@ export function exportActions(agents:Agents, owner:string, host:string, session:
         return;
       }
       busy=true;
+      state.retained=true;
       cancelled=false;
       update("Requesting · Cancel");
       void receiveExport(session,offer,ask,paired,()=>shown() && !cancelled,
         progress=>update(progress+" · Cancel")).then(result=>{
           file=result;
           update("Save "+offer.name);
-          setTimeout(()=>{file=undefined; update(initial);},120000);
-        }).catch(e=>update(cancelled ? initial : e.message+" · Retry "+offer.name))
+          setTimeout(()=>{file=undefined; state.retained=false; update(initial);},120000);
+        }).catch(e=>{
+          state.retained=false;
+          update(cancelled ? initial : e.message+" · Retry "+offer.name);
+        })
         .finally(()=>{busy=false;});
     }};
     return state;
@@ -113,16 +121,37 @@ export function exportActions(agents:Agents, owner:string, host:string, session:
       button.type="button";
       button.className="agent-download";
       button.setAttribute("aria-live","polite");
-      const state=action(offer,()=>{button.textContent=state.label;},()=>visible() && button.isConnected);
+      handles.set(button,href);
+      const state=action(offer,()=>{
+        button.textContent=state.label;
+        if (state.retained) retained.set(button,href);
+        else retained.delete(button);
+      },()=>visible() && button.isConnected);
       button.textContent=state.label;
       button.onclick=state.press;
       return button;
     },
+    restore(container:HTMLElement) {
+      // Called synchronously after replacing rows. Move the original control so
+      // its gesture, cancellation, expiry and verified bytes remain together.
+      for (const [button,href] of retained) {
+        if (container.contains(button)) continue;
+        const replacement=Array.from(container.querySelectorAll<HTMLButtonElement>(".agent-download"))
+          .find(b=>!retained.has(b) && handles.get(b)===href);
+        if (replacement) replacement.replaceWith(button);
+        else container.append(button);
+      }
+    },
     headset(text:string) {
       const found=new Map<string,FileAction>();
+      // Active transfers take priority over new links in the twelve controller slots.
+      for (const [href,state] of actions) {
+        if (state.retained) found.set(fileOffer(href)!.id,state);
+      }
       for (const m of text.matchAll(/\]\((agent-file:[^()\n]{1,410})\)/g)) {
         const offer=fileOffer(m[1]);
-        if (!offer) continue;
+        if (!offer || found.has(offer.id)) continue;
+        if (found.size>=12) break;
         const cached=actions.get(m[1]) ?? action(offer,render,visible);
         actions.set(m[1],cached);
         found.set(offer.id,cached);

@@ -11,6 +11,7 @@ waits for. A finished item becomes `- [x]` in the pull request that finishes it.
 
 ### [Agents in VR](plans/agents-workspace.md)
 - [x] Download approved exports from the paired computer in encrypted parts, verify the original bytes and offer Save.
+- [x] Keep an active download and its Save control available when a live reply moves the original message out of view.
 - [ ] Verify saving HTML, PDF and ZIP from a real Android PWA and Quest 3S. Check storage prompts and browser download history.
 - [x] Read prose without speaking Markdown syntax, code blocks or URL destinations.
 - [x] Render Markdown, copy code and preview static SVG and OBJ wireframes in the dedicated chat.

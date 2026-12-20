@@ -341,6 +341,10 @@ export function createAgents(o: AgentsOptions): Agents {
     f.waiting = 0;
     f.request = "";
     f.retry = failed;
+    fillPage(f, failed, before);
+  }
+  function fillPage(f: Follow, failed: boolean, before: number) {
+    const k = f.key;
     const cursor = record.get(k)?.older;
     if (failed || !cursor || (before && cursor >= before) || f.pages >= 4 || conversationCount(k) >= 20) return;
     const host = hostBy(f.host);
@@ -526,20 +530,42 @@ export function createAgents(o: AgentsOptions): Agents {
       const a = asks as AgentAsks | null;
       // What it waits on the visitor for comes last, whatever came after it here: it is what is so now.
       const waiting: AgentLine | null = !a ? null : { key: `${k}-asks-${at}`, who: "note", text: a.kind === "plan" ? `It asks you to approve its plan: ${a.words}` : `It asks you: ${a.questions.map((q) => `${q.question}${q.options.length ? ` (${q.options.join(", ")})` : ""}`).join(" ")}`, at: m.turns.at(-1)?.at ?? 0 };
-      // Pages asked for stay while they still join what is newest; once newer entries push past them, they are let go
-      // (asked for again with Show earlier), so nothing in between is ever missing.
-      const keep = !!was && was.pages.length > 0 && was.pagesTo === m.older;
+      // An appended turn can slide the latest window. Retain the prefix only
+      // with a unique, dated reply and an exact overlap through the old end.
+      // Never join disjoint pages on text alone or after the record shrinks.
+      let pages: AgentLine[] = [];
+      if (was && !m.why && m.older) {
+        if (was.pagesTo === m.older) pages = was.pages;
+        else if (was.pages.length && m.older > was.latestFrom && lines[0]?.replyMs) {
+          const anchor = lines[0].replyMs;
+          const index = was.latest.findIndex(l => l.replyMs === anchor);
+          if (index > 0 && lines.length > was.latest.length - index &&
+              !was.latest.slice(index+1).some(l => l.replyMs === anchor) &&
+              !lines.slice(1).some(l => l.replyMs === anchor) &&
+              was.latest.slice(index).every((l,i) => {
+                const next = lines[i];
+                return next && next.who === l.who && next.at === l.at && next.replyMs === l.replyMs &&
+                  next.text === l.text && next.via === l.via && next.command === l.command;
+              })) pages = [...was.pages,...was.latest.slice(0,index)];
+        }
+      }
       const earlierNote: AgentLine[] = m.earlier && !m.older ? [{ key: `${k}-earlier`, who: "note", text: `${m.earlier} earlier ${m.earlier === 1 ? "entry" : "entries"} not shown.`, at: 0 }] : [];
       record.set(k, {
         pending, latest: [...earlierNote, ...lines],
         latestFrom: m.older,
-        pages: keep ? was!.pages : [],
-        pagesTo: keep ? was!.pagesTo : 0,
-        older: keep ? was!.older : m.older,
+        pages,
+        pagesTo: pages.length ? m.older : 0,
+        older: pages.length ? was!.older : m.older,
         asks: a,
         waiting,
       });
+      const watching = following;
+      const refresh = watching?.key === k && !watching.waiting && !watching.retry;
       filled(k, reply.answers, !!m.why, 0);
+      // A busy host can publish a window containing only tool steps. Backfill
+      // this thread under the same four-page budget as its initial open.
+      if (refresh && was && !pages.length && m.older > was.latestFrom && !m.why)
+        fillPage(watching, false, 0);
       // Its state, as the record says it now, in its computer's list too: answered in the app, it needs nobody.
       const st = states.get(host);
       if (m.state && st) {
