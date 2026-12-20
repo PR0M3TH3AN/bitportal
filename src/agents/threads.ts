@@ -186,6 +186,13 @@ export function threads(agents: Agents, settings: () => void) {
     if (json) try { preview.append(inkPreview(readDrawing(json))); } catch { /* still editing */ }
   }
 
+  // A native page action activates a row without the pointer-down that normally
+  // moves focus. Never carry a text connection into another conversation.
+  function releaseEditor() {
+    if (document.activeElement === draft) draft.blur();
+    else if (document.activeElement === search) search.blur();
+  }
+
   function expand(on: boolean) {
     panel.classList.toggle("expanded", on);
     const toggle = button("toggle");
@@ -277,6 +284,7 @@ export function threads(agents: Agents, settings: () => void) {
       agents.computers().some(v => v.host.pubkey === selected?.host && v.host.owner === owner && v.temporaryFiles && !v.trouble);
   }
   function clear() {
+    releaseEditor();
     removeFile();
     clearPreviews();
     peer.clear();
@@ -742,6 +750,7 @@ export function threads(agents: Agents, settings: () => void) {
     }
   };
   button("toggle").onclick = () => {
+    releaseEditor();
     if (!panel.classList.contains("expanded")) return showChat();
     if (mobileChat && atChat()) history.back();
     else expand(false);
@@ -1023,6 +1032,7 @@ export function threads(agents: Agents, settings: () => void) {
     }
   };
   const pause = () => {
+    releaseEditor();
     cancelChat();
     cancelGroups();
     generation++;
@@ -1057,6 +1067,15 @@ export function threads(agents: Agents, settings: () => void) {
       for (const b of filters) b.setAttribute("aria-pressed", String(b.dataset.kind === filter));
       clear();
       expand(false);
+    }
+    // An offline paired computer keeps its drafts. Forget them on unlink,
+    // even when another computer keeps the thread list open.
+    if (owner && (selected || drafts.size || pendingFiles.size)) {
+      const linked = new Set(agents.computers().filter(v => v.host.owner === owner).map(v => v.host.pubkey));
+      for (const map of [drafts, pendingFiles]) {
+        for (const key of map.keys()) if (!linked.has(key.slice(0, key.indexOf("/")))) map.delete(key);
+      }
+      if (selected && !linked.has(selected.host)) { clear(); expand(false); }
     }
     if (!visible && !panel.hidden) { library.reset(); clear(); groups.replaceChildren(); previousList = ""; expand(false); }
     panel.hidden = !visible;

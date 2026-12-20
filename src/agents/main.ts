@@ -140,7 +140,11 @@ setInterval(() => {
 }, 30_000);
 const resume = () => {
   // The browser can report offline even with a working relay connection.
-  if (!document.hidden && hooks.state.ready) home.agents.looking("resume");
+  if (!document.hidden && hooks.state.ready) {
+    // The account or grants may have changed while this panel was inactive.
+    up();
+    home.agents.looking("resume");
+  }
 };
 document.addEventListener("visibilitychange", resume);
 window.addEventListener("online", resume);
