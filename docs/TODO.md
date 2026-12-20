@@ -59,6 +59,9 @@ waits for. A finished item becomes `- [x]` in the pull request that finishes it.
 - [ ] Look at Hardware and jobs and a request card in BitBrowser and on a phone (no DOM test covers the layout).
 - [x] Show the shared backlog by area and status, set its roster (signed here), add items, mark them ready or done, release a claim, and start a session on the best computer with an item handed to it (nswp-agents D348, no keeper).
 - [ ] Check the backlog live: the roster signed by BitLogin's signer (kind 30441 may need its permission), the laptop and desktop as runners, an agent claims a ready item, a second is refused, one relay of three down, and Backlog with only one computer on. Waits for nswp-agents D348 hosts and mailboxes, and for BitRelay to take the backlog's kinds.
+- [x] Import the asks already written down, signed with the visitor's key and sent signed in as them, and keep the export as a private file on Blossom under their key, hourly while open (nswp-agents D349).
+- [ ] Check the import and the export live: BitLogin asks once for the backlog's kinds, about 680 items reach BitRelay under the owner's Plus plan, an export is kept on blossom.bitblocks.network and downloads again. Waits for the backlog's kinds to be allocated (nswp-agents D1, D349).
+- [ ] When BitLogin lets a site save into Files without a press, keep the export in a Files folder instead of its own note.
 - [ ] Read the backlog straight from the relays (read only, opened by the visitor's signer) when none of their computers is on.
 - [ ] Teach agents the request line: add it to the Sessions channel's and mailbox's instructions, or the owner's agent instructions. Waits for the owner's word.
 

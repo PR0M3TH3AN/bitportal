@@ -3,10 +3,18 @@
  * The visitor sets the roster here (which computers act for them, which agents may claim, the relays), signed by them. The visitor adds
  * items, marks them ready or done, releases a claim, and starts a session on the best computer with an item handed to it.
  * Every change is their press: nothing here acts on an item's words or an agent's proposal by itself.
+ *
+ * Their own key (the owner's word of 2026-12-19): the asks already written down are imported as items they sign, sent
+ * to the relays signed in as them, so their plan's allowance applies; and the export is kept as a private file on
+ * Blossom under their key, every hour while this page is open and they're signed in, or when they press for it. Both ask
+ * their sign-in address once for the backlog's kinds ("backlog" in session.ts), then sign without a window each time.
  */
-import { STATUSES, byArea, holderWords, readItem, readList, relayWords, rosterRelays, rosterTemplate, startText, type BacklogItem } from "../shared/agent-backlog.js";
+import { BITRELAY, STATUSES, askTemplate, byArea, holderWords, planWords, readImportPlan, readItem, readList, relayWords, rosterRelays, rosterTemplate, startText, type BacklogItem, type ImportPlan } from "../shared/agent-backlog.js";
+import { EXPORT_NOTE_D, dropExport, keepExport, readExportNote, restoreExport, type KeptExport } from "../shared/backlog-export.js";
+import { fetchNewest, publishSigned } from "../shared/backlog-publish.js";
 import type { Agents } from "../shared/agents.js";
-import { quietVault } from "../shared/session.js";
+import type { NostrEvent } from "@nswp/core";
+import { askFor, asks, quietVault } from "../shared/session.js";
 import { placeFor } from "./compute.js";
 
 const make = <K extends keyof HTMLElementTagNameMap>(tag: K, text = "", cls = ""): HTMLElementTagNameMap[K] => {
@@ -39,7 +47,7 @@ export function backlogView(agents: Agents, owner: () => string | null) {
   async function load(after?:string) {
     const request = ++sequence;
     const account = owner();
-    if (!after) drawRoster();
+    if (!after) drawRoster(), drawImport(), drawExport();
     say("Asking your computers…");
     const r = await agents.backlog?.({ op: "list", ...(after ? {after} : {}) });
     if (account !== owner() || request !== sequence || !dialog.open) return;
@@ -115,7 +123,7 @@ export function backlogView(agents: Agents, owner: () => string | null) {
   function itemRow(it: BacklogItem): HTMLElement {
     const row = make("details", "", `backlog-item status-${it.status.replace(" ", "-")}`);
     const sum = make("summary");
-    sum.append(make("span", it.title, "backlog-title"), make("small", ` · ${it.status} · P${it.priority}${it.claim ? ` · ${holderWords(it)}` : ""}${it.requester !== "owner" ? ` · proposed by ${it.requester.replace(/^agent /, "")}` : ""}`));
+    sum.append(make("span", it.title, "backlog-title"), make("small", ` · ${it.status}${it.state ? ` (was ${it.state})` : ""} · P${it.priority}${it.claim ? ` · ${holderWords(it)}` : ""}${it.requester !== "owner" ? ` · proposed by ${it.requester.replace(/^agent /, "")}` : ""}`));
     row.append(sum);
     if (it.body) row.append(make("p", it.body));
     if (it.checks.length) {
@@ -151,7 +159,7 @@ export function backlogView(agents: Agents, owner: () => string | null) {
   function draw() {
     const shown = items.filter((i) => (!area.value || i.area === area.value) && (!state.value || i.status === state.value));
     const out: HTMLElement[] = [];
-    if (!items.length) out.push(make("p", "No items yet. Set who takes part, then add one below, or import the asks already written (nswp-agents backlog-import.mjs)."));
+    if (!items.length) out.push(make("p", "No items yet. Set who takes part, then add one below, or import the asks already written down."));
     for (const [name, list] of byArea(shown)) {
       const sec = make("section");
       sec.append(make("h3", `${name} · ${list.filter((i) => i.status !== "done").length} open`));
@@ -246,6 +254,7 @@ export function backlogView(agents: Agents, owner: () => string | null) {
       const chosen = [...box.querySelectorAll<HTMLInputElement>("input[name=agent]:checked")].map((c) => ({ pubkey: c.value, name: c.dataset.name ?? "agent" }));
       save.disabled = true;
       try {
+        if (!(await backlogAllowed())) return say("Your sign-in address needs to let BitPortal sign the backlog's events first. Nothing was saved.");
         const vault = await quietVault(me);
         if (!vault) return say("Your sign-in address isn't letting BitPortal sign for you just now.");
         const event = await vault.sign(rosterTemplate({ runners, agents: chosen, relays: r, leaseMinutes: Number(lease.value), settleSeconds: 10, mostClaims: Number(claims.value) }, Date.now() / 1000));
@@ -261,6 +270,165 @@ export function backlogView(agents: Agents, owner: () => string | null) {
     out.push(make("h3", "Relays"), relays, note, lease, claims, save);
     box.replaceChildren(...out);
   }
+
+  /** Their sign-in address lets BitPortal sign the backlog's kinds: asked once, in its own window, on their press. */
+  async function backlogAllowed(): Promise<boolean> {
+    if (asks().includes("backlog")) return true;
+    return (await askFor("backlog")) === "allowed";
+  }
+
+  // ---- The asks already written down, imported signed with their own key ----
+  const importer = dialog.querySelector<HTMLDetailsElement>("#backlog-import")!;
+  let plan: ImportPlan | null = null;
+  function drawImport() {
+    const box = importer.querySelector<HTMLDivElement>("div")!;
+    const out: HTMLElement[] = [make("p", "Each docs/backlog page and each open line of docs/TODO.md in your computers' repositories becomes a proposed item, with how it stood (done, in progress, on hold, asked or open). Nothing is ready until you mark it. You sign them, so they count against your own relay plan.")];
+    const words = make("p");
+    const count = button("Count them first", async () => {
+      count.disabled = true;
+      words.textContent = "Counting…";
+      plan = await planAll();
+      count.disabled = false;
+      if (!plan) return void (words.textContent = lastWhy || "No computer answered.");
+      words.textContent = `${planWords(plan)} From ${plan.repos.length} repositor${plan.repos.length === 1 ? "y" : "ies"}.`;
+      go.hidden = !plan.total;
+      go.textContent = `Import ${plan.total}, signed by you`;
+    });
+    const go = button("Import", () => importAll(words, go));
+    go.hidden = true;
+    out.push(count, words, go);
+    box.replaceChildren(...out);
+  }
+  let lastWhy = "";
+  async function planAll(): Promise<ImportPlan | null> {
+    const first = await agents.backlog?.({ op: "import-plan" });
+    const p = first?.ok ? readImportPlan(first.content) : null;
+    if (!p) return (lastWhy = first?.why || "The answer couldn't be read."), null;
+    for (let next = p.next, pages = 0; next !== null && pages < 60; pages++) {
+      const more = await agents.backlog?.({ op: "import-plan", from: next });
+      const m = more?.ok ? readImportPlan(more.content) : null;
+      if (!m) return (lastWhy = more?.why || "A page of the count didn't come."), null;
+      p.items.push(...m.items);
+      next = m.next;
+    }
+    return p;
+  }
+  async function importAll(words: HTMLElement, go: HTMLButtonElement) {
+    const me = owner();
+    if (!me || !plan?.items.length) return;
+    go.disabled = true;
+    try {
+      if (!(await backlogAllowed())) return void (words.textContent = "Your sign-in address needs to let BitPortal sign the backlog's events first. Nothing was imported.");
+      const vault = await quietVault(me);
+      if (!vault) return void (words.textContent = "Your sign-in address isn't letting BitPortal sign for you just now.");
+      // Signed first, a few at a time: the sign-in address counts what it signs a minute, so a refusal waits and tries again.
+      const signed: NostrEvent[] = [];
+      const base = Math.floor(Date.now() / 1000) - plan.items.length;
+      for (const [n, ask] of plan.items.entries()) {
+        let e: NostrEvent | null = null;
+        for (let tries = 0; !e && tries < 6; tries++) {
+          try {
+            e = await vault.sign(askTemplate(ask, plan.readers, base + n));
+          } catch {
+            words.textContent = `Signed ${signed.length} of ${plan.items.length}. Your sign-in address asked to slow down; going on in a moment…`;
+            await new Promise((r) => setTimeout(r, 20_000));
+          }
+        }
+        if (!e) return void (words.textContent = `Your sign-in address stopped signing after ${signed.length}. Nothing was sent; press Import again to try.`);
+        signed.push(e);
+        if (n % 20 === 0) words.textContent = `Signed ${signed.length} of ${plan.items.length}…`;
+      }
+      // Then to each of the roster's relays, signed in as them, BitRelay first.
+      const relays = [...plan.relays].sort((a, b) => Number(b === BITRELAY) - Number(a === BITRELAY));
+      const said: string[] = [];
+      for (const url of relays) {
+        const r = await publishSigned(url, signed, vault, { each: (done) => done % 20 === 0 && (words.textContent = `${new URL(url).host}: ${done} of ${signed.length} sent…`) });
+        said.push(`${new URL(url).host} took ${r.took}${r.stopped ? ` and stopped: ${r.stopped}` : ""}`);
+      }
+      words.textContent = `${said.join(". ")}. They're proposed items now; mark the ones you want worked on ready.`;
+      plan = null;
+      go.hidden = true;
+      await load();
+    } finally {
+      go.disabled = false;
+    }
+  }
+
+  // ---- The export: a private file on Blossom, under their key ----
+  const exporter = dialog.querySelector<HTMLDetailsElement>("#backlog-export")!;
+  const exportWords = make("p");
+  let kept: KeptExport[] = [];
+  let exporting = false;
+  function drawExport() {
+    const box = exporter.querySelector<HTMLDivElement>("div")!;
+    const now = button("Keep a copy now", () => exportNow(true));
+    const get = button("Download the newest copy", () => downloadNewest());
+    box.replaceChildren(make("p", "A copy of the whole backlog, sealed so only you can open it, kept on BitRelay's file host under your own account. It's kept every hour while this page is open and you're signed in, when something changed, with the last three copies kept."), now, get, exportWords);
+  }
+  async function noteFrom(relays: readonly string[], me: string): Promise<NostrEvent | null> {
+    for (const url of [BITRELAY, ...relays.filter((u) => u !== BITRELAY)]) {
+      const n = await fetchNewest(url, { kinds: [30078], authors: [me], "#d": [EXPORT_NOTE_D] });
+      if (n) return n;
+    }
+    return null;
+  }
+  async function exportNow(pressed: boolean) {
+    const me = owner();
+    if (!me || exporting) return;
+    if (!pressed && !asks().includes("backlog")) return; // the hourly copy never opens a window by itself
+    exporting = true;
+    try {
+      if (pressed && !(await backlogAllowed())) return void (exportWords.textContent = "Your sign-in address needs to let BitPortal keep files for the backlog first.");
+      const vault = await quietVault(me);
+      if (!vault) return void (exportWords.textContent = "Your sign-in address isn't letting BitPortal sign for you just now.");
+      const first = await agents.backlog?.({ op: "export", part: 0 });
+      if (!first?.ok) return void (exportWords.textContent = `No copy kept: ${first?.why || "no computer answered"}.`);
+      const c = first.content as { text?: unknown; parts?: unknown; token?: unknown; items?: unknown; relays?: unknown };
+      let text = typeof c.text === "string" ? c.text : "";
+      const parts = typeof c.parts === "number" ? Math.min(c.parts, 60) : 1;
+      for (let part = 1; part < parts; part++) {
+        const more = await agents.backlog?.({ op: "export", part, token: c.token });
+        if (!more?.ok || typeof more.content.text !== "string") return void (exportWords.textContent = "No copy kept: a part of the export didn't come.");
+        text += more.content.text;
+      }
+      const relays = (Array.isArray(c.relays) ? c.relays : []).filter((u): u is string => typeof u === "string" && u.startsWith("wss://"));
+      kept = await readExportNote(await noteFrom(relays, me), vault);
+      const r = await keepExport(text, typeof c.items === "number" ? c.items : 0, kept, vault);
+      if (r.unchanged) return void (exportWords.textContent = `Nothing changed since the copy kept ${when(kept[0]!.at)}.`);
+      let took = 0;
+      for (const url of relays.length ? relays : [BITRELAY]) took += (await publishSigned(url, [r.note], vault)).took;
+      if (!took) return void (exportWords.textContent = "The copy is on the file host, but no relay took the note that says where. It'll try again next hour.");
+      kept = r.kept;
+      for (const old of r.drop) await dropExport(old, vault).catch(() => false);
+      exportWords.textContent = `A copy of ${kept[0]!.items} items was kept ${when(kept[0]!.at)}.`;
+    } catch (err) {
+      exportWords.textContent = `No copy kept: ${err instanceof Error ? err.message : "it didn't work"}.`;
+    } finally {
+      exporting = false;
+    }
+  }
+  async function downloadNewest() {
+    const me = owner();
+    if (!me) return;
+    const vault = await quietVault(me);
+    if (!vault) return void (exportWords.textContent = "Your sign-in address isn't letting BitPortal open your files just now.");
+    try {
+      kept = await readExportNote(await noteFrom([], me), vault);
+      if (!kept[0]) return void (exportWords.textContent = "No copy has been kept yet.");
+      const text = await restoreExport(kept[0]);
+      const a = make("a");
+      a.href = URL.createObjectURL(new Blob([text], { type: "application/json" }));
+      a.download = `backlog-${new Date(kept[0].at * 1000).toISOString().slice(0, 16).replace(":", "")}.json`;
+      a.click();
+      setTimeout(() => URL.revokeObjectURL(a.href), 10_000);
+      exportWords.textContent = `The copy kept ${when(kept[0].at)} is downloaded.`;
+    } catch (err) {
+      exportWords.textContent = `It couldn't be opened: ${err instanceof Error ? err.message : "unknown"}.`;
+    }
+  }
+  const when = (at: number): string => new Date(at * 1000).toLocaleString();
+  // Every hour while this page is open: only when they've allowed the backlog's kinds before and are signed in.
+  setInterval(() => void exportNow(false), 60 * 60 * 1000);
 
   return {
     reset() {
