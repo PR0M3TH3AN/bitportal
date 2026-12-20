@@ -192,3 +192,32 @@ it("reports a consumed ID with no acknowledgement without resubmitting it", asyn
   expect(answer).toHaveBeenCalledOnce();
   expect(say).toHaveBeenCalledWith("Response not confirmed. Check the computer.");
 });
+
+it("offers headset usage and copy for the current session without making a provider turn", async () => {
+  const {createControls}=await import("nswp-sdk/ui");
+  const {addAgentsControls}=await import("../src/shared/agents-controls.js");
+  const controls=createControls({title:"Room"});
+  const account="a".repeat(64), host="b".repeat(64);
+  const session={id:"target",kind:"codex",can:["send"],title:"Review",folder:"room",state:"idle",updated:1};
+  const computer={pubkey:host,owner:account,name:"PC",addedAt:10};
+  const send=vi.fn(), ask=vi.fn().mockResolvedValue({ok:true,content:{usage:{at:1,windows:[]}}});
+  const copy=vi.fn().mockResolvedValue(undefined);
+  const agents={
+    computers:()=>[{host:computer,state:{host:"PC",sessions:[session],missing:{}},codexUsage:true}],
+    session:()=>session, detail:()=>({}), send, ask, onChange:vi.fn(),start:vi.fn(),asking:()=>0,
+    asks:()=>null,offers:()=>[],lines:()=>[{who:"agent",key:"reply",text:"Result",at:1}],
+    earlier:()=>false,looking:vi.fn(),open:vi.fn(),
+  } as unknown as Agents;
+  vi.stubGlobal("navigator",{clipboard:{writeText:copy}});
+  try {
+    addAgentsControls(controls,{agents,pubkey:()=>account,allowed:()=>true,allow:()=>"",now:()=>1000,presenting:()=>true});
+    expect(controls.run("agents-s-"+host+"-target")).toBe(true);
+    await Promise.resolve();
+    expect(controls.run("agents-copy-reply")).toBe(true);
+    expect(controls.run("agents-usage-refresh")).toBe(true);
+    await Promise.resolve();
+    expect(ask).toHaveBeenCalledExactlyOnceWith(computer,"usage",{},15000);
+    expect(copy).toHaveBeenCalledExactlyOnceWith("Result");
+    expect(send).not.toHaveBeenCalled();
+  } finally { vi.unstubAllGlobals(); }
+});

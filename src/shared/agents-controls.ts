@@ -1,3 +1,5 @@
+import { allowance, readUsage, type Usage } from "./agent-usage.js";
+import { machineLine } from "./agent-compute.js";
 import { exportActions } from "../agents/downloads.js";
 import { commands, runCommand, slash } from "./agent-commands.js";
 /**
@@ -168,6 +170,23 @@ export function addAgentsControls(controls: Controls, o: AgentsTabOptions): Agen
     const remote = a.session(host,session)?.remote;
     const nameOf = () => a.session(host, session)?.title || "A session";
     const computer = () => a.computers().find((c) => c.host.pubkey === host);
+    let latestUsage: Usage | undefined;
+    let checkingUsage = false;
+    const refreshUsage = async () => {
+      const view=computer(), current=open, account=o.pubkey();
+      if (!view?.codexUsage || view.trouble || !current || !account || view.host.owner!==account ||
+          current.conversation!==conversation || checkingUsage || !o.allowed()) return;
+      const live = () => open===current && o.pubkey()===account && !quiet() && o.allowed() &&
+        computer()?.host.addedAt===view.host.addedAt;
+      checkingUsage=true;
+      try {
+        const response=await a.ask(view.host,"usage",{},15000);
+        if (!live()) return;
+        latestUsage=response.ok ? readUsage(response.content.usage) : undefined;
+        controls.say(allowance(latestUsage).text);
+      } catch { if (live()) controls.say("Couldn’t refresh subscription usage."); }
+      finally { checkingUsage=false; if (live()) refresh(); }
+    };
     // Keep only this session's text and avoid lexing the history on every HUD redraw.
     const cached = new WeakMap<object, { raw: string; text: string }>();
     const source = (line: { who:string; text:string }) => attachmentSummary(line)
@@ -201,7 +220,10 @@ export function addAgentsControls(controls: Controls, o: AgentsTabOptions): Agen
       const target = open;
       const s = a.session(host,session);
       if (!s || !target || target.conversation!==conversation || wasMe!==o.pubkey() || !o.allowed() || remote!==s.remote) return;
-      return commands({session:s,detail:a.detail?.(host,session) ?? {},model:target.model,steering:target.steer,
+      const detail = a.detail?.(host,session) ?? {};
+      const usage = latestUsage && latestUsage.at >= (detail.usage?.at ?? 0) ? latestUsage : detail.usage;
+      return commands({session:s,detail:{...detail,usage},model:target.model,steering:target.steer,
+        refreshUsage:computer()?.codexUsage && !computer()?.trouble && !checkingUsage ? refreshUsage : undefined,
         writable:s.can.includes("send"), earlier:a.earlier(host,session),
         previous:()=>void a.showEarlier(host,session), refresh:()=>void a.open(host,session),
         delivery:value=>{ target.steer=value || undefined; }, select:value=>{ target.model=value || undefined; }});
@@ -636,6 +658,31 @@ export function addAgentsControls(controls: Controls, o: AgentsTabOptions): Agen
       const ref = target.host + "/" + target.session;
       if (o.presenting() && !review && !offer) {
         launchButton();
+        const current = () => open===target && o.pubkey()===me && !quiet() && o.allowed() && o.presenting();
+        const menu = target.commandMenu();
+        for (const name of ["/usage", "/usage refresh"]) {
+          if (menu?.items.some(item=>item.name===name)) add({
+            id:id+"-"+name.slice(1).replace(" ","-"),icon:"list",label:name==="/usage" ? "Subscription usage" : "Refresh usage",
+            act:()=>{if(current()) controls.say(target.execute(name).said);},
+          });
+        }
+        const computer=computers.find(v=>v.host.pubkey===target.host);
+        if (computer?.resources) add({id:id+"-hardware",icon:"list",label:"Computer details",act:()=>{
+          if (!current()) return;
+          const v=a.computers().find(v=>v.host.pubkey===target.host && v.host.addedAt===computer.host.addedAt);
+          if (v?.resources) controls.say(machineLine(v.host.name,v.resources),v.resources.running.jobs+" jobs running");
+        }});
+        for (const agent of [true,false]) {
+          const latest=()=>target.paneLines().reverse().find(l=>(agent ? l.agent : l.outgoing) && !!l.text);
+          const line=latest();
+          if (!line) continue;
+          add({id:id+(agent ? "-copy-reply" : "-copy-sent"),icon:"list",
+            label:agent ? "Copy last reply" : "Copy my last message",act:async()=>{
+              if (!current() || latest()?.key!==line.key || latest()?.text!==line.text) return;
+              try { await navigator.clipboard.writeText(line.text); if (current()) controls.say("Copied"); }
+              catch { if (current()) controls.say("Clipboard unavailable here."); }
+            }});
+        }
         if (launch) add({id:id+"-continue-in", icon:"chat", label:"Continue in…", act:()=>launch.begin(me,target)});
         const models = target.commandMenu()?.items.filter(item => item.name.startsWith("/model ")) ?? [];
         if (models.length) add({
