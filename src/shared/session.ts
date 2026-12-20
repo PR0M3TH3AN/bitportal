@@ -194,6 +194,8 @@ export interface SignInState {
   name?: string;
   /** When what they allowed stops, in seconds. */
   until?: number;
+  /** BitLogin alone decides whether a grant survives navigation. */
+  remembered?: boolean;
   /** They allowed this site before, for less than it now asks: they have to be asked again. */
   needsMore?: boolean;
   /** Whether the sign-in address will show a visitor what this site asked for. Left out by one too old to say. */
@@ -714,6 +716,11 @@ export function signInFromPhone(): { opened: boolean; done: Promise<boolean> } |
   } catch {
     return null;
   }
+}
+
+export function visitOnly(account: string): boolean {
+  const current = made?.state();
+  return !!current?.signedIn && current.pubkey === account && current.remembered === false;
 }
 
 /**

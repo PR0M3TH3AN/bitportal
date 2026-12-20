@@ -1,3 +1,4 @@
+import { readUsage, type Usage } from "./agent-usage.js";
 /**
  * BitPortal Agents: the messages between the visitor's panel and the host on each of their computers (NSWP
  * docs/plans/bitportal-agents.md; nswp-agents docs/plans/agents-hosts.md, section 2, and its
@@ -14,13 +15,16 @@ import { getEventHash, isHex64, type UnsignedEvent } from "@nswp/core";
 
 export const AGENTS_KIND = 24140;
 /** What the panel asks of a host. `open` is a session's live words (phase 3 on the hosts' list, brought forward). */
-export type AgentVerb = "list" | "send" | "wake" | "open" | "pair" | "unpair" | "status";
+export type AgentVerb = "list" | "send" | "wake" | "open" | "pair" | "unpair" | "status" | "start" | "resources" | "jobs" | "run" | "cancel" | "backlog" | "steer" | "dictate" | "usage";
 /**
  * `pair` {code}: the one-time code a host with no owner showed, taken from any key while it lasts; the key that sends
  * a good one becomes its owner. `unpair` {}: the owner lets it go. `status` {}: its version, name and relays
- * (nswp-agents A1, agreed 2026-12-17).
+ * (nswp-agents A1, agreed 2026-12-17). `start` {kind, folder, text, autonomy}: a new session on that computer (nswp-agents
+ * D338). `resources` {}, `jobs` {}, `run` {job}, `cancel` {run}: what it has, and the visitor's named jobs (nswp-agents
+ * D346, protocol 4; agent-compute.ts reads the answers). `backlog` {op, ...}: the shared backlog, to the computer that
+ * keeps it (nswp-agents D347, protocol 5; agent-backlog.ts reads the answers).
  */
-export const AGENT_VERBS: readonly AgentVerb[] = ["list", "send", "wake", "open", "pair", "unpair", "status"];
+export const AGENT_VERBS: readonly AgentVerb[] = ["list", "send", "wake", "open", "pair", "unpair", "status", "start", "resources", "jobs", "run", "cancel", "backlog", "steer", "dictate", "usage"];
 /** What a host says back. */
 export type ReplyVerb = "state" | "result" | "messages";
 const REPLY_VERBS: readonly ReplyVerb[] = ["state", "result", "messages"];
@@ -104,6 +108,8 @@ export interface AgentTurn {
   interrupted: boolean;
 }
 export interface ThreadDetail {
+  steerTurn?: string;
+  usage?: Usage;
   model?: string;
   models?: string[];
   suggestion?: string;
@@ -306,7 +312,9 @@ export function readMessages(c: Record<string, unknown>): HostMessages | null {
   const models = Array.isArray(c.models) ? [...new Set(c.models.filter(valid).slice(0, 20))] : [];
   const suggestion = !c.before && !c.why && turns.at(-1)?.who === "agent" && (state === "idle" || state === "stopped") &&
     typeof c.suggestion === "string" && c.suggestion.length <= 1000 ? plainText(c.suggestion, 1000) : "";
-  return { ...(valid(c.model) ? { model: c.model } : {}), ...(models.length ? { models } : {}), ...(suggestion ? { suggestion } : {}),
+  const usage = readUsage(c.usage);
+  const steerTurn = state === "working" && typeof c.steerTurn === "string" && /^[a-zA-Z0-9_-]{1,128}$/.test(c.steerTurn) ? c.steerTurn : "";
+  return { ...(usage ? {usage} : {}), ...(steerTurn ? {steerTurn} : {}), ...(valid(c.model) ? { model: c.model } : {}), ...(models.length ? { models } : {}), ...(suggestion ? { suggestion } : {}),
     session: c.session, at: typeof c.at === "number" && Number.isFinite(c.at) ? Math.floor(c.at) : 0, state, turns, earlier: count(c.earlier, 1e6), older: count(c.older, Number.MAX_SAFE_INTEGER), before: count(c.before, Number.MAX_SAFE_INTEGER), why: plainWords(c.why, 300) };
 }
 
@@ -320,6 +328,7 @@ export const kindWords = (k: AgentSession["kind"]): string => (k === "claude" ? 
 
 /** How a delivery step reads, for the visitor's own words to a session. */
 export function deliveryWords(r: HostResult): string {
+  if (r.ok && r.delivery === "steered") return "Codex accepted the message in its active turn.";
   if (!r.ok && r.delivery === "unknown") return "Delivery uncertain. Check the conversation before retrying.";
   if (!r.ok) return r.why ? `Not sent: ${r.why}` : "Not sent.";
   const step =

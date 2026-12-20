@@ -18,6 +18,8 @@
     "previews": "node scripts/mirror-previews.mjs",
     "previews:check": "node scripts/mirror-previews.mjs --check",
     "shell-menu:on": "node scripts/check-shell-menu.mjs",
+    "check:agents": "sh scripts/heavy.sh vitest run test/agent test/conversation.test.ts test/sync.test.ts",
+    "trial:agents:chat": "sh scripts/heavy.sh node trials/agents.mjs --chat-only",
     "trial": "sh scripts/heavy.sh node",
     "compare-headers": "node scripts/compare-headers.mjs",
     "deploy": "node scripts/deploy.mjs"

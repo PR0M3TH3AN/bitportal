@@ -15,10 +15,12 @@
 <link rel="stylesheet" href="/agents.css">
 </head>
 <body class="walk agents-page">
+<p id="checking" role="status" hidden>Checking BitLogin…</p>
 <main id="setup" class="agents-page-menu" hidden>
   <section aria-labelledby="heading">
     <h1><span class="glyph" aria-hidden="true"></span><span id="heading">Agents</span></h1>
     <p id="intro"></p>
+    <p id="visit-only" hidden>BitLogin granted access for this visit. Keep this tab open. Next time, choose Remember on a trusted device if available. A locked account or blocked storage can limit access to one visit.</p>
     <div id="actions"></div>
     <p id="feedback" role="status"></p>
   </section>
@@ -36,7 +38,9 @@
     <input type="search" id="search" placeholder="Search threads" aria-label="Search threads">
     <div id="groups"></div>
     <details id="copies" hidden><summary>Agent messages</summary><small>Signed copies. Check the sender before trusting a message.</small><div></div></details>
-    <button id="computers">Computers</button>
+    <button id="computers">Computers<small id="visit-badge" hidden> · This visit only</small></button>
+    <button id="hardware">Hardware and jobs</button>
+    <button id="backlog-open">Backlog</button>
   </aside>
   <section id="chat" aria-label="Conversation">
     <header>
@@ -45,7 +49,10 @@
       </button>
       <div><strong id="title">Choose a thread</strong><div id="detail"></div></div>
     </header>
-    <div id="recent" hidden><span role="status"></span><button type="button" hidden>Retry</button></div>
+    <div id="activity">
+      <div id="allowance" role="status" hidden><span></span> <button id="refresh-usage" type="button" hidden>Refresh usage</button></div>
+      <div id="recent" hidden><span role="status"></span><button type="button" hidden>Retry</button></div>
+    </div>
     <div id="record" tabindex="0" aria-label="Message history">
       <button id="earlier" hidden>Show earlier</button>
       <div id="lines"></div>
@@ -61,13 +68,16 @@
         <button type="button" id="accept">Send</button>
       </div>
       <form hidden>
+        <select id="delivery" aria-label="Delivery mode" hidden><option value="queue">Queue</option><option value="steer">Steer current turn</option></select>
         <select id="model" aria-label="Model for the next message" hidden></select>
         <section id="drawing" aria-label="Drawing preview"></section>
         <div id="outgoing" class="attachment" hidden></div>
-        <textarea rows="2" id="draft" aria-label="Message" placeholder="Message"></textarea>
+        <button id="local-voice" type="button" hidden>Dictate on computer</button>
+        <small id="voice-help" role="status"></small>
+        <textarea rows="2" aria-describedby="voice-help" id="draft" aria-label="Message" placeholder="Message"></textarea>
         <div>
-          <input id="file" type="file" accept=".txt,.md,.json,.png,.jpeg,.jpg,.webp,.gif,.mp3,.wav,.webm,.m4a,.ogg,.mp4" hidden>
-          <button type="button" id="attach" aria-label="Attach a file or Forge drawing" title="Pictures, audio or video under 2 MB, text or a Forge drawing">
+          <input id="file" type="file" accept=".txt,.md,.json,.svg,.obj,.png,.jpeg,.jpg,.webp,.gif,.mp3,.wav,.webm,.m4a,.ogg,.mp4" hidden>
+          <button type="button" id="attach" aria-label="Attach a file or Forge drawing" title="Pictures, audio or video under 2 MB, text, small SVG or OBJ files, or a Forge drawing">
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v16M4 12h16"/></svg>
           </button>
           <button type="button" id="voice">
@@ -79,6 +89,33 @@
       </form>
     </footer>
   </section>
+  <dialog id="compute" aria-labelledby="compute-title">
+    <h2 id="compute-title">Hardware and jobs</h2>
+    <p class="compute-intro">What each computer has, the jobs you named on them, and a new session on the best one. Nothing runs until you press.</p>
+    <div id="compute-body"></div>
+    <p id="compute-status" role="status"></p>
+    <form method="dialog"><button type="button" id="compute-refresh">Refresh</button><button>Close</button></form>
+  </dialog>
+  <dialog id="backlog" aria-labelledby="backlog-title">
+    <h2 id="backlog-title">Backlog</h2>
+    <p class="compute-intro">Shared by your computers and agents on your relays. Agents can take only items you mark ready, one agent each.</p>
+    <details id="backlog-roster"><summary>Who takes part</summary><div></div></details>
+    <div class="backlog-filters"><select id="backlog-area" aria-label="Area"></select><select id="backlog-state" aria-label="Status"></select></div>
+    <div id="backlog-body"></div>
+    <details id="backlog-new"><summary>Add an item</summary>
+      <form id="backlog-add">
+        <label>Title<input name="title" maxlength="160" required></label>
+        <label>Area<input name="area" maxlength="40" placeholder="Forge, BitLogin, worlds"></label>
+        <label>Priority<select name="priority"><option value="0">0, most urgent</option><option value="1">1</option><option value="2" selected>2</option><option value="3">3</option></select></label>
+        <label>What it is<textarea name="body" rows="3" maxlength="4000"></textarea></label>
+        <label>Done when (one check a line)<textarea name="checks" rows="3"></textarea></label>
+        <label><input type="checkbox" name="ready"> Ready for agents now</label>
+        <button>Add</button>
+      </form>
+    </details>
+    <p id="backlog-status" role="status"></p>
+    <form method="dialog"><button type="button" id="backlog-refresh">Refresh</button><button>Close</button></form>
+  </dialog>
   <dialog id="consult" aria-labelledby="peer-title">
     <h2 id="peer-title">Ask another agent</h2>
     <label>Send to<select aria-label="Destination thread"></select></label>

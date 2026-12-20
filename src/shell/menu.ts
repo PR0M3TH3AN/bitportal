@@ -390,6 +390,7 @@ export function startMenu(o: ShellMenuOptions): ShellMenu {
     view: { value: () => shown(below.port.view(), below.origin, below.world ? below.world.title : null) },
   }) as typeof below.port;
   const menu = mountMenu(port, { parent: place });
+  agentsHere.tab.mount(menu);
   sheetOpen = () => menu.open;
   setInterval(() => {
     // Losing the last thread on sign-out can dismiss chat without a close button press.

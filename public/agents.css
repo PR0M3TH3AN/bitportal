@@ -163,6 +163,18 @@
 #threads .attachment :is(img,video,audio) { display: block; max-width: 100%; max-height: 16dvh; margin-block: 5px; }
 #threads .attachment a { display: block; color: inherit; }
 #threads .attachment button { min-height: 44px; }
+#threads :is(.file-card,#outgoing):not([hidden]) {
+  display:grid; grid-template-columns:minmax(0,1fr) auto; gap:3px 10px; align-items:center;
+  border:1px solid #416054; border-radius:10px; background:#0d201f; padding:9px 12px; margin:6px 0;
+}
+#threads :is(.file-card,#outgoing) > * { grid-column:1; min-width:0; }
+#threads :is(.file-card,#outgoing) > strong { color:var(--lit); font-size:1em; }
+#threads :is(.file-card,#outgoing) > small { font-size:.9em; color:var(--quiet); }
+#threads :is(.file-card,#outgoing) > img { grid-column:2; grid-row:1/5; width:72px; height:64px; object-fit:contain; border-radius:5px; }
+#threads #outgoing > button { grid-column:2; grid-row:5; padding:4px 6px; min-height:34px; color:var(--lit); }
+#lines article:has(.file-card) { width:min(100%,360px); }
+#threads .file-card { width:100%; }
+#threads .attachment a { overflow-wrap:anywhere; }
 
 #threads #new-group { margin-left: auto; padding: 4px; color: var(--lit); font-size: 15px; }
 #groups .entry { display: grid; grid-template-columns: minmax(0,1fr) 44px; align-items: center; }
@@ -225,5 +237,49 @@
 .prose .right { text-align: right; }
 .prose .center { text-align: center; }
 .prose :is(pre,.table-scroll) { overscroll-behavior-inline: contain; }
-#threads button.copy-message { display: block; color: var(--quiet); font-size: 15px; padding: 4px 0; min-height: 38px; }
-#threads button.copy-message:hover { color: var(--lit); }
+.prose .art figcaption { font-size: .85em; color: var(--quiet); }
+
+#checking { margin: 20vh auto; text-align: center; color: #afbfca; }
+#setup #visit-only { border-left: 2px solid var(--bitportal-accent); padding-left: 12px; font-size: .92em; }
+/* Hardware and jobs (nswp-agents D346), and an agent's request under its reply. */
+#compute, #backlog { margin: auto; width: min(94vw, 640px); max-height: 92dvh; padding: 20px; overflow: auto; border: 1px solid #455964; border-radius: 14px; color: inherit; background: var(--bitportal-surface); }
+#compute::backdrop, #backlog::backdrop { background: #000a; }
+#compute h2 { font-size: 21px; margin: 0 0 8px; }
+#compute h3 { font-size: 17px; margin: 16px 0 6px; }
+#compute p, #compute small { color: var(--quiet); }
+#compute small { display: inline; font-size: 14px; }
+#compute section { border-top: 1px solid #2c3c47; padding-top: 4px; }
+#compute .compute-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin: 6px 0; }
+#threads #compute :is(select, textarea) { display: block; margin: 8px 0; padding: 10px; width: 100%; background: var(--bitportal-raised); color: inherit; font: inherit; border: 1px solid #394e5d; }
+#compute label { display: block; margin: 8px 0; }
+#compute input { accent-color: var(--lit); }
+#compute pre, .agent-request pre { max-height: 220px; overflow: auto; padding: 8px; font-size: 13px; white-space: pre-wrap; background: var(--bitportal-raised); border-radius: 8px; }
+#compute form { display: flex; justify-content: flex-end; gap: 12px; margin-top: 12px; }
+#compute-status:empty { display: none; }
+.agent-request { margin-top: 10px; padding: 10px 12px; border: 1px solid #455964; border-left: 3px solid var(--lit); border-radius: 10px; }
+.agent-request p { margin: 4px 0; }
+.agent-request small { display: block; margin: 4px 0 8px; color: var(--quiet); }
+.agent-request button + button { margin-left: 12px; }
+#backlog h2 { font-size: 21px; margin: 0 0 8px; }
+#backlog h3 { font-size: 17px; margin: 16px 0 6px; }
+#backlog p, #backlog small { color: var(--quiet); }
+#backlog .backlog-filters { display: flex; gap: 10px; }
+#threads #backlog :is(select, textarea, input:not([type=checkbox])) { display: block; margin: 6px 0; padding: 10px; width: 100%; background: var(--bitportal-raised); color: inherit; font: inherit; border: 1px solid #394e5d; }
+#backlog .backlog-item { margin: 6px 0; padding: 8px 10px; border: 1px solid #2c3c47; border-radius: 10px; }
+#backlog .backlog-item summary { cursor: pointer; }
+#backlog .status-ready { border-left: 3px solid var(--lit); }
+#backlog .status-done .backlog-title { text-decoration: line-through; opacity: 0.7; }
+#backlog .backlog-actions { display: flex; flex-wrap: wrap; gap: 8px 14px; margin-top: 8px; }
+#backlog label { display: block; margin: 8px 0; }
+#backlog form[method=dialog] { display: flex; justify-content: flex-end; gap: 12px; margin-top: 12px; }
+#backlog-status:empty { display: none; }
+
+#threads button.copy-message, #threads button#local-voice {display:block;color:var(--quiet);font-size:15px;padding:4px 0;min-height:38px}
+#threads button.copy-message:hover, #threads button#local-voice {color:var(--lit)}
+#threads button#local-voice[hidden], #threads #delivery[hidden], #allowance[hidden] {display:none}
+#allowance {font-size:14px;color:var(--quiet);padding:4px 16px;overflow-wrap:anywhere}
+#allowance.limited {color:#ffba7d;font-weight:600}
+#threads #delivery {background:var(--bitportal-raised);color:inherit;padding:8px;border:1px solid var(--hairline);max-width:100%}
+#voice-help:not(:empty) {display:block;color:var(--lit);padding:6px 2px}
+#threads #refresh-usage {min-height:32px;padding:3px 9px;font-size:inherit}
+#threads #refresh-usage[hidden] {display:none}

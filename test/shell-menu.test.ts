@@ -329,7 +329,12 @@ describe("the room is under the visitor's menu too, and fills its own tabs throu
 
   it("keeps one menu, never two: its own only where nobody above has it, asked again each time its own is mounted", async () => {
     const room = await read("src/walk/main.ts");
-    expect(room).toContain("const hud = keepMenu(controls, above, (only) => mountMenu(portHere(controls), only ? { only } : {}));");
+    expect(room).toContain(`const hud = keepMenu(controls, above, (only) => {
+    const menu = mountMenu(portHere(controls), only ? { only } : {});
+    if (!only) attachAgents?.(menu);
+    return menu;
+  });`);
+    expect(room).toContain("if (hud.own) attachAgents(hud.own);");
     // And the room doesn't wait for the answer before it starts: with nobody above having the menu, it is no slower.
     expect(room).not.toContain("await hud.ready");
     // Nothing else in the room mounts a menu.

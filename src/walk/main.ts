@@ -597,7 +597,12 @@ async function start(): Promise<void> {
   });
   // One menu, never two (the kit's menu-keeper): the room's own where nobody above has it; none where the page
   // above has; and asked again each time the room's own is mounted, so one that arrives late is put away unseen.
-  const hud = keepMenu(controls, above, (only) => mountMenu(portHere(controls), only ? { only } : {}));
+  let attachAgents: ((menu: ReturnType<typeof mountMenu>) => void) | undefined;
+  const hud = keepMenu(controls, above, (only) => {
+    const menu = mountMenu(portHere(controls), only ? { only } : {});
+    if (!only) attachAgents?.(menu);
+    return menu;
+  });
   // Not waited for. Where nobody above answers (opened as a page of its own, it is known at once; in the page that
   // keeps the screen while that page has no menu, after the kit's short wait), the room's own menu comes up beside
   // everything else that is starting, and the room is no slower to come up for having asked.
@@ -1672,7 +1677,20 @@ async function start(): Promise<void> {
   // in the scene. Turn around matters most there: the other wall is behind the
   // visitor, and someone seated can't turn to face it.
   facts.presenting = () => renderer.xr.isPresenting;
-  const xrConsole = createConsole(controls, { renderer, rig });
+  // Keep the selected thread and scroll position while the keyboard covers its console.
+  let typingInConsole = false;
+  const xrConsole = createConsole(controls, {
+    renderer, rig,
+    ask: async (options) => {
+      if (!panels || panels.keyboard.open) return null;
+      typingInConsole = true;
+      try {
+        return await panels.keyboard.ask(options);
+      } finally {
+        typingInConsole = false;
+      }
+    },
+  });
   keptInSight.push(xrConsole.group);
   scene.add(xrConsole.group);
   hooks.console = xrConsole;
@@ -2509,6 +2527,8 @@ async function start(): Promise<void> {
     // Under the shell at a desk, the shell's menu has Agents over every world: this room's then shows it in a headset.
     quiet: () => inShell() && !renderer.xr.isPresenting,
   });
+  attachAgents = agentsHere.tab.mount;
+  if (hud.own) attachAgents(hud.own);
   setInterval(() => {
     if (!document.hidden && (renderer.xr.isPresenting ? xrConsole.section === "agents" : !inShell() && hud.own?.tab === "agents"))
       agentsHere.agents.looking();
@@ -3430,7 +3450,7 @@ async function start(): Promise<void> {
     panels!.update(t, dt);
     // The keyboard and the library's board come up where the console is: it steps aside for them.
     const busy = panels!.keyboard.open || panels!.library.showing;
-    if (busy && !wasBusy) xrConsole.setOpen(false);
+    if (busy && !wasBusy && !typingInConsole) xrConsole.setOpen(false);
     wasBusy = busy;
     crossing.update(t, dt);
     if (doorway.visible) {

@@ -240,3 +240,120 @@ headset storage and use only a throwaway account and an isolated relay.
 - Local read-aloud uses distinct, smoother voices at pace 87 and 86 with small stable thread variations. Sentence
   endings add 210 ms and a clause boundary adds 80 ms. Technical abbreviations and link labels are read as speech.
   The worker, CSP, signer permissions and relay routes are unchanged.
+
+## Reading replies and keeping a session open · 19 December 2026
+
+### Who can read what
+
+An npub identifies an account publicly. Anyone can copy it. Opening a reply requires the corresponding
+signer. BitLogin keeps the key. The authorized Agents page receives plaintext to display. Treat signed-in
+devices, the page and extensions with access to it as trusted.
+
+| Data | Readers and storage |
+| --- | --- |
+| Commands, prompts and spatial context that you send | Agents seals these to the selected runner's key. That computer reads them and passes submitted prompts to the selected agent. The agent provider and local transcript can retain the contents. |
+| Replies, recent history, computer state | The runner reads the local transcript and seals the requested data to the account. A separate runner does not gain another runner's transcript from the relay. Deliberately forwarding a message gives its recipient a copy. |
+| Computers, groups, pins, stars and read positions | The browser holds local settings. Sync seals the settings note to the account itself. Local settings and transcripts have their own lifetimes. |
+| Temporary Blossom media | Fresh AES-GCM file key per upload. The name, key and digest travel in a recipient and session bound seal. Blossom can observe ciphertext size, access times and the uploading identity. Agents requires the 24-hour upload policy. Saved copies can outlive it. |
+
+The transport uses a signed seal inside an encrypted [Nostr gift wrap](https://github.com/nostr-protocol/nips/blob/master/59.md).
+The relay can see the recipient key, envelope size, approximate timing, expiration and any classification tags.
+Current Portal commands request expiration after five minutes. The runner's default for session history and
+state is one day. Separate peer messages default to seven days. Runner settings can change those values.
+[Expiration](https://github.com/nostr-protocol/nips/blob/master/40.md) requests relay cleanup. It cannot
+erase screenshots, backups, provider history or copies already made. This review covers the Agents transport,
+not all room messages or notes published separately by other tools.
+
+### What a reply can show
+
+The dedicated Agents client renders Markdown with a fixed list of DOM elements. Marked tokenizes it.
+HTML stays text. HTTPS links display their destination host. Remote image references stay links and make
+no request on open. Images, audio and videos shared through encrypted temporary storage retain their
+existing explicit open step. Small encrypted Markdown files also get a local preview.
+
+Use a fenced block labelled `svg` for a self-contained drawing or `obj` for a mesh. The attach button can
+insert either as text for review within the message limit. Static SVG shapes and text are rebuilt without
+HTML, scripts, external resources or CSS. The OBJ wireframe supports drag and arrow keys. Code remains
+available to copy. Material files, textures and scripts are never loaded. The immersive HUD uses plain
+text with code preserved. CHIMERA and the local speech fallback read prose and skip code and link destinations.
+
+Opening a BitLogin window no longer causes Agents to reload after success. The old reload discarded a
+visit-only grant. The page waits for the existing signer at startup. Computers shows when access ends with
+the visit. On a trusted device, choose Remember in BitLogin if available. The account lock, site data
+policy and private-message renewal limits still apply. Agents stores no passwords or private keys.
+
+### Faster development checks
+
+- Run `npm run check:agents` for focused unit tests.
+- Run `npm run build` after source edits, then `npm run trial:agents:chat` for the standalone page.
+  Set `AGENTS_CHECKOUT` to the absolute path of a trusted matching runner to include media and newer controls.
+  Without it the pinned compatibility host runs. All signers and providers in these trials are stand-ins.
+- Run `npm run gate` on the final commit. Use `npm run trial -- trials/agents.mjs` without the focus
+  argument for the full in-world and headset path, including the pointer lock regression.
+- Keep performance tables for each production release. The three eight-minute walks measure cumulative
+  resource use and stutter. The shared machine lock can add queue time. Combine changes into one tested
+  release when possible. A focused pass alone does not qualify a build for release.
+
+### Ideas from T3 Code to evaluate
+
+1. [Queued and steered messages](https://github.com/pingdotgg/t3code/blob/main/docs/user/composer.md).
+   Save an editable, encrypted outbox on a disconnected headset. Show the target computer and session.
+   Reconfirm the target on account changes, expire stale commands and acknowledge each message once.
+2. [Turn diffs](https://github.com/pingdotgg/t3code/blob/main/docs/user/diffs.md).
+   Show changes from one turn with a path, inline feedback and a link to the relevant world object.
+3. [Browser annotations](https://github.com/pingdotgg/t3code/blob/main/docs/user/browser.md).
+   Pair a view capture with the world identifier, camera pose, selected object and stroke geometry.
+4. [Thread worktrees](https://github.com/pingdotgg/t3code/blob/main/docs/user/README.md).
+   Show each task's branch and computer before starting simultaneous edits.
+
+### Quest dictation · 19 December 2026
+
+The owner sent a message from BitBrowser using keyboard dictation after the page microphone failed.
+In the dedicated BitBrowser panel, **Keyboard mic** focuses the draft. Tap the microphone on the
+headset keyboard, review the transcript and press **Send**. Enter adds a line in BitBrowser.
+The page never starts recording on this path. The keyboard controls its own speech processing.
+Other browsers keep Web Speech where available and offer keyboard input on failure.
+Verify the actual keyboard opening, microphone and draft on a physical Quest before claiming headset support.
+
+### In-world layout and follow-ups · 19 December 2026
+
+Keep the menu tabs, glass and native controls. A desktop sheet puts provider filters, search, recent
+and grouped threads on the left, with history, actions and a per-thread draft on the right.
+Narrow windows switch between panes. The VR console keeps the kit's adjacent conversation and
+controller targets, with provider, activity and search controls above the sessions.
+
+Owner feedback to preserve across implementation:
+- Return starts a new line. Require an explicit Send, and distinguish a draft transcript, queued
+  delivery, a started turn, completion and failure. Retain text on failure.
+- Brave on mobile reports mic denial and desktop Brave reports an unreachable service. Quest
+  keyboard dictation worked where the web API failed. Give a working fallback without silently
+  changing who processes voice.
+- Copy each whole user or agent message and individual code blocks.
+- Offer Queue and Steer only when supported by the actual runner/provider. Never silently queue a steer.
+- Show remaining subscription usage, reset and exhausted states in chat and the account area.
+  Report unavailable data honestly. A context window is not a subscription allowance.
+
+### Combined review with Duet, 19 December
+
+Portal #593 and #594 work with runner #207 plus the protocol 6 changes. The native console
+now asks the headset keyboard for text and keeps the current thread open through Cancel.
+The standalone client copies full messages and code, keeps Return for a newline, and labels
+draft, relay acceptance and conversation receipt separately. A draft still needs Send.
+
+Use the keyboard microphone if Web Speech fails. With a compatible paired computer, a separate
+button explains where an English clip goes before recording. The browser needs microphone
+permission. Cancelling or changing threads discards pending input. No clip is sent as chat text.
+
+Usage comes from reported account windows and structured limit errors. Refresh usage asks the
+selected computer for its signed-in Codex account. Check the timestamp when comparing machines.
+A working thread with a matching Codex control connection can accept Steer. A stale turn fails
+without a queue retry. Claude Remote Control offers queued delivery. No credentials are cached
+by this feature. No provider subscription is inferred from conversation length.
+
+The backlog shows one encrypted page at a time. Load more follows the last delivered item.
+The roster and action tags disclose names, IDs, public keys and operations to relays. Item
+content is shared with the configured readers. No live roster, job, import or export is implied
+by a branch review. Check actual runner quotas, source counts and duplicate titles before any
+import. Preserve completed and held source labels. Keep one active claim by default.
+Open integration work includes owner-signed proposals via BitLogin, private Blossom exports,
+and access from sandboxed agents through an approved runner. Keep automated playtesting on hold.

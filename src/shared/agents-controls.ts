@@ -1,20 +1,28 @@
 /**
  * The Agents tab (NSWP docs/plans/bitportal-agents.md, "The panel"): the visitor's computers, each with its Claude
  * Code and Codex sessions, and a session's conversation, to read and write in. Drawn by the kit as any tab is: the
- * HUD at a desk, the console in a headset; a session's conversation is the kit's letters view, as the kit's own
- * Sessions tab draws a thread (`addSessionsControls`). So it is one tab for every way of playing.
+ * HUD at a desk, the console in a headset; the flat menu keeps the list and conversation in one sheet, while the
+ * headset uses the kit's letters panel beside its console. Both use the same conversation and private sender.
  *
  * The shell's menu has it over every world at a desk (shell/menu.ts); BitPortal's own room and Cyberspace have it in
  * their menu, in a headset too (walk/main.ts). A world never sees it: it is BitPortal's page's alone.
  */
+import { fileReceipt, fileLabel } from "./agents-file-receipt.js";
+import { agentsPane, type Conversation, type Filter, type Selection } from "./agents-pane.js";
+import { plainReply } from "../agents/markdown.js";
 import { getLibrary, getSeen, markSeen, organize, saveLibrary, toggleRef, unread } from "./agent-library.js";
 import { reader } from "../agents/read-aloud.js";
 import { BITRELAY, checkInboxes } from "./agents-inbox.js";
 import { shortNpub } from "@nswp/core";
-import { signInHere, type Controls, type UiAction } from "nswp-sdk/ui";
+import { signInHere, type Controls, type Hud, type UiAction } from "nswp-sdk/ui";
 import { AGENTS_MOST_TEXT, kindWords, stateWords, type AgentSession } from "./agents-format.js";
 import type { Agents, HostView } from "./agents.js";
 import { addAgentHost, loadAgentHosts, readHostLine, removeAgentHost, storeAgentHosts } from "./agent-hosts.js";
+
+function attachmentSummary(line: {who:string; text:string}) {
+  const file = line.who === "user" ? fileReceipt(line.text) : undefined;
+  return file ? [file.text,fileLabel(file.mime)+" attachment · In conversation"].filter(Boolean).join("\n") : line.text;
+}
 
 export interface AgentsTabOptions {
   agents: Agents;
@@ -74,9 +82,10 @@ export interface PairOffer {
 export interface AgentsTab {
   /** Who is signed in, or what the signer may do, has changed. */
   refresh(): void;
+  mount(menu: Hud): void;
 }
 
-type Show = "all" | "asks" | "working";
+
 
 /** How long ago, in a few words. */
 function ago(sec: number, nowSec: number): string {
@@ -114,7 +123,20 @@ export function addAgentsControls(controls: Controls, o: AgentsTabOptions): Agen
   const now = o.now ?? (() => Date.now());
   let shown: string[] = [];
   let wasMe: string | null | undefined;
-  let show: Show = "all";
+  let show: Filter = "all";
+  let query = "";
+  let pane: ReturnType<typeof agentsPane>;
+  let attached = false;
+  const releaseLetters = () => {
+    if (attached) controls.letters.detach();
+    attached = false;
+  };
+  const filter = (kind: Filter, value: string) => {
+    show = kind;
+    query = value;
+    folder = "";
+    refresh();
+  };
   let machine = "";
   let folder = "";
   let syncing = false;
@@ -123,31 +145,51 @@ export function addAgentsControls(controls: Controls, o: AgentsTabOptions): Agen
   let legacy = false;
   let pairing = false;
   let pin: { host: string; session: string; room: string; label: string; text: string } | null = null;
-  let open: { host: string; session: string } | null = null;
+  let open: Selection | null = null;
   const quiet = (): boolean => o.quiet?.() ?? false;
 
   const openSession = (host: string, session: string): void => {
     if (pin && (pin.host !== host || pin.session !== session)) pin = null;
     speech.stop();
-    open = { host, session };
+    const remote = a.session(host,session)?.remote;
     const nameOf = () => a.session(host, session)?.title || "A session";
     const computer = () => a.computers().find((c) => c.host.pubkey === host);
-    controls.letters.attach({
+    // Keep only this session's text and avoid lexing the history on every HUD redraw.
+    const cached = new WeakMap<object, { raw: string; text: string }>();
+    const source = (line: { who:string; text:string }) => attachmentSummary(line)
+      .replace(/^\{"bitagentsFile":.*$/gm, "[Encrypted attachment · open in the Agents panel]")
+      .replace(/^\{"bitagentsRequest":.*$/gm, "[A request for a job or a session · approve it in the Agents panel]");
+    const messages = (flat: boolean) => a.lines(host,session).map(l => {
+      const agent = l.who === "agent";
+      const format = l.who !== "note" && !l.command;
+      const raw = source(l);
+      let text = raw;
+      if (format && !flat) {
+        let cachedLine = cached.get(l);
+        if (cachedLine?.raw !== raw) {
+          cachedLine = {raw, text: plainReply(raw) || raw};
+          cached.set(l,cachedLine);
+        }
+        text = cachedLine.text;
+      }
+      const who = l.sent === "waiting" ? "Sent from here · waiting for its record" :
+        l.sent === "here" ? "Sent from here" : l.command ? "Command" :
+        agent ? nameOf() : l.who === "note" ? "Its computer" : "Sent in";
+      return { key:l.key, mine:false, who, text, at:l.at, agent, format, outgoing:l.who === "user" || l.who === "you" };
+    });
+    const conversation: Conversation = {
       with: nameOf,
       // Its record as its computer has it, in that order. The visitor's own words: "Sent from here", and "waiting for
       // its record" until the session has them. A slash command as typed. Drawn as the record's (the kit names every
       // line of the visitor's own "You", which would hide which have landed).
-      lines: () =>
-        a.lines(host, session).map((l) => ({
-          key: l.key,
-          mine: false,
-          who: l.sent === "waiting" ? "Sent from here · waiting for its record" : l.sent === "here" ? "Sent from here" : l.who === "user" ? (l.command ? "Command" : "Sent in") : l.who === "agent" ? nameOf() : "Its computer",
-          text: l.text.replace(/^{"bitagentsFile":.*$/gm, "[Encrypted attachment · open in the Agents panel]"),
-          at: l.at,
-        })),
+      lines: () => messages(false),
       ordered: true,
       suggestion: () => a.detail?.(host, session)?.suggestion ?? "",
       send: async (text) => {
+        const current = a.session(host,session);
+        if (open?.conversation !== conversation || wasMe !== o.pubkey() || !o.allowed() ||
+            !current?.can.includes("send") || current.remote !== remote)
+          return { ok:false, said:"Check this thread on your computer and reopen it before sending." };
         const ref = pin;
         if (!ref || ref.host !== host || ref.session !== session) return a.send(host, session, text);
         const body = text + "\n\n" + ref.text;
@@ -185,8 +227,14 @@ export function addAgentsControls(controls: Controls, o: AgentsTabOptions): Agen
           ? "Next message includes your pinned view · " + pin.label + ". Remove it in Agents."
           : `${where}${can}`;
       },
-    });
-    controls.signal("open:letters");
+    };
+    open = {host,session,remote,conversation, paneLines:()=>messages(true)};
+    if (pane?.visible() && !o.presenting()) { releaseLetters(); pane.select(); }
+    else {
+      attached = true;
+      controls.letters.attach(conversation);
+      controls.signal("open:letters");
+    }
     void a.open(host, session);
     a.looking();
     refresh();
@@ -198,12 +246,14 @@ export function addAgentsControls(controls: Controls, o: AgentsTabOptions): Agen
     const me = o.pubkey();
     if (me !== wasMe) {
       wasMe = me;
+      query = "";
+      show = "all";
       folder = "";
       machine = "";
       speech.stop();
       pin = null;
       legacy = false;
-      if (open) controls.letters.detach(), a.close();
+      if (open) releaseLetters(), a.close();
       open = null;
       if (me) a.start();
       else a.stop();
@@ -212,13 +262,15 @@ export function addAgentsControls(controls: Controls, o: AgentsTabOptions): Agen
     const computers = me ? a.computers() : [];
     if (!computers.some(v => v.host.pubkey === machine)) machine = "";
     const views = computers.filter(v => !machine || machine === v.host.pubkey);
-    if (open && !views.some(v => v.host.pubkey === open?.host)) {
+    if (open && (!o.allowed() || !a.session(open.host,open.session) || !views.some(v => v.host.pubkey === open?.host))) {
       open = null;
       pin = null;
-      controls.letters.detach();
+      releaseLetters();
       a.close();
       speech.stop();
     }
+    const split = !!pane && !quiet() && !o.presenting() && !!me && o.allowed() && !!views.length;
+    if (!split) pane?.update(null);
     const offer = o.pairing?.() ?? null;
     const others = me ? (o.others?.() ?? []) : [];
     controls.addSection({
@@ -356,17 +408,34 @@ export function addAgentsControls(controls: Controls, o: AgentsTabOptions): Agen
           },
         });
       }
-      const all = views.flatMap((v) => v.state?.sessions ?? []);
-      const count = (f: (s: AgentSession) => boolean) => all.filter(f).length;
-      add(
-        { id: `${id}-show-all`, icon: "list", label: `All (${all.length})`, short: "All", on: () => show === "all", act: () => ((show = "all"), refresh()) },
-        { id: `${id}-show-asks`, icon: "help", label: `Waiting on you (${count((s) => s.state === "asks")})`, short: "Waiting", on: () => show === "asks", act: () => ((show = "asks"), refresh()) },
-        { id: `${id}-show-working`, icon: "turn", label: `Working (${count((s) => s.state === "working")})`, short: "Working", on: () => show === "working", act: () => ((show = "working"), refresh()) },
-      );
+    }
+    const all = views.flatMap((v) => v.state?.sessions ?? []);
+    const count = (kind: Filter) => all.filter(s => kind === "all" || s.kind === kind || s.state === kind).length;
+    const counts = { all:all.length, claude:count("claude"), codex:count("codex"), working:count("working"), asks:count("asks") };
+    const match = query.trim().toLowerCase();
+    const matches = (s: AgentSession) => (show === "all" || s.kind === show || s.state === show) &&
+      (!match || [s.title,s.folder,s.preview].some(text => text?.toLowerCase().includes(match)));
+    const actions: UiAction[] = [];
+    const tools = (...items: UiAction[]) => { if (split) actions.push(...items); else add(...items); };
+    if (views.length && o.presenting()) {
+      // Three compact controls leave room for threads and the active session's actions on the wrist.
+      const provider = show === "codex" ? "Codex" : show === "claude" ? "Claude" : "All";
+      add({ id:id+"-provider", icon:"list", label:"Provider · " + provider,
+        act:() => filter(show === "codex" ? "claude" : show === "claude" ? "all" : "codex",query) },
+        { id:id+"-status",icon:"turn",label:show === "working" ? "Working" : show === "asks" ? "Waiting on you" : "All activity",
+          act:() => filter(show === "working" ? "asks" : show === "asks" ? "all" : "working",query) });
+      if (o.ask) add({ id:id+"-search",icon:"list",label:query ? "Clear search · " + query : "Search threads",
+        act:async () => {
+          const value = query ? "" : await o.ask!("Search threads","");
+          if (me === o.pubkey() && value !== null) filter(show,value.trim().slice(0,100));
+        } });
+    } else if (views.length && !split) {
+      for (const [kind,label] of [["all","All"],["asks","Waiting on you"],["working","Working"]] as const)
+        add({ id:id+"-show-"+kind,icon:"list",label:label+" ("+counts[kind]+")",on:()=>show===kind,act:()=>filter(kind,"") });
     }
     const prefs = getLibrary(me);
     const seen = getSeen(me);
-    const entries = views.flatMap(v => (v.state?.sessions ?? []).filter(s => show === "all" || s.state === show)
+    const entries = views.flatMap(v => (v.state?.sessions ?? []).filter(matches)
       .map(s => ({ key: v.host.pubkey + "/" + s.id, host:v.host.pubkey, s, machine:v.state?.host || v.host.name, offline:!!v.trouble })));
     const sections = organize(entries,prefs,now());
     const folders = [...sections.pinnedFolders,...sections.folders];
@@ -381,14 +450,18 @@ export function addAgentsControls(controls: Controls, o: AgentsTabOptions): Agen
       add({ id: id + "-category-" + index, icon:"list", label: name + " (" + count + ")",
         on: () => folder === ref, act: () => { folder = folder === ref ? "" : ref; refresh(); } });
     }
-    for (const v of views)
-      add({ id: id + "-computer-" + v.host.pubkey, kind: "line", icon: "panel", label: computerWords(v, now()), on: () => !!v.state && !v.trouble, act: () => {} });
+    const computersInfo = () => {
+      for (const v of views)
+        add({ id: id + "-computer-" + v.host.pubkey, kind: "line", icon: "panel", label: computerWords(v, now()), on: () => !!v.state && !v.trouble, act: () => {} });
+    };
+    if (!split || !all.length) computersInfo();
     const group = folders.find(x => x.id === folder);
-    if (show === "all" && !group && folder !== "stars" && folder !== "recent") folder = "";
-    const chosen = show !== "all" ? entries : group?.entries ?? (folder === "stars" ? sections.starred : sections.recent);
-    const pinned = show === "all" && !folder ? sections.pinned : [];
+    if (!group && folder !== "stars" && folder !== "recent") folder = "";
+    const browsing = !match && show !== "asks" && show !== "working";
+    const chosen = !browsing ? entries : group?.entries ?? (folder === "stars" ? sections.starred : sections.recent);
+    const pinned = browsing && !folder ? sections.pinned : [];
     const list = [...pinned, ...chosen.filter(x => !pinned.includes(x))];
-    if (show === "all" && views.length) {
+    if (browsing && views.length) {
       if (pinned.length) add({id:id+"-top",kind:"line",icon:"pin",label:"Pinned",act:()=>{}});
       for (const f of sections.pinnedFolders) category("Pinned · " + f.name, f.id, f.entries.length, folders.indexOf(f));
       if (folder || !pinned.length) category(group?.name || (folder === "stars" ? "Starred" : "Recent"), folder || "recent", chosen.length, -1);
@@ -403,7 +476,11 @@ export function addAgentsControls(controls: Controls, o: AgentsTabOptions): Agen
         const isOpen = open?.host === host && open.session === s.id;
         const suffix = (unread(entry,seen) ? " · ● New" : "") + (prefs.stars.includes(entry.key) ? " · ★" : "") +
           (views.length > 1 ? " · " + entry.machine : "");
-        add({ id: id + "-s-" + host + "-" + s.id, icon: "chat", tone: s.state === "asks" ? "warn" : "normal", label: sessionWords(s, isOpen) + suffix, act: () => openSession(host, s.id) });
+        const title = s.title || "A session with no name";
+        const info = sessionWords(s, false).slice(title.length + 2);
+        add({ id: id + "-s-" + host + "-" + s.id, icon: "chat", tone: s.state === "asks" ? "warn" : "normal",
+          label: split ? title : sessionWords(s, isOpen) + suffix,
+          ...(split ? {on: () => isOpen, detail: info + suffix} : {}), act: () => openSession(host, s.id) });
         if (s.remote) add({
           id: `${id}-continue-${key}-${s.id}`,
           icon: "chat",
@@ -426,13 +503,13 @@ export function addAgentsControls(controls: Controls, o: AgentsTabOptions): Agen
           );
         if (waits?.kind === "plan") add({ id: `${id}-ask-${key}-${s.id}-plan`, icon: "help", label: "Approve its plan", short: "Approve", act: elsewhere });
         // More of its record, before what is shown (the host's `older`): a page at a time, as he scrolls back in the app.
-        if (isOpen && a.earlier(v.host.pubkey, s.id)) add({ id: `${id}-earlier-${s.id.slice(0, 8)}`, icon: "list", label: "Show earlier", short: "Earlier", act: () => void a.showEarlier(v.host.pubkey, s.id) });
-        if (isOpen && s.can.includes("wake")) add({ id: `${id}-wake-${s.id.slice(0, 8)}`, icon: "turn", label: `Wake ${s.title || "it"}: it reads its messages`, short: "Wake", act: async () => controls.say((await a.wake(v.host.pubkey, s.id)).said || "Sent.") });
+        if (isOpen && a.earlier(v.host.pubkey, s.id)) tools({ id: `${id}-earlier-${s.id.slice(0, 8)}`, icon: "list", label: "Show earlier", short: "Earlier", act: () => void a.showEarlier(v.host.pubkey, s.id) });
+        if (isOpen && s.can.includes("wake")) tools({ id: `${id}-wake-${s.id.slice(0, 8)}`, icon: "turn", label: split ? "Wake" : `Wake ${s.title || "it"}: it reads its messages`, short: "Wake", act: async () => controls.say((await a.wake(v.host.pubkey, s.id)).said || "Sent.") });
     }
     if (open) {
       const target = open;
       const ref = target.host + "/" + target.session;
-      add({id:id+"-star",icon:"list",label:prefs.stars.includes(ref) ? "Remove star" : "Star thread",
+      tools({id:id+"-star",icon:"list",label:prefs.stars.includes(ref) ? "Remove star" : "Star thread",
         act: () => store(() => toggleRef(prefs.stars,ref)) },
         {id:id+"-pin-thread",icon:"pin",label:prefs.pins.includes(ref) ? "Unpin thread" : "Pin thread",
         act: () => store(() => toggleRef(prefs.pins,ref)) });
@@ -444,7 +521,7 @@ export function addAgentsControls(controls: Controls, o: AgentsTabOptions): Agen
           store(() => prefs.groups.push({id:crypto.randomUUID(),name,members:[ref]}));
       }});
       const last = a.lines(target.host, target.session).slice().reverse().find(v => v.who === "agent" && v.text.trim());
-      if (last || speech.active()) add({
+      if (last || speech.active()) tools({
         id: `${id}-read`, icon: "chat", label: speech.active() ? "Stop reading" : "Read latest reply aloud",
         act: () => {
           if (speech.active()) return speech.stop();
@@ -453,7 +530,9 @@ export function addAgentsControls(controls: Controls, o: AgentsTabOptions): Agen
         },
       });
     }
-    if (show === "all" && views.length) {
+    if (split) pane!.update({ owner:me, selected:open, session:open ? a.session(open.host,open.session) : undefined,
+      filter:show, query, counts, matches:entries.length, actions, usage:open ? a.detail?.(open.host,open.session)?.usage : undefined });
+    if (browsing && views.length) {
       if (folder) category("Back to recent",folder,sections.recent.length,-2);
       if (sections.starred.length && folder !== "stars") category("★ Starred","stars",sections.starred.length,-3);
       for (const f of sections.folders) {
@@ -462,6 +541,7 @@ export function addAgentsControls(controls: Controls, o: AgentsTabOptions): Agen
         category(f.name + computer + (n ? " · " + n + " new" : ""), f.id, f.entries.length, folders.indexOf(f));
       }
     }
+    if (split && all.length) computersInfo();
     if (!offer && o.syncComputers) add({
       id: `${id}-sync`, icon: "turn", tone: computers.length ? "normal" : "primary",
       label: syncing || o.checkingComputers?.() ? "Checking your account…" : computers.length ? "Sync computers" : "Find my computers",
@@ -555,7 +635,7 @@ export function addAgentsControls(controls: Controls, o: AgentsTabOptions): Agen
     if (!me) return;
     if (storeAgentHosts(removeAgentHost(loadAgentHosts(), me, pubkey))) void o.syncComputers?.();
     if (pin?.host === pubkey) pin = null;
-    if (open?.host === pubkey) controls.letters.detach(), a.close(), (open = null);
+    if (open?.host === pubkey) releaseLetters(), a.close(), (open = null);
     a.start();
     refresh();
   };
@@ -571,5 +651,9 @@ export function addAgentsControls(controls: Controls, o: AgentsTabOptions): Agen
     });
   });
   refresh();
-  return { refresh };
+  return { refresh, mount(menu) {
+    pane?.dispose();
+    pane = agentsPane(menu,filter);
+    refresh();
+  } };
 }

@@ -23,6 +23,7 @@ import { servedFrom } from "./served.mjs";
 import { SEALED } from "./sealed.mjs";
 import { SIGN_IN_ORIGIN } from "./served.mjs";
 
+import { createHash } from "node:crypto";
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 // Set AGENTS_CHECKOUT to a trusted local nswp-agents checkout to exercise
 // the matching development runner. The pinned compatibility run stays the default.
@@ -87,6 +88,9 @@ const rich = [
   "- [x] Door raised", "- Waiting on review", "", "| Side | Height | Clearance | Material |", "| --- | ---: | --- | --- |", "| West | 4 m | 3.8 m | Stone |", "",
   "```ts", "const height = 4;", "  // " + "x".repeat(100), "const literal = '&amp;';", "```", "",
   "[**Local notes**](/home/example) <br> Next line.", "",
+  "```svg", '<svg viewBox="0 0 120 90"><path fill="#245469" d="M25 83V42Q60 -21 95 42V83Z"/><circle fill="#55ddae" cx="60" cy="45" r="15"/></svg>', "```", "",
+  "```obj", "v 0 0 0", "v 1 0 0", "v 0 1 0", "v 0 0 1", "f 1 2 3", "f 1 3 4", "```", "",
+  "```svg", '<svg viewBox="0 0 10 10"><image href="https://example.org/track"/></svg>', "```", "",
   "![Remote](https://example.org/tracker.png) [Unsafe](javascript:alert(1))", "",
   '<img src="https://example.org/raw" onerror="alert(1)">'
 ].join("\n");
@@ -101,7 +105,7 @@ for (const [id, title, entrypoint] of [[ids.saved, titles.saved, "cli"], [ids.ap
 const SAVED = path.join(home, ".claude", "projects", "-project", `${ids.saved}.jsonl`);
 fs.appendFileSync(SAVED, line({ type: "user", cwd: proj, timestamp: iso(Date.now() - 3500e3), message: { role: "user", content: "<command-name>/model</command-name>\n<command-message>model</command-message>\n<command-args>opus</command-args>" } }));
 for (let i = 1; i <= 12; i++)
-  fs.appendFileSync(SAVED, line({ type: "user", cwd: proj, timestamp: iso(Date.now() - 3400e3 + i * 1000), message: { role: "user", content: `Step ${i}.` } }) + line({ type: "assistant", timestamp: iso(Date.now() - 3400e3 + i * 1000 + 500), message: { role: "assistant", model: "small", content: [{ type: "text", text: `Done ${i}.` }] } }));
+  fs.appendFileSync(SAVED, line({ type: "user", cwd: proj, timestamp: iso(Date.now() - 3400e3 + i * 1000), message: { role: "user", content: `Step ${i}.` } }) + line({ type: "assistant", timestamp: iso(Date.now() - 3400e3 + i * 1000 + 500), message: { role: "assistant", model: "small", content: [{ type: "text", text: i === 11 ? "**Done 11.** See `door.ts`" : `Done ${i}.` }] } }));
 // A session open in a terminal, whose question to the visitor (AskUserQuestion) has no answer yet: it asks.
 fs.writeFileSync(
   path.join(mk("laptop", ".claude", "projects", "-project"), `${ids.ask}.jsonl`),
@@ -126,7 +130,7 @@ if (runner) {
   const then = nowS() - 365 * 86400;
   fs.utimesSync(old, then, then);
 }
-const host = spawn(process.execPath, ["--import", path.join(HOSTS, "seal.mjs"), "--import", path.join(HOSTS, "nostr-tools.mjs"), runner ? path.join(runner, "sessions-channel", "host.mjs") : path.join(HOSTS, "host.mjs"), "--config", config], {
+const host = spawn(process.execPath, ["--import", path.join(HOSTS, "seal.mjs"), "--import", path.join(HOSTS, "nostr-tools.mjs"), ...(runner ? ["--import", path.join(HERE,"stand-ins","agent-file-store.mjs")] : []), runner ? path.join(runner, "sessions-channel", "host.mjs") : path.join(HOSTS, "host.mjs"), "--config", config], {
   env: { PATH: `${bin}:${process.env.PATH}`, HOME: home, CODEX_HOME: codexHome, CLAUDE_CONFIG_DIR: claudeHome, NSWP_STANDIN_DIR: STANDIN, NSWP: NSWP },
   stdio: ["ignore", "ignore", "pipe"],
 });
@@ -174,8 +178,8 @@ export function createBitLoginClient({ permissions }) {
     signIn: async () => {
       note("allowed " + permissions.sign.join(","));
       localStorage.setItem("trial:grant", JSON.stringify(permissions.sign));
-      localStorage.removeItem("trial:out");
-      Object.assign(state, { signedIn: true, pubkey: ME, needsMore: false });
+      if (!kept("trial:visit")) localStorage.removeItem("trial:out");
+      Object.assign(state, { signedIn: true, pubkey: ME, needsMore: false, remembered: !kept("trial:visit") });
       for (const fn of fns) fn(state);
       return true;
     },
@@ -449,11 +453,17 @@ async function phoneRestore(shelf) {
 
 async function agentsPage() {
   const hosts = [{ pubkey: HOST, owner: OWNER, name: "laptop", relays: [RELAY], addedAt: nowS() }];
-  const ctx = await contextWith({ "trial:out": "true", "bitportal:asks": JSON.stringify(["messages"]), "bitportal:agent-hosts": JSON.stringify(hosts), "trial:auth": "true" }, { width: 480, height: 760 });
+  const ctx = await contextWith({ "trial:out": "true", "trial:visit":"true", "bitportal:asks": JSON.stringify(["messages"]), "bitportal:agent-hosts": JSON.stringify(hosts), "trial:auth": "true" }, { width: 480, height: 760 });
   await ctx.addInitScript(() => {
     window.SpeechRecognition = window.webkitSpeechRecognition = class {
       static async available() { return "available"; }
-      start() {}
+      start() {
+        window.recognitionStarts = (window.recognitionStarts || 0) + 1;
+        if (window.denyVoice) {
+          this.onerror({ error: "not-allowed" });
+          this.onend();
+        }
+      }
       stop() {
         this.onresult({ resultIndex: 0, results: [Object.assign([{ transcript: "Move the arch" }], { isFinal: true })] });
         this.onend();
@@ -515,12 +525,14 @@ async function agentsPage() {
   const app = JSON.parse(manifest.data || "null");
   check("page: the web app opens directly in Agents", !manifest.errors.length && app?.name === "Agents" && app.start_url === "/agents/" && app.scope === "/agents/", manifest.errors);
   if (process.env.SHOTS) await shoot(page, "signin");
+  const loaded = await page.evaluate(() => performance.timeOrigin);
   await press(signInRow);
   check(
     "page: one press signs in there, and the computer's sessions come with no other press",
     await until(async () => (await hud.locator("[data-thread]").count()) === 4 && /laptop/.test(await text()), 45000),
     { menu: (await text()).slice(0, 700), signer: await page.evaluate(() => JSON.parse(localStorage.getItem("trial:signer") ?? "[]")).catch(() => null) },
   );
+  check("page: visit-only grant survives sign-in without a reload", await page.evaluate(() => performance.timeOrigin) === loaded && await hud.locator("#visit-badge").isVisible());
   check("page: projects start closed and Recent shows active sessions",
     await hud.locator("#groups details").count() > 0 && !await hud.locator("#groups details[open]").count() &&
     await hud.locator("[data-shortcut]:visible").count() === 4);
@@ -544,7 +556,10 @@ async function agentsPage() {
   await custom.locator("summary").click({position:{x:11,y:16}});
   await organizeSaved();
   await option("Unpin thread");
-  if (runner) check("page: unseen agent reply has a dot", await hud.locator("[data-shortcut].unread").filter({hasText:titles.saved}).count() > 0);
+  // The lightweight announcement precedes the authenticated directory with previews.
+  if (runner) check("page: unseen agent reply has a dot", await until(async () =>
+    await hud.locator("[data-shortcut].unread").filter({hasText:titles.saved}).count() > 0, 6000),
+    await hud.locator("[data-shortcut]").evaluateAll(rows => rows.map(row => [row.innerText.slice(0,80), row.className])));
   check("page: the Sign in row is gone once they are", (await row(/^Sign in with BitLogin/).count()) === 0, await hud.locator("button:visible").allInnerTexts());
   const fits = await page.evaluate(() => {
     const m = document.querySelector("#threads:not([hidden]), .agents-page-menu:not([hidden])");
@@ -557,52 +572,90 @@ async function agentsPage() {
   check("page: Escape leaves the thread list available", await hud.locator("#groups").isVisible());
   await press(hud.locator("[data-kind=codex]"));
   check("page: Codex shows only the Codex thread", await hud.locator("[data-thread]").count() === 1 && await row(titles.cx).first().isVisible());
+  await page.evaluate(() => { window.nswp = { navigate() {} }; });
   // Open an existing long-titled thread. A visible field alone doesn't prove the Send button fits.
   await row(titles.cx).first().click();
   const reply = (text) => hud.locator("#lines .agent").filter({ hasText: text });
   await reply("The arch is ready.").first().waitFor({ timeout: 15000 });
   await page.setViewportSize({ width: 390, height: 844 });
   if (await hud.locator("#groups").isVisible()) await row(titles.cx).first().click();
-  const doc = hud.locator("#lines article.agent .prose").first();
-  check("chat: Markdown, task markers, entities, links and inline emphasis", await doc.evaluate(e =>
+  const content = hud.locator("#lines .agent .prose").first();
+  check("chat: Markdown, task markers, entities, links and inline emphasis", await content.evaluate(e =>
     e.querySelector("h5")?.textContent === "Cathedral" && e.querySelector("li.task")?.textContent === "☑ Door raised" &&
     getComputedStyle(e.querySelector("li.task")).listStyleType === "none" && e.textContent.includes("Stone & glass") &&
     e.querySelector("a code")?.textContent === "Plan" && e.querySelector("br") &&
     Array.from(e.querySelectorAll("strong")).some(n=>n.textContent==="Local notes") &&
     getComputedStyle(e.querySelector("td.right")).textAlign === "right"));
-  check("chat: markup stays inert and only explicit HTTPS links can open", await doc.evaluate(e =>
+  check("chat: markup stays inert and only explicit HTTPS links can open", await content.evaluate(e =>
     !e.querySelector("script,img,iframe,object,embed,video,audio,a:not([href^='https://'])") &&
     e.querySelectorAll('a[rel~="noreferrer"]').length===2));
-  const fitsChat = () => doc.evaluate(e => {
+  const fitsChat = () => content.evaluate(e => {
     const rec = document.getElementById("record"), pre = e.querySelector("pre");
     return rec.scrollWidth<=rec.clientWidth+1 && pre.scrollWidth<=pre.clientWidth+1 &&
       e.querySelector(".table-scroll").getBoundingClientRect().right<=rec.getBoundingClientRect().right+1;
   });
   check("phone: wide tables and wrapped code stay in chat",await fitsChat());
-  check("phone: four short columns fit without horizontal scrolling", await doc.locator(".table-scroll").evaluate(e=>e.scrollWidth<=e.clientWidth+1));
+  check("phone: four short columns fit without horizontal scrolling", await content.locator(".table-scroll").evaluate(e=>e.scrollWidth<=e.clientWidth+1));
+  check("chat: four code samples and one task list",await content.locator("pre code").count()===4 && await content.locator("li").count()===2);
+  check("chat: untrusted links stay inert",await content.getByRole("link").count() === 2);
   if (process.env.SHOTS) {
-    await doc.evaluate(e=>e.closest("#record").scrollTop=0);
-    await page.screenshot({path:path.join(process.env.SHOTS,"chat-format.png")});
+    await content.locator("h5").scrollIntoViewIfNeeded({ timeout:5000 });
+    await page.screenshot({path: path.join(process.env.SHOTS, "chat-format.png")});
   }
-  await page.evaluate(()=>Object.defineProperty(navigator,"clipboard",{configurable:true,value:{writeText:async text=>{window.copied=text;}}}));
-  await doc.getByRole("button",{name:"Copy code"}).first().click();
-  check("chat: code copy preserves indentation and entities", await page.evaluate(()=>window.copied==="const height = 4;\n  // "+"x".repeat(100)+"\nconst literal = '&amp;';"));
-  await doc.locator("..").getByRole("button",{name:"Copy message"}).click();
-  check("chat: complete copy preserves source",await page.evaluate(source=>window.copied===source,rich));
+  const svg = content.getByRole("button", { name:"Preview SVG" });
+  await svg.first().click({timeout:5000});
+  check("chat: a small static vector drawing opens on request", await until(() => content.locator(".art svg circle").isVisible(),4000),
+    await content.locator(".snippet").nth(1).evaluate(b => ({buttons:b.innerText, drawing:b.querySelector("svg")?.getBoundingClientRect(), loaded:document.querySelector("#recent")?.innerText})));
+  await svg.last().click({timeout:5000});
+  check("chat: embedded external files are rejected", await until(() => content.getByText(/Preview unavailable/).isVisible(),4000));
+  await content.getByRole("button", {name:"Preview 3D"}).click({timeout:5000});
+  const model = content.locator("canvas");
+  await model.waitFor({timeout:5000});
+  const beforeRotate = await model.evaluate(c => c.toDataURL());
+  await model.press("ArrowRight");
+  check("chat: an OBJ wireframe rotates with the keyboard", await model.evaluate(c => c.toDataURL()) !== beforeRotate);
+  check("chat: no horizontal overflow on the phone", await hud.locator("#record").evaluate(e => e.scrollWidth <= e.clientWidth + 1));
+  if (process.env.SHOTS) await page.screenshot({path: path.join(process.env.SHOTS, "chat-preview.png")});
   check("phone: chat has the whole display", !(await hud.locator("#groups").isVisible()) && await hud.locator("#draft").isVisible());
   await hud.locator("#toggle").click();
   check("phone: return to threads", await hud.locator("#groups").isVisible());
   await row(titles.cx).first().click();
   await page.setViewportSize({ width: 1024, height: 576 });
   if (!(await hud.locator("#groups").isVisible())) await hud.locator("#toggle").click();
-  await doc.waitFor({timeout:10000});
+  await content.waitFor({timeout:10000});
   check("wide: formatted replies fit beside threads", await fitsChat());
   if (process.env.SHOTS) {
-    await doc.evaluate(e=>e.closest("#record").scrollTop=0);
+    await content.evaluate(e=>e.closest("#record").scrollTop=0);
     await page.screenshot({path:path.join(process.env.SHOTS,"chat-wide.png")});
   }
   check("wide: chat and threads are both visible", await hud.locator("#groups").isVisible() && await hud.locator("#draft").isVisible());
   await page.setViewportSize({ width: 480, height: 760 });
+  await content.getByRole("button", {name:"Preview SVG"}).first().click({timeout:5000});
+  await content.locator(".art svg circle").waitFor({timeout:5000});
+  const draft = hud.locator("#draft");
+  const mic = hud.locator("#voice");
+  const micState = () => mic.evaluate(e => ({
+    label:e.textContent.trim(), focused:document.activeElement?.id, starts:window.recognitionStarts,
+    help:document.querySelector("#voice-help").textContent
+  }));
+  await page.evaluate(() => { Object.defineProperty(navigator,"clipboard",{configurable:true,value:{writeText:async text => {window.copied = text;}}}); });
+  await content.getByRole("button",{name:"Copy code"}).first().click();
+  check("chat: code copy preserves indentation and entities", await page.evaluate(()=>window.copied==="const height = 4;\n  // "+"x".repeat(100)+"\nconst literal = '&amp;';"));
+  await content.locator("..").getByRole("button",{name:"Copy message"}).first().click();
+  check("chat: complete copy preserves source",await page.evaluate(source=>window.copied===source,rich));
+  const beforeKeyboard = calls().filter(c => c.step === "turn").length;
+  await draft.fill("Raise the arch");
+  await draft.press("End");
+  await mic.click();
+  check("BitBrowser: focus the existing draft without starting Web Speech", await draft.evaluate(e =>
+    document.activeElement === e && e.value === "Raise the arch" && !window.recognitionStarts) &&
+    (await micState()).label === "Keyboard mic" && /microphone on your keyboard/.test(await hud.locator("#voice-help").innerText()), await micState());
+  await page.keyboard.insertText(" by 10 cm");
+  await draft.press("Enter");
+  check("BitBrowser: keyboard dictation and Enter leave an editable draft for Send",
+    (await draft.inputValue()) === "Raise the arch by 10 cm\n" && /Draft updated/.test(await hud.locator("#voice-help").innerText()) &&
+    await hud.locator("#send").isEnabled() && calls().filter(c => c.step === "turn").length === beforeKeyboard);
+  await page.evaluate(() => { delete window.nswp; });
   const followUp = "Raise the arch over the Cathedral door by 10 cm.";
   await hud.locator("#draft").fill(followUp);
   const send = hud.locator("#send");
@@ -617,6 +670,9 @@ async function agentsPage() {
   check("page: its reply arrives once in place with one send", await until(async () =>
     await reply("Raised it 10 cm.").count() === 1 && (await hud.locator("#lines").innerText()).split(followUp).length === 2 &&
     !(await hud.locator("#draft").inputValue()), 20000) && followUps().length === 1);
+  await hud.locator("#lines article.user, #lines article.you").filter({hasText:followUp}).last().getByRole("button",{name:"Copy message"}).click();
+  check("chat: copy my whole message", await page.evaluate(()=>window.copied) === followUp);
+  check("chat: an open drawing survives a new reply", await content.locator(".art svg circle").isVisible());
   await press(hud.locator("[data-kind=claude]"));
   check("page: Claude shows all three Claude sessions", await hud.locator("[data-thread]").count() === 3 && !(await row(titles.cx).count()));
   if (runner) {
@@ -659,12 +715,61 @@ async function agentsPage() {
   check("page: dictation stops reading and shows listening", await until(async () => await page.evaluate(() => !window.spoken && document.querySelector("#voice").getAttribute("aria-pressed") === "true"), 4500));
   await hud.locator("#voice").click();
   check("page: dictation makes an editable draft without sending", await until(async () => (await hud.locator("#draft").inputValue()) === "Move the arch", 4000) && calls().filter(c => c.step === "turn").length === beforeVoice);
+  check("page: a successful transcript explicitly asks for review", /Transcribed/.test(await hud.locator("#voice-help").innerText()));
+  await draft.press("End");
+  await draft.press("Enter");
+  check("page: plain Enter inserts a newline on a writable thread without sending",
+    (await draft.inputValue()) === "Move the arch\n" && calls().filter(c => c.step === "turn").length === beforeVoice);
+  await draft.press("Backspace");
+  await page.evaluate(() => { window.denyVoice = true; });
+  await mic.click();
+  check("page: denied voice offers the keyboard without discarding the draft",
+    (await micState()).label === "Keyboard mic" && /Keyboard mic/.test(await hud.locator("#voice-help").innerText()), await micState());
+  await mic.click();
+  check("page: fallback press focuses the draft without asking for the mic again",
+    await draft.evaluate(e => document.activeElement === e && e.value === "Move the arch" && window.recognitionStarts === 2));
   const picker = page.waitForEvent("filechooser", { timeout: 5000 });
   await hud.locator("#attach").click();
   await (await picker).setFiles({ name: "note.txt", mimeType: "text/plain", buffer: Buffer.from("Raise by 10 cm") });
   check("page: text insertion keeps the draft", await until(async () => (await hud.locator("#draft").inputValue()) === "Move the arch\n\nRaise by 10 cm", 3000));
   if (runner) {
-    await hud.locator("#file").setInputFiles({name:"photo.png",mimeType:"image/png",buffer:Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=","base64")});
+    const clip = await page.evaluate(async () => {
+      const canvas = document.createElement("canvas");
+      canvas.width = canvas.height = 32;
+      const stream = canvas.captureStream(15);
+      const rec = new MediaRecorder(stream, {mimeType:"video/webm"});
+      const data = new Promise(resolve => rec.ondataavailable = e => resolve(e.data));
+      rec.start();
+      canvas.getContext("2d").fillRect(0,0,32,32);
+      await new Promise(done => setTimeout(done,250));
+      rec.stop();
+      stream.getTracks().forEach(track => track.stop());
+      return [...new Uint8Array(await (await data).arrayBuffer())];
+    });
+    await hud.locator("#file").setInputFiles({name:"arch.webm",mimeType:"video/webm",buffer:Buffer.from(clip)});
+    check("chat: a local video decodes with controls and no autoplay", await until(() =>
+      hud.locator("#outgoing video").evaluate(v => v.controls && v.paused && v.videoWidth === 32, null, {timeout:500}), 4500));
+    await hud.locator("#outgoing button").click({timeout:4000});
+    const png = await page.evaluate(() => {
+      const canvas = document.createElement("canvas");
+      canvas.width = 120;
+      canvas.height = 90;
+      const ctx = canvas.getContext("2d");
+      ctx.fillStyle = "#163451";
+      ctx.fillRect(0,0,120,90);
+      ctx.strokeStyle = "#74ffba";
+      ctx.lineWidth = 12;
+      ctx.beginPath();
+      ctx.moveTo(26,86);
+      ctx.arc(60,48,34,Math.PI,2*Math.PI);
+      ctx.lineTo(94,86);
+      ctx.stroke();
+      return canvas.toDataURL().split(",")[1];
+    });
+    const photo = page.waitForEvent("filechooser",{timeout:5000});
+    await hud.locator("#attach").click();
+    await page.evaluate(()=>window.dispatchEvent(new Event("pagehide")));
+    await (await photo).setFiles({name:"photo.png",mimeType:"image/png",buffer:Buffer.from(png,"base64")});
     check("page: local photo preview and retention notice before upload", await until(() => hud.locator("#outgoing img").isVisible()) && (await hud.locator("#outgoing").innerText()).includes("24 hours"));
     const proofs = () => page.evaluate(() => JSON.parse(localStorage.getItem("trial:signer") ?? "[]").filter(x => x.includes("24242")));
     check("page: preview does not request file access", !(await proofs()).length);
@@ -679,6 +784,56 @@ async function agentsPage() {
       (await proofs()).includes("signed 24242") && methods.join() === "HEAD", { methods, logs:await proofs(), hint:await hud.locator("#status").innerText() });
     await hud.locator("#outgoing button").click();
     check("page: discard attachment without a send", !(await hud.locator("#outgoing").isVisible()) && calls().filter(c => c.step === "turn").length === beforeVoice);
+    const compose = hud.locator("#draft");
+    const outgoing = hud.locator("#outgoing");
+    const transfer = (type,size = 0) => compose.evaluate((e,{type,size,png}) => {
+      const data = new DataTransfer();
+      const bytes = size ? new Uint8Array(size) : Uint8Array.from(atob(png),c=>c.charCodeAt(0));
+      data.items.add(new File([bytes],"clipboard.png",{type:"image/png"}));
+      const init = {bubbles:true,cancelable:true};
+      e.dispatchEvent(type === "paste" ? new ClipboardEvent(type,{...init,clipboardData:data}) : new DragEvent(type,{...init,dataTransfer:data}));
+    },{type,size,png});
+    await compose.fill("Image for the arch");
+    await transfer("paste",2000001);
+    check("page: invalid pasted screenshot blocks a caption-only send", await send.isDisabled() && (await outgoing.innerText()).includes("Not attached"));
+    await transfer("drop");
+    check("page: dropping a valid replacement restores Send", await send.isEnabled() && await outgoing.locator("img").isVisible());
+    await outgoing.locator("button").click();
+    await transfer("paste");
+    check("page: pasted screenshot stays with its draft", (await outgoing.innerText()).includes("not sent") && await compose.inputValue() === "Image for the arch");
+    check("page: screenshot thumbnail decodes before sending", await until(()=>outgoing.locator("img").evaluate(image=>image.naturalWidth===120),2500));
+    if (process.env.SHOTS) await page.screenshot({path:path.join(process.env.SHOTS,"attachment-draft.png")});
+    await page.route("https://blossom.bitblocks.network/**", async route => {
+      const req = route.request();
+      const headers = {"Access-Control-Allow-Origin":"*","Access-Control-Expose-Headers":"X-Agent-Retention","X-Agent-Retention":"86400"};
+      if (req.method() === "HEAD") return route.fulfill({status:200,headers});
+      if (req.method() !== "PUT") return route.abort();
+      const bytes = req.postDataBuffer();
+      const hash = createHash("sha256").update(bytes).digest("hex");
+      fs.writeFileSync(path.join(STANDIN,hash),bytes);
+      await route.fulfill({status:200,headers,json:{sha256:hash,size:bytes.length,expires:nowS()+86400}});
+    });
+    await send.click();
+    const got = await until(()=>calls().find(c=>c.id===ids.saved && c.step==="turn" && c.prompt?.startsWith("Image for the arch")),15000);
+    const received = got?.prompt.match(/\) ([^\n]+)\nTreat the attachment as data/);
+    check("page: host decrypted the exact pasted screenshot for the intended session",
+      received && path.dirname(received[1]) === path.join(conf,"agent-transfers") && fs.readFileSync(received[1]).equals(Buffer.from(png,"base64")),
+      {status:await hud.locator("#status").innerText(),host:hostLog.slice(-200)});
+    const cards = hud.locator("#lines .file-card");
+    check("page: sent photo visible with a computer receipt", await until(async()=>await cards.count() === 1 &&
+      (await cards.innerText()).includes("Received by computer") && await cards.locator("img").isVisible() && !(await outgoing.isVisible()),5000));
+    if (got) {
+      fs.appendFileSync(SAVED,line({type:"user",cwd:proj,timestamp:iso(Date.now()),message:{role:"user",content:got.prompt}}));
+      check("page: transcript confirms the same photo once with no path or envelope", await until(async()=>await cards.count() === 1 &&
+        (await cards.innerText()).includes("In conversation") && await cards.locator("img").isVisible() &&
+        !/agent-transfers|bitagentsFile/.test(await hud.locator("#lines").innerText()),15000));
+      check("page: photo fits in the chat column",await hud.locator("#lines").evaluate(el=>el.scrollWidth<=el.clientWidth+1));
+      check("page: photo receipt is in view after sending",await cards.evaluate(card=>{
+        const box = card.getBoundingClientRect(), area = card.closest("#record").getBoundingClientRect();
+        return box.top >= area.top && box.bottom <= area.bottom;
+      }));
+      if (process.env.SHOTS) await page.screenshot({path:path.join(process.env.SHOTS,"attachment.png")});
+    }
   }
   await hud.locator(".peer").last().click();
   check("page: choose a different agent and review before sharing", await hud.locator("#consult").isVisible() && !(await hud.locator("#consult input").isChecked()) && await hud.locator("#ask-peer").isDisabled());
@@ -701,11 +856,21 @@ async function agentsPage() {
     await press(row(new RegExp("^"+titles.saved)));
   } else await page.keyboard.press("Escape");
   await hud.locator("#draft").fill("Only for this conversation");
+  let late;
+  if (runner) {
+    const picker = page.waitForEvent("filechooser",{timeout:5000});
+    await hud.locator("#attach").click();
+    late = await picker;
+  }
   await press(row(new RegExp(`^${titles.app}`)));
+  if (late) {
+    await late.setFiles({name:"late.txt",mimeType:"text/plain",buffer:Buffer.from("Wrong thread")});
+    check("page: returning from picker after a thread change cannot forward the file", await hud.locator("#draft").inputValue() === "" && !await hud.locator("#outgoing").isVisible());
+  }
   await hud.locator("#draft").fill("Draft for Desktop");
   await hud.locator("#draft").press("Enter");
   check("page: desktop draft, same-session link, no unverified send", await hud.locator("#remote").isVisible() &&
-    await hud.locator("#draft").inputValue() === "Draft for Desktop" && await hud.locator("#send").isDisabled() &&
+    await hud.locator("#draft").inputValue() === "Draft for Desktop\n" && await hud.locator("#send").isDisabled() &&
     await hud.locator("#recheck").isVisible() && !calls().some(c => c.id === ids.app && c.step === "turn"));
   await press(row(new RegExp(`^${titles.saved}`)));
   check("page: unsent draft restored only to its thread", await hud.locator("#draft").inputValue() === "Only for this conversation");
@@ -983,6 +1148,8 @@ async function headset(shelf) {
   for (let n = 0; n < 10 && !(await whereIs(agentsTab)); n++) await pressOnMenu("tabs-right");
   const tab = await pressOnMenu(agentsTab);
   check("headset: the Agents tab, pointed at and pressed", tab && !!(await until(async () => ((await menu()).section === "agents" ? true : null), 8000)), await menu());
+  const cycle = await pressOnMenu("Provider · All") && await pressOnMenu("Provider · Codex") && await pressOnMenu("Provider · Claude");
+  check("headset: cycle providers with the controller and return to All", cycle && !!(await whereIs("Provider · All")), await menu());
   const SESSION_ROW = `${titles.saved}, Claude Code, stopped` + (runner ? " · ● New" : "");
   check("headset: the computer and its sessions, listed for the visitor", !!(await until(() => whereIs(SESSION_ROW), 30000)), await menu());
   await pressOnMenu(SESSION_ROW);
@@ -991,6 +1158,20 @@ async function headset(shelf) {
   const conversation = await until(async () => { const st = await chatState(); return st.chat && st.chat !== "none" && st.write ? st : null; }, 10000);
   check("headset: a session, pointed at and pressed, opens as a conversation beside the menu, with a place to write", !!conversation, await chatState());
   check("headset: and the session is marked open, with Wake beside it", (await menu()).buttons.includes(`${titles.saved}, Claude Code, stopped, open`), await menu());
+  // After the session opens. Drive the real keyboard with controller presses.
+  const keyboard = () => ev(() => window.__bitportalTest.panels.keyboard.info());
+  const started = calls().filter((c) => c.step === "turn").length;
+  const write = await pressOnMenu("chat:write");
+  check("headset: Write opens the keyboard for this session", write && await until(async () => {
+    const k = await keyboard();
+    return k.open && k.title.includes(titles.saved);
+  }, 6000), await keyboard());
+  const cancel = await ev(() => window.__bitportalTest.panels.keyboard.pointOf("kb:cancel")?.toArray());
+  if (cancel) await pointAndPress(cancel);
+  check("headset: Cancel restores the same private conversation and sends nothing", !!cancel &&
+    await until(async () => !(await keyboard()).open && (await chatState()).chat === "letters" &&
+      (await menu()).open && (await menu()).buttons.includes(`${titles.saved}, Claude Code, stopped, open`), 6000) &&
+    calls().filter((c) => c.step === "turn").length === started, await keyboard());
   const turnsBefore = calls().filter((c) => c.id === ids.saved && c.step === "turn").length;
   const pinned = await pressOnMenu("Pin my view to the next message");
   check("headset: the pinned view can be removed and pinning alone sends nothing",
@@ -1006,8 +1187,7 @@ async function headset(shelf) {
   await ctx.close();
 }
 
-try {
-  check("the host starts, on the relay here, for the visitor alone", !!(await until(() => /on 1 relay/.test(hostLog), 30000)), hostLog.slice(-400));
+async function shellConversation() {
   await page.goto(`${PORTAL}/shell/#to=${encodeURIComponent("/walk/")}`, { timeout: 60000 });
   check("the shell, over the room, with its menu", await until(() => hud.getByRole("button", { name: /^Menu/ }).isVisible(), 60000));
   await until(() => page.evaluate(() => (window.__bitportalShell?.below?.world?.sections?.length ?? 0) > 3), 60000);
@@ -1039,14 +1219,24 @@ try {
   await press(row(/^Ask your computers again/));
   check("asked again, signed in: the computer is online, with its four sessions", await until(async () => /laptop: online, 4 sessions/.test(await menuText()), 30000), { menu: (await menuText()).slice(0, 900), log: hostLog.slice(-600) });
   check("shown once: the room's own Agents keeps quiet under the shell's at a desk", (await row(/^Ask your computers again/).count()) === 1 && (await row(new RegExp(`^${titles.saved}`)).count()) === 1, await hud.locator("button:visible").allInnerTexts());
-  check("a saved Claude session: stopped", await until(() => row(`${titles.saved}, Claude Code, stopped`).first().isVisible(), 5000), await hud.locator("button:visible").allInnerTexts());
-  check("one the Claude app holds: working, in the Claude app", await row(`${titles.app}, Claude Code, working, in the Claude app`).first().isVisible());
-  check("a Codex thread", await row(new RegExp(`^${titles.cx}, Codex`)).first().isVisible());
-  check("one waiting on the visitor's answer: it asks you, and the tab says one needs them", (await row(`${titles.ask}, Claude Code, asks you, in a terminal`).first().isVisible()) && /Agents · 1 needs you/.test(await menuText()), (await menuText()).slice(0, 600));
+  check("a saved Claude session: stopped", await until(() => row(`${titles.saved}Claude Code, stopped`).first().isVisible(), 5000), await hud.locator("button:visible").allInnerTexts());
+  check("one the Claude app holds: working, in the Claude app", await row(`${titles.app}Claude Code, working, in the Claude app`).first().isVisible());
+  check("a Codex thread", await row(new RegExp(`^${titles.cx}Codex`)).first().isVisible());
+  check("one waiting on the visitor's answer: it asks you, and the tab says one needs them", (await row(`${titles.ask}Claude Code, asks you, in a terminal`).first().isVisible()) && /Agents · 1 needs you/.test(await menuText()), (await menuText()).slice(0, 600));
+
+  const search = hud.getByRole("searchbox", {name:"Search threads"});
+  await press(row(/^Codex \(1\)/));
+  check("menu: provider filter shows only Codex", await until(async () =>
+    await row(new RegExp(`^${titles.cx}`)).count() === 1 && await row(titles.saved).count() === 0, 4000));
+  await press(row(/^All \(4\)/));
+  await search.fill("menu text");
+  check("menu: search narrows the list to the matching thread", await until(async () =>
+    await row(new RegExp(`^${titles.saved}`)).count() === 1 && await row(titles.cx).count() === 0, 4000));
+  await search.fill("");
 
   // ---- Working: only what is working.
   await press(row(/^Working \(1\)/));
-  check("Working, pressed: only the session that is working", await until(async () => (await row(new RegExp(`^${titles.app}, Claude Code, working`)).count()) === 1 && (await row(titles.saved).count()) === 0, 5000));
+  check("Working, pressed: only the session that is working", await until(async () => (await row(new RegExp(`^${titles.app}Claude Code, working`)).count()) === 1 && (await row(titles.saved).count()) === 0, 5000));
   await press(row(/^All \(4\)/));
 
   // ---- A session, opened: a conversation, written in.
@@ -1056,6 +1246,36 @@ try {
   check("it says where it is, and that what is written goes in as typed, privately, to that computer", await until(async () => /Claude Code on laptop/.test(await menuText()) && /privately, to that computer alone/.test(await menuText()), 5000), (await menuText()).slice(0, 900));
   check("its record comes with it, from its computer, newest first come: its last replies", await until(async () => /Done 12\./.test(await menuText()), 20000), (await menuText()).slice(0, 900));
   check("only as much as one page holds: what was sent in first isn't shown yet", !/Sent in an earlier prompt/.test(await menuText()), (await menuText()).slice(0, 900));
+  const listBesideChat = () => hud.locator(".agent-split").evaluate(sheet => {
+    const list = sheet.querySelector(".rows").getBoundingClientRect();
+    const chat = sheet.querySelector(".agent-chat").getBoundingClientRect();
+    return list.width > 220 && list.right <= chat.left + 1 && chat.width > list.width && chat.right <= innerWidth;
+  });
+  check("menu: agent emphasis and inline code render in the native conversation", await until(async () =>
+    await hud.locator(".agent-history .prose strong").filter({hasText:"Done 11."}).count() === 1 &&
+    await hud.locator(".agent-history .prose code").filter({hasText:"door.ts"}).count() === 1, 5000));
+  check("menu: native thread list stays on the left with the conversation on the right", await listBesideChat());
+  if (process.env.MENU_SHOT) await page.screenshot({path:process.env.MENU_SHOT});
+  await box.fill("Private to this session");
+  await press(row(new RegExp(`^${titles.cx}`)));
+  const otherBox = hud.locator(".agent-chat textarea");
+  check("menu: switching sessions keeps the draft private", await until(async () =>
+    !(await box.isVisible()) && await otherBox.inputValue() === "", 4000));
+  await press(row(new RegExp(`^${titles.saved}`)));
+  check("menu: the original conversation restores its own draft", await until(async () =>
+    await box.inputValue() === "Private to this session", 4000));
+  await box.fill("");
+  await page.setViewportSize({width:1024,height:576});
+  check("menu: a 16:9 panel keeps both panes and the composer", await listBesideChat() &&
+    await box.evaluate(e => e.getBoundingClientRect().bottom <= innerHeight));
+  if (process.env.MENU_SHOT) await page.screenshot({path:process.env.MENU_SHOT+"-wide.png"});
+  await page.setViewportSize({width:420,height:800});
+  check("menu: narrow screens show just the open conversation", await box.isVisible() && !await search.isVisible());
+  await press(hud.locator(".agent-back"));
+  check("menu: narrow screens can go back to thread selection", !await box.isVisible() && await search.isVisible());
+  await press(row(new RegExp(`^${titles.saved}`)));
+  await page.setViewportSize({width:1440,height:900});
+  check("menu: the conversation reopens without leaving the tab", await box.isVisible() && await listBesideChat());
   // Show earlier is a row of the session's in Agents, beside its choices and Wake: back to the tab, and pressed.
   await page.keyboard.press("Escape");
   await wait(400);
@@ -1071,6 +1291,10 @@ try {
   const room = page.frame({ url: /\/walk\// });
   check("the world leaves the pointer free while writing after Show earlier", room && await room.evaluate(() => !document.pointerLockElement));
   check("the conversation takes the keyboard", await press(box) && await box.evaluate((field) => field.matches(":focus")));
+  await page.keyboard.type("first");
+  await page.keyboard.press("Enter");
+  check("menu: Enter inserts a line without sending",await box.inputValue() === "first\n");
+  await box.fill("");
   await page.keyboard.type(WORDS);
   check("the whole draft reaches the composer before sending", await box.inputValue() === WORDS);
   check("Send is pressed in the conversation", await press(hud.getByRole("button", { name: "Send", exact: true })));
@@ -1129,12 +1353,28 @@ try {
   check("no page errors", errors.length === 0, errors);
   check("the browser reached the relay only through the trial", relayed.opened > 0);
   await ctx.close();
-  await allowAgain();
-  await agentsPage();
-  const settingsShelf = {};
-  await phoneRestore(settingsShelf);
-  await addPage();
-  await headset(settingsShelf);
+}
+
+try {
+  check("the host starts, on the relay here, for the visitor alone", !!(await until(() => /on 1 relay/.test(hostLog), 30000)), hostLog.slice(-400));
+  if (process.argv.includes("--menu-only")) {
+    console.log("Focused menu trial only. Run without flags for the full release trial.");
+    await shellConversation();
+  } else if (process.argv.includes("--chat-only")) {
+    console.log("Focused chat trial only. The complete release trial runs without --chat-only.");
+    // Supply the fresh reply normally written in the preceding shell conversation.
+    fs.appendFileSync(SAVED, line({ type: "assistant", timestamp: iso(Date.now()), message: { role: "assistant", model: "small", content: [{ type: "text", text: "The gate passed." }] } }));
+    await ctx.close();
+    await agentsPage();
+  } else {
+    await shellConversation();
+    await allowAgain();
+    await agentsPage();
+    const settingsShelf = {};
+    await phoneRestore(settingsShelf);
+    await addPage();
+    await headset(settingsShelf);
+  }
   // A host older than nswp-agents A1 takes no `status`, which Agents asks once a page to tell an old host from a new
   // one (that is how the tab says to update it): refusing that is the old host doing as it should.
   const refusedLines = hostLog.split("\n").filter((l) => /refused|not an owner|replay/i.test(l) && !/status/.test(l));

@@ -10,6 +10,19 @@ waits for. A finished item becomes `- [x]` in the pull request that finishes it.
 - [ ] Verify particle crossings on a physical Quest 3S in BitBrowser. Compare 20 warm and cold trips with legacy travel at the same refresh rate. Record missed frames, memory, temperature and time to usable input. Check both eyes while turning, backing out, refusing and retrying.
 
 ### [Agents in VR](plans/agents-workspace.md)
+- [x] Read prose without speaking Markdown syntax, code blocks or URL destinations.
+- [x] Render Markdown, copy code and preview static SVG and OBJ wireframes in the dedicated chat.
+- [x] Keep visit-only BitLogin access through sign-in without a reload. Explain its lifetime.
+- [x] Add a focused standalone chat test alongside the full Agents trial.
+- [ ] Bring rich in-world previews to the headset HUD with the kit. Evaluate textured GLB support and local preview limits.
+- [ ] Verify remembered access across a Brave restart and Quest sleep with an actual BitLogin account.
+- [x] Support explicit Codex steering when the runner can reach the active turn. Show when a connection only queues.
+- [x] Copy messages and code in the Agents site. Keep Return for newlines and require Send for drafts.
+- [x] Show reported account limits and reset times. Let the owner refresh Codex usage on a compatible computer.
+- [x] Add opt-in local English dictation on an equipped computer with draft and receipt feedback.
+- [ ] Verify mobile Brave microphone access and headset dictation with the actual paired computer.
+- [ ] Verify an active steer in a dedicated desktop thread, and check Claude usage reporting with a real provider limit event.
+- [ ] Evaluate an encrypted offline queue, per-turn diffs, annotations and branch selection for parallel tasks.
 - [x] Show thread previews and sync status. Load roughly 20 conversation entries on open, with bounded automatic paging and manual earlier history.
 - [x] Dedicated phone, desktop and BitBrowser interface with its own sign-in screen and home-screen launch. Keep the world menu intact.
 
@@ -17,12 +30,13 @@ waits for. A finished item becomes `- [x]` in the pull request that finishes it.
 - [x] Pair BitAgents and reconcile the encrypted computer list between browsers. Offer Find my computers on a new device.
 - [x] Choose all computers or a single computer. Review and forward one reply to another eligible thread.
 - [ ] Check the updated sync on the original Android Brave profile and two physical runners. Test the private peer channels and their expiry in a personal inbox.
-- [ ] Group threads and filter by provider in the headset and on desktop.
+- [x] Group threads and filter by provider in the headset and on desktop.
 - [x] Open a saved Codex thread from the standalone 480-pixel panel and verify one reply on the same laptop thread.
 - [ ] Repeat on a physical Quest in the Cathedral with BitLogin and the paired computer.
 - [ ] Verify same-thread replies with running Claude Desktop before enabling writes.
 - [ ] Capture, replay and resolve spatial comments in Forge and every world.
-- [ ] Review dictated drafts and verify headset speech recognition.
+- [x] Route BitBrowser’s Agents page to keyboard dictation and keep the draft for explicit Send. Offer the keyboard after Web Speech fails elsewhere.
+- [ ] Verify the keyboard mic button, transcript placement and explicit Send on a physical Quest. Evaluate direct native dictation in BitBrowser separately.
 - [x] Read replies aloud with distinct local CHIMERA profiles, stop and local browser fallback.
 - [x] Send encrypted temporary media from the dedicated client and open a runner export. Require 24-hour retention on both ends.
 - [ ] Add recording controls, native agent file selection and full in-world media controls. Qualify on actual phone and headset hardware.
@@ -33,6 +47,14 @@ waits for. A finished item becomes `- [x]` in the pull request that finishes it.
 - [ ] Test the Linux runner on a clean account and verify installer, migrations and removal.
 - [ ] Browse older local threads and recover from sleep or reconnect across worlds and BitBrowser.
 - [ ] Test BitRelay inbox activation, privacy, retention and sustained traffic on both sides.
+- [x] Show each computer's hardware (cores and load, memory, GPUs, disk, toolchains, repositories) and its named jobs, and place a job or a new session on the best one (nswp-agents D346).
+- [x] Show an agent's request for a job, a new session or a summary of the computers under its reply; nothing runs until Approve.
+- [ ] Check Hardware and jobs on the laptop and desktop: the desktop's GPU shows, a named job runs on the computer it picks, its lines and its end show, and Stop works. Waits for each computer's host on nswp-agents D346 and a job in its host.json.
+- [ ] Look at Hardware and jobs and a request card in BitBrowser and on a phone (no DOM test covers the layout).
+- [x] Show the shared backlog by area and status, set its roster (signed here), add items, mark them ready or done, release a claim, and start a session on the best computer with an item handed to it (nswp-agents D348, no keeper).
+- [ ] Check the backlog live: the roster signed by BitLogin's signer (kind 30441 may need its permission), the laptop and desktop as runners, an agent claims a ready item, a second is refused, one relay of three down, and Backlog with only one computer on. Waits for nswp-agents D348 hosts and mailboxes, and for BitRelay to take the backlog's kinds.
+- [ ] Read the backlog straight from the relays (read only, opened by the visitor's signer) when none of their computers is on.
+- [ ] Teach agents the request line: add it to the Sessions channel's and mailbox's instructions, or the owner's agent instructions. Waits for the owner's word.
 
 ### Other work
 
