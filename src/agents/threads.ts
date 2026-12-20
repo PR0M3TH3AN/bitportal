@@ -27,7 +27,7 @@ import { markSeen, type Entry } from "../shared/agent-library.js";
 import { reader } from "./read-aloud.js";
 import { AGENTS_MOST_TEXT, stateWords, type AgentSession } from "../shared/agents-format.js";
 import { messageHeading } from "../shared/agent-time.js";
-import { activeSteer, deliveryLabel } from "../shared/agent-delivery.js";
+import { steerUnavailable, activeSteer, deliveryLabel } from "../shared/agent-delivery.js";
 import type { Agents } from "../shared/agents.js";
 import type { Voice } from "nswp-sdk/three";
 
@@ -631,7 +631,7 @@ export function threads(agents: Agents, settings: () => void, root: Document | S
     const help = stale ? "Turn changed. Choose again." :
       turn ? "Guide the current turn." : attachment ? "Files use Queue." :
       model.value ? "Model changes use Queue." : s.kind==="claude" ? "Claude can’t steer here." :
-      active ? "Send after this turn." : s.state==="working" ? "Steer unavailable on this runner." : "Steer needs a running turn.";
+      active ? "Send after this turn." : steerUnavailable(s);
     if (modeHelp.textContent!==help) modeHelp.textContent=help;
     if (stale) status.textContent = "Steer unavailable. Review the draft and select Queue or the new turn.";
     const lines = agents.lines(host, id);
