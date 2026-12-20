@@ -83,6 +83,17 @@ const config = path.join(conf, "host.json");
 fs.writeFileSync(config, JSON.stringify({ name: "laptop", turnModels: { claude: ["small", "large"] }, owners: [core.encodeNpub(OWNER)], relays: [relay.url], claude: path.join(bin, "claude"), codex: path.join(bin, "codex") }));
 const codexHome = mk("laptop", ".codex");
 mk("laptop", ".codex", "thread-writer-locks");
+const rich = [
+  "The arch is ready.", "", "### Cathedral", "", "**Stone** &amp; _glass_ · [`Plan`](https://example.org/plan)", "",
+  "- [x] Door raised", "- Waiting on review", "", "| Side | Height | Clearance | Material |", "| --- | ---: | --- | --- |", "| West | 4 m | 3.8 m | Stone |", "",
+  "```ts", "const height = 4;", "  // " + "x".repeat(100), "const literal = '&amp;';", "```", "",
+  "[**Local notes**](/home/example) <br> Next line.", "",
+  "```svg", '<svg viewBox="0 0 120 90"><path fill="#245469" d="M25 83V42Q60 -21 95 42V83Z"/><circle fill="#55ddae" cx="60" cy="45" r="15"/></svg>', "```", "",
+  "```obj", "v 0 0 0", "v 1 0 0", "v 0 1 0", "v 0 0 1", "f 1 2 3", "f 1 3 4", "```", "",
+  "```svg", '<svg viewBox="0 0 10 10"><image href="https://example.org/track"/></svg>', "```", "",
+  "![Remote](https://example.org/tracker.png) [Unsafe](javascript:alert(1))", "",
+  '<img src="https://example.org/raw" onerror="alert(1)">'
+].join("\n");
 const rollout = path.join(mk("laptop", ".codex", "sessions", "2026", "12", "15"), `rollout-2026-12-15T08-00-00-${ids.cx}.jsonl`);
 const item = (type, text) => line({ timestamp: iso(Date.now()), type: "event_msg", payload: { type: "item_completed", item: { type, content: [{ text }] } } });
 const claudeHome = mk("laptop", ".claude");
@@ -109,16 +120,6 @@ fs.writeFileSync(path.join(claudeHome, "sessions", "2.json"), JSON.stringify({ p
   const db = new DatabaseSync(path.join(codexHome, "state_5.sqlite"));
   db.exec("create table threads (id text primary key, rollout_path text, updated_at integer, source text, cwd text, title text, name text, archived integer default 0)");
   const f = rollout;
-  const rich = [
-    "The arch is ready.", "", "### Cathedral", "", "**Stone** and _glass_ · [Plan](https://example.org/plan)", "",
-    "- [x] Door raised", "- Waiting on review", "", "| Side | Height |", "| --- | --- |", "| West | 4 m |", "",
-    "```ts", "const height = 4;", "```", "",
-    "```svg", '<svg viewBox="0 0 120 90"><path fill="#245469" d="M25 83V42Q60 -21 95 42V83Z"/><circle fill="#55ddae" cx="60" cy="45" r="15"/></svg>', "```", "",
-    "```obj", "v 0 0 0", "v 1 0 0", "v 0 1 0", "v 0 0 1", "f 1 2 3", "f 1 3 4", "```", "",
-    "```svg", '<svg viewBox="0 0 10 10"><image href="https://example.org/track"/></svg>', "```", "",
-    "![Remote](https://example.org/tracker.png) [Unsafe](javascript:alert(1))", "",
-    '<img src="https://example.org/raw" onerror="alert(1)">'
-  ].join("\n");
   fs.writeFileSync(f, line({ timestamp: iso(Date.now() - 3600e3), type: "session_meta", payload: { id: ids.cx, cwd: proj } }) + item("AgentMessage", rich));
   db.prepare("insert into threads (id, rollout_path, updated_at, source, cwd, title, name) values (?, ?, ?, ?, ?, ?, null)").run(ids.cx, f, nowS() - 3600, "cli", proj, titles.cx);
   db.close();
@@ -579,11 +580,24 @@ async function agentsPage() {
   await page.setViewportSize({ width: 390, height: 844 });
   if (await hud.locator("#groups").isVisible()) await row(titles.cx).first().click();
   const content = hud.locator("#lines .agent .prose").first();
-  check("chat: Markdown and code in the conversation", await content.locator("h5,strong,em,table").count() === 4 &&
-    await content.locator("pre code").first().innerText() === "const height = 4;" && await content.locator("li").count() === 2);
-  check("chat: untrusted markup stays inert, links name a secure destination",
-    !await content.locator("script,img,iframe,object,embed,video,audio,a:not([href^='https://'])").count() &&
-    await content.getByRole("link").count() === 2 && await content.locator('a[rel~="noreferrer"]').count() === 2);
+  check("chat: Markdown, task markers, entities, links and inline emphasis", await content.evaluate(e =>
+    e.querySelector("h5")?.textContent === "Cathedral" && e.querySelector("li.task")?.textContent === "☑ Door raised" &&
+    getComputedStyle(e.querySelector("li.task")).listStyleType === "none" && e.textContent.includes("Stone & glass") &&
+    e.querySelector("a code")?.textContent === "Plan" && e.querySelector("br") &&
+    Array.from(e.querySelectorAll("strong")).some(n=>n.textContent==="Local notes") &&
+    getComputedStyle(e.querySelector("td.right")).textAlign === "right"));
+  check("chat: markup stays inert and only explicit HTTPS links can open", await content.evaluate(e =>
+    !e.querySelector("script,img,iframe,object,embed,video,audio,a:not([href^='https://'])") &&
+    e.querySelectorAll('a[rel~="noreferrer"]').length===2));
+  const fitsChat = () => content.evaluate(e => {
+    const rec = document.getElementById("record"), pre = e.querySelector("pre");
+    return rec.scrollWidth<=rec.clientWidth+1 && pre.scrollWidth<=pre.clientWidth+1 &&
+      e.querySelector(".table-scroll").getBoundingClientRect().right<=rec.getBoundingClientRect().right+1;
+  });
+  check("phone: wide tables and wrapped code stay in chat",await fitsChat());
+  check("phone: four short columns fit without horizontal scrolling", await content.locator(".table-scroll").evaluate(e=>e.scrollWidth<=e.clientWidth+1));
+  check("chat: four code samples and one task list",await content.locator("pre code").count()===4 && await content.locator("li").count()===2);
+  check("chat: untrusted links stay inert",await content.getByRole("link").count() === 2);
   if (process.env.SHOTS) {
     await content.locator("h5").scrollIntoViewIfNeeded({ timeout:5000 });
     await page.screenshot({path: path.join(process.env.SHOTS, "chat-format.png")});
@@ -608,6 +622,12 @@ async function agentsPage() {
   await row(titles.cx).first().click();
   await page.setViewportSize({ width: 1024, height: 576 });
   if (!(await hud.locator("#groups").isVisible())) await hud.locator("#toggle").click();
+  await content.waitFor({timeout:10000});
+  check("wide: formatted replies fit beside threads", await fitsChat());
+  if (process.env.SHOTS) {
+    await content.evaluate(e=>e.closest("#record").scrollTop=0);
+    await page.screenshot({path:path.join(process.env.SHOTS,"chat-wide.png")});
+  }
   check("wide: chat and threads are both visible", await hud.locator("#groups").isVisible() && await hud.locator("#draft").isVisible());
   await page.setViewportSize({ width: 480, height: 760 });
   await content.getByRole("button", {name:"Preview SVG"}).first().click({timeout:5000});
@@ -620,9 +640,9 @@ async function agentsPage() {
   }));
   await page.evaluate(() => { Object.defineProperty(navigator,"clipboard",{configurable:true,value:{writeText:async text => {window.copied = text;}}}); });
   await content.getByRole("button",{name:"Copy code"}).first().click();
-  check("chat: copying code excludes controls", await page.evaluate(()=>window.copied==="const height = 4;"));
+  check("chat: code copy preserves indentation and entities", await page.evaluate(()=>window.copied==="const height = 4;\n  // "+"x".repeat(100)+"\nconst literal = '&amp;';"));
   await content.locator("..").getByRole("button",{name:"Copy message"}).first().click();
-  check("chat: copying a reply includes its Markdown source", await page.evaluate(()=>window.copied.includes("const height = 4;") && window.copied.includes("```")));
+  check("chat: complete copy preserves source",await page.evaluate(source=>window.copied===source,rich));
   const beforeKeyboard = calls().filter(c => c.step === "turn").length;
   await draft.fill("Raise the arch");
   await draft.press("End");
