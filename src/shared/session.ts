@@ -209,10 +209,11 @@ export interface SignInState {
 }
 
 /** Only reviewed, one-use actions. The installed BitLogin client checks their exact shape. */
-export type BacklogReview = { owner: string; op: "export" | "roster" | "propose"; [field: string]: unknown };
+export type BacklogReview = { owner: string; op: "export" | "roster" | "propose" | "import"; [field: string]: unknown };
 
 /** BitLogin's client for an application (`bitlogin-client.js`), as far as BitPortal uses it. */
 interface SignInClient {
+  supportsBacklogImport?: boolean;
   reviewBacklog?(request: BacklogReview, options: { show: () => boolean }): Promise<unknown>;
   ready(): Promise<SignInState>;
   state(): SignInState;
@@ -782,12 +783,16 @@ export function canReviewBacklog(owner: string): boolean {
     typeof made?.reviewBacklog === "function";
 }
 
+export function canImportBacklog(owner: string): boolean {
+  return canReviewBacklog(owner) && made?.supportsBacklogImport === true;
+}
+
 /** Call directly from a press so BitLogin can open its own confirmation window.
  * The caller must check the specific receipt before acting on it. */
 export async function reviewBacklog(request: BacklogReview): Promise<unknown> {
   const client = made;
   const owner = request.owner;
-  if (!client?.reviewBacklog || !canReviewBacklog(owner)) return null;
+  if (!client?.reviewBacklog || !canReviewBacklog(owner) || (request.op === "import" && !canImportBacklog(owner))) return null;
   try {
     const reply = await client.reviewBacklog(request, { show: showAsking });
     return made === client && canReviewBacklog(owner) ? reply : null;

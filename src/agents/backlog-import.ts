@@ -1,7 +1,7 @@
 import { MAX_SNAPSHOT_BYTES, PAGE_SIZE, parseSnapshot, reconcile, sourceLabels, type Proposal, type ReviewRow } from "../shared/agent-backlog-import.js";
 
-import { canReviewBacklog, reviewBacklog } from "../shared/session.js";
-import { currentRoster, proposalBatch, publishBatch } from "../shared/agent-backlog-review.js";
+import { canReviewBacklog, canImportBacklog, reviewBacklog } from "../shared/session.js";
+import { bitRelayOnly, currentRoster, preflightImport, proposalBatch, publishBatch, stageImport, importSigned, confirmImport, type SignedImport } from "../shared/agent-backlog-review.js";
 import type { Agents } from "../shared/agents.js";
 
 function element<K extends keyof HTMLElementTagNameMap>(tag: K, text = "") {
@@ -61,14 +61,22 @@ export function backlogImportView(dialog: HTMLDialogElement, owner: () => string
     prepare.disabled = true;
     scope.replaceChildren();
     try {
-      const batch = proposalBatch(rows,handled);
-      if (!batch.length) {
+      const candidates = proposalBatch(rows,handled);
+      if (!candidates.length) {
         status.textContent = "No original requests remain in this preview. Refresh Backlog to check the shared list.";
         return;
       }
       status.textContent = "Checking who can read the proposals…";
       const roster = await currentRoster(ask,me);
       if (!active()) return;
+      const dedicated = bitRelayOnly(roster) && canImportBacklog(me);
+      const batch = dedicated ? await preflightImport(roster,candidates,ask,active) : candidates;
+      if (!active()) return;
+      for (const item of candidates) if (!batch.includes(item)) handled.add(item);
+      if (!batch.length) {
+        status.textContent = "All requests in this batch are already listed. Review the next batch to continue.";
+        return;
+      }
       const readers = roster.tags.filter(t => t[0] === "p");
       const relays = roster.tags.filter(t => t[0] === "relay").map(t=>t[1]);
       const details = element("details");
@@ -83,28 +91,81 @@ export function backlogImportView(dialog: HTMLDialogElement, owner: () => string
         entry.append(element("summary", item.area + " · P" + item.priority + " · " + item.title),element("p",item.body));
         chosen.append(entry);
       }
-      const approve = button(`Review and send ${count} with BitLogin`, async () => {
+      const setBusy = (busy:boolean) => {
+        pending = first.input.disabled = compare.input.disabled = prepare.disabled = busy;
+      };
+      const message = (error:unknown) => {
+        if (active()) status.textContent = error instanceof Error ? error.message : "Import interrupted. Refresh before retrying.";
+      };
+      const finish = (text:string) => {
+        if (!active()) return;
+        for (const p of batch) handled.add(p);
+        status.textContent = text;
+        scope.replaceChildren();
+      };
+      // No publication fallback or implicit retry after an uncertain outcome.
+      const publish = async (signed:SignedImport, readOnly:boolean) => {
         if (!active() || pending) return;
-        pending = first.input.disabled = compare.input.disabled = prepare.disabled = approve.disabled = true;
-        status.textContent = "Waiting for your BitLogin approval…";
+        if (!readOnly && (!canImportBacklog(me) || Date.now()-signed.checkedAt > 60000)) {
+          scope.replaceChildren();
+          status.textContent = "The approval window expired or your sign-in changed. Nothing sent. Review the batch again.";
+          return;
+        }
+        setBusy(true);
+        scope.replaceChildren();
+        status.textContent = readOnly ? "Checking the exact signed requests…" : "Waiting for your BitLogin import approval…";
         try {
-          const report = await publishBatch(me,roster,batch,ask,reviewBacklog,active,(complete,added)=>{
-            if (!active()) return;
-            for (const p of batch.slice(0,complete)) handled.add(p);
-            status.textContent = `${complete} of ${count} checked. ${added} added.`;
-          });
-          if (active()) status.textContent = `${report.added} proposals confirmed. ${report.skipped} already present. Refresh to see them.`;
+          if (readOnly) {
+            await confirmImport(signed,ask,active);
+            finish(`${count} proposals confirmed on BitRelay. Refresh to see them.`);
+          } else {
+            const report = await importSigned(signed,ask,reviewBacklog,active);
+            finish(`${report.added} proposals confirmed. ${report.skipped} already present. Refresh to see them.`);
+          }
         } catch (err) {
-          if (active()) status.textContent = err instanceof Error ? err.message : "Import interrupted. Refresh before retrying.";
+          message(err);
+          if (active()) scope.append(button("Check saved requests without sending",()=>void publish(signed,true)));
         } finally {
           if (version === token) {
-            pending = first.input.disabled = compare.input.disabled = prepare.disabled = false;
-            scope.replaceChildren();
+            setBusy(false);
+            prepare.disabled = scope.childElementCount > 0;
+          }
+        }
+      };
+      const approve = button(dedicated ? `Review and sign ${count} with BitLogin` : `Review and send ${count} with BitLogin`, async () => {
+        if (!active() || pending) return;
+        setBusy(true);
+        approve.disabled = true;
+        status.textContent = "Waiting for your BitLogin approval…";
+        let staged = false;
+        try {
+          if (dedicated) {
+            const signed = await stageImport(me,roster,batch,ask,reviewBacklog,active);
+            if (!active()) return;
+            staged = true;
+            status.textContent = "Signed only. The runner checked the roster and duplicates. Approve the import separately within one minute.";
+            approve.replaceWith(button(`Review import of ${count} into BitRelay`,()=>void publish(signed,false)));
+          } else {
+            const report = await publishBatch(me,roster,batch,ask,reviewBacklog,active,(complete,added)=>{
+              if (!active()) return;
+              for (const p of batch.slice(0,complete)) handled.add(p);
+              status.textContent = `${complete} of ${count} checked. ${added} added.`;
+            });
+            finish(`${report.added} proposals confirmed. ${report.skipped} already present. Refresh to see them.`);
+          }
+        } catch (err) {
+          message(err);
+        } finally {
+          if (version === token) {
+            setBusy(false);
+            if (!staged) scope.replaceChildren();
           }
         }
       });
-      status.textContent = `${count} original requests in this batch. ${readers.length} computers and agents plus your account can read them.`;
-      scope.append(details, chosen, element("p", "Proposals remain on the relays. Public tags identify readers. Normal relay quotas apply. Later additions are excluded. Filters above only change the preview."), approve);
+      status.textContent = `${count} original requests in this batch. Readers include your account and ${readers.length} selected computers or agents.`;
+      const path = dedicated ? "BitLogin signs first. A second approval uses BitRelay’s import allowance and your storage." :
+        "Your runner will send signed requests as ordinary writes. Public limits may apply even if you enrolled in BitLogin.";
+      scope.append(details, chosen, element("p", path + " Proposals remain on the relays. Public tags identify readers. Later additions are excluded. Filters above only change the preview."), approve);
     } catch (err) {
       if (active()) status.textContent = err instanceof Error ? err.message : "Cannot confirm the roster.";
     } finally {
@@ -218,7 +279,7 @@ export function backlogImportView(dialog: HTMLDialogElement, owner: () => string
     update();
   }
   view.append(element("summary", "Review an import"),
-    element("p", "Choose a JSON file from backlog-import.mjs. This preview stays on this device until you close Backlog. Each batch requires your approval in BitLogin."),
+    element("p", "Choose a JSON file from backlog-import.mjs. Files stay on this device. Reviewing a batch can send hashes of titles and areas to your paired computer to check for duplicates. Signing and importing require BitLogin approval."),
     first.wrap, compare.wrap, status, stats, filters, pages, results, prepare, scope, button("Clear preview", reset));
   dialog.querySelector("#backlog-roster")!.after(view);
   dialog.addEventListener("close", reset);
@@ -231,5 +292,11 @@ export function backlogImportView(dialog: HTMLDialogElement, owner: () => string
     scope.replaceChildren();
   });
   reset();
-  return { reset, refresh() { if (original && !pending) update(); } };
+  return { reset, refresh() {
+    if (!original || pending) return;
+    version++;
+    prepare.disabled = false;
+    if (scope.childElementCount) status.textContent = "The list was refreshed. Review the batch again before sending.";
+    update();
+  } };
 }

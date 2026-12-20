@@ -1,7 +1,7 @@
 import { expect, it, vi } from "vitest";
 import { finalizeEvent, getPublicKey, type EventTemplate, type NostrEvent } from "@nswp/core";
 import { rosterTemplate } from "../src/shared/agent-backlog.js";
-import { proposalBatch, proposalCommands, publishBatch, saveRoster } from "../src/shared/agent-backlog-review.js";
+import { bitRelayOnly, preflightImport, stageImport, importSigned, confirmImport, proposalBatch, proposalCommands, publishBatch, saveRoster } from "../src/shared/agent-backlog-review.js";
 import { reconcile } from "../src/shared/agent-backlog-import.js";
 
 const key = new Uint8Array(32).fill(11);
@@ -74,4 +74,53 @@ it("keeps exact signed events in order and stops after the first failed group",a
   expect(sent).toEqual(commands.slice(0,2).map(c=>c.events));
   expect(progress).toHaveBeenCalledOnce();
   expect(progress).toHaveBeenCalledWith(sent[0]!.length,sent[0]!.length-1);
+});
+
+it("restricts dedicated imports to one exact BitRelay destination and blocks stale duplicate checks",async()=>{
+  const other = sign({...event,tags:[...event.tags,["relay","wss://other.test"]]});
+  expect(bitRelayOnly(roster)).toBe(true);
+  expect(bitRelayOnly(other)).toBe(false);
+  const ask = vi.fn(async()=>ok({rosterId:"old",matches:[]}));
+  const review = vi.fn(async()=>({events:[proposal(7)]}));
+  await expect(stageImport(owner,other,[item],ask,review,active)).rejects.toThrow(/roster/);
+  expect(review).not.toHaveBeenCalled();
+  await expect(preflightImport(roster,[item],ask,active)).rejects.toThrow(/verify/);
+  const checks:Record<string,unknown>[]=[];
+  const duplicate = async (c:Record<string,unknown>)=>{
+    checks.push(c);
+    return ok({rosterId:roster.id,matches:c.keys});
+  };
+  expect(await preflightImport(roster,[item],duplicate,active)).toEqual([]);
+  await expect(stageImport(owner,roster,[item],duplicate,review,active)).rejects.toThrow(/already/);
+  expect(checks[1]!.addresses).toEqual(["000000000007"]);
+  expect(JSON.stringify(checks)).not.toContain(item.title);
+  expect(review).toHaveBeenCalledOnce();
+});
+
+it("requires separate import approval and verifies ordered receipts and decrypted readback",async()=>{
+  const items = [item,{...item,title:"Different"}], events=[proposal(1),proposal(2)];
+  const fingerprints = await Promise.all(items.map(async p=>{
+    const payload=new TextEncoder().encode(JSON.stringify([p.area,p.title,p.priority,p.body]));
+    return [...new Uint8Array(await crypto.subtle.digest("SHA-256",payload))].map(b=>b.toString(16).padStart(2,"0")).join("");
+  }));
+  const ask=vi.fn(async (request:Record<string,unknown>)=>ok({rosterId:roster.id,...(request.op==="preflightImport"?{matches:[]}:{fingerprints})}));
+  const signed = await stageImport(owner,roster,items,ask,async()=>({events}),active);
+  const statuses = [{id:events[0]!.id,status:"stored"},{id:events[1]!.id,status:"duplicate"}];
+  const review = vi.fn(async (request:unknown)=>({results:statuses}));
+  expect(ask).toHaveBeenCalledOnce();
+  expect(await importSigned(signed,ask,review,active)).toEqual({added:1,skipped:1});
+  expect(review.mock.calls[0]![0]).toEqual({owner,roster,events,op:"import"});
+  expect(ask.mock.calls[1]![0]).toEqual({op:"confirmImport",rosterId:roster.id,ids:events.map(e=>e.id)});
+  await expect(confirmImport(signed,async()=>ok({rosterId:roster.id,fingerprints:[...fingerprints].reverse()}),active)).rejects.toThrow(/confirm/);
+  await expect(importSigned({...signed,checkedAt:0},ask,review,active)).rejects.toThrow(/expired/);
+  await expect(importSigned(signed,ask,review,()=>false)).rejects.toThrow(/account/);
+  expect(review).toHaveBeenCalledOnce();
+  ask.mockClear();
+  for(const value of [null,{results:[...statuses].reverse()},{results:statuses.slice(1)},
+      ...["unknown","rejected","superseded","not-tried","other"].map(status=>({results:[statuses[0],{...statuses[1],status}]}))]){
+    const send = vi.fn(async()=>value);
+    await expect(importSigned(signed,ask,send,active)).rejects.toThrow(/unconfirmed|Stopped/);
+    expect(send).toHaveBeenCalledOnce();
+  }
+  expect(ask).not.toHaveBeenCalled();
 });
