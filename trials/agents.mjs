@@ -808,6 +808,25 @@ async function agentsPage() {
     await question.getByRole("button",{name:"Confirm decision"}).click();
     check("one explicit decline and withdrawal",await until(()=>calls().some(c=>c.step==="permission" && c.result.decision==="decline")) &&
       await until(()=>question.isHidden()));
+    await page.setViewportSize({width:390,height:844});
+    const next=page.locator("#continue-in");
+    check("phone: compact scale retains a reachable continuation button",
+      await page.evaluate(()=>getComputedStyle(document.body).zoom==="0.75") &&
+      await fullyVisible(next) && (await next.boundingBox()).height>=42);
+    await next.click();
+    await dialog.locator("#new-thread-computer").selectOption(HOST);
+    await dialog.locator("#new-thread-project").selectOption({label:"Cathedral"});
+    await dialog.locator("#new-thread-model").selectOption("*");
+    await dialog.locator("#new-thread-custom-model").fill("gpt-stand-in");
+    await prompt.fill("Compare two shapes");
+    check("no history is copied by default",await dialog.locator("#new-thread-context").isHidden() &&
+      await dialog.locator("#new-thread-context").inputValue()==="");
+    await shot("continue-phone");
+    check("phone: continuation can be reviewed before starting",await fullyVisible(dialog.locator(".new-thread-start")) &&
+      await dialog.locator(".new-thread-start").isEnabled());
+    await dialog.locator(".new-thread-close").click();
+    check("cancel clears context without creating a second thread",await dialog.isHidden() && await prompt.inputValue()==="" &&
+      calls().filter(c=>c.step==="thread/start").length===1);
     check("no page errors",!errors.length,errors);
     await ctx.close();
     return;

@@ -10,6 +10,8 @@ waits for. A finished item becomes `- [x]` in the pull request that finishes it.
 - [ ] Verify particle crossings on a physical Quest 3S in BitBrowser. Compare 20 warm and cold trips with legacy travel at the same refresh rate. Record missed frames, memory, temperature and time to usable input. Check both eyes while turning, backing out, refusing and retrying.
 
 ### [Agents in VR](plans/agents-workspace.md)
+- [x] Offer recent or exact model IDs for a new thread, and an editable, opt-in text continuation across computers, projects and providers.
+- [ ] Recover delivery receipts across reconnects, then link related threads and review world edits per turn.
 - [x] Start a thread on a chosen paired computer with Codex or Claude Code, a shared project folder, permissions and a first message. Keep automatic placement under Hardware and jobs.
 - [x] Keep dictation separate from a recorded WebM voice note. Preview the audio as an attachment before sending.
 - [x] Answer supported live questions and one-command approvals on the first turn of a runner-started Codex thread. Bind answers to the initiating account and the pending request.

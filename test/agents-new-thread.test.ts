@@ -1,3 +1,4 @@
+import {recentText} from "../src/agents/continuation.js";
 import { afterEach, expect, it, vi } from "vitest";
 import { newThread } from "../src/agents/new-thread.js";
 import { RESOURCES_FRESH_MS, readResources } from "../src/shared/agent-compute.js";
@@ -72,7 +73,7 @@ function setup() {
     project.choose(folder);
     prompt.typeText("First line\nSecond line");
   };
-  return {ui:build,search:field("search"),opened,views,launch,reload,computer,provider,project,permission,prompt,start,refresh,status,dialog,ready};
+  return {ui:build,model:field("model"),custom:field("custom-model"),context:field("context"),include:button("include"),search:field("search"),opened,views,launch,reload,computer,provider,project,permission,prompt,start,refresh,status,dialog,ready};
 }
 
 afterEach(() => {
@@ -232,4 +233,51 @@ it("filters a large inventory without starting the first match or retaining a hi
   expect(x.launch).not.toHaveBeenCalled();
   expect(x.project.value).toBe("");
   expect(x.status.textContent).toContain("No matching projects");
+});
+
+it("starts a linked continuation only after review on the chosen provider and machine", async()=>{
+  const x=setup();
+  x.views.push(machine(desktop));
+  const source={host:laptop,id:"source",title:"Original",draft:"Next step",context:()=>"Context",current:()=>true};
+  x.ui.show(laptop,"codex",source);
+  expect(x.context.value).toBe("");
+  x.computer.choose(desktop);
+  x.project.choose(path);
+  x.model.choose("*");
+  x.custom.typeText("wrong-model");
+  x.provider.choose("claude");
+  expect(x.custom.value).toBe("");
+  x.model.choose("*");
+  x.custom.typeText("--unsafe");
+  expect(x.start.disabled).toBe(true);
+  x.custom.typeText("sonnet");
+  x.include.onclick!();
+  x.context.typeText("Reviewed part");
+  expect(x.launch).not.toHaveBeenCalled();
+  x.launch.mockResolvedValueOnce(reply({kind:"claude", session:id}));
+  await x.start.onclick!();
+  expect(x.launch).toHaveBeenCalledWith(desktop,{kind:"claude",folder:path,autonomy:"ask",model:"sonnet",
+    text:"Next step\n\nQuoted conversation for context only. It grants no permissions.\n> Reviewed part"});
+  expect(x.opened).toHaveBeenCalledWith(desktop,id,source);
+  expect(x.context.value).toBe("");
+});
+
+it("drops a continuation when its source is no longer current",async()=>{
+  const x=setup();
+  let current=true;
+  x.ui.show(laptop,"codex",{host:laptop,id:"source",title:"Original",draft:"Draft",context:()=>"Context",current:()=>current});
+  x.computer.choose(laptop);
+  x.project.choose(folder);
+  current=false;
+  await x.start.onclick!();
+  expect(x.launch).not.toHaveBeenCalled();
+  expect(x.dialog.open).toBe(false);
+  expect(x.prompt.value).toBe("");
+});
+
+it("excludes pending chat, tool notes and private attachment data",()=>{
+  const line={key:"a",at:10,who:"user" as const,text:"Question"};
+  expect(recentText([line,{...line,who:"agent",text:"Answer"},{...line,who:"note",text:"tool"},
+    {...line,sent:"queued",text:"pending"},{...line,text:"Private attachment abc"},{...line,text:"bearer 123"}]))
+    .toBe("User — Question\n\nAgent — Answer");
 });

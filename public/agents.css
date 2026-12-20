@@ -410,3 +410,29 @@
   #threads .compose-actions button {min-width:39px}
   #threads #send {margin-left:auto}
 }
+
+/* Scale the standalone app and BitBrowser panel, leaving the host world's HUD alone. */
+body.agents-page { zoom:.75 }
+#threads .agent-download { min-height:58px }
+#threads #continue-in,#threads #return-source { min-height:42px;padding:5px 9px;font-size:15px;color:var(--quiet);border-radius:8px }
+#threads #continue-in:hover,#threads #return-source:hover { color:var(--lit);background:#203743 }
+#threads #new-thread-dialog {width:min(620px,122vw);max-height:122dvh}
+#threads #new-thread-dialog .new-thread-summary {margin:8px 0 12px;color:var(--quiet);overflow-wrap:anywhere}
+#threads #new-thread-dialog .new-thread-include {color:var(--lit);padding-inline:0}
+.new-thread-model,.new-thread-custom-model {grid-column:1/-1}
+.new-thread-context {margin-bottom:10px!important}
+#threads .new-thread-status {min-width:0}
+#threads #chat .agent-interaction {max-height:78dvh}
+#threads #chat footer:has(.agent-interaction:not([hidden])) {max-height:92dvh}
+@media (pointer:coarse),(max-width:620px) {
+  #threads {font-size:18px}
+  #threads .compose-actions button,#threads #delivery button,#threads #continue-in,#threads #return-source,
+  #threads #new-thread-dialog :is(button,select,input),#threads #new-thread,#threads nav button,
+  #threads #groups .entry button,#threads header button,#actions button {min-height:57px}
+  #threads .compose-actions button,#threads button.refresh,#threads #groups .entry .options {min-width:57px}
+  #threads .compose-actions button {font-size:17px}
+  #threads #draft {font-size:21px}
+  #threads #new-thread-dialog :is(input,select,textarea) {font-size:18px}
+  #threads #chat #draft {min-height:64px}
+  #threads #delivery-help {font-size:15px}
+}

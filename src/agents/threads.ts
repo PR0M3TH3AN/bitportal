@@ -1,3 +1,4 @@
+import { recentText } from "./continuation.js";
 import { newThread } from "./new-thread.js";
 import { voiceNote } from "./voice-note.js";
 import { interactionPanel } from "../shared/agent-interaction.js";
@@ -150,7 +151,9 @@ export function threads(agents: Agents, settings: () => void) {
   launchStatus.className="launch-status";
   groups.before(launchStatus);
   let launch: {host:string;id:string;until:number}|undefined;
-  const create = newThread(agents,el<HTMLDialogElement>("new-thread-dialog"),(host,id)=>{
+  const originals = new Map<string,{host:string;id:string}>();
+  const create = newThread(agents,el<HTMLDialogElement>("new-thread-dialog"),(host,id,source)=>{
+    if (source) originals.set(host+"/"+id,{host:source.host,id:source.id});
     launch={host,id,until:Date.now()+45_000};
     launchStatus.textContent="Started · waiting for the thread to sync…";
     draw();
@@ -159,6 +162,30 @@ export function threads(agents: Agents, settings: () => void) {
     stopAudio();
     create.show(machine || selected?.host || "",filter==="all" && selected ?
       agents.session(selected.host,selected.id)?.kind ?? "" : filter);
+  };
+  const continueIn = button("continue-in");
+  const original = button("return-source");
+  continueIn.onclick=()=>{
+    const from=selected;
+    if (!from || !owner || panel.hidden || form.hidden || pending.has(from.key)) return;
+    const {host,id}=from;
+    const account=owner;
+    const s=agents.session(host,id);
+    const pairing=agents.computers().find(c=>c.host.pubkey===host && c.host.owner===account)?.host.addedAt;
+    if (!s || pairing===undefined) return;
+    stopAudio();
+    create.show(host,s.kind,{host,id,title:label(s),draft:draft.value,
+      current:()=>owner===account && selected===from && !!agents.session(host,id) &&
+        agents.computers().some(c=>c.host.owner===account && c.host.pubkey===host && c.host.addedAt===pairing),
+      context:()=>recentText(agents.lines(host,id))});
+  };
+  original.onclick=()=>{
+    const back=selected && originals.get(selected.key);
+    const s=back && agents.session(back.host,back.id);
+    if (back && s) {
+      machine=machines.value="";
+      choose(back.host,s);
+    }
   };
   const backlog = backlogView(agents, () => owner);
   /** Agents' requests shown under their replies, by thread and line, so a redraw keeps the same one (compute.ts). */
@@ -621,6 +648,9 @@ export function threads(agents: Agents, settings: () => void) {
       }
     }
     if (info.model) el("detail").textContent += " · " + info.model;
+    const back = originals.get(key);
+    original.hidden = !back || !agents.session(back.host,back.id);
+    continueIn.disabled = pending.has(key) || note.busy();
     const choices = info.models ?? [];
     const next = JSON.stringify(choices);
     if (options !== next) {
@@ -1131,6 +1161,7 @@ export function threads(agents: Agents, settings: () => void) {
       refreshing.clear();
       failedUsage.clear();
       drafts.clear();
+      originals.clear();
       pendingFiles.clear();
       cards.clear();
       pending.clear();

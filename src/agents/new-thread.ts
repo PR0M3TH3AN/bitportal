@@ -1,3 +1,4 @@
+import { firstMessage, modelName, type Continuation } from "./continuation.js";
 import type { Agents, HostAnswer, HostView } from "../shared/agents.js";
 import { AGENTS_MOST_TEXT, isSessionId } from "../shared/agents-format.js";
 import { RESOURCES_FRESH_MS } from "../shared/agent-compute.js";
@@ -68,7 +69,7 @@ function unavailable(v: HostView, now: number) {
 }
 
 /** No launch on mount, Return, or a changing computer list. Only a press of Start can submit. */
-export function newThread(agents: Agents, dialog: HTMLDialogElement, opened: (host: string, id: string) => void) {
+export function newThread(agents: Agents, dialog: HTMLDialogElement, opened: (host: string, id: string, source?: Continuation) => void) {
   const head = element("div", "", "head");
   const title = element("h2", "New thread");
   title.id = "new-thread-title";
@@ -77,6 +78,18 @@ export function newThread(agents: Agents, dialog: HTMLDialogElement, opened: (ho
   head.append(title, close);
   const fields = element("div", "", "fields");
   const computer = element("select"), provider = element("select"), project = element("select"), permission = element("select");
+  const model = element("select");
+  const custom = element("input");
+  custom.autocomplete = "off";
+  custom.spellcheck = false;
+  custom.placeholder = "Exact model ID";
+  custom.maxLength = 80;
+  const customField = field("custom-model", "Model ID", custom);
+  const summary = element("p", "", "summary");
+  const context = element("textarea");
+  context.maxLength = 4500;
+  const review = field("context", "Review text to copy", context);
+  const include = button("Add recent messages", "include");
   const search = element("input");
   search.type = "search";
   search.autocomplete = "off";
@@ -86,7 +99,7 @@ export function newThread(agents: Agents, dialog: HTMLDialogElement, opened: (ho
   const path = element("small", "", "path");
   destination.append(path);
   fields.append(field("computer", "Computer", computer), field("provider", "Agent", provider),
-    filter, destination, field("permission", "Permissions", permission));
+    filter, destination, field("model", "Model", model), customField, field("permission", "Permissions", permission));
   const prompt = element("textarea");
   prompt.rows = 5;
   prompt.maxLength = AGENTS_MOST_TEXT;
@@ -97,7 +110,10 @@ export function newThread(agents: Agents, dialog: HTMLDialogElement, opened: (ho
   const start = button("Start", "start");
   const actions = element("div", "", "actions");
   actions.append(status, reload, start);
-  dialog.replaceChildren(head, fields, field("prompt", "First message", prompt), actions);
+  dialog.replaceChildren(head, summary, fields, include, review, field("prompt", "First message", prompt), actions);
+  let source: Continuation | undefined;
+  let contextOpen = false;
+  const modelId = () => model.value === "*" ? custom.value.trim() : model.value;
 
   let owner = "", preferred = "", host = "", folder = "", note = "";
   let pairedAt = 0, generation = 0, retry = false;
@@ -112,6 +128,10 @@ export function newThread(agents: Agents, dialog: HTMLDialogElement, opened: (ho
     clearTimeout(expiry);
     clearTimeout(timeout);
     owner = preferred = host = folder = note = "";
+    source = undefined;
+    contextOpen = false;
+    custom.value = model.value = context.value = summary.textContent = "";
+    title.textContent = "New thread";
     pairedAt = 0;
     busy = null;
     retry = false;
@@ -124,6 +144,7 @@ export function newThread(agents: Agents, dialog: HTMLDialogElement, opened: (ho
   function refresh() {
     if (!dialog.open) return;
     clearTimeout(expiry);
+    if (source && !source.current()) return reset();
     const views = agents.computers();
     if (!owner && views.length) owner = views[0]!.host.owner;
     const v = selected();
@@ -133,6 +154,26 @@ export function newThread(agents: Agents, dialog: HTMLDialogElement, opened: (ho
       names.indexOf(names[i]!) !== names.lastIndexOf(names[i]!) ? names[i] + " · " + w.host.pubkey.slice(-8) : names[i]!]);
     hosts.sort(([a], [b]) => Number(b === preferred) - Number(a === preferred));
     choices(computer, [["", "Choose a computer"], ...hosts], host);
+    const known = new Set<string>();
+    for (const s of v?.state?.sessions ?? []) {
+      if (s.kind !== provider.value) continue;
+      const info = agents.detail?.(host,s.id);
+      for (const name of [info?.model,...(info?.models ?? [])]) if (name && modelName(name)) known.add(name);
+    }
+    const seen: Choice[] = [...known].sort().map(name=>[name,name + " · recent"]);
+    // A recent model can disappear during sync. Keep the choice visible and
+    // block Start until the user explicitly picks a replacement.
+    if (model.value && model.value !== "*" && !known.has(model.value))
+      seen.push([model.value, model.value + " · unavailable"]);
+    choices(model,[["","Provider default"],...seen,["*","Other model ID…"]],model.value);
+    model.disabled = !!busy || !v;
+    customField.hidden = model.value !== "*";
+    custom.disabled = !!busy || customField.hidden;
+    include.hidden = summary.hidden = !source;
+    include.disabled = !!busy;
+    include.textContent = contextOpen ? "Remove context" : "Add recent messages";
+    review.hidden = !source || !contextOpen;
+    context.disabled = !!busy || review.hidden;
     const available = projects(v);
     filter.hidden = available.length <= 12;
     if (filter.hidden) search.value = "";
@@ -156,8 +197,10 @@ export function newThread(agents: Agents, dialog: HTMLDialogElement, opened: (ho
       unavailable(v, now) || (!repos.length && term ? "No matching projects. Try another name." : !repos.length ? "This computer has no projects available. Check its allowed folders." : "");
     const valid = providers.some(([k]) => provider.value === k) && permissions(provider.value).some(([p]) => permission.value === p);
     const missing = !folder ? "Choose a project." : !valid ? "Choose an agent and permissions." :
+      (model.value === "*" && !modelName(modelId())) ? "Enter a valid model ID from this provider." :
+      (model.value && model.value !== "*" && !known.has(model.value)) ? "Select an available model." :
       !prompt.value.trim() ? "Write a first message." :
-      prompt.value.length > AGENTS_MOST_TEXT ? "Shorten the first message." : "";
+      firstMessage(prompt.value,context.value).length > AGENTS_MOST_TEXT ? "Shorten the first message or context." : "";
     computer.disabled = !!busy || !views.length;
     project.disabled = !!busy || !v || !repos.length;
     permission.disabled = provider.disabled = !!busy;
@@ -166,9 +209,9 @@ export function newThread(agents: Agents, dialog: HTMLDialogElement, opened: (ho
     reload.disabled = !!busy || !v;
     start.disabled = !!busy || !!issue || !!missing;
     close.textContent = busy === "starting" ? "Close" : "Cancel";
-    start.textContent = busy === "starting" ? "Starting…" : retry ? "Retry start" : "Start";
+    start.textContent = busy === "starting" ? "Starting…" : retry ? "Retry start" : source ? "Start continuation" : "Start";
     const message = busy === "starting" ? "Starting on " + computer.selectedOptions[0]!.textContent + "… Closing won’t cancel it." :
-      busy === "loading" ? "Refreshing projects…" : note || issue || missing || "Starts in a new worktree from the latest local commit.";
+      busy === "loading" ? "Refreshing projects…" : note || issue || missing || (modelId() ? "The provider checks the model at launch. Rates may differ." : "Starts in a new worktree from the latest local commit.");
     if (status.textContent !== message) status.textContent = message;
   }
 
@@ -184,13 +227,25 @@ export function newThread(agents: Agents, dialog: HTMLDialogElement, opened: (ho
   computer.onchange = () => {
     if (busy) return;
     host = computer.value;
+    model.value = custom.value = "";
     search.value = "";
     pairedAt = agents.computers().find(v => v.host.owner === owner && v.host.pubkey === host)?.host.addedAt ?? 0;
     folder = "";
     permission.value = "ask";
     changed();
   };
+  include.onclick = () => {
+    if (!source || busy || !source.current()) return;
+    context.value = contextOpen ? "" : source.context();
+    contextOpen = !!context.value;
+    note = contextOpen || include.textContent === "Remove context" ? "" : "No recent text fits. Write a summary instead.";
+    refresh();
+    if (contextOpen) context.focus();
+  };
+  context.oninput = custom.oninput = changed;
+  model.onchange = () => { custom.value = ""; changed(); };
   provider.onchange = () => {
+    model.value = custom.value = "";
     choices(permission, permissions(provider.value), "ask");
     changed();
   };
@@ -232,7 +287,8 @@ export function newThread(agents: Agents, dialog: HTMLDialogElement, opened: (ho
     const target = host;
     const kind = provider.value as Provider;
     const autonomy = permission.value as Permission;
-    const request = { kind, folder, autonomy, text: prompt.value };
+    const request = { kind, folder, autonomy, text: firstMessage(prompt.value,context.value),
+      ...(modelId() ? {model:modelId()} : {}) };
     const token = ++generation;
     busy = "starting";
     refresh();
@@ -249,15 +305,23 @@ export function newThread(agents: Agents, dialog: HTMLDialogElement, opened: (ho
     if (!result.ok) return finish(token, result.why || "The runner declined to start this thread.", true);
     const { session, kind: actual } = result.content;
     if (!isSessionId(session) || (actual !== undefined && actual !== kind)) return finish(token, uncertain, true);
+    const previous = source;
     reset();
-    opened(target, session);
+    if (previous) opened(target, session, previous);
+    else opened(target, session);
   };
 
   return {
-    show(preferredHost: string, preferredKind: string) {
+    show(preferredHost: string, preferredKind: string, from?: Continuation) {
       if (dialog.open) return refresh();
       reset();
       preferred = preferredHost;
+      source = from;
+      if (from) {
+        title.textContent = "Continue in…";
+        summary.textContent = "From “" + from.title + "”. Starts a new thread. Only the text below goes with it. Files, permissions and unsent changes stay here.";
+        prompt.value = from.draft;
+      }
       choices(provider, providers, preferredKind === "claude" ? "claude" : "codex");
       choices(permission, permissions(provider.value), "ask");
       dialog.showModal();

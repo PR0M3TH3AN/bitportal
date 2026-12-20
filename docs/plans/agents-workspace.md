@@ -440,3 +440,13 @@ Blossom uploads, including on retries. The host asks for deletion when the
 panel acknowledges each part. A stalled transfer times out, with a 24-hour
 server expiry as a fallback. Neither the client nor a message can supply
 a path for a download request. Other local links are labelled On computer.
+
+### Continue in another workspace · 20 December
+
+The standalone page and BitBrowser panel use 75% scale, with larger touch controls on phones. In-world HUD sizing stays under the world's controls.
+
+Use **New thread** or **Continue in…** beside the delivery controls. Choose a paired computer, provider and shared project. Model choices include the provider default, IDs seen in opened sessions on that computer and an exact ID. Recent use does not guarantee access. The provider validates at launch. Existing sessions can change models in place only where the runner offers a list.
+
+Continue creates a separate thread and worktree. Review the first message, including any copied draft. **Add recent messages** optionally includes up to ten messages (4,500 characters) as editable quoted context. Review for private content before sending. No transfer of provider state, approvals, attachments or uncommitted work. Only Start sends the text. Original thread is a return link for this page session.
+
+Next architectural candidates from [T3 Code's glossary](https://github.com/pingdotgg/t3code/blob/main/docs/internals/00_glossary.md) are a durable record of dispatch and outcomes keyed by command ID, rebuildable thread views, and provider-specific adapters. Reconcile an uncertain dispatch with the runner before retrying. Keep runner records separate from expiring sealed relay traffic. Link continuations by explicit user choice, scoped to the paired account. For world editing, associate each turn with its worktree diff and spatial annotations, then preview any restore before applying it.
