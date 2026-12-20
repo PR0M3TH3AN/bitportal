@@ -23,7 +23,7 @@ button {cursor:pointer}
 }
 #threads aside {background:rgba(var(--glass),.38);border-right:1px solid rgba(var(--accent),.23)}
 #threads #chat {background:rgba(var(--glass),.56)}
-#threads #new-thread,#threads #start-here,#threads #send,#threads .new-thread-start {
+#threads #new-thread,#threads #start-here,#threads #send,#threads button.new-thread-start {
   border-radius:6px;background:rgba(var(--accent),.16);
   color:rgb(var(--accent));border:1px solid rgba(var(--accent),.46)
 }

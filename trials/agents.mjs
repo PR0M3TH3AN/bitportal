@@ -821,6 +821,12 @@ async function agentsPage() {
     await prompt.fill("Compare two shapes");
     check("no history is copied by default",await dialog.locator("#new-thread-context").isHidden() &&
       await dialog.locator("#new-thread-context").inputValue()==="");
+    const continuation = dialog.locator(".new-thread-start");
+    await page.mouse.move(0,0);
+    const fill = () => continuation.evaluate(b=>getComputedStyle(b).backgroundColor);
+    const idleColor = await fill();
+    await continuation.hover();
+    check("phone: pointing at Start preserves the primary button fill",idleColor === await fill() && idleColor !== "rgba(0, 0, 0, 0)");
     await shot("continue-phone");
     check("phone: continuation can be reviewed before starting",await fullyVisible(dialog.locator(".new-thread-start")) &&
       await dialog.locator(".new-thread-start").isEnabled());

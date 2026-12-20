@@ -316,7 +316,7 @@
 #threads aside {overflow:auto}
 #threads aside > :not(#groups) {flex:none}
 #threads aside header {min-height:62px;gap:9px;padding:8px 14px}
-#threads #new-thread, #threads #welcome button, #threads .new-thread-start {
+#threads #new-thread, #threads #welcome button, #threads button.new-thread-start {
   display:flex;align-items:center;justify-content:center;gap:9px;border-radius:10px;
   background:var(--lit);color:var(--bitportal-accent-ink);font-weight:650;padding-inline:18px
 }
