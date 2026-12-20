@@ -26,8 +26,16 @@
 #threads nav button { flex: auto; padding: 4px; font-size: 16px; color: var(--quiet); }
 #threads button[aria-pressed=true], #threads button[aria-current=true] { background: #0e2926; color: var(--lit); }
 #threads #machines { min-height: 44px; min-width: 0; margin: 4px 10px; border: 1px solid var(--hairline); border-radius: 8px; color: var(--bitportal-ink); font: inherit; padding: 6px; background: var(--bitportal-raised); }
-#threads #search { padding: 11px; margin: 4px 12px; background: var(--bitportal-raised); font-size: 16px; }
+#find-threads { display: flex; align-items: center; padding-right: 4px; }
+#threads #search { flex: 1; padding: 11px; margin: 4px 4px 4px 12px; background: var(--bitportal-raised); font-size: 16px; }
 #threads ::placeholder { color: var(--quiet); }
+#groups, #record { overscroll-behavior-y: none; }
+#threads button.refresh { flex: none; width: 44px; margin-left: auto; color: var(--quiet); }
+#threads .refresh svg { transform: rotate(var(--pull, 0deg)); }
+#threads .refresh:is(.armed, :disabled) { background: var(--bitportal-raised); color: var(--lit); }
+@media (prefers-reduced-motion: no-preference) {
+  #threads .refresh:disabled svg { animation: agent-spin .9s linear infinite; }
+}
 #groups { flex: 1; min-height: 0; overflow: auto; padding: 6px 0; }
 #threads #groups small.excerpt { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-size: 14px; }
 #threads #recent { flex: none; padding: 4px 14px; font-size: 14px; color: var(--quiet); }
@@ -97,7 +105,7 @@
 @media (prefers-reduced-motion: reduce) { #threads .spinning::before { animation: none; } }
 #threads #model { color: inherit; background: var(--bitportal-raised); border: 1px solid #394e5d; font: inherit; min-height: 44px; width: 100%; }
 #suggest { border-left: 2px solid var(--lit); padding-inline: 12px; margin-bottom: 8px; }
-#prompt { margin: 0; max-height: 15dvh; overflow: auto; overflow-wrap: anywhere; }
+#threads #draft.suggested::placeholder { color: var(--quiet); opacity: .85; }
 #suggest button { color: var(--lit); }
 #detail { overflow-wrap: anywhere; font-size: 14px; }
 .ink { margin: 6px 0; background: #080e15; padding: 8px; }

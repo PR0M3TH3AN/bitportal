@@ -979,6 +979,15 @@ Pick a computer and project, then select a thread. On a phone use the top left b
 to the list. Your paired computer needs to stay awake and online. Remote sessions run there.
 Only the in-world tab uses the full BitPortal menu.
 
+Replies arrive automatically. The Agents page also checks the open chat periodically and catches up
+when you return or reconnect. To check now, **swipe up at the bottom of a chat** or **pull down at
+the top of the session groups**. Each view also has a refresh button. Your draft stays in place.
+
+**Enter adds a line.** To send a draft, press **Send**. When Claude or Codex shares a suggested
+next prompt, it appears faded inside the empty field. Press **Space** or **Use suggestion** to
+edit it. Typing your own prompt takes precedence. A suggestion visible only inside another app
+may be unavailable to the paired computer.
+
 The menu has an **Agents** tab: every Claude Code and Codex session on your own computers, and a conversation with
 each, in every world. At a desk it is in the menu over whatever world you are in. In a headset it is in your room's
 menu and Cyberspace's; another world's menu doesn't have it yet, so a world's own headset view says nothing of it.

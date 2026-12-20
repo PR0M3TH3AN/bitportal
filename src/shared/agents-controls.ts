@@ -214,7 +214,11 @@ export function addAgentsControls(controls: Controls, o: AgentsTabOptions): Agen
       // line of the visitor's own "You", which would hide which have landed).
       lines: () => messages(false),
       ordered: true,
-      suggestion: () => a.detail?.(host, session)?.suggestion ?? "",
+      suggestion: () => {
+        const status = a.historyStatus?.(host, session);
+        if (status?.loading || status?.retry || a.computers().find(v => v.host.pubkey === host)?.trouble) return "";
+        return a.detail?.(host, session)?.suggestion ?? "";
+      },
       send: async (text) => {
         const query = slash(text);
         if (query) return execute(query==="/" ? "/help" : query);

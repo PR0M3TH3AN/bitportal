@@ -1,6 +1,7 @@
 import type { exportActions } from "../agents/downloads.js";
 import { commandPicker, slash, type Commands } from "./agent-commands.js";
 import { messageHeading } from "./agent-time.js";
+import { agentDraft } from "./agent-draft.js";
 import { richText } from "../agents/rich.js";
 import { copyMessage } from "../agents/copy.js";
 import { allowance, type Usage } from "./agent-usage.js";
@@ -75,7 +76,7 @@ export function agentsPane(menu: Hud, filter: (show: Filter, query: string) => v
   draft.rows = 2;
   draft.placeholder = "Message";
   const send = el("button","agent-send","Send");
-  const suggest = el("button","agent-suggest");
+  const suggest = el("button","agent-suggest","Use suggestion · Space");
   suggest.type = "button";
   const status = el("small");
   status.setAttribute("role","status");
@@ -93,6 +94,7 @@ export function agentsPane(menu: Hud, filter: (show: Filter, query: string) => v
   let rendered = new Map<string,{text:string; node:HTMLElement}>();
   let reading = false;
   const drafts = new Map<string,string>();
+  const used = new Map<string,string>();
   const pending = new Map<string,Selection>();
   const notices = new Map<string,string>();
   const choices: [Filter,string][] = [["all","All"],["codex","Codex"],["claude","Claude"],["asks","Waiting on you"],["working","Working"]];
@@ -126,27 +128,38 @@ export function agentsPane(menu: Hud, filter: (show: Filter, query: string) => v
     picker.draw();
     send.disabled = !draft.value.trim() || pending.has(thread) || (!query && !view.session?.can.includes("send")) ||
       view.session?.remote !== view.selected?.remote;
-    suggest.hidden = !!draft.value || !suggest.textContent;
+    const next = view.selected?.conversation.suggestion?.();
+    const can = view.session?.can.includes("send") && view.session.remote === view.selected?.remote &&
+      (view.session.state === "idle" || view.session.state === "stopped");
+    suggest.hidden = !!draft.value || !can || pending.has(thread) || !next || used.get(thread) === next;
+    draft.placeholder = suggest.hidden ? "Message" : next!;
   }
   draft.oninput = edit;
-  suggest.onclick = () => {
-    if (draft.value || !view?.selected) return;
-    draft.value = view.selected.conversation.suggestion?.() ?? "";
+  function accept() {
+    if (suggest.hidden || draft.value || !view?.selected || !visible()) return false;
+    const value = view.selected.conversation.suggestion?.();
+    if (!value || value !== draft.placeholder) return false;
+    used.set(thread,value);
+    draft.value = value;
     edit();
     draft.focus();
-  };
-  draft.enterKeyHint = "enter";
+    draft.setSelectionRange(value.length,value.length);
+    return true;
+  }
+  suggest.onclick = () => { accept(); };
+  agentDraft(draft, send, accept);
   for (const field of [draft,search]) field.addEventListener("keydown", e => {
     if (e instanceof KeyboardEvent && e.key === "Escape") { e.preventDefault(); menu.setOpen(false); }
   });
-  form.onsubmit = async e => {
-    e.preventDefault();
+  send.onclick = async () => {
     const target = view?.selected;
     const key = thread;
     const account = owner;
     if (!target || !key || !visible() || send.disabled || pending.has(key)) return;
     picker.reset();
     const words = draft.value;
+    const prior = target.conversation.suggestion?.();
+    if (prior) used.set(key,prior);
     pending.set(key,target);
     notices.set(key,"Sending…");
     draw();
@@ -215,7 +228,6 @@ export function agentsPane(menu: Hud, filter: (show: Filter, query: string) => v
     draft.setAttribute("aria-label","Write to " + name);
     draft.maxLength = c.limit ?? 2000;
     status.textContent = session.remote !== selected.remote ? "Destination changed. Reopen the thread." : notices.get(key) ?? "";
-    suggest.textContent = c.suggestion?.() ?? "";
     edit();
     const lines = selected.paneLines();
     const stamp = JSON.stringify(lines);
@@ -255,8 +267,9 @@ export function agentsPane(menu: Hud, filter: (show: Filter, query: string) => v
       if (owner !== (next?.owner ?? "")) {
         owner = next?.owner ?? "";
         picker.reset();
-        drafts.clear(); pending.clear(); notices.clear();
-        thread = last = search.value = draft.value = title.textContent = lead.textContent = status.textContent = suggest.textContent = "";
+        drafts.clear(); pending.clear(); notices.clear(); used.clear();
+        thread = last = search.value = draft.value = title.textContent = lead.textContent = status.textContent = "";
+        draft.placeholder = "Message";
         actions.replaceChildren();
         rendered.clear();
         history.replaceChildren();
@@ -289,6 +302,7 @@ const styles = `
 .agent-split .agent-filters button {flex:auto;font-size:.86em;padding:6px 3px}
 .agent-split .agent-filters button:is(:hover,[aria-pressed=true]),.agent-chat button:hover {color:rgb(var(--accent));background:rgba(var(--accent),.13);border-color:rgba(var(--accent),.48)}
 .agent-split .agent-tools input,.agent-chat textarea {font:inherit;color:inherit;min-width:0;width:100%;background:rgba(0,0,0,.24);border:1px solid rgba(var(--ink),.24);padding:10px;border-radius:7px}
+.agent-chat textarea::placeholder {color:rgba(var(--ink),.63);opacity:1}
 .agent-chat textarea {resize:vertical;max-height:16dvh}
 .agent-split .agent-chat {grid-area:2/2/4/3;display:flex;flex-direction:column;min-height:0;min-width:0;border-left:1px solid rgba(var(--accent),.25);background:rgba(var(--glass),.45);overflow-wrap:anywhere}
 .agent-chat header,.agent-chat form {padding:12px 16px;overflow:auto;max-height:34%;flex:none}

@@ -325,7 +325,9 @@ export function readMessages(c: Record<string, unknown>): HostMessages | null {
   const state = c.state === "working" || c.state === "asks" || c.state === "idle" || c.state === "stopped" || c.state === "unknown" ? c.state : null;
   const valid = (v: unknown): v is string => typeof v === "string" && /^[a-zA-Z0-9][a-zA-Z0-9_.:-]{0,79}$/.test(v);
   const models = Array.isArray(c.models) ? [...new Set(c.models.filter(valid).slice(0, 20))] : [];
-  const suggestion = !c.before && !c.why && turns.at(-1)?.who === "agent" && (state === "idle" || state === "stopped") &&
+  const last = turns.at(-1);
+  const suggestion = !c.before && !c.why && last?.who === "agent" && !!last.words && !last.asks && !last.interrupted &&
+    (state === "idle" || state === "stopped") &&
     typeof c.suggestion === "string" && c.suggestion.length <= 1000 ? plainText(c.suggestion, 1000) : "";
   const usage = readUsage(c.usage);
   const steerTurn = state === "working" && typeof c.steerTurn === "string" && /^[a-zA-Z0-9_-]{1,128}$/.test(c.steerTurn) ? c.steerTurn : "";

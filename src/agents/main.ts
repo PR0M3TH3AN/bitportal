@@ -136,10 +136,12 @@ void readSignedIn().finally(() => {
 });
 onSignedInChange(() => home.agents.looking());
 setInterval(() => {
-  if (!document.hidden) home.agents.looking();
+  if (!document.hidden) home.agents.looking("check");
 }, 30_000);
-document.addEventListener("visibilitychange", () => {
-  if (document.visibilityState === "visible") {
-    home.agents.looking();
-  }
-});
+const resume = () => {
+  // The browser can report offline even with a working relay connection.
+  if (!document.hidden && hooks.state.ready) home.agents.looking("resume");
+};
+document.addEventListener("visibilitychange", resume);
+window.addEventListener("online", resume);
+window.addEventListener("pageshow", event => { if (event.persisted) resume(); });

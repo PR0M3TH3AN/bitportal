@@ -208,6 +208,10 @@ export function createBitLoginClient({ permissions }) {
       encrypt: async (peer, text) => {
         if (!permissions.sign.includes(13)) { note("refused sealing"); throw new Error("not allowed"); }
         note("sealed to " + peer.slice(0, 8));
+        if (text.startsWith("{")) {
+          const verb = JSON.parse(text).tags?.find(t => t[0] === "verb")?.[1];
+          if (verb) note("command " + verb);
+        }
         return core.nip44Encrypt(text, core.getConversationKey(SK, peer));
       },
     },
@@ -221,7 +225,7 @@ export function createBitLoginClient({ permissions }) {
 
 const browser = await pw.chromium.launch({ channel: "chrome", headless: true, args: [...SEALED(), "--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist"] });
 // The relay's address, reached through the trial: each socket a page opens to it is one to the relay on this machine.
-const relayed = { opened: 0 };
+const relayed = { opened: 0, drop: false, dropped: 0 };
 /** A browser context of the trial's: its pages served from this build, the relay reached, `seed` kept for the site. */
 async function contextWith(seed, viewport, shelf, mobile = false) {
   const ctx = await browser.newContext({ ignoreHTTPSErrors: true, viewport, reducedMotion: "reduce", isMobile:mobile, hasTouch:mobile });
@@ -253,7 +257,10 @@ async function contextWith(seed, viewport, shelf, mobile = false) {
     const up = new WebSocket(relay.url);
     const held = [];
     up.onopen = () => { for (const m of held.splice(0)) up.send(m); };
-    up.onmessage = (e) => ws.send(String(e.data));
+    up.onmessage = (e) => {
+      if (relayed.drop && JSON.parse(String(e.data))[0] === "EVENT") { relayed.dropped++; return; }
+      ws.send(String(e.data));
+    };
     up.onclose = () => ws.close();
     ws.onMessage((m) => (up.readyState === 1 ? up.send(String(m)) : held.push(String(m))));
     ws.onClose(() => up.close());
@@ -739,7 +746,8 @@ async function agentsPage() {
   // The lightweight announcement precedes the authenticated directory with previews.
   if (runner) check("page: unseen agent reply has a dot", await until(async () =>
     await hud.locator("[data-shortcut].unread").filter({hasText:titles.saved}).count() > 0, 6000),
-    await hud.locator("[data-shortcut]").evaluateAll(rows => rows.map(row => [row.innerText.slice(0,80), row.className])));
+    { rows: await hud.locator("[data-shortcut]").evaluateAll(rows => rows.map(row => [row.innerText.slice(0,80), row.className])),
+      commands: await page.evaluate(() => JSON.parse(localStorage.getItem("trial:signer")).filter(x => x.startsWith("command"))) });
   check("page: the Sign in row is gone once they are", (await row(/^Sign in with BitLogin/).count()) === 0, await hud.locator("button:visible").allInnerTexts());
   const fits = await page.evaluate(() => {
     const m = document.querySelector("#threads:not([hidden]), .agents-page-menu:not([hidden])");
@@ -812,6 +820,27 @@ async function agentsPage() {
   check("chat: an OBJ wireframe rotates with the keyboard", await model.evaluate(c => c.toDataURL()) !== beforeRotate);
   check("chat: no horizontal overflow on the phone", await hud.locator("#record").evaluate(e => e.scrollWidth <= e.clientWidth + 1));
   if (process.env.SHOTS) await page.screenshot({path: path.join(process.env.SHOTS, "chat-preview.png")});
+  // Check real touch input and the commands the trial signer is asked to seal.
+  const countCommands = verb => page.evaluate(v => JSON.parse(localStorage.getItem("trial:signer")).filter(n => n === "command " + v).length, verb);
+  const swipe = async (area, dy) => {
+    const b = await area.boundingBox();
+    const x = b.x + b.width - 12, y = b.y + b.height / 2 - dy / 2;
+    const touch = (type, delta) => cdp.send("Input.dispatchTouchEvent", {
+      type, touchPoints: type === "touchEnd" ? [] : [{ x, y: y + delta }],
+    });
+    await touch("touchStart", 0);
+    for (let n = 1; n <= 6; n++) await touch("touchMove", n * dy / 6);
+    await touch("touchEnd");
+  };
+  const record = hud.locator("#record");
+  const opens = await countCommands("open");
+  await cdp.send("Emulation.setTouchEmulationEnabled", { enabled: true });
+  await record.evaluate(el => el.scrollTop = el.scrollHeight);
+  await swipe(record, -32);
+  await wait(350);
+  check("phone: a short pull leaves chat alone", await countCommands("open") === opens);
+  await swipe(record, -104);
+  check("phone: swipe up at the end asks for this chat once", await until(async () => await countCommands("open") === opens + 1, 4000));
   check("phone: chat has the whole display", !(await hud.locator("#groups").isVisible()) && await hud.locator("#draft").isVisible());
   const phoneDraft = hud.locator("#draft");
   const phoneList = hud.locator("#groups");
@@ -835,6 +864,13 @@ async function agentsPage() {
   await phoneDraft.fill("");
   await page.goBack();
   check("phone: repeated Back from chat restores the list", await until(()=>phoneList.isVisible(),4000));
+  const lists = await countCommands("list");
+  const groups = hud.locator("#groups");
+  await groups.evaluate(el => el.scrollTop = 0);
+  await swipe(groups, 104);
+  await cdp.send("Emulation.setTouchEmulationEnabled", { enabled: false });
+  check("phone: pull down asks for session groups once and keeps the filter", await until(async () =>
+    await countCommands("list") === lists + 1 && await hud.locator("[data-thread]").count() === 1, 4000));
   await row(titles.cx).first().click();
   await page.setViewportSize({ width: 1024, height: 576 });
   if (!(await hud.locator("#groups").isVisible())) await hud.locator("#toggle").click();
@@ -859,6 +895,56 @@ async function agentsPage() {
   check("chat: code copy preserves indentation and entities", await page.evaluate(()=>window.copied==="const height = 4;\n  // "+"x".repeat(100)+"\nconst literal = '&amp;';"));
   await content.locator("..").getByRole("button",{name:"Copy message"}).first().click();
   check("chat: complete copy preserves source",await page.evaluate(source=>window.copied===source,rich));
+  // Lose a live update while reading older messages. The connection returns
+  // without a page load. The active thread must fetch the missed reply itself.
+  await draft.fill("Still writing");
+  await record.evaluate(el => el.scrollTop = 0);
+  const missed = "The missing arch is ready.";
+  relayed.drop = true;
+  fs.appendFileSync(rollout, item("UserMessage", "Check the missing arch.") + item("AgentMessage", missed));
+  check("chat: the local relay drops a live update", await until(() => relayed.dropped > 0, 8000));
+  await wait(5200);
+  check("chat: missed reply is absent before reconnect", await reply(missed).count() === 0);
+  relayed.drop = false;
+  const beforeResume = await countCommands("open");
+  if (await page.evaluate(() => navigator.onLine)) {
+    console.log("chat: toggling Chrome offline and online");
+    await ctx.setOffline(true);
+    await wait(200);
+    await ctx.setOffline(false);
+  } else {
+    // Loopback-only Chrome has no external interface to bring back online.
+    // Model just the notification. All relay traffic still uses the local host.
+    console.log("chat: simulating online notification on loopback");
+    await page.evaluate(() => window.dispatchEvent(new Event("online")));
+  }
+  check("chat: reconnect pulls in one missing reply and preserves draft and reading position", await until(async () =>
+    await countCommands("open") === beforeResume + 1 && await reply(missed).count() === 1, 10000) &&
+    await draft.inputValue() === "Still writing" && await record.evaluate(el => el.scrollTop < 2) &&
+    await page.evaluate(() => performance.timeOrigin) === loaded, {
+      online: await page.evaluate(() => navigator.onLine), opens: await countCommands("open") - beforeResume,
+      replies: await reply(missed).count(), draft: await draft.inputValue(), top: await record.evaluate(el => el.scrollTop),
+    });
+  if (runner) {
+    const next = "Review the Codex changes";
+    const count = await countCommands("send");
+    const prediction = {method:"thread/prediction/updated", params:{threadId:ids.cx, sourceTurnId:"cx-turn",
+      result:{type:"completed", text:next}}};
+    fs.appendFileSync(rollout, line({type:"event_msg",payload:{type:"task_complete",turn_id:"cx-turn"}}) + line(prediction));
+    check("chat: a late Codex suggestion never overwrites a draft", await until(() => hud.locator("#groups .excerpt").count().then(n=>n>0)) &&
+      await draft.inputValue() === "Still writing");
+    await draft.fill("");
+    check("chat: forwarded Codex prompt appears only as a placeholder", await until(async () =>
+      await draft.getAttribute("placeholder") === next && !await draft.inputValue() && await hud.locator("#send").isDisabled(), 12000));
+    await draft.press("Space");
+    await draft.press("Enter");
+    await draft.evaluate(e => e.form.requestSubmit());
+    check("chat: Space accepts, Enter adds a line and an implicit submit cannot send", await draft.inputValue() === next + "\n" &&
+      await countCommands("send") === count && await hud.locator("#send").isEnabled());
+    await draft.fill("");
+    await draft.press("Space");
+    check("chat: a used suggestion stays dismissed", await draft.inputValue() === " ");
+  }
   const beforeKeyboard = calls().filter(c => c.step === "turn").length;
   await draft.fill("Raise the arch");
   await draft.press("End");
@@ -930,8 +1016,13 @@ async function agentsPage() {
     await hud.locator("#model").selectOption("large");
     check("page: rate notice before sending", (await hud.locator("#status").innerText()).includes("rates"));
     await hud.locator("#model").selectOption("");
-    await press(hud.locator("#use"));
-    check("page: use a suggestion in a draft", await hud.locator("#draft").inputValue() === "Review the arch");
+    const before = await countCommands("send");
+    check("chat: Claude suggestion is faded in the empty field", await until(async () =>
+      await draft.getAttribute("placeholder") === "Review the arch" && !await draft.inputValue() && await hud.locator("#use").isVisible()));
+    await draft.focus();
+    await page.keyboard.insertText(" ");
+    check("chat: a software keyboard space accepts Claude’s suggestion without sending",
+      await draft.inputValue() === "Review the arch" && await countCommands("send") === before);
     await hud.locator("#draft").fill("");
   }
   if (process.env.SHOTS) await shoot(page, "threads");
@@ -1584,6 +1675,13 @@ async function shellConversation() {
   const room = page.frame({ url: /\/walk\// });
   check("the world leaves the pointer free while writing after Show earlier", room && await room.evaluate(() => !document.pointerLockElement));
   check("the conversation takes the keyboard", await press(box) && await box.evaluate((field) => field.matches(":focus")));
+  if (runner) {
+    fs.appendFileSync(SAVED, line({type:"prompt_suggestion",session_id:ids.saved,suggestion:"Review the result"}));
+    check("menu: a late suggestion appears in the field", await until(async () => await box.getAttribute("placeholder") === "Review the result", 12000));
+    await box.press("Space");
+    check("menu: Space fills an editable draft", await box.inputValue() === "Review the result");
+    await box.fill("");
+  }
   await page.keyboard.type("first");
   await page.keyboard.press("Enter");
   check("menu: Enter inserts a line without sending",await box.inputValue() === "first\n");
