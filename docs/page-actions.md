@@ -9,3 +9,7 @@ The response on the port is a string of at most 24 lines and 4096 UTF-16 units. 
 ## Public profile draft
 
 As an alternative to navigation rows a secure page showing its public profile form may respond with four lines. The first line is `public-profile/1`. The others are the current public username, display name and about text in order. Single lines only, at most 48, 48 and 280 UTF-16 units. The browser supplies fixed public field labels, shows the actual destination origin and never supplies an account, stored value or credential. The sole possible reply is the same four lines, edited, only on Review. Nothing is sent as the user types. Only this form may remain open for up to three minutes. The page checks its account, field values, form identity and visibility again. It may show a diff for review. A separate trusted human click in BitLogin is required to publish.
+
+## Withdrawing a menu
+
+If offered actions become stale, post an empty string on the same port before closing it. A second response only withdraws the first offer, never replaces it. Discard queued selections even if the previous account becomes active again. Agents uses numbered entries in visible order with provider and state. Titles can come from a prompt and have no trustworthy provenance, so they remain in the page alongside previews and computer names. With the thread list collapsed, the only choice is to show it. Only sessions in a recent host list are eligible, even when Portal also displays older history.

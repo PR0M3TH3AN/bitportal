@@ -154,6 +154,8 @@ export interface Agents {
   lines(host: string, session: string): AgentLine[];
   /** A session as its computer last said it. */
   session(host: string, session: string): AgentSession | null;
+  /** Restrict the optional browser chooser to the latest host list, excluding cached history. */
+  menuSession?(owner: string, host: string, session: string): AgentSession | null;
   /** Whether there is more of its record before what is shown, to ask for (`open` with `before`). */
   earlier(host: string, session: string): boolean;
   /** The page of its record just before what is shown. */
@@ -285,7 +287,7 @@ export function createAgents(o: AgentsOptions): Agents {
   };
 
   // ---- What is known ----
-  const states = new Map<string, { state: HostState; heardAt: number; at: number }>();
+  const states = new Map<string, { recent: Set<string>; state: HostState; heardAt: number; at: number }>();
   const history = new Map<string, { sessions: AgentSession[]; next?: HostState["next"] }>();
   const mergeHistory = (host: string, st: HostState) => {
     const page = history.get(host);
@@ -469,7 +471,10 @@ export function createAgents(o: AgentsOptions): Agents {
               { ...s, preview: prior.preview, lastReply: prior.lastReply } : s;
           });
         }
-        if (newer) states.set(host, { state: mergeHistory(host, current), heardAt: now(), at: reply.at });
+        if (newer) states.set(host, {
+          recent: new Set(current.sessions.map(s => s.id)),
+          state: mergeHistory(host, current), heardAt: now(), at: reply.at
+        });
       }
       if (st) markSeen(host, sec());
     } else if (reply.verb === "result") {
@@ -693,6 +698,8 @@ export function createAgents(o: AgentsOptions): Agents {
     return put(c.ws, ["AUTH", auth]);
   };
   const sync = (resume = false): void => {
+    const linked = hostKeys();
+    for (const [key, st] of states) if (!linked.has(key)) st.recent.clear();
     const want = new Set<string>();
     if (running && o.me() && (o.ready?.() ?? true)) {
       const hosts = [...o.hosts(), ...asking.values()];
@@ -1015,6 +1022,12 @@ export function createAgents(o: AgentsOptions): Agents {
       await command(h, "open", { session, before: r.older }, session, "page");
     },
     asks: (host, session) => record.get(keyOf(host, session))?.asks ?? null,
+    menuSession: (owner, host, session) => {
+      const st = states.get(host);
+      if (!running || owner !== account || owner !== o.me() || !(o.ready?.() ?? true) ||
+          hostBy(host)?.owner !== owner || !st?.recent.has(session) || Math.abs(sec() - st.at) > WATCH_S) return null;
+      return st.state.sessions.find(s => s.id === session && !s.unavailable) ?? null;
+    },
     session: (host, session) => states.get(host)?.state.sessions.find((s) => s.id === session) ?? null,
     asking: () => [...states.entries()].filter(([h]) => hostKeys().has(h)).reduce((n, [, s]) => n + s.state.sessions.filter((x) => x.state === "asks").length, 0),
     offers: () => [...offered.values()].filter((x) => !hostKeys().has(x.pubkey) && !ignored.has(x.pubkey)),

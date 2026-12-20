@@ -1,3 +1,4 @@
+import { threadChoices } from "./thread-choices.js";
 import { pageActions } from "./page-actions.js";
 import { exportActions } from "./downloads.js";
 import { commandPicker, commands, runCommand, slash } from "../shared/agent-commands.js";
@@ -9,7 +10,7 @@ import { computerMic } from "./dictate.js";
 import { inBitBrowser } from "../shared/shell-way.js";
 import { richText } from "./rich.js";
 import { shortNpub } from "@nswp/core";
-import { askFor, quietVault } from "../shared/session.js";
+import { askFor, quietVault, onSignedInChange, needsAllow, asks } from "../shared/session.js";
 import { download, mediaType, previewFile, splitFile, upload } from "./attachments.js";
 import { describeDrawing, readDrawing, inkPreview } from "./spatial.js";
 import { address, consult, writable } from "./consult.js";
@@ -328,27 +329,23 @@ export function threads(agents: Agents, settings: () => void) {
     draw();
     record.scrollTop = record.scrollHeight;
   }
-  // Mirror only the visible filtered list, in its current order. No draft, excerpt or identifier is sent.
-  pageActions(() => {
+  const revoke = pageActions(() => {
     const account = owner;
-    if (!account || panel.hidden || document.querySelector("dialog[open]")) return [];
-    const used = new Set<string>();
-    return [...groups.querySelectorAll<HTMLButtonElement>("button[data-thread], button[data-shortcut]")].flatMap(item => {
-      const key = item.dataset.thread ?? item.dataset.shortcut;
-      if (!key || used.has(key) || !item.getClientRects().length || item.disabled) return [];
-      used.add(key);
-      const title = item.title;
-      const detail = item.querySelector("small:last-child")?.textContent || "Thread";
-      return [{ title, detail, open() {
-        if (owner !== account || panel.hidden || document.querySelector("dialog[open]")) return;
-        // The list may have re-rendered. Re-resolve by identity, never by row number or title.
-        for (const row of groups.querySelectorAll<HTMLButtonElement>("button[data-thread], button[data-shortcut]")) {
-          if ((row.dataset.thread ?? row.dataset.shortcut) === key && row.title === title &&
-              row.getClientRects().length && !row.disabled) { row.click(); return; }
-        }
-      }}];
-    });
-  });
+    if (!account) return [];
+    const expanded = panel.classList.contains("expanded");
+    return threadChoices(groups, expanded, button("toggle"),
+      () => account === owner && !panel.hidden && !needsAllow() && asks().includes("messages") &&
+        expanded === panel.classList.contains("expanded") && !document.querySelector("dialog[open]"),
+      key => {
+        const split = key.indexOf("/");
+        const host = key.slice(0, split);
+        const id = key.slice(split + 1);
+        if (split <= 0 || !agents.computers().some(v => v.host.pubkey === host &&
+            v.host.owner === account && !v.trouble && !v.silent)) return null;
+        return agents.menuSession?.(account, host, id) ?? null;
+      });
+  }, groups);
+  onSignedInChange(revoke);
   function list() {
     const views = agents.computers();
     const inbox = agents.copies?.() ?? [];
@@ -379,6 +376,7 @@ export function threads(agents: Agents, settings: () => void) {
     const prefs = library.state();
     const signature = JSON.stringify([prefs,views.map(v => [v.host.pubkey, v.state, v.trouble]), machineList, machine, filter, q, selected?.key]);
     if (previousList === signature) return;
+    revoke();
     previousList = signature;
     const scroll = groups.scrollTop;
     const focused = document.activeElement instanceof HTMLElement ? document.activeElement.dataset.thread : "";
@@ -1035,7 +1033,10 @@ export function threads(agents: Agents, settings: () => void) {
   document.addEventListener("visibilitychange", () => { if (document.hidden) pause(); });
   window.addEventListener("pagehide", pause);
   return (account: string | null, visible: boolean) => {
+    if (!visible || owner !== account || needsAllow() || !asks().includes("messages")) revoke();
     if (owner !== account) {
+      groups.replaceChildren();
+      previousList = "";
       owner = account;
       used.clear();
       backlog.reset();

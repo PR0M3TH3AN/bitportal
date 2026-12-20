@@ -338,6 +338,8 @@ describe("a whole exchange with a computer, sealed for real", () => {
     expect(envelope.content).not.toContain(SESSION);
     const v = agents.computers()[0]!;
     expect(computerWords(v, Date.now())).toBe("laptop: online, 2 sessions");
+    expect(agents.menuSession!(OWNER, HOST, SESSION)).toBe(v.state!.sessions[0]);
+    expect(agents.menuSession!("someone else", HOST, SESSION)).toBeNull();
     expect(agents.asking()).toBe(1);
     expect(sessionWords(v.state!.sessions[0]!, false)).toBe("Saved: the menu text, Claude Code, stopped");
 
