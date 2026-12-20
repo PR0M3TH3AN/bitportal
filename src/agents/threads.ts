@@ -65,6 +65,8 @@ export function threads(agents: Agents, settings: () => void) {
   };
   let turn = "";
   let receipt = "";
+  let fileId = "";
+  let uploading: { file:File; text:string; stage:string } | undefined;
   let keyboardReady = false;
   queue.onclick = () => { turn = ""; draw(); };
   steerButton.onclick = () => {
@@ -243,7 +245,8 @@ export function threads(agents: Agents, settings: () => void) {
     generation++;
     stopAudio();
     selected = null;
-    turn = receipt = budget.querySelector("span")!.textContent = "";
+    uploading = undefined;
+    turn = fileId = receipt = budget.querySelector("span")!.textContent = "";
     budget.hidden = delivery.hidden = true;
     recent.hidden = true;
     recent.querySelector("span")!.textContent = "";
@@ -421,9 +424,13 @@ export function threads(agents: Agents, settings: () => void) {
       active ? "Send after this turn." : s.state==="working" ? "Steer unavailable on this runner." : "Steer needs a running turn.";
     if (modeHelp.textContent!==help) modeHelp.textContent=help;
     if (stale) status.textContent = "Steer unavailable. Review the draft and select Queue or the new turn.";
-    if (receipt && !turn && can) {
-      const lines = agents.lines(host,id);
-      const i = lines.map(l=>l.text === receipt && !!(l.sent || l.who === "you")).lastIndexOf(true);
+    const lines = agents.lines(host, id);
+    if ((receipt || fileId) && !turn && can && !pending.has(key)) {
+      const i = lines.map(l => {
+        if (!fileId) return l.text === receipt && !!(l.sent || l.who === "you");
+        if (l.who === "user") return fileReceipt(l.text)?.id === fileId;
+        return l.who === "you" && l.text.endsWith(receipt);
+      }).lastIndexOf(true);
       if (i >= 0) {
         const note = lines.slice(i+1).reverse().find(l => l.who === "note" && l.of && l.of === lines[i].of);
         if (lines[i].sent === "steered" || lines[i].via==="steered") status.textContent = "Steered · accepted in the active turn.";
@@ -453,9 +460,8 @@ export function threads(agents: Agents, settings: () => void) {
     words.classList.toggle("spinning", !!history?.loading);
     retry.hidden = !history?.retry;
     button("earlier").hidden = !agents.earlier(host, id) || !!history?.loading;
-    const lines = agents.lines(host, id);
     const outcomes = new Map(lines.filter(l=>l.of && l.delivery).map(l=>[l.of,l]));
-    const signature = JSON.stringify([cardVersion,lines]);
+    const signature = JSON.stringify([cardVersion,uploading?.stage,lines]);
     requestAnimationFrame(readVisible);
     if (signature === previousLines) return;
     const bottom = !previousLines || record.scrollHeight - record.scrollTop - record.clientHeight < 60;
@@ -574,6 +580,21 @@ export function threads(agents: Agents, settings: () => void) {
       }
       fragment.append(row);
     }
+    if (uploading) {
+      const row = document.createElement("article");
+      row.className = "you";
+      const heading = document.createElement("b");
+      heading.textContent = "You · sending";
+      const box = document.createElement("section");
+      box.className = "attachment file-card";
+      const stage = document.createElement("span");
+      stage.setAttribute("role","status");
+      stage.textContent = uploading.stage;
+      box.append(stage);
+      previews.add(previewFile(box,uploading.file,mediaType(uploading.file)));
+      row.append(heading,uploading.text,box);
+      fragment.append(row);
+    }
     documents = nextDocuments;
     el("lines").replaceChildren(fragment);
     if (latestReply) visibleReply.observe(latestReply);
@@ -631,7 +652,7 @@ export function threads(agents: Agents, settings: () => void) {
   button("accept").onclick = () => useSuggestion(true);
   draft.oninput = () => {
     updateInk();
-    receipt = "";
+    fileId = receipt = "";
     if (keyboardReady) {
       keyboardReady = false;
       voiceHelp.textContent = "Draft updated · review before sending.";
@@ -655,17 +676,23 @@ export function threads(agents: Agents, settings: () => void) {
     const choice = model.value;
     const steer = turn;
     if (steer && (attachment || choice || agents.detail?.(host,id)?.steerTurn !== steer)) { draw(); return; }
-    voiceHelp.textContent = receipt = "";
+    voiceHelp.textContent = fileId = receipt = "";
     const oldSuggestion = agents.detail?.(host, id)?.suggestion;
     if (oldSuggestion) used.set(key, oldSuggestion);
     pending.add(key);
     hint = steer ? "Steering…" : "Sending…";
-    if (attachment) notice.textContent = "Checking file access…";
-    draw();
     const item = attachment;
+    let sealed = "", envelope = "";
+    if (item) {
+      outgoing.hidden = true;
+      uploading = { file:item, text:value, stage:"Waiting for BitLogin approval…" };
+    }
+    draw();
+    if (item) record.scrollTop = record.scrollHeight;
     let confirm: ((ok:boolean)=>void) | undefined;
     const current = selected;
-    const active = () => owner === account && selected === current && item === attachment && !!supportsFiles();
+    const sameDraft = () => owner === account && selected === current && item === attachment;
+    const active = () => sameDraft() && !!supportsFiles();
     const deliver = async () => {
       let words = value;
       if (item) {
@@ -673,14 +700,26 @@ export function threads(agents: Agents, settings: () => void) {
         if (value.length > AGENTS_MOST_TEXT-2000) return { ok:false, said:"Shorten the message to leave room for the attachment." };
         if (await askFor("agent-files") !== "allowed") return { ok:false, said:"File sharing needs BitLogin permission. Try Send again." };
         const vault = await quietVault(account);
+        // A background refresh can disconnect the relay while BitLogin is
+        // asking for the extra permission. Reconnect before touching the file.
+        if (vault && sameDraft() && !supportsFiles()) {
+          uploading = { file:item, text:value, stage:"Reconnecting to your computer…" };
+          agents.start();
+          const until = Date.now() + 5000;
+          while (sameDraft() && !supportsFiles() && Date.now() < until)
+            await new Promise(resolve => setTimeout(resolve,100));
+        }
         if (!active() || !vault) return { ok:false, said:"Check your account and computer before sending." };
         try {
-          notice.textContent = "Encrypting and uploading…";
+          uploading = { file:item, text:value, stage:"Encrypting and uploading…" };
+          draw();
           const tail = await upload(item,host,id,vault,active,fetch,(sealId,expires)=>{
             confirm = cards.remember(sealId,key,item,expires);
-            notice.textContent = "Uploaded · sending to relay…";
+            sealed = sealId;
           });
           if (!active()) throw Error();
+          uploading = undefined;
+          envelope = tail;
           words = [value,tail].filter(Boolean).join("\n\n");
         } catch { return { ok:false, said:"Couldn’t confirm a temporary upload. Message not sent." }; }
       }
@@ -695,11 +734,15 @@ export function threads(agents: Agents, settings: () => void) {
     if (selected?.key !== key) return;
     hint = result.said;
     if (item && item === attachment) {
-      if (result.ok) hint = "";
-      else notice.textContent = confirm ? "Send unconfirmed · check before retrying" : "Not sent · attachment kept for retry";
+      uploading = undefined;
+      if (result.ok) { fileId = sealed; receipt = envelope; }
+      else {
+        outgoing.hidden = false;
+        notice.textContent = confirm ? "Send unconfirmed · check before retrying" : "Not sent · attachment kept for retry";
+      }
     }
     if (result.ok) {
-      receipt = item ? "" : value.trim();
+      if (!item) receipt = value.trim();
       turn = "";
     }
     if (result.ok && draft.value === value) draft.value = "";

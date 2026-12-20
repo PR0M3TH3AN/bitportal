@@ -398,7 +398,9 @@ let factory: ((more: readonly Ask[]) => SignInClient) | null = null;
  * not signed out and in again on the page behind the window.
  */
 const hub = new Set<(state: SignInState) => void>();
-let changing = false;
+let changing: Ask | null = null;
+/** Presentation only. The temporary file prompt must not close the active conversation. */
+export const askingForAgentFiles = () => changing === "agent-files";
 const attach = (c: SignInClient): void => {
   c.onChange((state) => {
     if (c !== made || changing) return;
@@ -502,8 +504,12 @@ async function settled(c: SignInClient): Promise<SignInState | null> {
     // `ready()` answers with what was so the first time it was asked. What is so now is `state()`.
     const answered = await Promise.race([c.ready().then(() => true), new Promise<false>((done) => setTimeout(() => done(false), ANSWER_MS))]);
     if (!answered) return null;
+    if (c !== made) return null;
     const state = c.state();
-    keepRecord(state);
+    // A background read can race the permission window just like onChange.
+    // Wait for settle() to publish the result. The caller still sees the
+    // actual signer state and cannot use a permission that hasn't been granted.
+    if (!askingForAgentFiles() || state.signedIn) keepRecord(state);
     return state;
   } catch {
     return null;
@@ -624,7 +630,7 @@ export async function askFor(what: Ask): Promise<"allowed" | "declined" | "block
   const old = made;
   if (!old || !factory) return "declined";
   const settle = (c: SignInClient): void => {
-    changing = false;
+    changing = null;
     const state = c.state();
     for (const fn of hub) fn(state);
   };
@@ -639,7 +645,7 @@ export async function askFor(what: Ask): Promise<"allowed" | "declined" | "block
     settle(c);
   };
   if (!asks().includes(what) && waitingFor !== what) {
-    changing = true;
+    changing = what;
     old.destroy();
     const c = factory([...asks(), what]);
     made = c;
