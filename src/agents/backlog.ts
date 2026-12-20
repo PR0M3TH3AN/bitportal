@@ -8,6 +8,7 @@ import { STATUSES, byArea, holderWords, readItem, readList, relayWords, rosterRe
 import type { Agents } from "../shared/agents.js";
 import { quietVault } from "../shared/session.js";
 import { placeFor } from "./compute.js";
+import { backlogImportView } from "./backlog-import.js";
 
 const make = <K extends keyof HTMLElementTagNameMap>(tag: K, text = "", cls = ""): HTMLElementTagNameMap[K] => {
   const e = document.createElement(tag);
@@ -30,6 +31,7 @@ export function backlogView(agents: Agents, owner: () => string | null) {
   const state = dialog.querySelector<HTMLSelectElement>("#backlog-state")!;
   const form = dialog.querySelector<HTMLFormElement>("#backlog-add")!;
   let items: BacklogItem[] = [];
+  const review = backlogImportView(dialog, owner, () => items);
   let total = 0;
   let next: string | undefined;
   let sequence = 0;
@@ -51,6 +53,7 @@ export function backlogView(agents: Agents, owner: () => string | null) {
     items = after ? items.concat(l.items) : l.items;
     next = l.next;
     total = l.total;
+    review.refresh();
     const areas = [...new Set(items.map((i) => i.area))].sort();
     const was = area.value;
     area.replaceChildren(new Option("Every area", ""), ...areas.map((a) => new Option(a, a)));
@@ -264,6 +267,7 @@ export function backlogView(agents: Agents, owner: () => string | null) {
 
   return {
     reset() {
+      review.reset();
       sequence++;
       dialog.close();
       items = [];
