@@ -11,10 +11,11 @@
  *   their computers, or while they are looking at Agents (a computer that wrote to say it is theirs). A relay that
  *   asks them to sign in (NIP-42) is signed in to where their signer will.
  * - **Freshness:** relays hand back two days of wraps (NIP-59 dates them back on purpose). A computer's newest list
- *   is the one shown, with when its host made it. A result is shown only for a command sent from this page.
+ *   is the one shown, with when its host made it. Results are matched only by request ID and computer.
  * - **Pace:** lists are asked when Agents opens or resumes, on request, and every four minutes while the visitor is looking, never
  *   while it is shut, as each one is a sealed message that public relays see go by.
  */
+import { interruptedSends, type DeliveryStore } from "./agents-interrupted.js";
 import { fileReceipt } from "./agents-file-receipt.js";
 import { decodeNpub, finalizeEvent, isPublicKey, readSeal, sealTemplate, verifyEvent, WRAP_KIND, wrapSeal, type EventTemplate, type NostrEvent } from "@nswp/core";
 import { peerCopy, type PeerCopy, AGENTS_MOST_TEXT, buildCommand, type AgentAsks, validAnswers, type ThreadDetail, deliveryWords, newNonce, plainText, readMessages, readReply, readResult, readState, type AgentSession, type AgentVerb, type HostState } from "./agents-format.js";
@@ -60,6 +61,8 @@ export interface AgentsOptions {
   /** Now, in milliseconds. */
   now?: () => number;
   random?: (n: number) => Uint8Array;
+  /** A local journal of opaque IDs only. Use null to disable persistence. */
+  receiptStore?: DeliveryStore | null;
 }
 
 /** A line of a session's conversation, as Agents shows it. */
@@ -281,6 +284,7 @@ const markSeen = (host: string, at: number): void => {
 export function createAgents(o: AgentsOptions): Agents {
   const now = o.now ?? (() => Date.now());
   const sec = () => Math.floor(now() / 1000);
+  const interrupted = interruptedSends(sec, o.receiptStore);
   const socketOf = o.socket ?? ((url: string) => new WebSocket(url) as unknown as AgentsSocket);
   const fns = new Set<() => void>();
   const changed = () => {
@@ -516,11 +520,20 @@ export function createAgents(o: AgentsOptions): Agents {
       }
       if (st) markSeen(host, sec());
     } else if (reply.verb === "result") {
-      // Only for a command sent from this page: an older page's results have nothing here to answer.
-      if (!asked || !asked.session) return;
+      // A result from a previous page can only update a local recovery note,
+      // never an active callback, pending approval, transcript or send route.
       const r = readResult(reply.content);
+      if (!asked) {
+        const h = hostBy(host);
+        if (h && h.owner === o.me() && reply.answers && typeof reply.content.ok === "boolean" &&
+            interrupted.receive(h,reply.answers,r,reply.at)) changed();
+        return;
+      }
+      if (!asked.session) return;
       if (r.delivery==="steered" && (asked.verb!=="steer" || !r.ok)) return;
       if (r.delivery==="queued" && asked.verb==="steer") return;
+      if ((asked.verb === "send" || asked.verb === "steer") && reply.answers &&
+          typeof reply.content.ok === "boolean" && r.delivery !== "unknown") interrupted.remove(reply.answers);
       if (asked.verb !== "open") push(host, asked.session, { who: "note", text: deliveryWords(r), at: reply.at, delivery: r.delivery === "unknown" ? "unknown" : !r.ok ? "failed" : r.delivery || "accepted", ...(asked.line ? { of: asked.line } : {}) }, reply.id);
       else if (!r.ok && asked.line === "page") push(host, asked.session, { who: "note", text: `Earlier entries can't be shown just now${r.why ? `: ${r.why}` : "."}`, at: reply.at }, reply.id);
       else if (!r.ok) {
@@ -908,6 +921,9 @@ export function createAgents(o: AgentsOptions): Agents {
     const urls = relaysOf(host);
     await waitOpen(urls);
     if (!current()) return cancelled;
+    // Commit the opaque request ID before the first socket write. The command
+    // itself and its plaintext are never stored or retried on a later visit.
+    if (session && (verb === "send" || verb === "steer")) interrupted.remember(host,session,verb,rumor.id);
     const took = await publish(urls, wrap);
     return took ? { ok: true, said: "" } : { ok: false, said: `None of ${host.name}'s relays took it. Is one of them reachable from here?` };
   };
@@ -1009,6 +1025,7 @@ export function createAgents(o: AgentsOptions): Agents {
     const h = hostBy(host);
     if (!h) return;
     lookedAt = now();
+    if (running && h.owner === o.me() && (o.ready?.() ?? true)) interrupted.open(h, session);
     // Its record, now and as it changes, for OPEN_S (agents-hosts.md §2, `open`); asked again while it is shown.
     const k = keyOf(host, session);
     const f: Follow = { key: k, host, session, at: now(), pages: 0, waiting: now()+15000, request: "", retry: false };
@@ -1120,6 +1137,12 @@ export function createAgents(o: AgentsOptions): Agents {
       const pending = rest.filter((l) => waitingSends.has(l.key) || (l.of && waitingSends.has(l.of)));
       const out: AgentLine[] = [];
       let j = 0;
+      // Keep previous receipts at their original place in time so a long-lived
+      // recovery warning never pushes every new reply out of the headset view.
+      if (interrupted.hasNotes() && running && (o.ready?.() ?? true)) {
+        const paired = hostBy(host);
+        if (paired && paired.owner === o.me()) loose.push(...interrupted.notes(paired, session));
+      }
       const sortedLoose = loose.slice().sort((x, y) => x.at - y.at);
       for (const l of shown) {
         while (j < sortedLoose.length && sortedLoose[j]!.at < l.at) out.push(sortedLoose[j++]!);
@@ -1310,6 +1333,7 @@ export function createAgents(o: AgentsOptions): Agents {
       if (account !== o.me()) {
         generation++;
         account = o.me();
+        interrupted.reset();
         lookedAt = -Infinity;
         running = false;
         sync();
@@ -1335,6 +1359,7 @@ export function createAgents(o: AgentsOptions): Agents {
         seenWraps.clear();
         openRefused.clear();
       }
+      if (!running && account) interrupted.restore();
       running = !!account;
       sync();
       ticker ??= setInterval(() => {
@@ -1353,6 +1378,9 @@ export function createAgents(o: AgentsOptions): Agents {
     },
     stop: () => {
       generation++;
+      interrupted.reset();
+      sent.clear();
+      seenWraps.clear();
       running = false;
       lookedAt = -Infinity;
       sync();

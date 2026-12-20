@@ -153,9 +153,10 @@ const vaultOf = (sk: Uint8Array): AgentsVault => ({
 });
 
 /** A relay in memory, and a host on it that answers as the hosts do (agents-hosts.md): sealed by its own key. */
-function standIns(o: { eose?: boolean; manualLists?: boolean; questionTTL?: number; paged?: boolean; authFirst?: boolean; authLate?: boolean; legacy?: boolean; compute?: boolean } = {}) {
+function standIns(o: { deferSend?: boolean; eose?: boolean; manualLists?: boolean; questionTTL?: number; paged?: boolean; authFirst?: boolean; authLate?: boolean; legacy?: boolean; compute?: boolean } = {}) {
   const stored: core.NostrEvent[] = [];
   const lists: string[] = [];
+  const sends: string[] = [];
   const subs: { ws: AgentsSocket & { deliver(m: unknown[]): void }; id: string; p: string }[] = [];
   const heard: { verb: string; content: Record<string, unknown> }[] = [];
   const hostVault = vaultOf(HOST_SK);
@@ -220,6 +221,8 @@ function standIns(o: { eose?: boolean; manualLists?: boolean; questionTTL?: numb
       await reply(rumor.pubkey, "result", { ok: true, ...run, state: "passed", seconds: 41, exit: 0, tail: "301 passed" }, rumor.id);
     } else if (o.compute && verb === "run") await reply(rumor.pubkey, "result", { ok: false, why: `no job named ${content.job} on laptop` }, rumor.id);
     if (verb === "send") {
+      sends.push(rumor.id);
+      if (o.deferSend) return;
       await reply(rumor.pubkey, "result", { ok: true, how: "resume", delivery: "started" }, rumor.id);
       await reply(rumor.pubkey, "result", { ok: true, how: "resume", delivery: "completed" }, rumor.id);
     }
@@ -266,7 +269,7 @@ function standIns(o: { eose?: boolean; manualLists?: boolean; questionTTL?: numb
     });
     return ws;
   };
-  return { socket, heard, reply, stored, lists };
+  return { socket, heard, reply, stored, lists, sends };
 }
 
 const until = async (f: () => boolean, ms = 3000) => {
@@ -489,6 +492,50 @@ describe("a whole exchange with a computer, sealed for real", () => {
     const no = await agents.run!(HOST, "deploy");
     expect(no).toMatchObject({ ok: false, said: "no job named deploy on laptop" });
     agents.stop();
+  });
+  it("recovers distinct interrupted sends from their exact sealed results without sending them again", async () => {
+    const s = standIns({deferSend:true,eose:true});
+    const tickets = new Map<string,string>();
+    const make = () => createAgents({ me: () => OWNER, hosts, relays: () => [], socket: s.socket,
+      vault: async () => vaultOf(OWNER_SK), receiptStore: {
+        get length() { return tickets.size; },
+        key: i => Array.from(tickets.keys())[i] ?? null,
+        getItem: k => tickets.get(k) ?? null,
+        setItem: (k,v) => { tickets.set(k,v); },
+        removeItem: k => { tickets.delete(k); },
+      } });
+    const first = make();
+    const text = "Please check the glass again.";
+    first.start();
+    try {
+      await first.list();
+      expect(await until(() => !!first.session(HOST,SESSION))).toBe(true);
+      for (let i=0; i<2; i++) expect((await first.send(HOST,SESSION,text)).ok).toBe(true);
+      expect(await until(() => s.sends.length === 2)).toBe(true);
+      expect(s.sends[0]).not.toEqual(s.sends[1]);
+      expect(tickets.size).toBe(2);
+      const stored = JSON.stringify([...tickets]);
+      for (const secret of [text,OWNER,HOST,SESSION]) expect(stored).not.toContain(secret);
+    } finally { first.stop(); }
+    // One result is in the relay backlog on the next visit. The other arrives live.
+    await s.reply(OWNER,"result",{ok:true, delivery:"queued"},s.sends[1]);
+    const second = make();
+    const recovered = () => second.lines(HOST, SESSION).filter(l=>l.key.startsWith("interrupted-"));
+    second.start();
+    try {
+      await second.list();
+      expect(await until(()=>!!second.session(HOST,SESSION))).toBe(true);
+      await second.open(HOST,SESSION);
+      expect(await until(()=>recovered().some(l=>l.text.includes("Queue accepted")))).toBe(true);
+      expect(recovered().filter(l=>l.text.includes("uncertain"))).toHaveLength(1);
+      expect(second.lines(HOST,codex).some(l=>l.key.startsWith("interrupted-"))).toBe(false);
+      expect(tickets.size).toBe(1);
+      await s.reply(OWNER,"result",{ok:true,delivery:"completed"},s.sends[0]);
+      expect(await until(()=>recovered().some(l=>l.text.includes("Turn completed")))).toBe(true);
+      expect(recovered()).toHaveLength(2);
+      expect(tickets.size).toBe(0);
+      expect(s.sends).toHaveLength(2);
+    } finally { second.stop(); }
   });
   it("limits an authenticated replay without losing the current turn or later live events", async () => {
     const s = standIns({ authFirst: true, eose: true });

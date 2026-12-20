@@ -374,6 +374,12 @@ new accepted sends without a readable queue for up to a day. There is no
 receipt for an unsent draft or a send the runner never acknowledged. Check on
 the computer before retrying an uncertain send. A partial queue is labelled.
 
+### Interrupted sends on this device
+
+Before a Queue or Steer request goes to the relay, this browser keeps its opaque request ID, hashed pairing and thread identifiers, and the time. It retains up to 32 unresolved requests for one day. Expired records are ignored immediately and cleaned on the next visit or send. No message body, attachment handle, model, path, session name or credentials go into that journal. Storage restrictions or clearing site data can prevent recovery.
+
+On reopening a conversation, an earlier request is marked uncertain until a verified result references its exact ID from the same paired computer. A recovered result is display only. It never authorizes a command, answers a question, labels a transcript line by matching its text, or sends a message again. Closing the browser before it received the result can leave the request uncertain if the relay no longer returns that result. Check the runner's queue and transcript before manually retrying. Other devices rely on the runner's shared queue and transcript.
+
 ### Queue or Steer for each message
 
 Queue is the default for each follow-up. Steer directs a running Codex turn.
