@@ -415,3 +415,12 @@ file, or consuming a pinned view. Unknown commands stay in the draft. Paths
 like `/home/me/file` and slashes inside prose remain ordinary text. This menu
 has no general terminal access. Native interactive commands, plugins and
 skills need explicit support from their respective runners.
+
+### Android Back in the standalone client
+
+Opening a full-screen conversation on a phone adds a single chat entry to the
+browser history, including in the installed Agents web app. System Back and
+Show threads return to the sessions list. The filter and unsent draft remain
+in this tab. Back from the list follows normal browser navigation. The entry
+contains only a view marker and leaves the URL unchanged. Forward can reopen
+the current conversation while it remains selected in the same tab.

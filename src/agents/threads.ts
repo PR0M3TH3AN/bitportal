@@ -181,6 +181,31 @@ export function threads(agents: Agents, settings: () => void) {
     toggle.title = on ? "Show threads" : "Hide threads";
     toggle.setAttribute("aria-label", toggle.title);
   }
+  // Give a phone's full-screen conversation one Back step above the list.
+  // Never put the account, thread, draft or pairing link in the history entry.
+  const atChat = () => history.state?.agentsView === "chat";
+  let mobileChat = false;
+  function showChat() {
+    expand(true);
+    if (!selected || (!narrow() && !matchMedia("(pointer: coarse)").matches)) return;
+    try {
+      if (!atChat()) history.pushState({ agentsView: "chat" }, "");
+      mobileChat = true;
+    } catch {
+      // An embedded browser may disallow history changes. Keep the on-screen toggle usable.
+    }
+  }
+  window.addEventListener("popstate", () => {
+    if (panel.hidden || !selected) return;
+    if (atChat()) {
+      mobileChat = true;
+      expand(true);
+    } else if (mobileChat) {
+      mobileChat = false;
+      expand(false);
+      pause();
+    }
+  });
   const outgoing = el("outgoing");
   let attachment: File | undefined;
   let cardVersion = 0;
@@ -246,6 +271,7 @@ export function threads(agents: Agents, settings: () => void) {
     peer.clear();
     generation++;
     stopAudio();
+    mobileChat = false;
     selected = null;
     uploading = undefined;
     turn = fileId = receipt = budget.querySelector("span")!.textContent = "";
@@ -282,7 +308,7 @@ export function threads(agents: Agents, settings: () => void) {
     const saved = pendingFiles.get(key);
     if (saved) stage(saved);
     updateInk();
-    if (narrow()) expand(true);
+    if (narrow()) showChat();
     void agents.open(host, s.id);
     draw();
     record.scrollTop = record.scrollHeight;
@@ -671,7 +697,11 @@ export function threads(agents: Agents, settings: () => void) {
       if (target === selected) { draft.select(); status.textContent = "Use Copy to copy the selected text."; }
     }
   };
-  button("toggle").onclick = () => expand(!panel.classList.contains("expanded"));
+  button("toggle").onclick = () => {
+    if (!panel.classList.contains("expanded")) return showChat();
+    if (mobileChat && atChat()) history.back();
+    else expand(false);
+  };
   button("computers").onclick = settings;
   button("hardware").onclick = () => { stopAudio(); hw.open(); };
   button("backlog-open").onclick = () => { stopAudio(); backlog.open(); };

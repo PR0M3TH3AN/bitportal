@@ -218,8 +218,8 @@ const browser = await pw.chromium.launch({ channel: "chrome", headless: true, ar
 // The relay's address, reached through the trial: each socket a page opens to it is one to the relay on this machine.
 const relayed = { opened: 0 };
 /** A browser context of the trial's: its pages served from this build, the relay reached, `seed` kept for the site. */
-async function contextWith(seed, viewport, shelf) {
-  const ctx = await browser.newContext({ ignoreHTTPSErrors: true, viewport, reducedMotion: "reduce" });
+async function contextWith(seed, viewport, shelf, mobile = false) {
+  const ctx = await browser.newContext({ ignoreHTTPSErrors: true, viewport, reducedMotion: "reduce", isMobile:mobile, hasTouch:mobile });
   await ctx.addInitScript((seed) => {
     window.__refused = [];
     addEventListener("securitypolicyviolation", (e) => window.__refused.push(`${e.violatedDirective} ${e.blockedURI}`.slice(0, 140)));
@@ -474,11 +474,14 @@ async function queueRestart() {
   put.run("other",ids.ask,body("OTHER-THREAD-INPUT"),2,Date.now());
   try {
     for (const width of [1280,390]) {
-      const browser = await contextWith(seed,{width,height:844});
+      const browser = await contextWith(seed,{width,height:844},undefined,width===390);
       try {
         const page = await browser.newPage();
+        if (width===390) await page.goto("data:text/html,<title>Before Agents</title>");
         await page.goto(PORTAL+"/agents/");
-        await page.locator("button:visible").filter({hasText:titles.cx}).first().click({timeout:20000});
+        const thread = page.locator("button:visible").filter({hasText:titles.cx}).first();
+        if (width===390) await thread.tap({timeout:20000});
+        else await thread.click({timeout:20000});
         const messages = page.locator("#lines");
         const count = async () => (await messages.innerText()).split(queued).length-1;
         check("queue: fresh profile at "+width+" recovers just the requested thread",await until(async () =>
@@ -502,6 +505,10 @@ async function queueRestart() {
           check("queue: the runner restores Send after the last item leaves an idle thread",
             await until(async()=>await page.locator("#draft").getAttribute("placeholder")==="Message",15000),
             await page.locator("#status").innerText());
+          await page.goBack();
+          check("mobile: Back after a touch opens sessions",await until(()=>page.locator("#groups").isVisible(),4000));
+          await page.goBack();
+          check("mobile: Back on the list can leave Agents",await page.title()==="Before Agents");
         }
       } finally { await browser.close(); }
     }
@@ -771,8 +778,28 @@ async function agentsPage() {
   check("chat: no horizontal overflow on the phone", await hud.locator("#record").evaluate(e => e.scrollWidth <= e.clientWidth + 1));
   if (process.env.SHOTS) await page.screenshot({path: path.join(process.env.SHOTS, "chat-preview.png")});
   check("phone: chat has the whole display", !(await hud.locator("#groups").isVisible()) && await hud.locator("#draft").isVisible());
+  const phoneDraft = hud.locator("#draft");
+  const phoneList = hud.locator("#groups");
+  const chatDepth = await page.evaluate(() => history.length);
+  await phoneDraft.fill("Keep this unsent phone draft");
+  check("phone: chat history contains only the view marker and the URL stays private",
+    await page.evaluate(() => JSON.stringify(history.state) === '{"agentsView":"chat"}' && location.pathname==="/agents/" && !location.hash));
+  await page.goBack();
+  check("phone: system Back returns to the filtered sessions without leaving Agents",
+    await until(()=>phoneList.isVisible(),4000) && !await phoneDraft.isVisible() &&
+    await hud.locator("[data-kind=codex]").getAttribute("aria-pressed")==="true" && await row(titles.cx).first().isVisible());
+  await page.goForward();
+  check("phone: Forward restores the same unsent draft",await until(()=>phoneDraft.isVisible(),4000) &&
+    await phoneDraft.inputValue()==="Keep this unsent phone draft");
   await hud.locator("#toggle").click();
-  check("phone: return to threads", await hud.locator("#groups").isVisible());
+  check("phone: return to threads", await until(()=>phoneList.isVisible(),4000) &&
+    await page.evaluate(()=>history.state?.agentsView!=="chat"));
+  await row(titles.cx).first().click();
+  check("phone: reopening keeps the draft and a single Back step",await phoneDraft.inputValue()==="Keep this unsent phone draft" &&
+    await page.evaluate(()=>history.length)===chatDepth);
+  await phoneDraft.fill("");
+  await page.goBack();
+  check("phone: repeated Back from chat restores the list", await until(()=>phoneList.isVisible(),4000));
   await row(titles.cx).first().click();
   await page.setViewportSize({ width: 1024, height: 576 });
   if (!(await hud.locator("#groups").isVisible())) await hud.locator("#toggle").click();

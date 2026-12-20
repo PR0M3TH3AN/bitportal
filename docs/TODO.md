@@ -43,6 +43,7 @@ waits for. A finished item becomes `- [x]` in the pull request that finishes it.
 - [ ] Show, edit and accept the native suggested next prompt.
 - [ ] Show live work, waiting and progress summaries.
 - [ ] Show subagent tasks and their status.
+- [x] Return to sessions on mobile browser Back from a full-screen chat and keep the in-tab draft.
 - [x] Offer slash commands based on the active provider, reported model and runner capabilities on the site and in the in-world Agents menu.
 - [x] Select a runner-approved model for the next message in a supported conversation.
 - [ ] Keep a model selection for the conversation when the provider supports a persistent change.
