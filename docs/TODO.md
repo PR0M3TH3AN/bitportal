@@ -10,6 +10,11 @@ waits for. A finished item becomes `- [x]` in the pull request that finishes it.
 - [ ] Verify particle crossings on a physical Quest 3S in BitBrowser. Compare 20 warm and cold trips with legacy travel at the same refresh rate. Record missed frames, memory, temperature and time to usable input. Check both eyes while turning, backing out, refusing and retrying.
 
 ### [Agents in VR](plans/agents-workspace.md)
+- [x] Share the chat workspace and controls across the site, the in-world flat Agents tab and the BitBrowser panel, with distinct local styling.
+- [x] Add a native immersive picker for New thread, Continue in…, project search and model choice.
+- [ ] Close remaining immersive differences including voice notes, attachment previews, account usage, hardware and backlog controls. Verify with real controllers.
+- [ ] Keep approvals recoverable only while a live, authenticated provider request can still be answered.
+- [ ] Preview per-turn changes in isolated worktrees and relate them to a world revision and spatial annotations before any selective restore.
 - [x] Offer recent or exact model IDs for a new thread, and an editable, opt-in text continuation across computers, projects and providers.
 - [ ] Recover delivery receipts across reconnects, then link related threads and review world edits per turn.
 - [x] Start a thread on a chosen paired computer with Codex or Claude Code, a shared project folder, permissions and a first message. Keep automatic placement under Hardware and jobs.

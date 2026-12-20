@@ -1,0 +1,51 @@
+/* These values inherit the active world's Portal menu palette. */
+:host {
+  --bitportal-ink: rgb(var(--ink));
+  --bitportal-accent: rgb(var(--accent));
+  --bitportal-accent-ink: rgb(var(--glass));
+  --bitportal-raised: rgba(var(--ink),.08);
+  --bitportal-surface: rgb(var(--glass));
+  color-scheme:dark;
+}
+*,*::before,*::after { box-sizing:border-box }
+[hidden] { display:none!important }
+button,input,textarea,select {font:inherit;color:inherit}
+button {cursor:pointer}
+#threads {
+  position:absolute;
+  zoom:.8;
+  background:transparent;
+  --hairline:rgba(var(--ink),.16);
+  --lit:rgb(var(--accent));
+  --quiet:rgba(var(--ink),.76);
+  border-top:1px solid rgba(var(--accent),.22);
+  font-size:18px;
+}
+#threads aside {background:rgba(var(--glass),.38);border-right:1px solid rgba(var(--accent),.23)}
+#threads #chat {background:rgba(var(--glass),.56)}
+#threads #new-thread,#threads #start-here,#threads #send,#threads .new-thread-start {
+  border-radius:6px;background:rgba(var(--accent),.16);
+  color:rgb(var(--accent));border:1px solid rgba(var(--accent),.46)
+}
+#threads #search,#threads #machines,#threads #chat form {
+  background:rgba(0,0,0,.22);border:1px solid rgba(var(--ink),.22);border-radius:7px
+}
+#threads header {min-height:50px;padding:7px 12px}
+#threads nav button {border:1px solid var(--hairline);border-radius:7px}
+#threads #groups .entry {border-radius:6px}
+#threads #groups .entry:has([aria-current=true]),#threads nav [aria-pressed=true],
+#threads #delivery button[aria-pressed=true] {color:var(--lit);background:rgba(var(--accent),.13)}
+#threads #groups .entry button:first-child {border-radius:6px}
+#threads #lines article:is(.user,.you) {background:rgba(var(--ink),.08);border-radius:9px 9px 0 9px}
+#threads #record {padding:12px 20px}
+#threads #chat footer {padding:6px 12px 10px;max-height:48dvh}
+#threads dialog {color:var(--bitportal-ink);background:rgb(var(--glass));border:1px solid rgba(var(--accent),.4)}
+#threads #new-thread-dialog {max-height:116dvh;width:min(620px,116vw)}
+#threads #chat footer:has(.agent-interaction:not([hidden])) {max-height:65dvh}
+@media (max-height:540px){
+  #threads #chat footer {max-height:53dvh}
+  #threads header {min-height:40px}
+  #threads .workspace-tools {gap:0}
+  #threads #new-thread {margin-block:4px}
+}
+#threads #computer-status {overflow:hidden;white-space:nowrap;text-overflow:ellipsis;max-width:100%}

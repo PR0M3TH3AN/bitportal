@@ -31,14 +31,15 @@ import { activeSteer, deliveryLabel } from "../shared/agent-delivery.js";
 import type { Agents } from "../shared/agents.js";
 import type { Voice } from "nswp-sdk/three";
 
-const el = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
-const button = (id: string) => el<HTMLButtonElement>(id);
 const provider = (s: AgentSession) => s.kind === "codex" ? "Codex" : "Claude";
 const label = (s: AgentSession) => s.title || "Untitled thread";
 const narrow = () => matchMedia("(max-width: 449px)").matches;
 
 /** BitBrowser's private panel. Only the host/session pair identifies a thread. Never use its title or folder. */
-export function threads(agents: Agents, settings: () => void) {
+export function threads(agents: Agents, settings: () => void, root: Document | ShadowRoot = document) {
+  const embedded = root !== document;
+  const el = <T extends HTMLElement = HTMLElement>(id: string) => root.getElementById(id) as T;
+  const button = (id: string) => el<HTMLButtonElement>(id);
   const panel = el("threads");
   const draft = el<HTMLTextAreaElement>("draft");
   const form = draft.form!;
@@ -116,7 +117,7 @@ export function threads(agents: Agents, settings: () => void) {
   const remote = el<HTMLAnchorElement>("remote");
   const filters = panel.querySelectorAll<HTMLButtonElement>("nav button");
   const drafts = new Map<string, string>();
-  const library = sidebar(() => owner, () => { previousList = ""; list(); }, x => choose(x.host,x.s));
+  const library = sidebar(() => owner, () => { previousList = ""; list(); }, x => choose(x.host,x.s),root);
   const pending = new Set<string>();
   const used = new Map<string, string>();
   const model = el<HTMLSelectElement>("model");
@@ -143,7 +144,7 @@ export function threads(agents: Agents, settings: () => void) {
   let generation = 0;
   let timer: ReturnType<typeof setTimeout> | undefined;
   const speech = reader(message => { hint = message; draw(); });
-  const hw = hardware(agents);
+  const hw = hardware(agents,root);
   const interaction = interactionPanel();
   form.parentElement!.prepend(interaction.element);
   const launchStatus = document.createElement("small");
@@ -187,7 +188,7 @@ export function threads(agents: Agents, settings: () => void) {
       choose(back.host,s);
     }
   };
-  const backlog = backlogView(agents, () => owner);
+  const backlog = backlogView(agents, () => owner,root);
   /** Agents' requests shown under their replies, by thread and line, so a redraw keeps the same one (compute.ts). */
   const requests = new Map<string, { owner: string; box: HTMLElement }>();
   const peer = consult(agents, () => owner, (host, s) => {
@@ -196,7 +197,7 @@ export function threads(agents: Agents, settings: () => void) {
     search.value = "";
     for (const b of filters) b.setAttribute("aria-pressed", String(b.dataset.kind === filter));
     choose(host, s);
-  });
+  },root);
   function insertTranscript(words:string) {
     const text = [draft.value.trimEnd(), words].filter(Boolean).join(" ");
     if (text.length > draft.maxLength) {
@@ -247,8 +248,8 @@ export function threads(agents: Agents, settings: () => void) {
   // A native page action activates a row without the pointer-down that normally
   // moves focus. Never carry a text connection into another conversation.
   function releaseEditor() {
-    if (document.activeElement === draft) draft.blur();
-    else if (document.activeElement === search) search.blur();
+    if (root.activeElement === draft) draft.blur();
+    else if (root.activeElement === search) search.blur();
   }
 
   function expand(on: boolean) {
@@ -263,7 +264,7 @@ export function threads(agents: Agents, settings: () => void) {
   let mobileChat = false;
   function showChat() {
     expand(true);
-    if (!selected || (!narrow() && !matchMedia("(pointer: coarse)").matches)) return;
+    if (embedded || !selected || (!narrow() && !matchMedia("(pointer: coarse)").matches)) return;
     try {
       if (!atChat()) history.pushState({ agentsView: "chat" }, "");
       mobileChat = true;
@@ -271,7 +272,7 @@ export function threads(agents: Agents, settings: () => void) {
       // An embedded browser may disallow history changes. Keep the on-screen toggle usable.
     }
   }
-  window.addEventListener("popstate", () => {
+  if (!embedded) window.addEventListener("popstate", () => {
     if (panel.hidden || !selected) return;
     if (atChat()) {
       mobileChat = true;
@@ -342,6 +343,7 @@ export function threads(agents: Agents, settings: () => void) {
       agents.computers().some(v => v.host.pubkey === selected?.host && v.host.owner === owner && v.temporaryFiles && !v.trouble);
   }
   function clear() {
+    const hadSelection = !!selected;
     releaseEditor();
     removeFile();
     clearPreviews();
@@ -360,7 +362,7 @@ export function threads(agents: Agents, settings: () => void) {
     budget.hidden = delivery.hidden = true;
     recent.hidden = true;
     recent.querySelector("span")!.textContent = "";
-    agents.close();
+    if (hadSelection) agents.close();
     documents.clear();
     downloads = undefined;
     picker.reset();
@@ -401,13 +403,14 @@ export function threads(agents: Agents, settings: () => void) {
     draw();
     record.scrollTop = record.scrollHeight;
   }
-  const revoke = pageActions(() => {
+  // Native browser actions belong only to the dedicated trusted page.
+  const revoke = embedded ? () => {} : pageActions(() => {
     const account = owner;
     if (!account) return [];
     const expanded = panel.classList.contains("expanded");
     return threadChoices(groups, expanded, button("toggle"),
       () => account === owner && !panel.hidden && !needsAllow() && asks().includes("messages") &&
-        expanded === panel.classList.contains("expanded") && !document.querySelector("dialog[open]"),
+        expanded === panel.classList.contains("expanded") && !root.querySelector("dialog[open]"),
       key => {
         const split = key.indexOf("/");
         const host = key.slice(0, split);
@@ -451,7 +454,7 @@ export function threads(agents: Agents, settings: () => void) {
     revoke();
     previousList = signature;
     const scroll = groups.scrollTop;
-    const focused = document.activeElement instanceof HTMLElement ? document.activeElement.dataset.thread : "";
+    const focused = root.activeElement instanceof HTMLElement ? root.activeElement.dataset.thread : "";
     const entries: Entry[] = [];
     for (const v of views) {
       const host = v.host.pubkey;
@@ -1146,6 +1149,7 @@ export function threads(agents: Agents, settings: () => void) {
   window.addEventListener("pagehide", pause);
   return (account: string | null, visible: boolean) => {
     if (owner!==account || !visible) {
+      for (const dialog of panel.querySelectorAll<HTMLDialogElement>("dialog[open]")) dialog.close();
       create.reset();
       launch=undefined;
       launchStatus.textContent="";

@@ -1629,6 +1629,12 @@ async function headset(shelf) {
   check("headset: the Agents tab, pointed at and pressed", tab && !!(await until(async () => ((await menu()).section === "agents" ? true : null), 8000)), await menu());
   const cycle = await pressOnMenu("Provider · All") && await pressOnMenu("Provider · Codex") && await pressOnMenu("Provider · Claude");
   check("headset: cycle providers with the controller and return to All", cycle && !!(await whereIs("Provider · All")), await menu());
+  if (runner) {
+    const beforePicker=calls().filter(c=>c.step==="turn").length;
+    check("headset: new thread picker can be cancelled without a turn",await pressOnMenu("New thread") &&
+      await until(()=>whereIs("Cancel"),5000) && await pressOnMenu("Cancel") &&
+      beforePicker===calls().filter(c=>c.step==="turn").length,await menu());
+  }
   const SESSION_ROW = `${titles.saved}, Claude Code, stopped` + (runner ? " · ● New" : "");
   check("headset: the computer and its sessions, listed for the visitor", !!(await until(() => whereIs(SESSION_ROW), 30000)), await menu());
   await pressOnMenu(SESSION_ROW);
@@ -1717,6 +1723,35 @@ async function shellConversation() {
   await page.evaluate(() => localStorage.setItem("trial:auth", "true"));
   await press(row(/^Ask your computers again/));
   check("asked again, signed in: the computer is online, with its four sessions", await until(async () => /laptop: online, 4 sessions/.test(await menuText()), 30000), { menu: (await menuText()).slice(0, 900), log: hostLog.slice(-600) });
+  const workspace = hud.locator(".agent-workspace");
+  const shared = workspace.locator("#threads");
+  check("menu: the shared workspace opens inside Agents",await until(()=>shared.isVisible(),12000),await chosen());
+  const newThread = shared.locator("#new-thread");
+  const starting = calls().filter(c=>c.step==="turn").length;
+  if (await newThread.isVisible()) {
+    await newThread.click();
+    const dialog=shared.locator("#new-thread-dialog");
+    check("menu: shared computer, agent, project, model and permission choices",await dialog.isVisible() &&
+      await dialog.locator("select").count()===5);
+    await dialog.locator(".new-thread-close").click();
+    await shared.locator("button[data-shortcut]:visible").filter({hasText:titles.saved}).first().click({timeout:6000});
+    const text=shared.locator("#draft");
+    await text.fill("World menu draft");
+    await text.press("Enter");
+    check("menu: shared composer supports Return, voice, attachments and continuation",
+      (await text.inputValue()).endsWith("\n") && await shared.locator("#attach").isVisible() &&
+      await shared.locator("#voice").isVisible() && await shared.locator("#continue-in").isVisible());
+    if (process.env.SHOTS) await page.screenshot({path:path.join(process.env.SHOTS,"menu-workspace.png")});
+    await shared.locator("#continue-in").click();
+    check("menu: continuation requires explicit review",await dialog.isVisible() &&
+      await dialog.locator("#new-thread-prompt").inputValue()==="World menu draft\n" &&
+      calls().filter(c=>c.step==="turn").length===starting);
+    await dialog.locator(".new-thread-close").click();
+    await text.fill("");
+    await shared.locator("#computers").click();
+    check("menu: computer settings include a way back into the same workspace",await hud.locator(".return-workspace").isVisible() &&
+      !await shared.isVisible());
+  }
   check("shown once: the room's own Agents keeps quiet under the shell's at a desk", (await row(/^Ask your computers again/).count()) === 1 && (await row(new RegExp(`^${titles.saved}`)).count()) === 1, await hud.locator("button:visible").allInnerTexts());
   check("a saved Claude session: stopped", await until(() => row(`${titles.saved}Claude Code, stopped`).first().isVisible(), 5000), await hud.locator("button:visible").allInnerTexts());
   check("one the Claude app holds: working, in the Claude app", await row(`${titles.app}Claude Code, working, in the Claude app`).first().isVisible());
@@ -1936,6 +1971,7 @@ async function panelResume() {
     await saved.click();
     const words = "panel draft only";
     await draft.fill(words);
+    await (await import("./agents-browser.mjs")).checkPanel(p, check);
     await p.locator("#voice").click();
     check("keyboard microphone points at this draft", await focused() === "draft" &&
       /microphone on your keyboard/.test(await p.locator("#voice-help").innerText()));

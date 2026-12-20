@@ -9,10 +9,12 @@ import { commands, runCommand, slash } from "./agent-commands.js";
  * The shell's menu has it over every world at a desk (shell/menu.ts); BitPortal's own room and Cyberspace have it in
  * their menu, in a headset too (walk/main.ts). A world never sees it: it is BitPortal's page's alone.
  */
+import { xrLaunch } from "./agents-xr-launch.js";
 import { worldQuestions } from "./agent-questions.js";
 import { messageClock } from "./agent-time.js";
 import { activeSteer, deliveryLabel } from "./agent-delivery.js";
 import { fileReceipt, fileLabel } from "./agents-file-receipt.js";
+import { workspace } from "./agents-workspace.js";
 import { agentsPane, type Conversation, type Filter, type Selection } from "./agents-pane.js";
 import { plainReply } from "../agents/markdown.js";
 import { getLibrary, getSeen, markSeen, organize, saveLibrary, toggleRef, unread } from "./agent-library.js";
@@ -131,6 +133,7 @@ export function addAgentsControls(controls: Controls, o: AgentsTabOptions): Agen
   let show: Filter = "all";
   let query = "";
   let pane: ReturnType<typeof agentsPane>;
+  let chat: ReturnType<typeof workspace>;
   let attached = false;
   const releaseLetters = () => {
     if (attached) controls.letters.detach();
@@ -227,6 +230,7 @@ export function addAgentsControls(controls: Controls, o: AgentsTabOptions): Agen
         return a.detail?.(host, session)?.suggestion ?? "";
       },
       send: async (text) => {
+        if (launch?.active()) return {ok:false, said:"Close the new thread picker before replying here."};
         if (a.detail?.(host,session)?.interaction)
           return {ok:false, said:"Review the pending request in Agents before sending a message."};
         const query = slash(text);
@@ -304,6 +308,21 @@ export function addAgentsControls(controls: Controls, o: AgentsTabOptions): Agen
     refresh();
   };
 
+  const launch = o.ask && a.startSession ? xrLaunch({
+    agents:a, ask:o.ask, now,
+    current:() => {
+      const owner = o.pubkey();
+      if (!owner || owner !== wasMe || !o.presenting() || o.elsewhere || quiet() || !o.allowed() ||
+          o.again?.() || o.pairing?.() || (open && a.detail?.(open.host,open.session)?.interaction)) return null;
+      return {owner, selected:open};
+    },
+    refresh:() => refresh(),
+    open:(host,session) => {
+      machine = folder = query = "";
+      show = "all";
+      openSession(host,session);
+    },
+  }) : null;
   const refresh = (): void => {
     for (const x of shown) controls.remove(x);
     shown = [];
@@ -334,8 +353,11 @@ export function addAgentsControls(controls: Controls, o: AgentsTabOptions): Agen
       speech.stop();
     }
     const review = questions(open,me);
+    const launchRows = launch?.rows(id+"-launch-");
     const split = !!pane && !quiet() && !o.presenting() && !!me && o.allowed() && !!views.length;
     if (!split) pane?.update(null);
+    chat?.update(me, !quiet() && !o.presenting() && computers.some(v =>
+      !!v.state && (!!v.state.sessions.length || !!v.state.browse || !!v.resources)), o.allowed());
     const offer = o.pairing?.() ?? null;
     const others = me ? (o.others?.() ?? []) : [];
     controls.addSection({
@@ -403,6 +425,13 @@ export function addAgentsControls(controls: Controls, o: AgentsTabOptions): Agen
       });
 
     if (review?.xr) add(...review.rows());
+    else if (launchRows) return add(...launchRows);
+    const launchButton = () => {
+      if (launch && o.presenting() && !offer && !review && views.length) add({
+        id:id+"-new", icon:"chat", label:"New thread", tone:"primary", act:()=>launch.begin(me),
+      });
+    };
+    if (!open) launchButton();
     if (offer?.relays.includes(BITRELAY)) add({
       id: `${id}-inbox`, icon: "chat", label: "Check your BitRelay inbox", short: "Inbox",
       act: () => void window.open("https://relay.bitblocks.network/account#inbox", "_blank", "noopener,noreferrer"),
@@ -605,6 +634,20 @@ export function addAgentsControls(controls: Controls, o: AgentsTabOptions): Agen
     if (open) {
       const target = open;
       const ref = target.host + "/" + target.session;
+      if (o.presenting() && !review && !offer) {
+        launchButton();
+        if (launch) add({id:id+"-continue-in", icon:"chat", label:"Continue in…", act:()=>launch.begin(me,target)});
+        const models = target.commandMenu()?.items.filter(item => item.name.startsWith("/model ")) ?? [];
+        if (models.length) add({
+          id:id+"-next-model", icon:"list", label:"Next model · "+(target.model || "Session default"),
+          act:() => {
+            if (target !== open || me !== o.pubkey() || !o.presenting()) return;
+            const index = models.findIndex(item => item.name === "/model " + target.model);
+            const next = models[(index+1)%models.length]!;
+            controls.say(target.execute(next.name).said);
+          },
+        });
+      }
       tools({id:id+"-star",icon:"list",label:prefs.stars.includes(ref) ? "Remove star" : "Star thread",
         act: () => store(() => toggleRef(prefs.stars,ref)) },
         {id:id+"-pin-thread",icon:"pin",label:prefs.pins.includes(ref) ? "Unpin thread" : "Pin thread",
@@ -749,7 +792,15 @@ export function addAgentsControls(controls: Controls, o: AgentsTabOptions): Agen
   refresh();
   return { refresh, mount(menu) {
     pane?.dispose();
+    chat?.dispose();
     pane = agentsPane(menu,filter);
+    chat = workspace(menu,a,()=>{
+      const hosts=a.computers();
+      return hosts.length===1 ? computerWords(hosts[0]!, now()) : hosts.length+" paired computers";
+    },()=>{
+      if (open) { releaseLetters(); a.close(); open=null; pin=null; speech.stop(); }
+      refresh();
+    });
     refresh();
   } };
 }

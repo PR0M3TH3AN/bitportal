@@ -198,6 +198,18 @@ if (shellMenu) {
   cpSync(join(root, "src/shell/pictures/index.html"), join(out, "shell/pictures/index.html"));
 }
 
+// The trusted menu gets an inert copy of the standalone chat markup only.
+// No page entry point, second signer, nested frame or scripts in a world.
+const workspace = readFileSync(join(root, "src/agents/index.html"), "utf8")
+  .match(/<main id="threads" hidden>[\s\S]*?<\/main>/)?.[0];
+if (!workspace || /<(script|iframe)\b/i.test(workspace)) throw Error("Missing or invalid Agents workspace");
+for (const page of ["walk", "walk/cyberspace", ...(shellMenu ? ["shell"] : [])]) {
+  const file = join(out, page, "index.html");
+  const html = readFileSync(file, "utf8");
+  if (!html.includes("</body>")) throw Error("Missing body in " + page);
+  writeFileSync(file, html.replace("</body>", () => '<template id="agent-workspace">' + workspace + '</template></body>'));
+}
+
 // Everything is same-origin except what the visitor asks for: relays (wss)
 // and, on opening a door or at the Airlock, a world's manifest (https).
 // The one other site a page of BitPortal may embed: the sign-in address, whose signer runs unseen in a frame and
