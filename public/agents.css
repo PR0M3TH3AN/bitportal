@@ -265,6 +265,11 @@
 #backlog p, #backlog small { color: var(--quiet); }
 #backlog .backlog-filters { display: flex; gap: 10px; }
 #threads #backlog :is(select, textarea, input:not([type=checkbox])) { display: block; margin: 6px 0; padding: 10px; width: 100%; background: var(--bitportal-raised); color: inherit; font: inherit; border: 1px solid #394e5d; }
+#backlog :is(.backlog-import, #backlog-roster) { overflow-wrap: anywhere; }
+#backlog .backlog-import details { margin: 8px 0; }
+#backlog .backlog-import summary { cursor: pointer; }
+#backlog .backlog-import p { white-space: pre-wrap; }
+#backlog .backlog-import button { max-width: 100%; white-space: normal; }
 #backlog .backlog-item { margin: 6px 0; padding: 8px 10px; border: 1px solid #2c3c47; border-radius: 10px; }
 #backlog .backlog-item summary { cursor: pointer; }
 #backlog .status-ready { border-left: 3px solid var(--lit); }

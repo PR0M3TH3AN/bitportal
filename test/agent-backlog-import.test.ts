@@ -6,7 +6,7 @@ const read = (items: unknown[]) => parseSnapshot(file({items}));
 
 it("accepts only bounded UTF-8 proposal snapshots with no signing instructions or privileged fields", () => {
   expect(read([proposal])).toEqual([proposal]);
-  for (const extra of [{status:"ready"}, {id:"1234"}, {priority:"2"}, {body:"a".repeat(4001)}, {title:"   "}, {area:"../secret"}])
+  for (const extra of [{status:"ready"}, {id:"1234"}, {priority:"2"}, {body:"a".repeat(4001)}, {title:"   "}, {area:"../secret"}, {body:"hidden\u202econtrol"}, {title:"hidden\u200bword"}])
     expect(() => read([{...proposal,...extra}])).toThrow(/Request 1/);
   expect(() => read([])).toThrow();
   expect(() => read(Array(1001).fill(proposal))).toThrow();

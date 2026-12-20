@@ -735,6 +735,8 @@ export function createAgents(o: AgentsOptions): Agents {
       return { ok: false, said: "Your sign-in address wouldn't send it." };
     }
     if (!wrap) return { ok: false, said: "That couldn't be sent privately." };
+    if (verb === "backlog" && new TextEncoder().encode(JSON.stringify(["EVENT",wrap])).length > 131072)
+      return {ok:false,said:"Encrypted backlog request exceeds the relay size limit."};
     sent.set(rumor.id, { host: host.pubkey, session, verb, ...(line ? { line } : {}) });
     onId?.(rumor.id);
     const urls = relaysOf(host);
@@ -770,10 +772,10 @@ export function createAgents(o: AgentsOptions): Agents {
     }
   };
   /** Ask a computer's host what it is, once a page: a host older than `status` answers its list and not this. */
-  const askStatus = (h: AgentHost): void => {
+  const askStatus = async (h: AgentHost): Promise<void> => {
     if (statusOf.has(h.pubkey) || awaitingStatus.has(h.pubkey)) return;
     awaitingStatus.add(h.pubkey);
-    void ask(h, "status", {}).then((r) => {
+    await ask(h, "status", {}).then((r) => {
       awaitingStatus.delete(h.pubkey);
       statusOf.set(h.pubkey, r.answered && r.ok ? { compute:typeof r.content.protocol === "number" && r.content.protocol >= 4, codexUsage:r.content.codexUsage === 1, dictation:r.content.dictation === 1, temporaryFiles: r.content.temporaryFiles === 1, version: typeof r.content.version === "string" ? r.content.version.slice(0, 40) : "", backlog: readBacklogPart(r.content.backlog) } : false);
       if (running && hostBy(h.pubkey)) void askCompute(h);
@@ -830,7 +832,7 @@ export function createAgents(o: AgentsOptions): Agents {
         listedAt.set(h.pubkey, now());
         if (!firstAsked.has(h.pubkey)) firstAsked.set(h.pubkey, now()), setTimeout(changed, SILENT_MS + 200);
         await command(h, "list", { watch: WATCH_S }, null);
-        askStatus(h);
+        void askStatus(h);
         void askCompute(h);
       }),
     );
@@ -1035,11 +1037,15 @@ export function createAgents(o: AgentsOptions): Agents {
       const part = (x: AgentHost) => { const st = statusOf.get(x.pubkey); return st ? st.backlog ?? null : null; };
       const on = (x: AgentHost) => (states.get(x.pubkey)?.heardAt ?? 0) > 0;
       const hosts = o.hosts();
-      const h = hosts.find((x) => part(x)?.runner && on(x)) ?? hosts.find((x) => part(x)?.runner) ?? (content.op === "roster" ? hosts.find((x) => part(x) && on(x)) ?? hosts.find((x) => part(x)) : undefined);
+      const h = hosts.find((x) => part(x)?.runner && on(x)) ?? hosts.find((x) => part(x)?.runner) ?? (content.op === "roster" || content.op === "reviewRoster" ? hosts.find((x) => part(x) && on(x)) ?? hosts.find((x) => part(x)) : undefined);
       if (!h) return { answered: false, ok: false, why: content.op === "roster" ? "None of your computers takes part in the backlog yet: add \"backlog\": {} to its host.json." : "None of your computers is a runner in the backlog's roster yet, or none has answered. Set the roster first.", content: {} };
       const r = await ask(h, "backlog", content, 45_000);
       // A roster that went out makes that computer a runner: asked again so the page knows.
-      if (content.op === "roster" && r.ok) statusOf.delete(h.pubkey), askStatus(h);
+      if (content.op === "roster" && r.ok) {
+        // Refresh before the caller asks for a signed readback from this roster.
+        statusOf.delete(h.pubkey);
+        await askStatus(h);
+      }
       return r;
     },
     startSession: async (host, content) => {

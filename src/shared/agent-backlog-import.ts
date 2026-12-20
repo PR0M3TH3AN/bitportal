@@ -7,7 +7,7 @@ export const PAGE_SIZE = 20;
 export type Proposal = Readonly<{ area: string; title: string; body: string; priority: number }>;
 
 function field(value: unknown, limit: number, line = false) {
-  if (typeof value !== "string" || value.length > limit || /[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/.test(value)) throw Error();
+  if (typeof value !== "string" || value.length > limit || /[\p{Cc}\p{Cf}\p{Cs}]/u.test(value.replace(/[\n\r\t]/gu, ""))) throw Error();
   return line ? value.trim().replace(/\s+/g, " ") : value.trim();
 }
 

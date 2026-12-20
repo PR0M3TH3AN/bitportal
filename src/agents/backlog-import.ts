@@ -1,5 +1,9 @@
 import { MAX_SNAPSHOT_BYTES, PAGE_SIZE, parseSnapshot, reconcile, sourceLabels, type Proposal, type ReviewRow } from "../shared/agent-backlog-import.js";
 
+import { canReviewBacklog, reviewBacklog } from "../shared/session.js";
+import { currentRoster, proposalBatch, publishBatch } from "../shared/agent-backlog-review.js";
+import type { Agents } from "../shared/agents.js";
+
 function element<K extends keyof HTMLElementTagNameMap>(tag: K, text = "") {
   const node = document.createElement(tag);
   node.textContent = text;
@@ -30,10 +34,11 @@ function rowView(row: ReviewRow) {
   return card;
 }
 
-/** Local-only import review. No vault or runner commands, and no persistent browser storage. */
+/** Reading a file is local only. Signing and sending require an explicit BitLogin review for each batch. */
 export function backlogImportView(dialog: HTMLDialogElement, owner: () => string | null,
-  loaded: () => readonly Pick<Proposal, "title" | "area">[]) {
+  loaded: () => readonly Pick<Proposal, "title" | "area">[], ask: Agents["backlog"]) {
   const view = element("details");
+  view.className = "backlog-import";
   const status = element("p");
   status.setAttribute("role", "status");
   const stats = element("p");
@@ -44,6 +49,68 @@ export function backlogImportView(dialog: HTMLDialogElement, owner: () => string
   pages.className = "backlog-actions";
   let page = 0;
   let version = 0;
+  let pending = false;
+  let invalid = false;
+  const handled = new Set<Proposal>();
+  const scope = element("div");
+  const prepare = button("Review next batch", async () => {
+    const me = owner();
+    if (!me || !ask || !canReviewBacklog(me) || pending || invalid || !original) return;
+    const token = ++version;
+    const active = () => version === token && me === owner() && dialog.open && view.open;
+    prepare.disabled = true;
+    scope.replaceChildren();
+    try {
+      const batch = proposalBatch(rows,handled);
+      if (!batch.length) {
+        status.textContent = "No original requests remain in this preview. Refresh Backlog to check the shared list.";
+        return;
+      }
+      status.textContent = "Checking who can read the proposals…";
+      const roster = await currentRoster(ask,me);
+      if (!active()) return;
+      const readers = roster.tags.filter(t => t[0] === "p");
+      const relays = roster.tags.filter(t => t[0] === "relay").map(t=>t[1]);
+      const details = element("details");
+      details.append(element("summary", "Readers and relay addresses"),element("p","Account " + me));
+      for (const t of readers) details.append(element("p",[t[2],t[3],t[1]].filter(Boolean).join(" · ")));
+      for (const relay of relays) details.append(element("p",relay));
+      const count = batch.length;
+      const chosen = element("details");
+      chosen.append(element("summary", "Requests in this batch"));
+      for (const item of batch) {
+        const entry = element("details");
+        entry.append(element("summary", item.area + " · P" + item.priority + " · " + item.title),element("p",item.body));
+        chosen.append(entry);
+      }
+      const approve = button(`Review and send ${count} with BitLogin`, async () => {
+        if (!active() || pending) return;
+        pending = first.input.disabled = compare.input.disabled = prepare.disabled = approve.disabled = true;
+        status.textContent = "Waiting for your BitLogin approval…";
+        try {
+          const report = await publishBatch(me,roster,batch,ask,reviewBacklog,active,(complete,added)=>{
+            if (!active()) return;
+            for (const p of batch.slice(0,complete)) handled.add(p);
+            status.textContent = `${complete} of ${count} checked. ${added} added.`;
+          });
+          if (active()) status.textContent = `${report.added} proposals confirmed. ${report.skipped} already present. Refresh to see them.`;
+        } catch (err) {
+          if (active()) status.textContent = err instanceof Error ? err.message : "Import interrupted. Refresh before retrying.";
+        } finally {
+          if (version === token) {
+            pending = first.input.disabled = compare.input.disabled = prepare.disabled = false;
+            scope.replaceChildren();
+          }
+        }
+      });
+      status.textContent = `${count} original requests in this batch. ${readers.length} computers and agents plus your account can read them.`;
+      scope.append(details, chosen, element("p", "Proposals remain on the relays. Public tags identify readers. Normal relay quotas apply. Later additions are excluded. Filters above only change the preview."), approve);
+    } catch (err) {
+      if (active()) status.textContent = err instanceof Error ? err.message : "Cannot confirm the roster.";
+    } finally {
+      if (token === version) prepare.disabled = false;
+    }
+  });
   let original: readonly Proposal[] | undefined;
   let comparison: readonly Proposal[] | undefined;
   let rows: ReviewRow[] = [];
@@ -61,6 +128,7 @@ export function backlogImportView(dialog: HTMLDialogElement, owner: () => string
     next.disabled = start + shown.length >= filtered.length;
     range.textContent = `${start + 1}–${start + shown.length} of ${filtered.length}`;
     filters.hidden = pages.hidden = !shown.length;
+    pages.classList.toggle("backlog-actions", !!shown.length);
     results.replaceChildren(...shown.map(rowView));
   }
 
@@ -86,6 +154,8 @@ export function backlogImportView(dialog: HTMLDialogElement, owner: () => string
       ].filter(Boolean).join(" ");
     }
     render();
+    scope.replaceChildren();
+    prepare.hidden = !original || invalid || !ask || !canReviewBacklog(owner() ?? "");
   }
 
   function picker(label: string, second: boolean) {
@@ -98,6 +168,9 @@ export function backlogImportView(dialog: HTMLDialogElement, owner: () => string
       if (!file) return;
       const me = owner();
       const current = ++version;
+      handled.clear();
+      invalid = true;
+      prepare.disabled = false;
       comparison = undefined;
       if (!second) {
         original = undefined;
@@ -105,7 +178,8 @@ export function backlogImportView(dialog: HTMLDialogElement, owner: () => string
         compare.input.disabled = true;
       }
       update();
-      const active = () => current === version && me && me === owner() && dialog.open;
+      if (!me) return;
+      const active = () => current === version && me === owner() && dialog.open;
       if (!active()) return;
       status.textContent = "Reading on this device…";
       try {
@@ -116,7 +190,8 @@ export function backlogImportView(dialog: HTMLDialogElement, owner: () => string
         if (second) comparison = snapshot;
         else original = snapshot;
         compare.input.disabled = false;
-        status.textContent = "Preview only. Nothing signed or sent.";
+        invalid = false;
+        status.textContent = ask && canReviewBacklog(me) ? "Preview only. Nothing signed or sent." : "Preview only. Update BitLogin and your runner to approve imports.";
         update();
       } catch (err) {
         if (!active()) return;
@@ -133,6 +208,8 @@ export function backlogImportView(dialog: HTMLDialogElement, owner: () => string
   compare.input.disabled = true;
   function reset() {
     version++;
+    handled.clear();
+    invalid = pending = first.input.disabled = prepare.disabled = false;
     first.input.value = compare.input.value = "";
     compare.input.disabled = true;
     original = comparison = undefined;
@@ -141,10 +218,18 @@ export function backlogImportView(dialog: HTMLDialogElement, owner: () => string
     update();
   }
   view.append(element("summary", "Review an import"),
-    element("p", "Choose a JSON file from backlog-import.mjs. This preview stays on this device until you close Backlog. Signing and importing are unavailable here."),
-    first.wrap, compare.wrap, status, stats, filters, pages, results, button("Clear preview", reset));
+    element("p", "Choose a JSON file from backlog-import.mjs. This preview stays on this device until you close Backlog. Each batch requires your approval in BitLogin."),
+    first.wrap, compare.wrap, status, stats, filters, pages, results, prepare, scope, button("Clear preview", reset));
   dialog.querySelector("#backlog-roster")!.after(view);
   dialog.addEventListener("close", reset);
+  view.addEventListener("toggle", () => {
+    if (view.open) return;
+    version++;
+    if (pending) status.textContent = "Stopped. Some requests may already be saved. Refresh before continuing.";
+    pending = first.input.disabled = prepare.disabled = false;
+    compare.input.disabled = !original;
+    scope.replaceChildren();
+  });
   reset();
-  return { reset, refresh() { if (original) update(); } };
+  return { reset, refresh() { if (original && !pending) update(); } };
 }

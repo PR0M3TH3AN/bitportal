@@ -6,7 +6,8 @@
  */
 import { STATUSES, byArea, holderWords, readItem, readList, relayWords, rosterRelays, rosterTemplate, startText, type BacklogItem } from "../shared/agent-backlog.js";
 import type { Agents } from "../shared/agents.js";
-import { quietVault } from "../shared/session.js";
+import { canReviewBacklog, reviewBacklog } from "../shared/session.js";
+import { previousRoster, saveRoster } from "../shared/agent-backlog-review.js";
 import { placeFor } from "./compute.js";
 import { backlogImportView } from "./backlog-import.js";
 import { exportView } from "./backlog-export.js";
@@ -33,7 +34,7 @@ export function backlogView(agents: Agents, owner: () => string | null) {
   const state = dialog.querySelector<HTMLSelectElement>("#backlog-state")!;
   const form = dialog.querySelector<HTMLFormElement>("#backlog-add")!;
   let items: BacklogItem[] = [];
-  const review = backlogImportView(dialog, owner, () => items);
+  const review = backlogImportView(dialog, owner, () => items, agents.backlog);
   let total = 0;
   let next: string | undefined;
   let sequence = 0;
@@ -203,7 +204,7 @@ export function backlogView(agents: Agents, owner: () => string | null) {
       c.type = "checkbox";
       c.name = "runner";
       c.value = v.host.pubkey;
-      c.checked = true;
+      c.checked = !!v.backlog?.runner;
       l.append(c, ` ${v.host.name}${v.backlog?.runner ? " (a runner now)" : ""}`);
       out.push(l);
     }
@@ -242,28 +243,47 @@ export function backlogView(agents: Agents, owner: () => string | null) {
     claims.name = "claims";
     claims.setAttribute("aria-label", "Items each agent may hold");
     claims.append(...[1, 2, 3].map((n) => new Option(n === 1 ? "One item at a time per agent" : `${n} items at a time per agent`, String(n))));
-    const save = button("Sign and save the roster", async () => {
+    const diff = make("div");
+    let revision = 0;
+    const discard = () => { revision++; diff.replaceChildren(); };
+    box.oninput = discard;
+    const save = button("Review roster changes", async () => {
       const me = owner();
       const r = rosterRelays(relays.value);
       if ("why" in r) return say(r.why);
       const runners = [...box.querySelectorAll<HTMLInputElement>("input[name=runner]:checked")].map((c) => c.value);
       if (!me || !runners.length) return say(!me ? "Sign in first." : "Choose at least one computer.");
       const chosen = [...box.querySelectorAll<HTMLInputElement>("input[name=agent]:checked")].map((c) => ({ pubkey: c.value, name: c.dataset.name ?? "agent" }));
+      if (!canReviewBacklog(me) || !agents.backlog) return say("Update BitLogin and the runner to review the roster.");
+      discard();
+      const current = sequence, version = revision, ask = agents.backlog;
+      const active = () => dialog.open && roster.open && current === sequence && owner() === me && version === revision;
       save.disabled = true;
       try {
-        const vault = await quietVault(me);
-        if (!vault) return say("Your sign-in address isn't letting BitPortal sign for you just now.");
-        const event = await vault.sign(rosterTemplate({ runners, agents: chosen, relays: r, leaseMinutes: Number(lease.value), settleSeconds: 10, mostClaims: Number(claims.value) }, Date.now() / 1000));
-        const sent = await agents.backlog?.({ op: "roster", event });
-        say(sent?.ok ? "The roster is saved on your relays. Those computers act for you, and those agents may take ready items." : `The roster wasn't saved: ${sent?.why || "no computer answered"}`);
-        if (sent?.ok) void load();
-      } catch {
-        say("Your sign-in address wouldn't sign the roster. Nothing was saved.");
-      } finally {
-        save.disabled = false;
-      }
+        const event = rosterTemplate({ runners, agents: chosen, relays: r, leaseMinutes: Number(lease.value), settleSeconds: 10, mostClaims: Number(claims.value) }, Date.now() / 1000);
+        const previous = await previousRoster(ask,me);
+        if (!active()) return;
+        const changes = (a:string[][],b:string[][]) => a.slice(3).filter(tag=>!b.some(other=>JSON.stringify(other)===JSON.stringify(tag)));
+        const removed = changes(previous?.tags ?? [],event.tags);
+        const added = changes(event.tags,previous?.tags ?? []);
+        if (!added.length && !removed.length) return void diff.append(make("p","No changes."));
+        const approve = button("Review replacement in BitLogin",async()=>{
+          if (!active()) return;
+          save.disabled = approve.disabled = true;
+          try {
+            await saveRoster(me,event,ask,reviewBacklog,active,previous?.id ?? null);
+            if (active()) void load();
+          } catch (err) {
+            if (active()) diff.replaceChildren(make("p",err instanceof Error ? err.message : "Roster save unconfirmed. Refresh to check."));
+          } finally { save.disabled = false; }
+        });
+        diff.append(make("strong",previous ? "This replaces your entire roster." : "Create your first roster."),
+          ...removed.map(t=>make("p","Remove · "+t.join(" · "))), ...added.map(t=>make("p","Add · "+t.join(" · "))), approve);
+      } catch (err) {
+        if (active()) diff.replaceChildren(make("p",err instanceof Error ? err.message : "Could not read your current roster."));
+      } finally { save.disabled = false; }
     });
-    out.push(make("h3", "Relays"), relays, note, lease, claims, save);
+    out.push(make("h3", "Relays"), relays, note, lease, claims, save, diff);
     box.replaceChildren(...out);
   }
 
