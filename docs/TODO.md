@@ -10,6 +10,8 @@ waits for. A finished item becomes `- [x]` in the pull request that finishes it.
 - [ ] Verify particle crossings on a physical Quest 3S in BitBrowser. Compare 20 warm and cold trips with legacy travel at the same refresh rate. Record missed frames, memory, temperature and time to usable input. Check both eyes while turning, backing out, refusing and retrying.
 
 ### [Agents in VR](plans/agents-workspace.md)
+- [x] Download approved exports from the paired computer in encrypted parts, verify the original bytes and offer Save.
+- [ ] Verify saving HTML, PDF and ZIP from a real Android PWA and Quest 3S. Check storage prompts and browser download history.
 - [x] Read prose without speaking Markdown syntax, code blocks or URL destinations.
 - [x] Render Markdown, copy code and preview static SVG and OBJ wireframes in the dedicated chat.
 - [x] Keep visit-only BitLogin access through sign-in without a reload. Explain its lifetime.

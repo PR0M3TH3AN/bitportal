@@ -1,3 +1,4 @@
+import type { exportActions } from "../agents/downloads.js";
 import { commandPicker, slash, type Commands } from "./agent-commands.js";
 import { messageHeading } from "./agent-time.js";
 import { richText } from "../agents/rich.js";
@@ -9,6 +10,7 @@ import type { AgentSession } from "./agents-format.js";
 export type Filter = "all" | "codex" | "claude" | "working" | "asks";
 export type Conversation = Parameters<Controls["letters"]["attach"]>[0];
 export interface Selection {
+  files: ReturnType<typeof exportActions>;
   steer?: string;
   model?: string;
   showCommands?: boolean;
@@ -227,7 +229,7 @@ export function agentsPane(menu: Hud, filter: (show: Filter, query: string) => v
         const item = el("article",l.outgoing ? "outgoing" : "");
         item.dataset.key = l.key;
         const kept = rendered.get(l.key);
-        const content = !l.format ? el("div","",l.text) : kept?.text === l.text ? kept.node : richText(l.text);
+        const content = !l.format ? el("div","",l.text) : kept?.text === l.text ? kept.node : richText(l.text,l.agent ? selected.files.button : undefined);
         if (l.format) next.set(l.key,{text:l.text,node:content});
         const author = el("b","",l.agent ? (session.kind === "codex" ? "Codex" : "Claude") : l.who);
         item.append(messageHeading(author,l.undated ? 0 : l.at),content);
@@ -326,6 +328,7 @@ const styles = `
 .agent-history .prose .center {text-align:center}
 .agent-history .snippet > div:first-child {display:flex;align-items:center;flex-wrap:wrap;gap:4px;padding:4px 8px}
 .agent-history .snippet span {margin-right:auto}
+.agent-history .agent-download {max-width:100%;min-height:44px;white-space:normal;overflow-wrap:anywhere}
 .agent-history .snippet button {min-height:32px;padding:4px 8px}
 .agent-history .art :is(svg,canvas) {width:100%;max-height:30dvh}
 .agent-history .outgoing {background:rgba(var(--ink),.09);margin-left:auto;width:fit-content;border-radius:12px 4px 12px 12px}

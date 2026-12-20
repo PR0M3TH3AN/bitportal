@@ -424,3 +424,18 @@ Show threads return to the sessions list. The filter and unsent draft remain
 in this tab. Back from the list follows normal browser navigation. The entry
 contains only a view marker and leaves the URL unchanged. Forward can reopen
 the current conversation while it remains selected in the same tab.
+
+### Private downloads from a conversation
+
+A path like a link to a design on the computer cannot be opened by a phone.
+The paired runner can offer that thread's exported files through NSWP-14.
+Choose Download to fetch an encrypted snapshot, then Save to keep it locally.
+The browser checks every piece and the final file before enabling Save. HTML
+and SVG stay out of the document. A Save action expires after two minutes.
+Refresh the conversation to renew an older offer after restarting the runner.
+
+A download can be up to 32 MB. Each part uses one of the computer's ordinary
+Blossom uploads, including on retries. The host asks for deletion when the
+panel acknowledges each part. A stalled transfer times out, with a 24-hour
+server expiry as a fallback. Neither the client nor a message can supply
+a path for a download request. Other local links are labelled On computer.

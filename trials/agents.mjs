@@ -83,6 +83,11 @@ const config = path.join(conf, "host.json");
 fs.writeFileSync(config, JSON.stringify({ name: "laptop", turnModels: { claude: ["small", "large"] }, owners: [core.encodeNpub(OWNER)], relays: [relay.url], claude: path.join(bin, "claude"), codex: path.join(bin, "codex") }));
 const codexHome = mk("laptop", ".codex");
 mk("laptop", ".codex", "thread-writer-locks");
+const study = path.join(codexHome,"visualizations","2026","12","15",ids.cx,"Study.zip");
+if (runner) {
+  fs.mkdirSync(path.dirname(study),{recursive:true});
+  fs.writeFileSync(study,Buffer.alloc(2001234,67));
+}
 const rich = [
   "The arch is ready.", "", "### Cathedral", "", "**Stone** &amp; _glass_ · [`Plan`](https://example.org/plan)", "",
   "- [x] Door raised", "- Waiting on review", "", "| Side | Height | Clearance | Material |", "| --- | ---: | --- | --- |", "| West | 4 m | 3.8 m | Stone |", "",
@@ -120,7 +125,7 @@ fs.writeFileSync(path.join(claudeHome, "sessions", "2.json"), JSON.stringify({ p
   const db = new DatabaseSync(path.join(codexHome, "state_5.sqlite"));
   db.exec("create table threads (id text primary key, rollout_path text, updated_at integer, source text, cwd text, title text, name text, archived integer default 0)");
   const f = rollout;
-  fs.writeFileSync(f, line({ timestamp: iso(Date.now() - 3600e3), type: "session_meta", payload: { id: ids.cx, cwd: proj } }) + item("AgentMessage", rich));
+  fs.writeFileSync(f, line({ timestamp: iso(Date.now() - 3600e3), type: "session_meta", payload: { id: ids.cx, cwd: proj } }) + item("AgentMessage", rich) + (runner ? item("AgentMessage","**[Download mockups]("+study+")**") : ""));
   db.prepare("insert into threads (id, rollout_path, updated_at, source, cwd, title, name) values (?, ?, ?, ?, ?, ?, null)").run(ids.cx, f, nowS() - 3600, "cli", proj, titles.cx);
   db.close();
 }
@@ -273,6 +278,20 @@ const page = await ctx.newPage();
 const errors = [];
 page.on("pageerror", (e) => errors.push(String(e).slice(0, 200)));
 const wait = (ms) => new Promise(resolve => setTimeout(resolve, ms));
+async function localDownloadStore(page) {
+  const parts=[];
+  const storage = "https://blossom.bitblocks.network/**";
+  const serve = async route => {
+    const hash = new URL(route.request().url()).pathname.slice(1);
+    if (!/^[0-9a-f]{64}$/.test(hash) || route.request().method()!=="GET") return route.abort();
+    const data=fs.readFileSync(path.join(STANDIN,hash));
+    parts.push(hash);
+    await route.fulfill({status:200,headers:{"Access-Control-Allow-Origin":"*","Content-Length":String(data.length)},body:data});
+  };
+  await page.route(storage,serve);
+  return {parts, stop:()=>page.unroute(storage,serve)};
+}
+
 const until = async (ask, ms = 15000) => { const end = Date.now() + ms; for (;;) { const got = await Promise.resolve().then(ask).catch(() => null); if (got || Date.now() > end) return got; await wait(150); } };
 const hud = page.locator(".shell-menu");
 /** A real press at the middle of something, once it stands still. */
@@ -750,6 +769,22 @@ async function agentsPage() {
   check("chat: markup stays inert and only explicit HTTPS links can open", await content.evaluate(e =>
     !e.querySelector("script,img,iframe,object,embed,video,audio,a:not([href^='https://'])") &&
     e.querySelectorAll('a[rel~="noreferrer"]').length===2));
+  if (runner) {
+    const {parts,stop}=await localDownloadStore(page);
+    const file = hud.locator("#lines .agent-download");
+    check("phone: exported file has a download button, local notes have none",await until(async()=>await file.count()===1 && await file.textContent()==="Download Study.zip",5000) && parts.length===0);
+    await file.click({timeout:5000});
+    await until(async()=>/Save |Retry/.test(await file.textContent()),15000);
+    check("phone: both encrypted parts verified and removed before Save",await file.textContent()==="Save Study.zip" && parts.length===2 && parts.every(h=>!fs.existsSync(path.join(STANDIN,h))),[await file.textContent(),parts.length]);
+    if (await file.textContent()==="Save Study.zip") {
+      const saving=page.waitForEvent("download",{timeout:5000});
+      await file.click();
+      const saved=await saving;
+      check("phone: Save returns the exact original without leaving chat",saved.suggestedFilename()==="Study.zip" &&
+        fs.readFileSync(await saved.path()).equals(fs.readFileSync(study)) && await file.isVisible());
+    }
+    await stop();
+  }
   const fitsChat = () => content.evaluate(e => {
     const rec = document.getElementById("record"), pre = e.querySelector("pre");
     return rec.scrollWidth<=rec.clientWidth+1 && pre.scrollWidth<=pre.clientWidth+1 &&
@@ -1257,6 +1292,13 @@ async function addPage() {
  * visitor's here, and BitPortal already let seal to it (a second visit).
  */
 async function headset(shelf) {
+  if (runner) {
+    const design=path.join(codexHome,"visualizations","2026","12","15",ids.saved,"Design.pdf");
+    fs.mkdirSync(path.dirname(design),{recursive:true});
+    fs.writeFileSync(design,"test design bytes");
+    fs.appendFileSync(SAVED,line({type:"assistant",timestamp:iso(Date.now()),message:{role:"assistant",model:"small",
+      content:[{type:"text",text:"[Design review PDF]("+design+")"}]}}));
+  }
   // Fresh headset, no seeded host. Its only pairing source is the laptop's encrypted note.
   const ctx = await contextWith({ ...SIGNED_IN, "bitportal:asks": JSON.stringify(["messages"]), "trial:auth": "true" }, { width: 1100, height: 700 }, shelf);
   const page = await ctx.newPage();
@@ -1397,6 +1439,21 @@ async function headset(shelf) {
       (await menu()).open && (await menu()).buttons.includes(`${titles.saved}, Claude Code, stopped, open`), 6000) &&
     calls().filter((c) => c.step === "turn").length === started, await keyboard());
   const turnsBefore = calls().filter((c) => c.id === ids.saved && c.step === "turn").length;
+  if (runner) {
+    const {parts,stop}=await localDownloadStore(page);
+    const requested=await pressOnMenu("Download Design.pdf");
+    const ready=requested && await until(()=>whereIs("Save Design.pdf"),12000);
+    check("headset: Download requests the file without a turn and verifies it before Save",ready && parts.length===1 &&
+      !fs.existsSync(path.join(STANDIN,parts[0])) && calls().filter(c=>c.id===ids.saved && c.step==="turn").length===turnsBefore,await menu());
+    if (ready) {
+      const download=page.waitForEvent("download",{timeout:15000}).catch(()=>null);
+      await pressOnMenu("Save Design.pdf");
+      const saved=await download;
+      check("headset: Save passes exact bytes and name to the simulated browser",saved && saved.suggestedFilename()==="Design.pdf" &&
+        fs.readFileSync(await saved.path(),"utf8")==="test design bytes");
+    }
+    await stop();
+  }
   const paletteOpen = await pressOnMenu("/ Commands");
   const statusPressed = paletteOpen && await pressOnMenu("/status · Thread, model and delivery");
   check("headset: open commands and inspect status without starting a turn",statusPressed &&

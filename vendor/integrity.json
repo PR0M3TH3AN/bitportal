@@ -6,7 +6,7 @@
       "version": "0.1.0",
       "license": "MIT",
       "source": {
-        "commit": "fbac531a62cc25f368e592c3cb4ed346da2bcf6c",
+        "commit": "4f290ebe333f724f0816c95494450cd2e4117700",
         "remote": "https://github.com/PR0M3TH3AN/Nostr-Spatial-Web-Protocol--NSWP-.git"
       },
       "files": {
@@ -23,7 +23,7 @@
         "hands/controller-right.glb": "af5de07b1dee23eeb2e8aff236458e762d8be8bbc1a8c82871e9f1ce56f9a683",
         "hands/hand-left.glb": "0b90da655af1e4e15e33360c33dc924c817248a7f4373cf2ccea116f88a7013a",
         "hands/hand-right.glb": "d6aeada5568943e27986750071d2e72e192697341320cd37c888ec67a562b29f",
-        "nswp-core.js": "1dfbe79e28b3dd2707305b01b246dd57be1e943ebc5309939307d0f397261048",
+        "nswp-core.js": "6b17971a0d87d65bed4b65e809830907694a17ed36148c4ffa694998d8e8f699",
         "prebuilt.mjs": "499da30855b0204a0f143de6e6a63254d03209b588eba37c2fe9ff78668c5131",
         "sdk-types/achievements.d.ts": "8bc8881a70f1155f385b064f998fc4eec44a8a4ab9656a1cee4c26349ff2b3e8",
         "sdk-types/achieving.d.ts": "b77adcdc4abf978aee8384cc622033210e244d48bc6c1340ddc645c790c7f55b",
@@ -366,7 +366,7 @@
         "sounds/sounds.json": "56c18d5e7f528f2ab5d063dc3659b8526087858a40cd7be482518b59ed29be6c",
         "types/achievement.d.ts": "324928479b62a6419290eb703a1dff0c62a38d985f40d982860f52bdf38a3a8d",
         "types/acoustics.d.ts": "bdff6dadd7c8b71612ef0f47938b22446a06efcefb96563c586face72bbb2ad6",
-        "types/agents.d.ts": "500f14b94b6eab59ac98e1fd0f0f7de7bc1a5b06c3921ebc99ef39976f18808c",
+        "types/agents.d.ts": "cad5b02b6736bad306aa93c84874f80572b5bc27bf3571cb4158d1ea6210139c",
         "types/arrival.d.ts": "db67670ff0a700d9cafeb9b46e9c62c787e073a8c0532fc0dfd17e7b0aa4558b",
         "types/avatar.d.ts": "f1d021c0e4d2b139f776637305b5f395ef84adc80383faf62d787eab01196d37",
         "types/bag.d.ts": "a0ef0eee57b922825e6cc1fc0495a4a6242af023218879341a0f0b481c8afecf",

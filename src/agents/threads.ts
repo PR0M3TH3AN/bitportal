@@ -1,3 +1,4 @@
+import { exportActions } from "./downloads.js";
 import { commandPicker, commands, runCommand, slash } from "../shared/agent-commands.js";
 import { fileCards, fileLabel, fileReceipt, formatSize } from "./file-cards.js";
 import { allowance, readUsage, type Usage } from "../shared/agent-usage.js";
@@ -543,6 +544,9 @@ export function threads(agents: Agents, settings: () => void) {
     const fragment = document.createDocumentFragment();
     visibleReply.disconnect();
     latestReply = undefined;
+    const accountForFiles = owner;
+    const exports = accountForFiles && exportActions(agents,accountForFiles,host,id,
+      ()=>selected?.key===key && owner===accountForFiles && !panel.hidden);
     const nextDocuments = new Map<string, HTMLElement[]>();
     for (const line of lines) {
       const row = document.createElement("article");
@@ -571,7 +575,7 @@ export function threads(agents: Agents, settings: () => void) {
       if (line.who === "note" || line.command) row.append(display);
       else {
         const identity = line.who + "/" + display;
-        const prose = documents.get(identity)?.shift() ?? richText(display);
+        const prose = documents.get(identity)?.shift() ?? richText(display,line.who==="agent" && exports ? exports.button : undefined);
         const copies = nextDocuments.get(identity) ?? [];
         copies.push(prose);
         nextDocuments.set(identity, copies);

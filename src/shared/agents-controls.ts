@@ -1,3 +1,4 @@
+import { exportActions } from "../agents/downloads.js";
 import { commands, runCommand, slash } from "./agent-commands.js";
 /**
  * The Agents tab (NSWP docs/plans/bitportal-agents.md, "The panel"): the visitor's computers, each with its Claude
@@ -274,7 +275,10 @@ export function addAgentsControls(controls: Controls, o: AgentsTabOptions): Agen
           : `${where}${can}`;
       },
     };
-    open = {host,session,remote,conversation,commandMenu,execute, paneLines:()=>messages(true)};
+    const accountForFiles = o.pubkey();
+    const files = exportActions(a,accountForFiles ?? "",host,session,
+      ()=>open?.conversation===conversation && accountForFiles===o.pubkey() && o.allowed() && !quiet(),refresh);
+    open = {host,session,remote,conversation,commandMenu,execute,files, paneLines:()=>messages(true)};
     if (pane?.visible() && !o.presenting()) { releaseLetters(); pane.select(); }
     else {
       attached = true;
@@ -467,6 +471,10 @@ export function addAgentsControls(controls: Controls, o: AgentsTabOptions): Agen
       const target = open;
       const currentTurn = () => activeSteer(a.session(target.host,target.session),a.detail?.(target.host,target.session)?.steerTurn);
       if (o.presenting()) {
+        const replies = target.paneLines().filter(l=>l.agent && l.text.includes("agent-file:"));
+        for (const [handle,file] of target.files.headset(replies.reverse().map(l=>l.text).join("\n"))) {
+          tools({id:id+"-download-"+handle,icon:"list",label:file.label,act:file.press});
+        }
         tools({id:id+"-commands",icon:"list",label:target.showCommands ? "Hide commands" : "/ Commands",
           act:()=>{ if(open===target) { target.showCommands=!target.showCommands; refresh(); } }});
         if (target.showCommands) {

@@ -215,6 +215,7 @@
 .prose :is(.snippet,.table-scroll) { max-width: 100%; border: 1px solid #314451; background: #080f15; }
 .prose .snippet > div:first-child { display: flex; align-items: center; gap: 4px; flex-wrap: wrap; background: #172530; padding-inline: 12px 4px; color: var(--quiet); font-size: .85em; }
 .prose .snippet span { margin-right: auto; }
+#threads .agent-download { max-width: 100%; min-height: 44px; margin-block: 4px; white-space: normal; overflow-wrap: anywhere; }
 #threads .snippet button { font-size: 1em; min-height: 42px; padding-inline: 10px; }
 .prose pre { overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; padding: 14px; max-height: 44dvh; margin: 0; tab-size: 2; }
 .prose pre code { padding: 0; background: transparent; color: #e4f4f9; }
