@@ -40,7 +40,6 @@ export function workspace(menu: Hud, agents: Agents, computerStatus: () => strin
   let render: ReturnType<typeof threads> | undefined;
   let account: string | null = null;
   let available=false, managing=false, loading=false, disposed=false, active=false;
-  let last: string | null = null;
   const visible = () => menu.tab === "agents" && !menu.element.hidden && !sheet.hidden;
   const draw = () => {
     if (disposed) return;
@@ -83,8 +82,8 @@ export function workspace(menu: Hud, agents: Agents, computerStatus: () => strin
       const words = active ? computerStatus() : "";
       if (status.textContent !== words) status.textContent=words;
       shadow.getElementById("visit-badge")!.hidden = !account || !visitOnly(account);
-      if (active || last !== account || !shadow.getElementById("threads")!.hidden) render(account,active);
-      last = account;
+      // Hidden menus still need to clear drafts when a computer is unlinked.
+      render(account,active);
     }
   };
   back.onclick = () => {
