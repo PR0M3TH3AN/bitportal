@@ -304,6 +304,47 @@ describe("a whole exchange with a computer, sealed for real", () => {
     } finally { agents.stop(); }
   });
 
+  it("a late startup announcement can only narrow the current directory, never add or renew menu rows", async () => {
+    const s = standIns({manualLists:true});
+    const at = Math.floor(Date.now()/1000);
+    let clock = at*1000;
+    const agents = createAgents({me:()=>OWNER, vault:async()=>vaultOf(OWNER_SK), hosts,
+      relays:()=>[], socket:s.socket, now:()=>clock});
+    const entry = {id:SESSION,kind:"codex",where:"saved",state:"idle",title:"Project",updated:at,can:["send"]};
+    const menu = () => agents.menuSession!(OWNER,HOST,SESSION);
+    const send = async (n:number, sessions:unknown[], request?:string) => {
+      const host = "reply-" + n;
+      await s.reply(OWNER,"state",{host,at:at+n,sessions,started:!request},request,at+n,at+(request ? 20 : 120));
+      expect(await until(()=>agents.computers()[0]?.state?.host === host)).toBe(true);
+    };
+    agents.start();
+    try {
+      await agents.list();
+      expect(await until(()=>s.lists.length===1)).toBe(true);
+      const watch = s.lists[0]!;
+      await send(1,[entry]);
+      expect(menu()).toBeNull();
+      await send(2,[entry],watch);
+      const first = menu();
+      expect(first).toBeTruthy();
+      await send(3,[entry]);
+      expect(menu()).toBeTruthy();
+      expect(menu()).not.toBe(first);
+      let n = 3;
+      for (const rows of [[], [{...entry,unavailable:true}], [{...entry,updated:at+1}], [{...entry,kind:"claude"}], [{...entry,state:"working"}]]) {
+        await send(++n, rows);
+        expect(menu()).toBeNull();
+        await send(++n,[entry]);
+        expect(menu()).toBeNull();
+        await send(++n,[entry],watch);
+        expect(menu()).toBeTruthy();
+      }
+      await send(++n,[entry]);
+      clock += 20000;
+      expect(menu()).toBeNull();
+    } finally { agents.stop(); }
+  },15000);
+
   it("ignores an old watch after unlink, lost access, sign-out or an account round trip", async () => {
     const s = standIns({manualLists:true});
     let owner: string | null = OWNER, linked=true, ready=true;

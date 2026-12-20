@@ -479,10 +479,25 @@ export function createAgents(o: AgentsOptions): Agents {
         if (newer) {
           const menu = menuLists.get(host);
           if (menu) {
-            menu.recent.clear();
-            if (menu.request && reply.answers === menu.request && !st.started) {
-              menu.until = Math.min(expiry, reply.at + WATCH_S);
-              for (const s of st.sessions) if (!s.unavailable) menu.recent.add(s.id);
+            if (st.started && !reply.answers && was && menu.recent.size) {
+              // A startup announcement can race the requested list. It can only remove
+              // eligibility. Retain identical, still available revisions before merging history.
+              const prior = new Map(was.state.sessions.map(s => [s.id, s]));
+              const retained = new Set<string>();
+              for (const s of st.sessions) {
+                const old = prior.get(s.id);
+                if (menu.recent.has(s.id) && !s.unavailable && old && !old.unavailable &&
+                    old.kind === s.kind && old.updated === s.updated && old.state === s.state)
+                  retained.add(s.id);
+              }
+              menu.recent = retained;
+              menu.until = Math.min(menu.until, expiry);
+            } else {
+              menu.recent.clear();
+              if (menu.request && reply.answers === menu.request && !st.started) {
+                menu.until = Math.min(expiry, reply.at + WATCH_S);
+                for (const s of st.sessions) if (!s.unavailable) menu.recent.add(s.id);
+              }
             }
           }
           states.set(host, { state: mergeHistory(host, current), heardAt: now(), at: reply.at });
