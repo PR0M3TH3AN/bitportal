@@ -177,7 +177,10 @@ export function createBitLoginClient({ permissions }) {
   const may = (kind) => permissions.sign.includes(kind) && kind !== 22242;
   note("asked to sign " + permissions.sign.join(","));
   return {
-    ready: async () => state,
+    ready: async () => {
+      if (window.trialPendingReads) await new Promise(resolve => window.trialPendingReads.push(resolve));
+      return state;
+    },
     state: () => state,
     onChange: (fn) => (fns.add(fn), () => fns.delete(fn)),
     signIn: async () => {
@@ -1746,9 +1749,151 @@ async function shellConversation() {
   await ctx.close();
 }
 
+// npm run trial -- trials/agents.mjs --panel-resume
+// Chromium supplies the real trusted port only on device. Exercise the same
+// post-handshake choices over a local MessageChannel without forging an event.
+async function panelResume() {
+  const hosts = [{ pubkey: HOST, owner: OWNER, name: "laptop", relays: [RELAY], addedAt: nowS() }];
+  const profile = await contextWith({ ...SIGNED_IN, "bitportal:asks": '["messages"]', "trial:auth": "true",
+    "bitportal:agent-hosts": JSON.stringify(hosts) }, { width: 1024, height: 576 });
+  try {
+    const p = await profile.newPage();
+    p.setDefaultTimeout(12000);
+    await p.addInitScript(() => {
+      window.nswp = { navigate() {} };
+      window.recognitionStarts = 0;
+      window.SpeechRecognition = window.webkitSpeechRecognition = class {
+        start() { ++window.recognitionStarts; }
+      };
+    });
+    const bundle = await (await import("esbuild")).build({
+      stdin: { contents: 'export {threadChoices} from "./thread-choices.ts"; export {offer} from "./page-actions.ts";',
+        resolveDir: path.resolve(HERE, "../src/agents") }, bundle: true, write: false, format: "iife", globalName: "panelTest",
+    });
+    await p.addInitScript({ content: bundle.outputFiles[0].text + "\nglobalThis.panelTest = panelTest;" });
+    await p.goto(PORTAL + "/agents/");
+    const saved = p.locator("button[data-thread]:visible,button[data-shortcut]:visible").filter({ hasText: titles.saved }).first();
+    const draft = p.locator("#draft");
+    const search = p.locator("#search");
+    const focused = () => p.evaluate(() => document.activeElement.id);
+    const selected = title => until(async () => await p.locator("#title").getAttribute("title") === title, 4000);
+    const action = (id, editor) => p.evaluate(({ id, editor }) => new Promise((resolve, reject) => {
+      if (document.activeElement.id !== editor) return reject(Error("Expected focus in " + editor));
+      const groups = document.querySelector("#groups");
+      const expanded = document.querySelector("#threads").classList.contains("expanded");
+      const session = { kind: "codex", state: "idle" };
+      const rows = panelTest.threadChoices(groups, expanded, document.querySelector("#toggle"),
+        () => !document.hidden, key => key.endsWith("/" + id) ? session : null);
+      if (rows.length !== 1) return reject(Error("No visible row for " + id));
+      const { port1, port2 } = new MessageChannel();
+      port2.onmessage = e => {
+        if (!e.data) return reject(Error("No current visible panel choice for " + id));
+        if (expanded && !e.data.startsWith("Show thread list")) return reject(Error("Expected a list action"));
+        port2.postMessage(id === "dismiss" ? "" : "0");
+      };
+      panelTest.offer(port1, rows, () => !document.hidden, groups, () => { port2.close(); resolve(); });
+    }), { id, editor });
+    // A relay refresh replaces rows and correctly revokes outstanding offers.
+    // Open a fresh chooser after layout and the list have settled.
+    const ready = async () => {
+      await p.locator("#groups").evaluate(groups => new Promise(resolve => {
+        let timeout;
+        const observer = new MutationObserver(settle);
+        function settle() {
+          clearTimeout(timeout);
+          timeout = setTimeout(() => { observer.disconnect(); resolve(); }, 350);
+        }
+        observer.observe(groups, { childList: true, subtree: true });
+        settle();
+      }));
+      await p.locator("button[data-thread]:visible,button[data-shortcut]:visible").filter({ hasText: titles.cx }).first().scrollIntoViewIfNeeded();
+    };
+    const hidden = value => p.evaluate(value => {
+      if (value) Object.defineProperty(document, "hidden", { configurable: true, value: true });
+      else delete document.hidden;
+      document.dispatchEvent(new Event("visibilitychange"));
+    }, value);
+
+    await saved.click();
+    const words = "panel draft only";
+    await draft.fill(words);
+    await p.locator("#voice").click();
+    check("keyboard microphone points at this draft", await focused() === "draft" &&
+      /microphone on your keyboard/.test(await p.locator("#voice-help").innerText()));
+    await hidden(true);
+    await hidden(false);
+    check("panel resume keeps this thread and draft without reopening the editor",
+      await selected(titles.saved) && await draft.inputValue() === words && await focused() !== "draft");
+    await draft.click();
+    await ready();
+    await action(ids.cx, "draft");
+    check("panel selection releases the composer", await selected(titles.cx) && await focused() !== "draft" && !await draft.inputValue());
+    await saved.click();
+    await search.fill("Codex");
+    await saved.waitFor({ state: "hidden" });
+    await ready();
+    await action(ids.cx, "search");
+    check("panel selection releases Search", await selected(titles.cx) && await focused() !== "search");
+    await search.fill("");
+    await saved.click();
+    await p.locator("#toggle").click();
+    await draft.click();
+    await action("dismiss", "draft");
+    check("dismissing the chooser leaves expanded chat and focus alone", await focused() === "draft" && !await search.isVisible());
+    await action("list", "draft");
+    check("expanded chat returns to threads without losing the draft", await search.isVisible() &&
+      await focused() !== "draft" && await draft.inputValue() === words);
+    check("no speech recognition restart or pending keyboard dictation", await p.evaluate(() =>
+      window.recognitionStarts === 0 && document.querySelector("#voice-help").textContent === ""));
+    check("no draft in navigation or web storage", await p.evaluate(words =>
+      ![location.href, JSON.stringify(localStorage), JSON.stringify(sessionStorage)].some(s => s.includes(words)), words));
+
+    const sync = list => p.evaluate(list => {
+      localStorage.setItem("bitportal:agent-hosts", JSON.stringify(list));
+      dispatchEvent(new CustomEvent("bitportal:synced", { detail: { took: ["agent-hosts"] } }));
+    }, list);
+    await hidden(true);
+    await sync([]);
+    await p.locator("#threads").waitFor({ state: "hidden" });
+    await hidden(false);
+    await sync(hosts);
+    await saved.click();
+    check("relinking never restores an unlinked draft", await draft.inputValue() === "");
+    for (const account of [null, JSON.stringify({ pubkey: "b".repeat(64), until: 0 })]) {
+      // Hold a background read from this thread until another tab has switched accounts.
+      // Its signer still reports the old key until its own change notification arrives.
+      await p.evaluate(() => { window.trialPendingReads = []; });
+      await saved.click();
+      await p.waitForFunction(() => window.trialPendingReads.length > 0);
+      await draft.fill(words);
+      await hidden(true);
+      await p.evaluate(value => {
+        if (value) localStorage.setItem("bitportal:signed-in", value);
+        else localStorage.removeItem("bitportal:signed-in");
+        const pending = window.trialPendingReads;
+        delete window.trialPendingReads;
+        for (const resume of pending) resume();
+      }, account);
+      check("a pending background read cannot undo the account change",
+        await p.evaluate(v => localStorage.getItem("bitportal:signed-in") === v, account));
+      await hidden(false);
+      check(account ? "switch clears the editor on resume" : "sign-out clears the editor on resume",
+        await draft.inputValue() === "" && !await draft.isVisible());
+      await hidden(true);
+      await p.evaluate(value => localStorage.setItem("bitportal:signed-in", value), SIGNED_IN["bitportal:signed-in"]);
+      await hidden(false);
+      await saved.click();
+      check("a new sign-in cannot recover the old draft", await draft.inputValue() === "");
+    }
+  } finally { await profile.close(); }
+}
+
 try {
   check("the host starts, on the relay here, for the visitor alone", !!(await until(() => /on 1 relay/.test(hostLog), 30000)), hostLog.slice(-400));
-  if (runner && process.argv.includes("--delivery-only")) {
+  if (process.argv.includes("--panel-resume")) {
+    await ctx.close();
+    await panelResume();
+  } else if (runner && process.argv.includes("--delivery-only")) {
     await ctx.close();
   } else if (process.argv.includes("--menu-only")) {
     console.log("Focused menu trial only. Run without flags for the full release trial.");
@@ -1770,7 +1915,7 @@ try {
     await addPage();
     await headset(settingsShelf);
   }
-  if (runner && !process.argv.includes("--menu-only")) await deliveryTrial();
+  if (runner && !process.argv.includes("--menu-only") && !process.argv.includes("--panel-resume")) await deliveryTrial();
   // A host older than nswp-agents A1 takes no `status`, which Agents asks once a page to tell an old host from a new
   // one (that is how the tab says to update it): refusing that is the old host doing as it should.
   const refusedLines = hostLog.split("\n").filter((l) => /refused|not an owner|replay/i.test(l) && !/status/.test(l));

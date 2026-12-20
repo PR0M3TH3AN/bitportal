@@ -1,3 +1,5 @@
+import { threadChoices } from "./thread-choices.js";
+import { pageActions } from "./page-actions.js";
 import { exportActions } from "./downloads.js";
 import { commandPicker, commands, runCommand, slash } from "../shared/agent-commands.js";
 import { agentDraft } from "../shared/agent-draft.js";
@@ -8,7 +10,7 @@ import { computerMic } from "./dictate.js";
 import { inBitBrowser } from "../shared/shell-way.js";
 import { richText } from "./rich.js";
 import { shortNpub } from "@nswp/core";
-import { askFor, quietVault } from "../shared/session.js";
+import { askFor, quietVault, onSignedInChange, needsAllow, asks } from "../shared/session.js";
 import { download, mediaType, previewFile, splitFile, upload } from "./attachments.js";
 import { describeDrawing, readDrawing, inkPreview } from "./spatial.js";
 import { address, consult, writable } from "./consult.js";
@@ -184,6 +186,13 @@ export function threads(agents: Agents, settings: () => void) {
     if (json) try { preview.append(inkPreview(readDrawing(json))); } catch { /* still editing */ }
   }
 
+  // A native page action activates a row without the pointer-down that normally
+  // moves focus. Never carry a text connection into another conversation.
+  function releaseEditor() {
+    if (document.activeElement === draft) draft.blur();
+    else if (document.activeElement === search) search.blur();
+  }
+
   function expand(on: boolean) {
     panel.classList.toggle("expanded", on);
     const toggle = button("toggle");
@@ -275,6 +284,7 @@ export function threads(agents: Agents, settings: () => void) {
       agents.computers().some(v => v.host.pubkey === selected?.host && v.host.owner === owner && v.temporaryFiles && !v.trouble);
   }
   function clear() {
+    releaseEditor();
     removeFile();
     clearPreviews();
     peer.clear();
@@ -327,6 +337,23 @@ export function threads(agents: Agents, settings: () => void) {
     draw();
     record.scrollTop = record.scrollHeight;
   }
+  const revoke = pageActions(() => {
+    const account = owner;
+    if (!account) return [];
+    const expanded = panel.classList.contains("expanded");
+    return threadChoices(groups, expanded, button("toggle"),
+      () => account === owner && !panel.hidden && !needsAllow() && asks().includes("messages") &&
+        expanded === panel.classList.contains("expanded") && !document.querySelector("dialog[open]"),
+      key => {
+        const split = key.indexOf("/");
+        const host = key.slice(0, split);
+        const id = key.slice(split + 1);
+        if (split <= 0 || !agents.computers().some(v => v.host.pubkey === host &&
+            v.host.owner === account && !v.trouble && !v.silent)) return null;
+        return agents.menuSession?.(account, host, id) ?? null;
+      });
+  }, groups);
+  onSignedInChange(revoke);
   function list() {
     const views = agents.computers();
     const inbox = agents.copies?.() ?? [];
@@ -357,6 +384,7 @@ export function threads(agents: Agents, settings: () => void) {
     const prefs = library.state();
     const signature = JSON.stringify([prefs,views.map(v => [v.host.pubkey, v.state, v.trouble]), machineList, machine, filter, q, selected?.key]);
     if (previousList === signature) return;
+    revoke();
     previousList = signature;
     const scroll = groups.scrollTop;
     const focused = document.activeElement instanceof HTMLElement ? document.activeElement.dataset.thread : "";
@@ -722,6 +750,7 @@ export function threads(agents: Agents, settings: () => void) {
     }
   };
   button("toggle").onclick = () => {
+    releaseEditor();
     if (!panel.classList.contains("expanded")) return showChat();
     if (mobileChat && atChat()) history.back();
     else expand(false);
@@ -1003,6 +1032,7 @@ export function threads(agents: Agents, settings: () => void) {
     }
   };
   const pause = () => {
+    releaseEditor();
     cancelChat();
     cancelGroups();
     generation++;
@@ -1013,7 +1043,10 @@ export function threads(agents: Agents, settings: () => void) {
   document.addEventListener("visibilitychange", () => { if (document.hidden) pause(); });
   window.addEventListener("pagehide", pause);
   return (account: string | null, visible: boolean) => {
+    if (!visible || owner !== account || needsAllow() || !asks().includes("messages")) revoke();
     if (owner !== account) {
+      groups.replaceChildren();
+      previousList = "";
       owner = account;
       used.clear();
       backlog.reset();
@@ -1034,6 +1067,15 @@ export function threads(agents: Agents, settings: () => void) {
       for (const b of filters) b.setAttribute("aria-pressed", String(b.dataset.kind === filter));
       clear();
       expand(false);
+    }
+    // An offline paired computer keeps its drafts. Forget them on unlink,
+    // even when another computer keeps the thread list open.
+    if (owner && (selected || drafts.size || pendingFiles.size)) {
+      const linked = new Set(agents.computers().filter(v => v.host.owner === owner).map(v => v.host.pubkey));
+      for (const map of [drafts, pendingFiles]) {
+        for (const key of map.keys()) if (!linked.has(key.slice(0, key.indexOf("/")))) map.delete(key);
+      }
+      if (selected && !linked.has(selected.host)) { clear(); expand(false); }
     }
     if (!visible && !panel.hidden) { library.reset(); clear(); groups.replaceChildren(); previousList = ""; expand(false); }
     panel.hidden = !visible;
