@@ -1,3 +1,4 @@
+import { xrVoice } from "./agents-xr-voice.js";
 import { allowance, readUsage, type Usage } from "./agent-usage.js";
 import { machineLine } from "./agent-compute.js";
 import { exportActions } from "../agents/downloads.js";
@@ -51,6 +52,7 @@ export interface AgentsTabOptions {
   ask?(title: string, value: string): Promise<string | null>;
   /** In a headset now. */
   presenting(): boolean;
+  xrAgentsVisible?(): boolean;
   /** Where this menu isn't in a headset's reach (the shell's, over a world): what the tab says there instead. */
   elsewhere?: string;
   /**
@@ -345,6 +347,13 @@ export function addAgentsControls(controls: Controls, o: AgentsTabOptions): Agen
       openSession(host,session);
     },
   }) : null;
+  const voice = o.xrAgentsVisible && o.ask && typeof document!=="undefined" ? xrVoice({
+    agents:a, owner:o.pubkey,visible:o.xrAgentsVisible,
+    current:()=>open && !quiet() && !o.again?.() && o.allowed() && !pin && !launch?.active() &&
+      !a.detail?.(open.host,open.session)?.interaction ? open : null,
+    say:message=>controls.say(message), refresh:()=>refresh(),
+    edit:words=>o.ask!("Review transcript",words),
+  }) : null;
   const refresh = (): void => {
     for (const x of shown) controls.remove(x);
     shown = [];
@@ -376,6 +385,7 @@ export function addAgentsControls(controls: Controls, o: AgentsTabOptions): Agen
     }
     const review = questions(open,me);
     const launchRows = launch?.rows(id+"-launch-");
+    const voiceRows = voice?.rows(id+"-voice-");
     const split = !!pane && !quiet() && !o.presenting() && !!me && o.allowed() && !!views.length;
     if (!split) pane?.update(null);
     chat?.update(me, !quiet() && !o.presenting() && computers.some(v =>
@@ -448,6 +458,7 @@ export function addAgentsControls(controls: Controls, o: AgentsTabOptions): Agen
 
     if (review?.xr) add(...review.rows());
     else if (launchRows) return add(...launchRows);
+    else if (voiceRows) return add(...voiceRows);
     const launchButton = () => {
       if (launch && o.presenting() && !offer && !review && views.length) add({
         id:id+"-new", icon:"chat", label:"New thread", tone:"primary", act:()=>launch.begin(me),
@@ -659,6 +670,7 @@ export function addAgentsControls(controls: Controls, o: AgentsTabOptions): Agen
       if (o.presenting() && !review && !offer) {
         launchButton();
         const current = () => open===target && o.pubkey()===me && !quiet() && o.allowed() && o.presenting();
+        if (voice && !pin) add(...voice.choices(target,id+"-voice-open-"));
         const menu = target.commandMenu();
         for (const name of ["/usage", "/usage refresh"]) {
           if (menu?.items.some(item=>item.name===name)) add({

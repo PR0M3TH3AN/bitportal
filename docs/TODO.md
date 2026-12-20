@@ -12,7 +12,8 @@ waits for. A finished item becomes `- [x]` in the pull request that finishes it.
 ### [Agents in VR](plans/agents-workspace.md)
 - [x] Share the chat workspace and controls across the site, the in-world flat Agents tab and the BitBrowser panel, with distinct local styling.
 - [x] Add a native immersive picker for New thread, Continue in…, project search and model choice.
-- [ ] Close remaining immersive differences including voice notes, attachment previews, account usage, hardware and backlog controls. Verify with real controllers.
+- [x] Provide a wrist-menu recording review, separate computer dictation, usage refresh, copy and hardware information on supported sessions.
+- [ ] Close remaining immersive differences including file picking, rich previews, job execution and backlog controls. Verify voice, permissions and controller navigation on a real headset.
 - [ ] Keep approvals recoverable only while a live, authenticated provider request can still be answered.
 - [ ] Preview per-turn changes in isolated worktrees and relate them to a world revision and spatial annotations before any selective restore.
 - [x] Offer recent or exact model IDs for a new thread, and an editable, opt-in text continuation across computers, projects and providers.
