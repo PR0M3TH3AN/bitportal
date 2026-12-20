@@ -9,6 +9,7 @@ import { commands, runCommand, slash } from "./agent-commands.js";
  * The shell's menu has it over every world at a desk (shell/menu.ts); BitPortal's own room and Cyberspace have it in
  * their menu, in a headset too (walk/main.ts). A world never sees it: it is BitPortal's page's alone.
  */
+import { worldQuestions } from "./agent-questions.js";
 import { messageClock } from "./agent-time.js";
 import { activeSteer, deliveryLabel } from "./agent-delivery.js";
 import { fileReceipt, fileLabel } from "./agents-file-receipt.js";
@@ -152,6 +153,12 @@ export function addAgentsControls(controls: Controls, o: AgentsTabOptions): Agen
   let open: Selection | null = null;
   const quiet = (): boolean => o.quiet?.() ?? false;
 
+  const questions = worldQuestions({
+    agents:a, now, ask:o.ask, pubkey:o.pubkey, presenting:o.presenting,
+    allowed: target => open === target && !quiet() && !(o.elsewhere && o.presenting()) && !o.again?.() && o.allowed(),
+    refresh: () => refresh(), say: message => controls.say(message),
+  });
+
   const openSession = (host: string, session: string): void => {
     if (pin && (pin.host !== host || pin.session !== session)) pin = null;
     speech.stop();
@@ -220,6 +227,8 @@ export function addAgentsControls(controls: Controls, o: AgentsTabOptions): Agen
         return a.detail?.(host, session)?.suggestion ?? "";
       },
       send: async (text) => {
+        if (a.detail?.(host,session)?.interaction)
+          return {ok:false, said:"Review the pending request in Agents before sending a message."};
         const query = slash(text);
         if (query) return execute(query==="/" ? "/help" : query);
         const current = a.session(host,session);
@@ -263,6 +272,7 @@ export function addAgentsControls(controls: Controls, o: AgentsTabOptions): Agen
         const currentModel = a.detail?.(host,session)?.model;
         const modelInfo = model ? " · next message " + model : currentModel ? " · " + currentModel : "";
         const where = s ? `${a.historyStatus?.(host,session).text ?? ""} · ${kindWords(s.kind)} on ${c?.state?.host || c?.host.name}${s.folder ? `, in ${s.folder}` : ""}, ${stateWords(s.state)}${modelInfo}.` : "";
+        if (a.detail?.(host,session)?.interaction) return "Review the request in the Agents tab. " + where;
         if (open?.conversation===conversation && open.steer)
           return open.steer===activeSteer(s,a.detail?.(host,session)?.steerTurn) ?
             "Steer the current turn. " + (pin ? "Includes your pinned view. " : "") + where :
@@ -323,6 +333,7 @@ export function addAgentsControls(controls: Controls, o: AgentsTabOptions): Agen
       a.close();
       speech.stop();
     }
+    const review = questions(open,me);
     const split = !!pane && !quiet() && !o.presenting() && !!me && o.allowed() && !!views.length;
     if (!split) pane?.update(null);
     const offer = o.pairing?.() ?? null;
@@ -391,6 +402,7 @@ export function addAgentsControls(controls: Controls, o: AgentsTabOptions): Agen
         act: async () => controls.say(await o.allow()),
       });
 
+    if (review?.xr) add(...review.rows());
     if (offer?.relays.includes(BITRELAY)) add({
       id: `${id}-inbox`, icon: "chat", label: "Check your BitRelay inbox", short: "Inbox",
       act: () => void window.open("https://relay.bitblocks.network/account#inbox", "_blank", "noopener,noreferrer"),
@@ -579,7 +591,7 @@ export function addAgentsControls(controls: Controls, o: AgentsTabOptions): Agen
         });
         // What it waits on the visitor for, by its record: each choice, or the plan, a row of its own. Answering from
         // here is the hosts' phase 3: for now a press says where to answer.
-        const waits = isOpen ? a.asks(v.host.pubkey, s.id) : null;
+        const waits = isOpen && !review ? a.asks(v.host.pubkey, s.id) : null;
         const elsewhere = () => controls.say("Answer it on the computer. Answering from here comes later.");
         if (waits?.kind === "question")
           waits.questions.forEach((q, i) =>
@@ -614,7 +626,7 @@ export function addAgentsControls(controls: Controls, o: AgentsTabOptions): Agen
         },
       });
     }
-    if (split) pane!.update({ owner:me, selected:open, session:open ? a.session(open.host,open.session) : undefined,
+    if (split) pane!.update({ review:review?.view, owner:me, selected:open, session:open ? a.session(open.host,open.session) : undefined,
       filter:show, query, counts, matches:entries.length, actions, usage:open ? a.detail?.(open.host,open.session)?.usage : undefined });
     if (browsing && views.length) {
       if (folder) category("Back to recent",folder,sections.recent.length,-2);

@@ -1,3 +1,6 @@
+import { newThread } from "./new-thread.js";
+import { voiceNote } from "./voice-note.js";
+import { interactionPanel } from "../shared/agent-interaction.js";
 import { exportActions } from "./downloads.js";
 import { commandPicker, commands, runCommand, slash } from "../shared/agent-commands.js";
 import { agentDraft } from "../shared/agent-draft.js";
@@ -138,6 +141,23 @@ export function threads(agents: Agents, settings: () => void) {
   let timer: ReturnType<typeof setTimeout> | undefined;
   const speech = reader(message => { hint = message; draw(); });
   const hw = hardware(agents);
+  const interaction = interactionPanel();
+  form.parentElement!.prepend(interaction.element);
+  const launchStatus = document.createElement("small");
+  launchStatus.setAttribute("role","status");
+  launchStatus.className="launch-status";
+  groups.before(launchStatus);
+  let launch: {host:string;id:string;until:number}|undefined;
+  const create = newThread(agents,el<HTMLDialogElement>("new-thread-dialog"),(host,id)=>{
+    launch={host,id,until:Date.now()+45_000};
+    launchStatus.textContent="Started · waiting for the thread to sync…";
+    draw();
+  });
+  button("new-thread").onclick=button("start-here").onclick=()=>{
+    stopAudio();
+    create.show(machine || selected?.host || "",filter==="all" && selected ?
+      agents.session(selected.host,selected.id)?.kind ?? "" : filter);
+  };
   const backlog = backlogView(agents, () => owner);
   /** Agents' requests shown under their replies, by thread and line, so a redraw keeps the same one (compute.ts). */
   const requests = new Map<string, { owner: string; box: HTMLElement }>();
@@ -160,7 +180,17 @@ export function threads(agents: Agents, settings: () => void) {
   }
   const local = computerMic(agents,()=>selected?.host,button("local-voice"),message=>{voiceHelp.textContent=message;},insertTranscript,draw);
   button("local-voice").onclick = () => { speech.stop(); void local.press(); };
+  const noteButton=button("voice-note");
+  const note=voiceNote(noteButton,button("discard-note"),file=>void chooseFile([file]),
+    message=>{voiceHelp.textContent=message;},draw);
+  noteButton.onclick=()=>{
+    if (note.busy()) return void note.press();
+    if (!selected || attachment || !supportsFiles() || form.hidden || pending.has(selected.key)) return;
+    stopAudio();
+    void note.press();
+  };
   function stopAudio() {
+    note.cancel();
     local.cancel();
     keyboardReady = false;
     speech.stop();
@@ -286,6 +316,8 @@ export function threads(agents: Agents, settings: () => void) {
     cancelGroups();
     refreshChat.hidden = true;
     selected = null;
+    interaction.clear();
+    el("welcome").hidden=false;
     uploading = undefined;
     turn = fileId = receipt = budget.querySelector("span")!.textContent = "";
     budget.hidden = delivery.hidden = true;
@@ -317,6 +349,9 @@ export function threads(agents: Agents, settings: () => void) {
   }
   function choose(host: string, s: AgentSession) {
     clear();
+    launch=undefined;
+    launchStatus.textContent="";
+    el("welcome").hidden=true;
     const key = host + "/" + s.id;
     selected = { host, id: s.id, key, remote: s.remote };
     refreshChat.hidden = false;
@@ -442,12 +477,28 @@ export function threads(agents: Agents, settings: () => void) {
     button("copy-draft").disabled = !draft.value.trim();
     const query = slash(draft.value);
     send.firstChild!.textContent = query ? "Run " : "Send ";
-    send.disabled = (query ? !commandMenu() : invalidSteer() || blocked || !can || (!draft.value.trim() && !attachment)) ||
+    send.disabled = note.busy() || (query ? !commandMenu() : invalidSteer() || blocked || !can || (!draft.value.trim() && !attachment)) ||
       local.busy() || pending.has(key) ||
       voice?.state === "listening" || voice?.state === "working";
   }
   function draw() {
     if (panel.hidden) return;
+    create.refresh();
+    if (launch) {
+      const {host,id,until}=launch;
+      const started=agents.session(host,id);
+      if (started) {
+        machine=machines.value=host;
+        filter="all";
+        search.value="";
+        for (const b of filters) b.setAttribute("aria-pressed",String(b.dataset.kind===filter));
+        return choose(host,started);
+      }
+      if (Date.now()>until) {
+        launch=undefined;
+        launchStatus.textContent="Thread started. Refresh the list to find it.";
+      }
+    }
     if (selected && !agents.session(selected.host, selected.id)) { clear(); expand(false); }
     list();
     if (!selected) return;
@@ -456,7 +507,8 @@ export function threads(agents: Agents, settings: () => void) {
     const can = s.can.includes("send") && selected.remote === s.remote;
     el("title").textContent = label(s);
     el("title").title = label(s);
-    el("detail").textContent = provider(s) + " · " + stateWords(s.state);
+    const computer=agents.computers().find(v=>v.host.pubkey===host);
+    el("detail").textContent = [provider(s),computer?.state?.host || computer?.host.name,stateWords(s.state)].filter(Boolean).join(" · ");
     const offline = agents.computers().find(v => v.host.pubkey === host)?.trouble;
     el("detail").classList.toggle("spinning", s.state === "working" && !offline);
     if (offline) el("detail").textContent = provider(s) + " · Offline";
@@ -483,7 +535,22 @@ export function threads(agents: Agents, settings: () => void) {
     remove.disabled = button("attach").disabled = pending.has(key);
     if (turn) button("attach").disabled = true;
     draftButtons(can, key);
+    noteButton.hidden=!note.busy() && (!note.supported || !supportsFiles() || !!attachment || !!turn);
+    noteButton.disabled=pending.has(key) || local.busy() || loading || !!voice && voice.state!=="idle";
+    if (note.busy()) {
+      send.disabled=mic.disabled=button("attach").disabled=button("local-voice").disabled=true;
+    }
     const info = agents.detail?.(host, id) ?? {};
+    const target=selected;
+    interaction.update(agents.answer ? info.interaction : undefined,async (request,answers)=>{
+      if (!agents.answer || selected!==target || panel.hidden) throw Error();
+      const result=await agents.answer(host,id,request,answers);
+      if (target===selected) {
+        hint=result.ok ? "Computer received your answer." : result.why || "Answer unconfirmed. Refresh the thread to check.";
+        draw();
+      }
+      return result;
+    });
     const fresh = s.kind === "codex" ? remaining.get(host) : undefined;
     const usage = allowance(fresh && fresh.at >= (info.usage?.at ?? 0) ? fresh : info.usage);
     refresh.hidden = s.kind !== "codex" || !agents.computers().some(v => v.host.pubkey === host && v.codexUsage);
@@ -872,7 +939,7 @@ export function threads(agents: Agents, settings: () => void) {
   };
   const file = el<HTMLInputElement>("file");
   async function chooseFile(files: File[]) {
-    if (!selected || form.hidden || pending.has(selected.key)) return;
+    if (note.busy() || !selected || form.hidden || pending.has(selected.key)) return;
     const here = selected;
     const pick = ++picking;
     try {
@@ -1017,6 +1084,11 @@ export function threads(agents: Agents, settings: () => void) {
   document.addEventListener("visibilitychange", () => { if (document.hidden) pause(); });
   window.addEventListener("pagehide", pause);
   return (account: string | null, visible: boolean) => {
+    if (owner!==account || !visible) {
+      create.reset();
+      launch=undefined;
+      launchStatus.textContent="";
+    }
     if (owner !== account) {
       owner = account;
       used.clear();

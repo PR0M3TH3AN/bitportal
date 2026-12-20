@@ -29,6 +29,7 @@
   <dialog id="organize" aria-labelledby="organizing"></dialog>
   <aside aria-label="Threads">
     <header><span class="glyph" aria-hidden="true"></span><strong>Agents</strong><button id="new-group" aria-label="New group" title="New group">+ Group</button></header>
+    <button id="new-thread" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5H5a2 2 0 0 0-2 2v12c0 1 .9 2 2 2h12a2 2 0 0 0 2-2v-7M17 3l4 4-10 10-5 1 1-5zM15 5l4 4"/></svg>New thread</button>
     <nav aria-label="Filter by agent">
       <button data-kind="all" aria-pressed="true">All</button>
       <button data-kind="codex" aria-pressed="false">Codex</button>
@@ -42,8 +43,8 @@
     <div id="groups"></div>
     <details id="copies" hidden><summary>Agent messages</summary><small>Signed copies. Check the sender before trusting a message.</small><div></div></details>
     <button id="computers">Computers<small id="visit-badge" hidden> · This visit only</small></button>
-    <button id="hardware">Hardware and jobs</button>
-    <button id="backlog-open">Backlog</button>
+    <div class="workspace-tools"><button id="hardware">Hardware and jobs</button>
+      <button id="backlog-open">Backlog</button></div>
   </aside>
   <section id="chat" aria-label="Conversation">
     <header>
@@ -58,6 +59,12 @@
       <div id="recent" hidden><span role="status"></span><button type="button" hidden>Retry</button></div>
     </div>
     <div id="record" tabindex="0" aria-label="Message history">
+      <section id="welcome">
+        <span class="glyph" aria-hidden="true"></span>
+        <h2>What are we working on?</h2>
+        <p>Open a conversation or start one on a connected computer.</p>
+        <button type="button" id="start-here">Start a thread</button>
+      </section>
       <button id="earlier" hidden>Show earlier</button>
       <div id="lines"></div>
     </div>
@@ -71,6 +78,12 @@
         <button type="button" id="accept">Send suggestion</button>
       </div>
       <form hidden>
+        <section id="drawing" aria-label="Drawing preview"></section>
+        <div id="outgoing" class="attachment" hidden></div>
+        <button id="local-voice" type="button" hidden>Dictate on computer</button>
+        <small id="voice-help" role="status"></small>
+        <textarea rows="2" aria-describedby="voice-help" id="draft" aria-label="Message" placeholder="Message"></textarea>
+        <div class="compose-settings">
         <section id="delivery" role="group" aria-label="Delivery mode" hidden>
           <button type="button" id="queue" aria-pressed="true" aria-describedby="delivery-help">
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 5h17M3 11h9M3 17h6"/><circle cx="17" cy="16" r="5"/><path d="M17 13v3l2 1"/></svg>Queue
@@ -81,16 +94,16 @@
           <small id="delivery-help" aria-live="polite"></small>
         </section>
         <select id="model" aria-label="Model for the next message" hidden></select>
-        <section id="drawing" aria-label="Drawing preview"></section>
-        <div id="outgoing" class="attachment" hidden></div>
-        <button id="local-voice" type="button" hidden>Dictate on computer</button>
-        <small id="voice-help" role="status"></small>
-        <textarea rows="2" aria-describedby="voice-help" id="draft" aria-label="Message" placeholder="Message"></textarea>
-        <div>
+        </div>
+        <div class="compose-actions">
           <input id="file" type="file" accept=".txt,.md,.json,.svg,.obj,.png,.jpeg,.jpg,.webp,.gif,.mp3,.wav,.webm,.m4a,.ogg,.mp4" hidden>
           <button type="button" id="attach" aria-label="Attach a file or Forge drawing" title="Pictures, audio or video under 2 MB, text, small SVG or OBJ files, or a Forge drawing">
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v16M4 12h16"/></svg>
           </button>
+          <button id="voice-note" type="button" hidden title="Record a voice note" aria-label="Record a voice note" aria-pressed="false">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 9v6M7 6v12M12 2v20M17 6v12M21 9v6"/></svg>
+          </button>
+          <button id="discard-note" type="button" hidden>Discard</button>
           <button type="button" id="voice">
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5a3 3 0 0 1 6 0v6a3 3 0 0 1-6 0z M5 10a7 7 0 0 0 14 0 M12 17v4 M8 21h8"/></svg>
             <span>Dictate</span>
@@ -100,6 +113,7 @@
       </form>
     </footer>
   </section>
+  <dialog id="new-thread-dialog"></dialog>
   <dialog id="compute" aria-labelledby="compute-title">
     <h2 id="compute-title">Hardware and jobs</h2>
     <p class="compute-intro">What each computer has, the jobs you named on them, and a new session on the best one. Nothing runs until you press.</p>

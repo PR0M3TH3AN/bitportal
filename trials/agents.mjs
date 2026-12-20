@@ -14,7 +14,7 @@
 // relay's address (the relay itself runs on this machine; the browser reaches it through the trial).
 //
 //   npm run build && npm run trial -- trials/agents.mjs
-import { spawn } from "node:child_process";
+import { spawn, execFileSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -28,6 +28,8 @@ const HERE = path.dirname(fileURLToPath(import.meta.url));
 // Set AGENTS_CHECKOUT to a trusted local nswp-agents checkout to exercise
 // the matching development runner. The pinned compatibility run stays the default.
 const runner = process.env.AGENTS_CHECKOUT;
+const interactionTrial = process.argv.includes("--interactions");
+if (interactionTrial && !runner) throw Error("Use the matching local runner to test pending requests.");
 const HOSTS = path.join(HERE, "stand-ins", "agents");
 await import(path.join(HOSTS, "nostr-tools.mjs"));
 const { startRelay } = await import(path.join(HOSTS, "relay.mjs"));
@@ -74,13 +76,22 @@ const titles = { saved: "Saved: the menu text", app: "App: lighting pass", ask: 
 const home = mk("laptop");
 const bin = mk("laptop", "bin");
 for (const b of ["codex", "claude", "xdg-open", "notify-send"])
-  fs.writeFileSync(path.join(bin, b), `#!/bin/sh\nexec "${process.execPath}" --import "${path.join(HOSTS, "seal.mjs")}" "${path.join(HOSTS, "stand-in-agent.mjs")}" ${b} "$@"\n`, { mode: 0o755 });
+  fs.writeFileSync(path.join(bin, b), `#!/bin/sh\nexec "${process.execPath}" --import "${path.join(HOSTS, "seal.mjs")}" "${interactionTrial ? path.join(runner,"sessions-channel","stand-in-agent.mjs") : path.join(HOSTS, "stand-in-agent.mjs")}" ${b} "$@"\n`, { mode: 0o755 });
 const conf = mk("laptop", ".config", "nswp-sessions");
 const hostKey = loadKey(path.join(conf, "host.key"));
 const HOST = hostKey.me;
 fs.writeFileSync(path.join(RELAY_KEYS, "host-laptop.key.npub"), core.encodeNpub(HOST) + "\n");
 const config = path.join(conf, "host.json");
 fs.writeFileSync(config, JSON.stringify({ name: "laptop", turnModels: { claude: ["small", "large"] }, owners: [core.encodeNpub(OWNER)], relays: [relay.url], claude: path.join(bin, "claude"), codex: path.join(bin, "codex") }));
+if (interactionTrial) {
+  const project=mk("laptop","GitHub","Cathedral");
+  const git=(...args)=>execFileSync("/usr/bin/git",args,{cwd:project,env:{HOME:home,GIT_CONFIG_NOSYSTEM:"1",PATH:"/usr/bin:/bin"}});
+  git("init","-q","-b","main");
+  git("-c","user.name=Trial","-c","user.email=trial@example.invalid","commit","--allow-empty","-qm","Initial");
+  fs.writeFileSync(path.join(STANDIN,"start.interaction"),"");
+  fs.writeFileSync(config,JSON.stringify({...JSON.parse(fs.readFileSync(config,"utf8")),
+    startIn:[path.dirname(project)],git:"/usr/bin/git",worktrees:path.join(home,"worktrees")}));
+}
 const codexHome = mk("laptop", ".codex");
 mk("laptop", ".codex", "thread-writer-locks");
 const study = path.join(codexHome,"visualizations","2026","12","15",ids.cx,"Study.zip");
@@ -136,7 +147,8 @@ if (runner) {
   fs.utimesSync(old, then, then);
 }
 const host = spawn(process.execPath, ["--import", path.join(HOSTS, "seal.mjs"), "--import", path.join(HOSTS, "nostr-tools.mjs"), ...(runner ? ["--import", path.join(HERE,"stand-ins","agent-file-store.mjs")] : []), runner ? path.join(runner, "sessions-channel", "host.mjs") : path.join(HOSTS, "host.mjs"), "--config", config], {
-  env: { PATH: `${bin}:${process.env.PATH}`, HOME: home, CODEX_HOME: codexHome, CLAUDE_CONFIG_DIR: claudeHome, NSWP_STANDIN_DIR: STANDIN, NSWP: NSWP },
+  env: { PATH: `${bin}:${process.env.PATH}`, HOME: home, CODEX_HOME: codexHome, CLAUDE_CONFIG_DIR: claudeHome, NSWP_STANDIN_DIR: STANDIN, NSWP: NSWP,
+    ...(interactionTrial ? {NSWP_SEAL_EXEC:bin,NSWP_SEAL_SYSTEM:"git",GIT_CONFIG_NOSYSTEM:"1"} : {}) },
   stdio: ["ignore", "ignore", "pipe"],
 });
 let hostLog = "";
@@ -642,6 +654,17 @@ async function agentsPage() {
   const hosts = [{ pubkey: HOST, owner: OWNER, name: "laptop", relays: [RELAY], addedAt: nowS() }];
   const ctx = await contextWith({ "trial:out": "true", "trial:visit":"true", "bitportal:asks": JSON.stringify(["messages"]), "bitportal:agent-hosts": JSON.stringify(hosts), "trial:auth": "true" }, { width: 480, height: 760 });
   await ctx.addInitScript(() => {
+    // A real WebM recording of generated sound. Never ask for a physical mic.
+    Object.defineProperty(navigator.mediaDevices,"getUserMedia",{value:async()=>{
+      const audio = new AudioContext();
+      await audio.resume();
+      const source = audio.createOscillator();
+      const sink = audio.createMediaStreamDestination();
+      source.connect(sink);
+      source.start();
+      window.noteAudio = { audio, source, track:sink.stream.getAudioTracks()[0] };
+      return sink.stream;
+    }});
     window.SpeechRecognition = window.webkitSpeechRecognition = class {
       static async available() { return "available"; }
       start() {
@@ -723,6 +746,55 @@ async function agentsPage() {
   check("page: projects start closed and Recent shows active sessions",
     await hud.locator("#groups details").count() > 0 && !await hud.locator("#groups details[open]").count() &&
     await hud.locator("[data-shortcut]:visible").count() === 4);
+  if (interactionTrial) {
+    page.setDefaultTimeout(9000);
+    const shot=async name=>{if(process.env.SHOTS) await page.screenshot({path:path.join(process.env.SHOTS,name+".png")});};
+    await page.setViewportSize({width:1280,height:720});
+    await shot("workspace");
+    await hud.locator("#new-thread").click();
+    const dialog=page.locator("#new-thread-dialog");
+    await dialog.locator("#new-thread-computer").selectOption(HOST);
+    await dialog.locator("#new-thread-provider").selectOption("codex");
+    check("project reported by selected computer",await until(async()=>await dialog.locator("#new-thread-project option").count()===2),await dialog.innerText());
+    await dialog.locator("#new-thread-project").selectOption({label:"Cathedral"});
+    const prompt=dialog.locator("#new-thread-prompt");
+    await prompt.fill("Review the west entrance.");
+    await prompt.press("Enter");
+    check("Return adds a line without starting", (await prompt.inputValue()).endsWith("\n") && !calls().some(c=>c.step==="turn"));
+    await shot("new-thread");
+    await page.setViewportSize({width:360,height:800});
+    await shot("new-thread-phone");
+    await dialog.locator(".new-thread-start").click();
+    const question=page.locator(".agent-interaction");
+    check("the selected machine starts one isolated thread and opens its questions",
+      await until(()=>question.isVisible(),24000), [await text(),calls().map(c=>c.step),hostLog.slice(-260)]);
+    const created=calls().find(c=>c.step==="thread/start");
+    check("Codex runs in the chosen project’s isolated checkout",!!created &&
+      created.params.cwd.startsWith(path.join(home,"worktrees")+path.sep) &&
+      fs.realpathSync(execFileSync("/usr/bin/git",["rev-parse","--path-format=absolute","--git-common-dir"],
+        {cwd:created.params.cwd,encoding:"utf8"}).trim())===fs.realpathSync(path.join(home,"GitHub","Cathedral",".git")));
+    await shot("question");
+    const send=question.getByRole("button",{name:"Send answer"});
+    check("no answer selected",await send.isDisabled() && !calls().some(c=>c.step==="user-input"));
+    await question.getByRole("button",{name:/Steel/}).click();
+    await question.locator("textarea").fill("Two metres");
+    await send.click();
+    const permission=question.getByRole("button",{name:"Deny",exact:true});
+    check("separate command with scope displayed",await until(()=>permission.isVisible(),18000) && (await text()).includes("npm test"));
+    const userInput=calls().filter(c=>c.step==="user-input");
+    check("exactly one provider reply, outside the chat queue",userInput.length===1 && userInput[0].result.answers.arch.answers[0]==="Steel" &&
+      userInput[0].result.answers.height.answers[0]==="Two metres" && calls().filter(c=>c.step==="turn").length===1);
+    await page.setViewportSize({width:1280,height:720});
+    await shot("permission");
+    await permission.click();
+    check("no grant from choosing a response",!calls().some(c=>c.step==="permission"));
+    await question.getByRole("button",{name:"Confirm decision"}).click();
+    check("one explicit decline and withdrawal",await until(()=>calls().some(c=>c.step==="permission" && c.result.decision==="decline")) &&
+      await until(()=>question.isHidden()));
+    check("no page errors",!errors.length,errors);
+    await ctx.close();
+    return;
+  }
   const organizeSaved = () => hud.locator("#groups .entry:visible").filter({hasText:titles.saved}).first().locator(".options").click();
   const option = name => hud.locator("#organize").getByRole("button",{name,exact:true}).click();
   await organizeSaved();
@@ -1063,6 +1135,20 @@ async function agentsPage() {
   await (await picker).setFiles({ name: "note.txt", mimeType: "text/plain", buffer: Buffer.from("Raise by 10 cm") });
   check("page: text insertion keeps the draft", await until(async () => (await hud.locator("#draft").inputValue()) === "Move the arch\n\nRaise by 10 cm", 3000));
   if (runner) {
+    const voiceNote = hud.locator("#voice-note");
+    const beforeNote = calls().filter(c=>c.step==="turn").length;
+    await voiceNote.click({timeout:5000});
+    check("chat: voice note captures separately with Send disabled", await until(async()=>
+      await voiceNote.getAttribute("aria-pressed")==="true" && await hud.locator("#send").isDisabled(),3000));
+    await page.waitForTimeout(430);
+    await voiceNote.click({timeout:3000});
+    check("chat: recorded audio is ready to review without sending or editing the draft",
+      await until(()=>hud.locator("#outgoing audio").evaluate(a=>a.readyState>=1 && a.controls && a.paused,null,{timeout:500}),4500) &&
+      await page.evaluate(()=>window.noteAudio.track.readyState==="ended") &&
+      await draft.inputValue()==="Move the arch\n\nRaise by 10 cm" &&
+      calls().filter(c=>c.step==="turn").length===beforeNote);
+    await page.evaluate(async()=>{window.noteAudio.source.stop();await window.noteAudio.audio.close();});
+    await hud.locator("#outgoing button").click({timeout:4000});
     const clip = await page.evaluate(async () => {
       const canvas = document.createElement("canvas");
       canvas.width = canvas.height = 32;
@@ -1770,7 +1856,7 @@ try {
     await addPage();
     await headset(settingsShelf);
   }
-  if (runner && !process.argv.includes("--menu-only")) await deliveryTrial();
+  if (runner && !interactionTrial && !process.argv.includes("--menu-only")) await deliveryTrial();
   // A host older than nswp-agents A1 takes no `status`, which Agents asks once a page to tell an old host from a new
   // one (that is how the tab says to update it): refusing that is the old host doing as it should.
   const refusedLines = hostLog.split("\n").filter((l) => /refused|not an owner|replay/i.test(l) && !/status/.test(l));

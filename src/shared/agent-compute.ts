@@ -20,6 +20,7 @@ export interface Resources {
   disk: { totalGB: number; freeGB: number };
   tools: Record<string, string>;
   repos: { name: string; folder: string }[];
+  projects?: { name: string; folder: string }[];
   battery: { percent: number; charging: boolean } | null;
   running: { turns: number; jobs: number };
   most: { turns: number; jobs: number };
@@ -85,8 +86,18 @@ export function readResources(c: Record<string, unknown>): Resources | null {
     }),
     disk: { totalGB: num(disk.totalGB), freeGB: num(disk.freeGB) },
     tools,
+    ...(Array.isArray(r.projects) ? { projects: r.projects.slice(0, 256).flatMap(x => {
+      const { name, folder } = obj(x);
+      if (typeof name !== "string" || !name.trim() || name.length > 80 || /[\\/]/.test(name) ||
+          typeof folder !== "string" || !folder || folder.length > 4096 || folder.trim() !== folder ||
+          /[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/u.test(name + folder)) return [];
+      return [{name, folder}];
+    }) } : {}),
     repos: (Array.isArray(r.repos) ? r.repos : []).slice(0, 60).flatMap((x) => {
-      const o = obj(x), name = words(o.name, 80), folder = words(o.folder, 400);
+      const o = obj(x), name = words(o.name, 80), folder = o.folder;
+      // A path is a launch destination. Never tidy or shorten it for display.
+      if (typeof folder!=="string" || folder.length>4096 || folder.trim()!==folder ||
+          /[\u0000-\u001f\u007f\u200b-\u200f\u202a-\u202e\u2066-\u2069]/.test(folder)) return [];
       return NAME.test(name) && folder ? [{ name, folder }] : [];
     }),
     battery: Object.keys(battery).length ? { percent: num(battery.percent, 100), charging: battery.charging !== false } : null,

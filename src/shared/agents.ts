@@ -17,7 +17,7 @@
  */
 import { fileReceipt } from "./agents-file-receipt.js";
 import { decodeNpub, finalizeEvent, isPublicKey, readSeal, sealTemplate, verifyEvent, WRAP_KIND, wrapSeal, type EventTemplate, type NostrEvent } from "@nswp/core";
-import { peerCopy, type PeerCopy, AGENTS_MOST_TEXT, buildCommand, type AgentAsks, type ThreadDetail, deliveryWords, newNonce, plainText, readMessages, readReply, readResult, readState, type AgentSession, type AgentVerb, type HostState } from "./agents-format.js";
+import { peerCopy, type PeerCopy, AGENTS_MOST_TEXT, buildCommand, type AgentAsks, validAnswers, type ThreadDetail, deliveryWords, newNonce, plainText, readMessages, readReply, readResult, readState, type AgentSession, type AgentVerb, type HostState } from "./agents-format.js";
 import { cleanHostName, type AgentHost } from "./agent-hosts.js";
 import { readJobs, readResources, readRun, type JobInfo, type Resources, type RunView } from "./agent-compute.js";
 
@@ -194,6 +194,7 @@ export interface Agents {
   /** The visitor's words for a session, as they typed them. */
   browse?(host: string): Promise<void>;
   historyStatus?(host: string, session: string): { text: string; loading: boolean; retry: boolean };
+  answer?(host:string, session:string, id:string, answers:(string|number)[]|null): Promise<HostAnswer>;
   detail?(host: string, session: string): ThreadDetail;
   send(host: string, session: string, text: string, model?: string, steerTurn?: string): Promise<{ ok: boolean; said: string }>;
   /** Start an idle session's turn, with the waker's fixed line. */
@@ -302,6 +303,12 @@ export function createAgents(o: AgentsOptions): Agents {
   const sent = new Map<string, { host: string; session: string | null; verb: AgentVerb; line?: string }>();
   /** The newest messages heard for each session, by its host's time, so an older answer doesn't replace a newer. */
   const details = new Map<string, ThreadDetail>();
+  const submitted = new Map<string, number>();
+  const liveRequest = (host:string, session:string) => {
+    const key = keyOf(host,session);
+    const req = details.get(key)?.interaction;
+    return following?.key===key && req && req.expires>sec() && !submitted.has(req.id) ? req : undefined;
+  };
   const messagesAt = new Map<string, number>();
   /** Each session's record, as its host last sent it (`messages`), and what it waits on the visitor for. */
   /**
@@ -526,7 +533,9 @@ export function createAgents(o: AgentsOptions): Agents {
       if (m.queueIncomplete) pending.push({key:k+"-queue-more", who:"note", at,
         text:"Some queued messages couldn’t be shown. Check your computer before resending."});
       const { model, models, suggestion, usage, steerTurn } = m;
-      details.set(k, { model, models, suggestion, usage, steerTurn });
+      const interaction = asked?.verb==="open" && asked.session===m.session && following?.key===k &&
+        m.interaction && m.interaction.expires>sec() && m.interaction.expires<=sec()+420 ? m.interaction : undefined;
+      details.set(k, { model, models, suggestion, usage, steerTurn, interaction });
       const a = asks as AgentAsks | null;
       // What it waits on the visitor for comes last, whatever came after it here: it is what is so now.
       const waiting: AgentLine | null = !a ? null : { key: `${k}-asks-${at}`, who: "note", text: a.kind === "plan" ? `It asks you to approve its plan: ${a.words}` : `It asks you: ${a.questions.map((q) => `${q.question}${q.options.length ? ` (${q.options.join(", ")})` : ""}`).join(" ")}`, at: m.turns.at(-1)?.at ?? 0 };
@@ -787,7 +796,7 @@ export function createAgents(o: AgentsOptions): Agents {
   };
 
   // ---- Commands ----
-  const command = async (host: AgentHost, verb: AgentVerb, content: Record<string, unknown>, session: string | null, line?: string, onId?: (id: string) => void): Promise<{ ok: boolean; said: string }> => {
+  const command = async (host: AgentHost, verb: AgentVerb, content: Record<string, unknown>, session: string | null, line?: string, onId?: (id: string) => void, current?:()=>boolean): Promise<{ ok: boolean; said: string }> => {
     const me = o.me();
     if (!me || me !== host.owner) return { ok: false, said: "Sign in first." };
     const vault = await o.vault(me);
@@ -816,10 +825,11 @@ export function createAgents(o: AgentsOptions): Agents {
     await waitOpen(urls);
     if (me !== o.me() || !running || !(o.ready?.() ?? true) || (verb !== "pair" && !hostBy(host.pubkey)))
       return { ok: false, said: "Account or computer changed. Nothing sent." };
+    if (current && !current()) return {ok:false,said:"Request changed. Nothing sent."};
     const took = await publish(urls, wrap);
     return took ? { ok: true, said: "" } : { ok: false, said: `None of ${host.name}'s relays took it. Is one of them reachable from here?` };
   };
-  const ask = async (host: AgentHost, verb: AskVerb, content: Record<string, unknown>, ms = 10_000): Promise<HostAnswer> => {
+  const ask = async (host: AgentHost, verb: AskVerb | "answer", content: Record<string, unknown>, ms = 10_000, current?:()=>boolean): Promise<HostAnswer> => {
     // What a key that isn't theirs yet says is opened only while they look: they are, now.
     lookedAt = now();
     const theirs = hostKeys().has(host.pubkey);
@@ -831,7 +841,7 @@ export function createAgents(o: AgentsOptions): Agents {
       const r = await command(host, verb, content, null, undefined, (rid) => {
         id = rid;
         awaited.set(rid, (c) => got!(c));
-      });
+      }, current);
       if (!r.ok) return { answered: false, ok: false, why: r.said, content: {} };
       const t = setTimeout(() => got!(null), ms);
       const c = await answer;
@@ -1072,7 +1082,27 @@ export function createAgents(o: AgentsOptions): Agents {
         : count ? label + " loaded" : "No messages yet";
       return { text, loading, retry };
     },
-    detail: (host, session) => details.get(keyOf(host, session)) ?? {},
+    detail: (host, session) => {
+      const info = details.get(keyOf(host, session));
+      if (!info?.interaction) return info ?? {};
+      return {...info, interaction:liveRequest(host,session)};
+    },
+    answer: async (host, session, id, answers) => {
+      const request = liveRequest(host,session);
+      const h = hostBy(host);
+      const selection = following;
+      const key = keyOf(host,session);
+      const current = () => !!h && h.owner===o.me() && hostBy(host)?.owner===h.owner && hostBy(host)?.addedAt===h.addedAt &&
+        following===selection && !!request && request.expires>sec() &&
+        JSON.stringify(details.get(key)?.interaction)===JSON.stringify(request);
+      if (!h || !request || request.id!==id || !current() || !validAnswers(request,answers))
+        return {answered:false,ok:false,why:"This request changed. Refresh the thread.",content:{}};
+      // Consume locally before awaiting the signer. Do not retry a lost ack.
+      for (const [token,expires] of submitted) if (expires<=sec()) submitted.delete(token);
+      submitted.set(id,request.expires);
+      const content = answers===null ? {session,id,skip:true} : {session,id,answers:[...answers]};
+      return ask(h,"answer",content,15000,current);
+    },
     send: async (host, session, text, model, steerTurn) => {
       const h = hostBy(host);
       const words = plainText(text, AGENTS_MOST_TEXT + 1);
@@ -1160,7 +1190,8 @@ export function createAgents(o: AgentsOptions): Agents {
     startSession: async (host, content) => {
       const h = hostBy(host);
       if (!h) return { answered: false, ok: false, why: "That computer isn't one of yours here any more.", content: {} };
-      const r = await ask(h, "start", { ...content, autonomy: content.autonomy ?? "ask" }, 30_000);
+      const r = await ask(h, "start", { ...content, autonomy: content.autonomy ?? "ask" }, 30_000,
+        () => hostBy(host)?.addedAt === h.addedAt && hostBy(host)?.owner === h.owner);
       void list(host);
       return r;
     },

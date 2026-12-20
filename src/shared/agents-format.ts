@@ -15,7 +15,7 @@ import { getEventHash, isHex64, type UnsignedEvent } from "@nswp/core";
 
 export const AGENTS_KIND = 24140;
 /** What the panel asks of a host. `open` is a session's live words (phase 3 on the hosts' list, brought forward). */
-export type AgentVerb = "list" | "send" | "wake" | "open" | "pair" | "unpair" | "status" | "start" | "resources" | "jobs" | "run" | "cancel" | "backlog" | "steer" | "dictate" | "usage" | "download";
+export type AgentVerb = "list" | "send" | "wake" | "open" | "pair" | "unpair" | "status" | "start" | "resources" | "jobs" | "run" | "cancel" | "backlog" | "steer" | "dictate" | "usage" | "download" | "answer";
 /**
  * `pair` {code}: the one-time code a host with no owner showed, taken from any key while it lasts; the key that sends
  * a good one becomes its owner. `unpair` {}: the owner lets it go. `status` {}: its version, name and relays
@@ -24,7 +24,7 @@ export type AgentVerb = "list" | "send" | "wake" | "open" | "pair" | "unpair" | 
  * D346, protocol 4; agent-compute.ts reads the answers). `backlog` {op, ...}: the shared backlog, to the computer that
  * keeps it (nswp-agents D347, protocol 5; agent-backlog.ts reads the answers).
  */
-export const AGENT_VERBS: readonly AgentVerb[] = ["list", "send", "wake", "open", "pair", "unpair", "status", "start", "resources", "jobs", "run", "cancel", "backlog", "steer", "dictate", "usage", "download"];
+export const AGENT_VERBS: readonly AgentVerb[] = ["list", "send", "wake", "open", "pair", "unpair", "status", "start", "resources", "jobs", "run", "cancel", "backlog", "steer", "dictate", "usage", "download", "answer"];
 /** What a host says back. */
 export type ReplyVerb = "state" | "result" | "messages";
 const REPLY_VERBS: readonly ReplyVerb[] = ["state", "result", "messages"];
@@ -108,7 +108,50 @@ export interface AgentTurn {
   /** A reply he stopped (D337). */
   interrupted: boolean;
 }
+export type AgentInteraction = {
+  id: string; expires: number; kind: "question" | "permission"; title: string;
+  questions: {text:string; options:string[]; free:boolean}[];
+};
+
+// Never shorten or silently rewrite a permission prompt. Extra fields could
+// describe a scope this client would not display.
+function exact(value:unknown, fields:string[]): value is Record<string,unknown> {
+  return !!value && typeof value==="object" && !Array.isArray(value) &&
+    Object.keys(value).length===fields.length && fields.every(f=>Object.hasOwn(value,f));
+}
+function literal(value:unknown, max:number): value is string {
+  return typeof value==="string" && !!value.trim() && value.length<=max &&
+    !/[\u0000-\u0008\u000b-\u001f\u007f-\u009f\u200b-\u200f\u202a-\u202e\u2066-\u2069\ufeff]/.test(value);
+}
+export function readInteraction(v:unknown):AgentInteraction | undefined {
+  if (!exact(v,["id","expires","kind","title","questions"]) ||
+      typeof v.id!=="string" || !/^[a-f0-9]{32}$/.test(v.id) ||
+      typeof v.expires!=="number" || !Number.isSafeInteger(v.expires) || v.expires<=0 ||
+      !literal(v.title,120) || (v.kind!=="question" && v.kind!=="permission") ||
+      !Array.isArray(v.questions) || !v.questions.length || v.questions.length>6) return;
+  const questions:AgentInteraction["questions"]=[];
+  for (const q of v.questions) {
+    if (!exact(q,["text","options","free"]) || !literal(q.text,2048) ||
+        typeof q.free!=="boolean" || !Array.isArray(q.options) || q.options.length>10 ||
+        (!q.free && !q.options.length) || !q.options.every(o=>literal(o,300)) ||
+        new Set(q.options).size!==q.options.length) return;
+    questions.push({text:q.text,options:[...q.options],free:q.free});
+  }
+  if (v.kind==="permission" && (questions.length!==1 || questions[0].free ||
+      JSON.stringify(questions[0].options)!=='["Allow once","Deny"]')) return;
+  return {id:v.id,expires:v.expires,kind:v.kind,title:v.title,questions};
+}
+export function validAnswers(request:AgentInteraction, answers:(string|number)[]|null) {
+  if (answers===null) return request.kind==="question";
+  return Array.isArray(answers) && answers.length===request.questions.length &&
+    request.questions.every((q,i)=>{
+      const a=answers[i];
+      return typeof a==="number" ? Number.isInteger(a) && a>=0 && a<q.options.length : q.free && literal(a,1000);
+    });
+}
+
 export interface ThreadDetail {
+  interaction?: AgentInteraction;
   steerTurn?: string;
   usage?: Usage;
   model?: string;
@@ -329,9 +372,10 @@ export function readMessages(c: Record<string, unknown>): HostMessages | null {
   const suggestion = !c.before && !c.why && last?.who === "agent" && !!last.words && !last.asks && !last.interrupted &&
     (state === "idle" || state === "stopped") &&
     typeof c.suggestion === "string" && c.suggestion.length <= 1000 ? plainText(c.suggestion, 1000) : "";
+  const interaction = !c.before && !c.why ? readInteraction(c.interaction) : undefined;
   const usage = readUsage(c.usage);
   const steerTurn = state === "working" && typeof c.steerTurn === "string" && /^[a-zA-Z0-9_-]{1,128}$/.test(c.steerTurn) ? c.steerTurn : "";
-  return { ...(usage ? {usage} : {}), ...(steerTurn ? {steerTurn} : {}), ...(valid(c.model) ? { model: c.model } : {}), ...(models.length ? { models } : {}), ...(suggestion ? { suggestion } : {}),
+  return { ...(interaction ? {interaction} : {}), ...(usage ? {usage} : {}), ...(steerTurn ? {steerTurn} : {}), ...(valid(c.model) ? { model: c.model } : {}), ...(models.length ? { models } : {}), ...(suggestion ? { suggestion } : {}),
     ...(pending.length ? {pending} : {}),
     ...(c.queueIncomplete === true ? {queueIncomplete:true} : {}),
     ...(typeof c.snapshotMs === "number" && Number.isSafeInteger(c.snapshotMs) && Math.abs(c.snapshotMs/1000-Number(c.at))<60 ? { snapshotMs:c.snapshotMs } : {}),

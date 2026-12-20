@@ -153,7 +153,7 @@ const vaultOf = (sk: Uint8Array): AgentsVault => ({
 });
 
 /** A relay in memory, and a host on it that answers as the hosts do (agents-hosts.md): sealed by its own key. */
-function standIns(o: { paged?: boolean; authFirst?: boolean; authLate?: boolean; legacy?: boolean; compute?: boolean } = {}) {
+function standIns(o: { questionTTL?: number; paged?: boolean; authFirst?: boolean; authLate?: boolean; legacy?: boolean; compute?: boolean } = {}) {
   const stored: core.NostrEvent[] = [];
   const subs: { ws: AgentsSocket & { deliver(m: unknown[]): void }; id: string; p: string }[] = [];
   const heard: { verb: string; content: Record<string, unknown> }[] = [];
@@ -180,6 +180,13 @@ function standIns(o: { paged?: boolean; authFirst?: boolean; authLate?: boolean;
     const content = JSON.parse(rumor.content);
     heard.push({ verb, content });
     if (verb === "list") await reply(rumor.pubkey, "state", { host: "laptop", at: now(), sessions: [{ id: SESSION, kind: "claude", where: "saved", title: "Saved: the menu text", folder: "/home/x", state: "stopped", updated: now() - 60, can: ["send", "wake"] }, { id: "b2222222-2222-4222-8222-222222222222", kind: "codex", where: "desktop", title: "Asks", folder: "/home/x", state: "asks", updated: now(), can: ["send"] }] }, rumor.id);
+    if (verb === "answer") await reply(rumor.pubkey,"result",{ok:true},rumor.id);
+    if (verb === "open" && o.questionTTL !== undefined) {
+      await reply(rumor.pubkey, "messages", {session:content.session,state:"asks",at:now(),turns:[],
+        interaction:{id:"e".repeat(32),kind:"permission",title:"Command",expires:now()+o.questionTTL,
+          questions:[{text:"Run npm test?",options:["Allow once","Deny"],free:false}]}},rumor.id);
+      return;
+    }
     if (verb === "open" && o.paged) {
       const n = Number(content.before ?? 25);
       const turns = Array.from({length:5}, (_,i) => ({who:"agent", words:String(n-4+i), steps:["Tool A","Tool B"]}));
@@ -258,6 +265,48 @@ const until = async (f: () => boolean, ms = 3000) => {
 
 describe("a whole exchange with a computer, sealed for real", () => {
   const hosts = () => [{ pubkey: HOST, owner: OWNER, name: "A computer", relays: ["wss://relay.stand-in.test"], addedAt: 1 }];
+  const codex = "b2222222-2222-4222-8222-222222222222";
+  it("seals a one-time answer to the exact pending request without queueing chat",async()=>{
+    const s=standIns({questionTTL:120});
+    const a=createAgents({me:()=>OWNER,vault:async()=>vaultOf(OWNER_SK),hosts,relays:()=>[],socket:s.socket});
+    a.start();
+    try {
+      a.looking();
+      await a.open(HOST,codex);
+      expect(await until(()=>!!a.detail!(HOST,codex).interaction)).toBe(true);
+      const id=a.detail!(HOST,codex).interaction!.id;
+      expect((await a.answer!(HOST,SESSION,id,[0])).ok).toBe(false);
+      expect((await a.answer!(HOST,codex,id,["Allow once"])).ok).toBe(false);
+      const sent=a.answer!(HOST,codex,id,[1]);
+      expect((await a.answer!(HOST,codex,id,[0])).ok).toBe(false);
+      expect((await sent).ok).toBe(true);
+      expect(s.heard.filter(c=>["answer","send"].includes(c.verb))).toEqual([{verb:"answer",content:{session:codex,id,answers:[1]}}]);
+      expect(JSON.stringify(s.stored)).not.toContain("Run npm test?");
+    } finally { a.stop(); }
+  });
+  it("drops a command approval when the user switches threads during signing",async()=>{
+    const s=standIns({questionTTL:120});
+    const signer=vaultOf(OWNER_SK);
+    let block=false, unblock=()=>{};
+    const a=createAgents({me:()=>OWNER,vault:async()=>({...signer,sealTo:async (peer,text)=>{
+      if(block && text.includes('"answer"')) await new Promise<void>(done=>{unblock=done;block=false;});
+      return signer.sealTo(peer,text);
+    }}),hosts,relays:()=>[],socket:s.socket});
+    a.start();
+    try {
+      a.looking();
+      await a.open(HOST,codex);
+      expect(await until(()=>!!a.detail!(HOST,codex).interaction)).toBe(true);
+      block=true;
+      const pending=a.answer!(HOST,codex,a.detail!(HOST,codex).interaction!.id,[0]);
+      expect(await until(()=>!block)).toBe(true);
+      await a.open(HOST,SESSION);
+      await a.open(HOST,codex);
+      unblock();
+      expect((await pending).ok).toBe(false);
+      expect(s.heard.some(c=>c.verb==="answer")).toBe(false);
+    } finally { unblock(); a.stop(); }
+  });
   it("does not send jobs or resources to pre-compute hosts", async () => {
     const s = standIns({legacy:true});
     const agents = createAgents({ me:()=>OWNER, vault:async()=>vaultOf(OWNER_SK), hosts, relays:()=>[], socket:s.socket });

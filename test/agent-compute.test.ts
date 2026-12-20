@@ -31,6 +31,11 @@ describe("what a computer has, read field by field", () => {
     expect(r.gpus[0]).toMatchObject({ name: "RTX", vramMB: 24564 });
     expect(readResources({ ok: false, why: "unknown verb resources" })).toBeNull();
   });
+  it("keeps exact project paths and discards unsafe destinations",()=>{
+    const path="/repo/"+"a".repeat(405)+"  tests";
+    const repos=[path," /other","bad\npath","b".repeat(4097)].map(folder=>({name:"repo",folder}));
+    expect(res({repos}).repos).toEqual([{name:"repo",folder:path}]);
+  });
   it("reads jobs, needs and a run", () => {
     expect(readJobs({ ok: true, jobs: [{ name: "gate", needs: { gpu: true, junk: 1 } }, { name: "rm -rf /" }] })).toEqual([{ name: "gate", label: "", repo: "", minutes: 0, needs: { gpu: true } }]);
     expect(readNeeds({ ramGB: 16, os: "linux", tools: ["cargo", "a;b"], repo: "x/y" })).toEqual({ ramGB: 16, os: "linux", tools: ["cargo"] });
@@ -94,4 +99,12 @@ describe("an agent's request: a line in its own reply, shown, never acted on alo
     expect(report).toMatch(/not your owner's words/);
     expect(report).toMatch(/gate on desktop: passed \(exit 0\) after 41 s/);
   });
+});
+
+it("keeps the project picker separate from job discovery past sixty folders", () => {
+  const projects = Array.from({length:141},(_,i)=>({name:"Project "+i,folder:"/work/Project "+i}));
+  const bad = [{name:"../etc",folder:"/etc"},{name:"invalid",folder:"bad\nfolder"}];
+  const info = readResources({ok:true,resources:{repos:[],projects:[...projects,...bad]}})!;
+  expect(info.projects).toEqual(projects);
+  expect(info.repos).toEqual([]);
 });

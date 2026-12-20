@@ -10,6 +10,11 @@ waits for. A finished item becomes `- [x]` in the pull request that finishes it.
 - [ ] Verify particle crossings on a physical Quest 3S in BitBrowser. Compare 20 warm and cold trips with legacy travel at the same refresh rate. Record missed frames, memory, temperature and time to usable input. Check both eyes while turning, backing out, refusing and retrying.
 
 ### [Agents in VR](plans/agents-workspace.md)
+- [x] Start a thread on a chosen paired computer with Codex or Claude Code, a shared project folder, permissions and a first message. Keep automatic placement under Hardware and jobs.
+- [x] Keep dictation separate from a recorded WebM voice note. Preview the audio as an attachment before sending.
+- [x] Answer supported live questions and one-command approvals on the first turn of a runner-started Codex thread. Bind answers to the initiating account and the pending request.
+- [ ] Support later turns, Claude prompts and requests already owned by the desktop when their providers expose a supported decision channel. Desktop browser permission prompts still require the desktop.
+- [ ] Verify New thread, recording, prompts and approvals with live providers on the phone and headset.
 - [x] Download approved exports from the paired computer in encrypted parts, verify the original bytes and offer Save.
 - [x] Keep an active download and its Save control available when a live reply moves the original message out of view.
 - [ ] Verify saving HTML, PDF and ZIP from a real Android PWA and Quest 3S. Check storage prompts and browser download history.
