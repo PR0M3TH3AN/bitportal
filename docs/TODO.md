@@ -7,6 +7,8 @@ waits for. A finished item becomes `- [x]` in the pull request that finishes it.
 
 ## To do
 
+- [ ] Qualify the native Conversations menu on a physical Quest with the corresponding BitBrowser build. Check keyboard, scrolling, disconnect, sign-out and one deliberate test send with a disposable paired host.
+
 - [ ] Verify particle crossings on a physical Quest 3S in BitBrowser. Compare 20 warm and cold trips with legacy travel at the same refresh rate. Record missed frames, memory, temperature and time to usable input. Check both eyes while turning, backing out, refusing and retrying.
 
 ### [Agents in VR](plans/agents-workspace.md)
