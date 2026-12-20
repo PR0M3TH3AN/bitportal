@@ -17,6 +17,10 @@ import { knownGuest, onSignedInChange, readSignedIn, signIn, signInHost } from "
 import { loadSettings } from "../shared/settings.js";
 import { readAddLink, type AddLink } from "../shared/agent-hosts.js";
 import { startSync } from "../shared/sync-run.js";
+import { inBitBrowser } from "../shared/shell-way.js";
+
+// Presentation only. The same page, pairing, controls and permission checks run in either browser.
+if (inBitBrowser()) document.body.dataset.agentsSurface = "bitbrowser";
 
 const SECTION = "agents";
 

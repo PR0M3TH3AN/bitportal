@@ -1,0 +1,76 @@
+/* BitBrowser's floating panel uses the lit doorway, grid and notched buttons
+   of BitPortal. Keep the web and menu layouts independent of this skin. */
+[data-agents-surface="bitbrowser"] #threads {
+  --quiet: #b3c6ce;
+  --hairline: #30444e;
+  font-size: 18px;
+}
+[data-agents-surface="bitbrowser"] :is(#setup, #chat:has(#welcome:not([hidden]))) {
+  background:
+    linear-gradient(rgba(var(--bitportal-accent-rgb), .045) 1px, transparent 1px) 0 0 / 48px 48px,
+    linear-gradient(90deg, rgba(var(--bitportal-accent-rgb), .045) 1px, transparent 1px) 0 0 / 48px 48px,
+    var(--bitportal-paper);
+}
+[data-agents-surface="bitbrowser"] #setup section {
+  background: var(--bitportal-surface);
+  border-top: 2px solid var(--bitportal-accent);
+  padding: clamp(16px, 3vw, 32px);
+  width: min(100%, 490px);
+}
+[data-agents-surface="bitbrowser"] #threads aside {
+  background: var(--bitportal-paper);
+  scrollbar-color: var(--hairline) transparent;
+}
+[data-agents-surface="bitbrowser"] #threads header {
+  background: var(--bitportal-raised);
+  border-bottom-color: rgba(var(--bitportal-accent-rgb), .25);
+}
+[data-agents-surface="bitbrowser"] #threads header strong { font-stretch: 112%; font-size: 20px }
+[data-agents-surface="bitbrowser"] #threads nav button {
+  border-radius: 0;
+  border-bottom: 3px solid transparent;
+}
+[data-agents-surface="bitbrowser"] #threads nav [aria-pressed="true"] {
+  border-bottom-color: var(--lit);
+  background: #0d2725;
+}
+[data-agents-surface="bitbrowser"] #threads #groups .entry:has([aria-current="true"]) {
+  background: #10352e;
+  border-radius: 0;
+}
+[data-agents-surface="bitbrowser"] #threads #groups button[aria-current="true"] {
+  border-radius: 0;
+  box-shadow: inset 4px 0 var(--lit);
+}
+[data-agents-surface="bitbrowser"] #threads #groups .entry { grid-template-columns: minmax(0, 1fr) 58px }
+[data-agents-surface="bitbrowser"] #threads #groups summary { padding-right: 62px; min-height: 58px }
+[data-agents-surface="bitbrowser"] #threads #groups .options { width: 58px; min-height: 58px }
+[data-agents-surface="bitbrowser"] #threads #chat form { border-radius: 6px; border-width: 2px }
+[data-agents-surface="bitbrowser"] #threads #chat #draft { font-size: 19px }
+[data-agents-surface="bitbrowser"] #threads #chat .compose-actions { gap: 6px }
+[data-agents-surface="bitbrowser"] #threads #chat .compose-actions button { min-width: 58px }
+[data-agents-surface="bitbrowser"] #threads #chat .compose-actions button,
+[data-agents-surface="bitbrowser"] #threads #delivery button,
+[data-agents-surface="bitbrowser"] #threads :is(#new-thread, #start-here, #new-group, #toggle, #machines,
+  #continue-in, #return-source, #model, #search, #computers, .refresh, nav button, dialog button, .workspace-tools button),
+[data-agents-surface="bitbrowser"] #actions :is(button, input) { min-height: 58px }
+[data-agents-surface="bitbrowser"] #threads :is(.refresh, #toggle) { min-width: 58px }
+[data-agents-surface="bitbrowser"] #threads :is(#new-thread, #start-here, #send, .new-thread-start):not(:focus-visible) {
+  border-radius: 0;
+  clip-path: var(--notch);
+}
+[data-agents-surface="bitbrowser"] #threads :is(button, select):enabled:hover,
+[data-agents-surface="bitbrowser"] #threads summary:hover,
+[data-agents-surface="bitbrowser"] #threads :focus-visible {
+  outline: 3px solid var(--bitportal-ink);
+  outline-offset: -3px;
+}
+[data-agents-surface="bitbrowser"] #threads #lines article:is(.user, .you) {
+  background: #132a35;
+  border-inline-end: 3px solid #498593;
+  border-radius: 8px 0 0 8px;
+}
+[data-agents-surface="bitbrowser"] #threads #lines article.agent .message-heading b {
+  font-size: 17px;
+  font-weight: 650;
+}
