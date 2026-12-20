@@ -177,7 +177,10 @@ export function createBitLoginClient({ permissions }) {
   const may = (kind) => permissions.sign.includes(kind) && kind !== 22242;
   note("asked to sign " + permissions.sign.join(","));
   return {
-    ready: async () => state,
+    ready: async () => {
+      if (window.trialPendingReads) await new Promise(resolve => window.trialPendingReads.push(resolve));
+      return state;
+    },
     state: () => state,
     onChange: (fn) => (fns.add(fn), () => fns.delete(fn)),
     signIn: async () => {
@@ -1857,10 +1860,22 @@ async function panelResume() {
     await saved.click();
     check("relinking never restores an unlinked draft", await draft.inputValue() === "");
     for (const account of [null, JSON.stringify({ pubkey: "b".repeat(64), until: 0 })]) {
+      // Hold a background read from this thread until another tab has switched accounts.
+      // Its signer still reports the old key until its own change notification arrives.
+      await p.evaluate(() => { window.trialPendingReads = []; });
+      await saved.click();
+      await p.waitForFunction(() => window.trialPendingReads.length > 0);
       await draft.fill(words);
       await hidden(true);
-      await p.evaluate(value => value ? localStorage.setItem("bitportal:signed-in", value) :
-        localStorage.removeItem("bitportal:signed-in"), account);
+      await p.evaluate(value => {
+        if (value) localStorage.setItem("bitportal:signed-in", value);
+        else localStorage.removeItem("bitportal:signed-in");
+        const pending = window.trialPendingReads;
+        delete window.trialPendingReads;
+        for (const resume of pending) resume();
+      }, account);
+      check("a pending background read cannot undo the account change",
+        await p.evaluate(v => localStorage.getItem("bitportal:signed-in") === v, account));
       await hidden(false);
       check(account ? "switch clears the editor on resume" : "sign-out clears the editor on resume",
         await draft.inputValue() === "" && !await draft.isVisible());

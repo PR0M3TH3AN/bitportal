@@ -865,8 +865,11 @@ export async function quietVault(
   expected: string,
 ): Promise<{ pubkey: string; sign(t: EventTemplate): Promise<NostrEvent>; relayAuth?(relay: string, challenge: string): Promise<NostrEvent>; seal(text: string): Promise<string>; sealTo(peer: string, text: string): Promise<string>; open(note: NostrEvent): Promise<string>; close(): void } | null> {
   const c = await signInClient();
-  const state = c ? await settled(c) : null;
-  if (!c || !state?.signedIn || state.pubkey !== expected) return null;
+  // A background vault lookup must not write the signer's cached account back
+  // over a sign-out or switch in another tab while the panel is hidden.
+  const state = c ? await answered(c) : null;
+  if (!c || c !== made || !state?.signedIn || state.pubkey !== expected ||
+      knownSignedIn()?.pubkey !== expected) return null;
   const signer = appSigner(c, expected);
   return {
     pubkey: expected,
