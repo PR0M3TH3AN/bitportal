@@ -113,6 +113,8 @@ export interface ShellMenu {
   aside(): void;
   /** This page is going by a way out of its own: the browser isn't to ask first, though a round is being played. */
   leaving(): void;
+  /** The place being opened, named at the head of the menu in place of the one they left, until it is up; then null. */
+  opening(place: { name: string; address: string } | null): void;
   readonly below: MenuBelow;
 }
 
@@ -384,10 +386,14 @@ export function startMenu(o: ShellMenuOptions): ShellMenu {
   const shown = sameAsLast((view: ReturnType<typeof below.port.view>, origin: string | null | undefined, title: string | null) =>
     sameHud(asksFirst(origin === location.origin && title !== null ? asOurOwn(view, title || location.host) : view, asksTrusted(origin, location.origin)), origin === location.origin),
   );
+  // While a place is opening, the name at the head of the menu is its, and its address: the last place's name stood over
+  // a blank view as if they were still there. The name is the door's; the address is this page's own reading.
+  let openingNow: { name: string; address: string } | null = null;
+  const titled = sameAsLast((view: ReturnType<typeof shown>, place: typeof openingNow) => (place ? { ...view, title: `Opening ${place.name}…`, address: place.address } : view));
   const conversation = conversationSignals((name) => below.port.signal(name), () => menu.open || menu.chatOpen);
   const port = Object.create(below.port, {
     signal: { value: conversation.signal },
-    view: { value: () => shown(below.port.view(), below.origin, below.world ? below.world.title : null) },
+    view: { value: () => titled(shown(below.port.view(), below.origin, below.world ? below.world.title : null), openingNow) },
   }) as typeof below.port;
   const menu = mountMenu(port, { parent: place });
   agentsHere.tab.mount(menu);
@@ -521,6 +527,11 @@ export function startMenu(o: ShellMenuOptions): ShellMenu {
       menu.setOpen(false);
     },
     leaving: () => leavingOnPurpose(),
+    opening: (place) => {
+      if (place?.name === openingNow?.name && place?.address === openingNow?.address) return;
+      openingNow = place;
+      controls.add();
+    },
     panelClosed: () => {
       const at = asideFor;
       asideFor = null;
