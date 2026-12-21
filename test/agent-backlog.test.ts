@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { BITRELAY, byArea, holderWords, readItem, readList, relayWords, rosterRelays, rosterTemplate, startText } from "../src/shared/agent-backlog.js";
+import { linkLabel, locator, messageLocator, taskLink, BITRELAY, byArea, holderWords, readItem, readList, relayWords, rosterRelays, rosterTemplate, startText } from "../src/shared/agent-backlog.js";
 
 const item = (o: Record<string, unknown> = {}) => ({ id: "0123456789ab", title: "Hand menu in Forge", area: "Forge", priority: 1, status: "ready", body: "Open it on the left wrist.", checks: ["opens on the wrist"], requester: "owner", created: 1, updated: 2, ...o });
 
@@ -44,5 +44,37 @@ describe("the shared backlog, as Agents reads it (nswp-agents D347)", () => {
     expect(rosterRelays("ws://plain.example")).toHaveProperty("why");
     expect(relayWords(2)).toMatch(/BitRelay/);
     expect(relayWords(3)).toMatch(/with 1 down/);
+  });
+});
+
+describe("private task references", () => {
+  const thread = "12345678-1234-1234-1234-123456789abc";
+  it("keeps the origin distinct from the current assignment",async()=>{
+    const source = {provider:"codex",thread,repo:"bitportal",machine:"Laptop",file:"docs/TODO.md",message:"a".repeat(64)};
+    const target = {provider:"claude",thread,repo:"Forge",machine:"Desktop",computer:await locator("host")};
+    const entry = readItem(item({source,target,progress:"Tests passed",branch:"codex/link"}))!;
+    expect(entry).toMatchObject({source,target,progress:"Tests passed",branch:"codex/link"});
+    expect(linkLabel(entry.source)).toContain("Laptop · Codex");
+    expect(linkLabel(entry.target)).toContain("Desktop · Claude");
+  });
+  it("never accepts an arbitrary URL, local path or free text as a thread link",()=>{
+    expect(taskLink({provider:"codex",repo:"/home/user/private",machine:"file:///secret",file:"../README.md",thread:"https://other",message:"a".repeat(64)})).toEqual({provider:"codex"});
+    expect(taskLink({provider:"custom",thread,computer:"not a key"})).toBeUndefined();
+  });
+  it("matches a message independently of paging and distinguishes replies and timestamps",async()=>{
+    const line = {who:"user",text:"private words",at:100};
+    const digest = await messageLocator(line);
+    expect(digest).toMatch(/^[0-9a-f]{64}$/);
+    expect(await messageLocator({...line,who:"you"})).toBe(digest);
+    expect(await messageLocator({...line,who:"agent"})).not.toBe(digest);
+    expect(await messageLocator({...line,at:101})).not.toBe(digest);
+    expect(await messageLocator({...line,undated:true,at:101})).toBe(await messageLocator({...line,undated:true}));
+  });
+  it("keeps the handover instruction even at maximum item size",()=>{
+    const entry = readItem(item({body:"x".repeat(4000),title:"x".repeat(160),checks:Array(12).fill("y".repeat(300))}))!;
+    const text = startText(entry,"ab".repeat(32));
+    expect(text).toContain("handover "+"ab".repeat(32));
+    expect(text).toContain("Only I mark it done.");
+    expect(text.length).toBeLessThan(8000);
   });
 });

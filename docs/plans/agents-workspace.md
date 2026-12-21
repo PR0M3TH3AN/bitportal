@@ -20,6 +20,17 @@ The signed in-app Backlog requires an enabled runner and the owner's roster. Rep
 do not publish events. A local import preview, a draft PR or a simulated claim does not establish
 that the owner's backlog has been populated. Keep completed source items out of new proposals.
 
+### Task links and progress
+
+This is the implementation checklist. Publication and device verification are separate.
+
+- **From** shows the proposer and available project, repository, computer, provider and original thread. Use **Add to backlog** beside a synced message, enter a title and review the reference before submitting. The link uses a message fingerprint, independent of paging. It contains no chat text. Older tasks may only have an area.
+- **Assigned to** shows the current holder and working thread. Start a new thread on a chosen computer or use **Assign to a thread** to hold the task and prepare a draft for review. No existing draft is replaced. Release the task before changing the assignment. Check an uncertain start on the computer before retrying.
+- **Activity** asks a runner for the last 20 task actions and their thread references. History is subject to the relay retention window. A missing computer, unsynced conversation or older message can require syncing or loading earlier history. References never open arbitrary URLs or start a provider.
+- A confirmed agent claim starts work. The agent reports progress and completion via MCP. A completion report or a PR moves the item to review. The owner retains final acceptance with **Mark done**. Refresh the board to see new reports.
+
+Only roster members receive task fields, including links. The relay can still see routing and action tags. The assignment does not transfer transcripts, files or provider access. Run `npm run gate` and `sh scripts/heavy.sh node trials/agents-backlog.mjs`. The browser trial uses a disposable transport. The paired runner tests use throwaway keys and a local relay.
+
 ## Experience and acceptance checks
 
 1. **Sign in and add a computer.** Make getting started as easy as ChatGPT or T3 Code. Reuse BitLogin. Start BitAgents
