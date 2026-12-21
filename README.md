@@ -419,6 +419,15 @@ that isn't one leaves full screen on that step.
 npm run build && npm run trial -- trials/stranger-framed.mjs
 ```
 
+A place that takes more than two seconds to come up is named, with a way back:
+"Still opening *its address*…" and Back. Over the whole view once the page they
+left has gone, since what is there then is blank; until then as a line over it,
+so the room or the crossing stays in sight. Back goes to the last place that
+came up, and the slow one is then never gone to. After 15 seconds (4, for a page
+that loaded and said nothing) the whole tab goes there, as before; someone
+else's site that hadn't answered by then is slow, and isn't noted on this device
+as one that refuses to be framed. `trials/slow-world.mjs` tries each.
+
 In BitBrowser there is no page that keeps the screen. BitBrowser puts
 `window.nswp` in every page and does the shell's two jobs itself: it carries
 the headset through every door that moves the whole tab, and draws the sign-in
@@ -441,6 +450,11 @@ npm run build && npm run trial -- trials/panel-no-storage.mjs
 ```
 
 ### On a home screen
+
+Where a browser won't start 3D, the room and Cyberspace say so in words, with
+the doors as a list and "Try again" (`src/walk/no-graphics.ts`). The front
+page's film is shown once a picture of it has been drawn, and taken away if it
+fails, so the still is what's left. `trials/failures-in-words.mjs` tries both.
 
 BitPortal can be added to a phone's home screen, or installed from a desktop
 browser, as an app (`public/manifest.webmanifest`, named by every page). It

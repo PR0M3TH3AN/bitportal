@@ -32,7 +32,7 @@ describe("the page that keeps the screen keeps a played world open", () => {
     const leave = main.slice(main.indexOf('const leave = (to: string, why = "asked"): void => {'), main.indexOf("const giveUp ="));
     expect(leave.indexOf("shellMenu?.leaving();")).toBeGreaterThan(-1);
     expect(leave.indexOf("shellMenu?.leaving();")).toBeLessThan(leave.indexOf("location.assign(to);"));
-    expect(main.slice(main.indexOf("const giveUp = (): void => {"), main.indexOf("const await_ =")).includes("leave(to, `it didn't say it came up within")).toBe(true);
+    expect(main.slice(main.indexOf("const giveUp = (why: string): void => {"), main.indexOf("const await_ =")).includes("leave(to, why);")).toBe(true);
     expect(main.split("location.assign(").length - 1).toBe(1);
     // The kit's code isn't loaded with this page's first file: only with the menu, which is loaded after the frame.
     expect(main).not.toContain("nswp-sdk/keep-open");
