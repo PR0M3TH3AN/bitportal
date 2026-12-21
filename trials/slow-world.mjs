@@ -10,12 +10,14 @@
 //     goes, and the site isn't noted as refusing to be framed;
 //   - silent (it loads and never says it is up): the same words before the tab goes, at 4 s;
 //   - quick (it says it came up at once): never covered;
+//   - ordinary (its server takes a second): no line is flashed over the place they are leaving;
 //   - a real crossing: the Airlock, Continue pressed, to a world three seconds slow: named by its door while it opens, at
 //     the head of the menu too, and then it is up.
 //
 // What is real: this checkout's build under its built rules (trials/served.mjs), a real Chrome, the presses on Back.
 // Made up: the worlds, the relays, BitLogin (blank pages). Nothing reaches the network.
 //
+//   ONLY=scripts-slow runs one of them by itself, for its times.
 //   npm run build && npm run trial -- trials/slow-world.mjs      (SHOTS=<folder> keeps pictures)
 import { existsSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
@@ -89,6 +91,10 @@ const visit = async (name, world, { answer, script = never, how = DESK, start = 
   await ctx.addInitScript(() => {
     if (window !== window.top) return;
     addEventListener("message", (e) => { if (e.data?.nswp === "send") { window.__leftAt ??= performance.now(); look(); } });
+    // What the page's one thread was kept busy with meanwhile, and when the head of the menu first said it: the room's own
+    // drawing is on the same thread, so a slow machine is told apart from a timer.
+    window.__busy = [];
+    new PerformanceObserver((l) => { for (const e of l.getEntries()) window.__busy.push([Math.round(e.startTime), Math.round(e.duration), e.attribution?.[0]?.containerId || e.name]); }).observe({ type: "longtask", buffered: true });
     const look = () => { const c = document.querySelector(".shell-cover"); if (c && !c.hidden) window.__saidAt ??= performance.now(); else setTimeout(look, 20); };
   });
   const page = await ctx.newPage();
@@ -129,7 +135,11 @@ const cases = {
     const got = await v.until(async () => { const c = await v.cover(); return c && !c.line ? c : null; }, 6000);
     check(`${name}: the world is named over the whole view, once, with Back, which has the keys`, got?.words === OPENING && got.address === "" && got.back && got.keys, got);
     const ms = await v.page.evaluate(() => window.__saidAt - window.__leftAt);
-    check(`${name}: the first word of it came within a moment of leaving, by the page's own clock`, ms > 0 && ms < 2500, ms);
+    const busy = await v.page.evaluate(() => window.__busy.filter(([at, ms]) => at + ms > window.__leftAt && at < window.__saidAt).map(([at, ms, who]) => [Math.round(at - window.__leftAt), ms, who]));
+    console.log(`     ${name}: said ${Math.round(ms)} ms after leaving; the thread was busy (from, ms, whose) ${JSON.stringify(busy)}`);
+    // Half a second by the page's timer; more only while its thread was busy with something else.
+    const kept = busy.reduce((n, [at, d]) => n + Math.min(at + d, ms) - Math.max(at, 0), 0);
+    check(`${name}: the first word of it came within a moment of leaving, but for time its thread was busy`, ms > 0 && ms - kept < 1200, { ms, kept });
     await v.shot();
     await v.page.keyboard.press("Enter");
     await backInRoom(name, v);
@@ -182,6 +192,14 @@ const cases = {
     check(`${name}: never covered, and nothing left over it`, whole === null && (await v.cover()) === null && v.page.frames().some((f) => f.url().startsWith(NAMED)), { whole, now: await v.cover(), frames: v.page.frames().map((f) => f.url()) });
     return v;
   },
+  ordinary: async (name) => {
+    const v = await visit(name, NAMED, { answer: async (r) => { await sleep(1000); await r.fulfill(html('<script>parent.postMessage({ nswp: "here", at: "/" }, "*")</script>')).catch(() => {}); } });
+    const up = await v.until(() => v.page.frames().some((f) => f.url().startsWith(NAMED)), 15000);
+    await sleep(800);
+    const seen = await v.page.evaluate(() => ({ ms: window.__saidAt === undefined ? null : Math.round(window.__saidAt - window.__leftAt) }));
+    check(`${name}: a world a second away comes up with no line flashed by`, !!up && seen.ms === null && (await v.cover()) === null, { up: !!up, ...seen });
+    return v;
+  },
   crossing: async (name) => {
     const v = await visit(name, MOSS, { start: AIRLOCK, answer: async (r) => { await sleep(3000); await r.fulfill({ ...html(`<h1>Moss Hollow</h1><script>parent.postMessage({ nswp: "here", at: "/" }, "*")</script>`), headers: { "content-security-policy": `frame-ancestors 'self' ${PORTAL}` } }).catch(() => {}); } });
     const said = async () => { const c = await v.cover(); return c?.words.includes("Moss Hollow") ? c : null; };
@@ -214,7 +232,7 @@ const serverSlow = async (name, how) => {
   return v;
 };
 try {
-  await Promise.all(Object.entries(cases).map(async ([name, run]) => {
+  await Promise.all(Object.entries(cases).filter(([name]) => !process.env.ONLY || process.env.ONLY.split(",").includes(name)).map(async ([name, run]) => {
     const v = await run(name).catch((e) => void check(`${name}: ran to its end`, false, String(e).slice(0, 300)));
     if (v) check(`${name}: no page errors`, v.errors.length === 0, v.errors);
   }));
