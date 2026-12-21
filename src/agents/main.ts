@@ -1,3 +1,4 @@
+import { conversations } from "./conversations.js";
 /**
  * Agents, a page of its own (NSWP docs/backlog/all-my-agents-in-bitportal.md, #1766; the owner, 2026-12-16: "Yes, add
  * the Agents button to BitBrowser"): every Claude Code and Codex session on the visitor's computers, using the same
@@ -103,6 +104,8 @@ const showSetup = setup(controls);
 let previousAccount: string | null = null;
 let managing = false;
 const render = threads(home.agents, () => { managing = true; up(); });
+const closeConversation = conversations(home.agents, () => hooks.state.ready && !pairing && !managing && !needsAllow() && asks().includes("messages") ? me() : null);
+onSignedInChange(() => { if (hooks.state.ready) closeConversation(); });
 controls.add({
   id: "agents-back-to-threads", section: SECTION, icon: "chat", label: "Back to threads",
   hidden: () => !managing, act: () => { managing = false; controls.letters.detach(); up(); },
