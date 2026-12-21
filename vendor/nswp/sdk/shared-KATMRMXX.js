@@ -161,11 +161,12 @@ import {
   scriptAllowed,
   setOwnHostsOnly,
   showsItems,
+  signerRetry,
   tellRefused,
   valueJson,
   valueName,
   valueWord
-} from "./shared-3573AV5D.js";
+} from "./shared-7NXFFLQN.js";
 import {
   askOwn,
   askWell,
@@ -185,7 +186,7 @@ import {
 import {
   fullscreenAction,
   holdFullscreen
-} from "./shared-KN6B4H3F.js";
+} from "./shared-U4WGXM2Q.js";
 import {
   arrivedSettings,
   askClientForMic,
@@ -2609,7 +2610,8 @@ function createMenuDrawing(controls, opts = {}) {
       const slid = (s) => ({ ...s, items: s.items.map((i) => i.slider ? { ...i, at: [i.slider.value(), i.slider.max(), i.slider.text?.() ?? ""] } : i) });
       const now = saidNow();
       const section = view.sections.find((s) => s.id === d.section);
-      const desk = opts.workspace && section?.world && view.theme.scale <= 1 ? section.workspace?.() : void 0;
+      const local3 = opts.workspace && section && !section.world ? opts.localPanel?.(section.id) : void 0;
+      const desk = local3 ?? (opts.workspace && section?.world && view.theme.scale <= 1 ? section.workspace?.() : void 0);
       const sig = JSON.stringify([desk?.key, view.title, view.theme, view.looks, view.pins, view.pinsFull, (desk && section ? [section] : view.sections).map(slid), look2, desk ? null : now]);
       let drew = false;
       if (sig !== sheetDrawn) {
@@ -2635,6 +2637,7 @@ function createMenuDrawing(controls, opts = {}) {
           const blank2 = { id: "", kind: "line", x: 0, y: 0, w: 0, h: 0 };
           sheetLayout = {
             workspace: true,
+            ...local3 && { local: local3 },
             workspacePanels: out.panels,
             width,
             height,
@@ -2689,7 +2692,7 @@ function createMenuDrawing(controls, opts = {}) {
         if (L.more[side] && y < (L.tabs[0]?.y ?? 0) + (L.tabs[0]?.h ?? 0) && (side === "left" ? x < 1 + M.width : x >= L.width - 1 - M.width)) return `tabs-${side}`;
       }
       const band = tabsBand(L);
-      for (const t of L.tabs) if (within(t, L.tabsScroll) && wholeTabShown(t, L.tabsScroll, band)) return t.id;
+      for (const t of L.tabs) if (within(t, L.tabsScroll) && (L.local || wholeTabShown(t, L.tabsScroll, band))) return t.id;
       if (L.rowsAt && y >= L.rowsAt.y + 1 && y < L.rowsAt.y + L.rowsAt.h) {
         const scroll = Math.max(0, Math.min(d.rowsScroll, L.rowsContent - L.rowsAt.h));
         for (const b of L.rows) if (b.item && b.kind !== "line" && within(b, 0, scroll)) return b.id;
@@ -2708,7 +2711,8 @@ function createMenuDrawing(controls, opts = {}) {
 }
 var CHAT_LOOK = { width: 340, header: { pad: [9, 8, 8, 14], tab: 30, gap: 8 }, list: { pad: [10, 14], gap: 7 }, form: { pad: 8, gap: 6, box: 16 * 1.35 + 16 + 2 }, corners: [14, 6, 6, 14], edge: 2 };
 var ago2 = (at4) => {
-  const s = Math.max(0, (Date.now() - at4) / 1e3);
+  if (!Number.isFinite(at4) || at4 <= 0) return "";
+  const s = Math.max(0, Date.now() / 1e3 - at4);
   if (s < 60) return "just now";
   if (s < 3600) return `${Math.floor(s / 60)} min ago`;
   if (s < 86400) return `${Math.floor(s / 3600)} h ago`;
@@ -2765,15 +2769,37 @@ function layChat(view, side, o) {
   const bold = font(scale, 1, 650);
   const names = { room: view.chat.unread && side !== "room" ? `Room chat: ${view.chat.unread} new` : "Room chat", letters: view.letters.title, feed: "My public feed" };
   let tx = 1 + H3.pad[3];
-  if (sides.length > 1) {
-    for (const s of sides) {
-      const w = 20 + m(names[s], bold);
-      tabs.push({ id: `chat-tab:${s}`, kind: "tab", x: tx, y: H3.pad[0], w, h: H3.tab, lines: [names[s]] });
-      tx += w + 4;
-    }
-  }
-  const title = side === "feed" ? view.feed.title : side === "letters" ? view.letters.title : view.chat.title;
   const close = { id: "chat-close", kind: "close", x: width - 2 - H3.pad[1] - 30, y: H3.pad[0], w: 30, h: 30 };
+  const fitted = (words, f, room) => {
+    if (m(words, f) <= room) return words;
+    const chars = [...words];
+    let lo = 0, hi = chars.length;
+    while (lo < hi) {
+      const n = Math.ceil((lo + hi) / 2);
+      if (m(chars.slice(0, n).join("") + "\u2026", f) <= room) lo = n;
+      else hi = n - 1;
+    }
+    return chars.slice(0, lo).join("").trimEnd() + "\u2026";
+  };
+  const title = fitted(
+    side === "feed" ? view.feed.title : side === "letters" ? view.letters.title : view.chat.title,
+    bold,
+    close.x - tx - 4
+  );
+  if (sides.length > 1) {
+    const widths = sides.map((s) => 20 + m(names[s], bold));
+    let room = close.x - tx - 4 * sides.length;
+    const shortest = widths.map((_, i) => i).sort((a, b) => widths[a] - widths[b]);
+    shortest.forEach((i, n) => {
+      widths[i] = Math.min(widths[i], room / (sides.length - n));
+      room -= widths[i];
+    });
+    sides.forEach((s, i) => {
+      const w = widths[i];
+      tabs.push({ id: `chat-tab:${s}`, kind: "tab", x: tx, y: H3.pad[0], w, h: H3.tab, lines: [fitted(names[s], bold, w - 20)] });
+      tx += w + 4;
+    });
+  }
   const inner = width - 2 - 2 * C.list.pad[1];
   const small = font(scale, 0.9);
   const lead = side !== "room" ? wrapWords2(m, side === "feed" ? view.feed.lead : view.letters.lead, small, width - 2 - 28).filter(Boolean) : [];
@@ -2788,15 +2814,17 @@ function layChat(view, side, o) {
   const sendW = 26 + m(sendWords, font(scale, 1, feed ? 650 : 500)) + 2;
   const formY = feed ? headH + leadH : o.height - 1 - formH;
   const writeW = width - 2 - 2 * C.form.pad - C.form.gap - sendW;
-  const fitted = (words) => {
-    const f = font(scale, 16 / (S * scale) * scale);
-    const room = writeW - 22;
-    if (m(words, f) <= room) return words;
-    let n = words.length;
-    while (n > 1 && m(`${words.slice(0, n).trimEnd()}\u2026`, f) > room) n--;
-    return `${words.slice(0, n).trimEnd()}\u2026`;
+  const placeholder = feed ? "Write a post" : suggestion ? suggestion.replace(/\s+/g, " ") : side === "letters" ? `Write to ${view.letters.with}, privately` : "Write to the room";
+  const writeLabel = fitted(placeholder, font(scale, 16 / (S * scale) * scale), writeW - 22);
+  const write = {
+    id: "chat-write",
+    kind: "field",
+    x: 1 + C.form.pad,
+    y: formY + 1 + C.form.pad,
+    w: writeW,
+    h: C.form.box,
+    lines: [suggestion ? writeLabel : placeholder]
   };
-  const write = { id: "chat-write", kind: "field", x: 1 + C.form.pad, y: formY + 1 + C.form.pad, w: writeW, h: C.form.box, lines: [feed ? "Write a post" : suggestion ? fitted(suggestion.replace(/\s+/g, " ")) : side === "letters" ? `Write to ${view.letters.with}, privately` : "Write to the room"] };
   const send = { id: suggestion ? "chat-suggestion" : "chat-write", kind: "row", x: write.x + write.w + C.form.gap, y: write.y, w: sendW, h: C.form.box, lines: [sendWords] };
   const listTop = feed ? formY + formH + saidH : headH + leadH;
   const listBottom = feed ? o.height - 1 : formY - saidH;
@@ -2852,7 +2880,7 @@ function layChat(view, side, o) {
     }
   const emptyWords = side === "room" ? "Nobody has written anything yet. What is written here goes to the people in this room, and is kept nowhere." : side === "feed" ? view.feed.loading ? "Finding your posts." : "You haven't sent out a post yet." : "Nothing written yet.";
   const empty = raw.length ? [] : wrapWords2(m, emptyWords, font(scale), width - 2 - 28);
-  return { width, height: o.height, side, tabs, title, close, write, send, suggested: !!suggestion, lead, said, lines, links, empty };
+  return { width, height: o.height, side, tabs, title, close, write, writeLabel, send, suggested: !!suggestion, lead, said, lines, links, empty };
 }
 function drawChat(g, view, L, o) {
   const C0 = useSkin(view, "panels");
@@ -2930,7 +2958,7 @@ function drawChat(g, view, L, o) {
   g.textBaseline = "middle";
   g.font = font(scale, 16 / (S * scale) * scale);
   g.fillStyle = ink(0.5);
-  g.fillText(L.write.lines?.[0] ?? "", L.write.x + 11, L.write.y + L.write.h / 2);
+  g.fillText(L.writeLabel, L.write.x + 11, L.write.y + L.write.h / 2, L.write.w - 22);
   box(L.send.x, L.send.y, L.send.w, L.send.h, 9);
   g.fillStyle = hot ? acc(1) : acc(0.18);
   g.fill();
@@ -4831,8 +4859,11 @@ function createWorldSigner(opts) {
       if (signingInNow) return wait();
       if (again === 0) {
         again = 1;
-        reload();
-        return wait();
+        if (opts.retry !== "in-place") {
+          reload();
+          return wait();
+        }
+        tell({ t: "state", id: `s${++n}` });
       }
       waited = true;
       asking = false;
@@ -5643,7 +5674,7 @@ function signerPlace() {
 }
 var signerInUse = () => {
   if (signerNow) return signerNow;
-  signerNow = createWorldSigner(signerPlace());
+  signerNow = createWorldSigner({ ...signerPlace(), retry: signerRetry });
   signerMadeHere = true;
   attachSigner(signerNow);
   if (typeof document !== "undefined" && signerNamed()) setInterval(() => void seekPass(), 6e4);
@@ -6079,7 +6110,7 @@ function createSheetMenu(controls, opts) {
   const order = opts.menuOrder ?? MENU_ORDER;
   const root = new THREE4.Group();
   root.name = "nswp-menu-sheet";
-  const desk = createMenuDrawing(controls, { width: SHEET_LOOK.sheet.wide, scale: SCALE, glass: 0.95, most: SHEET_MOST.floating, workspace: true, shown: opts.shown });
+  const desk = createMenuDrawing(controls, { width: SHEET_LOOK.sheet.wide, scale: SCALE, glass: 0.95, most: SHEET_MOST.floating, workspace: true, ...opts.localPanel && { localPanel: opts.localPanel }, shown: opts.shown });
   const narrow = createMenuDrawing(controls, { width: SHEET_LOOK.sheet.narrow, scale: SCALE, glass: 0.95, most: SHEET_MOST.wrist, shown: opts.shown });
   let mount = "floating";
   const drawing = () => mount === "wrist" ? narrow : desk;
@@ -6200,7 +6231,7 @@ function createSheetMenu(controls, opts) {
     const sides = chatSides(view);
     if (chatSide && !sides.includes(chatSide)) chatSide = sides[0] ?? null;
     const L = drawing().sheetLayout;
-    const show = !!chatSide && mount === "floating" && !!L;
+    const show = !!chatSide && mount === "floating" && !!L && !L.local;
     chat.visible = show;
     if (!show || !chatSide || !L) return;
     const sig = JSON.stringify([chatSide, view.theme, view.chat.version, view.feed.version, view.letters.version, view.letters.suggestion, sides, chatHot, L.height, Math.floor(Date.now() / 6e4)]);
@@ -6236,6 +6267,9 @@ function createSheetMenu(controls, opts) {
   };
   const s = {
     surface: sheet,
+    get layout() {
+      return drawing().sheetLayout;
+    },
     grabSlider(hit) {
       if (!hit.startsWith("sheet:act:")) return null;
       const d = drawing();
@@ -6331,6 +6365,10 @@ function createSheetMenu(controls, opts) {
     },
     press(hit) {
       const d = drawing();
+      if (hit.startsWith("sheet:local:")) {
+        d.sheetLayout?.local?.press(hit.slice(6));
+        return;
+      }
       if (hit.startsWith("chat:")) {
         const id = hit.slice(5);
         if (id.startsWith("chat-tab:")) chatSide = id.slice(9);
@@ -6373,7 +6411,9 @@ function createSheetMenu(controls, opts) {
         }
         const d = drawing();
         const L = d.sheetLayout;
-        if (L && Math.abs(y) > 0.15 && L.rowsAt) {
+        if (L?.local && Math.abs(y) > 0.15) {
+          L.local.scroll(lastPoint.x, lastPoint.y, y * dt * 600);
+        } else if (L && Math.abs(y) > 0.15 && L.rowsAt) {
           const most = Math.max(0, L.rowsContent - L.rowsAt.h);
           const was = d.rowsScroll;
           d.rowsScroll = Math.max(0, Math.min(most, d.rowsScroll + y * dt * 600));
@@ -6543,6 +6583,7 @@ function createSaidLine(controls) {
   const want = new THREE5.Vector3();
   const local3 = new THREE5.Vector3();
   const turn3 = new THREE5.Quaternion();
+  const parentScale = new THREE5.Vector3();
   const parentTurn = new THREE5.Quaternion();
   const up = new THREE5.Vector3(0, 1, 0);
   const paint2 = () => {
@@ -6688,7 +6729,8 @@ function createSaidLine(controls) {
       turn3.setFromAxisAngle(up, Math.atan2(head2.x - at4.x, head2.z - at4.z));
       parent.updateWorldMatrix(true, false);
       local3.copy(at4).addScaledVector(up, -tall / 2 * size);
-      object.scale.setScalar(size);
+      parent.getWorldScale(parentScale);
+      object.scale.setScalar(size / Math.max(1e-8, Math.abs(parentScale.x)));
       parent.worldToLocal(local3);
       object.position.copy(local3);
       parent.getWorldQuaternion(parentTurn);
@@ -6957,7 +6999,7 @@ function createConsole(controls, opts) {
     return { ...v, sections: v.sections.filter((x) => x.world), theme: { ...v.theme, accent: v.world.accent } };
   };
   const sheetControls = new Proxy(controls, { get: (t, k) => k === "view" ? () => ofMenu(t.view()) : Reflect.get(t, k, t) });
-  const sm = createSheetMenu(sheetControls, { menuOrder: MENU_ORDER2, motion: () => controls.theme.motion, shown: () => group.visible, ...opts.ask ? { ask: opts.ask } : {}, open: () => setOpen(true, "floating") });
+  const sm = createSheetMenu(sheetControls, { menuOrder: MENU_ORDER2, ...opts.localPanel && { localPanel: opts.localPanel }, motion: () => controls.theme.motion, shown: () => group.visible, ...opts.ask ? { ask: opts.ask } : {}, open: () => setOpen(true, "floating") });
   sm.root.visible = false;
   group.add(sm.root);
   const tileCanvas2 = () => {
@@ -7191,6 +7233,10 @@ function createConsole(controls, opts) {
   const con = {
     group,
     gameAnchor,
+    guideSheet(slot) {
+      if (!open || !group.visible || mount === "wrist" && arm && grips[slot]?.hand === arm) return null;
+      return sm;
+    },
     get workspaceSurface() {
       return open && opts.keepWrist?.(sm.section) ? sm.surface : null;
     },
@@ -9827,10 +9873,11 @@ function buildHeldHand(ctl, hand, side, finish) {
     return { shell, edges };
   };
   mergedController(ctl.scene, side, look2);
+  const skin = rimMaterial({ color: 4163327, rim: 10479871, opacity: 0.55, rimPower: 2.2, vertexAlpha: true });
   hand.scene.traverse((o) => {
     const mesh = o;
     if (!mesh.isMesh) return;
-    mesh.material = rimMaterial({ color: 4163327, rim: 10479871, opacity: 0.55, rimPower: 2.2, vertexAlpha: true });
+    mesh.material = skin;
     mesh.frustumCulled = false;
   });
   finish(group);
@@ -9880,7 +9927,8 @@ function buildHeldHand(ctl, hand, side, finish) {
       ctl.scene.visible = !grip;
       holding2 = grip ? { pose: grip.pose, amount: Math.min(1, Math.max(0, grip.amount)), clip: !!actions[`hand-${grip.pose}-${side}`] } : null;
     },
-    pose(pad) {
+    pose(pad, solid = false) {
+      skin.opacity = solid ? 1 : 0.55;
       const b = pad?.buttons ?? [];
       const a = pad?.axes ?? [];
       const trigger = b[0]?.value ?? 0;
@@ -18996,7 +19044,7 @@ function createXrInput(opts) {
           const kind = kindOf(s);
           if (s.held) {
             s.held.group.visible = kind === "controller";
-            if (s.held.group.visible) s.held.pose(s.source?.gamepad);
+            if (s.held.group.visible) s.held.pose(s.source?.gamepad, opts.solidHands?.());
           }
           if (s.model) {
             s.model.group.visible = kind === "controller" && !s.held;

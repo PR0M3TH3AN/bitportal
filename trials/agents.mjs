@@ -1625,7 +1625,8 @@ async function headset(shelf) {
   const room = () => page.frames().find((f) => { try { return new URL(f.url()).pathname.startsWith("/walk/"); } catch { return false; } }) ?? page.mainFrame();
   const ev = (fn, a) => room().evaluate(fn, a);
   const presenting = () => ev(() => window.__bitportalTest.state.xr === "presenting");
-  await page.goto(`${PORTAL}/walk/?xr=emulate`, { timeout: 90000 });
+  const world=process.argv.includes("--cyberspace") ? "/walk/cyberspace/" : "/walk/";
+  await page.goto(`${PORTAL}${world}?xr=emulate`, { timeout: 90000 });
   await until(() => ev(() => window.__bitportalTest?.state?.ready === true), 90000);
   const pressEnter = async () => {
     for (const f of [page.mainFrame(), room()]) {

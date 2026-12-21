@@ -8,6 +8,7 @@
  * console is.
  */
 import * as THREE from "three";
+import { type SheetLayout } from "./menu-drawing.js";
 import type { Controls } from "./ui/model.js";
 /** The sheet's width, in metres, floating (the owner's B) and on the wrist. */
 export declare const SHEET_M: {
@@ -38,6 +39,7 @@ export interface SliderGrab {
 }
 export interface SheetMenu {
     readonly surface: THREE.Mesh;
+    readonly layout: SheetLayout | null;
     grabSlider(hit: string): SliderGrab | null;
     /** Its meshes, to add to the console's group. */
     readonly root: THREE.Group;
@@ -79,6 +81,7 @@ export interface SheetMenu {
     };
 }
 export interface SheetMenuOptions {
+    localPanel?: (section: string) => import("./ui/model.js").ConsolePanel | undefined;
     menuOrder?: number;
     motion: () => boolean;
     shown: () => boolean;

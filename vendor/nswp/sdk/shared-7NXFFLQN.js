@@ -10,7 +10,7 @@ import {
 } from "./shared-BH2M6AY3.js";
 import {
   resumeFullscreen
-} from "./shared-KN6B4H3F.js";
+} from "./shared-U4WGXM2Q.js";
 import {
   CLIENT_WORD_MS,
   arriveAs,
@@ -4032,6 +4032,7 @@ var defaultSigner;
 var defaultMain;
 var trustedClients = [];
 var cached;
+var signerRetry = "reload";
 function namedHere(address) {
   if (!address) return false;
   let site;
@@ -6552,6 +6553,7 @@ export {
   prepareRoom,
   LEAD_HAND,
   createLeadHand,
+  signerRetry,
   namedHere,
   arrival,
   portal,
