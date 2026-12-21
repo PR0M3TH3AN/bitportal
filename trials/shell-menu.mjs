@@ -340,6 +340,8 @@ check("closed by its own Close: the frame has the keys", await holds(async () =>
 await openSheet();
 const tabs = [];
 // Round the tabs with the keyboard's own arrow, from the one that has the keys, reading which is chosen each time.
+// (Reached by the keys: the bar may still be scrolled along to the tab chosen before, with Travel off its end.)
+await goTab("Travel");
 await press(tab("Travel"));
 for (let n = 0; n < 24; n++) {
   const name = await hud.locator('[role="tab"][aria-selected="true"]:visible').first().innerText({ timeout: 15000 }).then((t) => t.trim()).catch(() => "");
