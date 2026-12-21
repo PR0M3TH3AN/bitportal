@@ -449,6 +449,16 @@ says so.
 npm run build && npm run trial -- trials/panel-no-storage.mjs
 ```
 
+### The debug log
+
+Help in the menu has "Debug log, kept on this device": what the page that keeps
+the screen saw in the last few minutes (each place it opened, the menu, BitLogin's
+panel) and the steps of the last door (`/go/`), to read, copy or clear. It holds
+only words from a fixed list (`src/shared/debug/bitportal.ts`) and times: never
+which world, an address or who. It is kept in this tab, and the last door's for a
+day at most on this device. Nothing sends it. `trials/debug-log.mjs` reads it as a
+visitor would.
+
 ### On a home screen
 
 BitPortal can be added to a phone's home screen, or installed from a desktop

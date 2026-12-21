@@ -124,7 +124,7 @@ export interface Panel {
  * nothing else: `show` only from `show()` here, which is called only at the visitor's press, and only for the origin
  * the frame was first opened for.
  */
-export function createPanel(o: { at: string; told(open: boolean, more?: { failed?: boolean; allowed?: boolean }): void }): Panel {
+export function createPanel(o: { at: string; told(open: boolean, more?: { failed?: boolean; allowed?: boolean }): void; noted?(what: "made-again" | "window"): void }): Panel {
   interface Up {
     box: HTMLElement;
     scrim: HTMLElement;
@@ -242,6 +242,7 @@ export function createPanel(o: { at: string; told(open: boolean, more?: { failed
       // at the visitor's own press on the panel's plain screen. Said only after that window is open: the panel is
       // ended, not kept (a frame with no storage is no use for the next opening), and nothing is opened from here,
       // or two windows would be in front of the visitor. Before the press the panel says nothing, and stays up.
+      o.noted?.("window");
       end(undefined, false);
     }
   });
@@ -337,6 +338,7 @@ export function createPanel(o: { at: string; told(open: boolean, more?: { failed
           const now = up;
           up = null;
           knowsShow = false;
+          o.noted?.("made-again");
           now.scrim.remove();
           now.box.remove();
           anew(now.asker, now.mode, now.menu, now.said);

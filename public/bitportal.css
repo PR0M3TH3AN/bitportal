@@ -374,6 +374,10 @@ body.shell { overflow: hidden; background: var(--bitportal-paper); min-height: 1
 .shell-cover.line .button { grid-column: 2; grid-row: 1 / span 2; align-self: center; }
 @keyframes shell-line-in { from { opacity: 0; } }
 @media (prefers-reduced-motion: reduce) { .shell-cover.line { animation: none; } }
+/* The debug log's sheet (src/shell/debug-sheet.ts). */
+.sheet.debug-log { margin: auto; width: min(720px, calc(100vw - 24px)); }
+.debug-log pre { margin-top: 14px; padding: 12px; max-height: 46vh; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; font: 0.8rem/1.5 var(--mono, monospace); background: var(--bitportal-raised); border: 1px solid var(--bitportal-line); }
+.debug-log .actions { margin-top: 16px; }
 /* Someone else's world, the first time: a passing line, never in the way of a press. */
 .shell-line { position: fixed; left: 50%; bottom: 5.5rem; transform: translateX(-50%); z-index: 2; max-width: min(90vw, 34rem); margin: 0; padding: 0.6rem 1rem; border-radius: 0.6rem; background: rgba(10, 14, 20, 0.85); color: #fff; pointer-events: none; text-align: center; }
 .shell-line[hidden] { display: none; }
