@@ -1748,6 +1748,81 @@ async function headset(shelf) {
   check("headset: the Agents tab, pointed at and pressed", tab && !!(await until(async () => ((await menu()).section === "agents" ? true : null), 8000)), await menu());
   if ((await menu()).section!=="agents") throw Error("Agents never opened");
   await shootMenu("all");
+  async function checkDownload(turnsBefore) {
+    if (runner) {
+      const {parts,stop}=await localDownloadStore(page);
+      const requested=await pressOnMenu("Download Design.pdf");
+      const ready=requested && await until(()=>whereIs("Save Design.pdf"),12000);
+      check("headset: Download requests the file without a turn and verifies it before Save",ready && parts.length===1 &&
+        !fs.existsSync(path.join(STANDIN,parts[0])) && calls().filter(c=>c.id===ids.saved && c.step==="turn").length===turnsBefore,await menu());
+      if (ready) {
+        const download=page.waitForEvent("download",{timeout:15000}).catch(()=>null);
+        await pressOnMenu("Save Design.pdf");
+        const saved=await download;
+        check("headset: Save passes exact bytes and name to the simulated browser",saved && saved.suggestedFilename()==="Design.pdf" &&
+          fs.readFileSync(await saved.path(),"utf8")==="test design bytes");
+      }
+      await stop();
+    }
+  }
+  const integrated=await until(()=>whereIs("Hardware and jobs"),6000);
+  if (process.argv.includes("--require-workspace") && !integrated) throw Error("Missing immersive Agents workspace");
+  if (integrated) {
+    const turns=()=>calls().filter(c=>c.step==="turn").length;
+    const before=turns();
+    const keyboard=()=>ev(()=>window.__bitportalTest.panels.keyboard.info());
+    const key=async name=>{
+      const at=await ev(name=>window.__bitportalTest.panels.keyboard.pointOf("kb:"+name)?.toArray(),name);
+      if (!at) throw Error("Missing keyboard key "+name);
+      await pointAndPress(at);
+    };
+    await shootMenu("threads");
+    check("headset: one sidebar contains the website tools",!!await whereIs("Backlog") && !!await whereIs("Search threads"));
+    check("headset: Codex filters out Claude",await pressOnMenu("Codex") && !!await whereIs(titles.cx) && !await whereIs(titles.saved));
+    check("headset: Claude filters out Codex",await pressOnMenu("Claude") && !!await whereIs(titles.saved) && !await whereIs(titles.cx));
+    check("headset: All restores threads",await pressOnMenu("All") && !!await whereIs(titles.saved));
+    if (runner) {
+      const pick=await pressOnMenu("New thread");
+      await shootMenu("new");
+      check("headset: new thread picker cancels without sending",pick && await pressOnMenu("Cancel") && turns()===before);
+    }
+    const opened=await pressOnMenu(titles.saved);
+    await wait(1400);
+    await shootMenu("chat");
+    check("headset: a thread opens beside the list with a composer on the same sheet",opened &&
+      !!await whereIs(titles.saved) && !!await whereIs("Message") && !!await whereIs("Wake") &&
+      !!await whereIs("Send") && !(await ev(()=>window.__bitportalTest.console.sheet.state.chat)),errors);
+    await checkDownload(calls().filter(c=>c.id===ids.saved && c.step==="turn").length);
+    check("headset: commands use the same private thread without sending",await pressOnMenu("Commands") &&
+      await pressOnMenu("/status") && turns()===before);
+    check("headset: provider search leaves the conversation open",await pressOnMenu("Codex") &&
+      !await whereIs(titles.saved) && !!await whereIs("Message") && await pressOnMenu("Search threads") &&
+      (await keyboard()).title==="Search threads");
+    if ((await keyboard()).open) await key("cancel");
+    check("headset: cancelling search returns to the conversation",!!await whereIs("Wake") && await pressOnMenu("All"));
+    check("headset: draft keyboard opens",await pressOnMenu("Message") && (await keyboard()).open);
+    if ((await keyboard()).open) {await key("a");await key("done");}
+    await shootMenu("draft");
+    check("headset: Done retains an editable draft without a turn",await pressOnMenu("Message") &&
+      (await keyboard()).open && (await keyboard()).value.toLowerCase()==="a" && turns()===before,await keyboard());
+    if ((await keyboard()).open) await key("cancel");
+    check("headset: view stays optional",await pressOnMenu("Pin view") && await pressOnMenu("Remove view") && turns()===before);
+    check("headset: collapse and restore the sidebar",await pressOnMenu("Hide threads") &&
+      !await whereIs("Backlog") && !!await whereIs("Message") && await pressOnMenu("Show threads") && !!await whereIs("Backlog"));
+    check("headset: other threads have their own draft",await pressOnMenu(titles.app) && await pressOnMenu("Message") &&
+      (await keyboard()).open && (await keyboard()).value==="");
+    if ((await keyboard()).open) await key("cancel");
+    check("headset: returning to the saved thread restores its draft",await pressOnMenu(titles.saved) &&
+      await pressOnMenu("Message") && (await keyboard()).value.toLowerCase()==="a" && turns()===before);
+    if ((await keyboard()).open) await key("cancel");
+    check("headset: Wake uses only the host prompt",await pressOnMenu("Wake") &&
+      await until(()=>calls().find(c=>c.id===ids.saved && c.step==="turn" && c.prompt===WAKE_PROMPT),15000));
+    check("headset: computer settings return to the sidebar",await pressOnMenu("Computers") &&
+      await pressOnMenu("Threads") && !!await whereIs("Backlog"));
+    check("headset: no page errors",errors.length===0,errors);
+    await ctx.close();
+    return;
+  }
   const hasThread = async title => (await menu()).buttons.includes(title);
   check("headset: Codex directly filters out Claude", await pressOnMenu("Codex") &&
     await until(async()=>await hasThread(titles.cx) && !(await hasThread(titles.saved)),5000), await menu());
@@ -1816,21 +1891,7 @@ async function headset(shelf) {
     await until(()=>whereIs("Draft message"),5000) && (await chatState()).chat==="letters" &&
     calls().filter(c=>c.step==="turn").length===started,await menu());
   const turnsBefore = calls().filter((c) => c.id === ids.saved && c.step === "turn").length;
-  if (runner) {
-    const {parts,stop}=await localDownloadStore(page);
-    const requested=await pressOnMenu("Download Design.pdf");
-    const ready=requested && await until(()=>whereIs("Save Design.pdf"),12000);
-    check("headset: Download requests the file without a turn and verifies it before Save",ready && parts.length===1 &&
-      !fs.existsSync(path.join(STANDIN,parts[0])) && calls().filter(c=>c.id===ids.saved && c.step==="turn").length===turnsBefore,await menu());
-    if (ready) {
-      const download=page.waitForEvent("download",{timeout:15000}).catch(()=>null);
-      await pressOnMenu("Save Design.pdf");
-      const saved=await download;
-      check("headset: Save passes exact bytes and name to the simulated browser",saved && saved.suggestedFilename()==="Design.pdf" &&
-        fs.readFileSync(await saved.path(),"utf8")==="test design bytes");
-    }
-    await stop();
-  }
+  await checkDownload(turnsBefore);
   const paletteOpen = await pressOnMenu("/ Commands");
   const statusPressed = paletteOpen && await pressOnMenu("/status · Thread, model and delivery");
   check("headset: open commands and inspect status without starting a turn",statusPressed &&
