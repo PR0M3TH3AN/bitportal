@@ -1466,6 +1466,12 @@ across, a phone's keyboard put each letter before the last ("grove" came out
 on an upright phone and at a desk, by key presses and as a phone's keyboard
 commits each letter, and reads it back from the field and the box.
 
+On a phone, from where Cyberspace is arrived at, the lectern is small on the
+screen: its box sits a few pixels above # Tags, and a tap meant for the box
+chose a hashtag. Further than 2.2 m from it (`TAP_NEAR_M`), a tap anywhere on
+the lectern is for typing; walked up to, each button is its own again. The
+same trial taps # Tags from the arrival and checks that it types.
+
 ### Arriving with something to search for
 
 `/walk/cyberspace/#q=<text>` arrives in Cyberspace with the text in the box

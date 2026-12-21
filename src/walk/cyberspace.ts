@@ -49,6 +49,8 @@ const SPAWN = new THREE.Vector3(0, 0, 9);
  * until he says.
  */
 export const LECTERN_WALKED_AROUND = false;
+/** On a phone, nearer than this (metres) the lectern's buttons are each pressed; further, a tap on it is for typing. */
+export const TAP_NEAR_M = 2.2;
 /**
  * How long a search hall that has run out waits for a page from further back before it ends: three pages asked of the
  * relays at most, six seconds each (src/walk/main.ts, askFurther). Its sign says more doors are on their way meanwhile.
@@ -1584,8 +1586,16 @@ export function createCyberspace(deps: CyberspaceDeps): Cyberspace {
       },
     },
   };
+  // A finger on a phone, further than an arm's length or two from the lectern: there its box and its buttons are a few
+  // pixels apart on the screen (90 px across, the box 16 px above # Tags, from where Cyberspace is arrived at), and a
+  // tap meant for the box took # Tags (UX walk, 2026-12-16, item 4). From there any tap on the lectern is for typing,
+  // which is what most taps on it are; its buttons are each their own once they are walked up to.
+  const at = new THREE.Vector3();
+  const eye = new THREE.Vector3();
+  const fingerFar = (): boolean => !deps.presenting() && matchMedia("(pointer: coarse)").matches && deps.camera.getWorldPosition(eye).distanceTo(panel.getWorldPosition(at)) > TAP_NEAR_M;
+  const byFinger = (name: Part): { say: string; act(): void } => (name === "box" ? panelActs.box : { say: panelActs[name].say, act: () => (fingerFar() ? void type() : panelActs[name].act()) });
   // Both faces of the panel do the same.
-  for (const side of [front, behind]) for (const name of Object.keys(parts) as Part[]) deps.addClickable({ mesh: side[name], ...panelActs[name] });
+  for (const side of [front, behind]) for (const name of Object.keys(parts) as Part[]) deps.addClickable({ mesh: side[name], ...byFinger(name) });
   for (const c of sortHits) deps.addClickable(c);
   deps.addClickable(refreshHit);
   for (const c of [...searchesHits, ...labelHits]) deps.addClickable(c);
