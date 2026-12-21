@@ -74,7 +74,10 @@ export interface FpsOptions {
     canStand(x: number, z: number): boolean;
     /** In a headset: this stands down. */
     presenting(): boolean;
-    /** F, or a click while looking: use what the middle of the view points at. */
+    /**
+     * F, or a click: use what the middle of the view points at. The click that takes the mouse is one too, so a press is
+     * never lost; what must be meant (spending, signing, leaving) asks `takingMouse()` and waits for the next click.
+     */
     onUse(): void;
     /** Walking pace, in metres a second. */
     speed?: number;
@@ -87,6 +90,13 @@ export interface FpsOptions {
     /** Keep the choice under this name, for this site. */
     keep?: string;
 }
+/**
+ * Whether the press being acted on right now is also the click that takes the mouse: moving the intense way at a desk,
+ * a visitor's first click on the view does both. They may only have meant to get back into the world, so a thing that
+ * spends, signs, or takes them out of the world does nothing while this is true, and answers their next click. Read
+ * it as the press arrives, before awaiting anything. False for every other press, and in a headset.
+ */
+export declare const takingMouse: () => boolean;
 export interface Fps {
     /** Whether the visitor has chosen this way of moving. */
     readonly enabled: boolean;

@@ -441,6 +441,14 @@ var DESK_QUESTION = {
   casual: "Casual: click to walk, drag to look",
   intense: "Intense: the mouse looks, keys walk"
 };
+var mouseClick = false;
+var takingMouse = () => mouseClick;
+function boxHasKeys() {
+  let at = document.activeElement;
+  while (at?.shadowRoot?.activeElement) at = at.shadowRoot.activeElement;
+  return !!at && isTypingBox(at);
+}
+var isTypingBox = (t) => t.isContentEditable || t.tagName === "INPUT" || t.tagName === "TEXTAREA" || t.tagName === "SELECT";
 function createFps(o) {
   const key = o.keep ?? DESK_KEY;
   const mouse = hasMouse();
@@ -453,6 +461,8 @@ function createFps(o) {
   const held = {};
   let pitch = 0;
   let weLetGo = false;
+  let clicked = false;
+  let pressedAsking = false;
   let closedAt = -1;
   let shown = false;
   const looking = () => document.pointerLockElement === o.dom;
@@ -488,15 +498,29 @@ function createFps(o) {
   };
   const onDown = (e) => {
     if (!active() || e.button !== 0 || panelUp()) return;
-    if (looking()) o.onUse();
-    else look();
+    if (looking()) return o.onUse();
+    if (!gameMenu() && !o.hud?.open) {
+      mouseClick = !clicked;
+      clicked = true;
+      try {
+        o.onUse();
+      } finally {
+        mouseClick = false;
+      }
+      if (boxHasKeys()) return;
+      pressedAsking = true;
+    }
+    look();
   };
   const onLock = () => {
     const now = looking();
     if (now === lockedBefore) return;
     lockedBefore = now;
+    const afterPress = pressedAsking;
+    pressedAsking = false;
+    clicked = false;
     if (now) {
-      if (!active() || panelUp() || o.hud?.open) letGo();
+      if (!active() || panelUp() || o.hud?.open || afterPress && boxHasKeys()) letGo();
       return;
     }
     for (const k of Object.keys(held)) held[k] = false;
@@ -505,7 +529,7 @@ function createFps(o) {
   };
   const typing = (e) => {
     const t = e.target;
-    return !!t && (t.isContentEditable || t.tagName === "INPUT" || t.tagName === "TEXTAREA" || t.tagName === "SELECT");
+    return !!t && isTypingBox(t);
   };
   const onKey = (e) => {
     if (!active() || typing(e)) return;
@@ -545,7 +569,7 @@ function createFps(o) {
   addEventListener("blur", onBlur);
   const onFocus = (e) => {
     const t = e.composedPath?.()[0] ?? e.target;
-    if (!t || !(t.isContentEditable || t.tagName === "INPUT" || t.tagName === "TEXTAREA" || t.tagName === "SELECT")) return;
+    if (!t || !isTypingBox(t)) return;
     if (!looking()) return;
     for (const k of Object.keys(held)) held[k] = false;
     letGo();
@@ -557,7 +581,10 @@ function createFps(o) {
     letGo();
   });
   const stopSignals = o.controls.onSignal((name) => {
-    if (name === "menuOpen") letGo();
+    if (name === "menuOpen") {
+      clicked = false;
+      letGo();
+    }
     if (name === "menuClose") {
       closedAt = performance.now();
       setTimeout(look, 0);
@@ -947,6 +974,7 @@ export {
   strideOf,
   heldKey,
   hasMouse,
+  takingMouse,
   createFps,
   VISITOR_SWITCHES,
   visitorsOwnRow,
