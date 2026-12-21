@@ -15,10 +15,15 @@ Update this checklist in the PR that finishes each task. Split remaining work in
 especially physical device checks. Link the release or test evidence in the [workspace notes](plans/agents-workspace.md#release-checkpoints).
 The signed Backlog in the app is managed separately by the owner. Keep one request per line.
 
+Track the in-world menu separately in NSWP's `docs/backlog/agents-in-world-workspace.md`.
+
 #### Remaining work
 
+- [ ] Repeat the controller walk in Cyberspace and check readability and frame time on Quest 3S.
+- [ ] Integrate and release the immersive workspace with a matching kit, then verify the deployed menu separately from the website and browser panel.
+
 - [ ] On a physical headset check focus, BitLogin approval and return, project selection, keyboard, microphone, upload, save and reopening the full panel while in a world.
-- [ ] Add file picking, job execution and backlog controls to the immersive wrist menu. Check controller navigation and permission prompts on a physical headset.
+- [ ] Verify file picking, job execution and backlog controls with the immersive menu on the device. Check controller navigation and permission prompts on a physical headset.
 - [ ] Keep approvals recoverable only while a live, authenticated provider request can still be answered.
 - [ ] Preview per-turn changes in isolated worktrees and relate them to a world revision and spatial annotations before any selective restore.
 - [ ] Query a runner for a missing delivery result when relay replay has no receipt. Keep uncertain sends separate from confirmed delivery.
@@ -55,6 +60,10 @@ The signed Backlog in the app is managed separately by the owner. Keep one reque
 - [ ] Verify the queued turn runs to completion with a live provider after the first turn disconnects. The regression check uses a stand-in.
 
 #### Completed work
+
+- [x] Keep the wrist tab open during updates, retain drafts per thread and page long replies. Tested with simulated controllers on the VR branches (Portal b3e74ad, kit 99163776). These checks cover the previous layout.
+- [x] Replace the immersive button grid with the website thread list on the left and the active conversation and composer on the right. The browser fixture verified independent scrolling, a fixed composer, modal isolation and sign-out.
+- [x] Check the new controller targets and keyboard in Room. The paired trial passed 32 checks on December 21 with Portal d68de95 and kit 16c366ba, including switching drafts, filtering, commands, download and Wake. Portal passed 1,017 tests.
 
 - [x] Share the standalone Agents layout with the full BitBrowser panel. Compare sign-in, list, new thread and chat against the website in the panel trial. Keep the world menu separate.
 - [x] Reuse a live BitLogin file approval for subsequent attachments in the same visit. Keep the scope out of sign-in defaults and device preferences. Each upload still needs a fresh signature.

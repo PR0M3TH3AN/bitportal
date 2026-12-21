@@ -28,7 +28,7 @@ export interface HomeAgentsOptions {
   presenting(): boolean;
   xrAgentsVisible?(): boolean;
   /** Where the menu has no box to type in (a headset): ask for words the room's own way. */
-  ask?(title: string, value: string): Promise<string | null>;
+  ask?(title: string, value: string, draftLimit?: number): Promise<string | null>;
   /** Where this menu isn't drawn in a headset (the shell's, over a world): what it says there instead. */
   elsewhere?: string;
   /** Whether another menu shows Agents here just now (the room's, under the shell's at a desk): nothing then. */
@@ -48,7 +48,7 @@ export interface HomeAgentsOptions {
  */
 export const agentsMe = (asGuest: boolean): string | null => (asGuest ? null : (knownSignedIn()?.pubkey ?? null));
 
-export function homeAgents(o: HomeAgentsOptions): { agents: Agents; tab: AgentsTab; again(): void } {
+export function homeAgents(o: HomeAgentsOptions): { agents: Agents; tab: AgentsTab; allowed(): boolean; again(): void } {
   // Let, and not held for less than BitPortal now asks (a sign-in address asking them to allow the grown set again).
   const allowed = () => asks().includes("messages") && !needsAllow();
   const agents = createAgents({
@@ -164,5 +164,5 @@ export function homeAgents(o: HomeAgentsOptions): { agents: Agents; tab: AgentsT
       if (allowed() && !document.hidden && o.pairing) void agents.list();
     }
   });
-  return { agents, tab, again: () => { again(); resume(); } };
+  return { agents, tab, allowed, again: () => { again(); resume(); } };
 }
