@@ -1471,6 +1471,8 @@ across, a phone's keyboard put each letter before the last ("grove" came out
 "evorg"; the owner, 2026-12-07). `trials/cyberspace-typing.mjs` types "grove"
 on an upright phone and at a desk, by key presses and as a phone's keyboard
 commits each letter, and reads it back from the field and the box.
+At a desk it presses the box as a visitor in Intense does (the kit's desk default since 0.170.1): a click takes the
+mouse, the dot in the middle is moved onto the box, and a click.
 
 ### Arriving with something to search for
 
