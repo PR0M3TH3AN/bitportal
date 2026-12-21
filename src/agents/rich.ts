@@ -64,7 +64,7 @@ function codeBlock(text: string, info: string) {
 
 /** Untrusted transcripts become text nodes and a fixed set of ordinary HTML elements.
  * Images never make automatic requests. Encrypted media uses the attachment flow. */
-export function richText(source: string, fileButton?: (href:string)=>HTMLButtonElement | undefined) {
+export function richText(source: string, fileButton?: (href:string)=>HTMLElement | undefined) {
   const root = element("div");
   root.className = "prose";
   let budget = 3500;

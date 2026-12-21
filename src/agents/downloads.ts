@@ -66,6 +66,16 @@ export async function receiveExport(session:string, offer:Offer, ask:Ask, paired
   } finally { bytes?.fill(0); }
 }
 
+// Only verified raster exports get an image surface. HTML and SVG stay
+// download-only, including when the sender gives them an image extension.
+export function rasterType(name:string, bytes:Uint8Array) {
+  const starts = (...prefix:number[]) => prefix.every((b,i)=>bytes[i]===b);
+  if (/\.png$/i.test(name) && starts(137,80,78,71,13,10,26,10)) return "image/png";
+  if (/\.jpe?g$/i.test(name) && starts(255,216,255)) return "image/jpeg";
+  if (/\.gif$/i.test(name) && starts(71,73,70,56) && (bytes[4]===55 || bytes[4]===57) && bytes[5]===97) return "image/gif";
+  if (/\.webp$/i.test(name) && starts(82,73,70,70) && String.fromCharCode(...bytes.slice(8,12))==="WEBP") return "image/webp";
+}
+
 export type FileAction = {label:string; retained:boolean; press():void};
 export function exportActions(agents:Agents, owner:string, host:string, session:string,
   visible:()=>boolean, render:()=>void = ()=>{}) {
@@ -81,8 +91,9 @@ export function exportActions(agents:Agents, owner:string, host:string, session:
     if (!h) throw Error();
     return agents.ask(h,"download",payload,60000);
   };
-  function action(offer:Offer, changed:()=>void, shown:()=>boolean) {
-    const initial = "Download "+offer.name;
+  const cleanups = new Set<()=>void>();
+  function action(offer:Offer, changed:()=>void, shown:()=>boolean, preview?:(file?:File)=>void) {
+    const initial = (preview ? "Preview " : "Download ")+offer.name;
     let file:File | undefined, busy=false, cancelled=false;
     const update = (label:string) => { state.label=label; changed(); };
     const state:FileAction = {label:initial,retained:false,press(){
@@ -102,9 +113,20 @@ export function exportActions(agents:Agents, owner:string, host:string, session:
       update("Requesting · Cancel");
       void receiveExport(session,offer,ask,paired,()=>shown() && !cancelled,
         progress=>update(progress+" · Cancel")).then(result=>{
+          if (!shown() || !paired() || cancelled) throw Error(failure);
           file=result;
+          preview?.(file);
           update("Save "+offer.name);
-          setTimeout(()=>{file=undefined; state.retained=false; update(initial);},120000);
+          const forget = () => {
+            clearTimeout(timer);
+            cleanups.delete(forget);
+            file=undefined;
+            preview?.();
+            state.retained=false;
+            update(initial);
+          };
+          const timer=setTimeout(forget,120000);
+          cleanups.add(forget);
         }).catch(e=>{
           state.retained=false;
           update(cancelled ? initial : e.message+" · Retry "+offer.name);
@@ -114,6 +136,10 @@ export function exportActions(agents:Agents, owner:string, host:string, session:
     return state;
   }
   return {
+    clear() {
+      for (const forget of cleanups) forget();
+      retained.clear();
+    },
     button(href:string) {
       const offer=fileOffer(href);
       if (!offer) return;
@@ -121,15 +147,58 @@ export function exportActions(agents:Agents, owner:string, host:string, session:
       button.type="button";
       button.className="agent-download";
       button.setAttribute("aria-live","polite");
+      const raster = /\.(?:png|jpe?g|webp|gif)$/i.test(offer.name);
+      const box = document.createElement("span");
+      box.className = "agent-export";
+      if (raster) box.append(button);
+      const shown = () => visible() && button.isConnected;
+      let url:string|undefined;
+      let current:File|undefined;
+      const preview = (file?:File) => {
+        current=file;
+        if (url) URL.revokeObjectURL(url);
+        url=undefined;
+        box.replaceChildren(button);
+        if (!file) return;
+        const valid = () => file===current && paired() && shown();
+        const unavailable = () => {
+          if (valid()) box.append(" Preview unavailable.");
+        };
+        void file.slice(0,12).arrayBuffer().then(header=>{
+          if (!valid()) return;
+          const mime=rasterType(offer.name,new Uint8Array(header));
+          if (!mime) return unavailable();
+          const image = document.createElement("img");
+          image.alt = offer.name;
+          image.decoding = "async";
+          image.src = url = URL.createObjectURL(file.slice(0,file.size,mime));
+          const frame = document.createElement("span");
+          frame.className = "agent-picture";
+          const zoom = document.createElement("button");
+          zoom.type = "button";
+          const size = (large:boolean) => {
+            zoom.setAttribute("aria-label",(large ? "Fit to chat " : "Enlarge ")+offer.name);
+            zoom.setAttribute("aria-pressed",String(large));
+          };
+          size(false);
+          zoom.onclick = () => {
+            if (valid()) size(zoom.getAttribute("aria-pressed")!=="true");
+          };
+          zoom.append(image);
+          frame.append(zoom);
+          image.onerror = () => { frame.remove(); unavailable(); };
+          box.prepend(frame);
+        }).catch(unavailable);
+      };
       handles.set(button,href);
       const state=action(offer,()=>{
         button.textContent=state.label;
         if (state.retained) retained.set(button,href);
         else retained.delete(button);
-      },()=>visible() && button.isConnected);
+      },shown,raster ? preview : undefined);
       button.textContent=state.label;
       button.onclick=state.press;
-      return button;
+      return raster ? box : button;
     },
     restore(container:HTMLElement) {
       // Called synchronously after replacing rows. Move the original control so
@@ -138,8 +207,9 @@ export function exportActions(agents:Agents, owner:string, host:string, session:
         if (container.contains(button)) continue;
         const replacement=Array.from(container.querySelectorAll<HTMLButtonElement>(".agent-download"))
           .find(b=>!retained.has(b) && handles.get(b)===href);
-        if (replacement) replacement.replaceWith(button);
-        else container.append(button);
+        const control=(b:HTMLButtonElement) => b.closest(".agent-export") ?? b;
+        if (replacement) control(replacement).replaceWith(control(button));
+        else container.append(control(button));
       }
     },
     headset(text:string) {

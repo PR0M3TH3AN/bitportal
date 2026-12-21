@@ -223,6 +223,11 @@
 .prose :is(.snippet,.table-scroll) { max-width: 100%; border: 1px solid #314451; background: #080f15; }
 .prose .snippet > div:first-child { display: flex; align-items: center; gap: 4px; flex-wrap: wrap; background: #172530; padding-inline: 12px 4px; color: var(--quiet); font-size: .85em; }
 .prose .snippet span { margin-right: auto; }
+#threads .agent-picture { display:block; max-width:100%; max-height:65dvh; overflow:auto; margin-block:8px; border-radius:8px; }
+#threads .agent-picture button { display:block; border:0; margin:0; padding:0; max-width:100%; cursor:zoom-in; }
+#threads .agent-picture img { display:block; max-width:100%; max-height:65dvh; object-fit:contain; }
+#threads .agent-picture button[aria-pressed=true] { cursor:zoom-out; width:max-content; max-width:none; }
+#threads .agent-picture button[aria-pressed=true] img { max-width:none; max-height:none; }
 #threads .agent-download { max-width: 100%; min-height: 44px; margin-block: 4px; white-space: normal; overflow-wrap: anywhere; }
 #threads .snippet button { font-size: 1em; min-height: 42px; padding-inline: 10px; }
 .prose pre { overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; padding: 14px; max-height: 44dvh; margin: 0; tab-size: 2; }
