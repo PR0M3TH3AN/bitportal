@@ -23,7 +23,7 @@ import { fromLocal, menuVersionOf, toLocal, type MenuRoomWord } from "@nswp/core
 import { believedRoom, forgetRoomRecord, leftPlace, roomRecordHeld, roomWordFor } from "../shared/room-record.js";
 import { micMayTravel } from "../shared/travel.js";
 import { bindUsage, countUsage, publicWorld } from "../shared/usage.js";
-import { MAIN_PLACE_PATH } from "../shared/main-place.js";
+import { MAIN_PLACE_PATH, MAIN_PLACE_TITLE } from "../shared/main-place.js";
 import { INSTANCE } from "../shared/instance.js";
 import { markRefuses, PLAIN_KEY, showsInShell, strangersSite } from "../shared/shell.js";
 import { isMenuKey } from "../shared/menu-keys.js";
@@ -46,6 +46,8 @@ const AT_KEY = "bitportal:shell-at";
  */
 const HELLO_MS = 4000;
 const AT_MOST_MS = 15_000;
+/** How long a place may take before this page says which one is opening, with a way back: nothing said it before. */
+const SLOW_MS = 2000;
 
 /** The sign-in address: the real one, which is what a world knows its own signer by. */
 const SIGN_IN = new URL(INSTANCE.signer ?? "https://bitlogin.network/").origin;
@@ -91,7 +93,7 @@ const webAddress = (address: string): string | null => {
 /** The room, asked for the ordinary way: what is gone to when nothing here works. */
 const ROOM_PLAIN = "/walk/?plain=1";
 /** What the frame was last sent to, if it has yet to say it came up: gone to as a page of its own if it never does. */
-let awaited: { to: string; timer: ReturnType<typeof setTimeout> } | null = null;
+let awaited: { to: string; at: string; timer: ReturnType<typeof setTimeout>; slow: ReturnType<typeof setTimeout> } | null = null;
 /**
  * The whole tab, somewhere the frame can't show: this page's one way out (a place that didn't come up here, or this
  * site's own page asking for the whole tab). Not asked about, though a world below had said a round was being played.
@@ -103,12 +105,15 @@ const leave = (to: string, why = "asked"): void => {
   shellMenu?.leaving();
   location.assign(to);
 };
-const giveUp = (): void => {
+const giveUp = (why: string): void => {
   const to = awaited?.to ?? ROOM_PLAIN;
-  awaited = null;
+  // The place they were leaving is still in the frame: nothing has come from the new one yet, so it is slow to answer
+  // and hasn't refused anything.
+  const slow = leavingStill();
+  cameUp();
   // Someone else's site that didn't come up here: it refuses to be framed. Remembered on this device, so the Airlock
   // says so before the next door to it, and it is gone to the ordinary way from then on.
-  if (strangersSite(to)) markRefuses(to);
+  if (!slow && strangersSite(to)) markRefuses(to);
   try {
     sessionStorage.removeItem(AT_KEY);
     // The room itself didn't come up in the frame: this tab goes the ordinary way from now on.
@@ -116,15 +121,61 @@ const giveUp = (): void => {
   } catch {
     /* it goes all the same */
   }
-  leave(to, `it didn't say it came up within ${AT_MOST_MS / 1000} s`);
+  leave(to, why);
 };
-const await_ = (to: string): void => {
-  if (awaited) clearTimeout(awaited.timer);
-  awaited = { to, timer: setTimeout(giveUp, AT_MOST_MS) };
+/** `at` is the place itself, where `to` is only how it is gone to if it doesn't come up here (or a copy of it). */
+const await_ = (to: string, at = to): void => {
+  cameUp();
+  awaited = {
+    to,
+    at: new URL(at, location.href).href,
+    timer: setTimeout(() => giveUp(`it didn't say it came up within ${AT_MOST_MS / 1000} s`), AT_MOST_MS),
+    slow: setTimeout(sayOpening, SLOW_MS),
+  };
 };
 const cameUp = (): void => {
-  if (awaited) clearTimeout(awaited.timer);
+  if (awaited) {
+    clearTimeout(awaited.timer);
+    clearTimeout(awaited.slow);
+  }
   awaited = null;
+};
+/**
+ * Whether the page they are leaving is still in the frame. A door is always left from this site's own page (the
+ * room, the Airlock), which this page can see; once the next one has come it can't, or it is at the place's own path.
+ */
+const leavingStill = (): boolean => {
+  try {
+    const now = view.contentDocument?.URL;
+    return !!awaited && !!now && now !== "about:blank" && new URL(now).pathname !== new URL(awaited.at).pathname;
+  } catch {
+    return false;
+  }
+};
+/** A place by the name a visitor knows it by: this site's own two, or a world's address. */
+const nameOf = (at: string): string => {
+  const u = new URL(at, location.href);
+  if (u.origin !== location.origin) return u.host;
+  return u.pathname === MAIN_PLACE_PATH ? MAIN_PLACE_TITLE : u.pathname === "/walk/" ? "your room" : "BitPortal";
+};
+/** Where Back goes from a place that is still opening: the last one that came up, or the room; null where that is it. */
+const backFrom = (at: string): string | null => {
+  const place = (a: string): string => {
+    const u = new URL(a, location.href);
+    return u.origin + u.pathname;
+  };
+  return [lastProven, "/walk/"].find((to) => place(to) !== place(at)) ?? null;
+};
+/**
+ * The place they went to is taking its time: say which, and give the way back. Over the whole view once the page they
+ * left has gone, since what is there then is blank; and until then only a line, so the room or the crossing's own
+ * picture stays in sight.
+ */
+const sayOpening = (): void => {
+  if (!awaited) return;
+  const still = leavingStill();
+  covered(`Still opening ${nameOf(awaited.at)}…`, backFrom(awaited.at) !== null, still);
+  if (still) awaited.slow = setTimeout(sayOpening, 250);
 };
 
 /**
@@ -193,9 +244,11 @@ function leaveUsage(): void {
   usage?.stop();
   usage = undefined;
 }
-const covered = (words: string, back: boolean): void => {
+const covered = (words: string, back: boolean, line = false): void => {
   leaveUsage();
-  coverWords.textContent = words;
+  // Said once: a line said again as the page behind it changes isn't read out twice.
+  if (coverWords.textContent !== words) coverWords.textContent = words;
+  cover.classList.toggle("line", line);
   coverBack.hidden = !back;
   cover.hidden = false;
 };
@@ -203,9 +256,14 @@ const uncover = (): void => {
   cover.hidden = true;
 };
 coverBack.addEventListener("click", () => {
+  const to = (awaited && backFrom(awaited.at)) ?? lastProven;
   uncover();
   cleared = false;
-  sendFrame(lastProven);
+  if (unheard) clearTimeout(unheard);
+  unheard = null;
+  // Waited for as any place is, in place of the one they gave up on: that one is never gone to now.
+  await_(to.startsWith("/") ? ROOM_PLAIN : to, to);
+  sendFrame(to);
 });
 /** What came into the frame isn't a world BitPortal shows: cleared, said, and the way back. */
 const notShown = (): void => {
@@ -446,7 +504,7 @@ addEventListener("message", (e: MessageEvent) => {
     // By where it really leads: a local copy stands for its world (`mayShow`, as every other way into the frame).
     void mayShow(real).then((may) => {
       if (!may) return leave(to, "not one this page shows");
-      await_(to);
+      await_(to, real);
       sendFrame(to, replace);
     });
   } else if (said.nswp === "whole" && e.origin === location.origin && typeof said.to === "string") {
@@ -484,7 +542,8 @@ view.addEventListener("load", () => {
     // The frame, cleared by this page: nothing to prove.
   } else {
     // Not yet proven: covered until it says where it is.
-    covered("Opening…", false);
+    if (awaited) covered(`Opening ${nameOf(awaited.at)}…`, backFrom(awaited.at) !== null);
+    else covered("Opening…", false);
     unheard = setTimeout(() => {
       unheard = null;
       forgetWhere();
@@ -500,7 +559,8 @@ view.addEventListener("load", () => {
   // Its page has loaded, so it has had its chance to say so: a little longer, and then the ordinary way.
   if (awaited) {
     clearTimeout(awaited.timer);
-    awaited.timer = setTimeout(giveUp, HELLO_MS);
+    clearTimeout(awaited.slow);
+    awaited.timer = setTimeout(() => giveUp(`its page loaded and didn't say it came up within ${HELLO_MS / 1000} s`), HELLO_MS);
   }
 });
 
@@ -596,7 +656,7 @@ const openPanel = (origin: string, mode: PanelMode): void => {
   });
 };
 void begin().then((first) => {
-  await_(first.startsWith("/") ? ROOM_PLAIN : first);
+  await_(first.startsWith("/") ? ROOM_PLAIN : first, first);
   sendFrame(first);
   // Only in a build that has the menu: with it off, none of this is in the page at all.
   if (SHELL_MENU) {
@@ -635,7 +695,7 @@ void begin().then((first) => {
           // Opened to sign in (the landing's Sign in), or for their look or agents: the move question waits.
           cameFor: cameFor(first),
           goMain: () => {
-            await_(ROOM_PLAIN);
+            await_(ROOM_PLAIN, MAIN_PLACE_PATH);
             sendFrame(MAIN_PLACE_PATH);
           },
           atRoom: () => !!lastHere && lastHere.origin === location.origin && typeof (lastHere.data as { at?: unknown }).at === "string" && (lastHere.data as { at: string }).at.startsWith("/walk/"),

@@ -30,13 +30,17 @@ export function signInCard(o: { host: string; signIn(): void; notNow(): void }):
     sheet.close();
   });
   not.addEventListener("click", () => sheet.close());
+  // Its keys are its own: none walks them about the room behind it, and Escape puts the card away without bringing the
+  // menu up as well. Heard at the window, since a key goes to the page itself when nothing in the card has the focus.
+  // What a key does by itself (Enter on a button, Tab, Escape) is the browser's, and still happens.
+  const keepKeys = (e: KeyboardEvent): void => e.stopImmediatePropagation();
+  addEventListener("keydown", keepKeys, true);
   // Escape and the browser's own way of closing it are "Not now" too.
   sheet.addEventListener("close", () => {
+    removeEventListener("keydown", keepKeys, true);
     sheet.remove();
     if (!pressed) o.notNow();
   });
-  // Its keys are its own: none of them walks them about the room behind it.
-  sheet.addEventListener("keydown", (e) => e.stopPropagation());
   const actions = document.createElement("div");
   actions.className = "actions";
   actions.append(go, not);

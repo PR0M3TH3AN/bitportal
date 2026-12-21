@@ -294,6 +294,18 @@ const leaveShown = await until(() => hud.getByRole("button", { name: /^Leave/ })
 const joinShown = await hud.getByRole("button", { name: /^Join/ }).first().isVisible().catch(() => false);
 check("arriving in a world under the shell, the visitor is in its room: Leave on the bar, no Join, the microphone off", !!inRoom && !!leaveShown && !joinShown && (inRoom.mic === undefined || inRoom.mic === false || inRoom.micOn === false), { inRoom, leaveShown, joinShown });
 
+// ---- A new visitor at a desk looks with the mouse (kit 0.170.1), and their first key gives the world the mouse: from
+// then on nothing here can be pressed with it until they press M or Escape. Tried further down. Until then this visitor
+// goes the casual way, chosen before any key, while the mouse is still theirs.
+const mouseLook = () => world().evaluate(() => { const f = window.__nswpTest?.fps; const v = typeof f === "function" ? f() : f; return v?.enabled === true; });
+const deskRow = () => hud.getByRole("button", { name: /^Desk controls: / }).first();
+check("fresh desk starts with mouse-look enabled", await until(mouseLook, 6000), await mouseLook());
+await openSheet();
+await goTab("Moving");
+await press(deskRow());
+check("Casual turns off mouse-look and is remembered", await until(async () => !(await mouseLook()), 6000) && (await page.evaluate(() => localStorage.getItem("bitportal:fps"))) === "0", await mouseLook());
+await press(hud.getByRole("button", { name: "Close", exact: true }));
+
 // ---- 17.2 (1): a press on the bar acts, and the world goes on hearing keys with no press on the view
 await page.keyboard.down("w");
 const before1 = await worldKeys();
@@ -328,6 +340,8 @@ check("closed by its own Close: the frame has the keys", await holds(async () =>
 await openSheet();
 const tabs = [];
 // Round the tabs with the keyboard's own arrow, from the one that has the keys, reading which is chosen each time.
+// (Reached by the keys: the bar may still be scrolled along to the tab chosen before, with Travel off its end.)
+await goTab("Travel");
 await press(tab("Travel"));
 for (let n = 0; n < 24; n++) {
   const name = await hud.locator('[role="tab"][aria-selected="true"]:visible').first().innerText({ timeout: 15000 }).then((t) => t.trim()).catch(() => "");
@@ -344,14 +358,20 @@ await page.screenshot({ path: join(SHOTS, "shell-menu-sheet.png") });
 
 // ---- how they move at a desk, chosen in this page's menu, reaches the world (kept under the room's own name)
 await goTab("Moving");
-const mouseLook = () => world().evaluate(() => { const f = window.__nswpTest?.fps; const v = typeof f === "function" ? f() : f; return v?.enabled === true; });
-const deskRow = () => hud.getByRole("button", { name: /^Desk controls: / }).first();
-check("fresh desk starts with mouse-look enabled", await until(mouseLook, 6000), await mouseLook());
-await press(deskRow());
-check("Casual turns off mouse-look and is remembered", await until(async () => !(await mouseLook()), 6000) && (await page.evaluate(() => localStorage.getItem("bitportal:fps"))) === "0", await mouseLook());
 const wasOn = await mouseLook();
 await press(deskRow());
 check("'Desk controls' pressed in this page's menu turns the world's own mouse-look on, and keeps it under the room's name", !wasOn && (await until(mouseLook, 6000)) && (await page.evaluate(() => localStorage.getItem("bitportal:fps"))) === "1", { before: wasOn, after: await mouseLook(), kept: await page.evaluate(() => localStorage.getItem("bitportal:fps")) });
+// With it on, a key gives the world the mouse; the menu's own key gives it back, with the menu up.
+const mouseTaken = () => world().evaluate(() => document.pointerLockElement !== null);
+for (const key of ["m", "Escape"]) {
+  await press(hud.getByRole("button", { name: "Close", exact: true }));
+  await page.keyboard.press("w");
+  check(`mouse-look on: a key gives the world the mouse (before ${key})`, await until(mouseTaken, 6000), await mouseTaken());
+  await page.keyboard.press(key);
+  check(`and ${key} gives it back, with the menu up`, (await until(sheetOpen, 6000)) && !(await mouseTaken()), { sheetOpen: await sheetOpen(), taken: await mouseTaken() });
+  await openSheet();
+  await goTab("Moving");
+}
 // And back, so the rest of the trial is at a desk the casual way.
 await press(deskRow());
 check("pressed again, the world's mouse-look is off", await until(async () => !(await mouseLook()), 6000), { after: await mouseLook(), kept: await page.evaluate(() => localStorage.getItem("bitportal:fps")) });
