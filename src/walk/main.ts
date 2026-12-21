@@ -2451,11 +2451,12 @@ async function start(): Promise<void> {
    * allows only at a press on this page, or in a headset; and where they closed it without signing in.
    */
   const signInOnArrival = async (): Promise<void> => {
-    // The page that keeps the screen says a moment after this page does whether it can show the panel.
-    for (const end = Date.now() + 4000; !panelHere() && Date.now() < end; ) await new Promise((done) => setTimeout(done, 100));
-    if (panelHere() && !renderer.xr.isPresenting) {
+    // Outside the page that keeps the screen (BitBrowser, a plain tab) no panel can come: the menu, at once.
+    if (inShell() && !renderer.xr.isPresenting) {
       controls.say(`Opening ${signInHost()}…`);
-      if (await signIn()) return void chooseAgain("after a press of theirs");
+      // That page says a moment after this one does whether it can show the panel.
+      for (const end = Date.now() + 4000; !panelHere() && Date.now() < end; ) await new Promise((done) => setTimeout(done, 100));
+      if (panelHere() && (await signIn())) return void chooseAgain("after a press of theirs");
     }
     hud.setOpen(true, "you");
   };

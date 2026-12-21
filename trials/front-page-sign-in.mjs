@@ -4,6 +4,8 @@
 //   - closed without signing in, the menu is on You with "Sign in" first, bright, and saying neither On nor Off, and no
 //     "Your account", "Your files" or "Your purchases" there;
 //   - a link to /walk/#you with no press on this site's page brings up the menu, never the panel;
+//   - in a tab without the page that keeps the screen (as BitBrowser is), where no panel can come, the same press opens
+//     the menu on You as soon as the room is up, with no wait and no window;
 //   - loading the page again after the press doesn't bring the panel back.
 // BitLogin is stood in (its panel says it is up and closes at Escape); nothing is fetched from anywhere else. It can't
 // show BitLogin's own page, or anyone signing in.
@@ -108,6 +110,21 @@ const walk = async (name, how) => {
   check(`${name}: a link alone brings up the menu`, await until(() => sheetUp(linked), 15000));
   await linked.waitForTimeout(5000);
   check(`${name}: and never the panel`, !(await panelUp(linked)));
+
+  const plain = await ctx.newPage();
+  const windows = [];
+  plain.on("popup", (p) => windows.push(p.url()));
+  await plain.goto(`${PORTAL}/?plain=1`, { timeout: 60000 });
+  const plainNotice = plain.locator("dialog.notice[open] button").last();
+  if (await plainNotice.isVisible().catch(() => false)) await plainNotice.click();
+  const plainLink = plain.locator("#account-link");
+  await (how.hasTouch ? plainLink.tap() : plainLink.click());
+  await until(() => plain.evaluate(() => window.__bitportalTest?.state?.ready === true), 90000);
+  const upAt = Date.now();
+  const plainMenu = await until(() => sheetUp(plain), 10000);
+  const took = Date.now() - upAt;
+  check(`${name}: with no page that keeps the screen, the menu comes with the room, not after a wait`, plainMenu && took < 2500, { plainMenu, took, at: plain.url() });
+  check(`${name}: and no window or panel is tried`, windows.length === 0 && (await plain.locator(".shell-panel").count()) === 0, windows);
   check(`${name}: nothing went wrong on the page`, errors.length === 0, errors);
   check(`${name}: nothing was asked of anywhere else`, elsewhere.size === 0, [...elsewhere]);
   await ctx.close();
