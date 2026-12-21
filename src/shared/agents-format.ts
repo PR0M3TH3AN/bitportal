@@ -107,6 +107,22 @@ export interface AgentTurn {
   command: boolean;
   /** A reply he stopped (D337). */
   interrupted: boolean;
+  /** Who started the turn this reply answers, when it wasn't his typing (nswp-agents D354). */
+  by?: AgentStarter;
+}
+/** Another session's message (with the name its app gave it), a background task that ended, or the app itself. */
+export type AgentStarter = { by: "agent"; name?: string } | { by: "task" } | { by: "app" };
+export function readStarter(v: unknown): AgentStarter | undefined {
+  const o = v as Record<string, unknown> | null;
+  if (!o || typeof o !== "object") return undefined;
+  if (o.by === "task" || o.by === "app") return { by: o.by };
+  if (o.by !== "agent") return undefined;
+  const name = plainWords(o.name, 60);
+  return name ? { by: "agent", name } : { by: "agent" };
+}
+/** The small line above such a reply. */
+export function starterWords(s: AgentStarter): string {
+  return s.by === "agent" ? `From ${s.name ?? "another agent"}` : s.by === "task" ? "After a background task finished" : "Started by the app";
 }
 export type AgentInteraction = {
   id: string; expires: number; kind: "question" | "permission"; title: string;
@@ -363,7 +379,8 @@ export function readMessages(c: Record<string, unknown>): HostMessages | null {
     const when = Number.isFinite(ms) ? ms : askedAt;
     if (words || steps.length || asks)
       turns.push({ who: t.who,
-        ...(t.who==="user" && !t.command && (t.via==="queued" || t.via==="steered") ? {via:t.via} : {}), ...(t.who === "agent" && words && ms > 0 ? { replyMs: ms } : {}), at: Number.isFinite(when) ? Math.floor(when / 1000) : 0, words, cut: count(t.cut, 1e9), steps, asks, command: t.who === "user" && t.command === true, interrupted: t.who === "agent" && t.interrupted === true });
+        ...(t.who==="user" && !t.command && (t.via==="queued" || t.via==="steered") ? {via:t.via} : {}), ...(t.who === "agent" && words && ms > 0 ? { replyMs: ms } : {}), at: Number.isFinite(when) ? Math.floor(when / 1000) : 0, words, cut: count(t.cut, 1e9), steps, asks, command: t.who === "user" && t.command === true, interrupted: t.who === "agent" && t.interrupted === true,
+        ...(t.who === "agent" && readStarter(t.by) ? { by: readStarter(t.by) } : {}) });
   }
   const state = c.state === "working" || c.state === "asks" || c.state === "idle" || c.state === "stopped" || c.state === "unknown" ? c.state : null;
   const valid = (v: unknown): v is string => typeof v === "string" && /^[a-zA-Z0-9][a-zA-Z0-9_.:-]{0,79}$/.test(v);

@@ -59,6 +59,7 @@
 #lines article { white-space: pre-wrap; overflow-wrap: anywhere; margin-bottom: 25px; }
 #lines article.user, #lines article.you { width: fit-content; max-width: 93%; background: #172530; margin-left: auto; padding: 10px 15px; clip-path: var(--notch); }
 #lines article.note { color: var(--quiet); font-size: 15px; }
+#lines article.note.starter { font-size: 13px; margin-bottom: 6px; }
 #threads .message-heading { display:flex; flex-wrap:wrap; align-items:baseline; gap:0 10px; margin-bottom:4px; color:var(--quiet); }
 #threads .message-heading time { order:1; font-size:14px; font-variant-numeric:tabular-nums; white-space:normal; }
 #lines .message-heading b { font-size:15px; }

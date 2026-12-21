@@ -737,7 +737,7 @@ export function threads(agents: Agents, settings: () => void, root: Document | S
     const nextDocuments = new Map<string, HTMLElement[]>();
     for (const line of lines) {
       const row = document.createElement("article");
-      row.className = line.who;
+      row.className = line.starter ? "note starter" : line.who;
       row.dataset.key = line.key;
       if (line.replyMs) {
         row.dataset.reply = String(line.replyMs);
@@ -749,6 +749,7 @@ export function threads(agents: Agents, settings: () => void, root: Document | S
       author.textContent = route || (line.who === "agent" ? provider(s) : line.who === "note" ? "Computer" :
         line.sent === "waiting" ? "You · awaiting confirmation" : line.sent === "here" ? "You" : line.command ? "Command" : "Sent in");
       if (line.who === "note" && line.text.startsWith("↳ Subagent")) author.textContent = "Subagent";
+      if (line.starter) author.textContent = "Turn";
       const {text: said, seal} = splitFile(line.text);
       // An agent's request (nswp-agents D346): its own words, shown as a request that does nothing until Approve.
       const asked = line.who === "agent" && !seal ? readRequest(said) : null;
