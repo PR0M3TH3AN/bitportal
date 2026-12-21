@@ -258,7 +258,9 @@ the same check runs there (`docs/plans/airlock-in-vr.md`, step 2):
   are its switches: whether to block people you blocked elsewhere, whether to
   stay in the room (and keep the microphone on, only with it), "Skip this
   screen next time" and "Always stop here". Where there is more than one way
-  to go there is "Go as": by name, wearing your look, or plain. It has Back
+  to go there is "Go as": by name, wearing your look, or plain ("no look and
+  no name" where there is a name to leave; "a different figure every visit"
+  for a guest, who has none). It has Back
   and Go, and a three-second countdown to a world you ticked to skip, which
   stops while you change anything.
 - "More about this place" is the card's page (step 3): the address, what the
