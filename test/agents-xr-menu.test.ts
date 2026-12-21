@@ -184,3 +184,28 @@ it("checks a suggestion again before copying it to the draft and never executes 
   expect(controls.letters.view().suggestion).toBe("");
   expect(send).not.toHaveBeenCalled();
 });
+
+it("never drops the selected Agents section while refreshing or changing pages",async()=>{
+  const {controls,tab,press}=fixture();
+  const missing=vi.fn();
+  const stop=controls.subscribe(()=>{
+    if (!controls.view().sections.some(section=>section.id==="agents")) missing();
+  });
+  tab.refresh();
+  await press("Codex");
+  await press("Thread 0");
+  await press("Threads");
+  await press("Computers");
+  await press("Threads");
+  stop();
+  expect(missing).not.toHaveBeenCalled();
+});
+
+it("refreshes a stable thread list with one section update and one batch of rows",()=>{
+  const {controls,tab}=fixture();
+  const update=vi.fn();
+  const stop=controls.subscribe(update);
+  tab.refresh();
+  stop();
+  expect(update.mock.calls.length).toBeLessThanOrEqual(2);
+});

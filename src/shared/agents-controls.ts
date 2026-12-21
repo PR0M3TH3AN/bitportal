@@ -393,8 +393,17 @@ export function addAgentsControls(controls: Controls, o: AgentsTabOptions): Agen
   }) : null;
   const drafts = xrDrafts(a,()=>refresh(),message=>controls.say(message));
   const refresh = (): void => {
-    for (const x of shown) controls.remove(x);
-    shown = [];
+    const next: UiAction[] = [];
+    draw(next);
+    // Updating each row separately redraws the entire wrist canvas for every
+    // button. Keep rows in order, replacing the unchanged prefix in place.
+    let keep = 0;
+    while (keep < shown.length && shown[keep] === next[keep]?.id) keep++;
+    for (let i=keep; i<shown.length; i++) controls.remove(shown[i]);
+    shown = next.map(x=>x.id);
+    if (next.length) controls.add(...next);
+  };
+  const draw = (next: UiAction[]): void => {
     const me = o.pubkey();
     if (me !== wasMe || !o.allowed() || quiet() || o.again?.()) {
       deleting = "";
@@ -474,7 +483,9 @@ export function addAgentsControls(controls: Controls, o: AgentsTabOptions): Agen
         if (xr && me && !quiet() && o.allowed() && !o.again?.()) {
           if (settings) return "Computers · " + shortNpub(me);
           if (toolsVisible && open) return a.session(open.host,open.session)?.title || "Untitled thread";
-          return machine ? views[0]?.host.name || "Threads" : "";
+          // The console repaints synchronously when each old row is removed.
+          // Keep the tab mounted through that gap or it falls back to Travel.
+          return views.length===1 ? "Threads · "+(views[0].state?.host || views[0].host.name) : "Threads · All computers";
         }
         return said && me ? `${said} Signed in as ${shortNpub(me)}.` : said;
       },
@@ -483,12 +494,10 @@ export function addAgentsControls(controls: Controls, o: AgentsTabOptions): Agen
     // while they are in one, and back when they aren't, with nothing to draw again.
     const away = (): boolean => quiet() || (!!o.elsewhere && o.presenting());
     const add = (...actions: UiAction[]): void => {
-      for (const x of actions) shown.push(x.id);
-      controls.add(...actions.map((x) => ({ section: id, ...x, hidden: () => away() || (x.hidden?.() ?? false) })));
+      next.push(...actions.map((x) => ({ section: id, ...x, hidden: () => away() || (x.hidden?.() ?? false) })));
     };
     if (o.elsewhere) {
-      shown.push(`${id}-elsewhere`);
-      controls.add({ id: `${id}-elsewhere`, section: id, kind: "line", icon: "help", label: o.elsewhere, hidden: () => quiet() || !o.presenting(), act: () => {} });
+      next.push({ id: `${id}-elsewhere`, section: id, kind: "line", icon: "help", label: o.elsewhere, hidden: () => quiet() || !o.presenting(), act: () => {} });
     }
     // Held for less than BitPortal now asks: You's own "Allow" press, here too, so Agents is never a dead end.
     if (o.again?.() && o.allowAgain)
@@ -519,7 +528,7 @@ export function addAgentsControls(controls: Controls, o: AgentsTabOptions): Agen
     else if (voiceRows) return add(...voiceRows);
     const launchButton = () => {
       if (launch && o.presenting() && !offer && !review && views.length) add({
-        id:id+"-new", icon:"chat", label:"New thread", tone:"primary", act:()=>launch.begin(me),
+        id:id+"-new", icon:"chat", label:"New thread", tone:xr ? "normal" : "primary", act:()=>launch.begin(me),
       });
     };
     if (xr) {

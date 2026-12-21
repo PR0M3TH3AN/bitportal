@@ -1672,12 +1672,6 @@ async function headset(shelf) {
         await placeHands(now);
         await frames(3);
       }
-      const hover = await ev(()=>window.__bitportalTest.console.sheet.state.forward);
-      if (process.env.SHOTS) console.log("aim",label,hover);
-      if (label.startsWith("Agents ·") && hover && hover!=="sheet:tab:agents") {
-        await shootMenu("miss");
-        throw Error("Controller over "+hover+" before Agents press");
-      }
     }
     await ev(() => window.__bitportalTest.device.controllers.right.updateButtonValue("trigger", 1));
     await wait(150);
@@ -1733,10 +1727,10 @@ async function headset(shelf) {
   const agentsTab = (await until(async () => (await menu()).sections.find((t) => /^Agents · 1 needs you$/.test(t)) ?? null, 30000)) ?? "Agents";
   check("headset: the tab says one session needs the visitor", agentsTab === "Agents · 1 needs you", (await menu()).sections);
   for (let n = 0; n < 10 && !(await whereIs(agentsTab)); n++) await pressOnMenu("tabs-right");
-  await shootMenu("tabs");
   const tab = await pressOnMenu(agentsTab);
   check("headset: the Agents tab, pointed at and pressed", tab && !!(await until(async () => ((await menu()).section === "agents" ? true : null), 8000)), await menu());
   if ((await menu()).section!=="agents") throw Error("Agents never opened");
+  await shootMenu("all");
   const hasThread = async title => (await menu()).buttons.includes(title);
   check("headset: Codex directly filters out Claude", await pressOnMenu("Codex") &&
     await until(async()=>await hasThread(titles.cx) && !(await hasThread(titles.saved)),5000), await menu());
