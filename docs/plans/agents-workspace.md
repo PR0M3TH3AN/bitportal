@@ -476,4 +476,27 @@ Next architectural candidates from [T3 Code's glossary](https://github.com/pingd
 
 The full BitBrowser panel and the website run the same top-level `/agents/` page. They share the sidebar, dialogs, chat and composer. The panel uses the same controller target sizes as a landscape window of its size and uses the headset keyboard for dictation. The navigation bridge grants no permissions. BitBrowser owns the trusted origin strip and presents BitLogin approval separately. [Quick chat](../conversations.md) remains a limited fallback. The shell, Room and Cyberspace use the same thread markup from the build and the same controller in a shadow root inside the local menu. They reuse the menu's agent connection and signer. No other world is given a frame, chat data or native chooser port. Computers opens the original setup and advanced controls. Back to threads returns to chat. Account changes and unlink clear private content.
 
-The immersive controller menu is rendered by the kit. It shares provider, project, model and permission checks with the page, with a separate native picker. Its private keyboard supports 300 characters per field. New threads require a deliberate review and Start. A continuation transfers only reviewed words, with no automatic file or permission transfer. Desktop-only permissions still require their owning app.
+### In-world VR menu, December 21
+
+In Room and Cyberspace, the new kit can draw the same Agents workspace in the
+floating console. Select a thread on the left. Read the conversation on the
+right and use the composer below it. Point at the list or transcript and use
+the thumbstick to scroll just that area. Hide threads gives the conversation
+the full width. Show threads brings the list back. Computers opens setup.
+
+The panel uses the page's own chat controller and menu colors. Its controls
+stay local to BitPortal. The keyboard edits the current field. Done returns
+to the draft and Send remains a separate press. Pin view adds the current
+head direction and position to the next message only. Switching threads clears
+that pin. Wake still uses the computer's fixed prompt.
+
+New threads require deliberate review and Start. A continuation transfers only
+reviewed words. Files and permissions do not transfer automatically. Desktop
+permissions still require their owning app.
+
+With the new kit vendored in a verification checkout, run
+`npm run trial -- trials/agents.mjs --headset-only --require-workspace` with
+the paired runner. Add `--cyberspace` for the map entrance. Save the actual sheet using `SHOTS`. Older kits keep their
+original controls until the vendor update. A full panel test alone cannot
+verify the menu in a world. Keep release and physical Quest checks open in
+[the checklist](../TODO.md) until confirmed.

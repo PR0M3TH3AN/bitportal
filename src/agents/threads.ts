@@ -36,7 +36,8 @@ const label = (s: AgentSession) => s.title || "Untitled thread";
 const narrow = () => matchMedia("(max-width: 449px)").matches;
 
 /** BitBrowser's private panel. Only the host/session pair identifies a thread. Never use its title or folder. */
-export function threads(agents: Agents, settings: () => void, root: Document | ShadowRoot = document) {
+export function threads(agents: Agents, settings: () => void, root: Document | ShadowRoot = document,
+  xr?:{ capture():{label:string;text:string}; selection(value:unknown):void }) {
   const embedded = root !== document;
   const el = <T extends HTMLElement = HTMLElement>(id: string) => root.getElementById(id) as T;
   const button = (id: string) => el<HTMLButtonElement>(id);
@@ -126,6 +127,28 @@ export function threads(agents: Agents, settings: () => void, root: Document | S
   let filter = "all";
   let selected: { host: string; id: string; key: string; remote?: string } | null = null;
   const refreshChat = button("refresh-chat");
+  const pin=document.createElement("button"), wake=document.createElement("button");
+  let view:ReturnType<NonNullable<typeof xr>["capture"]> | undefined;
+  if (xr) {
+    pin.hidden=wake.hidden=true;
+    pin.textContent="Pin view";
+    pin.onclick=()=>{
+      if (!selected) return;
+      view=view ? undefined : xr.capture();
+      pin.setAttribute("aria-pressed",String(!!view));
+      pin.textContent=view ? "Remove view" : "Pin view";
+      hint=view ? "Next message includes "+view.label : "View removed.";
+      draw();
+    };
+    wake.textContent="Wake";
+    wake.onclick=async()=>{
+      const target=selected;
+      if (!target || !agents.session(target.host,target.id)?.can.includes("wake")) return;
+      const result=await agents.wake(target.host,target.id);
+      if (selected===target) {hint=result.said || "Sent.";draw();}
+    };
+    refreshChat.before(wake,pin);
+  }
   const cancelChat = pullRefresh(record, "bottom", refreshChat, async () => {
     if (selected && !agents.historyStatus?.(selected.host, selected.id)?.loading)
       await agents.open(selected.host, selected.id);
@@ -354,6 +377,11 @@ export function threads(agents: Agents, settings: () => void, root: Document | S
     cancelChat();
     cancelGroups();
     refreshChat.hidden = true;
+    xr?.selection(null);
+    view=undefined;
+    wake.hidden=pin.hidden=true;
+    pin.textContent="Pin view";
+    pin.setAttribute("aria-pressed","false");
     selected = null;
     interaction.clear();
     el("welcome").hidden=false;
@@ -395,11 +423,12 @@ export function threads(agents: Agents, settings: () => void, root: Document | S
     const key = host + "/" + s.id;
     selected = { host, id: s.id, key, remote: s.remote };
     refreshChat.hidden = false;
+    xr?.selection(selected);
     draft.value = drafts.get(key) ?? "";
     const saved = pendingFiles.get(key);
     if (saved) stage(saved);
     updateInk();
-    if (narrow()) showChat();
+    if (!xr && narrow()) showChat();
     void agents.open(host, s.id);
     draw();
     record.scrollTop = record.scrollHeight;
@@ -564,6 +593,11 @@ export function threads(agents: Agents, settings: () => void, root: Document | S
     const { host, id, key } = selected;
     const s = agents.session(host, id)!;
     const can = s.can.includes("send") && selected.remote === s.remote;
+    if (xr) {
+      wake.hidden=!s.can.includes("wake");
+      pin.hidden=!can;
+      pin.disabled=pending.has(key);
+    }
     el("title").textContent = label(s);
     el("title").title = label(s);
     const computer=agents.computers().find(v=>v.host.pubkey===host);
@@ -942,11 +976,13 @@ export function threads(agents: Agents, settings: () => void, root: Document | S
     const current = selected;
     const sameDraft = () => owner === account && selected === current && item === attachment;
     const active = () => sameDraft() && !!supportsFiles();
+    const pinned=view;
     const deliver = async () => {
-      let words = value;
+      let words=pinned ? value+"\n\n"+pinned.text : value;
+      if (words.length>AGENTS_MOST_TEXT) return {ok:false,said:"Shorten the message to include your view."};
       if (item) {
         if (!account || !active()) return { ok:false, said:"Reconnect or update this computer to send files." };
-        if (value.length > AGENTS_MOST_TEXT-2000) return { ok:false, said:"Shorten the message to leave room for the attachment." };
+        if (words.length > AGENTS_MOST_TEXT-2000) return { ok:false, said:"Shorten the message to leave room for the attachment." };
         if (await askFor("agent-files") !== "allowed") return { ok:false, said:"File sharing needs BitLogin permission. Try Send again." };
         const vault = await quietVault(account);
         // A background refresh can disconnect the relay while BitLogin is
@@ -969,7 +1005,7 @@ export function threads(agents: Agents, settings: () => void, root: Document | S
           if (!active()) throw Error();
           uploading = undefined;
           envelope = tail;
-          words = [value,tail].filter(Boolean).join("\n\n");
+          words = [words,tail].filter(Boolean).join("\n\n");
         } catch { return { ok:false, said:"Couldn’t confirm a temporary upload. Message not sent." }; }
       }
       return agents.send(host, id, words, choice || undefined,steer || undefined);
@@ -993,6 +1029,11 @@ export function threads(agents: Agents, settings: () => void, root: Document | S
     if (result.ok) {
       if (!item) receipt = value.trim();
       turn = "";
+    }
+    if (result.ok && pinned && pinned===view && current===selected) {
+      view=undefined;
+      pin.textContent="Pin view";
+      pin.setAttribute("aria-pressed","false");
     }
     if (result.ok && draft.value === value) draft.value = "";
     if (result.ok && item && item === attachment) removeFile();

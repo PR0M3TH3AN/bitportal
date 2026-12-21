@@ -1679,18 +1679,48 @@ async function start(): Promise<void> {
   facts.presenting = () => renderer.xr.isPresenting;
   // Keep the selected thread and scroll position while the keyboard covers its console.
   let typingInConsole = false;
-  const xrConsole = createConsole(controls, {
-    renderer, rig,
-    ask: async (options) => {
-      if (!panels || panels.keyboard.open) return null;
-      typingInConsole = true;
-      try {
-        return await panels.keyboard.ask(options);
-      } finally {
-        typingInConsole = false;
-      }
+  const consoleAsk = async (options: Parameters<Panels["keyboard"]["ask"]>[0]) => {
+    if (!panels || panels.keyboard.open) return null;
+    typingInConsole = true;
+    try {
+      return await panels.keyboard.ask(options);
+    } finally {
+      typingInConsole = false;
+    }
+  };
+  let xrAgents:ReturnType<typeof import("./agentsPanel.js").agentsPanel> | undefined;
+  let loadingAgents=false;
+  // Keep the heavy chat module out of world startup. On a current console
+  // reserve the final footprint before the download so no old controls flash.
+  const openingAgents:import("nswp-sdk/ui").WorldSheet & {
+    press(id:string):void; scroll(x:number,y:number,delta:number):void;
+  }={
+    key:"agents-loading",width:1120,height:738,press(){},scroll(){},
+    draw(g) {
+      g.fillStyle="#0a121a";g.fillRect(0,0,1120,738);
+      g.font="600 18px system-ui";g.fillStyle="#58efb3";
+      g.fillText("Opening Agents…",36,70);g.fillText("Close  ×",1026,31);
+      return {fixed:[{id:"close",label:"Close",x:1010,y:1,w:108,h:46}],
+        rows:[],viewport:{y:0,h:738},content:738};
     },
-  });
+  };
+  let failedAgents=false;
+  const localPanel=(section:string)=>{
+    if (section!=="agents" || !renderer.xr.isPresenting) return;
+    if (failedAgents) return;
+    if (!xrAgents && !loadingAgents) {
+      loadingAgents=true;
+      void import("./agentsPanel.js").then(({agentsPanel})=>{
+        xrAgents=agentsPanel({
+          agents:agentsHere.agents, controls, ask:consoleAsk, account:()=>agentsMe(goesAsGuest()),
+          allowed:agentsHere.allowed, capture:captureAgentView,
+          visible:()=>!document.hidden && renderer.xr.isPresenting && xrConsole.open && xrConsole.section==="agents",
+        });
+      }).catch(()=>{ failedAgents=true; controls.letters.touch(); });
+    }
+    return xrAgents?.sheet ?? openingAgents;
+  };
+  const xrConsole = createConsole(controls, { renderer, rig, ask: consoleAsk, ...{localPanel} });
   keptInSight.push(xrConsole.group);
   scene.add(xrConsole.group);
   hooks.console = xrConsole;
@@ -2507,9 +2537,7 @@ async function start(): Promise<void> {
   });
   // Agents (agents-home.ts): the sessions on their computers, in this room's menu, so in a headset too: the kit's
   // console draws the tab, and a session's conversation is its letters view.
-  const agentsHere = homeAgents({
-    controls,
-    captureView: () => captureView(renderer.xr.isPresenting ? renderer.xr.getCamera() : camera,
+  const captureAgentView = () => captureView(renderer.xr.isPresenting ? renderer.xr.getCamera() : camera,
       location.pathname === "/walk/cyberspace/" ? "Cyberspace" : "Room", renderer.xr.isPresenting,
       aimable().filter(mesh => byMesh.get(mesh)?.door?.view === mesh), hit => {
         if (!hit.uv) return;
@@ -2517,13 +2545,16 @@ async function start(): Promise<void> {
         const y = hit.uv.y * DOOR_H - (DOOR_H - DOOR_W / 2);
         if (y > 0 && Math.hypot(x, y) > DOOR_W / 2) return;
         return byMesh.get(hit.object)?.door?.entry.id;
-      }),
+      });
+  const agentsHere = homeAgents({
+    controls,
+    captureView: captureAgentView,
     // BitPortal's own client's account, as on every page (agents-home.ts, `agentsMe`): the key Agents seals with.
     me: () => agentsMe(goesAsGuest()),
     signIn: () => signInHere(),
     relays: () => settings.relays,
     presenting: () => renderer.xr.isPresenting,
-    ask: (title, value) => (panels ? panels.keyboard.ask({ title, value, maxLength: 300 }) : Promise.resolve(null)),
+    ask: (title, value, draftLimit) => consoleAsk({ title, value, maxLength: draftLimit ?? 300, multiline: !!draftLimit }),
     xrAgentsVisible: () => renderer.xr.isPresenting && xrConsole.open && xrConsole.section === "agents",
     // Under the shell at a desk, the shell's menu has Agents over every world: this room's then shows it in a headset.
     quiet: () => inShell() && !renderer.xr.isPresenting,
@@ -2535,7 +2566,7 @@ async function start(): Promise<void> {
       agentsHere.agents.looking();
   }, 1000);
   renderer.xr.addEventListener("sessionstart", () => agentsHere.again());
-  renderer.xr.addEventListener("sessionend", () => agentsHere.again());
+  renderer.xr.addEventListener("sessionend", () => { xrAgents?.hide(); agentsHere.again(); });
   // Their bag (NSWP-17): looked through and changed here, at home, and the one thing they hold is taken from it.
   // Whose bag: who is signed in, or, where nobody is, this browser's guest account (BitLogin's), whose bag is its own.
   const bagKey = (): string | null => (signedInKey ? (goesAsGuest() ? null : signedInKey) : guestKey);
@@ -3605,6 +3636,7 @@ async function start(): Promise<void> {
     xrConsole.aim(pointed?.onConsole ?? null);
     crossing.aim(pointed?.onCard ?? null);
     panels!.aim(pointed?.onPanel ?? null);
+    xrAgents?.tick();
     xrConsole.update(dt, camera, renderer.xr.isPresenting);
     // The console's own button sits where the keyboard comes up, and shows through it: away while typing.
     if (panels!.keyboard.open) xrConsole.group.visible = false;

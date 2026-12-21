@@ -1,0 +1,232 @@
+import {expect, it, vi} from "vitest";
+import {createControls} from "nswp-sdk/ui";
+import type {Agents} from "../src/shared/agents.js";
+import {addAgentsControls} from "../src/shared/agents-controls.js";
+
+function fixture() {
+  const controls = createControls({title:"Cyberspace"});
+  const host="b".repeat(64);
+  const state={owner:"a".repeat(64),allowed:true,addedAt:1,steerTurn:"turn1",suggestion:""};
+  const sessions=Array.from({length:7},(_,i)=>({
+    id:"f1111111-1111-4111-8111-11111111111"+i, kind:i===1 ? "claude" : "codex", where:"runner", can:["send","wake"],
+    title:"Thread "+i, folder:"Portal", state:i===0 ? "working" : "idle",updated:100-i,
+    preview:i===0 ? "**Building** the map" : "Check the sky",
+  }));
+  const ask=vi.fn<(title:string,value:string,limit?:number)=>Promise<string|null>>().mockResolvedValue(null);
+  const send=vi.fn().mockResolvedValue({ok:true,said:"Sent."});
+  const open=vi.fn();
+  const lines: {who:string; key:string; text:string; at:number}[]=[];
+  const agents={
+    computers:()=>[{host:{pubkey:host,owner:state.owner,name:"Desk",addedAt:state.addedAt},
+      state:{sessions,host:"Desk",missing:{}}}],
+    session:(_:string,id:string)=>sessions.find(x=>x.id===id),
+    detail:()=>({model:"standard",models:["standard","small"],steerTurn:state.steerTurn,suggestion:state.suggestion}),
+    send, open, onChange:vi.fn(),start:vi.fn(),close:vi.fn(),asking:()=>0,asks:()=>null,
+    offers:()=>[],lines:()=>lines,earlier:()=>false,looking:vi.fn(),
+  } as unknown as Agents;
+  const tab=addAgentsControls(controls,{agents,pubkey:()=>state.owner,allowed:()=>state.allowed,
+    allow:()=>"",now:()=>100000,presenting:()=>true,ask});
+  const items=()=>controls.view().sections.find(x=>x.id==="agents")!.items;
+  const find=(label:string)=>items().find(x=>x.label===label);
+  const press=async(label:string)=>{
+    const action=find(label);
+    expect(action,label).toBeDefined();
+    expect(controls.run(action!.id)).toBe(true);
+    await Promise.resolve();
+    await Promise.resolve();
+  };
+  return {controls,send,open,ask,tab,find,press,state,host,lines};
+}
+
+it("shows the site's recent five and clean previews, combines provider, activity and editable search",async()=>{
+  const {press,find,ask,send}=fixture();
+  expect(find("Thread 0")?.detail).toContain("Building the map");
+  expect(find("Thread 5")).toBeUndefined();
+  await press("Show all recent");
+  expect(find("Thread 6")).toBeDefined();
+  await press("Show fewer");
+  await press("Claude");
+  await press("All activity");
+  expect(find("Thread 1")).toBeUndefined();
+  expect(find("Thread 0")).toBeUndefined();
+  expect(find("Claude")?.on).toBe(true);
+  await press("Codex");
+  expect(find("Thread 0")).toBeDefined();
+  ask.mockResolvedValueOnce("sky");
+  await press("Search threads");
+  expect(find("Thread 0")).toBeUndefined();
+  ask.mockResolvedValueOnce("map");
+  await press("Search threads");
+  expect(ask).toHaveBeenLastCalledWith("Search threads","sky");
+  expect(find("Thread 0")).toBeDefined();
+  await press("Clear search");
+  expect(find("Working")).toBeDefined();
+  expect(send).not.toHaveBeenCalled();
+});
+
+it("keeps the selected conversation, model and unsent text while browsing, then sends only to that thread",async()=>{
+  const {controls,press,find,ask,send,open,host}=fixture();
+  await press("Thread 0");
+  await press("Model");
+  await press("small");
+  expect(find("Model")?.detail).toBe("small");
+  ask.mockResolvedValueOnce("Review it");
+  await press("Draft message");
+  await press("Threads");
+  expect(find("Thread 0")?.detail).toContain("Draft");
+  await press("Claude");
+  expect(controls.letters.view().with).toBe("Thread 0");
+  await press("Thread tools");
+  expect(open).toHaveBeenCalledTimes(1);
+  expect(find("Model")?.detail).toBe("small");
+  expect(find("Edit draft")?.detail).toBe("Review it");
+  await press("Threads");
+  await press("Thread 1");
+  expect(find("Edit draft")).toBeUndefined();
+  await press("Threads");
+  await press("All");
+  await press("Thread 0");
+  expect(send).not.toHaveBeenCalled();
+  await press("Model");
+  await press("small");
+  await press("Send draft");
+  expect(send).toHaveBeenCalledExactlyOnceWith(host,"f1111111-1111-4111-8111-111111111110","Review it","small",undefined);
+  expect(find("Edit draft")).toBeUndefined();
+});
+
+it("keeps the draft on a stale turn, supports Queue and won't submit twice",async()=>{
+  const {press,ask,find,state,tab,send,host}=fixture();
+  await press("Thread 0");
+  await press("Steer");
+  ask.mockResolvedValueOnce("Please check");
+  await press("Draft message");
+  state.steerTurn="turn2";
+  tab.refresh();
+  await press("Steer with draft");
+  expect(send).not.toHaveBeenCalled();
+  await press("Queue");
+  send.mockReturnValueOnce(new Promise(()=>{}));
+  await press("Send draft");
+  expect(find("Send draft")).toBeUndefined();
+  expect(send).toHaveBeenCalledExactlyOnceWith(host,"f1111111-1111-4111-8111-111111111110","Please check",undefined,undefined);
+});
+
+it.each(["account","unlink","permission"])("drops private drafts on %s changes",async(change)=>{
+  const {press,ask,state,tab,find,send}=fixture();
+  await press("Thread 0");
+  ask.mockResolvedValueOnce("Private draft");
+  await press("Draft message");
+  expect(find("Edit draft")?.detail).toBe("Private draft");
+  if (change==="account") state.owner="c".repeat(64);
+  if (change==="unlink") state.addedAt++;
+  if (change==="permission") state.allowed=false;
+  tab.refresh();
+  state.allowed=true;
+  tab.refresh();
+  if (find("Threads")) await press("Threads");
+  await press("Thread 0");
+  expect(find("Edit draft")).toBeUndefined();
+  expect(send).not.toHaveBeenCalled();
+});
+
+it("requires a separate confirmation to delete a group, keeps its threads and removes its pin",async()=>{
+  const store=new Map<string,string>();
+  vi.stubGlobal("localStorage",{getItem:(key:string)=>store.get(key),setItem:(key:string,value:string)=>store.set(key,value)});
+  try {
+    const {press,find,ask}=fixture();
+    await press("Thread 0");
+    ask.mockResolvedValueOnce("Headset");
+    await press("New group with this thread");
+    await press("Threads");
+    await press("Headset (1)");
+    await press("Pin group");
+    ask.mockResolvedValueOnce("Quest");
+    await press("Rename group");
+    expect(find("Pinned · Quest (1)")).toBeDefined();
+    await press("Delete group");
+    await press("Keep group");
+    expect(find("Pinned · Quest (1)")).toBeDefined();
+    await press("Delete group");
+    await press("Confirm deletion · keep threads");
+    expect(find("Pinned · Quest (1)")).toBeUndefined();
+    expect(find("Thread 0")).toBeDefined();
+  } finally {vi.unstubAllGlobals();}
+});
+
+it("discards a late keyboard answer even if the original account has returned",async()=>{
+  const {press,find,ask,tab,state}=fixture();
+  let done!:(text:string)=>void;
+  ask.mockReturnValueOnce(new Promise(resolve=>{done=resolve;}));
+  await press("Search threads");
+  const old=state.owner;
+  state.owner="c".repeat(64); tab.refresh();
+  state.owner=old; tab.refresh();
+  done("Private");
+  await Promise.resolve();
+  expect(find("Clear search")).toBeUndefined();
+  expect(find("Thread 0")).toBeDefined();
+});
+
+it("checks a suggestion again before copying it to the draft and never executes a suggested command",async()=>{
+  const {state,press,find,send,tab,controls}=fixture();
+  state.suggestion="Show the changes";
+  await press("Thread 1");
+  expect(find("Use suggestion")).toBeDefined();
+  state.suggestion="Changed";
+  await press("Use suggestion");
+  expect(find("Edit draft")).toBeUndefined();
+  tab.refresh();
+  await press("Use suggestion");
+  expect(find("Edit draft")?.detail).toBe("Changed");
+  expect(controls.letters.view().suggestion).toBe("");
+  state.suggestion="/model small";
+  await press("Discard draft");
+  expect(find("Use suggestion")).toBeUndefined();
+  expect(controls.letters.view().suggestion).toBe("");
+  expect(send).not.toHaveBeenCalled();
+});
+
+it("never drops the selected Agents section while refreshing or changing pages",async()=>{
+  const {controls,tab,press}=fixture();
+  const missing=vi.fn();
+  const stop=controls.subscribe(()=>{
+    if (!controls.view().sections.some(section=>section.id==="agents")) missing();
+  });
+  tab.refresh();
+  await press("Codex");
+  await press("Thread 0");
+  await press("Threads");
+  await press("Computers");
+  await press("Threads");
+  stop();
+  expect(missing).not.toHaveBeenCalled();
+});
+
+it("refreshes a stable thread list with one section update and one batch of rows",()=>{
+  const {controls,tab}=fixture();
+  const update=vi.fn();
+  const stop=controls.subscribe(update);
+  tab.refresh();
+  stop();
+  expect(update.mock.calls.length).toBeLessThanOrEqual(2);
+});
+
+it("keeps a long reply readable and holds its place when a new message arrives",async()=>{
+  const {press,find,lines,controls,tab}=fixture();
+  lines.push({who:"agent",key:"first",text:"First",at:10},
+    {who:"agent",key:"long",text:"A".repeat(320)+"last part",at:20});
+  await press("Thread 0");
+  expect(controls.letters.view().lines.at(-1)?.text).toContain("Read history");
+  await press("Read history");
+  await press("Next page");
+  expect(find("last part")).toBeDefined();
+  lines.push({who:"agent",key:"latest",text:"New reply",at:30});
+  tab.refresh();
+  expect(find("last part")).toBeDefined();
+  await press("Previous message");
+  expect(find("First")).toBeDefined();
+  await press("Latest");
+  expect(find("New reply")).toBeDefined();
+  await press("Thread tools");
+  expect(find("Draft message")).toBeDefined();
+});
