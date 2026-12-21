@@ -1,9 +1,24 @@
 # BitPortal Agents • Building a world from the headset
 
-Owner requests collected December 18, 2026. This is a working checklist, not a release announcement.
+Track open and completed work in [Agents in VR](../TODO.md#agents-in-vr). The dated notes below record earlier milestones.
 The first real-world test is the Cathedral on Quest. Keep the desktop app open, stand next to the thing
 that needs attention, draw around it, dictate a request, and review the change from that same spot.
 The request and reply must appear exactly once in the same desktop thread and in VR.
+
+## Release checkpoints
+
+Last reviewed 2026-12-21 through BitPortal #610. Use [the checklist](../TODO.md#agents-in-vr) for remaining work.
+
+| Work | Evidence | Still to verify |
+| --- | --- | --- |
+| Chat and provider controls | #592, #599–601 and #604 added organization, timestamps, suggestions, commands and thread creation. The paired trial exercises both providers. | Direct replies and approvals while a desktop app owns a conversation depend on that provider. |
+| Delivery | #606 and nswp-agents #220–221 cover receipts, queue handoff and steering. A dedicated signed-in Codex thread accepted a steer. | A live queued turn completing after handoff needs its own check. |
+| Attachments | #607–608 added on-demand encrypted previews and reused approval during a visit. Two image sends, refusal and manual retry passed in isolated browsers. | Check capture, picker, upload and saving on real devices. |
+| BitBrowser | #609–610 and BitBrowser Dev 2026-12-21-agents added Quick chat and the full workspace. The subsequent picker update shipped in BitBrowser #161. Portal passed 1,005 tests, 52 panel checks, 245 paired checks and 30 simulated device checks. | The physical Quest and Cathedral acceptance checks remain open. |
+
+The signed in-app Backlog requires an enabled runner and the owner's roster. Repository checkboxes
+do not publish events. A local import preview, a draft PR or a simulated claim does not establish
+that the owner's backlog has been populated. Keep completed source items out of new proposals.
 
 ## Experience and acceptance checks
 
