@@ -567,8 +567,9 @@ for a minute, and only for this site's own room. A link to `/walk/#you` carries
 no press and opens the menu on You, where "Sign in" is the first row. So does a
 browser where BitLogin opens in a window (BitBrowser, or a tab without the page
 that keeps the screen), since a window needs a press on the page itself, and so
-does closing the panel without signing in. "Your account" and "Your files" are
-in You once someone is signed in. `trials/front-page-sign-in.mjs` tries it at a
+does closing the panel without signing in. "Your account", "Your files" and
+"Your purchases" are in You once someone is signed in; a guest has "Secure this
+account" there. `trials/front-page-sign-in.mjs` tries it at a
 desk and on a phone.
 
 It is the same page on a phone, a computer and a headset's own screen. The

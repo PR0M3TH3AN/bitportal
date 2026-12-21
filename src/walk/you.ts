@@ -168,12 +168,13 @@ export function addYou(o: YouOptions): You {
     { id: "identity-secure", section: "you", icon: "key", tone: "primary", label: "Secure this account", short: "Secure", hidden: () => !(o.secure && o.guest?.()), act: () => o.secure?.() },
     { id: "identity-another", section: "you", icon: "you", label: "Be someone else", short: "Other", hidden: () => !o.signedInAs(), act: () => o.another() },
     // These are for someone signed in: to anyone else they are more rows naming BitLogin, beside the one that signs in.
+    // A guest has no files or purchases there (BitLogin, 2026-12-21); keeping the guest account is the row above.
     // The same row every world has (the kit's `accountAction`): everything the sign-in address does, without leaving.
     { id: "account", section: "you", icon: "key", label: () => `Your account, at ${signInHost()}`, short: "Account", hidden: () => !(o.account && o.canAccount?.() && known()), act: () => o.account?.() },
     // And their own files (the kit's `filesAction`): the sign-in address's file browser, over the room.
     { id: "files", section: "you", icon: "list", label: () => `Your files, at ${signInHost()}`, short: "Files", hidden: () => !(o.files && o.canAccount?.() && known()), act: () => o.files?.() },
-    // And what they have bought (the kit's `libraryAction`): the receipts the sign-in address keeps for them, a guest's too.
-    { id: "library", section: "you", icon: "save", label: () => `Your purchases, at ${signInHost()}`, short: "Purchases", hidden: () => !(o.library && o.canAccount?.() && (known() || !!o.guest?.())), act: () => o.library?.() },
+    // And what they have bought (the kit's `libraryAction`): the receipts the sign-in address keeps for them.
+    { id: "library", section: "you", icon: "save", label: () => `Your purchases, at ${signInHost()}`, short: "Purchases", hidden: () => !(o.library && o.canAccount?.() && known()), act: () => o.library?.() },
   );
   if (o.door) {
     const where = o.door.host || "the world you came from";

@@ -2,7 +2,7 @@
 // second press. At a desk and on a phone, in this checkout's build, nobody signed in:
 //   - the panel is up after the one press, and the menu isn't over it;
 //   - closed without signing in, the menu is on You with "Sign in" first, bright, and saying neither On nor Off, and no
-//     "Your account" or "Your files" there;
+//     "Your account", "Your files" or "Your purchases" there;
 //   - a link to /walk/#you with no press on this site's page brings up the menu, never the panel;
 //   - loading the page again after the press doesn't bring the panel back.
 // BitLogin is stood in (its panel says it is up and closes at Escape); nothing is fetched from anywhere else. It can't
@@ -95,7 +95,7 @@ const walk = async (name, how) => {
   check(`${name}: and the menu is there in its place`, await until(() => sheetUp(page), 10000));
   const rows = await you(page);
   check(`${name}: Sign in is the first row, bright, with no On or Off`, /^Sign in, at /.test(rows[0]?.label ?? "") && rows[0].on === null && rows[0].tone === "primary", rows);
-  check(`${name}: no Your account or Your files`, !rows.some((r) => r.id === "account" || r.id === "files"), rows.map((r) => r.id));
+  check(`${name}: no Your account, Your files or Your purchases`, !rows.some((r) => ["account", "files", "library"].includes(r.id)), rows.map((r) => r.id));
   await shot(page, "closed");
   await page.reload();
   await ready(page);
