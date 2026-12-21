@@ -1659,10 +1659,26 @@ async function headset(shelf) {
     }, at ?? null);
   };
   const frames = (n) => ev((n) => new Promise((done) => { const next = (k) => (k ? requestAnimationFrame(() => next(k - 1)) : done(true)); next(n); }), n);
-  const pointAndPress = async (at) => {
+  const pointAndPress = async (at,label) => {
     await placeHands(at);
     await wait(400);
     await frames(2);
+    // The wrist and the tab strip can settle on different frames. Aim at the
+    // drawn target again if it moved before squeezing the trigger.
+    if (label) {
+      const now = await whereIs(label);
+      if (!now) throw Error("Lost controller target "+label);
+      if (Math.hypot(...at.map((v,i)=>v-now[i]))>0.001) {
+        await placeHands(now);
+        await frames(3);
+      }
+      const hover = await ev(()=>window.__bitportalTest.console.sheet.state.forward);
+      if (process.env.SHOTS) console.log("aim",label,hover);
+      if (label.startsWith("Agents ·") && hover && hover!=="sheet:tab:agents") {
+        await shootMenu("miss");
+        throw Error("Controller over "+hover+" before Agents press");
+      }
+    }
     await ev(() => window.__bitportalTest.device.controllers.right.updateButtonValue("trigger", 1));
     await wait(150);
     await frames(2);
@@ -1681,6 +1697,13 @@ async function headset(shelf) {
     return [p.x, p.y, p.z];
   });
   const menu = () => ev(() => window.__bitportalTest.console.describe());
+  const shootMenu = async (name,side="sheet") => {
+    if (!process.env.SHOTS) return;
+    await frames(2);
+    const png = await ev(side => window.__bitportalTest.console.group.getObjectByName("nswp-menu-sheet")
+      .getObjectByName(side).material.map.image.toDataURL().split(",")[1],side);
+    fs.writeFileSync(path.join(process.env.SHOTS,"vr-"+name+".png"),Buffer.from(png,"base64"));
+  };
   const whereIs = (label) => ev((l) => window.__bitportalTest.console.sheet?.whereIs(l) ?? null, label);
   const pressOnMenu = async (label) => {
     let was = "";
@@ -1693,7 +1716,7 @@ async function headset(shelf) {
       return still ? got : null;
     }, 8000);
     if (!at) return false;
-    await pointAndPress(at);
+    await pointAndPress(at,label);
     return true;
   };
   await placeHands(null);
@@ -1710,26 +1733,50 @@ async function headset(shelf) {
   const agentsTab = (await until(async () => (await menu()).sections.find((t) => /^Agents · 1 needs you$/.test(t)) ?? null, 30000)) ?? "Agents";
   check("headset: the tab says one session needs the visitor", agentsTab === "Agents · 1 needs you", (await menu()).sections);
   for (let n = 0; n < 10 && !(await whereIs(agentsTab)); n++) await pressOnMenu("tabs-right");
+  await shootMenu("tabs");
   const tab = await pressOnMenu(agentsTab);
   check("headset: the Agents tab, pointed at and pressed", tab && !!(await until(async () => ((await menu()).section === "agents" ? true : null), 8000)), await menu());
-  const cycle = await pressOnMenu("Provider · All") && await pressOnMenu("Provider · Codex") && await pressOnMenu("Provider · Claude");
-  check("headset: cycle providers with the controller and return to All", cycle && !!(await whereIs("Provider · All")), await menu());
+  if ((await menu()).section!=="agents") throw Error("Agents never opened");
+  const hasThread = async title => (await menu()).buttons.includes(title);
+  check("headset: Codex directly filters out Claude", await pressOnMenu("Codex") &&
+    await until(async()=>await hasThread(titles.cx) && !(await hasThread(titles.saved)),5000), await menu());
+  check("headset: Claude directly filters out Codex", await pressOnMenu("Claude") &&
+    await until(async()=>await hasThread(titles.saved) && !(await hasThread(titles.cx)),5000), await menu());
+  check("headset: All restores both providers", await pressOnMenu("All") &&
+    await until(async()=>await hasThread(titles.saved) && await hasThread(titles.cx),5000), await menu());
+  check("headset: Computers separates pairing and unlink from the thread list",
+    await pressOnMenu("Computers") && await until(async()=>(await menu()).buttons.includes("Connect an older host") && !(await hasThread(titles.saved)),5000) &&
+    await pressOnMenu("Threads") && await until(()=>hasThread(titles.saved),5000), await menu());
   if (runner) {
     const beforePicker=calls().filter(c=>c.step==="turn").length;
     check("headset: new thread picker can be cancelled without a turn",await pressOnMenu("New thread") &&
       await until(()=>whereIs("Cancel"),5000) && await pressOnMenu("Cancel") &&
       beforePicker===calls().filter(c=>c.step==="turn").length,await menu());
   }
-  const SESSION_ROW = `${titles.saved}, Claude Code, stopped` + (runner ? " · ● New" : "");
+  const SESSION_ROW = titles.saved;
   check("headset: the computer and its sessions, listed for the visitor", !!(await until(() => whereIs(SESSION_ROW), 30000)), await menu());
+  await shootMenu("threads");
+  if (!(await whereIs(SESSION_ROW))) throw Error("Saved thread out of view");
   await pressOnMenu(SESSION_ROW);
   // The kit draws a conversation in its chat panel, beside the menu (its letters side), with a place to write.
   const chatState = () => ev(() => ({ ...window.__bitportalTest.console.sheet.state, write: window.__bitportalTest.console.sheet.whereIs("chat:write") }));
   const conversation = await until(async () => { const st = await chatState(); return st.chat && st.chat !== "none" && st.write ? st : null; }, 10000);
   check("headset: a session, pointed at and pressed, opens as a conversation beside the menu, with a place to write", !!conversation, await chatState());
-  check("headset: and the session is marked open, with Wake beside it", (await menu()).buttons.includes(`${titles.saved}, Claude Code, stopped, open`), await menu());
+  check("headset: and the session is marked open, with Wake beside it", (await menu()).note.includes(titles.saved) && (await menu()).buttons.includes(`Wake ${titles.saved}: it reads its messages`), await menu());
+  await shootMenu("tools");
+  await shootMenu("chat","chat");
   // After the session opens. Drive the real keyboard with controller presses.
   const keyboard = () => ev(() => window.__bitportalTest.panels.keyboard.info());
+  check("headset: browse other providers without losing the active conversation",await pressOnMenu("Threads") &&
+    await pressOnMenu("Codex") && !(await hasThread(titles.saved)) && (await chatState()).chat==="letters",await menu());
+  check("headset: search keyboard opens inside the menu",await pressOnMenu("Search threads") &&
+    await until(async()=> (await keyboard()).title==="Search threads" && (await keyboard()).open,5000),await keyboard());
+  const cancelSearch = await ev(() => window.__bitportalTest.panels.keyboard.pointOf("kb:cancel")?.toArray());
+  if (cancelSearch) await pointAndPress(cancelSearch);
+  check("headset: cancel search keeps the filtered list and returns to the same thread tools",
+    !!cancelSearch && await until(async()=>!(await keyboard()).open && (await menu()).open && await hasThread(titles.cx) &&
+      !(await hasThread(titles.saved)) && (await chatState()).chat==="letters",5000) &&
+    await pressOnMenu("Thread tools") && await until(async()=>(await menu()).note.includes(titles.saved),5000),await menu());
   const started = calls().filter((c) => c.step === "turn").length;
   const write = await pressOnMenu("chat:write");
   check("headset: Write opens the keyboard for this session", write && await until(async () => {
@@ -1740,8 +1787,23 @@ async function headset(shelf) {
   if (cancel) await pointAndPress(cancel);
   check("headset: Cancel restores the same private conversation and sends nothing", !!cancel &&
     await until(async () => !(await keyboard()).open && (await chatState()).chat === "letters" &&
-      (await menu()).open && (await menu()).buttons.includes(`${titles.saved}, Claude Code, stopped, open`), 6000) &&
+      (await menu()).open && (await menu()).note.includes(titles.saved) && (await menu()).buttons.includes(`Wake ${titles.saved}: it reads its messages`), 6000) &&
     calls().filter((c) => c.step === "turn").length === started, await keyboard());
+  const key = async name => {
+    const at = await ev(name=>window.__bitportalTest.panels.keyboard.pointOf("kb:"+name)?.toArray(),name);
+    if (!at) throw Error("Missing keyboard key "+name);
+    await pointAndPress(at);
+  };
+  check("headset: compose in the selected thread",await pressOnMenu("Draft message") &&
+    await until(async()=> (await keyboard()).open && (await keyboard()).title.includes(titles.saved),5000),await keyboard());
+  await key("a");
+  await key("done");
+  check("headset: Done saves an editable draft without a turn",await until(async()=>!(await keyboard()).open &&
+      (await menu()).buttons.includes("Edit draft") && !!await whereIs("Send draft"),5000) &&
+    calls().filter(c=>c.step==="turn").length===started,await menu());
+  check("headset: discard returns to the same thread",await pressOnMenu("Discard draft") &&
+    await until(()=>whereIs("Draft message"),5000) && (await chatState()).chat==="letters" &&
+    calls().filter(c=>c.step==="turn").length===started,await menu());
   const turnsBefore = calls().filter((c) => c.id === ids.saved && c.step === "turn").length;
   if (runner) {
     const {parts,stop}=await localDownloadStore(page);
@@ -2131,7 +2193,13 @@ async function panelResume() {
 
 try {
   check("the host starts, on the relay here, for the visitor alone", !!(await until(() => /on 1 relay/.test(hostLog), 30000)), hostLog.slice(-400));
-  if (process.argv.includes("--panel-resume")) {
+  if (process.argv.includes("--headset-only")) {
+    console.log("Focused headset trial only. Run without flags for the full release trial.");
+    await ctx.close();
+    const settingsShelf = {};
+    await phoneRestore(settingsShelf);
+    await headset(settingsShelf);
+  } else if (process.argv.includes("--panel-resume")) {
     await ctx.close();
     await panelResume();
   } else if (runner && process.argv.includes("--delivery-only")) {
@@ -2156,7 +2224,7 @@ try {
     await addPage();
     await headset(settingsShelf);
   }
-  if (runner && !interactionTrial && !process.argv.includes("--menu-only") && !process.argv.includes("--panel-resume")) await deliveryTrial();
+  if (runner && !interactionTrial && !process.argv.includes("--headset-only") && !process.argv.includes("--menu-only") && !process.argv.includes("--panel-resume")) await deliveryTrial();
   // A host older than nswp-agents A1 takes no `status`, which Agents asks once a page to tell an old host from a new
   // one (that is how the tab says to update it): refusing that is the old host doing as it should.
   const refusedLines = hostLog.split("\n").filter((l) => /refused|not an owner|replay/i.test(l) && !/status/.test(l));

@@ -1679,18 +1679,16 @@ async function start(): Promise<void> {
   facts.presenting = () => renderer.xr.isPresenting;
   // Keep the selected thread and scroll position while the keyboard covers its console.
   let typingInConsole = false;
-  const xrConsole = createConsole(controls, {
-    renderer, rig,
-    ask: async (options) => {
-      if (!panels || panels.keyboard.open) return null;
-      typingInConsole = true;
-      try {
-        return await panels.keyboard.ask(options);
-      } finally {
-        typingInConsole = false;
-      }
-    },
-  });
+  const consoleAsk = async (options: Parameters<Panels["keyboard"]["ask"]>[0]) => {
+    if (!panels || panels.keyboard.open) return null;
+    typingInConsole = true;
+    try {
+      return await panels.keyboard.ask(options);
+    } finally {
+      typingInConsole = false;
+    }
+  };
+  const xrConsole = createConsole(controls, { renderer, rig, ask: consoleAsk });
   keptInSight.push(xrConsole.group);
   scene.add(xrConsole.group);
   hooks.console = xrConsole;
@@ -2523,7 +2521,7 @@ async function start(): Promise<void> {
     signIn: () => signInHere(),
     relays: () => settings.relays,
     presenting: () => renderer.xr.isPresenting,
-    ask: (title, value) => (panels ? panels.keyboard.ask({ title, value, maxLength: 300 }) : Promise.resolve(null)),
+    ask: (title, value, draftLimit) => consoleAsk({ title, value, maxLength: draftLimit ?? 300, multiline: !!draftLimit }),
     xrAgentsVisible: () => renderer.xr.isPresenting && xrConsole.open && xrConsole.section === "agents",
     // Under the shell at a desk, the shell's menu has Agents over every world: this room's then shows it in a headset.
     quiet: () => inShell() && !renderer.xr.isPresenting,

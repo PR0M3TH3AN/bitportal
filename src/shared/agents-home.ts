@@ -28,7 +28,7 @@ export interface HomeAgentsOptions {
   presenting(): boolean;
   xrAgentsVisible?(): boolean;
   /** Where the menu has no box to type in (a headset): ask for words the room's own way. */
-  ask?(title: string, value: string): Promise<string | null>;
+  ask?(title: string, value: string, draftLimit?: number): Promise<string | null>;
   /** Where this menu isn't drawn in a headset (the shell's, over a world): what it says there instead. */
   elsewhere?: string;
   /** Whether another menu shows Agents here just now (the room's, under the shell's at a desk): nothing then. */
