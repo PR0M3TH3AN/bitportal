@@ -536,7 +536,7 @@ async function start(): Promise<void> {
   const scene = new THREE.Scene();
   scene.background = new THREE.Color(0x0a0b0d);
   scene.fog = new THREE.Fog(0x0a0b0d, 10, 30);
-  const camera = new THREE.PerspectiveCamera(62, innerWidth / innerHeight, 0.05, 700);
+  const camera = new THREE.PerspectiveCamera(new URLSearchParams(location.search).has("wide") ? 78 : 62, innerWidth / innerHeight, 0.05, 700);
   camera.position.set(0, 1.6, 0);
   const rig = new THREE.Group();
   rig.add(camera);

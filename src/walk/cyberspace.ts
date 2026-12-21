@@ -395,6 +395,62 @@ const ring = (r: number, color: string, y = 0.02): THREE.Line => {
   return lineOf(pts, color);
 };
 
+/** PICTURES ONLY: three ideas for the horizon behind the arrival (+Z), about 130 m off, lines alone, nothing to press. */
+function farThing(which: string | null): THREE.Group {
+  const far = new THREE.Group();
+  far.position.set(0, 0, 135);
+  const pts: number[] = [], cols: number[] = [];
+  const seg = (a: number[], b: number[], c: string, k = 1): void => {
+    const col = new THREE.Color(c).multiplyScalar(k);
+    pts.push(...a, ...b);
+    cols.push(col.r, col.g, col.b, col.r, col.g, col.b);
+  };
+  const BLUE = "#2a9ad8", AMBER = "#ffb65c", EDGE = "#7fd8ff";
+  if (which === "city") {
+    // A skyline as the room has one, drawn in Cyberspace's lines: tallest in the middle, one lit in amber.
+    let seed = 7;
+    const rnd = (): number => ((seed = (seed * 16807) % 2147483647) / 2147483647);
+    for (let i = -11; i <= 11; i++) {
+      const w = 5 + rnd() * 4, x = i * 9.5 + rnd() * 3, z = rnd() * 22, h = (9 + rnd() * 16) * (1.7 - Math.abs(i) / 9), top = i === 1;
+      const c = top ? AMBER : BLUE, k = top ? 1 : 0.75;
+      const l = x - w / 2, r = x + w / 2, d = z + w;
+      for (const X of [l, r]) { seg([X, 0, z], [X, h, z], c, k); seg([X, h, z], [X, h, d], c, k * 0.6); }
+      seg([l, h, z], [r, h, z], c, k);
+      seg([l, h, d], [r, h, d], c, k * 0.6);
+      for (let y = 3; y < h - 1; y += 3) if (rnd() > 0.35) seg([l + 1, y, z], [l + 1 + rnd() * (w - 2), y, z], c, k * 0.55);
+      if (Math.abs(i) % 4 === 1) seg([x, h, z], [x, h + 7, z], c, k);
+    }
+  } else if (which === "planet") {
+    // The ringed sphere that hangs over the room, seen from here half risen, in lines.
+    const R = 34, ell = (rx: number, ry: number, tilt: number, cy: number, c: string, k: number): void => {
+      for (let i = 0; i < 128; i++) {
+        const at = (j: number): number[] => { const t = (j / 128) * Math.PI * 2, x = Math.cos(t) * rx, y = Math.sin(t) * ry; return [x * Math.cos(tilt) - y * Math.sin(tilt), cy + x * Math.sin(tilt) + y * Math.cos(tilt), 0]; };
+        const a = at(i), b = at(i + 1);
+        if (a[1]! >= 0 && b[1]! >= 0) seg(a, b, c, k);
+      }
+    };
+    const cy = 20;
+    ell(R, R, 0, cy, EDGE, 0.9);
+    for (const f of [0.25, 0.5, 0.75]) ell(R * f, R, 0.3, cy, BLUE, 0.5);
+    for (const f of [-0.6, -0.3, 0, 0.3, 0.6]) { const r = R * Math.sqrt(1 - f * f); for (let i = 0; i < 1; i++) seg([-r, cy + R * f, 0], [r, cy + R * f, 0], BLUE, 0.4); }
+    for (const [m, k] of [[1.5, 1], [1.62, 0.7], [1.78, 0.45]] as const) ell(R * m, R * 0.3 * m, 0.3, cy, AMBER, k);
+  } else if (which === "sun") {
+    // A half disc of level lines, closer together towards the ground, amber above to blue at the horizon.
+    const R = 42;
+    for (let y = 0.6, gap = 0.7; y < R; y += gap, gap *= 1.07) {
+      const r = Math.sqrt(R * R - y * y), c = `#${new THREE.Color(BLUE).lerp(new THREE.Color(AMBER), y / R).getHexString()}`;
+      seg([-r, y, 0], [r, y, 0], c, 0.9);
+    }
+  }
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute("position", new THREE.Float32BufferAttribute(pts, 3));
+  geo.setAttribute("color", new THREE.Float32BufferAttribute(cols, 3));
+  const lines = new THREE.LineSegments(geo, new THREE.LineBasicMaterial({ vertexColors: true, fog: false }));
+  lines.raycast = () => {};
+  far.add(lines);
+  return far;
+}
+
 export function createCyberspace(deps: CyberspaceDeps): Cyberspace {
   const group = new THREE.Group();
   group.name = "cyberspace";
@@ -1657,6 +1713,7 @@ export function createCyberspace(deps: CyberspaceDeps): Cyberspace {
   pool.raycast = () => {};
   pool.name = "cyberspace-pool";
   group.add(pool);
+  group.add(farThing(new URLSearchParams(location.search).get("far")));
   mergeStillLines(group);
   const eyeHere = new THREE.Vector3();
   const gatesNow = (): { gate: PortalGate; arm: Arm }[] => (Object.keys(halls) as Arm[]).flatMap((arm) => [...(halls[arm]?.gates ?? [])].map((gate) => ({ gate, arm })));
