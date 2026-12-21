@@ -24,7 +24,11 @@ export { guestName } from "@nswp/core";
 export { dropBrought, somethingBrought, takeBrought, watchBrought, type Brought } from "./bring.js";
 export { createLeadHand, LEAD_HAND, type HandPose, type LeadHand } from "./lead-hand.js";
 export { doorCard, DOOR_CARD, type CardPicture, type DoorCard } from "./door-card.js";
+/** Retry policy for the kit's signer, read when the world first asks for it. */
+export declare let signerRetry: "reload" | "in-place";
 export declare function configure(opts: {
+    /** In a real-time scene, re-ask for state without navigating the frame. A press still retries the full load. */
+    signerRetry?: "reload" | "in-place";
     defaultAirlock?: string;
     /**
      * Where the signer is that this world offers someone who opened its address themselves, with no client to
