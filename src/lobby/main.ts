@@ -988,6 +988,7 @@ function openSettings(): void {
     el("h3", {}, "Relays"),
     el("label", { for: "set-relays" }, "Where BitPortal looks for announcements, one address per line"),
     relays,
+    el("p", { class: "small" }, "Lists of blocked worlds are always asked of BitPortal's usual relays too, and a report you send always goes to relay.bitblocks.network as well."),
     el("h3", {}, "Your room"),
     el("label", { for: "set-room" }, "The walk-in room's furniture, as a home layout. Leave empty for BitPortal's own."),
     roomBox,
