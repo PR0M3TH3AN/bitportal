@@ -274,7 +274,11 @@ devices, the page and extensions with access to it as trusted.
 
 The transport uses a signed seal inside an encrypted [Nostr gift wrap](https://github.com/nostr-protocol/nips/blob/master/59.md).
 The relay can see the recipient key, envelope size, approximate timing, expiration and any classification tags.
-Current Portal commands request expiration after five minutes. The runner's default for session history and
+Current Portal commands request expiration after five minutes. Each also carries the
+[NIP-32](https://github.com/nostr-protocol/nips/blob/master/32.md) label `["L","bitblocks.agents"]` with
+`["l","message"|"status","bitblocks.agents"]`, as the runner's wraps do (nswp-agents D345). A command with the
+visitor's words or answers (send, steer, start, answer, dictate) is `message`; every other command is `status`.
+BitRelay files agent traffic under that label. It never names the session, the words or the sender. The runner's default for session history and
 state is one day. Separate peer messages default to seven days. Runner settings can change those values.
 [Expiration](https://github.com/nostr-protocol/nips/blob/master/40.md) requests relay cleanup. It cannot
 erase screenshots, backups, provider history or copies already made. This review covers the Agents transport,
