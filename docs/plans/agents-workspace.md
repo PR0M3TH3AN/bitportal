@@ -504,3 +504,11 @@ the paired runner. Add `--cyberspace` for the map entrance. Save the actual shee
 original controls until the vendor update. A full panel test alone cannot
 verify the menu in a world. Keep release and physical Quest checks open in
 [the checklist](../TODO.md) until confirmed.
+
+### Who started a reply, December 21
+
+A host on nswp-agents D354 or later sends each reply in its own entry, whatever started its turn. A reply to a turn
+the owner didn't type carries `by`: another session's message (with its name), a background task that ended, or the
+app itself. Every surface shows it as a small "Turn" line above the reply: "From BitAgents", "After a background task
+finished" or "Started by the app". On the page it's smaller than other notes. Older hosts send no `by`, and nothing
+changes.

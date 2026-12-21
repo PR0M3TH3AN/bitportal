@@ -25,6 +25,18 @@ it("accepts only bounded model choices and suggestions for the latest idle reply
   expect(readState({ sessions: [], history: true, next: { time: -1, id: SESSION } })?.next).toBeUndefined();
 });
 
+it("reads who started a reply's turn, only on replies, only in the forms nswp-agents D354 sends", () => {
+  const by = (v: unknown, who = "agent") => readMessages({ session: SESSION, state: "idle", turns: [{ who, words: "Hi", by: v }] })?.turns[0]?.by;
+  expect(by({ by: "agent", name: "BitAgents" })).toEqual({ by: "agent", name: "BitAgents" });
+  expect(by({ by: "agent" })).toEqual({ by: "agent" });
+  expect(by({ by: "task", name: "x" })).toEqual({ by: "task" });
+  expect(by({ by: "app" })).toEqual({ by: "app" });
+  expect(JSON.stringify(by({ by: "agent", name: "x".repeat(200) })).length).toBeLessThan(100);
+  expect(by({ by: "owner" })).toBeUndefined();
+  expect(by("agent")).toBeUndefined();
+  expect(by({ by: "agent", name: "BitAgents" }, "user")).toBeUndefined();
+});
+
 describe("the messages, as nswp-agents writes them (its own message(), at e1cf7d2)", () => {
   it("writes a command exactly as the hosts' own format does: kind, tags in order, content, and so the same id", () => {
     expect(pinned.owner).toBe(OWNER);
@@ -892,6 +904,10 @@ describe("a session's record, in step with its app (D337)", () => {
     await until(() => agents.lines(HOST, SESSION).some((l) => l.text === "First."));
     expect(shown(agents)).toEqual([["user", "First."], ["agent", "Second."], ["note", "Stopped here."], ["user", "/model opus"]]);
     expect(agents.lines(HOST, SESSION).find((l) => l.text === "/model opus")?.command).toBe(true);
+    // A reply to a turn another session, a task or the app started says so, small, above it (nswp-agents D354).
+    await s.reply(OWNER, "messages", { session: SESSION, at: now() + 3, state: "idle", turns: [{ who: "user", at: iso(now() - 60), words: "Merge it" }, { who: "agent", at: iso(now() - 50), words: "Merging." }, { who: "agent", at: iso(now() - 40), words: "Thanks.", by: { by: "agent", name: "BitAgents" } }, { who: "agent", at: iso(now() - 30), words: "It passed.", by: { by: "task" } }] });
+    await until(() => agents.lines(HOST, SESSION).some((l) => l.text === "It passed."));
+    expect(shown(agents).slice(-5)).toEqual([["agent", "Merging."], ["note", "From BitAgents"], ["agent", "Thanks."], ["note", "After a background task finished"], ["agent", "It passed."]]);
     // Answered in the app: the list says so at once, and nobody is waiting.
     expect(agents.session(HOST, SESSION)?.state).toBe("idle");
     expect(agents.asking()).toBe(1);

@@ -18,7 +18,7 @@
 import { interruptedSends, type DeliveryStore } from "./agents-interrupted.js";
 import { fileReceipt } from "./agents-file-receipt.js";
 import { decodeNpub, finalizeEvent, isPublicKey, readSeal, sealTemplate, verifyEvent, WRAP_KIND, wrapSeal, type EventTemplate, type NostrEvent } from "@nswp/core";
-import { peerCopy, type PeerCopy, AGENTS_MOST_TEXT, buildCommand, type AgentAsks, validAnswers, type ThreadDetail, deliveryWords, newNonce, plainText, readMessages, readReply, readResult, readState, type AgentSession, type AgentVerb, type HostState } from "./agents-format.js";
+import { peerCopy, type PeerCopy, starterWords, AGENTS_MOST_TEXT, buildCommand, type AgentAsks, validAnswers, type ThreadDetail, deliveryWords, newNonce, plainText, readMessages, readReply, readResult, readState, type AgentSession, type AgentVerb, type HostState } from "./agents-format.js";
 import { cleanHostName, type AgentHost } from "./agent-hosts.js";
 import { readJobs, readResources, readRun, type JobInfo, type Resources, type RunView } from "./agent-compute.js";
 
@@ -74,6 +74,8 @@ export interface AgentsOptions {
 /** A line of a session's conversation, as Agents shows it. */
 export interface AgentLine {
   replyMs?: number;
+  /** A note saying who started the turn the next reply answers (nswp-agents D354). */
+  starter?: boolean;
   key: string;
   /**
    * "you": the visitor's words, sent from this page. "user": what its record says was typed or sent into the session
@@ -562,6 +564,7 @@ export function createAgents(o: AgentsOptions): Agents {
       m.turns.forEach((t, i) => {
         const when = t.at ? { at:t.at } : { at, undated:true };
         const id = `${k}-${place}-${i}`;
+        if (t.by && t.words) lines.push({ key: `${id}-by`, who: "note", starter: true, text: starterWords(t.by), ...when });
         if (t.words) lines.push({ key: id, who: t.who, ...(t.via ? {via:t.via} : {}), ...(t.replyMs ? { replyMs: t.replyMs } : {}), text: t.cut ? `${t.words} (${t.cut} more characters on the computer)` : t.words, ...when, ...(t.command ? { command: true } : {}) });
         for (const [j, step] of t.steps.entries()) lines.push({ key: `${id}-s${j}`, who: "note", text: step, ...when });
         if (t.interrupted) lines.push({ key: `${id}-stopped`, who: "note", text: "Stopped here.", ...when });
