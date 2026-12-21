@@ -241,6 +241,8 @@ headset storage and use only a throwaway account and an isolated relay.
 
 ## Session organization and reply coverage · December 18, evening
 
+- A thread in a git worktree sits under its repository, not in a project named after the worktree. The computer's
+  runner says which repository (`repo`, nswp-agents D359); with an older runner, the folder stands for itself.
 - Start with every project and custom group collapsed. Let search reveal matches temporarily.
 - Star individual conversations. Create and name groups, change membership and pin threads or whole groups above Recent.
 - Show recent activity across computers. Use a green unread dot for an unseen agent reply, including in closed groups.

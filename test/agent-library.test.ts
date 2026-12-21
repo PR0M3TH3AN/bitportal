@@ -32,3 +32,12 @@ it("ignores invalid references and marks only newer visible replies", () => {
   expect(JSON.parse(mergeSeen(JSON.stringify({ [a.key]: 99 }), JSON.stringify({[a.key]:1,[b.key]:100}))))
     .toEqual({[a.key]:99,[b.key]:100});
 });
+it("puts a worktree's threads under its repository, with the threads in the repository itself", () => {
+  const at = (n: number, folder: string, repo?: unknown): Entry => {
+    const s = readSession({ id: id.slice(0,-1) + n, updated: 700000 + n, title:"T" + n, kind:"claude", folder, repo })!;
+    return { ...a, s, key: a.host + "/" + s.id };
+  };
+  const folders = organize([at(1,"/work/game"), at(2,"/work/game/.claude/worktrees/calm-ritchie","/work/game"),
+    at(3,"/work/wt/doors","/work/game"), at(4,"/work/other",7)], library(), 800000000).folders;
+  expect(folders.map(f => [f.name, f.path, f.entries.length])).toEqual([["other","/work/other",1],["game","/work/game",3]]);
+});

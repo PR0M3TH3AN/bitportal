@@ -639,7 +639,7 @@ export function addAgentsControls(controls: Controls, o: AgentsTabOptions): Agen
     const match = query.trim().toLowerCase();
     const matches = (s: AgentSession) => (show === "all" || s.kind === show || s.state === show) &&
       (!xr || activity === "all" || s.state === activity) &&
-      (!match || [s.title,s.folder,s.preview].some(text => text?.toLowerCase().includes(match)));
+      (!match || [s.title,s.folder,s.repo,s.preview].some(text => text?.toLowerCase().includes(match)));
     const actions: UiAction[] = [];
     const tools = (...items: UiAction[]) => { if (split) actions.push(...items); else add(...items); };
     if (toolsVisible && open) {

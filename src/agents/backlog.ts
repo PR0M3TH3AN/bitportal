@@ -187,7 +187,7 @@ export function backlogView(agents: Agents, owner: () => string | null, root: Do
       for (const v of agents.computers()) for (const s of v.state?.sessions ?? []) {
         if (!s.can.includes("send") || s.unavailable || v.trouble || v.host.owner !== owner()) continue;
         const machine = v.state?.host || v.host.name;
-        const link = taskLink({machine, thread:s.id, provider:s.kind, repo:s.folder.split(/[\\/]/).pop()});
+        const link = taskLink({machine, thread:s.id, provider:s.kind, repo:(s.repo ?? s.folder).split(/[\\/]/).pop()});
         if (!link?.thread) continue;
         threads.append(new Option(`${machine} · ${s.kind} · ${link.repo || it.area} · ${s.title || s.id}`, String(choices.length)));
         choices.push({host:v.host.pubkey, link, addedAt:v.host.addedAt});

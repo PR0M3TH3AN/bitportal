@@ -90,7 +90,8 @@ export function organize(entries: Entry[], data: Library, now = Date.now()) {
   const ordered = [...entries].sort((a,b) => b.s.updated - a.s.updated || a.key.localeCompare(b.key));
   const projects = new Map<string, Folder>();
   for (const item of ordered) {
-    const path = item.s.folder;
+    // A worktree's threads belong to its repository, not to a project named after the worktree.
+    const path = item.s.repo ?? item.s.folder;
     const id = "project/" + item.host + "/" + path;
     const name = path.split(/[\\/]/).filter(Boolean).pop() || "Other threads";
     if (!projects.has(id)) projects.set(id, { id, name, path, entries: [] });

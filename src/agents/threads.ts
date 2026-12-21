@@ -528,7 +528,7 @@ export function threads(agents: Agents, settings: () => void, root: Document | S
       if (machine && host !== machine) continue;
       for (const s of v.state?.sessions ?? []) {
         if (filter !== "all" && filter !== s.kind) continue;
-        if (q && ![s.title,s.folder,provider(s)].some(val => val.toLowerCase().includes(q))) continue;
+        if (q && ![s.title,s.folder,s.repo ?? "",provider(s)].some(val => val.toLowerCase().includes(q))) continue;
         entries.push({ host, key: host + "/" + s.id, s, machine: v.state?.host || v.host.name, offline: !!v.trouble });
       }
     }
@@ -885,7 +885,7 @@ export function threads(agents: Agents, settings: () => void, root: Document | S
           add.textContent = "Add to backlog";
           add.onclick = async () => {
             const link = taskLink({provider:s.kind, thread:id, machine:computer?.state?.host || computer?.host.name,
-              repo:s.folder.split(/[\\/]/).pop(), message:await messageLocator(line), computer:await locator(host)});
+              repo:(s.repo ?? s.folder).split(/[\\/]/).pop(), message:await messageLocator(line), computer:await locator(host)});
             if (link && row.isConnected && !panel.hidden && selected === selection && owner === accountForFiles) backlog.fromMessage(link);
           };
           tools.append(add);

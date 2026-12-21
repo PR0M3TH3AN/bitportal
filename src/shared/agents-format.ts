@@ -51,6 +51,8 @@ export interface AgentSession {
   lastReply?: number;
   unavailable?: boolean;
   folder: string;
+  /** The repository its folder is a worktree of (nswp-agents D359). */
+  repo?: string;
   state: SessionState;
   /** When it last changed, in seconds. */
   updated: number;
@@ -298,6 +300,7 @@ export function readSession(v: unknown): AgentSession | null {
     title: plainWords(s.title, AGENTS_TITLE_CHARS),
     ...(plainWords(s.preview, 96) ? { preview: plainWords(s.preview, 96) } : {}),
     folder: plainWords(s.folder, 300),
+    ...(plainWords(s.repo, 300) ? { repo: plainWords(s.repo, 300) } : {}),
     state,
     updated: num(s.updated),
     ...(s.kind === "codex" && s.unavailable === true ? { unavailable:true } : {}),
