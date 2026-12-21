@@ -3405,7 +3405,8 @@ async function start(): Promise<void> {
     scene.add(hint);
     state.hint = true;
     setTimeout(() => {
-      if (!renderer.xr.isPresenting) controls.say("Point at a door and click it. You'll see where it leads before you go.");
+      // A phone has no pointer to point: a tap, said as one (UX walk, 2026-12-16, item 5).
+      if (!renderer.xr.isPresenting) controls.say(matchMedia("(pointer: coarse)").matches ? "Tap a door. You'll see where it leads before you go." : "Point at a door and click it. You'll see where it leads before you go.");
     }, 2500);
   }
 

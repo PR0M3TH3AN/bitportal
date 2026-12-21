@@ -163,7 +163,8 @@ export function cardChoices(o: { chosen: Chosen; offer: Offer; visitor: Visitor 
   const options = [
     ...(o.offer.name.shown ? [{ id: "name", label: `Yourself, by name: ${v.who!.name ?? label(v.who!.pubkey)}${o.offer.verified ? "" : " (only for verified worlds)"}`, enabled: o.offer.name.can }] : []),
     ...(o.offer.look ? [{ id: "look", label: o.offer.name.shown ? "A guest, wearing your look" : "Wearing your look" }] : []),
-    { id: "plain", label: "Plain: no look and no name" },
+    // A guest has no name to leave behind: plain is said as what it is for them (UX walk item 6).
+    { id: "plain", label: o.offer.name.shown ? "Plain: no look and no name" : "Plain: a different figure every visit" },
   ];
   return options.length > 1 ? [{ id: "as", label: "Go as", options, chosen: o.chosen.how }] : [];
 }
