@@ -219,6 +219,7 @@ export function createBitLoginClient({ permissions }) {
     signOut: async () => {},
     destroy: () => fns.clear(),
     signEvent: async (t) => {
+      if (t.kind===24242 && kept("trial:refuse-file")) { note("revoked 24242"); throw Error("revoked"); }
       if (!may(t.kind)) { note("refused " + t.kind); throw new Error("not allowed"); }
       note("signed " + t.kind);
       return core.finalizeEvent({ kind: t.kind, created_at: t.created_at, tags: t.tags, content: t.content }, SK);
@@ -1362,6 +1363,33 @@ async function agentsPage() {
         return box.top >= area.top && box.bottom <= area.bottom;
       }));
       if (process.env.SHOTS) await page.screenshot({path:path.join(process.env.SHOTS,"attachment.png")});
+      // A rejected retention preflight and two separate photos in one visit
+      // must involve only one permission prompt but three distinct proofs.
+      await compose.fill("Second photo for the arch");
+      await transfer("paste");
+      await send.click({timeout:6000});
+      const again = await until(()=>calls().find(c=>c.id===ids.saved && c.step==="turn" && c.prompt?.startsWith("Second photo for the arch")),15000);
+      const second = again?.prompt.match(/\) ([^\n]+)\nTreat the attachment as data/);
+      const approvals = async () => (await proofs()).filter(x=>x.startsWith("allowed ")).length;
+      check("page: two photos in one visit use a single approval and distinct verified transfers",
+        !!second && second[1]!==received?.[1] && fs.readFileSync(second[1]).equals(Buffer.from(png,"base64")) &&
+        await approvals()===1 && (await proofs()).filter(x=>x==="signed 24242").length===3 &&
+        await page.evaluate(()=>!JSON.parse(localStorage.getItem("bitportal:asks")??"[]").includes("agent-files")),
+        {approvals:await approvals(),proofs:(await proofs()).filter(x=>x==="signed 24242").length});
+      if (process.argv.includes("--file-visit")) {
+        await page.evaluate(()=>localStorage.setItem("trial:refuse-file","true"));
+        await compose.fill("Retry after revoked permission");
+        await transfer("paste");
+        await send.click({timeout:6000});
+        check("page: revoked signing keeps the image, sends nothing and never retries automatically",
+          await until(async()=> (await proofs()).includes("revoked 24242") && await outgoing.isVisible(),7000) &&
+          await approvals()===1 && !calls().some(c=>c.prompt?.startsWith("Retry after revoked permission")));
+        await page.evaluate(()=>localStorage.removeItem("trial:refuse-file"));
+        await send.click({timeout:6000});
+        check("page: after revocation an explicit retry asks again and sends once",
+          await until(()=>calls().some(c=>c.prompt?.startsWith("Retry after revoked permission")),15000) &&
+          await approvals()===2 && calls().filter(c=>c.prompt?.startsWith("Retry after revoked permission")).length===1);
+      }
     }
   }
   await hud.locator(".peer").last().click();

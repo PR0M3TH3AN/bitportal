@@ -10,6 +10,7 @@ waits for. A finished item becomes `- [x]` in the pull request that finishes it.
 - [ ] Verify particle crossings on a physical Quest 3S in BitBrowser. Compare 20 warm and cold trips with legacy travel at the same refresh rate. Record missed frames, memory, temperature and time to usable input. Check both eyes while turning, backing out, refusing and retrying.
 
 ### [Agents in VR](plans/agents-workspace.md)
+- [x] Reuse a live BitLogin file approval for subsequent attachments in the same visit. Keep the scope out of sign-in defaults and device preferences. Each upload still needs a fresh signature.
 - [x] Display verified agent PNG, JPEG, GIF and WebP exports inline on request. A gallery can supply a companion PNG. Keep active HTML download-only. Run `trials/agents.mjs --chat-only --image-preview` with the paired runner.
 - [x] Share the chat workspace and controls across the site, the in-world flat Agents tab and the BitBrowser panel, with distinct local styling.
 - [x] Add a native immersive picker for New thread, Continue in…, project search and model choice.

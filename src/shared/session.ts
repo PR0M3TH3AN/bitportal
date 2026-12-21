@@ -401,9 +401,30 @@ const hub = new Set<(state: SignInState) => void>();
 let changing: Ask | null = null;
 /** Presentation only. The temporary file prompt must not close the active conversation. */
 export const askingForAgentFiles = () => changing === "agent-files";
+// This is only a hint to skip reopening the permission window. Never persist
+// file access in asks() or infer it from a previous account or page. BitLogin
+// still verifies and signs each distinct upload on the exact live client.
+let fileGrant: { client: SignInClient; owner: string; until?: number } | undefined;
+
+function grantMatches(state: SignInState, owner: string, until?: number): boolean {
+  const now = Date.now();
+  return state.signedIn && !state.guest && !state.needsMore && state.pubkey === owner &&
+    (until === undefined || until * 1000 > now) &&
+    (state.until === undefined || state.until * 1000 > now);
+}
+
+export function canShareAgentFiles(): boolean {
+  if (!fileGrant || changing || !made) return false;
+  if (fileGrant.client === made && grantMatches(made.state(),fileGrant.owner,fileGrant.until) &&
+      knownSignedIn()?.pubkey === fileGrant.owner) return true;
+  fileGrant = undefined;
+  return false;
+}
 const attach = (c: SignInClient): void => {
   c.onChange((state) => {
-    if (c !== made || changing) return;
+    if (c !== made) return;
+    if (fileGrant && !grantMatches(state,fileGrant.owner,fileGrant.until)) fileGrant = undefined;
+    if (changing) return;
     for (const fn of hub) fn(state);
   });
 };
@@ -616,7 +637,7 @@ let waitingFor: Ask | null = null;
  * Ask the visitor for one thing more, in BitLogin's window: what is needed by something they have just pressed
  * (following someone). Call it from that press.
  *
- * - "allowed": they said yes. It is asked for on this device from now on, and nothing else changed for them.
+ * - "allowed": they said yes. Agent file access lasts only on this client. Other choices are kept on this device.
  * - "declined": they said no, or closed the window. They are signed in as they were, with what they had allowed.
  * - "blocked": the window couldn't be opened while the press lasted (the sign-in address had to be loaded again
  *   first, and some browsers only open a window at once). Press again: it is ready now.
@@ -629,6 +650,7 @@ let waitingFor: Ask | null = null;
 export async function askFor(what: Ask): Promise<"allowed" | "declined" | "blocked"> {
   const old = made;
   if (!old || !factory) return "declined";
+  if (what === "agent-files" && canShareAgentFiles()) return "allowed";
   const settle = (c: SignInClient): void => {
     changing = null;
     const state = c.state();
@@ -636,6 +658,7 @@ export async function askFor(what: Ask): Promise<"allowed" | "declined" | "block
   };
   const back = async (): Promise<void> => {
     waitingFor = null;
+    fileGrant = undefined;
     made?.destroy();
     const c = factory!(asks());
     made = c;
@@ -646,6 +669,7 @@ export async function askFor(what: Ask): Promise<"allowed" | "declined" | "block
   };
   if (!asks().includes(what) && waitingFor !== what) {
     changing = what;
+    fileGrant = undefined;
     old.destroy();
     const c = factory([...asks(), what]);
     made = c;
@@ -660,10 +684,17 @@ export async function askFor(what: Ask): Promise<"allowed" | "declined" | "block
   } catch {
     ok = false;
   }
+  if (c !== made) return "declined";
   if (ok) {
     waitingFor = null;
     // File proof is needed only on a Send with media. Never include it on a later page or sign-in.
     if (what !== "agent-files") keepAsks([...asks(), what]);
+    else {
+      const state = c.state();
+      if (isHex64(state.pubkey) && grantMatches(state,state.pubkey)) {
+        fileGrant = { client:c, owner:state.pubkey, until:state.until };
+      }
+    }
     settle(c);
     return "allowed";
   }
@@ -809,6 +840,7 @@ export async function tipPerson(o: { to?: string; sats: number }): Promise<boole
 
 /** Sign out of BitPortal: BitLogin's signer forgets this site. They stay signed in at the sign-in address itself. */
 export async function signOut(): Promise<void> {
+  fileGrant = undefined;
   const c = await signInClient();
   await c?.signOut();
   keepRecord({ signedIn: false });
@@ -873,7 +905,14 @@ export async function quietVault(
   const signer = appSigner(c, expected);
   return {
     pubkey: expected,
-    sign: (t) => signer.signEvent(t),
+    sign: async (t) => {
+      const grant = fileGrant;
+      try { return await signer.signEvent(t); }
+      catch (error) {
+        if (t.kind === 24242 && grant?.client === c && fileGrant === grant) fileGrant = undefined;
+        throw error;
+      }
+    },
     // A relay's sign-in, by BitLogin's own way for it where its client has one: it refuses a raw 22242 through sign.
     // What comes back is checked by the caller (agents.ts): a 22242, by them.
     ...(c.messagesAuth

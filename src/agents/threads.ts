@@ -14,7 +14,7 @@ import { computerMic } from "./dictate.js";
 import { inBitBrowser } from "../shared/shell-way.js";
 import { richText } from "./rich.js";
 import { shortNpub } from "@nswp/core";
-import { askFor, quietVault, onSignedInChange, needsAllow, asks } from "../shared/session.js";
+import { askFor, canShareAgentFiles, quietVault, onSignedInChange, needsAllow, asks } from "../shared/session.js";
 import { download, mediaType, previewFile, splitFile, upload } from "./attachments.js";
 import { describeDrawing, readDrawing, inkPreview } from "./spatial.js";
 import { address, consult, writable } from "./consult.js";
@@ -934,7 +934,7 @@ export function threads(agents: Agents, settings: () => void, root: Document | S
     const at = Math.floor(Date.now()/1000);
     if (item) {
       outgoing.hidden = true;
-      uploading = { at, file:item, text:value, stage:"Waiting for BitLogin approval…" };
+      uploading = { at, file:item, text:value, stage:canShareAgentFiles() ? "Preparing encrypted attachment…" : "Waiting for BitLogin approval…" };
     }
     draw();
     if (item) record.scrollTop = record.scrollHeight;
