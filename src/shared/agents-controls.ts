@@ -748,7 +748,9 @@ export function addAgentsControls(controls: Controls, o: AgentsTabOptions): Agen
     if (!threads || !browsing || deleting!==group?.group?.id) deleting="";
     const chosen = !browsing ? entries : group?.entries ?? (folder === "stars" ? sections.starred : sections.recent);
     const pinned = browsing && !folder ? sections.pinned : [];
-    const unpinned = chosen.filter(x => !pinned.includes(x));
+    // A thread waiting on them is never below the fold of the short list.
+    const first = browsing && !folder ? sections.needs.filter(x => chosen.includes(x) && !pinned.includes(x)) : [];
+    const unpinned = [...first, ...chosen.filter(x => !pinned.includes(x) && !first.includes(x))];
     const limitRecent = xr && browsing && !folder && unpinned.length > 5;
     const list = [...pinned, ...(limitRecent && !more ? unpinned.slice(0,5) : unpinned)];
     if (xr && threads && !list.length)

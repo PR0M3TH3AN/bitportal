@@ -48,6 +48,7 @@
 #threads small, #detail, #status { font-size: 15px; color: var(--quiet); }
 #threads small { display: block; margin-top: 3px; }
 #threads small.busy { color: var(--lit); }
+#threads small.asks, #threads #groups h2.asks, #threads small time.quiet { color: #f0cb89; }
 #threads #computers { border-top: 1px solid var(--hairline); text-align: left; padding: 15px; }
 #chat { display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: auto auto minmax(0, 1fr) auto; min-height: 0; min-width: 0; }
 #chat header { padding-left: 8px; gap: 6px; }

@@ -32,3 +32,12 @@ it("ignores invalid references and marks only newer visible replies", () => {
   expect(JSON.parse(mergeSeen(JSON.stringify({ [a.key]: 99 }), JSON.stringify({[a.key]:1,[b.key]:100}))))
     .toEqual({[a.key]:99,[b.key]:100});
 });
+it("lists what waits on the visitor, longest wait first, and not from a computer that is off", () => {
+  const asks = (e: Entry, offline = false): Entry => ({ ...e, offline, s: { ...e.s, state: "asks" } });
+  const old = asks(entry("d", 600000)), late = asks(a), off = asks(entry("e", 750000), true);
+  const got = organize([late, b, old, off], library(), 800000000);
+  expect(got.needs).toEqual([old, late]);
+  expect(got.recent).toEqual([b, off, late, old]);
+  // Still in its project, where he may look for it.
+  expect(got.folders.flatMap(f => f.entries)).toHaveLength(4);
+});

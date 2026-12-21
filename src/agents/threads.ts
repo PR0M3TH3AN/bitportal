@@ -517,7 +517,7 @@ export function threads(agents: Agents, settings: () => void, root: Document | S
     const q = search.value.trim().toLowerCase();
     const prefs = library.state();
     const signature = JSON.stringify([prefs,views.map(v => [v.host.pubkey, v.state, v.trouble]), machineList, machine, filter, q, selected?.key]);
-    if (previousList === signature) return;
+    if (previousList === signature) return library.tick(groups);
     revoke();
     previousList = signature;
     const scroll = groups.scrollTop;
