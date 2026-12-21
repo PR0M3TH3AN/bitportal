@@ -459,6 +459,8 @@ export interface WorldSigner {
     dispose(): void;
 }
 export interface WorldSignerOptions {
+    /** First timeout only. In-place keeps the frame alive and leaves a full reload to the visitor. */
+    retry?: "reload" | "in-place";
     /**
      * The Airlock of the client that brought the visitor (`arrival.returnAirlock()`), where it named no signer: the
      * signer is beside it. Never the world's own default Airlock: someone who opened the world's address themselves is

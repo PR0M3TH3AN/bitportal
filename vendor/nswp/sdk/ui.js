@@ -15,7 +15,7 @@ import {
   mountHud,
   mountMenu,
   portHere
-} from "./shared-MAGAE4DK.js";
+} from "./shared-ADERXPSJ.js";
 import {
   markSvg
 } from "./shared-37SWHOGB.js";
@@ -69,7 +69,7 @@ import {
 import {
   mayFetchUnasked
 } from "./shared-W7K55XR5.js";
-import "./shared-KN6B4H3F.js";
+import "./shared-U4WGXM2Q.js";
 import "./shared-GREYRXEQ.js";
 import "./shared-QLSLERQ3.js";
 export {
