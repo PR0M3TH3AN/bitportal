@@ -18,7 +18,8 @@ Track the in-world menu separately from the full BitBrowser panel. Update the ma
 
 - [x] Keep the wrist tab open during updates, retain drafts per thread and page long replies. Tested with simulated controllers on the VR branches (Portal b3e74ad, kit 99163776). These checks cover the previous layout.
 - [x] Replace the immersive button grid with the website thread list on the left and the active conversation and composer on the right. The browser fixture verified independent scrolling, a fixed composer, modal isolation and sign-out.
-- [ ] Check the new controller targets and keyboard with the paired runner and simulated headset.
+- [x] Check the new controller targets and keyboard in Room. The paired trial passed 32 checks on December 21 with Portal d68de95 and kit 16c366ba, including switching drafts, filtering, commands, download and Wake. Portal passed 1,017 tests.
+- [ ] Repeat the controller walk in Cyberspace and check readability and frame time on Quest 3S.
 - [ ] Integrate and release the immersive workspace with a matching kit, then verify the deployed menu separately from the website and browser panel.
 - [x] Share the standalone Agents layout with the full BitBrowser panel. Compare sign-in, list, new thread and chat against the website in the panel trial. Keep the world menu separate.
 - [ ] On a physical headset check focus, BitLogin approval and return, project selection, keyboard, microphone, upload, save and reopening the full panel while in a world.
