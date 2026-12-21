@@ -364,6 +364,7 @@ export function threads(agents: Agents, settings: () => void, root: Document | S
     recent.querySelector("span")!.textContent = "";
     if (hadSelection) agents.close();
     documents.clear();
+    downloads?.clear();
     downloads = undefined;
     picker.reset();
     noticeCommand.textContent="";

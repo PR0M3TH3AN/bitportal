@@ -94,10 +94,19 @@ if (interactionTrial) {
 }
 const codexHome = mk("laptop", ".codex");
 mk("laptop", ".codex", "thread-writer-locks");
+const galleryTrial = process.argv.includes("--image-preview");
+if (galleryTrial && (!runner || !process.argv.includes("--chat-only") || interactionTrial)) throw Error("Use --chat-only --image-preview with the matching runner.");
 const study = path.join(codexHome,"visualizations","2026","12","15",ids.cx,"Study.zip");
+const gallery=path.join(path.dirname(study),"Gallery.html");
+const picture=path.join(path.dirname(study),"Gallery.preview.png");
 if (runner) {
   fs.mkdirSync(path.dirname(study),{recursive:true});
   fs.writeFileSync(study,Buffer.alloc(2001234,67));
+  if (galleryTrial) {
+    fs.writeFileSync(gallery,"<script>throw Error('not for display')</script>");
+    fs.writeFileSync(picture,process.env.AGENTS_PREVIEW_PNG ? fs.readFileSync(process.env.AGENTS_PREVIEW_PNG) :
+      Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=","base64"));
+  }
 }
 const rich = [
   "The arch is ready.", "", "### Cathedral", "", "**Stone** &amp; _glass_ · [`Plan`](https://example.org/plan)", "",
@@ -136,7 +145,7 @@ fs.writeFileSync(path.join(claudeHome, "sessions", "2.json"), JSON.stringify({ p
   const db = new DatabaseSync(path.join(codexHome, "state_5.sqlite"));
   db.exec("create table threads (id text primary key, rollout_path text, updated_at integer, source text, cwd text, title text, name text, archived integer default 0)");
   const f = rollout;
-  fs.writeFileSync(f, line({ timestamp: iso(Date.now() - 3600e3), type: "session_meta", payload: { id: ids.cx, cwd: proj } }) + item("AgentMessage", rich) + (runner ? item("AgentMessage","**[Download mockups]("+study+")**") : ""));
+  fs.writeFileSync(f, line({ timestamp: iso(Date.now() - 3600e3), type: "session_meta", payload: { id: ids.cx, cwd: proj } }) + item("AgentMessage", rich) + (runner ? item("AgentMessage","**[Download mockups]("+study+")**"+(galleryTrial ? "\n\n\ue200visualize\ue202"+JSON.stringify({path:gallery})+"\ue201" : "")) : ""));
   db.prepare("insert into threads (id, rollout_path, updated_at, source, cwd, title, name) values (?, ?, ?, ?, ?, ?, null)").run(ids.cx, f, nowS() - 3600, "cli", proj, titles.cx);
   db.close();
 }
@@ -905,6 +914,36 @@ async function agentsPage() {
     e.querySelectorAll('a[rel~="noreferrer"]').length===2));
   if (runner) {
     const {parts,stop}=await localDownloadStore(page);
+    if (galleryTrial) {
+      const preview = hud.getByRole("button",{name:"Preview Gallery.preview.png",exact:true});
+      const lines = hud.locator("#lines");
+      const article=lines.locator(".agent").filter({hasText:"Interactive gallery"});
+      check("preview: local references become private controls, no request during sync",
+        await preview.isVisible() && await article.getByRole("button",{name:"Download Gallery.html"}).isVisible() &&
+        !/visualize|\.codex|agent-file:/.test(await article.innerText()) && !parts.length && !await article.locator("img, iframe").count());
+      await preview.click({timeout:5000});
+      const image=article.locator(".agent-export img");
+      check("preview: verified PNG fits the phone and its single temporary upload is gone",
+        await until(()=>image.evaluate(i=>i.complete && i.naturalWidth>0 && i.src.startsWith("blob:") &&
+          i.getBoundingClientRect().width<=390),12000) && parts.length===1 && !fs.existsSync(path.join(STANDIN,parts[0])));
+      await article.getByRole("button",{name:"Enlarge Gallery.preview.png"}).click({timeout:4000});
+      check("preview: tap to inspect original pixels without widening chat",await image.evaluate(i=>{
+        const rec=document.getElementById("record");
+        return i.clientWidth===i.naturalWidth && rec.scrollWidth<=rec.clientWidth+1;
+      }));
+      await article.getByRole("button",{name:"Fit to chat Gallery.preview.png"}).click({timeout:4000});
+      const save=article.getByRole("button",{name:"Save Gallery.preview.png"});
+      await image.scrollIntoViewIfNeeded({timeout:3000});
+      if (process.env.SHOTS) await page.screenshot({path:path.join(process.env.SHOTS,"gallery.png")});
+      const saving=page.waitForEvent("download",{timeout:6000});
+      await save.click({timeout:5000});
+      const saved=await saving;
+      check("preview: saving uses the exact verified image with no second upload",
+        fs.readFileSync(await saved.path()).equals(fs.readFileSync(picture)) && parts.length===1);
+      await stop();
+      await ctx.close();
+      return;
+    }
     const file = hud.locator("#lines .agent-download");
     check("phone: exported file has a download button, local notes have none",await until(async()=>await file.count()===1 && await file.textContent()==="Download Study.zip",5000) && parts.length===0);
     await file.click({timeout:5000});

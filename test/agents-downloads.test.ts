@@ -1,5 +1,5 @@
 import {expect,it,vi} from "vitest";
-import {exportActions,fileOffer,receiveExport} from "../src/agents/downloads.js";
+import {exportActions,fileOffer,receiveExport,rasterType} from "../src/agents/downloads.js";
 import {hashOf} from "../src/agents/attachments.js";
 import type { Agents } from "../src/shared/agents.js";
 
@@ -87,4 +87,19 @@ it("keeps a started headset request ahead of new links, then withdraws it on can
   finish();
   await vi.waitFor(()=>expect(files.headset(incoming).has(id)).toBe(false));
   expect(calls).toEqual([{session,id}]);
+});
+
+it("only previews raster signatures that match the exported filename",()=>{
+  for (const [name,mime,head] of [
+    ["landforms.preview.PNG","image/png",[137,80,78,71,13,10,26,10]],
+    ["landforms.jpg","image/jpeg",[255,216,255]],
+    ["photo.jpeg","image/jpeg",[255,216,255]],
+    ["loop.gif","image/gif",[71,73,70,56,57,97]],
+    ["sample.webp","image/webp",[82,73,70,70,9,0,0,0,87,69,66,80]]
+  ] as const) {
+    expect(rasterType(name,new Uint8Array(head))).toBe(mime);
+    expect(rasterType("gallery.html",new Uint8Array(head))).toBeUndefined();
+    expect(rasterType(name,new TextEncoder().encode("<svg onload='alert()'>"))).toBeUndefined();
+    expect(rasterType(name,new Uint8Array())).toBeUndefined();
+  }
 });
