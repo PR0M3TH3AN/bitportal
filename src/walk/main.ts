@@ -29,6 +29,7 @@ import { ownPanelOffered, showOwnPanel } from "../shared/own-panel.js";
 import { queryBacked as queryRelays } from "nswp-sdk/ui";
 import { ARRIVED_JOINED, ARRIVED_MOVING, ARRIVED_SETTINGS } from "../shared/travel.js";
 import { forgetRoomRecord } from "../shared/room-record.js";
+import { joinOnceSeen } from "./first-picture.js";
 import { enterShell, goFrom, hereAgain, inShell, linksLeaveWhole, markShown } from "../shared/shell.js";
 import { linesAsOne, oneLine } from "../shared/one-line.js";
 import { inBitBrowser } from "../shared/shell-way.js";
@@ -2216,6 +2217,9 @@ async function start(): Promise<void> {
     }
   };
   const presence = createPresence({ scene, camera, rig, renderer, controllers, arrival: () => (arrivedAt ? { places: arrivalPlaces(), canStand: (x: number, z: number) => Math.hypot(x, z) <= RADIUS, moving: stillMoving } : null), items: carriedItems, itemsRule: () => "allowed", itemLists: operatorItemLists, itemScripts: { url: "/item-box/" }, sounds, theme: () => ({ accent: controls.theme.accent, motion: controls.theme.motion }), labelColor: INK, look: () => (myLook ? inlineLook(myLook) : undefined), identity: () => roomIdentity, onChange: () => refreshRoom() });
+  // Nobody is put in the room before they can see it: the kit's join on arrival, below, waits for the first picture.
+  const firstPicture = joinOnceSeen(presence);
+  state.firstPicture = firstPicture.info;
   // What is in their hand, as the room says it upward: only once there is a presence to ask.
   facts.holding = () => presence.holding || "";
   // Legacy water only. A disconnect never confirms glass passage. The old water responds within
@@ -3647,6 +3651,8 @@ async function start(): Promise<void> {
     presence.setTransit(travelHeld() || crossing.frameMode() === "cover");
     presence.maskDoors(walkDoors.surfaces);
     crossing.renderFrame(renderer, drawWorld);
+    // A picture of the place itself: not the crossing over it, nor Cyberspace while it is still being made ready.
+    if (!firstPicture.info.by) firstPicture.drew(!travelHeld() && renderer.domElement.style.visibility !== "hidden" && (cyber ? cyber.group.visible : !startsInCyberspace));
   });
   // Coming home, the visitor steps out of the same room they left the world in, facing the door they went through.
   if (cameBack && !startsInCyberspace) {
