@@ -15,6 +15,7 @@
  * - **Pace:** lists are asked when Agents opens or resumes, on request, and every four minutes while the visitor is looking, never
  *   while it is shut, as each one is a sealed message that public relays see go by.
  */
+import { BITRELAY } from "./agent-backlog.js";
 import { interruptedSends, type DeliveryStore } from "./agents-interrupted.js";
 import { fileReceipt } from "./agents-file-receipt.js";
 import { decodeNpub, finalizeEvent, isPublicKey, readSeal, sealTemplate, verifyEvent, WRAP_KIND, wrapSeal, type EventTemplate, type NostrEvent } from "@nswp/core";
@@ -131,7 +132,7 @@ export interface HostView {
    * Its part in the shared backlog (nswp-agents D348), by its `status`: null where it takes none; `runner` where his
    * roster names it; and the agents it has, by name, to offer for the roster.
    */
-  backlog?: { runner: boolean; agents: { name: string; pubkey: string }[] } | null;
+  backlog?: { runner: boolean; bitRelayOnly: boolean; agents: { name: string; pubkey: string }[] } | null;
 }
 
 /** What a host said to a `pair`, `unpair` or `status`, or that it said nothing in time. */
@@ -188,8 +189,8 @@ export interface Agents {
   runs?(host: string): RunView[];
   /** A new session on that computer (nswp-agents D338): only on the visitor's press. */
   startSession?(host: string, content: { kind: "claude" | "codex"; folder: string; text: string; model?: string; autonomy?: "plan" | "ask" | "edits" | "auto" }): Promise<HostAnswer>;
-  /** One backlog command through a computer his roster names a runner (nswp-agents D348); a roster through any that takes part. */
-  backlog?(content: Record<string, unknown>): Promise<HostAnswer>;
+  /** One backlog command through a computer his roster names a runner (nswp-agents D348); a roster through a selected computer. */
+  backlog?(content: Record<string, unknown>, selectedRunner?: string): Promise<HostAnswer>;
   /** Ask each computer (or one) for its list, with changes to follow while the visitor looks. */
   list(host?: string): Promise<void>;
   /** Follow a session's record: now, and as it changes, while it is shown. */
@@ -214,9 +215,9 @@ export interface Agents {
 
 /** What `ask` sends and waits on one answer for. */
 /** A host's `backlog` in its `status` (nswp-agents D348), read. */
-function readBacklogPart(v: unknown): { runner: boolean; agents: { name: string; pubkey: string }[] } | null {
+function readBacklogPart(v: unknown): NonNullable<HostView["backlog"]> | null {
   if (!v || typeof v !== "object") return null;
-  const b = v as { runner?: unknown; agents?: unknown };
+  const b = v as { runner?: unknown; agents?: unknown; relays?: unknown };
   const agents: { name: string; pubkey: string }[] = [];
   for (const a of Array.isArray(b.agents) ? b.agents.slice(0, 32) : []) {
     const x = a as { name?: unknown; npub?: unknown };
@@ -228,7 +229,7 @@ function readBacklogPart(v: unknown): { runner: boolean; agents: { name: string;
       /* not a key */
     }
   }
-  return { runner: b.runner === true, agents };
+  return { runner: b.runner === true, agents, bitRelayOnly: Array.isArray(b.relays) && b.relays.length === 1 && b.relays[0] === BITRELAY };
 }
 
 export type AskVerb = "pair" | "unpair" | "status" | "resources" | "jobs" | "cancel" | "start" | "backlog" | "dictate" | "usage" | "download";
@@ -334,7 +335,7 @@ export function createAgents(o: AgentsOptions): Agents {
   const asking = new Map<string, AgentHost>();
   /** Per host: when it was first asked on this page, and what `status` said (null: not yet; false: nothing in time). */
   const firstAsked = new Map<string, number>();
-  const statusOf = new Map<string, { version: string; temporaryFiles: boolean; dictation:boolean; codexUsage:boolean; compute:boolean; backlog?: { runner: boolean; agents: { name: string; pubkey: string }[] } | null } | false>();
+  const statusOf = new Map<string, { version: string; temporaryFiles: boolean; dictation:boolean; codexUsage:boolean; compute:boolean; backlog?: HostView["backlog"] } | false>();
   /** Commands whose answers keep coming (a run's lines, then its end): their callback stays until it says it's done. */
   const streaming = new Set<string>();
   const answered = (id: string | undefined, content: Record<string, unknown>): boolean => {
@@ -1293,15 +1294,21 @@ export function createAgents(o: AgentsOptions): Agents {
       return h ? ask(h, "cancel", { run }) : { answered: false, ok: false, why: "That computer isn't one of yours here any more.", content: {} };
     },
     runs: (host) => [...(runsOf.get(host)?.values() ?? [])].reverse(),
-    backlog: async (content) => {
+    backlog: async (content, selectedRunner) => {
       const part = (x: AgentHost) => { const st = statusOf.get(x.pubkey); return st ? st.backlog ?? null : null; };
       const on = (x: AgentHost) => (states.get(x.pubkey)?.heardAt ?? 0) > 0;
       const hosts = o.hosts();
-      const h = hosts.find((x) => part(x)?.runner && on(x)) ?? hosts.find((x) => part(x)?.runner) ?? (content.op === "roster" ? hosts.find((x) => part(x) && on(x)) ?? hosts.find((x) => part(x)) : undefined);
-      if (!h) return { answered: false, ok: false, why: content.op === "roster" ? "None of your computers takes part in the backlog yet: add \"backlog\": {} to its host.json." : "None of your computers is a runner in the backlog's roster yet, or none has answered. Set the roster first.", content: {} };
+      // Send the signed roster only through a computer the owner selected.
+      const h = content.op === "roster"
+        ? hosts.find(x => x.pubkey === selectedRunner && part(x)?.bitRelayOnly)
+        : hosts.find(x => part(x)?.runner && on(x)) ?? hosts.find(x => part(x)?.runner);
+      if (!h) return { answered: false, ok: false, why: content.op === "roster" ? "The chosen computer is unavailable. Refresh before reviewing the roster again." : "None of your computers is a runner in the backlog's roster yet, or none has answered. Set the roster first.", content: {} };
       const r = await ask(h, "backlog", content, 45_000);
       // A roster that went out makes that computer a runner: asked again so the page knows.
-      if (content.op === "roster" && r.ok) statusOf.delete(h.pubkey), askStatus(h);
+      if (content.op === "roster" && r.ok) {
+        statusOf.delete(h.pubkey);
+        askStatus(h);
+      }
       return r;
     },
     startSession: async (host, content) => {

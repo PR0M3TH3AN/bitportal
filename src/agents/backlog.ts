@@ -4,9 +4,10 @@
  * items, marks them ready or done, releases a claim, and starts a session on the best computer with an item handed to it.
  * Every change is their press: nothing here acts on an item's words or an agent's proposal by itself.
  */
-import { STATUSES, byArea, holderWords, readItem, readList, relayWords, rosterRelays, rosterTemplate, startText, type BacklogItem } from "../shared/agent-backlog.js";
+import { STATUSES, byArea, holderWords, readItem, readList, BITRELAY, rosterTemplate, startText, type BacklogItem } from "../shared/agent-backlog.js";
 import type { Agents } from "../shared/agents.js";
-import { quietVault } from "../shared/session.js";
+import { readRoster, saveRoster } from "../shared/agent-roster.js";
+import { canReviewRoster, reviewRoster } from "../shared/session.js";
 import { placeFor } from "./compute.js";
 
 const make = <K extends keyof HTMLElementTagNameMap>(tag: K, text = "", cls = ""): HTMLElementTagNameMap[K] => {
@@ -184,13 +185,13 @@ export function backlogView(agents: Agents, owner: () => string | null, root: Do
   const roster = dialog.querySelector<HTMLDetailsElement>("#backlog-roster")!;
   function drawRoster() {
     const box = roster.querySelector<HTMLDivElement>("div")!;
-    const views = agents.computers().filter((v) => v.backlog);
+    const views = agents.computers().filter((v) => v.backlog?.bitRelayOnly);
     const out: HTMLElement[] = [];
     if (!views.length) {
-      out.push(make("p", 'None of your computers takes part yet. Add "backlog": {} to a computer\'s host.json and restart its runner.'));
+      out.push(make("p", "No paired computer has reported a BitRelay-only backlog yet. Check your runner and refresh."));
       return box.replaceChildren(...out);
     }
-    out.push(make("p","The people and computers you choose can read item text. Relay filters can expose names, public keys, item IDs and actions."));
+    out.push(make("p", "The roster is public on BitRelay. Your selected computers and agents can read new task text. BitRelay can see item IDs and actions."));
     out.push(make("h3", "Computers that act for you"));
     for (const v of views) {
       const l = make("label");
@@ -198,7 +199,7 @@ export function backlogView(agents: Agents, owner: () => string | null, root: Do
       c.type = "checkbox";
       c.name = "runner";
       c.value = v.host.pubkey;
-      c.checked = true;
+      c.checked = !!v.backlog?.runner;
       l.append(c, ` ${v.host.name}${v.backlog?.runner ? " (a runner now)" : ""}`);
       out.push(l);
     }
@@ -218,16 +219,7 @@ export function backlogView(agents: Agents, owner: () => string | null, root: Do
         out.push(l);
       }
     if (!seen.size) out.push(make("p", "No agent keys reported yet. An agent's mailbox makes its key on its first run."));
-    const relays = make("textarea");
-    relays.name = "relays";
-    relays.rows = 2;
-    relays.value = "wss://relay.bitblocks.network";
-    relays.setAttribute("aria-label", "Relays");
-    const note = make("small", relayWords(1));
-    relays.oninput = () => {
-      const r = rosterRelays(relays.value);
-      note.textContent = "why" in r ? r.why : relayWords(r.length);
-    };
+
     const lease = make("select");
     lease.name = "lease";
     lease.setAttribute("aria-label", "Lease");
@@ -237,28 +229,71 @@ export function backlogView(agents: Agents, owner: () => string | null, root: Do
     claims.name = "claims";
     claims.setAttribute("aria-label", "Items each agent may hold");
     claims.append(...[1, 2, 3].map((n) => new Option(n === 1 ? "One item at a time per agent" : `${n} items at a time per agent`, String(n))));
-    const save = button("Sign and save the roster", async () => {
-      const me = owner();
-      const r = rosterRelays(relays.value);
-      if ("why" in r) return say(r.why);
-      const runners = [...box.querySelectorAll<HTMLInputElement>("input[name=runner]:checked")].map((c) => c.value);
-      if (!me || !runners.length) return say(!me ? "Sign in first." : "Choose at least one computer.");
-      const chosen = [...box.querySelectorAll<HTMLInputElement>("input[name=agent]:checked")].map((c) => ({ pubkey: c.value, name: c.dataset.name ?? "agent" }));
-      save.disabled = true;
-      try {
-        const vault = await quietVault(me);
-        if (!vault) return say("Your sign-in address isn't letting BitPortal sign for you just now.");
-        const event = await vault.sign(rosterTemplate({ runners, agents: chosen, relays: r, leaseMinutes: Number(lease.value), settleSeconds: 10, mostClaims: Number(claims.value) }, Date.now() / 1000));
-        const sent = await agents.backlog?.({ op: "roster", event });
-        say(sent?.ok ? "The roster is saved on your relays. Those computers act for you, and those agents may take ready items." : `The roster wasn't saved: ${sent?.why || "no computer answered"}`);
-        if (sent?.ok) void load();
-      } catch {
-        say("Your sign-in address wouldn't sign the roster. Nothing was saved.");
-      } finally {
-        save.disabled = false;
+    const describe = ([tag, value, role, name]: string[]) => {
+      if (tag === "p") {
+        const computer = views.find(v => v.host.pubkey === value);
+        const who = role === "agent" ? "Agent " + name : computer?.host.name ?? "Computer";
+        return who + " · " + value;
       }
+      if (tag === "lease") return "Claim duration · " + value + " minutes";
+      if (tag === "claims") return "Claims per agent · " + value;
+      if (tag === "settle") return "Claim wait · " + value + " seconds";
+      if (tag === "relay") return "Backlog relay · " + value;
+      if (tag === "decider") return "Deciding relay · " + value;
+      return tag + " · " + value;
+    };
+    const preview = make("div");
+    preview.setAttribute("role", "status");
+    let revision = 0;
+    const discard = () => { revision++; preview.replaceChildren(); };
+    box.oninput = discard;
+    roster.ontoggle = () => { if (!roster.open) discard(); };
+    const save = button("Review roster", async () => {
+      discard();
+      const me = owner();
+      if (!me || !canReviewRoster(me) || !agents.backlog)
+        return void preview.append(make("p", "Sign in with an updated BitLogin to review your roster."));
+      const runners = [...box.querySelectorAll<HTMLInputElement>("input[name=runner]:checked")].map(c => c.value);
+      if (!runners.length) return void preview.append(make("p", "Choose at least one computer."));
+      const chosen = [...box.querySelectorAll<HTMLInputElement>("input[name=agent]:checked")].map(c => ({ pubkey: c.value, name: c.dataset.name ?? "agent" }));
+      const event = rosterTemplate({ runners, agents: chosen, relays: [BITRELAY], leaseMinutes: Number(lease.value), settleSeconds: 10, mostClaims: Number(claims.value) }, Date.now() / 1000);
+      const current = sequence, version = revision;
+      const active = () => dialog.open && roster.open && sequence === current && revision === version && owner() === me;
+      const failure = (error: unknown) => {
+        if (active()) preview.replaceChildren(make("p", error instanceof Error ? error.message : "Refresh to check the roster."));
+      };
+      save.disabled = true;
+      preview.append(make("p", "Checking BitRelay…"));
+      try {
+        const previous = await readRoster(me);
+        if (!active()) return;
+        if (previous && previous.tags.some(t => (t[0] === "relay" || t[0] === "decider") && t[1] !== BITRELAY))
+          throw Error("This roster uses another relay. This BitRelay-only review cannot replace it.");
+        const changed = (a: string[][], b: string[][]) => a.slice(3).filter(tag => !b.some(other => JSON.stringify(other) === JSON.stringify(tag)));
+        const removed = changed(previous?.tags ?? [], event.tags);
+        const added = changed(event.tags, previous?.tags ?? []);
+        if (!removed.length && !added.length) return void preview.replaceChildren(make("p", "No roster changes."));
+        const approve = button("Review and sign in BitLogin", async () => {
+          if (!active() || approve.disabled) return;
+          approve.disabled = save.disabled = true;
+          approve.textContent = "Waiting for confirmation…";
+          try {
+            await saveRoster({ op: "roster", owner: me, event }, previous, reviewRoster,
+              async signed => !!(await agents.backlog?.({ op: "roster", event: signed }, runners[0]))?.ok, active);
+            if (active()) {
+              say("");
+              preview.replaceChildren(make("p", "Roster verified on BitRelay. Refresh to load your backlog."));
+            }
+          } catch (err) { failure(err); }
+          finally { save.disabled = false; }
+        });
+        preview.replaceChildren(make("strong", previous ? "This replaces your entire roster." : "Create your first roster"),
+          ...removed.map(t => make("p", "Remove · " + describe(t))),
+          ...added.map(t => make("p", "Add · " + describe(t))), approve);
+      } catch (err) { failure(err); }
+      finally { save.disabled = false; }
     });
-    out.push(make("h3", "Relays"), relays, note, lease, claims, save);
+    out.push(lease, claims, save, preview);
     box.replaceChildren(...out);
   }
 

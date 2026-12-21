@@ -100,6 +100,7 @@ The signed Backlog in the app is managed separately by the owner. Keep one reque
 - [x] Browse earlier pages of eligible local threads and use Show earlier in an open conversation.
 - [x] Show each computer's hardware (cores and load, memory, GPUs, disk, toolchains, repositories) and its named jobs, and place a job or a new session on the best one (nswp-agents D346).
 - [x] Show an agent's request for a job, a new session or a summary of the computers under its reply; nothing runs until Approve.
+- [x] Review the BitRelay roster in BitLogin and verify the signed selection after publication. Tested with disposable identities, including cancellation, stale approvals and changed selections. Live owner acceptance is separate.
 - [x] Show the shared backlog by area and status, set its roster (signed here), add items, mark them ready or done, release a claim, and start a session on the best computer with an item handed to it (nswp-agents D348, no keeper).
 - [x] Collapse projects by default. Support Recent, unread dots, stars, custom groups and pinned threads or groups.
 - [x] Show local message timestamps and distinguish queued, steered and delivered messages.
