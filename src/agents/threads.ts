@@ -987,7 +987,9 @@ export function threads(agents: Agents, settings: () => void, root: Document | S
     if (at) {
       // With the small lines that belong to it: who started its turn, and its steps.
       while (at.previousElementSibling?.matches(".starter,.steps")) at = at.previousElementSibling as HTMLElement;
-      record.scrollTop += at.getBoundingClientRect().top - record.getBoundingClientRect().top - 12;
+      // The page is drawn scaled (its zoom): a distance on screen isn't a distance to scroll.
+      const box = record.getBoundingClientRect(), scale = box.height / record.offsetHeight || 1;
+      record.scrollTop += (at.getBoundingClientRect().top - box.top) / scale - 12;
     } else record.scrollTop = record.scrollHeight;
     if (selected && replies.length && !agents.historyStatus?.(selected.host,selected.id)?.loading) landing = undefined;
   }
