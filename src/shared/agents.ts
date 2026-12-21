@@ -22,6 +22,12 @@ import { peerCopy, type PeerCopy, AGENTS_MOST_TEXT, buildCommand, type AgentAsks
 import { cleanHostName, type AgentHost } from "./agent-hosts.js";
 import { readJobs, readResources, readRun, type JobInfo, type Resources, type RunView } from "./agent-compute.js";
 
+/** The NIP-32 namespace every agent wrap carries outside (nswp-agents D345): BitRelay's category for it. */
+export const AGENTS_LABEL = "bitblocks.agents";
+/** Commands that carry the visitor's words or answers are messages; every other command is status (D345). */
+const MESSAGE_VERBS: ReadonlySet<AgentVerb> = new Set<AgentVerb>(["send", "steer", "start", "answer", "dictate"]);
+export const wrapCategory = (verb: AgentVerb): "message" | "status" => (MESSAGE_VERBS.has(verb) ? "message" : "status");
+
 /** What signs, seals and opens for the visitor: `quietVault`'s. */
 export interface AgentsVault {
   sign(t: EventTemplate): Promise<NostrEvent>;
@@ -904,12 +910,14 @@ export function createAgents(o: AgentsOptions): Agents {
       const seal = await vault.sign(sealTemplate(await vault.sealTo(host.pubkey, JSON.stringify(rumor)), sec()));
       if (seal.pubkey !== me) return { ok: false, said: "Your sign-in address signed it as someone else." };
       // Host commands become invalid after two minutes. Ask relays to discard
-      // even the encrypted envelope shortly afterwards. No session data in tags.
+      // even the encrypted envelope shortly afterwards. No session data in tags:
+      // only the NIP-32 label BitRelay files agent traffic under, and whether
+      // it carries words (message) or not (status), as nswp-agents D345 says.
       const once = crypto.getRandomValues(new Uint8Array(32));
       try {
         const envelope = wrapSeal(seal, host.pubkey, { now: sec(), secretKey: once });
         wrap = envelope && finalizeEvent({ kind: envelope.kind, created_at: envelope.created_at, content: envelope.content,
-          tags: [...envelope.tags, ["expiration", String(sec() + 300)]] }, once);
+          tags: [...envelope.tags, ["expiration", String(sec() + 300)], ["L", AGENTS_LABEL], ["l", wrapCategory(verb), AGENTS_LABEL]] }, once);
       } finally { once.fill(0); }
     } catch {
       return { ok: false, said: "Your sign-in address wouldn't send it." };

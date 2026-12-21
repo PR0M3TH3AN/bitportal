@@ -619,6 +619,7 @@ describe("a whole exchange with a computer, sealed for real", () => {
     expect(core.verifyEvent(envelope)).toBe(true);
     expect(Number(envelope.tags.find(t => t[0] === "expiration")?.[1])).toBeGreaterThan(Date.now() / 1000 + 120);
     expect(envelope.content).not.toContain(SESSION);
+    expect(envelope.tags.filter(t => t[0] === "L" || t[0] === "l")).toEqual([["L", "bitblocks.agents"], ["l", "status", "bitblocks.agents"]]);
     const v = agents.computers()[0]!;
     expect(computerWords(v, Date.now())).toBe("laptop: online, 2 sessions");
     expect(agents.menuSession!(OWNER, HOST, SESSION)).toBe(v.state!.sessions[0]);
@@ -628,6 +629,7 @@ describe("a whole exchange with a computer, sealed for real", () => {
 
     expect(await agents.send(HOST, SESSION, "Run the gate, please.")).toEqual({ ok: true, said: "Sent to the relay. Waiting for your computer." });
     expect(s.heard.find((h) => h.verb === "send")?.content).toEqual({ session: SESSION, text: "Run the gate, please." });
+    expect(s.stored.some(e => e.tags.some(t => t[0] === "p" && t[1] === HOST) && e.tags.some(t => t[0] === "l" && t[1] === "message" && t[2] === "bitblocks.agents"))).toBe(true);
     expect(await until(() => agents.lines(HOST, SESSION).some((l) => l.text === "It has finished its turn."))).toBe(true);
     expect(agents.lines(HOST, SESSION).map((l) => [l.who, l.text])).toEqual([
       ["you", "Run the gate, please."],
