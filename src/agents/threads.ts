@@ -19,6 +19,7 @@ import { download, mediaType, previewFile, splitFile, upload } from "./attachmen
 import { describeDrawing, readDrawing, inkPreview } from "./spatial.js";
 import { address, consult, writable } from "./consult.js";
 import { hardware, requestBox } from "./compute.js";
+import { locator, messageLocator, taskLink } from "../shared/agent-backlog.js";
 import { backlogView } from "./backlog.js";
 import { readRequest } from "../shared/agent-compute.js";
 import { pullRefresh } from "./refresh.js";
@@ -188,7 +189,42 @@ export function threads(agents: Agents, settings: () => void, root: Document | S
       choose(back.host,s);
     }
   };
-  const backlog = backlogView(agents, () => owner,root);
+  let wantedMessage: string | undefined;
+  const backlog = backlogView(agents, () => owner, root, async (link, handover) => {
+    const account = owner;
+    const epoch = generation;
+    if (!account || !link.thread || !link.provider) return false;
+    const matches = [];
+    for (const v of agents.computers()) {
+      if (v.host.owner !== account) continue;
+      if (link.computer && await locator(v.host.pubkey) !== link.computer) continue;
+      if (agents.session(v.host.pubkey,link.thread)?.kind === link.provider) matches.push(v.host.pubkey);
+    }
+    const host = matches[0];
+    if (!host || matches.length !== 1 || epoch !== generation || owner !== account || panel.hidden ||
+        !el<HTMLDialogElement>("backlog").open || !agents.computers().some(v=>v.host.pubkey===host && v.host.owner===account)) return false;
+    const session = agents.session(host,link.thread);
+    const key = host + "/" + link.thread;
+    if (!session || session.kind !== link.provider || session.unavailable ||
+        (handover && (!session.can.includes("send") || drafts.get(key) || pending.has(key) || pendingFiles.has(key) ||
+          (selected?.key === key && (draft.value || attachment))))) return false;
+    machine = machines.value = "";
+    search.value = "";
+    filter = "all";
+    for (const b of filters) b.setAttribute("aria-pressed",String(b.dataset.kind===filter));
+    choose(host,session);
+    if (handover) {
+      draft.value = handover;
+      draft.dispatchEvent(new Event("input"));
+      status.textContent = "Held for this thread. Review the draft and tap Send to hand it over.";
+    }
+    if (link.message) {
+      wantedMessage = link.message;
+      previousLines = "";
+      draw();
+    }
+    return true;
+  });
   /** Agents' requests shown under their replies, by thread and line, so a redraw keeps the same one (compute.ts). */
   const requests = new Map<string, { owner: string; box: HTMLElement }>();
   const peer = consult(agents, () => owner, (host, s) => {
@@ -343,6 +379,7 @@ export function threads(agents: Agents, settings: () => void, root: Document | S
       agents.computers().some(v => v.host.pubkey === selected?.host && v.host.owner === owner && v.temporaryFiles && !v.trouble);
   }
   function clear() {
+    wantedMessage = undefined;
     const hadSelection = !!selected;
     releaseEditor();
     removeFile();
@@ -804,7 +841,20 @@ export function threads(agents: Agents, settings: () => void, root: Document | S
       }
       if (line.who !== "note" && display.trim()) {
         const copy = copyMessage(display);
-        (row.querySelector(".reply-tools") ?? row).append(copy);
+        const tools = row.querySelector(".reply-tools") ?? row;
+        tools.append(copy);
+        if ((line.who === "agent" || line.who === "user" && (!line.sent || line.sent === "here")) && crypto.subtle) {
+          const add = document.createElement("button");
+          add.type = "button";
+          add.className = "task-link";
+          add.textContent = "Add to backlog";
+          add.onclick = async () => {
+            const link = taskLink({provider:s.kind, thread:id, machine:computer?.state?.host || computer?.host.name,
+              repo:s.folder.split(/[\\/]/).pop(), message:await messageLocator(line), computer:await locator(host)});
+            if (link && row.isConnected && !panel.hidden && selected === selection && owner === accountForFiles) backlog.fromMessage(link);
+          };
+          tools.append(add);
+        }
       }
       fragment.append(row);
     }
@@ -826,6 +876,28 @@ export function threads(agents: Agents, settings: () => void, root: Document | S
     documents = nextDocuments;
     el("lines").replaceChildren(fragment);
     if (exports) exports.restore(el("lines"));
+    if (wantedMessage && crypto.subtle) {
+      const digest = wantedMessage;
+      const rows = Array.from(el("lines").querySelectorAll<HTMLElement>(":scope > article"));
+      void Promise.all(lines.map(async (line,i) => {
+        if (line.who !== "agent" && (line.who !== "user" || line.sent && line.sent !== "here")) return;
+        return (await messageLocator(line)) === digest ? rows[i] : undefined;
+      })).then(found => {
+        if (selection !== selected || owner !== accountForFiles || digest !== wantedMessage || panel.hidden ||
+            (rows.length && !rows[0]?.isConnected)) return;
+        const hits = found.filter((row): row is HTMLElement => !!row);
+        if (hits.length === 1 && hits[0]) {
+          wantedMessage = undefined;
+          hits[0].classList.add("backlog-highlight");
+          hits[0].scrollIntoView({block:"center"});
+          status.textContent = "Original backlog message";
+        } else if (hits.length > 1) {
+          status.textContent = "Multiple matching messages. Select the original in chat.";
+        } else {
+          status.textContent = agents.earlier(host,id) ? "Load earlier messages to find the original." : "Original message is outside the synced history.";
+        }
+      });
+    }
     if (latestReply) visibleReply.observe(latestReply);
     if (first && lines.findIndex(l => l.key === first) > 0) record.scrollTop += record.scrollHeight - height;
     else if (bottom) record.scrollTop = record.scrollHeight;
