@@ -1,4 +1,5 @@
 import { threadPreview } from "./markdown.js";
+import { cantReply, closedToReplies } from "../shared/agent-delivery.js";
 import { getLibrary, getSeen, organize, saveLibrary, toggleRef, unread, type Entry, type Folder, type Library } from "../shared/agent-library.js";
 import { kindWords, stateWords } from "../shared/agents-format.js";
 
@@ -131,6 +132,12 @@ export function sidebar(owner: () => string | null, refresh: () => void, choose:
       if (s.state === "working" && !x.offline) meta.className = "busy spinning";
       if (unread(x,seen)) item.setAttribute("aria-label", title(x) + ", unread reply, " + meta.textContent);
       item.append(meta);
+      if (!x.offline && closedToReplies(s)) {
+        const closed = document.createElement("small");
+        closed.className = "closed";
+        closed.textContent = closed.title = "Can’t reply here yet: " + cantReply(s);
+        item.append(closed);
+      }
       wrap.append(item, menu(title(x), () => edit(x)));
       return wrap;
     }

@@ -303,7 +303,10 @@ export function readSession(v: unknown): AgentSession | null {
     ...(s.kind === "codex" && s.unavailable === true ? { unavailable:true } : {}),
     ...(Number.isSafeInteger(s.lastReply) && Number(s.lastReply) > 0 ? { lastReply: Number(s.lastReply) } : {}),
     // Nothing is offered for a session whose state can't be told: a host never sends to one (agents-hosts.md).
-    can: state === "unknown" || s.unavailable === true ? [] : app ? can.filter((v) => v === "send" && remote) : can,
+    can: state === "unknown" || s.unavailable === true ? [] : app
+      // A desktop session takes words through its inbox (nswp-agents D351) or its Remote Control link. The host says
+      // whether it can; a link that isn't exactly one is never sent to.
+      ? can.filter((v) => v === "send" && (remote || s.remote === undefined)) : can,
     ...(remote ? { remote } : {}),
   };
 }
@@ -408,10 +411,12 @@ export function stateWords(s: SessionState): string {
 export const kindWords = (k: AgentSession["kind"]): string => (k === "claude" ? "Claude Code" : "Codex");
 
 /** How a delivery step reads, for the visitor's own words to a session. */
-export function deliveryWords(r: HostResult): string {
+export function deliveryWords(r: HostResult, state?: SessionState): string {
   if (r.ok && r.delivery === "steered") return "Codex accepted the message in its active turn.";
   if (!r.ok && r.delivery === "unknown") return "Delivery uncertain. Check the conversation before retrying.";
   if (!r.ok) return r.why ? `Not sent: ${r.why}` : "Not sent.";
+  if (r.how === "inbox" && r.delivery === "queued")
+    return `Delivered. ${state === "idle" ? "It was idle, so it should read this now." : "It will read this when its current step ends."}${r.why ? " " + r.why : ""}`;
   const step =
     r.delivery === "queued" ? "Waiting in its queue" : r.delivery === "started" ? "It has started on it" : r.delivery === "completed" ? "It has finished its turn" : r.delivery === "failed" ? "Its turn failed" : r.delivery === "stopped" ? "Its turn was stopped" : r.delivery === "unknown" ? "It may have been queued: the computer can't tell" : "Taken";
   return r.why ? `${step}. ${r.why}` : `${step}.`;

@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { activeSteer, deliveryLabel } from "../src/shared/agent-delivery.js";
+import { activeSteer, cantReply, closedToReplies, deliveryLabel } from "../src/shared/agent-delivery.js";
 import { readSession, readMessages } from "../src/shared/agents-format.js";
 const session="a4444444-4444-4444-8444-444444444444";
 
@@ -24,4 +24,18 @@ it("distinguishes confirmed routes from pending intent and ignores actor and com
   expect(deliveryLabel(line)).toContain("awaiting");
   expect(deliveryLabel({...line,via:"steered"})).toBe("Steered");
   expect(deliveryLabel({...line,who:"user",via:"queued"})).toBe("Delivered from queue");
+});
+
+it("says in a few words why a session can't be answered from here, and only lasting reasons in the list", () => {
+  const read=(o:object)=>readSession({id:"a4444444-4444-4444-8444-444444444444",kind:"claude",where:"app",state:"working",can:[],...o})!;
+  const open=read({can:["send"]});
+  expect([cantReply(open),closedToReplies(open)]).toEqual(["",false]);
+  expect(cantReply(read({}))).toBe("it isn’t taking messages yet");
+  expect(closedToReplies(read({}))).toBe(true);
+  expect(cantReply(read({where:"terminal"}))).toBe("it’s open in a terminal");
+  expect(cantReply(read({state:"unknown",can:["send"]}))).toContain("can’t tell");
+  const busy=read({kind:"codex",where:"runner"});
+  expect([cantReply(busy),closedToReplies(busy)]).toEqual(["its computer is finishing a turn",false]);
+  for (const o of [{},{state:"stopped"},{where:"cli"},{state:"unknown"}]) expect(cantReply(read(o))).not.toMatch(/remote-control|run |close /i);
+  expect(deliveryLabel({key:"k",who:"user",text:"x",at:1,sent:"accepted"},open)).toBe("Delivered to its inbox");
 });

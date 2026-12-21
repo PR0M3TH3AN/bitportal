@@ -2084,7 +2084,7 @@ async function shellConversation() {
   // ---- A session the app holds says it can't be written to from here.
   await goTab(/^Agents/);
   await press(row(new RegExp(`^${titles.app}`)));
-  check("a session the Claude app holds says it can't be written to from here, and where it can", await until(async () => /open in the Claude app/.test(await menuText()), 10000), (await menuText()).slice(0, 900));
+  check("a session the Claude app holds with no inbox says it can't be answered from here yet, and why", await until(async () => /Can.t reply here yet: it isn.t taking messages yet/.test(await menuText()), 10000), (await menuText()).slice(0, 900));
   check("and nothing was sent it", !calls().some((c) => c.id === ids.app && c.step === "turn"));
   await page.keyboard.press("Escape");
   await wait(400);

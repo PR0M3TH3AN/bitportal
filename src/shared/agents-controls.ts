@@ -17,7 +17,7 @@ import { commands, runCommand, slash } from "./agent-commands.js";
 import { xrLaunch } from "./agents-xr-launch.js";
 import { worldQuestions } from "./agent-questions.js";
 import { messageClock } from "./agent-time.js";
-import { activeSteer, deliveryLabel } from "./agent-delivery.js";
+import { cantReply, activeSteer, deliveryLabel } from "./agent-delivery.js";
 import { fileReceipt, fileLabel } from "./agents-file-receipt.js";
 import { workspace } from "./agents-workspace.js";
 import { agentsPane, type Conversation, type Filter, type Selection } from "./agents-pane.js";
@@ -237,7 +237,7 @@ export function addAgentsControls(controls: Controls, o: AgentsTabOptions): Agen
         }
         text = cachedLine.text;
       }
-      const who = deliveryLabel(l) || (
+      const who = deliveryLabel(l, a.session(host,session)) || (
         l.sent === "waiting" ? "Sent from here · waiting for its record" :
         l.sent === "here" ? "Sent from here" : l.command ? "Command" :
         agent ? nameOf() : l.starter ? "Turn" : l.who === "note" ? "Its computer" : "Sent in");
@@ -347,12 +347,11 @@ export function addAgentsControls(controls: Controls, o: AgentsTabOptions): Agen
           return open.steer===activeSteer(s,a.detail?.(host,session)?.steerTurn) ?
             "Steer the current turn. " + (pin ? "Includes your pinned view. " : "") + where :
             "Turn changed. Choose Queue or select the new turn.";
-        if (s?.remote && s.can.includes("send")) return where + " Send queues a message through Claude Remote Control. Check the conversation for delivery.";
+        if (s?.remote && s.can.includes("send")) return where + " What you write reaches it in the Claude app, privately.";
         if (s?.unavailable) return where + " Codex can’t find this transcript. Restore it on the paired computer, then refresh Agents.";
         if (s?.where === "app" && s.state === "stopped") return where + " The runner couldn’t verify this stopped conversation. Check its folder on the computer.";
-        if (s?.where === "app") return where + (s.remote
-          ? " It’s open in the Claude app. Choose Continue in Claude on the Agents tab to reply."
-          : " It’s open in the Claude app. Run /remote-control there to connect this conversation, then refresh Agents.");
+        if (s?.where === "app" && !s.can.includes("send")) return where + ` Can’t reply here yet: ${cantReply(s)}.` +
+          (s.remote ? " Continue in Claude on the Agents tab opens it there." : "");
         const can = !s ? "" : s.can.includes("send") ? " What you write goes in as if you typed it there, privately, to that computer alone." : ` It can't be written to from here now${s.where === "terminal" ? ": it's open in a terminal. Write to it there, or give it the Sessions channel" : s.where === "cli" ? ": another Codex holds it. Write to it there" : s.state === "unknown" ? ": its computer can't tell what it is doing" : ""}.`;
         return pin?.host === host && pin.session === session
           ? "Next message includes your pinned view · " + pin.label + ". Remove it in Agents."

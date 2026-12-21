@@ -28,7 +28,7 @@ import { markSeen, type Entry } from "../shared/agent-library.js";
 import { reader } from "./read-aloud.js";
 import { AGENTS_MOST_TEXT, stateWords, type AgentSession } from "../shared/agents-format.js";
 import { messageHeading } from "../shared/agent-time.js";
-import { steerUnavailable, activeSteer, deliveryLabel } from "../shared/agent-delivery.js";
+import { cantReply, steerUnavailable, activeSteer, deliveryLabel } from "../shared/agent-delivery.js";
 import type { Agents } from "../shared/agents.js";
 import type { Voice } from "nswp-sdk/three";
 
@@ -649,14 +649,8 @@ export function threads(agents: Agents, settings: () => void, root: Document | S
     button("recheck").hidden = button("copy-draft").hidden = can;
     status.textContent = !can
       ? selected.remote !== s.remote ? "Connection changed. Reopen this thread to verify the destination."
-        : s.remote ? "Claude Desktop owns this conversation. Copy your draft and continue in Claude."
-        : s.unavailable ? "Codex can’t find this transcript. Restore it on the paired computer, then check again."
-        : s.where === "app" && s.state === "stopped" ? "Update the runner or reopen this conversation in Claude Desktop to verify it."
-        : s.where === "app" ? "In Claude Desktop, run /remote-control in this thread, then check again for its link."
-        : s.where === "cli" || s.where === "terminal" ? "Another terminal holds this session. Close it there, then check again."
-        : s.state === "unknown" ? "The runner can’t verify the last turn. Your draft stays here."
-        : "The runner is finishing a turn. Your draft stays here until you press Send."
-      : hint || (s.remote ? "Send uses Claude Remote Control." : "");
+        : `Can’t reply here yet: ${cantReply(s) || "its connection is changing"}. Your draft stays here.`
+      : hint;
     const listening = voice?.state === "listening";
     mic.setAttribute("aria-pressed", String(listening));
     mic.querySelector("span")!.textContent = keyboardMic() ? "Keyboard mic" : listening ? "Stop" : voice?.state === "asking" ? "Allow voice" : "Dictate";
@@ -718,6 +712,7 @@ export function threads(agents: Agents, settings: () => void, root: Document | S
         if (lines[i].sent === "steered" || lines[i].via==="steered") status.textContent = "Steered · accepted in the active turn.";
         else if (lines[i].sent === "here") status.textContent = "Delivered · confirmed in the conversation.";
         else if (lines[i].sent === "queued") status.textContent = "Queued on your computer.";
+        else if (lines[i].sent === "accepted" && s.kind === "claude" && s.where === "app") status.textContent = note?.text || "Delivered to its inbox.";
         else if (lines[i].sent === "accepted") status.textContent = "Queue accepted · waiting for the conversation.";
         else if (note) status.textContent = note.text;
       }
@@ -781,7 +776,7 @@ export function threads(agents: Agents, settings: () => void, root: Document | S
         latestReply = row;
       }
       const author = document.createElement("b");
-      const route = deliveryLabel(line);
+      const route = deliveryLabel(line, s);
       if (route) row.dataset.route = line.via==="steered" || line.sent==="steered" || line.steering ? "steered" : "queued";
       author.textContent = route || (line.who === "agent" ? provider(s) : line.who === "note" ? "Computer" :
         line.sent === "waiting" ? "You · awaiting confirmation" : line.sent === "here" ? "You" : line.command ? "Command" : "Sent in");
